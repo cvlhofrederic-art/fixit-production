@@ -13,7 +13,9 @@
 //   - lien de l'autre partie et devis (tâche 13) : créés seulement avec une preuve de signalement encore valable ; sans
 //     elle, la phrase sansPreuve les remplace, quand l'un des deux serait proposé. Un lien déjà créé reste suivi. Le
 //     nombre de PDF signés créés est passé au lien : la reprise de la réponse de l'invité (qui l'efface du serveur) ne
-//     part qu'après ; une réponse reprise rend le document affiché périmé (il est retiré).
+//     part qu'après ; une réponse reprise rend le document affiché périmé (il est retiré). Correction du tour 1 : la
+//     copie change la génération du document, une création lancée avant elle (qui ne porte pas la partie copiée) est
+//     ignorée et ne compte pas ; « Reprendre » est désactivé pendant une création.
 
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import styles from '@/components/vitfixsignal/signaleau/signaleau.module.css'
@@ -61,15 +63,19 @@ export interface PropsFinSignalEauQr {
   onLien: PropsLienSignalEauQr['onLien']
   onReponse: PropsLienSignalEauQr['onReponse']
   dernierSuivi: PropsLienSignalEauQr['dernierSuivi']
+  /** Copie de la réponse du lien en cours, gardée par l'outil. */
+  copie: PropsLienSignalEauQr['copie']
 }
 
 export default function FinSignalEauQr({
-  etapes, valeurs, signatures, cabinetNom, preuve, lienActif, lien, onLien, onReponse, dernierSuivi,
+  etapes, valeurs, signatures, cabinetNom, preuve, lienActif, lien, onLien, onReponse, dernierSuivi, copie,
 }: Readonly<PropsFinSignalEauQr>) {
   const [doc, setDoc] = useState<EtatDocument>({ etat: 'attente' })
   // PDF signés créés sur cet écran : la reprise de la réponse de l'invité attend le premier qui suit sa copie.
   const [pdfSignes, setPdfSignes] = useState(0)
   const url = useRef<string | null>(null)
+  // Génération du document : changée par la copie d'une réponse ; une création lancée avant est ignorée à son retour.
+  const generation = useRef(0)
   // Écran quitté : une création encore en cours ne fait plus d'adresse locale (elle ne serait jamais libérée).
   const demonte = useRef(false)
   // Le document créé ne survit pas à l'écran qui l'a créé.
@@ -84,15 +90,18 @@ export default function FinSignalEauQr({
   const creer = async (signe: boolean) => {
     liberer(url)
     setDoc({ etat: 'creation' })
+    const depart = generation.current
+    // Écran quitté, ou réponse copiée pendant la création : ce document ne porte pas les réponses actuelles.
+    const perime = () => demonte.current || depart !== generation.current
     try {
       const { octets, coupes } = await remplirSignalEau(valeurs, signe ? signatures : {})
-      if (demonte.current) return
+      if (perime()) return
       url.current = URL.createObjectURL(new Blob([octets as Uint8Array<ArrayBuffer>], { type: 'application/pdf' }))
       setDoc({ etat: 'pret', url: url.current, coupes, signe })
       if (signe) setPdfSignes((n) => n + 1)
     } catch (e) {
       // Texte fixe à l'écran ; l'erreur (un code, jamais une valeur saisie) n'est ni affichée ni journalisée.
-      if (demonte.current) return
+      if (perime()) return
       setDoc({ etat: 'erreur', cause: e instanceof Error && e.message === 'modele_indisponible' ? 'modele' : 'creation', signe })
     }
   }
@@ -107,6 +116,7 @@ export default function FinSignalEauQr({
   const offre = (lienActif && lien === null) || dommages
   // Réponse de l'invité reprise : le document affiché ne la porte pas, il est retiré.
   const reprendre: PropsLienSignalEauQr['onReponse'] = (partie, reponses, signature) => {
+    generation.current += 1
     liberer(url)
     setDoc({ etat: 'attente' })
     onReponse(partie, reponses, signature)
@@ -150,7 +160,7 @@ export default function FinSignalEauQr({
         {(lienActif || lien !== null) && (
           <LienSignalEauQr
             valeurs={valeurs} cabinetNom={cabinetNom} preuve={preuveValable ? preuve : null} lienActif={lienActif} lien={lien}
-            onLien={onLien} onReponse={reprendre} pdfSignes={pdfSignes} dernierSuivi={dernierSuivi}
+            onLien={onLien} onReponse={reprendre} pdfSignes={pdfSignes} pdfEnCours={enCreation} copie={copie} dernierSuivi={dernierSuivi}
           />
         )}
         {dommages && preuveValable && preuve !== null && <DevisSignalEauQr valeurs={valeurs} cabinetNom={cabinetNom} preuve={preuve} />}

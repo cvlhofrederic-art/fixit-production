@@ -48,8 +48,11 @@ import type { LogoPageQr } from '@/lib/vitfixsignal/logo'
 import { quandSemblableQr } from '@/lib/vitfixsignal/semblables'
 import { proposerConstatDde } from '@/lib/vitfixsignal/constat-dde/declenchement'
 import type { ConstatDdePageQr } from '@/lib/vitfixsignal/constat-dde/reglage'
-import { constatDdeCommence, effacerConstatDde, purgerConstatDdePerime } from '@/lib/vitfixsignal/constat-dde/stockage'
-import { ChargeurOutilConstatDdeQr, PropositionConstatDdeQr, RepriseConstatDdeQr } from '@/components/vitfixsignal/constat-dde/PropositionConstatDdeQr'
+import { constatDdeCommence, effacerConstatDde, lireBrouillonConstatDde, purgerConstatDdePerime } from '@/lib/vitfixsignal/constat-dde/stockage'
+import { annulerLienConstatQr } from '@/lib/vitfixsignal/constat-dde/annulation-lien'
+import {
+  AnnulationLienEchoueeQr, ChargeurOutilConstatDdeQr, PropositionConstatDdeQr, RepriseConstatDdeQr,
+} from '@/components/vitfixsignal/constat-dde/PropositionConstatDdeQr'
 
 /** Message de la carte « Copropriété » selon l'état de la géolocalisation ; '' pendant la demande au navigateur. */
 function messageAdresse(a: AdresseProposeeEtat, tq: TextesSignalementQr): string {
@@ -103,6 +106,8 @@ export default function AppSignalementQr({
   // Preuve du dernier signalement déposé sur cette page (constat Signal'Eau : lien de l'autre partie, devis). Gardée
   // après « Faire un autre signalement » ; l'outil l'enregistre avec le constat dès qu'il s'ouvre.
   const [preuveConstat, setPreuveConstat] = useState<string | null>(null)
+  // Échéance du lien de l'autre partie que « Effacer mes réponses » (carte de reprise) n'a pas pu annuler : dite à l'écran.
+  const [lienNonAnnule, setLienNonAnnule] = useState<string | null>(null)
   const constatPropose = constatDde !== null && langue === 'fr'
   // À l'ouverture de la page, dans le navigateur : les constats gardés depuis plus de 30 jours sans modification sont
   // retirés (ceux des autres QR codes aussi), même si le cabinet a désactivé la proposition depuis ; s'il reste un
@@ -121,6 +126,20 @@ export default function AppSignalementQr({
     setConfirmation(null)
     setCle((c) => c + 1)
     enHaut()
+  }
+
+  // « Effacer mes réponses » depuis la carte de reprise (arbitrage 39) : un lien de l'autre partie en cours est annulé
+  // au serveur AVANT l'effacement. Un échec (réseau) n'empêche pas l'effacement ; il est dit, avec l'échéance du lien.
+  // La carte ne disparaît que si l'appareil a bien tout effacé ; sinon elle reste et le dit.
+  const effacerDepuisLaPage = async (): Promise<boolean> => {
+    const lien = lireBrouillonConstatDde(jeton)?.lien ?? null
+    const annule = lien === null || await annulerLienConstatQr(lien.id, lien.suivi)
+    const complet = effacerConstatDde(jeton)
+    if (complet) {
+      setConstatEnCours(false)
+      setLienNonAnnule(annule || lien === null ? null : lien.expireLe)
+    }
+    return complet
   }
 
   const ouvrirConstat = () => {
@@ -189,14 +208,11 @@ export default function AppSignalementQr({
               <RepriseConstatDdeQr
                 className="mb-6"
                 onReprendre={ouvrirConstat}
-                onEffacer={() => {
-                  // La carte ne disparaît que si l'appareil a bien tout effacé ; sinon elle reste et le dit.
-                  const complet = effacerConstatDde(jeton)
-                  if (complet) setConstatEnCours(false)
-                  return complet
-                }}
+                onEffacer={effacerDepuisLaPage}
+                lienEnCours={() => Boolean(lireBrouillonConstatDde(jeton)?.lien)}
               />
             )}
+            {lienNonAnnule !== null && <AnnulationLienEchoueeQr echeance={lienNonAnnule} className="mb-6" />}
             <h2 className="font-[family-name:var(--font-montserrat)] font-black tracking-[-0.03em] text-xl text-[#0D0D0D] md:text-2xl">{tq.titre}</h2>
             <p className="mb-5 mt-2 text-base">{remplir(tq.accroche, { copropriete: copropriete.nom })}</p>
             <Carte titre={tq.copropriete} className="mb-6">

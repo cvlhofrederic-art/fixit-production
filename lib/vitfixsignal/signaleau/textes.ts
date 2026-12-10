@@ -188,7 +188,10 @@ export const TEXTES_SIGNALEAU = {
     avantEcheance: 'Reprenez-la avant le {echeance} : passé cette date, le lien ne s’ouvre plus et la réponse ne peut plus être lue.',
     reprendre: 'Reprendre la partie {partie}',
     lecture: 'Lecture de la réponse…',
-    copiee: 'La partie {partie} est dans votre constat. Vérifiez-la, puis créez le PDF : le lien sera fermé ensuite.',
+    // Correction du tour 1 (arbitrage 38) : une réponse de cette partie changée après la copie retire la signature
+    // importée ; signatureRetiree, affichée par l'outil sur chaque écran, le dit.
+    copiee: 'La partie {partie} est dans votre constat, avec sa signature. Créez le PDF sans changer ses réponses : le lien sera fermé ensuite. Si vous changez une de ses réponses, sa signature sera retirée.',
+    signatureRetiree: 'Une réponse de la partie {partie} a changé après sa signature : sa signature est retirée du constat. Elle devra signer à nouveau, sur papier ou par un nouveau lien.',
     ferme: 'Le PDF est créé avec la partie {partie}. Le lien est fermé : la réponse n’est plus gardée en ligne.',
     fermetureEchouee: 'Le lien n’a pas pu être fermé. Réessayez ; sinon, il se fermera seul le {echeance}.',
     fermer: 'Fermer le lien',
@@ -202,9 +205,12 @@ export const TEXTES_SIGNALEAU = {
     expire: 'Le lien a expiré : il ne s’ouvre plus.',
     introuvable: 'Ce lien n’est plus disponible.',
     repris: 'La réponse a déjà été reprise : le lien est fermé.',
-    /** Ajouté aux questions « Effacer mes réponses » et « Commencer un nouveau constat » quand un lien est en cours. */
-    effacementAnnule: 'Le lien envoyé pour l’autre partie sera aussi annulé.',
-    annulationEchouee: 'Vos réponses sont effacées de ce téléphone, mais le lien n’a pas pu être annulé : il reste utilisable jusqu’au {echeance}.',
+    /**
+     * Ajouté aux questions « Effacer mes réponses » et « Commencer un nouveau constat » quand un lien est en cours ;
+     * textes communs avec la carte de reprise de la page du QR code (TEXTES_CONSTAT_DDE.lienEnCours).
+     */
+    effacementAnnule: TC.lienEnCours.effacement,
+    annulationEchouee: TC.lienEnCours.annulationEchouee,
   },
   /** Demande de devis (tâche 13) : transmise à Vitfix, jamais au cabinet. */
   devis: {

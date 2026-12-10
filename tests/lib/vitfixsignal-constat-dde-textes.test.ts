@@ -91,6 +91,6 @@ describe('constat dégât des eaux : textes', () => {
 
   it('les seuls jetons à remplir sont connus', () => {
     const jetons = new Set(TOUS.flatMap((t) => t.match(/\{[a-zA-Z]+\}/g) ?? []))
-    expect([...jetons].sort((a, b) => a.localeCompare(b))).toEqual(['{cabinet}', '{date}', '{jours}', '{liste}', '{n}', '{partie}', '{preRempli}', '{ratio}', '{total}'])
+    expect([...jetons].sort((a, b) => a.localeCompare(b))).toEqual(['{cabinet}', '{date}', '{echeance}', '{jours}', '{liste}', '{n}', '{partie}', '{preRempli}', '{ratio}', '{total}'])
   })
 })

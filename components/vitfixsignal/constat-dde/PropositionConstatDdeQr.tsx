@@ -9,6 +9,8 @@
 //     l'outil, pdf-lib et le modèle sont chargés, que la personne clique ou non ;
 //   - RepriseConstatDdeQr : la carte de la page du QR code quand un constat est resté en cours sur l'appareil (les
 //     réponses y sont gardées 30 jours) : reprendre, ou effacer (si l'appareil refuse l'effacement, la carte reste et le dit) ;
+//     avec un lien de l'autre partie en cours (Signal'Eau, arbitrage 39), la question annonce son annulation, faite
+//     avant l'effacement (boutons désactivés pendant ce temps) ; AnnulationLienEchoueeQr dit l'échec de l'annulation ;
 //   - ChargeurOutilConstatDdeQr : ouvre l'outil dans la page (code déjà chargé par la proposition ; sinon chargé ici,
 //     avec un message et « Réessayer » si le réseau manque).
 // Rien n'est enregistré ni compté côté serveur : ni l'affichage de la carte, ni le clic.
@@ -19,6 +21,7 @@ import { remplir } from '@/lib/coproprietaire/textes'
 import { Bouton, Carte, Encadre } from '@/components/coproprietaire-dashboard/ui'
 import { chargerOutilConstatDde, prechargerConstatDde } from '@/components/vitfixsignal/constat-dde/chargementConstatDde'
 import type { PropsOutilSignalEauQr } from '@/components/vitfixsignal/signaleau/OutilSignalEauQr'
+import { dateHeureLienConstatQr } from '@/lib/vitfixsignal/constat-dde/annulation-lien'
 import { JOURS_ANNONCES_CONSTAT_DDE, TEXTES_CONSTAT_DDE as T } from '@/lib/vitfixsignal/constat-dde/textes'
 
 /** Carte de l'écran de confirmation : « Dégât des eaux dans votre logement ? ». */
@@ -37,14 +40,25 @@ export function PropositionConstatDdeQr({ cabinetNom, onPreparer, className = ''
 }
 
 /** Carte de la page du QR code : un constat est resté en cours sur cet appareil. */
-export function RepriseConstatDdeQr({ onReprendre, onEffacer, className = '' }: Readonly<{
+export function RepriseConstatDdeQr({ onReprendre, onEffacer, lienEnCours, className = '' }: Readonly<{
   onReprendre: () => void
-  /** Efface les réponses de l'appareil ; faux si l'appareil a refusé. */
-  onEffacer: () => boolean
+  /** Annule le lien de l'autre partie s'il y en a un, puis efface les réponses de l'appareil ; faux si l'appareil a refusé. */
+  onEffacer: () => Promise<boolean>
+  /** Un lien de l'autre partie est-il en cours (lu à l'ouverture de la question) ? */
+  lienEnCours: () => boolean
   className?: string
 }>) {
   const [question, setQuestion] = useState(false)
+  const [lien, setLien] = useState(false)
+  const [enCours, setEnCours] = useState(false)
   const [refuse, setRefuse] = useState(false)
+  const effacer = async () => {
+    setEnCours(true)
+    const complet = await onEffacer()
+    setEnCours(false)
+    setQuestion(false)
+    setRefuse(!complet)
+  }
   // Même chargement d'avance que la proposition : « Reprendre » n'émet aucune requête.
   useEffect(() => { void prechargerConstatDde() }, [])
   return (
@@ -53,19 +67,30 @@ export function RepriseConstatDdeQr({ onReprendre, onEffacer, className = '' }: 
       {question ? (
         <Encadre ton="avertissement" role="alert" className="mt-4">
           <p>{T.effacement.question}</p>
+          {lien && <p className="mt-2">{T.lienEnCours.effacement}</p>}
           <div className="mt-3 flex flex-col gap-3 sm:flex-row">
-            <Bouton variante="danger" onClick={() => { setQuestion(false); setRefuse(!onEffacer()) }}>{T.effacement.confirmer}</Bouton>
-            <Bouton variante="secondaire" onClick={() => setQuestion(false)}>{T.effacement.annuler}</Bouton>
+            <Bouton variante="danger" disabled={enCours} onClick={() => { void effacer() }}>{T.effacement.confirmer}</Bouton>
+            <Bouton variante="secondaire" disabled={enCours} onClick={() => setQuestion(false)}>{T.effacement.annuler}</Bouton>
           </div>
+          {enCours && lien && <p role="status" className="mt-2 text-sm">{T.lienEnCours.annulation}</p>}
         </Encadre>
       ) : (
         <div className="mt-4 flex flex-col gap-3 sm:flex-row">
           <Bouton variante="secondaire" icone="documents" onClick={onReprendre}>{T.reprise.reprendre}</Bouton>
-          <Bouton variante="discret" onClick={() => setQuestion(true)}>{T.reprise.effacer}</Bouton>
+          <Bouton variante="discret" onClick={() => { setLien(lienEnCours()); setQuestion(true) }}>{T.reprise.effacer}</Bouton>
         </div>
       )}
       {refuse && <Encadre ton="erreur" role="alert" className="mt-4">{T.effacement.incomplet}</Encadre>}
     </Carte>
+  )
+}
+
+/** Annulation du lien de l'autre partie échouée (réseau) : les réponses sont effacées, le lien reste ouvert jusqu'à `echeance`. */
+export function AnnulationLienEchoueeQr({ echeance, className = '' }: Readonly<{ echeance: string; className?: string }>) {
+  return (
+    <Encadre ton="avertissement" role="alert" className={className}>
+      {remplir(T.lienEnCours.annulationEchouee, { echeance: dateHeureLienConstatQr(echeance) })}
+    </Encadre>
   )
 }
 

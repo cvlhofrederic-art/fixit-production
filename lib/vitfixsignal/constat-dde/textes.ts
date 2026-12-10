@@ -37,6 +37,15 @@ export const TEXTES_CONSTAT_DDE = {
     reprendre: 'Reprendre le constat',
     effacer: 'Effacer mes réponses',
   },
+  /**
+   * Lien de l'autre partie en cours (constat Signal'Eau, tâche 13, arbitrages 5 et 39) : annulé au serveur avant tout
+   * effacement du constat, depuis l'outil comme depuis la carte de reprise de la page.
+   */
+  lienEnCours: {
+    effacement: 'Le lien envoyé pour l’autre partie sera aussi annulé.',
+    annulation: 'Annulation du lien en cours…',
+    annulationEchouee: 'Vos réponses sont effacées de ce téléphone, mais le lien n’a pas pu être annulé : il reste utilisable jusqu’au {echeance}.',
+  },
   /** Page d'aide, avant les questions. */
   aide: {
     retour: 'Retour à la confirmation',

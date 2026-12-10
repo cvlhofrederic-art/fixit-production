@@ -34,7 +34,8 @@ const ID = '11111111-2222-4333-8444-555555555555'
 const JETON_LIEN = 'e'.repeat(64)
 const SUIVI = 'd'.repeat(64)
 const SIGNATURE_B = 'data:image/png;base64,QkJC'
-const RECAP = etapesSignalEau({ origin: 'voisin', me: 'A' }).length - 1
+const ETAPES = etapesSignalEau({ origin: 'voisin', me: 'A' })
+const RECAP = ETAPES.length - 1
 const VOISIN: ValeursSignalEau = { origin: 'voisin', me: 'A', s_adr: ADRESSE, s_date: '2026-12-08', a_nom: 'Camille Exemple', a_tel: '0600000000' }
 const LIEN: LienBrouillonConstatDde = {
   id: ID, suivi: SUIVI, role: 'voisin', partie: 'B', jeton: JETON_LIEN, creeLe: '2026-12-09T10:00:00.000Z', expireLe: '2027-01-08T09:00:00.000Z',
@@ -77,6 +78,8 @@ function auRecap(valeurs: ValeursSignalEau = VOISIN, lien: LienBrouillonConstatD
   fireEvent.click(screen.getByRole('button', { name: T.accueil.reprendre }))
 }
 const bouton = (nom: string | RegExp) => screen.getByRole('button', { name: nom })
+/** Va à l'étape `n` (index) par la navigation des étapes. */
+const allerA = (n: number) => fireEvent.click(bouton(remplir(T.etapes.aller, { n: n + 1, titre: ETAPES[n].titre })))
 const ouvrirLien = () => fireEvent.click(bouton(T.lien.ouvrir))
 const choixCabinet = remplir(T.lien.cabinet, { cabinet: CABINET })
 
@@ -100,14 +103,14 @@ afterEach(() => {
 })
 
 describe('lien de l’autre partie : création', () => {
-  it('fuite chez le voisin : pas de choix du cabinet ; aucune requête avant « Créer le lien » ; prévenu que la reprise ne se fait que depuis ce téléphone', () => {
+  it('fuite chez le voisin : pas de choix du cabinet ; aucune requête avant « Créer le lien » ; prévenu que la reprise ne se fait que depuis ce téléphone', async () => {
     auRecap()
     ouvrirLien()
     expect(screen.queryByRole('radio', { name: choixCabinet })).toBeNull()
     expect(screen.getByRole('radio', { name: T.lien.voisin })).toBeChecked()
     expect(screen.getByText(T.lien.appareil)).toBeInTheDocument()
     expect(screen.getByText(T.lien.unique)).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: T.lien.ouvrir })).toHaveFocus()
+    await waitFor(() => expect(screen.getByRole('heading', { name: T.lien.ouvrir })).toHaveFocus())
     expect(reseau).not.toHaveBeenCalled()
   })
 
@@ -116,7 +119,8 @@ describe('lien de l’autre partie : création', () => {
     auRecap({ ...VOISIN, b_nom: 'Nom saisi pour B' })
     ouvrirLien()
     fireEvent.click(bouton(T.lien.creer))
-    expect(await screen.findByRole('heading', { name: T.lien.envoiTitre })).toHaveFocus()
+    const titreEnvoi = await screen.findByRole('heading', { name: T.lien.envoiTitre })
+    await waitFor(() => expect(titreEnvoi).toHaveFocus())
     const adresse = `${window.location.origin}/cabinet-exemple/constat/#${JETON_LIEN}`
     const message = screen.getByLabelText(T.lien.messageLibelle) as HTMLTextAreaElement
     expect(message.value).toContain(adresse)
@@ -131,7 +135,7 @@ describe('lien de l’autre partie : création', () => {
     const brouillon = lireBrouillonConstatDde(JETON)
     expect(brouillon?.lien).toMatchObject({ id: ID, suivi: SUIVI, role: 'voisin', partie: 'B', jeton: JETON_LIEN })
     fireEvent.click(bouton(T.lien.termine))
-    expect(screen.getByRole('heading', { name: remplir(T.lien.suiviTitre, { partie: 'B' }) })).toHaveFocus()
+    await waitFor(() => expect(screen.getByRole('heading', { name: remplir(T.lien.suiviTitre, { partie: 'B' }) })).toHaveFocus())
     expect(screen.getByText(remplir(T.lien.dates, {
       cree: dateHeureLienSignalEau(brouillon?.lien?.creeLe ?? ''), echeance: dateHeureLienSignalEau(brouillon?.lien?.expireLe ?? ''),
     }))).toBeInTheDocument()
@@ -252,6 +256,75 @@ describe('lien de l’autre partie : suivi et reprise', () => {
     expect(lireBrouillonConstatDde(JETON)?.lien).toEqual(LIEN)
   })
 
+  it('PDF lancé avant la copie de la réponse : ignoré et sans reprise ; « Reprendre » désactivé pendant la création d’un PDF', async () => {
+    const reponse = { valeurs: { b_nom: 'Dominique Exemple' }, signature: SIGNATURE_B }
+    // La lecture de « Reprendre » est simulée à part (réponse retenue) : le routeur ne sert que le suivi et la reprise.
+    reponses = { suivi: [ok({ etat: 'repondu', reponse }), ok({ etat: 'repris' })] }
+    const PDF = { octets: new Uint8Array([37, 80, 68, 70]), coupes: [] }
+    auRecap(VOISIN, LIEN)
+    const reprendre = await screen.findByRole('button', { name: remplir(T.lien.reprendre, { partie: 'B' }) })
+    // PDF en cours : « Reprendre » attend.
+    let finirPremier: (r: typeof PDF) => void = () => undefined
+    simul.remplir.mockImplementationOnce(() => new Promise((r) => { finirPremier = r }))
+    fireEvent.click(bouton(T.fin.creer))
+    expect(reprendre).toBeDisabled()
+    await act(async () => { finirPremier(PDF) })
+    await screen.findByText(T.fin.pret)
+    // Lecture de la réponse lancée, puis un PDF lancé AVANT que la copie ne se fasse : ce PDF ne compte pas.
+    let finirLecture: (r: Response) => void = () => undefined
+    reseau.mockImplementationOnce(() => new Promise<Response>((r) => { finirLecture = r }))
+    fireEvent.click(reprendre)
+    let finirSecond: (r: typeof PDF) => void = () => undefined
+    simul.remplir.mockImplementationOnce(() => new Promise((r) => { finirSecond = r }))
+    fireEvent.click(bouton(T.fin.creer))
+    await act(async () => { finirLecture(new Response(JSON.stringify({ etat: 'repondu', reponse }), { status: 200 })) })
+    await screen.findByText(remplir(T.lien.copiee, { partie: 'B' }))
+    await act(async () => { finirSecond(PDF) })
+    expect(screen.queryByText(T.fin.pret)).toBeNull()
+    expect(envois('suivi').map((c) => c.action)).toEqual(['lire', 'lire'])
+    // Un PDF lancé après la copie porte la partie B : la reprise part.
+    fireEvent.click(bouton(T.fin.creer))
+    expect(await screen.findByText(remplir(T.lien.ferme, { partie: 'B' }))).toBeInTheDocument()
+    expect(simul.remplir).toHaveBeenLastCalledWith(expect.objectContaining({ b_nom: 'Dominique Exemple' }), expect.objectContaining({ B: SIGNATURE_B }))
+    expect(envois('suivi').map((c) => c.action)).toEqual(['lire', 'lire', 'reprise'])
+  })
+
+  it('copie, « Modifier », puis retour au récapitulatif : la copie reste (rien ne la réécrit), et le PDF signé envoie la reprise', async () => {
+    const reponse = { valeurs: { b_nom: 'Dominique Exemple' }, signature: SIGNATURE_B }
+    reponses = { suivi: [ok({ etat: 'repondu', reponse }), ok({ etat: 'repondu', reponse }), ok({ etat: 'repris' })] }
+    auRecap(VOISIN, LIEN)
+    fireEvent.click(await screen.findByRole('button', { name: remplir(T.lien.reprendre, { partie: 'B' }) }))
+    await screen.findByText(remplir(T.lien.copiee, { partie: 'B' }))
+    fireEvent.click(screen.getAllByRole('button', { name: /^Modifier/ })[0])
+    expect(screen.queryByText(remplir(T.lien.copiee, { partie: 'B' }))).toBeNull()
+    allerA(RECAP)
+    expect(await screen.findByText(remplir(T.lien.copiee, { partie: 'B' }))).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: remplir(T.lien.reprendre, { partie: 'B' }) })).toBeNull()
+    fireEvent.click(bouton(T.fin.creer))
+    expect(await screen.findByText(remplir(T.lien.ferme, { partie: 'B' }))).toBeInTheDocument()
+    expect(simul.remplir).toHaveBeenCalledWith(expect.objectContaining({ b_nom: 'Dominique Exemple' }), expect.objectContaining({ B: SIGNATURE_B }))
+    expect(envois('suivi').map((c) => c.action)).toEqual(['lire', 'lire', 'reprise'])
+  })
+
+  it('copie, puis une réponse de la partie B changée : sa signature est retirée, une note le dit ; le PDF signé n’envoie pas de reprise', async () => {
+    const reponse = { valeurs: { b_nom: 'Dominique Exemple' }, signature: SIGNATURE_B }
+    reponses = { suivi: [ok({ etat: 'repondu', reponse }), ok({ etat: 'repondu', reponse })] }
+    auRecap(VOISIN, LIEN)
+    fireEvent.click(await screen.findByRole('button', { name: remplir(T.lien.reprendre, { partie: 'B' }) }))
+    await screen.findByText(remplir(T.lien.copiee, { partie: 'B' }))
+    allerA(ETAPES.findIndex((e) => e.cle === 'b_identite'))
+    fireEvent.change(screen.getByLabelText('Nom et prénom'), { target: { value: 'Dominique Exemple-Corrigé' } })
+    expect(screen.getByText(remplir(T.lien.signatureRetiree, { partie: 'B' }))).toBeInTheDocument()
+    allerA(RECAP)
+    expect(screen.getByText(remplir(T.lien.signatureRetiree, { partie: 'B' }))).toBeInTheDocument()
+    fireEvent.click(bouton(T.fin.creer))
+    await screen.findByText(T.fin.pret)
+    const [, signatures] = simul.remplir.mock.lastCall as [ValeursSignalEau, Record<string, string | null | undefined>]
+    expect(signatures.B ?? null).toBeNull()
+    expect(envois('suivi').map((c) => c.action)).not.toContain('reprise')
+    expect(lireBrouillonConstatDde(JETON)?.lien).toEqual(LIEN)
+  })
+
   it('lien expiré au suivi : oublié, la phrase le dit', async () => {
     reponses = { suivi: ok({ etat: 'expire' }) }
     auRecap(VOISIN, LIEN)
@@ -287,7 +360,7 @@ describe('lien de l’autre partie : suivi et reprise', () => {
     await screen.findByText(T.lien.enAttente)
     fireEvent.click(bouton(T.lien.annuler))
     const question = screen.getByRole('group', { name: T.lien.annulerQuestion })
-    expect(question).toHaveFocus()
+    await waitFor(() => expect(question).toHaveFocus())
     fireEvent.click(within(question).getByRole('button', { name: T.lien.annulerConfirmer }))
     expect(await screen.findByText(T.lien.annule)).toBeInTheDocument()
     expect(envois('suivi').at(-1)).toEqual({ id: ID, suivi: SUIVI, action: 'annuler' })
@@ -353,7 +426,8 @@ describe('demande de devis', () => {
     expect(screen.getByLabelText(T.devis.champs.assureur)).toHaveValue('Assureur Fictif')
     fireEvent.change(screen.getByLabelText(T.devis.champs.dommages), { target: { value: 'Plafond taché, parquet gonflé' } })
     fireEvent.click(bouton(T.devis.envoyer))
-    expect(await screen.findByText(T.devis.envoyee)).toHaveFocus()
+    const envoyee = await screen.findByText(T.devis.envoyee)
+    await waitFor(() => expect(envoyee).toHaveFocus())
     const [corps] = envois('devis')
     expect(corps).toEqual({
       preuve: PREUVE, nom: 'Camille Exemple', telephone: '0600000000', adresse: '12 rue Fictive, 75000 Paris',
@@ -363,14 +437,14 @@ describe('demande de devis', () => {
     expect(Object.keys(corps).some((cle) => cle.startsWith('b_'))).toBe(false)
   })
 
-  it('contrôle à l’écran avec le schéma de la route : champ vide ou e-mail faux, aucune requête ; erreur reliée au champ, focus sur le premier', () => {
+  it('contrôle à l’écran avec le schéma de la route : champ vide ou e-mail faux, aucune requête ; erreur reliée au champ, focus sur le premier', async () => {
     auRecap({ ...VOISIN, a_dom: 'oui', a_tel: '' })
     fireEvent.click(bouton(T.devis.ouvrir))
     fireEvent.change(screen.getByLabelText(T.devis.champs.email), { target: { value: 'pas-une-adresse' } })
     fireEvent.click(bouton(T.devis.envoyer))
     expect(reseau).not.toHaveBeenCalled()
     const telephone = screen.getByLabelText(T.devis.champs.telephone)
-    expect(telephone).toHaveFocus()
+    await waitFor(() => expect(telephone).toHaveFocus())
     expect(telephone).toHaveAttribute('aria-invalid', 'true')
     expect(telephone).toHaveAccessibleDescription(T.devis.aRemplir)
     expect(screen.getByLabelText(T.devis.champs.email)).toHaveAccessibleDescription(T.devis.emailInvalide)

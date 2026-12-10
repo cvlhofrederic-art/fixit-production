@@ -26,7 +26,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import AppSignalementQr from '@/components/vitfixsignal/AppSignalementQr'
 import { TEXTES_SIGNALEMENT_QR } from '@/lib/vitfixsignal/textes'
-import { textesCopro } from '@/lib/coproprietaire/textes'
+import { remplir, textesCopro } from '@/lib/coproprietaire/textes'
+import { dateHeureLienConstatQr } from '@/lib/vitfixsignal/constat-dde/annulation-lien'
 import { CHEMIN_MODELE_CONSTAT_DDE, oublierModeleConstatDde } from '@/lib/vitfixsignal/constat-dde/modele'
 import { NOM_FICHIER_CONSTAT_DDE } from '@/lib/vitfixsignal/constat-dde/pdf'
 import {
@@ -62,6 +63,14 @@ const PREUVE = `11111111-2222-4333-8444-555555555555.66666666-7777-4888-8999-aaa
 let reponseDepot: object = REPONSE_OK
 /** Constat commencé (origine choisie) : seul un constat commencé est proposé à la reprise. */
 const COMMENCE = { origin: 'voisin', me: 'A' }
+/** Lien d'invitation de l'autre partie en cours (Signal'Eau, tâche 13). */
+const LIEN = {
+  id: '11111111-2222-4333-8444-555555555555', suivi: 'd'.repeat(64), role: 'voisin' as const, partie: 'B' as const,
+  jeton: 'e'.repeat(64), creeLe: '2026-12-09T10:00:00.000Z', expireLe: '2027-01-08T09:00:00.000Z',
+}
+/** Réponse de la route de suivi à l'annulation du lien ; 'coupe' : réseau coupé. Nombre de clés de l'outil à l'appel. */
+let suiviLien: 'annule' | 'coupe' = 'annule'
+let clesALAnnulation: number | null = null
 
 const xhr = vi.fn()
 const balise = vi.fn(() => true)
@@ -72,6 +81,8 @@ beforeEach(() => {
   appels = []
   journal = []
   reponseDepot = REPONSE_OK
+  suiviLien = 'annule'
+  clesALAnnulation = null
   localStorage.clear()
   sessionStorage.clear()
   oublierModeleConstatDde()
@@ -79,6 +90,11 @@ beforeEach(() => {
     appels.push({ url, init })
     if (url === CHEMIN_MODELE_CONSTAT_DDE) return new Response(MODELE.buffer.slice(MODELE.byteOffset, MODELE.byteOffset + MODELE.byteLength) as ArrayBuffer)
     if (url.startsWith('/api/vitfixsignal/similaires')) return json({ semblables: [] })
+    if (url === '/api/vitfixsignal/constat/suivi') {
+      clesALAnnulation = clesOutil().length
+      if (suiviLien === 'coupe') throw new TypeError('Failed to fetch')
+      return json({ etat: 'annule' })
+    }
     return json(reponseDepot)
   }))
   vi.stubGlobal('XMLHttpRequest', xhr)
@@ -484,6 +500,47 @@ describe('enregistrement sur l’appareil et effacement', () => {
     fireEvent.click(screen.getByRole('button', { name: T.effacement.confirmer }))
     await waitFor(() => expect(screen.queryByRole('heading', { name: T.reprise.titre })).toBeNull())
     expect(clesOutil()).toEqual([cleBrouillonConstatDde(AUTRE)])
+  })
+
+  it('« Effacer » depuis la page avec un lien en cours : la question l’annonce ; le lien est annulé, PUIS le brouillon effacé', async () => {
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 2, valeurs: { ...COMMENCE, a_nom: 'Camille Exemple' }, lien: LIEN })
+    rendre()
+    await screen.findByRole('heading', { name: T.reprise.titre })
+    fireEvent.click(screen.getByRole('button', { name: T.reprise.effacer }))
+    expect(screen.getByText(T.lienEnCours.effacement)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: T.effacement.confirmer }))
+    await waitFor(() => expect(screen.queryByRole('heading', { name: T.reprise.titre })).toBeNull())
+    const annulations = appels.filter((a) => a.url === '/api/vitfixsignal/constat/suivi')
+    expect(annulations).toHaveLength(1)
+    expect(JSON.parse(String(annulations[0].init?.body))).toEqual({ id: LIEN.id, suivi: LIEN.suivi, action: 'annuler' })
+    expect(annulations[0].init).toMatchObject({ method: 'POST', credentials: 'omit', cache: 'no-store' })
+    // Le brouillon était encore là quand l'annulation est partie ; il n'y est plus ensuite.
+    expect(clesALAnnulation).toBe(1)
+    expect(clesOutil()).toEqual([])
+    expect(screen.queryByText(remplir(T.lienEnCours.annulationEchouee, { echeance: dateHeureLienConstatQr(LIEN.expireLe) }))).toBeNull()
+  })
+
+  it('« Effacer » depuis la page, réseau coupé : brouillon effacé quand même, l’échec est dit avec l’échéance du lien', async () => {
+    suiviLien = 'coupe'
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 2, valeurs: { ...COMMENCE, a_nom: 'Camille Exemple' }, lien: LIEN })
+    rendre()
+    await screen.findByRole('heading', { name: T.reprise.titre })
+    fireEvent.click(screen.getByRole('button', { name: T.reprise.effacer }))
+    fireEvent.click(screen.getByRole('button', { name: T.effacement.confirmer }))
+    expect(await screen.findByText(remplir(T.lienEnCours.annulationEchouee, { echeance: dateHeureLienConstatQr(LIEN.expireLe) }))).toBeInTheDocument()
+    expect(clesOutil()).toEqual([])
+    expect(screen.queryByRole('heading', { name: T.reprise.titre })).toBeNull()
+  })
+
+  it('« Effacer » depuis la page sans lien : aucune requête, rien d’annoncé', async () => {
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 2, valeurs: { ...COMMENCE, a_nom: 'Camille Exemple' } })
+    rendre()
+    await screen.findByRole('heading', { name: T.reprise.titre })
+    fireEvent.click(screen.getByRole('button', { name: T.reprise.effacer }))
+    expect(screen.queryByText(T.lienEnCours.effacement)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: T.effacement.confirmer }))
+    await waitFor(() => expect(screen.queryByRole('heading', { name: T.reprise.titre })).toBeNull())
+    expect(appels.filter((a) => a.url === '/api/vitfixsignal/constat/suivi')).toHaveLength(0)
   })
 
   it('appareil qui refuse l’effacement : la carte reste, la personne est prévenue', async () => {

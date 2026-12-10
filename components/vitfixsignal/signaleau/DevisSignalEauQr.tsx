@@ -11,7 +11,7 @@
 //   - corps : les champs du schéma seulement, jamais une réponse de l'autre partie ;
 //   - bouton désactivé pendant l'envoi ; échecs : phrases fixes (T.erreursEnvoi) ; confirmation après l'envoi.
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { remplir } from '@/lib/coproprietaire/textes'
 import styles from '@/components/vitfixsignal/signaleau/signaleau.module.css'
 import { parEspaces } from '@/components/vitfixsignal/signaleau/ChampSignalEauQr'
@@ -79,11 +79,15 @@ export default function DevisSignalEauQr({ valeurs, cabinetNom, preuve }: Readon
   const [echec, setEchec] = useState<CodeLienConstatQr | null>(null)
   const aFocaliser = useRef<string | null>(null)
 
-  useEffect(() => {
+  // Focus demandé par une action, dès l'affichage (avant tout autre effet) ; la demande reste tant que son élément
+  // n'est pas affiché.
+  useLayoutEffect(() => {
     const cible = aFocaliser.current
     if (cible === null) return
+    const element = document.getElementById(cible)
+    if (!element) return
     aFocaliser.current = null
-    document.getElementById(cible)?.focus()
+    element.focus()
   })
 
   const id = (champ: string) => `${idBase}-devis-${champ}`

@@ -13,16 +13,20 @@
 //     affiché et la page visible, jamais en même temps qu'un autre envoi ; échéance affichée ;
 //   - « Reprendre la partie {partie} » : lecture (« lire »), puis les réponses de cette partie et sa signature passent
 //     dans le constat (onReponse) ; la reprise, qui efface la réponse du serveur, n'est envoyée qu'APRÈS la création
-//     d'un PDF signé (pdfSignes) ; avant, relire reste possible. Le lien est oublié ensuite, ou après son annulation,
-//     son expiration, ou s'il est introuvable ;
+//     d'un PDF signé (pdfSignes) qui les porte. Bouton désactivé pendant la création d'un PDF (correction du tour 1).
+//     Le repère de la copie (copie) est gardé par l'outil, en mémoire : revenu au récapitulatif après « Modifier »,
+//     l'écran dit la copie faite, ne relit plus le suivi et ne repropose pas la réponse (elle écraserait les
+//     corrections). Signature retirée par l'outil (réponse de la partie changée après la copie) : plus de reprise.
+//     Le lien est oublié après la reprise, son annulation, son expiration, ou s'il est introuvable ;
 //   - chaque bouton qui envoie est désactivé pendant l'envoi ; échecs : phrases fixes (T.erreursEnvoi), jamais le texte
 //     du serveur.
 
-import { useEffect, useId, useRef, useState, type RefObject } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { remplir } from '@/lib/coproprietaire/textes'
 import styles from '@/components/vitfixsignal/signaleau/signaleau.module.css'
 import { parEspaces } from '@/components/vitfixsignal/signaleau/ChampSignalEauQr'
 import { dateFrSignalEau } from '@/components/vitfixsignal/signaleau/RecapSignalEauQr'
+import { dateHeureLienConstatQr } from '@/lib/vitfixsignal/constat-dde/annulation-lien'
 import {
   adresseLienConstat, creerLienConstat, echeanceLienConstat, suivreLienConstat, type CodeLienConstatQr, type EtatSuiviLienConstatQr,
 } from '@/lib/vitfixsignal/constat-dde/api-liens'
@@ -42,12 +46,8 @@ const ATTENTE_APRES_ECHEC_MS = 60_000
 /** Phrases des échecs, une par code (le contrôle de types tient la liste complète). */
 export const ERREURS_ENVOI_SIGNALEAU: Readonly<Record<CodeLienConstatQr, string>> = T.erreursEnvoi
 
-const DATE_HEURE = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' })
-/** Date et heure d'un lien (création, échéance), à l'heure du téléphone. */
-export const dateHeureLienSignalEau = (iso: string): string => {
-  const date = new Date(iso)
-  return Number.isNaN(date.getTime()) ? '' : DATE_HEURE.format(date)
-}
+/** Date et heure d'un lien (création, échéance), à l'heure du téléphone : la même que sur la page du QR code. */
+export const dateHeureLienSignalEau = dateHeureLienConstatQr
 
 const texte = (v: ValeursSignalEau, cle: string): string => {
   const valeur = v[cle]
@@ -62,7 +62,12 @@ const nomResident = (v: ValeursSignalEau): string => texte(v, `${partieResident(
 
 type Fin = 'ferme' | 'annule' | 'expire' | 'introuvable' | 'repris'
 type Occupation = 'creation' | 'suivi' | 'lecture' | 'reprise' | 'annulation'
-type Cible = 'ouvrir' | 'choix' | 'envoi' | 'suivi' | 'fin' | 'question' | 'annuler' | 'confirmation'
+type Cible = 'ouvrir' | 'choix' | 'envoi' | 'suivi' | 'fin' | 'question' | 'annuler' | 'confirmation' | 'copiee'
+/**
+ * Réponse de l'invité copiée dans le constat (repère gardé par l'outil) : avec sa signature, ou signature retirée
+ * (réponse de sa partie changée ensuite) ; null : aucune copie pour ce lien.
+ */
+export type CopieReponseLienQr = 'signee' | 'retiree' | null
 
 export interface PropsLienSignalEauQr {
   valeurs: ValeursSignalEau
@@ -77,14 +82,18 @@ export interface PropsLienSignalEauQr {
   onLien: (lien: LienBrouillonConstatDde | null) => void
   /** Réponse de l'invité : les réponses de sa partie seulement, et sa signature. */
   onReponse: (partie: PartieSignalEau, valeurs: ValeursSignalEau, signature: string) => void
-  /** Nombre de PDF signés créés depuis l'ouverture de cet écran. */
+  /** Nombre de PDF signés créés depuis l'ouverture de cet écran (une création lancée avant la copie ne compte pas). */
   pdfSignes: number
+  /** Un PDF est en cours de création : « Reprendre » attend. */
+  pdfEnCours: boolean
+  /** Copie de la réponse de ce lien, gardée par l'outil d'un affichage à l'autre. */
+  copie: CopieReponseLienQr
   /** Heure de la dernière lecture du suivi (millisecondes), gardée par l'outil d'un affichage à l'autre. */
   dernierSuivi: RefObject<number>
 }
 
 export default function LienSignalEauQr({
-  valeurs, cabinetNom, preuve, lienActif, lien, onLien, onReponse, pdfSignes, dernierSuivi,
+  valeurs, cabinetNom, preuve, lienActif, lien, onLien, onReponse, pdfSignes, pdfEnCours, copie: copieReponse, dernierSuivi,
 }: Readonly<PropsLienSignalEauQr>) {
   const idBase = useId()
   const jetons = { cabinet: cabinetNom }
@@ -99,24 +108,25 @@ export default function LienSignalEauQr({
   const [fin, setFin] = useState<Fin | null>(null)
   const [confirmation, setConfirmation] = useState(false)
   const [question, setQuestion] = useState(false)
-  const [copiee, setCopiee] = useState(false)
   const [fermetureEchouee, setFermetureEchouee] = useState(false)
   const [copie, setCopie] = useState<'repos' | 'ok' | 'copie_echec' | 'partage_echec'>('repos')
   const [tours, setTours] = useState(0)
   const [visible, setVisible] = useState(() => document.visibilityState !== 'hidden')
-  // Nombre de PDF signés au moment de la copie de la réponse ; null : aucune copie en attente de reprise.
-  const copieA = useRef<number | null>(null)
+  // Nombre de PDF signés au dernier affichage : un nombre plus grand = un PDF signé vient d'être créé.
   const dernierPdf = useRef(pdfSignes)
   const aFocaliser = useRef<Cible | null>(null)
   /** Identifiant d'un élément qui peut recevoir le focus. */
   const cible = (nom: Cible) => `${idBase}-${nom}`
 
-  // Focus demandé par une action (nouvel écran, question, message de fin), après l'affichage.
-  useEffect(() => {
+  // Focus demandé par une action (nouvel écran, question, message de fin), dès l'affichage (avant tout autre effet) ;
+  // la demande reste tant que son élément n'est pas affiché.
+  useLayoutEffect(() => {
     const nom = aFocaliser.current
     if (nom === null) return
+    const element = document.getElementById(cible(nom))
+    if (!element) return
     aFocaliser.current = null
-    document.getElementById(cible(nom))?.focus()
+    element.focus()
   })
 
   useEffect(() => {
@@ -144,10 +154,8 @@ export default function LienSignalEauQr({
     setEtat(null)
     setVue('repos')
     setQuestion(false)
-    setCopiee(false)
     setConfirmation(false)
     setFermetureEchouee(false)
-    copieA.current = null
     aFocaliser.current = 'fin'
     onLien(null)
   }
@@ -157,7 +165,8 @@ export default function LienSignalEauQr({
   }
 
   // Suivi automatique tant que la réponse est attendue, écran affiché et page visible ; au plus un tous les 15 s.
-  const attente = lien !== null && (etat === null || etat === 'en_attente')
+  // Réponse déjà copiée : plus de lecture (elle reproposerait la réponse reçue).
+  const attente = lien !== null && copieReponse === null && (etat === null || etat === 'en_attente')
   useEffect(() => {
     if (!lien || !attente || !visible) return
     const delai = Math.max(0, dernierSuivi.current + INTERVALLE_SUIVI_LIEN_MS - Date.now())
@@ -183,13 +192,13 @@ export default function LienSignalEauQr({
     terminer(r.etat === 'repris' ? 'ferme' : r.etat)
   }
 
-  // PDF signé créé après la copie de la réponse : la reprise peut partir (la signature de l'invité est dans le PDF).
+  // PDF signé créé après la copie de la réponse, signature de l'invité encore là : la reprise peut partir (le PDF porte
+  // ses réponses et sa signature ; une création lancée avant la copie n'est pas comptée par l'écran du document).
   useEffect(() => {
-    if (copieA.current !== null && pdfSignes > copieA.current && lien) {
-      copieA.current = null
-      void fermer(lien)
-    }
+    const nouveau = pdfSignes > dernierPdf.current
     dernierPdf.current = pdfSignes
+    if (nouveau && copieReponse === 'signee' && lien) void fermer(lien)
+    // Seul un nouveau PDF signé déclenche la reprise ; fermer change à chaque affichage.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pdfSignes])
 
@@ -237,8 +246,8 @@ export default function LienSignalEauQr({
     const prefixe = `${l.partie.toLowerCase()}_`
     const sienne = Object.fromEntries(Object.entries(r.reponse.valeurs).filter(([cle, v]) => cle.startsWith(prefixe) && !reponseSignatureOuPhoto(cle, v)))
     onReponse(l.partie, sienne, r.reponse.signature)
-    copieA.current = dernierPdf.current
-    setCopiee(true)
+    // Le bouton disparaît avec la copie : le focus va à la phrase qui la confirme.
+    aFocaliser.current = 'copiee'
   }
 
   const annuler = async (l: LienBrouillonConstatDde) => {
@@ -385,18 +394,21 @@ export default function LienSignalEauQr({
         </p>
       )}
       <p className={parEspaces(styles.small, styles.muted)}>{remplir(T.lien.dates, { cree: dateHeureLienSignalEau(lien.creeLe), echeance })}</p>
-      {etat === 'repondu' ? (
+      {copieReponse === 'signee' && (
+        <p id={cible('copiee')} tabIndex={-1} role="status" className={parEspaces(styles.box, styles.ok)}>
+          {remplir(T.lien.copiee, { partie: lien.partie })}
+        </p>
+      )}
+      {copieReponse === null && etat === 'repondu' && (
         <>
           <p role="status" className={parEspaces(styles.box, styles.ok)}>{remplir(T.lien.repondu, { partie: lien.partie })}</p>
           <p className={parEspaces(styles.box, styles.warn)}>{remplir(T.lien.avantEcheance, { echeance })}</p>
-          {copiee && <p role="status" className={styles.box}>{remplir(T.lien.copiee, { partie: lien.partie })}</p>}
-          <button type="button" className={bouton(styles.primary)} disabled={occupe !== null} onClick={() => { void reprendre(lien) }}>
+          <button type="button" className={bouton(styles.primary)} disabled={occupe !== null || pdfEnCours} onClick={() => { void reprendre(lien) }}>
             {remplir(T.lien.reprendre, { partie: lien.partie })}
           </button>
         </>
-      ) : (
-        etat === 'en_attente' && <p className={styles.box}>{T.lien.enAttente}</p>
       )}
+      {copieReponse === null && etat === 'en_attente' && <p className={styles.box}>{T.lien.enAttente}</p>}
       {fermetureEchouee && (
         <div role="alert" className={parEspaces(styles.box, styles.red)}>
           <p>{remplir(T.lien.fermetureEchouee, { echeance })}</p>
@@ -404,7 +416,7 @@ export default function LienSignalEauQr({
         </div>
       )}
       <div className={styles.stack}>
-        {lien.role === 'voisin' && lien.jeton && etat !== 'repondu' && (
+        {lien.role === 'voisin' && lien.jeton && etat !== 'repondu' && copieReponse === null && (
           <button type="button" className={bouton(styles.ghost)} onClick={() => { setCopie('repos'); setVue('envoi'); aFocaliser.current = 'envoi' }}>
             {T.lien.renvoyer}
           </button>
