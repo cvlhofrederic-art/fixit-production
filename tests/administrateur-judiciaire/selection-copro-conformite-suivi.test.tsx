@@ -178,7 +178,7 @@ describe('Préparateur d’assemblée générale', () => {
     const { push } = await rendre(<PreparateurAgModule />)
     const document = dossier(push)
     expect(document.meta).toBe('Résidence Le Méridien · RG 26/00892 · établi le 19/06/2026')
-    expect(JSON.stringify(document.lines)).toContain('Vote du budget prévisionnel 2026 — 142\u00a0000 €')
+    expect(JSON.stringify(document.lines)).toContain('Vote du budget prévisionnel 2026 — 142\u00a0000\u00a0€')
   })
 
   it('dossier de la copropriété choisie ; liste de préparation propre à chaque copropriété', async () => {

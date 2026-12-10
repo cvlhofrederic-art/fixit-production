@@ -1,19 +1,11 @@
 import './fuseau-paris'
 import 'fake-indexeddb/auto'
-import { readdirSync, readFileSync } from 'node:fs'
-import { join, relative, resolve } from 'node:path'
-import { act, cleanup, render, screen } from '@testing-library/react'
-import type { ReactElement } from 'react'
-import ts from 'typescript'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { join, relative } from 'node:path'
+import { act, screen } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
 import { AlfredoCourriersModule } from '@/components/administrateur-judiciaire/modules/agents-ia/AlfredoCourriersModule'
 import { DtgPlanPluriannuelModule } from '@/components/administrateur-judiciaire/modules/technique/DtgPlanPluriannuelModule'
-import { ToastContext, type ToastApi } from '@/components/administrateur-judiciaire/ui/toast'
-import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-store'
-import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
-import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
-import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
-import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
+import { DOSSIERS, RACINE, espaces, fichiersDuModule, preparerBaseDemo, rendre, textesDuCode } from './aide-espaces'
 
 /**
  * Espace des milliers des montants écrits en dur dans le module (démonstration, exemples de saisie), décision du
@@ -21,15 +13,9 @@ import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
  * ligne) » dans tous les montants affichés. Ces montants gardaient une espace ordinaire (U+0020), sécable : « 185 000 € »
  * du plan pluriannuel du DTG passait sur deux lignes à 320, 375 et 768 px, « +1 800 € » du courriel de démonstration
  * d'Alfredo même à 1 440 px (mesures dans Chrome). Séparateur attendu : U+00A0, celui de formatEuros. L'espace avant
- * l'unité n'est pas visée par la décision : elle reste telle quelle.
+ * l'unité, d'abord laissée telle quelle, est insécable elle aussi depuis les réponses du référent métier du 09/12/2026
+ * (#990 · c3, choix B : espace-avant-unite.test.tsx).
  */
-
-const RACINE = resolve(__dirname, '../..')
-const DOSSIERS = ['components/administrateur-judiciaire', 'lib/administrateur-judiciaire']
-
-/** Rend visibles les espaces d'un texte : « ⍽ » pour U+00A0, « ⎵ » pour U+202F, « · » pour l'espace ordinaire. */
-const espaces = (texte: string | null | undefined) =>
-  (texte ?? '').replaceAll('\u00a0', '⍽').replaceAll('\u202f', '⎵').replaceAll(' ', '·')
 
 /**
  * Montant dont les milliers sont séparés par une espace ordinaire (sécable) : suivi d'une unité monétaire (« € »,
@@ -37,44 +23,9 @@ const espaces = (texte: string | null | undefined) =>
  * SIRET, IBAN, n° d'immatriculation) ne sont pas des montants.
  */
 const MONTANT_SECABLE =
-  /(?<!\d)[-+]?\d{1,3}(?: \d{3})+(?:,\d+)?(?= ?(?:€|k€|EUR\b|euros?\b))|(?<=\bex\. )-?\d{1,3}(?: \d{3})+(?:,\d+)?/g
+  /(?<!\d)[-+]?\d{1,3}(?: \d{3})+(?:,\d+)?(?=[ \u00a0]?(?:€|k€|EUR\b|euros?\b))|(?<=\bex\. )-?\d{1,3}(?: \d{3})+(?:,\d+)?/g
 /** Espace fine insécable U+202F entre deux chiffres : séparateur d'Intl d'avant la décision. */
 const FINE_ENTRE_CHIFFRES = /\d\u202f\d/g
-
-function fichiersDuModule(dossier: string, trouves: string[] = []): string[] {
-  for (const entree of readdirSync(dossier, { withFileTypes: true })) {
-    const chemin = join(dossier, entree.name)
-    if (entree.isDirectory()) fichiersDuModule(chemin, trouves)
-    else if (/\.tsx?$/.test(entree.name)) trouves.push(chemin)
-  }
-  return trouves
-}
-
-/** Textes affichables du code (chaînes, gabarits, texte JSX), commentaires exclus, avec leur ligne. */
-function textesDuCode(chemin: string): { ligne: number; texte: string }[] {
-  const source = ts.createSourceFile(
-    chemin,
-    readFileSync(chemin, 'utf8'),
-    ts.ScriptTarget.Latest,
-    true,
-    chemin.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
-  )
-  const textes: { ligne: number; texte: string }[] = []
-  const visiter = (noeud: ts.Node) => {
-    if (
-      ts.isStringLiteral(noeud) ||
-      ts.isNoSubstitutionTemplateLiteral(noeud) ||
-      ts.isTemplateHead(noeud) ||
-      ts.isTemplateMiddle(noeud) ||
-      ts.isTemplateTail(noeud) ||
-      ts.isJsxText(noeud)
-    )
-      textes.push({ ligne: source.getLineAndCharacterOfPosition(noeud.getStart(source)).line + 1, texte: noeud.text })
-    ts.forEachChild(noeud, visiter)
-  }
-  visiter(source)
-  return textes
-}
 
 /** « fichier:ligne « montant » » de chaque montant du code qui correspond au motif. */
 function montantsDuCode(motif: RegExp): string[] {
@@ -113,33 +64,13 @@ describe('montants écrits en dur dans le code du module', () => {
   })
 })
 
-beforeEach(async () => {
-  localStorage.removeItem(CLE_STOCKAGE_MODE)
-  await viderBaseLocale()
-  await initialiserBaseDemo()
-  useDonneesStore.setState({ loading: false })
-  await useDonneesStore.getState().loadAll()
-  useSelectionDossier.setState({ code: null, coproprietaireId: null })
-})
-
-afterEach(() => {
-  cleanup()
-  useSelectionDossier.setState({ code: null, coproprietaireId: null })
-})
-
-function rendre(element: ReactElement) {
-  render(
-    <ToastContext.Provider value={{ push: vi.fn<ToastApi['push']>(() => undefined), dismiss: vi.fn() }}>
-      {element}
-    </ToastContext.Provider>,
-  )
-}
+preparerBaseDemo()
 
 describe('écrans de la démonstration', () => {
   it('plan pluriannuel du DTG : « 185 000 € », « 240 000 € », « 95 000 € » au séparateur U+00A0', () => {
     rendre(<DtgPlanPluriannuelModule />)
     const budgets = Array.from(document.querySelectorAll('td .mono'), (cellule) => espaces(cellule.textContent))
-    expect(budgets).toEqual(['185⍽000·€', '240⍽000·€', '—', '95⍽000·€'])
+    expect(budgets).toEqual(['185⍽000⍽€', '240⍽000⍽€', '—', '95⍽000⍽€'])
   })
 
   it('courriel de démonstration d’Alfredo : « +1 800 € sur l’immeuble » au séparateur U+00A0', async () => {
@@ -147,6 +78,6 @@ describe('écrans de la démonstration', () => {
       rendre(<AlfredoCourriersModule />)
     })
     const brouillon = screen.getByText((_, element) => element?.className === 'alf-draft')
-    expect(espaces(brouillon.textContent)).toContain('(+1⍽800·€·sur·l')
+    expect(espaces(brouillon.textContent)).toContain('(+1⍽800⍽€·sur·l')
   })
 })

@@ -6,7 +6,7 @@ import { Case, Champ, Grille, GrilleFiche, Section, Tableau } from '@/components
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/administrateur-judiciaire/ui/Modal'
 import { Pill } from '@/components/administrateur-judiciaire/ui/Pill'
-import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
+import { formatEurosCentimes, formatTantiemesTexte } from '@/lib/administrateur-judiciaire/domain/format'
 import { codeDeNomCopro } from '@/lib/administrateur-judiciaire/domain/selection-copropriete'
 import { MODE_ACTIF } from '@/lib/administrateur-judiciaire/mode'
 import { lienPortailCoproprietaire } from '@/lib/liaison-copro-aj/vues-aj'
@@ -139,7 +139,7 @@ export function FicheCompteCoproprietaire({ coproprietaire, onClose, onModifier,
                 <Tableau
                   entetes={['Clé de répartition', 'Tantièmes']}
                   largeurs={[64, 36]}
-                  lignes={fiche.cles.map((cle) => [cle.cle, <span className="mono" key={cle.cle}>{cle.tantiemes}</span>])}
+                  lignes={fiche.cles.map((cle) => [cle.cle, <span className="mono" key={cle.cle}>{formatTantiemesTexte(cle.tantiemes)}</span>])}
                 />
               </Section>
               <Section titre="Locataire du lot" icone="key" large>

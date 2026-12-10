@@ -14,6 +14,7 @@ import { PageHead } from '@/components/administrateur-judiciaire/ui/PageHead'
 import { Panel } from '@/components/administrateur-judiciaire/ui/Panel'
 import { Pill } from '@/components/administrateur-judiciaire/ui/Pill'
 import { useToast } from '@/components/administrateur-judiciaire/ui/toast'
+import { formatNombre } from '@/lib/administrateur-judiciaire/domain/format'
 import { TAILLE_MAX_TEXTE_DEVIS } from '@/lib/administrateur-judiciaire/ia/outils'
 import { dateLocaleIso } from '@/lib/administrateur-judiciaire/mode'
 
@@ -44,7 +45,7 @@ export function AnalyseDevisFacturesModule() {
       push({
         kind: 'warning',
         title: 'Document trop long',
-        desc: `Collez au plus ${TAILLE_MAX_TEXTE_DEVIS.toLocaleString('fr-FR')} caractères (le détail des postes et les totaux suffisent).`,
+        desc: `Collez au plus ${formatNombre(TAILLE_MAX_TEXTE_DEVIS)} caractères (le détail des postes et les totaux suffisent).`,
       })
       return
     }

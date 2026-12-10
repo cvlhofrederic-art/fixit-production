@@ -58,9 +58,28 @@ export interface Tantiemes {
   denominateur: number
 }
 
-/** « numérateur/dénominateur », ou « · » si absent. */
+/**
+ * « numérateur/dénominateur », ou « · » si absent. Séparateur des milliers SEPARATEUR_MILLIERS, celui des montants :
+ * « 308/10 000 » (réponses du référent métier du 09/12/2026, #990 · c4).
+ */
 export const formatTantiemes = (tantiemes: Tantiemes | null | undefined): string =>
-  tantiemes && tantiemes.denominateur ? `${tantiemes.numerateur}/${tantiemes.denominateur}` : '·'
+  tantiemes?.denominateur
+    ? `${formatNombre(tantiemes.numerateur)}/${formatNombre(tantiemes.denominateur)}`
+    : '·'
+
+/**
+ * Nombre entier de quatre chiffres ou plus, d'un bloc (« 10000 ») ou groupé par une espace (« 10 000 »). Une virgule ou un point
+ * n'en fait une décimale que collé à un chiffre : « 10000. » et « 5200, » sont groupés, « 1.2345 » ne l'est pas.
+ */
+const ENTIER_A_GROUPER = /(?<!\d|\d[,.])(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d{4,})(?!\d|[,.]\d)/g
+
+/**
+ * Tantièmes écrits en texte (démonstration, fiche saisie : « 308/10000 », « 10 000 », « relevés ») mis en forme à
+ * l'affichage : chaque nombre entier de quatre chiffres ou plus prend le séparateur SEPARATEUR_MILLIERS ; le reste du
+ * texte est gardé. Le texte enregistré ne change pas (réponses du référent métier du 09/12/2026, #990 · c4).
+ */
+export const formatTantiemesTexte = (texte: string): string =>
+  texte.replaceAll(ENTIER_A_GROUPER, (nombre) => formatNombre(Number(nombre.replaceAll(/\D/g, ''))))
 
 /** Date locale → « JJ/MM/AAAA », ou « · » si absente. */
 export const formatDateOuPoint = (valeur: Date | null | undefined): string => {

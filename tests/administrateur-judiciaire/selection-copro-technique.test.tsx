@@ -133,7 +133,7 @@ describe('DTG & plan pluriannuel de travaux', () => {
     expect(kpi('DTG réalisés')).toBe('3')
     expect(kpi('PPT approuvés en AG')).toBe('2')
     expect(kpi('En préparation')).toBe('1')
-    expect(kpi('Budget pluriannuel')).toBe('520 k€')
+    expect(kpi('Budget pluriannuel')).toBe('520\u00a0k€')
   })
 
   it('DTG et PPT de la copropriété choisie, indicateurs de cette copropriété, formulaire prérempli', () => {
@@ -143,7 +143,7 @@ describe('DTG & plan pluriannuel de travaux', () => {
     expect(kpi('DTG réalisés')).toBe('1')
     expect(kpi('PPT approuvés en AG')).toBe('1')
     expect(kpi('En préparation')).toBe('0')
-    expect(kpi('Budget pluriannuel')).toBe('185 k€')
+    expect(kpi('Budget pluriannuel')).toBe('185\u00a0k€')
     fireEvent.click(screen.getByRole('button', { name: /Lancer un DTG/ }))
     expect(champCopro(push)?.value).toBe('Résidence Le Méridien')
 

@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { Panel } from '@/components/administrateur-judiciaire/ui/Panel'
 import { Pill } from '@/components/administrateur-judiciaire/ui/Pill'
+import { formatNombre } from '@/lib/administrateur-judiciaire/domain/format'
 import {
   MAJORITES_AG,
   calculerMajoriteAG,
@@ -83,10 +84,11 @@ export function CalculateurMajorite({ voixTotales = 10000, membresTotaux = 0, so
         />
       </label>
     )
+  const detailSource = source ? ` · ${source}` : ''
   return (
     <Panel
       title="Calculateur de majorité"
-      sub={`${voixTotales} voix · ${membresTotaux || '?'} copropriétaires${source ? ` · ${source}` : ''} · L. 1965 art. 24, 25, 25-1, 26, 26-1`}
+      sub={`${formatNombre(voixTotales)} voix · ${membresTotaux || '?'} copropriétaires${detailSource} · L. 1965 art. 24, 25, 25-1, 26, 26-1`}
       icon="scale"
     >
       <div

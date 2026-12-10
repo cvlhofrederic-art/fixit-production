@@ -119,7 +119,7 @@ export function JournalActiviteModule() {
                     },
                     {
                       k: 'Total débit',
-                      v: '307\u00A0600 €',
+                      v: '307\u00A0600\u00A0€',
                     },
                     {
                       k: 'Format',

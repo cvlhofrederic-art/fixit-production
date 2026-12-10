@@ -11,7 +11,7 @@ import type { CoproprieteVue } from '@/lib/administrateur-judiciaire/domain/copr
 import { dateIsoVersFr } from '@/lib/administrateur-judiciaire/domain/dates'
 import type { FicheAssemblee } from '@/lib/administrateur-judiciaire/domain/fiche-assemblee'
 import { finConseilSyndical, nouvelleFicheCopropriete } from '@/lib/administrateur-judiciaire/domain/fiche-copropriete'
-import { formatDateFr, formatEuros } from '@/lib/administrateur-judiciaire/domain/format'
+import { formatDateFr, formatEuros, formatTantiemesTexte } from '@/lib/administrateur-judiciaire/domain/format'
 
 /** Entreprise intervenant dans l'immeuble (prestataire et, s'il existe, son contrat). */
 export interface EntrepriseImmeuble {
@@ -126,7 +126,7 @@ export function FicheCoproprieteDetail({
                     cle.code,
                     cle.principale ? `${cle.libelle} (principale)` : cle.libelle,
                     <span className="mono" key={cle.code}>
-                      {cle.tantiemes}
+                      {formatTantiemesTexte(cle.tantiemes)}
                     </span>,
                   ])}
                   vide="Aucune clé enregistrée."

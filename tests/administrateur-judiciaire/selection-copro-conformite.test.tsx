@@ -88,7 +88,7 @@ describe('Immatriculation — registre de la copropriété choisie', () => {
     const document = ouvrir<OptionsDocument>(push, 'Télédéclarer')
     expect(document.meta).toBe("Agence nationale de l'habitat · télédéclaration")
     expect(valeurDoc(document, "Numéro d'immatriculation")).toBe('AAA000-123-456')
-    expect(valeurDoc(document, 'Budget prévisionnel')).toBe('142\u00a0000 €')
+    expect(valeurDoc(document, 'Budget prévisionnel')).toBe('142\u00a0000\u00a0€')
   })
 })
 

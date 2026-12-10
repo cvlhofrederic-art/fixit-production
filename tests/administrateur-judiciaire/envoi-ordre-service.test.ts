@@ -1123,6 +1123,9 @@ describe('retours de relecture du point 44 (tour 2)', () => {
     expect(ajOrdrePrestataireSchema.safeParse({ ...corps(limite), objet: long.objet }).success).toBe(false)
     expect(anomalies[0].message).toMatch(/201 caractères.*200 au plus \(objet\)/)
     expect(() => envoyerOs(long, sortie(long), ENVOI, CONTEXTE)).toThrow(/Objet de 201 caractères/)
+    // plus de 1 000 caractères : l'espace des milliers est insécable (réponses du 09/12/2026, #990 · c4)
+    const tresLong = demande({ objet: 'o'.repeat(1_200) })
+    expect(controlerAvantEnvoiOs(tresLong, sortie(tresLong), CONTEXTE)[0].message).toContain('Objet de 1\u00a0200 caractères')
     expect(() => demandeEnvoiDepuisOs(long, sortie(long), vitfix)).toThrow(/200 au plus \(objet\)/)
     // autre canal : pas de borne
     expect(bloquants(controlerAvantEnvoiOs(long, sortie(long, { canal: 'courriel' }), { ...CONTEXTE, courrielCommunique: true }))).toEqual([])

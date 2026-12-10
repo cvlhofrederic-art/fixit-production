@@ -169,7 +169,7 @@ describe('relevé CFONB 120 — fichier hostile', () => {
     const [virement] = lecture.releves[0].mouvements
     expect(virement.libelle).toMatch(/^VIR SEPA RECU LIGNE 0 LIGNE 1 .* DURAND CLAIRE$/)
     expect(virement.libelle.length).toBeLessThanOrEqual(1_000 + ' DURAND CLAIRE'.length)
-    expect(lecture.avertissements).toEqual(['Relevé 1, ligne 2 : libellé limité à 1 000 caractères, textes suivants omis.'])
+    expect(lecture.avertissements).toEqual(['Relevé 1, ligne 2 : libellé limité à 1\u00a0000 caractères, textes suivants omis.'])
   })
 })
 
@@ -200,7 +200,7 @@ describe('relevé CFONB 120 — refus', () => {
     const lecture = lireReleveCfonb120(modifierLigne(NOMINAL, 12, (ligne) => surcharger(ligne, 91, '0000000004728D')))
     expect(lecture.releves.map((r) => r.rang)).toEqual([2, 3])
     expect(lecture.erreurs).toEqual([
-      'Relevé 1 (RIB 12345 00010 00012345678 clé 49, du 30/09/2026 au 05/10/2026) refusé : ancien solde 1\u00a0250,00 EUR + mouvements -777,06 EUR = 472,94 EUR, mais nouveau solde annoncé 472,84 EUR (écart 0,10 EUR).',
+      'Relevé 1 (RIB 12345 00010 00012345678 clé 49, du 30/09/2026 au 05/10/2026) refusé : ancien solde 1\u00a0250,00\u00a0EUR + mouvements -777,06\u00a0EUR = 472,94\u00a0EUR, mais nouveau solde annoncé 472,84\u00a0EUR (écart 0,10\u00a0EUR).',
     ])
   })
 
@@ -248,7 +248,7 @@ describe('relevé CFONB 120 — refus', () => {
   it('enregistrement tronqué, flux sans séparateur de longueur non multiple de 120, fichier vide', () => {
     expect(lireReleveCfonb120(modifierLigne(NOMINAL, 1, (ligne) => ligne.slice(0, 95))).erreurs.join(' ')).toMatch(/ligne 2 : enregistrement tronqué/)
     expect(lireReleveCfonb120(lignesDe(NOMINAL).join('').slice(0, -7)).erreurs).toEqual([
-      'Fichier sans séparateur de ligne de 2153 caractères : pas un multiple de 120, fichier tronqué ?',
+      'Fichier sans séparateur de ligne de 2\u00a0153 caractères : pas un multiple de 120, fichier tronqué ?',
     ])
     expect(lireReleveCfonb120(' \r\n').erreurs).toEqual(['Relevé vide.'])
   })
@@ -260,7 +260,7 @@ describe('relevé CFONB 120 — refus', () => {
     const lecture = lireReleveCfonb120(avecLignes(lignes))
     expect(lecture.erreurs).toEqual([])
     expect(lecture.avertissements).toEqual([
-      'Relevé 3 (RIB 12345 00010 00012345678 clé 49, du 05/10/2026 au 06/10/2026) : ancien solde 472,95 EUR différent du nouveau solde 472,94 EUR du relevé 1 du même compte.',
+      'Relevé 3 (RIB 12345 00010 00012345678 clé 49, du 05/10/2026 au 06/10/2026) : ancien solde 472,95\u00a0EUR différent du nouveau solde 472,94\u00a0EUR du relevé 1 du même compte.',
     ])
   })
 })

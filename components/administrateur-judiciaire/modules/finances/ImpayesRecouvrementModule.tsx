@@ -18,7 +18,7 @@ import { Panel } from '@/components/administrateur-judiciaire/ui/Panel'
 import { Pill } from '@/components/administrateur-judiciaire/ui/Pill'
 import { useToast } from '@/components/administrateur-judiciaire/ui/toast'
 import type { CoproprieteAffichee } from '@/lib/administrateur-judiciaire/db/hooks'
-import { formatEuros, formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
+import { formatEuros, formatEurosCentimes, formatTantiemesTexte } from '@/lib/administrateur-judiciaire/domain/format'
 import { codeDeNomCopro, filtrerParCopro } from '@/lib/administrateur-judiciaire/domain/selection-copropriete'
 import { useCodeCoproCourant, useCoproCourante } from '@/lib/administrateur-judiciaire/selection'
 
@@ -55,7 +55,7 @@ function indicateursTousMandats(nombreDebiteurs: number): KpiProps[] {
       icon: 'scale',
       num: 1,
       lbl: 'Procédure contentieuse',
-      sub: 'SCI Belvédère · 9\u00A0200 €',
+      sub: 'SCI Belvédère · 9\u00A0200\u00A0€',
       accent: 'rust',
     },
     {
@@ -187,7 +187,7 @@ export function ImpayesRecouvrementModule() {
                       fontSize: 12,
                     }}
                   >
-                    {coproprietaire.tantiemes}
+                    {formatTantiemesTexte(coproprietaire.tantiemes)}
                   </span>
                 ),
               },
@@ -227,7 +227,7 @@ export function ImpayesRecouvrementModule() {
                   },
                   {
                     k: 'Tantièmes',
-                    v: coproprietaire.tantiemes,
+                    v: formatTantiemesTexte(coproprietaire.tantiemes),
                   },
                   {
                     k: 'Solde débiteur',
