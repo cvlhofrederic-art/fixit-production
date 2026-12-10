@@ -8,8 +8,9 @@
 //   - sans preuve de signalement valable, ni lien ni devis : une phrase l'explique ;
 //   - aucune requête réseau à l'ouverture (relecture juridique du 07/12/2026, condition 14) ;
 //   - à l'écran, le libellé des questions, jamais leur identifiant ;
-//   - correction du 10/12/2026 : un brouillon qui ne garde que la preuve n'est pas un constat en cours et ne prend la
-//     place d'aucun autre ; textes repris de l'ancien outil soumis aux mêmes gardes ; focus des questions de confirmation.
+//   - corrections du 10/12/2026 : la preuve n'est écrite à l'ouverture que sur un constat commencé (sinon elle attend la
+//     première réponse) ; une origine inconnue n'est pas un constat en cours ; textes repris de l'ancien outil soumis aux
+//     mêmes gardes ; focus des questions de confirmation.
 // Remplissage du PDF simulé ici (il a ses propres tests) ; données fictives.
 
 import { readFileSync, readdirSync } from 'node:fs'
@@ -27,7 +28,7 @@ import { styleHabillageSignalEau } from '@/components/vitfixsignal/signaleau/hab
 import { contrasteCouleursQr } from '@/lib/vitfixsignal/constat-dde/couleurs'
 import { NOM_FICHIER_CONSTAT_DDE } from '@/lib/vitfixsignal/constat-dde/pdf'
 import {
-  PREFIXE_CLES_CONSTAT_DDE, enregistrerBrouillonConstatDde, lireBrouillonConstatDde,
+  PREFIXE_CLES_CONSTAT_DDE, cleBrouillonConstatDde, enregistrerBrouillonConstatDde, lireBrouillonConstatDde,
 } from '@/lib/vitfixsignal/constat-dde/stockage'
 import { TEXTES_CONSTAT_DDE as TC } from '@/lib/vitfixsignal/constat-dde/textes'
 import { ORIGINES_SIGNALEAU, etapesSignalEau, type ValeursSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
@@ -241,13 +242,41 @@ describe('ouverture et parcours', () => {
 })
 
 describe('constat en cours', () => {
-  it('la preuve est enregistrée dans le brouillon dès l’ouverture ; sans réponse, l’accueil n’annonce aucun constat en cours', () => {
+  it('ouverture sans constat commencé : rien n’est écrit ; la preuve part avec la première réponse (choix de l’origine)', () => {
     const { unmount } = rendre({ preuve: PREUVE })
-    expect(lireBrouillonConstatDde(JETON)?.preuve).toBe(PREUVE)
+    expect(clesOutil()).toEqual([])
     unmount()
     rendre({ preuve: PREUVE })
+    expect(clesOutil()).toEqual([])
     expect(screen.queryByRole('button', { name: T.accueil.reprendre })).toBeNull()
-    expect(screen.queryByText(T.accueil.enCours)).toBeNull()
+    choisirOrigine('voisin')
+    const brouillon = lireBrouillonConstatDde(JETON)
+    expect(brouillon?.preuve).toBe(PREUVE)
+    expect(brouillon?.valeurs.origin).toBe('voisin')
+  })
+
+  it('constats commencés sur C (le plus ancien) et D, outil ouvert sans réponse sur X, puis constat commencé sur Y : C reste', () => {
+    const [c, d, x, y] = ['c', 'd', 'e', 'f'].map((l) => l.repeat(32))
+    enregistrerBrouillonConstatDde({ jeton: c, etape: 2, valeurs: { ...VOISIN, a_nom: 'Camille Exemple' }, lien: LIEN }, Date.now() - 2 * JOUR)
+    enregistrerBrouillonConstatDde({ jeton: d, etape: 1, valeurs: { ...VOISIN } }, Date.now() - JOUR)
+    const surX = rendre({ jeton: x, preuve: PREUVE })
+    surX.unmount()
+    rendre({ jeton: y })
+    choisirOrigine('voisin')
+    expect(clesOutil()).toEqual([c, d, y].map(cleBrouillonConstatDde))
+    expect(lireBrouillonConstatDde(c)?.lien).toEqual(LIEN)
+    expect(lireBrouillonConstatDde(c)?.valeurs.a_nom).toBe('Camille Exemple')
+  })
+
+  it('origine inconnue dans le brouillon (donnée altérée) : aucun constat en cours ; une origine choisie commence un constat', () => {
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 2, valeurs: { origin: 'bidon', me: 'A', a_nom: 'Camille Exemple' } })
+    rendre({ preuve: PREUVE })
+    expect(screen.queryByRole('button', { name: T.accueil.reprendre })).toBeNull()
+    expect(lireBrouillonConstatDde(JETON)?.preuve).toBeNull()
+    choisirOrigine('voisin')
+    expect(screen.queryByRole('group', { name: T.nouveau.titre })).toBeNull()
+    expect(titre(0)).toHaveFocus()
+    expect(lireBrouillonConstatDde(JETON)?.valeurs).toMatchObject({ origin: 'voisin', s_adr: ADRESSE })
   })
 
   it('preuve reçue sur un constat déjà commencé : ajoutée sans changer la date de dernière modification', () => {

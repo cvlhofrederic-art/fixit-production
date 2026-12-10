@@ -15,9 +15,12 @@
 //   - format Signal'Eau (plan du 09/12/2026, tâche 11) : les réponses sont celles du modèle de questions Signal'Eau, avec la
 //     preuve de signalement (qui permet de créer un lien ou de demander un devis sans nouveau signalement) et le lien
 //     d'invitation en cours ; un brouillon de l'ancien questionnaire est lu comme absent puis effacé ;
-//   - la preuve de signalement est gardée dès l'ouverture de l'outil (garderPreuveConstatDde), sans dater le constat ;
-//     un brouillon qui ne garde qu'elle (aucune origine choisie) n'est pas un constat en cours (constatDdeCommence) et ne
-//     prend jamais la place d'un autre constat : sans place, rien n'est écrit (correction du 10/12/2026) ;
+//   - constat commencé = une origine CONNUE (constatDdeCommence) ; seul un constat commencé est proposé à la reprise. À
+//     l'ouverture de l'outil, la preuve de signalement n'est écrite que dans un constat commencé de ce QR code
+//     (garderPreuveConstatDde), sans changer sa date de modification ; sinon rien n'est écrit, et la preuve part avec la
+//     première réponse. Un brouillon sans origine connue (version précédente de l'outil, donnée altérée) ne prend
+//     jamais la place d'un constat commencé : pour faire de la place, il est retiré en premier (corrections du
+//     10/12/2026) ;
 //   - les signatures ne sont PAS enregistrées (elles restent dans la page ouverte) : une image de signature ne doit pas
 //     traîner sur un téléphone partagé ;
 //   - aucune erreur de stockage ne porte de valeur saisie : les fonctions rendent vrai, faux ou null, sans rien écrire
@@ -26,7 +29,7 @@
 import {
   FORMAT_JETON_LIEN_CONSTAT, FORMAT_PREUVE_CONSTAT_QR, ROLES_LIEN_CONSTAT, reponseSignatureOuPhoto, type RoleLienConstatQr,
 } from '@/lib/vitfixsignal/constat-dde/formes'
-import type { ValeursSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
+import { estOrigineSignalEau, type ValeursSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
 
 /** Préfixe de toutes les clés de l'outil. */
 export const PREFIXE_CLES_CONSTAT_DDE = 'vitfixsignal.constat-dde.'
@@ -221,26 +224,28 @@ export function lireBrouillonConstatDde(jeton: string, maintenant: number = Date
   return stockage ? lireCle(stockage, cleBrouillonConstatDde(jeton), maintenant) : null
 }
 
+/** Constat commencé : une origine connue choisie (« D'où vient l'eau ? »). */
+const commence = (brouillon: BrouillonConstatDde | null): boolean => estOrigineSignalEau(brouillon?.valeurs.origin)
+
 /**
- * Constat commencé pour ce QR code : une origine choisie (« D'où vient l'eau ? »). Un brouillon qui ne garde que la
- * preuve de signalement (outil ouvert, aucune réponse) n'en est pas un : la page ne propose pas de le reprendre.
+ * Constat commencé pour ce QR code : une origine connue. Un brouillon sans origine, ou dont l'origine n'est pas l'une de
+ * celles de l'outil (donnée altérée), n'en est pas un : la page ne propose pas de le reprendre.
  */
 export function constatDdeCommence(jeton: string, maintenant: number = Date.now()): boolean {
-  const origine = lireBrouillonConstatDde(jeton, maintenant)?.valeurs.origin
-  return typeof origine === 'string' && origine !== ''
+  return commence(lireBrouillonConstatDde(jeton, maintenant))
 }
 
-/** Constats lisibles des autres QR codes. */
-function autresConstats(stockage: Storage, cle: string, maintenant: number): { cle: string; modifieLe: number }[] {
-  return clesOutil(stockage)
-    .filter((c) => c !== cle && c.startsWith(PREFIXE_BROUILLONS))
-    .map((c) => ({ cle: c, modifieLe: lireCle(stockage, c, maintenant)?.modifieLe ?? null }))
-    .filter((a): a is { cle: string; modifieLe: number } => a.modifieLe !== null)
-}
-
-/** Fait de la place pour un constat de plus : au-delà de la limite, le plus ancien (dernière modification) est retiré. */
+/**
+ * Fait de la place pour un constat de plus : au-delà de la limite, les brouillons sans origine connue partent d'abord
+ * (ils ne prennent jamais la place d'un constat commencé), puis les plus anciens (dernière modification).
+ */
 function evincerLesPlusAnciens(stockage: Storage, cle: string, maintenant: number): void {
-  const autres = autresConstats(stockage, cle, maintenant).sort((a, b) => a.modifieLe - b.modifieLe)
+  const autres = clesOutil(stockage)
+    .filter((c) => c !== cle && c.startsWith(PREFIXE_BROUILLONS))
+    .map((c) => ({ cle: c, brouillon: lireCle(stockage, c, maintenant) }))
+    .filter((a): a is { cle: string; brouillon: BrouillonConstatDde } => a.brouillon !== null)
+    .map(({ cle: c, brouillon }) => ({ cle: c, commence: commence(brouillon), modifieLe: brouillon.modifieLe }))
+    .sort((a, b) => Number(a.commence) - Number(b.commence) || a.modifieLe - b.modifieLe)
   while (autres.length > NB_MAX_CONSTATS_DDE - 1) {
     const ancien = autres.shift()
     if (ancien) retirer(stockage, ancien.cle)
@@ -272,31 +277,22 @@ export function enregistrerBrouillonConstatDde(
 }
 
 /**
- * Garde la preuve de signalement avec le constat de ce QR code, à l'ouverture de l'outil, SANS toucher à la date de
- * modification d'un constat déjà enregistré (ni à ses réponses, son étape ou son lien). Sans constat pour ce QR code, un
- * brouillon sans réponse est créé (réponses de départ, étape 0, sans lien) seulement s'il reste de la place : il ne
- * retire jamais un autre constat. Vrai si la preuve est gardée ; faux sans place ou si le navigateur refuse l'écriture.
+ * Garde la preuve de signalement dans le constat COMMENCÉ de ce QR code (constat repris qui reçoit une nouvelle preuve),
+ * à l'ouverture de l'outil, SANS toucher à sa date de modification, ses réponses, son étape ni son lien. Sans constat
+ * commencé, rien n'est écrit : la preuve attend la première réponse (aucun brouillon vide, aucune place prise). Vrai si
+ * la preuve est gardée ; faux sinon, ou si le navigateur refuse l'écriture (rien n'est retiré).
  */
-export function garderPreuveConstatDde(
-  jeton: string, preuve: string, valeursDepart: ValeursSignalEau, maintenant: number = Date.now(),
-): boolean {
+export function garderPreuveConstatDde(jeton: string, preuve: string, maintenant: number = Date.now()): boolean {
   const stockage = stockageLocal()
   if (!stockage) return false
   try {
     const cle = cleBrouillonConstatDde(jeton)
     const garde = lireCle(stockage, cle, maintenant)
-    if (garde) {
-      if (garde.preuve !== preuve) stockage.setItem(cle, JSON.stringify({ ...garde, preuve }))
-      return true
-    }
-    if (autresConstats(stockage, cle, maintenant).length >= NB_MAX_CONSTATS_DDE) return false
-    const contenu: BrouillonConstatDde = {
-      format: FORMAT_BROUILLON_CONSTAT_DDE, jeton, etape: 0, modifieLe: maintenant, valeurs: sansSignatures(valeursDepart), preuve, lien: null,
-    }
-    stockage.setItem(cle, JSON.stringify(contenu))
+    if (!garde || !commence(garde)) return false
+    if (garde.preuve !== preuve) stockage.setItem(cle, JSON.stringify({ ...garde, preuve }))
     return true
   } catch {
-    // Stockage plein ou refusé : rien n'est écrit, aucun autre constat n'a été retiré.
+    // Stockage plein ou refusé : la preuve n'est pas écrite, rien n'a été retiré.
     return false
   }
 }

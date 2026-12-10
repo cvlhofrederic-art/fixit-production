@@ -254,45 +254,57 @@ describe('constat dégât des eaux : enregistrement local', () => {
   })
 })
 
-// Plan Signal'Eau du 09/12/2026, tâche 12, correction du 10/12/2026 : la preuve de signalement est gardée dès l'ouverture
-// de l'outil, mais un brouillon sans réponse n'est pas un constat commencé, et il ne prend jamais la place d'un autre.
+// Plan Signal'Eau du 09/12/2026, tâche 12, corrections du 10/12/2026 : la preuve de signalement n'est écrite à l'ouverture
+// de l'outil que sur un constat commencé (origine connue) ; sinon elle attend la première réponse. Un brouillon sans
+// origine ne prend jamais la place d'un constat commencé : il est retiré en premier.
 describe('constat Signal’Eau : preuve gardée à l’ouverture, constat commencé', () => {
   const COMMENCE = { origin: 'voisin', me: 'A', s_adr: '12 rue Fictive' }
 
   it('constat commencé : la preuve s’ajoute sans changer la date de modification, les réponses, l’étape ni le lien', () => {
     enregistrerBrouillonConstatDde({ jeton: JETON, etape: 3, valeurs: COMMENCE, lien: LIEN }, T0)
-    expect(garderPreuveConstatDde(JETON, PREUVE, { s_adr: 'Autre adresse' }, T0 + JOUR)).toBe(true)
+    expect(garderPreuveConstatDde(JETON, PREUVE, T0 + JOUR)).toBe(true)
     expect(lireBrouillonConstatDde(JETON, T0 + JOUR)).toEqual(complet(JETON, 3, T0, COMMENCE, PREUVE, LIEN))
   })
 
-  it('aucun constat pour ce QR code : brouillon sans réponse créé (réponses de départ, étape 0, sans lien), non « commencé »', () => {
-    expect(garderPreuveConstatDde(JETON, PREUVE, { s_adr: '12 rue Fictive' }, T0)).toBe(true)
-    expect(lireBrouillonConstatDde(JETON, T0)).toEqual(complet(JETON, 0, T0, { s_adr: '12 rue Fictive' }, PREUVE, null))
-    expect(constatDdeCommence(JETON, T0)).toBe(false)
-  })
-
-  it(`${NB_MAX_CONSTATS_DDE} constats d’autres QR codes déjà sur l’appareil : rien n’est écrit, aucun n’est retiré`, () => {
-    const autres = ['c', 'd', 'e'].map((l) => l.repeat(32))
-    autres.forEach((j, i) => enregistrerBrouillonConstatDde({ jeton: j, etape: 1, valeurs: COMMENCE }, T0 + i))
-    const avant = clesOutil()
-    expect(garderPreuveConstatDde(JETON, PREUVE, {}, T0 + JOUR)).toBe(false)
-    expect(clesOutil()).toEqual(avant)
-    expect(lireBrouillonConstatDde(JETON, T0 + JOUR)).toBeNull()
+  it('aucun constat commencé pour ce QR code (aucun brouillon, sans origine, origine inconnue) : rien n’est écrit', () => {
+    expect(garderPreuveConstatDde(JETON, PREUVE, T0)).toBe(false)
+    expect(clesOutil()).toEqual([])
+    for (const valeurs of [{ s_adr: '12 rue Fictive' }, { ...COMMENCE, origin: 'bidon' }]) {
+      enregistrerBrouillonConstatDde({ jeton: JETON, etape: 0, valeurs }, T0)
+      expect(garderPreuveConstatDde(JETON, PREUVE, T0 + JOUR)).toBe(false)
+      expect(lireBrouillonConstatDde(JETON, T0 + JOUR)).toEqual(complet(JETON, 0, T0, valeurs))
+    }
   })
 
   it('stockage plein (écriture refusée) : faux, sans exception, aucun constat retiré', () => {
-    const autres = ['c', 'd'].map((l) => l.repeat(32))
-    autres.forEach((j, i) => enregistrerBrouillonConstatDde({ jeton: j, etape: 1, valeurs: COMMENCE }, T0 + i))
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 1, valeurs: COMMENCE }, T0)
+    enregistrerBrouillonConstatDde({ jeton: AUTRE, etape: 1, valeurs: COMMENCE }, T0)
     const avant = clesOutil()
     const ecrire = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('plein', 'QuotaExceededError') })
-    expect(garderPreuveConstatDde(JETON, PREUVE, {}, T0 + JOUR)).toBe(false)
+    expect(garderPreuveConstatDde(JETON, PREUVE, T0 + JOUR)).toBe(false)
     ecrire.mockRestore()
     expect(clesOutil()).toEqual(avant)
+    expect(lireBrouillonConstatDde(JETON, T0 + JOUR)?.preuve).toBeNull()
   })
 
-  it('constat commencé = une origine choisie ; ni un brouillon sans origine, ni l’absence de constat', () => {
+  it('brouillon sans origine : retiré avant tout constat commencé quand il faut de la place', () => {
+    const [c, d, x, y] = ['c', 'd', 'e', 'f'].map((l) => l.repeat(32))
+    enregistrerBrouillonConstatDde({ jeton: c, etape: 2, valeurs: COMMENCE, lien: LIEN }, T0)
+    enregistrerBrouillonConstatDde({ jeton: d, etape: 1, valeurs: COMMENCE }, T0 + JOUR)
+    // Brouillon sans origine (version précédente de l'outil, ou réponses de départ seules), le plus récent des trois.
+    enregistrerBrouillonConstatDde({ jeton: x, etape: 0, valeurs: { s_adr: '12 rue Fictive' }, preuve: PREUVE }, T0 + 2 * JOUR)
+    enregistrerBrouillonConstatDde({ jeton: y, etape: 0, valeurs: COMMENCE }, T0 + 3 * JOUR)
+    expect(clesOutil()).toEqual([c, d, y].map(cleBrouillonConstatDde))
+    expect(lireBrouillonConstatDde(c, T0 + 3 * JOUR)).toEqual(complet(c, 2, T0, COMMENCE, null, LIEN))
+  })
+
+  it('constat commencé = une origine connue ; ni un brouillon sans origine, ni une origine inconnue, ni l’absence de constat', () => {
     expect(constatDdeCommence(JETON, T0)).toBe(false)
     enregistrerBrouillonConstatDde({ jeton: JETON, etape: 0, valeurs: { s_adr: '12 rue Fictive', origin: '' }, preuve: PREUVE }, T0)
+    expect(constatDdeCommence(JETON, T0)).toBe(false)
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 0, valeurs: { ...COMMENCE, origin: 'bidon' } }, T0)
+    expect(constatDdeCommence(JETON, T0)).toBe(false)
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 0, valeurs: { ...COMMENCE, origin: 'toString' } }, T0)
     expect(constatDdeCommence(JETON, T0)).toBe(false)
     enregistrerBrouillonConstatDde({ jeton: JETON, etape: 0, valeurs: COMMENCE }, T0)
     expect(constatDdeCommence(JETON, T0)).toBe(true)

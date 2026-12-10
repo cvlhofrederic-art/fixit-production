@@ -54,13 +54,14 @@ export const ORIGINES_SIGNALEAU = {
 
 export type OrigineSignalEau = keyof typeof ORIGINES_SIGNALEAU
 
-function estOrigine(valeur: unknown): valeur is OrigineSignalEau {
+/** Origine connue (clé de ORIGINES_SIGNALEAU) ; toute autre valeur, même gardée sur l'appareil, n'en est pas une. */
+export function estOrigineSignalEau(valeur: unknown): valeur is OrigineSignalEau {
   return typeof valeur === 'string' && Object.hasOwn(ORIGINES_SIGNALEAU, valeur)
 }
 
 /** Lieu d'une partie selon l'origine choisie (« chez moi », « parties communes »…) ; '' sans origine connue. */
 function lieuPartie(v: ValeursSignalEau, partie: PartieSignalEau): string {
-  return estOrigine(v.origin) ? ORIGINES_SIGNALEAU[v.origin][partie] : ''
+  return estOrigineSignalEau(v.origin) ? ORIGINES_SIGNALEAU[v.origin][partie] : ''
 }
 
 /** Partie tenue par le résident qui remplit le constat (`me`), A par défaut. */
@@ -270,7 +271,7 @@ function dateDuJour(): string {
  * Origine inconnue de la v2 : réponses rendues telles quelles. Les réponses reçues ne sont jamais modifiées.
  */
 export function choisirOrigineSignalEau(v: ValeursSignalEau, origine: string, aujourdhui: string = dateDuJour()): ValeursSignalEau {
-  if (!estOrigine(origine)) return v
+  if (!estOrigineSignalEau(origine)) return v
   const valeurs: Record<string, string | boolean | readonly string[]> = {
     ...v, origin: origine, me: ORIGINES_SIGNALEAU[origine].resident, sig_date: aujourdhui,
   }

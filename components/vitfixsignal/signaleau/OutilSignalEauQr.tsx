@@ -10,9 +10,10 @@
 //     préchargés par la page) ; le lien de l'autre partie et le devis (tâche 13) sont les seuls envois, au choix du
 //     résident ;
 //   - réponses gardées sur l'appareil seulement (stockage.ts), un constat par QR code, 30 jours au plus après la
-//     dernière MODIFICATION d'une réponse ; la preuve de signalement y est enregistrée dès l'ouverture, sans changer
-//     cette date, et sans prendre la place d'un autre constat ; tant qu'aucune origine n'est choisie, ce n'est pas un
-//     constat en cours ; « Effacer mes réponses » à chaque étape ; les signatures restent dans la page ouverte ;
+//     dernière MODIFICATION d'une réponse ; constat en cours = origine connue choisie. À l'ouverture, la preuve de
+//     signalement reçue n'est écrite que dans un constat commencé de ce QR code, sans changer sa date ; sinon elle reste
+//     dans la page et part avec la première réponse (choix de l'origine) : aucun brouillon vide n'est créé ;
+//     « Effacer mes réponses » à chaque étape ; les signatures restent dans la page ouverte ;
 //   - réponses de départ limitées à l'adresse de l'immeuble, « immeuble en copropriété », nom et adresse du cabinet ;
 //     changer d'origine repart de ces réponses (choisirOrigineSignalEau) ;
 //   - titres, libellés et options rappelés depuis etapesSignalEau(valeurs) à chaque changement de réponse ;
@@ -42,7 +43,8 @@ import {
 } from '@/lib/vitfixsignal/constat-dde/stockage'
 import { JOURS_ANNONCES_CONSTAT_DDE } from '@/lib/vitfixsignal/constat-dde/textes'
 import {
-  ORIGINES_SIGNALEAU, champVisibleSignalEau, choisirOrigineSignalEau, etapesSignalEau, partieAutre, valeursInitialesSignalEau,
+  ORIGINES_SIGNALEAU, champVisibleSignalEau, choisirOrigineSignalEau, estOrigineSignalEau, etapesSignalEau, partieAutre,
+  valeursInitialesSignalEau,
   type OrigineSignalEau, type PartieSignalEau, type ValeursSignalEau,
 } from '@/lib/vitfixsignal/signaleau/modele'
 import { TEXTES_SIGNALEAU as T } from '@/lib/vitfixsignal/signaleau/textes'
@@ -95,7 +97,6 @@ const ICONES: Readonly<Record<OrigineSignalEau, JSX.Element>> = {
   ),
 }
 
-const estOrigine = (v: unknown): v is OrigineSignalEau => typeof v === 'string' && ORDRE_ORIGINES.some((o) => o === v)
 /** Réponse vide : retirée des réponses gardées. */
 const vide = (valeur: ValeurSignalEau): boolean => valeur === '' || valeur === false || (Array.isArray(valeur) && valeur.length === 0)
 
@@ -132,16 +133,14 @@ export default function OutilSignalEauQr({
   const etapes = useMemo(() => etapesSignalEau(valeurs), [valeurs])
   // Preuve du dépôt qui vient d'être fait ; sinon celle gardée avec le constat (repris sans nouveau signalement).
   const preuve = preuveRecue ?? preuveGardee
-  const origine = estOrigine(valeurs.origin) ? valeurs.origin : null
+  const origine = estOrigineSignalEau(valeurs.origin) ? valeurs.origin : null
 
-  // La preuve reçue est gardée avec le constat dès l'ouverture (la reprise en aura besoin), sans changer la date de
-  // dernière modification d'un constat déjà commencé : seule une réponse modifiée la repousse. Sans constat, un
-  // brouillon sans réponse la garde s'il reste de la place (jamais à la place d'un autre constat) ; il n'est pas
-  // annoncé comme constat en cours. Refusée (place, stockage) : la preuve sert quand même dans la page ouverte.
+  // Constat repris qui reçoit une nouvelle preuve : elle est écrite tout de suite (la reprise en aura besoin), sans
+  // changer la date de dernière modification. Sans constat commencé, rien n'est écrit : la preuve reste dans la page et
+  // part avec la première réponse (choix de l'origine), comme toute réponse.
   useEffect(() => {
-    if (preuveRecue === null) return
-    garderPreuveConstatDde(jeton, preuveRecue, valeursInitialesSignalEau({ adresseImmeuble, cabinetNom, cabinetAdresse }))
-  }, [jeton, preuveRecue, adresseImmeuble, cabinetNom, cabinetAdresse])
+    if (preuveRecue !== null) garderPreuveConstatDde(jeton, preuveRecue)
+  }, [jeton, preuveRecue])
 
   // Le titre de l'écran reçoit le focus à l'ouverture et à chaque changement d'écran ou d'étape (lecteurs d'écran,
   // clavier) et après un effacement ; la question « constat déjà en cours » aussi, quand elle paraît.

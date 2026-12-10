@@ -12,8 +12,8 @@
 //   - réponses gardées sur l'appareil, hors du préfixe « fixit_ », un constat par QR code ; « Effacer mes réponses » ne
 //     laisse aucune clé pour ce QR code ; 30 jours après la dernière modification : retirées à l'ouverture de la page ;
 //   - le titre de l'outil reçoit le focus à son ouverture ;
-//   - la preuve de signalement rendue au dépôt est gardée avec le constat dès l'ouverture de l'outil ; sans réponse, ce
-//     n'est pas un constat en cours : la page ne propose pas de le reprendre (correction du 10/12/2026) ;
+//   - la preuve de signalement rendue au dépôt part avec la première réponse du constat ; outil ouvert sans réponse :
+//     rien n'est écrit, aucune carte de reprise ; origine inconnue : aucune carte (corrections du 10/12/2026) ;
 // Depuis le plan Signal'Eau du 09/12/2026 (tâche 12), l'outil ouvert est celui des écrans Signal'Eau : accueil
 // « D'où vient l'eau ? », puis les étapes de lib/vitfixsignal/signaleau/modele.ts (origine « De chez un voisin » ici).
 //   - le logo du cabinet ne reste au-dessus de l'outil que s'il l'a accordé, avec la mention sur son rôle ;
@@ -381,26 +381,46 @@ describe('enregistrement sur l’appareil et effacement', () => {
     expect(screen.getByLabelText('Date du sinistre')).toHaveValue('')
   }, 120_000)
 
-  it('dépôt qui porte une preuve : l’outil la garde sur l’appareil dès son ouverture ; sans réponse, aucune carte de reprise ensuite', async () => {
+  it('dépôt qui porte une preuve : outil ouvert sans réponse, rien n’est écrit et aucune carte de reprise ensuite', async () => {
     reponseDepot = { ...REPONSE_OK, constatDde: { preuve: PREUVE } }
     const { unmount } = rendre()
     await signaler()
     await ouvrirOutil()
-    // Chaîne serveur → page → outil → appareil : la preuve rendue au dépôt est dans le brouillon, sans aucune réponse.
-    const garde = JSON.parse(localStorage.getItem(CLE_BROUILLON_CONSTAT_DDE) ?? '{}')
-    expect(garde.preuve).toBe(PREUVE)
-    expect(garde.valeurs.origin).toBeUndefined()
+    expect(clesOutil()).toEqual([])
     fireEvent.click(screen.getByRole('button', { name: T.aide.retour }))
     fireEvent.click(screen.getByRole('button', { name: tq.autreSignalement }))
     await screen.findAllByRole('heading', { name: tq.titre })
     expect(screen.queryByRole('heading', { name: T.reprise.titre })).toBeNull()
-    // Page rouverte : toujours pas de carte ; la preuve reste gardée.
+    // Page rouverte : toujours pas de carte, rien sur l'appareil.
     unmount()
     rendre()
     await screen.findAllByRole('heading', { name: tq.titre })
     expect(screen.queryByRole('heading', { name: T.reprise.titre })).toBeNull()
-    expect(clesOutil()).toEqual([CLE_BROUILLON_CONSTAT_DDE])
+    expect(clesOutil()).toEqual([])
   }, 60_000)
+
+  it('dépôt qui porte une preuve : elle part avec la première réponse du constat (chaîne serveur → page → outil → appareil)', async () => {
+    reponseDepot = { ...REPONSE_OK, constatDde: { preuve: PREUVE } }
+    rendre()
+    await signaler()
+    await ouvrirOutil()
+    await commencer()
+    const garde = JSON.parse(localStorage.getItem(CLE_BROUILLON_CONSTAT_DDE) ?? '{}')
+    expect(garde.preuve).toBe(PREUVE)
+    expect(garde.valeurs.origin).toBe('voisin')
+    // Constat commencé : la page propose de le reprendre.
+    fireEvent.click(screen.getByRole('button', { name: T.etapes.precedent }))
+    fireEvent.click(screen.getByRole('button', { name: T.aide.retour }))
+    fireEvent.click(screen.getByRole('button', { name: tq.autreSignalement }))
+    expect(await screen.findByRole('heading', { name: T.reprise.titre })).toBeInTheDocument()
+  }, 60_000)
+
+  it('origine inconnue dans le brouillon (donnée altérée) : aucune carte de reprise', async () => {
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 2, valeurs: { origin: 'bidon', me: 'A', a_nom: 'Camille Exemple' } })
+    rendre()
+    await screen.findAllByRole('heading', { name: tq.titre })
+    expect(screen.queryByRole('heading', { name: T.reprise.titre })).toBeNull()
+  })
 
   it('« Effacer mes réponses » dans l’outil, puis retour et réouverture : la carte de reprise ne revient pas', async () => {
     reponseDepot = { ...REPONSE_OK, constatDde: { preuve: PREUVE } }
