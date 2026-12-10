@@ -20,6 +20,9 @@
 //     le service ; seule la valeur exacte « 1 » l'allume. Absente de wrangler.toml : le devis reste éteint tant qu'elle
 //     n'est pas posée sur le Worker. Usage : devisConstatActifQr, lue par la page du QR code (carte de devis) et par la
 //     route POST /api/vitfixsignal/constat/devis (404 sinon).
+//     Pour l'allumer : `wrangler secret put VITFIXSIGNAL_DEVIS_ACTIF`, valeur 1 ; pour l'éteindre :
+//     `wrangler secret delete VITFIXSIGNAL_DEVIS_ACTIF`. Jamais par une variable du tableau de bord : wrangler.toml
+//     n'a pas `keep_vars`, elle serait effacée au déploiement suivant (un secret, lui, reste).
 //
 // Module pur (aucune dépendance serveur) : l'environnement est passé par l'appelant (process.env par défaut ; un objet
 // dans les tests). Aucune valeur n'est journalisée ici.
@@ -40,7 +43,10 @@ export type EnvVitfixSignalQr = Readonly<Record<string, string | undefined>>
 
 const renseignee = (valeur: string | undefined): valeur is string => typeof valeur === 'string' && valeur.trim() !== ''
 
-/** Interrupteur de la demande de devis du constat Signal'Eau (variable du serveur, jamais dans wrangler.toml). */
+/**
+ * Interrupteur de la demande de devis du constat Signal'Eau : posé par `wrangler secret put` (valeur 1), jamais dans
+ * wrangler.toml ni par une variable du tableau de bord, que le déploiement suivant effacerait.
+ */
 export const VARIABLE_DEVIS_CONSTAT_QR = 'VITFIXSIGNAL_DEVIS_ACTIF'
 
 /**

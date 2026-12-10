@@ -193,35 +193,44 @@ export function effacerConstatDde(jeton: string): boolean {
 
 /** Constat rangé sous cette clé ; null (et clé retirée) s'il est illisible, incomplet, d'un autre QR code ou périmé. */
 function lireCle(stockage: Storage, cle: string, maintenant: number): BrouillonConstatDde | null {
+  const lu = examinerCle(stockage, cle, maintenant)
+  if (lu.brouillon === null && lu.aRetirer) retirerConstat(stockage, cle, lu.lienBrut, maintenant)
+  return lu.brouillon
+}
+
+/** Ce qu'il y a sous une clé : un constat lisible ; sinon rien, ou un contenu à retirer (avec son lien, tel que stocké). */
+type ContenuCle = { brouillon: BrouillonConstatDde } | { brouillon: null; aRetirer: boolean; lienBrut: unknown }
+
+/**
+ * Lit le constat rangé sous cette clé SANS rien retirer ni annuler : illisible, incomplet, d'un autre QR code ou périmé,
+ * il est seulement dit « à retirer ». lireCle le retire ; l'enregistrement d'une réponse, lui, le remplace.
+ */
+function examinerCle(stockage: Storage, cle: string, maintenant: number): ContenuCle {
+  const rien: ContenuCle = { brouillon: null, aRetirer: false, lienBrut: null }
   let texte: string | null
   try {
     texte = stockage.getItem(cle)
   } catch {
-    return null
+    return rien
   }
-  if (texte === null) return null
+  if (texte === null) return rien
   let brut: unknown = null
   try {
     brut = JSON.parse(texte)
   } catch {
-    // Contenu illisible : il ne sert plus à rien et ne doit pas rester (retiré plus bas).
+    // Contenu illisible : il ne sert plus à rien et ne doit pas rester (dit « à retirer » plus bas).
     brut = null
   }
   const b = (brut && typeof brut === 'object' ? brut : {}) as Record<string, unknown>
   const modifieLe = typeof b.modifieLe === 'number' && Number.isFinite(b.modifieLe) ? b.modifieLe : 0
-  if (typeof b.jeton !== 'string' || cleBrouillonConstatDde(b.jeton) !== cle || modifieLe <= 0 || maintenant - modifieLe > DUREE_MS) {
-    retirerConstat(stockage, cle, b.lien, maintenant)
-    return null
-  }
+  const aRetirer: ContenuCle = { brouillon: null, aRetirer: true, lienBrut: b.lien }
+  if (typeof b.jeton !== 'string' || cleBrouillonConstatDde(b.jeton) !== cle || modifieLe <= 0 || maintenant - modifieLe > DUREE_MS) return aRetirer
   const valeurs = b.format === FORMAT_BROUILLON_CONSTAT_DDE ? lireValeurs(b.valeurs) : null
   const preuve = typeof b.preuve === 'string' && FORMAT_PREUVE_CONSTAT_QR.test(b.preuve) ? b.preuve : b.preuve === null ? null : undefined
   const lien = lireLien(b.lien)
-  if (!valeurs || preuve === undefined || lien === undefined) {
-    retirerConstat(stockage, cle, b.lien, maintenant)
-    return null
-  }
+  if (!valeurs || preuve === undefined || lien === undefined) return aRetirer
   const etape = typeof b.etape === 'number' && Number.isInteger(b.etape) && b.etape >= 0 ? b.etape : 0
-  return { format: FORMAT_BROUILLON_CONSTAT_DDE, jeton: b.jeton, etape, modifieLe, valeurs, preuve, lien }
+  return { brouillon: { format: FORMAT_BROUILLON_CONSTAT_DDE, jeton: b.jeton, etape, modifieLe, valeurs, preuve, lien } }
 }
 
 function stockageLocal(): Storage | null {
@@ -295,9 +304,18 @@ function evincerLesPlusAnciens(stockage: Storage, cle: string, maintenant: numbe
  * Ce qu'une réponse modifiée enregistre. La preuve et le lien ne se donnent que pour être POSÉS : ni l'un ni l'autre
  * n'accepte `null`. Sans eux, ceux qui sont déjà gardés sur l'appareil restent (revue finale de la branche, I1) ; un
  * lien ne s'oublie que par oublierLienConstatDde, qui le nomme, et une preuve qu'avec tout le constat (effacerConstatDde).
+ * `lienConnu` et `preuveConnue` : ceux que la page qui enregistre connaît (null : aucun). Ce n'est qu'un REPLI, pris
+ * seulement quand rien de lisible n'est gardé sur l'appareil (constat périmé, illisible ou évincé pendant que la page
+ * est restée ouverte) ; un constat gardé lisible l'emporte toujours, lien oublié compris (dernier commit de la revue
+ * finale, N1).
  */
 export type BrouillonAEnregistrerConstatDde = Readonly<
-  Pick<BrouillonConstatDde, 'jeton' | 'etape' | 'valeurs'> & { preuve?: string; lien?: LienBrouillonConstatDde }
+  Pick<BrouillonConstatDde, 'jeton' | 'etape' | 'valeurs'> & {
+    preuve?: string
+    lien?: LienBrouillonConstatDde
+    preuveConnue?: string | null
+    lienConnu?: LienBrouillonConstatDde | null
+  }
 >
 
 /**
@@ -306,7 +324,10 @@ export type BrouillonAEnregistrerConstatDde = Readonly<
  * La preuve et le lien que l'appelant ne donne pas sont ceux du constat déjà gardé, relu ici (I1, deux onglets : la page
  * qui enregistre peut ne pas connaître le lien créé depuis par une autre page ouverte sur le même constat ; son
  * identifiant et sa clé de suivi ne vivent que là, et sans eux plus personne ne peut lire la réponse de l'invité ni
- * annuler le lien). Un constat gardé périmé ou illisible ne donne rien (il est retiré, son lien annulé au mieux).
+ * annuler le lien). Un constat gardé périmé ou illisible ne donne rien : la réponse enregistrée le remplace, avec le
+ * lien et la preuve que la page connaît (lienConnu, preuveConnue), s'il y en a ; son propre lien, s'il court encore et
+ * n'est pas celui qui est écrit, est annulé au mieux (sa clé de suivi est perdue). Rien n'est retiré ni annulé si le
+ * navigateur refuse l'écriture.
  */
 export function enregistrerBrouillonConstatDde(brouillon: BrouillonAEnregistrerConstatDde, maintenant: number = Date.now()): boolean {
   const stockage = stockageLocal()
@@ -314,12 +335,18 @@ export function enregistrerBrouillonConstatDde(brouillon: BrouillonAEnregistrerC
   try {
     const cle = cleBrouillonConstatDde(brouillon.jeton)
     evincerLesPlusAnciens(stockage, cle, maintenant)
-    const garde = lireCle(stockage, cle, maintenant)
+    const lu = examinerCle(stockage, cle, maintenant)
+    const garde = lu.brouillon
     const contenu: BrouillonConstatDde = {
       format: FORMAT_BROUILLON_CONSTAT_DDE, jeton: brouillon.jeton, etape: brouillon.etape, modifieLe: maintenant,
-      valeurs: sansSignatures(brouillon.valeurs), preuve: brouillon.preuve ?? garde?.preuve ?? null, lien: brouillon.lien ?? garde?.lien ?? null,
+      valeurs: sansSignatures(brouillon.valeurs),
+      preuve: brouillon.preuve ?? (garde ? garde.preuve : brouillon.preuveConnue ?? null),
+      lien: brouillon.lien ?? (garde ? garde.lien : brouillon.lienConnu ?? null),
     }
     stockage.setItem(cle, JSON.stringify(contenu))
+    // Constat périmé ou illisible remplacé : son lien, s'il n'est pas celui qui vient d'être écrit, n'a plus de clé.
+    const remplace = lu.brouillon === null && lu.aRetirer ? lireLien(lu.lienBrut) : null
+    if (remplace && remplace.id !== contenu.lien?.id) annulerAuMieux(remplace, maintenant)
     return true
   } catch {
     return false
@@ -358,7 +385,9 @@ function modifierSansDater(
   if (!stockage) return false
   try {
     const cle = cleBrouillonConstatDde(jeton)
-    const brouillon = lireCle(stockage, cle, maintenant)
+    // Changer d'étape ne retire rien : sur une page restée ouverte, un constat périmé garde son lien (non annulé) jusqu'à
+    // la réponse suivante, qui le remplace avec ce que la page connaît, ou jusqu'à la purge d'une page qui s'ouvre (N1).
+    const brouillon = 'etape' in champs ? examinerCle(stockage, cle, maintenant).brouillon : lireCle(stockage, cle, maintenant)
     if (!brouillon) return null
     stockage.setItem(cle, JSON.stringify({ ...brouillon, ...champs }))
     // Lien écrit par-dessus un autre (page qui n'a pas su qu'une autre en avait créé un) : la clé de suivi du lien
@@ -372,8 +401,8 @@ function modifierSansDater(
 
 /**
  * Garde l'étape affichée, SANS toucher à la date de modification : changer d'étape ou reprendre un constat ne repousse
- * pas son effacement. Sans constat enregistré (aucune réponse modifiée, ou constat périmé), rien n'est créé. Faux si le
- * navigateur refuse l'écriture.
+ * pas son effacement. Sans constat enregistré (aucune réponse modifiée, ou constat périmé), rien n'est créé, et rien
+ * n'est retiré : un constat périmé reste tel quel. Faux si le navigateur refuse l'écriture.
  */
 export function enregistrerEtapeConstatDde(jeton: string, etape: number, maintenant: number = Date.now()): boolean {
   return modifierSansDater(jeton, { etape }, maintenant) !== false

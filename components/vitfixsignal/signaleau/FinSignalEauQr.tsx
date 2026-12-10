@@ -13,7 +13,7 @@
 //   - lien de l'autre partie et devis (tâche 13) : créés seulement avec une preuve de signalement encore valable ; sans
 //     elle, la phrase sansPreuve les remplace, quand l'un des deux serait proposé. Un lien déjà créé reste suivi. Le
 //     devis n'est proposé que si le service l'a allumé (devisActif : interrupteur lu par la page serveur, éteint par
-//     défaut ; revue finale, I2). Le
+//     défaut ; revue finale, I2) ; éteint, la phrase est sansPreuveSansDevis, qui ne cite que le lien. Le
 //     nombre de téléchargements d'un PDF signé est passé au lien : la reprise de la réponse de l'invité (qui l'efface
 //     du serveur) ne part qu'à l'appui sur « Télécharger », jamais à la seule création du document, qui ne survit pas à
 //     cet écran (audit de sécurité du lot 2, M1) ; une réponse reprise rend le document affiché périmé (il est retiré).
@@ -165,7 +165,7 @@ export default function FinSignalEauQr({
         />
         {devisPropose && preuveValable && preuve !== null && <DevisSignalEauQr valeurs={valeurs} cabinetNom={cabinetNom} preuve={preuve} />}
       </div>
-      {offre && !preuveValable && <p className={styles.box}>{T.sansPreuve}</p>}
+      {offre && !preuveValable && <p className={styles.box}>{devisActif ? T.sansPreuve : T.sansPreuveSansDevis}</p>}
     </>
   )
 }

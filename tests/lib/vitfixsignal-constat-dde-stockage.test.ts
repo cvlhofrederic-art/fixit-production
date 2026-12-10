@@ -107,9 +107,13 @@ describe('constat dégât des eaux : enregistrement local', () => {
   it('changer d’étape sans constat enregistré (aucune réponse modifiée) : rien n’est créé', () => {
     expect(enregistrerEtapeConstatDde(JETON, 3, T0)).toBe(true)
     expect(clesOutil()).toEqual([])
-    // Constat périmé : l'étape ne le ranime pas.
+    // Constat périmé : l'étape ne le ranime pas (ni date ni étape changées). Elle ne le retire pas non plus : c'est
+    // l'affaire de l'ouverture d'une page (purge) ou de la réponse suivante, qui le remplace (N1).
     enregistrerBrouillonConstatDde({ jeton: JETON, etape: 1, valeurs: VALEURS }, T0)
+    const avant = localStorage.getItem(cleBrouillonConstatDde(JETON))
     expect(enregistrerEtapeConstatDde(JETON, 3, T0 + 31 * JOUR)).toBe(true)
+    expect(localStorage.getItem(cleBrouillonConstatDde(JETON))).toBe(avant)
+    expect(lireBrouillonConstatDde(JETON, T0 + 31 * JOUR)).toBeNull()
     expect(clesOutil()).toEqual([])
   })
 
@@ -408,11 +412,99 @@ describe('constat Signal’Eau : lien d’invitation gardé sans dater le consta
     expect(lireBrouillonConstatDde(JETON, T0 + 2000)?.lien).toEqual(autreLien)
   })
 
-  it('constat gardé périmé : son lien n’est pas repris par le constat qui le remplace', async () => {
-    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 3, valeurs: COMMENCE, preuve: PREUVE, lien: LIEN }, T0)
-    enregistrerBrouillonConstatDde({ jeton: JETON, etape: 0, valeurs: COMMENCE }, T0 + 31 * JOUR)
-    expect(lireBrouillonConstatDde(JETON, T0 + 31 * JOUR)).toEqual(complet(JETON, 0, T0 + 31 * JOUR, COMMENCE, null, null))
-    await Promise.resolve()
+  // Dernier commit de la revue finale (N1, décision 74). Un constat gardé périmé (ou illisible) ne donne ni sa preuve ni
+  // son lien à qui ne les connaît pas : une page neuve ne le reprend pas. Mais la page restée ouverte sur ce constat,
+  // qui enregistre une réponse, connaît son lien et sa preuve : elle les donne en repli (lienConnu, preuveConnue), pris
+  // seulement quand rien de lisible n'est gardé. Rien n'est alors perdu, et aucune annulation ne part.
+  describe('constat gardé périmé, illisible ou absent au moment d’enregistrer une réponse', () => {
+    /** Lien créé 20 jours après la dernière modification : il court encore 20 jours après la péremption du constat. */
+    const LIEN_TARDIF = { ...LIEN, creeLe: new Date(T0 + 20 * JOUR).toISOString(), expireLe: new Date(T0 + 50 * JOUR).toISOString() }
+    const APRES = T0 + 31 * JOUR
+    const annulations = () => reseau.mock.calls.map(([url, init]) => [url, JSON.parse(String(init?.body))])
+    const perime = () => enregistrerBrouillonConstatDde({ jeton: JETON, etape: 3, valeurs: COMMENCE, preuve: PREUVE, lien: LIEN_TARDIF }, T0)
+
+    it('qui ne connaît ni le lien ni la preuve du constat périmé ne les reprend pas ; le lien qui court encore, dont la clé est perdue, est annulé au mieux, une fois', async () => {
+      perime()
+      expect(enregistrerBrouillonConstatDde({ jeton: JETON, etape: 0, valeurs: COMMENCE }, APRES)).toBe(true)
+      expect(lireBrouillonConstatDde(JETON, APRES)).toEqual(complet(JETON, 0, APRES, COMMENCE, null, null))
+      await Promise.resolve()
+      expect(annulations()).toEqual([['/api/vitfixsignal/constat/suivi', { id: ID_LIEN, suivi: LIEN.suivi, action: 'annuler' }]])
+    })
+
+    it('page restée ouverte, qui connaît le lien et la preuve : une réponse changée les garde, le constat est redaté, aucune annulation ne part', async () => {
+      perime()
+      const suivantes = { ...COMMENCE, a_nom: 'Camille Exemple' }
+      expect(enregistrerBrouillonConstatDde({ jeton: JETON, etape: 2, valeurs: suivantes, lienConnu: LIEN_TARDIF, preuveConnue: PREUVE }, APRES)).toBe(true)
+      expect(lireBrouillonConstatDde(JETON, APRES)).toEqual(complet(JETON, 2, APRES, suivantes, PREUVE, LIEN_TARDIF))
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(reseau).not.toHaveBeenCalled()
+    })
+
+    it('changer d’étape sur la page restée ouverte ne retire pas le constat périmé et n’annule pas son lien ; la réponse suivante garde tout', async () => {
+      perime()
+      expect(enregistrerEtapeConstatDde(JETON, 1, APRES)).toBe(true)
+      await Promise.resolve()
+      expect(reseau).not.toHaveBeenCalled()
+      expect(JSON.parse(localStorage.getItem(cleBrouillonConstatDde(JETON)) ?? '{}')).toMatchObject({ etape: 3, modifieLe: T0, lien: LIEN_TARDIF })
+      expect(enregistrerBrouillonConstatDde({ jeton: JETON, etape: 1, valeurs: COMMENCE, lienConnu: LIEN_TARDIF, preuveConnue: PREUVE }, APRES)).toBe(true)
+      expect(lireBrouillonConstatDde(JETON, APRES)).toEqual(complet(JETON, 1, APRES, COMMENCE, PREUVE, LIEN_TARDIF))
+      await Promise.resolve()
+      expect(reseau).not.toHaveBeenCalled()
+    })
+
+    it('l’ouverture d’une page (purge) retire toujours le constat périmé et annule au mieux son lien qui court encore', async () => {
+      perime()
+      expect(purgerConstatDdePerime(APRES)).toBe(false)
+      expect(localStorage.getItem(cleBrouillonConstatDde(JETON))).toBeNull()
+      await Promise.resolve()
+      expect(annulations()).toEqual([['/api/vitfixsignal/constat/suivi', { id: ID_LIEN, suivi: LIEN.suivi, action: 'annuler' }]])
+    })
+
+    it('constat évincé de l’appareil (plus rien sous la clé) ou illisible : le lien et la preuve connus de la page reviennent avec la réponse', async () => {
+      perime()
+      localStorage.removeItem(cleBrouillonConstatDde(JETON))
+      expect(enregistrerBrouillonConstatDde({ jeton: JETON, etape: 2, valeurs: COMMENCE, lienConnu: LIEN_TARDIF, preuveConnue: PREUVE }, T0 + JOUR)).toBe(true)
+      expect(lireBrouillonConstatDde(JETON, T0 + JOUR)).toEqual(complet(JETON, 2, T0 + JOUR, COMMENCE, PREUVE, LIEN_TARDIF))
+      localStorage.setItem(cleBrouillonConstatDde(JETON), '{illisible')
+      expect(enregistrerBrouillonConstatDde({ jeton: JETON, etape: 2, valeurs: COMMENCE, lienConnu: LIEN_TARDIF, preuveConnue: PREUVE }, T0 + JOUR)).toBe(true)
+      expect(lireBrouillonConstatDde(JETON, T0 + JOUR)).toEqual(complet(JETON, 2, T0 + JOUR, COMMENCE, PREUVE, LIEN_TARDIF))
+      await Promise.resolve()
+      expect(reseau).not.toHaveBeenCalled()
+    })
+
+    it('constat périmé dont le lien n’est pas celui que la page connaît : le lien connu est gardé, l’autre annulé au mieux', async () => {
+      const autre = { ...LIEN_TARDIF, id: '99999999-2222-4333-8444-555555555555', suivi: 'f'.repeat(64) }
+      perime()
+      expect(enregistrerBrouillonConstatDde({ jeton: JETON, etape: 2, valeurs: COMMENCE, lienConnu: autre, preuveConnue: null }, APRES)).toBe(true)
+      expect(lireBrouillonConstatDde(JETON, APRES)).toEqual(complet(JETON, 2, APRES, COMMENCE, null, autre))
+      await Promise.resolve()
+      expect(annulations()).toEqual([['/api/vitfixsignal/constat/suivi', { id: ID_LIEN, suivi: LIEN.suivi, action: 'annuler' }]])
+    })
+
+    it('I1 reste : un constat gardé LISIBLE l’emporte toujours sur ce que la page connaît (autre lien, lien oublié ailleurs, autre preuve)', async () => {
+      const connu = { ...LIEN, id: '99999999-2222-4333-8444-555555555555', suivi: 'f'.repeat(64) }
+      const autrePreuve = PREUVE.replace(/c{64}$/, 'd'.repeat(64))
+      enregistrerBrouillonConstatDde({ jeton: JETON, etape: 3, valeurs: COMMENCE, preuve: PREUVE, lien: LIEN }, T0)
+      enregistrerBrouillonConstatDde({ jeton: JETON, etape: 3, valeurs: COMMENCE, lienConnu: connu, preuveConnue: autrePreuve }, T0 + 1000)
+      expect(lireBrouillonConstatDde(JETON, T0 + 1000)).toEqual(complet(JETON, 3, T0 + 1000, COMMENCE, PREUVE, LIEN))
+      // Lien oublié volontairement par une autre page, constat gardé sans preuve : la page qui les connaît encore ne les remet pas.
+      expect(oublierLienConstatDde(JETON, ID_LIEN, T0 + 2000)).toBe(true)
+      enregistrerBrouillonConstatDde({ jeton: JETON, etape: 3, valeurs: COMMENCE, lienConnu: LIEN, preuveConnue: autrePreuve }, T0 + 3000)
+      expect(lireBrouillonConstatDde(JETON, T0 + 3000)).toEqual(complet(JETON, 3, T0 + 3000, COMMENCE, PREUVE, null))
+      await Promise.resolve()
+      expect(reseau).not.toHaveBeenCalled()
+    })
+
+    it('écriture refusée sur un constat périmé : il reste tel quel sur l’appareil, rien n’est annulé', async () => {
+      perime()
+      const refus = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('plein', 'QuotaExceededError') })
+      expect(enregistrerBrouillonConstatDde({ jeton: JETON, etape: 2, valeurs: COMMENCE, lienConnu: LIEN_TARDIF, preuveConnue: PREUVE }, APRES)).toBe(false)
+      refus.mockRestore()
+      await Promise.resolve()
+      expect(reseau).not.toHaveBeenCalled()
+      expect(JSON.parse(localStorage.getItem(cleBrouillonConstatDde(JETON)) ?? '{}')).toMatchObject({ modifieLe: T0, preuve: PREUVE, lien: LIEN_TARDIF })
+    })
   })
 
   it('stockage refusé : faux, sans exception', () => {

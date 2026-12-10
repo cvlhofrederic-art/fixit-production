@@ -35,6 +35,8 @@ const EFFACEMENT_EN_LIGNE = 'En ligne, elles sont effacées dès que cette perso
 export const TEXTES_SIGNALEAU = {
   /** À la place du lien et du devis, quand la page n'a pas de preuve de signalement valable (absente ou expirée). */
   sansPreuve: 'Pour faire remplir l’autre partie ou demander un devis, déposez d’abord votre signalement sur cette page.',
+  /** La même, quand la demande de devis est éteinte pour le service (interrupteur) : seul le lien est proposé. */
+  sansPreuveSansDevis: 'Pour faire remplir l’autre partie, déposez d’abord votre signalement sur cette page.',
   /** En-tête de l'outil (v2). */
   entete: {
     nom: 'Constat amiable',

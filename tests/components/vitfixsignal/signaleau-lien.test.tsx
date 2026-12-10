@@ -935,6 +935,44 @@ describe('deux onglets sur le même constat', () => {
     expect(reseau).not.toHaveBeenCalled()
   })
 
+  // Dernier commit de la revue finale (N1) : la page restée ouverte connaît son lien et sa preuve. Si le constat gardé
+  // n'est plus lisible quand elle enregistre une réponse (plus de 30 jours sans modification, ou évincé par le constat
+  // d'un quatrième QR code), elle les remet avec la réponse : rien n'est perdu, aucune annulation ne part.
+  describe('page restée ouverte, constat gardé périmé ou évincé entre-temps', () => {
+    const EN_COURS: LienBrouillonConstatDde = { ...LIEN_VOISIN, expireLe: new Date(Date.now() + 10 * 86_400_000).toISOString() }
+    const changerUneReponse = () => {
+      allerA(ETAPES.findIndex((e) => e.cle === 'a_identite'))
+      fireEvent.change(screen.getByLabelText(NOM), { target: { value: 'Camille Exemple-Autre' } })
+    }
+    const annulationsEnvoyees = () => envois('suivi').filter((e) => e.action === 'annuler')
+
+    it('constat repris, puis réponse changée plus de 30 jours après la dernière modification : le lien et la preuve restent, aucune annulation', async () => {
+      reponses = { suivi: ok({ etat: 'en_attente' }) }
+      auRecap(VOISIN, EN_COURS)
+      await screen.findByText(T.lien.enAttente)
+      const cle = cleBrouillonConstatDde(JETON)
+      localStorage.setItem(cle, JSON.stringify({ ...JSON.parse(localStorage.getItem(cle) ?? '{}'), modifieLe: Date.now() - 31 * 86_400_000 }))
+      changerUneReponse()
+      await act(async () => { await Promise.resolve() })
+      const garde = lireBrouillonConstatDde(JETON)
+      expect(garde?.valeurs.a_nom).toBe('Camille Exemple-Autre')
+      expect(garde?.lien).toEqual(EN_COURS)
+      expect(garde?.preuve).toBe(PREUVE)
+      expect(annulationsEnvoyees()).toEqual([])
+    })
+
+    it('constat évincé de l’appareil pendant que la page est ouverte : la réponse changée le remet avec son lien et sa preuve', async () => {
+      reponses = { suivi: ok({ etat: 'en_attente' }) }
+      auRecap(VOISIN, EN_COURS)
+      await screen.findByText(T.lien.enAttente)
+      localStorage.removeItem(cleBrouillonConstatDde(JETON))
+      changerUneReponse()
+      await act(async () => { await Promise.resolve() })
+      expect(lireBrouillonConstatDde(JETON)).toMatchObject({ lien: EN_COURS, preuve: PREUVE })
+      expect(annulationsEnvoyees()).toEqual([])
+    })
+  })
+
   it('l’onglet A suit déjà un lien : un autre lien écrit ailleurs ne le remplace pas à l’écran, et sa fin ici n’oublie que lui', async () => {
     const autre: LienBrouillonConstatDde = { ...LIEN_VOISIN, id: '99999999-2222-4333-8444-555555555555', suivi: 'c'.repeat(64) }
     reponses = { suivi: ok({ etat: 'en_attente' }) }
@@ -1257,6 +1295,26 @@ describe('demande de devis', () => {
     rendre({ lienActif: false, devisActif: false })
     fireEvent.click(bouton(T.accueil.reprendre))
     expect(screen.queryByText(T.sansPreuve)).toBeNull()
+    expect(screen.queryByText(T.sansPreuveSansDevis)).toBeNull()
+  })
+
+  // Dernier commit de la revue finale (N3) : devis éteint, la phrase n'invite pas à « demander un devis ».
+  it('devis éteint, lien proposé par le cabinet, sans preuve : la phrase n’invite qu’à faire remplir l’autre partie, sans le mot « devis »', () => {
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: RECAP, valeurs: { ...VOISIN, a_dom: 'oui' } })
+    rendre({ lienActif: true, devisActif: false })
+    fireEvent.click(bouton(T.accueil.reprendre))
+    expect(T.sansPreuveSansDevis).toBe('Pour faire remplir l’autre partie, déposez d’abord votre signalement sur cette page.')
+    expect(screen.getByText(T.sansPreuveSansDevis)).toBeInTheDocument()
+    expect(screen.queryByText(T.sansPreuve)).toBeNull()
+    expect(screen.queryByText(/devis/i)).toBeNull()
+  })
+
+  it('devis allumé, lien proposé, sans preuve : la phrase d’origine, qui cite les deux', () => {
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: RECAP, valeurs: { ...VOISIN, a_dom: 'oui' } })
+    rendre({ lienActif: true, devisActif: true })
+    fireEvent.click(bouton(T.accueil.reprendre))
+    expect(screen.getByText(T.sansPreuve)).toBeInTheDocument()
+    expect(screen.queryByText(T.sansPreuveSansDevis)).toBeNull()
   })
 
   it('devis allumé, lien éteint par le cabinet, sans preuve : la phrase invite à déposer un signalement (comme avant)', () => {

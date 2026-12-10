@@ -253,9 +253,12 @@ export default function OutilSignalEauQr({
   // Une réponse modifiée : c'est elle, et elle seule, qui date le constat (30 jours au plus après elle). Le lien n'est
   // jamais écrit d'ici, et la preuve seulement si elle vient du dépôt fait sur cette page : ceux qui sont gardés sur
   // l'appareil restent (revue finale, I1 : une autre page ouverte sur le même constat peut avoir créé le lien, ou reçu
-  // une preuve plus récente, depuis).
+  // une preuve plus récente, depuis). Le lien et la preuve que cette page connaît ne sont donnés qu'en repli, pris
+  // seulement si rien de lisible n'est gardé (constat périmé ou évincé pendant que la page est restée ouverte : N1).
   const garder = (v: ValeursSignalEau, e: number) =>
-    setStockageRefuse(!enregistrerBrouillonConstatDde({ jeton, etape: e, valeurs: v, ...(preuveRecue === null ? {} : { preuve: preuveRecue }) }))
+    setStockageRefuse(!enregistrerBrouillonConstatDde({
+      jeton, etape: e, valeurs: v, ...(preuveRecue === null ? {} : { preuve: preuveRecue }), lienConnu: lienRef.current, preuveConnue: preuve,
+    }))
   const poserLien = (l: LienBrouillonConstatDde | null) => {
     lienRef.current = l
     setLien(l)
