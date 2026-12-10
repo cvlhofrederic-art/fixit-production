@@ -38,7 +38,9 @@ const PLOMBERIE = 'Plomberie (fuite, colonne, robinetterie)'
 const DEGAT_DES_EAUX = 'Dégât des eaux (fuite, inondation)'
 const AUTRE_SINISTRE = 'Incendie ou autre sinistre (bris de glace, tempête…)'
 const COPRO = { nom: 'Résidence Les Tilleuls', adresse: '12 rue Fictive, 75000 Paris' }
-const CONSTAT = { cabinetNom: 'Cabinet Exemple', cabinetAdresse: '1 place Fictive, 75000 Paris', logo: false }
+const CONSTAT = {
+  cabinetNom: 'Cabinet Exemple', cabinetAdresse: '1 place Fictive, 75000 Paris', logo: false, couleurPrincipale: null, couleurAccent: null, lien: false,
+}
 const LOGO = { src: '/api/vitfixsignal/logo/cabinet-exemple/?v=0123456789abcdef', alt: 'Cabinet Exemple', largeur: 800, hauteur: 296 }
 const DESCRIPTION = 'Fuite sous l’évier de la cuisine depuis ce matin'
 const MODELE = readFileSync(join(process.cwd(), 'public', CHEMIN_MODELE_CONSTAT_DDE))

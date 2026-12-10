@@ -6,7 +6,7 @@
 // Ces appels sont ceux de l'ESPACE du cabinet. L'outil de constat de la page publique, lui, n'appelle jamais le serveur.
 
 import { URL_API_QR, codeDepuisReponseQr, type CodeErreurQr } from '@/lib/vitfixsignal/api'
-import type { ReglageConstatDdeQr } from '@/lib/vitfixsignal/constat-dde/reglage'
+import { FORMAT_COULEUR_SIGNALEAU, type ReglageConstatDdeQr } from '@/lib/vitfixsignal/constat-dde/reglage'
 
 export type ResultatReglageConstatDdeQr =
   | { ok: true; reglage: ReglageConstatDdeQr; langue: 'fr' | 'pt'; modifie: boolean }
@@ -21,12 +21,19 @@ export interface SaisieReglageConstatDdeQr {
 }
 
 const dateOuNull = (v: unknown): v is string | null => v === null || typeof v === 'string'
+/** Couleur de l'outil : « #rrggbb » ou null (couleur par défaut) ; rien d'autre n'atteint le style de l'écran. */
+const couleurOuNull = (v: unknown): v is string | null => v === null || (typeof v === 'string' && FORMAT_COULEUR_SIGNALEAU.test(v))
 
 function reglageDepuisCorps(v: unknown): ReglageConstatDdeQr | null {
   if (!v || typeof v !== 'object') return null
   const r = v as Record<string, unknown>
   if (typeof r.active !== 'boolean' || typeof r.logo !== 'boolean' || typeof r.adresse !== 'string' || !dateOuNull(r.activeLe) || !dateOuNull(r.logoLe)) return null
-  return { active: r.active, activeLe: r.activeLe, logo: r.logo, logoLe: r.logoLe, adresse: r.adresse }
+  // Couleurs de l'outil et lien d'invitation (plan Signal'Eau du 09/12/2026, tâche 3).
+  if (!couleurOuNull(r.couleurPrincipale) || !couleurOuNull(r.couleurAccent) || typeof r.lien !== 'boolean' || !dateOuNull(r.lienLe)) return null
+  return {
+    active: r.active, activeLe: r.activeLe, logo: r.logo, logoLe: r.logoLe, adresse: r.adresse,
+    couleurPrincipale: r.couleurPrincipale, couleurAccent: r.couleurAccent, lien: r.lien, lienLe: r.lienLe,
+  }
 }
 
 async function appeler(fetchImpl: typeof fetch, cabinetId: string, init: RequestInit): Promise<ResultatReglageConstatDdeQr> {

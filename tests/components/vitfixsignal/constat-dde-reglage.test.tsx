@@ -20,8 +20,10 @@ const K1 = 'ca000000-0000-4000-8000-000000000001'
 const URL_REGLAGE = `/api/vitfixsignal/cabinets/${K1}/constat-dde`
 const ADRESSE = '1 place Fictive, 75000 Paris'
 const cabinet: CabinetQr = { id: K1, nom: 'Cabinet Exemple', identifiant: 'cabinet-exemple', langue: 'fr', domaines: ['exemple.test'], identifiantFige: true, nbCoproprietes: 1, nbGestionnaires: 2 }
-const INACTIF = { active: false, activeLe: null, logo: false, logoLe: null, adresse: '' }
-const ACTIF = { active: true, activeLe: '2026-12-07T10:00:00+00:00', logo: false, logoLe: null, adresse: ADRESSE }
+/** Couleurs et lien d'invitation (plan Signal'Eau du 09/12/2026, tâche 3) : non réglés ici. */
+const SANS_HABILLAGE = { couleurPrincipale: null, couleurAccent: null, lien: false, lienLe: null }
+const INACTIF = { active: false, activeLe: null, logo: false, logoLe: null, adresse: '', ...SANS_HABILLAGE }
+const ACTIF = { active: true, activeLe: '2026-12-07T10:00:00+00:00', logo: false, logoLe: null, adresse: ADRESSE, ...SANS_HABILLAGE }
 
 type Appel = { url: string; methode: string; corps: unknown }
 let appels: Appel[] = []

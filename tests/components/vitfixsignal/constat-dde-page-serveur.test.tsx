@@ -31,7 +31,9 @@ vi.mock('@/components/vitfixsignal/AppSignalementQr', () => ({
 }))
 
 const JETON = '0123456789abcdef0123456789abcdef'
-const CONSTAT = { cabinetNom: 'Cabinet Exemple', cabinetAdresse: '1 place Fictive, 75000 Paris', logo: true }
+const CONSTAT = {
+  cabinetNom: 'Cabinet Exemple', cabinetAdresse: '1 place Fictive, 75000 Paris', logo: true, couleurPrincipale: null, couleurAccent: null, lien: false,
+}
 const copro = { id: 'c1', nom: 'Résidence Les Tilleuls', adresse: '12 rue Fictive, 75000 Paris', jeton: JETON, emails_destinataires: [], actif: true, created_at: null, cabinet_id: 'k1' }
 const cabinet = (identifiant: string, langue: string | null = 'fr') => ({ id: 'k1', nom: 'Cabinet Exemple', identifiant, langue })
 

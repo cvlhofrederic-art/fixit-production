@@ -1,0 +1,175 @@
+// ── Vitfix Signal — constat Signal'Eau : règles des liens d'invitation de l'autre partie ───────────────────────────
+//
+// Plan Signal'Eau du 09/12/2026, tâche 3. Le résident qui a signalé une fuite remplit sa partie du constat (la A, ou la
+// B quand la fuite vient de chez lui), puis crée un lien pour l'autre partie : le voisin (lien transmis par le téléphone
+// du résident) ou, fuite venue des parties communes, le syndic (invitation par e-mail). L'invité remplit et signe sa
+// partie sans compte ; le résident reprend la réponse avec sa clé de suivi. Table signalements_qr_constat_liens
+// (migration 20261209), clé service seule.
+// Ce que garde le serveur (conception § 5.2) : l'instantané = les réponses du résident utiles à l'invité, SANS
+// signature ni photo ; la réponse de l'invité = ses réponses et sa signature. Tailles mesurées comme la base : octets
+// du texte du jsonb (octet_length(x::text)), qui met une espace après chaque « : » et chaque « , ».
+//
+// Module pur, partagé par le navigateur et le serveur : bornes, schémas des corps, instantané, mesure de taille.
+
+import { z } from 'zod'
+import { contientControleQr } from '@/lib/vitfixsignal/bureaux'
+import { FORMAT_PREUVE_CONSTAT_QR } from '@/lib/vitfixsignal/constat-dde/preuve'
+import { partieAutre, type PartieSignalEau, type ValeursSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
+
+/** Qui peut être invité à remplir l'autre partie. */
+export const ROLES_LIEN_CONSTAT = ['voisin', 'syndic'] as const
+export type RoleLienConstatQr = (typeof ROLES_LIEN_CONSTAT)[number]
+
+/** Validité d'un lien, depuis sa création (contrainte expire_le <= cree_le + 30 jours de la base). */
+export const DUREE_LIEN_CONSTAT_JOURS = 30
+/** Jeton d'un lien et clé de suivi : 32 octets aléatoires en hexadécimal minuscule. */
+export const FORMAT_JETON_LIEN_CONSTAT = /^[0-9a-f]{64}$/
+/** Instantané montré à l'invité : octets du texte du jsonb, au plus (contrainte de la base). */
+export const TAILLE_MAX_INSTANTANE = 20_000
+/** Réponse de l'invité, signature comprise : octets du texte du jsonb, au plus (contrainte de la base). */
+export const TAILLE_MAX_REPONSE = 80_000
+/** Liens créés au plus pour un même signalement (annulés compris, jusqu'à leur purge). */
+export const LIENS_MAX_PAR_SIGNALEMENT = 3
+/** Nom du résident montré à l'invité (contrainte char_length <= 120 de la base). */
+export const CREATEUR_NOM_MAX = 120
+
+const PARTIES_SIGNALEAU = ['A', 'B'] as const satisfies readonly PartieSignalEau[]
+/** Actions du résident sur son lien (route de suivi). */
+export const ACTIONS_SUIVI_LIEN_CONSTAT = ['lire', 'reprise', 'annuler'] as const
+
+// ── Réponses reçues ──
+/** Clé d'une réponse : celles du modèle (s_adr, a_nom, n_infil_t, origin…), minuscules, chiffres et « _ ». */
+const FORMAT_CLE_REPONSE = /^[a-z][a-z0-9_]{0,39}$/
+const REPONSES_MAX = 200
+const TEXTE_REPONSE_MAX = 2_000
+const CHOIX_MAX = 20
+const CHOIX_LONGUEUR_MAX = 100
+/** Preuve de signalement : bornée ici ; sa forme et sa signature sont vérifiées par le serveur (403, jamais 400). */
+const PREUVE_LONGUEUR_MAX = 200
+
+/**
+ * Moitié isolée d'un caractère hors du plan de base : moitié haute sans moitié basse après elle, ou moitié basse sans
+ * moitié haute avant elle (sans retour arrière ni « lookbehind », pour tous les navigateurs).
+ */
+const DEMI_CARACTERE_ISOLE = /[\ud800-\udbff](?![\udc00-\udfff])|(?:^|[^\ud800-\udbff])[\udc00-\udfff]/
+
+/**
+ * Texte que la base peut garder dans un jsonb : ni caractère nul (refusé par PostgreSQL), ni moitié isolée d'un
+ * caractère hors du plan de base (JSON invalide pour lui). Sinon la base refuserait la ligne : une erreur 500.
+ */
+export const texteStockableQr = (texte: string): boolean => !texte.includes('\u0000') && !DEMI_CARACTERE_ISOLE.test(texte)
+
+/** Champs de l'étape « Signatures » du modèle (« Fait à », « Le ») : du texte, pas une signature. */
+const CHAMPS_ETAPE_SIGNATURES: ReadonlySet<string> = new Set(['sig_lieu', 'sig_date'])
+/**
+ * Fichier embarqué (data URL : « data: », un type MIME, puis « ; » ou « , »), quelle que soit la casse ; espaces de
+ * tête ignorés. Un texte libre qui commence par « Data : » n'en est pas un.
+ */
+const IMAGE_EMBARQUEE = /^\s*data:[a-z-]+\/[a-z0-9.+-]+[;,]/i
+
+/**
+ * Réponse qui ressemble à une signature ou à une photo : clé qui la nomme (sig, sigs, sigA, sig_a, signature, photo,
+ * photos…, hors des champs « Fait à » et « Le ») ou image embarquée (data URL), seule ou dans une liste.
+ */
+export function reponseSignatureOuPhoto(cle: string, valeur: unknown): boolean {
+  const nom = cle.toLowerCase()
+  const nomme = (nom.startsWith('sig') && !CHAMPS_ETAPE_SIGNATURES.has(nom)) || nom.includes('signature') || nom.includes('photo')
+  if (nomme) return true
+  if (typeof valeur === 'string') return IMAGE_EMBARQUEE.test(valeur)
+  return Array.isArray(valeur) && valeur.some((v) => typeof v === 'string' && IMAGE_EMBARQUEE.test(v))
+}
+
+/**
+ * Instantané montré à l'invité : toutes les réponses du résident SAUF celles de la partie invitée (clés `a_` ou `b_`)
+ * et tout ce qui ressemble à une signature ou à une photo. Les réponses reçues ne sont pas modifiées.
+ */
+export function instantanePourLien(valeurs: ValeursSignalEau, partieInvitee: PartieSignalEau): ValeursSignalEau {
+  const prefixe = `${partieInvitee.toLowerCase()}_`
+  return Object.fromEntries(Object.entries(valeurs).filter(([cle, valeur]) => !cle.startsWith(prefixe) && !reponseSignatureOuPhoto(cle, valeur)))
+}
+
+/** Le voisin peut toujours être invité ; le syndic seulement quand la fuite vient des parties communes. */
+export function roleLienAutorise(role: RoleLienConstatQr, valeurs: ValeursSignalEau): boolean {
+  if (role === 'syndic') return valeurs.origin === 'communes'
+  return role === 'voisin'
+}
+
+// ── Taille, comme la base la mesure ──
+const encodeur = new TextEncoder()
+const octets = (texte: string): number => encodeur.encode(texte).length
+/** Objet ou liste : accolades ou crochets, éléments, et « , » (deux octets) entre deux éléments. */
+const enveloppe = (tailles: readonly number[]): number => 2 + tailles.reduce((total, t) => total + t, 0) + 2 * Math.max(0, tailles.length - 1)
+
+/**
+ * Octets du texte que PostgreSQL rend pour cette valeur en jsonb (octet_length(x::text), contraintes de taille de la
+ * migration 20261209) : JSON en UTF-8, avec une espace après chaque « : » et chaque « , ». Plus strict que
+ * JSON.stringify d'un octet par séparateur. Pour les valeurs que ces routes reçoivent (textes, booléens, listes,
+ * objets ; null) ; une propriété `undefined` est omise, comme en JSON.
+ */
+export function tailleJsonEnBaseQr(valeur: unknown): number {
+  if (Array.isArray(valeur)) return enveloppe(valeur.map(tailleJsonEnBaseQr))
+  if (valeur !== null && typeof valeur === 'object') {
+    return enveloppe(Object.entries(valeur)
+      .filter(([, v]) => v !== undefined)
+      .map(([cle, v]) => octets(JSON.stringify(cle)) + 2 + tailleJsonEnBaseQr(v)))
+  }
+  return octets(JSON.stringify(valeur) ?? 'null')
+}
+
+// ── Schémas des corps ──
+const texteReponseSchema = (max: number) => z.string().max(max).refine(texteStockableQr, { message: 'caractère refusé' })
+
+/** Réponses du constat : texte, case cochée, ou liste des réponses d'un champ à plusieurs choix ; ni signature ni photo. */
+const valeursSignalEauSchema = z.record(
+  z.string().regex(FORMAT_CLE_REPONSE),
+  z.union([texteReponseSchema(TEXTE_REPONSE_MAX), z.boolean(), z.array(texteReponseSchema(CHOIX_LONGUEUR_MAX)).max(CHOIX_MAX)]),
+)
+  .refine((v) => Object.keys(v).length <= REPONSES_MAX, { message: `${REPONSES_MAX} réponses au plus` })
+  .refine((v) => !Object.entries(v).some(([cle, valeur]) => reponseSignatureOuPhoto(cle, valeur)), { message: 'ni signature ni photo' })
+
+/**
+ * Création d'un lien (POST /api/vitfixsignal/constat/liens). `partie` : la partie invitée, forcément l'autre que celle
+ * du résident (partieAutre de l'instantané) ; `createurNom` : nom du résident montré à l'invité, une ligne.
+ */
+export const creationLienSchema = z.strictObject({
+  preuve: z.string().max(PREUVE_LONGUEUR_MAX),
+  role: z.enum(ROLES_LIEN_CONSTAT),
+  partie: z.enum(PARTIES_SIGNALEAU),
+  createurNom: z.string().trim().min(1).max(CREATEUR_NOM_MAX)
+    .refine((v) => !contientControleQr(v) && texteStockableQr(v), { message: 'une ligne, sans caractère de contrôle' }),
+  instantane: valeursSignalEauSchema,
+}).superRefine((v, ctx) => {
+  if (v.partie !== partieAutre(v.instantane)) {
+    ctx.addIssue({ code: 'custom', path: ['partie'], message: 'partie invitée : l’autre partie que celle du résident' })
+  }
+})
+export type CreationLienQr = z.infer<typeof creationLienSchema>
+
+/** Signature tracée au doigt : image PNG en data URL (base64 sans espace). */
+const FORMAT_SIGNATURE_PNG = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/
+
+/** Réponse de l'invité : ses réponses et sa signature (la route garde seulement les clés de sa partie). */
+export const reponseLienSchema = z.strictObject({
+  valeurs: valeursSignalEauSchema,
+  signature: z.string().max(TAILLE_MAX_REPONSE).regex(FORMAT_SIGNATURE_PNG),
+})
+export type ReponseLienQr = z.infer<typeof reponseLienSchema>
+
+/** Suivi d'un lien par le résident : identifiant de la ligne, clé de suivi, action. */
+export const suiviLienSchema = z.strictObject({
+  id: z.uuid(),
+  suivi: z.string().regex(FORMAT_JETON_LIEN_CONSTAT),
+  action: z.enum(ACTIONS_SUIVI_LIEN_CONSTAT),
+})
+export type SuiviLienQr = z.infer<typeof suiviLienSchema>
+
+/**
+ * La preuve de signalement gardée par l'écran vaut-elle encore ? Lit l'expiration (troisième segment, en secondes) sans
+ * vérifier la signature : sert à l'affichage seulement, le serveur vérifie. Valable jusqu'à la seconde d'expiration
+ * comprise ; `maintenant` en millisecondes (Date.now() par défaut ; illisible → non valable).
+ */
+export function preuveConstatEncoreValide(preuve: string | null, maintenant: number = Date.now()): boolean {
+  if (typeof preuve !== 'string' || !FORMAT_PREUVE_CONSTAT_QR.test(preuve)) return false
+  const expireLe = Number(preuve.split('.')[2]) * 1000
+  return Number.isFinite(maintenant) && maintenant <= expireLe
+}

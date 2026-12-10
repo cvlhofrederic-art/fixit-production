@@ -6,6 +6,9 @@
 //       signalements_qr_regler_constat_dde_cabinet (journal cabinet.modifie, simulée ici) ; p_acteur = la session ;
 //   lireConstatDdePageQr — ce que la page publique reçoit : rien tant que le cabinet n'a pas activé, rien en portugais,
 //       rien quand la migration 20261207d manque (repli journalisé une fois).
+// Plan Signal'Eau du 09/12/2026, tâche 3 : le réglage lu porte aussi les couleurs de l'outil et le lien d'invitation
+// (migration 20261209) ; colonnes absentes → couleurs par défaut (null) et pas de lien, repli journalisé une fois et
+// retenu dix minutes (aucun essai voué à l'échec à chaque page).
 // Cabinets « cabinet-exemple », adresses fictives.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -24,10 +27,16 @@ const { ADMIN_QR, contexteQr, reinitialiserSimulQr, requeteQr, simulQr, texteJou
 const A = await import('../helpers/vitfixsignal-acces')
 const { GET, PUT } = await import('@/app/api/vitfixsignal/cabinets/[id]/constat-dde/route')
 const { reinitialiserReplisQr } = await import('@/lib/vitfixsignal/serveur')
-const { MIGRATION_CONSTAT_DDE_QR, lireConstatDdePageQr, reinitialiserReplisConstatDdeQr } = await import('@/lib/vitfixsignal/constat-dde/serveur')
+const {
+  MEMOIRE_COLONNES_SIGNALEAU_ABSENTES_MS, MIGRATION_CONSTAT_DDE_QR, MIGRATION_LIENS_CONSTAT_QR, lireConstatDdePageQr, lireReglageConstatDdeQr,
+  reinitialiserReplisConstatDdeQr,
+} = await import('@/lib/vitfixsignal/constat-dde/serveur')
 
 const { CAB, CAB_AUTRE } = A
 const COLONNES = ['constat_dde_active_le', 'constat_dde_logo_le', 'constat_dde_adresse']
+const COLONNES_SIGNALEAU = ['constat_dde_couleur_principale', 'constat_dde_couleur_accent', 'constat_dde_lien_active_le']
+/** Couleurs et lien d'un cabinet qui n'a rien réglé (ou d'une base sans la migration du 09/12/2026). */
+const SANS_HABILLAGE = { couleurPrincipale: null, couleurAccent: null, lien: false, lienLe: null }
 const ADRESSE = '1 place Fictive, 75000 Paris'
 const FONCTION = 'signalements_qr_regler_constat_dde_cabinet'
 const DATE = '2026-12-07T10:00:00+00:00'
@@ -44,7 +53,12 @@ beforeEach(() => {
   reinitialiserReplisConstatDdeQr()
   baseQr.reinitialiser()
   A.poserJeuAccesQr()
-  for (const id of [CAB, CAB_AUTRE]) Object.assign(cabinet(id), { constat_dde_active_le: null, constat_dde_logo_le: null, constat_dde_adresse: null })
+  for (const id of [CAB, CAB_AUTRE]) {
+    Object.assign(cabinet(id), {
+      constat_dde_active_le: null, constat_dde_logo_le: null, constat_dde_adresse: null,
+      constat_dde_couleur_principale: null, constat_dde_couleur_accent: null, constat_dde_lien_active_le: null,
+    })
+  }
   // Fonction SQL réduite à ses règles visibles depuis la route.
   baseQr.etat.fonctions[FONCTION] = (a) => {
     const ligne = baseQr.table('signalements_qr_cabinets').find((c) => c.id === a.p_cabinet)
@@ -100,12 +114,23 @@ describe('GET …/cabinets/[id]/constat-dde', () => {
     const res = await lire(CAB)
     expect(res.status).toBe(200)
     expect(res.headers.get('Cache-Control')).toBe('private, no-store')
-    expect(await res.json()).toEqual({ reglage: { active: false, activeLe: null, logo: false, logoLe: null, adresse: '' }, langue: 'fr' })
+    expect(await res.json()).toEqual({
+      reglage: { active: false, activeLe: null, logo: false, logoLe: null, adresse: '', ...SANS_HABILLAGE }, langue: 'fr',
+    })
   })
 
-  it('réglage posé : dates et adresse rendues ; langue du cabinet', async () => {
-    Object.assign(cabinet(CAB), { constat_dde_active_le: DATE, constat_dde_logo_le: DATE, constat_dde_adresse: ADRESSE, langue: 'pt' })
-    expect(await (await lire(CAB)).json()).toEqual({ reglage: { active: true, activeLe: DATE, logo: true, logoLe: DATE, adresse: ADRESSE }, langue: 'pt' })
+  it('réglage posé : dates, adresse, couleurs et lien rendus ; langue du cabinet', async () => {
+    Object.assign(cabinet(CAB), {
+      constat_dde_active_le: DATE, constat_dde_logo_le: DATE, constat_dde_adresse: ADRESSE, langue: 'pt',
+      constat_dde_couleur_principale: '#1565c0', constat_dde_couleur_accent: '#e65100', constat_dde_lien_active_le: DATE,
+    })
+    expect(await (await lire(CAB)).json()).toEqual({
+      reglage: {
+        active: true, activeLe: DATE, logo: true, logoLe: DATE, adresse: ADRESSE,
+        couleurPrincipale: '#1565c0', couleurAccent: '#e65100', lien: true, lienLe: DATE,
+      },
+      langue: 'pt',
+    })
   })
 
   it('cabinet inconnu ou identifiant qui n’est pas un UUID : 404', async () => {
@@ -131,7 +156,7 @@ describe('PUT …/cabinets/[id]/constat-dde', () => {
     const res = await regler(CAB, { ...ACTIVER, adresse: `  ${ADRESSE}  ` })
     expect(res.status).toBe(200)
     expect(res.headers.get('Cache-Control')).toBe('private, no-store')
-    expect(await res.json()).toEqual({ reglage: { active: true, activeLe: DATE, logo: false, logoLe: null, adresse: ADRESSE }, modifie: true })
+    expect(await res.json()).toEqual({ reglage: { active: true, activeLe: DATE, logo: false, logoLe: null, adresse: ADRESSE, ...SANS_HABILLAGE }, modifie: true })
     expect(appels()).toEqual([{ nom: FONCTION, args: { p_cabinet: CAB, p_active: true, p_logo: false, p_adresse: ADRESSE, p_acteur: ADMIN_QR.id } }])
     expect(baseQr.table('signalements_qr_journal')).toEqual([{ cabinet_id: CAB, action: 'cabinet.modifie', champs: ['constat_dde_active', 'constat_dde_adresse'] }])
     expect(cabinet(CAB_AUTRE).constat_dde_active_le).toBeNull()
@@ -146,14 +171,14 @@ describe('PUT …/cabinets/[id]/constat-dde', () => {
 
   it('accord du logo : réglage distinct, possible sans activer la proposition', async () => {
     const res = await regler(CAB, { active: false, logo: true, adresse: '' })
-    expect(await res.json()).toEqual({ reglage: { active: false, activeLe: null, logo: true, logoLe: DATE, adresse: '' }, modifie: true })
+    expect(await res.json()).toEqual({ reglage: { active: false, activeLe: null, logo: true, logoLe: DATE, adresse: '', ...SANS_HABILLAGE }, modifie: true })
   })
 
   it('désactivation : sans accord à redéclarer, l’adresse peut rester', async () => {
     await regler(CAB, ACTIVER)
     const res = await regler(CAB, { active: false, logo: false, adresse: ADRESSE })
     expect(res.status).toBe(200)
-    expect((await res.json()).reglage).toEqual({ active: false, activeLe: null, logo: false, logoLe: null, adresse: ADRESSE })
+    expect((await res.json()).reglage).toEqual({ active: false, activeLe: null, logo: false, logoLe: null, adresse: ADRESSE, ...SANS_HABILLAGE })
   })
 
   it.each([
@@ -226,11 +251,22 @@ describe('lireConstatDdePageQr : ce que la page publique reçoit', () => {
     expect(await lireConstatDdePageQr(CABINET, 'fr')).toBeNull()
   })
 
-  it('activé : nom et adresse du cabinet, accord du logo ; rien d’autre', async () => {
+  it('activé : nom et adresse du cabinet, accord du logo, couleurs et lien ; rien d’autre', async () => {
     Object.assign(cabinet(CAB), { constat_dde_active_le: DATE, constat_dde_adresse: ADRESSE })
-    expect(await lireConstatDdePageQr(CABINET, 'fr')).toEqual({ cabinetNom: 'Cabinet Exemple', cabinetAdresse: ADRESSE, logo: false })
+    const page = { cabinetNom: 'Cabinet Exemple', cabinetAdresse: ADRESSE, couleurPrincipale: null, couleurAccent: null, lien: false }
+    expect(await lireConstatDdePageQr(CABINET, 'fr')).toEqual({ ...page, logo: false })
     cabinet(CAB).constat_dde_logo_le = DATE
-    expect(await lireConstatDdePageQr(CABINET, 'fr')).toEqual({ cabinetNom: 'Cabinet Exemple', cabinetAdresse: ADRESSE, logo: true })
+    expect(await lireConstatDdePageQr(CABINET, 'fr')).toEqual({ ...page, logo: true })
+    Object.assign(cabinet(CAB), { constat_dde_couleur_principale: '#1565c0', constat_dde_couleur_accent: '#e65100', constat_dde_lien_active_le: DATE })
+    expect(await lireConstatDdePageQr(CABINET, 'fr')).toEqual({ ...page, logo: true, couleurPrincipale: '#1565c0', couleurAccent: '#e65100', lien: true })
+  })
+
+  it('colonnes du 09/12/2026 absentes : proposition gardée, couleurs par défaut, sans lien', async () => {
+    Object.assign(cabinet(CAB), { constat_dde_active_le: DATE, constat_dde_adresse: ADRESSE, constat_dde_lien_active_le: DATE })
+    baseQr.etat.colonnesAbsentes.signalements_qr_cabinets = COLONNES_SIGNALEAU
+    expect(await lireConstatDdePageQr(CABINET, 'fr')).toEqual({
+      cabinetNom: 'Cabinet Exemple', cabinetAdresse: ADRESSE, logo: false, couleurPrincipale: null, couleurAccent: null, lien: false,
+    })
   })
 
   it('page en portugais : rien, sans aucune lecture', async () => {
@@ -256,5 +292,72 @@ describe('lireConstatDdePageQr : ce que la page publique reçoit', () => {
     const avertissements = simulQr.logger.warn.mock.calls.filter((c) => String(c[0]).includes('07/12/2026'))
     expect(avertissements).toHaveLength(1)
     expect(simulQr.logger.error).not.toHaveBeenCalled()
+  })
+})
+
+describe('lireReglageConstatDdeQr : couleurs de l’outil et lien (migration du 09/12/2026)', () => {
+  const lecturesReglage = () => baseQr.etat.lectures.filter((l) => l.table === 'signalements_qr_cabinets' && l.colonnes.includes('constat_dde_'))
+  const replis0912 = () => simulQr.logger.warn.mock.calls.filter((c) => String(c[0]).includes('migration du 09/12/2026 absente'))
+
+  it('colonnes du 09/12/2026 absentes (42703) : couleurs null, lien éteint, le reste du réglage lu ; repli journalisé une fois', async () => {
+    Object.assign(cabinet(CAB), {
+      constat_dde_active_le: DATE, constat_dde_logo_le: DATE, constat_dde_adresse: ADRESSE,
+      constat_dde_couleur_principale: '#1565c0', constat_dde_lien_active_le: DATE,
+    })
+    baseQr.etat.colonnesAbsentes.signalements_qr_cabinets = COLONNES_SIGNALEAU
+    for (let i = 0; i < 2; i += 1) {
+      const res = await lire(CAB)
+      expect(res.status).toBe(200)
+      expect((await res.json()).reglage).toEqual({ active: true, activeLe: DATE, logo: true, logoLe: DATE, adresse: ADRESSE, ...SANS_HABILLAGE })
+    }
+    expect(replis0912()).toHaveLength(1)
+    expect(replis0912()[0][1]).toEqual({ migration: MIGRATION_LIENS_CONSTAT_QR, code: '42703' })
+    expect(simulQr.logger.warn.mock.calls.filter((c) => String(c[0]).includes('07/12/2026'))).toEqual([])
+    expect(simulQr.logger.error).not.toHaveBeenCalled()
+  })
+
+  it('absence retenue dix minutes : aucun nouvel essai des colonnes absentes, puis un essai complet', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(Date.UTC(2026, 11, 10, 8, 0, 0))
+      baseQr.etat.colonnesAbsentes.signalements_qr_cabinets = COLONNES_SIGNALEAU
+      expect((await lireReglageConstatDdeQr(CAB)).ok).toBe(true)
+      baseQr.etat.lectures = []
+      expect(await lireReglageConstatDdeQr(CAB)).toEqual({ ok: true, reglage: expect.objectContaining(SANS_HABILLAGE) })
+      expect(lecturesReglage().map((l) => l.colonnes)).toEqual(['id, constat_dde_active_le, constat_dde_logo_le, constat_dde_adresse'])
+      // Migration appliquée entre-temps : vue au plus dix minutes plus tard, sans redéploiement.
+      baseQr.etat.colonnesAbsentes.signalements_qr_cabinets = []
+      cabinet(CAB).constat_dde_lien_active_le = DATE
+      vi.setSystemTime(Date.UTC(2026, 11, 10, 8, 0, 0) + MEMOIRE_COLONNES_SIGNALEAU_ABSENTES_MS)
+      baseQr.etat.lectures = []
+      expect(await lireReglageConstatDdeQr(CAB)).toEqual({ ok: true, reglage: expect.objectContaining({ lien: true, lienLe: DATE }) })
+      expect(lecturesReglage()).toHaveLength(1)
+      expect(lecturesReglage()[0].colonnes).toContain('constat_dde_lien_active_le')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('colonnes du 07/12/2026 absentes aussi : erreur rendue, rien retenu ni journalisé pour le 09/12/2026', async () => {
+    baseQr.etat.colonnesAbsentes.signalements_qr_cabinets = [...COLONNES, ...COLONNES_SIGNALEAU]
+    expect(await lireReglageConstatDdeQr(CAB)).toEqual({ ok: false, erreur: expect.objectContaining({ code: '42703' }) })
+    expect(replis0912()).toEqual([])
+    baseQr.etat.colonnesAbsentes.signalements_qr_cabinets = []
+    baseQr.etat.lectures = []
+    expect((await lireReglageConstatDdeQr(CAB)).ok).toBe(true)
+    expect(lecturesReglage()[0].colonnes).toContain('constat_dde_couleur_principale')
+  })
+
+  it('autre erreur de la base : rendue telle quelle, sans second essai', async () => {
+    baseQr.etat.erreursPonctuelles.signalements_qr_cabinets = { code: 'XX000', message: 'panne simulée' }
+    expect(await lireReglageConstatDdeQr(CAB)).toEqual({ ok: false, erreur: expect.objectContaining({ code: 'XX000' }) })
+    expect(lecturesReglage()).toEqual([])
+    expect(replis0912()).toEqual([])
+  })
+
+  it('couleur hors de la forme « #rrggbb » en base : couleur par défaut (jamais recopiée dans la page)', async () => {
+    Object.assign(cabinet(CAB), { constat_dde_couleur_principale: 'red;background:url(x)', constat_dde_couleur_accent: '#E65100' })
+    const lecture = await lireReglageConstatDdeQr(CAB)
+    expect(lecture).toEqual({ ok: true, reglage: expect.objectContaining({ couleurPrincipale: null, couleurAccent: null }) })
   })
 })
