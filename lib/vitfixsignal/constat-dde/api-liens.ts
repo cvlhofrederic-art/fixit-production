@@ -24,7 +24,7 @@ import { FORMAT_JETON_LIEN_CONSTAT, reponseSignatureOuPhoto, type RoleLienConsta
 import {
   DUREE_LIEN_CONSTAT_JOURS, reponseLienSchema, valeursSignalEauSchema, type CreationLienQr, type ReponseLienQr, type SuiviLienQr,
 } from '@/lib/vitfixsignal/constat-dde/liens'
-import { couleurOuNullQr, type HabillageSignalEauQr } from '@/lib/vitfixsignal/constat-dde/reglage'
+import { contactCabinetDepuisLigneQr, couleurOuNullQr, type ContactCabinetQr, type HabillageSignalEauQr } from '@/lib/vitfixsignal/constat-dde/reglage'
 import type { PartieSignalEau, ValeursSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
 
 /**
@@ -54,8 +54,11 @@ export type ResultatCreationLien = { ok: true; id: string; jeton: string | null;
 export type ResultatSuiviLien = { ok: true; etat: EtatSuiviLienConstatQr; reponse: ReponseLienQr | null } | EchecLienConstatQr
 export type ResultatEnvoiConstat = { ok: true } | EchecLienConstatQr
 
-/** Ce que la page de l'invité reçoit d'un lien valable (route de lecture), rien d'autre. */
-export interface LienConstatLuQr {
+/**
+ * Ce que la page de l'invité reçoit d'un lien valable (route de lecture), rien d'autre. contact et politiqueUrl : ceux
+ * du cabinet, pour l'information due à l'invité ; relus ici (la politique devient l'adresse d'un lien de la page).
+ */
+export interface LienConstatLuQr extends ContactCabinetQr {
   partie: PartieSignalEau
   role: RoleLienConstatQr
   createurNom: string
@@ -76,7 +79,6 @@ export interface DemandeDevisEnvoyeeQr {
   adresse: string
   dommages: string
   assureur?: string
-  contrat?: string
 }
 
 type Fetch = typeof fetch
@@ -189,6 +191,7 @@ export async function lireLienConstat(jeton: string, identifiant: string, fetchI
     lien: {
       partie: c.partie, role: c.role, createurNom: c.createurNom, instantane: instantane.data, expireLe: c.expireLe,
       habillage: { couleurPrincipale: h.couleurPrincipale, couleurAccent: h.couleurAccent }, cabinetNom: c.cabinetNom, logo: c.logo,
+      ...contactCabinetDepuisLigneQr({ diffusion_contact_email: c.contact, diffusion_politique_url: c.politiqueUrl }),
     },
   }
 }

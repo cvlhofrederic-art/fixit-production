@@ -44,6 +44,8 @@ const FONCTION = 'signalements_qr_regler_constat_dde_cabinet'
 const FONCTION_SIGNALEAU = 'signalements_qr_regler_constat_signaleau_cabinet'
 const DATE = '2026-12-07T10:00:00+00:00'
 const DATE_LIEN = '2026-12-09T10:00:00+00:00'
+const CONTACT = 'contact@cabinet-exemple.test'
+const POLITIQUE = 'https://cabinet-exemple.test/confidentialite'
 
 const cabinet = (id: string) => {
   const ligne = baseQr.table('signalements_qr_cabinets').find((c) => c.id === id)
@@ -61,6 +63,8 @@ beforeEach(() => {
     Object.assign(cabinet(id), {
       constat_dde_active_le: null, constat_dde_logo_le: null, constat_dde_adresse: null,
       constat_dde_couleur_principale: null, constat_dde_couleur_accent: null, constat_dde_lien_active_le: null,
+      // Exigés pour activer le lien (relecture juridique de la tâche 16, B1) : réglages de diffusion du cabinet.
+      diffusion_contact_email: CONTACT, diffusion_politique_url: POLITIQUE,
     })
   }
   // Fonction SQL réduite à ses règles visibles depuis la route.
@@ -288,6 +292,39 @@ describe('PUT …/cabinets/[id]/constat-dde : couleurs de l’outil et lien (pla
     expect(baseQr.etat.appelsRpc.map((a) => a.nom).filter((nom) => nom === FONCTION || nom === FONCTION_SIGNALEAU)).toEqual([FONCTION_SIGNALEAU, FONCTION])
     expect(cabinet(CAB)).toMatchObject({ constat_dde_couleur_principale: '#1565c0', constat_dde_couleur_accent: '#e65100', constat_dde_lien_active_le: DATE_LIEN })
     expect(cabinet(CAB_AUTRE).constat_dde_couleur_principale).toBeNull()
+  })
+
+  // Relecture juridique de la tâche 16 (B1, décisions 57 et 58) : l'information due à la personne invitée (RGPD,
+  // art. 13) donne le contact du cabinet et renvoie à sa politique de confidentialité ; sans eux, pas de lien.
+  it.each([
+    ['sans adresse de contact', { diffusion_contact_email: null }, ['contact']],
+    ['sans politique de confidentialité', { diffusion_politique_url: null }, ['politique']],
+    ['sans l’une ni l’autre', { diffusion_contact_email: null, diffusion_politique_url: null }, ['contact', 'politique']],
+    ['valeurs hors forme', { diffusion_contact_email: 'Contact <c@cabinet-exemple.test>', diffusion_politique_url: 'http://cabinet-exemple.test/' }, ['contact', 'politique']],
+  ])('lien demandé, cabinet %s : 409 cabinet_incomplet { manque }, rien d’écrit', async (_cas, ligne, manque) => {
+    Object.assign(cabinet(CAB), ligne)
+    const res = await regler(CAB, { ...ACTIVER, ...HABILLAGE })
+    expect(res.status).toBe(409)
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store')
+    expect(await res.json()).toEqual({ error: 'cabinet_incomplet', manque })
+    expect(appelsSignalEau()).toEqual([])
+    expect(appels()).toEqual([])
+    expect(cabinet(CAB).constat_dde_lien_active_le).toBeNull()
+  })
+
+  it('colonnes du contact absentes de la base : lien refusé (409 cabinet_incomplet, les deux manquent), rien d’écrit', async () => {
+    baseQr.etat.colonnesAbsentes.signalements_qr_cabinets = ['diffusion_contact_email', 'diffusion_politique_url']
+    const res = await regler(CAB, { ...ACTIVER, ...HABILLAGE })
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({ error: 'cabinet_incomplet', manque: ['contact', 'politique'] })
+    expect(appelsSignalEau()).toEqual([])
+  })
+
+  it('lien non demandé (éteint, ou corps sans couleurs ni lien) : ni contact ni politique exigés, ni lus', async () => {
+    Object.assign(cabinet(CAB), { diffusion_contact_email: null, diffusion_politique_url: null })
+    expect((await regler(CAB, { ...ACTIVER, ...HABILLAGE, lien: false })).status).toBe(200)
+    expect((await regler(CAB, ACTIVER)).status).toBe(200)
+    expect(baseQr.etat.lectures.some((l) => l.colonnes.includes('diffusion_contact_email'))).toBe(false)
   })
 
   it('« #RGB » développé ; couleurs par défaut (null) et lien éteint envoyés tels quels', async () => {

@@ -463,7 +463,9 @@ describe('textes', () => {
   })
 
   it('le cabinet « gère l’immeuble » : « syndic » ne reste que dans « syndic ou gérant »', () => {
-    for (const t of TOUS) for (const m of t.match(/[^.;:]*syndic[^.;:]*/gi) ?? []) expect(m).toMatch(/syndic ou (du |au |le )?gérant/i)
+    // « syndicat des copropriétaires » : la personne morale que le cabinet invité inscrit (relecture juridique de la
+    // tâche 16, m6), jamais une qualité donnée au cabinet.
+    for (const t of TOUS) for (const m of t.match(/[^.;:]*syndic[^.;:]*/gi) ?? []) expect(m).toMatch(/syndic ou (du |au |le )?gérant|syndicat des copropriétaires, représenté par/i)
   })
 
   it('les écrans Signal’Eau ne prennent leurs textes que dans TEXTES_SIGNALEAU : les gardes valent pour tous ceux affichés', () => {
@@ -476,7 +478,9 @@ describe('textes', () => {
   })
 
   it('mention du logo propre à Signal’Eau : le rôle de fournisseur de l’outil, rien sur le remplissage, la signature ou la copie', () => {
-    expect(T.entete.mentionLogo).toBe('Outil mis à disposition par {cabinet}, qui gère l’immeuble. Son logo ne vaut ni accord ni avis sur ce que vous déclarez.')
+    // Relecture juridique de la tâche 16 (I6, décision 61) : une seule mention, vraie aussi sur la page de la personne
+    // invitée, qui lit sous ce logo ce qu'une autre a déclaré.
+    expect(T.entete.mentionLogo).toBe('Outil mis à disposition par {cabinet}, qui gère l’immeuble. Son logo n’est ni une signature, ni un accord, ni un avis sur ce qui est déclaré.')
   })
 
   it('ni « rien n’a été envoyé », ni négation sur ce que fait le cabinet : vrai aussi quand un lien ou un devis part', () => {
@@ -489,6 +493,10 @@ describe('textes', () => {
 
   it('« {cabinet} ne voit pas ce que vous écrivez » : reformulé, vrai aussi quand il est invité par un lien', () => {
     const outil = TOUS.join(' ')
+    // Relecture juridique de la tâche 16 : m4 (il ne vérifie rien, invité ou non) et I1 (ce qui est gardé en ligne).
+    expect(outil).toContain('ou si vous l’invitez par un lien à remplir sa partie. Dans tous les cas, il ne vérifie pas ce que vous déclarez.')
+    expect(outil).not.toContain('Il ne le vérifie pas.')
+    expect(outil).toContain('Avec un lien, celles que l’autre partie peut lire sont gardées en ligne jusqu’à la fermeture ou l’annulation du lien, et au plus tard jusqu’à son expiration.')
     expect(outil).not.toContain('{cabinet} ne voit pas ce que vous écrivez')
     expect(outil).toContain('{cabinet} ne voit ce que vous écrivez dans le constat que si vous le lui remettez, ou si vous l’invitez par un lien à remplir sa partie.')
   })

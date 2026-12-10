@@ -87,7 +87,8 @@ import {
 } from '@/lib/vitfixsignal/constat-dde/serveur'
 import { signalerPlafondConstatQr, stockageDebitsAbsentQr } from '@/lib/vitfixsignal/constat-dde/plafonds'
 import {
-  COLONNES_CONSTAT_DDE_QR, COLONNES_SIGNALEAU_QR, reglageConstatDdeDepuisLigneQr, type HabillageSignalEauQr, type ReglageConstatDdeQr,
+  COLONNES_CONSTAT_DDE_QR, COLONNES_CONTACT_CABINET_QR, COLONNES_SIGNALEAU_QR, contactCabinetDepuisLigneQr, reglageConstatDdeDepuisLigneQr,
+  type ContactCabinetQr, type HabillageSignalEauQr, type ReglageConstatDdeQr,
 } from '@/lib/vitfixsignal/constat-dde/reglage'
 import { etapesPartieInvitee, type PartieSignalEau, type ValeursSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
 
@@ -615,6 +616,10 @@ export interface LienConstatInviteQr {
   cabinetNom: string
   /** Logo du cabinet sur la page : comme la page du QR code, un logo présent ET l'accord du cabinet pour le constat. */
   logo: boolean
+  /** Adresse de contact du cabinet, pour les droits de la personne invitée (RGPD, art. 13) ; null : aucune valable. */
+  contact: string | null
+  /** Politique de confidentialité du cabinet (https) ; null : aucune valable. */
+  politiqueUrl: string | null
 }
 
 export type LectureLienConstatQr = ({ statut: 'ok' } & LienConstatInviteQr) | { statut: LienFiniQr | LienIndisponibleQr }
@@ -709,8 +714,8 @@ async function lireLigneLien(empreinte: string, operation: string): Promise<{ li
   return { statut: 'serveur' }
 }
 
-/** Ce que l'invité peut lire du cabinet de la page : son id, son nom (rogné) et son réglage du constat. */
-interface CabinetDuLienQr { cabinetId: string; cabinetNom: string; reglage: ReglageConstatDdeQr }
+/** Ce que l'invité peut lire du cabinet de la page : son id, son nom (rogné), son réglage du constat, son contact et sa politique. */
+interface CabinetDuLienQr extends ContactCabinetQr { cabinetId: string; cabinetNom: string; reglage: ReglageConstatDdeQr }
 
 /**
  * Copropriété lue pour un jeton inconnu : un uuid qu'aucune ligne ne porte. La lecture est faite quand même, pour qu'un
@@ -718,15 +723,16 @@ interface CabinetDuLienQr { cabinetId: string; cabinetNom: string; reglage: Regl
  */
 const COPROPRIETE_ABSENTE = '00000000-0000-0000-0000-000000000000'
 
-/** Le cabinet de l'identifiant du chemin de la page (une lecture : id, nom et réglage ensemble) ; aucun : null. */
+/** Le cabinet de l'identifiant du chemin de la page (une lecture : id, nom, réglage, contact et politique ensemble) ; aucun : null. */
 async function cabinetDuChemin(identifiant: string, operation: string): Promise<{ cabinet: CabinetDuLienQr | null } | { statut: LienIndisponibleQr }> {
-  const { data, error } = await supabaseAdmin.from(TABLE_CABINETS_QR).select(`id, nom, ${COLONNES_CONSTAT_DDE_QR}, ${COLONNES_SIGNALEAU_QR}`)
+  const { data, error } = await supabaseAdmin.from(TABLE_CABINETS_QR)
+    .select(`id, nom, ${COLONNES_CONSTAT_DDE_QR}, ${COLONNES_SIGNALEAU_QR}, ${COLONNES_CONTACT_CABINET_QR}`)
     .eq('identifiant', identifiant).maybeSingle()
   if (error) return { statut: erreurBaseInvite(operation, 'lecture du cabinet', error, journaliserRepliConstatDdeQr) }
   const ligne = data as Record<string, unknown> | null
   if (typeof ligne?.id !== 'string') return { cabinet: null }
   const cabinetNom = typeof ligne.nom === 'string' ? ligne.nom.trim() : ''
-  return { cabinet: { cabinetId: ligne.id, cabinetNom, reglage: reglageConstatDdeDepuisLigneQr(ligne) } }
+  return { cabinet: { cabinetId: ligne.id, cabinetNom, reglage: reglageConstatDdeDepuisLigneQr(ligne), ...contactCabinetDepuisLigneQr(ligne) } }
 }
 
 /**
@@ -779,7 +785,9 @@ async function lienValableDuCabinetQr(
  * annulé ou déjà répondu : son statut seul. Introuvable : jeton ou
  * identifiant hors forme (sans requête), jeton inconnu, lien d'un autre cabinet, ou cabinet qui ne propose plus le lien
  * (lienValableDuCabinetQr). Lectures : la ligne du lien (par l'empreinte) et le cabinet (par l'identifiant), la
- * copropriété, puis, si le cabinet a accordé son logo pour la page du constat, les métadonnées du logo. Ne lève pas sur
+ * copropriété, puis, si le cabinet a accordé son logo pour la page du constat, les métadonnées du logo. Contact et
+ * politique de confidentialité du cabinet (exigés pour activer le lien) : rendus pour l'information due à l'invité
+ * (RGPD, art. 13), null si la valeur en base n'a pas la forme attendue. Ne lève pas sur
  * une erreur de la base (serveur).
  */
 export async function lireLienConstatQr(jeton: string, identifiant: string): Promise<LectureLienConstatQr> {
@@ -793,6 +801,7 @@ export async function lireLienConstatQr(jeton: string, identifiant: string): Pro
     habillage: { couleurPrincipale: reglage.couleurPrincipale, couleurAccent: reglage.couleurAccent },
     cabinetNom: cabinet.cabinetNom,
     logo: reglage.logo && (await lireMetaLogoCabinetQr({ id: cabinet.cabinetId })) !== null,
+    contact: cabinet.contact, politiqueUrl: cabinet.politiqueUrl,
   }
 }
 

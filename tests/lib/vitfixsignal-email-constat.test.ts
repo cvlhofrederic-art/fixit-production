@@ -5,11 +5,15 @@
 // d'expiration (jj/mm/aaaa, heure de Paris), et dit que le destinataire est invité à remplir la partie B au nom du
 // syndicat des copropriétaires et à signer. Rien d'autre : aucune réponse du constat. Valeurs échappées, cadre commun.
 // Vague de correction du lot 1 (10/12/2026) : le nom du résident, que personne n'a vérifié, est présenté comme « nom
-// déclaré par le résident » ; les caractères invisibles (règle de lib/vitfixsignal/regles-saisie.ts) sont retirés de ce
+// déclaré par cette personne » ; les caractères invisibles (règle de lib/vitfixsignal/regles-saisie.ts) sont retirés de ce
 // que le résident a saisi, dans l'objet comme dans le corps. Dans ce fichier, ils sont tous écrits en \uXXXX.
-// Relecture du 10/12/2026 : vouvoiement (« Madame, Monsieur, », « Vous êtes invité… », formule de politesse finale),
-// « l'envoie à <cabinet>, qui gère l'immeuble » : le cabinet n'est jamais appelé « syndic » (il peut être administrateur
-// provisoire ; même règle que tests/lib/vitfixsignal-constat-dde-textes.test.ts).
+// Relecture du 10/12/2026 : vouvoiement (« Madame, Monsieur, », formule de politesse finale), « <cabinet>, qui gère
+// l'immeuble » : le cabinet n'est jamais appelé « syndic » (il peut être administrateur provisoire ; même règle que
+// tests/lib/vitfixsignal-constat-dde-textes.test.ts).
+// Relecture juridique de la tâche 16 (B5) : rien de ce que la personne déclare n'est donné comme un fait (« Elle indique
+// que la fuite vient des parties communes »), personne n'a vérifié qu'elle habite l'immeuble (« une personne », jamais
+// « un résident »), rien du constat n'est envoyé par cet e-mail (« Elle invite », jamais « l'envoie »), et le cabinet
+// est libre (« Vous pouvez », « Rien ne vous y oblige »).
 // Envoi : un message par adresse (personne ne voit les autres), jamais sendEmail (qui écrit l'erreur brute du service
 // dans la console) ; résultat et journal sans adresse ni lien. Données fictives.
 // Tâche 7 (demande de devis, décisions du 10/12/2026) : un message à l'adresse de contact de Vitfix, réponse au résident
@@ -72,13 +76,14 @@ describe('templateInvitationSyndicConstatQr', () => {
     expect(templateInvitationSyndicConstatQr(parametres()).subject).toBe('Constat amiable dégât des eaux à compléter – signalement QR-0042')
   })
 
-  it('corps vouvoyé : formule d’appel, résident, signalement, copropriété, cabinet, parties communes, partie B au nom du syndicat, signature, expiration, formule de politesse', () => {
+  it('corps vouvoyé : formule d’appel, personne, signalement, copropriété, cabinet, parties communes selon elle, partie B au nom du syndicat, liberté de ne pas répondre, expiration, formule de politesse', () => {
     const texte = texteVisible(templateInvitationSyndicConstatQr(parametres()).html)
     const corps = [
       'Madame, Monsieur,',
-      'Un résident a rempli la partie A d’un constat amiable dégât des eaux pour le signalement n° QR-0042 (copropriété Résidence Test) et l’envoie à Cabinet Exemple, qui gère l’immeuble.',
-      'Nom déclaré par le résident : Résident Exemple.',
-      'La fuite vient des parties communes. Vous êtes invité à remplir la partie B au nom du syndicat des copropriétaires et à signer le constat.',
+      'Une personne a rempli la partie A d’un constat amiable dégât des eaux, à partir du signalement n° QR-0042 (copropriété Résidence Test). Elle invite Cabinet Exemple, qui gère l’immeuble, à remplir la partie B.',
+      'Nom déclaré par cette personne : Résident Exemple.',
+      'Elle indique que la fuite vient des parties communes. Vous pouvez remplir la partie B au nom du syndicat des copropriétaires et signer le constat. Rien ne vous y oblige : vous pouvez aussi lui demander un constat imprimé.',
+      'Avant de signer, vous verrez ce qu’elle a déclaré. Vos réponses et votre signature lui seront remises.',
       'Remplir la partie B',
       'Ce lien expire le 09/01/2027.',
       'Veuillez agréer, Madame, Monsieur, nos salutations distinguées.',
@@ -86,6 +91,8 @@ describe('templateInvitationSyndicConstatQr', () => {
     expect(texte).toContain(corps)
     expect(texte).not.toContain('Bonjour')
     expect(texte).not.toContain('l’adresse à')
+    // Jamais un fait à la place d'une déclaration, ni un envoi qui n'a pas lieu.
+    expect(texte).not.toMatch(/Un résident|l’envoie|Vous êtes invité|(^|[.] )La fuite vient/)
   })
 
   it('le cabinet « gère l’immeuble » : jamais appelé « syndic » (il peut être administrateur provisoire), ni dans l’objet ni dans le corps', () => {
@@ -120,16 +127,16 @@ describe('templateInvitationSyndicConstatQr', () => {
     expect(html).toContain('href="https://vitfix.io/x/constat/a/?b=1&amp;c=&quot;d&quot;"')
   })
 
-  it('le nom du résident n’est jamais donné comme un fait : il suit « Nom déclaré par le résident », et ne commence aucune phrase', () => {
+  it('le nom du résident n’est jamais donné comme un fait : il suit « Nom déclaré par cette personne », et ne commence aucune phrase', () => {
     const texte = texteVisible(templateInvitationSyndicConstatQr(parametres({ createurNom: 'Le gardien de l’immeuble' })).html)
-    expect(texte).toContain('Nom déclaré par le résident : Le gardien de l’immeuble.')
+    expect(texte).toContain('Nom déclaré par cette personne : Le gardien de l’immeuble.')
     expect(texte.split('Le gardien de l’immeuble')).toHaveLength(2)
     expect(texte).not.toContain('Le gardien de l’immeuble a rempli')
   })
 
   it('caractères invisibles du nom déclaré : retirés du corps', () => {
     const { html, subject } = templateInvitationSyndicConstatQr(parametres({ createurNom: '\u202eRési\u200bdent Exemple\ufeff' }))
-    expect(texteVisible(html)).toContain('Nom déclaré par le résident : Résident Exemple.')
+    expect(texteVisible(html)).toContain('Nom déclaré par cette personne : Résident Exemple.')
     for (const texte of [html, subject]) expect(texte).not.toMatch(/\p{Cf}/u)
   })
 
@@ -190,6 +197,7 @@ const DEVIS = {
   adresse: '12 rue Fictive, 75000 Paris',
   dommages: 'Plafond de la cuisine taché.\nPeinture qui cloque.',
   assureur: 'Assurance Exemple',
+  // Retiré de la demande (relecture juridique de la tâche 16, décision 59) : une propriété en trop n'entre jamais dans l'e-mail.
   contrat: 'CT-0042',
 }
 type ParametresDevis = Parameters<typeof templateDemandeDevisQr>[0]
@@ -265,11 +273,11 @@ describe('templateDemandeDevisQr', () => {
   it('caractères invisibles retirés de chaque champ du résident, dans l’objet comme dans le corps', () => {
     const { subject, html } = templateDemandeDevisQr(devis({
       nom: 'Rési\u202edent\u200b Exemple', telephone: '06\u200b 00 00 00 00', adresse: '12 rue Fictive,\u2066 75000 Pa\u202eris\u2069',
-      dommages: 'Plafond\u200d taché\ufeff.', assureur: 'Assurance\u00ad Exemple', contrat: 'CT-\u200b0042', email: 'resident@exemple.test',
+      dommages: 'Plafond\u200d taché\ufeff.', assureur: 'Assurance\u00ad Exemple', email: 'resident@exemple.test',
     }))
     expect(subject).toBe('Demande de devis – dégât des eaux – Paris')
     const texte = texteVisible(html)
-    for (const ligne of ['Nom Résident Exemple', 'Téléphone 06 00 00 00 00', 'Adresse 12 rue Fictive, 75000 Paris', 'Assureur Assurance Exemple', 'N° de contrat CT-0042', 'Plafond taché.']) {
+    for (const ligne of ['Nom Résident Exemple', 'Téléphone 06 00 00 00 00', 'Adresse 12 rue Fictive, 75000 Paris', 'Assureur Assurance Exemple', 'Plafond taché.']) {
       expect(texte).toContain(ligne)
     }
     for (const sortie of [subject, html]) expect(sortie).not.toMatch(/[\p{Cf}\u3164]/u)
@@ -290,7 +298,6 @@ describe('templateDemandeDevisQr', () => {
       'E-mail resident@exemple.test',
       'Adresse 12 rue Fictive, 75000 Paris',
       'Assureur Assurance Exemple',
-      'N° de contrat CT-0042',
       'Dommages Plafond de la cuisine taché.',
     ].join(' ')
     const fin = [
@@ -306,10 +313,12 @@ describe('templateDemandeDevisQr', () => {
     expect(html).toContain('<html lang="fr">')
     expect(texte).not.toMatch(/merci|remerci/i)
     expect(texte).not.toContain('Bonjour')
+    // Le n° de contrat n'est plus demandé : même présent dans l'objet reçu, il n'est pas écrit.
+    expect(html).not.toMatch(/contrat|CT-0042/i)
   })
 
-  it('champs facultatifs absents : ni ligne E-mail, ni assureur, ni contrat ; la réponse passe par le téléphone', () => {
-    const texte = texteVisible(templateDemandeDevisQr(devis({ email: undefined, assureur: undefined, contrat: undefined })).html)
+  it('champs facultatifs absents : ni ligne E-mail, ni assureur ; la réponse passe par le téléphone', () => {
+    const texte = texteVisible(templateDemandeDevisQr(devis({ email: undefined, assureur: undefined })).html)
     expect(texte).not.toMatch(/\bE-mail\b/)
     expect(texte).not.toContain('Assureur')
     expect(texte).not.toContain('N° de contrat')
@@ -322,7 +331,7 @@ describe('templateDemandeDevisQr', () => {
   })
 
   it('valeurs échappées : « <b>x</b> » apparaît en texte, jamais en balise, quel que soit le champ', () => {
-    for (const champ of ['numeroSignalement', 'nom', 'telephone', 'adresse', 'dommages', 'assureur', 'contrat'] as const) {
+    for (const champ of ['numeroSignalement', 'nom', 'telephone', 'adresse', 'dommages', 'assureur'] as const) {
       const { html } = templateDemandeDevisQr(devis({ [champ]: '<b>x</b>' }))
       expect(html).toContain('&lt;b&gt;x&lt;/b&gt;')
       expect(html).not.toContain('<b>x</b>')

@@ -262,9 +262,11 @@ export function etapesSignalEau(v: ValeursSignalEau, regard: 'resident' | 'neutr
       ],
     },
     {
-      cle: 'tiers', titre: 'Responsabilité d’un tiers',
+      // Relecture juridique de la tâche 16 (m3) : libellé du modèle, « vous paraît-il être à l'origine » : une opinion
+      // du déclarant, jamais une mise en cause ; c'est ce que la personne invitée lit dans « Ce que {nom} a indiqué ».
+      cle: 'tiers', titre: 'Tiers à l’origine du sinistre',
       champs: [
-        champ('t_oui', 'radio', 'Un entrepreneur, un installateur ou un vendeur est-il en cause ?', { options: OUI_NON }),
+        champ('t_oui', 'radio', 'Un entrepreneur, un installateur ou un vendeur vous paraît-il être à l’origine du sinistre ?', { options: OUI_NON }),
         champ('t_pq', 'textarea', 'Pourquoi ?', { visible: vaut('t_oui', 'oui') }),
         champ('t_nom', 'text', 'Nom', { visible: vaut('t_oui', 'oui') }),
         champ('t_adr', 'textarea', 'Adresse', { visible: vaut('t_oui', 'oui') }),
@@ -274,7 +276,8 @@ export function etapesSignalEau(v: ValeursSignalEau, regard: 'resident' | 'neutr
       cle: 'sign', titre: 'Signatures',
       champs: [champ('sig_lieu', 'text', 'Fait à', { demi: true }), champ('sig_date', 'date', 'Le', { demi: true })],
     },
-    { cle: 'recap', titre: 'Récapitulatif et envoi', champs: [] },
+    // « et document » : rien n'est envoyé à cette étape sans une action à part (lien, invitation, devis).
+    { cle: 'recap', titre: 'Récapitulatif et document', champs: [] },
   ]
 }
 

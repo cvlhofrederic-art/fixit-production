@@ -6,10 +6,11 @@
 // (/<identifiant>/constat/#<jeton>, jeton après le « # »). Le lien n'est jamais rendu au résident : seul cet e-mail
 // le porte.
 // Ce que l'e-mail contient, et rien d'autre (décision du 10/12/2026) : nom du cabinet, nom de la copropriété, numéro du
-// signalement, nom déclaré par le résident (personne ne l'a vérifié : l'e-mail le dit, vague de correction du lot 1),
-// lien, date d'expiration (jj/mm/aaaa, heure de Paris), et la phrase qui dit que la fuite
-// vient des parties communes et que le destinataire (le cabinet qui gère l'immeuble) est invité à remplir la partie B
-// au nom du syndicat des copropriétaires et à signer.
+// signalement, nom déclaré par la personne qui invite (personne ne l'a vérifié : l'e-mail le dit, vague de correction du lot 1),
+// lien, date d'expiration (jj/mm/aaaa, heure de Paris), ce que cette personne indique (la fuite vient des parties
+// communes : jamais donné comme un fait, relecture juridique de la tâche 16, B5) et ce que le destinataire (le cabinet
+// qui gère l'immeuble) peut faire sans y être obligé : remplir la partie B au nom du syndicat des copropriétaires et
+// signer.
 // Aucune réponse du constat (ni adresse, ni téléphone, ni assureur, ni dommages). Français seul (le constat n'existe
 // qu'en français). Tout ce qui vient de la base ou du résident est échappé. Vouvoiement, formule d'appel « Madame,
 // Monsieur, » et formule de politesse finale (relecture du 10/12/2026), sans remerciement. Le cabinet « gère
@@ -64,17 +65,20 @@ const FORMULE_POLITESSE = 'Veuillez agréer, Madame, Monsieur, nos salutations d
 
 /**
  * Invitation du syndic. Objet : « Constat amiable dégât des eaux à compléter – signalement <numéro> » (texte brut).
- * Corps : qui l'envoie (un résident, pour quel signalement et quelle copropriété, au cabinet qui gère l'immeuble), le
- * nom qu'il a déclaré (présenté comme tel : personne ne l'a vérifié, il ne commence aucune phrase), parties communes,
- * partie B au nom du syndicat des copropriétaires et signature, bouton du lien, date d'expiration, formule de
- * politesse. Seul lien : le bouton.
+ * Corps : qui invite (une personne, à partir de quel signalement et pour quelle copropriété, le cabinet qui gère
+ * l'immeuble), le nom qu'elle a déclaré (présenté comme tel : personne ne l'a vérifié, il ne commence aucune phrase), ce
+ * qu'elle indique (parties communes), ce que le cabinet peut faire (partie B au nom du syndicat des copropriétaires,
+ * signature) sans y être obligé, ce qu'il verra et à qui iront ses réponses, bouton du lien, date d'expiration, formule
+ * de politesse. Seul lien : le bouton. Relecture juridique de la tâche 16 (B5) : rien de ce que la personne déclare
+ * n'est donné comme un fait, et rien du constat n'est envoyé par cet e-mail.
  */
 export function templateInvitationSyndicConstatQr(p: ParametresInvitationSyndicConstatQr): { subject: string; html: string } {
   const e = echapperHtml
   const corps = `${paragraphe('Madame, Monsieur,')}
-          ${paragraphe(`Un résident a rempli la partie A d’un constat amiable dégât des eaux pour le signalement n° ${e(p.numeroSignalement)} (copropriété <strong>${e(p.coproprieteNom)}</strong>) et l’envoie à <strong>${e(p.cabinetNom)}</strong>, qui gère l’immeuble.`)}
-          ${paragraphe(`Nom déclaré par le résident : <strong>${saisieEchappee(p.createurNom)}</strong>.`)}
-          ${paragraphe('La fuite vient des parties communes. Vous êtes invité à remplir la partie B au nom du syndicat des copropriétaires et à signer le constat.')}
+          ${paragraphe(`Une personne a rempli la partie A d’un constat amiable dégât des eaux, à partir du signalement n° ${e(p.numeroSignalement)} (copropriété <strong>${e(p.coproprieteNom)}</strong>). Elle invite <strong>${e(p.cabinetNom)}</strong>, qui gère l’immeuble, à remplir la partie B.`)}
+          ${paragraphe(`Nom déclaré par cette personne : <strong>${saisieEchappee(p.createurNom)}</strong>.`)}
+          ${paragraphe('Elle indique que la fuite vient des parties communes. Vous pouvez remplir la partie B au nom du syndicat des copropriétaires et signer le constat. Rien ne vous y oblige : vous pouvez aussi lui demander un constat imprimé.')}
+          ${paragraphe('Avant de signer, vous verrez ce qu’elle a déclaré. Vos réponses et votre signature lui seront remises.')}
           <p style="margin:20px 0;">
             <a href="${e(p.lien)}" style="display:inline-block;background:#FFD600;color:#0D0D0D;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600;font-size:14px;">Remplir la partie B</a>
           </p>
@@ -166,7 +170,7 @@ function adresseReponseDevis(email: string | undefined): string | null {
 
 /**
  * Demande de devis. Objet : « Demande de devis – dégât des eaux – <ville ou adresse> » (texte brut, une ligne). Corps :
- * la demande et le numéro du signalement, les coordonnées (e-mail, assureur et contrat seulement s'ils sont donnés),
+ * la demande et le numéro du signalement, les coordonnées (e-mail et assureur seulement s'ils sont donnés ; jamais de n° de contrat),
  * les dommages, comment répondre, formule de politesse. Aucun lien, aucune image ; valeurs sans caractères invisibles,
  * échappées. Ne lit que les champs nommés : une propriété en trop (preuve, réponse de l'autre partie) n'y entre jamais.
  */
@@ -180,7 +184,6 @@ export function templateDemandeDevisQr(p: ParametresDemandeDevisQr): { subject: 
     email ? ligne('E-mail', e(email)) : '',
     ligne('Adresse', surPlusieursLignes(p.adresse)),
     p.assureur ? ligne('Assureur', e(p.assureur)) : '',
-    p.contrat ? ligne('N° de contrat', e(p.contrat)) : '',
   ].join('')
   const reponse = email
     ? 'Une réponse à cet e-mail est adressée directement au résident.'

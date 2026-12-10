@@ -7,7 +7,7 @@
 // dépôt l'ouvre (le jeton du QR code ne suffit jamais). Aucun réglage du cabinet pour le devis, mais le constat doit
 // être actif à son cabinet : sinon la même réponse qu'une preuve fausse (l'état du cabinet n'est pas révélé).
 // Corps (demandeDevisSchema, lib/vitfixsignal/constat-dde/devis.ts) : { preuve, nom, telephone, email?, adresse,
-// dommages, assureur?, contrat? } ; tout autre champ est écarté et n'atteint jamais l'e-mail.
+// dommages, assureur? } ; tout autre champ est écarté et n'atteint jamais l'e-mail.
 // Réponses : 201 { ok: true } · 400 invalide · 403 preuve_invalide · 413 trop_lourd (corps de plus de 16 Kio, annoncé
 // ou lu par morceaux : lireJsonBorneQr) · 429 (limite par adresse IP) | plafond_devis (limite du signalement, de la
 // copropriété ou de tout le service) · 500 serveur · 502 envoi_impossible · 503 indisponible (en production sans
@@ -115,7 +115,6 @@ async function demander(request: NextRequest): Promise<Response> {
       adresse: demande.adresse,
       dommages: demande.dommages,
       assureur: demande.assureur,
-      contrat: demande.contrat,
     })
     if (!envoi.success) {
       logger.error(`${CONTEXTE} demande de devis refusée par le service d’e-mail`, { signalement: preuve.signalementId })

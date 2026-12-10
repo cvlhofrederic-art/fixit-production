@@ -80,6 +80,22 @@ type ErreurLien = CodeLienConstatQr | { adresseWeb: string }
  */
 export type CopieReponseLienQr = 'signee' | 'retiree' | 'anterieure' | null
 
+/**
+ * Note d'une signature reçue par le lien puis retirée, ou non reprise (relecture juridique de la tâche 16, I3) : la
+ * cause, puis comment faire signer de nouveau, selon le rôle du lien. `echeance` : la fin du lien encore en cours (sa
+ * première réponse reste en ligne jusque-là, sauf annulation) ; null : le lien a été annulé depuis.
+ */
+export function noteSignatureARefaire(
+  cause: 'signatureRetiree' | 'signatureRetireeParVous' | 'signatureAnterieure', partie: string, role: RoleLienConstatQr,
+  cabinetNom: string, echeance: string | null,
+): string {
+  const suites = T.lien.signerDeNouveau
+  const sansLien = role === 'syndic' ? suites.syndicSansLien : suites.voisinSansLien
+  const suite = echeance === null ? sansLien : suites[role]
+  const jetons = { cabinet: cabinetNom, echeance: echeance === null ? '' : dateHeureLienSignalEau(echeance) }
+  return `${remplir(T.lien[cause], { partie })} ${remplir(suite, jetons)}`
+}
+
 export interface PropsLienSignalEauQr {
   valeurs: ValeursSignalEau
   cabinetNom: string
@@ -118,7 +134,8 @@ export default function LienSignalEauQr({
   const [etat, setEtat] = useState<EtatSuiviLienConstatQr | null>(null)
   const [fin, setFin] = useState<Fin | null>(null)
   const [confirmation, setConfirmation] = useState(false)
-  const [question, setQuestion] = useState(false)
+  // null : la personne n'a encore rien demandé (la question s'ouvre d'elle-même quand la signature reçue est à refaire).
+  const [question, setQuestion] = useState<boolean | null>(null)
   const [fermetureEchouee, setFermetureEchouee] = useState(false)
   const [copie, setCopie] = useState<'repos' | 'ok' | 'copie_echec' | 'partage_echec'>('repos')
   const [tours, setTours] = useState(0)
@@ -164,7 +181,7 @@ export default function LienSignalEauQr({
     setFin(f)
     setEtat(null)
     setVue('repos')
-    setQuestion(false)
+    setQuestion(null)
     setConfirmation(false)
     setFermetureEchouee(false)
     aFocaliser.current = 'fin'
@@ -340,7 +357,7 @@ export default function LienSignalEauQr({
           </div>
         </fieldset>
         <p className={styles.box}>{T.lien.unique}</p>
-        <p className={styles.small}>{T.lien.partage}</p>
+        <p className={styles.small}>{remplir(T.lien.partage[role], jetons)}</p>
         <p className={parEspaces(styles.box, styles.warn)}>{T.lien.appareil}</p>
         {nom === '' && <p id={idNom} className={parEspaces(styles.box, styles.warn)}>{T.lien.nomRequis}</p>}
         <div className={styles.stack}>
@@ -420,6 +437,10 @@ export default function LienSignalEauQr({
   const echeance = dateHeureLienSignalEau(lien.expireLe)
   const occupeEnvoi = occupe !== null && occupe !== 'suivi'
   const idQuestion = `${idBase}-annuler-question`
+  // Signature reçue retirée ou non reprise (décision 56) : ce lien ne sert plus qu'à garder en ligne une réponse à
+  // refaire ; la carte propose d'elle-même de l'annuler, sans prendre le focus ni rien annuler d'office.
+  const signatureARefaire = copieReponse === 'retiree' || copieReponse === 'anterieure'
+  const questionOuverte = question ?? signatureARefaire
   return (
     <div className={parEspaces(styles.card, styles.acc)}>
       <h3 id={cible('suivi')} tabIndex={-1}>{remplir(T.lien.suiviTitre, { partie: lien.partie })}</h3>
@@ -436,7 +457,7 @@ export default function LienSignalEauQr({
       )}
       {copieReponse === 'anterieure' && (
         <p id={cible('copiee')} tabIndex={-1} role="status" className={parEspaces(styles.box, styles.warn)}>
-          {remplir(T.lien.signatureAnterieure, { partie: lien.partie })}
+          {noteSignatureARefaire('signatureAnterieure', lien.partie, lien.role, cabinetNom, lien.expireLe)}
         </p>
       )}
       {copieReponse === null && etat === 'repondu' && (
@@ -461,9 +482,9 @@ export default function LienSignalEauQr({
             {T.lien.renvoyer}
           </button>
         )}
-        {question ? (
+        {questionOuverte ? (
           <div id={cible('question')} tabIndex={-1} role="group" aria-labelledby={idQuestion} className={parEspaces(styles.box, styles.warn)}>
-            <p id={idQuestion}>{T.lien.annulerQuestion}</p>
+            <p id={idQuestion}>{signatureARefaire ? remplir(T.lien.annulerQuestionSignature, { partie: lien.partie }) : T.lien.annulerQuestion}</p>
             <div className={styles.row2}>
               <button type="button" className={bouton(styles.danger)} disabled={occupe !== null} onClick={() => { void annuler(lien) }}>
                 {T.lien.annulerConfirmer}

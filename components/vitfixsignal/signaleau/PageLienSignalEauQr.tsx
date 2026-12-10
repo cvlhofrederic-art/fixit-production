@@ -28,6 +28,10 @@
 //     gardées ; focus sur le titre de chaque écran et de chaque étape, sur le bouton d'envoi après un échec.
 // Logo du cabinet (lien.logo) : par sa route publique, sans version ni adresse d'origine envoyée ; la mention de son rôle
 // l'accompagne quand le voisin est invité (le cabinet invité voit son propre logo). Textes : TEXTES_SIGNALEAU.invite.
+// Relecture juridique de la tâche 16 (10/12/2026) : sans logo, le voisin invité lit quand même le nom du cabinet dans une
+// ligne de l'en-tête ; l'information qui lui est due (RGPD, art. 13) nomme le cabinet, son contact et sa politique de
+// confidentialité (rendus par la lecture du lien), à l'emplacement d'avant, sous le bouton ; la mention finale de l'outil
+// (de qui il vient, ce qu'il n'est pas) est en bas de chaque écran d'un lien lu.
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { remplir } from '@/lib/coproprietaire/textes'
@@ -239,20 +243,23 @@ export default function PageLienSignalEauQr({ identifiant }: Readonly<{ identifi
 
   const bouton = (variante: string) => parEspaces(styles.btn, variante)
   const titre = (texte: string) => <h2 id={idTitre} tabIndex={-1}>{texte}</h2>
-  const logo = lien?.logo && identifiant !== null && (
-    <>
-      {/* eslint-disable-next-line @next/next/no-img-element -- image de la route publique du logo (taille inconnue ici : la lecture du lien ne la donne pas) */}
-      <img
-        className={styles.logo} src={`${CHEMIN_API_LOGO_QR}/${encodeURIComponent(identifiant)}/`} alt={lien.cabinetNom}
-        decoding="async" referrerPolicy="no-referrer"
-      />
-      {lien.role === 'voisin' && <p className={styles.mention}>{remplir(T.entete.mentionLogo, { cabinet: lien.cabinetNom })}</p>}
-    </>
+  const avecLogo = lien !== null && lien.logo && identifiant !== null
+  // De qui vient l'outil, pour le voisin invité : sous le logo, ou seul quand le cabinet ne l'a pas accordé.
+  const mentionCabinet = lien?.role === 'voisin' && (
+    <p className={styles.mention}>{remplir(avecLogo ? T.entete.mentionLogo : T.entete.mentionSansLogo, { cabinet: lien.cabinetNom })}</p>
   )
   const cadre = (contenu: ReactNode, barre: ReactNode = null) => (
     <CadreSignalEauQr habillage={lien?.habillage ?? COULEURS_OUTIL} titrePage barre={barre}>
-      {logo}
+      {avecLogo && (
+        // eslint-disable-next-line @next/next/no-img-element -- image de la route publique du logo (taille inconnue ici : la lecture du lien ne la donne pas)
+        <img
+          className={styles.logo} src={`${CHEMIN_API_LOGO_QR}/${encodeURIComponent(identifiant)}/`} alt={lien.cabinetNom}
+          decoding="async" referrerPolicy="no-referrer"
+        />
+      )}
+      {mentionCabinet}
       {contenu}
+      {lien && <p className={styles.foot}>{remplir(T.aide.mentionFinale, { cabinet: lien.cabinetNom })}</p>}
     </CadreSignalEauQr>
   )
 
@@ -264,6 +271,7 @@ export default function PageLienSignalEauQr({ identifiant }: Readonly<{ identifi
       <div className={parEspaces(styles.box, styles.ok)}>
         {titre(TI.envoyee.titre)}
         <p>{TI.envoyee.texte}</p>
+        {lien?.role === 'voisin' && <p>{TI.envoyee.assureur}</p>}
       </div>,
     )
   }
@@ -292,6 +300,9 @@ export default function PageLienSignalEauQr({ identifiant }: Readonly<{ identifi
     const date = typeof l.instantane.s_date === 'string' && l.instantane.s_date ? remplir(T.lien.messageDate, { date: dateFrSignalEau(l.instantane.s_date) }) : ''
     const adresse = adresseSinistreSignalEau(l.instantane)
     const lignes = resumeAutrePartie(autre, l.instantane)
+    const information = TI.intro.information
+    const jetons = { cabinet: l.cabinetNom, echeance: dateHeureLienSignalEau(l.expireLe), contact: l.contact ?? '' }
+    const discret = parEspaces(styles.small, styles.muted)
     return cadre(
       <>
         {titre(TI.intro.titre)}
@@ -300,6 +311,7 @@ export default function PageLienSignalEauQr({ identifiant }: Readonly<{ identifi
             nom: l.createurNom, date, adresse: adresse ? remplir(T.lien.messageAdresse, { adresse }) : '', partie: l.partie,
           })}
         </p>
+        <p className={styles.sub}>{TI.intro.concerne}</p>
         <section aria-labelledby={`${idBase}-autre`} className={parEspaces(styles.card, styles.recap)}>
           <div className={styles.rh}>
             <h3 id={`${idBase}-autre`}>{remplir(TI.intro.partieResident, { partie: autre, nom: l.createurNom })}</h3>
@@ -317,7 +329,19 @@ export default function PageLienSignalEauQr({ identifiant }: Readonly<{ identifi
           )}
         </section>
         <button type="button" className={bouton(styles.primary)} onClick={() => allerEtape(0)}>{TI.intro.commencer}</button>
-        <p className={parEspaces(styles.small, styles.muted)}>{remplir(TI.intro.information, { echeance: dateHeureLienSignalEau(l.expireLe) })}</p>
+        {information[l.role].map((paragraphe) => <p key={paragraphe} className={discret}>{remplir(paragraphe, jetons)}</p>)}
+        {l.role === 'voisin' && (
+          <>
+            <p className={discret}>{remplir(l.contact ? information.droits : information.droitsSansContact, jetons)}</p>
+            {l.politiqueUrl && (
+              <p className={styles.small}>
+                <a className={styles.link} href={l.politiqueUrl} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
+                  {remplir(information.politique, jetons)}
+                </a>
+              </p>
+            )}
+          </>
+        )}
       </>,
     )
   }
@@ -344,7 +368,12 @@ export default function PageLienSignalEauQr({ identifiant }: Readonly<{ identifi
 
   return cadre(
     <>
-      <EtapeSignalEauQr etapes={etapes} etape={etape} valeurs={valeurs} idBase={idBase} refus={refus} onChange={changer} onAller={allerEtape} />
+      <EtapeSignalEauQr
+        etapes={etapes} etape={etape} valeurs={valeurs} idBase={idBase} refus={refus} onChange={changer} onAller={allerEtape}
+        avantChamps={l.role === 'syndic' && etapes[etape]?.cle === `${l.partie.toLowerCase()}_identite` && (
+          <p className={parEspaces(styles.small, styles.muted)}>{remplir(TI.etapes.identiteCabinet, { cabinet: l.cabinetNom })}</p>
+        )}
+      />
       {derniere && (
         <>
           <details open className={parEspaces(styles.card, styles.declarations)}>

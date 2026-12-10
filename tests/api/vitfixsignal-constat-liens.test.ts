@@ -1404,6 +1404,7 @@ describe('POST /api/vitfixsignal/constat/liens/lire : lecture par l’invité (t
       },
       expireLe: new Date(String(ligneLien().expire_le)).toISOString(),
       habillage: { couleurPrincipale: '#1565c0', couleurAccent: '#e65100' }, cabinetNom: 'Cabinet Exemple', logo: false,
+      contact: null, politiqueUrl: null,
     })
     for (const interne of [String(ligneLien().id), SIG, COPRO, CAB, String(ligneLien().jeton_empreinte), '0633333333', 'Ancienne adresse', 'Ville Exemple', 'sig_']) {
       expect(texte).not.toContain(interne)
@@ -1419,6 +1420,18 @@ describe('POST /api/vitfixsignal/constat/liens/lire : lecture par l’invité (t
       expect(JSON.parse(texte).instantane).toEqual({ ...INSTANTANE_SANS_B, a_qual: 'proprietaire', t_oui: 'non' })
       for (const masque of [...TEXTES_MASQUES, 'sig_lieu', 'sig_date']) expect(texte).not.toContain(masque)
     }
+  })
+
+  // Relecture juridique de la tâche 16 (B1) : l'information due à l'invité (RGPD, art. 13) nomme le contact du cabinet
+  // et renvoie à sa politique de confidentialité ; la lecture les rend, jamais une valeur hors de leur forme.
+  it('contact et politique de confidentialité du cabinet rendus à l’invité ; valeur hors forme : null', async () => {
+    const jeton = await creerLien()
+    Object.assign(cabinet(), { diffusion_contact_email: CONTACT_CABINET, diffusion_politique_url: 'https://cabinet-exemple.test/confidentialite' })
+    expect(await (await lireLien(jeton)).json()).toMatchObject({ contact: CONTACT_CABINET, politiqueUrl: 'https://cabinet-exemple.test/confidentialite' })
+    Object.assign(cabinet(), { diffusion_contact_email: 'Contact <contact@cabinet-exemple.test>', diffusion_politique_url: 'javascript:alert(1)' })
+    expect(await (await lireLien(jeton)).json()).toMatchObject({ contact: null, politiqueUrl: null })
+    Object.assign(cabinet(), { diffusion_contact_email: 3, diffusion_politique_url: 'http://cabinet-exemple.test/confidentialite' })
+    expect(await (await lireLien(jeton)).json()).toMatchObject({ contact: null, politiqueUrl: null })
   })
 
   it('une seule lecture de la table des liens, par l’empreinte du jeton', async () => {
@@ -2266,12 +2279,12 @@ describe('saisie : caractères invisibles retirés (vague de correction du lot 1
     expect(suivi.reponse.valeurs.b_nom).toBe('Voisin Exemple')
   })
 
-  it('invitation du syndic : le nom écrit dans l’e-mail est sans invisibles, et présenté comme déclaré par le résident', async () => {
+  it('invitation du syndic : le nom écrit dans l’e-mail est sans invisibles, et présenté comme déclaré par la personne qui invite', async () => {
     const res = await creer(corps({ role: 'syndic', createurNom: 'Rési\u202edent\u200b Exemple', instantane: { ...INSTANTANE, origin: 'communes' } }))
     expect(res.status).toBe(201)
     const [message] = messagesEnvoyesQr()
     expect(message.html).not.toMatch(INVISIBLE)
-    expect(message.html).toContain('Nom déclaré par le résident')
+    expect(message.html).toContain('Nom déclaré par cette personne')
     expect(message.html).toContain('Résident Exemple')
   })
 })

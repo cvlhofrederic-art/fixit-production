@@ -18,6 +18,9 @@
 //   La réponse rend ce que la base a enregistré : couleurs et lien rendus par la fonction du 09/12/2026, sinon lus
 //   avant l'écriture (le réglage du 07/12/2026 n'y touche pas). GET et lecture avant écriture : essai complet, jamais la
 //   mémoire « colonnes absentes » de la page publique.
+//   Relecture juridique de la tâche 16 (10/12/2026) : lien demandé alors que le cabinet n'a pas d'adresse de contact ou
+//   de politique de confidentialité valables (réglages de diffusion) → 409 cabinet_incomplet { manque: ['contact',
+//   'politique'] }, rien d'écrit : la page de la personne invitée les lui donne (RGPD, art. 13).
 // Cabinet inconnu ou id hors format → 404 ; corps refusé → 400 invalide ; migration absente → 503 base_absente
 // (journalisé une fois). Jamais en cache. Cette route ne voit ni ne reçoit AUCUNE donnée d'un constat.
 
@@ -31,7 +34,7 @@ import {
   type ControleAccesQr, type ErreurBase,
 } from '@/lib/vitfixsignal/serveur'
 import {
-  fonctionSignalEauAbsenteQr, journaliserRepliConstatDdeQr, journaliserRepliSignalEauQr, lireReglageConstatDdeQr,
+  fonctionSignalEauAbsenteQr, journaliserRepliConstatDdeQr, journaliserRepliSignalEauQr, lireManqueLienConstatDdeQr, lireReglageConstatDdeQr,
 } from '@/lib/vitfixsignal/constat-dde/serveur'
 import { couleurOuNullQr, reglageConstatDdeDepuisLigneQr } from '@/lib/vitfixsignal/constat-dde/reglage'
 import { couleurAccentAcceptableQr, couleurPrincipaleAcceptableQr } from '@/lib/vitfixsignal/constat-dde/couleurs'
@@ -149,6 +152,14 @@ export async function PUT(request: NextRequest, { params }: Contexte) {
     const avant = await lireReglageConstatDdeQr(id)
     if (!avant.ok) return reponseErreurReglage(avant.erreur, 'lecture du réglage du constat', id)
     if (!avant.reglage) return reponseErreur('introuvable', 404)
+
+    // Lien demandé : le cabinet doit avoir une adresse de contact et une politique de confidentialité, que la page de la
+    // personne invitée lui donne (relecture juridique de la tâche 16) ; sinon rien n'est écrit.
+    if (habillage?.lien) {
+      const contact = await lireManqueLienConstatDdeQr(id)
+      if (!contact.ok) return reponseErreurSqlQr(contact.erreur, 'lecture du contact du cabinet', { cabinet: id })
+      if (contact.manque.length > 0) return reponsePriveeQr({ error: 'cabinet_incomplet', manque: contact.manque }, 409)
+    }
 
     const acteur = acces.controle.user.id
     const ecrit = habillage ? await ecrireHabillage(id, habillage, acteur) : null

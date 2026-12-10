@@ -37,7 +37,7 @@
 // seulement (tâche 12, ceux de l'outil précédent, retiré à la tâche 15, compris), propositions à relire.
 
 import { useEffect, useId, useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
-import { dateHeureLienSignalEau, type CopieReponseLienQr } from '@/components/vitfixsignal/signaleau/LienSignalEauQr'
+import { dateHeureLienSignalEau, noteSignatureARefaire, type CopieReponseLienQr } from '@/components/vitfixsignal/signaleau/LienSignalEauQr'
 import { remplir } from '@/lib/coproprietaire/textes'
 import SignatureConstatDdeQr from '@/components/vitfixsignal/constat-dde/SignatureConstatDdeQr'
 import { parEspaces, type ValeurSignalEau } from '@/components/vitfixsignal/signaleau/ChampSignalEauQr'
@@ -46,7 +46,9 @@ import FinSignalEauQr from '@/components/vitfixsignal/signaleau/FinSignalEauQr'
 import RecapSignalEauQr, { dateFrSignalEau } from '@/components/vitfixsignal/signaleau/RecapSignalEauQr'
 import styles from '@/components/vitfixsignal/signaleau/signaleau.module.css'
 import { suivreLienConstat } from '@/lib/vitfixsignal/constat-dde/api-liens'
-import { contenuSigneChange, empreintePourLien, reponseSignatureOuPhoto } from '@/lib/vitfixsignal/constat-dde/liens'
+import {
+  contenuSigneChange, empreintePourLien, preuveConstatEncoreValide, reponseSignatureOuPhoto, type RoleLienConstatQr,
+} from '@/lib/vitfixsignal/constat-dde/liens'
 import type { SignaturesConstatDde } from '@/lib/vitfixsignal/constat-dde/pdf'
 import type { HabillageSignalEauQr } from '@/lib/vitfixsignal/constat-dde/reglage'
 import {
@@ -116,12 +118,13 @@ const ICONES: Readonly<Record<OrigineSignalEau, JSX.Element>> = {
 }
 
 /**
- * Réponse de l'invité copiée dans le constat : lien d'origine, partie, et sa signature : importée (encore là), retirée
+ * Réponse de l'invité copiée dans le constat : lien d'origine (et son rôle), partie, et sa signature : importée (encore là), retirée
  * (réponse vue ou donnée changée ensuite, ou retrait demandé par le résident : `parRetrait`), ou non importée (signée
  * sur une version antérieure du constat). `image` : la signature reçue, telle quelle (vide si elle n'est pas importée).
  */
 export interface CopieReponseSignalEau {
   id: string
+  role: RoleLienConstatQr
   partie: PartieSignalEau
   signature: 'importee' | 'retiree' | 'anterieure'
   image: string
@@ -238,7 +241,7 @@ export default function OutilSignalEauQr({
     const aJour = l?.empreinte !== undefined && l.empreinte === empreintePourLien(suivantes, partie)
     setValeurs(suivantes)
     setSignatures((s) => ({ ...s, [partie]: aJour ? signature : null }))
-    setCopie(l ? { id: l.id, partie, signature: aJour ? 'importee' : 'anterieure', image: aJour ? signature : '' } : null)
+    setCopie(l ? { id: l.id, role: l.role, partie, signature: aJour ? 'importee' : 'anterieure', image: aJour ? signature : '' } : null)
     garder(suivantes, etape)
   }
   /** Annule au serveur le lien en cours (s'il y en a un), puis `suite` ; un échec n'empêche pas `suite`, il est annoncé. */
@@ -364,9 +367,10 @@ export default function OutilSignalEauQr({
       {effacement === 'fait' && <p role="status" className={parEspaces(styles.box, styles.ok)}>{T.effacement.fait}</p>}
       {effacement === 'incomplet' && <p role="alert" className={parEspaces(styles.box, styles.red)}>{T.effacement.incomplet}</p>}
       {stockageRefuse && <p role="status" className={parEspaces(styles.box, styles.warn)}>{T.erreurs.enregistrement}</p>}
-      {copie?.signature === 'retiree' && !signatures[copie.partie] && (
+      {/* Lien de la copie encore en cours, ou annulé depuis ; un autre lien créé ensuite : la note n'a plus lieu d'être. */}
+      {copie?.signature === 'retiree' && !signatures[copie.partie] && (lien === null || lien.id === copie.id) && (
         <p role="status" className={parEspaces(styles.box, styles.warn)}>
-          {remplir(copie.parRetrait ? T.lien.signatureRetireeParVous : T.lien.signatureRetiree, { partie: copie.partie })}
+          {noteSignatureARefaire(copie.parRetrait ? 'signatureRetireeParVous' : 'signatureRetiree', copie.partie, copie.role, cabinetNom, lien?.expireLe ?? null)}
         </p>
       )}
       {typeof annulation === 'object' && (
@@ -465,7 +469,9 @@ export default function OutilSignalEauQr({
   const autre: PartieSignalEau = partieAutre(valeurs)
   const premiereAutre = etapes.findIndex((e) => e.partie === autre)
   const apresAutre = premiereAutre + etapes.filter((e) => e.partie === autre).length
-  const qui = origine === 'communes' ? remplir(T.etapes.cabinet, jetons) : T.etapes.autrePersonne
+  // Première étape de l'autre partie : ce que la personne peut en faire ; le lien n'est cité que s'il existe ou peut être créé.
+  const lienPossible = lien !== null || (lienActif && preuveConstatEncoreValide(preuve))
+  const autrePartie = T.etapes.autrePartie[`${origine === 'communes' ? 'cabinet' : 'personne'}${lienPossible ? '' : 'SansLien'}`]
   const notes = origine && origine !== 'inconnu' ? T.signatures[origine] : null
   const derniere = etape === DERNIERE
   // Copie de la réponse du lien en cours, pour son écran : signature importée encore là, retirée (ou effacée à l'écran
@@ -487,7 +493,7 @@ export default function OutilSignalEauQr({
         etapes={etapes} etape={etape} valeurs={valeurs} idBase={idBase} refus={refus} onChange={changer} onAller={allerEtape} refTitre={titre}
         avantChamps={etape === premiereAutre && (
           <div className={parEspaces(styles.card, styles.acc)}>
-            <p className={styles.small}>{remplir(T.etapes.autrePartie, { qui })}</p>
+            <p className={styles.small}>{remplir(autrePartie, jetons)}</p>
             <button type="button" className={bouton(styles.ghost)} onClick={() => allerEtape(apresAutre)}>{remplir(T.etapes.passer, { n: apresAutre + 1 })}</button>
           </div>
         )}

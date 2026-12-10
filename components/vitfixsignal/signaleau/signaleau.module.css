@@ -223,6 +223,12 @@
 .link.del {
   color: var(--red);
 }
+/* Lien de texte (politique de confidentialité du cabinet, page de la personne invitée) : cible de 44 px, souligné. */
+a.link {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: underline;
+}
 .back {
   margin: -6px 0 6px;
   padding-left: 0;

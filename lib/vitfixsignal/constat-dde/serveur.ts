@@ -20,7 +20,8 @@ import { supabaseAdmin } from '@/lib/supabase-server'
 import { logger } from '@/lib/logger'
 import { TABLE_CABINETS_QR, colonneInconnue, structureAbsenteQr, type ErreurBase } from '@/lib/vitfixsignal/serveur'
 import {
-  COLONNES_CONSTAT_DDE_QR, COLONNES_SIGNALEAU_QR, reglageConstatDdeDepuisLigneQr, type ConstatDdePageQr, type ReglageConstatDdeQr,
+  COLONNES_CONSTAT_DDE_QR, COLONNES_CONTACT_CABINET_QR, COLONNES_SIGNALEAU_QR, contactCabinetDepuisLigneQr, manqueLienConstatQr,
+  reglageConstatDdeDepuisLigneQr, type ConstatDdePageQr, type ManqueLienConstatQr, type ReglageConstatDdeQr,
 } from '@/lib/vitfixsignal/constat-dde/reglage'
 
 const CONTEXTE = '[VITFIX SIGNAL]'
@@ -98,6 +99,20 @@ export async function lireReglageConstatDdeQr(
     journaliserRepliSignalEauQr('réglage du constat', complet.error)
   }
   return lectureReglage(sansSignalEau)
+}
+
+/**
+ * Ce qui manque au cabinet pour activer le lien d'invitation : son adresse de contact et sa politique de confidentialité
+ * (réglages de diffusion), que la page de la personne invitée lui donne (RGPD, art. 13 ; relecture juridique de la
+ * tâche 16). Colonnes absentes (migration de la diffusion non appliquée) : les deux manquent. Cabinet inconnu : rien ne
+ * manque ici (l'appelant a déjà rendu 404). Toute autre erreur de la base est rendue.
+ */
+export async function lireManqueLienConstatDdeQr(
+  cabinetId: string,
+): Promise<{ ok: true; manque: ManqueLienConstatQr[] } | { ok: false; erreur: ErreurBase }> {
+  const { data, error }: { data: unknown; error: ErreurBase | null } = await lireColonnesCabinet(cabinetId, COLONNES_CONTACT_CABINET_QR)
+  if (error) return structureAbsenteQr(error) ? { ok: true, manque: ['contact', 'politique'] } : { ok: false, erreur: error }
+  return { ok: true, manque: data ? manqueLienConstatQr(contactCabinetDepuisLigneQr(data as Record<string, unknown>)) : [] }
 }
 
 /**

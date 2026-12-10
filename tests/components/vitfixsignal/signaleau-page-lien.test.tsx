@@ -32,6 +32,8 @@ const NOM = 'Camille Exemple'
 /** Vrai PNG d'un pixel : le schéma de la réponse relit l'en-tête de l'image (audit du lot 2, B4). */
 const SIGNATURE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
 const ECHEANCE = '2027-01-08T09:00:00.000Z'
+const CONTACT = 'contact@cabinet-exemple.test'
+const POLITIQUE = 'https://cabinet-exemple.test/confidentialite'
 const TI = T.invite
 
 /** Instantané d'un constat « fuite chez le voisin » : le résident tient la partie A, le voisin est invité pour la B. */
@@ -41,7 +43,7 @@ const INSTANTANE_VOISIN: ValeursSignalEau = {
 }
 const LIEN_VOISIN = {
   partie: 'B', role: 'voisin', createurNom: NOM, instantane: INSTANTANE_VOISIN, expireLe: ECHEANCE,
-  habillage: { couleurPrincipale: null, couleurAccent: null }, cabinetNom: CABINET, logo: false,
+  habillage: { couleurPrincipale: null, couleurAccent: null }, cabinetNom: CABINET, logo: false, contact: CONTACT, politiqueUrl: POLITIQUE,
 }
 /** Fuite venue des parties communes : le cabinet est invité pour la partie B. */
 const LIEN_CABINET = {
@@ -184,9 +186,50 @@ describe('ouverture du lien', () => {
       expect(within(carte).getByText(question)).toBeInTheDocument()
       expect(within(carte).getByText(reponse)).toBeInTheDocument()
     }
-    expect(screen.getByText(remplir(TI.intro.information, { echeance: dateHeureLienSignalEau(ECHEANCE) }))).toBeInTheDocument()
+    // Relecture juridique de la tâche 16 (I8) : la page n'est à remplir que par la personne concernée.
+    expect(screen.getByText(TI.intro.concerne)).toBeInTheDocument()
     // Aucune formule qui affirme ce que seul le résident déclare (v2 : « <nom> vous a envoyé un constat »).
     expect(document.body.textContent).not.toMatch(/vous a envoyé un constat/)
+  })
+
+  // Relecture juridique de la tâche 16 (B1, B2 ; décisions 57 et 58) : information due à la personne invitée (RGPD,
+  // art. 13), à l'emplacement d'avant (sous le bouton), complète à elle seule ; le lien vers la politique vient en plus.
+  it('voisin invité : information complète (responsable, base, destinataire, effacement, droits et contact du cabinet), lien vers sa politique', async () => {
+    reponses['liens/lire'] = ok(LIEN_VOISIN)
+    ouvrir()
+    await screen.findByRole('heading', { name: TI.intro.titre })
+    const jetons = { cabinet: CABINET, echeance: dateHeureLienSignalEau(ECHEANCE), contact: CONTACT }
+    expect(TI.intro.information.voisin).toHaveLength(4)
+    for (const paragraphe of TI.intro.information.voisin) expect(screen.getByText(remplir(paragraphe, jetons))).toBeInTheDocument()
+    expect(screen.getByText(remplir(TI.intro.information.droits, jetons))).toBeInTheDocument()
+    const politique = screen.getByRole('link', { name: remplir(TI.intro.information.politique, jetons) })
+    expect(politique.getAttribute('href')).toBe(POLITIQUE)
+    expect(politique.getAttribute('target')).toBe('_blank')
+    expect(politique.getAttribute('rel')).toBe('noopener noreferrer')
+    expect(document.body.textContent).not.toMatch(/\{[a-z]+\}/)
+    // L'information reste sous le bouton (emplacement inchangé).
+    const bouton0 = bouton(TI.intro.commencer)
+    expect(bouton0.compareDocumentPosition(politique) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('cabinet sans contact ni politique valables : les droits sans adresse, aucun lien', async () => {
+    reponses['liens/lire'] = ok({ ...LIEN_VOISIN, contact: null, politiqueUrl: null })
+    ouvrir()
+    await screen.findByRole('heading', { name: TI.intro.titre })
+    expect(screen.getByText(remplir(TI.intro.information.droitsSansContact, { cabinet: CABINET }))).toBeInTheDocument()
+    expect(screen.queryByRole('link')).toBeNull()
+    expect(document.body.textContent).not.toMatch(/\{[a-z]+\}/)
+  })
+
+  it('cabinet invité (rôle syndic) : il est le responsable du traitement ; à qui vont ses réponses et quand elles sont effacées, rien d’autre', async () => {
+    reponses['liens/lire'] = ok(LIEN_CABINET)
+    ouvrir()
+    await screen.findByRole('heading', { name: TI.intro.titre })
+    const jetons = { cabinet: CABINET, echeance: dateHeureLienSignalEau(ECHEANCE), contact: CONTACT }
+    expect(TI.intro.information.syndic).toHaveLength(2)
+    for (const paragraphe of TI.intro.information.syndic) expect(screen.getByText(remplir(paragraphe, jetons))).toBeInTheDocument()
+    expect(screen.queryByText(remplir(TI.intro.information.droits, jetons))).toBeNull()
+    expect(screen.queryByRole('link')).toBeNull()
   })
 
   it('étapes : seulement les champs de la partie invitée, « Vous êtes » ; focus sur le titre de chaque étape ; « Retour » vers l’introduction', async () => {
@@ -222,8 +265,10 @@ describe('ouverture du lien', () => {
   })
 
   it('textes de la v2 (recvErr) pour les liens finis', () => {
-    expect(TI.erreurs.expire).toEqual({ titre: 'Ce lien a expiré', texte: 'Il était valable 30 jours. Demandez un nouveau lien à la personne qui vous l’a envoyé.' })
-    expect(TI.erreurs.annule).toEqual({ titre: 'Ce lien a été annulé', texte: 'La personne qui vous l’a envoyé l’a annulé. Contactez-la si besoin.' })
+    // Relecture juridique de la tâche 16 (m5) : « la personne qui vous a invité » (le cabinet a reçu son lien par un
+    // e-mail de Vitfix Signal, pas d'une personne).
+    expect(TI.erreurs.expire).toEqual({ titre: 'Ce lien a expiré', texte: 'Il était valable 30 jours. Demandez un nouveau lien à la personne qui vous a invité.' })
+    expect(TI.erreurs.annule).toEqual({ titre: 'Ce lien a été annulé', texte: 'La personne qui vous a invité l’a annulé. Contactez-la si besoin.' })
     expect(TI.erreurs.utilise).toEqual({ titre: 'Ce lien a déjà été utilisé', texte: 'La partie du constat a déjà été remplie avec ce lien.' })
     expect(TI.erreurs.introuvable.titre).toBe('Lien introuvable')
     expect(TI.erreurs.reseau).toEqual({ titre: 'Pas de connexion', texte: 'Le constat ne peut pas s’ouvrir sans Internet. Réessayez dans un instant.' })
@@ -326,6 +371,19 @@ describe('déclarations du résident avant la signature (correction du tour 1, a
     jusquALaSignature('B', LIEN_CABINET.instantane)
     expect(screen.getByText(remplir(TI.etapes.aideSignature.syndic, { nom: NOM }))).toBeInTheDocument()
     expect(screen.queryByText(TI.etapes.aideSignature.voisin)).toBeNull()
+  })
+
+  // Relecture juridique de la tâche 16 (m6) : le cabinet invité inscrit le syndicat qu'il représente, jamais un gestionnaire.
+  it('cabinet invité : à l’étape « identité », l’aide dit qui inscrire ; le voisin ne la voit pas', async () => {
+    const { unmount } = await commencer(LIEN_CABINET)
+    const aide = remplir(TI.etapes.identiteCabinet, { cabinet: CABINET })
+    expect(aide).toBe('Inscrivez le syndicat des copropriétaires, représenté par Cabinet Exemple, les coordonnées du cabinet et l’assureur de l’immeuble.')
+    expect(screen.getByText(aide)).toBeInTheDocument()
+    suivant()
+    expect(screen.queryByText(aide)).toBeNull()
+    unmount()
+    await commencer(LIEN_VOISIN)
+    expect(screen.queryByText(aide)).toBeNull()
   })
 
   it('aucune réponse masquée, aucun identifiant, aucune formule vue de chez le résident ; ni sa signature ni « Fait à »', async () => {
@@ -558,15 +616,70 @@ describe('apparence', () => {
     expect(logo.getAttribute('src')).toBe(`/api/vitfixsignal/logo/${ID}/`)
     expect(logo.getAttribute('referrerpolicy')).toBe('no-referrer')
     expect(screen.getByText(remplir(T.entete.mentionLogo, { cabinet: CABINET }))).toBeInTheDocument()
+    expect(screen.queryByText(remplir(T.entete.mentionSansLogo, { cabinet: CABINET }))).toBeNull()
   })
 
-  it('logo non accordé : aucune image, aucune mention ; titre de la page en h1', async () => {
+  // Relecture juridique de la tâche 16 (B1, I6) : sans logo, la personne invitée lit quand même de qui vient la page.
+  it('logo non accordé : aucune image ni mention du logo, mais le nom du cabinet dans une ligne de l’en-tête ; titre de la page en h1', async () => {
     reponses['liens/lire'] = ok(LIEN_VOISIN)
     ouvrir()
     await screen.findByRole('heading', { name: TI.intro.titre })
     expect(screen.queryByRole('img', { name: CABINET })).toBeNull()
     expect(screen.queryByText(remplir(T.entete.mentionLogo, { cabinet: CABINET }))).toBeNull()
+    const ligne = screen.getByText(remplir(T.entete.mentionSansLogo, { cabinet: CABINET }))
+    expect(ligne).toHaveTextContent('Outil mis à disposition par Cabinet Exemple, qui gère l’immeuble.')
+    // Dans l'en-tête de la page : avant le titre de l'écran.
+    expect(ligne.compareDocumentPosition(titre(TI.intro.titre)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(`${T.entete.nom}${T.entete.complement}`)
+  })
+
+  it('cabinet invité : ni mention du logo ni ligne « mis à disposition » (il lit son propre nom)', async () => {
+    for (const logo of [true, false]) {
+      reponses['liens/lire'] = ok({ ...LIEN_CABINET, logo })
+      const { unmount } = ouvrir()
+      await screen.findByRole('heading', { name: TI.intro.titre })
+      expect(screen.queryByText(remplir(T.entete.mentionLogo, { cabinet: CABINET }))).toBeNull()
+      expect(screen.queryByText(remplir(T.entete.mentionSansLogo, { cabinet: CABINET }))).toBeNull()
+      unmount()
+    }
+  })
+
+  // Relecture juridique de la tâche 16 (I6) : de qui vient l'outil, et ce qu'il n'est pas, en bas de chaque écran d'un lien lu.
+  it.each([[true], [false]])('mention finale en bas de la page (logo : %s) : introduction, étapes et écran de fin', async (logo) => {
+    const mention = remplir(T.aide.mentionFinale, { cabinet: CABINET })
+    await commencer({ ...LIEN_VOISIN, logo })
+    expect(screen.getByText(mention)).toBeInTheDocument()
+    fireEvent.click(bouton(TI.etapes.retour))
+    const bas = screen.getByText(mention)
+    expect(bouton(TI.intro.commencer).compareDocumentPosition(bas) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    fireEvent.click(bouton(TI.intro.commencer))
+    jusquALaSignature('B', INSTANTANE_VOISIN)
+    signer()
+    reponses['liens/reponse'] = ok({ statut: 'ok' }, 201)
+    fireEvent.click(bouton(TI.etapes.envoyer))
+    await screen.findByRole('heading', { name: TI.envoyee.titre })
+    expect(screen.getByText(mention)).toBeInTheDocument()
+  })
+
+  it('lien qui ne s’ouvre pas : aucune mention finale (le cabinet de la page n’est pas connu)', async () => {
+    reponses['liens/lire'] = ok({ error: 'expire' }, 410)
+    ouvrir()
+    await screen.findByRole('heading', { name: TI.erreurs.expire.titre })
+    expect(screen.queryByText(/Cet outil est proposé par/)).toBeNull()
+  })
+
+  it('écran de fin : le voisin est invité à prévenir son propre assureur ; le cabinet invité ne lit pas cette phrase', async () => {
+    for (const [lien, attendu] of [[LIEN_VOISIN, true], [LIEN_CABINET, false]] as const) {
+      const { unmount } = await commencer(lien)
+      jusquALaSignature('B', lien.instantane)
+      signer()
+      reponses['liens/reponse'] = ok({ statut: 'ok' }, 201)
+      fireEvent.click(bouton(TI.etapes.envoyer))
+      await screen.findByRole('heading', { name: TI.envoyee.titre })
+      expect(screen.getByText(TI.envoyee.texte)).toBeInTheDocument()
+      expect(screen.queryByText(TI.envoyee.assureur) !== null).toBe(attendu)
+      unmount()
+    }
   })
 })
 
@@ -586,27 +699,52 @@ describe('textes et sources', () => {
     expect(TI.intro.partieResident).toBe('Partie {partie}, d’après {nom}')
     expect(TI.etapes.declarations).toBe('Ce que {nom} a indiqué')
     // Phrase de l'arbitrage 41, puis la signature à la main (tour 2) : le cabinet n'a pas reçu le lien d'une personne.
+    // Relecture juridique de la tâche 16 (I4, décision 60) : portée de la signature, lieu et date inscrits par l'autre
+    // (la date peut précéder la signature), quoi faire en cas de désaccord, signer à la main = écrire sur le papier.
     expect(TI.etapes.aideSignature.voisin).toBe(
-      'Votre signature figurera sur l’ensemble du constat, avec ces déclarations. Pour signer plutôt à la main, demandez à la personne qui vous a envoyé ce lien d’imprimer le constat.',
+      'Votre signature vaut pour tout le constat : ces déclarations et vos réponses. Le lieu et la date du constat sont inscrits par la personne qui vous a invité : la date peut être antérieure à votre signature. Si vous n’êtes pas d’accord avec une déclaration, ne signez pas et dites-le-lui. Pour signer à la main, demandez-lui un constat imprimé : vous y écrirez vos réponses.',
     )
     expect(TI.etapes.aideSignature.syndic).toBe(
-      'Votre signature figurera sur l’ensemble du constat, avec ces déclarations. Pour signer plutôt à la main, demandez à {nom}, qui a commencé ce constat, de l’imprimer.',
+      'Votre signature vaut pour tout le constat : ces déclarations et vos réponses. Le lieu et la date du constat sont inscrits par {nom}, qui a commencé ce constat : la date peut être antérieure à votre signature. Si vous n’êtes pas d’accord avec une déclaration, ne signez pas et dites-le-lui. Pour signer à la main, demandez-lui un constat imprimé : vous y écrirez vos réponses.',
     )
+    expect(TI.intro.concerne).toBe('Remplissez cette page seulement si cette partie vous concerne, ou si vous représentez la personne concernée.')
   })
 
-  it('information de la personne invitée : neutre et exacte (durée, effacement, usage), sans qualifier le traitement', () => {
+  it('« la personne qui vous a invité », jamais « qui vous a envoyé ce lien » : le cabinet a reçu le sien par un e-mail (m5)', () => {
+    const feuilles = (v: unknown): string[] => (typeof v === 'string' ? [v] : Object.values(v as object).flatMap(feuilles))
+    for (const t of feuilles(TI)) expect(t).not.toMatch(/vous (l[’']a|a) envoyé/)
+    expect(TI.erreurs.non_valable.texte).toBe('Ce lien est incomplet. Ouvrez de nouveau le lien reçu, en entier, ou demandez-en un nouveau à la personne qui vous a invité.')
+    expect(TI.erreurs.deja.texte).toMatch(/contactez la personne qui vous a invité\.$/)
+  })
+
+  it('mention du logo : une seule pour tous les cas, vraie aussi pour ce que l’autre partie déclare (I6, décision 61)', () => {
+    expect(T.entete.mentionLogo).toBe('Outil mis à disposition par {cabinet}, qui gère l’immeuble. Son logo n’est ni une signature, ni un accord, ni un avis sur ce qui est déclaré.')
+  })
+
+  it('information de la personne invitée (RGPD, art. 13) : textes de la relecture juridique de la tâche 16, exacts sur l’effacement', () => {
     const info = TI.intro.information
-    expect(info).not.toMatch(/enregistrées par Vitfix|pour la personne qui vous a envoyé ce lien/)
-    expect(info).toMatch(/ne servent qu’à ce constat/)
-    // Effacement à la reprise (après le PDF signé) ou à l'annulation ; sinon échéance du lien (30 jours au plus après sa
-    // création), puis purge quotidienne des liens expirés.
-    expect(info).toMatch(/crée le constat signé avec elles ou annule le lien/)
-    expect(info).toContain('le lien expire le {echeance}')
-    expect(info).toMatch(/supprimées lors du nettoyage quotidien/)
-    expect(info).toMatch(/Cette page ne garde rien sur votre appareil/)
+    expect(info.voisin).toEqual([
+      'Vos réponses et votre signature servent à établir ce constat amiable, et à rien d’autre. Rien ne vous oblige à répondre.',
+      '{cabinet}, qui gère l’immeuble, propose cet outil : il est responsable du traitement de vos données. Vitfix fait fonctionner l’outil pour lui. {cabinet} n’a pas accès à vos réponses par cet outil. Ce traitement repose sur l’intérêt de {cabinet} à aider les occupants de l’immeuble à établir un constat.',
+      'Vos réponses et votre signature sont remises à la personne qui vous a invité. Elle les garde sur son téléphone et dans le constat, qu’elle transmet aux assureurs.',
+      'En ligne, elles sont effacées dès que cette personne enregistre le constat avec votre signature, ou annule le lien. Sinon, le lien expire le {echeance} : elles ne peuvent plus être lues, puis elles sont supprimées lors du nettoyage quotidien. Cette page ne garde rien sur votre appareil.',
+    ])
+    expect(info.syndic).toEqual([
+      'Vos réponses et votre signature servent à établir ce constat amiable. Elles sont remises à la personne qui a commencé le constat. Elle les garde sur son téléphone et dans le document, qu’elle transmet aux assureurs.',
+      info.voisin[3],
+    ])
+    expect(info.droits).toBe('Vous pouvez demander à {cabinet} l’accès à vos données, leur correction ou leur effacement, ou vous opposer à leur traitement : {contact}. Vous pouvez aussi saisir la CNIL (cnil.fr).')
+    expect(info.droitsSansContact).toBe(info.droits.replace(' : {contact}', ''))
+    expect(info.politique).toBe('Politique de confidentialité de {cabinet}')
+    // L'effacement suit la reprise, qui part quand le PDF signé est enregistré (audit de sécurité du lot 2, M1) : jamais
+    // « crée le constat ». La copie gardée par la personne qui invite est dite.
+    for (const t of [...info.voisin, ...info.syndic]) expect(t).not.toMatch(/crée le constat/)
   })
 
   it('fin : la personne qui invite crée le constat signé ; une copie est à lui demander, sans promesse d’envoi', () => {
+    expect(TI.envoyee.texte).toBe('Elle n’est pas encore dans le constat : la personne qui vous a invité la reprend, puis crée le constat signé. Aucun exemplaire n’est envoyé depuis cette page : demandez-lui une copie.')
+    // Relecture juridique de la tâche 16 (I5) : le délai de déclaration de la personne invitée court aussi.
+    expect(TI.envoyee.assureur).toBe('Si vous êtes assuré, prévenez aussi votre propre assureur sans attendre : le délai est celui de votre contrat.')
     expect(TI.envoyee.texte).toMatch(/demandez-lui une copie/)
     expect(TI.envoyee.texte).not.toMatch(/vous (sera|recevrez)|vous l[’']enverra|doit vous/)
   })

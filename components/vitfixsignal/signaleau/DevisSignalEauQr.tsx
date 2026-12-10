@@ -5,7 +5,7 @@
 // Plan Signal'Eau du 09/12/2026, tâche 13 (arbitrages 30 et 34). Proposée sous le document quand le résident a déclaré
 // des dommages dans sa partie, avec une preuve de signalement valable :
 //   - formulaire pré-rempli depuis la partie du résident (nom, téléphone, e-mail, adresse, nature des dommages,
-//     assureur, contrat), modifiable ; la demande va à Vitfix, jamais au cabinet, et le texte le dit ;
+//     assureur ; jamais le n° de contrat, inutile pour chiffrer une réparation), modifiable ; la demande va à Vitfix, jamais au cabinet, et le texte le dit ;
 //   - contrôlé à l'écran avec le schéma de la route (demandeDevisSchema) : un formulaire refusé ne part pas et n'entame
 //     pas la limite par adresse IP ; erreur sous chaque champ, reliée par aria-describedby, focus sur le premier ;
 //   - corps : les champs du schéma seulement, jamais une réponse de l'autre partie ;
@@ -18,25 +18,25 @@ import { parEspaces } from '@/components/vitfixsignal/signaleau/ChampSignalEauQr
 import { ERREURS_ENVOI_SIGNALEAU, adresseSinistreSignalEau } from '@/components/vitfixsignal/signaleau/LienSignalEauQr'
 import { demanderDevisConstat, type CodeLienConstatQr } from '@/lib/vitfixsignal/constat-dde/api-liens'
 import {
-  DEVIS_ADRESSE_MAX, DEVIS_ASSUREUR_MAX, DEVIS_CONTRAT_MAX, DEVIS_DOMMAGES_MAX, DEVIS_EMAIL_MAX, DEVIS_NOM_MAX, DEVIS_TELEPHONE_MAX,
+  DEVIS_ADRESSE_MAX, DEVIS_ASSUREUR_MAX, DEVIS_DOMMAGES_MAX, DEVIS_EMAIL_MAX, DEVIS_NOM_MAX, DEVIS_TELEPHONE_MAX,
   demandeDevisSchema,
 } from '@/lib/vitfixsignal/constat-dde/devis'
 import { reponseSignatureOuPhoto } from '@/lib/vitfixsignal/constat-dde/liens'
 import { partieResident, type ValeursSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
 import { TEXTES_SIGNALEAU as T } from '@/lib/vitfixsignal/signaleau/textes'
 
-const CHAMPS = ['nom', 'telephone', 'email', 'adresse', 'dommages', 'assureur', 'contrat'] as const
+const CHAMPS = ['nom', 'telephone', 'email', 'adresse', 'dommages', 'assureur'] as const
 type ChampDevis = (typeof CHAMPS)[number]
 type Saisie = Record<ChampDevis, string>
 
 const MAX: Readonly<Record<ChampDevis, number>> = {
   nom: DEVIS_NOM_MAX, telephone: DEVIS_TELEPHONE_MAX, email: DEVIS_EMAIL_MAX, adresse: DEVIS_ADRESSE_MAX, dommages: DEVIS_DOMMAGES_MAX,
-  assureur: DEVIS_ASSUREUR_MAX, contrat: DEVIS_CONTRAT_MAX,
+  assureur: DEVIS_ASSUREUR_MAX,
 }
 /** Type et remplissage automatique de chaque champ ; adresse et dommages sur plusieurs lignes. */
 const SAISIE: Readonly<Record<ChampDevis, { type?: 'tel' | 'email'; auto: string; lignes?: true }>> = {
   nom: { auto: 'name' }, telephone: { type: 'tel', auto: 'tel' }, email: { type: 'email', auto: 'email' },
-  adresse: { auto: 'street-address', lignes: true }, dommages: { auto: 'off', lignes: true }, assureur: { auto: 'off' }, contrat: { auto: 'off' },
+  adresse: { auto: 'street-address', lignes: true }, dommages: { auto: 'off', lignes: true }, assureur: { auto: 'off' },
 }
 const estChamp = (v: unknown): v is ChampDevis => typeof v === 'string' && (CHAMPS as readonly string[]).includes(v)
 
@@ -50,7 +50,7 @@ function preRemplir(v: ValeursSignalEau): Saisie {
   const adresse = v[`${p}_meme`] === true ? '' : lu('adr').trim()
   return {
     nom: lu('nom'), telephone: lu('tel'), email: lu('mail'), adresse: adresse || adresseSinistreSignalEau(v), dommages: lu('dom_nat'),
-    assureur: lu('ass'), contrat: lu('contrat'),
+    assureur: lu('ass'),
   }
 }
 

@@ -585,7 +585,7 @@ describe('logo du cabinet sur la page du constat', () => {
     await ouvrirOutil()
     expect(screen.getByRole('img', { name: 'Cabinet Exemple' })).toBeInTheDocument()
     const mention = container.querySelector('[data-mention-logo]')
-    expect(mention?.textContent).toBe('Outil mis à disposition par Cabinet Exemple, qui gère l’immeuble. Son logo ne vaut ni accord ni avis sur ce que vous déclarez.')
+    expect(mention?.textContent).toBe('Outil mis à disposition par Cabinet Exemple, qui gère l’immeuble. Son logo n’est ni une signature, ni un accord, ni un avis sur ce qui est déclaré.')
   }, 60_000)
 
   it('sans accord : pas de logo au-dessus de l’outil (ni mention) ; il revient avec la page de signalement', async () => {

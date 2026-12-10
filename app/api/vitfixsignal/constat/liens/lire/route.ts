@@ -7,7 +7,8 @@
 // correction du lot 1, 10/12/2026) : la page de l'invité le lit dans le fragment de la sienne, et il n'est ainsi ni
 // journalisé par le réseau de diffusion ni porté par un en-tête Referer. D'où POST pour une lecture. L'identifiant est
 // celui du chemin de cette page : le lien n'est servi qu'à la page de son cabinet (correction du tour 1 de la tâche 14).
-// Réponses : 200 { partie, role, createurNom, instantane, expireLe, habillage, cabinetNom, logo }, rien d'autre (aucun
+// Réponses : 200 { partie, role, createurNom, instantane, expireLe, habillage, cabinetNom, logo, contact, politiqueUrl
+// } (contact et politique de confidentialité du cabinet, ou null : relecture juridique de la tâche 16), rien d'autre (aucun
 // identifiant interne ; instantané sans clé de la partie invitée) · 400 invalide (corps illisible, jeton ou
 // identifiant absent, qui n'est pas un texte, jeton de plus de 200 caractères, identifiant de plus de 100) · 404
 // introuvable (jeton hors forme, soit autre chose que 64 hexadécimaux, ou identifiant hors forme ou réservé : sans
@@ -52,8 +53,8 @@ export async function POST(request: NextRequest) {
 
     const lien = await lireLienConstatQr(validation.data.jeton, validation.data.identifiant)
     if (lien.statut !== 'ok') return entetesInviteLienQr(reponseErreur(lien.statut, STATUT_ERREUR[lien.statut]))
-    const { partie, role, createurNom, instantane, expireLe, habillage, cabinetNom, logo } = lien
-    return entetesInviteLienQr(NextResponse.json({ partie, role, createurNom, instantane, expireLe, habillage, cabinetNom, logo }))
+    const { partie, role, createurNom, instantane, expireLe, habillage, cabinetNom, logo, contact, politiqueUrl } = lien
+    return entetesInviteLienQr(NextResponse.json({ partie, role, createurNom, instantane, expireLe, habillage, cabinetNom, logo, contact, politiqueUrl }))
   } catch (e: unknown) {
     logger.error(`${CONTEXTE} lecture d’un lien du constat par l’invité (exception)`, { exception: e instanceof Error ? e.name : 'inconnue' })
     return entetesInviteLienQr(reponseErreur('serveur', 500))

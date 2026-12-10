@@ -56,7 +56,7 @@ const LIBELLES_V2: ReadonlyArray<readonly [string, ChampSignalEau['type'], strin
   ['n_canal', 'check', 'Canalisation'], ['n_canal_t', 'radio', 'Canalisation'], ['n_canal_f', 'radio', 'Usage'], ['n_canal_a', 'radio', 'Accès'],
   ['n_app', 'check', 'Appareil à effet d’eau'], ['n_chen', 'check', 'Chéneaux ou gouttières'], ['n_infil', 'check', 'Infiltrations'],
   ['n_infil_t', 'checks', 'Infiltrations par'], ['n_gel', 'check', 'Gel'], ['n_autre', 'check', 'Autre cause'], ['n_autre_p', 'text', 'Préciser'],
-  ['t_oui', 'radio', 'Un entrepreneur, un installateur ou un vendeur est-il en cause ?'], ['t_pq', 'textarea', 'Pourquoi ?'],
+  ['t_oui', 'radio', 'Un entrepreneur, un installateur ou un vendeur vous paraît-il être à l’origine du sinistre ?'], ['t_pq', 'textarea', 'Pourquoi ?'],
   ['t_nom', 'text', 'Nom'], ['t_adr', 'textarea', 'Adresse'],
   ['sig_lieu', 'text', 'Fait à'], ['sig_date', 'date', 'Le'],
 ]
@@ -99,7 +99,7 @@ describe('Signal’Eau : étapes du constat (parcours du résident)', () => {
       'Le sinistre', 'Syndic ou gérant',
       'Partie A : chez moi — identité', 'Partie A : chez moi — assurance', 'Partie A : chez moi — situation',
       'Partie B : chez le voisin — identité', 'Partie B : chez le voisin — assurance', 'Partie B : chez le voisin — situation',
-      'Cause du sinistre', 'Nature de la fuite', 'Responsabilité d’un tiers', 'Signatures', 'Récapitulatif et envoi',
+      'Cause du sinistre', 'Nature de la fuite', 'Tiers à l’origine du sinistre', 'Signatures', 'Récapitulatif et document',
     ])
     expect(etapes.map((e) => e.partie ?? null)).toEqual([null, null, 'A', 'A', 'A', 'B', 'B', 'B', null, null, null, null, null])
     expect(etape(etapes, 'nature').sousTitre).toBe('Plusieurs réponses possibles.')

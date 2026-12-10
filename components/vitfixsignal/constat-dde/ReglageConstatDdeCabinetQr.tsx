@@ -86,6 +86,8 @@ function messageEchec(code: CodeReglageConstatDdeQr): string {
   if (code === 'invalide') return t.erreur
   if (code === 'couleur_illisible') return t.couleurIllisible
   if (code === 'migration_requise') return t.migrationRequise
+  // Seul refus « cabinet incomplet » de cette route : le lien demandé sans contact ni politique du cabinet.
+  if (code === 'cabinet_incomplet') return t.lienIncomplet
   return messageEchecQr(code)
 }
 

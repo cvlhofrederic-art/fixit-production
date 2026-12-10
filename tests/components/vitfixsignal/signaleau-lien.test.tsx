@@ -104,6 +104,12 @@ function telecharger() {
   fireEvent.click(lienPdf)
 }
 const actionsSuivi = () => envois('suivi').map((c) => c.action)
+type CauseNote = 'signatureRetiree' | 'signatureRetireeParVous' | 'signatureAnterieure'
+/** Note d'une signature reçue retirée ou non reprise : elle commence par sa cause (la suite dépend du rôle et du lien). */
+const debutNote = (cause: CauseNote) => (texte: string) => texte.startsWith(remplir(T.lien[cause], { partie: 'B' }))
+/** La même note, entière : la cause, puis comment faire signer de nouveau (relecture juridique de la tâche 16, I3). */
+const noteEntiere = (cause: CauseNote, suite: keyof typeof T.lien.signerDeNouveau) =>
+  `${remplir(T.lien[cause], { partie: 'B' })} ${remplir(T.lien.signerDeNouveau[suite], { cabinet: CABINET, echeance: dateHeureLienSignalEau(LIEN.expireLe) })}`
 const choixCabinet = remplir(T.lien.cabinet, { cabinet: CABINET })
 
 beforeEach(() => {
@@ -125,6 +131,41 @@ afterEach(() => {
   window.history.replaceState(null, '', '/')
 })
 
+// Relecture juridique de la tâche 16 (I8) : on peut écrire ce qu'on sait de l'autre partie, comme sur le papier ; chacun
+// signe lui-même. Le lien n'est cité que s'il existe ou peut être créé.
+describe('première étape de l’autre partie : ce que la personne peut en faire', () => {
+  const COMMUNES: ValeursSignalEau = { origin: 'communes', me: 'A', s_adr: ADRESSE, a_nom: 'Camille Exemple' }
+  it.each([
+    ['voisin, lien proposé', VOISIN, true, 'personne'],
+    ['voisin, lien éteint par le cabinet', VOISIN, false, 'personneSansLien'],
+    ['parties communes, lien proposé', COMMUNES, true, 'cabinet'],
+    ['parties communes, lien éteint par le cabinet', COMMUNES, false, 'cabinetSansLien'],
+  ] as const)('%s', (_cas, valeurs, lienActif, cle) => {
+    auRecap(valeurs, null, { lienActif })
+    const etapes = etapesSignalEau(valeurs)
+    const n = etapes.findIndex((e) => e.partie === 'B')
+    fireEvent.click(bouton(remplir(T.etapes.aller, { n: n + 1, titre: etapes[n].titre })))
+    expect(screen.getByText(remplir(T.etapes.autrePartie[cle], { cabinet: CABINET }))).toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/[{][a-z]+[}]/)
+  })
+
+  it('lien déjà en cours alors que le cabinet a éteint le lien depuis : il reste cité', () => {
+    reponses = { suivi: ok({ etat: 'en_attente' }) }
+    auRecap(VOISIN, LIEN_VOISIN, { lienActif: false })
+    allerA(ETAPES.findIndex((e) => e.partie === 'B'))
+    expect(screen.getByText(T.etapes.autrePartie.personne)).toBeInTheDocument()
+  })
+
+  it('textes : écrire ce qu’on sait, faire remplir, ou passer ; chacun signe lui-même', () => {
+    expect(T.etapes.autrePartie).toEqual({
+      personne: 'Cette partie concerne l’autre personne. Vous pouvez écrire ce que vous savez, la lui faire remplir sur ce téléphone ou par un lien, ou la passer. Dans tous les cas, c’est elle qui signe.',
+      personneSansLien: 'Cette partie concerne l’autre personne. Vous pouvez écrire ce que vous savez, la lui faire remplir sur ce téléphone, ou la passer. Dans tous les cas, c’est elle qui signe.',
+      cabinet: 'Cette partie concerne {cabinet}, qui gère l’immeuble. Vous pouvez écrire ce que vous savez, l’inviter à la remplir par un lien, ou la passer. Dans tous les cas, c’est {cabinet} qui signe.',
+      cabinetSansLien: 'Cette partie concerne {cabinet}, qui gère l’immeuble. Vous pouvez écrire ce que vous savez, ou la passer. Dans tous les cas, c’est {cabinet} qui signe.',
+    })
+  })
+})
+
 describe('lien de l’autre partie : création', () => {
   it('fuite chez le voisin : pas de choix du cabinet ; aucune requête avant « Créer le lien » ; prévenu que la reprise ne se fait que depuis ce téléphone', async () => {
     auRecap()
@@ -133,6 +174,8 @@ describe('lien de l’autre partie : création', () => {
     expect(screen.getByRole('radio', { name: T.lien.voisin })).toBeChecked()
     expect(screen.getByText(T.lien.appareil)).toBeInTheDocument()
     expect(screen.getByText(T.lien.unique)).toBeInTheDocument()
+    // Relecture juridique de la tâche 16 (I2) : avant de créer le lien, ce qui est gardé en ligne et la règle de retrait.
+    expect(screen.getByText(remplir(T.lien.partage.voisin, { cabinet: CABINET }))).toBeInTheDocument()
     await waitFor(() => expect(screen.getByRole('heading', { name: T.lien.ouvrir })).toHaveFocus())
     expect(reseau).not.toHaveBeenCalled()
   })
@@ -147,7 +190,10 @@ describe('lien de l’autre partie : création', () => {
     const adresse = `${window.location.origin}/cabinet-exemple/constat/#${JETON_LIEN}`
     const message = screen.getByLabelText(T.lien.messageLibelle) as HTMLTextAreaElement
     expect(message.value).toContain(adresse)
-    expect(message.value).toContain('Camille Exemple vous envoie le constat amiable du dégât des eaux du 08/12/2026 (12 rue Fictive)')
+    // Relecture juridique de la tâche 16 (I10) : une invitation, pas une demande ; rien n'est « envoyé » par ce message.
+    expect(message.value).toContain('Bonjour, Camille Exemple prépare un constat amiable pour le dégât des eaux du 08/12/2026 (12 rue Fictive) et vous propose d’en remplir votre partie. Vous pouvez la remplir et la signer sur votre téléphone')
+    expect(message.value).not.toMatch(/vous envoie le constat|Merci de/)
+    expect(screen.getByText(T.lien.envoiSous)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: T.lien.sms }).getAttribute('href')).toBe(`sms:?&body=${encodeURIComponent(message.value)}`)
     // Audit du lot 2, B1 : plus de wa.me (le message, donc le jeton du lien, partait dans une adresse d'un site tiers) ;
     // sans partage natif, l'appli s'ouvre par son propre schéma, sans passer par un site.
@@ -236,6 +282,12 @@ describe('lien de l’autre partie : création', () => {
     reponses = { liens: ok({ id: ID, jeton: null, suivi: SUIVI }, 201) }
     auRecap({ origin: 'communes', me: 'A', s_adr: ADRESSE, a_nom: 'Camille Exemple' })
     ouvrirLien()
+    fireEvent.click(screen.getByRole('radio', { name: choixCabinet }))
+    // Le cabinet invité ne « remplit pas sur son téléphone » : la phrase suit le choix.
+    expect(screen.getByText(remplir(T.lien.partage.syndic, { cabinet: CABINET }))).toBeInTheDocument()
+    expect(screen.queryByText(remplir(T.lien.partage.voisin, { cabinet: CABINET }))).toBeNull()
+    fireEvent.click(screen.getByRole('radio', { name: T.lien.voisin }))
+    expect(screen.getByText(remplir(T.lien.partage.voisin, { cabinet: CABINET }))).toBeInTheDocument()
     fireEvent.click(screen.getByRole('radio', { name: choixCabinet }))
     fireEvent.click(bouton(remplir(T.lien.inviter, { cabinet: CABINET })))
     expect(await screen.findByText(`Invitation envoyée par e-mail à ${CABINET}.`)).toBeInTheDocument()
@@ -489,9 +541,9 @@ describe('lien de l’autre partie : suivi et reprise', () => {
     await screen.findByText(remplir(T.lien.copiee, { partie: 'B' }))
     allerA(ETAPES.findIndex((e) => e.cle === 'b_identite'))
     fireEvent.change(screen.getByLabelText('Nom et prénom'), { target: { value: 'Dominique Exemple-Corrigé' } })
-    expect(screen.getByText(remplir(T.lien.signatureRetiree, { partie: 'B' }))).toBeInTheDocument()
+    expect(screen.getByText(debutNote('signatureRetiree'))).toBeInTheDocument()
     allerA(RECAP)
-    expect(screen.getByText(remplir(T.lien.signatureRetiree, { partie: 'B' }))).toBeInTheDocument()
+    expect(screen.getByText(debutNote('signatureRetiree'))).toBeInTheDocument()
     fireEvent.click(bouton(T.fin.creer))
     await screen.findByText(T.fin.pret)
     const [, signatures] = simul.remplir.mock.lastCall as [ValeursSignalEau, Record<string, string | null | undefined>]
@@ -513,7 +565,7 @@ describe('lien de l’autre partie : suivi et reprise', () => {
     await screen.findByText(remplir(T.lien.copiee, { partie: 'B' }))
     allerA(ETAPES.findIndex((e) => e.cle === cle))
     changer()
-    expect(screen.getByText(remplir(T.lien.signatureRetiree, { partie: 'B' }))).toBeInTheDocument()
+    expect(screen.getByText(debutNote('signatureRetiree'))).toBeInTheDocument()
     allerA(RECAP)
     fireEvent.click(bouton(T.fin.creer))
     await screen.findByText(T.fin.pret)
@@ -530,7 +582,7 @@ describe('lien de l’autre partie : suivi et reprise', () => {
     await screen.findByText(remplir(T.lien.copiee, { partie: 'B' }))
     allerA(ETAPES.findIndex((e) => e.cle === 'cause'))
     fireEvent.click(screen.getByLabelText('Chez B (chez le voisin)'))
-    expect(screen.queryByText(remplir(T.lien.signatureRetiree, { partie: 'B' }))).toBeNull()
+    expect(screen.queryByText(debutNote('signatureRetiree'))).toBeNull()
   })
 
   it('copie, puis « Fait à » rempli et « Le » changé (arbitrage 43 : ni l’un ni l’autre n’est montré à l’invité) : la signature importée reste ; la reprise part au téléchargement du PDF', async () => {
@@ -542,7 +594,7 @@ describe('lien de l’autre partie : suivi et reprise', () => {
     allerA(ETAPES.findIndex((e) => e.cle === 'sign'))
     fireEvent.change(screen.getByLabelText('Fait à'), { target: { value: 'Ville Exemple' } })
     fireEvent.change(screen.getByLabelText('Le'), { target: { value: '2026-12-10' } })
-    expect(screen.queryByText(remplir(T.lien.signatureRetiree, { partie: 'B' }))).toBeNull()
+    expect(screen.queryByText(debutNote('signatureRetiree'))).toBeNull()
     allerA(RECAP)
     expect(await screen.findByText(remplir(T.lien.copiee, { partie: 'B' }))).toBeInTheDocument()
     fireEvent.click(bouton(T.fin.creer))
@@ -561,11 +613,92 @@ describe('lien de l’autre partie : suivi et reprise', () => {
     )
     // Audit du lot 2, M1 : le lien se ferme au téléchargement, plus à la création du PDF ; les textes le disent.
     expect(T.lien.ferme).toBe('Le PDF téléchargé porte la partie {partie} et sa signature. Le lien est fermé : la réponse n’est plus gardée en ligne.')
-    expect(T.lien.signatureRetiree).toMatch(/^Une réponse du constat a changé après la signature de la partie \{partie\}/)
-    expect(T.lien.signatureAnterieure).toBe(
-      'La partie {partie} est dans votre constat, sans sa signature : elle a signé une version antérieure du constat, changée depuis la création du lien. Elle doit signer à nouveau, sur papier ou par un nouveau lien.',
+    expect(T.lien.signatureRetiree).toBe('Une réponse du constat a changé après la signature de la partie {partie} : sa signature est retirée du constat.')
+    expect(T.lien.signatureRetireeParVous).toBe('Vous avez retiré la signature reçue de la partie {partie}.')
+    expect(T.lien.signatureAnterieure).toBe('La partie {partie} est dans votre constat, sans sa signature : elle a signé une version antérieure du constat, changée depuis la création du lien.')
+  })
+
+  // Relecture juridique de la tâche 16 (I3, décision 56) : « par un nouveau lien » n'était pas toujours possible (lien en
+  // cours à annuler d'abord ; une seule invitation du cabinet par signalement), et la première réponse reste en ligne.
+  it('signature à refaire : comment, selon le rôle du lien et selon qu’il est encore en cours ; la première réponse reste en ligne jusqu’à l’annulation', () => {
+    expect(T.lien.signerDeNouveau).toEqual({
+      voisin: 'Pour qu’elle signe de nouveau, imprimez le constat, ou annulez ce lien puis créez-en un nouveau. Tant que le lien n’est pas annulé, sa première réponse reste gardée en ligne, jusqu’au {echeance}.',
+      syndic: 'Pour que {cabinet} signe de nouveau, imprimez le constat : une seule invitation par e-mail est possible pour un signalement. Annulez le lien pour effacer sa première réponse, gardée en ligne jusqu’au {echeance}.',
+      voisinSansLien: 'Pour qu’elle signe de nouveau, imprimez le constat, ou créez un nouveau lien depuis le récapitulatif.',
+      syndicSansLien: 'Pour que {cabinet} signe de nouveau, imprimez le constat : une seule invitation par e-mail est possible pour un signalement.',
+    })
+    expect(T.lien.annulerQuestionSignature).toBe('Annuler le lien ? La première réponse de la partie {partie}, gardée en ligne, sera effacée. Ce qu’elle a répondu reste dans votre constat.')
+    for (const t of [T.lien.signatureRetiree, T.lien.signatureRetireeParVous, T.lien.signatureAnterieure, ...Object.values(T.lien.signerDeNouveau)]) {
+      expect(t).not.toMatch(/par un nouveau lien/)
+    }
+  })
+
+  it('textes d’avant la création du lien (I2, I5, I8, I10) et de son annulation (m1)', () => {
+    expect(T.lien.partage.voisin).toBe(
+      'La personne invitée remplit sa partie sur son téléphone. Avant de signer, elle voit vos réponses, sans votre signature : sa signature vaut pour tout le constat. Ne changez plus vos réponses une fois le lien créé, sauf « Fait à » et « Le » : sinon sa signature ne sera pas reprise. Vos réponses sont gardées en ligne, pour le compte de {cabinet}, jusqu’à la fermeture ou l’annulation du lien, et au plus tard jusqu’à son expiration.',
     )
-    expect(T.lien.partage).toMatch(/Avant de signer, elle voit vos réponses/)
+    // Le cabinet invité reçoit un e-mail : il ne « remplit pas sur son téléphone », et c'est lui qui lit les réponses.
+    expect(T.lien.partage.syndic).toBe(
+      '{cabinet} reçoit l’invitation par e-mail. Avant de signer, il voit vos réponses, sans votre signature : sa signature vaut pour tout le constat. Ne changez plus vos réponses une fois l’invitation envoyée, sauf « Fait à » et « Le » : sinon sa signature ne sera pas reprise. Vos réponses sont gardées en ligne jusqu’à la fermeture ou l’annulation du lien, et au plus tard jusqu’à son expiration.',
+    )
+    expect(T.lien.unique).toBe('Le lien est unique, valable 30 jours, pour une seule personne. Il n’ouvre que ce constat. N’attendez pas sa réponse pour déclarer le sinistre à votre assureur.')
+    expect(T.lien.envoiSous).toBe('À l’autre personne, par le moyen de votre choix. Le message est déjà rédigé. Le lien est pour elle : ne remplissez pas et ne signez pas à sa place.')
+    expect(T.lien.message).toBe('Bonjour, {nom} prépare un constat amiable pour le dégât des eaux{date}{adresse} et vous propose d’en remplir votre partie. Vous pouvez la remplir et la signer sur votre téléphone, sans rien installer, avec ce lien valable jusqu’au {echeance} : {url}')
+    expect(T.lien.annulerQuestion).toBe('Annuler le lien ? La personne ne pourra plus l’ouvrir. Si elle a déjà répondu, sa réponse sera effacée.')
+  })
+
+  it('signature retirée, lien du voisin en cours : la note dit comment refaire signer ; la carte du lien propose d’elle-même de l’annuler, sans prendre le focus', async () => {
+    const reponse = { valeurs: { b_nom: 'Dominique Exemple' }, signature: SIGNATURE_B }
+    reponses = { suivi: [ok({ etat: 'repondu', reponse }), ok({ etat: 'repondu', reponse }), ok({ etat: 'annule' })] }
+    auRecap(VOISIN, LIEN_VOISIN)
+    fireEvent.click(await screen.findByRole('button', { name: remplir(T.lien.reprendre, { partie: 'B' }) }))
+    await screen.findByText(remplir(T.lien.copiee, { partie: 'B' }))
+    // Signature intacte : rien n'est proposé d'office.
+    expect(screen.queryByRole('group', { name: remplir(T.lien.annulerQuestionSignature, { partie: 'B' }) })).toBeNull()
+    allerA(ETAPES.findIndex((e) => e.cle === 'b_identite'))
+    fireEvent.change(screen.getByLabelText('Nom et prénom'), { target: { value: 'Dominique Exemple-Corrigé' } })
+    expect(screen.getByText(noteEntiere('signatureRetiree', 'voisin'))).toBeInTheDocument()
+    allerA(RECAP)
+    const question = screen.getByRole('group', { name: remplir(T.lien.annulerQuestionSignature, { partie: 'B' }) })
+    expect(question).not.toHaveFocus()
+    expect(screen.queryByRole('group', { name: T.lien.annulerQuestion })).toBeNull()
+    // Jamais d'annulation d'office : rien n'est parti tant que la personne n'a pas confirmé.
+    expect(actionsSuivi()).not.toContain('annuler')
+    fireEvent.click(within(question).getByRole('button', { name: T.lien.annulerConfirmer }))
+    expect(await screen.findByText(T.lien.annule)).toBeInTheDocument()
+    expect(actionsSuivi().at(-1)).toBe('annuler')
+    // Lien annulé : la note ne parle plus de l'annuler ni d'une réponse gardée en ligne.
+    expect(screen.getByText(noteEntiere('signatureRetiree', 'voisinSansLien'))).toBeInTheDocument()
+  })
+
+  it('signature retirée : « Garder le lien » referme la proposition, « Annuler le lien » la rouvre avec la même phrase', async () => {
+    const reponse = { valeurs: { b_nom: 'Dominique Exemple' }, signature: SIGNATURE_B }
+    reponses = { suivi: [ok({ etat: 'repondu', reponse }), ok({ etat: 'repondu', reponse })] }
+    auRecap(VOISIN, LIEN_VOISIN)
+    fireEvent.click(await screen.findByRole('button', { name: remplir(T.lien.reprendre, { partie: 'B' }) }))
+    await screen.findByText(remplir(T.lien.copiee, { partie: 'B' }))
+    allerA(ETAPES.findIndex((e) => e.cle === 'b_identite'))
+    fireEvent.change(screen.getByLabelText('Nom et prénom'), { target: { value: 'Dominique Exemple-Corrigé' } })
+    allerA(RECAP)
+    const nomQuestion = remplir(T.lien.annulerQuestionSignature, { partie: 'B' })
+    fireEvent.click(within(screen.getByRole('group', { name: nomQuestion })).getByRole('button', { name: T.lien.annulerGarder }))
+    expect(screen.queryByRole('group', { name: nomQuestion })).toBeNull()
+    await waitFor(() => expect(bouton(T.lien.annuler)).toHaveFocus())
+    fireEvent.click(bouton(T.lien.annuler))
+    expect(screen.getByRole('group', { name: nomQuestion })).toBeInTheDocument()
+    expect(actionsSuivi()).not.toContain('annuler')
+  })
+
+  it('cabinet invité, signature non reprise : imprimer (une seule invitation par signalement) ; la carte propose d’annuler le lien pour effacer sa réponse', async () => {
+    const reponse = { valeurs: { b_nom: 'Syndicat Exemple' }, signature: SIGNATURE_B }
+    reponses = { suivi: [ok({ etat: 'repondu', reponse }), ok({ etat: 'repondu', reponse })] }
+    // Lien sans empreinte (brouillon d'avant) : la signature n'est jamais importée.
+    auRecap({ ...VOISIN, origin: 'communes' }, { ...LIEN, role: 'syndic', jeton: null })
+    fireEvent.click(await screen.findByRole('button', { name: remplir(T.lien.reprendre, { partie: 'B' }) }))
+    const note = await screen.findByText(noteEntiere('signatureAnterieure', 'syndic'))
+    expect(note).toHaveTextContent('Pour que Cabinet Exemple signe de nouveau, imprimez le constat')
+    expect(screen.getByRole('group', { name: remplir(T.lien.annulerQuestionSignature, { partie: 'B' }) })).toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/\{[a-z]+\}/)
   })
 
   // Audit du lot 2, B4 : une signature qui n'est pas un vrai PNG aux dimensions de la zone n'arrive jamais à l'écran.
@@ -662,7 +795,7 @@ describe('lien de l’autre partie : réponse sur une version antérieure du con
       fireEvent.click(screen.getByLabelText('Chez A (chez moi)'))
     })
     await rouvrirEtReprendre()
-    const note = await screen.findByText(remplir(T.lien.signatureAnterieure, { partie: 'B' }))
+    const note = await screen.findByText(debutNote('signatureAnterieure'))
     await waitFor(() => expect(note).toHaveFocus())
     expect(screen.queryByText(remplir(T.lien.copiee, { partie: 'B' }))).toBeNull()
     expect(screen.queryByRole('button', { name: remplir(T.lien.reprendre, { partie: 'B' }) })).toBeNull()
@@ -681,7 +814,7 @@ describe('lien de l’autre partie : réponse sur une version antérieure du con
     await creerLien(COMMUN)
     await rouvrirEtReprendre()
     expect(await screen.findByText(remplir(T.lien.copiee, { partie: 'B' }))).toBeInTheDocument()
-    expect(screen.queryByText(remplir(T.lien.signatureAnterieure, { partie: 'B' }))).toBeNull()
+    expect(screen.queryByText(debutNote('signatureAnterieure'))).toBeNull()
     fireEvent.click(bouton(T.fin.creer))
     await screen.findByText(T.fin.pret)
     expect(signaturesDuPdf().B).toBe(SIGNATURE_B)
@@ -705,14 +838,14 @@ describe('lien de l’autre partie : réponse sur une version antérieure du con
     expect(lireBrouillonConstatDde(JETON)?.valeurs).toMatchObject({ sig_lieu: 'Ville Exemple', sig_date: '2026-12-10', c_rech_par: 'Réponse masquée ensuite' })
     await rouvrirEtReprendre()
     expect(await screen.findByText(remplir(T.lien.copiee, { partie: 'B' }))).toBeInTheDocument()
-    expect(screen.queryByText(remplir(T.lien.signatureAnterieure, { partie: 'B' }))).toBeNull()
+    expect(screen.queryByText(debutNote('signatureAnterieure'))).toBeNull()
   })
 
   it('brouillon d’avant l’empreinte (lien sans elle) : réponses copiées, signature non importée, une note le dit ; ni plantage ni reprise', async () => {
     reponses = { suivi: [ok({ etat: 'repondu', reponse: REPONSE }), ok({ etat: 'repondu', reponse: REPONSE })] }
     auRecap(VOISIN, LIEN)
     fireEvent.click(await screen.findByRole('button', { name: remplir(T.lien.reprendre, { partie: 'B' }) }))
-    expect(await screen.findByText(remplir(T.lien.signatureAnterieure, { partie: 'B' }))).toBeInTheDocument()
+    expect(await screen.findByText(debutNote('signatureAnterieure'))).toBeInTheDocument()
     expect(lireBrouillonConstatDde(JETON)?.valeurs).toMatchObject({ b_nom: 'Dominique Exemple' })
     fireEvent.click(bouton(T.fin.creer))
     await screen.findByText(T.fin.pret)
@@ -766,7 +899,7 @@ describe('signature reçue par le lien : lecture seule', () => {
     tracer('B')
     // La zone du résident, elle, se trace toujours ; elle ne retire rien.
     tracer('A')
-    expect(screen.queryByText(remplir(T.lien.signatureRetireeParVous, { partie: 'B' }))).toBeNull()
+    expect(screen.queryByText(debutNote('signatureRetireeParVous'))).toBeNull()
     allerA(RECAP)
     expect(await screen.findByText(remplir(T.lien.copiee, { partie: 'B' }))).toBeInTheDocument()
     fireEvent.click(bouton(T.fin.creer))
@@ -782,7 +915,7 @@ describe('signature reçue par le lien : lecture seule', () => {
   it('« Retirer la signature reçue », puis un nouveau tracé dans la zone : note affichée, aucun texte « avec sa signature », aucune reprise au téléchargement', async () => {
     await copierPuisSignatures()
     fireEvent.click(bouton(T.lien.retirerSignature))
-    expect(screen.getByText(remplir(T.lien.signatureRetireeParVous, { partie: 'B' }))).toBeInTheDocument()
+    expect(screen.getByText(debutNote('signatureRetireeParVous'))).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: T.lien.retirerSignature })).toBeNull()
     // La zone redevient une zone ordinaire : la personne peut signer sur ce téléphone.
     tracer('B')
@@ -799,7 +932,7 @@ describe('signature reçue par le lien : lecture seule', () => {
   })
 
   it('repère de la copie : « signée » seulement si la signature du constat est exactement celle reçue', () => {
-    const copie = { id: ID, partie: 'B' as const, signature: 'importee' as const, image: SIGNATURE_B }
+    const copie = { id: ID, role: 'voisin' as const, partie: 'B' as const, signature: 'importee' as const, image: SIGNATURE_B }
     expect(copiePourLien(copie, LIEN_VOISIN, { B: SIGNATURE_B })).toBe('signee')
     // Trait ajouté, ou « Effacer » puis nouveau tracé : une autre image, ou plus d'image.
     expect(copiePourLien(copie, LIEN_VOISIN, { B: TRACE })).toBe('retiree')
@@ -860,7 +993,7 @@ describe('demande de devis', () => {
 
   it('dommages déclarés : formulaire pré-rempli et modifiable ; envoyé à Vitfix, sans rien de l’autre partie ; confirmation', async () => {
     reponses = { devis: ok({ ok: true }, 201) }
-    auRecap({ ...VOISIN, a_dom: 'oui', a_dom_nat: 'Plafond taché', a_meme: true, s_cp: '75000', s_ville: 'Paris', a_ass: 'Assureur Fictif', b_nom: 'Dominique Exemple', b_tel: '0611111111' })
+    auRecap({ ...VOISIN, a_dom: 'oui', a_dom_nat: 'Plafond taché', a_meme: true, s_cp: '75000', s_ville: 'Paris', a_ass: 'Assureur Fictif', a_contrat: 'C-123', b_nom: 'Dominique Exemple', b_tel: '0611111111' })
     fireEvent.click(bouton(T.devis.ouvrir))
     expect(screen.getByText(remplir(T.devis.destinataire, { cabinet: CABINET }))).toBeInTheDocument()
     expect(screen.getByLabelText(T.devis.champs.nom)).toHaveValue('Camille Exemple')
@@ -868,6 +1001,11 @@ describe('demande de devis', () => {
     expect(screen.getByLabelText(T.devis.champs.adresse)).toHaveValue('12 rue Fictive, 75000 Paris')
     expect(screen.getByLabelText(T.devis.champs.dommages)).toHaveValue('Plafond taché')
     expect(screen.getByLabelText(T.devis.champs.assureur)).toHaveValue('Assureur Fictif')
+    // Relecture juridique de la tâche 16 (décision 59) : le n° de contrat ne sert pas à chiffrer une réparation ; ni
+    // demandé, ni repris de la partie du résident, ni envoyé.
+    expect(Object.keys(T.devis.champs)).toEqual(['nom', 'telephone', 'email', 'adresse', 'dommages', 'assureur'])
+    expect(screen.queryByLabelText(/contrat/i)).toBeNull()
+    expect(screen.queryByDisplayValue('C-123')).toBeNull()
     fireEvent.change(screen.getByLabelText(T.devis.champs.dommages), { target: { value: 'Plafond taché, parquet gonflé' } })
     fireEvent.click(bouton(T.devis.envoyer))
     const envoyee = await screen.findByText(T.devis.envoyee)
@@ -878,6 +1016,7 @@ describe('demande de devis', () => {
       dommages: 'Plafond taché, parquet gonflé', assureur: 'Assureur Fictif',
     })
     expect(JSON.stringify(corps)).not.toContain('Dominique')
+    expect(JSON.stringify(corps)).not.toContain('C-123')
     expect(Object.keys(corps).some((cle) => cle.startsWith('b_'))).toBe(false)
   })
 

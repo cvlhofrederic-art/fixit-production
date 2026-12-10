@@ -197,7 +197,10 @@ describe('couleurs de l’outil et lien d’invitation (plan du 09/12/2026, tâc
 
   it('libellés et phrase repris du plan ; phrase du lien sans « syndic » (relecture juridique du 07/12/2026)', () => {
     expect(t.lien).toBe('Lien pour faire remplir l’autre partie')
-    expect(t.lienAide).toBe('Les réponses de l’autre partie (un voisin, ou le cabinet lui-même pour les parties communes) sont gardées par le service du cabinet jusqu’à leur reprise, 31 jours au plus. À inscrire au registre des traitements avant de l’activer.')
+    // Relecture juridique de la tâche 16 (I7) : ce texte sert de base à l'inscription au registre ; il dit tout ce qui
+    // est gardé (les réponses du résident aussi) et quand c'est effacé (téléchargement du constat signé, annulation,
+    // sinon purge qui suit l'expiration).
+    expect(t.lienAide).toBe('Avec le lien, le service garde en ligne les réponses du résident que l’autre partie peut lire, puis les réponses et la signature de l’autre partie (un voisin, ou le cabinet lui-même pour les parties communes). Tout est effacé quand le résident télécharge le constat signé par l’autre partie ou annule le lien, et au plus tard à l’expiration du lien (30 jours), lors de la purge quotidienne qui suit. Le lien demande l’adresse de contact et la politique de confidentialité du cabinet : la page de la personne invitée les affiche. À inscrire au registre des traitements, avec le contrat de sous-traitance, avant de l’activer.')
     expect(t.couleursDefaut).toBe('Couleurs par défaut')
     // Avec le lien, les réponses de l'autre partie passent par le service du cabinet : l'introduction le dit.
     // Décision du 10/12/2026 : la demande de devis, elle, part à Vitfix ; l'introduction ne dit plus « ni à Vitfix ».
@@ -323,6 +326,16 @@ describe('couleurs de l’outil et lien d’invitation (plan du 09/12/2026, tâc
     enregistrer()
     expect(await screen.findByText(t.rien)).toBeInTheDocument()
     expect(ecritures()).toEqual([])
+  })
+
+  it('lien demandé sans contact ni politique du cabinet (409 cabinet_incomplet) : message dédié, qui dit où les renseigner', async () => {
+    simulerFetch((a) => (a.methode === 'GET' ? json({ reglage: INACTIF, langue: 'fr' }) : json({ error: 'cabinet_incomplet', manque: ['contact', 'politique'] }, 409)))
+    rendre()
+    await pret()
+    fireEvent.click(caseLien())
+    enregistrer()
+    expect(await screen.findByRole('alert')).toHaveTextContent(t.lienIncomplet)
+    expect(t.lienIncomplet).toBe('Le lien ne peut pas être activé : le cabinet n’a pas d’adresse de contact ou de politique de confidentialité. Renseignez-les dans « Diffusion d’informations », puis réessayez.')
   })
 
   it('migration du 09/12 absente (409 migration_requise) : message dédié, saisie gardée', async () => {

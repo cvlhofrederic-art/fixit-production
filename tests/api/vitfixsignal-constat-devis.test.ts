@@ -82,6 +82,10 @@ const EMAIL = 'resident@exemple.test'
 const ADRESSE = '12 rue Fictive, 75000 Paris'
 const DOMMAGES = 'Plafond de la cuisine taché.'
 const ASSUREUR = 'Assurance Exemple'
+/**
+ * N° de contrat : retiré de la demande de devis (relecture juridique de la tâche 16, décision 59 : il ne sert pas à
+ * chiffrer une réparation). Une page restée ouverte peut encore l'envoyer : il est écarté, jamais transmis.
+ */
 const CONTRAT = 'CT-0042'
 /** Données du résident : jamais au journal. */
 const DONNEES_RESIDENT = [NOM, TEL, EMAIL, ADRESSE, '12 rue Fictive', DOMMAGES, ASSUREUR, CONTRAT]
@@ -176,7 +180,9 @@ describe('POST /api/vitfixsignal/constat/devis : envoi', () => {
     expect(message.subject).toBe('Demande de devis – dégât des eaux – Paris')
     expect(message.tags).toEqual([{ name: 'type', value: 'vitfixsignal-constat-devis' }])
     expect('attachments' in message).toBe(false)
-    for (const valeur of [NOM, TEL, EMAIL, ADRESSE, DOMMAGES, ASSUREUR, CONTRAT, 'signalement n° 5F000000']) expect(message.html).toContain(valeur)
+    for (const valeur of [NOM, TEL, EMAIL, ADRESSE, DOMMAGES, ASSUREUR, 'signalement n° 5F000000']) expect(message.html).toContain(valeur)
+    // Le n° de contrat, envoyé ici comme par une page d'avant, n'atteint pas l'e-mail.
+    for (const valeur of [CONTRAT, 'N° de contrat', 'contrat']) expect(message.html).not.toContain(valeur)
     // Ni la preuve, ni le cabinet, ni la copropriété.
     for (const valeur of [preuve, preuve.split('.')[3], 'Cabinet Exemple', 'Résidence Test', JETON_QR]) {
       expect(message.subject).not.toContain(valeur)
@@ -198,7 +204,7 @@ describe('POST /api/vitfixsignal/constat/devis : envoi', () => {
   })
 
   it('champs facultatifs vides ou absents : envoyé, sans adresse de réponse ni ligne vide', async () => {
-    const res = await demander(corps({ email: '', assureur: '  ', contrat: undefined }))
+    const res = await demander(corps({ email: '', assureur: '  ' }))
     expect(res.status).toBe(201)
     const [message] = messagesEnvoyesQr()
     expect('replyTo' in message).toBe(false)
@@ -209,9 +215,22 @@ describe('POST /api/vitfixsignal/constat/devis : envoi', () => {
   it('bornes du formulaire atteintes, sans les dépasser → 201', async () => {
     const res = await demander(corps({
       nom: 'n'.repeat(120), telephone: '0'.repeat(30), adresse: 'a'.repeat(300), dommages: 'd'.repeat(1000),
-      assureur: 'a'.repeat(120), contrat: 'c'.repeat(60),
+      assureur: 'a'.repeat(120),
     }))
     expect(res.status).toBe(201)
+  })
+
+  it.each([
+    ['de 61 caractères', 'c'.repeat(61)],
+    ['sur deux lignes', 'CT\n0042'],
+    ['d’un type inattendu', 42],
+  ])('n° de contrat %s : champ hors du formulaire, écarté sans refuser la demande → 201, absent de l’e-mail', async (_cas, contrat) => {
+    const res = await demander(corps({ contrat }))
+    expect(res.status).toBe(201)
+    const [message] = messagesEnvoyesQr()
+    expect(message.html).not.toContain('contrat')
+    expect(message.html).not.toContain('cccc')
+    expect(message.html).not.toContain('0042')
   })
 
   it('le lien d’invitation éteint au cabinet n’empêche pas la demande (aucun réglage du cabinet pour le devis)', async () => {
@@ -356,8 +375,6 @@ describe('POST …/constat/devis : refus', () => {
     ['dommages de 1 001 caractères', { dommages: 'd'.repeat(1001) }],
     ['caractère de contrôle dans les dommages', { dommages: 'Fuite\u0007' }],
     ['assureur de 121 caractères', { assureur: 'a'.repeat(121) }],
-    ['contrat de 61 caractères', { contrat: 'c'.repeat(61) }],
-    ['contrat sur deux lignes', { contrat: 'CT\n0042' }],
     ['preuve absente', { preuve: undefined }],
     ['champ d’un type inattendu', { nom: 42 }],
   ])('%s → 400 invalide, rien lu ni envoyé', async (_cas, sur) => {
@@ -465,7 +482,7 @@ describe('POST …/constat/devis : saisie, preuve et cache (vague de correction 
     expect(message.subject).toBe('Demande de devis – dégât des eaux – Paris')
     expect(message.subject).not.toMatch(INVISIBLE)
     expect(message.html).not.toMatch(INVISIBLE)
-    for (const valeur of [NOM, TEL, '12 rue Fictive, 75000 Paris', DOMMAGES, ASSUREUR, CONTRAT]) expect(message.html).toContain(valeur)
+    for (const valeur of [NOM, TEL, '12 rue Fictive, 75000 Paris', DOMMAGES, ASSUREUR]) expect(message.html).toContain(valeur)
   })
 
   it.each([
@@ -482,7 +499,7 @@ describe('POST …/constat/devis : saisie, preuve et cache (vague de correction 
   })
 
   it('champ facultatif fait de ces seuls caractères : absent, la demande part', async () => {
-    const res = await demander(corps({ assureur: '\u200b', contrat: ' \u202e ' }))
+    const res = await demander(corps({ assureur: '\u200b' }))
     expect(res.status).toBe(201)
     const [message] = messagesEnvoyesQr()
     expect(message.html).not.toContain('Assureur')

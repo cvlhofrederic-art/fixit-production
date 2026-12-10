@@ -21,7 +21,6 @@ export const DEVIS_EMAIL_MAX = 254
 export const DEVIS_ADRESSE_MAX = 300
 export const DEVIS_DOMMAGES_MAX = 1000
 export const DEVIS_ASSUREUR_MAX = 120
-export const DEVIS_CONTRAT_MAX = 60
 
 /**
  * Adresse e-mail du résident (schéma Zod `email` : ni espace ni saut de ligne). Seule une adresse qu'il accepte devient
@@ -39,7 +38,11 @@ const absentSiVide = (valeur: unknown): unknown => {
 }
 const facultatif = <T extends z.ZodType>(schema: T) => z.preprocess(absentSiVide, schema.optional())
 
-/** Demande de devis (POST /api/vitfixsignal/constat/devis). */
+/**
+ * Demande de devis (POST /api/vitfixsignal/constat/devis). Sans n° de contrat depuis la relecture juridique de la tâche
+ * 16 (décision 59, minimisation) : il ne sert pas à chiffrer une réparation. Envoyé par une page d'avant, il est écarté
+ * comme tout champ hors du schéma.
+ */
 export const demandeDevisSchema = z.object({
   preuve: z.string().max(PREUVE_LONGUEUR_MAX),
   nom: texteUneLigneQr(DEVIS_NOM_MAX),
@@ -48,6 +51,5 @@ export const demandeDevisSchema = z.object({
   adresse: plusieursLignes(DEVIS_ADRESSE_MAX),
   dommages: plusieursLignes(DEVIS_DOMMAGES_MAX),
   assureur: facultatif(texteUneLigneQr(DEVIS_ASSUREUR_MAX)),
-  contrat: facultatif(texteUneLigneQr(DEVIS_CONTRAT_MAX)),
 })
 export type DemandeDevisQr = z.infer<typeof demandeDevisSchema>

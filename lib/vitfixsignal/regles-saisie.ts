@@ -29,3 +29,15 @@ export const UNE_LIGNE_SANS_CONTROLE_QR = /^[^\u0000-\u001f\u007f-\u009f\u2028\u
 
 /** Texte sur plusieurs lignes : sauts de ligne et tabulations permis, aucun autre caractère de contrôle. */
 export const plusieursLignesSansControleQr = (texte: string): boolean => UNE_LIGNE_SANS_CONTROLE_QR.test(texte.replace(/[\t\n\r]/g, ' '))
+
+// ── Coordonnées d'un cabinet montrées au public (relecture juridique de la tâche 16, 10/12/2026) ──────────────────
+// Réglages de diffusion du cabinet (signalements_qr_cabinets), relus avant tout affichage : pages de désinscription,
+// et information due à la personne invitée par un lien du constat (RGPD, art. 13). Une seule copie de ces règles.
+
+/** Politique recopiée dans un href : https et alphabet sûr seulement (même langage que le CHECK de la base). */
+const FORMAT_POLITIQUE = /^https:\/\/[A-Za-z0-9._~:/?#@!$&()*+,;=%-]{4,500}$/
+export const politiqueSureQr = (url: string | null | undefined): string | null => (url && FORMAT_POLITIQUE.test(url) ? url : null)
+
+/** Contact du cabinet affiché : même langage que le CHECK signalements_qr_cabinets_diffusion_contact_format. */
+const FORMAT_CONTACT = /^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/
+export const contactSurQr = (email: string | null | undefined): string | null => (email && FORMAT_CONTACT.test(email) ? email : null)

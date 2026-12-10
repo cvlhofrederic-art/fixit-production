@@ -160,6 +160,7 @@ describe('page de l’invité (tâche 14)', () => {
   const LU = {
     partie: 'B', role: 'voisin', createurNom: 'Camille Exemple', instantane: INSTANTANE, expireLe: '2027-01-08T10:00:00.000Z',
     habillage: { couleurPrincipale: '#1565c0', couleurAccent: null }, cabinetNom: 'Cabinet Exemple', logo: false,
+    contact: 'contact@cabinet-exemple.test', politiqueUrl: 'https://cabinet-exemple.test/confidentialite',
   }
 
   it('lecture : le jeton et l’identifiant du chemin dans le corps, jamais dans l’adresse ; ce que l’écran affiche, rien d’autre', async () => {
@@ -177,6 +178,14 @@ describe('page de l’invité (tâche 14)', () => {
     [410, { error: 'utilise' }, 'utilise'],
   ])('lecture, réponse %i %j : code %s', async (status, corps, code) => {
     expect(await lireLienConstat(JETON, CABINET, reponseDe(corps, status))).toEqual({ ok: false, code })
+  })
+
+  // Relecture juridique de la tâche 16 (B1) : contact et politique du cabinet, jamais une valeur hors de leur forme
+  // (la politique devient l'adresse d'un lien de la page).
+  it('contact ou politique absents ou hors forme : null, le lien reste lisible', async () => {
+    for (const [contact, politiqueUrl] of [[null, null], [undefined, undefined], [3, {}], ['Contact <c@cabinet-exemple.test>', 'javascript:alert(1)'], ['c@cabinet-exemple.test\n', 'http://cabinet-exemple.test/']]) {
+      expect(await lireLienConstat(JETON, CABINET, reponseDe({ ...LU, contact, politiqueUrl }))).toEqual({ ok: true, lien: { ...LU, contact: null, politiqueUrl: null } })
+    }
   })
 
   it('lecture d’une autre forme : serveur', async () => {

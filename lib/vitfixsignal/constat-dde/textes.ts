@@ -33,7 +33,9 @@ export const TEXTES_CONSTAT_DDE = {
   /** Carte de la page du QR code quand un constat est resté en cours sur l'appareil. */
   reprise: {
     titre: 'Un constat amiable est en cours sur ce téléphone',
-    texte: 'Vos réponses sont enregistrées sur ce téléphone seulement. Elles sont gardées {jours} jours au plus après votre dernière modification ; passé ce délai, elles sont effacées dès que vous rouvrez une page de signalement. Votre navigateur peut aussi les effacer plus tôt.',
+    // Relecture juridique de la tâche 16 (I1) : « sur ce téléphone seulement » était faux avec un lien en cours (les
+    // réponses que l'autre partie peut lire sont alors aussi gardées en ligne).
+    texte: 'Vos réponses sont enregistrées sur ce téléphone. Elles sont gardées {jours} jours au plus après votre dernière modification ; passé ce délai, elles sont effacées dès que vous rouvrez une page de signalement. Votre navigateur peut aussi les effacer plus tôt. Si vous avez créé un lien pour l’autre partie, celles qu’elle peut lire sont aussi gardées en ligne jusqu’à la fermeture ou l’annulation du lien, et au plus tard jusqu’à son expiration.',
     reprendre: 'Reprendre le constat',
     effacer: 'Effacer mes réponses',
   },
@@ -42,9 +44,11 @@ export const TEXTES_CONSTAT_DDE = {
    * effacement du constat, depuis l'outil comme depuis la carte de reprise de la page.
    */
   lienEnCours: {
-    effacement: 'Le lien envoyé pour l’autre partie sera aussi annulé.',
+    // Relecture juridique de la tâche 16 (m2) : l'annulation efface ce qui est gardé en ligne ; après un échec, tout y
+    // reste jusqu'à l'échéance (la clé de suivi est perdue avec les réponses).
+    effacement: 'Le lien envoyé pour l’autre partie sera aussi annulé, et les réponses gardées en ligne effacées.',
     annulation: 'Annulation du lien en cours…',
-    annulationEchouee: 'Vos réponses sont effacées de ce téléphone, mais le lien n’a pas pu être annulé : il reste utilisable jusqu’au {echeance}.',
+    annulationEchouee: 'Vos réponses sont effacées de ce téléphone, mais le lien n’a pas pu être annulé : il reste utilisable, et les réponses envoyées avec lui restent gardées en ligne, jusqu’au {echeance}.',
   },
   /** Page d'aide, avant les questions. */
   aide: {
@@ -184,7 +188,12 @@ export const TEXTES_CONSTAT_DDE = {
     apercuTitre: 'Dégât des eaux : que faire ?',
     apercuBouton: 'Suivant',
     lien: 'Lien pour faire remplir l’autre partie',
-    lienAide: 'Les réponses de l’autre partie (un voisin, ou le cabinet lui-même pour les parties communes) sont gardées par le service du cabinet jusqu’à leur reprise, 31 jours au plus. À inscrire au registre des traitements avant de l’activer.',
+    // Relecture juridique de la tâche 16 (I7) : base de l'inscription au registre. Tout ce qui est gardé en ligne (les
+    // réponses du résident montrées à l'invité aussi) et quand c'est effacé : la reprise part au téléchargement du
+    // constat signé (audit de sécurité du lot 2, M1), l'annulation efface aussi, sinon la purge suit l'expiration.
+    lienAide: 'Avec le lien, le service garde en ligne les réponses du résident que l’autre partie peut lire, puis les réponses et la signature de l’autre partie (un voisin, ou le cabinet lui-même pour les parties communes). Tout est effacé quand le résident télécharge le constat signé par l’autre partie ou annule le lien, et au plus tard à l’expiration du lien (30 jours), lors de la purge quotidienne qui suit. Le lien demande l’adresse de contact et la politique de confidentialité du cabinet : la page de la personne invitée les affiche. À inscrire au registre des traitements, avec le contrat de sous-traitance, avant de l’activer.',
+    /** 409 cabinet_incomplet : lien demandé sans adresse de contact ou sans politique (fenêtre « Diffusion d’informations »). */
+    lienIncomplet: 'Le lien ne peut pas être activé : le cabinet n’a pas d’adresse de contact ou de politique de confidentialité. Renseignez-les dans « Diffusion d’informations », puis réessayez.',
     migrationRequise: 'Les couleurs et le lien ne sont pas encore disponibles : la base de données n’a pas reçu sa mise à jour. Remettez les couleurs par défaut et décochez le lien pour enregistrer le reste.',
   },
 } as const
