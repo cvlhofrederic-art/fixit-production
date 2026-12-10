@@ -325,6 +325,16 @@ describe('chemin public d’un cabinet client', () => {
     expect(appelsGetUser).toBe(0)
   })
 
+  // Audit du lot 2, décision 55 : le script de la page de l'invité lit le jeton du fragment ; aucun intermédiaire ne doit
+  // réécrire cette page. L'en-tête du middleware prime sur celui de next.config.ts (OpenNext) : il le porte donc aussi.
+  it.each(['/cabinet-exemple/constat/', '/cabinet-exemple/constat'])('%s (partie invitée d’un constat) : cache privé, et « no-transform »', async (chemin) => {
+    expect((await document(chemin)).cache).toBe('private, no-cache, no-store, max-age=0, must-revalidate, no-transform')
+  })
+
+  it.each(['/cabinet-exemple/desinscription/', '/cabinet-exemple/invitation/', `/cabinet-exemple/signalement/${JETON}/`])('%s : cache privé du site, inchangé', async (chemin) => {
+    expect((await document(chemin)).cache).toBe('private, no-cache, no-store, max-age=0, must-revalidate')
+  })
+
   it('même avec une session ouverte : aucun appel à Supabase (aucun rôle ne change rien)', async () => {
     connecte({ role: 'super_admin' })
     expect((await document(`/cabinet-exemple/signalement/${JETON}/`)).statut).toBe(200)

@@ -534,8 +534,11 @@ async function retirerSiLimiteDepassee(preuve: { signalementId: string; copropri
 
 /**
  * Crée le lien qui invite l'autre partie (`entree.partie`) à remplir et signer sa partie du constat. Dans cet ordre :
- * preuve (signature, expiration) ; rôle permis par l'origine de la fuite ; taille de l'instantané gardé (réponses du
- * résident sans celles de la partie invitée, ni signature ni photo), mesurée comme la base ; syndic, en production
+ * preuve (signature, expiration) ; rôle permis par l'origine de la fuite ; taille de l'instantané gardé, mesurée comme
+ * la base : il est réduit ici, quoi qu'ait envoyé le navigateur, à ce que l'invité verra avant de signer, plus l'origine
+ * et la partie du résident (instantanePourLien, la fonction du navigateur ; audit de sécurité du lot 2, M3) : ni réponse
+ * de la partie invitée, ni réponse dont la question n'est pas affichée, ni « Fait à », ni « Le », ni signature, ni
+ * photo ; le schéma du corps a déjà refusé toute adresse web (B5) ; syndic, en production
  * sans stockage partagé des débits : 503 indisponible, rien lu en base ; signalement existant de
  * la copropriété de la preuve ; constat et lien actifs au cabinet ; syndic : ses adresses (aucune → 409, rien
  * d'écrit) ; au plus trois liens par signalement, trente par copropriété sur 24 heures et, pour le syndic, cinq
@@ -771,8 +774,9 @@ async function lienValableDuCabinetQr(
 
 /**
  * Lien ouvert par l'invité (POST …/constat/liens/lire, jeton et identifiant du chemin de sa page dans le corps) : ce que
- * son écran affiche, rien d'autre — aucun identifiant interne, instantané relu sans clé de la partie invitée ni
- * signature (instantanePourLien). Lien expiré, annulé ou déjà répondu : son statut seul. Introuvable : jeton ou
+ * son écran affiche, rien d'autre — aucun identifiant interne, instantané réduit de nouveau à ce que l'invité voit
+ * (instantanePourLien : une ligne écrite avant la réduction faite à la création n'en rend pas davantage). Lien expiré,
+ * annulé ou déjà répondu : son statut seul. Introuvable : jeton ou
  * identifiant hors forme (sans requête), jeton inconnu, lien d'un autre cabinet, ou cabinet qui ne propose plus le lien
  * (lienValableDuCabinetQr). Lectures : la ligne du lien (par l'empreinte) et le cabinet (par l'identifiant), la
  * copropriété, puis, si le cabinet a accordé son logo pour la page du constat, les métadonnées du logo. Ne lève pas sur

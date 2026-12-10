@@ -7,13 +7,17 @@
 //   - choix de la personne invitée (partie partieAutre) : le voisin, ou « {cabinet}, qui gère l'immeuble » seulement
 //     quand la fuite vient des parties communes (rôle « syndic » de la route) ; avant la création, le résident est
 //     prévenu que la réponse ne se reprend que depuis ce téléphone et ce navigateur ;
-//   - création (api-liens.ts) : voisin → écran d'envoi (message rédigé, SMS, WhatsApp, e-mail, copie, partage) ;
+//   - création (api-liens.ts) : voisin → écran d'envoi (message rédigé, SMS, WhatsApp, e-mail, copie, partage) ; le
+//     message porte le jeton du lien : il ne part jamais dans l'adresse d'un site tiers (audit du lot 2, B1 : plus de
+//     wa.me ; « WhatsApp » passe par le partage du téléphone, sinon par le schéma de l'appli) ;
 //     cabinet → « Invitation envoyée par e-mail à {cabinet}. » ; le lien est gardé avec le constat (stockage.ts) ;
 //   - suivi : lecture au plus toutes les 15 secondes (la route en admet 60 par 10 minutes), seulement quand l'écran est
 //     affiché et la page visible, jamais en même temps qu'un autre envoi ; échéance affichée ;
 //   - « Reprendre la partie {partie} » : lecture (« lire »), puis les réponses de cette partie et sa signature passent
-//     dans le constat (onReponse) ; la reprise, qui efface la réponse du serveur, n'est envoyée qu'APRÈS la création
-//     d'un PDF signé (pdfSignes) qui les porte. Bouton désactivé pendant la création d'un PDF (correction du tour 1).
+//     dans le constat (onReponse) ; la reprise, qui efface la réponse du serveur, n'est envoyée qu'au téléchargement
+//     d'un PDF signé (pdfEnregistres) qui les porte, jamais à sa seule création (audit de sécurité du lot 2, M1), et
+//     seulement si la signature du constat est encore exactement celle reçue (M2, repère « signee » de l'outil).
+//     Bouton désactivé pendant la création d'un PDF (correction du tour 1).
 //     Le repère de la copie (copie) est gardé par l'outil, en mémoire : revenu au récapitulatif après « Modifier »,
 //     l'écran dit la copie faite, ne relit plus le suivi et ne repropose pas la réponse (elle écraserait les
 //     corrections). Signature retirée par l'outil (réponse vue ou donnée par l'invité changée après la copie), ou non
@@ -33,11 +37,13 @@ import {
   adresseLienConstat, creerLienConstat, echeanceLienConstat, suivreLienConstat, type CodeLienConstatQr, type EtatSuiviLienConstatQr,
 } from '@/lib/vitfixsignal/constat-dde/api-liens'
 import {
-  TAILLE_MAX_INSTANTANE, creationLienSchema, empreintePourLien, instantanePourLien, reponseSignatureOuPhoto, roleLienAutorise,
-  tailleJsonEnBaseQr, type RoleLienConstatQr,
+  REFUS_ADRESSE_WEB, TAILLE_MAX_INSTANTANE, creationLienSchema, empreintePourLien, instantanePourLien, reponseSignatureOuPhoto,
+  roleLienAutorise, tailleJsonEnBaseQr, type RoleLienConstatQr,
 } from '@/lib/vitfixsignal/constat-dde/liens'
 import type { LienBrouillonConstatDde } from '@/lib/vitfixsignal/constat-dde/stockage'
-import { partieAutre, partieResident, type PartieSignalEau, type ValeursSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
+import {
+  etapesSignalEau, partieAutre, partieResident, questionSignalEau, type PartieSignalEau, type ValeursSignalEau,
+} from '@/lib/vitfixsignal/signaleau/modele'
 import { TEXTES_SIGNALEAU as T } from '@/lib/vitfixsignal/signaleau/textes'
 
 /** Intervalle des lectures automatiques du suivi (au moins 10 secondes, arbitrage 34). */
@@ -65,6 +71,8 @@ const nomResident = (v: ValeursSignalEau): string => texte(v, `${partieResident(
 type Fin = 'ferme' | 'annule' | 'expire' | 'introuvable' | 'repris'
 type Occupation = 'creation' | 'suivi' | 'lecture' | 'reprise' | 'annulation'
 type Cible = 'ouvrir' | 'choix' | 'envoi' | 'suivi' | 'fin' | 'question' | 'annuler' | 'confirmation' | 'copiee'
+/** Échec affiché : un code de route, ou les réponses qui portent une adresse web (nommées, jamais par leur identifiant). */
+type ErreurLien = CodeLienConstatQr | { adresseWeb: string }
 /**
  * Réponse de l'invité copiée dans le constat (repère gardé par l'outil) : avec sa signature, signature retirée (réponse
  * vue ou donnée changée ensuite), ou non importée (signée sur une version antérieure du constat) ; null : aucune copie
@@ -85,8 +93,8 @@ export interface PropsLienSignalEauQr {
   onLien: (lien: LienBrouillonConstatDde | null) => void
   /** Réponse de l'invité : les réponses de sa partie seulement, et sa signature. */
   onReponse: (partie: PartieSignalEau, valeurs: ValeursSignalEau, signature: string) => void
-  /** Nombre de PDF signés créés depuis l'ouverture de cet écran (une création lancée avant la copie ne compte pas). */
-  pdfSignes: number
+  /** Nombre de téléchargements d'un PDF signé depuis l'ouverture de cet écran (un PDF seulement créé ne compte pas). */
+  pdfEnregistres: number
   /** Un PDF est en cours de création : « Reprendre » attend. */
   pdfEnCours: boolean
   /** Copie de la réponse de ce lien, gardée par l'outil d'un affichage à l'autre. */
@@ -96,7 +104,7 @@ export interface PropsLienSignalEauQr {
 }
 
 export default function LienSignalEauQr({
-  valeurs, cabinetNom, preuve, lienActif, lien, onLien, onReponse, pdfSignes, pdfEnCours, copie: copieReponse, dernierSuivi,
+  valeurs, cabinetNom, preuve, lienActif, lien, onLien, onReponse, pdfEnregistres, pdfEnCours, copie: copieReponse, dernierSuivi,
 }: Readonly<PropsLienSignalEauQr>) {
   const idBase = useId()
   const jetons = { cabinet: cabinetNom }
@@ -105,8 +113,8 @@ export default function LienSignalEauQr({
   const [vue, setVue] = useState<'repos' | 'choix' | 'envoi'>('repos')
   const [role, setRole] = useState<RoleLienConstatQr>('voisin')
   const [occupe, setOccupe] = useState<Occupation | null>(null)
-  const occupeRef = useRef(false)
-  const [erreur, setErreur] = useState<CodeLienConstatQr | null>(null)
+  const occupeRef = useRef<Occupation | null>(null)
+  const [erreur, setErreur] = useState<ErreurLien | null>(null)
   const [etat, setEtat] = useState<EtatSuiviLienConstatQr | null>(null)
   const [fin, setFin] = useState<Fin | null>(null)
   const [confirmation, setConfirmation] = useState(false)
@@ -115,8 +123,8 @@ export default function LienSignalEauQr({
   const [copie, setCopie] = useState<'repos' | 'ok' | 'copie_echec' | 'partage_echec'>('repos')
   const [tours, setTours] = useState(0)
   const [visible, setVisible] = useState(() => document.visibilityState !== 'hidden')
-  // Nombre de PDF signés au dernier affichage : un nombre plus grand = un PDF signé vient d'être créé.
-  const dernierPdf = useRef(pdfSignes)
+  // Nombre de téléchargements au dernier affichage : un nombre plus grand = un PDF signé vient d'être téléchargé.
+  const dernierPdf = useRef(pdfEnregistres)
   const aFocaliser = useRef<Cible | null>(null)
   /** Identifiant d'un élément qui peut recevoir le focus. */
   const cible = (nom: Cible) => `${idBase}-${nom}`
@@ -140,14 +148,14 @@ export default function LienSignalEauQr({
 
   /** Un envoi à la fois ; null si un autre est en cours. */
   async function executer<R>(nature: Occupation, action: () => Promise<R>): Promise<R | null> {
-    if (occupeRef.current) return null
-    occupeRef.current = true
+    if (occupeRef.current !== null) return null
+    occupeRef.current = nature
     setOccupe(nature)
     if (nature !== 'suivi') setErreur(null)
     try {
       return await action()
     } finally {
-      occupeRef.current = false
+      occupeRef.current = null
       setOccupe(null)
     }
   }
@@ -187,6 +195,8 @@ export default function LienSignalEauQr({
   }, [lien, attente, visible, tours])
 
   const fermer = async (l: LienBrouillonConstatDde) => {
+    // Second appui sur « Télécharger » pendant la reprise : elle est déjà partie, rien à renvoyer ni à annoncer.
+    if (occupeRef.current === 'reprise') return
     const r = await executer('reprise', () => suivreLienConstat(l.id, l.suivi, 'reprise'))
     if (!r?.ok || r.etat === 'repondu' || r.etat === 'en_attente') {
       setFermetureEchouee(true)
@@ -195,22 +205,33 @@ export default function LienSignalEauQr({
     terminer(r.etat === 'repris' ? 'ferme' : r.etat)
   }
 
-  // PDF signé créé après la copie de la réponse, signature de l'invité encore là : la reprise peut partir (le PDF porte
-  // ses réponses et sa signature ; une création lancée avant la copie n'est pas comptée par l'écran du document).
+  // PDF signé téléchargé après la copie de la réponse, signature de l'invité intacte : la reprise peut partir (le PDF
+  // enregistré porte ses réponses et sa signature ; un document créé avant la copie est retiré par l'écran du document).
   useEffect(() => {
-    const nouveau = pdfSignes > dernierPdf.current
-    dernierPdf.current = pdfSignes
+    const nouveau = pdfEnregistres > dernierPdf.current
+    dernierPdf.current = pdfEnregistres
     if (nouveau && copieReponse === 'signee' && lien) void fermer(lien)
-    // Seul un nouveau PDF signé déclenche la reprise ; fermer change à chaque affichage.
+    // Seul un nouveau téléchargement déclenche la reprise ; fermer change à chaque affichage.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pdfSignes])
+  }, [pdfEnregistres])
 
   const creer = async () => {
     if (!preuve) return
     const partie = partieAutre(valeurs)
     const controle = creationLienSchema.safeParse({ preuve, role, partie, createurNom: nom, instantane: instantanePourLien(valeurs, partie) })
     if (!controle.success) {
-      setErreur(controle.error.issues.some((i) => i.message === 'ni signature ni photo') ? 'image_refusee' : 'invalide')
+      const refus = controle.error.issues
+      // Adresse web dans ce que l'invité verrait (audit du lot 2, B5) : la route la refuserait ; la phrase nomme les
+      // réponses à corriger. Le nom montré à l'invité est la réponse « Nom et prénom » de la partie du résident.
+      const web = refus.filter((i) => i.message === REFUS_ADRESSE_WEB)
+        .map((i) => (i.path[0] === 'instantane' ? String(i.path[1]) : `${partieResident(valeurs).toLowerCase()}_nom`))
+      if (web.length > 0) {
+        const etapes = etapesSignalEau(valeurs)
+        const questions = Array.from(new Set(web), (cle) => questionSignalEau(etapes, cle)).map((q) => (q === null ? T.fin.coupeSansTitre : `« ${q} »`))
+        setErreur({ adresseWeb: questions.join(', ') })
+        return
+      }
+      setErreur(refus.some((i) => i.message === 'ni signature ni photo') ? 'image_refusee' : 'invalide')
       return
     }
     if (tailleJsonEnBaseQr(controle.data.instantane) > TAILLE_MAX_INSTANTANE) {
@@ -268,7 +289,11 @@ export default function LienSignalEauQr({
   }
 
   const bouton = (variante: string) => parEspaces(styles.btn, variante)
-  const alerte = erreur && <p role="alert" className={parEspaces(styles.box, styles.red)}>{remplir(ERREURS_ENVOI_SIGNALEAU[erreur], jetons)}</p>
+  const alerte = erreur && (
+    <p role="alert" className={parEspaces(styles.box, styles.red)}>
+      {typeof erreur === 'string' ? remplir(ERREURS_ENVOI_SIGNALEAU[erreur], jetons) : remplir(T.lien.adresseWebRefusee, { questions: erreur.adresseWeb })}
+    </p>
+  )
   const enCours = occupe !== null && occupe !== 'suivi' && (
     <p role="status" className={parEspaces(styles.small, styles.muted)}>
       {occupe === 'annulation' ? T.lien.annulation : occupe === 'lecture' ? T.lien.lecture : T.lien.creation}
@@ -357,6 +382,7 @@ export default function LienSignalEauQr({
       }
       void navigator.clipboard.writeText(message).then(() => setCopie('ok'), () => setCopie('copie_echec'))
     }
+    const partageNatif = typeof navigator.share === 'function'
     const partager = () => {
       void navigator.share({ text: message }).catch((e: unknown) => {
         // Partage abandonné par la personne : rien à dire ; autre échec : la phrase propose les autres moyens.
@@ -373,10 +399,12 @@ export default function LienSignalEauQr({
         </div>
         <div className={styles.stack}>
           <a className={bouton(styles.primary)} href={`sms:?&body=${corps}`}>{T.lien.sms}</a>
-          <a className={bouton(styles.ghost)} href={`https://wa.me/?text=${corps}`} target="_blank" rel="noopener noreferrer">{T.lien.whatsapp}</a>
+          {partageNatif
+            ? <button type="button" className={bouton(styles.ghost)} onClick={partager}>{T.lien.whatsapp}</button>
+            : <a className={bouton(styles.ghost)} href={`whatsapp://send?text=${corps}`}>{T.lien.whatsapp}</a>}
           <a className={bouton(styles.ghost)} href={`mailto:?subject=${encodeURIComponent(T.lien.sujet)}&body=${corps}`}>{T.lien.email}</a>
           <button type="button" className={bouton(styles.ghost)} onClick={copier}>{T.lien.copier}</button>
-          {typeof navigator.share === 'function' && <button type="button" className={bouton(styles.ghost)} onClick={partager}>{T.lien.partager}</button>}
+          {partageNatif && <button type="button" className={bouton(styles.ghost)} onClick={partager}>{T.lien.partager}</button>}
           <p role="status" className={styles.small}>
             {copie === 'ok' && T.lien.copie}
             {copie === 'copie_echec' && T.lien.copieImpossible}

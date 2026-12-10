@@ -10,9 +10,12 @@
 // « Suivant », « Modifier mes réponses ») — sans cela la zone paraissait vide alors que la signature partait dans le
 // document — et reprend sa taille affichée quand la fenêtre change ou que le téléphone tourne, sans perdre le tracé.
 // Tracé repris de l'outil public existant (événements pointer, trait rond de 2,4 px).
+// Vague de correction de la tâche 16 du constat Signal'Eau (audit du lot 2) : densité de la zone bornée (B4), et zone en
+// lecture seule quand elle porte la signature reçue par un lien (M2) : ni tracé ni effacement, seulement son retrait.
 
 import { useEffect, useRef } from 'react'
 import { remplir } from '@/lib/coproprietaire/textes'
+import { DENSITE_SIGNATURE_MAX } from '@/lib/vitfixsignal/constat-dde/formes'
 import type { PartieSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
 import { TEXTES_CONSTAT_DDE } from '@/lib/vitfixsignal/constat-dde/textes'
 import { CLASSES_LIEN_QR } from '@/components/vitfixsignal/apparence'
@@ -62,9 +65,15 @@ export interface PropsSignatureConstatDdeQr {
   image?: string | null
   /** Nouveau tracé (image PNG) ou effacement (null). */
   onChange: (image: string | null) => void
+  /**
+   * Signature reçue par un lien (constat Signal'Eau) : la zone la montre sans pouvoir la changer. Un trait ajouté ou un
+   * nouveau tracé passerait sinon pour la signature de la personne invitée. Textes donnés par l'outil ; `onRetirer`
+   * est appelé à la place de `onChange`, une fois la zone vidée.
+   */
+  recue?: { etat: string; retirer: string; onRetirer: () => void }
 }
 
-export default function SignatureConstatDdeQr({ partie, signee, image = null, onChange }: Readonly<PropsSignatureConstatDdeQr>) {
+export default function SignatureConstatDdeQr({ partie, signee, image = null, onChange, recue }: Readonly<PropsSignatureConstatDdeQr>) {
   const zone = useRef<HTMLCanvasElement | null>(null)
   const trace = useRef<{ x: number; y: number } | null>(null)
   // Dernière image connue : ce que la zone doit montrer après un remontage ou un changement de taille.
@@ -82,7 +91,7 @@ export default function SignatureConstatDdeQr({ partie, signee, image = null, on
       const contexte = c?.getContext('2d')
       if (!c || !contexte) return
       const cadre = c.getBoundingClientRect()
-      const densite = window.devicePixelRatio || 1
+      const densite = Math.min(window.devicePixelRatio || 1, DENSITE_SIGNATURE_MAX)
       const largeur = Math.max(1, Math.round(cadre.width * densite))
       const hauteur = Math.max(1, Math.round(cadre.height * densite))
       // Même taille (défilement sur téléphone : la barre d'adresse se replie) : rien à refaire, le tracé est intact.
@@ -116,6 +125,7 @@ export default function SignatureConstatDdeQr({ partie, signee, image = null, on
     return { x: e.clientX - cadre.left, y: e.clientY - cadre.top }
   }
   const commencer = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (recue) return
     const contexte = e.currentTarget.getContext('2d')
     if (!contexte) return
     trace.current = position(e)
@@ -144,7 +154,7 @@ export default function SignatureConstatDdeQr({ partie, signee, image = null, on
     trace.current = null
     onChange(imageSignatureConstatDde(e.currentTarget))
   }
-  const effacer = () => {
+  const vider = () => {
     const c = zone.current
     const contexte = c?.getContext('2d')
     if (c && contexte) {
@@ -153,7 +163,14 @@ export default function SignatureConstatDdeQr({ partie, signee, image = null, on
       contexte.clearRect(0, 0, c.width, c.height)
       contexte.restore()
     }
+  }
+  const effacer = () => {
+    vider()
     onChange(null)
+  }
+  const retirer = () => {
+    vider()
+    recue?.onRetirer()
   }
 
   const titre = remplir(t.titre, { partie })
@@ -164,15 +181,16 @@ export default function SignatureConstatDdeQr({ partie, signee, image = null, on
         ref={zone}
         role="img"
         aria-label={remplir(t.zone, { partie })}
-        className="block h-28 w-full touch-none rounded-lg border-[1.5px] border-dashed border-[#858585] bg-[#FAFAFA]"
+        className={`block h-28 w-full rounded-lg border-[1.5px] border-dashed border-[#858585] bg-[#FAFAFA] ${recue ? '' : 'touch-none'}`}
         onPointerDown={commencer}
         onPointerMove={tracer}
         onPointerUp={finir}
         onPointerCancel={finir}
       />
       <div className="mt-1 flex flex-wrap items-center justify-between gap-x-4">
-        <p role="status" className="text-sm text-[#555555]">{signee ? t.signee : t.vide}</p>
-        {signee && <button type="button" className={CLASSES_LIEN_QR} onClick={effacer}>{t.effacer}</button>}
+        <p role="status" className="text-sm text-[#555555]">{recue?.etat ?? (signee ? t.signee : t.vide)}</p>
+        {recue && <button type="button" className={CLASSES_LIEN_QR} onClick={retirer}>{recue.retirer}</button>}
+        {signee && !recue && <button type="button" className={CLASSES_LIEN_QR} onClick={effacer}>{t.effacer}</button>}
       </div>
     </div>
   )

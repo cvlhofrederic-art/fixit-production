@@ -71,7 +71,8 @@ describe('next.config.ts : page de la partie invitée du constat', () => {
 
   it.each(['/cabinet-exemple/constat/', '/cabinet-exemple/constat'])('%s : jamais en cache, aucun Referer, jamais indexée', async (chemin) => {
     const entetes = await entetesDe(chemin)
-    expect(entetes['Cache-Control']).toBe('private, no-store')
+    // « no-transform » (audit du lot 2, décision 55) : aucun intermédiaire ne réécrit la page, dont le script lit le jeton.
+    expect(entetes['Cache-Control']).toBe('private, no-store, no-transform')
     expect(entetes['Referrer-Policy']).toBe('no-referrer')
     expect(entetes['X-Robots-Tag']).toBe('noindex, nofollow, noarchive')
   })

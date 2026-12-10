@@ -102,6 +102,18 @@ export function reponsesVisiblesSignalEau(etapes: readonly EtapeSignalEau[], v: 
   })
 }
 
+/**
+ * « titre de l'étape : question » de la réponse `cle`, pour la nommer à l'écran (réponse coupée dans le document,
+ * réponse refusée par un lien) sans jamais montrer son identifiant ; null si la question n'est pas dans ces étapes.
+ */
+export function questionSignalEau(etapes: readonly EtapeSignalEau[], cle: string): string | null {
+  for (const etape of etapes) {
+    const trouve = etape.champs.find((c) => c.id === cle)
+    if (trouve) return `${etape.titre} : ${trouve.libelle}`
+  }
+  return null
+}
+
 const OUI_NON: readonly OptionSignalEau[] = [['oui', 'Oui'], ['non', 'Non']]
 
 type PrecisionsChamp = Omit<ChampSignalEau, 'id' | 'type' | 'libelle'>

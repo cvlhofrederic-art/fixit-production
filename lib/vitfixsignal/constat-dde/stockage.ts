@@ -24,12 +24,18 @@
 //   - les signatures ne sont PAS enregistrées (elles restent dans la page ouverte) : une image de signature ne doit pas
 //     traîner sur un téléphone partagé ;
 //   - aucune erreur de stockage ne porte de valeur saisie : les fonctions rendent vrai, faux ou null, sans rien écrire
-//     dans la console.
+//     dans la console ;
+//   - constat retiré de l'appareil par la purge, une lecture ou le manque de place, alors que son lien d'invitation
+//     court encore (le lien est créé après la dernière modification : il expire plus tard) : ce lien est annulé au mieux
+//     (annulation-lien.ts), sinon la réponse de l'invité resterait en ligne sans plus personne pour la lire ni l'annuler
+//     (audit de sécurité du lot 2, B2).
 
 import {
   FORMAT_JETON_LIEN_CONSTAT, FORMAT_PREUVE_CONSTAT_QR, ROLES_LIEN_CONSTAT, estOrigineSignalEau, reponseSignatureOuPhoto,
   type RoleLienConstatQr,
 } from '@/lib/vitfixsignal/constat-dde/formes'
+// Module sans import, lui aussi : il n'ajoute ni zod ni les règles des liens au paquet de la page du QR code.
+import { annulerLienConstatQr } from '@/lib/vitfixsignal/constat-dde/annulation-lien'
 // Type seul : le modèle Signal'Eau n'entre pas dans le paquet de la page du QR code (garde :
 // tests/lib/vitfixsignal-constat-dde-formes.test.ts).
 import type { ValeursSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
@@ -154,6 +160,17 @@ function retirer(stockage: Storage, cle: string): boolean {
   }
 }
 
+/**
+ * Retire un constat de l'appareil sans que la personne l'ait demandé (périmé, mal formé, manque de place) ; si son lien
+ * d'invitation (`lienBrut`, tel que stocké) se lit et court encore, il est annulé au mieux : sans réponse attendue, sans
+ * rien dire à l'écran. Un stockage qui refuse le retrait garde le constat : son lien n'est pas annulé.
+ */
+function retirerConstat(stockage: Storage, cle: string, lienBrut: unknown, maintenant: number): void {
+  if (!retirer(stockage, cle)) return
+  const lien = lireLien(lienBrut)
+  if (lien && Date.parse(lien.expireLe) > maintenant) void annulerLienConstatQr(lien.id, lien.suivi)
+}
+
 /** Efface le constat de ce QR code de l'appareil. Faux si un stockage a refusé l'effacement. */
 export function effacerConstatDde(jeton: string): boolean {
   let complet = true
@@ -182,14 +199,14 @@ function lireCle(stockage: Storage, cle: string, maintenant: number): BrouillonC
   const b = (brut && typeof brut === 'object' ? brut : {}) as Record<string, unknown>
   const modifieLe = typeof b.modifieLe === 'number' && Number.isFinite(b.modifieLe) ? b.modifieLe : 0
   if (typeof b.jeton !== 'string' || cleBrouillonConstatDde(b.jeton) !== cle || modifieLe <= 0 || maintenant - modifieLe > DUREE_MS) {
-    retirer(stockage, cle)
+    retirerConstat(stockage, cle, b.lien, maintenant)
     return null
   }
   const valeurs = b.format === FORMAT_BROUILLON_CONSTAT_DDE ? lireValeurs(b.valeurs) : null
   const preuve = typeof b.preuve === 'string' && FORMAT_PREUVE_CONSTAT_QR.test(b.preuve) ? b.preuve : b.preuve === null ? null : undefined
   const lien = lireLien(b.lien)
   if (!valeurs || preuve === undefined || lien === undefined) {
-    retirer(stockage, cle)
+    retirerConstat(stockage, cle, b.lien, maintenant)
     return null
   }
   const etape = typeof b.etape === 'number' && Number.isInteger(b.etape) && b.etape >= 0 ? b.etape : 0
@@ -255,11 +272,11 @@ function evincerLesPlusAnciens(stockage: Storage, cle: string, maintenant: numbe
     .filter((c) => c !== cle && c.startsWith(PREFIXE_BROUILLONS))
     .map((c) => ({ cle: c, brouillon: lireCle(stockage, c, maintenant) }))
     .filter((a): a is { cle: string; brouillon: BrouillonConstatDde } => a.brouillon !== null)
-    .map(({ cle: c, brouillon }) => ({ cle: c, commence: commence(brouillon), modifieLe: brouillon.modifieLe }))
+    .map(({ cle: c, brouillon }) => ({ cle: c, commence: commence(brouillon), modifieLe: brouillon.modifieLe, lien: brouillon.lien }))
     .sort((a, b) => Number(a.commence) - Number(b.commence) || a.modifieLe - b.modifieLe)
   while (autres.length > NB_MAX_CONSTATS_DDE - 1) {
     const ancien = autres.shift()
-    if (ancien) retirer(stockage, ancien.cle)
+    if (ancien) retirerConstat(stockage, ancien.cle, ancien.lien, maintenant)
   }
 }
 

@@ -40,6 +40,13 @@ export const FORMAT_PREUVE_CONSTAT_QR =
  */
 export const PREUVE_LONGUEUR_MAX = 200
 
+/**
+ * Densité d'écran au plus prise par la zone de signature (SignatureConstatDdeQr). Un téléphone ne dépasse pas 4 ; un zoom
+ * fort du navigateur va au-delà. Bornée ici pour que l'image tracée tienne toujours sous le plafond d'une signature de
+ * lien (liens.ts, SIGNATURE_LARGEUR_MAX et SIGNATURE_HAUTEUR_MAX ; audit du lot 2, B4).
+ */
+export const DENSITE_SIGNATURE_MAX = 5
+
 /** Champs de l'étape « Signatures » du modèle (« Fait à », « Le ») : du texte, pas une signature. */
 const CHAMPS_ETAPE_SIGNATURES: ReadonlySet<string> = new Set(['sig_lieu', 'sig_date'])
 /**

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   DUREE_CONSTAT_DDE_JOURS, NB_MAX_CONSTATS_DDE, PREFIXE_CLES_CONSTAT_DDE, cleBrouillonConstatDde, constatDdeCommence,
   effacerConstatDde, enregistrerBrouillonConstatDde, enregistrerEtapeConstatDde, enregistrerLienConstatDde, garderPreuveConstatDde,
@@ -26,9 +26,17 @@ const clesOutil = (): string[] =>
   [localStorage, sessionStorage].flatMap((s) => Array.from({ length: s.length }, (_, i) => s.key(i) ?? '')).filter((c) => c.startsWith(PREFIXE_CLES_CONSTAT_DDE))
   .sort((a, b) => a.localeCompare(b))
 
+/** Réseau simulé : seule l'annulation du lien d'un brouillon purgé en part (audit du lot 2, B2). */
+const reseau = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({ etat: 'annule' }), { status: 200 }))
+
 beforeEach(() => {
   localStorage.clear()
   sessionStorage.clear()
+  reseau.mockClear()
+  vi.stubGlobal('fetch', reseau)
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
 })
 
 describe('constat dégât des eaux : enregistrement local', () => {
@@ -350,6 +358,83 @@ describe('constat Signal’Eau : lien d’invitation gardé sans dater le consta
     expect(lireBrouillonConstatDde(JETON, T0 + JOUR)).toEqual(complet(JETON, 3, T0, COMMENCE, PREUVE, avec))
     enregistrerBrouillonConstatDde({ jeton: JETON, etape: 4, valeurs: COMMENCE, preuve: PREUVE, lien: avec }, T0)
     expect(lireBrouillonConstatDde(JETON, T0)?.lien).toEqual(avec)
+  })
+
+  // Audit de sécurité du lot 2, B2 : le constat est gardé 30 jours après sa dernière modification, son lien 30 jours
+  // après sa création, plus tardive. Un brouillon purgé alors que son lien court encore laisserait la réponse de l'invité
+  // en ligne sans plus personne pour la lire ni l'annuler : le lien est annulé au mieux, à la purge.
+  describe('brouillon retiré de l’appareil alors que son lien court encore', () => {
+    /** Lien créé 20 jours après la dernière modification du constat : il expire 20 jours après la purge de celui-ci. */
+    const LIEN_TARDIF = { ...LIEN, creeLe: new Date(T0 + 20 * JOUR).toISOString(), expireLe: new Date(T0 + 50 * JOUR).toISOString() }
+    const annulations = () => reseau.mock.calls.map(([url, init]) => [url, JSON.parse(String(init?.body))])
+    const ANNULATION = ['/api/vitfixsignal/constat/suivi', { id: ID_LIEN, suivi: LIEN.suivi, action: 'annuler' }]
+
+    it('purge d’un constat périmé : son lien non expiré est annulé, une fois ; la requête ne porte ni cookie ni Referer', () => {
+      enregistrerBrouillonConstatDde({ jeton: JETON, etape: 3, valeurs: COMMENCE, preuve: PREUVE, lien: LIEN_TARDIF }, T0)
+      expect(purgerConstatDdePerime(T0 + 30 * JOUR)).toBe(true)
+      expect(reseau).not.toHaveBeenCalled()
+      expect(purgerConstatDdePerime(T0 + 31 * JOUR)).toBe(false)
+      expect(clesOutil()).toEqual([])
+      expect(annulations()).toEqual([ANNULATION])
+      expect(reseau.mock.calls[0][1]).toMatchObject({ method: 'POST', cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' })
+      // Plus rien sur l'appareil : une seconde purge n'envoie rien.
+      purgerConstatDdePerime(T0 + 32 * JOUR)
+      expect(reseau).toHaveBeenCalledTimes(1)
+    })
+
+    it('constat périmé lu sans purge (outil ou carte de reprise) : même annulation', () => {
+      enregistrerBrouillonConstatDde({ jeton: JETON, etape: 3, valeurs: COMMENCE, preuve: PREUVE, lien: LIEN_TARDIF }, T0)
+      expect(lireBrouillonConstatDde(JETON, T0 + 31 * JOUR)).toBeNull()
+      expect(annulations()).toEqual([ANNULATION])
+    })
+
+    it('lien déjà expiré, constat sans lien, constat encore gardé : aucune requête', () => {
+      enregistrerBrouillonConstatDde({ jeton: JETON, etape: 3, valeurs: COMMENCE, preuve: PREUVE, lien: LIEN }, T0)
+      enregistrerBrouillonConstatDde({ jeton: AUTRE, etape: 3, valeurs: COMMENCE, preuve: PREUVE }, T0)
+      enregistrerBrouillonConstatDde({ jeton: 'c'.repeat(32), etape: 3, valeurs: COMMENCE, preuve: PREUVE, lien: LIEN_TARDIF }, T0 + 10 * JOUR)
+      // 31 jours après : les deux premiers sont purgés (lien expiré la veille ; aucun lien), le troisième reste.
+      expect(purgerConstatDdePerime(T0 + 31 * JOUR)).toBe(true)
+      expect(clesOutil()).toEqual([cleBrouillonConstatDde('c'.repeat(32))])
+      expect(reseau).not.toHaveBeenCalled()
+    })
+
+    it('constat évincé par un quatrième : son lien non expiré est annulé ; les constats gardés ne perdent rien', () => {
+      const jetons = ['c', 'd', 'e', 'f'].map((l) => l.repeat(32))
+      enregistrerBrouillonConstatDde({ jeton: jetons[0], etape: 0, valeurs: COMMENCE, lien: LIEN_TARDIF }, T0)
+      enregistrerBrouillonConstatDde({ jeton: jetons[1], etape: 0, valeurs: COMMENCE, lien: { ...LIEN_TARDIF, id: 'autre-lien' } }, T0 + JOUR)
+      enregistrerBrouillonConstatDde({ jeton: jetons[2], etape: 0, valeurs: COMMENCE }, T0 + 2 * JOUR)
+      expect(reseau).not.toHaveBeenCalled()
+      enregistrerBrouillonConstatDde({ jeton: jetons[3], etape: 0, valeurs: COMMENCE }, T0 + 21 * JOUR)
+      expect(clesOutil()).toEqual([jetons[1], jetons[2], jetons[3]].map(cleBrouillonConstatDde))
+      expect(annulations()).toEqual([ANNULATION])
+    })
+
+    it('brouillon mal formé retiré à la lecture, mais dont le lien se lit encore : annulé aussi', () => {
+      localStorage.setItem(cleBrouillonConstatDde(JETON), JSON.stringify({ ...complet(JETON, 3, T0, COMMENCE, PREUVE, LIEN_TARDIF), preuve: 12 }))
+      expect(lireBrouillonConstatDde(JETON, T0 + 21 * JOUR)).toBeNull()
+      expect(annulations()).toEqual([ANNULATION])
+    })
+
+    it('réseau coupé pendant l’annulation : la purge se fait quand même, sans exception ni promesse rejetée', async () => {
+      reseau.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      enregistrerBrouillonConstatDde({ jeton: JETON, etape: 3, valeurs: COMMENCE, preuve: PREUVE, lien: LIEN_TARDIF }, T0)
+      expect(purgerConstatDdePerime(T0 + 31 * JOUR)).toBe(false)
+      await Promise.resolve()
+      expect(clesOutil()).toEqual([])
+      expect(reseau).toHaveBeenCalledTimes(1)
+    })
+
+    it('stockage qui refuse le retrait : le constat reste, son lien n’est pas annulé', () => {
+      enregistrerBrouillonConstatDde({ jeton: JETON, etape: 3, valeurs: COMMENCE, preuve: PREUVE, lien: LIEN_TARDIF }, T0)
+      const retrait = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => { throw new Error('refus') })
+      try {
+        purgerConstatDdePerime(T0 + 31 * JOUR)
+      } finally {
+        retrait.mockRestore()
+      }
+      expect(clesOutil()).toEqual([cleBrouillonConstatDde(JETON)])
+      expect(reseau).not.toHaveBeenCalled()
+    })
   })
 
   it('brouillon d’avant l’empreinte : lien relu sans elle ; empreinte d’une autre forme : oubliée, le lien et le constat restent', () => {

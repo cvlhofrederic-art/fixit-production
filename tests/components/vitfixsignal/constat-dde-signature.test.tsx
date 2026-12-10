@@ -5,12 +5,16 @@
 //   - un tracé rend une image PNG rognée à son contour ; « Effacer la signature » rend null et vide la zone ;
 //   - zone vide ou navigateur sans dessin : aucune image ;
 //   - au remontage (« Précédent » puis « Suivant », « Modifier mes réponses »), l'image déjà tracée est redessinée ;
-//   - fenêtre redimensionnée ou téléphone tourné : la zone reprend sa taille affichée et le tracé est redessiné.
+//   - fenêtre redimensionnée ou téléphone tourné : la zone reprend sa taille affichée et le tracé est redessiné ;
+//   - densité d'écran bornée (audit du lot 2 du constat Signal'Eau, B4) : l'image ne dépasse jamais le plafond du lien ;
+//   - signature reçue par un lien (audit du lot 2, M2) : zone en lecture seule, seul « retirer » est proposé.
 // jsdom ne dessine pas : le contexte 2D est simulé (pixels opaques du tracé donnés par le test).
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import SignatureConstatDdeQr, { imageSignatureConstatDde } from '@/components/vitfixsignal/constat-dde/SignatureConstatDdeQr'
+import { DENSITE_SIGNATURE_MAX } from '@/lib/vitfixsignal/constat-dde/formes'
+import { SIGNATURE_HAUTEUR_MAX, SIGNATURE_LARGEUR_MAX } from '@/lib/vitfixsignal/constat-dde/liens'
 import { TEXTES_CONSTAT_DDE } from '@/lib/vitfixsignal/constat-dde/textes'
 
 const t = TEXTES_CONSTAT_DDE.signature
@@ -151,6 +155,41 @@ describe('zone de signature', () => {
     expect(contexte?.drawImage).toHaveBeenCalledTimes(2)
     const [, x, y, l, h] = (contexte?.drawImage.mock.calls[1] ?? []) as unknown as [ImageSimulee, number, number, number, number]
     expect([x, y, l, h]).toEqual([0, 6, 16, 8])
+  })
+
+  it('densité d’écran au-delà du plafond (zoom fort) : la zone reste à la densité 5, sous le plafond de taille d’une signature de lien', () => {
+    const densite = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio')
+    Object.defineProperty(window, 'devicePixelRatio', { value: 8, configurable: true })
+    try {
+      cadre = { left: 0, top: 0, width: 480, height: 112 }
+      render(<SignatureConstatDdeQr partie="B" signee={false} onChange={vi.fn()} />)
+      const zone = screen.getByRole('img', { name: 'Zone de signature de la partie B' }) as HTMLCanvasElement
+      expect(DENSITE_SIGNATURE_MAX).toBe(5)
+      expect([zone.width, zone.height]).toEqual([SIGNATURE_LARGEUR_MAX, SIGNATURE_HAUTEUR_MAX])
+      expect(contexte?.scale).toHaveBeenCalledWith(5, 5)
+    } finally {
+      if (densite) Object.defineProperty(window, 'devicePixelRatio', densite)
+      else Reflect.deleteProperty(window, 'devicePixelRatio')
+    }
+  })
+
+  it('signature reçue par un lien : zone en lecture seule (ni tracé ni « Effacer »), état annoncé ; « retirer » vide la zone et prévient', () => {
+    const onChange = vi.fn()
+    const onRetirer = vi.fn()
+    render(<SignatureConstatDdeQr partie="B" signee image="data:image/png;base64,BBBB" onChange={onChange} recue={{ etat: 'Signature reçue.', retirer: 'Retirer la signature reçue', onRetirer }} />)
+    const zone = screen.getByRole('img', { name: 'Zone de signature de la partie B' })
+    expect(screen.getByRole('status')).toHaveTextContent('Signature reçue.')
+    expect(screen.queryByRole('button', { name: t.effacer })).toBeNull()
+    fireEvent.pointerDown(zone, { clientX: 10, clientY: 5, pointerId: 1 })
+    fireEvent.pointerMove(zone, { clientX: 22, clientY: 12, pointerId: 1 })
+    fireEvent.pointerUp(zone, { pointerId: 1 })
+    expect(contexte?.stroke).not.toHaveBeenCalled()
+    expect(contexte?.fill).not.toHaveBeenCalled()
+    expect(onChange).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Retirer la signature reçue' }))
+    expect(contexte?.clearRect).toHaveBeenCalledTimes(1)
+    expect(onRetirer).toHaveBeenCalledTimes(1)
+    expect(onChange).not.toHaveBeenCalled()
   })
 
   it('un nouveau tracé après un redimensionnement n’est pas perdu au redimensionnement suivant', () => {

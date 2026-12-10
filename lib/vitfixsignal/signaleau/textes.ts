@@ -161,6 +161,11 @@ export const TEXTES_SIGNALEAU = {
     partage: 'La personne invitée remplit sa partie sur son téléphone. Avant de signer, elle voit vos réponses, sans votre signature : sa signature portera sur l’ensemble du constat.',
     appareil: 'Gardez ce téléphone et ce navigateur : la réponse ne pourra être reprise dans votre constat que depuis eux.',
     nomRequis: 'Indiquez d’abord votre nom dans votre partie : il est montré à la personne invitée.',
+    /**
+     * Adresse web dans une réponse que la personne invitée verrait (audit de sécurité du lot 2, B5) : refusée avant tout
+     * envoi. {questions} : les réponses à corriger, « étape : question », entre guillemets.
+     */
+    adresseWebRefusee: 'Une adresse de site web ne peut pas être envoyée avec le lien. Retirez-la de {questions}, puis réessayez.',
     creer: 'Créer le lien',
     inviter: 'Envoyer l’invitation à {cabinet}',
     creation: 'Envoi en cours…',
@@ -194,12 +199,20 @@ export const TEXTES_SIGNALEAU = {
     // (tour 2) : la personne invitée a signé le constat tel qu'elle l'a lu ; une réponse changée après la copie, parmi
     // celles qu'elle a lues ou données (projectionPourLien, liens.ts), retire sa signature importée ; « Fait à » et « Le »
     // ne lui sont pas montrés et peuvent changer. signatureRetiree, affichée par l'outil sur chaque écran, le dit.
-    copiee: 'La partie {partie} est dans votre constat, avec sa signature. Créez le PDF sans changer ses réponses ni les vôtres : le lien sera fermé ensuite. Sa signature porte sur le constat tel qu’elle l’a lu : si vous changez une réponse qu’elle a lue ou donnée, sa signature sera retirée. « Fait à » et « Le » peuvent changer.',
+    // Audit de sécurité du lot 2 (M1) : le lien se ferme (et la réponse s'efface du serveur) au téléchargement du PDF
+    // signé, plus à sa création. « Sans changer ses réponses ni les vôtres » est retiré : la phrase contredisait la suite
+    // (« Fait à » et « Le » peuvent changer), qui dit la règle.
+    copiee: 'La partie {partie} est dans votre constat, avec sa signature. Créez le PDF, puis téléchargez-le : le lien sera fermé à ce moment-là. Sa signature porte sur le constat tel qu’elle l’a lu : si vous changez une réponse qu’elle a lue ou donnée, sa signature sera retirée. « Fait à » et « Le » peuvent changer.',
     signatureRetiree: 'Une réponse du constat a changé après la signature de la partie {partie} : sa signature est retirée du constat. Elle devra signer à nouveau, sur papier ou par un nouveau lien.',
+    // Audit de sécurité du lot 2 (M2) : la zone qui porte la signature reçue par le lien ne se trace ni ne s'efface ;
+    // le résident peut seulement retirer cette signature (l'état de la zone, son bouton, puis la note de l'outil).
+    signatureRecue: 'Signature reçue par le lien : elle ne peut pas être modifiée ici.',
+    retirerSignature: 'Retirer la signature reçue',
+    signatureRetireeParVous: 'Vous avez retiré la signature reçue de la partie {partie}. Elle devra signer à nouveau, sur papier ou par un nouveau lien.',
     // Arbitrages 42 et 44 (tâche 14, tour 2) : réponse signée sur des déclarations qui ont changé depuis la création du
     // lien (ou lien d'un brouillon d'avant l'empreinte) ; ses réponses sont copiées, pas sa signature.
     signatureAnterieure: 'La partie {partie} est dans votre constat, sans sa signature : elle a signé une version antérieure du constat, changée depuis la création du lien. Elle doit signer à nouveau, sur papier ou par un nouveau lien.',
-    ferme: 'Le PDF est créé avec la partie {partie}. Le lien est fermé : la réponse n’est plus gardée en ligne.',
+    ferme: 'Le PDF téléchargé porte la partie {partie} et sa signature. Le lien est fermé : la réponse n’est plus gardée en ligne.',
     fermetureEchouee: 'Le lien n’a pas pu être fermé. Réessayez ; sinon, il se fermera seul le {echeance}.',
     fermer: 'Fermer le lien',
     renvoyer: 'Renvoyer le lien',
@@ -266,6 +279,8 @@ export const TEXTES_SIGNALEAU = {
       },
       signatureRequise: 'Signez avant d’envoyer votre partie.',
       tropLourd: 'Votre partie est trop lourde pour être envoyée, le plus souvent à cause de la signature. Effacez-la, tracez-la de nouveau plus simplement et raccourcissez les textes les plus longs, puis renvoyez : vos réponses sont gardées.',
+      /** Signature qui n'est pas l'image de la zone (audit du lot 2, B4) : refusée avant l'envoi, comme la route le ferait. */
+      signatureIllisible: 'La signature n’a pas pu être enregistrée. Effacez-la, tracez-la de nouveau, puis renvoyez : vos réponses sont gardées.',
     },
     envoyee: {
       titre: 'Votre partie est envoyée',

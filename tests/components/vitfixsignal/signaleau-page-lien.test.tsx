@@ -29,7 +29,8 @@ const ID = 'cabinet-exemple'
 const JETON = 'e'.repeat(64)
 const CABINET = 'Cabinet Exemple'
 const NOM = 'Camille Exemple'
-const SIGNATURE = 'data:image/png;base64,QkJC'
+/** Vrai PNG d'un pixel : le schéma de la réponse relit l'en-tête de l'image (audit du lot 2, B4). */
+const SIGNATURE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
 const ECHEANCE = '2027-01-08T09:00:00.000Z'
 const TI = T.invite
 
@@ -141,6 +142,32 @@ describe('ouverture du lien', () => {
     expect(adressesAuxAppels[0]).not.toContain(JETON)
     expect(reseau.mock.calls.map(([url]) => url)).toEqual(['/api/vitfixsignal/constat/liens/lire'])
     expect(envois('liens/lire')).toEqual([{ jeton: JETON, identifiant: ID }])
+  })
+
+  // Audit du lot 2, B3 : le routeur de Next garde l'adresse d'arrivée (fragment compris) dans son état, et peut la remettre.
+  // Il ne met son état à jour que sur un replaceState d'état nul, une fois installé : d'où le second effacement, au retour.
+  it('fragment remis dans l’adresse pendant la lecture (état du routeur) : effacé de nouveau au retour, avec un état nul', async () => {
+    reponses['liens/lire'] = ok(LIEN_VOISIN)
+    reseau.mockImplementationOnce(async () => {
+      window.history.replaceState({ __NA: true }, '', `/${ID}/constat/?essai=1#${JETON}`)
+      return new Response(JSON.stringify(LIEN_VOISIN), { status: 200, headers: { 'content-type': 'application/json' } })
+    })
+    const effacements = vi.spyOn(window.history, 'replaceState')
+    ouvrir()
+    await screen.findByRole('heading', { name: TI.intro.titre })
+    expect(window.location.hash).toBe('')
+    expect(window.location.href).not.toContain(JETON)
+    expect(effacements).toHaveBeenLastCalledWith(null, '', `/${ID}/constat/?essai=1`)
+  })
+
+  it('lecture échouée, ou lien sans jeton : l’adresse est effacée de la même façon, avec un état nul', async () => {
+    reponses['liens/lire'] = ok({ error: 'expire' }, 410)
+    window.history.replaceState({ __NA: true }, '', `/${ID}/constat/#${JETON}`)
+    const effacements = vi.spyOn(window.history, 'replaceState')
+    render(<PageLienSignalEauQr identifiant={ID} />)
+    await screen.findByRole('heading', { name: TI.erreurs.expire.titre })
+    expect(effacements).toHaveBeenLastCalledWith(null, '', `/${ID}/constat/`)
+    expect(window.location.hash).toBe('')
   })
 
   it('introduction : nom présenté comme déclaré, date, adresse, informations utiles de la partie A, information de la personne invitée ; focus sur le titre', async () => {
@@ -446,6 +473,21 @@ describe('envoi de la partie', () => {
     signer('B')
     fireEvent.click(bouton(TI.etapes.envoyer))
     expect(await screen.findByRole('alert')).toHaveTextContent(TI.etapes.tropLourd)
+    expect(envois('liens/reponse')).toHaveLength(0)
+  })
+
+  // Audit du lot 2, B4 : la route n'accepte qu'un vrai PNG aux dimensions de la zone ; refusé ici, avant tout envoi.
+  it.each([
+    ['un autre contenu sous l’étiquette « image/png »', 'data:image/png;base64,QkJC'],
+    ['un PNG plus grand que la zone', `data:image/png;base64,${btoa(String.fromCharCode(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0xea, 0x60, 0, 0, 0xea, 0x60, 8, 6, 0, 0, 0, 0, 0, 0, 0))}`],
+  ])('signature qui n’est pas l’image de la zone (%s) : phrase qui invite à la retracer, aucune requête', async (_cas, image) => {
+    vi.mocked(HTMLCanvasElement.prototype.toDataURL).mockReturnValue(image)
+    await commencer()
+    jusquALaSignature('B', INSTANTANE_VOISIN)
+    signer('B')
+    fireEvent.click(bouton(TI.etapes.envoyer))
+    expect(await screen.findByRole('alert')).toHaveTextContent(TI.etapes.signatureIllisible)
+    expect(TI.etapes.signatureIllisible).toMatch(/gardées/)
     expect(envois('liens/reponse')).toHaveLength(0)
   })
 

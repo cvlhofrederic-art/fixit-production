@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   ORIGINES_SIGNALEAU, champVisibleSignalEau, choisirOrigineSignalEau, etapesDeclareesSignalEau, etapesPartieInvitee, etapesSignalEau,
-  partieAutre, partieResident, reponseVideSignalEau, reponsesVisiblesSignalEau, valeursInitialesSignalEau,
+  partieAutre, partieResident, questionSignalEau, reponseVideSignalEau, reponsesVisiblesSignalEau, valeursInitialesSignalEau,
   type ChampSignalEau, type EtapeSignalEau, type ValeursSignalEau,
 } from '@/lib/vitfixsignal/signaleau/modele'
 
@@ -377,5 +377,13 @@ describe('Signal’Eau : déclarations montrées à la partie invitée (arbitrag
     expect(reponsesVisiblesSignalEau(etapes, v)).toEqual([
       ['c_rech', 'non'], ['c_ident', 'oui'], ['n_canal', true], ['n_canal_t', 'commune'], ['t_oui', 'non'],
     ])
+  })
+
+  it('questionSignalEau : « titre de l’étape : question » d’une réponse, jamais son identifiant ; null si la question n’est pas dans ces étapes', () => {
+    const etapes = etapesSignalEau({ origin: 'voisin', me: 'A' })
+    expect(questionSignalEau(etapes, 's_adr')).toBe('Le sinistre : Adresse (numéro et rue)')
+    expect(questionSignalEau(etapes, 'a_nom')).toBe(`${etape(etapes, 'a_identite').titre} : Nom et prénom`)
+    expect(questionSignalEau(etapes, 'inconnue')).toBeNull()
+    expect(questionSignalEau([], 's_adr')).toBeNull()
   })
 })

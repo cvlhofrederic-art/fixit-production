@@ -117,15 +117,32 @@ const ICONES: Readonly<Record<OrigineSignalEau, JSX.Element>> = {
 
 /**
  * Réponse de l'invité copiée dans le constat : lien d'origine, partie, et sa signature : importée (encore là), retirée
- * (réponse vue ou donnée changée ensuite), ou non importée (signée sur une version antérieure du constat).
+ * (réponse vue ou donnée changée ensuite, ou retrait demandé par le résident : `parRetrait`), ou non importée (signée
+ * sur une version antérieure du constat). `image` : la signature reçue, telle quelle (vide si elle n'est pas importée).
  */
-interface CopieReponse { id: string; partie: PartieSignalEau; signature: 'importee' | 'retiree' | 'anterieure' }
+export interface CopieReponseSignalEau {
+  id: string
+  partie: PartieSignalEau
+  signature: 'importee' | 'retiree' | 'anterieure'
+  image: string
+  parRetrait?: boolean
+}
 
-/** État de la copie montré par l'écran du lien en cours ; null : aucune copie de ce lien. */
-function copiePourLien(copie: CopieReponse | null, lien: LienBrouillonConstatDde | null, signatures: Readonly<SignaturesConstatDde>): CopieReponseLienQr {
+/** La zone de la partie copiée porte encore, exactement, la signature reçue par le lien. */
+const signatureRecueIntacte = (copie: CopieReponseSignalEau | null, signatures: Readonly<SignaturesConstatDde>): copie is CopieReponseSignalEau =>
+  copie?.signature === 'importee' && copie.image !== '' && signatures[copie.partie] === copie.image
+
+/**
+ * État de la copie montré par l'écran du lien en cours ; null : aucune copie de ce lien. « signee » (seul état où la
+ * reprise, qui efface la réponse du serveur, peut partir) exige que la signature du constat soit exactement l'image
+ * reçue : un trait ajouté, ou un « Effacer » suivi d'un nouveau tracé, ne passe pas pour elle (audit du lot 2, M2).
+ */
+export function copiePourLien(
+  copie: CopieReponseSignalEau | null, lien: LienBrouillonConstatDde | null, signatures: Readonly<SignaturesConstatDde>,
+): CopieReponseLienQr {
   if (!copie || !lien || copie.id !== lien.id) return null
   if (copie.signature === 'anterieure') return 'anterieure'
-  return copie.signature === 'importee' && signatures[copie.partie] ? 'signee' : 'retiree'
+  return signatureRecueIntacte(copie, signatures) ? 'signee' : 'retiree'
 }
 
 export default function OutilSignalEauQr({
@@ -157,7 +174,7 @@ export default function OutilSignalEauQr({
   // Dernière lecture du suivi du lien, gardée d'un affichage du récapitulatif à l'autre (une lecture par 15 s au plus).
   const dernierSuivi = useRef(0)
   // Repère de la copie de la réponse de l'invité, gardé d'un affichage du récapitulatif à l'autre (jamais sur l'appareil).
-  const [copie, setCopie] = useState<CopieReponse | null>(null)
+  const [copie, setCopie] = useState<CopieReponseSignalEau | null>(null)
   const titre = useRef<HTMLHeadingElement | null>(null)
   // Questions de confirmation et boutons qui les ouvrent (focus à l'ouverture, puis au retour).
   const questionNouveau = useRef<HTMLDivElement | null>(null)
@@ -221,7 +238,7 @@ export default function OutilSignalEauQr({
     const aJour = l?.empreinte !== undefined && l.empreinte === empreintePourLien(suivantes, partie)
     setValeurs(suivantes)
     setSignatures((s) => ({ ...s, [partie]: aJour ? signature : null }))
-    setCopie(l ? { id: l.id, partie, signature: aJour ? 'importee' : 'anterieure' } : null)
+    setCopie(l ? { id: l.id, partie, signature: aJour ? 'importee' : 'anterieure', image: aJour ? signature : '' } : null)
     garder(suivantes, etape)
   }
   /** Annule au serveur le lien en cours (s'il y en a un), puis `suite` ; un échec n'empêche pas `suite`, il est annoncé. */
@@ -348,7 +365,9 @@ export default function OutilSignalEauQr({
       {effacement === 'incomplet' && <p role="alert" className={parEspaces(styles.box, styles.red)}>{T.effacement.incomplet}</p>}
       {stockageRefuse && <p role="status" className={parEspaces(styles.box, styles.warn)}>{T.erreurs.enregistrement}</p>}
       {copie?.signature === 'retiree' && !signatures[copie.partie] && (
-        <p role="status" className={parEspaces(styles.box, styles.warn)}>{remplir(T.lien.signatureRetiree, { partie: copie.partie })}</p>
+        <p role="status" className={parEspaces(styles.box, styles.warn)}>
+          {remplir(copie.parRetrait ? T.lien.signatureRetireeParVous : T.lien.signatureRetiree, { partie: copie.partie })}
+        </p>
       )}
       {typeof annulation === 'object' && (
         <p role="alert" className={parEspaces(styles.box, styles.warn)}>
@@ -476,15 +495,26 @@ export default function OutilSignalEauQr({
       {courante.cle === 'sign' && (
         <>
           <p className={parEspaces(styles.small, styles.muted)}>{T.signature.aide}</p>
-          {(['A', 'B'] as const).map((partie) => (
-            <div key={partie} className={styles.sigbox}>
-              <SignatureConstatDdeQr
-                partie={partie} signee={Boolean(signatures[partie])} image={signatures[partie] ?? null}
-                onChange={(image) => setSignatures((s) => ({ ...s, [partie]: image }))}
-              />
-              {notes && <small>{remplir(notes[partie], jetons)}</small>}
-            </div>
-          ))}
+          {(['A', 'B'] as const).map((partie) => {
+            // Signature reçue par le lien (audit du lot 2, M2) : la zone la montre sans pouvoir la changer ; elle se retire.
+            const recue = signatureRecueIntacte(copie, signatures) && copie.partie === partie ? copie : null
+            return (
+              <div key={partie} className={styles.sigbox}>
+                <SignatureConstatDdeQr
+                  partie={partie} signee={Boolean(signatures[partie])} image={signatures[partie] ?? null}
+                  onChange={(image) => setSignatures((s) => ({ ...s, [partie]: image }))}
+                  recue={recue ? {
+                    etat: T.lien.signatureRecue, retirer: T.lien.retirerSignature,
+                    onRetirer: () => {
+                      setSignatures((s) => ({ ...s, [partie]: null }))
+                      setCopie({ ...recue, signature: 'retiree', parRetrait: true })
+                    },
+                  } : undefined}
+                />
+                {notes && !recue && <small>{remplir(notes[partie], jetons)}</small>}
+              </div>
+            )
+          })}
         </>
       )}
       {courante.cle === 'recap' && (

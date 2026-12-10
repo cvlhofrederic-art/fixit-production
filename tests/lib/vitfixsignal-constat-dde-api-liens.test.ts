@@ -16,7 +16,11 @@ const ID = '11111111-2222-4333-8444-555555555555'
 const JETON = 'e'.repeat(64)
 const CABINET = 'cabinet-exemple'
 const SUIVI = 'd'.repeat(64)
-const SIGNATURE = 'data:image/png;base64,AAAA'
+/** Vrai PNG d'un pixel : une réponse n'est admise qu'avec une vraie image aux dimensions de la zone (audit du lot 2, B4). */
+const SIGNATURE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+/** Un autre contenu sous l'étiquette « image/png », et l'en-tête d'un PNG de 60 000 pixels de côté. */
+const FAUX_PNG = 'data:image/png;base64,AAAA'
+const PNG_TROP_GRAND = `data:image/png;base64,${btoa(String.fromCharCode(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0xea, 0x60, 0, 0, 0xea, 0x60, 8, 6, 0, 0, 0, 0, 0, 0, 0))}`
 const INSTANTANE = { origin: 'voisin', me: 'A', a_nom: 'Camille Exemple', s_adr: '12 rue Fictive' }
 const CREATION = { preuve: PREUVE, role: 'voisin' as const, partie: 'B' as const, createurNom: 'Camille Exemple', instantane: INSTANTANE }
 
@@ -99,7 +103,12 @@ describe('suivi du lien', () => {
   it('répondu : la réponse de l’invité, relue (réponses et signature) ; illisible : serveur', async () => {
     const reponse = { valeurs: { b_nom: 'Dominique Exemple', b_meme: true }, signature: SIGNATURE }
     expect(await suivreLienConstat(ID, SUIVI, 'lire', reponseDe({ etat: 'repondu', reponse }))).toEqual({ ok: true, etat: 'repondu', reponse })
-    for (const illisible of [undefined, { valeurs: {} }, { valeurs: { b_nom: 3 }, signature: SIGNATURE }, { valeurs: {}, signature: 'data:image/jpeg;base64,AAAA' }]) {
+    // Signature qui n'est pas un vrai PNG aux dimensions de la zone : jamais rendue à l'écran, donc ni affichée ni mise
+    // dans un PDF (audit du lot 2, B4).
+    for (const illisible of [
+      undefined, { valeurs: {} }, { valeurs: { b_nom: 3 }, signature: SIGNATURE }, { valeurs: {}, signature: 'data:image/jpeg;base64,AAAA' },
+      { valeurs: {}, signature: FAUX_PNG }, { valeurs: {}, signature: PNG_TROP_GRAND },
+    ]) {
       expect(await suivreLienConstat(ID, SUIVI, 'lire', reponseDe({ etat: 'repondu', reponse: illisible }))).toEqual({ ok: false, code: 'serveur' })
     }
     // Hors de l'état « repondu », une réponse n'est jamais rendue.

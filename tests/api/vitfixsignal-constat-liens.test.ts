@@ -98,12 +98,23 @@ const COLONNES_SIGNALEAU = ['constat_dde_couleur_principale', 'constat_dde_coule
 const ADRESSES_SYNDIC = ['syndic.un@exemple.test', 'syndic.deux@exemple.test']
 const CONTACT_CABINET = 'contact@cabinet-exemple.test'
 
-/** Réponses du résident (partie A, fuite venue de chez le voisin), avec une réponse de B que le serveur doit retirer. */
+/**
+ * Réponses du résident (partie A, fuite venue de chez le voisin), avec ce que le serveur doit retirer : une réponse de B,
+ * et « Le » (sig_date), que l'invité ne voit pas.
+ */
 const INSTANTANE = {
   s_adr: '12 rue Fictive', s_type: 'copro', origin: 'voisin', me: 'A', sig_date: '2026-12-09', c_orig: 'B',
   a_nom: NOM, a_meme: true, a_tel: '0600000000', n_infil: true, n_infil_t: ['toiture', 'facade'], b_nom: 'Voisin Exemple',
 }
-const INSTANTANE_SANS_B = Object.fromEntries(Object.entries(INSTANTANE).filter(([cle]) => !cle.startsWith('b_')))
+/** Ce que le serveur garde et rend : ce que l'invité voit (la projection), l'origine et la partie du résident. */
+const INSTANTANE_SANS_B = Object.fromEntries(Object.entries(INSTANTANE).filter(([cle]) => !cle.startsWith('b_') && cle !== 'sig_date'))
+/** Réponses masquées (leur question n'est pas affichée), « Fait à » et « Le » : l'invité ne les voit pas (audit du lot 2, M3). */
+const REPONSES_MASQUEES = {
+  a_qual: 'proprietaire', a_pr_nom: 'Propriétaire Exemple', a_pr_adr: '9 rue Fictive', a_pr_tel: '0622222222', a_adr: 'Ancienne adresse',
+  t_oui: 'non', t_pq: 'Motif masqué', t_nom: 'Entreprise Exemple', t_adr: '5 rue Fictive', sig_lieu: 'Ville Exemple', sig_date: '2026-12-09',
+}
+const CLES_MASQUEES = ['a_pr_nom', 'a_pr_adr', 'a_pr_tel', 'a_adr', 't_pq', 't_nom', 't_adr', 'sig_lieu', 'sig_date']
+const TEXTES_MASQUES = ['Propriétaire Exemple', '9 rue Fictive', '0622222222', 'Ancienne adresse', 'Motif masqué', 'Entreprise Exemple', '5 rue Fictive', 'Ville Exemple']
 
 let preuve = ''
 const env = { VITFIXSIGNAL_CLE_LIENS_DIFFUSION: CLE }
@@ -299,6 +310,14 @@ describe('POST /api/vitfixsignal/constat/liens : création', () => {
     const deux = await (await creer()).json()
     expect(new Set([un.jeton, un.suivi, deux.jeton, deux.suivi]).size).toBe(4)
     expect(lignes()).toHaveLength(2)
+  })
+
+  it('réponse masquée, « Fait à » et « Le » : jamais écrits en base (audit du lot 2, M3) ; les réponses affichées le sont', async () => {
+    expect((await creer(corps({ instantane: { ...INSTANTANE, ...REPONSES_MASQUEES } }))).status).toBe(201)
+    const garde = lignes()[0].instantane as Record<string, unknown>
+    expect(garde).toEqual({ ...INSTANTANE_SANS_B, a_qual: 'proprietaire', t_oui: 'non' })
+    for (const cle of CLES_MASQUEES) expect(garde).not.toHaveProperty(cle)
+    for (const texte of TEXTES_MASQUES) expect(JSON.stringify(lignes()[0])).not.toContain(texte)
   })
 
   it('résident en partie B (fuite venue de chez lui) : la partie A est invitée, ses réponses « a_ » retirées', async () => {
@@ -1116,11 +1135,13 @@ describe('POST …/constat/liens : refus', () => {
 
   /** Instantané (ASCII) dont le texte du jsonb fait exactement `taille` octets, écrit ici sans le module testé. */
   function instantaneDeTaille(taille: number): Record<string, string> {
+    // Dix réponses que l'invité voit (questions toujours affichées) : seules celles-là sont gardées, donc mesurées.
+    const [derniere, ...cles] = ['a_tel', 's_adr', 's_cp', 's_ville', 'syn_nom', 'syn_adr', 'syn_tel', 'a_nom', 'a_bat', 'a_etage']
     const valeurs: Record<string, string> = { me: 'A', origin: 'voisin' }
-    for (let i = 0; i < 9; i += 1) valeurs[`p${i}`] = 'x'.repeat(1990)
+    for (const cle of cles) valeurs[cle] = 'x'.repeat(1990)
     const texte = (v: Record<string, string>) => `{${Object.entries(v).map(([c, x]) => `"${c}": "${x}"`).join(', ')}}`
-    const manque = taille - Buffer.byteLength(texte({ ...valeurs, p9: '' }))
-    valeurs.p9 = 'x'.repeat(manque)
+    const manque = taille - Buffer.byteLength(texte({ ...valeurs, [derniere]: '' }))
+    valeurs[derniere] = 'x'.repeat(manque)
     expect(Buffer.byteLength(texte(valeurs))).toBe(taille)
     return valeurs
   }
@@ -1199,6 +1220,8 @@ describe('POST …/constat/liens : refus', () => {
     ['partie invitée = celle du résident', corps({ partie: 'A' })],
     ['signature dans l’instantané', corps({ instantane: { ...INSTANTANE, a_signature: 'data:image/png;base64,AAAA' } })],
     ['photo dans l’instantané', corps({ instantane: { ...INSTANTANE, photos: ['x'] } })],
+    ['adresse web dans une réponse de l’instantané (B5)', corps({ instantane: { ...INSTANTANE, s_adr: '12 rue Fictive, voir https://exemple.test' } })],
+    ['« www. » dans une liste de l’instantané (B5)', corps({ instantane: { ...INSTANTANE, n_infil_t: ['toiture', 'WWW.exemple.test'] } })],
     ['nom du résident de 121 caractères', corps({ createurNom: 'x'.repeat(121) })],
     ['clé inconnue', corps({ copropriete: COPRO })],
     ['rôle inconnu', corps({ role: 'gardien' })],
@@ -1270,6 +1293,10 @@ describe('POST …/constat/liens : base sans la migration du 09/12/2026, autres 
 // ── Tâche 5 : lecture et réponse de l'invité ─────────────────────────────────
 
 const SIGNATURE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+/** En-tête PNG et bloc IHDR d'une image de 60 000 pixels de côté (RVBA, 8 bits) : la forme d'une bombe de décompression. */
+const PNG_TROP_GRAND = `data:image/png;base64,${Buffer.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0xea, 0x60, 0, 0, 0xea, 0x60, 8, 6, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3,
+]).toString('base64')}`
 const VALEURS_B = { b_nom: 'Voisin Exemple', b_meme: true, b_tel: '0611111111', b_qual: 'locataire' }
 const DIX_MINUTES = 600_000
 const CHEMIN_LIRE = '/api/vitfixsignal/constat/liens/lire'
@@ -1360,19 +1387,38 @@ describe('routes de l’invité : le jeton n’est dans aucun chemin (vague de c
 describe('POST /api/vitfixsignal/constat/liens/lire : lecture par l’invité (tâche 5)', () => {
   it('lien valable → 200 ; ce que l’écran affiche seulement, instantané sans clé de la partie invitée, aucun identifiant interne', async () => {
     const jeton = await creerLien()
-    // Une clé de la partie invitée glissée dans la ligne n'en sort pas non plus.
-    ligneLien().instantane = { ...INSTANTANE_SANS_B, b_tel: '0622222222' }
+    // Une clé de la partie invitée glissée dans la ligne n'en sort pas non plus ; ni, pour une ligne écrite avant la
+    // réduction de l'instantané (audit du lot 2, M3), une réponse masquée, « Fait à » ou « Le ».
+    ligneLien().instantane = { ...INSTANTANE_SANS_B, b_tel: '0633333333', ...REPONSES_MASQUEES, a_qual: 'locataire', t_oui: 'oui' }
     Object.assign(cabinet(), { constat_dde_couleur_principale: '#1565c0', constat_dde_couleur_accent: '#e65100' })
     const res = await lireLien(jeton)
     expect(res.status).toBe(200)
     expectEntetesInvite(res)
     const texte = await res.text()
     expect(JSON.parse(texte)).toEqual({
-      partie: 'B', role: 'voisin', createurNom: NOM, instantane: INSTANTANE_SANS_B,
+      partie: 'B', role: 'voisin', createurNom: NOM,
+      // Locataire, tiers en cause : le propriétaire et le tiers sont affichés ; l'ancienne adresse, « Fait à » et « Le », jamais.
+      instantane: {
+        ...INSTANTANE_SANS_B, a_qual: 'locataire', a_pr_nom: 'Propriétaire Exemple', a_pr_adr: '9 rue Fictive', a_pr_tel: '0622222222',
+        t_oui: 'oui', t_pq: 'Motif masqué', t_nom: 'Entreprise Exemple', t_adr: '5 rue Fictive',
+      },
       expireLe: new Date(String(ligneLien().expire_le)).toISOString(),
       habillage: { couleurPrincipale: '#1565c0', couleurAccent: '#e65100' }, cabinetNom: 'Cabinet Exemple', logo: false,
     })
-    for (const interne of [String(ligneLien().id), SIG, COPRO, CAB, String(ligneLien().jeton_empreinte), '0622222222']) expect(texte).not.toContain(interne)
+    for (const interne of [String(ligneLien().id), SIG, COPRO, CAB, String(ligneLien().jeton_empreinte), '0633333333', 'Ancienne adresse', 'Ville Exemple', 'sig_']) {
+      expect(texte).not.toContain(interne)
+    }
+  })
+
+  it('réponse masquée, « Fait à » et « Le » : jamais rendus à l’invité, créés ainsi ou gardés par une ligne d’avant (audit du lot 2, M3)', async () => {
+    const jeton = await creerLien(corps({ instantane: { ...INSTANTANE, ...REPONSES_MASQUEES } }))
+    const texteCree = await (await lireLien(jeton)).text()
+    ligneLien().instantane = { ...INSTANTANE_SANS_B, ...REPONSES_MASQUEES }
+    const texteAncien = await (await lireLien(jeton)).text()
+    for (const texte of [texteCree, texteAncien]) {
+      expect(JSON.parse(texte).instantane).toEqual({ ...INSTANTANE_SANS_B, a_qual: 'proprietaire', t_oui: 'non' })
+      for (const masque of [...TEXTES_MASQUES, 'sig_lieu', 'sig_date']) expect(texte).not.toContain(masque)
+    }
   })
 
   it('une seule lecture de la table des liens, par l’empreinte du jeton', async () => {
@@ -1698,7 +1744,8 @@ describe('POST /api/vitfixsignal/constat/liens/reponse : réponse de l’invité
 
   /** Réponse dont le texte du jsonb gardé fait exactement `taille` octets, écrit ici sans le module testé. */
   function reponseDeTaille(taille: number) {
-    const prefixe = 'data:image/png;base64,'
+    // Début d'un vrai PNG (en-tête et bloc IHDR, 44 caractères), puis du remplissage : le contrôle de l'image ne lit que lui.
+    const prefixe = SIGNATURE.slice(0, 'data:image/png;base64,'.length + 44)
     const texte = (signature: string) => `{"valeurs": {"b_nom": "Voisin Exemple"}, "signature": "${signature}"}`
     const signature = prefixe + 'A'.repeat(taille - Buffer.byteLength(texte(prefixe)))
     expect(Buffer.byteLength(texte(signature))).toBe(taille)
@@ -1782,6 +1829,8 @@ describe('POST /api/vitfixsignal/constat/liens/reponse : réponse de l’invité
     ['corps non JSON', () => 'pas du json'],
     ['signature absente', (jeton: string) => ({ jeton, identifiant: IDENTIFIANT, reponse: { valeurs: VALEURS_B } })],
     ['signature JPEG', (jeton: string) => ({ jeton, identifiant: IDENTIFIANT, reponse: reponseB({ signature: 'data:image/jpeg;base64,AAAA' }) })],
+    ['faux PNG : un autre contenu sous l’étiquette « image/png » (B4)', (jeton: string) => ({ jeton, identifiant: IDENTIFIANT, reponse: reponseB({ signature: `data:image/png;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>x</script></svg>').toString('base64')}` }) })],
+    ['PNG plus grand que la zone de signature (B4)', (jeton: string) => ({ jeton, identifiant: IDENTIFIANT, reponse: reponseB({ signature: PNG_TROP_GRAND }) })],
     ['signature dans les réponses', (jeton: string) => ({ jeton, identifiant: IDENTIFIANT, reponse: reponseB({ valeurs: { ...VALEURS_B, b_sig: SIGNATURE } }) })],
     ['clé inconnue dans la réponse', (jeton: string) => ({ jeton, identifiant: IDENTIFIANT, reponse: reponseB({ partie: 'B' }) })],
     ['clé inconnue à côté du jeton', (jeton: string) => ({ jeton, identifiant: IDENTIFIANT, reponse: reponseB(), partie: 'B' })],

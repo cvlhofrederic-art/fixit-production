@@ -2,8 +2,10 @@
 //
 // Constat Signal'Eau (plan du 09/12/2026, tâche 3) : règles des liens d'invitation de l'autre partie, module pur
 // partagé par le navigateur et le serveur (lib/vitfixsignal/constat-dde/liens.ts) :
-//   - instantané montré à l'invité : toutes les réponses du résident SAUF celles de la partie invitée, sans signature ni
-//     photo (conception § 5.2) ;
+//   - instantané montré à l'invité : ce qu'il voit avant de signer (la projection), plus l'origine du dégât et la partie
+//     du résident ; ni réponse de la partie invitée, ni réponse masquée, ni « Fait à », ni « Le », ni signature, ni
+//     photo (conception § 5.2 ; audit de sécurité du lot 2, M3) ; aucune adresse web dans ses textes (B5) ;
+//   - signature de l'invité : un vrai PNG (en-tête, IHDR, dimensions de la zone de signature, types de couleur : B4) ;
 //   - rôle « syndic » seulement quand la fuite vient des parties communes ;
 //   - schémas des corps (création, réponse de l'invité, suivi par le résident) ;
 //   - taille mesurée comme la base (octet_length du texte du jsonb : espace après chaque « : » et chaque « , ») ;
@@ -13,8 +15,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   DUREE_LIEN_CONSTAT_JOURS, FORMAT_JETON_LIEN_CONSTAT, LIENS_MAX_PAR_SIGNALEMENT, ROLES_LIEN_CONSTAT, TAILLE_MAX_INSTANTANE,
-  TAILLE_MAX_REPONSE, contenuSigneChange, creationLienSchema, empreintePourLien, instantanePourLien, preuveConstatEncoreValide,
-  projectionPourLien, reponseLienSchema, roleLienAutorise, suiviLienSchema, tailleJsonEnBaseQr, texteStockableQr, texteUneLigneQr,
+  REFUS_ADRESSE_WEB, SIGNATURE_HAUTEUR_MAX, SIGNATURE_LARGEUR_MAX, TAILLE_MAX_REPONSE, contenuSigneChange, creationLienSchema, empreintePourLien,
+  instantanePourLien, preuveConstatEncoreValide, projectionPourLien, reponseLienSchema, roleLienAutorise, signaturePngAdmiseQr, suiviLienSchema,
+  tailleJsonEnBaseQr, texteStockableQr, texteUneLigneQr,
 } from '@/lib/vitfixsignal/constat-dde/liens'
 import { signerPreuveConstatQr } from '@/lib/vitfixsignal/constat-dde/preuve'
 import { choisirOrigineSignalEau, valeursInitialesSignalEau, type ValeursSignalEau } from '@/lib/vitfixsignal/signaleau/modele'
@@ -52,24 +55,55 @@ describe('liens du constat : bornes', () => {
 })
 
 describe('instantanePourLien : ce que l’invité voit', () => {
-  it('partie B invitée : aucune réponse « b_ », tout le reste gardé, réponses reçues non modifiées', () => {
+  it('partie B invitée : la projection, l’origine et la partie du résident ; aucune réponse « b_ », ni « Fait à », ni « Le » ; réponses reçues non modifiées', () => {
     const copie = structuredClone(A_ET_B)
     const instantane = instantanePourLien(A_ET_B, 'B')
     expect(Object.keys(instantane).filter((cle) => cle.startsWith('b_'))).toEqual([])
     expect(instantane).toEqual({
-      s_adr: '12 rue Fictive', s_type: 'copro', origin: 'voisin', me: 'A', sig_lieu: 'Paris', sig_date: '2026-12-09', c_orig: 'B',
+      s_adr: '12 rue Fictive', s_type: 'copro', origin: 'voisin', me: 'A', c_orig: 'B',
       a_nom: 'Résident Exemple', a_meme: true, a_tel: '0600000000', n_infil: true, n_infil_t: ['toiture', 'facade'],
     })
     expect(A_ET_B).toEqual(copie)
   })
 
+  // Audit de sécurité du lot 2, M3 : rien de plus que ce que l'invité voit n'est envoyé, gardé en ligne, ni rendu.
+  it('réponse masquée, « Fait à » et « Le » : jamais dans l’instantané', () => {
+    const instantane = instantanePourLien({
+      ...A_ET_B, a_qual: 'proprietaire', a_pr_nom: 'Propriétaire Exemple', a_pr_adr: '9 rue Fictive', a_pr_tel: '0622222222',
+      a_adr: 'Ancienne adresse', t_oui: 'non', t_pq: 'Motif masqué', t_nom: 'Entreprise Exemple', t_adr: '5 rue Fictive',
+      c_rech: 'non', c_rech_par: 'Réponse masquée',
+    }, 'B')
+    for (const cle of ['a_pr_nom', 'a_pr_adr', 'a_pr_tel', 'a_adr', 't_pq', 't_nom', 't_adr', 'c_rech_par', 'sig_lieu', 'sig_date']) {
+      expect(instantane).not.toHaveProperty(cle)
+    }
+    expect(instantane).toMatchObject({ a_qual: 'proprietaire', t_oui: 'non', c_rech: 'non', origin: 'voisin', me: 'A' })
+  })
+
+  it.each(['A', 'B'] as const)('partie %s invitée : même périmètre que la projection ; réduire deux fois ne change rien, ni l’empreinte', (partie) => {
+    const valeurs = { ...A_ET_B, a_qual: 'locataire', a_pr_nom: 'Propriétaire Exemple', b_meme: true, t_oui: 'oui', t_nom: 'Entreprise Exemple', c_rech_par: 'Masquée' }
+    const instantane = instantanePourLien(valeurs, partie)
+    const { origin, me, ...questions } = instantane
+    expect([origin, me]).toEqual(['voisin', 'A'])
+    expect(Object.entries(questions).sort(([a], [b]) => Number(a > b) - Number(a < b))).toEqual(projectionPourLien(valeurs, partie))
+    expect(instantanePourLien(instantane, partie)).toEqual(instantane)
+    expect(empreintePourLien(instantane, partie)).toBe(empreintePourLien(valeurs, partie))
+  })
+
+  it('origine ou partie du résident absente, vide ou qui n’est pas un texte : non posée', () => {
+    expect(instantanePourLien({ s_adr: '12 rue Fictive' }, 'B')).toEqual({ s_adr: '12 rue Fictive' })
+    expect(instantanePourLien({ s_adr: '12 rue Fictive', origin: '', me: true }, 'B')).toEqual({ s_adr: '12 rue Fictive' })
+    expect(instantanePourLien({ origin: 'data:image/png;base64,AAAA', me: 'A' }, 'B')).toEqual({ me: 'A' })
+  })
+
   it('partie A invitée (résident en partie B) : aucune réponse « a_ », celles de B gardées', () => {
     const instantane = instantanePourLien(A_ET_B, 'A')
     expect(Object.keys(instantane).filter((cle) => cle.startsWith('a_'))).toEqual([])
-    expect(instantane).toMatchObject({ b_nom: 'Voisin Exemple', b_meme: false, origin: 'voisin', me: 'A' })
+    // Case décochée : réponse vide, comme à la saisie.
+    expect(instantane).toMatchObject({ b_nom: 'Voisin Exemple', b_adr: '3 rue Fictive', origin: 'voisin', me: 'A' })
+    expect(instantane).not.toHaveProperty('b_meme')
   })
 
-  it('rien qui ressemble à une signature ou à une photo : clé qui la nomme ou image embarquée ; « Fait à » et « Le » restent', () => {
+  it('rien qui ressemble à une signature ou à une photo : clé qui la nomme ou image embarquée', () => {
     const instantane = instantanePourLien({
       ...A_ET_B, sigs: 'x', sig: 'x', sig_a: 'x', sigA: 'x', signature: 'x', a_signature: 'x', photos: ['x'], s_photo: 'x',
       a_croquis: PNG, n_autre_p: ['toiture', ' DATA:image/jpeg;base64,AAAA'],
@@ -77,11 +111,10 @@ describe('instantanePourLien : ce que l’invité voit', () => {
     expect(Object.keys(instantane).sort((x, y) => x.localeCompare(y))).toEqual(
       Object.keys(instantanePourLien(A_ET_B, 'B')).sort((x, y) => x.localeCompare(y)),
     )
-    expect(instantane).toMatchObject({ sig_lieu: 'Paris', sig_date: '2026-12-09' })
   })
 
   it('texte libre qui commence par « data: » sans être une data URL : gardé', () => {
-    const valeurs = { ...A_ET_B, n_autre_p: 'Data : voir avec le gardien', c_rech_par: 'data:non' }
+    const valeurs = { ...A_ET_B, n_autre: true, n_autre_p: 'Data : voir avec le gardien', c_rech: 'oui', c_rech_par: 'data:non' }
     expect(instantanePourLien(valeurs, 'B')).toMatchObject({ n_autre_p: 'Data : voir avec le gardien', c_rech_par: 'data:non' })
     expect(creationLienSchema.safeParse(corps({ instantane: instantanePourLien(valeurs, 'B') })).success).toBe(true)
   })
@@ -275,6 +308,34 @@ describe('nom du résident : aucune adresse web (tour 2 du lot 1)', () => {
   })
 })
 
+// Audit de sécurité du lot 2, B5 : les réponses du résident sont montrées à l'invité sous l'en-tête du cabinet.
+describe('réponses de l’instantané : aucune adresse web (audit du lot 2, B5)', () => {
+  const INVISIBLE = String.fromCodePoint(0x200b)
+
+  it.each<[string, string, ValeursSignalEau]>([
+    ['« :// » dans un texte', 's_adr', { s_adr: '12 rue Fictive, voir https://exemple.test' }],
+    ['« www. » dans un texte', 'a_nom', { a_nom: 'Résident www.exemple.test' }],
+    ['« WWW. » en capitales', 'a_tel', { a_tel: 'WWW.EXEMPLE.TEST' }],
+    ['« www. » dans une liste', 'n_infil_t', { n_infil_t: ['toiture', 'Www.exemple.test'] }],
+    ['« www. » coupé par un caractère invisible', 's_adr', { s_adr: `w${INVISIBLE}ww.exemple.test` }],
+    ['« :// » coupé par un caractère invisible', 's_adr', { s_adr: `x:${INVISIBLE}//y` }],
+  ])('%s : refusé, sur la réponse concernée', (_cas, cle, ajout) => {
+    const r = creationLienSchema.safeParse(corps({ instantane: { ...instantanePourLien(A_ET_B, 'B'), ...ajout } }))
+    expect(r.success).toBe(false)
+    expect(r.error?.issues.map((i) => [i.path.join('.'), i.message])).toEqual([[`instantane.${cle}`, REFUS_ADRESSE_WEB]])
+  })
+
+  it('deux réponses fautives : une erreur par réponse', () => {
+    const r = creationLienSchema.safeParse(corps({ createurNom: 'www.exemple.test', instantane: { me: 'A', s_adr: 'x://y', a_nom: 'www.exemple.test', a_tel: '0600000000' } }))
+    expect(r.error?.issues.map((i) => i.path.join('.')).sort((a, b) => a.localeCompare(b))).toEqual(['createurNom', 'instantane.a_nom', 'instantane.s_adr'])
+    expect(new Set(r.error?.issues.map((i) => i.message))).toEqual(new Set([REFUS_ADRESSE_WEB]))
+  })
+
+  it.each(['Bât. A / 3e étage : porte 12', 'Voir avec le gardien (w.w.w)', 'contact@exemple.test', 'Résident Exemple-WWW'])('« %s » : accepté', (s_adr) => {
+    expect(creationLienSchema.safeParse(corps({ instantane: { me: 'A', s_adr } })).success).toBe(true)
+  })
+})
+
 describe('texteUneLigneQr : une ligne de texte saisie, bornée (tour 2 du lot 1)', () => {
   const INVISIBLE = String.fromCodePoint(0x202e)
 
@@ -296,9 +357,74 @@ describe('texteUneLigneQr : une ligne de texte saisie, bornée (tour 2 du lot 1)
   })
 })
 
+/** Data URL « image/png » de ces octets. */
+const enPng = (octets: readonly number[]): string => `data:image/png;base64,${Buffer.from(octets).toString('base64')}`
+const ENTETE_PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+const quatre = (n: number): number[] => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]
+/** Début d'un PNG : en-tête, bloc IHDR (largeur, hauteur, profondeur, type de couleur, entrelacement), puis quelques octets. */
+function debutPng(sur: Partial<{ largeur: number; hauteur: number; profondeur: number; couleur: number; entrelace: number; bloc: string; longueur: number; entete: number[] }> = {}): string {
+  const p = { largeur: 300, hauteur: 120, profondeur: 8, couleur: 6, entrelace: 0, bloc: 'IHDR', longueur: 13, entete: ENTETE_PNG, ...sur }
+  return enPng([
+    ...p.entete, ...quatre(p.longueur), ...[...p.bloc].map((c) => c.charCodeAt(0)), ...quatre(p.largeur), ...quatre(p.hauteur),
+    p.profondeur, p.couleur, 0, 0, p.entrelace, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6,
+  ])
+}
+
+// Audit de sécurité du lot 2, B4 : la signature reçue de l'invité est affichée et posée dans le PDF du résident.
+describe('signaturePngAdmiseQr : un vrai PNG, aux dimensions de la zone de signature', () => {
+  it('PNG tracé dans la zone (RVBA, 8 bits) : admis, jusqu’aux dimensions maximales comprises', () => {
+    expect(signaturePngAdmiseQr(PNG)).toBe(true)
+    expect(signaturePngAdmiseQr(debutPng())).toBe(true)
+    expect(signaturePngAdmiseQr(debutPng({ largeur: SIGNATURE_LARGEUR_MAX, hauteur: SIGNATURE_HAUTEUR_MAX }))).toBe(true)
+    // Zone de 112 px de haut, large de l'outil au plus (480 px), à la densité d'écran 5 au plus (marge : 4 sur les téléphones).
+    expect([SIGNATURE_LARGEUR_MAX, SIGNATURE_HAUTEUR_MAX]).toEqual([2400, 560])
+  })
+
+  it.each([
+    ['texte sous l’étiquette PNG', `data:image/png;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>x</script></svg>').toString('base64')}`],
+    ['JPEG sous l’étiquette PNG', enPng([0xff, 0xd8, 0xff, 0xe0, ...Array.from({ length: 40 }, () => 0)])],
+    ['GIF sous l’étiquette PNG', enPng([...[...'GIF89a'].map((c) => c.charCodeAt(0)), ...Array.from({ length: 40 }, () => 0)])],
+    ['quatre caractères', 'data:image/png;base64,AAAA'],
+    ['en-tête PNG seul', enPng(ENTETE_PNG)],
+    ['en-tête abîmé', debutPng({ entete: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x00] })],
+    ['premier bloc qui n’est pas IHDR', debutPng({ bloc: 'IDAT' })],
+    ['IHDR d’une autre longueur', debutPng({ longueur: 14 })],
+    ['autre type de fichier', 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgK'],
+    ['data URL sans base64', 'data:image/png,AAAA'],
+    ['vide', ''],
+  ])('faux PNG (%s) : refusé', (_cas, image) => {
+    expect(signaturePngAdmiseQr(image)).toBe(false)
+  })
+
+  it.each([
+    ['trop large', { largeur: SIGNATURE_LARGEUR_MAX + 1 }],
+    ['trop haut', { hauteur: SIGNATURE_HAUTEUR_MAX + 1 }],
+    ['démesuré (bombe de décompression)', { largeur: 60_000, hauteur: 60_000 }],
+    ['largeur au-delà de 2^31', { largeur: 0x80000001 }],
+    ['largeur nulle', { largeur: 0 }],
+    ['hauteur nulle', { hauteur: 0 }],
+  ])('dimensions hors de la zone de signature (%s) : refusé', (_cas, sur) => {
+    expect(signaturePngAdmiseQr(debutPng(sur))).toBe(false)
+  })
+
+  it('types de couleur : RVBA, RVB, gris avec ou sans transparence, 8 bits, non entrelacé ; rien d’autre', () => {
+    for (const couleur of [0, 2, 4, 6]) expect(signaturePngAdmiseQr(debutPng({ couleur }))).toBe(true)
+    for (const couleur of [1, 3, 5, 7]) expect(signaturePngAdmiseQr(debutPng({ couleur }))).toBe(false)
+    for (const profondeur of [1, 2, 4, 16]) expect(signaturePngAdmiseQr(debutPng({ profondeur }))).toBe(false)
+    expect(signaturePngAdmiseQr(debutPng({ entrelace: 1 }))).toBe(false)
+  })
+})
+
 describe('reponseLienSchema : réponse de l’invité', () => {
   it('ses réponses et sa signature (image PNG en data URL) : acceptées', () => {
     expect(reponseLienSchema.safeParse({ valeurs: { b_nom: 'Voisin Exemple', b_meme: true }, signature: PNG }).success).toBe(true)
+  })
+
+  it('signature qui n’est pas un vrai PNG, ou trop grande pour la zone de signature : refusée (B4)', () => {
+    for (const signature of ['data:image/png;base64,AAAA', debutPng({ bloc: 'IDAT' }), debutPng({ largeur: SIGNATURE_LARGEUR_MAX + 1 })]) {
+      expect(reponseLienSchema.safeParse({ valeurs: { b_nom: 'Voisin Exemple' }, signature }).success).toBe(false)
+    }
+    expect(reponseLienSchema.safeParse({ valeurs: { b_nom: 'Voisin Exemple' }, signature: debutPng() }).success).toBe(true)
   })
 
   it.each([

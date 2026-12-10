@@ -5,7 +5,10 @@
 //   - choix de la personne invitée : le cabinet seulement quand la fuite vient des parties communes ;
 //   - création : écran d'envoi (message, SMS, WhatsApp, e-mail, copie), adresse /<identifiant>/constat/#<jeton> ;
 //   - suivi : au plus toutes les 10 secondes, seulement page visible ; échéance affichée ; « Reprendre la partie B »
-//     lit la réponse, la reprise (qui l'efface du serveur) n'est envoyée qu'APRÈS le PDF ; lien oublié ensuite ;
+//     lit la réponse ; la reprise (qui l'efface du serveur) n'est envoyée qu'au téléchargement du PDF signé qui la
+//     porte, jamais à sa seule création (audit du lot 2, M1) ; lien oublié ensuite ;
+//   - signature reçue par le lien : zone en lecture seule, « Retirer la signature reçue » ; aucune reprise si la
+//     signature du constat n'est plus exactement celle reçue (audit du lot 2, M2) ;
 //   - « Effacer mes réponses » et « Commencer un nouveau constat » annulent le lien avant d'effacer ;
 //   - tâche 14, tour 2 (arbitrages 42 à 44) : la signature de l'invité n'est importée que si ce qu'il a vu (empreinte
 //     posée à la création du lien) est encore ce que dit le constat ; « Fait à », « Le » et une réponse masquée n'y
@@ -22,7 +25,7 @@ vi.mock('@/lib/vitfixsignal/signaleau/pdf', async (importOriginal) => ({
 }))
 
 import { remplir } from '@/lib/coproprietaire/textes'
-import OutilSignalEauQr from '@/components/vitfixsignal/signaleau/OutilSignalEauQr'
+import OutilSignalEauQr, { copiePourLien } from '@/components/vitfixsignal/signaleau/OutilSignalEauQr'
 import { dateHeureLienSignalEau } from '@/components/vitfixsignal/signaleau/LienSignalEauQr'
 import { TEXTES_CONSTAT_DDE as TC } from '@/lib/vitfixsignal/constat-dde/textes'
 import { empreintePourLien } from '@/lib/vitfixsignal/constat-dde/liens'
@@ -37,7 +40,10 @@ const PREUVE = `11111111-2222-4333-8444-555555555555.66666666-7777-4888-8999-aaa
 const ID = '11111111-2222-4333-8444-555555555555'
 const JETON_LIEN = 'e'.repeat(64)
 const SUIVI = 'd'.repeat(64)
-const SIGNATURE_B = 'data:image/png;base64,QkJC'
+/** Vrai PNG d'un pixel : la réponse lue au suivi est relue par le schéma, qui contrôle l'image (audit du lot 2, B4). */
+const SIGNATURE_B = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+/** Image rendue par une zone de signature tracée sur cet écran (contexte 2D simulé). */
+const TRACE = 'data:image/png;base64,VFJBQ0U='
 const ETAPES = etapesSignalEau({ origin: 'voisin', me: 'A' })
 const RECAP = ETAPES.length - 1
 const VOISIN: ValeursSignalEau = { origin: 'voisin', me: 'A', s_adr: ADRESSE, s_date: '2026-12-08', a_nom: 'Camille Exemple', a_tel: '0600000000' }
@@ -91,6 +97,13 @@ const bouton = (nom: string | RegExp) => screen.getByRole('button', { name: nom 
 /** Va à l'étape `n` (index) par la navigation des étapes. */
 const allerA = (n: number) => fireEvent.click(bouton(remplir(T.etapes.aller, { n: n + 1, titre: ETAPES[n].titre })))
 const ouvrirLien = () => fireEvent.click(bouton(T.lien.ouvrir))
+/** Appui sur « Télécharger » du document affiché (jsdom ne télécharge rien : la navigation est retenue). */
+function telecharger() {
+  const lienPdf = screen.getByRole('link', { name: T.document.telecharger })
+  lienPdf.addEventListener('click', (e) => e.preventDefault(), { once: true })
+  fireEvent.click(lienPdf)
+}
+const actionsSuivi = () => envois('suivi').map((c) => c.action)
 const choixCabinet = remplir(T.lien.cabinet, { cabinet: CABINET })
 
 beforeEach(() => {
@@ -136,7 +149,13 @@ describe('lien de l’autre partie : création', () => {
     expect(message.value).toContain(adresse)
     expect(message.value).toContain('Camille Exemple vous envoie le constat amiable du dégât des eaux du 08/12/2026 (12 rue Fictive)')
     expect(screen.getByRole('link', { name: T.lien.sms }).getAttribute('href')).toBe(`sms:?&body=${encodeURIComponent(message.value)}`)
-    expect(screen.getByRole('link', { name: T.lien.whatsapp }).getAttribute('href')).toBe(`https://wa.me/?text=${encodeURIComponent(message.value)}`)
+    // Audit du lot 2, B1 : plus de wa.me (le message, donc le jeton du lien, partait dans une adresse d'un site tiers) ;
+    // sans partage natif, l'appli s'ouvre par son propre schéma, sans passer par un site.
+    const whatsapp = screen.getByRole('link', { name: T.lien.whatsapp })
+    expect(whatsapp.getAttribute('href')).toBe(`whatsapp://send?text=${encodeURIComponent(message.value)}`)
+    expect(whatsapp.getAttribute('target')).toBeNull()
+    expect(document.body.innerHTML).not.toContain('wa.me')
+    expect(screen.getAllByRole('link').map((l) => l.getAttribute('href') ?? '').filter((href) => /^https?:/.test(href))).toEqual([])
     expect(screen.getByRole('link', { name: T.lien.email }).getAttribute('href')).toContain('mailto:?subject=')
     const [corps] = envois('liens')
     expect(corps).toMatchObject({ preuve: PREUVE, role: 'voisin', partie: 'B', createurNom: 'Camille Exemple' })
@@ -151,6 +170,36 @@ describe('lien de l’autre partie : création', () => {
     expect(screen.getByText(remplir(T.lien.dates, {
       cree: dateHeureLienSignalEau(brouillon?.lien?.creeLe ?? ''), echeance: dateHeureLienSignalEau(brouillon?.lien?.expireLe ?? ''),
     }))).toBeInTheDocument()
+  })
+
+  it('partage natif disponible : « WhatsApp » et « Envoyer avec une autre appli » passent par lui, aucun lien vers un site ; échec annoncé, abandon tu', async () => {
+    reponses = { liens: ok({ id: ID, jeton: JETON_LIEN, suivi: SUIVI }, 201) }
+    const partager = vi.fn(async () => undefined)
+    Object.defineProperty(navigator, 'share', { value: partager, configurable: true })
+    try {
+      auRecap()
+      ouvrirLien()
+      fireEvent.click(bouton(T.lien.creer))
+      await screen.findByRole('heading', { name: T.lien.envoiTitre })
+      const message = (screen.getByLabelText(T.lien.messageLibelle) as HTMLTextAreaElement).value
+      expect(screen.queryByRole('link', { name: T.lien.whatsapp })).toBeNull()
+      expect(document.body.innerHTML).not.toContain('wa.me')
+      expect(document.body.innerHTML).not.toContain('whatsapp://')
+      fireEvent.click(bouton(T.lien.whatsapp))
+      expect(partager).toHaveBeenLastCalledWith({ text: message })
+      fireEvent.click(bouton(T.lien.partager))
+      expect(partager).toHaveBeenCalledTimes(2)
+      // Partage abandonné par la personne : rien à dire ; autre échec : la phrase propose les autres moyens.
+      partager.mockRejectedValueOnce(new DOMException('abandon', 'AbortError'))
+      fireEvent.click(bouton(T.lien.whatsapp))
+      await act(async () => { await Promise.resolve() })
+      expect(screen.queryByText(T.lien.partageImpossible)).toBeNull()
+      partager.mockRejectedValueOnce(new DOMException('refus', 'NotAllowedError'))
+      fireEvent.click(bouton(T.lien.whatsapp))
+      expect(await screen.findByText(T.lien.partageImpossible)).toBeInTheDocument()
+    } finally {
+      Reflect.deleteProperty(navigator, 'share')
+    }
   })
 
   it('copie du message : presse-papiers absent ou refusé, la phrase propose de copier soi-même ; sinon « Message copié. »', async () => {
@@ -212,6 +261,32 @@ describe('lien de l’autre partie : création', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(`Une invitation à ${CABINET} est déjà enregistrée pour ce signalement.`)
   })
 
+  // Audit du lot 2, B5 : la page de l'invité montre ces textes sous l'en-tête du cabinet ; une adresse web y servirait à
+  // de l'hameçonnage. La route la refuse ; l'outil la refuse avant tout envoi, en nommant la réponse à corriger.
+  it.each([
+    ['« :// » dans l’adresse du sinistre', { s_adr: '12 rue Fictive, voir https://exemple.test' }, ['Le sinistre : Adresse (numéro et rue)']],
+    ['« www. » dans le nom du résident', { a_nom: 'Camille www.exemple.test' }, [`${ETAPES.find((e) => e.cle === 'a_identite')?.titre} : Nom et prénom`]],
+    ['deux réponses', { s_adr: 'WWW.exemple.test', s_ville: 'ftp://exemple.test' }, ['Le sinistre : Adresse (numéro et rue)', 'Le sinistre : Ville']],
+  ])('adresse web dans une réponse (%s) : aucune requête, la phrase nomme la réponse à corriger', async (_cas, sur, questions) => {
+    auRecap({ ...VOISIN, ...sur })
+    ouvrirLien()
+    fireEvent.click(bouton(T.lien.creer))
+    const alerte = await screen.findByRole('alert')
+    expect(alerte).toHaveTextContent(remplir(T.lien.adresseWebRefusee, { questions: questions.map((q) => `« ${q} »`).join(', ') }))
+    expect(T.lien.adresseWebRefusee).toMatch(/adresse (de site )?web/)
+    expect(reseau).not.toHaveBeenCalled()
+    expect(lireBrouillonConstatDde(JETON)?.lien).toBeNull()
+  })
+
+  it('adresse web dans une réponse que l’invité ne voit pas (réponse masquée, partie invitée) : rien n’est refusé, elle ne part pas', async () => {
+    reponses = { liens: ok({ id: ID, jeton: JETON_LIEN, suivi: SUIVI }, 201) }
+    auRecap({ ...VOISIN, b_nom: 'www.exemple.test', sig_lieu: 'https://exemple.test', a_qual: 'proprietaire', a_pr_nom: 'www.exemple.test' })
+    ouvrirLien()
+    fireEvent.click(bouton(T.lien.creer))
+    await screen.findByRole('heading', { name: T.lien.envoiTitre })
+    expect(JSON.stringify(envois('liens')[0])).not.toContain('exemple.test')
+  })
+
   it('sans nom du résident : création impossible, la phrase l’explique', () => {
     auRecap({ ...VOISIN, a_nom: '' })
     ouvrirLien()
@@ -234,7 +309,7 @@ describe('lien de l’autre partie : création', () => {
 })
 
 describe('lien de l’autre partie : suivi et reprise', () => {
-  it('réponse reçue : « Reprendre la partie B » copie ses réponses et sa signature ; la reprise n’est envoyée qu’après le PDF, puis le lien est oublié', async () => {
+  it('réponse reçue : « Reprendre la partie B » copie ses réponses et sa signature ; la reprise n’est envoyée qu’au téléchargement du PDF signé, puis le lien est oublié', async () => {
     const reponse = { valeurs: { b_nom: 'Dominique Exemple', b_tel: '0611111111', a_nom: 'Ignoré' }, signature: SIGNATURE_B }
     reponses = { suivi: [ok({ etat: 'repondu', reponse }), ok({ etat: 'repondu', reponse }), ok({ etat: 'repris' })] }
     auRecap(VOISIN, LIEN_VOISIN)
@@ -249,14 +324,92 @@ describe('lien de l’autre partie : suivi et reprise', () => {
     expect(brouillon?.lien).toEqual(LIEN_VOISIN)
     expect(envois('suivi').map((c) => c.action)).toEqual(['lire', 'lire'])
     fireEvent.click(bouton(T.fin.creer))
-    expect(await screen.findByText(remplir(T.lien.ferme, { partie: 'B' }))).toBeInTheDocument()
+    await screen.findByText(T.fin.pret)
     expect(simul.remplir).toHaveBeenCalledWith(expect.objectContaining({ b_nom: 'Dominique Exemple' }), expect.objectContaining({ B: SIGNATURE_B }))
-    expect(envois('suivi').map((c) => c.action)).toEqual(['lire', 'lire', 'reprise'])
+    // PDF signé créé, pas encore téléchargé : la réponse reste en ligne, le lien n'est pas fermé (audit du lot 2, M1).
+    expect(actionsSuivi()).toEqual(['lire', 'lire'])
+    expect(screen.queryByText(remplir(T.lien.ferme, { partie: 'B' }))).toBeNull()
+    expect(lireBrouillonConstatDde(JETON)?.lien).toEqual(LIEN_VOISIN)
+    telecharger()
+    expect(await screen.findByText(remplir(T.lien.ferme, { partie: 'B' }))).toBeInTheDocument()
+    expect(actionsSuivi()).toEqual(['lire', 'lire', 'reprise'])
     expect(envois('suivi')[2]).toEqual({ id: ID, suivi: SUIVI, action: 'reprise' })
     expect(lireBrouillonConstatDde(JETON)?.lien).toBeNull()
+    // Le même document téléchargé une seconde fois : plus rien n'est envoyé.
+    telecharger()
+    expect(envois('suivi')).toHaveLength(3)
   })
 
-  it('PDF « à signer à la main » (sans signature) : aucune reprise', async () => {
+  it('PDF signé créé, puis écran quitté sans téléchargement : aucune reprise, la réponse reste en ligne (audit du lot 2, M1)', async () => {
+    const reponse = { valeurs: { b_nom: 'Dominique Exemple' }, signature: SIGNATURE_B }
+    reponses = { suivi: [ok({ etat: 'repondu', reponse }), ok({ etat: 'repondu', reponse }), ok({ etat: 'repris' })] }
+    auRecap(VOISIN, LIEN_VOISIN)
+    fireEvent.click(await screen.findByRole('button', { name: remplir(T.lien.reprendre, { partie: 'B' }) }))
+    await screen.findByText(remplir(T.lien.copiee, { partie: 'B' }))
+    fireEvent.click(bouton(T.fin.creer))
+    await screen.findByText(T.fin.pret)
+    // Écran quitté (« Modifier »), puis retrouvé : le document n'y est plus, rien n'a été envoyé.
+    fireEvent.click(screen.getAllByRole('button', { name: /^Modifier/ })[0])
+    allerA(RECAP)
+    expect(await screen.findByText(remplir(T.lien.copiee, { partie: 'B' }))).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: T.document.telecharger })).toBeNull()
+    expect(actionsSuivi()).toEqual(['lire', 'lire'])
+    expect(lireBrouillonConstatDde(JETON)?.lien).toEqual(LIEN_VOISIN)
+  })
+
+  it('PDF signé créé, puis outil fermé sans téléchargement : aucune reprise', async () => {
+    const reponse = { valeurs: { b_nom: 'Dominique Exemple' }, signature: SIGNATURE_B }
+    reponses = { suivi: [ok({ etat: 'repondu', reponse }), ok({ etat: 'repondu', reponse }), ok({ etat: 'repris' })] }
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: RECAP, valeurs: VOISIN, preuve: PREUVE, lien: LIEN_VOISIN })
+    const vue = rendre()
+    fireEvent.click(screen.getByRole('button', { name: T.accueil.reprendre }))
+    fireEvent.click(await screen.findByRole('button', { name: remplir(T.lien.reprendre, { partie: 'B' }) }))
+    await screen.findByText(remplir(T.lien.copiee, { partie: 'B' }))
+    fireEvent.click(bouton(T.fin.creer))
+    await screen.findByText(T.fin.pret)
+    vue.unmount()
+    await act(async () => { await Promise.resolve() })
+    expect(actionsSuivi()).toEqual(['lire', 'lire'])
+    expect(lireBrouillonConstatDde(JETON)?.lien).toEqual(LIEN_VOISIN)
+  })
+
+  it('deux appuis sur « Télécharger » pendant la reprise : une seule reprise, aucune alerte de fermeture', async () => {
+    const reponse = { valeurs: { b_nom: 'Dominique Exemple' }, signature: SIGNATURE_B }
+    reponses = { suivi: [ok({ etat: 'repondu', reponse }), ok({ etat: 'repondu', reponse })] }
+    auRecap(VOISIN, LIEN_VOISIN)
+    fireEvent.click(await screen.findByRole('button', { name: remplir(T.lien.reprendre, { partie: 'B' }) }))
+    await screen.findByText(remplir(T.lien.copiee, { partie: 'B' }))
+    fireEvent.click(bouton(T.fin.creer))
+    await screen.findByText(T.fin.pret)
+    let finirReprise: (r: Response) => void = () => undefined
+    reseau.mockImplementationOnce(() => new Promise<Response>((r) => { finirReprise = r }))
+    telecharger()
+    telecharger()
+    await act(async () => { await Promise.resolve() })
+    expect(actionsSuivi().filter((action) => action === 'reprise')).toHaveLength(1)
+    expect(screen.queryByRole('alert')).toBeNull()
+    await act(async () => { finirReprise(new Response(JSON.stringify({ etat: 'repris' }), { status: 200 })) })
+    expect(await screen.findByText(remplir(T.lien.ferme, { partie: 'B' }))).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('reprise refusée au téléchargement (panne) : alerte, « Fermer le lien » la renvoie', async () => {
+    const reponse = { valeurs: { b_nom: 'Dominique Exemple' }, signature: SIGNATURE_B }
+    reponses = { suivi: [ok({ etat: 'repondu', reponse }), ok({ etat: 'repondu', reponse }), ok({ error: 'serveur' }, 500), ok({ etat: 'repris' })] }
+    auRecap(VOISIN, LIEN_VOISIN)
+    fireEvent.click(await screen.findByRole('button', { name: remplir(T.lien.reprendre, { partie: 'B' }) }))
+    await screen.findByText(remplir(T.lien.copiee, { partie: 'B' }))
+    fireEvent.click(bouton(T.fin.creer))
+    await screen.findByText(T.fin.pret)
+    telecharger()
+    expect(await screen.findByRole('alert')).toHaveTextContent(remplir(T.lien.fermetureEchouee, { echeance: dateHeureLienSignalEau(LIEN.expireLe) }))
+    expect(lireBrouillonConstatDde(JETON)?.lien).toEqual(LIEN_VOISIN)
+    fireEvent.click(bouton(T.lien.fermer))
+    expect(await screen.findByText(remplir(T.lien.ferme, { partie: 'B' }))).toBeInTheDocument()
+    expect(actionsSuivi()).toEqual(['lire', 'lire', 'reprise', 'reprise'])
+  })
+
+  it('PDF « à signer à la main » (sans signature), même téléchargé : aucune reprise', async () => {
     const reponse = { valeurs: { b_nom: 'Dominique Exemple' }, signature: SIGNATURE_B }
     reponses = { suivi: ok({ etat: 'repondu', reponse }) }
     auRecap(VOISIN, LIEN_VOISIN)
@@ -264,6 +417,8 @@ describe('lien de l’autre partie : suivi et reprise', () => {
     await screen.findByText(remplir(T.lien.copiee, { partie: 'B' }))
     fireEvent.click(bouton(T.fin.imprimer))
     await screen.findByText(T.fin.pretSansSignature)
+    telecharger()
+    await act(async () => { await Promise.resolve() })
     expect(envois('suivi').map((c) => c.action)).not.toContain('reprise')
     expect(lireBrouillonConstatDde(JETON)?.lien).toEqual(LIEN_VOISIN)
   })
@@ -282,6 +437,10 @@ describe('lien de l’autre partie : suivi et reprise', () => {
     expect(reprendre).toBeDisabled()
     await act(async () => { finirPremier(PDF) })
     await screen.findByText(T.fin.pret)
+    // Ce PDF, créé avant la copie, ne porte pas la partie B : son téléchargement n'envoie rien.
+    telecharger()
+    await act(async () => { await Promise.resolve() })
+    expect(actionsSuivi()).toEqual(['lire'])
     // Lecture de la réponse lancée, puis un PDF lancé AVANT que la copie ne se fasse : ce PDF ne compte pas.
     let finirLecture: (r: Response) => void = () => undefined
     reseau.mockImplementationOnce(() => new Promise<Response>((r) => { finirLecture = r }))
@@ -294,14 +453,16 @@ describe('lien de l’autre partie : suivi et reprise', () => {
     await act(async () => { finirSecond(PDF) })
     expect(screen.queryByText(T.fin.pret)).toBeNull()
     expect(envois('suivi').map((c) => c.action)).toEqual(['lire', 'lire'])
-    // Un PDF lancé après la copie porte la partie B : la reprise part.
+    // Un PDF lancé après la copie porte la partie B : la reprise part à son téléchargement.
     fireEvent.click(bouton(T.fin.creer))
+    await screen.findByText(T.fin.pret)
+    telecharger()
     expect(await screen.findByText(remplir(T.lien.ferme, { partie: 'B' }))).toBeInTheDocument()
     expect(simul.remplir).toHaveBeenLastCalledWith(expect.objectContaining({ b_nom: 'Dominique Exemple' }), expect.objectContaining({ B: SIGNATURE_B }))
     expect(envois('suivi').map((c) => c.action)).toEqual(['lire', 'lire', 'reprise'])
   })
 
-  it('copie, « Modifier », puis retour au récapitulatif : la copie reste (rien ne la réécrit), et le PDF signé envoie la reprise', async () => {
+  it('copie, « Modifier », puis retour au récapitulatif : la copie reste (rien ne la réécrit), et le PDF signé téléchargé envoie la reprise', async () => {
     const reponse = { valeurs: { b_nom: 'Dominique Exemple' }, signature: SIGNATURE_B }
     reponses = { suivi: [ok({ etat: 'repondu', reponse }), ok({ etat: 'repondu', reponse }), ok({ etat: 'repris' })] }
     auRecap(VOISIN, LIEN_VOISIN)
@@ -313,6 +474,8 @@ describe('lien de l’autre partie : suivi et reprise', () => {
     expect(await screen.findByText(remplir(T.lien.copiee, { partie: 'B' }))).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: remplir(T.lien.reprendre, { partie: 'B' }) })).toBeNull()
     fireEvent.click(bouton(T.fin.creer))
+    await screen.findByText(T.fin.pret)
+    telecharger()
     expect(await screen.findByText(remplir(T.lien.ferme, { partie: 'B' }))).toBeInTheDocument()
     expect(simul.remplir).toHaveBeenCalledWith(expect.objectContaining({ b_nom: 'Dominique Exemple' }), expect.objectContaining({ B: SIGNATURE_B }))
     expect(envois('suivi').map((c) => c.action)).toEqual(['lire', 'lire', 'reprise'])
@@ -333,6 +496,8 @@ describe('lien de l’autre partie : suivi et reprise', () => {
     await screen.findByText(T.fin.pret)
     const [, signatures] = simul.remplir.mock.lastCall as [ValeursSignalEau, Record<string, string | null | undefined>]
     expect(signatures.B ?? null).toBeNull()
+    telecharger()
+    await act(async () => { await Promise.resolve() })
     expect(envois('suivi').map((c) => c.action)).not.toContain('reprise')
     expect(lireBrouillonConstatDde(JETON)?.lien).toEqual(LIEN_VOISIN)
   })
@@ -368,7 +533,7 @@ describe('lien de l’autre partie : suivi et reprise', () => {
     expect(screen.queryByText(remplir(T.lien.signatureRetiree, { partie: 'B' }))).toBeNull()
   })
 
-  it('copie, puis « Fait à » rempli et « Le » changé (arbitrage 43 : ni l’un ni l’autre n’est montré à l’invité) : la signature importée reste ; la reprise part après le PDF', async () => {
+  it('copie, puis « Fait à » rempli et « Le » changé (arbitrage 43 : ni l’un ni l’autre n’est montré à l’invité) : la signature importée reste ; la reprise part au téléchargement du PDF', async () => {
     const reponse = { valeurs: { b_nom: 'Dominique Exemple' }, signature: SIGNATURE_B }
     reponses = { suivi: [ok({ etat: 'repondu', reponse }), ok({ etat: 'repondu', reponse }), ok({ etat: 'repris' })] }
     auRecap({ ...COMMUN, sig_date: '2026-12-08' }, lienSur(COMMUN))
@@ -381,6 +546,8 @@ describe('lien de l’autre partie : suivi et reprise', () => {
     allerA(RECAP)
     expect(await screen.findByText(remplir(T.lien.copiee, { partie: 'B' }))).toBeInTheDocument()
     fireEvent.click(bouton(T.fin.creer))
+    await screen.findByText(T.fin.pret)
+    telecharger()
     expect(await screen.findByText(remplir(T.lien.ferme, { partie: 'B' }))).toBeInTheDocument()
     expect(simul.remplir).toHaveBeenLastCalledWith(
       expect.objectContaining({ sig_lieu: 'Ville Exemple', sig_date: '2026-12-10' }), expect.objectContaining({ B: SIGNATURE_B }),
@@ -390,13 +557,30 @@ describe('lien de l’autre partie : suivi et reprise', () => {
 
   it('textes de la copie (arbitrages 40 et 43) : une réponse vue ou donnée par l’invité retire sa signature importée, pas « Fait à » ni « Le »', () => {
     expect(T.lien.copiee).toBe(
-      'La partie {partie} est dans votre constat, avec sa signature. Créez le PDF sans changer ses réponses ni les vôtres : le lien sera fermé ensuite. Sa signature porte sur le constat tel qu’elle l’a lu : si vous changez une réponse qu’elle a lue ou donnée, sa signature sera retirée. « Fait à » et « Le » peuvent changer.',
+      'La partie {partie} est dans votre constat, avec sa signature. Créez le PDF, puis téléchargez-le : le lien sera fermé à ce moment-là. Sa signature porte sur le constat tel qu’elle l’a lu : si vous changez une réponse qu’elle a lue ou donnée, sa signature sera retirée. « Fait à » et « Le » peuvent changer.',
     )
+    // Audit du lot 2, M1 : le lien se ferme au téléchargement, plus à la création du PDF ; les textes le disent.
+    expect(T.lien.ferme).toBe('Le PDF téléchargé porte la partie {partie} et sa signature. Le lien est fermé : la réponse n’est plus gardée en ligne.')
     expect(T.lien.signatureRetiree).toMatch(/^Une réponse du constat a changé après la signature de la partie \{partie\}/)
     expect(T.lien.signatureAnterieure).toBe(
       'La partie {partie} est dans votre constat, sans sa signature : elle a signé une version antérieure du constat, changée depuis la création du lien. Elle doit signer à nouveau, sur papier ou par un nouveau lien.',
     )
     expect(T.lien.partage).toMatch(/Avant de signer, elle voit vos réponses/)
+  })
+
+  // Audit du lot 2, B4 : une signature qui n'est pas un vrai PNG aux dimensions de la zone n'arrive jamais à l'écran.
+  it.each([
+    ['un autre contenu sous l’étiquette « image/png »', 'data:image/png;base64,QkJC'],
+    ['un PNG plus grand que la zone', `data:image/png;base64,${btoa(String.fromCharCode(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0xea, 0x60, 0, 0, 0xea, 0x60, 8, 6, 0, 0, 0, 0, 0, 0, 0))}`],
+  ])('réponse dont la signature est %s : jamais proposée à la reprise, rien de copié', async (_cas, signature) => {
+    reponses = { suivi: ok({ etat: 'repondu', reponse: { valeurs: { b_nom: 'Dominique Exemple' }, signature } }) }
+    auRecap(VOISIN, LIEN_VOISIN)
+    await waitFor(() => expect(envois('suivi')).toHaveLength(1))
+    await act(async () => { await Promise.resolve() })
+    expect(screen.queryByRole('button', { name: remplir(T.lien.reprendre, { partie: 'B' }) })).toBeNull()
+    expect(screen.queryByText(remplir(T.lien.repondu, { partie: 'B' }))).toBeNull()
+    expect(lireBrouillonConstatDde(JETON)?.valeurs).not.toHaveProperty('b_nom')
+    expect(document.body.innerHTML).not.toContain(signature.slice(0, 40))
   })
 
   it('lien expiré au suivi : oublié, la phrase le dit', async () => {
@@ -487,18 +671,22 @@ describe('lien de l’autre partie : réponse sur une version antérieure du con
     await screen.findByText(T.fin.pret)
     expect(simul.remplir).toHaveBeenLastCalledWith(expect.objectContaining({ b_nom: 'Dominique Exemple' }), expect.anything())
     expect(signaturesDuPdf().B ?? null).toBeNull()
+    telecharger()
+    await act(async () => { await Promise.resolve() })
     expect(envois('suivi').map((c) => c.action)).not.toContain('reprise')
     expect(lireBrouillonConstatDde(JETON)?.lien).toMatchObject({ id: ID })
   })
 
-  it('création, puis « Reprendre » sans rien changer : signature importée ; la reprise part après le PDF signé', async () => {
+  it('création, puis « Reprendre » sans rien changer : signature importée ; la reprise part au téléchargement du PDF signé', async () => {
     await creerLien(COMMUN)
     await rouvrirEtReprendre()
     expect(await screen.findByText(remplir(T.lien.copiee, { partie: 'B' }))).toBeInTheDocument()
     expect(screen.queryByText(remplir(T.lien.signatureAnterieure, { partie: 'B' }))).toBeNull()
     fireEvent.click(bouton(T.fin.creer))
-    expect(await screen.findByText(remplir(T.lien.ferme, { partie: 'B' }))).toBeInTheDocument()
+    await screen.findByText(T.fin.pret)
     expect(signaturesDuPdf().B).toBe(SIGNATURE_B)
+    telecharger()
+    expect(await screen.findByText(remplir(T.lien.ferme, { partie: 'B' }))).toBeInTheDocument()
     expect(envois('suivi').map((c) => c.action)).toEqual(['lire', 'lire', 'reprise'])
   })
 
@@ -529,7 +717,98 @@ describe('lien de l’autre partie : réponse sur une version antérieure du con
     fireEvent.click(bouton(T.fin.creer))
     await screen.findByText(T.fin.pret)
     expect(signaturesDuPdf().B ?? null).toBeNull()
+    telecharger()
+    await act(async () => { await Promise.resolve() })
     expect(envois('suivi').map((c) => c.action)).not.toContain('reprise')
+  })
+})
+
+// Audit de sécurité du lot 2, M2 : la zone de la partie invitée porte la signature reçue par le lien. Un trait ajouté, ou
+// un « Effacer » suivi d'un nouveau tracé, passerait pour la signature de la personne invitée, et la reprise effacerait du
+// serveur la seule copie de la vraie. La zone est donc en lecture seule ; la signature reçue se retire, rien d'autre.
+describe('signature reçue par le lien : lecture seule', () => {
+  const REPONSE = { valeurs: { b_nom: 'Dominique Exemple' }, signature: SIGNATURE_B }
+  const SIGN = ETAPES.findIndex((e) => e.cle === 'sign')
+  const zone = (partie: 'A' | 'B') => screen.getByRole('img', { name: `Zone de signature de la partie ${partie}` })
+  function tracer(partie: 'A' | 'B') {
+    fireEvent.pointerDown(zone(partie), { clientX: 1, clientY: 1, pointerId: 1 })
+    fireEvent.pointerMove(zone(partie), { clientX: 3, clientY: 3, pointerId: 1 })
+    fireEvent.pointerUp(zone(partie), { pointerId: 1 })
+  }
+  const signaturesDuPdf = () => (simul.remplir.mock.lastCall as [ValeursSignalEau, Record<string, string | null | undefined>])[1]
+  /** Réponse reprise (signature importée), puis écran des signatures. */
+  async function copierPuisSignatures() {
+    reponses = { suivi: [ok({ etat: 'repondu', reponse: REPONSE }), ok({ etat: 'repondu', reponse: REPONSE }), ok({ etat: 'repris' })] }
+    auRecap(VOISIN, LIEN_VOISIN)
+    fireEvent.click(await screen.findByRole('button', { name: remplir(T.lien.reprendre, { partie: 'B' }) }))
+    await screen.findByText(remplir(T.lien.copiee, { partie: 'B' }))
+    allerA(SIGN)
+  }
+
+  beforeEach(() => {
+    // jsdom ne dessine pas : un contexte 2D dont un pixel est tracé, et l'image d'un tracé fait sur cet écran.
+    const data = new Uint8ClampedArray(4 * 4 * 4)
+    data[3] = 255
+    const contexte = new Proxy({ getImageData: () => ({ data }) } as Record<string, unknown>, {
+      get: (cible, cle) => (cle in cible ? cible[cle as string] : () => undefined), set: () => true,
+    })
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => contexte) as unknown as HTMLCanvasElement['getContext'])
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue(TRACE)
+    vi.spyOn(HTMLCanvasElement.prototype, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 4, height: 4 } as DOMRect)
+  })
+
+  it('zone de la partie invitée : ni tracé ni « Effacer », état annoncé ; un trait tenté n’y change rien, la reprise part avec la signature reçue', async () => {
+    await copierPuisSignatures()
+    const cadreB = zone('B').closest('div') as HTMLElement
+    expect(within(cadreB).getByRole('status')).toHaveTextContent(T.lien.signatureRecue)
+    expect(within(cadreB).queryByRole('button', { name: T.signature.effacer })).toBeNull()
+    expect(within(cadreB).getByRole('button', { name: T.lien.retirerSignature })).toBeInTheDocument()
+    tracer('B')
+    // La zone du résident, elle, se trace toujours ; elle ne retire rien.
+    tracer('A')
+    expect(screen.queryByText(remplir(T.lien.signatureRetireeParVous, { partie: 'B' }))).toBeNull()
+    allerA(RECAP)
+    expect(await screen.findByText(remplir(T.lien.copiee, { partie: 'B' }))).toBeInTheDocument()
+    fireEvent.click(bouton(T.fin.creer))
+    await screen.findByText(T.fin.pret)
+    expect(signaturesDuPdf()).toEqual({ A: TRACE, B: SIGNATURE_B })
+    telecharger()
+    expect(await screen.findByText(remplir(T.lien.ferme, { partie: 'B' }))).toBeInTheDocument()
+    // Lien fermé : la signature reçue reste celle du constat, toujours en lecture seule.
+    allerA(SIGN)
+    expect(within(zone('B').closest('div') as HTMLElement).queryByRole('button', { name: T.signature.effacer })).toBeNull()
+  })
+
+  it('« Retirer la signature reçue », puis un nouveau tracé dans la zone : note affichée, aucun texte « avec sa signature », aucune reprise au téléchargement', async () => {
+    await copierPuisSignatures()
+    fireEvent.click(bouton(T.lien.retirerSignature))
+    expect(screen.getByText(remplir(T.lien.signatureRetireeParVous, { partie: 'B' }))).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: T.lien.retirerSignature })).toBeNull()
+    // La zone redevient une zone ordinaire : la personne peut signer sur ce téléphone.
+    tracer('B')
+    expect(within(zone('B').closest('div') as HTMLElement).getByRole('button', { name: T.signature.effacer })).toBeInTheDocument()
+    allerA(RECAP)
+    expect(screen.queryByText(remplir(T.lien.copiee, { partie: 'B' }))).toBeNull()
+    fireEvent.click(bouton(T.fin.creer))
+    await screen.findByText(T.fin.pret)
+    expect(signaturesDuPdf().B).toBe(TRACE)
+    telecharger()
+    await act(async () => { await Promise.resolve() })
+    expect(actionsSuivi()).not.toContain('reprise')
+    expect(lireBrouillonConstatDde(JETON)?.lien).toEqual(LIEN_VOISIN)
+  })
+
+  it('repère de la copie : « signée » seulement si la signature du constat est exactement celle reçue', () => {
+    const copie = { id: ID, partie: 'B' as const, signature: 'importee' as const, image: SIGNATURE_B }
+    expect(copiePourLien(copie, LIEN_VOISIN, { B: SIGNATURE_B })).toBe('signee')
+    // Trait ajouté, ou « Effacer » puis nouveau tracé : une autre image, ou plus d'image.
+    expect(copiePourLien(copie, LIEN_VOISIN, { B: TRACE })).toBe('retiree')
+    expect(copiePourLien(copie, LIEN_VOISIN, { A: SIGNATURE_B })).toBe('retiree')
+    expect(copiePourLien(copie, LIEN_VOISIN, {})).toBe('retiree')
+    expect(copiePourLien({ ...copie, signature: 'retiree' }, LIEN_VOISIN, { B: SIGNATURE_B })).toBe('retiree')
+    expect(copiePourLien({ ...copie, signature: 'anterieure', image: '' }, LIEN_VOISIN, {})).toBe('anterieure')
+    expect(copiePourLien(copie, { ...LIEN_VOISIN, id: 'autre' }, { B: SIGNATURE_B })).toBeNull()
+    expect(copiePourLien(copie, null, { B: SIGNATURE_B })).toBeNull()
   })
 })
 

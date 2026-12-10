@@ -40,7 +40,7 @@ import styles from '@/components/vitfixsignal/signaleau/signaleau.module.css'
 import { envoyerReponseLienConstat, lireLienConstat, type LienConstatLuQr, type ResultatLectureLien } from '@/lib/vitfixsignal/constat-dde/api-liens'
 import { FORMAT_JETON_LIEN_CONSTAT } from '@/lib/vitfixsignal/constat-dde/formes'
 import {
-  TAILLE_MAX_REPONSE, projectionPourLien, reponseLienSchema, reponseSignatureOuPhoto, tailleJsonEnBaseQr,
+  TAILLE_MAX_REPONSE, projectionPourLien, reponseLienSchema, reponseSignatureOuPhoto, signaturePngAdmiseQr, tailleJsonEnBaseQr,
 } from '@/lib/vitfixsignal/constat-dde/liens'
 import { CHEMIN_API_LOGO_QR } from '@/lib/vitfixsignal/logo'
 import {
@@ -140,6 +140,8 @@ export default function PageLienSignalEauQr({ identifiant }: Readonly<{ identifi
 
   // Au montage : jeton lu dans le fragment, fragment effacé de l'adresse, puis lecture (aucun appel avant l'effacement) ;
   // de nouveau à chaque « Réessayer ». Réponse d'une lecture remplacée (StrictMode, nouvel essai) : ignorée.
+  // Second effacement au retour de la lecture (audit du lot 2, B3) : le routeur de Next garde l'adresse d'arrivée, fragment
+  // compris, et pourrait la remettre ; installé entre-temps, il ne met son état à jour que sur un replaceState d'état nul.
   useEffect(() => {
     if (jeton.current === undefined) jeton.current = identifiant === null ? null : jetonDuFragment()
     if (window.location.hash) window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}`)
@@ -147,6 +149,7 @@ export default function PageLienSignalEauQr({ identifiant }: Readonly<{ identifi
     let actif = true
     void (async () => {
       const r = await (j && identifiant !== null ? lireLienConstat(j, identifiant) : Promise.resolve(null))
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
       if (!actif) return
       if (r === null) {
         montrer('non_valable')
@@ -201,6 +204,11 @@ export default function PageLienSignalEauQr({ identifiant }: Readonly<{ identifi
     // limite d'envois par adresse IP n'est pas entamée).
     if (signature.length > TAILLE_MAX_REPONSE || tailleJsonEnBaseQr(brute) > TAILLE_MAX_REPONSE) {
       echecEnvoi(TI.etapes.tropLourd)
+      return
+    }
+    // Signature qui n'est pas l'image de la zone (audit du lot 2, B4) : la route la refuserait ; à retracer.
+    if (!signaturePngAdmiseQr(signature)) {
+      echecEnvoi(TI.etapes.signatureIllisible)
       return
     }
     const controle = reponseLienSchema.safeParse(brute)
