@@ -163,6 +163,60 @@ export const FONDEMENTS_FORMULAIRE_COPROPRIETE = [
   'Mandat ad hoc',
 ] as const
 
+/** Un des quatre choix de la liste « Régime » du formulaire de copropriété. */
+export type ChoixFondementFormulaire = (typeof FONDEMENTS_FORMULAIRE_COPROPRIETE)[number]
+
+const CHOIX_FORMULAIRE_PAR_REGIME: Record<Regime, ChoixFondementFormulaire> = {
+  sj: 'Syndic judiciaire (art. 46)',
+  ap47: 'Administrateur provisoire (art. 47)',
+  ap291: 'Administration provisoire (art. 29-1)',
+}
+
+/**
+ * Choix de la liste « Régime » qui correspond à un fondement enregistré écrit autrement (« art. 29-1 — difficulté » de
+ * la démonstration, choix de l'assistant de mandat…) : le choix lui-même, « Mandat ad hoc » pour un fondement qui le
+ * nomme (« ad hoc », art. 29-1 A, B ou C : mandataire ad hoc, L. 1965 ; 29-1 C selon la vérification de droit du
+ * 08/12/2026), sinon le régime lu par regimeDepuisFondement (même lecture que le moteur de délais). null si aucun choix
+ * ne correspond (vide, texte non reconnu).
+ */
+export function choixFondementFormulaire(fondement: string | null | undefined): ChoixFondementFormulaire | null {
+  const texte = (fondement ?? '').trim()
+  const identique = FONDEMENTS_FORMULAIRE_COPROPRIETE.find((choix) => choix === texte)
+  if (identique) return identique
+  if (/ad\s*hoc|29-1\s*[a-c]\b/i.test(texte)) return 'Mandat ad hoc'
+  const regime = regimeDepuisFondement(texte)
+  return regime ? CHOIX_FORMULAIRE_PAR_REGIME[regime] : null
+}
+
+/**
+ * Valeur de départ de la liste « Régime » en modification (décision du 09/12/2026, #986 · c6 A) : le choix qui correspond
+ * au fondement enregistré ; sinon le fondement tel quel, pour que la liste ne montre pas un régime faux (avant : son
+ * premier choix, « Syndic judiciaire (art. 46) », pour tout fondement écrit autrement que ses choix).
+ */
+export const valeurListeRegime = (fondement: string | null | undefined): string =>
+  choixFondementFormulaire(fondement) ?? texteDeLigneListe(fondement)
+
+/**
+ * Texte d'une ligne de liste sans attribut value : le navigateur en fait la valeur de la ligne après avoir retiré les
+ * espaces au bord et réduit les espaces doublés. Écrit ainsi, un fondement non reconnu garde sa ligne sélectionnée.
+ */
+const texteDeLigneListe = (texte: string | null | undefined): string => (texte ?? '').trim().replace(/\s+/g, ' ')
+
+/** Options de la liste « Régime » en modification : les quatre choix, puis le fondement enregistré si aucun ne lui correspond (vide compris). */
+export function optionsListeRegime(fondement: string | null | undefined): string[] {
+  return choixFondementFormulaire(fondement) === null
+    ? [...FONDEMENTS_FORMULAIRE_COPROPRIETE, texteDeLigneListe(fondement)]
+    : [...FONDEMENTS_FORMULAIRE_COPROPRIETE]
+}
+
+/**
+ * Fondement à enregistrer après la liste « Régime » : le fondement enregistré, tel qu'il est écrit, tant que la liste
+ * montre sa valeur de départ (« Enregistrer » sans y toucher, comme avant) ; sinon le choix fait.
+ */
+export function fondementApresListeRegime(saisie: string, enregistre: string | null | undefined): string {
+  return saisie === valeurListeRegime(enregistre) ? (enregistre ?? '') : saisie
+}
+
 /** Choix de l'assistant de mandat (le premier est la valeur par défaut). */
 export const FONDEMENTS_ASSISTANT_MANDAT = [
   'art. 46 décret du 17 mars 1967 (carence)',

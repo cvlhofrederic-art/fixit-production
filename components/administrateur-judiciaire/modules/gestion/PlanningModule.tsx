@@ -347,11 +347,16 @@ export function PlanningModule() {
           ))}
           {creneaux.map((creneau) => (
             <Fragment key={`row-${creneau.idx}`}>
-              <div className="week-hour">{creneau.label}</div>
+              {/* Heure et cases fixées sur la ligne du créneau, comme les événements (décision du 09/12/2026, #986 · c6 A) :
+                  placées automatiquement, elles étaient repoussées d'une case par chaque événement de la grille. */}
+              <div className="week-hour" style={{ gridColumn: 1, gridRow: creneau.idx + 2 }}>
+                {creneau.label}
+              </div>
               {/* Cases vides : raccourci à la souris du bouton « Ajouter » (même formulaire), masqué aux lecteurs d'écran. */}
-              {joursAffiches.map((jour) => (
+              {joursAffiches.map((jour, indexJour) => (
                 <div
                   className="week-cell"
+                  style={{ gridColumn: indexJour + 2, gridRow: creneau.idx + 2 }}
                   onClick={() => push(formulaire)}
                   aria-hidden="true"
                   key={`c-${jour.key}-${creneau.idx}`}
