@@ -10,7 +10,8 @@
 //   - table des liens : colonnes, durée de 30 jours au plus, listes fermées, tailles en octets, empreinte unique,
 //     suppression en cascade avec le signalement ou la copropriété ;
 //   - couleurs du cabinet : « #rrggbb » en minuscules seulement ;
-//   - purge : liens expirés, annulés ou repris supprimés, lien en cours gardé, rien de plus relancée ;
+//   - purge : liens expirés supprimés, eux seuls (un lien annulé ou repris reste jusqu'à son expiration, vidé par le
+//     serveur, pour rester compté dans les plafonds), rien de plus relancée ;
 //   - réglage : date du lien posée puis gardée, couleurs vides = défaut, journal cabinet.modifie sans valeur ;
 //   - droits : anon et authenticated n'ont rien sur la table ni sur les fonctions, service_role oui.
 // Aucune donnée réelle : copropriété, cabinet et personnes d'exemple.
@@ -308,15 +309,30 @@ describe('purge des liens', () => {
   }
   const restants = async () => (await db.query<{ id: string }>(`SELECT id FROM ${TABLE} ORDER BY id`)).rows.map((r) => r.id)
 
-  it('supprime un lien expiré, un annulé, un repris ; garde le lien en cours et rend 3 ; relancée, rien', async () => {
+  it('supprime le lien expiré, lui seul, et rend 1 ; un lien annulé, repris ou en cours reste ; relancée, rien', async () => {
     const expire = await lien({ age: '30 days 1 second', duree: '30 days' })
-    const annule = await lien({ annule: true })
-    const repris = await lien({ repondu: true, repris: true })
+    const annule = await lien({ annule: true, instantane: '{}' })
+    const repris = await lien({ repondu: true, repris: true, instantane: '{}' })
     const enCours = await lien({ reponse: '{"b_nom": "Voisin exemple"}', repondu: true })
     for (const r of [expire, annule, repris, enCours]) expect(r.erreur).toBeNull()
-    expect(await purger()).toBe(3)
-    expect(await restants()).toEqual([enCours.id])
+    expect(await purger()).toBe(1)
+    expect(await restants()).toEqual([annule.id, repris.id, enCours.id].sort())
     expect(await purger()).toBe(0)
+  })
+
+  it('un lien annulé ou repris part à son expiration, comme les autres', async () => {
+    const annule = await lien({ age: '30 days 1 second', duree: '30 days', annule: true, instantane: '{}' })
+    const repris = await lien({ age: '31 days', duree: '30 days', repondu: true, repris: true, instantane: '{}' })
+    for (const r of [annule, repris]) expect(r.erreur).toBeNull()
+    expect(await purger()).toBe(2)
+    expect(await restants()).toEqual([])
+  })
+
+  it('instantané vidé par le serveur à l’annulation ou à la reprise : « {} » est admis par la table', async () => {
+    const vide = await lien({ annule: true, instantane: '{}' })
+    expect(vide.erreur).toBeNull()
+    const { rows } = await db.query<{ instantane: unknown }>(`SELECT instantane FROM ${TABLE} WHERE id = $1`, [vide.id])
+    expect(rows).toEqual([{ instantane: {} }])
   })
 
   it('un lien qui expire à l’instant même est expiré ; celui qui expire dans une seconde reste', async () => {
@@ -423,7 +439,7 @@ describe('droits : clé service seulement', () => {
   })
 
   it('service_role : écrit, lit et purge les liens', async () => {
-    const ecrit = await lien({ annule: true }, 'service_role')
+    const ecrit = await lien({ age: '30 days', duree: '30 days' }, 'service_role')
     expect(ecrit.erreur).toBeNull()
     expect((await appel(`SELECT id FROM ${TABLE}`, [], 'service_role')).lignes).toEqual([{ id: ecrit.id }])
     const purge = await appel<{ n: number }>(`SELECT signalements_qr_constat_liens_purger() AS n`, [], 'service_role')

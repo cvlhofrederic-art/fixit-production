@@ -28,7 +28,7 @@ export const FORMAT_JETON_LIEN_CONSTAT = /^[0-9a-f]{64}$/
 export const TAILLE_MAX_INSTANTANE = 20_000
 /** Réponse de l'invité, signature comprise : octets du texte du jsonb, au plus (contrainte de la base). */
 export const TAILLE_MAX_REPONSE = 80_000
-/** Liens créés au plus pour un même signalement (annulés compris, jusqu'à leur purge). */
+/** Liens créés au plus pour un même signalement (annulés et repris compris, jusqu'à leur purge, à l'expiration). */
 export const LIENS_MAX_PAR_SIGNALEMENT = 3
 /**
  * Plafonds de volume (vague de correction du lot 1, 10/12/2026) : liens créés au plus pour une copropriété sur 24 heures

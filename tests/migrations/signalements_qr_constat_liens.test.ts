@@ -161,9 +161,12 @@ describe('fonctions', () => {
     expect(code).not.toMatch(/SECURITY DEFINER/i)
   })
 
-  it('purge : supprime les liens expirés, annulés ou repris et rend leur nombre', () => {
+  // Vague de correction du lot 1 (10/12/2026) : un lien annulé ou repris reste jusqu'à son expiration (vidé par le
+  // serveur), pour rester compté dans les plafonds ; la purge ne supprime plus que les liens expirés.
+  it('purge : supprime les liens expirés, eux seuls (ni les annulés ni les repris), et rend leur nombre', () => {
     const corps = corpsPurge.replace(/\s+/g, ' ')
-    expect(corps).toContain(`DELETE FROM ${TABLE} WHERE expire_le <= now() OR annule_le IS NOT NULL OR repris_le IS NOT NULL;`)
+    expect(corps).toContain(`DELETE FROM ${TABLE} WHERE expire_le <= now();`)
+    expect(corpsPurge).not.toMatch(/annule_le|repris_le/)
     expect(corps).toContain('GET DIAGNOSTICS v_n = ROW_COUNT; RETURN v_n;')
     expect(corpsPurge.match(/\b(UPDATE|INSERT|DELETE)\b/g)).toEqual(['DELETE'])
   })

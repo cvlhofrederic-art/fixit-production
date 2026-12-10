@@ -43,9 +43,11 @@
 // identifiant et sa clé de suivi — UNE lecture par l'identifiant, empreinte de la clé comparée à temps constant
 // (identifiant inconnu ou mauvaise clé : la même réponse, introuvable) ; il lit l'état et la réponse de l'invité, la fait
 // effacer du serveur une fois reprise, ou annule le lien (la réponse est effacée aussi), par des mises à jour
-// conditionnelles ; rien d'écrit → ligne relue, état courant rendu. Purge quotidienne des liens expirés, annulés ou
-// repris par la fonction SQL de la migration, depuis la route du cron des purges. Journal : jamais la clé ni son
-// empreinte.
+// conditionnelles ; rien d'écrit → ligne relue, état courant rendu. Purge quotidienne des liens expirés par la fonction
+// SQL de la migration, depuis la route du cron des purges. Journal : jamais la clé ni son empreinte.
+// Vague de correction du lot 1 (10/12/2026) : un lien annulé ou repris n'est plus supprimé avant son expiration (il
+// reste compté dans les plafonds : annuler ne rend ni un lien ni l'invitation) ; l'annulation et la reprise vident donc
+// aussi l'instantané ({}), en plus de la réponse.
 
 import { timingSafeEqual } from 'crypto'
 import { supabaseAdmin } from '@/lib/supabase-server'
@@ -286,7 +288,7 @@ async function preparerInvitationSyndic(
 
 // ── Plafonds des invitations du syndic (relecture du 10/12/2026) ─────────────
 
-/** Invitations du syndic déjà en base : du signalement (annulées comprises, jusqu'à leur purge), de l'heure écoulée. */
+/** Invitations du syndic déjà en base : du signalement (annulées comprises, jusqu'à leur expiration), de l'heure écoulée. */
 interface ComptesInvitationsQr { signalement: number; heure: number }
 
 /**
@@ -369,7 +371,7 @@ async function inviterSyndic(invitation: InvitationSyndicQr | null, lien: LienEc
   return refus('envoi_impossible')
 }
 
-/** Liens d'un signalement (annulés et expirés compris, jusqu'à leur purge). */
+/** Liens d'un signalement (annulés et repris compris, jusqu'à leur purge, à l'expiration). */
 const compterLiens = (signalementId: string) =>
   supabaseAdmin.from(TABLE_LIENS_CONSTAT_QR).select('id', { count: 'exact', head: true }).eq('signalement_id', signalementId)
 
@@ -846,16 +848,23 @@ function resultatSuivi(ligne: LigneLienSuiviQr, operation: string): SuiviLienRes
 }
 
 /**
- * Mise à jour conditionnelle d'une action du résident, par l'identifiant de la ligne. Reprise : repris_le posé et la
- * réponse effacée, si elle a été reçue, ni reprise ni annulée, et le lien pas expiré. Annulation : annule_le posé et la
- * réponse effacée aussi (minimisation), si le lien n'est ni annulé ni repris.
+ * Ce qu'une annulation ou une reprise efface de la ligne (minimisation) : la réponse de l'invité et l'instantané des
+ * réponses du résident (« {} » : la colonne est NOT NULL). La ligne, elle, reste jusqu'à son expiration, comptée dans
+ * les plafonds.
+ */
+const LIGNE_VIDEE = { reponse: null, instantane: {} } as const
+
+/**
+ * Mise à jour conditionnelle d'une action du résident, par l'identifiant de la ligne. Reprise : repris_le posé, la
+ * réponse effacée et l'instantané vidé, si elle a été reçue, ni reprise ni annulée, et le lien pas expiré. Annulation :
+ * annule_le posé, la réponse effacée et l'instantané vidé aussi, si le lien n'est ni annulé ni repris.
  */
 function ecritureSuivi(id: string, action: Exclude<SuiviLienQr['action'], 'lire'>, maintenant: string) {
   const liens = supabaseAdmin.from(TABLE_LIENS_CONSTAT_QR)
   if (action === 'annuler') {
-    return liens.update({ annule_le: maintenant, reponse: null }).eq('id', id).is('annule_le', null).is('repris_le', null).select('id')
+    return liens.update({ annule_le: maintenant, ...LIGNE_VIDEE }).eq('id', id).is('annule_le', null).is('repris_le', null).select('id')
   }
-  return liens.update({ repris_le: maintenant, reponse: null }).eq('id', id)
+  return liens.update({ repris_le: maintenant, ...LIGNE_VIDEE }).eq('id', id)
     .not('repondu_le', 'is', null).is('repris_le', null).is('annule_le', null).gt('expire_le', maintenant)
     .select('id')
 }
@@ -866,8 +875,12 @@ function ecritureSuivi(id: string, action: Exclude<SuiviLienQr['action'], 'lire'
  * son identifiant, puis l'empreinte de la clé comparée à temps constant : identifiant inconnu ou mauvaise clé,
  * introuvable (la même réponse). Puis, selon l'action :
  *   - lire : l'état (annule > repris > expire > repondu > en_attente), la réponse de l'invité dans l'état repondu seul ;
- *   - reprise : la réponse effacée du serveur (ecritureSuivi) → repris ; lire rend ensuite repris, jusqu'à la purge ;
- *   - annuler : le lien annulé, la réponse effacée (ecritureSuivi) → annule.
+ *   - reprise : la réponse effacée du serveur et l'instantané vidé (ecritureSuivi) → repris ; lire rend ensuite repris,
+ *     jusqu'à la purge du lien, à son expiration ;
+ *   - annuler : le lien annulé, la réponse effacée et l'instantané vidé (ecritureSuivi) → annule.
+ * Contrat avec l'écran du résident (décision du 10/12/2026) : « reprise » efface la réponse pour de bon, signature de
+ * l'invité comprise. L'écran ne l'envoie donc qu'APRÈS avoir créé le PDF du constat ; avant, il lit la réponse par
+ * « lire », autant de fois qu'il le faut (l'état reste repondu). Une reprise envoyée plus tôt perd la signature.
  * Rien d'écrit (état qui ne s'y prête pas, ou changé entre la lecture et l'écriture) : ligne relue, son état courant
  * rendu, sans erreur. Le cabinet n'est pas relu : le résident garde la main sur son lien même si le cabinet a éteint le
  * lien. Table absente : introuvable (repli journalisé une fois) ; toute autre erreur de la base : serveur, code seul au
@@ -894,8 +907,8 @@ export async function suivreLienConstatQr(id: string, suivi: string, action: Sui
 // ── Purge quotidienne (tâche 6) ──────────────────────────────────────────────
 
 /**
- * Supprime les liens qui ne servent plus — expirés, annulés ou repris (fonction SQL signalements_qr_constat_liens_purger
- * de la migration 20261209, clé service) — et rend leur nombre. Appelée chaque jour par la route du cron des purges
+ * Supprime les liens expirés (fonction SQL signalements_qr_constat_liens_purger de la migration 20261209, clé service ;
+ * un lien annulé ou repris, déjà vidé, part lui aussi à son expiration) et rend leur nombre. Appelée chaque jour par la route du cron des purges
  * (app/api/cron/vitfixsignal-purge-cloture), après la purge des clôtures. Migration absente (fonction inconnue) : 0,
  * repli journalisé une fois. Toute autre erreur de la base : code seul au journal, puis une exception sans détail (la
  * route du cron répond 500 : son job échoue et se voit).

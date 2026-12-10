@@ -1790,11 +1790,14 @@ describe('POST /api/vitfixsignal/constat/suivi : lecture par le résident (tâch
 })
 
 describe('POST /api/vitfixsignal/constat/suivi : reprise de la réponse (tâche 6)', () => {
-  it('reprise → 200 { etat: repris } ; reponse nulle en base, repris_le posé ; lire rend ensuite repris, sans réponse ; l’invité lit 410 utilise', async () => {
+  it('reprise → 200 { etat: repris } ; reponse nulle et instantané vidé en base, repris_le posé ; lire rend ensuite repris, sans réponse ; l’invité lit 410 utilise', async () => {
     const lien = await lienRepondu()
     const avant = Date.now()
+    expect(ligneLien().instantane).not.toEqual({})
     expect(await suiviRendu(lien, 'reprise')).toEqual({ status: 200, corps: { etat: 'repris' } })
     expect(ligneLien().reponse).toBeNull()
+    // Minimisation (vague de correction du lot 1) : la ligne reste jusqu'à son expiration, sans les réponses du résident.
+    expect(ligneLien().instantane).toEqual({})
     expect(Date.parse(String(ligneLien().repris_le))).toBeGreaterThanOrEqual(avant)
     expect(await suiviRendu(lien, 'lire')).toEqual({ status: 200, corps: { etat: 'repris' } })
     const invite = await lireLien(lien.jeton)
@@ -1811,7 +1814,7 @@ describe('POST /api/vitfixsignal/constat/suivi : reprise de la réponse (tâche 
     expect(lecturesLiens()).toHaveLength(1)
     expect(lecturesLiens()[0].filtres).toEqual([`id=eq.${lien.id}`])
     const [, ecriture] = baseQr.ecrituresDe(TABLE, 'update') // la première : la réponse de l'invité
-    expect(ecriture.valeurs).toEqual({ repris_le: expect.any(String), reponse: null })
+    expect(ecriture.valeurs).toEqual({ repris_le: expect.any(String), reponse: null, instantane: {} })
     const echeance = ecriture.filtres.find((f) => f.startsWith('expire_le=gt.')) ?? ''
     expect(filtresTries(ecriture.filtres)).toEqual(filtresTries([
       `id=eq.${lien.id}`, 'repondu_le=not.is.null', 'repris_le=is.null', 'annule_le=is.null', echeance,
@@ -1867,18 +1870,47 @@ describe('POST /api/vitfixsignal/constat/suivi : annulation du lien (tâche 6)',
     expect(await suiviRendu(lien, 'lire')).toEqual({ status: 200, corps: { etat: 'annule' } })
   })
 
-  it('annuler après la réponse de l’invité : la réponse effacée aussi (minimisation) ; lire rend annule, sans réponse', async () => {
+  it('annuler après la réponse de l’invité : la réponse effacée et l’instantané vidé (minimisation) ; lire rend annule, sans réponse', async () => {
     const lien = await lienRepondu()
     expect(await suiviRendu(lien, 'annuler')).toEqual({ status: 200, corps: { etat: 'annule' } })
     expect(ligneLien().reponse).toBeNull()
+    expect(ligneLien().instantane).toEqual({})
     expect(await suiviRendu(lien, 'lire')).toEqual({ status: 200, corps: { etat: 'annule' } })
+  })
+
+  it('annuler avant toute réponse : l’instantané vidé aussi ; la ligne reste, datée, jusqu’à son expiration', async () => {
+    const lien = await creerLienRendu()
+    expect(await suiviRendu(lien, 'annuler')).toEqual({ status: 200, corps: { etat: 'annule' } })
+    expect(lignes()).toHaveLength(1)
+    expect(ligneLien()).toMatchObject({ id: lien.id, reponse: null })
+    expect(ligneLien().instantane).toEqual({})
+  })
+
+  // La ligne annulée reste comptée (la purge ne supprime plus que les liens expirés) : annuler ne rend pas un lien.
+  it('annuler ne rend ni un lien ni l’invitation au signalement : trois liens dont un annulé → 409 trop_de_liens', async () => {
+    const premier = await creerLienRendu()
+    await creerLienRendu()
+    await creerLienRendu()
+    expect((await suiviRendu(premier, 'annuler')).corps).toEqual({ etat: 'annule' })
+    const res = await creer()
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({ error: 'trop_de_liens' })
+  })
+
+  it('invitation du syndic annulée : une nouvelle invitation du même signalement → 409 syndic_deja_invite', async () => {
+    const invitation = corps({ role: 'syndic', instantane: { ...INSTANTANE, origin: 'communes' } })
+    const lien = await creerLienRendu(invitation)
+    expect((await suiviRendu(lien, 'annuler')).corps).toEqual({ etat: 'annule' })
+    const res = await creer(invitation)
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({ error: 'syndic_deja_invite' })
   })
 
   it('une mise à jour conditionnelle : annule_le et reponse ; ni annulé, ni repris', async () => {
     const lien = await creerLienRendu()
     await suivreLien(lien, 'annuler')
     const [ecriture] = baseQr.ecrituresDe(TABLE, 'update')
-    expect(ecriture.valeurs).toEqual({ annule_le: expect.any(String), reponse: null })
+    expect(ecriture.valeurs).toEqual({ annule_le: expect.any(String), reponse: null, instantane: {} })
     expect(filtresTries(ecriture.filtres)).toEqual(filtresTries([`id=eq.${lien.id}`, 'annule_le=is.null', 'repris_le=is.null']))
   })
 

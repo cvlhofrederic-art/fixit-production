@@ -9,9 +9,10 @@
 //     neutre, AVANT tout autre appel (ni base, ni limiteur) ;
 //   - la purge est lancée sans condition (fonction SQL signalements_qr_cloture_purger, rejouable : relancée, elle ne
 //     trouve plus rien) ; réussie, elle consomme le jeton du jour, que lisent les filets (clôture, reprise) ;
-//   - puis, dans son propre try et même si la purge des clôtures a échoué, celle des liens du constat Signal'Eau qui ne
-//     servent plus (plan du 09/12/2026, tâche 6 : liens expirés, annulés ou repris ; fonction SQL
-//     signalements_qr_constat_liens_purger, migration 20261209 ; lib/vitfixsignal/constat-dde/serveur-liens.ts) ;
+//   - puis, dans son propre try et même si la purge des clôtures a échoué, celle des liens expirés du constat
+//     Signal'Eau (plan du 09/12/2026, tâche 6 ; depuis le 10/12/2026 un lien annulé ou repris, vidé par le serveur,
+//     reste jusqu'à son expiration ; fonction SQL signalements_qr_constat_liens_purger, migration 20261209 ;
+//     lib/vitfixsignal/constat-dde/serveur-liens.ts) ;
 //   - 200 { lignes, liens } ; migration 20261207 absente → 200 { lignes: 0, migration: 'absente', liens } (sans elle,
 //     aucune donnée de clôture n'existe : rien à effacer, et le calendrier ne doit pas échouer chaque jour pour cela) ;
 //     migration 20261209 absente → liens 0 (repli journalisé une fois) ; toute autre erreur de l'une ou l'autre purge →

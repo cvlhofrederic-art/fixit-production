@@ -18,10 +18,13 @@
 --    et chaque « , »). Validité : 30 jours au plus (expire_le) ; annulable (annule_le) ; une seule réponse
 --    (repondu_le) ; reprise (repris_le, la réponse effacée par le serveur). Signalement ou copropriété supprimés : leurs
 --    liens partent avec eux (ON DELETE CASCADE).
--- 3. Conservation : signalements_qr_constat_liens_purger() supprime les liens expirés (expire_le <= now()), annulés ou
---    repris et rend leur nombre ; lancée chaque jour par le serveur (route du cron des purges de Vitfix Signal),
---    relancée, elle ne trouve plus rien. Une réponse reste donc 30 jours au plus, plus l'attente de la purge suivante.
---    Elle n'écrit pas de ligne au journal (liste fermée des actions non touchée) ; le serveur note le nombre.
+-- 3. Conservation : signalements_qr_constat_liens_purger() supprime les liens expirés (expire_le <= now()), eux seuls,
+--    et rend leur nombre ; lancée chaque jour par le serveur (route du cron des purges de Vitfix Signal), relancée, elle
+--    ne trouve plus rien. Une réponse reste donc 30 jours au plus, plus l'attente de la purge suivante. Un lien annulé
+--    ou repris reste jusqu'à son expiration, pour rester compté dans les plafonds de création (un signalement ne
+--    retrouve ni ses liens ni son invitation en annulant) ; le serveur le vide à l'annulation ou à la reprise : réponse
+--    à NULL, instantané à {}. Elle n'écrit pas de ligne au journal (liste fermée des actions non touchée) ; le serveur
+--    note le nombre.
 -- 4. Réglage : signalements_qr_regler_constat_signaleau_cabinet(cabinet, couleur principale, couleur accent, lien,
 --    acteur) écrit les trois colonnes en une transaction avec son journal, comme signalements_qr_regler_constat_dde_cabinet
 --    (20261207d) : couleur '' ou NULL = couleur par défaut ; date du lien gardée si le lien est déjà actif ; rien de
@@ -109,18 +112,18 @@ CREATE INDEX IF NOT EXISTS idx_signalements_qr_constat_liens_copropriete
 CREATE INDEX IF NOT EXISTS idx_signalements_qr_constat_liens_expire
   ON signalements_qr_constat_liens (expire_le);
 
-COMMENT ON TABLE signalements_qr_constat_liens IS 'Vitfix Signal : liens d''invitation de l''autre partie du constat amiable dégât des eaux (empreintes du jeton et de la clé de suivi, jamais les valeurs) ; 30 jours au plus, supprimés expirés, annulés ou repris.';
-COMMENT ON COLUMN signalements_qr_constat_liens.instantane IS 'Réponses de la partie A montrées à l''invité (20 000 octets au plus, texte du jsonb).';
-COMMENT ON COLUMN signalements_qr_constat_liens.reponse IS 'Réponse de l''invité, signature comprise (80 000 octets au plus, texte du jsonb) ; effacée à la reprise par la partie A.';
+COMMENT ON TABLE signalements_qr_constat_liens IS 'Vitfix Signal : liens d''invitation de l''autre partie du constat amiable dégât des eaux (empreintes du jeton et de la clé de suivi, jamais les valeurs) ; 30 jours au plus, supprimés à leur expiration ; annulés ou repris : vidés (réponse, instantané) et gardés jusque-là.';
+COMMENT ON COLUMN signalements_qr_constat_liens.instantane IS 'Réponses de la partie A montrées à l''invité (20 000 octets au plus, texte du jsonb) ; vidé ({}) à l''annulation ou à la reprise.';
+COMMENT ON COLUMN signalements_qr_constat_liens.reponse IS 'Réponse de l''invité, signature comprise (80 000 octets au plus, texte du jsonb) ; effacée à la reprise par la partie A ou à l''annulation.';
 
--- ── 3. Conservation : liens expirés, annulés ou repris supprimés ──
+-- ── 3. Conservation : liens expirés supprimés (un lien annulé ou repris reste, vidé, jusqu'à son expiration) ──
 CREATE OR REPLACE FUNCTION signalements_qr_constat_liens_purger() RETURNS integer
 LANGUAGE plpgsql SECURITY INVOKER SET search_path = public, pg_temp AS $fn$
 DECLARE
   v_n integer;
 BEGIN
   DELETE FROM signalements_qr_constat_liens
-   WHERE expire_le <= now() OR annule_le IS NOT NULL OR repris_le IS NOT NULL;
+   WHERE expire_le <= now();
   GET DIAGNOSTICS v_n = ROW_COUNT;
   RETURN v_n;
 END $fn$;
