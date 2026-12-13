@@ -80,7 +80,7 @@ jobs:
           persist-credentials: false
 
       - name: Auditer .github/workflows
-        uses: reviewdog/action-actionlint@8b682e1e7e512151d73a6b9449cbff173846226e # v1.74.0
+        uses: reviewdog/action-actionlint@ae857e78c1b42b3d0a49637181b09d3d56d402b4 # v1.84.1
         with:
           fail_level: error
           reporter: github-pr-check
@@ -268,7 +268,7 @@ jobs:
         # mêmes entrées (args) et mêmes variables (SONAR_TOKEN ; SONAR_HOST_URL inutile
         # pour SonarQube Cloud).
         continue-on-error: true
-        uses: SonarSource/sonarqube-scan-action@4d1dc0c91ee400dcf8a6dddf2f705ac36542e304 # v8.4.0
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
