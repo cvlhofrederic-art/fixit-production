@@ -35,6 +35,7 @@ import { comChantiersGrelha, comFotosEquipa, comPrecoCapoto, getAllPtSitemapUrls
 import { DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_LIGACOES_DISTRITO, DATA_LIGACOES_FACHADAS_TV, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
 import { precosPara, prazoDistritoPara } from '@/lib/seo/pt-provas-locais'
 import { classer } from '../../scripts/seo/pt-audit/lib/classer.mjs'
+import { verificarZonaSemListaDeConcelhos } from '../helpers/grelha-cidade-pt'
 
 const BASE = 'https://vitfix.io'
 const PAGINAS: Array<{ servico: ServicoDistrito; Pagina: () => JSX.Element; metadata: Metadata }> = [
@@ -188,14 +189,7 @@ describe.each(PAGINAS)('$servico.slug : métadonnées et rendu', ({ servico, Pag
     // Hors JSON-LD : le siège, et Porto, Braga, Aveiro et Viana do Castelo seulement dans la zone (« Porto, Braga, Aveiro e
     // Viana do Castelo » depuis le 15/12/2026, ou le titre indexé « Porto, Braga e Aveiro » : trois fois au plus, hors pastille).
     c.querySelector('script')?.remove()
-    const ZONA = 'Porto, Braga, Aveiro e Viana do Castelo'
-    const texte = (c.textContent ?? '').split(`· ${ZONA}`).join(' ')
-    const vezes = texte.split(ZONA).length - 1 + texte.split('Porto, Braga e Aveiro').length - 1
-    expect(vezes).toBeGreaterThanOrEqual(1)
-    expect(vezes).toBeLessThanOrEqual(3)
-    const horsZona = texte.split(ZONA).join(' ').split('Porto, Braga e Aveiro').join(' ')
-    expect(CITIES.filter((city) => horsZona.includes(city.name)).map((city) => city.name)).toEqual(['Marco de Canaveses'])
-    expect(texte).not.toMatch(/distrito do Porto|concelho de Ponte de Lima/)
+    verificarZonaSemListaDeConcelhos(c.textContent ?? '')
   })
 
   it('liens croisés : les deux autres pages de district, et seulement des pages publiées', () => {

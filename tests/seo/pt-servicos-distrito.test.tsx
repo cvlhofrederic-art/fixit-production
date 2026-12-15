@@ -33,6 +33,7 @@ import { SERVICOS_CONCELHO } from '@/lib/data/pt-servicos-concelho'
 import { comChantiersGrelha, comFotosEquipa, dataLigacoesGrelhaConcelho } from '@/lib/sitemap-pt-pages'
 import provas from '@/data/seo/local-proof.json'
 import { classer, SERVICOS_DISTRITO_SLUGS } from '../../scripts/seo/pt-audit/lib/classer.mjs'
+import { verificarZonaSemListaDeConcelhos } from '../helpers/grelha-cidade-pt'
 
 const BASE = 'https://vitfix.io'
 const url = (s: { slug: string }) => `/pt/servicos/${s.slug}/`
@@ -204,16 +205,7 @@ describe('/pt/servicos/limpeza-de-telhados/ : rendu', () => {
     c.querySelector('script')?.remove()
     // Zone depuis le 15/12/2026 : les quatre distritos (« Porto, Braga, Aveiro e Viana do Castelo »), dans la pastille
     // (« Limpeza de telhados · … ») et dans le texte ; le titre indexé garde « Porto, Braga e Aveiro ».
-    const ZONA = 'Porto, Braga, Aveiro e Viana do Castelo'
-    const texte = (c.textContent ?? '').split(`· ${ZONA}`).join(' ')
-    // Porto, Braga, Aveiro et Viana do Castelo sont aussi des concelhos de la grille : ils ne paraissent que dans la zone, dite
-    // d'un seul tenant.
-    const vezes = texte.split(ZONA).length - 1 + texte.split('Porto, Braga e Aveiro').length - 1
-    expect(vezes).toBeGreaterThanOrEqual(1)
-    expect(vezes).toBeLessThanOrEqual(3)
-    const horsZona = texte.split(ZONA).join(' ').split('Porto, Braga e Aveiro').join(' ')
-    expect(CITIES.filter((city) => horsZona.includes(city.name)).map((city) => city.name)).toEqual(['Marco de Canaveses'])
-    expect(texte).not.toMatch(/distrito do Porto|concelho de Ponte de Lima/)
+    verificarZonaSemListaDeConcelhos(c.textContent ?? '')
   })
 
   it('JSON-LD : Service fourni par #business sur les distritos do Porto, de Braga, de Aveiro et de Viana do Castelo, fil d’Ariane visible, rien d’interdit', async () => {

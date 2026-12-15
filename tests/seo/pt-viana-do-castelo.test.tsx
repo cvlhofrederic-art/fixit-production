@@ -14,46 +14,30 @@
 //   des comptes.
 
 import { describe, it, expect, vi } from 'vitest'
-import type { ReactElement } from 'react'
-import { render } from '@testing-library/react'
 
 vi.stubEnv('__NEXT_TRAILING_SLASH', 'true')
 
-import CityPage, { generateMetadata as metadataCidade } from '@/app/pt/cidade/[slug]/page'
-import ServiceCityPage, { generateMetadata as metadataServico } from '@/app/pt/servicos/[slug]/page'
+import CityPage from '@/app/pt/cidade/[slug]/page'
+import ServiceCityPage from '@/app/pt/servicos/[slug]/page'
 import CidadesPage from '@/app/pt/cidade/page'
 import HubMetierPage from '@/app/pt/perto-de-mim/[slug]/page'
-import { CITIES, SERVICES, getAllPageCombos } from '@/lib/data/seo-pages-data'
-import { DISTRITOS_EQUIPA, SERVICOS_DISTRITO, cobreLocal } from '@/lib/data/pt-servicos-distrito'
+import { CITIES } from '@/lib/data/seo-pages-data'
+import { DISTRITOS_EQUIPA } from '@/lib/data/pt-servicos-distrito'
 import { DISTRITOS_GRELHA } from '@/lib/seo/pt-meta'
 import { prazoDistritoPara } from '@/lib/seo/pt-provas-locais'
-import { comChantiersGrelha, sitemapsPt } from '@/lib/sitemap-pt-pages'
 import { DATA_PONTE_DE_LIMA, DATA_VIANA_DO_CASTELO } from '@/lib/seo/pt-datas'
 import geo from '@/data/seo/geo/viana-do-castelo.json'
+import {
+  combosDaCidade, params, renderPage, verificarJsonLdGrelha, verificarMetadadosCidade, verificarMetadadosGrelha, verificarPaginaCidade,
+  verificarSitemapCidade,
+} from '../helpers/grelha-cidade-pt'
 
-const BASE = 'https://vitfix.io'
 const SLUG = 'viana-do-castelo'
-const params = (slug: string) => ({ params: Promise.resolve({ slug }) })
+const NOME = 'Viana do Castelo'
 const CIDADE = CITIES.find((c) => c.slug === SLUG)!
-const COMBOS = getAllPageCombos().filter((c) => c.city.slug === SLUG)
+const COMBOS = combosDaCidade(SLUG)
 /** Les huit autres concelhos du distrito (sans page : aucun chantier documenté). */
 const OUTROS_CONCELHOS = ['Arcos de Valdevez', 'Caminha', 'Melgaço', 'Monção', 'Paredes de Coura', 'Ponte da Barca', 'Valença', 'Vila Nova de Cerveira']
-
-async function renderPage(page: Promise<ReactElement> | ReactElement) {
-  const { container, unmount } = render(await page)
-  const scripts = Array.from(container.querySelectorAll('script[type="application/ld+json"]'))
-  const grafo = scripts.flatMap((s) => (JSON.parse(s.textContent ?? '{}')['@graph'] ?? []) as Array<Record<string, unknown>>)
-  const h1 = Array.from(container.querySelectorAll('h1')).map((h) => (h.textContent ?? '').trim())
-  const liens = Array.from(container.querySelectorAll('a')).map((a) => ({ href: a.getAttribute('href') ?? '', texte: (a.textContent ?? '').replace(/\s+/g, ' ').trim() }))
-  const copia = container.cloneNode(true) as HTMLElement
-  copia.querySelectorAll('script').forEach((s) => s.remove())
-  const texte = (copia.textContent ?? '').replace(/\s+/g, ' ')
-  unmount()
-  return { grafo, h1, liens, texte, jsonLd: JSON.stringify(grafo) }
-}
-
-/** Titre affiché (template « %s | VITFIX » du layout PT). */
-const tituloCompleto = (title: unknown) => `${String(title)} | VITFIX`
 
 describe('base géographique (data/seo/geo/viana-do-castelo.json)', () => {
   it('30 freguesias actuelles (CAOP 2025), codes DICOFRE du concelho 1609, sans doublon', () => {
@@ -114,29 +98,11 @@ describe('base géographique (data/seo/geo/viana-do-castelo.json)', () => {
 
 describe('pages de la grille : 21 métiers x Viana do Castelo', () => {
   it('une page par métier, titre et description dans les bornes, canonical propre, aucun hreflang', async () => {
-    expect(COMBOS.map((c) => c.service.slug).sort((a, b) => a.localeCompare(b))).toEqual(SERVICES.map((s) => s.slug).sort((a, b) => a.localeCompare(b)))
-    for (const c of COMBOS) {
-      const meta = await metadataServico(params(c.slug))
-      expect(tituloCompleto(meta.title).length, c.slug).toBeLessThanOrEqual(65)
-      expect(String(meta.title), c.slug).toContain('Viana do Castelo')
-      expect(String(meta.title), c.slug).not.toContain('VITFIX')
-      expect(String(meta.description).length, c.slug).toBeGreaterThanOrEqual(120)
-      expect(String(meta.description).length, c.slug).toBeLessThanOrEqual(155)
-      expect(meta.alternates?.canonical, c.slug).toBe(`${BASE}/pt/servicos/${c.slug}/`)
-      expect(meta.alternates?.languages, c.slug).toBeUndefined()
-    }
+    await verificarMetadadosGrelha(SLUG, NOME)
   })
 
   it('un seul H1 ; JSON-LD Service rattaché à #business, areaServed = la ville dans son distrito ; ni LocalBusiness, ni FAQPage, ni HowTo, ni Offer', async () => {
-    for (const c of COMBOS) {
-      const { grafo, h1, jsonLd } = await renderPage(ServiceCityPage(params(c.slug)))
-      expect(h1, c.slug).toHaveLength(1)
-      expect(h1[0], c.slug).toContain('Viana do Castelo')
-      const servico = grafo.find((n) => n['@type'] === 'Service')
-      expect(servico?.provider, c.slug).toEqual({ '@id': `${BASE}/#business` })
-      expect(servico?.areaServed, c.slug).toEqual({ '@type': 'City', name: 'Viana do Castelo', containedInPlace: { '@type': 'AdministrativeArea', name: 'Distrito de Viana do Castelo' } })
-      expect(jsonLd, c.slug).not.toMatch(/"LocalBusiness"|"FAQPage"|"HowTo"|"Offer"|"AggregateRating"/)
-    }
+    await verificarJsonLdGrelha(SLUG, NOME, 'Viana do Castelo')
   })
 
   it('zone de la page : freguesias réelles du concelho, lien vers la page ville, voisines Ponte de Lima, Póvoa de Varzim et Braga', async () => {
@@ -200,25 +166,14 @@ describe('pages de la grille : 21 métiers x Viana do Castelo', () => {
 
 describe('page ville /pt/cidade/viana-do-castelo/', () => {
   it('métadonnées : titre et description dans les bornes, canonical', async () => {
-    const meta = await metadataCidade(params(SLUG))
-    expect(String(meta.title)).toMatch(/^Serviços para casa em Viana do Castelo/)
-    expect(tituloCompleto(meta.title).length).toBeLessThanOrEqual(65)
-    expect(String(meta.description).length).toBeGreaterThanOrEqual(120)
-    expect(String(meta.description).length).toBeLessThanOrEqual(155)
+    const meta = await verificarMetadadosCidade(SLUG, NOME)
     expect(String(meta.description)).toContain('distrito de Viana do Castelo')
-    expect(meta.alternates?.canonical).toBe(`${BASE}/pt/cidade/${SLUG}/`)
   })
 
   it('un H1, les 21 métiers et les 3 pages de district « no distrito de Viana do Castelo », zone des quatre distritos', async () => {
-    const { h1, liens, texte, jsonLd } = await renderPage(CityPage(params(SLUG)))
-    expect(h1).toEqual(['Serviços para Casa em Viana do Castelo'])
-    for (const s of SERVICES) expect(liens.some((l) => l.href === `/pt/servicos/${s.slug}-${SLUG}/`), s.slug).toBe(true)
-    const distrito = SERVICOS_DISTRITO.filter((s) => cobreLocal(s, CIDADE))
-    expect(distrito.map((s) => s.slug).sort((a, b) => a.localeCompare(b))).toEqual(['limpeza-de-telhados', 'renovacao-de-fachadas', 'trabalhos-verticais'])
-    for (const s of distrito) expect(liens.find((l) => l.href === `/pt/servicos/${s.slug}/`)?.texte, s.slug).toContain(`${s.nome} no distrito de Viana do Castelo`)
+    const { texte } = await verificarPaginaCidade(SLUG, NOME, 'Viana do Castelo')
     expect(texte).toContain('nos distritos do Porto, Braga, Aveiro e Viana do Castelo')
     expect(texte).toContain('área de reabilitação urbana desde 2013')
-    expect(jsonLd).not.toMatch(/"LocalBusiness"|"FAQPage"|"HowTo"|"Offer"/)
   })
 
   it('histoire et patrimoine : foral de 1258, cidade en 1848, monuments classés (Câmara Municipal, Património Cultural)', async () => {
@@ -252,14 +207,6 @@ describe('zone, délais, hubs et sitemap', () => {
     expect(DATA_VIANA_DO_CASTELO).toMatch(/^\d{4}-\d{2}-\d{2}$/)
     expect(DATA_VIANA_DO_CASTELO > DATA_PONTE_DE_LIMA).toBe(true)
     expect(CIDADE.contentUpdatedAt).toBe(DATA_VIANA_DO_CASTELO)
-    const g = sitemapsPt(BASE)
-    const toutes = Object.values(g).flat()
-    const urls = [...COMBOS.map((c) => `${BASE}/pt/servicos/${c.slug}/`), `${BASE}/pt/cidade/${SLUG}/`]
-    expect(urls).toHaveLength(22)
-    for (const u of urls) expect(toutes.filter((x) => x.url === u), u).toHaveLength(1)
-    for (const c of COMBOS) {
-      expect(g.servicos.find((x) => x.url === `${BASE}/pt/servicos/${c.slug}/`)?.lastModified, c.slug).toBe(comChantiersGrelha(c.service.slug, SLUG, DATA_VIANA_DO_CASTELO))
-    }
-    expect(g.cidades.find((x) => x.url === `${BASE}/pt/cidade/${SLUG}/`)?.lastModified).toBe(DATA_VIANA_DO_CASTELO)
+    verificarSitemapCidade(SLUG, DATA_VIANA_DO_CASTELO)
   })
 })
