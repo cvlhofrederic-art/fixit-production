@@ -16,7 +16,7 @@ import { dateVersIso } from '@/lib/administrateur-judiciaire/domain/dates'
 import { dedoublonnerRelevesStructures, empreinteReleve } from '@/lib/administrateur-judiciaire/domain/import/doublons-releves'
 import { lireReleve } from '@/lib/administrateur-judiciaire/domain/import/lecture-releve'
 import type { ReleveCompte } from '@/lib/administrateur-judiciaire/domain/import/releve-compte'
-import { dejaImporteSurCompte, type ReleveRepris } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
+import { dejaImporteSurCompte, relevesStructures, type ReleveRepris } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
 import { AUJOURDHUI_ISO, CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
 
 /**
@@ -70,7 +70,7 @@ describe('import d’un relevé structuré : le relevé et les informations de s
   it('CFONB 120 : un relevé gardé par relevé du fichier (empreinte, solde de clôture, compte, date d’import), lu par copropriété', async () => {
     const releves = lireReleve(CFONB_UN_COMPTE).releves
     await importerReleveSurCompte('C2', banqueId, lignesDe(entiers(releves)), entiers(releves))
-    const gardes = await listerRelevesImportes('C2')
+    const gardes = relevesStructures(await listerRelevesImportes('C2'))
     expect(gardes).toHaveLength(2)
     expect(gardes.map((garde) => [garde.rang, garde.banqueId, garde.coproprieteId, garde.format, garde.dateImport])).toEqual([
       [1, banqueId, 'C2', 'cfonb120', AUJOURDHUI_ISO],
@@ -248,7 +248,7 @@ describe('une seule transaction : tout est écrit, ou rien', () => {
       { releve: second, repris: [] },
     ]
     await expect(importerReleveSurCompte('C2', banqueId, lignesDe(releves), releves)).resolves.toHaveLength(2)
-    expect((await listerRelevesImportes('C2')).map((garde) => [garde.nombreMouvements, garde.nombreMouvementsRepris, garde.soldeClotureMineur])).toEqual([
+    expect(relevesStructures(await listerRelevesImportes('C2')).map((garde) => [garde.nombreMouvements, garde.nombreMouvementsRepris, garde.soldeClotureMineur])).toEqual([
       [4, 2, 47_294],
       [1, 0, -12_706],
     ])

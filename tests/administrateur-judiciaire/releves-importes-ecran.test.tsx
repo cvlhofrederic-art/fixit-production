@@ -2,27 +2,25 @@ import './fuseau-paris'
 import 'fake-indexeddb/auto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { TresorerieModule } from '@/components/administrateur-judiciaire/modules/finances/TresorerieModule'
 import {
   aideSoldeBanque,
   saisieDuSolde,
   soldeSaisiVersCentimes,
 } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/arretes-vue'
-import { ToastContext, type ToastApi } from '@/components/administrateur-judiciaire/ui/toast'
+import { type ToastApi } from '@/components/administrateur-judiciaire/ui/toast'
 import { cloturerCompteBancaire, enregistrerCompteBancaire } from '@/lib/administrateur-judiciaire/db/comptes-bancaires'
 import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-store'
 import { cloturerArreteCompte, listerArretes, ouvrirArreteCompte } from '@/lib/administrateur-judiciaire/db/rapprochements'
 import { importerReleveSurCompte } from '@/lib/administrateur-judiciaire/db/releves-bancaires'
 import { listerRelevesImportes } from '@/lib/administrateur-judiciaire/db/releves-importes'
-import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { ajDb } from '@/lib/administrateur-judiciaire/db/schema'
-import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
 import { lireReleve } from '@/lib/administrateur-judiciaire/domain/import/lecture-releve'
-import { AUJOURDHUI_ISO, CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
-import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
+import { estImportCsv, relevesStructures } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
+import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
+import { importerReleveEntier, monterTresorerie, patienter, preparerBaseEtCompte } from './ecran-rapprochement-commun'
 
 /**
  * Écran « Banque et recouvrement », relevés importés gardés (décision du 26/11/2026 du référent métier, PR 799) :
@@ -62,21 +60,10 @@ const CAMT_MAI = CAMT_UN_RELEVE.replaceAll('2026-10-', '2026-05-').replaceAll('2
 const IBAN_FIXTURE = 'FR76 1234 5000 1000 0123 4567 849'
 const IBAN_AUTRE = 'FR76 3000 6000 0112 3456 7890 189'
 
-const patienter = () =>
-  act(async () => {
-    await new Promise((resoudre) => setTimeout(resoudre, 30))
-  })
-
 let banqueId: string
 
 beforeEach(async () => {
-  localStorage.removeItem(CLE_STOCKAGE_MODE)
-  await viderBaseLocale()
-  await initialiserBaseDemo()
-  useDonneesStore.setState({ loaded: false, loading: false })
-  await useDonneesStore.getState().loadAll()
-  useSelectionDossier.setState({ code: null, coproprietaireId: null })
-  banqueId = (await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', intitule: null, iban: IBAN_FIXTURE, bic: null, etablissement: null })).id
+  banqueId = await preparerBaseEtCompte(IBAN_FIXTURE)
 })
 
 afterEach(() => cleanup())
@@ -84,28 +71,11 @@ afterEach(() => cleanup())
 let pushCourant: ReturnType<typeof vi.fn<ToastApi['push']>>
 
 async function rendre() {
-  pushCourant = vi.fn<ToastApi['push']>(() => undefined)
-  await act(async () => {
-    render(
-      <ToastContext.Provider value={{ push: pushCourant, dismiss: vi.fn() }}>
-        <TresorerieModule />
-      </ToastContext.Provider>,
-    )
-  })
-  await patienter()
-  await waitFor(() => expect(screen.queryByText('Chargement…')).toBeNull())
+  pushCourant = await monterTresorerie()
 }
 
 /** Importe un relevé structuré hors de l'écran, en entier, comme le ferait « Importer N lignes ». */
-async function importerHorsEcran(texte: string, compteId = banqueId) {
-  const releves = lireReleve(texte).releves.map((releve) => ({ releve, repris: releve.mouvements }))
-  await importerReleveSurCompte(
-    'C2',
-    compteId,
-    releves.flatMap((releve) => releve.repris),
-    releves,
-  )
-}
+const importerHorsEcran = (texte: string, compteId = banqueId) => importerReleveEntier(compteId, texte)
 
 const panneauImport = () => screen.getByRole('heading', { level: 3, name: 'Importer un relevé' }).closest('.panel') as HTMLElement
 const dansImport = () => within(panneauImport())
@@ -180,7 +150,7 @@ describe('Relevé déjà importé sur le compte (point 10 B)', () => {
     expect(boutonImporter()).toBeEnabled()
     await importerALEcran()
     expect(await lignesDuCompte()).toHaveLength(5)
-    expect((await listerRelevesImportes('C2')).map((garde) => [garde.format, garde.dateCloture, garde.soldeClotureMineur])).toEqual([
+    expect(relevesStructures(await listerRelevesImportes('C2')).map((garde) => [garde.format, garde.dateCloture, garde.soldeClotureMineur])).toEqual([
       ['camt053', '2026-10-05', 47_294],
       ['cfonb120', '2026-10-06', -12_706],
     ])
@@ -227,7 +197,7 @@ describe('Relevé déjà importé sur le compte (point 10 B)', () => {
       })
       // Aucune ligne de plus ; le relevé sans mouvement est gardé avec son solde de clôture.
       expect(await lignesDuCompte()).toHaveLength(4)
-      expect((await listerRelevesImportes('C2')).map((garde) => [garde.dateCloture, garde.soldeClotureMineur, garde.nombreMouvements])).toEqual([
+      expect(relevesStructures(await listerRelevesImportes('C2')).map((garde) => [garde.dateCloture, garde.soldeClotureMineur, garde.nombreMouvements])).toEqual([
         ['2026-10-05', 47_294, 4],
         ['2026-10-06', 47_294, 0],
       ])
@@ -340,7 +310,9 @@ describe('Relevé déjà importé sur le compte (point 10 B)', () => {
   it('même identifiant qu’un relevé gardé, contenu différent : bandeau et pastille « à vérifier », jamais « déjà importé »', async () => {
     await importerHorsEcran(CAMT_UN_RELEVE)
     // Relevé gardé d'un contenu différent (comme un relevé corrigé depuis par la banque sous le même identifiant).
-    await ajDb.relevesImportes.toCollection().modify({ soldeClotureMineur: 1 })
+    await ajDb.relevesImportes.toCollection().modify((garde) => {
+      if (!estImportCsv(garde)) garde.soldeClotureMineur = 1
+    })
     await rendre()
     analyser(CAMT_UN_RELEVE)
     expect(titresAlertes()).toEqual(['Relevé non repris, à vérifier'])
@@ -365,7 +337,9 @@ describe('Relevé déjà importé sur le compte (point 10 B)', () => {
   it('CFONB 120, même période qu’un relevé gardé mais autre solde (réponse du 28/11/2026, point #858 · 2 A) : bandeau « à vérifier » et marche à suivre de ce motif', async () => {
     await importerHorsEcran(CFONB_UN_COMPTE)
     // Relevé gardé de la période du 30/09 au 05/10/2026 avec un autre nouveau solde (comme un relevé corrigé depuis par la banque).
-    await ajDb.relevesImportes.filter((garde) => garde.rang === 1).modify({ soldeClotureMineur: 1 })
+    await ajDb.relevesImportes.filter((garde) => garde.rang === 1).modify((garde) => {
+      if (!estImportCsv(garde)) garde.soldeClotureMineur = 1
+    })
     await rendre()
     analyser(CFONB_UN_COMPTE)
     expect(titresAlertes()).toEqual(['Relevé déjà importé', 'Relevé non repris, à vérifier'])
@@ -421,7 +395,7 @@ describe('Relevé déjà importé sur le compte (point 10 B)', () => {
     )
     await importerALEcran()
     expect(await lignesDuCompte()).toHaveLength(4)
-    expect((await listerRelevesImportes('C2')).map((garde) => [garde.dateCloture, garde.soldeClotureMineur])).toEqual([['2026-10-05', 47_294]])
+    expect(relevesStructures(await listerRelevesImportes('C2')).map((garde) => [garde.dateCloture, garde.soldeClotureMineur])).toEqual([['2026-10-05', 47_294]])
   })
 
   it('fichier d’un relevé déjà importé et d’un relevé à vérifier : deux bandeaux, et aucun ne dit que tout est déjà enregistré', async () => {
@@ -429,7 +403,11 @@ describe('Relevé déjà importé sur le compte (point 10 B)', () => {
     const deuxReleves = CAMT.replace('FR7612345000100008765432121', 'FR7612345000100001234567849')
     await importerHorsEcran(deuxReleves)
     // Le relevé gardé sous cet identifiant a un autre contenu (comme un relevé corrigé depuis par la banque).
-    await ajDb.relevesImportes.filter((garde) => garde.identifiant === 'RELEVE-2026-10-05-B').modify({ soldeClotureMineur: 1 })
+    await ajDb.relevesImportes
+      .filter((garde) => !estImportCsv(garde) && garde.identifiant === 'RELEVE-2026-10-05-B')
+      .modify((garde) => {
+        if (!estImportCsv(garde)) garde.soldeClotureMineur = 1
+      })
     await rendre()
     analyser(deuxReleves)
     // « 1 avertissement » : celui de la lecture (les soldes fictifs des deux relevés ne s'enchaînent pas), sans rapport.

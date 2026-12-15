@@ -74,7 +74,19 @@ import type { ArreteRapprochement } from '@/lib/administrateur-judiciaire/domain
  *   est définitif (UN_PAR_UN). Un seul arrêté clôturé : rien à enchaîner, la phrase n'est pas dite ;
  * - solde d'ouverture illisible (même réponse, point 8, choix A) : des champs enregistrés hors de l'écran, sans date ou
  *   mal formés, n'entrent toujours dans aucun solde, mais soldeOuvertureIllisible les reconnaît, pour que l'écran les
- *   signale par un bandeau au lieu de les ignorer en silence.
+ *   signale par un bandeau au lieu de les ignorer en silence ;
+ * - retrait d'un solde d'ouverture illisible (décision du 28/11/2026, #848 · 9, choix B : « enregistrer "Modifier" avec
+ *   les deux champs vides retire aussi un solde d'ouverture illisible ») : les deux champs vides d'une saisie sont un
+ *   changement quand le compte porte un solde d'ouverture illisible (soldeOuvertureChange), et non plus « rien à
+ *   changer ». Seul le refus du compte clôturé s'y applique : n'étant entré dans aucun solde, ce solde d'ouverture n'a
+ *   servi au solde compta figé d'aucun arrêté clôturé, et sa date, même lisible, n'est pas lue. La protection des arrêtés
+ *   clôturés reste celle d'un solde d'ouverture lisible, retiré ou remplacé, et celle de la date d'un solde saisi à la
+ *   place d'un solde illisible. Aucun arrêté n'entrant dans ce contrôle, ce retrait ne les fait pas lire
+ *   (retraitSoldeOuvertureIllisible) : un arrêté illisible sur le compte ne le bloque pas, ni les autres champs du même
+ *   enregistrement, qui se modifiaient avant ce choix (retour de relecture) ;
+ * - solde d'ouverture proposé sous un arrêté clôturé (réponses du référent métier du 07/12/2026, #958 · c3 B) :
+ *   couvertureSoldeOuverture dit quels arrêtés clôturés, seuls, en font refuser la saisie, pour que la proposition dise de
+ *   les déclôturer d'abord ; les règles ci-dessus ne changent pas.
  */
 
 /** Solde d'ouverture d'un compte : son solde à la fin du jour `au`, les mouvements de ce jour compris. */
@@ -151,11 +163,32 @@ export function soldeOuvertureIllisible(compte: ChampsSoldeOuverture): boolean {
 export const memeSoldeOuverture = (a: SoldeOuverture | null, b: SoldeOuverture | null): boolean =>
   a === null || b === null ? a === b : a.centimes === b.centimes && a.au === b.au
 
-export interface ChangementSoldeOuverture {
-  /** Solde d'ouverture enregistré ; null : aucun. */
+/** Solde d'ouverture enregistré et solde d'ouverture demandé : de quoi dire si l'enregistrement le change. */
+export interface AvantApresSoldeOuverture {
+  /** Solde d'ouverture enregistré ; null : aucun, ou illisible. */
   avant: SoldeOuverture | null
+  /** Vrai quand le compte porte un solde d'ouverture illisible (soldeOuvertureIllisible) ; `avant` est alors null. Absent : faux. */
+  avantIllisible?: boolean
   /** Solde d'ouverture demandé ; null : aucun (suppression). */
   apres: SoldeOuverture | null
+}
+
+/**
+ * Vrai pour le retrait d'un solde d'ouverture illisible : les deux champs vidés sur un compte qui en porte un (décision du
+ * 28/11/2026, #848 · 9, choix B). Seul le refus du compte clôturé s'y applique ; aucun arrêté n'est à lire pour le
+ * contrôler (voir l'en-tête).
+ */
+export const retraitSoldeOuvertureIllisible = ({ avantIllisible, apres }: AvantApresSoldeOuverture): boolean =>
+  avantIllisible === true && apres === null
+
+/**
+ * Vrai quand l'enregistrement change le solde d'ouverture du compte : autre montant ou autre date, saisi ou retiré ; ou
+ * retrait d'un solde d'ouverture illisible (retraitSoldeOuvertureIllisible).
+ */
+export const soldeOuvertureChange = (avantApres: AvantApresSoldeOuverture): boolean =>
+  !memeSoldeOuverture(avantApres.avant, avantApres.apres) || retraitSoldeOuvertureIllisible(avantApres)
+
+export interface ChangementSoldeOuverture extends AvantApresSoldeOuverture {
   /** Compte clôturé : false. */
   compteActif: boolean
   /** Arrêtés du compte qui comptent (en cours, clôturés) ; jamais les arrêtés abandonnés. Un seul est en cours, au plus. */
@@ -171,8 +204,10 @@ const REGLE_PREMIER_ARRETE = 'Un solde d’ouverture se date avant le premier ar
  * Façon de déclôturer plusieurs arrêtés clôturés, dite par les deux refus du solde d'ouverture (réponse du référent
  * métier du 01/12/2026, PR 848, point 5, choix B) : la phrase du refus d'import de la PR 847, mot pour mot
  * (domain/periode-arretee.ts, motifPeriodeArretee ; un test tient les deux textes ensemble). Elle suit le verbe du refus.
+ * Exportée pour la proposition du solde d'ouverture sous plusieurs arrêtés clôturés (réponses du référent métier du
+ * 07/12/2026, #958 · c3 B ; solde-ouverture-propose.ts), qui la dit comme ce refus.
  */
-const UN_PAR_UN =
+export const UN_PAR_UN =
   'un par un, du plus récent au plus ancien, en abandonnant chaque arrêté déclôturé avant de déclôturer le précédent. Un abandon est définitif : l’arrêté abandonné est à refaire.'
 
 /**
@@ -251,25 +286,59 @@ export function refusArreteAvantOuverture(dateArrete: string, ouverture: SoldeOu
  * le dater ainsi après avoir déclôturé les arrêtés clôturés du compte (un par un s'il y en a plusieurs, UN_PAR_UN),
  * l'arrêté en cours abandonné d'abord s'il y en a un. Le même jour n'est pas « après ». Retirer le solde d'ouverture,
  * ou le laisser tel quel, n'est jamais refusé par cette règle.
+ * Retrait d'un solde d'ouverture illisible (`avantIllisible`, apres null ; décision du 28/11/2026, #848 · 9, choix B) :
+ * refusé sur un compte clôturé seulement. Aucune date n'est lue, aucun arrêté ne le couvre (voir l'en-tête).
  */
-export function refusChangementSoldeOuverture({ avant, apres, compteActif, arretes }: ChangementSoldeOuverture): string | null {
-  if (memeSoldeOuverture(avant, apres)) return null
+export function refusChangementSoldeOuverture(changement: ChangementSoldeOuverture): string | null {
+  const { avant, apres, compteActif, arretes } = changement
+  if (!soldeOuvertureChange(changement)) return null
   if (!compteActif) return 'Compte bancaire clôturé : son solde d’ouverture ne se modifie plus.'
   const refusDate = refusOuvertureApresArrete(apres, arretes)
   if (refusDate) return refusDate
   const dates = [avant?.au, apres?.au].filter((date): date is string => date !== undefined)
+  // Retrait d'un solde d'ouverture illisible : aucune date, aucun arrêté qui la couvre.
+  if (dates.length === 0) return null
   const premiere = dates.reduce((min, date) => (date < min ? date : min), dates[0])
-  const couvrants = arretes
-    .filter((arrete) => arrete.statut === 'Clôturé' && arrete.dateArrete >= premiere)
-    .map((arrete) => arrete.dateArrete)
-    .sort((a, b) => b.localeCompare(a))
-  if (couvrants.length === 0) return null
-  const dernier = dateIsoVersFr(couvrants[0])
-  const enCours = arretes.find((arrete) => arrete.statut === 'En cours')
-  const apresAbandon = enCours ? ` (après avoir abandonné l’arrêté en cours du ${dateIsoVersFr(enCours.dateArrete)})` : ''
-  return couvrants.length === 1
+  const { clotures, enCours } = arretesCouvrants(premiere, arretes)
+  if (clotures.length === 0) return null
+  const dernier = dateIsoVersFr(clotures[0])
+  const apresAbandon = enCours ? ` (après avoir abandonné l’arrêté en cours du ${dateIsoVersFr(enCours)})` : ''
+  return clotures.length === 1
     ? `Solde d’ouverture non modifié : l’arrêté clôturé du ${dernier} couvre sa date. Déclôturer d’abord cet arrêté${apresAbandon}.`
-    : `Solde d’ouverture non modifié : ${couvrants.length} arrêtés clôturés couvrent sa date. Les déclôturer d’abord, en commençant par celui du ${dernier}${apresAbandon}, ${UN_PAR_UN}`
+    : `Solde d’ouverture non modifié : ${clotures.length} arrêtés clôturés couvrent sa date. Les déclôturer d’abord, en commençant par celui du ${dernier}${apresAbandon}, ${UN_PAR_UN}`
+}
+
+/** Arrêtés clôturés qui couvrent la date d'un solde d'ouverture, et arrêté en cours à abandonner avant toute déclôture. */
+export interface ArretesCouvrants {
+  /** Dates (AAAA-MM-JJ) des arrêtés clôturés datés du jour du solde d'ouverture ou d'après, du plus récent au plus ancien. */
+  clotures: string[]
+  /** Date (AAAA-MM-JJ) de l'arrêté en cours du compte ; null : aucun. */
+  enCours: string | null
+}
+
+/** Arrêtés clôturés datés du jour `date` ou d'après (ils la couvrent), et l'arrêté en cours du compte. */
+function arretesCouvrants(date: string, arretes: readonly ArreteDuCompte[]): ArretesCouvrants {
+  return {
+    clotures: arretes
+      .filter((arrete) => arrete.statut === 'Clôturé' && arrete.dateArrete >= date)
+      .map((arrete) => arrete.dateArrete)
+      .sort((a, b) => b.localeCompare(a)),
+    enCours: arretes.find((arrete) => arrete.statut === 'En cours')?.dateArrete ?? null,
+  }
+}
+
+/**
+ * Arrêtés clôturés qui, seuls, font refuser la saisie d'un solde d'ouverture `apres` sur un compte qui n'en a pas de
+ * lisible (refusChangementSoldeOuverture, avant null) : ils couvrent sa date, et aucun arrêté du compte n'est daté avant
+ * elle. Réponses du référent métier du 07/12/2026, #958 · c3 B : sous un tel arrêté, la proposition de l'ancien solde du
+ * premier relevé importé reste affichée, sans bouton, avec une phrase qui dit de déclôturer d'abord cet arrêté ; arrêté
+ * daté avant ce solde, rien n'est proposé (la date elle-même est refusée, déclôturer n'y changerait rien). Null : aucun
+ * arrêté clôturé ne couvre sa date, ou un arrêté du compte, clôturé ou en cours, est daté avant elle.
+ */
+export function couvertureSoldeOuverture(apres: SoldeOuverture, arretes: readonly ArreteDuCompte[]): ArretesCouvrants | null {
+  if (refusOuvertureApresArrete(apres, arretes) !== null) return null
+  const couvrants = arretesCouvrants(apres.au, arretes)
+  return couvrants.clotures.length === 0 ? null : couvrants
 }
 
 /** Lève le refus du changement (refusChangementSoldeOuverture), s'il y en a un. */

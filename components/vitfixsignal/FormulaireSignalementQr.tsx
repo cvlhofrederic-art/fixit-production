@@ -60,6 +60,11 @@ export interface ConfirmationSignalementQr {
    */
   lieu?: LieuQr
   type?: string
+  /**
+   * Preuve de signalement du constat (plan Signal'Eau du 09/12/2026) : rendue par le serveur quand le constat est
+   * proposé ; elle ouvre le lien de l'autre partie et le devis. null ou absente : aucune.
+   */
+  preuve?: string | null
 }
 
 export interface PropsFormulaireSignalementQr {
@@ -213,6 +218,7 @@ export default function FormulaireSignalementQr({
       priorite: saisie.priorite,
       lieu: valeurs.lieu,
       type: valeurs.type,
+      preuve: resultat.preuveConstat,
       dejaSignale: numeroLie ? (semblables.find((s) => s.numero === numeroLie) ?? null) : null,
     })
   }

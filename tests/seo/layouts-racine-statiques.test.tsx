@@ -141,7 +141,9 @@ describe('un layout racine par langue, sans API dynamique', () => {
   // coquille de VitFix (ni en-tête, ni pied, ni bandeau de consentement, ni mesure d'audience, ni données structurées) :
   // VitFix n'en est pas l'auteur (droit § 4.1) et aucun script tiers ne doit lire le jeton du fragment avant son
   // effacement. Section à part, avec sa propre mise en page racine (<html>, <body>), réservée à cette page.
-  it('app/(sans-coquille) : layout racine propre, sans la coquille ni ses scripts, une seule page (la désinscription)', () => {
+  // Constat Signal'Eau (plan du 09/12/2026, tâche 14) : la page de la personne invitée par un lien porte aussi son jeton
+  // dans le fragment ; même section, mêmes exigences (aucun script tiers avant l'effacement du fragment).
+  it('app/(sans-coquille) : layout racine propre, sans la coquille ni ses scripts, deux pages (la désinscription, la partie invitée du constat)', () => {
     const source = sansCommentaires(lire('app', '(sans-coquille)', 'layout.tsx'))
     expect(source).toMatch(/<html\b/)
     expect(source).toMatch(/<body\b/)
@@ -149,7 +151,7 @@ describe('un layout racine par langue, sans API dynamique', () => {
       expect(source, interdit).not.toContain(interdit)
     }
     expect(ARBRE_APP.filter((f) => f.startsWith('app/(sans-coquille)/') && /\/(page|default)\.(tsx|ts|jsx|js|mdx)$/.test(f)))
-      .toEqual(['app/(sans-coquille)/cabinet/[identifiant]/desinscription/page.tsx'])
+      .toEqual(['app/(sans-coquille)/cabinet/[identifiant]/constat/page.tsx', 'app/(sans-coquille)/cabinet/[identifiant]/desinscription/page.tsx'])
   })
 
   it('aucune route fourre-tout ([...x] ou [[...x]]) hors de app/api', () => {

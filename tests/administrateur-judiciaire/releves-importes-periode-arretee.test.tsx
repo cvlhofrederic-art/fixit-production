@@ -2,24 +2,19 @@ import './fuseau-paris'
 import 'fake-indexeddb/auto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { TresorerieModule } from '@/components/administrateur-judiciaire/modules/finances/TresorerieModule'
-import { ToastContext, type ToastApi } from '@/components/administrateur-judiciaire/ui/toast'
+import { type ToastApi } from '@/components/administrateur-judiciaire/ui/toast'
 import { cloturerCompteBancaire, enregistrerCompteBancaire } from '@/lib/administrateur-judiciaire/db/comptes-bancaires'
-import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-store'
 import { cloturerArreteCompte, decloturerArreteCompte, ouvrirArreteCompte } from '@/lib/administrateur-judiciaire/db/rapprochements'
 import { importerReleveSurCompte } from '@/lib/administrateur-judiciaire/db/releves-bancaires'
 import { listerRelevesImportes } from '@/lib/administrateur-judiciaire/db/releves-importes'
-import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { ajDb } from '@/lib/administrateur-judiciaire/db/schema'
-import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
 import { compteBanque, soldeCompteCentimes } from '@/lib/administrateur-judiciaire/db/sous-comptes-banque'
 import { lireReleve } from '@/lib/administrateur-judiciaire/domain/import/lecture-releve'
 import type { ReleveRepris } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
 import type { ArreteRapprochement } from '@/lib/administrateur-judiciaire/domain/rapprochement-bancaire'
-import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
-import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
+import { monterTresorerie, patienter, preparerBaseEtCompte } from './ecran-rapprochement-commun'
 
 /**
  * Relevés importés gardés (décision du 26/11/2026, PR 799, points 10 B et 11 B) ET période arrêtée protégée (décision
@@ -76,13 +71,7 @@ async function cloturerAu(dateArrete: string): Promise<ArreteRapprochement> {
 }
 
 beforeEach(async () => {
-  localStorage.removeItem(CLE_STOCKAGE_MODE)
-  await viderBaseLocale()
-  await initialiserBaseDemo()
-  useDonneesStore.setState({ loaded: false, loading: false })
-  await useDonneesStore.getState().loadAll()
-  useSelectionDossier.setState({ code: null, coproprietaireId: null })
-  banqueId = (await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', intitule: null, iban: IBAN_FIXTURE, bic: null, etablissement: null })).id
+  banqueId = await preparerBaseEtCompte(IBAN_FIXTURE)
 })
 
 afterEach(() => cleanup())
@@ -149,24 +138,10 @@ describe('base locale : relevé structuré dans une période arrêtée', () => {
 })
 
 describe('écran : relevé déjà importé et période arrêtée, ensemble', () => {
-  const patienter = () =>
-    act(async () => {
-      await new Promise((resoudre) => setTimeout(resoudre, 30))
-    })
-
   let pushCourant: ReturnType<typeof vi.fn<ToastApi['push']>>
 
   async function rendre() {
-    pushCourant = vi.fn<ToastApi['push']>(() => undefined)
-    await act(async () => {
-      render(
-        <ToastContext.Provider value={{ push: pushCourant, dismiss: vi.fn() }}>
-          <TresorerieModule />
-        </ToastContext.Provider>,
-      )
-    })
-    await patienter()
-    await waitFor(() => expect(screen.queryByText('Chargement…')).toBeNull())
+    pushCourant = await monterTresorerie()
   }
 
   const panneauImport = () => screen.getByRole('heading', { level: 3, name: 'Importer un relevé' }).closest('.panel') as HTMLElement

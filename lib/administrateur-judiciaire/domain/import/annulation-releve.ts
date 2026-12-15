@@ -1,11 +1,12 @@
 import { dateIsoVersFr, dateVersIso, decomposerDateIso } from '@/lib/administrateur-judiciaire/domain/dates'
 import { memeCompteEnBanque } from '@/lib/administrateur-judiciaire/domain/import/doublons-releves'
 import {
+  estImportCsv,
   estReleveAnnule,
   MOTIFS_ANNULATION_RELEVE,
+  type ImportGarde,
   type MotifAnnulationReleve,
-  type OrigineReleve,
-  type ReleveImporte,
+  type OrigineImport,
 } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
 import { lignesEnPeriodeArretee, motifPeriodeArretee, type LignesEnPeriodeArretee } from '@/lib/administrateur-judiciaire/domain/periode-arretee'
 import {
@@ -54,6 +55,11 @@ import type { SoldeOuverture } from '@/lib/administrateur-judiciaire/domain/sold
  *   sait pas défaire une imputation (solde du copropriétaire, dossier d'impayé). L'import imputant d'office les
  *   encaissements reconnus, ce refus est fréquent : à trancher (défaire l'imputation, ou déplacer le relevé).
  *
+ * IMPORT CSV GARDÉ (décision du 02/12/2026 du référent métier, point #913 · 5, choix A) : il s'annule comme un relevé,
+ * par les mêmes fonctions et avec les mêmes refus, celui des encaissements imputés compris, tel quel (le lever est un
+ * autre point, #913 · 1). Ses lignes de banque le citent par `releve.releveId`, comme celles d'un relevé ; seul le
+ * constat d'un autre relevé repris en partie ne le concerne pas (repriseEnPartieAilleurs).
+ *
  * LES ÉCRITURES DU RELEVÉ sont retrouvées sans rien deviner : les lignes de banque par `releve.releveId` ; les 471 et les
  * 450 par la fin de leur libellé, « relevé <id de la ligne de banque> », le renvoi que l'import et l'imputation écrivent
  * et que l'écran lit déjà. Une écriture contraire, et l'écriture qu'elle annule, ne sont plus des écritures vivantes
@@ -99,7 +105,7 @@ export interface EcritureJournal {
   libelle: string
   montant: number
   sens: 'debit' | 'credit'
-  releve?: OrigineReleve | null
+  releve?: OrigineImport | null
   annulation?: AnnulationEcriture | null
 }
 
@@ -182,7 +188,7 @@ export interface AnnulationAEcrire {
  */
 export function ecrituresContraires(
   ecritures: readonly EcritureJournal[],
-  releve: Pick<ReleveImporte, 'id' | 'dateOuverture' | 'dateCloture'>,
+  releve: Pick<ImportGarde, 'id' | 'dateOuverture' | 'dateCloture'>,
   { le, motif }: AnnulationAEcrire,
 ): EcritureContraire[] {
   const { banque, aVentiler } = ecrituresDuReleve(ecritures, releve.id),
@@ -204,7 +210,8 @@ export function ecrituresContraires(
 }
 
 export interface EntreeConstatAnnulation {
-  releve: ReleveImporte
+  /** Relevé gardé, ou import CSV gardé (décision du 02/12/2026, point #913 · 5 A : mêmes règles). */
+  releve: ImportGarde
   /** Écritures du journal de la copropriété du relevé. */
   ecritures: readonly EcritureJournal[]
   /** Arrêtés qui comptent (en cours, clôturés) de la fiche de compte du relevé ; jamais les arrêtés abandonnés. */
@@ -215,8 +222,8 @@ export interface EntreeConstatAnnulation {
   compteCloture: boolean
   /** Solde d'ouverture de la fiche de compte ; null : aucun. */
   soldeOuverture: SoldeOuverture | null
-  /** Autres relevés gardés de la copropriété. */
-  autresReleves: readonly ReleveImporte[]
+  /** Autres relevés et imports CSV gardés de la copropriété. */
+  autresReleves: readonly ImportGarde[]
 }
 
 export interface ConstatAnnulation {
@@ -239,7 +246,7 @@ export interface ConstatAnnulation {
 const accord = (nombre: number, singulier: string, pluriel: string): string => `${nombre} ${nombre > 1 ? pluriel : singulier}`
 
 /** Relevé et écritures qui ne correspondent pas : rien n'est deviné, tout est refusé. */
-function refusDesNombres(releve: ReleveImporte, { banque, aVentiler }: EcrituresDuReleve<EcritureJournal>): string | null {
+function refusDesNombres(releve: Pick<ImportGarde, 'nombreMouvementsRepris'>, { banque, aVentiler }: EcrituresDuReleve<EcritureJournal>): string | null {
   if (banque.length !== releve.nombreMouvementsRepris) {
     const retrouvees =
       banque.length === 0 ? 'aucune n’est retrouvée' : `${banque.length} ${banque.length > 1 ? 'sont retrouvées' : 'est retrouvée'}`
@@ -325,14 +332,28 @@ export function examinerAnnulation({
     refus: refusDeLaPeriode(sansIssue, periode, compteCloture),
     arreteEnCours,
     lignesArreteEnCours: arreteEnCours === null ? 0 : datesDuSolde.filter((date) => date <= arreteEnCours).length,
-    repriseEnPartie: autresReleves.some(
-      (autre) =>
-        autre.id !== releve.id && !estReleveAnnule(autre) && autre.nombreMouvementsRepris < autre.nombreMouvements && memeCompteEnBanque(autre, releve),
-    ),
+    repriseEnPartie: repriseEnPartieAilleurs(releve, autresReleves),
   }
   // Les arrêtés d'un compte clôturé ne se déclôturent plus : le refus est alors sans issue.
   const decloturable = sansIssue.length === 0 && !compteCloture
   return { constat, arretesADecloturer: decloturable ? (periode?.arretesConcernes ?? 0) : 0 }
+}
+
+/**
+ * Vrai si un autre relevé en place du même compte en banque a été repris en partie. Un import CSV gardé n'a pas de compte
+ * en banque lu, et n'est jamais repris en partie (ses doublons ne sont pas des lignes de l'import) : jamais pour lui, ni
+ * à cause de lui (décision du 02/12/2026, point #913 · 5 A).
+ */
+function repriseEnPartieAilleurs(releve: ImportGarde, autresReleves: readonly ImportGarde[]): boolean {
+  if (estImportCsv(releve)) return false
+  return autresReleves.some(
+    (autre) =>
+      !estImportCsv(autre) &&
+      autre.id !== releve.id &&
+      !estReleveAnnule(autre) &&
+      autre.nombreMouvementsRepris < autre.nombreMouvements &&
+      memeCompteEnBanque(autre, releve),
+  )
 }
 
 /**
@@ -377,7 +398,7 @@ function refusDeLaPeriode(sansIssue: readonly string[], periode: LignesEnPeriode
  * (son solde compta sera recalculé) ou, pour un relevé sans ligne, il est clos au plus tard ce jour-là (le solde banque
  * de l'arrêté a pu être repris de son solde de clôture).
  */
-function arreteEnCoursQuiCouvre(arretes: readonly ArreteRapprochement[], releve: ReleveImporte, dates: readonly string[]): string | null {
+function arreteEnCoursQuiCouvre(arretes: readonly ArreteRapprochement[], releve: Pick<ImportGarde, 'banqueId' | 'dateCloture'>, dates: readonly string[]): string | null {
   const enCours = arretes.find((arrete) => arrete.banqueId === releve.banqueId && arrete.statut === 'En cours')
   if (!enCours) return null
   const reperes = dates.length > 0 ? dates : [releve.dateCloture]

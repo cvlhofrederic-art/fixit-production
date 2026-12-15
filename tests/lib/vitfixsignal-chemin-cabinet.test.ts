@@ -14,7 +14,7 @@ import {
   FORMAT_IDENTIFIANT_CABINET_QR, IDENTIFIANTS_RESERVES_QR, LONGUEUR_MAX_IDENTIFIANT_CABINET_QR,
   LONGUEUR_MIN_IDENTIFIANT_CABINET_QR, MOTIF_CHEMIN_CABINET_QR, PREFIXES_RESERVES_QR, SEGMENTS_CABINET_QR,
   SOURCE_IDENTIFIANT_CABINET_QR, cheminConnexionCabinetQr, cheminDesinscriptionCabinetQr, cheminEspaceCabinetQr, cheminPublicCabinetQr, cheminSuiviCabinetQr,
-  estEspaceCabinetQr, proposerIdentifiantCabinetQr, urlConfirmationAdresseQr, urlInvitationAccesQr, urlSignalementCabinetQr,
+  estEspaceCabinetQr, proposerIdentifiantCabinetQr, urlConfirmationAdresseQr, urlConstatCabinetQr, urlInvitationAccesQr, urlSignalementCabinetQr,
   validerIdentifiantCabinetQr,
 } from '@/lib/vitfixsignal/chemin-cabinet'
 
@@ -45,7 +45,7 @@ describe('format d’un identifiant (saisie du super admin)', () => {
   })
 
   it('refuse les identifiants réservés (routes du site, mots gardés) et ceux qui commencent par un préfixe réservé', () => {
-    for (const id of ['api', 'admin', 'signalement', 'vitfixsignal', 'syndic', 'blog', 'servicos', 'cabinet', 'suivi', 'invitation', 'desinscription']) {
+    for (const id of ['api', 'admin', 'signalement', 'vitfixsignal', 'syndic', 'blog', 'servicos', 'cabinet', 'suivi', 'invitation', 'desinscription', 'constat']) {
       expect(validerIdentifiantCabinetQr(id), id).toEqual({ ok: false, raison: 'reserve' })
     }
     for (const id of ['vitfixsignal-exemple', 'administrateur-judiciaire2', 'confirmation-adresse', 'reserver-exemple']) {
@@ -123,6 +123,20 @@ describe('reconnaissance d’un chemin public par le middleware (motif figé, sa
     }
   })
 
+  // Constat Signal'Eau (vague de correction du lot 1, 10/12/2026) : page publique de la partie invitée, jeton du lien
+  // après le « # » ; publique, SANS session, comme la désinscription.
+  it('/cabinet-exemple/constat/, avec ou sans barre finale → page de la partie invitée du constat (publique)', () => {
+    expect(cheminPublicCabinetQr('/cabinet-exemple/constat/')).toEqual({ page: 'constat', identifiant: 'cabinet-exemple' })
+    expect(cheminPublicCabinetQr('/cabinet-exemple/constat')).toEqual({ page: 'constat', identifiant: 'cabinet-exemple' })
+    expect(cheminEspaceCabinetQr('/cabinet-exemple/constat/')).toBeNull()
+    for (const chemin of [
+      `/cabinet-exemple/constat/${'a'.repeat(64)}/`, '/cabinet-exemple/constat/autre/', '/Cabinet-Exemple/constat/', '/cabinet-exemple/Constat/',
+      '/cabinet-exemple/constats/', '/api/constat/', '/admin/constat/', '/fr/cabinet-exemple/constat/', '/cabinet/cabinet-exemple/constat/',
+    ]) {
+      expect(cheminPublicCabinetQr(chemin), chemin).toBeNull()
+    }
+  })
+
   it('adresse de la page de désinscription : /<identifiant>/desinscription/ (barre finale), reconnue par le motif', () => {
     expect(cheminDesinscriptionCabinetQr('cabinet-exemple')).toBe('/cabinet-exemple/desinscription/')
     expect(cheminPublicCabinetQr(cheminDesinscriptionCabinetQr('cabinet-exemple'))).toEqual({ page: 'desinscription', identifiant: 'cabinet-exemple' })
@@ -161,7 +175,7 @@ describe('reconnaissance d’un chemin public par le middleware (motif figé, sa
   it('le motif est construit sur SOURCE_IDENTIFIANT_CABINET_QR (le même texte servira aux réécritures de next.config.ts)', () => {
     // RegExp.source réécrit « / » en « \/ » : on compare à la même regex reconstruite depuis la source.
     expect(MOTIF_CHEMIN_CABINET_QR.source).toBe(
-      new RegExp(`^\\/(${SOURCE_IDENTIFIANT_CABINET_QR})\\/(?:signalement\\/([0-9a-f]{32})|(confirmation-adresse|invitation|desinscription))\\/?$`).source,
+      new RegExp(`^\\/(${SOURCE_IDENTIFIANT_CABINET_QR})\\/(?:signalement\\/([0-9a-f]{32})|(confirmation-adresse|invitation|desinscription|constat))\\/?$`).source,
     )
     expect(SOURCE_IDENTIFIANT_CABINET_QR).toBe('(?!(?:api|admin)/)[a-z][a-z0-9-]{1,38}[a-z0-9]')
     expect(MOTIF_CHEMIN_CABINET_QR.flags).toBe('')
@@ -172,8 +186,8 @@ describe('reconnaissance d’un chemin public par le middleware (motif figé, sa
     expect(segment.test('/cabinet-exemple/')).toBe(true)
   })
 
-  it('segments du chemin d’un cabinet : signalement, confirmation-adresse, invitation, desinscription (pages publiques), suivi et connexion (espace du cabinet, lot 4)', () => {
-    expect([...SEGMENTS_CABINET_QR]).toEqual(['signalement', 'confirmation-adresse', 'suivi', 'invitation', 'connexion', 'desinscription'])
+  it('segments du chemin d’un cabinet : signalement, confirmation-adresse, invitation, desinscription, constat (pages publiques), suivi et connexion (espace du cabinet, lot 4)', () => {
+    expect([...SEGMENTS_CABINET_QR]).toEqual(['signalement', 'confirmation-adresse', 'suivi', 'invitation', 'connexion', 'desinscription', 'constat'])
   })
 })
 
@@ -218,7 +232,7 @@ describe('espace d’un cabinet : reconnaissance par le middleware (avec la list
     for (const chemin of ['/cabinet-exemple/', '/cabinet-exemple/connexion/', '/cabinet-exemple/suivi/']) {
       expect(cheminPublicCabinetQr(chemin), chemin).toBeNull()
     }
-    for (const chemin of ['/cabinet-exemple/invitation/', '/cabinet-exemple/confirmation-adresse/', `/cabinet-exemple/signalement/${JETON}/`, '/cabinet-exemple/desinscription/']) {
+    for (const chemin of ['/cabinet-exemple/invitation/', '/cabinet-exemple/confirmation-adresse/', `/cabinet-exemple/signalement/${JETON}/`, '/cabinet-exemple/desinscription/', '/cabinet-exemple/constat/']) {
       expect(cheminEspaceCabinetQr(chemin), chemin).toBeNull()
     }
   })
@@ -271,6 +285,17 @@ describe('adresses produites', () => {
     expect(lu.search).toBe('')
     expect(lu.hash).toBe(`#${JETON_LIEN}`)
     expect(cheminPublicCabinetQr(lu.pathname)).toEqual({ page: 'invitation', identifiant: 'cabinet-exemple' })
+  })
+
+  it('constat, partie invitée : <origine>/<identifiant>/constat/#<jeton> (jeton APRÈS le « # », jamais dans le chemin)', () => {
+    const jeton = 'c'.repeat(64)
+    const url = urlConstatCabinetQr('cabinet-exemple', jeton, 'https://vitfix.io/')
+    expect(url).toBe(`https://vitfix.io/cabinet-exemple/constat/#${jeton}`)
+    const lu = new URL(url)
+    expect(lu.pathname).toBe('/cabinet-exemple/constat/')
+    expect(lu.search).toBe('')
+    expect(lu.hash).toBe(`#${jeton}`)
+    expect(cheminPublicCabinetQr(lu.pathname)).toEqual({ page: 'constat', identifiant: 'cabinet-exemple' })
   })
 })
 

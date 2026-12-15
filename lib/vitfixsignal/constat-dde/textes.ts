@@ -13,7 +13,7 @@
 //     été lue (relecture, section 7) ;
 //   - le délai de déclaration n'est jamais donné comme « vous avez 5 jours ouvrés » (R6) : le délai est celui du
 //     contrat, la loi lui fixe un minimum (Code des assurances, art. L. 113-2, lu sur Légifrance le 07/12/2026) ;
-//   - aucune promesse d'envoi : l'outil n'envoie rien, à personne ;
+//   - aucune promesse d'envoi ; ce que l'outil envoie (lien, invitation, devis) est dit par signaleau/textes.ts ;
 //   - {cabinet} est le nom du cabinet, jamais une personne.
 // Français seulement : la proposition n'existe pas sur une page en portugais (declenchement.ts).
 
@@ -33,17 +33,28 @@ export const TEXTES_CONSTAT_DDE = {
   /** Carte de la page du QR code quand un constat est resté en cours sur l'appareil. */
   reprise: {
     titre: 'Un constat amiable est en cours sur ce téléphone',
-    texte: 'Vos réponses sont enregistrées sur ce téléphone seulement. Elles sont gardées {jours} jours au plus après votre dernière modification ; passé ce délai, elles sont effacées dès que vous rouvrez une page de signalement. Votre navigateur peut aussi les effacer plus tôt.',
+    // Relecture juridique de la tâche 16 (I1) : « sur ce téléphone seulement » était faux avec un lien en cours (les
+    // réponses que l'autre partie peut lire sont alors aussi gardées en ligne).
+    texte: 'Vos réponses sont enregistrées sur ce téléphone. Elles sont gardées {jours} jours au plus après votre dernière modification ; passé ce délai, elles sont effacées dès que vous rouvrez une page de signalement. Votre navigateur peut aussi les effacer plus tôt. Si vous avez créé un lien pour l’autre partie, celles qu’elle peut lire sont aussi gardées en ligne jusqu’à la fermeture ou l’annulation du lien, et au plus tard jusqu’au lendemain de son expiration.',
     reprendre: 'Reprendre le constat',
     effacer: 'Effacer mes réponses',
+  },
+  /**
+   * Lien de l'autre partie en cours (constat Signal'Eau, tâche 13, arbitrages 5 et 39) : annulé au serveur avant tout
+   * effacement du constat, depuis l'outil comme depuis la carte de reprise de la page.
+   */
+  lienEnCours: {
+    // Relecture juridique de la tâche 16 (m2) : l'annulation efface ce qui est gardé en ligne ; après un échec, tout y
+    // reste jusqu'à l'échéance (la clé de suivi est perdue avec les réponses). Revue finale de la branche : le lien
+    // s'ouvre jusqu'à {echeance}, mais sa ligne n'est supprimée qu'au nettoyage quotidien qui suit, d'où « lendemain ».
+    effacement: 'Le lien envoyé pour l’autre partie sera aussi annulé, et les réponses gardées en ligne effacées.',
+    annulation: 'Annulation du lien en cours…',
+    annulationEchouee: 'Vos réponses sont effacées de ce téléphone, mais le lien n’a pas pu être annulé : il reste utilisable jusqu’au {echeance}, et les réponses envoyées avec lui restent gardées en ligne jusqu’au lendemain de cette date au plus tard.',
   },
   /** Page d'aide, avant les questions. */
   aide: {
     retour: 'Retour à la confirmation',
     retourSignalement: 'Retour au signalement',
-    titre: 'Préparer le constat amiable dégât des eaux',
-    // Écrite pour le document dans la relecture (section 2) ; le logo ne paraît que sur la page : elle l'accompagne ici.
-    mentionLogo: 'Outil mis à disposition par {cabinet}, qui gère l’immeuble. {cabinet} ne remplit pas le constat, ne le vérifie pas, ne le signe pas et n’en reçoit pas copie. Son logo ne vaut ni accord ni avis sur les causes du sinistre.',
     sections: [
       {
         titre: 'Quand déclarer ?',
@@ -75,8 +86,10 @@ export const TEXTES_CONSTAT_DDE = {
       {
         titre: 'L’outil de constat',
         paragraphes: [
-          'L’outil prépare un document sur votre téléphone. Il n’envoie rien : ni à votre assureur, ni à {cabinet}, ni à Vitfix. C’est vous qui transmettez le document. En copropriété, remettez-en aussi un exemplaire à {cabinet}.',
-          '{cabinet} gère l’immeuble : la copropriété peut être concernée par le sinistre. {cabinet} ne voit pas ce que vous écrivez dans le constat et ne le vérifie pas. Décrivez seulement ce que vous avez constaté vous-même. Si vous ne connaissez pas l’origine de la fuite, laissez la question sans réponse.',
+          // Durée de garde et pré-remplissage seulement. Ce que l'outil envoie et ce que le cabinet voit du constat sont
+          // écrits par Signal'Eau (signaleau/textes.ts), qui place ses paragraphes avant ceux-ci : les deux de l'ancien
+          // outil (« il n'envoie rien », « {cabinet} ne voit pas ce que vous écrivez »), faux depuis le lien et le devis et
+          // affichés par aucun écran, sont retirés (tâche 16).
           'Vos réponses restent enregistrées sur ce téléphone, sauf les signatures. Elles sont gardées {jours} jours au plus après votre dernière modification ; passé ce délai, elles sont effacées dès que vous rouvrez une page de signalement. Votre navigateur peut aussi les effacer plus tôt. Vous pouvez les effacer tout de suite avec le bouton « Effacer mes réponses ». Elles peuvent contenir les coordonnées de votre voisin : effacez-les une fois le constat transmis.',
           '{preRempli}',
         ],
@@ -88,16 +101,12 @@ export const TEXTES_CONSTAT_DDE = {
       cabinetSeul: 'Les coordonnées de {cabinet} sont déjà remplies : vérifiez-les.',
     },
     mentionFinale: 'Cet outil est proposé par {cabinet} et réalisé par Vitfix. Il n’est ni édité ni validé par un assureur ou par l’administration. Les informations données sont générales et ne remplacent pas le conseil de votre assureur ou d’un avocat.',
-    commencer: 'Remplir le constat',
-    reprendre: 'Reprendre le constat',
   },
   /** Questions, étape par étape. */
   etapes: {
     progression: 'Étape {n} sur {total}',
     precedent: 'Précédent',
     suivant: 'Suivant',
-    versDocument: 'Créer le document',
-    retourAide: 'Retour aux explications',
     retirerReponse: 'Retirer ma réponse',
     facultatif: 'Aucune réponse n’est obligatoire.',
     chargement: 'Chargement du constat…',
@@ -121,16 +130,12 @@ export const TEXTES_CONSTAT_DDE = {
   document: {
     titre: 'Votre constat',
     intro: 'Le document reprend le modèle de constat amiable en trois exemplaires : un pour chaque partie et un pour le syndic ou le gérant de l’immeuble.',
-    creer: 'Créer le document',
     enCours: 'Création du document…',
-    pret: 'Le document est prêt. Il est sur votre téléphone seulement : rien n’a été envoyé.',
     telecharger: 'Télécharger le constat (PDF)',
-    recreer: 'Créer de nouveau le document',
     /** Avertissement quand une réponse ne tient pas dans sa case du modèle ; {liste} : les questions concernées. */
     coupes: 'Certaines réponses sont trop longues pour leur case et sont coupées dans le document : {liste}. Raccourcissez-les, ou complétez à la main après impression.',
     transmettre: 'C’est vous qui le transmettez : à votre assureur, à l’autre partie, et à {cabinet} pour l’exemplaire destiné au syndic ou au gérant de l’immeuble. Vous pouvez l’imprimer pour le signer à la main.',
     apresTransmission: 'Une fois le constat transmis, effacez vos réponses de ce téléphone.',
-    modifier: 'Modifier mes réponses',
   },
   erreurs: {
     modele: 'Le modèle du constat n’a pas pu être chargé. Vérifiez votre connexion, puis réessayez.',
@@ -142,7 +147,7 @@ export const TEXTES_CONSTAT_DDE = {
   reglage: {
     bouton: 'Constat dégât des eaux',
     titre: 'Constat amiable dégât des eaux — {cabinet}',
-    intro: 'Après un signalement de plomberie ou de dégât des eaux dans un logement, la page de confirmation peut proposer de préparer un constat amiable dégât des eaux. L’outil n’envoie rien : ni au cabinet, ni à Vitfix. La proposition n’existe que sur les pages en français.',
+    intro: 'Après un signalement de plomberie ou de dégât des eaux dans un logement, la page de confirmation peut proposer de préparer un constat amiable dégât des eaux. Sans le lien, rien n’est envoyé au cabinet. Seule une demande de devis, si le résident la fait, part à Vitfix. La proposition n’existe que sur les pages en français.',
     chargement: 'Chargement du réglage…',
     indisponible: 'Ce réglage n’est pas encore disponible : la base de données n’a pas reçu sa mise à jour.',
     active: 'Proposition activée le {date}',
@@ -167,6 +172,32 @@ export const TEXTES_CONSTAT_DDE = {
     suspendue: 'La proposition est désactivée.',
     erreur: 'Le réglage n’a pas pu être enregistré. Réessayez.',
     refuse: 'Vous n’avez pas le droit de modifier ce réglage.',
+    // Couleurs de l'outil et lien d'invitation (plan Signal'Eau du 09/12/2026, tâche 8). Bouton « Couleurs par défaut »,
+    // libellé du lien repris du plan ; « au moins 4,5 contre le blanc » et « au moins 3 » : règles du plan. Phrase du lien :
+    // « autre partie », jamais « syndic » (relecture juridique du 07/12/2026 : le cabinet peut être administrateur
+    // provisoire, et c'est lui qui est invité pour les parties communes).
+    couleurPrincipale: 'Couleur principale de l’outil',
+    couleurPrincipaleAide: 'Fond des boutons, sous un texte blanc. Vide : couleur de l’outil.',
+    couleurAccent: 'Couleur d’accent de l’outil',
+    couleurAccentAide: 'Titres, repères et contours, sur fond blanc. Vide : couleur de l’outil.',
+    nuancierPrincipale: 'Nuancier de la couleur principale',
+    nuancierAccent: 'Nuancier de la couleur d’accent',
+    couleursDefaut: 'Couleurs par défaut',
+    couleurFormat: 'Couleur non reconnue : saisissez « # » suivi de 6 caractères de 0 à 9 ou de a à f, par exemple #1565c0.',
+    couleurPrincipaleIllisible: 'Couleur trop claire pour le texte blanc des boutons : contraste de {ratio}, il faut au moins 4,5 contre le blanc.',
+    couleurAccentIllisible: 'Couleur trop claire sur le fond blanc de l’outil : contraste de {ratio}, il faut au moins 3.',
+    couleurIllisible: 'Une couleur n’a pas assez de contraste avec le blanc. Choisissez une couleur plus foncée.',
+    apercu: 'Aperçu',
+    apercuTitre: 'Dégât des eaux : que faire ?',
+    apercuBouton: 'Suivant',
+    lien: 'Lien pour faire remplir l’autre partie',
+    // Relecture juridique de la tâche 16 (I7) : base de l'inscription au registre. Tout ce qui est gardé en ligne (les
+    // réponses du résident montrées à l'invité aussi) et quand c'est effacé : la reprise part au téléchargement du
+    // constat signé (audit de sécurité du lot 2, M1), l'annulation efface aussi, sinon la purge suit l'expiration.
+    lienAide: 'Avec le lien, le service garde en ligne les réponses du résident que l’autre partie peut lire, puis les réponses et la signature de l’autre partie (un voisin, ou le cabinet lui-même pour les parties communes). Les réponses, la signature et le nom du résident sont effacés quand le résident télécharge le constat signé par l’autre partie ou annule le lien. La ligne du lien, avec ce qu’elle contient encore, est supprimée à l’expiration du lien (30 jours), lors de la purge quotidienne qui suit. Le lien demande l’adresse de contact et la politique de confidentialité du cabinet : la page du voisin invité les affiche. À inscrire au registre des traitements, avec le contrat de sous-traitance, avant de l’activer.',
+    /** 409 cabinet_incomplet : lien demandé sans adresse de contact ou sans politique (fenêtre « Diffusion d’informations »). */
+    lienIncomplet: 'Le lien ne peut pas être activé : le cabinet n’a pas d’adresse de contact ou de politique de confidentialité. Renseignez-les dans « Diffusion d’informations », puis réessayez.',
+    migrationRequise: 'Les couleurs et le lien ne sont pas encore disponibles : la base de données n’a pas reçu sa mise à jour. Remettez les couleurs par défaut et décochez le lien pour enregistrer le reste.',
   },
 } as const
 
