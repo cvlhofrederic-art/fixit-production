@@ -24,14 +24,15 @@ export const metadata: Metadata = {
   },
 }
 
-const DISTRITO_ORDER = ['Porto', 'Braga', 'Aveiro'] as const
+const DISTRITO_ORDER = ['Porto', 'Braga', 'Aveiro', 'Viana do Castelo'] as const
 
 const DISTRITO_DESCRIPTIONS: Record<string, string> = {
   Porto: 'Cidades do Tâmega e Sousa e Grande Porto.',
   Braga: 'Cidades do distrito de Braga.',
   Aveiro: 'Cidades do distrito de Aveiro, da ria à serra.',
-  // Seul concelho de ce distrito couvert (06/12/2026) : jamais « cidades do distrito de Viana do Castelo ».
-  'Viana do Castelo': 'Concelho de Ponte de Lima, no vale do Lima (Alto Minho).',
+  // Ponte de Lima depuis le 06/12/2026, Viana do Castelo depuis le 15/12/2026 : les deux concelhos de la grille dans ce
+  // distrito, tous deux sur le rio Lima (Ponte de Lima dans la vallée, Viana do Castelo à son embouchure).
+  'Viana do Castelo': 'Concelhos de Viana do Castelo e Ponte de Lima, ao longo do rio Lima (Alto Minho).',
 }
 
 function groupByDistrito(cities: CityData[]): Map<string, CityData[]> {
