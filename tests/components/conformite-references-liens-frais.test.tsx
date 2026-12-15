@@ -146,3 +146,24 @@ describe('Références chantiers — société BTP', () => {
     expect(appelsLiens()).toHaveLength(0)
   })
 })
+
+// Compte invité (secrétaire, co-gérant) : « profil entreprise » mène à la fiche de sa société, par son adresse publique
+// ou, sans adresse, par l'identifiant de la fiche ; jamais par le compte de l'invité, qui n'a pas de fiche (page morte).
+describe('Références chantiers — lien « profil entreprise » d’un compte invité', () => {
+  const INVITE = { id: 'compte-invite', fiche_societe_id: FICHE_ID, company_name: 'BATIMENT SUD EXEMPLE', categories: [] }
+  beforeEach(() => {
+    localStorage.setItem('fixit_portfolio_compte-invite', JSON.stringify([
+      { id: '1', url: ancienLien(REFERENCE), title: 'Immeuble R+3', category: 'Neuf', uploadedAt: '2026-11-01T10:00:00.000Z' },
+    ]))
+  })
+  afterEach(() => localStorage.removeItem('fixit_portfolio_compte-invite'))
+
+  it.each([
+    { cas: 'société sans adresse publique', fiche: { ...INVITE, slug: null }, lien: `/fr/artisan/${FICHE_ID}` },
+    { cas: 'société avec son adresse', fiche: { ...INVITE, slug: 'batiment-sud-exemple' }, lien: '/fr/artisan/batiment-sud-exemple' },
+  ])('$cas : la fiche de la société', async ({ fiche, lien }) => {
+    render(<CarnetDeVisiteSection artisan={fiche as unknown as Artisan} orgRole="pro_societe" />)
+    await laisserAboutirLesDemandes()
+    expect(screen.getByRole('link', { name: 'profil entreprise' })).toHaveAttribute('href', lien)
+  })
+})
