@@ -384,22 +384,25 @@ describe('Materiais (MateriauxSection)', () => {
     expect(screen.getByText('📊 Comparativo por loja')).toBeInTheDocument()
     expect(screen.getByText('💰 Integrar no orçamento', { exact: false })).toBeInTheDocument()
     for (const texte of [
-      'Margem insuficiente.', 'Mínimo recomendado: 25%.', 'Custo de compra dos materiais (preço de loja c/ IVA)', 'Custo real s/ IVA do profissional',
-      'Margem de revenda 15%', 'Montante s/ IVA a faturar',
+      'Margem insuficiente.', 'Mínimo recomendado: 25%.', 'Custo de compra dos materiais (preço de loja c/ IVA)', 'Custo real do profissional (c/ IVA)',
+      'Margem de revenda 15%', 'Preço ao cliente (c/ IVA)',
       'Taxas em Portugal continental: 23% normal, 13% intermédia, 6% reduzida.',
-      'Preços s/ IVA calculados com margem de 15%',
+      'Preços c/ IVA, com margem de 15%',
     ]) {
       expect(texteDePage(), texte).toContain(texte)
     }
+    // Les montants du panneau sont ce que paie le client, IVA comprise, comme les lignes exportées (09/12/2026) : aucun
+    // n'est annoncé s/ IVA (l'orçamento d'un document avec IVA en tire 280,49 € s/ IVA pour 345 €).
+    expect(texteDePage()).not.toContain('s/ IVA')
     // La détection du statut ne connaît que des formes juridiques françaises et 10 % est le taux français de la
     // rénovation : rien de tout cela n'est affirmé en portugais.
     for (const faux of ['Isento de IVA', 'ENI', 'IVA 10%', 'Total c/ IVA', 'sujeita a IVA', 'IVA não aplicável']) {
       expect(texteDePage(), faux).not.toContain(faux)
     }
-    expect(bouton('📄 Exportar para orçamento (362 € s/ IVA)')).toBeInTheDocument()
+    expect(bouton('📄 Exportar para orçamento (362 € c/ IVA)')).toBeInTheDocument()
     verifierPortugais('résultats')
 
-    await cliquer(bouton('📄 Exportar para orçamento (362 € s/ IVA)'))
+    await cliquer(bouton('📄 Exportar para orçamento (362 € c/ IVA)'))
     // Ligne de devis : ce que paie le client, IVA comprise (repère prixTtc), et non plus 345 € à 0 % (décision du
     // 09/12/2026) ; le formulaire en tire le prix s/ IVA ou le garde à 0 %.
     expect(exporter.mock.calls[0][0][0]).toMatchObject({ description: 'Termoacumulador 200 L — Sanitário (NP EN 12897)', qty: 1, priceHT: 280.49, tvaRate: 23, prixTtc: 345 })
@@ -425,6 +428,9 @@ describe('Materiais (MateriauxSection)', () => {
     ['société BTP aux documents français', 'pro_societe', { language: 'fr' }, '🏗️ Betão estrutural'],
     ['artisan en « Sociedade por Quotas (Lda.) »', 'artisan', { legal_form: 'Sociedade por Quotas (Lda.)' }, '🚿 Termoacumulador'],
     ['artisan ENI', 'artisan', { legal_form: 'Empresário em Nome Individual (ENI)' }, '🚿 Termoacumulador'],
+    // Forme juridique française, que la détection du statut prend pour assujettie : le panneau en retirait la TVA
+    // française de 10 % (329 € annoncés), que l'export, parti du prix payé en loja, ne retire pas.
+    ['artisan en « SARL »', 'artisan', { legal_form: 'SARL' }, '🚿 Termoacumulador'],
   ])('%s : régime non déduit, lignes au prix payé par le client', async (_cas, orgRole, fiche, raccourci) => {
     materiaisRecebidos()
     const exporter = vi.fn()
@@ -432,6 +438,9 @@ describe('Materiais (MateriauxSection)', () => {
     await cliquer(bouton(raccourci))
     expect(texteDePage()).toContain('o regime (normal ou isenção do artigo 53.º do CIVA) depende da sua situação e não é deduzido aqui.')
     verifierPortugais('regime')
+    // Le bouton annonce le prix payé par le client, calculé comme les lignes exportées : 345 € + 17,25 € (les totaux du
+    // panneau ne comptent pas les quantités).
+    expect(exportar()).toHaveTextContent('📄 Exportar para orçamento (362 € c/ IVA)')
 
     await cliquer(exportar())
     // 300 € c/ IVA en loja + 15 % de margem = 345 € (280,49 € s/ IVA à 23 %) ; 15 € + 15 % = 17,25 € l'unité.
@@ -899,6 +908,13 @@ describe('en français, rien ne change', () => {
     }
     await cliquer(bouton('📄 Exporter vers un devis (362 € HT — TVA non applicable)'))
     expect(exporter.mock.calls[0][0][0]).toMatchObject({ description: 'Termoacumulador 200 L — Sanitário (NP EN 12897)', qty: 1, tvaRate: 0 })
+    cleanup()
+
+    // SARL : en français, la TVA d'achat récupérée (10 %) reste déduite du panneau et de l'export.
+    await afficher(<MateriauxSection artisan={{ ...ARTISAN, legal_form: 'SARL' } as unknown as Artisan} onExportDevis={exporter} orgRole="artisan" />, 'fr')
+    await cliquer(bouton('🏗️ Béton structure'))
+    await cliquer(bouton('📄 Exporter vers un devis (329 € HT + TVA 10% = 362 € TTC)'))
+    expect(exporter.mock.calls[1][0][0]).toMatchObject({ description: 'Termoacumulador 200 L — Sanitário (NP EN 12897)', qty: 1, priceHT: 313.64, tvaRate: 10 })
   })
 
   it('O meu perfil, Canal Pro et Bolsa : textes français d’origine', async () => {

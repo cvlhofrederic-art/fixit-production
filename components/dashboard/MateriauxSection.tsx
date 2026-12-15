@@ -350,8 +350,10 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
   // lib/btp/pays-societe.ts). L'export vers l'orçamento laisse le formulaire en décider (handleExportDevis).
   const afficherStatutIva = locale !== 'pt'
 
+  // En portugais, rien n'en est déduit non plus : les montants du panneau restent ce que paie le client, IVA comprise,
+  // comme les lignes exportées (une SARL y perdait 10 % que l'export ne retire pas).
   const getPrixAchatHT = (prixTTC: number) => {
-    if (isAssujetti) return prixTTC / (1 + TVA_ACHAT / 100)
+    if (isAssujetti && afficherStatutIva) return prixTTC / (1 + TVA_ACHAT / 100)
     return prixTTC
   }
 
@@ -975,7 +977,7 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
                                 )}
                                 <tr style={{ borderTop: `1px solid ${tv.border}` }}>
                                   <td style={{ border: 'none', padding: '6px 0 4px', color: tv.textMid, fontSize: '12px' }}>
-                                    {locale === 'pt' ? 'Custo real s/ IVA do profissional' : 'Coût réel HT artisan'}
+                                    {locale === 'pt' ? 'Custo real do profissional (c/ IVA)' : 'Coût réel HT artisan'}
                                   </td>
                                   <td className="v22-amount" style={{ border: 'none', padding: '6px 0 4px' }}>{Math.round(totalCoutAchatHT)} €</td>
                                 </tr>
@@ -987,7 +989,7 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
                                 </tr>
                                 <tr style={{ borderTop: `1px solid ${tv.border}` }}>
                                   <td style={{ border: 'none', padding: '6px 0 4px', fontWeight: 700, fontSize: '12px' }}>
-                                    {locale === 'pt' ? 'Montante s/ IVA a faturar' : 'Montant HT à facturer'}
+                                    {locale === 'pt' ? 'Preço ao cliente (c/ IVA)' : 'Montant HT à facturer'}
                                   </td>
                                   <td className="v22-amount" style={{ border: 'none', padding: '6px 0 4px', fontWeight: 700 }}>{totalWithMarkup} €</td>
                                 </tr>
@@ -1045,13 +1047,13 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
 
                           <button onClick={handleExportDevis} className={btnPrimaryCls} style={{ width: '100%', padding: '10px 16px', fontWeight: 700, fontSize: '13px' }}>
                             {locale === 'pt'
-                              ? `📄 Exportar para orçamento (${totalWithMarkup} € s/ IVA)`
+                              ? `📄 Exportar para orçamento (${totalWithMarkup} € c/ IVA)`
                               : `📄 Exporter vers un devis (${totalWithMarkup} € HT${isAssujetti ? ` + TVA ${TVA_REVENTE}% = ${Math.round(totalReventeTTC)} € TTC` : ' — TVA non applicable'})`
                             }
                           </button>
                           <p className="v22-ref" style={{ textAlign: 'center', marginTop: '6px' }}>
                             {locale === 'pt'
-                              ? `Preços s/ IVA calculados com margem de ${globalMarkup}%`
+                              ? `Preços c/ IVA, com margem de ${globalMarkup}%`
                               : (isAssujetti
                                 ? `TVA ${TVA_REVENTE}% collectée sur revente · Prix HT client calculés avec marge ${globalMarkup}%`
                                 : `Franchise TVA art. 293B CGI · Marge ${globalMarkup}% sur coût TTC artisan`)
