@@ -45,11 +45,11 @@ export const DEMO_OBLIGATIONS: ObligationDemo[] = [
     id: 'O4',
     objet: 'État de frais et honoraires (taxation)',
     copro: 'Résidence Le Méridien',
-    base: 'art. 704-718 CPC',
+    base: 'C. com. R. 814-27 · recours : CPC art. 714 à 718',
     date: '30/06/2026',
     statut: 'À préparer',
     pill: 'amber',
-    note: 'Soumis au juge taxateur (président du TJ)',
+    note: 'Fixée par le président du TJ qui a désigné le cabinet',
   },
   {
     id: 'O5',
