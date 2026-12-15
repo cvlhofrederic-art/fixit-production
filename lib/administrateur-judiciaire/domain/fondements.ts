@@ -139,12 +139,15 @@ export function citerFondement(reference: ReferenceTexte): string {
 }
 
 /**
- * Régime reconnu dans un libellé de fondement. L'ordre des tests compte : vide, « ad hoc » ou « 29-1 A/B » → null ;
+ * Régime reconnu dans un libellé de fondement. L'ordre des tests compte : vide, « ad hoc » ou « 29-1 A/B/C » → null ;
  * puis « 29-1 » → ap291 ; « 47 » → ap47 ; « 46 » ou « syndic judiciaire » → sj ; sinon null (hors moteur de délais).
+ * « 29-1 C » (décision du 08/12/2026, vérification de droit) : L. 1965 art. 29-1 C (en vigueur depuis le 27/03/2014)
+ * commence par « Pour exercer les fonctions de mandataire ad hoc prévues à l'article 29-1 A » : c'est un mandat ad hoc,
+ * comme « 29-1 A » et « 29-1 B », et non l'administration provisoire de l'art. 29-1.
  */
 export function regimeDepuisFondement(fondement: string | null | undefined): Regime | null {
   const texte = (fondement || '').toLowerCase()
-  return !texte.trim() || /ad\s*hoc|29-1\s*[ab]\b/.test(texte)
+  return !texte.trim() || /ad\s*hoc|29-1\s*[a-c]\b/.test(texte)
     ? null
     : /29-1/.test(texte)
       ? 'ap291'
