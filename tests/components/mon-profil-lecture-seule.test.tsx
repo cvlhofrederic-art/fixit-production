@@ -176,11 +176,12 @@ const adressesLues = () => vi.mocked(fetch).mock.calls.map(([adresse]) => String
 const LANGUES = ['fr', 'pt'] as const
 const SITE = process.env.NEXT_PUBLIC_APP_URL || 'https://vitfix.io'
 // Le comptable (fiche entière) et le salarié de terrain (fiche réduite à l'en-tête). Le lien de réservation mène à la
-// fiche publique de la société : par son adresse, ou par son identifiant (/artisan/<id> y redirige), jamais par le
-// compte du salarié, qui n'a pas de fiche.
+// fiche publique de la société : par son adresse, ou par son identifiant (la page y redirige vers l'adresse), jamais
+// par le compte du salarié, qui n'a pas de fiche. La fiche d'en-tête est celle d'une Lda. portugaise : sa page
+// portugaise (voir « fiche en portugais » plus bas).
 const CAS_LECTURE_SEULE = LANGUES.flatMap((langue) => [
   { langue, fiche: 'entière', artisan: INVITE, lien: `${SITE}/artisan/exemple-construcoes` },
-  { langue, fiche: 'réduite à l’en-tête', artisan: INVITE_EN_TETE, lien: `${SITE}/artisan/fiche-societe` },
+  { langue, fiche: 'réduite à l’en-tête', artisan: INVITE_EN_TETE, lien: `${SITE}/pt/empresa/fiche-societe` },
 ])
 
 describe('Mon profil en lecture seule (compte invité sans droit sur la fiche de sa société)', () => {
@@ -346,6 +347,22 @@ describe('Mon profil en lecture seule (compte invité sans droit sur la fiche de
     { langue, compte: 'gérant titulaire sans adresse', orgRole: 'pro_societe', artisan: SANS_ADRESSE, lien: `${SITE}/artisan/fiche-1` },
   ]))('$langue, $compte : le lien de réservation de sa propre fiche, comme avant', async ({ langue, orgRole, artisan, lien }) => {
     await afficherMonProfil(langue, { orgRole, artisan })
+    expect(champs(carte(TEXTES[langue].lienReservation)).map((champ) => champ.value)).toEqual([lien])
+  })
+
+  // Fiche en portugais (`language` 'pt') : le lien mène à sa page portugaise (getProfilePath), /pt/empresa/ pour une
+  // société, /pt/profissional/ sinon. /artisan/<…> renvoyait toujours vers la fiche française (next.config) : le client
+  // portugais d'une société portugaise réservait sur une page en français. Sans adresse publique, l'identifiant de la
+  // fiche : la page portugaise le lit et redirige vers l'adresse. Une fiche en français garde /artisan/<…>.
+  const PT = { language: 'pt' }
+  it.each(LANGUES.flatMap((langue) => [
+    { langue, compte: 'artisan portugais', orgRole: 'artisan', artisan: { ...TITULAIRE, ...PT }, lien: `${SITE}/pt/profissional/exemple-renovation` },
+    { langue, compte: 'gérant d’une Lda.', orgRole: 'pro_societe', artisan: { ...TITULAIRE, ...PT, legal_form: 'Lda.' }, lien: `${SITE}/pt/empresa/exemple-renovation` },
+    { langue, compte: 'gérant d’une Lda. sans adresse', orgRole: 'pro_societe', artisan: { ...SANS_ADRESSE, ...PT, legal_form: 'Lda.' }, lien: `${SITE}/pt/empresa/fiche-1` },
+    { langue, compte: 'comptable d’une Lda.', orgRole: 'pro_societe', artisan: { ...INVITE, ...PT, legal_form: 'Lda.' }, lien: `${SITE}/pt/empresa/exemple-construcoes` },
+    { langue, compte: 'artisan français', orgRole: 'artisan', artisan: { ...TITULAIRE, language: 'fr' }, lien: `${SITE}/artisan/exemple-renovation` },
+  ]))('$langue, $compte : le lien de réservation dans la langue de la fiche', async ({ langue, orgRole, artisan, lien }) => {
+    await afficherMonProfil(langue, { orgRole, artisan: artisan as unknown as Artisan })
     expect(champs(carte(TEXTES[langue].lienReservation)).map((champ) => champ.value)).toEqual([lien])
   })
 })

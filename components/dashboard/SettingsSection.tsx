@@ -10,6 +10,8 @@ import { SITE_URL } from '@/lib/constants'
 import type { Artisan } from '@/lib/types'
 import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
 import { messageRefusDocuments } from '@/lib/documents/messages-refus'
+import { fichePortugaise } from '@/lib/numerotation-prefixes'
+import { getProfilePath } from '@/lib/utils'
 import { useThemeVars } from './useThemeVars'
 import ConditionsInterventionCard from './ConditionsInterventionCard'
 import CarteDesign from './CarteDesign'
@@ -1081,7 +1083,14 @@ export default function SettingsSection({
   const masquerNonTransmis = ficheEnTeteSeulement
   const lectureSeule = !ficheModifiable || masquerNonTransmis
   // Fiche publique de la société pour un compte invité (son propre compte n'a pas de fiche), la sienne pour les autres.
-  const lienReservation = `${process.env.NEXT_PUBLIC_APP_URL || 'https://vitfix.io'}/artisan/${artisan?.slug || idFicheDocuments(artisan) || ''}`
+  // Fiche en portugais : sa page portugaise (/pt/empresa/ pour une société, /pt/profissional/ sinon), car /artisan/<…>
+  // renvoie toujours vers la fiche française (next.config). Sans adresse publique, l'identifiant de la fiche : la page
+  // le lit et redirige vers l'adresse.
+  const idFiche = idFicheDocuments(artisan)
+  const cheminReservation = fichePortugaise(artisan)
+    ? getProfilePath({ slug: artisan?.slug, id: idFiche ?? '', legal_form: artisan?.legal_form }, 'pt')
+    : `/artisan/${artisan?.slug || idFiche || ''}`
+  const lienReservation = `${process.env.NEXT_PUBLIC_APP_URL || 'https://vitfix.io'}${cheminReservation}`
   // « Lien copié » seulement si le presse-papiers a pris le lien : un refus (page sans focus, permission refusée) est
   // dit, plutôt qu'une copie annoncée qui n'a pas eu lieu.
   const copierLien = (url: string) => {
