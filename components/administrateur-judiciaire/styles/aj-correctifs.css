@@ -316,6 +316,20 @@
 @media (max-width: 768px){#aj-root div[style*="grid-template-columns: 1.3fr 1fr"]:has(> .panel .canal-progress){grid-template-columns:1fr !important}}
 
 /*
+ * Écran « Alfredo — Courriers » sur téléphone (décision du 09/12/2026, point #990 · c6 A ; test :
+ * alfredo-courriers-telephone.test.tsx) : la liste des courriels gardait 340 px à toutes les largeurs. À 375 px, il restait
+ * 9 px pour le courriel ouvert et le « Brouillon proposé par Alfredo » ; à 320 px, plus rien, la liste elle-même était coupée
+ * à droite (heure des courriels cachée) et le bouton « Envoyer la réponse » coupé (mesuré dans Chrome le 08/12/2026). Sous
+ * 769 px, même seuil que les grilles à deux colonnes ci-dessus (tableau de bord, AG élective) : la liste, puis le courriel
+ * ouvert et le brouillon dessous, chacun sur toute la largeur. Le filet passe du côté droit de la liste à son bas ; celui du
+ * dernier courriel de la liste disparaît, pour n'en garder qu'un entre la liste et le courriel. Le courriel se lit dans le
+ * défilement de la page : son cadre ne défile plus à part (660 px au plus sur ordinateur) ; la liste garde ses 660 px au
+ * plus. L'ordre du document ne change pas : la liste, puis le courriel, à l'œil comme au clavier et au lecteur d'écran.
+ * À partir de 769 px, rien ne change : liste de 340 px à gauche, courriel à droite.
+ */
+@media (max-width: 768px){#aj-root .alf-grid{grid-template-columns:minmax(0,1fr)}#aj-root .alf-list{border-right:none;border-bottom:1px solid var(--line)}#aj-root .alf-item:last-child{border-bottom:none}#aj-root .alf-pane{max-height:none;overflow-y:visible}}
+
+/*
  * « Suivi budgétaire cumulé » : quatre colonnes serrées sur téléphone (grille écrite en ligne dans TableauDeBordModule.tsx,
  * 1.1fr 1fr 1fr 1.2fr) ; la dernière colonne tombait à 71 px à 641 px d'écran, et le panneau coupait les deux dernières plus bas.
  * Elle passe ici, identique à 700 px et au-dessus (mesuré : quatre colonnes d'au moins 121 px, rien ne change). Sous 700 px :
