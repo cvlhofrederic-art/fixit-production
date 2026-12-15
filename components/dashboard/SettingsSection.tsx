@@ -1098,8 +1098,8 @@ export default function SettingsSection({
   const lectureSeule = !ficheModifiable || masquerNonTransmis
   // Fiche publique de la société pour un compte invité (son propre compte n'a pas de fiche), la sienne pour les autres.
   // Fiche en portugais : sa page portugaise (/pt/empresa/ pour une société, /pt/profissional/ sinon), car /artisan/<…>
-  // renvoie toujours vers la fiche française (next.config). Sans adresse publique, l'identifiant de la fiche : la page
-  // le lit et redirige vers l'adresse.
+  // renvoie toujours vers la fiche française (next.config). Sans adresse publique (le salarié de terrain ne la reçoit
+  // pas), l'identifiant de la fiche : la page le lit, et redirige vers l'adresse quand la fiche en a une.
   const idFiche = idFicheDocuments(artisan)
   const cheminReservation = fichePortugaise(artisan)
     ? getProfilePath({ slug: artisan?.slug, id: idFiche ?? '', legal_form: artisan?.legal_form }, 'pt')

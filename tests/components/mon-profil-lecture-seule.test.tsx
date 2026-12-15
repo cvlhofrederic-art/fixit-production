@@ -177,13 +177,18 @@ const adressesLues = () => vi.mocked(fetch).mock.calls.map(([adresse]) => String
 
 const LANGUES = ['fr', 'pt'] as const
 const SITE = process.env.NEXT_PUBLIC_APP_URL || 'https://vitfix.io'
-// Le comptable (fiche entière) et le salarié de terrain (fiche réduite à l'en-tête). Le lien de réservation mène à la
-// fiche publique de la société : par son adresse, ou par son identifiant (la page y redirige vers l'adresse), jamais
-// par le compte du salarié, qui n'a pas de fiche. La fiche d'en-tête est celle d'une Lda. portugaise : sa page
-// portugaise (voir « fiche en portugais » plus bas).
+// Le comptable (fiche entière) et le salarié de terrain (fiche réduite à l'en-tête, sans l'adresse publique). Le lien de
+// réservation mène à la fiche publique de la société : par son adresse, ou par son identifiant (la page redirige vers
+// l'adresse quand la fiche en a une), jamais par le compte du salarié, qui n'a pas de fiche. Fiche d'une Lda.
+// portugaise : sa page portugaise (voir « fiche en portugais » plus bas) ; d'une société française : /artisan/<…>.
 const CAS_LECTURE_SEULE = LANGUES.flatMap((langue) => [
   { langue, fiche: 'entière', artisan: INVITE, lien: `${SITE}/artisan/exemple-construcoes` },
   { langue, fiche: 'réduite à l’en-tête', artisan: INVITE_EN_TETE, lien: `${SITE}/pt/empresa/fiche-societe` },
+  {
+    langue, fiche: 'réduite à l’en-tête, société française',
+    artisan: { ...INVITE_EN_TETE, language: 'fr', legal_form: 'SARL' } as unknown as Artisan,
+    lien: `${SITE}/artisan/fiche-societe`,
+  },
 ])
 
 describe('Mon profil en lecture seule (compte invité sans droit sur la fiche de sa société)', () => {
@@ -355,7 +360,8 @@ describe('Mon profil en lecture seule (compte invité sans droit sur la fiche de
   // Fiche en portugais (`language` 'pt') : le lien mène à sa page portugaise (getProfilePath), /pt/empresa/ pour une
   // société, /pt/profissional/ sinon. /artisan/<…> renvoyait toujours vers la fiche française (next.config) : le client
   // portugais d'une société portugaise réservait sur une page en français. Sans adresse publique, l'identifiant de la
-  // fiche : la page portugaise le lit et redirige vers l'adresse. Une fiche en français garde /artisan/<…>.
+  // fiche : la page portugaise le lit, et redirige vers l'adresse quand la fiche en a une. Une fiche en français garde
+  // /artisan/<…>.
   const PT = { language: 'pt' }
   it.each(LANGUES.flatMap((langue) => [
     { langue, compte: 'artisan portugais', orgRole: 'artisan', artisan: { ...TITULAIRE, ...PT }, lien: `${SITE}/pt/profissional/exemple-renovation` },
