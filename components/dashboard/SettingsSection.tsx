@@ -197,6 +197,20 @@ function PaymentInfoCard({ artisanId, isV5, lectureSeule = false }: { artisanId:
 
   if (loading) return <div className={isV5 ? 'v5-card' : 'v22-card'}><div className={isV5 ? '' : 'v22-card-body'} style={{ textAlign: 'center', padding: 20, color: tv.textMuted }}>{isPt ? 'A carregar...' : 'Chargement...'}</div></div>
   if (lectureSeule && illisible) return null
+  // Rien n'a été lu (refus, panne, pas de session) : les modes par défaut ne sont pas les siens, et « Enregistrer » les
+  // écrivait à la place des siens, IBAN compris. La carte le dit, sans formulaire.
+  if (illisible) return (
+    <div className={isV5 ? 'v5-card' : 'v22-card'}>
+      <div className={isV5 ? '' : 'v22-card-head'}>
+        <div className={isV5 ? 'v5-st' : 'v22-card-title'}>{isPt ? 'Informações de pagamento' : 'Informations de paiement'}</div>
+      </div>
+      <div className={isV5 ? '' : 'v22-card-body'} style={{ fontSize: 12, color: tv.textMuted }}>
+        {isPt
+          ? 'Não foi possível ler as suas informações de pagamento. Recarregue a página para as ver e alterar.'
+          : 'Vos informations de paiement n’ont pas pu être lues. Rechargez la page pour les afficher et les modifier.'}
+      </div>
+    </div>
+  )
 
   return (
     <div className={isV5 ? 'v5-card' : 'v22-card'}>

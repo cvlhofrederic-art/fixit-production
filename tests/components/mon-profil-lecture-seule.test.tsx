@@ -94,6 +94,7 @@ const TEXTES = {
     lienReservation: fr.proDash.settings.lienReservation,
     agenda: fr.proDash.settings.parametresAgenda, validationAuto: fr.proDash.settings.validationAutoRdv,
     paiement: 'Informations de paiement', zones: 'Zones d', conditions: 'Visite et démarrage des travaux',
+    paiementIllisible: 'Vos informations de paiement n’ont pas pu être lues. Rechargez la page pour les afficher et les modifier.',
     mentionsLegales: 'Informations légales (Kbis)',
     ongletDept: '📍 Département', ongletVille: '🏙️ Ville', aideClavier: '↑↓ naviguer',
   },
@@ -105,6 +106,7 @@ const TEXTES = {
     lienReservation: pt.proDash.settings.lienReservation,
     agenda: pt.proDash.settings.parametresAgenda, validationAuto: pt.proDash.settings.validationAutoRdv,
     paiement: 'Informações de pagamento', zones: 'Zonas de intervenção', conditions: 'Visita e início da obra',
+    paiementIllisible: 'Não foi possível ler as suas informações de pagamento. Recarregue a página para as ver e alterar.',
     mentionsLegales: 'Informações legais (Certidão permanente)',
     ongletDept: '📍 Distrito', ongletVille: '🏙️ Localidade', aideClavier: '↑↓ navegar',
   },
@@ -443,9 +445,18 @@ describe('Mon profil modifiable (artisan, gérant titulaire, invité avec le dro
     expect(boutonsDEcriture(page).filter((b) => (b.textContent ?? '').startsWith('💾'))).toHaveLength(6)
   })
 
-  it.each(LANGUES)('%s : lecture des modes refusée → la carte de paiement reste, comme avant', async (langue) => {
-    await afficherMonProfil(langue, { paiement: 'refuse', artisan: TITULAIRE })
-    expect(screen.getByText(TEXTES[langue].paiement)).toBeInTheDocument()
+  // Modes de paiement illisibles (lecture refusée ou en panne, pas de session) : la carte reste, mais sans les modes par
+  // défaut ni « Enregistrer ». Un clic écrivait ces modes vides à la place des siens, IBAN compris.
+  it.each(CAS_MODIFIABLES.flatMap((cas) => [
+    { ...cas, lecture: 'refusée', paiement: 'refuse' as Paiement, sansSession: false },
+    { ...cas, lecture: 'sans session', paiement: 'lu' as Paiement, sansSession: true },
+  ]))('$orgRole, $langue, lecture $lecture : la carte de paiement le dit, sans modes par défaut ni « Enregistrer »', async ({ langue, orgRole, artisan, paiement, sansSession }) => {
+    if (sansSession) session.jeton = null
+    await afficherMonProfil(langue, { orgRole, artisan, paiement })
+    const cartePaiement = carte(TEXTES[langue].paiement)
+    expect(cartePaiement.textContent).toContain(TEXTES[langue].paiementIllisible)
+    expect(champs(cartePaiement)).toHaveLength(0)
+    expect(boutons(cartePaiement)).toHaveLength(0)
   })
 })
 
