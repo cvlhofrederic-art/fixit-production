@@ -439,8 +439,12 @@ describe('Materiais (MateriauxSection)', () => {
     expect(texteDePage()).toContain('o regime (normal ou isenção do artigo 53.º do CIVA) depende da sua situação e não é deduzido aqui.')
     verifierPortugais('regime')
     // Le bouton annonce le prix payé par le client, calculé comme les lignes exportées : 345 € + 17,25 € (les totaux du
-    // panneau ne comptent pas les quantités).
+    // panneau ne comptent pas les quantités). Les lignes du panneau partent du même prix de loja, IVA comprise.
     expect(exportar()).toHaveTextContent('📄 Exportar para orçamento (362 € c/ IVA)')
+    const linhaDoPainel = (rotulo: string) => screen.getByText(rotulo).closest('tr')
+    expect(linhaDoPainel('Custo real do profissional (c/ IVA)')).toHaveTextContent('315 €')
+    expect(linhaDoPainel('Margem de revenda 15%')).toHaveTextContent('+47 €')
+    expect(linhaDoPainel('Preço ao cliente (c/ IVA)')).toHaveTextContent('362 €')
 
     await cliquer(exportar())
     // 300 € c/ IVA en loja + 15 % de margem = 345 € (280,49 € s/ IVA à 23 %) ; 15 € + 15 % = 17,25 € l'unité.
