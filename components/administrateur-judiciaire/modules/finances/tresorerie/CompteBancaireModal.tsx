@@ -274,6 +274,17 @@ export function CompteBancaireModal({ compte, avertirCompteRecree, proposerSolde
   )
 }
 
+/**
+ * Signes doubles (« : », « ; », « ! », « ? » et les guillemets) collés au mot voisin par une espace insécable (U+00A0) :
+ * sur un petit téléphone, aucun ne reste seul en bout de ligne. Réponses du référent métier du 07/12/2026, #959 · c4 (3),
+ * proposition validée (à 320 px, le « : » de « sans blocage : » commençait une ligne, et le guillemet ouvrant avant
+ * « Clôturé » finissait la ligne d'avant). Pour la consigne de l'avertissement, écrite par le domaine et la vue avec des
+ * espaces simples (la même phrase sert au rappel du panneau) ; les textes propres à la confirmation écrivent l'espace
+ * insécable eux-mêmes.
+ */
+const avecSignesColles = (texte: string): string =>
+  texte.replaceAll(/ ([:;!?»])/g, '\u00A0$1').replaceAll('« ', '«\u00A0')
+
 export interface ClotureCompteModalProps {
   compte: CompteAffiche
   onClose: () => void
@@ -297,6 +308,10 @@ export interface ClotureCompteModalProps {
  * un compte repris au solde d'ouverture saisi et lisible ; sans lui, l'avertissement dit que le solde d'ouverture est
  * absent ou illisible et que le solde affiché ne reprend que les relevés importés (réponses du référent métier du
  * 07/12/2026, #959 · c3, choix C).
+ * Réponses du référent métier du 07/12/2026, #959 · c4 (2) et (3), propositions validées : apostrophes courbes dans
+ * toutes les consignes (domain/comptes-bancaires.ts) ; signes doubles collés au mot voisin (titre de l'avertissement,
+ * « sans blocage : », « Clôturé », consigne : avecSignesColles). L'espace des milliers du titre est bien visible depuis
+ * la décision du 02/12/2026 (#909 · 5 : U+00A0 de formatEurosCentimes, et non l'espace fine U+202F).
  */
 export function ClotureCompteModal({ compte, onClose, onConfirmer }: Readonly<ClotureCompteModalProps>) {
   const [enCours, setEnCours] = useState(false)
@@ -317,13 +332,13 @@ export function ClotureCompteModal({ compte, onClose, onConfirmer }: Readonly<Cl
           {compte.iban ? ` · ${ibanGroupe(compte.iban)}` : ''}
         </p>
         <p className="muted" style={{ margin: '8px 0 0', fontSize: 12.5 }}>
-          Le compte reste dans la liste, marqué « Clôturé ». Il ne compte plus dans les contrôles du mandat. Sans retour
+          Le compte reste dans la liste, marqué {'«\u00A0Clôturé\u00A0»'}. Il ne compte plus dans les contrôles du mandat. Sans retour
           depuis cet écran.
         </p>
         {solde !== null && solde !== 0 && (
           <div style={{ marginTop: 12 }}>
-            <Alert kind="warn" icon="alert" title={`Solde du compte non nul : ${formatEurosCentimes(solde / 100)}`}>
-              Avertissement, sans blocage : la clôture reste possible. {consigne}
+            <Alert kind="warn" icon="alert" title={`Solde du compte non nul\u00A0: ${formatEurosCentimes(solde / 100)}`}>
+              {`Avertissement, sans blocage\u00A0: la clôture reste possible. ${avecSignesColles(consigne)}`}
             </Alert>
           </div>
         )}

@@ -578,7 +578,8 @@ describe('Comptes bancaires en mode réel — modifier et clôturer', () => {
     expect((await ajDb.banques.get(cree.id))?.actif).toBe(true)
   })
 
-  // Réponse du référent métier du 28/11/2026, point #857 · 5, choix A.
+  // Réponse du référent métier du 28/11/2026, point #857 · 5, choix A. Signes doubles collés au mot voisin : réponses du
+  // référent métier du 07/12/2026, #959 · c4 (3).
   it('confirmation « Clôturer » d’un compte au solde non nul : avertissement qui donne le solde du tableau, sans bloquer la clôture', async () => {
     const cree = await ajouter({ libelle: 'Ancien compte', iban: IBAN_A })
     await relevesDb.importerReleveSurCompte(copro.id, cree.id, [{ date: '2026-05-10', libelle: 'VIR CHARGES', montant: 450 }])
@@ -587,8 +588,8 @@ describe('Comptes bancaires en mode réel — modifier et clôturer', () => {
     expect(lignesComptes()[0].textContent).toContain('450,00\u00a0€')
     await demanderCloture(within(lignesComptes()[0]).getByRole('button', { name: /^Clôturer/ }))
     const alerte = screen.getByRole('dialog').querySelector('.alert.warn') as HTMLElement
-    expect(alerte.querySelector('b')?.textContent).toBe('Solde du compte non nul : 450,00\u00a0€')
-    expect(alerte.textContent).toContain('Avertissement, sans blocage : la clôture reste possible. Vérifier qu’aucun relevé ne manque.')
+    expect(alerte.querySelector('b')?.textContent).toBe('Solde du compte non nul\u00a0: 450,00\u00a0€')
+    expect(alerte.textContent).toContain('Avertissement, sans blocage\u00a0: la clôture reste possible. Vérifier qu’aucun relevé ne manque.')
     expect(dialogue().getByRole('button', { name: 'Clôturer le compte' })).toBeEnabled()
     await confirmerCloture()
     expect(dernierToast(push)).toMatchObject({ kind: 'success', title: 'Compte clôturé' })
@@ -601,7 +602,7 @@ describe('Comptes bancaires en mode réel — modifier et clôturer', () => {
     await relevesDb.importerReleveSurCompte(copro.id, cree.id, [{ date: '2026-05-20', libelle: 'PRLV EAU', montant: -120.5 }])
     await rendre()
     await demanderCloture(within(lignesComptes()[0]).getByRole('button', { name: /^Clôturer/ }))
-    expect(screen.getByRole('dialog').querySelector('.alert.warn b')?.textContent).toBe('Solde du compte non nul : -120,50\u00a0€')
+    expect(screen.getByRole('dialog').querySelector('.alert.warn b')?.textContent).toBe('Solde du compte non nul\u00a0: -120,50\u00a0€')
   })
 
   it('confirmation « Clôturer » : aucun avertissement de solde pour un solde nul, ni pour un solde inconnu (aucune ligne importée)', async () => {
