@@ -103,18 +103,20 @@ export const nosDistritos = (distritos: readonly string[]) => `${distritos.lengt
 export const dosDistritos = (distritos: readonly string[]) => `${distritos.length > 1 ? 'dos' : 'do'} ${zonaDistritos(distritos)}`
 
 /**
- * Distritos dont la grille PT couvre plusieurs concelhos, dits par leur nom sans la liste de leurs concelhos. Les autres
- * villes de CITIES (Ponte de Lima, distrito de Viana do Castelo, depuis le 06/12/2026) sont nommées une à une : jamais
- * « distrito de Viana do Castelo », qui n'est pas couvert en entier.
+ * Distritos de la grille PT, dits par leur nom sans la liste de leurs concelhos : la zone de l'équipe (DISTRITOS_EQUIPA de
+ * lib/data/pt-servicos-distrito.ts, test). Viana do Castelo depuis le 15/12/2026, quand tout le distrito y est entré et
+ * que le concelho de Viana do Castelo a rejoint Ponte de Lima dans la grille ; de 06 au 15/12/2026, Ponte de Lima était
+ * nommé seul (« e em Ponte de Lima »). Une ville de CITIES hors de ces distritos serait nommée une à une.
  */
-export const DISTRITOS_GRELHA: readonly string[] = ['Porto', 'Braga', 'Aveiro']
+export const DISTRITOS_GRELHA: readonly string[] = ['Porto', 'Braga', 'Aveiro', 'Viana do Castelo']
 
 const cidadesForaDistritos = () => CITIES.filter((c) => !DISTRITOS_GRELHA.includes(c.distrito)).map((c) => c.name)
 
 /**
- * Zone de la grille dite en clair, calculée sur CITIES, à précéder de « em » : « 22 concelhos dos distritos do Porto, Braga
- * e Aveiro e em Ponte de Lima » ; forme courte : « 22 concelhos do Porto, Braga e Aveiro e em Ponte de Lima ». Remplace
- * « 22 concelhos dos distritos do Porto, Braga e Aveiro », écrit en dur avant l'ajout de Ponte de Lima.
+ * Zone de la grille dite en clair, calculée sur CITIES, à précéder de « em » : « 24 concelhos dos distritos do Porto, Braga,
+ * Aveiro e Viana do Castelo » ; forme courte : « 24 concelhos do Porto, Braga, Aveiro e Viana do Castelo » (du 06 au
+ * 15/12/2026 : « 22 concelhos dos distritos do Porto, Braga e Aveiro e em Ponte de Lima »). Une ville hors des distritos
+ * s'ajouterait en fin (« e em … »).
  */
 export function concelhosDaGrelha(forma: 'longa' | 'curta' = 'longa'): string {
   const dentro = CITIES.filter((c) => DISTRITOS_GRELHA.includes(c.distrito)).length
@@ -123,7 +125,7 @@ export function concelhosDaGrelha(forma: 'longa' | 'curta' = 'longa'): string {
   return `${dentro} concelhos ${zona}${fora.length ? ` e em ${enumerar(fora)}` : ''}`
 }
 
-/** Zone courte des titres : « Porto, Braga, Aveiro e Ponte de Lima » (distritos, puis concelhos hors distritos). */
+/** Zone courte des titres : « Porto, Braga, Aveiro e Viana do Castelo » (distritos, puis villes hors distritos). */
 export const zonaGrelhaCurta = (): string => enumerar([...DISTRITOS_GRELHA, ...cidadesForaDistritos()])
 
 /**
@@ -310,8 +312,9 @@ export const descricaoServicoConcelho = descricaoServicoDistrito
 // hubs métier /pt/perto-de-mim/{metier}/ sont les seules pages « perto de mim » restantes.
 
 export function tituloPertoDeMim(nome: string, metier = ''): string {
-  // Les 22 concelhos relèvent des distritos do Porto, de Braga et de Aveiro (Aveiro et Águeda sont dans
-  // la Região Centro) : pas de « Norte ».
+  // Les 22 premiers concelhos relèvent des distritos do Porto, de Braga et de Aveiro (Aveiro et Águeda sont dans
+  // la Região Centro) : pas de « Norte ». Titres indexés : ni Ponte de Lima (06/12/2026) ni le distrito de Viana do Castelo
+  // (15/12/2026) n'y entrent, ils dépasseraient 65 caractères ; la description dit la zone complète.
   const zona = 'Porto, Braga e Aveiro'
   return titulo(`${nome} perto de mim`, METIERS_URGENCIA.has(metier) ? [`${zona}, 24h`, 'urgências 24h', zona] : zona)
 }
