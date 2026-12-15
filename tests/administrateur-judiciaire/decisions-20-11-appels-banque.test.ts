@@ -706,7 +706,7 @@ describe('F110 — chèque impayé ou virement retourné : l’encaissement pass
 
   it('période close : écriture au premier jour ouvert, date d’origine et pièce au libellé (J67, R123)', () => {
     const l = lot()
-    const verrou = [borneArreteDesComptes({ nom: 'Exercice fictif', cloture: '2026-01-31' })]
+    const verrou = [borneArreteDesComptes({ nom: 'Exercice fictif', cloture: '2026-01-31', statut: 'Réparti', clotureTracee: { par: 'comptable-1', le: '2026-02-10', heure: '09:30' } })]
     const { traitement, encaissement } = annulerEncaissement(l.encaissements[0], { ...contexteDe(l), verrou }, REJET)
     expect(traitement.date).toBe('2026-02-01')
     expect(encaissement.annulation).toMatchObject({ le: '2026-01-20', dateComptable: '2026-02-01', mention: 'pièce « AVIS-BQ-0001 » du 20/01/2026' })

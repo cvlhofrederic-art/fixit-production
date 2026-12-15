@@ -216,12 +216,16 @@ export function RedactionAutomatiqueJuge({ fiche, impayes }: RedactionAutomatiqu
             display: 'grid',
             gap: 4,
             fontSize: 12,
+            // Champ à la hauteur de la liste « Document » (décision du 02/12/2026, #909 · 4) : sans cela, il s'étire sur
+            // la ligne de la grille, plus haute à cause de la phrase d'aide sous la liste.
+            alignContent: 'start',
           }}
         >
           Signataire (facultatif)
           <input
             type="text"
             aria-label="Signataire"
+            className="vfx-champ-comme-liste"
             value={signataire}
             onChange={(evenement) => setSignataire(evenement.target.value)}
             placeholder="Nom et qualité"
@@ -272,6 +276,7 @@ export function RedactionAutomatiqueJuge({ fiche, impayes }: RedactionAutomatiqu
             type="number"
             min="1"
             aria-label="Durée de prorogation"
+            className="vfx-champ-comme-liste"
             value={duree}
             onChange={(evenement) => setDuree(evenement.target.value)}
             style={{
@@ -282,6 +287,7 @@ export function RedactionAutomatiqueJuge({ fiche, impayes }: RedactionAutomatiqu
       )}
       <textarea
         aria-label="Observations complémentaires"
+        className="vfx-champ-comme-liste"
         value={observations}
         onChange={(evenement) => setObservations(evenement.target.value)}
         rows={2}
@@ -319,6 +325,7 @@ export function RedactionAutomatiqueJuge({ fiche, impayes }: RedactionAutomatiqu
           )}
           <textarea
             aria-label="Texte rédigé"
+            className="vfx-champ-comme-liste"
             value={texte}
             onChange={(evenement) => setTexte(evenement.target.value)}
             rows={28}

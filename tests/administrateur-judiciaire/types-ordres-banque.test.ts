@@ -16,8 +16,10 @@ import {
   creerOrdreConstate,
   emettreOrdreConstate,
   etatImputeOrdreVirement,
+  etatImputeRemiseCheques,
   imputerOrdre,
   ordresDuLot,
+  type EncaissementDeLaRemise,
   type OrdreDuLot,
   type SaisieOrdreConstate,
 } from '@/lib/administrateur-judiciaire/domain/types-ordres-banque'
@@ -168,8 +170,9 @@ describe('ordres d’un lot : rang, tiers, pièces', () => {
 
   it('remise de chèques : un seul ordre, rang 1, sans tiers, pièces = chèques du bordereau', () => {
     const remise = creerRemiseCheques({ ...base, numero: 'REM-0042', traitementId: 't-enc-7', lignes: [cheque(), cheque({ encaissementId: 'enc-2', numeroCheque: '0009876', montantCentimes: 12_050 })] })
-    expect(ordresDuLot(remise, { impute: true })).toEqual([
-      expect.objectContaining({ rang: 1, type: 'Remise de chèques', tiers: null, numeroPiece: 'REM-0042', nombrePieces: 2, montantCentimes: 57_050, traitementId: 't-enc-7', impute: true }),
+    // Décision du 30/11/2026 (questions produit, F102) : sans ses encaissements, la remise est « non imputée » par défaut.
+    expect(ordresDuLot(remise)).toEqual([
+      expect.objectContaining({ rang: 1, type: 'Remise de chèques', tiers: null, numeroPiece: 'REM-0042', nombrePieces: 2, montantCentimes: 57_050, traitementId: 't-enc-7', impute: false }),
     ])
   })
 })
@@ -192,10 +195,10 @@ describe('état imputé des ordres d’un lot (ordresDuLot)', () => {
     expect(() => ordresDuLot(emettreOrdre(lotVirements(), '2026-10-28'), { impute: false } as never)).toThrow(/se déduit de ses règlements/)
   })
 
-  it('remise de chèques : état imputé fourni (celui de ses encaissements), jamais des règlements', () => {
+  it('remise de chèques : état imputé déduit de ses encaissements (F102), jamais des règlements', () => {
     const remise = creerRemiseCheques({ ...base, numero: 'REM-0042', traitementId: 't-enc-7', lignes: [cheque()] })
     expect(ordresDuLot(remise, { impute: false })[0].impute).toBe(false)
-    expect(() => ordresDuLot(remise, { reglements: [] } as never)).toThrow(/état imputé attendu/)
+    expect(() => ordresDuLot(remise, { reglements: [] } as never)).toThrow(/Remise REM-0042 : encaissements attendus/)
   })
 })
 
@@ -372,5 +375,79 @@ describe('en-tête : sources et marqueurs', () => {
     const nonEtabli = entete.slice(entete.indexOf('🔴'))
     expect(nonEtabli).toContain('N° prochain / N° dernier')
     expect(nonEtabli).toContain("VitFix l'exige à la saisie du constat")
+  })
+})
+
+describe('décision du 30/11/2026 (questions produit, F102) — état imputé d’une remise de chèques', () => {
+  const remise = () =>
+    creerRemiseCheques({
+      ...base,
+      id: 'rem-42',
+      numero: 'REM-0042',
+      traitementId: 't-enc-7',
+      lignes: [cheque(), cheque({ encaissementId: 'enc-2', numeroCheque: '0009876', montantCentimes: 12_050 })],
+    })
+  /** Encaissement d'un chèque, rattaché à la remise (piece.remiseId, posé par encaissements-pieces.rattacherRemise). */
+  const enc = (id: string, surcharge: Partial<EncaissementDeLaRemise> = {}): EncaissementDeLaRemise => ({
+    id,
+    impute: true,
+    traitementId: 't-enc-7',
+    piece: { remiseId: 'rem-42' },
+    ...surcharge,
+  })
+
+  it('tous ses chèques sont des encaissements imputés : remise imputée', () => {
+    expect(etatImputeRemiseCheques(remise(), [enc('enc-1'), enc('enc-2')])).toBe(true)
+    expect(ordresDuLot(remise(), { encaissements: [enc('enc-1'), enc('enc-2')] })[0].impute).toBe(true)
+  })
+
+  it('un seul chèque non imputé : remise non imputée', () => {
+    expect(etatImputeRemiseCheques(remise(), [enc('enc-1'), enc('enc-2', { impute: false })])).toBe(false)
+    expect(ordresDuLot(remise(), { encaissements: [enc('enc-1'), enc('enc-2', { impute: false })] })[0].impute).toBe(false)
+  })
+
+  it('aucun encaissement lié : remise non imputée par défaut', () => {
+    expect(etatImputeRemiseCheques(remise(), [])).toBe(false)
+    expect(ordresDuLot(remise())[0].impute).toBe(false)
+    expect(ordresDuLot(remise(), { impute: false })[0].impute).toBe(false)
+  })
+
+  it('un chèque dont l’encaissement manque, ou n’indique pas la remise, n’est pas lié : remise non imputée', () => {
+    expect(etatImputeRemiseCheques(remise(), [enc('enc-1')])).toBe(false)
+    expect(etatImputeRemiseCheques(remise(), [enc('enc-1'), enc('enc-2', { piece: { remiseId: null } })])).toBe(false)
+    expect(etatImputeRemiseCheques(remise(), [enc('enc-1'), enc('enc-2', { piece: { remiseId: 'rem-autre' } })])).toBe(false)
+  })
+
+  it('les encaissements des autres remises sont ignorés : l’appelant peut passer ceux du journal', () => {
+    const autres = [enc('enc-9', { piece: { remiseId: 'rem-autre' }, traitementId: 't-enc-9' }), enc('enc-10', { piece: { remiseId: null }, impute: false, traitementId: null })]
+    expect(etatImputeRemiseCheques(remise(), [...autres, enc('enc-1'), enc('enc-2')])).toBe(true)
+  })
+
+  it('l’appelant ne peut pas dire « imputée » à la main : un état vrai sans les encaissements est refusé', () => {
+    expect(() => ordresDuLot(remise(), { impute: true } as never)).toThrow(
+      /Remise REM-0042 : l'état imputé d'une remise de chèques se déduit de ses encaissements \(etatImputeRemiseCheques\)/,
+    )
+    const [bordereau] = ordresDuLot(remise())
+    expect(() => imputerOrdre(bordereau, { id: 't-enc-7' })).toThrow(/Remise de chèques : l'état imputé se déduit.*etatImputeRemiseCheques/)
+  })
+
+  it('données incohérentes refusées : encaissement en double, encaissement qui indique la remise sans en être un chèque, chèque imputé sous un autre traitement', () => {
+    expect(() => etatImputeRemiseCheques(remise(), [enc('enc-1'), enc('enc-1'), enc('enc-2')])).toThrow(/Encaissement enc-1 fourni deux fois/)
+    expect(() => etatImputeRemiseCheques(remise(), [enc('enc-1'), enc('enc-2'), enc('enc-3')])).toThrow(
+      /Encaissement enc-3 : il indique la remise REM-0042 sans être l'un de ses chèques/,
+    )
+    expect(() => etatImputeRemiseCheques(remise(), [enc('enc-1'), enc('enc-2', { traitementId: 't-autre' })])).toThrow(
+      /Encaissement enc-2 imputé sous le traitement t-autre, pas sous celui de la remise REM-0042 \(t-enc-7\)/,
+    )
+  })
+
+  it('en-tête : la question de l’état imputé d’une remise est devenue la décision', () => {
+    const source = readFileSync(join(__dirname, '..', '..', 'lib', 'administrateur-judiciaire', 'domain', 'types-ordres-banque.ts'), 'utf8')
+    const entete = source.slice(0, source.indexOf('*/')).replace(/\s*\n\s*\*\s*/g, ' ')
+    expect(entete).toMatch(
+      /Décision du 30\/11\/2026 \(questions produit, F102\) : l'état imputé d'une remise de chèques se calcule à partir de ses encaissements.*remiseId.*« imputée » quand tous ses chèques sont des encaissements imputés \(etatImputeRemiseCheques\).*« non imputée » par défaut/,
+    )
+    expect(entete).not.toMatch(/axe non encore modélisé/)
+    expect(source).not.toMatch(/fourni pour une remise de chèques \(🔴\)/)
   })
 })

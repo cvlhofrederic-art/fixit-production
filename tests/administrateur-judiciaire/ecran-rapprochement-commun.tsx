@@ -8,6 +8,7 @@ import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-stor
 import { importerReleveSurCompte } from '@/lib/administrateur-judiciaire/db/releves-bancaires'
 import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
+import { lireReleve } from '@/lib/administrateur-judiciaire/domain/import/lecture-releve'
 import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
 import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
 
@@ -27,17 +28,33 @@ export const patienter = () =>
     await new Promise((resoudre) => setTimeout(resoudre, 30))
   })
 
-/** Base de démonstration (date figée au 04/06/2026), compte « Compte principal » du dossier C2 et son relevé. Renvoie l'id du compte. */
-export async function preparerCompteEtReleve(lignes: LigneReleve[]): Promise<string> {
+/** Base de démonstration (date figée au 04/06/2026) et compte « Compte principal » du dossier C2 (IBAN donné). Renvoie l'id du compte. */
+export async function preparerBaseEtCompte(iban: string): Promise<string> {
   localStorage.removeItem(CLE_STOCKAGE_MODE)
   await viderBaseLocale()
   await initialiserBaseDemo()
   useDonneesStore.setState({ loaded: false, loading: false })
   await useDonneesStore.getState().loadAll()
   useSelectionDossier.setState({ code: null, coproprietaireId: null })
-  const banqueId = (await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', intitule: null, iban: IBAN_A, bic: null, etablissement: null })).id
+  return (await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', intitule: null, iban, bic: null, etablissement: null })).id
+}
+
+/** Base de démonstration, compte « Compte principal » du dossier C2 et son relevé. Renvoie l'id du compte. */
+export async function preparerCompteEtReleve(lignes: LigneReleve[]): Promise<string> {
+  const banqueId = await preparerBaseEtCompte(IBAN_A)
   await importerReleveSurCompte('C2', banqueId, lignes)
   return banqueId
+}
+
+/** Importe un relevé structuré hors de l'écran, en entier, comme le ferait « Importer N lignes ». */
+export async function importerReleveEntier(compteId: string, texte: string) {
+  const releves = lireReleve(texte).releves.map((releve) => ({ releve, repris: releve.mouvements }))
+  await importerReleveSurCompte(
+    'C2',
+    compteId,
+    releves.flatMap((releve) => releve.repris),
+    releves,
+  )
 }
 
 /** Monte l'écran et attend la fin du chargement. Renvoie le « push » du toast pour lire les messages affichés. */

@@ -272,6 +272,7 @@ export default function PhotosChantierSection({ artisan, bookings, orgRole }: { 
       {/* Fullscreen lightbox */}
       {fullscreen && (
         <div
+          className="dn-sombre"
           style={{
             position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.9)',
             zIndex: 60, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16

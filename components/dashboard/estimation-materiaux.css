@@ -38,7 +38,7 @@
 .estim-wrap .search-results.show { display: block; }
 .estim-wrap .search-result { padding: .5rem .75rem; border-bottom: 1px solid #F5F5F5; cursor: pointer; display: flex; align-items: center; gap: .6rem; transition: background .1s; }
 .estim-wrap .search-result:last-child { border-bottom: none; }
-.estim-wrap .search-result:hover { background: #FFF8E1; }
+.estim-wrap .search-result:hover { background: var(--tv-primary-bg, #FFF8E1); }
 .estim-wrap .sr-icon { font-size: 15px; width: 20px; text-align: center; flex-shrink: 0; }
 .estim-wrap .sr-body { flex: 1; min-width: 0; }
 .estim-wrap .sr-name { font-size: 12px; font-weight: 600; color: #1a1a1a; }
@@ -60,7 +60,7 @@
 .estim-wrap .param-field label { font-size: 10px; font-weight: 700; color: #8B7D00; text-transform: uppercase; letter-spacing: .3px; }
 .estim-wrap .param-input-wrap { position: relative; }
 .estim-wrap .param-field input { width: 100%; padding: 6px 30px 6px 10px; border: 1px solid #F0D78C; border-radius: 4px; font-size: 13px; font-family: inherit; background: #fff; font-weight: 500; }
-.estim-wrap .param-field input:focus { outline: none; border-color: var(--v5-primary-yellow-dark); box-shadow: 0 0 0 2px rgba(255,193,7,.15); }
+.estim-wrap .param-field input:focus { outline: none; border-color: var(--v5-primary-yellow-dark); box-shadow: 0 0 0 2px var(--tv-primary-light, rgba(255,193,7,.15)); }
 .estim-wrap .param-unit { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-size: 11px; color: #BBB; font-weight: 500; pointer-events: none; }
 .estim-wrap .param-field .hint { font-size: 10px; color: #AB9400; font-style: italic; margin-top: 2px; }
 .estim-wrap .param-label-field { display: flex; flex-direction: column; gap: 3px; margin-bottom: .85rem; }
@@ -73,7 +73,7 @@
 .estim-wrap .param-actions .btn-cancel { background: #fff; border: 1px solid #E0E0E0; color: #666; padding: 6px 14px; border-radius: 4px; font-size: 12px; font-weight: 500; cursor: pointer; font-family: inherit; }
 .estim-wrap .param-actions .btn-cancel:hover { background: #FAFAFA; border-color: #CCC; }
 .estim-wrap .param-actions .btn-add { background: var(--v5-primary-yellow); border: 1px solid var(--v5-primary-yellow); color: #1a1a1a; padding: 6px 16px; border-radius: 4px; font-size: 12px; font-weight: 600; cursor: pointer; font-family: inherit; }
-.estim-wrap .param-actions .btn-add:hover { background: #FFB800; }
+.estim-wrap .param-actions .btn-add:hover { background: var(--tv-primary-fill-hover, #FFB800); }
 
 /* Zone IA */
 .estim-wrap .ia-zone textarea { width: 100%; min-height: 130px; padding: .75rem .9rem; border: 1px solid #E0E0E0; border-radius: 4px; font-size: 13px; font-family: inherit; resize: vertical; line-height: 1.55; }
@@ -81,7 +81,7 @@
 .estim-wrap .ia-zone textarea::placeholder { color: #BBB; }
 .estim-wrap .ia-assumptions { margin-top: .75rem; font-size: 11px; color: #888; line-height: 1.5; }
 .estim-wrap .ia-assumptions strong { color: #666; display: block; margin-bottom: .2rem; font-size: 10px; text-transform: uppercase; letter-spacing: .3px; }
-.estim-wrap .ia-questions { margin-top: .75rem; padding: .6rem .85rem; background: #FFF8E1; border: 1px solid #F0D78C; border-radius: 4px; font-size: 11px; color: #8B7D00; line-height: 1.5; }
+.estim-wrap .ia-questions { margin-top: .75rem; padding: .6rem .85rem; background: var(--tv-primary-bg, #FFF8E1); border: 1px solid #F0D78C; border-radius: 4px; font-size: 11px; color: #8B7D00; line-height: 1.5; }
 .estim-wrap .ia-questions strong { display: block; margin-bottom: .2rem; font-size: 10px; text-transform: uppercase; letter-spacing: .3px; color: #8B7D00; }
 
 /* Liste ouvrages */
@@ -94,7 +94,7 @@
 .estim-wrap .item-dims { font-size: 10px; color: #999; }
 .estim-wrap .item-edit, .estim-wrap .item-remove { background: none; border: none; cursor: pointer; color: #CCC; padding: .2rem .4rem; line-height: 1; border-radius: 3px; font-family: inherit; }
 .estim-wrap .item-edit { font-size: 13px; }
-.estim-wrap .item-edit:hover { color: var(--v5-primary-yellow-dark); background: #FFF8E1; }
+.estim-wrap .item-edit:hover { color: var(--v5-primary-yellow-dark); background: var(--tv-primary-bg, #FFF8E1); }
 .estim-wrap .item-remove { font-size: 16px; }
 .estim-wrap .item-remove:hover { color: #C62828; background: #FFEBEE; }
 
@@ -111,7 +111,7 @@
 
 /* Bouton calculer */
 .estim-wrap .btn-compute { width: 100%; padding: .7rem; background: var(--v5-primary-yellow); color: #333; border: 1px solid var(--v5-primary-yellow); border-radius: 4px; font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit; margin-top: 1rem; transition: background .2s; }
-.estim-wrap .btn-compute:hover { background: #FFB800; }
+.estim-wrap .btn-compute:hover { background: var(--tv-primary-fill-hover, #FFB800); }
 .estim-wrap .btn-compute:disabled { opacity: .6; cursor: not-allowed; }
 
 /* Résultats */
@@ -166,19 +166,19 @@
 .estim-wrap .mat-line .opt-condition { display: block; font-size: 10px; color: #EF6C00; font-style: italic; margin-top: 3px; }
 
 /* Hypothèses IA */
-.estim-wrap .hypotheses-box { margin-top: 1rem; padding: .75rem .9rem; background: #FFF8E1; border: 1px solid #F0D78C; border-radius: 6px; }
+.estim-wrap .hypotheses-box { margin-top: 1rem; padding: .75rem .9rem; background: var(--tv-primary-bg, #FFF8E1); border: 1px solid #F0D78C; border-radius: 6px; }
 .estim-wrap .hypotheses-box h3 { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .3px; color: #8B7D00; margin-bottom: .4rem; display: flex; align-items: center; gap: 5px; }
 .estim-wrap .hypotheses-box ul { margin: 0; padding-left: 1.1rem; font-size: 11px; color: #555; line-height: 1.55; }
 .estim-wrap .hypotheses-box li { margin-bottom: 2px; }
 
 /* Sélecteur corps de métier — mode IA super-admin */
-.estim-wrap .ia-trade-selector { background: #FFF8E1; border: 1px solid #F0D78C; border-radius: 6px; padding: .6rem .75rem; margin-bottom: .75rem; }
+.estim-wrap .ia-trade-selector { background: var(--tv-primary-bg, #FFF8E1); border: 1px solid #F0D78C; border-radius: 6px; padding: .6rem .75rem; margin-bottom: .75rem; }
 .estim-wrap .ia-trade-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: #8B7D00; margin-bottom: .5rem; display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
-.estim-wrap .ia-trade-hint { background: #FFC107; color: #1a1a1a; padding: 1px 8px; border-radius: 8px; font-size: 9px; font-weight: 700; }
+.estim-wrap .ia-trade-hint { background: var(--tv-primary-fill, #FFC107); color: #1a1a1a; padding: 1px 8px; border-radius: 8px; font-size: 9px; font-weight: 700; }
 .estim-wrap .ia-trade-chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .estim-wrap .ia-trade-chip { background: #fff; border: 1px solid #E0E0E0; border-radius: 14px; padding: 3px 10px; font-size: 10px; cursor: pointer; transition: all .15s; }
-.estim-wrap .ia-trade-chip:hover { border-color: #FFC107; background: #FFF8E1; }
-.estim-wrap .ia-trade-chip.active { background: #FFC107; border-color: #FFC107; color: #1a1a1a; font-weight: 600; }
+.estim-wrap .ia-trade-chip:hover { border-color: var(--tv-primary-border, #FFC107); background: var(--tv-primary-bg, #FFF8E1); }
+.estim-wrap .ia-trade-chip.active { background: var(--tv-primary-fill, #FFC107); border-color: var(--tv-primary-fill, #FFC107); color: #1a1a1a; font-weight: 600; }
 .estim-wrap .ia-trade-chip.ia-trade-clear { background: #FFEBEE; border-color: #E53935; color: #C62828; font-weight: 600; }
 
 /* Badge périmètre IA calibrée (non-admin) */

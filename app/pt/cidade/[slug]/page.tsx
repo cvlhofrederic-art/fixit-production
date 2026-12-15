@@ -3,7 +3,7 @@ import { ogImageMeta } from '@/lib/og'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { CITIES, SERVICES, BLOG_ARTICLES } from '@/lib/data/seo-pages-data'
-import { SERVICOS_DISTRITO, cobreDistrito, urlServicoDistrito } from '@/lib/data/pt-servicos-distrito'
+import { SERVICOS_DISTRITO, cobreLocal, lugarServicoNaCidade, resumoNaCidade, urlServicoDistrito } from '@/lib/data/pt-servicos-distrito'
 import { SERVICOS_CONCELHO } from '@/lib/data/pt-servicos-concelho'
 import { PHONE_PT } from '@/lib/constants'
 import { tituloCidade, descricaoCidade, nomeDistrito, emConcelho } from '@/lib/seo/pt-meta'
@@ -145,9 +145,10 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {/* Services de district (lib/data/pt-servicos-distrito.ts), dans les villes de leurs distritos (Porto, Braga, Aveiro
-                depuis le 28/10/2026) : page concelho si des chantiers réels l'ont ouverte, sinon la page de district, qui couvre
-                ce concelho ; le titre de la carte nomme le distrito de la ville. */}
-            {SERVICOS_DISTRITO.filter(sd => cobreDistrito(sd, city.distrito)).map(sd => {
+                depuis le 28/10/2026) et de leurs concelhos (Ponte de Lima depuis le 06/12/2026) : page concelho si des chantiers
+                réels l'ont ouverte, sinon la page de district, qui couvre ce concelho ; le titre de la carte nomme le distrito de
+                la ville, ou la ville quand la page ne couvre pas tout son distrito. */}
+            {SERVICOS_DISTRITO.filter(sd => cobreLocal(sd, city)).map(sd => {
               const href = urlServicoDistrito(sd, city.slug)
               return (
                 <Link
@@ -158,10 +159,10 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
                   <div className="flex items-center gap-3 mb-3">
                     <span className="text-3xl">{sd.icon}</span>
                     <h3 className="font-display font-bold text-lg text-dark group-hover:text-yellow transition-colors">
-                      {href === `/pt/servicos/${sd.slug}/` ? `${sd.nome} no distrito ${nomeDistrito(city.distrito)}` : `${sd.nome} ${emConcelho(city.name)}`}
+                      {href === `/pt/servicos/${sd.slug}/` ? `${sd.nome} ${lugarServicoNaCidade(sd, city)}` : `${sd.nome} ${emConcelho(city.name)}`}
                     </h3>
                   </div>
-                  <p className="text-text-muted text-sm leading-relaxed mb-4">{sd.resumo}</p>
+                  <p className="text-text-muted text-sm leading-relaxed mb-4">{resumoNaCidade(sd, city)}</p>
                   <div className="flex flex-wrap gap-2">
                     {sd.prestacoes.slice(0, 3).map(p => (
                       <span key={p.titulo} className="text-xs px-2.5 py-1 rounded-full bg-yellow/10 border border-yellow/25 text-dark">

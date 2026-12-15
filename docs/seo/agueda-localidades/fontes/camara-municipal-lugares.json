@@ -1,0 +1,386 @@
+{
+ "fonte": "Câmara Municipal de Águeda, páginas das freguesias (rubrique « Lugares »)",
+ "consultado": "2026-12-06",
+ "freguesias": {
+  "Agadão": {
+   "pagina": "https://www.cm-agueda.pt/pages/84",
+   "texto": "Alcafaz – Bertufo – Caselho – Felgueira – Foz – Guistola – Guistolinha – Lázaro – Lomba – Lousa – Povinho – Sobreira – Vila Mendo – Boa Aldeia – Corga da Serra",
+   "lugares": [
+    "Alcafaz",
+    "Bertufo",
+    "Caselho",
+    "Felgueira",
+    "Foz",
+    "Guistola",
+    "Guistolinha",
+    "Lázaro",
+    "Lomba",
+    "Lousa",
+    "Povinho",
+    "Sobreira",
+    "Vila Mendo",
+    "Boa Aldeia",
+    "Corga da Serra"
+   ],
+   "nota": "La page ne cite pas la sede (Agadão)."
+  },
+  "Aguada de Baixo": {
+   "pagina": "https://www.cm-agueda.pt/pages/85",
+   "texto": "Aguadela – Landiosa – Passadouro – Vale do Grou – Vale do Mouro – Bicarenho – Povoa do Nascido – Povoa da Raposa – Alto da Póvoa – Vidoeiro",
+   "lugares": [
+    "Aguadela",
+    "Landiosa",
+    "Passadouro",
+    "Vale do Grou",
+    "Vale do Mouro",
+    "Bicarenho",
+    "Póvoa do Nascido",
+    "Póvoa da Raposa",
+    "Alto da Póvoa",
+    "Vidoeiro"
+   ]
+  },
+  "Aguada de Cima": {
+   "pagina": "https://www.cm-agueda.pt/pages/86",
+   "texto": "e Bairros: Aguadalte – Almas da Areosa – Bairro de Santa Eulália – Bustelo - Cabeço Grande – Cabeço da Igreja – Cabeço de Lama – Cadaval – Canavai – Carvalhitos – Casarão - Corça – Cova da Areia - Engenho – Forcada – Forno – Garrido – &Iacute;nsuas – Miragaia – Monte Verde – Outeiro – Pousadouros – Póvoa de Baixo – Póvoa de S. Domingos –Póvoa do Teso – Póvoa do Vale de Trigo – S. Martinho – Seixo – Vale Grande – Vale do Lobo - Vale do Grou – Vila",
+   "lugares": [
+    "Aguadalte",
+    "Almas da Areosa",
+    "Bairro de Santa Eulália",
+    "Bustelo",
+    "Cabeço Grande",
+    "Cabeço da Igreja",
+    "Cabeço de Lama",
+    "Cadaval",
+    "Canavai",
+    "Carvalhitos",
+    "Casarão",
+    "Corça",
+    "Cova da Areia",
+    "Engenho",
+    "Forcada",
+    "Forno",
+    "Garrido",
+    "Ínsuas",
+    "Miragaia",
+    "Monte Verde",
+    "Outeiro",
+    "Pousadouros",
+    "Póvoa de Baixo",
+    "Póvoa de S. Domingos",
+    "Póvoa do Teso",
+    "Póvoa do Vale de Trigo",
+    "S. Martinho",
+    "Seixo",
+    "Vale Grande",
+    "Vale do Lobo",
+    "Vale do Grou",
+    "Vila"
+   ],
+   "nota": "Rubrique « Lugares e Bairros »."
+  },
+  "Águeda": {
+   "pagina": "https://www.cm-agueda.pt/pages/87",
+   "texto": "Águeda cidade, Alagoa – Alhandra – Ameal – Assequins – Bolfiar –Catraia de Assequins – Cavadas – Giesteira – Gravanço – Lapas de S. Pedro – Maçoida – Ninho de Águia – Paredes – Raivo – Regote – Rio Covo – Sardão – S. Pedro – Vale de Erva – Vale Domingos – Vale Durão – Vale Durão – Vale do Sobreirinho – Vale Verde",
+   "lugares": [
+    "Águeda",
+    "Alagoa",
+    "Alhandra",
+    "Ameal",
+    "Assequins",
+    "Bolfiar",
+    "Catraia de Assequins",
+    "Cavadas",
+    "Giesteira",
+    "Gravanço",
+    "Lapas de S. Pedro",
+    "Maçoida",
+    "Ninho de Águia",
+    "Paredes",
+    "Raivo",
+    "Regote",
+    "Rio Covo",
+    "Sardão",
+    "S. Pedro",
+    "Vale de Erva",
+    "Vale Domingos",
+    "Vale Durão",
+    "Vale do Sobreirinho",
+    "Vale Verde"
+   ],
+   "nota": "« Águeda cidade » = Águeda ; « Vale Durão » répété une fois sur la page."
+  },
+  "Barrô": {
+   "pagina": "https://www.cm-agueda.pt/pages/88",
+   "texto": "Barrô, Carqueijo",
+   "lugares": [
+    "Barrô",
+    "Carqueijo"
+   ]
+  },
+  "Belazaima do Chão": {
+   "pagina": "https://www.cm-agueda.pt/pages/89",
+   "texto": "Alvarim, Belazaima do Chão, Belazaima-a-Velha, Cepos, Corça, Feridouro, Póvoa de S. Domingos e Póvoa de Vale do Trigo",
+   "lugares": [
+    "Alvarim",
+    "Belazaima do Chão",
+    "Belazaima-a-Velha",
+    "Cepos",
+    "Corça",
+    "Feridouro",
+    "Póvoa de S. Domingos",
+    "Póvoa de Vale do Trigo"
+   ]
+  },
+  "Borralha": {
+   "pagina": "https://www.cm-agueda.pt/pages/90",
+   "texto": "Agueiro, Alteiralto, Alto do Vale do Grou, Amaínho, Brejo, Candam , Carrasqueira, Casais, Casarão Castinceira, Catraia, Chapado, Horta Velha, Lomba, Machuqueira, Nova Borralha, Pinheirais, Redolho, S. Tiago, Vale do Forno e Vista",
+   "lugares": [
+    "Agueiro",
+    "Alteiralto",
+    "Alto do Vale do Grou",
+    "Amaínho",
+    "Brejo",
+    "Candam",
+    "Carrasqueira",
+    "Casais",
+    "Casarão",
+    "Castinceira",
+    "Catraia",
+    "Chapado",
+    "Horta Velha",
+    "Lomba",
+    "Machuqueira",
+    "Nova Borralha",
+    "Pinheirais",
+    "Redolho",
+    "S. Tiago",
+    "Vale do Forno",
+    "Vista"
+   ],
+   "nota": "« Casarão Castinceira » lu comme deux lugares (virgule manquante sur la page ; Casarão est aussi listé par Aguada de Cima)."
+  },
+  "Castanheira do Vouga": {
+   "pagina": "https://www.cm-agueda.pt/pages/91",
+   "texto": "Avelal de Baixo, Avelal de Cima, Castanheira do Vouga, Falgarosa, Falgoselhe, Igreja, Massadas, Redonda, Serra de Baixo, Serra de Cima, Talhada e Vale da Galega",
+   "lugares": [
+    "Avelal de Baixo",
+    "Avelal de Cima",
+    "Castanheira do Vouga",
+    "Falgarosa",
+    "Falgoselhe",
+    "Igreja",
+    "Massadas",
+    "Redonda",
+    "Serra de Baixo",
+    "Serra de Cima",
+    "Talhada",
+    "Vale da Galega"
+   ]
+  },
+  "Espinhel": {
+   "pagina": "https://www.cm-agueda.pt/pages/92",
+   "texto": "Casainho de Baixo, Casal de Álvaro, Espinhel, Oronhe, Paradela, Vascos e Piedade",
+   "lugares": [
+    "Casainho de Baixo",
+    "Casal de Álvaro",
+    "Espinhel",
+    "Oronhe",
+    "Paradela",
+    "Vascos",
+    "Piedade"
+   ]
+  },
+  "Fermentelos": {
+   "pagina": "https://www.cm-agueda.pt/pages/93",
+   "texto": "Fermentelos",
+   "lugares": [
+    "Fermentelos"
+   ],
+   "nota": "La page ne cite que la sede."
+  },
+  "Lamas do Vouga": {
+   "pagina": "https://www.cm-agueda.pt/pages/94",
+   "texto": "Lamas, Pedaçães, Vila Verde e Vouga",
+   "lugares": [
+    "Lamas do Vouga",
+    "Pedaçães",
+    "Vila Verde",
+    "Vouga"
+   ],
+   "nota": "« Lamas » = Lamas do Vouga."
+  },
+  "Macieira de Alcoba": {
+   "pagina": "https://www.cm-agueda.pt/pages/95",
+   "texto": "Carvalho, Macieira de Alcoba, Ribeiro e Urgueira",
+   "lugares": [
+    "Carvalho",
+    "Macieira de Alcoba",
+    "Ribeiro",
+    "Urgueira"
+   ]
+  },
+  "Macinhata do Vouga": {
+   "pagina": "https://www.cm-agueda.pt/pages/96",
+   "texto": "Macinhata do Vouga, Jafafe de Baixo, Jafafe de Cima, Sernada, Carvoeiro, Cavada Nova, Serém de Baixo, Serém de Cima, Lameiro, Pontilhão, Mesa do Vouga, Carvalhal da Portela (parte), Cavadas de Cima, Macida, Beco, Soutelo, Chãs, Mata do Carvoeiro, Alombada, Moita e Arrôta da Moita, Carvalhal, Cova, Póvoa",
+   "lugares": [
+    "Macinhata do Vouga",
+    "Jafafe de Baixo",
+    "Jafafe de Cima",
+    "Sernada do Vouga",
+    "Carvoeiro",
+    "Cavada Nova",
+    "Serém de Baixo",
+    "Serém de Cima",
+    "Lameiro",
+    "Pontilhão",
+    "Mesa do Vouga",
+    "Carvalhal da Portela (parte)",
+    "Cavadas de Cima",
+    "Macida",
+    "Beco",
+    "Soutelo",
+    "Chãs",
+    "Mata do Carvoeiro",
+    "Alombada",
+    "Moita",
+    "Arrôta da Moita",
+    "Carvalhal",
+    "Cova",
+    "Póvoa"
+   ],
+   "nota": "« Sernada » = Sernada do Vouga (désignation CTT 3750-600 ; Sernada 3750-684 est à Préstimo)."
+  },
+  "Óis da Ribeira": {
+   "pagina": "https://www.cm-agueda.pt/pages/97",
+   "texto": "Óis da Ribeira",
+   "lugares": [
+    "Óis da Ribeira"
+   ],
+   "nota": "La page ne cite que la sede."
+  },
+  "Préstimo": {
+   "pagina": "https://www.cm-agueda.pt/pages/98",
+   "texto": "Á-dos-Ferreiros, Salgueiro, Rio de Maçãs, Carvalhal, Cabeço do Cão, Pousadas, Lourizela, Vale de Égua, Préstimo, Barrosa, Vale do Lobo, Sernadinha, Sernada, Cambra, Junqueiro, Quinta da Serrascosa, Ventoso, Quinta do Pereiro, Quinta das Hortas, Chousinha e Casal",
+   "lugares": [
+    "Á-dos-Ferreiros",
+    "Salgueiro",
+    "Rio de Maçãs",
+    "Carvalhal",
+    "Cabeço do Cão",
+    "Pousadas",
+    "Lourizela",
+    "Vale de Égua",
+    "Préstimo",
+    "Barrosa",
+    "Vale do Lobo",
+    "Sernadinha",
+    "Sernada",
+    "Cambra",
+    "Junqueiro",
+    "Quinta da Serrascosa",
+    "Ventoso",
+    "Quinta do Pereiro",
+    "Quinta das Hortas",
+    "Chousinha",
+    "Casal"
+   ]
+  },
+  "Recardães": {
+   "pagina": "https://www.cm-agueda.pt/pages/99",
+   "texto": "Póvoas (Igreja, Laceira, Marta, Poço e Carvalha), Randam, Brejo, Fujacos, Crasto, Recardães, Casainho de Cima, Vale do Senhor, Pinheiro Manso, Corga, Alto do Rio, Ferreirós, Miradouro, e parte do Sardão",
+   "lugares": [
+    "Póvoa Igreja",
+    "Póvoa da Laceira",
+    "Póvoa Marta",
+    "Póvoa Poço",
+    "Póvoa Carvalha",
+    "Randam",
+    "Brejo",
+    "Fujacos",
+    "Crasto",
+    "Recardães",
+    "Casainho de Cima",
+    "Vale do Senhor",
+    "Pinheiro Manso",
+    "Corga",
+    "Alto do Rio",
+    "Ferreirós",
+    "Miradouro",
+    "Sardão (parte)"
+   ],
+   "nota": "« Póvoas (Igreja, Laceira, Marta, Poço e Carvalha) » développé en cinq lugares ; « e parte do Sardão » = Sardão (parte)."
+  },
+  "Segadães": {
+   "pagina": "https://www.cm-agueda.pt/pages/100",
+   "texto": "Segadães, Carvalhais, Fontinha, Aldeia, Barrosinha e Vale",
+   "lugares": [
+    "Segadães",
+    "Carvalhais",
+    "Fontinha",
+    "Aldeia",
+    "Barrosinha",
+    "Vale"
+   ]
+  },
+  "Travassô": {
+   "pagina": "https://www.cm-agueda.pt/pages/101",
+   "texto": "Travassô, Travassô de Baixo, Travassô de Cima, Cabanões e Almear",
+   "lugares": [
+    "Travassô",
+    "Travassô de Baixo",
+    "Travassô de Cima",
+    "Cabanões",
+    "Almear"
+   ]
+  },
+  "Trofa": {
+   "pagina": "https://www.cm-agueda.pt/pages/102",
+   "texto": "Mourisca do Vouga, Trofa, Crastovães, Cheira, Carrasqueiras, Covelas e S. Sebastião",
+   "lugares": [
+    "Mourisca do Vouga",
+    "Trofa",
+    "Crastovães",
+    "Cheira",
+    "Carrasqueiras",
+    "Covelas",
+    "S. Sebastião"
+   ]
+  },
+  "Valongo do Vouga": {
+   "pagina": "https://www.cm-agueda.pt/pages/103",
+   "texto": "Aguieira, Aldeia, Arrancada do Vouga, Brunhido, Cadaveira, Carvalhal da Portela, Carvalhosa, Cavadas da Baixo, Cavadinhas, Espinheiros, Fermentões, Gândara, Lanheses, Lavagadas, Moutedo, Outeiro, Paço, Picadas, Póvoa do Espírito Santo, Quintã, Redonda, Sabugal, Salgueiro, Sobreiro, Toural, Val Covo, Veiga e Valongo",
+   "lugares": [
+    "Aguieira",
+    "Aldeia",
+    "Arrancada do Vouga",
+    "Brunhido",
+    "Cadaveira",
+    "Carvalhal da Portela",
+    "Carvalhosa",
+    "Cavadas de Baixo",
+    "Cavadinhas",
+    "Espinheiros",
+    "Fermentões",
+    "Gândara",
+    "Lanheses",
+    "Lavagadas",
+    "Moutedo",
+    "Outeiro",
+    "Paço",
+    "Picadas",
+    "Póvoa do Espírito Santo",
+    "Quintã",
+    "Redonda",
+    "Sabugal",
+    "Salgueiro",
+    "Sobreiro",
+    "Toural",
+    "Val Covo",
+    "Veiga",
+    "Valongo do Vouga"
+   ],
+   "nota": "« Valongo » = Valongo do Vouga ; « Cavadas da Baixo » lu Cavadas de Baixo (désignation CTT)."
+  }
+ }
+}

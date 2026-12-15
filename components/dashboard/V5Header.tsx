@@ -1,9 +1,13 @@
 'use client'
 
-import { toast } from 'sonner'
 import { useLocale } from '@/lib/i18n/context'
 import type { Notification, Booking } from '@/lib/types'
-import { notificationOuvreMessagerie } from '@/lib/messagerie-pro'
+import { genreDeLaNotification, tempsRelatifNotification, useNotificationsPro, type GenreNotification } from '@/components/dashboard/menu-pro/useNotificationsPro'
+
+/** Icône (émoji) de chaque genre de notification dans le design Rétro. */
+const ICONES_NOTIFICATION: Record<GenreNotification, string> = {
+  message: '💬', reservation: '📅', devis: '📄', tva: '🧮', mission: '📋', marketplace: '🏪', autre: '🔔',
+}
 
 interface V5HeaderProps {
   artisan: { user_id?: string; company_name?: string } | null
@@ -38,93 +42,15 @@ export default function V5Header({
   const locale = useLocale()
   const isPt = locale === 'pt'
 
-  const markAllRead = async () => {
-    setNotifLoading(true)
-    try {
-      const token = await getDashAuthToken()
-      await fetch('/api/syndic/notify-artisan', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ mark_all_read: true, artisan_id: artisan?.user_id }),
-      })
-      setNotifications(prev => prev.map(n => ({ ...n, read: true })))
-      setUnreadNotifCount(() => 0)
-    } catch {
-      toast.error(isPt ? 'Impossível marcar as notificações como lidas' : 'Impossible de marquer les notifications comme lues')
-    } finally {
-      setNotifLoading(false)
-    }
-  }
+  // Marquer comme lues, ouvrir l'écran de la notification : logique commune aux deux designs (menu-pro).
+  const { marquerToutLu: markAllRead, ouvrirNotification: handleNotifClick } = useNotificationsPro({
+    artisan, isPt, setUnreadNotifCount, setNotifications, setNotifLoading, getDashAuthToken, bookings,
+    setSelectedBooking, setShowBookingDetail, navigateTo, fermer: () => setShowNotifDropdown(false),
+  })
 
-  const handleNotifClick = async (n: Notification) => {
-    if (!n.read) {
-      setNotifLoading(true)
-      try {
-        const token = await getDashAuthToken()
-        await fetch('/api/syndic/notify-artisan', {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-          body: JSON.stringify({ notification_id: n.id, artisan_id: artisan?.user_id }),
-        })
-        setNotifications(prev => prev.map(x => x.id === n.id ? { ...x, read: true } : x))
-        setUnreadNotifCount(prev => Math.max(0, prev - 1))
-      } catch {
-        toast.error(isPt ? 'Impossível marcar a notificação como lida' : 'Impossible de marquer la notification comme lue')
-      } finally {
-        setNotifLoading(false)
-      }
-    }
-    setShowNotifDropdown(false)
+  const getNotifIcon = (type?: string) => ICONES_NOTIFICATION[genreDeLaNotification(type)]
 
-    // Navigation by type
-    if (n.type === 'message' || n.type === 'booking_message') {
-      navigateTo('messages')
-    } else if (n.type === 'new_booking') {
-      const dataJson = typeof n.data_json === 'string' ? JSON.parse(n.data_json || '{}') : (n.data_json || {})
-      const bookingId = dataJson.booking_id
-      const found = bookingId ? bookings.find((b: Booking) => b.id === bookingId) : null
-      if (found) {
-        setSelectedBooking(found)
-        setShowBookingDetail(true)
-        navigateTo('calendar')
-      } else {
-        navigateTo('calendar')
-      }
-    } else if (notificationOuvreMessagerie(n)) {
-      navigateTo('messages') // ordre de mission : à accepter dans Messagerie > Pro
-    } else if (n.type === 'new_mission' || n.type === 'planning_change') {
-      navigateTo('calendar')
-    } else if (n.type === 'devis_signed') {
-      navigateTo('devis')
-    } else if (n.type === 'tva_threshold') {
-      navigateTo('comptabilite')
-    } else if (n.type?.startsWith('marketplace_')) {
-      navigateTo('marketplace_btp')
-    } else {
-      navigateTo('home')
-    }
-  }
-
-  const getNotifIcon = (type?: string) => {
-    if (type === 'message' || type === 'booking_message') return '💬'
-    if (type === 'new_booking') return '📅'
-    if (type === 'devis_signed') return '📄'
-    if (type === 'tva_threshold') return '🧮'
-    if (type === 'new_mission' || type === 'planning_change') return '📋'
-    if (type?.startsWith('marketplace_')) return '🏪'
-    return '🔔'
-  }
-
-  const getRelativeTime = (dateStr?: string) => {
-    if (!dateStr) return ''
-    const diff = Date.now() - new Date(dateStr).getTime()
-    const mins = Math.floor(diff / 60000)
-    if (mins < 1) return isPt ? 'agora mesmo' : "à l'instant"
-    if (mins < 60) return `${mins}min`
-    const hours = Math.floor(mins / 60)
-    if (hours < 24) return `${hours}h`
-    return `${Math.floor(hours / 24)}${isPt ? 'd' : 'j'}`
-  }
+  const getRelativeTime = (dateStr?: string) => tempsRelatifNotification(dateStr, isPt)
 
   return (
     <header className="v5-hdr">

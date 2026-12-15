@@ -5,6 +5,7 @@ import { arretesSurs, controlerClotureCompteBancaire } from '@/lib/administrateu
 import { repoBanques, repoCabinets, repoCoproprietes, repoMandats } from '@/lib/administrateur-judiciaire/db/repositories'
 import type { OptionsEcriture } from '@/lib/administrateur-judiciaire/db/repository'
 import { ajDb, type Banque, type Cabinet, type Mandat } from '@/lib/administrateur-judiciaire/db/schema'
+import { creerReglagePlafondEmploiFonds, type ReglagePlafondEmploiFonds } from '@/lib/administrateur-judiciaire/domain/avis-appel'
 import {
   NATURES_COMPTE_BANCAIRE,
   creerReglagesComptesCabinet,
@@ -21,8 +22,10 @@ import {
 } from '@/lib/administrateur-judiciaire/domain/comptes-bancaires'
 import {
   lireSaisieSoldeOuverture,
-  memeSoldeOuverture,
+  retraitSoldeOuvertureIllisible,
+  soldeOuvertureChange,
   soldeOuvertureEnregistre,
+  soldeOuvertureIllisible,
   verifierChangementSoldeOuverture,
   type SaisieSoldeOuverture,
   type SoldeOuverture,
@@ -32,7 +35,9 @@ import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
 /**
  * Comptes bancaires d'une copropriété et modes de tenue (D-BANQUE), écrits par l'écran « Banque et recouvrement » :
  * - comptes : table locale existante « banques » (création, modification, clôture = actif à false) ;
- * - réglage du cabinet : table « cabinets », une seule ligne (la base locale est celle d'un cabinet) ;
+ * - réglage du cabinet : table « cabinets », une seule ligne (la base locale est celle d'un cabinet) ; elle porte aussi
+ *   le plafond d'emploi du fonds de travaux par tranche (décision du 02/12/2026, #928 · 4 A), champ non indexé, qu'aucun
+ *   écran n'écrit pour l'instant (décision du 09/12/2026, #988 · c1 A : revient avec l'écran de l'opération de travaux) ;
  * - choix du mandat : Mandat.modeComptesBancaires (null = comme le cabinet), puis l'état chargé du store est mis à jour.
  * Aucun changement de schéma ni de version : les marques du fonds de travaux (J71) sont des champs non indexés.
  * Solde d'ouverture d'un compte (décision du 26/11/2026, PR 799, point 2, choix A) : deux champs non indexés de plus
@@ -123,15 +128,21 @@ const champsOuverture = (ouverture: SoldeOuverture | null): Pick<Banque, 'soldeO
 /**
  * Champs à écrire pour le solde d'ouverture saisi d'un compte existant : aucun s'il n'a pas changé. Lève le refus du
  * domaine si son changement n'est pas permis. À appeler dans la transaction qui écrit le compte.
+ * Solde d'ouverture illisible enregistré (décision du 28/11/2026, #848 · 9, choix B) : les deux champs vides le retirent
+ * (champs à null), comme un solde d'ouverture lisible, sous les règles du domaine (soldeOuvertureChange). Les arrêtés ne
+ * sont pas lus pour ce retrait (retraitSoldeOuvertureIllisible) : aucune règle ne les y lit, et un arrêté illisible ne
+ * bloque donc pas l'enregistrement, ce retrait ni les autres champs, comme avant ce choix (retour de relecture).
  */
 async function changementSoldeOuverture(id: string, apres: SoldeOuverture | null): Promise<Partial<Banque>> {
   // Compte disparu : l'erreur « introuvable » est celle du repository, à l'écriture.
   const existant = await repoBanques.get(id)
-  const avant = existant ? soldeOuvertureEnregistre(existant) : null
-  if (!existant || memeSoldeOuverture(avant, apres)) return {}
+  if (!existant) return {}
+  const avantApres = { avant: soldeOuvertureEnregistre(existant), avantIllisible: soldeOuvertureIllisible(existant), apres }
+  if (!soldeOuvertureChange(avantApres)) return {}
   const compteActif = existant.actif !== false
-  // Compte clôturé : refusé par le domaine avant toute lecture des arrêtés.
-  verifierChangementSoldeOuverture({ avant, apres, compteActif, arretes: compteActif ? await arretesSurs(id) : [] })
+  // Compte clôturé : refusé par le domaine avant toute lecture des arrêtés. Retrait d'un solde illisible : aucun arrêté à lire.
+  const lireArretes = compteActif && !retraitSoldeOuvertureIllisible(avantApres)
+  verifierChangementSoldeOuverture({ ...avantApres, compteActif, arretes: lireArretes ? await arretesSurs(id) : [] })
   return champsOuverture(apres)
 }
 
@@ -144,7 +155,9 @@ async function changementSoldeOuverture(id: string, apres: SoldeOuverture | null
  * ni invalide ni après aujourd'hui). À la création, il n'est écrit que s'il est saisi. À la modification, son changement
  * est refusé, sans aucune écriture du compte, sur un compte clôturé, daté après un arrêté du compte (réponse du référent
  * métier du 28/11/2026, PR 848, point 4), sous un arrêté clôturé qui couvre sa date (déclôturer d'abord) ou tant qu'un
- * arrêté illisible pourrait en cacher un ; inchangé, il n'est pas réécrit.
+ * arrêté illisible pourrait en cacher un ; inchangé, il n'est pas réécrit. Montant et date vides retirent aussi un solde
+ * d'ouverture illisible (décision du 28/11/2026, #848 · 9, choix B), refusé alors sur un compte clôturé seulement : aucun
+ * arrêté n'en dépend, un arrêté illisible sur le compte ne bloque pas ce retrait.
  * Les deux contrôles (IBAN, puis solde d'ouverture) et l'écriture sont dans une seule transaction.
  */
 export async function enregistrerCompteBancaire(
@@ -230,6 +243,35 @@ export async function enregistrerModeComptesCabinet(mode: ModeTenueComptes, opti
     return existant
       ? repoCabinets.update(existant.id, { modeComptesBancaires: modeParDefaut }, ecriture)
       : repoCabinets.create({ modeComptesBancaires: modeParDefaut }, ecriture)
+  })
+  return enregistre
+}
+
+/**
+ * Plafond d'emploi du fonds de travaux par tranche, réglage du cabinet (décision du 02/12/2026, #928 · 4 A) ; null :
+ * aucun réglage. Valeur enregistrée illisible (écrite hors de l'écran) : refusée par le domaine (promesse rejetée),
+ * jamais lue comme « aucun réglage ».
+ */
+export async function lireReglagePlafondEmploiFonds(): Promise<ReglagePlafondEmploiFonds | null> {
+  const plafond = (await ligneCabinet())?.plafondEmploiFondsTrancheCentimes
+  return plafond === undefined || plafond === null ? null : creerReglagePlafondEmploiFonds(plafond)
+}
+
+/**
+ * Enregistre le plafond d'emploi du fonds de travaux par tranche du cabinet (décision du 02/12/2026, #928 · 4 A), en
+ * centimes ; null : retire le réglage. Montant refusé par le domaine (centimes entiers positifs ou nuls) : rien n'est
+ * écrit. Sur la ligne du cabinet (créée à la première écriture), sans toucher au mode de tenue des comptes ; lecture et
+ * écriture dans une seule transaction, comme le mode.
+ */
+export async function enregistrerPlafondEmploiFondsCabinet(centimes: number | null, options: OptionsEcriture = {}): Promise<Cabinet> {
+  // Montant refusé par le domaine : promesse rejetée (fonction asynchrone), jamais une erreur levée à l'appel.
+  const plafond = centimes === null ? null : creerReglagePlafondEmploiFonds(centimes).plafondParTrancheCentimes
+  const ecriture = { actor: options.actor ?? null }
+  const enregistre = await ajDb.transaction('rw', ajDb.cabinets, ajDb.activityLog, async () => {
+    const existant = await ligneCabinet()
+    return existant
+      ? repoCabinets.update(existant.id, { plafondEmploiFondsTrancheCentimes: plafond }, ecriture)
+      : repoCabinets.create({ plafondEmploiFondsTrancheCentimes: plafond }, ecriture)
   })
   return enregistre
 }

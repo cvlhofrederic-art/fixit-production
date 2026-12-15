@@ -86,7 +86,7 @@ export const DEMO_DETAILS_DOSSIERS_SUIVI: Record<string, DetailDossierSuivi> = {
     diligences: [
       { d: '18/06', q: 'Awa Diallo', t: "Préparation de l'ordre du jour de l'AG élective" },
       { d: '05/06', q: 'Julien Marchand', t: 'Reddition de comptes 2025 finalisée et rapprochée sur le compte séparé' },
-      { d: '20/05', q: 'Awa Diallo', t: 'Relance amiable des 4 copropriétaires débiteurs (8 460 €)' },
+      { d: '20/05', q: 'Awa Diallo', t: 'Relance amiable des 4 copropriétaires débiteurs (8\u00A0460 €)' },
       { d: '14/03', q: 'Cabinet Delaunay', t: "Prise de fonction et notification de l'ordonnance aux copropriétaires" },
     ],
     checklist: [
@@ -94,7 +94,7 @@ export const DEMO_DETAILS_DOSSIERS_SUIVI: Record<string, DetailDossierSuivi> = {
       { label: 'Ouverture du compte bancaire séparé', done: true },
       { label: 'Reddition de comptes 2025', done: true },
       { label: "Convocation de l'AG élective (J-21)", done: false },
-      { label: 'Recouvrement des impayés (8 460 €)', done: false },
+      { label: 'Recouvrement des impayés (8\u00A0460 €)', done: false },
       { label: 'Rapport de fin de mission au tribunal', done: false },
     ],
     pieces: [
@@ -108,7 +108,7 @@ export const DEMO_DETAILS_DOSSIERS_SUIVI: Record<string, DetailDossierSuivi> = {
     echObjet: 'Dépôt du rapport semestriel au juge',
     diligences: [
       { d: '02/06', q: 'Marc Léautaud', t: 'Visite technique — relevé des désordres de façade' },
-      { d: '12/05', q: 'Julien Marchand', t: 'Apurement partiel de la dette fournisseurs (-12 000 €)' },
+      { d: '12/05', q: 'Julien Marchand', t: 'Apurement partiel de la dette fournisseurs (-12\u00A0000 €)' },
       { d: '20/04', q: 'Camille Noël', t: "Plan d'apurement sur 18 mois soumis au conseil syndical" },
       { d: '22/07', q: 'Cabinet Delaunay', t: 'Prise de fonction, diagnostic financier initial' },
     ],
@@ -117,7 +117,7 @@ export const DEMO_DETAILS_DOSSIERS_SUIVI: Record<string, DetailDossierSuivi> = {
       { label: 'Négociation des échéanciers fournisseurs', done: true },
       { label: "Plan d'apurement (18 mois)", done: true },
       { label: 'Rapport semestriel au juge', done: false },
-      { label: 'Recouvrement des impayés (21 750 €)', done: false },
+      { label: 'Recouvrement des impayés (21\u00A0750 €)', done: false },
     ],
     pieces: [
       'Ordonnance de désignation',
@@ -129,17 +129,17 @@ export const DEMO_DETAILS_DOSSIERS_SUIVI: Record<string, DetailDossierSuivi> = {
   TL: {
     echObjet: "Validation des travaux d'étanchéité de toiture",
     diligences: [
-      { d: '17/06', q: 'Marc Léautaud', t: 'Devis étanchéité toiture validé (Couverture ÎdF — 18 400 € HT)' },
+      { d: '17/06', q: 'Marc Léautaud', t: 'Devis étanchéité toiture validé (Couverture ÎdF — 18\u00A0400 € HT)' },
       { d: '10/06', q: 'Camille Noël', t: 'Mise en demeure des 3 principaux débiteurs' },
-      { d: '28/05', q: 'Julien Marchand', t: 'Audit de la dette : 51 000 € ramenés à 34 800 €' },
+      { d: '28/05', q: 'Julien Marchand', t: 'Audit de la dette : 51\u00A0000 € ramenés à 34\u00A0800 €' },
       { d: '11/01', q: 'Cabinet Delaunay', t: 'Prise de fonction — copropriété en difficulté (art. 29-1)' },
     ],
     checklist: [
       { label: 'Audit de la dette et des engagements', done: true },
       { label: 'Ordre de mission — étanchéité toiture', done: true },
-      { label: 'Validation du devis (18 400 € HT)', done: true },
+      { label: 'Validation du devis (18\u00A0400 € HT)', done: true },
       { label: 'Convocation AG travaux', done: false },
-      { label: 'Recouvrement des impayés (34 800 €)', done: false },
+      { label: 'Recouvrement des impayés (34\u00A0800 €)', done: false },
     ],
     pieces: ['Ordonnance de désignation', 'Devis Couverture Île-de-France', 'État des impayés', 'Mises en demeure'],
   },

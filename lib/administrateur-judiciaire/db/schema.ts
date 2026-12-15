@@ -1,4 +1,4 @@
-import Dexie, { type Table } from 'dexie'
+import Dexie, { type Table, type Transaction } from 'dexie'
 import type { Tantiemes } from '@/lib/administrateur-judiciaire/domain/format'
 import type { ModeTenueComptes, NatureCompteBancaire } from '@/lib/administrateur-judiciaire/domain/comptes-bancaires'
 import type { ModeNotification } from '@/lib/administrateur-judiciaire/domain/courriers'
@@ -96,6 +96,13 @@ export interface Lot extends EntiteEnregistree {
    * cave / parking — non modélisés.
    */
   type?: TypeLot
+  /**
+   * Décision du 30/11/2026 (questions produit, F63) — usage du lot tel qu'il ressort de l'état descriptif de division ou
+   * du règlement de copropriété (habitation, professionnel, commercial, mixte, inconnu), saisi par le cabinet : une donnée
+   * de l'immeuble, pas un avis fiscal (voir domain/travaux-retenue-garantie, part déductible des bailleurs). Facultatif et
+   * non indexé : aucun changement de version de la base ; absent : « inconnu ».
+   */
+  usageEtatDescriptif?: import('@/lib/administrateur-judiciaire/domain/travaux-retenue-garantie').UsageLotFiscal
 }
 
 /** Copropriétaire (solde négatif = dette). */
@@ -184,10 +191,11 @@ export interface Ecriture extends EntiteEnregistree {
   /**
    * Ligne de banque importée d'un relevé CFONB 120 ou camt.053 (décision du 26/11/2026, PR 799, point 11 B) : le relevé
    * gardé dont elle vient et les informations de son mouvement (référence de la banque, date de valeur, payeur… :
-   * domain/import/releves-importes.ts). Non indexé : aucun index ne change. Absent d'une ligne importée d'un CSV, d'une
-   * ligne importée avant la version 5 de la base, et de toute autre écriture (471, 450).
+   * domain/import/releves-importes.ts). Ligne d'un import CSV gardé (décision du 02/12/2026, point #913 · 5 A) : l'import
+   * dont elle vient, seul (OrigineCsv, format « csv »). Non indexé : aucun index ne change. Absent d'une ligne importée
+   * d'un CSV avant cette décision, d'une ligne importée avant la version 5 de la base, et de toute autre écriture (471, 450).
    */
-  releve?: import('@/lib/administrateur-judiciaire/domain/import/releves-importes').OrigineReleve
+  releve?: import('@/lib/administrateur-judiciaire/domain/import/releves-importes').OrigineImport
   /**
    * Écriture contraire passée par l'annulation d'un relevé importé par erreur (décision du 28/11/2026, point #858 · 9 A) :
    * le relevé annulé, l'écriture qu'elle annule et le jour de l'annulation, qui est aussi la date de l'écriture
@@ -205,8 +213,9 @@ export interface Impaye extends EntiteEnregistree {
 }
 
 /**
- * Pièce enregistrée : ordonnance source d'un mandat (entiteType « mandat », type « ordonnance ») ou journal des pièces
- * de reprise (entiteType « reprise », type = clé de pièce ou « retrait:clé »).
+ * Pièce enregistrée : ordonnance source d'un mandat (entiteType « mandat », type « ordonnance » : proposée « Ordonnance
+ * de désignation » et à confirmer par le gestionnaire, décision du 30/11/2026, F124 ; typologie-documents.ts) ou journal
+ * des pièces de reprise (entiteType « reprise », type = clé de pièce ou « retrait:clé »).
  */
 export interface DocumentLocal extends EntiteEnregistree {
   entiteType: string
@@ -214,6 +223,13 @@ export interface DocumentLocal extends EntiteEnregistree {
   nom: string
   type: string
   dateCreation: Date
+  /**
+   * Statut de traitement du document (« À traiter », « Terminé »…) : décision du 30/11/2026 (questions produit, F125).
+   * Facultatif, vide par défaut, NON indexé (aucune recherche rapide sur ce champ, aucune version de la base). Texte
+   * libre en attendant la liste des statuts de Gestéam, puis liste fermée. Jamais tiré de la GED (le champ `type`),
+   * jamais fusionné avec le statut du courrier.
+   */
+  statut?: string
 }
 
 /** Obligation suivie par le cabinet ; date null quand la date de démonstration n'est pas « JJ/MM/AAAA ». */
@@ -246,6 +262,14 @@ export interface Cabinet extends EntiteEnregistree {
    * Écrit par l'écran « Banque et recouvrement » (db/comptes-bancaires.ts), sur la seule ligne de la table.
    */
   modeComptesBancaires?: ModeTenueComptes
+  /**
+   * Plafond d'emploi du fonds de travaux par tranche, réglage du cabinet, en centimes (décision du 02/12/2026, #928 · 4 A) ;
+   * absent ou null : aucun réglage. Sert à défaut de plafond fixé par l'acte sur l'opération de travaux (domain/avis-appel.ts).
+   * Écrit par db/comptes-bancaires.ts, sur la même ligne que le mode ; aucun écran ne le saisit pour l'instant (décision du
+   * 09/12/2026, #988 · c1 A : revient avec l'écran de l'opération de travaux). Champ non indexé : aucune version nouvelle
+   * de la base.
+   */
+  plafondEmploiFondsTrancheCentimes?: number | null
 }
 
 /**
@@ -418,8 +442,9 @@ export interface Courrier extends EntiteEnregistree {
   dateDepot: string | null
   /**
    * Mode de notification (décision J50 du 11/11/2026) : lrar, lre, prestataire_qualifie ; liste propre à VitFix
-   * (domain/courriers.ts), pas une forme d'envoi Gestéam. Fixé à la création. Non indexé, absent sur les courriers écrits
-   * avant J50 : lu comme null (la forme « AR » vaut alors LRAR).
+   * (domain/courriers.ts), pas une forme d'envoi Gestéam. Fixé à la création, puis figé : le dépôt refuse de le changer
+   * (décision du 30/11/2026, questions produit, F12). Non indexé, absent sur les courriers écrits avant J50 : lu comme
+   * null (la forme « AR » vaut alors LRAR).
    */
   modeNotification?: ModeNotification | null
   /**
@@ -433,6 +458,19 @@ export interface Courrier extends EntiteEnregistree {
    * avant J50 : lue comme null.
    */
   dateAvisElectronique?: string | null
+  /**
+   * Pièce justificative de la date de l'avis électronique (décision du 30/11/2026, questions produit, F12) : justificatif
+   * de transmission du prestataire qualifié (D. 1967 art. 64-5) ou, pour une LRE, preuve de l'information du destinataire
+   * (CPCE art. R. 53-3, I). Identifiant du document, obligatoire avec la date, écrit par enregistrerAvisElectronique
+   * (db/courriers.ts). Non indexé, absent avant F12 : lu comme null.
+   */
+  pieceAvisElectroniqueId?: string | null
+  /**
+   * Motif de la dernière correction de la date de l'avis vers une date plus tardive (controlerAvisElectronique), gardé
+   * avec la date qu'il justifie : remis à null quand la date change ensuite sans correction avertie (les valeurs
+   * remplacées restent dans le journal d'activité). Non indexé, absent sans correction : lu comme null.
+   */
+  motifCorrectionAvisElectronique?: string | null
   /** Date de signature de l'avis de réception (retrait du pli) : information de suivi, sans effet sur les délais. */
   dateAccuseReception: string | null
   referenceDiffusion: string | null
@@ -460,6 +498,15 @@ export interface ChangementStatut extends EntiteEnregistree {
    */
   horsSequence?: boolean
   motif?: string | null
+  /**
+   * Ligne de correction (décision du 30/11/2026, questions produit, F18) : identifiant de la ligne dont elle corrige la
+   * date d'effet (la ligne « PV signé », ou sa dernière correction). La ligne d'origine n'est jamais modifiée ni effacée ;
+   * `dateEffet` porte la date corrigée, `motif` le motif obligatoire, `createdBy` et `createdAt` l'auteur et la date.
+   * Écrite par corrigerDateEffetStatutAg (db/statut-assemblee.ts). Non indexé, absent sur les lignes de statut.
+   */
+  corrigeLigneId?: string | null
+  /** Ligne de correction (F18) : date d'effet que la correction remplace, gardée pour la trace. Non indexé. */
+  dateEffetRemplacee?: string | null
 }
 
 export interface Resolution extends EntiteEnregistree {
@@ -478,16 +525,6 @@ export interface Presence extends EntiteEnregistree {
 
 export interface Travaux extends EntiteEnregistree {
   coproprieteId: string
-}
-
-export interface Devis extends EntiteEnregistree {
-  travauxId: string
-  prestataireId: string
-}
-
-export interface Intervention extends EntiteEnregistree {
-  coproprieteId: string
-  prestataireId: string
 }
 
 // ─── D1 et D2 (version 3) : identités, positions, comptes, clés, échéances, pièces de traitement ─────────────────────
@@ -567,6 +604,33 @@ export type EncaissementCoproprietaireEnregistre = ChampsSuivi & import('@/lib/a
  */
 export type ReleveImporteEnregistre = ChampsSuivi & import('@/lib/administrateur-judiciaire/domain/import/releves-importes').ReleveImporte
 
+/**
+ * Import CSV gardé dans la même table (décision du 02/12/2026 du référent métier, point #913 · 5, choix A ;
+ * domain/import/releves-importes.ts) : compte bancaire, syndicat, nom du fichier, jour de l'import, période et nombre de
+ * ses lignes, sans empreinte ni solde. Mêmes règles d'écriture qu'un relevé gardé : écrit dans la transaction de ses
+ * lignes, jamais supprimé, seule modification son annulation. Champs non indexés (`format`, `nomFichier`) : la table et
+ * ses index ne changent pas, aucune version de la base.
+ */
+export type ImportCsvEnregistre = ChampsSuivi & import('@/lib/administrateur-judiciaire/domain/import/releves-importes').ImportCsvGarde
+
+/** Ligne de la table « relevesImportes » : un relevé structuré gardé, ou un import CSV gardé (champ `format`). */
+export type ImportGardeEnregistre = ReleveImporteEnregistre | ImportCsvEnregistre
+
+// ─── Demandes (version 6) ─────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Demande d'intervention ou de devis (Décision du 30/11/2026, questions produit, F74) : l'objet du domaine
+ * (demandes.Demande : un seul objet, où la Nature distingue les devis et les interventions), rangé tel quel avec les
+ * champs de suivi. Remplace les tables « devis » et « interventions » de la version 1, jamais alimentées.
+ */
+export type DemandeEnregistree = EntiteEnregistree & import('@/lib/administrateur-judiciaire/domain/demandes').Demande
+
+/** Tables de la version 1 retirées en version 6 (F74) : « devis » et « interventions », vides. */
+export const TABLES_RETIREES_V6 = ['devis', 'interventions'] as const
+
+/** Auteur des traces écrites au journal d'activité par la montée en version 6. */
+export const AUTEUR_MONTEE_V6 = 'montee-version-6'
+
 // ─── Journal d'activité ────────────────────────────────────────────────────────────────────
 
 export type ActionJournal = 'create' | 'update' | 'remove'
@@ -619,8 +683,6 @@ export class AdministrateurJudiciaireDb extends Dexie {
   declare procurations: Table<Procuration, string>
   declare presences: Table<Presence, string>
   declare travaux: Table<Travaux, string>
-  declare devis: Table<Devis, string>
-  declare interventions: Table<Intervention, string>
   declare sinistres: Table<Sinistre, string>
   declare documents: Table<DocumentLocal, string>
   declare taches: Table<Tache, string>
@@ -638,7 +700,8 @@ export class AdministrateurJudiciaireDb extends Dexie {
   declare echeancesAppel: Table<EcheanceAppelEnregistree, [string, string]>
   declare traitements: Table<PieceTraitementEnregistree, string>
   declare encaissements: Table<EncaissementCoproprietaireEnregistre, string>
-  declare relevesImportes: Table<ReleveImporteEnregistre, string>
+  declare relevesImportes: Table<ImportGardeEnregistre, string>
+  declare demandes: Table<DemandeEnregistree, string>
 
   constructor() {
     super(NOM_BASE_LOCALE)
@@ -729,6 +792,40 @@ export class AdministrateurJudiciaireDb extends Dexie {
     this.version(5).stores({
       relevesImportes: 'id, coproprieteId, banqueId',
     })
+    // Version 6 (Décision du 30/11/2026, questions produit, F74) : AJOUTE la table « demandes » (un seul objet du domaine,
+    // demandes.ts : la Nature distingue les devis et les interventions) et RETIRE, dans la même version, les tables
+    // « devis » et « interventions » de la version 1, jamais alimentées (aucun écran ni les données de démonstration ne
+    // les remplissaient). Les blocs version(1) à version(5) ci-dessus ne sont jamais modifiés. Les deux tables étant
+    // vides, il n'y a rien à migrer : la montée ne touche à aucune autre donnée. Par prudence, la fonction upgrade recopie
+    // au journal d'activité toute ligne qu'elle y trouverait (tracerLignesRetirees), avant le retrait : rien n'est supprimé
+    // en silence ; tables vides, elle n'écrit rien. Index : les demandes d'un syndicat (D1), d'un mandat et d'une
+    // entreprise (relances par entreprise : relance-demandes.ts).
+    this.version(6)
+      .stores({
+        demandes: 'id, coproprieteId, mandatId, prestataireId',
+        devis: null,
+        interventions: null,
+      })
+      .upgrade((transaction) => tracerLignesRetirees(transaction, TABLES_RETIREES_V6))
+  }
+}
+
+/**
+ * Montée en version 6 (F74) : avant le retrait d'une table, recopie chacune de ses lignes au journal d'activité (action
+ * « remove », état d'avant complet, auteur AUTEUR_MONTEE_V6). Les tables retirées sont encore lisibles dans la
+ * transaction de montée ; vides, comme attendu, rien n'est écrit.
+ */
+async function tracerLignesRetirees(transaction: Transaction, tables: readonly string[]): Promise<void> {
+  const quand = new Date().toISOString()
+  for (const entite of tables) {
+    const lignes: { id?: unknown }[] = await transaction.table(entite).toArray()
+    if (lignes.length === 0) continue
+    await transaction.table<EntreeJournalActivite, string>('activityLog').bulkAdd(
+      lignes.map((ligne): EntreeJournalActivite => {
+        const entiteId = String(ligne.id)
+        return { id: `${AUTEUR_MONTEE_V6}:${entite}:${entiteId}`, quand, entite, entiteId, action: 'remove', qui: AUTEUR_MONTEE_V6, avant: ligne, apres: null }
+      }),
+    )
   }
 }
 

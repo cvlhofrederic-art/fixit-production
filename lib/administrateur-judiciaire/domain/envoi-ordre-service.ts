@@ -26,6 +26,7 @@ import { creerRattachement, FICHES_PORTEUSES, memeRattachement, type Rattachemen
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
 import { MAJORITES_AG, type TypeMajorite } from '@/lib/administrateur-judiciaire/domain/majorites-ag'
 import type { ModeExerciceAdministrateurs } from '@/lib/administrateur-judiciaire/domain/mandat-judiciaire'
+import { entrepriseLieeSelonFiche, type FicheEntreprise } from '@/lib/administrateur-judiciaire/domain/fiche-entreprise'
 import { ROLES_CABINET, type RoleCabinet } from '@/lib/administrateur-judiciaire/domain/roles-cabinet'
 import type { ElementAFaire } from '@/lib/administrateur-judiciaire/domain/suivi-a-faire'
 import {
@@ -439,6 +440,42 @@ import type { FormeEnvoiCourrier } from '@/lib/data/referentiels-gesteam-judicia
  *   établie hors de l'outil : saisie avec un motif et une pièce, tracée (etablirFinDelaiHorsOutil, statut-assemblee.ts),
  *   lue comme une fin connue.
  *
+ * Décisions du 30/11/2026 (questions produit, section C.10, recommandations acceptées) :
+ * - Décision du 30/11/2026 (questions produit, F78) : visa interne exigé dans quatre cas : (1) un seuil de L. 1965
+ *   art. 21, al. 2 voté est atteint (déjà codé : consultation_conseil_syndical, mise_en_concurrence) ; (2) tout OS
+ *   d'exécution forcée, confié à un commissaire de justice (execution_forcee : soumis d'office ; ce n'est pas un réglage
+ *   du cabinet, des règles qui l'en sortent sont refusées, verifierReglesVisa) ;
+ *   (3) toute convention avec une entreprise liée au cabinet (D. 1967 art. 39 ; déjà codé : convention_liee) ; (4) à
+ *   partir d'un montant fixé par le cabinet (seuil_cabinet : seuilPrevuTtcCentimes, réglage vide par défaut). Le viseur a
+ *   le rôle Direction par défaut, ou Juridique au choix du cabinet (ROLES_VISEURS_ADMIS : aucun autre rôle ne se règle).
+ *   Ni le rédacteur ni le signataire de l'OS ne visent leur propre pièce (PieceVisee.exclusDuVisa ; principe des quatre
+ *   yeux), et le visa tombe dès que l'OS change (déjà codé : empreinte). Aucun texte ne fixe ce visa interne : règles de
+ *   gestion. Textes cités : D. 1967 art. 39, version en vigueur depuis le 04/07/2020, relu sur Légifrance le 02/12/2026 ;
+ *   L. 1965 art. 21, al. 2, version en vigueur depuis le 01/06/2020, relu le même jour (« à partir duquel », pour les
+ *   deux montants). Déduit (🔵) : le rédacteur est le collaborateur renseigné sur la sortie (redacteurId, facultatif) ;
+ *   non renseigné, celui qui demande le visa en tient lieu (déjà exclu) ; un visa donné par une personne devenue ensuite
+ *   signataire ou rédacteur est à revoir (visa_a_revoir, bloquant ; la revue le fait retomber) ; le seuil du cabinet
+ *   compte le montant égal (« à partir de », comme les seuils de l'art. 21), la décision disant « au-delà » : à confirmer
+ *   par le référent métier.
+ * - Décision du 30/11/2026 (questions produit, F79) : le visa se déclenche automatiquement quand le montant prévu de
+ *   l'OS, TTC, atteint un seuil voté de L. 1965 art. 21, al. 2 (comportement gardé : la consultation du conseil syndical
+ *   et la mise en concurrence sont obligatoires « à partir » de ces montants, comparés en TTC, décision J6 ; le visa
+ *   vérifie qu'elles ont eu lieu). Sans montant voté, la loi n'oblige à rien : pas de seuil par défaut. En option, un seuil
+ *   du cabinet (seuilPrevuTtcCentimes), désactivé par défaut, présenté comme une règle interne et jamais comme un texte
+ *   (motif seuil_cabinet : aucun fondement cité).
+ * - Décision du 30/11/2026 (questions produit, F80) : la fiche entreprise porte le champ « lien avec le cabinet ou ses
+ *   collaborateurs » (fiche-entreprise.ts, FicheEntreprise.lienCabinet) : « aucun » ou « lien déclaré », avec la nature
+ *   du lien, la date de la déclaration et son auteur ; chaque demande le reprend automatiquement
+ *   (OptionsVisa.lienCabinetEntreprise, lu par lienEntreprise : motifs du visa et contrôle avant l'envoi). Le reste ne
+ *   change pas : alerte tant que le lien est inconnu, blocage si l'entreprise a changé depuis la réponse. Le lien tient à
+ *   l'entreprise, pas à la demande : le déclarer une fois évite les oublis et les réponses différentes pour une même
+ *   entreprise (D. 1967 art. 39, dernier alinéa : le syndic précise « la nature des liens » ; relu sur Légifrance le
+ *   02/12/2026). Déduit (🔵) : la fiche répond pour l'entreprise ACTUELLE de la demande seulement ; quand elle répond,
+ *   elle prévaut sur la réponse saisie à la main sur l'OS, périmée ou non ; quand elle ne dit rien, la réponse saisie sur
+ *   l'OS vaut comme avant (entrepriseLiee, entrepriseLieeDeclareePour) ; par prudence, un « lié » saisi sur l'OS pour
+ *   cette entreprise n'est pas effacé par une fiche « aucun » : la convention reste liée et l'écart est signalé
+ *   (lien_entreprise_contredit_fiche, alerte), à confirmer par le référent métier.
+ *
  * 🔵 Déduit (règles de ce module) :
  * - N° (séquence par mandat : décision 1) : attribué au premier envoi (J56), une fois, puis figé ; un N° hors du format,
  *   ou d'un autre segment mandat que celui de la séquence (segmentMandat), est signalé hors séquence, un N° déjà porté par une autre demande du
@@ -459,7 +496,8 @@ import type { FormeEnvoiCourrier } from '@/lib/data/referentiels-gesteam-judicia
  *   visa, au lieu de « revoir l'ordre de service » auparavant) ; le gel après la sortie (envoi de l'OS, dépôt du courrier)
  *   et les motifs du visa restent propres à chaque pièce ;
  * - viseur : un rôle de rolesViseurs (Direction par défaut, d'après CircuitValidationModule : « validé et signé par la
- *   direction »), autre que le collaborateur qui a demandé le visa ; le refus est motivé ;
+ *   direction » ; ou Juridique, au choix du cabinet), autre que le collaborateur qui a demandé le visa, que le rédacteur
+ *   et que le signataire de la pièce (Décision du 30/11/2026, questions produit, F78) ; le refus est motivé ;
  * - premier envoi : à l'entreprise de la demande, par le canal choisi, après controlerAvantEnvoiOs ; les envois suivants
  *   sont des rediffusions (copie à une fiche porteuse) d'un OS diffusable ; « Diffusable » se règle avant comme après le
  *   premier envoi (marquerDiffusable) ; relance et réception concernent l'entreprise du premier envoi ; horodatages
@@ -555,16 +593,15 @@ import type { FormeEnvoiCourrier } from '@/lib/data/referentiels-gesteam-judicia
  * - Référent métier, avec un juriste (J67, R72 appliquée ; marque gardée, comme R72 le demande) : aucun texte ni arrêt lu ne dit
  *   qu'un salarié qui n'est pas administrateur judiciaire engage le syndicat en signant l'OS « pour ordre » ; avis d'un
  *   juriste à demander avant de retirer cette marque.
- * - Frédéric : quand un visa de gestion est-il nécessaire (seuil, natures, exécution forcée : aucun par défaut) et quels
- *   rôles visent (Direction par défaut ; Juridique ?) ; le rédacteur ou le signataire peut-il viser ; un visa donné
- *   tombe-t-il quand l'OS change (oui ici) ? Pour les courriers (même circuit, décision 4) : quels motifs déclenchent leur
- *   visa, et sur quels champs porte-t-il (empreinte) ?
- * - Frédéric ou le référent métier : les seuils de L. 1965 art. 21, al. 2 déclenchent-ils le visa automatiquement (oui ici) ? Sans montant
- *   fixé par l'assemblée, la consultation n'est pas obligatoire : faut-il un seuil par défaut du cabinet
- *   (seuilPrevuTtcCentimes, règle de gestion) ?
- * - Frédéric : la fiche entreprise portera-t-elle le lien avec le cabinet ou le syndic ? Sinon entrepriseLiee se déclare à
- *   la main, pour l'entreprise de la demande (alerte tant qu'il est inconnu, bloquant quand l'entreprise a changé depuis
- *   la réponse).
+ * - Question produit, courriers (même circuit, décision 4) : quels motifs déclenchent leur visa, et sur quels champs
+ *   porte-t-il (empreinte) ? La décision du 30/11/2026 (questions produit, F78) règle le visa de l'ordre de service et
+ *   n'en dit rien.
+ * - Question produit, visa de l'ordre de service (F78), à confirmer par le référent métier : par défaut seule la
+ *   Direction vise, et le signataire ne vise pas sa propre pièce. Dans un cabinet où une seule personne a le rôle
+ *   Direction et signe les OS, personne ne peut donc viser un OS soumis au visa, dont tout OS d'exécution forcée : il ne
+ *   part pas tant qu'une seconde personne Direction ne vise pas, ou que le cabinet ne règle pas le rôle Juridique. Garder
+ *   tel quel et le dire à l'écran, ou admettre en dernier recours un autre viseur ? En attendant : comportement gardé
+ *   (blocage, par prudence).
  *
  * Branché au point 46 : suivi-a-faire.ts, famille « demandes » et nature « relance_os » (relancesOsDues, lu par
  * depuisDemandes ; attendus et relanceAFixer en plus des champs d'ElementAFaire, dont aConfirmer, toujours faux, garde
@@ -581,6 +618,8 @@ import type { FormeEnvoiCourrier } from '@/lib/data/referentiels-gesteam-judicia
  * référence ; courrier de l'envoi ou de la rediffusion qui a porté l'OS, aussi pour une réception par courrier AR sans
  * AR ; première présentation tirée du courrier), puis devisCaducALaReception et preuveReceptionOs ; preuveDeDiffusion
  * avec la sortie et le courrier lié de toute ligne par courrier AR (« ar_ecart_courrier » : montrer ecartArCourrier) ;
+ * lienCabinetEntreprise tiré de la fiche de l'entreprise de la demande (Prestataire.fiche.lienCabinet ; F80), et saisie
+ * du champ sur la fiche (écran) ;
  * signataires (décision 8) : signatairesHabilites tiré du réglage du cabinet, avec la qualité de chacun (J67, R72),
  * administrateurDesigneId tiré du MANDAT (l'administrateur provisoire que la décision du président du tribunal
  * judiciaire désigne pour ce mandat, L. 1965 art. 29-1, I ; volet judiciaire de mandat-judiciaire.ts, Associé 1 et
@@ -1017,6 +1056,11 @@ export interface SortieOrdreService extends CircuitVisa<CodeMotifVisa> {
    * d'autre (décision du 17/11/2026, J56).
    */
   signataireId: string | null
+  /**
+   * Rédacteur de l'OS (Décision du 30/11/2026, questions produit, F78 : ni le rédacteur ni le signataire ne visent leur
+   * propre pièce). Facultatif ; absent ou null : non renseigné, le collaborateur qui demande le visa en tient lieu.
+   */
+  redacteurId?: string | null
   /** Délai : liste « Délai » de la tranche 34 = UrgenceOrdreAJ (décision du 03/11/2026). */
   delai: UrgenceOrdreAJ
   /** Constat de l'urgence par l'administrateur provisoire ; null : aucun constat. */
@@ -1066,6 +1110,8 @@ export interface SortieOrdreService extends CircuitVisa<CodeMotifVisa> {
 
 export interface SaisieSortieOs {
   signataireId?: string | null
+  /** Rédacteur de l'OS (F78) ; null l'efface. */
+  redacteurId?: string | null
   delai?: UrgenceOrdreAJ
   /** Constat complet (date, motif et collaborateur non vides) ou null pour l'effacer ; incomplet : refusé. */
   constatUrgence?: ConstatUrgence | null
@@ -1202,6 +1248,7 @@ function appliquerSaisie(base: SortieOrdreService, saisie: SaisieSortieOs, prest
   const suite: SortieOrdreService = {
     ...s,
     signataireId: texteOuNull(garder(saisie.signataireId, s.signataireId)),
+    ...(saisie.redacteurId === undefined ? {} : { redacteurId: texteOuNull(saisie.redacteurId) }),
     delai: garder(saisie.delai, s.delai),
     constatUrgence: saisie.constatUrgence === undefined ? s.constatUrgence : lireConstatUrgence(saisie.constatUrgence),
     canal: garder(saisie.canal, s.canal),
@@ -1228,13 +1275,34 @@ function verifierLien(d: Demande, s: SortieOrdreService): void {
 }
 
 /**
- * Réponse sur le lien (D. 1967 art. 39) pour l'entreprise ACTUELLE de la demande ; null : non renseignée, ou donnée pour
- * une autre entreprise (périmée).
+ * Lien porté par la fiche d'une entreprise (Décision du 30/11/2026, questions produit, F80) : l'entreprise de la fiche et
+ * son champ « lien avec le cabinet ou ses collaborateurs » (absent ou null : inconnu).
  */
-export const lienEntreprise = (
-  d: Pick<Demande, 'prestataireId'>,
-  c: Pick<SortieOrdreService, 'entrepriseLiee' | 'entrepriseLieeDeclareePour'>,
-): boolean | null => (lienPerime(d, c) ? null : c.entrepriseLiee)
+export interface LienCabinetEntreprise extends Pick<FicheEntreprise, 'lienCabinet'> {
+  prestataireId: string
+}
+
+/** Ce que la fiche dit du lien pour l'entreprise ACTUELLE de la demande (F80) ; null : fiche absente, d'une autre entreprise, ou sans déclaration. */
+const lienSelonFiche = (d: Pick<Demande, 'prestataireId'>, fiche: LienCabinetEntreprise | undefined): boolean | null =>
+  fiche !== undefined && d.prestataireId !== null && fiche.prestataireId === d.prestataireId ? entrepriseLieeSelonFiche(fiche) : null
+
+type ReponseLien = Pick<SortieOrdreService, 'entrepriseLiee' | 'entrepriseLieeDeclareePour'>
+
+/** Réponse saisie à la main sur l'OS pour l'entreprise actuelle de la demande ; null : non renseignée, ou périmée. */
+const lienSaisiSurOs = (d: Pick<Demande, 'prestataireId'>, c: ReponseLien): boolean | null => (lienPerime(d, c) ? null : c.entrepriseLiee)
+
+/**
+ * Réponse sur le lien (D. 1967 art. 39) pour l'entreprise ACTUELLE de la demande. La fiche de l'entreprise, quand elle
+ * répond, est reprise (F80) ; sinon la réponse saisie sur l'OS ; null : non renseignée, ou donnée pour une autre
+ * entreprise (périmée). Par prudence, un « lié » saisi sur l'OS pour cette entreprise n'est pas effacé par une fiche
+ * « aucun ».
+ */
+export function lienEntreprise(d: Pick<Demande, 'prestataireId'>, c: ReponseLien, fiche?: LienCabinetEntreprise): boolean | null {
+  const surOs = lienSaisiSurOs(d, c)
+  const selonFiche = lienSelonFiche(d, fiche)
+  if (selonFiche === null) return surOs
+  return selonFiche || surOs === true
+}
 
 /**
  * Autorisation de l'assemblée (L. 1965 art. 18-1 A, II ; D. 1967 art. 39) pour l'entreprise ACTUELLE de la demande ; null :
@@ -1288,15 +1356,29 @@ export interface ReglesVisaOs {
   seuilPrevuTtcCentimes: number | null
   /** Natures soumises au visa (comparées sans casse ni accents). */
   naturesSoumises: ReadonlySet<string>
-  executionForceeSoumise: boolean
+  /**
+   * Tout OS d'exécution forcée (confié à un commissaire de justice) demande un visa (F78) : toujours vrai. Ce n'est pas un
+   * réglage du cabinet ; des règles reprises d'ailleurs avec une autre valeur sont refusées (verifierReglesVisa).
+   */
+  executionForceeSoumise: true
+  /** Rôles qui visent : pris dans ROLES_VISEURS_ADMIS, au moins un (F78). */
   rolesViseurs: ReadonlySet<RoleCabinet>
 }
 
-/** Aucun visa de gestion par défaut ; viseur : la Direction (🔵, 🔴 à Frédéric). */
+/**
+ * Rôles qu'un cabinet peut charger du visa (Décision du 30/11/2026, questions produit, F78) : Direction par défaut, ou
+ * Juridique au choix du cabinet.
+ */
+export const ROLES_VISEURS_ADMIS = ['Direction', 'Juridique'] as const satisfies readonly RoleCabinet[]
+
+/**
+ * Décision du 30/11/2026 (questions produit, F78) : tout OS d'exécution forcée est soumis au visa d'office ; ni seuil du
+ * cabinet ni nature soumise par défaut (réglages vides) ; viseur : la Direction.
+ */
 export const REGLES_VISA_PAR_DEFAUT: ReglesVisaOs = Object.freeze({
   seuilPrevuTtcCentimes: null,
   naturesSoumises: new Set<string>(),
-  executionForceeSoumise: false,
+  executionForceeSoumise: true,
   rolesViseurs: new Set<RoleCabinet>(['Direction']),
 })
 
@@ -1313,6 +1395,11 @@ export interface OptionsVisa {
    * non contrôlé. Administrateurs désignés : auteurs du constat d'urgence toujours admis (Décision du 20/11/2026, partie C, F77).
    */
   mandat?: Pick<CadreMandatOs, 'pouvoirsAg' | 'administrateursIds'>
+  /**
+   * Lien avec le cabinet porté par la fiche de l'entreprise de la demande (Décision du 30/11/2026, questions produit,
+   * F80) : chaque demande le reprend ; absent, d'une autre entreprise ou sans déclaration : la réponse saisie sur l'OS vaut.
+   */
+  lienCabinetEntreprise?: LienCabinetEntreprise
 }
 
 /**
@@ -1360,16 +1447,32 @@ const motif = (code: CodeMotifVisa, message: string, fondement: string | null = 
 const motifPrevuInconnu = (): MotifVisa =>
   motif('prevu_inconnu', 'Prévu inconnu (ni prix ni devis associé) : les seuils du visa ne peuvent pas être appréciés.')
 
+/** Règles du visa (F78) : l'exécution forcée y est soumise d'office ; des règles qui l'en sortent sont refusées. */
+function verifierReglesVisa(regles: ReglesVisaOs): void {
+  const soumise: unknown = regles.executionForceeSoumise
+  if (soumise !== true)
+    throw new Error(
+      "Réglage du visa refusé : tout OS d'exécution forcée (confié à un commissaire de justice) est soumis au visa, ce n'est pas un réglage du cabinet — Décision du 30/11/2026 (questions produit, F78).",
+    )
+}
+
 function motifsDeGestion(d: Demande, regles: ReglesVisaOs): MotifVisa[] {
+  verifierReglesVisa(regles)
   const motifs: MotifVisa[] = []
   const prevu = prevuDemande(d)
   const seuil = regles.seuilPrevuTtcCentimes
   if (seuil !== null && prevu === null) motifs.push(motifPrevuInconnu())
   else if (seuil !== null && prevu !== null && prevu >= seuil)
-    motifs.push(motif('seuil_cabinet', `Prévu de ${euros(prevu)} TTC, au moins égal au seuil du cabinet (${euros(seuil)}) : règle de gestion.`))
+    motifs.push(motif('seuil_cabinet', `Prévu de ${euros(prevu)} TTC, au moins égal au seuil du cabinet (${euros(seuil)}) : règle interne du cabinet.`))
   const natures = new Set([...regles.naturesSoumises].map(normaliserTexte))
   if (natures.has(normaliserTexte(d.nature))) motifs.push(motif('nature_soumise', `Nature « ${d.nature} » soumise au visa : règle de gestion.`))
-  if (d.executionForcee && regles.executionForceeSoumise) motifs.push(motif('execution_forcee', 'Exécution forcée soumise au visa : règle de gestion.'))
+  if (d.executionForcee)
+    motifs.push(
+      motif(
+        'execution_forcee',
+        'Exécution forcée (ordre de service confié à un commissaire de justice) soumise au visa : règle de gestion — Décision du 30/11/2026 (questions produit, F78).',
+      ),
+    )
   return motifs
 }
 
@@ -1414,10 +1517,16 @@ function motifsSeuilsArt21(prevu: number | null, decisions: readonly DecisionAnn
   return motifs
 }
 
-function motifsLegaux(d: Demande, cadre: CadreVisa, decisions: readonly DecisionAnnuelle[] | undefined, urgence: boolean): MotifVisa[] {
+function motifsLegaux(
+  d: Demande,
+  cadre: CadreVisa,
+  decisions: readonly DecisionAnnuelle[] | undefined,
+  urgence: boolean,
+  fiche: LienCabinetEntreprise | undefined,
+): MotifVisa[] {
   if (d.type !== 'intervention') return []
   const motifs = motifsSeuilsArt21(prevuDemande(d), decisions)
-  if (lienEntreprise(d, cadre) === true)
+  if (lienEntreprise(d, cadre, fiche) === true)
     motifs.push(
       motif(
         'convention_liee',
@@ -1449,7 +1558,7 @@ const decisionsDesSeuils = (options: OptionsVisa): readonly DecisionAnnuelle[] |
  * conseil syndical tombe sous urgence retenue (F77 : constat d'un signataire habilité quand la liste est fournie).
  */
 export function motifsVisa(d: Demande, cadre: CadreVisa, options: OptionsMotifsVisa = {}): MotifVisa[] {
-  const legaux = motifsLegaux(d, cadre, decisionsDesSeuils(options), urgenceRetenue(cadre, options))
+  const legaux = motifsLegaux(d, cadre, decisionsDesSeuils(options), urgenceRetenue(cadre, options), options.lienCabinetEntreprise)
   const tous = [...motifsDeGestion(d, options.regles ?? REGLES_VISA_PAR_DEFAUT), ...legaux]
   return [...new Map(tous.map((m) => [m.code, m])).values()]
 }
@@ -1526,6 +1635,17 @@ export interface PieceVisee {
   empreinte: string
   /** Champs visés, pour les messages (« prévu, entreprise, objet, nature ou devis associé »). */
   champsVises: string
+  /**
+   * Personnes qui ne visent pas leur propre pièce (Décision du 30/11/2026, questions produit, F78) : son rédacteur et son
+   * signataire ; absent : aucune.
+   */
+  exclusDuVisa?: readonly ExcluDuVisa[]
+}
+
+/** Rédacteur ou signataire de la pièce, exclu de son visa (F78). */
+export interface ExcluDuVisa {
+  collaborateurId: string
+  qualite: 'rédacteur' | 'signataire'
 }
 
 /** Rôles habilités à viser (rolesViseurs des règles du visa). */
@@ -1590,6 +1710,22 @@ const VISAS_A_EMPREINTE: ReadonlySet<VisaSortie> = new Set<VisaSortie>(['Demande
 /** Visa demandé ou donné sur une pièce qui ne correspond plus à l'empreinte figée. */
 const pieceChangeeDepuisVisa = (c: CircuitVisa, piece: PieceVisee): boolean => VISAS_A_EMPREINTE.has(c.visa) && c.empreinteVisee !== piece.empreinte
 
+const DECISION_F78 = 'Décision du 30/11/2026 (questions produit, F78)'
+
+/** Rédacteur ou signataire de la pièce qu'est ce collaborateur (F78) ; undefined : ni l'un ni l'autre. */
+const excluDuVisa = (piece: PieceVisee, collaborateurId: string): ExcluDuVisa | undefined =>
+  piece.exclusDuVisa?.find((exclu) => exclu.collaborateurId.trim() === collaborateurId)
+
+/**
+ * Visa donné par une personne qui est, ou est devenue depuis, le rédacteur ou le signataire de la pièce (F78) ;
+ * undefined : visa non donné, ou donné par une autre personne.
+ */
+function viseurExclu(c: CircuitVisa, piece: PieceVisee): ExcluDuVisa | undefined {
+  if (c.visa !== 'Visa donné') return undefined
+  const don = c.historiqueVisa.findLast((e) => e.action === 'donne')
+  return don && excluDuVisa(piece, don.collaborateurId)
+}
+
 function evenementVisa(c: CircuitVisa, piece: PieceVisee, action: ActionVisa, saisie: SaisieEvenementVisa): EvenementVisa {
   verifierHorodatage('Visa', saisie.date, saisie.heure)
   const collaborateurId = saisie.collaborateurId.trim()
@@ -1603,17 +1739,34 @@ function evenementVisa(c: CircuitVisa, piece: PieceVisee, action: ActionVisa, sa
   return { date: saisie.date, heure: saisie.heure, collaborateurId, role: saisie.role, action, motif: texteOuNull(saisie.motif) }
 }
 
-function verifierViseur(c: CircuitVisa, viseur: EvenementVisa, regles: ReglesViseurs): void {
+/** Réglage des viseurs (F78) : au moins un rôle, pris parmi Direction (par défaut) et Juridique (au choix du cabinet). */
+function verifierRolesViseurs(regles: ReglesViseurs): void {
+  const admis: ReadonlySet<RoleCabinet> = new Set<RoleCabinet>(ROLES_VISEURS_ADMIS)
+  const roles = [...regles.rolesViseurs]
+  if (roles.length === 0 || roles.some((role) => !admis.has(role)))
+    throw new Error(
+      `Réglage des viseurs refusé (${roles.join(', ') || 'aucun rôle'}) : le viseur a le rôle Direction par défaut, ou Juridique au choix du cabinet — ${DECISION_F78}.`,
+    )
+}
+
+function verifierViseur(c: CircuitVisa, piece: PieceVisee, viseur: EvenementVisa, regles: ReglesViseurs): void {
+  verifierRolesViseurs(regles)
   if (!regles.rolesViseurs.has(viseur.role))
     throw new Error(`Rôle « ${viseur.role} » non habilité à viser (viseurs : ${[...regles.rolesViseurs].join(', ')}).`)
   const demande = c.historiqueVisa.findLast((e) => e.action === 'demande')
   if (demande?.collaborateurId === viseur.collaborateurId) throw new Error('Le visa est donné ou refusé par un autre collaborateur que celui qui l’a demandé.')
+  const exclu = excluDuVisa(piece, viseur.collaborateurId)
+  if (exclu)
+    throw new Error(
+      `Visa : ${viseur.collaborateurId} est le ${exclu.qualite} de la pièce ; ni le rédacteur ni le signataire ne visent leur propre pièce — ${DECISION_F78}.`,
+    )
 }
 
 /**
  * Action du visa sur une pièce de sortie (copie) : transition permise, horodatage jamais antérieur à la pièce ni au dernier
- * événement, viseur habilité et autre que le demandeur, refus motivé ; « demande » et « donne » figent l'empreinte de la
- * pièce. Le gel après la sortie (envoi de l'OS, dépôt du courrier) est contrôlé par l'appelant.
+ * événement, viseur habilité, autre que le demandeur, le rédacteur et le signataire de la pièce (F78), refus motivé ;
+ * « demande » et « donne » figent l'empreinte de la pièce. Le gel après la sortie (envoi de l'OS, dépôt du courrier) est
+ * contrôlé par l'appelant.
  */
 export function appliquerActionVisa<C extends CircuitVisa>(
   c: C,
@@ -1627,7 +1780,7 @@ export function appliquerActionVisa<C extends CircuitVisa>(
   const transition = TRANSITIONS_VISA[action]
   if (!transition.depuis.has(c.visa))
     throw new Error(`Visa « ${c.visa} » : action « ${action} » impossible (attendu : ${[...transition.depuis].join(', ')}).`)
-  if (ACTIONS_DU_VISEUR.has(action)) verifierViseur(c, evenement, regles)
+  if (ACTIONS_DU_VISEUR.has(action)) verifierViseur(c, piece, evenement, regles)
   if (action === 'refuse' && evenement.motif === null) throw new Error('Refus de visa : motif obligatoire.')
   return {
     ...c,
@@ -1640,13 +1793,14 @@ export function appliquerActionVisa<C extends CircuitVisa>(
 
 /**
  * Revue du visa d'une pièce (copie) : une sortie libre qui reçoit un motif, ou un visa demandé ou donné quand un motif
- * nouveau apparaît ou que la pièce ne correspond plus à l'empreinte figée, repasse à « Visa nécessaire » (action
- * « revu ») ; sinon seuls les motifs relevés (`codes`) sont mis à jour.
+ * nouveau apparaît ou que la pièce ne correspond plus à l'empreinte figée, ou un visa donné par une personne devenue le
+ * rédacteur ou le signataire de la pièce (F78), repasse à « Visa nécessaire » (action « revu ») ; sinon seuls les motifs
+ * relevés (`codes`) sont mis à jour.
  */
 export function revoirCircuitVisa<C extends CircuitVisa>(c: C, piece: PieceVisee, codes: C['motifsVisa'], saisie: SaisieEvenementVisa): C {
   const vises = new Set<string>(c.motifsVisa)
   const nouveau = codes.some((code) => !vises.has(code))
-  const aRevoir = c.visa === 'Sortie libre' ? codes.length > 0 : nouveau || pieceChangeeDepuisVisa(c, piece)
+  const aRevoir = c.visa === 'Sortie libre' ? codes.length > 0 : nouveau || pieceChangeeDepuisVisa(c, piece) || viseurExclu(c, piece) !== undefined
   if (aRevoir && TRANSITIONS_VISA.revu.depuis.has(c.visa)) return appliquerActionVisa(c, piece, 'revu', saisie, REGLES_VISA_PAR_DEFAUT, codes)
   return { ...c, motifsVisa: codes }
 }
@@ -1668,13 +1822,22 @@ const motifDuRefus = (c: CircuitVisa): string => {
 
 /**
  * Contrôle du visa avant la sortie de la pièce (bloquants) : visa manquant (nécessaire, demandé ou refusé), pièce changée
- * depuis le visa, ou motif nouveau (`motifs` : ceux relevés au moment du contrôle) sur une sortie libre ou un visa donné.
+ * depuis le visa, visa donné par le rédacteur ou le signataire de la pièce (F78), ou motif nouveau (`motifs` : ceux
+ * relevés au moment du contrôle) sur une sortie libre ou un visa donné.
  */
 export function anomaliesCircuitVisa(c: CircuitVisa, piece: PieceVisee, motifs: readonly { code: string; message: string }[]): AnomalieVisa[] {
   const manquant = MESSAGE_VISA_MANQUANT.get(c.visa)
   if (manquant) return [{ code: 'visa_manquant', message: `${manquant(piece)}${motifDuRefus(c)}` }]
   if (pieceChangeeDepuisVisa(c, piece))
     return [{ code: 'visa_a_revoir', message: `${majuscule(piece.designation)} a changé depuis le visa (${piece.champsVises}) : revoir le visa.` }]
+  const exclu = viseurExclu(c, piece)
+  if (exclu)
+    return [
+      {
+        code: 'visa_a_revoir',
+        message: `Visa donné par ${exclu.collaborateurId}, ${exclu.qualite} de la pièce : ni le rédacteur ni le signataire ne visent leur propre pièce (${DECISION_F78}) ; revoir le visa, puis le faire donner par une autre personne.`,
+      },
+    ]
   const vises = new Set<string>(c.motifsVisa)
   const nouveaux = motifs.filter((m) => !vises.has(m.code)).map((m) => m.message)
   if (nouveaux.length === 0) return []
@@ -1697,19 +1860,33 @@ const CHAMPS_VISES: readonly ((d: Demande) => unknown)[] = [
 /** Empreinte de la demande sur les champs visés (prévu, entreprise, objet, nature, devis associé). */
 export const empreinteDemande = (d: Demande): string => JSON.stringify(CHAMPS_VISES.map((champ) => champ(d)))
 
-/** L'ordre de service est la demande (un seul objet, tranche 14) : sa date et l'empreinte de ses champs visés. */
-const pieceOs = (d: Demande): PieceVisee => ({
+/** Rédacteur et signataire de l'OS, quand ils sont renseignés : ils ne visent pas leur propre pièce (F78). */
+function exclusDuVisaOs(s: Pick<SortieOrdreService, 'signataireId' | 'redacteurId'>): ExcluDuVisa[] {
+  const exclus: ExcluDuVisa[] = []
+  const redacteur = texteOuNull(s.redacteurId)
+  if (redacteur !== null) exclus.push({ collaborateurId: redacteur, qualite: 'rédacteur' })
+  const signataire = texteOuNull(s.signataireId)
+  if (signataire !== null) exclus.push({ collaborateurId: signataire, qualite: 'signataire' })
+  return exclus
+}
+
+/**
+ * L'ordre de service est la demande (un seul objet, tranche 14) : sa date et l'empreinte de ses champs visés ; son
+ * rédacteur et son signataire, lus sur la sortie, sont exclus du visa (F78).
+ */
+const pieceOs = (d: Demande, s: Pick<SortieOrdreService, 'signataireId' | 'redacteurId'>): PieceVisee => ({
   designation: 'la demande',
   sortie: "l'envoi",
   datee: d.demandeLe,
   empreinte: empreinteDemande(d),
   champsVises: 'prévu, entreprise, objet, nature ou devis associé',
+  exclusDuVisa: exclusDuVisaOs(s),
 })
 
 function changerVisa(s: SortieOrdreService, d: Demande, action: ActionVisa, saisie: SaisieEvenementVisa, regles: ReglesVisaOs = REGLES_VISA_PAR_DEFAUT): SortieOrdreService {
   verifierLien(d, s)
   verifierNonEnvoye(s, 'changer le visa')
-  return appliquerActionVisa(s, pieceOs(d), action, saisie, regles)
+  return appliquerActionVisa(s, pieceOs(d, s), action, saisie, regles)
 }
 
 /** Un collaborateur exige un visa sur une sortie libre. */
@@ -1718,7 +1895,7 @@ export const exigerVisa = (s: SortieOrdreService, d: Demande, saisie: SaisieEven
 /** Demande de visa (visa nécessaire, ou nouvelle demande après un refus) : l'empreinte de la demande soumise est figée. */
 export const demanderVisa = (s: SortieOrdreService, d: Demande, saisie: SaisieEvenementVisa): SortieOrdreService => changerVisa(s, d, 'demande', saisie)
 
-/** Visa donné par un viseur (rôle de rolesViseurs, autre que le demandeur) : l'empreinte de la demande visée est figée. */
+/** Visa donné par un viseur (rôle de rolesViseurs ; ni le demandeur, ni le rédacteur, ni le signataire : F78) : l'empreinte de la demande visée est figée. */
 export const donnerVisa = (s: SortieOrdreService, d: Demande, saisie: SaisieEvenementVisa, regles: ReglesVisaOs = REGLES_VISA_PAR_DEFAUT): SortieOrdreService =>
   changerVisa(s, d, 'donne', saisie, regles)
 
@@ -1735,7 +1912,7 @@ export function revoirVisa(s: SortieOrdreService, d: Demande, saisie: SaisieEven
   verifierNonEnvoye(s, 'revoir le visa')
   return revoirCircuitVisa(
     s,
-    pieceOs(d),
+    pieceOs(d, s),
     motifsVisa(d, s, options).map((m) => m.code),
     saisie,
   )
@@ -1771,6 +1948,7 @@ export type CodeAnomalieEnvoiOs =
   | CodeAnomalieVisa
   | 'lien_entreprise_perime'
   | 'lien_entreprise_non_renseigne'
+  | 'lien_entreprise_contredit_fiche'
   | 'convention_liee_non_autorisee'
   | 'avis_conseil_syndical_aj_absent'
   | 'date_decision_non_renseignee'
@@ -2340,7 +2518,7 @@ function anomaliesChronologie(d: Demande, s: SortieOrdreService, date: string): 
 
 /** Visa de l'OS avant l'envoi : le contrôle commun aux pièces de sortie (anomaliesCircuitVisa), bloquant. */
 const anomaliesVisa = (d: Demande, s: SortieOrdreService, motifs: readonly MotifVisa[]): AnomalieEnvoiOs[] =>
-  anomaliesCircuitVisa(s, pieceOs(d), motifs).map((a) => anomalie(a.code, 'bloquant', a.message))
+  anomaliesCircuitVisa(s, pieceOs(d, s), motifs).map((a) => anomalie(a.code, 'bloquant', a.message))
 
 /** Voies d'autorisation acceptées selon l'étendue des pouvoirs de l'assemblée confiés (J67, R71 ; L. 1965 art. 29-1, I). */
 function voiesAutorisationConvention(pouvoirsAg: PouvoirsAgConfies | null | undefined): string {
@@ -2395,7 +2573,11 @@ function anomaliesAutorisationSaisie(s: SortieOrdreService, reference: string, p
   ]
 }
 
-function anomaliesConvention(d: Demande, s: SortieOrdreService, codes: ReadonlySet<CodeMotifVisa>, mandat: CadreMandatOs | undefined): AnomalieEnvoiOs[] {
+/**
+ * Lien non établi pour l'entreprise de la demande, quand sa fiche ne répond pas (F80 : le reste ne change pas) : réponse
+ * saisie pour une autre entreprise (bloquant), ou lien inconnu (alerte).
+ */
+function anomaliesLienNonEtabli(d: Demande, s: SortieOrdreService): AnomalieEnvoiOs[] {
   if (lienPerime(d, s))
     return [
       anomalie(
@@ -2410,11 +2592,45 @@ function anomaliesConvention(d: Demande, s: SortieOrdreService, codes: ReadonlyS
       anomalie(
         'lien_entreprise_non_renseigne',
         'alerte',
-        "Dire si la convention est passée avec le syndic, ses préposés, son conjoint, le partenaire lié à lui par un pacte civil de solidarité, son concubin, ses parents ou alliés jusqu'au deuxième degré inclus, ou avec une entreprise dont ces personnes sont propriétaires ou détiennent une participation dans son capital, dans laquelle elles exercent des fonctions de direction ou de contrôle, ou dont elles sont salariées ou préposées ; ou, pour un syndic personne morale, avec une entreprise qui détient une participation dans son capital.",
+        "Dire si la convention est passée avec le syndic, ses préposés, son conjoint, le partenaire lié à lui par un pacte civil de solidarité, son concubin, ses parents ou alliés jusqu'au deuxième degré inclus, ou avec une entreprise dont ces personnes sont propriétaires ou détiennent une participation dans son capital, dans laquelle elles exercent des fonctions de direction ou de contrôle, ou dont elles sont salariées ou préposées ; ou, pour un syndic personne morale, avec une entreprise qui détient une participation dans son capital. Le lien se déclare sur la fiche de l'entreprise, que chaque demande reprend (Décision du 30/11/2026, questions produit, F80).",
         FONDEMENT_LIEN,
         true,
       ),
     ]
+  return []
+}
+
+/** « Lié » saisi à la main sur l'OS pour cette entreprise, alors que sa fiche déclare « aucun » lien (F80) : écart signalé. */
+function anomaliesLienContreditFiche(d: Demande, s: SortieOrdreService, fiche: LienCabinetEntreprise | undefined): AnomalieEnvoiOs[] {
+  if (lienSelonFiche(d, fiche) !== false || lienSaisiSurOs(d, s) !== true) return []
+  const lien = fiche?.lienCabinet
+  const declaration = lien ? ` (déclaré le ${fr(lien.declareLe)} par ${lien.declarePar})` : ''
+  return [
+    anomalie(
+      'lien_entreprise_contredit_fiche',
+      'alerte',
+      `La fiche de l'entreprise ${d.prestataireId} déclare « aucun » lien avec le cabinet${declaration}, mais l'ordre de service porte la réponse « convention liée » : par prudence la convention reste traitée comme liée ; corriger la fiche si le lien existe, ou effacer la réponse de l'ordre de service (modifierSortieOs) — Décision du 30/11/2026 (questions produit, F80).`,
+      FONDEMENT_LIEN,
+      true,
+    ),
+  ]
+}
+
+function anomaliesConvention(
+  d: Demande,
+  s: SortieOrdreService,
+  codes: ReadonlySet<CodeMotifVisa>,
+  mandat: CadreMandatOs | undefined,
+  fiche: LienCabinetEntreprise | undefined,
+): AnomalieEnvoiOs[] {
+  // F80 : la fiche de l'entreprise, quand elle répond, est reprise ; sinon alerte ou blocage comme avant
+  const nonEtabli = lienSelonFiche(d, fiche) === null ? anomaliesLienNonEtabli(d, s) : []
+  if (nonEtabli.length > 0) return nonEtabli
+  return [...anomaliesLienContreditFiche(d, s, fiche), ...anomaliesAutorisation(d, s, codes, mandat)]
+}
+
+/** Convention liée (motif convention_liee) : autorisation spéciale exigée, saisie pour l'entreprise de la demande. */
+function anomaliesAutorisation(d: Demande, s: SortieOrdreService, codes: ReadonlySet<CodeMotifVisa>, mandat: CadreMandatOs | undefined): AnomalieEnvoiOs[] {
   if (!codes.has('convention_liee')) return []
   const pouvoirsAg = mandat?.pouvoirsAg
   const autorisation = autorisationConvention(d, s)
@@ -2993,7 +3209,7 @@ function anomaliesCadreLegal(d: Demande, s: SortieOrdreService, motifs: readonly
   const codes = new Set(motifs.map((m) => m.code))
   return [
     ...anomaliesSeuilsAdministrateur(contexte),
-    ...anomaliesConvention(d, s, codes, contexte.mandat),
+    ...anomaliesConvention(d, s, codes, contexte.mandat, contexte.lienCabinetEntreprise),
     ...anomaliesConseilSyndical(s, codes, contexte.date, decisionsDesSeuils(contexte)),
     ...anomaliesFondement(d, s, contexte),
   ]

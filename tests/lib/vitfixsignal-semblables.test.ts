@@ -7,13 +7,15 @@
 //   - sélection : parties communes, statuts ouverts, 60 jours au plus, au plus 5, du plus récent au plus ancien ;
 //   - numéro du bâtiment : « Bât n°2 » = « Bâtiment 2 » = « 2 » (marqueurs « n », « no », « num », « numéro »
 //     écartés devant des chiffres dont ils sont séparés), mais « Bâtiment N » reste « n » et « N2 » reste « n2 » ;
-//   - fiche publique : numéro, type, zone, date, statut, rien d'autre (type et zone pris dans la liste fixe) ; la
-//     date est le jour civil de Paris (AAAA-MM-JJ), jamais l'heure du dépôt (minimisation, RGPD art. 5.1.c).
+//   - fiche publique : numéro, type, zone, jour, heure, statut, rien d'autre (type et zone pris dans la liste fixe) ;
+//     jour (AAAA-MM-JJ) et heure (HH:MM) sont ceux de Paris, décision du 07/12/2026 (jusque-là : jour seul) ;
+//   - « quand » d'une fiche : « le 3 décembre 2026 à 14 h 10 » (FR), « em 3 de dezembro de 2026 às 14h10 » (PT).
 
 import { describe, it, expect } from 'vitest'
+import { TEXTES_SIGNALEMENT_QR } from '@/lib/vitfixsignal/textes'
 import {
-  DELAI_SEMBLABLES_JOURS, SEMBLABLES_MAX, STATUTS_OUVERTS_QR, cleZoneQr, dateLimiteSemblablesQr, normaliserBatimentQr,
-  selectionnerSemblablesQr, semblablePublicQr, typePublicQr, variantesZoneQr, zonePubliqueQr, type LigneSemblableQr,
+  DELAI_SEMBLABLES_JOURS, SEMBLABLES_MAX, STATUTS_OUVERTS_QR, cleZoneQr, dateLimiteSemblablesQr, heureParisQr, normaliserBatimentQr,
+  quandSemblableQr, selectionnerSemblablesQr, semblablePublicQr, typePublicQr, variantesZoneQr, zonePubliqueQr, type LigneSemblableQr,
 } from '@/lib/vitfixsignal/semblables'
 
 const MAINTENANT = new Date('2026-11-06T12:00:00.000Z')
@@ -94,6 +96,13 @@ describe('zones', () => {
     expect(typePublicQr('Appelez Marie au 06 12 34 56 78', 'fr')).toBe('Autre')
     expect(typePublicQr('texte libre', 'pt')).toBe('Outro')
   })
+
+  it('type retiré de la liste le 09/12/2026 (« Sinistre (dégât des eaux, incendie) ») : montré dans la langue de la page, pas « Autre »', () => {
+    expect(typePublicQr('Sinistre (dégât des eaux, incendie)', 'fr')).toBe('Sinistre (dégât des eaux, incendie)')
+    expect(typePublicQr('Sinistre (dégât des eaux, incendie)', 'pt')).toBe('Sinistro (inundação, incêndio)')
+    expect(typePublicQr('Sinistro (inundação, incêndio)', 'fr')).toBe('Sinistre (dégât des eaux, incendie)')
+    expect(typePublicQr('Dégât des eaux (fuite, inondation)', 'pt')).toBe('Danos por água (fuga, inundação)')
+  })
 })
 
 describe('sélection des signalements semblables', () => {
@@ -133,10 +142,10 @@ describe('sélection des signalements semblables', () => {
 })
 
 describe('fiche publique', () => {
-  it('exactement numéro, type, zone, date et statut ; type et zone de la liste fixe, dans la langue de la page', () => {
+  it('exactement numéro, type, zone, jour, heure et statut ; type et zone de la liste fixe, dans la langue de la page', () => {
     const fiche = semblablePublicQr(ligne({ type_intervention: 'Ascenseur', zone_signalee: 'Escalier', statut: 'acceptee' }), 'pt')
-    expect(fiche).toEqual({ numero: '1A2B3C4D', typeIntervention: 'Elevador', zone: 'Escadas', creeLe: '2026-11-05', statut: 'acceptee' })
-    expect(Object.keys(fiche).sort((a, b) => a.localeCompare(b))).toEqual(['creeLe', 'numero', 'statut', 'typeIntervention', 'zone'])
+    expect(fiche).toEqual({ numero: '1A2B3C4D', typeIntervention: 'Elevador', zone: 'Escadas', creeLe: '2026-11-05', heure: '11:00', statut: 'acceptee' })
+    expect(Object.keys(fiche).sort((a, b) => a.localeCompare(b))).toEqual(['creeLe', 'heure', 'numero', 'statut', 'typeIntervention', 'zone'])
   })
 
   it('texte libre en base (type ou zone hors liste) : jamais rendu', () => {
@@ -157,8 +166,54 @@ describe('fiche publique', () => {
     expect(fiche.creeLe).toMatch(/^\d{4}-\d{2}-\d{2}$/)
   })
 
-  it('date absente ou illisible : vide, jamais la valeur brute', () => {
-    expect(semblablePublicQr(ligne({ created_at: null }), 'fr').creeLe).toBe('')
-    expect(semblablePublicQr(ligne({ created_at: 'pas une date' }), 'fr').creeLe).toBe('')
+  it('date absente ou illisible : jour et heure vides, jamais la valeur brute', () => {
+    for (const created_at of [null, 'pas une date']) {
+      const fiche = semblablePublicQr(ligne({ created_at }), 'fr')
+      expect(fiche.creeLe).toBe('')
+      expect(fiche.heure).toBe('')
+    }
+  })
+})
+
+describe('heure de Paris', () => {
+  it.each([
+    ['heure d’hiver (UTC+1)', '2026-11-04T14:05:00.000Z', '15:05'],
+    ['heure d’été (UTC+2)', '2026-07-01T12:00:00.000Z', '14:00'],
+    ['minuit à Paris, pas « 24:00 »', '2026-11-05T23:00:00.000Z', '00:00'],
+    ['horodatage PostgREST à la microseconde', '2026-11-05T13:32:07.123456+00:00', '14:32'],
+  ])('%s', (_cas, horodatage, attendu) => {
+    expect(heureParisQr(horodatage)).toBe(attendu)
+  })
+
+  it.each([[null], [''], ['pas une date']])('valeur nulle ou illisible (%s) : vide', (valeur) => {
+    expect(heureParisQr(valeur)).toBe('')
+  })
+
+  it('jour et heure de la fiche viennent du même instant (décision du 07/12/2026)', () => {
+    const fiche = semblablePublicQr(ligne({ created_at: '2026-11-05T23:30:00.000Z' }), 'fr')
+    expect([fiche.creeLe, fiche.heure]).toEqual(['2026-11-06', '00:30'])
+  })
+})
+
+describe('quand un signalement a été fait', () => {
+  const FR = TEXTES_SIGNALEMENT_QR.fr
+  const PT = TEXTES_SIGNALEMENT_QR.pt
+
+  it('français : jour et heure « 14 h 10 »', () => {
+    expect(quandSemblableQr({ creeLe: '2026-12-03', heure: '14:10' }, 'fr', FR)).toBe('le 3 décembre 2026 à 14\u00a0h\u00a010')
+  })
+
+  it('français : « 09:05 » devient « 9 h 05 », insécables autour du « h »', () => {
+    expect(quandSemblableQr({ creeLe: '2026-12-03', heure: '09:05' }, 'fr', FR)).toBe('le 3 décembre 2026 à 9\u00a0h\u00a005')
+  })
+
+  it('portugais : jour et heure « 14h10 »', () => {
+    expect(quandSemblableQr({ creeLe: '2026-12-03', heure: '14:10' }, 'pt', PT)).toBe('em 3 de dezembro de 2026 às 14h10')
+    expect(quandSemblableQr({ creeLe: '2026-12-03', heure: '09:05' }, 'pt', PT)).toBe('em 3 de dezembro de 2026 às 9h05')
+  })
+
+  it.each([[''], ['25:00'], ['9:5'], ['14:10:00']])('heure absente ou mal formée (« %s ») : le jour seul', (heure) => {
+    expect(quandSemblableQr({ creeLe: '2026-12-03', heure }, 'fr', FR)).toBe('le 3 décembre 2026')
+    expect(quandSemblableQr({ creeLe: '2026-12-03', heure }, 'pt', PT)).toBe('em 3 de dezembro de 2026')
   })
 })

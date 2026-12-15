@@ -880,6 +880,8 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
         <div
           onMouseDown={onArtisanMouseDown}
           onTouchStart={onArtisanTouchStart}
+          // Repère du nouveau design du tableau de bord pro (design-nouveau.css) : ombre portée, sans anneau jaune.
+          data-fixy-bulle=""
           className="fixed z-50 bg-white hover:bg-amber-50 rounded-full shadow-lg hover:shadow-xl transition-shadow flex items-center justify-center cursor-grab active:cursor-grabbing select-none border-2 border-[#FFC107]"
           style={{ left: btnPos.x, top: btnPos.y, width: ARTISAN_BTN_SIZE, height: ARTISAN_BTN_SIZE, touchAction: 'none' }}
           title={locale === 'pt' ? 'Fixy, o seu assistente' : 'Fixy — votre assistant'}
@@ -902,7 +904,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
           onKeyDown={(e) => { if (e.key === 'Escape') setIsOpen(false) }}
           className="bg-white rounded-2xl shadow-2xl flex flex-col border border-gray-200 overflow-hidden max-w-[calc(100vw-2rem)]" style={getArtisanChatStyle()}>
           {/* Header */}
-          <div className="bg-gradient-to-r from-[#FFC107] to-[#FFD54F] px-4 py-3 flex items-center justify-between flex-shrink-0">
+          <div className="bg-gradient-to-r from-[color:var(--tv-primary-fill,#FFC107)] to-[color:var(--tv-primary-fill,#FFD54F)] px-4 py-3 flex items-center justify-between flex-shrink-0">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 bg-white rounded-full flex items-center justify-center shadow-sm">
                 <FixyAvatar size={32} src={avatarFixy} />
@@ -936,7 +938,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
                   <div
                     className={`px-3.5 py-2.5 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap ${
                       msg.role === 'user'
-                        ? 'bg-[#FFC107] text-gray-900 rounded-br-md'
+                        ? 'bg-[color:var(--tv-primary-fill,#FFC107)] text-gray-900 rounded-br-md'
                         : 'bg-white text-gray-800 shadow-sm border border-gray-100 rounded-bl-md'
                     }`}
                   >
@@ -1012,7 +1014,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
                   <FixyAvatar size={28} src={avatarFixy} />
                 </div>
                 <div className="bg-white px-4 py-3 rounded-2xl rounded-bl-md shadow-sm border border-gray-100 flex items-center gap-2">
-                  <Loader2 className="w-4 h-4 animate-spin text-[#FFC107]" />
+                  <Loader2 className="w-4 h-4 animate-spin text-[color:var(--tv-primary-border,#FFC107)]" />
                   <span className="text-sm text-gray-500">{locale === 'pt' ? 'Fixy a pensar...' : 'Fixy réfléchit...'}</span>
                 </div>
               </div>
@@ -1028,7 +1030,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
                 <button
                   key={qa.label}
                   onClick={() => processMessage(qa.prompt)}
-                  className="flex-1 py-2 px-2 bg-gray-50 hover:bg-amber-50 hover:border-[#FFC107] border border-gray-200 rounded-lg text-xs font-medium text-gray-700 transition flex items-center justify-center gap-1.5"
+                  className="flex-1 py-2 px-2 bg-gray-50 hover:bg-amber-50 hover:border-[color:var(--tv-primary-border,#FFC107)] border border-gray-200 rounded-lg text-xs font-medium text-gray-700 transition flex items-center justify-center gap-1.5"
                 >
                   <span>{qa.icon}</span>
                   {qa.label}
@@ -1065,7 +1067,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
                 className={`flex-1 px-3.5 py-2.5 border-2 rounded-xl focus:outline-none transition text-sm ${
                   isRecording
                     ? 'border-red-300 bg-red-50 text-red-700'
-                    : 'border-gray-200 focus:border-[#FFC107]'
+                    : 'border-gray-200 focus:border-[color:var(--tv-primary,#FFC107)]'
                 }`}
                 disabled={processing || isRecording}
               />
@@ -1119,7 +1121,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
               <button
                 type="submit"
                 disabled={processing || !input.trim() || isRecording}
-                className="p-2.5 bg-[#FFC107] hover:bg-[#FFD54F] text-gray-900 rounded-xl transition disabled:opacity-40 flex-shrink-0"
+                className="p-2.5 bg-[color:var(--tv-primary-fill,#FFC107)] hover:bg-[color:var(--tv-primary-fill-hover,#FFD54F)] text-gray-900 rounded-xl transition disabled:opacity-40 flex-shrink-0"
               >
                 <Send className="w-4 h-4" />
               </button>

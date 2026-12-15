@@ -12,6 +12,12 @@
 // liste de concelhos ou de villages (keyword stuffing), et les pages concelho ne s'ouvrent toujours que sur chantier
 // réel documenté, désormais dans toutes les villes de la grille de ces distritos (Braga, Aveiro, Ovar, Águeda comprises).
 //
+// Concelho de Ponte de Lima (distrito de Viana do Castelo) ajouté le 06/12/2026 à la demande du propriétaire (« tout ce
+// qu'on fait sur Porto », trois services, capoto neuf, mêmes prix) : un concelho hors des `distritos` (champ `concelhos`),
+// jamais le distrito de Viana do Castelo entier, qui n'a pas été confirmé. Titre, H1 et résumé des trois pages inchangés
+// (pages indexées, longueurs bornées) ; la zone complète est dite dans la pastille, l'introduction, « Onde trabalhamos »,
+// et le JSON-LD `areaServed`. Les pages de Ponte de Lima (ville et grille) lient ces pages « em Ponte de Lima ».
+//
 // Règle 0.2 : aucun prix, délai, chantier ni avis dans ces textes. Les prestations citées sont celles que
 // le propriétaire a confirmées le 20/10/2026 (lavagem e tratamento antimusgo, hidrofugação, pintura de
 // telhas, caleiras e algerozes ; travaux faits par l'équipe VITFIX ; telhados de fibrocimento non traités), puis le
@@ -39,8 +45,9 @@
 // (docs/seo/journal-pt.md, 23/10/2026). Ordre des étapes des deux méthodes et méthode des juntas validés par le
 // propriétaire le 23/10/2026 (« Oui, c'est ça »).
 
-import { DATA_LIGACOES_DISTRITO, DATA_LIGACOES_FACHADAS_TV, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
+import { DATA_LIGACOES_DISTRITO, DATA_LIGACOES_FACHADAS_TV, DATA_PONTE_DE_LIMA, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
 import { CITIES, type CityData } from '@/lib/data/seo-pages-data'
+import { dosDistritos, emConcelho, enumerar, nomeDistrito, nosDistritos } from '@/lib/seo/pt-meta'
 import { dataIsoValida, notasConcelhoDetalhadas, revisaoConcelhoPara, todosChantiersPara, type Chantier } from '@/lib/seo/pt-provas-locais'
 
 export interface PassoServico {
@@ -76,6 +83,13 @@ export interface ServicoDistrito {
    * nomment en toutes lettres (test : même zone partout).
    */
   distritos: readonly string[]
+  /**
+   * Concelhos servis hors des `distritos` (slugs de CITIES, ex. Ponte de Lima, distrito de Viana do Castelo) : ils comptent
+   * comme les distritos pour les liens, les chantiers, les pages concelho possibles et `areaServed`, mais seulement eux, pas
+   * leur distrito. Le titre, le H1 et le résumé ne les nomment pas (pages indexées, longueurs bornées) : la pastille,
+   * l'introduction et « Onde trabalhamos » disent la zone complète.
+   */
+  concelhos: readonly string[]
   /** Titre sans marque (le template `%s | VITFIX` l'ajoute) et h1. */
   titulo: string
   /**
@@ -130,6 +144,13 @@ export interface ServicoDistrito {
    */
   dataModificacaoLigacoes?: string
   /**
+   * Dernière modification de la zone dite sur la seule page de district (introduction, pastille, conditions par zone,
+   * « Onde trabalhamos », `areaServed`), quand elle est postérieure à `dataModificacao` : concelho de Ponte de Lima ajouté le
+   * 06/12/2026 (DATA_PONTE_DE_LIMA). Comme `dataModificacaoLigacoes`, elle n'entre que dans le lastmod de la page de district :
+   * le gabarit des pages concelho ne montre ni l'introduction ni cette zone.
+   */
+  dataModificacaoZona?: string
+  /**
    * Dernière modification des liens vers cette page ou de leur texte (titre, titre sans la zone ou résumé de la page,
    * phrase de zone) sur les pages qui les affichent : hubs des metiersLigados, pages ville des `distritos`, /pt/servicos/,
    * plan du site. C'est leur lastmod, la plus récente si elles lient plusieurs pages de district.
@@ -137,7 +158,8 @@ export interface ServicoDistrito {
   dataLigacoes: string
   /**
    * Jour où les liens vers cette page sont apparus sur les pages de la grille des metiersLigados, par distrito (clé : valeur
-   * de `CityData.distrito`, une par entrée de `distritos`) : leur lastmod. Leur ancre ne reprend que le nom du service et le
+   * de `CityData.distrito`, une par entrée de `distritos`) ou par concelho (clé : slug, une par entrée de `concelhos`) : leur
+   * lastmod. Leur ancre ne reprend que le nom du service et le
    * distrito de la page qui lie (« Limpeza de telhados no distrito de Braga »), d'où une date par distrito : un changement de
    * titre ou de zone ne les modifie pas.
    */
@@ -148,10 +170,17 @@ export interface ServicoDistrito {
 export const DISTRITOS_EQUIPA: readonly string[] = ['Porto', 'Braga', 'Aveiro']
 
 /**
- * Liens des pages de la grille vers une page de district : dans le distrito do Porto depuis `desdePorto` (jour de la
- * publication de la page), dans les distritos de Braga et de Aveiro depuis l'extension de la zone (DATA_ZONA_DISTRITOS).
+ * Concelhos de l'équipe hors de ces distritos (slugs de CITIES) : Ponte de Lima, demandé par le propriétaire le 06/12/2026
+ * (« tout ce qu'on fait sur Porto »). Le distrito de Viana do Castelo n'est pas couvert en entier.
  */
-const ligacoesGrelha = (desdePorto: string): Readonly<Record<string, string>> => ({ Porto: desdePorto, Braga: DATA_ZONA_DISTRITOS, Aveiro: DATA_ZONA_DISTRITOS })
+export const CONCELHOS_EQUIPA: readonly string[] = ['ponte-de-lima']
+
+/**
+ * Liens des pages de la grille vers une page de district : dans le distrito do Porto depuis `desdePorto` (jour de la
+ * publication de la page), dans les distritos de Braga et de Aveiro depuis l'extension de la zone (DATA_ZONA_DISTRITOS),
+ * à Ponte de Lima (clé : slug du concelho) depuis la création de ses pages (DATA_PONTE_DE_LIMA).
+ */
+const ligacoesGrelha = (desdePorto: string): Readonly<Record<string, string>> => ({ Porto: desdePorto, Braga: DATA_ZONA_DISTRITOS, Aveiro: DATA_ZONA_DISTRITOS, 'ponte-de-lima': DATA_PONTE_DE_LIMA })
 
 export const LIMPEZA_DE_TELHADOS: ServicoDistrito = {
   slug: 'limpeza-de-telhados',
@@ -159,6 +188,7 @@ export const LIMPEZA_DE_TELHADOS: ServicoDistrito = {
   tipoServico: 'Limpeza de telhados e caleiras',
   icon: '🏠',
   distritos: DISTRITOS_EQUIPA,
+  concelhos: CONCELHOS_EQUIPA,
   // Titre gardé (requêtes de l'autocomplétion Google du 28/10/2026 : « limpeza de telhados e caleiras porto », « limpeza de
   // telhados braga », « limpeza de telhados aveiro ») ; H1 et résumé avec « lavagem » et « impermeabilização » (« lavagem de
   // telhados aveiro », « lavagem de telhados braga », « lavagem de telhados preço m2 »), sans perdre « limpeza de telhados » ;
@@ -168,7 +198,7 @@ export const LIMPEZA_DE_TELHADOS: ServicoDistrito = {
   h1: 'Limpeza de telhados e caleiras: lavagem e impermeabilização nos distritos do Porto, Braga e Aveiro',
   resumo: 'Limpeza de telhados e caleiras: lavagem, impermeabilização e pintura de telhas nos distritos do Porto, Braga e Aveiro.',
   intro:
-    'A equipa VITFIX limpa telhados e caleiras em todos os concelhos destes três distritos, a partir de Marco de Canaveses: lavagem do telhado com tratamento contra o musgo e os líquenes, impermeabilização das telhas (hidrofugação), pintura de telhas e limpeza de caleiras e algerozes. Não limpamos telhados de fibrocimento (lusalite). O orçamento é grátis e sem compromisso.',
+    'A equipa VITFIX limpa telhados e caleiras em todos os concelhos destes três distritos e no concelho de Ponte de Lima, a partir de Marco de Canaveses: lavagem do telhado com tratamento contra o musgo e os líquenes, impermeabilização das telhas (hidrofugação), pintura de telhas e limpeza de caleiras e algerozes. Não limpamos telhados de fibrocimento (lusalite). O orçamento é grátis e sem compromisso.',
   titulos: {
     preco: 'Quanto custa a limpeza de um telhado',
     metodo: 'Como fazemos a limpeza de um telhado',
@@ -250,7 +280,9 @@ export const LIMPEZA_DE_TELHADOS: ServicoDistrito = {
   //   com TN < 0 °C ; Porto / Pedras Rubras (545, 67,7 m),
   //   https://www.ipma.pt/opencms/bin/file.data/climate-normal/cn_91-20_PORTO_PEDRAS_RUBRAS.pdf : 1146,9 mm, 105,4 dias,
   //   1,4 dias ; Braga / Merelim (622, 68,4 m), https://www.ipma.pt/bin/file.data/climate-normal/cn_91-20_BRAGA_MERELIM.pdf :
-  //   1387,3 mm, 113,5 dias, 24,3 dias. « Dias de geada » = TN < 0 °C (légende des fiches). Normales calculées sur des séries
+  //   1387,3 mm, 113,5 dias, 24,3 dias ; ajout du 06/12/2026 (zone étendue au concelho de Ponte de Lima) : Ponte de Lima /
+  //   Escola Agrícola (615, 40 m), https://www.ipma.pt/bin/file.data/climate-normal/cn_91-20_PONTE_DE_LIMA_ESCOLA_AGRARIA.pdf :
+  //   1592,5 mm, 117,0 dias, 15,5 dias. « Dias de geada » = TN < 0 °C (légende des fiches). Normales calculées sur des séries
   //   hybrides (données observées complétées par le modèle WRF ; Braga / Merelim : données depuis 1999) : le texte dit « a
   //   normal 1991-2020 do IPMA dá », jamais « a estação regista ».
   // - APA, Plano Nacional da Água (2002), vol. 1, cap. II, 1.2.1.1,
@@ -277,7 +309,7 @@ export const LIMPEZA_DE_TELHADOS: ServicoDistrito = {
   condicoesLocais: {
     titulo: 'O que muda no telhado de uma zona para outra',
     intro:
-      'Os três distritos não têm o mesmo clima, e isso vê-se nas telhas e nas caleiras. Os valores das estações do IPMA são médias anuais das normais climatológicas 1991-2020; os dias de geada são os dias com temperatura mínima abaixo de 0 °C.',
+      'As zonas onde trabalhamos não têm o mesmo clima, e isso vê-se nas telhas e nas caleiras. Os valores das estações do IPMA são médias anuais das normais climatológicas 1991-2020; os dias de geada são os dias com temperatura mínima abaixo de 0 °C.',
     zonas: [
       {
         titulo: 'Junto ao mar e à Ria de Aveiro',
@@ -287,7 +319,7 @@ export const LIMPEZA_DE_TELHADOS: ServicoDistrito = {
       {
         titulo: 'No interior: mais geada e mais chuva',
         texto:
-          'À medida que nos afastamos da costa, a geada passa a contar: a normal 1991-2020 do IPMA para Braga (Merelim) dá 24,3 dias de geada e 1387,3 mm de chuva por ano, contra 0,3 dias e 975,5 mm em Aveiro. Uma telha que passa o inverno encharcada sofre com o gelo e o degelo, e é por isso que as telhas cerâmicas têm uma classe europeia de resistência ao gelo (Regulamento Delegado (UE) 2017/1475). Antes do inverno, troque as telhas partidas ou fissuradas: a lavagem e o hidrofugante não as reparam.',
+          'À medida que nos afastamos da costa, a geada passa a contar: a normal 1991-2020 do IPMA para Braga (Merelim) dá 24,3 dias de geada e 1387,3 mm de chuva por ano, contra 0,3 dias e 975,5 mm em Aveiro; no vale do Lima, a de Ponte de Lima (Escola Agrícola) dá 15,5 dias de geada e 1592,5 mm. Uma telha que passa o inverno encharcada sofre com o gelo e o degelo, e é por isso que as telhas cerâmicas têm uma classe europeia de resistência ao gelo (Regulamento Delegado (UE) 2017/1475). Antes do inverno, troque as telhas partidas ou fissuradas: a lavagem e o hidrofugante não as reparam.',
       },
       {
         titulo: 'Na serra e entre árvores',
@@ -377,6 +409,8 @@ export const LIMPEZA_DE_TELHADOS: ServicoDistrito = {
   // Contenu : DATA_PAGINAS_DISTRITO (22/10/2026) jusqu'à l'extension de la zone aux distritos de Braga et de Aveiro ; H1,
   // résumé et `condicoesLocais` changés le même jour, dans le même lot (voir DATA_ZONA_DISTRITOS).
   dataModificacao: DATA_ZONA_DISTRITOS,
+  // Zone étendue au concelho de Ponte de Lima : introduction, pastille, conditions par zone, « Onde trabalhamos », areaServed.
+  dataModificacaoZona: DATA_PONTE_DE_LIMA,
   // Cartes vers renovação de fachadas et trabalhos verticais, ajoutées le jour des liens vers ces deux pages.
   dataModificacaoLigacoes: DATA_LIGACOES_FACHADAS_TV,
   // Titre et résumé repris par les hubs, les pages ville, /pt/servicos/ et le plan du site : changés avec la zone.
@@ -393,12 +427,13 @@ export const RENOVACAO_DE_FACHADAS: ServicoDistrito = {
   tipoServico: 'Reparação, impermeabilização e pintura de fachadas',
   icon: '🏢',
   distritos: DISTRITOS_EQUIPA,
+  concelhos: CONCELHOS_EQUIPA,
   titulo: 'Reparação e pintura de fachadas: Porto, Braga e Aveiro',
   tituloSemZona: 'Reparação e pintura de fachadas',
   h1: 'Renovação de fachadas de prédios e moradias nos distritos do Porto, Braga e Aveiro',
   resumo: 'Reparação, impermeabilização e pintura de fachadas de prédios e moradias nos distritos do Porto, Braga e Aveiro.',
   intro:
-    'A equipa VITFIX repara, impermeabiliza, lava e pinta fachadas de prédios e de moradias em todos os concelhos destes três distritos: fissuras, reboco solto, betão das varandas, infiltrações e capoto já aplicado. Para chegar à parede, montamos andaime ou trabalhamos em acesso por corda, com técnicos que têm certificação IRATA. O orçamento é gratuito e não o obriga a nada.',
+    'A equipa VITFIX repara, impermeabiliza, lava e pinta fachadas de prédios e de moradias em todos os concelhos destes três distritos e no concelho de Ponte de Lima: fissuras, reboco solto, betão das varandas, infiltrações e capoto já aplicado. Para chegar à parede, montamos andaime ou trabalhamos em acesso por corda, com técnicos que têm certificação IRATA. O orçamento é gratuito e não o obriga a nada.',
   titulos: {
     preco: 'Quanto custa renovar uma fachada',
     metodo: 'Como trabalhamos numa fachada',
@@ -591,6 +626,8 @@ export const RENOVACAO_DE_FACHADAS: ServicoDistrito = {
   mensagemWhatsapp: 'Olá! Queria pedir um orçamento para renovar uma fachada.',
   // Contenu : DATA_PAGINAS_FACHADAS_TV (23/10/2026) jusqu'à l'extension de la zone ; liens : voir LIMPEZA_DE_TELHADOS.
   dataModificacao: DATA_ZONA_DISTRITOS,
+  // Zone étendue au concelho de Ponte de Lima (voir LIMPEZA_DE_TELHADOS).
+  dataModificacaoZona: DATA_PONTE_DE_LIMA,
   dataLigacoes: DATA_ZONA_DISTRITOS,
   dataLigacoesGrelha: ligacoesGrelha(DATA_LIGACOES_FACHADAS_TV),
 }
@@ -605,13 +642,14 @@ export const TRABALHOS_VERTICAIS: ServicoDistrito = {
   tipoServico: 'Reparação, pintura e limpeza em altura',
   icon: '🧗',
   distritos: DISTRITOS_EQUIPA,
+  concelhos: CONCELHOS_EQUIPA,
   titulo: 'Trabalhos verticais e em altura: Porto, Braga e Aveiro',
   tituloSemZona: 'Trabalhos verticais e em altura',
   h1: 'Trabalhos verticais e em altura nos distritos do Porto, Braga e Aveiro',
   // « juntas de dilatação » (fait confirmé le 23/10/2026), pas « juntas » seul, plus large ; 151 caractères avec le numéro.
   resumo: 'Corda (IRATA) ou andaime: pintura em altura, juntas de dilatação e fissuras nos distritos do Porto, Braga e Aveiro.',
   intro:
-    'A equipa VITFIX faz trabalhos em altura em prédios e moradias: pintura em altura, selagem de juntas de dilatação, reparação de fissuras, reboco e betão de varandas, tratamento de infiltrações e limpeza de caleiras fora do alcance de uma escada. Saímos de Marco de Canaveses para todos os concelhos destes três distritos. Para chegar aos pontos altos, trabalhamos na corda, com técnicos certificados IRATA, ou montamos andaime, conforme o edifício e o que há a fazer.',
+    'A equipa VITFIX faz trabalhos em altura em prédios e moradias: pintura em altura, selagem de juntas de dilatação, reparação de fissuras, reboco e betão de varandas, tratamento de infiltrações e limpeza de caleiras fora do alcance de uma escada. Saímos de Marco de Canaveses para todos os concelhos destes três distritos e para o concelho de Ponte de Lima. Para chegar aos pontos altos, trabalhamos na corda, com técnicos certificados IRATA, ou montamos andaime, conforme o edifício e o que há a fazer.',
   titulos: {
     preco: 'Quanto custa um trabalho em altura',
     metodo: 'Como preparamos e fazemos o trabalho',
@@ -749,6 +787,8 @@ export const TRABALHOS_VERTICAIS: ServicoDistrito = {
   mensagemWhatsapp: 'Olá! Gostaria de um orçamento para um trabalho em altura.',
   // Contenu : DATA_PAGINAS_FACHADAS_TV (23/10/2026) jusqu'à l'extension de la zone ; liens : voir LIMPEZA_DE_TELHADOS.
   dataModificacao: DATA_ZONA_DISTRITOS,
+  // Zone étendue au concelho de Ponte de Lima (voir LIMPEZA_DE_TELHADOS).
+  dataModificacaoZona: DATA_PONTE_DE_LIMA,
   dataLigacoes: DATA_ZONA_DISTRITOS,
   dataLigacoesGrelha: ligacoesGrelha(DATA_LIGACOES_FACHADAS_TV),
 }
@@ -756,20 +796,68 @@ export const TRABALHOS_VERTICAIS: ServicoDistrito = {
 /** Pages de district publiées (ordre des liens et du sitemap). */
 export const SERVICOS_DISTRITO: ServicoDistrito[] = [LIMPEZA_DE_TELHADOS, RENOVACAO_DE_FACHADAS, TRABALHOS_VERTICAIS]
 
-/** La page de district couvre-t-elle ce distrito (valeur de `CityData.distrito`) ? */
+/** La page de district couvre-t-elle ce distrito entier (valeur de `CityData.distrito`) ? */
 export const cobreDistrito = (servico: ServicoDistrito, distrito: string) => servico.distritos.includes(distrito)
 
-/** Pages de district à lier depuis les pages d'un métier de la grille (distrito couvert par la page) et son hub. */
-export function servicosDistritoLigados(metier: string, distrito?: string): ServicoDistrito[] {
-  return SERVICOS_DISTRITO.filter((s) => s.metiersLigados.includes(metier) && (!distrito || cobreDistrito(s, distrito)))
+/** Lieu d'une page : un distrito (valeur de `CityData.distrito`) ou une ville de la grille (son distrito et son slug). */
+export type LocalServico = string | Pick<CityData, 'slug' | 'distrito'>
+
+/** La page de district couvre-t-elle ce lieu : son distrito, ou la ville elle-même quand elle est dans `concelhos` ? */
+export function cobreLocal(servico: ServicoDistrito, local: LocalServico): boolean {
+  if (typeof local === 'string') return cobreDistrito(servico, local)
+  return cobreDistrito(servico, local.distrito) || servico.concelhos.includes(local.slug)
+}
+
+/** Pages de district à lier depuis les pages d'un métier de la grille (lieu couvert par la page) et son hub. */
+export function servicosDistritoLigados(metier: string, local?: LocalServico): ServicoDistrito[] {
+  return SERVICOS_DISTRITO.filter((s) => s.metiersLigados.includes(metier) && (!local || cobreLocal(s, local)))
 }
 
 /**
  * Pages de district qu'une page métier x ville lie en plus de celles de son métier (CityData.serviceCityOverrides[métier]
- * .servicosDistrito, ex. poda-arvores-agueda → limpeza de telhados), dans un distrito qu'elles couvrent.
+ * .servicosDistrito, ex. poda-arvores-agueda → limpeza de telhados), dans un lieu qu'elles couvrent.
  */
-export function servicosDistritoRelacionados(slugs: readonly string[] | undefined, distrito: string): ServicoDistrito[] {
-  return SERVICOS_DISTRITO.filter((s) => Boolean(slugs?.includes(s.slug)) && cobreDistrito(s, distrito))
+export function servicosDistritoRelacionados(slugs: readonly string[] | undefined, local: LocalServico): ServicoDistrito[] {
+  return SERVICOS_DISTRITO.filter((s) => Boolean(slugs?.includes(s.slug)) && cobreLocal(s, local))
+}
+
+const nomeConcelho = (slug: string) => CITIES.find((c) => c.slug === slug)?.name ?? slug
+
+/** « e no concelho de Ponte de Lima » après la zone des distritos ; vide sans concelho hors distritos. */
+function eConcelhos(servico: Pick<ServicoDistrito, 'concelhos'>): string {
+  const nomes = servico.concelhos.map(nomeConcelho)
+  if (!nomes.length) return ''
+  return ` e ${nomes.length > 1 ? 'nos concelhos' : 'no concelho'} de ${enumerar(nomes)}`
+}
+
+/** « nos distritos do Porto, Braga e Aveiro e no concelho de Ponte de Lima » : la zone complète d'une page de district. */
+export const nosZonaServico = (servico: Pick<ServicoDistrito, 'distritos' | 'concelhos'>) => `${nosDistritos(servico.distritos)}${eConcelhos(servico)}`
+
+/** « dos distritos do Porto, Braga e Aveiro e no concelho de Ponte de Lima » (« todos os concelhos dos distritos… »). */
+export const dosZonaServico = (servico: Pick<ServicoDistrito, 'distritos' | 'concelhos'>) => `${dosDistritos(servico.distritos)}${eConcelhos(servico)}`
+
+/** Pastille : « Porto, Braga, Aveiro e Ponte de Lima », ou « Distrito do Porto » pour un seul distrito sans concelho. */
+export function rotuloZonaServico(servico: Pick<ServicoDistrito, 'distritos' | 'concelhos'>): string {
+  const nomes = [...servico.distritos, ...servico.concelhos.map(nomeConcelho)]
+  return nomes.length > 1 ? enumerar(nomes) : `Distrito ${nomeDistrito(servico.distritos[0] ?? '')}`
+}
+
+/**
+ * Lieu dit dans l'ancre d'un lien vers la page de district depuis une page de cette ville : « no distrito do Porto » quand
+ * la page couvre le distrito entier, sinon le concelho lui-même (« em Ponte de Lima »).
+ */
+export function lugarServicoNaCidade(servico: ServicoDistrito, city: Pick<CityData, 'name' | 'distrito'>): string {
+  return cobreDistrito(servico, city.distrito) ? `no distrito ${nomeDistrito(city.distrito)}` : emConcelho(city.name)
+}
+
+/**
+ * Résumé affiché sous la carte d'une page ville : le résumé de la page (zone des distritos), ou, dans un concelho couvert hors
+ * de ces distritos, le même résumé avec la zone complète (« … nos distritos do Porto, Braga e Aveiro e no concelho de Ponte
+ * de Lima. »), pour que la carte ne semble pas exclure la ville. Les pages ville des distritos gardent le résumé tel quel.
+ */
+export function resumoNaCidade(servico: ServicoDistrito, city: Pick<CityData, 'distrito'>): string {
+  if (cobreDistrito(servico, city.distrito)) return servico.resumo
+  return servico.resumo.replace(`${nosDistritos(servico.distritos)}.`, `${nosZonaServico(servico)}.`)
 }
 
 /** Date des liens d'une page qui lie ces pages de district (hub, page ville, page statique) : la plus récente de leurs `dataLigacoes`. */
@@ -777,9 +865,13 @@ export function dataLigacoesServicos(servicos: ServicoDistrito[]): string {
   return maisRecente(servicos.map((s) => s.dataLigacoes))
 }
 
-/** Date des liens d'une page de la grille de ce distrito vers ces pages de district : la plus récente de leurs `dataLigacoesGrelha`. */
-export function dataLigacoesGrelha(servicos: ServicoDistrito[], distrito: string): string {
-  return maisRecente(servicos.map((s) => s.dataLigacoesGrelha[distrito] ?? ''))
+/**
+ * Date des liens d'une page de la grille de ce lieu vers ces pages de district : la plus récente de leurs `dataLigacoesGrelha`
+ * (clé du concelho s'il en a une, sinon celle de son distrito).
+ */
+export function dataLigacoesGrelha(servicos: ServicoDistrito[], local: LocalServico): string {
+  const chaves = typeof local === 'string' ? [local] : [local.slug, local.distrito]
+  return maisRecente(servicos.map((s) => chaves.map((k) => s.dataLigacoesGrelha[k]).find(Boolean) ?? ''))
 }
 
 // ── Pages concelho d'un service de district (/pt/servicos/{servico}-{concelho}/) ──
@@ -824,7 +916,8 @@ export interface PaginaConcelhoDistrito {
   dataAbertura: string
   /**
    * lastmod de la page concelho : textes du service (sans `dataModificacaoLigacoes` : le gabarit concelho n'affiche pas les
-   * cartes de liens de la page de district), relecture, chantiers et notes du concelho.
+   * cartes de liens de la page de district ; sans `dataModificacaoZona`, antérieure à l'ouverture de toute page concelho :
+   * lib/seo/pt-datas.ts, DATA_PONTE_DE_LIMA), relecture, chantiers et notes du concelho.
    */
   dataModificacao: string
 }
@@ -836,7 +929,7 @@ function maisRecente(datas: string[]): string {
 /** Pages concelho ouvertes, pour toutes les pages de district. */
 export function paginasConcelhoDistrito(): PaginaConcelhoDistrito[] {
   return SERVICOS_DISTRITO.flatMap((servico) =>
-    CITIES.filter((city) => cobreDistrito(servico, city.distrito)).flatMap((city) => {
+    CITIES.filter((city) => cobreLocal(servico, city)).flatMap((city) => {
       const revisto = revisaoConcelhoPara(servico.slug, city.slug)
       const chantiers = chantiersDocumentados(servico, city.slug)
       if (!revisto || !concelhoDocumentado(servico, city.slug, chantiers)) return []
@@ -869,7 +962,7 @@ export function urlServicoDistrito(servico: ServicoDistrito, cidade?: string): s
  * villes), du plus récent au plus ancien.
  */
 export function chantiersExibidosDistrito(servico: ServicoDistrito): Chantier[] {
-  const todos = CITIES.filter((city) => cobreDistrito(servico, city.distrito))
+  const todos = CITIES.filter((city) => cobreLocal(servico, city))
     .flatMap((city) => chantiersDocumentados(servico, city.slug))
     .sort((a, b) => b.mes.localeCompare(a.mes))
   const exibidos = todos.slice(0, 6)
@@ -880,10 +973,10 @@ export function chantiersExibidosDistrito(servico: ServicoDistrito): Chantier[] 
 }
 
 /**
- * lastmod de la page de district : ses textes, ses cartes de liens, le dernier chantier affiché ou la dernière page concelho
- * ouverte, la plus récente de ces dates.
+ * lastmod de la page de district : ses textes, ses cartes de liens, sa zone, le dernier chantier affiché ou la dernière page
+ * concelho ouverte, la plus récente de ces dates.
  */
 export function dataModificacaoDistrito(servico: ServicoDistrito): string {
   const abertas = paginasConcelhoDistrito().filter((p) => p.servico.slug === servico.slug).map((p) => p.dataAbertura)
-  return maisRecente([servico.dataModificacao, servico.dataModificacaoLigacoes ?? '', ...chantiersExibidosDistrito(servico).map(dataChantier), ...abertas])
+  return maisRecente([servico.dataModificacao, servico.dataModificacaoLigacoes ?? '', servico.dataModificacaoZona ?? '', ...chantiersExibidosDistrito(servico).map(dataChantier), ...abertas])
 }

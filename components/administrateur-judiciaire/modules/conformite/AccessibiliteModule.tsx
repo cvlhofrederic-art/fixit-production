@@ -89,15 +89,15 @@ export function AccessibiliteModule() {
                   },
                   {
                     k: 'Étanchéité toiture',
-                    v: '18 400 €',
+                    v: '18\u00A0400 €',
                   },
                   {
                     k: 'Ravalement',
-                    v: '95 000 €',
+                    v: '95\u00A0000 €',
                   },
                   {
                     k: 'Total estimé',
-                    v: '185 000 €',
+                    v: '185\u00A0000 €',
                   },
                 ],
               })

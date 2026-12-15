@@ -76,6 +76,7 @@ export function CalculateurMajorite({ voixTotales = 10000, membresTotaux = 0, so
             }))
           }
           aria-label={libelle}
+          className="vfx-champ-comme-liste"
           style={{
             maxWidth: 140,
           }}

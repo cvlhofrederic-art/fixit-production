@@ -24,6 +24,9 @@
 // la liste des cabinets (compteur) et son annonce reste dans la vue, au-dessus d'une erreur de chargement éventuelle.
 // Relecture en échec, fenêtre des bureaux ouverte : la vue passe à l'erreur, la fenêtre est fermée (sinon « Réessayer »
 // la rouvrirait sans demande) et le focus va à « Réessayer » (le bouton « Bureaux (n) » qui l'a ouverte n'est plus affiché).
+// Constat dégât des eaux (décision du 07/12/2026, BROUILLON soumis pour accord) : « Constat dégât des eaux » sur chaque
+// cabinet ouvre son réglage (ReglageConstatDdeCabinetQr : proposition inactive par défaut, adresse du cabinet, accords).
+// Comme les réglages de diffusion, sa fenêtre affiche ce que le serveur rend : la liste des cabinets n'est pas relue.
 
 import { useCallback, useEffect, useId, useState } from 'react'
 import { remplir } from '@/lib/coproprietaire/textes'
@@ -34,6 +37,8 @@ import { messageEchecQr } from '@/components/vitfixsignal/messageEchecQr'
 import ReglagesDiffusionCabinetQr from '@/components/vitfixsignal/ReglagesDiffusionCabinetQr'
 import LogoCabinetQr from '@/components/vitfixsignal/LogoCabinetQr'
 import BureauxCabinetQr from '@/components/vitfixsignal/BureauxCabinetQr'
+import ReglageConstatDdeCabinetQr from '@/components/vitfixsignal/constat-dde/ReglageConstatDdeCabinetQr'
+import { TEXTES_CONSTAT_DDE } from '@/lib/vitfixsignal/constat-dde/textes'
 import { TEXTES_ECRAN_DIFFUSION_QR as TD } from '@/lib/vitfixsignal/affichage-ecran-diffusion'
 import { creerCabinetQr, modifierCabinetQr, rattacherCoproprietesQr, type CodeErreurQr } from '@/lib/vitfixsignal/api'
 import { TEXTES_GESTION_QR as G, analyserDomainesQr, apercuCheminCabinetQr, nbBureauxCabinetQr } from '@/lib/vitfixsignal/affichage-gestion'
@@ -61,7 +66,7 @@ export interface PropsCabinetsQr {
 
 type Fenetre =
   | { type: 'creation' } | { type: 'modification'; cabinet: CabinetQr } | { type: 'diffusion'; cabinet: CabinetQr }
-  | { type: 'logo'; cabinet: CabinetQr } | { type: 'bureaux'; cabinet: CabinetQr } | null
+  | { type: 'logo'; cabinet: CabinetQr } | { type: 'bureaux'; cabinet: CabinetQr } | { type: 'constat'; cabinet: CabinetQr } | null
 
 export default function CabinetsQr({ cabinets, erreur, coproprietes, onModifie, onReessayer, onJournal }: Readonly<PropsCabinetsQr>) {
   const [fenetre, setFenetre] = useState<Fenetre>(null)
@@ -127,6 +132,7 @@ export default function CabinetsQr({ cabinets, erreur, coproprietes, onModifie, 
                   <Bouton variante="secondaire" petit onClick={() => ouvrir({ type: 'bureaux', cabinet: c })}>
                     {remplir(G.bureaux.fenetre.bouton, { n: nbBureauxCabinetQr(c) })}
                   </Bouton>
+                  <Bouton variante="secondaire" petit onClick={() => ouvrir({ type: 'constat', cabinet: c })}>{TEXTES_CONSTAT_DDE.reglage.bouton}</Bouton>
                 </>
               )}
             >
@@ -155,6 +161,11 @@ export default function CabinetsQr({ cabinets, erreur, coproprietes, onModifie, 
       {fenetre?.type === 'diffusion' && (
         <Modale titre={remplir(TD.reglages.titre, { cabinet: fenetre.cabinet.nom })} onFermer={fermer} labelFermer={G.fermer}>
           <ReglagesDiffusionCabinetQr key={fenetre.cabinet.id} cabinet={fenetre.cabinet} onFermer={fermer} />
+        </Modale>
+      )}
+      {fenetre?.type === 'constat' && (
+        <Modale titre={remplir(TEXTES_CONSTAT_DDE.reglage.titre, { cabinet: fenetre.cabinet.nom })} onFermer={fermer} labelFermer={G.fermer}>
+          <ReglageConstatDdeCabinetQr key={fenetre.cabinet.id} cabinet={fenetre.cabinet} onFermer={fermer} />
         </Modale>
       )}
       {fenetre?.type === 'logo' && (

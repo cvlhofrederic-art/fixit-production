@@ -3,6 +3,8 @@ import 'fake-indexeddb/auto'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TresorerieModule } from '@/components/administrateur-judiciaire/modules/finances/TresorerieModule'
+import { SELECTEUR_FOCUSABLES } from '@/components/administrateur-judiciaire/ui/clavier'
+import { retirerLeFocusDesBoutonsGrises } from './focus-bouton-grise'
 import { ToastContext, ToastProvider, type ToastApi } from '@/components/administrateur-judiciaire/ui/toast'
 import { cloturerCompteBancaire, enregistrerCompteBancaire, type SaisieCompteBancaire } from '@/lib/administrateur-judiciaire/db/comptes-bancaires'
 import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-store'
@@ -91,6 +93,31 @@ const titresAlertes = () => Array.from(panneauComptes().querySelectorAll('.alert
 const dialogue = () => within(screen.getByRole('dialog'))
 const dernierToast = () => pushCourant.mock.calls.at(-1)?.[0]
 const euros = (montant: number) => formatEurosCentimes(montant)
+
+/**
+ * Phrase ajoutée au bandeau des soldes d'ouverture illisibles, juste après le conseil des comptes actifs (réponses du
+ * référent métier du 07/12/2026, #958 · c2 B) : texte de la simulation, espaces insécables dans les guillemets ; « les
+ * retire » quand plusieurs comptes actifs en portent un.
+ */
+const RETRAIT_PAR_ENREGISTRER = (pronom: 'le' | 'les') =>
+  `« Enregistrer » dans « Modifier » ${pronom} retire si « Solde d’ouverture » et « au » restent vides.`
+
+/** Ouvre « Nouvel arrêté » sur un compte au solde d'ouverture daté (relevé importé) et saisit la date de l'arrêté. */
+async function ouvrirNouvelArrete(ouvertureAu: string, arreteAu: string) {
+  const { id } = await ajouter({ soldeOuverture: { montant: '1000', au: ouvertureAu } })
+  await importerReleveSurCompte('C2', id, RELEVE)
+  await rendre()
+  fireEvent.click(within(panneauRapprochement()).getByRole('button', { name: /Nouvel arrêté/ }))
+  fireEvent.change(dialogue().getByLabelText('Date de l’arrêté'), { target: { value: arreteAu } })
+}
+
+/** Le formulaire montre le solde compta à la date de l'arrêté et dit d'où il part (solde d'ouverture + lignes importées). */
+function verifierSoldeEtPhraseOuverture(soldeComptaAffiche: string, ouvertureFr: string) {
+  expect(screen.getByRole('dialog').textContent).toContain(soldeComptaAffiche)
+  expect(screen.getByRole('dialog').textContent).toContain(
+    `Solde d’ouverture du ${ouvertureFr} et lignes de relevé importées sur ce compte datées après ce jour, jusqu’à la date de l’arrêté`,
+  )
+}
 
 /** Clique et attend le toast qui confirme ou refuse l'écriture, puis la relecture. */
 async function cliquerEtAttendre(bouton: HTMLElement) {
@@ -286,10 +313,11 @@ describe('Solde d’ouverture : solde du compte et avertissements', () => {
     await ajDb.banques.update(id, { soldeOuvertureCentimes: 100_000 })
     await rendre()
     expect(titresAlertes()).toContain('1 solde d’ouverture de la base non pris en compte')
-    expect(panneauComptes().textContent).toContain(
-      'Compte principal : sans date ou mal formé, il n’entre ni dans le solde du compte ni dans ses arrêtés. À saisir de nouveau (« Modifier »), ou à reprendre dans la base locale.',
-    )
     const bandeau = Array.from(panneauComptes().querySelectorAll('.alert')).find((alerte) => alerte.textContent?.includes('non pris en compte'))
+    // Texte entier : la phrase de #958 · c2 B suit le conseil, et finit le bandeau.
+    expect(bandeau?.querySelector('p')?.textContent).toBe(
+      `Compte principal : sans date ou mal formé, il n’entre ni dans le solde du compte ni dans ses arrêtés. À saisir de nouveau (« Modifier »), ou à reprendre dans la base locale. ${RETRAIT_PAR_ENREGISTRER('le')}`,
+    )
     expect(bandeau).toHaveClass('rust')
     // Hors du solde, comme avant : lignes importées seulement, sans ligne « dont ouverture ».
     expect(lignesComptes()[0].textContent).toContain(euros(428.5))
@@ -309,7 +337,7 @@ describe('Solde d’ouverture : solde du compte et avertissements', () => {
     await rendre()
     expect(titresAlertes()).toContain('2 soldes d’ouverture de la base non pris en compte')
     expect(panneauComptes().textContent).toContain(
-      'Compte principal, Fonds de travaux : sans date ou mal formés, ils n’entrent ni dans le solde de ces comptes ni dans leurs arrêtés. À saisir de nouveau (« Modifier »), ou à reprendre dans la base locale.',
+      `Compte principal, Fonds de travaux : sans date ou mal formés, ils n’entrent ni dans le solde de ces comptes ni dans leurs arrêtés. À saisir de nouveau (« Modifier »), ou à reprendre dans la base locale. ${RETRAIT_PAR_ENREGISTRER('les')}`,
     )
   })
 
@@ -329,14 +357,16 @@ describe('Solde d’ouverture : solde du compte et avertissements', () => {
       'Fonds de travaux : sans date ou mal formé, il n’entre ni dans le solde du compte ni dans ses arrêtés. Compte clôturé : à reprendre dans la base locale.',
     )
     expect(panneauComptes().textContent).not.toContain(CONSEIL_ACTIF)
+    expect(panneauComptes().textContent).not.toContain('Enregistrer » dans')
 
-    // Un compte actif et un compte clôturé : « Modifier » pour le premier, la base locale seule pour le second, nommé.
+    // Un compte actif et un compte clôturé : « Modifier » pour le premier, la base locale seule pour le second, nommé. La
+    // phrase de #958 · c2 B vient juste après le conseil des comptes actifs, avant celle des comptes clôturés.
     cleanup()
     await ajDb.banques.update(id, { soldeOuvertureAu: '2026-05-01' })
     await rendre()
     expect(titresAlertes()).toContain('2 soldes d’ouverture de la base non pris en compte')
     expect(panneauComptes().textContent).toContain(
-      `Compte principal, Fonds de travaux : sans date ou mal formés, ils n’entrent ni dans le solde de ces comptes ni dans leurs arrêtés. ${CONSEIL_ACTIF} Compte clôturé (Fonds de travaux) : à reprendre dans la base locale.`,
+      `Compte principal, Fonds de travaux : sans date ou mal formés, ils n’entrent ni dans le solde de ces comptes ni dans leurs arrêtés. ${CONSEIL_ACTIF} ${RETRAIT_PAR_ENREGISTRER('le')} Compte clôturé (Fonds de travaux) : à reprendre dans la base locale.`,
     )
 
     // Deux comptes clôturés : plus aucun « Modifier » à conseiller.
@@ -347,6 +377,46 @@ describe('Solde d’ouverture : solde du compte et avertissements', () => {
       'Compte principal, Fonds de travaux : sans date ou mal formés, ils n’entrent ni dans le solde de ces comptes ni dans leurs arrêtés. Comptes clôturés : à reprendre dans la base locale.',
     )
     expect(panneauComptes().textContent).not.toContain(CONSEIL_ACTIF)
+    expect(panneauComptes().textContent).not.toContain('Enregistrer » dans')
+  })
+
+  it('solde d’ouverture illisible : « Modifier » enregistré avec les deux champs vides le retire, et le bandeau disparaît (décision du 28/11/2026, #848 · 9, choix B)', async () => {
+    const { id } = await ajouter()
+    await importerReleveSurCompte('C2', id, RELEVE)
+    await ajDb.banques.update(id, { soldeOuvertureCentimes: 100_000 })
+    await rendre()
+    expect(titresAlertes()).toContain('1 solde d’ouverture de la base non pris en compte')
+    ouvrirModifier()
+    expect(dialogue().getByLabelText('Solde d’ouverture')).toHaveValue('')
+    expect(dialogue().getByLabelText('au')).toHaveValue('')
+    await enregistrer()
+    expect(dernierToast()).toMatchObject({ kind: 'success', title: 'Compte modifié' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(await ajDb.banques.get(id)).toMatchObject({ soldeOuvertureCentimes: null, soldeOuvertureAu: null })
+    expect(titresAlertes().filter((titre) => titre.includes('non pris en compte'))).toEqual([])
+    // Solde du compte inchangé : le solde d'ouverture illisible n'y entrait pas.
+    expect(lignesComptes()[0].textContent).toContain(euros(428.5))
+  })
+
+  it('solde d’ouverture illisible et arrêté illisible sur le compte : « Modifier » change le libellé et retire le solde illisible, sans refus (retour de relecture)', async () => {
+    const { id } = await ajouter()
+    await ajDb.banques.update(id, { soldeOuvertureCentimes: 100_000 })
+    await ajDb.rapprochements.add({
+      id: 'arrete-externe',
+      createdAt: '2026-11-01T08:00:00.000Z',
+      updatedAt: '2026-11-01T08:00:00.000Z',
+      createdBy: null,
+      updatedBy: null,
+      bancaireId: id,
+      statut: 'Clôturé',
+    })
+    await rendre()
+    ouvrirModifier()
+    fireEvent.change(dialogue().getByLabelText('Libellé'), { target: { value: 'Compte de gestion' } })
+    await enregistrer()
+    expect(dernierToast()).toMatchObject({ kind: 'success', title: 'Compte modifié' })
+    expect(await ajDb.banques.get(id)).toMatchObject({ libelle: 'Compte de gestion', soldeOuvertureCentimes: null, soldeOuvertureAu: null })
+    expect(titresAlertes().filter((titre) => titre.includes('non pris en compte'))).toEqual([])
   })
 
   it('aucun solde d’ouverture illisible : aucun bandeau', async () => {
@@ -403,15 +473,8 @@ describe('Solde d’ouverture : solde du compte et avertissements', () => {
 
 describe('Solde d’ouverture : rapprochement', () => {
   it('« Nouvel arrêté » : le solde compta montré reprend le solde d’ouverture, et le formulaire le dit', async () => {
-    const { id } = await ajouter({ soldeOuverture: { montant: '1000', au: '2026-05-01' } })
-    await importerReleveSurCompte('C2', id, RELEVE)
-    await rendre()
-    fireEvent.click(within(panneauRapprochement()).getByRole('button', { name: /Nouvel arrêté/ }))
-    fireEvent.change(dialogue().getByLabelText('Date de l’arrêté'), { target: { value: '2026-05-31' } })
-    expect(screen.getByRole('dialog').textContent).toContain('Solde compta du compte au 31/05/2026 : 1 329,50 €')
-    expect(screen.getByRole('dialog').textContent).toContain(
-      'Solde d’ouverture du 01/05/2026 et lignes de relevé importées sur ce compte datées après ce jour, jusqu’à la date de l’arrêté',
-    )
+    await ouvrirNouvelArrete('2026-05-01', '2026-05-31')
+    verifierSoldeEtPhraseOuverture('Solde compta du compte au 31/05/2026 : 1 329,50 €', '01/05/2026')
   })
 
   it('« Nouvel arrêté » daté avant le solde d’ouverture : « Solde compta : solde inconnu avant le JJ/MM/AAAA » à la place du montant, calendrier borné à ce jour', async () => {
@@ -482,16 +545,9 @@ describe('Solde d’ouverture : rapprochement', () => {
   })
 
   it('« Nouvel arrêté » daté du jour même du solde d’ouverture : il y entre tel quel, les lignes de ce jour y sont déjà, et le formulaire le dit', async () => {
-    const { id } = await ajouter({ soldeOuverture: { montant: '1000', au: '2026-05-10' } })
-    await importerReleveSurCompte('C2', id, RELEVE)
-    await rendre()
-    fireEvent.click(within(panneauRapprochement()).getByRole('button', { name: /Nouvel arrêté/ }))
-    fireEvent.change(dialogue().getByLabelText('Date de l’arrêté'), { target: { value: '2026-05-10' } })
+    await ouvrirNouvelArrete('2026-05-10', '2026-05-10')
     // 1 000,00 à la fin du 10/05 : le virement de ce jour y est déjà.
-    expect(screen.getByRole('dialog').textContent).toContain('Solde compta du compte au 10/05/2026 : 1 000,00 €')
-    expect(screen.getByRole('dialog').textContent).toContain(
-      'Solde d’ouverture du 10/05/2026 et lignes de relevé importées sur ce compte datées après ce jour, jusqu’à la date de l’arrêté',
-    )
+    verifierSoldeEtPhraseOuverture('Solde compta du compte au 10/05/2026 : 1 000,00 €', '10/05/2026')
     expect(screen.getByRole('dialog').textContent).not.toContain('sous-compte 512')
     // La veille : solde inconnu (réponse du 01/12/2026, point 6), plus de montant, ni de phrase (q858b-03 A).
     fireEvent.change(dialogue().getByLabelText('Date de l’arrêté'), { target: { value: '2026-05-09' } })
@@ -721,6 +777,90 @@ describe('Solde d’ouverture : rapprochement', () => {
         expect(titres()).toEqual([`Enregistrement impossible : Fonds de travaux · ${fin('2606')}`])
         fireEvent.click(within(refusAffiches()[0]).getByRole('button', { name: 'Fermer' }))
         expect(refusAffiches()).toEqual([])
+      })
+
+      it('fenêtre du compte ouverte, refus affiché : Tab atteint le × du refus puis revient dans la fenêtre ; Échap ferme la fenêtre, le refus reste (décision du 03/12/2026, point #934 · c4 (5))', async () => {
+        await deuxArretesClotures()
+        await rendreApplication()
+        fireEvent.click(screen.getByRole('button', { name: 'Modifier Compte principal' }))
+        saisirOuverture('1329,50', '2026-05-01')
+        await cliquerEnregistrer()
+        await waitFor(() => expect(titres()).toEqual([TITRE_REFUS]))
+        const elementsDeLaFenetre = Array.from(screen.getByRole('dialog').querySelectorAll<HTMLElement>(SELECTEUR_FOCUSABLES))
+        const [premier, dernier] = [elementsDeLaFenetre[0], elementsDeLaFenetre.at(-1) as HTMLElement]
+        const croix = within(refusAffiches()[0]).getByRole('button', { name: 'Fermer' })
+        dernier.focus()
+        expect(fireEvent.keyDown(dernier, { key: 'Tab' })).toBe(false)
+        expect(document.activeElement).toBe(croix)
+        expect(fireEvent.keyDown(croix, { key: 'Tab' })).toBe(false)
+        expect(document.activeElement).toBe(premier)
+        expect(fireEvent.keyDown(premier, { key: 'Tab', shiftKey: true })).toBe(false)
+        expect(document.activeElement).toBe(croix)
+        expect(fireEvent.keyDown(croix, { key: 'Tab', shiftKey: true })).toBe(false)
+        expect(document.activeElement).toBe(dernier)
+        croix.focus()
+        fireEvent.keyDown(croix, { key: 'Escape' })
+        await patienter()
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(titres()).toEqual([TITRE_REFUS])
+      })
+
+      it('fenêtre du compte, « Enregistrer » grisé pendant l’enregistrement puis refus : le focus reste sur « Enregistrer », Tab va au × du refus ; × activé : le focus revient sur « Enregistrer » (réponses du référent métier du 07/12/2026, #957 · c1 A et c3 B)', async () => {
+        const chrome = retirerLeFocusDesBoutonsGrises()
+        try {
+          await deuxArretesClotures()
+          await rendreApplication()
+          fireEvent.click(screen.getByRole('button', { name: 'Modifier Compte principal' }))
+          saisirOuverture('1329,50', '2026-05-01')
+          const bouton = dialogue().getByRole('button', { name: 'Enregistrer' })
+          bouton.focus()
+          await cliquerEnregistrer()
+          await waitFor(() => expect(titres()).toEqual([TITRE_REFUS]))
+          await patienter()
+          // Le bouton s'est bien grisé avec le focus (Chrome le lui retire) ; il le retrouve après le refus.
+          expect(chrome.retraits()).toBeGreaterThan(0)
+          expect(bouton).toBeEnabled()
+          expect(document.activeElement).toBe(bouton)
+          const croix = within(refusAffiches()[0]).getByRole('button', { name: 'Fermer' })
+          expect(fireEvent.keyDown(bouton, { key: 'Tab' })).toBe(false)
+          expect(document.activeElement).toBe(croix)
+          fireEvent.click(croix)
+          await patienter()
+          expect(refusAffiches()).toEqual([])
+          expect(document.activeElement).toBe(bouton)
+        } finally {
+          chrome.arreter()
+        }
+      })
+
+      it('autre fenêtre relevée, « Nouvel arrêté » : « Enregistrer » grisé pendant l’écriture, puis « Ouverture refusée » par la base : le focus reste sur « Enregistrer », Tab va au × du refus (réponses du référent métier du 07/12/2026, #957 · c1 A)', async () => {
+        const chrome = retirerLeFocusDesBoutonsGrises()
+        try {
+          const { id } = await ajouter({ soldeOuverture: { montant: '1000', au: '2026-05-01' } })
+          await importerReleveSurCompte('C2', id, RELEVE)
+          await rendreApplication()
+          fireEvent.click(within(panneauRapprochement()).getByRole('button', { name: /Nouvel arrêté/ }))
+          // Date avant le solde d'ouverture : la saisie passe le contrôle de l'écran, l'écriture dans la base la refuse.
+          fireEvent.change(dialogue().getByLabelText('Date de l’arrêté'), { target: { value: '2026-04-30' } })
+          fireEvent.change(dialogue().getByLabelText('Solde banque'), { target: { value: '0' } })
+          const bouton = dialogue().getByRole('button', { name: 'Enregistrer' })
+          bouton.focus()
+          await cliquerEnregistrer()
+          const refusOuverture = () =>
+            Array.from(document.querySelectorAll<HTMLElement>('.vfx-toast')).filter(
+              (toast) => toast.querySelector('.vfx-toast__title')?.textContent === 'Ouverture refusée',
+            )
+          await waitFor(() => expect(refusOuverture()).toHaveLength(1))
+          await patienter()
+          expect(screen.getByRole('dialog')).toBeInTheDocument()
+          expect(chrome.retraits()).toBeGreaterThan(0)
+          expect(bouton).toBeEnabled()
+          expect(document.activeElement).toBe(bouton)
+          expect(fireEvent.keyDown(bouton, { key: 'Tab' })).toBe(false)
+          expect(document.activeElement).toBe(within(refusOuverture()[0]).getByRole('button', { name: 'Fermer' }))
+        } finally {
+          chrome.arreter()
+        }
       })
 
       describe('fermé au clic suivant sur « Enregistrer », dans la fenêtre d’un compte (décision du 03/12/2026, point #934 · c3 A)', () => {

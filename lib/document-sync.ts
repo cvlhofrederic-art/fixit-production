@@ -77,6 +77,7 @@ function classifyStatus(status: number): SyncErrorKind {
 export async function syncDocumentToSupabase(
   doc: Record<string, unknown>,
   artisanId: string,
+  options: { creationSeulement?: boolean } = {},
 ): Promise<SyncResult> {
   const docType: 'devis' | 'facture' = doc.docType === 'facture' ? 'facture' : 'devis'
   // Identité : id UUID stable (brouillon / nouveau modèle) OU numero (legacy
@@ -93,7 +94,8 @@ export async function syncDocumentToSupabase(
     return { ok: false, status: 401, body: 'no active session', kind: 'no-session' }
   }
 
-  const payload = { docType, artisanId, doc }
+  // `creationSeulement` : renvoi d'un document resté dans le navigateur, jamais réécrit s'il est déjà enregistré.
+  const payload = options.creationSeulement ? { docType, artisanId, doc, creationSeulement: true } : { docType, artisanId, doc }
 
   // Tentative 1
   let res: { status: number; text: string }
@@ -188,6 +190,20 @@ function shouldToast(kind: SyncErrorKind): boolean {
   return true
 }
 
+/**
+ * Texte d'un refus du serveur pour l'utilisateur : le champ `error` de la réponse JSON (par exemple la facture
+ * introuvable d'un avoir), sinon le début du corps brut, comme avant.
+ */
+export function messageDuRefus(body: string): string {
+  let erreur: unknown
+  try {
+    erreur = (JSON.parse(body) as { error?: unknown } | null)?.error
+  } catch {
+    return body.slice(0, 120)
+  }
+  return typeof erreur === 'string' && erreur.trim() ? erreur.slice(0, 200) : body.slice(0, 120)
+}
+
 function toastForKind(kind: SyncErrorKind, status: number, body: string): void {
   // Le toast.action permet à l'utilisateur de réagir directement (reconnexion).
   switch (kind) {
@@ -225,7 +241,7 @@ function toastForKind(kind: SyncErrorKind, status: number, body: string): void {
       return
     case 'validation':
       toast.error('Document invalide — sync refusée', {
-        description: body.slice(0, 120) || 'Vérifie les champs obligatoires.',
+        description: messageDuRefus(body) || 'Vérifie les champs obligatoires.',
       })
       return
     case 'network':
@@ -443,4 +459,86 @@ export async function importLocalStorageDocsToSupabase(artisanId: string): Promi
     }
   }
   return count
+}
+
+/**
+ * Avoirs émis restés dans ce navigateur et absents de la base. Jusqu'au 09/12/2026, le serveur ne recevait pas le lien
+ * d'un avoir vers sa facture et la base refusait tout avoir de montant négatif sans ce lien : chaque avoir BTP échouait
+ * (erreur 500) et ne vivait que dans le navigateur, alors que le message d'échec promettait un réessai au prochain
+ * login, qui n'existait pas. Le serveur retrouve désormais la facture par son numéro ; le tableau de bord d'une société
+ * BTP (seule à émettre des avoirs, par « → Avoir ») rattrape ces avoirs avec `renvoyerAvoirsHorsBase`.
+ *
+ * Lu dans `fixit_documents_<artisanId>` AVANT la fusion avec la base, qui réécrit ce cache (la base y l'emporte à
+ * identité égale). Retenus : avoirs émis, non annulés, dont le numéro manque dans la liste lue, un par numéro. Une liste
+ * lue incomplète (table en erreur, plafond de lignes) ne fait rien réécrire : le renvoi est en « création seulement ».
+ */
+export function avoirsEmisHorsBase(
+  artisanId: string,
+  documentsBase: Array<Record<string, unknown>>,
+): Array<Record<string, unknown>> {
+  if (typeof localStorage === 'undefined' || !artisanId) return []
+  let locaux: unknown
+  try {
+    locaux = JSON.parse(localStorage.getItem(`fixit_documents_${artisanId}`) || '[]')
+  } catch (err) {
+    console.warn('[document-sync] avoirs du navigateur illisibles : aucun renvoi', err)
+    return []
+  }
+  if (!Array.isArray(locaux)) return []
+  const numerosEnBase = new Set(
+    documentsBase.map((d) => d.docNumber).filter((n): n is string => typeof n === 'string' && n !== ''),
+  )
+  const dejaPris = new Set<string>()
+  const avoirs: Array<Record<string, unknown>> = []
+  for (const doc of locaux.filter(estAvoirEmis)) {
+    const numero = doc.docNumber
+    if (numerosEnBase.has(numero) || dejaPris.has(numero)) continue
+    dejaPris.add(numero)
+    avoirs.push(doc)
+  }
+  return avoirs
+}
+
+/** Avoir émis (numéro légal, statut émis), non annulé. */
+function estAvoirEmis(element: unknown): element is Record<string, unknown> & { docNumber: string } {
+  if (!element || typeof element !== 'object') return false
+  const doc = element as Record<string, unknown>
+  return doc.docType === 'facture' && doc.factureSubType === 'avoir'
+    && typeof doc.docNumber === 'string' && doc.docNumber !== ''
+    && isEmittedDoc(doc) && !/annul|cancel/i.test(String(doc.status))
+}
+
+/**
+ * Renvoie au serveur les avoirs relevés par `avoirsEmisHorsBase`, en « création seulement » (un document déjà
+ * enregistré n'est jamais réécrit), sous la fiche de la société (`ficheId`). Un refus ne gêne pas l'utilisateur
+ * (l'avoir reste dans son navigateur, comme avant) : il est signalé à Sentry, et le renvoi se refait au chargement
+ * suivant. Renvoie le nombre d'avoirs acceptés par le serveur.
+ */
+export async function renvoyerAvoirsHorsBase(
+  avoirs: Array<Record<string, unknown>>,
+  ficheId: string,
+  envoyer: (doc: Record<string, unknown>, ficheId: string) => Promise<SyncResult> =
+    (doc, fiche) => syncDocumentToSupabase(doc, fiche, { creationSeulement: true }),
+): Promise<number> {
+  let acceptes = 0
+  for (const doc of avoirs) {
+    let resultat: SyncResult
+    try {
+      resultat = await envoyer(doc, ficheId)
+    } catch (err) {
+      // Session illisible (verrou d'authentification abandonné, réseau) : avoir suivant ; nouvel essai au chargement suivant.
+      Sentry.captureException(err, { tags: { feature: 'devis-sync', stage: 'renvoi-avoirs' }, extra: { numero: doc.docNumber } })
+      continue
+    }
+    if (resultat.ok) {
+      acceptes++
+      continue
+    }
+    Sentry.captureMessage(`devis-sync avoir hors base non renvoyé : ${resultat.kind} ${resultat.status}`, {
+      level: 'warning',
+      tags: { feature: 'devis-sync', stage: 'renvoi-avoirs', sync_kind: resultat.kind },
+      extra: { numero: doc.docNumber, body: resultat.body.slice(0, 300) },
+    })
+  }
+  return acceptes
 }

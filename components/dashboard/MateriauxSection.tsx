@@ -1268,7 +1268,7 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
                         : `Décrivez votre intervention...\nEx: "Remplacement chauffe-eau 150L" ou "Installation VMC double flux"`)
                   }
                   rows={3}
-                  className="v22-form-input"
+                  className="v22-form-input dn-champ-nu"
                   style={{ border: 'none', borderRadius: '4px 4px 0 0', resize: 'none', padding: '12px 14px' }}
                   disabled={isLoading}
                 />

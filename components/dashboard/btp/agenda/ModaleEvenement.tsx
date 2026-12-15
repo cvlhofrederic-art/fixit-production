@@ -72,7 +72,7 @@ export default function ModaleEvenement({ isPt, initial, modification, agendas, 
                 <button key={type} type="button" role="radio" aria-checked={e.type === type} onClick={() => choisirType(type)}
                   className="v5-btn v5-btn-sm"
                   style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, padding: '8px 4px', height: 'auto', whiteSpace: 'normal', lineHeight: 1.2,
-                    ...(e.type === type ? { border: '2px solid #F57C00', background: '#FFF3E0', fontWeight: 700 } : {}) }}>
+                    ...(e.type === type ? { border: '2px solid var(--tv-primary, #F57C00)', background: 'var(--tv-primary-bg, #FFF3E0)', fontWeight: 700 } : {}) }}>
                   <span aria-hidden="true" style={{ fontSize: 18 }}>{iconeType(type)}</span>
                   <span style={{ fontSize: 11 }}>{libelleType(type, isPt)}</span>
                 </button>

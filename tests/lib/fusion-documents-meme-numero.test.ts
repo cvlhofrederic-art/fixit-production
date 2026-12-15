@@ -102,6 +102,40 @@ describe('fusionnerDocumentsDeLaBase — fusion du tableau de bord', () => {
 // Actions des listes Devis et Factures sur un document dont le numéro est porté par un autre (relecture adverse du lot,
 // 16/11/2026) : même identité que la fusion BTP, et repérage du numéro en double avant une action que le serveur
 // rattache au seul numéro (annulation, devis accepté ou refusé).
+// Relecture du 09/12/2026 : un avoir (ou toute facture) dont seul le brouillon est en base — émission refusée par le
+// serveur — était remplacé par ce brouillon au chargement suivant et disparaissait du navigateur (numéro consommé, PDF
+// peut-être remis). L'émission est sans retour : pour une société BTP, la copie émise reste.
+describe('brouillon de la base face au document émis du navigateur (même identifiant)', () => {
+  const EMIS = { id: '6f1c2a34-0000-4000-8000-0000000000c1', docNumber: 'AV-2026-101', docType: 'facture', factureSubType: 'avoir', status: 'envoye' }
+  const BROUILLON_BASE = { id: EMIS.id, docNumber: '', docType: 'facture', factureSubType: 'avoir', status: 'brouillon', _fromSupabase: true }
+
+  it('BTP : le document émis reste, dans la liste et dans le stockage du navigateur', () => {
+    localStorage.setItem(CLE, JSON.stringify([EMIS]))
+    expect(fusionnerDocumentsDeLaBase(AID, [EMIS], [BROUILLON_BASE], BTP)).toEqual([EMIS])
+    expect(JSON.parse(localStorage.getItem(CLE) || '[]')).toEqual([EMIS])
+  })
+
+  it('BTP : même règle pour le statut « draft » de la base et pour une copie brouillon du navigateur', () => {
+    expect(dedupeDocsByIdentity([EMIS], [{ ...BROUILLON_BASE, status: 'draft' }], BTP)).toEqual([EMIS])
+    expect(dedupeDocsByIdentity([EMIS, { ...BROUILLON_BASE, _fromSupabase: undefined }], [], BTP)).toEqual([EMIS])
+  })
+
+  it('BTP : le document émis de la base remplace toujours la copie locale, brouillon ou émise (inchangé)', () => {
+    const emisBase = { ...EMIS, status: 'pending', _fromSupabase: true }
+    expect(dedupeDocsByIdentity([BROUILLON_BASE], [emisBase], BTP)).toEqual([emisBase])
+    expect(dedupeDocsByIdentity([EMIS], [emisBase], BTP)).toEqual([emisBase])
+  })
+
+  it('BTP : deux brouillons de même identifiant, la version entrante prime (inchangé)', () => {
+    const autre = { ...BROUILLON_BASE, clientName: 'Nouveau' }
+    expect(dedupeDocsByIdentity([BROUILLON_BASE], [autre], BTP)).toEqual([autre])
+  })
+
+  it('artisan (sans option) : la base prime, comme avant', () => {
+    expect(dedupeDocsByIdentity([EMIS], [BROUILLON_BASE])).toEqual([BROUILLON_BASE])
+  })
+})
+
 describe('memeDocument — même document pour une action de la liste', () => {
   it('BTP : identifiants stables différents → deux documents, même au même numéro', () => {
     expect(memeDocument(A, B, BTP)).toBe(false)

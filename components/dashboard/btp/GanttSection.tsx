@@ -415,7 +415,7 @@ export function GanttSection({ userId, authUserId, orgRole, devisParLeServeur = 
     bar: { height: 18, borderRadius: 3, position: 'absolute' as const, top: '50%', transform: 'translateY(-50%)', minWidth: 4 },
     barLabel: { position: 'absolute' as const, top: '50%', transform: 'translateY(-50%)', left: 6, fontSize: 9, fontWeight: 600 as const, color: '#fff', whiteSpace: 'nowrap' as const },
     progressLine: { position: 'absolute' as const, top: 2, bottom: 2, width: 2, background: '#E53935', zIndex: 2, borderRadius: 1 },
-    diamond: { width: 10, height: 10, background: '#FFC107', transform: 'rotate(45deg)', position: 'absolute' as const, top: '50%', marginTop: -5, zIndex: 3 },
+    diamond: { width: 10, height: 10, background: 'var(--tv-primary-fill, #FFC107)', transform: 'rotate(45deg)', position: 'absolute' as const, top: '50%', marginTop: -5, zIndex: 3 },
   }
 
   return (
@@ -649,7 +649,7 @@ export function GanttSection({ userId, authUserId, orgRole, devisParLeServeur = 
                           </div>
                           <input type="range" min="0" max="100" value={row.avancement}
                             onChange={e => updateAvancement(row.id, Number(e.target.value))}
-                            style={{ width: '100%', accentColor: '#FFC107', height: 4, marginTop: 4 }} />
+                            style={{ width: '100%', accentColor: 'var(--tv-primary, #FFC107)', height: 4, marginTop: 4 }} />
                         </td>
                       </tr>
                     )

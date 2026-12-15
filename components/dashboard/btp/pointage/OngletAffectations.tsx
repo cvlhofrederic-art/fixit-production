@@ -53,6 +53,11 @@ interface Props {
   reglageDisponible: boolean
   envoyer: EnvoyerPointage
   onModifie: () => Promise<void>
+  /**
+   * Prévient l'écran Pointage qu'il reste des affectations modifiées mais pas enregistrées, ou une position en cours de
+   * mesure : « Registar horas » de la recherche rapide ne quitte alors pas l'onglet, pour ne rien perdre.
+   */
+  signalerNonEnregistre?: (oui: boolean) => void
 }
 
 /** Texte secondaire : gris assez foncé pour un contraste lisible en petite taille. */
@@ -144,6 +149,7 @@ function InterrupteurPointageAuto({ actif, disponible, isPt, envoyer, onModifie 
 
 export function OngletAffectations({
   artisan, isPt, comptes, affectationIndividuelle, pointageAutoActive, reglageDisponible, envoyer, onModifie,
+  signalerNonEnregistre,
 }: Props) {
   const userId = artisan?.user_id || ''
   const chantiersBtp = useBTPData<ChantierLu>({ table: 'chantiers', artisanId: artisan?.id || '', userId })
@@ -293,6 +299,13 @@ export function OngletAffectations({
   }
 
   const lienEmployes = typeof window === 'undefined' ? '' : `${window.location.origin}/${isPt ? 'pt' : 'fr'}/pro/dashboard/?p=pointage`
+
+  // Remis à faux quand l'onglet se ferme : rien ne reste alors à perdre.
+  const nonEnregistre = chantiers.some(modifie) || mesureEnCours !== null
+  useEffect(() => {
+    signalerNonEnregistre?.(nonEnregistre)
+    return () => signalerNonEnregistre?.(false)
+  }, [nonEnregistre, signalerNonEnregistre])
 
   if (chantiersBtp.loading || membresBtp.loading || equipesBtp.loading) {
     return <div className="v5-card" style={{ textAlign: 'center', color: GRIS, fontSize: 13 }}>{isPt ? 'A carregar…' : 'Chargement…'}</div>

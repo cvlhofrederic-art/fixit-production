@@ -82,6 +82,7 @@ describe('Content-Security-Policy', () => {
       `/(.*)\\.(${EXTENSIONS_HORS_MIDDLEWARE})`,
       '/manifest.json',
       '/.well-known/:path*',
+      '/modeles/:path*',
     ])
     expect(declarations.every(({ value }) => value === POLITIQUE_CSP)).toBe(true)
   })
@@ -105,6 +106,10 @@ describe('Content-Security-Policy', () => {
     // Manifeste de l'application « Vitfix CRM » (lib/crm/manifeste.ts), servi par une route.
     ['/admin/crm/manifest.webmanifest', false],
     ['/.well-known/security.txt', false],
+    // Modèle du constat amiable dégât des eaux (public/modeles/, hors du middleware depuis le 08/12/2026), et la 404
+    // d'un fichier absent de ce dossier.
+    ['/modeles/constat-amiable-degat-des-eaux.pdf', false],
+    ['/modeles/absent/', false],
   ])('%s : exactement une politique après la fusion OpenNext, la politique partagée', async (chemin, traite) => {
     expect(middlewareTraite(chemin)).toBe(traite)
     const duMiddleware = traite ? await entetesMiddleware(chemin) : {}
@@ -112,6 +117,11 @@ describe('Content-Security-Policy', () => {
     const politiques = Object.entries(fusion).filter(([cle]) => CLES_CSP.has(cle.toLowerCase()))
     expect(politiques).toHaveLength(1)
     expect(politiques[0][1]).toBe(POLITIQUE_CSP)
+  })
+
+  it('/modeles/… n’est pas indexé (next.config.ts : next dev, next start, 404 du dossier)', async () => {
+    expect((await entetesConfig('/modeles/constat-amiable-degat-des-eaux.pdf'))['X-Robots-Tag']).toBe('noindex')
+    expect((await entetesConfig('/fr/'))['X-Robots-Tag']).toBeUndefined()
   })
 
   it('la politique du middleware autorise GA4 après consentement et le repli SIRET de l’inscription', async () => {

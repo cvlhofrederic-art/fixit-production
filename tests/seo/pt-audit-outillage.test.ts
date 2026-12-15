@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest'
 import { analyserHtml, mots, normaliserLien } from '../../scripts/seo/pt-audit/lib/html.mjs'
 import { urlInterne } from '../../scripts/seo/pt-audit/lib/http.mjs'
 import { mesurerGroupe, chevauchement, sequences } from '../../scripts/seo/pt-audit/lib/mesures.mjs'
-import { classer, modeleMesure, VILLES, METIERS } from '../../scripts/seo/pt-audit/lib/classer.mjs'
+import { classer, modeleMesure, VILLES, VILLES_CSV, METIERS } from '../../scripts/seo/pt-audit/lib/classer.mjs'
 import { lireRobots, autorise } from '../../scripts/seo/pt-audit/lib/robots.mjs'
 import { lireCsv, ecrireCsv } from '../../scripts/seo/pt-audit/lib/csv.mjs'
 import { lireUrlset, lireIndex } from '../../scripts/seo/pt-audit/lib/sitemaps.mjs'
@@ -155,8 +155,9 @@ describe('classer', () => {
     expect(classer('/pt/profissional/x/').groupe).toBe('profil-pro')
     expect(classer('/fr/services/').groupe).toBe('hors-pt')
   })
-  it('listes de référence : 22 villes, 21 métiers', () => {
-    expect(VILLES).toHaveLength(22)
+  it('listes de référence : 22 villes du CSV, plus Ponte de Lima (06/12/2026), 21 métiers', () => {
+    expect(VILLES_CSV).toHaveLength(22)
+    expect(VILLES).toEqual([...VILLES_CSV, 'ponte-de-lima'])
     expect(METIERS).toHaveLength(21)
     expect(modeleMesure('servicos')).toBe('servicos')
     expect(modeleMesure('precos')).toBe('hors-grille')

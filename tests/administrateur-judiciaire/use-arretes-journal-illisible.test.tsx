@@ -49,9 +49,15 @@ describe('useArretesRapprochement, journal d’activité illisible', () => {
     const { result } = renderHook(() => useArretesRapprochement(banqueId, signaler))
     await waitFor(() => expect(signaler).toHaveBeenCalledTimes(1))
     expect(signaler).toHaveBeenCalledWith('Journal illisible (test).')
-    expect(result.current.erreur).toBeNull()
-    expect(result.current.chargement).toBe(false)
-    expect(result.current.arretes.map((arrete) => arrete.statut)).toEqual(['En cours'])
-    expect(result.current.enCoursDejaCloture).toBe(false)
+    // Le hook pose les arrêtés lus avant de signaler l'échec du journal, mais React ne les rend (et `renderHook` ne les
+    // remonte dans `result.current`) qu'un peu après : l'état est attendu, sans quoi le test dépend de la charge.
+    await waitFor(() => {
+      expect(result.current.chargement).toBe(false)
+      expect(result.current.erreur).toBeNull()
+      expect(result.current.arretes.map((arrete) => arrete.statut)).toEqual(['En cours'])
+      expect(result.current.enCoursDejaCloture).toBe(false)
+    })
+    // Toujours signalé une seule fois, arrêtés affichés.
+    expect(signaler).toHaveBeenCalledTimes(1)
   })
 })

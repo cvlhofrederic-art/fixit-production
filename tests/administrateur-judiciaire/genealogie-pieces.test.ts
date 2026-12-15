@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { DocumentLocal } from '@/lib/administrateur-judiciaire/db/schema'
 import { creerDemande, modeleDeNature } from '@/lib/administrateur-judiciaire/domain/demandes'
@@ -16,6 +18,7 @@ import {
   libellePieceFlux,
   liensDesDocuments,
   lignesDuFlux,
+  statutDocumentSaisi,
   type CourrierPourFlux,
   type LienFiliation,
   type NaturePieceFlux,
@@ -176,6 +179,74 @@ describe('pièces du Flux', () => {
       rattachements: [sinistre, { type: 'Mandat de syndic', id: 'm-1' }],
     })
     expect(() => documentEnPieceFlux({ ...document, dateCreation: new Date(Number.NaN) })).toThrow(/Document doc-1 : date de création invalide/)
+  })
+
+  /**
+   * Décision du 30/11/2026 (questions produit, F125) : champ facultatif « statut » sur la fiche du document, vide par
+   * défaut et non indexé ; texte libre en attendant la liste des statuts de Gestéam ; jamais tiré de la GED, jamais
+   * fusionné avec le statut du courrier.
+   */
+  describe('F125 — statut du document : champ de la fiche document', () => {
+    const fiche = (surcharge: Partial<DocumentLocal> = {}): DocumentLocal => ({
+      id: 'doc-1',
+      entiteType: 'mandat',
+      entiteId: 'm-1',
+      nom: 'Copie de la déclaration',
+      type: 'ged:Compagnie d\'assurance|Déclaration de sinistre',
+      dateCreation: new Date(2026, 2, 4),
+      createdAt: '2026-03-04T09:00:00.000Z',
+      updatedAt: '2026-03-04T09:00:00.000Z',
+      createdBy: null,
+      updatedBy: null,
+      ...surcharge,
+    })
+
+    it('le champ est facultatif et vide par défaut : la pièce du Flux n’a alors aucun statut', () => {
+      expect(fiche()).not.toHaveProperty('statut')
+      expect(documentEnPieceFlux(fiche()).statut).toBeNull()
+    })
+
+    it('documentEnPieceFlux lit le statut de la fiche (texte libre)', () => {
+      expect(documentEnPieceFlux(fiche({ statut: 'À traiter' })).statut).toBe('À traiter')
+      expect(documentEnPieceFlux(fiche({ statut: '  Terminé ' })).statut).toBe('Terminé')
+      expect(libellePieceFlux(documentEnPieceFlux(fiche({ statut: 'À traiter' })))).toBe('Document - 04/03/2026 - Copie de la déclaration - À traiter')
+    })
+
+    it('un statut vide vaut absence ; le statut passé par l’appelant ne sert plus que si la fiche n’en porte pas', () => {
+      expect(documentEnPieceFlux(fiche({ statut: '   ' })).statut).toBeNull()
+      expect(documentEnPieceFlux(fiche({ statut: '' }), { statut: 'À traiter' }).statut).toBe('À traiter')
+      expect(documentEnPieceFlux(fiche({ statut: 'Terminé' }), { statut: 'À traiter' }).statut).toBe('Terminé')
+    })
+
+    it('saisie : texte libre rogné, espaces réduits ; vide → absent', () => {
+      expect(statutDocumentSaisi('  À   traiter ')).toBe('À traiter')
+      expect(statutDocumentSaisi('')).toBeUndefined()
+      expect(statutDocumentSaisi('   ')).toBeUndefined()
+      expect(statutDocumentSaisi(null)).toBeUndefined()
+      expect(statutDocumentSaisi(undefined)).toBeUndefined()
+    })
+
+    it('il ne vient pas de la GED : ni le code GED ni un type « à confirmer » ne donnent un statut', () => {
+      expect(documentEnPieceFlux(fiche({ type: 'ged:Tribunal|Ordonnance de désignation' })).statut).toBeNull()
+      expect(documentEnPieceFlux(fiche({ type: 'ged-a-confirmer:Base|Divers' })).statut).toBeNull()
+      expect(documentEnPieceFlux(fiche({ type: 'ordonnance' })).statut).toBeNull()
+    })
+
+    it('il ne se fusionne jamais avec le statut du courrier : dans le Flux, chaque nœud garde le statut de sa propre fiche', () => {
+      const courrier = piece('Courrier', 'co-1', '2026-03-02', { statut: 'Archivé', objet: 'Déclaration' })
+      const sansStatut = { ...documentEnPieceFlux(fiche()), rattachements: [] }
+      const avecStatut = { ...documentEnPieceFlux(fiche({ id: 'doc-2', statut: 'À traiter' })), rattachements: [] }
+      const arbre = construireArbreFlux(sinistre, [courrier, sansStatut, avecStatut], [origine(['Courrier', 'co-1'], 'doc-1'), origine(['Courrier', 'co-1'], 'doc-2')])
+      expect(lignes(arbre)).toEqual(['Courrier co-1 (Archivé)', '  Document doc-1 (—)', '  Document doc-2 (À traiter)'])
+    })
+
+    it('non indexé : la table des documents garde ses index (id, entiteType, entiteId), aucune version de la base n’est ajoutée pour lui', () => {
+      const schema = readFileSync(join(__dirname, '..', '..', 'lib', 'administrateur-judiciaire', 'db', 'schema.ts'), 'utf8')
+      const index = [...schema.matchAll(/\bdocuments: '([^']*)'/g)].map((m) => m[1])
+      expect(index.length).toBeGreaterThan(0)
+      for (const declaration of index) expect(declaration).not.toMatch(/statut/)
+      expect(schema).toMatch(/statut\?: string/)
+    })
   })
 
   it('étape (T43) : statut au jour donné, titre en objet, date affichée = réalisation (vide tant qu’elle n’est pas faite)', () => {
@@ -670,20 +741,27 @@ describe('en-tête du module', () => {
     expect(texte).toMatch(/Courrier ≠ Document/)
   })
 
-  it('chaque question ouverte est adressée au référent métier ou à Frédéric', () => {
+  it('chaque question ouverte est adressée au référent métier ; la question 5 est fermée par la décision du 30/11/2026 (F125)', () => {
     const bloc = texte.slice(texte.indexOf('🔴 Non établi'), texte.indexOf('Le droit'))
     const numeros = [...bloc.matchAll(/(?<=\s)(\d+)\. /g)].map((m) => Number(m[1]))
     const adressees = [...bloc.matchAll(/(?<=\s)(\d+)\. (?:[Rr]éférent métier|Frédéric)(?: ou (?:[Rr]éférent métier|Frédéric))? :/g)].map((m) => Number(m[1]))
     expect(numeros).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
-    expect(adressees).toEqual(numeros)
-    expect(texte).toMatch(/5\. Frédéric : le statut d'un document/)
+    expect(adressees).toEqual([1, 2, 3, 4, 6, 7, 8])
+    expect(texte).not.toMatch(/devient-il un champ de DocumentLocal, ou vient-il de la GED/)
+    expect(bloc).toContain(
+      '5. Décision du 30/11/2026 (questions produit, F125) : le statut d\'un document (« À traiter », « Terminé » vus dans le Flux) est un champ facultatif de la fiche du document',
+    )
+    expect(bloc).toMatch(/vide par défaut et non indexé/)
+    expect(bloc).toMatch(/Texte libre en attendant la liste des statuts de Gestéam \(question 7\), puis liste fermée/)
+    expect(bloc).toMatch(/Il ne se tire pas de la GED/)
+    expect(bloc).toMatch(/ne se fusionne jamais avec le statut du courrier \(Règle 5\)/)
   })
 
-  it('droit : articles lus, aucun texte pour la généalogie, branchement à faire avec Frédéric', () => {
+  it('droit : articles lus, aucun texte pour la généalogie, branchement à faire (écran et tables)', () => {
     expect(texte).toMatch(/L\. 1965 art\. 18, I/)
     expect(texte).toMatch(/D\. 1967 art\. 33/)
     expect(texte).toMatch(/aucun texte/)
-    expect(texte).toMatch(/Branchement à faire avec Frédéric/)
+    expect(texte).toMatch(/Branchement à faire, écran et tables \(schema\.ts : seul le statut du document y est ajouté, question 5, F125\)/)
     expect(texte).toContain('origineSuite?: OrigineSuitePiece')
   })
 

@@ -621,17 +621,17 @@ export default function PrestationsBTPSection({ artisan }: PrestationsBTPSection
         .prest-panel { animation: fadeIn .25s; }
         .prest-lot-tabs { display: flex; gap: 0; margin-bottom: .85rem; border-bottom: 2px solid #E8E8E8; flex-wrap: wrap; }
         .prest-lot-tab { padding: 6px 13px; font-size: 11px; font-weight: 500; cursor: pointer; border: none; background: none; color: #999; font-family: inherit; border-bottom: 2px solid transparent; margin-bottom: -2px; transition: all .15s; }
-        .prest-lot-tab.active { color: #FFA000; border-bottom-color: #FFC107; font-weight: 600; }
+        .prest-lot-tab.active { color: var(--tv-primary, #FFA000); border-bottom-color: var(--tv-primary-border, #FFC107); font-weight: 600; }
         .prest-lot-tab:hover:not(.active) { color: #555; }
         .prest-tbl { width: 100%; border-collapse: collapse; }
         .prest-tbl thead th { text-align: left; padding: .45rem .6rem; font-size: 10px; font-weight: 700; text-transform: uppercase; color: #999; letter-spacing: .3px; border-bottom: 2px solid #E8E8E8; background: #FAFAFA; }
         .prest-tbl td { padding: .45rem .6rem; border-bottom: 1px solid #F0F0F0; color: #444; vertical-align: middle; font-size: 12px; }
         .prest-tbl tr:hover td { background: #FAFAFA; }
         .prest-tbl td:first-child { font-weight: 500; color: #1a1a1a; }
-        .prest-tbl .prix { font-weight: 700; color: #F57C00; white-space: nowrap; }
+        .prest-tbl .prix { font-weight: 700; color: var(--tv-primary, #F57C00); white-space: nowrap; }
         .prest-tbl .prix-achat { font-weight: 600; color: #1a1a1a; white-space: nowrap; }
         .prest-add-row { display: flex; align-items: center; gap: 6px; padding: .5rem .6rem; border-top: 1px solid #F0F0F0; font-size: 11px; color: #BBB; cursor: pointer; transition: color .15s; background: #fff; }
-        .prest-add-row:hover { color: #FFA000; }
+        .prest-add-row:hover { color: var(--tv-primary, #FFA000); }
         .prest-unit { display: inline-block; background: #F5F5F5; border-radius: 3px; padding: 1px 6px; font-size: 10px; font-weight: 600; color: #888; letter-spacing: .2px; }
         .prest-modal-ov { position: fixed; inset: 0; background: rgba(0,0,0,.4); z-index: 1000; display: flex; align-items: center; justify-content: center; }
         .prest-modal { background: #fff; border-radius: 8px; width: 92%; max-width: 560px; max-height: 85vh; overflow-y: auto; padding: 1.5rem; }
@@ -640,7 +640,7 @@ export default function PrestationsBTPSection({ artisan }: PrestationsBTPSection
         .prest-fg label { display: block; font-size: 11px; font-weight: 600; color: #555; margin-bottom: 4px; }
         .prest-fg input, .prest-fg select, .prest-fg textarea { width: 100%; padding: 7px 9px; border: 1px solid #E0E0E0; border-radius: 4px; font-size: 12px; font-family: inherit; box-sizing: border-box; }
         .prest-fg textarea { resize: vertical; min-height: 56px; line-height: 1.45; color: #1a1a1a; }
-        .prest-fg input:focus, .prest-fg select:focus, .prest-fg textarea:focus { outline: none; border-color: #FFC107; }
+        .prest-fg input:focus, .prest-fg select:focus, .prest-fg textarea:focus { outline: none; border-color: var(--tv-primary, #FFC107); }
         /* Masquer les flèches spinner des inputs number */
         input[type="number"]::-webkit-outer-spin-button,
         input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
@@ -943,7 +943,7 @@ export default function PrestationsBTPSection({ artisan }: PrestationsBTPSection
                   <button
                     type="button"
                     onClick={() => setLocalEtapes((prev) => [...prev, { label: '', unit: form.unit }])}
-                    style={{ fontSize: 10, color: '#F57C00', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}
+                    style={{ fontSize: 10, color: 'var(--tv-primary, #F57C00)', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}
                   >
                     + {isPt ? 'Adicionar' : 'Ajouter'}
                   </button>

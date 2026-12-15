@@ -10,6 +10,8 @@
 // Pages de district (gel A0 levé le 20/10/2026, lib/data/pt-servicos-distrito.ts) et pages de service du concelho
 // d'Águeda (21/10/2026, lib/data/pt-servicos-concelho.ts) : hors grille et hors CSV, elles
 // s'ajoutent au fichier servicos.
+// Villes ajoutées à la grille après le CSV (VILLES_AJOUTEES : Ponte de Lima, 06/12/2026) : une page par métier (fichier
+// servicos) et leur page ville (fichier cidades), hors CSV ; la grille de référence du CSV reste VILLES_CSV.
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, it, expect } from 'vitest'
@@ -17,7 +19,7 @@ import { getAllPtSitemapUrls, sitemapsPt, PAGINAS_ESTATICAS_PT, FICHIERS_SITEMAP
 import { SERVICOS_DISTRITO, paginasConcelhoDistrito } from '@/lib/data/pt-servicos-distrito'
 import { SERVICOS_CONCELHO } from '@/lib/data/pt-servicos-concelho'
 import { lireCsv } from '../../scripts/seo/pt-audit/lib/csv.mjs'
-import { classer, VILLES, METIERS } from '../../scripts/seo/pt-audit/lib/classer.mjs'
+import { classer, VILLES, VILLES_AJOUTEES, VILLES_CSV, METIERS } from '../../scripts/seo/pt-audit/lib/classer.mjs'
 
 const BASE = 'https://vitfix.io'
 const csv = lireCsv(readFileSync(path.join(__dirname, '..', '..', 'data', 'seo', 'pt_sitemap_statut_complet.csv'), 'utf8'))
@@ -27,6 +29,7 @@ const AJOUTEES_PHASE_1 = ['/pt/cidade/', '/pt/contacto/']
 // Pages de district et pages concelho ouvertes par des chantiers réels (aucune tant que local-proof.json n'en documente pas).
 const PAGES_DISTRITO = [...SERVICOS_DISTRITO.map((s) => `/pt/servicos/${s.slug}/`), ...paginasConcelhoDistrito().map((p) => `/pt/servicos/${p.slug}/`)]
 const PAGES_CONCELHO = SERVICOS_CONCELHO.map((s) => `/pt/servicos/${s.slug}/`)
+const PAGES_VILLES_AJOUTEES = VILLES_AJOUTEES.flatMap((v) => [...METIERS.map((m) => `/pt/servicos/${m}-${v}/`), `/pt/cidade/${v}/`])
 const REDIRIGEES_PHASE_2 = new Set(redirections.map((l) => l.source))
 
 describe('sitemap PT : code et CSV de référence', () => {
@@ -36,14 +39,16 @@ describe('sitemap PT : code et CSV de référence', () => {
     ...AJOUTEES_PHASE_1,
     ...PAGES_DISTRITO,
     ...PAGES_CONCELHO,
+    ...PAGES_VILLES_AJOUTEES,
   ])
 
-  it('le code génère les 1503 URL du CSV moins 4 juridiques moins 947 redirigées plus /pt/cidade/ et /pt/contacto/ (554), plus les pages de district et de concelho', () => {
+  it('le code génère les 1503 URL du CSV moins 4 juridiques moins 947 redirigées plus /pt/cidade/ et /pt/contacto/ (554), plus les villes ajoutées, les pages de district et de concelho', () => {
     expect(csv).toHaveLength(1503)
     expect(redirections).toHaveLength(947)
     expect(new Set(code).size).toBe(code.length)
     expect(new Set(code)).toEqual(attendu)
-    expect(code).toHaveLength(1503 - 4 - 947 + 2 + PAGES_DISTRITO.length + PAGES_CONCELHO.length)
+    expect(PAGES_VILLES_AJOUTEES).toHaveLength(22)
+    expect(code).toHaveLength(1503 - 4 - 947 + 2 + PAGES_VILLES_AJOUTEES.length + PAGES_DISTRITO.length + PAGES_CONCELHO.length)
   })
 
   it('chaque URL PT est dans exactement un fichier, et chaque fichier est non vide', () => {
@@ -57,11 +62,12 @@ describe('sitemap PT : code et CSV de référence', () => {
     expect(Object.keys(groupes).sort()).toEqual(Object.keys(FICHIERS_SITEMAP_PT).sort())
   })
 
-  it('composition par fichier : 462 servicos, les pages de district et de concelho, 21 hubs, 23 cidades, 28 blog, 20 paginas', () => {
+  it('composition par fichier : 483 servicos (21 x 23 villes), les pages de district et de concelho, 21 hubs, 24 cidades, 28 blog, 20 paginas', () => {
     const groupes = sitemapsPt(BASE)
-    expect(groupes.servicos).toHaveLength(21 * 22 + PAGES_DISTRITO.length + PAGES_CONCELHO.length)
+    expect(VILLES).toHaveLength(23)
+    expect(groupes.servicos).toHaveLength(21 * VILLES.length + PAGES_DISTRITO.length + PAGES_CONCELHO.length)
     expect(groupes.hubs).toHaveLength(21)
-    expect(groupes.cidades).toHaveLength(23)
+    expect(groupes.cidades).toHaveLength(VILLES.length + 1)
     expect(groupes.blog).toHaveLength(28)
     expect(groupes.paginas).toHaveLength(PAGINAS_ESTATICAS_PT.length)
     expect(PAGINAS_ESTATICAS_PT).toHaveLength(20)
@@ -119,7 +125,7 @@ describe('sitemap PT : code et CSV de référence', () => {
     expect(parGroupe('perto-de-mim')).toHaveLength(22 * 22)
     expect(parGroupe('perto-de-mim-hub')).toHaveLength(22)
     expect(parGroupe('cidade')).toHaveLength(22)
-    expect(new Set(parGroupe('servicos').map((l) => l.ville))).toEqual(new Set(VILLES))
+    expect(new Set(parGroupe('servicos').map((l) => l.ville))).toEqual(new Set(VILLES_CSV))
     expect(new Set(parGroupe('servicos').map((l) => l.metier))).toEqual(new Set(METIERS))
   })
 

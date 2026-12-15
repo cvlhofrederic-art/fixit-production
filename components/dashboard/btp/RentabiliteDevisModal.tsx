@@ -296,15 +296,15 @@ export default function RentabiliteDevisModal({ items, totalHT: _totalHT, totalT
           .rdv-empty-employees { padding: 14px; background: #FEF3C7; border: 1px solid #F59E0B; border-radius: 6px; font-size: 12px; color: #92400E; line-height: 1.5; }
           .rdv-emp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
           .rdv-emp-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: #fff; border: 1.5px solid #E0E0E0; border-radius: 6px; cursor: pointer; transition: all .15s; }
-          .rdv-emp-item:hover { border-color: #FFC107; }
-          .rdv-emp-item.selected { border-color: #FFC107; background: #FFF8E1; }
+          .rdv-emp-item:hover { border-color: var(--tv-primary-border, #FFC107); }
+          .rdv-emp-item.selected { border-color: var(--tv-primary, #FFC107); background: var(--tv-primary-bg, #FFF8E1); }
           .rdv-emp-item input { margin: 0; cursor: pointer; }
           .rdv-emp-item .name { font-weight: 600; font-size: 13px; }
           .rdv-emp-item .meta { font-size: 11px; color: #888; margin-top: 2px; }
           .rdv-form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; align-items: end; padding: 14px; background: #FAFAFA; border-radius: 8px; margin-bottom: 1rem; }
           .rdv-form label { display: block; font-size: 11px; font-weight: 600; color: #666; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.4px; }
           .rdv-form input { width: 100%; padding: 8px 10px; border: 1px solid #E0E0E0; border-radius: 6px; font-size: 14px; font-weight: 600; }
-          .rdv-form .rdv-btn { padding: 9px 18px; background: #FFC107; border: 1px solid #FFC107; border-radius: 6px; font-size: 13px; font-weight: 700; cursor: pointer; color: #1a1a1a; transition: opacity .15s; }
+          .rdv-form .rdv-btn { padding: 9px 18px; background: var(--tv-primary-fill, #FFC107); border: 1px solid var(--tv-primary-fill, #FFC107); border-radius: 6px; font-size: 13px; font-weight: 700; cursor: pointer; color: #1a1a1a; transition: opacity .15s; }
           .rdv-form .rdv-btn:hover:not(:disabled) { opacity: 0.85; }
           .rdv-form .rdv-btn:disabled { opacity: 0.5; cursor: not-allowed; }
           .rdv-detected { background: #ECFDF5; border: 1px solid #10B981; border-radius: 6px; padding: 10px 12px; font-size: 12px; color: #065F46; margin-bottom: 1rem; }

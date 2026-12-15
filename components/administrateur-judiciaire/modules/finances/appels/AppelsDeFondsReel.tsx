@@ -63,7 +63,7 @@ interface Succes {
 
 async function enregistrerEcheance(copro: CoproprieteVue, saisie: SaisieFormulaireAppel): Promise<Succes> {
   const montantCentimes = centimesDepuisSaisie(saisie.montant)
-  if (montantCentimes === null) throw new Error('Montant illisible : en euros, au centime près (ex. 1 250,00).')
+  if (montantCentimes === null) throw new Error('Montant illisible : en euros, au centime près (ex. 1\u00A0250,00).')
   const { echeance, cleCreee } = await enregistrerNouvelAppel(copro.id, { ...saisie, montantCentimes })
   const cle = cleCreee ? ' ; clé générale « 001 » créée depuis les tantièmes des lots' : ''
   return {

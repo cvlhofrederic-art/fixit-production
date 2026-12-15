@@ -8,6 +8,7 @@ import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite
 import { messageRefusDocuments } from '@/lib/documents/messages-refus'
 import { absencesDetaillees, lireAbsencesArtisan } from '@/lib/absences-artisan'
 import { ecranEnPortugais, messageEchecEnregistrement, type TexteDeRepli } from '@/lib/agenda/echec-enregistrement'
+import { ECHEC_VALIDATION_AUTO, enregistrerValidationAuto } from '@/lib/agenda/validation-automatique'
 
 type SlotType = 'rdv' | 'visite'
 
@@ -24,8 +25,8 @@ const ECHEC_HORAIRES: TexteDeRepli = {
 }
 
 /** Signale un enregistrement qui n'a pas eu lieu (`statut` null : le serveur n'a pas répondu). */
-function signalerEchec(statut: number | null, corps: unknown = {}): void {
-  toast.error(messageEchecEnregistrement(statut, corps, ecranEnPortugais(), ECHEC_HORAIRES))
+function signalerEchec(statut: number | null, corps: unknown = {}, repli: TexteDeRepli = ECHEC_HORAIRES): void {
+  toast.error(messageEchecEnregistrement(statut, corps, ecranEnPortugais(), repli))
 }
 
 interface ResultatEcriture {
@@ -89,13 +90,16 @@ export function useAvailability(
       if (res?.ok) { setAutoAccept(newVal); return }
       const corps = res ? await res.json().catch(() => ({})) as { error?: string; code?: string } : {}
       const estPt = typeof document !== 'undefined' && document.documentElement.lang.startsWith('pt')
-      toast.error(messageRefusDocuments({ message: corps.error || (estPt ? 'Não foi possível guardar.' : 'Enregistrement impossible.'), code: corps.code }, estPt))
+      toast.error(messageRefusDocuments({ message: corps.error || (estPt ? ECHEC_VALIDATION_AUTO.pt : ECHEC_VALIDATION_AUTO.fr), code: corps.code }, estPt))
       return
     }
-    setAutoAccept(newVal)
-    if (artisan) {
-      await supabase.from('profiles_artisan').update({ auto_accept: newVal }).eq('id', artisan.id)
-    }
+    // Titulaire de la fiche (artisan, gérant) : écrite depuis le navigateur, sur sa fiche. Jusqu'au 06/12/2026,
+    // l'interrupteur basculait avant l'écriture, dont le résultat n'était pas lu : un refus ou une coupure du réseau le
+    // laissaient basculé sans que rien soit enregistré, et sans un mot. Comme pour un compte invité, il ne bascule plus
+    // qu'une fois l'enregistrement fait, et un échec se dit. Écriture et message communs avec l'écran mobile
+    // (lib/agenda/validation-automatique.ts). Sans fiche chargée, rien à écrire (comme les horaires).
+    if (!artisan) return
+    if (await enregistrerValidationAuto(artisan.id, newVal, ecranEnPortugais())) setAutoAccept(newVal)
   }, [autoAccept, artisan])
 
   const toggleDayAvailability = useCallback(async (dayOfWeek: number, slotType: SlotType = 'rdv') => {

@@ -49,6 +49,11 @@ export interface PrazoCidade {
    * obligatoire. Une seule entrée pour toute la zone, jamais une copie par distrito.
    */
   distritos?: string[]
+  /**
+   * Concelhos couverts en plus de ces distritos (slugs de `CityData`), pour une page de district dont la zone les compte
+   * (`ServicoDistrito.concelhos`, Ponte de Lima depuis le 06/12/2026).
+   */
+  concelhos?: string[]
   visita_dias: number
   /** Délai de visite maximal en heures, quand le propriétaire l'exprime ainsi (« visita em 48 horas, no máximo »). */
   visita_horas_max?: number
@@ -199,10 +204,11 @@ export function prazoPara(cidade: string, metier: string): PrazoCidade | null {
 
 /**
  * Délai d'une page de district pour ce service : entrée de zone (`distritos`, `metiers` obligatoire) qui couvre TOUS les
- * distritos de la page, puisque la page l'affiche pour toute sa zone ; sinon rien.
+ * distritos de la page et TOUS ses concelhos hors distritos (`concelhos`), puisque la page l'affiche pour toute sa zone ;
+ * sinon rien.
  */
-export function prazoDistritoPara(distritos: readonly string[], metier: string): PrazoCidade | null {
-  const p = (DADOS.prazos ?? []).find((x) => x.metiers?.includes(metier) && distritos.length > 0 && distritos.every((d) => x.distritos?.includes(d)))
+export function prazoDistritoPara(distritos: readonly string[], metier: string, concelhos: readonly string[] = []): PrazoCidade | null {
+  const p = (DADOS.prazos ?? []).find((x) => x.metiers?.includes(metier) && distritos.length > 0 && distritos.every((d) => x.distritos?.includes(d)) && concelhos.every((c) => x.concelhos?.includes(c)))
   return p && prazoValido(p) ? p : null
 }
 

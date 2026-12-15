@@ -14,7 +14,9 @@
 //     passage suivant ;
 //   - copie au cabinet encore due (création arrêtée avant elle, ou refusée par le service) : envoyée avant les lots, datée
 //     au succès (relecture 2 ; clé d'idempotence propre, un envoi concurrent de la reprise n'en fait qu'un) ;
-//   - purge de conservation (H10), au plus une fois par jour ; journal diffusion.reprise (mode filet, nombre de lots).
+//   - purge de conservation (H10), au plus une fois par jour ; journal diffusion.reprise (mode filet, nombre de lots) ;
+//   - purge des clôtures (décision du 07/12/2026 : commentaire et raison d'échec effacés 12 mois après la clôture), au
+//     plus une fois par jour, dès le secret reconnu : elle ne dépend ni de la clé des liens ni de la diffusion.
 // 200 { diffusions, lots } ; clé de signature des liens absente → 503 configuration_incomplete ; migration absente → 503
 // base_absente. Journal serveur : identifiants, nombres et codes seulement.
 
@@ -26,6 +28,7 @@ import { logger } from '@/lib/logger'
 import { cleLiensDiffusionConfigureeQr } from '@/lib/vitfixsignal/diffusion-lien'
 import { LOTS_PAR_APPEL_DIFFUSION_QR, envoyerDiffusionQr } from '@/lib/vitfixsignal/diffusion-envoi'
 import { journaliserQr, reponseErreur, reponseErreurDiffusionQr } from '@/lib/vitfixsignal/serveur'
+import { purgerCloturesSiBesoinQr } from '@/lib/vitfixsignal/serveur-cloture'
 import {
   diffusionFigeeQr, envoyerCopieCabinetSiDueQr, lireDiffusionQr, purgerDiffusionsSiBesoinQr, raisonInactiveDiffusionQr,
 } from '@/lib/vitfixsignal/serveur-diffusion'
@@ -57,6 +60,8 @@ export async function POST(request: NextRequest) {
     if (!secretValable(request.headers.get('x-cron-secret'))) {
       return NextResponse.json({ error: 'non_autorise' }, { status: 401 })
     }
+    // Ne lève jamais et ne bloque rien (migration absente : repli journalisé).
+    await purgerCloturesSiBesoinQr()
     if (!cleLiensDiffusionConfigureeQr()) {
       logger.error(`${CONTEXTE} filet de reprise : clé de signature des liens absente (VITFIXSIGNAL_CLE_LIENS_DIFFUSION)`)
       return reponseErreur('configuration_incomplete', 503)

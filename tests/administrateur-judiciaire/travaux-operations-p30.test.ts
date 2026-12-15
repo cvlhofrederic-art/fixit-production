@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { marquerAppelees, suivreEcheances } from '@/lib/administrateur-judiciaire/domain/echeancier-appels'
+import { marquerAppelees, STATUTS_ECHEANCE_APPEL, suivreEcheances, type StatutEcheanceAppel } from '@/lib/administrateur-judiciaire/domain/echeancier-appels'
 import { creerCompteCoproprietaire, creerPosition } from '@/lib/administrateur-judiciaire/domain/identites-positions'
 import type { ReglementFournisseur, StatutReglementFournisseur } from '@/lib/administrateur-judiciaire/domain/reglements-fournisseurs'
 import { avisDAppel, creerCleRepartition, traitementAppelDeFonds, type EcheanceAppel } from '@/lib/administrateur-judiciaire/domain/repartition-appels'
@@ -8,6 +8,8 @@ import { annulerTraitement, creerTraitement } from '@/lib/administrateur-judicia
 import type { PosteDette } from '@/lib/administrateur-judiciaire/domain/imputation-encaissements'
 import {
   adopterOperationTravaux,
+  AVANCEMENT_STATUT_ECHEANCE,
+  MENTION_TRANCHE_PARTIELLE,
   annulerDernierChangementStatut,
   annulerRepartitionOperation,
   changementsStatutAHistoriser,
@@ -649,7 +651,7 @@ describe('écriture de l’appel sur l’auxiliaire de l’opération et statut 
     expect(statutsDesTranches(op42, []).map((t) => t.encaisseCentimes)).toEqual([0, 0])
   })
 
-  it('statut de chaque tranche, distinct du statut de l’opération ; null quand les clés divergent ; autre syndicat ignoré', () => {
+  it('statut de chaque tranche, distinct du statut de l’opération ; clés divergentes : le moins avancé, « partiel » (F70) ; autre syndicat ignoré', () => {
     const op = creerOperationTravaux(
       saisie({
         cles: [
@@ -662,13 +664,86 @@ describe('écriture de l’appel sur l’auxiliaire de l’opération et statut 
     const ailleurs = suivreEcheances(echeancesTravaux(op)).map((e) => ({ ...e, coproprieteId: 'copro-autre', statut: 'Annulé' as const }))
     // L'autre syndicat en dernier : sans le filtre par syndicat, ses « Annulé » remplaceraient les statuts suivis.
     const tranches = statutsDesTranches(op, [...suivies, ...ailleurs])
-    expect(tranches.map((t) => [t.rang, t.statut, t.echeanceIds.length])).toEqual([
-      [1, null, 2],
-      [2, 'Prévu', 2],
-      [3, 'Prévu', 2],
+    expect(tranches.map((t) => [t.rang, t.statut, t.partiel, t.echeanceIds.length])).toEqual([
+      [1, 'Prévu', true, 2],
+      [2, 'Prévu', false, 2],
+      [3, 'Prévu', false, 2],
     ])
     expect(op.statut).toBe('Adopté')
     expect(statutsDesTranches(projet(), []).map((t) => t.statut)).toEqual(['Prévu', 'Prévu', 'Prévu'])
+  })
+
+  describe('décision du 30/11/2026 (questions produit, F70) — tranche dont les clés divergent : le statut le moins avancé, avec la mention « partiel »', () => {
+    const op = creerOperationTravaux(
+      saisie({
+        cles: [
+          { cleId: 'cle-001', budgetTtcCentimes: 6_000_000, financementFondsTravauxCentimes: 2_000_000 },
+          { cleId: 'cle-bat-B', budgetTtcCentimes: 4_000_000, financementFondsTravauxCentimes: 0 },
+          { cleId: 'cle-bat-C', budgetTtcCentimes: 2_000_000, financementFondsTravauxCentimes: 0 },
+        ],
+      }),
+    )
+    /** Statuts des trois clés de la première tranche, dans l'ordre des clés. */
+    const premiere = (...statuts: StatutEcheanceAppel[]) => {
+      const suivies = suivreEcheances(echeancesTravaux(op)).map((e) => {
+        const rang = ['00042-T1-C1', '00042-T1-C2', '00042-T1-C3'].indexOf(e.id)
+        return rang < 0 ? e : { ...e, statut: statuts[rang] }
+      })
+      return statutsDesTranches(op, suivies)[0]
+    }
+
+    it('exemple de la décision : une clé « Appelé » et une clé « Prévu » donnent « Prévu (partiel) », avec le détail par clé', () => {
+      const tranche = premiere('Appelé', 'Prévu', 'Appelé')
+      expect(tranche).toMatchObject({ rang: 1, statut: 'Prévu', partiel: true, libelleStatut: 'Prévu (partiel)' })
+      expect(tranche.detailParCle).toEqual([
+        { cleId: 'cle-001', echeanceId: '00042-T1-C1', statut: 'Appelé' },
+        { cleId: 'cle-bat-B', echeanceId: '00042-T1-C2', statut: 'Prévu' },
+        { cleId: 'cle-bat-C', echeanceId: '00042-T1-C3', statut: 'Appelé' },
+      ])
+      expect(MENTION_TRANCHE_PARTIELLE).toBe('partiel')
+    })
+
+    it('clés au même statut : ce statut, sans la mention ; le détail par clé est rendu aussi', () => {
+      for (const statut of STATUTS_ECHEANCE_APPEL) {
+        const tranche = premiere(statut, statut, statut)
+        expect(tranche).toMatchObject({ statut, partiel: false, libelleStatut: statut })
+        expect(tranche.detailParCle.map((d) => d.statut)).toEqual([statut, statut, statut])
+      }
+    })
+
+    it('ordre d’avancement : « En attente » avant « Prévu », « Prévu » avant « Appelé »', () => {
+      expect([...AVANCEMENT_STATUT_ECHEANCE]).toEqual(['En attente', 'Prévu', 'Appelé'])
+      expect(premiere('Prévu', 'En attente', 'Appelé')).toMatchObject({ statut: 'En attente', partiel: true, libelleStatut: 'En attente (partiel)' })
+      expect(premiere('Appelé', 'En attente', 'Appelé')).toMatchObject({ statut: 'En attente', partiel: true })
+      expect(premiere('Appelé', 'Appelé', 'Prévu')).toMatchObject({ statut: 'Prévu', partiel: true })
+    })
+
+    it('une clé « Annulé » ne compte pas dans l’avancement : le moins avancé des autres, « partiel » ; toutes annulées : « Annulé »', () => {
+      expect(premiere('Annulé', 'Appelé', 'Appelé')).toMatchObject({ statut: 'Appelé', partiel: true, libelleStatut: 'Appelé (partiel)' })
+      expect(premiere('Annulé', 'Appelé', 'Prévu')).toMatchObject({ statut: 'Prévu', partiel: true })
+      expect(premiere('Annulé', 'Annulé', 'Annulé')).toMatchObject({ statut: 'Annulé', partiel: false, libelleStatut: 'Annulé' })
+    })
+
+    it('opération à une seule clé : jamais « partiel »', () => {
+      const seule = creerOperationTravaux(saisie())
+      const suivies = suivreEcheances(echeancesTravaux(seule)).map((e) => (e.id === '00042-T1' ? { ...e, statut: 'Appelé' as const } : e))
+      expect(statutsDesTranches(seule, suivies).map((t) => [t.statut, t.partiel, t.libelleStatut, t.detailParCle.length])).toEqual([
+        ['Appelé', false, 'Appelé', 1],
+        ['Prévu', false, 'Prévu', 1],
+        ['Prévu', false, 'Prévu', 1],
+      ])
+    })
+
+    it('en-tête : la question devient la décision ; l’ordre retenu pour « En attente » et « Annulé » est dit', () => {
+      const { texte } = enTeteDuModule('travaux-operations')
+      const nonEtabli = texte.slice(texte.indexOf('🔴 Non établi'))
+      expect(nonEtabli).not.toContain("« Quel statut donner à une tranche dont les clés n'ont pas le même statut d'échéance ? » (VitFix : null)")
+      expect(nonEtabli).toContain('Décision du 30/11/2026 (questions produit, F70) : le statut le moins avancé des clés, suivi de la mention « partiel »')
+      const bloc = texte.slice(texte.indexOf('Décisions du 30/11/2026'), texte.indexOf('Règles :'))
+      expect(bloc).toContain('une clé « Appelé » et une clé « Prévu » donnent « Prévu (partiel) »')
+      expect(bloc).toContain('« En attente » est tenu pour moins avancé que « Prévu »')
+      expect(texte).not.toContain('null quand les clés divergent')
+    })
   })
 })
 
@@ -844,13 +919,13 @@ describe('en-tête : textes cités et questions ouvertes', () => {
     )
   })
 
-  it('D. 1967 art. 35 : le syndic « peut exiger » ; travaux urgents (art. 37) posés en question, hors de ce module', () => {
+  it('D. 1967 art. 35 : le syndic « peut exiger » ; travaux urgents (art. 37) : un type d’opération de ce module (décision du 30/11/2026, F68)', () => {
     expect(texte).not.toMatch(/le syndic exige les provisions/)
     expect(texte).toContain('art. 35 : « Le syndic peut exiger le versement » (3° : des provisions de ces dépenses)')
     expect(texte).toMatch(/art\. 37, par dérogation à l'art\. 35 : en cas d'urgence, une provision d'au plus le tiers du devis estimatif/)
-    expect(texte).toContain(
-      '« Les travaux urgents (L. 1965 art. 18, I ; D. 1967 art. 37 ; compte 672 "Travaux urgents" ; Gestéam "Appel travaux urgents" et "Travaux urgents - Provisions") forment-ils une filière distincte de l\'opération décidée ? »',
-    )
+    expect(texte).not.toContain('forment-ils une filière distincte de l\'opération décidée ? »')
+    expect(texte).not.toContain('hors de ce module, 🔴 ci-dessous')
+    expect(texte).toContain("travaux urgents de sauvegarde, L. 1965 art. 18, I : type d'opération « travaux urgents », décision du 30/11/2026, F68, ci-dessous")
   })
 
   it('décision qui tombe (jugement, nouvelle assemblée) : décidée le 20/11/2026 (partie C, F67), la question quitte le 🔴', () => {

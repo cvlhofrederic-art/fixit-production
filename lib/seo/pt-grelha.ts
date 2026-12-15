@@ -1,4 +1,4 @@
-// Grille PT (21 métiers x 22 concelhos) sous forme de listes de slugs légères, importables par le
+// Grille PT (21 métiers x 23 concelhos depuis Ponte de Lima, 06/12/2026) sous forme de listes de slugs légères, importables par le
 // middleware (lib/seo/pt-consolidacao.ts, phase 2 du plan SEO PT) sans charger
 // lib/data/seo-pages-data.ts dans le bundle edge. tests/seo/pt-phase-2-consolidation.test.ts
 // vérifie qu'elles restent égales aux données.
@@ -12,6 +12,6 @@ export const METIERS_PT_SLUGS = [
 
 export const CIDADES_PT_SLUGS = [
   'agueda', 'amarante', 'aveiro', 'baiao', 'braga', 'felgueiras', 'gondomar', 'lousada', 'maia',
-  'marco-de-canaveses', 'matosinhos', 'ovar', 'pacos-de-ferreira', 'paredes', 'penafiel', 'porto',
-  'povoa-de-varzim', 'santo-tirso', 'trofa', 'valongo', 'vila-do-conde', 'vila-nova-de-gaia',
+  'marco-de-canaveses', 'matosinhos', 'ovar', 'pacos-de-ferreira', 'paredes', 'penafiel', 'ponte-de-lima',
+  'porto', 'povoa-de-varzim', 'santo-tirso', 'trofa', 'valongo', 'vila-do-conde', 'vila-nova-de-gaia',
 ] as const

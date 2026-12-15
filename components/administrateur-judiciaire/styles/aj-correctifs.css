@@ -268,6 +268,24 @@
 @media (max-width: 768px){#aj-root .list-row.vfx-ligne-etat-mandat{grid-template-columns:auto 1fr}#aj-root .list-row.vfx-ligne-etat-mandat>:nth-child(3){display:none}#aj-root .list-row.vfx-ligne-etat-mandat>:nth-child(4){grid-column:2;justify-content:flex-start!important}}
 
 /*
+ * Lignes de liste (.list-row) : une pastille de statut n'est plus jamais coupée (décision du 02/12/2026, page « Suites du
+ * 01/12 », #908 · 3 A ; test : lignes-liste-pastilles.test.tsx). Mesuré dans Chrome sur la démonstration (chaque copropriété
+ * choisie, deux demandes du portail fictives), deux sortes de lignes perdaient une pastille au bord droit du panneau :
+ * 1. « Échéances prioritaires » (tableau de bord) : pastille de droite coupée de 320 à 349 px (jusqu'à 30 px), plus à partir
+ *    de 350 px. Laissée à droite, elle ne laissait que 58 à 80 px au texte à 320 px. Sous 350 px, les lignes dont la colonne
+ *    de droite est une pastille passent donc à deux colonnes, comme « État des mandats » ci-dessus : la case vide disparaît,
+ *    la pastille passe sous le texte, alignée sur lui. Mêmes lignes : écrans génériques (aucun déclaré aujourd'hui).
+ * 2. « Doléances », demandes du portail (classe vfx-ligne-demande-portail, posée par DoleancesModule) : leurs détails
+ *    (« Portail · nom », « Nouveau », priorité, statut, copropriété) restaient sur une ligne ; le statut était coupé jusqu'à
+ *    414 px, la date jusqu'à 520 px, et plus loin encore avec un nom plus long. Les détails passent à la ligne, à toutes les
+ *    largeurs : rien ne bouge tant qu'ils tiennent sur une ligne (identique à partir de 800 px avec ces données).
+ * Rien d'autre ne change : « Planning » (rien de coupé), doléances de démonstration (pastilles entières), cockpit (flèche à
+ * droite), « État des mandats » (règle ci-dessus).
+ */
+#aj-root .list-row.vfx-ligne-demande-portail>.info .meta{flex-wrap:wrap}
+@media (max-width: 349px){#aj-root .list-row:not(.vfx-ligne-etat-mandat):has(>.pill){grid-template-columns:auto 1fr}#aj-root .list-row:not(.vfx-ligne-etat-mandat):has(>.pill)>:nth-child(n+3):empty{display:none}#aj-root .list-row:not(.vfx-ligne-etat-mandat):has(>.pill)>:nth-child(n+3){grid-column:2;justify-self:start}}
+
+/*
  * Mise en page du module : barre du haut, AG élective, tableau de bord, tableaux et en-têtes de panneau (décisions du
  * référent métier du 28/11/2026, toutes au choix A, « PR à part » : page de validation « En-têtes et affichage », points 3,
  * 4 et 6, et page des suites de la PR 799, point 4 de la PR « téléphone » ; et décision du 02/12/2026, #908 point 2, pour
@@ -345,8 +363,24 @@
  * sienne. Écrite avec :where, à la priorité de la remise à zéro (placée après elle, elle l'emporte) : les règles de champ,
  * du sélecteur de contexte des agents et du rôle, comme tout style écrit dans la page, passent devant. Les listes en
  * bouton (select.btn) gardent leur aspect de bouton.
+ *
+ * Champs de saisie voisins (décision du 02/12/2026, page « Suites du 01/12 », point #909 · 4, réponse A ; test :
+ * correctifs-champs-saisie-panneaux.test.tsx) : la même règle habille les champs qui portent la classe
+ * vfx-champ-comme-liste. Elle n'est posée que dans le calculateur de majorité de l'AG élective et la rédaction du dossier
+ * du juge (« Voix pour », « Signataire », « Observations complémentaires »…), où ces champs gardaient l'aspect du
+ * navigateur à côté d'une liste habillée. La grande zone du texte rédigé, affichée après « Rédiger le texte », la porte
+ * aussi, comme la zone des observations (réponses du référent métier du 07/12/2026, #961 · c1, réponse A). Les autres
+ * champs du module ne changent pas.
  */
-#aj-root :where(select:not(.btn)){padding:10px 12px;border:1px solid var(--line-strong);border-radius:8px;background:#fff;font-size:13px;font-family:inherit;color:var(--ink)}
+#aj-root :where(.vfx-champ-comme-liste),#aj-root :where(select:not(.btn)){padding:10px 12px;border:1px solid var(--line-strong);border-radius:8px;background:#fff;font-size:13px;font-family:inherit;color:var(--ink)}
+
+/*
+ * Même hauteur que la liste voisine (même décision) : Chrome ajoute 1 px au-dessus et au-dessous du texte d'une liste. Avec
+ * les réglages ci-dessus, un champ d'une ligne fait 40 px et la liste 42 px : les libellés, alignés par le bas dans le
+ * calculateur, seraient décalés de 2 px. Le champ d'une ligne prend 11 px en haut et en bas (42 px, mesuré dans Chrome).
+ * Les zones de texte (plusieurs lignes, sans liste à côté) gardent le remplissage de la liste.
+ */
+#aj-root :where(input.vfx-champ-comme-liste){padding-top:11px;padding-bottom:11px}
 
 /*
  * Valeur « Sens » (D 512, C 512) de « Lignes de relevé » et valeurs de cellule du même aspect (notes sous l'imputation
@@ -368,11 +402,52 @@
  *    bandeau (collant lui aussi, z-index 101) dès qu'on défilait. Elle se colle maintenant au bas du bandeau, comme la
  *    barre latérale (aj.css : top: var(--vfx-banner-h)). Au-dessus de 1024 px seulement : en dessous, `main` coupe le
  *    défilement horizontal (overflow-x: hidden) et la barre n'est pas collante à la fenêtre ; rien n'y change.
- * 2. « Dossier du juge » à 360 px : sélecteur de copropriété et deux boutons tiennent sur une ligne de 395 px dans 336 px,
- *    le dernier bouton (« Rapport au juge ») sortait de l'écran. Sous 641 px, la zone d'actions de cet écran seul (classe
- *    page-head-actions-a-la-ligne, posée par DossierJugeModule) passe à la ligne. Rien
- *    ne change à partir de 641 px, ni sur les autres écrans : la règle commune à tous les en-têtes (PageHead) en change
- *    sept autres sous 641 px (mesures de la PR) et reste à soumettre au référent métier.
+ * 2. Zone de boutons des en-têtes d'écran (PageHead) : elle passe à la ligne quand les boutons ne tiennent pas, sur tous
+ *    les écrans du module et à toutes les largeurs (décision du 02/12/2026, #917 · 2, option A). Posée d'abord sur le seul
+ *    « Dossier du juge » sous 641 px (#917), la règle vaut pour tous les en-têtes. Sans elle, des boutons étaient coupés
+ *    ou hors de l'écran, que la page ne fait pas défiler de côté (« Fiche 360 · copropriété » jusqu'à 794 px puis de
+ *    1 025 à 1 062 px, « Fiche 360 · personne » jusqu'à 527 px, « Planning » jusqu'à 431 px, « Ordres de service »
+ *    jusqu'à 330 px), ou écrasés (« Actes » sur « Fiche 360 · copropriété », jusqu'à 1 173 px). Ordre, couleur et écart
+ *    des boutons inchangés ; un bouton écrasé retrouve sa taille. Mesures du 07/12/2026 sur les écrans de la
+ *    démonstration, de 320 à 1 500 px : quatorze en-têtes changent sous 641 px, seul « Fiche 360 · copropriété »
+ *    au-dessus. Test : correctifs-boutons-entete-a-la-ligne.test.tsx.
  */
 @media (min-width: 1025px){#aj-root .topbar{top:var(--vfx-banner-h)}}
-@media (max-width: 640px){#aj-root .page-head.page-head-actions-a-la-ligne .actions{flex-wrap:wrap}}
+#aj-root .page-head .actions{flex-wrap:wrap}
+
+/*
+ * Menu latéral, groupe replié qui contient la page ouverte (décision du 07/12/2026 du référent métier, #955 · c1,
+ * réponse C) : un groupe replié n'affiche que son titre (#955) ; une pastille dorée, posée par Shell.tsx juste après le
+ * libellé, signale que la page ouverte y est. Valeurs de la simulation montrée au référent métier (capture 955-3,
+ * option C) : rond de 7 px en --gold-400, halo de 3 px, 9 px après le libellé. inline-block : le titre est en flex
+ * au-dessus de 1 024 px (la marge droite automatique garde la flèche au bout de la ligne), en bloc en dessous (la
+ * pastille se place juste avant la flèche). Le texte pour les lecteurs d'écran est dans une étiquette .sr-only (aj.css).
+ * Contraste élevé de Windows (forced-colors) : le navigateur remplacerait le fond doré par celui du système et retirerait
+ * le halo, et la pastille se confondrait avec le fond du menu ; elle prend la couleur du texte du système (CanvasText),
+ * comme les bordures du module dans ce mode (aj.css). L'aspect normal ne change pas.
+ * Test : menu-groupe-replie.test.tsx.
+ */
+#aj-root .nav-group h6 .nav-pastille-page{display:inline-block;vertical-align:middle;width:7px;height:7px;border-radius:50%;background-color:var(--gold-400);box-shadow:0 0 0 3px rgba(217,188,146,.18);margin:0 auto 0 9px;flex-shrink:0}
+@media (forced-colors: active){#aj-root .nav-group h6 .nav-pastille-page{forced-color-adjust:none;background-color:CanvasText;box-shadow:none}}
+
+/*
+ * Fenêtre de génération express d'actes sur téléphone : « État de frais & honoraires » (décision du 02/12/2026, point
+ * #918 · 3, réponse A du référent métier), puis les cinq autres actes express (réponses du référent métier du
+ * 07/12/2026, #956 · c1 A) ; test : generation-acte-telephone.test.tsx. La fenêtre (GenerationActeModal, tableau de bord
+ * et cockpit) sortait de l'écran à droite, pour chacun des six actes : de 104 px à 375 px, 159 px à 320 px, 65 px à
+ * 414 px (mesuré dans Chrome). La croix de fermeture ne se voyait pas, la fin des lignes de l'acte et « Générer &
+ * envoyer » étaient coupés. Cause : le texte de l'acte (pre-wrap) ne se coupe qu'aux espaces ; le filet de 58 « ─ » de
+ * l'en-tête et les pointillés ne se coupent pas, et la fenêtre s'élargissait à leur mesure (455 px). Sous 769 px, une
+ * ligne qui ne tient pas se coupe n'importe où (filet sur deux lignes, pointillés à la ligne) : la fenêtre garde la
+ * largeur de l'écran (327 px à 375 px, 272 px à 320 px), la croix se voit, « Fermer » et « Copier » partagent une ligne
+ * et « Générer & envoyer » prend la suivante (règle des pieds de fenêtre de aj.css). Le texte défile dans sa zone, comme
+ * avant (état de frais : 64 lignes à 375 px au lieu de 44). La classe vfx-acte-express-texte est posée sur le texte des
+ * six actes (GenerationActeModal) : état de frais, convocation AG élective, notification d'ordonnance, mise en demeure
+ * (impayés), requête en prorogation et procès-verbal d'AG. Pour les cinq derniers, mesuré dans Chrome avec la règle
+ * simulée : tous tiennent à 320, 375 et 414 px ; seul le filet est coupé, plus deux cases « [  ] » du procès-verbal à
+ * 320 px. Aucun mot de l'acte ne change.
+ * Réservé au texte de l'acte : une règle commune à toutes les fenêtres (.modal) toucherait d'autres écrans. Au-dessus
+ * d'environ 500 px, la fenêtre tenait déjà dans l'écran : jusqu'à 768 px, la règle ne change rien à l'œil (mesuré à 540
+ * et 768 px) ; à partir de 769 px, elle ne s'applique pas.
+ */
+@media (max-width: 768px){#aj-root .vfx-acte-express-texte{overflow-wrap:anywhere}}

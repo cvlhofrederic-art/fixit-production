@@ -34,3 +34,7 @@
   Cache-Control: public, max-age=300, must-revalidate
 /sitemap.xml
   Cache-Control: public, max-age=300, must-revalidate
+
+# Modèles de documents (public/modeles/, ex. constat amiable dégât des eaux) — jamais indexés
+/modeles/*
+  X-Robots-Tag: noindex

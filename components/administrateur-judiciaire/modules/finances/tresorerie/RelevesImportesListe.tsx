@@ -4,10 +4,12 @@ import { useState, type RefObject } from 'react'
 import { STYLE_INACTIF } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/AnnulationReleveModal'
 import { textePourEcran } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/analyse-releve'
 import {
+  DATE_DEBUT_CONSERVATION_CSV,
   RELEVES_MONTRES,
   type LigneReleveImporte,
 } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/releves-importes-vue'
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
+import { dateIsoVersFr } from '@/lib/administrateur-judiciaire/domain/dates'
 
 /**
  * Liste « Relevés importés », en bas du panneau « Importer un relevé » (décision du 28/11/2026 du référent métier, point
@@ -23,6 +25,11 @@ import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
  * plus. Le titre de la liste peut recevoir le focus (tabIndex -1), quand le bouton cliqué a disparu.
  * Sans relevé gardé, rien n'est affiché. Au-delà de dix relevés, les suivants s'affichent sur demande (un fichier CFONB
  * peut porter un relevé par jour).
+ * Décision du 02/12/2026 (point #913 · 5, choix A) : un import CSV fait depuis l'écran est gardé et listé ici comme un
+ * relevé, avec le même bouton ; le nom de son fichier est dit sous « CSV », sur sa propre ligne, et peut se couper (nom
+ * long, fiche du téléphone). La phrase sous le titre le dit ; les CSV importés avant n'ont pas de trace. Réponse du
+ * 09/12/2026 du référent métier (point #985 · c1, choix B) : la phrase dit le jour depuis lequel ils sont gardés
+ * (DATE_DEBUT_CONSERVATION_CSV, date de mise en ligne de #985).
  */
 
 const STYLE_TITRE = { fontSize: 12, fontWeight: 700, color: 'var(--navy-300)', margin: '0 0 6px', textTransform: 'uppercase' } as const
@@ -34,6 +41,11 @@ const STYLE_BOUTON_EN_PAUSE = { ...STYLE_BOUTON, ...STYLE_INACTIF } as const
 const STYLE_BOUTONS = { display: 'inline-flex', flexDirection: 'column', alignItems: 'stretch', gap: 6 } as const
 /** Relevé annulé : ligne en gris, comme les textes secondaires voisins. */
 const STYLE_ANNULE = { color: 'var(--navy-300)' } as const
+/** Deux lignes d'une cellule (état et motif, format et fichier) : la seconde en petit, comme le motif d'une annulation. */
+const STYLE_LIGNE = { display: 'block' } as const
+const STYLE_SOUS_LIGNE = { display: 'block', fontSize: 11 } as const
+/** Nom du fichier d'un import CSV : il peut se couper n'importe où, un nom long n'élargit pas la colonne. */
+const STYLE_FICHIER = { ...STYLE_SOUS_LIGNE, overflowWrap: 'anywhere' } as const
 
 const COLONNES = ['Compte', 'Période', 'Format', 'Lignes', 'Ancien solde', 'Nouveau solde', 'Importé le', 'État'] as const
 const A_DROITE: ReadonlySet<string> = new Set(['Lignes', 'Ancien solde', 'Nouveau solde'])
@@ -90,8 +102,8 @@ export function RelevesImportesListe({ lignes, occupe, enPause, refTitre, onAnnu
     <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--line)' }}>
       <h4 ref={refTitre} tabIndex={-1} style={STYLE_TITRE}>{`Relevés importés (${lignes.length})`}</h4>
       <p className="muted" style={{ fontSize: 12.5, margin: '0 0 10px' }}>
-        Relevés CFONB 120 et camt.053 gardés pour cette copropriété, du dernier importé au premier. Un import CSV n’est pas
-        gardé : il n’apparaît pas ici.
+        Relevés CFONB 120, camt.053 et CSV gardés pour cette copropriété, du dernier importé au premier. Un CSV importé avant
+        le {dateIsoVersFr(DATE_DEBUT_CONSERVATION_CSV)} n’a pas été gardé : il n’apparaît pas ici.
       </p>
       <div className="tbl-wrap">
         <table className="tbl vfx-fiches" aria-label="Relevés importés" role="table">
@@ -115,7 +127,14 @@ export function RelevesImportesListe({ lignes, occupe, enPause, refTitre, onAnnu
                   {ligne.periode}
                 </td>
                 <td role="cell" data-label="Format">
-                  {ligne.format}
+                  {ligne.fichier ? (
+                    <span>
+                      <span style={STYLE_LIGNE}>{ligne.format}</span>
+                      <span style={STYLE_FICHIER}>{ligne.fichier}</span>
+                    </span>
+                  ) : (
+                    ligne.format
+                  )}
                 </td>
                 <td role="cell" className="num-cell" style={STYLE_MONTANT} data-label="Lignes">
                   {ligne.lignes}
@@ -132,8 +151,8 @@ export function RelevesImportesListe({ lignes, occupe, enPause, refTitre, onAnnu
                 <td role="cell" data-label="État">
                   {ligne.annulation ? (
                     <span>
-                      <span style={{ display: 'block' }}>{`Annulé le ${ligne.annulation.le}`}</span>
-                      <span style={{ display: 'block', fontSize: 11 }}>{ligne.annulation.motif}</span>
+                      <span style={STYLE_LIGNE}>{`Annulé le ${ligne.annulation.le}`}</span>
+                      <span style={STYLE_SOUS_LIGNE}>{ligne.annulation.motif}</span>
                     </span>
                   ) : (
                     <BoutonsReleve ligne={ligne} occupe={occupe} enPause={enPause} onAnnuler={onAnnuler} onAnnulerImport={onAnnulerImport} />

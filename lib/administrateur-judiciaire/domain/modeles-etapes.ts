@@ -110,20 +110,27 @@ import { DOSSIER, type Dossier } from '@/lib/data/referentiels-gesteam-judiciair
  *
  * 🔴 Non établi — questions :
  * 1. Fermée par J76 (ci-dessus) : aucun délai de gestion par défaut ; le cabinet saisit les siens.
- * 2. En partie fermée par J76 : d'une étape à la suivante, jamais tous depuis le départ. Reste ouvert (Frédéric ou le référent métier,
- *    registre J76) : le délai part-il de la limite de l'étape précédente (liste instanciée, choix actuel) ou de sa
- *    réalisation (enchaînement, choix actuel) ? À la réalisation d'une étape, faut-il replanifier les suivantes ?
+ * 2. Décision du 30/11/2026 (questions produit, F25), après J76 (d'une étape à la suivante, jamais tous depuis le
+ *    départ) : les choix actuels sont gardés. Dans une liste, les délais se comptent de limite à limite (cumulés,
+ *    limitesDuModele) ; dans l'enchaînement, depuis la réalisation de l'étape d'avant (inchangé) ; aucun recalcul
+ *    automatique : réaliser une étape ne déplace pas les limites des suivantes. Seulement, plus tard, un bouton
+ *    « replanifier les étapes suivantes depuis aujourd'hui » qui propose les nouvelles limites et attend une
+ *    confirmation (écran et calcul : non codés).
  * 3. Référent métier : contenu des listes de contrôle Gestéam (dont « Nouveau mandat de syndic ») et types d'étapes des dossiers non
  *    relevés : à relever en lecture seule si le cabinet en a besoin ; rien n'est inventé ici.
  * 4. Référent métier : les fondements et délais légaux cités par prise-de-fonction.ts (« 1 mois après le prononcé », « sous 15
  *    jours », « 3 mois … (à confirmer) ») et par reprise.ts (« 15 jours », « 1 mois », « apurement ») sont recopiés tels
  *    quels en instructions, sans revérification ; aucun n'est tranché par le registre des décisions juridiques (le moteur
  *    de délais les date avec sa propre certitude) : à confirmer.
- * 5. Frédéric ou le référent métier : un modèle s'instancie d'un coup (liste de contrôle) ou se suit étape par étape (enchaînement).
- *    Les deux sur une même liste font double emploi : enchaîner depuis une étape d'une liste instanciée recrée l'étape
- *    suivante, déjà présente. Et l'instanciation d'un coup crée toutes les étapes le jour du départ, si bien que
- *    « En cours depuis » (J23 : depuis la création) court pour toutes dès ce jour. Faut-il un seul des deux usages par
- *    modèle, ou créer chaque étape à la réalisation de la précédente ?
+ * 5. Décision du 30/11/2026 (questions produit, F26) : un seul usage par modèle, choisi à sa création : « liste »
+ *    (toutes les étapes d'un coup) ou « processus » (chaque étape créée à la réalisation de la précédente) : champ
+ *    `usage` du modèle (USAGES_MODELE_ETAPES) ; absent, le comportement d'avant est gardé (les modèles déjà créés ne
+ *    changent pas). Un modèle « processus » ne s'instancie pas d'un coup (instancierModele le refuse). Pour une liste,
+ *    le bouton Enchaînement ne crée pas une étape dont le type existe déjà dans la liste du dossier : il la cite
+ *    (etapes-dossier.enchainerEtapeDeListe). « En cours depuis » compte toujours depuis la création (J23), soit le jour
+ *    où la liste est créée ; l'écran peut afficher à côté « à faire après l'étape n° … » (écran : non codé). Décision
+ *    du 30/11/2026 (questions produit, F23) : avec la règle « Copie au CS née du courrier » active (J64), la liste du
+ *    contentieux est créée sans cette étape (etapes-courrier.instancierModeleSansEtapesNeesDuCourrier).
  * 6. Proposition du 19/11/2026, codée, à valider par Frédéric avant fusion (registre J76 : « décision du
  *    19/11/2026 » ; point de contact avec J20) : une étape sans délai saisi, enchaînée ou instanciée d'une liste, n'a ni
  *    limite, ni « à faire le », ni alerte ; d'origine « manuelle », elle échappe à la règle des N jours. Ce que le référent métier a
@@ -327,6 +334,20 @@ export interface EtapeModele {
   instructions: string
 }
 
+/**
+ * Décision du 30/11/2026 (questions produit, F26) : usage d'un modèle, un seul, choisi à sa création. « liste » : toutes
+ * les étapes créées d'un coup (instancierModele) ; « processus » : chaque étape créée à la réalisation de la précédente
+ * (processusDuModele, puis l'enchaînement).
+ */
+export const USAGES_MODELE_ETAPES = ['liste', 'processus'] as const
+export type UsageModeleEtapes = (typeof USAGES_MODELE_ETAPES)[number]
+const USAGES_ADMIS: ReadonlySet<string> = new Set(USAGES_MODELE_ETAPES)
+
+export const LIBELLES_USAGES_MODELE_ETAPES: Readonly<Record<UsageModeleEtapes, string>> = {
+  liste: "Liste : toutes les étapes créées d'un coup",
+  processus: 'Processus : chaque étape créée à la réalisation de la précédente',
+}
+
 export interface ModeleListeControle {
   id: string
   titre: string
@@ -336,6 +357,8 @@ export interface ModeleListeControle {
   classe: ClasseListeDeControle | null
   /** Dans l'ordre de la liste. */
   etapes: EtapeModele[]
+  /** F26 : usage du modèle, choisi à sa création ; absent : modèle d'avant ce champ, les deux usages restent possibles. */
+  usage?: UsageModeleEtapes
 }
 
 export interface SaisieEtapeModele {
@@ -352,6 +375,8 @@ export interface SaisieModeleListeControle {
   dossier: Dossier
   classe?: ClasseListeDeControle | null
   etapes: readonly SaisieEtapeModele[]
+  /** F26 : « liste » ou « processus » ; absent ou null : non choisi (comportement d'avant). */
+  usage?: UsageModeleEtapes | null
 }
 
 /** Comparaison des titres : espaces de bord retirés, espaces internes réduits, casse ignorée. */
@@ -390,8 +415,9 @@ function verifierEtapesUniques(etapes: readonly EtapeModele[], titreModele: stri
 /**
  * Modèle contrôlé. Refus : identifiant ou titre vides ; type de dossier hors référentiel DOSSIER ; classe hors des 37
  * classes « Liste de contrôle - … » ; aucune étape ou plus de ETAPES_PAR_MODELE_MAX ; type d'étape ou titre vides ; type
- * ou titre en double (casse et espaces ignorés) ; délai non entier, négatif ou au-delà de DELAI_ETAPE_MAX_JOURS. La
- * saisie reçue n'est pas modifiée. Sert aussi à recontrôler un modèle relu d'un stockage.
+ * ou titre en double (casse et espaces ignorés) ; délai non entier, négatif ou au-delà de DELAI_ETAPE_MAX_JOURS ; usage
+ * inconnu (F26). La saisie reçue n'est pas modifiée. Sert aussi à recontrôler un modèle relu d'un stockage ; l'usage,
+ * choisi à la création, est gardé par toutes les modifications du modèle (aucune clé ajoutée quand il est absent).
  */
 export function creerModeleListeControle(saisie: SaisieModeleListeControle): ModeleListeControle {
   const id = saisie.id.trim()
@@ -406,7 +432,11 @@ export function creerModeleListeControle(saisie: SaisieModeleListeControle): Mod
     throw new Error(`Modèle « ${titre} » : ${saisie.etapes.length} étapes, au plus ${ETAPES_PAR_MODELE_MAX} attendues.`)
   const etapes = saisie.etapes.map((etape, i) => verifierEtapeModele(etape, i + 1, titre))
   verifierEtapesUniques(etapes, titre)
-  return { id, titre, dossier: saisie.dossier, classe, etapes }
+  const usage = saisie.usage ?? null
+  if (usage !== null && !USAGES_ADMIS.has(usage))
+    throw new Error(`Modèle « ${titre} » : usage inconnu « ${usage} » (« liste » ou « processus » attendu).`)
+  const modele: ModeleListeControle = { id, titre, dossier: saisie.dossier, classe, etapes }
+  return usage === null ? modele : { ...modele, usage }
 }
 
 export function renommerModele(modele: ModeleListeControle, titre: string): ModeleListeControle {
@@ -575,12 +605,18 @@ function verifierIdentifiants(ids: readonly string[], attendus: number): void {
 /**
  * Instancie le modèle : une EtapeDossier par étape (creerEtapeDossier), à faire, créée le jour du départ, d'origine
  * « manuelle » par le collaborateur qui instancie (J20), rattachée au dossier du modèle puis aux rattachements fournis,
- * limite = départ + délais cumulés (limitesDuModele), instructions du modèle. Refus : modèle invalide ; collaborateur
+ * limite = départ + délais cumulés (limitesDuModele), instructions du modèle. Refus : modèle invalide ; modèle d'usage
+ * « processus » (F26 : ses étapes se créent une à une, à la réalisation de la précédente) ; collaborateur
  * vide ; identifiants en nombre différent des étapes, vides ou en double ; dossier sans identifiant ; départ invalide ; et
- * les refus de creerEtapeDossier (demandeur vide, nature inconnue…).
+ * les refus de creerEtapeDossier (demandeur vide, nature inconnue…). Avec des règles « courrier → étape » actives,
+ * passer par etapes-courrier.instancierModeleSansEtapesNeesDuCourrier (F23).
  */
 export function instancierModele(modele: ModeleListeControle, instanciation: InstanciationListeControle): ListeControleInstanciee {
   const controle = creerModeleListeControle(modele)
+  if (controle.usage === 'processus')
+    throw new Error(
+      `Instanciation refusée : le modèle « ${controle.titre} » est un processus ; ses étapes se créent une à une, à la réalisation de la précédente (enchaînement).`,
+    )
   const creeeParId = instanciation.creeeParId.trim()
   if (!creeeParId) throw new Error('Instanciation refusée : collaborateur qui instancie la liste attendu (« Créée par », décision J20).')
   verifierIdentifiants(instanciation.ids, controle.etapes.length)

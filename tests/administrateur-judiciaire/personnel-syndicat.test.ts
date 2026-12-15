@@ -14,6 +14,15 @@ import {
   PARTS_RECUPERABLES_DECRET_87_713,
   PLAN_PAIE_PAR_DEFAUT,
   QUALITES_PERSONNEL,
+  LIBELLE_ANOMALIE_SALAIRE_EN_COMPTE_FOURNISSEUR,
+  FAMILLE_CONSTATATION_PAIE,
+  ORIGINE_PAIE,
+  anomaliesRepriseSalairesEnCompteFournisseur,
+  estTraitementDePaie,
+  journalDePaie,
+  proposerReclassementSalaire,
+  traitementReclassementSalaire,
+  type Solde401Repris,
   TYPES_DOCUMENT_EMPLOYEUR,
   anomaliesBloquantesPaie,
   categorieRecuperable,
@@ -43,6 +52,7 @@ import {
   type SalarieSyndicat,
 } from '@/lib/administrateur-judiciaire/domain/personnel-syndicat'
 import { annulerTraitement, creerTraitement, mouvementsARepartir, type LigneMouvement } from '@/lib/administrateur-judiciaire/domain/traitements'
+import { FAMILLE_TRAITEMENT } from '@/lib/data/referentiels-gesteam-judiciaire'
 
 const CTX: ContextePaie = { segmentSyndicat: 'M001', plan: PLAN_PAIE_PAR_DEFAUT }
 
@@ -278,7 +288,7 @@ describe('constatation de la paie (le bulletin vient du prestataire de paie)', (
     expect(() => ecrituresConstatationPaie(bulletin({ salarieId: 'sal-2' }), gardien, CTX)).toThrow(/sal-2/)
   })
 
-  it('traitement « Saisie de mouvements » (🔴 famille Paie), libellé de la pièce ; les 64x sont à répartir', () => {
+  it('traitement « Saisie de mouvements » (pas de famille « Paie » : F40), libellé de la pièce ; les 64x sont à répartir', () => {
     expect(constatation.traitement.famille).toBe('Saisie de mouvements')
     expect(constatation.libelle).toBe('Paie 09/2026, bulletin bul-2026-09')
     expect(mouvementsARepartir([constatation.traitement], { du: '2026-09-01', au: '2026-09-30' }).map((m) => m.compte)).toEqual([
@@ -642,10 +652,10 @@ describe('règlement du net : rien n’est dû sur un bulletin avant sa constata
     expect(controlerReglementPaie(reglement({ le: '2026-09-30' }), veille)).toEqual([])
   })
 
-  it('constatation annulée (famille « Paie » annulable, 🔴 2) : rien n’est dû sur le bulletin', () => {
+  it('constatation corrigée par une écriture contraire (pas de famille « Paie » : F40) : rien n’est dû sur le bulletin', () => {
     const annulation = creerTraitement({
       id: 'tr-annul-paie-09',
-      famille: 'Annulation de règlements',
+      famille: 'Saisie de mouvements',
       date: '2026-10-01',
       annule: 'tr-paie-09',
       mouvements: constatation.traitement.mouvements.map(({ compte, sens, montantCentimes }) => ({
@@ -939,6 +949,251 @@ describe('identifiants du syndicat employeur', () => {
   })
 })
 
+describe('décisions du 30/11/2026 (questions produit, section C.6)', () => {
+  const source = readFileSync(join(__dirname, '..', '..', 'lib', 'administrateur-judiciaire', 'domain', 'personnel-syndicat.ts'), 'utf8')
+  const entete = source.slice(0, source.indexOf('*/')).replaceAll(/\s*\n\s*\*\s*/g, ' ')
+  const bloc = entete.slice(entete.indexOf('Décisions du 30/11/2026'), entete.indexOf('🔵 Déduit'))
+
+  describe('F38 — salaires tenus en compte fournisseur : signalés à la reprise, reclassement validé à la main', () => {
+    const solde = (champs: Partial<Solde401Repris> = {}): Solde401Repris => ({
+      compte: 'M001.40100.GARD1.0',
+      soldeCrediteurCentimes: 150_000,
+      typeTiers: 'Salarié',
+      ...champs,
+    })
+    const exercice = { debut: '2026-01-01', fin: '2026-12-31', clos: false }
+    const reclassement = { salarie: gardien, contexte: CTX, date: '2026-10-30', exercice, pieceReference: 'Bulletin 09/2026' }
+
+    it('la reprise liste chaque solde 401 ouvert au nom d’un salarié, avec son montant : tiers « Salarié », ou contrat « Prestation » lié à un salarié', () => {
+      const soldes = [
+        solde(),
+        solde({ compte: 'M001.40100.MENAG.0', soldeCrediteurCentimes: 42_000, typeTiers: 'Fournisseur', contratPrestation: true, salarieId: 'sal-2' }),
+        solde({ compte: 'M001.40100.PLOMB.0', typeTiers: 'Fournisseur' }),
+        solde({ compte: 'M001.40100.SOLDE.0', soldeCrediteurCentimes: 0 }),
+        // Contrat « Prestation » sans salarié lié : un vrai prestataire.
+        solde({ compte: 'M001.40100.NETTO.0', typeTiers: 'Fournisseur', contratPrestation: true, salarieId: null }),
+      ]
+      const anomalies = anomaliesRepriseSalairesEnCompteFournisseur(soldes)
+      expect(anomalies.map((a) => [a.code, a.compte, a.soldeCrediteurCentimes, a.motif, a.salarieId])).toEqual([
+        ['salaire_en_compte_fournisseur', 'M001.40100.GARD1.0', 150_000, 'tiers_salarie', null],
+        ['salaire_en_compte_fournisseur', 'M001.40100.MENAG.0', 42_000, 'contrat_prestation', 'sal-2'],
+      ])
+      expect(LIBELLE_ANOMALIE_SALAIRE_EN_COMPTE_FOURNISSEUR).toBe('salaire tenu en compte fournisseur')
+      expect(anomalies[0].message).toBe(
+        'Reprise : salaire tenu en compte fournisseur : compte M001.40100.GARD1.0, tiers « Salarié », solde créditeur de 150000 centimes ; signalé, jamais reclassé d’office : le reclassement au 421 du salarié se valide à la main, dans l’exercice ouvert.',
+      )
+      expect(anomalies[1].message).toMatch(/contrat « Prestation » lié au salarié sal-2, solde créditeur de 42000 centimes/)
+      expect(anomalies[0].fondement).toBe('Arrêté du 14 mars 2005, art. 3, 7 et 10 ; décision du 30/11/2026, F38')
+    })
+
+    it('un solde débiteur est signalé aussi, avec son sens ; aucun reclassement n’est proposé pour lui', () => {
+      const [debiteur] = anomaliesRepriseSalairesEnCompteFournisseur([solde({ soldeCrediteurCentimes: -8_000 })])
+      expect(debiteur).toMatchObject({ code: 'salaire_en_compte_fournisseur', soldeCrediteurCentimes: -8_000 })
+      expect(debiteur.message).toMatch(/solde débiteur de 8000 centimes/)
+      expect(() => proposerReclassementSalaire(debiteur, reclassement)).toThrow(/solde débiteur : aucun reclassement proposé/)
+    })
+
+    it('saisies refusées : compte qui n’est pas un 401, solde qui n’est pas en centimes entiers', () => {
+      expect(() => anomaliesRepriseSalairesEnCompteFournisseur([solde({ compte: 'M001.42100.00001.0' })])).toThrow(/compte fournisseur 401 attendu/)
+      expect(() => anomaliesRepriseSalairesEnCompteFournisseur([solde({ soldeCrediteurCentimes: 12.5 })])).toThrow(/centimes entiers/)
+    })
+
+    it('reclassement proposé : débit du 401 du salarié, crédit de son 421, daté dans l’exercice ouvert, avec la référence de la pièce ; jamais passé d’office', () => {
+      const [anomalie] = anomaliesRepriseSalairesEnCompteFournisseur([solde()])
+      const proposition = proposerReclassementSalaire(anomalie, reclassement)
+      expect(proposition).toEqual({
+        compte401: 'M001.40100.GARD1.0',
+        compte421: 'M001.42100.00001.0',
+        montantCentimes: 150_000,
+        date: '2026-10-30',
+        pieceReference: 'Bulletin 09/2026',
+        libelle: 'Reclassement du salaire tenu en compte fournisseur (M001.40100.GARD1.0 vers M001.42100.00001.0), pièce Bulletin 09/2026',
+        mouvements: [
+          { compte: 'M001.40100.GARD1.0', sens: 'debit', montantCentimes: 150_000 },
+          { compte: 'M001.42100.00001.0', sens: 'credit', montantCentimes: 150_000 },
+        ],
+        avertissements: [
+          'Salarié non rattaché au compte M001.40100.GARD1.0 : à vérifier, avant de valider, que la fiche sal-1 est bien celle du salarié de ce compte.',
+        ],
+        aValider: true,
+      })
+      // La proposition n'est pas une écriture : sans validation du comptable, rien n'est passé.
+      expect(() => traitementReclassementSalaire('tr-recl-1', proposition, { comptableId: ' ', le: '2026-10-30', exercice })).toThrow(
+        /validation du comptable du cabinet attendue/,
+      )
+      expect(() => traitementReclassementSalaire('tr-recl-1', proposition, { comptableId: 'compta-1', le: '30/10/2026', exercice })).toThrow(/date de validation invalide/)
+      const { traitement, libelle } = traitementReclassementSalaire('tr-recl-1', proposition, { comptableId: 'compta-1', le: '2026-10-30', exercice })
+      expect(traitement.famille).toBe('Saisie de mouvements')
+      expect(traitement.date).toBe('2026-10-30')
+      expect(traitement.mouvements.map((m) => [m.compte, m.sens, m.montantCentimes])).toEqual([
+        ['M001.40100.GARD1.0', 'debit', 150_000],
+        ['M001.42100.00001.0', 'credit', 150_000],
+      ])
+      expect(libelle).toBe(
+        'Reclassement du salaire tenu en compte fournisseur (M001.40100.GARD1.0 vers M001.42100.00001.0), pièce Bulletin 09/2026 ; validé par compta-1 le 30/10/2026',
+      )
+    })
+
+    it('jamais dans un exercice clos, ni hors de l’exercice ouvert (bornes incluses)', () => {
+      const [anomalie] = anomaliesRepriseSalairesEnCompteFournisseur([solde()])
+      expect(() => proposerReclassementSalaire(anomalie, { ...reclassement, exercice: { ...exercice, clos: true } })).toThrow(
+        /exercice clos : aucune écriture de reclassement ; des comptes approuvés ne se réécrivent pas/,
+      )
+      expect(() => proposerReclassementSalaire(anomalie, { ...reclassement, date: '2025-12-31' })).toThrow(/hors de l'exercice ouvert \(du 01\/01\/2026 au 31\/12\/2026\)/)
+      expect(() => proposerReclassementSalaire(anomalie, { ...reclassement, date: '2027-01-01' })).toThrow(/hors de l'exercice ouvert/)
+      expect(proposerReclassementSalaire(anomalie, { ...reclassement, date: '2026-01-01' }).date).toBe('2026-01-01')
+      expect(proposerReclassementSalaire(anomalie, { ...reclassement, date: '2026-12-31' }).date).toBe('2026-12-31')
+    })
+
+    it('l’exercice se relit à la validation : proposition faite dans l’exercice ouvert, exercice clos depuis, la validation est refusée', () => {
+      const [anomalie] = anomaliesRepriseSalairesEnCompteFournisseur([solde()])
+      // Proposition du 15/12/2026, exercice 2026 ouvert ; comptes arrêtés le 10/01/2027 ; validation tentée le 12/01/2027.
+      const proposition = proposerReclassementSalaire(anomalie, { ...reclassement, date: '2026-12-15' })
+      const validation = { comptableId: 'compta-1', le: '2027-01-12' }
+      expect(() => traitementReclassementSalaire('tr-recl-2', proposition, { ...validation, exercice: { ...exercice, clos: true } })).toThrow(
+        /Validation du reclassement du compte M001\.40100\.GARD1\.0 refusée : exercice clos depuis la proposition : aucune écriture de reclassement ; des comptes approuvés ne se réécrivent pas \(décision du 30\/11\/2026, F38\) ; refaire la proposition, datée dans l'exercice ouvert\./,
+      )
+      // L'exercice ouvert au jour de la validation n'est plus celui de la proposition : refus aussi, par la date.
+      expect(() =>
+        traitementReclassementSalaire('tr-recl-2', proposition, { ...validation, exercice: { debut: '2027-01-01', fin: '2027-12-31', clos: false } }),
+      ).toThrow(/Validation du reclassement du compte M001\.40100\.GARD1\.0 refusée : date du 15\/12\/2026 hors de l'exercice ouvert \(du 01\/01\/2027 au 31\/12\/2027\)/)
+      expect(() => traitementReclassementSalaire('tr-recl-2', proposition, { ...validation, exercice: { ...exercice, fin: '31/12/2026' } })).toThrow(
+        /dates AAAA-MM-JJ attendues/,
+      )
+      // Verrou de saisie (point 27) : arrêté des comptes ou édition figée, même si l'exercice transmis est dit ouvert.
+      const verrou = [{ jusquAu: '2026-12-31', origine: 'arrete' as const, reference: 'Exercice 2026' }]
+      expect(() => traitementReclassementSalaire('tr-recl-2', proposition, { ...validation, exercice }, { verrou })).toThrow(
+        /Date comptable 2026-12-15 verrouillée jusqu'au 2026-12-31 inclus par l'arrêté des comptes de l'exercice « Exercice 2026 »/,
+      )
+      // Exercice toujours ouvert et date hors verrou : l'écriture est produite.
+      const verrouAnterieur = [{ jusquAu: '2025-12-31', origine: 'arrete' as const, reference: 'Exercice 2025' }]
+      const ecrit = traitementReclassementSalaire('tr-recl-2', proposition, { ...validation, exercice }, { verrou: verrouAnterieur })
+      expect(ecrit.traitement.date).toBe('2026-12-15')
+    })
+
+    it('salarié non rattaché au compte (tiers « Salarié » sans lien) : la proposition avertit ; rattaché, aucun avertissement', () => {
+      const [sansLien, lie] = anomaliesRepriseSalairesEnCompteFournisseur([
+        solde(),
+        solde({ compte: 'M001.40100.MENAG.0', typeTiers: 'Fournisseur', contratPrestation: true, salarieId: 'sal-1' }),
+      ])
+      expect(sansLien.salarieId).toBeNull()
+      expect(proposerReclassementSalaire(sansLien, reclassement).avertissements).toEqual([
+        'Salarié non rattaché au compte M001.40100.GARD1.0 : à vérifier, avant de valider, que la fiche sal-1 est bien celle du salarié de ce compte.',
+      ])
+      expect(proposerReclassementSalaire(lie, reclassement).avertissements).toEqual([])
+    })
+
+    it('refus : pièce sans référence (art. 4), compte d’un autre syndicat (D1), salarié qui n’est pas celui du compte', () => {
+      const [anomalie, liee] = anomaliesRepriseSalairesEnCompteFournisseur([
+        solde(),
+        solde({ compte: 'M001.40100.MENAG.0', typeTiers: 'Fournisseur', contratPrestation: true, salarieId: 'sal-2' }),
+      ])
+      expect(() => proposerReclassementSalaire(anomalie, { ...reclassement, pieceReference: '  ' })).toThrow(/référence de la pièce attendue/)
+      expect(() => proposerReclassementSalaire({ ...anomalie, compte: 'M002.40100.GARD1.0' }, reclassement)).toThrow(/autre syndicat \(segment « M001 » attendu, D1\)/)
+      expect(() => proposerReclassementSalaire(liee, reclassement)).toThrow(/compte lié au salarié sal-2, fiche fournie : sal-1/)
+    })
+
+    it('en-tête : décision citée, branchement dit', () => {
+      expect(bloc).toMatch(/Décision du 30\/11\/2026 \(questions produit, F38\) : signaler, ne pas reclasser automatiquement/)
+      expect(bloc).toMatch(/débit du 401 du salarié, crédit du 421 du salarié, avec la référence de la pièce \(arrêté du 14 mars 2005, art\. 4\), jamais dans un exercice clos/)
+      expect(entete).toMatch(/statuts-facture\.ts et imputation-facture\.ts appellent controlerFactureHorsPaie depuis la décision du 30\/11\/2026 \(F38\)/)
+      expect(bloc).toMatch(/traitementReclassementSalaire ne l'écrit qu'avec la validation du comptable, et relit l'exercice et le verrou de saisie au jour de cette validation/)
+      expect(bloc).toMatch(/un tiers « Salarié » sans salarié rattaché : la proposition avertit « salarié non rattaché au compte : à vérifier »/)
+      // Le contrôle existe, mais aucun appelant ne lui donne encore ses données : dit comme un reste, pas comme un fait.
+      expect(entete).toMatch(/Reste à faire : aucun appelant ne remplit encore FactureAPayer\.controleHorsPaie \(avecControleHorsPaie, statuts-facture\.ts\) ni le typeTiers d'ecritureFacture/)
+    })
+  })
+
+  describe('F40 — pas de famille « Paie » : un repère « origine paie » sur le traitement, et un journal de paie filtré', () => {
+    const octobre = traitementConstatationPaie({ id: 'tr-paie-10', date: '2026-10-31' }, bulletin({ id: 'bul-2026-10', mois: 10 }), gardien, CTX)
+    const employe = creerSalarieSyndicat({ ...gardien, id: 'sal-2', identiteId: 'identite-2', qualite: "Employé d'immeuble", auxiliaire421: '00002' })
+    const paieEmploye = traitementConstatationPaie({ id: 'tr-paie-09-b', date: '2026-09-30' }, bulletin({ id: 'bul-2026-09-b', salarieId: 'sal-2' }), employe, CTX)
+    const reglementNet = traitementReglementPaie('tr-reg-09', reglement(), {
+      salarie: gardien,
+      bulletin: constatation.bulletin,
+      contexte: CTX,
+      traitements: [constatation.traitement],
+      reglements: [],
+    })
+    const contraire = creerTraitement({
+      id: 'tr-contraire-10',
+      famille: 'Saisie de mouvements',
+      date: '2026-11-05',
+      annule: 'tr-paie-10',
+      mouvements: octobre.traitement.mouvements.map(({ compte, sens, montantCentimes }) => ({
+        compte,
+        sens: sens === 'debit' ? ('credit' as const) : ('debit' as const),
+        montantCentimes,
+      })),
+    })
+    const grandLivre = [reglementNet.traitement, contraire, octobre.traitement, paieEmploye.traitement, constatation.traitement]
+
+    it('aucune nouvelle famille : la constatation reste en « Saisie de mouvements », sans annulation possible', () => {
+      expect(FAMILLE_CONSTATATION_PAIE).toBe('Saisie de mouvements')
+      expect(constatation.traitement.famille).toBe('Saisie de mouvements')
+      expect(Object.values(FAMILLE_TRAITEMENT).flat()).not.toContain('Paie')
+      expect(() => annulerTraitement(constatation.traitement, { id: 'x', date: '2026-10-01' })).toThrow(/Aucune annulation observée pour la famille « Saisie de mouvements »/)
+    })
+
+    it('repère sur le traitement : origine « paie », période et référence du bulletin dans le libellé', () => {
+      expect(ORIGINE_PAIE).toBe('paie')
+      expect(constatation.traitement.reperePaie).toEqual({
+        origine: 'paie',
+        annee: 2026,
+        mois: 9,
+        bulletinId: 'bul-2026-09',
+        salarieId: 'sal-1',
+        libelle: 'Paie 09/2026, bulletin bul-2026-09',
+      })
+      expect(constatation.libelle).toBe('Paie 09/2026, bulletin bul-2026-09')
+      expect(estTraitementDePaie(constatation.traitement)).toBe(true)
+      // Ni le règlement du net (journal de banque), ni une écriture ordinaire ne portent le repère.
+      expect(estTraitementDePaie(reglementNet.traitement)).toBe(false)
+      expect(estTraitementDePaie(contraire)).toBe(false)
+    })
+
+    it('journal de paie : les seuls traitements d’origine « paie », par date puis identifiant, avec leurs écritures contraires', () => {
+      expect(journalDePaie(grandLivre).map((l) => [l.traitement.id, l.libelle, l.corrige, l.corrigePar])).toEqual([
+        ['tr-paie-09', 'Paie 09/2026, bulletin bul-2026-09', null, null],
+        ['tr-paie-09-b', 'Paie 09/2026, bulletin bul-2026-09-b', null, null],
+        ['tr-paie-10', 'Paie 10/2026, bulletin bul-2026-10', null, 'tr-contraire-10'],
+        ['tr-contraire-10', 'Écriture contraire de : Paie 10/2026, bulletin bul-2026-10', 'tr-paie-10', null],
+      ])
+      expect(journalDePaie([reglementNet.traitement])).toEqual([])
+      expect(journalDePaie([])).toEqual([])
+    })
+
+    it('journal filtré par période et par salarié ; une écriture contraire suit la période et le salarié de la paie qu’elle corrige', () => {
+      expect(journalDePaie(grandLivre, { annee: 2026, mois: 9 }).map((l) => l.traitement.id)).toEqual(['tr-paie-09', 'tr-paie-09-b'])
+      expect(journalDePaie(grandLivre, { annee: 2026, mois: 10 }).map((l) => l.traitement.id)).toEqual(['tr-paie-10', 'tr-contraire-10'])
+      expect(journalDePaie(grandLivre, { salarieId: 'sal-2' }).map((l) => l.traitement.id)).toEqual(['tr-paie-09-b'])
+      expect(journalDePaie(grandLivre, { annee: 2026 })).toHaveLength(4)
+      expect(journalDePaie(grandLivre, { annee: 2025 })).toEqual([])
+      expect(() => journalDePaie(grandLivre, { mois: 9 })).toThrow(/Journal de paie : un mois se filtre avec son année/)
+      expect(() => journalDePaie(grandLivre, { annee: 2026, mois: 13 })).toThrow(/Période 13\/2026/)
+    })
+
+    it('en-tête : décision citée ; une famille « Paie » pourra venir plus tard, avec la même règle', () => {
+      expect(bloc).toMatch(/Décision du 30\/11\/2026 \(questions produit, F40\) : pas de nouvelle famille pour l'instant : la paie reste en « Saisie de mouvements », sans annulation possible/)
+      expect(bloc).toMatch(/un repère sur le traitement \(origine « paie », plus la période et la référence du bulletin dans le libellé\)/)
+      expect(entete).toMatch(/une famille « Paie » pourra venir plus tard, avec la même règle \(pas d'annulation\)/)
+    })
+  })
+
+  it('F36 : case « logé dans l’immeuble (accessoire du contrat) », oui, non ou non saisie ; deux obligations de plus', () => {
+    expect(creerSalarieSyndicat({ ...gardien, logeDansLImmeuble: true }).logeDansLImmeuble).toBe(true)
+    expect(creerSalarieSyndicat({ ...gardien, logeDansLImmeuble: false }).logeDansLImmeuble).toBe(false)
+    expect(creerSalarieSyndicat({ ...gardien, logeDansLImmeuble: null }).logeDansLImmeuble).toBeNull()
+    expect(gardien.logeDansLImmeuble).toBeUndefined()
+    expect(() => creerSalarieSyndicat({ ...gardien, logeDansLImmeuble: 1 as unknown as boolean })).toThrow(/oui ou non attendu \(décision du 30\/11\/2026, F36\)/)
+    expect(OBLIGATIONS_EMPLOYEUR).toContain('logement_salarie_loge')
+    expect(OBLIGATIONS_EMPLOYEUR).toContain('remplacant_conges')
+    expect(bloc).toMatch(
+      /Décision du 30\/11\/2026 \(questions produit, F36\) : la fiche du salarié porte une case oui \/ non « logé dans l'immeuble \(accessoire du contrat\) » \(C\. trav\. L7211-2, relu sur Légifrance le 02\/12\/2026\), sans la catégorie A ou B de la convention collective/,
+    )
+  })
+})
+
 describe('en-tête du module (marqueurs 🟢 / 🔵 / 🔴)', () => {
   const source = readFileSync(join(__dirname, '..', '..', 'lib', 'administrateur-judiciaire', 'domain', 'personnel-syndicat.ts'), 'utf8')
   const entete = source.slice(0, source.indexOf('*/')).replaceAll(/\s*\n\s*\*\s*/g, ' ')
@@ -1024,9 +1279,14 @@ describe('en-tête du module (marqueurs 🟢 / 🔵 / 🔴)', () => {
     for (const marqueur of ['🟢', '🔵', '🔴']) expect(entete).toContain(marqueur)
   })
 
-  it('🔴 questions exactes : reclassement des 401 « salarié », famille « Paie »', () => {
-    expect(nonEtabli).toMatch(/reclasser les soldes 401 « salarié » en 421/)
-    expect(nonEtabli).toMatch(/famille « Paie »/)
+  it('F38 et F40 : les questions n° 1 (reclassement des 401 « salarié ») et n° 2 (famille « Paie ») deviennent des décisions', () => {
+    expect(nonEtabli).not.toMatch(/faut-il reclasser les soldes 401 « salarié » en 421/)
+    expect(nonEtabli).toMatch(/1\. Décision du 30\/11\/2026 \(questions produit, F38\) : signaler, ne pas reclasser automatiquement/)
+    expect(nonEtabli).toMatch(/la première question du n° 1 : décision du 30\/11\/2026, F38/)
+    expect(nonEtabli).not.toMatch(/Faut-il une famille « Paie » dédiée/)
+    expect(nonEtabli).toMatch(/2\. Décision du 30\/11\/2026 \(questions produit, F40\) : pas de nouvelle famille pour l'instant/)
+    expect(nonEtabli).toMatch(/le n° 2 : décision du 30\/11\/2026, F40/)
+    expect(source).not.toContain('🔴 2')
   })
 
   it('décisions du 20/11/2026 (partie C, F39, F41, F42, F43) : citées, les questions 🔴 n° 1 (seconde partie), 4, 5 et 9 retirées', () => {

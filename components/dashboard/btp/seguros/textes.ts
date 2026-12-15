@@ -1,26 +1,9 @@
-import { joursEntre, type EtatSeguro, type Periodicite } from '@/lib/btp/seguros-regles'
+import type { EtatSeguro, Periodicite } from '@/lib/btp/seguros-regles'
 
-// Textes de l'écran Seguros (04/12/2026), en portugais (PT-PT) et en français.
-
-/** Libellé de chaque type d'assurance (codes de TYPES_SEGURO, lib/btp/seguros-regles.ts). */
-const LIBELLES_TYPE: Readonly<Record<string, { pt: string; fr: string }>> = {
-  tiers: { pt: 'Responsabilidade civil (terceiros)', fr: 'Responsabilité civile (au tiers)' },
-  tous_risques: { pt: 'Danos próprios (todos os riscos)', fr: 'Tous risques' },
-  flotte: { pt: 'Seguro de frota', fr: 'Flotte automobile' },
-  accidents_travail: { pt: 'Acidentes de trabalho', fr: 'Accidents du travail' },
-  responsabilite_civile: { pt: 'Responsabilidade civil (exploração)', fr: 'Responsabilité civile professionnelle' },
-  tous_risques_chantier: { pt: 'Seguro de obra (todos os riscos)', fr: 'Tous risques chantier' },
-  decennale: { pt: 'Seguro decenal', fr: 'Garantie décennale' },
-  multirisque: { pt: 'Multirriscos (instalações)', fr: 'Multirisque (locaux)' },
-  materiel: { pt: 'Máquinas e equipamentos', fr: 'Matériel et engins' },
-  sante: { pt: 'Saúde', fr: 'Santé et prévoyance' },
-  autre: { pt: 'Outro seguro', fr: 'Autre assurance' },
-}
-
-export function libelleType(code: string, isPt: boolean): string {
-  const libelle = LIBELLES_TYPE[code] ?? LIBELLES_TYPE.autre
-  return isPt ? libelle.pt : libelle.fr
-}
+// Textes de l'écran Seguros (04/12/2026), en portugais (PT-PT) et en français. Les libellés des types, les dates et les
+// délais sont dans lib/btp/seguros-textes.ts depuis le 05/12/2026 : l'alerte du Painel et l'e-mail de rappel s'en
+// servent aussi.
+export { dateCourte, delai, libelleType } from '@/lib/btp/seguros-textes'
 
 const LIBELLES_PERIODICITE: Readonly<Record<Periodicite, { pt: string; fr: string; parPt: string; parFr: string }>> = {
   annuelle: { pt: 'Anual', fr: 'Annuelle', parPt: 'ano', parFr: 'an' },
@@ -39,22 +22,6 @@ export function prixParPeriode(prime: number, p: Periodicite, isPt: boolean): st
 
 export function euros(montant: number, isPt: boolean): string {
   return new Intl.NumberFormat(isPt ? 'pt-PT' : 'fr-FR', { style: 'currency', currency: 'EUR' }).format(montant)
-}
-
-/** JJ/MM/AAAA, sans passer par le fuseau du navigateur. */
-export function dateCourte(date: string): string {
-  const [a, m, j] = date.split('-')
-  return `${j}/${m}/${a}`
-}
-
-/** « vence hoje », « daqui a 12 dias », « venceu há 3 dias »… */
-export function delai(aujourdhui: string, echeance: string, isPt: boolean): string {
-  const jours = joursEntre(aujourdhui, echeance)
-  if (jours === 0) return isPt ? 'vence hoje' : 'expire aujourd’hui'
-  if (jours === 1) return isPt ? 'vence amanhã' : 'expire demain'
-  if (jours > 1) return isPt ? `daqui a ${jours} dias` : `dans ${jours} jours`
-  if (jours === -1) return isPt ? 'venceu ontem' : 'expirée hier'
-  return isPt ? `venceu há ${-jours} dias` : `expirée depuis ${-jours} jours`
 }
 
 export const LIBELLES_ETAT: Readonly<Record<EtatSeguro, { pt: string; fr: string; classe: string }>> = {
