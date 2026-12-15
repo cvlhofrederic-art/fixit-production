@@ -325,9 +325,13 @@
  * dernier courriel de la liste disparaît, pour n'en garder qu'un entre la liste et le courriel. Le courriel se lit dans le
  * défilement de la page : son cadre ne défile plus à part (660 px au plus sur ordinateur) ; la liste garde ses 660 px au
  * plus. L'ordre du document ne change pas : la liste, puis le courriel, à l'œil comme au clavier et au lecteur d'écran.
+ * Relecture du 15/12/2026 : le cadre du courriel garde son défilement de aj.css (sans hauteur maximale, il prend la hauteur
+ * de son contenu) : un mot ou une adresse plus longs que la colonne défilent au lieu d'être coupés. Le dernier courriel
+ * n'ayant plus de filet, le focus clavier d'un courriel de la liste se voit par un contour intérieur (au-dessus de
+ * « #aj-root button:focus-visible », qui retire le contour), visible aussi en contraste élevé.
  * À partir de 769 px, rien ne change : liste de 340 px à gauche, courriel à droite.
  */
-@media (max-width: 768px){#aj-root .alf-grid{grid-template-columns:minmax(0,1fr)}#aj-root .alf-list{border-right:none;border-bottom:1px solid var(--line)}#aj-root .alf-item:last-child{border-bottom:none}#aj-root .alf-pane{max-height:none;overflow-y:visible}}
+@media (max-width: 768px){#aj-root .alf-grid{grid-template-columns:minmax(0,1fr)}#aj-root .alf-list{border-right:none;border-bottom:1px solid var(--line)}#aj-root .alf-item:last-child{border-bottom:none}#aj-root .alf-pane{max-height:none}#aj-root .alf-item:focus-visible{outline:2px solid var(--navy-900);outline-offset:-2px}}
 
 /*
  * « Suivi budgétaire cumulé » : quatre colonnes serrées sur téléphone (grille écrite en ligne dans TableauDeBordModule.tsx,

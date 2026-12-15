@@ -106,8 +106,25 @@ const TELEPHONE = {
   bordDroitListe: 'none',
   bordBasListe: '1px solid var(--line)',
   hauteurMaxVolet: 'none',
-  defilementVolet: 'visible',
+  // Le volet garde le défilement de aj.css : sans hauteur maximale, il prend la hauteur de son contenu (pas de défilement à
+  // part), et un mot ou une adresse plus longs que la colonne défilent au lieu d'être coupés (relecture du 15/12/2026).
+  defilementVolet: 'auto',
 }
+
+/**
+ * Déclarations des règles de l'écran dont le sélecteur contient ce morceau (blocs @media déjà dépliés ou retirés), dans
+ * l'ordre des feuilles. Sert aux états qu'on ne peut pas produire dans jsdom (« :focus-visible »).
+ */
+const declarations = (morceau: string): CSSStyleDeclaration[] =>
+  Array.from(document.styleSheets).flatMap((feuille) =>
+    Array.from(feuille.cssRules)
+      .filter((regle): regle is CSSStyleRule => regle instanceof CSSStyleRule && regle.selectorText.includes(morceau))
+      .map((regle) => regle.style),
+  )
+
+/** Contour du focus clavier d'un courriel de la liste déclaré par les règles de l'écran, '' si aucun. */
+const contourFocusCourriel = (): string =>
+  declarations('.alf-item:focus-visible').reduce((valeur, style) => style.getPropertyValue('outline') || valeur, '')
 
 /** Éléments atteints à la touche Tab dans la grille, dans l'ordre (aucun tabindex positif : l'ordre du document). */
 const parcoursAuClavier = (): HTMLElement[] =>
@@ -125,6 +142,9 @@ describe('Alfredo — Courriers sur téléphone : la liste, puis le courriel ouv
       const messages = within(liste()).getAllByRole('button')
       expect(filet(messages[messages.length - 1], 'bottom')).toBe('none')
       expect(filet(messages[0], 'bottom')).toBe('1px solid var(--line)')
+      // Sans filet, le dernier courriel ouvert ne montrait plus son focus clavier : contour intérieur, au-dessus de
+      // « #aj-root button:focus-visible { outline: none } » (relecture du 15/12/2026).
+      expect(contourFocusCourriel()).toBe('2px solid var(--navy-900)')
     })
 
   for (const largeur of [769, 1024, 1440])
@@ -134,6 +154,7 @@ describe('Alfredo — Courriers sur téléphone : la liste, puis le courriel ouv
       expect(disposition()).toEqual(ORDINATEUR)
       const messages = within(liste()).getAllByRole('button')
       expect(filet(messages[messages.length - 1], 'bottom')).toBe('1px solid var(--line)')
+      expect(contourFocusCourriel()).toBe('')
     })
 
   it('à 375 px, ordre de lecture et passage au clavier : les courriels, puis le courriel ouvert, le brouillon et ses boutons', async () => {
