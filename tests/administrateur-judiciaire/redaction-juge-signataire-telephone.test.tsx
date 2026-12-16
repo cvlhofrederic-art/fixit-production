@@ -29,7 +29,11 @@ import { feuillesALargeur, retirerFeuilles } from './regles-a-largeur'
  * 1 005 px, puis d'environ 1 025 à 1 290 px ; mesuré dans Chrome le 10/12/2026). La règle des libellés, celle de la
  * simulation montrée au référent métier (capture 1000-4, option A), vaut maintenant à toutes les largeurs ; la grille
  * garde ses deux colonnes d'au moins 220 px à partir de 769 px. Mesures de la simulation : flèche visible de 769 à
- * 1 440 px, champ du signataire et hauteur du panneau inchangés ; la fin d'un nom très long peut passer sous la flèche.
+ * 1 440 px, champ du signataire inchangé ; la fin d'un nom très long peut passer sous la flèche. La phrase d'aide sous la
+ * liste passe à la ligne à la largeur de la colonne, et non plus à 480 px : une ligne de plus, donc un panneau plus long
+ * d'environ 18,6 px, pour la requête en prorogation (de 769 à environ 1 011 px, d'environ 1 025 à 1 299 px) et pour le
+ * rapport intermédiaire (de 769 à environ 846 px, d'environ 1 025 à 1 118 px) ; lignes comptées dans Chrome le
+ * 16/12/2026 (détail dans aj-correctifs.css).
  *
  * jsdom ne calcule pas la mise en page : ces tests vérifient les déclarations qui s'appliquent à chaque largeur. La mise
  * en page a été mesurée dans Chrome sur la simulation (les deux en entier, panneau plus long de 75 px à 375 et 414 px,

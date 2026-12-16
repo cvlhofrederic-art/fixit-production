@@ -432,8 +432,14 @@
  * sous ses 480 px : de 769 à 1 342 px d'écran, elle passait sous le champ du signataire, qui cachait souvent sa flèche
  * (de 769 à environ 1 005 px, puis d'environ 1 025 à 1 290 px ; mesuré dans Chrome le 10/12/2026). La colonne des
  * libellés vaut donc à toutes les largeurs, comme dans la simulation montrée au référent métier (capture 1000-4,
- * option A) : flèche visible de 769 à 1 440 px, champ du signataire et hauteur du panneau inchangés. La fin d'un nom de
- * document très long peut passer sous la flèche (à 1 024 px, la requête en prorogation finit par « art. 2 »).
+ * option A) : flèche visible de 769 à 1 440 px, champ du signataire inchangé (largeur et place). La fin d'un nom de
+ * document très long peut passer sous la flèche (à 1 024 px, la requête en prorogation finit par « art. 2 »). La phrase
+ * d'aide sous la liste passe à la ligne à la largeur de la colonne, et non plus à 480 px : une ligne de plus, donc un
+ * panneau plus long d'environ 18,6 px, pour la requête en prorogation (3 lignes au lieu de 2, de 769 à environ 1 011 px
+ * et d'environ 1 025 à 1 299 px) et pour le rapport intermédiaire (2 lignes au lieu d'une, de 769 à environ 846 px et
+ * d'environ 1 025 à 1 118 px) ; rien ne change pour le rapport d'étape ni pour le rapport de fin de mission. Lignes
+ * comptées dans Chrome le 16/12/2026, avec la police du module, aux largeurs de colonne mesurées le 10/12/2026 : la
+ * simulation, faite avec l'ancienne phrase d'aide de la requête et sans le rapport intermédiaire, ne le montrait pas.
  */
 #aj-root .vfx-grille-document-signataire{display:grid;gap:10px;grid-template-columns:minmax(220px,1fr) minmax(220px,1fr)}
 #aj-root .vfx-grille-document-signataire>label{grid-template-columns:minmax(0,1fr)}
