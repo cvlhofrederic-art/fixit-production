@@ -25,7 +25,7 @@ const COMPTE_A = '00000000-0000-4000-8000-00000000000a'
 const COMPTE_B = '00000000-0000-4000-8000-00000000000b'
 const PHRASE = 'phrase fictive de test'
 const ITERATIONS = 1000
-const CLE_MODE = 'vitfix.aj.mode'
+const CLE_MODE = 'vitfix.aj.mode.v2'
 
 /** Charge le module comme une page neuve : mode enregistré, compte vérifié, base fixée avant le schéma. */
 async function ouvrirPage(mode: 'reel' | 'demo', compte = COMPTE_A) {
@@ -132,6 +132,19 @@ describe('export', () => {
     const erreur = await page.exporterBase(PHRASE, { iterations: ITERATIONS }).catch((e: unknown) => e)
     expect(erreur).toMatchObject({ name: 'ErreurSauvegarde', code: 'donnee_non_prise_en_charge' })
     expect((erreur as Error).message).toMatch(/« lots ».*« L9 ».*piece/)
+  })
+
+  it('un fichier que l’import refuserait pour sa taille n’est pas produit : l’export est refusé', async () => {
+    const page = await ouvrirPage('reel')
+    await remplirToutesLesTables(page.ajDb)
+    const options = { iterations: ITERATIONS }
+    const { contenu: fichier } = await page.exporterBase(PHRASE, options)
+    expect(page.TAILLE_MAX_FICHIER).toBe(50 * 1024 * 1024)
+    expect(await codeDe(() => page.exporterBase(PHRASE, { ...options, tailleMaximale: fichier.length - 1 }))).toBe(
+      'sauvegarde_trop_volumineuse',
+    )
+    // Témoin : à la limite exacte, le fichier est produit (l'import l'accepte jusqu'à cette taille comprise).
+    expect((await page.exporterBase(PHRASE, { ...options, tailleMaximale: fichier.length })).contenu).toHaveLength(fichier.length)
   })
 })
 
@@ -247,12 +260,19 @@ describe('import', () => {
   })
 })
 
+/**
+ * Le semis de démonstration ne remplit qu'une partie des 51 tables. Les tables écrites seulement par les écrans réels
+ * (encaissements, relevés importés, écritures, traitements, courriers…) ne sont pas exercées ici : leurs types ont été
+ * relevés sur les interfaces TypeScript de db/schema.ts (ni Map, ni Set, ni Blob, ni tableau d'octets).
+ */
 describe('types présents dans les tables', () => {
-  it('le jeu de démonstration complet fait l’aller-retour à l’identique (aucun type refusé)', async () => {
+  it('le jeu de démonstration, mises à jour comprises, fait l’aller-retour à l’identique (aucun type refusé)', async () => {
     const page = await ouvrirPage('demo')
-    const { initialiserBaseDemo, ajouterCompteBancaireDemo } = await import('@/lib/administrateur-judiciaire/db/seed-demo')
-    await initialiserBaseDemo()
-    await ajouterCompteBancaireDemo()
+    const seed = await import('@/lib/administrateur-judiciaire/db/seed-demo')
+    await seed.initialiserBaseDemo()
+    await seed.ajouterCompteBancaireDemo()
+    await seed.mettreAJourMandatsDemo()
+    await seed.mettreAJourProrogationDemo()
     const tables = await contenu(page.ajDb)
     expect(await total(page.ajDb)).toBeGreaterThan(100)
     const texte = page.serialiserTables(tables)

@@ -9,7 +9,14 @@
  */
 export type Mode = 'demo' | 'reel'
 
-export const CLE_STOCKAGE_MODE = 'vitfix.aj.mode'
+/**
+ * Clé du mode dans localStorage. Ce n'est pas la clé « vitfix.aj.mode » de l'ancien code (base commune, avant la
+ * décision du 16/12/2026), qui n'est ni lue ni écrite ici : pour l'ancien code, « mode réel » voulait dire « base commune
+ * vidée de la démonstration », et changer de mode vidait la base. Changer de mode sans rien vider sous la même clé
+ * fausserait cette règle après un retour à l'ancien code (données réelles affichées en démonstration, puis effacées au
+ * changement de mode suivant). Avec deux clés, l'ancien code retrouve son mode et sa base tels qu'il les a laissés.
+ */
+export const CLE_STOCKAGE_MODE = 'vitfix.aj.mode.v2'
 
 /** Date figée de la démonstration. */
 export const DATE_DEMO_ISO = '2026-06-04'

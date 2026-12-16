@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 const rechargerPage = vi.fn()
 vi.mock('@/lib/administrateur-judiciaire/recharger', () => ({ rechargerPage: () => rechargerPage() }))
 
-const CLE_MODE = 'vitfix.aj.mode'
+const CLE_MODE = 'vitfix.aj.mode.v2'
 
 async function monterBandeau(mode: 'reel' | 'demo') {
   vi.resetModules()

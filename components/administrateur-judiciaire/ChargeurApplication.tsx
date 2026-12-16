@@ -16,14 +16,16 @@ import { supabase } from '@/lib/supabase'
  * 1. le compte est vérifié par le serveur d'authentification (supabase.auth.getUser, jamais la session lue en local) ;
  * 2. le nom de la base est fixé d'après l'empreinte du compte et le mode (db/base-active.ts) ;
  * 3. seulement alors, l'application est importée (import() manuel : db/schema.ts crée l'instance sous ce nom).
- * Échec de la vérification : un message, et aucune base n'est ouverte. Aucun repli sur une autre base.
+ * Échec de la vérification : un message, et aucune base n'est ouverte. Aucun repli sur une autre base. Tout autre échec
+ * (application impossible à charger, empreinte impossible) a son propre message, et le nom de l'erreur va en console.
  * Compte changé depuis le chargement de la page (navigation interne), déconnexion ou autre compte dans un autre onglet,
- * mode changé dans un autre onglet : la page est rechargée, seule façon de changer de base.
+ * mode changé dans un autre onglet (y compris pendant la vérification du compte, avant que la base ne soit fixée) : la
+ * page est rechargée, seule façon de changer de base.
  *
  * Ce fichier n'importe rien, de façon statique, qui charge db/schema.ts.
  */
 
-type MotifRefus = 'session' | 'erreur' | 'base'
+type MotifRefus = 'session' | 'erreur' | 'base' | 'chargement'
 
 type Etat = { phase: 'verification' } | { phase: 'pret'; Application: ComponentType } | { phase: 'refus'; motif: MotifRefus }
 
@@ -40,6 +42,7 @@ const MESSAGES_REFUS: Record<MotifRefus, [titre: string, texte: string]> = {
     'La base locale n’a pas pu être rattachée à votre compte',
     'Rechargez la page. Aucune donnée n’a été lue ni écrite.',
   ],
+  chargement: ['L’application n’a pas pu être chargée', 'Rechargez la page.'],
 }
 
 type LectureCompte = { id: string } | 'absent' | 'erreur'
@@ -79,6 +82,11 @@ export default function ChargeurApplication() {
         setEtat({ phase: 'refus', motif: compte === 'absent' ? 'session' : 'erreur' })
         return
       }
+      // Mode changé par un autre onglet depuis le chargement de mode.ts (l'événement storage a pu passer avant l'écoute).
+      if (lireModeStocke() !== MODE_ACTIF) {
+        rechargerPage()
+        return
+      }
       const empreinte = await empreinteCompte(compte.id)
       const nom = nomBaseLocale(MODE_ACTIF, empreinte)
       const dejaFixee = baseActive()
@@ -101,8 +109,10 @@ export default function ChargeurApplication() {
       setEtat({ phase: 'pret', Application })
     }
 
-    demarrer().catch(() => {
-      if (monte) setEtat({ phase: 'refus', motif: 'erreur' })
+    // Le compte est déjà vérifié à ce stade (lireCompte ne rejette pas) : ce n'est ni la session ni le réseau du compte.
+    demarrer().catch((erreur: unknown) => {
+      console.error('VitFix · chargement du module impossible :', erreur instanceof Error ? erreur.name : 'erreur inconnue')
+      if (monte) setEtat({ phase: 'refus', motif: 'chargement' })
     })
 
     const surStockage = (evenement: StorageEvent): void => {

@@ -20,7 +20,8 @@ Logiciel du syndic judiciaire / administrateur provisoire de copropriété (loi 
     (`supabase.auth.getUser()`) à chaque montage de `ChargeurApplication`. Sans compte vérifié, aucune base n'est ouverte.
     `lib/administrateur-judiciaire/db/base-active.ts` fixe le nom avant le chargement de `db/schema.ts`.
   - L'ancienne base commune `vitfix-administrateur-judiciaire` n'est ni ouverte, ni copiée, ni supprimée : elle reste sur
-    le poste (retour arrière : l'ancien code la rouvre).
+    le poste (retour arrière : l'ancien code la rouvre). Le mode est enregistré sous la clé `vitfix.aj.mode.v2` ; la clé
+    `vitfix.aj.mode` de l'ancien code n'est ni lue ni écrite, pour qu'il retrouve son mode avec sa base.
   - Changer de mode n'efface rien. Aucune fonction ne vide une base de données réelles (`db/reset.ts`). « Restaurer la
     démonstration » (écran Compte › Sauvegarde, en démonstration) ne vide que la base de démonstration du compte.
   - Sauvegarde (écran Compte › Sauvegarde, mode réel) : export de toutes les tables dans un fichier chiffré (AES-GCM 256,
@@ -28,7 +29,8 @@ Logiciel du syndic judiciaire / administrateur provisoire de copropriété (loi 
     seulement dans une base vide, de même version, du même compte et du même mode, en une transaction
     (`db/sauvegarde.ts`, `domain/sauvegarde/`). Le test `sauvegarde-base.test.ts` porte la liste FIGÉE des tables : la
     mettre à jour à chaque nouvelle version de la base, et refaire un export après chaque montée de version.
-  - Stockage persistant (`navigator.storage.persist()`) demandé en mode réel ; état affiché dans l'écran Sauvegarde.
+  - Stockage persistant (`navigator.storage.persist()`) demandé en mode réel, sans attendre la réponse du navigateur
+    pour afficher le module ; état affiché dans l'écran Sauvegarde.
   Aucune donnée n'est envoyée au serveur à ce stade, sauf la boucle prestataire ci-dessous.
 - Boucle prestataire (écran « Ordres de service ») : « Envoyer au prestataire » transmet une intervention à un
   prestataire Vitfix du cabinet (fiche `syndic_artisans` avec compte), **réellement, même en mode démonstration** :

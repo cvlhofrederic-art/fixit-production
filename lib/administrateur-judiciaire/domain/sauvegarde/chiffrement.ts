@@ -34,6 +34,7 @@ export type CodeErreurSauvegarde =
   | 'mode_demonstration'
   | 'compte_inconnu'
   | 'donnee_non_prise_en_charge'
+  | 'sauvegarde_trop_volumineuse'
 
 /** Message affiché pour chaque refus (aucune donnée de la base n'y figure). */
 export const MESSAGES_ERREUR_SAUVEGARDE: Record<CodeErreurSauvegarde, string> = {
@@ -49,6 +50,8 @@ export const MESSAGES_ERREUR_SAUVEGARDE: Record<CodeErreurSauvegarde, string> = 
   mode_demonstration: 'La sauvegarde n’existe qu’en mode données réelles.',
   compte_inconnu: 'Le compte n’a pas pu être vérifié : rechargez la page.',
   donnee_non_prise_en_charge: 'La base contient une donnée que la sauvegarde ne sait pas écrire : rien n’a été exporté.',
+  sauvegarde_trop_volumineuse:
+    'La base est trop volumineuse pour une sauvegarde : le fichier ne pourrait pas être réimporté. Rien n’a été exporté.',
 }
 
 export class ErreurSauvegarde extends Error {

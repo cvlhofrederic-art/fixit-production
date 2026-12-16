@@ -3,6 +3,7 @@ import { baseActive, nomBaseLocale } from '@/lib/administrateur-judiciaire/db/ba
 import { ajDb } from '@/lib/administrateur-judiciaire/db/schema'
 import {
   ErreurSauvegarde,
+  TAILLE_MAX_FICHIER,
   chiffrerSauvegarde,
   dechiffrerSauvegarde,
   lireEnveloppe,
@@ -22,7 +23,8 @@ import { MODE_ACTIF } from '@/lib/administrateur-judiciaire/mode'
  *
  * Export : mode données réelles seulement ; TOUTES les tables de la base (lues de ajDb.tables, journal d'activité
  * compris) dans un instantané pris en une transaction ; le fichier porte la version du schéma, le mode, l'empreinte du
- * compte et, dans la partie chiffrée, l'empreinte SHA-256 du contenu.
+ * compte et, dans la partie chiffrée, l'empreinte SHA-256 du contenu. Un fichier plus gros que ce que l'import accepte
+ * (TAILLE_MAX_FICHIER) n'est pas produit : l'export est refusé, plutôt que de laisser croire à une sauvegarde utilisable.
  *
  * Import : seulement dans une base VIDE, de la même version de schéma, du même compte et du même mode. Tout ou rien : une
  * seule transaction, qui recontrôle que la base est vide, écrit, relit et compare ; au moindre écart, rien n'est écrit.
@@ -66,11 +68,11 @@ async function lireTables(): Promise<TablesSauvegarde> {
 
 /**
  * Exporte la base réelle du compte dans un fichier chiffré par `phrase`.
- * `options` est réservé aux tests (itérations réduites, horloge) : l'écran n'en passe pas.
+ * `options` est réservé aux tests (itérations réduites, horloge, taille maximale) : l'écran n'en passe pas.
  */
 export async function exporterBase(
   phrase: string,
-  options: { iterations?: number; maintenant?: Date } = {},
+  options: { iterations?: number; maintenant?: Date; tailleMaximale?: number } = {},
 ): Promise<SauvegardeExportee> {
   if (MODE_ACTIF !== 'reel') throw new ErreurSauvegarde('mode_demonstration')
   const compte = compteDeLaBase()
@@ -93,6 +95,7 @@ export async function exporterBase(
     creeLe: maintenant.toISOString(),
     iterations: options.iterations,
   })
+  if (contenu.length > (options.tailleMaximale ?? TAILLE_MAX_FICHIER)) throw new ErreurSauvegarde('sauvegarde_trop_volumineuse')
   return { nomFichier: nomFichierSauvegarde(maintenant), contenu, lignes: compterLignes(tables) }
 }
 

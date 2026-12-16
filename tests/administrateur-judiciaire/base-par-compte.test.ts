@@ -19,6 +19,7 @@ beforeEach(() => {
 })
 
 afterEach(async () => {
+  localStorage.clear()
   for (const nom of await Dexie.getDatabaseNames()) await Dexie.delete(nom)
 })
 
@@ -88,16 +89,45 @@ describe('cloisonnement', () => {
     encoreA.close()
   })
 
-  it('l’ancienne base commune n’est ni ouverte, ni modifiée, ni supprimée (retour arrière possible)', async () => {
+  it('l’ancienne base commune n’est ni ouverte, ni modifiée, ni supprimée par le démarrage, la restauration de la démonstration ou un changement de mode', { timeout: 120_000 }, async () => {
     const { NOM_BASE_ANCIENNE } = await chargerBaseActive()
     const ancienne = new Dexie(NOM_BASE_ANCIENNE)
     ancienne.version(1).stores({ cabinets: 'id' })
     await ancienne.table('cabinets').put({ id: 'ancien', nom: 'Cabinet fictif' })
     ancienne.close()
-    const base = await ouvrir(COMPTE_A, 'reel')
-    await base.table('cabinets').put({ id: 'nouveau', nom: 'Cabinet fictif' })
-    expect(await base.table('cabinets').toArray()).toEqual([{ id: 'nouveau', nom: 'Cabinet fictif' }])
-    base.close()
+
+    // Tout ce que le code demande à IndexedDB à partir d'ici est relevé : le nom de l'ancienne base ne doit jamais y figurer.
+    const ouvertures = vi.spyOn(indexedDB, 'open')
+    const suppressions = vi.spyOn(indexedDB, 'deleteDatabase')
+    vi.doMock('@/lib/administrateur-judiciaire/recharger', () => ({ rechargerPage: () => undefined }))
+
+    // Vrai démarrage en démonstration (semis et mises à jour), puis remise à zéro et second démarrage.
+    const demo = await ouvrir(COMPTE_A, 'demo')
+    const application = await import('@/components/administrateur-judiciaire/AdministrateurJudiciaireApp')
+    await application.demarrerApplication()
+    expect(await demo.table('coproprietes').count()).toBeGreaterThan(0)
+    const reset = await import('@/lib/administrateur-judiciaire/db/reset')
+    await reset.restaurerDemonstration()
+    expect(await demo.table('coproprietes').count()).toBe(0)
+    application.reinitialiserDemarrageEnTest()
+    await application.demarrerApplication()
+    reset.passerEnModeReel()
+    demo.close()
+
+    // Base réelle du même compte : écriture, puis retour à la démonstration.
+    const reel = await ouvrir(COMPTE_A, 'reel')
+    await reel.table('cabinets').put({ id: 'nouveau', nom: 'Cabinet fictif' })
+    ;(await import('@/lib/administrateur-judiciaire/db/reset')).revenirALaDemonstration()
+    reel.close()
+
+    const nomsDemandes = [...ouvertures.mock.calls, ...suppressions.mock.calls].map(([nom]) => nom)
+    expect(nomsDemandes.length).toBeGreaterThan(0)
+    expect(nomsDemandes.every((nom) => /^vitfix-aj-(demo|reel)-[0-9a-f]{32}$/.test(nom))).toBe(true)
+    expect(nomsDemandes).not.toContain(NOM_BASE_ANCIENNE)
+    ouvertures.mockRestore()
+    suppressions.mockRestore()
+    vi.doUnmock('@/lib/administrateur-judiciaire/recharger')
+
     expect(await Dexie.exists(NOM_BASE_ANCIENNE)).toBe(true)
     const relue = new Dexie(NOM_BASE_ANCIENNE)
     relue.version(1).stores({ cabinets: 'id' })

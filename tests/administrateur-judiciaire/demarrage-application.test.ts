@@ -75,19 +75,66 @@ describe('demarrerApplication', () => {
     expect(await ajDb.banques.count()).toBe(0)
   })
 
-  it('en mode réel : le stockage persistant est demandé au navigateur ; en démonstration, jamais', async () => {
+  it('en démonstration, le stockage persistant n’est jamais demandé au navigateur', async () => {
     await demarrerApplication()
     expect(persisted).not.toHaveBeenCalled()
     expect(persist).not.toHaveBeenCalled()
-    localStorage.setItem(CLE_STOCKAGE_MODE, 'reel')
-    reinitialiserDemarrageEnTest()
-    await demarrerApplication()
+  })
+})
+
+/**
+ * Page chargée en mode réel : le mode de la page (MODE_ACTIF) est figé au chargement de mode.ts, d'où le rechargement
+ * des modules. `compte` fixe en plus la base réelle de ce compte avant le chargement du schéma, comme le chargeur.
+ */
+async function chargerPageReelle(compte?: string) {
+  vi.resetModules()
+  localStorage.setItem(CLE_STOCKAGE_MODE, 'reel')
+  if (compte) {
+    const base = await import('@/lib/administrateur-judiciaire/db/base-active')
+    const empreinte = await base.empreinteCompte(compte)
+    base.fixerBaseActive({ nom: base.nomBaseLocale('reel', empreinte), empreinte })
+  }
+  const { ajDb: base } = await import('@/lib/administrateur-judiciaire/db/schema')
+  const application = await import('@/components/administrateur-judiciaire/AdministrateurJudiciaireApp')
+  return { base, demarrer: application.demarrerApplication }
+}
+
+const DELAI_PAGE = 120_000
+const lignes = async (base: typeof ajDb) => (await Promise.all(base.tables.map((t) => t.count()))).reduce((a, b) => a + b, 0)
+
+describe('demarrerApplication, page chargée en mode réel', () => {
+  it('le stockage persistant est demandé au navigateur, une fois', { timeout: DELAI_PAGE }, async () => {
+    const page = await chargerPageReelle()
+    await page.demarrer()
+    await page.demarrer()
+    expect(persist).toHaveBeenCalledTimes(1)
+    expect(await lignes(page.base)).toBe(0)
+  })
+
+  it('un navigateur qui refuse le stockage persistant n’empêche pas le démarrage', { timeout: DELAI_PAGE }, async () => {
+    persist.mockRejectedValueOnce(new Error('refus'))
+    const page = await chargerPageReelle()
+    await expect(page.demarrer()).resolves.toBeUndefined()
+  })
+
+  it('une demande de stockage persistant restée sans réponse (fenêtre d’autorisation ignorée) ne bloque pas le démarrage', { timeout: DELAI_PAGE }, async () => {
+    persist.mockReturnValueOnce(new Promise<boolean>(() => undefined))
+    const page = await chargerPageReelle()
+    const issue = await Promise.race([
+      page.demarrer().then(() => 'démarrée'),
+      new Promise<string>((resolve) => setTimeout(() => resolve('bloquée'), 3000)),
+    ])
+    expect(issue).toBe('démarrée')
     expect(persist).toHaveBeenCalledTimes(1)
   })
 
-  it('un navigateur qui refuse le stockage persistant n’empêche pas le démarrage', async () => {
-    persist.mockRejectedValueOnce(new Error('refus'))
-    localStorage.setItem(CLE_STOCKAGE_MODE, 'reel')
-    await expect(demarrerApplication()).resolves.toBeUndefined()
+  it('base réelle fixée, clé de mode passée à « démonstration » par un autre onglet avant le rechargement : aucune ligne écrite, stockage persistant demandé', { timeout: DELAI_PAGE }, async () => {
+    const page = await chargerPageReelle('00000000-0000-4000-8000-00000000000a')
+    expect(page.base.name).toMatch(/^vitfix-aj-reel-/)
+    localStorage.setItem(CLE_STOCKAGE_MODE, 'demo')
+    await page.demarrer()
+    expect(await lignes(page.base)).toBe(0)
+    expect(persist).toHaveBeenCalledTimes(1)
+    await page.base.delete()
   })
 })

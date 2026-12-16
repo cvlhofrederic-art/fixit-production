@@ -22,7 +22,7 @@ vi.mock('@/lib/administrateur-judiciaire/db/reset', () => ({ restaurerDemonstrat
 const rechargerPage = vi.fn()
 vi.mock('@/lib/administrateur-judiciaire/recharger', () => ({ rechargerPage: () => rechargerPage() }))
 
-const CLE_MODE = 'vitfix.aj.mode'
+const CLE_MODE = 'vitfix.aj.mode.v2'
 const PHRASE = 'phrase fictive de test'
 
 type Chiffrement = typeof import('@/lib/administrateur-judiciaire/domain/sauvegarde/chiffrement')
@@ -119,11 +119,25 @@ describe('mode données réelles : export', () => {
 
   it('export refusé : le motif est affiché', async () => {
     await monter('reel')
-    exporterBase.mockRejectedValue(new chiffrement.ErreurSauvegarde('donnee_non_prise_en_charge'))
+    exporterBase.mockRejectedValue(new chiffrement.ErreurSauvegarde('sauvegarde_trop_volumineuse'))
     saisir('Phrase de passe*', PHRASE)
     saisir('Confirmer la phrase de passe*', PHRASE)
     fireEvent.click(screen.getByRole('button', { name: 'Exporter la base chiffrée' }))
-    expect(await screen.findByText(chiffrement.MESSAGES_ERREUR_SAUVEGARDE.donnee_non_prise_en_charge)).toBeInTheDocument()
+    expect(await screen.findByText(chiffrement.MESSAGES_ERREUR_SAUVEGARDE.sauvegarde_trop_volumineuse)).toBeInTheDocument()
+  })
+
+  it('donnée que la sauvegarde ne sait pas écrire : la table, la ligne et le champ sont affichés', async () => {
+    await monter('reel')
+    exporterBase.mockRejectedValue(
+      new chiffrement.ErreurSauvegarde(
+        'donnee_non_prise_en_charge',
+        'table « lots », ligne « L9 », champ piece : type de donnée non pris en charge par la sauvegarde.',
+      ),
+    )
+    saisir('Phrase de passe*', PHRASE)
+    saisir('Confirmer la phrase de passe*', PHRASE)
+    fireEvent.click(screen.getByRole('button', { name: 'Exporter la base chiffrée' }))
+    expect(await screen.findByText(/rien n’a été exporté.*table « lots », ligne « L9 », champ piece/)).toBeInTheDocument()
   })
 })
 

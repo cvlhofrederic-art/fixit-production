@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const COMPTE_A = '00000000-0000-4000-8000-00000000000a'
 const COMPTE_B = '00000000-0000-4000-8000-00000000000b'
-const CLE_MODE = 'vitfix.aj.mode'
+const CLE_MODE = 'vitfix.aj.mode.v2'
 
 const getUser = vi.fn()
 const desabonner = vi.fn()
@@ -136,7 +136,55 @@ describe('compte non vérifié : message, aucune base ouverte', () => {
   })
 })
 
+describe('échec qui ne vient pas de la vérification du compte', () => {
+  it('erreur après la vérification (empreinte impossible) : « rechargez la page », sans parler du compte ni du réseau ; seul le nom de l’erreur est journalisé', async () => {
+    getUser.mockResolvedValue(compte(COMPTE_A))
+    const journal = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const condense = vi.spyOn(crypto.subtle, 'digest').mockRejectedValue(Object.assign(new Error('détail interne'), { name: 'ErreurFictive' }))
+    await monter()
+    await attendre(() => expect(screen.getByRole('alert')).toHaveTextContent('L’application n’a pas pu être chargée'))
+    expect(screen.getByRole('alert')).toHaveTextContent(/rechargez la page/i)
+    expect(screen.getByRole('alert')).not.toHaveTextContent(/compte|réseau|détail interne/i)
+    expect(journal).toHaveBeenCalledTimes(1)
+    expect(journal.mock.calls[0]).toEqual(['VitFix · chargement du module impossible :', 'ErreurFictive'])
+    expect(screen.queryByTestId('application')).toBeNull()
+    expect(await Dexie.getDatabaseNames()).toEqual([])
+    condense.mockRestore()
+    journal.mockRestore()
+  })
+
+  it('application impossible à charger (morceau de code absent après une mise en ligne) : même message, rien d’autre qu’un nom dans le journal', async () => {
+    getUser.mockResolvedValue(compte(COMPTE_A))
+    const journal = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    vi.doMock('@/components/administrateur-judiciaire/AdministrateurJudiciaireApp', () => {
+      throw Object.assign(new Error('Loading chunk 12 failed'), { name: 'ChunkLoadError' })
+    })
+    await monter()
+    await attendre(() => expect(screen.getByRole('alert')).toHaveTextContent('L’application n’a pas pu être chargée'))
+    expect(screen.getByRole('alert')).not.toHaveTextContent(/compte|réseau/i)
+    expect(journal).toHaveBeenCalledTimes(1)
+    expect(journal.mock.calls[0]).toHaveLength(2)
+    expect(typeof journal.mock.calls[0][1]).toBe('string')
+    expect(screen.queryByTestId('application')).toBeNull()
+    journal.mockRestore()
+  })
+})
+
 describe('compte ou mode changé sans rechargement complet', () => {
+  it('mode changé par un autre onglet pendant la vérification du compte : rechargement, aucune base fixée, application non chargée', async () => {
+    localStorage.setItem(CLE_MODE, 'reel')
+    getUser.mockImplementation(async () => {
+      localStorage.setItem(CLE_MODE, 'demo')
+      return compte(COMPTE_A)
+    })
+    await monter()
+    await attendre(() => expect(rechargerPage).toHaveBeenCalledTimes(1))
+    expect(screen.queryByTestId('application')).toBeNull()
+    expect(nomAuChargement).toBeNull()
+    expect((await import('@/lib/administrateur-judiciaire/db/base-active')).baseActive()).toBeNull()
+    expect(await Dexie.getDatabaseNames()).toEqual([])
+  })
+
   it('nouveau montage (navigation interne) sous un autre compte : la page est rechargée, l’application n’est pas affichée', async () => {
     getUser.mockResolvedValue(compte(COMPTE_A))
     const premier = await monter()

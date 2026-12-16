@@ -54,8 +54,14 @@ const STOCKAGE: Record<EtatStockagePersistant, { genre: string; icone: string; t
   },
 }
 
-const messageErreur = (erreur: unknown, parDefaut: string): string =>
-  erreur instanceof ErreurSauvegarde ? MESSAGES_ERREUR_SAUVEGARDE[erreur.code] : parDefaut
+/**
+ * Message d'un refus. Pour une donnée que la sauvegarde ne sait pas écrire, le message complet de l'erreur est affiché :
+ * il situe la donnée (nom de la table, identifiant technique de la ligne, nom du champ), sans en donner la valeur.
+ */
+const messageErreur = (erreur: unknown, parDefaut: string): string => {
+  if (!(erreur instanceof ErreurSauvegarde)) return parDefaut
+  return erreur.code === 'donnee_non_prise_en_charge' ? erreur.message : MESSAGES_ERREUR_SAUVEGARDE[erreur.code]
+}
 
 /** Propose au navigateur d'enregistrer le fichier (même procédé que l'export de la fiche 360). */
 function telecharger(nomFichier: string, contenu: string): void {

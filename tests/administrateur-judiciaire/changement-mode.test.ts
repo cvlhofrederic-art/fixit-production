@@ -12,7 +12,7 @@ const rechargerPage = vi.fn()
 vi.mock('@/lib/administrateur-judiciaire/recharger', () => ({ rechargerPage: () => rechargerPage() }))
 
 const COMPTE = '00000000-0000-4000-8000-00000000000a'
-const CLE_MODE = 'vitfix.aj.mode'
+const CLE_MODE = 'vitfix.aj.mode.v2'
 
 async function ouvrirPage(mode: 'reel' | 'demo') {
   vi.resetModules()
@@ -63,6 +63,21 @@ describe('changement de mode', () => {
     demo.ajDb.close()
     const retour = await ouvrirPage('reel')
     expect(await retour.ajDb.table('lots').count()).toBe(1)
+  })
+  it('la clé de mode de l’ancien code (« vitfix.aj.mode ») n’est ni lue ni écrite : un retour à l’ancien code retrouve son mode', async () => {
+    const CLE_ANCIENNE = 'vitfix.aj.mode'
+    localStorage.setItem(CLE_ANCIENNE, 'reel')
+    vi.resetModules()
+    localStorage.removeItem(CLE_MODE)
+    const mode = await import('@/lib/administrateur-judiciaire/mode')
+    expect(mode.CLE_STOCKAGE_MODE).not.toBe(CLE_ANCIENNE)
+    expect(mode.lireModeStocke()).toBe('demo')
+    expect(mode.MODE_ACTIF).toBe('demo')
+    const demo = await ouvrirPage('demo')
+    demo.passerEnModeReel()
+    demo.revenirALaDemonstration()
+    expect(localStorage.getItem(CLE_MODE)).toBe('demo')
+    expect(localStorage.getItem(CLE_ANCIENNE)).toBe('reel')
   })
 })
 

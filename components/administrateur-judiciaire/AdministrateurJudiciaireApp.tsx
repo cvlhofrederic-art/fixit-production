@@ -11,14 +11,16 @@ import {
   mettreAJourProrogationDemo,
 } from '@/lib/administrateur-judiciaire/db/seed-demo'
 import { demanderStockagePersistant } from '@/lib/administrateur-judiciaire/db/stockage-persistant'
-import { lireModeStocke } from '@/lib/administrateur-judiciaire/mode'
+import { MODE_ACTIF } from '@/lib/administrateur-judiciaire/mode'
 
 /**
  * Racine de la succursale Administrateur Judiciaire (chargée côté client uniquement par ChargeurApplication).
  * Comme la maquette : la base locale est initialisée (démonstration si nécessaire), puis l'application est rendue,
  * même si l'initialisation échoue (simple avertissement en console).
- * En mode données réelles, le stockage persistant est d'abord demandé au navigateur (décision du 16/12/2026 du
- * responsable du projet) ; son état se lit dans l'écran « Sauvegarde ».
+ * En mode données réelles, le stockage persistant est demandé au navigateur (décision du 16/12/2026 du responsable du
+ * projet), SANS attendre sa réponse : certains navigateurs ouvrent une fenêtre d'autorisation et ne répondent qu'après
+ * le choix de l'utilisateur, qui peut l'ignorer. L'état se lit dans l'écran « Sauvegarde ». Le mode est celui de la page
+ * (MODE_ACTIF, qui a nommé la base), pas la clé relue dans le stockage, qu'un autre onglet a pu changer.
  */
 
 /** Démarrage mémorisé au niveau du module : un seul lancement, même avec le double effet du StrictMode. */
@@ -26,15 +28,17 @@ let demarrage: Promise<void> | null = null
 
 /** Initialise la base locale une seule fois ; la promesse est toujours tenue (l'échec est seulement signalé). */
 export function demarrerApplication(): Promise<void> {
-  if (!demarrage)
-    demarrage = demanderStockagePersistant(lireModeStocke())
-      .then(() => initialiserBaseDemo())
+  if (!demarrage) {
+    // Jamais rejetée (stockage-persistant.ts) et volontairement non attendue.
+    void demanderStockagePersistant(MODE_ACTIF)
+    demarrage = initialiserBaseDemo()
       .then(ajouterCompteBancaireDemo)
       .then(mettreAJourMandatsDemo)
       .then(mettreAJourProrogationDemo)
       .catch((erreur: unknown) => {
         console.warn('VitFix · base locale indisponible :', erreur)
       })
+  }
   return demarrage
 }
 

@@ -11,7 +11,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
  * modules : il est posé dans le stockage, puis les modules sont rechargés (comme sinistres-ecran-reel).
  */
 
-const CLE_STOCKAGE_MODE = 'vitfix.aj.mode'
+const CLE_STOCKAGE_MODE = 'vitfix.aj.mode.v2'
 // IBAN de test publiés (exemples déjà utilisés par les tests D-BANQUE) : clés valides, aucun compte réel.
 const IBAN_A = 'FR76 3000 6000 0112 3456 7890 189'
 const IBAN_B = 'FR14 2004 1010 0505 0001 3M02 606'
