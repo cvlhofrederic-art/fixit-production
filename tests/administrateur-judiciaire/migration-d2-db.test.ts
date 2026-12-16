@@ -97,7 +97,18 @@ describe('base de démonstration', () => {
       soldeDuCentimes: 920_000,
       statutFiche: 'Contentieux',
       releveLe: DATE_DEMO_ISO,
+      // Décision du 24/11/2026 (question 1) : le solde dû repris est écrit comme une dette, dans la même transaction.
+      dette: { ecriteLe: DATE_DEMO_ISO, montantCentimes: 920_000 },
     })
+    // Solde nul : aucune dette.
+    expect((await ajDb.comptesCoproprietaires.get('cpt-P1'))?.reprise?.dette).toBeUndefined()
+    const dettes = comptes.flatMap((c) => (c.reprise?.dette ? [[c.id, c.reprise.dette.montantCentimes]] : []))
+    expect(dettes.sort((a, b) => String(a[0]).localeCompare(String(b[0])))).toEqual([
+      ['cpt-P2', 184_000],
+      ['cpt-P3', 62_000],
+      ['cpt-P5', 920_000],
+      ['cpt-P7', 248_000],
+    ])
     expect((await ajDb.identites.get('id-P5'))?.nature).toBe('physique')
   })
 

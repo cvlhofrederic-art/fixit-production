@@ -38,6 +38,7 @@ import {
   type ResultatImputation,
 } from '@/lib/administrateur-judiciaire/domain/imputation-encaissements'
 import { CYCLES_PIECE, segmentComptableSyndicat, STATUT_PIECE_ANNULEE } from '@/lib/administrateur-judiciaire/domain/journal-traitements'
+import type { DetteReprise } from '@/lib/administrateur-judiciaire/domain/migration-d2'
 import {
   imputationDOrigine,
   lignesEcrites,
@@ -228,6 +229,12 @@ import { DATE_DU_JOUR_ISO } from '@/lib/administrateur-judiciaire/mode'
  *      première réimpute l'encaissement de la seconde.
  *
  * DÉCIDÉ
+ * - Décision du 24/11/2026 (page de validation de la PR #825, question 1) : « Refuser d'ici là (codé), puis une PR
+ *   « reprise des soldes » qui écrit chaque solde repris comme une dette servie en premier, avant le branchement de
+ *   l'écran. » Le solde dû relevé sur l'ancienne fiche est écrit une fois sur le compte, comme dette (domain/reprise-
+ *   soldes.ts ; db/reprise-soldes.ts, et db/migration-d2.ts pour les comptes qu'elle crée), sans écriture au journal
+ *   comptable ; elle fait un poste servi en premier (après la désignation du débiteur) et compte dans le solde du compte.
+ *   Un encaissement n'est refusé que sur un compte dont la dette n'est pas encore écrite (verifierSoldeRepris).
  * - Décision du 24/11/2026 (question 6 de la page de validation, options 3 et 4, recommandation acceptée par le
  *   responsable du projet puis par le référent métier) : « refuser pour l'instant (codé) ; plus tard, la réimputation
  *   dans l'ordre des dates pour ce cas [par un reclassement interne au compte 450, sans toucher à la banque], et une
@@ -389,8 +396,11 @@ import { DATE_DU_JOUR_ISO } from '@/lib/administrateur-judiciaire/mode'
  *
  * À VALIDER (référent métier ; solutions prudentes codées ici) — points antérieurs à la page de validation du 30/11/2026,
  * qui ne les portait pas :
- * - compte repris d'une ancienne fiche avec un solde dû : l'encaissement est REFUSÉ tant que ce solde n'a aucune écriture
- *   (verifierSoldeRepris) ;
+ * - compte repris dont la dette du solde dû est écrite : un encaissement daté AVANT le relevé du solde repris est REFUSÉ
+ *   (verifierSoldeRepris) : l'ancienne fiche le compte peut-être déjà, la dette serait réglée deux fois (choix fait en
+ *   codant la décision du 24/11/2026, #825, question 1) ;
+ * - solde repris CRÉDITEUR (avance) : rien n'est écrit ni refusé ; il est rendu à part (soldesRepris), hors du solde du
+ *   compte (aucune décision ; question posée au référent métier) ;
  * - une date d'une année improbable ou postérieure au jour de la saisie est refusée, pour l'encaissement comme pour le
  *   débit de la banque qui l'annule (verifierDate) ;
  * - débit de la banque (annulation) daté hors des exercices du syndicat : non contrôlé (la décision du 24/11/2026 ne vise
@@ -402,16 +412,24 @@ import { DATE_DU_JOUR_ISO } from '@/lib/administrateur-judiciaire/mode'
 
 // ─── Lecture ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Solde de l'ancienne fiche relevé à la migration, sans écriture : rendu à part, jamais ajouté aux soldes des postes. */
+/**
+ * Solde de l'ancienne fiche relevé à la migration, rendu à part ; seule sa dette, une fois écrite, compte dans le solde du
+ * compte (SoldeCompte.repriseCentimes ; décision du 24/11/2026, #825, question 1).
+ */
 export interface SoldeRepris {
   compteId: string
   /** Positif : dû. */
   soldeDuCentimes: number
   releveLe: string
+  /** Dette écrite pour le solde dû (domain/reprise-soldes.ts) ; null : pas encore écrite, ou rien de dû. */
+  dette: DetteReprise | null
 }
 
 export interface EtatDesComptes {
-  /** Postes imputables des comptes sans écart, réglé à jour, dans l'ordre des séries puis des exigibilités. */
+  /**
+   * Postes imputables des comptes sans écart, réglé à jour, dans l'ordre des séries puis des exigibilités ; la dette
+   * reprise d'un compte en tête de ses postes (un compte qui n'a qu'elle : après les autres).
+   */
   postes: PosteDette[]
   /** Encaissements du syndicat, annulés compris, par date, numéro de la pièce d'origine, puis rang dans le lot. */
   encaissements: EncaissementCoproprietaireEnregistre[]
@@ -476,7 +494,7 @@ function etatDe(donnees: DonneesSyndicat, { horsAppels = [] }: { horsAppels?: re
     soldes: soldesDesComptes(postes, donnees, { horsAppels, comptesEnEcart: new Set(ecarts.map((e) => e.compteId)) }),
     soldesRepris: [...donnees.comptes]
       .sort((a, b) => a.serie.localeCompare(b.serie))
-      .flatMap((c) => (c.reprise ? [{ compteId: c.id, soldeDuCentimes: c.reprise.soldeDuCentimes, releveLe: c.reprise.releveLe }] : [])),
+      .flatMap((c) => (c.reprise ? [{ compteId: c.id, soldeDuCentimes: c.reprise.soldeDuCentimes, releveLe: c.reprise.releveLe, dette: c.reprise.dette ?? null }] : [])),
     ecarts,
   }
 }
@@ -498,7 +516,8 @@ export function lireEtatDesComptes(coproprieteId: string): Promise<EtatDesCompte
  * (`horsAppels`, quand elles sont déjà appelées). Un compte en écart n'a PAS de solde : `ecarts` les nomme, l'avis ne doit
  * pas leur afficher 0. Lecture seule ; l'avis ne la lit pas encore (branchement de l'écran « Appels de fonds » : PR de
  * suite, avant toute diffusion d'avis — point ap-02).
- * À valider (référent métier) : voir postes-comptes.soldesDesComptes (postes non échus comptés, solde repris non compté).
+ * À valider (référent métier) : voir postes-comptes.soldesDesComptes (postes non échus comptés ; dette reprise écrite
+ * comptée, solde repris non écrit ou créditeur non compté).
  */
 export function lireSoldesAnterieurs(
   coproprieteId: string,
@@ -697,16 +716,22 @@ function verifierOrdreDesDates(compteId: string, date: string, donnees: Pick<Don
 }
 
 /**
- * À valider (référent métier) — compte repris d'une ancienne fiche avec un solde dû (migration-d2.RepriseSoldeCompte :
- * relevé « sans aucune écriture comptable ») : ce solde est une dette plus ancienne que les postes D2, que l'imputation ne
- * voit pas ; servir d'abord un appel récent irait contre l'ordre de l'art. 1342-10 du code civil. Solution prudente :
- * refuser, jusqu'à ce que la reprise des soldes ait son écriture (ou qu'il soit décidé de ne pas en tenir compte).
+ * Décision du 24/11/2026 (#825, question 1) — compte repris d'une ancienne fiche avec un solde dû
+ * (migration-d2.RepriseSoldeCompte) : tant que sa dette n'est pas écrite (domain/reprise-soldes.ts), l'imputation ne la
+ * voit pas et servirait des appels plus récents (C. civ. art. 1342-10) : encaissement refusé. Dette écrite : accepté, elle
+ * est servie en premier. À valider (choix fait en codant) : un encaissement daté avant le relevé est refusé, l'ancienne
+ * fiche le compte peut-être déjà (la dette serait réglée deux fois).
  */
-function verifierSoldeRepris(compte: CompteCoproprietaireEnregistre): void {
-  const du = compte.reprise?.soldeDuCentimes ?? 0
-  if (du > 0)
+function verifierSoldeRepris(compte: CompteCoproprietaireEnregistre, date: string): void {
+  const reprise = compte.reprise
+  if (!reprise) return
+  if (reprise.soldeDuCentimes > 0 && !reprise.dette)
     throw new Error(
-      `Compte copropriétaire « ${compte.id} » : solde repris de ${formatEurosCentimes(du / 100)} dû sur l'ancienne fiche (relevé du ${compte.reprise?.releveLe}), sans aucune écriture au compte ; un encaissement s'imputerait sur des appels plus récents que cette dette (C. civ. art. 1342-10). Encaissement refusé tant que le solde repris n'est pas écrit.`,
+      `Compte copropriétaire « ${compte.id} » : solde repris de ${formatEurosCentimes(reprise.soldeDuCentimes / 100)} dû sur l'ancienne fiche (relevé du ${dateIsoVersFr(reprise.releveLe)}), sans aucune écriture au compte ; un encaissement s'imputerait sur des appels plus récents que cette dette (C. civ. art. 1342-10). Encaissement refusé tant que la dette de ce solde n'est pas écrite (reprise des soldes).`,
+    )
+  if (reprise.dette && date < reprise.releveLe)
+    throw new Error(
+      `Encaissement du ${dateIsoVersFr(date)} sur le compte « ${compte.id} » : daté avant le relevé du solde repris (${dateIsoVersFr(reprise.releveLe)}) de l'ancienne fiche, qui le compte peut-être déjà ; la dette reprise serait alors réglée deux fois. Encaissement refusé : le vérifier sur l'ancienne fiche.`,
     )
 }
 
@@ -724,11 +749,14 @@ function encaissementSaisi(id: string, saisie: SaisieEncaissement, date: string)
   }
 }
 
-/** Contrôles du compte crédité : du syndicat (D1), sans écart, sans solde repris dû. L'ordre des dates : à part. */
-async function verifierCompteCredite(compteId: string, coproprieteId: string, ecarts: readonly EcartCompte[]): Promise<void> {
+/**
+ * Contrôles du compte crédité : du syndicat (D1), sans écart, sans solde repris dû dont la dette n'est pas écrite, date
+ * non antérieure au relevé du solde repris. L'ordre des dates : à part.
+ */
+async function verifierCompteCredite(compteId: string, coproprieteId: string, ecarts: readonly EcartCompte[], date: string): Promise<void> {
   const compte = await compteDuSyndicat(compteId, coproprieteId, 'un encaissement ne crédite que les comptes de son syndicat')
   verifierSansEcart(compteId, ecarts)
-  verifierSoldeRepris(compte)
+  verifierSoldeRepris(compte, date)
 }
 
 type LigneEncaissement = EncaissementCoproprietaireEnregistre
@@ -1066,7 +1094,8 @@ function renvoiAuReclassement(compteId: string, reimputations: readonly Reimputa
  * `misesAJourSansPiece`).
  * Refus, rien n'est écrit (un seul encaissement refusé refuse tout le lot) : syndicat, compte ou compte bancaire
  * introuvable ou d'un autre syndicat (D1), compte bancaire clôturé, mandat d'un autre syndicat, compte en écart avec
- * l'écriture de ses appels, compte repris avec un solde dû (à valider), date invalide, d'une année improbable, à venir,
+ * l'écriture de ses appels, compte repris avec un solde dû dont la dette n'est pas écrite (décision du 24/11/2026, #825,
+ * question 1), date antérieure au relevé du solde repris (à valider), date invalide, d'une année improbable, à venir,
  * hors des exercices du syndicat ouverts dans VitFix (décision du 24/11/2026, question 6 bis), ou antérieure au dernier
  * encaissement non annulé du compte sans la réimputation demandée, aucun encaissement, identifiant en double ou déjà
  * pris, montant qui n'est pas un nombre entier de centimes positif, pièce ou journal refusés par le domaine (chèque sans
@@ -1092,7 +1121,7 @@ export function ecrireEncaissements(
     const segmentSyndicat = segmentComptableSyndicat(donnees.copropriete.code)
     const etat = etatDe(donnees)
     for (const saisie of saisies) {
-      await verifierCompteCredite(saisie.compteId, coproprieteId, etat.ecarts)
+      await verifierCompteCredite(saisie.compteId, coproprieteId, etat.ecarts, date)
       if (!reimputerDansLOrdreDesDates) verifierOrdreDesDates(saisie.compteId, date, donnees)
     }
 

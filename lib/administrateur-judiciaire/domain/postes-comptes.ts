@@ -9,6 +9,8 @@ import {
   type PosteDette,
 } from '@/lib/administrateur-judiciaire/domain/imputation-encaissements'
 import type { PieceTraitement } from '@/lib/administrateur-judiciaire/domain/journal-traitements'
+import type { RepriseSoldeCompte } from '@/lib/administrateur-judiciaire/domain/migration-d2'
+import { posteDeLaReprise } from '@/lib/administrateur-judiciaire/domain/reprise-soldes'
 import type { LigneMouvement } from '@/lib/administrateur-judiciaire/domain/traitements'
 import { avisDAppel, type AnomalieAppel, type CleRepartition } from '@/lib/administrateur-judiciaire/domain/repartition-appels'
 import { planDuCompte } from '@/lib/administrateur-judiciaire/domain/verrou-saisie'
@@ -50,6 +52,9 @@ import { planDuCompte } from '@/lib/administrateur-judiciaire/domain/verrou-sais
  *   nul, mise à jour tracée au journal d'activité) ; la part d'un paiement qui ne trouve plus le poste que le débiteur
  *   avait désigné reste « à imputer » (question 5 : `designation`).
  * - Les postes d'un appel annulé sont écartés (echeancier-appels.postesImputables) ; réglés, leur compte est en écart.
+ * - Décision du 24/11/2026 (#825, question 1) : la dette reprise du solde dû de l'ancienne fiche, écrite sur le compte
+ *   (reprise-soldes.ts), fait un poste sans appel, rendu en tête des postes du compte et servi en premier ; son réglé se
+ *   relit comme celui des autres postes. Un solde repris non écrit, ou créditeur, ne fait pas de poste.
  * - `contentieux` vaut toujours false ici : le contentieux se lit encore sur l'ancienne fiche (réponse du référent métier
  *   du 22/11/2026, point ap-06 : il sera porté sur le compte D2 quand le recouvrement passera aux comptes D2). À brancher
  *   ici, sur le poste, à ce moment-là.
@@ -185,7 +190,8 @@ export interface DonneesPostes {
   cles: CleRepartition[]
   /** Positions des lots du syndicat, sorties comprises (le redevable est celui de l'exigibilité). */
   positions: Position[]
-  comptes: CompteCoproprietaire[]
+  /** Comptes du syndicat ; `reprise` : solde relevé sur l'ancienne fiche, et sa dette quand elle est écrite. */
+  comptes: (CompteCoproprietaire & { reprise?: RepriseSoldeCompte | null })[]
   /** Pièces du journal des traitements du syndicat (ses appels de fonds, et les pièces de ses encaissements). */
   pieces: Pick<PieceTraitement, 'id' | 'numero' | 'traitement' | 'statut'>[]
   /** Encaissements du syndicat, annulés compris. */
@@ -425,17 +431,18 @@ function imputablesDuCompte(compteId: string, postes: PosteDette[], echeances: E
  */
 export function postesDesComptes(donnees: DonneesPostes): PostesDuSyndicat {
   const appeles = postesAppeles(donnees)
+  const reprises = donnees.comptes.flatMap((c) => posteDeLaReprise(c) ?? [])
   const ecarts = [...appeles.ecarts]
   const enEcart = new Set(ecarts.map((e) => e.compteId))
-  const lus = reglesParPoste(appeles.postes, donnees, enEcart)
+  const lus = reglesParPoste([...reprises, ...appeles.postes], donnees, enEcart)
   for (const ecart of lus.ecarts) {
     ecarts.push(ecart)
     enEcart.add(ecart.compteId)
   }
   const postes: PosteDette[] = []
-  for (const compteId of new Set(appeles.postes.map((p) => p.compteId))) {
+  for (const compteId of new Set([...appeles.postes, ...reprises].map((p) => p.compteId))) {
     if (enEcart.has(compteId)) continue
-    const duCompte = appeles.postes.filter((p) => p.compteId === compteId).map((p) => ({ ...p, regleCentimes: lus.regles.get(p.id) ?? 0 }))
+    const duCompte = [...reprises, ...appeles.postes].filter((p) => p.compteId === compteId).map((p) => ({ ...p, regleCentimes: lus.regles.get(p.id) ?? 0 }))
     const imputables = imputablesDuCompte(compteId, duCompte, donnees.echeances, donnees.comptes)
     if (Array.isArray(imputables)) postes.push(...imputables)
     else ecarts.push(imputables)
@@ -443,11 +450,13 @@ export function postesDesComptes(donnees: DonneesPostes): PostesDuSyndicat {
   return { postes, ecarts }
 }
 
-/** Solde d'un compte copropriétaire sur ses postes appelés ; positif : il doit, négatif : crédit « à imputer ». */
+/** Solde d'un compte copropriétaire sur ses postes ; positif : il doit, négatif : crédit « à imputer ». */
 export interface SoldeCompte {
   compteId: string
-  /** Total des postes appelés (appels annulés exclus), échus ou non. */
+  /** Total des postes appelés (appels annulés exclus), échus ou non ; sans la dette reprise. */
   appeleCentimes: number
+  /** Dette reprise du solde dû de l'ancienne fiche, écrite (décision du 24/11/2026, #825, question 1) ; 0 sans elle. */
+  repriseCentimes: number
   regleCentimes: number
   resteDuCentimes: number
   /** Reliquats des encaissements non annulés, laissés « à imputer » au crédit du compte. */
@@ -461,8 +470,9 @@ export interface SoldeCompte {
  * laisser de côté — celles de l'avis en préparation, pour le « solde antérieur » de cet avis (réponse du référent métier
  * du 22/11/2026, point ap-02). `comptesEnEcart` : comptes dont les postes ne sont pas rendus (postesDesComptes) ; aucun
  * solde ne leur est donné, leur crédit « à imputer » seul serait faux.
- * À valider (référent métier) : le solde compte tous les postes appelés, échus ou non, et ne compte pas le solde repris de
- * l'ancienne fiche, qui n'a aucune écriture (migration-d2.RepriseSoldeCompte).
+ * Le solde compte la dette reprise écrite (décision du 24/11/2026, #825, question 1 ; reprise-soldes.ts), à part de
+ * l'appelé. À valider (référent métier) : il compte tous les postes appelés, échus ou non, et ne compte ni un solde repris
+ * dont la dette n'est pas écrite, ni un solde repris créditeur (migration-d2.RepriseSoldeCompte).
  */
 export function soldesDesComptes(
   postes: PosteDette[],
@@ -471,21 +481,22 @@ export function soldesDesComptes(
 ): SoldeCompte[] {
   const exclues = new Set(horsAppels)
   const appeles = new Map<string, number>()
+  const reprises = new Map<string, number>()
   const regles = new Map<string, number>()
   const credits = new Map<string, number>()
   for (const p of postes) {
     if (p.appelId !== null && exclues.has(p.appelId)) continue
-    cumuler(appeles, p.compteId, p.montantCentimes)
+    cumuler(p.repriseDeSolde ? reprises : appeles, p.compteId, p.montantCentimes)
     cumuler(regles, p.compteId, p.montantCentimes - soldePoste(p))
   }
   for (const e of encaissements) if (!e.annulation) cumuler(credits, e.compteId, e.imputation.resteAImputerCentimes)
   return [...comptes]
     .sort((a, b) => a.serie.localeCompare(b.serie))
-    .filter((c) => !comptesEnEcart.has(c.id) && (appeles.has(c.id) || (credits.get(c.id) ?? 0) > 0))
+    .filter((c) => !comptesEnEcart.has(c.id) && (appeles.has(c.id) || reprises.has(c.id) || (credits.get(c.id) ?? 0) > 0))
     .map((c) => {
-      const [appeleCentimes, regleCentimes, creditAImputerCentimes] = [appeles.get(c.id) ?? 0, regles.get(c.id) ?? 0, credits.get(c.id) ?? 0]
-      const resteDuCentimes = appeleCentimes - regleCentimes
-      return { compteId: c.id, appeleCentimes, regleCentimes, resteDuCentimes, creditAImputerCentimes, soldeCentimes: resteDuCentimes - creditAImputerCentimes }
+      const [appeleCentimes, repriseCentimes, regleCentimes, creditAImputerCentimes] = [appeles.get(c.id) ?? 0, reprises.get(c.id) ?? 0, regles.get(c.id) ?? 0, credits.get(c.id) ?? 0]
+      const resteDuCentimes = appeleCentimes + repriseCentimes - regleCentimes
+      return { compteId: c.id, appeleCentimes, repriseCentimes, regleCentimes, resteDuCentimes, creditAImputerCentimes, soldeCentimes: resteDuCentimes - creditAImputerCentimes }
     })
 }
 
