@@ -11,6 +11,8 @@
  *   actions épinglées par SHA, Chromium seul ;
  * - le faux serveur : 127.0.0.1 seulement, réponses attendues, requête imprévue notée (le relevé fait échouer la spec),
  *   chemin nettoyé avant d'être noté ;
+ * - la session fictive : le cookie ne porte aucun rôle, et le vrai middleware (vrai client Supabase) tient le rôle du
+ *   faux serveur, jamais d'un rôle écrit dans le cookie (cas que acces.spec.ts rejoue sur le build de production) ;
  * - les configurations : la config E2E générale n'inclut pas ces specs, celle du module ne lance jamais `npm run dev` ;
  * - le déploiement ne reprend aucun artefact des tests (le build factice n'est jamais déployé) ;
  * - le texte des specs et fixtures : données fictives seulement (e-mails @exemple.test, IBAN d'exemple déjà publiés dans
@@ -18,11 +20,14 @@
  *   par script ; copropriété créée et vérifiée dans le sélecteur avant chaque écran en données réelles ; aucune assertion
  *   sur « Restaurer la démonstration » (bouton appelé à disparaître en données réelles).
  */
+import { createServerClient } from '@supabase/ssr'
 import { existsSync, readdirSync, readFileSync } from 'fs'
 import type { Server } from 'http'
 import type { AddressInfo } from 'net'
+import { NextRequest } from 'next/server'
 import { join } from 'path'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { enTeteCookieSession, JETON_INCONNU, jetonFictif, NOM_COOKIE_SESSION, valeurCookieSession } from '../../e2e-judiciaire/session-fictive'
 
 const RACINE = process.cwd()
 const DOSSIER_E2E = join(RACINE, 'e2e-judiciaire')
@@ -166,6 +171,80 @@ describe('faux serveur d’authentification (e2e-judiciaire/faux-serveur-auth.mj
   })
 })
 
+describe('session fictive (e2e-judiciaire/session-fictive.ts) : le rôle vient du faux serveur, jamais du cookie', () => {
+  let serveur: Server
+  let base = ''
+  const releve = async () => ((await (await fetch(`${base}/__journal`)).json()) as { imprevues: string[] }).imprevues
+  /** Client Supabase côté serveur (patron du middleware) qui ne lit que ce cookie. */
+  const clientDuCookie = (valeur: string) =>
+    createServerClient(base, 'cle-anonyme-fictive-e2e', {
+      cookies: { getAll: () => [{ name: NOM_COOKIE_SESSION, value: valeur }], setAll: () => undefined },
+    })
+
+  beforeAll(async () => {
+    const { creerFauxServeurAuth } = await import('../../e2e-judiciaire/faux-serveur-auth.mjs')
+    serveur = creerFauxServeurAuth()
+    await new Promise<void>((resoudre) => serveur.listen(0, '127.0.0.1', resoudre))
+    base = `http://127.0.0.1:${(serveur.address() as AddressInfo).port}`
+  })
+
+  afterAll(async () => {
+    if (serveur) await new Promise((resoudre) => serveur.close(resoudre))
+  })
+
+  it('cookie d’une session fictive : aucun rôle lisible sans le faux serveur (getSession), celui du faux serveur par getUser', async () => {
+    for (const role of ['syndic', 'artisan'] as const) {
+      const client = clientDuCookie(valeurCookieSession(jetonFictif(role)))
+      const { data: lu } = await client.auth.getSession()
+      expect(lu.session?.access_token, role).toBe(`jeton-fictif-e2e-${role}`)
+      expect(lu.session?.user.app_metadata, role).toEqual({})
+      const { data: verifie } = await client.auth.getUser()
+      expect(verifie.user?.app_metadata.role, role).toBe(role)
+    }
+    expect(await releve()).toEqual([])
+  })
+
+  it('rôle écrit dans le cookie (cookie trafiqué) : lu par getSession seulement, jamais par getUser', async () => {
+    const client = clientDuCookie(valeurCookieSession(jetonFictif('artisan'), 'syndic'))
+    expect((await client.auth.getSession()).data.session?.user.app_metadata).toEqual({ role: 'syndic' })
+    expect((await client.auth.getUser()).data.user?.app_metadata.role).toBe('artisan')
+    expect(await releve()).toEqual([])
+  })
+
+  describe('vrai middleware sur le faux serveur (ce que acces.spec.ts vérifie sur le build de production)', () => {
+    beforeAll(() => {
+      vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', base)
+      vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'cle-anonyme-fictive-e2e')
+    })
+
+    afterAll(() => {
+      vi.unstubAllEnvs()
+    })
+
+    const visiter = async (cookie: string) => {
+      const { middleware } = await import('@/middleware')
+      const reponse = await middleware(new NextRequest('http://127.0.0.1:3100/fr/administrateur-judiciaire/', { headers: { cookie } }))
+      const location = reponse.headers.get('location')
+      return { statut: reponse.status, vers: location ? new URL(location).pathname.replace(/(.)\/$/, '$1') : null }
+    }
+
+    it('jeton syndic, cookie sans rôle : page servie (le rôle syndic ne peut venir que du faux serveur)', async () => {
+      expect(await visiter(enTeteCookieSession(jetonFictif('syndic')))).toEqual({ statut: 200, vers: null })
+      expect(await releve()).toEqual([])
+    })
+
+    it('jeton artisan, rôle syndic écrit dans le cookie : renvoyé vers /fr/auth/login', async () => {
+      expect(await visiter(enTeteCookieSession(jetonFictif('artisan'), 'syndic'))).toEqual({ statut: 307, vers: '/fr/auth/login' })
+      expect(await releve()).toEqual([])
+    })
+
+    it('jeton inconnu, rôle syndic écrit dans le cookie : /fr/syndic/login, et le relevé ne note que ce jeton, une fois', async () => {
+      expect(await visiter(enTeteCookieSession(JETON_INCONNU, 'syndic'))).toEqual({ statut: 307, vers: '/fr/syndic/login' })
+      expect(await releve()).toEqual(['GET /auth/v1/user (jeton absent ou inconnu)'])
+    })
+  })
+})
+
 describe('configurations Playwright', () => {
   const generale = lire('playwright.config.ts')
   const configModule = lire('playwright.judiciaire.config.ts')
@@ -229,13 +308,15 @@ describe('fixtures communes (e2e-judiciaire/fixtures.ts)', () => {
   })
 
   it('date figée sans geler les minuteries, cookies refusés, session par cookie à jeton opaque', () => {
+    const session = texteE2e('session-fictive.ts')
     expect(source).toContain('page.clock.setFixedTime(')
     expect(source).not.toContain('clock.install')
     expect(source).toMatch(/performance: false, personalization: false, advertising: false/)
-    expect(source).toContain("'sb-127-auth-token'")
-    expect(source).toContain('jeton-fictif-e2e-')
+    expect(source).toContain('valeurCookieSession(')
+    expect(session).toContain("'sb-127-auth-token'")
+    expect(session).toContain('jeton-fictif-e2e-')
     // Aucun jeton de forme JWT (gitleaks, TruffleHog) : le faux serveur ne vérifie qu'un jeton opaque.
-    expect(source).not.toMatch(/eyJ[A-Za-z0-9_-]{5,}/)
+    for (const texte of [source, session]) expect(texte).not.toMatch(/eyJ[A-Za-z0-9_-]{5,}/)
   })
 })
 

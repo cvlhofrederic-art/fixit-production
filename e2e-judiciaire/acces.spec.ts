@@ -2,12 +2,23 @@
 // d'authentification (voie A, décision du 16/12/2026).
 //
 // Les règles d'accès elles-mêmes (rôles syndic, super_admin, autres rôles, langue) sont couvertes en Vitest
-// (tests/administrateur-judiciaire/acces-middleware.test.ts). Ici, ce qui prouve le montage du faux serveur : sans cookie,
-// redirection ; jeton artisan, renvoi vers /auth/login (le rôle vient bien du faux serveur) ; jeton syndic, page servie.
+// (tests/administrateur-judiciaire/acces-middleware.test.ts). Ici, ce qui prouve le montage du faux serveur et que le rôle
+// ne vient que de lui (getUser), jamais du cookie (getSession, falsifiable) : le cookie d'une session ne porte aucun rôle,
+// et un rôle syndic écrit dans le cookie n'ouvre rien, ni avec un jeton artisan ni avec un jeton inconnu.
 // Réserve : `next start` n'est pas le runtime OpenNext de la production (les en-têtes des 3xx y diffèrent).
 // Requêtes sans navigateur, redirections non suivies : aucune page de l'espace Syndic (dormant) n'est chargée.
 
-import { test, expect, bandeauMode, CHEMIN_MODULE, enTeteCookieSession, ORIGINE } from './fixtures'
+import {
+  test,
+  expect,
+  bandeauMode,
+  CHEMIN_MODULE,
+  enTeteCookieSession,
+  JETON_INCONNU,
+  jetonFictif,
+  lireReleveFauxServeur,
+  ORIGINE,
+} from './fixtures'
 
 const cheminDeRedirection = (location: string | undefined) => new URL(location ?? '', ORIGINE).pathname
 
@@ -18,14 +29,25 @@ test.describe('accès au module (middleware du build de production)', () => {
     expect(cheminDeRedirection(reponse.headers()['location'])).toMatch(/^\/fr\/syndic\/login\/?$/)
   })
 
-  test('compte artisan (rôle donné par le faux serveur) : renvoyé vers /auth/login', async ({ request }) => {
-    const reponse = await request.get(CHEMIN_MODULE, { maxRedirects: 0, headers: { cookie: enTeteCookieSession('artisan') } })
+  test('jeton artisan, rôle syndic écrit dans le cookie : renvoyé vers /auth/login (rôle du faux serveur)', async ({ request }) => {
+    const cookie = enTeteCookieSession(jetonFictif('artisan'), 'syndic')
+    const reponse = await request.get(CHEMIN_MODULE, { maxRedirects: 0, headers: { cookie } })
     expect(reponse.status()).toBe(307)
     expect(cheminDeRedirection(reponse.headers()['location'])).toMatch(/^\/fr\/auth\/login\/?$/)
   })
 
-  test('compte syndic : page servie, jamais indexée, avec la CSP', async ({ request }) => {
-    const reponse = await request.get(CHEMIN_MODULE, { maxRedirects: 0, headers: { cookie: enTeteCookieSession('syndic') } })
+  test('jeton inconnu, rôle syndic écrit dans le cookie : redirection vers la connexion syndic', async ({ request }) => {
+    const cookie = enTeteCookieSession(JETON_INCONNU, 'syndic')
+    const reponse = await request.get(CHEMIN_MODULE, { maxRedirects: 0, headers: { cookie } })
+    expect(reponse.status()).toBe(307)
+    expect(cheminDeRedirection(reponse.headers()['location'])).toMatch(/^\/fr\/syndic\/login\/?$/)
+    // Le seul refus attendu de toute la suite : lu (et vidé) ici, exigé tel quel ; le relevé d'après test reste vide.
+    expect(await lireReleveFauxServeur(request)).toEqual({ imprevues: ['GET /auth/v1/user (jeton absent ou inconnu)'] })
+  })
+
+  test('jeton syndic, cookie sans rôle : page servie, jamais indexée, avec la CSP', async ({ request }) => {
+    const cookie = enTeteCookieSession(jetonFictif('syndic'))
+    const reponse = await request.get(CHEMIN_MODULE, { maxRedirects: 0, headers: { cookie } })
     expect(reponse.status()).toBe(200)
     expect(reponse.headers()['x-robots-tag'] ?? '').toContain('noindex')
     expect(reponse.headers()['content-security-policy'] ?? '').toContain("default-src 'self'")

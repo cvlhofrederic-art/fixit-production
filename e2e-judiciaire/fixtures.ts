@@ -2,8 +2,9 @@
  * Fixtures communes des parcours E2E du module administrateur judiciaire (premier lot : Trésorerie, Appels de fonds,
  * Sinistres ; voie A, décision du 16/12/2026). Garde-fous : tests/securite/e2e-judiciaire-garde-fous.test.ts.
  *
- * - Session : cookie sb-127-auth-token (jeton opaque fictif) posé dans le contexte ; le middleware du build de production
- *   le fait vérifier par le faux serveur d'authentification (faux-serveur-auth.mjs), jamais par une vraie base.
+ * - Session : cookie sb-127-auth-token (jeton opaque fictif, sans rôle : session-fictive.ts) posé dans le contexte ; le
+ *   middleware du build de production le fait vérifier par le faux serveur d'authentification (faux-serveur-auth.mjs),
+ *   jamais par une vraie base, et tient le rôle de sa seule réponse.
  * - Date figée par page.clock.setFixedTime, et non install : les minuteries de la base locale continuent de tourner.
  *   04/06/2026 en démonstration (date de la maquette), 01/12/2026 en données réelles (comme
  *   tests/administrateur-judiciaire/appels-de-fonds-ecran-reel.test.tsx). Langue fr-FR et fuseau Europe/Paris : config.
@@ -17,9 +18,11 @@
  *   et le relevé du faux serveur vide (une requête qu'il n'attendait pas fait échouer le test).
  * - Aucune donnée semée par script : tout se saisit à l'écran, comme le ferait le gestionnaire.
  */
-import { test as base, expect, type Locator, type Page } from '@playwright/test'
+import { test as base, expect, type APIRequestContext, type Locator, type Page } from '@playwright/test'
+import { jetonFictif, NOM_COOKIE_SESSION, valeurCookieSession, type Role } from './session-fictive'
 
 export { expect }
+export { enTeteCookieSession, JETON_INCONNU, jetonFictif, type Role } from './session-fictive'
 
 export const ORIGINE = 'http://127.0.0.1:3100'
 export const CHEMIN_MODULE = '/fr/administrateur-judiciaire/'
@@ -28,10 +31,8 @@ const JOURNAL_FAUX_SERVEUR = 'http://127.0.0.1:54399/__journal'
 const DATE_DEMONSTRATION = new Date('2026-06-04T09:00:00+02:00')
 const DATE_REELLE = new Date('2026-12-01T09:00:00+01:00')
 
-export type Role = 'syndic' | 'artisan'
 export type Mode = 'demonstration' | 'reel'
 
-const NOM_COOKIE_SESSION = 'sb-127-auth-token'
 /** Appels de l'amorçage de la synchronisation (components/common/Providers.tsx), présents sur tout le site. */
 const CHEMINS_AMORCAGE = new Set(['/api/user-storage', '/api/devis/sync'])
 
@@ -41,26 +42,6 @@ const ERREURS_CONSOLE_ADMISES: readonly RegExp[] = [
   // Client Supabase du navigateur : connect-src n'admet pas 127.0.0.1:54399, l'appel est refusé avant le réseau.
   /Content Security Policy[\s\S]*127\.0\.0\.1:54399|127\.0\.0\.1:54399[\s\S]*Content Security Policy/,
 ]
-
-/**
- * Valeur du cookie de session lu par le client Supabase du middleware : « base64- » suivi du JSON de la session en
- * base64url. Jeton d'accès opaque (sans forme JWT) : seul le faux serveur le reconnaît ; expiration en 2100, aucun
- * renouvellement demandé.
- */
-export function valeurCookieSession(role: Role): string {
-  const session = {
-    access_token: `jeton-fictif-e2e-${role}`,
-    refresh_token: 'sans-objet-e2e',
-    token_type: 'bearer',
-    expires_in: 3600,
-    expires_at: 4102444800,
-    user: { id: '00000000-0000-4000-8000-0000000000e2', aud: 'authenticated', email: 'gestionnaire@exemple.test', app_metadata: { role } },
-  }
-  return `base64-${Buffer.from(JSON.stringify(session)).toString('base64url')}`
-}
-
-/** En-tête Cookie d'une requête faite sans navigateur (acces.spec.ts). */
-export const enTeteCookieSession = (role: Role): string => `${NOM_COOKIE_SESSION}=${valeurCookieSession(role)}`
 
 interface Options {
   mode: Mode
@@ -109,7 +90,7 @@ export const test = base.extend<Options & { releveFauxServeur: void }>({
     }, mode === 'reel')
     await page.clock.setFixedTime(mode === 'reel' ? DATE_REELLE : DATE_DEMONSTRATION)
     if (session) {
-      await context.addCookies([{ name: NOM_COOKIE_SESSION, value: valeurCookieSession(session), url: ORIGINE, sameSite: 'Lax' }])
+      await context.addCookies([{ name: NOM_COOKIE_SESSION, value: valeurCookieSession(jetonFictif(session)), url: ORIGINE, sameSite: 'Lax' }])
     }
 
     await utiliser(page)
@@ -122,13 +103,22 @@ export const test = base.extend<Options & { releveFauxServeur: void }>({
   releveFauxServeur: [
     async ({ request }, utiliser) => {
       await utiliser()
-      const reponse = await request.get(JOURNAL_FAUX_SERVEUR)
-      expect(reponse.status()).toBe(200)
-      expect(await reponse.json(), 'requêtes inattendues reçues par le faux serveur d’authentification').toEqual({ imprevues: [] })
+      const releve = await lireReleveFauxServeur(request)
+      expect(releve, 'requêtes inattendues reçues par le faux serveur d’authentification').toEqual({ imprevues: [] })
     },
     { auto: true },
   ],
 })
+
+/**
+ * Relevé du faux serveur, vidé à la lecture. Lu après chaque test (fixture ci-dessus) ; un test qui attend une requête
+ * refusée (jeton inconnu) le lit lui-même et exige exactement celle-ci.
+ */
+export async function lireReleveFauxServeur(request: APIRequestContext): Promise<unknown> {
+  const reponse = await request.get(JOURNAL_FAUX_SERVEUR)
+  expect(reponse.status()).toBe(200)
+  return reponse.json()
+}
 
 /** Ouvre un écran du module par son ancre et attend son titre (h1). */
 export async function ouvrirEcran(page: Page, ancre: string, titre: string): Promise<void> {

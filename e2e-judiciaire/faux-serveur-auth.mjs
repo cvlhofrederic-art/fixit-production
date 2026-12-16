@@ -10,7 +10,8 @@
  * - GET /auth/v1/user avec « Bearer jeton-fictif-e2e-syndic » ou « …-artisan » : utilisateur fictif de ce rôle.
  * - Toute autre requête (jeton absent ou inconnu, autre route) : 401 ou 404, et elle est notée.
  * - GET /__journal : relevé des requêtes notées, vidé à la lecture ; les fixtures le lisent après chaque test et le
- *   veulent vide (une requête que ce serveur n'attendait pas fait échouer la spec).
+ *   veulent vide (une requête que ce serveur n'attendait pas fait échouer la spec). Seul le test du jeton inconnu
+ *   (acces.spec.ts) le lit lui-même et y exige exactement son refus.
  * Seuls la méthode et le chemin nettoyé sont notés (ni requête, ni en-tête), et rien n'est écrit dans un journal.
  */
 import { createServer } from 'node:http'
