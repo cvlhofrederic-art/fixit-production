@@ -36,6 +36,15 @@ function marqueurNombre(nombre: number): Record<string, string> | null {
   return null
 }
 
+/**
+ * Ordre des unités de code UTF-16, celui de sort() sans argument : le même sur tous les postes, quelle que soit la
+ * langue du navigateur (localeCompare ne le garantit pas). Le texte canonique de la sauvegarde en dépend.
+ */
+export function ordreCanonique(a: string, b: string): number {
+  if (a < b) return -1
+  return a > b ? 1 : 0
+}
+
 /** Valeur de la base → valeur que JSON sait écrire. `chemin` situe la valeur dans les messages d'erreur. */
 function encoder(valeur: unknown, chemin: string): unknown {
   if (valeur === null || typeof valeur === 'boolean' || typeof valeur === 'string') return valeur
@@ -48,7 +57,7 @@ function encoder(valeur: unknown, chemin: string): unknown {
   if (typeof valeur === 'object' && estObjetSimple(valeur)) {
     if (CLE_MARQUEUR in valeur) throw new ErreurSerialisation(`${chemin} : la clé « ${CLE_MARQUEUR} » est réservée à la sauvegarde.`)
     const encode: Record<string, unknown> = {}
-    for (const cle of Object.keys(valeur).sort()) {
+    for (const cle of Object.keys(valeur).sort(ordreCanonique)) {
       encode[cle] = encoder((valeur as Record<string, unknown>)[cle], chemin.endsWith(' ') ? `${chemin}${cle}` : `${chemin}.${cle}`)
     }
     return encode
@@ -88,7 +97,7 @@ function cheminLigne(table: string, ligne: unknown, rang: number): string {
 /** Texte canonique de toutes les tables : { "table": [lignes…], … }. */
 export function serialiserTables(tables: TablesSauvegarde): string {
   const parties = Object.keys(tables)
-    .sort()
+    .sort(ordreCanonique)
     .map((table) => {
       const lignes = tables[table]
         .map((ligne, rang) => {
@@ -99,7 +108,7 @@ export function serialiserTables(tables: TablesSauvegarde): string {
           const encodee = encoder(ligne, prefixe) as Record<string, unknown>
           return JSON.stringify(encodee)
         })
-        .sort()
+        .sort(ordreCanonique)
       return `${JSON.stringify(table)}:[${lignes.join(',')}]`
     })
   return `{${parties.join(',')}}`

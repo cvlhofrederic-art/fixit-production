@@ -106,7 +106,7 @@ function enBase64(octets: Uint8Array): string {
   let binaire = ''
   const PAS = 0x8000
   for (let debut = 0; debut < octets.length; debut += PAS) {
-    binaire += String.fromCharCode(...octets.subarray(debut, debut + PAS))
+    binaire += String.fromCodePoint(...octets.subarray(debut, debut + PAS))
   }
   return btoa(binaire)
 }
@@ -114,7 +114,7 @@ function enBase64(octets: Uint8Array): string {
 function depuisBase64(texte: string): Uint8Array<ArrayBuffer> {
   const binaire = atob(texte)
   const octets = new Uint8Array(binaire.length)
-  for (let i = 0; i < binaire.length; i++) octets[i] = binaire.charCodeAt(i)
+  for (let i = 0; i < binaire.length; i++) octets[i] = binaire.codePointAt(i) ?? 0
   return octets
 }
 

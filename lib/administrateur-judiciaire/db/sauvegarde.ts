@@ -12,6 +12,7 @@ import {
   ErreurSerialisation,
   deserialiserTables,
   empreinteSha256,
+  ordreCanonique,
   serialiserTables,
   type TablesSauvegarde,
 } from '@/lib/administrateur-judiciaire/domain/sauvegarde/serialisation'
@@ -117,8 +118,8 @@ async function lireContenu(clair: string): Promise<{ tables: TablesSauvegarde; t
   } catch {
     throw new ErreurSauvegarde('fichier_illisible')
   }
-  const attendues = ajDb.tables.map((table) => table.name).sort()
-  const recues = Object.keys(tables).sort()
+  const attendues = ajDb.tables.map((table) => table.name).sort(ordreCanonique)
+  const recues = Object.keys(tables).sort(ordreCanonique)
   if (recues.length !== attendues.length || recues.some((nom, rang) => nom !== attendues[rang])) {
     throw new ErreurSauvegarde('fichier_illisible')
   }
