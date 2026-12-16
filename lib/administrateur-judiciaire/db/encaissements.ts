@@ -77,9 +77,10 @@ import { DATE_DU_JOUR_ISO } from '@/lib/administrateur-judiciaire/mode'
 /**
  * Imputation des encaissements aux comptes copropriétaires D2 : lecture des postes d'un compte, écriture d'un encaissement
  * imputé, réimputation dans l'ordre des dates d'un encaissement saisi en retard, annulation (rejet de la banque, erreur de
- * saisie) avec la réimputation d'office des encaissements qui suivent l'encaissement annulé. Couche données seulement,
- * sans écran ni hook (réponses du référent métier du 22/11/2026 sur l'écran « Appels de
- * fonds », points ap-h02 et ap-02 : première PR de suite, avant toute diffusion d'avis). L'écran d'où viendront les
+ * saisie) avec la réimputation d'office des encaissements qui suivent l'encaissement annulé. Couche données, sans écran
+ * (réponses du référent métier du 22/11/2026 sur l'écran « Appels de fonds », points ap-h02 et ap-02 : première PR de
+ * suite, avant toute diffusion d'avis) ; lecture et hook de l'écran des encaissements prêts, à brancher
+ * (lireDonneesEncaissements, use-encaissements.ts), avec les aperçus sans écriture. L'écran d'où viendront les
  * encaissements (Trésorerie, import du relevé) se branchera ensuite ; l'ancien circuit
  * (donnees-store.imputerEncaissement : ancienne fiche copropriétaire et table `impayes`) reste en place jusque-là.
  *
@@ -395,7 +396,7 @@ import { DATE_DU_JOUR_ISO } from '@/lib/administrateur-judiciaire/mode'
  *   d'un encaissement à un autre. F112 n'est pas branché en base.
  * - Intérêts avant le capital (C. civ. art. 1343-1) : hors périmètre, non gérés (avec le contentieux).
  *
- * Hors de ce fichier, à brancher plus tard : écran et hooks ; remise de chèques (rattacherRemise) ; statut « Rapproché »
+ * Hors de ce fichier, à brancher plus tard : écran (sa lecture et son hook sont prêts) ; remise de chèques (rattacherRemise) ; statut « Rapproché »
  * (rapprocherEncaissements, avec les arrêtés de rapprochement) ; part du fonds de travaux à virer (F112) ; recettes hors
  * copropriétaires ; verrou de saisie du syndicat (aucun n'est encore enregistré) ; réimputation du reliquat (F105) ;
  * contentieux porté par le compte D2 (ap-06) ; libellé d'écriture au journal des traitements (arrêté, art. 4) ;
@@ -1688,6 +1689,9 @@ class ResultatDeLApercu extends Error {
  * l'enregistrement (db/traitements.ts : mandat, pièce du domaine, pièce entière contre-passée), les postes rendus après
  * une annulation se relisent sur les pièces écrites, et la mention cite le numéro d'une pièce qui n'existe qu'une fois
  * enregistrée ; une préparation à part pourrait s'écarter de l'écriture sans que rien ne le voie.
+ * Limite : « rien n'est enregistré » repose sur l'annulation de la transaction englobante, vérifiée sous fake-indexeddb
+ * seulement (essais de db/encaissements) ; un essai dans un vrai navigateur (build de production) est à faire avec
+ * l'écran : aperçu, puis relecture de la base et des numéros de pièce.
  */
 async function sansRienEcrire<T>(ecrire: () => Promise<T>): Promise<T> {
   const fin: unknown = await ajDb
@@ -1704,22 +1708,38 @@ async function sansRienEcrire<T>(ecrire: () => Promise<T>): Promise<T> {
  * mot. Ils servent à montrer, avant de valider, l'imputation proposée (décision du 24/11/2026, #825, question 12 : poste
  * désigné déjà soldé, à afficher avant validation) et l'avant et l'après d'une réimputation (décision du 30/11/2026, #829,
  * question 1 : la réimputation d'un paiement en retard reste « sur demande » tant qu'aucun écran ne les montre ; elle
- * le reste ici, rien ne change à son déclenchement). Les numéros de pièce rendus sont ceux que l'écriture prendrait si
- * rien d'autre ne s'écrit entre-temps ; les identifiants tirés au hasard (pièces, encaissements sans identifiant donné)
- * changent à l'écriture, comme l'horodatage.
+ * le reste ici, rien ne change à son déclenchement). Ils prennent les mêmes options d'écriture (`actor`) : l'auteur
+ * rendu (createdBy, updatedBy, « qui » du journal d'activité) est celui de l'écriture. Les numéros de pièce rendus sont
+ * ceux que l'écriture prendrait si rien d'autre ne s'écrit entre-temps ; les identifiants tirés au hasard (pièces,
+ * encaissements sans identifiant donné) changent à l'écriture, comme l'horodatage.
  */
 
 /** Aperçu de ecrireEncaissements (saisie d'encaissements, réimputation demandée comprise). */
-export function apercuEncaissements(coproprieteId: string, saisies: readonly SaisieEncaissement[], options: OptionsEncaissements): Promise<ResultatEncaissements> {
-  return sansRienEcrire(() => ecrireEncaissements(coproprieteId, saisies, options))
+export function apercuEncaissements(
+  coproprieteId: string,
+  saisies: readonly SaisieEncaissement[],
+  options: OptionsEncaissements,
+  ecriture: OptionsEcriture = {},
+): Promise<ResultatEncaissements> {
+  return sansRienEcrire(() => ecrireEncaissements(coproprieteId, saisies, options, ecriture))
 }
 
 /** Aperçu de annulerEncaissementEcrit (rejet de la banque, réimputation d'office des suivants comprise). */
-export function apercuRejetDeLaBanque(coproprieteId: string, encaissementId: string, saisie: SaisieAnnulationEncaissementEcrit): Promise<ResultatAnnulationEncaissement> {
-  return sansRienEcrire(() => annulerEncaissementEcrit(coproprieteId, encaissementId, saisie))
+export function apercuRejetDeLaBanque(
+  coproprieteId: string,
+  encaissementId: string,
+  saisie: SaisieAnnulationEncaissementEcrit,
+  ecriture: OptionsEcriture = {},
+): Promise<ResultatAnnulationEncaissement> {
+  return sansRienEcrire(() => annulerEncaissementEcrit(coproprieteId, encaissementId, saisie, ecriture))
 }
 
 /** Aperçu de annulerPieceEncaissementsPourErreur (annulation pour erreur de saisie, réimputation des postérieurs comprise). */
-export function apercuAnnulationPourErreur(coproprieteId: string, pieceId: string, saisie: SaisieAnnulationPourErreur): Promise<ResultatAnnulationPourErreur> {
-  return sansRienEcrire(() => annulerPieceEncaissementsPourErreur(coproprieteId, pieceId, saisie))
+export function apercuAnnulationPourErreur(
+  coproprieteId: string,
+  pieceId: string,
+  saisie: SaisieAnnulationPourErreur,
+  ecriture: OptionsEcriture = {},
+): Promise<ResultatAnnulationPourErreur> {
+  return sansRienEcrire(() => annulerPieceEncaissementsPourErreur(coproprieteId, pieceId, saisie, ecriture))
 }

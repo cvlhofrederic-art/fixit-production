@@ -2084,11 +2084,12 @@ describe('Aperçu sans écriture (décisions du 24/11/2026, #825 question 12, et
       virement('c2', 35_000, { id: 'enc-c2', postesDesignes: [`${T1_2027}:L2`] }),
       virement('c3', 50_000, { id: 'enc-c3' }),
     ]
+    // Même auteur que l'écriture : createdBy, updatedBy et « qui » du journal se comparent aussi.
     const vu = await apercuPuisEcriture(
-      () => apercuEncaissements('C1', saisies, OPTIONS),
-      () => ecrireEncaissements('C1', saisies, OPTIONS),
+      () => apercuEncaissements('C1', saisies, OPTIONS, { actor: 'test' }),
+      () => ecrireEncaissements('C1', saisies, OPTIONS, { actor: 'test' }),
     )
-    expect(vu.piece).toMatchObject({ numero: 3, famille: 'Encaissement', date: '2027-01-15' })
+    expect(vu.piece).toMatchObject({ numero: 3, famille: 'Encaissement', date: '2027-01-15', createdBy: 'test' })
     expect(vu.encaissements.map((e) => e.imputation.lignes.map((l) => [l.appelId, l.montantCentimes]))).toEqual([
       [[T4_2026, 27_000]],
       [[T1_2027, 35_000]],
@@ -2137,11 +2138,11 @@ describe('Aperçu sans écriture (décisions du 24/11/2026, #825 question 12, et
     await ecrireEncaissements('C1', [virement('c1', 20_000, { id: 'enc-suivant' })], { ...OPTIONS, date: '2027-01-20' })
     const debit = { date: '2027-01-25', motif: 'Chèque impayé', piece: 'AVIS-0030', aujourdhui: '2027-02-15' }
     const vu = await apercuPuisEcriture(
-      () => apercuRejetDeLaBanque('C1', 'enc-cheque', debit),
-      () => annulerEncaissementEcrit('C1', 'enc-cheque', debit),
+      () => apercuRejetDeLaBanque('C1', 'enc-cheque', debit, { actor: 'test' }),
+      () => annulerEncaissementEcrit('C1', 'enc-cheque', debit, { actor: 'test' }),
     )
-    expect(vu.piece).toMatchObject({ numero: 5, famille: "Annulation d'encaissement", date: '2027-01-25' })
-    expect(vu.encaissement.statut).toBe('Annulé')
+    expect(vu.piece).toMatchObject({ numero: 5, famille: "Annulation d'encaissement", date: '2027-01-25', createdBy: 'test' })
+    expect(vu.encaissement).toMatchObject({ statut: 'Annulé', updatedBy: 'test' })
     expect(vu.reimputations.map((r) => r.encaissements.map((e) => e.id))).toEqual([['enc-suivant']])
     expect(vu.suivantsNonReimputes).toBeUndefined()
   })
@@ -2166,11 +2167,11 @@ describe('Aperçu sans écriture (décisions du 24/11/2026, #825 question 12, et
     await ecrireEncaissements('C1', [virement('c1', 27_000, { id: 'enc-2' })], OPTIONS)
     const saisie = { motif: 'doublon', explication: 'virement VIR-0001 saisi deux fois', aujourdhui: '2027-02-15' } as const
     const vu = await apercuPuisEcriture(
-      () => apercuAnnulationPourErreur('C1', premier.piece.id, saisie),
-      () => annulerPieceEncaissementsPourErreur('C1', premier.piece.id, saisie),
+      () => apercuAnnulationPourErreur('C1', premier.piece.id, saisie, { actor: 'test' }),
+      () => annulerPieceEncaissementsPourErreur('C1', premier.piece.id, saisie, { actor: 'test' }),
     )
     expect(vu.piece).toMatchObject({ id: premier.piece.id, statut: 'Annulé' })
-    expect(vu.annulation).toMatchObject({ numero: 5, famille: "Annulation d'encaissement pour erreur de saisie" })
+    expect(vu.annulation).toMatchObject({ numero: 5, famille: "Annulation d'encaissement pour erreur de saisie", createdBy: 'test' })
     expect(vu.reimputations.map((r) => r.encaissements.map((e) => e.id))).toEqual([['enc-2']])
   })
 
