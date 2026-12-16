@@ -58,8 +58,21 @@ function blocJob(workflow: string, nom: string): string {
   return lignes.slice(debut, fin).join('\n')
 }
 
+/** Lignes du workflow hors du bloc « jobs: » (clés de premier niveau : on, permissions, env, defaults…). */
+function horsDesJobs(workflow: string): string {
+  let dansJobs = false
+  return workflow
+    .split('\n')
+    .filter((ligne) => {
+      if (/^[\w-]+:/.test(ligne)) dansJobs = ligne.startsWith('jobs:')
+      return !dansJobs
+    })
+    .join('\n')
+}
+
 describe('job e2e-judiciaire de tests.yml', () => {
-  const job = blocJob(lire('.github/workflows/tests.yml'), 'e2e-judiciaire')
+  const workflow = lire('.github/workflows/tests.yml')
+  const job = blocJob(workflow, 'e2e-judiciaire')
 
   it('existe, sur ubuntu-24.04 (Playwright 1.59 n’installe pas ses navigateurs sur Ubuntu 26.04)', () => {
     expect(job).not.toBe('')
@@ -70,6 +83,11 @@ describe('job e2e-judiciaire de tests.yml', () => {
   it('aucun secret n’entre dans le job', () => {
     expect(job).not.toMatch(/secrets\./)
     expect(job).not.toMatch(/\$\{\{\s*secrets/)
+  })
+
+  it('ni par le niveau du workflow : aucun env: hérité par chaque job, aucun secret hors des jobs', () => {
+    expect(workflow).not.toMatch(/^env:/m)
+    expect(horsDesJobs(workflow)).not.toMatch(/secrets\./)
   })
 
   it('permissions au niveau du job : lecture du code seulement', () => {
