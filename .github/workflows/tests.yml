@@ -138,6 +138,63 @@ jobs:
           path: playwright-report/
           retention-days: 14
 
+  # ── Tests E2E du module administrateur judiciaire (premier lot) ────────────
+  # Trésorerie, Appels de fonds et Sinistres, en démonstration et en données réelles (base locale du navigateur), sur un
+  # build de production À PART construit SANS AUCUN SECRET (voie A, décision du 16/12/2026) : NEXT_PUBLIC_SUPABASE_URL
+  # vise le faux serveur d'authentification (e2e-judiciaire/faux-serveur-auth.mjs, 127.0.0.1 seulement), qui ne
+  # reconnaît que deux jetons fictifs ; les clés sont fictives. Aucune porte dérobée, aucun changement du code de
+  # production. Données fictives saisies à l'écran : traces et captures d'échec dans le rapport publié en artefact.
+  # Chromium seul, à chaque passage du workflow. Garde-fous : tests/securite/e2e-judiciaire-garde-fous.test.ts.
+  e2e-judiciaire:
+    name: "E2E administrateur judiciaire (chromium)"
+    # Même raison que le job e2e : Playwright n'installe pas ses navigateurs sur Ubuntu 26.04.
+    runs-on: ubuntu-24.04
+    # Environ 9 min attendues (npm ci, navigateur, build, parcours) ; même marge que le job e2e pour les jours où le
+    # miroir Ubuntu sert lentement les paquets de « playwright install --with-deps ».
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      # Valeurs factices, au build comme à l'exécution : aucune vraie base n'est jointe (lib/env.ts tient pour manquante
+      # une valeur qui contient « placeholder » : ces clés s'en passent).
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54399
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: cle-anonyme-fictive-e2e
+      SUPABASE_SERVICE_ROLE_KEY: cle-de-service-fictive-e2e
+
+    steps:
+      - name: Checkout du code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+
+      - name: Configurer Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Installer Chromium pour Playwright
+        run: ./node_modules/.bin/playwright install --with-deps chromium
+
+      - name: Build de production (faux serveur d'authentification)
+        run: bash scripts/ci-build-avec-reprise.sh
+
+      - name: Lancer les tests E2E du module
+        run: ./node_modules/.bin/playwright test -c playwright.judiciaire.config.ts
+        env:
+          CI: true
+
+      - name: Uploader le rapport HTML Playwright du module
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-judiciaire
+          path: playwright-report-judiciaire/
+          retention-days: 14
+
   # ── Axe-core — Accessibilité WCAG (EAA 2025) ──────────────────────────────
   a11y:
     name: "Accessibilité WCAG (Axe-core)"

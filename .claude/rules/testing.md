@@ -7,6 +7,7 @@ npm run test:watch        # Vitest watch mode
 npm run test:coverage     # Vitest + couverture
 npm run test:e2e          # Playwright E2E (9 specs, Chromium local)
 npm run test:e2e:ui       # Playwright UI mode
+npm run test:e2e:judiciaire  # E2E du module administrateur judiciaire (build de production, voir plus bas)
 ```
 
 ## Tests unitaires (`tests/`)
@@ -30,6 +31,13 @@ npm run test:e2e:ui       # Playwright UI mode
 
 ## Tests E2E (`e2e/`) — 9 specs
 `a11y`, `api`, `artisan`, `artisan-flow`, `auth`, `home`, `security`, `seo`, `simulateur-v2`
+
+## Tests E2E du module administrateur judiciaire (`e2e-judiciaire/`) — 5 specs
+`acces`, `coquille`, `tresorerie`, `appels`, `sinistres` (premier lot : écrans sur données réelles, en démonstration et en données réelles).
+- Config à part `playwright.judiciaire.config.ts`, job `e2e-judiciaire` de `tests.yml`, Chromium seul.
+- Voie A (décision du 16/12/2026) : build de production construit sans aucun secret, avec `NEXT_PUBLIC_SUPABASE_URL` sur un faux serveur d'authentification local (`e2e-judiciaire/faux-serveur-auth.mjs`, 127.0.0.1:54399) qui ne reconnaît que deux jetons fictifs. Le middleware garde ainsi son vrai chemin, sans porte dérobée ni compte réel.
+- Toute requête inattendue (au faux serveur, vers un tiers, vers une API) fait échouer le test. Données fictives saisies à l'écran, date figée.
+- En local : build de production avec les variables du job, puis `npm run test:e2e:judiciaire` ; jamais le serveur de développement. Garde-fous : `tests/securite/e2e-judiciaire-garde-fous.test.ts`.
 
 ## Parcours critiques — ne jamais casser
 1. Création devis par artisan via Fixy AI (voix ou texte)
