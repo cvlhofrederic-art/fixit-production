@@ -790,6 +790,15 @@ describe('salarié de terrain — la météo de ses chantiers, sans import de de
 })
 
 describe('salarié de terrain — ses chantiers en consultation', () => {
+  // Date figée dans la période de VILLA (01/11 → 15/12/2026) : une fois la fin passée, la liste affiche à juste titre
+  // « Villa ⚠️ » (chantier en retard), et ces cas décrivent un chantier en cours, pas un chantier en retard.
+  // Seule la date est simulée : les attentes de l'affichage gardent leurs vraies minuteries.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-01T12:00:00'))
+  })
+  afterEach(() => { vi.useRealTimers() })
+
   it('ni création, ni modification, ni suppression, ni statut modifiable, ni client, ni montant, ni devis liés', async () => {
     etat.chantiers = [VILLA]
     render(<ChantiersBTPV2 artisan={artisan} orgRole="pro_societe" lectureSeule />)
