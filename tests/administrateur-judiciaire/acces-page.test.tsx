@@ -8,7 +8,7 @@
  * middleware.ts n'est pas modifié (tests/administrateur-judiciaire/acces-middleware.test.ts inchangé).
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render } from '@testing-library/react'
 
 const h = vi.hoisted(() => ({
   actif: true,
@@ -54,7 +54,7 @@ describe('layout de /administrateur-judiciaire — accès réservé au cabinet',
     async (motif) => {
       h.controle.mockResolvedValue({ acces: 'refuse', motif })
       await expect(ouvrir()).rejects.toThrow('NEXT_REDIRECT /fr/auth/login/')
-      expect(screen.queryByText('Contenu du module')).toBeNull()
+      expect(h.redirect).toHaveBeenCalledWith('/fr/auth/login/')
     },
   )
 
