@@ -9,16 +9,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
 import { clientMemoire, nouvelleBase, type BaseMemoire } from './syndic-supabase-memoire'
+import { CAB, MEMBRE, casRefusAccesAJ, comptesAutorises, secretsParDefaut } from './acces-aj-cas'
 
 type Message = { role: string; content: string | Array<{ type: string; text?: string; image_url?: { url: string } }> }
 type ReponseIA = { choices: Array<{ message: { content: string }; finish_reason?: string }>; model: string }
-
-/** Cabinet de la liste fermée de test, et ses comptes (identifiants fictifs). */
-const CAB = '00000000-0000-4000-8000-00000000000a'
-const AUTRE_CAB = '00000000-0000-4000-8000-00000000000b'
-const MEMBRE = '00000000-0000-4000-8000-0000000000c1'
-const secretsParDefaut = async (cle: string): Promise<string> =>
-  cle === 'ANTHROPIC_API_KEY' ? 'cle-factice' : cle === 'AJ_CABINETS_AUTORISES' ? CAB : ''
 
 const h = vi.hoisted(() => ({
   base: null as unknown as BaseMemoire,
@@ -172,31 +166,14 @@ describe('/api/administrateur-judiciaire/outils', () => {
     })
 
     it('accès réservé au cabinet : titulaire d’un cabinet de la liste et collaborateur actif servis', async () => {
-      for (const utilisateur of [
-        { id: CAB, email: 'titulaire@exemple.fr', app_metadata: { role: 'syndic' } },
-        { id: MEMBRE, email: 'collaborateur@exemple.fr', app_metadata: { role: 'syndic_gestionnaire', cabinet_id: CAB } },
-      ]) {
+      for (const utilisateur of comptesAutorises) {
         h.utilisateur = utilisateur
         expect((await POST(requete({ tache: 'analyse-devis', texte: DEVIS }))).status).toBe(200)
       }
       expect(h.claude).toHaveBeenCalledTimes(2)
     })
 
-    it.each([
-      ['titulaire d’un cabinet hors liste', () => { h.utilisateur = { id: AUTRE_CAB, email: 'titulaire@exemple.fr', app_metadata: { role: 'syndic' } } }],
-      ['collaborateur retiré de l’équipe', () => {
-        h.base.lignes.syndic_team_members = []
-        h.utilisateur = { id: MEMBRE, email: 'collaborateur@exemple.fr', app_metadata: { role: 'syndic_gestionnaire', cabinet_id: CAB } }
-      }],
-      ['collaborateur désactivé', () => {
-        h.base.lignes.syndic_team_members[0].is_active = false
-        h.utilisateur = { id: MEMBRE, email: 'collaborateur@exemple.fr', app_metadata: { role: 'syndic_gestionnaire', cabinet_id: CAB } }
-      }],
-      ['super admin hors de la liste ADMIN_EMAIL', () => { h.utilisateur = { id: 'u-aj', email: 'autre@exemple.fr', app_metadata: { role: 'super_admin' } } }],
-      ['super admin en « vue en tant que syndic »', () => {
-        h.utilisateur = { id: 'u-aj', email: 'admin@exemple.fr', app_metadata: { role: 'syndic', _original_role: 'super_admin' } }
-      }],
-    ])('403 sans appel à l’IA : %s', async (_cas, poser) => {
+    it.each(casRefusAccesAJ(h))('403 sans appel à l’IA : %s', async (_cas, poser) => {
       poser()
       const res = await POST(requete({ tache: 'analyse-devis', texte: DEVIS }))
       expect(res.status).toBe(403)
