@@ -67,7 +67,12 @@
  * plus ⌈2 × copropriétaires pour⌉ − 1 membres) et il n'y a pas de passerelle, l'art. 26-1 supposant le rejet. Sous les
  * deux tiers des voix, ou sans aucun copropriétaire pour : rejet sûr, passerelle comme avant. Avec le nombre total, le
  * calculateur conclut, comme le module des résolutions.
+ *
+ * Voix (tantièmes) des textes « detail » avec le séparateur des milliers des montants : « Pour 5 200 sur 10 000 voix »
+ * (réponses du référent métier du 09/12/2026, #990 · c4).
  */
+
+import { formatNombre } from '@/lib/administrateur-judiciaire/domain/format'
 
 export type TypeMajorite = 'art24' | 'art25' | 'art26' | 'unanimite'
 
@@ -208,7 +213,7 @@ export function calculerMajoriteAG(vote: VoteAssemblee, majorite: TypeMajorite, 
       adopte,
       seuil: voixExprimees / 2,
       voixExprimees,
-      detail: `Pour ${vote.pour}, contre ${vote.contre} : ${formaterPourcentageVoix(vote.pour, voixExprimees)} des voix exprimées (abstentions ${vote.abstention} non comptées).`,
+      detail: `Pour ${formatNombre(vote.pour)}, contre ${formatNombre(vote.contre)} : ${formaterPourcentageVoix(vote.pour, voixExprimees)} des voix exprimées (abstentions ${formatNombre(vote.abstention)} non comptées).`,
     }
   }
   if (majorite === 'art25') {
@@ -219,7 +224,7 @@ export function calculerMajoriteAG(vote: VoteAssemblee, majorite: TypeMajorite, 
       adopte,
       seuil: vote.voixTotales / 2,
       voixExprimees,
-      detail: `Pour ${vote.pour} sur ${vote.voixTotales} voix de tous les copropriétaires : ${formaterPourcentageVoix(vote.pour, vote.voixTotales)} (majorité absolue requise).`,
+      detail: `Pour ${formatNombre(vote.pour)} sur ${formatNombre(vote.voixTotales)} voix de tous les copropriétaires : ${formaterPourcentageVoix(vote.pour, vote.voixTotales)} (majorité absolue requise).`,
       passerelle: adopte
         ? undefined
         : {
@@ -258,7 +263,7 @@ export function calculerMajoriteAG(vote: VoteAssemblee, majorite: TypeMajorite, 
       ...(aVerifier ? { aVerifier: true as const } : {}),
       seuil: (2 * vote.voixTotales) / 3,
       voixExprimees,
-      detail: `${texteMembresArt26(membresPour, vote.membresEnregistres === true ? null : vote.membresTotaux, majoriteEnNombre, majoriteEnNombreInconnue)} · voix pour ${vote.pour} sur ${vote.voixTotales} : ${formaterPourcentageVoix(vote.pour, vote.voixTotales)} (deux tiers requis).`,
+      detail: `${texteMembresArt26(membresPour, vote.membresEnregistres === true ? null : vote.membresTotaux, majoriteEnNombre, majoriteEnNombreInconnue)} · voix pour ${formatNombre(vote.pour)} sur ${formatNombre(vote.voixTotales)} : ${formaterPourcentageVoix(vote.pour, vote.voixTotales)} (deux tiers requis).`,
       // Pas de passerelle tant que le rejet n'est pas établi : l'art. 26-1 suppose le rejet.
       passerelle: adopte || aVerifier
         ? undefined
@@ -279,7 +284,7 @@ export function calculerMajoriteAG(vote: VoteAssemblee, majorite: TypeMajorite, 
     adopte,
     seuil: vote.voixTotales,
     voixExprimees,
-    detail: `Unanimité de tous les copropriétaires : pour ${vote.pour} sur ${vote.voixTotales}.`,
+    detail: `Unanimité de tous les copropriétaires : pour ${formatNombre(vote.pour)} sur ${formatNombre(vote.voixTotales)}.`,
   }
 }
 

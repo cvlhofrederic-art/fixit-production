@@ -85,7 +85,7 @@ describe('#927 · 2 A — nombre total de copropriétaires et présents, représ
     expect(resultat()).toBe('À vérifier')
     expect(screen.getByText('À vérifier').className).toMatch(/\bamber\b/)
     expect(screen.getByText(/^Membres pour/).textContent).toBe(
-      'Membres pour 2 : majorité en nombre atteinte si le syndicat compte 3 copropriétaires au plus (nombre total à saisir) · voix pour 7000 sur 10000 : 70.0 % (deux tiers requis).',
+      'Membres pour 2 : majorité en nombre atteinte si le syndicat compte 3 copropriétaires au plus (nombre total à saisir) · voix pour 7\u00a0000 sur 10\u00a0000 : 70.0 % (deux tiers requis).',
     )
     expect(screen.queryByText('Art. 26-1')).toBeNull()
     saisir(TOTAL, '3')
@@ -93,7 +93,7 @@ describe('#927 · 2 A — nombre total de copropriétaires et présents, représ
     saisir(TOTAL, '40')
     expect(resultat()).toBe('Rejetée')
     expect(screen.getByText(/^Membres pour/).textContent).toBe(
-      'Membres pour 2 sur 40 (majorité en nombre non atteinte) · voix pour 7000 sur 10000 : 70.0 % (deux tiers requis).',
+      'Membres pour 2 sur 40 (majorité en nombre non atteinte) · voix pour 7\u00a0000 sur 10\u00a0000 : 70.0 % (deux tiers requis).',
     )
     // Votants inconnus : la condition de l'art. 26-1 est énoncée (texte de #927).
     expect(passerelle('Art. 26-1')).toBe(
@@ -168,7 +168,7 @@ describe('#927 · 2 A — nombre total de copropriétaires et présents, représ
     // Calcul sans total (décision du 08/12/2026) : deux tiers des voix atteints, à vérifier ; les 40 fiches ne sont pas
     // présentées comme 40 membres.
     expect(screen.getByText(/^Membres pour/).textContent).toBe(
-      'Membres pour 3 : majorité en nombre atteinte si le syndicat compte 5 copropriétaires au plus (nombre total à saisir) · voix pour 7000 sur 10000 : 70.0 % (deux tiers requis).',
+      'Membres pour 3 : majorité en nombre atteinte si le syndicat compte 5 copropriétaires au plus (nombre total à saisir) · voix pour 7\u00a0000 sur 10\u00a0000 : 70.0 % (deux tiers requis).',
     )
     expect(resultat()).toBe('À vérifier')
   })
@@ -188,7 +188,7 @@ describe('décision du 08/12/2026 — art. 26 sans total : une fiche ne vaut pas
     saisir('Copropriétaires pour (nombre)', '4')
     expect(resultat()).toBe('À vérifier')
     expect(screen.getByText(/^Membres pour/).textContent).toBe(
-      'Membres pour 4 : majorité en nombre atteinte si le syndicat compte 7 copropriétaires au plus (nombre total à saisir) · voix pour 7000 sur 10000 : 70.0 % (deux tiers requis).',
+      'Membres pour 4 : majorité en nombre atteinte si le syndicat compte 7 copropriétaires au plus (nombre total à saisir) · voix pour 7\u00a0000 sur 10\u00a0000 : 70.0 % (deux tiers requis).',
     )
     expect(screen.queryByText('Art. 26-1')).toBeNull()
     saisir(TOTAL, '6')
@@ -196,7 +196,7 @@ describe('décision du 08/12/2026 — art. 26 sans total : une fiche ne vaut pas
     saisir(TOTAL, '8')
     expect(resultat()).toBe('Rejetée')
     expect(screen.getByText(/^Membres pour/).textContent).toBe(
-      'Membres pour 4 sur 8 (majorité en nombre non atteinte) · voix pour 7000 sur 10000 : 70.0 % (deux tiers requis).',
+      'Membres pour 4 sur 8 (majorité en nombre non atteinte) · voix pour 7\u00a0000 sur 10\u00a0000 : 70.0 % (deux tiers requis).',
     )
   })
 
@@ -212,7 +212,7 @@ describe('décision du 08/12/2026 — art. 26 sans total : une fiche ne vaut pas
     saisir('Copropriétaires pour (nombre)', '')
     expect(resultat()).toBe('Rejetée')
     expect(screen.getByText(/^Membres pour/).textContent).toBe(
-      'Membres pour 0 (majorité en nombre non atteinte) · voix pour 7000 sur 10000 : 70.0 % (deux tiers requis).',
+      'Membres pour 0 (majorité en nombre non atteinte) · voix pour 7\u00a0000 sur 10\u00a0000 : 70.0 % (deux tiers requis).',
     )
   })
 })

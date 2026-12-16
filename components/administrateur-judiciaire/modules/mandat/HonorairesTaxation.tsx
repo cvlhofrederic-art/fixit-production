@@ -102,19 +102,19 @@ export function HonorairesTaxationModule() {
                     },
                     {
                       k: 'Frais postaux',
-                      v: '186 €',
+                      v: '186\u00A0€',
                     },
                     {
                       k: 'Copies',
-                      v: '42 €',
+                      v: '42\u00A0€',
                     },
                     {
                       k: 'Déplacements',
-                      v: '120 €',
+                      v: '120\u00A0€',
                     },
                     {
                       k: 'Total',
-                      v: '348 €',
+                      v: '348\u00A0€',
                     },
                   ],
                 })
@@ -303,7 +303,7 @@ export function HonorairesTaxationModule() {
               tdStyle: {
                 textAlign: 'right',
               },
-              render: (diligence) => `${diligence.taux} €/h`,
+              render: (diligence) => `${diligence.taux}\u00A0€/h`,
             },
             {
               h: 'Montant HT',
@@ -354,11 +354,11 @@ export function HonorairesTaxationModule() {
                 },
                 {
                   k: 'Taux horaire',
-                  v: '180 € HT',
+                  v: '180\u00A0€ HT',
                 },
                 {
                   k: 'Honoraires',
-                  v: '7\u00A0560 € HT',
+                  v: '7\u00A0560\u00A0€ HT',
                 },
               ],
             })

@@ -81,24 +81,24 @@ export function repondreAgentSimule(domaine: DomaineAgent, question: string, pre
   const q = question.toLowerCase()
   if (domaine === 'compta') {
     if (q.includes('anomal'))
-      return "J'ai relevé 3 points ce mois : un prélèvement EDF de 412 € sans facture rattachée (Le Méridien), un double encaissement de 340 € à régulariser (M. Bernard) et un écart de 1\u00A0800 € sur le poste chauffage. Je propose les écritures de correction."
+      return "J'ai relevé 3 points ce mois : un prélèvement EDF de 412\u00A0€ sans facture rattachée (Le Méridien), un double encaissement de 340\u00A0€ à régulariser (M. Bernard) et un écart de 1\u00A0800\u00A0€ sur le poste chauffage. Je propose les écritures de correction."
     if (q.includes('reddition'))
       return 'Pour la reddition des Tilleuls : annexes 1 à 5 (décret du 14 mars 2005) générées depuis le compte séparé. Solde rapproché au 31/05, charges réparties par tantièmes, fonds travaux isolé. Reste 2 factures à valider.'
     if (q.includes('fonds'))
-      return 'Fonds de travaux (ALUR, 5 % du budget) : Le Méridien 14\u00A0200 €, Le Clos des Vignes 31\u00A0400 €, Les Tilleuls 2\u00A0100 € (insuffisant), Villa Montaigne 6\u00A0300 €. Total 54\u00A0000 €.'
+      return 'Fonds de travaux (ALUR, 5 % du budget) : Le Méridien 14\u00A0200\u00A0€, Le Clos des Vignes 31\u00A0400\u00A0€, Les Tilleuls 2\u00A0100\u00A0€ (insuffisant), Villa Montaigne 6\u00A0300\u00A0€. Total 54\u00A0000\u00A0€.'
     if (q.includes('rapproch') || q.includes('appel') || q.includes('encaiss'))
-      return 'Rapprochement T2 : 142\u00A0000 € appelés, 133\u00A0540 € encaissés sur le compte séparé (94 %). 4 copropriétaires en retard pour 8\u00A0460 €. Je prépare les relances.'
+      return 'Rapprochement T2 : 142\u00A0000\u00A0€ appelés, 133\u00A0540\u00A0€ encaissés sur le compte séparé (94 %). 4 copropriétaires en retard pour 8\u00A0460\u00A0€. Je prépare les relances.'
     return "Côté comptabilité, je m'appuie sur le compte bancaire séparé et le plan comptable du syndicat (décret du 14 mars 2005). Je contrôle les écritures, prépare la reddition et détecte les anomalies."
   }
   if (domaine === 'ops') {
     if (q.includes('attente') || q.includes('validation'))
-      return '3 interventions en attente de validation : étanchéité toiture des Tilleuls (Couverture ÎdF, 18\u00A0400 €), dépannage ascenseur du Méridien (OTIS), éclairage du hall de Villa Montaigne (devis ELEC92 attendu).'
+      return '3 interventions en attente de validation : étanchéité toiture des Tilleuls (Couverture ÎdF, 18\u00A0400\u00A0€), dépannage ascenseur du Méridien (OTIS), éclairage du hall de Villa Montaigne (devis ELEC92 attendu).'
     if (q.includes('ordre') || q.includes('fuite') || q.includes('service'))
       return "Je prépare l'ordre de mission : copropriété, métier, localisation (étage), gardien à contacter, code d'accès et description. Il part au prestataire référencé et l'échange est tracé dans le Canal jusqu'à validation par l'artisan."
     if (q.includes('prestataire') || q.includes('plomb') || q.includes('référenc'))
       return 'Plomberie/chauffage : Atlantic Plomberie SARL (4,8, décennale à jour). Électricité : ELEC92 Services. Ascenseur : OTIS (contrat cadre). Couverture : Couverture Île-de-France.'
     if (q.includes('point') || q.includes('clos'))
-      return 'Point opérationnel du Clos des Vignes : 48 lots, budget 198\u00A0000 €, 2 interventions en cours, fonds travaux 31\u00A0400 €. Aucune urgence technique ; AG à préparer pour juillet.'
+      return 'Point opérationnel du Clos des Vignes : 48 lots, budget 198\u00A0000\u00A0€, 2 interventions en cours, fonds travaux 31\u00A0400\u00A0€. Aucune urgence technique ; AG à préparer pour juillet.'
     return 'Assistant opérationnel, je coordonne interventions, ordres de mission et prestataires. Que souhaitez-vous lancer ?'
   }
   if (domaine === 'echeances') {

@@ -161,7 +161,7 @@ describe('art. 26 sans nombre total (copropriétaires enregistrés seulement) : 
       aVerifier: true,
       voixExprimees: 8_000,
       detail:
-        'Membres pour 2 : majorité en nombre atteinte si le syndicat compte 3 copropriétaires au plus (nombre total à saisir) · voix pour 7000 sur 10000 : 70.0 % (deux tiers requis).',
+        'Membres pour 2 : majorité en nombre atteinte si le syndicat compte 3 copropriétaires au plus (nombre total à saisir) · voix pour 7\u00a0000 sur 10\u00a0000 : 70.0 % (deux tiers requis).',
     })
     expect(r.passerelle).toBeUndefined()
   })
@@ -188,7 +188,7 @@ describe('art. 26 sans nombre total (copropriétaires enregistrés seulement) : 
       const r = calculerMajoriteAG(enregistres({ pour: 7_000, membresTotaux: 40, membresPour }), 'art26')
       expect(r).toMatchObject({
         adopte: false,
-        detail: 'Membres pour 0 (majorité en nombre non atteinte) · voix pour 7000 sur 10000 : 70.0 % (deux tiers requis).',
+        detail: 'Membres pour 0 (majorité en nombre non atteinte) · voix pour 7\u00a0000 sur 10\u00a0000 : 70.0 % (deux tiers requis).',
         passerelle: { article: 'art26-1', possible: false, detail: NON_REUNIES },
       })
       expect(r.aVerifier, String(membresPour)).toBeUndefined()
@@ -199,7 +199,7 @@ describe('art. 26 sans nombre total (copropriétaires enregistrés seulement) : 
     expect(r).toMatchObject({
       adopte: false,
       detail:
-        'Membres pour 3 : majorité en nombre atteinte si le syndicat compte 5 copropriétaires au plus (nombre total à saisir) · voix pour 6666 sur 10000 : 66.7 % (deux tiers requis).',
+        'Membres pour 3 : majorité en nombre atteinte si le syndicat compte 5 copropriétaires au plus (nombre total à saisir) · voix pour 6\u00a0666 sur 10\u00a0000 : 66.7 % (deux tiers requis).',
       passerelle: { article: 'art26-1' },
     })
     expect(r.aVerifier).toBeUndefined()
@@ -218,7 +218,7 @@ describe('art. 26 sans nombre total (copropriétaires enregistrés seulement) : 
       adopte: false,
       aVerifier: true,
       detail:
-        'Membres pour 4 : majorité en nombre atteinte si le syndicat compte 7 copropriétaires au plus (nombre total à saisir) · voix pour 7000 sur 10000 : 70.0 % (deux tiers requis).',
+        'Membres pour 4 : majorité en nombre atteinte si le syndicat compte 7 copropriétaires au plus (nombre total à saisir) · voix pour 7\u00a0000 sur 10\u00a0000 : 70.0 % (deux tiers requis).',
     })
     // Aucune passerelle de l'art. 26-1 affirmée : elle suppose un rejet établi.
     expect(r.passerelle).toBeUndefined()
@@ -232,7 +232,7 @@ describe('art. 26 sans nombre total (copropriétaires enregistrés seulement) : 
     expect(r).toMatchObject({
       adopte: false,
       detail:
-        'Membres pour 4 : majorité en nombre atteinte si le syndicat compte 7 copropriétaires au plus (nombre total à saisir) · voix pour 4000 sur 10000 : 40.0 % (deux tiers requis).',
+        'Membres pour 4 : majorité en nombre atteinte si le syndicat compte 7 copropriétaires au plus (nombre total à saisir) · voix pour 4\u00a0000 sur 10\u00a0000 : 40.0 % (deux tiers requis).',
       passerelle: {
         article: 'art26-1',
         possible: false,
@@ -292,7 +292,7 @@ describe('art. 26 sans nombre total (copropriétaires enregistrés seulement) : 
     const r = calculerMajoriteAG(vote({ voixTotales: 9_000, pour: 6_000, contre: 3_000, membresTotaux: 10, membresPour: 6 }), 'art26')
     expect(r).toMatchObject({
       adopte: true,
-      detail: 'Membres pour 6 sur 10 (majorité en nombre atteinte) · voix pour 6000 sur 9000 : 66.7 % (deux tiers requis).',
+      detail: 'Membres pour 6 sur 10 (majorité en nombre atteinte) · voix pour 6\u00a0000 sur 9\u00a0000 : 66.7 % (deux tiers requis).',
     })
     expect(r.aVerifier).toBeUndefined()
     expect(calculerMajoriteAG(vote({ voixTotales: 9_000, pour: 5_999, contre: 3_001, membresTotaux: 10, membresPour: 6 }), 'art26').adopte).toBe(false)
@@ -302,7 +302,7 @@ describe('art. 26 sans nombre total (copropriétaires enregistrés seulement) : 
     const r = calculerMajoriteAG(vote({ voixTotales: 9_000, pour: 9_000, membresTotaux: 10, membresPour: 5 }), 'art26')
     expect(r).toMatchObject({
       adopte: false,
-      detail: 'Membres pour 5 sur 10 (majorité en nombre non atteinte) · voix pour 9000 sur 9000 : 100.0 % (deux tiers requis).',
+      detail: 'Membres pour 5 sur 10 (majorité en nombre non atteinte) · voix pour 9\u00a0000 sur 9\u00a0000 : 100.0 % (deux tiers requis).',
     })
     expect(r.aVerifier).toBeUndefined()
     expect(calculerMajoriteAG(vote({ voixTotales: 9_000, pour: 9_000, membresTotaux: 10, membresPour: 6 }), 'art26').adopte).toBe(true)

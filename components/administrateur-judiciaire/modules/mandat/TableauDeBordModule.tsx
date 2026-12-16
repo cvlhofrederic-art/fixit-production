@@ -187,7 +187,7 @@ export function TableauDeBordModule() {
             <div className="label">Impayés à recouvrer</div>
             <div className="val">
               {'65'}
-              <span className="cur">k €</span>
+              <span className="cur">{'k\u00a0€'}</span>
             </div>
             <div className="sub-stat">5 copropriétaires</div>
           </div>
