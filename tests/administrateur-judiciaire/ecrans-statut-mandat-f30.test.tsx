@@ -456,6 +456,37 @@ describe('décision du 07/12/2026 (réponses du référent métier, #960 · c2 C
     }
   })
 
+  it('Ordonnances & missions : un mandat archivé avec sa requête datée ne compte pas dans la ventilation de la tuile ni dans l’alerte (décision du 08/12/2026, option C+)', async () => {
+    // Les Tilleuls (RG 24/04521) garde sa requête du 20/04/2026, déposée avant le terme du 05/05/2026 ; Le Méridien
+    // (RG 26/00892) expire le 01/05/2026, sans requête. Seul le statut des Tilleuls change (témoin « En gestion »).
+    for (const statut of ['En gestion', 'Archivé']) {
+      const archive = statut === 'Archivé'
+      await modifierMandat('C1', { echeance: new Date(2026, 4, 1), prorogationDemandeeLe: null })
+      await modifierMandat('C3', { statut })
+      await rendre(<OrdonnancesMissionsModule />)
+      await waitFor(() => expect(screen.getAllByText('Copropriété Les Tilleuls').length).toBeGreaterThan(0))
+      const expirees = chiffre(/^Missions? expirées?$/)
+      expect(expirees.num, statut).toBe(archive ? '1' : '2')
+      if (archive) {
+        expect(expirees.sub).toBe('Résidence Le Méridien')
+        expect(expirees.trend).toBe('prorogation à demander')
+      } else {
+        expect(expirees.sub).toContain('Les Tilleuls')
+        expect(expirees.sub).toContain('dont 1 avec requête déposée avant le terme')
+      }
+      const alertes = Array.from(document.querySelectorAll('.alert')).filter((a) => /Missions? expirées? :/.test(a.textContent ?? ''))
+      expect(alertes, statut).toHaveLength(1)
+      expect(alertes[0].textContent?.includes('Les Tilleuls'), statut).toBe(!archive)
+      expect(alertes[0].textContent?.includes('Résidence Le Méridien'), statut).toBe(true)
+      expect(alertes[0].textContent?.includes('ordonnance attendue'), statut).toBe(!archive)
+      // Requête datée : pas de « Demander la prorogation » sur Les Tilleuls, archivé ou non ; Le Méridien l'a.
+      expect(within(ligneMission('24/04521')).queryByRole('button', { name: 'Demander la prorogation' }), statut).toBeNull()
+      expect(within(ligneMission('26/00892')).getByRole('button', { name: 'Demander la prorogation' }), statut).toBeTruthy()
+      expect(puceFiltre(/Échéance \/ prorogation/).textContent, statut).toMatch(archive ? /2$/ : /3$/)
+      cleanup()
+    }
+  })
+
   it('Ordonnances & missions : « Échéance la plus proche » ne cite plus un mandat archivé, sa ligne n’a plus « Convoquer l’AG »', async () => {
     // Le Clos des Vignes (RG 25/03517, art. 46) : fin de mission dans 48 jours ; ensuite, Villa Montaigne (238 jours).
     for (const [statut, num, sub] of [
