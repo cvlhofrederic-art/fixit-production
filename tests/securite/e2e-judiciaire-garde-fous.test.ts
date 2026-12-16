@@ -113,6 +113,8 @@ describe('job e2e-judiciaire de tests.yml', () => {
       expect(lues, cle).toHaveLength(1)
       expect(lues[0], cle).toMatch(/^[a-z0-9-]*fictive[a-z0-9-]*$/)
       expect(lues[0], cle).not.toContain('placeholder')
+      // Moins de 10 caractères : la règle generic-api-key de Gitleaks (scan du dépôt, security.yml) ne lit pas une valeur plus courte.
+      expect(lues[0].length, cle).toBeLessThan(10)
     }
     expect(job).not.toMatch(/supabase\.co/i)
   })
@@ -198,7 +200,7 @@ describe('session fictive (e2e-judiciaire/session-fictive.ts) : le rôle vient d
   const releve = async () => ((await (await fetch(`${base}/__journal`)).json()) as { imprevues: string[] }).imprevues
   /** Client Supabase côté serveur (patron du middleware) qui ne lit que ce cookie. */
   const clientDuCookie = (valeur: string) =>
-    createServerClient(base, 'cle-anonyme-fictive-e2e', {
+    createServerClient(base, 'fictive-a', {
       cookies: { getAll: () => [{ name: NOM_COOKIE_SESSION, value: valeur }], setAll: () => undefined },
     })
 
@@ -235,7 +237,7 @@ describe('session fictive (e2e-judiciaire/session-fictive.ts) : le rôle vient d
   describe('vrai middleware sur le faux serveur (ce que acces.spec.ts vérifie sur le build de production)', () => {
     beforeAll(() => {
       vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', base)
-      vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'cle-anonyme-fictive-e2e')
+      vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'fictive-a')
     })
 
     afterAll(() => {

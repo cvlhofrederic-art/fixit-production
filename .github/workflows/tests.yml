@@ -158,8 +158,8 @@ jobs:
       # Valeurs factices, au build comme à l'exécution : aucune vraie base n'est jointe (lib/env.ts tient pour manquante
       # une valeur qui contient « placeholder » : ces clés s'en passent).
       NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54399
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: cle-anonyme-fictive-e2e
-      SUPABASE_SERVICE_ROLE_KEY: cle-de-service-fictive-e2e
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: fictive-a
+      SUPABASE_SERVICE_ROLE_KEY: fictive-s
 
     steps:
       - name: Checkout du code
