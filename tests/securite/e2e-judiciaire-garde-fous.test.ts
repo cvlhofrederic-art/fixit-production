@@ -273,6 +273,11 @@ describe('configurations Playwright', () => {
     expect(lire('.gitignore').split('\n')).toContain('/playwright-report-judiciaire/')
   })
 
+  it('un test qui ne passe qu’au nouvel essai fait échouer le job (les nouveaux essais ne servent qu’aux traces)', () => {
+    expect(configModule).toContain('retries: process.env.CI ? 2 : 0')
+    expect(configModule).toContain('failOnFlakyTests: !!process.env.CI')
+  })
+
   it('script npm et analyse Sonar du dossier', () => {
     const paquet = JSON.parse(lire('package.json')) as { scripts: Record<string, string> }
     expect(paquet.scripts['test:e2e:judiciaire']).toBe('playwright test -c playwright.judiciaire.config.ts')

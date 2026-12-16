@@ -23,6 +23,9 @@ export default defineConfig({
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
+  // Les nouveaux essais ne servent qu'aux traces (on-first-retry) : un test qui échoue puis passe (« flaky », par exemple
+  // une requête imprévue au premier chargement seulement) fait quand même échouer le job.
+  failOnFlakyTests: !!process.env.CI,
   // Un seul worker : chaque test a son contexte (base locale neuve), mais le relevé du faux serveur est commun.
   workers: 1,
   // Parcours longs (copropriété, liste des copropriétaires, échéance, exercice, appel) sur un runner partagé.
