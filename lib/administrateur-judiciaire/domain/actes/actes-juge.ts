@@ -126,12 +126,16 @@ export function genererActeJuge(
 ): ActeJugeRedige {
   const vue = fiche.vue,
     regime = regimeDepuisFondement(vue.fondement),
+    // Régime non reconnu : « mandataire de justice », sans article, comme l'en-tête des actes (entete-cabinet.ts), et non
+    // plus la qualité de syndic judiciaire de l'art. 46 (réponses du référent métier du 14/12/2026, #918 · d4 A)
     qualite =
       regime === 'ap291'
         ? 'administrateur provisoire (loi du 10 juillet 1965, art. 29-1)'
         : regime === 'ap47'
           ? 'administrateur provisoire (décret du 17 mars 1967, art. 47)'
-          : 'syndic judiciaire (décret du 17 mars 1967, art. 46)',
+          : regime === 'sj'
+            ? 'syndic judiciaire (décret du 17 mars 1967, art. 46)'
+            : 'mandataire de justice',
     qualiteAvecArticle = (/^[aeiouy]/i.test(qualite) ? "d'" : 'de ') + qualite,
     cabinet = params.cabinet || 'Cabinet Delaunay',
     signataire = params.signataire || marqueurACompleter('nom et qualité du signataire'),
@@ -195,9 +199,11 @@ export function genererActeJuge(
   lignes.push(
     `La désignation est intervenue sur le fondement de ${regime ? LIBELLES_REGIMES[regime].fondement : vue.fondement}${vue.motif ? `, au motif suivant : ${vue.motif}` : ''}. La mission a été fixée à ${vue.dureeMois || marqueurACompleter('durée')} mois, jusqu'au ${dateActeOuACompleter(vue.echeance)}.`,
   )
+  // Régime non reconnu : aucun article cité, l'art. 59 ne vise que les cas des art. 46 à 48 (réponses du référent métier
+  // du 14/12/2026, #918 · d4 A)
   lignes.push(
     vue.notifOrdonnance === 'Effectuée'
-      ? `L'ordonnance a été notifiée à l'ensemble des copropriétaires${regime === 'ap291' ? ' (décret du 17 mars 1967, art. 62-5)' : ' (décret du 17 mars 1967, art. 59)'}.`
+      ? `L'ordonnance a été notifiée à l'ensemble des copropriétaires${regime === 'ap291' ? ' (décret du 17 mars 1967, art. 62-5)' : regime === null ? '' : ' (décret du 17 mars 1967, art. 59)'}.`
       : `La notification de l'ordonnance aux copropriétaires ${vue.notifOrdonnance === 'En cours' ? 'est en cours' : "n'est pas encore enregistrée comme effectuée"} ${marqueurACompleter('préciser la date de notification et le mode (voie électronique ou lettre recommandée)')}.`,
   )
   if (vue.notifOrdonnance !== 'Effectuée')
