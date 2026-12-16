@@ -3,6 +3,7 @@ import {
   LIBELLES_CAUSE,
   LIBELLES_STATUT,
   avantApres,
+  avertissementDureeExercice,
   comptesAEncaisser,
   exerciceManquant,
   indicateursEncaissements,
@@ -178,6 +179,8 @@ describe('indicateurs', () => {
       soldes: [
         { compteId: 'c1', appeleCentimes: 60_000, regleCentimes: 20_000, resteDuCentimes: 40_000, creditAImputerCentimes: 0, soldeCentimes: 40_000 },
         { compteId: 'c2', appeleCentimes: 10_000, regleCentimes: 10_000, resteDuCentimes: 0, creditAImputerCentimes: 3_000, soldeCentimes: -3_000 },
+        // Crédit « à imputer » d'un compte qui doit encore un appel (non échu par exemple) : déjà déduit de son solde.
+        { compteId: 'c4', appeleCentimes: 10_000, regleCentimes: 0, resteDuCentimes: 10_000, creditAImputerCentimes: 4_000, soldeCentimes: 6_000 },
       ],
       ecarts: [
         { compteId: 'c3', serie: '3', message: 'écart 1' },
@@ -187,12 +190,12 @@ describe('indicateurs', () => {
     },
   })
 
-  it('encaissé sur l’exercice du jour (annulés exclus), solde dû, crédit à imputer, comptes en écart', () => {
+  it('encaissé sur l’exercice du jour (annulés exclus), soldes débiteurs et soldes créditeurs sans compensation ni double compte, comptes en écart', () => {
     expect(indicateursEncaissements(d, '2027-02-15')).toEqual({
       exercice: EXERCICES[1],
       encaisseSurLExerciceCentimes: 10_000,
-      soldeDuCentimes: 40_000,
-      creditAImputerCentimes: 3_000,
+      soldesDebiteursCentimes: 46_000,
+      soldesCrediteursCentimes: 3_000,
       comptesEnEcart: 2,
     })
   })
@@ -278,6 +281,18 @@ describe('exercice à ouvrir : date de l’encaissement et jour de la saisie (d�
     const jours = joursDeLaSaisie('2027-01-10', { aujourdhui: '2028-01-05', dernierEncaissementLe: '2027-01-15', reimputer: true })
     expect(jourManquant(jours, EXERCICES)).toEqual({ date: '2028-01-05', jour: 'saisie' })
     expect(jourManquant(jours, [...EXERCICES, { nom: '2028', ouverture: '2028-01-01', cloture: '2028-12-31' }])).toBeNull()
+  })
+})
+
+describe('durée de l’exercice à ouvrir (décret n° 2005-240, art. 5) : avertissement, rien n’est bloqué', () => {
+  it('douze mois : rien ; une autre durée : avertie, avec les deux cas que le texte admet', () => {
+    expect(avertissementDureeExercice({ ouverture: '2027-01-01', cloture: '2027-12-31' })).toBeNull()
+    expect(avertissementDureeExercice({ ouverture: '2027-07-01', cloture: '2028-06-30' })).toBeNull()
+    expect(avertissementDureeExercice({ ouverture: '2028-03-01', cloture: '2029-02-28' })).toBeNull()
+    expect(avertissementDureeExercice({ ouverture: '2026-12-20', cloture: '2026-12-21' })).toBe(
+      'Exercice du 20/12/2026 au 21/12/2026 : l’exercice du syndicat couvre douze mois (décret n° 2005-240 du 14 mars 2005, art. 5). Seuls le premier exercice du syndicat (durée fixée par l’assemblée générale, dix-huit mois au plus) et un changement de la date de clôture décidé par l’assemblée générale, motivé, s’en écartent : à vérifier avant d’ouvrir l’exercice.',
+    )
+    expect(avertissementDureeExercice({ ouverture: '2026-01-01', cloture: '2027-06-30' })).toMatch(/^Exercice du 01\/01\/2026 au 30\/06\/2027 : /)
   })
 })
 

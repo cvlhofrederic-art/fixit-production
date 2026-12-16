@@ -2,7 +2,7 @@ import type { DateEncaissementACouvrir } from '@/lib/administrateur-judiciaire/d
 import type { EtatDesComptes } from '@/lib/administrateur-judiciaire/db/encaissements'
 import type { CompteCoproprietaireEnregistre, EncaissementCoproprietaireEnregistre, PieceTraitementEnregistree } from '@/lib/administrateur-judiciaire/db/schema'
 import type { AvertissementReimputation } from '@/lib/administrateur-judiciaire/domain/avertissements-reimputation'
-import { dateIsoVersFr } from '@/lib/administrateur-judiciaire/domain/dates'
+import { ajouterJours, ajouterMois, dateIsoVersFr } from '@/lib/administrateur-judiciaire/domain/dates'
 import { exerciceDe, type BornesExercice } from '@/lib/administrateur-judiciaire/domain/echeancier-appels'
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
 import { CYCLES_PIECE, STATUT_PIECE_ANNULEE } from '@/lib/administrateur-judiciaire/domain/journal-traitements'
@@ -19,16 +19,28 @@ import type { CauseReimputation, ImputationEcrite, LigneImputationEcrite } from 
  *   annulé) ; annulation pour erreur de saisie (pièce entière « Enregistré », aucun encaissement annulé, pointé ou remis :
  *   mêmes conditions que l'écriture, encaissements-pieces.verifierAAnnulerPourErreur). Aujourd'hui, aucun écran ne pointe
  *   d'encaissement ni ne le remet en banque : ces deux refus ne se voient pas encore ;
- * - indicateurs : encaissé sur l'exercice du jour, solde dû, crédit à imputer, comptes en écart ;
+ * - indicateurs : encaissé sur l'exercice du jour, soldes débiteurs, soldes créditeurs, comptes en écart ;
  * - comptes à encaisser, et ceux refusés avec leur motif (écart, solde repris dû) ; dernier encaissement du compte, pour
  *   proposer la réimputation d'un paiement saisi en retard (« sur demande », décision du 30/11/2026, #829, question 1) ;
  * - exercice à ouvrir : la date de l'encaissement et le jour de la saisie à couvrir par action (ouvrirExercice,
- *   décision du 24/11/2026, question 6 bis), sans lire les messages d'erreur ;
+ *   décision du 24/11/2026, question 6 bis), sans lire les messages d'erreur ; avertissement quand l'exercice saisi ne
+ *   couvre pas douze mois (avertissementDureeExercice, ci-dessous) ;
  * - avant et après d'une réimputation, lus sur le résultat d'un aperçu.
  * Le journal (code, compte 512) n'est ni lu ni proposé ici : chaque ligne garde celui de son encaissement ; celui d'une
  * saisie est donné par l'écran à l'écriture, en attendant la décision du référent métier sur la numérotation des 512. Le
  * montant saisi se lit par appels-vue.centimesDepuisSaisie. Pas de signal F112 (part du fonds de travaux) : non décidé.
  * À valider par le référent métier : les libellés (statuts, causes, indicateurs, motifs), le choix des indicateurs.
+ *
+ * Durée de l'exercice à ouvrir — À VALIDER par le référent métier. Source : décret n° 2005-240 du 14 mars 2005, art. 5
+ * (version en vigueur depuis le 18/03/2005, seule version ; lue sur Légifrance le 16/12/2026) : l'exercice « couvre une
+ * période de douze mois » ; le premier exercice a la durée fixée par l'assemblée générale, « qui ne pourra excéder
+ * dix-huit mois » ; la date de clôture peut être modifiée « sur décision motivée de l'assemblée générale ». Même règle que
+ * l'anomalie « duree_exercice » des annexes (domain/comptes-syndicat-annexes.ts), appliquée ici AVANT d'ouvrir
+ * l'exercice, sans rien bloquer : VitFix ne sait pas reconnaître le premier exercice d'un syndicat (le premier exercice
+ * ouvert dans VitFix ne l'est pas forcément) ni une décision de l'assemblée qui change la date de clôture. ouvrirExercice
+ * (db/appels-de-fonds.ts) ne contrôle pas la durée, et l'écran Appels ne change pas ; refuser ou seulement avertir, et
+ * proposer d'office les bornes, sont des questions posées au référent métier. Ce n'est ni un avis juridique ni un avis
+ * comptable.
  */
 
 /** Encaissement tel que la vue le lit (EncaissementCoproprietaireEnregistre convient). */
@@ -151,15 +163,27 @@ export function lignesEncaissements(d: DonneesVueEncaissements): LigneEncaisseme
   })
 }
 
+/**
+ * Indicateurs de l'écran. Le solde d'un compte est celui de postes-comptes.soldesDesComptes (appelé, échu ou non, moins
+ * réglé, moins crédit « à imputer » ; « À valider » dans son en-tête). Les soldes sont additionnés séparément selon leur
+ * sens, sans compensation entre comptes débiteurs et créditeurs (arrêté du 14/03/2005, art. 9, version en vigueur depuis
+ * le 01/10/2016, lue sur Légifrance le 16/12/2026 : « Aucune compensation ne doit être effectuée entre les comptes dont le
+ * solde est débiteur et les comptes dont le solde est créditeur ») : un crédit « à imputer » déjà déduit du solde d'un
+ * compte qui doit encore n'est pas compté une seconde fois. Exclus : les comptes en écart (aucun solde) et le solde repris
+ * d'une ancienne fiche, sans écriture au compte (motifRefus de comptesAEncaisser le montre, compte par compte ; la reprise
+ * des soldes vient avant le branchement de l'écran, décision du 24/11/2026, #825, question 1). À valider par le référent
+ * métier : compter les appels non échus ou seulement les échus ; les libellés. Ce n'est ni un avis juridique ni un avis
+ * comptable.
+ */
 export interface IndicateursEncaissements {
   /** Exercice du jour ; null : le jour est hors des exercices du syndicat. */
   exercice: BornesExercice | null
   /** Encaissements non annulés datés dans l'exercice du jour ; null sans exercice. */
   encaisseSurLExerciceCentimes: number | null
-  /** Somme des soldes débiteurs des comptes (comptes en écart exclus : ils n'ont pas de solde). */
-  soldeDuCentimes: number
-  /** Reliquats laissés « à imputer » au crédit des comptes. */
-  creditAImputerCentimes: number
+  /** Somme des soldes débiteurs des comptes (appels échus ou non). */
+  soldesDebiteursCentimes: number
+  /** Somme des soldes créditeurs des comptes (crédit « à imputer » au-delà de ce que le compte doit). */
+  soldesCrediteursCentimes: number
   /** Comptes (ou séries sans compte) dont les postes ne se recoupent plus. */
   comptesEnEcart: number
 }
@@ -172,8 +196,8 @@ export function indicateursEncaissements(d: DonneesVueEncaissements, aujourdhui:
     encaisseSurLExerciceCentimes: exercice
       ? somme(d.etat.encaissements.filter((e) => !e.annulation && exerciceDe([exercice], e.date) !== null).map((e) => e.montantCentimes))
       : null,
-    soldeDuCentimes: somme(d.etat.soldes.map((s) => Math.max(s.soldeCentimes, 0))),
-    creditAImputerCentimes: somme(d.etat.soldes.map((s) => s.creditAImputerCentimes)),
+    soldesDebiteursCentimes: somme(d.etat.soldes.map((s) => Math.max(s.soldeCentimes, 0))),
+    soldesCrediteursCentimes: somme(d.etat.soldes.map((s) => Math.max(-s.soldeCentimes, 0))),
     comptesEnEcart: new Set(d.etat.ecarts.map((e) => e.compteId ?? `serie:${e.serie}`)).size,
   }
 }
@@ -234,6 +258,10 @@ export function joursDeLaSaisie(
  * Rejet de la banque : le jour de la saisie si l'encaissement a été réimputé (correction de ses reclassements) ou si un
  * encaissement non annulé du compte le suit (réimputation d'office). Le débit de la banque n'est pas contrôlé sur les
  * exercices (en-tête de db/encaissements.ts, « À VALIDER »).
+ * Borne haute, prudente : l'écriture ne contrôle ce jour que si une pièce s'écrit vraiment — la correction, si les
+ * reclassements ne se compensent pas ; le reclassement des suivants, si leur imputation change d'appel ou de compte 450
+ * (sinon mise à jour sans pièce, question 18). La vue ne rejoue pas l'imputation : à n'utiliser qu'après un refus de
+ * l'aperçu (apercuRejetDeLaBanque), pour proposer « Ouvrir l'exercice » ; sans refus, rien n'est à ouvrir.
  */
 export function joursDuRejet(d: Pick<DonneesVueEncaissements, 'etat'>, encaissementId: string, aujourdhui: string): DateEncaissementACouvrir[] {
   const liste = d.etat.encaissements
@@ -242,6 +270,15 @@ export function joursDuRejet(d: Pick<DonneesVueEncaissements, 'etat'>, encaissem
   const rejete = liste[rang]
   const suivi = liste.slice(rang + 1).some((e) => e.compteId === rejete.compteId && !e.annulation)
   return (rejete.reimputations ?? []).length > 0 || suivi ? [{ date: aujourdhui, jour: 'saisie' }] : []
+}
+
+/**
+ * Exercice à ouvrir qui ne couvre pas douze mois (décret n° 2005-240, art. 5 ; en-tête) : l'avertissement à montrer avant
+ * d'ouvrir ; null : douze mois. Rien n'est bloqué.
+ */
+export function avertissementDureeExercice({ ouverture, cloture }: Pick<BornesExercice, 'ouverture' | 'cloture'>): string | null {
+  if (cloture === ajouterJours(ajouterMois(ouverture, 12), -1)) return null
+  return `Exercice du ${dateIsoVersFr(ouverture)} au ${dateIsoVersFr(cloture)} : l’exercice du syndicat couvre douze mois (décret n° 2005-240 du 14 mars 2005, art. 5). Seuls le premier exercice du syndicat (durée fixée par l’assemblée générale, dix-huit mois au plus) et un changement de la date de clôture décidé par l’assemblée générale, motivé, s’en écartent : à vérifier avant d’ouvrir l’exercice.`
 }
 
 /** Annulation pour erreur de saisie : la pièce d'annulation est datée du jour de la saisie. */
