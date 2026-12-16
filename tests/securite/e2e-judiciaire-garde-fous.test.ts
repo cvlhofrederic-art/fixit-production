@@ -93,6 +93,11 @@ describe('job e2e-judiciaire de tests.yml', () => {
     expect(horsDesJobs(workflow)).not.toMatch(/secrets\./)
   })
 
+  it('installation sans scripts des paquets (SonarCloud githubactions:S6505)', () => {
+    expect(job).toMatch(/run: npm ci --ignore-scripts\n/)
+    expect(job).not.toMatch(/run: npm ci\n/)
+  })
+
   it('permissions au niveau du job : lecture du code seulement', () => {
     expect(job).toMatch(/\n {4}permissions:\n {6}contents: read\n/)
     expect(job).not.toMatch(/: write/)

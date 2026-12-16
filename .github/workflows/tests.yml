@@ -174,7 +174,7 @@ jobs:
           cache: npm
 
       - name: Installer les dépendances
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Installer Chromium pour Playwright
         run: ./node_modules/.bin/playwright install --with-deps chromium
