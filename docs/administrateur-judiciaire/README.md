@@ -5,10 +5,10 @@ Logiciel du syndic judiciaire / administrateur provisoire de copropriété (loi 
 **« VitFix Syndic Judiciaire » v0.13.1** (application React autonome de 76 écrans).
 
 - Route : `/administrateur-judiciaire` (et `/fr/…`, `/pt/…` par réécriture). Navigation interne par ancre (`#cockpit`, `#mandats`…).
-- Accès : réservé aux comptes **syndic** (`role` = `syndic` ou `syndic_*` dans `app_metadata`) et au `super_admin`
-  (`middleware.ts`). Non connecté → connexion syndic (`/syndic/login`, qui ramène ensuite au tableau de bord syndic :
-  rouvrir l'adresse de la succursale) ; autre rôle → `/auth/login`, qui renvoie vers son propre espace.
-  Tests : `tests/administrateur-judiciaire/acces-middleware.test.ts`.
+- Accès : **réservé aux cabinets autorisés** (voir « Accès réservé au cabinet » ci-dessous). Premier barrage par le rôle
+  dans `middleware.ts` (comptes `syndic`, `syndic_*` et `super_admin`) : non connecté → connexion syndic
+  (`/syndic/login`, qui ramène ensuite au tableau de bord syndic : rouvrir l'adresse de la succursale) ; autre rôle →
+  `/auth/login`, qui renvoie vers son propre espace. Tests : `tests/administrateur-judiciaire/acces-middleware.test.ts`.
 - Activation : `lib/administrateur-judiciaire/flag.ts` — `ADMINISTRATEUR_JUDICIAIRE_LIVE = true` : la route est
   servie en production (derrière la connexion ci-dessus). Le repasser à `false` la retire (404 en production,
   accessible en développement) sans supprimer de code.
@@ -21,10 +21,43 @@ Logiciel du syndic judiciaire / administrateur provisoire de copropriété (loi 
   mission `syndic_missions` sans signalement (`demandeur_role = 'administrateur_judiciaire'`), ordre de mission dans
   Messagerie > Pro du prestataire (`metadata.origine`, numéro `reference_aj`), comme une mission du Syndic v54. Le
   statut, les échanges et les documents du prestataire reviennent dans « Suivi prestataire » (rafraîchi toutes les
-  15 s). Route `app/api/administrateur-judiciaire/ordres-prestataire` (cookie, rôle syndic ou super admin), règles
+  15 s). Route `app/api/administrateur-judiciaire/ordres-prestataire` (cookie, accès réservé au cabinet), règles
   dans `lib/administrateur-judiciaire/ordres-prestataire.ts` ; côté client, seuls des types sont importés de
   `lib/syndic/`. Tests : `tests/api/administrateur-judiciaire-ordres-prestataire.test.ts`,
   `tests/administrateur-judiciaire/ordres-service-vitfix.test.tsx`.
+
+## Accès réservé au cabinet
+
+Contrôle serveur unique (`lib/administrateur-judiciaire/acces-cabinet-serveur.ts`, règle pure dans
+`acces-cabinet.ts`), appliqué dans le layout de la page et dans les trois routes d'API (`agent`, `outils`,
+`ordres-prestataire`). Relu à chaque appel, sans cache. Entrent :
+
+- le super administrateur de la plateforme **vérifié** par `isSuperAdmin` (rôle `super_admin` ET e-mail de la liste
+  `ADMIN_EMAIL` / `ADMIN_EMAIL_2`), jamais en « vue en tant que » : même règle que Vitfix Signal (décision du
+  11/11/2026, `lib/vitfixsignal/acces-espace.ts`) ;
+- le titulaire d'un cabinet (rôle `syndic`) : son identifiant est le cabinet, qui doit figurer dans la liste ;
+- un collaborateur (rôle `syndic_*`) : ligne **active** de `syndic_team_members` ET `app_metadata.cabinet_id` égal au
+  cabinet de cette ligne (aucun repli sur la ligne seule ni sur l'identifiant du compte), cabinet dans la liste.
+
+Refus : la page renvoie vers `/fr/auth/login/` (qui renvoie un compte connecté vers son espace, aucune page neuve) ;
+une route répond 401 sans session ou pour un rôle hors syndic (comme avant), 403 `acces_refuse` pour un compte refusé.
+Chaque refus est journalisé avec son motif (`logger`, sans donnée personnelle), dont `membre_sans_cabinet` pour un
+compte `syndic_*` sans `cabinet_id`. Le garde de la page n'est pas une frontière de sécurité (application cliente,
+données dans le navigateur) : seules les routes protègent des données.
+
+**Liste fermée** : variable `AJ_CABINETS_AUTORISES`, identifiants (UUID) des comptes titulaires séparés par des
+virgules. Aucune valeur dans le dépôt (ni `wrangler.toml`, ni constante). Absente ou vide : le module n'est ouvert à
+aucun cabinet, seul le super administrateur vérifié entre. Pour la poser ou la modifier (personne ayant l'accès
+Cloudflare, valeur saisie à l'invite, jamais dans un fichier suivi) :
+
+```bash
+npx wrangler secret put AJ_CABINETS_AUTORISES
+```
+
+Ne jamais déclarer ce nom aussi dans `[vars]` (un secret et une variable de même nom se heurtent au déploiement,
+cf. `wrangler.toml`). Vérifier avant : `npx wrangler secret list` (noms seuls). Tests :
+`tests/administrateur-judiciaire/acces-cabinet.test.ts`, `acces-cabinet-serveur.test.ts`, `acces-page.test.tsx`,
+`tests/api/administrateur-judiciaire-{agent,outils,ordres-prestataire}.test.ts`.
 
 ## Isolement (« ne pas mélanger »)
 
