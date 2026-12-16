@@ -296,12 +296,11 @@ describe('avant et après d’une réimputation, lus sur le résultat d’un ape
     const resultat: ReimputationsDUnApercu = {
       reimputations: [
         {
-          compteId: 'c1',
           piece: { numero: 5 },
           encaissements: [{ ...encaissement('e1'), imputation: imputation([['A1:L1', 7_000], ['A2:L1', 20_000]]), reimputations: [historique('P5')] }],
         },
       ],
-      misesAJourSansPiece: [{ compteId: 'c2', encaissements: [{ ...encaissement('e2', { compteId: 'c2' }), imputation: imputation([['A1:L2', 27_000]], 0), reimputations: [historique(null)] }] }],
+      misesAJourSansPiece: [{ encaissements: [{ ...encaissement('e2', { compteId: 'c2' }), imputation: imputation([['A1:L2', 27_000]], 0), reimputations: [historique(null)] }] }],
     }
     expect(avantApres(resultat)).toEqual([
       {

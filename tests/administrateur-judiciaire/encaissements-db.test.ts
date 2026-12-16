@@ -2275,7 +2275,8 @@ describe('« Ouvrir l’exercice » depuis un encaissement (décision du 24/11/2
 
 describe('lecture pour l’écran des encaissements (lireDonneesEncaissements) : une seule lecture, rien n’est écrit', () => {
   it('syndicat sans appel ni encaissement : état vide, comptes, positions, identités et lots du syndicat seulement', async () => {
-    await repoIdentites.create({ nature: 'physique', civilite: '', nom: 'Sans position (fictif)', prenom: null, telecoms: [] }, { id: 'i-seule' })
+    const { id: _i, ...sansPosition } = creerIdentite({ id: 'i-seule', nature: 'physique', civilite: '', nom: 'Sans position (fictif)', prenom: null, telecoms: [] })
+    await repoIdentites.create(sansPosition, { id: 'i-seule' })
     const lu = await lireDonneesEncaissements('C1', 'M1')
     expect(lu.etat).toEqual(await lireEtatDesComptes('C1'))
     expect(lu.etat.encaissements).toEqual([])
