@@ -5,7 +5,7 @@ import {
   type EntreeConstatAnnulation,
   type ExamenAnnulation,
 } from '@/lib/administrateur-judiciaire/domain/import/annulation-releve'
-import type { ReleveImporte } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
+import type { ImportGarde } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
 import { refusArretesIllisibles } from '@/lib/administrateur-judiciaire/domain/rapprochement-bancaire'
 
 /**
@@ -25,7 +25,7 @@ import { refusArretesIllisibles } from '@/lib/administrateur-judiciaire/domain/r
 
 /** Relevé de l'import et son constat, celui de son annulation seule. */
 export interface ConstatDuReleve {
-  releve: ReleveImporte
+  releve: ImportGarde
   constat: ConstatAnnulation
 }
 
@@ -37,7 +37,7 @@ export interface ConstatAnnulationImport extends ConstatAnnulation {
 
 const RELEVES_MIN = 2
 
-type ExamenDuReleve = ExamenAnnulation & { releve: ReleveImporte }
+type ExamenDuReleve = ExamenAnnulation & { releve: ImportGarde }
 
 type NombreDuConstat = 'lignes' | 'lignesDansLeSolde' | 'aVentiler' | 'lignesArreteEnCours'
 

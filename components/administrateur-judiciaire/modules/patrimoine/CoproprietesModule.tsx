@@ -28,7 +28,12 @@ import { useCoproprietes, useDonneesLocales } from '@/lib/administrateur-judicia
 import type { Contrat, Prestataire } from '@/lib/administrateur-judiciaire/db/schema'
 import type { CoproprieteVue } from '@/lib/administrateur-judiciaire/domain/coproprietes'
 import { nouvelleFicheCopropriete, type FicheCopropriete } from '@/lib/administrateur-judiciaire/domain/fiche-copropriete'
-import { FONDEMENTS_FORMULAIRE_COPROPRIETE } from '@/lib/administrateur-judiciaire/domain/fondements'
+import {
+  fondementApresListeRegime,
+  FONDEMENTS_FORMULAIRE_COPROPRIETE,
+  optionsListeRegime,
+  valeurListeRegime,
+} from '@/lib/administrateur-judiciaire/domain/fondements'
 import { formatDateFr, formatEuros } from '@/lib/administrateur-judiciaire/domain/format'
 import { enPremierPourCopro, prestataireDeLaCopro } from '@/lib/administrateur-judiciaire/domain/patrimoine-copropriete'
 import {
@@ -211,9 +216,9 @@ export function CoproprietesModule() {
           label: 'Régime',
           name: 'fondement',
           type: 'select',
-          options: FONDEMENTS_FORMULAIRE_COPROPRIETE,
+          options: copro ? optionsListeRegime(copro.fondement) : FONDEMENTS_FORMULAIRE_COPROPRIETE,
           full: true,
-          value: copro?.fondement,
+          value: copro ? valeurListeRegime(copro.fondement) : undefined,
         },
         ...(copro ? champsSuiviMandat(copro) : []),
         ...(fiche
@@ -243,7 +248,7 @@ export function CoproprietesModule() {
           adresse: valeurs.adresse,
           nbLots: Number(valeurs.nbLots) || 0,
           rg: valeurs.rg,
-          fondement: valeurs.fondement,
+          fondement: copro ? fondementApresListeRegime(valeurs.fondement, copro.fondement) : valeurs.fondement,
         }
         return copro && fiche
           ? update(copro.id, { ...saisie, ...suiviMandatSaisi(copro, valeurs), fiche: ficheSaisie(fiche, valeurs) })

@@ -8,6 +8,9 @@
 //   - /<identifiant>/desinscription/#<jeton>         désinscription des messages de diffusion d'une copropriété (PR 3,
 //     lot 6 ; bouton de l'e-mail, publique SANS session même si l'espace du cabinet est sous session, jeton après le
 //     « # » ; page interne rangée à part, sans la coquille de VitFix : app/(sans-coquille)/cabinet/[identifiant]/…) ;
+//   - /<identifiant>/constat/#<jeton>                partie invitée d'un constat amiable dégât des eaux (constat
+//     Signal'Eau, 10/12/2026 ; lien de l'e-mail au cabinet ou transmis au voisin, publique SANS session, jeton après le
+//     « # » : jamais dans le chemin, donc ni dans les journaux du réseau de diffusion ni dans l'en-tête Referer) ;
 //   - /<identifiant>/ (redirigé vers /suivi/), /<identifiant>/connexion/, /<identifiant>/suivi/   espace du cabinet
 //     (PR 2, lot 4 ; 11/11/2026, SPEC § 6) : connexion professionnelle DU cabinet et espace de suivi de ses
 //     gestionnaires, avec session.
@@ -22,8 +25,8 @@
 //   1. le MOTIF des pages publiques (MOTIF_CHEMIN_CABINET_QR) est FIGÉ : il ne lit aucune liste. Si une route ajoutée
 //      plus tard entrait dans une liste lue au routage, les QR codes déjà imprimés d'un cabinet de ce nom cesseraient de
 //      marcher. Il ne masque une page que si elle a exactement « signalement/<32 hex> », « confirmation-adresse »,
-//      « invitation » ou « desinscription » en 2ᵉ segment, ce que tests/lib/vitfixsignal-identifiants-reserves.test.ts
-//      interdit ;
+//      « invitation », « desinscription » ou « constat » en 2ᵉ segment, ce que
+//      tests/lib/vitfixsignal-identifiants-reserves.test.ts interdit ;
 //   2. l'ESPACE du cabinet (cheminEspaceCabinetQr, lot 4) lit, lui, la liste des réservés : le risque est inverse. Sans
 //      ce filtre, /vitfixsignal/connexion/ (page de la #669, atteinte sans langue par 302) serait prise pour le
 //      cabinet « vitfixsignal », et le segment seul /<x>/ capterait toute page du site. Une route ajoutée plus tard au
@@ -39,10 +42,10 @@ import { ANCIENS_IDENTIFIANTS_RESERVES_QR } from './ancien-nom'
 
 /**
  * Chemin public d'un cabinet reconnu par cheminPublicCabinetQr : ceux des PR 1 et 2 (CheminCabinetQr), plus la
- * désinscription des messages de diffusion (PR 3, lot 6 : bouton de l'e-mail, page publique sans session). Aucun droit
- * n'en découle.
+ * désinscription des messages de diffusion (PR 3, lot 6 : bouton de l'e-mail, page publique sans session) et la page de
+ * la partie invitée d'un constat amiable dégât des eaux (constat Signal'Eau, 10/12/2026). Aucun droit n'en découle.
  */
-export type CheminPublicCabinetQr = CheminCabinetQr | { page: 'desinscription'; identifiant: string }
+export type CheminPublicCabinetQr = CheminCabinetQr | { page: 'desinscription' | 'constat'; identifiant: string }
 
 export const LONGUEUR_MIN_IDENTIFIANT_CABINET_QR = 3
 export const LONGUEUR_MAX_IDENTIFIANT_CABINET_QR = 40
@@ -64,30 +67,31 @@ export const SOURCE_IDENTIFIANT_CABINET_QR = '(?!(?:api|admin)/)[a-z][a-z0-9-]{1
 
 /**
  * Motif FIGÉ des chemins publics d'un cabinet, barre finale facultative. Sensible à la casse. Pages publiques, sans
- * session : le QR code, la confirmation d'adresse, l'ouverture de l'accès et, depuis la PR 3 (lot 6), la désinscription
- * des messages de diffusion (liens des e-mails, jeton après le « # »).
+ * session : le QR code, la confirmation d'adresse, l'ouverture de l'accès, depuis la PR 3 (lot 6) la désinscription
+ * des messages de diffusion et, depuis le constat Signal'Eau (10/12/2026), la page de la partie invitée d'un constat
+ * (liens des e-mails, jeton après le « # »).
  */
 export const MOTIF_CHEMIN_CABINET_QR = new RegExp(
-  `^\\/(${SOURCE_IDENTIFIANT_CABINET_QR})\\/(?:signalement\\/([0-9a-f]{32})|(confirmation-adresse|invitation|desinscription))\\/?$`,
+  `^\\/(${SOURCE_IDENTIFIANT_CABINET_QR})\\/(?:signalement\\/([0-9a-f]{32})|(confirmation-adresse|invitation|desinscription|constat))\\/?$`,
 )
 
 /**
  * 2ᵉ segment des chemins d'un cabinet : signalement et confirmation-adresse (PR 1), invitation (PR 2, lot 3), suivi et
- * connexion (espace du cabinet, PR 2, lot 4), desinscription (PR 3, lot 6). Aucune route du site ne doit les avoir en
- * 2ᵉ segment (garde : identifiants réservés).
+ * connexion (espace du cabinet, PR 2, lot 4), desinscription (PR 3, lot 6), constat (constat Signal'Eau, 10/12/2026).
+ * Aucune route du site ne doit les avoir en 2ᵉ segment (garde : identifiants réservés).
  */
-export const SEGMENTS_CABINET_QR = ['signalement', 'confirmation-adresse', 'suivi', 'invitation', 'connexion', 'desinscription'] as const
+export const SEGMENTS_CABINET_QR = ['signalement', 'confirmation-adresse', 'suivi', 'invitation', 'connexion', 'desinscription', 'constat'] as const
 
 /**
- * Chemin public d'un cabinet (signalement, confirmation d'adresse, ouverture de l'accès, désinscription), ou null.
- * Aucune lecture de base.
+ * Chemin public d'un cabinet (signalement, confirmation d'adresse, ouverture de l'accès, désinscription, partie invitée
+ * d'un constat), ou null. Aucune lecture de base.
  */
 export function cheminPublicCabinetQr(pathname: string): CheminPublicCabinetQr | null {
   const m = MOTIF_CHEMIN_CABINET_QR.exec(pathname)
   if (!m) return null
   if (m[2]) return { page: 'signalement', identifiant: m[1], jeton: m[2] }
   if (m[3] === 'invitation') return { page: 'invitation', identifiant: m[1] }
-  if (m[3] === 'desinscription') return { page: 'desinscription', identifiant: m[1] }
+  if (m[3] === 'desinscription' || m[3] === 'constat') return { page: m[3], identifiant: m[1] }
   return { page: 'confirmation-adresse', identifiant: m[1] }
 }
 
@@ -134,6 +138,8 @@ export const IDENTIFIANTS_RESERVES_QR: readonly string[] = [
   'connexion', 'login', 'logout', 'inscription', 'register', 'compte', 'account', 'dashboard', 'test', 'demo',
   // 2ᵉ segment de la désinscription des messages de diffusion (PR 3, lot 6).
   'desinscription',
+  // 2ᵉ segment de la page de la partie invitée d'un constat amiable dégât des eaux (constat Signal'Eau, 10/12/2026).
+  'constat',
   // Nom du produit (décision du 26/11/2026) : « vitfixsignal » est plus haut (segment de l'espace) ; son écriture avec
   // un tiret est gardée aussi. L'ancien segment de l'espace, redirigé par le middleware, reste réservé SANS LIMITE : un
   // cabinet qui le prendrait recevrait les anciens liens (lib/vitfixsignal/ancien-nom.ts, bloc A).
@@ -259,6 +265,17 @@ const sansBarreFinale = (origine: string): string => origine.replace(/\/+$/, '')
 /** Adresse publique du QR code d'une copropriété rattachée à un cabinet (barre finale : site en trailingSlash). */
 export function urlSignalementCabinetQr(identifiant: string, jeton: string, origine = 'https://vitfix.io'): string {
   return `${sansBarreFinale(origine)}/${identifiant}/signalement/${jeton}/`
+}
+
+/**
+ * Lien qui invite l'autre partie d'un constat amiable dégât des eaux (plan Signal'Eau du 09/12/2026 : e-mail au cabinet,
+ * lien transmis au voisin ; la page interne vient avec les écrans). Le jeton (64 hex) est APRÈS le « # », comme pour la
+ * confirmation d'adresse : jamais envoyé au serveur, au réseau de diffusion ni dans l'en-tête Referer ; la page le lit
+ * dans le fragment et l'envoie dans le corps de ses requêtes (vague de correction du lot 1, 10/12/2026). Origine
+ * obligatoire (origineLiensQr côté serveur).
+ */
+export function urlConstatCabinetQr(identifiant: string, jeton: string, origine: string): string {
+  return `${sansBarreFinale(origine)}/${identifiant}/constat/#${jeton}`
 }
 
 /**

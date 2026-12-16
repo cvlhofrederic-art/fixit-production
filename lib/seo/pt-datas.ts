@@ -178,6 +178,28 @@ export const DATA_CIDADE_AGUEDA_LOCALIDADES = '2026-12-07'
  */
 export const DATA_PONTE_DE_LIMA = '2026-12-07'
 
+/**
+ * Distrito de Viana do Castelo, à la demande du propriétaire du 15/12/2026 (fichier « Viana_do_Castelo_villages_lieux-dits » :
+ * les neuf autres concelhos du distrito, Ponte de Lima déjà fait) : tout le distrito entre dans la zone de l'équipe, et le
+ * concelho de Viana do Castelo, capitale du distrito, entre dans la grille (24e ville de CITIES). Pages datées de ce jour,
+ * et seulement elles :
+ * - les 21 pages métier x ville de Viana do Castelo et sa page ville (nouvelles) ;
+ * - les trois pages de district, dont le H1, le résumé, l'introduction, la pastille, « Onde trabalhamos » et `areaServed`
+ *   disent désormais quatre distritos (champ `dataModificacaoZona`) ; leur titre reste celui qui est indexé (« Porto, Braga e
+ *   Aveiro » : avec Viana do Castelo, il dépasserait 65 caractères) ;
+ * - les pages qui affichent leur résumé ou leur zone (champ `dataLigacoes`) : pages ville des distritos couverts, hubs des
+ *   metiersLigados, /pt/servicos/, /pt/mapa-do-site/ ;
+ * - les pages de la grille de Ponte de Lima et sa page ville : l'ancre de leurs liens vers les pages de district devient « no
+ *   distrito de Viana do Castelo » (clé de `dataLigacoesGrelha`), et Viana do Castelo s'ajoute à leurs villes voisines ;
+ * - les pages qui listent toutes les villes de la grille ou disent sa zone (21 hubs métier, /pt/cidade/, PAGINAS_ZONA_GRELHA
+ *   de lib/sitemap-pt-pages.ts).
+ * Les pages de la grille des autres villes ne changent pas (leur ancre nomme leur propre distrito). Aucune page par concelho,
+ * freguesia ou lieu-dit pour les huit autres concelhos : ils sont couverts par les pages de district ; une page concelho ne
+ * s'ouvre que sur chantier réel documenté (data/seo/local-proof.json). Jour de la mise en production : à reporter au jour réel
+ * de la fusion s'il glisse (un test lie `contentUpdatedAt` de la ville à cette date), consigné dans docs/seo/journal-pt.md.
+ */
+export const DATA_VIANA_DO_CASTELO = '2026-12-15'
+
 // Les articles de blog portent leur propre date (dateModified, sinon datePublished,
 // lib/data/seo-pages-data.ts) ; `blog` ne vaut que pour l'index /pt/blog/. `paginas` est la date
 // par défaut des pages statiques, surchargée par page dans lib/sitemap-pt-pages.ts.

@@ -8,6 +8,7 @@ import { TresorerieModule } from '@/components/administrateur-judiciaire/modules
 import { AnnulationReleveModal } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/AnnulationReleveModal'
 import { enFileEcrituresTresorerie } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/file-ecritures'
 import {
+  DATE_DEBUT_CONSERVATION_CSV,
   descriptionAnnulation,
   lignesRelevesImportes,
   phrasesConfirmation,
@@ -51,6 +52,8 @@ const CAMT_UN_RELEVE = CAMT.slice(0, CAMT.lastIndexOf('<Stmt>')) + CAMT.slice(CA
 const CAMT_MAI = CAMT_UN_RELEVE.replaceAll('2026-10-', '2026-05-').replaceAll('2026-09-30', '2026-04-30')
 const IBAN_FIXTURE = 'FR76 1234 5000 1000 0123 4567 849'
 const AUJOURDHUI_FR = AUJOURDHUI_ISO.split('-').reverse().join('/')
+/** Jour depuis lequel un CSV importé est gardé, en JJ/MM/AAAA (lu dans la constante de l'écran, jamais recopié). */
+const DEBUT_CONSERVATION_CSV_FR = DATE_DEBUT_CONSERVATION_CSV.split('-').reverse().join('/')
 
 const patienter = () =>
   act(async () => {
@@ -176,7 +179,8 @@ describe('liste des relevés importés, dans le panneau « Importer un relevé �
     expect(dansImport().getByRole('heading', { level: 4, name: 'Relevés importés (2)' })).toBeInTheDocument()
     expect(
       dansImport().getByText(
-        'Relevés CFONB 120 et camt.053 gardés pour cette copropriété, du dernier importé au premier. Un import CSV n’est pas gardé : il n’apparaît pas ici.',
+        'Relevés CFONB 120, camt.053 et CSV gardés pour cette copropriété, du dernier importé au premier. ' +
+          `Un CSV importé avant le ${DEBUT_CONSERVATION_CSV_FR} n’a pas été gardé : il n’apparaît pas ici.`,
       ),
     ).toBeInTheDocument()
     expect(tableau()).toHaveClass('tbl', 'vfx-fiches')

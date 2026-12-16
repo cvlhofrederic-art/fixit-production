@@ -17,6 +17,7 @@
 
 import { remplir } from '@/lib/coproprietaire/textes'
 import type { ClotureSignalementQr, RaisonEmailClotureQr, StatutSignalementQr } from '@/lib/vitfixsignal/types'
+import { retirerInvisiblesQr } from '@/lib/vitfixsignal/regles-saisie'
 
 export type { RaisonEmailClotureQr } from '@/lib/vitfixsignal/types'
 
@@ -79,9 +80,9 @@ export const bornerCommentaireClotureQr = (texte: string): string =>
 const SEPARATEURS_DE_LIGNE = /[\p{Zl}\p{Zp}]/gu
 // Tout caractère de contrôle sauf le retour à la ligne (tabulation comprise) : remplacé par une espace.
 const CONTROLES = /(?!\n)\p{Cc}/gu
-// Caractères de format et invisibles (largeur nulle, sens d'écriture forcé, demi-codets isolés) : retirés. Les
-// sélecteurs de variante U+FE0E et U+FE0F restent : ils ne servent qu'à l'affichage des émojis.
-const INVISIBLES = /[\p{Cf}\p{Cs}]|(?![︎️])\p{Default_Ignorable_Code_Point}/gu
+// Caractères de format et invisibles (largeur nulle, sens d'écriture forcé, demi-codets isolés) : retirés par la règle
+// commune de regles-saisie.ts. Les sélecteurs de variante U+FE0E et U+FE0F restent : ils ne servent qu'à l'affichage
+// des émojis.
 
 /**
  * Commentaire en texte simple : NFC, retours à la ligne ramenés à « \n », contrôles et invisibles écartés, blancs de
@@ -89,11 +90,11 @@ const INVISIBLES = /[\p{Cf}\p{Cs}]|(?![︎️])\p{Default_Ignorable_Code_Point}/
  * (« envoyé tel quel ») : la longueur est contrôlée après, et l'échappement HTML se fait dans le gabarit de l'e-mail.
  */
 export function nettoyerCommentaireClotureQr(saisie: string): string {
-  return saisie.normalize('NFC')
+  const sansControle = saisie.normalize('NFC')
     .replace(/\r\n?/g, '\n')
     .replace(SEPARATEURS_DE_LIGNE, '\n')
     .replace(CONTROLES, ' ')
-    .replace(INVISIBLES, '')
+  return retirerInvisiblesQr(sansControle)
     .split('\n').map((ligne) => ligne.replace(/ +/g, ' ').trimEnd()).join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim()

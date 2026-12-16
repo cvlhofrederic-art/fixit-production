@@ -250,7 +250,7 @@ describe('API cliente : dépôt', () => {
     const saisie = construireSaisieQr(complet, JETON, 'fr')
     const base = { id: 'b1c2d3e4-0000-4000-8000-000000000000', numero: 'B1C2D3E4', creeLe: '2026-11-04T14:05:00.000Z', emailEnvoye: true }
     expect(await envoyerSignalementQr(saisie, reponse({ ...base, confirmationEnvoyee: true })))
-      .toEqual({ ok: true, ...base, confirmationEnvoyee: true })
+      .toEqual({ ok: true, ...base, confirmationEnvoyee: true, preuveConstat: null })
     expect(await envoyerSignalementQr(saisie, reponse(base))).toMatchObject({ ok: true, confirmationEnvoyee: false })
   })
 })

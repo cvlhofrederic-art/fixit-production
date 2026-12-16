@@ -23,6 +23,10 @@ import {
 const SANS_SOLDE_OUVERTURE =
   'Solde d’ouverture absent ou illisible : le solde affiché ne reprend que les relevés importés. Saisir le solde d’ouverture ou vérifier qu’aucun relevé ne manque.'
 
+// Apostrophe courbe, comme dans « qu’aucun » (réponses du référent métier du 07/12/2026, #959 · c4 (2)).
+const VIRER_FONDS =
+  'Vérifier s’il reste le compte séparé du fonds de travaux ; sinon, virer son solde sur le nouveau compte séparé du fonds avant de clôturer.'
+
 const repris = (soldeCentimes: number | null, tenaitFondsTravaux = false) =>
   consigneClotureCompteRepris({ nature: 'repris_ancien_gestionnaire', soldeCentimes, tenaitFondsTravaux })
 
@@ -34,7 +38,7 @@ describe('Confirmation « Clôturer le compte » : consigne d’un compte repris
 
   it('compte qui tenait le fonds de travaux : vérifier d’abord s’il reste le compte séparé du fonds (#912 point 3)', () => {
     expect(repris(800_000, true)).toBe(
-      "Vérifier s'il reste le compte séparé du fonds de travaux ; sinon, virer son solde sur le nouveau compte séparé du fonds avant de clôturer.",
+      VIRER_FONDS,
     )
   })
 
@@ -98,7 +102,7 @@ describe('Confirmation « Clôturer le compte » : la consigne lit le solde conn
     })
     expect(confirmation(ouverture(-12_050)).consigne).toBe('Régulariser le découvert avant de clôturer.')
     expect(confirmation({ tenaitFondsTravaux: true, ...ouverture(800_000) }).consigne).toBe(
-      "Vérifier s'il reste le compte séparé du fonds de travaux ; sinon, virer son solde sur le nouveau compte séparé du fonds avant de clôturer.",
+      VIRER_FONDS,
     )
   })
 
@@ -128,5 +132,26 @@ describe('Confirmation « Clôturer le compte » : la consigne lit le solde conn
 
   it('compte repris clôturé, sans solde d’ouverture : aucune consigne', () => {
     expect(confirmation({ actif: false }, [ecriture(450, 'debit')])).toEqual({ solde: 45_000, consigne: null })
+  })
+})
+
+/**
+ * Réponses du référent métier du 07/12/2026, #959 · c4 (2), proposition validée : dans la confirmation, l’apostrophe de
+ * « s'il » était droite, celle de « qu’aucun » courbe ; tout est mis en courbe.
+ */
+describe('Confirmation « Clôturer le compte » : apostrophes courbes dans toutes les consignes (#959 · c4 (2))', () => {
+  it('aucune apostrophe droite, quel que soit le cas du compte', () => {
+    const consignes = [
+      repris(150_000),
+      repris(800_000, true),
+      repris(-12_050),
+      repris(-12_050, true),
+      confirmation({}, [ecriture(450, 'debit')]).consigne,
+      confirmation({ tenaitFondsTravaux: true, ...ouverture(800_000) }).consigne,
+    ]
+    for (const consigne of consignes) {
+      expect(consigne).not.toBeNull()
+      expect(consigne).not.toContain("'")
+    }
   })
 })

@@ -27,6 +27,7 @@ import {
   type ResultatListeCoproprietaires,
 } from '@/lib/administrateur-judiciaire/domain/import/liste-coproprietaires'
 import {
+  LIBELLE_DELAI_APUREMENT,
   PIECES_REPRISE,
   piecesRepriseRecues,
   REGLE_MOTEUR_PAR_DELAI_PIECE,
@@ -50,7 +51,7 @@ const libelleDelaiPiece = (delai: string): string =>
   delai === 'pratique'
     ? 'sans délai légal'
     : delai === 'apurement'
-      ? "deux mois après le délai d'un mois"
+      ? LIBELLE_DELAI_APUREMENT
       : `sous ${delai}`
 
 /**

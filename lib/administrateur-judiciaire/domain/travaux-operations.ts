@@ -7,7 +7,7 @@ import {
   type ObjetDecaissementFondsTravaux,
   type ResultatAffectation,
 } from '@/lib/administrateur-judiciaire/domain/fonds-travaux'
-import type { EmploiFondsEcheance } from '@/lib/administrateur-judiciaire/domain/avis-appel'
+import type { EmploiFondsEcheance, TrancheEmploiFonds } from '@/lib/administrateur-judiciaire/domain/avis-appel'
 import { annulerAvantAppel, type EcheanceAppelSuivie, type StatutEcheanceAppel } from '@/lib/administrateur-judiciaire/domain/echeancier-appels'
 import type { ConstatUrgence } from '@/lib/administrateur-judiciaire/domain/envoi-ordre-service'
 import { estAuCentieme, retenueAuTaux, TAUX_MAXIMAL_RETENUE_GARANTIE_PCT } from '@/lib/administrateur-judiciaire/domain/facture-ventilee'
@@ -228,6 +228,12 @@ import { STATUT_TRAVAUX, TYPE_TRAVAUX, type StatutTravaux, type TypeTravaux } fr
  * Point 17 du bilan 2 — plafond d'emploi du fonds par tranche (Gestéam, tranche 30 : « Montant € maximum d'emploi des
  * fonds travaux » de l'échéance) : la part du fonds répartie comme les appels (emploisFondsTravauxDesTranches), entrée
  * de l'avis d'appel (avis-appel.ts).
+ * Décision du 02/12/2026, #928 · 4 A (réponse du référent métier : « plafond de l'acte saisi sur l'opération de travaux ;
+ * total de la tranche contrôlé au même moment ») : le plafond d'emploi du fonds que fixe l'acte qui affecte le fonds se
+ * saisit sur l'opération, tranche par tranche (TrancheAppel.plafondEmploiFondsCentimes : à la création, ou ensuite par
+ * saisirPlafondEmploiFondsTranche) ; emploisFondsTravauxDesTranches le porte sur chaque échéance de la tranche, avec la
+ * tranche elle-même (ses échéances, une par clé, et sa part du fonds, toutes clés confondues), que l'avis compare au
+ * plafond. Enregistrement dans la table Travaux et écran de l'opération : à brancher, comme le reste de l'opération.
  *
  * 🔵 Déduit :
  * - « En cours » n'est pas un statut d'opération mais un regroupement de la recherche (la liste « En cours » montre
@@ -300,6 +306,13 @@ import { STATUT_TRAVAUX, TYPE_TRAVAUX, type StatutTravaux, type TypeTravaux } fr
 export interface TrancheAppel {
   date: string
   tauxPct: number
+  /**
+   * Décision du 02/12/2026, #928 · 4 A : plafond d'emploi du fonds de travaux fixé pour cette tranche, toutes clés
+   * confondues, par l'acte qui affecte le fonds (résolution, ordonnance du juge ou décision de l'administrateur
+   * provisoire), en centimes entiers ; absent ou null : l'acte n'en fixe pas, ou il n'est pas saisi (le réglage du
+   * cabinet sert alors, avec une alerte : avis-appel.ts).
+   */
+  plafondEmploiFondsCentimes?: number | null
 }
 
 /** Ligne de la grille des clés (Gestéam « Clé de répartition », une ou plusieurs clés). */
@@ -1346,10 +1359,18 @@ function verifierPartFondsSaisie(saisie: SaisieOperationTravaux): void {
   if (controle.cause === 'exclu') throw new Error(`Opération ${saisie.numero} : ${controle.motif}`)
 }
 
+/** Décision du 02/12/2026, #928 · 4 A : plafond de l'acte d'une tranche, absent, null, ou en centimes entiers positifs ou nuls. */
+function verifierPlafondEmploiFondsTranche(plafond: number | null | undefined, ou: string): void {
+  if (plafond === null || plafond === undefined) return
+  if (!Number.isInteger(plafond) || plafond < 0)
+    throw new Error(`${ou} : plafond d'emploi du fonds de travaux invalide (${plafond}), centimes entiers positifs ou nuls attendus.`)
+}
+
 function verifierTranches(tranches: TrancheAppel[]): void {
-  for (const t of tranches) {
+  for (const [i, t] of tranches.entries()) {
     if (!estDateIsoValide(t.date)) throw new Error(`Date de tranche invalide (${t.date}) : AAAA-MM-JJ attendu.`)
     if (!(t.tauxPct > 0)) throw new Error(`Taux de tranche invalide (${t.tauxPct}) : strictement positif attendu.`)
+    verifierPlafondEmploiFondsTranche(t.plafondEmploiFondsCentimes, `Tranche n° ${i + 1}`)
   }
   const total = tranches.reduce((s, t) => s + t.tauxPct, 0)
   if (total > 100 + 1e-9) throw new Error(`Tranches à ${total} % : 100 % au plus.`)
@@ -1939,9 +1960,41 @@ export function emploisFondsTravauxDesTranches(operation: OperationTravaux): Emp
   echeancesTravaux(operation)
   const affectation = affectationFondsDeLOperation(operation)
   if (!affectation) throw new Error(`Opération ${operation.numero} : ${MOTIF_AFFECTATION_ABSENTE}`)
-  return lignesAppelables(operation)
-    .filter((l) => l.plafondFondsCentimes > 0)
-    .map((l) => ({ echeanceId: l.id, plafondCentimes: l.plafondFondsCentimes, affectation }))
+  const lignes = lignesAppelables(operation).filter((l) => l.plafondFondsCentimes > 0)
+  // Décision du 02/12/2026, #928 · 4 A : chaque échéance porte sa tranche, toutes clés confondues, et le plafond de l'acte.
+  const tranche = (rang: number): TrancheEmploiFonds => {
+    const deLaTranche = lignes.filter((l) => l.rang === rang)
+    return {
+      id: idEcheanceTravaux(operation.numero, rang, null),
+      echeanceIds: deLaTranche.map((l) => l.id),
+      partFondsCentimes: deLaTranche.reduce((s, l) => s + l.plafondFondsCentimes, 0),
+    }
+  }
+  return lignes.map((l) => ({
+    echeanceId: l.id,
+    plafondCentimes: l.plafondFondsCentimes,
+    plafondResolutionCentimes: l.tranche.plafondEmploiFondsCentimes ?? null,
+    tranche: tranche(l.rang),
+    affectation,
+  }))
+}
+
+/**
+ * Décision du 02/12/2026, #928 · 4 A — saisit sur l'opération le plafond d'emploi du fonds de travaux que l'acte qui
+ * affecte le fonds (résolution, ordonnance du juge ou décision de l'administrateur provisoire) fixe pour une tranche
+ * (rang à partir de 1), toutes clés confondues ; null : l'acte n'en fixe pas (le réglage du cabinet sert alors, avec une
+ * alerte). L'avis compare ce plafond au total de la tranche (avis-appel.ts). Refuse une tranche inconnue et un plafond
+ * qui n'est pas en centimes entiers, positif ou nul. Renvoie une copie.
+ */
+export function saisirPlafondEmploiFondsTranche(operation: OperationTravaux, rang: number, plafondCentimes: number | null): OperationTravaux {
+  const { numero, tranches } = operation
+  if (!Number.isInteger(rang) || rang < 1 || rang > tranches.length)
+    throw new Error(`Opération ${numero} : tranche n° ${rang} inconnue (1 à ${tranches.length}).`)
+  verifierPlafondEmploiFondsTranche(plafondCentimes, `Opération ${numero}, tranche n° ${rang}`)
+  return {
+    ...operation,
+    tranches: tranches.map((t, i) => (i === rang - 1 ? { ...t, plafondEmploiFondsCentimes: plafondCentimes } : { ...t })),
+  }
 }
 
 const AUXILIAIRE_A_ZERO = '00000'

@@ -3,7 +3,7 @@
 // https://docs.sentry.io/platforms/javascript/guides/nextjs/
 
 import * as Sentry from "@sentry/nextjs";
-import { effacerJetonsUnClicSentryQr } from './lib/vitfixsignal/sentry-desinscription'
+import { effacerJetonsServeurSentryQr } from './lib/vitfixsignal/sentry-desinscription'
 
 Sentry.init({
   dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
@@ -14,12 +14,13 @@ Sentry.init({
   // Setting this option to true will print useful information to the console while you're setting up Sentry.
   debug: false,
 
-  // Vitfix Signal : le middleware voit l'adresse un clic de désinscription (List-Unsubscribe) ; son jeton est effacé
-  // de tout l'événement, erreur ou transaction (lib/vitfixsignal/sentry-desinscription.ts).
+  // Vitfix Signal : le middleware voit l'adresse un clic de désinscription (List-Unsubscribe) et celles des liens du
+  // constat (routes et page de l'invité) ; leurs jetons sont effacés de tout l'événement, erreur ou transaction
+  // (lib/vitfixsignal/sentry-desinscription.ts).
   beforeSend(event) {
-    return effacerJetonsUnClicSentryQr(event);
+    return effacerJetonsServeurSentryQr(event);
   },
   beforeSendTransaction(event) {
-    return effacerJetonsUnClicSentryQr(event);
+    return effacerJetonsServeurSentryQr(event);
   },
 });

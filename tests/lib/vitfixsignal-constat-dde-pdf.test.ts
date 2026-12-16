@@ -4,10 +4,9 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { PDFDocument, PDFName } from 'pdf-lib'
 import { lirePdf, type Texte } from '../helpers/lecture-pdf'
-import { CHAMPS_CONSTAT_DDE } from '@/lib/vitfixsignal/constat-dde/formulaire'
 import {
-  CASES_CONSTAT_DDE, NOM_FICHIER_CONSTAT_DDE, ZONES_CONSTAT_DDE, planConstatDde, positionChampConstatDde, remplirConstatDde,
-  texteEcrivableConstatDde,
+  CASES_CONSTAT_DDE, DECALAGE_B_CONSTAT_DDE, NOM_FICHIER_CONSTAT_DDE, ZONES_CONSTAT_DDE, ecrireOperationsConstatDde, texteEcrivableConstatDde,
+  type OperationConstatDde, type SignaturesConstatDde,
 } from '@/lib/vitfixsignal/constat-dde/pdf'
 
 // Décision du 07/12/2026 : le document est le modèle d'origine rempli (trois exemplaires), sans logo, sans page de
@@ -17,70 +16,43 @@ const MODELE = readFileSync(join(process.cwd(), 'public/modeles/constat-amiable-
 /** PNG 1 × 1 transparent (signature de test). */
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
 
-const VALEURS = {
-  adresse: 'Résidence Les Tilleuls, 12 rue Fictive, 75000 Paris', date: '2026-12-01', type: 'copro',
-  syndic: 'Cabinet Exemple, 1 place Fictive, 75000 Paris',
-  A_nom: 'Camille Exemple', A_mail: 'camille@exemple.test', A_qual: 'loc', A_proprio: 'Propriétaire Fictif', A_dom: 'oui', A_domdesc: 'Plafond taché',
-  B_nom: 'Voisin Fictif', B_qual: 'prop', B_occ: 'occ',
-  rech: 'oui', rechqui: 'Entreprise Fictive', nat: ['canal', 'autre'], canal1: 'privative', autretxt: 'Joint usé',
-  faita: 'Paris', le: '2026-12-07',
-}
+const texte = (cle: string, zone: string, valeur: string, dx = 0): OperationConstatDde => ({ genre: 'texte', cle, zone, texte: valeur, dx })
+const kase = (groupe: string, valeur: string, dx = 0): OperationConstatDde => ({ genre: 'case', groupe, valeur, dx })
+const B_TEXTE = DECALAGE_B_CONSTAT_DDE.texte
+const B_CASE = DECALAGE_B_CONSTAT_DDE.cases
+
+/** Plan écrit à la main (données fictives) : textes des deux parties, cases, dates. */
+const PLAN: OperationConstatDde[] = [
+  texte('adresse', 'adresse', 'Résidence Les Tilleuls, 12 rue Fictive, 75000 Paris'),
+  { genre: 'date-sinistre', jour: '01', mois: '12', annee: '2026' },
+  kase('type', 'copro'),
+  texte('syndic', 'syndic', 'Cabinet Exemple, 1 place Fictive, 75000 Paris'),
+  texte('A_nom', 'nom', 'Camille Exemple'), texte('A_proprio', 'proprio', 'Propriétaire Fictif'),
+  kase('qual', 'loc'), kase('dom', 'oui'),
+  texte('B_nom', 'nom', 'Voisin Fictif', B_TEXTE), kase('qual', 'prop', B_CASE), kase('occ', 'occ', B_CASE),
+  kase('nat', 'canal'), kase('nat', 'autre'), kase('canal1', 'privative'),
+  texte('faita', 'faita', 'Paris'),
+  { genre: 'date-signature', texte: '07/12/2026' },
+]
+const ecrire = (operations: readonly OperationConstatDde[], signatures: SignaturesConstatDde = {}) =>
+  ecrireOperationsConstatDde(operations, signatures, new Uint8Array(MODELE))
 
 const trouver = (page: Texte[], texte: string): Texte | undefined => page.find((m) => m.str.includes(texte))
 
 describe('constat dégât des eaux : positions sur le modèle', () => {
-  it('chaque champ de texte a sa zone, chaque option sa case', () => {
-    for (const champ of CHAMPS_CONSTAT_DDE) {
-      const { nom } = positionChampConstatDde(champ.cle)
-      if (champ.type === 'choix' || champ.type === 'cases') {
-        for (const option of champ.options) expect(CASES_CONSTAT_DDE[nom]?.[option.valeur], `${champ.cle}=${option.valeur}`).toBeDefined()
-      } else if (champ.cle !== 'date' && champ.cle !== 'le') {
-        expect(ZONES_CONSTAT_DDE[nom], champ.cle).toBeDefined()
-      }
+  it('chaque zone et chaque case du plan existe dans les tables, la partie B est décalée vers la droite', () => {
+    for (const o of PLAN) {
+      if (o.genre === 'texte') expect(ZONES_CONSTAT_DDE[o.zone], o.cle).toBeDefined()
+      if (o.genre === 'case') expect(CASES_CONSTAT_DDE[o.groupe]?.[o.valeur], `${o.groupe}=${o.valeur}`).toBeDefined()
     }
-  })
-
-  it('aucune zone ni case sans question (rien d’écrit hors des rubriques du formulaire)', () => {
-    const noms = new Set(CHAMPS_CONSTAT_DDE.map((c) => positionChampConstatDde(c.cle).nom))
-    for (const nom of [...Object.keys(ZONES_CONSTAT_DDE), ...Object.keys(CASES_CONSTAT_DDE)]) expect(noms.has(nom), nom).toBe(true)
-  })
-})
-
-describe('constat dégât des eaux : plan du document', () => {
-  it('aucune réponse : rien n’est écrit', () => {
-    expect(planConstatDde({})).toEqual([])
-  })
-
-  it('textes, cases, dates ; la partie B est décalée', () => {
-    const plan = planConstatDde(VALEURS)
-    expect(plan).toContainEqual({ genre: 'texte', cle: 'adresse', zone: 'adresse', texte: VALEURS.adresse, dx: 0 })
-    expect(plan).toContainEqual({ genre: 'date-sinistre', jour: '01', mois: '12', annee: '2026' })
-    expect(plan).toContainEqual({ genre: 'case', groupe: 'type', valeur: 'copro', dx: 0 })
-    expect(plan).toContainEqual({ genre: 'texte', cle: 'A_nom', zone: 'nom', texte: 'Camille Exemple', dx: 0 })
-    expect(plan).toContainEqual({ genre: 'texte', cle: 'B_nom', zone: 'nom', texte: 'Voisin Fictif', dx: 270.5 })
-    expect(plan).toContainEqual({ genre: 'case', groupe: 'qual', valeur: 'prop', dx: 270.6 })
-    expect(plan).toContainEqual({ genre: 'case', groupe: 'occ', valeur: 'occ', dx: 270.6 })
-    expect(plan).toContainEqual({ genre: 'case', groupe: 'nat', valeur: 'canal', dx: 0 })
-    expect(plan).toContainEqual({ genre: 'case', groupe: 'nat', valeur: 'autre', dx: 0 })
-    expect(plan).toContainEqual({ genre: 'date-signature', texte: '07/12/2026' })
-  })
-
-  it('une réponse dont la condition n’est plus remplie n’est pas écrite', () => {
-    const plan = planConstatDde({ ...VALEURS, A_qual: 'prop', A_dom: 'non', rech: 'non', nat: ['gel'], entr: 'non', entrnom: 'Entreprise Fictive' })
-    const zones = plan.flatMap((o) => (o.genre === 'texte' && o.dx === 0 ? [o.zone] : []))
-    for (const zone of ['proprio', 'domdesc', 'rechqui', 'autretxt', 'entrnom']) expect(zones).not.toContain(zone)
-    expect(plan.some((o) => o.genre === 'case' && o.groupe === 'canal1')).toBe(false)
-  })
-
-  it('sans réponse sur la cause : aucune case de la rubrique « cause » n’est cochée', () => {
-    const plan = planConstatDde({ adresse: 'Résidence Les Tilleuls', type: 'copro', syndic: 'Cabinet Exemple' })
-    expect(plan.filter((o) => o.genre === 'case')).toEqual([{ genre: 'case', groupe: 'type', valeur: 'copro', dx: 0 }])
+    expect(B_TEXTE).toBe(270.5)
+    expect(B_CASE).toBe(270.6)
   })
 })
 
 describe('constat dégât des eaux : document produit', () => {
   it('le modèle rempli garde ses trois exemplaires et porte les réponses sur chacun, aux positions du modèle', async () => {
-    const { octets, coupes } = await remplirConstatDde(MODELE, VALEURS, { A: PNG })
+    const { octets, coupes } = await ecrire(PLAN, { A: PNG })
     expect(coupes).toEqual([])
     const pages = await lirePdf(octets)
     const vierges = await lirePdf(new Uint8Array(MODELE))
@@ -106,12 +78,12 @@ describe('constat dégât des eaux : document produit', () => {
       return doc.context.enumerateIndirectObjects().filter(([, objet]) => String(objet).includes('/Subtype /Image')).length
     }
     const base = await nbImages(new Uint8Array(MODELE))
-    expect(await nbImages((await remplirConstatDde(MODELE, VALEURS)).octets)).toBe(base)
-    expect(await nbImages((await remplirConstatDde(MODELE, VALEURS, { A: PNG, B: null })).octets)).toBeGreaterThan(base)
+    expect(await nbImages((await ecrire(PLAN)).octets)).toBe(base)
+    expect(await nbImages((await ecrire(PLAN, { A: PNG, B: null })).octets)).toBeGreaterThan(base)
   })
 
   it('métadonnées neutres : ni jeton, ni numéro, ni cabinet, ni nom ; sujet et bloc XMP du modèle retirés', async () => {
-    const doc = await PDFDocument.load((await remplirConstatDde(MODELE, VALEURS)).octets, { updateMetadata: false })
+    const doc = await PDFDocument.load((await ecrire(PLAN)).octets, { updateMetadata: false })
     expect(doc.getTitle()).toBe('Constat amiable dégât des eaux')
     expect(doc.getAuthor() ?? '').toBe('')
     expect(doc.getSubject() ?? '').toBe('')
@@ -123,7 +95,9 @@ describe('constat dégât des eaux : document produit', () => {
   })
 
   it('texte trop long ou caractères inconnus de la police : le document est créé quand même', async () => {
-    const { octets } = await remplirConstatDde(MODELE, { adresse: `${'Résidence très longue '.repeat(30)} 😀 œuvre`, A_nom: 'Имя 名前 Exemple', syndic: 'x'.repeat(300) })
+    const { octets } = await ecrire([
+      texte('adresse', 'adresse', `${'Résidence très longue '.repeat(30)} 😀 œuvre`), texte('A_nom', 'nom', 'Имя 名前 Exemple'), texte('syndic', 'syndic', 'x'.repeat(300)),
+    ])
     const [page] = await lirePdf(octets)
     expect(trouver(page, 'Exemple')).toBeDefined()
     expect(trouver(page, 'Résidence très longue')).toBeDefined()
@@ -131,9 +105,10 @@ describe('constat dégât des eaux : document produit', () => {
 
   it('lettres que la police du modèle ne connaît pas : écrites sans leur signe, jamais retirées en silence', async () => {
     // Noms fictifs, avec des lettres turques, roumaines, polonaises, vietnamiennes, croates.
-    const { octets } = await remplirConstatDde(MODELE, {
-      A_nom: 'Şahin Yağız Işık', A_assureur: 'Țăranu Ștefan', B_nom: 'Łukasz Wałęsa', B_assureur: 'Nguyễn Đặng', faita: 'Đakovo',
-    })
+    const { octets } = await ecrire([
+      texte('A_nom', 'nom', 'Şahin Yağız Işık'), texte('A_assureur', 'assureur', 'Țăranu Ștefan'),
+      texte('B_nom', 'nom', 'Łukasz Wałęsa', B_TEXTE), texte('B_assureur', 'assureur', 'Nguyễn Đặng', B_TEXTE), texte('faita', 'faita', 'Đakovo'),
+    ])
     const [page] = await lirePdf(octets)
     const ecrit = page.map((m) => m.str).join(' | ')
     for (const attendu of ['Sahin Yagiz Isik', 'Taranu Stefan', 'Lukasz Walesa', 'Nguyen Dang', 'Dakovo']) expect(ecrit).toContain(attendu)
@@ -148,11 +123,13 @@ describe('constat dégât des eaux : document produit', () => {
 
   it('réponse trop longue pour sa case : le document est créé, et les champs coupés sont rendus', async () => {
     const long = 'Compagnie Fictive d’Assurances Mutuelles du Grand Ouest et du Centre'
-    const { octets, coupes } = await remplirConstatDde(MODELE, {
-      A_nom: 'Camille Exemple', A_assureur: long, A_agent: 'Cabinet de courtage fictif Exemple et Associés', B_contrat: 'CONTRAT-0000-1111-2222-3333-4444-5555', rech: 'oui', rechqui: 'x'.repeat(100),
+    const { octets, coupes } = await ecrire([
+      texte('A_nom', 'nom', 'Camille Exemple'), texte('A_assureur', 'assureur', long),
+      texte('A_agent', 'agent', 'Cabinet de courtage fictif Exemple et Associés'),
+      texte('B_contrat', 'contrat', 'CONTRAT-0000-1111-2222-3333-4444-5555', B_TEXTE), texte('rechqui', 'rechqui', 'x'.repeat(100)),
       // Zone de plusieurs lignes, texte court : rien n'est coupé.
-      adresse: '12 rue Fictive, 75000 Paris',
-    })
+      texte('adresse', 'adresse', '12 rue Fictive, 75000 Paris'),
+    ])
     expect(coupes).toEqual(['A_assureur', 'A_agent', 'B_contrat', 'rechqui'])
     const [page] = await lirePdf(octets)
     expect(trouver(page, 'Compagnie Fictive')).toBeDefined()
@@ -160,7 +137,30 @@ describe('constat dégât des eaux : document produit', () => {
   }, 60_000)
 
   it('modèle illisible ou signature illisible : un code, jamais la valeur saisie', async () => {
-    await expect(remplirConstatDde(new Uint8Array([1, 2, 3]), VALEURS)).rejects.toThrow(/^constat_non_cree$/)
-    await expect(remplirConstatDde(MODELE, VALEURS, { A: 'data:image/png;base64,AAAA' })).rejects.toThrow(/^constat_non_cree$/)
+    await expect(ecrireOperationsConstatDde(PLAN, {}, new Uint8Array([1, 2, 3]))).rejects.toThrow(/^constat_non_cree$/)
+    await expect(ecrire(PLAN, { A: 'data:image/png;base64,AAAA' })).rejects.toThrow(/^constat_non_cree$/)
   })
+})
+
+describe('constat dégât des eaux : écriture d’une liste d’opérations', () => {
+  it('le plan écrit sur les trois exemplaires, avec la signature : mêmes textes sur chacun, une coupe signalée par sa clé', async () => {
+    const plan = [...PLAN, texte('A_assureur', 'assureur', 'Compagnie Fictive d’Assurances Mutuelles du Grand Ouest et du Centre')]
+    const ecrit = await ecrire(plan, { A: PNG, B: PNG })
+    expect(ecrit.coupes).toEqual(['A_assureur'])
+    const pages = await lirePdf(ecrit.octets)
+    expect(pages).toHaveLength(3)
+    for (const page of pages) expect(trouver(page, 'Camille Exemple')).toBeDefined()
+  }, 60_000)
+
+  it('aucune opération : aucun texte ajouté au modèle', async () => {
+    const { octets, coupes } = await ecrireOperationsConstatDde([], {}, new Uint8Array(MODELE))
+    expect(coupes).toEqual([])
+    expect(await lirePdf(octets)).toEqual(await lirePdf(new Uint8Array(MODELE)))
+  }, 60_000)
+
+  it('date des signatures reçue telle quelle : réduite à ce que la police sait écrire, comme les autres textes', async () => {
+    const { octets } = await ecrireOperationsConstatDde([{ genre: 'date-signature', texte: 'Le 9 décembre 😀' }], {}, new Uint8Array(MODELE))
+    const [page] = await lirePdf(octets)
+    expect(trouver(page, 'Le 9 décembre')?.x).toBeCloseTo(56, 0)
+  }, 60_000)
 })

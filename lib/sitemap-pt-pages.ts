@@ -16,7 +16,7 @@
 // de build ; pas de changefreq ni de priority (ignorés par Google).
 
 import { type SitemapUrl } from './sitemap-helpers'
-import { DATAS_PT, DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_CORRECOES_FAQ, DATA_FASE_2, DATA_FASE_3, DATA_FASE_3_LOT_1, DATA_PAGINAS_AGUEDA, DATA_PONTE_DE_LIMA, DATA_PRECO_CAPOTO, DATA_PRECOS_PINTOR, DATA_ZONA_DISTRITOS } from './seo/pt-datas'
+import { DATAS_PT, DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_CORRECOES_FAQ, DATA_FASE_2, DATA_FASE_3, DATA_FASE_3_LOT_1, DATA_PAGINAS_AGUEDA, DATA_PONTE_DE_LIMA, DATA_PRECO_CAPOTO, DATA_PRECOS_PINTOR, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS } from './seo/pt-datas'
 import { METIERS_URGENCIA } from './seo/pt-meta'
 import { getAllPageCombos, BLOG_ARTICLES, CITIES, SERVICES, type CityData } from './data/seo-pages-data'
 import { SERVICOS_DISTRITO, cobreLocal, servicosDistritoLigados, servicosDistritoRelacionados, paginasConcelhoDistrito, dataModificacaoDistrito, dataLigacoesGrelha, dataLigacoesServicos, dataChantier } from './data/pt-servicos-distrito'
@@ -87,8 +87,10 @@ const PAGINAS_LIGACOES_DISTRITO = new Set<string>(['/pt/servicos/', '/pt/mapa-do
 
 /**
  * Pages statiques qui listent toutes les villes de la grille (un lien de plus à chaque ville ajoutée) ou disent la zone de la
- * grille dans leur titre, leur description ou leur texte (lib/seo/pt-meta.ts, `concelhosDaGrelha`) : jour de l'ajout de Ponte
- * de Lima (DATA_PONTE_DE_LIMA), si plus récent que leur date. Le hub /pt/cidade/ et les 21 hubs métier aussi (plus bas).
+ * grille dans leur titre, leur description ou leur texte (lib/seo/pt-meta.ts, `concelhosDaGrelha`) : jour du dernier ajout
+ * à la grille (Ponte de Lima le 07/12/2026, DATA_PONTE_DE_LIMA ; Viana do Castelo et son distrito le 15/12/2026,
+ * DATA_VIANA_DO_CASTELO), si plus récent que leur date (DATA_ZONA_GRELHA). Le hub /pt/cidade/ et les 21 hubs métier aussi
+ * (plus bas).
  */
 const PAGINAS_ZONA_GRELHA = new Set<string>([
   '/pt/', '/pt/servicos/', '/pt/perto-de-mim/', '/pt/urgencia/', '/pt/mapa-do-site/', '/pt/sobre/', '/pt/torne-se-parceiro/',
@@ -96,13 +98,22 @@ const PAGINAS_ZONA_GRELHA = new Set<string>([
 ])
 
 /** Villes ajoutées à la grille après sa création, avec le jour de leur ajout : leurs pages métier x ville et ville naissent ce jour-là. */
-const ABERTURA_CIDADE: Readonly<Record<string, string>> = { 'ponte-de-lima': DATA_PONTE_DE_LIMA }
+const ABERTURA_CIDADE: Readonly<Record<string, string>> = { 'ponte-de-lima': DATA_PONTE_DE_LIMA, 'viana-do-castelo': DATA_VIANA_DO_CASTELO }
+
+/**
+ * Villes dont toutes les pages (métier x ville et ville) ont changé après leur ajout, avec le jour du changement : Ponte de
+ * Lima, dont la section « villes voisines » lie Viana do Castelo depuis son ajout à la grille (DATA_VIANA_DO_CASTELO).
+ */
+const VIZINHAS_ALTERADAS: Readonly<Record<string, string>> = { 'ponte-de-lima': DATA_VIANA_DO_CASTELO }
 
 /** Concelhos qui ont des pages de service propres (Águeda) : leurs pages métier x ville et leur page ville ont changé avec elles. */
 const CIDADES_PAGINAS_CONCELHO = new Set(SERVICOS_CONCELHO.map(s => s.cidade))
 
 /** La plus récente de ces dates (AAAA-MM-JJ), les vides ignorées. */
 const maisRecente = (datas: string[]): string => [...datas].filter(Boolean).sort((a, b) => a.localeCompare(b)).at(-1) ?? ''
+
+/** Jour du dernier ajout de villes à la grille (voir PAGINAS_ZONA_GRELHA). */
+const DATA_ZONA_GRELHA = maisRecente([DATA_PONTE_DE_LIMA, DATA_VIANA_DO_CASTELO])
 
 /** Date d'une page métier x ville hors Águeda et hors liens de district : FAQ poda-arvores corrigée, sinon lot 1 ou groupe. */
 function dataMetier(metier: string, dataGrupo: string): string {
@@ -117,10 +128,13 @@ const HUBS_FAQ_CORRIGIDA = new Set(['poda-arvores', 'faz-tudo'])
  * corrigée, sinon lot 1 ou date du groupe.
  */
 function dataHub(metier: string): string {
-  return maisRecente([dataHubAntes(metier), DATA_PONTE_DE_LIMA])
+  return maisRecente([dataHubAntes(metier), DATA_ZONA_GRELHA])
 }
 
-/** Date d'un hub métier avant l'ajout de Ponte de Lima, qui leur a donné un lien de plus à tous (DATA_PONTE_DE_LIMA). */
+/**
+ * Date d'un hub métier hors ajouts de villes à la grille, qui leur ont donné un lien de plus à tous (Ponte de Lima, puis
+ * Viana do Castelo : DATA_ZONA_GRELHA).
+ */
 function dataHubAntes(metier: string): string {
   const ligados = servicosDistritoLigados(metier)
   if (ligados.length) return dataLigacoesServicos(ligados)
@@ -195,14 +209,15 @@ export function dataLigacoesGrelhaConcelho(cidade: string, servicos: string[]): 
  * Date d'une page métier x ville : la date des liens quand la page lie une page de district (métier lié, distrito couvert par
  * la page) ; à Águeda, la plus récente de cette date et de celle des pages de service du concelho ; sinon correction
  * poda-arvores, lot 1 ou groupe. Les liens de district propres à la page (poda-arvores-agueda, 28/10/2026) l'emportent
- * s'ils sont plus récents. Une ville ajoutée à la grille (ABERTURA_CIDADE, Ponte de Lima) : au plus tôt le jour de son ajout.
+ * s'ils sont plus récents. Une ville ajoutée à la grille (ABERTURA_CIDADE, Ponte de Lima, Viana do Castelo) : au plus tôt le
+ * jour de son ajout ; une ville de VIZINHAS_ALTERADAS, au plus tôt le jour où ses villes voisines ont changé.
  */
 function dataPaginaServico(metier: string, city: CityData): string {
   const ligados = servicosDistritoLigados(metier, city)
   const ligacoes = ligados.length ? dataLigacoesGrelhaConcelho(city.slug, ligados.map((s) => s.slug)) : ''
   const proprias = dataLigacoesDistritoProprias(metier, city)
   if (CIDADES_PAGINAS_CONCELHO.has(city.slug)) return maisRecente([DATA_PAGINAS_AGUEDA, ligacoes, proprias])
-  return maisRecente([ligacoes || dataMetier(metier, DATAS_PT.servicos), proprias, ABERTURA_CIDADE[city.slug] ?? ''])
+  return maisRecente([ligacoes || dataMetier(metier, DATAS_PT.servicos), proprias, ABERTURA_CIDADE[city.slug] ?? '', VIZINHAS_ALTERADAS[city.slug] ?? ''])
 }
 
 /**
@@ -219,14 +234,14 @@ function dataLigacoesDistritoProprias(metier: string, city: CityData): string {
 /**
  * Date d'une page statique : /pt/mapa-do-site/ lie les pages de district et celles d'Águeda (la plus récente des dates),
  * /pt/servicos/ les pages de district (date des liens de la plus récente) ; une page de PAGINAS_DATA_PROPRIA, sa date ;
- * sinon la phase qui l'a réécrite. Une page de PAGINAS_ZONA_GRELHA : au plus tôt le jour de l'ajout de Ponte de Lima.
+ * sinon la phase qui l'a réécrite. Une page de PAGINAS_ZONA_GRELHA : au plus tôt le jour du dernier ajout à la grille.
  */
 function dataPaginaEstatica(path: string): string {
   const data = dataPaginaEstaticaAntes(path)
-  return PAGINAS_ZONA_GRELHA.has(path) ? maisRecente([data, DATA_PONTE_DE_LIMA]) : data
+  return PAGINAS_ZONA_GRELHA.has(path) ? maisRecente([data, DATA_ZONA_GRELHA]) : data
 }
 
-/** Date d'une page statique hors ajout de Ponte de Lima (voir dataPaginaEstatica). */
+/** Date d'une page statique hors ajouts de villes à la grille (voir dataPaginaEstatica). */
 function dataPaginaEstaticaAntes(path: string): string {
   const propria = PAGINAS_DATA_PROPRIA[path]
   if (propria) return propria
@@ -262,20 +277,21 @@ export function sitemapsPt(baseUrl: string): Record<GroupeSitemapPt, SitemapUrl[
     return url(caminho, comFotosEquipa(caminho, comPrecoCapoto(service.slug, dataHub(service.slug))))
   })
 
-  // Les pages ville couvertes par des services de district (leur distrito, ou la ville elle-même : Ponte de Lima) les lient
+  // Les pages ville couvertes par des services de district (leur distrito, ou la ville elle-même hors des distritos) les lient
   // (carte « Serviços disponíveis ») : date des liens ; la page ville d'un concelho qui a des pages de service propres (Águeda :
   // freguesias corrigées, section qui les lie) prend la plus récente de cette date et de celle de ses pages (Águeda : aussi sa
   // réécriture avec la base géographique, DATA_CIDADE_AGUEDA_LOCALIDADES) ; celle d'une ville ajoutée à la grille
-  // (ABERTURA_CIDADE), au plus tôt le jour de son ajout. Le hub /pt/cidade/ liste toutes les villes.
+  // (ABERTURA_CIDADE) ou dont les villes voisines ont changé (VIZINHAS_ALTERADAS), au plus tôt ce jour-là. Le hub /pt/cidade/
+  // liste toutes les villes.
   const dataCidade = (city: CityData): string => {
     const cobertos = SERVICOS_DISTRITO.filter((s) => cobreLocal(s, city)).map((s) => s.slug)
     const ligacoes = cobertos.length ? dataLigacoesConcelho(city.slug, cobertos) : ''
-    const abertura = ABERTURA_CIDADE[city.slug] ?? ''
+    const abertura = maisRecente([ABERTURA_CIDADE[city.slug] ?? '', VIZINHAS_ALTERADAS[city.slug] ?? ''])
     if (city.slug === 'agueda') return maisRecente([DATA_PAGINAS_AGUEDA, DATA_CIDADE_AGUEDA_LOCALIDADES, ligacoes, abertura])
     if (CIDADES_PAGINAS_CONCELHO.has(city.slug)) return maisRecente([DATA_PAGINAS_AGUEDA, ligacoes, abertura])
     return maisRecente([ligacoes || DATAS_PT.cidades, abertura])
   }
-  const cidades = [url('/pt/cidade/', maisRecente([DATAS_PT.cidades, DATA_PONTE_DE_LIMA])), ...CITIES.map(city => url(`/pt/cidade/${city.slug}/`, dataCidade(city)))]
+  const cidades = [url('/pt/cidade/', maisRecente([DATAS_PT.cidades, DATA_ZONA_GRELHA])), ...CITIES.map(city => url(`/pt/cidade/${city.slug}/`, dataCidade(city)))]
 
   // Articles : date propre à chaque article (dateModified, sinon datePublished) ; l'index /pt/blog/ porte
   // la date de la phase 1 (title et description changés). Jamais une date unique pour tout le blog.
