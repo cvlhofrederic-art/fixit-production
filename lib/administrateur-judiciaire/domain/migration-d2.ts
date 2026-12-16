@@ -56,7 +56,8 @@ export interface RepriseSoldeCompte {
   releveLe: string
   /**
    * Décision du 24/11/2026 (#825, question 1) — dette écrite pour le solde dû relevé (reprise-soldes.ts), servie en premier
-   * par l'imputation, sans écriture au journal comptable. Absente : rien de dû, ou pas encore écrite.
+   * par l'imputation ; sans écriture au journal comptable (à valider : reprise-soldes.ts). Absente : rien de dû, ou pas
+   * encore écrite.
    */
   dette?: DetteReprise
 }

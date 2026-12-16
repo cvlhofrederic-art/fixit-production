@@ -25,7 +25,10 @@ import { detteAEcrire } from '@/lib/administrateur-judiciaire/domain/reprise-sol
  * (deux onglets) se suivent : le second voit les lignes du premier et ne crée rien. Une erreur d'écriture annule tout.
  * L'ancienne table `coproprietaires` n'est ni vidée, ni modifiée, ni marquée.
  * Décision du 24/11/2026 (#825, question 1 ; domain/reprise-soldes.ts) : le compte d'une fiche au solde dû est créé avec
- * la dette de ce solde, écrite le jour de la migration (même entrée de journal que le compte, aucune écriture comptable).
+ * la dette de ce solde, écrite le jour de la migration (même entrée de journal que le compte). À valider (choix faits en
+ * codant, domain/reprise-soldes.ts, questions 4, 8 et 9) : aucune écriture comptable ; écriture le jour de la migration,
+ * alors que l'ancienne trésorerie impute encore les paiements sur la fiche seulement (la dette ne suit pas) ; le message
+ * et l'aperçu du bouton ne le disent pas.
  *
  * Appelée par le bouton « Reprendre les fiches de toutes les copropriétés » de l'écran « Appels de fonds » (décision du
  * 22/11/2026 : garder le bouton). planDeReprise donne, sans rien écrire, ce que la reprise ferait des fiches d'un

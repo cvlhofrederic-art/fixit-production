@@ -472,7 +472,9 @@ export interface SoldeCompte {
  * solde ne leur est donné, leur crédit « à imputer » seul serait faux.
  * Le solde compte la dette reprise écrite (décision du 24/11/2026, #825, question 1 ; reprise-soldes.ts), à part de
  * l'appelé. À valider (référent métier) : il compte tous les postes appelés, échus ou non, et ne compte ni un solde repris
- * dont la dette n'est pas écrite, ni un solde repris créditeur (migration-d2.RepriseSoldeCompte).
+ * dont la dette n'est pas écrite, ni un solde repris créditeur (migration-d2.RepriseSoldeCompte) ; ces comptes, et ceux
+ * qui ont un appel couvert par le relevé de la fiche, sont nommés par reprise-soldes.listerReprisesAVerifier, et
+ * db/encaissements.lireSoldesAnterieurs ne leur donne pas de solde antérieur.
  */
 export function soldesDesComptes(
   postes: PosteDette[],

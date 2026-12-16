@@ -40,7 +40,10 @@ import { TYPE_APPEL_LIE_AU_MOUVEMENT, type TypeAppelLieAuMouvement } from '@/lib
  * retourné) est défaite, les postes payés redevenant dus à leur exigibilité d'origine (desimputerEncaissement ;
  * l'écriture contraire : encaissements-pieces.annulerEncaissement).
  * Décision du 24/11/2026 (#825, question 1) : la dette reprise du solde dû de l'ancienne fiche (`repriseDeSolde`,
- * reprise-soldes.ts) est servie en premier, après les postes désignés, avant les dettes échues.
+ * reprise-soldes.ts) est servie en premier, avant les dettes échues. À VALIDER par le référent métier (choix fait en
+ * codant, question 5 de la PR « reprise des soldes ») : les postes que le débiteur désigne passent avant elle (C. civ.
+ * art. 1342-10, al. 1) ; et (question 7) elle passe aussi avant un appel exigible avant le relevé de la fiche, ce que la
+ * base refuse d'encaisser (db/encaissements.ts).
  */
 
 export interface PosteDette {
@@ -84,7 +87,7 @@ export interface PosteDette {
   planCompte?: string
   /**
    * Décision du 24/11/2026 (#825, question 1) : dette reprise du solde dû de l'ancienne fiche (reprise-soldes.ts), servie
-   * en premier, quelle que soit son exigibilité, après les postes que le débiteur désigne.
+   * en premier, quelle que soit son exigibilité ; après les postes que le débiteur désigne (à valider : reprise-soldes.ts).
    */
   repriseDeSolde?: true
 }

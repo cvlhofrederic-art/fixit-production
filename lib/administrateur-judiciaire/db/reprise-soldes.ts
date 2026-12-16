@@ -12,8 +12,8 @@ import { detteAEcrire } from '@/lib/administrateur-judiciaire/domain/reprise-sol
  * la reprise des soldes la reçoivent ici ; aucun écran ne l'appelle encore (déclencheur : question posée au référent
  * métier). Une seule transaction : un refus (syndicat inconnu, jour invalide ou antérieur au relevé d'un compte) n'écrit
  * rien. Chaque dette écrite est une mise à jour du compte, tracée au journal d'activité (avant, après, auteur). Relancée :
- * rien de plus, une dette écrite ne se réécrit pas. Aucune écriture au journal des traitements. Rend les comptes dont la
- * dette vient d'être écrite, dans l'ordre des séries.
+ * rien de plus, une dette écrite ne se réécrit pas. Aucune écriture au journal des traitements (à valider : question 4,
+ * domain/reprise-soldes.ts). Rend les comptes dont la dette vient d'être écrite, dans l'ordre des séries.
  */
 export function ecrireDettesReprises(coproprieteId: string, { aujourdhui, actor = null }: OptionsEcriture & { aujourdhui: string }): Promise<string[]> {
   return ajDb.transaction('rw', [ajDb.coproprietes, ajDb.comptesCoproprietaires, ajDb.activityLog], async () => {
