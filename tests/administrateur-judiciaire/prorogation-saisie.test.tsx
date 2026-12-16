@@ -17,6 +17,7 @@ import {
   optionsEtatNotificationOrdonnance,
 } from '@/lib/administrateur-judiciaire/domain/saisie-mandat'
 import { DATE_DEMO_ISO } from '@/lib/administrateur-judiciaire/mode'
+import { enTeteDuModule } from './en-tete-module'
 
 /**
  * Décision du 02/12/2026 (#927 · 5, réponse A du référent métier), partie « saisie » : là où le mandat se modifie déjà
@@ -280,5 +281,20 @@ describe('Ordonnances & missions : « Demander la prorogation » (tous les manda
     await recharger()
     await monterEcranMissions(<OrdonnancesMissionsModule />)
     expect(boutonsMission('26/00892')).toEqual(['Ouvrir le dossier'])
+  })
+})
+
+// Relecture indépendante : l'en-tête de saisie-mandat disait encore qu'une demande datée masque le bouton, retiré de
+// l'écran par les réponses du référent métier du 14/12/2026 (#986 · d1 A).
+describe('En-tête de saisie-mandat : « Demander la prorogation » retiré de l’écran (#986 · d1 A)', () => {
+  it('la règle du 02/12/2026 est au passé, et le retrait du bouton, avec ou sans demande datée, est dit', () => {
+    const { texte } = enTeteDuModule('saisie-mandat')
+    expect(texte).not.toMatch(/masque le bouton « Demander la prorogation »/)
+    expect(texte).toMatch(
+      /masquait le bouton « Demander la prorogation » de l'écran Ordonnances & missions, pour tous les mandats/,
+    )
+    expect(texte).toMatch(
+      /Réponses du référent métier du 14\/12\/2026 \(#986 · d1 A\) : le bouton est retiré de l'écran, avec ou sans demande datée\./,
+    )
   })
 })
