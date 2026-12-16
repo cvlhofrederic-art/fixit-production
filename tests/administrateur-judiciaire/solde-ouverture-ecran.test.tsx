@@ -429,7 +429,7 @@ describe('Solde d’ouverture : solde du compte et avertissements', () => {
   it('compte repris sans solde d’ouverture : solde inconnu signalé ; avec solde d’ouverture : solde affiché, rappel « à solder » lancé', async () => {
     const repris = await ajouter({ nature: 'repris_ancien_gestionnaire', libelle: 'Ancien compte', iban: IBAN_B })
     await rendre()
-    expect(titresAlertes()).toContain("Compte repris de l'ancien syndic ou administrateur : solde inconnu ici.")
+    expect(titresAlertes()).toContain('Compte repris de l’ancien syndic ou administrateur : solde inconnu ici.')
     expect(panneauComptes().textContent).toContain(
       'Le rappel « solder puis clôturer » n’est pas lancé : sans solde d’ouverture saisi, le solde affiché ne reprend pas le solde du compte avant le premier relevé importé.',
     )
@@ -441,7 +441,7 @@ describe('Solde d’ouverture : solde du compte et avertissements', () => {
     )
     await rendre()
     expect(lignesComptes()[0].textContent).toContain(euros(500))
-    expect(titresAlertes()).not.toContain("Compte repris de l'ancien syndic ou administrateur : solde inconnu ici.")
+    expect(titresAlertes()).not.toContain('Compte repris de l’ancien syndic ou administrateur : solde inconnu ici.')
     // Contrôle « compte repris à solder » réactivé (décision du 28/11/2026, point 6 ; rappel-compte-repris-ecran.test.tsx).
     // Apostrophe courbe dans tout le rappel (réponses du référent métier du 07/12/2026, #959 · c4 (2)).
     expect(titresAlertes()).toContain(
@@ -459,8 +459,8 @@ describe('Solde d’ouverture : solde du compte et avertissements', () => {
     expect(titresAlertes()).toContain(
       'Ancien compte : compte repris de l’ancien syndic ou administrateur non soldé (500,00\u00a0€). Virer le solde sur le compte du mandat puis le clôturer.',
     )
-    expect(titresAlertes()).not.toContain("Compte repris de l'ancien syndic ou administrateur : rappel « solder puis clôturer » non lancé.")
-    expect(titresAlertes()).not.toContain("Compte repris de l'ancien syndic ou administrateur : solde inconnu ici.")
+    expect(titresAlertes()).not.toContain('Compte repris de l’ancien syndic ou administrateur : rappel « solder puis clôturer » non lancé.')
+    expect(titresAlertes()).not.toContain('Compte repris de l’ancien syndic ou administrateur : solde inconnu ici.')
   })
 
   it('compte repris clôturé au solde d’ouverture saisi, ou aucun compte repris : aucun bandeau du rappel', async () => {
