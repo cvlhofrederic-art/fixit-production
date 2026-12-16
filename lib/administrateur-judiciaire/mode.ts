@@ -1,9 +1,10 @@
 /**
  * Mode de fonctionnement de la succursale : démonstration (date figée, jeu de données de démo)
- * ou données réelles (date du jour, base locale vide au départ).
+ * ou données réelles (date du jour, base locale vide au départ). Chaque mode a sa propre base locale, par compte
+ * (db/base-active.ts, décision du 16/12/2026) : changer de mode n'efface rien.
  *
  * Les constantes sont évaluées au chargement du module, comme dans la maquette : l'application
- * n'est chargée que dans le navigateur (next/dynamic ssr:false) et un changement de mode
+ * n'est chargée que dans le navigateur (ChargeurApplication) et un changement de mode
  * recharge toujours la page, donc ces valeurs restent fixes pendant toute la session.
  */
 export type Mode = 'demo' | 'reel'

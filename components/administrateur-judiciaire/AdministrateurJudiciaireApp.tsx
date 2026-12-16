@@ -10,11 +10,15 @@ import {
   mettreAJourMandatsDemo,
   mettreAJourProrogationDemo,
 } from '@/lib/administrateur-judiciaire/db/seed-demo'
+import { demanderStockagePersistant } from '@/lib/administrateur-judiciaire/db/stockage-persistant'
+import { lireModeStocke } from '@/lib/administrateur-judiciaire/mode'
 
 /**
  * Racine de la succursale Administrateur Judiciaire (chargée côté client uniquement par ChargeurApplication).
  * Comme la maquette : la base locale est initialisée (démonstration si nécessaire), puis l'application est rendue,
  * même si l'initialisation échoue (simple avertissement en console).
+ * En mode données réelles, le stockage persistant est d'abord demandé au navigateur (décision du 16/12/2026 du
+ * responsable du projet) ; son état se lit dans l'écran « Sauvegarde ».
  */
 
 /** Démarrage mémorisé au niveau du module : un seul lancement, même avec le double effet du StrictMode. */
@@ -23,7 +27,8 @@ let demarrage: Promise<void> | null = null
 /** Initialise la base locale une seule fois ; la promesse est toujours tenue (l'échec est seulement signalé). */
 export function demarrerApplication(): Promise<void> {
   if (!demarrage)
-    demarrage = initialiserBaseDemo()
+    demarrage = demanderStockagePersistant(lireModeStocke())
+      .then(() => initialiserBaseDemo())
       .then(ajouterCompteBancaireDemo)
       .then(mettreAJourMandatsDemo)
       .then(mettreAJourProrogationDemo)
