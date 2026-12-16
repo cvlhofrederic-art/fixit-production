@@ -119,7 +119,7 @@ describe('#927 · 2 A — nombre total de copropriétaires et présents, représ
     expect(resultat()).toBe('À vérifier')
   })
 
-  it('aucun copropriétaire enregistré (« ? ») et total vide : pas de « Adoptée » sur une base nulle', async () => {
+  it('aucune fiche enregistrée et total vide : pas de « Adoptée » sur une base nulle', async () => {
     await rendre(<CalculateurMajorite voixTotales={10000} membresTotaux={0} />)
     choisir('art26')
     saisir('Voix pour', '7000')
@@ -369,13 +369,14 @@ describe('#987 · d3 A — copropriétaires pour : nombre entier exigé, même s
     expect(resultat()).toBe('À vérifier')
   })
 
-  it('0,3 avec un total : ce message seul (pas celui des nombres incohérents), pas de résultat', async () => {
+  it('0,3 avec un total plus petit que les fiches : ce message seul (ni celui des nombres incohérents, ni la ligne orange), pas de résultat', async () => {
     await rendre(<CalculateurMajorite voixTotales={10000} membresTotaux={10} />)
     choisir('art26')
     saisir('Voix pour', '7000')
     saisir('Voix contre', '1000')
     saisir(POUR, '0.3')
-    saisir(TOTAL, '10')
+    // Total de 5 pour 10 fiches : pris en compte, il afficherait la ligne orange ; laissé de côté, elle n'apparaît pas.
+    saisir(TOTAL, '5')
     expect(messagePourNonEntier()?.textContent).toBe(MESSAGE_POUR_NON_ENTIER)
     expect(screen.queryByText(/^Nombres de copropriétaires incohérents/)).toBeNull()
     expect(screen.queryByText(/^Total saisi/)).toBeNull()
