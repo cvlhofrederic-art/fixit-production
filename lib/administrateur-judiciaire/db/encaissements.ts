@@ -1561,3 +1561,57 @@ export function annulerPieceEncaissementsPourErreur(
     return { piece, annulation, correction, encaissements: annules, postes, ...ecrites }
   })
 }
+
+// ─── Aperçu sans écriture (#825, question 12 ; #829, question 1) ─────────────────────────────────────────────────
+
+/** Porte le résultat d'une écriture menée jusqu'au bout : la lever annule sa transaction. Jamais rendue à l'appelant. */
+class ResultatDeLApercu extends Error {
+  constructor(readonly resultat: unknown) {
+    super("Aperçu d'une écriture : sa transaction est annulée, rien n'est enregistré.")
+    this.name = 'ResultatDeLApercu'
+  }
+}
+
+/**
+ * Lance l'écriture dans une transaction qui l'englobe, puis annule celle-ci : rien n'est enregistré (pièces, numéros de
+ * la séquence, encaissements, journal d'activité). L'aperçu passe donc par le même code que l'écriture : mêmes contrôles,
+ * mêmes refus mot pour mot (ceux de l'enregistrement de la pièce compris, mandat d'un autre syndicat par exemple), même
+ * résultat. Pourquoi pas une préparation extraite des trois circuits : une partie des refus n'est levée qu'à
+ * l'enregistrement (db/traitements.ts : mandat, pièce du domaine, pièce entière contre-passée), les postes rendus après
+ * une annulation se relisent sur les pièces écrites, et la mention cite le numéro d'une pièce qui n'existe qu'une fois
+ * enregistrée ; une préparation à part pourrait s'écarter de l'écriture sans que rien ne le voie.
+ */
+async function sansRienEcrire<T>(ecrire: () => Promise<T>): Promise<T> {
+  const fin: unknown = await ajDb
+    .transaction('rw', tablesEcrites(), async () => {
+      throw new ResultatDeLApercu(await ecrire())
+    })
+    .catch((erreur: unknown) => erreur)
+  if (fin instanceof ResultatDeLApercu) return fin.resultat as T
+  throw fin
+}
+
+/*
+ * Aperçus des trois circuits, sans écriture : ce que l'écriture rendrait avec les mêmes entrées, ou son refus, mot pour
+ * mot. Ils servent à montrer, avant de valider, l'imputation proposée (décision du 24/11/2026, #825, question 12 : poste
+ * désigné déjà soldé, à afficher avant validation) et l'avant et l'après d'une réimputation (décision du 30/11/2026, #829,
+ * question 1 : la réimputation d'un paiement en retard reste « sur demande » tant qu'aucun écran ne les montre ; elle
+ * le reste ici, rien ne change à son déclenchement). Les numéros de pièce rendus sont ceux que l'écriture prendrait si
+ * rien d'autre ne s'écrit entre-temps ; les identifiants tirés au hasard (pièces, encaissements sans identifiant donné)
+ * changent à l'écriture, comme l'horodatage.
+ */
+
+/** Aperçu de ecrireEncaissements (saisie d'encaissements, réimputation demandée comprise). */
+export function apercuEncaissements(coproprieteId: string, saisies: readonly SaisieEncaissement[], options: OptionsEncaissements): Promise<ResultatEncaissements> {
+  return sansRienEcrire(() => ecrireEncaissements(coproprieteId, saisies, options))
+}
+
+/** Aperçu de annulerEncaissementEcrit (rejet de la banque, réimputation d'office des suivants comprise). */
+export function apercuRejetDeLaBanque(coproprieteId: string, encaissementId: string, saisie: SaisieAnnulationEncaissementEcrit): Promise<ResultatAnnulationEncaissement> {
+  return sansRienEcrire(() => annulerEncaissementEcrit(coproprieteId, encaissementId, saisie))
+}
+
+/** Aperçu de annulerPieceEncaissementsPourErreur (annulation pour erreur de saisie, réimputation des postérieurs comprise). */
+export function apercuAnnulationPourErreur(coproprieteId: string, pieceId: string, saisie: SaisieAnnulationPourErreur): Promise<ResultatAnnulationPourErreur> {
+  return sansRienEcrire(() => annulerPieceEncaissementsPourErreur(coproprieteId, pieceId, saisie))
+}

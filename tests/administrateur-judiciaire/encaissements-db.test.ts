@@ -6,6 +6,9 @@ import { changerSuiviEcheances } from '@/lib/administrateur-judiciaire/db/echean
 import {
   annulerEncaissementEcrit,
   annulerPieceEncaissementsPourErreur,
+  apercuAnnulationPourErreur,
+  apercuEncaissements,
+  apercuRejetDeLaBanque,
   ecrireEncaissements,
   lireEtatDesComptes,
   lireSoldesAnterieurs,
@@ -16,6 +19,7 @@ import {
   type SaisieAnnulationEncaissementEcrit,
   type SaisieEncaissement,
 } from '@/lib/administrateur-judiciaire/db/encaissements'
+import * as ids from '@/lib/administrateur-judiciaire/db/ids'
 import { repoComptesCoproprietaires, repoIdentites, repoPositions } from '@/lib/administrateur-judiciaire/db/repositories'
 import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { ajDb, type Banque, type ChampsSuivi, type Copropriete, type Lot, type Mandat } from '@/lib/administrateur-judiciaire/db/schema'
@@ -1787,18 +1791,19 @@ describe('Décision du 24/11/2026 (question 6, option 4) — annulation d’une 
   })
 })
 
+/**
+ * Le compte 1 porte aussi le lot 4 (50 millièmes, pris au lot 3) : deux postes par appel, de même exigibilité, servis au
+ * prorata (270,00 € et 30,00 € sur le T4 2026).
+ */
+async function appelerAvecDeuxLotsAuCompte1() {
+  await ajDb.lots.update('L3', { tantiemes: { numerateur: 150, denominateur: 1000 } })
+  await ajDb.lots.add(lot('L4', 'C1', '4', 50))
+  const { id: _p, ...position } = creerPosition({ id: 'p1b', identiteId: 'i1', lotId: 'L4', compteId: 'c1', qualite: 'Copropriétaire', part: { numerateur: 1, denominateur: 1 }, statut: 'En place', dateEntree: '2020-01-01', dateSortie: null })
+  await repoPositions.create(position, { id: 'p1b' })
+  await appeler()
+}
+
 describe('Décision du 30/11/2026 (question 18) — réimputation qui ne déplace l’imputation qu’entre les lots d’un même appel : mise à jour sans pièce, tracée au journal d’activité', () => {
-  /**
-   * Le compte 1 porte aussi le lot 4 (50 millièmes, pris au lot 3) : deux postes par appel, de même exigibilité, servis au
-   * prorata (270,00 € et 30,00 € sur le T4 2026).
-   */
-  async function appelerAvecDeuxLotsAuCompte1() {
-    await ajDb.lots.update('L3', { tantiemes: { numerateur: 150, denominateur: 1000 } })
-    await ajDb.lots.add(lot('L4', 'C1', '4', 50))
-    const { id: _p, ...position } = creerPosition({ id: 'p1b', identiteId: 'i1', lotId: 'L4', compteId: 'c1', qualite: 'Copropriétaire', part: { numerateur: 1, denominateur: 1 }, statut: 'En place', dateEntree: '2020-01-01', dateSortie: null })
-    await repoPositions.create(position, { id: 'p1b' })
-    await appeler()
-  }
 
   it('paiement en retard qui désigne le poste d’un lot : des euros entiers changent de lot dans le même appel ; aucune pièce de reclassement, l’imputation gardée est mise à jour avec son historique', async () => {
     await appelerAvecDeuxLotsAuCompte1()
@@ -2034,5 +2039,156 @@ describe('Décision du 30/11/2026 (question 9) — rejet de la banque d’un enc
       espion.mockRestore()
     }
     expect(await compter()).toEqual(avant)
+  })
+})
+
+// ─── Aperçu sans écriture ─────────────────────────────────────────────────────────────────────────────────────────
+
+/** Base lue en entier : un aperçu n'y change rien. */
+const photo = async () => ({ pieces: await ajDb.traitements.toArray(), encaissements: await ajDb.encaissements.toArray(), journal: await ajDb.activityLog.toArray() })
+/** Résultat sans l'horodatage, la seule donnée qui change d'un appel à l'autre une fois les identifiants tirés fixés. */
+const sansHorodatage = (valeur: unknown): unknown => JSON.parse(JSON.stringify(valeur, (cle: string, v: unknown) => (cle === 'createdAt' || cle === 'updatedAt' ? '…' : v)))
+/** Le même tirage d'identifiants à chaque appel : l'aperçu et l'écriture qui le suit se comparent champ par champ. */
+async function memesIdentifiants<T>(appel: () => Promise<T>): Promise<T> {
+  let n = 0
+  const espion = vi.spyOn(ids, 'genererId').mockImplementation(() => `tire${String(++n).padStart(17, '0')}`)
+  try {
+    return await appel()
+  } finally {
+    espion.mockRestore()
+  }
+}
+/** Message du refus, ou null si la promesse est tenue. */
+const refusDe = (promesse: Promise<unknown>): Promise<string | null> =>
+  promesse.then(
+    () => null,
+    (erreur: unknown) => (erreur instanceof Error ? erreur.message : String(erreur)),
+  )
+
+/** L'aperçu ne change rien à la base et rend exactement ce que l'écriture lancée ensuite, avec les mêmes entrées, rend. */
+async function apercuPuisEcriture<T>(apercu: () => Promise<T>, ecrire: () => Promise<T>): Promise<T> {
+  const avant = await photo()
+  const vu = await memesIdentifiants(apercu)
+  expect(await photo()).toEqual(avant)
+  const ecrit = await memesIdentifiants(ecrire)
+  expect(sansHorodatage(vu)).toEqual(sansHorodatage(ecrit))
+  return vu
+}
+
+describe('Aperçu sans écriture (décisions du 24/11/2026, #825 question 12, et du 30/11/2026, #829 question 1) : ce que l’écriture ferait, rien n’est écrit', () => {
+  it('saisie d’un lot : paiement ordinaire, désignation du débiteur, reliquat « à imputer » ; même pièce, mêmes imputations, mêmes postes', async () => {
+    await appeler()
+    const saisies = [
+      virement('c1', 27_000, { id: 'enc-c1' }),
+      virement('c2', 35_000, { id: 'enc-c2', postesDesignes: [`${T1_2027}:L2`] }),
+      virement('c3', 50_000, { id: 'enc-c3' }),
+    ]
+    const vu = await apercuPuisEcriture(
+      () => apercuEncaissements('C1', saisies, OPTIONS),
+      () => ecrireEncaissements('C1', saisies, OPTIONS),
+    )
+    expect(vu.piece).toMatchObject({ numero: 3, famille: 'Encaissement', date: '2027-01-15' })
+    expect(vu.encaissements.map((e) => e.imputation.lignes.map((l) => [l.appelId, l.montantCentimes]))).toEqual([
+      [[T4_2026, 27_000]],
+      [[T1_2027, 35_000]],
+      [
+        [T4_2026, 12_000],
+        [T1_2027, 20_000],
+        [FONDS_T1_2027, 1_000],
+      ],
+    ])
+    expect(vu.encaissements[2].imputation.resteAImputerCentimes).toBe(17_000)
+  })
+
+  it('paiement en retard avec la réimputation demandée : la pièce de reclassement, l’avant et l’après de l’encaissement postérieur, la mention', async () => {
+    await appeler()
+    await ecrireEncaissements('C1', [virement('c1', 27_000, { id: 'enc-janvier' })], OPTIONS)
+    const vu = await apercuPuisEcriture(
+      () => apercuEncaissements('C1', [cheque(20_000)], EN_RETARD),
+      () => ecrireEncaissements('C1', [cheque(20_000)], EN_RETARD),
+    )
+    expect(vu.reimputations.map((r) => [r.compteId, r.piece.numero, r.piece.famille])).toEqual([['c1', 5, 'Correction de mouvements']])
+    const [reimpute] = vu.reimputations[0].encaissements
+    expect(reimpute.reimputations?.[0].avant.lignes.map((l) => [l.appelId, l.montantCentimes])).toEqual([[T4_2026, 27_000]])
+    expect(reimpute.imputation.lignes.map((l) => [l.appelId, l.montantCentimes])).toEqual([
+      [T4_2026, 7_000],
+      [T1_2027, 19_048],
+      [FONDS_T1_2027, 952],
+    ])
+    expect(reimpute.reimputations?.[0].mention).toMatch(/encaissement enc-cheque du 20\/12\/2026 \(pièce n° 4\) saisi le 15\/02\/2027/)
+  })
+
+  it('question 18 : réimputation qui ne déplace l’imputation qu’entre les lots d’un même appel, sans pièce', async () => {
+    await appelerAvecDeuxLotsAuCompte1()
+    await ecrireEncaissements('C1', [virement('c1', 10_000, { id: 'enc-janvier' })], OPTIONS)
+    const saisie = [cheque(3_000, { postesDesignes: [`${T4_2026}:L4`] })]
+    const vu = await apercuPuisEcriture(
+      () => apercuEncaissements('C1', saisie, EN_RETARD),
+      () => ecrireEncaissements('C1', saisie, EN_RETARD),
+    )
+    expect(vu.reimputations).toEqual([])
+    expect(vu.misesAJourSansPiece.map((m) => [m.compteId, m.encaissements.map((e) => e.id)])).toEqual([['c1', ['enc-janvier']]])
+  })
+
+  it('rejet de la banque suivi d’un encaissement : la pièce d’annulation, les postes de nouveau dus, le suivant réimputé', async () => {
+    await appeler()
+    await ecrireEncaissements('C1', [virement('c1', 40_000, { id: 'enc-cheque', piece: { mode: 'Chèque', numero: '0001234' } })], OPTIONS)
+    await ecrireEncaissements('C1', [virement('c1', 20_000, { id: 'enc-suivant' })], { ...OPTIONS, date: '2027-01-20' })
+    const debit = { date: '2027-01-25', motif: 'Chèque impayé', piece: 'AVIS-0030', aujourdhui: '2027-02-15' }
+    const vu = await apercuPuisEcriture(
+      () => apercuRejetDeLaBanque('C1', 'enc-cheque', debit),
+      () => annulerEncaissementEcrit('C1', 'enc-cheque', debit),
+    )
+    expect(vu.piece).toMatchObject({ numero: 5, famille: "Annulation d'encaissement", date: '2027-01-25' })
+    expect(vu.encaissement.statut).toBe('Annulé')
+    expect(vu.reimputations.map((r) => r.encaissements.map((e) => e.id))).toEqual([['enc-suivant']])
+    expect(vu.suivantsNonReimputes).toBeUndefined()
+  })
+
+  it('rejet de la banque d’un compte en écart : les suivants non réimputés et leur motif', async () => {
+    await appeler()
+    await ecrireEncaissements('C1', [virement('c1', 40_000, { id: 'enc-cheque', piece: { mode: 'Chèque', numero: '0001234' } })], OPTIONS)
+    await ecrireEncaissements('C1', [virement('c1', 1_000, { id: 'enc-suivant' })], { ...OPTIONS, date: '2027-01-20' })
+    await ajDb.positions.update('p1', { dateSortie: '2026-12-15' })
+    await titulaire('4', 'L1', 'C1', '2026-12-15')
+    const debit = { date: '2027-01-25', motif: 'Chèque impayé', piece: 'AVIS-0031', aujourdhui: '2027-02-15' }
+    const vu = await apercuPuisEcriture(
+      () => apercuRejetDeLaBanque('C1', 'enc-cheque', debit),
+      () => annulerEncaissementEcrit('C1', 'enc-cheque', debit),
+    )
+    expect(vu.suivantsNonReimputes).toMatchObject({ compteId: 'c1', encaissementIds: ['enc-suivant'] })
+  })
+
+  it('annulation pour erreur de saisie suivie d’un encaissement : l’écriture contraire, la pièce « Annulé », le postérieur réimputé', async () => {
+    await appeler()
+    const premier = await ecrireEncaissements('C1', [virement('c1', 27_000, { id: 'enc-1' })], OPTIONS)
+    await ecrireEncaissements('C1', [virement('c1', 27_000, { id: 'enc-2' })], OPTIONS)
+    const saisie = { motif: 'doublon', explication: 'virement VIR-0001 saisi deux fois', aujourdhui: '2027-02-15' } as const
+    const vu = await apercuPuisEcriture(
+      () => apercuAnnulationPourErreur('C1', premier.piece.id, saisie),
+      () => annulerPieceEncaissementsPourErreur('C1', premier.piece.id, saisie),
+    )
+    expect(vu.piece).toMatchObject({ id: premier.piece.id, statut: 'Annulé' })
+    expect(vu.annulation).toMatchObject({ numero: 5, famille: "Annulation d'encaissement pour erreur de saisie" })
+    expect(vu.reimputations.map((r) => r.encaissements.map((e) => e.id))).toEqual([['enc-2']])
+  })
+
+  it('refus : le message de l’écriture, mot pour mot, y compris ceux levés à l’enregistrement de la pièce (mandat d’un autre syndicat) ; rien n’est écrit', async () => {
+    await appeler()
+    await ecrireEncaissements('C1', [virement('c1', 27_000, { id: 'enc-janvier' })], OPTIONS)
+    const avant = await photo()
+    const cas: [string, () => Promise<unknown>, () => Promise<unknown>][] = [
+      ['paiement en retard sans la réimputation', () => apercuEncaissements('C1', [cheque(20_000)], { ...EN_RETARD, reimputerDansLOrdreDesDates: false }), () => ecrireEncaissements('C1', [cheque(20_000)], { ...EN_RETARD, reimputerDansLOrdreDesDates: false })],
+      ['mandat d’un autre syndicat', () => apercuEncaissements('C1', [virement('c2', 1_000)], { ...OPTIONS, mandatId: 'M2' }), () => ecrireEncaissements('C1', [virement('c2', 1_000)], { ...OPTIONS, mandatId: 'M2' })],
+      ['date hors des exercices', () => apercuEncaissements('C1', [virement('c2', 1_000)], { ...OPTIONS, date: '2025-06-30' }), () => ecrireEncaissements('C1', [virement('c2', 1_000)], { ...OPTIONS, date: '2025-06-30' })],
+      ['rejet sans motif', () => apercuRejetDeLaBanque('C1', 'enc-janvier', { date: '2027-01-25', motif: ' ', piece: 'AVIS', aujourdhui: '2027-02-15' }), () => annuler('C1', 'enc-janvier', { date: '2027-01-25', motif: ' ', piece: 'AVIS' })],
+      ['erreur de saisie sans explication', () => apercuAnnulationPourErreur('C1', 'inconnue', { motif: 'doublon', explication: '', aujourdhui: '2027-02-15' }), () => corriger('inconnue', { explication: '' })],
+    ]
+    for (const [nom, apercu, ecrire] of cas) {
+      const refus = await refusDe(apercu())
+      expect(refus, nom).not.toBeNull()
+      expect(refus, nom).toBe(await refusDe(ecrire()))
+    }
+    expect(await photo()).toEqual(avant)
   })
 })
