@@ -13,7 +13,8 @@
  *   chemin nettoyé avant d'être noté ;
  * - la session fictive : le cookie ne porte aucun rôle, et le vrai middleware (vrai client Supabase) tient le rôle du
  *   faux serveur, jamais d'un rôle écrit dans le cookie (cas que acces.spec.ts rejoue sur le build de production) ;
- * - les configurations : la config E2E générale n'inclut pas ces specs, celle du module ne lance jamais `npm run dev` ;
+ * - les configurations : la config E2E générale n'inclut pas ces specs, celle du module ne lance jamais `npm run dev`
+ *   et ne lance `npm run start` qu'après avoir vérifié que le build vise le faux serveur (verifier-build.mjs) ;
  * - le déploiement ne reprend aucun artefact des tests (le build factice n'est jamais déployé) ;
  * - le texte des specs et fixtures : données fictives seulement (e-mails @exemple.test, IBAN d'exemple déjà publiés dans
  *   le dépôt), ni adresse de production, ni variable d'environnement, ni code de l'application importé, ni donnée semée
@@ -21,11 +22,13 @@
  *   sur « Restaurer la démonstration » (bouton appelé à disparaître en données réelles).
  */
 import { createServerClient } from '@supabase/ssr'
-import { existsSync, readdirSync, readFileSync } from 'fs'
+import { spawnSync } from 'child_process'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import type { Server } from 'http'
 import type { AddressInfo } from 'net'
 import { NextRequest } from 'next/server'
-import { join } from 'path'
+import { tmpdir } from 'os'
+import { dirname, join } from 'path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { enTeteCookieSession, JETON_INCONNU, jetonFictif, NOM_COOKIE_SESSION, valeurCookieSession } from '../../e2e-judiciaire/session-fictive'
 
@@ -300,6 +303,57 @@ describe('configurations Playwright', () => {
     const paquet = JSON.parse(lire('package.json')) as { scripts: Record<string, string> }
     expect(paquet.scripts['test:e2e:judiciaire']).toBe('playwright test -c playwright.judiciaire.config.ts')
     expect(lire('sonar-project.properties')).toMatch(/^sonar\.tests=.*\be2e-judiciaire\b/m)
+  })
+})
+
+describe('contrôle du build avant le serveur (e2e-judiciaire/verifier-build.mjs)', () => {
+  const SCRIPT = join(RACINE, 'e2e-judiciaire', 'verifier-build.mjs')
+  let dossier = ''
+  /** Écrit un fichier sous le dossier de travail temporaire (chemins créés au besoin). */
+  const ecrire = (chemin: string, contenu: string) => {
+    mkdirSync(dirname(join(dossier, chemin)), { recursive: true })
+    writeFileSync(join(dossier, chemin), contenu)
+  }
+  const verifier = async (racine: string): Promise<boolean> => {
+    const { buildPointeVersFauxServeur } = await import('../../e2e-judiciaire/verifier-build.mjs')
+    return buildPointeVersFauxServeur(join(racine, '.next'))
+  }
+
+  beforeAll(() => {
+    dossier = mkdtempSync(join(tmpdir(), 'e2e-judiciaire-build-'))
+  })
+
+  afterAll(() => {
+    if (dossier) rmSync(dossier, { recursive: true, force: true })
+  })
+
+  it('aucun build : refusé', async () => {
+    expect(await verifier(join(dossier, 'sans-build'))).toBe(false)
+  })
+
+  it('build ordinaire (autre adresse), même si .next/cache garde l’adresse d’un build précédent : refusé', async () => {
+    ecrire('ordinaire/.next/server/chunks/a.js', 'const u="https://projet.exemple.test";')
+    ecrire('ordinaire/.next/static/chunks/b.js', 'const u="https://projet.exemple.test";')
+    ecrire('ordinaire/.next/cache/c.js', 'const u="http://127.0.0.1:54399";')
+    expect(await verifier(join(dossier, 'ordinaire'))).toBe(false)
+  })
+
+  it('adresse du faux serveur inscrite dans .next/server ou .next/static : accepté', async () => {
+    ecrire('serveur/.next/server/edge/chunks/m.js', 'const u="http://127.0.0.1:54399"||"https://autre.exemple.test";')
+    ecrire('statique/.next/static/chunks/app/p.js', 'const u="http://127.0.0.1:54399";')
+    expect(await verifier(join(dossier, 'serveur'))).toBe(true)
+    expect(await verifier(join(dossier, 'statique'))).toBe(true)
+  })
+
+  it('lancé en commande : code 1 et consigne sans build du faux serveur, 0 sinon', () => {
+    const refus = spawnSync(process.execPath, [SCRIPT], { cwd: join(dossier, 'ordinaire'), encoding: 'utf8' })
+    expect(refus.status).toBe(1)
+    expect(refus.stderr).toContain('NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54399')
+    expect(spawnSync(process.execPath, [SCRIPT], { cwd: join(dossier, 'serveur'), encoding: 'utf8' }).status).toBe(0)
+  })
+
+  it('la config ne lance `npm run start` qu’après ce contrôle', () => {
+    expect(lire('playwright.judiciaire.config.ts')).toMatch(/command: `node e2e-judiciaire\/verifier-build\.mjs && npm run start -- --port /)
   })
 })
 

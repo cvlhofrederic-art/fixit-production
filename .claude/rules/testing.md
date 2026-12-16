@@ -37,7 +37,7 @@ npm run test:e2e:judiciaire  # E2E du module administrateur judiciaire (build de
 - Config à part `playwright.judiciaire.config.ts`, job `e2e-judiciaire` de `tests.yml`, Chromium seul.
 - Voie A (décision du 16/12/2026) : build de production construit sans aucun secret, avec `NEXT_PUBLIC_SUPABASE_URL` sur un faux serveur d'authentification local (`e2e-judiciaire/faux-serveur-auth.mjs`, 127.0.0.1:54399) qui ne reconnaît que deux jetons fictifs. Le middleware garde ainsi son vrai chemin, sans porte dérobée ni compte réel.
 - Toute requête inattendue (au faux serveur, vers un tiers, vers une API) fait échouer le test. Données fictives saisies à l'écran, date figée.
-- En local : build de production avec les variables du job, puis `npm run test:e2e:judiciaire` ; jamais le serveur de développement. Garde-fous : `tests/securite/e2e-judiciaire-garde-fous.test.ts`.
+- En local : build de production avec les variables du job, puis `npm run test:e2e:judiciaire` ; jamais le serveur de développement. Un `.next` construit sans le faux serveur (build ordinaire) est refusé avant le lancement du serveur (`e2e-judiciaire/verifier-build.mjs`). Garde-fous : `tests/securite/e2e-judiciaire-garde-fous.test.ts`.
 
 ## Parcours critiques — ne jamais casser
 1. Création devis par artisan via Fixy AI (voix ou texte)

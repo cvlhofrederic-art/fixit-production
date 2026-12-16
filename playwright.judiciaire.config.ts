@@ -9,7 +9,8 @@ import { defineConfig, devices } from '@playwright/test'
  *   (e2e-judiciaire/faux-serveur-auth.mjs), jamais auprès d'une vraie base. Aucune porte dérobée, aucun changement du
  *   code de production. Garde-fous : tests/securite/e2e-judiciaire-garde-fous.test.ts.
  * - Jamais le serveur de développement (.claude/rules/testing.md : il n'hydrate pas React de façon fiable sous
- *   Playwright). En local : `npm run build` avec les variables du job, puis cette config.
+ *   Playwright). En local : `npm run build` avec les variables du job, puis cette config ; un .next construit sans le
+ *   faux serveur est refusé avant le lancement du serveur (e2e-judiciaire/verifier-build.mjs).
  * - Les deux serveurs sont toujours lancés par Playwright, jamais réutilisés : un serveur déjà présent sur ces ports,
  *   construit avec d'autres variables, ne doit jamais servir ces tests.
  * - Chromium seul. Données fictives saisies à l'écran : traces au premier nouvel essai et captures en cas d'échec, dans
@@ -51,7 +52,9 @@ export default defineConfig({
       stderr: 'pipe',
     },
     {
-      command: `npm run start -- --port ${PORT_APPLICATION} --hostname 127.0.0.1`,
+      // Contrôle bloquant d'abord : un .next construit sans le faux serveur (build ordinaire laissé en local) n'est
+      // jamais servi, son middleware joindrait un vrai serveur d'authentification.
+      command: `node e2e-judiciaire/verifier-build.mjs && npm run start -- --port ${PORT_APPLICATION} --hostname 127.0.0.1`,
       url: `http://127.0.0.1:${PORT_APPLICATION}/robots.txt`,
       reuseExistingServer: false,
       timeout: 180_000,
