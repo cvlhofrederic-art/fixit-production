@@ -171,6 +171,6 @@ export function listerReprisesAVerifier(
       const appels = appelsCouvertsParLeReleve(compte.id, reprise, postes)
       if (appels.length > 0) constats.push(constatAppelsCouverts(reprise, appels))
       if (constats.length === 0) return []
-      return [{ compteId: compte.id, serie: compte.serie, message: `Compte ${compte.id} : ${constats.join(' ; ')}. Aucun solde antérieur pour un avis tant que ce n'est pas vérifié (à valider par le référent métier).` }]
+      return [{ compteId: compte.id, serie: compte.serie, message: `Compte ${compte.id} : ${constats.join(' ; ')}. Aucun solde antérieur pour un avis tant que ce n'est pas vérifié.` }]
     })
 }

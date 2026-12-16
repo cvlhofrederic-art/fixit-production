@@ -764,7 +764,7 @@ function verifierSoldeRepris(compte: CompteCoproprietaireEnregistre, date: strin
   const appels = appelsCouvertsParLeReleve(compte.id, reprise, postes)
   if (appels.length > 0)
     throw new Error(
-      `Compte copropriétaire « ${compte.id} » : ${constatAppelsCouverts(reprise, appels)} ; il serait dû, et réglé, deux fois, et l'ordre entre cet appel et le solde repris n'est pas décidé. Encaissement refusé jusqu'à la décision du référent métier (à valider).`,
+      `Compte copropriétaire « ${compte.id} » : ${constatAppelsCouverts(reprise, appels)} ; il serait dû, et réglé, deux fois, et l'ordre entre cet appel et le solde repris n'est pas décidé. Encaissement refusé tant que cet ordre n'est pas décidé.`,
     )
   if (reprise.dette && date < reprise.releveLe)
     throw new Error(
