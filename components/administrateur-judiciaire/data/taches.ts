@@ -46,7 +46,9 @@ export const DEMO_TACHES: TacheDemo[] = [
     id: 't03',
     role: 'Juridique',
     code: 'TL',
-    title: 'Déposer la requête en prorogation de mission',
+    // Décision du 02/12/2026 (#927 · 5 A) : la requête est déposée depuis le 20/04/2026 (avant : « Déposer la requête en
+    // prorogation de mission »).
+    title: 'Relancer le greffe sur la requête en prorogation',
     basis: 'art. 29-1 L. 1965',
     due: '05/06/2026',
     kind: 'doc',
@@ -57,7 +59,7 @@ export const DEMO_TACHES: TacheDemo[] = [
     role: 'Comptabilité',
     code: 'LM',
     title: "Établir l'état de frais et honoraires",
-    basis: 'CPC art. 704 à 718',
+    basis: 'C. com. R. 814-27 · recours : CPC art. 714 à 718',
     due: '30/06/2026',
     kind: 'doc',
     tpl: 'etatfrais',
@@ -67,7 +69,7 @@ export const DEMO_TACHES: TacheDemo[] = [
     role: 'Comptabilité',
     code: 'TL',
     title: 'Signifier la mise en demeure — SCI Belvédère',
-    basis: 'art. 19-2 L. 1965 · 9\u00A0200 €',
+    basis: 'art. 19-2 L. 1965 · 9\u00A0200\u00A0€',
     due: '02/06/2026',
     kind: 'doc',
     tpl: 'misedemeure',

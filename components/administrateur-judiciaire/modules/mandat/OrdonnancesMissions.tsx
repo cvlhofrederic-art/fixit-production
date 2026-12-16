@@ -16,6 +16,13 @@ import { useToast } from '@/components/administrateur-judiciaire/ui/toast'
 import { useCoproprietesAffichees, type CoproprieteAffichee } from '@/lib/administrateur-judiciaire/db/hooks'
 import { joursAvantDateFr } from '@/lib/administrateur-judiciaire/domain/dates'
 import { regimeDepuisFondement, type Regime } from '@/lib/administrateur-judiciaire/domain/fondements'
+import {
+  etiquetteTuileMissionsExpirees,
+  situationProrogation,
+  texteAlerteMissionsExpirees,
+  ventilationMissionsExpirees,
+} from '@/lib/administrateur-judiciaire/domain/prorogation-mission'
+import { dateDemandeProrogationFr } from '@/lib/administrateur-judiciaire/domain/saisie-mandat'
 import { filtrerParCopro } from '@/lib/administrateur-judiciaire/domain/selection-copropriete'
 import { estStatutArchive, indicateursDeLaVue } from '@/lib/administrateur-judiciaire/domain/statut-mandat'
 import { DATE_DU_JOUR_ISO } from '@/lib/administrateur-judiciaire/mode'
@@ -51,7 +58,12 @@ const estEcheanceProche = (copro: CoproprieteAffichee): boolean => {
   return jours != null && jours >= 0 && jours <= 90
 }
 
-/** Échéance dépassée : la mission a pris fin sans prorogation. */
+/**
+ * Échéance dépassée : la mission a pris fin sans prorogation. Décision du 08/12/2026, vérification de droit (option C+) :
+ * sans ordonnance de prorogation enregistrée, elle reste expirée même si une requête a été déposée à temps. Jour même de
+ * l'échéance : non tranché (formule du juge, « au » ou « jusqu'au ») ; la règle actuelle est gardée, la mission est expirée
+ * à partir du lendemain.
+ */
 const estMissionExpiree = (copro: CoproprieteAffichee): boolean => {
   const jours = joursAvantDateFr(copro.echeance)
   return jours != null && jours < 0
@@ -149,6 +161,14 @@ export function OrdonnancesMissionsModule() {
     copros.filter((copro) => regimeDepuisFondement(copro.fondement) === regime).length
   const missionsSuivies = copros.filter(estMissionSuivie)
   const missionsExpirees = missionsSuivies.filter(estMissionExpiree)
+  // Décision du 08/12/2026, vérification de droit (option C+) : où en est la requête en prorogation de chaque mission
+  // expirée (déposée au greffe avant ou après le terme, ou aucune), pour la tuile et l'alerte.
+  const situationsExpirees = missionsExpirees.map((copro) => ({ nom: copro.nom, situation: situationProrogation(copro) }))
+  const etiquetteExpirees = etiquetteTuileMissionsExpirees(situationsExpirees.map(({ situation }) => situation))
+  const ventilationExpirees = ventilationMissionsExpirees(situationsExpirees.map(({ situation }) => situation))
+  const suffixeVentilation = ventilationExpirees ? ` · ${ventilationExpirees}` : ''
+  const nomsExpirees = missionsExpirees.map((copro) => copro.nom.replace(/^Copropriété /, '')).join(', ')
+  const pluriel = missionsExpirees.length > 1 ? 's' : ''
   const echeanceLaPlusProche: CoproprieteAffichee | undefined = missionsSuivies
     .filter((copro) => {
       const jours = joursAvantDateFr(copro.echeance)
@@ -224,15 +244,13 @@ export function OrdonnancesMissionsModule() {
           {
             icon: 'alert',
             num: missionsExpirees.length,
-            lbl: `Mission${missionsExpirees.length > 1 ? 's' : ''} expirée${missionsExpirees.length > 1 ? 's' : ''}`,
-            sub: missionsExpirees.length
-              ? missionsExpirees.map((copro) => copro.nom.replace(/^Copropriété /, '')).join(', ')
-              : 'aucune',
+            lbl: `Mission${pluriel} expirée${pluriel}`,
+            sub: missionsExpirees.length ? `${nomsExpirees}${suffixeVentilation}` : 'aucune',
             accent: 'rust',
-            trend: missionsExpirees.length
+            trend: etiquetteExpirees
               ? {
                   kind: 'bad',
-                  label: 'prorogation à demander',
+                  label: etiquetteExpirees,
                 }
               : undefined,
           },
@@ -244,9 +262,7 @@ export function OrdonnancesMissionsModule() {
           icon="scale"
           title={`Mission${missionsExpirees.length > 1 ? 's' : ''} expirée${missionsExpirees.length > 1 ? 's' : ''} : ${missionsExpirees.map((copro) => copro.nom).join(', ')}`}
         >
-          {
-            "La mission cesse à la date fixée par l'ordonnance sans prorogation (Cass. 3e civ., 14 janv. 2016) : déposer sans délai une requête en prorogation, accompagnée du rapport au juge."
-          }
+          {texteAlerteMissionsExpirees(situationsExpirees)}
         </Alert>
       )}
       {/* Base vide : aucune mission, donc aucune mission expirée (les deux alertes ne coexistent pas). */}
@@ -281,7 +297,11 @@ export function OrdonnancesMissionsModule() {
           const jours = joursAvantDateFr(copro.echeance),
             expiree = jours != null && jours < 0,
             echeanceProche = jours != null && jours >= 0 && jours <= 90,
-            suivie = estMissionSuivie(copro)
+            suivie = estMissionSuivie(copro),
+            // Décision du 02/12/2026 (#927 · 5 A) : une demande datée (date lisible, quel que soit le statut du mandat)
+            // masque « Demander la prorogation », pour tous les mandats. Mandat archivé : jamais de bouton (décision du
+            // 07/12/2026, #960 · c2 C, estMissionSuivie).
+            prorogationADemander = expiree && suivie && dateDemandeProrogationFr(copro) === null
           return (
             <div
               style={{
@@ -319,7 +339,7 @@ export function OrdonnancesMissionsModule() {
                     flex: 1,
                   }}
                 />
-                {expiree && suivie && (
+                {prorogationADemander && (
                   <button
                     className="btn sm"
                     style={{
@@ -341,7 +361,7 @@ export function OrdonnancesMissionsModule() {
                             h: 'Motifs',
                           },
                           {
-                            li: 'Redressement en cours, dette ramenée à 34\u00A0800 €',
+                            li: 'Redressement en cours, dette ramenée à 34\u00A0800\u00A0€',
                           },
                           {
                             li: 'Travaux non achevés',

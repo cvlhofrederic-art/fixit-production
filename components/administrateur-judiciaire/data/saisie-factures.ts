@@ -9,10 +9,10 @@ export type FactureSaisieDemo = [
 ]
 
 export const DEMO_FACTURES_SAISIE_IA: FactureSaisieDemo[] = [
-  ['FAC-2026-051', 'Plomberie Centrale', '620 €', 'Entretien', 'à valider'],
-  ['FAC-2026-044', 'Otis', '480 €', 'Entretien', 'validée'],
-  ['FAC-2026-038', 'Assureur Exemple', '1\u00A0240 €', 'Assurances', 'validée'],
-  ['FAC-2026-029', 'Élec Pro', '312 €', 'Énergie', 'anomalie'],
+  ['FAC-2026-051', 'Plomberie Centrale', '620\u00A0€', 'Entretien', 'à valider'],
+  ['FAC-2026-044', 'Otis', '480\u00A0€', 'Entretien', 'validée'],
+  ['FAC-2026-038', 'Assureur Exemple', '1\u00A0240\u00A0€', 'Assurances', 'validée'],
+  ['FAC-2026-029', 'Élec Pro', '312\u00A0€', 'Énergie', 'anomalie'],
 ]
 
 export const PILL_PAR_STATUT_FACTURE_SAISIE: Record<StatutFactureSaisie, 'amber' | 'sage' | 'rust'> = {

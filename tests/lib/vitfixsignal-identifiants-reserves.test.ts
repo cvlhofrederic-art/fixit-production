@@ -188,7 +188,9 @@ describe('aucune page de app/ n’est masquée par le motif du chemin d’un cab
       // Lot 4 : une route dynamique de premier niveau serait captée par l'accueil de l'espace du cabinet.
       ['[x]'], ['blog', 'connexion'],
       // PR 3, lot 6 : désinscription des messages de diffusion (page publique).
-      ['blog', 'desinscription']]
+      ['blog', 'desinscription'],
+      // Constat Signal'Eau (10/12/2026) : page publique de la partie invitée.
+      ['blog', 'constat']]
     expect(masquees(fautives)).toEqual(fautives.map((r) => `/${r.join('/')}`))
     const saines = [['fr', 'signalement', '[jeton]'], ['signalement', '[jeton]'], ['api', 'signalement', '[id]'],
       ['tracking', '[token]'], ['blog', '[slug]', '[page]'], ['blog', 'signalement'], ['blog', 'signalement', '[id]', 'detail'],
@@ -200,7 +202,7 @@ describe('aucune page de app/ n’est masquée par le motif du chemin d’un cab
     expect(masquees(saines)).toEqual([])
   })
 
-  it('aucune route réelle n’a « signalement/<segment> », « confirmation-adresse », « suivi », « invitation », « connexion » ni « desinscription » en 2e segment, ni de segment seul capté', () => {
+  it('aucune route réelle n’a « signalement/<segment> », « confirmation-adresse », « suivi », « invitation », « connexion », « desinscription » ni « constat » en 2e segment, ni de segment seul capté', () => {
     const routes = routesDeApp()
     expect(routes.length).toBeGreaterThan(50)
     expect(masquees(routes)).toEqual([])

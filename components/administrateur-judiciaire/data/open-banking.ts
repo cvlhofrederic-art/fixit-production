@@ -12,8 +12,8 @@ export type TransactionOpenBanking = [
 ]
 
 export const DEMO_TRANSACTIONS_OPEN_BANKING: TransactionOpenBanking[] = [
-  ['04/06/2026', 'Virement charges — M. Bernard', '+340 €', 'Compte séparé Le Méridien', 'rapprochée', 'LM'],
-  ['03/06/2026', 'Facture Plomberie Centrale', '-620 €', 'Compte séparé Le Méridien', 'rapprochée', 'LM'],
-  ['02/06/2026', 'Prélèvement inconnu', '-49 €', 'Compte séparé Les Tilleuls', 'à revoir', 'TL'],
-  ['01/06/2026', 'Cotisation fonds travaux', '+1\u00A0200 €', 'Compte séparé Villa Montaigne', 'rapprochée', 'VM'],
+  ['04/06/2026', 'Virement charges — M. Bernard', '+340\u00A0€', 'Compte séparé Le Méridien', 'rapprochée', 'LM'],
+  ['03/06/2026', 'Facture Plomberie Centrale', '-620\u00A0€', 'Compte séparé Le Méridien', 'rapprochée', 'LM'],
+  ['02/06/2026', 'Prélèvement inconnu', '-49\u00A0€', 'Compte séparé Les Tilleuls', 'à revoir', 'TL'],
+  ['01/06/2026', 'Cotisation fonds travaux', '+1\u00A0200\u00A0€', 'Compte séparé Villa Montaigne', 'rapprochée', 'VM'],
 ]
