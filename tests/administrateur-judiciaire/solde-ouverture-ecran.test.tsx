@@ -228,7 +228,8 @@ describe('Solde d’ouverture : formulaires « Nouveau compte » et « Modifier 
     fireEvent.change(dialogue().getByLabelText('IBAN'), { target: { value: IBAN_A } })
     saisirOuverture('100', '2026-06-05')
     await enregistrer()
-    expect(dernierToast()).toMatchObject({ kind: 'warn', title: 'Enregistrement impossible', desc: "Solde d’ouverture daté du 05/06/2026, après aujourd'hui." })
+    // Apostrophe courbe dans tout le toast (réponses du référent métier du 14/12/2026, #997 · c1, choix B).
+    expect(dernierToast()).toMatchObject({ kind: 'warn', title: 'Enregistrement impossible', desc: 'Solde d’ouverture daté du 05/06/2026, après aujourd’hui.' })
     saisirOuverture('100', '')
     await enregistrer()
     expect(dernierToast()).toMatchObject({ kind: 'warn', desc: 'Solde d’ouverture : date à saisir (champ « au »), ou vider le montant.' })
