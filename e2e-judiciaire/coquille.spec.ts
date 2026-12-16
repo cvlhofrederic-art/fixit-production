@@ -1,11 +1,13 @@
-// Coquille du module administrateur judiciaire : bandeau de mode, date figée, navigation par le menu et par l'ancre,
-// bascule de la démonstration vers les données réelles (vraie suppression de la base locale dans un vrai navigateur),
-// menu sur téléphone. La bascule inverse n'est pas vérifiée : son bouton est appelé à disparaître en données réelles.
+// Coquille du module administrateur judiciaire : bandeau de mode et date du haut (date de la maquette en démonstration,
+// horloge figée du navigateur en données réelles), navigation par le menu et par l'ancre, bascule de la démonstration
+// vers les données réelles (vraie suppression de la base locale dans un vrai navigateur), menu sur téléphone. La bascule
+// inverse n'est pas vérifiée : son bouton est appelé à disparaître en données réelles.
 
 import { test, expect, bandeauMode, CHEMIN_MODULE, ouvrirEcran } from './fixtures'
 
 test.describe('coquille, démonstration', () => {
-  test('bandeau MAQUETTE et date figée au 04/06/2026 ; menu et ancre ouvrent les écrans', async ({ page }) => {
+  // Date de la maquette (constante de l'application, DATE_DEMO_ISO), pas l'horloge : voir « coquille, données réelles ».
+  test('bandeau MAQUETTE à la date de la maquette (04/06/2026) ; menu et ancre ouvrent les écrans', async ({ page }) => {
     await ouvrirEcran(page, 'sinistres', 'Sinistres')
     await expect(bandeauMode(page)).toContainText('MAQUETTE')
     await expect(bandeauMode(page)).toContainText('04/06/2026')
@@ -32,6 +34,18 @@ test.describe('coquille, démonstration', () => {
     // La page se recharge dans l'autre mode : aucune copropriété (la démonstration en avait plusieurs).
     await expect(bandeauMode(page)).toContainText('DONNÉES RÉELLES')
     await expect(page.getByRole('status').filter({ hasText: 'Aucune copropriété dans la base' }).first()).toBeVisible()
+  })
+})
+
+test.describe('coquille, données réelles', () => {
+  test.use({ mode: 'reel' })
+
+  // La date du haut suit l'horloge du navigateur en données réelles : seule l'horloge figée par les fixtures (01/12/2026)
+  // donne ce jour-là.
+  test('bandeau DONNÉES RÉELLES ; date du haut à l’horloge figée (mardi 1 décembre 2026)', async ({ page }) => {
+    await page.goto(CHEMIN_MODULE)
+    await expect(bandeauMode(page)).toContainText('DONNÉES RÉELLES')
+    await expect(page.locator('.vfx-date-topbar time')).toContainText('mardi 1 décembre 2026')
   })
 })
 
