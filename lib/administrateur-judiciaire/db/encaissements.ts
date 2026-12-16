@@ -395,10 +395,10 @@ import { DATE_DU_JOUR_ISO } from '@/lib/administrateur-judiciaire/mode'
  * (rapprocherEncaissements, avec les arrêtés de rapprochement) ; part du fonds de travaux à virer (F112) ; recettes hors
  * copropriétaires ; verrou de saisie du syndicat (aucun n'est encore enregistré) ; réimputation du reliquat (F105) ;
  * contentieux porté par le compte D2 (ap-06) ; libellé d'écriture au journal des traitements (arrêté, art. 4) ;
- * ouverture d'un exercice hors de l'écriture d'un appel : « Ouvrir l'exercice » (écran « Appels de fonds ») n'est proposé
- * que pour une échéance exigible hors des exercices, et la décision du 24/11/2026 (question 6 bis) suppose que « tout
- * exercice concerné » soit ouvert dans VitFix : à prévoir avec l'écran des encaissements (modification d'écran, à l'accord
- * du référent métier).
+ * « Ouvrir l'exercice » depuis l'écran des encaissements (modification d'écran, à l'accord du référent métier) : la
+ * décision du 24/11/2026 (question 6 bis) suppose que « tout exercice concerné » soit ouvert dans VitFix ; ouvrirExercice
+ * (db/appels-de-fonds.ts) contrôle déjà, avec son message, la date de l'encaissement ou le jour de la saisie (pièce
+ * d'annulation, de correction ou de reclassement) que l'exercice doit comprendre.
  *
  * À VALIDER (référent métier ; solutions prudentes codées ici) — points antérieurs à la page de validation du 30/11/2026,
  * qui ne les portait pas :

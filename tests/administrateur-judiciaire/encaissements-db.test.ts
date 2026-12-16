@@ -2253,3 +2253,21 @@ describe('Décision du 30/11/2026 (question 17) — réimputation après une ven
     expect(await ajDb.encaissements.get('enc-janvier')).not.toHaveProperty('reimputations')
   })
 })
+
+describe('« Ouvrir l’exercice » depuis un encaissement (décision du 24/11/2026, #825, question 6 bis) : la date de l’encaissement et le jour de la saisie', () => {
+  it('encaissement daté hors des exercices : refusé, puis accepté une fois l’exercice ouvert pour sa date', async () => {
+    await appeler()
+    const janvier2028 = { ...OPTIONS, date: '2028-01-10', aujourdhui: '2028-02-15' }
+    await expect(ecrireEncaissements('C1', [virement('c1', 1_000)], janvier2028)).rejects.toThrow(/Encaissement daté du 10\/01\/2028 : hors des exercices/)
+    await ouvrirExercice('C1', { ouverture: '2028-01-01', cloture: '2028-12-31', encaissement: { date: '2028-01-10', jour: 'encaissement' } })
+    expect((await ecrireEncaissements('C1', [virement('c1', 1_000)], janvier2028)).piece.date).toBe('2028-01-10')
+  })
+
+  it('annulation pour erreur de saisie un jour hors des exercices : refusée, puis acceptée une fois l’exercice ouvert pour le jour de la saisie', async () => {
+    await appeler()
+    const { piece } = await ecrireEncaissements('C1', [virement('c1', 27_000, { id: 'enc-1' })], OPTIONS)
+    await expect(corriger(piece.id, { aujourdhui: '2028-01-05' })).rejects.toThrow(/Correction datée du 05\/01\/2028, jour de la saisie : hors des exercices/)
+    await ouvrirExercice('C1', { ouverture: '2028-01-01', cloture: '2028-12-31', encaissement: { date: '2028-01-05', jour: 'saisie' } })
+    expect((await corriger(piece.id, { aujourdhui: '2028-01-05' })).annulation.date).toBe('2028-01-05')
+  })
+})
