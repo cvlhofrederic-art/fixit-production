@@ -227,7 +227,7 @@ export function comptesAEncaisser(d: DonneesVueEncaissements): CompteAEncaisser[
     .map((c) => {
       const motifRefus = motifDeRefus(c, d.etat.ecarts)
       const dates = d.etat.encaissements.filter((e) => e.compteId === c.id && !e.annulation).map((e) => e.date)
-      return { compteId: c.id, serie: c.serie, libelle: c.libelle, motifRefus, dernierEncaissementLe: dates.length > 0 ? dates.reduce((a, b) => (a > b ? a : b)) : null }
+      return { compteId: c.id, serie: c.serie, libelle: c.libelle, motifRefus, dernierEncaissementLe: dates.reduce<string | null>((plusRecente, date) => (plusRecente === null || date > plusRecente ? date : plusRecente), null) }
     })
 }
 
