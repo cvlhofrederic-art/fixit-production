@@ -64,8 +64,11 @@ export const DEMO_NOTIFICATIONS: NotificationDemo[] = [
     kind: 'legal',
     icon: 'scale',
     time: 'hier',
-    title: 'Prorogation à demander',
-    desc: 'Les Tilleuls · mission art. 29-1 expirée le 05/05 · requête au TJ',
+    // Décision du 02/12/2026 (#927 · 5 A) : d'accord avec la demande datée du 20/04/2026 (avant : « Prorogation à
+    // demander » · « Les Tilleuls · mission art. 29-1 expirée le 05/05 · requête au TJ »). Longueurs voisines des
+    // anciennes : titre sur une ligne et description sur deux lignes dans le panneau, dès 320 px de large.
+    title: 'Prorogation en attente',
+    desc: 'Les Tilleuls · requête du 20/04 · mission art. 29-1 expirée le 05/05',
   },
   {
     id: 'n08',

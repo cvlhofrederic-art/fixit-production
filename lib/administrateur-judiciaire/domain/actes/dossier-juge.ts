@@ -9,6 +9,11 @@ import { badgeStatutEcheance } from '@/lib/administrateur-judiciaire/domain/eche
 import type { Fiche360Copropriete } from '@/lib/administrateur-judiciaire/domain/fiche-360'
 import { formatDateOuPoint, formatEuros } from '@/lib/administrateur-judiciaire/domain/format'
 import { LIBELLES_REGIMES, regimeDepuisFondement } from '@/lib/administrateur-judiciaire/domain/fondements'
+import {
+  ARRET_FIN_DE_MISSION,
+  situationProrogation,
+  suiteMissionExpiree,
+} from '@/lib/administrateur-judiciaire/domain/prorogation-mission'
 
 /**
  * Dossier du juge : proposition automatique du document à rédiger (Mode IA), rapport au tribunal et aide-mémoire
@@ -47,6 +52,9 @@ const dateSeulement = (valeur: Date | string): Date | null => (valeur instanceof
  * rapport intermédiaire art. 29-1 dû sous 60 jours ; fin de mission sous 60 jours ou dépassée (prorogation) ;
  * convocation de l'AG (syndic judiciaire) échue ; redressement ; obligations échues ; rémunération si la mission
  * a expiré ; à défaut, rapport d'étape sans demande particulière.
+ * Décision du 08/12/2026, vérification de droit : quand une requête en prorogation est datée (déposée au greffe,
+ * Mandat.prorogationDemandeeLe), elle attend son ordonnance : aucune nouvelle requête n'est proposée, le motif dit où en
+ * est la requête (domain/prorogation-mission.ts).
  */
 export function proposerDocumentJuge(
   fiche: Fiche360Copropriete,
@@ -75,13 +83,20 @@ export function proposerDocumentJuge(
 
   // joursAvantFin non nul implique finMission non nul.
   if (finMission && joursAvantFin != null && joursAvantFin <= 60) {
-    if (type !== 'rapport_intermediaire') type = 'requete_prorogation'
-    objectifs.add('prorogation')
-    motifs.push(
-      joursAvantFin < 0
-        ? `Mission expirée depuis ${-joursAvantFin} j : sans prorogation, elle a cessé à la date fixée (Cass. 3e civ., 14 janv. 2016).`
-        : `Mission expirant dans ${joursAvantFin} j : la prorogation doit être demandée avant le ${dateIsoVersFr(finMission)}.`,
-    )
+    const requete = situationProrogation(vue),
+      requeteDatee = requete.cas !== 'sans_requete'
+    if (!requeteDatee) {
+      if (type !== 'rapport_intermediaire') type = 'requete_prorogation'
+      objectifs.add('prorogation')
+    }
+    const suite = requeteDatee
+      ? suiteMissionExpiree(requete)
+      : `la requête en prorogation doit être déposée au greffe avant le ${dateIsoVersFr(finMission)}`
+    if (joursAvantFin >= 0) motifs.push(`Mission expirant dans ${joursAvantFin} j : ${suite}.`)
+    else {
+      const expiree = `Mission expirée depuis ${-joursAvantFin} j : sans prorogation ou renouvellement par le juge, elle a cessé à la date fixée (${ARRET_FIN_DE_MISSION})`
+      motifs.push(requeteDatee ? `${expiree} ; ${suite}.` : `${expiree}.`)
+    }
   }
 
   const dureeProrogation = objectifs.has('prorogation') ? (regime === 'ap291' ? 12 : 6) : null
@@ -340,7 +355,7 @@ export function composerAideMemoireAudience(fiche: Fiche360Copropriete, referenc
     )
       ? [
           {
-            li: 'Prorogation de la mission : la date fixée est dépassée, la mission cesse à cette date sans prorogation (Cass. 3e civ., 14 janv. 2016).',
+            li: `Prorogation de la mission : la date fixée est dépassée, la mission cesse à cette date sans prorogation ou renouvellement par le juge (${ARRET_FIN_DE_MISSION}).`,
           },
         ]
       : []),

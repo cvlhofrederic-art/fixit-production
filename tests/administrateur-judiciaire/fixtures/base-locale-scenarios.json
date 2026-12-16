@@ -799,7 +799,7 @@
       "updatedBy": null
      },
      {
-      "libelle": "Déposer la requête en prorogation de mission",
+      "libelle": "Relancer le greffe sur la requête en prorogation",
       "due": "2026-06-04T22:00:00.000Z",
       "assigneId": null,
       "id": "t03",
@@ -1142,8 +1142,8 @@
      },
      {
       "kind": "legal",
-      "titre": "Prorogation à demander",
-      "description": "Les Tilleuls · mission art. 29-1 expirée le 05/05 · requête au TJ",
+      "titre": "Prorogation en attente",
+      "description": "Les Tilleuls · requête du 20/04 · mission art. 29-1 expirée le 05/05",
       "date": "2026-06-03T07:00:00.000Z",
       "lu": false,
       "coproprieteId": null,
@@ -1644,7 +1644,7 @@
       "qui": null,
       "avant": null,
       "apres": {
-       "libelle": "Déposer la requête en prorogation de mission",
+       "libelle": "Relancer le greffe sur la requête en prorogation",
        "due": "2026-06-04T22:00:00.000Z",
        "assigneId": null,
        "id": "t03",
@@ -2635,8 +2635,8 @@
       "avant": null,
       "apres": {
        "kind": "legal",
-       "titre": "Prorogation à demander",
-       "description": "Les Tilleuls · mission art. 29-1 expirée le 05/05 · requête au TJ",
+       "titre": "Prorogation en attente",
+       "description": "Les Tilleuls · requête du 20/04 · mission art. 29-1 expirée le 05/05",
        "date": "2026-06-03T07:00:00.000Z",
        "lu": false,
        "coproprieteId": null,
@@ -4837,7 +4837,7 @@
       "updatedBy": null
      },
      {
-      "libelle": "Déposer la requête en prorogation de mission",
+      "libelle": "Relancer le greffe sur la requête en prorogation",
       "due": "2026-06-04T22:00:00.000Z",
       "assigneId": null,
       "id": "t03",
@@ -5058,8 +5058,8 @@
      },
      {
       "kind": "legal",
-      "titre": "Prorogation à demander",
-      "description": "Les Tilleuls · mission art. 29-1 expirée le 05/05 · requête au TJ",
+      "titre": "Prorogation en attente",
+      "description": "Les Tilleuls · requête du 20/04 · mission art. 29-1 expirée le 05/05",
       "date": "2026-06-03T07:00:00.000Z",
       "lu": false,
       "coproprieteId": null,
@@ -9584,7 +9584,7 @@
       "updatedBy": null
      },
      {
-      "libelle": "Déposer la requête en prorogation de mission",
+      "libelle": "Relancer le greffe sur la requête en prorogation",
       "due": "2026-06-04T22:00:00.000Z",
       "assigneId": null,
       "id": "t03",
@@ -9805,8 +9805,8 @@
      },
      {
       "kind": "legal",
-      "titre": "Prorogation à demander",
-      "description": "Les Tilleuls · mission art. 29-1 expirée le 05/05 · requête au TJ",
+      "titre": "Prorogation en attente",
+      "description": "Les Tilleuls · requête du 20/04 · mission art. 29-1 expirée le 05/05",
       "date": "2026-06-03T07:00:00.000Z",
       "lu": false,
       "coproprieteId": null,
@@ -14236,7 +14236,7 @@
        "taches": [
         {
          "id": "t03",
-         "title": "Déposer la requête en prorogation de mission",
+         "title": "Relancer le greffe sur la requête en prorogation",
          "basis": "art. 29-1 L. 1965",
          "due": "05/06/2026",
          "role": "Juridique"
@@ -14724,7 +14724,7 @@
         },
         {
          "date": "2026-06-05",
-         "libelle": "Déposer la requête en prorogation de mission",
+         "libelle": "Relancer le greffe sur la requête en prorogation",
          "source": "tache",
          "situation": "a_venir",
          "detail": "art. 29-1 L. 1965 · Juridique"
@@ -19180,7 +19180,7 @@
        "updatedBy": null
       },
       {
-       "libelle": "Déposer la requête en prorogation de mission",
+       "libelle": "Relancer le greffe sur la requête en prorogation",
        "due": "2026-06-04T22:00:00.000Z",
        "assigneId": null,
        "id": "t03",
@@ -19401,8 +19401,8 @@
       },
       {
        "kind": "legal",
-       "titre": "Prorogation à demander",
-       "description": "Les Tilleuls · mission art. 29-1 expirée le 05/05 · requête au TJ",
+       "titre": "Prorogation en attente",
+       "description": "Les Tilleuls · requête du 20/04 · mission art. 29-1 expirée le 05/05",
        "date": "2026-06-03T07:00:00.000Z",
        "lu": false,
        "coproprieteId": null,
