@@ -1,12 +1,15 @@
+import { lireModeComptesDuMandat } from '@/lib/administrateur-judiciaire/db/comptes-bancaires'
 import { genererId } from '@/lib/administrateur-judiciaire/db/ids'
 import { journaliserActivite, type OptionsEcriture } from '@/lib/administrateur-judiciaire/db/repository'
 import {
   ajDb,
+  type Banque,
   type CleRepartitionEnregistree,
   type CompteCoproprietaireEnregistre,
   type Copropriete,
   type EcheanceAppelEnregistree,
   type EncaissementCoproprietaireEnregistre,
+  type IdentiteEnregistree,
   type Lot,
   type PieceTraitementEnregistree,
   type PositionEnregistree,
@@ -14,7 +17,8 @@ import {
 import { enregistrerPieceTraitement, marquerPieceEncaissementsAnnulee } from '@/lib/administrateur-judiciaire/db/traitements'
 import { avertissementsDeLaReimputation, type FaitsDuCompte } from '@/lib/administrateur-judiciaire/domain/avertissements-reimputation'
 import { dateIsoVersFr, estAnneeImprobable, messagePlausibilite, plausibiliteDate, verifierAujourdhui } from '@/lib/administrateur-judiciaire/domain/dates'
-import { bornesDesExercices, exerciceDe } from '@/lib/administrateur-judiciaire/domain/echeancier-appels'
+import type { ModeComptesLu } from '@/lib/administrateur-judiciaire/domain/comptes-bancaires'
+import { bornesDesExercices, exerciceDe, type BornesExercice } from '@/lib/administrateur-judiciaire/domain/echeancier-appels'
 import {
   annulerEncaissement,
   annulerPieceEncaissements,
@@ -542,6 +546,62 @@ export function lirePostesDuCompte(coproprieteId: string, compteId: string): Pro
     verifierSansEcart(compteId, ecarts)
     return postes.filter((p) => p.compteId === compteId)
   })
+}
+
+/** Données lues pour l'écran des encaissements, à brancher : tables D2 du syndicat, sans copie dans le store. */
+export interface DonneesEncaissementsLues {
+  /** État des comptes (le même que lireEtatDesComptes) : postes, encaissements annulés compris, soldes, écarts. */
+  etat: EtatDesComptes
+  lots: Lot[]
+  positions: PositionEnregistree[]
+  /** Identités des positions du syndicat (noms des comptes). */
+  identites: IdentiteEnregistree[]
+  comptes: CompteCoproprietaireEnregistre[]
+  /** Exercices du syndicat dont les bornes sont connues (date de l'encaissement, jour de la saisie). */
+  exercices: BornesExercice[]
+  /** Comptes bancaires du syndicat, clôturés compris (encaissements anciens). */
+  banques: Banque[]
+  /** Mode de tenue des comptes du mandat, ou l'erreur de lecture (ap-03 : lireModeComptesDuMandat). */
+  modeComptes: ModeComptesLu
+  /** Pièces du journal des traitements du syndicat (numéros, familles, statuts). */
+  pieces: PieceTraitementEnregistree[]
+  /** Dossiers de recouvrement par compte : ceux de l'ancienne fiche reprise (avertissements de la question 17). */
+  dossiers: Record<string, StatutRecouvrement[]>
+}
+
+/**
+ * Lecture de l'écran des encaissements (`mandatId` : celui de l'écran, vide sans mandat), en une transaction pour les
+ * tables du syndicat. Aucun journal (code, compte 512) n'est lu ni attribué : l'écran le donne à l'écriture
+ * (journal.compteEncaissement), en attendant la décision du référent métier sur la numérotation des comptes 512. Un mode
+ * de tenue illisible ne fait pas échouer la lecture (comme lireDonneesAppels).
+ */
+export async function lireDonneesEncaissements(coproprieteId: string, mandatId: string | null): Promise<DonneesEncaissementsLues> {
+  const [lues, modeComptes] = await Promise.all([
+    ajDb.transaction('r', [...tablesLues(), ajDb.identites, ajDb.exercices, ajDb.banques, ajDb.impayes], async () => {
+      const donnees = await lireDonnees(coproprieteId)
+      const [identites, exercices, banques, dossiers] = await Promise.all([
+        ajDb.identites.bulkGet([...new Set(donnees.positions.map((p) => p.identiteId))]).then((l) => l.filter((i) => i !== undefined)),
+        ajDb.exercices.where('coproprieteId').equals(coproprieteId).toArray(),
+        ajDb.banques.where('coproprieteId').equals(coproprieteId).toArray(),
+        dossiersDeRecouvrement(donnees.comptes),
+      ])
+      return { donnees, identites, exercices, banques, dossiers }
+    }),
+    lireModeComptesDuMandat(coproprieteId, mandatId),
+  ])
+  const { donnees, identites, exercices, banques, dossiers } = lues
+  return {
+    etat: etatDe(donnees),
+    lots: donnees.lots,
+    positions: donnees.positions,
+    identites,
+    comptes: donnees.comptes,
+    exercices: bornesDesExercices(exercices),
+    banques,
+    modeComptes,
+    pieces: donnees.pieces,
+    dossiers: Object.fromEntries(dossiers),
+  }
 }
 
 // ─── Écriture d'encaissements imputés ─────────────────────────────────────────────────────────────────────────────

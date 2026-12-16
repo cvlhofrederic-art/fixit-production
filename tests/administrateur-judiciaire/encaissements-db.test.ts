@@ -10,6 +10,7 @@ import {
   apercuEncaissements,
   apercuRejetDeLaBanque,
   ecrireEncaissements,
+  lireDonneesEncaissements,
   lireEtatDesComptes,
   lireSoldesAnterieurs,
   lirePostesDuCompte,
@@ -816,7 +817,7 @@ describe('refus nets : rien n’est écrit', () => {
     const un = [virement('c1', 10_000)]
     await expect(ecrireEncaissements('inconnue', un, OPTIONS)).rejects.toThrow(/Copropriété introuvable/)
     await expect(ecrireEncaissements('C1', un, { ...OPTIONS, mandatId: 'M2' })).rejects.toThrow(/autre syndicat/)
-    await expect(ecrireEncaissements('C1', un, { ...OPTIONS, journal: { ...JOURNAL, banqueId: 'b2' } })).rejects.toThrow(/Compte bancaire « b2 ».*autre syndicat/)
+    await expect(ecrireEncaissements('C1', un, { ...OPTIONS, journal: { ...JOURNAL, banqueId: 'b2', compteEncaissement: 'BOUL.51200.00000.0' } })).rejects.toThrow(/Compte bancaire « b2 ».*autre syndicat/)
     await expect(ecrireEncaissements('C1', un, { ...OPTIONS, journal: { ...JOURNAL, banqueId: 'inconnu' } })).rejects.toThrow(/Compte bancaire « inconnu » introuvable/)
     await expect(ecrireEncaissements('C1', un, { ...OPTIONS, journal: { ...JOURNAL, banqueId: 'b-clos' } })).rejects.toThrow(/clôturé/)
     await expect(ecrireEncaissements('C1', un, { ...OPTIONS, journal: { ...JOURNAL, compteEncaissement: 'BOUL.51200.00000.0' } })).rejects.toThrow(/autre syndicat/)
@@ -2269,5 +2270,65 @@ describe('« Ouvrir l’exercice » depuis un encaissement (décision du 24/11/2
     await expect(corriger(piece.id, { aujourdhui: '2028-01-05' })).rejects.toThrow(/Correction datée du 05\/01\/2028, jour de la saisie : hors des exercices/)
     await ouvrirExercice('C1', { ouverture: '2028-01-01', cloture: '2028-12-31', encaissement: { date: '2028-01-05', jour: 'saisie' } })
     expect((await corriger(piece.id, { aujourdhui: '2028-01-05' })).annulation.date).toBe('2028-01-05')
+  })
+})
+
+describe('lecture pour l’écran des encaissements (lireDonneesEncaissements) : une seule lecture, rien n’est écrit', () => {
+  it('syndicat sans appel ni encaissement : état vide, comptes, positions, identités et lots du syndicat seulement', async () => {
+    await repoIdentites.create({ nature: 'physique', civilite: '', nom: 'Sans position (fictif)', prenom: null, telecoms: [] }, { id: 'i-seule' })
+    const lu = await lireDonneesEncaissements('C1', 'M1')
+    expect(lu.etat).toEqual(await lireEtatDesComptes('C1'))
+    expect(lu.etat.encaissements).toEqual([])
+    expect(lu.lots.map((l) => l.id).sort()).toEqual(['L1', 'L2', 'L3'])
+    expect(lu.positions.map((p) => p.id).sort()).toEqual(['p1', 'p2', 'p3'])
+    expect(lu.identites.map((i) => i.id).sort()).toEqual(['i1', 'i2', 'i3'])
+    expect(lu.comptes.map((c) => c.id).sort()).toEqual(['c1', 'c2', 'c3'])
+    expect(lu.banques.map((b) => b.id).sort()).toEqual(['b-clos', 'b1'])
+    expect(lu.exercices).toEqual([])
+    expect(lu.pieces).toEqual([])
+    expect(lu.dossiers).toEqual({})
+    expect(lu.modeComptes).toHaveProperty('resolu')
+  })
+
+  it('après appels et encaissements : même état que lireEtatDesComptes, exercices du syndicat, pièces du syndicat seulement', async () => {
+    await appeler()
+    await ecrireEncaissements('C1', [virement('c1', 27_000, { id: 'enc-c1' })], OPTIONS)
+    await ouvrirExercice('C2', { ouverture: '2027-01-01', cloture: '2027-12-31' })
+    await ecrireEncaissements('C2', [virement('c9', 5_000, { id: 'enc-c9' })], { ...OPTIONS, mandatId: 'M2', journal: { ...JOURNAL, banqueId: 'b2', compteEncaissement: 'BOUL.51200.00000.0' } })
+    const lu = await lireDonneesEncaissements('C1', 'M1')
+    expect(lu.etat).toEqual(await lireEtatDesComptes('C1'))
+    expect(lu.etat.encaissements.map((e) => e.id)).toEqual(['enc-c1'])
+    expect(lu.exercices.map((e) => [e.ouverture, e.cloture]).sort()).toEqual([
+      ['2026-01-01', '2026-12-31'],
+      ['2027-01-01', '2027-12-31'],
+    ])
+    expect(lu.pieces.map((p) => [p.coproprieteId, p.famille])).toEqual([
+      ['C1', 'Appel de fonds'],
+      ['C1', 'Appel de fonds'],
+      ['C1', 'Encaissement'],
+    ])
+  })
+
+  it('compte en écart et compte repris avec un solde dû : rendus par l’état, avec les dossiers de recouvrement du compte repris', async () => {
+    await appeler()
+    await ajDb.comptesCoproprietaires.update('c2', { reprise: { coproprietaireId: 'f2', soldeDuCentimes: 12_000, statutFiche: 'Impayé', releveLe: '2026-11-01' } })
+    await ajDb.impayes.bulkAdd([
+      { id: 'imp-1', coproprietaireId: 'f2', montant: 120, statut: 'amiable:2026-11-02', ...SUIVI },
+      { id: 'imp-2', coproprietaireId: 'f-autre', montant: 50, statut: 'procedure:2026-10-01', ...SUIVI },
+    ])
+    await ajDb.positions.update('p1', { dateSortie: '2026-12-15' })
+    await titulaire('4', 'L1', 'C1', '2026-12-15')
+    const lu = await lireDonneesEncaissements('C1', 'M1')
+    // Le lot 1 change de titulaire le 15/12/2026, après l'écriture de l'appel du 01/01/2027 au compte 1 : les deux comptes sont en écart.
+    expect(lu.etat.ecarts.map((e) => e.compteId)).toEqual(['c1', 'c4'])
+    expect(lu.etat.soldesRepris).toEqual([{ compteId: 'c2', soldeDuCentimes: 12_000, releveLe: '2026-11-01' }])
+    expect(lu.dossiers).toEqual({ c2: [{ etape: 'amiable', depuis: '2026-11-02' }] })
+  })
+
+  it('D1 : syndicat introuvable refusé ; mandat d’un autre syndicat : le mode de tenue porte l’erreur, la lecture ne la lève pas', async () => {
+    await expect(lireDonneesEncaissements('C-inconnue', null)).rejects.toThrow(/Copropriété introuvable/)
+    const lu = await lireDonneesEncaissements('C1', 'M2')
+    expect(lu.modeComptes).toEqual({ resolu: null, erreur: "mandat « M2 » d'un autre syndicat" })
+    expect(lu.comptes.map((c) => c.id).sort()).toEqual(['c1', 'c2', 'c3'])
   })
 })
