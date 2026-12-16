@@ -2192,3 +2192,64 @@ describe('Aperçu sans écriture (décisions du 24/11/2026, #825 question 12, et
     expect(await photo()).toEqual(avant)
   })
 })
+
+describe('Décision du 30/11/2026 (question 17) — réimputation après une vente ou un recouvrement : avertissement tracé, rien n’est bloqué', () => {
+  /** Lot 1 vendu le 01/02/2027, après les deux appels : le compte 1 reste redevable, sans écart ; le compte 4 entre. */
+  async function venteDuLot1() {
+    await ajDb.positions.update('p1', { dateSortie: '2027-02-01' })
+    await titulaire('4', 'L1', 'C1', '2027-02-01')
+    await ajDb.positions.update('p4', { natureMutation: 'onereuse' })
+  }
+
+  it('paiement en retard d’un compte dont le lot a été vendu depuis : l’avertissement est gardé sur l’historique et au journal d’activité', async () => {
+    await appeler()
+    await ecrireEncaissements('C1', [virement('c1', 27_000, { id: 'enc-janvier' })], OPTIONS)
+    await venteDuLot1()
+    const avertissement = {
+      type: 'changement-de-proprietaire',
+      le: '2027-02-01',
+      message:
+        'Lot 1 : position sortie le 01/02/2027, après le 20/12/2026, date de l’encaissement en cause : changement de propriétaire pendant la période réimputée ; un état daté ou les comptes de la mutation ont pu reposer sur l’imputation d’avant.',
+    }
+    const vu = await apercuEncaissements('C1', [cheque(20_000)], EN_RETARD)
+    expect(vu.reimputations[0].encaissements[0].reimputations?.[0].avertissements).toEqual([avertissement])
+    const { reimputations } = await ecrireEncaissements('C1', [cheque(20_000)], EN_RETARD, { actor: 'test' })
+    expect(reimputations[0].encaissements[0].reimputations?.[0].avertissements).toEqual([avertissement])
+    expect((await ajDb.encaissements.get('enc-janvier'))?.reimputations?.[0].avertissements).toEqual([avertissement])
+    const [trace] = (await ajDb.activityLog.where('entite').equals('encaissements').toArray()).filter((e) => e.entiteId === 'enc-janvier' && e.action === 'update')
+    expect((trace.apres as { reimputations: { avertissements: unknown }[] }).reimputations[0].avertissements).toEqual([avertissement])
+  })
+
+  it('rejet de la banque d’un compte qui reprend une fiche au dossier de recouvrement ouvert : le suivant réimputé porte l’avertissement', async () => {
+    await appeler()
+    await ajDb.comptesCoproprietaires.update('c1', { reprise: { coproprietaireId: 'f1', soldeDuCentimes: 0, statutFiche: 'Impayé', releveLe: '2026-11-01' } })
+    await ajDb.impayes.bulkAdd([
+      { id: 'imp-1', coproprietaireId: 'f1', montant: 270, statut: 'mise_en_demeure:2026-11-05', ...SUIVI },
+      { id: 'imp-2', coproprietaireId: 'f-autre', montant: 100, statut: 'procedure:2026-10-01', ...SUIVI },
+    ])
+    await ecrireEncaissements('C1', [virement('c1', 40_000, { id: 'enc-cheque', piece: { mode: 'Chèque', numero: '0001234' } })], OPTIONS)
+    await ecrireEncaissements('C1', [virement('c1', 20_000, { id: 'enc-suivant' })], { ...OPTIONS, date: '2027-01-20' })
+    const { reimputations } = await annuler('C1', 'enc-cheque', { date: '2027-01-25', motif: 'Chèque impayé', piece: 'AVIS-0040' })
+    expect(reimputations[0].encaissements[0].reimputations?.[0].avertissements).toEqual([
+      {
+        type: 'recouvrement-ouvert',
+        le: '2026-11-05',
+        message:
+          'Dossier de recouvrement ouvert sur l’ancienne fiche reprise par ce compte (étape « Mise en demeure » depuis le 05/11/2026) : relances, mise en demeure ou procédure ont pu reposer sur l’imputation d’avant.',
+      },
+    ])
+  })
+
+  it('sans réimputation, rien n’est signalé ; une réimputation refusée n’écrit rien, avertissement compris', async () => {
+    await appeler()
+    await venteDuLot1()
+    const seul = await ecrireEncaissements('C1', [virement('c1', 27_000, { id: 'enc-janvier' })], OPTIONS)
+    expect(seul.reimputations).toEqual([])
+    expect(seul.encaissements[0]).not.toHaveProperty('reimputations')
+    const avant = await compter()
+    // Jour du traitement hors des exercices ouverts : la pièce de reclassement est refusée.
+    await expect(ecrireEncaissements('C1', [cheque(20_000)], { ...EN_RETARD, aujourdhui: '2028-02-15' })).rejects.toThrow(/Pièce de reclassement datée du 15\/02\/2028/)
+    expect(await compter()).toEqual(avant)
+    expect(await ajDb.encaissements.get('enc-janvier')).not.toHaveProperty('reimputations')
+  })
+})

@@ -7,10 +7,12 @@ import {
   type Copropriete,
   type EcheanceAppelEnregistree,
   type EncaissementCoproprietaireEnregistre,
+  type Lot,
   type PieceTraitementEnregistree,
   type PositionEnregistree,
 } from '@/lib/administrateur-judiciaire/db/schema'
 import { enregistrerPieceTraitement, marquerPieceEncaissementsAnnulee } from '@/lib/administrateur-judiciaire/db/traitements'
+import { avertissementsDeLaReimputation, type FaitsDuCompte } from '@/lib/administrateur-judiciaire/domain/avertissements-reimputation'
 import { dateIsoVersFr, estAnneeImprobable, messagePlausibilite, plausibiliteDate, verifierAujourdhui } from '@/lib/administrateur-judiciaire/domain/dates'
 import { bornesDesExercices, exerciceDe } from '@/lib/administrateur-judiciaire/domain/echeancier-appels'
 import {
@@ -38,6 +40,7 @@ import {
   type ResultatImputation,
 } from '@/lib/administrateur-judiciaire/domain/imputation-encaissements'
 import { CYCLES_PIECE, segmentComptableSyndicat, STATUT_PIECE_ANNULEE } from '@/lib/administrateur-judiciaire/domain/journal-traitements'
+import { lireStatutRecouvrement, type StatutRecouvrement } from '@/lib/administrateur-judiciaire/domain/recouvrement'
 import {
   imputationDOrigine,
   lignesEcrites,
@@ -226,6 +229,14 @@ import { DATE_DU_JOUR_ISO } from '@/lib/administrateur-judiciaire/mode'
  *      est REFUSÉE, rien n'est écrit, et le refus dit pourquoi (🔵 choix fait en codant ; avant la décision, tout
  *      encaissement postérieur la refusait). Pour un doublon, l'une ou l'autre des deux pièces s'annule : annuler la
  *      première réimpute l'encaissement de la seconde.
+ *    - Avertissements (décision du 30/11/2026, question 17) : sur chaque encaissement réimputé, quelle que soit la cause,
+ *      l'entrée d'historique garde les faits que VitFix connaît sur le compte depuis l'encaissement en cause
+ *      (`avertissements` : changement de propriétaire, dossier de recouvrement ouvert ; domain/avertissements-reimputation.ts),
+ *      donc aussi l'entrée « update » du journal d'activité. Signalés, jamais bloquants.
+ * 9. Aperçu sans écriture (apercuEncaissements, apercuRejetDeLaBanque, apercuAnnulationPourErreur) : l'écriture est
+ *    lancée dans une transaction qui l'englobe, puis annulée ; même code, mêmes refus, même résultat, rien n'est
+ *    enregistré (sansRienEcrire). Pour montrer l'imputation proposée et l'avant et l'après d'une réimputation avant de
+ *    valider (décision du 24/11/2026, #825, question 12 ; décision du 30/11/2026, #829, question 1).
  *
  * DÉCIDÉ
  * - Décision du 24/11/2026 (question 6 de la page de validation, options 3 et 4, recommandation acceptée par le
@@ -272,8 +283,9 @@ import { DATE_DU_JOUR_ISO } from '@/lib/administrateur-judiciaire/mode'
  *   15. Erreur de compte au montant bancaire exact : contre-passation totale puis ressaisie. Codé.
  *   16. Autres motifs (date, mode de règlement) : refusés jusqu'à l'écran des encaissements, qui choisira les motifs à
  *       ajouter. Codé (le refus) ; le choix des motifs : avec l'écran.
- *   17. Réimputation après un état daté, une vente ou un recouvrement : un avertissement tracé, avec l'écran. RIEN n'est
- *       codé ici (voir « encore ouvert »).
+ *   17. Réimputation après un état daté, une vente ou un recouvrement : un avertissement tracé, avec l'écran. Codé (point 8,
+ *       « Avertissements ») pour le changement de propriétaire et le dossier de recouvrement ouvert, choix à valider ;
+ *       l'état daté : voir « encore ouvert ».
  *   18. Réimputation qui ne déplace l'imputation qu'entre les lots d'un même appel : mise à jour de l'imputation gardée,
  *       sans pièce, tracée au journal d'activité. Codé (point 6). Écart au rapport de droit : voir plus bas.
  * 🔵 Appliqué par analogie ou déduit, hors de ces décisions :
@@ -342,8 +354,9 @@ import { DATE_DU_JOUR_ISO } from '@/lib/administrateur-judiciaire/mode'
  *   le choix définitif, viennent avec le branchement de F112. Une réimputation d'office (point 8) peut déplacer cette
  *   part d'un encaissement à un autre, comme celle du point 6.
  * - Question 16 : les motifs à ajouter (date, mode de règlement) se choisissent avec l'écran des encaissements.
- * - Question 17 : l'avertissement tracé (état daté délivré, mutation, recouvrement ouvert) vient avec l'écran ; aucun
- *   garde-fou n'est codé, aucun texte n'interdit la réimputation (🔴 non établi).
+ * - Question 17 : aucun état daté n'est enregistré dans VitFix, il n'est donc pas signalé (question posée au référent
+ *   métier avec l'écran) ; faut-il une confirmation de l'avertissement avant l'écriture : à décider avec l'écran. Aucun
+ *   texte n'interdit la réimputation (🔴 non établi).
  * - Réimputation du reliquat (F105) : non décidée ; la garde du rejeu à blanc (question 4) tient jusque-là.
  *
  * SOURCES (vérifiées le 25/11/2026 ; arrêté du 14/03/2005, art. 4, 5 et 9, relus sur Légifrance le 02/12/2026, version
@@ -425,6 +438,7 @@ export interface EtatDesComptes {
 
 interface DonneesSyndicat extends DonneesPostes {
   copropriete: Copropriete
+  lots: Lot[]
   positions: PositionEnregistree[]
   comptes: CompteCoproprietaireEnregistre[]
   cles: CleRepartitionEnregistree[]
@@ -443,13 +457,14 @@ const tablesLues = () => [
   ajDb.traitements,
   ajDb.encaissements,
 ]
-const tablesEcrites = () => [...tablesLues(), ajDb.banques, ajDb.mandats, ajDb.exercices, ajDb.activityLog]
+const tablesEcrites = () => [...tablesLues(), ajDb.banques, ajDb.mandats, ajDb.exercices, ajDb.impayes, ajDb.activityLog]
 
 /** Tables D2 du syndicat, ses pièces et ses encaissements. À appeler dans une transaction. */
 async function lireDonnees(coproprieteId: string): Promise<DonneesSyndicat> {
   const copropriete = await ajDb.coproprietes.get(coproprieteId)
   if (!copropriete) throw new Error(`Copropriété introuvable (id=${coproprieteId}).`)
-  const lotIds = (await ajDb.lots.where('coproprieteId').equals(coproprieteId).toArray()).map((l) => l.id)
+  const lots = await ajDb.lots.where('coproprieteId').equals(coproprieteId).toArray()
+  const lotIds = lots.map((l) => l.id)
   const [positions, comptes, cles, echeances, pieces, encaissements] = await Promise.all([
     lotIds.length > 0 ? ajDb.positions.where('lotId').anyOf(lotIds).toArray() : Promise.resolve([]),
     ajDb.comptesCoproprietaires.where('coproprieteId').equals(coproprieteId).toArray(),
@@ -458,7 +473,7 @@ async function lireDonnees(coproprieteId: string): Promise<DonneesSyndicat> {
     ajDb.traitements.where('coproprieteId').equals(coproprieteId).toArray(),
     ajDb.encaissements.where('coproprieteId').equals(coproprieteId).toArray(),
   ])
-  return { copropriete, positions, comptes, cles, echeances, pieces, encaissements }
+  return { copropriete, lots, positions, comptes, cles, echeances, pieces, encaissements }
 }
 
 /**
@@ -969,6 +984,7 @@ function causeMentionnee(cause: CauseDuRejeu, ids: readonly string[]): CauseMent
 async function ecrireReclassement(
   { compte, changes, lignes }: ReclassementPrepare,
   { donnees, coproprieteId, mandatId, cause, actor }: ContexteReclassement,
+  dossiers: ReadonlyMap<string, StatutRecouvrement[]>,
 ): Promise<{ compteId: string; piece: PieceTraitementEnregistree | null; encaissements: LigneEncaissement[] }> {
   const piece = lignes.some((l) => l.length > 0)
     ? await enregistrerPieceTraitement({ traitement: traitementReclassement(lignes.flat(), { id: `reclassement-${genererId()}`, date: cause.saisiLe }), coproprieteId, mandatId }, { actor })
@@ -976,6 +992,8 @@ async function ecrireReclassement(
   const maintenant = new Date().toISOString()
   const enCause = cause.idsParCompte.get(compte.id) ?? []
   const numeroDe = (pieceId: string | null): number | null => donnees.pieces.find((p) => p.id === pieceId)?.numero ?? null
+  // Décision du 30/11/2026 (question 17) : les faits du compte depuis l'encaissement en cause, gardés avec la réimputation.
+  const avertissements = avertissementsDeLaReimputation(cause.date, faitsDuCompte(compte.id, donnees, dossiers))
   const encaissements = changes.map(({ avant, rejeu }, i): LigneEncaissement => {
     const defaites: ReimputationsDefaites = cause.type === 'encaissement-en-retard' ? { pieces: [], sansPiece: [] } : reimputationsDefaites(avant, enCause)
     const reimputation: ReimputationEcrite = {
@@ -1002,6 +1020,7 @@ async function ecrireReclassement(
       }),
       ...(defaites.pieces.length > 0 ? { defait: defaites.pieces } : {}),
       ...(defaites.sansPiece.length > 0 ? { misesAJourDefaites: defaites.sansPiece } : {}),
+      ...(avertissements.length > 0 ? { avertissements } : {}),
     }
     return { ...avant, imputation: rejeu.apres, reimputations: [...(avant.reimputations ?? []), reimputation], updatedAt: maintenant, updatedBy: actor }
   })
@@ -1036,11 +1055,40 @@ interface ReimputationsEcrites {
   misesAJourSansPiece: MiseAJourSansPiece[]
 }
 
+/**
+ * Dossiers de recouvrement rattachés à chaque compte, par compte : aujourd'hui ceux de l'ancienne fiche que le compte
+ * reprend (table `impayes`, lien de la reprise), seule source enregistrée ; le recouvrement passera aux comptes D2 plus
+ * tard (réponse du référent métier du 22/11/2026, point ap-06). Compte sans reprise : aucun dossier. À appeler dans une
+ * transaction qui comprend la table `impayes`.
+ */
+async function dossiersDeRecouvrement(comptes: readonly CompteCoproprietaireEnregistre[]): Promise<Map<string, StatutRecouvrement[]>> {
+  const parFiche = new Map(comptes.flatMap((c) => (c.reprise ? [[c.reprise.coproprietaireId, c.id] as const] : [])))
+  const dossiers = new Map<string, StatutRecouvrement[]>()
+  if (parFiche.size === 0) return dossiers
+  for (const impaye of await ajDb.impayes.where('coproprietaireId').anyOf([...parFiche.keys()]).toArray()) {
+    const compteId = parFiche.get(impaye.coproprietaireId)
+    if (compteId) dossiers.set(compteId, [...(dossiers.get(compteId) ?? []), lireStatutRecouvrement(impaye.statut)])
+  }
+  return dossiers
+}
+
+/** Décision du 30/11/2026 (question 17) : ce que VitFix sait du compte réimputé, positions (avec le numéro du lot) et dossiers. */
+function faitsDuCompte(compteId: string, { lots, positions }: Pick<DonneesSyndicat, 'lots' | 'positions'>, dossiers: ReadonlyMap<string, StatutRecouvrement[]>): FaitsDuCompte {
+  const numeros = new Map(lots.map((l) => [l.id, l.numero]))
+  return {
+    positions: positions
+      .filter((p) => p.compteId === compteId)
+      .map((p) => ({ lot: numeros.get(p.lotId) ?? p.lotId, dateEntree: p.dateEntree, dateSortie: p.dateSortie, natureMutation: p.natureMutation })),
+    dossiers: dossiers.get(compteId) ?? [],
+  }
+}
+
 /** Écrit chaque réimputation préparée : une pièce de reclassement par compte qui a des lignes, une mise à jour sans pièce sinon. */
 async function ecrireLesReclassements(prepares: readonly ReclassementPrepare[], contexte: ContexteReclassement): Promise<ReimputationsEcrites> {
   const ecrites: ReimputationsEcrites = { reimputations: [], misesAJourSansPiece: [] }
+  const dossiers = prepares.length > 0 ? await dossiersDeRecouvrement(prepares.map((p) => p.compte)) : new Map<string, StatutRecouvrement[]>()
   for (const prepare of prepares) {
-    const { compteId, piece, encaissements } = await ecrireReclassement(prepare, contexte)
+    const { compteId, piece, encaissements } = await ecrireReclassement(prepare, contexte, dossiers)
     if (piece) ecrites.reimputations.push({ compteId, piece, encaissements })
     else ecrites.misesAJourSansPiece.push({ compteId, encaissements })
   }
