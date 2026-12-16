@@ -55,8 +55,15 @@ npx wrangler secret put AJ_CABINETS_AUTORISES
 ```
 
 Ne jamais déclarer ce nom aussi dans `[vars]` (un secret et une variable de même nom se heurtent au déploiement,
-cf. `wrangler.toml`). Vérifier avant : `npx wrangler secret list` (noms seuls). Tests :
-`tests/administrateur-judiciaire/acces-cabinet.test.ts`, `acces-cabinet-serveur.test.ts`, `acces-page.test.tsx`,
+cf. `wrangler.toml`). Vérifier avant que le nom n'apparaît ni dans `[vars]` de `wrangler.toml` ni dans les `vars:` de
+`.github/workflows/deploy-cloudflare.yml` ; `npx wrangler secret list` montre seulement s'il existe déjà comme secret.
+
+En local, un compte syndic de développement n'ouvre plus le module par son seul rôle : poser l'UUID du compte titulaire
+de test dans `AJ_CABINETS_AUTORISES` de `.env.local` (`next dev`) ou de `.dev.vars` (`wrangler dev` / OpenNext), ou se
+connecter en super administrateur dont l'e-mail figure dans `ADMIN_EMAIL`. Sinon, le compte est renvoyé vers son
+espace.
+
+Tests : `tests/administrateur-judiciaire/acces-cabinet.test.ts`, `acces-cabinet-serveur.test.ts`, `acces-page.test.tsx`,
 `tests/api/administrateur-judiciaire-{agent,outils,ordres-prestataire}.test.ts`.
 
 ## Isolement (« ne pas mélanger »)
