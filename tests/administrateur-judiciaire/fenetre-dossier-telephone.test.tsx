@@ -18,10 +18,11 @@ import { STYLES, feuillesALargeur, retirerFeuilles } from './regles-a-largeur'
  * diligence » gardait sa largeur propre (194 px, une vingtaine de caractères) dans la largeur minimale de la fenêtre :
  * champ, écart de 8 px et bouton « Ajouter » (86,5 px) font 288,5 px, plus les marges du corps (36 px) et les bords
  * (2 px). (2) Ensuite, la grille « Données de la copropriété » / « Prochaine échéance » (deux colonnes, de 231,7 à
- * 271,5 px selon le dossier) ne tenait pas dans les 234 px du corps d'une fenêtre de 272 px (320 px d'écran moins deux
- * marges de 24 px). (3) Fenêtre ramenée à la largeur de l'écran, les lignes de la checklist (case, libellé, « Ouvrir »,
- * « Envoyer » sur une ligne, en overflow: hidden) auraient caché presque tout le bouton « Envoyer » (jusqu'à 90 px de
- * ses 90 px à 320 px, simulation dans Chrome).
+ * 271,5 px selon le dossier) ne tenait pas, pour trois dossiers sur quatre, dans les 234 px du corps d'une fenêtre de
+ * 272 px (320 px d'écran moins deux marges de 24 px) : avec le seul champ corrigé, la fenêtre faisait encore de 304,2 à
+ * 309,5 px et sortait de l'écran de 8,2 à 13,5 px. (3) Les lignes de la checklist (case, libellé, « Ouvrir », « Envoyer »
+ * sur une ligne, dans un cadre en overflow: hidden) cachaient déjà jusqu'à 35,6 px des 89,8 px de « Envoyer » ; fenêtre
+ * ramenée à la largeur de l'écran sans passage à la ligne, elles l'auraient caché en entier (jusqu'à 90,1 px).
  *
  * Correction, sous 351 px seulement (là où la fenêtre sortait de l'écran) : le champ ne compte plus sa largeur propre
  * (width: 0 ; flex: 1, écrit en ligne, lui fait toujours prendre la place libre de sa ligne) ; la grille passe à une
@@ -29,8 +30,11 @@ import { STYLES, feuillesALargeur, retirerFeuilles } from './regles-a-largeur'
  * quand leurs boutons ne tiennent pas. La grille, écrite en ligne avant, passe dans aj-correctifs.css (une déclaration en
  * ligne l'emporterait sur la règle du téléphone), identique à partir de 351 px. Aucun texte ne change.
  *
- * jsdom ne calcule pas la mise en page : ces tests vérifient les déclarations qui s'appliquent à chaque largeur ; la
- * largeur de la fenêtre se mesure dans Chrome (captures de la PR).
+ * jsdom ne calcule pas la mise en page : ces tests vérifient les déclarations qui s'appliquent à chaque largeur (valeurs
+ * calculées par jsdom : « nowrap » et « auto » quand rien n'est déclaré, « flex: 1 » écrit « 1 1 0% ») ; la largeur de la
+ * fenêtre se mesure dans Chrome : après correction, 272 px à 320 px d'écran (302 px à 350 px), rien ne sort de l'écran
+ * ni du corps de la fenêtre, « Envoyer » se voit en entier ; à partir de 351 px, chaque élément de la fenêtre garde sa
+ * place et sa taille au pixel près (quatre dossiers, de 351 à 1 440 px).
  */
 
 /** Classes posées par DossierSuiviModal.tsx. */
@@ -111,7 +115,7 @@ describe('fenêtre « Dossier » : elle tient dans l’écran dès 320 px (répo
       expect(disposition()).toEqual({
         grille: { affichage: 'grid', colonnes: 'minmax(0, 1fr)', ecart: '16px', margeBasse: '16px' },
         lignes: ['flex wrap'],
-        saisie: { largeur: '0px', largeurMin: '', flex: '1' },
+        saisie: { largeur: '0px', largeurMin: 'auto', flex: '1 1 0%' },
       })
     })
 
@@ -121,8 +125,8 @@ describe('fenêtre « Dossier » : elle tient dans l’écran dès 320 px (répo
       await rendre('LM')
       expect(disposition()).toEqual({
         grille: { affichage: 'grid', colonnes: '1fr 1fr', ecart: '16px', margeBasse: '16px' },
-        lignes: ['flex '],
-        saisie: { largeur: '', largeurMin: '', flex: '1' },
+        lignes: ['flex nowrap'],
+        saisie: { largeur: 'auto', largeurMin: 'auto', flex: '1 1 0%' },
       })
     })
 
@@ -135,7 +139,7 @@ describe('fenêtre « Dossier » : elle tient dans l’écran dès 320 px (répo
       expect(disposition().saisie.largeur).toBe('0px')
     })
 
-  it('aj-correctifs.css : la grille partout, le téléphone dans un seul bloc @media (max-width: 350px)', () => {
+  it('aj-correctifs.css : la grille partout, le téléphone seulement sous 351 px (@media (max-width: 350px))', () => {
     const feuille = document.createElement('style')
     feuille.textContent = readFileSync(join(STYLES, 'aj-correctifs.css'), 'utf8')
     document.head.appendChild(feuille)
@@ -146,9 +150,9 @@ describe('fenêtre « Dossier » : elle tient dans l’écran dès 320 px (répo
       return []
     }).filter(({ texte }) => [GRILLE, LIGNE_ETAPE, SAISIE].some((classe) => texte.includes(classe)))
     feuille.remove()
-    expect(touchees.map(({ media, texte }) => `${media} | ${texte.replace(/\s+/g, ' ')}`)).toEqual([
+    expect(touchees.map(({ media, texte }) => `${media} | ${normaliser(texte.replace(/\s+/g, ' '))}`)).toEqual([
       ` | #aj-root .${GRILLE} { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }`,
-      `(max-width: 350px) | #aj-root .${GRILLE} { grid-template-columns: minmax(0px, 1fr); }`,
+      `(max-width: 350px) | #aj-root .${GRILLE} { grid-template-columns: minmax(0, 1fr); }`,
       `(max-width: 350px) | #aj-root .${LIGNE_ETAPE} { flex-wrap: wrap; }`,
       `(max-width: 350px) | #aj-root .${SAISIE} { width: 0px; }`,
     ])
