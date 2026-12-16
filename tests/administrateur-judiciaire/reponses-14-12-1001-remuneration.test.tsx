@@ -3,10 +3,13 @@ import 'fake-indexeddb/auto'
 import { act, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { DEMO_OBLIGATIONS } from '@/components/administrateur-judiciaire/data/obligations'
+import { listerGroupesModulesAttribuables } from '@/components/administrateur-judiciaire/modules/gestion/equipe/acces-par-role'
 import { HonorairesTaxationModule } from '@/components/administrateur-judiciaire/modules/mandat/HonorairesTaxation'
 import { LIBELLES_ROUTES } from '@/components/administrateur-judiciaire/shell/nav-config'
 import { ToastContext } from '@/components/administrateur-judiciaire/ui/toast'
 import { ETAPES_TAXATION } from '@/lib/administrateur-judiciaire/domain/honoraires'
+import { construireEcheancierObligations } from '@/lib/administrateur-judiciaire/domain/obligations'
+import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
 import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
 import { monterShellJudiciaire, preparerShellJudiciaire } from '../helpers/shell-judiciaire'
 
@@ -48,6 +51,20 @@ describe('Données', () => {
   it("objet de l'obligation O4", () => {
     const o4 = DEMO_OBLIGATIONS.find((obligation) => obligation.id === 'O4')
     expect(o4?.objet).toBe('État de frais et honoraires (fixation par le juge)')
+  })
+})
+
+// Relecture indépendante de la PR : autres écrans qui reprennent ces textes.
+describe('Autres écrans', () => {
+  it('Obligations & échéances : la ligne O4 est lue dans le code, pas dans la base de démonstration', () => {
+    const o4 = construireEcheancierObligations([], AUJOURDHUI_ISO).find((ligne) => ligne.id === 'O4')
+    expect(o4?.source).toBe('suivi')
+    expect(o4?.objet).toBe('État de frais et honoraires (fixation par le juge)')
+  })
+
+  it('Équipe du cabinet : module attribuable « Honoraires & rémunération » (accès d’un collaborateur)', () => {
+    const mandat = listerGroupesModulesAttribuables().find((groupe) => groupe.title === 'Mandat judiciaire')
+    expect(mandat?.items.find((module) => module.id === 'honoraires')?.label).toBe('Honoraires & rémunération')
   })
 })
 
