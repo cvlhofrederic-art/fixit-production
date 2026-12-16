@@ -1,6 +1,8 @@
 // Écran « Sinistres » (#sinistres). Données réelles (date figée au 01/12/2026) : déclaration enregistrée dans la base
 // locale, conservée après rechargement, rouverte par « Détails », puis fiche lisible sur téléphone (375 × 812).
-// Démonstration : l'enregistrement est simulé, rien n'est écrit. Valeurs des tests Vitest de l'écran
+// Démonstration : l'enregistrement est simulé et la fiche saisie n'apparaît pas, même après rechargement (la liste de
+// démonstration ne lit pas la base : que rien n'y soit écrit est vérifié en Vitest, tests/administrateur-judiciaire/
+// sinistres-ecran.test.tsx). Valeurs des tests Vitest de l'écran
 // (tests/administrateur-judiciaire/sinistres-ecran-reel.test.tsx).
 
 import { test, expect, attendreToast, champ, COPRO_FICTIVE, creerCopropriete, ouvrirEcran, panneau, verifierCoproChoisie } from './fixtures'
@@ -9,7 +11,7 @@ import { test, expect, attendreToast, champ, COPRO_FICTIVE, creerCopropriete, ou
 const SURVENANCE = /^Sinistre \(survenance\)/
 
 test.describe('Sinistres, démonstration', () => {
-  test('enregistrement simulé : message, et aucune fiche écrite', async ({ page }) => {
+  test('enregistrement simulé : message, et la fiche saisie absente de la liste, même après rechargement', async ({ page }) => {
     await ouvrirEcran(page, 'sinistres', 'Sinistres')
     await expect(page.getByText('Démonstration : enregistrement simulé', { exact: true })).toBeVisible()
 
@@ -21,7 +23,15 @@ test.describe('Sinistres, démonstration', () => {
     await fiche.getByRole('button', { name: 'Enregistrer' }).click()
     await attendreToast(page, 'Simulation')
     await expect(fiche).toBeHidden()
-    await expect(panneau(page, 'Suivi des sinistres').getByText('Cage Z, essai de démonstration')).toHaveCount(0)
+
+    // Après rechargement, la liste affichée est bien celle de la démonstration (une de ses trois fiches,
+    // components/administrateur-judiciaire/data/sinistres.ts, selon la copropriété choisie) : l'absence de la fiche
+    // saisie porte sur une liste réellement affichée.
+    await page.reload()
+    await expect(page.getByRole('heading', { level: 1, name: 'Sinistres', exact: true })).toBeVisible()
+    const suivi = panneau(page, 'Suivi des sinistres')
+    await expect(suivi.getByRole('row').filter({ hasText: /LM\.00031|CV\.00014|TL\.00009/ }).first()).toBeVisible()
+    await expect(suivi.getByText('Cage Z, essai de démonstration')).toHaveCount(0)
   })
 })
 
