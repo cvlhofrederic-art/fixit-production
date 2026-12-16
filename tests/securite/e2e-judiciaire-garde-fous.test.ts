@@ -299,7 +299,7 @@ describe('configurations Playwright', () => {
     expect(configModule).toContain('failOnFlakyTests: !!process.env.CI')
   })
 
-  it('script npm et analyse Sonar du dossier', () => {
+  it('script npm ; dossier listé en tests comme e2e dans sonar-project.properties (sans effet sur l’analyse automatique)', () => {
     const paquet = JSON.parse(lire('package.json')) as { scripts: Record<string, string> }
     expect(paquet.scripts['test:e2e:judiciaire']).toBe('playwright test -c playwright.judiciaire.config.ts')
     expect(lire('sonar-project.properties')).toMatch(/^sonar\.tests=.*\be2e-judiciaire\b/m)
