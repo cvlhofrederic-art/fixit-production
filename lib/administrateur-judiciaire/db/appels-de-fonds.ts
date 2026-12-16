@@ -56,8 +56,9 @@ import { DATE_DU_JOUR_ISO } from '@/lib/administrateur-judiciaire/mode'
  * - « Ouvrir l'exercice » (ouvrirExercice) : un exercice du syndicat « Préparation », sans chevauchement, qui comprend
  *   l'exigibilité à couvrir, pour que la date comptable de l'appel se contrôle (aucun autre écran n'écrit encore
  *   d'exercice, ni n'en supprime). Aussi pour l'écran des encaissements, à brancher : l'exercice comprend alors la date
- *   de l'encaissement ou le jour de la saisie à couvrir (décision du 24/11/2026, #825, question 6 bis ; le raccourci reste
- *   sur ces écrans jusqu'au branchement de l'écran Budget, réponse du 22/11/2026, point ap-09).
+ *   de l'encaissement ou le jour de la saisie à couvrir (décision du 24/11/2026, #825, question 6 bis). Le raccourci de
+ *   l'écran Appels se déplacera quand l'écran Budget sera branché (réponse du 22/11/2026, point ap-09) ; sa place sur
+ *   l'écran des encaissements est à décider avec cet écran.
  * Identifiant d'une échéance saisie : « A-<exigibilité AAAAMMJJ>-<code de la clé>-<n° d'ordre> » (sur le modèle des
  * échéances du budget, « B-<exercice>-<clé>-<n°> », appels-budget.ts), unique au sein du syndicat.
  * À brancher (hors de ce fichier) : annulation d'un appel (annulerAppelees), mandats SEPA et règlement des comptes, clés
