@@ -19,13 +19,17 @@ import { ETAPES_RECOUVREMENT, type StatutRecouvrement } from '@/lib/administrate
  * - dossier de recouvrement ouvert (étape autre que « Soldé »), quelle que soit sa date. Seule source enregistrée : les
  *   dossiers de l'ancienne fiche que le compte reprend (table `impayes`) ; le recouvrement passera aux comptes D2 plus tard
  *   (réponse du référent métier du 22/11/2026, point ap-06).
- * Non signalé : l'état daté. Aucun état daté n'est enregistré dans VitFix ; il n'est pas deviné ici (question posée au
- * référent métier avec l'écran).
+ * Non signalés : l'état daté et l'opposition du syndic au versement du prix de vente (loi n° 65-557 du 10/07/1965, art.
+ * 20, I, version en vigueur depuis le 11/04/2024, lue sur Légifrance le 16/12/2026 : elle « énonce le montant et les
+ * causes de la créance »). Ni l'un ni l'autre n'est enregistré dans VitFix ; ils ne sont pas devinés ici (questions
+ * posées au référent métier avec l'écran).
  *
  * À VALIDER par le référent métier (choix faits en codant, solution prudente) : le point de départ (date de
  * l'encaissement en cause, bornes comprises) ; une mutation postérieure à toute la période compte aussi, l'état daté qui
- * l'a précédée ayant pu lire l'imputation d'avant ; un dossier ouvert compte quelle que soit sa date ; l'avertissement
- * n'exige aucune confirmation avant l'écriture ; les libellés. Aucun texte n'interdit la réimputation dans ces cas (en-tête
+ * l'a précédée ayant pu lire l'imputation d'avant ; un dossier ouvert compte quelle que soit sa date, à toute étape autre
+ * que « Soldé », relance amiable comprise ; un statut vide ou illisible de la table `impayes` est lu « Relance amiable »
+ * (recouvrement.lireStatutRecouvrement, existant) ; l'avertissement n'exige aucune confirmation avant l'écriture ; les
+ * libellés. Aucun texte n'interdit la réimputation dans ces cas (en-tête
  * de db/encaissements.ts, question 17 : 🔴 non établi) ; aucune règle de droit nouvelle n'est posée ici. Ce n'est ni un
  * avis juridique ni un avis comptable.
  */
@@ -60,16 +64,17 @@ const LIBELLES_MUTATION: Record<NatureMutation, string> = {
 
 const SUITE_MUTATION = 'changement de propriétaire pendant la période réimputée ; un état daté ou les comptes de la mutation ont pu reposer sur l’imputation d’avant.'
 
-/** Changements de propriétaire du compte à partir de `depuis`, dans l'ordre des dates. */
+/** Changements de propriétaire du compte à partir de `depuis` (ce jour compris), dans l'ordre des dates. */
 function changementsDeProprietaire(depuis: string, positions: readonly PositionDuCompte[]): AvertissementReimputation[] {
-  const apres = `après le ${dateIsoVersFr(depuis)}, date de l’encaissement en cause`
+  // Le message reste figé dans l'historique : il dit « le jour même » quand le fait tombe le jour de l'encaissement en cause.
+  const quand = (le: string) => (le === depuis ? 'le jour même de l’encaissement en cause' : `après le ${dateIsoVersFr(depuis)}, date de l’encaissement en cause`)
   const faits = positions.flatMap((p) => [
     ...(p.dateSortie !== null && p.dateSortie >= depuis ? [{ le: p.dateSortie, fait: `Lot ${p.lot} : position sortie le ${dateIsoVersFr(p.dateSortie)}` }] : []),
     ...(p.natureMutation && p.dateEntree >= depuis ? [{ le: p.dateEntree, fait: `Lot ${p.lot} : entrée par ${LIBELLES_MUTATION[p.natureMutation]} le ${dateIsoVersFr(p.dateEntree)}` }] : []),
   ])
   return faits
     .sort((a, b) => a.le.localeCompare(b.le))
-    .map(({ le, fait }): AvertissementReimputation => ({ type: 'changement-de-proprietaire', le, message: `${fait}, ${apres} : ${SUITE_MUTATION}` }))
+    .map(({ le, fait }): AvertissementReimputation => ({ type: 'changement-de-proprietaire', le, message: `${fait}, ${quand(le)} : ${SUITE_MUTATION}` }))
 }
 
 /** Dossiers de recouvrement ouverts (étape autre que « Soldé »), dans l'ordre reçu. */

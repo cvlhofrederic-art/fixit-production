@@ -15,7 +15,7 @@ describe('avertissements d’une réimputation (décision du 30/11/2026, questio
     expect(avertissementsDeLaReimputation(DEPUIS, { positions: [enPlace()], dossiers: [] })).toEqual([])
   })
 
-  it('position sortie le jour de l’encaissement en cause ou après : changement de propriétaire ; sortie avant : rien', () => {
+  it('position sortie après l’encaissement en cause : changement de propriétaire ; sortie avant : rien', () => {
     expect(avertissementsDeLaReimputation(DEPUIS, { positions: [enPlace({ dateSortie: '2027-02-01' })], dossiers: [] })).toEqual([
       {
         type: 'changement-de-proprietaire',
@@ -24,8 +24,26 @@ describe('avertissements d’une réimputation (décision du 30/11/2026, questio
           'Lot 1 : position sortie le 01/02/2027, après le 20/12/2026, date de l’encaissement en cause : changement de propriétaire pendant la période réimputée ; un état daté ou les comptes de la mutation ont pu reposer sur l’imputation d’avant.',
       },
     ])
-    expect(avertissementsDeLaReimputation(DEPUIS, { positions: [enPlace({ dateSortie: DEPUIS })], dossiers: [] })).toHaveLength(1)
     expect(avertissementsDeLaReimputation(DEPUIS, { positions: [enPlace({ dateSortie: '2026-12-19' })], dossiers: [] })).toEqual([])
+  })
+
+  it('le jour même de l’encaissement en cause : signalé, et le message ne dit pas « après » (il reste figé dans l’historique)', () => {
+    expect(avertissementsDeLaReimputation(DEPUIS, { positions: [enPlace({ dateSortie: DEPUIS })], dossiers: [] })).toEqual([
+      {
+        type: 'changement-de-proprietaire',
+        le: DEPUIS,
+        message:
+          'Lot 1 : position sortie le 20/12/2026, le jour même de l’encaissement en cause : changement de propriétaire pendant la période réimputée ; un état daté ou les comptes de la mutation ont pu reposer sur l’imputation d’avant.',
+      },
+    ])
+    expect(avertissementsDeLaReimputation(DEPUIS, { positions: [enPlace({ lot: '4', dateEntree: DEPUIS, natureMutation: 'onereuse' })], dossiers: [] })).toEqual([
+      {
+        type: 'changement-de-proprietaire',
+        le: DEPUIS,
+        message:
+          'Lot 4 : entrée par mutation à titre onéreux le 20/12/2026, le jour même de l’encaissement en cause : changement de propriétaire pendant la période réimputée ; un état daté ou les comptes de la mutation ont pu reposer sur l’imputation d’avant.',
+      },
+    ])
   })
 
   it('entrée par une mutation (nature connue) après l’encaissement en cause : signalée ; entrée d’origine ou reprise (nature inconnue) : rien', () => {
