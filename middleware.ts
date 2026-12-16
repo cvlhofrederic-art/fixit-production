@@ -252,10 +252,15 @@ export async function middleware(request: NextRequest) {
   // /fr/<identifiant>/… puis 404) par un motif FIGÉ, sans liste ni base (lib/vitfixsignal/chemin-cabinet.ts) ; la
   // réécriture de next.config.ts mène ensuite à la page interne, qui vérifie que le jeton appartient au cabinet du chemin.
   // Ni Supabase, ni cookie de langue, ni redirection ; jamais indexé ni mis en cache partagé.
-  if (cheminPublicCabinetQr(pathname)) {
+  const cheminCabinet = cheminPublicCabinetQr(pathname)
+  if (cheminCabinet) {
     const entetesCabinet = new Headers(request.headers)
     entetesCabinet.set('x-locale', DEFAULT_LOCALE)
-    return enTetesEspacePrive(NextResponse.next({ request: { headers: entetesCabinet } }))
+    const reponseCabinet = enTetesEspacePrive(NextResponse.next({ request: { headers: entetesCabinet } }))
+    // Partie invitée d'un constat (audit du lot 2, décision 55) : le script de la page lit le jeton du fragment ; aucun
+    // intermédiaire ne doit réécrire la page. Cet en-tête prime sur celui de next.config.ts, qui porte la même consigne.
+    if (cheminCabinet.page === 'constat') reponseCabinet.headers.set('Cache-Control', `${CACHE_CONTROL_PRIVE}, no-transform`)
+    return reponseCabinet
   }
 
   // ── Vitfix Signal : espace d'un cabinet client (vitfix.io/<identifiant>/, /connexion/, /suivi/ ; PR 2, lot 4) ──

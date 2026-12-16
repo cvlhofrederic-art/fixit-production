@@ -236,6 +236,8 @@ describe('dépôt', () => {
       signalement: {
         id: 'b1c2d3e4-0000-4000-8000-000000000000', numero: 'B1C2D3E4', creeLe: '2026-11-04T14:05:00.000Z', emailEnvoye: true, confirmationEnvoyee: true,
       },
+      // Copropriété sans cabinet : pas de preuve du constat (tests/api/vitfixsignal-depot-preuve-constat.test.ts).
+      constatDde: null,
     })
     expect(h.etat.insertions).toHaveLength(1)
     expect(h.etat.insertions[0]).toMatchObject({

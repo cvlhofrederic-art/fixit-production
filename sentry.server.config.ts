@@ -3,7 +3,7 @@
 // https://docs.sentry.io/platforms/javascript/guides/nextjs/
 
 import * as Sentry from "@sentry/nextjs";
-import { effacerJetonsUnClicSentryQr } from './lib/vitfixsignal/sentry-desinscription'
+import { effacerJetonsServeurSentryQr } from './lib/vitfixsignal/sentry-desinscription'
 
 Sentry.init({
   dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
@@ -15,6 +15,11 @@ Sentry.init({
 
   // Contexte agents IA côté serveur
   beforeSend(event) {
+    // Vitfix Signal, d'abord : jeton un clic de désinscription (List-Unsubscribe) et jeton d'un lien du constat effacés de
+    // tout l'événement. Avant le caviardage des téléphones ci-dessous, qui couperait un jeton hexadécimal en morceaux que
+    // la forme fixe ne reconnaîtrait plus (lib/vitfixsignal/sentry-desinscription.ts).
+    effacerJetonsServeurSentryQr(event);
+
     // Enrichir les erreurs des routes agents IA
     const transaction = event.transaction || "";
     const agentRoutes: Record<string, string> = {
@@ -58,12 +63,11 @@ Sentry.init({
       }
     }
 
-    // Vitfix Signal : jeton de l'adresse un clic de désinscription (List-Unsubscribe) effacé de tout l'événement.
-    return effacerJetonsUnClicSentryQr(event);
+    return event;
   },
 
   // Transactions : même effacement (adresse de la requête, nom, spans).
   beforeSendTransaction(event) {
-    return effacerJetonsUnClicSentryQr(event);
+    return effacerJetonsServeurSentryQr(event);
   },
 });

@@ -11,7 +11,7 @@
 // on Max Expert pill buttons, NOT by Sentry. Safe to keep Sentry client active.
 
 import * as Sentry from "@sentry/nextjs";
-import { effacerJetonsDesinscriptionSentryQr } from "@/lib/vitfixsignal/sentry-desinscription";
+import { effacerJetonsNavigateurSentryQr } from "@/lib/vitfixsignal/sentry-desinscription";
 
 try {
   Sentry.init({
@@ -28,21 +28,22 @@ try {
 
     // Vitfix Signal (PR 3, cahier § 8.2) : la page /<identifiant>/desinscription/ porte un jeton dans le fragment de son
     // adresse, qu'elle efface (history.replaceState) ; le fil d'Ariane « navigation » de cet effacement garde l'adresse
-    // d'avant. Tout jeton de lien de diffusion est effacé de chaque fil d'Ariane dès son enregistrement, puis de chaque
-    // erreur et de chaque transaction avant l'envoi (lib/vitfixsignal/sentry-desinscription.ts). Aucun autre réglage
-    // n'est changé.
+    // d'avant. Constat Signal'Eau : la page de l'invité (/<identifiant>/constat/#<jeton>) porte son jeton dans le fragment
+    // de son adresse, comme la désinscription. Tout jeton de lien de diffusion et tout jeton du constat sont effacés de chaque
+    // fil d'Ariane dès son enregistrement, puis de chaque erreur et de chaque transaction avant l'envoi
+    // (lib/vitfixsignal/sentry-desinscription.ts). Aucun autre réglage n'est changé.
     beforeBreadcrumb(breadcrumb) {
-      return effacerJetonsDesinscriptionSentryQr(breadcrumb);
+      return effacerJetonsNavigateurSentryQr(breadcrumb);
     },
     beforeSendTransaction(event) {
-      return effacerJetonsDesinscriptionSentryQr(event);
+      return effacerJetonsNavigateurSentryQr(event);
     },
 
     // Contexte agents IA + redaction PII (RGPD compliance)
     beforeSend(event) {
-      // Jetons de désinscription d'abord (request.url compris) : le caviardage des téléphones ci-dessous couperait un
-      // jeton hexadécimal en morceaux que la forme fixe ne reconnaîtrait plus.
-      effacerJetonsDesinscriptionSentryQr(event);
+      // Jetons de désinscription et du constat d'abord (request.url compris) : le caviardage des téléphones ci-dessous
+      // couperait un jeton hexadécimal en morceaux que la forme fixe ne reconnaîtrait plus.
+      effacerJetonsNavigateurSentryQr(event);
       const url = typeof window !== "undefined" ? window.location.pathname : "";
       if (url.includes("/pro/dashboard")) {
         event.tags = { ...event.tags, agent_context: "fixy-ai-artisan" };

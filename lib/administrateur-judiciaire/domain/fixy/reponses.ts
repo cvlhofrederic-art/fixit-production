@@ -388,16 +388,17 @@ function repondreEcheances(fiches: Fiche360Copropriete[], reference: string): Re
 }
 
 /**
- * Date de l'ordonnance « JJ/MM/AAAA » lue, comme dans la maquette, via toISOString() (UTC) : une Date à minuit,
- * heure de Paris, s'affiche à la VEILLE. Toute valeur qui n'est pas une Date valide (dans le calendrier ISO) donne
- * « · », comme une ordonnance absente. C'est le cas d'une vue sans mandat, qui porte une chaîne (createdAt) :
+ * Date de l'ordonnance « JJ/MM/AAAA » lue en heure LOCALE, comme sur Ordonnances & missions (dateVersFrOuVide) : la base
+ * enregistre les dates à minuit, heure locale. Décision du 09/12/2026 (#986 · c6 A) : la maquette la lisait via
+ * toISOString() (UTC), et une Date à minuit, heure de Paris, s'affichait à la VEILLE (« 04/11/2024 » pour le
+ * 05/11/2024) ; le nom de la fonction est resté. Toute valeur qui n'est pas une Date valide (dans le calendrier ISO)
+ * donne « · », comme une ordonnance absente. C'est le cas d'une vue sans mandat, qui porte une chaîne (createdAt) :
  * écart volontaire avec la maquette, qui levait alors une TypeError (toISOString absent) et laissait la demande
  * à Fixy sans réponse.
  */
 function ordonnanceParToIsoString(ordonnance: Date | string): string {
-  if (!(ordonnance instanceof Date) || Number.isNaN(ordonnance.getTime())) return '·'
-  const iso = ordonnance.toISOString().slice(0, 10)
-  return estDateIsoValide(iso) ? dateIsoVersFr(iso) : '·'
+  const iso = dateVersIso(ordonnance)
+  return iso !== null && estDateIsoValide(iso) ? dateIsoVersFr(iso) : '·'
 }
 
 /** Échéances obligatoires ou repères échues (non accomplies, datées avant la référence). */
