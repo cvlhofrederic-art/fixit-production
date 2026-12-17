@@ -2198,14 +2198,14 @@ describe('Aperçu sans écriture (décisions du 24/11/2026, #825 question 12, et
   })
 })
 
-describe('Décision du 30/11/2026 (question 17) — réimputation après une vente ou un recouvrement : avertissement tracé, rien n’est bloqué', () => {
-  /** Lot 1 vendu le 01/02/2027, après les deux appels : le compte 1 reste redevable, sans écart ; le compte 4 entre. */
-  async function venteDuLot1() {
-    await ajDb.positions.update('p1', { dateSortie: '2027-02-01' })
-    await titulaire('4', 'L1', 'C1', '2027-02-01')
-    await ajDb.positions.update('p4', { natureMutation: 'onereuse' })
-  }
+/** Lot 1 vendu le 01/02/2027, après les deux appels : le compte 1 reste redevable, sans écart ; le compte 4 entre. */
+async function venteDuLot1() {
+  await ajDb.positions.update('p1', { dateSortie: '2027-02-01' })
+  await titulaire('4', 'L1', 'C1', '2027-02-01')
+  await ajDb.positions.update('p4', { natureMutation: 'onereuse' })
+}
 
+describe('Décision du 30/11/2026 (question 17) — réimputation après une vente ou un recouvrement : avertissement tracé, rien n’est bloqué', () => {
   it('paiement en retard d’un compte dont le lot a été vendu depuis : l’avertissement est gardé sur l’historique et au journal d’activité', async () => {
     await appeler()
     await ecrireEncaissements('C1', [virement('c1', 27_000, { id: 'enc-janvier' })], OPTIONS)
@@ -2218,7 +2218,7 @@ describe('Décision du 30/11/2026 (question 17) — réimputation après une ven
     }
     const vu = await apercuEncaissements('C1', [cheque(20_000)], EN_RETARD)
     expect(vu.reimputations[0].encaissements[0].reimputations?.[0].avertissements).toEqual([avertissement])
-    const { reimputations } = await ecrireEncaissements('C1', [cheque(20_000)], EN_RETARD, { actor: 'test' })
+    const { reimputations } = await ecrireEncaissements('C1', [cheque(20_000)], { ...EN_RETARD, avertissementsConfirmes: true }, { actor: 'test' })
     expect(reimputations[0].encaissements[0].reimputations?.[0].avertissements).toEqual([avertissement])
     expect((await ajDb.encaissements.get('enc-janvier'))?.reimputations?.[0].avertissements).toEqual([avertissement])
     const [trace] = (await ajDb.activityLog.where('entite').equals('encaissements').toArray()).filter((e) => e.entiteId === 'enc-janvier' && e.action === 'update')
@@ -2234,7 +2234,7 @@ describe('Décision du 30/11/2026 (question 17) — réimputation après une ven
     ])
     await ecrireEncaissements('C1', [virement('c1', 40_000, { id: 'enc-cheque', piece: { mode: 'Chèque', numero: '0001234' } })], OPTIONS)
     await ecrireEncaissements('C1', [virement('c1', 20_000, { id: 'enc-suivant' })], { ...OPTIONS, date: '2027-01-20' })
-    const { reimputations } = await annuler('C1', 'enc-cheque', { date: '2027-01-25', motif: 'Chèque impayé', piece: 'AVIS-0040' })
+    const { reimputations } = await annuler('C1', 'enc-cheque', { date: '2027-01-25', motif: 'Chèque impayé', piece: 'AVIS-0040', avertissementsConfirmes: true })
     expect(reimputations[0].encaissements[0].reimputations?.[0].avertissements).toEqual([
       {
         type: 'recouvrement-ouvert',
@@ -2259,7 +2259,7 @@ describe('Décision du 30/11/2026 (question 17) — réimputation après une ven
     }
     const vu = await apercuAnnulationPourErreur('C1', premier.piece.id, { motif: 'doublon', explication: 'virement VIR-0001 saisi deux fois', aujourdhui: '2027-02-15' })
     expect(vu.reimputations[0].encaissements[0].reimputations?.[0].avertissements).toEqual([avertissement])
-    const { reimputations } = await corriger(premier.piece.id, {}, { actor: 'test' })
+    const { reimputations } = await corriger(premier.piece.id, { avertissementsConfirmes: true }, { actor: 'test' })
     expect(reimputations.map((r) => r.encaissements.map((e) => e.id))).toEqual([['enc-2']])
     expect(reimputations[0].encaissements[0].reimputations?.[0]).toMatchObject({ cause: { type: 'erreur-de-saisie' }, avertissements: [avertissement] })
     expect((await ajDb.encaissements.get('enc-2'))?.reimputations?.[0].avertissements).toEqual([avertissement])
@@ -2278,6 +2278,82 @@ describe('Décision du 30/11/2026 (question 17) — réimputation après une ven
     await expect(ecrireEncaissements('C1', [cheque(20_000)], { ...EN_RETARD, aujourdhui: '2028-02-15' })).rejects.toThrow(/Pièce de reclassement datée du 15\/02\/2028/)
     expect(await compter()).toEqual(avant)
     expect(await ajDb.encaissements.get('enc-janvier')).not.toHaveProperty('reimputations')
+  })
+})
+
+describe('Choix par défaut enc-24 B — avertissement de réimputation : confirmation explicite avant d’écrire, gardée dans la trace', () => {
+  const NON_CONFIRMEE = "Réimputation avec avertissement, non confirmée : rien n'est écrit. Lire l'avertissement dans l'aperçu, puis le confirmer."
+  const DEBIT = { date: '2027-01-25', motif: 'Chèque impayé', piece: 'AVIS-0060' }
+  const avertissementDepuis = (jour: string) => ({
+    type: 'changement-de-proprietaire',
+    le: '2027-02-01',
+    message: `Lot 1 : position sortie le 01/02/2027, après le ${jour}, date de l’encaissement en cause : changement de propriétaire pendant la période réimputée ; un état daté ou les comptes de la mutation ont pu reposer sur l’imputation d’avant.`,
+  })
+
+  /** Deux virements du 15/01/2027 sur le compte 1 (pièces n° 3 et 4), puis la vente du lot 1. */
+  async function deuxVirementsPuisVente() {
+    await appeler()
+    const premier = await ecrireEncaissements('C1', [virement('c1', 27_000, { id: 'enc-1' })], OPTIONS)
+    await ecrireEncaissements('C1', [virement('c1', 27_000, { id: 'enc-2' })], OPTIONS)
+    await venteDuLot1()
+    return premier.piece
+  }
+
+  it('sans confirmation : refusé, rien n’est écrit', async () => {
+    const piece = await deuxVirementsPuisVente()
+    const avant = await compter()
+    expect(await refusDe(ecrireEncaissements('C1', [cheque(20_000)], EN_RETARD))).toBe(NON_CONFIRMEE)
+    expect(await refusDe(annuler('C1', 'enc-1', DEBIT))).toBe(NON_CONFIRMEE)
+    expect(await refusDe(corriger(piece.id))).toBe(NON_CONFIRMEE)
+    expect(await refusDe(ecrireEncaissements('C1', [cheque(20_000)], { ...EN_RETARD, avertissementsConfirmes: false }))).toBe(NON_CONFIRMEE)
+    expect(await compter()).toEqual(avant)
+  })
+
+  it('l’aperçu rend l’avertissement sans demander de confirmation', async () => {
+    const piece = await deuxVirementsPuisVente()
+    const avant = await compter()
+    const retard = await apercuEncaissements('C1', [cheque(20_000)], EN_RETARD)
+    expect(retard.reimputations[0].encaissements[0].reimputations?.at(-1)?.avertissements).toEqual([avertissementDepuis('20/12/2026')])
+    const rejet = await apercuRejetDeLaBanque('C1', 'enc-1', { ...DEBIT, aujourdhui: '2027-02-15' })
+    expect(rejet.reimputations[0].encaissements[0].reimputations?.at(-1)?.avertissements).toEqual([avertissementDepuis('15/01/2027')])
+    const erreur = await apercuAnnulationPourErreur('C1', piece.id, { motif: 'doublon', explication: 'virement VIR-0001 saisi deux fois', aujourdhui: '2027-02-15' })
+    expect(erreur.reimputations[0].encaissements[0].reimputations?.at(-1)?.avertissements).toEqual([avertissementDepuis('15/01/2027')])
+    expect(await compter()).toEqual(avant)
+  })
+
+  it('confirmé : écrit, la confirmation est gardée sur l’historique et au journal d’activité', async () => {
+    await appeler()
+    await ecrireEncaissements('C1', [virement('c1', 27_000, { id: 'enc-janvier' })], OPTIONS)
+    await venteDuLot1()
+    const avertissement = avertissementDepuis('20/12/2026')
+    await ecrireEncaissements('C1', [cheque(20_000)], { ...EN_RETARD, avertissementsConfirmes: true }, { actor: 'test' })
+    expect((await ajDb.encaissements.get('enc-janvier'))?.reimputations?.[0]).toMatchObject({ avertissements: [avertissement], avertissementsConfirmes: true })
+    const [trace] = (await ajDb.activityLog.where('entite').equals('encaissements').toArray()).filter((e) => e.entiteId === 'enc-janvier' && e.action === 'update')
+    expect((trace.apres as { reimputations: unknown[] }).reimputations[0]).toMatchObject({ avertissements: [avertissement], avertissementsConfirmes: true })
+    // La propriété ajoutée ne trouble pas la relecture du compte : aucun écart.
+    const lu = await lireDonneesEncaissements('C1', 'M1')
+    expect(lu.etat.ecarts).toEqual([])
+    expect(lu.etat.encaissements.map((e) => e.id)).toEqual(['enc-cheque', 'enc-janvier'])
+  })
+
+  it('confirmé : le rejet de la banque et l’annulation pour erreur de saisie s’écrivent aussi, confirmation gardée', async () => {
+    const piece = await deuxVirementsPuisVente()
+    const { reimputations } = await corriger(piece.id, { avertissementsConfirmes: true })
+    expect(reimputations[0].encaissements[0].reimputations?.at(-1)).toMatchObject({ cause: { type: 'erreur-de-saisie' }, avertissementsConfirmes: true })
+    await ecrireEncaissements('C1', [virement('c1', 1_000, { id: 'enc-3' })], { ...OPTIONS, date: '2027-01-20' })
+    const rejet = await annuler('C1', 'enc-2', { ...DEBIT, avertissementsConfirmes: true })
+    expect(rejet.reimputations[0].encaissements[0].reimputations?.at(-1)).toMatchObject({ cause: { type: 'rejet-de-la-banque' }, avertissementsConfirmes: true })
+  })
+
+  it('sans avertissement, la confirmation n’est ni demandée ni gardée', async () => {
+    await appeler()
+    await ecrireEncaissements('C1', [virement('c1', 27_000, { id: 'enc-janvier' })], OPTIONS)
+    const { reimputations } = await ecrireEncaissements('C1', [cheque(20_000)], EN_RETARD)
+    expect(reimputations[0].encaissements[0].reimputations?.[0]).not.toHaveProperty('avertissementsConfirmes')
+    // Demandée à tort : rien à confirmer, rien n'est gardé.
+    await ecrireEncaissements('C1', [virement('c2', 21_000, { id: 'enc-c2' })], OPTIONS)
+    const autre = await ecrireEncaissements('C1', [virement('c2', 1_000, { id: 'enc-c2-retard' })], { ...EN_RETARD, avertissementsConfirmes: true })
+    expect(autre.reimputations.concat().flatMap((r) => r.encaissements).every((e) => !Object.hasOwn(e.reimputations?.at(-1) ?? {}, 'avertissementsConfirmes'))).toBe(true)
   })
 })
 

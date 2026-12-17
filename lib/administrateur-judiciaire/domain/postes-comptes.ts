@@ -158,6 +158,11 @@ export interface ReimputationEcrite {
    * rien à signaler.
    */
   avertissements?: AvertissementReimputation[]
+  /**
+   * Choix par défaut enc-24 B (décision du 17/12/2026 du responsable du projet, à confirmer par le référent métier) :
+   * l'avertissement a été lu et confirmé avant l'écriture. Présent seulement avec `avertissements`.
+   */
+  avertissementsConfirmes?: true
 }
 
 /**

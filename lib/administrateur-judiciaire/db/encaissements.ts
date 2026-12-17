@@ -360,8 +360,12 @@ import { DATE_DU_JOUR_ISO } from '@/lib/administrateur-judiciaire/mode'
  *   part d'un encaissement à un autre, comme celle du point 6.
  * - Question 16 : les motifs à ajouter (date, mode de règlement) se choisissent avec l'écran des encaissements.
  * - Question 17 : aucun état daté n'est enregistré dans VitFix, il n'est donc pas signalé (question posée au référent
- *   métier avec l'écran) ; faut-il une confirmation de l'avertissement avant l'écriture : à décider avec l'écran. Aucun
- *   texte n'interdit la réimputation (🔴 non établi).
+ *   métier avec l'écran) ; confirmation de l'avertissement avant l'écriture : choix par défaut enc-24 B, ci-dessous.
+ *   Aucun texte n'interdit la réimputation (🔴 non établi).
+ * - Choix par défaut enc-24 B (décision du 17/12/2026 du responsable du projet, à confirmer par le référent métier) : une
+ *   réimputation qui porte un avertissement n'est écrite que si l'appelant le confirme (`avertissementsConfirmes`) ;
+ *   sinon refus, rien n'est écrit. La confirmation est gardée à côté de l'avertissement, sur l'historique de
+ *   l'encaissement et au journal d'activité. Les aperçus rendent l'avertissement sans la demander.
  * - Réimputation du reliquat (F105) : non décidée ; la garde du rejeu à blanc (question 4) tient jusque-là.
  *
  * SOURCES (vérifiées le 25/11/2026 ; arrêté du 14/03/2005, art. 4, 5 et 9, relus sur Légifrance le 02/12/2026, version
@@ -651,6 +655,13 @@ export interface OptionsEncaissements {
    * l'appelant, jamais d'office, tant qu'aucun écran ne montre l'avant et l'après.
    */
   reimputerDansLOrdreDesDates?: boolean
+  /**
+   * Choix par défaut enc-24 B (décision du 17/12/2026 du responsable du projet, à confirmer par le référent métier) : une
+   * réimputation qui porte un avertissement (question 17) ne s'écrit que si l'appelant dit que l'avertissement a été lu et
+   * confirmé ; la confirmation est gardée avec lui (ReimputationEcrite.avertissementsConfirmes). Sans avertissement,
+   * l'option ne change rien.
+   */
+  avertissementsConfirmes?: boolean
 }
 
 /** Réimputation d'un compte : sa pièce de reclassement et les encaissements réimputés, dans l'ordre du compte. */
@@ -948,7 +959,12 @@ interface ContexteReclassement {
   mandatId: string
   cause: CauseDuRejeu
   actor: string | null
+  /** Choix par défaut enc-24 B : l'avertissement de la réimputation a été lu et confirmé par l'appelant. */
+  avertissementsConfirmes: boolean
 }
+
+/** Choix par défaut enc-24 B : refus d'une réimputation dont l'avertissement n'est pas confirmé. */
+const REFUS_AVERTISSEMENT_NON_CONFIRME = "Réimputation avec avertissement, non confirmée : rien n'est écrit. Lire l'avertissement dans l'aperçu, puis le confirmer."
 
 /** Réimputation d'un compte, prête à écrire : les encaissements dont l'imputation change, et leurs lignes au compte 450. */
 interface ReclassementPrepare {
@@ -1040,21 +1056,23 @@ function causeMentionnee(cause: CauseDuRejeu, ids: readonly string[]): CauseMent
  * historique. Décision du 30/11/2026 (question 18) : un rejeu qui ne déplace l'imputation qu'entre les lots d'un même
  * appel n'a aucune ligne à écrire au compte 450 ; l'imputation gardée est mise à jour SANS pièce (`piece` nul), avec la
  * même entrée d'historique et la même entrée au journal d'activité (avant, après). La date d'une pièce est contrôlée par
- * l'appelant, avant toute écriture (verifierLesDatesDesReclassements).
+ * l'appelant, avant toute écriture (verifierLesDatesDesReclassements). Choix par défaut enc-24 B : avec un avertissement
+ * (question 17), refus tant que l'appelant ne l'a pas confirmé ; la transaction de l'appelant annule alors tout.
  */
 async function ecrireReclassement(
   { compte, changes, lignes }: ReclassementPrepare,
-  { donnees, coproprieteId, mandatId, cause, actor }: ContexteReclassement,
+  { donnees, coproprieteId, mandatId, cause, actor, avertissementsConfirmes }: ContexteReclassement,
   dossiers: ReadonlyMap<string, StatutRecouvrement[]>,
 ): Promise<{ compteId: string; piece: PieceTraitementEnregistree | null; encaissements: LigneEncaissement[] }> {
+  // Décision du 30/11/2026 (question 17) : les faits du compte depuis l'encaissement en cause, gardés avec la réimputation.
+  const avertissements = avertissementsDeLaReimputation(cause.date, faitsDuCompte(compte.id, donnees, dossiers))
+  if (avertissements.length > 0 && !avertissementsConfirmes) throw new Error(REFUS_AVERTISSEMENT_NON_CONFIRME)
   const piece = lignes.some((l) => l.length > 0)
     ? await enregistrerPieceTraitement({ traitement: traitementReclassement(lignes.flat(), { id: `reclassement-${genererId()}`, date: cause.saisiLe }), coproprieteId, mandatId }, { actor })
     : null
   const maintenant = new Date().toISOString()
   const enCause = cause.idsParCompte.get(compte.id) ?? []
   const numeroDe = (pieceId: string | null): number | null => donnees.pieces.find((p) => p.id === pieceId)?.numero ?? null
-  // Décision du 30/11/2026 (question 17) : les faits du compte depuis l'encaissement en cause, gardés avec la réimputation.
-  const avertissements = avertissementsDeLaReimputation(cause.date, faitsDuCompte(compte.id, donnees, dossiers))
   const encaissements = changes.map(({ avant, rejeu }, i): LigneEncaissement => {
     const defaites: ReimputationsDefaites = cause.type === 'encaissement-en-retard' ? { pieces: [], sansPiece: [] } : reimputationsDefaites(avant, enCause)
     const reimputation: ReimputationEcrite = {
@@ -1081,7 +1099,7 @@ async function ecrireReclassement(
       }),
       ...(defaites.pieces.length > 0 ? { defait: defaites.pieces } : {}),
       ...(defaites.sansPiece.length > 0 ? { misesAJourDefaites: defaites.sansPiece } : {}),
-      ...(avertissements.length > 0 ? { avertissements } : {}),
+      ...(avertissements.length > 0 ? { avertissements, avertissementsConfirmes: true as const } : {}),
     }
     return { ...avant, imputation: rejeu.apres, reimputations: [...(avant.reimputations ?? []), reimputation], updatedAt: maintenant, updatedBy: actor }
   })
@@ -1188,7 +1206,7 @@ function renvoiAuReclassement(compteId: string, reimputations: readonly Reimputa
 export function ecrireEncaissements(
   coproprieteId: string,
   saisies: readonly SaisieEncaissement[],
-  { date, mandatId, journal, famille = 'Encaissement', aujourdhui = DATE_DU_JOUR_ISO, reimputerDansLOrdreDesDates = false }: OptionsEncaissements,
+  { date, mandatId, journal, famille = 'Encaissement', aujourdhui = DATE_DU_JOUR_ISO, reimputerDansLOrdreDesDates = false, avertissementsConfirmes = false }: OptionsEncaissements,
   { actor = null }: OptionsEcriture = {},
 ): Promise<ResultatEncaissements> {
   return ajDb.transaction('rw', tablesEcrites(), async () => {
@@ -1223,7 +1241,7 @@ export function ecrireEncaissements(
     const piece = await enregistrerPieceTraitement({ traitement: ecrit.traitement, coproprieteId, mandatId }, { actor })
 
     const cause: CauseDuRejeu = { type: 'encaissement-en-retard', piece, date, saisiLe: aujourdhui, idsParCompte: idsParCompte(saisies.map((s, i) => ({ id: ids[i], compteId: s.compteId }))) }
-    const { reimputations, misesAJourSansPiece } = await ecrireLesReclassements(prepares, { donnees, coproprieteId, mandatId, cause, actor })
+    const { reimputations, misesAJourSansPiece } = await ecrireLesReclassements(prepares, { donnees, coproprieteId, mandatId, cause, actor, avertissementsConfirmes })
 
     const maintenant = new Date().toISOString()
     const lignes = ecrit.encaissements.map((encaissement, i): LigneEncaissement => {
@@ -1307,6 +1325,13 @@ export interface SaisieAnnulationEncaissementEcrit {
    * reclassement des encaissements qui le suivent (décision du 30/11/2026, question 9).
    */
   aujourdhui?: string
+  /**
+   * Choix par défaut enc-24 B (décision du 17/12/2026 du responsable du projet, à confirmer par le référent métier) : une
+   * réimputation qui porte un avertissement (question 17) ne s'écrit que si l'appelant dit que l'avertissement a été lu et
+   * confirmé ; la confirmation est gardée avec lui (ReimputationEcrite.avertissementsConfirmes). Sans avertissement,
+   * l'option ne change rien.
+   */
+  avertissementsConfirmes?: boolean
 }
 
 /**
@@ -1462,7 +1487,7 @@ function suivantsDuRejet(rejete: LigneEncaissement, donnees: DonneesSyndicat, se
 export function annulerEncaissementEcrit(
   coproprieteId: string,
   encaissementId: string,
-  { date, motif, piece: avis, mandatId, aujourdhui = DATE_DU_JOUR_ISO }: SaisieAnnulationEncaissementEcrit,
+  { date, motif, piece: avis, mandatId, aujourdhui = DATE_DU_JOUR_ISO, avertissementsConfirmes = false }: SaisieAnnulationEncaissementEcrit,
   { actor = null }: OptionsEcriture = {},
 ): Promise<ResultatAnnulationEncaissement> {
   return ajDb.transaction('rw', tablesEcrites(), async () => {
@@ -1497,7 +1522,7 @@ export function annulerEncaissementEcrit(
     const piece = await enregistrerPieceTraitement({ traitement: annule.traitement, coproprieteId, mandatId: mandat }, { actor })
     const correction = annule.correction ? await enregistrerPieceTraitement({ traitement: annule.correction, coproprieteId, mandatId: mandat }, { actor }) : null
     const cause: CauseDuRejeu = { type: 'rejet-de-la-banque', piece: origine, date: avant.date, saisiLe: aujourdhui, idsParCompte: idsParCompte([avant]), annulation: piece }
-    const ecrites = await ecrireLesReclassements(suivants.prepares, { donnees, coproprieteId, mandatId: mandat, cause, actor })
+    const ecrites = await ecrireLesReclassements(suivants.prepares, { donnees, coproprieteId, mandatId: mandat, cause, actor, avertissementsConfirmes })
     const apres: EncaissementCoproprietaireEnregistre = {
       ...avant,
       statut: annule.encaissement.statut,
@@ -1533,6 +1558,13 @@ export interface SaisieAnnulationPourErreur {
    * postérieurs (décision du 30/11/2026, question 8) ; par défaut le jour courant de l'application.
    */
   aujourdhui?: string
+  /**
+   * Choix par défaut enc-24 B (décision du 17/12/2026 du responsable du projet, à confirmer par le référent métier) : une
+   * réimputation qui porte un avertissement (question 17) ne s'écrit que si l'appelant dit que l'avertissement a été lu et
+   * confirmé ; la confirmation est gardée avec lui (ReimputationEcrite.avertissementsConfirmes). Sans avertissement,
+   * l'option ne change rien.
+   */
+  avertissementsConfirmes?: boolean
 }
 
 export interface ResultatAnnulationPourErreur {
@@ -1626,7 +1658,7 @@ function suivantsDeLaPiece(origine: PieceTraitementEnregistree, duLot: readonly 
 export function annulerPieceEncaissementsPourErreur(
   coproprieteId: string,
   pieceId: string,
-  { motif, explication, mandatId, aujourdhui = DATE_DU_JOUR_ISO }: SaisieAnnulationPourErreur,
+  { motif, explication, mandatId, aujourdhui = DATE_DU_JOUR_ISO, avertissementsConfirmes = false }: SaisieAnnulationPourErreur,
   { actor = null }: OptionsEcriture = {},
 ): Promise<ResultatAnnulationPourErreur> {
   return ajDb.transaction('rw', tablesEcrites(), async () => {
@@ -1652,7 +1684,7 @@ export function annulerPieceEncaissementsPourErreur(
     const correction = annule.correction ? await enregistrerPieceTraitement({ traitement: annule.correction, coproprieteId, mandatId: mandat }, { actor }) : null
     const piece = await marquerPieceEncaissementsAnnulee(origine.id, annulation.id, { actor })
     const cause: CauseDuRejeu = { type: 'erreur-de-saisie', piece: origine, date: origine.date, saisiLe: aujourdhui, idsParCompte: idsParCompte(duLot), annulation }
-    const ecrites = await ecrireLesReclassements(prepares, { donnees, coproprieteId, mandatId: mandat, cause, actor })
+    const ecrites = await ecrireLesReclassements(prepares, { donnees, coproprieteId, mandatId: mandat, cause, actor, avertissementsConfirmes })
     const maintenant = new Date().toISOString()
     const annules = duLot.map(
       (avant, i): LigneEncaissement => ({
@@ -1709,7 +1741,9 @@ async function sansRienEcrire<T>(ecrire: () => Promise<T>): Promise<T> {
  * désigné déjà soldé, à afficher avant validation) et l'avant et l'après d'une réimputation (décision du 30/11/2026, #829,
  * question 1 : la réimputation d'un paiement en retard reste « sur demande » tant qu'aucun écran ne les montre ; elle
  * le reste ici, rien ne change à son déclenchement). Ils prennent les mêmes options d'écriture (`actor`) : l'auteur
- * rendu (createdBy, updatedBy, « qui » du journal d'activité) est celui de l'écriture. Les numéros de pièce rendus sont
+ * rendu (createdBy, updatedBy, « qui » du journal d'activité) est celui de l'écriture. Choix par défaut enc-24 B : un
+ * aperçu ne demande pas la confirmation d'un avertissement (il sert à le montrer) ; sur ce seul point, il ne refuse pas
+ * comme l'écriture non confirmée, et rend ce que l'écriture CONFIRMÉE rendrait. Les numéros de pièce rendus sont
  * ceux que l'écriture prendrait si rien d'autre ne s'écrit entre-temps ; les identifiants tirés au hasard (pièces,
  * encaissements sans identifiant donné) changent à l'écriture, comme l'horodatage.
  */
@@ -1721,7 +1755,7 @@ export function apercuEncaissements(
   options: OptionsEncaissements,
   ecriture: OptionsEcriture = {},
 ): Promise<ResultatEncaissements> {
-  return sansRienEcrire(() => ecrireEncaissements(coproprieteId, saisies, options, ecriture))
+  return sansRienEcrire(() => ecrireEncaissements(coproprieteId, saisies, { ...options, avertissementsConfirmes: true }, ecriture))
 }
 
 /** Aperçu de annulerEncaissementEcrit (rejet de la banque, réimputation d'office des suivants comprise). */
@@ -1731,7 +1765,7 @@ export function apercuRejetDeLaBanque(
   saisie: SaisieAnnulationEncaissementEcrit,
   ecriture: OptionsEcriture = {},
 ): Promise<ResultatAnnulationEncaissement> {
-  return sansRienEcrire(() => annulerEncaissementEcrit(coproprieteId, encaissementId, saisie, ecriture))
+  return sansRienEcrire(() => annulerEncaissementEcrit(coproprieteId, encaissementId, { ...saisie, avertissementsConfirmes: true }, ecriture))
 }
 
 /** Aperçu de annulerPieceEncaissementsPourErreur (annulation pour erreur de saisie, réimputation des postérieurs comprise). */
@@ -1741,5 +1775,5 @@ export function apercuAnnulationPourErreur(
   saisie: SaisieAnnulationPourErreur,
   ecriture: OptionsEcriture = {},
 ): Promise<ResultatAnnulationPourErreur> {
-  return sansRienEcrire(() => annulerPieceEncaissementsPourErreur(coproprieteId, pieceId, saisie, ecriture))
+  return sansRienEcrire(() => annulerPieceEncaissementsPourErreur(coproprieteId, pieceId, { ...saisie, avertissementsConfirmes: true }, ecriture))
 }
