@@ -1,9 +1,9 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { centimesDepuisSaisie } from '@/components/administrateur-judiciaire/modules/finances/appels/appels-vue'
 import { ApercuReimputations, confirmationAttendue } from '@/components/administrateur-judiciaire/modules/finances/encaissements/ApercuReimputations'
-import { PiedApercu, RefusAffiche, STYLE_TEXTE, eur, useApercuPuisEcriture } from '@/components/administrateur-judiciaire/modules/finances/encaissements/apercu-commun'
+import { PiedApercu, RefusAffiche, STYLE_NOTE, STYLE_TEXTE, eur, messageErreur, useApercuPuisEcriture } from '@/components/administrateur-judiciaire/modules/finances/encaissements/apercu-commun'
 import {
   avantApres,
   jourManquant,
@@ -13,14 +13,23 @@ import {
 } from '@/components/administrateur-judiciaire/modules/finances/encaissements/encaissements-vue'
 import { OuvrirExerciceEncaissementModal } from '@/components/administrateur-judiciaire/modules/finances/encaissements/OuvrirExerciceEncaissementModal'
 import { CaseModifiable, RangeeCases } from '@/components/administrateur-judiciaire/modules/technique/sinistres/ChampsFiche'
+import { Alert } from '@/components/administrateur-judiciaire/ui/Alert'
 import { DataTable } from '@/components/administrateur-judiciaire/ui/DataTable'
 import { Field, FieldRow } from '@/components/administrateur-judiciaire/ui/Field'
 import { Modal, ModalBody, ModalHeader } from '@/components/administrateur-judiciaire/ui/Modal'
 import { useToast } from '@/components/administrateur-judiciaire/ui/toast'
-import { apercuEncaissements, ecrireEncaissements, type OptionsEncaissements, type ResultatEncaissements, type SaisieEncaissement } from '@/lib/administrateur-judiciaire/db/encaissements'
+import {
+  apercuEncaissements,
+  ecrireEncaissements,
+  lirePostesDuCompte,
+  type OptionsEncaissements,
+  type ResultatEncaissements,
+  type SaisieEncaissement,
+} from '@/lib/administrateur-judiciaire/db/encaissements'
 import { dateIsoVersFr } from '@/lib/administrateur-judiciaire/domain/dates'
 import type { BornesExercice } from '@/lib/administrateur-judiciaire/domain/echeancier-appels'
 import type { JournalEncaissement, ModeEncaissement } from '@/lib/administrateur-judiciaire/domain/encaissements-pieces'
+import type { PosteDette } from '@/lib/administrateur-judiciaire/domain/imputation-encaissements'
 import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
 
 /**
@@ -29,6 +38,9 @@ import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
  *   proposée, reste à imputer, numéro de pièce, compte 512 et journal (numérotation provisoire, qenc-04 option A), et
  *   les encaissements postérieurs du compte que ce paiement ferait réimputer (paiement saisi en retard : la réimputation
  *   dans l'ordre des dates est toujours demandée ici, puisque l'avant et l'après sont montrés ; enc-22 B).
+ * - « Appels désignés par le copropriétaire » : les postes non soldés du compte choisi, à cocher quand le copropriétaire
+ *   a dit ce qu'il paie (seul le débiteur désigne) ; « Paiement partiel des appels désignés accepté » quand le paiement ne
+ *   les solde pas. L'écran ne décide rien : la couche de données applique la désignation ou l'écarte, et l'aperçu le dit.
  * - Un refus de la couche de données s'affiche mot pour mot. Si un jour contrôlé est hors des exercices du syndicat (la
  *   date du paiement ; le jour de la saisie pour un paiement en retard), « Ouvrir l'exercice » est proposé.
  * - « Valider » n'écrit que ce qui a été montré : aperçu accepté, champs inchangés depuis, avertissements confirmés.
@@ -52,6 +64,13 @@ export interface ChampsSaisie {
 }
 
 const CHAMPS_VIDES: ChampsSaisie = { date: AUJOURDHUI_ISO, compteId: '', montant: '', mode: 'Chèque', numero: '', banqueEmettrice: '', libelle: '', payeur: '', imputerSurAVenir: false }
+
+/** Postes que le copropriétaire a désignés en payant, dans l'ordre où ils sont cochés. */
+interface Designation {
+  postes: string[]
+  partielleAcceptee: boolean
+}
+const SANS_DESIGNATION: Designation = { postes: [], partielleAcceptee: false }
 
 export interface SaisieEncaissementModalProps {
   open: boolean
@@ -86,6 +105,10 @@ function ImputationProposee({ resultat, journal }: Readonly<{ resultat: Resultat
           { h: 'Montant imputé', render: (l) => <span className="mono">{eur(l.montantCentimes)}</span> },
         ]}
       />
+      {encaissement.imputation.designationPartielleRefusee && <Alert kind="warn" title="Désignation partielle refusée : imputation légale à la place" />}
+      {encaissement.imputation.designationsIgnorees.length > 0 && (
+        <p className="muted" style={STYLE_TEXTE}>{`Appels désignés déjà soldés, laissés de côté : ${encaissement.imputation.designationsIgnorees.map((id) => resultat.postes.find((p) => p.id === id)?.libelle ?? id).join(', ')}`}</p>
+      )}
       <p style={STYLE_TEXTE}>{`Reste à imputer : ${eur(encaissement.imputation.resteAImputerCentimes)}`}</p>
       <p style={STYLE_TEXTE}>{`Pièce n° ${resultat.piece.numero}, si rien d’autre ne s’écrit entre-temps.`}</p>
       <p className="muted" style={STYLE_TEXTE}>{`Compte 512 et journal (numérotation provisoire) : ${journal.compteEncaissement} · ${journal.code}`}</p>
@@ -108,9 +131,30 @@ export function SaisieEncaissementModal({
 }: Readonly<SaisieEncaissementModalProps>) {
   const { push } = useToast()
   const [champs, setChamps] = useState<ChampsSaisie>({ ...CHAMPS_VIDES, ...prerempli })
+  const [designation, setDesignation] = useState<Designation>(SANS_DESIGNATION)
+  const [postesLus, setPostesLus] = useState<{ compteId: string; postes: PosteDette[] } | null>(null)
   const [exerciceOuvert, setExerciceOuvert] = useState(false)
-  const apercu = useApercuPuisEcriture<ResultatEncaissements>(JSON.stringify(champs))
+  const apercu = useApercuPuisEcriture<ResultatEncaissements>(JSON.stringify([champs, designation]))
   const changer = (patch: Partial<ChampsSaisie>) => setChamps((avant) => ({ ...avant, ...patch }))
+  const { compteId } = champs
+  useEffect(() => {
+    if (!compteId) return
+    let abandonnee = false
+    lirePostesDuCompte(coproprieteId, compteId).then(
+      (postes) => {
+        if (!abandonnee) setPostesLus({ compteId, postes })
+      },
+      (erreur: unknown) => {
+        if (!abandonnee) push({ kind: 'warn', title: 'Appels du compte illisibles', desc: messageErreur(erreur) })
+      },
+    )
+    return () => {
+      abandonnee = true
+    }
+  }, [coproprieteId, compteId, push])
+  const aDesigner = postesLus?.compteId === compteId ? postesLus.postes.filter((p) => p.regleCentimes < p.montantCentimes) : []
+  const designer = (posteId: string, designe: boolean) =>
+    setDesignation((avant) => ({ ...avant, postes: designe ? [...avant.postes, posteId] : avant.postes.filter((id) => id !== posteId) }))
   const texte = (champ: 'date' | 'montant' | 'numero' | 'banqueEmettrice' | 'libelle' | 'payeur') => ({
     value: champs[champ],
     onChange: (evenement: { target: { value: string } }) => changer({ [champ]: evenement.target.value }),
@@ -125,6 +169,7 @@ export function SaisieEncaissementModal({
       montantCentimes,
       piece: { mode: champs.mode, numero: champs.numero, banqueEmettrice: champs.banqueEmettrice, libelle: champs.libelle },
       imputerSurAVenir: champs.imputerSurAVenir,
+      ...(designation.postes.length > 0 ? { postesDesignes: designation.postes, designationPartielleAcceptee: designation.partielleAcceptee } : {}),
       payeur: champs.payeur.trim() || null,
     }
   }
@@ -166,7 +211,13 @@ export function SaisieEncaissementModal({
             <input type="date" {...texte('date')} />
           </Field>
           <Field label="Compte copropriétaire" name="encaissement-compte">
-            <select value={champs.compteId} onChange={(evenement) => changer({ compteId: evenement.target.value })}>
+            <select
+              value={champs.compteId}
+              onChange={(evenement) => {
+                changer({ compteId: evenement.target.value })
+                setDesignation(SANS_DESIGNATION)
+              }}
+            >
               <option value="">Choisir un compte</option>
               {comptes.map((c) => (
                 <option key={c.compteId} value={c.compteId} disabled={c.motifRefus !== null}>
@@ -207,6 +258,27 @@ export function SaisieEncaissementModal({
         <RangeeCases>
           <CaseModifiable libelle="Imputer le reliquat sur les appels à venir" cochee={champs.imputerSurAVenir} onChange={(imputerSurAVenir) => changer({ imputerSurAVenir })} />
         </RangeeCases>
+        {aDesigner.length > 0 && (
+          <div role="group" aria-label="Appels désignés par le copropriétaire">
+            <p className="muted" style={STYLE_NOTE}>
+              Appels désignés par le copropriétaire
+            </p>
+            <RangeeCases>
+              {aDesigner.map((p) => (
+                <CaseModifiable key={p.id} libelle={`${p.libelle} · ${dateIsoVersFr(p.exigibilite)}`} cochee={designation.postes.includes(p.id)} onChange={(designe) => designer(p.id, designe)} />
+              ))}
+            </RangeeCases>
+            {designation.postes.length > 0 && (
+              <RangeeCases>
+                <CaseModifiable
+                  libelle="Paiement partiel des appels désignés accepté"
+                  cochee={designation.partielleAcceptee}
+                  onChange={(partielleAcceptee) => setDesignation((avant) => ({ ...avant, partielleAcceptee }))}
+                />
+              </RangeeCases>
+            )}
+          </div>
+        )}
         <RefusAffiche titre="Encaissement refusé" refus={apercu.refus} onOuvrirExercice={jour ? () => setExerciceOuvert(true) : null} />
         {apercu.resultat && (
           <>

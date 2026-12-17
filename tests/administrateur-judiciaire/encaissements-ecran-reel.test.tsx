@@ -388,3 +388,69 @@ describe('Encaissements — saisir un encaissement', () => {
     expect((dialogue().getByLabelText('Compte copropriétaire') as HTMLSelectElement).value).toBe('c2')
   })
 })
+
+describe('Encaissements — appels désignés par le copropriétaire', () => {
+  const imputation = () =>
+    within(dialogue().getByRole('table', { name: 'Imputation proposée' }))
+      .getAllByRole('row')
+      .slice(1)
+      .map((l) => within(l).getAllByRole('cell').map(texteDe))
+  const designes = () => within(dialogue().getByRole('group', { name: 'Appels désignés par le copropriétaire' }))
+
+  it('appel désigné : l’imputation proposée le règle d’abord', async () => {
+    await installerBase()
+    await rendreEcran()
+    await ouvrirLaSaisie({ montant: '100,00' })
+    await patienter()
+    expect(designes().getAllByRole('checkbox').map((c) => texteDe(c.closest('label')))).toEqual([
+      'Provisions T4 2026 · 01/10/2026',
+      'Provisions T1 2027 · 01/01/2027',
+      'Fonds de travaux T1 2027 · 01/01/2027',
+    ])
+    expect(dialogue().queryByRole('checkbox', { name: 'Paiement partiel des appels désignés accepté' })).toBeNull()
+    fireEvent.click(designes().getByRole('checkbox', { name: 'Fonds de travaux T1 2027 · 01/01/2027' }))
+    await voirLApercu()
+    await apercuAffiche()
+    expect(imputation()).toEqual([
+      ['Fonds de travaux T1 2027', '01/01/2027', eur(2_250)],
+      ['Provisions T4 2026', '01/10/2026', eur(7_750)],
+    ])
+    await cliquerEtAttendre('Valider')
+    await waitFor(() => expect(dernierToast()).toMatchObject({ kind: 'success', title: 'Encaissement enregistré' }))
+    const [ecrit] = await m().ajDb.encaissements.toArray()
+    expect(ecrit.imputation.lignes.map((l) => l.montantCentimes)).toEqual([2_250, 7_750])
+  })
+
+  it('désignation partielle non acceptée : l’aperçu dit « Désignation partielle refusée : imputation légale à la place »', async () => {
+    await installerBase()
+    await rendreEcran()
+    await ouvrirLaSaisie({ montant: '100,00' })
+    await patienter()
+    fireEvent.click(designes().getByRole('checkbox', { name: 'Provisions T1 2027 · 01/01/2027' }))
+    await voirLApercu()
+    await apercuAffiche()
+    expect(texteDe(screen.getByRole('dialog'))).toContain('Désignation partielle refusée : imputation légale à la place')
+    expect(imputation()).toEqual([['Provisions T4 2026', '01/10/2026', eur(10_000)]])
+    // Paiement partiel accepté : la désignation joue ; l'aperçu d'avant ne vaut plus.
+    fireEvent.click(dialogue().getByRole('checkbox', { name: 'Paiement partiel des appels désignés accepté' }))
+    expect(dialogue().queryByRole('table', { name: 'Imputation proposée' })).toBeNull()
+    await voirLApercu()
+    await apercuAffiche()
+    expect(texteDe(screen.getByRole('dialog'))).not.toContain('Désignation partielle refusée')
+    expect(imputation()).toEqual([['Provisions T1 2027', '01/01/2027', eur(10_000)]])
+  })
+
+  it('changer de compte efface la désignation', async () => {
+    await installerBase()
+    await rendreEcran()
+    await ouvrirLaSaisie({ montant: '100,00' })
+    await patienter()
+    fireEvent.click(designes().getByRole('checkbox', { name: 'Fonds de travaux T1 2027 · 01/01/2027' }))
+    saisir('Compte copropriétaire', 'c3')
+    await patienter()
+    expect(designes().getAllByRole('checkbox').map((c) => (c as HTMLInputElement).checked)).toEqual([false, false, false])
+    await voirLApercu()
+    await apercuAffiche()
+    expect(imputation()).toEqual([['Provisions T4 2026', '01/10/2026', eur(10_000)]])
+  })
+})
