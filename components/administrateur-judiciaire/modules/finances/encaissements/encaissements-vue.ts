@@ -2,15 +2,23 @@ import type { DateEncaissementACouvrir } from '@/lib/administrateur-judiciaire/d
 import type { EtatDesComptes } from '@/lib/administrateur-judiciaire/db/encaissements'
 import type { CompteCoproprietaireEnregistre, EncaissementCoproprietaireEnregistre, PieceTraitementEnregistree } from '@/lib/administrateur-judiciaire/db/schema'
 import type { AvertissementReimputation } from '@/lib/administrateur-judiciaire/domain/avertissements-reimputation'
-import { ajouterJours, ajouterMois, dateIsoVersFr } from '@/lib/administrateur-judiciaire/domain/dates'
+import {
+  compteEncaissement,
+  type CompteCandidatEncaissement,
+  type CompteEncaissement,
+  type ModeComptesLu,
+} from '@/lib/administrateur-judiciaire/domain/comptes-bancaires'
+import { ajouterJours, ajouterMois, dateIsoVersFr, estDateIsoValide } from '@/lib/administrateur-judiciaire/domain/dates'
 import { exerciceDe, type BornesExercice } from '@/lib/administrateur-judiciaire/domain/echeancier-appels'
+import type { JournalEncaissement } from '@/lib/administrateur-judiciaire/domain/encaissements-pieces'
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
+import { journalEncaissementProvisoire } from '@/lib/administrateur-judiciaire/domain/journal-encaissement-provisoire'
 import { CYCLES_PIECE, STATUT_PIECE_ANNULEE } from '@/lib/administrateur-judiciaire/domain/journal-traitements'
 import type { CauseReimputation, ImputationEcrite, LigneImputationEcrite } from '@/lib/administrateur-judiciaire/domain/postes-comptes'
 
 /**
- * Vue de l'écran des encaissements, À BRANCHER (aucun écran ne l'utilise encore ; décision du 16/12/2026 du responsable
- * du projet : préparer sans écran ce qui ne dépend pas du référent métier). Calculs purs sur la lecture de l'écran
+ * Vue de l'écran des encaissements (EncaissementsModule.tsx, en brouillon : décision du 17/12/2026 du responsable du
+ * projet ; préparée sans écran par la décision du 16/12/2026). Calculs purs sur la lecture de l'écran
  * (db/encaissements.ts, lireDonneesEncaissements), sans règle propre : les refus restent ceux de l'écriture, que l'aperçu
  * sans écriture rend mot pour mot avant de valider. Seuls le choix des données montrées et les textes sont décidés ici :
  * - lignes du tableau : pièce, compte, mode et numéro, montant, imputé, reliquat « à imputer », statut, historique des
@@ -26,9 +34,9 @@ import type { CauseReimputation, ImputationEcrite, LigneImputationEcrite } from 
  *   décision du 24/11/2026, question 6 bis), sans lire les messages d'erreur ; avertissement quand l'exercice saisi ne
  *   couvre pas douze mois (avertissementDureeExercice, ci-dessous) ;
  * - avant et après d'une réimputation, lus sur le résultat d'un aperçu.
- * Le journal (code, compte 512) n'est ni lu ni proposé ici : chaque ligne garde celui de son encaissement ; celui d'une
- * saisie est donné par l'écran à l'écriture, en attendant la décision du référent métier sur la numérotation des 512. Le
- * montant saisi se lit par appels-vue.centimesDepuisSaisie. Pas de signal F112 (part du fonds de travaux) : non décidé.
+ * Le journal (code, compte 512) d'une saisie : compteQuiRecoit, ci-dessous, par la seule fonction PROVISOIRE
+ * journal-encaissement-provisoire.ts (qenc-04, option A, en attendant la réponse du référent métier) ; chaque ligne
+ * écrite garde celui de son encaissement. Le montant saisi se lit par appels-vue.centimesDepuisSaisie. Pas de signal F112 (part du fonds de travaux) : non décidé.
  * À valider par le référent métier : les libellés (statuts, causes, indicateurs, motifs), le choix des indicateurs.
  *
  * Durée de l'exercice à ouvrir — À VALIDER par le référent métier. Source : décret n° 2005-240 du 14 mars 2005, art. 5
@@ -337,4 +345,55 @@ export function avantApres({ reimputations, misesAJourSansPiece }: Reimputations
     ...reimputations.flatMap((r) => r.encaissements.flatMap((e) => avantApresDe(e, r.piece.numero))),
     ...misesAJourSansPiece.flatMap((m) => m.encaissements.flatMap((e) => avantApresDe(e, null))),
   ]
+}
+
+/**
+ * Compte bancaire qui reçoit les paiements des copropriétaires, avec son journal : le compte désigné par le mode de tenue
+ * (ap-03 : comptes-bancaires.compteEncaissement), puis son numéro 512 et son code de journal PROVISOIRES (qenc-04,
+ * option A : journal-encaissement-provisoire.ts, la seule fonction à remplacer). Aucun compte ne reçoit : le motif, tel
+ * que l'une ou l'autre le rend (mode illisible, compte absent ou ambigu, nature sans numérotation arrêtée : enc-04).
+ */
+export type CompteQuiRecoit =
+  | { recoit: true; compte: Extract<CompteEncaissement, { designe: true }>; journal: JournalEncaissement; journalDejaUtilise: boolean }
+  | { recoit: false; motif: string }
+
+export function compteQuiRecoit(
+  lu: { modeComptes: ModeComptesLu; banques: readonly CompteCandidatEncaissement[]; journauxEcrits: readonly JournalEncaissement[] },
+  segment: string,
+): CompteQuiRecoit {
+  const compte = compteEncaissement(lu.modeComptes, lu.banques)
+  if (!compte.designe) return { recoit: false, motif: compte.motif }
+  const journal = journalEncaissementProvisoire(compte, segment, lu.journauxEcrits)
+  if (!journal.propose) return { recoit: false, motif: journal.motif }
+  return { recoit: true, compte, journal: journal.journal, journalDejaUtilise: journal.dejaUtilise }
+}
+
+/**
+ * Exercice proposé pour « Ouvrir l'exercice » (choix par défaut enc-41 C, décision du 17/12/2026 du responsable du
+ * projet, à confirmer par le référent métier) : douze mois, calés sur la clôture la plus récente des exercices connus du
+ * syndicat, celui qui comprend la date. Les périodes se comptent toutes depuis le lendemain de cette clôture (jamais
+ * d'une période à l'autre) : un exercice clos en fin de février reste aligné les années bissextiles. Rien n'est proposé
+ * (null) sans exercice connu, pour une date illisible, ou si la période chevauche un exercice existant (trou de moins de
+ * douze mois, date déjà couverte) : l'utilisateur saisit alors les bornes. Simple proposition, modifiable ; aucune règle
+ * de droit nouvelle (la durée de douze mois : en-tête, décret n° 2005-240, art. 5). Ce n'est pas un avis juridique.
+ */
+export function exerciceProposePour(date: string, exercices: readonly BornesExercice[]): Pick<BornesExercice, 'ouverture' | 'cloture'> | null {
+  if (!estDateIsoValide(date) || exercices.length === 0) return null
+  const derniereCloture = exercices.reduce((plusRecente, e) => (e.cloture > plusRecente ? e.cloture : plusRecente), exercices[0].cloture)
+  const depart = ajouterJours(derniereCloture, 1)
+  const periode = (k: number) => ({ ouverture: ajouterMois(depart, 12 * (k - 1)), cloture: ajouterJours(ajouterMois(depart, 12 * k), -1) })
+  let k = 1
+  while (date < periode(k).ouverture) k--
+  while (date > periode(k).cloture) k++
+  const propose = periode(k)
+  return exercices.some((e) => propose.ouverture <= e.cloture && e.ouverture <= propose.cloture) ? null : propose
+}
+
+/** Bornes saisies différentes de l'exercice proposé (enc-41 C) : l'avertissement à montrer avant d'ouvrir ; null sinon. Rien n'est bloqué. */
+export function avertissementBornesChangees(
+  propose: Pick<BornesExercice, 'ouverture' | 'cloture'> | null,
+  saisi: Pick<BornesExercice, 'ouverture' | 'cloture'>,
+): string | null {
+  if (propose === null || (propose.ouverture === saisi.ouverture && propose.cloture === saisi.cloture)) return null
+  return `Bornes changées : l’exercice proposé allait du ${dateIsoVersFr(propose.ouverture)} au ${dateIsoVersFr(propose.cloture)}, calé sur la date de clôture des exercices déjà ouverts du syndicat. À vérifier avant d’ouvrir l’exercice.`
 }

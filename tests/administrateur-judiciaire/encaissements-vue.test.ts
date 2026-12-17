@@ -3,9 +3,12 @@ import {
   LIBELLES_CAUSE,
   LIBELLES_STATUT,
   avantApres,
+  avertissementBornesChangees,
   avertissementDureeExercice,
+  compteQuiRecoit,
   comptesAEncaisser,
   exerciceManquant,
+  exerciceProposePour,
   indicateursEncaissements,
   joursDeLaSaisie,
   joursDeLAnnulationPourErreur,
@@ -23,6 +26,7 @@ import type {
   ResultatEncaissements,
 } from '@/lib/administrateur-judiciaire/db/encaissements'
 import type { EncaissementCoproprietaireEnregistre } from '@/lib/administrateur-judiciaire/db/schema'
+import type { CompteCandidatEncaissement, ModeComptesLu, ModeTenueComptes } from '@/lib/administrateur-judiciaire/domain/comptes-bancaires'
 import type { BornesExercice } from '@/lib/administrateur-judiciaire/domain/echeancier-appels'
 import type { ImputationEcrite, ReimputationEcrite } from '@/lib/administrateur-judiciaire/domain/postes-comptes'
 
@@ -343,5 +347,74 @@ describe('avant et après d’une réimputation, lus sur le résultat d’un ape
         avertissements: [],
       },
     ])
+  })
+})
+
+describe('compte qui reçoit les paiements : compte désigné par le mode de tenue (ap-03), numéro 512 et journal provisoires (qenc-04, option A)', () => {
+  // IBAN fictifs (exemples publiés, clés valides), ceux de ap03-compte-encaissement.test.ts.
+  const courant: CompteCandidatEncaissement = { id: 'b1', nature: 'courant', iban: 'FR14 2004 1010 0505 0001 3M02 606', actif: true }
+  const sousCompte: CompteCandidatEncaissement = { id: 'b-sc', nature: 'sous_compte_centralisateur', iban: 'DE89 3704 0044 0532 0130 00' }
+  const mode = (m: ModeTenueComptes): ModeComptesLu => ({ resolu: { mode: m, origine: 'cabinet' }, erreur: null })
+
+  it('compte séparé, compte courant actif : il reçoit, ACAC.51200.00000.0 et journal B1', () => {
+    expect(compteQuiRecoit({ modeComptes: mode('compte_separe_syndicat'), banques: [sousCompte, courant], journauxEcrits: [] }, 'ACAC')).toEqual({
+      recoit: true,
+      compte: { designe: true, banqueId: 'b1', nature: 'courant', libelle: 'Compte courant au nom du syndicat', iban: 'FR1420041010050500013M02606', auNomDuSyndicat: true },
+      journal: { code: 'B1', banqueId: 'b1', compteEncaissement: 'ACAC.51200.00000.0' },
+      journalDejaUtilise: false,
+    })
+  })
+
+  it('compte centralisateur du cabinet : aucun compte ne reçoit, avec le motif de la numérotation (enc-04)', () => {
+    expect(compteQuiRecoit({ modeComptes: mode('centralisateur_cabinet'), banques: [sousCompte, courant], journauxEcrits: [] }, 'ACAC')).toEqual({
+      recoit: false,
+      motif:
+        'Sous-compte du compte centralisateur du cabinet : numéro de compte 512 et code de journal pas encore arrêtés pour cette nature de compte. Encaissement impossible pour l’instant.',
+    })
+  })
+
+  it('mode illisible, ou aucun compte de la nature attendue : le motif de la désignation', () => {
+    expect(compteQuiRecoit({ modeComptes: { resolu: null, erreur: 'Mode de tenue inconnu : « livret ».' }, banques: [courant], journauxEcrits: [] }, 'ACAC')).toEqual({
+      recoit: false,
+      motif: 'mode de tenue inconnu : « livret »',
+    })
+    expect(compteQuiRecoit({ modeComptes: mode('compte_separe_syndicat'), banques: [sousCompte], journauxEcrits: [] }, 'ACAC')).toMatchObject({ recoit: false, motif: expect.stringMatching(/^aucun compte actif/) })
+  })
+
+  it('compte qui a déjà reçu un paiement : son journal écrit est repris', () => {
+    const ecrit = { code: 'BA', banqueId: 'b1', compteEncaissement: 'ACAC.51207.00000.0' }
+    expect(compteQuiRecoit({ modeComptes: mode('compte_separe_syndicat'), banques: [courant], journauxEcrits: [ecrit] }, 'ACAC')).toMatchObject({ recoit: true, journal: ecrit, journalDejaUtilise: true })
+  })
+})
+
+describe('exercice proposé sur douze mois, calé sur la clôture connue (choix par défaut enc-41 C)', () => {
+  const civil = (annee: number): BornesExercice => ({ nom: String(annee), ouverture: `${annee}-01-01`, cloture: `${annee}-12-31` })
+  const cas: [string, BornesExercice[], string, { ouverture: string; cloture: string } | null][] = [
+    ['après les exercices civils', EXERCICES, '2028-03-10', { ouverture: '2028-01-01', cloture: '2028-12-31' }],
+    ['deux ans après', EXERCICES, '2029-07-01', { ouverture: '2029-01-01', cloture: '2029-12-31' }],
+    ['avant les exercices civils', EXERCICES, '2025-06-30', { ouverture: '2025-01-01', cloture: '2025-12-31' }],
+    ['exercice à cheval', [{ nom: '2026-2027', ouverture: '2026-07-01', cloture: '2027-06-30' }], '2027-09-15', { ouverture: '2027-07-01', cloture: '2028-06-30' }],
+    ['clôture au 28/02, année bissextile entre deux', [{ nom: '2026-2027', ouverture: '2026-03-01', cloture: '2027-02-28' }], '2028-03-10', { ouverture: '2028-03-01', cloture: '2029-02-28' }],
+    ['clôture au 28/02, exercice qui finit un 29/02', [{ nom: '2026-2027', ouverture: '2026-03-01', cloture: '2027-02-28' }], '2028-02-29', { ouverture: '2027-03-01', cloture: '2028-02-29' }],
+    ['clôture au 30/06', [{ nom: '2025-2026', ouverture: '2025-07-01', cloture: '2026-06-30' }], '2026-07-01', { ouverture: '2026-07-01', cloture: '2027-06-30' }],
+    ['aucun exercice connu', [], '2028-03-10', null],
+    ['trou de moins de douze mois', [civil(2024), { nom: '2026-2027', ouverture: '2026-07-01', cloture: '2027-06-30' }], '2025-03-01', null],
+    ['date déjà dans un exercice', EXERCICES, '2027-03-01', null],
+    ['date illisible', EXERCICES, '', null],
+  ]
+  it.each(cas)('%s', (_nom, exercices, date, attendu) => {
+    const propose = exerciceProposePour(date, exercices)
+    expect(propose).toEqual(attendu)
+    if (propose) expect(avertissementDureeExercice(propose)).toBeNull()
+  })
+
+  it('bornes changées : avertissement ; bornes proposées gardées, ou rien de proposé : rien', () => {
+    const propose = { ouverture: '2028-01-01', cloture: '2028-12-31' }
+    expect(avertissementBornesChangees(propose, { ...propose })).toBeNull()
+    expect(avertissementBornesChangees(null, propose)).toBeNull()
+    const attendu =
+      'Bornes changées : l’exercice proposé allait du 01/01/2028 au 31/12/2028, calé sur la date de clôture des exercices déjà ouverts du syndicat. À vérifier avant d’ouvrir l’exercice.'
+    expect(avertissementBornesChangees(propose, { ouverture: '2028-01-01', cloture: '2028-06-30' })).toBe(attendu)
+    expect(avertissementBornesChangees(propose, { ouverture: '2028-01-02', cloture: '2028-12-31' })).toBe(attendu)
   })
 })
