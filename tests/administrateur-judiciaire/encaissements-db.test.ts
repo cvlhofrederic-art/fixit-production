@@ -2380,6 +2380,32 @@ describe('Choix par défaut enc-24 B — avertissement de réimputation : confir
   })
 })
 
+describe('Choix par défaut enc-43 B — date du débit de la banque contrôlée sur les exercices', () => {
+  const DEBIT_2028 = { date: '2028-01-15', motif: 'Chèque impayé', piece: 'AVIS-0070', aujourdhui: '2028-02-15' }
+
+  it('débit hors des exercices ouverts : rejet refusé, rien n’est écrit ; l’aperçu refuse mot pour mot', async () => {
+    await appeler()
+    await ecrireEncaissements('C1', [virement('c1', 40_000, { id: 'enc-cheque', piece: { mode: 'Chèque', numero: '0001234' } })], OPTIONS)
+    const avant = await compter()
+    const refus = await refusDe(annulerEncaissementEcrit('C1', 'enc-cheque', DEBIT_2028))
+    expect(refus).toMatch(
+      /^Débit de la banque daté du 15\/01\/2028 : hors des exercices du syndicat ouverts dans VitFix : 2026 \(01\/01\/2026 – 31\/12\/2026\), 2027 \(01\/01\/2027 – 31\/12\/2027\)\. Rejet refusé : corriger la date ; si elle est juste, l'exercice qui la comprend doit d'abord être ouvert dans VitFix\.$/,
+    )
+    expect(await refusDe(apercuRejetDeLaBanque('C1', 'enc-cheque', DEBIT_2028))).toBe(refus)
+    expect(await compter()).toEqual(avant)
+  })
+
+  it('« Ouvrir l’exercice » pour le débit', async () => {
+    await appeler()
+    await ecrireEncaissements('C1', [virement('c1', 40_000, { id: 'enc-cheque', piece: { mode: 'Chèque', numero: '0001234' } })], OPTIONS)
+    await expect(ouvrirExercice('C1', { ouverture: '2028-02-01', cloture: '2029-01-31', encaissement: { date: '2028-01-15', jour: 'debit' } })).rejects.toThrow(
+      "L'exercice du 01/02/2028 au 31/01/2029 ne comprend pas le débit de la banque daté du 15/01/2028 : le rejet resterait refusé.",
+    )
+    await ouvrirExercice('C1', { ouverture: '2028-01-01', cloture: '2028-12-31', encaissement: { date: '2028-01-15', jour: 'debit' } })
+    expect((await annulerEncaissementEcrit('C1', 'enc-cheque', DEBIT_2028)).piece.date).toBe('2028-01-15')
+  })
+})
+
 describe('« Ouvrir l’exercice » depuis un encaissement (décision du 24/11/2026, #825, question 6 bis) : la date de l’encaissement et le jour de la saisie', () => {
   it('encaissement daté hors des exercices : refusé, puis accepté une fois l’exercice ouvert pour sa date', async () => {
     await appeler()

@@ -260,17 +260,20 @@ const annee = (date: string): string => date.slice(0, 4)
 /**
  * Date qu'un encaissement fait contrôler sur les exercices ouverts (db/encaissements.ts ; décision du 24/11/2026, #825,
  * question 6 bis) : celle de l'encaissement, ou le jour de la saisie qui date une pièce d'annulation ou de correction
- * (annulation pour erreur de saisie, rejet de la banque avec correction ou réimputation, pièce de reclassement).
+ * (annulation pour erreur de saisie, rejet de la banque avec correction ou réimputation, pièce de reclassement), ou le
+ * débit de la banque qui date la pièce d'annulation d'un rejet (choix par défaut enc-43 B, décision du 17/12/2026 du
+ * responsable du projet, à confirmer par le référent métier).
  */
 export interface DateEncaissementACouvrir {
   date: string
-  jour: 'encaissement' | 'saisie'
+  jour: 'encaissement' | 'saisie' | 'debit'
 }
 
 /** Ce qu'un exercice qui ne comprend pas la date laisserait refusé. */
 const RESTERAIT_REFUSE: Record<DateEncaissementACouvrir['jour'], (date: string) => string> = {
   encaissement: (date) => `l'encaissement daté du ${dateIsoVersFr(date)} : l'encaissement resterait refusé.`,
   saisie: (date) => `le jour de la saisie, le ${dateIsoVersFr(date)} : la pièce d'annulation ou de correction datée de ce jour resterait refusée.`,
+  debit: (date) => `le débit de la banque daté du ${dateIsoVersFr(date)} : le rejet resterait refusé.`,
 }
 
 export interface BornesNouvelExercice {

@@ -256,8 +256,8 @@ export function joursDeLaSaisie(
 
 /**
  * Rejet de la banque : le jour de la saisie si l'encaissement a été réimputé (correction de ses reclassements) ou si un
- * encaissement non annulé du compte le suit (réimputation d'office). Le débit de la banque n'est pas contrôlé sur les
- * exercices (en-tête de db/encaissements.ts, « À VALIDER »).
+ * encaissement non annulé du compte le suit (réimputation d'office). Le débit de la banque est contrôlé à part sur les
+ * exercices (choix par défaut enc-43 B, en-tête de db/encaissements.ts) : l'écran l'ajoute à ces jours (jour « debit »).
  * Borne haute, prudente : l'écriture ne contrôle ce jour que si une pièce s'écrit vraiment — la correction, si les
  * reclassements ne se compensent pas ; le reclassement des suivants, si leur imputation change d'appel ou de compte 450
  * (sinon mise à jour sans pièce, question 18). La vue ne rejoue pas l'imputation : à n'utiliser qu'après un refus de

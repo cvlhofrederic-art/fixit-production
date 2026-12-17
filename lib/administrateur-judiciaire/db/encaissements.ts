@@ -420,8 +420,10 @@ import { DATE_DU_JOUR_ISO } from '@/lib/administrateur-judiciaire/mode'
  *   (verifierSoldeRepris) ;
  * - une date d'une année improbable ou postérieure au jour de la saisie est refusée, pour l'encaissement comme pour le
  *   débit de la banque qui l'annule (verifierDate) ;
- * - débit de la banque (annulation) daté hors des exercices du syndicat : non contrôlé (la décision du 24/11/2026 ne vise
- *   que la date de l'encaissement) ;
+ * - débit de la banque (annulation) daté hors des exercices du syndicat : REFUSÉ, comme la date de l'encaissement (choix
+ *   par défaut enc-43 B, décision du 17/12/2026 du responsable du projet, contesté, à confirmer par le référent métier :
+ *   la décision du 24/11/2026 ne vise que la date de l'encaissement ; avant ce choix, le débit n'était pas contrôlé) ;
+ *   « Ouvrir l'exercice » le couvre (db/appels-de-fonds.ts, jour « debit ») ;
  * - numéro du compte 512 de chaque compte bancaire : donné par l'appelant (journal.compteEncaissement), aucun n'est
  *   attribué ici ;
  * - la pièce « Encaissement » reste « Enregistré » : son passage à « Imputé » n'est pas écrit.
@@ -1504,6 +1506,9 @@ export function annulerEncaissementEcrit(
     if (!avant) throw new Error(`Encaissement introuvable (id=${encaissementId}).`)
     if (avant.coproprieteId !== coproprieteId)
       throw new Error(`Encaissement ${encaissementId} d'un autre syndicat (${avant.coproprieteId}) que ${coproprieteId} (D1).`)
+    // Après D1 : les exercices lus sont ceux du syndicat de l'encaissement.
+    // Choix par défaut enc-43 B : le débit de la banque date la pièce d'annulation, contrôlée sur les exercices comme l'encaissement.
+    await verifierDateDansUnExercice(date, coproprieteId, { datee: `Débit de la banque daté du ${dateIsoVersFr(date)}`, refus: 'Rejet refusé', remede: 'corriger la date ; si elle est juste, ' })
     const donnees = await lireDonnees(coproprieteId)
     const origine = pieceDOrigine(avant, donnees.pieces)
     const segmentSyndicat = segmentComptableSyndicat(donnees.copropriete.code)
