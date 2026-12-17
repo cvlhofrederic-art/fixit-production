@@ -2245,6 +2245,29 @@ describe('Décision du 30/11/2026 (question 17) — réimputation après une ven
     ])
   })
 
+  it('choix par défaut enc-28 B : statut de recouvrement vide ou inconnu de la fiche reprise, lu « Statut illisible »', async () => {
+    await appeler()
+    await ajDb.comptesCoproprietaires.update('c1', { reprise: { coproprietaireId: 'f1', soldeDuCentimes: 0, statutFiche: 'Impayé', releveLe: '2026-11-01' } })
+    await ajDb.impayes.bulkAdd([
+      { id: 'imp-1', coproprietaireId: 'f1', montant: 270, statut: '', ...SUIVI },
+      { id: 'imp-2', coproprietaireId: 'f1', montant: 100, statut: 'inconnue:2026-11-05', ...SUIVI },
+    ])
+    await ecrireEncaissements('C1', [virement('c1', 40_000, { id: 'enc-cheque', piece: { mode: 'Chèque', numero: '0001234' } })], OPTIONS)
+    await ecrireEncaissements('C1', [virement('c1', 20_000, { id: 'enc-suivant' })], { ...OPTIONS, date: '2027-01-20' })
+    const { reimputations } = await annuler('C1', 'enc-cheque', { date: '2027-01-25', motif: 'Chèque impayé', piece: 'AVIS-0041', avertissementsConfirmes: true })
+    const suite = 'relances, mise en demeure ou procédure ont pu reposer sur l’imputation d’avant.'
+    expect(reimputations[0].encaissements[0].reimputations?.[0].avertissements?.map((a) => a.message)).toEqual([
+      `Dossier de recouvrement ouvert sur l’ancienne fiche reprise par ce compte (étape « Statut illisible ») : ${suite}`,
+      `Dossier de recouvrement ouvert sur l’ancienne fiche reprise par ce compte (étape « Statut illisible » depuis le 05/11/2026) : ${suite}`,
+    ])
+    expect((await lireDonneesEncaissements('C1', 'M1')).dossiers).toEqual({
+      c1: [
+        { etape: 'amiable', depuis: null, illisible: true },
+        { etape: 'amiable', depuis: '2026-11-05', illisible: true },
+      ],
+    })
+  })
+
   it('annulation pour erreur de saisie d’une pièce suivie d’un encaissement, lot vendu depuis : le postérieur réimputé porte l’avertissement, à l’historique et au journal d’activité', async () => {
     await appeler()
     const premier = await ecrireEncaissements('C1', [virement('c1', 27_000, { id: 'enc-1' })], OPTIONS)

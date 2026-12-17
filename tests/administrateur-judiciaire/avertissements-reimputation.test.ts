@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { avertissementsDeLaReimputation, type PositionDuCompte } from '@/lib/administrateur-judiciaire/domain/avertissements-reimputation'
+import { avertissementsDeLaReimputation, statutRecouvrementIllisible, type PositionDuCompte } from '@/lib/administrateur-judiciaire/domain/avertissements-reimputation'
 
 /**
  * Décision du 30/11/2026 (#829, question 17 : « un avertissement tracé, avec l'écran ») — faits que VitFix connaît sur
@@ -79,6 +79,19 @@ describe('avertissements d’une réimputation (décision du 30/11/2026, questio
       },
     ])
     expect(avertissementsDeLaReimputation(DEPUIS, { positions: [], dossiers: [{ etape: 'solde', depuis: '2027-01-02' }] })).toEqual([])
+  })
+
+  it('choix par défaut enc-28 B : statut vide ou d’une étape inconnue lu « Statut illisible », et non « Relance amiable »', () => {
+    for (const statut of ['', undefined, null, 'inconnue:2026-11-05']) expect(statutRecouvrementIllisible(statut), String(statut)).toBe(true)
+    for (const statut of ['amiable', 'mise_en_demeure:2026-11-05']) expect(statutRecouvrementIllisible(statut), statut).toBe(false)
+    expect(avertissementsDeLaReimputation(DEPUIS, { positions: [], dossiers: [{ etape: 'amiable', depuis: null, illisible: true }] })).toEqual([
+      {
+        type: 'recouvrement-ouvert',
+        le: null,
+        message:
+          'Dossier de recouvrement ouvert sur l’ancienne fiche reprise par ce compte (étape « Statut illisible ») : relances, mise en demeure ou procédure ont pu reposer sur l’imputation d’avant.',
+      },
+    ])
   })
 
   it('plusieurs faits : les changements de propriétaire dans l’ordre des dates, puis les dossiers', () => {

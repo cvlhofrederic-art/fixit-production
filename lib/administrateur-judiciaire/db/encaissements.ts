@@ -15,7 +15,12 @@ import {
   type PositionEnregistree,
 } from '@/lib/administrateur-judiciaire/db/schema'
 import { enregistrerPieceTraitement, marquerPieceEncaissementsAnnulee } from '@/lib/administrateur-judiciaire/db/traitements'
-import { avertissementsDeLaReimputation, type FaitsDuCompte } from '@/lib/administrateur-judiciaire/domain/avertissements-reimputation'
+import {
+  avertissementsDeLaReimputation,
+  statutRecouvrementIllisible,
+  type DossierDeRecouvrementLu,
+  type FaitsDuCompte,
+} from '@/lib/administrateur-judiciaire/domain/avertissements-reimputation'
 import { dateIsoVersFr, estAnneeImprobable, messagePlausibilite, plausibiliteDate, verifierAujourdhui } from '@/lib/administrateur-judiciaire/domain/dates'
 import type { ModeComptesLu } from '@/lib/administrateur-judiciaire/domain/comptes-bancaires'
 import { bornesDesExercices, exerciceDe, type BornesExercice } from '@/lib/administrateur-judiciaire/domain/echeancier-appels'
@@ -44,7 +49,7 @@ import {
   type ResultatImputation,
 } from '@/lib/administrateur-judiciaire/domain/imputation-encaissements'
 import { CYCLES_PIECE, segmentComptableSyndicat, STATUT_PIECE_ANNULEE } from '@/lib/administrateur-judiciaire/domain/journal-traitements'
-import { lireStatutRecouvrement, type StatutRecouvrement } from '@/lib/administrateur-judiciaire/domain/recouvrement'
+import { lireStatutRecouvrement } from '@/lib/administrateur-judiciaire/domain/recouvrement'
 import {
   imputationDOrigine,
   lignesEcrites,
@@ -571,7 +576,7 @@ export interface DonneesEncaissementsLues {
   /** Pièces du journal des traitements du syndicat (numéros, familles, statuts). */
   pieces: PieceTraitementEnregistree[]
   /** Dossiers de recouvrement par compte : ceux de l'ancienne fiche reprise (avertissements de la question 17). */
-  dossiers: Record<string, StatutRecouvrement[]>
+  dossiers: Record<string, DossierDeRecouvrementLu[]>
 }
 
 /**
@@ -1062,7 +1067,7 @@ function causeMentionnee(cause: CauseDuRejeu, ids: readonly string[]): CauseMent
 async function ecrireReclassement(
   { compte, changes, lignes }: ReclassementPrepare,
   { donnees, coproprieteId, mandatId, cause, actor, avertissementsConfirmes }: ContexteReclassement,
-  dossiers: ReadonlyMap<string, StatutRecouvrement[]>,
+  dossiers: ReadonlyMap<string, DossierDeRecouvrementLu[]>,
 ): Promise<{ compteId: string; piece: PieceTraitementEnregistree | null; encaissements: LigneEncaissement[] }> {
   // Décision du 30/11/2026 (question 17) : les faits du compte depuis l'encaissement en cause, gardés avec la réimputation.
   const avertissements = avertissementsDeLaReimputation(cause.date, faitsDuCompte(compte.id, donnees, dossiers))
@@ -1137,22 +1142,25 @@ interface ReimputationsEcrites {
 /**
  * Dossiers de recouvrement rattachés à chaque compte, par compte : aujourd'hui ceux de l'ancienne fiche que le compte
  * reprend (table `impayes`, lien de la reprise), seule source enregistrée ; le recouvrement passera aux comptes D2 plus
- * tard (réponse du référent métier du 22/11/2026, point ap-06). Compte sans reprise : aucun dossier. À appeler dans une
- * transaction qui comprend la table `impayes`.
+ * tard (réponse du référent métier du 22/11/2026, point ap-06). Compte sans reprise : aucun dossier. Choix par défaut
+ * enc-28 B : un statut vide ou d'une étape inconnue est marqué `illisible`. À appeler dans une transaction qui comprend la
+ * table `impayes`.
  */
-async function dossiersDeRecouvrement(comptes: readonly CompteCoproprietaireEnregistre[]): Promise<Map<string, StatutRecouvrement[]>> {
+async function dossiersDeRecouvrement(comptes: readonly CompteCoproprietaireEnregistre[]): Promise<Map<string, DossierDeRecouvrementLu[]>> {
   const parFiche = new Map(comptes.flatMap((c) => (c.reprise ? [[c.reprise.coproprietaireId, c.id] as const] : [])))
-  const dossiers = new Map<string, StatutRecouvrement[]>()
+  const dossiers = new Map<string, DossierDeRecouvrementLu[]>()
   if (parFiche.size === 0) return dossiers
   for (const impaye of await ajDb.impayes.where('coproprietaireId').anyOf([...parFiche.keys()]).toArray()) {
     const compteId = parFiche.get(impaye.coproprietaireId)
-    if (compteId) dossiers.set(compteId, [...(dossiers.get(compteId) ?? []), lireStatutRecouvrement(impaye.statut)])
+    if (!compteId) continue
+    const lu: DossierDeRecouvrementLu = { ...lireStatutRecouvrement(impaye.statut), ...(statutRecouvrementIllisible(impaye.statut) ? { illisible: true as const } : {}) }
+    dossiers.set(compteId, [...(dossiers.get(compteId) ?? []), lu])
   }
   return dossiers
 }
 
 /** Décision du 30/11/2026 (question 17) : ce que VitFix sait du compte réimputé, positions (avec le numéro du lot) et dossiers. */
-function faitsDuCompte(compteId: string, { lots, positions }: Pick<DonneesSyndicat, 'lots' | 'positions'>, dossiers: ReadonlyMap<string, StatutRecouvrement[]>): FaitsDuCompte {
+function faitsDuCompte(compteId: string, { lots, positions }: Pick<DonneesSyndicat, 'lots' | 'positions'>, dossiers: ReadonlyMap<string, DossierDeRecouvrementLu[]>): FaitsDuCompte {
   const numeros = new Map(lots.map((l) => [l.id, l.numero]))
   return {
     positions: positions
@@ -1165,7 +1173,7 @@ function faitsDuCompte(compteId: string, { lots, positions }: Pick<DonneesSyndic
 /** Écrit chaque réimputation préparée : une pièce de reclassement par compte qui a des lignes, une mise à jour sans pièce sinon. */
 async function ecrireLesReclassements(prepares: readonly ReclassementPrepare[], contexte: ContexteReclassement): Promise<ReimputationsEcrites> {
   const ecrites: ReimputationsEcrites = { reimputations: [], misesAJourSansPiece: [] }
-  const dossiers = prepares.length > 0 ? await dossiersDeRecouvrement(prepares.map((p) => p.compte)) : new Map<string, StatutRecouvrement[]>()
+  const dossiers = prepares.length > 0 ? await dossiersDeRecouvrement(prepares.map((p) => p.compte)) : new Map<string, DossierDeRecouvrementLu[]>()
   for (const prepare of prepares) {
     const { compteId, piece, encaissements } = await ecrireReclassement(prepare, contexte, dossiers)
     if (piece) ecrites.reimputations.push({ compteId, piece, encaissements })

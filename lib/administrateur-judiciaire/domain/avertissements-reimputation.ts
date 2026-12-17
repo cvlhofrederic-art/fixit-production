@@ -27,9 +27,11 @@ import { ETAPES_RECOUVREMENT, type StatutRecouvrement } from '@/lib/administrate
  * À VALIDER par le référent métier (choix faits en codant, solution prudente) : le point de départ (date de
  * l'encaissement en cause, bornes comprises) ; une mutation postérieure à toute la période compte aussi, l'état daté qui
  * l'a précédée ayant pu lire l'imputation d'avant ; un dossier ouvert compte quelle que soit sa date, à toute étape autre
- * que « Soldé », relance amiable comprise ; un statut vide ou illisible de la table `impayes` est lu « Relance amiable »
- * (recouvrement.lireStatutRecouvrement, existant) ; l'avertissement n'exige aucune confirmation avant l'écriture ; les
- * libellés. Aucun texte n'interdit la réimputation dans ces cas (en-tête
+ * que « Soldé », relance amiable comprise ; choix par défaut enc-28 B (décision du 17/12/2026 du responsable du projet, à
+ * confirmer) : un statut vide ou d'une étape inconnue de la table `impayes` est signalé « Statut illisible », et non
+ * « Relance amiable » (recouvrement.lireStatutRecouvrement, qui sert aussi aux appels de fonds, n'est pas modifié : le
+ * dossier lu porte `illisible`) ; la confirmation de l'avertissement avant l'écriture : db/encaissements.ts, choix par
+ * défaut enc-24 B ; les libellés. Aucun texte n'interdit la réimputation dans ces cas (en-tête
  * de db/encaissements.ts, question 17 : 🔴 non établi) ; aucune règle de droit nouvelle n'est posée ici. Ce n'est ni un
  * avis juridique ni un avis comptable.
  */
@@ -47,12 +49,21 @@ export interface AvertissementReimputation {
 /** Position du compte, avec le numéro de son lot (pour le message). */
 export type PositionDuCompte = Pick<Position, 'dateEntree' | 'dateSortie' | 'natureMutation'> & { lot: string }
 
+/** Dossier de recouvrement lu pour l'avertissement ; `illisible` : statut brut vide ou d'une étape inconnue (enc-28 B). */
+export type DossierDeRecouvrementLu = StatutRecouvrement & { illisible?: true }
+
+/** Choix par défaut enc-28 B : statut brut (« étape:AAAA-MM-JJ ») vide, ou dont l'étape n'est pas une étape du recouvrement. */
+export function statutRecouvrementIllisible(statut: string | null | undefined): boolean {
+  const etape = (statut ?? '').split(':')[0]
+  return !ETAPES_RECOUVREMENT.some((e) => e.etape === etape)
+}
+
 /** Ce que VitFix sait du compte réimputé. */
 export interface FaitsDuCompte {
   /** Positions du compte, sorties comprises. */
   positions: readonly PositionDuCompte[]
   /** Statut des dossiers de recouvrement rattachés au compte. */
-  dossiers: readonly StatutRecouvrement[]
+  dossiers: readonly DossierDeRecouvrementLu[]
 }
 
 const LIBELLES_MUTATION: Record<NatureMutation, string> = {
@@ -78,11 +89,11 @@ function changementsDeProprietaire(depuis: string, positions: readonly PositionD
 }
 
 /** Dossiers de recouvrement ouverts (étape autre que « Soldé »), dans l'ordre reçu. */
-function recouvrementsOuverts(dossiers: readonly StatutRecouvrement[]): AvertissementReimputation[] {
+function recouvrementsOuverts(dossiers: readonly DossierDeRecouvrementLu[]): AvertissementReimputation[] {
   return dossiers
     .filter((d) => d.etape !== 'solde')
-    .map(({ etape, depuis }): AvertissementReimputation => {
-      const libelle = ETAPES_RECOUVREMENT.find((e) => e.etape === etape)?.libelle ?? etape
+    .map(({ etape, depuis, illisible }): AvertissementReimputation => {
+      const libelle = illisible ? 'Statut illisible' : (ETAPES_RECOUVREMENT.find((e) => e.etape === etape)?.libelle ?? etape)
       const date = depuis ? ` depuis le ${dateIsoVersFr(depuis)}` : ''
       return {
         type: 'recouvrement-ouvert',
