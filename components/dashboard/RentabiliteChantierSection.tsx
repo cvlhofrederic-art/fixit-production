@@ -719,7 +719,7 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
                       <div style={{ width: 18, height: budgetH, background: '#FFD54F', borderRadius: '3px 3px 0 0', position: 'relative' }}>
                         <span style={{ position: 'absolute', top: -16, left: '50%', transform: 'translateX(-50%)', fontSize: 9, fontWeight: 600, color: '#666', whiteSpace: 'nowrap' }}>{fmt(budget / 1000)}k</span>
                       </div>
-                      <div style={{ width: 18, height: realH, background: isOver ? '#EF5350' : '#FFA726', borderRadius: '3px 3px 0 0', position: 'relative' }}>
+                      <div style={{ width: 18, height: realH, background: isOver ? 'var(--tv-red, #EF5350)' : 'var(--tv-av-o, #FFA726)', borderRadius: '3px 3px 0 0', position: 'relative' }}>
                         <span style={{ position: 'absolute', top: -16, left: '50%', transform: 'translateX(-50%)', fontSize: 9, fontWeight: 600, color: '#666', whiteSpace: 'nowrap' }}>{fmt(f.coutTotal / 1000)}k{isOver ? ' ⚠️' : ''}</span>
                       </div>
                     </div>
@@ -930,7 +930,7 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
                   <td style={{ textAlign: 'right', color: '#C62828' }}>- {fmt(selected.coutAutres)} &euro;</td>
                   <td style={{ textAlign: 'right', color: '#999' }}>{selected.caTotal > 0 ? fmtPct(selected.coutAutres / selected.caTotal * 100) : '—'}</td>
                 </tr>
-                <tr style={{ background: selected.beneficeNet >= 0 ? '#E8F5E9' : '#FFEBEE', fontWeight: 600 }}>
+                <tr style={{ background: selected.beneficeNet >= 0 ? 'var(--tv-green-light, #E8F5E9)' : 'var(--tv-red-bg, #FFEBEE)', fontWeight: 600 }}>
                   <td>{selected.beneficeNet >= 0 ? <CheckCircle size={12} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 4 }} /> : <AlertCircle size={12} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 4, color: '#C62828' }} />}{t('BÉNÉFICE NET', 'LUCRO LÍQUIDO')}</td>
                   <td style={{ textAlign: 'right', color: selected.beneficeNet >= 0 ? '#2E7D32' : '#C62828' }}>
                     {selected.beneficeNet >= 0 ? '+' : ''}{fmt(selected.beneficeNet)} &euro;
@@ -964,10 +964,10 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
             <div className={isV5 ? 'v5-prog-row' : 'v22-progress-row'} style={{ height: 28, borderRadius: 6, overflow: 'hidden', background: '#E8E8E8' }}>
               {selected.coutTotal > 0 ? (
                 <>
-                  <div style={{ width: `${(selected.coutMainOeuvre / selected.coutTotal) * 100}%`, background: '#42A5F5', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 10, fontWeight: 600, minWidth: 30 }}>
+                  <div style={{ width: `${(selected.coutMainOeuvre / selected.coutTotal) * 100}%`, background: 'var(--tv-av-b, #42A5F5)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 10, fontWeight: 600, minWidth: 30 }}>
                     {Math.round((selected.coutMainOeuvre / selected.coutTotal) * 100)}%
                   </div>
-                  <div style={{ width: `${(selected.coutMateriaux / selected.coutTotal) * 100}%`, background: '#FFA726', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 10, fontWeight: 600, minWidth: 30 }}>
+                  <div style={{ width: `${(selected.coutMateriaux / selected.coutTotal) * 100}%`, background: 'var(--tv-av-o, #FFA726)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 10, fontWeight: 600, minWidth: 30 }}>
                     {Math.round((selected.coutMateriaux / selected.coutTotal) * 100)}%
                   </div>
                   {/* Gasolina et portagens : un segment chacun, seulement s'il y en a (29/11/2026). */}
@@ -992,8 +992,8 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
               )}
             </div>
             <div style={{ display: 'flex', gap: 16, marginTop: 8, fontSize: 10, color: '#999' }}>
-              <span><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: '#42A5F5', marginRight: 4, verticalAlign: 'middle' }} />{t("Main d'œuvre", 'Mão de obra')}</span>
-              <span><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: '#FFA726', marginRight: 4, verticalAlign: 'middle' }} />{t('Matériaux', 'Materiais')}</span>
+              <span><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: 'var(--tv-av-b, #42A5F5)', marginRight: 4, verticalAlign: 'middle' }} />{t("Main d'œuvre", 'Mão de obra')}</span>
+              <span><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: 'var(--tv-av-o, #FFA726)', marginRight: 4, verticalAlign: 'middle' }} />{t('Matériaux', 'Materiais')}</span>
               {selected.coutCarburant > 0 && <span><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: '#8D6E63', marginRight: 4, verticalAlign: 'middle' }} />{t('Carburant', 'Gasolina')}</span>}
               {selected.coutPeages > 0 && <span><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: '#00897B', marginRight: 4, verticalAlign: 'middle' }} />{t('Péages', 'Portagens')}</span>}
               <span><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: '#AB47BC', marginRight: 4, verticalAlign: 'middle' }} />{t('Autres', 'Outros')}</span>

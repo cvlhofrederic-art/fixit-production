@@ -873,7 +873,7 @@ function FacturesSectionV5({
       </div>
 
       {/* Filtre par type (méthode pro 2026) : afficher Tous / Factures / Acomptes / Avoirs. */}
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+      <div className="puces-choix" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
         {FILTRES_TYPE_FACTURES.map(([key, nom]) => {
           const label = t(`proDash.documentsListe.filtresTypeFactures.${nom}`)
           const active = typeFilter === key
@@ -1078,7 +1078,7 @@ function FacturesSectionV5({
                             title={hasAvoirFor(doc.docNumber) ? t('proDash.factures.toAvoirAlreadyTitle') : t('proDash.factures.toAvoirTitle')}
                             onClick={e => { e.stopPropagation(); setAvoirParent(doc) }}
                             disabled={hasAvoirFor(doc.docNumber)}
-                            style={{ borderColor: '#D32F2F', color: '#7A1F1F', opacity: hasAvoirFor(doc.docNumber) ? 0.5 : 1 }}
+                            style={{ borderColor: 'var(--tv-red, #D32F2F)', color: 'var(--tv-red, #7A1F1F)', opacity: hasAvoirFor(doc.docNumber) ? 0.5 : 1 }}
                           >
                             {t('proDash.factures.toAvoir')}
                           </button>
@@ -1266,6 +1266,7 @@ export function AcompteQuickModal({
       aria-modal="true"
       aria-labelledby="acompte-modal-title"
       onClick={onClose}
+      className="fen-rapide-voile"
       style={{
         position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)',
         display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000,
@@ -1278,7 +1279,7 @@ export function AcompteQuickModal({
           boxShadow: '0 20px 40px rgba(0,0,0,0.25)',
         }}
       >
-        <h3 id="acompte-modal-title" style={{ margin: '0 0 4px', fontSize: 18 }}>
+        <h3 id="acompte-modal-title" className="fen-rapide-titre" style={{ margin: '0 0 4px', fontSize: 18 }}>
           {tx('→ Acompte sur facture {numero}', { numero: parent.docNumber })}
         </h3>
         <p style={{ margin: '0 0 16px', fontSize: 13, color: '#666' }}>
@@ -1449,6 +1450,7 @@ function AvoirQuickModal({
       aria-modal="true"
       aria-labelledby="avoir-modal-title"
       onClick={onClose}
+      className="fen-rapide-voile"
       style={{
         position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)',
         display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000,
@@ -1461,7 +1463,7 @@ function AvoirQuickModal({
           boxShadow: '0 20px 40px rgba(0,0,0,0.25)',
         }}
       >
-        <h3 id="avoir-modal-title" style={{ margin: '0 0 4px', fontSize: 18, color: '#7A1F1F' }}>
+        <h3 id="avoir-modal-title" className="fen-rapide-titre" style={{ margin: '0 0 4px', fontSize: 18, color: '#7A1F1F' }}>
           {tx('→ Avoir (note de crédit) sur {numero}', { numero: parent.docNumber })}
         </h3>
         <p style={{ margin: '0 0 16px', fontSize: 13, color: '#666' }}>

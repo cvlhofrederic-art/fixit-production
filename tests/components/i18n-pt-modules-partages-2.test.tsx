@@ -875,9 +875,11 @@ describe('en français, rien ne change', () => {
     await afficher(<SettingsSection {...proprietesPerfil('pro_societe')} />, 'fr')
     await laisserPasser(60)
     for (const texte of ['Mon profil', 'Informations légales (Kbis)', 'RCS / RM', 'Mention obligatoire BTP : RC Pro / Décennale (Loi Pinel 2014) + médiateur de la consommation.',
-      '📍 Zones d\'intervention', 'Titulaire', 'À l\'ordre de', 'MODE DE RÈGLEMENT', 'Virement : PT50 0002 0123 1234 5678 9015 4 — Ana Costa']) {
+      'Zones d\'intervention', 'Titulaire', 'À l\'ordre de', 'MODE DE RÈGLEMENT', 'Virement : PT50 0002 0123 1234 5678 9015 4 — Ana Costa']) {
       expect(screen.getAllByText(texte).length, texte).toBeGreaterThan(0)
     }
+    // L'émoji du titre est dans son propre élément, que le nouveau design masque (17/12/2026) : le titre lu en entier.
+    expect(screen.getAllByText((_, el) => el?.textContent === '📍 Zones d\'intervention' && el.querySelector(':scope > .emoji-retro') !== null).length).toBeGreaterThan(0)
     expect(screen.getAllByText('Espèces')).toHaveLength(2)
     expect(screen.getByPlaceholderText('France métropolitaine')).toBeInTheDocument()
     cleanup()

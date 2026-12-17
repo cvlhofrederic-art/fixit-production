@@ -274,7 +274,7 @@ export default function CanalProSection({ artisan, orgRole }: { artisan: import(
       {/* Page header */}
       <div className="v5-pg-t" style={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
-          <h1>📡 Canal Pro</h1>
+          <h1><span className="emoji-retro emoji-titre">📡</span> Canal Pro</h1>
           <p>{isPt ? 'Comunicação direta gestor ↔ profissional' : 'Communication directe gestionnaire ↔ artisan'}</p>
         </div>
         <button onClick={() => setShowAddContact(true)} className="v5-btn v5-btn-p">{isPt ? '+ Contacto' : '+ Contact'}</button>

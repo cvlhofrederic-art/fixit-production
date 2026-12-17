@@ -270,12 +270,12 @@ const STATUS_BADGE: Record<string, string> = {
 
 // ── Progress bar color by advancement ──
 function progressColor(pct: number, statut: string): string {
-  if (statut === 'Terminé') return '#4CAF50'
-  if (statut === 'Annulé') return '#9E9E9E'
-  if (pct >= 70) return '#66BB6A'
-  if (pct >= 40) return '#42A5F5'
-  if (pct >= 20) return '#FFA726'
-  return '#FFCA28'
+  if (statut === 'Terminé') return 'var(--tv-av-g, #4CAF50)'
+  if (statut === 'Annulé') return 'var(--tv-text-muted, #9E9E9E)'
+  if (pct >= 70) return 'var(--tv-av-g, #66BB6A)'
+  if (pct >= 40) return 'var(--tv-av-b, #42A5F5)'
+  if (pct >= 20) return 'var(--tv-av-o, #FFA726)'
+  return 'var(--tv-av-y, #FFCA28)'
 }
 
 const STATUTS_CHANTIER = ['En attente', 'En cours', 'Terminé', 'Annulé'] as const
@@ -1195,7 +1195,7 @@ export function ChantiersBTPV2({
                         <div className={isV5 ? "v5-prog-bg" : "v22-prog-bg"}>
                           <div
                             className={isV5 ? "v5-prog-fill" : "v22-prog-fill"}
-                            style={{ width: `${pct}%`, background: isLate ? '#EF5350' : progressColor(pct, c.statut || '') }}
+                            style={{ width: `${pct}%`, background: isLate ? 'var(--tv-red, #EF5350)' : progressColor(pct, c.statut || '') }}
                           />
                         </div>
                         <span className={isV5 ? "v5-prog-pct" : "v22-prog-pct"}>{pct}%</span>
@@ -1277,8 +1277,8 @@ export function ChantiersBTPV2({
                           )}
                           <span style={{
                             fontSize: 9, padding: '1px 6px', borderRadius: 10, fontWeight: 600,
-                            background: doc.status === 'sent' || doc.status === 'accepted' ? '#E8F5E9' : doc.status === 'draft' ? '#FFF8E1' : '#E3F2FD',
-                            color: doc.status === 'sent' || doc.status === 'accepted' ? '#2E7D32' : doc.status === 'draft' ? '#F57F17' : '#1565C0',
+                            background: doc.status === 'sent' || doc.status === 'accepted' ? 'var(--tv-green-light, #E8F5E9)' : doc.status === 'draft' ? 'var(--tv-pending-bg, #FFF8E1)' : 'var(--tv-info-bg, #E3F2FD)',
+                            color: doc.status === 'sent' || doc.status === 'accepted' ? 'var(--tv-green, #2E7D32)' : doc.status === 'draft' ? 'var(--tv-text, #F57F17)' : 'var(--tv-info, #1565C0)',
                           }}>
                             {isPt ? statutDocumentPt(doc.status, doc.type) : doc.status}
                           </span>
@@ -1300,8 +1300,8 @@ export function ChantiersBTPV2({
                 // Gasolina et portagens montrées à part (29/11/2026) ; « autres » = location, transport, autres. Dépenses
                 // non lues (droit, panne) : un tiret, pas 0 €.
                 const postes = depensesConnues ? repartitionDepensesObra(depenses, c.id) : null
-                const bgColor = renta.status === 'profit' ? '#E8F5E9' : renta.status === 'warning' ? '#FFF8E1' : '#FFEBEE'
-                const borderColor = renta.status === 'profit' ? '#4CAF50' : renta.status === 'warning' ? '#FFC107' : '#EF5350'
+                const bgColor = renta.status === 'profit' ? 'var(--tv-green-light, #E8F5E9)' : renta.status === 'warning' ? 'var(--tv-pending-bg, #FFF8E1)' : 'var(--tv-red-bg, #FFEBEE)'
+                const borderColor = renta.status === 'profit' ? 'var(--tv-green, #4CAF50)' : renta.status === 'warning' ? 'var(--tv-pending, #FFC107)' : 'var(--tv-red, #EF5350)'
                 return (
                   <div key={`renta-${c.id}`} style={{
                     padding: '8px 12px', marginBottom: 6, borderRadius: 4,
@@ -1395,8 +1395,8 @@ export function ChantiersBTPV2({
                 </button>
 
                 {/* Option 2: Prolonger */}
-                <div style={{ background: '#FFF8E1', borderRadius: 6, padding: 14 }}>
-                  <div style={{ fontSize: 12, fontWeight: 600, color: '#F57F17', marginBottom: 8 }}>
+                <div style={{ background: 'var(--tv-pending-bg, #FFF8E1)', borderRadius: 6, padding: 14 }}>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--tv-text, #F57F17)', marginBottom: 8 }}>
                     {isPt ? 'Não, estimar dias suplementares:' : 'Non, estimer les jours supplémentaires :'}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -1406,7 +1406,7 @@ export function ChantiersBTPV2({
                       className={isV5 ? "v5-fi" : "v22-input"}
                       style={{ width: 80, textAlign: 'center', fontWeight: 600, fontSize: 14 }}
                     />
-                    <span style={{ fontSize: 12, color: '#F57F17' }}>
+                    <span style={{ fontSize: 12, color: 'var(--tv-text, #F57F17)' }}>
                       {uniteJoursTravail(parDefaut, isPt)}{isPt ? ` a mais: fim a ${dateLongue(nouvelleFin, dl)}` : ` de plus : fin le ${dateLongue(nouvelleFin, dl)}`}
                     </span>
                   </div>

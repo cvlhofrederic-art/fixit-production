@@ -615,9 +615,9 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
 
         <div className="v5-card" style={{ marginBottom: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '16px 20px', borderBottom: '1px solid #E5E7EB', flexWrap: 'wrap' }}>
-            <button type="button" className="v5-btn v5-btn-sm" aria-label={isPt ? 'Anterior' : 'Précédent'} onClick={() => setReference(r => decalerPeriode(vue, r, -1))}>◀</button>
+            <button type="button" className="v5-btn v5-btn-sm ag-fleche prec" aria-label={isPt ? 'Anterior' : 'Précédent'} onClick={() => setReference(r => decalerPeriode(vue, r, -1))}>◀</button>
             <span className="v5-st" style={{ textTransform: 'capitalize' }}>{titre}</span>
-            <button type="button" className="v5-btn v5-btn-sm" aria-label={isPt ? 'Seguinte' : 'Suivant'} onClick={() => setReference(r => decalerPeriode(vue, r, 1))}>▶</button>
+            <button type="button" className="v5-btn v5-btn-sm ag-fleche suiv" aria-label={isPt ? 'Seguinte' : 'Suivant'} onClick={() => setReference(r => decalerPeriode(vue, r, 1))}>▶</button>
             <button type="button" className="v5-btn v5-btn-sm" onClick={() => setReference(aujourdhui)}>{isPt ? 'Hoje' : 'Aujourd’hui'}</button>
             {!contexte && !erreur && <span style={{ fontSize: 12, color: '#888' }}>{isPt ? 'A carregar…' : 'Chargement…'}</span>}
           </div>

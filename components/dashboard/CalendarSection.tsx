@@ -135,7 +135,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
           <div className={isV5 ? 'v5-kpi hl' : 'v22-stat v22-stat-yellow'}>
             <div className={isV5 ? 'v5-kpi-l' : 'v22-stat-label'}>{t('proDash.calendar.rdvAujourdhui')}</div>
             <div className={isV5 ? 'v5-kpi-v' : 'v22-stat-val'}>{todayBookings.length}</div>
-            <div className={isV5 ? 'v5-kpi-s' : 'v22-stat-delta'} style={{ color: isV5 ? '#2E7D32' : tv.green }}>
+            <div className={isV5 ? 'v5-kpi-s' : 'v22-stat-delta'} style={{ color: isV5 ? 'var(--tv-green, #2E7D32)' : tv.green }}>
               {todayBookings.filter(b => b.status === 'confirmed').length} {t('proDash.calendar.confirmes')}
             </div>
           </div>
@@ -147,7 +147,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
           <div className={isV5 ? 'v5-kpi' : 'v22-stat'}>
             <div className={isV5 ? 'v5-kpi-l' : 'v22-stat-label'}>{t('proDash.calendar.revenusMois')}</div>
             <div className={isV5 ? 'v5-kpi-v' : 'v22-stat-val'}>{formatPrice(totalRevenue)}</div>
-            <div className={isV5 ? 'v5-kpi-s' : 'v22-stat-delta'} style={{ color: isV5 ? '#2E7D32' : tv.green }}>
+            <div className={isV5 ? 'v5-kpi-s' : 'v22-stat-delta'} style={{ color: isV5 ? 'var(--tv-green, #2E7D32)' : tv.green }}>
               {completedBookings.length} {t('proDash.home.terminees')}
             </div>
           </div>
@@ -164,9 +164,9 @@ export default function CalendarSection(props: CalendarSectionProps) {
         <div className={isV5 ? 'v5-card' : 'v22-card'} style={{ marginBottom: 16 }}>
           <div className={isV5 ? '' : 'v22-card-head'} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', ...(isV5 ? { padding: '16px 20px', borderBottom: '1px solid #E5E7EB' } : {}) }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <button onClick={() => navigateCalendar(-1)} className={isV5 ? 'v5-btn v5-btn-sm' : 'v22-btn v22-btn-sm'}>{'◀'}</button>
+              <button onClick={() => navigateCalendar(-1)} className={isV5 ? 'v5-btn v5-btn-sm ag-fleche prec' : 'v22-btn v22-btn-sm'} aria-label={isPt ? 'Anterior' : 'Précédent'}>{'◀'}</button>
               <span className={isV5 ? 'v5-st' : 'v22-card-title'} style={{ textTransform: 'capitalize' }}>{getCalendarTitle()}</span>
-              <button onClick={() => navigateCalendar(1)} className={isV5 ? 'v5-btn v5-btn-sm' : 'v22-btn v22-btn-sm'}>{'▶'}</button>
+              <button onClick={() => navigateCalendar(1)} className={isV5 ? 'v5-btn v5-btn-sm ag-fleche suiv' : 'v22-btn v22-btn-sm'} aria-label={isPt ? 'Seguinte' : 'Suivant'}>{'▶'}</button>
             </div>
           </div>
 

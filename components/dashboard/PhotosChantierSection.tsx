@@ -253,7 +253,7 @@ export default function PhotosChantierSection({ artisan, bookings, orgRole }: { 
       {/* Page header */}
       <div className="v5-pg-t" style={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 16 }}>
         <div style={{ flex: 1 }}>
-          <h1>{'📸'} {t('proDash.photos.title')}</h1>
+          <h1><span className="emoji-retro emoji-titre">{'📸'}</span> {t('proDash.photos.title')}</h1>
           <p>{photos.length} photos · {activeBookings.length} {t('proDash.photos.chantier')}</p>
         </div>
         <button className="v5-btn v5-btn-p" onClick={() => fileInputRef.current?.click()} disabled={uploading}>

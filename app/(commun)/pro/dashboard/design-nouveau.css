@@ -84,9 +84,24 @@
   --tv-green-light: #E4F3E9;
   --tv-surface: #FFFFFF;
   /* Lues seulement par les couleurs écrites en toutes lettres dans les écrans, var(--tv-…, <couleur Rétro>) : survol
-     d'un aplat d'accent et interrupteur allumé (vert, comme .v5-tgl et la maquette). */
+     d'un aplat d'accent, interrupteur allumé (vert) et éteint (rouge), comme .v5-tgl et la maquette. */
   --tv-primary-fill-hover: #F0C400;
   --tv-toggle-on: #16A34A;
+  --tv-toggle-off: #DC2626;
+  /* États des pastilles de la maquette (.st info, warn, vio), barres d'avancement des obras (.av-g, -b, -o, -y) et
+     avatars neutres (.av) : lus par les couleurs écrites en toutes lettres dans les écrans. */
+  --tv-info: #1D4ED8;
+  --tv-info-bg: #E3EDFF;
+  --tv-warn: #B45309;
+  --tv-warn-bg: #FFEBD6;
+  --tv-vio: #6D28D9;
+  --tv-vio-bg: #EDE7FF;
+  --tv-av-g: #22A75A;
+  --tv-av-b: #2F6FEB;
+  --tv-av-o: #F08C2E;
+  --tv-av-y: #FFD200;
+  --tv-avatar-bg: #F0F0EC;
+  --tv-avatar-text: #4D4D4A;
   font-size: 14px;
   line-height: 1.45;
   color: var(--dn-ink);
@@ -475,12 +490,590 @@
 #artisan-dashboard-v5.dn-app .v22-card-head { border-bottom-color: var(--dn-line-2); }
 #artisan-dashboard-v5.dn-app .v22-card-title { font-size: 15px; font-weight: 700; text-transform: none; letter-spacing: -.005em; color: var(--dn-ink); }
 #artisan-dashboard-v5.dn-app .v22-btn { border-radius: 999px; font-weight: 600; }
+/* Mesures et couleurs des boutons de la maquette (.btn-sm), hors du formulaire de devis artisan que dashboard-v5.css
+   dessine lui-même ; :where() garde à ces règles la précision des variantes qui suivent. */
+#artisan-dashboard-v5.dn-app .v22-btn:where(:not(.devis-create *)) { min-height: 38px; padding: 0 16px; gap: 8px; justify-content: center; border-color: #E4E4DF; background: var(--dn-card); color: var(--dn-ink); font-size: 13px; }
+#artisan-dashboard-v5.dn-app .v22-btn:where(:not(.devis-create *)):hover { border-color: #C9C9C2; }
+#artisan-dashboard-v5.dn-app .v22-btn-sm:where(:not(.devis-create *)) { min-height: 32px; padding: 0 12px; font-size: 12px; }
 #artisan-dashboard-v5.dn-app .v22-btn-primary { background: var(--dn-yellow); border-color: var(--dn-yellow); color: var(--dn-ink); font-weight: 700; }
 #artisan-dashboard-v5.dn-app .v22-btn-primary:hover { background: var(--dn-yellow-2); border-color: var(--dn-yellow-2); }
+#artisan-dashboard-v5.dn-app .v22-btn-green { background: var(--dn-green); border-color: var(--dn-green); color: #fff; }
+#artisan-dashboard-v5.dn-app .v22-btn-green:hover { background: #146331; border-color: #146331; }
+#artisan-dashboard-v5.dn-app .v22-btn-danger { background: var(--dn-card); border-color: #F3C5C7; color: #C93C41; }
+#artisan-dashboard-v5.dn-app .v22-btn-danger:hover { background: #FDEEEE; border-color: var(--dn-red); }
+#artisan-dashboard-v5.dn-app .v22-btn-ghost { background: none; border-color: transparent; color: var(--dn-ink-2); }
+#artisan-dashboard-v5.dn-app .v22-btn-ghost:hover { background: #F2F2EF; border-color: transparent; color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app .v22-btn-action { min-height: 44px; padding: 0 18px; border-radius: 999px; background: var(--dn-yellow); border-color: var(--dn-yellow); color: var(--dn-ink); font-size: 14px; font-weight: 700; }
+#artisan-dashboard-v5.dn-app .v22-btn-action:hover { background: var(--dn-yellow-2); border-color: var(--dn-yellow-2); }
 #artisan-dashboard-v5.dn-app .v22-form-input { border-radius: 12px; border-color: #E4E4DF; }
 #artisan-dashboard-v5.dn-app .v22-form-input:focus { border-color: var(--dn-ink); box-shadow: 0 0 0 3px var(--dn-yellow-soft); }
-#artisan-dashboard-v5.dn-app .v22-modal { border-radius: 22px; }
+#artisan-dashboard-v5.dn-app .v22-modal { border-radius: 22px; padding: 24px; box-shadow: 0 30px 80px -24px rgba(0, 0, 0, .45); }
 #artisan-dashboard-v5.dn-app .v22-msg-bubble.own { background: var(--dn-yellow); color: var(--dn-ink); }
+/* En-tête de page (Bourse aux marchés, Aide, Marketplace…) : celui des autres écrans (.v5-pg-t). */
+#artisan-dashboard-v5.dn-app .v22-page-header { margin-bottom: 20px; }
+#artisan-dashboard-v5.dn-app .v22-page-header .v22-page-title { font-size: 30px; font-weight: 800; letter-spacing: -.025em; line-height: 1.1; color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app .v22-page-header .v22-page-sub { margin-top: 6px; font-size: 13.5px; color: var(--dn-ink-3); }
+/* Indicateurs : ceux de .v5-kpi ; la tuile jaune du Rétro redevient blanche, comme .v5-kpi.hl. */
+#artisan-dashboard-v5.dn-app .v22-stats { gap: 20px; margin-bottom: 20px; }
+#artisan-dashboard-v5.dn-app .v22-stat { display: flex; flex-direction: column; min-height: 136px; padding: 22px; border: 0; border-radius: var(--dn-r); background: var(--dn-card); box-shadow: 0 1px 2px rgba(13, 13, 13, .03); }
+#artisan-dashboard-v5.dn-app .v22-stat:hover { box-shadow: 0 1px 2px rgba(13, 13, 13, .03), 0 10px 30px -22px rgba(13, 13, 13, .25); }
+#artisan-dashboard-v5.dn-app .v22-stat .v22-stat-label { order: -1; margin-bottom: 0; font-size: 15px; font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--dn-ink-2); }
+#artisan-dashboard-v5.dn-app .v22-stat .v22-stat-val { margin: auto 0 0; padding-top: 18px; font-size: 32px; font-weight: 800; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app .v22-stat .v22-stat-delta { margin-top: 8px; font-size: 12.5px; color: var(--dn-ink-3); }
+/* Onglets : pastilles, l'onglet ouvert en noir (comme .v5-tab-b). */
+#artisan-dashboard-v5.dn-app .v22-tabs { display: flex; flex-wrap: wrap; gap: 8px; border-bottom: 0; margin-bottom: 18px; }
+#artisan-dashboard-v5.dn-app .v22-tab { min-height: 38px; padding: 0 16px; margin-bottom: 0; border: 1px solid #E4E4DF; border-radius: 999px; background: var(--dn-card); color: var(--dn-ink-2); font-size: 13px; font-weight: 600; }
+#artisan-dashboard-v5.dn-app .v22-tab:hover { border-color: #C9C9C2; color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app .v22-tab.active { background: var(--dn-ink); border-color: var(--dn-ink); color: #fff; font-weight: 700; }
+/* Étiquettes et alertes : celles de .v5-badge et de .v5-al. */
+#artisan-dashboard-v5.dn-app .v22-tag { display: inline-flex; align-items: center; min-height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+#artisan-dashboard-v5.dn-app .v22-tag-green { background: #E2F4E8; color: #17703A; }
+#artisan-dashboard-v5.dn-app .v22-tag-red { background: #FDE4E4; color: #C0262D; }
+#artisan-dashboard-v5.dn-app .v22-tag-amber, #artisan-dashboard-v5.dn-app .v22-tag-orange { background: #FFEBD6; color: #B45309; }
+#artisan-dashboard-v5.dn-app .v22-tag-yellow { background: #FFF3BF; color: #7A5900; }
+#artisan-dashboard-v5.dn-app .v22-tag-gray { background: #F0F0EC; color: #5E5E59; }
+#artisan-dashboard-v5.dn-app .v22-tag-blue { background: #E3EDFF; color: #1D4ED8; }
+#artisan-dashboard-v5.dn-app .v22-alert { padding: 10px 14px; border-radius: 14px; font-size: 13px; font-weight: 600; }
+#artisan-dashboard-v5.dn-app .v22-alert-red { background: #FDE4E4; color: #C0262D; }
+#artisan-dashboard-v5.dn-app .v22-alert-amber, #artisan-dashboard-v5.dn-app .v22-alert-orange { background: #FFEBD6; color: #8A4B06; }
+#artisan-dashboard-v5.dn-app .v22-alert-green { background: #E2F4E8; color: #17703A; }
+#artisan-dashboard-v5.dn-app .v22-alert-blue { background: #E3EDFF; color: #1D4ED8; }
+/* Barres de progression : jaune sur la piste de la maquette. */
+#artisan-dashboard-v5.dn-app .v22-prog-bar { border-radius: 99px; background: var(--dn-track); }
+#artisan-dashboard-v5.dn-app .v22-prog-fill { border-radius: 99px; background: var(--dn-yellow); }
+
+/* ═══ Traces du design Rétro (17/12/2026) ═══════════════════════════════════════════════════════════════════════
+   Ce que le nouveau design laissait encore aux couleurs, tailles et formes du Rétro : règles génériques du Rétro plus
+   précises que celles de ce fichier (racine, tableaux), feuilles globales (globals.css : Comptabilité cpta-*, messagerie
+   v7-msg-*), styles des écrans eux-mêmes (Horaires, Modules) et styles en ligne repérés par une classe sans effet en
+   Rétro. Tout est sous la racine dn-app : le Rétro ne change pas. Valeurs des primitives de la maquette (.card, .kpi,
+   .chip, .tog3, .tag, .btn, .mem-tip). */
+
+/* Texte de base de la maquette (14 px, encre) : la racine du Rétro (#artisan-dashboard-v5 : 13 px, #1a1a1a) passait
+   devant .v5-app.dn-app. */
+#artisan-dashboard-v5.dn-app { font-size: 14px; color: var(--dn-ink); }
+
+/* Tableaux : les règles génériques du Rétro (#artisan-dashboard-v5 table, th, td) passaient devant celles de .v5-dt.
+   En-têtes sans bandeau gris ni trait épais, cellules à l'encre ; les listes (.v5-dt) prennent les mesures de la
+   maquette. */
+#artisan-dashboard-v5.dn-app th { background: transparent; border-bottom: 1px solid var(--dn-line); font-size: 11px; letter-spacing: .08em; color: var(--dn-ink-3); }
+#artisan-dashboard-v5.dn-app td { border-bottom-color: var(--dn-line-2); color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app tbody tr:hover td { background: #FAFAF7; }
+#artisan-dashboard-v5.dn-app table.v5-dt { font-size: 13.5px; }
+#artisan-dashboard-v5.dn-app .v5-dt th { padding: 0 12px 12px; white-space: nowrap; }
+#artisan-dashboard-v5.dn-app .v5-dt td { padding: 14px 12px; }
+#artisan-dashboard-v5.dn-app .v5-dt tbody tr:last-child td { border-bottom: 0; }
+
+/* Cases à cocher et boutons radio du navigateur : à l'encre (bleu du navigateur sinon), comme la maquette. */
+.v5-app.dn-app input[type="checkbox"], .v5-app.dn-app input[type="radio"] { accent-color: var(--dn-ink); }
+
+/* Rangées de choix en style en ligne (filtres des listes de devis et de factures, partagés par l'artisan et la société ;
+   onglets de la Bourse aux marchés) : puces de la maquette (.chip), la puce choisie (aria-pressed) en noir. */
+.v5-app.dn-app .puces-choix { gap: 8px !important; flex-wrap: wrap; border-bottom: 0 !important; }
+.v5-app.dn-app .puces-choix > button { min-height: 38px; padding: 0 14px !important; margin: 0 !important; border: 1px solid var(--dn-line) !important; border-radius: 999px !important; background: var(--dn-card) !important; color: var(--dn-ink-2) !important; font-size: 13px !important; font-weight: 700 !important; }
+.v5-app.dn-app .puces-choix > button:hover { border-color: #C9C9C2 !important; color: var(--dn-ink) !important; }
+.v5-app.dn-app .puces-choix > button[aria-pressed="true"] { background: var(--dn-ink) !important; border-color: var(--dn-ink) !important; color: #fff !important; }
+
+/* Conseils (« Conseil » des horaires BTP, lien de réservation de Mon profil) : l'encadré jaune « Dica » de la maquette
+   (.mem-tip), à la place du bleu ou du gris du Rétro. */
+.v5-app.dn-app .astuce, .v5-app.dn-app .h2-tip { padding: 14px 18px !important; border: 1px solid #F5E6A8 !important; border-radius: 16px !important; background: #FFFBE6 !important; color: var(--dn-ink-2) !important; font-size: 13px !important; line-height: 1.5; }
+.v5-app.dn-app .astuce strong, .v5-app.dn-app .h2-tip strong { color: var(--dn-ink); font-weight: 700; }
+
+/* Emoji des titres (⏱️ Horaires, 📸 Photos…) : la maquette n'en met dans aucun titre ; le Rétro les garde,
+   à la même place (.emoji-titre, dashboard-v5-overrides.css). */
+.v5-app.dn-app .emoji-retro { display: none; }
+
+/* Flèches ◀ ▶ des agendas (emoji : carrés bleus sous Windows) : chevrons de la maquette dans un bouton rond. Le texte
+   reste dans le bouton pour le nom accessible, masqué à l'œil ; sans l'écart de .v5-btn, qui décentrait le chevron. */
+.v5-app.dn-app .ag-fleche { width: 32px; min-width: 32px; padding: 0; gap: 0; font-size: 0; }
+.v5-app.dn-app .ag-fleche::before { content: ''; width: 16px; height: 16px; background: currentColor; -webkit-mask: var(--ag-chevron) center / contain no-repeat; mask: var(--ag-chevron) center / contain no-repeat; }
+.v5-app.dn-app .ag-fleche.prec { --ag-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m15 18-6-6 6-6'/%3E%3C/svg%3E"); }
+.v5-app.dn-app .ag-fleche.suiv { --ag-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E"); }
+
+/* Indicateurs de Météo chantiers : bordure de couleur et chiffre coloré posés en ligne ; cartes blanches et chiffres à
+   l'encre de la maquette. */
+.v5-app.dn-app .v5-kpi.meteo-kpi { border-left: 0 !important; }
+.v5-app.dn-app .meteo-kpi .v5-kpi-v { color: var(--dn-ink) !important; }
+
+/* Conformité : étiquettes « Obligatoire » et « Recommandé » en pastilles (.pill de la maquette). */
+.v5-app.dn-app .wallet-etiquette { padding: 2px 8px !important; border-radius: 999px !important; font-size: 11px !important; letter-spacing: 0 !important; }
+.v5-app.dn-app .wallet-etiquette.oblig { background: #FDE4E4 !important; color: #C0262D !important; }
+.v5-app.dn-app .wallet-etiquette.reco { background: #FFF3BF !important; color: #7A5900 !important; }
+
+/* Notes de frais (Contas) : son en-tête en style en ligne prend celui des autres écrans (.v5-pg-t). */
+.v5-app.dn-app .contas-titre h1 { font-size: 30px !important; font-weight: 800 !important; letter-spacing: -.025em; line-height: 1.1; color: var(--dn-ink); }
+.v5-app.dn-app .contas-titre p { margin-top: 6px !important; font-size: 13.5px !important; color: var(--dn-ink-3) !important; }
+
+/* Comptabilité (cpta-* de globals.css) : écran Contabilidade de la maquette. Année en liste déroulante arrondie, Mois /
+   Trimestre / Année et onglets en segments (.tog3), mois et trimestres en puces (.cb-bar), indicateurs en cartes (.kpi :
+   montants à l'encre, résultat négatif en rouge), bannière, graphique et chiffres du bas en cartes, barres jaunes. */
+.v5-app.dn-app .cpta-period-bar { gap: 12px; }
+.v5-app.dn-app .cpta-yr { height: 40px; padding: 0 12px; border-color: var(--dn-line); border-radius: 12px; color: var(--dn-ink); }
+.v5-app.dn-app .cpta-yr select { font-size: 14px; color: var(--dn-ink); }
+.v5-app.dn-app .cpta-vues, .v5-app.dn-app .cpta-tabs { display: inline-flex; max-width: 100%; overflow-x: auto; gap: 2px !important; padding: 4px; border: 0; border-radius: 999px; background: #EFEFEB; }
+.v5-app.dn-app .cpta-tabs { margin-bottom: 18px; }
+.v5-app.dn-app .cpta-view-btn, .v5-app.dn-app .cpta-tab { height: 36px; padding: 0 14px; margin: 0; border: 0; border-radius: 999px; background: none; color: var(--dn-ink-2); font-size: 13px; font-weight: 700; white-space: nowrap; }
+.v5-app.dn-app .cpta-view-btn:hover, .v5-app.dn-app .cpta-tab:hover:not(.active) { color: var(--dn-ink); }
+.v5-app.dn-app .cpta-view-btn.active, .v5-app.dn-app .cpta-tab.active { background: var(--dn-card); color: var(--dn-ink); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.v5-app.dn-app .cpta-month-bar { gap: 4px; margin-bottom: 18px; }
+.v5-app.dn-app .cpta-month { padding: 7px 11px; border: 1px solid var(--dn-line); border-radius: 9px; background: var(--dn-card); color: var(--dn-ink-2); font-size: 13px; font-weight: 700; }
+.v5-app.dn-app .cpta-month:hover:not(.active) { background: var(--dn-card); border-color: #C9C9C2; color: var(--dn-ink); }
+.v5-app.dn-app .cpta-month.active { background: var(--dn-ink); border-color: var(--dn-ink); color: #fff; }
+.v5-app.dn-app .cpta-kpi-g { gap: 20px; margin-bottom: 20px; }
+.v5-app.dn-app .cpta-kpi { display: flex; flex-direction: column; min-height: 136px; padding: 22px; border: 0; border-radius: var(--dn-r); background: var(--dn-card); box-shadow: 0 1px 2px rgba(13, 13, 13, .03); }
+.v5-app.dn-app .cpta-kpi:hover { box-shadow: 0 1px 2px rgba(13, 13, 13, .03), 0 10px 30px -22px rgba(13, 13, 13, .25); }
+.v5-app.dn-app .cpta-kpi-lbl { margin-bottom: 0; font-size: 15px; font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--dn-ink-2); }
+.v5-app.dn-app .cpta-kpi-val { margin: auto 0 0; padding-top: 18px; font-size: 32px; font-weight: 800; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; color: var(--dn-ink); }
+.v5-app.dn-app .cpta-kpi-val.neg { color: #C0262D; }
+.v5-app.dn-app .cpta-kpi-sub { margin-top: 8px; font-size: 12.5px; color: var(--dn-ink-3); }
+.v5-app.dn-app .cpta-tva-banner, .v5-app.dn-app .cpta-chart-card { padding: 22px; border: 0; border-radius: var(--dn-r); margin-bottom: 20px; box-shadow: 0 1px 2px rgba(13, 13, 13, .03); }
+.v5-app.dn-app .cpta-tva-title { font-size: 15px; font-weight: 700; color: var(--dn-ink); }
+.v5-app.dn-app .cpta-tva-badge { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 999px; background: var(--dn-yellow-soft); color: #7A5900; font-size: 12px; font-weight: 700; letter-spacing: 0; }
+.v5-app.dn-app .cpta-tva-desc { font-size: 13px; color: var(--dn-ink-2); }
+.v5-app.dn-app .cpta-tva-prog-bg { border-radius: 99px; background: var(--dn-track); }
+.v5-app.dn-app .cpta-tva-prog-fill { border-radius: 99px; background: var(--dn-yellow); }
+.v5-app.dn-app .cpta-tva-prog-label { font-size: 12.5px; font-weight: 700; color: var(--dn-ink); }
+.v5-app.dn-app .cpta-tva-link { font-size: 13px; font-weight: 700; color: var(--dn-ink); text-decoration: underline; text-decoration-color: var(--dn-yellow); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.v5-app.dn-app .cpta-chart-title { margin-bottom: 16px; font-size: 16px; font-weight: 700; text-transform: none; letter-spacing: 0; color: var(--dn-ink); }
+.v5-app.dn-app .cpta-bar { border-radius: 6px 6px 0 0; }
+.v5-app.dn-app .cpta-bar.filled { background: var(--dn-yellow); }
+.v5-app.dn-app .cpta-bar.empty { background: var(--dn-track); }
+.v5-app.dn-app .cpta-bar-lbl { font-size: 11.5px; border-radius: 6px; }
+.v5-app.dn-app .cpta-bar-lbl:not(.active) { color: var(--dn-ink-3); }
+.v5-app.dn-app .cpta-bar-lbl:hover:not(.active) { background: #F2F2EF; color: var(--dn-ink); }
+.v5-app.dn-app .cpta-bar-lbl.active { background: none; color: var(--dn-ink); font-weight: 800; }
+.v5-app.dn-app .cpta-bottom-g { gap: 20px; margin-bottom: 20px; }
+.v5-app.dn-app .cpta-stat-card { padding: 18px 20px; border: 0; border-radius: var(--dn-r); box-shadow: 0 1px 2px rgba(13, 13, 13, .03); }
+.v5-app.dn-app .cpta-stat-title { font-size: 13px; font-weight: 700; text-transform: none; letter-spacing: 0; color: var(--dn-ink-2); }
+.v5-app.dn-app .cpta-stat-val { color: var(--dn-ink); }
+.v5-app.dn-app .cpta-stat-sub { font-size: 12.5px; color: var(--dn-ink-3); }
+
+/* Messagerie (v7-msg-* de globals.css) : écran Mensagens de la maquette. Une carte, recherche en pastille, filtres en
+   segments, conversation choisie en jaune pâle, fil sur fond clair, bulles et saisie arrondies. */
+.v5-app.dn-app .v7-msg-layout { grid-template-columns: 290px minmax(0, 1fr); border: 0; border-radius: var(--dn-r); box-shadow: 0 1px 2px rgba(13, 13, 13, .03); }
+.v5-app.dn-app .v7-msg-left { border-right-color: var(--dn-line); }
+.v5-app.dn-app .v7-msg-search { padding: 16px 16px 10px; }
+.v5-app.dn-app .v7-msg-search input { height: 42px; padding: 0 16px; border-color: var(--dn-line); border-radius: 999px; background: #FAFAF8; font-size: 13.5px; color: var(--dn-ink); }
+.v5-app.dn-app .v7-msg-search input:focus { background: var(--dn-card); }
+.v5-app.dn-app .v7-msg-tabs { gap: 2px; margin: 0 16px 10px; padding: 3px; border-bottom: 0; border-radius: 999px; background: #F2F2EF; }
+.v5-app.dn-app .v7-msg-tab { padding: 6px 8px; border: 0; border-radius: 999px; font-size: 12px; font-weight: 700; color: var(--dn-ink-3); }
+.v5-app.dn-app .v7-msg-tab:hover:not(.active) { color: var(--dn-ink); }
+.v5-app.dn-app .v7-msg-tab.active { background: var(--dn-card); color: var(--dn-ink); box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+.v5-app.dn-app .v7-msg-list { padding: 0 8px 8px; }
+.v5-app.dn-app .v7-msg-item { gap: 10px; padding: 10px; border-bottom: 0; border-radius: 14px; }
+.v5-app.dn-app .v7-msg-item:hover { background: #F6F6F3; }
+.v5-app.dn-app .v7-msg-item.active { background: var(--dn-yellow-soft); }
+.v5-app.dn-app .v7-msg-name { font-size: 13.5px; font-weight: 700; color: var(--dn-ink); }
+.v5-app.dn-app .v7-msg-time { font-size: 11px; font-weight: 600; color: var(--dn-ink-3); }
+.v5-app.dn-app .v7-msg-preview { font-size: 12px; color: var(--dn-ink-3); }
+.v5-app.dn-app .v7-msg-dot { width: 8px; height: 8px; background: var(--dn-yellow-2); }
+.v5-app.dn-app .v7-msg-header { padding: 14px 18px; border-bottom-color: var(--dn-line); font-size: 14px; font-weight: 700; }
+.v5-app.dn-app .v7-msg-messages { gap: 10px; padding: 18px; background: #FBFBF9; }
+.v5-app.dn-app .v7-msg-bubble { padding: 10px 14px; border-radius: 16px; font-size: 13.5px; }
+.v5-app.dn-app .v7-msg-bubble.sent { background: var(--dn-yellow); color: var(--dn-ink); border-bottom-right-radius: 16px; }
+.v5-app.dn-app .v7-msg-bubble.received { background: var(--dn-card); color: var(--dn-ink); border-bottom-left-radius: 16px; box-shadow: 0 1px 2px rgba(0, 0, 0, .05); }
+.v5-app.dn-app .v7-msg-input-bar { gap: 10px; padding: 14px; border-top-color: var(--dn-line); }
+.v5-app.dn-app .v7-msg-input { height: 46px; padding: 0 18px; border-color: var(--dn-line); font-size: 13.5px; }
+.v5-app.dn-app .v7-msg-send { width: 46px; height: 46px; background: var(--dn-yellow); color: var(--dn-ink); }
+.v5-app.dn-app .v7-msg-send:hover { background: var(--dn-yellow-2); }
+/* États vides (aucune conversation, aucune conversation ouverte) : l'icône dans un rond jaune pâle, le texte à l'encre. */
+.v5-app.dn-app .v7-msg-vide { color: var(--dn-ink-3) !important; }
+.v5-app.dn-app .v7-msg-vide > span:first-child { width: 60px; height: 60px; display: grid; place-items: center; border-radius: 50%; background: var(--dn-yellow-soft); font-size: 26px !important; opacity: 1 !important; }
+.v5-app.dn-app .v7-msg-vide > span:nth-child(2) { font-size: 14.5px !important; font-weight: 700 !important; color: var(--dn-ink) !important; }
+.v5-app.dn-app .v7-msg-vide > span:nth-child(3) { font-size: 12.5px !important; color: var(--dn-ink-3) !important; }
+
+/* Horaires (artisan : h2-*, société : h-* ; styles des écrans) : écran Horários de la maquette. Carte blanche, nombre de
+   jours actifs en étiquette verte, motifs en pastilles (.hr-pill), champs et boutons arrondis, interrupteurs rouge
+   éteint et vert allumé ; la carte « Acceptation » redevient blanche (elle garde son repère à gauche). */
+.v5-app.dn-app .h2-card { border: 0; border-radius: var(--dn-r); padding: 22px; box-shadow: 0 1px 2px rgba(13, 13, 13, .03); }
+.v5-app.dn-app .h2-card:hover { box-shadow: 0 1px 2px rgba(13, 13, 13, .03), 0 10px 30px -22px rgba(13, 13, 13, .25); }
+.v5-app.dn-app .h2-sec { border-bottom-color: var(--dn-line-2); }
+.v5-app.dn-app .h2-badge, .v5-app.dn-app .h-badge { min-height: 26px; padding: 0 10px; border: 0; border-radius: 999px; background: var(--dn-green-soft); color: var(--dn-green); font-size: 12px; font-weight: 700; }
+.v5-app.dn-app .h2-badge-dot { background: var(--dn-green); }
+.v5-app.dn-app .h2-day { border-color: var(--dn-line); border-radius: 14px; }
+.v5-app.dn-app .h2-slot-icon { border-color: var(--dn-line); border-radius: 10px; }
+.v5-app.dn-app .h2-slot-rdv.active .h2-slot-icon { background: var(--dn-yellow-soft); border-color: var(--dn-yellow); }
+.v5-app.dn-app .h2-slot-visite.active .h2-slot-icon { background: var(--dn-green-soft); border-color: #B5DEC2; }
+.v5-app.dn-app .h2-motif-chip { padding: 4px 10px; border-color: transparent; border-radius: 999px; background: #F1F1EE; color: var(--dn-ink-2); font-size: 12px; font-weight: 700; }
+.v5-app.dn-app .h2-slot-rdv.active .h2-motif-chip { background: #FFF4C2; border-color: transparent; color: #5C4500; }
+.v5-app.dn-app .h2-slot-visite.active .h2-motif-chip { background: var(--dn-green-soft); border-color: transparent; color: var(--dn-green); }
+.v5-app.dn-app .h2-motif-chip.empty { color: var(--dn-ink-3); }
+.v5-app.dn-app .h2-time, .v5-app.dn-app .h-times input[type=time] { height: 34px; border-color: #E4E4DF; border-radius: 10px; }
+.v5-app.dn-app .h2-tgl { width: 46px; height: 26px; }
+.v5-app.dn-app .h2-tgl .sl { background: #DC2626; border-radius: 99px; }
+.v5-app.dn-app .h2-tgl .sl::before { width: 20px; height: 20px; left: 3px; bottom: 3px; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
+.v5-app.dn-app .h2-tgl input:checked + .sl { background: #16A34A; }
+.v5-app.dn-app .h2-tgl input:checked + .sl::before { transform: translateX(20px); }
+.v5-app.dn-app .h2-btn { min-height: 38px; padding: 0 16px; border-color: #E4E4DF; border-radius: 999px; color: var(--dn-ink); font-size: 13px; font-weight: 600; }
+.v5-app.dn-app .h2-btn:hover { border-color: #C9C9C2; background: var(--dn-card); }
+.v5-app.dn-app .h2-btn-save { padding: 0 18px; background: var(--dn-yellow); border-color: var(--dn-yellow); font-weight: 700; box-shadow: none; }
+.v5-app.dn-app .h2-btn-save:hover { background: var(--dn-yellow-2); border-color: var(--dn-yellow-2); box-shadow: none; }
+.v5-app.dn-app .h2-btn-save:disabled { background: var(--dn-yellow-soft); border-color: var(--dn-yellow-soft); color: var(--dn-ink-3); }
+.v5-app.dn-app .h2-btn-save.is-done { background: var(--dn-green); border-color: var(--dn-green); color: #fff; }
+.v5-app.dn-app .h-card.h-acc-auto { background: var(--dn-card); }
+.v5-app.dn-app .h-card-h { border-bottom-color: var(--dn-line-2); background: var(--dn-card); }
+.v5-app.dn-app .h-row { border-bottom-color: var(--dn-line-2); }
+.v5-app.dn-app .h-row:hover:not(.is-off) { background: #FAFAF7; }
+.v5-app.dn-app .h-pill { padding: 4px 10px; background: #F1F1EE; color: var(--dn-ink-2); font-size: 12px; font-weight: 700; }
+.v5-app.dn-app .h-pill.is-set { background: #FFF4C2; color: #5C4500; }
+.v5-app.dn-app .h-svc-lbl { font-size: 12px; text-transform: none; letter-spacing: 0; color: var(--dn-ink); }
+.v5-app.dn-app .h-saving { background: var(--dn-yellow-soft); color: #7A5900; }
+.v5-app.dn-app .h-saving::before { content: none; }
+
+/* Modules (artisan : ma-*, société : mc-* ; styles des écrans) : rubriques en cartes, titres en clair (« Gestão (5/5
+   ativos) » de la maquette) au lieu des capitales grises du Rétro. */
+.v5-app.dn-app .ma-rub, .v5-app.dn-app .mc-cat { border: 0; border-radius: 16px; box-shadow: 0 1px 2px rgba(13, 13, 13, .03); }
+.v5-app.dn-app .ma-rub-hdr, .v5-app.dn-app .mc-cat-hdr { padding: 12px 16px; background: var(--dn-card); border-bottom-color: var(--dn-line-2); }
+.v5-app.dn-app .ma-rub-nom, .v5-app.dn-app .mc-cat-name { font-size: 15px; font-weight: 700; text-transform: none; letter-spacing: -.005em; color: var(--dn-ink); }
+.v5-app.dn-app .ma-rub-compte, .v5-app.dn-app .mc-cat-count { font-size: 12.5px; color: var(--dn-ink-3); }
+
+/* Assistant comptable (Léa, onglet Assistant IA de la Comptabilité) : l'en-tête bleu nuit à halo ambre du Rétro devient
+   la carte noire de Léa de la maquette (écran Contabilidade IA), sans halo. */
+.v5-app.dn-app .lea-entete { background: var(--dn-ink) !important; }
+.v5-app.dn-app .lea-entete .lea-halo { display: none; }
+/* Ses questions toutes prêtes : celles des agents de la maquette (.agt-q), blanches, au lieu des pastilles jaunes. */
+#artisan-dashboard-v5.dn-app .lea-question { justify-content: flex-start; min-height: 0; padding: 11px 14px !important; border: 1px solid var(--dn-line-2) !important; border-radius: 12px !important; background: var(--dn-card) !important; color: var(--dn-ink) !important; font-size: 13.5px !important; font-weight: 600 !important; text-align: left; }
+#artisan-dashboard-v5.dn-app .lea-question:hover { border-color: var(--dn-yellow) !important; background: #FFFBE6 !important; }
+
+/* Étiquettes « badge » de la Comptabilité (journal, dépenses, échéances) et de la Messagerie (type de contact) : aucune
+   règle dans le tableau de bord, texte nu dans les deux designs ; pastilles de la maquette (.st), comme .v5-badge. */
+#artisan-dashboard-v5.dn-app .badge { display: inline-flex; align-items: center; min-height: 24px; padding: 0 10px; border-radius: 999px; background: #F0F0EC; color: #5E5E59; font-size: 12px; font-weight: 700; white-space: nowrap; }
+#artisan-dashboard-v5.dn-app .badge-green { background: #E2F4E8; color: #17703A; }
+#artisan-dashboard-v5.dn-app .badge-blue { background: #E3EDFF; color: #1D4ED8; }
+#artisan-dashboard-v5.dn-app .badge-orange { background: #FFEBD6; color: #B45309; }
+#artisan-dashboard-v5.dn-app .badge-red { background: #FDE4E4; color: #C0262D; }
+#artisan-dashboard-v5.dn-app .badge-yellow { background: #FFF3BF; color: #7A5900; }
+/* Violet : celui de la maquette (.st.vio) au lieu du violet Material du Rétro. */
+#artisan-dashboard-v5.dn-app .badge-purple, .v5-app.dn-app .v5-badge-purple, #artisan-dashboard-v5.dn-app .v22-tag-purple { background: #EDE7FF; color: #6D28D9; }
+
+/* Interrupteurs de la page Modules (artisan : ma-tgl, société : mc-tgl ; styles des écrans) : ceux de .v5-tgl (rouge
+   éteint, vert allumé, 46 × 26) au lieu du gris 36 × 20 du Rétro. Flèches et position de l'ordre du menu arrondies. */
+.v5-app.dn-app .ma-tgl, .v5-app.dn-app .mc-tgl { width: 46px; height: 26px; }
+.v5-app.dn-app .ma-tgl .ma-sl, .v5-app.dn-app .mc-tgl .sl { background: #DC2626; border-radius: 99px; }
+.v5-app.dn-app .ma-tgl .ma-sl::before, .v5-app.dn-app .mc-tgl .sl::before { width: 20px; height: 20px; left: 3px; bottom: 3px; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
+.v5-app.dn-app .ma-tgl input:checked + .ma-sl, .v5-app.dn-app .mc-tgl input:checked + .sl { background: #16A34A; }
+.v5-app.dn-app .ma-tgl input:checked + .ma-sl::before, .v5-app.dn-app .mc-tgl input:checked + .sl::before { left: 23px; }
+.v5-app.dn-app .mc-arrow, .v5-app.dn-app .mc-pos { border-color: var(--dn-line); border-radius: 8px; font-size: 11px; color: var(--dn-ink-3); }
+.v5-app.dn-app .mc-arrow { padding: 3px 7px; }
+.v5-app.dn-app .mc-arrow:hover:not(:disabled) { border-color: var(--dn-ink); background: var(--dn-card); color: var(--dn-ink); }
+
+/* Mon profil : onglets des zones (sélecteur segmenté .tog3 de la maquette), boutons « Enregistrer » et secondaires en
+   pastilles, mot de passe à la taille des autres champs, choix cochés en jaune pâle. */
+.v5-app.dn-app .set-tabs { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 4px; border: 0; border-radius: 999px; background: #EFEFEB; }
+.v5-app.dn-app .set-tab-b { min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; font-size: 13px; font-weight: 700; color: var(--dn-ink-2); }
+.v5-app.dn-app .set-tab-b:hover { color: var(--dn-ink); }
+.v5-app.dn-app .set-tab-b.active { background: var(--dn-card); color: var(--dn-ink); font-weight: 700; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.v5-app.dn-app .set-btn-primary, .v5-app.dn-app .set-btn-secondary { min-height: 38px; padding: 0 16px; gap: 8px; border-radius: 999px; font-size: 13px; }
+.v5-app.dn-app .set-btn-primary { border-color: var(--dn-yellow); background: var(--dn-yellow); color: var(--dn-ink); }
+.v5-app.dn-app .set-btn-primary:hover { background: var(--dn-yellow-2); }
+.v5-app.dn-app .set-btn-secondary { border-color: #E4E4DF; background: var(--dn-card); color: var(--dn-ink); font-weight: 600; }
+.v5-app.dn-app .set-btn-secondary:hover { border-color: #C9C9C2; background: var(--dn-card); }
+.v5-app.dn-app .set-pw-fi { min-height: 44px; padding: 10px 14px; border-color: #E4E4DF; border-radius: 12px; font-size: 14px; color: var(--dn-ink); }
+.v5-app.dn-app .set-pay-item, .v5-app.dn-app .set-zone-cb { border-color: var(--dn-line); border-radius: 12px; font-size: 13px; }
+.v5-app.dn-app .set-pay-item:has(input:checked), .v5-app.dn-app .set-zone-cb:has(input:checked) { background: var(--dn-yellow-soft); border-color: #F5E6A8; }
+.v5-app.dn-app .set-pay-label { font-size: 13px; color: var(--dn-ink); }
+.v5-app.dn-app .set-pay-item input[type=checkbox], .v5-app.dn-app .set-pay-sub input, .v5-app.dn-app .set-zone-cb input[type=checkbox] { accent-color: var(--dn-ink); }
+.v5-app.dn-app .set-selected-box { border-color: var(--dn-line); border-radius: 12px; }
+.v5-app.dn-app .set-zone-tag { border-color: var(--dn-line); border-radius: 999px; font-size: 12px; color: var(--dn-ink); }
+.v5-app.dn-app .set-interv-summary { padding: 14px 18px; border-color: #F5E6A8; border-radius: 16px; background: #FFFBE6; }
+.v5-app.dn-app .set-interv-summary-title { font-size: 13px; text-transform: none; letter-spacing: 0; color: var(--dn-ink); }
+.v5-app.dn-app .set-interv-summary-text { font-size: 13px; color: var(--dn-ink-2); }
+.v5-app.dn-app .set-pw-crit.ok { color: var(--dn-green); }
+.v5-app.dn-app .set-reponse-ta { border-color: #E4E4DF; border-radius: 12px; background: var(--dn-card); font-size: 13.5px; color: var(--dn-ink); }
+.v5-app.dn-app .set-toggle-title { font-size: 13.5px; color: var(--dn-ink); }
+.v5-app.dn-app .set-toggle-desc { font-size: 12.5px; color: var(--dn-ink-3); }
+
+/* Pipeline (kanban) : colonnes et cartes de la maquette (.kcol, .kcard). */
+.v5-app.dn-app .v5-kanban { gap: 14px; }
+.v5-app.dn-app .v5-kb-col { padding: 14px; border-radius: var(--dn-r); background: #EFEFEB; }
+.v5-app.dn-app .v5-kb-col-t { margin-bottom: 10px; padding: 2px 4px; font-size: 13px; font-weight: 800; text-transform: none; color: var(--dn-ink); }
+.v5-app.dn-app .v5-kb-tot { font-weight: 600; color: var(--dn-ink-3); }
+.v5-app.dn-app .v5-kb-card { margin-bottom: 8px; padding: 12px 14px; border: 0; border-radius: 14px; box-shadow: 0 1px 2px rgba(0, 0, 0, .06); }
+.v5-app.dn-app .v5-kb-nm { font-size: 13.5px; font-weight: 700; }
+.v5-app.dn-app .v5-kb-info { font-size: 12px; color: var(--dn-ink-3); }
+.v5-app.dn-app .v5-kb-amt { margin-top: 4px; font-size: 13px; font-weight: 800; color: var(--dn-ink); }
+
+/* Conformité : jauge de la maquette (.meter, piste et 8 px) et lignes de documents en cartes de liste. */
+.v5-app.dn-app .v5-w-bar-bg { height: 8px; border-radius: 99px; background: var(--dn-track); }
+.v5-app.dn-app .v5-w-bar-f { border-radius: 99px; }
+.v5-app.dn-app .v5-w-pct { font-size: 22px; font-weight: 800; color: var(--dn-ink); }
+.v5-app.dn-app .v5-w-doc { padding: 12px 16px; border-color: var(--dn-line); border-radius: 14px; }
+.v5-app.dn-app .v5-w-doc:hover { border-color: #C9C9C2; box-shadow: none; }
+.v5-app.dn-app .v5-w-doc-nm { font-size: 13.5px; font-weight: 700; }
+.v5-app.dn-app .v5-w-doc-exp { font-size: 12px; color: var(--dn-ink-3); }
+
+/* Fenêtres : voile, titre et bouton de fermeture de la maquette (.dlg-wrap, .dlg-h h2, .icon-btn.sm), pour les
+   fenêtres V5 comme pour les fenêtres V22 encore affichées (Bibliothèque, Références, messages d'une réservation,
+   invitation d'un compte). */
+#artisan-dashboard-v5.dn-app .v22-modal-overlay, .v5-app.dn-app .v5-modal-ov { background: rgba(13, 13, 13, .42); }
+#artisan-dashboard-v5.dn-app .v22-modal-title { font-size: 19px; font-weight: 800; letter-spacing: -.01em; }
+#artisan-dashboard-v5.dn-app .v22-modal-close, .v5-app.dn-app .v5-modal-x { display: inline-grid; place-items: center; flex: none; width: 38px; height: 38px; padding: 0; border: 1px solid var(--dn-line); border-radius: 50%; background: var(--dn-card); color: var(--dn-ink-2); font-size: 18px; line-height: 1; }
+#artisan-dashboard-v5.dn-app .v22-modal-close:hover, .v5-app.dn-app .v5-modal-x:hover { border-color: #D0D0C9; color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app .v22-form-label { font-size: 12.5px; font-weight: 700; color: var(--dn-ink); }
+
+/* Fil d'une conversation (V5 : .v5-msg-cb) : bulles de la maquette (.msg) au lieu d'une ligne de texte gris tronquée ;
+   le nom de l'expéditeur portait la classe du bouton d'envoi (.v5-msg-snd) et prenait son aplat noir. */
+.v5-app.dn-app .v5-msg-cb { flex-direction: row; align-items: flex-end; gap: 8px; padding: 0; }
+.v5-app.dn-app .v5-msg-cb.own { flex-direction: row-reverse; }
+.v5-app.dn-app .v5-msg-cb > div:last-child { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.v5-app.dn-app .v5-msg-cb.own > div:last-child { align-items: flex-end; }
+.v5-app.dn-app .v5-msg-av { background: #F0F0EC; color: var(--dn-ink-2); font-weight: 800; }
+.v5-app.dn-app .v5-msg-cb .v5-msg-snd { width: auto; height: auto; border-radius: 0; background: none; color: var(--dn-ink-3); font-size: 11.5px; font-weight: 700; cursor: default; }
+.v5-app.dn-app .v5-msg-cb .v5-msg-tx { max-width: 74%; margin: 0; padding: 10px 14px; border-radius: 16px; background: var(--dn-card); box-shadow: 0 1px 2px rgba(0, 0, 0, .05); font-size: 13.5px; line-height: 1.5; color: var(--dn-ink); white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; text-overflow: clip; }
+.v5-app.dn-app .v5-msg-cb.own .v5-msg-tx { background: var(--dn-yellow); }
+
+/* Alerte « warning » de Météo chantiers : aucune règle dans les deux designs ; celle de .v5-al.warn. */
+.v5-app.dn-app .v5-al.warning { background: #FFEBD6; color: #8A4B06; }
+
+/* Cartes et tuiles V22 à bordure gauche de couleur en ligne (React l'écrit border-left) : la carte et la tuile de la
+   maquette n'en ont pas ; le Rétro la garde (filet gris pour les cartes : dashboard-v5-overrides.css). */
+#artisan-dashboard-v5.dn-app .v22-card[style*="border-left"], #artisan-dashboard-v5.dn-app .v22-stat[style*="border-left"] { border-left: 0 !important; }
+
+/* Chiffres en « monospace » (numéros des documents, heures de l'agenda) : le Rétro les force en police système
+   (#artisan-dashboard-v5 .v22-mono, [style*=monospace] : 1,1,0 !important), devant .v5-app.dn-app * ; police de la
+   maquette en chiffres tabulaires. */
+#artisan-dashboard-v5.dn-app .v22-mono, #artisan-dashboard-v5.dn-app [style*="monospace"], #artisan-dashboard-v5.dn-app [style*="SFMono"], #artisan-dashboard-v5.dn-app [style*="ui-monospace"] { font-family: var(--dn-font) !important; font-variant-numeric: tabular-nums; }
+
+/* Formulaire de devis et de facture de l'artisan (.devis-create de dashboard-v5.css, souvent en !important, d'où
+   l'identifiant et les !important ici) : l'éditeur d'orçamento de la maquette (.oc-ed). Cartes blanches sans bandeau
+   gris, titres en petites capitales (.oc-h), champs de 46 px (.fld), lignes à filets fins (.oc-lt), sélecteur
+   Devis / Facture segmenté (.oc-seg), boutons en pilule, alertes aux couleurs des .st. */
+#artisan-dashboard-v5.dn-app .devis-create { padding: 0; background: none; }
+#artisan-dashboard-v5.dn-app .devis-create .devis-top-bar { margin-bottom: 20px; padding-bottom: 0; border-bottom: 0; }
+#artisan-dashboard-v5.dn-app .devis-create .devis-back { min-height: 38px; padding: 0 14px; border: 1px solid #E4E4DF; border-radius: 999px; background: var(--dn-card); color: var(--dn-ink); font-size: 13px; font-weight: 600; }
+#artisan-dashboard-v5.dn-app .devis-create .devis-back:hover { border-color: #C9C9C2; color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app .devis-create .devis-top-title { font-size: 24px; font-weight: 800; letter-spacing: -.02em; color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app .devis-create .devis-doc-tabs { gap: 2px; padding: 3px; border-radius: 10px; background: #ECECE8; }
+#artisan-dashboard-v5.dn-app .devis-create .devis-doc-tab { padding: 8px 16px; border-radius: 8px; font-size: 13.5px; font-weight: 700; color: var(--dn-ink-2); }
+#artisan-dashboard-v5.dn-app .devis-create .devis-doc-tab.active { background: var(--dn-card); color: var(--dn-ink); box-shadow: 0 1px 2px rgba(0, 0, 0, .08); }
+#artisan-dashboard-v5.dn-app .devis-create .devis-cta-btn { min-height: 38px; padding: 0 16px; border-radius: 999px; font-size: 13px; }
+#artisan-dashboard-v5.dn-app .devis-create .devis-cta-btn.green { background: var(--dn-green); }
+#artisan-dashboard-v5.dn-app .devis-create .devis-cta-btn.green:hover { background: #146331; }
+#artisan-dashboard-v5.dn-app .devis-create .v22-card { margin-bottom: 16px; }
+#artisan-dashboard-v5.dn-app .devis-create .v22-card-head { padding: 18px 20px 0 !important; border-bottom: 0 !important; background: none; }
+#artisan-dashboard-v5.dn-app .devis-create .v22-card-title { font-size: 12px !important; font-weight: 800 !important; letter-spacing: .06em; text-transform: uppercase; color: var(--dn-ink-2) !important; }
+#artisan-dashboard-v5.dn-app .devis-create .v22-card-body { padding: 12px 20px 18px; }
+#artisan-dashboard-v5.dn-app .devis-create .v22-form-label { font-size: 12.5px !important; font-weight: 700 !important; color: var(--dn-ink) !important; }
+#artisan-dashboard-v5.dn-app .devis-create :is(.v22-form-input, .v22-form-select, .v22-form-textarea) { min-height: 46px; padding: 0 14px !important; border-color: #E4E4DF !important; border-radius: 12px !important; font-size: 14px !important; color: var(--dn-ink) !important; }
+#artisan-dashboard-v5.dn-app .devis-create textarea:is(.v22-form-input, .v22-form-textarea) { padding: 11px 14px !important; }
+#artisan-dashboard-v5.dn-app .devis-create input[type="number"].v22-form-input { padding: 0 8px !important; }
+#artisan-dashboard-v5.dn-app .devis-create .v22-alert { padding: 12px 16px !important; border-radius: 14px !important; font-size: 13px !important; }
+#artisan-dashboard-v5.dn-app .devis-create .v22-alert-red { background: #FDE4E4 !important; color: #C0262D !important; border-left: 0 !important; }
+#artisan-dashboard-v5.dn-app .devis-create .v22-alert-orange { background: #FFEBD6 !important; color: #8A4B06 !important; border-left: 0 !important; }
+#artisan-dashboard-v5.dn-app .devis-create .v22-alert-green { background: #E2F4E8 !important; color: #17703A !important; border-left: 0 !important; }
+#artisan-dashboard-v5.dn-app .devis-create .v22-alert-blue { background: #E3EDFF !important; color: #1D4ED8 !important; border-left: 0 !important; }
+#artisan-dashboard-v5.dn-app .devis-create .v22-alert-purple { background: #EDE7FF; color: #6D28D9; }
+#artisan-dashboard-v5.dn-app .devis-create .v22-devis-table { font-size: 13px; }
+#artisan-dashboard-v5.dn-app .devis-create .v22-devis-table th { padding: 6px 4px !important; background: none !important; border-bottom: 1px solid var(--dn-line) !important; font-size: 11.5px !important; text-transform: none; letter-spacing: 0; color: var(--dn-ink-2) !important; }
+#artisan-dashboard-v5.dn-app .devis-create .v22-devis-table td { padding: 6px 4px !important; border-bottom-color: #F0F0EC !important; }
+#artisan-dashboard-v5.dn-app .devis-create .v22-devis-table :is(input:not([type="checkbox"]):not([type="radio"]), select) { padding: 6px 7px !important; border-color: var(--dn-line) !important; border-radius: 7px !important; font-size: 13px !important; color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app .devis-create .v22-devis-table td:last-child > button { border: 0; border-radius: 6px; background: none; color: var(--dn-ink-2); }
+#artisan-dashboard-v5.dn-app .devis-create .v22-devis-table td:last-child > button:hover { background: #F4F4F1; color: #B42318; }
+#artisan-dashboard-v5.dn-app .devis-create .v22-card-body > div[style*="justify-content: space-between"]:not(.devis-total) { font-size: 13px !important; color: var(--dn-ink-2); border-bottom-color: var(--dn-line-2); }
+#artisan-dashboard-v5.dn-app .devis-create .devis-total { margin-top: 10px !important; padding: 10px 14px !important; border-radius: 12px !important; font-size: 14px !important; font-weight: 800 !important; }
+#artisan-dashboard-v5.dn-app .devis-create .v22-tag-green { color: #0B7A2B !important; }
+#artisan-dashboard-v5.dn-app .devis-create .v22-tag-red { color: #B42318 !important; }
+#artisan-dashboard-v5.dn-app .devis-create .v22-card-body > :is(button.v22-btn, .v22-btn) { min-height: 42px; padding: 0 16px !important; border-color: #E4E4DF !important; border-radius: 999px !important; font-size: 13.5px !important; color: var(--dn-ink) !important; }
+#artisan-dashboard-v5.dn-app .devis-create .v22-card-body > button.v22-btn:hover { background: var(--dn-card) !important; border-color: #C9C9C2 !important; }
+#artisan-dashboard-v5.dn-app .devis-create .v22-card-body > button.v22-btn-primary { background: var(--dn-yellow) !important; border-color: var(--dn-yellow) !important; font-weight: 700 !important; }
+#artisan-dashboard-v5.dn-app .devis-create .v22-card-body > button.v22-btn-primary:hover { background: var(--dn-yellow-2) !important; border-color: var(--dn-yellow-2) !important; }
+#artisan-dashboard-v5.dn-app .devis-create .v22-card-body > button.v22-btn-green { background: var(--dn-green) !important; border-color: var(--dn-green) !important; color: #fff !important; }
+#artisan-dashboard-v5.dn-app .devis-create .v22-card-body > button.v22-btn-green:hover { background: #146331 !important; border-color: #146331 !important; }
+/* Références (SIRET, adresse…) : police du thème au lieu de la police système du Rétro. */
+#artisan-dashboard-v5.dn-app .v22-ref { font-family: inherit; font-size: 12px; color: var(--dn-ink-3); }
+/* Interrupteurs V22 (TVA, vente hors établissement…) : ceux de .v5-tgl, 46 x 26, rouge éteint, vert allumé. */
+#artisan-dashboard-v5.dn-app .v22-toggle { width: 46px; height: 26px; border-radius: 99px; }
+#artisan-dashboard-v5.dn-app .v22-toggle-off { background: var(--tv-toggle-off); }
+#artisan-dashboard-v5.dn-app .v22-toggle-on, #artisan-dashboard-v5.dn-app .v22-toggle-on-orange { background: var(--tv-toggle-on); }
+#artisan-dashboard-v5.dn-app .v22-toggle-knob { top: 3px; width: 20px; height: 20px; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
+#artisan-dashboard-v5.dn-app .v22-toggle-knob-off { transform: translateX(3px); }
+#artisan-dashboard-v5.dn-app .v22-toggle-knob-on { transform: translateX(23px); }
+/* Écran tactile : la règle des 44 px de globals.css en ferait un disque au rond collé en haut ; il garde ses 46 x 26
+   (au-dessus du minimum de 24 px de WCAG 2.5.8), comme les liens du menu plus haut. */
+@media (pointer: coarse) {
+  #artisan-dashboard-v5.dn-app .v22-toggle { min-height: 0; min-width: 0; }
+}
+
+/* Formulaire de devis et de facture de la société BTP (.dvbtp-root, styles styled-jsx du composant ; l'identifiant
+   passe devant leurs classes .jsx-…) : le même éditeur d'orçamento de la maquette que pour l'artisan. */
+#artisan-dashboard-v5.dn-app .dvbtp-root { padding: 0; background: none; font-family: inherit; font-size: 14px; color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app .dvbtp-root .devis-back { min-height: 38px; padding: 0 14px; border: 1px solid #E4E4DF; border-radius: 999px; background: var(--dn-card); color: var(--dn-ink); font-size: 13px; font-weight: 600; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .devis-back:hover { border-color: #C9C9C2; color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app .dvbtp-root .devis-top-title { font-size: 24px; font-weight: 800; letter-spacing: -.02em; color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-doc-num { padding: 3px 10px; border-radius: 999px; background: #F0F0EC; color: #5E5E59; font-size: 12px; font-weight: 700; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-doc-num:empty { display: none; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .devis-top-btn { min-height: 38px; padding: 0 16px; border-color: #E4E4DF; border-radius: 999px; color: var(--dn-ink); font-size: 13px; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .devis-top-btn:hover { background: var(--dn-card); border-color: #C9C9C2; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .devis-top-btn.cta { background: var(--dn-green); border-color: var(--dn-green); color: #fff; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .devis-top-btn.cta:hover { background: #146331; border-color: #146331; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-doc-type-switch { padding: 3px; border-radius: 10px; background: #ECECE8; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-doc-type-switch button { padding: 8px 16px; border-radius: 8px; font-size: 13.5px; font-weight: 700; color: var(--dn-ink-2); }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-doc-type-switch button.active { background: var(--dn-card); color: var(--dn-ink); box-shadow: 0 1px 2px rgba(0, 0, 0, .08); }
+#artisan-dashboard-v5.dn-app .dvbtp-root :is(.dv-section, .dv-sidebar-card) { margin-bottom: 16px; padding: 18px 20px; border: 0; border-radius: var(--dn-r); box-shadow: 0 1px 2px rgba(13, 13, 13, .03); }
+#artisan-dashboard-v5.dn-app .dvbtp-root :is(.dv-section-t, .dv-sidebar-t) { font-size: 12px; font-weight: 800; letter-spacing: .06em; color: var(--dn-ink-2); }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-fg label { font-size: 12.5px; font-weight: 700; color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-fg :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { min-height: 46px; padding: 0 14px; border-color: #E4E4DF; border-radius: 12px; font-size: 14px; color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-fg textarea { padding: 11px 14px; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-alert { padding: 12px 16px; border-left: 0; border-radius: 14px; font-size: 13px; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-alert.green { background: #E2F4E8; color: #17703A; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-alert.orange { background: #FFEBD6; color: #8A4B06; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-alert.red { background: #FDE4E4; color: #C0262D; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-alert.blue { background: #E3EDFF; color: #1D4ED8; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-alert.yellow { background: #FFF3BF; color: #7A5900; }
+#artisan-dashboard-v5.dn-app .dvbtp-root :is(.dv-toggle-label, .dv-toggle-sub) { font-size: 13px; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-toggle-label { color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-toggle-sub { color: var(--dn-ink-3); }
+#artisan-dashboard-v5.dn-app .dvbtp-root .tgl { width: 46px; height: 26px; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .tgl .sl { background: var(--tv-toggle-off); border-radius: 99px; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .tgl .sl::before { top: 3px; left: 3px; width: 20px; height: 20px; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
+#artisan-dashboard-v5.dn-app .dvbtp-root .tgl input:checked + .sl { background: var(--tv-toggle-on); }
+#artisan-dashboard-v5.dn-app .dvbtp-root .tgl input:checked + .sl::before { transform: translateX(20px); }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-import-card { border: 0; border-radius: 16px; background: var(--dn-yellow-soft); }
+#artisan-dashboard-v5.dn-app .dvbtp-root :is(.dv-import-title, .dv-import-item .nm, .dv-import-empty strong) { color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app .dvbtp-root :is(.dv-import-sub, .dv-import-empty, .dv-import-empty .hint, .dv-import-item .meta) { color: var(--dn-ink-2); }
+#artisan-dashboard-v5.dn-app .dvbtp-root :is(.dv-import-empty, .dv-import-item) { border-color: #F5E6A8; border-radius: 12px; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-import-trigger { border-color: #E4E4DF; border-radius: 999px; color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-import-trigger:hover { border-color: #C9C9C2; background: var(--dn-card); }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-import-badge { border-radius: 999px; color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-info-strip { border-left: 0; border-radius: 14px; background: #F7F7F4; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-info-strip .ico { background: #ECECE8; color: var(--dn-ink-2); }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-info-strip .ttl { color: var(--dn-ink); font-size: 13px; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-info-strip .sub { color: var(--dn-ink-3); font-size: 12px; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-presta-table { font-size: 13px; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-presta-table th { padding: 6px 4px; background: none; border-bottom: 1px solid var(--dn-line); font-size: 11.5px; text-transform: none; letter-spacing: 0; color: var(--dn-ink-2); }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-presta-table td { padding: 6px 4px; border-bottom-color: #F0F0EC; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-presta-table :is(input:not([type="checkbox"]):not([type="radio"]), select) { padding: 6px 7px; border-color: var(--dn-line); border-radius: 7px; font-size: 13px; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-presta-table .col-ht { background: none; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-presta-del { border: 0; border-radius: 6px; background: none; color: var(--dn-ink-2); }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-presta-del:hover { background: #F4F4F1; color: #B42318; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-add-line { min-height: 38px; padding: 0 14px; border: 1px solid #E4E4DF; border-radius: 999px; color: var(--dn-ink); font-size: 13px; font-weight: 600; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-add-line:hover { border-color: #C9C9C2; background: var(--dn-card); color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-scanner-btn { min-height: 38px; padding: 0 14px; border-radius: 999px; font-size: 13px; font-weight: 700; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-acompte-row select { min-height: 40px; border-color: #E4E4DF; border-radius: 12px; font-size: 13px; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-acompte-input-pct { min-height: 40px; border-color: #E4E4DF; border-radius: 12px; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-acompte-input-pct :is(input, span) { font-size: 13px; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-acompte-del { border-color: var(--dn-line); color: var(--dn-ink-3); }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-acompte-del:hover { border-color: #C0262D; background: #FDE4E4; color: #C0262D; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-echelon-warning { border-left: 0; border-radius: 12px; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-echelon-warning.orange { background: #FFEBD6; color: #8A4B06; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-echelon-warning.green { background: #E2F4E8; color: #17703A; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-mentions { border-radius: 12px; background: #F7F7F4; color: var(--dn-ink-2); font-size: 12px; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .btn-link-client { min-height: 32px; padding: 0 12px; border-color: #E4E4DF; border-radius: 999px; color: var(--dn-ink); font-size: 12px; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .btn-link-client:hover { border-color: #C9C9C2; background: var(--dn-card); }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-resume-row { font-size: 13.5px; color: var(--dn-ink-2); }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-resume-row.subtotal { border-top: 1px solid var(--dn-line); color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-resume-row.tva { font-size: 12.5px; color: var(--dn-ink-3); }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-resume-row.total { margin-top: 10px; padding: 10px 14px; border-radius: 12px; color: var(--dn-ink); font-size: 14px; font-weight: 800; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-remise-globale :is(input, select) { min-height: 38px; border-color: #E4E4DF; border-radius: 10px; font-size: 13px; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-conf-status { border-bottom-color: var(--dn-line-2); color: var(--dn-ink-3); font-size: 12.5px; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-conf-item { border-radius: 8px; color: var(--dn-ink-2); font-size: 13px; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-conf-item:hover { background: #F7F7F4; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-conf-x { color: #B42318; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-conf-check { color: #0B7A2B; }
+#artisan-dashboard-v5.dn-app .dvbtp-root :is(.dv-sidebar-btn, .dv-apercu) { min-height: 42px; padding: 0 16px; border-color: #E4E4DF; border-radius: 999px; color: var(--dn-ink); font-size: 13.5px; }
+#artisan-dashboard-v5.dn-app .dvbtp-root :is(.dv-sidebar-btn, .dv-apercu):hover { border-color: #C9C9C2; background: var(--dn-card); color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-sidebar-btn.yellow { background: var(--dn-yellow); border-color: var(--dn-yellow); font-weight: 700; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-sidebar-btn.yellow:hover { background: var(--dn-yellow-2); border-color: var(--dn-yellow-2); }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-sidebar-btn.green { background: var(--dn-green); border-color: var(--dn-green); color: #fff; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-sidebar-btn.green:hover { background: #146331; border-color: #146331; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-sidebar-btn.outline-blue { border-color: #C9D8F7; color: #1D4ED8; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-sidebar-btn.outline-blue:hover { background: #E3EDFF; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-apercu { background: var(--dn-card); }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-apercu::before { content: none; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dvbtp-modal-ov { background: rgba(13, 13, 13, .42); }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dvbtp-modal { padding: 24px; border-radius: 24px; box-shadow: 0 30px 80px -24px rgba(0, 0, 0, .35); }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dvbtp-modal h3 { font-size: 19px; font-weight: 800; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dvbtp-modal .picker-search { min-height: 44px; padding: 0 14px; border-color: #E4E4DF; border-radius: 12px; font-size: 14px; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dvbtp-modal .picker-item { border-color: var(--dn-line); border-radius: 12px; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dvbtp-modal .picker-item:hover { border-color: var(--dn-yellow); background: #FFFBE6; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dvbtp-modal-foot { border-top-color: var(--dn-line-2); }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dvbtp-modal-btn { min-height: 38px; padding: 0 16px; border-color: #E4E4DF; border-radius: 999px; font-size: 13px; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dvbtp-modal-btn.primary { background: var(--dn-yellow); border-color: var(--dn-yellow); color: var(--dn-ink); font-weight: 700; }
+
+/* Accueil : les trois cartes de synthèse du bas (styles en ligne : texte centré, .85rem, valeur de 18 px) prennent
+   la forme des tuiles d'indicateurs (.v5-kpi) ; les jours du planning, une pastille neutre (.st.mute). La classe est sur
+   la grille, pas sur les cartes cliquables. Dans une carte étroite (tablette), la valeur (numéro de devis…) se réduit au
+   lieu de se couper ; sans unités de conteneur (anciens Safari), elle garde la taille de ses styles en ligne. */
+.v5-app.dn-app .accueil-synthese { gap: 20px; }
+#artisan-dashboard-v5.dn-app .accueil-synthese > .v5-card { display: flex; flex-direction: column; min-height: 136px; padding: 22px !important; text-align: left !important; container-type: inline-size; }
+#artisan-dashboard-v5.dn-app .accueil-synthese > .v5-card > .v5-st { margin: 0; font-size: 15px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--dn-ink-2); }
+#artisan-dashboard-v5.dn-app .accueil-synthese > .v5-card > div:nth-child(2) { margin: auto 0 0 !important; padding-top: 18px; font-size: min(32px, 11.5cqi) !important; font-weight: 800 !important; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app .accueil-synthese > .v5-card > div:nth-child(3) { margin-top: 8px; font-size: 12.5px !important; color: var(--dn-ink-3) !important; }
+#artisan-dashboard-v5.dn-app .accueil-jour { padding: 3px 9px !important; border-radius: 999px !important; background: #F0F0EC !important; color: #5E5E59 !important; font-size: 11px !important; font-weight: 700 !important; }
+
+/* Prestations BTP (.prest-*, styles styled-jsx) : catégories en segmenté (.tog3), lots en puces (.chip), tableau,
+   unité en pastille, fenêtre d'édition comme les autres fenêtres. */
+#artisan-dashboard-v5.dn-app .prest-cat-bar { gap: 2px; padding: 4px; border: 0; border-radius: 999px; background: #EFEFEB; }
+#artisan-dashboard-v5.dn-app .prest-cat-btn { min-height: 36px; padding: 0 16px; border: 0; border-radius: 999px; font-size: 13px; font-weight: 700; letter-spacing: 0; color: var(--dn-ink-2); }
+#artisan-dashboard-v5.dn-app .prest-cat-btn.active { background: var(--dn-card); color: var(--dn-ink); box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+#artisan-dashboard-v5.dn-app .prest-cat-btn:hover:not(.active) { background: none; color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app .prest-lot-tabs { gap: 8px; border-bottom: 0; }
+#artisan-dashboard-v5.dn-app .prest-lot-tab { min-height: 38px; margin: 0; padding: 0 14px; border: 1px solid var(--dn-line); border-radius: 999px; background: var(--dn-card); color: var(--dn-ink-2); font-size: 13px; font-weight: 700; }
+#artisan-dashboard-v5.dn-app .prest-lot-tab.active { border-color: var(--dn-ink); background: var(--dn-ink); color: #fff; }
+#artisan-dashboard-v5.dn-app .prest-lot-tab:hover:not(.active) { color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app .prest-tbl thead th { padding: 0 12px 12px; background: none; border-bottom: 1px solid var(--dn-line); font-size: 11px; letter-spacing: .08em; color: var(--dn-ink-3); }
+#artisan-dashboard-v5.dn-app .prest-tbl td { padding: 14px 12px; border-bottom-color: var(--dn-line-2); color: var(--dn-ink); font-size: 13.5px; }
+#artisan-dashboard-v5.dn-app .prest-tbl tr:hover td { background: #FAFAF7; }
+#artisan-dashboard-v5.dn-app .prest-tbl .prix { color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app .prest-add-row { border-top-color: var(--dn-line-2); color: var(--dn-ink-3); font-size: 13px; }
+#artisan-dashboard-v5.dn-app .prest-add-row:hover { color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app .prest-unit { padding: 2px 8px; border-radius: 999px; background: #F0F0EC; color: #5E5E59; font-size: 11px; font-weight: 700; }
+#artisan-dashboard-v5.dn-app .prest-modal-ov { background: rgba(13, 13, 13, .42); }
+#artisan-dashboard-v5.dn-app .prest-modal { padding: 24px; border-radius: 24px; box-shadow: 0 30px 80px -24px rgba(0, 0, 0, .35); }
+#artisan-dashboard-v5.dn-app .prest-modal h3 { font-size: 19px; font-weight: 800; }
+#artisan-dashboard-v5.dn-app .prest-fg label { font-size: 12.5px; font-weight: 700; color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app .prest-fg :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { min-height: 44px; padding: 0 14px; border-color: #E4E4DF; border-radius: 12px; font-size: 14px; }
+#artisan-dashboard-v5.dn-app .prest-fg textarea { padding: 10px 14px; }
+#artisan-dashboard-v5.dn-app .prest-range-toggle { font-size: 12.5px; color: var(--dn-ink-2); }
+#artisan-dashboard-v5.dn-app .prest-price-block { border: 0; border-radius: 16px; background: #F7F7F4; }
+#artisan-dashboard-v5.dn-app .prest-price-head { font-size: 12.5px; color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app .prest-footer { border-top-color: var(--dn-line-2); }
+/* Rentabilité du devis BTP (.rdv-*, styles styled-jsx) : fenêtre, encadrés et cartes de la maquette. */
+#artisan-dashboard-v5.dn-app .rdv-ov { background: rgba(13, 13, 13, .42); }
+#artisan-dashboard-v5.dn-app .rdv-modal { padding: 24px; border-radius: 24px; font-family: inherit; box-shadow: 0 30px 80px -24px rgba(0, 0, 0, .35); }
+#artisan-dashboard-v5.dn-app .rdv-h { border-bottom-color: var(--dn-line-2); }
+#artisan-dashboard-v5.dn-app .rdv-h h3 { font-size: 19px; font-weight: 800; }
+#artisan-dashboard-v5.dn-app .rdv-h .rdv-close { display: inline-grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 1px solid var(--dn-line); border-radius: 50%; background: var(--dn-card); color: var(--dn-ink-2); font-size: 18px; }
+#artisan-dashboard-v5.dn-app .rdv-section-title { font-size: 12px; font-weight: 800; letter-spacing: .06em; color: var(--dn-ink-2); }
+#artisan-dashboard-v5.dn-app :is(.rdv-employees, .rdv-form, .rdv-overrides) { border: 0; border-radius: 16px; background: #F7F7F4; }
+#artisan-dashboard-v5.dn-app .rdv-emp-item { border: 1px solid var(--dn-line); border-radius: 12px; }
+#artisan-dashboard-v5.dn-app .rdv-emp-item.selected { border-color: var(--dn-yellow); background: #FFFBE6; }
+#artisan-dashboard-v5.dn-app :is(.rdv-form, .rdv-overrides) label { font-size: 12px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app :is(.rdv-form, .rdv-overrides) input { min-height: 44px; padding: 0 14px; border-color: #E4E4DF; border-radius: 12px; font-size: 14px; }
+#artisan-dashboard-v5.dn-app .rdv-form .rdv-btn { min-height: 44px; border-radius: 999px; }
+#artisan-dashboard-v5.dn-app .rdv-empty-employees { border: 0; border-radius: 14px; background: #FFF3BF; color: #7A5900; }
+#artisan-dashboard-v5.dn-app .rdv-detected { border: 0; border-radius: 14px; background: #E2F4E8; color: #17703A; }
+#artisan-dashboard-v5.dn-app .rdv-niveau { border-radius: 16px; }
+#artisan-dashboard-v5.dn-app .rdv-card { border: 0; border-radius: 16px; background: #F7F7F4; }
+#artisan-dashboard-v5.dn-app .rdv-card .lab { font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--dn-ink-2); }
+#artisan-dashboard-v5.dn-app .rdv-card .val { font-size: 22px; font-weight: 800; letter-spacing: -.02em; }
+#artisan-dashboard-v5.dn-app .rdv-card.benef .val { color: var(--dn-green); }
+#artisan-dashboard-v5.dn-app .rdv-card.benef.neg .val { color: #C0262D; }
+#artisan-dashboard-v5.dn-app .rdv-table th { padding: 0 10px 10px; background: none; border-bottom-color: var(--dn-line); color: var(--dn-ink-3); }
+/* Fenêtres en style en ligne (Facturer le devis, → Acompte, → Avoir) : voile, boîte et titre des fenêtres de la
+   maquette (.dlg). */
+#artisan-dashboard-v5.dn-app .fen-rapide-voile { background: rgba(13, 13, 13, .42) !important; }
+#artisan-dashboard-v5.dn-app .fen-rapide-voile > div { border-radius: 24px !important; box-shadow: 0 30px 80px -24px rgba(0, 0, 0, .35) !important; }
+#artisan-dashboard-v5.dn-app .fen-rapide-titre { font-size: 19px !important; font-weight: 800; letter-spacing: -.01em; }
+/* Vignettes de la galerie (Références) et état vide du dictionnaire : formes de la maquette. */
+.v5-app.dn-app .v5-gal-thumb { overflow: hidden; border-radius: 14px; background: #F0F0EC; }
+.v5-app.dn-app .dico-vide { font-size: 13px; color: var(--dn-ink-3); }
+.v5-app.dn-app .dico-vide strong { font-size: 14.5px; color: var(--dn-ink); }
+
+/* Notifications (sonner, rendues hors de la racine du tableau de bord, couleurs « richColors ») : le bandeau noir de
+   la maquette (.toast), texte blanc, icône jaune (rouge pour une erreur), seulement quand le tableau de bord en
+   nouveau design est à l'écran. Les variables --dn-* n'existent pas hors de la racine : valeurs écrites. */
+body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast][data-styled="true"] { padding: 12px 18px; border: 0; border-radius: 20px; background: #0D0D0D; color: #fff; font-family: 'Plus Jakarta Sans', 'Plus Jakarta Sans Fallback', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; font-size: 13.5px; font-weight: 600; box-shadow: 0 18px 40px -16px rgba(0, 0, 0, .5); }
+body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-icon] { color: #FFD200; }
+body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast][data-styled="true"][data-type="error"] [data-icon] { color: #FF7A7F; }
+body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-description] { color: rgba(255, 255, 255, .72); }
+body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-close-button] { border-color: #3A3A38; background: #0D0D0D; color: #fff; }
+/* Bouton d'action (« Voir » des rappels d'agenda…) : sombre sur le bandeau noir, il prend le jaune des boutons. */
+body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button] { border-radius: 999px; background: #FFD200; color: #0D0D0D; font-weight: 700; }
+/* Focus clavier : la règle du bandeau remplace l'anneau de sonner (une ombre) et sonner retire le contour du bouton
+   d'action. Contour de la maquette (:focus-visible de .dn-app) : encre autour du bandeau, jaune sur le noir. */
+body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast][data-styled="true"]:focus-visible { outline: 2px solid #0D0D0D; outline-offset: 2px; }
+body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast][data-styled="true"] :is([data-button], [data-close-button]):focus-visible { outline: 2px solid #FFD200; outline-offset: 2px; }
 
 /* Bulle de Fixy : fond blanc, ombre portée, sans anneau jaune (comme l'assistant de la maquette). */
 .v5-app.dn-app [data-fixy-bulle] { border-color: transparent; box-shadow: 0 14px 32px -10px rgba(0, 0, 0, .45); }
@@ -588,16 +1181,16 @@
 
 /* Petits écrans */
 @media (max-width: 1320px) {
-  .v5-app.dn-app .v5-kpi-g { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .v5-app.dn-app .v5-kpi-g, .v5-app.dn-app .cpta-kpi-g, #artisan-dashboard-v5.dn-app .v22-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (width <= 900px), (max-width: 900px) {
   .v5-app.dn-app .v5-ct { padding: 4px 16px 110px; }
 }
 @media (max-width: 600px) {
   .v5-app.dn-app .v5-kpi-g { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  .v5-app.dn-app .v5-kpi { min-height: 0; padding: 16px; }
-  .v5-app.dn-app .v5-kpi-l { font-size: 13.5px; }
-  .v5-app.dn-app .v5-kpi-v { padding-top: 12px; font-size: 26px; }
+  .v5-app.dn-app .v5-kpi, .v5-app.dn-app .cpta-kpi, #artisan-dashboard-v5.dn-app .v22-stat { min-height: 0; padding: 16px; }
+  .v5-app.dn-app .v5-kpi-l, .v5-app.dn-app .cpta-kpi-lbl, #artisan-dashboard-v5.dn-app .v22-stat .v22-stat-label { font-size: 13.5px; }
+  .v5-app.dn-app .v5-kpi-v, .v5-app.dn-app .cpta-kpi-val, #artisan-dashboard-v5.dn-app .v22-stat .v22-stat-val { padding-top: 12px; font-size: 26px; }
   .v5-app.dn-app .v5-pg-t h1 { font-size: 26px; }
 }
 

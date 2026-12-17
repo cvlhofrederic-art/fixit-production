@@ -75,11 +75,13 @@ export default function MotifsSection({
 
   // Libellés côté artisan : "Prestations" (FR) / "Serviços" (PT, nom du menu fixé le 17/11/2026)
   const L = {
+    // Emoji du titre à part : masqué dans le nouveau design (emoji-retro), gardé en Rétro.
+    titleEmoji: isBtpSociete ? '🏗️' : isArtisan ? '🛠️' : '🔧',
     title: isBtpSociete
-      ? '🏗️ Lots & Prestations BTP'
+      ? 'Lots & Prestations BTP'
       : isArtisan
-        ? (isPt ? '🛠️ Serviços' : '🛠️ Prestations')
-        : `🔧 ${t('proDash.motifs.title')}`,
+        ? (isPt ? 'Serviços' : 'Prestations')
+        : t('proDash.motifs.title'),
     subtitle: isBtpSociete
       ? 'Définissez vos lots de travaux, postes de devis et prix unitaires'
       : isArtisan
@@ -172,7 +174,7 @@ export default function MotifsSection({
       {/* Page header */}
       <div className={isV5 ? 'v5-pg-t' : 'v22-page-header'} style={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
         <div>
-          <h1 className={isV5 ? '' : 'v22-page-title'}>{L.title}</h1>
+          <h1 className={isV5 ? '' : 'v22-page-title'}><span className="emoji-retro emoji-titre">{L.titleEmoji}</span> {L.title}</h1>
           <p className={isV5 ? '' : 'v22-page-sub'}>{L.subtitle}</p>
         </div>
         <button onClick={() => { setLocalEtapes([]); openNewMotif(isArtisan ? activeScope : undefined) }} className={isV5 ? 'v5-btn v5-btn-p' : 'v22-btn v22-btn-primary'}>

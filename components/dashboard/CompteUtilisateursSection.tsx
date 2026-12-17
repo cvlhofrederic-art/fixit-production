@@ -443,12 +443,12 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
 
   const getStatusBadge = (member: TeamMember) => {
     if (!member.is_active) {
-      return <span className="px-2 py-0.5 rounded text-[10px] font-semibold uppercase" style={{ background: '#fee2e2', color: '#dc2626' }}>{isPt ? 'Desativado' : 'Désactivé'}</span>
+      return <span className="px-2 py-0.5 rounded text-[10px] font-semibold uppercase" style={{ background: 'var(--tv-red-bg, #fee2e2)', color: 'var(--tv-red, #dc2626)' }}>{isPt ? 'Desativado' : 'Désactivé'}</span>
     }
     if (!member.accepted_at) {
-      return <span className="px-2 py-0.5 rounded text-[10px] font-semibold uppercase" style={{ background: '#FFF8E1', color: '#F59E0B' }}>{isPt ? 'Pendente' : 'En attente'}</span>
+      return <span className="px-2 py-0.5 rounded text-[10px] font-semibold uppercase" style={{ background: 'var(--tv-pending-bg, #FFF8E1)', color: 'var(--tv-text, #F59E0B)' }}>{isPt ? 'Pendente' : 'En attente'}</span>
     }
-    return <span className="px-2 py-0.5 rounded text-[10px] font-semibold uppercase" style={{ background: '#dcfce7', color: '#16a34a' }}>{isPt ? 'Ativo' : 'Actif'}</span>
+    return <span className="px-2 py-0.5 rounded text-[10px] font-semibold uppercase" style={{ background: 'var(--tv-green-light, #dcfce7)', color: 'var(--tv-green, #16a34a)' }}>{isPt ? 'Ativo' : 'Actif'}</span>
   }
 
   // Tous les modules sont réglables, compte par compte (24/11/2026). `settings` l'était resté « par rôle », donc
@@ -458,12 +458,12 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
 
   // Role badge colors matching HTML v5 template
   const ROLE_BADGE: Record<string, { bg: string; color: string }> = {
-    GERANT: { bg: '#FFF8E1', color: '#F57F17' },
-    CONDUCTEUR_TRAVAUX: { bg: '#E3F2FD', color: '#1565C0' },
-    CHEF_CHANTIER: { bg: '#E3F2FD', color: '#1565C0' },
-    SECRETAIRE: { bg: '#F3E5F5', color: '#7B1FA2' },
-    COMPTABLE: { bg: '#E8F5E9', color: '#2E7D32' },
-    OUVRIER: { bg: '#F5F5F5', color: '#757575' },
+    GERANT: { bg: 'var(--tv-pending-bg, #FFF8E1)', color: 'var(--tv-text, #F57F17)' },
+    CONDUCTEUR_TRAVAUX: { bg: 'var(--tv-info-bg, #E3F2FD)', color: 'var(--tv-info, #1565C0)' },
+    CHEF_CHANTIER: { bg: 'var(--tv-info-bg, #E3F2FD)', color: 'var(--tv-info, #1565C0)' },
+    SECRETAIRE: { bg: 'var(--tv-vio-bg, #F3E5F5)', color: 'var(--tv-vio, #7B1FA2)' },
+    COMPTABLE: { bg: 'var(--tv-green-light, #E8F5E9)', color: 'var(--tv-green, #2E7D32)' },
+    OUVRIER: { bg: 'var(--tv-avatar-bg, #F5F5F5)', color: 'var(--tv-text-secondary, #757575)' },
   }
   const AVATAR_COLORS = ['#F57C00', '#42A5F5', '#66BB6A', '#FFA726', '#AB47BC', '#4CAF50', '#EF5350', '#26C6DA']
 
@@ -539,7 +539,7 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
                 <tr key={member.id} style={{ opacity: member.is_active ? 1 : 0.5 }}>
                   <td style={{ fontWeight: 600 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <div style={{ width: 28, height: 28, borderRadius: '50%', background: avatarColor, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 700, flexShrink: 0 }}>{initials}</div>
+                      <div style={{ width: 28, height: 28, borderRadius: '50%', background: `var(--tv-avatar-bg, ${avatarColor})`, color: 'var(--tv-avatar-text, #fff)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 700, flexShrink: 0 }}>{initials}</div>
                       {member.full_name}
                     </div>
                   </td>

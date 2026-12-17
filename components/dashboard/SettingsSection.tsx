@@ -383,7 +383,7 @@ function ParrainageSettingsTab({ artisanId, isV5 }: { artisanId: string; isV5: b
       {/* Code de parrainage */}
       <div className={isV5 ? 'v5-card' : 'v22-card'} style={{ marginBottom: 16 }}>
         <div className={isV5 ? '' : 'v22-card-head'}>
-          <div className={isV5 ? 'v5-st' : 'v22-card-title'}>🔗 Votre code de parrainage</div>
+          <div className={isV5 ? 'v5-st' : 'v22-card-title'}><span className="emoji-retro emoji-titre">🔗</span> Votre code de parrainage</div>
         </div>
         <div className={isV5 ? '' : 'v22-card-body'}>
           {referralCode ? (
@@ -416,7 +416,7 @@ function ParrainageSettingsTab({ artisanId, isV5 }: { artisanId: string; isV5: b
       {/* Stats rapides */}
       <div className={isV5 ? 'v5-card' : 'v22-card'} style={{ marginBottom: 16 }}>
         <div className={isV5 ? '' : 'v22-card-head'}>
-          <div className={isV5 ? 'v5-st' : 'v22-card-title'}>📊 Vos stats parrainage</div>
+          <div className={isV5 ? 'v5-st' : 'v22-card-title'}><span className="emoji-retro emoji-titre">📊</span> Vos stats parrainage</div>
         </div>
         <div className={isV5 ? '' : 'v22-card-body'}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -435,7 +435,7 @@ function ParrainageSettingsTab({ artisanId, isV5 }: { artisanId: string; isV5: b
       {/* Notifications */}
       <div className={isV5 ? 'v5-card' : 'v22-card'}>
         <div className={isV5 ? '' : 'v22-card-head'}>
-          <div className={isV5 ? 'v5-st' : 'v22-card-title'}>🔔 Notifications parrainage</div>
+          <div className={isV5 ? 'v5-st' : 'v22-card-title'}><span className="emoji-retro emoji-titre">🔔</span> Notifications parrainage</div>
         </div>
         <div className={isV5 ? '' : 'v22-card-body'}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 12, background: tv.bg, borderRadius: 6 }}>
@@ -653,13 +653,13 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete, lectureSeule
   return (
     <div className={isV5 ? 'v5-card' : 'v22-card'}>
       <div className={isV5 ? '' : 'v22-card-head'}>
-        <div className={isV5 ? 'v5-st' : 'v22-card-title'}>{isPt ? '📍 Zonas de intervenção' : <>📍 Zones d&apos;intervention</>}</div>
+        <div className={isV5 ? 'v5-st' : 'v22-card-title'}><span className="emoji-retro emoji-titre">📍</span> {isPt ? 'Zonas de intervenção' : <>Zones d&apos;intervention</>}</div>
       </div>
       <div className={isV5 ? '' : 'v22-card-body'}>
         <div className="set-tabs">
-          <button className={`set-tab-b${mode === 'region' ? ' active' : ''}`} onClick={() => setMode('region')}>{isPt ? '🌍 Região' : '🌍 Région'}</button>
-          <button className={`set-tab-b${mode === 'dept' ? ' active' : ''}`} onClick={() => setMode('dept')}>{isPt ? '📍 Distrito' : '📍 Département'}</button>
-          <button className={`set-tab-b${mode === 'city' ? ' active' : ''}`} onClick={() => setMode('city')}>{isPt ? '🏙️ Localidade' : '🏙️ Ville'}</button>
+          <button className={`set-tab-b${mode === 'region' ? ' active' : ''}`} onClick={() => setMode('region')}><span className="emoji-retro emoji-titre">🌍</span> {isPt ? 'Região' : 'Région'}</button>
+          <button className={`set-tab-b${mode === 'dept' ? ' active' : ''}`} onClick={() => setMode('dept')}><span className="emoji-retro emoji-titre">📍</span> {isPt ? 'Distrito' : 'Département'}</button>
+          <button className={`set-tab-b${mode === 'city' ? ' active' : ''}`} onClick={() => setMode('city')}><span className="emoji-retro emoji-titre">🏙️</span> {isPt ? 'Localidade' : 'Ville'}</button>
         </div>
 
         {mode === 'region' && (
@@ -959,7 +959,7 @@ function PasswordChangeCard({ isV5 }: { isV5: boolean }) {
   return (
     <div className={isV5 ? 'v5-card' : 'v22-card'} style={{ marginTop: 16 }}>
       <div className={isV5 ? '' : 'v22-card-head'}>
-        <div className={isV5 ? 'v5-st' : 'v22-card-title'}>{'🔒'} {t('proDash.settings.securityTitle')}</div>
+        <div className={isV5 ? 'v5-st' : 'v22-card-title'}><span className="emoji-retro emoji-titre">{'🔒'}</span> {t('proDash.settings.securityTitle')}</div>
       </div>
       <div className={isV5 ? '' : 'v22-card-body'}>
         {msg && (
@@ -1131,7 +1131,7 @@ export default function SettingsSection({
             {/* Profile card — copié du HTML vvvitfix_btp_dashboardpro_v7_settings_IMPROVED */}
             <div className={isV5 ? 'v5-card' : 'v22-card'}>
               <div className={isV5 ? '' : 'v22-card-head'}>
-                <div className={isV5 ? 'v5-st' : 'v22-card-title'}>👤 {t('proDash.settings.profilProfessionnel')}</div>
+                <div className={isV5 ? 'v5-st' : 'v22-card-title'}><span className="emoji-retro emoji-titre">👤</span> {t('proDash.settings.profilProfessionnel')}</div>
               </div>
               <div className={isV5 ? '' : 'v22-card-body'}>
                 {/* Upload message */}
@@ -1359,7 +1359,7 @@ export default function SettingsSection({
                 <div className={isV5 ? 'v5-st' : 'v22-card-title'}>{t('proDash.settings.lienReservation')}</div>
               </div>
               <div className={isV5 ? '' : 'v22-card-body'}>
-                <div style={{ background: '#E3F2FD', color: '#1565C0', padding: '.6rem .75rem', borderRadius: 4, fontSize: 11, marginBottom: '.75rem' }}>
+                <div className="astuce" style={{ background: '#E3F2FD', color: '#1565C0', padding: '.6rem .75rem', borderRadius: 4, fontSize: 11, marginBottom: '.75rem' }}>
                   {isPt
                     ? '💡 Partilhe esta ligação com os seus clientes para que possam fazer uma marcação diretamente na sua agenda.'
                     : '💡 Partagez ce lien avec vos clients pour qu\'ils puissent prendre rendez-vous directement depuis votre agenda.'}
@@ -1397,7 +1397,7 @@ export default function SettingsSection({
             {!masquerNonTransmis && (
             <div className={isV5 ? 'v5-card' : 'v22-card'}>
               <div className={isV5 ? '' : 'v22-card-head'}>
-                <div className={isV5 ? 'v5-st' : 'v22-card-title'}>{'📅'} {t('proDash.settings.parametresAgenda')}</div>
+                <div className={isV5 ? 'v5-st' : 'v22-card-title'}><span className="emoji-retro emoji-titre">{'📅'}</span> {t('proDash.settings.parametresAgenda')}</div>
               </div>
               <div className={isV5 ? '' : 'v22-card-body'}>
                 {/* Toggle auto-accept — structure HTML set-toggle-row. Ni l'interrupteur ni ses options en lecture seule

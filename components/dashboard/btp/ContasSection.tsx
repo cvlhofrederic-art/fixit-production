@@ -204,8 +204,8 @@ export function ContasSection({ userId, authUserId }: Readonly<Props>) {
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
-        <div>
-          <h1 style={{ fontSize: 20, fontWeight: 700, margin: 0 }}>🧾 {T.titre}</h1>
+        <div className="contas-titre">
+          <h1 style={{ fontSize: 20, fontWeight: 700, margin: 0 }}><span className="emoji-retro emoji-titre">🧾</span> {T.titre}</h1>
           <p style={{ fontSize: 12, color: '#777', margin: '4px 0 0' }}>{gestion ? T.sousTitreGestion : T.sousTitreEmploye}</p>
         </div>
         <button type="button" className="v5-btn v5-btn-p" disabled={!donnees || erreur === 'migration_requise'} onClick={() => setFormulaire('nouvelle')}>

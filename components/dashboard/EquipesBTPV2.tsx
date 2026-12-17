@@ -629,7 +629,7 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
                                       title={isPt ? 'Documentos (recibos, contrato…)' : 'Documents (fiches de paie, contrat…)'} aria-label={`${isPt ? 'Documentos de' : 'Documents de'} ${m.prenom} ${m.nom}`}><FileText size={12} /></button>
                                   )}
                                   <button className={isV5 ? 'v5-btn v5-btn-sm' : 'v22-btn v22-btn-sm'} onClick={() => toggleActif(m)} title={isPt ? 'Desativar' : 'Désactiver'}
-                                    style={{ background: '#FFF3E0', color: '#EF6C00' }} aria-label={isPt ? 'Desativar' : 'Désactiver'}><Minus size={12} /></button>
+                                    style={{ background: 'var(--tv-warn-bg, #FFF3E0)', color: 'var(--tv-warn, #EF6C00)' }} aria-label={isPt ? 'Desativar' : 'Désactiver'}><Minus size={12} /></button>
                                   <button className={isV5 ? 'v5-btn v5-btn-sm v5-btn-d' : 'v22-btn v22-btn-sm v22-btn-danger'} onClick={() => deleteMembre(m.id)} title={isPt ? 'Remover' : 'Supprimer'}
                                     aria-label={isPt ? 'Remover' : 'Supprimer'}><Trash2 size={12} /></button>
                                 </div>
@@ -687,7 +687,7 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
                 return (
                   <div key={eq.id} className={isV5 ? 'v5-card' : 'v22-card'} style={{ cursor: 'pointer' }} onClick={() => { setEditingEquipe(eq); setEForm({ nom: eq.nom, metier: eq.metier, chantierId: eq.chantierId, membreIds: eq.membreIds || [] }); setShowEquipeModal(true) }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: '.6rem' }}>
-                      <div className={isV5 ? 'v5-hdr-avatar' : ''} style={{ background: avatarColors[idx % avatarColors.length], width: 36, height: 36, fontSize: 12, flexShrink: 0, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 700 }}>{initials}</div>
+                      <div className={isV5 ? 'v5-hdr-avatar' : ''} style={{ background: `var(--tv-avatar-bg, ${avatarColors[idx % avatarColors.length]})`, width: 36, height: 36, fontSize: 12, flexShrink: 0, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--tv-avatar-text, #fff)', fontWeight: 700 }}>{initials}</div>
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontWeight: 600, fontSize: 13 }}>{eq.nom}</div>
                         <div style={{ fontSize: 10, color: '#999' }}>
@@ -776,8 +776,8 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
                   country: country as 'FR' | 'PT',
                 })
                 const statutColor = classification.statut === 'tns' || classification.statut === 'independant_pt'
-                  ? { bg: '#FFF8E1', border: '#FFD54F', text: '#E65100' }
-                  : { bg: '#E8F5E9', border: '#66BB6A', text: '#1B5E20' }
+                  ? { bg: 'var(--tv-pending-bg, #FFF8E1)', border: 'var(--tv-pending, #FFD54F)', text: 'var(--tv-warn, #E65100)' }
+                  : { bg: 'var(--tv-green-light, #E8F5E9)', border: 'var(--tv-av-g, #66BB6A)', text: 'var(--tv-green, #1B5E20)' }
                 return (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 14, background: statutColor.bg, borderRadius: 10, border: `1px solid ${statutColor.border}` }}>
                     <div style={{ fontWeight: 700, fontSize: 13, color: statutColor.text }}>
@@ -816,7 +816,7 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
                         {isPt ? `Encargos ~${classification.charges_estimees}` : `Charges ~${classification.charges_estimees}`}
                       </span>
                       {!classification.fiche_de_paie && (
-                        <span style={{ fontSize: 11, color: '#B71C1C', background: '#FFEBEE', borderRadius: 6, padding: '2px 8px' }}>
+                        <span style={{ fontSize: 11, color: 'var(--tv-red, #B71C1C)', background: 'var(--tv-red-bg, #FFEBEE)', borderRadius: 6, padding: '2px 8px' }}>
                           {isPt ? 'Sem recibo de vencimento' : 'Pas de fiche de paie'}
                         </span>
                       )}
@@ -824,7 +824,7 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
 
                     {/* Alerte légale */}
                     {(classification.alerte || classification.alerte_pt) && (
-                      <div style={{ fontSize: 12, color: '#B71C1C', background: '#FFEBEE', borderRadius: 6, padding: '8px 10px', display: 'flex', gap: 6, alignItems: 'flex-start' }}>
+                      <div style={{ fontSize: 12, color: 'var(--tv-red, #B71C1C)', background: 'var(--tv-red-bg, #FFEBEE)', borderRadius: 6, padding: '8px 10px', display: 'flex', gap: 6, alignItems: 'flex-start' }}>
                         <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
                         <span>{isPt ? classification.alerte_pt : classification.alerte}</span>
                       </div>
