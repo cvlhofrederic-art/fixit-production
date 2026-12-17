@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { STYLE_TEXTE, eur } from '@/components/administrateur-judiciaire/modules/finances/encaissements/apercu-commun'
 import {
   LIBELLES_STATUT,
   compteQuiRecoit,
@@ -14,6 +15,7 @@ import {
   type LigneEncaissementVue,
   type StatutEncaissementVu,
 } from '@/components/administrateur-judiciaire/modules/finances/encaissements/encaissements-vue'
+import { SaisieEncaissementModal, type ChampsSaisie } from '@/components/administrateur-judiciaire/modules/finances/encaissements/SaisieEncaissementModal'
 import { Alert } from '@/components/administrateur-judiciaire/ui/Alert'
 import { DataTable } from '@/components/administrateur-judiciaire/ui/DataTable'
 import { EmptyState } from '@/components/administrateur-judiciaire/ui/EmptyState'
@@ -28,7 +30,6 @@ import { useDonneesLocales } from '@/lib/administrateur-judiciaire/db/hooks'
 import { useEncaissements } from '@/lib/administrateur-judiciaire/db/use-encaissements'
 import type { CoproprieteVue } from '@/lib/administrateur-judiciaire/domain/coproprietes'
 import { dateIsoVersFr } from '@/lib/administrateur-judiciaire/domain/dates'
-import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
 import { segmentComptableSyndicat } from '@/lib/administrateur-judiciaire/domain/journal-traitements'
 import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
 import { useCodeCoproCourant } from '@/lib/administrateur-judiciaire/selection'
@@ -50,13 +51,10 @@ import { useCodeCoproCourant } from '@/lib/administrateur-judiciaire/selection'
  * n'est pas touché (décisions du 17/12/2026, points 4 et 5).
  */
 
-const eur = (centimes: number): string => formatEurosCentimes(centimes / 100)
 /** IBAN par groupes de quatre, pour la lecture. */
 const ibanLisible = (iban: string): string => iban.replace(/(.{4})(?=.)/g, '$1 ')
 /** Motif rendu en milieu de phrase par la désignation du compte : majuscule et point final pour l'afficher seul. */
 const enPhrase = (motif: string): string => `${motif.charAt(0).toUpperCase()}${motif.slice(1)}${/[.!?]$/.test(motif) ? '' : '.'}`
-
-const STYLE_TEXTE = { margin: 0, fontSize: 13 } as const
 
 const COULEUR_STATUT: Record<StatutEncaissementVu, string | undefined> = {
   enregistre: undefined,
@@ -229,22 +227,28 @@ function EncaissementsPanel({ lignes, onAction }: Readonly<{ lignes: readonly Li
 }
 
 /** Fenêtre ouverte : la saisie (compte prérempli), ou une action sur une ligne. */
-type Fenetre = { type: 'saisie'; compteId: string | null } | { type: ActionDeLigne; ligne: LigneEncaissementVue }
+type Fenetre = { type: 'saisie'; prerempli: Partial<ChampsSaisie> } | { type: ActionDeLigne; ligne: LigneEncaissementVue }
 
 /** Écran du syndicat choisi : lecture de ses tables, panneaux. */
 function EncaissementsDuSyndicat({ copro }: Readonly<{ copro: CoproprieteVue }>) {
   const { push } = useToast()
   const lus = useEncaissements(copro.id, copro.mandatId, (message) => push({ kind: 'warn', title: 'Encaissements illisibles', desc: message }))
-  const [, setFenetre] = useState<Fenetre | null>(null)
+  const [fenetre, setFenetre] = useState<Fenetre | null>(null)
   const donnees = lus.donnees
   const recoit = donnees
     ? compteQuiRecoit({ modeComptes: donnees.modeComptes, banques: donnees.banques, journauxEcrits: donnees.etat.encaissements.map((e) => e.journal) }, segmentComptableSyndicat(copro.code))
     : null
   const comptes = donnees ? comptesAEncaisser(donnees) : []
   const saisiePossible = recoit?.recoit === true && comptes.some((c) => c.motifRefus === null)
+  const lignes = donnees ? lignesEncaissements(donnees) : []
+  const fermer = () => setFenetre(null)
+  const ecrit = () => {
+    lus.relire()
+    fermer()
+  }
   return (
     <>
-      <EnTeteEncaissements indicateurs={donnees ? indicateursEncaissements(donnees, AUJOURDHUI_ISO) : null} onSaisir={saisiePossible ? () => setFenetre({ type: 'saisie', compteId: null }) : null} />
+      <EnTeteEncaissements indicateurs={donnees ? indicateursEncaissements(donnees, AUJOURDHUI_ISO) : null} onSaisir={saisiePossible ? () => setFenetre({ type: 'saisie', prerempli: {} }) : null} />
       {lus.chargement && (
         <p className="muted" style={STYLE_TEXTE}>
           Chargement…
@@ -258,9 +262,24 @@ function EncaissementsDuSyndicat({ copro }: Readonly<{ copro: CoproprieteVue }>)
       {donnees && recoit && (
         <>
           <CompteQuiRecoitPanel recoit={recoit} libelleBanque={recoit.recoit ? (donnees.banques.find((b) => b.id === recoit.compte.banqueId)?.libelle ?? null) : null} />
-          <ComptesPanel comptes={comptes} soldes={donnees.etat.soldes} onEncaisser={recoit.recoit ? (compteId) => setFenetre({ type: 'saisie', compteId }) : null} />
-          <EncaissementsPanel lignes={lignesEncaissements(donnees)} onAction={(type, ligne) => setFenetre({ type, ligne })} />
+          <ComptesPanel comptes={comptes} soldes={donnees.etat.soldes} onEncaisser={recoit.recoit ? (compteId) => setFenetre({ type: 'saisie', prerempli: { compteId } }) : null} />
+          <EncaissementsPanel lignes={lignes} onAction={(type, ligne) => setFenetre({ type, ligne })} />
         </>
+      )}
+      {donnees && recoit?.recoit && fenetre?.type === 'saisie' && (
+        <SaisieEncaissementModal
+          open
+          onClose={fermer}
+          coproprieteId={copro.id}
+          mandatId={copro.mandatId}
+          journal={recoit.journal}
+          comptes={comptes}
+          exercices={donnees.exercices}
+          lignes={lignes}
+          prerempli={fenetre.prerempli}
+          onEcrit={ecrit}
+          onExerciceOuvert={lus.relire}
+        />
       )}
     </>
   )

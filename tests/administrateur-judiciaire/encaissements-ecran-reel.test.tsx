@@ -1,20 +1,26 @@
 import './fuseau-paris'
 import 'fake-indexeddb/auto'
-import { cleanup, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import {
   AUJOURDHUI,
   chargerModules,
+  cliquerEtAttendre,
   compter,
   copro,
   dechargerModules,
+  dernierToast,
+  dialogue,
   ecrireVirement,
   installerBase,
   m,
   panneau,
+  patienter,
   rendreEcran,
+  saisir,
   segment,
   texteDe,
+  vendreLeLot1,
 } from './aide-encaissements-ecran'
 
 /**
@@ -133,5 +139,252 @@ describe('Encaissements — écran réel', () => {
     await rendreEcran()
     await waitFor(() => expect(lignesDuTableau()).toHaveLength(1))
     expect(await compter()).toEqual(avant)
+  })
+})
+
+const bouton = (nom: string | RegExp) => dialogue().getByRole('button', { name: nom }) as HTMLButtonElement
+const alertes = (): string[] => Array.from(screen.getAllByRole('dialog').at(-1)?.querySelectorAll('.alert') ?? []).map(texteDe)
+
+/** Ouvre « Saisir un encaissement » et remplit la date, le compte, le montant, le mode et le numéro. */
+async function ouvrirLaSaisie(champs: { date?: string; compte?: string; montant?: string; mode?: string; numero?: string } = {}) {
+  await cliquerEtAttendre(/Saisir un encaissement/)
+  expect(dialogue().getByRole('heading', { name: 'Saisir un encaissement' })).toBeTruthy()
+  const { date = '2027-01-15', compte = 'c1', montant = '270,00', mode = 'Virement', numero = 'VIR-0001' } = champs
+  saisir('Date', date)
+  saisir('Compte copropriétaire', compte)
+  saisir('Montant', montant)
+  saisir('Mode', mode)
+  saisir('N°', numero)
+}
+
+const voirLApercu = () => cliquerEtAttendre('Voir l’aperçu')
+const apercuAffiche = () => waitFor(() => expect(dialogue().getByRole('table', { name: 'Imputation proposée' })).toBeTruthy())
+
+describe('Encaissements — saisir un encaissement', () => {
+  it('champs de la fenêtre, dans l’ordre', async () => {
+    await installerBase({ reprise: true })
+    await rendreEcran()
+    await cliquerEtAttendre(/Saisir un encaissement/)
+    const fenetre = screen.getByRole('dialog')
+    expect(Array.from(fenetre.querySelectorAll('label')).map(texteDe)).toEqual([
+      'Date',
+      'Compte copropriétaire',
+      'Montant',
+      'Mode',
+      'N°',
+      'Banque émettrice',
+      'Libellé',
+      'Payeur',
+      'Imputer le reliquat sur les appels à venir',
+    ])
+    expect((dialogue().getByLabelText('Date') as HTMLInputElement).value).toBe(AUJOURDHUI)
+    expect(Array.from((dialogue().getByLabelText('Mode') as HTMLSelectElement).options).map((o) => o.textContent)).toEqual(['Chèque', 'Virement', 'Prélèvement', 'TIP'])
+    // Compte que l'écriture refuserait : option désactivée, avec son motif.
+    const options = Array.from((dialogue().getByLabelText('Compte copropriétaire') as HTMLSelectElement).options)
+    expect(options.map((o) => [o.value, o.disabled])).toEqual([
+      ['', false],
+      ['c1', false],
+      ['c2', true],
+      ['c3', false],
+    ])
+    expect(options[2].textContent).toMatch(/^00002 · Copropriétaire 2 \(fictif\) — Solde repris de /)
+    expect(bouton('Valider').disabled).toBe(true)
+  })
+
+  it('aperçu puis validation', async () => {
+    await installerBase()
+    await rendreEcran()
+    await ouvrirLaSaisie()
+    const avant = await compter()
+    await voirLApercu()
+    await apercuAffiche()
+    const lignes = within(dialogue().getByRole('table', { name: 'Imputation proposée' })).getAllByRole('row').slice(1)
+    expect(lignes.map((l) => within(l).getAllByRole('cell').map(texteDe))).toEqual([['Provisions T4 2026', '01/10/2026', eur(27_000)]])
+    expect(texteDe(screen.getByRole('dialog'))).toContain(`Reste à imputer : ${eur(0)}`)
+    expect(dialogue().getByText('Pièce n° 3, si rien d’autre ne s’écrit entre-temps.')).toBeTruthy()
+    expect(dialogue().getByText('Compte 512 et journal (numérotation provisoire) : ACAC.51200.00000.0 · B1')).toBeTruthy()
+    expect(await compter()).toEqual(avant)
+    expect(bouton('Valider').disabled).toBe(false)
+    await cliquerEtAttendre('Valider')
+    await waitFor(() => expect(dernierToast()).toMatchObject({ kind: 'success', title: 'Encaissement enregistré', desc: 'Pièce n° 3' }))
+    expect(await compter()).toMatchObject({ pieces: avant.pieces + 1, encaissements: avant.encaissements + 1 })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(lignesDuTableau()).toHaveLength(1))
+    const [ecrit] = await m().ajDb.encaissements.toArray()
+    expect(ecrit).toMatchObject({ compteId: 'c1', date: '2027-01-15', montantCentimes: 27_000, journal: { code: 'B1', banqueId: 'b1', compteEncaissement: 'ACAC.51200.00000.0' }, piece: { mode: 'Virement', numero: 'VIR-0001' } })
+  })
+
+  it('le toast reprend le numéro écrit', async () => {
+    await installerBase()
+    await rendreEcran()
+    await ouvrirLaSaisie()
+    await voirLApercu()
+    await apercuAffiche()
+    expect(dialogue().getByText(/^Pièce n° 3,/)).toBeTruthy()
+    // Une autre pièce s'écrit entre l'aperçu et la validation : elle prend le n° 3.
+    await ecrireVirement('c2', 1_000, '2027-01-15', 'enc-autre')
+    await cliquerEtAttendre('Valider')
+    await waitFor(() => expect(dernierToast()).toMatchObject({ kind: 'success', desc: 'Pièce n° 4' }))
+  })
+
+  it('aperçu refusé : message de la couche de données, rien n’est écrit', async () => {
+    await installerBase()
+    await rendreEcran()
+    await ouvrirLaSaisie({ mode: 'Chèque', numero: '' })
+    const avant = await compter()
+    await voirLApercu()
+    await waitFor(() => expect(alertes()).toHaveLength(1))
+    expect(alertes()[0]).toContain('Chèque : numéro du chèque attendu (référence du paiement, arrêté du 14 mars 2005, art. 4).')
+    expect(dialogue().queryByRole('table', { name: 'Imputation proposée' })).toBeNull()
+    expect(dialogue().queryByRole('button', { name: 'Ouvrir l’exercice' })).toBeNull()
+    expect(bouton('Valider').disabled).toBe(true)
+    expect(await compter()).toEqual(avant)
+  })
+
+  it('montant illisible : pas d’aperçu', async () => {
+    await installerBase()
+    await rendreEcran()
+    await ouvrirLaSaisie({ montant: '12,345' })
+    await voirLApercu()
+    await waitFor(() => expect(alertes()).toHaveLength(1))
+    expect(alertes()[0]).toContain('Montant illisible : en euros, au centime près (ex. 1\u00A0250,00).')
+    expect(dialogue().queryByRole('table', { name: 'Imputation proposée' })).toBeNull()
+    expect(bouton('Valider').disabled).toBe(true)
+  })
+
+  it('date hors des exercices : refus, puis « Ouvrir l’exercice » proposé sur douze mois', async () => {
+    await installerBase()
+    await rendreEcran()
+    await ouvrirLaSaisie({ date: '2025-06-30' })
+    await voirLApercu()
+    await waitFor(() => expect(alertes()).toHaveLength(1))
+    expect(alertes()[0]).toMatch(/Encaissement daté du 30\/06\/2025 : hors des exercices du syndicat ouverts dans VitFix/)
+    const exercicesAvant = await m().ajDb.exercices.count()
+    await cliquerEtAttendre('Ouvrir l’exercice')
+    expect(screen.getAllByRole('dialog')).toHaveLength(2)
+    expect(dialogue().getByRole('heading', { name: 'Ouvrir l’exercice' })).toBeTruthy()
+    expect(dialogue().getByText(/^L’encaissement daté du 30\/06\/2025 doit y être compris/)).toBeTruthy()
+    expect((dialogue().getByLabelText('Ouverture') as HTMLInputElement).value).toBe('2025-01-01')
+    expect((dialogue().getByLabelText('Clôture') as HTMLInputElement).value).toBe('2025-12-31')
+    expect(alertes()).toEqual([])
+    // Bornes changées : les deux avertissements, sans rien bloquer.
+    saisir('Clôture', '2025-09-30')
+    expect(alertes()).toHaveLength(2)
+    expect(alertes()[0]).toContain('Exercice du 01/01/2025 au 30/09/2025 : l’exercice du syndicat couvre douze mois (décret n° 2005-240 du 14 mars 2005, art. 5).')
+    expect(alertes()[1]).toContain('Bornes changées : l’exercice proposé allait du 01/01/2025 au 31/12/2025, calé sur la date de clôture des exercices déjà ouverts du syndicat. À vérifier avant d’ouvrir l’exercice.')
+    saisir('Clôture', '2025-12-31')
+    expect(alertes()).toEqual([])
+    await cliquerEtAttendre('Enregistrer')
+    await waitFor(() => expect(dernierToast()).toMatchObject({ kind: 'success', title: 'Exercice ouvert' }))
+    expect(await m().ajDb.exercices.count()).toBe(exercicesAvant + 1)
+    await waitFor(() => expect(screen.getAllByRole('dialog')).toHaveLength(1))
+    // Le refus n'est plus affiché ; un nouvel aperçu est accepté.
+    await waitFor(() => expect(alertes()).toEqual([]))
+    await voirLApercu()
+    await apercuAffiche()
+    expect(bouton('Valider').disabled).toBe(false)
+  })
+
+  it('date à venir : refus, sans « Ouvrir l’exercice » (ouvrir un exercice ne lèverait pas ce refus)', async () => {
+    await installerBase()
+    await rendreEcran()
+    await ouvrirLaSaisie({ date: '2028-03-10' })
+    await voirLApercu()
+    await waitFor(() => expect(alertes()).toHaveLength(1))
+    expect(alertes()[0]).toMatch(/Encaissement refusé : corriger la date\./)
+    expect(dialogue().queryByRole('button', { name: 'Ouvrir l’exercice' })).toBeNull()
+  })
+
+  it('paiement saisi en retard : avant et après montrés, réimputation écrite seulement à la validation (enc-22 B)', async () => {
+    await installerBase()
+    await ecrireVirement('c1', 27_000, '2027-01-15', 'enc-janvier')
+    await rendreEcran()
+    await ouvrirLaSaisie({ date: '2026-12-20', montant: '200,00', mode: 'Chèque', numero: '0001234' })
+    await voirLApercu()
+    await apercuAffiche()
+    const fenetre = texteDe(screen.getByRole('dialog'))
+    expect(fenetre).toContain('Paiement saisi en retard')
+    expect(fenetre).toContain('Encaissement du 15/01/2027, pièce n° 3')
+    expect(fenetre).toContain('pièce de reclassement n° 5')
+    const avantApres = within(dialogue().getByRole('table', { name: 'Imputation avant et après' })).getAllByRole('row').slice(1)
+    expect(avantApres.map((l) => within(l).getAllByRole('cell').map(texteDe))).toEqual([
+      ['Provisions T4 2026 · 01/10/2026', eur(27_000), eur(7_000)],
+      ['Provisions T1 2027 · 01/01/2027', '—', eur(19_048)],
+      ['Fonds de travaux T1 2027 · 01/01/2027', '—', eur(952)],
+      ['Reste à imputer', eur(0), eur(0)],
+    ])
+    expect(alertes()).toEqual([])
+    expect(dialogue().queryByRole('checkbox', { name: /J’ai lu/ })).toBeNull()
+    expect(await m().ajDb.encaissements.get('enc-janvier')).not.toHaveProperty('reimputations')
+    await cliquerEtAttendre('Valider')
+    await waitFor(() => expect(dernierToast()).toMatchObject({ kind: 'success', title: 'Encaissement enregistré', desc: 'Pièce n° 4' }))
+    const reimpute = await m().ajDb.encaissements.get('enc-janvier')
+    expect(reimpute?.reimputations).toHaveLength(1)
+    expect(reimpute?.reimputations?.[0]).not.toHaveProperty('avertissementsConfirmes')
+  })
+
+  it('avertissement (lot vendu) : « Valider » inactif tant que la case n’est pas cochée ; la confirmation est gardée', async () => {
+    await installerBase()
+    await ecrireVirement('c1', 27_000, '2027-01-15', 'enc-janvier')
+    await vendreLeLot1()
+    await rendreEcran()
+    await ouvrirLaSaisie({ date: '2026-12-20', montant: '200,00', mode: 'Chèque', numero: '0001234' })
+    await voirLApercu()
+    await apercuAffiche()
+    expect(alertes()).toHaveLength(1)
+    expect(alertes()[0]).toContain(
+      'Lot 1 : position sortie le 18/01/2027, après le 20/12/2026, date de l’encaissement en cause : changement de propriétaire pendant la période réimputée ; un état daté ou les comptes de la mutation ont pu reposer sur l’imputation d’avant.',
+    )
+    expect(alertes()[0]).toMatch(/^Avertissement/)
+    expect(screen.getByRole('dialog').querySelector('.alert')?.className.trim()).toBe('alert warn')
+    expect(bouton('Valider').disabled).toBe(true)
+    fireEvent.click(dialogue().getByRole('checkbox', { name: 'J’ai lu ces avertissements et je confirme l’écriture' }))
+    expect(bouton('Valider').disabled).toBe(false)
+    await cliquerEtAttendre('Valider')
+    await waitFor(() => expect(dernierToast()).toMatchObject({ kind: 'success', title: 'Encaissement enregistré' }))
+    expect((await m().ajDb.encaissements.get('enc-janvier'))?.reimputations?.[0].avertissementsConfirmes).toBe(true)
+  })
+
+  it('un champ changé après l’aperçu masque l’aperçu et désactive « Valider »', async () => {
+    await installerBase()
+    await rendreEcran()
+    await ouvrirLaSaisie()
+    await voirLApercu()
+    await apercuAffiche()
+    expect(bouton('Valider').disabled).toBe(false)
+    saisir('Montant', '271,00')
+    expect(dialogue().queryByRole('table', { name: 'Imputation proposée' })).toBeNull()
+    expect(bouton('Valider').disabled).toBe(true)
+    // La case « Imputer le reliquat » compte aussi.
+    await voirLApercu()
+    await apercuAffiche()
+    fireEvent.click(dialogue().getByRole('checkbox', { name: 'Imputer le reliquat sur les appels à venir' }))
+    expect(dialogue().queryByRole('table', { name: 'Imputation proposée' })).toBeNull()
+    expect(bouton('Valider').disabled).toBe(true)
+  })
+
+  it('double clic sur « Valider » : une seule écriture', async () => {
+    await installerBase()
+    await rendreEcran()
+    await ouvrirLaSaisie()
+    await voirLApercu()
+    await apercuAffiche()
+    const avant = await compter()
+    const valider = bouton('Valider')
+    await act(async () => {
+      fireEvent.click(valider)
+      fireEvent.click(valider)
+    })
+    await patienter()
+    await waitFor(() => expect(dernierToast()).toMatchObject({ kind: 'success', title: 'Encaissement enregistré' }))
+    await patienter()
+    expect(await compter()).toMatchObject({ pieces: avant.pieces + 1, encaissements: avant.encaissements + 1 })
+  })
+
+  it('« Encaisser » sur la ligne d’un compte : la saisie s’ouvre sur ce compte', async () => {
+    await installerBase()
+    await rendreEcran()
+    fireEvent.click(within(within(panneau('Comptes copropriétaires')).getAllByRole('row')[2]).getByRole('button', { name: 'Encaisser' }))
+    expect((dialogue().getByLabelText('Compte copropriétaire') as HTMLSelectElement).value).toBe('c2')
   })
 })
