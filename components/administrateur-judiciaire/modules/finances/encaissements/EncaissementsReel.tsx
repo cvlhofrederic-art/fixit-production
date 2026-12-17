@@ -288,13 +288,14 @@ function EncaissementsDuSyndicat({ copro }: Readonly<{ copro: CoproprieteVue }>)
       {donnees && fenetre?.type === 'rejet' && (
         <RejetBanqueModal open onClose={fermer} coproprieteId={copro.id} mandatId={copro.mandatId} ligne={fenetre.ligne} donnees={donnees} lignes={lignes} onEcrit={ecrit} onExerciceOuvert={lus.relire} />
       )}
-      {donnees && fenetre?.type === 'erreur' && aAnnuler && (
+      {donnees && fenetre?.type === 'erreur' && aAnnuler?.traitementId && (
         <AnnulationErreurModal
           open
           onClose={fermer}
           coproprieteId={copro.id}
           mandatId={copro.mandatId}
           ligne={fenetre.ligne}
+          pieceId={aAnnuler.traitementId}
           encaissement={aAnnuler}
           exercices={donnees.exercices}
           lignes={lignes}

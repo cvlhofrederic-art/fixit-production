@@ -48,7 +48,9 @@ export interface AnnulationErreurModalProps {
   coproprieteId: string
   mandatId: string
   ligne: LigneEncaissementVue
-  /** L'encaissement de la ligne, tel qu'il est écrit (sa pièce à annuler ; ce que « Ressaisir » reprend). */
+  /** Pièce d'encaissement à annuler, entière. */
+  pieceId: string
+  /** L'encaissement de la ligne, tel qu'il est écrit (ce que « Ressaisir » reprend). */
   encaissement: EncaissementCoproprietaireEnregistre
   exercices: readonly BornesExercice[]
   /** Lignes du tableau de l'écran (désignation des encaissements réimputés). */
@@ -65,6 +67,7 @@ export function AnnulationErreurModal({
   coproprieteId,
   mandatId,
   ligne,
+  pieceId,
   encaissement,
   exercices,
   lignes,
@@ -82,7 +85,7 @@ export function AnnulationErreurModal({
   const valider = () =>
     apercu.ecrire(async () => {
       if (apercu.resultat === null) return
-      const resultat = await annulerPieceEncaissementsPourErreur(coproprieteId, encaissement.traitementId, saisie(apercu.confirme))
+      const resultat = await annulerPieceEncaissementsPourErreur(coproprieteId, pieceId, saisie(apercu.confirme))
       push({ kind: 'success', title: 'Annulation enregistrée', desc: `Pièce n° ${resultat.annulation.numero}` })
       setEcrit(resultat)
       onEcrit()
@@ -155,7 +158,7 @@ export function AnnulationErreurModal({
       ) : (
         <PiedApercu
           onClose={onClose}
-          onVoir={() => void apercu.voir(() => apercuAnnulationPourErreur(coproprieteId, encaissement.traitementId, saisie(false)))}
+          onVoir={() => void apercu.voir(() => apercuAnnulationPourErreur(coproprieteId, pieceId, saisie(false)))}
           onValider={() => void valider()}
           validable={apercu.resultat !== null && !confirmationAttendue(reimputations, apercu.confirme)}
           occupe={apercu.occupe}

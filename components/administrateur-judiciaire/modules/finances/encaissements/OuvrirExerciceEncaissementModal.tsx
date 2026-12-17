@@ -52,7 +52,7 @@ export function OuvrirExerciceEncaissementModal({ open, onClose, coproprieteId, 
     setOccupe(true)
     try {
       const exercice = await ouvrirExercice(coproprieteId, { ...bornes, encaissement: jour })
-      push({ kind: 'success', title: 'Exercice ouvert', desc: `Exercice ${exercice.nom}, du ${dateIsoVersFr(exercice.ouverture)} au ${dateIsoVersFr(exercice.cloture)}` })
+      push({ kind: 'success', title: 'Exercice ouvert', desc: `Exercice ${exercice.nom}, du ${dateIsoVersFr(bornes.ouverture)} au ${dateIsoVersFr(bornes.cloture)}` })
       onOuvert()
     } catch (erreur) {
       setRefus(messageErreur(erreur))
