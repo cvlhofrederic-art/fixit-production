@@ -92,6 +92,8 @@ export interface ReimputationVue {
   /** Numéro de la pièce de reclassement ; null : mise à jour sans pièce (décision du 30/11/2026, question 18). */
   pieceNumero: number | null
   avertissements: AvertissementReimputation[]
+  /** Avertissements lus et confirmés avant l'écriture (choix par défaut enc-24 B) ; absent : rien n'était à confirmer, ou réimputation écrite avant ce choix. */
+  avertissementsConfirmes?: true
 }
 
 export interface LigneEncaissementVue {
@@ -161,6 +163,7 @@ export function lignesEncaissements(d: DonneesVueEncaissements): LigneEncaisseme
         cause: LIBELLES_CAUSE[r.cause.type],
         pieceNumero: r.traitementId ? (pieces.get(r.traitementId)?.numero ?? null) : null,
         avertissements: r.avertissements ?? [],
+        ...(r.avertissementsConfirmes ? { avertissementsConfirmes: true as const } : {}),
       })),
       rejet: e.annulation ? refusee(`Déjà annulé le ${dateIsoVersFr(e.annulation.le)} (${e.annulation.motif}).`) : POSSIBLE,
       erreurDeSaisie: annulationPourErreur(

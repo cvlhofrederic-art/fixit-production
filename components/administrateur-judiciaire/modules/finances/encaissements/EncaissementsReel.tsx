@@ -1,7 +1,9 @@
 'use client'
 
 import { useState } from 'react'
+import { AnnulationErreurModal } from '@/components/administrateur-judiciaire/modules/finances/encaissements/AnnulationErreurModal'
 import { STYLE_TEXTE, eur } from '@/components/administrateur-judiciaire/modules/finances/encaissements/apercu-commun'
+import { DetailEncaissementModal } from '@/components/administrateur-judiciaire/modules/finances/encaissements/DetailEncaissementModal'
 import {
   LIBELLES_STATUT,
   compteQuiRecoit,
@@ -243,6 +245,7 @@ function EncaissementsDuSyndicat({ copro }: Readonly<{ copro: CoproprieteVue }>)
   const saisiePossible = recoit?.recoit === true && comptes.some((c) => c.motifRefus === null)
   const lignes = donnees ? lignesEncaissements(donnees) : []
   const fermer = () => setFenetre(null)
+  const aAnnuler = fenetre?.type === 'erreur' ? donnees?.etat.encaissements.find((e) => e.id === fenetre.ligne.id) : undefined
   const ecrit = () => {
     lus.relire()
     fermer()
@@ -285,6 +288,22 @@ function EncaissementsDuSyndicat({ copro }: Readonly<{ copro: CoproprieteVue }>)
       {donnees && fenetre?.type === 'rejet' && (
         <RejetBanqueModal open onClose={fermer} coproprieteId={copro.id} mandatId={copro.mandatId} ligne={fenetre.ligne} donnees={donnees} lignes={lignes} onEcrit={ecrit} onExerciceOuvert={lus.relire} />
       )}
+      {donnees && fenetre?.type === 'erreur' && aAnnuler && (
+        <AnnulationErreurModal
+          open
+          onClose={fermer}
+          coproprieteId={copro.id}
+          mandatId={copro.mandatId}
+          ligne={fenetre.ligne}
+          encaissement={aAnnuler}
+          exercices={donnees.exercices}
+          lignes={lignes}
+          onEcrit={lus.relire}
+          onRessaisir={(prerempli) => setFenetre({ type: 'saisie', prerempli })}
+          onExerciceOuvert={lus.relire}
+        />
+      )}
+      <DetailEncaissementModal open={fenetre?.type === 'detail'} onClose={fermer} ligne={fenetre?.type === 'detail' ? fenetre.ligne : null} />
     </>
   )
 }

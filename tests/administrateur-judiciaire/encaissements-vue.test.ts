@@ -129,6 +129,15 @@ describe('lignes du tableau', () => {
     expect(LIBELLES_CAUSE['erreur-de-saisie']).toBe('Annulation pour erreur de saisie')
   })
 
+  it('historique des réimputations : la confirmation gardée d’un avertissement est rendue (choix par défaut enc-24 B)', () => {
+    const avertissement = { type: 'recouvrement-ouvert' as const, le: '2026-11-05', message: 'Dossier ouvert (fictif).' }
+    const reimputations: ReimputationEcrite[] = [
+      { traitementId: 'P5', le: '2027-02-15', cause: { type: 'encaissement-en-retard', encaissementIds: ['e0'], traitementId: 'P4', date: '2026-12-20' }, avant: imputation([['A1:L1', 27_000]]), mouvements: [], mention: 'm', avertissements: [avertissement], avertissementsConfirmes: true },
+    ]
+    const [ligne] = lignesEncaissements(donnees({ etat: { encaissements: [encaissement('e1', { reimputations })], soldes: [], ecarts: [] } }))
+    expect(ligne.reimputations).toEqual([{ le: '2027-02-15', cause: 'Paiement saisi en retard', pieceNumero: 5, avertissements: [avertissement], avertissementsConfirmes: true }])
+  })
+
   it('rejet de la banque : possible tant que l’encaissement n’est pas annulé', () => {
     const [ouvert, annule] = lignesEncaissements(
       donnees({ etat: { encaissements: [encaissement('e1'), encaissement('e2', { annulation: rejet, statut: 'Annulé' })], soldes: [], ecarts: [] } }),

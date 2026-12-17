@@ -465,6 +465,14 @@ async function ouvrirDepuisLaLigne(rang: number, action: string) {
 }
 const statutDeLaLigne = (rang: number): string => texteDe(within(lignesDuTableau()[rang]).getAllByRole('cell')[7])
 const texteDeLaFenetre = (): string => texteDe(screen.getAllByRole('dialog').at(-1))
+/** « Fermer » du pied de la fenêtre (la croix de l'en-tête porte le même nom). */
+async function fermerParLePied() {
+  const fermer = within(screen.getAllByRole('dialog').at(-1)?.querySelector('.modal-foot') as HTMLElement).getByRole('button', { name: 'Fermer' })
+  await act(async () => {
+    fireEvent.click(fermer)
+  })
+  await patienter()
+}
 
 describe('Encaissements — rejet de la banque', () => {
   async function ouvrirLeRejet(rang = 0, champs: { date?: string; motif?: string; reference?: string } = {}) {
@@ -601,5 +609,191 @@ describe('Encaissements — rejet de la banque', () => {
     await waitFor(() => expect(dernierToast()).toMatchObject({ kind: 'success', title: 'Rejet de la banque enregistré' }))
     await patienter()
     expect(await compter()).toMatchObject({ pieces: avant.pieces + 1, encaissements: avant.encaissements })
+  })
+})
+
+describe('Encaissements — annulation pour erreur de saisie et détail', () => {
+  const TITRE = "Annulation d'encaissement pour erreur de saisie"
+  const ACTION = 'Annuler la pièce pour erreur de saisie'
+  async function ouvrirLAnnulation(champs: { motif?: string; explication?: string } = {}) {
+    await ouvrirDepuisLaLigne(0, ACTION)
+    expect(dialogue().getByRole('heading', { name: TITRE })).toBeTruthy()
+    const { motif = 'montant', explication = 'Le chèque était de 720,00 €, pas de 270,00 €.' } = champs
+    saisir('Motif', motif)
+    saisir('Explication', explication)
+  }
+  const apercuDeLAnnulation = () => waitFor(() => expect(texteDeLaFenetre()).toMatch(/Pièce d’annulation n° \d+, si rien d’autre ne s’écrit entre-temps\./))
+
+  it('aperçu puis validation : statut « Annulé (erreur de saisie) »', async () => {
+    await installerBase()
+    await ecrireVirement('c1', 27_000, '2027-01-15', 'enc-1')
+    await rendreEcran()
+    await ouvrirDepuisLaLigne(0, ACTION)
+    expect(Array.from(screen.getByRole('dialog').querySelectorAll('label')).map(texteDe)).toEqual(['Motif', 'Explication'])
+    expect(Array.from((dialogue().getByLabelText('Motif') as HTMLSelectElement).options).map((o) => [o.value, o.textContent])).toEqual([
+      ['montant', 'Montant erroné'],
+      ['compte', 'Mauvais compte copropriétaire'],
+      ['doublon', 'Paiement saisi deux fois'],
+    ])
+    expect(texteDeLaFenetre()).toContain(`Encaissement du 15/01/2027, pièce n° 3 · 00001 · Copropriétaire 1 (fictif) · Virement · VIR-enc-1 · ${eur(27_000)}`)
+    saisir('Explication', 'Le virement était de 720,00 €, pas de 270,00 €.')
+    const avant = await compter()
+    await voirLApercu()
+    await apercuDeLAnnulation()
+    expect(texteDeLaFenetre()).toContain('Pièce d’annulation n° 4, si rien d’autre ne s’écrit entre-temps.')
+    expect(await compter()).toEqual(avant)
+    await cliquerEtAttendre('Valider')
+    await waitFor(() => expect(dernierToast()).toMatchObject({ kind: 'success', title: 'Annulation enregistrée', desc: 'Pièce n° 4' }))
+    expect(await compter()).toMatchObject({ pieces: avant.pieces + 1, encaissements: avant.encaissements })
+    await waitFor(() => expect(statutDeLaLigne(0)).toBe('Annulé (erreur de saisie)'))
+    expect((await m().ajDb.encaissements.get('enc-1'))?.annulation).toMatchObject({ nature: 'erreur-saisie', le: AUJOURDHUI })
+  })
+
+  it('explication vide : refus de la couche de données affiché, rien n’est écrit', async () => {
+    await installerBase()
+    await ecrireVirement('c1', 27_000, '2027-01-15', 'enc-1')
+    await rendreEcran()
+    await ouvrirLAnnulation({ explication: '  ' })
+    const avant = await compter()
+    await voirLApercu()
+    await waitFor(() => expect(alertes()).toHaveLength(1))
+    expect(alertes()[0]).toBe('Annulation refuséeAnnulation pour erreur de saisie : explication attendue (ce qui est faux) ; elle fait la note de correction (arrêté du 14 mars 2005, art. 4).')
+    expect(screen.getByRole('dialog').querySelector('.alert')?.className.trim()).toBe('alert rust')
+    expect(dialogue().queryByRole('button', { name: 'Ouvrir l’exercice' })).toBeNull()
+    expect(bouton('Valider').disabled).toBe(true)
+    expect(await compter()).toEqual(avant)
+  })
+
+  it('jour de la saisie hors des exercices : refus, « Ouvrir l’exercice » pour ce jour', async () => {
+    await installerBase()
+    await ecrireVirement('c1', 27_000, '2026-12-15', 'enc-1')
+    await retirerLExercice2027()
+    await rendreEcran()
+    await ouvrirLAnnulation()
+    await voirLApercu()
+    await waitFor(() => expect(alertes()).toHaveLength(1))
+    expect(alertes()[0]).toMatch(/Correction datée du 20\/01\/2027, jour de la saisie : hors des exercices du syndicat ouverts dans VitFix/)
+    await cliquerEtAttendre('Ouvrir l’exercice')
+    expect(texteDeLaFenetre()).toContain('Le jour de la saisie, le 20/01/2027, doit y être compris')
+    await cliquerEtAttendre('Enregistrer')
+    await waitFor(() => expect(screen.getAllByRole('dialog')).toHaveLength(1))
+    await voirLApercu()
+    await apercuDeLAnnulation()
+    expect(bouton('Valider').disabled).toBe(false)
+  })
+
+  it('pièce pointée au rapprochement : action désactivée avec sa raison', async () => {
+    await installerBase()
+    await ecrireVirement('c1', 27_000, '2027-01-15', 'enc-1')
+    await m().ajDb.encaissements.update('enc-1', { statut: 'Rapproché' })
+    await rendreEcran()
+    const action = within(lignesDuTableau()[0]).getByRole('button', { name: ACTION }) as HTMLButtonElement
+    expect(action.disabled).toBe(true)
+    expect(action.title).toBe('Encaissement de la pièce n° 3 pointé au rapprochement bancaire : ce n’est pas une erreur de saisie à annuler.')
+    expect(statutDeLaLigne(0)).toBe('Rapproché')
+  })
+
+  it('« Ressaisir » après une erreur de montant : saisie préremplie ; rien pour un doublon', async () => {
+    await installerBase()
+    await ecrireVirement('c1', 27_000, '2027-01-15', 'enc-1')
+    await ecrireVirement('c2', 12_345, '2027-01-16', 'enc-2')
+    await rendreEcran()
+    await ouvrirLAnnulation()
+    await voirLApercu()
+    await apercuDeLAnnulation()
+    expect(dialogue().queryByRole('button', { name: 'Ressaisir' })).toBeNull()
+    await cliquerEtAttendre('Valider')
+    await waitFor(() => expect(dernierToast()).toMatchObject({ kind: 'success', title: 'Annulation enregistrée' }))
+    expect(texteDeLaFenetre()).toContain('Pièce n° 3 annulée par la pièce n° 5.')
+    expect(dialogue().queryByRole('button', { name: 'Valider' })).toBeNull()
+    await cliquerEtAttendre('Ressaisir')
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    expect(dialogue().getByRole('heading', { name: 'Saisir un encaissement' })).toBeTruthy()
+    const valeur = (libelle: string) => (dialogue().getByLabelText(libelle) as HTMLInputElement).value
+    expect(['Date', 'Compte copropriétaire', 'Montant', 'Mode', 'N°'].map(valeur)).toEqual(['2027-01-15', 'c1', '270,00', 'Virement', 'VIR-enc-1'])
+    await cliquerEtAttendre('Annuler')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    // Doublon : rien à ressaisir.
+    await ouvrirDepuisLaLigne(1, ACTION)
+    saisir('Motif', 'doublon')
+    saisir('Explication', 'Virement déjà saisi la veille.')
+    await voirLApercu()
+    await apercuDeLAnnulation()
+    await cliquerEtAttendre('Valider')
+    await waitFor(() => expect(texteDeLaFenetre()).toContain('Pièce n° 4 annulée par la pièce n° 6.'))
+    expect(dialogue().queryByRole('button', { name: 'Ressaisir' })).toBeNull()
+    await fermerParLePied()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('double clic sur « Valider » : une seule écriture', async () => {
+    await installerBase()
+    await ecrireVirement('c1', 27_000, '2027-01-15', 'enc-1')
+    await rendreEcran()
+    await ouvrirLAnnulation()
+    await voirLApercu()
+    await apercuDeLAnnulation()
+    const avant = await compter()
+    const valider = bouton('Valider')
+    await act(async () => {
+      fireEvent.click(valider)
+      fireEvent.click(valider)
+    })
+    await patienter()
+    await waitFor(() => expect(dernierToast()).toMatchObject({ kind: 'success', title: 'Annulation enregistrée' }))
+    await patienter()
+    expect(await compter()).toMatchObject({ pieces: avant.pieces + 1 })
+  })
+
+  it('détail d’un encaissement : champs de la ligne', async () => {
+    await installerBase()
+    await ecrireVirement('c1', 30_000, '2027-01-15', 'enc-1')
+    await rendreEcran()
+    await ouvrirDepuisLaLigne(0, 'Détail')
+    expect(dialogue().getByRole('heading', { name: 'Encaissement du 15/01/2027' })).toBeTruthy()
+    const texte = texteDeLaFenetre()
+    for (const attendu of ['Pièce n°3', 'Compte00001 · Copropriétaire 1 (fictif)', 'Mode et n°Virement · VIR-enc-1', `Montant${eur(30_000)}`, `Imputé${eur(30_000)}`, `Reste à imputer${eur(0)}`, 'StatutEnregistré', 'RéimputationsAucune'])
+      expect(texte).toContain(attendu)
+    await fermerParLePied()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('détail d’un encaissement réimputé avec pièce : cause, pièce, avertissement et « Avertissement confirmé »', async () => {
+    await installerBase()
+    await ecrireVirement('c1', 27_000, '2027-01-15', 'enc-janvier')
+    await vendreLeLot1()
+    await m().encaissementsDb.ecrireEncaissements(copro().id, [{ id: 'enc-retard', compteId: 'c1', montantCentimes: 20_000, piece: { mode: 'Chèque', numero: '0001234' } }], {
+      date: '2026-12-20',
+      mandatId: copro().mandatId,
+      journal: { code: 'B1', banqueId: 'b1', compteEncaissement: 'ACAC.51200.00000.0' },
+      aujourdhui: AUJOURDHUI,
+      reimputerDansLOrdreDesDates: true,
+      avertissementsConfirmes: true,
+    })
+    await rendreEcran()
+    await ouvrirDepuisLaLigne(1, 'Détail')
+    const texte = texteDeLaFenetre()
+    expect(texte).toContain('20/01/2027 · Paiement saisi en retard · Pièce n° 5')
+    expect(texte).toContain('Lot 1 : position sortie le 18/01/2027, après le 20/12/2026')
+    expect(texte).toContain('Avertissement confirmé')
+    expect(texte).not.toContain('Mise à jour sans pièce')
+  })
+
+  it('détail d’un encaissement réimputé sans pièce : « Mise à jour sans pièce »', async () => {
+    await installerBase()
+    await ecrireVirement('c1', 27_000, '2027-01-15', 'enc-1')
+    const ecrit = await m().ajDb.encaissements.get('enc-1')
+    // Historique posé en base : la mise à jour sans pièce (question 18) ne naît que d'un déplacement entre les lots d'un même appel.
+    await m().ajDb.encaissements.update('enc-1', {
+      reimputations: [
+        { traitementId: null, le: '2027-01-18', cause: { type: 'rejet-de-la-banque', encaissementIds: ['enc-0'], traitementId: 'P0', date: '2027-01-10', annulationId: 'P9' }, avant: ecrit!.imputation, mouvements: [], mention: 'Fictif' },
+      ],
+    })
+    await rendreEcran()
+    expect(texteDe(within(lignesDuTableau()[0]).getAllByRole('cell')[8])).toBe('1 fois')
+    await ouvrirDepuisLaLigne(0, 'Détail')
+    const texte = texteDeLaFenetre()
+    expect(texte).toContain('18/01/2027 · Rejet de la banque · Mise à jour sans pièce')
+    expect(texte).not.toContain('Avertissement confirmé')
   })
 })
