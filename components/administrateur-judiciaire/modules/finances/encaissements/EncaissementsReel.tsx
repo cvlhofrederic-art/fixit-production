@@ -51,8 +51,9 @@ import { useCodeCoproCourant } from '@/lib/administrateur-judiciaire/selection'
  * - « Comptes copropriétaires » : solde, dernier encaissement, et le motif de ceux que l'écriture refuserait (écart, solde
  *   repris dû : montré compte par compte, jamais additionné).
  * - « Encaissements du syndicat » : une ligne par encaissement, annulés compris, avec ses actions ; une action impossible
- *   est désactivée et sa raison est écrite sous les boutons (pas en infobulle : un bouton désactivé ne prend pas le focus,
- *   et le toucher ne montre aucune infobulle).
+ *   est désactivée et sa raison est écrite en texte juste sous son bouton, reliée à lui par aria-describedby (pas en
+ *   infobulle : un bouton désactivé ne prend pas le focus, et le toucher ne montre aucune infobulle). Placée sous son
+ *   bouton, la raison n'en répète pas le nom : dans la colonne étroite du tableau, elle tient en moins de lignes.
  * - Focus : après un rejet ou une annulation écrits, l'action d'où l'on venait est désactivée ; le focus est rendu à
  *   « Détail » de la même ligne, jamais laissé sur la page (ui/Modal.tsx, réponses du 07/12/2026).
  * - Indicateurs « Soldes débiteurs » et « Soldes créditeurs » : hors comptes en écart et soldes repris des anciennes
@@ -194,18 +195,27 @@ export type ActionDeLigne = 'detail' | 'rejet' | 'erreur'
 const LIBELLE_REJET = 'Rejet de la banque'
 const LIBELLE_ERREUR = 'Annuler la pièce pour erreur de saisie'
 
-function BoutonAction({ libelle, action, onClick }: Readonly<{ libelle: string; action: ActionPossible; onClick: () => void }>) {
-  return (
-    <button type="button" className="btn ghost sm" disabled={!action.possible} onClick={onClick}>
-      {libelle}
-    </button>
-  )
-}
+/** Espace entre la raison d'une action impossible et le bouton suivant (la classe field-hint n'a de marge qu'au-dessus). */
+const STYLE_RAISON = { marginBottom: 6 } as const
 
-/** Raison d'une action impossible, en texte sous les boutons : lisible au clavier, au lecteur d'écran et au toucher. */
-function RaisonImpossible({ libelle, action }: Readonly<{ libelle: string; action: ActionPossible }>) {
-  if (action.possible || !action.raison) return null
-  return <p className="muted" style={STYLE_TEXTE}>{`« ${libelle} » impossible. ${action.raison}`}</p>
+/**
+ * Bouton d'une action de ligne. Impossible : désactivé, sa raison en texte juste dessous (classe field-hint, celle des
+ * indications sous un champ), lisible au clavier, au lecteur d'écran et au toucher, et reliée au bouton par aria-describedby.
+ */
+function BoutonAction({ libelle, action, idRaison, onClick }: Readonly<{ libelle: string; action: ActionPossible; idRaison: string; onClick: () => void }>) {
+  const raison = action.possible ? null : action.raison
+  return (
+    <>
+      <button type="button" className="btn ghost sm" disabled={!action.possible} aria-describedby={raison ? idRaison : undefined} onClick={onClick}>
+        {libelle}
+      </button>
+      {raison && (
+        <p id={idRaison} className="field-hint" style={STYLE_RAISON}>
+          {raison}
+        </p>
+      )}
+    </>
+  )
 }
 
 function EncaissementsPanel({
@@ -250,10 +260,8 @@ function EncaissementsPanel({
                   <button type="button" className="btn ghost sm" ref={(bouton) => refDetail(l.id, bouton)} onClick={() => onAction('detail', l)}>
                     Détail
                   </button>{' '}
-                  <BoutonAction libelle={LIBELLE_REJET} action={l.rejet} onClick={() => onAction('rejet', l)} />{' '}
-                  <BoutonAction libelle={LIBELLE_ERREUR} action={l.erreurDeSaisie} onClick={() => onAction('erreur', l)} />
-                  <RaisonImpossible libelle={LIBELLE_REJET} action={l.rejet} />
-                  <RaisonImpossible libelle={LIBELLE_ERREUR} action={l.erreurDeSaisie} />
+                  <BoutonAction libelle={LIBELLE_REJET} action={l.rejet} idRaison={`encaissement-${l.id}-raison-rejet`} onClick={() => onAction('rejet', l)} />{' '}
+                  <BoutonAction libelle={LIBELLE_ERREUR} action={l.erreurDeSaisie} idRaison={`encaissement-${l.id}-raison-erreur`} onClick={() => onAction('erreur', l)} />
                 </>
               ),
             },

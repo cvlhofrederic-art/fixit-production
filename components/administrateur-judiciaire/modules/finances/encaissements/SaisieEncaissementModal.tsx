@@ -244,11 +244,12 @@ export function SaisieEncaissementModal({
     <Modal open={open} onClose={onClose} labelledBy="encaissements-saisie-titre">
       <ModalHeader id="encaissements-saisie-titre" icon="download" title="Saisir un encaissement" onClose={onClose} />
       <ModalBody>
+        {/* « Date » et « Compte copropriétaire » sur toute la largeur (comme la fenêtre « Nouvel appel de fonds ») : à 375 px, la liste du compte, sur une demi-largeur, coupait le nom du copropriétaire. */}
         <FieldRow>
-          <Field label="Date" name="encaissement-date" hint="Date de l’opération sur le relevé ; pour un chèque, date de la remise">
+          <Field label="Date" name="encaissement-date" hint="Date de l’opération sur le relevé ; pour un chèque, date de la remise" full>
             <input type="date" {...texte('date')} />
           </Field>
-          <Field label="Compte copropriétaire" name="encaissement-compte">
+          <Field label="Compte copropriétaire" name="encaissement-compte" full>
             <select
               value={champs.compteId}
               onChange={(evenement) => {

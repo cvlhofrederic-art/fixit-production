@@ -149,19 +149,22 @@ describe('Encaissements — écran réel', () => {
       expect(bouton.disabled, nom).toBe(false)
       expect(bouton.className, nom).toBe('btn ghost sm')
     }
-    // Action impossible : désactivée, sa raison écrite sous les boutons (un bouton désactivé ne prend pas le focus et
-    // ne montre aucune infobulle au toucher).
+    // Action impossible : désactivée, sa raison écrite en texte juste sous son bouton et reliée à lui (aria-describedby) ;
+    // un bouton désactivé ne prend pas le focus et ne montre aucune infobulle au toucher. La raison ne répète pas le nom
+    // du bouton qu'elle suit : elle tient en moins de lignes dans la colonne.
     const rejet = within(seconde).getByRole('button', { name: 'Rejet de la banque' }) as HTMLButtonElement
     expect(rejet.disabled).toBe(true)
     expect(rejet.title).toBe('')
-    expect(within(seconde).getByText('« Rejet de la banque » impossible. Déjà annulé le 18/01/2027 (Virement retourné).')).toBeTruthy()
+    expect(texteDe(raisonSous(rejet))).toBe('Déjà annulé le 18/01/2027 (Virement retourné).')
     const erreur = within(seconde).getByRole('button', { name: 'Annuler la pièce pour erreur de saisie' }) as HTMLButtonElement
     expect(erreur.disabled).toBe(true)
     expect(erreur.title).toBe('')
-    expect(
-      within(seconde).getByText('« Annuler la pièce pour erreur de saisie » impossible. Un encaissement de la pièce n° 4 est déjà annulé : la pièce ne se contre-passe plus entière.'),
-    ).toBeTruthy()
-    expect(within(premiere).queryByText(/impossible\./)).toBeNull()
+    expect(texteDe(raisonSous(erreur))).toBe('Un encaissement de la pièce n° 4 est déjà annulé : la pièce ne se contre-passe plus entière.')
+    expect(raisonSous(rejet)?.id).not.toBe(raisonSous(erreur)?.id)
+    expect(within(seconde).queryByText(/impossible\./)).toBeNull()
+    // Action possible : aucune raison, rien à relier.
+    expect(within(premiere).getAllByRole('button').map((b) => b.getAttribute('aria-describedby'))).toEqual([null, null, null])
+    expect(within(premiere).getAllByRole('cell')[9].querySelector('p')).toBeNull()
     expect((within(seconde).getByRole('button', { name: 'Détail' }) as HTMLButtonElement).disabled).toBe(false)
   })
 
@@ -183,6 +186,13 @@ describe('Encaissements — écran réel', () => {
 })
 
 const bouton = (nom: string | RegExp) => dialogue().getByRole('button', { name: nom }) as HTMLButtonElement
+/** Raison d'une action impossible : l'élément qui suit le bouton, et celui que son aria-describedby désigne (null sinon). */
+function raisonSous(bouton: HTMLElement): HTMLElement | null {
+  const id = bouton.getAttribute('aria-describedby')
+  const suivant = bouton.nextElementSibling as HTMLElement | null
+  return id !== null && suivant?.id === id ? suivant : null
+}
+
 const alertes = (): string[] => Array.from(screen.getAllByRole('dialog').at(-1)?.querySelectorAll('.alert') ?? []).map(texteDe)
 
 /** Ouvre « Saisir un encaissement » et remplit la date, le compte, le montant, le mode et le numéro. */
@@ -217,6 +227,9 @@ describe('Encaissements — saisir un encaissement', () => {
       'Payeur',
       'Reliquat sur les appels à venir, à la demande du copropriétaire',
     ])
+    // Téléphone : « Date » et « Compte copropriétaire » sur toute la largeur de la fenêtre (classe field-full, comme la
+    // fenêtre « Nouvel appel de fonds »), la liste du compte n'est plus coupée à 375 px ; les autres champs restent par deux.
+    expect(Array.from(fenetre.querySelectorAll('.field.field-full label')).map(texteDe)).toEqual(['Date', 'Compte copropriétaire'])
     // Décision du 20/11/2026 (F111) : la date de l'encaissement est celle de l'opération, pas celle écrite sur le chèque.
     expect(texteDe(fenetre.querySelector('#encaissement-date')?.closest('.field')?.querySelector('.field-hint'))).toBe('Date de l’opération sur le relevé ; pour un chèque, date de la remise')
     // Zone annoncée aux lecteurs d'écran, présente avant tout aperçu.
@@ -880,11 +893,7 @@ describe('Encaissements — annulation pour erreur de saisie et détail', () => 
     await rendreEcran()
     const action = within(lignesDuTableau()[0]).getByRole('button', { name: ACTION }) as HTMLButtonElement
     expect(action.disabled).toBe(true)
-    expect(
-      within(lignesDuTableau()[0]).getByText(
-        '« Annuler la pièce pour erreur de saisie » impossible. Encaissement de la pièce n° 3 pointé au rapprochement bancaire : ce n’est pas une erreur de saisie à annuler.',
-      ),
-    ).toBeTruthy()
+    expect(texteDe(raisonSous(action))).toBe('Encaissement de la pièce n° 3 pointé au rapprochement bancaire : ce n’est pas une erreur de saisie à annuler.')
     expect(statutDeLaLigne(0)).toBe('Rapproché')
   })
 
