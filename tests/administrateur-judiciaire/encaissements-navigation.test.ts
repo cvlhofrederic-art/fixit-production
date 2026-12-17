@@ -27,7 +27,8 @@ describe('Encaissements — menu, registre et Fixy', () => {
     expect(statutEcran('encaissements', 'demo')).toBe('demo')
   })
 
-  it('écran propre à une copropriété', () => {
+  // Contrôle de non-régression : « copro » est la portée de toute route hors cabinet, celle-ci ne doit pas en sortir.
+  it('écran propre à une copropriété (portée par défaut, non-régression)', () => {
     expect(porteeRoute('encaissements')).toBe('copro')
   })
 

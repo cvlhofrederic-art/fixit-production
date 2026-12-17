@@ -1508,7 +1508,7 @@ export function annulerEncaissementEcrit(
       throw new Error(`Encaissement ${encaissementId} d'un autre syndicat (${avant.coproprieteId}) que ${coproprieteId} (D1).`)
     // Après D1 : les exercices lus sont ceux du syndicat de l'encaissement.
     // Choix par défaut enc-43 B : le débit de la banque date la pièce d'annulation, contrôlée sur les exercices comme l'encaissement.
-    await verifierDateDansUnExercice(date, coproprieteId, { datee: `Débit de la banque daté du ${dateIsoVersFr(date)}`, refus: 'Rejet refusé', remede: 'corriger la date ; si elle est juste, ' })
+    await verifierDateDansUnExercice(date, coproprieteId, { datee: `Débit de la banque daté du ${dateIsoVersFr(date)}`, refus: 'Annulation refusée', remede: 'corriger la date ; si elle est juste, ' })
     const donnees = await lireDonnees(coproprieteId)
     const origine = pieceDOrigine(avant, donnees.pieces)
     const segmentSyndicat = segmentComptableSyndicat(donnees.copropriete.code)

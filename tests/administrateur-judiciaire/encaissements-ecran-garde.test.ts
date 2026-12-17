@@ -31,6 +31,13 @@ describe('Encaissements — garde des textes affichés et du style', () => {
     expect(fautifs(/[Rr]éférent métier|[Rr]esponsable du projet/)).toEqual([])
   })
 
+  it('aucun rôle interne hors commentaires dans les refus de la couche de données, affichés mot pour mot', () => {
+    const DB = join(__dirname, '..', '..', 'lib', 'administrateur-judiciaire', 'db')
+    const lus = ['encaissements.ts', 'appels-de-fonds.ts'].map((f) => sansCommentaires(readFileSync(join(DB, f), 'utf8')))
+    expect(lus.every((source) => source.length > 1000)).toBe(true)
+    expect(lus.filter((source) => /[Rr]éférent métier|[Rr]esponsable du projet/.test(source))).toEqual([])
+  })
+
   it('aucune couleur écrite en dur', () => {
     expect(fautifs(/#[0-9a-fA-F]{3,8}\b|rgba?\(/)).toEqual([])
   })

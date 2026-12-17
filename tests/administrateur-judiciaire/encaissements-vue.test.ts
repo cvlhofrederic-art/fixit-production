@@ -374,12 +374,12 @@ describe('compte qui reçoit les paiements : compte désigné par le mode de ten
     })
   })
 
-  it('compte centralisateur du cabinet : aucun compte ne reçoit, avec le motif de la numérotation (enc-04)', () => {
-    expect(compteQuiRecoit({ modeComptes: mode('centralisateur_cabinet'), banques: [sousCompte, courant], journauxEcrits: [] }, 'ACAC')).toEqual({
-      recoit: false,
-      motif:
-        'Sous-compte du compte centralisateur du cabinet : numéro de compte 512 et code de journal pas encore arrêtés pour cette nature de compte. Encaissement impossible pour l’instant.',
-    })
+  it('compte centralisateur du cabinet : mode laissé bloqué (enc-04 A), avec son propre motif, quelle que soit la numérotation', () => {
+    const bloque = { recoit: false, motif: 'mode « Compte centralisateur du cabinet, sous-compte par mandat » : encaissement bloqué dans ce mode pour l’instant' }
+    expect(compteQuiRecoit({ modeComptes: mode('centralisateur_cabinet'), banques: [sousCompte, courant], journauxEcrits: [] }, 'ACAC')).toEqual(bloque)
+    // Même si le sous-compte avait un numéro 512 et un journal (réponse à qenc-04, ou journal déjà écrit) : le mode reste bloqué.
+    const ecrit = { code: 'B1', banqueId: 'b-sc', compteEncaissement: 'ACAC.51200.00000.0' }
+    expect(compteQuiRecoit({ modeComptes: mode('centralisateur_cabinet'), banques: [sousCompte, courant], journauxEcrits: [ecrit] }, 'ACAC')).toEqual(bloque)
   })
 
   it('mode illisible, ou aucun compte de la nature attendue : le motif de la désignation', () => {

@@ -51,7 +51,15 @@ describe('Numérotation 512 et journal provisoires des encaissements (qenc-04, o
     })
   })
 
-  it('sous-compte du centralisateur du cabinet (enc-04) : refusé', () => {
+  it('neuf journaux B1 à B9 déjà pris : refusé, aucun code n’est inventé au-delà de B9', () => {
+    const ecrits = Array.from({ length: 9 }, (_, rang) => journal(`B${rang + 1}`, `b-clos-${rang}`, String(rang).padStart(2, '0')))
+    expect(journalEncaissementProvisoire({ banqueId: 'b-neuf', nature: 'courant' }, SEGMENT, ecrits)).toEqual({
+      propose: false,
+      motif: 'Plus aucun numéro de compte 512 ni code de journal libre (B1 à B9) pour un compte courant de ce syndicat. Encaissement impossible pour l’instant.',
+    })
+  })
+
+  it('sous-compte du centralisateur du cabinet : nature sans numérotation, refusée (le blocage enc-04 du mode est à part : encaissements-vue.compteQuiRecoit)', () => {
     expect(journalEncaissementProvisoire({ banqueId: 'b-sc', nature: 'sous_compte_centralisateur' }, SEGMENT, [])).toEqual({
       propose: false,
       motif:

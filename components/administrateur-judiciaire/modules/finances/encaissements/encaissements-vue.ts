@@ -3,6 +3,7 @@ import type { EtatDesComptes } from '@/lib/administrateur-judiciaire/db/encaisse
 import type { CompteCoproprietaireEnregistre, EncaissementCoproprietaireEnregistre, PieceTraitementEnregistree } from '@/lib/administrateur-judiciaire/db/schema'
 import type { AvertissementReimputation } from '@/lib/administrateur-judiciaire/domain/avertissements-reimputation'
 import {
+  MODES_TENUE_COMPTES,
   compteEncaissement,
   type CompteCandidatEncaissement,
   type CompteEncaissement,
@@ -354,7 +355,10 @@ export function avantApres({ reimputations, misesAJourSansPiece }: Reimputations
  * Compte bancaire qui reçoit les paiements des copropriétaires, avec son journal : le compte désigné par le mode de tenue
  * (ap-03 : comptes-bancaires.compteEncaissement), puis son numéro 512 et son code de journal PROVISOIRES (qenc-04,
  * option A : journal-encaissement-provisoire.ts, la seule fonction à remplacer). Aucun compte ne reçoit : le motif, tel
- * que l'une ou l'autre le rend (mode illisible, compte absent ou ambigu, nature sans numérotation arrêtée : enc-04).
+ * que l'une ou l'autre le rend (mode illisible, compte absent ou ambigu, nature sans numérotation arrêtée).
+ * Choix par défaut enc-04 A : le mode « compte centralisateur du cabinet » reste bloqué, comme pour l'avis (réponse du
+ * 26/11/2026, #828 q5). Écrit ici, à part de la numérotation provisoire : la réponse à qenc-04 donnera un numéro au
+ * sous-compte sans lever ce blocage.
  */
 export type CompteQuiRecoit =
   | { recoit: true; compte: Extract<CompteEncaissement, { designe: true }>; journal: JournalEncaissement; journalDejaUtilise: boolean }
@@ -364,6 +368,8 @@ export function compteQuiRecoit(
   lu: { modeComptes: ModeComptesLu; banques: readonly CompteCandidatEncaissement[]; journauxEcrits: readonly JournalEncaissement[] },
   segment: string,
 ): CompteQuiRecoit {
+  if (lu.modeComptes.resolu?.mode === 'centralisateur_cabinet')
+    return { recoit: false, motif: `mode « ${MODES_TENUE_COMPTES.centralisateur_cabinet.libelle} » : encaissement bloqué dans ce mode pour l’instant` }
   const compte = compteEncaissement(lu.modeComptes, lu.banques)
   if (!compte.designe) return { recoit: false, motif: compte.motif }
   const journal = journalEncaissementProvisoire(compte, segment, lu.journauxEcrits)

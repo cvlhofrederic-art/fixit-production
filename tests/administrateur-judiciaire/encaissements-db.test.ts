@@ -2205,7 +2205,7 @@ async function venteDuLot1() {
   await ajDb.positions.update('p4', { natureMutation: 'onereuse' })
 }
 
-describe('Décision du 30/11/2026 (question 17) — réimputation après une vente ou un recouvrement : avertissement tracé, rien n’est bloqué', () => {
+describe('Décision du 30/11/2026 (question 17) — réimputation après une vente ou un recouvrement : avertissement tracé ; écrit sur confirmation (choix par défaut enc-24 B)', () => {
   it('paiement en retard d’un compte dont le lot a été vendu depuis : l’avertissement est gardé sur l’historique et au journal d’activité', async () => {
     await appeler()
     await ecrireEncaissements('C1', [virement('c1', 27_000, { id: 'enc-janvier' })], OPTIONS)
@@ -2389,7 +2389,7 @@ describe('Choix par défaut enc-43 B — date du débit de la banque contrôlée
     const avant = await compter()
     const refus = await refusDe(annulerEncaissementEcrit('C1', 'enc-cheque', DEBIT_2028))
     expect(refus).toMatch(
-      /^Débit de la banque daté du 15\/01\/2028 : hors des exercices du syndicat ouverts dans VitFix : 2026 \(01\/01\/2026 – 31\/12\/2026\), 2027 \(01\/01\/2027 – 31\/12\/2027\)\. Rejet refusé : corriger la date ; si elle est juste, l'exercice qui la comprend doit d'abord être ouvert dans VitFix\.$/,
+      /^Débit de la banque daté du 15\/01\/2028 : hors des exercices du syndicat ouverts dans VitFix : 2026 \(01\/01\/2026 – 31\/12\/2026\), 2027 \(01\/01\/2027 – 31\/12\/2027\)\. Annulation refusée : corriger la date ; si elle est juste, l'exercice qui la comprend doit d'abord être ouvert dans VitFix\.$/,
     )
     expect(await refusDe(apercuRejetDeLaBanque('C1', 'enc-cheque', DEBIT_2028))).toBe(refus)
     expect(await compter()).toEqual(avant)
