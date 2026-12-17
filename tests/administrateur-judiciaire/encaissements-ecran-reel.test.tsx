@@ -363,6 +363,10 @@ describe('Encaissements — saisir un encaissement', () => {
     expect(dialogue().getByText(/^L’encaissement daté du 30\/06\/2025 doit y être compris/)).toBeTruthy()
     expect((dialogue().getByLabelText('Ouverture') as HTMLInputElement).value).toBe('2025-01-01')
     expect((dialogue().getByLabelText('Clôture') as HTMLInputElement).value).toBe('2025-12-31')
+    // Téléphone : les deux dates l'une sous l'autre (classe field-full) ; côte à côte, elles rendaient la fenêtre plus large
+    // qu'un écran de 320 px, le bouton de fermeture hors de l'écran.
+    const fenetreExercice = screen.getAllByRole('dialog').at(-1) as HTMLElement
+    expect(Array.from(fenetreExercice.querySelectorAll('.field.field-full label')).map(texteDe)).toEqual(['Ouverture', 'Clôture'])
     expect(alertes()).toEqual([])
     // Bornes changées : les deux avertissements, sans rien bloquer.
     saisir('Clôture', '2025-09-30')

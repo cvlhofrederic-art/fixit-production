@@ -19,6 +19,8 @@ import type { BornesExercice } from '@/lib/administrateur-judiciaire/domain/eche
  * par défaut enc-41 C : encaissements-vue.exerciceProposePour) ; modifiables, avec un avertissement si la durée s'écarte
  * de douze mois ou si les bornes proposées sont changées. Rien n'est bloqué ici : la couche de données refuse un
  * chevauchement ou un exercice qui ne comprend pas le jour. Ce n'est pas un avis juridique.
+ * Seul écart de mise en page avec cette fenêtre : les deux dates sont l'une sous l'autre (classe field-full). Côte à côte,
+ * elles rendaient la fenêtre plus large qu'un écran de 320 px (332 px), le bouton de fermeture hors de l'écran.
  */
 
 const QUOI: Record<DateEncaissementACouvrir['jour'], (date: string) => string> = {
@@ -70,10 +72,10 @@ export function OuvrirExerciceEncaissementModal({ open, onClose, coproprieteId, 
       <ModalBody>
         <p className="muted" style={STYLE_NOTE}>{`${QUOI[jour.jour](dateIsoVersFr(jour.date))} L’exercice est créé « en préparation », sans budget voté.`}</p>
         <FieldRow>
-          <Field label="Ouverture" name="encaissements-exercice-ouverture">
+          <Field label="Ouverture" name="encaissements-exercice-ouverture" full>
             <input type="date" value={bornes.ouverture} onChange={(evenement) => changer('ouverture', evenement.target.value)} />
           </Field>
-          <Field label="Clôture" name="encaissements-exercice-cloture">
+          <Field label="Clôture" name="encaissements-exercice-cloture" full>
             <input type="date" value={bornes.cloture} onChange={(evenement) => changer('cloture', evenement.target.value)} />
           </Field>
         </FieldRow>
