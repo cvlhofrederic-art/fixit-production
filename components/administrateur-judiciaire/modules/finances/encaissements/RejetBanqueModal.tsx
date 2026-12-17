@@ -7,6 +7,7 @@ import {
   RefusAffiche,
   STYLE_NOTE,
   STYLE_TEXTE,
+  ZoneApercu,
   dateDejaPassee,
   libelleEncaissement,
   resumeEncaissement,
@@ -104,13 +105,24 @@ export function RejetBanqueModal({ open, onClose, coproprieteId, mandatId, ligne
         <Field label="Référence de l’avis de la banque" name="rejet-reference">
           <input type="text" {...champ('piece')} />
         </Field>
-        <RefusAffiche titre="Rejet refusé" refus={apercu.refus} onOuvrirExercice={jour ? () => setExerciceOuvert(true) : null} />
-        {apercu.resultat && (
-          <>
-            <ApercuDuRejet resultat={apercu.resultat} lignes={lignes} />
-            <ApercuReimputations lignes={reimputations} postes={apercu.resultat.postes} encaissements={lignes} confirme={apercu.confirme} onConfirme={apercu.setConfirme} />
-          </>
-        )}
+        {/* Zone toujours présente : le refus ou l'aperçu, qui paraît après « Voir l'aperçu », est annoncé aux lecteurs d'écran. */}
+        <ZoneApercu>
+          {/* « Annulation refusée » : le mot des refus de la couche de données pour le rejet (l'encaissement est annulé par une écriture contraire). */}
+          <RefusAffiche titre="Annulation refusée" refus={apercu.refus} onOuvrirExercice={jour ? () => setExerciceOuvert(true) : null} />
+          {apercu.resultat && (
+            <>
+              <ApercuDuRejet resultat={apercu.resultat} lignes={lignes} />
+              <ApercuReimputations
+                lignes={reimputations}
+                postes={apercu.resultat.postes}
+                lots={donnees.lots}
+                encaissements={lignes}
+                confirme={apercu.confirme}
+                onConfirme={apercu.setConfirme}
+              />
+            </>
+          )}
+        </ZoneApercu>
       </ModalBody>
       <PiedApercu
         onClose={onClose}
@@ -118,6 +130,7 @@ export function RejetBanqueModal({ open, onClose, coproprieteId, mandatId, ligne
         onValider={() => void valider()}
         validable={apercu.resultat !== null && !confirmationAttendue(reimputations, apercu.confirme)}
         occupe={apercu.occupe}
+        refVoir={apercu.refVoir}
       />
       {exerciceOuvert && jour && (
         <OuvrirExerciceEncaissementModal

@@ -1,8 +1,8 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ApercuReimputations, confirmationAttendue } from '@/components/administrateur-judiciaire/modules/finances/encaissements/ApercuReimputations'
-import { PiedApercu, RefusAffiche, STYLE_NOTE, STYLE_TEXTE, resumeEncaissement, useApercuPuisEcriture } from '@/components/administrateur-judiciaire/modules/finances/encaissements/apercu-commun'
+import { PiedApercu, RefusAffiche, STYLE_NOTE, STYLE_TEXTE, ZoneApercu, resumeEncaissement, useApercuPuisEcriture } from '@/components/administrateur-judiciaire/modules/finances/encaissements/apercu-commun'
 import { avantApres, jourManquant, joursDeLAnnulationPourErreur, type LigneEncaissementVue } from '@/components/administrateur-judiciaire/modules/finances/encaissements/encaissements-vue'
 import { OuvrirExerciceEncaissementModal } from '@/components/administrateur-judiciaire/modules/finances/encaissements/OuvrirExerciceEncaissementModal'
 import type { ChampsSaisie } from '@/components/administrateur-judiciaire/modules/finances/encaissements/SaisieEncaissementModal'
@@ -31,6 +31,8 @@ import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
  * avec leurs avertissements à confirmer). Un refus s'affiche mot pour mot ; si le jour de la saisie est hors des
  * exercices du syndicat, « Ouvrir l'exercice » est proposé. Après l'écriture d'une erreur de montant ou de compte,
  * « Ressaisir » rouvre la saisie préremplie avec l'encaissement annulé ; rien pour un paiement saisi deux fois.
+ * Après l'écriture, le pied de l'aperçu (« Valider » compris) laisse la place à « Fermer » : le focus y est porté, pour
+ * ne pas tomber sur la page derrière (ui/Modal.tsx, réponses du 07/12/2026).
  */
 
 const LIBELLES_MOTIF: Record<MotifErreurDeSaisie, string> = {
@@ -53,6 +55,8 @@ export interface AnnulationErreurModalProps {
   /** L'encaissement de la ligne, tel qu'il est écrit (ce que « Ressaisir » reprend). */
   encaissement: EncaissementCoproprietaireEnregistre
   exercices: readonly BornesExercice[]
+  /** Lots du syndicat (numéro du lot de chaque poste réimputé). */
+  lots: readonly { id: string; numero: string }[]
   /** Lignes du tableau de l'écran (désignation des encaissements réimputés). */
   lignes: readonly LigneEncaissementVue[]
   /** Annulation écrite : l'écran relit ; la fenêtre reste ouverte sur le résultat. */
@@ -70,6 +74,7 @@ export function AnnulationErreurModal({
   pieceId,
   encaissement,
   exercices,
+  lots,
   lignes,
   onEcrit,
   onRessaisir,
@@ -79,6 +84,10 @@ export function AnnulationErreurModal({
   const [champs, setChamps] = useState<{ motif: MotifErreurDeSaisie; explication: string }>({ motif: 'montant', explication: '' })
   const [exerciceOuvert, setExerciceOuvert] = useState(false)
   const [ecrit, setEcrit] = useState<ResultatAnnulationPourErreur | null>(null)
+  const refFermer = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (ecrit) refFermer.current?.focus()
+  }, [ecrit])
   const apercu = useApercuPuisEcriture<ResultatAnnulationPourErreur>(JSON.stringify(champs))
   const saisie = (avertissementsConfirmes: boolean): SaisieAnnulationPourErreur => ({ ...champs, mandatId, aujourdhui: AUJOURDHUI_ISO, avertissementsConfirmes })
   const reimputations = apercu.resultat ? avantApres(apercu.resultat) : []
@@ -104,7 +113,7 @@ export function AnnulationErreurModal({
 
   return (
     <Modal open={open} onClose={onClose} labelledBy="encaissements-erreur-titre">
-      <ModalHeader id="encaissements-erreur-titre" icon="x-circle" title="Annulation d'encaissement pour erreur de saisie" onClose={onClose} />
+      <ModalHeader id="encaissements-erreur-titre" icon="x-circle" title="Annulation d’encaissement pour erreur de saisie" onClose={onClose} />
       <ModalBody>
         <p className="muted" style={STYLE_NOTE}>
           {resumeEncaissement(ligne)}
@@ -127,25 +136,35 @@ export function AnnulationErreurModal({
             <Field label="Explication" name="erreur-explication" hint="Ce qui est faux : elle fait la note de correction.">
               <textarea rows={3} value={champs.explication} onChange={(evenement) => setChamps((avant) => ({ ...avant, explication: evenement.target.value }))} />
             </Field>
-            <RefusAffiche titre="Annulation refusée" refus={apercu.refus} onOuvrirExercice={jour ? () => setExerciceOuvert(true) : null} />
-            {apercu.resultat && (
-              <>
-                <p style={STYLE_TEXTE}>{`Pièce d’annulation n° ${apercu.resultat.annulation.numero}, si rien d’autre ne s’écrit entre-temps.`}</p>
-                {apercu.resultat.encaissements.length > 1 && (
-                  <p style={STYLE_TEXTE}>{`La pièce n° ${apercu.resultat.piece.numero} porte ${apercu.resultat.encaissements.length} encaissements : tous sont annulés.`}</p>
-                )}
-                {apercu.resultat.correction && (
-                  <p style={STYLE_TEXTE}>{`Pièce de correction n° ${apercu.resultat.correction.numero} : elle contre-passe les reclassements des encaissements de la pièce.`}</p>
-                )}
-                <ApercuReimputations lignes={reimputations} postes={apercu.resultat.postes} encaissements={lignes} confirme={apercu.confirme} onConfirme={apercu.setConfirme} />
-              </>
-            )}
+            {/* Zone toujours présente tant que rien n'est écrit : le refus ou l'aperçu est annoncé aux lecteurs d'écran. */}
+            <ZoneApercu>
+              <RefusAffiche titre="Annulation refusée" refus={apercu.refus} onOuvrirExercice={jour ? () => setExerciceOuvert(true) : null} />
+              {apercu.resultat && (
+                <>
+                  <p style={STYLE_TEXTE}>{`Pièce d’annulation n° ${apercu.resultat.annulation.numero}, si rien d’autre ne s’écrit entre-temps.`}</p>
+                  {apercu.resultat.encaissements.length > 1 && (
+                    <p style={STYLE_TEXTE}>{`La pièce n° ${apercu.resultat.piece.numero} porte ${apercu.resultat.encaissements.length} encaissements : tous sont annulés.`}</p>
+                  )}
+                  {apercu.resultat.correction && (
+                    <p style={STYLE_TEXTE}>{`Pièce de correction n° ${apercu.resultat.correction.numero} : elle contre-passe les reclassements des encaissements de la pièce.`}</p>
+                  )}
+                  <ApercuReimputations
+                    lignes={reimputations}
+                    postes={apercu.resultat.postes}
+                    lots={lots}
+                    encaissements={lignes}
+                    confirme={apercu.confirme}
+                    onConfirme={apercu.setConfirme}
+                  />
+                </>
+              )}
+            </ZoneApercu>
           </>
         )}
       </ModalBody>
       {ecrit ? (
         <ModalFooter>
-          <button type="button" className="btn ghost" onClick={onClose}>
+          <button type="button" className="btn ghost" ref={refFermer} onClick={onClose}>
             Fermer
           </button>
           {champs.motif !== 'doublon' && (
@@ -162,6 +181,7 @@ export function AnnulationErreurModal({
           onValider={() => void valider()}
           validable={apercu.resultat !== null && !confirmationAttendue(reimputations, apercu.confirme)}
           occupe={apercu.occupe}
+          refVoir={apercu.refVoir}
         />
       )}
       {exerciceOuvert && jour && (

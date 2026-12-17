@@ -3,7 +3,18 @@
 import { useEffect, useState } from 'react'
 import { centimesDepuisSaisie } from '@/components/administrateur-judiciaire/modules/finances/appels/appels-vue'
 import { ApercuReimputations, confirmationAttendue } from '@/components/administrateur-judiciaire/modules/finances/encaissements/ApercuReimputations'
-import { PiedApercu, RefusAffiche, STYLE_NOTE, STYLE_TEXTE, dateDejaPassee, eur, messageErreur, useApercuPuisEcriture } from '@/components/administrateur-judiciaire/modules/finances/encaissements/apercu-commun'
+import {
+  PiedApercu,
+  RefusAffiche,
+  STYLE_NOTE,
+  STYLE_TEXTE,
+  ZoneApercu,
+  dateDejaPassee,
+  eur,
+  libellePoste,
+  messageErreur,
+  useApercuPuisEcriture,
+} from '@/components/administrateur-judiciaire/modules/finances/encaissements/apercu-commun'
 import {
   avantApres,
   jourManquant,
@@ -35,14 +46,22 @@ import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
 /**
  * « Saisir un encaissement » : paiement d'un copropriétaire sur son compte, avec un aperçu avant l'écriture.
  * - « Voir l'aperçu » rend ce que l'écriture ferait (db/encaissements.apercuEncaissements, qui n'écrit rien) : imputation
- *   proposée, reste à imputer, numéro de pièce, compte 512 et journal (numérotation provisoire, qenc-04 option A), et
+ *   proposée, reste à imputer, numéro de pièce, compte 512 et journal (numérotation provisoire, qenc-04 option A ; au
+ *   premier paiement d'un compte bancaire, l'aperçu prévient que « Valider » rend ce numéro définitif : enc-05 A, la
+ *   confirmation sur la fiche du compte, n'est pas appliqué dans le brouillon), et
  *   les encaissements postérieurs du compte que ce paiement ferait réimputer (paiement saisi en retard : la réimputation
  *   dans l'ordre des dates est toujours demandée ici, puisque l'avant et l'après sont montrés ; enc-22 B).
  * - « Appels désignés par le copropriétaire » : les postes non soldés du compte choisi, à cocher quand le copropriétaire
  *   a dit ce qu'il paie (seul le débiteur désigne) ; « Paiement partiel des appels désignés accepté » quand le paiement ne
  *   les solde pas. L'écran ne décide rien : la couche de données applique la désignation ou l'écarte, et l'aperçu le dit.
+ *   Le reliquat sur les appels à venir ne s'impute, lui aussi, qu'à la demande du copropriétaire (le terme profite au
+ *   débiteur : domain/imputation-encaissements.ts) : le libellé de la case le dit. Ce n'est pas un avis juridique.
+ * - « Date » : celle de l'opération sur le relevé, ou de la remise pour un chèque (décision du 20/11/2026, F111), rappelée
+ *   sous le champ.
  * - Un refus de la couche de données s'affiche mot pour mot. Si un jour contrôlé est hors des exercices du syndicat (la
- *   date du paiement ; le jour de la saisie pour un paiement en retard), « Ouvrir l'exercice » est proposé.
+ *   date du paiement ; le jour de la saisie pour un paiement en retard), « Ouvrir l'exercice » est proposé, seulement
+ *   après un refus de l'aperçu ou de l'écriture (choix par défaut enc-40 A), pas après un refus de la fenêtre elle-même
+ *   (montant illisible).
  * - « Valider » n'écrit que ce qui a été montré : aperçu accepté, champs inchangés depuis, avertissements confirmés.
  *   Le message de succès donne le numéro de pièce rendu par l'écriture, pas celui de l'aperçu.
  * Modes proposés : ceux qu'un encaissement admet (ni espèces, ni « pas de règlement » : encaissements-pieces).
@@ -79,7 +98,11 @@ export interface SaisieEncaissementModalProps {
   mandatId: string
   /** Journal du compte qui reçoit les paiements (encaissements-vue.compteQuiRecoit). */
   journal: JournalEncaissement
+  /** Ce compte bancaire a déjà reçu un paiement : son numéro 512 et son journal sont figés (sinon ce paiement les fige). */
+  journalDejaUtilise: boolean
   comptes: readonly CompteAEncaisser[]
+  /** Lots du syndicat (numéro du lot de chaque poste). */
+  lots: readonly { id: string; numero: string }[]
   exercices: readonly BornesExercice[]
   /** Lignes du tableau de l'écran (désignation des encaissements réimputés). */
   lignes: readonly LigneEncaissementVue[]
@@ -90,7 +113,16 @@ export interface SaisieEncaissementModalProps {
   onExerciceOuvert: () => void
 }
 
-function ImputationProposee({ resultat, journal }: Readonly<{ resultat: ResultatEncaissements; journal: JournalEncaissement }>) {
+function ImputationProposee({
+  resultat,
+  journal,
+  journalDejaUtilise,
+  lots,
+}: Readonly<{ resultat: ResultatEncaissements; journal: JournalEncaissement; journalDejaUtilise: boolean; lots: readonly { id: string; numero: string }[] }>) {
+  const libelle = (posteId: string): string => {
+    const poste = resultat.postes.find((p) => p.id === posteId)
+    return poste ? libellePoste(poste, lots) : 'Poste introuvable'
+  }
   const [encaissement] = resultat.encaissements
   const lignes = encaissement.imputation.lignes.map((l) => ({ ...l, poste: resultat.postes.find((p) => p.id === l.posteId) }))
   return (
@@ -100,18 +132,22 @@ function ImputationProposee({ resultat, journal }: Readonly<{ resultat: Resultat
         rowKey="posteId"
         rows={lignes}
         columns={[
-          { h: 'Poste', render: (l) => l.poste?.libelle ?? 'Poste introuvable' },
+          { h: 'Poste', render: (l) => libelle(l.posteId) },
           { h: 'Exigibilité', render: (l) => <span className="mono">{l.poste ? dateIsoVersFr(l.poste.exigibilite) : '—'}</span> },
           { h: 'Montant imputé', render: (l) => <span className="mono">{eur(l.montantCentimes)}</span> },
         ]}
       />
       {encaissement.imputation.designationPartielleRefusee && <Alert kind="warn" title="Désignation partielle refusée : imputation légale à la place" />}
       {encaissement.imputation.designationsIgnorees.length > 0 && (
-        <p className="muted" style={STYLE_TEXTE}>{`Appels désignés déjà soldés, laissés de côté : ${encaissement.imputation.designationsIgnorees.map((id) => resultat.postes.find((p) => p.id === id)?.libelle ?? id).join(', ')}`}</p>
+        <p className="muted" style={STYLE_TEXTE}>{`Appels désignés déjà soldés, laissés de côté : ${encaissement.imputation.designationsIgnorees.map(libelle).join(', ')}`}</p>
       )}
       <p style={STYLE_TEXTE}>{`Reste à imputer : ${eur(encaissement.imputation.resteAImputerCentimes)}`}</p>
       <p style={STYLE_TEXTE}>{`Pièce n° ${resultat.piece.numero}, si rien d’autre ne s’écrit entre-temps.`}</p>
-      <p className="muted" style={STYLE_TEXTE}>{`Compte 512 et journal (numérotation provisoire) : ${journal.compteEncaissement} · ${journal.code}`}</p>
+      <p className="muted" style={STYLE_TEXTE}>
+        {`Compte 512 et journal (numérotation provisoire) : ${journal.compteEncaissement} · ${journal.code}${
+          journalDejaUtilise ? '' : '. Premier paiement reçu sur ce compte bancaire : « Valider » rend ce numéro et ce journal définitifs.'
+        }`}
+      </p>
     </>
   )
 }
@@ -122,7 +158,9 @@ export function SaisieEncaissementModal({
   coproprieteId,
   mandatId,
   journal,
+  journalDejaUtilise,
   comptes,
+  lots,
   exercices,
   lignes,
   prerempli,
@@ -196,18 +234,18 @@ export function SaisieEncaissementModal({
       onEcrit()
     })
 
-  // « Ouvrir l'exercice » : seulement après un refus, pour un jour hors des exercices ; une date à venir reste refusée
-  // quel que soit l'exercice (la date est à corriger), rien n'est alors proposé.
+  // « Ouvrir l'exercice » : seulement après un refus de la couche de données (enc-40 A), pour un jour hors des exercices ;
+  // une date à venir reste refusée quel que soit l'exercice (la date est à corriger), rien n'est alors proposé.
   const dernierEncaissementLe = comptes.find((c) => c.compteId === champs.compteId)?.dernierEncaissementLe ?? null
   const jour =
-    apercu.refus !== null && dateDejaPassee(champs.date) ? jourManquant(joursDeLaSaisie(champs.date, { aujourdhui: AUJOURDHUI_ISO, dernierEncaissementLe, reimputer: true }), exercices) : null
+    apercu.refusDesDonnees && dateDejaPassee(champs.date) ? jourManquant(joursDeLaSaisie(champs.date, { aujourdhui: AUJOURDHUI_ISO, dernierEncaissementLe, reimputer: true }), exercices) : null
 
   return (
     <Modal open={open} onClose={onClose} labelledBy="encaissements-saisie-titre">
       <ModalHeader id="encaissements-saisie-titre" icon="download" title="Saisir un encaissement" onClose={onClose} />
       <ModalBody>
         <FieldRow>
-          <Field label="Date" name="encaissement-date">
+          <Field label="Date" name="encaissement-date" hint="Date de l’opération sur le relevé ; pour un chèque, date de la remise">
             <input type="date" {...texte('date')} />
           </Field>
           <Field label="Compte copropriétaire" name="encaissement-compte">
@@ -256,7 +294,7 @@ export function SaisieEncaissementModal({
           </Field>
         </FieldRow>
         <RangeeCases>
-          <CaseModifiable libelle="Imputer le reliquat sur les appels à venir" cochee={champs.imputerSurAVenir} onChange={(imputerSurAVenir) => changer({ imputerSurAVenir })} />
+          <CaseModifiable libelle="Reliquat sur les appels à venir, à la demande du copropriétaire" cochee={champs.imputerSurAVenir} onChange={(imputerSurAVenir) => changer({ imputerSurAVenir })} />
         </RangeeCases>
         {aDesigner.length > 0 && (
           <div role="group" aria-label="Appels désignés par le copropriétaire">
@@ -265,7 +303,7 @@ export function SaisieEncaissementModal({
             </p>
             <RangeeCases>
               {aDesigner.map((p) => (
-                <CaseModifiable key={p.id} libelle={`${p.libelle} · ${dateIsoVersFr(p.exigibilite)}`} cochee={designation.postes.includes(p.id)} onChange={(designe) => designer(p.id, designe)} />
+                <CaseModifiable key={p.id} libelle={`${libellePoste(p, lots)} · ${dateIsoVersFr(p.exigibilite)}`} cochee={designation.postes.includes(p.id)} onChange={(designe) => designer(p.id, designe)} />
               ))}
             </RangeeCases>
             {designation.postes.length > 0 && (
@@ -279,13 +317,23 @@ export function SaisieEncaissementModal({
             )}
           </div>
         )}
-        <RefusAffiche titre="Encaissement refusé" refus={apercu.refus} onOuvrirExercice={jour ? () => setExerciceOuvert(true) : null} />
-        {apercu.resultat && (
-          <>
-            <ImputationProposee resultat={apercu.resultat} journal={journal} />
-            <ApercuReimputations lignes={reimputations} postes={apercu.resultat.postes} encaissements={lignes} confirme={apercu.confirme} onConfirme={apercu.setConfirme} />
-          </>
-        )}
+        {/* Zone toujours présente : le refus ou l'aperçu, qui paraît après « Voir l'aperçu », est annoncé aux lecteurs d'écran. */}
+        <ZoneApercu>
+          <RefusAffiche titre="Encaissement refusé" refus={apercu.refus} onOuvrirExercice={jour ? () => setExerciceOuvert(true) : null} />
+          {apercu.resultat && (
+            <>
+              <ImputationProposee resultat={apercu.resultat} journal={journal} journalDejaUtilise={journalDejaUtilise} lots={lots} />
+              <ApercuReimputations
+                lignes={reimputations}
+                postes={apercu.resultat.postes}
+                lots={lots}
+                encaissements={lignes}
+                confirme={apercu.confirme}
+                onConfirme={apercu.setConfirme}
+              />
+            </>
+          )}
+        </ZoneApercu>
       </ModalBody>
       <PiedApercu
         onClose={onClose}
@@ -293,6 +341,7 @@ export function SaisieEncaissementModal({
         onValider={() => void valider()}
         validable={apercu.resultat !== null && !confirmationAttendue(reimputations, apercu.confirme)}
         occupe={apercu.occupe}
+        refVoir={apercu.refVoir}
       />
       {exerciceOuvert && jour && (
         <OuvrirExerciceEncaissementModal

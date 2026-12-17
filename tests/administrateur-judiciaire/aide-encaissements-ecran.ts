@@ -97,17 +97,20 @@ export const segment = (): string => m().segmentComptableSyndicat(copro().code)
 /** Journal que l'écran propose pour le premier paiement du compte b1 (numérotation provisoire, qenc-04 option A). */
 export const journalB1 = (): JournalEncaissement => ({ code: 'B1', banqueId: 'b1', compteEncaissement: `${segment()}.51200.00000.0` })
 
-async function titulaire(n: string): Promise<void> {
+/** `compte` : série du compte qui tient le lot (le sien par défaut ; un autre : ce compte a deux lots, aucun compte n'est créé). */
+async function titulaire(n: string, compte = n): Promise<void> {
   const { d2, repos } = m()
   const { id: _i, ...identite } = d2.creerIdentite({ id: `i${n}`, nature: 'physique', civilite: '', nom: `Personne ${n}`, prenom: null, telecoms: [] })
   await repos.repoIdentites.create(identite, { id: `i${n}` })
-  const { id: _c, ...compte } = d2.creerCompteCoproprietaire({ id: `c${n}`, coproprieteId: copro().id, serie: n, libelle: `Copropriétaire ${n} (fictif)` })
-  await repos.repoComptesCoproprietaires.create(compte, { id: `c${n}` })
+  if (compte === n) {
+    const { id: _c, ...fiche } = d2.creerCompteCoproprietaire({ id: `c${n}`, coproprieteId: copro().id, serie: n, libelle: `Copropriétaire ${n} (fictif)` })
+    await repos.repoComptesCoproprietaires.create(fiche, { id: `c${n}` })
+  }
   const { id: _p, ...position } = d2.creerPosition({
     id: `p${n}`,
     identiteId: `i${n}`,
     lotId: `L${n}`,
-    compteId: `c${n}`,
+    compteId: `c${compte}`,
     qualite: 'Copropriétaire',
     part: { numerateur: 1, denominateur: 1 },
     statut: 'En place',
@@ -121,8 +124,13 @@ async function titulaire(n: string): Promise<void> {
  * Base fictive : syndicat choisi en haut de page, mandat au mode de tenue donné (« compte séparé » par défaut), compte
  * courant b1 (et le sous-compte b-sc en mode « compte centralisateur »), exercices 2026 et 2027, lots et comptes, les
  * deux appels écrits (pièces n° 1 et 2). `reprise` : le compte c2 reprend une ancienne fiche avec 120,00 € dus.
+ * `lot3AuCompte1` : le lot 3 est tenu par le compte c1, qui a alors deux lots (pas de compte c3).
  */
-export async function installerBase({ mode = 'compte_separe_syndicat', reprise = false }: { mode?: ModeTenueComptes; reprise?: boolean } = {}): Promise<void> {
+export async function installerBase({
+  mode = 'compte_separe_syndicat',
+  reprise = false,
+  lot3AuCompte1 = false,
+}: { mode?: ModeTenueComptes; reprise?: boolean; lot3AuCompte1?: boolean } = {}): Promise<void> {
   const { viderBaseLocale, useSelectionDossier, useDonneesStore, ajDb, appelsDb } = m()
   await viderBaseLocale()
   useSelectionDossier.setState({ code: null, coproprietaireId: null })
@@ -147,7 +155,8 @@ export async function installerBase({ mode = 'compte_separe_syndicat', reprise =
       ['L3', '3', 200],
     ].map(([lotId, numero, numerateur]) => ({ id: String(lotId), coproprieteId: id, numero: String(numero), tantiemes: { numerateur: Number(numerateur), denominateur: 1000 }, ...SUIVI })),
   )
-  for (const n of ['1', '2', '3']) await titulaire(n)
+  for (const n of ['1', '2']) await titulaire(n)
+  await titulaire('3', lot3AuCompte1 ? '1' : '3')
   await appelsDb.ouvrirExercice(id, { ouverture: '2026-01-01', cloture: '2026-12-31' })
   await appelsDb.ouvrirExercice(id, { ouverture: '2027-01-01', cloture: '2027-12-31' })
   const { cle } = await appelsDb.enregistrerNouvelAppel(id, { libelle: 'Provisions T4 2026', nature: 'budget', exigibilite: '2026-10-01', montantCentimes: 60_000, cleId: null })
@@ -245,6 +254,8 @@ export const texteDe = (element: Element | null | undefined): string => element?
 export async function cliquerEtAttendre(nom: string | RegExp): Promise<void> {
   const ou = screen.queryAllByRole('dialog').length > 0 ? dialogue() : screen
   const bouton = ou.getByRole('button', { name: nom })
+  // Comme un vrai clic : le bouton prend le focus (les fenêtres rendent le focus à l'élément d'où l'on vient).
+  bouton.focus()
   await act(async () => {
     fireEvent.click(bouton)
   })

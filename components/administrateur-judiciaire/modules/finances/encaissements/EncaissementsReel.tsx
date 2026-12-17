@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AnnulationErreurModal } from '@/components/administrateur-judiciaire/modules/finances/encaissements/AnnulationErreurModal'
 import { STYLE_TEXTE, eur } from '@/components/administrateur-judiciaire/modules/finances/encaissements/apercu-commun'
 import { DetailEncaissementModal } from '@/components/administrateur-judiciaire/modules/finances/encaissements/DetailEncaissementModal'
@@ -45,11 +45,18 @@ import { useCodeCoproCourant } from '@/lib/administrateur-judiciaire/selection'
  * (encaissements-vue.ts) et ce que la couche de données rend ou refuse, mot pour mot.
  * - « Compte qui reçoit les paiements » : le compte désigné par le mode de tenue, avec son numéro 512 et son journal, en
  *   NUMÉROTATION PROVISOIRE (qenc-04, option A : domain/journal-encaissement-provisoire.ts) ; sans compte, le motif, et
- *   aucune saisie.
+ *   aucune saisie. Le numéro est dit « proposé » tant que le compte n'a reçu aucun paiement, « définitif » ensuite : le
+ *   choix par défaut enc-05 A (confirmation sur la fiche du compte bancaire avant tout paiement) n'est PAS appliqué dans
+ *   le brouillon, le premier paiement validé fige le numéro. À régler avant toute fusion.
  * - « Comptes copropriétaires » : solde, dernier encaissement, et le motif de ceux que l'écriture refuserait (écart, solde
  *   repris dû : montré compte par compte, jamais additionné).
  * - « Encaissements du syndicat » : une ligne par encaissement, annulés compris, avec ses actions ; une action impossible
- *   est désactivée et dit pourquoi.
+ *   est désactivée et sa raison est écrite sous les boutons (pas en infobulle : un bouton désactivé ne prend pas le focus,
+ *   et le toucher ne montre aucune infobulle).
+ * - Focus : après un rejet ou une annulation écrits, l'action d'où l'on venait est désactivée ; le focus est rendu à
+ *   « Détail » de la même ligne, jamais laissé sur la page (ui/Modal.tsx, réponses du 07/12/2026).
+ * - Indicateurs « Soldes débiteurs » et « Soldes créditeurs » : hors comptes en écart et soldes repris des anciennes
+ *   fiches (encaissements-vue.indicateursEncaissements), ce que leur sous-titre dit ; rien n'est additionné.
  * À valider sur captures : libellés, colonnes, indicateurs, pictogrammes. Pas de signal F112 ; « Banque & recouvrement »
  * n'est pas touché (décisions du 17/12/2026, points 4 et 5).
  */
@@ -65,6 +72,8 @@ const COULEUR_STATUT: Record<StatutEncaissementVu, string | undefined> = {
   'annule-rejet': 'rust',
   'annule-erreur': 'rust',
 }
+
+const HORS_ECARTS_ET_REPRISES = 'Hors comptes en écart et soldes repris'
 
 /** En-tête et indicateurs ; `onSaisir` null : « Saisir un encaissement » désactivé (aucun syndicat lu, aucun compte ne reçoit). */
 function EnTeteEncaissements({ indicateurs, onSaisir }: Readonly<{ indicateurs: IndicateursEncaissements | null; onSaisir: (() => void) | null }>) {
@@ -86,8 +95,8 @@ function EnTeteEncaissements({ indicateurs, onSaisir }: Readonly<{ indicateurs: 
       <Kpis
         items={[
           { icon: 'coin', num: encaisse === null ? '—' : eur(encaisse), lbl: 'Encaissé sur l’exercice', sub: exercice ? `Exercice ${exercice.nom}` : 'Aucun exercice ouvert pour ce jour', accent: 'sage' },
-          { icon: 'alert', num: eur(indicateurs?.soldesDebiteursCentimes ?? 0), lbl: 'Soldes débiteurs', accent: 'amber' },
-          { icon: 'check', num: eur(indicateurs?.soldesCrediteursCentimes ?? 0), lbl: 'Soldes créditeurs' },
+          { icon: 'alert', num: eur(indicateurs?.soldesDebiteursCentimes ?? 0), lbl: 'Soldes débiteurs', sub: HORS_ECARTS_ET_REPRISES, accent: 'amber' },
+          { icon: 'check', num: eur(indicateurs?.soldesCrediteursCentimes ?? 0), lbl: 'Soldes créditeurs', sub: HORS_ECARTS_ET_REPRISES },
           { icon: 'users', num: indicateurs?.comptesEnEcart ?? 0, lbl: 'Comptes en écart' },
         ]}
       />
@@ -105,7 +114,11 @@ function CompteQuiRecoitPanel({ recoit, libelleBanque }: Readonly<{ recoit: Comp
             {' · '}
             <span className="mono">{ibanLisible(recoit.compte.iban)}</span>
           </p>
-          <p className="muted" style={STYLE_TEXTE}>{`Compte 512 et journal (numérotation provisoire) : ${recoit.journal.compteEncaissement} · ${recoit.journal.code}`}</p>
+          <p className="muted" style={STYLE_TEXTE}>
+            {recoit.journalDejaUtilise
+              ? `Compte 512 et journal (numérotation provisoire) : ${recoit.journal.compteEncaissement} · ${recoit.journal.code}, définitifs depuis le premier paiement enregistré.`
+              : `Compte 512 et journal proposés (numérotation provisoire) : ${recoit.journal.compteEncaissement} · ${recoit.journal.code}. Ils deviennent définitifs au premier paiement enregistré.`}
+          </p>
         </>
       ) : (
         <Alert kind="warn" title="Aucun compte ne reçoit les paiements">
@@ -140,24 +153,28 @@ function ComptesPanel({
             {
               h: 'Encaissement',
               pleineLargeur: true,
-              render: (c) =>
-                c.motifRefus ? (
-                  <>
-                    <Pill kind="rust" noDot>
-                      Refusé
-                    </Pill>{' '}
-                    {c.motifRefus}
-                  </>
-                ) : (
-                  <Pill kind="sage" noDot>
-                    Possible
-                  </Pill>
-                ),
+              // span.vfx-fiche-valeur : sur la fiche du téléphone, la pastille garde sa largeur (comme tresorerie/ResultatAnalyseReleve.tsx).
+              render: (c) => (
+                <span className="vfx-fiche-valeur">
+                  {c.motifRefus ? (
+                    <>
+                      <Pill kind="rust" noDot>
+                        Refusé
+                      </Pill>{' '}
+                      {c.motifRefus}
+                    </>
+                  ) : (
+                    <Pill kind="sage" noDot>
+                      Possible
+                    </Pill>
+                  )}
+                </span>
+              ),
             },
             {
               h: 'Actions',
               render: (c) => (
-                <button type="button" className="btn ghost sm" disabled={!onEncaisser || c.motifRefus !== null} title={c.motifRefus ?? undefined} onClick={() => onEncaisser?.(c.compteId)}>
+                <button type="button" className="btn ghost sm" disabled={!onEncaisser || c.motifRefus !== null} onClick={() => onEncaisser?.(c.compteId)}>
                   Encaisser
                 </button>
               ),
@@ -174,17 +191,33 @@ function ComptesPanel({
 /** Fenêtre ouverte depuis une ligne du tableau. */
 export type ActionDeLigne = 'detail' | 'rejet' | 'erreur'
 
+const LIBELLE_REJET = 'Rejet de la banque'
+const LIBELLE_ERREUR = 'Annuler la pièce pour erreur de saisie'
+
 function BoutonAction({ libelle, action, onClick }: Readonly<{ libelle: string; action: ActionPossible; onClick: () => void }>) {
   return (
-    <button type="button" className="btn ghost sm" disabled={!action.possible} title={action.raison ?? undefined} onClick={onClick}>
+    <button type="button" className="btn ghost sm" disabled={!action.possible} onClick={onClick}>
       {libelle}
     </button>
   )
 }
 
-const TOUJOURS: ActionPossible = { possible: true, raison: null }
+/** Raison d'une action impossible, en texte sous les boutons : lisible au clavier, au lecteur d'écran et au toucher. */
+function RaisonImpossible({ libelle, action }: Readonly<{ libelle: string; action: ActionPossible }>) {
+  if (action.possible || !action.raison) return null
+  return <p className="muted" style={STYLE_TEXTE}>{`« ${libelle} » impossible. ${action.raison}`}</p>
+}
 
-function EncaissementsPanel({ lignes, onAction }: Readonly<{ lignes: readonly LigneEncaissementVue[]; onAction: (action: ActionDeLigne, ligne: LigneEncaissementVue) => void }>) {
+function EncaissementsPanel({
+  lignes,
+  onAction,
+  refDetail,
+}: Readonly<{
+  lignes: readonly LigneEncaissementVue[]
+  onAction: (action: ActionDeLigne, ligne: LigneEncaissementVue) => void
+  /** Bouton « Détail » de chaque ligne (retour du focus après une écriture). */
+  refDetail: (id: string, bouton: HTMLButtonElement | null) => void
+}>) {
   return (
     <Panel title="Encaissements du syndicat" sub="Annulés compris, dans l’ordre des dates" icon="download" flush>
       {lignes.length > 0 ? (
@@ -214,9 +247,13 @@ function EncaissementsPanel({ lignes, onAction }: Readonly<{ lignes: readonly Li
               pleineLargeur: true,
               render: (l) => (
                 <>
-                  <BoutonAction libelle="Détail" action={TOUJOURS} onClick={() => onAction('detail', l)} />{' '}
-                  <BoutonAction libelle="Rejet de la banque" action={l.rejet} onClick={() => onAction('rejet', l)} />{' '}
-                  <BoutonAction libelle="Annuler la pièce pour erreur de saisie" action={l.erreurDeSaisie} onClick={() => onAction('erreur', l)} />
+                  <button type="button" className="btn ghost sm" ref={(bouton) => refDetail(l.id, bouton)} onClick={() => onAction('detail', l)}>
+                    Détail
+                  </button>{' '}
+                  <BoutonAction libelle={LIBELLE_REJET} action={l.rejet} onClick={() => onAction('rejet', l)} />{' '}
+                  <BoutonAction libelle={LIBELLE_ERREUR} action={l.erreurDeSaisie} onClick={() => onAction('erreur', l)} />
+                  <RaisonImpossible libelle={LIBELLE_REJET} action={l.rejet} />
+                  <RaisonImpossible libelle={LIBELLE_ERREUR} action={l.erreurDeSaisie} />
                 </>
               ),
             },
@@ -237,6 +274,15 @@ function EncaissementsDuSyndicat({ copro }: Readonly<{ copro: CoproprieteVue }>)
   const { push } = useToast()
   const lus = useEncaissements(copro.id, copro.mandatId, (message) => push({ kind: 'warn', title: 'Encaissements illisibles', desc: message }))
   const [fenetre, setFenetre] = useState<Fenetre | null>(null)
+  const boutonsDetail = useRef(new Map<string, HTMLButtonElement>())
+  // Ligne dont un rejet ou une annulation vient d'être écrit : son action d'origine est désactivée, le focus ira sur « Détail ».
+  const ligneEcrite = useRef<string | null>(null)
+  // Après les effets de fermeture de la fenêtre (qui rend le focus au bouton d'origine, maintenant ou bientôt désactivé).
+  useEffect(() => {
+    if (fenetre !== null || ligneEcrite.current === null) return
+    boutonsDetail.current.get(ligneEcrite.current)?.focus()
+    ligneEcrite.current = null
+  }, [fenetre])
   const donnees = lus.donnees
   const recoit = donnees
     ? compteQuiRecoit({ modeComptes: donnees.modeComptes, banques: donnees.banques, journauxEcrits: donnees.etat.encaissements.map((e) => e.journal) }, segmentComptableSyndicat(copro.code))
@@ -249,6 +295,10 @@ function EncaissementsDuSyndicat({ copro }: Readonly<{ copro: CoproprieteVue }>)
   const ecrit = () => {
     lus.relire()
     fermer()
+  }
+  const ecritSurLaLigne = (ligne: LigneEncaissementVue) => {
+    ligneEcrite.current = ligne.id
+    lus.relire()
   }
   return (
     <>
@@ -267,7 +317,14 @@ function EncaissementsDuSyndicat({ copro }: Readonly<{ copro: CoproprieteVue }>)
         <>
           <CompteQuiRecoitPanel recoit={recoit} libelleBanque={recoit.recoit ? (donnees.banques.find((b) => b.id === recoit.compte.banqueId)?.libelle ?? null) : null} />
           <ComptesPanel comptes={comptes} soldes={donnees.etat.soldes} onEncaisser={recoit.recoit ? (compteId) => setFenetre({ type: 'saisie', prerempli: { compteId } }) : null} />
-          <EncaissementsPanel lignes={lignes} onAction={(type, ligne) => setFenetre({ type, ligne })} />
+          <EncaissementsPanel
+            lignes={lignes}
+            onAction={(type, ligne) => setFenetre({ type, ligne })}
+            refDetail={(id, bouton) => {
+              if (bouton) boutonsDetail.current.set(id, bouton)
+              else boutonsDetail.current.delete(id)
+            }}
+          />
         </>
       )}
       {donnees && recoit?.recoit && fenetre?.type === 'saisie' && (
@@ -277,7 +334,9 @@ function EncaissementsDuSyndicat({ copro }: Readonly<{ copro: CoproprieteVue }>)
           coproprieteId={copro.id}
           mandatId={copro.mandatId}
           journal={recoit.journal}
+          journalDejaUtilise={recoit.journalDejaUtilise}
           comptes={comptes}
+          lots={donnees.lots}
           exercices={donnees.exercices}
           lignes={lignes}
           prerempli={fenetre.prerempli}
@@ -286,7 +345,20 @@ function EncaissementsDuSyndicat({ copro }: Readonly<{ copro: CoproprieteVue }>)
         />
       )}
       {donnees && fenetre?.type === 'rejet' && (
-        <RejetBanqueModal open onClose={fermer} coproprieteId={copro.id} mandatId={copro.mandatId} ligne={fenetre.ligne} donnees={donnees} lignes={lignes} onEcrit={ecrit} onExerciceOuvert={lus.relire} />
+        <RejetBanqueModal
+          open
+          onClose={fermer}
+          coproprieteId={copro.id}
+          mandatId={copro.mandatId}
+          ligne={fenetre.ligne}
+          donnees={donnees}
+          lignes={lignes}
+          onEcrit={() => {
+            ecritSurLaLigne(fenetre.ligne)
+            fermer()
+          }}
+          onExerciceOuvert={lus.relire}
+        />
       )}
       {donnees && fenetre?.type === 'erreur' && aAnnuler?.traitementId && (
         <AnnulationErreurModal
@@ -298,8 +370,9 @@ function EncaissementsDuSyndicat({ copro }: Readonly<{ copro: CoproprieteVue }>)
           pieceId={aAnnuler.traitementId}
           encaissement={aAnnuler}
           exercices={donnees.exercices}
+          lots={donnees.lots}
           lignes={lignes}
-          onEcrit={lus.relire}
+          onEcrit={() => ecritSurLaLigne(fenetre.ligne)}
           onRessaisir={(prerempli) => setFenetre({ type: 'saisie', prerempli })}
           onExerciceOuvert={lus.relire}
         />

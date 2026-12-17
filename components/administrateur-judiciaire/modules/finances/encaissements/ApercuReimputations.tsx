@@ -1,6 +1,6 @@
 'use client'
 
-import { STYLE_TEXTE, eur, libelleEncaissement } from '@/components/administrateur-judiciaire/modules/finances/encaissements/apercu-commun'
+import { STYLE_TEXTE, eur, libelleEncaissement, libellePoste as libelleDuPoste } from '@/components/administrateur-judiciaire/modules/finances/encaissements/apercu-commun'
 import type { AvantApres, ImputationVue, LigneEncaissementVue } from '@/components/administrateur-judiciaire/modules/finances/encaissements/encaissements-vue'
 import { CaseModifiable } from '@/components/administrateur-judiciaire/modules/technique/sinistres/ChampsFiche'
 import { Alert } from '@/components/administrateur-judiciaire/ui/Alert'
@@ -14,11 +14,15 @@ import type { PosteDette } from '@/lib/administrateur-judiciaire/domain/imputati
  * imputation avant et après, poste par poste, puis ses avertissements. Avec un avertissement, la case « J'ai lu… » est
  * exigée avant « Valider » (choix par défaut enc-24 B : la couche de données refuse l'écriture non confirmée et garde la
  * confirmation). Les textes des avertissements viennent de la couche de données, mot pour mot.
+ * Chaque poste porte le numéro de son lot (un poste par appel et par lot : deux lots d'un même compte donnent deux lignes
+ * du même appel) ; chaque tableau porte le nom de son encaissement.
  */
 
 export const LIBELLE_CONFIRMATION = 'J’ai lu ces avertissements et je confirme l’écriture'
 
 interface LigneAvantApres {
+  /** Clé de la ligne : l'identifiant du poste (le libellé affiché peut se répéter). */
+  id: string
   poste: string
   avant: number | null
   apres: number | null
@@ -31,8 +35,8 @@ function lignesDe(avant: ImputationVue, apres: ImputationVue, libellePoste: (pos
     return lignes.length > 0 ? lignes.reduce((total, l) => total + l.montantCentimes, 0) : null
   }
   return [
-    ...postes.map((posteId) => ({ poste: libellePoste(posteId), avant: montant(avant, posteId), apres: montant(apres, posteId) })),
-    { poste: 'Reste à imputer', avant: avant.resteAImputerCentimes, apres: apres.resteAImputerCentimes },
+    ...postes.map((posteId) => ({ id: posteId, poste: libellePoste(posteId), avant: montant(avant, posteId), apres: montant(apres, posteId) })),
+    { id: 'reste-a-imputer', poste: 'Reste à imputer', avant: avant.resteAImputerCentimes, apres: apres.resteAImputerCentimes },
   ]
 }
 
@@ -42,17 +46,19 @@ export interface ApercuReimputationsProps {
   lignes: readonly AvantApres[]
   /** Postes du syndicat après l'écriture (libellés des imputations). */
   postes: readonly PosteDette[]
+  /** Lots du syndicat (numéro du lot de chaque poste). */
+  lots: readonly { id: string; numero: string }[]
   /** Lignes du tableau de l'écran (date et pièce de l'encaissement réimputé). */
   encaissements: readonly LigneEncaissementVue[]
   confirme: boolean
   onConfirme: (confirme: boolean) => void
 }
 
-export function ApercuReimputations({ lignes, postes, encaissements, confirme, onConfirme }: Readonly<ApercuReimputationsProps>) {
+export function ApercuReimputations({ lignes, postes, lots, encaissements, confirme, onConfirme }: Readonly<ApercuReimputationsProps>) {
   if (lignes.length === 0) return null
   const libellePoste = (posteId: string): string => {
     const poste = postes.find((p) => p.id === posteId)
-    return poste ? `${poste.libelle} · ${dateIsoVersFr(poste.exigibilite)}` : 'Poste introuvable'
+    return poste ? `${libelleDuPoste(poste, lots)} · ${dateIsoVersFr(poste.exigibilite)}` : 'Poste introuvable'
   }
   return (
     <>
@@ -63,8 +69,8 @@ export function ApercuReimputations({ lignes, postes, encaissements, confirme, o
             {` · ${libelleEncaissement(encaissements, l.encaissementId)} : ${l.pieceNumero === null ? 'mise à jour sans pièce' : `pièce de reclassement n° ${l.pieceNumero}`}`}
           </p>
           <DataTable<LigneAvantApres>
-            fiches="Imputation avant et après"
-            rowKey="poste"
+            fiches={`Imputation avant et après, ${libelleEncaissement(encaissements, l.encaissementId)}`}
+            rowKey="id"
             rows={lignesDe(l.avant, l.apres, libellePoste)}
             columns={[
               { h: 'Poste', k: 'poste' },
