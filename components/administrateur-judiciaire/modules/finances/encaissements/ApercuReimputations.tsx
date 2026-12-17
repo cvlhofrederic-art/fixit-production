@@ -1,6 +1,6 @@
 'use client'
 
-import { STYLE_TEXTE, eur } from '@/components/administrateur-judiciaire/modules/finances/encaissements/apercu-commun'
+import { STYLE_TEXTE, eur, libelleEncaissement } from '@/components/administrateur-judiciaire/modules/finances/encaissements/apercu-commun'
 import type { AvantApres, ImputationVue, LigneEncaissementVue } from '@/components/administrateur-judiciaire/modules/finances/encaissements/encaissements-vue'
 import { CaseModifiable } from '@/components/administrateur-judiciaire/modules/technique/sinistres/ChampsFiche'
 import { Alert } from '@/components/administrateur-judiciaire/ui/Alert'
@@ -54,18 +54,13 @@ export function ApercuReimputations({ lignes, postes, encaissements, confirme, o
     const poste = postes.find((p) => p.id === posteId)
     return poste ? `${poste.libelle} · ${dateIsoVersFr(poste.exigibilite)}` : 'Poste introuvable'
   }
-  const libelleEncaissement = (id: string): string => {
-    const ligne = encaissements.find((e) => e.id === id)
-    if (!ligne) return 'Encaissement'
-    return `Encaissement du ${dateIsoVersFr(ligne.date)}${ligne.pieceNumero === null ? '' : `, pièce n° ${ligne.pieceNumero}`}`
-  }
   return (
     <>
       {lignes.map((l) => (
         <div key={l.encaissementId}>
           <p style={STYLE_TEXTE}>
             <b>{l.cause}</b>
-            {` · ${libelleEncaissement(l.encaissementId)} : ${l.pieceNumero === null ? 'mise à jour sans pièce' : `pièce de reclassement n° ${l.pieceNumero}`}`}
+            {` · ${libelleEncaissement(encaissements, l.encaissementId)} : ${l.pieceNumero === null ? 'mise à jour sans pièce' : `pièce de reclassement n° ${l.pieceNumero}`}`}
           </p>
           <DataTable<LigneAvantApres>
             fiches="Imputation avant et après"

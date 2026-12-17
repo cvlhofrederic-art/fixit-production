@@ -15,6 +15,7 @@ import {
   type LigneEncaissementVue,
   type StatutEncaissementVu,
 } from '@/components/administrateur-judiciaire/modules/finances/encaissements/encaissements-vue'
+import { RejetBanqueModal } from '@/components/administrateur-judiciaire/modules/finances/encaissements/RejetBanqueModal'
 import { SaisieEncaissementModal, type ChampsSaisie } from '@/components/administrateur-judiciaire/modules/finances/encaissements/SaisieEncaissementModal'
 import { Alert } from '@/components/administrateur-judiciaire/ui/Alert'
 import { DataTable } from '@/components/administrateur-judiciaire/ui/DataTable'
@@ -280,6 +281,9 @@ function EncaissementsDuSyndicat({ copro }: Readonly<{ copro: CoproprieteVue }>)
           onEcrit={ecrit}
           onExerciceOuvert={lus.relire}
         />
+      )}
+      {donnees && fenetre?.type === 'rejet' && (
+        <RejetBanqueModal open onClose={fermer} coproprieteId={copro.id} mandatId={copro.mandatId} ligne={fenetre.ligne} donnees={donnees} lignes={lignes} onEcrit={ecrit} onExerciceOuvert={lus.relire} />
       )}
     </>
   )

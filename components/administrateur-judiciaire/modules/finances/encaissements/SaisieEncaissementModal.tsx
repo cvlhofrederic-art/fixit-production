@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { centimesDepuisSaisie } from '@/components/administrateur-judiciaire/modules/finances/appels/appels-vue'
 import { ApercuReimputations, confirmationAttendue } from '@/components/administrateur-judiciaire/modules/finances/encaissements/ApercuReimputations'
-import { PiedApercu, RefusAffiche, STYLE_NOTE, STYLE_TEXTE, eur, messageErreur, useApercuPuisEcriture } from '@/components/administrateur-judiciaire/modules/finances/encaissements/apercu-commun'
+import { PiedApercu, RefusAffiche, STYLE_NOTE, STYLE_TEXTE, dateDejaPassee, eur, messageErreur, useApercuPuisEcriture } from '@/components/administrateur-judiciaire/modules/finances/encaissements/apercu-commun'
 import {
   avantApres,
   jourManquant,
@@ -200,7 +200,7 @@ export function SaisieEncaissementModal({
   // quel que soit l'exercice (la date est à corriger), rien n'est alors proposé.
   const dernierEncaissementLe = comptes.find((c) => c.compteId === champs.compteId)?.dernierEncaissementLe ?? null
   const jour =
-    apercu.refus !== null && champs.date <= AUJOURDHUI_ISO ? jourManquant(joursDeLaSaisie(champs.date, { aujourdhui: AUJOURDHUI_ISO, dernierEncaissementLe, reimputer: true }), exercices) : null
+    apercu.refus !== null && dateDejaPassee(champs.date) ? jourManquant(joursDeLaSaisie(champs.date, { aujourdhui: AUJOURDHUI_ISO, dernierEncaissementLe, reimputer: true }), exercices) : null
 
   return (
     <Modal open={open} onClose={onClose} labelledBy="encaissements-saisie-titre">

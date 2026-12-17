@@ -17,6 +17,7 @@ import {
   panneau,
   patienter,
   rendreEcran,
+  retirerLExercice2027,
   saisir,
   segment,
   texteDe,
@@ -452,5 +453,153 @@ describe('Encaissements — appels désignés par le copropriétaire', () => {
     await voirLApercu()
     await apercuAffiche()
     expect(imputation()).toEqual([['Provisions T4 2026', '01/10/2026', eur(10_000)]])
+  })
+})
+
+/** Ouvre la fenêtre d'une action depuis la ligne du tableau (rang à partir de 0). */
+async function ouvrirDepuisLaLigne(rang: number, action: string) {
+  await act(async () => {
+    fireEvent.click(within(lignesDuTableau()[rang]).getByRole('button', { name: action }))
+  })
+  await patienter()
+}
+const statutDeLaLigne = (rang: number): string => texteDe(within(lignesDuTableau()[rang]).getAllByRole('cell')[7])
+const texteDeLaFenetre = (): string => texteDe(screen.getAllByRole('dialog').at(-1))
+
+describe('Encaissements — rejet de la banque', () => {
+  async function ouvrirLeRejet(rang = 0, champs: { date?: string; motif?: string; reference?: string } = {}) {
+    await ouvrirDepuisLaLigne(rang, 'Rejet de la banque')
+    expect(dialogue().getByRole('heading', { name: 'Rejet de la banque' })).toBeTruthy()
+    const { date, motif = 'Virement retourné', reference = 'AVIS-0001' } = champs
+    if (date) saisir('Date du débit de la banque', date)
+    saisir('Motif', motif)
+    saisir('Référence de l’avis de la banque', reference)
+  }
+  const apercuDuRejet = () => waitFor(() => expect(texteDeLaFenetre()).toMatch(/Pièce d’annulation n° \d+, si rien d’autre ne s’écrit entre-temps\./))
+
+  it('aperçu puis validation : statut « Annulé (rejet de la banque) »', async () => {
+    await installerBase()
+    await ecrireVirement('c1', 27_000, '2027-01-15', 'enc-1')
+    await rendreEcran()
+    await ouvrirDepuisLaLigne(0, 'Rejet de la banque')
+    expect(Array.from(screen.getByRole('dialog').querySelectorAll('label')).map(texteDe)).toEqual(['Date du débit de la banque', 'Motif', 'Référence de l’avis de la banque'])
+    expect((dialogue().getByLabelText('Date du débit de la banque') as HTMLInputElement).value).toBe(AUJOURDHUI)
+    expect((dialogue().getByLabelText('Motif') as HTMLInputElement).placeholder).toBe('Chèque impayé')
+    expect(texteDeLaFenetre()).toContain(`Encaissement du 15/01/2027, pièce n° 3 · 00001 · Copropriétaire 1 (fictif) · Virement · VIR-enc-1 · ${eur(27_000)}`)
+    saisir('Motif', 'Virement retourné')
+    saisir('Référence de l’avis de la banque', 'AVIS-0001')
+    expect(bouton('Valider').disabled).toBe(true)
+    const avant = await compter()
+    await voirLApercu()
+    await apercuDuRejet()
+    expect(texteDeLaFenetre()).toContain('Pièce d’annulation n° 4, si rien d’autre ne s’écrit entre-temps.')
+    expect(dialogue().queryByRole('table', { name: 'Imputation avant et après' })).toBeNull()
+    expect(await compter()).toEqual(avant)
+    await cliquerEtAttendre('Valider')
+    await waitFor(() => expect(dernierToast()).toMatchObject({ kind: 'success', title: 'Rejet de la banque enregistré', desc: 'Pièce n° 4' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(statutDeLaLigne(0)).toBe('Annulé (rejet de la banque)'))
+    expect(await m().ajDb.encaissements.get('enc-1')).toMatchObject({ statut: 'Annulé', annulation: { le: AUJOURDHUI, motif: 'Virement retourné', piece: 'AVIS-0001' } })
+  })
+
+  it('refus de la couche de données affiché (motif vide), rien n’est écrit', async () => {
+    await installerBase()
+    await ecrireVirement('c1', 27_000, '2027-01-15', 'enc-1')
+    await rendreEcran()
+    await ouvrirLeRejet(0, { motif: '' })
+    const avant = await compter()
+    await voirLApercu()
+    await waitFor(() => expect(alertes()).toHaveLength(1))
+    expect(screen.getByRole('dialog').querySelector('.alert')?.className.trim()).toBe('alert rust')
+    expect(alertes()[0]).toMatch(/^Rejet refusé/)
+    expect(dialogue().queryByRole('button', { name: 'Ouvrir l’exercice' })).toBeNull()
+    expect(bouton('Valider').disabled).toBe(true)
+    expect(await compter()).toEqual(avant)
+  })
+
+  it('suivant réimputé avec avertissement : case à cocher exigée, confirmation gardée', async () => {
+    await installerBase()
+    await ecrireVirement('c1', 20_000, '2027-01-10', 'enc-a')
+    await ecrireVirement('c1', 27_000, '2027-01-15', 'enc-b')
+    await vendreLeLot1()
+    await rendreEcran()
+    await ouvrirLeRejet(0, { date: '2027-01-19' })
+    await voirLApercu()
+    await apercuDuRejet()
+    expect(texteDeLaFenetre()).toContain('Rejet de la banque · Encaissement du 15/01/2027, pièce n° 4 : pièce de reclassement n° 6')
+    expect(dialogue().getByRole('table', { name: 'Imputation avant et après' })).toBeTruthy()
+    expect(alertes()).toHaveLength(1)
+    expect(alertes()[0]).toMatch(/^AvertissementLot 1 : position sortie le 18\/01\/2027, après le 10\/01\/2027/)
+    expect(bouton('Valider').disabled).toBe(true)
+    fireEvent.click(dialogue().getByRole('checkbox', { name: 'J’ai lu ces avertissements et je confirme l’écriture' }))
+    await cliquerEtAttendre('Valider')
+    await waitFor(() => expect(dernierToast()).toMatchObject({ kind: 'success', title: 'Rejet de la banque enregistré', desc: 'Pièce n° 5' }))
+    expect((await m().ajDb.encaissements.get('enc-b'))?.reimputations?.[0].avertissementsConfirmes).toBe(true)
+    await waitFor(() => expect(texteDe(within(lignesDuTableau()[1]).getAllByRole('cell')[8])).toBe('1 fois'))
+  })
+
+  it('débit hors des exercices : refus, « Ouvrir l’exercice » pour la date du débit', async () => {
+    await installerBase()
+    await ecrireVirement('c1', 27_000, '2026-12-15', 'enc-1')
+    await retirerLExercice2027()
+    await rendreEcran()
+    await ouvrirLeRejet(0, { date: '2027-01-19' })
+    await voirLApercu()
+    await waitFor(() => expect(alertes()).toHaveLength(1))
+    expect(alertes()[0]).toMatch(/Débit de la banque daté du 19\/01\/2027 : hors des exercices du syndicat ouverts dans VitFix/)
+    const exercicesAvant = await m().ajDb.exercices.count()
+    await cliquerEtAttendre('Ouvrir l’exercice')
+    expect(texteDeLaFenetre()).toContain('Le débit de la banque daté du 19/01/2027 doit y être compris')
+    expect((dialogue().getByLabelText('Ouverture') as HTMLInputElement).value).toBe('2027-01-01')
+    expect((dialogue().getByLabelText('Clôture') as HTMLInputElement).value).toBe('2027-12-31')
+    await cliquerEtAttendre('Enregistrer')
+    await waitFor(() => expect(screen.getAllByRole('dialog')).toHaveLength(1))
+    expect(await m().ajDb.exercices.count()).toBe(exercicesAvant + 1)
+    await voirLApercu()
+    await apercuDuRejet()
+    expect(bouton('Valider').disabled).toBe(false)
+  })
+
+  it('suivants non réimputés : alerte affichée, le rejet s’écrit', async () => {
+    await installerBase()
+    await ecrireVirement('c1', 20_000, '2027-01-10', 'enc-a')
+    await ecrireVirement('c1', 1_000, '2027-01-15', 'enc-b')
+    // Vente du lot 1 datée d'avant l'appel du 01/01/2027 déjà écrit : le compte 1 passe en écart.
+    await vendreLeLot1('2026-12-15')
+    const suivant = await m().ajDb.encaissements.get('enc-b')
+    await rendreEcran()
+    await ouvrirLeRejet(0)
+    await voirLApercu()
+    await apercuDuRejet()
+    expect(alertes()).toHaveLength(1)
+    expect(alertes()[0]).toMatch(/^Encaissements suivants non réimputés/)
+    expect(alertes()[0]).toMatch(/série 00001, appel n° 2/)
+    expect(alertes()[0]).toContain('Encaissement du 15/01/2027, pièce n° 4')
+    expect(screen.getByRole('dialog').querySelector('.alert')?.className.trim()).toBe('alert warn')
+    expect(dialogue().queryByRole('checkbox')).toBeNull()
+    expect(bouton('Valider').disabled).toBe(false)
+    await cliquerEtAttendre('Valider')
+    await waitFor(() => expect(dernierToast()).toMatchObject({ kind: 'success', title: 'Rejet de la banque enregistré' }))
+    expect((await m().ajDb.encaissements.get('enc-a'))?.statut).toBe('Annulé')
+    expect(await m().ajDb.encaissements.get('enc-b')).toEqual(suivant)
+  })
+
+  it('double clic sur « Valider » : une seule écriture', async () => {
+    await installerBase()
+    await ecrireVirement('c1', 27_000, '2027-01-15', 'enc-1')
+    await rendreEcran()
+    await ouvrirLeRejet()
+    await voirLApercu()
+    await apercuDuRejet()
+    const avant = await compter()
+    const valider = bouton('Valider')
+    await act(async () => {
+      fireEvent.click(valider)
+      fireEvent.click(valider)
+    })
+    await patienter()
+    await waitFor(() => expect(dernierToast()).toMatchObject({ kind: 'success', title: 'Rejet de la banque enregistré' }))
+    await patienter()
+    expect(await compter()).toMatchObject({ pieces: avant.pieces + 1, encaissements: avant.encaissements })
   })
 })

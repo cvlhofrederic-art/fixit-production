@@ -158,20 +158,32 @@ export async function installerBase({ mode = 'compte_separe_syndicat', reprise =
   if (reprise) await ajDb.comptesCoproprietaires.update('c2', { reprise: { coproprietaireId: 'f2', soldeDuCentimes: 12_000, statutFiche: 'Impayé', releveLe: '2026-11-01' } })
 }
 
-/** Virement écrit par la couche de données, hors de l'écran (journal B1 du compte b1). */
-export function ecrireVirement(compteId: string, montantCentimes: number, date: string, id: string) {
+/** Virement écrit par la couche de données, hors de l'écran (journal B1 du compte b1) ; `options` : celles de l'écriture. */
+export function ecrireVirement(compteId: string, montantCentimes: number, date: string, id: string, options: { reimputerDansLOrdreDesDates?: boolean } = {}) {
   return m().encaissementsDb.ecrireEncaissements(copro().id, [{ id, compteId, montantCentimes, piece: { mode: 'Virement', numero: `VIR-${id}` } }], {
     date,
     mandatId: copro().mandatId,
     journal: journalB1(),
     aujourdhui: AUJOURDHUI,
+    ...options,
   })
 }
 
-/** Lot 1 vendu le 18/01/2027, après les deux appels : le compte 1 reste redevable, sans écart ; le compte 4 entre. */
-export async function vendreLeLot1(): Promise<void> {
+/** Retire l'exercice 2027 de la base : le 20/01/2027 et les jours voisins sortent des exercices du syndicat. */
+export async function retirerLExercice2027(): Promise<void> {
+  const { ajDb } = m()
+  const exercice = (await ajDb.exercices.toArray()).find((e) => e.ouverture === '2027-01-01')
+  if (!exercice) throw new Error('Exercice 2027 introuvable')
+  await ajDb.exercices.delete(exercice.id)
+}
+
+/**
+ * Lot 1 vendu : le compte 4 entre. Le 18/01/2027 (par défaut), après les deux appels : le compte 1 reste redevable, sans
+ * écart. Le 15/12/2026, avant l'appel du 01/01/2027 déjà écrit : les comptes 1 et 4 passent en écart.
+ */
+export async function vendreLeLot1(le = '2027-01-18'): Promise<void> {
   const { ajDb, d2, repos } = m()
-  await ajDb.positions.update('p1', { dateSortie: '2027-01-18' })
+  await ajDb.positions.update('p1', { dateSortie: le })
   const { id: _i, ...identite } = d2.creerIdentite({ id: 'i4', nature: 'physique', civilite: '', nom: 'Personne 4', prenom: null, telecoms: [] })
   await repos.repoIdentites.create(identite, { id: 'i4' })
   const { id: _c, ...compte } = d2.creerCompteCoproprietaire({ id: 'c4', coproprieteId: copro().id, serie: '4', libelle: 'Copropriétaire 4 (fictif)' })
@@ -184,7 +196,7 @@ export async function vendreLeLot1(): Promise<void> {
     qualite: 'Copropriétaire',
     part: { numerateur: 1, denominateur: 1 },
     statut: 'En place',
-    dateEntree: '2027-01-18',
+    dateEntree: le,
     dateSortie: null,
   })
   await repos.repoPositions.create(position, { id: 'p4' })

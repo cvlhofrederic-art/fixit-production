@@ -1,10 +1,13 @@
 'use client'
 
 import { useRef, useState, type ReactNode } from 'react'
+import type { LigneEncaissementVue } from '@/components/administrateur-judiciaire/modules/finances/encaissements/encaissements-vue'
 import { Alert } from '@/components/administrateur-judiciaire/ui/Alert'
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
 import { ModalFooter } from '@/components/administrateur-judiciaire/ui/Modal'
+import { dateIsoVersFr, estDateIsoValide } from '@/lib/administrateur-judiciaire/domain/dates'
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
+import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
 
 /**
  * Ce que les trois fenêtres de l'écran « Encaissements » ont en commun (saisie, rejet de la banque, annulation pour
@@ -15,6 +18,21 @@ export const eur = (centimes: number): string => formatEurosCentimes(centimes / 
 export const messageErreur = (erreur: unknown): string => (erreur instanceof Error ? erreur.message : String(erreur))
 export const STYLE_TEXTE = { margin: 0, fontSize: 13 } as const
 export const STYLE_NOTE = { margin: '0 0 12px', fontSize: 12.5 } as const
+
+/** Date lisible, au plus tard aujourd'hui : une date à venir est refusée quel que soit l'exercice (aucun exercice à ouvrir). */
+export const dateDejaPassee = (date: string): boolean => estDateIsoValide(date) && date <= AUJOURDHUI_ISO
+
+const designation = (ligne: LigneEncaissementVue): string => `Encaissement du ${dateIsoVersFr(ligne.date)}${ligne.pieceNumero === null ? '' : `, pièce n° ${ligne.pieceNumero}`}`
+
+/** « Encaissement du 15/01/2027, pièce n° 3 », depuis les lignes du tableau de l'écran. */
+export function libelleEncaissement(lignes: readonly LigneEncaissementVue[], id: string): string {
+  const ligne = lignes.find((l) => l.id === id)
+  return ligne ? designation(ligne) : 'Encaissement'
+}
+
+/** L'encaissement sur lequel porte une fenêtre, en une ligne. */
+export const resumeEncaissement = (ligne: LigneEncaissementVue): string =>
+  [designation(ligne), ligne.serie, ligne.libelleCompte, ligne.mode, ...(ligne.numero ? [ligne.numero] : []), eur(ligne.montantCentimes)].join(' · ')
 
 type Etat<R> = { cle: string; resultat: R; refus?: undefined } | { cle: string; refus: string; resultat?: undefined }
 
