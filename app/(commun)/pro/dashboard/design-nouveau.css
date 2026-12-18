@@ -94,6 +94,9 @@
   --tv-info-bg: #E3EDFF;
   --tv-warn: #B45309;
   --tv-warn-bg: #FFEBD6;
+  /* Texte des encadrés posés sur ce fond (alertes, bulles, montants) : le brun des alertes de la maquette, 5,86:1 ;
+     l'orangé des pastilles n'y donne que 4,33:1. */
+  --tv-warn-ink: #8A4B06;
   --tv-vio: #6D28D9;
   --tv-vio-bg: #EDE7FF;
   --tv-av-g: #22A75A;
@@ -827,7 +830,8 @@
 
 /* Cartes et tuiles V22 à bordure gauche de couleur en ligne (React l'écrit border-left) : la carte et la tuile de la
    maquette n'en ont pas ; le Rétro la garde (filet gris pour les cartes : dashboard-v5-overrides.css). */
-#artisan-dashboard-v5.dn-app .v22-card[style*="border-left"], #artisan-dashboard-v5.dn-app .v22-stat[style*="border-left"] { border-left: 0 !important; }
+#artisan-dashboard-v5.dn-app .v22-card[style*="border-left"], #artisan-dashboard-v5.dn-app .v22-stat[style*="border-left"],
+#artisan-dashboard-v5.dn-app .v5-card[style*="border-left"], #artisan-dashboard-v5.dn-app .v5-kpi[style*="border-left"] { border-left: 0 !important; }
 
 /* Chiffres en « monospace » (numéros des documents, heures de l'agenda) : le Rétro les force en police système
    (#artisan-dashboard-v5 .v22-mono, [style*=monospace] : 1,1,0 !important), devant .v5-app.dn-app * ; police de la
@@ -1054,7 +1058,7 @@
    maquette (.dlg). */
 #artisan-dashboard-v5.dn-app .fen-rapide-voile { background: rgba(13, 13, 13, .42) !important; }
 #artisan-dashboard-v5.dn-app .fen-rapide-voile > div { border-radius: 24px !important; box-shadow: 0 30px 80px -24px rgba(0, 0, 0, .35) !important; }
-#artisan-dashboard-v5.dn-app .fen-rapide-titre { font-size: 19px !important; font-weight: 800; letter-spacing: -.01em; }
+#artisan-dashboard-v5.dn-app .fen-rapide-titre { font-size: 19px !important; font-weight: 800 !important; letter-spacing: -.01em; }
 /* Vignettes de la galerie (Références) et état vide du dictionnaire : formes de la maquette. */
 .v5-app.dn-app .v5-gal-thumb { overflow: hidden; border-radius: 14px; background: #F0F0EC; }
 .v5-app.dn-app .dico-vide { font-size: 13px; color: var(--dn-ink-3); }
@@ -1074,6 +1078,327 @@ body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast]
    d'action. Contour de la maquette (:focus-visible de .dn-app) : encre autour du bandeau, jaune sur le noir. */
 body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast][data-styled="true"]:focus-visible { outline: 2px solid #0D0D0D; outline-offset: 2px; }
 body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast][data-styled="true"] :is([data-button], [data-close-button]):focus-visible { outline: 2px solid #FFD200; outline-offset: 2px; }
+/* Écran tactile : la règle des 44 px de globals.css faisait de la croix un disque de 44 px qui mordait sur le titre ;
+   elle garde 28 px (au-dessus du minimum de 24 px de WCAG 2.5.8). Le bouton d'action garde ses 44 px de haut. */
+@media (pointer: coarse) {
+  body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-close-button] { width: 28px; height: 28px; min-height: 0; min-width: 0; }
+}
+
+/* ─── Seconde passe (17/12/2026) : écrans que le premier inventaire n'avait pas relus ───────────────────────────────────
+   Achats et sous-traitance BTP, Comptabilité et Rentabilité, fenêtres, agenda, outillage, contas, écrans communs, Fixy.
+   Même principe qu'au-dessus : classes stylées ici seulement (sans effet en Rétro) ; dans les écrans, couleurs en ligne
+   passées en var(--tv-…, <couleur Rétro>). */
+
+/* Rentabilité des chantiers : bloc « Ce chantier t'a rapporté » (aplats Tailwind du Rétro), aux couleurs d'état. Le
+   niveau moyen écrit son texte en brun, comme les alertes : l'orangé #B45309 sur ce fond ne donne que 4,33:1. */
+#artisan-dashboard-v5.dn-app .rn-niveau { padding: 14px 16px; border-radius: 16px; }
+#artisan-dashboard-v5.dn-app .rn-niveau.ok { background: #E4F3E9; color: #19793C; }
+#artisan-dashboard-v5.dn-app .rn-niveau.moyen { background: #FFEBD6; color: #8A4B06; }
+#artisan-dashboard-v5.dn-app .rn-niveau.risque { background: #FDE4E4; color: #C0262D; }
+#artisan-dashboard-v5.dn-app .rn-niveau .bg-gray-50 { border-radius: 12px; background: rgba(255, 255, 255, .65); }
+#artisan-dashboard-v5.dn-app .rn-niveau .text-red-600 { color: #C0262D; }
+#artisan-dashboard-v5.dn-app .rn-niveau .text-green-600 { color: #19793C; }
+#artisan-dashboard-v5.dn-app .rn-niveau .text-orange-600 { color: #B45309; }
+/* Détails dépliables et en-têtes de l'écart (gris de Tailwind) : le gris foncé du texte, lisible sur l'aplat. */
+#artisan-dashboard-v5.dn-app .rn-niveau :is(.text-gray-500, .text-gray-600) { color: var(--dn-ink-2); }
+#artisan-dashboard-v5.dn-app .rn-niveau summary:hover { color: var(--dn-ink); }
+
+/* Comptabilité BTP : lignes des frais fixes et bulles de conseil de Léa, aux coins et tailles de la maquette. */
+#artisan-dashboard-v5.dn-app .frais-ligne { padding: 10px 14px !important; border-color: var(--dn-line) !important; border-radius: 12px !important; background: #FAFAF7 !important; }
+#artisan-dashboard-v5.dn-app .lea-bulle { padding: 10px 14px !important; border-radius: 14px !important; font-size: 13px !important; }
+
+/* Fenêtres restées au gabarit Rétro (paiement, contrat, documents, demande de devis, prestations, références, comptes) :
+   carte, croix, pied, blocs et champs de la maquette. Leurs titres prennent fen-rapide-titre (plus haut). */
+#artisan-dashboard-v5.dn-app div:has(> .fen-carte) { background: rgba(13, 13, 13, .42) !important; }
+#artisan-dashboard-v5.dn-app .fen-carte { border-radius: 24px !important; box-shadow: 0 30px 80px -24px rgba(0, 0, 0, .35) !important; }
+#artisan-dashboard-v5.dn-app .fermer-fenetre { display: inline-grid !important; place-items: center; flex: none; width: 38px; height: 38px; padding: 0 !important; border: 1px solid var(--dn-line) !important; border-radius: 50% !important; background: var(--dn-card) !important; color: var(--dn-ink-2) !important; font-size: 15px !important; line-height: 1 !important; }
+#artisan-dashboard-v5.dn-app .fermer-fenetre:hover { border-color: #D0D0C9 !important; color: var(--dn-ink) !important; }
+#artisan-dashboard-v5.dn-app .fen-rapide-pied > button { min-height: 44px; padding: 0 18px !important; border-radius: 999px !important; font-weight: 600 !important; }
+#artisan-dashboard-v5.dn-app .fen-rapide-bloc { border-radius: 14px !important; }
+#artisan-dashboard-v5.dn-app :is(.fen-rapide-voile, .fen-carte) :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select) { border-radius: 12px !important; }
+
+/* Agenda BTP : bandeaux d'erreur et d'état en carte à bordure gauche, en alertes de la maquette (.v5-al.err, .warn). */
+#artisan-dashboard-v5.dn-app .ag-alerte { border: 0 !important; border-radius: 14px !important; box-shadow: none !important; font-weight: 600; }
+#artisan-dashboard-v5.dn-app .ag-alerte.err { background: #FDE4E4 !important; color: #C0262D !important; }
+#artisan-dashboard-v5.dn-app .ag-alerte.warn { background: #FFEBD6 !important; color: #8A4B06 !important; }
+
+/* États vides (gros émoji gris, texte de 12 px) : l'état vide de la maquette (.empty, .big-ic). Une cellule de tableau
+   garde son affichage : rien n'y passe en flex. Une alerte ou une carte posée dans l'état vide (commandes vocales de
+   Canal Pro) garde son texte ; l'enveloppe d'une icône ne double pas sa marge. */
+#artisan-dashboard-v5.dn-app .etat-vide { padding: 44px 16px 40px !important; text-align: center !important; color: var(--dn-ink-3) !important; font-size: 13.5px !important; }
+#artisan-dashboard-v5.dn-app .etat-vide > :is(p, div, span):not(.etat-vide-ic, .etat-vide-t, .v5-al, .v5-card) { font-size: 13.5px !important; color: var(--dn-ink-3) !important; }
+#artisan-dashboard-v5.dn-app .etat-vide-ic { display: grid !important; place-items: center; width: 60px !important; height: 60px !important; margin: 0 auto 12px !important; border-radius: 50%; background: var(--dn-yellow-soft) !important; color: var(--dn-ink) !important; font-size: 26px !important; line-height: 1 !important; opacity: 1 !important; }
+#artisan-dashboard-v5.dn-app svg.etat-vide-ic { display: block !important; padding: 17px; stroke: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app .etat-vide-t { font-size: 14.5px !important; font-weight: 700 !important; color: var(--dn-ink) !important; }
+#artisan-dashboard-v5.dn-app .etat-vide-t:not(.etat-vide) { margin-bottom: 4px; }
+#artisan-dashboard-v5.dn-app .etat-vide > .v5-card { color: var(--dn-ink-2); }
+#artisan-dashboard-v5.dn-app .etat-vide > div:has(> .etat-vide-ic) { margin-bottom: 0 !important; }
+
+/* Cartes à tableau ou à liste sans marge intérieure (en-têtes au ras du bord, première colonne contre le coin arrondi) :
+   les marges de la carte de la maquette (22 px). */
+#artisan-dashboard-v5.dn-app .carte-tableau thead th { padding-top: 18px !important; }
+#artisan-dashboard-v5.dn-app .carte-tableau :is(th, td):first-child { padding-left: 22px !important; }
+#artisan-dashboard-v5.dn-app .carte-tableau :is(th, td):last-child { padding-right: 22px !important; }
+#artisan-dashboard-v5.dn-app .carte-tableau > ul > li { padding: 12px 22px !important; border-bottom-color: var(--dn-line-2) !important; }
+
+/* Messages propres aux écrans (demandes de devis, offres de sous-traitance, Marketplace) : le bandeau noir des
+   notifications (plus haut), à la même place qu'avant ; une erreur garde un fond rouge. */
+#artisan-dashboard-v5.dn-app .bandeau-ecran { padding: 12px 18px !important; border: 0 !important; border-radius: 20px !important; background: var(--dn-ink) !important; color: #fff !important; font-size: 13.5px !important; font-weight: 600 !important; box-shadow: 0 18px 40px -16px rgba(0, 0, 0, .5) !important; }
+#artisan-dashboard-v5.dn-app .bandeau-ecran.err { background: #C0262D !important; }
+
+/* Bascule Main d'œuvre / Matériaux / Frais des prestations de l'artisan : le segmenté des prestations BTP (.prest-cat-bar). */
+#artisan-dashboard-v5.dn-app .seg-portee { gap: 2px !important; padding: 4px !important; border: 0 !important; border-radius: 999px !important; background: #EFEFEB !important; }
+#artisan-dashboard-v5.dn-app .seg-portee > button { min-height: 36px; padding: 0 16px !important; border: 0 !important; border-radius: 999px !important; background: transparent !important; color: var(--dn-ink-2) !important; font-size: 13px !important; font-weight: 700 !important; }
+#artisan-dashboard-v5.dn-app .seg-portee > button[aria-pressed="true"] { background: var(--dn-card) !important; color: var(--dn-ink) !important; box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+/* Boutons à coins écrits en ligne (filtres et PDF des contrats) : en pastille, comme tous les boutons du nouveau design. */
+#artisan-dashboard-v5.dn-app .v5-btn[style*="border-radius"] { border-radius: 999px !important; }
+
+/* Petits textes du Rétro : méta des cartes (11 px #999), galerie (11 et 10 px), flèche de la FAQ. Une couleur de donnée
+   écrite en ligne garde la main. */
+#artisan-dashboard-v5.dn-app .v22-card-meta { font-size: 12px; color: var(--dn-ink-3); }
+.v5-app.dn-app .v5-gal-inf { padding: 12px 14px; }
+.v5-app.dn-app .v5-gal-ttl { font-size: 13.5px; font-weight: 700; }
+.v5-app.dn-app .v5-gal-dt { font-size: 12px; color: var(--dn-ink-3); }
+.v5-app.dn-app .v5-faq-arr { font-size: 12px; color: var(--dn-ink-3); }
+/* Titres de carte en petites capitales de 10 px (Matériaux, Parrainage, statistiques de la Marketplace) : le titre de carte
+   de la maquette (.v5-st). Légende du lien de parrainage et textes d'aide en petit gris : tailles de la maquette. */
+#artisan-dashboard-v5.dn-app .petit-titre { font-size: 15px !important; font-weight: 700 !important; letter-spacing: -.005em !important; text-transform: none !important; color: var(--dn-ink) !important; }
+#artisan-dashboard-v5.dn-app .parr-legende { font-size: 12.5px !important; letter-spacing: 0 !important; text-transform: none !important; color: var(--dn-ink-2) !important; }
+#artisan-dashboard-v5.dn-app .aide-texte { font-size: 13.5px !important; color: var(--dn-ink-2) !important; }
+#artisan-dashboard-v5.dn-app .v5-al .aide-texte { font-size: 13px !important; color: inherit !important; }
+/* Aide sous un champ (11 et 10 px) : la légende de la maquette (.cap, 12,5 px) ; sa couleur reste celle de l'écran. */
+#artisan-dashboard-v5.dn-app .aide-champ { font-size: 12.5px !important; }
+/* Encadrés conseil (.astuce, plus haut, 13 px) : leurs petits textes écrits en ligne suivent, un cran en dessous. */
+#artisan-dashboard-v5.dn-app .astuce [style*="font-size: 11px"] { font-size: 12.5px !important; }
+#artisan-dashboard-v5.dn-app .astuce [style*="font-size: 10px"] { font-size: 12px !important; }
+
+/* Bandeaux d'état à bordure gauche (absences de l'agenda, rentabilité des chantiers, échéances de la comptabilité,
+   rendez-vous du jour de l'accueil) : l'état reste dans l'aplat, sans la bordure ni les coins carrés. */
+#artisan-dashboard-v5.dn-app .bande-etat { border-left: 0 !important; border-radius: 12px !important; }
+/* Leurs textes de 10 et 11 px (échéances fiscales de la comptabilité : titre 11 px gras, rappel 10 px ; rentabilité d'un
+   chantier : bandeau entier en 11 px) : un cran sous le texte de la maquette (13,5 px), la hiérarchie gardée. */
+#artisan-dashboard-v5.dn-app .bande-etat[style*="font-size: 11px"] { font-size: 12.5px !important; }
+#artisan-dashboard-v5.dn-app .bande-etat > div > div[style*="font-size: 11px"][style*="font-weight: 600"] { font-size: 13px !important; }
+#artisan-dashboard-v5.dn-app .bande-etat > div > div[style*="font-size: 10px"] { font-size: 12px !important; color: var(--dn-ink-3) !important; }
+/* Bulle d'un événement de l'agenda BTP : la fenêtre flottante de la maquette (.pop) ; le filet haut de couleur (le type
+   d'événement) reste. */
+#artisan-dashboard-v5.dn-app .bulle-agenda { border-right-color: var(--dn-line) !important; border-bottom-color: var(--dn-line) !important; border-left-color: var(--dn-line) !important; border-radius: 18px !important; box-shadow: 0 24px 50px -20px rgba(0, 0, 0, .28) !important; }
+
+/* Coins de 3 à 8 px des encadrés, cases, vignettes et listes (formulaires, panneaux, outillage, contas…) : ceux de la
+   maquette. Ni fond ni couleur de bordure imposés : les états (choisi, incomplet) restent ceux de l'écran. */
+#artisan-dashboard-v5.dn-app .pastille-ronde { border-radius: 999px !important; }
+#artisan-dashboard-v5.dn-app .encadre-doux { border-radius: 14px !important; }
+#artisan-dashboard-v5.dn-app .liste-suggestions { border-radius: 14px !important; box-shadow: 0 24px 50px -20px rgba(0, 0, 0, .28) !important; }
+/* Lien de parrainage : l'encadré du code de parrainage (.v5-parr-code) ; son bouton Copier en pastille. */
+#artisan-dashboard-v5.dn-app .parr-lien { border: 1.5px dashed #DDB52C !important; border-radius: 16px !important; background: #FFFDF3 !important; }
+#artisan-dashboard-v5.dn-app .parr-lien > button { border-radius: 999px !important; }
+
+/* Pastilles forcées en bloc de 10 px (vignettes des photos) : la pastille de la maquette garde sa largeur et passe à
+   la ligne au lieu de s'étirer sur toute la carte. */
+#artisan-dashboard-v5.dn-app .pastille-bloc { display: flex !important; width: fit-content; max-width: 100%; min-height: 20px !important; font-size: 11px !important; white-space: normal !important; }
+/* Absences des cases du mois de l'agenda (9 px) : l'absence de la maquette (.ag-au), une seule ligne terminée par
+   « … », coins de 6 px, 11 px, texte #8A1C3D sur rose #F8C9D6 (le rose de l'étiquette, #FDE4E4, se confondait avec la
+   case). Sans largeur propre (contain) : dans la grille repeat(7, 1fr) de l'agenda artisan, le libellé élargissait sa
+   colonne au lieu d'être coupé. */
+#artisan-dashboard-v5.dn-app .pastille-mois { display: block !important; contain: inline-size; min-height: 0 !important; overflow: hidden; padding: 2px 6px !important; border-radius: 6px !important; background: #F8C9D6; color: #8A1C3D; font-size: 11px !important; white-space: nowrap !important; text-overflow: ellipsis; }
+/* Photos de chantier : boutons et listes forcés à 10-11 px dans le panneau d'association, tailles de la maquette. */
+#artisan-dashboard-v5.dn-app .photos-chantier .v5-btn-sm[style*="font-size"] { font-size: 12px !important; }
+#artisan-dashboard-v5.dn-app .photos-chantier .v5-fi[style*="font-size"] { font-size: 13px !important; }
+#artisan-dashboard-v5.dn-app .photos-chantier p[style*="font-size: 10px"] { font-size: 12px !important; }
+/* Marketplace : barres des statistiques arrondies sur la piste de la maquette, comme les barres de la comptabilité. */
+#artisan-dashboard-v5.dn-app .mp-barre { border-radius: 999px !important; background: var(--dn-track) !important; }
+#artisan-dashboard-v5.dn-app .mp-barre > div { border-radius: 999px !important; }
+/* Agendas de la société (puces avec crayon) : les puces de la maquette. */
+#artisan-dashboard-v5.dn-app .ag-agenda { min-height: 32px; padding: 0 6px 0 12px !important; border-color: var(--dn-line) !important; border-radius: 999px !important; font-weight: 600; }
+/* Canal Pro : lignes de contact sans filets, encadrés de 3 px arrondis, étiquettes de rôle lisibles. */
+#artisan-dashboard-v5.dn-app .canal-contacts > div { margin: 2px 8px; border-bottom: 0 !important; border-left: 0 !important; border-radius: 10px; }
+#artisan-dashboard-v5.dn-app .canal-pro [style*="border-radius: 3px"] { border-radius: 12px !important; }
+#artisan-dashboard-v5.dn-app .canal-pro .v5-badge[style*="font-size: 9px"] { font-size: 11px !important; }
+
+/* Accueil : petits états vides des cartes (centrés, 12 px #BBB) : le vide de la maquette (.vazio). Lien « Voir tout »
+   du titre de carte (12 px gris) : le lien de la maquette (.link : 13 px gras, souligné de jaune). */
+#artisan-dashboard-v5.dn-app .vide-court { padding: 18px 0 6px !important; text-align: left !important; color: var(--dn-ink-3) !important; font-size: 13.5px !important; }
+#artisan-dashboard-v5.dn-app .v5-st > span[style*="cursor: pointer"] { padding-bottom: 1px; border-bottom: 2px solid var(--dn-yellow); color: var(--dn-ink) !important; font-size: 13px !important; font-weight: 700; }
+/* Comptabilité : tuiles de chiffres (TVA du mois, impôt estimé) à coins de 5 px et libellés de 10 px en capitales grises :
+   coins et marges de la maquette, libellés de ses tuiles (.kpi-l : gris foncé, sans capitales), en plus petit. */
+#artisan-dashboard-v5.dn-app .tuile-chiffre { padding: 14px 16px !important; border-radius: 14px !important; }
+#artisan-dashboard-v5.dn-app .tuile-chiffre > div:first-child { font-size: 12.5px !important; font-weight: 600 !important; letter-spacing: 0 !important; text-transform: none !important; color: var(--dn-ink-2) !important; }
+/* Statistiques : graphique « CA mensuel » (classes ch-bar-*, sans le préfixe v5- de celui de l'accueil) à barres de coins
+   de 3 px et étiquettes de 10 px grises : barres et étiquettes du graphique de l'accueil. */
+#artisan-dashboard-v5.dn-app .ch-bar { border-radius: 9px 9px 0 0 !important; }
+#artisan-dashboard-v5.dn-app .ch-bar-v { font-size: 11px !important; font-weight: 800 !important; color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app .ch-bar-lb { font-size: 12px !important; font-weight: 600; color: var(--dn-ink-3) !important; }
+/* Mon profil : libellés de 10-11 px en capitales grises (photo, logo, informations légales, assurance) : libellés des
+   champs de la maquette ; boutons d'import à coins de 4 px et lien de réservation (champ et bouton « Copier » de 5 px,
+   rangée sans retour à la ligne qui sortait de la carte sur téléphone) : pastilles, champ et rangée (.rp-row) de la
+   maquette. */
+#artisan-dashboard-v5.dn-app .libelle-champ { font-size: 12.5px !important; font-weight: 700 !important; letter-spacing: 0 !important; text-transform: none !important; color: var(--dn-ink) !important; }
+#artisan-dashboard-v5.dn-app .bouton-fichier { padding: 7px 14px !important; border-color: #E4E4DF !important; border-radius: 999px !important; color: var(--dn-ink) !important; font-size: 12.5px !important; font-weight: 600 !important; }
+#artisan-dashboard-v5.dn-app .bouton-fichier:hover { background: #F0F0EC !important; }
+#artisan-dashboard-v5.dn-app .champ-lien { flex: 1 1 280px !important; min-width: 0; padding: 10px 14px !important; border-color: #E4E4DF !important; border-radius: 12px !important; background: #FAFAF7 !important; color: var(--dn-ink-2) !important; font-size: 13px !important; }
+#artisan-dashboard-v5.dn-app div:has(> .champ-lien) { flex-wrap: wrap; gap: 10px !important; }
+#artisan-dashboard-v5.dn-app .bouton-copier { min-height: 38px; padding: 0 16px !important; border-radius: 999px !important; color: var(--dn-ink) !important; font-size: 13px !important; }
+/* Horaires (artisan) : titre de section en 11 px capitales grises (#666), indices de 10 px et flèche #BBB : libellé des
+   champs et gris de la maquette. Comptabilité : bornes de 10 px de la jauge du seuil de TVA et flèche #CCC du choix de
+   l'année. */
+#artisan-dashboard-v5.dn-app .h2-sec-t { font-size: 13px; letter-spacing: 0; text-transform: none; color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app .h2-slot-hint { font-size: 11.5px; color: var(--dn-ink-3); }
+#artisan-dashboard-v5.dn-app .h2-time-arrow { color: var(--dn-ink-3); }
+#artisan-dashboard-v5.dn-app .cpta-tva-prog > span[style*="font-size: 10px"] { font-size: 12px !important; color: var(--dn-ink-3) !important; }
+#artisan-dashboard-v5.dn-app .cpta-yr > span[style*="font-size: 10px"] { font-size: 11px !important; color: var(--dn-ink-3) !important; }
+
+/* Fenêtre de Fixy : celle de l'assistant de la maquette (.bot-pop, .bot-h) : coins de 22 px, en-tête blanc, boutons en
+   pastille. Les bulles des messages (rounded-2xl) gardent leurs coins. La bordure passe devant le gris commun aux deux
+   designs (#artisan-dashboard-v5 .border-gray-200) ; sur l'en-tête blanc, la croix prend un survol gris et le sous-titre
+   le gris de la maquette ; le champ prend le focus des champs (bordure à l'encre, halo jaune pâle). */
+#artisan-dashboard-v5.dn-app .fixy-fenetre { border-color: var(--dn-line); border-radius: 22px; box-shadow: 0 30px 70px -24px rgba(0, 0, 0, .4); }
+.v5-app.dn-app .fixy-entete { background: var(--dn-card) !important; border-bottom: 1px solid var(--dn-line-2); color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app .fixy-entete p { opacity: 1; color: var(--dn-ink-3); font-size: 12px; }
+#artisan-dashboard-v5.dn-app .fixy-entete > button:hover { background: #F0F0EC; }
+.v5-app.dn-app .fixy-fenetre button:is(.rounded-lg, .rounded-xl) { border-radius: 999px; }
+.v5-app.dn-app .fixy-fenetre :is(input, textarea):is(.rounded-lg, .rounded-xl) { border-radius: 14px; }
+#artisan-dashboard-v5.dn-app .fixy-fenetre input[type="text"]:focus { border-color: var(--dn-ink); outline: 2px solid transparent; box-shadow: 0 0 0 3px var(--dn-yellow-soft); }
+
+/* Dictionnaire des matériaux (dictionnaire-materiaux.css, sans !important : ses règles vont de 0,1,0 à 0,3,0, celles-ci
+   de 0,3,0 à 0,4,1). Bascule des modes : le segmenté de la maquette (.tog3), comme les catégories des prestations ; ni
+   largeur ni marge intérieure, que la règle du téléphone de la feuille fixe. */
+.v5-app.dn-app .dico-modes { gap: 2px; padding: 4px; border-radius: 999px; background: #EFEFEB; }
+.v5-app.dn-app .dico-modes button { min-height: 36px; border-radius: 999px; font-size: 13px; font-weight: 700; color: var(--dn-ink-2); }
+.v5-app.dn-app .dico-modes button:hover { color: var(--dn-ink); }
+.v5-app.dn-app .dico-modes button.active { color: var(--dn-ink); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+/* Recherche : le champ de l'écran du dictionnaire de la maquette (.es-search : coins de 12 px, bordure #E4E4DF), en
+   44 px comme .v5-fi ; taille du texte laissée à la feuille (16 px sur téléphone). Croix d'effacement ronde. */
+.v5-app.dn-app .dico-recherche input { min-height: 44px; border-color: #E4E4DF; border-radius: 12px; }
+.v5-app.dn-app .dico-recherche-x { border-radius: 50%; }
+/* Résultats et volets : lignes arrondies sans filet (comme .v7-msg-item), textes de la liste de la maquette (.dm-l : nom
+   en 14 px, détail en 12 px gris) ; survol et focus gardent les fonds de la feuille. */
+.v5-app.dn-app .dico-res { border-bottom: 0; border-radius: 12px; }
+.v5-app.dn-app .dico-res-n { font-size: 14px; color: var(--dn-ink); }
+.v5-app.dn-app .dico-res-d { font-size: 12px; color: var(--dn-ink-3); }
+.v5-app.dn-app .dico-volet-t { border-radius: 12px; }
+.v5-app.dn-app .dico-volet-c { font-size: 12px; color: var(--dn-ink-3); }
+/* Intitulés en capitales dorées de 10 px (sous-familles, étapes, blocs, tours de parole) : ceux de la maquette (.dm-grp
+   h3 : 12 px gris, filet clair). Fil de la fiche et définitions sans capitales, comme .crumb et .dm-dl dt. */
+.v5-app.dn-app :is(.dico-sous-famille-t, .dico-etape-t, .dico-bloc h4, .dico-tour-qui) { font-size: 12px; letter-spacing: .06em; color: var(--dn-ink-3); border-bottom-color: var(--dn-line-2); }
+.v5-app.dn-app .dico-fil { font-size: 12.5px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--dn-ink-3); }
+.v5-app.dn-app .dico-details dt { font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--dn-ink-3); }
+/* « À savoir » : l'encadré conseil (.astuce), coins de 12 px pour sa petite marge ; notes et mention en 12 px gris. */
+.v5-app.dn-app .dico-details dd.dico-a-savoir { border-color: #F5E6A8; border-radius: 12px; background: #FFFBE6; color: var(--dn-ink-2); }
+.v5-app.dn-app :is(.dico-mention, .dico-note) { font-size: 12px; color: var(--dn-ink-3); }
+/* Pastilles de 9 à 11 px (nombre d'une étape, « optionnel », enseignes, fiches liées) : tailles de la maquette ;
+   « optionnel » en pastille neutre comme sur l'écran du dictionnaire de la maquette (.st.mute). Couleurs et bordures des
+   enseignes et des fiches liées laissées à la feuille : son survol les change. */
+.v5-app.dn-app .dico-etape-n { border-radius: 999px; font-size: 12px; }
+.v5-app.dn-app .dico-opt { padding: 1px 8px; border-radius: 999px; background: #F0F0EC; color: #5E5E59; font-size: 12px; font-weight: 700; }
+.v5-app.dn-app .dico-magasin-c { border-radius: 999px; font-size: 12px; }
+.v5-app.dn-app .dico-chip { font-size: 12.5px; font-weight: 600; }
+.v5-app.dn-app .dico-chip-plus { color: var(--dn-ink-2); }
+/* Blocs « Attention » et « Questions » : l'alerte orange (.v5-al.warn) et l'encadré des questions de l'IA de la maquette
+   (.es-ia.q). Après les intitulés : même précision (0,3,1) pour leur titre. */
+.v5-app.dn-app .dico-bloc-attention { border: 0; border-radius: 14px; background: #FFEBD6; }
+.v5-app.dn-app .dico-bloc-attention :is(h4, ul) { color: #8A4B06; }
+.v5-app.dn-app .dico-bloc-questions { border: 0; border-radius: 12px; background: #FFF7DC; }
+.v5-app.dn-app .dico-bloc-questions :is(h4, ul) { color: var(--dn-ink-2); }
+/* Description en langage naturel : tours de parole aux coins des messages de la maquette (.dm-msg, 16 px), le vôtre en
+   gris doux, celui de l'IA en encadré conseil, séparés d'un filet plein ; saisie au champ de la maquette (focus : règle
+   plus bas), vignettes à coins de 10 px, erreur en alerte rouge (.v5-al.err). */
+.v5-app.dn-app .dico-ia-intro { font-size: 13.5px; color: var(--dn-ink-2); }
+.v5-app.dn-app .dico-echange { border-bottom: 1px solid var(--dn-line-2); }
+.v5-app.dn-app .dico-tour { border-radius: 16px; }
+.v5-app.dn-app .dico-tour-moi { border: 0; background: #F7F7F4; }
+.v5-app.dn-app .dico-tour-ia { border-color: #F5E6A8; background: #FFFBE6; }
+.v5-app.dn-app .dico-saisie textarea { border-color: #E4E4DF; border-radius: 12px; }
+.v5-app.dn-app .dico-vignettes img { border-color: var(--dn-line); border-radius: 10px; }
+.v5-app.dn-app .dico-erreur { border: 0; border-radius: 14px; background: #FDE4E4; color: #C0262D; font-size: 13px; font-weight: 600; }
+
+/* Estimation des matériaux (estimation-materiaux.css, sans !important ni media query : ses règles vont de 0,2,0 à 0,4,1 ;
+   celles-ci, sous .estim-wrap, de 0,4,0 à 0,5,1). Barre du projet : bordure de champ et coins de 16 px ; elle garde sa
+   bordure, que le focus du nom passe à l'encre (règle plus bas, 0,5,1). Nom en 15 px gras, « Brouillon » en pastille
+   neutre (.es-proj, .st.mute). */
+.v5-app.dn-app .estim-wrap .project-bar { border-color: #E4E4DF; border-radius: 16px; }
+.v5-app.dn-app .estim-wrap .project-bar input { font-size: 15px; font-weight: 700; color: var(--dn-ink); }
+.v5-app.dn-app .estim-wrap .proj-meta { display: inline-flex; align-items: center; min-height: 24px; padding: 0 10px; border-radius: 999px; background: #F0F0EC; color: #5E5E59; font-size: 12px; font-weight: 700; letter-spacing: 0; text-transform: none; }
+/* Bascule Formulaire / Description libre : le segmenté de la maquette (.tog3). */
+.v5-app.dn-app .estim-wrap .mode-toggle { gap: 2px; padding: 4px; border-radius: 999px; background: #EFEFEB; }
+.v5-app.dn-app .estim-wrap .mode-toggle button { min-height: 36px; padding: 0 14px; border-radius: 999px; font-size: 13px; font-weight: 700; color: var(--dn-ink-2); }
+.v5-app.dn-app .estim-wrap .mode-toggle button:hover { color: var(--dn-ink); }
+.v5-app.dn-app .estim-wrap .mode-toggle button.active { color: var(--dn-ink); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+/* Recherche et description libre : champs de la maquette (.es-search, .es-livre : 14 px, coins de 12 px ; focus : règle
+   plus bas). Résultats de la recherche : la liste de suggestions déjà vue plus haut (.liste-suggestions : coins de 14 px,
+   ombre des fenêtres flottantes), textes de la liste de la maquette (.es-it) ; références DTU en pastille neutre, ici et
+   dans les résultats. */
+.v5-app.dn-app .estim-wrap .search-wrap input { min-height: 44px; border-color: #E4E4DF; border-radius: 12px; font-size: 14px; }
+.v5-app.dn-app .estim-wrap .ia-zone textarea { border-color: #E4E4DF; border-radius: 12px; font-size: 14px; }
+.v5-app.dn-app .estim-wrap .search-results { border-color: var(--dn-line); border-radius: 14px; box-shadow: 0 24px 50px -20px rgba(0, 0, 0, .28); }
+.v5-app.dn-app .estim-wrap .sr-name { font-size: 13.5px; color: var(--dn-ink); }
+.v5-app.dn-app .estim-wrap .sr-trade { font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--dn-ink-3); }
+.v5-app.dn-app .estim-wrap :is(.sr-dtu, .dtu-tag) { padding: 1px 8px; border-radius: 999px; background: #F0F0EC; color: #5E5E59; font-size: 12px; font-weight: 700; }
+/* Panneau de paramètres : l'encadré conseil (.astuce), libellés et champs des formulaires (.v5-fl, .v5-fi), boutons en
+   pastille de 44 px (.v5-btn-action). Les champs restent à 0,3,0 : leur focus de la feuille (0,3,1 : bordure dorée et
+   halo) garde la main, aucune règle :focus n'étant ajoutée ici. Croix ronde au survol neutre (.fermer-fenetre). */
+.v5-app.dn-app .estim-wrap .param-panel { border: 1px solid #F5E6A8; border-radius: 16px; background: #FFFBE6; }
+.v5-app.dn-app .estim-wrap .param-header { border-bottom: 1px solid #F5E6A8; }
+.v5-app.dn-app .estim-wrap .param-desc { font-size: 12.5px; color: var(--dn-ink-2); }
+.v5-app.dn-app .estim-wrap .param-close { border-color: var(--dn-line); border-radius: 50%; color: var(--dn-ink-2); }
+.v5-app.dn-app .estim-wrap .param-close:hover { border-color: #D0D0C9; background: var(--dn-card); color: var(--dn-ink); }
+.v5-app.dn-app .estim-wrap :is(.param-field, .param-label-field) label { font-size: 12.5px; letter-spacing: 0; text-transform: none; color: var(--dn-ink); }
+.v5-app.dn-app :is(.param-field, .param-label-field) :where(input) { min-height: 44px; border-color: #E4E4DF; border-radius: 12px; font-size: 14px; }
+.v5-app.dn-app .estim-wrap .param-unit { font-size: 12px; color: var(--dn-ink-3); }
+.v5-app.dn-app .estim-wrap .param-field .hint { font-size: 12px; font-style: normal; color: var(--dn-ink-3); }
+.v5-app.dn-app .estim-wrap .param-summary { border-color: #F5E6A8; border-radius: 12px; font-size: 12.5px; color: var(--dn-ink-2); }
+.v5-app.dn-app .estim-wrap .param-actions :is(.btn-cancel, .btn-add) { min-height: 44px; padding: 0 18px; border-radius: 999px; font-size: 14px; font-weight: 600; color: var(--dn-ink); }
+.v5-app.dn-app .estim-wrap .param-actions .btn-add { font-weight: 700; }
+/* Ouvrages : coins de 12 px, textes de la liste de la maquette ; boutons d'icône arrondis (couleurs et survol de la
+   feuille). Réglages avancés : intitulé en 12 px, liste déroulante au champ de la maquette (hauteur laissée à la règle
+   tactile de 44 px). Calculer : le grand bouton jaune de la maquette (.es-calc, 52 px). */
+.v5-app.dn-app .estim-wrap .item { border-color: var(--dn-line-2); border-radius: 12px; }
+.v5-app.dn-app .estim-wrap .item-title { font-size: 13.5px; color: var(--dn-ink); }
+.v5-app.dn-app .estim-wrap .item-dims { font-size: 12px; color: var(--dn-ink-3); }
+.v5-app.dn-app .estim-wrap :is(.item-edit, .item-remove, .mat-line-toggle) { border-radius: 999px; }
+.v5-app.dn-app .estim-wrap details.advanced summary { font-size: 12px; letter-spacing: .06em; }
+.v5-app.dn-app .estim-wrap .advanced-row { font-size: 13px; color: var(--dn-ink-2); }
+.v5-app.dn-app .estim-wrap .advanced-row select { padding: 8px 12px; border-color: #E4E4DF; border-radius: 12px; font-size: 13px; }
+.v5-app.dn-app .estim-wrap .btn-compute { min-height: 52px; border-radius: 999px; font-size: 15px; font-weight: 700; color: var(--dn-ink); }
+/* Résultats : lignes de matériaux de la maquette (.es-mn, .es-emb), conditionnement en pastille jaune (.v5-chip), détail
+   sur fond gris doux à coins de 12 px, intitulés de phase en 12 px. Les couleurs des phases et des options restent :
+   elles distinguent les phases (des données). */
+.v5-app.dn-app .estim-wrap .res-label { font-size: 12.5px; color: var(--dn-ink-3); }
+.v5-app.dn-app .estim-wrap .mat-line-name { font-size: 13.5px; color: var(--dn-ink); }
+.v5-app.dn-app .estim-wrap .mat-line-ref { font-size: 12px; color: var(--dn-ink-3); }
+.v5-app.dn-app .estim-wrap .mat-line-pack { padding: 1px 8px; border-radius: 999px; background: #FFF3BF; color: #7A5900; font-size: 12px; font-weight: 700; }
+.v5-app.dn-app .estim-wrap .opt-badge { padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+.v5-app.dn-app .estim-wrap .opt-condition { font-size: 12px; }
+.v5-app.dn-app .estim-wrap .mat-detail { border: 0; border-radius: 12px; background: #F7F7F4; font-size: 12.5px; color: var(--dn-ink-2); }
+.v5-app.dn-app .estim-wrap .detail-label { font-size: 12px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--dn-ink-3); }
+.v5-app.dn-app .estim-wrap .phase-header { font-size: 12px; letter-spacing: .06em; }
+.v5-app.dn-app .estim-wrap .phase-count { border-radius: 999px; font-size: 12px; }
+/* Encadrés : hypothèses en bleu pâle et questions en jaune pâle (.es-ia, .es-ia.q), cohérence en alerte orange
+   (.v5-al.warn), corps d'état en encadré conseil, « Tout effacer » en bouton de suppression (.v5-btn-d) ; titres en
+   13,5 px sans capitales (.es-ia h3), à la couleur de leur encadré. L'erreur de l'IA (même classe, couleurs en ligne)
+   garde son rose et son rouge, sans bordure. */
+.v5-app.dn-app .estim-wrap :is(.ia-assumptions, .ia-questions, .hypotheses-box) { padding: 14px 16px; border: 0; border-radius: 12px; font-size: 13px; color: var(--dn-ink-2); }
+.v5-app.dn-app .estim-wrap :is(.ia-assumptions, .hypotheses-box) { background: #EEF3FF; }
+.v5-app.dn-app .estim-wrap .ia-questions { background: #FFF7DC; }
+.v5-app.dn-app .estim-wrap .coherence-box { border: 0; border-radius: 14px; background: #FFEBD6; color: #8A4B06; }
+.v5-app.dn-app .estim-wrap :is(.ia-assumptions strong, .ia-questions strong, .hypotheses-box h3, .coherence-box h3) { font-size: 13.5px; letter-spacing: 0; text-transform: none; color: inherit; }
+.v5-app.dn-app .estim-wrap :is(.hypotheses-box, .coherence-box) ul { font-size: 13px; color: inherit; }
+.v5-app.dn-app .estim-wrap .coherence-subtitle { font-size: 12.5px; color: inherit; }
+.v5-app.dn-app .estim-wrap .ia-trade-selector { border-color: #F5E6A8; border-radius: 12px; background: #FFFBE6; }
+.v5-app.dn-app .estim-wrap .ia-trade-label { font-size: 12px; letter-spacing: .06em; color: var(--dn-ink-2); }
+.v5-app.dn-app .estim-wrap .ia-trade-hint { border-radius: 999px; font-size: 12px; letter-spacing: 0; text-transform: none; }
+.v5-app.dn-app .estim-wrap .ia-trade-chip { font-size: 12.5px; }
+.v5-app.dn-app .estim-wrap .ia-trade-chip.ia-trade-clear { border-color: #F3C5C7; background: var(--dn-card); color: #C93C41; }
+
+/* Agents IA du BTP (page de conversation du syndic v54, AgentsIaBtp.tsx) : les variables --v54-* de .cadre
+   (AgentsIaBtp.module.css, 0,1,0) prennent ici (0,3,0) les gris, les états et les coins de la maquette, et --v54-gold-700
+   l'aplat jaune des boutons (.btn-y) au lieu du dégradé. La page ne lit que --v54-r-lg (ses deux panneaux : cartes de
+   20 px) ; --v54-r-md n'est lu que par sa notification (échec de l'action de Fixy : alerte de 14 px). Les coins écrits
+   en dur dans la page du syndic (boutons 8 px, champ 10 px, bulles 12 px…) restent. */
+.v5-app.dn-app [data-agent-btp] { --v54-gold-700: var(--dn-yellow); --v54-texte-sur-or: var(--dn-ink); --v54-navy-900: var(--dn-ink); --v54-navy-700: var(--dn-ink); --v54-navy-500: var(--dn-ink-2); --v54-navy-400: var(--dn-ink-2); --v54-navy-300: var(--dn-ink-3); --v54-ink: var(--dn-ink); --v54-cream: #F3F3EF; --v54-line: var(--dn-line); --v54-line-strong: #E4E4DF; --v54-sage-700: var(--dn-green); --v54-sage-500: #22A75A; --v54-sage-100: #B7E1C4; --v54-sage-50: var(--dn-green-soft); --v54-rust-700: #C0262D; --v54-rust-500: var(--dn-red); --v54-rust-100: #F3C5C7; --v54-rust-50: #FDE4E4; --v54-amber-700: #B45309; --v54-amber-500: #F08C2E; --v54-amber-100: #F6C9A3; --v54-amber-50: #FFEBD6; --v54-r-md: 14px; --v54-r-lg: var(--dn-r); }
+/* Nom de l'agent et phrase d'accueil : graisses de la maquette (.agt-head h1 : 800 ; .agt-ola p : 700), tailles
+   inchangées (18 px). */
+.v5-app.dn-app [data-agent-btp] main h2 { font-weight: 800; }
+.v5-app.dn-app [data-agent-btp] main h3 { font-weight: 700; }
 
 /* Bulle de Fixy : fond blanc, ombre portée, sans anneau jaune (comme l'assistant de la maquette). */
 .v5-app.dn-app [data-fixy-bulle] { border-color: transparent; box-shadow: 0 14px 32px -10px rgba(0, 0, 0, .45); }

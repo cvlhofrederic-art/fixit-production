@@ -194,7 +194,7 @@ export function ContasSection({ userId, authUserId }: Readonly<Props>) {
         {contas.length > 0 && <ResumeMois resume={resume} isPt={isPt} gestion={gestion} filtres={filtres} onFiltres={setFiltres} />}
         {donnees.plafondAtteint && <div className="v5-al info" style={{ marginBottom: 12 }}>{T.plafond}</div>}
         {vide
-          ? <div className="v5-card" style={{ padding: 24, textAlign: 'center', color: '#888', fontSize: 13 }}>{vide}</div>
+          ? <div className="v5-card etat-vide etat-vide-t" style={{ padding: 24, textAlign: 'center', color: '#888', fontSize: 13 }}>{vide}</div>
           : <ListeContas contas={visibles} isPt={isPt} gestion={gestion} onModifier={setFormulaire} onSupprimer={setASupprimer}
               onRembourser={(c, r) => { void rembourser(c, r) }} />}
       </>

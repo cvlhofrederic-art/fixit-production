@@ -919,7 +919,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                 : `Journal de ventes — ${MONTH_FULL[selectedMonth]} ${selectedYear}`}
             </div>
             {completedFiltered.length === 0 ? (
-              <div style={{ padding: 30, textAlign: 'center', color: '#999', fontSize: 12 }}>
+              <div className="etat-vide etat-vide-t" style={{ padding: 30, textAlign: 'center', color: '#999', fontSize: 12 }}>
                 {isPt ? 'Nenhuma interven\u00e7ão conclu\u00edda neste per\u00edodo' : 'Aucune intervention terminée sur cette période'}
               </div>
             ) : (
@@ -990,9 +990,9 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
           </div>
 
           {/* Revenue table */}
-          <div className="v5-card" style={{ overflow: 'hidden', padding: 0 }}>
+          <div className="v5-card carte-tableau" style={{ overflow: 'hidden', padding: 0 }}>
             {filteredRevenus.length === 0 ? (
-              <div style={{ padding: 40, textAlign: 'center', color: '#999', fontSize: 12 }}>
+              <div className="etat-vide etat-vide-t" style={{ padding: 40, textAlign: 'center', color: '#999', fontSize: 12 }}>
                 {isPt ? 'Nenhuma receita encontrada' : 'Aucun revenu trouvé'}
               </div>
             ) : (
@@ -1138,11 +1138,11 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
           )}
 
           {/* Expenses table */}
-          <div className="v5-card" style={{ overflow: 'hidden', padding: 0 }}>
+          <div className="v5-card carte-tableau" style={{ overflow: 'hidden', padding: 0 }}>
             {searchedExpenses.length === 0 ? (
-              <div style={{ padding: 40, textAlign: 'center', color: '#999' }}>
-                <div style={{ fontSize: 32, marginBottom: 10 }}>{'\uD83E\uDDFE'}</div>
-                <div style={{ fontSize: 12 }}>{isPt ? 'Nenhuma despesa registada neste per\u00edodo' : 'Aucune charge enregistrée sur cette période'}</div>
+              <div className="etat-vide" style={{ padding: 40, textAlign: 'center', color: '#999' }}>
+                <div className="etat-vide-ic" style={{ fontSize: 32, marginBottom: 10 }}>{'\uD83E\uDDFE'}</div>
+                <div className="etat-vide-t" style={{ fontSize: 12 }}>{isPt ? 'Nenhuma despesa registada neste per\u00edodo' : 'Aucune charge enregistrée sur cette période'}</div>
                 <button onClick={() => setShowAddExpense(true)} className="v5-btn v5-btn-sm" style={{ marginTop: 10 }}>
                   + {isPt ? 'Adicionar despesa' : 'Ajouter une charge'}
                 </button>
@@ -1211,13 +1211,13 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                   : `Déclaration TVA — CA3 ${MONTH_FULL[selectedMonth]} ${selectedYear}`}
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '.5rem', marginBottom: '.75rem' }}>
-                <div style={{ background: '#F5F5F5', borderRadius: 5, padding: '.75rem' }}>
+                <div className="tuile-chiffre" style={{ background: 'var(--tv-bg, #F5F5F5)', borderRadius: 5, padding: '.75rem' }}>
                   <div style={{ fontSize: 10, color: '#999', marginBottom: 3, textTransform: 'uppercase', fontWeight: 600 }}>
                     {isPt ? 'IVA cobrado' : 'TVA collectée'}
                   </div>
                   <div style={{ fontSize: 18, fontWeight: 700, color: '#1a1a1a' }}>{formatEur(tvaCollectee)}</div>
                 </div>
-                <div style={{ background: '#F5F5F5', borderRadius: 5, padding: '.75rem' }}>
+                <div className="tuile-chiffre" style={{ background: 'var(--tv-bg, #F5F5F5)', borderRadius: 5, padding: '.75rem' }}>
                   <div style={{ fontSize: 10, color: '#999', marginBottom: 3, textTransform: 'uppercase', fontWeight: 600 }}>
                     {isPt ? 'IVA dedut\u00edvel' : 'TVA déductible'}
                   </div>
@@ -1298,9 +1298,11 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                   <div key={i} style={{
                     display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                     padding: '.5rem .65rem', borderRadius: 4,
-                    background: item.highlight ? 'var(--tv-primary-bg, #FFF8E1)' : '#F5F5F5',
+                    background: item.highlight ? 'var(--tv-primary-bg, #FFF8E1)' : 'var(--tv-bg, #F5F5F5)',
                     borderLeft: item.highlight ? '3px solid var(--tv-primary-border, #FFC107)' : 'none',
-                  }}>
+                  }}
+                    className="bande-etat"
+                  >
                     <div>
                       <div style={{ fontSize: 11, fontWeight: 600 }}>{item.title}</div>
                       <div style={{ fontSize: 10, color: '#999' }}>{item.sub}</div>
@@ -1320,7 +1322,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                 : (isPt ? `Impostos estimados ${selectedYear}` : `Imp\u00f4t estimé ${selectedYear}`)}
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '.75rem' }}>
-              <div style={{ textAlign: 'center', padding: '.75rem', background: '#F5F5F5', borderRadius: 5 }}>
+              <div className="tuile-chiffre" style={{ textAlign: 'center', padding: '.75rem', background: 'var(--tv-bg, #F5F5F5)', borderRadius: 5 }}>
                 <div style={{ fontSize: 10, color: '#999', textTransform: 'uppercase', fontWeight: 600, marginBottom: 4 }}>
                   {isPt ? 'Resultado fiscal' : 'Résultat fiscal'}
                 </div>
@@ -1328,7 +1330,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                   {formatEur(resultatNet)}
                 </div>
               </div>
-              <div style={{ textAlign: 'center', padding: '.75rem', background: '#F5F5F5', borderRadius: 5 }}>
+              <div className="tuile-chiffre" style={{ textAlign: 'center', padding: '.75rem', background: 'var(--tv-bg, #F5F5F5)', borderRadius: 5 }}>
                 <div style={{ fontSize: 10, color: '#999', textTransform: 'uppercase', fontWeight: 600, marginBottom: 4 }}>
                   {isEntreprise
                     ? (isPt ? 'Taxas de IRC (PME)' : 'Taux IS applicable')
@@ -1338,7 +1340,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                   {isEntreprise ? (isPt ? libelleTauxIrc(selectedYear) : '15%') : isPt ? '21,4% SS' : '21,2% URSSAF'}
                 </div>
               </div>
-              <div style={{ textAlign: 'center', padding: '.75rem', background: '#F5F5F5', borderRadius: 5 }}>
+              <div className="tuile-chiffre" style={{ textAlign: 'center', padding: '.75rem', background: 'var(--tv-bg, #F5F5F5)', borderRadius: 5 }}>
                 <div style={{ fontSize: 10, color: '#999', textTransform: 'uppercase', fontWeight: 600, marginBottom: 4 }}>
                   {isEntreprise ? (isPt ? 'IRC estimado' : 'IS estimé') : (isPt ? 'Contribui\u00e7\u00f5es est.' : 'Cotisations est.')}
                 </div>
@@ -1346,7 +1348,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                   {formatEur(isEntreprise ? impotRevenu : cotisationsSociales)}
                 </div>
               </div>
-              <div style={{ textAlign: 'center', padding: '.75rem', background: 'var(--tv-primary-bg, #FFF8E1)', borderRadius: 5, border: '1px solid var(--tv-primary-border, #FFE082)' }}>
+              <div className="tuile-chiffre" style={{ textAlign: 'center', padding: '.75rem', background: 'var(--tv-primary-bg, #FFF8E1)', borderRadius: 5, border: '1px solid var(--tv-primary-border, #FFE082)' }}>
                 <div style={{ fontSize: 10, color: 'var(--tv-text-secondary, #8B7D00)', textTransform: 'uppercase', fontWeight: 600, marginBottom: 4 }}>
                   {isPt ? 'Provisão aconselhada' : 'Provision conseillée'}
                 </div>

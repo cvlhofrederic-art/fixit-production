@@ -152,8 +152,8 @@ export default function EnvoiDocumentPro({ isV5, orgRole, documentsEnregistres, 
             style={{ maxWidth: 420, width: 'calc(100% - 32px)', ...(isV5 ? { padding: 0 } : {}) }}
           >
             <div className={isV5 ? '' : 'v22-modal-head'} style={isV5 ? { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 16px 0' } : {}}>
-              <div id={id('titre')} className={isV5 ? '' : 'v22-modal-title'} style={isV5 ? { fontWeight: 600, fontSize: 13 } : {}}>
-                {ICONES_DOCUMENT_PRO[type]} {t('proDash.messagerie.envoyerDocument')} — {libelleDocumentPro(type, locale)}
+              <div id={id('titre')} className={isV5 ? 'fen-rapide-titre' : 'v22-modal-title'} style={isV5 ? { fontWeight: 600, fontSize: 13 } : {}}>
+                <span className="emoji-retro emoji-titre">{ICONES_DOCUMENT_PRO[type]}</span> {t('proDash.messagerie.envoyerDocument')} — {libelleDocumentPro(type, locale)}
               </div>
               <button type="button" onClick={fermer} aria-label={t('proDash.messagerie.annuler')} className={isV5 ? 'v5-btn v5-btn-sm' : 'v22-modal-close'}>{'✕'}</button>
             </div>

@@ -510,9 +510,9 @@ export function GanttSection({ userId, authUserId, orgRole, devisParLeServeur = 
           <div style={{ fontSize: 12, color: '#999' }}>{isPt ? 'A carregar...' : 'Chargement...'}</div>
         </div>
       ) : rows.length === 0 ? (
-        <div style={{ ...S.gantt, padding: '48px 24px', textAlign: 'center' }}>
-          <div style={{ fontSize: 40, marginBottom: 12, opacity: 0.4 }}>📊</div>
-          <div style={{ fontWeight: 600, fontSize: 15, marginBottom: 6 }}>{isPt ? 'Nenhuma obra com datas' : 'Aucun chantier avec des dates'}</div>
+        <div className="etat-vide" style={{ ...S.gantt, padding: '48px 24px', textAlign: 'center' }}>
+          <div className="etat-vide-ic" style={{ fontSize: 40, marginBottom: 12, opacity: 0.4 }}>📊</div>
+          <div className="etat-vide-t" style={{ fontWeight: 600, fontSize: 15, marginBottom: 6 }}>{isPt ? 'Nenhuma obra com datas' : 'Aucun chantier avec des dates'}</div>
           <p style={{ fontSize: 12, color: '#999' }}>{isPt ? 'Crie obras com datas no módulo Obras' : 'Créez des chantiers avec dates dans l\'onglet Chantiers'}</p>
         </div>
       ) : (

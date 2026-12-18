@@ -73,12 +73,22 @@ const CLASSES = [
   'emoji-retro', 'accueil-synthese', 'accueil-jour', 'puces-choix', 'wallet-etiquette', 'meteo-kpi', 'fen-rapide-voile',
   'fen-rapide-titre', 'v7-msg-vide', 'ag-fleche', 'astuce', 'lea-entete', 'lea-question', 'lea-halo', 'devis-total',
   'cpta-vues', 'contas-titre',
+  // Seconde passe (17/12/2026) : écrans que le premier inventaire n'avait pas relus.
+  'rn-niveau', 'frais-ligne', 'lea-bulle', 'fen-carte', 'fermer-fenetre', 'fen-rapide-pied', 'fen-rapide-bloc', 'ag-alerte',
+  'etat-vide', 'etat-vide-ic', 'etat-vide-t', 'carte-tableau', 'bandeau-ecran', 'seg-portee', 'petit-titre', 'parr-legende',
+  'aide-texte', 'aide-champ', 'bande-etat', 'bulle-agenda', 'pastille-ronde', 'encadre-doux', 'liste-suggestions',
+  'parr-lien', 'pastille-bloc', 'photos-chantier', 'mp-barre', 'ag-agenda', 'canal-contacts', 'canal-pro', 'fixy-fenetre',
+  'fixy-entete', 'vide-court', 'tuile-chiffre',
+  // Banc du 17/12/2026 : graphique de Statistiques, Mon profil.
+  'ch-bar', 'ch-bar-v', 'ch-bar-lb', 'libelle-champ', 'bouton-fichier', 'champ-lien', 'bouton-copier',
+  // Relecture du 18/12/2026 : absences du mois de l'agenda.
+  'pastille-mois',
 ]
 
-/** Variables de couleur ajoutées le 17/12/2026 : déclarées par le seul bloc .v5-app.dn-app. */
+/** Variables de couleur ajoutées les 17 et 18/12/2026 : déclarées par le seul bloc .v5-app.dn-app. */
 const VARIABLES = [
   '--tv-toggle-off', '--tv-info', '--tv-info-bg', '--tv-warn', '--tv-warn-bg', '--tv-vio', '--tv-vio-bg', '--tv-av-g',
-  '--tv-av-b', '--tv-av-o', '--tv-av-y', '--tv-avatar-bg', '--tv-avatar-text',
+  '--tv-av-b', '--tv-av-o', '--tv-av-y', '--tv-avatar-bg', '--tv-avatar-text', '--tv-warn-ink',
 ]
 
 describe('traces du design Rétro, reprises par le nouveau design seulement', () => {
@@ -179,7 +189,7 @@ describe('traces du design Rétro, reprises par le nouveau design seulement', ()
     // (tuiles et encadré de Comptabilité, icône des horaires) n'ont que emoji-retro : leur rendu Rétro reste le leur.
     expect(composants.filter(c => c.texte.includes('<span className="emoji-retro">')).map(c => c.chemin)).toEqual([])
     const titres = composants.reduce((n, c) => n + c.texte.split('<span className="emoji-retro emoji-titre">').length - 1, 0)
-    expect(titres).toBeGreaterThanOrEqual(21)
+    expect(titres).toBeGreaterThanOrEqual(38)
   })
 
   it('les reprises de la relecture tiennent (interrupteur, total, flèches, notifications, tuiles, accueil)', () => {
@@ -197,12 +207,44 @@ describe('traces du design Rétro, reprises par le nouveau design seulement', ()
     expect(corpsDe(s => s.endsWith(':is([data-button], [data-close-button]):focus-visible'))).toContain('outline: 2px solid #FFD200')
     // Interrupteur sur écran tactile : 46 x 26 malgré la règle des 44 px de globals.css (sinon un disque).
     expect(section).toContain('@media (pointer: coarse) {\n  #artisan-dashboard-v5.dn-app .v22-toggle { min-height: 0; min-width: 0; }\n}')
+    // Croix des notifications sur écran tactile : 28 px au lieu d'un disque de 44 px qui mordait sur le titre.
+    expect(section).toContain('@media (pointer: coarse) {\n  body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-close-button] { width: 28px; height: 28px; min-height: 0; min-width: 0; }\n}')
     // Bordure gauche en ligne : React l'écrit border-left dans l'attribut style, jamais borderLeft.
     expect(selecteurs.filter(s => s.includes('[style*="borderLeft"]'))).toEqual([])
     expect(selecteurs).toContain('#artisan-dashboard-v5.dn-app .v22-stat[style*="border-left"]')
     // Accueil : la valeur se réduit dans une carte étroite au lieu de se couper (numéro de devis sur une tablette).
     expect(corpsDe(s => s === '#artisan-dashboard-v5.dn-app .accueil-synthese > .v5-card')).toContain('container-type: inline-size')
     expect(corpsDe(s => s === '#artisan-dashboard-v5.dn-app .accueil-synthese > .v5-card > div:nth-child(2)')).toContain('font-size: min(32px, 11.5cqi) !important')
+  })
+
+  it('seconde passe : couleurs des écrans en repli Rétro, règles reprises (fenêtres, états vides, frais, Fixy, agents IA)', () => {
+    // Toute couleur --tv-… lue par le code garde sa valeur Rétro en repli, et aucune de ces variables n'est déclarée
+    // ailleurs que dans design-nouveau.css : le Rétro lit toujours le repli.
+    const code = [...fichiers('app', ['.tsx', '.ts']), ...fichiers('components', ['.tsx', '.ts']), ...fichiers('lib', ['.ts', '.tsx'])]
+      .map(chemin => ({ chemin, texte: lire(chemin) }))
+    expect(code.filter(c => /var\(--tv-[a-z-]+\)/.test(c.texte)).map(c => c.chemin)).toEqual([])
+    const feuilles = [...fichiers('app', ['.css']), ...fichiers('components', ['.css'])]
+      .filter(chemin => !chemin.endsWith('design-nouveau.css'))
+      .map(chemin => ({ chemin, texte: lire(chemin) }))
+    expect([...code, ...feuilles].filter(c => /['"`]?--tv-[a-z-]+['"`]?\s*:/.test(c.texte)).map(c => c.chemin)).toEqual([])
+    // Rentabilité : l'état du bloc (ok, moyen, risque) vient du statut, aux couleurs de la maquette.
+    expect(lire('components/dashboard/RentabiliteChantierSection.tsx')).toContain('rn-niveau ${NIVEAU_RN[res.statut]}')
+    for (const niveau of ['ok', 'moyen', 'risque']) expect(selecteurs).toContain(`#artisan-dashboard-v5.dn-app .rn-niveau.${niveau}`)
+    // Titres des fenêtres en 800 ; bordures gauches écrites en ligne retirées des cartes et des tuiles.
+    expect(corpsDe(s => s === '#artisan-dashboard-v5.dn-app .fen-rapide-titre')).toContain('font-weight: 800 !important')
+    expect(selecteurs).toContain('#artisan-dashboard-v5.dn-app .v5-card[style*="border-left"]')
+    expect(selecteurs).toContain('#artisan-dashboard-v5.dn-app .v5-kpi[style*="border-left"]')
+    // États vides : texte des enfants (span compris), sauf une alerte ou une carte posée dedans.
+    expect(selecteurs).toContain('#artisan-dashboard-v5.dn-app .etat-vide > :is(p, div, span):not(.etat-vide-ic, .etat-vide-t, .v5-al, .v5-card)')
+    // Lignes de frais : fond et filet écrits en ligne, d'où !important.
+    expect(corpsDe(s => s === '#artisan-dashboard-v5.dn-app .frais-ligne')).toContain('background: #FAFAF7 !important')
+    // Fixy : règle ancrée sur l'identifiant, sinon le gris commun aux deux designs (#artisan-dashboard-v5 .border-gray-200)
+    // garde la bordure.
+    expect(corpsDe(s => s === '#artisan-dashboard-v5.dn-app .fixy-fenetre')).toContain('border-color: var(--dn-line)')
+    // Agents IA du BTP : les variables de la page du syndic prennent les couleurs de la maquette.
+    expect(corpsDe(s => s === '.v5-app.dn-app [data-agent-btp]')).toContain('--v54-gold-700: var(--dn-yellow)')
+    // Accueil : les six petits états vides des cartes.
+    expect(lire('components/dashboard/HomeSection.tsx').split('className="vide-court"')).toHaveLength(7)
   })
 
   it("aucune classe de ce lot sur une ligne cliquable sans clavier (règle S1082 de Sonar)", () => {

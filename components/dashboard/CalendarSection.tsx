@@ -190,10 +190,10 @@ export default function CalendarSection(props: CalendarSectionProps) {
                   </div>
                 </div>
                 {absenceInfo.absent && (
-                  <div style={{
+                  <div className="bande-etat" style={{
                     padding: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                     borderLeft: `4px solid ${tv.red}`,
-                    background: absenceInfo.source === 'devis' ? '#fdd' : tv.redBg
+                    background: absenceInfo.source === 'devis' ? 'var(--tv-red-bg, #fdd)' : tv.redBg
                   }}>
                     <div>
                       <div style={{ fontWeight: 600, fontSize: 12, color: tv.red }}>
@@ -379,7 +379,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
                             ) : null}
                           </div>
                           {absInfo.absent && isCurrentMonth && (
-                            <div className={isV5 ? 'v5-badge v5-badge-red' : 'v22-tag v22-tag-red'} style={{ fontSize: 9, marginBottom: 2 }}>
+                            <div className={isV5 ? 'v5-badge v5-badge-red pastille-mois' : 'v22-tag v22-tag-red'} style={{ fontSize: 9, marginBottom: 2 }}>
                               {absInfo.source === 'devis' ? absInfo.label : absInfo.reason || (isPt ? 'Ausente' : 'Absent')}
                             </div>
                           )}
@@ -418,7 +418,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
             </div>
             <div className={isV5 ? '' : 'v22-card-body'} style={{ display: 'flex', flexDirection: 'column', gap: 10, ...(isV5 ? { padding: '16px 20px' } : {}) }}>
               {pendingBookings.map((b) => (
-                <div key={b.id} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: 12, background: tv.pendingBg, border: `1px solid ${isV5 ? tv.pending : tv.primaryBorder}`, borderRadius: 4 }}>
+                <div key={b.id} className="encadre-doux" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: 12, background: tv.pendingBg, border: `1px solid ${isV5 ? tv.pending : tv.primaryBorder}`, borderRadius: 4 }}>
                   <div>
                     <div style={{ fontWeight: 600, fontSize: 13 }}>{b.services?.name || (isPt ? 'Serviço' : 'Service')}</div>
                     <div className="v22-mono" style={{ fontSize: 11, color: tv.textMuted }}>{b.booking_date} {t('proDash.calendar.a')} {b.booking_time?.substring(0, 5)}</div>
@@ -428,7 +428,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
                   <div className={isV5 ? 'v5-btn-g' : ''} style={{ display: 'flex', gap: 6 }}>
                     <button onClick={() => openDashMessages(b)} className={isV5 ? 'v5-btn v5-btn-sm' : 'v22-btn v22-btn-sm'}>{isPt ? 'Mensagens' : 'Messages'}</button>
                     <button onClick={() => updateBookingStatus(b.id, 'confirmed')} className={isV5 ? 'v5-btn v5-btn-sm v5-btn-p' : 'v22-btn v22-btn-sm'} style={!isV5 ? { background: tv.green, color: '#fff' } : undefined}>{isPt ? 'Aceitar' : 'Accepter'}</button>
-                    <button onClick={() => updateBookingStatus(b.id, 'cancelled')} className={isV5 ? 'v5-btn v5-btn-sm' : 'v22-btn v22-btn-sm'} style={!isV5 ? { background: tv.redBg, color: tv.red } : { color: '#DC2626' }}>{isPt ? 'Recusar' : 'Refuser'}</button>
+                    <button onClick={() => updateBookingStatus(b.id, 'cancelled')} className={isV5 ? 'v5-btn v5-btn-sm' : 'v22-btn v22-btn-sm'} style={!isV5 ? { background: tv.redBg, color: tv.red } : { color: 'var(--tv-red, #DC2626)' }}>{isPt ? 'Recusar' : 'Refuser'}</button>
                   </div>
                 </div>
               ))}
@@ -548,12 +548,12 @@ export default function CalendarSection(props: CalendarSectionProps) {
                   const isAutoConfirmed = selectedBooking.status === 'confirmed' && selectedBooking.confirmed_at && selectedBooking.created_at &&
                     Math.abs(new Date(selectedBooking.confirmed_at).getTime() - new Date(selectedBooking.created_at).getTime()) < 60000
                   if (isAutoConfirmed) return (
-                    <div style={{ padding: '8px 12px', background: '#dcfce7', borderRadius: 6, border: '1px solid #bbf7d0', fontSize: 12, color: '#166534' }}>
+                    <div className="encadre-doux" style={{ padding: '8px 12px', background: 'var(--tv-green-light, #dcfce7)', borderRadius: 6, border: '1px solid var(--tv-green-light, #bbf7d0)', fontSize: 12, color: 'var(--tv-green, #166534)' }}>
                       {isPt ? '✅ Marcação confirmada automaticamente: nenhuma ação necessária' : '✅ RDV automatiquement confirmé — aucune action requise'}
                     </div>
                   )
                   if (selectedBooking.status === 'pending') return (
-                    <div style={{ padding: '8px 12px', background: '#fef9c3', borderRadius: 6, border: '1px solid #fde68a', fontSize: 12, color: '#92400e' }}>
+                    <div className="encadre-doux" style={{ padding: '8px 12px', background: 'var(--tv-pending-bg, #fef9c3)', borderRadius: 6, border: '1px solid var(--tv-pending-bg, #fde68a)', fontSize: 12, color: 'var(--tv-warn, #92400e)' }}>
                       {isPt ? '⏳ Validação necessária: aceite ou recuse esta marcação' : '⏳ Validation requise — acceptez ou refusez ce rendez-vous'}
                     </div>
                   )
@@ -570,7 +570,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
                   return (
                     <>
                       {/* Tableau client */}
-                      <div style={{ border: `1px solid ${tv.border}`, borderRadius: 6, overflow: 'hidden' }}>
+                      <div className="encadre-doux" style={{ border: `1px solid ${tv.border}`, borderRadius: 6, overflow: 'hidden' }}>
                         <div style={{ padding: '6px 10px', background: '#0d0d0d', color: '#fff', fontSize: 11, fontWeight: 600, letterSpacing: 1 }}>{isPt ? 'INFORMAÇÕES DO CLIENTE' : 'INFORMATIONS CLIENT'}</div>
                         <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', fontSize: 13 }}>
                           {clientName && <><div style={{ padding: '6px 10px', background: tv.bg, fontWeight: 500, borderBottom: `1px solid ${tv.border}` }}>{isPt ? 'Cliente' : 'Client'}</div><div style={{ padding: '6px 10px', borderBottom: `1px solid ${tv.border}` }}>{clientName}</div></>}
@@ -580,7 +580,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
                       </div>
 
                       {/* Tableau intervention */}
-                      <div style={{ border: `1px solid ${tv.border}`, borderRadius: 6, overflow: 'hidden' }}>
+                      <div className="encadre-doux" style={{ border: `1px solid ${tv.border}`, borderRadius: 6, overflow: 'hidden' }}>
                         <div style={{ padding: '6px 10px', background: '#0d0d0d', color: '#fff', fontSize: 11, fontWeight: 600, letterSpacing: 1 }}>{isPt ? 'DETALHES DA INTERVENÇÃO' : 'DÉTAILS INTERVENTION'}</div>
                         <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', fontSize: 13 }}>
                           <div style={{ padding: '6px 10px', background: tv.bg, fontWeight: 500, borderBottom: `1px solid ${tv.border}` }}>{isPt ? 'Motivo' : 'Motif'}</div>
@@ -604,7 +604,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
 
                       {/* Notes additionnelles */}
                       {cleanNotes && (
-                        <div style={{ padding: 10, background: tv.bg, borderRadius: 6, fontSize: 12, color: tv.textMid }}>
+                        <div className="encadre-doux" style={{ padding: 10, background: tv.bg, borderRadius: 6, fontSize: 12, color: tv.textMid }}>
                           <div className={isV5 ? 'v5-fl' : 'v22-form-label'} style={{ marginBottom: 4 }}>Notes</div>
                           {cleanNotes}
                         </div>
@@ -626,7 +626,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
                       {isPt ? 'Confirmar' : 'Confirmer'}
                     </button>
                     <button onClick={() => updateBookingStatus(selectedBooking.id, 'cancelled')}
-                      className={isV5 ? 'v5-btn' : 'v22-btn'} style={{ flex: 1, ...(isV5 ? { color: '#DC2626' } : { background: tv.redBg, color: tv.red, border: `1px solid ${tv.red}` }) }}>
+                      className={isV5 ? 'v5-btn' : 'v22-btn'} style={{ flex: 1, ...(isV5 ? { color: 'var(--tv-red, #DC2626)' } : { background: tv.redBg, color: tv.red, border: `1px solid ${tv.red}` }) }}>
                       {isPt ? 'Recusar' : 'Refuser'}
                     </button>
                   </>
@@ -642,7 +642,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
                       {isPt ? 'Marcar terminado' : 'Marquer terminé'}
                     </button>
                     <button onClick={() => { if (confirm(isPt ? 'Cancelar esta marcação?' : 'Annuler ce rendez-vous ?')) updateBookingStatus(selectedBooking.id, 'cancelled') }}
-                      className={isV5 ? 'v5-btn' : 'v22-btn'} style={{ flex: 1, ...(isV5 ? { color: '#DC2626' } : { background: tv.redBg, color: tv.red, border: `1px solid ${tv.red}` }) }}>
+                      className={isV5 ? 'v5-btn' : 'v22-btn'} style={{ flex: 1, ...(isV5 ? { color: 'var(--tv-red, #DC2626)' } : { background: tv.redBg, color: tv.red, border: `1px solid ${tv.red}` }) }}>
                       {isPt ? 'Cancelar a marcação' : 'Annuler le RDV'}
                     </button>
                   </>
@@ -652,7 +652,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
                 )}
                 {selectedBooking.status === 'cancelled' && (
                   <button onClick={() => updateBookingStatus(selectedBooking.id, 'pending')}
-                    className={isV5 ? 'v5-btn' : 'v22-btn'} style={{ flex: 1, ...(isV5 ? { color: '#F59E0B' } : { background: tv.primaryLight, color: tv.primary, border: `1px solid ${tv.primary}` }) }}>
+                    className={isV5 ? 'v5-btn' : 'v22-btn'} style={{ flex: 1, ...(isV5 ? { color: 'var(--tv-warn, #F59E0B)' } : { background: tv.primaryLight, color: tv.primary, border: `1px solid ${tv.primary}` }) }}>
                     {isPt ? 'Voltar a pendente' : 'Remettre en attente'}
                   </button>
                 )}

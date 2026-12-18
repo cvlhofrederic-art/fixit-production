@@ -33,6 +33,13 @@ interface MotifsSectionProps {
   orgRole?: OrgRole
 }
 
+/** Titre à émoji de tête (« ✏️ Modifier la prestation ») : l'émoji à part, masqué par le nouveau design (emoji-retro) et
+ *  à sa place en Rétro (emoji-titre). Le texte affiché ne change pas ; un titre sans émoji de tête reste tel quel. */
+function titreEmojiAPart(titre: string) {
+  const fin = (titre.codePointAt(0) ?? 0) >= 0x2190 ? Math.max(titre.indexOf(' '), 0) : 0
+  return <>{fin > 0 && <span className="emoji-retro emoji-titre">{titre.slice(0, fin)}</span>}{titre.slice(fin)}</>
+}
+
 export default function MotifsSection({
   services, showMotifModal, setShowMotifModal, editingMotif, motifForm, setMotifForm,
   savingMotif, openNewMotif, openEditMotif, saveMotif, toggleMotifActive, deleteMotif,
@@ -192,11 +199,12 @@ export default function MotifsSection({
       {/* Toggle Main d'œuvre / Matériaux / Frais divers — artisan uniquement */}
       {isArtisan && (
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 12, marginBottom: 14, flexWrap: 'wrap' }}>
-          <div style={{ display: 'inline-flex', gap: 4, padding: 4, background: '#f3f4f6', border: '1px solid #e5e7eb', borderRadius: 8 }}>
+          <div className="seg-portee" style={{ display: 'inline-flex', gap: 4, padding: 4, background: '#f3f4f6', border: '1px solid #e5e7eb', borderRadius: 8 }}>
             {(['mo', 'mat', 'frais'] as ServiceScope[]).map((s) => (
               <button
                 key={s}
                 type="button"
+                aria-pressed={activeScope === s}
                 onClick={() => setActiveScope(s)}
                 style={{
                   padding: '6px 12px', fontWeight: 600, fontSize: 12, border: 'none',
@@ -284,9 +292,9 @@ export default function MotifsSection({
             ))}
             {filteredServices.length === 0 && (
               <tr>
-                <td colSpan={7} style={{ textAlign: 'center', padding: '40px 14px' }}>
-                  <div style={{ fontSize: 28, marginBottom: 8 }}>{isArtisan && activeScope === 'mat' ? '🧱' : L.emptyIcon}</div>
-                  <div style={{ fontWeight: 600, marginBottom: 4 }}>{effectiveEmptyTitle}</div>
+                <td colSpan={7} className="etat-vide" style={{ textAlign: 'center', padding: '40px 14px' }}>
+                  <div className="etat-vide-ic" style={{ fontSize: 28, marginBottom: 8 }}>{isArtisan && activeScope === 'mat' ? '🧱' : L.emptyIcon}</div>
+                  <div className="etat-vide-t" style={{ fontWeight: 600, marginBottom: 4 }}>{effectiveEmptyTitle}</div>
                   <div className="v22-ref" style={{ marginBottom: 12 }}>{effectiveEmptyBody}</div>
                   <button onClick={() => { setLocalEtapes([]); openNewMotif(isArtisan ? activeScope : undefined) }} className={isV5 ? 'v5-btn v5-btn-p' : 'v22-btn v22-btn-primary'}>
                     {effectiveCreateBtn}
@@ -303,8 +311,8 @@ export default function MotifsSection({
         <div className={isV5 ? 'v5-modal-ov show' : 'v22-modal-overlay'} onClick={() => setShowMotifModal(false)}>
           <div className={isV5 ? 'v5-modal' : 'v22-modal'} style={{ width: 520 }} onClick={(e) => e.stopPropagation()}>
             <div className={isV5 ? 'v5-modal-h' : 'v22-modal-head'}>
-              <span className={isV5 ? 'v5-modal-t' : ''} style={{ fontWeight: 600, fontSize: 14 }}>
-                {editingMotif
+              <span className={isV5 ? 'v5-modal-t fen-rapide-titre' : ''} style={{ fontWeight: 600, fontSize: 14 }}>
+                {titreEmojiAPart(editingMotif
                   ? `✏️ ${
                       isArtisan && motifForm.scope === 'mat'
                         ? (isPt ? 'Editar o material' : 'Modifier le matériau')
@@ -318,7 +326,7 @@ export default function MotifsSection({
                         : isArtisan && motifForm.scope === 'frais'
                           ? (isPt ? '💰 Nova despesa' : '💰 Nouveau frais')
                           : L.modalNew
-                    )}
+                    ))}
               </span>
               <button onClick={() => setShowMotifModal(false)} className={isV5 ? 'v5-btn v5-btn-sm' : 'v22-btn v22-btn-sm'}>✕</button>
             </div>
@@ -356,16 +364,16 @@ export default function MotifsSection({
 
                 {/* Étapes — uniquement pour Main d'œuvre (matériaux et frais ne sont pas des process à étapes) */}
                 {motifForm.scope === 'mo' && (
-                  <div style={{
+                  <div className="encadre-doux" style={{
                     marginTop: 8, padding: '6px 10px',
-                    background: '#f3f4f6', border: '1px solid #e5e7eb',
+                    background: 'var(--tv-bg, #f3f4f6)', border: '1px solid #e5e7eb',
                     borderRadius: 6,
                   }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
                       <span style={{ fontSize: 11, fontWeight: 600, color: '#888', letterSpacing: 0.3 }}>{isPt ? 'ETAPAS' : 'ÉTAPES'}</span>
                       {editingMotif?.id ? null : (
                         <button onClick={() => setLocalEtapes(prev => [...prev, ''])}
-                          style={{ fontSize: 10, color: '#3B82F6', background: 'none', border: 'none', cursor: 'pointer' }}>{isPt ? '+ Adicionar' : '+ Ajouter'}</button>
+                          style={{ fontSize: 10, color: 'var(--tv-info, #3B82F6)', background: 'none', border: 'none', cursor: 'pointer' }}>{isPt ? '+ Adicionar' : '+ Ajouter'}</button>
                       )}
                     </div>
                     {editingMotif?.id ? (
@@ -483,10 +491,10 @@ export default function MotifsSection({
                   return (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                       {/* Toggle TVA applicable — override pour AE qui dépasse le seuil */}
-                      <div style={{
+                      <div className="encadre-doux" style={{
                         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                        padding: '8px 12px', background: tvaApplicable ? '#FEF3C7' : 'var(--tv-primary-bg, #FFF8E1)',
-                        border: `1px solid ${tvaApplicable ? '#FCD34D' : 'var(--tv-primary-border, #FFE082)'}`,
+                        padding: '8px 12px', background: tvaApplicable ? 'var(--tv-pending-bg, #FEF3C7)' : 'var(--tv-primary-bg, #FFF8E1)',
+                        border: `1px solid ${tvaApplicable ? 'var(--tv-primary-border, #FCD34D)' : 'var(--tv-primary-border, #FFE082)'}`,
                         borderRadius: 6,
                       }}>
                         <div style={{ flex: 1, minWidth: 0 }}>
@@ -532,10 +540,10 @@ export default function MotifsSection({
                         </div>
                       </div>
 
-                      <div style={{
+                      <div className="encadre-doux" style={{
                         display: 'flex', flexDirection: 'column', gap: 6,
                         padding: '10px 14px',
-                        background: '#f3f4f6', border: '1px solid #e5e7eb',
+                        background: 'var(--tv-bg, #f3f4f6)', border: '1px solid #e5e7eb',
                         borderRadius: 6,
                       }}>
                         {tvaApplicable ? (

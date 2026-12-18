@@ -524,10 +524,10 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
           </thead>
           <tbody>
             {members.length === 0 && (
-              <tr><td colSpan={7} style={{ textAlign: 'center', padding: '2rem', color: '#999' }}>{isPt ? 'Nenhum membro na equipa' : 'Aucun membre dans l\'équipe'}</td></tr>
+              <tr><td className="etat-vide etat-vide-t" colSpan={7} style={{ textAlign: 'center', padding: '2rem', color: '#999' }}>{isPt ? 'Nenhum membro na equipa' : 'Aucun membre dans l\'équipe'}</td></tr>
             )}
             {members.length > 0 && membresAffiches.length === 0 && (
-              <tr><td colSpan={7} style={{ textAlign: 'center', padding: '2rem', color: '#999' }}>{isPt ? 'Nenhum utilizador corresponde à pesquisa' : 'Aucun utilisateur ne correspond à la recherche'}</td></tr>
+              <tr><td className="etat-vide etat-vide-t" colSpan={7} style={{ textAlign: 'center', padding: '2rem', color: '#999' }}>{isPt ? 'Nenhum utilizador corresponde à pesquisa' : 'Aucun utilisateur ne correspond à la recherche'}</td></tr>
             )}
             {members.map((member, idx) => {
               // Recherche : le membre est masqué, sa couleur d'avatar (rang dans l'équipe) ne change pas.
@@ -590,7 +590,7 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
       {/* Roles & Permissions description */}
       <div className="v5-card">
         <div className="v5-st">{isPt ? 'Papéis & permissões' : 'Rôles & permissions'}</div>
-        <div style={{ fontSize: 11, color: '#666', lineHeight: 1.6 }}>
+        <div className="aide-texte" style={{ fontSize: 11, color: '#666', lineHeight: 1.6 }}>
           <strong>{ROLE_LABELS.GERANT[isPt ? 'pt' : 'fr']}</strong>{separateurRole}{isPt ? 'acesso total e gestão das contas. Só o gerente titular cria ou retira gerentes.' : 'accès complet et gestion des comptes. Seul le gérant titulaire crée ou retire un gérant.'}<br/>
           <strong>{ROLE_LABELS.CONDUCTEUR_TRAVAUX[isPt ? 'pt' : 'fr']}</strong>{separateurRole}{droitsResponsable}<br/>
           <strong>{ROLE_LABELS.CHEF_CHANTIER[isPt ? 'pt' : 'fr']}</strong>{separateurRole}{droitsResponsable}<br/>
@@ -614,7 +614,7 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
           <div className="v22-modal-overlay" onClick={() => setShowInviteModal(false)}>
             <div className="v22-modal" style={{ maxWidth: 440 }} onClick={e => e.stopPropagation()}>
               <div className="v22-modal-head">
-                <div className="v22-modal-title">{isPt ? '👷 Convidar membro' : '👷 Inviter un membre'}</div>
+                <div className="v22-modal-title"><span className="emoji-retro emoji-titre">👷</span> {isPt ? 'Convidar membro' : 'Inviter un membre'}</div>
                 <button onClick={() => setShowInviteModal(false)} className="v22-modal-close">✕</button>
               </div>
               <div className="v22-modal-body">
@@ -637,7 +637,7 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
                       <option key={r} value={r}>{getRoleLabel(r)}</option>
                     ))}
                   </select>
-                  <p style={{ marginTop: 4, fontSize: 10, color: '#999' }}>
+                  <p className="aide-champ" style={{ marginTop: 4, fontSize: 10, color: 'var(--tv-text-mid, #999)' }}>
                     {isPt
                       ? 'As permissões predefinidas são aplicadas de acordo com o papel. Poderá personalizá-las depois da criação.'
                       : 'Les permissions par défaut sont appliquées selon le rôle. Personnalisable après création.'}
@@ -646,7 +646,7 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
                 <div className="v22-form-group">
                   <label className="v22-form-label" htmlFor="categorie-invitation">{isPt ? 'Categoria profissional' : 'Catégorie professionnelle'}</label>
                   <input id="categorie-invitation" type="text" list={ID_LISTE_CATEGORIES} maxLength={LONGUEUR_MAX_CATEGORIE} value={inviteForm.job_title} onChange={e => setInviteForm(f => ({ ...f, job_title: e.target.value }))} className="v22-form-input" placeholder={isPt ? 'Ex.: Encarregado geral' : 'Ex. : Chef de chantier'} aria-describedby="categorie-invitation-aide" />
-                  <p id="categorie-invitation-aide" style={{ marginTop: 4, fontSize: 10, color: '#999' }}>
+                  <p id="categorie-invitation-aide" className="aide-champ" style={{ marginTop: 4, fontSize: 10, color: 'var(--tv-text-mid, #999)' }}>
                     {isPt ? 'Título apresentado na lista. Não altera as permissões.' : 'Titre affiché dans la liste. Ne change pas les permissions.'}
                   </p>
                 </div>
@@ -668,8 +668,8 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
           <div className="v22-modal" style={{ maxWidth: 640, maxHeight: '85vh', overflow: 'hidden', display: 'flex', flexDirection: 'column' }} onClick={e => e.stopPropagation()}>
             <div className="v22-modal-head">
               <div>
-                <h3 style={{ fontSize: 14, fontWeight: 700 }}>
-                  🔐 {isPt ? 'Permissões' : 'Permissions'}{isPt ? ': ' : ' — '}{showPermsModal.full_name}
+                <h3 className="fen-rapide-titre" style={{ fontSize: 14, fontWeight: 700 }}>
+                  <span className="emoji-retro emoji-titre">🔐</span> {isPt ? 'Permissões' : 'Permissions'}{isPt ? ': ' : ' — '}{showPermsModal.full_name}
                 </h3>
                 <p style={{ fontSize: 10, marginTop: 4, color: tv.textMuted }}>
                   {isPt ? 'Papel' : 'Rôle'}: {getRoleLabel(showPermsModal.role)}

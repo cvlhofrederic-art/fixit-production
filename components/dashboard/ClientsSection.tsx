@@ -550,8 +550,8 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
 
         {/* Empty */}
         {!loading && filtered.length === 0 && (
-          <div style={{ textAlign: 'center', padding: '48px 0' }}>
-            <div style={{ fontSize: 13, color: '#666', marginBottom: 8 }}>
+          <div className="etat-vide" style={{ textAlign: 'center', padding: '48px 0' }}>
+            <div className="etat-vide-t" style={{ fontSize: 13, color: '#666', marginBottom: 8 }}>
               {search ? t('proDash.clients.aucunResultat') : t('proDash.clients.pasEncoreClients')}
             </div>
             {!search && (
