@@ -1,9 +1,16 @@
+import './fuseau-paris'
+import 'fake-indexeddb/auto'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AgElectiveModule } from '@/components/administrateur-judiciaire/modules/mandat/AgElectiveModule'
 import { CalculateurMajorite } from '@/components/administrateur-judiciaire/modules/mandat/CalculateurMajorite'
 import { RoleCabinetContext } from '@/components/administrateur-judiciaire/shell/RoleCabinetContext'
 import { ToastContext } from '@/components/administrateur-judiciaire/ui/toast'
+import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-store'
+import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
+import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
+import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
 
 /**
  * Décision du 02/12/2026 (page « Décisions du 30/11 », point #927 · 2, réponse A) : le calculateur de majorité de l'AG
@@ -25,7 +32,8 @@ async function rendre(element: ReactElement): Promise<void> {
 afterEach(cleanup)
 
 const CASE_F = "Travaux du f de l'art. 25"
-const TOTAL = 'Copropriétaires au total (nombre)'
+// Libellé du total : réponse du référent métier du 09/12/2026 (#987 · c5 B) ; avant, « Copropriétaires au total (nombre) ».
+const TOTAL = 'Membres du syndicat (copropriétaires)'
 const VOTANTS = 'Présents, représentés ou votants par correspondance (nombre)'
 const MESSAGE_INCOHERENTS =
   'Nombres de copropriétaires incohérents\u00A0: les copropriétaires pour ne peuvent pas dépasser les présents, représentés ou votants par correspondance, ni ceux-ci le total\u00A0; le total compte au moins un copropriétaire et tous sont des nombres entiers. Le total et les présents ne sont pas pris en compte.'
@@ -111,7 +119,7 @@ describe('#927 · 2 A — nombre total de copropriétaires et présents, représ
     expect(resultat()).toBe('À vérifier')
   })
 
-  it('aucun copropriétaire enregistré (« ? ») et total vide : pas de « Adoptée » sur une base nulle', async () => {
+  it('aucune fiche enregistrée et total vide : pas de « Adoptée » sur une base nulle', async () => {
     await rendre(<CalculateurMajorite voixTotales={10000} membresTotaux={0} />)
     choisir('art26')
     saisir('Voix pour', '7000')
@@ -214,5 +222,175 @@ describe('décision du 08/12/2026 — art. 26 sans total : une fiche ne vaut pas
     expect(screen.getByText(/^Membres pour/).textContent).toBe(
       'Membres pour 0 (majorité en nombre non atteinte) · voix pour 7\u00a0000 sur 10\u00a0000 : 70.0 % (deux tiers requis).',
     )
+  })
+})
+
+/**
+ * Réponses du référent métier du 09/12/2026 (#987 · c3 B, c5 B) et du 14/12/2026 (#987 · d1 A, d2 A, d3 A), suite de
+ * #987 : libellé et aide du champ du total, une seule mention du nombre de fiches dans le sous-titre, ligne orange quand
+ * le total saisi est plus petit que les fiches enregistrées, nombre entier exigé pour les copropriétaires pour.
+ */
+const ANCIEN_TOTAL = 'Copropriétaires au total (nombre)'
+const POUR = 'Copropriétaires pour (nombre)'
+const AIDE_TOTAL =
+  "Membres du syndicat, présents ou non\u00A0: un par propriétaire distinct. Une personne qui a plusieurs lots, une indivision, un lot en usufruit et nue-propriété, une société\u00A0= un seul. À vérifier\u00A0: un couple pour un lot commun, une société d'attribution, une décision sur des parties communes spéciales."
+const MESSAGE_POUR_NON_ENTIER =
+  "Copropriétaires pour\u00A0: un nombre entier est attendu (on compte des membres du syndicat). Le résultat s'affiche une fois ce nombre corrigé."
+const avertissementTotal = (total: number, fiches: number) =>
+  `Total saisi\u00A0: ${total}, moins que les ${fiches} fiches enregistrées. À vérifier\u00A0: une faute de frappe, ou une même personne enregistrée pour plusieurs lots.`
+const sousTitre = () => document.querySelector('.panel-head .sub') as HTMLElement
+// Testing Library compare le texte normalisé (espaces insécables lues comme des espaces) : repérage par le début, puis
+// texte exact par textContent.
+const aideTotal = () => screen.queryByText(/^Membres du syndicat, présents ou non/)
+const messagePourNonEntier = () => screen.queryByText(/^Copropriétaires pour : un nombre entier/)
+const labelDe = (libelle: string) => screen.getByLabelText(libelle).closest('label') as HTMLLabelElement
+
+describe('#987 · c5 B et d1 A — libellé et aide du champ du total', () => {
+  it('libellé « Membres du syndicat (copropriétaires) » ; l’ancien libellé n’est plus affiché', async () => {
+    await rendre(<CalculateurMajorite voixTotales={10000} membresTotaux={10} />)
+    choisir('art26')
+    expect((screen.getByLabelText(TOTAL) as HTMLInputElement).value).toBe('')
+    expect(screen.queryByLabelText(ANCIEN_TOTAL)).toBeNull()
+    expect(document.body.textContent).not.toContain(ANCIEN_TOTAL)
+  })
+
+  it('aide sous le champ du total, texte exact, en gris 12 px, reliée au champ ; total et présents alignés par le haut', async () => {
+    await rendre(<CalculateurMajorite voixTotales={10000} membresTotaux={10} />)
+    expect(aideTotal()).toBeNull()
+    choisir('art26')
+    const aide = aideTotal() as HTMLElement
+    expect(aide.textContent).toBe(AIDE_TOTAL)
+    expect(labelDe(TOTAL).contains(aide)).toBe(true)
+    expect(screen.getByLabelText(TOTAL).compareDocumentPosition(aide) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByLabelText(TOTAL).getAttribute('aria-describedby')).toBe(aide.id)
+    expect(aide.id).not.toBe('')
+    expect(aide.style.fontSize).toBe('12px')
+    expect(aide.style.color).toBe('var(--navy-500)')
+    expect(aide.style.maxWidth).toBe('360px')
+    expect(labelDe(TOTAL).style.alignSelf).toBe('start')
+    expect(labelDe(VOTANTS).style.alignSelf).toBe('start')
+    // Les autres champs de la rangée restent alignés par le bas, comme avant.
+    for (const libelle of ['Voix pour', 'Voix contre', 'Abstentions', POUR]) expect(labelDe(libelle).style.alignSelf, libelle).toBe('')
+    // Une seule aide : pas sur les autres champs.
+    expect(screen.getAllByText(/^Membres du syndicat, présents ou non/)).toHaveLength(1)
+  })
+})
+
+describe('#987 · d2 A — une seule mention du nombre de fiches, après le nom de la copropriété', () => {
+  it('sous-titre : voix, source, articles ; plus de « N copropriétaires » ; « 25-1 » et « 26-1 » tenus sur une ligne', async () => {
+    await rendre(<CalculateurMajorite voixTotales={10000} membresTotaux={10} source="Copropriété fictive · 10 fiches enregistrées" />)
+    expect(sousTitre().textContent).toBe(
+      '10\u00a0000 voix · Copropriété fictive · 10 fiches enregistrées · L. 1965 art. 24, 25, 25-1, 26, 26-1',
+    )
+    const tenus = Array.from(sousTitre().querySelectorAll('span')).filter((span) => span.style.whiteSpace === 'nowrap')
+    expect(tenus.map((span) => span.textContent)).toEqual(['25-1', '26-1'])
+  })
+
+  it('sans source : voix et articles seulement (plus de « ? copropriétaires »)', async () => {
+    await rendre(<CalculateurMajorite voixTotales={10000} />)
+    expect(sousTitre().textContent).toBe('10\u00a0000 voix · L. 1965 art. 24, 25, 25-1, 26, 26-1')
+  })
+
+  describe('écran « AG élective », base de démonstration', () => {
+    afterEach(() => useSelectionDossier.setState({ code: null, coproprietaireId: null }))
+
+    it('la source dit « N fiches enregistrées » après le nom de la copropriété, une seule fois', async () => {
+      useSelectionDossier.setState({ code: null, coproprietaireId: null })
+      await viderBaseLocale()
+      await initialiserBaseDemo()
+      useDonneesStore.setState({ loading: false })
+      await useDonneesStore.getState().loadAll()
+      await rendre(<AgElectiveModule />)
+      const panneau = screen.getByText('Calculateur de majorité').closest('.panel') as HTMLElement
+      const texte = (panneau.querySelector('.panel-head .sub') as HTMLElement).textContent ?? ''
+      expect(texte).toMatch(/^[\d\u00a0]+ voix · Le Clos des Vignes · \d+ fiches? enregistrées? · L\. 1965 art\. 24, 25, 25-1, 26, 26-1$/)
+      expect(texte).not.toMatch(/copropriétaire/)
+    })
+  })
+})
+
+describe('#987 · c3 B — total saisi plus petit que les fiches enregistrées : ligne orange', () => {
+  it('ligne orange sous les champs, texte exact ; le résultat ne change pas', async () => {
+    await rendre(<CalculateurMajorite voixTotales={10000} membresTotaux={3} />)
+    choisir('art26')
+    saisir('Voix pour', '7000')
+    saisir('Voix contre', '1000')
+    saisir(POUR, '2')
+    expect(screen.queryByText(/^Total saisi/)).toBeNull()
+    saisir(TOTAL, '2')
+    const ligne = screen.getByText(/^Total saisi/)
+    expect(ligne.textContent).toBe(avertissementTotal(2, 3))
+    expect(ligne.style.color).toBe('var(--amber-700)')
+    expect(ligne.style.fontSize).toBe('12px')
+    expect(resultat()).toBe('Adoptée')
+    expect(screen.getByText(/^Membres pour/).textContent).toMatch(/^Membres pour 2 sur 2 \(majorité en nombre atteinte\) · /)
+    // Total égal ou plus grand que les fiches : pas de ligne.
+    saisir(TOTAL, '3')
+    expect(screen.queryByText(/^Total saisi/)).toBeNull()
+    saisir(TOTAL, '40')
+    expect(screen.queryByText(/^Total saisi/)).toBeNull()
+  })
+
+  it('total incohérent (laissé de côté) : le message rouge seul ; hors de l’art. 26 : pas de ligne', async () => {
+    await rendre(<CalculateurMajorite voixTotales={10000} membresTotaux={3} />)
+    choisir('art26')
+    saisir('Voix pour', '7000')
+    saisir('Voix contre', '1000')
+    saisir(POUR, '2')
+    saisir(TOTAL, '1')
+    expect(screen.getByText(/^Nombres de copropriétaires incohérents/).textContent).toBe(MESSAGE_INCOHERENTS)
+    expect(screen.queryByText(/^Total saisi/)).toBeNull()
+    saisir(TOTAL, '2')
+    expect(screen.getByText(/^Total saisi/)).toBeTruthy()
+    choisir('art25')
+    expect(screen.queryByText(/^Total saisi/)).toBeNull()
+  })
+})
+
+describe('#987 · d3 A — copropriétaires pour : nombre entier exigé, même sans total', () => {
+  it('0,3 sans total : message rouge, pas de résultat ; corrigé, le résultat revient', async () => {
+    await rendre(<CalculateurMajorite voixTotales={10000} membresTotaux={10} />)
+    choisir('art26')
+    saisir('Voix pour', '7000')
+    saisir('Voix contre', '1000')
+    saisir(POUR, '0.3')
+    const message = messagePourNonEntier() as HTMLElement
+    expect(message.textContent).toBe(MESSAGE_POUR_NON_ENTIER)
+    expect(message.style.color).toBe('var(--rust-700)')
+    expect(message.style.fontSize).toBe('12px')
+    expect(screen.queryByText(/^(Adoptée|Rejetée|À vérifier)$/)).toBeNull()
+    expect(screen.queryByText(/^Membres pour/)).toBeNull()
+    expect(document.body.textContent).not.toMatch(/copropriétaire au plus/)
+    saisir(POUR, '1.5')
+    expect(messagePourNonEntier()?.textContent).toBe(MESSAGE_POUR_NON_ENTIER)
+    expect(screen.queryByText(/^(Adoptée|Rejetée|À vérifier)$/)).toBeNull()
+    saisir(POUR, '4')
+    expect(messagePourNonEntier()).toBeNull()
+    expect(resultat()).toBe('À vérifier')
+  })
+
+  it('0,3 avec un total plus petit que les fiches : ce message seul (ni celui des nombres incohérents, ni la ligne orange), pas de résultat', async () => {
+    await rendre(<CalculateurMajorite voixTotales={10000} membresTotaux={10} />)
+    choisir('art26')
+    saisir('Voix pour', '7000')
+    saisir('Voix contre', '1000')
+    saisir(POUR, '0.3')
+    // Total de 5 pour 10 fiches : pris en compte, il afficherait la ligne orange ; laissé de côté, elle n'apparaît pas.
+    saisir(TOTAL, '5')
+    expect(messagePourNonEntier()?.textContent).toBe(MESSAGE_POUR_NON_ENTIER)
+    expect(screen.queryByText(/^Nombres de copropriétaires incohérents/)).toBeNull()
+    expect(screen.queryByText(/^Total saisi/)).toBeNull()
+    expect(screen.queryByText(/^(Adoptée|Rejetée|À vérifier)$/)).toBeNull()
+  })
+
+  it('hors de l’art. 26, le nombre de copropriétaires pour ne sert pas : ni message, ni changement du résultat', async () => {
+    await rendre(<CalculateurMajorite voixTotales={10000} membresTotaux={10} />)
+    choisir('art26')
+    saisir('Voix pour', '7000')
+    saisir('Voix contre', '1000')
+    saisir(POUR, '0.3')
+    choisir('art25')
+    expect(messagePourNonEntier()).toBeNull()
+    expect(resultat()).toBe('Adoptée')
   })
 })
