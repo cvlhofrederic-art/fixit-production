@@ -108,12 +108,14 @@ describe('client des documents d’obra pour l’équipe', () => {
   it('télécharger : adresse signée lue sur la route des documents d’obra, puis le fichier enregistré sous son nom', async () => {
     expect(await api.telechargerDocumentObra('d-1')).toEqual({ ok: true })
     expect(appels.map(a => a.url)).toEqual(['/api/btp/documents-obra/d-1?telecharger=1', SIGNEE])
+    expect(h.liens).toEqual([{ url: 'blob:https://vitfix.io/1', nom: 'lista.pdf' }])
   })
 
   it('ouvrir : adresse signée sans téléchargement forcé ; onglet bloqué → téléchargé à la place', async () => {
     expect(await api.ouvrirDocumentObra('d-1')).toEqual({ ok: true })
     expect(appels[0].url).toBe('/api/btp/documents-obra/d-1')
     expect(appels.slice(1).map(a => a.url)).toEqual(['/api/btp/documents-obra/d-1?telecharger=1', SIGNEE])
+    expect(h.liens).toEqual([{ url: 'blob:https://vitfix.io/1', nom: 'lista.pdf' }])
   })
 
   it('les documents des salariés gardent leur route', async () => {

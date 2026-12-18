@@ -55,6 +55,8 @@ export async function GET(request: NextRequest) {
   try {
     const gestion = await lireGestionObras(user)
     if (gestion instanceof NextResponse) return gestion
+    // Obra de la société seulement : une obra supprimée entre-temps (ou d'une autre société) se dit introuvable.
+    if (!(await chantierDeLaSociete(gestion.societeId, obra))) return refus(404, 'obra_introuvable')
     const lignes = await lireDocumentsDeLObra(gestion.societeId, obra)
     if (lignes === null) return NextResponse.json({ documents: [], disponible: false }, { headers: SANS_CACHE })
     const documents = lignes.map(documentObraPourEcran).sort(comparerDocumentsObra)
@@ -83,7 +85,8 @@ export async function POST(request: NextRequest) {
     const valeur = formulaire.get(nom)
     return typeof valeur === 'string' && valeur !== '' ? valeur : undefined
   }
-  const obra = champ('obra')
+  // En minuscules, comme la base relit chantier_id : le chemin de rangement doit le reprendre tel quel (cheminDeLObra).
+  const obra = champ('obra')?.toLowerCase()
   const categorie = champ('categorie')
   const titreSaisi = titreSaisiObra(champ('titre'))
   if (!estUuidObra(obra) || !estCategorieDocumentObra(categorie) || titreSaisi === null) return refus(400, 'saisie_invalide')

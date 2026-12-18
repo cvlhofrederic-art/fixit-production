@@ -151,6 +151,24 @@ describe('DocumentsObraModal : envoi', () => {
     expect(titresDesRubriques()).toEqual(['Matériaux à acheter', 'Planning', 'Fiches techniques et mode d’emploi'])
     expect(champ.value).toBe('')
     expect((screen.getByLabelText('Titre (facultatif)') as HTMLInputElement).value).toBe('')
+    // Plus de fichier choisi : rien ne peut être renvoyé une seconde fois par erreur.
+    expect(envoyer.disabled).toBe(true)
+  })
+
+  it('titre laissé vide : le texte indicatif annonce le titre que prendra le document (le nom du fichier)', async () => {
+    await ouvrir(true)
+    const titre = screen.getByLabelText('Título (opcional)') as HTMLInputElement
+    expect(titre.placeholder).toBe('Por omissão: o nome do ficheiro')
+    choisirFichier(new File(['%PDF-1.7'], 'Ficha_tecnica_cimento.pdf', { type: 'application/pdf' }), true)
+    expect(titre.placeholder).toBe('Ficha tecnica cimento')
+  })
+
+  it('fenêtre et confirmation au style des autres fenêtres de l’écran Obras (nouveau design)', async () => {
+    await ouvrir()
+    expect(fenetre()).toHaveClass('v5-card', 'fen-carte')
+    expect(screen.getByText('Documents pour l’équipe : Moradia Gaia')).toHaveClass('fen-rapide-titre')
+    fireEvent.click(screen.getByRole('button', { name: 'Retirer Lista de materiais da semana 51' }))
+    expect(confirmation()).toHaveClass('v5-card', 'fen-carte')
   })
 
   it('refus du serveur : le motif, la liste ne change pas', async () => {

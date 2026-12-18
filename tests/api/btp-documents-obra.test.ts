@@ -21,10 +21,12 @@ const stockage = vi.hoisted(() => ({
   fichiers: new Map<string, number>(),
   seauAbsent: false,
   signatures: [] as Array<{ seau: string; chemin: string; duree: number; download?: string }>,
+  // Chaque fichier retiré du seau, et si une ligne de documents_obra_btp le désignait encore à cet instant.
+  retraits: [] as Array<{ chemin: string; ligneEncoreLa: boolean }>,
 }))
 
 vi.mock('@/lib/supabase-server', async () => {
-  const { supabaseMemoire } = await import('../helpers/base-memoire-pointage')
+  const { supabaseMemoire, etat: base } = await import('../helpers/base-memoire-pointage')
   const ADRESSE = 'https://projet-test.supabase.co/storage/v1/object/sign/'
   return {
     supabaseAdmin: {
@@ -37,7 +39,10 @@ vi.mock('@/lib/supabase-server', async () => {
             return { data: { path: chemin }, error: null }
           },
           remove: async (chemins: string[]) => {
-            for (const c of chemins) stockage.fichiers.delete(`${seau}/${c}`)
+            for (const c of chemins) {
+              stockage.retraits.push({ chemin: c, ligneEncoreLa: (base.tables.documents_obra_btp ?? []).some(l => l.chemin === c) })
+              stockage.fichiers.delete(`${seau}/${c}`)
+            }
             return { data: [], error: null }
           },
           createSignedUrl: async (chemin: string, duree: number, options?: { download?: string }) => {
@@ -115,6 +120,7 @@ beforeEach(() => {
   stockage.fichiers.clear()
   stockage.seauAbsent = false
   stockage.signatures = []
+  stockage.retraits = []
 })
 afterEach(() => { vi.useRealTimers() })
 
@@ -210,6 +216,8 @@ describe('direction : dépôt, liste et retrait des documents d’une obra', () 
     expect(await retirer('pas-un-uuid')).toMatchObject({ status: 400, json: { error: 'document_invalide' } })
     expect(await retirer(String(doc.id))).toMatchObject({ status: 200, json: { ok: true } })
     expect(etat.tables.documents_obra_btp.map(l => l.id)).toEqual([docB.id])
+    // La ligne d'abord : quand le fichier part, plus rien ne le désigne.
+    expect(stockage.retraits).toEqual([{ chemin: doc.chemin, ligneEncoreLa: false }])
     expect(stockage.fichiers.has(`${SEAU}/${String(doc.chemin)}`)).toBe(false)
     expect(stockage.fichiers.has(`${SEAU}/${String(docB.chemin)}`)).toBe(true)
   })
@@ -218,7 +226,25 @@ describe('direction : dépôt, liste et retrait des documents d’une obra', () 
     const docB = documentEnBase({ owner_id: SOC_B, chantier_id: C_SOC_B })
     const piege = documentEnBase({ chemin: docB.chemin })
     expect((await retirer(String(piege.id))).status).toBe(200)
+    expect(etat.tables.documents_obra_btp.map(l => l.id)).toEqual([docB.id])
+    expect(stockage.retraits).toEqual([])
     expect(stockage.fichiers.has(`${SEAU}/${String(docB.chemin)}`)).toBe(true)
+  })
+
+  it('obra écrite en majuscules : rangée sous l’identifiant relu par la base, le document s’ouvre et se retire sans orphelin', async () => {
+    const { status, json } = await deposer({ obra: C_VILLA.toUpperCase(), categorie: 'materiais' })
+    expect(status).toBe(201)
+    expect(etat.tables.documents_obra_btp[0]).toMatchObject({ chantier_id: C_VILLA, chemin: `${SOC_A}/${C_VILLA}_${json.document.id}.pdf` })
+    expect((await adresse(String(json.document.id))).status).toBe(200)
+    expect((await retirer(String(json.document.id))).status).toBe(200)
+    expect(stockage.fichiers.size).toBe(0)
+  })
+
+  it('liste : seulement une obra de la société ; une obra d’une autre société ou inconnue se dit introuvable', async () => {
+    documentEnBase({ owner_id: SOC_B, chantier_id: C_SOC_B })
+    expect(await lister(C_SOC_B)).toMatchObject({ status: 404, json: { error: 'obra_introuvable' } })
+    expect(await lister(randomUUID())).toMatchObject({ status: 404, json: { error: 'obra_introuvable' } })
+    expect(await lister(C_VILLA)).toMatchObject({ status: 200, json: { documents: [], disponible: true } })
   })
 })
 

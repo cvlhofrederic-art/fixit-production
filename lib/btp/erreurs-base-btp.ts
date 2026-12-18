@@ -30,7 +30,7 @@ const RATTACHEMENTS: Record<string, string> = {
   // Fiches de paie, contrat… d'un salarié (04/12/2026) : pièces à conserver ; la fiche se désactive au lieu d'être supprimée.
   documents_salaries_btp: 'des documents du salarié (fiches de paie, contrat…) y sont rattachés ; désactivez-le plutôt',
   // Documents d'une obra pour l'équipe (18/12/2026) : leurs fichiers ne partiraient pas avec l'obra.
-  documents_obra_btp: 'des documents pour l\'équipe y sont rattachés ; retirez-les d\'abord (bouton « Documents pour l\'équipe »)',
+  documents_obra_btp: 'des documents pour l\'équipe y sont rattachés ; retirez-les d\'abord',
 }
 
 /** Début de la phrase, selon la fiche dont la suppression est refusée. */

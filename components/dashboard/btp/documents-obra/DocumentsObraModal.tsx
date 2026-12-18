@@ -11,6 +11,7 @@ import {
   TYPES_DOCUMENT_OBRA,
   documentsParCategorie,
   tailleDocumentObra,
+  titreParDefautObra,
   type CategorieDocumentObra,
   type DocumentObraEcran,
 } from '@/lib/btp/documents-obra'
@@ -172,7 +173,7 @@ export function DocumentsObraModal({ obra, isPt, onClose }: { obra: ObraDocument
               <div>
                 <label className="v5-fl" htmlFor={`${id}-titre-document`}>{isPt ? 'Título (opcional)' : 'Titre (facultatif)'}</label>
                 <input id={`${id}-titre-document`} className="v5-fi" value={titre} maxLength={TITRE_MAX_OBRA} onChange={e => setTitre(e.target.value)}
-                  placeholder={LIBELLES_CATEGORIE_OBRA[categorie][langue]} />
+                  placeholder={fichier ? titreParDefautObra(fichier.name, categorie, isPt) : (isPt ? 'Por omissão: o nome do ficheiro' : 'Par défaut : le nom du fichier')} />
               </div>
             </div>
             <div>
@@ -196,10 +197,10 @@ export function DocumentsObraModal({ obra, isPt, onClose }: { obra: ObraDocument
   return (
     // Pas de fermeture au clic à côté : un fichier choisi dans le formulaire serait perdu. ✕ ou Échap.
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <div className="v5-card" role="dialog" aria-modal="true" aria-labelledby={titreId}
+      <div className="v5-card fen-carte" role="dialog" aria-modal="true" aria-labelledby={titreId}
         style={{ width: '100%', maxWidth: 640, maxHeight: '90vh', overflowY: 'auto', padding: 0 }}>
         <div style={{ padding: '.75rem 1.25rem', borderBottom: '1px solid #E8E8E8', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-          <span id={titreId} style={{ fontWeight: 600, fontSize: 14 }}>
+          <span id={titreId} className="fen-rapide-titre" style={{ fontWeight: 600, fontSize: 14 }}>
             {isPt ? `Documentos para a equipa: ${obra.titre}` : `Documents pour l’équipe : ${obra.titre}`}
           </span>
           <button type="button" className="v5-btn v5-btn-sm" onClick={onClose} aria-label={isPt ? 'Fechar' : 'Fermer'}>✕</button>
@@ -217,7 +218,7 @@ export function DocumentsObraModal({ obra, isPt, onClose }: { obra: ObraDocument
       {/* Confirmation du retrait : « Annuler » ou Échap (pas de clic à côté, comme la fenêtre). */}
       {aRetirer && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', zIndex: 51, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-          <div className="v5-card" role="alertdialog" aria-modal="true" aria-label={isPt ? 'Confirmar a remoção' : 'Confirmer le retrait'} style={{ maxWidth: 420, padding: 0 }}>
+          <div className="v5-card fen-carte" role="alertdialog" aria-modal="true" aria-label={isPt ? 'Confirmar a remoção' : 'Confirmer le retrait'} style={{ maxWidth: 420, padding: 0 }}>
             <div style={{ padding: '1rem 1.25rem', fontSize: 13 }}>
               {isPt
                 ? `Remover « ${aRetirer.titre} »? A equipa deixa de o ver. Esta ação é definitiva.`
