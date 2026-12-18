@@ -10,7 +10,6 @@ import { createServerSupabaseClient } from '@/lib/supabase-server-component'
 import { isSyndicRole } from '@/lib/auth-helpers'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
-import { getSecret } from '@/lib/env'
 import { callClaudeWithRetry, hasAnthropicKey } from '@/lib/claude'
 import { traceAgent } from '@/lib/langfuse'
 import { sanitizeContextForLLM, resolveSanitizedToken } from '@/lib/ai/sanitize-context'
@@ -45,6 +44,9 @@ function metadonneesTrace({ agent, message, historique, contexte }: z.infer<type
   }
 }
 
+// Décision du 18/12/2026 : aucun secours hors Anthropic (ni Groq, ni Cerebras) pour le module.
+const SANS_SECOURS = { disableGroqFallback: true, disableCerebrasFallback: true } as const
+
 export async function POST(req: NextRequest) {
   const ip = getClientIP(req)
   if (!(await checkRateLimit(`aj-agent:${ip}`, 30, 60_000))) return rateLimitResponse()
@@ -65,7 +67,8 @@ export async function POST(req: NextRequest) {
   if (contexteJson.length > TAILLE_MAX_CONTEXTE) {
     return NextResponse.json({ error: 'contexte_trop_volumineux' }, { status: 413 })
   }
-  if (!(await hasAnthropicKey()) && !(await getSecret('GROQ_API_KEY'))) {
+  // Décision du 18/12/2026 : aucun secours hors Anthropic (ni Groq, ni Cerebras) pour le module.
+  if (!(await hasAnthropicKey())) {
     return NextResponse.json({ error: 'ia_indisponible' }, { status: 503 })
   }
 
@@ -95,7 +98,7 @@ export async function POST(req: NextRequest) {
           },
           // Max (questions de droit) réfléchit davantage ; les autres restent rapides. Le prompt (données de
           // l'écran) est identique d'une question à l'autre d'une conversation : mis en cache.
-          { effort: agent === 'max' ? 'medium' : 'low', cacheSysteme: true },
+          { effort: agent === 'max' ? 'medium' : 'low', cacheSysteme: true, ...SANS_SECOURS },
         ),
     )
     const brut = reponse.choices?.[0]?.message?.content?.trim() ?? ''
