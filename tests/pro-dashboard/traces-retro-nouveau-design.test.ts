@@ -83,8 +83,9 @@ const CLASSES = [
   'ch-bar', 'ch-bar-v', 'ch-bar-lb', 'libelle-champ', 'bouton-fichier', 'champ-lien', 'bouton-copier',
   // Relectures du 18/12/2026 : absences du mois et de la semaine de l'agenda, encadré d'impact de la Météo.
   'pastille-mois', 'absence-entete', 'impact-meteo',
-  // Étiquettes jaunes (18/12/2026) : bandeau d'en-tête écrit en ligne, effacé sous l'étiquette ; titre des modules.
-  'carte-entete', 'titre-modules',
+  // Étiquettes jaunes (18/12/2026) : bandeau d'en-tête écrit en ligne, effacé sous l'étiquette ; titre des modules ;
+  // profil fiscal du BTP (rembourrage écrit en ligne gardé pour le Rétro).
+  'carte-entete', 'titre-modules', 'carte-profil-fiscal',
   // Troisième passe (18/12/2026) : états avec données (lignes, détails, fenêtres remplies).
   'agd-ev', 'agd-journee', 'agd-legende', 'agd-mois', 'agd-mois-texte', 'agd-rdv-corps', 'agd-rdv-motif',
   'appro-meilleur', 'bot-action', 'bot-aide', 'chant-adresse', 'chant-docs', 'chant-docs-btn', 'chant-docs-vide',
@@ -328,8 +329,25 @@ describe('traces du design Rétro, reprises par le nouveau design seulement', ()
     ]) expect(etiquette?.selecteurs, selecteur).toContain(`#artisan-dashboard-v5.dn-app ${selecteur}`)
     // Contenu sous un bandeau effacé : sans rembourrage propre, à 22 px du bord comme dans les autres cartes.
     expect(corps('#artisan-dashboard-v5.dn-app .v5-card:not(.carte-tableau) > .carte-entete:first-child + [style*="padding"]')).toContain('padding: 0 !important')
-    // Horaires de l'artisan : la rangée du titre passe en tête de la carte, au-dessus de l'astuce.
-    expect(corps('#artisan-dashboard-v5.dn-app .h2-card > .h2-sec')).toContain('order: -1')
+    // Horaires de l'artisan : la rangée du titre passe en tête de la carte, au-dessus de l'astuce, seulement avec :has()
+    // (sans lui, elle recouvrirait l'astuce) ; le recul est porté par le bloc du titre, sinon l'étiquette passe à la ligne.
+    expect(corps('#artisan-dashboard-v5.dn-app .h2-card:has(> .h2-sec) > .h2-sec')).toContain('order: -1')
+    expect(toutes.filter(r => r.selecteurs.some(s => s.includes('.h2-card > .h2-sec')) && /\border\s*:|\bmargin/.test(r.corps)).map(r => r.selecteurs.join(', '))).toEqual([])
+    expect(corps('#artisan-dashboard-v5.dn-app .h2-card:has(> .h2-sec) > .h2-sec > .h2-sec-l:first-child')).toContain('margin-left: -22px')
+    // Bandeaux effacés et rangée des Modules : les actions passent à la ligne plutôt que de déborder.
+    expect(corps('#artisan-dashboard-v5.dn-app .v5-card > .carte-entete:first-child')).toContain('flex-wrap: wrap')
+    expect(corps('#artisan-dashboard-v5.dn-app .v5-card > .carte-entete:first-child')).toContain('column-gap: 8px')
+    expect(corps('#artisan-dashboard-v5.dn-app .v5-card > div:first-child:has(> div:first-child > .titre-modules:first-child)')).toContain('flex-wrap: wrap')
+    // Rembourrage écrit en rem (Modules, parrainage) : le recul aussi, pour rester au coin avec une police agrandie.
+    expect(corps('#artisan-dashboard-v5.dn-app .v5-card .titre-modules')).toContain('-1.25rem')
+    expect(corps('#artisan-dashboard-v5.dn-app .v5-card > .parr-legende:first-child')).toContain('-1.25rem')
+    // Bourse : compteur dans sa casse ; corps sans rembourrage décollé de l'étiquette.
+    const v22 = '#artisan-dashboard-v5.dn-app .v22-card:not(.devis-create .v22-card) > .v22-card-head:first-child'
+    expect(corps(v22 + ' > .v22-card-title:first-child > span[style*="background"]')).toContain('text-transform: none')
+    expect(corps(v22 + ':has(> .v22-card-title:first-child) + [style*="padding: 0px"]')).toContain('margin-top: 10px')
+    // Profil fiscal du BTP : son rembourrage écrit en ligne reste (Rétro identique), l'étiquette se cale dessus.
+    expect(etiquette?.selecteurs).toContain('#artisan-dashboard-v5.dn-app .v5-card.carte-profil-fiscal > .v5-st:first-child')
+    expect(lire('components/dashboard/ComptaBTPSection.tsx')).toContain('<div className={isV5 ? "v5-card carte-profil-fiscal" : "v22-card"} style={{ padding: 20 }}>')
     // Lien logé dans un titre (« Voir tout → » de l'accueil) : hors de l'étiquette, en haut à droite de la carte.
     const action = toutes.find(r => r.selecteurs.some(s => s.endsWith('> .v5-st:first-child[style*="flex"] > [style*="margin-left: auto"]')))
     expect(action?.corps).toContain('position: absolute')
