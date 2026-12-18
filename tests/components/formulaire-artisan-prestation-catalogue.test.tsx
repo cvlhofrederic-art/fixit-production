@@ -4,9 +4,10 @@
 // un prix unique est repris tel quel, avec ou sans TVA ; une fourchette ou « sur devis » reste à chiffrer (0). Le menu
 // montre ce prix, sinon la fourchette, sinon « Sur devis ». Avant : le minimum était pris comme prix HT avec la TVA, le
 // maximum comme prix sans TVA, et le menu montrait le minimum (« 0 € » pour une prestation sur devis).
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent } from '@testing-library/react'
+import { describe, it, expect, vi } from 'vitest'
+import { render, screen, fireEvent } from '@testing-library/react'
 import type { ArtisanBasic, ServiceBasic } from '@/lib/devis-types'
+import { formulaireIsoleParTest } from '../helpers/mocks-formulaires-devis'
 import { formatPrice } from '@/lib/utils'
 
 vi.mock('@/lib/i18n/context', async () => (await import('../helpers/mocks-formulaires-devis')).traductions())
@@ -51,18 +52,7 @@ async function choisir(serviceId: string): Promise<string> {
   return (screen.getByTitle(PRIX_LIGNE) as HTMLInputElement).value
 }
 
-beforeEach(() => {
-  localStorage.clear()
-  // Étapes du motif (/api/service-etapes) et fiche de l'entreprise : aucune.
-  vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })))
-  vi.spyOn(console, 'warn').mockImplementation(() => {})
-  vi.spyOn(console, 'error').mockImplementation(() => {})
-})
-afterEach(() => {
-  cleanup()
-  vi.unstubAllGlobals()
-  vi.restoreAllMocks()
-})
+formulaireIsoleParTest()
 
 describe('formulaire artisan — prestation choisie dans le catalogue', () => {
   describe.each([['avec TVA', true], ['sans TVA', false]])('%s', (_titre, tvaEnabled) => {

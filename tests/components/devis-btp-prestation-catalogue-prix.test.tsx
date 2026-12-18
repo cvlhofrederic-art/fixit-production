@@ -3,9 +3,10 @@
 // catalogue enregistre une fourchette (« Prix HT vendu au client » du module Prestations, case « Fourchette ») ; un prix
 // unique est repris tel quel, une fourchette ou « sur devis » reste à chiffrer (0). Les listes montrent ce prix, sinon
 // la fourchette. Avant : le minimum était repris et montré comme le prix, le maximum seul était perdu.
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { describe, it, expect, vi } from 'vitest'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import type { ArtisanBasic, ServiceBasic } from '@/lib/devis-types'
+import { formulaireIsoleParTest } from '../helpers/mocks-formulaires-devis'
 import { CHAMP_MATERIAU, CHAMP_PRESTATION, ouvrirListe } from '../helpers/listes-catalogue-devis-btp'
 
 vi.mock('@/lib/i18n/context', async () => (await import('../helpers/mocks-formulaires-devis')).traductions())
@@ -54,18 +55,7 @@ async function choisir(texteAide: string, nom: string): Promise<string> {
   return (champ.closest('tr')!.querySelector(`input[title="${PRIX_LIGNE}"]`) as HTMLInputElement).value
 }
 
-beforeEach(() => {
-  localStorage.clear()
-  // Étapes d'une prestation publiée (/api/service-etapes) : aucune.
-  vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })))
-  vi.spyOn(console, 'warn').mockImplementation(() => {})
-  vi.spyOn(console, 'error').mockImplementation(() => {})
-})
-afterEach(() => {
-  cleanup()
-  vi.unstubAllGlobals()
-  vi.restoreAllMocks()
-})
+formulaireIsoleParTest()
 
 describe('formulaire BTP — prix repris du catalogue', () => {
   it.each([
