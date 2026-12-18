@@ -880,9 +880,9 @@
 #artisan-dashboard-v5.dn-app .devis-create .devis-cta-btn.green { background: var(--dn-green); }
 #artisan-dashboard-v5.dn-app .devis-create .devis-cta-btn.green:hover { background: #146331; }
 #artisan-dashboard-v5.dn-app .devis-create .v22-card { margin-bottom: 16px; }
-#artisan-dashboard-v5.dn-app .devis-create .v22-card-head { padding: 0 !important; border-bottom: 0 !important; background: none; align-items: flex-start !important; }
+#artisan-dashboard-v5.dn-app .devis-create .v22-card-head { padding: 18px 20px 0 !important; border-bottom: 0 !important; background: none; }
 #artisan-dashboard-v5.dn-app .devis-create .v22-card-title { font-size: 12px !important; font-weight: 800 !important; letter-spacing: .06em; text-transform: uppercase; color: var(--dn-ink-2) !important; }
-#artisan-dashboard-v5.dn-app .devis-create .v22-card-body { padding: 16px 20px 18px; }
+#artisan-dashboard-v5.dn-app .devis-create .v22-card-body { padding: 12px 20px 18px; }
 #artisan-dashboard-v5.dn-app .devis-create .v22-form-label { font-size: 12.5px !important; font-weight: 700 !important; color: var(--dn-ink) !important; }
 #artisan-dashboard-v5.dn-app .devis-create :is(.v22-form-input, .v22-form-select, .v22-form-textarea) { min-height: 46px; padding: 0 14px !important; border-color: #E4E4DF !important; border-radius: 12px !important; font-size: 14px !important; color: var(--dn-ink) !important; }
 #artisan-dashboard-v5.dn-app .devis-create textarea:is(.v22-form-input, .v22-form-textarea) { padding: 11px 14px !important; }
@@ -2306,12 +2306,13 @@ body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast]
    modules quand c'est cohérent »), d'après sa maquette retouchée de « Mon profil ». Le titre en tête d'une carte devient
    une étiquette jaune en capitales, collée au coin supérieur gauche de la carte (rayon de la carte en haut à gauche,
    12 px en bas à droite). Cohérent = titre en tête d'une carte de module, de réglages ou de formulaire de devis. Pas les
-   tuiles de chiffres de l'accueil ni une carte à rembourrage écrit en ligne (tuiles, résumés), où l'étiquette ne
+   tuiles de chiffres de l'accueil ni une carte vide (.etat-vide, à son propre rembourrage) ou à rembourrage écrit en ligne
+   (tuiles, résumés), où l'étiquette ne
    tomberait pas dans le coin. Mon profil (.set-layout) et l'en-tête des cartes du devis artisan sont réglés plus haut,
    à leurs propres règles. Le Rétro n'a rien de tout cela (règles sous .dn-app). ─── */
-#artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.accueil-synthese > *)) > :is(.v5-st, .petit-titre):first-child,
-#artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.accueil-synthese > *)) > div:first-child:not([style]):not([class*="v5-"]) > .v5-st:first-child,
-#artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.accueil-synthese > *)) > div:first-child[style*="display: flex"]:not([style*="padding"]):not([class*="v5-"]) > .v5-st:first-child,
+#artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.etat-vide):not(.accueil-synthese > *)) > :is(.v5-st, .petit-titre):first-child,
+#artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.etat-vide):not(.accueil-synthese > *)) > div:first-child:not([style]):not([class*="v5-"]) > .v5-st:first-child,
+#artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.etat-vide):not(.accueil-synthese > *)) > div:first-child[style*="display: flex"]:not([style*="padding"]):not([class*="v5-"]) > .v5-st:first-child,
 #artisan-dashboard-v5.dn-app .devis-create .v22-card-head > .v22-card-title:first-child,
 #artisan-dashboard-v5.dn-app .dvbtp-root .dv-section > .dv-section-t:first-child,
 #artisan-dashboard-v5.dn-app .dvbtp-root .dv-section > .dv-section-head:first-child > .dv-section-t:first-child,
@@ -2330,18 +2331,23 @@ body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast]
   text-transform: uppercase !important;
 }
 /* Titre écrit en flex dans le code (icône et texte) : il le reste, à la largeur de son contenu. */
-#artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.accueil-synthese > *)) > .v5-st:first-child[style*="flex"] { display: flex; }
+#artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.etat-vide):not(.accueil-synthese > *)) > .v5-st:first-child[style*="flex"] { display: flex; }
 /* Carte de module, rembourrage de 22 px : l'étiquette rejoint le coin en annulant ce rembourrage. */
-#artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.accueil-synthese > *):not(.set-layout .v5-card)) > :is(.v5-st, .petit-titre):first-child,
-#artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.accueil-synthese > *):not(.set-layout .v5-card)) > div:first-child:not([style]):not([class*="v5-"]) > .v5-st:first-child { margin: -22px 0 16px -22px !important; }
+#artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.etat-vide):not(.accueil-synthese > *):not(.set-layout .v5-card)) > :is(.v5-st, .petit-titre):first-child,
+#artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.etat-vide):not(.accueil-synthese > *):not(.set-layout .v5-card)) > div:first-child:not([style]):not([class*="v5-"]) > .v5-st:first-child { margin: -22px 0 16px -22px !important; }
 /* Rangée titre et actions écrite en flex dans le code : la rangée monte au coin, le titre y devient l'étiquette, les
    actions restent à droite, un peu plus bas. */
-#artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.accueil-synthese > *):not(.set-layout .v5-card)) > div:first-child[style*="display: flex"]:not([style*="padding"]):not([class*="v5-"]):has(> .v5-st:first-child) { margin: -22px 0 14px -22px !important; align-items: flex-start !important; }
-#artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.accueil-synthese > *):not(.set-layout .v5-card)) > div:first-child[style*="display: flex"]:not([style*="padding"]):not([class*="v5-"]) > .v5-st:first-child { margin: 0 !important; }
-#artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.accueil-synthese > *):not(.set-layout .v5-card)) > div:first-child[style*="display: flex"]:not([style*="padding"]):not([class*="v5-"]):has(> .v5-st:first-child) > :not(:first-child) { margin-top: 10px; }
-/* Devis artisan : un bouton logé dans l'en-tête d'une carte (Client, Matériaux) reste à droite, un peu plus bas. */
+#artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.etat-vide):not(.accueil-synthese > *):not(.set-layout .v5-card)) > div:first-child[style*="display: flex"]:not([style*="padding"]):not([class*="v5-"]):has(> .v5-st:first-child) { margin: -22px 0 14px -22px !important; align-items: flex-start !important; }
+#artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.etat-vide):not(.accueil-synthese > *):not(.set-layout .v5-card)) > div:first-child[style*="display: flex"]:not([style*="padding"]):not([class*="v5-"]) > .v5-st:first-child { margin: 0 !important; }
+#artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.etat-vide):not(.accueil-synthese > *):not(.set-layout .v5-card)) > div:first-child[style*="display: flex"]:not([style*="padding"]):not([class*="v5-"]):has(> .v5-st:first-child) > :not(:first-child) { margin-top: 10px; }
+/* Devis artisan : l'en-tête d'une carte qui commence par son titre perd son rembourrage (le titre, devenu étiquette,
+   rejoint le coin) et le corps qui le suit prend 16 px au-dessus ; un bouton logé dans cet en-tête (Client, Matériaux)
+   reste à droite, un peu plus bas. Un en-tête sans titre (table personnalisée : émoji et nom modifiable) garde son
+   rembourrage. */
+#artisan-dashboard-v5.dn-app .devis-create .v22-card-head:has(> .v22-card-title:first-child) { padding: 0 !important; align-items: flex-start !important; }
+#artisan-dashboard-v5.dn-app .devis-create .v22-card-head:has(> .v22-card-title:first-child) + .v22-card-body { padding-top: 16px; }
 #artisan-dashboard-v5.dn-app .devis-create .v22-card-head > .v22-card-title:first-child { margin: 0 !important; }
-#artisan-dashboard-v5.dn-app .devis-create .v22-card-head > :not(:first-child) { margin: 10px 14px 0 auto; }
+#artisan-dashboard-v5.dn-app .devis-create .v22-card-head:has(> .v22-card-title:first-child) > :not(:first-child) { margin: 10px 14px 0 auto; }
 /* Devis BTP : sections et cartes latérales (rembourrage de 18 px 20 px) ; une rangée titre et actions monte avec lui. */
 #artisan-dashboard-v5.dn-app .dvbtp-root .dv-section > .dv-section-t:first-child,
 #artisan-dashboard-v5.dn-app .dvbtp-root .dv-sidebar-card > .dv-sidebar-t:first-child { margin: -18px 0 14px -20px !important; }
