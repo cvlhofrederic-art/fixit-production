@@ -2332,6 +2332,27 @@ body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast]
 }
 /* Titre écrit en flex dans le code (icône et texte) : il le reste, à la largeur de son contenu. */
 #artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.etat-vide):not(.accueil-synthese > *)) > .v5-st:first-child[style*="flex"] { display: flex; }
+/* Lien ou bascule logés dans le titre (« Voir tout → » de l'accueil, « ▼ Détails » de la gestion des déchets du devis
+   BTP) : ils sortent de l'étiquette et se rangent en haut à droite de la carte, en petites lettres grises. */
+#artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.etat-vide):not(.accueil-synthese > *)):has(> .v5-st:first-child[style*="flex"] > [style*="margin-left: auto"]),
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-section:has(> .dv-section-t:first-child[style*="space-between"] > :last-child:not(:first-child)) { position: relative; }
+#artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.etat-vide):not(.accueil-synthese > *)) > .v5-st:first-child[style*="flex"] > [style*="margin-left: auto"],
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-section > .dv-section-t:first-child[style*="space-between"] > :last-child:not(:first-child) {
+  position: absolute;
+  top: 7px;
+  right: 22px;
+  margin: 0 !important;
+  font-size: 12px !important;
+  font-weight: 600;
+  line-height: 14px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--dn-ink-3) !important;
+}
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-section > .dv-section-t:first-child[style*="space-between"] > :last-child:not(:first-child) { right: 20px; }
+/* L'étiquette laisse la place de l'action : sur une carte étroite, elle passe à la ligne au lieu de la recouvrir. */
+#artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.etat-vide):not(.accueil-synthese > *)) > .v5-st:first-child[style*="flex"]:has(> [style*="margin-left: auto"]),
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-section > .dv-section-t:first-child[style*="space-between"]:has(> :last-child:not(:first-child)) { max-width: calc(100% - 100px); }
 /* Carte de module, rembourrage de 22 px : l'étiquette rejoint le coin en annulant ce rembourrage. */
 #artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.etat-vide):not(.accueil-synthese > *):not(.set-layout .v5-card)) > :is(.v5-st, .petit-titre):first-child,
 #artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.etat-vide):not(.accueil-synthese > *):not(.set-layout .v5-card)) > div:first-child:not([style]):not([class*="v5-"]) > .v5-st:first-child { margin: -22px 0 16px -22px !important; }
