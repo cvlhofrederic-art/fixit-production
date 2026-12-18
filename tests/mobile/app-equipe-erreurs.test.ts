@@ -81,6 +81,25 @@ describe('echecApi — refus du serveur traduits, jamais affichés bruts', () =>
     expect(pointage).toBe('O registo não foi guardado. Tente novamente.')
     expect(echecApi(new Error('inattendue'), 'chargement', 'fr').message).toBe('Chargement impossible. Réessayez.')
   })
+
+  it('fiche Obra (1.1) : un document retiré se dit, et ce message reste propre à la fiche', () => {
+    // GET /api/btp/documents-obra/{id} rend 404 « introuvable » pour un document retiré ou une obra plus affectée.
+    expect(echecApi(new ErreurApi(404, 'introuvable'), 'obra', 'pt')).toEqual({
+      message: 'Este documento já não está disponível. Atualize a obra.',
+      reconnexion: false,
+    })
+    expect(echecApi(new ErreurApi(404, 'introuvable'), 'obra', 'fr').message).toBe(
+      'Ce document n’est plus disponible. Actualisez le chantier.',
+    )
+    expect(echecApi(new ErreurApi(404, 'introuvable'), 'chargement', 'pt').message).toBe('Não foi possível carregar. Tente de novo.')
+    // GET /api/btp/equipa/obra : obra plus affectée, la traduction du pointage.
+    expect(echecApi(new ErreurApi(404, 'chantier_non_affecte'), 'obra', 'pt').message).toBe(
+      'Esta obra não lhe está atribuída (ou já não está em curso).',
+    )
+    expect(echecApi(new ErreurApi(401, 'non_authentifie'), 'obra', 'pt').reconnexion).toBe(true)
+    portugaisPropre(echecApi(new ErreurApi(503, 'migration_requise'), 'obra', 'pt').message)
+    expect(echecApi(new ErreurApi(400, 'chemin_invalide'), 'obra', 'pt').message).toBe('Não foi possível carregar. Tente de novo.')
+  })
 })
 
 describe('echecConnexion — une panne réseau ne se lit jamais « mot de passe incorrect »', () => {

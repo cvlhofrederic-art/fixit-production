@@ -82,6 +82,26 @@ const TEXTES = {
   titreChantiers: { pt: 'As minhas obras', fr: 'Mes chantiers' },
   ongletPointage: { pt: 'Horas', fr: 'Heures' },
   ongletChantiers: { pt: 'Obras', fr: 'Chantiers' },
+
+  // Fiche d'une obra (version 1.1) : {n}, {debut}, {fin} et {nom} sont remplacés par obra.ts et Obra.tsx.
+  retourObras: { pt: '‹ Obras', fr: '‹ Chantiers' },
+  ouvrirCarte: { pt: 'Abrir no mapa', fr: 'Ouvrir dans Plans' },
+  periode: { pt: 'De {debut} a {fin}', fr: 'Du {debut} au {fin}' },
+  periodeDebut: { pt: 'Início: {debut}', fr: 'Début : {debut}' },
+  periodeFin: { pt: 'Fim previsto: {fin}', fr: 'Fin prévue : {fin}' },
+  titrePlanning: { pt: 'Planeamento', fr: 'Planning' },
+  planningVide: { pt: 'Nenhuma etapa prevista nos próximos {n} dias.', fr: 'Aucune étape prévue dans les {n} prochains jours.' },
+  aujourdhui: { pt: 'Hoje', fr: 'Aujourd’hui' },
+  demain: { pt: 'Amanhã', fr: 'Demain' },
+  responsable: { pt: 'Responsável: {nom}', fr: 'Responsable : {nom}' },
+  titreDocuments: { pt: 'Documentos', fr: 'Documents' },
+  aucunDocument: { pt: 'Ainda não há documentos para esta obra.', fr: 'Aucun document pour ce chantier pour l’instant.' },
+  ouvertureDocument: { pt: 'A abrir...', fr: 'Ouverture...' },
+  image: { pt: 'Imagem', fr: 'Image' },
+  documentIllisible: {
+    pt: 'Não foi possível abrir este documento. Tente de novo.',
+    fr: 'Impossible d’ouvrir ce document. Réessayez.',
+  },
 } as const satisfies Record<string, Record<Langue, string>>
 
 export type CleTexte = keyof typeof TEXTES

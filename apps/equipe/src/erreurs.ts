@@ -74,6 +74,10 @@ const MESSAGES = {
     pt: 'Demasiadas tentativas. Aguarde alguns minutos antes de tentar de novo.',
     fr: 'Trop de tentatives. Patientez quelques minutes avant de réessayer.',
   },
+  documentIndisponible: {
+    pt: 'Este documento já não está disponível. Atualize a obra.',
+    fr: 'Ce document n’est plus disponible. Actualisez le chantier.',
+  },
 } as const satisfies Record<string, Record<Langue, string>>
 
 /** Ce que l'écran doit faire de l'échec : l'afficher, ou renvoyer le salarié à la connexion. */
@@ -84,14 +88,19 @@ export interface EchecLisible {
 }
 
 /**
- * Message pour un échec de /api/btp/pointage. `action` : « chargement » (lecture de l'écran) ou « pointage »
- * (enregistrement d'une entrée ou d'une sortie), dont le message par défaut diffère.
+ * Message pour un échec de /api/btp/pointage. `action` : « chargement » (lecture de l'écran), « pointage »
+ * (enregistrement d'une entrée ou d'une sortie), dont le message par défaut diffère, ou « obra » (fiche d'une obra
+ * et ouverture de ses documents, /api/btp/equipa/obra et /api/btp/documents-obra/{id}).
  */
-export function echecApi(cause: unknown, action: 'chargement' | 'pointage', langue: Langue): EchecLisible {
+export function echecApi(cause: unknown, action: 'chargement' | 'pointage' | 'obra', langue: Langue): EchecLisible {
   const isPt = langue === 'pt'
   if (cause instanceof ErreurReseau) return { message: MESSAGES.sansReseau[langue], reconnexion: false }
   if (cause instanceof ErreurApi) {
     if (CODES_POINTAGE.has(cause.code)) return { message: messageErreurPointage(cause.code, isPt), reconnexion: false }
+    // Fiche Obra : document retiré (ou obra plus affectée) entre la lecture de la fiche et le toucher.
+    if (action === 'obra' && cause.statut === 404 && cause.code === 'introuvable') {
+      return { message: MESSAGES.documentIndisponible[langue], reconnexion: false }
+    }
     if (cause.statut === STATUT_SESSION) return { message: MESSAGES.sessionExpiree[langue], reconnexion: true }
     if (cause.statut === 403) return { message: MESSAGES.sansAcces[langue], reconnexion: false }
     if (cause.statut === 429) return { message: MESSAGES.tropDeDemandes[langue], reconnexion: false }

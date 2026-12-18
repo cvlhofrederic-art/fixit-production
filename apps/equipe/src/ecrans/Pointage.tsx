@@ -12,12 +12,16 @@
 //
 // Les données sont relues quand l'appli revient au premier plan (visibilitychange) et quand le réseau revient :
 // rouverte le lendemain, elle ne doit pas afficher « A trabalhar desde » de la veille.
+//
+// Version 1.1 (18/12/2026) : une obra de l'onglet Obras se touche et ouvre sa fiche (Obra.tsx : adresse, planning
+// et documents préparés par la direction).
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Browser } from '@capacitor/browser'
-import type { ContextePointage, PointageEcran } from '@/lib/btp/pointage-regles'
+import type { ChantierDuTelephone, ContextePointage, PointageEcran } from '@/lib/btp/pointage-regles'
 import { appelApi, fuseauDuTelephone } from '../api'
 import { echecApi, type EchecLisible } from '../erreurs'
 import { Marque } from '../Marque'
+import { Obra } from './Obra'
 import { dateLisible, dureeLisible, heureCourte } from '../format'
 import { lienConfidentialite } from '../liens'
 import { supabase } from '../supabase'
@@ -47,6 +51,8 @@ export function Pointage({ langue }: Props) {
   const [envoi, setEnvoi] = useState(false)
   const [position, setPosition] = useState<EtatPosition>({ etat: 'inconnue' })
   const [onglet, setOnglet] = useState<Onglet>('heures')
+  // Obra touchée dans l'onglet Obras : sa fiche remplace l'écran jusqu'au retour.
+  const [obraOuverte, setObraOuverte] = useState<ChantierDuTelephone | null>(null)
 
   const charger = useCallback(async () => {
     setRafraichissement(true)
@@ -166,6 +172,13 @@ export function Pointage({ langue }: Props) {
     )
   }
 
+  // Fiche d'une obra : elle reste affichée pendant une relecture de l'écran (Atualizar, retour au premier plan).
+  if (obraOuverte !== null) {
+    return (
+      <Obra langue={langue} chantier={obraOuverte} surRetour={() => setObraOuverte(null)} seDeconnecter={seDeconnecter} />
+    )
+  }
+
   const enCours = contexte.pointageEnCours
 
   return (
@@ -266,13 +279,16 @@ export function Pointage({ langue }: Props) {
             <p className="message message-info">{texte('aucunChantier', langue)}</p>
           ) : (
             chantiersSitues.map(({ chantier, distanceM, surPlace }) => (
-              <article key={chantier.id} className="carte">
-                <p className="carte-titre">{chantier.titre}</p>
-                {chantier.adresse !== '' && <p className="carte-detail">{chantier.adresse}</p>}
+              <button key={chantier.id} type="button" className="carte carte-bouton" onClick={() => setObraOuverte(chantier)}>
+                <span className="carte-titre">{chantier.titre}</span>
+                {chantier.adresse !== '' && <span className="carte-detail">{chantier.adresse}</span>}
                 {distanceM !== null && (
-                  <p className="carte-distance">{surPlace ? texte('surPlace', langue) : distanceLisible(distanceM)}</p>
+                  <span className="carte-distance">{surPlace ? texte('surPlace', langue) : distanceLisible(distanceM)}</span>
                 )}
-              </article>
+                <span className="carte-chevron" aria-hidden="true">
+                  ›
+                </span>
+              </button>
             ))
           )}
         </section>
