@@ -81,7 +81,8 @@ export const SECTIONS_NAVIGATION: SectionNavigation[] = [
       ['dossierJuge', 'Dossier du juge', 'doc'],
       ['agElective', 'AG élective', 'bank'],
       ['reddition', 'Reddition de comptes', 'doc'],
-      ['honoraires', 'Honoraires & taxation', 'coin'],
+      // Sans « taxation » : réponses du référent métier du 14/12/2026 (#1001 · c1 B).
+      ['honoraires', 'Honoraires & rémunération', 'coin'],
     ],
   },
   {
