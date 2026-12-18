@@ -637,17 +637,17 @@ function StatsV5({ bookings, totalRevenue, services, artisan, locale, orgRole, s
         <div className="v5-card" style={{ marginTop: 16 }}>
           <div className="v5-st">{isPt ? 'Síntese financeira' : 'Synthèse financière'}</div>
           <div style={{ display: 'flex', gap: 16, padding: '12px 0', flexWrap: 'wrap' }}>
-            <div style={{ flex: 1, minWidth: 140, padding: '12px 16px', background: '#f0fdf4', borderRadius: 8 }}>
+            <div className="tuile-chiffre" style={{ flex: 1, minWidth: 140, padding: '12px 16px', background: 'var(--tv-green-light, #f0fdf4)', borderRadius: 8 }}>
               <div style={{ fontSize: 11, color: '#666' }}>{isPt ? 'Faturação total' : 'CA facturé'}</div>
-              <div style={{ fontSize: 18, fontWeight: 700, color: '#2E7D32' }}>{formatPrice(caTotal, locale)}</div>
+              <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--tv-green, #2E7D32)' }}>{formatPrice(caTotal, locale)}</div>
             </div>
-            <div style={{ flex: 1, minWidth: 140, padding: '12px 16px', background: '#fff7ed', borderRadius: 8 }}>
+            <div className="tuile-chiffre" style={{ flex: 1, minWidth: 140, padding: '12px 16px', background: 'var(--tv-warn-bg, #fff7ed)', borderRadius: 8 }}>
               <div style={{ fontSize: 11, color: '#666' }}>{isPt ? 'Despesas' : 'Dépenses'}</div>
-              <div style={{ fontSize: 18, fontWeight: 700, color: '#E65100' }}>{formatPrice(totalExpenses, locale)}</div>
+              <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--tv-warn-ink, #E65100)' }}>{formatPrice(totalExpenses, locale)}</div>
             </div>
-            <div style={{ flex: 1, minWidth: 140, padding: '12px 16px', background: caTotal - totalExpenses > 0 ? '#f0fdf4' : '#fef2f2', borderRadius: 8 }}>
+            <div className="tuile-chiffre" style={{ flex: 1, minWidth: 140, padding: '12px 16px', background: caTotal - totalExpenses > 0 ? 'var(--tv-green-light, #f0fdf4)' : 'var(--tv-red-bg, #fef2f2)', borderRadius: 8 }}>
               <div style={{ fontSize: 11, color: '#666' }}>{isPt ? 'Margem bruta' : 'Marge brute'}</div>
-              <div style={{ fontSize: 18, fontWeight: 700, color: caTotal - totalExpenses > 0 ? '#2E7D32' : '#C62828' }}>
+              <div style={{ fontSize: 18, fontWeight: 700, color: caTotal - totalExpenses > 0 ? 'var(--tv-green, #2E7D32)' : 'var(--tv-red, #C62828)' }}>
                 {formatPrice(caTotal - totalExpenses, locale)} ({caTotal > 0 ? Math.round(((caTotal - totalExpenses) / caTotal) * 100) : 0}%)
               </div>
             </div>
@@ -789,11 +789,11 @@ function RevenusV5({ bookings, completedBookings, pendingBookings, totalRevenue,
                 <td>{r.date ? new Date(r.date).toLocaleDateString(dateLocale, { day: 'numeric', month: 'long' }) : '-'}</td>
                 <td>{r.client}</td>
                 <td>{r.chantier}</td>
-                <td style={{ fontWeight: 600, color: '#2E7D32' }}>+{formatPrice(r.amount, locale)}</td>
+                <td style={{ fontWeight: 600, color: 'var(--tv-green, #2E7D32)' }}>+{formatPrice(r.amount, locale)}</td>
               </tr>
             )) : (
               <tr>
-                <td colSpan={4} style={{ textAlign: 'center', padding: '2rem', color: '#999' }}>
+                <td className="etat-vide etat-vide-t" colSpan={4} style={{ textAlign: 'center', padding: '2rem', color: '#999' }}>
                   {t('proDash.home.aucuneActivite')}
                 </td>
               </tr>

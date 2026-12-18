@@ -336,7 +336,7 @@ export default function SousTraitanceOffresSection({ artisan, orgRole }: { artis
     <div>
       {/* Toast, dans une zone d'annonce toujours présente : les lecteurs d'écran lisent le message qui y apparaît */}
       <div role="status">{toast && (
-        <div style={{
+        <div className={toast.type === 'ok' ? 'bandeau-ecran' : 'bandeau-ecran err'} style={{
           position: 'fixed', top: 20, right: 20, zIndex: 9999,
           background: toast.type === 'ok' ? '#2E7D32' : '#C62828',
           color: '#fff', borderRadius: 6, padding: '10px 20px',
@@ -385,9 +385,9 @@ export default function SousTraitanceOffresSection({ artisan, orgRole }: { artis
           {loading ? (
             <div className={isV5 ? 'v5-card' : 'v22-card'} style={{ textAlign: 'center', padding: 48, color: '#999', fontSize: 12 }}>{isPt ? 'A carregar...' : 'Chargement...'}</div>
           ) : offers.length === 0 ? (
-            <div className={isV5 ? 'v5-card' : 'v22-card'} style={{ textAlign: 'center', padding: 48 }}>
-              <div style={{ fontSize: 32, marginBottom: 12, color: '#BBB' }}>📭</div>
-              <p style={{ color: '#999', fontSize: 12 }}>
+            <div className={isV5 ? 'v5-card etat-vide' : 'v22-card'} style={{ textAlign: 'center', padding: 48 }}>
+              <div className="etat-vide-ic" style={{ fontSize: 32, marginBottom: 12, color: '#BBB' }}>📭</div>
+              <p className="etat-vide-t" style={{ color: '#999', fontSize: 12 }}>
                 {isPt ? 'Nenhum anúncio publicado.' : 'Aucune annonce publiée.'}
               </p>
               <button onClick={() => setTab('publier')} className={isV5 ? 'v5-btn v5-btn-p' : 'v22-btn v22-btn-primary'} style={{ marginTop: 12 }}>
@@ -611,9 +611,9 @@ export default function SousTraitanceOffresSection({ artisan, orgRole }: { artis
           {candLoading ? (
             <div className={isV5 ? 'v5-card' : 'v22-card'} style={{ textAlign: 'center', padding: 40, color: '#999', fontSize: 12 }}>{isPt ? 'A carregar as candidaturas...' : 'Chargement des candidatures...'}</div>
           ) : candidatures.length === 0 ? (
-            <div className={isV5 ? 'v5-card' : 'v22-card'} style={{ textAlign: 'center', padding: 40 }}>
-              <div style={{ fontSize: 32, marginBottom: 10, color: '#BBB' }}>📭</div>
-              <p style={{ color: '#999', fontSize: 12 }}>{isPt ? 'Ainda não há candidaturas.' : 'Aucune candidature pour le moment.'}</p>
+            <div className={isV5 ? 'v5-card etat-vide' : 'v22-card'} style={{ textAlign: 'center', padding: 40 }}>
+              <div className="etat-vide-ic" style={{ fontSize: 32, marginBottom: 10, color: '#BBB' }}>📭</div>
+              <p className="etat-vide-t" style={{ color: '#999', fontSize: 12 }}>{isPt ? 'Ainda não há candidaturas.' : 'Aucune candidature pour le moment.'}</p>
               <p style={{ color: '#BBB', fontSize: 11 }}>
                 {isPt ? 'Os profissionais correspondentes ao seu anúncio foram notificados.' : 'Les artisans correspondant à votre annonce ont été notifiés.'}
               </p>

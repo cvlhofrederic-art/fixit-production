@@ -281,7 +281,7 @@ export default function RFQSection({ artisan, orgRole }: Props) {
     <div className={isV5 ? 'v5-fade' : ''}>
       {/* Toast, dans une zone d'annonce toujours présente : les lecteurs d'écran lisent le message qui y apparaît */}
       <div role="status">{toast && (
-        <div style={{
+        <div className={toast.ok ? 'bandeau-ecran' : 'bandeau-ecran err'} style={{
           position: 'fixed', top: 20, right: 20, zIndex: 9999,
           background: toast.ok ? '#1a1a1a' : '#C62828',
           color: '#fff', padding: '10px 20px', borderRadius: 6, fontSize: 12, fontWeight: 600,
@@ -383,7 +383,7 @@ export default function RFQSection({ artisan, orgRole }: Props) {
                   </thead>
                   <tbody>
                     {(selectedRFQ.offers as Offer[]).map(offer => (
-                      <tr key={offer.id} style={{ background: offer.status === 'accepted' ? 'rgba(232,245,233,0.3)' : 'transparent' }}>
+                      <tr key={offer.id} style={{ background: offer.status === 'accepted' ? 'var(--tv-green-light, rgba(232,245,233,0.3))' : 'transparent' }}>
                         <td style={{ fontWeight: 600 }}>{offer.supplier_name}</td>
                         <td style={{ textAlign: 'right', fontWeight: 600 }}>{formatPrice(offer.total_price)}</td>
                         <td style={{ textAlign: 'center', color: '#999' }}>{offer.delivery_days ?? '—'}</td>
@@ -434,9 +434,9 @@ export default function RFQSection({ artisan, orgRole }: Props) {
               {isPt ? 'A carregar...' : 'Chargement...'}
             </div>
           ) : rfqs.length === 0 ? (
-            <div className={isV5 ? 'v5-card' : 'v22-card'} style={{ textAlign: 'center', padding: 48 }}>
-              <div style={{ fontSize: 32, marginBottom: 12, color: '#BBB' }}>📋</div>
-              <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 4 }}>
+            <div className={isV5 ? 'v5-card etat-vide' : 'v22-card'} style={{ textAlign: 'center', padding: 48 }}>
+              <div className="etat-vide-ic" style={{ fontSize: 32, marginBottom: 12, color: '#BBB' }}>📋</div>
+              <div className="etat-vide-t" style={{ fontWeight: 600, fontSize: 14, marginBottom: 4 }}>
                 {isPt ? 'Nenhum pedido de cotação' : 'Aucune demande de devis'}
               </div>
               <p style={{ color: '#999', fontSize: 12, marginBottom: 16 }}>
@@ -501,12 +501,13 @@ export default function RFQSection({ artisan, orgRole }: Props) {
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.3)', zIndex: 100, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
           role="dialog" aria-modal="true" aria-label={isPt ? 'Novo pedido de cotação' : 'Nouvelle demande de devis pro'}
           onClick={e => { if (e.target === e.currentTarget) setShowCreate(false) }}>
-          <div className={isV5 ? 'v5-card v5-fade' : 'v22-card'} style={{ width: '90%', maxWidth: 600, maxHeight: '85vh', overflow: 'auto' }}>
+          <div className={isV5 ? 'v5-card v5-fade fen-carte' : 'v22-card'} style={{ width: '90%', maxWidth: 600, maxHeight: '85vh', overflow: 'auto' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <div className={isV5 ? 'v5-st' : 'v22-section-title'} style={{ margin: 0 }}>
+              <div className={isV5 ? 'v5-st fen-rapide-titre' : 'v22-section-title'} style={{ margin: 0 }}>
                 {isPt ? 'Novo pedido de cotação' : 'Nouvelle demande de devis pro'}
               </div>
               <button
+                className="fermer-fenetre"
                 onClick={() => setShowCreate(false)}
                 style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 18, color: '#999' }}
               >
@@ -547,7 +548,7 @@ export default function RFQSection({ artisan, orgRole }: Props) {
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   {items.map((item, idx) => (
-                    <div key={idx} style={{ border: '1px solid #E8E8E8', borderRadius: 6, padding: 12, background: '#FAFAFA' }}>
+                    <div key={idx} className="fen-rapide-bloc" style={{ border: '1px solid #E8E8E8', borderRadius: 6, padding: 12, background: 'var(--tv-bg, #FAFAFA)' }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
                         <span className={isV5 ? 'v5-fl' : 'v22-form-label'} style={{ margin: 0 }}>
                           {isPt ? `Produto ${idx + 1}` : `Produit ${idx + 1}`}

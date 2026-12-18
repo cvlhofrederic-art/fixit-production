@@ -334,7 +334,7 @@ export function SousTraitanceDC4Section({ userId, authUserId, orgRole }: { userI
           )}
 
           {/* Table */}
-          <div className={isV5 ? 'v5-card' : 'v22-card'} style={{ overflowX: 'auto', padding: 0 }}>
+          <div className={isV5 ? 'v5-card carte-tableau' : 'v22-card'} style={{ overflowX: 'auto', padding: 0 }}>
             <table className={isV5 ? 'v5-dt' : undefined} style={isV5 ? undefined : { width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
               <thead>
                 <tr style={isV5 ? undefined : { borderBottom: `1px solid ${tv.border}` }}>
@@ -349,7 +349,7 @@ export function SousTraitanceDC4Section({ userId, authUserId, orgRole }: { userI
               </thead>
               <tbody>
                 {soustraitants.length === 0 ? (
-                  <tr><td colSpan={7} style={{ textAlign: 'center', padding: '40px 16px', color: '#999', fontSize: 13 }}><div style={{ marginBottom: 6, opacity: 0.4, fontSize: 28 }}>{'🤝'}</div>{isFR ? 'Aucun sous-traitant enregistré' : 'Nenhum subempreiteiro registado'}</td></tr>
+                  <tr><td colSpan={7} className="etat-vide etat-vide-t" style={{ textAlign: 'center', padding: '40px 16px', color: '#999', fontSize: 13 }}><div className="etat-vide-ic" style={{ marginBottom: 6, opacity: 0.4, fontSize: 28 }}>{'🤝'}</div>{isFR ? 'Aucun sous-traitant enregistré' : 'Nenhum subempreiteiro registado'}</td></tr>
                 ) : soustraitants.map(s => (
                   <tr key={s.id} style={isV5 ? undefined : { borderBottom: `1px solid ${tv.border}` }}>
                     <td style={{ fontWeight: 600, ...(isV5 ? {} : { padding: '8px 12px' }) }}>
@@ -368,7 +368,7 @@ export function SousTraitanceDC4Section({ userId, authUserId, orgRole }: { userI
                       </span>
                     </td>
                     <td style={{ textAlign: 'center', ...(isV5 ? {} : { padding: '8px 12px' }) }}>
-                      {s.dc4Genere ? <Check size={14} style={{ color: '#2E7D32' }} /> : <Minus size={14} style={{ color: isV5 ? 'var(--v5-text-muted)' : tv.textMid }} />}
+                      {s.dc4Genere ? <Check size={14} style={{ color: 'var(--tv-green, #2E7D32)' }} /> : <Minus size={14} style={{ color: isV5 ? 'var(--v5-text-muted)' : tv.textMid }} />}
                     </td>
                     <td style={isV5 ? undefined : { padding: '8px 12px' }}>
                       <div style={{ display: 'flex', gap: 4 }}>
@@ -574,7 +574,7 @@ export function SousTraitanceDC4Section({ userId, authUserId, orgRole }: { userI
                 <div key={cat.cat} className={isV5 ? 'v5-card' : 'v22-card'}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '.65rem' }}>
                     <div className={isV5 ? 'v5-st' : 'v22-card-title'} style={{ margin: 0 }}>{cat.cat}</div>
-                    <span style={{ fontSize: 11, fontWeight: 600, color: checked === total ? '#2E7D32' : (isV5 ? 'var(--v5-text-light)' : tv.textMid) }}>{checked}/{total}</span>
+                    <span style={{ fontSize: 11, fontWeight: 600, color: checked === total ? 'var(--tv-green, #2E7D32)' : (isV5 ? 'var(--v5-text-light)' : tv.textMid) }}>{checked}/{total}</span>
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                     {cat.items.map((item, i) => {
@@ -582,7 +582,7 @@ export function SousTraitanceDC4Section({ userId, authUserId, orgRole }: { userI
                       const done = !!checkStates[key]
                       return (
                         <label key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 12, color: done ? (isV5 ? 'var(--v5-text-muted)' : tv.textMid) : (isV5 ? 'var(--v5-text-primary)' : 'inherit'), textDecoration: done ? 'line-through' : 'none', padding: '3px 0' }}>
-                          <input type="checkbox" checked={done} onChange={() => toggleCheck(key)} style={{ accentColor: isV5 ? 'var(--v5-primary-yellow)' : tv.primary, width: 14, height: 14 }} />
+                          <input type="checkbox" checked={done} onChange={() => toggleCheck(key)} style={{ accentColor: isV5 ? 'var(--tv-text, var(--v5-primary-yellow))' : tv.primary, width: 14, height: 14 }} />
                           {item}
                         </label>
                       )
@@ -604,12 +604,12 @@ export function SousTraitanceDC4Section({ userId, authUserId, orgRole }: { userI
                 <div className={isV5 ? 'v5-card' : 'v22-card'}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
                     <span style={{ fontSize: 12, fontWeight: 600 }}>{isFR ? 'Progression globale' : 'Progresso global'}</span>
-                    <span style={{ fontSize: 12, fontWeight: 600, color: pct === 100 ? '#2E7D32' : (isV5 ? 'var(--v5-primary-yellow-dark)' : tv.primary) }}>{pct}%</span>
+                    <span style={{ fontSize: 12, fontWeight: 600, color: pct === 100 ? 'var(--tv-green, #2E7D32)' : (isV5 ? 'var(--v5-primary-yellow-dark)' : tv.primary) }}>{pct}%</span>
                   </div>
                   {isV5 ? (
                     <div className="v5-prog-row">
                       <div className="v5-prog-bg">
-                        <div className="v5-prog-fill" style={{ width: `${pct}%`, background: pct === 100 ? '#2E7D32' : 'var(--v5-primary-yellow)' }} />
+                        <div className="v5-prog-fill" style={{ width: `${pct}%`, background: pct === 100 ? 'var(--tv-green, #2E7D32)' : 'var(--v5-primary-yellow)' }} />
                       </div>
                     </div>
                   ) : (

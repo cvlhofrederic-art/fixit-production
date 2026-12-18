@@ -150,8 +150,8 @@ export default function ParrainageSection({ artisan, orgRole }: ParrainageSectio
         <div className="v5-card" style={{ marginBottom: '0.75rem', textAlign: 'center', padding: '1.25rem' }}>
           {stats?.referral_link ? (
             <>
-              <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#999', letterSpacing: '.3px', marginBottom: 8 }}>{isPt ? 'O seu link de referenciação' : 'Votre lien de parrainage'}</div>
-              <div style={{
+              <div className="parr-legende" style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: 'var(--tv-text-mid, #999)', letterSpacing: '.3px', marginBottom: 8 }}>{isPt ? 'O seu link de referenciação' : 'Votre lien de parrainage'}</div>
+              <div className="parr-lien" style={{
                 display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'center',
                 padding: '8px 14px', borderRadius: 6,
                 border: '2px dashed var(--v5-primary-yellow)', background: 'var(--v5-highlight-yellow)',
@@ -165,7 +165,7 @@ export default function ParrainageSection({ artisan, orgRole }: ParrainageSectio
                   style={{
                     padding: '4px 10px', borderRadius: 4, border: 'none', cursor: 'pointer',
                     fontWeight: 600, fontSize: 12, flexShrink: 0, transition: 'all 0.15s',
-                    background: copied ? '#1D9E75' : 'var(--v5-primary-yellow)',
+                    background: copied ? 'var(--tv-green, #1D9E75)' : 'var(--v5-primary-yellow)',
                     color: copied ? '#fff' : '#1a1a1a',
                   }}
                 >
@@ -218,7 +218,7 @@ export default function ParrainageSection({ artisan, orgRole }: ParrainageSectio
 
         {/* Comment ca marche */}
         <div className="v5-card" style={{ marginBottom: '0.75rem' }}>
-          <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#1a1a1a', marginBottom: 10, letterSpacing: '.3px' }}>
+          <div className="petit-titre" style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#1a1a1a', marginBottom: 10, letterSpacing: '.3px' }}>
             {isPt ? 'Como funciona?' : 'Comment ça marche ?'}
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -238,7 +238,7 @@ export default function ParrainageSection({ artisan, orgRole }: ParrainageSectio
                 }}>
                   {i + 1}
                 </div>
-                <span style={{ fontSize: 12, color: '#666' }}>{text}</span>
+                <span style={{ fontSize: 12, color: 'var(--tv-text-secondary, #666)' }}>{text}</span>
               </div>
             ))}
           </div>
@@ -266,7 +266,7 @@ export default function ParrainageSection({ artisan, orgRole }: ParrainageSectio
                         {item.statut.label}
                       </span>
                     </td>
-                    <td style={{ fontWeight: 600, color: item.statut.color === 'green' ? '#2E7D32' : '#999' }}>
+                    <td style={{ fontWeight: 600, color: item.statut.color === 'green' ? 'var(--tv-green, #2E7D32)' : 'var(--tv-text-mid, #999)' }}>
                       {item.statut.color === 'green' ? `+${item.mois_offerts} ${isPt ? 'meses' : 'mois'}` : '\u2014'}
                     </td>
                   </tr>

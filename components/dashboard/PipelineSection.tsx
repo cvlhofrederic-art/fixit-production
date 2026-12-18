@@ -169,9 +169,9 @@ export default function PipelineSection({ artisan, orgRole = 'artisan', navigate
 
       {/* Empty state */}
       {!loading && items.length === 0 && (
-        <div className="v5-card" style={{ textAlign: 'center', padding: '3rem 1.5rem' }}>
-          <div style={{ fontSize: 32, marginBottom: 12 }}>{'\uD83D\uDCCB'}</div>
-          <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 4 }}>
+        <div className="v5-card etat-vide" style={{ textAlign: 'center', padding: '3rem 1.5rem' }}>
+          <div className="etat-vide-ic" style={{ fontSize: 32, marginBottom: 12 }}>{'\uD83D\uDCCB'}</div>
+          <div className="etat-vide-t" style={{ fontWeight: 600, fontSize: 14, marginBottom: 4 }}>
             {orgRole === 'pro_societe'
               ? (isPt ? 'Nenhum negócio no pipeline' : 'Aucune affaire dans le pipeline')
               : (isPt ? 'Nenhum orçamento no pipeline' : 'Aucun devis dans le pipeline')}

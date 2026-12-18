@@ -236,8 +236,8 @@ export default function PortailClientSection({ userId, artisanId, orgRole }: { u
 
       {clients.length === 0 ? (
         <div className="v5-card" style={{ padding: '2rem', textAlign: 'center' }}>
-          <Users size={36} style={{ color: '#ccc', marginBottom: 8 }} />
-          <p style={{ fontSize: 13, color: '#999' }}>{isPt ? 'Nenhum cliente associado às suas obras. Crie uma obra com nome de cliente para o ver aparecer aqui.' : 'Aucun client associe a vos chantiers. Creez un chantier avec un nom de client pour le voir apparaitre ici.'}</p>
+          <Users size={36} className="etat-vide-ic" style={{ color: '#ccc', marginBottom: 8 }} />
+          <p style={{ fontSize: 13, color: 'var(--tv-text-mid, #999)' }}>{isPt ? 'Nenhum cliente associado às suas obras. Crie uma obra com nome de cliente para o ver aparecer aqui.' : 'Aucun client associe a vos chantiers. Creez un chantier avec un nom de client pour le voir apparaitre ici.'}</p>
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -257,9 +257,9 @@ export default function PortailClientSection({ userId, artisanId, orgRole }: { u
                   {/* Avatar */}
                   <div style={{
                     width: 40, height: 40, borderRadius: '50%',
-                    background: isActive ? '#E8F5E9' : '#F5F5F5',
+                    background: isActive ? 'var(--tv-green-light, #E8F5E9)' : 'var(--tv-bg, #F5F5F5)',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: 16, fontWeight: 700, color: isActive ? '#2E7D32' : '#999',
+                    fontSize: 16, fontWeight: 700, color: isActive ? 'var(--tv-green, #2E7D32)' : 'var(--tv-text-mid, #999)',
                     flexShrink: 0,
                   }}>
                     {client.name.charAt(0).toUpperCase()}
@@ -286,20 +286,20 @@ export default function PortailClientSection({ userId, artisanId, orgRole }: { u
                     {isActive ? (
                       <ToggleRight size={28} style={{ color: 'var(--tv-toggle-on, #FFC107)' }} />
                     ) : (
-                      <ToggleLeft size={28} style={{ color: '#CCC' }} />
+                      <ToggleLeft size={28} style={{ color: 'var(--tv-toggle-off, #CCC)' }} />
                     )}
-                    <span style={{ fontSize: 10, color: isActive ? 'var(--tv-green, #FFA000)' : '#999', fontWeight: 600 }}>
+                    <span style={{ fontSize: 10, color: isActive ? 'var(--tv-green, #FFA000)' : 'var(--tv-text-mid, #999)', fontWeight: 600 }}>
                       {isActive ? (isPt ? 'Ativo' : 'Actif') : (isPt ? 'Inativo' : 'Inactif')}
                     </span>
                   </div>
 
                   {/* Expand icon */}
-                  {isExpanded ? <ChevronUp size={16} style={{ color: '#999' }} /> : <ChevronDown size={16} style={{ color: '#999' }} />}
+                  {isExpanded ? <ChevronUp size={16} style={{ color: 'var(--tv-text-mid, #999)' }} /> : <ChevronDown size={16} style={{ color: 'var(--tv-text-mid, #999)' }} />}
                 </div>
 
                 {/* Expanded details */}
                 {isExpanded && (
-                  <div style={{ borderTop: '1px solid #F0F0F0', padding: '12px 16px', background: '#FAFAFA' }}>
+                  <div style={{ borderTop: '1px solid var(--tv-border, #F0F0F0)', padding: '12px 16px', background: 'var(--tv-bg, #FAFAFA)' }}>
                     {/* Contact info */}
                     <div style={{ display: 'flex', gap: 16, marginBottom: 12, flexWrap: 'wrap', fontSize: 12, color: '#555' }}>
                       {client.phone && <span><Phone size={12} style={{ verticalAlign: '-1px' }} /> {client.phone}</span>}
@@ -312,8 +312,8 @@ export default function PortailClientSection({ userId, artisanId, orgRole }: { u
                       {isPt ? `Obras associadas (${client.chantiers.length})` : `Chantiers associes (${client.chantiers.length})`}
                     </div>
                     {client.chantiers.map(ch => (
-                      <div key={ch.id} style={{
-                        background: '#fff', border: '1px solid #E8E8E8', borderRadius: 8,
+                      <div key={ch.id} className="encadre-doux" style={{
+                        background: '#fff', border: '1px solid var(--tv-border, #E8E8E8)', borderRadius: 8,
                         padding: '10px 12px', marginBottom: 6,
                       }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>

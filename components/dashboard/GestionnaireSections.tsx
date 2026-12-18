@@ -339,6 +339,14 @@ export function MissionsGestionnaireSection({ artisan, bookings }: { artisan: Ar
 }
 
 /* ========== CONTRATS SECTION ========== */
+/** Pastilles de statut : couleurs du nouveau design, valeurs du Rétro en repli. Le fond de repli est l'ancien « couleur + '18' »,
+ *  écrit en entier : ce suffixe ajouté à un var() rendrait la couleur invalide. */
+const PASTILLES_STATUT_CONTRAT = {
+  actif: { couleur: 'var(--tv-green, #22c55e)', fond: 'var(--tv-green-light, #22c55e18)' },
+  expire: { couleur: 'var(--tv-red, #ef4444)', fond: 'var(--tv-red-bg, #ef444418)' },
+  autre: { couleur: 'var(--tv-warn, #f59e0b)', fond: 'var(--tv-warn-bg, #f59e0b18)' },
+}
+
 export function ContratsSection({ artisan }: { artisan: Artisan }) {
   const { t } = useTranslation()
   const locale = useLocale()
@@ -362,6 +370,11 @@ export function ContratsSection({ artisan }: { artisan: Artisan }) {
 
   const actifLabel = t('proDash.gestionnaire.contrats.actif')
   const expireLabel = t('proDash.gestionnaire.contrats.expireStat')
+  const pastilleStatut = (statut: string) => {
+    if (statut === actifLabel) return PASTILLES_STATUT_CONTRAT.actif
+    if (statut === expireLabel) return PASTILLES_STATUT_CONTRAT.expire
+    return PASTILLES_STATUT_CONTRAT.autre
+  }
   const STATUS_COLORS: Record<string, string> = {}
   STATUS_COLORS[actifLabel] = 'bg-green-100 text-green-700'
   STATUS_COLORS[expireLabel] = 'bg-red-100 text-red-700'
@@ -453,7 +466,7 @@ export function ContratsSection({ artisan }: { artisan: Artisan }) {
       </div>
 
       {/* Filtres — spec HTML lignes 1279-1284 (Marchés + Avenants retirés) */}
-      <div style={{ display: 'flex', gap: '.4rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
+      <div className="puces-choix" style={{ display: 'flex', gap: '.4rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
         {([
           { key: 'all' as const, label: t('proDash.gestionnaire.contrats.tous') },
           { key: 'soustraitance' as const, label: t('proDash.gestionnaire.contrats.sousTraitanceFilter') },
@@ -463,6 +476,7 @@ export function ContratsSection({ artisan }: { artisan: Artisan }) {
             <button
               key={opt.key}
               onClick={() => setTab(opt.key)}
+              aria-pressed={active}
               className="v5-btn"
               style={{
                 borderRadius: 20,
@@ -477,7 +491,7 @@ export function ContratsSection({ artisan }: { artisan: Artisan }) {
       </div>
 
       {/* Table — spec HTML lignes 1287-1313 */}
-      <div className="v5-card" style={{ overflow: 'hidden', padding: 0 }}>
+      <div className="v5-card carte-tableau" style={{ overflow: 'hidden', padding: 0 }}>
         <table className="v5-dt" style={{ width: '100%' }}>
           <thead>
             <tr>
@@ -494,9 +508,9 @@ export function ContratsSection({ artisan }: { artisan: Artisan }) {
             {visibleContrats.length === 0 ? (
               <tr>
                 <td colSpan={7}>
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '.6rem', padding: '3rem 2rem', color: '#CCC' }}>
-                    <span style={{ fontSize: 36, opacity: 0.3 }}>📑</span>
-                    <span style={{ fontSize: 13, fontWeight: 600, color: '#BBB' }}>{t('proDash.gestionnaire.contrats.aucunContratTable')}</span>
+                  <div className="etat-vide" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '.6rem', padding: '3rem 2rem', color: '#CCC' }}>
+                    <span className="etat-vide-ic" style={{ fontSize: 36, opacity: 0.3 }}>📑</span>
+                    <span className="etat-vide-t" style={{ fontSize: 13, fontWeight: 600, color: '#BBB' }}>{t('proDash.gestionnaire.contrats.aucunContratTable')}</span>
                     <span style={{ fontSize: 11, color: '#CCC', textAlign: 'center', maxWidth: 260, lineHeight: 1.6 }}>{t('proDash.gestionnaire.contrats.contratsSousTraitanceApparaitront')}</span>
                     <button onClick={() => setShowModal(true)} className="v5-btn v5-btn-p" style={{ marginTop: '.25rem', borderRadius: 20, padding: '6px 18px' }}>{t('proDash.gestionnaire.contrats.creerPremierContrat')}</button>
                   </div>
@@ -504,7 +518,7 @@ export function ContratsSection({ artisan }: { artisan: Artisan }) {
               </tr>
             ) : (
               visibleContrats.map(c => {
-                const statusColor = c.statut === actifLabel ? '#22c55e' : c.statut === expireLabel ? '#ef4444' : '#f59e0b'
+                const pastille = pastilleStatut(c.statut)
                 return (
                   <tr key={c.id}>
                     <td style={{ fontWeight: 600 }}>{referenceContrat(c)}</td>
@@ -512,7 +526,7 @@ export function ContratsSection({ artisan }: { artisan: Artisan }) {
                     <td>{c.titre || c.client}</td>
                     <td>{c.montant ? `${c.montant} €` : '—'}</td>
                     <td>{c.dateDebut || '—'}</td>
-                    <td><span style={{ padding: '2px 10px', borderRadius: 20, fontSize: 11, fontWeight: 700, background: statusColor + '18', color: statusColor }}>{c.statut}</span></td>
+                    <td><span style={{ padding: '2px 10px', borderRadius: 20, fontSize: 11, fontWeight: 700, background: pastille.fond, color: pastille.couleur }}>{c.statut}</span></td>
                     <td>
                       <button
                         onClick={() => handleDownloadPdf(c)}
@@ -533,11 +547,11 @@ export function ContratsSection({ artisan }: { artisan: Artisan }) {
       </div>
 
       {showModal && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.5)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+        <div className="fen-rapide-voile" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.5)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
           <div role="dialog" aria-modal="true" aria-label={t('proDash.gestionnaire.contrats.nouveauContratModal')}
             style={{ background: '#fff', borderRadius: 12, width: '100%', maxWidth: 520, maxHeight: '90vh', overflowY: 'auto' }}>
             <div style={{ padding: '20px 24px', borderBottom: '1px solid #e5e7eb' }}>
-              <h2 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>📑 {t('proDash.gestionnaire.contrats.nouveauContratModal')}</h2>
+              <h2 className="fen-rapide-titre" style={{ fontSize: 18, fontWeight: 700, margin: 0 }}><span className="emoji-retro emoji-titre">📑</span> {t('proDash.gestionnaire.contrats.nouveauContratModal')}</h2>
             </div>
             <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div>
@@ -583,7 +597,7 @@ export function ContratsSection({ artisan }: { artisan: Artisan }) {
                 <textarea className="dn-champ" value={form.description} onChange={e => setForm({...form, description: e.target.value})} rows={3} placeholder={t('proDash.gestionnaire.contrats.descriptionPlaceholder')} style={{ width: '100%', padding: '9px 12px', border: '1px solid #d1d5db', borderRadius: 8, fontSize: 14, outline: 'none', boxSizing: 'border-box', resize: 'none' }} />
               </div>
             </div>
-            <div style={{ padding: '16px 24px', borderTop: '1px solid #e5e7eb', display: 'flex', gap: 12 }}>
+            <div className="fen-rapide-pied" style={{ padding: '16px 24px', borderTop: '1px solid #e5e7eb', display: 'flex', gap: 12 }}>
               <button onClick={() => setShowModal(false)} style={{ flex: 1, padding: '10px 0', border: '1px solid #d1d5db', borderRadius: 8, fontWeight: 600, fontSize: 14, cursor: 'pointer', background: '#fff', color: '#374151' }}>{t('proDash.gestionnaire.contrats.annuler')}</button>
               <button onClick={handleSave} style={{ flex: 1, padding: '10px 0', background: 'var(--tv-primary-fill, #FFC107)', color: '#1a1a1a', border: 'none', borderRadius: 8, fontWeight: 700, fontSize: 14, cursor: 'pointer' }}>{t('proDash.gestionnaire.contrats.creerLeContrat')}</button>
             </div>

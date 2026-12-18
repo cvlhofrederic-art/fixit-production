@@ -526,7 +526,7 @@ export default function MessagerieArtisan({ artisan, orgRole, onConversationRead
         {/* ── Liste des conversations ── */}
         <div className="v7-msg-list">
           {filteredConversations.length === 0 ? (
-            <div style={{ height: '100%', minHeight: 280, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '.4rem', padding: '2rem 1rem', color: '#CCC' }}>
+            <div className="v7-msg-vide" style={{ height: '100%', minHeight: 280, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '.4rem', padding: '2rem 1rem', color: '#CCC' }}>
               <span style={{ fontSize: 28, opacity: 0.5 }}>{'\uD83D\uDCAC'}</span>
               <span style={{ fontSize: 12, fontWeight: 600, color: '#CCC' }}>{search.trim() ? t('proDash.messagerie.aucunResultat') : t('proDash.messagerie.aucuneConversation')}</span>
               <span style={{ fontSize: 11, color: '#DDD', textAlign: 'center', lineHeight: 1.5 }}>
@@ -549,7 +549,7 @@ export default function MessagerieArtisan({ artisan, orgRole, onConversationRead
                   onKeyDown={surActivationClavier(() => setActiveConv(conv))}
                   className={`v7-msg-item ${isSelected ? 'active' : ''}`}
                 >
-                  <div className="v7-msg-av" style={{ background: avatarCol.bg, color: avatarCol.color }}>
+                  <div className="v7-msg-av" style={{ background: `var(--tv-avatar-bg, ${avatarCol.bg})`, color: `var(--tv-avatar-text, ${avatarCol.color})` }}>
                     {initials}
                   </div>
                   <div className="v7-msg-body">
@@ -580,7 +580,7 @@ export default function MessagerieArtisan({ artisan, orgRole, onConversationRead
             <div style={{ height: 38, flexShrink: 0, borderBottom: '1px solid transparent' }} />
             <div style={{ height: 33, flexShrink: 0, borderBottom: '1px solid transparent' }} />
             {/* empty state centré, identique à gauche */}
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '.65rem', padding: '2rem', color: '#CCC' }}>
+            <div className="v7-msg-vide" style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '.65rem', padding: '2rem', color: '#CCC' }}>
               <span style={{ fontSize: 28, opacity: 0.5 }}>{'\uD83D\uDCAC'}</span>
               <span style={{ fontSize: 13, fontWeight: 600, color: '#BBB' }}>{t('proDash.messagerie.aucunMessage')}</span>
               <span style={{ fontSize: 11, color: '#CCC', textAlign: 'center', maxWidth: 220, lineHeight: 1.6 }}>{t('proDash.messagerie.selectionnezConversation')}</span>
@@ -591,7 +591,7 @@ export default function MessagerieArtisan({ artisan, orgRole, onConversationRead
             {/* ── Header conversation ── */}
             <div className="v7-msg-header">
               <button onClick={() => setActiveConv(null)} className="v7-msg-back">{'\u2190'}</button>
-              <div className={isV5 ? 'v5-msg-av' : 'v22-msg-header-avatar'} style={{ background: getAvatarColor(activeConv.contact_name || '').bg, color: getAvatarColor(activeConv.contact_name || '').color, border: 'none' }}>
+              <div className={isV5 ? 'v5-msg-av' : 'v22-msg-header-avatar'} style={{ background: `var(--tv-avatar-bg, ${getAvatarColor(activeConv.contact_name || '').bg})`, color: `var(--tv-avatar-text, ${getAvatarColor(activeConv.contact_name || '').color})`, border: 'none' }}>
                 {(activeConv.contact_name || '?').split(' ').map(w => w.charAt(0).toUpperCase()).slice(0, 2).join('')}
               </div>
               <div>
