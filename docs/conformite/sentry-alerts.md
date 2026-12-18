@@ -397,6 +397,8 @@ delete from public.conversations where artisan_id = '<compte>' or contact_id = '
 update public.conversation_messages set sender_id = null where sender_id = '<compte>';
 delete from public.pointages_btp where owner_id = '<compte>';
 delete from public.dc4_btp where owner_id = '<compte>';
+-- documents d'obra pour l'équipe (migration 20261218) : ils retiennent leur obra ; leurs fichiers, étape 5
+delete from public.documents_obra_btp where owner_id = '<compte>';
 delete from public.chantiers_btp where owner_id = '<compte>'
   and not exists (select 1 from public.devis d where d.chantier_id = chantiers_btp.id)
   and not exists (select 1 from public.factures f where f.chantier_id = chantiers_btp.id)
