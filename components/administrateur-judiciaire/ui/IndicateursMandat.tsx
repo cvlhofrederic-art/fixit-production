@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Pill } from '@/components/administrateur-judiciaire/ui/Pill'
 import {
+  estStatutArchive,
   etatEcheanceDeLaVue,
   indicateursDeLaVue,
   LIBELLES_INDICATEURS_MANDAT,
@@ -39,14 +40,19 @@ export interface IndicateursMandatProps {
   aujourdhui?: string
 }
 
+/** Pastille sans teinte : la classe « pill » seule, fond crème, comme le fondement dans Ordonnances & missions. */
+const SANS_TEINTE = ''
+
 /**
  * Teinte de la pastille « Échéance » de la fiche, d'après la seule date de fin de mission (décision du 02/12/2026, PR 927,
  * point 4) : verte au-delà de 90 jours, orange à 90 jours ou moins (jour même compris, même règle que « Fin de mission
- * proche »), rouge une fois la date passée. Ni les indicateurs ni le statut ne la changent, « Archivé » compris (couleur
- * d'un mandat archivé non tranchée). Sans date lisible (copropriété sans mandat), la couleur du statut, comme avant.
+ * proche »), rouge une fois la date passée. Ni les indicateurs ni les autres statuts ne la changent. Mandat « Archivé » :
+ * sans couleur (fond crème), quelle que soit la date (décision du 07/12/2026, réponses du référent métier, #960 · c1 B).
+ * Sans date lisible (copropriété sans mandat), la couleur du statut, comme avant.
  */
 export function teinteEcheance(copro: VueIndicateursMandat & { pill: string }, aujourdhui: string = DATE_DU_JOUR_ISO): string {
   const etat = etatEcheanceDeLaVue(copro, aujourdhui)
+  if (estStatutArchive(copro.statut)) return SANS_TEINTE
   return etat ? TEINTES_ECHEANCE[etat] : copro.pill
 }
 

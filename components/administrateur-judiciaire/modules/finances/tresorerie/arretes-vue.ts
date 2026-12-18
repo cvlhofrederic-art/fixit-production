@@ -1,8 +1,8 @@
 import type { SaisieArrete } from '@/lib/administrateur-judiciaire/db/rapprochements'
 import { dateIsoVersFr, estDateIsoValide } from '@/lib/administrateur-judiciaire/domain/dates'
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
-import { parserMontant } from '@/lib/administrateur-judiciaire/domain/import/csv'
 import type { SoldeBanquePropose } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
+import { parserMontantSaisi } from '@/lib/administrateur-judiciaire/domain/montant-saisi'
 import { refusDateArrete, type ArreteRapprochement } from '@/lib/administrateur-judiciaire/domain/rapprochement-bancaire'
 
 /**
@@ -28,10 +28,12 @@ export function arreteCourant(arretes: readonly ArreteRapprochement[]): ArreteRa
 
 /**
  * Solde saisi en euros (« 1 234,56 », « -35,5 ») → centimes entiers signés : un solde de banque peut être négatif
- * (découvert). Vide, illisible ou plus de deux décimales : null.
+ * (découvert). Vide, illisible ou plus de deux décimales : null ; point suivi de trois chiffres sans virgule (« 1.500 ») :
+ * null, comme dans les autres champs de montant tapés à la main (domain/montant-saisi.ts, réponses du référent métier du
+ * 09/12/2026, #988 · c5 A).
  */
 export function soldeSaisiVersCentimes(texte: string): number | null {
-  const euros = parserMontant(texte)
+  const euros = parserMontantSaisi(texte)
   if (euros === null) return null
   const centimes = Math.round(euros * 100)
   return Math.abs(euros * 100 - centimes) < 1e-6 ? centimes : null

@@ -499,7 +499,7 @@ describe('J50 — relecture du 14/11/2026 (tour 1) : constats corrigés', () => 
     const p6 = lreDu(avis, { consentements: [accord], demandesVoiePostale: [demandePostale(d(2025, 6, 1))] })
     expect(p6).toMatchObject({ etat: 'refuse', cause: 'voie_postale_demandee' })
     expect(motifDe(p6)).toBe(
-      "Délai non calculé. Voie postale demandée par ce copropriétaire, demande reçue le 01/06/2025 (« à tout moment et par tout moyen », L. 1965 art. 42-1, al. 2, version de la loi du 9 avril 2024 ; elle vaut au moins retrait de l'accord exprès, D. 1967 art. 64-4, rédaction en vigueur du 04/07/2020 au 24/12/2025 ; effet retenu à sa réception, le délai de huit jours de l'art. 64-4 actuel n'existait pas) : l'envoi électronique du 15/09/2025 ne fait pas courir le délai pour lui ; le notifier par lettre recommandée avec avis de réception (D. 1967 art. 64-1).",
+      "Délai non calculé. Voie postale demandée par ce copropriétaire, demande reçue le 01/06/2025 (« à tout moment et par tout moyen », L. 1965 art. 42-1, al. 2, version de la loi du 9 avril 2024 ; elle vaut au moins retrait de l'accord exprès, D. 1967 art. 64-4, rédaction en vigueur du 04/07/2020 au 24/12/2025 ; effet retenu à sa réception, choix prudent, plus strict que le texte : le retrait de l'accord prenait déjà effet le lendemain du huitième jour suivant sa réception) : l'envoi électronique du 15/09/2025 ne fait pas courir le délai pour lui ; le notifier par lettre recommandée avec avis de réception (D. 1967 art. 64-1).",
     )
     // demande reçue avant le 11/04/2024 : retrait de l'accord exprès
     const ancienne = lreDu(avis, { consentements: [accord], demandesVoiePostale: [demandePostale(d(2023, 6, 1))] })
@@ -633,7 +633,7 @@ describe('J50 — relecture du 14/11/2026 (tour 1) : constats corrigés', () => 
 
   // décision du 17/11/2026 (J52) : reçu avant le 25/12/2025, effet dès la réception ; l'avertissement « à
   // confirmer » de la sonde P9 est remplacé par un refus (detail : decisions-17-11.test.ts)
-  it('refus ou demande reçus avant le 25/12/2025, effet selon l’ancienne règle (J52) : l’envoi électronique postérieur ne fait pas courir le délai', () => {
+  it('refus ou demande reçus avant le 25/12/2025, effet dès la réception (J52, choix prudent) : l’envoi électronique postérieur ne fait pas courir le délai', () => {
     const avis = d(2025, 12, 27)
     // sonde P9 : refus reçu le 20/12/2025, LRE du 27/12/2025 ; effet dès sa réception (avant : calculé « à confirmer »)
     const p9 = lreDu(avis, { consentements: [consent('refus', d(2025, 12, 20))] })

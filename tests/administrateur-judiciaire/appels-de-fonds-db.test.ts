@@ -162,11 +162,11 @@ describe('« Nouvel appel de fonds » : une échéance « Prévu »', () => {
     await expect(enregistrerNouvelAppel('C1', SAISIE)).rejects.toThrow('Clé générale impossible : Lot 3 sans tantièmes')
     // Lot 3 absent : 800/1000 enregistrés.
     await ajDb.lots.delete('L3')
-    await expect(enregistrerNouvelAppel('C1', SAISIE)).rejects.toThrow(/800\/1000/)
+    await expect(enregistrerNouvelAppel('C1', SAISIE)).rejects.toThrow(/800\/1\u00a0000/)
     // Bases différentes : tantièmes non comparables.
     await ajDb.lots.add(lot('L3', 'C1', '3', 2000))
     await ajDb.lots.update('L3', { tantiemes: { numerateur: 2000, denominateur: 10000 } })
-    await expect(enregistrerNouvelAppel('C1', SAISIE)).rejects.toThrow(/bases différentes \(1000, 10000\)/)
+    await expect(enregistrerNouvelAppel('C1', SAISIE)).rejects.toThrow(/bases différentes \(1\u00a0000, 10\u00a0000\)/)
     expect(await echeancesAppelDuSyndicat('C1')).toEqual([])
     expect(await ajDb.clesRepartition.count()).toBe(0)
     expect(await ajDb.activityLog.count()).toBe(0)
