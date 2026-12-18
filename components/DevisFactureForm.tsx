@@ -3921,12 +3921,12 @@ export default function DevisFactureForm({
                       <div className="encadre-doux" style={{ background: 'var(--v22-amber-light)', border: '1px solid var(--v22-border)', borderRadius: 3, padding: 12 }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
                           <span style={{ fontWeight: 600, fontSize: 12, color: 'var(--v22-text)' }}>{attachedRapport.rapportNumber}</span>
-                          <span className={
-                            attachedRapport.status === 'termine' ? 'v22-tag v22-tag-green devart-pastille' :
-                            attachedRapport.status === 'en_cours' ? 'v22-tag v22-tag-yellow devart-pastille' :
-                            attachedRapport.status === 'a_reprendre' ? 'v22-tag v22-tag-amber devart-pastille' :
-                            'v22-tag v22-tag-gray devart-pastille'
-                          }>
+                          <span className={`devart-pastille ${
+                            attachedRapport.status === 'termine' ? 'v22-tag v22-tag-green' :
+                            attachedRapport.status === 'en_cours' ? 'v22-tag v22-tag-yellow' :
+                            attachedRapport.status === 'a_reprendre' ? 'v22-tag v22-tag-amber' :
+                            'v22-tag v22-tag-gray'
+                          }`}>
                             {attachedRapport.status === 'termine' ? t('devis.reportStatus.termine') :
                              attachedRapport.status === 'en_cours' ? t('devis.reportStatus.en_cours') :
                              attachedRapport.status === 'a_reprendre' ? t('devis.reportStatus.a_reprendre') : t('devis.reportStatus.sous_garantie')}

@@ -309,6 +309,11 @@ describe('traces du design Rétro, reprises par le nouveau design seulement', ()
     expect(etiquette?.selecteurs.every(s => s.startsWith('#artisan-dashboard-v5.dn-app '))).toBe(true)
     // Carte de module (22 px) : l'étiquette annule le rembourrage ; une carte à rembourrage écrit en ligne n'en a pas.
     expect(etiquette?.selecteurs.every(s => !s.includes(':where(') || s.includes(':not([style*="padding"])'))).toBe(true)
+    // Ni carte vide, ni fenêtre (son titre reste celui de la fenêtre), ni plages d'intervention (rembourrage propre).
+    expect(etiquette?.selecteurs.filter(s => s.includes(':where(')).every(s => s.includes(':not(.etat-vide):not(.fen-carte):not(.h-card)'))).toBe(true)
+    // Lien logé dans un titre (« Voir tout → » de l'accueil) : hors de l'étiquette, en haut à droite de la carte.
+    const action = toutes.find(r => r.selecteurs.some(s => s.endsWith('> .v5-st:first-child[style*="flex"] > [style*="margin-left: auto"]')))
+    expect(action?.corps).toContain('position: absolute')
     // Mon profil : la carte perd le rembourrage de 22 px des cartes du nouveau design, son en-tête s'efface.
     expect(corps('.v5-app.dn-app .set-layout .v5-card')).toContain('padding: 0')
     expect(corps('.v5-app.dn-app .set-layout .v5-card > div:first-child')).toContain('padding: 0')
