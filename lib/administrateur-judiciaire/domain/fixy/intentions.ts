@@ -43,6 +43,7 @@ export const MOTIFS_ECRAN_NAVIGATION: [RegExp, string, string][] = [
   [/calendrier/, 'calendrier', 'Calendrier réglementaire'],
   [/fiche/, 'fiche360', 'Fiche 360'],
   [/intervention|ordre de service/, 'interventions', 'Interventions'],
+  [/encaissement/, 'encaissements', 'Encaissements'],
 ]
 
 /** Mots du libellé ignorés pour la reconnaissance des entités (en plus des mots de moins de 3 lettres). */

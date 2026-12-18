@@ -15,7 +15,7 @@ import { MODE_ACTIF, type Mode } from '@/lib/administrateur-judiciaire/mode'
 export const CONFIGS_MODULES_GENERIQUES: Record<string, ConfigModuleGenerique> = {}
 
 /**
- * Les 76 écrans, dans l'ordre de la maquette. Toutes les routes de SECTIONS_NAVIGATION y figurent, sauf la
+ * Les 77 écrans, dans l'ordre de la maquette. Toutes les routes de SECTIONS_NAVIGATION y figurent, sauf la
  * pseudo-route « logout ». « Signalements QR » est sorti de l'AJ le 10/11/2026 : espace indépendant /fr/vitfixsignal/,
  * avec un lien au pied de la barre latérale pour le seul super admin (components/common/LienVitfixSignal.tsx).
  */
@@ -23,6 +23,7 @@ export const ECRANS_PAR_ROUTE: Record<string, ComponentType> = {
   fiche360: dynamic(() => import('@/components/administrateur-judiciaire/modules/pilotage/Fiche360CoproprieteModule').then((mod) => mod.Fiche360CoproprieteModule)),
   personne360: dynamic(() => import('@/components/administrateur-judiciaire/modules/pilotage/Fiche360PersonneModule').then((mod) => mod.Fiche360PersonneModule)),
   tresorerie: dynamic(() => import('@/components/administrateur-judiciaire/modules/finances/TresorerieModule').then((mod) => mod.TresorerieModule)),
+  encaissements: dynamic(() => import('@/components/administrateur-judiciaire/modules/finances/EncaissementsModule').then((mod) => mod.EncaissementsModule)),
   reprise: dynamic(() => import('@/components/administrateur-judiciaire/modules/pilotage/RepriseJudiciaireModule').then((mod) => mod.RepriseJudiciaireModule)),
   dossierJuge: dynamic(() => import('@/components/administrateur-judiciaire/modules/mandat/DossierJugeModule').then((mod) => mod.DossierJugeModule)),
   pointage: dynamic(() => import('@/components/administrateur-judiciaire/modules/cabinet/PointageTerrainModule').then((mod) => mod.PointageTerrainModule)),
@@ -131,6 +132,10 @@ export const STATUTS_ECRANS = {
     // l'écran d'origine, simulé (simulesEnDemonstration). Rien n'y reste en démonstration en données réelles : onglets et
     // tableau de démonstration ne sont pas affichés ; ce qui n'est pas branché (mandats SEPA, diffusion) est dit à l'écran.
     'appels',
+    // Encaissements des copropriétaires sur les tables D2, en brouillon (décision du 17/12/2026) : saisie, rejet de la
+    // banque, annulation pour erreur de saisie, avec un aperçu avant chaque écriture. En démonstration, un écran expliqué
+    // où rien ne s'écrit (simulesEnDemonstration).
+    'encaissements',
   ],
   partiel: [
     'cockpit',
@@ -153,7 +158,7 @@ export const STATUTS_ECRANS = {
    * les écrans marqués « Données réelles » enregistrent »). Les autres écrans « reel » écrivent aussi dans la base
    * locale de démonstration.
    */
-  simulesEnDemonstration: ['sinistres', 'appels'],
+  simulesEnDemonstration: ['sinistres', 'appels', 'encaissements'],
 } as const
 
 export type StatutEcran = 'reel' | 'partiel' | 'demo'

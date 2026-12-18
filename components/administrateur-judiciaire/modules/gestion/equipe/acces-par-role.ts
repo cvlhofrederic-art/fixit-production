@@ -41,7 +41,7 @@ export interface GroupeModules {
 
 /**
  * Catalogue des modules attribuables, groupés par section dans l'ordre de la navigation, sans sous-titres ni
- * déconnexion ; les groupes vides sont retirés. 74 modules au total (affiché « Tous (74) », « sur 74 »).
+ * déconnexion ; les groupes vides sont retirés. 75 modules au total (affiché « Tous (75) », « sur 75 »).
  */
 export const listerGroupesModulesAttribuables = (): GroupeModules[] =>
   SECTIONS_NAVIGATION.filter((section) => SECTIONS_MODULES_ATTRIBUABLES.includes(section.title))
