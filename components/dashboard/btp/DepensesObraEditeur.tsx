@@ -251,7 +251,8 @@ export function DepensesObraEditeur({ depenses, onAjouter, onRetirer, isPt, pays
         </div>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1.7fr 1fr 1.3fr 1.2fr auto', gap: 6, alignItems: 'end' }}>
+      {/* minmax(0, …) : sans plancher, la liste de TVA imposait la largeur de sa plus longue option et la ligne débordait */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.3fr) minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1.2fr) auto', gap: 6, alignItems: 'end' }}>
         <select className={isV5 ? 'v5-filter-sel' : 'v22-filter-sel'} value={categorie} onChange={e => choisirCategorie(e.target.value as CategorieObra)}
           aria-label={isPt ? 'Tipo de despesa' : 'Type de dépense'}>
           {CATEGORIES_DEPENSE_OBRA.map(c => <option key={c} value={c}>{libelleCategorie(c, isPt)}</option>)}
