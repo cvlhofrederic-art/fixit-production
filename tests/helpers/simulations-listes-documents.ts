@@ -24,17 +24,29 @@ export const themeVarsNeutres = () => ({
 /** Mises à jour envoyées à la base par les listes (« Marquer payée », suppression d'un brouillon), dans l'ordre. */
 export const misesAJourBase: Array<{ table: string; valeurs: unknown; colonne: string; valeur: unknown }> = []
 
-/** Client Supabase du navigateur : aucune session ; from(table).update(valeurs).eq(colonne, valeur) est noté et réussit. */
+type ChaineMiseAJour = {
+  eq: (colonne: string, valeur: unknown) => ChaineMiseAJour
+  then: (suite: (resultat: { error: null }) => unknown) => Promise<unknown>
+}
+
+/**
+ * Client Supabase du navigateur : aucune session ; from(table).update(valeurs).eq(colonne, valeur)… : chaque filtre est
+ * noté (une entrée par .eq) et la chaîne réussit.
+ */
 export const supabaseListes = () => ({
   supabase: {
     auth: { getSession: vi.fn().mockResolvedValue({ data: { session: null } }) },
     from: (table: string) => ({
-      update: (valeurs: unknown) => ({
-        eq: (colonne: string, valeur: unknown) => {
-          misesAJourBase.push({ table, valeurs, colonne, valeur })
-          return Promise.resolve({ error: null })
-        },
-      }),
+      update: (valeurs: unknown) => {
+        const chaine: ChaineMiseAJour = {
+          eq: (colonne, valeur) => {
+            misesAJourBase.push({ table, valeurs, colonne, valeur })
+            return chaine
+          },
+          then: (suite) => Promise.resolve({ error: null as null }).then(suite),
+        }
+        return chaine
+      },
     }),
   },
 })

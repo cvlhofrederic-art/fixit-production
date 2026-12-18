@@ -10,8 +10,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 
 const { from, update, updateEq } = vi.hoisted(() => {
-  const updateEq = vi.fn().mockResolvedValue({ error: null })
-  const update = vi.fn(() => ({ eq: updateEq }))
+  // Chaîne .update(...).eq(...).eq(...) : chaque filtre passe par updateEq ; la chaîne se résout sans erreur.
+  type Chaine = { eq: (colonne: string, valeur: unknown) => Chaine; then: (suite: (r: { error: null }) => unknown) => Promise<unknown> }
+  const updateEq = vi.fn((): Chaine => chaine)
+  const chaine: Chaine = { eq: updateEq, then: (suite) => Promise.resolve({ error: null as null }).then(suite) }
+  const update = vi.fn(() => chaine)
   const from = vi.fn(() => ({ update }))
   return { from, update, updateEq }
 })
@@ -41,6 +44,8 @@ describe('useDocumentCancel — option estBrouillon (18/12/2026)', () => {
     expect(result.current.cancellingDoc).toBeNull()
     expect(setSavedDocuments).toHaveBeenCalledTimes(1)
     expect(updateEq).toHaveBeenCalledWith('id', STABLE_ID)
+    // Seulement s'il est encore brouillon en base : un autre onglet a pu l'émettre depuis (relecture du 18/12/2026).
+    expect(updateEq).toHaveBeenCalledWith('status', 'draft')
   })
 
   it('sans l\'option : un devis « envoyé » reste un document émis (fenêtre d\'annulation)', () => {
@@ -64,6 +69,8 @@ describe('useDocumentCancel — soft-delete DB des brouillons persistés', () =>
     expect(from).toHaveBeenCalledWith('devis')
     expect(update).toHaveBeenCalledWith(expect.objectContaining({ deleted_at: expect.any(String) }))
     expect(updateEq).toHaveBeenCalledWith('id', STABLE_ID)
+    // Seulement s'il est encore brouillon en base : un autre onglet a pu l'émettre depuis (relecture du 18/12/2026).
+    expect(updateEq).toHaveBeenCalledWith('status', 'draft')
   })
 
   it('brouillon FACTURE avec id stable → table factures', () => {

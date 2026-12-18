@@ -135,10 +135,14 @@ export function useDocumentCancel<T extends CancellableDoc>(
           })
         } else {
           const table = docType === 'facture' ? 'factures' : 'devis'
+          // Seulement si la ligne est encore un brouillon en base, comme le serveur l'exige pour un salarié
+          // (supprimerBrouillon) : une liste restée ouverte dans un autre onglet peut montrer en brouillon un document
+          // émis depuis (numéro légal, signé), qui ne doit pas quitter la série.
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           ;(supabase.from(table) as any)
             .update({ deleted_at: new Date().toISOString() })
             .eq('id', dbId)
+            .eq('status', 'draft')
             .then(({ error }: { error: unknown }) => {
               if (error) console.warn('[doc-delete] soft-delete DB échoué', error)
             })

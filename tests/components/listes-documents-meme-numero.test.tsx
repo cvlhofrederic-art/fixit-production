@@ -252,6 +252,29 @@ describe('fenêtre d\'annulation : l\'identifiant du document part avec son num�
   })
 })
 
+// Devis passé « envoyé » par le bouton Email sans numéro définitif (décision de Frédéric du 18/12/2026) : la corbeille
+// des brouillons le supprime de bout en bout, la liste et le module d'annulation ensemble (relecture adverse : un test
+// qui simulait la fenêtre de confirmation ne voyait pas l'option estBrouillon du module).
+describe('liste Devis — devis « envoyé » sans numéro définitif', () => {
+  const ENVOYE_SANS_NUMERO = { ...DEV_A, id: '6f1c2a34-0000-4000-8000-0000000000c1', docNumber: '', status: 'envoye', clientName: 'Client C' }
+
+  it.each(['pro_societe', 'artisan'] as const)('%s : supprimé après confirmation (liste, navigateur), et en base seulement s’il y est encore brouillon', (r) => {
+    role.valeur = r
+    localStorage.setItem(CLE_DOCS, JSON.stringify([ENVOYE_SANS_NUMERO]))
+    const setSavedDocuments = vi.fn()
+    listeDevis([ENVOYE_SANS_NUMERO], setSavedDocuments)
+    fireEvent.click(within(ligneDe('Client C')).getByRole('button', { name: 'proDash.devis.supprimer' }))
+    fireEvent.click(screen.getByText('Confirmer la suppression'))
+
+    expect(statutsApres(setSavedDocuments, [ENVOYE_SANS_NUMERO])).toEqual([])
+    expect(JSON.parse(localStorage.getItem(CLE_DOCS) || '[]')).toEqual([])
+    expect(misesAJourBase).toEqual([
+      { table: 'devis', valeurs: { deleted_at: expect.any(String) }, colonne: 'id', valeur: ENVOYE_SANS_NUMERO.id },
+      { table: 'devis', valeurs: { deleted_at: expect.any(String) }, colonne: 'status', valeur: 'draft' },
+    ])
+  })
+})
+
 describe('liste Devis BTP — actions sur un devis dont le numéro est porté par un autre', () => {
   it('« Annuler » : refusé avec un message, aucune annulation envoyée au serveur', () => {
     const setSavedDocuments = vi.fn()
