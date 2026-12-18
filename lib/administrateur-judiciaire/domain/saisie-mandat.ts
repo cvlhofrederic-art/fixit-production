@@ -19,8 +19,9 @@ import {
  * Garde-fous (🔵 choix de VitFix, à montrer au référent métier) : une date illisible est refusée ; une date postérieure au
  * jour de l'application aussi (une demande se date du jour de son dépôt, au plus tard aujourd'hui), comme une année
  * improbable (faute de frappe). Une date vide retire la demande.
- * Conséquence directe : une demande datée (date lisible, quel que soit le statut du mandat) masque le bouton « Demander la
- * prorogation » de l'écran Ordonnances & missions, pour tous les mandats (dateDemandeProrogationFr).
+ * Conséquence directe : une demande datée (date lisible, quel que soit le statut du mandat) masquait le bouton « Demander
+ * la prorogation » de l'écran Ordonnances & missions, pour tous les mandats (dateDemandeProrogationFr). Réponses du
+ * référent métier du 14/12/2026 (#986 · d1 A) : le bouton est retiré de l'écran, avec ou sans demande datée.
  * Décision du 08/12/2026, vérification de droit (option C+) : la date saisie est celle du DÉPÔT AU GREFFE de la requête en
  * prorogation (c'est elle qui compte, pas la date de rédaction : Cass. 3e civ., 21 janv. 2021, n° 19-20.801) ; même donnée,
  * libellé « Requête en prorogation déposée au greffe le ». Elle est vidée quand la date de fin de mission enregistrée
