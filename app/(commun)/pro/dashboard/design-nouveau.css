@@ -2381,9 +2381,12 @@ body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast]
 #artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.etat-vide):not(.fen-carte):not(.h-card):not(.accueil-synthese > *):not(.set-layout .v5-card)) > div:first-child[style*="display: flex"]:not([style*="padding"]):not([class*="v5-"]):has(> .v5-st:first-child) > :not(:first-child) { margin-top: 10px; }
 /* Bandeau d'en-tête écrit en ligne, rembourrage et filet (.carte-entete : réservations et chronogramme des agendas,
    détail d'un DPGF ou d'une situation, collaborateurs actifs) : il s'efface, comme celui de Mon profil, et son titre
-   devient l'étiquette ; les actions restent à droite, un peu plus bas, et ce qui passe à la ligne reste aligné sur le
-   contenu. Un cadre de tableau (.carte-tableau, sans rembourrage) garde 22 px de côté pour sa rangée. */
-#artisan-dashboard-v5.dn-app .v5-card > .carte-entete:first-child { margin: -22px 0 14px 0 !important; padding: 0 !important; border-bottom: 0 !important; background: none !important; align-items: flex-start !important; }
+   devient l'étiquette ; les actions restent à droite, un peu plus bas, passent à la ligne sur un écran étroit (détail d'un
+   DPGF ou d'une situation) et restent alors alignées sur le contenu. Un cadre de tableau (.carte-tableau, sans
+   rembourrage) garde 22 px de côté pour sa rangée. Le contenu qui suit le bandeau (listes des réservations, du
+   chronogramme, des RDV en attente) perd son retrait de 20 px : à 22 px du bord, comme dans les autres cartes. */
+#artisan-dashboard-v5.dn-app .v5-card > .carte-entete:first-child { margin: -22px 0 14px 0 !important; padding: 0 !important; border-bottom: 0 !important; background: none !important; align-items: flex-start !important; flex-wrap: wrap; }
+#artisan-dashboard-v5.dn-app .v5-card:not(.carte-tableau) > .carte-entete:first-child + [style*="padding"] { padding-left: 0 !important; padding-right: 0 !important; }
 #artisan-dashboard-v5.dn-app .v5-card.carte-tableau > .carte-entete:first-child { margin: 0 !important; padding: 0 22px !important; }
 #artisan-dashboard-v5.dn-app .v5-card > .carte-entete:first-child > .v5-st:first-child { margin: 0 0 0 -22px !important; }
 #artisan-dashboard-v5.dn-app .v5-card > .carte-entete:first-child > :not(:first-child) { margin-top: 10px; }
