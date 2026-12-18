@@ -21,6 +21,10 @@ interface ExportLine { id: number; description: string; qty: number; unit: strin
 // Les prix d'un matériau (bestPrice, avgPrice) sont ceux d'une unité. Sa quantité, au panneau comme sur les lignes
 // exportées : celle de l'IA, 1 si elle n'en donne pas de positive (règle de lignePreremplie, lib/devis-prerempli.ts).
 const quantiteDe = (m: MatItem) => (m.qty > 0 ? m.qty : 1)
+// Matériaux de l'IA tels que l'écran les montre et les compte (cartes, comparatif par enseigne) : quantité de quantiteDe,
+// dès la réponse de l'API ou la recherche relue de l'historique (gardé tel quel dans le localStorage). La quantité
+// brute s'affichait 0 et comptait 0, ou manquait devant l'unité et donnait « NaN € » quand l'IA l'omettait.
+const avecQuantites = (materials: MatItem[]) => materials.map(m => ({ ...m, qty: quantiteDe(m) }))
 
 const JOB_PRESETS_FR = [
   { label: '🚿 Chauffe-eau', q: 'Remplacement chauffe-eau thermodynamique 200L' },
@@ -318,7 +322,7 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
       setIsFallback(data.fallback || false)
 
       if (data.materials?.length > 0) {
-        setCurrentResults(data.materials)
+        setCurrentResults(avecQuantites(data.materials))
         setCurrentEstimate(data.totalEstimate || null)
         // Save to history
         const search: MatSearch = {
@@ -1354,7 +1358,7 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
                     <div style={{ display: 'flex', gap: '6px' }}>
                       <button
                         onClick={() => {
-                          setCurrentResults(s.materials)
+                          setCurrentResults(avecQuantites(s.materials))
                           setCurrentEstimate(s.totalEstimate)
                           setMessages([
                             { role: 'user', content: s.query },

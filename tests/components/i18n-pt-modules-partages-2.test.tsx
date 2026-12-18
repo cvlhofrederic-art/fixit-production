@@ -609,6 +609,64 @@ describe('Materiais : totaux du panneau = lignes exportées, quantités comprise
       expect.objectContaining({ qty: 1, priceHT: 46, totalHT: 46 }),
     ])
   })
+
+  // La même réponse vue par l'écran : les cartes et le comparatif par enseigne lisaient la quantité brute de l'IA, d'où
+  // « 0 un » et un total à 0 pour une quantité nulle, rien devant l'unité et « NaN € » pour une quantité absente. Ils
+  // montrent et comptent celle du panneau et du devis, réponse de l'API comme recherche relue de l'historique.
+  const QUANTIDADES_EM_FALTA = [
+    { ...MATERIAIS_QUANTIDADES[0], qty: 0 },
+    // Chiffrée cette fois dans les deux lojas, avec un meilleur prix : la colonne « Meilleur » ne lit pas le prix moyen.
+    {
+      ...MATERIAIS_QUANTIDADES[1], qty: undefined, bestPrice: { store: 'Leroy Merlin PT', price: 40 },
+      prices: [{ store: 'Leroy Merlin PT', price: 40, url: null }, { store: 'AKI', price: 45, url: null }],
+    },
+  ]
+  const cellules = (ligne: Element | null | undefined) =>
+    Array.from(ligne?.querySelectorAll('td') ?? [], cellule => (cellule.textContent ?? '').replace(/\s+/g, ' ').trim())
+  const ligneDuComparatif = (materiau: string) =>
+    screen.getAllByText(materiau).find(element => element.tagName === 'TD')?.closest('tr')
+  const historique = () => localStorage.getItem(`fixit_materiaux_${ARTISAN.id}`)
+  const quantitesEnregistrees = () => (JSON.parse(historique() ?? '[]') as Array<{ materials: Array<{ qty?: number }> }>)
+    .map(recherche => recherche.materials.map(materiau => materiau.qty))
+
+  for (const locale of ['fr', 'pt'] as const) {
+    for (const orgRole of ROLES) {
+      it(`/${locale}, ${orgRole} : quantité nulle ou absente affichée 1, comparatif sans NaN et d'accord avec le panneau`, async () => {
+        const pt = locale === 'pt'
+        const raccourci = !pt ? '🏗️ Béton structure' : orgRole === 'pro_societe' ? '🏗️ Betão estrutural' : '🚿 Termoacumulador'
+        recevoir(QUANTIDADES_EM_FALTA)
+        await afficher(<MateriauxSection artisan={ARTISAN} onExportDevis={vi.fn()} orgRole={orgRole} />, locale)
+        await cliquer(bouton(raccourci))
+
+        const verifierEcran = (moment: string) => {
+          expect(texteDePage(), moment).not.toContain('NaN')
+          // Quantité 1 sur chaque carte et au comparatif (colonnes : matériau, quantité, AKI, Leroy Merlin PT, meilleur).
+          expect(screen.getAllByText('1 un · Aquecimento'), moment).toHaveLength(2)
+          expect(cellules(ligneDuComparatif('Radiador de alumínio 10 elementos')), moment)
+            .toEqual(['Radiador de alumínio 10 elementos', '1 un', '120 € +20%', '100 €', '100 €'])
+          expect(cellules(ligneDuComparatif('Válvula termostática')), moment)
+            .toEqual(['Válvula termostática', '1 un', '45 € +13%', '40 €', '40 €'])
+          // Totaux : 120 + 45 = 165 € chez AKI, 100 + 40 = 140 € chez Leroy Merlin PT et au meilleur prix, soit le coût
+          // d'achat annoncé au panneau.
+          expect(cellules(screen.getByText('TOTAL').closest('tr')), moment).toEqual(['TOTAL', '165 € +18%', '140 €', '140 €'])
+          const coutAchat = pt ? 'Custo de compra dos materiais (preço de loja c/ IVA)' : 'Coût achat matériaux (prix magasin TTC)'
+          expect(ligneDuPanneau(coutAchat), moment).toHaveTextContent('140 €')
+        }
+        verifierEcran('réponse de l’API')
+
+        // L'historique garde la réponse de l'IA telle quelle : la recherche relue passe par la même règle sans le réécrire,
+        // ni au rechargement, ni quand la recherche suivante enregistre de nouveau tout l'historique.
+        expect(quantitesEnregistrees()).toEqual([[0, undefined]])
+        const avantRechargement = historique()
+        await cliquer(bouton(pt ? '📋 Histórico (1)' : '📋 Historique (1)'))
+        await cliquer(bouton(pt ? '📂 Carregar' : '📂 Recharger'))
+        verifierEcran('recherche relue de l’historique')
+        expect(historique()).toBe(avantRechargement)
+        await cliquer(bouton(raccourci))
+        expect(quantitesEnregistrees()).toEqual([[0, undefined], [0, undefined]])
+      })
+    }
+  }
 })
 
 // ─── Estimativa de materiais (EstimationMateriauxSection) ────────────────────────────────────────────────────────────
