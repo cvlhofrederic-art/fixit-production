@@ -2,9 +2,9 @@
 // tests/api/administrateur-judiciaire-outils-pseudonymes.test.ts
 //
 // Route des outils IA de la succursale Administrateur judiciaire, chemin réel (lib/claude non simulé, seul `fetch` est
-// remplacé) : les personnes citées avec leur civilité dans le devis collé, le contexte du PV, les résolutions et le nom
-// du fichier de facture sont remplacées par des pseudonymes avant le modèle (décision du 20/11/2026) ; la réponse
-// affichée porte les vrais noms ; ni la trace Langfuse ni le journal ne voient un nom.
+// remplacé). Décision du 18/12/2026 : les pseudonymes sont posés dans le navigateur ; le serveur ne pseudonymise plus
+// et ne rétablit aucun nom. Il exige le marqueur de protocole (sinon 400, sans appel au modèle ni trace) ; son masquage
+// (e-mails, téléphones, IBAN) reste. Ni la trace Langfuse ni le journal ne reçoivent de texte.
 // Tous les noms sont inventés pour ce test. Clés factices seulement.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -36,10 +36,6 @@ vi.mock('@/lib/langfuse', () => ({
 
 const { logger } = await import('@/lib/logger')
 const { POST } = await import('@/app/api/administrateur-judiciaire/outils/route')
-
-const FRAGMENTS_INTERDITS = ['kervaliec', 'pelagnier', 'ystarion', 'velasque']
-const replier = (texte: string) => texte.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
-const nomsQuiFuient = (valeur: unknown) => FRAGMENTS_INTERDITS.filter((fragment) => replier(JSON.stringify(valeur)).includes(fragment))
 
 const requete = (corps: unknown) =>
   new NextRequest('http://localhost/api/administrateur-judiciaire/outils', {
@@ -79,52 +75,73 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('/api/administrateur-judiciaire/outils — pseudonymes des personnes', () => {
-  it('analyse de devis : personne citée avec sa civilité → « Personne N », nom de l’entreprise conservé, réponse rétablie', async () => {
-    h.reponse = '## Synthèse\nDevis de Toitures Nord SARL pour Personne 2 ; signé par Personne 1.'
-    const texte = [
-      'DEVIS n° D-2026-118 — Toitures Nord SARL, SIRET 123 456 789 00012, gérant : M. Ystarion Velasque',
-      'Client : Mme Pelagnier, occupante du lot 3',
-      'Réfection de la couverture : 120 m² × 95,00 € HT = 11 400,00 € HT',
-    ].join('\n')
-    const res = await POST(requete({ tache: 'analyse-devis', texte }))
-    expect(res.status).toBe(200)
-    expect((await res.json()).text).toBe('## Synthèse\nDevis de Toitures Nord SARL pour Mme Pelagnier ; signé par M. Ystarion Velasque.')
+const PNG = `data:image/png;base64,${Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('facture')]).toString('base64')}`
 
-    const { systeme, texte: tout } = envoye(appels)
-    expect(nomsQuiFuient(tout)).toEqual([])
-    expect(tout).toContain('Toitures Nord SARL')
-    expect(tout).toContain('gérant : Personne 1')
-    expect(tout).toContain('Client : Personne 2, occupante du lot 3')
-    expect(systeme).toMatch(/pseudonymes/)
+/** Corps tels que le navigateur les envoie : pseudonymes posés, marqueur présent. */
+const DEVIS = {
+  pseudonymes: 1,
+  tache: 'analyse-devis',
+  texte: [
+    'DEVIS n° D-2026-118 — Prestataire 1, SIRET 123 456 789 00012, gérant : M. Personne 1',
+    'Client : Copropriétaire 1 ou Copropriétaire 2, occupante du lot 3, joignable au 06 12 34 56 78',
+    'Réfection de la couverture : 120 m² × 95,00 € HT = 11 400,00 € HT',
+  ].join('\n'),
+}
+const PV = {
+  pseudonymes: 1,
+  tache: 'redaction-pv',
+  copropriete: 'Le Clos des Vignes',
+  resolutions: ['Approbation des comptes 2025', 'Élection de Personne 2 comme président de séance'],
+  contexte: { copropriete: { nom: 'Le Clos des Vignes', mandat: { motif: 'Requête de Copropriétaire 1, copropriétaire', tribunal: 'TJ Lyon' } } },
+}
+const FACTURE = { pseudonymes: 1, tache: 'saisie-facture', fichier: PNG, nomFichier: 'Facture fuite Copropriétaire 1.png', coproprietes: [{ nom: 'Le Clos des Vignes' }] }
+
+describe('/api/administrateur-judiciaire/outils — le serveur contrôle, il ne pseudonymise plus', () => {
+  it('sans le marqueur de protocole (page ancienne restée ouverte) : 400, aucun appel au modèle, aucune trace', async () => {
+    for (const corps of [DEVIS, PV, FACTURE]) {
+      const { pseudonymes: _marqueur, ...sansMarqueur } = corps
+      for (const essai of [sansMarqueur, { ...sansMarqueur, pseudonymes: 0 }, { ...sansMarqueur, pseudonymes: '1' }]) {
+        const res = await POST(requete(essai))
+        expect(res.status).toBe(400)
+        expect(await res.json()).toEqual({ error: 'pseudonymes_absents' })
+      }
+    }
+    expect(appels).toEqual([])
+    expect(h.traces).toEqual([])
   })
 
-  it('projet de PV : personnes citées dans le mandat et les résolutions remplacées, PV rendu avec les vrais noms', async () => {
-    h.reponse = '## Bureau de séance\nPrésident : Personne 2 [À COMPLÉTER : confirmer]. Mandat sur requête de Personne 1.'
-    const res = await POST(
-      requete({
-        tache: 'redaction-pv',
-        copropriete: 'Le Clos des Vignes',
-        resolutions: ['Approbation des comptes 2025', 'Élection de M. Ystarion Velasque comme président de séance'],
-        contexte: {
-          copropriete: { nom: 'Le Clos des Vignes', mandat: { motif: 'Requête de Mme Pelagnier, copropriétaire', tribunal: 'TJ Lyon' } },
-        },
-      }),
+  it('analyse de devis : pseudonymes transmis tels quels, réponse rendue avec ses pseudonymes, téléphone masqué puis rétabli', async () => {
+    appels = installerFetchIA((_url, corps) =>
+      reponseClaude(`## Synthèse\nDevis de Prestataire 1 pour Copropriétaire 1 ; signé par M. Personne 1 (${/<phone:[0-9a-f]{8}>/.exec(JSON.stringify(corps))?.[0] ?? 'jeton absent'}).`),
     )
+    const res = await POST(requete(DEVIS))
     expect(res.status).toBe(200)
-    expect((await res.json()).text).toBe(
-      '## Bureau de séance\nPrésident : M. Ystarion Velasque [À COMPLÉTER : confirmer]. Mandat sur requête de Mme Pelagnier.',
-    )
+    // Le serveur ne rétablit aucun nom (il n'en connaît aucun) : le navigateur s'en charge.
+    expect((await res.json()).text).toBe('## Synthèse\nDevis de Prestataire 1 pour Copropriétaire 1 ; signé par M. Personne 1 (06 12 34 56 78).')
 
     const { systeme, texte: tout } = envoye(appels)
-    expect(nomsQuiFuient(tout)).toEqual([])
-    expect(systeme).toContain('Requête de Personne 1, copropriétaire')
+    expect(tout).not.toContain('06 12 34 56 78')
+    // « M. Personne 1 » passe tel quel : la règle « civilité + nom » ne tourne plus sur le serveur.
+    expect(tout).toContain('DEVIS n° D-2026-118 — Prestataire 1, SIRET 123 456 789 00012, gérant : M. Personne 1')
+    expect(tout).toContain('Client : Copropriétaire 1 ou Copropriétaire 2, occupante du lot 3')
+    expect(systeme).toMatch(/« Copropriétaire 1 », « Prestataire 2 », « Personne 3 »/)
+    expect(tout).not.toContain('"pseudonymes"')
+  })
+
+  it('projet de PV : contexte et résolutions transmis tels quels, PV rendu avec ses pseudonymes', async () => {
+    h.reponse = '## Bureau de séance\nPrésident : Personne 2 [À COMPLÉTER : confirmer]. Mandat sur requête de Copropriétaire 1.'
+    const res = await POST(requete(PV))
+    expect(res.status).toBe(200)
+    expect((await res.json()).text).toBe(h.reponse)
+
+    const { systeme, texte: tout } = envoye(appels)
+    expect(systeme).toContain('Requête de Copropriétaire 1, copropriétaire')
     expect(tout).toContain('Élection de Personne 2 comme président de séance')
     expect(tout).toContain('Le Clos des Vignes')
     expect(systeme).toMatch(/pseudonymes/)
   })
 
-  it('lecture de facture : nom du fichier pseudonymisé, champs lus rétablis', async () => {
+  it('lecture de facture : nom du fichier transmis tel quel, champs lus rendus avec leurs pseudonymes', async () => {
     h.reponse = JSON.stringify({
       fournisseur: 'Plomberie Centrale',
       siret: '12345678900012',
@@ -135,25 +152,35 @@ describe('/api/administrateur-judiciaire/outils — pseudonymes des personnes', 
       montant_ttc: 1100,
       copropriete_probable: 'Le Clos des Vignes',
       compte_charge_suggere: '615 — Entretien et petites réparations',
-      libelle: 'Fuite chez Personne 1',
+      libelle: 'Fuite chez Copropriétaire 1',
     })
-    const png = `data:image/png;base64,${Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('facture')]).toString('base64')}`
-    const res = await POST(
-      requete({ tache: 'saisie-facture', fichier: png, nomFichier: 'Facture fuite Mme Pelagnier.png', coproprietes: [{ nom: 'Le Clos des Vignes' }] }),
-    )
+    const res = await POST(requete(FACTURE))
     expect(res.status).toBe(200)
-    expect((await res.json()).facture.libelle).toBe('Fuite chez Mme Pelagnier')
-    const { texte: tout } = envoye(appels)
-    expect(nomsQuiFuient(tout)).toEqual([])
-    expect(tout).toContain('Facture fuite Personne 1.png')
+    expect((await res.json()).facture.libelle).toBe('Fuite chez Copropriétaire 1')
+    expect(envoye(appels).texte).toContain('Facture fuite Copropriétaire 1.png')
   })
 
-  it('ni la trace Langfuse ni le journal ne reçoivent un nom', async () => {
+  it('jeton d’e-mail posé par le navigateur : inconnu du serveur, transmis et rendu tel quel', async () => {
+    h.reponse = 'Écrire à <email:0a1b2c3d>.'
+    const res = await POST(requete({ ...DEVIS, texte: 'Devis — contact : <email:0a1b2c3d>' }))
+    expect((await res.json()).text).toBe('Écrire à <email:0a1b2c3d>.')
+    expect(envoye(appels).texte).toContain('contact : <email:0a1b2c3d>')
+  })
+
+  it('un pseudonyme allonge le texte : marge au-delà des longueurs coupées par les écrans', async () => {
     h.reponse = 'Réponse.'
-    await POST(requete({ tache: 'analyse-devis', texte: 'Devis pour Mme Pelagnier : 100 € HT' }))
-    await POST(requete({ tache: 'redaction-pv', copropriete: 'Le Clos des Vignes', resolutions: ['Quitus à M. Ystarion Velasque'] }))
+    expect((await POST(requete({ ...DEVIS, texte: 'x'.repeat(31_500) }))).status).toBe(200)
+    expect((await POST(requete({ ...DEVIS, texte: 'x'.repeat(32_001) }))).status).toBe(400)
+    expect((await POST(requete({ ...PV, resolutions: ['x'.repeat(380)] }))).status).toBe(200)
+    expect((await POST(requete({ ...PV, resolutions: ['x'.repeat(401)] }))).status).toBe(400)
+  })
+
+  it('ni la trace Langfuse ni le journal ne reçoivent de texte', async () => {
+    h.reponse = 'Réponse.'
+    await POST(requete(DEVIS))
+    await POST(requete(PV))
     expect(h.traces).toHaveLength(2)
-    expect(nomsQuiFuient(h.traces)).toEqual([])
-    expect(nomsQuiFuient(journal())).toEqual([])
+    expect(h.traces.every((trace) => trace.metadonneesSeules === true && trace.prompt === undefined)).toBe(true)
+    expect(JSON.stringify([h.traces, journal()])).not.toMatch(/Copropriétaire \d|Personne \d|Prestataire \d|Clos des Vignes|06 12/)
   })
 })

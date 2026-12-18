@@ -5,13 +5,13 @@
 // - « redaction-pv » : projet de procès-verbal d'assemblée générale (Outils IA › Rédaction de PV) ;
 // - « saisie-facture » : lecture d'une facture fournisseur, image ou PDF de 4 Mo au plus (Outils IA › Saisie de factures).
 // Même garde que la route des agents (app/api/administrateur-judiciaire/agent) : session Supabase avec rôle syndic,
-// limite de débit, données personnelles masquées avant le modèle et rétablies dans la réponse ; personnes citées avec
-// leur civilité (« Mme X ») remplacées par des pseudonymes (« Personne 1 », lib/administrateur-judiciaire/ia/pseudonymes.ts,
-// décision du 20/11/2026), vrais noms rétablis dans la réponse. Ces outils ne reçoivent pas les listes de la base : un
-// nom sans civilité (raison sociale de l'entreprise d'un devis, par exemple) reste tel quel. Le fichier de la facture
-// n'est ni masqué ni pseudonymisé (le base64 serait altéré, et le fournisseur est justement ce qu'il faut y lire) ; il
-// ne part ni dans les journaux ni dans Langfuse, qui ne reçoit, pour chaque outil, que des métadonnées (tâche,
-// longueurs, nombres, jetons, statut, latence).
+// limite de débit, données personnelles (e-mails, téléphones, IBAN, adresses) masquées avant le modèle et rétablies
+// dans la réponse. Décision du 18/12/2026 : les noms des personnes et des prestataires sont remplacés par des
+// pseudonymes DANS LE NAVIGATEUR, avant l'envoi (lib/administrateur-judiciaire/ia/envoi-ia.ts) ; le serveur ne les
+// pose plus, ne connaît aucun nom et n'en rétablit aucun. Il exige le marqueur de protocole (ia/format-pseudonymes.ts).
+// Le fichier de la facture n'est ni masqué ni pseudonymisé (le base64 serait altéré, et le fournisseur est justement ce
+// qu'il faut y lire) : le serveur et le modèle voient la pièce entière. Elle ne part ni dans les journaux ni dans
+// Langfuse, qui ne reçoit, pour chaque outil, que des métadonnées (tâche, longueurs, nombres, jetons, statut, latence).
 import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import { createServerSupabaseClient } from '@/lib/supabase-server-component'
@@ -23,7 +23,7 @@ import { callClaudeWithRetry, ErreurClaude, hasAnthropicKey, type ClaudeCallConf
 import type { GroqCallOptions } from '@/lib/groq'
 import { traceAgent } from '@/lib/langfuse'
 import { sanitizeContextForLLM, resolveSanitizedToken } from '@/lib/ai/sanitize-context'
-import { pseudonymiserNoms } from '@/lib/administrateur-judiciaire/ia/pseudonymes'
+import { porteLeMarqueur } from '@/lib/administrateur-judiciaire/ia/format-pseudonymes'
 import {
   TAILLE_MAX_TEXTE_DEVIS,
   normaliserFactureExtraite,
@@ -52,25 +52,40 @@ const MAX_TOKENS: Record<TacheOutilAJ, number> = { 'analyse-devis': 2500, 'redac
 /** Ajoutée à une réponse coupée par max_tokens (italique en astérisques : seule forme rendue par MarkdownIA). */
 const MENTION_TRONQUEE = '\n\n*(Réponse interrompue : longueur maximale atteinte. Relancez la demande.)*'
 
+/**
+ * Les écrans coupent le devis, les résolutions et le nom du fichier AVANT de poser les pseudonymes, et un pseudonyme
+ * peut être plus long que le nom qu'il remplace (« Roc » → « Copropriétaire 12 ») : la marge évite de refuser une
+ * demande pour cette seule raison.
+ */
+const MARGE_TEXTE_DEVIS = 2000
+const LONGUEUR_MAX_RESOLUTION = 400
+const LONGUEUR_MAX_NOM_FICHIER = 300
+
+/** Posé par le navigateur après les pseudonymes (ia/envoi-ia.ts). */
+const Marqueur = z.literal(1)
+
 const DateIso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 
 const BodySchema = z.discriminatedUnion('tache', [
   z.object({
+    pseudonymes: Marqueur,
     tache: z.literal('analyse-devis'),
-    texte: z.string().trim().min(1).max(TAILLE_MAX_TEXTE_DEVIS),
+    texte: z.string().trim().min(1).max(TAILLE_MAX_TEXTE_DEVIS + MARGE_TEXTE_DEVIS),
     dateDuJour: DateIso.optional(),
   }),
   z.object({
+    pseudonymes: Marqueur,
     tache: z.literal('redaction-pv'),
     copropriete: z.string().trim().min(1).max(200),
-    resolutions: z.array(z.string().trim().min(1).max(300)).min(1).max(30),
+    resolutions: z.array(z.string().trim().min(1).max(LONGUEUR_MAX_RESOLUTION)).min(1).max(30),
     dateDuJour: DateIso.optional(),
     contexte: z.record(z.string(), z.unknown()).default({}),
   }),
   z.object({
+    pseudonymes: Marqueur,
     tache: z.literal('saisie-facture'),
     fichier: z.string().min(1).max(TAILLE_MAX_CORPS),
-    nomFichier: z.string().trim().max(200).default(''),
+    nomFichier: z.string().trim().max(LONGUEUR_MAX_NOM_FICHIER).default(''),
     coproprietes: z
       .array(z.object({ nom: z.string().trim().max(200), adresse: z.string().trim().optional() }))
       .default([])
@@ -92,7 +107,7 @@ type Corps = z.infer<typeof BodySchema>
 interface Demande {
   opts: GroqCallOptions
   config: ClaudeCallConfig
-  /** Texte du modèle → données masquées et vrais noms rétablis (tables en mémoire, le temps de la requête). */
+  /** Texte du modèle → données masquées rétablies (table en mémoire, le temps de la requête). Les pseudonymes restent. */
   retablir: (texte: string) => string
   trace: Record<string, string | number>
 }
@@ -100,13 +115,12 @@ interface Demande {
 const erreur = (code: string, status: number) => NextResponse.json({ error: code }, { status })
 
 /**
- * Données masquées (e-mails, téléphones, IBAN, adresses selon `options`), puis personnes citées avec leur civilité
- * remplacées par des pseudonymes ; `retablir` défait les deux dans la réponse.
+ * Données masquées (e-mails, téléphones, IBAN, adresses selon `options`) ; `retablir` les remet dans la réponse. Les
+ * pseudonymes reçus du navigateur passent tels quels, ses jetons d'e-mail aussi (il les rétablit lui-même).
  */
-function preparer<T extends Record<string, unknown>>(donnees: T, options?: Parameters<typeof sanitizeContextForLLM>[1]) {
-  const { sanitized, tokenMap } = sanitizeContextForLLM(donnees, options)
-  const { donnees: envoi, retablir: retablirNoms } = pseudonymiserNoms(sanitized, {})
-  return { envoi, retablir: (texte: string) => retablirNoms(resolveSanitizedToken(texte, tokenMap) ?? texte) }
+function masquer<T extends Record<string, unknown>>(donnees: T, options?: Parameters<typeof sanitizeContextForLLM>[1]) {
+  const { sanitized: envoi, tokenMap } = sanitizeContextForLLM(donnees, options)
+  return { envoi, retablir: (texte: string) => resolveSanitizedToken(texte, tokenMap) ?? texte }
 }
 
 export async function POST(req: NextRequest) {
@@ -129,6 +143,8 @@ export async function POST(req: NextRequest) {
     logger.warn('[administrateur-judiciaire/outils] corps JSON illisible', { erreur: err instanceof Error ? err.message.slice(0, 120) : '' })
   }
 
+  // Page restée ouverte depuis une version qui laissait les pseudonymes au serveur : ses noms seraient en clair.
+  if (!porteLeMarqueur(json)) return erreur('pseudonymes_absents', 400)
   const parsed = BodySchema.safeParse(json)
   if (!parsed.success) return erreur('requete_invalide', 400)
   const corps = parsed.data
@@ -189,7 +205,7 @@ function construireDemande(corps: Corps): Demande | NextResponse {
     case 'analyse-devis': {
       // Seuls e-mails, téléphones et IBAN sont masqués : l'indice d'adresse rendrait illisibles des lignes de
       // devis (« 25 chemin de câble… ») et les coordonnées d'une entreprise ne sont pas des données personnelles.
-      const { envoi, retablir } = preparer({ texte: corps.texte }, { types: ['email', 'phone', 'iban'] })
+      const { envoi, retablir } = masquer({ texte: corps.texte }, { types: ['email', 'phone', 'iban'] })
       return {
         opts: {
           messages: [
@@ -206,8 +222,8 @@ function construireDemande(corps: Corps): Demande | NextResponse {
     case 'redaction-pv': {
       const tailleContexte = JSON.stringify(corps.contexte).length
       if (tailleContexte > TAILLE_MAX_CONTEXTE) return erreur('contexte_trop_volumineux', 413)
-      // Contexte, copropriété et résolutions masqués et pseudonymisés ensemble (mêmes tables).
-      const { envoi, retablir } = preparer({
+      // Contexte, copropriété et résolutions masqués ensemble (même table).
+      const { envoi, retablir } = masquer({
         contexte: corps.contexte,
         copropriete: corps.copropriete,
         resolutions: corps.resolutions,
@@ -231,8 +247,8 @@ function construireDemande(corps: Corps): Demande | NextResponse {
         return fichier.raison === 'taille' ? erreur('fichier_trop_volumineux', 413) : erreur('format_non_pris_en_charge', 400)
       }
       // Adresses d'immeubles en clair : elles servent à reconnaître la copropriété sur la facture (ce ne sont pas des
-      // données personnelles) ; seul le nom du fichier est masqué et pseudonymisé.
-      const { envoi, retablir } = preparer({ nomFichier: corps.nomFichier })
+      // données personnelles) ; seul le nom du fichier est masqué.
+      const { envoi, retablir } = masquer({ nomFichier: corps.nomFichier })
       return {
         opts: {
           messages: [
@@ -257,7 +273,7 @@ function construireDemande(corps: Corps): Demande | NextResponse {
   }
 }
 
-/** JSON de la réponse → facture normalisée, données masquées et vrais noms rétablis dans les textes ; null si illisible. */
+/** JSON de la réponse → facture normalisée, données masquées rétablies dans les textes ; null si illisible. */
 function lireFacture(brut: string, retablir: (texte: string) => string): FactureExtraite | null {
   let objet: unknown
   try {

@@ -6,6 +6,12 @@ import { attendreMarqueur, espionnerFetch, nomsDeLaBaseDans, replier } from './a
 import { DEMO_COURRIELS_ALFREDO } from '@/components/administrateur-judiciaire/data/courriels-alfredo'
 import { AlfredoCourriersModule } from '@/components/administrateur-judiciaire/modules/agents-ia/AlfredoCourriersModule'
 import { useAgentIA } from '@/components/administrateur-judiciaire/modules/agents-ia/useAgentIA'
+import {
+  ErreurOutilIA,
+  demanderTexteOutilIA,
+  lireFactureIA,
+  messageErreurOutilIA,
+} from '@/components/administrateur-judiciaire/modules/outils-ia/appelOutilIA'
 import { ToastProvider } from '@/components/administrateur-judiciaire/ui/toast'
 import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-store'
 import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
@@ -322,5 +328,106 @@ describe('Alfredo — expéditeur et fil du courriel', () => {
     expect(await screen.findByText('Brouillon régénéré')).toBeInTheDocument()
     expect(String(appels[0].corps.message)).toMatch(/au courriel de Personne \d+ /)
     expect(replier(String(appels[0].corps.message))).not.toMatch(/dubois|helene/)
+  })
+})
+
+describe('outils IA — devis, procès-verbal et facture passent par la couche d’envoi', () => {
+  beforeEach(async () => {
+    localStorage.removeItem(CLE_LIAISON_COPRO_AJ)
+    await viderBaseLocale()
+    await remplirBase()
+    oublierNomsConnus()
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  const DEVIS = [
+    'DEVIS n° D-2026-118 — Atelier Brumaire SARL, gérante : Solène Arzhuraz',
+    'Client : Maëlle Trévignon (maelle.trevignon@exemple.fr), chez Mme Ystarion',
+    'Réfection de la couverture : 120 m² × 95,00 € HT = 11 400,00 € HT',
+  ].join('\n')
+
+  it('devis collé : nom de la base, « Mme X » hors base et e-mail ne partent pas ; l’analyse est rétablie', async () => {
+    const { appels } = espionnerFetch((corps) => ({ text: `## Synthèse\n${String(corps.texte).split('\n').slice(0, 2).join('\n')}` }))
+    const analyse = await demanderTexteOutilIA({ tache: 'analyse-devis', texte: DEVIS, dateDuJour: '2026-06-04' })
+    expect(appels).toHaveLength(1)
+    expect(appels[0].url).toBe('/api/administrateur-judiciaire/outils')
+    attendreMarqueur(appels[0])
+    expect(await nomsDeLaBaseDans(appels[0].corps)).toEqual([])
+    expect(replier(JSON.stringify(appels[0].corps))).not.toMatch(/ystarion|exemple\.fr/)
+    expect(String(appels[0].corps.texte)).toMatch(
+      /^DEVIS n° D-2026-118 — Prestataire 1, gérante : Personne 1\nClient : Copropriétaire 1 \(<email:[0-9a-f]{8}>\), chez Personne 2\n/,
+    )
+    expect(appels[0].corps.dateDuJour).toBe('2026-06-04')
+    expect(analyse).toBe(`## Synthèse\n${DEVIS.split('\n').slice(0, 2).join('\n')}`)
+  })
+
+  it('procès-verbal : résolution et motif du mandat qui citent une personne ne partent pas ; le projet est rétabli', async () => {
+    const { appels } = espionnerFetch(() => ({ text: 'Scrutateur : Personne 1. Mandat sur requête de Copropriétaire 1.' }))
+    const projet = await demanderTexteOutilIA({
+      tache: 'redaction-pv',
+      copropriete: "Les Jardins d'Ondine",
+      resolutions: ['Approbation des comptes 2025', 'Désignation de Tugdual Penhoadic comme scrutateur'],
+      dateDuJour: '2026-06-04',
+      contexte: { copropriete: { nom: "Les Jardins d'Ondine", mandat: { motif: 'Requête de Ondine Kervaliec, copropriétaire' } } },
+    })
+    attendreMarqueur(appels[0])
+    expect(await nomsDeLaBaseDans(appels[0].corps)).toEqual([])
+    expect(appels[0].corps).toMatchObject({
+      copropriete: "Les Jardins d'Ondine",
+      resolutions: ['Approbation des comptes 2025', 'Désignation de Personne 1 comme scrutateur'],
+      contexte: { copropriete: { nom: "Les Jardins d'Ondine", mandat: { motif: 'Requête de Copropriétaire 1, copropriétaire' } } },
+    })
+    // L'élision est refaite devant le vrai nom.
+    expect(projet).toBe('Scrutateur : Tugdual Penhoadic. Mandat sur requête d’Ondine Kervaliec.')
+  })
+
+  it('facture : nom du fichier remplacé, pièce et copropriétés identiques à l’entrée, champs lus rétablis', async () => {
+    const { appels } = espionnerFetch(() => ({
+      facture: { fournisseur: 'Prestataire 1', numero: 'FAC-2026-077', montant_ttc: 1100, libelle: 'Fuite chez Copropriétaire 1', copropriete_probable: "Les Jardins d'Ondine" },
+    }))
+    const fichier = 'data:application/pdf;base64,JVBERi0xLjQK'
+    const coproprietes = [{ nom: "Les Jardins d'Ondine", adresse: '3 rue des Ajoncs' }]
+    const facture = await lireFactureIA({ tache: 'saisie-facture', fichier, nomFichier: 'Atelier Brumaire - fuite Ondine Kervaliec.pdf', coproprietes })
+    attendreMarqueur(appels[0])
+    expect(appels[0].corps).toEqual({ tache: 'saisie-facture', fichier, nomFichier: 'Prestataire 1 - fuite Copropriétaire 1.pdf', coproprietes, pseudonymes: 1 })
+    expect(facture).toMatchObject({
+      fournisseur: 'Atelier Brumaire SARL',
+      numero: 'FAC-2026-077',
+      montant_ttc: 1100,
+      libelle: 'Fuite chez Ondine Kervaliec',
+      copropriete_probable: "Les Jardins d'Ondine",
+    })
+  })
+
+  it('préparation locale en échec : rien ne part ; code « preparation_locale », message générique et non « Connexion impossible »', async () => {
+    const { espion } = espionnerFetch()
+    vi.mocked(pseudonymes.pseudonymiserAvecRepertoire).mockImplementationOnce((donnees) => ({ donnees, retablir: (texte: string) => texte }))
+    const erreur = await demanderTexteOutilIA({ tache: 'analyse-devis', texte: DEVIS, dateDuJour: '2026-06-04' }).catch((e: unknown) => e)
+    expect(espion).not.toHaveBeenCalled()
+    expect(erreur).toBeInstanceOf(ErreurOutilIA)
+    expect(erreur).toMatchObject({ statut: 0, code: 'preparation_locale' })
+    expect((erreur as Error).message).not.toMatch(/kervaliec|trevignon|brumaire/i)
+    expect(messageErreurOutilIA(erreur)).toBe('L’assistant IA est momentanément indisponible. Réessayez dans un instant.')
+  })
+
+  it('réseau injoignable, refus du serveur, annulation : comme avant', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
+    const reseau = await demanderTexteOutilIA({ tache: 'analyse-devis', texte: 'Devis', dateDuJour: '2026-06-04' }).catch((e: unknown) => e)
+    expect(reseau).toMatchObject({ statut: 0, code: 'reseau' })
+    expect(messageErreurOutilIA(reseau)).toBe('Connexion impossible : vérifiez le réseau, puis réessayez.')
+
+    espionnerFetch(() => ({ error: 'pseudonymes_absents' }), 400)
+    const refus = await demanderTexteOutilIA({ tache: 'analyse-devis', texte: 'Devis', dateDuJour: '2026-06-04' }).catch((e: unknown) => e)
+    expect(refus).toMatchObject({ statut: 400, code: 'pseudonymes_absents' })
+
+    const { espion } = espionnerFetch()
+    const annulation = new AbortController()
+    annulation.abort()
+    const annule = await demanderTexteOutilIA({ tache: 'analyse-devis', texte: 'Devis', dateDuJour: '2026-06-04' }, annulation.signal).catch((e: unknown) => e)
+    expect(annule).not.toBeInstanceOf(ErreurOutilIA)
+    expect(espion).not.toHaveBeenCalled()
   })
 })

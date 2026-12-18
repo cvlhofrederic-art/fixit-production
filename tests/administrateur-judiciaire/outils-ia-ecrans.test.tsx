@@ -75,7 +75,9 @@ describe('Écrans IA — Claude', () => {
       expect(screen.getByRole('status')).toHaveTextContent('Analyse du document en cours…')
       expect(screen.getByRole('button', { name: /Analyser/ })).toBeDisabled()
       // Date réelle du poste (pas la date figée de la démonstration) : un devis collé est daté d'aujourd'hui.
-      expect(corpsDe(appel.mock.calls[0])).toEqual({ tache: 'analyse-devis', texte: DEVIS, dateDuJour: dateLocaleIso(new Date()) })
+      // L'envoi suit la pose des pseudonymes dans le navigateur (lecture des noms de la base) : il n'est plus immédiat.
+      await waitFor(() => expect(appel).toHaveBeenCalledTimes(1))
+      expect(corpsDe(appel.mock.calls[0])).toEqual({ tache: 'analyse-devis', texte: DEVIS, dateDuJour: dateLocaleIso(new Date()), pseudonymes: 1 })
       expect(appel.mock.calls[0][0]).toBe('/api/administrateur-judiciaire/outils')
 
       await repondre(Response.json({ text: '## Verdict\n**À renégocier** : forfait échafaudage non détaillé.' }))
@@ -113,6 +115,7 @@ describe('Écrans IA — Claude', () => {
 
       expect(screen.getByRole('status')).toHaveTextContent('Rédaction du projet de PV en cours…')
       expect(screen.getByRole('button', { name: /Générer le PV/ })).toBeDisabled()
+      await waitFor(() => expect(appel).toHaveBeenCalledTimes(1))
       const corps = corpsDe(appel.mock.calls[0])
       expect(corps.tache).toBe('redaction-pv')
       expect(corps.copropriete).toBe('Le Clos des Vignes')

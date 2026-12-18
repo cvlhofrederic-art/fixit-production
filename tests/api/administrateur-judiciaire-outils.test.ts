@@ -43,11 +43,12 @@ vi.mock('@/lib/langfuse', () => ({ traceAgent: h.traceAgent }))
 
 const { POST } = await import('@/app/api/administrateur-judiciaire/outils/route')
 
-const requete = (corps: unknown) =>
+/** Chaque corps porte le marqueur que le navigateur pose après les pseudonymes (décision du 18/12/2026). */
+const requete = (corps: Record<string, unknown>) =>
   new NextRequest('http://localhost/api/administrateur-judiciaire/outils', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(corps),
+    body: JSON.stringify({ pseudonymes: 1, ...corps }),
   })
 
 const texteDe = (contenu: Message['content']) => (typeof contenu === 'string' ? contenu : contenu.map((p) => p.text ?? '').join('\n'))
@@ -164,7 +165,7 @@ describe('/api/administrateur-judiciaire/outils', () => {
     it('refuse un corps invalide (tâche inconnue, texte vide ou trop long, aucune résolution, fichier absent)', async () => {
       expect((await POST(requete({ tache: 'inconnue', texte: DEVIS }))).status).toBe(400)
       expect((await POST(requete({ tache: 'analyse-devis', texte: '   ' }))).status).toBe(400)
-      expect((await POST(requete({ tache: 'analyse-devis', texte: 'x'.repeat(30_001) }))).status).toBe(400)
+      expect((await POST(requete({ tache: 'analyse-devis', texte: 'x'.repeat(32_001) }))).status).toBe(400)
       expect((await POST(requete({ tache: 'redaction-pv', copropriete: 'Le Clos des Vignes', resolutions: [] }))).status).toBe(400)
       expect((await POST(requete({ tache: 'saisie-facture' }))).status).toBe(400)
       expect(h.claude).not.toHaveBeenCalled()

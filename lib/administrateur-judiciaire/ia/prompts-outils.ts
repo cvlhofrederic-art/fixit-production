@@ -2,15 +2,16 @@
  * Prompts des outils IA de la succursale Administrateur judiciaire (Claude Sonnet 5.5, via
  * app/api/administrateur-judiciaire/outils) : analyse d'un devis ou d'une facture collé(e) (Technique & travaux),
  * projet de procès-verbal d'assemblée générale (Rédaction de PV), lecture d'une facture fournisseur (Saisie de
- * factures). Les données reçues de l'écran sont masquées (PII) et pseudonymisées (personnes citées avec leur civilité,
- * cf. `pseudonymiserNoms`) côté serveur avant d'entrer dans ces prompts.
+ * factures). Les données reçues de l'écran sont pseudonymisées dans le navigateur avant l'envoi (noms de la base locale
+ * et personnes citées avec leur civilité, cf. ia/envoi-ia.ts, décision du 18/12/2026) ; le serveur contrôle le marqueur
+ * de protocole et masque les autres données personnelles avant qu'elles n'entrent dans ces prompts.
  */
 
 const ENTETE = `Tu es l'assistant IA du logiciel Vitfix « Administrateur judiciaire ». Tu assistes un administrateur judiciaire (ou un syndic désigné par le tribunal) qui gère des copropriétés sous mandat de justice.`
 
 const JETONS = `Certaines valeurs sont remplacées par des jetons de la forme <type:xxxxxxxx> (données personnelles masquées) : recopie-les tels quels si tu en as besoin.`
 
-const PSEUDONYMES = `Les noms des personnes citées avec leur civilité sont remplacés par des pseudonymes (« Personne 1 », « Personne 2 »…) : emploie-les comme des noms propres, recopie-les à l'identique et ne cherche pas à retrouver les vrais noms.`
+const PSEUDONYMES = `Les noms des personnes et des entreprises sont remplacés par des pseudonymes (« Copropriétaire 1 », « Prestataire 2 », « Personne 3 »…) : emploie-les comme des noms propres, recopie-les à l'identique et ne cherche pas à retrouver les vrais noms.`
 
 /** Analyse d'un devis ou d'une facture : réponse en Markdown, intertitres fixes, verdict final. */
 export function construirePromptAnalyseDevis(dateDuJour: string): string {
