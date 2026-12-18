@@ -294,4 +294,20 @@ describe('fenêtres d’Obras et d’Equipas : dialogue nommé, fermé par Écha
     fireEvent.click(await screen.findByRole('button', { name: '+ Équipe' }))
     fermerParEchap('Nouvelle équipe', await screen.findByPlaceholderText(NOM_EQUIPE))
   })
+
+  it('Equipas : Échap ferme la confirmation de suppression d’un membre, sans rien supprimer', async () => {
+    // Voile resté sans rôle de dialogue : sa ligne, cliquable sans clavier, est celle de main (S1082 de Sonar).
+    const lectures = vi.mocked(globalThis.fetch).getMockImplementation()!
+    vi.mocked(globalThis.fetch).mockImplementation(async (url, init) => (
+      new URL(String(url), 'https://vitfix.io').searchParams.get('table') === 'membres' && !init?.method
+        ? json({ membres: [{ id: 'membre-1', prenom: 'Ana', nom: 'Costa', actif: true }] })
+        : lectures(url, init)
+    ))
+    render(<EquipesBTPV2 artisan={nouvelArtisan()} orgRole="pro_societe" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Supprimer' }))
+    expect(screen.getByText('Êtes-vous sûr de vouloir supprimer ?')).toBeInTheDocument()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(screen.queryByText('Êtes-vous sûr de vouloir supprimer ?')).toBeNull()
+    expect(vi.mocked(globalThis.fetch).mock.calls.filter(([, init]) => init?.method === 'DELETE')).toEqual([])
+  })
 })

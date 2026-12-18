@@ -1314,8 +1314,7 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
 
       {/* ── MODAL CONFIRMATION SUPPRESSION ── */}
       {confirmDelete && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={() => setConfirmDelete(null)}
-          role="dialog" aria-modal="true" aria-label={isPt ? 'Confirmar eliminação' : 'Confirmer la suppression'}>
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={() => setConfirmDelete(null)}>
           <div className={isV5 ? 'v5-card' : 'v22-card'} style={{ maxWidth: 400, padding: 0 }} onClick={e => e.stopPropagation()}>
             <div style={{ padding: '.75rem 1.25rem', borderBottom: '1px solid #E8E8E8', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span style={{ fontWeight: 600, fontSize: 14 }}>{isPt ? 'Confirmar eliminação' : 'Confirmer la suppression'}</span>
