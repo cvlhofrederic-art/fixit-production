@@ -822,7 +822,7 @@
 .v5-app.dn-app .v5-msg-cb.own { flex-direction: row-reverse; }
 .v5-app.dn-app .v5-msg-cb > div:last-child { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .v5-app.dn-app .v5-msg-cb.own > div:last-child { align-items: flex-end; }
-.v5-app.dn-app .v5-msg-av { background: #F0F0EC; color: var(--dn-ink-2); font-weight: 800; }
+.v5-app.dn-app .v5-msg-av { background: #F0F0EC; color: var(--dn-ink-2); font-size: 11px; font-weight: 800; }
 .v5-app.dn-app .v5-msg-cb .v5-msg-snd { width: auto; height: auto; border-radius: 0; background: none; color: var(--dn-ink-3); font-size: 11.5px; font-weight: 700; cursor: default; }
 .v5-app.dn-app .v5-msg-cb .v5-msg-tx { max-width: 74%; margin: 0; padding: 10px 14px; border-radius: 16px; background: var(--dn-card); box-shadow: 0 1px 2px rgba(0, 0, 0, .05); font-size: 13.5px; line-height: 1.5; color: var(--dn-ink); white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; text-overflow: clip; }
 .v5-app.dn-app .v5-msg-cb.own .v5-msg-tx { background: var(--dn-yellow); }
@@ -1427,6 +1427,12 @@ body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast]
    ou le rouge du jeton. !important : ces valeurs sont écrites en ligne. */
 #artisan-dashboard-v5.dn-app .dvbtp-root .devbtp-choix > button { padding: 12px !important; border-width: 1px !important; border-radius: 10px !important; font-size: 13px !important; }
 #artisan-dashboard-v5.dn-app .dvbtp-root .devbtp-choix > button > div:last-child { font-size: 12px !important; }
+/* Même carte, type de facture sur téléphone : la grille fixe de 4 colonnes sort de la section (mots insécables
+   « l'encaissement », « l'avancement ») ; 2 colonnes. Le choix du régime de TVA, en flex, n'est pas visé.
+   !important : colonnes écrites en ligne. */
+@media (max-width: 600px) {
+  #artisan-dashboard-v5.dn-app .dvbtp-root .devbtp-choix[style*="grid-template-columns"] { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}
 
 /* Devis et factures BTP, choix Particulier / Professionnel : coins de 10 px et onglets du segmenté .oc-seg de la
    maquette (marge 8px 16px, 13,5 px, 700) ; l'onglet choisi garde son aplat encre. !important : écrits en ligne. */
@@ -1444,6 +1450,9 @@ body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast]
    12,5 px comme les autres .dv-fg label. !important : tailles écrites en ligne. */
 #artisan-dashboard-v5.dn-app .dvbtp-root .dv-fg label > span[style*="font-size: 11px"] { font-size: 12px !important; }
 #artisan-dashboard-v5.dn-app .dvbtp-root .dv-fg label[style*="font-size: 11px"] { font-size: 12.5px !important; }
+/* Devis et factures BTP, astérisque des champs obligatoires (.req, #E53935 du Rétro, posé par le styled-jsx du
+   formulaire) : rouge de la maquette (.req). Sans !important : l'identifiant passe devant les classes .jsx-…. */
+#artisan-dashboard-v5.dn-app .dvbtp-root .req { color: var(--dn-red); }
 
 /* Factures BTP, « Motif d'annulation » de l'avoir : comme les autres .dv-fg textarea (coins de 12 px, marge 11px 14px,
    14 px). !important : écrits en ligne (la bordure passe par le jeton, le focus à l'encre reste celui plus bas). */
@@ -1458,11 +1467,12 @@ body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast]
 /* Devis et factures BTP, listes des prestations et des matériaux (bouton ▾) et menu « + Ajouter une table » : déjà en
    .liste-suggestions (coins de 14 px, ombre) ; marge intérieure de 6 px du menu .pop, options en .row (marge 10 px,
    coins de 12 px, 13,5 px, 600, sans filet, survol #F5F5F2), message vide en 13,5 px comme .vazio. !important : options
-   écrites en ligne, fond posé au survol par onMouseEnter ; le filet #F0F0F0 du séparateur reste, coins du haut droits. */
+   écrites en ligne, fond posé au survol par onMouseEnter ; le filet #F0F0F0 du séparateur reste, coins du haut droits
+   (séparateur reconnu à « border-style: solid none » : son attribut style sérialisé ne contient pas border-top). */
 #artisan-dashboard-v5.dn-app .dvbtp-root .liste-suggestions { padding: 6px; }
 #artisan-dashboard-v5.dn-app .dvbtp-root .liste-suggestions > :is(div[style*="cursor: pointer"], button) { padding: 10px !important; border-bottom: 0 !important; border-radius: 12px; font-size: 13.5px !important; font-weight: 600; }
 #artisan-dashboard-v5.dn-app .dvbtp-root .liste-suggestions > :is(div[style*="cursor: pointer"], button):hover { background: #F5F5F2 !important; }
-#artisan-dashboard-v5.dn-app .dvbtp-root .liste-suggestions > button[style*="border-top: 1px"] { border-radius: 0 0 12px 12px; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .liste-suggestions > button[style*="border-style: solid none"] { border-radius: 0 0 12px 12px; }
 #artisan-dashboard-v5.dn-app .dvbtp-root .liste-suggestions > div[style*="text-align: center"] { font-size: 13.5px !important; }
 
 /* Devis et factures BTP, description sous la désignation d'une prestation : .oc-lt td.d textarea de la maquette
@@ -1504,6 +1514,11 @@ body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast]
 #artisan-dashboard-v5.dn-app .dvbtp-root .devbtp-photos > div > div { border-radius: 8px !important; }
 #artisan-dashboard-v5.dn-app .dvbtp-root .devbtp-photos [style*="font-size: 9px"] { font-size: 11px !important; }
 #artisan-dashboard-v5.dn-app .dvbtp-root .devbtp-photos .pastille-ronde { font-size: 12px !important; }
+/* Même bloc, sur téléphone : la grille fixe de 5 vignettes ne laisse pas la place de la date en 11 px (« 18/12/2026 »
+   coupée) ; 3 colonnes. !important : colonnes écrites en ligne. */
+@media (max-width: 600px) {
+  #artisan-dashboard-v5.dn-app .dvbtp-root .devbtp-photos > div[style*="repeat(5, 1fr)"] { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+}
 
 /* Devis et factures BTP, textes sans données (aucun rapport disponible, aucune photo) : en .aide-champ, sans
    l'italique Rétro, comme .cap et .vazio de la maquette. !important : écrit en ligne. */
@@ -1582,14 +1597,20 @@ body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast]
 #artisan-dashboard-v5.dn-app .devis-create .devart-photos > div { border-radius: 8px !important; }
 #artisan-dashboard-v5.dn-app .devis-create .devart-photos [style*="font-size: 9px"] { font-size: 11.5px !important; }
 #artisan-dashboard-v5.dn-app .devis-create .devart-photos [style*="font-size: 10px"] { font-size: 12px !important; }
+/* Même bloc, sur téléphone : 3 colonnes au lieu de 5, pour que la date en 11,5 px tienne sans « … ». !important :
+   colonnes écrites en ligne. */
+@media (max-width: 600px) {
+  #artisan-dashboard-v5.dn-app .devis-create .devart-photos { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+}
 
 /* Devis et factures artisan, bandeau de résultat après un enregistrement : encadré .v22-alert du nouveau design (marge
    10px 14px, coins de 14 px, 600) ; fonds par les jetons en ligne, encre de chaque état comme .st de la maquette (ok
-   #17703A, bad #C0262D, warn #B45309), reconnue au jeton de fond écrit en ligne. !important : écrits en ligne. */
+   #17703A, bad #C0262D) ; « attention » au brun #8A4B06 des encadrés posés sur ce fond (5,86:1, l'orangé des
+   pastilles n'y donne que 4,33:1). État reconnu au jeton de fond écrit en ligne. !important : écrits en ligne. */
 #artisan-dashboard-v5.dn-app .devis-create .devart-resultat { padding: 10px 14px !important; border-radius: 14px !important; font-weight: 600 !important; }
 #artisan-dashboard-v5.dn-app .devis-create .devart-resultat[style*="--tv-green-light"] { color: #17703A !important; }
 #artisan-dashboard-v5.dn-app .devis-create .devart-resultat[style*="--tv-red-bg"] { color: #C0262D !important; }
-#artisan-dashboard-v5.dn-app .devis-create .devart-resultat[style*="--tv-warn-bg"] { color: #B45309 !important; }
+#artisan-dashboard-v5.dn-app .devis-create .devart-resultat[style*="--tv-warn-bg"] { color: #8A4B06 !important; }
 
 /* Rentabilité du devis (RentabiliteDevisModal, styles styled-jsx, formulaires artisan et BTP) : sous-textes des cartes
    et ligne poste / coût des membres en 12 px encre 3 (.c2 small de la maquette) ; pastille de verdict en .st (pilule de
@@ -1623,6 +1644,11 @@ body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast]
 #artisan-dashboard-v5.dn-app .gantt-col-titre { border-bottom: 1px solid var(--dn-line) !important; font-size: 11px !important; letter-spacing: .08em; }
 #artisan-dashboard-v5.dn-app .gantt-mois { border-bottom: 1px solid var(--dn-line) !important; font-size: 12.5px !important; }
 #artisan-dashboard-v5.dn-app .gantt-intitule { font-size: 11px !important; letter-spacing: .08em; }
+/* Planning Gantt, cartes de comptage sur téléphone : en portugais, les libellés en capitales (CONCLUÍDO, PLANEADO…)
+   élargissent la grille fixe de 4 colonnes au-delà de l'écran ; 2 colonnes. !important : colonnes écrites en ligne. */
+@media (max-width: 600px) {
+  #artisan-dashboard-v5.dn-app div:has(> .gantt-compteur) { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}
 /* Planning Gantt : pourcentage écrit dans la barre d'une tâche (9 px) : 11,5 px, comme l'étiquette de la maquette
    (.pg-p). La couleur de la palette ne change pas. !important : taille écrite en ligne (S.barLabel). */
 #artisan-dashboard-v5.dn-app .gantt-etiquette { font-size: 11.5px !important; }
@@ -1635,8 +1661,11 @@ body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast]
 #artisan-dashboard-v5.dn-app .gantt-titre { padding: 16px 12px 8px !important; border-bottom: 0 !important; font-size: 15px !important; }
 #artisan-dashboard-v5.dn-app .gantt-cadre th { border-bottom: 1px solid var(--dn-line) !important; font-size: 11px !important; }
 /* Planning Gantt, tableau des sous-tâches : devis, responsable et horaire sous le nom de la tâche (10 px) : .tf-n small
-   de la maquette, 12 px. !important : taille en ligne. */
+   de la maquette, 12 px ; nom, chantier, jours, statut et avancement (cellules de 11 px) : 13,5 px, comme .tf-n b,
+   .tf-o b et .tf-d b, pour que le nom reste plus grand que ses sous-lignes. Le graphique, fait de div, n'est pas visé.
+   !important : tailles en ligne. */
 #artisan-dashboard-v5.dn-app .gantt-sous-info { font-size: 12px !important; }
+#artisan-dashboard-v5.dn-app .gantt-cadre td[style*="font-size: 11px"] { font-size: 13.5px !important; }
 /* Planning Gantt, tableau des sous-tâches : pastille de statut (rayon de 3 px, 10 px, 600) : pastille .st de la
    maquette (24 px de haut, pilule, 12 px, 700) ; ses couleurs passent par les jetons --tv-*. !important : affichage,
    marges intérieures, rayon, taille et graisse écrits en ligne. */
@@ -1721,8 +1750,9 @@ body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast]
 #artisan-dashboard-v5.dn-app .chant-ecart { font-size: 12px !important; }
 /* Chantiers BTP, fiche d'un chantier en modification, « Dépenses du chantier (HT) » : lignes de la liste et ligne du
    total (11 px) : 12,5 px, comme les listes de la maquette (.docs-l li) ; les lignes prennent aussi .frais-ligne (filet,
-   coin de 12 px, fond #FAFAF7). !important : taille écrite en ligne. */
-#artisan-dashboard-v5.dn-app .dep-liste > li { font-size: 12.5px !important; }
+   coin de 12 px, fond #FAFAF7). Une ligne trop longue pour la fenêtre (téléphone, pastille « Note de frais · employé »)
+   passe à la ligne au lieu de faire défiler la liste de côté. !important : taille écrite en ligne. */
+#artisan-dashboard-v5.dn-app .dep-liste > li { flex-wrap: wrap; font-size: 12.5px !important; }
 /* Même bloc : étiquette « Note de frais · employé » (violet Material, 10 px, coin de 3 px) : pastille .st.vio de la
    maquette (fond #EDE7FF, texte var(--tv-vio), 24 px, 12 px, 700) ; son bord passe par var(--tv-vio-bg), la couleur du
    fond. !important : taille, marges et coin écrits en ligne. */
@@ -2078,6 +2108,13 @@ body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast]
    du sélecteur (8 px) : texte secondaire de la maquette (.c2 small) et légende de ses photos (.ph-cap small), 12 px en
    encre 3. !important : taille et couleur écrites en ligne. */
 #artisan-dashboard-v5.dn-app .rap-sugg-tel, #artisan-dashboard-v5.dn-app .rap-photo-date { font-size: 12px !important; color: var(--dn-ink-3) !important; }
+/* Même sélecteur de photos, sur téléphone : la grille fixe de 6 vignettes ne laisse pas la place de la date en 12 px ;
+   colonnes de 76 px au moins (date de 64 px, marges et cadre), autant que la largeur en permet : 2 à 360 px, 3 de 375
+   à 430 px. Jusqu'à 640 px : à 6 colonnes, la date ne tient qu'au-delà d'environ 612 px. !important : colonnes écrites
+   en ligne. */
+@media (max-width: 640px) {
+  #artisan-dashboard-v5.dn-app div[style*="repeat(6, 1fr)"]:has(> button > .rap-photo-date) { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)) !important; }
+}
 /* Mon profil, carte « Visite et démarrage des travaux » : aperçu « Ce que voit le client » (tirets #D0D0D0, marge de
    10 px ; ses coins de 6 px passent à 14 px par encadre-doux) : encadré de la maquette, filet plein var(--dn-line) et
    marges de 12 à 14 px. !important : bordure et marge intérieure écrites en ligne. */

@@ -129,7 +129,7 @@ export function EquipeParJourEditeur({
                           </span>
                         )}
                       </span>
-                      <span className="eqj-note" style={{ color: 'var(--tv-text-mid, #666)', fontSize: 10 }}>
+                      <span className="eqj-note" style={{ color: 'var(--tv-text-secondary, #666)', fontSize: 10 }}>
                         {isPt ? 'registo de ponto (corrige-se em Registo de horas)' : 'pointage (se corrige dans Pointage)'}
                       </span>
                     </>
