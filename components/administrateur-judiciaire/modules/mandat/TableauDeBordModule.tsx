@@ -61,7 +61,7 @@ const ACTIONS_RAPIDES: readonly ActionRapide[] = [
   {
     id: 'fees',
     titre: 'Établir un état de frais',
-    precision: 'Taxation — CPC 704-718',
+    precision: 'Fixation par le juge · recours CPC 714-718',
     toast: {
       kind: 'info',
       title: 'État de frais',
@@ -187,7 +187,7 @@ export function TableauDeBordModule() {
             <div className="label">Impayés à recouvrer</div>
             <div className="val">
               {'65'}
-              <span className="cur">k €</span>
+              <span className="cur">{'k\u00a0€'}</span>
             </div>
             <div className="sub-stat">5 copropriétaires</div>
           </div>

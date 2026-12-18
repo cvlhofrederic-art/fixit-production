@@ -39,6 +39,7 @@ vi.mock('@/lib/rapport-pdf', () => ({ generateRapportPDF: vi.fn() }))
 
 import { toast } from 'sonner'
 import { LanguageProvider } from '@/lib/i18n/context'
+import { titre } from '../helpers/titre-emoji'
 import type { Artisan, Booking } from '@/lib/types'
 import RapportsSection from '@/components/dashboard/RapportsSection'
 import RapportPDFPreview from '@/components/dashboard/rapports/RapportPDFPreview'
@@ -352,7 +353,7 @@ describe('Referências de obra (CarnetDeVisiteSection)', () => {
       } finally {
         urlObjet.createObjectURL = creerUrlOrigine
       }
-      expect(screen.getByText('🏗️ Nova obra de referência')).toBeInTheDocument()
+      expect(titre('🏗️ Nova obra de referência')).toBeInTheDocument()
       for (const texte of ['Designação da obra', 'Categoria', 'Dono de obra', 'Valor s/ IVA (€)', 'Especialidade', 'Cancelar', '✅ Adicionar esta obra']) {
         expect(screen.getByText(texte), texte).toBeInTheDocument()
       }

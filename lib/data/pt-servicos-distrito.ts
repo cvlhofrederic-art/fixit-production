@@ -14,9 +14,16 @@
 //
 // Concelho de Ponte de Lima (distrito de Viana do Castelo) ajouté le 06/12/2026 à la demande du propriétaire (« tout ce
 // qu'on fait sur Porto », trois services, capoto neuf, mêmes prix) : un concelho hors des `distritos` (champ `concelhos`),
-// jamais le distrito de Viana do Castelo entier, qui n'a pas été confirmé. Titre, H1 et résumé des trois pages inchangés
+// le distrito de Viana do Castelo entier n'était alors pas demandé (ajouté le 15/12/2026, ci-dessous). Titre, H1 et résumé des trois pages inchangés
 // (pages indexées, longueurs bornées) ; la zone complète est dite dans la pastille, l'introduction, « Onde trabalhamos »,
 // et le JSON-LD `areaServed`. Les pages de Ponte de Lima (ville et grille) lient ces pages « em Ponte de Lima ».
+//
+// Distrito de Viana do Castelo entier le 15/12/2026, à la demande du propriétaire (fichier des neuf autres concelhos du
+// distrito, Ponte de Lima déjà fait ; mêmes services, mêmes prix, visite en 48 heures comme ailleurs) : quatrième entrée de
+// `distritos`, plus aucun concelho hors distritos (Ponte de Lima en fait partie). H1, résumé, introduction, pastille,
+// « Onde trabalhamos » et `areaServed` disent les quatre distritos ; le titre reste celui qui est indexé (« Porto, Braga e
+// Aveiro » : avec Viana do Castelo, il dépasserait 65 caractères avec la marque). Aucune page par concelho, freguesia ou
+// lieu-dit du distrito : une page concelho ne s'ouvre toujours que sur chantier réel documenté.
 //
 // Règle 0.2 : aucun prix, délai, chantier ni avis dans ces textes. Les prestations citées sont celles que
 // le propriétaire a confirmées le 20/10/2026 (lavagem e tratamento antimusgo, hidrofugação, pintura de
@@ -45,7 +52,7 @@
 // (docs/seo/journal-pt.md, 23/10/2026). Ordre des étapes des deux méthodes et méthode des juntas validés par le
 // propriétaire le 23/10/2026 (« Oui, c'est ça »).
 
-import { DATA_LIGACOES_DISTRITO, DATA_LIGACOES_FACHADAS_TV, DATA_PONTE_DE_LIMA, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
+import { DATA_LIGACOES_DISTRITO, DATA_LIGACOES_FACHADAS_TV, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
 import { CITIES, type CityData } from '@/lib/data/seo-pages-data'
 import { dosDistritos, emConcelho, enumerar, nomeDistrito, nosDistritos } from '@/lib/seo/pt-meta'
 import { dataIsoValida, notasConcelhoDetalhadas, revisaoConcelhoPara, todosChantiersPara, type Chantier } from '@/lib/seo/pt-provas-locais'
@@ -79,21 +86,27 @@ export interface ServicoDistrito {
   icon: string
   /**
    * Distritos servis (valeurs de `CityData.distrito`), dans l'ordre où la page les nomme : JSON-LD `areaServed`, pages ville
-   * et de la grille qui lient la page, chantiers affichés et pages concelho possibles. Le titre, le H1 et le résumé les
-   * nomment en toutes lettres (test : même zone partout).
+   * et de la grille qui lient la page, chantiers affichés et pages concelho possibles. Le H1 et le résumé les nomment en
+   * toutes lettres (test : même zone partout) ; le titre, indexé avant l'ajout du distrito de Viana do Castelo le 15/12/2026,
+   * garde les trois premiers (voir `titulo`).
    */
   distritos: readonly string[]
   /**
-   * Concelhos servis hors des `distritos` (slugs de CITIES, ex. Ponte de Lima, distrito de Viana do Castelo) : ils comptent
-   * comme les distritos pour les liens, les chantiers, les pages concelho possibles et `areaServed`, mais seulement eux, pas
-   * leur distrito. Le titre, le H1 et le résumé ne les nomment pas (pages indexées, longueurs bornées) : la pastille,
-   * l'introduction et « Onde trabalhamos » disent la zone complète.
+   * Concelhos servis hors des `distritos` (slugs de CITIES ; Ponte de Lima du 06 au 15/12/2026, avant que son distrito, Viana
+   * do Castelo, n'entre en entier dans la zone ; vide depuis) : ils comptent comme les distritos pour les liens, les
+   * chantiers, les pages concelho possibles et `areaServed`, mais seulement eux, pas leur distrito. Le titre, le H1 et le
+   * résumé ne les nomment pas (pages indexées, longueurs bornées) : la pastille, l'introduction et « Onde trabalhamos »
+   * disent la zone complète.
    */
   concelhos: readonly string[]
-  /** Titre sans marque (le template `%s | VITFIX` l'ajoute) et h1. */
+  /**
+   * Titre sans marque (le template `%s | VITFIX` l'ajoute) : « {tituloSemZona}: Porto, Braga e Aveiro » (test), le titre
+   * indexé ; le distrito de Viana do Castelo (15/12/2026) n'y entre pas, il le porterait au-delà de 65 caractères avec la
+   * marque. Le H1 et le résumé disent la zone complète.
+   */
   titulo: string
   /**
-   * Titre sans la zone (`titulo` = « {tituloSemZona}: {distritos} », test) : texte des liens vers la page là où un
+   * Titre sans la zone (voir `titulo`) : texte des liens vers la page là où un
    * intertitre ou une phrase dit déjà la zone (/pt/servicos/, hubs qui lient plusieurs pages de district, plan du site),
    * pour ne pas répéter les noms des distritos dans chaque ancre (keyword stuffing).
    */
@@ -146,8 +159,9 @@ export interface ServicoDistrito {
   /**
    * Dernière modification de la zone dite sur la seule page de district (introduction, pastille, conditions par zone,
    * « Onde trabalhamos », `areaServed`), quand elle est postérieure à `dataModificacao` : concelho de Ponte de Lima ajouté le
-   * 06/12/2026 (DATA_PONTE_DE_LIMA). Comme `dataModificacaoLigacoes`, elle n'entre que dans le lastmod de la page de district :
-   * le gabarit des pages concelho ne montre ni l'introduction ni cette zone.
+   * 06/12/2026 (DATA_PONTE_DE_LIMA), puis tout le distrito de Viana do Castelo le 15/12/2026 (DATA_VIANA_DO_CASTELO).
+   * Comme `dataModificacaoLigacoes`, elle n'entre que dans le lastmod de la page de district : le gabarit des pages concelho
+   * ne montre ni l'introduction ni cette zone.
    */
   dataModificacaoZona?: string
   /**
@@ -166,21 +180,25 @@ export interface ServicoDistrito {
   dataLigacoesGrelha: Readonly<Record<string, string>>
 }
 
-/** Zone de l'équipe VITFIX confirmée par le propriétaire le 28/10/2026 : tous les concelhos de ces distritos. */
-export const DISTRITOS_EQUIPA: readonly string[] = ['Porto', 'Braga', 'Aveiro']
+/**
+ * Zone de l'équipe VITFIX : tous les concelhos de ces distritos, Porto, Braga et Aveiro confirmés par le propriétaire le
+ * 28/10/2026, Viana do Castelo le 15/12/2026.
+ */
+export const DISTRITOS_EQUIPA: readonly string[] = ['Porto', 'Braga', 'Aveiro', 'Viana do Castelo']
 
 /**
- * Concelhos de l'équipe hors de ces distritos (slugs de CITIES) : Ponte de Lima, demandé par le propriétaire le 06/12/2026
- * (« tout ce qu'on fait sur Porto »). Le distrito de Viana do Castelo n'est pas couvert en entier.
+ * Concelhos de l'équipe hors de ces distritos (slugs de CITIES) : aucun depuis le 15/12/2026. Ponte de Lima, demandé le
+ * 06/12/2026, y figurait jusqu'à ce que tout son distrito, Viana do Castelo, entre dans la zone.
  */
-export const CONCELHOS_EQUIPA: readonly string[] = ['ponte-de-lima']
+export const CONCELHOS_EQUIPA: readonly string[] = []
 
 /**
  * Liens des pages de la grille vers une page de district : dans le distrito do Porto depuis `desdePorto` (jour de la
  * publication de la page), dans les distritos de Braga et de Aveiro depuis l'extension de la zone (DATA_ZONA_DISTRITOS),
- * à Ponte de Lima (clé : slug du concelho) depuis la création de ses pages (DATA_PONTE_DE_LIMA).
+ * dans le distrito de Viana do Castelo depuis son entrée dans la zone (DATA_VIANA_DO_CASTELO) : les pages de Ponte de Lima
+ * les liaient depuis le 07/12/2026 avec l'ancre « em Ponte de Lima », devenue « no distrito de Viana do Castelo ».
  */
-const ligacoesGrelha = (desdePorto: string): Readonly<Record<string, string>> => ({ Porto: desdePorto, Braga: DATA_ZONA_DISTRITOS, Aveiro: DATA_ZONA_DISTRITOS, 'ponte-de-lima': DATA_PONTE_DE_LIMA })
+const ligacoesGrelha = (desdePorto: string): Readonly<Record<string, string>> => ({ Porto: desdePorto, Braga: DATA_ZONA_DISTRITOS, Aveiro: DATA_ZONA_DISTRITOS, 'Viana do Castelo': DATA_VIANA_DO_CASTELO })
 
 export const LIMPEZA_DE_TELHADOS: ServicoDistrito = {
   slug: 'limpeza-de-telhados',
@@ -195,10 +213,11 @@ export const LIMPEZA_DE_TELHADOS: ServicoDistrito = {
   // description de 154 caractères avec le numéro (test).
   titulo: 'Limpeza de telhados e caleiras: Porto, Braga e Aveiro',
   tituloSemZona: 'Limpeza de telhados e caleiras',
-  h1: 'Limpeza de telhados e caleiras: lavagem e impermeabilização nos distritos do Porto, Braga e Aveiro',
-  resumo: 'Limpeza de telhados e caleiras: lavagem, impermeabilização e pintura de telhas nos distritos do Porto, Braga e Aveiro.',
+  h1: 'Limpeza de telhados e caleiras: lavagem e impermeabilização nos distritos do Porto, Braga, Aveiro e Viana do Castelo',
+  // Résumé à quatre distritos sans « pintura de telhas » (dite dans l'introduction) : la description garde le numéro (test).
+  resumo: 'Limpeza de telhados e caleiras: lavagem e impermeabilização nos distritos do Porto, Braga, Aveiro e Viana do Castelo.',
   intro:
-    'A equipa VITFIX limpa telhados e caleiras em todos os concelhos destes três distritos e no concelho de Ponte de Lima, a partir de Marco de Canaveses: lavagem do telhado com tratamento contra o musgo e os líquenes, impermeabilização das telhas (hidrofugação), pintura de telhas e limpeza de caleiras e algerozes. Não limpamos telhados de fibrocimento (lusalite). O orçamento é grátis e sem compromisso.',
+    'A equipa VITFIX limpa telhados e caleiras em todos os concelhos destes quatro distritos, a partir de Marco de Canaveses: lavagem do telhado com tratamento contra o musgo e os líquenes, impermeabilização das telhas (hidrofugação), pintura de telhas e limpeza de caleiras e algerozes. Não limpamos telhados de fibrocimento (lusalite). O orçamento é grátis e sem compromisso.',
   titulos: {
     preco: 'Quanto custa a limpeza de um telhado',
     metodo: 'Como fazemos a limpeza de um telhado',
@@ -409,12 +428,14 @@ export const LIMPEZA_DE_TELHADOS: ServicoDistrito = {
   // Contenu : DATA_PAGINAS_DISTRITO (22/10/2026) jusqu'à l'extension de la zone aux distritos de Braga et de Aveiro ; H1,
   // résumé et `condicoesLocais` changés le même jour, dans le même lot (voir DATA_ZONA_DISTRITOS).
   dataModificacao: DATA_ZONA_DISTRITOS,
-  // Zone étendue au concelho de Ponte de Lima : introduction, pastille, conditions par zone, « Onde trabalhamos », areaServed.
-  dataModificacaoZona: DATA_PONTE_DE_LIMA,
+  // Zone étendue au concelho de Ponte de Lima le 06/12/2026, puis à tout le distrito de Viana do Castelo le 15/12/2026 :
+  // H1, introduction, pastille, « Onde trabalhamos », areaServed.
+  dataModificacaoZona: DATA_VIANA_DO_CASTELO,
   // Cartes vers renovação de fachadas et trabalhos verticais, ajoutées le jour des liens vers ces deux pages.
   dataModificacaoLigacoes: DATA_LIGACOES_FACHADAS_TV,
-  // Titre et résumé repris par les hubs, les pages ville, /pt/servicos/ et le plan du site : changés avec la zone.
-  dataLigacoes: DATA_ZONA_DISTRITOS,
+  // Titre et résumé repris par les hubs, les pages ville, /pt/servicos/ et le plan du site : changés avec la zone le
+  // 28/10/2026, puis le résumé avec le distrito de Viana do Castelo le 15/12/2026.
+  dataLigacoes: DATA_VIANA_DO_CASTELO,
   dataLigacoesGrelha: ligacoesGrelha(DATA_LIGACOES_DISTRITO),
 }
 
@@ -430,10 +451,12 @@ export const RENOVACAO_DE_FACHADAS: ServicoDistrito = {
   concelhos: CONCELHOS_EQUIPA,
   titulo: 'Reparação e pintura de fachadas: Porto, Braga e Aveiro',
   tituloSemZona: 'Reparação e pintura de fachadas',
-  h1: 'Renovação de fachadas de prédios e moradias nos distritos do Porto, Braga e Aveiro',
-  resumo: 'Reparação, impermeabilização e pintura de fachadas de prédios e moradias nos distritos do Porto, Braga e Aveiro.',
+  h1: 'Renovação de fachadas de prédios e moradias nos distritos do Porto, Braga, Aveiro e Viana do Castelo',
+  // Résumé à quatre distritos sans « de prédios e moradias » (dit dans le H1 et l'introduction) : la description garde le
+  // numéro (test).
+  resumo: 'Reparação, impermeabilização e pintura de fachadas nos distritos do Porto, Braga, Aveiro e Viana do Castelo.',
   intro:
-    'A equipa VITFIX repara, impermeabiliza, lava e pinta fachadas de prédios e de moradias em todos os concelhos destes três distritos e no concelho de Ponte de Lima: fissuras, reboco solto, betão das varandas, infiltrações e capoto já aplicado. Para chegar à parede, montamos andaime ou trabalhamos em acesso por corda, com técnicos que têm certificação IRATA. O orçamento é gratuito e não o obriga a nada.',
+    'A equipa VITFIX repara, impermeabiliza, lava e pinta fachadas de prédios e de moradias em todos os concelhos destes quatro distritos: fissuras, reboco solto, betão das varandas, infiltrações e capoto já aplicado. Para chegar à parede, montamos andaime ou trabalhamos em acesso por corda, com técnicos que têm certificação IRATA. O orçamento é gratuito e não o obriga a nada.',
   titulos: {
     preco: 'Quanto custa renovar uma fachada',
     metodo: 'Como trabalhamos numa fachada',
@@ -626,9 +649,10 @@ export const RENOVACAO_DE_FACHADAS: ServicoDistrito = {
   mensagemWhatsapp: 'Olá! Queria pedir um orçamento para renovar uma fachada.',
   // Contenu : DATA_PAGINAS_FACHADAS_TV (23/10/2026) jusqu'à l'extension de la zone ; liens : voir LIMPEZA_DE_TELHADOS.
   dataModificacao: DATA_ZONA_DISTRITOS,
-  // Zone étendue au concelho de Ponte de Lima (voir LIMPEZA_DE_TELHADOS).
-  dataModificacaoZona: DATA_PONTE_DE_LIMA,
-  dataLigacoes: DATA_ZONA_DISTRITOS,
+  // Zone étendue au concelho de Ponte de Lima, puis au distrito de Viana do Castelo (voir LIMPEZA_DE_TELHADOS).
+  dataModificacaoZona: DATA_VIANA_DO_CASTELO,
+  // Résumé repris par les pages qui lient celle-ci : quatre distritos le 15/12/2026 (voir LIMPEZA_DE_TELHADOS).
+  dataLigacoes: DATA_VIANA_DO_CASTELO,
   dataLigacoesGrelha: ligacoesGrelha(DATA_LIGACOES_FACHADAS_TV),
 }
 
@@ -645,11 +669,12 @@ export const TRABALHOS_VERTICAIS: ServicoDistrito = {
   concelhos: CONCELHOS_EQUIPA,
   titulo: 'Trabalhos verticais e em altura: Porto, Braga e Aveiro',
   tituloSemZona: 'Trabalhos verticais e em altura',
-  h1: 'Trabalhos verticais e em altura nos distritos do Porto, Braga e Aveiro',
-  // « juntas de dilatação » (fait confirmé le 23/10/2026), pas « juntas » seul, plus large ; 151 caractères avec le numéro.
-  resumo: 'Corda (IRATA) ou andaime: pintura em altura, juntas de dilatação e fissuras nos distritos do Porto, Braga e Aveiro.',
+  h1: 'Trabalhos verticais e em altura nos distritos do Porto, Braga, Aveiro e Viana do Castelo',
+  // Quatre distritos depuis le 15/12/2026 : « juntas de dilatação » (fait confirmé le 23/10/2026) quitte le résumé pour que
+  // la description garde le numéro (test) ; il reste dans l'introduction, les prestations et la méthode.
+  resumo: 'Corda (IRATA) ou andaime: pintura em altura e fissuras nos distritos do Porto, Braga, Aveiro e Viana do Castelo.',
   intro:
-    'A equipa VITFIX faz trabalhos em altura em prédios e moradias: pintura em altura, selagem de juntas de dilatação, reparação de fissuras, reboco e betão de varandas, tratamento de infiltrações e limpeza de caleiras fora do alcance de uma escada. Saímos de Marco de Canaveses para todos os concelhos destes três distritos e para o concelho de Ponte de Lima. Para chegar aos pontos altos, trabalhamos na corda, com técnicos certificados IRATA, ou montamos andaime, conforme o edifício e o que há a fazer.',
+    'A equipa VITFIX faz trabalhos em altura em prédios e moradias: pintura em altura, selagem de juntas de dilatação, reparação de fissuras, reboco e betão de varandas, tratamento de infiltrações e limpeza de caleiras fora do alcance de uma escada. Saímos de Marco de Canaveses para todos os concelhos destes quatro distritos. Para chegar aos pontos altos, trabalhamos na corda, com técnicos certificados IRATA, ou montamos andaime, conforme o edifício e o que há a fazer.',
   titulos: {
     preco: 'Quanto custa um trabalho em altura',
     metodo: 'Como preparamos e fazemos o trabalho',
@@ -787,9 +812,10 @@ export const TRABALHOS_VERTICAIS: ServicoDistrito = {
   mensagemWhatsapp: 'Olá! Gostaria de um orçamento para um trabalho em altura.',
   // Contenu : DATA_PAGINAS_FACHADAS_TV (23/10/2026) jusqu'à l'extension de la zone ; liens : voir LIMPEZA_DE_TELHADOS.
   dataModificacao: DATA_ZONA_DISTRITOS,
-  // Zone étendue au concelho de Ponte de Lima (voir LIMPEZA_DE_TELHADOS).
-  dataModificacaoZona: DATA_PONTE_DE_LIMA,
-  dataLigacoes: DATA_ZONA_DISTRITOS,
+  // Zone étendue au concelho de Ponte de Lima, puis au distrito de Viana do Castelo (voir LIMPEZA_DE_TELHADOS).
+  dataModificacaoZona: DATA_VIANA_DO_CASTELO,
+  // Résumé repris par les pages qui lient celle-ci : quatre distritos le 15/12/2026 (voir LIMPEZA_DE_TELHADOS).
+  dataLigacoes: DATA_VIANA_DO_CASTELO,
   dataLigacoesGrelha: ligacoesGrelha(DATA_LIGACOES_FACHADAS_TV),
 }
 

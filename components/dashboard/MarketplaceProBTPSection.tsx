@@ -66,9 +66,9 @@ const ETAT_OPTIONS: EtatMateriel[] = ['neuf', 'bon', 'correct', 'use']
 function EmptyState({ text, sub, isV5 }: { text: string; sub?: string; isV5?: boolean }) {
   const tv = useThemeVars(isV5 ?? false)
   return (
-    <div style={{ textAlign: 'center', padding: '48px 24px', color: tv.textMuted }}>
-      <div style={{ fontSize: 40, marginBottom: 12 }}><Package size={40} strokeWidth={1.5} /></div>
-      <div style={{ fontSize: 14, fontWeight: 600, color: tv.text, marginBottom: 4 }}>{text}</div>
+    <div className="etat-vide" style={{ textAlign: 'center', padding: '48px 24px', color: tv.textMuted }}>
+      <div style={{ fontSize: 40, marginBottom: 12 }}><Package className="etat-vide-ic" size={40} strokeWidth={1.5} /></div>
+      <div className="etat-vide-t" style={{ fontSize: 14, fontWeight: 600, color: tv.text, marginBottom: 4 }}>{text}</div>
       {sub && <div style={{ fontSize: 12 }}>{sub}</div>}
     </div>
   )
@@ -606,7 +606,7 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
     <div className={isV5 ? 'v5-fade' : 'animate-fadeIn'}>
       {/* Toast */}
       {toast && (
-        <div style={{ position: 'fixed', top: 80, right: 24, zIndex: 9999, background: isV5 ? '#fff' : tv.surface, border: `1px solid ${isV5 ? '#E8E8E8' : tv.border}`, borderRadius: isV5 ? 6 : 8, padding: '10px 16px', fontSize: 13, fontWeight: 600, boxShadow: '0 4px 20px rgba(0,0,0,0.15)' }}>
+        <div className="bandeau-ecran" style={{ position: 'fixed', top: 80, right: 24, zIndex: 9999, background: isV5 ? '#fff' : tv.surface, border: `1px solid ${isV5 ? '#E8E8E8' : tv.border}`, borderRadius: isV5 ? 6 : 8, padding: '10px 16px', fontSize: 13, fontWeight: 600, boxShadow: '0 4px 20px rgba(0,0,0,0.15)' }}>
           {toast}
         </div>
       )}
@@ -718,7 +718,7 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
               {mesAnnoncesAffichees.map(l => (
                 <div key={l.id} className={cardCls}>
                   <div style={{ padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                    <div style={{ width: 48, height: 48, borderRadius: 6, background: l.photos?.[0] ? `url(${l.photos[0]}) center/cover` : tv.bg, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22, border: `1px solid ${tv.border}` }}>
+                    <div className="encadre-doux" style={{ width: 48, height: 48, borderRadius: 6, background: l.photos?.[0] ? `url(${l.photos[0]}) center/cover` : tv.bg, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22, border: `1px solid ${tv.border}` }}>
                       {!l.photos?.[0] && (MARKETPLACE_CATEGORIES.find(c => c.id === l.categorie)?.emoji ?? <Package size={22} />)}
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
@@ -827,15 +827,15 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
               </div>
               <div className="v5-kpi">
                 <div className="v5-kpi-l">{isPt ? 'Anúncios ativos' : 'Annonces actives'}</div>
-                <div className="v5-kpi-v" style={{ color: '#2E7D32' }}>{statsActive}</div>
+                <div className="v5-kpi-v" style={{ color: 'var(--tv-text, #2E7D32)' }}>{statsActive}</div>
               </div>
               <div className="v5-kpi">
                 <div className="v5-kpi-l">{isPt ? 'Total de visualizações' : 'Vues totales'}</div>
-                <div className="v5-kpi-v" style={{ color: '#1565C0' }}>{statsVues}</div>
+                <div className="v5-kpi-v" style={{ color: 'var(--tv-text, #1565C0)' }}>{statsVues}</div>
               </div>
               <div className="v5-kpi">
                 <div className="v5-kpi-l">{isPt ? 'Pedidos pendentes' : 'Demandes en attente'}</div>
-                <div className="v5-kpi-v" style={{ color: '#EF6C00' }}>{statsDemandesPending}</div>
+                <div className="v5-kpi-v" style={{ color: 'var(--tv-text, #EF6C00)' }}>{statsDemandesPending}</div>
               </div>
             </div>
           ) : (
@@ -862,7 +862,7 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
           {/* Répartition par catégorie */}
           <div className={cardCls}>
             {!isV5 && <div className="v22-card-head"><div className="v22-card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}><BarChart3 size={14} /> {isPt ? 'Anúncios por categoria' : 'Annonces par catégorie'}</div></div>}
-            {isV5 && <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#1a1a1a', marginBottom: 10, letterSpacing: '.3px', display: 'flex', alignItems: 'center', gap: 6 }}><BarChart3 size={12} /> {isPt ? 'Anúncios por categoria' : 'Annonces par catégorie'}</div>}
+            {isV5 && <div className="petit-titre" style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#1a1a1a', marginBottom: 10, letterSpacing: '.3px', display: 'flex', alignItems: 'center', gap: 6 }}><BarChart3 size={12} /> {isPt ? 'Anúncios por categoria' : 'Annonces par catégorie'}</div>}
             <div className={isV5 ? '' : 'v22-card-body'} style={{ padding: isV5 ? 0 : 16 }}>
               {MARKETPLACE_CATEGORIES.filter(c => myListings.some(l => l.categorie === c.id)).map(c => {
                 const count = myListings.filter(l => l.categorie === c.id).length
@@ -873,7 +873,7 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
                       <span>{c.emoji} {isPt ? c.labelPt : c.labelFr}</span>
                       <span style={{ fontWeight: 600 }}>{count} ({pct}%)</span>
                     </div>
-                    <div style={{ height: 6, borderRadius: 3, background: tv.border, overflow: 'hidden' }}>
+                    <div className="mp-barre" style={{ height: 6, borderRadius: 3, background: tv.border, overflow: 'hidden' }}>
                       <div style={{ height: '100%', width: `${pct}%`, background: tv.primary, borderRadius: 3 }} />
                     </div>
                   </div>

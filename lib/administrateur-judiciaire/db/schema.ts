@@ -75,6 +75,8 @@ export interface Mandat extends EntiteEnregistree {
    * Date (locale) de la demande de prorogation de la mission ; null ou absente : aucune demande enregistrée. Fonde
    * l'indicateur « Prorogation demandée », calculé et jamais écrit dans le statut (décision du 30/11/2026, questions
    * produit, F30). Champ facultatif, non indexé : aucune version de base.
+   * Décision du 08/12/2026, vérification de droit : c'est la date de DÉPÔT AU GREFFE de la requête en prorogation (saisie
+   * « Requête en prorogation déposée au greffe le »), vidée quand l'échéance change (domain/saisie-mandat.ts).
    */
   prorogationDemandeeLe?: Date | null
   /** Mode de tenue des comptes propre au mandat (D-BANQUE) ; null ou absent = mode par défaut du cabinet. */

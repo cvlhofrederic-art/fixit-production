@@ -247,7 +247,7 @@ export function EspaceSalarieSection({ onNouveauxChange }: { onNouveauxChange?: 
                       <td style={{ textAlign: 'right' }}>{m.jours}</td>
                       <td style={{ textAlign: 'right', fontWeight: 600 }}>
                         {nombre(m.heures, isPt)} h
-                        {m.ouverts > 0 && <div style={{ fontSize: 10, color: '#EF6C00', fontWeight: 400 }}>{isPt ? `${m.ouverts} registo(s) aberto(s)` : `${m.ouverts} pointage(s) ouvert(s)`}</div>}
+                        {m.ouverts > 0 && <div style={{ fontSize: 10, color: 'var(--tv-warn, #EF6C00)', fontWeight: 400 }}>{isPt ? `${m.ouverts} registo(s) aberto(s)` : `${m.ouverts} pointage(s) ouvert(s)`}</div>}
                       </td>
                     </tr>
                   ))}

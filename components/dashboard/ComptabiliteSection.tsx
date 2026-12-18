@@ -192,8 +192,8 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
       {/* Header Léa */}
-      <div className="v22-card" style={{ background: 'linear-gradient(135deg, #1a1a2e, #16213e)', color: '#fff', position: 'relative', overflow: 'hidden', padding: '20px' }}>
-        <div style={{ position: 'absolute', top: 0, right: 0, width: 160, height: 160, background: 'rgba(255,193,7,0.1)', borderRadius: '50%', transform: 'translate(50%,-50%)' }} />
+      <div className="v22-card lea-entete" style={{ background: 'linear-gradient(135deg, #1a1a2e, #16213e)', color: '#fff', position: 'relative', overflow: 'hidden', padding: '20px' }}>
+        <div className="lea-halo" style={{ position: 'absolute', top: 0, right: 0, width: 160, height: 160, background: 'rgba(255,193,7,0.1)', borderRadius: '50%', transform: 'translate(50%,-50%)' }} />
         <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginBottom: '10px', position: 'relative' }}>
           <div style={{ width: 48, height: 48, borderRadius: 12, background: '#fff', border: '1px solid #E8E8E8', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
             <LeaAvatar size={36} src={avatarLea} />
@@ -229,7 +229,7 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
         ]).map((stat, i) => (
           <div key={i} className={`v22-stat ${stat.variant === 'yellow' ? 'v22-stat-yellow' : ''}`}
             style={stat.variant === 'green' ? { background: tv.greenLight } : stat.variant === 'red' ? { background: tv.redBg } : undefined}>
-            <div style={{ fontSize: 18, marginBottom: 2 }}>{stat.icon}</div>
+            <div className="emoji-retro" style={{ fontSize: 18, marginBottom: 2 }}>{stat.icon}</div>
             <div className="v22-stat-val" style={stat.variant === 'green' ? { color: tv.green } : stat.variant === 'red' ? { color: tv.red } : undefined}>{stat.value}</div>
             <div className="v22-stat-label">{stat.label}</div>
           </div>
@@ -292,7 +292,7 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                 {QUICK_QUESTIONS.map((q, i) => (
                   <button key={i} onClick={() => sendMessage(q.q)}
-                    className="v22-btn" style={{ textAlign: 'left', fontSize: 11, background: tv.primaryLight, border: `1px solid ${tv.primaryBorder}`, color: '#7A6000', padding: '8px 12px', lineHeight: 1.4, fontWeight: 500 }}>
+                    className="v22-btn lea-question" style={{ textAlign: 'left', fontSize: 11, background: tv.primaryLight, border: `1px solid ${tv.primaryBorder}`, color: 'var(--tv-text, #7A6000)', padding: '8px 12px', lineHeight: 1.4, fontWeight: 500 }}>
                     {q.label}
                   </button>
                 ))}
@@ -355,7 +355,7 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
               { label: '🧾 Top dépenses', q: 'Quelles sont mes 5 plus grosses dépenses de l\'année ?' },
             ]).map((s, i) => (
               <button key={i} onClick={() => sendMessage(s.q)}
-                className="v22-btn v22-btn-sm" style={{ flexShrink: 0, background: tv.primaryLight, border: `1px solid ${tv.primaryBorder}`, color: '#7A6000', whiteSpace: 'nowrap', fontWeight: 500 }}>
+                className="v22-btn v22-btn-sm lea-question" style={{ flexShrink: 0, background: tv.primaryLight, border: `1px solid ${tv.primaryBorder}`, color: 'var(--tv-text, #7A6000)', whiteSpace: 'nowrap', fontWeight: 500 }}>
                 {s.label}
               </button>
             ))}
@@ -603,6 +603,10 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
         },
       }
     : getTvaStatus(annualHT, tvaCountry)
+  // Les titres (lib/tva-thresholds.ts et ci-dessus) commencent par un émoji suivi d'une espace : le nouveau design le
+  // masque (.emoji-retro), le Rétro le garde.
+  const titreTva = isPt ? tvaStatus.title.pt : tvaStatus.title.fr
+  const finEmojiTva = (titreTva.codePointAt(0) ?? 0) >= 0x2190 ? titreTva.indexOf(' ') + 1 : 0
 
   // Charger les settings TVA une fois au montage
   useEffect(() => {
@@ -712,7 +716,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
             <span style={{ fontSize: 10, color: '#CCC' }}>{'\u25BE'}</span>
           </div>
         </div>
-        <div style={{ display: 'flex', gap: '.3rem' }}>
+        <div className="cpta-vues" style={{ display: 'flex', gap: '.3rem' }}>
           {(['mois', 'trimestre', 'annee'] as const).map(p => (
             <button
               key={p}
@@ -799,7 +803,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
             </div>
             <div className="cpta-kpi">
               <div className="cpta-kpi-lbl">{isPt ? 'Resultado l\u00edquido' : 'Résultat net'}</div>
-              <div className={`cpta-kpi-val ${resultatNet >= 0 ? 'green' : 'red'}`}>{formatEur(resultatNet)}</div>
+              <div className={`cpta-kpi-val ${resultatNet >= 0 ? 'green' : 'red neg'}`}>{formatEur(resultatNet)}</div>
               <div className="cpta-kpi-sub">{isPt ? 'antes de impostos' : 'avant imp\u00f4ts'}</div>
             </div>
           </div>
@@ -808,8 +812,8 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
           <div className="cpta-tva-banner">
             <div className="cpta-tva-top">
               <div className="cpta-tva-left">
-                <span style={{ fontSize: 14 }}>{'\uD83D\uDCCA'}</span>
-                <span className="cpta-tva-title">{isPt ? tvaStatus.title.pt : tvaStatus.title.fr}</span>
+                <span className="emoji-retro" style={{ fontSize: 14 }}>{'\uD83D\uDCCA'}</span>
+                <span className="cpta-tva-title">{finEmojiTva > 0 && <span className="emoji-retro emoji-titre">{titreTva.slice(0, finEmojiTva)}</span>}{titreTva.slice(finEmojiTva)}</span>
                 <span className="cpta-tva-badge">{isPt ? tvaStatus.badge.pt : tvaStatus.badge.fr}</span>
               </div>
               <span className="cpta-tva-link" onClick={() => setActiveComptaTab('declaration')}>
@@ -831,7 +835,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
 
           {/* CA Chart */}
           <div className="cpta-chart-card">
-            <div className="cpta-chart-title">{'\uD83D\uDCC8'} {isPt ? `Evolu\u00e7ão da fatura\u00e7ão mensal ${selectedYear}` : `\u00c9volution du CA mensuel ${selectedYear}`}</div>
+            <div className="cpta-chart-title"><span className="emoji-retro emoji-titre">{'\uD83D\uDCC8'} </span>{isPt ? `Evolu\u00e7ão da fatura\u00e7ão mensal ${selectedYear}` : `\u00c9volution du CA mensuel ${selectedYear}`}</div>
             <div className="cpta-bars">
               {monthlyRevenue.map((m, i) => (
                 <div key={i} className="cpta-bar-col">
@@ -882,7 +886,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
             <div className="cpta-stat-card">
               <div className="cpta-stat-icon">{'\uD83E\uDDFE'}</div>
               <div className="cpta-stat-title">{isEntreprise ? (isPt ? 'IRC estimado' : 'IS estimé') : (isPt ? 'Contrib. estimadas' : 'Cotisations estimées')}</div>
-              <div className="cpta-stat-val" style={{ color: '#43A047' }}>{formatEur(isEntreprise ? impotRevenu : cotisationsSociales)}</div>
+              <div className="cpta-stat-val" style={{ color: 'var(--tv-text, #43A047)' }}>{formatEur(isEntreprise ? impotRevenu : cotisationsSociales)}</div>
               <div className="cpta-stat-sub">
                 {isEntreprise
                   ? (isPt ? 'IRC estimado sobre o resultado' : 'IS estimé sur résultat')
@@ -915,7 +919,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                 : `Journal de ventes — ${MONTH_FULL[selectedMonth]} ${selectedYear}`}
             </div>
             {completedFiltered.length === 0 ? (
-              <div style={{ padding: 30, textAlign: 'center', color: '#999', fontSize: 12 }}>
+              <div className="etat-vide etat-vide-t" style={{ padding: 30, textAlign: 'center', color: '#999', fontSize: 12 }}>
                 {isPt ? 'Nenhuma interven\u00e7ão conclu\u00edda neste per\u00edodo' : 'Aucune intervention terminée sur cette période'}
               </div>
             ) : (
@@ -941,7 +945,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                           <td style={{ fontWeight: 600 }}>FAC-{String(idx + 1).padStart(3, '0')}</td>
                           <td>{clientName} — {serviceName}</td>
                           <td>—</td>
-                          <td style={{ fontWeight: 600, color: '#2E7D32' }}>{formatEur(b.price_ttc || 0)}</td>
+                          <td style={{ fontWeight: 600, color: 'var(--tv-green, #2E7D32)' }}>{formatEur(b.price_ttc || 0)}</td>
                           <td><span className="badge badge-green">{isPt ? 'Recebido' : 'Encaissé'}</span></td>
                         </tr>
                       )
@@ -986,9 +990,9 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
           </div>
 
           {/* Revenue table */}
-          <div className="v5-card" style={{ overflow: 'hidden', padding: 0 }}>
+          <div className="v5-card carte-tableau" style={{ overflow: 'hidden', padding: 0 }}>
             {filteredRevenus.length === 0 ? (
-              <div style={{ padding: 40, textAlign: 'center', color: '#999', fontSize: 12 }}>
+              <div className="etat-vide etat-vide-t" style={{ padding: 40, textAlign: 'center', color: '#999', fontSize: 12 }}>
                 {isPt ? 'Nenhuma receita encontrada' : 'Aucun revenu trouvé'}
               </div>
             ) : (
@@ -1134,11 +1138,11 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
           )}
 
           {/* Expenses table */}
-          <div className="v5-card" style={{ overflow: 'hidden', padding: 0 }}>
+          <div className="v5-card carte-tableau" style={{ overflow: 'hidden', padding: 0 }}>
             {searchedExpenses.length === 0 ? (
-              <div style={{ padding: 40, textAlign: 'center', color: '#999' }}>
-                <div style={{ fontSize: 32, marginBottom: 10 }}>{'\uD83E\uDDFE'}</div>
-                <div style={{ fontSize: 12 }}>{isPt ? 'Nenhuma despesa registada neste per\u00edodo' : 'Aucune charge enregistrée sur cette période'}</div>
+              <div className="etat-vide" style={{ padding: 40, textAlign: 'center', color: '#999' }}>
+                <div className="etat-vide-ic" style={{ fontSize: 32, marginBottom: 10 }}>{'\uD83E\uDDFE'}</div>
+                <div className="etat-vide-t" style={{ fontSize: 12 }}>{isPt ? 'Nenhuma despesa registada neste per\u00edodo' : 'Aucune charge enregistrée sur cette période'}</div>
                 <button onClick={() => setShowAddExpense(true)} className="v5-btn v5-btn-sm" style={{ marginTop: 10 }}>
                   + {isPt ? 'Adicionar despesa' : 'Ajouter une charge'}
                 </button>
@@ -1207,22 +1211,22 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                   : `Déclaration TVA — CA3 ${MONTH_FULL[selectedMonth]} ${selectedYear}`}
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '.5rem', marginBottom: '.75rem' }}>
-                <div style={{ background: '#F5F5F5', borderRadius: 5, padding: '.75rem' }}>
+                <div className="tuile-chiffre" style={{ background: 'var(--tv-bg, #F5F5F5)', borderRadius: 5, padding: '.75rem' }}>
                   <div style={{ fontSize: 10, color: '#999', marginBottom: 3, textTransform: 'uppercase', fontWeight: 600 }}>
                     {isPt ? 'IVA cobrado' : 'TVA collectée'}
                   </div>
                   <div style={{ fontSize: 18, fontWeight: 700, color: '#1a1a1a' }}>{formatEur(tvaCollectee)}</div>
                 </div>
-                <div style={{ background: '#F5F5F5', borderRadius: 5, padding: '.75rem' }}>
+                <div className="tuile-chiffre" style={{ background: 'var(--tv-bg, #F5F5F5)', borderRadius: 5, padding: '.75rem' }}>
                   <div style={{ fontSize: 10, color: '#999', marginBottom: 3, textTransform: 'uppercase', fontWeight: 600 }}>
                     {isPt ? 'IVA dedut\u00edvel' : 'TVA déductible'}
                   </div>
                   <div style={{ fontSize: 18, fontWeight: 700, color: '#1a1a1a' }}>{formatEur(tvaDeductible)}</div>
                 </div>
               </div>
-              <div style={{ background: tvaCreditDebit >= 0 ? '#FFF8E1' : '#E8F5E9', border: `1px solid ${tvaCreditDebit >= 0 ? '#FFE082' : '#A5D6A7'}`, borderRadius: 5, padding: '.75rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ background: tvaCreditDebit >= 0 ? 'var(--tv-pending-bg, #FFF8E1)' : 'var(--tv-green-light, #E8F5E9)', border: `1px solid ${tvaCreditDebit >= 0 ? 'var(--tv-pending-bg, #FFE082)' : 'var(--tv-green-light, #A5D6A7)'}`, borderRadius: 5, padding: '.75rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <div style={{ fontSize: 10, color: tvaCreditDebit >= 0 ? '#8B7D00' : '#2E7D32', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.2px' }}>
+                  <div style={{ fontSize: 10, color: tvaCreditDebit >= 0 ? 'var(--tv-text-secondary, #8B7D00)' : 'var(--tv-green, #2E7D32)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.2px' }}>
                     {tvaCreditDebit >= 0
                       ? (isPt ? 'IVA a pagar' : 'TVA \u00e0 payer')
                       : (isPt ? 'Crédito de IVA' : 'Crédit de TVA')}
@@ -1233,7 +1237,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                       : (isPt ? 'Montante recuper\u00e1vel na pr\u00f3xima declara\u00e7ão' : 'Montant récupérable sur prochaine déclaration')}
                   </div>
                 </div>
-                <div style={{ fontSize: 20, fontWeight: 700, color: tvaCreditDebit >= 0 ? '#F57C00' : '#2E7D32' }}>
+                <div style={{ fontSize: 20, fontWeight: 700, color: tvaCreditDebit >= 0 ? 'var(--tv-text, #F57C00)' : 'var(--tv-green, #2E7D32)' }}>
                   {tvaCreditDebit < 0 ? '\u2212' : ''}{formatEur(Math.abs(tvaCreditDebit))}
                 </div>
               </div>
@@ -1294,9 +1298,11 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                   <div key={i} style={{
                     display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                     padding: '.5rem .65rem', borderRadius: 4,
-                    background: item.highlight ? 'var(--tv-primary-bg, #FFF8E1)' : '#F5F5F5',
+                    background: item.highlight ? 'var(--tv-primary-bg, #FFF8E1)' : 'var(--tv-bg, #F5F5F5)',
                     borderLeft: item.highlight ? '3px solid var(--tv-primary-border, #FFC107)' : 'none',
-                  }}>
+                  }}
+                    className="bande-etat"
+                  >
                     <div>
                       <div style={{ fontSize: 11, fontWeight: 600 }}>{item.title}</div>
                       <div style={{ fontSize: 10, color: '#999' }}>{item.sub}</div>
@@ -1316,34 +1322,34 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                 : (isPt ? `Impostos estimados ${selectedYear}` : `Imp\u00f4t estimé ${selectedYear}`)}
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '.75rem' }}>
-              <div style={{ textAlign: 'center', padding: '.75rem', background: '#F5F5F5', borderRadius: 5 }}>
+              <div className="tuile-chiffre" style={{ textAlign: 'center', padding: '.75rem', background: 'var(--tv-bg, #F5F5F5)', borderRadius: 5 }}>
                 <div style={{ fontSize: 10, color: '#999', textTransform: 'uppercase', fontWeight: 600, marginBottom: 4 }}>
                   {isPt ? 'Resultado fiscal' : 'Résultat fiscal'}
                 </div>
-                <div style={{ fontSize: 16, fontWeight: 700, color: resultatNet >= 0 ? '#1a1a1a' : '#E53935' }}>
+                <div style={{ fontSize: 16, fontWeight: 700, color: resultatNet >= 0 ? 'var(--tv-text, #1a1a1a)' : 'var(--tv-red, #E53935)' }}>
                   {formatEur(resultatNet)}
                 </div>
               </div>
-              <div style={{ textAlign: 'center', padding: '.75rem', background: '#F5F5F5', borderRadius: 5 }}>
+              <div className="tuile-chiffre" style={{ textAlign: 'center', padding: '.75rem', background: 'var(--tv-bg, #F5F5F5)', borderRadius: 5 }}>
                 <div style={{ fontSize: 10, color: '#999', textTransform: 'uppercase', fontWeight: 600, marginBottom: 4 }}>
                   {isEntreprise
                     ? (isPt ? 'Taxas de IRC (PME)' : 'Taux IS applicable')
                     : (isPt ? 'Taxa aplic\u00e1vel' : 'Taux applicable')}
                 </div>
-                <div style={{ fontSize: 16, fontWeight: 700, color: '#1565C0' }}>
+                <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--tv-text, #1565C0)' }}>
                   {isEntreprise ? (isPt ? libelleTauxIrc(selectedYear) : '15%') : isPt ? '21,4% SS' : '21,2% URSSAF'}
                 </div>
               </div>
-              <div style={{ textAlign: 'center', padding: '.75rem', background: '#F5F5F5', borderRadius: 5 }}>
+              <div className="tuile-chiffre" style={{ textAlign: 'center', padding: '.75rem', background: 'var(--tv-bg, #F5F5F5)', borderRadius: 5 }}>
                 <div style={{ fontSize: 10, color: '#999', textTransform: 'uppercase', fontWeight: 600, marginBottom: 4 }}>
                   {isEntreprise ? (isPt ? 'IRC estimado' : 'IS estimé') : (isPt ? 'Contribui\u00e7\u00f5es est.' : 'Cotisations est.')}
                 </div>
-                <div style={{ fontSize: 16, fontWeight: 700, color: '#43A047' }}>
+                <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--tv-green, #43A047)' }}>
                   {formatEur(isEntreprise ? impotRevenu : cotisationsSociales)}
                 </div>
               </div>
-              <div style={{ textAlign: 'center', padding: '.75rem', background: 'var(--tv-primary-bg, #FFF8E1)', borderRadius: 5, border: '1px solid var(--tv-primary-border, #FFE082)' }}>
-                <div style={{ fontSize: 10, color: '#8B7D00', textTransform: 'uppercase', fontWeight: 600, marginBottom: 4 }}>
+              <div className="tuile-chiffre" style={{ textAlign: 'center', padding: '.75rem', background: 'var(--tv-primary-bg, #FFF8E1)', borderRadius: 5, border: '1px solid var(--tv-primary-border, #FFE082)' }}>
+                <div style={{ fontSize: 10, color: 'var(--tv-text-secondary, #8B7D00)', textTransform: 'uppercase', fontWeight: 600, marginBottom: 4 }}>
                   {isPt ? 'Provisão aconselhada' : 'Provision conseillée'}
                 </div>
                 <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--tv-primary, #F57C00)' }}>
@@ -1376,7 +1382,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                 aria-pressed={tvaAutoActivate}
                 style={{
                   flexShrink: 0, width: 44, height: 24, borderRadius: 12,
-                  background: tvaAutoActivate ? 'var(--tv-toggle-on, #FFC107)' : '#E0E0E0',
+                  background: tvaAutoActivate ? 'var(--tv-toggle-on, #FFC107)' : 'var(--tv-toggle-off, #E0E0E0)',
                   border: 'none', cursor: tvaTogglingLoading ? 'not-allowed' : 'pointer',
                   position: 'relative', transition: 'background 0.2s',
                   opacity: tvaTogglingLoading ? 0.6 : 1,
@@ -1404,7 +1410,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
           {/* FAQ chips — ribbon haut */}
           <div className="card" style={{ padding: '.65rem .9rem' }}>
             <div className="st" style={{ marginBottom: '.5rem' }}>{isPt ? 'Perguntas frequentes' : 'Questions fréquentes'}</div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '.4rem' }}>
+            <div className="puces-choix" style={{ display: 'flex', flexWrap: 'wrap', gap: '.4rem' }}>
               {[
                 isPt ? '💡 Qual é a minha taxa de IVA aplicável?' : '💡 Quel est mon taux de TVA applicable ?',
                 isPt ? `📊 Resumo do mês de ${MONTH_FULL[currentMonth]} ${currentYear}` : `📊 Résumé du mois de ${MONTH_FULL[currentMonth]} ${currentYear}`,

@@ -90,6 +90,17 @@
 @media (prefers-reduced-motion: reduce) and (max-width: 1024px){#aj-root aside.sidebar:not(.is-open){transition-delay:0s}}
 
 /*
+ * Flèche des titres de groupe du menu sur téléphone et tablette (décision du 07/12/2026 du référent métier, #955 · c2,
+ * réponse A) : jusqu'à 1024 px, la mise en page tiroir de aj.css passe le titre d'un groupe en bloc (liste « … .nav-group
+ * h6, … {display:block} ») ; sa flèche restait en ligne, collée au libellé, et une flèche en ligne ne tourne pas : ▼ même
+ * replié. Le titre reprend la mise en page de l'ordinateur (flex, flèche au bout de la ligne, déjà déclarée pour toutes les
+ * largeurs dans aj.css) : la flèche est à droite du titre et pointe vers la droite replié, vers le bas déplié. Même
+ * sélecteur, chargé après aj.css : il l'emporte. Rien ne change sur ordinateur (1025 px et plus).
+ * Test : menu-fleche-telephone.test.tsx.
+ */
+@media (max-width: 1024px){#aj-root aside.sidebar .nav-group h6{display:flex}}
+
+/*
  * Bandeau du mode (démonstration / données réelles) au-dessus du voile des fenêtres, à toutes les largeurs : son z-index
  * de 2000 dépassait celui des fenêtres (1000), de la palette ⌘K (--z-cmdk : 600) et du voile du menu
  * (--z-drawer-backdrop : 300). 101 : toujours au-dessus de la barre du haut collante (--z-sticky : 100), sous tous les voiles.
@@ -286,6 +297,28 @@
 @media (max-width: 349px){#aj-root .list-row:not(.vfx-ligne-etat-mandat):has(>.pill){grid-template-columns:auto 1fr}#aj-root .list-row:not(.vfx-ligne-etat-mandat):has(>.pill)>:nth-child(n+3):empty{display:none}#aj-root .list-row:not(.vfx-ligne-etat-mandat):has(>.pill)>:nth-child(n+3){grid-column:2;justify-self:start}}
 
 /*
+ * Suites des règles ci-dessus (décision du 09/12/2026, réponses du référent métier sur #989 ; test :
+ * lignes-liste-pastilles.test.tsx). Mesures dans Chrome du 08/12/2026, démonstration.
+ * 1. « Doléances », doléances de démonstration (classe vfx-ligne-doleance-demo, posée par DoleancesModule), #989 · c1 B :
+ *    la date, à droite, restait coupée de 320 à 339 px (jusqu'à 20 px ; « 30/05 » se lisait « 30/ » à 320 px). Sous
+ *    340 px, leurs détails passent à la ligne, comme ceux des demandes du portail ; la date reste à droite, entière.
+ *    « Planning » n'est pas touché.
+ * 2. Tableau de bord, « Échéances prioritaires », #989 · c5 B : à partir de 1025 px, le menu de gauche apparaît et les deux
+ *    panneaux sont côte à côte ; le premier est alors presque aussi étroit qu'un petit téléphone. La règle sous 350 px suit
+ *    la largeur de l'écran, pas celle du panneau : « À préparer » perdait 2 px au bord droit à 1025 px, 1 px de 1026 à
+ *    1028 px (rien à 1024 ni à 1029 px, mesures sans barre de défilement). La règle suit donc la largeur du panneau
+ *    (requête de conteneur ; le panneau est déjà en overflow:hidden, sa largeur ne change pas) : tant qu'il mesure
+ *    309,3 px ou moins (307,8 px à 1025 px de fenêtre, 309,1 px à 1028, 309,5 px à 1029), les lignes de ce panneau
+ *    (premier de sa grille) prennent la disposition de sous 350 px : la pastille passe sous le texte. Une barre de
+ *    défilement classique, qui rétrécit le panneau sans changer la largeur lue par @media, est ainsi prise en compte.
+ *    Au-dessus de ce seuil, rien ne change : les pastilles entières serrées sur deux lignes restent ainsi (option A non
+ *    retenue). « État des mandats » n'est pas touché.
+ */
+@media (max-width: 339px){#aj-root .list-row.vfx-ligne-doleance-demo>.info .meta{flex-wrap:wrap}}
+#aj-root .vfx-grille-echeances-mandats>.panel:first-child{container-type:inline-size}
+@container (max-width: 309.3px){#aj-root .vfx-grille-echeances-mandats>.panel:first-child .list-row:has(>.pill){grid-template-columns:auto 1fr}#aj-root .vfx-grille-echeances-mandats>.panel:first-child .list-row:has(>.pill)>:nth-child(n+3):empty{display:none}#aj-root .vfx-grille-echeances-mandats>.panel:first-child .list-row:has(>.pill)>:nth-child(n+3){grid-column:2;justify-self:start}}
+
+/*
  * Mise en page du module : barre du haut, AG élective, tableau de bord, tableaux et en-têtes de panneau (décisions du
  * référent métier du 28/11/2026, toutes au choix A, « PR à part » : page de validation « En-têtes et affichage », points 3,
  * 4 et 6, et page des suites de la PR 799, point 4 de la PR « téléphone » ; et décision du 02/12/2026, #908 point 2, pour
@@ -383,6 +416,27 @@
 #aj-root :where(input.vfx-champ-comme-liste){padding-top:11px;padding-bottom:11px}
 
 /*
+ * Dossier du juge, rédaction automatique : « Signataire (facultatif) » sous la liste « Document » sur téléphone
+ * (réponses du référent métier du 07/12/2026, #961 · c3, réponse A ; test : redaction-juge-signataire-telephone.test.tsx).
+ * La liste et le champ restaient côte à côte à toutes les largeurs, dans une grille écrite en ligne dans
+ * RedactionAutomatiqueJuge.tsx (deux colonnes d'au moins 220 px). Sur téléphone, le champ du signataire ne se voyait que
+ * sur 29, 84 et 123 px de ses 220 px (320, 375 et 414 px d'écran, mesuré dans Chrome le 07/12/2026) et il cachait la
+ * flèche de la liste, large de 480 px (sa plus longue option), dont 230 visibles à 375 px. La grille passe ici
+ * (classe vfx-grille-document-signataire), identique à partir de 769 px. Sous 769 px, comme dans la simulation montrée
+ * au référent métier (capture 961-2, option A) : une colonne à la largeur du panneau, le champ sous la liste ; chaque
+ * libellé (une grille lui aussi) prend la même colonne, pour que la liste se réduise à la largeur du panneau au lieu de
+ * garder ses 480 px. Les deux tiennent en entier ; le panneau s'allonge d'environ 75 px (375 et 414 px), de 93 px à
+ * 320 px ; aucune page ne défile de côté (mesures de la simulation).
+ * Limite connue, hors du choix A (téléphone seulement), non traitée ici : à partir de 769 px, chaque libellé garde sa
+ * colonne implicite, que la liste ne laisse pas descendre sous ses 480 px. Quand la colonne de la grille est plus étroite
+ * (de 769 à environ 1 340 px d'écran, environ 460 px à 1 024 px : calcul fait sur les marges des feuilles, non mesuré),
+ * la liste passe sous le champ du signataire, qui peut cacher sa flèche. Signalé au référent métier pour information,
+ * capture à 1 024 px à l'appui (PR #1000).
+ */
+#aj-root .vfx-grille-document-signataire{display:grid;gap:10px;grid-template-columns:minmax(220px,1fr) minmax(220px,1fr)}
+@media (max-width: 768px){#aj-root .vfx-grille-document-signataire,#aj-root .vfx-grille-document-signataire>label{grid-template-columns:minmax(0,1fr)}}
+
+/*
  * Valeur « Sens » (D 512, C 512) de « Lignes de relevé » et valeurs de cellule du même aspect (notes sous l'imputation
  * proposée d'un relevé analysé…) : 11 px en --navy-300, 5,48:1 sur blanc. Le seuil AA (4,5:1) était déjà tenu, mais la
  * valeur est très petite et pâle : --navy-500 (plus de 9:1). Ces textes n'ont pas de classe, leur couleur est écrite dans
@@ -419,9 +473,8 @@
  * Menu latéral, groupe replié qui contient la page ouverte (décision du 07/12/2026 du référent métier, #955 · c1,
  * réponse C) : un groupe replié n'affiche que son titre (#955) ; une pastille dorée, posée par Shell.tsx juste après le
  * libellé, signale que la page ouverte y est. Valeurs de la simulation montrée au référent métier (capture 955-3,
- * option C) : rond de 7 px en --gold-400, halo de 3 px, 9 px après le libellé. inline-block : le titre est en flex
- * au-dessus de 1 024 px (la marge droite automatique garde la flèche au bout de la ligne), en bloc en dessous (la
- * pastille se place juste avant la flèche). Le texte pour les lecteurs d'écran est dans une étiquette .sr-only (aj.css).
+ * option C) : rond de 7 px en --gold-400, halo de 3 px, 9 px après le libellé. inline-block : titre en flex
+ * à toutes les largeurs (#955 · c2) ; la marge droite automatique garde la flèche au bout de la ligne. Le texte pour les lecteurs d'écran est dans une étiquette .sr-only (aj.css).
  * Contraste élevé de Windows (forced-colors) : le navigateur remplacerait le fond doré par celui du système et retirerait
  * le halo, et la pastille se confondrait avec le fond du menu ; elle prend la couleur du texte du système (CanvasText),
  * comme les bordures du module dans ce mode (aj.css). L'aspect normal ne change pas.
@@ -451,3 +504,17 @@
  * et 768 px) ; à partir de 769 px, elle ne s'applique pas.
  */
 @media (max-width: 768px){#aj-root .vfx-acte-express-texte{overflow-wrap:anywhere}}
+
+/*
+ * Croix de fermeture des fenêtres du module (réponses du référent métier du 07/12/2026, #956 · c2, option A) ; test :
+ * correctifs-croix-fenetre.test.tsx. Sur téléphone, un titre de fenêtre long serrait la croix : elle restait visible
+ * mais rétrécissait, et le × avec elle (« État de frais & honoraires » : 21 px de large à 320 px, 24 px à 375 px, 25 px
+ * à 414 px ; « Assistant de mandat — auto-planification » : 23, 26 et 28 px ; 32 px dès 768 px ; mesuré dans Chrome le
+ * 07/12/2026). Cause : l'en-tête de fenêtre (.modal-head) est en flex, et la croix (.modal-close, 32 × 32 px dans
+ * aj.css) gardait le rétrécissement par défaut. Elle ne rétrécit plus : 32 px dans toutes les fenêtres (la croix de
+ * ModalHeader est la seule du module), et le titre passe à la ligne un peu plus tôt. Valeur de la simulation montrée au
+ * référent métier (capture 956-5, option A) : dans les deux fenêtres essayées, la croix garde 32 px à 320, 375 et 414 px,
+ * et le titre ne prend aucune ligne de plus (état de frais : 4 lignes à 320 px, 2 à 375 et 414 px ; assistant : 2).
+ * Quand la croix avait déjà ses 32 px (ordinateur, tablette, titre court), rien ne change.
+ */
+#aj-root .modal-close{flex-shrink:0}

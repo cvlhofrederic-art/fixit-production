@@ -18,7 +18,7 @@ import {
   MESSAGES_ETAT_ECHEANCES,
 } from '@/lib/administrateur-judiciaire/domain/echeances-mandat'
 import { listerCoproprietairesCopropriete } from '@/lib/administrateur-judiciaire/domain/fiche-360'
-import { formatEuros } from '@/lib/administrateur-judiciaire/domain/format'
+import { formatEuros, formatNombre } from '@/lib/administrateur-judiciaire/domain/format'
 import {
   controlerListeCoproprietaires,
   parserListeCoproprietaires,
@@ -27,6 +27,7 @@ import {
   type ResultatListeCoproprietaires,
 } from '@/lib/administrateur-judiciaire/domain/import/liste-coproprietaires'
 import {
+  LIBELLE_DELAI_APUREMENT,
   PIECES_REPRISE,
   piecesRepriseRecues,
   REGLE_MOTEUR_PAR_DELAI_PIECE,
@@ -50,7 +51,7 @@ const libelleDelaiPiece = (delai: string): string =>
   delai === 'pratique'
     ? 'sans délai légal'
     : delai === 'apurement'
-      ? "deux mois après le délai d'un mois"
+      ? LIBELLE_DELAI_APUREMENT
       : `sous ${delai}`
 
 /**
@@ -192,12 +193,12 @@ export function RepriseJudiciaireModule() {
           },
           {
             icon: 'home',
-            num: `${Math.round(sommeQuotesParts * 1e4)}/10000`,
+            num: `${formatNombre(Math.round(sommeQuotesParts * 1e4))}/${formatNombre(10_000)}`,
             lbl: 'Tantièmes enregistrés',
             sub:
               Math.abs(sommeQuotesParts - 1) < 5e-4 || personnes.length === 0
                 ? 'complet'
-                : 'écart avec 10 000 : liste incomplète ou en double',
+                : 'écart avec 10\u00A0000 : liste incomplète ou en double',
             accent: personnes.length && Math.abs(sommeQuotesParts - 1) >= 5e-4 ? 'amber' : 'sage',
           },
           {
@@ -222,7 +223,7 @@ export function RepriseJudiciaireModule() {
       />
       <Panel
         title="Importer la liste des copropriétaires"
-        sub="CSV avec en-tête : nom, lot, tantièmes (fraction ou nombre sur 10 000), puis solde, téléphone, e-mail"
+        sub="CSV avec en-tête : nom, lot, tantièmes (fraction ou nombre sur 10 000), puis solde, téléphone, e-mail"
         icon="upload"
       >
         <div
@@ -293,11 +294,11 @@ export function RepriseJudiciaireModule() {
                   icon="check"
                   title="Contrôle de la liste"
                 >
-                  {analyse.controle.sommeTantiemes}
+                  {formatNombre(analyse.controle.sommeTantiemes)}
                   {' tantièmes sur '}
-                  {analyse.controle.denominateur}
+                  {formatNombre(analyse.controle.denominateur)}
                   {analyse.controle.ecartTantiemes !== 0
-                    ? ` (écart ${analyse.controle.ecartTantiemes > 0 ? '+' : ''}${analyse.controle.ecartTantiemes})`
+                    ? ` (écart ${analyse.controle.ecartTantiemes > 0 ? '+' : ''}${formatNombre(analyse.controle.ecartTantiemes)})`
                     : ''}
                   {' · '}
                   {analyse.controle.debiteurs}
@@ -333,7 +334,7 @@ export function RepriseJudiciaireModule() {
                       h: 'Tantièmes',
                       render: (ligne) => (
                         <span className="mono">
-                          {ligne.tantiemes.numerateur}/{ligne.tantiemes.denominateur}
+                          {formatNombre(ligne.tantiemes.numerateur)}/{formatNombre(ligne.tantiemes.denominateur)}
                         </span>
                       ),
                     },

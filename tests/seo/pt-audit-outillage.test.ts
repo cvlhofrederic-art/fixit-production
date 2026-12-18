@@ -155,9 +155,9 @@ describe('classer', () => {
     expect(classer('/pt/profissional/x/').groupe).toBe('profil-pro')
     expect(classer('/fr/services/').groupe).toBe('hors-pt')
   })
-  it('listes de référence : 22 villes du CSV, plus Ponte de Lima (06/12/2026), 21 métiers', () => {
+  it('listes de référence : 22 villes du CSV, plus Ponte de Lima (06/12/2026) et Viana do Castelo (15/12/2026), 21 métiers', () => {
     expect(VILLES_CSV).toHaveLength(22)
-    expect(VILLES).toEqual([...VILLES_CSV, 'ponte-de-lima'])
+    expect(VILLES).toEqual([...VILLES_CSV, 'ponte-de-lima', 'viana-do-castelo'])
     expect(METIERS).toHaveLength(21)
     expect(modeleMesure('servicos')).toBe('servicos')
     expect(modeleMesure('precos')).toBe('hors-grille')

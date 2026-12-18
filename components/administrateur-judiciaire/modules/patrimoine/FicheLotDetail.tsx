@@ -7,10 +7,11 @@ import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/adminis
 import { Pill } from '@/components/administrateur-judiciaire/ui/Pill'
 import { dateIsoVersFr } from '@/lib/administrateur-judiciaire/domain/dates'
 import { quotePartPourcent } from '@/lib/administrateur-judiciaire/domain/fiche-lot'
-import { formatEuros } from '@/lib/administrateur-judiciaire/domain/format'
+import { formatEuros, formatNombre } from '@/lib/administrateur-judiciaire/domain/format'
 
 const KIND_OCCUPATION = { Loué: 'amber', Résident: 'sage', Vacant: 'rust' } as const
-const nombre = (valeur: number) => valeur.toLocaleString('fr-FR')
+/** Tantièmes et surfaces : séparateur des milliers des montants (réponses du référent métier du 09/12/2026, #990 · c4). */
+const nombre = (valeur: number) => formatNombre(valeur)
 const date = (valeur: string | null) => (valeur ? dateIsoVersFr(valeur) : '')
 const ouiNon = (valeur: boolean) => (valeur ? 'Oui' : 'Non')
 

@@ -23,7 +23,7 @@ import { CITIES } from '@/lib/data/seo-pages-data'
 import { DESCRICAO_MAX } from '@/lib/seo/pt-meta'
 import { TELEFONE_PT_TEXTE } from '@/lib/seo/entite-pt'
 import { getAllPtSitemapUrls } from '@/lib/sitemap-pt-pages'
-import { DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_LIGACOES_AGUEDA_TELHADOS, DATA_PAGINAS_AGUEDA, DATA_PONTE_DE_LIMA, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
+import { DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_LIGACOES_AGUEDA_TELHADOS, DATA_PAGINAS_AGUEDA, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
 
 const BASE = 'https://vitfix.io'
 const TELHADOS = '/pt/servicos/limpeza-de-telhados/'
@@ -31,9 +31,11 @@ const params = (slug: string) => ({ params: Promise.resolve({ slug }) })
 const espacos = (t: string | null | undefined) => (t ?? '').replace(/\s+/g, ' ').trim()
 
 // Concelhos des trois distritos (18 + 14 + 19) : ceux de la grille pour Porto, la liste officielle pour Braga et Aveiro ; plus le
-// concelho de Ponte de Lima, dans la zone depuis le 06/12/2026.
+// concelho de Ponte de Lima, dans la zone depuis le 06/12/2026, et les dix concelhos de son distrito, Viana do Castelo, dans la
+// zone depuis le 15/12/2026 (liste officielle).
 const CONCELHOS = [
-  'Ponte de Lima',
+  'Arcos de Valdevez', 'Caminha', 'Melgaço', 'Monção', 'Paredes de Coura', 'Ponte da Barca', 'Ponte de Lima', 'Valença',
+  'Viana do Castelo', 'Vila Nova de Cerveira',
   ...CITIES.filter((c) => c.distrito === 'Porto').map((c) => c.name),
   'Amares', 'Barcelos', 'Braga', 'Cabeceiras de Basto', 'Celorico de Basto', 'Esposende', 'Fafe', 'Guimarães', 'Póvoa de Lanhoso',
   'Terras de Bouro', 'Vieira do Minho', 'Vila Nova de Famalicão', 'Vila Verde', 'Vizela',
@@ -65,7 +67,7 @@ describe('limpeza de telhados : H1 et description avec lavagem et impermeabiliza
       expect(texte).toMatch(/limpeza de telhados/i)
       expect(texte).toMatch(/lavagem/i)
       expect(texte).toMatch(/impermeabilização/i)
-      expect(texte).toContain('nos distritos do Porto, Braga e Aveiro')
+      expect(texte).toContain('nos distritos do Porto, Braga, Aveiro e Viana do Castelo')
     }
     const d = String(metadataLimpeza.description)
     expect(d.length).toBeGreaterThanOrEqual(120)
@@ -134,7 +136,7 @@ describe('limpeza de telhados : ce qui change d’une zone à l’autre', () => 
     expect(textoCondicoes).not.toMatch(/€|\beuros?\b|%|\bhoras?\b|garant|promet|nevoeiro/i)
   })
 
-  it('concelhos nommés seulement en exemples, des trois distritos, Aveiro et Águeda compris, et Ponte de Lima ; jamais plus de deux d’affilée', () => {
+  it('concelhos nommés seulement en exemples, des quatre distritos, Aveiro, Águeda et Ponte de Lima compris ; jamais plus de deux d’affilée', () => {
     expect(concelhosCitados(textoCondicoes)).toEqual(['Águeda', 'Aveiro', 'Braga', 'Espinho', 'Ponte de Lima', 'Porto', 'Vila do Conde'])
     expect(enumeracoes(textoCondicoes)).toEqual([])
     // Le détecteur repère bien une énumération de trois noms.
@@ -143,8 +145,8 @@ describe('limpeza de telhados : ce qui change d’une zone à l’autre', () => 
     // Page entière (hors JSON-LD), la zone de l'équipe mise à part : aucune énumération non plus.
     const c = render(LimpezaDeTelhadosPage()).container.cloneNode(true) as HTMLElement
     c.querySelectorAll('script').forEach((s) => s.remove())
-    // Zone : « Porto, Braga e Aveiro » (distritos) et la pastille « Porto, Braga, Aveiro e Ponte de Lima » (06/12/2026).
-    expect(enumeracoes(espacos(c.textContent).replaceAll('Porto, Braga, Aveiro e Ponte de Lima', '').replaceAll('Porto, Braga e Aveiro', ''))).toEqual([])
+    // Zone : « Porto, Braga, Aveiro e Viana do Castelo » (distritos, 15/12/2026) et le titre indexé « Porto, Braga e Aveiro ».
+    expect(enumeracoes(espacos(c.textContent).replaceAll('Porto, Braga, Aveiro e Viana do Castelo', '').replaceAll('Porto, Braga e Aveiro', ''))).toEqual([])
   })
 
   it('fréquence : la même que la FAQ et « Quando limpar » (tous les ans, avant les pluies d’automne), sans nouvelle promesse', () => {
@@ -197,22 +199,24 @@ describe('dates des pages touchées', () => {
   const urls = getAllPtSitemapUrls(BASE)
   const date = (chemin: string) => urls.find((u) => u.url === `${BASE}${chemin}`)?.lastModified
 
-  it('les trois pages d’Águeda prennent DATA_LIGACOES_AGUEDA_TELHADOS ; limpeza de telhados : ses textes à DATA_ZONA_DISTRITOS, sa zone à DATA_PONTE_DE_LIMA', () => {
+  it('les trois pages d’Águeda prennent DATA_LIGACOES_AGUEDA_TELHADOS ; limpeza de telhados : ses textes à DATA_ZONA_DISTRITOS, sa zone à DATA_VIANA_DO_CASTELO', () => {
     expect(DATA_LIGACOES_AGUEDA_TELHADOS).toMatch(/^\d{4}-\d{2}-\d{2}$/)
     // Même lot que la zone des trois distritos : les deux dates se reportent ensemble au jour de la fusion.
     expect(DATA_LIGACOES_AGUEDA_TELHADOS).toBe(DATA_ZONA_DISTRITOS)
     for (const slug of ['limpeza-de-terrenos-agueda', 'terraplanagem-agueda', 'poda-arvores-agueda']) {
       expect(date(`/pt/servicos/${slug}/`), slug).toBe(DATA_LIGACOES_AGUEDA_TELHADOS)
     }
-    // Zone étendue au concelho de Ponte de Lima le 06/12/2026 (dataModificacaoZona) : seul le lastmod de la page change.
-    expect(date(TELHADOS)).toBe(DATA_PONTE_DE_LIMA)
+    // Zone étendue au concelho de Ponte de Lima le 06/12/2026, puis au distrito de Viana do Castelo le 15/12/2026
+    // (dataModificacaoZona) : seul le lastmod de la page change.
+    expect(date(TELHADOS)).toBe(DATA_VIANA_DO_CASTELO)
     expect(LIMPEZA_DE_TELHADOS.dataModificacao).toBe(DATA_ZONA_DISTRITOS)
-    expect(LIMPEZA_DE_TELHADOS.dataModificacaoZona).toBe(DATA_PONTE_DE_LIMA)
+    expect(LIMPEZA_DE_TELHADOS.dataModificacaoZona).toBe(DATA_VIANA_DO_CASTELO)
   })
 
   it('rien d’autre ne bouge à Águeda : page ville et pages métier sans lien nouveau', () => {
-    // Ce lot ne touche pas la page ville ; la base géographique l'a réécrite depuis (DATA_CIDADE_AGUEDA_LOCALIDADES).
-    expect(date('/pt/cidade/agueda/')).toBe([DATA_PAGINAS_AGUEDA, DATA_ZONA_DISTRITOS, DATA_CIDADE_AGUEDA_LOCALIDADES].sort((a, b) => a.localeCompare(b)).at(-1))
+    // Ce lot ne touche pas la page ville ; la base géographique l'a réécrite depuis (DATA_CIDADE_AGUEDA_LOCALIDADES), puis le
+    // résumé des cartes de district (quatre distritos, DATA_VIANA_DO_CASTELO).
+    expect(date('/pt/cidade/agueda/')).toBe([DATA_PAGINAS_AGUEDA, DATA_ZONA_DISTRITOS, DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_VIANA_DO_CASTELO].sort((a, b) => a.localeCompare(b)).at(-1))
     for (const m of ['jardineiro', 'canalizador', 'limpeza-espacos', 'eletricista']) expect(date(`/pt/servicos/${m}-agueda/`), m).toBe(DATA_PAGINAS_AGUEDA)
     expect(date('/pt/servicos/poda-arvores-aveiro/')).not.toBe(DATA_LIGACOES_AGUEDA_TELHADOS)
   })

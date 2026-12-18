@@ -3,7 +3,7 @@
 // Cities × Services = Landing Pages
 // ============================================================
 
-import { DATA_LIGACOES_AGUEDA_TELHADOS, DATA_PONTE_DE_LIMA, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
+import { DATA_LIGACOES_AGUEDA_TELHADOS, DATA_PONTE_DE_LIMA, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
 
 export interface NotableFreguesia {
   name: string
@@ -1179,7 +1179,7 @@ export const CITIES: CityData[] = [
     lat: 41.7675,
     lng: -8.5831,
     freguesias: ['Arca e Ponte de Lima', 'Arcozelo', 'Correlhã', 'Refóios do Lima', 'Fornelos e Queijada', 'Feitosa', 'Ribeira', 'Ardegão, Freixo e Mato', 'Navió e Vitorino dos Piães', 'Facha', 'Fontão', 'Gandra', 'Anais', 'Rebordões (Souto)', 'Vitorino das Donas', 'Rebordões (Santa Maria)', 'Calheiros', 'Cabração e Moreira do Lima', 'Cabaços e Fojo Lobal', 'Bárrio e Cepões', 'Poiares', 'Seara', 'Calvelo', 'Gemieira', 'São Pedro d\'Arcos', 'Santa Comba', 'Beiral do Lima', 'Friastelas', 'Serdedelo', 'Gondufe', 'Brandara', 'Estorãos', 'Santa Cruz do Lima', 'Labruja', 'Bertiandos', 'Sá', 'Labrujó, Rendufe e Vilar do Monte', 'Boalhosa', 'Sandiães', 'Vilar das Almas', 'Gaifar'],
-    nearby: ['braga'],
+    nearby: ['braga', 'viana-do-castelo'],
     specialty: 'Uma das vilas mais antigas de Portugal, com foral de 4 de março de 1125, no vale do rio Lima (Alto Minho). O burgo medieval era cercado de muralhas e nove torres, das quais restam duas; a ponte foi, segundo a Câmara Municipal, a única passagem segura do rio Lima até aos finais da Idade Média. Concelho de 320 km² e 41 freguesias, com casas senhoriais e solares: a TURIHAB, associação do turismo de habitação que criou a marca Solares de Portugal, foi fundada em 1983 e tem sede em Ponte de Lima.',
     climateChallenges: [
       'Chuva abundante: 1 592,5 mm por ano em média, em 117 dias, com outubro, novembro, dezembro e janeiro acima de 200 mm cada (normal IPMA 1991-2020 da estação de Ponte de Lima), o que põe à prova telhados, caleiras e fachadas',
@@ -1222,6 +1222,76 @@ export const CITIES: CityData[] = [
         intro: 'Isolamento térmico em Ponte de Lima: capoto (ETICS) aplicado pela própria equipa VITFIX, isolamento de coberturas e correção de pontes térmicas. Na estação do IPMA de Ponte de Lima, a normal 1991-2020 dá 15,5 dias de geada e 38,8 dias com 30 °C ou mais por ano: isolar as paredes pelo exterior corta o frio do inverno e o calor do verão.',
         respostas: {
           'Quanto custa aplicar capoto por m²?': 'No concelho de Ponte de Lima, como nos distritos do Porto, Braga e Aveiro, a equipa VITFIX aplica capoto (sistema ETICS) por 53 a 58 € por m², sem IVA, com material e mão de obra, ou seja, entre 56,18 € e 71,34 € por m² com IVA, conforme a taxa aplicável à obra (preços de outubro de 2026). A taxa é de 23% (taxa normal) ou de 6% em certas obras da Lista I do Código do IVA, como as da verba 2.27 (empreitadas de beneficiação, remodelação, renovação, restauro, reparação ou conservação de imóveis ou partes autónomas destes afetos à habitação; os materiais incorporados pagam 23% quando excedem 20% do valor global da prestação de serviços) ou as da verba 2.23 (reabilitação de edifícios em área de reabilitação urbana). Para 150 m² de fachada, a simples multiplicação dá 7 950 a 8 700 €, sem IVA (8 427 a 10 701 € com IVA); é uma conta, não um orçamento. O preço final depende da espessura do isolamento, do estado e do acesso da fachada, e o orçamento é gratuito.',
+        },
+      },
+    },
+  },
+  {
+    // Viana do Castelo (15/12/2026, demande du propriétaire : les neuf autres concelhos du distrito, Ponte de Lima déjà fait) :
+    // capitale du distrito, seul autre concelho du distrito dans la grille ; les huit autres sont couverts par les pages de
+    // district, sans page propre (aucune page par concelho, freguesia ou lugar sans chantier réel documenté). Faits sourcés
+    // (base géographique et sources : data/seo/geo/viana-do-castelo.json) : population INE Censos 2021 ; 30 freguesias de
+    // la CAOP 2025 (DGT), Barroselas, Carvoeiro, Cardielos, Serreleis, Mazarefes et Vila Fria repostas par la Lei n.º 25-A/2025,
+    // rangées par population 2021 (les six repostas à la fin, par population 2011, l'INE 2021 ne les séparant pas) ;
+    // coordonnées de la ville (OpenStreetMap, nœud 5057838422) ; climat : normale IPMA 1981-2010 de la station Viana do
+    // Castelo / Meadela (cn_81-10_VIANA_CASTELO.pdf ; aucune normale 1991-2020 dans le concelho ; données de la station
+    // jusqu'en 2005, complétées par le modèle WRF : on écrit « a normal dá », jamais « a estação registou ») ; littoral :
+    // Programa da Orla Costeira Caminha-Espinho (RCM n.º 111/2021) ; zones inondables : Aviso n.º 8101/2025/2 (PDM) ;
+    // centre historique : rapport 2024 de la Câmara Municipal sur l'ORU (ARU par l'Aviso n.º 9320/2013, ORU par l'Aviso
+    // n.º 6164/2016) ; granite de Santa Luzia, estuaire du Lima et sites Natura 2000 : Geoparque Litoral de Viana do Castelo.
+    // Pas d'économie locale : aucune source lue ne la décrit. Villes voisines de la grille : Ponte de Lima, Póvoa de Varzim
+    // (par la côte), Braga.
+    slug: 'viana-do-castelo',
+    name: 'Viana do Castelo',
+    distrito: 'Viana do Castelo',
+    population: 85778,
+    lat: 41.6935,
+    lng: -8.8283,
+    freguesias: ['Viana do Castelo (Santa Maria Maior e Monserrate) e Meadela', 'Darque', 'Areosa', 'Santa Marta de Portuzelo', 'Chafé', 'Geraz do Lima (Santa Maria, Santa Leocádia e Moreira) e Deão', 'Perre', 'Castelo do Neiva', 'Alvarães', 'Anha', 'Subportela, Deocriste e Portela Susã', 'Vila de Punhe', 'Carreço', 'Vila Franca', 'Afife', 'Lanheses', 'Nogueira, Meixedo e Vilar de Murteda', 'Mujães', 'Torre e Vila Mou', 'Outeiro', 'São Romão de Neiva', 'Freixieiro de Soutelo', 'Montaria', 'Amonde', 'Barroselas', 'Mazarefes', 'Vila Fria', 'Cardielos', 'Carvoeiro', 'Serreleis'],
+    nearby: ['ponte-de-lima', 'povoa-de-varzim', 'braga'],
+    specialty: 'Capital do distrito e o concelho mais populoso do Alto Minho (85 778 habitantes em 2021, 319 km² e 30 freguesias), na foz do rio Lima, entre o Atlântico e a serra de Santa Luzia, de granito. A vila recebeu o primeiro foral de D. Afonso III a 18 de junho de 1258; D. Maria II elevou-a a cidade a 20 de janeiro de 1848, com o nome de Viana do Castelo (até então Viana da Foz do Lima). O centro histórico é área de reabilitação urbana desde 2013 (Aviso n.º 9320/2013), com uma operação de reabilitação urbana aprovada em 2016 para 15 anos: no levantamento de 2024 da Câmara Municipal, 54 edifícios tinham graves problemas estruturais (84 em 2017) e 18 estavam em colapso estrutural (58 em 2017), com 83 obras em curso com alvará válido.',
+    climateChallenges: [
+      'Chuva abundante: 1 466,3 mm por ano em média, em 121 dias, com dezembro (213,3 mm), novembro (199,9 mm) e outubro (190,0 mm) como os meses mais chuvosos (normal IPMA 1981-2010 de Viana do Castelo, Meadela), o que põe à prova telhados, caleiras e fachadas',
+      'Chuvadas fortes: 22,2 dias por ano com 20 mm de chuva ou mais na mesma normal, que dá como maior valor diário 176,7 mm, a 22 de setembro de 1999: caleiras, tubos de queda e terraços têm de escoar muita água de uma vez',
+      'Clima ameno junto ao mar: temperatura média de 15,2 °C e 7,9 dias de geada por ano na mesma normal; o desgaste vem mais da humidade e da chuva do que do gelo',
+      'Orla costeira com troços de elevado risco de galgamento, inundação e erosão costeira, segundo o Programa da Orla Costeira Caminha-Espinho (Resolução do Conselho de Ministros n.º 111/2021), que fixa faixas de risco com regras próprias para obras',
+      'Zonas inundáveis junto ao rio e ao mar com regime próprio no PDM, adaptado em 2025 ao Plano de Gestão de Riscos de Inundações (Aviso n.º 8101/2025/2): a consultar antes de obras em caves e rés-do-chão',
+    ],
+    notableFreguesias: [
+      { name: 'Viana do Castelo (Santa Maria Maior e Monserrate) e Meadela', context: 'Freguesia da cidade e a mais populosa do concelho (25 157 habitantes em 2021), com o centro histórico, área de reabilitação urbana desde 2013.' },
+      { name: 'Darque', context: 'Segunda freguesia mais populosa (8 002 habitantes em 2021), na margem esquerda do rio Lima, em frente à cidade.' },
+      { name: 'Barroselas', context: 'Freguesia reposta pela Lei n.º 25-A/2025, como Carvoeiro, Cardielos, Serreleis, Mazarefes e Vila Fria: de 2013 a 2025, as seis estiveram agrupadas duas a duas.' },
+    ],
+    landmarks: [
+      'Centro histórico, área de reabilitação urbana desde 2013',
+      'Chafariz, antigos Paços do Concelho e conjunto da Misericórdia, na Praça da República, Monumentos Nacionais desde 1910',
+      'Forte de Santiago da Barra, na margem direita da foz do Lima, Imóvel de Interesse Público desde 1967',
+      'Ponte Eiffel, ponte metálica sobre o rio Lima inaugurada a 30 de junho de 1878',
+      'Serra de Santa Luzia, de granitos variscos',
+      'Rio Lima, Serra de Arga e Litoral Norte, três sítios da Rede Natura 2000 no concelho',
+      'Pavimentos graníticos da Gatenha, monumento natural local junto à costa',
+    ],
+    contentUpdatedAt: DATA_VIANA_DO_CASTELO,
+    serviceCityOverrides: {
+      'eletricista': {
+        intro: 'Eletricistas em Viana do Castelo, do centro histórico às freguesias do litoral e do vale do Lima: quadros elétricos, circuitos, tomadas e iluminação em prédios, moradias e casas antigas. A normal 1981-2010 do IPMA para Viana do Castelo (Meadela) dá 121 dias de chuva por ano: iluminação de jardim, portões automáticos e tomadas exteriores pedem caixas estanques e um diferencial que funcione.',
+      },
+      'canalizador': {
+        intro: 'Canalizadores em Viana do Castelo para fugas de água, esquentadores, autoclismos e esgotos entupidos, na cidade e nas freguesias do concelho. Junto ao mar a geada é rara (7,9 dias por ano na normal 1981-2010 do IPMA para Viana do Castelo), mas as chuvadas não: 22,2 dias por ano com 20 mm ou mais, em que ralos exteriores e esgotos pluviais entupidos fazem a água voltar para dentro de casa.',
+      },
+      'pintor': {
+        intro: 'Pintores em Viana do Castelo para fachadas, muros e interiores, dos prédios da cidade às moradias das freguesias. Na normal 1981-2010 do IPMA para Viana do Castelo (Meadela), julho dá 29,1 mm de chuva e dezembro 213,3 mm: a pintura exterior faz-se de preferência no verão, com a fachada seca. No centro histórico, área de reabilitação urbana, a Câmara Municipal criou para as operações urbanísticas de reabilitação um regime de incentivos nas taxas: redução em 50% do valor final das taxas de urbanização e edificação e de 100% nas taxas de ocupação de domínio público.',
+      },
+      'telhador': {
+        intro: 'Telhadores em Viana do Castelo para telhas partidas, infiltrações, caleiras e rufos. A normal 1981-2010 do IPMA para Viana do Castelo (Meadela) dá 10 dias por ano com 30 mm de chuva ou mais e um máximo diário de 176,7 mm: caleiras e tubos de queda subdimensionados ou entupidos transbordam para as paredes. A limpeza e impermeabilização de telhados é feita pela própria equipa VITFIX.',
+      },
+      'impermeabilizacao': {
+        intro: 'Impermeabilização de terraços, coberturas planas, caves e paredes enterradas em Viana do Castelo. Com 1 466,3 mm de chuva por ano na normal 1981-2010 do IPMA, e zonas inundáveis junto ao Lima e ao mar com regime próprio no PDM desde 2025 (Aviso n.º 8101/2025/2), caves e rés-do-chão destas zonas pedem uma impermeabilização feita antes das chuvas de outono.',
+      },
+      'isolamento-termico': {
+        intro: 'Isolamento térmico em Viana do Castelo: capoto (ETICS) aplicado pela própria equipa VITFIX, isolamento de coberturas e correção de pontes térmicas. Junto ao mar a geada é rara e o calor moderado (7,9 dias de geada e 72,7 dias com 25 °C ou mais por ano na normal 1981-2010 do IPMA para Viana do Castelo): o capoto serve sobretudo para guardar o calor no inverno húmido e evitar a condensação nas paredes frias.',
+        respostas: {
+          'Quanto custa aplicar capoto por m²?': 'Nos distritos do Porto, Braga, Aveiro e Viana do Castelo, a equipa VITFIX aplica capoto (sistema ETICS) por 53 a 58 € por m², sem IVA, com material e mão de obra, ou seja, entre 56,18 € e 71,34 € por m² com IVA, conforme a taxa aplicável à obra (preços de outubro de 2026). A taxa é de 23% (taxa normal) ou de 6% em certas obras da Lista I do Código do IVA, como as da verba 2.27 (empreitadas de beneficiação, remodelação, renovação, restauro, reparação ou conservação de imóveis ou partes autónomas destes afetos à habitação; os materiais incorporados pagam 23% quando excedem 20% do valor global da prestação de serviços) ou as da verba 2.23 (reabilitação de edifícios em área de reabilitação urbana, como o centro histórico de Viana do Castelo). Para 150 m² de fachada, a simples multiplicação dá 7 950 a 8 700 €, sem IVA (8 427 a 10 701 € com IVA); é uma conta, não um orçamento. O preço final depende da espessura do isolamento, do estado e do acesso da fachada, e o orçamento é gratuito.',
         },
       },
     },

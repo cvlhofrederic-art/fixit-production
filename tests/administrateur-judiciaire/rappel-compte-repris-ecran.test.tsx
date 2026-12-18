@@ -17,7 +17,9 @@ import { monterTresorerie } from './ecran-rapprochement-commun'
  * (jour figé au 04/06/2026), comptes fictifs.
  */
 
-const REPRIS = "Ancien compte : compte repris de l'ancien syndic ou administrateur"
+// Apostrophes courbes dans tout le rappel (réponses du référent métier du 07/12/2026, #959 · c4 (2)). Les deux bandeaux
+// suivants ne sont pas le rappel : ils gardent le nom de la nature tel qu'il s'écrit dans le tableau et le formulaire.
+const REPRIS = 'Ancien compte : compte repris de l’ancien syndic ou administrateur'
 const RAPPEL = `${REPRIS} non soldé (1\u00a0500,00\u00a0€). Virer le solde sur le compte du mandat puis le clôturer.`
 const A_CLOTURER = `${REPRIS} soldé. Le clôturer.`
 const SOLDE_INCONNU = "Compte repris de l'ancien syndic ou administrateur : solde inconnu ici."

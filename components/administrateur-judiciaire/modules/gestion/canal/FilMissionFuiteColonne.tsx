@@ -92,30 +92,30 @@ const FACTURE_FUITE: OptionsDocument = {
     },
     {
       k: "Main-d'œuvre (1 h 40)",
-      v: '320,00 €',
+      v: '320,00\u00A0€',
     },
     {
       k: 'Raccord + collier + manchon',
-      v: '90,00 €',
+      v: '90,00\u00A0€',
     },
     {
       k: 'Déplacement',
-      v: '100,00 €',
+      v: '100,00\u00A0€',
     },
     {
       h: 'Totaux',
     },
     {
       k: 'Total HT',
-      v: '510,00 €',
+      v: '510,00\u00A0€',
     },
     {
       k: 'TVA 20 %',
-      v: '102,00 €',
+      v: '102,00\u00A0€',
     },
     {
       k: 'Total TTC',
-      v: '612,00 €',
+      v: '612,00\u00A0€',
     },
     {
       h: 'Règlement',
@@ -426,7 +426,7 @@ export function FilMissionFuiteColonne({ mission, wf, onValidate, onCompta, push
                   </button>
                   <button className="btn ghost sm" onClick={() => push(FACTURE_FUITE)}>
                     <Icon name="coin" />
-                    Facture — 612 € TTC
+                    Facture — 612 € TTC
                   </button>
                 </div>
               </div>
