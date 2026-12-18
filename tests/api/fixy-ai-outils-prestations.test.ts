@@ -1,0 +1,216 @@
+// @vitest-environment node
+// Fixy et le catalogue des prestations (app/api/fixy-ai/tools.ts et route.ts), règle du 18/12/2026 (« fait au mieux » de
+// Frédéric). Le catalogue enregistre une fourchette : étiquette [unit:…|min:…|max:…] de la description (elle fait foi),
+// minimum dans price_ht, maximum dans price_ttc. Fixy la lisait comme un prix HT et un prix TTC : sa liste et sa consigne
+// montraient le maximum comme « le prix », « mets le prix à 80 € » écrivait 66,67 et 80 dans les colonnes sans
+// l'étiquette (l'écran Prestations et les devis préremplis gardaient l'ancien prix), une description changée effaçait
+// l'étiquette, et le prix du catalogue recopié dans amount passait pour un montant TTC dicté.
+// Base et modèle simulés, données fictives.
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { NextRequest } from 'next/server'
+
+import { etat, type Ligne } from '../helpers/base-memoire-pointage'
+import { libellePrixCatalogue, prixUniqueDuCatalogue } from '@/lib/devis-prerempli'
+
+const ia = vi.hoisted(() => ({ messages: [] as Array<{ role: string; content: string }> }))
+
+vi.mock('@/lib/supabase-server', async () => ({ supabaseAdmin: (await import('../helpers/base-memoire-pointage')).supabaseMemoire }))
+vi.mock('@/lib/logger', async () => (await import('../helpers/mocks-routes-api')).loggerSilencieux())
+vi.mock('@/lib/rate-limit', async () => (await import('../helpers/mocks-routes-api')).rateLimitPermissif())
+vi.mock('@/lib/auth-helpers', async (io) => {
+  const base = await import('../helpers/base-memoire-pointage')
+  return (await import('../helpers/mocks-routes-api')).authHelpersReels(io, () => base.etat.user)
+})
+vi.mock('@/lib/ai/relais', () => ({
+  iaTexteDisponible: vi.fn(async () => true),
+  appelerIA: vi.fn(async (params: { messages: Array<{ role: string; content: string }> }) => {
+    ia.messages = params.messages
+    return { choices: [{ message: { content: JSON.stringify({ response: 'ok', actions: [] }) } }] }
+  }),
+}))
+vi.mock('@/lib/pending-confirmations', () => ({ storePendingConfirmation: vi.fn(), consumePendingConfirmation: vi.fn() }))
+
+const { TOOLS } = await import('@/app/api/fixy-ai/tools')
+const { POST } = await import('@/app/api/fixy-ai/route')
+
+const FICHE = '6d1e2f3a-4b5c-4d6e-8f7a-8b9c0d1e2f01'
+const AUTRE_FICHE = '6d1e2f3a-4b5c-4d6e-8f7a-8b9c0d1e2f02'
+const ARTISAN = { id: '6d1e2f3a-4b5c-4d6e-8f7a-8b9c0d1e2f03', email: 'artisan@x.example', app_metadata: { role: 'artisan' } }
+
+const prestation = (id: string, name: string, description: string, prixHt: number, prixTtc: number, artisanId = FICHE): Ligne => ({
+  id, artisan_id: artisanId, name, description, price_ht: prixHt, price_ttc: prixTtc, duration_minutes: 60, active: true,
+})
+const ligne = (id: string) => etat.tables.services.find(s => s.id === id) as Ligne
+const euros = (montant: number) => `${montant} €`
+
+/** Consigne reçue par le modèle quand le navigateur envoie ce contexte. */
+async function consigne(context: Record<string, unknown>): Promise<string> {
+  const res = await POST(new NextRequest('https://vitfix.io/api/fixy-ai', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer tok', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'Quels sont mes prix ?', artisan_id: FICHE, context, locale: 'fr' }),
+  }))
+  expect(res.status).toBe(200)
+  return ia.messages[0]?.content ?? ''
+}
+
+beforeEach(() => {
+  etat.tables = {
+    profiles_artisan: [{ id: FICHE, user_id: ARTISAN.id }],
+    services: [
+      prestation('s-unique', 'Débouchage', 'Évier ou WC [unit:forfait|min:120|max:120] [scope:mo]', 120, 120),
+      prestation('s-fourchette', 'Élagage d’arbres', 'Arbres de plus de 5 m [unit:forfait|min:150|max:600] [scope:mo]', 150, 600),
+      prestation('s-sur-devis', 'Recherche de fuite', '[unit:forfait|min:0|max:0] [scope:mo]', 0, 0),
+      // Colonnes changées par l'ancien update_service sans l'étiquette : l'écran Prestations affiche 90 €.
+      prestation('s-ecart', 'Plomberie', '[unit:heure|min:90|max:90] [scope:mo]', 66.67, 80),
+      prestation('s-materiau', 'Câble 2,5 mm²', 'Rouleau [unit:forfait|min:0|max:0] [scope:mat] [cost:12|margin:30]', 0, 0),
+      prestation('s-crochets', 'Pose de carrelage', 'Pose [hors fourniture] [unit:m2|min:30|max:40] [scope:mo]', 30, 40),
+      prestation('s-autre', 'Débouchage', '[unit:forfait|min:50|max:50]', 50, 50, AUTRE_FICHE),
+    ],
+  }
+  etat.user = ARTISAN
+  etat.ecritures = []
+  etat.tablesAbsentes = new Set()
+  etat.colonnesAbsentes.clear()
+  etat.pannes.clear()
+  ia.messages = []
+})
+
+describe('list_services : le prix que la ligne reprend, sinon la fourchette à chiffrer', () => {
+  it('prix unique, fourchette, sur devis, et l’étiquette plutôt que les colonnes', async () => {
+    const { success, detail } = await TOOLS.list_services.execute({}, FICHE)
+    expect(success).toBe(true)
+    expect(detail).toContain('✅ Débouchage — 120 € — 60min')
+    expect(detail).toContain('✅ Élagage d’arbres — fourchette 150 € – 600 €, prix à chiffrer — 60min')
+    expect(detail).toContain('✅ Recherche de fuite — sur devis — 60min')
+    expect(detail).toContain('✅ Plomberie — 90 € — 60min')
+  })
+})
+
+describe('create_service : étiquette et colonnes écrites comme l’écran des prestations', () => {
+  it.each<[string, Record<string, unknown>, string, number, number]>([
+    ['prix unique', { name: 'Détartrage', price_min: 90, price_max: 90 }, '[unit:forfait|min:90|max:90]', 90, 90],
+    ['une seule borne dictée : prix unique', { name: 'Tonte', price_max: 45 }, '[unit:forfait|min:45|max:45]', 45, 45],
+    ['fourchette, avec une description', { name: 'Taille de haies', price_min: 150, price_max: 600, description: 'Haies de plus de 2 m' },
+      'Haies de plus de 2 m [unit:forfait|min:150|max:600]', 150, 600],
+    ['bornes dans le désordre : remises dans l’ordre', { name: 'Ravalement', price_min: 120, price_max: 80 }, '[unit:forfait|min:80|max:120]', 80, 120],
+    ['aucun prix : sur devis', { name: 'Diagnostic' }, '[unit:forfait|min:0|max:0]', 0, 0],
+  ])('%s', async (_cas, params, description, prixHt, prixTtc) => {
+    const { success } = await TOOLS.create_service.execute(params, FICHE)
+    expect(success).toBe(true)
+    const creee = etat.tables.services.find(s => s.name === params.name) as Ligne
+    expect(creee).toMatchObject({ artisan_id: FICHE, description, price_ht: prixHt, price_ttc: prixTtc })
+  })
+
+  it.each<[string, Record<string, unknown>]>([
+    ['prix illisible', { name: 'Tonte', price_min: 'quatre-vingts' }],
+    // Ancien appel : il créait une prestation « sur devis » sans le dire.
+    ['prix sous les anciens noms', { name: 'Tonte', price_ht: 66.67, price_ttc: 80 }],
+  ])('%s : refusé avec un message, rien n’est écrit', async (_cas, params) => {
+    const { success, detail } = await TOOLS.create_service.execute(params, FICHE)
+    expect(success).toBe(false)
+    expect(detail).toMatch(/^Prix/)
+    expect(etat.ecritures).toEqual([])
+  })
+})
+
+describe('update_service : le prix demandé partout (étiquette et colonnes)', () => {
+  it('« mets le prix à 80 € » sur une fourchette : prix unique 80 €, texte et autres étiquettes gardés', async () => {
+    const { success } = await TOOLS.update_service.execute({ service_id: 's-fourchette', price_min: 80, price_max: 80 }, FICHE)
+    expect(success).toBe(true)
+    const modifiee = ligne('s-fourchette')
+    expect(modifiee).toMatchObject({
+      description: 'Arbres de plus de 5 m [unit:forfait|min:80|max:80] [scope:mo]', price_ht: 80, price_ttc: 80,
+    })
+    // Ce que reprennent les devis préremplis et les menus des formulaires.
+    expect(prixUniqueDuCatalogue(modifiee)).toBe(80)
+    expect(libellePrixCatalogue(modifiee, euros)).toBe('80 €')
+  })
+
+  it('fourchette demandée : ses deux bornes, l’unité gardée', async () => {
+    await TOOLS.update_service.execute({ service_id: 's-ecart', price_min: 70, price_max: 110 }, FICHE)
+    expect(ligne('s-ecart')).toMatchObject({ description: '[unit:heure|min:70|max:110] [scope:mo]', price_ht: 70, price_ttc: 110 })
+  })
+
+  it('« sur devis » : les deux bornes à 0', async () => {
+    await TOOLS.update_service.execute({ service_id: 's-unique', price_min: 0, price_max: 0 }, FICHE)
+    expect(ligne('s-unique')).toMatchObject({ description: 'Évier ou WC [unit:forfait|min:0|max:0] [scope:mo]', price_ht: 0, price_ttc: 0 })
+  })
+
+  it('description seule : le nouveau texte, la fourchette et les étiquettes du matériau gardées', async () => {
+    await TOOLS.update_service.execute({ service_id: 's-materiau', description: 'Rouleau de 100 m' }, FICHE)
+    expect(ligne('s-materiau')).toMatchObject({
+      description: 'Rouleau de 100 m [unit:forfait|min:0|max:0] [scope:mat] [cost:12|margin:30]', price_ht: 0, price_ttc: 0,
+    })
+  })
+
+  it('description à crochets de l’artisan : remplacée avec son texte, les étiquettes du catalogue gardées', async () => {
+    await TOOLS.update_service.execute({ service_id: 's-crochets', description: 'Pose fourniture comprise' }, FICHE)
+    expect(ligne('s-crochets').description).toBe('Pose fourniture comprise [unit:m2|min:30|max:40] [scope:mo]')
+  })
+
+  it('description nulle : ignorée (elle devenait « null »), rien n’est écrit', async () => {
+    const { success } = await TOOLS.update_service.execute({ service_id: 's-unique', description: null }, FICHE)
+    expect(success).toBe(false)
+    expect(etat.ecritures).toEqual([])
+  })
+
+  it('nom seul : la description et les prix ne bougent pas', async () => {
+    await TOOLS.update_service.execute({ service_id: 's-unique', name: 'Débouchage évier' }, FICHE)
+    expect(ligne('s-unique')).toMatchObject({
+      name: 'Débouchage évier', description: 'Évier ou WC [unit:forfait|min:120|max:120] [scope:mo]', price_ht: 120, price_ttc: 120,
+    })
+  })
+
+  it.each<[string, Record<string, unknown>]>([
+    // Ancien appel : seul le nom était écrit, le prix ignoré sans le dire.
+    ['prix sous les anciens noms', { service_id: 's-fourchette', name: 'Élagage', price_ht: 66.67, price_ttc: 80 }],
+    ['une seule borne (elle ramènerait la fourchette à un prix unique)', { service_id: 's-fourchette', price_min: 60 }],
+    ['prix illisible', { service_id: 's-fourchette', price_min: 'soixante', price_max: 90 }],
+  ])('%s : refusé avec un message, rien n’est écrit', async (_cas, params) => {
+    const { success, detail } = await TOOLS.update_service.execute(params, FICHE)
+    expect(success).toBe(false)
+    expect(detail).toMatch(/^Prix/)
+    expect(etat.ecritures).toEqual([])
+  })
+
+  it('lecture de la prestation en échec : l’erreur est rendue, rien n’est écrit', async () => {
+    etat.pannes.set('services', 1)
+    const { success, detail } = await TOOLS.update_service.execute({ service_id: 's-fourchette', price_min: 80, price_max: 80 }, FICHE)
+    expect(success).toBe(false)
+    expect(detail).toContain('statement timeout')
+    expect(etat.ecritures).toEqual([])
+  })
+
+  it('prestation d’une autre fiche : refusée, rien n’est écrit', async () => {
+    const { success } = await TOOLS.update_service.execute({ service_id: 's-autre', price_min: 10, price_max: 10 }, FICHE)
+    expect(success).toBe(false)
+    expect(ligne('s-autre')).toMatchObject({ description: '[unit:forfait|min:50|max:50]', price_ht: 50, price_ttc: 50 })
+    expect(etat.ecritures).toEqual([])
+  })
+})
+
+describe('consigne de Fixy : prix des prestations et montant dicté', () => {
+  it('annonce chaque prestation à son prix lu dans l’étiquette, comme list_services', async () => {
+    const services = etat.tables.services.filter(s => s.artisan_id === FICHE)
+      .map(({ id, name, active, price_ht, price_ttc, duration_minutes, description }) => ({ id, name, active, price_ht, price_ttc, duration_minutes, description }))
+    const prompt = await consigne({ services })
+    expect(prompt).toContain('- ID:s-unique | Débouchage | ACTIF | 120 € | 60min')
+    expect(prompt).toContain('- ID:s-fourchette | Élagage d’arbres | ACTIF | fourchette 150 € – 600 €, prix à chiffrer | 60min')
+    expect(prompt).toContain('- ID:s-sur-devis | Recherche de fuite | ACTIF | sur devis | 60min')
+    expect(prompt).toContain('- ID:s-ecart | Plomberie | ACTIF | 90 € | 60min')
+  })
+
+  it('navigateur d’avant (sans la description) : bornes lues dans les colonnes', async () => {
+    const prompt = await consigne({ services: [{ id: 's-x', name: 'Taille', active: true, price_ht: 150, price_ttc: 600, duration_minutes: 30 }] })
+    expect(prompt).toContain('- ID:s-x | Taille | ACTIF | fourchette 150 € – 600 €, prix à chiffrer | 30min')
+  })
+
+  it('le prix du catalogue n’est jamais un montant dicté ; les prix se modifient par price_min et price_max', async () => {
+    const prompt = await consigne({})
+    expect(prompt).toContain('ne le mets jamais dans amount')
+    expect(prompt).toContain('motif à prix unique : ne le demande pas')
+    expect(prompt).toContain('"tool": "update_service", "params": { "service_id": "...", "price_min": 80, "price_max": 80 }')
+    expect(prompt).not.toMatch(/price_ht|price_ttc/)
+  })
+})

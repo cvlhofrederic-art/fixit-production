@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-server'
-import { TOOLS, buildToolDescriptions, type ToolResult } from './tools'
+import { TOOLS, buildToolDescriptions, prixAnnonceParFixy, type ToolResult } from './tools'
+import type { PrestationCatalogue } from '@/lib/devis-prerempli'
 import { type GroqResponse } from '@/lib/groq'
 import { appelerIA, iaTexteDisponible } from '@/lib/ai/relais'
 // crypto.randomUUID() is available globally (Web Crypto API)
@@ -60,9 +61,9 @@ function buildSystemPrompt(context: Record<string, any>, locale?: string, agenda
   }
   const dateMappingStr = dateMapping.join('\n')
 
-  // Services
+  // Services : prix lu dans l'étiquette de la description (navigateur d'avant : dans les colonnes minimum et maximum)
   const serviceLines = (context.services || []).map((s: Record<string, unknown>) =>
-    `- ID:${s.id} | ${s.name} | ${s.active ? 'ACTIF' : 'INACTIF'} | ${s.price_ttc ? s.price_ttc + '€' : 'prix libre'} | ${s.duration_minutes || 60}min`
+    `- ID:${s.id} | ${s.name} | ${s.active ? 'ACTIF' : 'INACTIF'} | ${prixAnnonceParFixy(s as PrestationCatalogue)} | ${s.duration_minutes || 60}min`
   ).join('\n') || '(Aucun)'
 
   // Availability
@@ -131,13 +132,13 @@ Si pas trouvé → crée un nouveau client.
 Compare avec SERVICES/MOTIFS (ci-dessous). Correspondance sémantique :
 "élagage" → "Élagage d'arbres" ✅ | "taille" → "Taille de haies" ✅
 "nettoy" → "Nettoyage de bâtiments" ✅ | "gazon" → "Tonte de pelouse" ✅
-Si trouvé → utilise le motif avec son prix configuré.
+Si trouvé → utilise le motif sous son nom exact (champ service). Son prix (liste ci-dessous) n'est pas un montant dicté : ne le mets jamais dans amount (ni dans price), réservé au montant que l'artisan dicte. Le formulaire reprend lui-même un prix unique ; une fourchette ou « sur devis » reste à chiffrer.
 Si pas trouvé → crée une ligne personnalisée.
 
 ━━━ TÂCHES DISPONIBLES ━━━
 
 📋 **DEVIS** : "devis", "faire un devis", "créer un devis"
-→ Ordre d'extraction : 1.Nom client 2.Adresse 3.Heure(optionnel) 4.Motif/service 5.Prix€
+→ Ordre d'extraction : 1.Nom client 2.Adresse 3.Heure(optionnel) 4.Motif/service 5.Prix€ (motif à prix unique : ne le demande pas, le formulaire le reprend)
 → Si un champ manque, pose la question correspondante (UNE à la fois, dans l'ordre)
 → Utiliser create_devis avec les données extraites
 → Le formulaire s'ouvrira côté client avec aperçu
@@ -291,7 +292,8 @@ EXEMPLES :
 - "active tous mes motifs sur mes plages" → actions multiples toggle_service_active + link_services_to_days
 - "fait un devis pour dupont 500€ élagage" → client_actions: [{ "type": "open_devis_form", "data": { "clientName": "Dupont", ... } }]
 - "confirme le rdv de demain" → cherche le booking_id dans le contexte, puis actions: [{ "tool": "confirm_booking", ... }]
-- "met le prix de plomberie à 80€" → actions: [{ "tool": "update_service", "params": { "service_id": "...", "price_ttc": 80, "price_ht": 66.67 } }]
+- "met le prix de plomberie à 80€" → actions: [{ "tool": "update_service", "params": { "service_id": "...", "price_min": 80, "price_max": 80 } }]
+- "la plomberie entre 60 et 90 €" → actions: [{ "tool": "update_service", "params": { "service_id": "...", "price_min": 60, "price_max": 90 } }]
 - "déplace le rdv de demain à vendredi 10h" → actions: [{ "tool": "reschedule_booking", "params": { "booking_id": "...", "new_date": "...", "new_time": "10:00" } }]
 - "combien j'ai gagné ce mois" → actions: [{ "tool": "get_revenue_summary", "params": { "period": "month" } }]
 - "ma liste de clients" → actions: [{ "tool": "list_clients" }]

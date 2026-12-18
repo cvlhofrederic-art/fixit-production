@@ -23,6 +23,7 @@ vi.mock('@/lib/fetch-authentifie', () => ({
 }))
 
 import AiChatBot from '@/components/chat/AiChatBot'
+import { fetchAuthentifie } from '@/lib/fetch-authentifie'
 import type { Artisan } from '@/lib/types'
 
 const TEXTES = {
@@ -130,6 +131,14 @@ describe('Fixy, réponse de l’IA : ligne du devis préparé', () => {
     etat.donnees = { clientName: 'Dupont' }
     const devis = await demander('devis pour dupont')
     expect(devis).not.toHaveProperty('lines')
+  })
+
+  it('l’IA reçoit chaque prestation avec son étiquette : sa consigne annonce le prix lu dedans (18/12/2026)', async () => {
+    etat.donnees = { clientName: 'Lefevre', service: 'Taille de haies' }
+    await demander('devis lefevre taille de haies')
+    const [, envoi] = vi.mocked(fetchAuthentifie).mock.calls.filter(([url]) => String(url).startsWith('/api/fixy-ai')).at(-1)!
+    const { context } = JSON.parse(String((envoi as RequestInit).body))
+    expect(context.services).toEqual(CATALOGUE.map(s => expect.objectContaining({ id: s.id, description: s.description })))
   })
 })
 

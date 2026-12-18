@@ -418,9 +418,10 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
       const context = {
         aujourdhui,
         artisan_name: artisan?.company_name || 'Artisan',
+        // Description : son étiquette [unit|min|max] donne le prix que Fixy annonce (app/api/fixy-ai/route.ts).
         services: services.map((s: ServiceItem) => ({
           id: s.id, name: s.name, active: s.active !== false,
-          price_ht: s.price_ht, price_ttc: s.price_ttc, duration_minutes: s.duration_minutes,
+          price_ht: s.price_ht, price_ttc: s.price_ttc, duration_minutes: s.duration_minutes, description: s.description,
         })),
         availability: (availability || []).map((a: AvailabilitySlot) => ({
           id: a.id, day_of_week: a.day_of_week, is_available: a.is_available,
