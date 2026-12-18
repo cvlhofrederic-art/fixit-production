@@ -95,6 +95,10 @@ export default function RapportTableRow({
   // le devis et la facture le jaune #FFD600, illisible sur fond blanc.
   const isV5 = orgRole === 'pro_societe' || orgRole === 'artisan'
   const tv = useThemeVars(isV5)
+  // Liens vers le devis et la facture : l'accent du nouveau design (--tv-primary, l'encre #0D0D0D) ; en Rétro, l'ambre
+  // foncé #8A6000 des liens de l'écran (lien de la recherche du menu, .v5-sb-rech-lien), 5,6:1 sur blanc. L'orangé
+  // #F57C00 de tv.primary n'y faisait que 2,7:1 (décision de Frédéric du 18/12/2026 : viser 4,5:1).
+  const couleurLien = isV5 ? 'var(--tv-primary, #8A6000)' : tv.primary
   const st = RAPPORT_STATUS_MAP[r.status] || RAPPORT_STATUS_MAP.termine
   const duration = r.startTime && r.endTime ? (() => {
     const [sh, sm] = r.startTime.split(':').map(Number)
@@ -114,7 +118,7 @@ export default function RapportTableRow({
           return (
             <div
               className="v22-card-meta"
-              style={{ marginTop: '2px', color: tv.primary, cursor: onNavigate ? 'pointer' : 'default', textDecoration: onNavigate ? 'underline' : 'none' }}
+              style={{ marginTop: '2px', color: couleurLien, cursor: onNavigate ? 'pointer' : 'default', textDecoration: onNavigate ? 'underline' : 'none' }}
               onClick={() => onNavigate?.('devis')}
             >
               {isPt ? '📋 Associado ao orçamento:' : '📋 Lié au devis :'} {label}
@@ -126,7 +130,7 @@ export default function RapportTableRow({
           return (
             <div
               className="v22-card-meta"
-              style={{ marginTop: '2px', color: tv.primary, cursor: onNavigate ? 'pointer' : 'default', textDecoration: onNavigate ? 'underline' : 'none' }}
+              style={{ marginTop: '2px', color: couleurLien, cursor: onNavigate ? 'pointer' : 'default', textDecoration: onNavigate ? 'underline' : 'none' }}
               onClick={() => onNavigate?.('devis')}
             >
               {isPt ? '🧾 Associado à fatura:' : '🧾 Liée à la facture :'} {label}
