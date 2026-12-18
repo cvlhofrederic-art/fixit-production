@@ -603,7 +603,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
       case 'create_facture': {
         const clientName = parseClientName(text, langue)
         const service = parseServiceMatch(text, services, langue)
-        const amount = parseAmount(text)
+        const amount = parseAmount(text, langue)
         const address = parseAddress(text, langue)
         const isFacture = intent === 'create_facture'
         const docType = isFacture ? 'facture' : 'devis'
