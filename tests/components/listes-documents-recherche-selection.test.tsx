@@ -310,6 +310,19 @@ describe('Liste Devis V5 — filtre par statut, montant, annulation', () => {
     expect(telechargementAppele()[0][0]).not.toContain(DEVIS_3)
   })
 
+  // Devis accepté : jusqu'au 18/12/2026, il recevait la corbeille des brouillons, et la suppression posait deleted_at
+  // en base. Il s'annule désormais, comme un devis signé (liste V5 commune à la société et à l'artisan).
+  it.each(['pro_societe', 'artisan'] as const)('%s : devis accepté → bouton rouge « Annuler », pas la corbeille', (r) => {
+    role.orgRole = r
+    const accepte = { ...DEVIS_1, id: 'd4', docNumber: 'DEV-2026-004', status: 'accepted' }
+    render(<DevisSection {...propsDevis([accepte, DEVIS_3])} />)
+    const ligneDe = (numero: string) => caseDe(numero).closest('tr') as HTMLElement
+    expect(within(ligneDe('DEV-2026-004')).getByRole('button', { name: 'Annuler' })).toBeInTheDocument()
+    expect(within(ligneDe('DEV-2026-004')).queryByRole('button', { name: 'proDash.devis.supprimer' })).not.toBeInTheDocument()
+    // Témoin : le brouillon garde la corbeille.
+    expect(within(ligneDe('DEV-2026-003')).getByRole('button', { name: 'proDash.devis.supprimer' })).toBeInTheDocument()
+  })
+
   it('« Hors brouillons » : statuts FR et EN (signé, envoyé, accepté, refusé), jamais un devis sans numéro définitif', () => {
     const devis = (id: string, docNumber: string, status: string) => ({ ...DEVIS_1, id, docNumber, status })
     const emis = [
