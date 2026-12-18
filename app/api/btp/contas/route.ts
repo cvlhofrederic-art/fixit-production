@@ -292,6 +292,13 @@ const patchSchema = z.discriminatedUnion('action', [
 ])
 type DemandePatch = z.infer<typeof patchSchema>
 
+/** Les colonnes à écrire changent-elles ce qu'un remboursement paie : le montant, la date ou la personne remboursée ? */
+function changeCeQuiEstRembourse(conta: LigneConta, colonnes: Record<string, unknown>): boolean {
+  return Math.round(Number(colonnes.valeur) * 100) !== Math.round(Number(conta.valeur) * 100)
+    || colonnes.date_depense !== conta.date_depense
+    || ('membre_id' in colonnes && colonnes.membre_id !== conta.membre_id)
+}
+
 /** Colonnes à écrire pour « modifier » ; ou la réponse de refus. */
 async function modificationsDeLaSaisie(acces: AccesContas, conta: LigneConta, brute: Record<string, unknown>): Promise<Record<string, unknown> | NextResponse> {
   const refus = refusSiNonModifiable(acces, conta, 'modification_refusee')
@@ -309,13 +316,16 @@ async function modificationsDeLaSaisie(acces: AccesContas, conta: LigneConta, br
     ? personneDeLaConta(acces, await lireMembres(acces.societeId), saisie.data.membreId)
     : null
   if (personne instanceof NextResponse) return personne
+  const colonnes = { ...colonnesDeLaSaisie(saisie.data), ...(personne ?? {}) }
+  // Conta remboursée (décision du 06/12/2026, « méthode pro ») : le remboursement payé fixe son montant, sa date et la
+  // personne remboursée. La gestion peut encore la reclasser (catégorie, obra, fournisseur, note, NIF), pas les changer.
+  if (conta.rembourse_le && changeCeQuiEstRembourse(conta, colonnes)) return refusContas(409, 'rembourse_montant_fige')
   return {
-    ...colonnesDeLaSaisie(saisie.data),
+    ...colonnes,
     // Envoi sans la case (écran d'avant le 06/12/2026, encore ouvert) : la valeur en base est gardée, jamais remise à vrai.
     ...(caseNifEnvoyee(brute) ? colonneNif(saisie.data, conta.nif_empresa !== false) : {}),
     // Payée par la société : plus rien à rembourser.
     ...(saisie.data.payePar === 'societe' ? { rembourse_le: null } : {}),
-    ...(personne ?? {}),
   }
 }
 
@@ -330,21 +340,30 @@ function modificationsDuRemboursement(acces: AccesContas, conta: LigneConta, dem
   return { rembourse_le: date }
 }
 
+/** Ce que l'écriture refusée voulait faire, pour dire pourquoi (refusConcurrent). */
+function raisonDuRefus(demande: DemandePatch, passeSociete: boolean, changeLeRembourse: boolean): string {
+  if (passeSociete) return 'passer_societe'
+  if (changeLeRembourse) return 'montant_fige'
+  return demande.action
+}
+
 /** Écrit les colonnes modifiées sous les conditions de la lecture ; rend la ligne écrite, ou la réponse de refus. */
 async function ecrireModification(acces: AccesContas, conta: LigneConta, demande: DemandePatch, modifications: Record<string, unknown>): Promise<LigneConta | NextResponse> {
   let requete = supabaseAdmin.from(TABLE_CONTAS)
     .update({ ...modifications, updated_at: new Date().toISOString() })
     .eq('owner_id', acces.societeId).eq('id', conta.id)
   const passeSociete = demande.action === 'modifier' && 'rembourse_le' in modifications
+  const changeLeRembourse = demande.action === 'modifier' && changeCeQuiEstRembourse(conta, modifications)
   // Remboursée entre la lecture et l'écriture : l'employé ne la modifie plus, et la gestion ne la passe pas « payée
-  // par la société » (la date de remboursement s'effacerait).
+  // par la société » (la date de remboursement s'effacerait) ni ne change ce que le remboursement a payé (montant,
+  // date, personne : remboursement marqué depuis un autre poste pendant la modification).
   if (!acces.gestion) requete = requete.eq('auteur_id', acces.user.id).is('rembourse_le', null)
-  else if (passeSociete) requete = requete.is('rembourse_le', null)
+  else if (passeSociete || changeLeRembourse) requete = requete.is('rembourse_le', null)
   if (demande.action === 'rembourser') requete = requete.eq('paye_par', 'employe')
   const { data, error } = await requete.select('*').maybeSingle()
   if (colonneNifAbsente(error)) return refusContas(503, 'nif_indisponible')
   if (error) throw new Error(`modification de la conta : ${error.message}`)
-  if (!data) return refusConcurrent(acces, conta.id, passeSociete ? 'passer_societe' : demande.action)
+  if (!data) return refusConcurrent(acces, conta.id, raisonDuRefus(demande, passeSociete, changeLeRembourse))
   return data as LigneConta
 }
 
