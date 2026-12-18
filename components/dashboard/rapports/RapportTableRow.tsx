@@ -91,7 +91,9 @@ export default function RapportTableRow({
     () => documentsParId ?? carteDocumentsLies(undefined, artisanId),
     [documentsParId, artisanId],
   )
-  const isV5 = false
+  // Palette de l'écran Rapports (RapportsSection) : V5 pour l'artisan et la société. La V22 donnait aux liens vers
+  // le devis et la facture le jaune #FFD600, illisible sur fond blanc.
+  const isV5 = orgRole === 'pro_societe' || orgRole === 'artisan'
   const tv = useThemeVars(isV5)
   const st = RAPPORT_STATUS_MAP[r.status] || RAPPORT_STATUS_MAP.termine
   const duration = r.startTime && r.endTime ? (() => {
