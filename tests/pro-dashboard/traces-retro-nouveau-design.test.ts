@@ -318,12 +318,18 @@ describe('traces du design Rétro, reprises par le nouveau design seulement', ()
     expect(etiquette?.selecteurs).toContain('#artisan-dashboard-v5.dn-app .v5-card[style*="padding: 10px 14px"] > .v5-st:first-child')
     expect(corps('#artisan-dashboard-v5.dn-app .v5-card > .carte-entete:first-child')).toContain('border-bottom: 0 !important')
     expect(corps('#artisan-dashboard-v5.dn-app .v5-card[style*="padding: 10px 14px"] > .v5-st:first-child')).toContain('margin: -10px 0 10px -14px !important')
-    // Cartes à rembourrage ou bandeau propres : Horaires, graphique du CA, modules, parrainage, Bourse aux marchés (v22).
+    // Cartes à rembourrage ou bandeau propres : Horaires (BTP et artisan), graphique du CA, modules, parrainage, Bourse
+    // aux marchés (v22).
     for (const selecteur of [
-      '.v5-card.h-card > .h-card-h:first-child > .v5-st:first-child', '.cpta-chart-card > .cpta-chart-title:first-child',
+      '.v5-card.h-card > .h-card-h:first-child > .v5-st:first-child', '.h2-card > .h2-sec > .h2-sec-l:first-child > .h2-sec-t',
+      '.cpta-chart-card > .cpta-chart-title:first-child',
       '.v5-card .titre-modules', '.v5-card > .parr-legende:first-child',
       '.v22-card:not(.devis-create .v22-card) > .v22-card-head:first-child > .v22-card-title:first-child',
     ]) expect(etiquette?.selecteurs, selecteur).toContain(`#artisan-dashboard-v5.dn-app ${selecteur}`)
+    // Contenu sous un bandeau effacé : sans rembourrage propre, à 22 px du bord comme dans les autres cartes.
+    expect(corps('#artisan-dashboard-v5.dn-app .v5-card:not(.carte-tableau) > .carte-entete:first-child + [style*="padding"]')).toContain('padding: 0 !important')
+    // Horaires de l'artisan : la rangée du titre passe en tête de la carte, au-dessus de l'astuce.
+    expect(corps('#artisan-dashboard-v5.dn-app .h2-card > .h2-sec')).toContain('order: -1')
     // Lien logé dans un titre (« Voir tout → » de l'accueil) : hors de l'étiquette, en haut à droite de la carte.
     const action = toutes.find(r => r.selecteurs.some(s => s.endsWith('> .v5-st:first-child[style*="flex"] > [style*="margin-left: auto"]')))
     expect(action?.corps).toContain('position: absolute')
