@@ -73,6 +73,8 @@ describe('POST /api/document-cancel', () => {
     const { POST } = await import('@/app/api/document-cancel/route')
     const res = await POST(makeRequest({ docType: 'devis', numero: 'DEV-2026-001', reason: 'Erreur de saisie client' }, false) as never)
     expect(res.status).toBe(401)
+    // Refus en français avec un code : la fenêtre d'annulation l'affiche dans la langue de l'écran (avant : anglais).
+    expect(await res.json()).toEqual({ error: 'Session expirée. Reconnectez-vous.', code: 'session_expiree' })
   })
 
   it('returns 429 when rate-limited', async () => {
@@ -106,6 +108,10 @@ describe('POST /api/document-cancel', () => {
     const { POST } = await import('@/app/api/document-cancel/route')
     const res = await POST(makeRequest({ docType: 'devis', numero: 'DEV-NONEXISTENT', reason: 'Cancel inexistant' }) as never)
     expect(res.status).toBe(404)
+    expect(await res.json()).toEqual({
+      error: expect.stringMatching(/^Ce document n'est pas encore enregistré en ligne : rien n'a été annulé\./),
+      code: 'document_non_enregistre',
+    })
   })
 
   it('returns 409 when doc already cancelled', async () => {
@@ -121,6 +127,11 @@ describe('POST /api/document-cancel', () => {
     const { POST } = await import('@/app/api/document-cancel/route')
     const res = await POST(makeRequest({ docType: 'devis', numero: 'DEV-2026-001', reason: 'Tentative double cancel' }) as never)
     expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({
+      error: 'Ce document est déjà annulé. Rechargez la page pour voir son état à jour.',
+      code: 'document_deja_annule',
+    })
+    expect(mockUpdate).not.toHaveBeenCalled()
   })
 
   it('returns 409 when transition not allowed (cancelled → cancelled blocked even by guard)', async () => {
@@ -137,6 +148,12 @@ describe('POST /api/document-cancel', () => {
     const { POST } = await import('@/app/api/document-cancel/route')
     const res = await POST(makeRequest({ docType: 'devis', numero: 'DEV-2026-001', reason: 'Annulation devis expiré' }) as never)
     expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({
+      error: 'Ce document ne peut plus être annulé dans son état actuel.',
+      code: 'annulation_statut_refuse',
+      current: 'expired',
+    })
+    expect(mockUpdate).not.toHaveBeenCalled()
   })
 
   it('returns 200 + updates fields on happy path (sent → cancelled)', async () => {
@@ -201,6 +218,24 @@ describe('POST /api/document-cancel', () => {
     const { POST } = await import('@/app/api/document-cancel/route')
     const res = await POST(makeRequest({ docType: 'devis', numero: 'DEV-2026-001', reason: 'Test 500 error' }) as never)
     expect(res.status).toBe(500)
+    expect(await res.json()).toEqual({
+      error: "L'annulation n'a pas pu être enregistrée. Réessayez dans un instant.",
+      code: 'annulation_impossible',
+    })
+  })
+
+  it('returns 500 annulation_impossible when the lookup fails, nothing is updated', async () => {
+    mockGetAuthUser.mockResolvedValue({ id: ARTISAN_USER_ID })
+    mockCheckRateLimit.mockResolvedValue(true)
+    mockSelectByNumero.mockResolvedValue({ data: null, error: { message: 'connection reset' } })
+    const { POST } = await import('@/app/api/document-cancel/route')
+    const res = await POST(makeRequest({ docType: 'facture', numero: 'FACT-2026-005', reason: 'Erreur de saisie client' }) as never)
+    expect(res.status).toBe(500)
+    expect(await res.json()).toEqual({
+      error: "L'annulation n'a pas pu être enregistrée. Réessayez dans un instant.",
+      code: 'annulation_impossible',
+    })
+    expect(mockUpdate).not.toHaveBeenCalled()
   })
 
   it('compte invité dont la ligne d’équipe est illisible (panne) : 503 perimetre_illisible, rien n’est annulé', async () => {

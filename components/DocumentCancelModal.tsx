@@ -68,8 +68,10 @@ export default function DocumentCancelModal({
       })
       const data = await res.json()
       if (!res.ok) {
-        // Refus d'un compte invité (code stable, texte français) : traduit dans la langue de l'écran.
-        toast.error(messageRefusDocuments({ message: data?.error || (isPt ? 'Erro ao anular' : 'Erreur lors de l\'annulation'), code: data?.code }, isPt))
+        // Refus du serveur (code stable, texte français) : traduit dans la langue de l'écran. La limite de débit
+        // (429) répond sans code, en anglais.
+        const code = data?.code ?? (res.status === 429 ? 'trop_de_requetes' : undefined)
+        toast.error(messageRefusDocuments({ message: data?.error || (isPt ? 'Erro ao anular' : 'Erreur lors de l\'annulation'), code }, isPt))
         setSubmitting(false)
         return
       }

@@ -6,8 +6,15 @@ import { validateBody, documentCancelSchema, canTransition } from '@/lib/validat
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { logger } from '@/lib/logger'
 import { proprietairePourEcriture, reponseRefusTitulaire } from '@/lib/btp/titulaire-documents'
+import { messageRefusFr, type CodeRefusDocuments } from '@/lib/documents/messages-refus'
 
 export const maxDuration = 15
+
+// Refus avec un code stable et son texte français : la fenêtre d'annulation l'affiche dans la langue de l'écran
+// (messageRefusDocuments). Ces réponses étaient en anglais et sans code.
+function refus(code: CodeRefusDocuments, status: number, extra: Record<string, unknown> = {}) {
+  return NextResponse.json({ error: messageRefusFr(code), code, ...extra }, { status })
+}
 
 // POST /api/document-cancel
 // Annule un devis ou une facture émis. Le doc passe à status='cancelled' et
@@ -17,7 +24,7 @@ export async function POST(request: NextRequest) {
   // 1. Auth
   const user = await getAuthUser(request)
   if (!user) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    return refus('session_expiree', 401)
   }
 
   // 2. Rate limit (10 / min / user — annulation rare)
@@ -56,21 +63,18 @@ export async function POST(request: NextRequest) {
 
   if (fetchErr) {
     logger.error(`[doc-cancel] fetch ${table} ${numero} failed:`, fetchErr.message)
-    return NextResponse.json({ error: 'Lookup failed' }, { status: 500 })
+    return refus('annulation_impossible', 500)
   }
   if (!existing) {
-    return NextResponse.json({ error: 'Document not found' }, { status: 404 })
+    return refus('document_non_enregistre', 404)
   }
   if (existing.cancelled_at) {
-    return NextResponse.json({ error: 'Document already cancelled' }, { status: 409 })
+    return refus('document_deja_annule', 409)
   }
 
   // 5. Transition guard (defense in depth — trigger 079 le rejettera aussi)
   if (!canTransition(existing.status as string, 'cancelled', docType)) {
-    return NextResponse.json({
-      error: 'Cannot cancel from current status',
-      current: existing.status,
-    }, { status: 409 })
+    return refus('annulation_statut_refuse', 409, { current: existing.status })
   }
 
   // 6. UPDATE soft cancel
@@ -92,7 +96,7 @@ export async function POST(request: NextRequest) {
       tags: { agent_type: 'doc-cancel', table, doc_id: existing.id },
       extra: { numero: existing.numero, status_was: existing.status },
     })
-    return NextResponse.json({ error: 'Cancellation failed' }, { status: 500 })
+    return refus('annulation_impossible', 500)
   }
 
   Sentry.addBreadcrumb({
