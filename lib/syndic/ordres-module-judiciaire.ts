@@ -7,8 +7,9 @@
  *
  * C'est un cloisonnement par finalité, pas par personne : les mêmes comptes lisent ces ordres par la route du module.
  *
- * Fichier sans dépendance (ni serveur, ni navigateur, ni lib/administrateur-judiciaire).
+ * Fichier sans dépendance serveur ni navigateur, et sans lien vers lib/administrateur-judiciaire.
  */
+import { coteDuMessage } from './messagerie-pro'
 
 /** Valeur de syndic_missions.demandeur_role et de metadata.origine pour un ordre du module judiciaire. */
 export const MARQUE_ORDRE_JUDICIAIRE = 'administrateur_judiciaire' as const
@@ -30,4 +31,59 @@ export function estMarqueReservee(valeur: unknown): boolean {
 /** Vrai si la mission est un ordre du module (égalité exacte, pour un filtrage après lecture). */
 export function estMissionDuModule(mission: { demandeur_role?: string | null }): boolean {
   return mission.demandeur_role === MARQUE_ORDRE_JUDICIAIRE
+}
+
+/** Message d'une conversation « pro », tel que le Canal « Professionnels » le lit. */
+export interface MessageDuCanal {
+  id: string
+  type?: string | null
+  sender_id?: string | null
+  metadata?: unknown
+  created_at: string
+}
+
+/** Message écrit par le module dans la conversation (metadata.origine = marque), lu sans fenêtre. */
+export interface MarqueDuModule {
+  id: string
+  type: string | null
+  created_at: string
+}
+
+const metadonnees = (m: MessageDuCanal): Record<string, unknown> =>
+  typeof m.metadata === 'object' && m.metadata !== null && !Array.isArray(m.metadata) ? (m.metadata as Record<string, unknown>) : {}
+
+/**
+ * Messages d'une conversation partagée qui restent visibles dans le Canal « Professionnels » de l'espace Syndic.
+ * `fenetre` : messages de la conversation en ordre chronologique ; `marques` : messages du module dans cette
+ * conversation. Pour chaque message, dans l'ordre :
+ *   1. écrit par le module (metadata.origine) : écarté ;
+ *   2. rattaché à un ordre (metadata.ordre_message_id : acceptation, démarrage, fin) : écarté si c'est un ordre du
+ *      module, gardé sinon ;
+ *   3. côté donneur d'ordre : gardé, c'est un message de l'espace Syndic ;
+ *   4. message du prestataire sans rattachement (réponse libre, document) : règle du dernier interlocuteur. Écarté si
+ *      le dernier message côté donneur d'ordre qui le précède vient du module, gardé sinon.
+ * Une réponse du prestataire reste donc avec la question à laquelle elle répond.
+ */
+export function messagesHorsModule<T extends MessageDuCanal>(
+  fenetre: readonly T[],
+  marques: readonly MarqueDuModule[],
+  artisanId: string | null | undefined,
+): T[] {
+  const ordresDuModule = new Set(marques.filter((m) => m.type === 'ordre_mission').map((m) => m.id))
+  const datesDuModule = marques.map((m) => Date.parse(m.created_at)).filter((d) => !Number.isNaN(d))
+  let dernierMessageSyndic = Number.NEGATIVE_INFINITY
+  return fenetre.filter((message) => {
+    const meta = metadonnees(message)
+    if (meta.origine === MARQUE_ORDRE_JUDICIAIRE) return false
+    const ordreLie = typeof meta.ordre_message_id === 'string' && meta.ordre_message_id ? meta.ordre_message_id : null
+    if (ordreLie) return !ordresDuModule.has(ordreLie)
+    const date = Date.parse(message.created_at)
+    if (coteDuMessage(message, artisanId) === 'donneur_ordre') {
+      dernierMessageSyndic = date
+      return true
+    }
+    // À date égale, le doute profite au cloisonnement : le message est écarté.
+    const dernierMessageModule = datesDuModule.reduce((max, d) => (d <= date && d > max ? d : max), Number.NEGATIVE_INFINITY)
+    return dernierMessageModule === Number.NEGATIVE_INFINITY || dernierMessageModule < dernierMessageSyndic
+  })
 }
