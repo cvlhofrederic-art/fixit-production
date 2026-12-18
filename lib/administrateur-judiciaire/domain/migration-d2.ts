@@ -236,9 +236,9 @@ function lotsARegulariserDe(fiches: EntreesMigrationD2['fiches'], aCreer: readon
  * Séries prises par syndicat (normalisées ; un nombre entier est lu comme sa série, lireSerie), et syndicats dont un
  * compte a une série illisible, ni texte ni nombre entier (ligne écrite hors application) : leurs séries prises sont
  * inconnues, aucune ne leur est donnée (risque de doublon) ; leurs fiches sont écartées avec un motif, comme « plus de
- * série libre ».
+ * série libre ». Lue aussi par le rattachement d'un lot à un copropriétaire (rattachement-lot.ts, décision du 18/12/2026).
  */
-function seriesDesComptes(comptes: EntreesMigrationD2['comptes']): { seriesPrises: Map<string, Set<string>>; seriesIllisibles: Set<string> } {
+export function seriesDesComptes(comptes: EntreesMigrationD2['comptes']): { seriesPrises: Map<string, Set<string>>; seriesIllisibles: Set<string> } {
   const seriesPrises = new Map<string, Set<string>>()
   const seriesIllisibles = new Set<string>()
   for (const c of comptes) {
@@ -252,6 +252,20 @@ function seriesDesComptes(comptes: EntreesMigrationD2['comptes']): { seriesPrise
     seriesPrises.set(c.coproprieteId, prises)
   }
   return { seriesPrises, seriesIllisibles }
+}
+
+/**
+ * Série suivante d'un syndicat : à la suite de la plus grande série numérique prise (un trou n'est pas repris), jusqu'à
+ * 99 999 ; null : plus de série libre. Une seule règle pour la reprise des fiches et pour le rattachement d'un lot à un
+ * copropriétaire (rattachement-lot.ts, décision du 18/12/2026). Fonction pure.
+ */
+export function serieSuivante(prises: ReadonlySet<string>): string | null {
+  const max = Math.max(0, ...[...prises].filter((s) => /^\d+$/.test(s)).map(Number))
+  for (let n = max + 1; n <= SERIE_MAX; n++) {
+    const serie = String(n).padStart(5, '0')
+    if (!prises.has(serie)) return serie
+  }
+  return null
 }
 
 /**
@@ -280,15 +294,7 @@ export function planifierMigrationD2({ fiches, lots, mandats, comptes, idsConnus
 
   const ordonnances = premieresOrdonnances(mandats)
   const { seriesPrises, seriesIllisibles } = seriesDesComptes(comptes)
-  const prochaine = (coproprieteId: string): string | null => {
-    const prises = seriesPrises.get(coproprieteId) ?? new Set<string>()
-    const max = Math.max(0, ...[...prises].filter((s) => /^\d+$/.test(s)).map(Number))
-    for (let n = max + 1; n <= SERIE_MAX; n++) {
-      const serie = String(n).padStart(5, '0')
-      if (!prises.has(serie)) return serie
-    }
-    return null
-  }
+  const prochaine = (coproprieteId: string): string | null => serieSuivante(seriesPrises.get(coproprieteId) ?? new Set<string>())
 
   const aCreer: LigneMigrationD2[] = []
   for (const f of [...valides].sort(comparer)) {

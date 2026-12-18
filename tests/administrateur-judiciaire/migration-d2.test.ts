@@ -7,6 +7,8 @@ import {
   libelleFicheEcartee,
   motifLisible,
   planifierMigrationD2,
+  serieSuivante,
+  seriesDesComptes,
   seriesDuJournal,
   type EntreesMigrationD2,
 } from '@/lib/administrateur-judiciaire/domain/migration-d2'
@@ -405,5 +407,37 @@ describe("motifLisible : motif de la reprise tel qu'on l'affiche (décision du 2
     expect(motifLisible("Nom de l'identité manquant.", 'ERA')).toBe("Nom de l'identité manquant.")
     expect(motifLisible('Fiche sans identifiant.')).toBe('Fiche sans identifiant.')
     expect(motifLisible('Champ « inconnu » : texte attendu (reçu 5).')).toBe('Champ « inconnu » : texte attendu (reçu 5).')
+  })
+})
+
+/**
+ * Décision du 18/12/2026 : l'allocation des séries est partagée avec le rattachement d'un lot à un copropriétaire
+ * (rattachement-lot.ts), pour qu'une série prise ne soit jamais redonnée, quel que soit le chemin.
+ */
+describe('serieSuivante et seriesDesComptes (allocation partagée)', () => {
+  it('première série d’un syndicat sans compte', () => {
+    expect(serieSuivante(new Set())).toBe('00001')
+  })
+
+  it('à la suite de la plus grande série numérique, sans reprendre un trou', () => {
+    expect(serieSuivante(new Set(['00001', '00005']))).toBe('00006')
+  })
+
+  it('une série non numérique ne compte pas pour le maximum', () => {
+    expect(serieSuivante(new Set(['A0001', '00002']))).toBe('00003')
+  })
+
+  it('maximum 99 999 atteint : plus de série libre', () => {
+    expect(serieSuivante(new Set(['99999']))).toBeNull()
+  })
+
+  it('séries prises par syndicat, normalisées ; syndicat à la série illisible signalé', () => {
+    const { seriesPrises, seriesIllisibles } = seriesDesComptes([
+      { coproprieteId: 'C1', serie: '7' },
+      { coproprieteId: 'C1', serie: 3 as unknown as string },
+      { coproprieteId: 'C2', serie: { n: 1 } as unknown as string },
+    ])
+    expect([...(seriesPrises.get('C1') ?? [])].sort()).toEqual(['00003', '00007'])
+    expect([...seriesIllisibles]).toEqual(['C2'])
   })
 })
