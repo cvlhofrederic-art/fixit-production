@@ -313,7 +313,8 @@ export default function SousTraitanceOffresSection({ artisan, orgRole }: { artis
 
   const metierLabel = (id: string) => {
     const m = METIERS.find(m => m.id === id)
-    return m ? `${m.emoji} ${isPt ? m.labelPt : m.label}` : id
+    // Émoji du métier à part : masqué par le nouveau design (la maquette écrit la spécialité seule, .bo-p), gardé en Rétro.
+    return m ? <><span className="emoji-retro emoji-titre">{m.emoji} </span>{isPt ? m.labelPt : m.label}</> : id
   }
 
   const daysLeft = (deadline: string) => {
@@ -414,7 +415,7 @@ export default function SousTraitanceOffresSection({ artisan, orgRole }: { artis
                         <span className={isV5 ? 'v5-badge v5-badge-blue' : 'v22-tag v22-tag-blue'}>{MISSION_LABELS[offer.mission_type]?.[isPt ? 'pt' : 'fr']}</span>
                         <span className={isV5 ? 'v5-badge v5-badge-gray' : 'v22-tag v22-tag-gray'}>{metierLabel(offer.category)}</span>
                       </div>
-                      <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 4 }}>{offer.title}</div>
+                      <div className="stt-offre-titre" style={{ fontWeight: 600, fontSize: 13, marginBottom: 4 }}>{offer.title}</div>
                       <div className="stt-offre-ligne" style={{ color: 'var(--tv-text-secondary, #999)', fontSize: 11 }}>
                         {offer.location_city}{offer.location_postal && ` (${offer.location_postal})`}
                         {offer.start_date && ` · ${isPt ? 'Início' : 'Début'} ${new Date(offer.start_date).toLocaleDateString('fr-FR')}`}

@@ -1431,7 +1431,7 @@ export default function SettingsSection({
                 )}
 
                 {!lectureSeule && autoAccept && (
-                  <div className="encadre-doux" style={{ padding: 12, background: tv.greenLight, borderRadius: 6, border: `1px solid ${tv.green}`, marginBottom: 12 }}>
+                  <div className="encadre-doux profil-options-auto" style={{ padding: 12, background: tv.greenLight, borderRadius: 6, border: `1px solid ${tv.green}`, marginBottom: 12 }}>
                     <div style={{ fontWeight: 600, fontSize: 13, color: tv.text, marginBottom: 8 }}>{'⚙️'} {t('proDash.settings.optionsAutoAccept')}</div>
                     <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{t('proDash.settings.dureeBlocage')}</label>
                     <select

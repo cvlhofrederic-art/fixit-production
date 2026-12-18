@@ -302,7 +302,7 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
             <>
               {messages.map((msg, i) => (
                 <div key={i} style={{ display: 'flex', gap: 10, flexDirection: msg.role === 'user' ? 'row-reverse' : 'row' }}>
-                  <div style={{
+                  <div className={msg.role === 'user' ? 'lea-avatar-utilisateur' : undefined} style={{
                     width: 32, height: 32, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, flexShrink: 0,
                     background: msg.role === 'assistant' ? 'linear-gradient(135deg, var(--tv-primary-fill, #FFC107), var(--tv-primary-fill, #FFD54F))' : '#2C3E50',
                     color: msg.role === 'user' ? '#fff' : undefined,

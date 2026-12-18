@@ -103,6 +103,8 @@ const CLASSES = [
   'profil-suggestions', 'rap-photo-date', 'rap-sugg-tel', 'rent-barre', 'rent-col', 'rent-petit', 'rfq-cadre',
   'rfq-extrait', 'rfq-message', 'rfq-nb', 'rfq-retirer', 'salarie-detail', 'stats-legende', 'stt-cand-info',
   'stt-cand-nom', 'stt-jours', 'stt-offre-ligne', 'stt-proposition', 'stt-sous-ligne', 'tdb-pct', 'tdb-piste',
+  // Décisions au mieux (18/12/2026) : points tranchés sur la demande de Frédéric (« fais au mieux »).
+  'devart-conformite', 'stt-offre-titre', 'lea-avatar-utilisateur', 'profil-options-auto',
 ]
 
 /** Variables de couleur ajoutées les 17 et 18/12/2026 : déclarées par le seul bloc .v5-app.dn-app. */

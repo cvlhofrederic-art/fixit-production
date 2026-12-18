@@ -268,7 +268,7 @@ export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, date
               <input id={`${id}-date`} className="v5-fi" type="date" value={date} max={dateDuJour()} required disabled={fige} onChange={e => setDate(e.target.value)} />
             </div>
           </div>
-          {fige && <p style={{ fontSize: 11, color: '#888', margin: '-6px 0 0' }}>{T.rembourseFige}</p>}
+          {fige && <p className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #888)', margin: '-6px 0 0' }}>{T.rembourseFige}</p>}
 
           <fieldset style={{ border: 'none', margin: 0, padding: 0 }}>
             <legend className="v5-fl">{T.payePar}</legend>

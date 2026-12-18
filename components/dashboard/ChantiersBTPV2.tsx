@@ -1203,10 +1203,11 @@ export function ChantiersBTPV2({
                     </td>
                     <td>
                       {lectureSeule ? (
-                        <span className="chant-statut-lu" style={{ fontSize: 10, fontWeight: 600 }}>{libelleStatut(c.statut || 'En attente', isPt)}</span>
+                        <span className="chant-statut-lu" data-statut={c.statut || 'En attente'} style={{ fontSize: 10, fontWeight: 600 }}>{libelleStatut(c.statut || 'En attente', isPt)}</span>
                       ) : (
                         <select
                           className={isV5 ? "v5-filter-sel chant-statut" : "v22-filter-sel"}
+                          data-statut={c.statut || 'En attente'}
                           style={{ fontSize: 10, padding: '2px 6px', fontWeight: 600, minWidth: 90 }}
                           value={c.statut || 'En attente'}
                           onChange={e => changeStatut(c.id, e.target.value)}

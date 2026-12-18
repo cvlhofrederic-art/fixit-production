@@ -2235,7 +2235,7 @@ export default function DevisFactureForm({
                 </div>
 
                 {/* Legal warning */}
-                <div className="v22-alert v22-alert-red" style={{ marginBottom: 12, cursor: 'default' }}>
+                <div className="v22-alert v22-alert-red devart-conformite" style={{ marginBottom: 12, cursor: 'default' }}>
                   <div>
                     <strong style={{ color: 'var(--v22-red)' }}>{t('devis.legalComplianceTitle')}</strong>
                     <div style={{ fontSize: 11, color: 'var(--v22-red)', marginTop: 2 }}>{t('devis.legalComplianceDesc')}</div>
@@ -2342,7 +2342,7 @@ export default function DevisFactureForm({
                     <div>
                       <div className={lockedFieldClass} style={{ ...lockedFieldStyle, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                         <span style={{ fontWeight: 500 }}>{officialLegalForm || getStatusLabel(companyStatus, t)}</span>
-                        <span className="v22-tag v22-tag-gray">{t('devis.notEditable')}</span>
+                        <span className="v22-tag v22-tag-gray devart-pastille">{t('devis.notEditable')}</span>
                       </div>
                       <input type="hidden" value={companyStatus} />
                     </div>
@@ -3912,10 +3912,10 @@ export default function DevisFactureForm({
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
                           <span style={{ fontWeight: 600, fontSize: 12, color: 'var(--v22-text)' }}>{attachedRapport.rapportNumber}</span>
                           <span className={
-                            attachedRapport.status === 'termine' ? 'v22-tag v22-tag-green' :
-                            attachedRapport.status === 'en_cours' ? 'v22-tag v22-tag-yellow' :
-                            attachedRapport.status === 'a_reprendre' ? 'v22-tag v22-tag-amber' :
-                            'v22-tag v22-tag-gray'
+                            attachedRapport.status === 'termine' ? 'v22-tag v22-tag-green devart-pastille' :
+                            attachedRapport.status === 'en_cours' ? 'v22-tag v22-tag-yellow devart-pastille' :
+                            attachedRapport.status === 'a_reprendre' ? 'v22-tag v22-tag-amber devart-pastille' :
+                            'v22-tag v22-tag-gray devart-pastille'
                           }>
                             {attachedRapport.status === 'termine' ? t('devis.reportStatus.termine') :
                              attachedRapport.status === 'en_cours' ? t('devis.reportStatus.en_cours') :

@@ -918,8 +918,8 @@ function DashboardPage() {
   let classeVoileMenu = 'lg:hidden'
   if (isV5) classeVoileMenu = nouveauDesign ? 'dn-voile-menu' : 'md:hidden'
 
-  if (ficheSocieteIllisible) return <FicheSocieteIndisponible isPt={isPt} onReessayer={() => window.location.reload()} />
-  if (societeIndisponible) return <FicheSocieteIndisponible isPt={isPt} message={societeIndisponible} onReessayer={() => window.location.reload()} />
+  if (ficheSocieteIllisible) return <FicheSocieteIndisponible isPt={isPt} nouveauDesign={nouveauDesign} onReessayer={() => window.location.reload()} />
+  if (societeIndisponible) return <FicheSocieteIndisponible isPt={isPt} nouveauDesign={nouveauDesign} message={societeIndisponible} onReessayer={() => window.location.reload()} />
 
   if (loading) {
     // Neutral loading screen — no V22 or V5 styling to prevent flash

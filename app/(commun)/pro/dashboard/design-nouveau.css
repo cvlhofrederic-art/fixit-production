@@ -24,7 +24,11 @@
   --dn-card: #FFFFFF;
   --dn-ink: #0D0D0D;
   --dn-ink-2: #4D4D4A;
-  --dn-ink-3: #8A8A85;
+  /* Encre 3 : #8A8A85 dans la maquette, soit 3,47:1 sur blanc pour des textes de 11 à 13 px. Même gris chaud, plus
+     foncé : 5,60:1 sur blanc (le #666 du Rétro donnait 5,74:1), au moins 4,64:1 sur les fonds clairs des écrans (rose
+     #FDE4E4 des avoirs), toujours plus clair que l'encre 2. Valeur reprise dans le bloc suivant (--v5-text-light et
+     gris « mid » des écrans). */
+  --dn-ink-3: #686863;
   --dn-line: #ECECE8;
   --dn-line-2: #F2F2EF;
   --dn-yellow: #FFD200;
@@ -53,8 +57,8 @@
   --v5-card-bg: #FFFFFF;
   --v5-text-primary: #0D0D0D;
   --v5-text-secondary: #4D4D4A;
-  --v5-text-light: #8A8A85;
-  --v5-text-muted: #B5B5AE;
+  --v5-text-light: #686863;
+  --v5-text-muted: #686863;
   --v5-border-color: #E4E4DF;
   --v5-highlight-yellow: #FFF5C4;
   --v5-yellow-light: #FFE680;
@@ -62,8 +66,11 @@
      Rétro, ces variables n'existent pas et chaque style garde sa couleur d'avant (valeur de repli). L'accent en texte
      devient l'encre ; l'aplat qui porte un texte sombre, le jaune. */
   --tv-text: #0D0D0D;
-  --tv-text-muted: #B5B5AE;
-  --tv-text-mid: #8A8A85;
+  /* Gris pâle des textes secondaires (tv.textMuted : dates, adresses, motifs des rendez-vous). #B5B5AE, qui ne sert
+     dans la maquette qu'à la poignée de glissement (.md-g), donnait 1,92:1 sur le fond #F7F7F5 : ramené sur l'encre 3
+     (5,22:1). */
+  --tv-text-muted: #686863;
+  --tv-text-mid: #686863;
   --tv-text-secondary: #4D4D4A;
   --tv-bg: #F7F7F5;
   --tv-card-bg: #FFFFFF;
@@ -261,8 +268,11 @@
 .dn-app .dn-btn { height: 44px; padding: 0 18px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid #E4E4DF; border-radius: 999px; background: var(--dn-card); font-weight: 600; font-size: 14px; color: var(--dn-ink); white-space: nowrap; cursor: pointer; transition: background .15s, border-color .15s; }
 .dn-app .dn-btn:hover { border-color: #C9C9C2; }
 .dn-app .dn-btn:disabled { opacity: .6; cursor: wait; }
-.dn-app .dn-btn-red { background: var(--dn-red); border-color: var(--dn-red); color: #fff; font-weight: 700; }
-.dn-app .dn-btn-red:hover { background: #C93C41; border-color: #C93C41; }
+/* Bouton rouge plein (Se déconnecter) : rouge foncé de la maquette (#C0262D, celui de .st.bad et .pill.off), 5,90:1 au
+   texte blanc, au lieu du rouge de .btn-red (#E0484D, 4,04:1) ; survol plus foncé, comme dans la maquette (#E0484D
+   vers #C93C41) : #9F1F25, rouge des alertes de la maquette (.rh-al, .fv-res.mau), 7,79:1. */
+.dn-app .dn-btn-red { background: #C0262D; border-color: #C0262D; color: #fff; font-weight: 700; }
+.dn-app .dn-btn-red:hover { background: #9F1F25; border-color: #9F1F25; }
 
 /* ═══ Petits écrans : le menu devient un tiroir ═══
    Chaque seuil du menu est une liste, comme les requêtes de reglages-affichage.ts. La syntaxe d'intervalle,
@@ -355,7 +365,9 @@
 .v5-app.dn-app .v5-btn-s { background: var(--dn-green); border-color: var(--dn-green); color: #fff; }
 .v5-app.dn-app .v5-btn-s:hover { background: #146331; border-color: #146331; }
 .v5-app.dn-app .v5-btn-d { background: var(--dn-card); border-color: #F3C5C7; color: #C93C41; }
-.v5-app.dn-app .v5-btn-d:hover { background: #FDEEEE; border-color: var(--dn-red); }
+/* Survol des boutons de suppression bordés (et de .v22-btn-danger plus bas) : sur le fond #FDEEEE, le rouge #C93C41 ne
+   donne que 4,43:1 ; texte au rouge foncé de la maquette (#C0262D de .st.bad), 5,24:1. */
+.v5-app.dn-app .v5-btn-d:hover { background: #FDEEEE; border-color: var(--dn-red); color: #C0262D; }
 .v5-app.dn-app .v5-btn-sm { min-height: 32px; padding: 0 12px; font-size: 12px; }
 .v5-app.dn-app .v5-btn:disabled, .v5-app.dn-app .v5-btn[disabled] { opacity: .5; cursor: not-allowed; }
 
@@ -505,7 +517,7 @@
 #artisan-dashboard-v5.dn-app .v22-btn-green { background: var(--dn-green); border-color: var(--dn-green); color: #fff; }
 #artisan-dashboard-v5.dn-app .v22-btn-green:hover { background: #146331; border-color: #146331; }
 #artisan-dashboard-v5.dn-app .v22-btn-danger { background: var(--dn-card); border-color: #F3C5C7; color: #C93C41; }
-#artisan-dashboard-v5.dn-app .v22-btn-danger:hover { background: #FDEEEE; border-color: var(--dn-red); }
+#artisan-dashboard-v5.dn-app .v22-btn-danger:hover { background: #FDEEEE; border-color: var(--dn-red); color: #C0262D; }
 #artisan-dashboard-v5.dn-app .v22-btn-ghost { background: none; border-color: transparent; color: var(--dn-ink-2); }
 #artisan-dashboard-v5.dn-app .v22-btn-ghost:hover { background: #F2F2EF; border-color: transparent; color: var(--dn-ink); }
 #artisan-dashboard-v5.dn-app .v22-btn-action { min-height: 44px; padding: 0 18px; border-radius: 999px; background: var(--dn-yellow); border-color: var(--dn-yellow); color: var(--dn-ink); font-size: 14px; font-weight: 700; }
@@ -585,7 +597,11 @@
 .v5-app.dn-app .astuce strong, .v5-app.dn-app .h2-tip strong { color: var(--dn-ink); font-weight: 700; }
 
 /* Emoji des titres (⏱️ Horaires, 📸 Photos…) : la maquette n'en met dans aucun titre ; le Rétro les garde,
-   à la même place (.emoji-titre, dashboard-v5-overrides.css). */
+   à la même place (.emoji-titre, dashboard-v5-overrides.css). Pastilles : l'émoji n'est masqué que là où la pastille
+   correspondante de la maquette n'a que du texte (rattachements d'une photo .fo-pills, échéance non dépassée du
+   chronogramme .ag-cf, spécialité d'une offre de sous-traitance .bo-p) ; ailleurs il reste : la maquette en met aussi
+   (statuts des rapports, réponses rapides de la messagerie, alertes météo) ou n'a pas d'équivalent.
+   */
 .v5-app.dn-app .emoji-retro { display: none; }
 
 /* Flèches ◀ ▶ des agendas (emoji : carrés bleus sous Windows) : chevrons de la maquette dans un bouton rond. Le texte
@@ -702,7 +718,7 @@
 .v5-app.dn-app .h2-motif-chip { padding: 4px 10px; border-color: transparent; border-radius: 999px; background: #F1F1EE; color: var(--dn-ink-2); font-size: 12px; font-weight: 700; }
 .v5-app.dn-app .h2-slot-rdv.active .h2-motif-chip { background: #FFF4C2; border-color: transparent; color: #5C4500; }
 .v5-app.dn-app .h2-slot-visite.active .h2-motif-chip { background: var(--dn-green-soft); border-color: transparent; color: var(--dn-green); }
-.v5-app.dn-app .h2-motif-chip.empty { color: var(--dn-ink-3); }
+.v5-app.dn-app .h2-motif-chip.empty { color: var(--dn-ink-3); font-style: normal; }
 .v5-app.dn-app .h2-time, .v5-app.dn-app .h-times input[type=time] { height: 34px; border-color: #E4E4DF; border-radius: 10px; }
 .v5-app.dn-app .h2-tgl { width: 46px; height: 26px; }
 .v5-app.dn-app .h2-tgl .sl { background: #DC2626; border-radius: 99px; }
@@ -1190,7 +1206,9 @@ body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast]
 #artisan-dashboard-v5.dn-app .bulle-agenda { border-right-color: var(--dn-line) !important; border-bottom-color: var(--dn-line) !important; border-left-color: var(--dn-line) !important; border-radius: 18px !important; box-shadow: 0 24px 50px -20px rgba(0, 0, 0, .28) !important; }
 
 /* Coins de 3 à 8 px des encadrés, cases, vignettes et listes (formulaires, panneaux, outillage, contas…) : ceux de la
-   maquette. Ni fond ni couleur de bordure imposés : les états (choisi, incomplet) restent ceux de l'écran. */
+   maquette. Ni fond ni couleur de bordure imposés : les états gardent les couleurs que l'écran écrit par jetons
+   (Chantiers : --tv-green-light et --tv-green pour un choix, --tv-border sans choix, --tv-border-dark en tirets pour
+   un employé inactif ; outillage : --tv-warn-bg pour un outil incomplet ou en panne). */
 #artisan-dashboard-v5.dn-app .pastille-ronde { border-radius: 999px !important; }
 #artisan-dashboard-v5.dn-app .encadre-doux { border-radius: 14px !important; }
 #artisan-dashboard-v5.dn-app .liste-suggestions { border-radius: 14px !important; box-shadow: 0 24px 50px -20px rgba(0, 0, 0, .28) !important; }
@@ -1375,7 +1393,7 @@ body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast]
 .v5-app.dn-app .estim-wrap .mat-line-ref { font-size: 12px; color: var(--dn-ink-3); }
 .v5-app.dn-app .estim-wrap .mat-line-pack { padding: 1px 8px; border-radius: 999px; background: #FFF3BF; color: #7A5900; font-size: 12px; font-weight: 700; }
 .v5-app.dn-app .estim-wrap .opt-badge { padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; }
-.v5-app.dn-app .estim-wrap .opt-condition { font-size: 12px; }
+.v5-app.dn-app .estim-wrap .opt-condition { font-size: 12px; font-style: normal; }
 .v5-app.dn-app .estim-wrap .mat-detail { border: 0; border-radius: 12px; background: #F7F7F4; font-size: 12.5px; color: var(--dn-ink-2); }
 .v5-app.dn-app .estim-wrap .detail-label { font-size: 12px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--dn-ink-3); }
 .v5-app.dn-app .estim-wrap .phase-header { font-size: 12px; letter-spacing: .06em; }
@@ -1551,7 +1569,8 @@ body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast]
 /* Devis et factures artisan, pastilles .v22-tag du formulaire (« Client pro », « Pro » / « Syndic » de la fenêtre
    « Sélectionner un client », nombre de photos sélectionnées) : pastille .st.warn de la maquette, fond #FFEBD6 et marge
    0 10px (hauteur 24 px, pilule, 12 px et 700 viennent de la règle .v22-tag du nouveau design). !important :
-   dashboard-v5.css (.devis-create .v22-tag) retire fond et marge en !important. */
+   dashboard-v5.css (.devis-create .v22-tag) retire fond et marge en !important. « Non modifiable » et le statut du
+   rapport joint prennent aussi la classe, avec le fond de leur couleur (« Décisions au mieux »). */
 #artisan-dashboard-v5.dn-app .devis-create .devart-pastille { padding: 0 10px !important; background: #FFEBD6 !important; }
 
 /* Devis et factures artisan, mention de TVA d'une petite entreprise (alerte de seuil en ambre, mention d'exonération en
@@ -1621,7 +1640,7 @@ body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast]
 #artisan-dashboard-v5.dn-app .rdv-card .sub, #artisan-dashboard-v5.dn-app .rdv-emp-item .meta { font-size: 12px; color: var(--dn-ink-3); }
 #artisan-dashboard-v5.dn-app .rdv-badge { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12px; letter-spacing: 0; text-transform: none; white-space: nowrap; }
 #artisan-dashboard-v5.dn-app .rdv-table td [style*="font-size: 10px"] { font-size: 12px !important; }
-#artisan-dashboard-v5.dn-app .rdv-table tr.unmatched td { color: var(--dn-ink-3); }
+#artisan-dashboard-v5.dn-app .rdv-table tr.unmatched td { color: var(--dn-ink-3); font-style: normal; }
 #artisan-dashboard-v5.dn-app .rdv-foot button { min-height: 44px; padding: 0 18px; border-color: #E4E4DF; border-radius: 999px; font-size: 14px; }
 
 /* Factures, fenêtres « Marquer payée », « → Acompte » et « → Avoir » : bouton principal désactivé comme #dlgOk[disabled]
@@ -1730,8 +1749,8 @@ body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast]
 #artisan-dashboard-v5.dn-app .chant-adresse { margin-top: 3px !important; font-size: 12px !important; }
 /* Chantiers BTP : statut en lecture seule du tableau (texte de 10 px) et pastilles de statut des documents liés et de la
    fenêtre « Lier un devis » (9 px, coin de 10 px) : pastille .st de la maquette (24 px, 12 px, 700, ronde). Le statut en
-   lecture seule ne porte aucune couleur d'état dans le code : pastille neutre (.st.mute). !important : taille, graisse,
-   marges et coin écrits en ligne. */
+   lecture seule est neutre (.st.mute) par défaut ; son état le colore plus bas (data-statut). !important : taille,
+   graisse, marges et coin écrits en ligne. */
 #artisan-dashboard-v5.dn-app :is(.chant-etat, .chant-statut-lu) { display: inline-flex; align-items: center; min-height: 24px; padding: 0 10px !important; border-radius: 999px !important; font-size: 12px !important; font-weight: 700 !important; white-space: nowrap; }
 #artisan-dashboard-v5.dn-app .chant-statut-lu { background: #F0F0EC; color: #5E5E59; }
 /* Chantiers BTP, tableau : liste du statut (v5-filter-sel à 10 px et 2px 6px dans une pastille de 44 px) : la commande
@@ -1808,9 +1827,11 @@ body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast]
    maquette. !important : 9 et 10 px en ligne. */
 #artisan-dashboard-v5.dn-app .agd-mois-texte { font-size: 10.5px !important; }
 /* Agenda de l'artisan, vue Semaine : en-tête d'un jour d'absence sur le fond des absences (variable --tv-absence-bg, .agg-col.aus
-   de la maquette), comme les cases de sa colonne. L'en-tête porte un clic sans clavier (S1082) : la règle le vise par son
-   libellé .absence-entete. Sans la variable, le repli redonne le fond du Rétro. !important : fond écrit en ligne. */
-#artisan-dashboard-v5.dn-app div:has(> .absence-entete) { background: var(--tv-absence-bg, #FBE4E4) !important; }
+   de la maquette), comme les cases de sa colonne, sans le filet rouge de 3 px (#C0392B) que le Rétro pose dessous : la
+   maquette n'en a pas, et le fond, le libellé et le jour en rouge disent déjà l'absence. L'en-tête porte un clic sans
+   clavier (S1082) : la règle le vise par son libellé .absence-entete. Sans la variable, le repli redonne le fond du
+   Rétro. !important : fond et filet écrits en ligne. */
+#artisan-dashboard-v5.dn-app div:has(> .absence-entete) { background: var(--tv-absence-bg, #FBE4E4) !important; border-bottom: 0 !important; }
 /* Agenda BTP, chronogramme des fins de chantier (ChronogrammeFins) : dates et client sous le titre d'une ligne en 12 px comme
    .c2 small de la maquette (couleur encre-3 par le jeton en ligne). !important : 11 px en ligne. */
 #artisan-dashboard-v5.dn-app .chrono-detail { font-size: 12px !important; }
@@ -1976,9 +1997,10 @@ body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast]
 #artisan-dashboard-v5.dn-app .mkt-date { font-size: 12.5px !important; color: var(--dn-ink-3) !important; }
 
 /* Marketplace pro, fenêtre « Confirmer la suppression » : bouton Supprimer (.mkt-suppr) plein comme .btn-del de la
-   maquette (fond et filet rouges, texte blanc, 700). !important : fond, filet et couleur sont écrits en ligne (#FFEBEE,
-   #E53935). */
-#artisan-dashboard-v5.dn-app .mkt-suppr { background: var(--dn-red) !important; border-color: var(--dn-red) !important; color: #fff !important; font-weight: 700; }
+   maquette (fond et filet rouges, texte blanc, 700), au rouge foncé de la maquette (#C0262D, celui de .st.bad) : le
+   rouge de .btn-del (#E0484D) ne donne que 4,04:1 au texte blanc, #C0262D 5,90:1. !important : fond, filet et couleur
+   sont écrits en ligne (#FFEBEE, #E53935). */
+#artisan-dashboard-v5.dn-app .mkt-suppr { background: #C0262D !important; border-color: #C0262D !important; color: #fff !important; font-weight: 700; }
 
 /* Demandes de prix (RFQ), détail d'une demande : message (.rfq-message) à la taille du corps comme le <p> de .cf-msg
    (13,5 px ; l'encre vient du style en ligne, jeton text). !important : taille écrite en ligne (12 px). */
@@ -2009,7 +2031,8 @@ body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast]
 /* ─── Troisième passe, groupe « reglages-divers » ─── */
 /* Mon profil, Informations de paiement (aperçu sur le document) et Paramètres de l'agenda (options de la validation
    automatique) : encadrés à coins de 8 et 6 px écrits en ligne ; ils prennent la classe générique encadre-doux (coins
-   de 14 px, plus haut), rien à ajouter ici. Zones d'intervention : listes de suggestions des départements et des villes
+   de 14 px, plus haut), rien à ajouter ici (les options de la validation automatique perdent ensuite leur encadré,
+   « Décisions au mieux »). Zones d'intervention : listes de suggestions des départements et des villes
    (classe générique liste-suggestions : coins de 14 px et ombre ; filet passé au jeton --tv-border). Région, code postal,
    commune parente, type et coche écrits en 10 et 11 px : texte secondaire de la maquette (.c2 small), 12 px.
    !important : la taille est écrite en ligne. */
@@ -2162,6 +2185,118 @@ body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast]
 #artisan-dashboard-v5.dn-app .estim-wrap details.advanced summary, #artisan-dashboard-v5.dn-app .estim-wrap details.advanced summary::before { color: var(--dn-ink-3); }
 #artisan-dashboard-v5.dn-app .estim-wrap details.advanced summary:hover { color: var(--dn-ink-2); }
 
+/* ─── Décisions au mieux (18/12/2026) : points que la troisième passe laissait à Frédéric, tranchés sur sa demande
+   (« fais au mieux »). Nouveau design seulement ; le Rétro garde ses valeurs. ─── */
+/* Devis et factures artisan, encadré « Conformité légale française » (« Conformidade legal portuguesa ») : son message
+   est positif (le document comporte les mentions obligatoires), mais le Rétro le pose en .v22-alert-red. Comme son
+   pendant du devis BTP (.dv-alert.green) et la pastille .st.ok de la maquette, il passe au vert : fond #E2F4E8, encre
+   #17703A (5,37:1) ; titre et description, écrits en ligne en var(--v22-red), prennent l'encre de l'encadré, et la
+   description passe de 11 à 13 px, en graisse normale comme celle du BTP. Le Rétro garde son rouge. !important :
+   dashboard-v5.css et la règle .devis-create .v22-alert-red du nouveau design posent fond et encre en !important ;
+   couleur et taille écrites en ligne. */
+#artisan-dashboard-v5.dn-app .devis-create .v22-alert.devart-conformite { background: #E2F4E8 !important; color: #17703A !important; }
+#artisan-dashboard-v5.dn-app .devis-create .devart-conformite :is(strong, div) { color: inherit !important; }
+#artisan-dashboard-v5.dn-app .devis-create .devart-conformite strong + div { font-size: 13px !important; font-weight: 400; }
+
+/* Chantiers BTP, tableau : statut d'un chantier sans couleur d'état (pastille en lecture seule toujours neutre, liste
+   blanche bordée de gris) : pastilles .st et liste .est-sel de la maquette, colorées par état (Em curso en jaune,
+   Concluída en vert, Anulada en rouge, Pendente en neutre), sans filet comme .est-sel. L'état vient de data-statut
+   (valeur enregistrée, en français) ; une valeur inconnue garde la pastille neutre et la liste blanche. Textes de 4,9:1
+   à 5,8:1 sur leur fond. */
+#artisan-dashboard-v5.dn-app :is(.chant-statut-lu, .chant-statut)[data-statut="En attente"] { border-color: transparent; background-color: #F0F0EC; color: #5E5E59; }
+#artisan-dashboard-v5.dn-app :is(.chant-statut-lu, .chant-statut)[data-statut="En cours"] { border-color: transparent; background-color: #FFF3BF; color: #7A5900; }
+#artisan-dashboard-v5.dn-app :is(.chant-statut-lu, .chant-statut)[data-statut="Terminé"] { border-color: transparent; background-color: #E2F4E8; color: #17703A; }
+#artisan-dashboard-v5.dn-app :is(.chant-statut-lu, .chant-statut)[data-statut="Annulé"] { border-color: transparent; background-color: #FDE4E4; color: #C0262D; }
+
+/* Chantiers BTP, fenêtre d'un chantier : coche verte de 10 px devant « GPS : … » et « n employé(s) sélectionné(s) »,
+   restée à sa taille quand le texte est passé à 12,5 px (.aide-champ) : 12 px, comme les icônes des pastilles du
+   tableau (attribut SVG, battu sans !important). */
+#artisan-dashboard-v5.dn-app .aide-champ > svg[width="10"] { width: 12px; height: 12px; }
+
+/* Sous-traitance, offres publiées : titre d'une offre (13 px, 600), de la taille de ses lignes de détail passées à
+   13 px plus haut : titre d'une carte d'offre de la maquette (.rc-c h3, 15,5 px, 800), au-dessus de ses lignes comme
+   le nom d'un candidat. !important : taille et graisse écrites en ligne. */
+#artisan-dashboard-v5.dn-app .stt-offre-titre { font-size: 15.5px !important; font-weight: 800 !important; }
+
+/* Devis et factures artisan, « Non modifiable » (forme juridique verrouillée) et statut du rapport joint (Terminé, En
+   cours, À reprendre, Sous garantie) : pastilles .devart-pastille comme les autres pastilles du formulaire, que
+   dashboard-v5.css aplatit (fond nul) et réduit, pour le vert, à une coche (taille 0, ::before « ✓ »). Chacune prend le
+   fond et l'encre de sa couleur dans la maquette : vert .st.ok #E2F4E8 / #17703A (le libellé « Terminé » remplace la
+   coche), jaune .st.yel #FFF3BF / #7A5900 et gris .st.mute #F0F0EC / #5E5E59 ; l'ambre (« À reprendre ») garde le fond
+   de la règle .devart-pastille et l'encre .st.warn. !important : dashboard-v5.css impose fond nul, vert #4CAF50 et
+   taille 0 en !important, la règle .devis-create .v22-tag-green du nouveau design un vert #0B7A2B, et .devart-pastille
+   le fond ambre. */
+#artisan-dashboard-v5.dn-app .devis-create .devart-pastille.v22-tag-green { background: #E2F4E8 !important; color: #17703A !important; font-size: 12px !important; }
+#artisan-dashboard-v5.dn-app .devis-create .devart-pastille.v22-tag-green::before { content: none; }
+#artisan-dashboard-v5.dn-app .devis-create .devart-pastille.v22-tag-yellow { background: #FFF3BF !important; }
+#artisan-dashboard-v5.dn-app .devis-create .devart-pastille.v22-tag-gray { background: #F0F0EC !important; }
+
+/* Italique : la maquette n'en met que sur le logo et sur ce qui attend une validation (événement à valider de
+   l'agenda .agm-e.pend, « por validar » dans une réponse de Fixy). Tout texte mis en italique par un style en ligne
+   (textes sans données, notes, descriptions, aides, mention de TVA sous un prix, citations entre guillemets) passe en
+   romain ; le Rétro garde son italique. Les italiques posés par une classe suivent par leur propre règle (puce
+   « Aucun motif dans ce mode » des Horaires, condition d'un matériau optionnel de l'Estimation, lignes non rapprochées
+   de la rentabilité d'un devis). Restent en italique : les citations en <em> au fil d'une phrase (exemples de
+   commandes vocales du Canal Pro, question d'exemple de Léa, mention 293 B des Matériaux), les états en attente écrits
+   avec la classe italic (« En attente de signature », dictée en cours), comme dans la maquette, et le texte mis en
+   forme des réponses de l'IA. !important : style écrit en ligne. */
+#artisan-dashboard-v5.dn-app [style*="font-style: italic"] { font-style: normal !important; }
+/* « (aucune charge enregistrée) » de la rentabilité d'un devis : texte sans donnée écrit en <em>, en romain aussi. */
+#artisan-dashboard-v5.dn-app .rdv-detected em { font-style: normal; }
+
+/* Assistant Fixy : ombres .shadow-sm (bulles de l'assistant, indicateur de saisie, aperçu d'un document, avatar de
+   l'en-tête), repeintes 0 2px 8px rgba(0,0,0,.06) dans les deux designs par la règle Tailwind du Rétro
+   (#artisan-dashboard-v5 .shadow-sm, dashboard-v5-overrides.css) : ombre des bulles de la maquette (.msg, 0 1px 2px
+   rgba(0,0,0,.05)). L'avatar de l'en-tête, image sur l'en-tête blanc, n'en a pas (.bot-av.has-img de la maquette) :
+   règle placée après, même précision. Sans !important : règle Rétro sans !important et moins précise. */
+#artisan-dashboard-v5.dn-app .fixy-fenetre .shadow-sm { box-shadow: 0 1px 2px rgba(0, 0, 0, .05); }
+#artisan-dashboard-v5.dn-app .fixy-entete .shadow-sm { box-shadow: none; }
+
+/* Messagerie, onglets Tous / Particuliers / Pro : sur un onglet non actif, le compteur de non-lus (.msg-compteur, fond
+   #F1F1EE de .chip span) se fondait dans le rail #F2F2EF (1,01:1). Pastille blanche, comme le compteur des onglets de
+   la messagerie de la maquette (.kcount, fond var(--card), posé sur le rail de .tog3) ; l'onglet actif, blanc, garde
+   le fond #F1F1EE. */
+#artisan-dashboard-v5.dn-app .v7-msg-tab:not(.active) .msg-compteur { background: var(--dn-card); }
+
+/* Comptabilité, assistant Léa : sous-titre et présentation de l'en-tête écrits en #CCC, passés à l'encre claire de la
+   carte de Léa de la maquette (.cia-lea, #EDEDE8 : 16,55:1 sur le noir, contre 12,10:1) ; « En ligne » garde son vert.
+   L'avatar de l'utilisateur (carré #2C3E50 à émoji) est masqué : les discussions des agents de la maquette (.agt-m.eu)
+   et celle de Fixy n'en ont pas, la bulle jaune à droite désigne l'utilisateur. !important : couleur et affichage
+   écrits en ligne (React écrit #ccc en rgb(204, 204, 204)). */
+.v5-app.dn-app .lea-entete [style*="color: rgb(204, 204, 204)"] { color: #EDEDE8 !important; }
+.v5-app.dn-app .lea-avatar-utilisateur { display: none !important; }
+
+/* Notes de frais (Contas), bandeau de l'année : barres des mois arrondies de 3 px aux quatre coins : coins hauts de
+   6 px et pied droit, comme les barres de l'année de la Comptabilité (.cpta-bar) ; les barres de la maquette ont toutes
+   le pied droit. Accroche : la barre précède le nom du mois (.ndf-mois). !important : coin écrit en ligne. */
+#artisan-dashboard-v5.dn-app span[aria-hidden="true"]:has(+ .ndf-mois) { border-radius: 6px 6px 0 0 !important; }
+
+/* Mon profil, Paramètres de l'agenda : options de la validation automatique (durée de blocage), affichées quand
+   l'interrupteur est allumé. La maquette (#pf-abl) les pose sous l'interrupteur, sans encadré ni titre : fond vert
+   pâle, filet vert et marges latérales retirés (12 px au-dessus, le rythme des rangées .set-toggle-row), titre
+   « Options d'acceptation auto », redondant avec l'interrupteur, masqué. Le Rétro garde son encadré. !important :
+   marge, filet et fond écrits en ligne. */
+#artisan-dashboard-v5.dn-app .profil-options-auto { padding: 12px 0 0 !important; border: 0 !important; background: none !important; }
+#artisan-dashboard-v5.dn-app .profil-options-auto > div { display: none; }
+
+/* Accueil de la société BTP, tableau « Chantiers en cours » (seul .v5-dt à barre d'avancement .tdb-piste) : colonnes
+   Chef et Échéance à la taille du tableau (13,5 px, comme table.v5-dt et la cellule de l'encarregado de la maquette,
+   td sans taille propre) au lieu de 11 px. !important : taille écrite en ligne. */
+#artisan-dashboard-v5.dn-app .v5-dt:has(.tdb-piste) td[style*="font-size: 11px"] { font-size: 13.5px !important; }
+
+/* Dictionnaire, fiches liées (.dico-chip), et estimation, filtre par corps d'état (.ia-trade-chip) : filet #E0E0E0 des
+   feuilles : filet des puces de la maquette (.chip : var(--line)). Survol et focus d'une fiche, survol et choix d'un
+   corps d'état gardent le jaune des feuilles ; « Tout effacer » garde le rouge de la règle plus haut. */
+#artisan-dashboard-v5.dn-app .dico-chip:not(:hover, :focus-visible), #artisan-dashboard-v5.dn-app .estim-wrap .ia-trade-chip:not(:hover, .active, .ia-trade-clear) { border-color: var(--dn-line); }
+/* Estimation, paramètres d'un ouvrage : « Annuler » à filet #E0E0E0, survol #CCC sur #FAFAFA : bouton de la maquette
+   (.btn : filet #E4E4DF, survol #C9C9C2 sur fond blanc), comme .v5-btn ; sa forme est reprise plus haut. */
+#artisan-dashboard-v5.dn-app .estim-wrap .param-actions .btn-cancel { border-color: #E4E4DF; }
+#artisan-dashboard-v5.dn-app .estim-wrap .param-actions .btn-cancel:hover { border-color: #C9C9C2; background: var(--dn-card); }
+/* Bibliothèque, tableau : prix de revient, marge et prix client en 11 px (police à chasse fixe, déjà remplacée plus
+   haut par celle du tableau, chiffres alignés) : cellules .num de la maquette, à la taille du tableau (13,5 px, comme
+   table.v5-dt). !important : taille écrite en ligne. */
+#artisan-dashboard-v5.dn-app .v5-dt td[style*="monospace"][style*="font-size: 11px"] { font-size: 13.5px !important; }
+
 /* Bulle de Fixy : fond blanc, ombre portée, sans anneau jaune (comme l'assistant de la maquette). */
 .v5-app.dn-app [data-fixy-bulle] { border-color: transparent; box-shadow: 0 14px 32px -10px rgba(0, 0, 0, .45); }
 
@@ -2283,7 +2418,8 @@ body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast]
 
 /* ═══════════════════════════════════════════════════════════════════════════════════════════════════════════
    Carte « Design » de Mon profil (CarteDesign) : présente dans les deux designs, d'où ces règles hors de dn-app
-   (elles ne visent que les classes choix-design-*).
+   (elles ne visent que les classes choix-design-*). Gris des petits textes : var(--dn-ink-3, #8A8A85), l'encre 3 du
+   nouveau design, et #8A8A85 en Rétro, où la variable n'existe pas.
    ═══════════════════════════════════════════════════════════════════════════════════════════════════════════ */
 .choix-design { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .choix-design-legende { padding: 0; margin-bottom: 10px; font-size: 12.5px; color: #666; }
@@ -2293,8 +2429,8 @@ body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast]
 .choix-design-option input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; }
 .choix-design-option:has(input:focus-visible) { outline: 2px solid #0D0D0D; outline-offset: 2px; }
 .choix-design-texte b { display: block; font-size: 14px; font-weight: 700; color: #0D0D0D; }
-.choix-design-texte small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.35; color: #8A8A85; }
-.choix-design-note { margin: 12px 0 0; font-size: 12px; color: #8A8A85; }
+.choix-design-texte small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.35; color: var(--dn-ink-3, #8A8A85); }
+.choix-design-note { margin: 12px 0 0; font-size: 12px; color: var(--dn-ink-3, #8A8A85); }
 .choix-design-apercu { display: flex; height: 72px; overflow: hidden; border: 1px solid #ECECE8; border-radius: 10px; }
 .choix-design-apercu i { display: block; }
 .choix-design-apercu .cda-menu { width: 30%; display: flex; flex-direction: column; gap: 5px; padding: 8px 6px; }

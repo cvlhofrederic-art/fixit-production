@@ -62,7 +62,7 @@ export default function ChronogrammeFins({ chantiers, aujourdhui, isPt, dateLoca
                     <span style={{ position: 'absolute', inset: 0, width: `${l.enRetard ? 100 : pct}%`, background: c.barre, borderRadius: 4 }} />
                   </span>
                   <span style={{ fontSize: 11, fontWeight: 700, color: c.texte, background: c.fond, padding: '3px 8px', borderRadius: 10, whiteSpace: 'nowrap' }}>
-                    {l.enRetard ? '⚠️ ' : '🏁 '}{libelleEcheance(l.joursRestants, isPt, { jours: l.joursRetard, parDefaut: semaineParDefaut(l.jalon.joursTravail) })}
+                    {l.enRetard ? '⚠️ ' : <span className="emoji-retro emoji-titre">🏁 </span>}{libelleEcheance(l.joursRestants, isPt, { jours: l.joursRetard, parDefaut: semaineParDefaut(l.jalon.joursTravail) })}
                   </span>
                 </button>
               </li>
