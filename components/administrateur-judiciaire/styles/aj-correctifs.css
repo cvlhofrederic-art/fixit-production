@@ -518,3 +518,21 @@
  * Quand la croix avait déjà ses 32 px (ordinateur, tablette, titre court), rien ne change.
  */
 #aj-root .modal-close{flex-shrink:0}
+
+/*
+ * Fenêtre « Dossier — <nom> » (écran « Suivi des dossiers », bouton « Ouvrir dossier ») sur un petit téléphone (réponses
+ * du référent métier du 14/12/2026, #996 · c1, option A : la fenêtre tient dans l'écran dès 320 px) ; test :
+ * fenetre-dossier-telephone.test.tsx. De 320 à 374 px d'écran, la fenêtre gardait 326,5 px de large : elle sortait de
+ * l'écran à droite de 30,5 px à 320 px (croix et boutons du pied coupés), de 0,5 px à 350 px, et tenait à partir de
+ * 351 px (mesuré dans Chrome le 16/12/2026, quatre dossiers de la démonstration). Cause : elle ne se fait pas plus étroite
+ * que son contenu, et le champ « Ajouter une diligence » gardait sa largeur propre (194 px) à côté du bouton « Ajouter ».
+ * Sous 351 px seulement : le champ ne compte plus sa largeur propre (width: 0 ; flex: 1, écrit en ligne, lui fait prendre
+ * la place libre de sa ligne) ; la grille « Données de la copropriété » / « Prochaine échéance » passe sur une colonne
+ * (ses deux colonnes demandaient de 232 à 272 px, le corps de la fenêtre n'en a que 234 à 320 px) ; les lignes de la
+ * checklist passent à la ligne quand leurs boutons ne tiennent pas (« Envoyer » était déjà caché en partie, jusqu'à 36 px
+ * de ses 90 px ; sans passage à la ligne, il l'aurait été en entier dans la fenêtre plus étroite). La fenêtre prend alors
+ * la largeur de l'écran moins ses marges (272 px à 320 px). La grille était écrite en ligne dans DossierSuiviModal.tsx :
+ * elle passe ici, identique à partir de 351 px (chaque élément de la fenêtre garde sa place, mesuré). Aucun texte ne change.
+ */
+#aj-root .vfx-grille-dossier-donnees{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width: 350px){#aj-root .vfx-grille-dossier-donnees{grid-template-columns:minmax(0,1fr)}#aj-root .vfx-ligne-etape-dossier{flex-wrap:wrap}#aj-root .vfx-saisie-diligence{width:0}}
