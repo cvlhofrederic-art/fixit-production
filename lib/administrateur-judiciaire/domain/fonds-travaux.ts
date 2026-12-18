@@ -11,6 +11,7 @@ import {
 import { citerFondement } from '@/lib/administrateur-judiciaire/domain/fondements'
 import { refLoi1965 } from '@/lib/administrateur-judiciaire/domain/delais-legaux'
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
+import { DESTINATIONS_IMMEUBLE, type DonneesFondsTravauxImmeuble } from '@/lib/administrateur-judiciaire/domain/immeuble-juridique'
 import type { TypeMajorite } from '@/lib/administrateur-judiciaire/domain/majorites-ag'
 import type { EcheanceAppel } from '@/lib/administrateur-judiciaire/domain/repartition-appels'
 import type { NaturePlanComptable } from '@/lib/data/referentiels-gesteam-judiciaire'
@@ -761,6 +762,28 @@ export interface SaisieObligationFondsTravaux {
   dispenseAncien14_2?: DispenseAncien14_2 | 'aucune' | null
 }
 
+/**
+ * Décision du 30/11/2026 (validation de l'écran de trésorerie, point 6 de la PR 758) — des données saisies de l'immeuble
+ * (immeuble-juridique.ts) à la saisie lue par obligationFondsTravaux. Décision du 02/12/2026 (réponse du référent métier,
+ * #920 · 2, choix A) : lots de logements, lots de commerces et année de construction se saisissent avec la destination, la
+ * date de réception et les lots de bureaux ; l'année n'est lue qu'à défaut de réception (contexteObligation, inchangé).
+ * Rien n'est déduit : destination non renseignée, ni réception ni année, ou un seul des trois nombres de lots manquant
+ * restent inconnus (null), et l'obligation répond « à établir » ou « à confirmer ». La dispense de l'ancien art. 14-2 ne
+ * se saisit pas encore.
+ * 🔵 Déduit du texte : les lots principaux sont la somme des lots de logements, de bureaux et de commerces (loi
+ * n° 2021-1104, art. 171, VI : « lots à usage de logements, de bureaux ou de commerces »).
+ */
+export function saisieObligationDepuisImmeuble(donnees: DonneesFondsTravauxImmeuble): SaisieObligationFondsTravaux {
+  const { destination, dateReception, anneeConstruction, lotsLogements, lotsBureaux, lotsCommerces } = donnees
+  const tousConnus = lotsLogements !== null && lotsBureaux !== null && lotsCommerces !== null
+  return {
+    destinationHabitation: destination === null ? null : DESTINATIONS_IMMEUBLE[destination].habitation,
+    dateReception,
+    anneeConstruction,
+    nbLotsPrincipaux: tousConnus ? lotsLogements + lotsBureaux + lotsCommerces : null,
+  }
+}
+
 /** Régime du fonds à la date : aucun fonds légal, ancien art. 14-2, art. 14-2-1 ; null : à établir. */
 export type RegimeFondsTravaux = 'aucun_fonds' | 'ancien_14_2' | 'art_14_2_1'
 
@@ -777,6 +800,11 @@ export interface ObligationFondsTravaux {
   /** Date à partir de laquelle le fonds est obligatoire ; null si inconnue ou sans objet. */
   depuis: string | null
   aConfirmer: boolean
+  /**
+   * « Pas encore obligatoire » n'est pas sûr : la réception est supposée au plus tard le 31/12, et les dix ans, qui
+   * finissent dans l'année de la date de contrôle, sont peut-être déjà passés (`depuis` est alors une date au plus tard).
+   */
+  peutEtreDejaObligatoire: boolean
   motif: string
   fondements: string[]
   /** Régime du fonds à la date (J67, R86) ; null : à établir. */
@@ -802,9 +830,15 @@ const FONDEMENTS_REGIME: Record<RegimeFondsTravaux | 'a_etablir', string[]> = {
 
 const reponse = (
   regime: RegimeFondsTravaux | null,
-  champs: Pick<ObligationFondsTravaux, 'obligatoire' | 'depuis' | 'aConfirmer' | 'motif'>,
+  champs: Pick<ObligationFondsTravaux, 'obligatoire' | 'depuis' | 'aConfirmer' | 'motif'> & { peutEtreDejaObligatoire?: boolean },
   alertes: AlerteObligationFondsTravaux[] = [],
-): ObligationFondsTravaux => ({ ...champs, fondements: [...FONDEMENTS_REGIME[regime ?? 'a_etablir']], regime, alertes })
+): ObligationFondsTravaux => ({
+  peutEtreDejaObligatoire: false,
+  ...champs,
+  fondements: [...FONDEMENTS_REGIME[regime ?? 'a_etablir']],
+  regime,
+  alertes,
+})
 
 const estDispense = (ctx: ContexteObligation): boolean => ctx.dispense !== null && ctx.dispense !== 'aucune'
 const finDixAns = (ctx: ContexteObligation): string => ajouterMois(ctx.reception, 12 * ANNEES_AVANT_FONDS_TRAVAUX)
@@ -824,13 +858,34 @@ const PLAGE_ENTREES = `entre le ${dateIsoVersFr(PREMIERE_ENTREE)} et le ${dateIs
 
 /**
  * J67, R86 (c) — immeuble de moins de dix ans à l'entrée en vigueur de l'art. 14-2-1 (`quand` : sa date, ou la plage selon
- * le nombre de lots) : le fonds de l'ancien régime reste ; la cotisation n'est obligatoire qu'à dix ans, le `depuis`.
+ * le nombre de lots) : le fonds de l'ancien régime reste ; la cotisation n'est obligatoire qu'à dix ans, le `depuis`
+ * (`auPlusTard` : date tirée d'une réception supposée, au plus tard à cette date). Décision du 03/12/2026, point #920 · c4
+ * A : la phrase ne finit plus par nos numéros de décision (retouche 4), et la date tirée d'une réception supposée est
+ * toujours « au plus tard » (retouche 1).
  */
-const alerteMoinsDeDixAns = (quand: string, depuis: string): AlerteObligationFondsTravaux => ({
+const alerteMoinsDeDixAns = (quand: string, depuis: string, auPlusTard: boolean): AlerteObligationFondsTravaux => ({
   code: 'immeuble_moins_de_dix_ans',
-  message: `Immeuble de moins de dix ans à l'entrée en vigueur de l'art. 14-2-1 (${quand}) : le fonds constitué sous l'ancien art. 14-2, s'il existe, reste au syndicat, tel quel (mêmes parts par lot), et ne sert qu'aux dépenses de l'art. 14-2-1, I ; la cotisation n'est obligatoire qu'à dix ans, le ${dateIsoVersFr(depuis)} (J67, R86).`,
+  message: `Immeuble de moins de dix ans à l'entrée en vigueur de l'art. 14-2-1 (${quand}) : le fonds constitué sous l'ancien art. 14-2, s'il existe, reste au syndicat, tel quel (mêmes parts par lot), et ne sert qu'aux dépenses de l'art. 14-2-1, I ; la cotisation n'est obligatoire qu'à dix ans, ${auPlusTard ? 'au plus tard ' : ''}le ${dateIsoVersFr(depuis)}.`,
   fondement: FONDEMENT_I_ET_III,
 })
+
+/**
+ * 🔵 Déduit (relecture du 03/12/2026, #920) : la réception supposée l'est « au plus tard le 31/12 » ; la fin des dix ans
+ * (`fin`) est donc, elle aussi, une date au plus tard. Avant cette fin mais dans la même année, les dix ans sont peut-être
+ * déjà passés. La règle et la date ne changent pas ; seuls les textes cessent d'affirmer « pas encore obligatoire ».
+ */
+const dixAnsPeutEtrePasses = (ctx: ContexteObligation, fin: string): boolean =>
+  ctx.receptionSupposee !== '' && decomposerDateIso(ctx.date).a === decomposerDateIso(fin).a
+
+/**
+ * Début du motif d'un fonds dont l'obligation naît le `depuis`, toujours la fin des dix ans (`peutEtreDeja` : peut-être
+ * déjà passée ; `auPlusTard` : date tirée d'une réception supposée). Décision du 03/12/2026, point #920 · c4 A, retouche
+ * 1 : « il le sera au plus tard le … » quand la réception est supposée, au lieu d'une date qui paraît certaine.
+ */
+const obligationAVenir = (depuis: string, peutEtreDeja: boolean, auPlusTard: boolean): string => {
+  if (peutEtreDeja) return `Fonds de travaux obligatoire au plus tard le ${dateIsoVersFr(depuis)}`
+  return `Fonds de travaux pas encore obligatoire : il le sera ${auPlusTard ? 'au plus tard ' : ''}le ${dateIsoVersFr(depuis)}`
+}
 
 function verifierSaisieObligation(saisie: SaisieObligationFondsTravaux, date: string): void {
   if (!estDateIsoValide(date)) throw new Error(`Date invalide (${date}) : AAAA-MM-JJ attendu.`)
@@ -918,21 +973,27 @@ function obligationArt14_2_1(ctx: ContexteObligation, entree: string): Obligatio
   const supposee = ctx.receptionSupposee !== ''
   const fondsAncien = fondsAncienPossible(ctx, entree)
   const detail = `le plus tardif entre l'entrée en vigueur (${dateIsoVersFr(entree)}) et la fin des ${ANNEES_AVANT_FONDS_TRAVAUX} ans après la réception (${dateIsoVersFr(fin)})`
+  // Décision du 03/12/2026, point #920 · c4 A, retouche 1 : « au plus tard » seulement quand la date vient de la réception
+  // supposée (fin des dix ans) ; la date de l'entrée en vigueur, elle, est sûre.
+  const auPlusTard = supposee && depuis === fin
   if (ctx.date >= depuis)
     return reponse('art_14_2_1', {
       obligatoire: true,
       depuis,
       aConfirmer: supposee,
-      motif: `Fonds de travaux obligatoire depuis le ${dateIsoVersFr(depuis)} (${detail}).${SANS_DISPENSE}${fondsAncien ? CONTINUITE_FONDS_ANCIEN : ''}${ctx.receptionSupposee}`,
+      motif: `Fonds de travaux obligatoire ${auPlusTard ? 'au plus tard ' : ''}depuis le ${dateIsoVersFr(depuis)} (${detail}).${SANS_DISPENSE}${fondsAncien ? CONTINUITE_FONDS_ANCIEN : ''}${ctx.receptionSupposee}`,
     })
-  const alertes = fondsAncien ? [alerteMoinsDeDixAns(`le ${dateIsoVersFr(entree)}`, depuis)] : []
+  // Obligation à venir : la date est la fin des dix ans (ctx.date ≥ entree), donc au plus tard dès que la réception est supposée.
+  const peutEtreDejaObligatoire = dixAnsPeutEtrePasses(ctx, fin)
+  const alertes = fondsAncien ? [alerteMoinsDeDixAns(`le ${dateIsoVersFr(entree)}`, depuis, auPlusTard)] : []
   return reponse(
     'art_14_2_1',
     {
       obligatoire: false,
       depuis,
       aConfirmer: supposee,
-      motif: `Fonds de travaux pas encore obligatoire : il le sera le ${dateIsoVersFr(depuis)} (${detail}).${ctx.receptionSupposee}`,
+      peutEtreDejaObligatoire,
+      motif: `${obligationAVenir(depuis, peutEtreDejaObligatoire, auPlusTard)} (${detail}).${ctx.receptionSupposee}`,
     },
     alertes,
   )
@@ -972,11 +1033,13 @@ function obligationLotsInconnus(ctx: ContexteObligation): ObligationFondsTravaux
   if (ctx.date >= auPlusTard) {
     const incertain = plusTardive(PREMIERE_ENTREE, fin) !== auPlusTard
     const lots = ' (nombre de lots à usage de logements, de bureaux ou de commerces non renseigné)'
+    // Décision du 03/12/2026, point #920 · c4 A, retouche 1 : la date est « au plus tard » à cause des lots (incertain),
+    // ou parce qu'elle est la fin des dix ans d'une réception supposée (jamais incertain, la date est alors `fin`).
     return reponse('art_14_2_1', {
       obligatoire: true,
       depuis: auPlusTard,
       aConfirmer: incertain || supposee,
-      motif: `Fonds de travaux obligatoire ${incertain ? 'au plus tard ' : ''}depuis le ${dateIsoVersFr(auPlusTard)}${incertain ? lots : ''}.${SANS_DISPENSE}${fondsAncien ? CONTINUITE_FONDS_ANCIEN : ''}${ctx.receptionSupposee}`,
+      motif: `Fonds de travaux obligatoire ${incertain || supposee ? 'au plus tard ' : ''}depuis le ${dateIsoVersFr(auPlusTard)}${incertain ? lots : ''}.${SANS_DISPENSE}${fondsAncien ? CONTINUITE_FONDS_ANCIEN : ''}${ctx.receptionSupposee}`,
     })
   }
   if (ctx.date < DERNIERE_ENTREE)
@@ -987,15 +1050,17 @@ function obligationLotsInconnus(ctx: ContexteObligation): ObligationFondsTravaux
       motif: `Entre le ${dateIsoVersFr(PREMIERE_ENTREE)} et le ${dateIsoVersFr(DERNIERE_ENTREE)}, l'ancien art. 14-2 ou l'art. 14-2-1 s'applique selon le nombre de lots : ${RENSEIGNER_LOTS}.${ctx.receptionSupposee}`,
     })
   // Depuis le 01/01/2025, l'art. 14-2-1 est en vigueur quel que soit le nombre de lots, et les dix ans ne sont pas atteints.
+  const peutEtreDejaObligatoire = dixAnsPeutEtrePasses(ctx, fin)
   return reponse(
     'art_14_2_1',
     {
       obligatoire: false,
       depuis: fin,
       aConfirmer: supposee,
-      motif: `Fonds de travaux pas encore obligatoire : il le sera le ${dateIsoVersFr(fin)}, ${ANNEES_AVANT_FONDS_TRAVAUX} ans après la réception.${ctx.receptionSupposee}`,
+      peutEtreDejaObligatoire,
+      motif: `${obligationAVenir(fin, peutEtreDejaObligatoire, supposee)}, ${ANNEES_AVANT_FONDS_TRAVAUX} ans après la réception.${ctx.receptionSupposee}`,
     },
-    fondsAncien ? [alerteMoinsDeDixAns(PLAGE_ENTREES, fin)] : [],
+    fondsAncien ? [alerteMoinsDeDixAns(PLAGE_ENTREES, fin, supposee)] : [],
   )
 }
 
@@ -1017,7 +1082,10 @@ export function obligationFondsTravaux(saisie: SaisieObligationFondsTravaux, dat
       obligatoire: null,
       depuis: null,
       aConfirmer: true,
-      motif: "Destination de l'immeuble à renseigner : le fonds n'est obligatoire que si l'immeuble est, même en partie, à usage d'habitation.",
+      // Texte validé par le référent métier (décision du 02/12/2026, #920 · 4, retouche 1). Espace insécable avant le
+      // deux-points : il ne passe plus seul au début d'une ligne sur téléphone (décision du 03/12/2026, point #920 · c4 A,
+      // retouche 3).
+      motif: "Destination de l'immeuble à renseigner\u00a0: le fonds n'est obligatoire que si l'immeuble est, même en partie, destiné à l'habitation.",
     })
   const ctx = contexteObligation(saisie, date)
   if (ctx === null)
@@ -1025,7 +1093,9 @@ export function obligationFondsTravaux(saisie: SaisieObligationFondsTravaux, dat
       obligatoire: null,
       depuis: null,
       aConfirmer: true,
-      motif: `Date de réception des travaux de construction à renseigner : le fonds est obligatoire ${ANNEES_AVANT_FONDS_TRAVAUX} ans après.`,
+      // Décision du 03/12/2026, point #920 · c4 A : l'année de construction est demandée à défaut de réception
+      // (retouche 2) ; deux-points attaché à son mot (retouche 3).
+      motif: `Date de réception des travaux de construction à renseigner (ou, à défaut, année de construction)\u00a0: le fonds est obligatoire ${ANNEES_AVANT_FONDS_TRAVAUX} ans après la réception.`,
     })
   if (saisie.nbLotsPrincipaux === null) return obligationLotsInconnus(ctx)
   const entree = entreeEnVigueur(saisie.nbLotsPrincipaux)
