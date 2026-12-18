@@ -13,15 +13,16 @@ import { imagemPrincipalChantiers } from '@/lib/seo/fotos-obras'
 // langage visuel que les pages métier x ville (app/pt/servicos/[slug]/page.tsx). Blocs de données réelles
 // (#chantiers, #prazos, #precos) rendus seulement quand data/seo/local-proof.json les contient (règle 0.2) ;
 // JSON-LD : Service fourni par #business sur les distritos de la page, fil d'Ariane ; pas de FAQPage (FAQ visible seulement).
-// La zone (distritos do Porto, Braga e Aveiro depuis le 28/10/2026, plus le concelho de Ponte de Lima depuis le 06/12/2026) est
-// dite en clair, jamais par une liste de concelhos des distritos.
+// La zone (distritos do Porto, Braga e Aveiro depuis le 28/10/2026, concelho de Ponte de Lima du 06 au 15/12/2026, distrito de
+// Viana do Castelo entier depuis) est dite en clair, jamais par une liste de concelhos des distritos.
 
 const tituloSeccao = TITULO_SECCAO
 
 export default function PaginaServicoDistrito({ servico }: Readonly<{ servico: ServicoDistrito }>) {
   const urlPagina = `https://vitfix.io/pt/servicos/${servico.slug}/`
   const { distritos } = servico
-  // Pastille du haut : « Porto, Braga, Aveiro e Ponte de Lima » (le H1 dit « nos distritos do Porto, Braga e Aveiro »).
+  // Pastille du haut : « Porto, Braga, Aveiro e Viana do Castelo », comme le H1 (« nos distritos do Porto, Braga, Aveiro e
+  // Viana do Castelo ») ; le titre, indexé, garde « Porto, Braga e Aveiro ».
   const rotuloZona = rotuloZonaServico(servico)
   // Chantiers documentés de toute la zone : les 6 plus récents, plus le plus récent de chaque concelho dont la page est
   // ouverte ; chaque page concelho n'est liée que depuis une carte de chantier réel, jamais depuis une liste de villes.
@@ -163,8 +164,9 @@ export default function PaginaServicoDistrito({ servico }: Readonly<{ servico: S
       <section id="zona" className={`py-12 md:py-16${fundo('zona')}`}>
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
           <h2 className={`${tituloSeccao} mb-3`}>Onde trabalhamos</h2>
-          {/* Zone, délai et prix confirmés par le propriétaire le 28/10/2026 : tous les concelhos des distritos, visite dans
-              le délai de local-proof.json partout, mêmes prix partout. */}
+          {/* Zone, délai et prix confirmés par le propriétaire le 28/10/2026, zone étendue au distrito de Viana do Castelo le
+              15/12/2026 (journal SEO PT) : tous les concelhos des distritos, visite dans le délai de local-proof.json
+              partout, mêmes prix partout. */}
           <p className="text-text-muted max-w-3xl mb-6">
             A equipa parte de Marco de Canaveses e trabalha em todos os concelhos {dosZonaServico(servico)}{prazo?.visita_horas_max ? `, com visita em ${prazo.visita_horas_max} horas, no máximo, em qualquer um deles` : ''}. O preço não depende do concelho. No pedido de orçamento, diga-nos o concelho e a freguesia.
           </p>

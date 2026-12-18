@@ -51,7 +51,7 @@ export interface PrazoCidade {
   distritos?: string[]
   /**
    * Concelhos couverts en plus de ces distritos (slugs de `CityData`), pour une page de district dont la zone les compte
-   * (`ServicoDistrito.concelhos`, Ponte de Lima depuis le 06/12/2026).
+   * (`ServicoDistrito.concelhos` ; Ponte de Lima du 06 au 15/12/2026, avant l'entrée de tout son distrito dans la zone).
    */
   concelhos?: string[]
   visita_dias: number

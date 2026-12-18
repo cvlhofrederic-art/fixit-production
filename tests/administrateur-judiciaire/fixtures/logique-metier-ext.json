@@ -972,7 +972,7 @@
    {
     "cle": "registre_pv",
     "libelle": "Registre des procès-verbaux d'assemblée et feuilles de présence",
-    "base": "D. 1967 art. 17",
+    "base": "L. 1965 art. 18-2 (délai) ; D. 1967 art. 17 (registre)",
     "delai": "1 mois"
    },
    {
@@ -990,7 +990,7 @@
    {
     "cle": "carnet",
     "libelle": "Carnet d'entretien, diagnostics (DTA amiante, DPE, DTG), fiche synthétique",
-    "base": "L. 1965 art. 8-2 et 18",
+    "base": "L. 1965 art. 18-2 (délai) ; art. 8-2 et 18 (carnet, fiche synthétique)",
     "delai": "1 mois"
    },
    {

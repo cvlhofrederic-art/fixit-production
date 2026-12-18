@@ -6,6 +6,7 @@ import {
   type IdentiteEnregistree,
   type PieceTraitementEnregistree,
 } from '@/lib/administrateur-judiciaire/db/schema'
+import { viderDepotSiEcheanceChange } from '@/lib/administrateur-judiciaire/domain/saisie-mandat'
 
 /**
  * Un repository par table, créé une seule fois au chargement du module (même ordre que la maquette).
@@ -20,8 +21,11 @@ export const repoSocietes = creerRepository(ajDb.societes, 'societes')
 export const repoUtilisateurs = creerRepository(ajDb.utilisateurs, 'utilisateurs')
 /** Sans usage dans la maquette. */
 export const repoRoles = creerRepository(ajDb.roles, 'roles')
-/** Store des données et seed. */
-export const repoMandats = creerRepository(ajDb.mandats, 'mandats')
+/**
+ * Store des données et seed. Décision du 08/12/2026, vérification de droit : une modification qui change l'échéance de la
+ * mission vide la date de dépôt au greffe de la requête en prorogation (domain/saisie-mandat.ts).
+ */
+export const repoMandats = creerRepository(ajDb.mandats, 'mandats', viderDepotSiEcheanceChange)
 /** Store des données et seed (le seed impose les ids C1 à C4). */
 export const repoCoproprietes = creerRepository(ajDb.coproprietes, 'coproprietes')
 /** Sans usage dans la maquette. */

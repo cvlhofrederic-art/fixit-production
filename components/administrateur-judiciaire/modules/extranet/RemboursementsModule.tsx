@@ -30,7 +30,7 @@ const INDICATEURS_TOUS_REMBOURSEMENTS: readonly KpiProps[] = [
   },
   {
     icon: 'bank',
-    num: '3\u00A0480 €',
+    num: '3\u00A0480\u00A0€',
     lbl: 'Total remboursé (année)',
   },
   {
@@ -125,7 +125,7 @@ export function RemboursementsModule() {
                   },
                   {
                     label: 'Montant',
-                    placeholder: 'ex. 142 €',
+                    placeholder: 'ex. 142\u00A0€',
                     full: true,
                   },
                 ],

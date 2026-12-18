@@ -18,7 +18,7 @@ import {
 } from '@/lib/administrateur-judiciaire/db/schema'
 import { enregistrerPieceTraitement } from '@/lib/administrateur-judiciaire/db/traitements'
 import { dateIsoVersFr, estDateIsoValide } from '@/lib/administrateur-judiciaire/domain/dates'
-import { lotDansUnePhrase } from '@/lib/administrateur-judiciaire/domain/format'
+import { formatNombre, lotDansUnePhrase } from '@/lib/administrateur-judiciaire/domain/format'
 import {
   bornesDesExercices,
   controlerDateComptableAppel,
@@ -181,11 +181,11 @@ function lotsDeLaCleGenerale(lots: readonly Lot[]): Lot[] {
   if (sansTantiemes.length > 0)
     throw new Error(`Clé générale impossible : ${sansTantiemes.join(', ')} sans tantièmes (${A_SAISIR}) ; leur part serait appelée aux autres lots.`)
   const bases = [...new Set(tries.map((l) => l.tantiemes.denominateur))]
-  if (bases.length > 1) throw new Error(`Clé générale impossible : tantièmes des lots sur des bases différentes (${bases.join(', ')}) (${A_SAISIR}).`)
+  if (bases.length > 1) throw new Error(`Clé générale impossible : tantièmes des lots sur des bases différentes (${bases.map((base) => formatNombre(base)).join(', ')}) (${A_SAISIR}).`)
   const total = tries.reduce((s, l) => s + l.tantiemes.numerateur, 0)
   if (total !== bases[0])
     throw new Error(
-      `Clé générale impossible : les lots enregistrés totalisent ${total}/${bases[0]} tantièmes (lot manquant ou tantièmes ${A_SAISIR}) ; la part manquante serait appelée aux lots saisis.`,
+      `Clé générale impossible : les lots enregistrés totalisent ${formatNombre(total)}/${formatNombre(bases[0])} tantièmes (lot manquant ou tantièmes ${A_SAISIR}) ; la part manquante serait appelée aux lots saisis.`,
     )
   return tries
 }

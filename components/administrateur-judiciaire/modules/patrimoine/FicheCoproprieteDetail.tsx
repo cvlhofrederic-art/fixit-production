@@ -11,7 +11,7 @@ import type { CoproprieteVue } from '@/lib/administrateur-judiciaire/domain/copr
 import { dateIsoVersFr } from '@/lib/administrateur-judiciaire/domain/dates'
 import type { FicheAssemblee } from '@/lib/administrateur-judiciaire/domain/fiche-assemblee'
 import { finConseilSyndical, nouvelleFicheCopropriete } from '@/lib/administrateur-judiciaire/domain/fiche-copropriete'
-import { formatDateFr, formatEuros } from '@/lib/administrateur-judiciaire/domain/format'
+import { formatDateFr, formatEuros, formatTantiemesTexte } from '@/lib/administrateur-judiciaire/domain/format'
 
 /** Entreprise intervenant dans l'immeuble (prestataire et, s'il existe, son contrat). */
 export interface EntrepriseImmeuble {
@@ -39,6 +39,8 @@ const ouiNon = (valeur: boolean) => (valeur ? 'Oui' : 'Non')
  * immatriculation, lots, équipe, entreprises de l'immeuble, clés, exercices, conseil syndical et assemblées (chaque
  * assemblée ouvre sa fiche), finances et honoraires, notes et avertissement (affiché en tête). Sans fiche détaillée, les
  * blocs propres à la fiche sont vides.
+ * En tête, la première pastille est le statut du mandat, la même que sur la carte du portefeuille (décision du
+ * 07/12/2026, #960 · c4 A) ; le champ « statutGestion » de la fiche n'est plus affiché.
  */
 export function FicheCoproprieteDetail({
   copro,
@@ -62,7 +64,7 @@ export function FicheCoproprieteDetail({
                 {fiche.numeroMandat ? `Mandat ${fiche.numeroMandat} · ` : ''}
                 {fiche.typeMandat || copro.fondement} · Mandant : {fiche.mandant.toLowerCase()}
               </span>
-              <Pill kind={fiche.statutGestion === 'En gestion' ? 'sage' : 'amber'}>{fiche.statutGestion}</Pill>
+              <Pill kind={copro.pill}>{copro.statut}</Pill>
               <IndicateursMandat copro={copro} />
               <Pill kind={teinteEcheance(copro)}>Échéance {formatDateFr(copro.echeance)}</Pill>
             </div>
@@ -126,7 +128,7 @@ export function FicheCoproprieteDetail({
                     cle.code,
                     cle.principale ? `${cle.libelle} (principale)` : cle.libelle,
                     <span className="mono" key={cle.code}>
-                      {cle.tantiemes}
+                      {formatTantiemesTexte(cle.tantiemes)}
                     </span>,
                   ])}
                   vide="Aucune clé enregistrée."

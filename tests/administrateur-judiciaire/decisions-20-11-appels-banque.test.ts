@@ -544,7 +544,7 @@ describe('F108 — échéance à 0 € appelée seule : « Appelé » sans écri
       echeancesDeLAppel: ['00043-T2'],
       appelSansEcriture: { le: '2026-01-02', trace: TRACE_APPEL_SANS_ECRITURE },
     })
-    expect(TRACE_APPEL_SANS_ECRITURE).toBe('échéance à 0 €, financée par le fonds de travaux')
+    expect(TRACE_APPEL_SANS_ECRITURE).toBe('échéance à 0\u00a0€, financée par le fonds de travaux')
     expect(apres[1]).toBe(b1)
   })
 
@@ -1177,7 +1177,7 @@ describe('F108 — l’avis suivant mentionne, pour information, l’échéance 
   const appeleeSeule = (le = '2026-12-02') =>
     marquerAppeleeSansEcriture(suivreEcheances([T0]), { ids: ['00043-T2'], le, emploisFondsAutorises: new Set(['00043-T2']) })[0]
   const TEXTE_T0 =
-    'Pour information : échéance « Toiture — appel n° 2 (financé par le fonds) », exigible le 01/01/2026, appelée le 02/12/2026 sans écriture : échéance à 0 €, financée par le fonds de travaux ; aucune somme à payer.'
+    'Pour information : échéance « Toiture — appel n° 2 (financé par le fonds) », exigible le 01/01/2026, appelée le 02/12/2026 sans écriture : échéance à 0\u00a0€, financée par le fonds de travaux ; aucune somme à payer.'
 
   it('chaque compte de l’avis suivant porte la mention, hors du total à payer', () => {
     const sans = contenuAvisAppel(avisBudget(), optionsAvis())

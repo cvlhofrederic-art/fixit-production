@@ -4,8 +4,9 @@
 // Villes de la référence CSV du 13/10/2026 (data/seo/pt_sitemap_statut_complet.csv) : 22 concelhos.
 export const VILLES_CSV = ['agueda', 'amarante', 'aveiro', 'baiao', 'braga', 'felgueiras', 'gondomar', 'lousada', 'maia', 'marco-de-canaveses', 'matosinhos', 'ovar', 'pacos-de-ferreira', 'paredes', 'penafiel', 'porto', 'povoa-de-varzim', 'santo-tirso', 'trofa', 'valongo', 'vila-do-conde', 'vila-nova-de-gaia']
 
-// Concelhos ajoutés à la grille après la référence CSV (Ponte de Lima, 06/12/2026) : absents du CSV, classés comme les autres.
-export const VILLES_AJOUTEES = ['ponte-de-lima']
+// Concelhos ajoutés à la grille après la référence CSV (Ponte de Lima, 06/12/2026 ; Viana do Castelo, 15/12/2026) : absents
+// du CSV, classés comme les autres.
+export const VILLES_AJOUTEES = ['ponte-de-lima', 'viana-do-castelo']
 
 export const VILLES = [...VILLES_CSV, ...VILLES_AJOUTEES]
 
