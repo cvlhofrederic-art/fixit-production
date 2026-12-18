@@ -134,22 +134,6 @@ export default function CarnetDeVisiteSection({ artisan, orgRole }: { artisan: i
         }
         const updated = [newPhoto, ...photos]
         saveToStorage(updated)
-
-        // Also save to profiles_artisan.portfolio_photos if possible
-        try {
-          await fetch('/api/upload', {
-            method: 'POST',
-            headers: authHeaders,
-            body: (() => {
-              const fd2 = new FormData()
-              fd2.append('artisan_id', artisan.id)
-              fd2.append('field', 'portfolio_photo')
-              fd2.append('photo_url', data.url)
-              fd2.append('photo_meta', JSON.stringify({ title: newTitle, category: newCategory }))
-              return fd2
-            })(),
-          })
-        } catch { /* best effort */ }
       }
       setShowForm(false)
       setPendingFile(null)
