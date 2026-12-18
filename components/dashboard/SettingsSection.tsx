@@ -1142,8 +1142,9 @@ export default function SettingsSection({
                   </div>
                 )}
 
-                {/* Identité visuelle : avatar + logo côte à côte avec labels clairs */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16, paddingBottom: 16, borderBottom: '1px solid #F0F0F0' }}>
+                {/* Identité visuelle : avatar + logo côte à côte avec labels clairs, l'un sous l'autre dans une carte trop étroite
+                    pour les deux (à 1024 px de large, 333 px de contenu débordaient d'une grille de 223 px). */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: 16, marginBottom: 16, paddingBottom: 16, borderBottom: '1px solid #F0F0F0' }}>
                   {/* Photo de profil */}
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                     <div style={{ width: 64, height: 64, borderRadius: '50%', overflow: 'hidden', border: '3px solid var(--tv-primary-border, #FFE082)', flexShrink: 0, background: 'var(--tv-primary, #F57C00)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', cursor: 'pointer' }}>
@@ -1160,7 +1161,7 @@ export default function SettingsSection({
                       {!lectureSeule && (<>
                       <label style={{ cursor: profilePhotoUploading ? 'wait' : 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4, padding: '5px 10px', borderRadius: 4, border: '1px solid #E0E0E0', background: '#fff', fontSize: 11, fontWeight: 500, color: '#555', fontFamily: 'inherit', transition: 'all .15s', opacity: profilePhotoUploading ? 0.5 : 1 }}>
                         {profilePhotoUploading ? '⏳ …' : isPt ? '🖼️ Alterar' : '🖼️ Changer'}
-                        <input type="file" accept="image/png,image/jpeg,image/webp" disabled={profilePhotoUploading} style={{ display: 'none' }} onChange={async (e) => {
+                        <input type="file" accept="image/png,image/jpeg,image/webp" disabled={profilePhotoUploading} className="sr-only" onChange={async (e) => {
                           const f = e.target.files?.[0]
                           if (!f) return
                           if (f.size > 10 * 1024 * 1024) { setUploadMsg({ text: isPt ? 'Foto demasiado pesada (máx. 10 MB)' : 'Photo trop lourde (max 10 Mo)', type: 'error' }); return }
@@ -1206,7 +1207,7 @@ export default function SettingsSection({
                       {!lectureSeule && (<>
                       <label style={{ cursor: logoUploading ? 'wait' : 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4, padding: '5px 10px', borderRadius: 4, border: '1px solid #E0E0E0', background: '#fff', fontSize: 11, fontWeight: 500, color: '#555', fontFamily: 'inherit', transition: 'all .15s', opacity: logoUploading ? 0.5 : 1 }}>
                         {logoUploading ? '⏳ …' : isPt ? '📁 Importar' : '📁 Importer'}
-                        <input type="file" accept="image/png,image/jpeg,image/webp" disabled={logoUploading} style={{ display: 'none' }} onChange={async (e) => {
+                        <input type="file" accept="image/png,image/jpeg,image/webp" disabled={logoUploading} className="sr-only" onChange={async (e) => {
                           const f = e.target.files?.[0]
                           if (!f) return
                           if (f.size > 2 * 1024 * 1024) { setUploadMsg({ text: isPt ? 'Logótipo demasiado pesado (máx. 2 MB)' : 'Logo trop lourd (max 2 Mo)', type: 'error' }); return }
@@ -1373,7 +1374,8 @@ export default function SettingsSection({
                   </button>
                   <button onClick={() => {
                     const url = lienReservation
-                    if (navigator.share) { navigator.share({ url }).catch(() => {}) }
+                    // Partage annulé (AbortError) : rien à dire ; partage refusé par le navigateur : le lien est copié.
+                    if (navigator.share) { navigator.share({ url }).catch((err: unknown) => { if ((err as Error)?.name !== 'AbortError') copierLien(url) }) }
                     else { copierLien(url) }
                   }}
                     className="set-btn-secondary" style={{ whiteSpace: 'nowrap' }}>

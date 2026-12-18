@@ -9,6 +9,7 @@ import DocumentCancelModal from '@/components/DocumentCancelModal'
 import ConfirmDraftDeleteDialog from '@/components/ConfirmDraftDeleteDialog'
 import type { Artisan, Service, Booking } from '@/lib/types'
 import { useThemeVars } from './useThemeVars'
+import { useFermetureParEchap } from '@/hooks/useFermetureParEchap'
 import { downloadSavedDevis } from '@/lib/pdf/download-saved-devis'
 import { useDocumentCancel, isDocDraftStatus } from './useDocumentCancel'
 import { supabase } from '@/lib/supabase'
@@ -526,6 +527,7 @@ function DevisSectionV5({
   // directe existante) ou Facture d'acompte (échéancier du devis / % choisi →
   // émission directe d'une facture d'acompte reliée au devis).
   const [factureChoiceDevis, setFactureChoiceDevis] = useState<DevisDocument | null>(null)
+  useFermetureParEchap(factureChoiceDevis !== null, () => setFactureChoiceDevis(null))
   // Fin des travaux saisie dans la fenêtre « Facturer » (BTP, 03/12/2026) : date de prestation de la facture totale.
   // Rattachée au devis ouvert : un autre devis repart d'aujourd'hui (null). Champ vidé : '' (aujourd'hui à l'émission).
   const [finTravauxSaisie, setFinTravauxSaisie] = useState<{ devis: DevisDocument; date: string } | null>(null)

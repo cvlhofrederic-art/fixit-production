@@ -159,6 +159,8 @@ describe('Tableau de bord BTP — mes offres de sous-traitance', () => {
     h.refuser = 'sous-traitance?btp_company_id='
     await act(async () => { render(<LanguageProvider initialLocale="fr"><SousTraitanceOffresSection artisan={SOCIETE as never} orgRole="pro_societe" /></LanguageProvider>) })
     expect(await screen.findByText('Impossible de charger vos annonces')).toBeInTheDocument()
+    // Annoncé aux lecteurs d'écran (18/12/2026).
+    expect(screen.getByText('Impossible de charger vos annonces')).toHaveAttribute('role', 'status')
   })
 
   it('hors société BTP : comportement inchangé, le refus reste sans message', async () => {

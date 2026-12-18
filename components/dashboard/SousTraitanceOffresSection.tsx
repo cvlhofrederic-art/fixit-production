@@ -341,7 +341,7 @@ export default function SousTraitanceOffresSection({ artisan, orgRole }: { artis
           background: toast.type === 'ok' ? '#2E7D32' : '#C62828',
           color: '#fff', borderRadius: 6, padding: '10px 20px',
           fontWeight: 600, fontSize: 12, boxShadow: '0 4px 16px rgba(0,0,0,.18)',
-        }}>
+        }} role="status">
           {toast.msg}
         </div>
       )}

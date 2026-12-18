@@ -126,6 +126,15 @@ describe('DevisSection — « Facturer » propose Totale ou Acompte (BTP)', () =
     expect(screen.getByRole('button', { name: /Facture d'acompte/i })).toBeInTheDocument()
   })
 
+  it('Échap ferme le choix, comme un clic à côté (18/12/2026)', async () => {
+    render(<DevisSection {...props()} />)
+    await waitFor(() => expect(screen.getByText('DEV-2026-009')).toBeInTheDocument())
+    fireEvent.click(screen.getByText('proDash.devis.facturer'))
+    const choix = screen.getByRole('dialog', { name: 'Type de facture' })
+    fireEvent.keyDown(within(choix).getByRole('button', { name: FACTURE_TOTALE }), { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
   it('« Facture totale » → le devis devient directement une facture émise', async () => {
     const convert = vi.fn()
     const setSavedDocuments = vi.fn()

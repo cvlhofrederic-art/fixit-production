@@ -7,6 +7,7 @@ import DevisFactureForm from '@/components/DevisFactureForm'
 import DevisFactureFormBTP from '@/components/DevisFactureFormBTP'
 import DocumentCancelModal from '@/components/DocumentCancelModal'
 import ConfirmDraftDeleteDialog from '@/components/ConfirmDraftDeleteDialog'
+import { useFermetureParEchap } from '@/hooks/useFermetureParEchap'
 import { Artisan, Service, Booking } from '@/lib/types'
 import { DevisFactureData, DevisAcompte } from '@/lib/devis-types'
 import { downloadSavedDevis } from '@/lib/pdf/download-saved-devis'
@@ -1222,6 +1223,7 @@ export function AcompteQuickModal({
   onClose: () => void
   onConfirm: (p: { percentage: number; ordre: number; total: number; declencheur: string }) => void
 }) {
+  useFermetureParEchap(true, onClose)
   const { orgRole } = useOrgRoleContext()
   const locale = useLocale()
   const langue = langueEcran ?? (orgRole === 'pro_societe' && locale === 'pt' ? 'pt' : 'fr')
@@ -1427,6 +1429,7 @@ function AvoirQuickModal({
   onClose: () => void
   onConfirm: (p: { motif: string; type: 'totale' | 'partielle' }) => void
 }) {
+  useFermetureParEchap(true, onClose)
   // Textes : portugais pour une société BTP sur /pt (seule à avoir « → Avoir »), français tel quel sinon.
   const locale = useLocale()
   const isPt = locale === 'pt'

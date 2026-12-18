@@ -558,7 +558,7 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
                   </p>
                   {!userCity && (
                     <div className={alertCls('amber')} style={{ marginTop: '12px', cursor: 'default' }}>
-                      <span>{locale === 'pt' ? '💡 Ative a localização GPS para resultados adaptados à sua região' : '💡 Activez la localisation GPS pour des résultats adaptés à votre região'}</span>
+                      <span>{locale === 'pt' ? '💡 Ative a localização GPS para resultados adaptados à sua região' : '💡 Activez la localisation GPS pour des résultats adaptés à votre région'}</span>
                     </div>
                   )}
                 </div>
@@ -1149,7 +1149,7 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
                         <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#1a1a1a', marginBottom: 8, letterSpacing: '.3px' }}>
                           {locale === 'pt'
                             ? `${productTab === 'new' ? '🛒' : '♻️'} Ofertas ${productTab === 'new' ? 'novas' : 'recondicionadas / outlet'}`
-                            : `${productTab === 'new' ? '🛒' : '♻️'} Offres ${productTab === 'new' ? 'neuves' : 'reconstitionnées / déstockage'}`}
+                            : `${productTab === 'new' ? '🛒' : '♻️'} Offres ${productTab === 'new' ? 'neuves' : 'reconditionnées / déstockage'}`}
                         </div>
                       )}
                       <table>

@@ -916,6 +916,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
             </div>
             <button
               onClick={() => setIsOpen(false)}
+              aria-label={locale === 'pt' ? 'Fechar o Fixy' : 'Fermer Fixy'}
               className="p-1.5 hover:bg-white/20 rounded-lg transition"
             >
               <X className="w-5 h-5 text-gray-900" />

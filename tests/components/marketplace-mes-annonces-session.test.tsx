@@ -6,13 +6,15 @@
 // Audit des fondations BTP du 11/11/2026, constat api-peripherie-8.
 // Société BTP : la session est envoyée. Artisan : comportement inchangé (règle artisan / BTP), défaut signalé.
 // Relecture adverse du 16/11/2026 : un refus du serveur (session expirée, limite de débit, panne) laissait la liste
-// vide sans rien dire ; pour la société BTP, il est désormais dit.
+// vide sans rien dire ; pour la société BTP, il est désormais dit. Le 18/12/2026 : dans la langue de l'écran (il restait en
+// français sur /pt), dans une zone que les lecteurs d'écran annoncent (role="status").
 
 import React from 'react'
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { act, render, screen } from '@testing-library/react'
 
-vi.mock('@/lib/i18n/context', () => ({ useLocale: () => 'fr' }))
+const langue = vi.hoisted(() => ({ ecran: 'fr' as 'fr' | 'pt' }))
+vi.mock('@/lib/i18n/context', () => ({ useLocale: () => langue.ecran }))
 vi.mock('@/lib/supabase', () => ({
   supabase: { auth: { getSession: vi.fn(async () => ({ data: { session: { access_token: 'jeton-de-session' } } })) } },
 }))
@@ -41,7 +43,10 @@ beforeEach(() => {
     })
   }))
 })
-afterEach(() => { vi.unstubAllGlobals() })
+afterEach(() => {
+  vi.unstubAllGlobals()
+  langue.ecran = 'fr'
+})
 
 const mesAnnonces = () => appels.filter(a => a.url === `/api/marketplace-btp?user_id=${COMPTE}`)
 
@@ -67,6 +72,16 @@ describe('Marketplace BTP — mes annonces', () => {
       expect(await screen.findByText('Impossible de charger vos annonces'), `statut ${statut}`).toBeInTheDocument()
       unmount()
     }
+  })
+
+  it.each([
+    ['fr', 'Impossible de charger vos annonces'],
+    ['pt', 'Não foi possível carregar os seus anúncios'],
+  ] as const)('société BTP, %s : le refus est dit dans la langue de l’écran, et annoncé aux lecteurs d’écran', async (ecran, message) => {
+    langue.ecran = ecran
+    statutMesAnnonces = 500
+    await act(async () => { render(<MarketplaceProBTPSection artisan={SOCIETE as never} orgRole="pro_societe" />) })
+    expect(await screen.findByRole('status')).toHaveTextContent(message)
   })
 
   it('artisan : comportement inchangé, un refus du serveur ne déclenche aucun message', async () => {
