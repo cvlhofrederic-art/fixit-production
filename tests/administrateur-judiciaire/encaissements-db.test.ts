@@ -17,6 +17,7 @@ import {
   type SaisieEncaissement,
 } from '@/lib/administrateur-judiciaire/db/encaissements'
 import { repoComptesCoproprietaires, repoIdentites, repoPositions } from '@/lib/administrateur-judiciaire/db/repositories'
+import { ecrireDettesReprises } from '@/lib/administrateur-judiciaire/db/reprise-soldes'
 import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { ajDb, type Banque, type ChampsSuivi, type Copropriete, type Lot, type Mandat } from '@/lib/administrateur-judiciaire/db/schema'
 import { annulerPieceTraitement, changerStatutTraitement, marquerPieceEncaissementsAnnulee } from '@/lib/administrateur-judiciaire/db/traitements'
@@ -400,9 +401,9 @@ describe('encaissement imputé : ordre de l’art. 1342-10 du code civil, écrit
     ])
     const { soldes } = await lireEtatDesComptes('C1')
     expect(soldes).toEqual([
-      { compteId: 'c1', appeleCentimes: 27_000, regleCentimes: 0, resteDuCentimes: 27_000, creditAImputerCentimes: 0, soldeCentimes: 27_000 },
-      { compteId: 'c2', appeleCentimes: 21_000, regleCentimes: 21_000, resteDuCentimes: 0, creditAImputerCentimes: 4_000, soldeCentimes: -4_000 },
-      { compteId: 'c3', appeleCentimes: 12_000, regleCentimes: 0, resteDuCentimes: 12_000, creditAImputerCentimes: 0, soldeCentimes: 12_000 },
+      { compteId: 'c1', appeleCentimes: 27_000, repriseCentimes: 0, regleCentimes: 0, resteDuCentimes: 27_000, creditAImputerCentimes: 0, soldeCentimes: 27_000 },
+      { compteId: 'c2', appeleCentimes: 21_000, repriseCentimes: 0, regleCentimes: 21_000, resteDuCentimes: 0, creditAImputerCentimes: 4_000, soldeCentimes: -4_000 },
+      { compteId: 'c3', appeleCentimes: 12_000, repriseCentimes: 0, regleCentimes: 0, resteDuCentimes: 12_000, creditAImputerCentimes: 0, soldeCentimes: 12_000 },
     ])
   })
 
@@ -609,6 +610,7 @@ describe('annulation d’un encaissement (F110) : écriture contraire, imputatio
     expect((await lireEtatDesComptes('C1')).soldes.find((s) => s.compteId === 'c2')).toEqual({
       compteId: 'c2',
       appeleCentimes: 21_000,
+      repriseCentimes: 0,
       regleCentimes: 0,
       resteDuCentimes: 21_000,
       creditAImputerCentimes: 0,
@@ -835,19 +837,20 @@ describe('refus nets : rien n’est écrit', () => {
     expect(await compter()).toEqual(avant)
   })
 
-  it('À valider — compte repris avec un solde dû que l’ancienne fiche porte encore, sans écriture : encaissement refusé', async () => {
+  it('Décision du 24/11/2026 (question 1) — compte repris avec un solde dû dont la dette n’est pas encore écrite : encaissement refusé', async () => {
     await appeler()
     await ajDb.comptesCoproprietaires.update('c2', { reprise: { coproprietaireId: 'f2', soldeDuCentimes: 12_300, statutFiche: 'Impayé', releveLe: '2026-11-01' } })
-    await ajDb.comptesCoproprietaires.update('c3', { reprise: { coproprietaireId: 'f3', soldeDuCentimes: 0, statutFiche: 'À jour', releveLe: '2026-11-01' } })
+    await ajDb.comptesCoproprietaires.update('c3', { reprise: { coproprietaireId: 'f3', soldeDuCentimes: 0, statutFiche: 'À jour', releveLe: '2026-09-30' } })
     const avant = await compter()
-    await expect(ecrireEncaissements('C1', [virement('c2', 10_000)], OPTIONS)).rejects.toThrow(/solde repris de 123,00\s€.*aucune écriture/)
+    await expect(ecrireEncaissements('C1', [virement('c2', 10_000)], OPTIONS)).rejects.toThrow(/solde repris de 123,00\s€.*aucune écriture.*reprise des soldes/)
     expect(await compter()).toEqual(avant)
-    // Un compte repris sans solde dû s'encaisse ; le solde repris est rendu à part, jamais ajouté au solde des postes.
+    // Un compte repris sans solde dû, sans appel D2 exigible au relevé ou avant, s'encaisse ; le solde repris est rendu à
+    // part, jamais ajouté au solde des postes.
     await ecrireEncaissements('C1', [virement('c3', 10_000)], OPTIONS)
     const { soldesRepris } = await lireEtatDesComptes('C1')
     expect(soldesRepris).toEqual([
-      { compteId: 'c2', soldeDuCentimes: 12_300, releveLe: '2026-11-01' },
-      { compteId: 'c3', soldeDuCentimes: 0, releveLe: '2026-11-01' },
+      { compteId: 'c2', soldeDuCentimes: 12_300, releveLe: '2026-11-01', dette: null },
+      { compteId: 'c3', soldeDuCentimes: 0, releveLe: '2026-09-30', dette: null },
     ])
   })
 })
@@ -865,9 +868,9 @@ describe('lecture de l’état des comptes du syndicat', () => {
       ['enc-b', '2027-01-20'],
     ])
     expect(etat.soldes).toEqual([
-      { compteId: 'c1', appeleCentimes: 74_251, regleCentimes: 40_000, resteDuCentimes: 34_251, creditAImputerCentimes: 0, soldeCentimes: 34_251 },
-      { compteId: 'c2', appeleCentimes: 57_750, regleCentimes: 5_000, resteDuCentimes: 52_750, creditAImputerCentimes: 0, soldeCentimes: 52_750 },
-      { compteId: 'c3', appeleCentimes: 33_000, regleCentimes: 0, resteDuCentimes: 33_000, creditAImputerCentimes: 0, soldeCentimes: 33_000 },
+      { compteId: 'c1', appeleCentimes: 74_251, repriseCentimes: 0, regleCentimes: 40_000, resteDuCentimes: 34_251, creditAImputerCentimes: 0, soldeCentimes: 34_251 },
+      { compteId: 'c2', appeleCentimes: 57_750, repriseCentimes: 0, regleCentimes: 5_000, resteDuCentimes: 52_750, creditAImputerCentimes: 0, soldeCentimes: 52_750 },
+      { compteId: 'c3', appeleCentimes: 33_000, repriseCentimes: 0, regleCentimes: 0, resteDuCentimes: 33_000, creditAImputerCentimes: 0, soldeCentimes: 33_000 },
     ])
     expect(etat.soldesRepris).toEqual([])
     expect(etat.ecarts).toEqual([])
@@ -877,9 +880,9 @@ describe('lecture de l’état des comptes du syndicat', () => {
     await appeler()
     await ecrireEncaissements('C1', [virement('c1', 40_000), virement('c2', 25_000, { piece: { mode: 'Virement', numero: 'VIR-0002' } })], { ...OPTIONS, date: '2026-10-05' })
     // Le 05/10/2026, seul le T4 2026 est échu : 270,00 € et 210,00 € imputés, 130,00 € et 40,00 € « à imputer ».
-    expect(await lireSoldesAnterieurs('C1')).toEqual({ soldes: { c1: 47_251 - 13_000, c2: 36_750 - 4_000, c3: 33_000 }, ecarts: [] })
+    expect(await lireSoldesAnterieurs('C1')).toEqual({ soldes: { c1: 47_251 - 13_000, c2: 36_750 - 4_000, c3: 33_000 }, ecarts: [], reprisesAVerifier: [] })
     expect((await lireSoldesAnterieurs('C1', { horsAppels: [T1_2027, FONDS_T1_2027] })).soldes).toEqual({ c1: -13_000, c2: -4_000, c3: 12_000 })
-    expect(await lireSoldesAnterieurs('C2')).toEqual({ soldes: {}, ecarts: [] })
+    expect(await lireSoldesAnterieurs('C2')).toEqual({ soldes: {}, ecarts: [], reprisesAVerifier: [] })
     await expect(lireSoldesAnterieurs('inconnue')).rejects.toThrow(/Copropriété introuvable/)
   })
 })
@@ -975,6 +978,7 @@ describe('Décision du 24/11/2026 (question 6, option 3) — encaissement saisi 
     expect((await lireEtatDesComptes('C1')).soldes.find((s) => s.compteId === 'c1')).toEqual({
       compteId: 'c1',
       appeleCentimes: 74_251,
+      repriseCentimes: 0,
       regleCentimes: 47_000,
       resteDuCentimes: 27_251,
       creditAImputerCentimes: 0,
@@ -1093,6 +1097,7 @@ describe('Décision du 24/11/2026 (question 6, option 3) — encaissement saisi 
     expect((await lireEtatDesComptes('C1')).soldes.find((s) => s.compteId === 'c2')).toEqual({
       compteId: 'c2',
       appeleCentimes: 21_000,
+      repriseCentimes: 0,
       regleCentimes: 21_000,
       resteDuCentimes: 0,
       creditAImputerCentimes: 14_000,
@@ -1933,6 +1938,7 @@ describe('Décision du 30/11/2026 (question 5) — désignation du débiteur dev
     expect((await lireEtatDesComptes('C1')).soldes.find((s) => s.compteId === 'c1')).toEqual({
       compteId: 'c1',
       appeleCentimes: 74_251,
+      repriseCentimes: 0,
       regleCentimes: 27_000,
       resteDuCentimes: 47_251,
       creditAImputerCentimes: 10_000,
@@ -2034,5 +2040,173 @@ describe('Décision du 30/11/2026 (question 9) — rejet de la banque d’un enc
       espion.mockRestore()
     }
     expect(await compter()).toEqual(avant)
+  })
+})
+
+// ─── Décision du 24/11/2026 (question 1) : reprise des soldes des comptes repris d'une ancienne fiche ───
+
+/**
+ * Solde relevé sur l'ancienne fiche (migration D2), posé sans journal : seule l'écriture de la dette est tracée. Relevé du
+ * 30/09/2026 par défaut : avant l'exigibilité du T4 2026 (01/10/2026), aucun appel D2 n'est couvert par le relevé.
+ */
+const reprendre = (compteId: string, soldeDuCentimes: number, releveLe = '2026-09-30') =>
+  ajDb.comptesCoproprietaires.update(compteId, { reprise: { coproprietaireId: `f-${compteId}`, soldeDuCentimes, statutFiche: 'Impayé', releveLe } })
+const detteDe = async (compteId: string) => (await ajDb.comptesCoproprietaires.get(compteId))?.reprise?.dette
+const tracesDesComptes = async () =>
+  (await ajDb.activityLog.where('entite').equals('comptesCoproprietaires').toArray()).filter((e) => e.action === 'update').map((e) => [e.entiteId, e.qui])
+
+describe('Décision du 24/11/2026 (question 1) — reprise des soldes : le solde dû repris est écrit comme une dette servie en premier', () => {
+  it('écrit la dette des seuls comptes du syndicat au solde repris dû, une seule fois, tracée au journal d’activité', async () => {
+    await reprendre('c1', 0)
+    await reprendre('c2', 12_300)
+    await reprendre('c3', -2_550)
+    await reprendre('c9', 5_000)
+    expect(await ecrireDettesReprises('C1', { aujourdhui: '2026-12-16', actor: 'test' })).toEqual(['c2'])
+    expect((await ajDb.comptesCoproprietaires.get('c2'))?.reprise).toEqual({
+      coproprietaireId: 'f-c2',
+      soldeDuCentimes: 12_300,
+      statutFiche: 'Impayé',
+      releveLe: '2026-09-30',
+      dette: { ecriteLe: '2026-12-16', montantCentimes: 12_300 },
+    })
+    // Solde nul, solde créditeur (à valider), compte d'un autre syndicat : rien.
+    expect([await detteDe('c1'), await detteDe('c3'), await detteDe('c9')]).toEqual([undefined, undefined, undefined])
+    expect(await tracesDesComptes()).toEqual([['c2', 'test']])
+    // Relancée : rien de plus, la dette garde son jour d'écriture.
+    const avant = await compter()
+    expect(await ecrireDettesReprises('C1', { aujourdhui: '2026-12-17', actor: 'test' })).toEqual([])
+    expect(await compter()).toEqual(avant)
+    expect(await detteDe('c2')).toEqual({ ecriteLe: '2026-12-16', montantCentimes: 12_300 })
+  })
+
+  it('refus : syndicat inconnu, jour invalide, jour antérieur au relevé d’un des comptes ; rien n’est écrit', async () => {
+    await reprendre('c2', 12_300)
+    await reprendre('c3', 4_000, '2026-12-20')
+    const avant = await compter()
+    await expect(ecrireDettesReprises('inconnue', { aujourdhui: '2026-12-16' })).rejects.toThrow(/Copropriété introuvable/)
+    await expect(ecrireDettesReprises('C1', { aujourdhui: '16/12/2026' })).rejects.toThrow(/invalide/)
+    await expect(ecrireDettesReprises('C1', { aujourdhui: '2026-12-16' })).rejects.toThrow(/16\/12\/2026.*avant le relevé du 20\/12\/2026/)
+    expect(await compter()).toEqual(avant)
+    expect([await detteDe('c2'), await detteDe('c3')]).toEqual([undefined, undefined])
+  })
+
+  it('dette écrite : l’encaissement est accepté ; il sert d’abord la dette reprise (crédit du 45000 sans appel d’origine), puis les appels dans l’ordre légal', async () => {
+    await appeler()
+    await reprendre('c2', 12_300)
+    await ecrireDettesReprises('C1', { aujourdhui: '2026-12-16', actor: 'test' })
+    expect((await lirePostesDuCompte('C1', 'c2')).map((p) => [p.id, p.appelId, p.montantCentimes, p.regleCentimes])).toEqual([
+      ['reprise:c2', null, 12_300, 0],
+      [`${T4_2026}:L2`, T4_2026, 21_000, 0],
+      [`${T1_2027}:L2`, T1_2027, 35_000, 0],
+      [`${FONDS_T1_2027}:L2`, FONDS_T1_2027, 1_750, 0],
+    ])
+    const { encaissements, piece } = await ecrireEncaissements('C1', [virement('c2', 30_000, { id: 'enc-r' })], OPTIONS)
+    expect(encaissements[0].imputation.lignes).toEqual([
+      { posteId: 'reprise:c2', montantCentimes: 12_300, appelId: null, typeAppel: null, planCompte: '45000' },
+      { posteId: `${T4_2026}:L2`, montantCentimes: 17_700, appelId: T4_2026, typeAppel: 'Budget', planCompte: '45000' },
+    ])
+    expect(sansTraitement(piece.traitement.mouvements)).toEqual([
+      { compte: 'ACAC.51200.00000.0', sens: 'debit', montantCentimes: 30_000 },
+      { compte: 'ACAC.45000.00002.0', sens: 'credit', montantCentimes: 12_300 },
+      { compte: 'ACAC.45000.00002.0', sens: 'credit', montantCentimes: 17_700, ...origine(T4_2026, 'Budget') },
+    ])
+    const etat = await lireEtatDesComptes('C1')
+    expect(etat.soldes.find((s) => s.compteId === 'c2')).toEqual({
+      compteId: 'c2',
+      appeleCentimes: 57_750,
+      repriseCentimes: 12_300,
+      regleCentimes: 30_000,
+      resteDuCentimes: 40_050,
+      creditAImputerCentimes: 0,
+      soldeCentimes: 40_050,
+    })
+    expect(etat.soldesRepris).toEqual([{ compteId: 'c2', soldeDuCentimes: 12_300, releveLe: '2026-09-30', dette: { ecriteLe: '2026-12-16', montantCentimes: 12_300 } }])
+    expect(etat.reprisesAVerifier).toEqual([])
+    // Le solde antérieur d'un avis d'appel compte la dette reprise (décision du 24/11/2026, question 4 : solde du compte).
+    expect((await lireSoldesAnterieurs('C1', { horsAppels: [T1_2027, FONDS_T1_2027] })).soldes.c2).toBe(12_300 + 21_000 - 30_000)
+  })
+
+  it('rejet de la banque : la dette reprise redevient due ; l’écriture contraire débite le 45000 sans appel d’origine', async () => {
+    await appeler()
+    await reprendre('c2', 12_300)
+    await ecrireDettesReprises('C1', { aujourdhui: '2026-12-16', actor: 'test' })
+    await ecrireEncaissements('C1', [virement('c2', 30_000, { id: 'enc-r' })], OPTIONS)
+    const { piece } = await annuler('C1', 'enc-r', { date: '2027-01-25', motif: 'Virement rejeté', piece: 'AVIS-2027-0001' }, { actor: 'test' })
+    expect(sansTraitement(piece.traitement.mouvements)).toEqual([
+      { compte: 'ACAC.51200.00000.0', sens: 'credit', montantCentimes: 30_000 },
+      { compte: 'ACAC.45000.00002.0', sens: 'debit', montantCentimes: 12_300 },
+      { compte: 'ACAC.45000.00002.0', sens: 'debit', montantCentimes: 17_700, ...origine(T4_2026, 'Budget') },
+    ])
+    expect((await lirePostesDuCompte('C1', 'c2'))[0]).toMatchObject({ id: 'reprise:c2', montantCentimes: 12_300, regleCentimes: 0 })
+  })
+
+  it('paiement saisi en retard : la réimputation dans l’ordre des dates sert aussi d’abord la dette reprise', async () => {
+    await appeler()
+    await reprendre('c2', 12_300)
+    await ecrireDettesReprises('C1', { aujourdhui: '2026-12-16', actor: 'test' })
+    await ecrireEncaissements('C1', [virement('c2', 20_000, { id: 'enc-janvier' })], OPTIONS)
+    expect(await lignesDe('enc-janvier')).toEqual([
+      [null, 12_300],
+      [T4_2026, 7_700],
+    ])
+    await ecrireEncaissements('C1', [virement('c2', 10_000, { id: 'enc-cheque', piece: { mode: 'Chèque', numero: '0001234' } })], EN_RETARD)
+    expect(await lignesDe('enc-cheque')).toEqual([[null, 10_000]])
+    expect(await lignesDe('enc-janvier')).toEqual([
+      [null, 2_300],
+      [T4_2026, 17_700],
+    ])
+    expect((await lirePostesDuCompte('C1', 'c2')).slice(0, 2).map((p) => [p.id, p.regleCentimes])).toEqual([
+      ['reprise:c2', 12_300],
+      [`${T4_2026}:L2`, 17_700],
+    ])
+  })
+
+  it('encaissement daté avant le relevé du solde repris : refusé, l’ancienne fiche le compte peut-être déjà (choix fait en codant, à valider)', async () => {
+    await appeler()
+    await reprendre('c2', 12_300)
+    await ecrireDettesReprises('C1', { aujourdhui: '2026-12-16', actor: 'test' })
+    const avant = await compter()
+    await expect(ecrireEncaissements('C1', [virement('c2', 10_000)], { ...OPTIONS, date: '2026-09-20' })).rejects.toThrow(/20\/09\/2026.*avant le relevé du solde repris \(30\/09\/2026\)/)
+    expect(await compter()).toEqual(avant)
+    // Le jour même du relevé : admis (à valider : la fiche a pu le compter ce jour-là).
+    await ecrireEncaissements('C1', [virement('c2', 10_000)], { ...OPTIONS, date: '2026-09-30' })
+  })
+
+  it('À valider — appel D2 exigible au jour du relevé ou avant, que la fiche compte peut-être déjà : encaissement refusé, quel que soit le solde repris', async () => {
+    await appeler()
+    // Dette écrite, relevé du 01/11/2026 : le T4 2026 (exigible le 01/10/2026) est antérieur au relevé.
+    await reprendre('c2', 12_300, '2026-11-01')
+    // Solde repris nul, relevé le jour même de l'exigibilité du T4 2026.
+    await reprendre('c3', 0, '2026-10-01')
+    await ecrireDettesReprises('C1', { aujourdhui: '2026-12-16', actor: 'test' })
+    const avant = await compter()
+    await expect(ecrireEncaissements('C1', [virement('c2', 10_000)], OPTIONS)).rejects.toThrow(
+      /« c2 ».*relevé de l'ancienne fiche \(01\/11\/2026\) ou avant.*Provisions T4 2026 \(exigible le 01\/10\/2026\).*dû, et réglé, deux fois.*Encaissement refusé/,
+    )
+    await expect(ecrireEncaissements('C1', [virement('c3', 10_000)], OPTIONS)).rejects.toThrow(/« c3 ».*relevé de l'ancienne fiche \(01\/10\/2026\) ou avant/)
+    expect(await compter()).toEqual(avant)
+    // Les autres comptes ne sont pas bloqués.
+    await ecrireEncaissements('C1', [virement('c1', 10_000)], OPTIONS)
+  })
+
+  it('À valider — soldes antérieurs d’un avis : aucun solde pour un compte repris à vérifier (avance non écrite, dû non écrit, appel D2 couvert par le relevé) ; nommé à part', async () => {
+    await appeler()
+    await reprendre('c1', -15_000)
+    await reprendre('c2', 12_300)
+    await reprendre('c3', 0, '2026-11-01')
+    await ecrireDettesReprises('C1', { aujourdhui: '2026-12-16', actor: 'test' })
+    const { soldes, ecarts, reprisesAVerifier } = await lireSoldesAnterieurs('C1', { horsAppels: [T1_2027, FONDS_T1_2027] })
+    expect(soldes).toEqual({ c2: 12_300 + 21_000 })
+    expect(ecarts).toEqual([])
+    expect(reprisesAVerifier.map((r) => r.compteId)).toEqual(['c1', 'c3'])
+    expect(reprisesAVerifier[0].message).toMatch(/créditeur de 150,00\s€ \(avance\)/)
+    expect(reprisesAVerifier[1].message).toMatch(/Provisions T4 2026 \(exigible le 01\/10\/2026\)/)
+    // L'état des comptes garde leur solde et les marque.
+    const etat = await lireEtatDesComptes('C1')
+    expect(etat.soldes.map((s) => s.compteId)).toEqual(['c1', 'c2', 'c3'])
+    expect(etat.reprisesAVerifier).toEqual(reprisesAVerifier)
+    // Dû non écrit : à vérifier aussi.
+    await ajDb.comptesCoproprietaires.update('c2', { reprise: { coproprietaireId: 'f-c2', soldeDuCentimes: 12_300, statutFiche: 'Impayé', releveLe: '2026-09-30' } })
+    expect((await lireSoldesAnterieurs('C1')).reprisesAVerifier.map((r) => r.compteId)).toEqual(['c1', 'c2', 'c3'])
   })
 })

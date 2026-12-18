@@ -30,7 +30,8 @@ import {
  *   création de la fiche ; marquée à vérifier (ReprisePosition) ;
  * - solde et statut : gardés sur le compte comme donnée de reprise (RepriseSoldeCompte : centimes, positifs quand ils
  *   sont dus ; statut tel quel ; jour du relevé), sans aucune écriture comptable ; le solde de la fiche continue
- *   d'évoluer avec la trésorerie (imputerEncaissement), le relevé non ;
+ *   d'évoluer avec la trésorerie (imputerEncaissement), le relevé non. Le solde dû est écrit comme dette par l'écriture
+ *   de la migration (db/migration-d2.ts, décision du 24/11/2026 : reprise-soldes.ts), pas par ce plan ;
  * - déjà migrée (une de ses trois lignes existe, ou le journal d'activité en garde la trace : ligne supprimée depuis) :
  *   ignorée, jamais recréée ni mise à jour ;
  * - fiche invalide (identifiant absent, lot introuvable, nom vide, champ non texte, solde non numérique, date d'entrée
@@ -53,6 +54,18 @@ export interface RepriseSoldeCompte {
   statutFiche: string
   /** Jour du relevé (AAAA-MM-JJ) : le solde de la fiche peut avoir changé depuis. */
   releveLe: string
+  /**
+   * Décision du 24/11/2026 (#825, question 1) — dette écrite pour le solde dû relevé (reprise-soldes.ts), servie en premier
+   * par l'imputation ; sans écriture au journal comptable (à valider : reprise-soldes.ts). Absente : rien de dû, ou pas
+   * encore écrite.
+   */
+  dette?: DetteReprise
+}
+
+/** Dette écrite pour un solde dû repris : jour de l'écriture, montant en centimes entiers (le solde dû relevé). */
+export interface DetteReprise {
+  ecriteLe: string
+  montantCentimes: number
 }
 
 export interface LigneMigrationD2 {
