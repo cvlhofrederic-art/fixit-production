@@ -26,8 +26,9 @@ export async function ouvrirFixyTableau(page: Page): Promise<void> {
  */
 export async function creerMandatDepuisOrdonnance(page: Page, ordonnance: OrdonnanceFictive): Promise<void> {
   const lecture = panneau(page, 'Nouveau mandat depuis une ordonnance')
-  await lecture.getByLabel('Texte de l\'ordonnance', { exact: true }).fill(ordonnance.texte)
-  await lecture.getByRole('button', { name: 'Lire l\'ordonnance' }).click()
+  // Apostrophe droite ou courbe : ces libellés peuvent passer à l'apostrophe courbe sans que le parcours change.
+  await lecture.getByLabel(/^Texte de l[’']ordonnance$/).fill(ordonnance.texte)
+  await lecture.getByRole('button', { name: /^Lire l[’']ordonnance$/ }).click()
   await expect(lecture.getByText('Champs non trouvés dans le texte')).toHaveCount(0)
   await lecture.getByRole('button', { name: 'Créer le mandat avec cette source' }).click()
   await attendreToast(page, 'Mandat créé')

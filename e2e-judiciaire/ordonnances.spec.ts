@@ -27,7 +27,8 @@ import {
 import { test, expect, choisirCopro, ouvrirEcran, verifierCoproChoisie } from './fixtures'
 
 const ECRAN = ['mandats', 'Ordonnances & missions'] as const
-const convoquerAg = (page: Page) => contenuPrincipal(page).getByRole('button', { name: "Convoquer l'AG", exact: true })
+// Apostrophe droite ou courbe : ces libellés peuvent passer à l'apostrophe courbe sans que le parcours change.
+const convoquerAg = (page: Page) => contenuPrincipal(page).getByRole('button', { name: /^Convoquer l[’']AG$/ })
 /** Toute alerte « Mission(s) expirée(s) : … ». */
 const alerteExpirees = (page: Page) => contenuPrincipal(page).getByText(/^Missions? expirées? : /)
 
@@ -41,7 +42,7 @@ async function convoquerLAg(page: Page): Promise<void> {
 async function verifierDossier(page: Page, nom: string, attendu: { rg: string; ordonnance?: string; echeance: string }): Promise<void> {
   const fiche = await ouvrirDossierMission(page, nom)
   await expect(fiche).toContainText(new RegExp(`Numéro RG\\s*${attendu.rg.replace('/', '\\/')}`))
-  if (attendu.ordonnance) await expect(fiche).toContainText(new RegExp(`Date de l'ordonnance\\s*${attendu.ordonnance.replaceAll('/', '\\/')}`))
+  if (attendu.ordonnance) await expect(fiche).toContainText(new RegExp(`Date de l[’']ordonnance\\s*${attendu.ordonnance.replaceAll('/', '\\/')}`))
   await expect(fiche).toContainText(new RegExp(`Échéance\\s*${attendu.echeance.replaceAll('/', '\\/')}`))
   // Deux boutons « Fermer » : la croix de l'en-tête et celui du pied.
   await fiche.getByRole('button', { name: 'Fermer', exact: true }).first().click()
