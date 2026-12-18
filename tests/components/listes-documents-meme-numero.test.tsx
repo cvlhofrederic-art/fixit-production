@@ -15,7 +15,12 @@ import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-li
 
 const role = vi.hoisted(() => ({ valeur: 'pro_societe' as 'pro_societe' | 'artisan' }))
 
-vi.mock('@/lib/i18n/context', async () => (await import('../helpers/mocks-formulaires-devis')).traductions())
+// Langue de l'écran : français, sauf dans les tests /pt (refus traduits, décision n° 5 du 18/12/2026).
+const langue = vi.hoisted(() => ({ valeur: 'fr' as 'fr' | 'pt' }))
+vi.mock('@/lib/i18n/context', async () => ({
+  ...(await import('../helpers/mocks-formulaires-devis')).traductions(),
+  useLocale: () => langue.valeur,
+}))
 vi.mock('@/lib/supabase', async () => (await import('../helpers/simulations-listes-documents')).supabaseListes())
 vi.mock('@/components/dashboard/useThemeVars', async () => (await import('../helpers/simulations-listes-documents')).themeVarsNeutres())
 vi.mock('@/lib/hooks/useOrgRoleContext', async () => (await import('../helpers/simulations-listes-documents')).contexteRole(role))
@@ -87,6 +92,7 @@ beforeEach(() => {
   localStorage.clear()
   vi.clearAllMocks()
   misesAJourBase.length = 0
+  langue.valeur = 'fr'
   role.valeur = 'pro_societe'
   envoi = vi.fn(async () => new Response('{}', { status: 200 }))
   vi.stubGlobal('fetch', envoi)
@@ -290,6 +296,16 @@ describe('liste Devis BTP — actions sur un devis dont le numéro est porté pa
     listeDevis([DEV_A, DEV_B], vi.fn())
     fireEvent.click(within(ligneDe('Client B')).getByText('✓ Accepté'))
     expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/Deux devis portent le numéro DEV-2026-007/))
+    expect(envoi).not.toHaveBeenCalled()
+  })
+
+  it('société portugaise (/pt) : les deux refus sont dits en portugais', () => {
+    langue.valeur = 'pt'
+    listeDevis([DEV_A, DEV_B], vi.fn())
+    fireEvent.click(within(ligneDe('Client A')).getByRole('button', { name: 'Anular' }))
+    expect(toast.error).toHaveBeenLastCalledWith('Dois orçamentos têm o número DEV-2026-007: a anulação fica bloqueada enquanto este número estiver em duplicado, para não anular o orçamento errado.')
+    fireEvent.click(within(ligneDe('Client B')).getByText('✓ Aceite'))
+    expect(toast.error).toHaveBeenLastCalledWith('Dois orçamentos têm o número DEV-2026-007: o estado não pode mudar enquanto este número estiver em duplicado, para não alterar o orçamento errado.')
     expect(envoi).not.toHaveBeenCalled()
   })
 

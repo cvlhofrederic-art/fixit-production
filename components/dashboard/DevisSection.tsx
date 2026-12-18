@@ -27,7 +27,7 @@ import { fetchNextDocNumber } from '@/lib/doc-number'
 import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
 import { fichePortugaise } from '@/lib/numerotation-prefixes'
 import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
-import { traducteurDevisBtp } from '@/lib/devis-btp-traduction'
+import { traducteurDevisBtp, type TraducteurDevisBtp } from '@/lib/devis-btp-traduction'
 import { messageEmissionArretee } from '@/lib/emission-hors-serveur'
 import { syncDocumentSafe } from '@/lib/document-sync'
 import type { ChampRecherche } from '@/lib/documents/recherche-documents'
@@ -77,12 +77,12 @@ function estDevisBrouillon(doc: { status?: string; docNumber?: string }): boolea
 /**
  * Société BTP : refus d'une action que le serveur rattache au seul numéro du devis (annulation, « Accepté » ou
  * « Refusé ») quand un autre devis de la liste porte ce numéro : c'est l'autre devis qui serait modifié en base
- * (relecture adverse du lot numérotation, 16/11/2026).
+ * (relecture adverse du lot numérotation, 16/11/2026). Dit dans la langue de l'écran (décision n° 5 du 18/12/2026).
  */
-const messageNumeroDevisEnDouble = (numero: string, action: 'annulation' | 'statut'): string =>
+const messageNumeroDevisEnDouble = (numero: string, action: 'annulation' | 'statut', tx: TraducteurDevisBtp): string =>
   action === 'annulation'
-    ? `Deux devis portent le numéro ${numero} : l'annulation est bloquée tant que ce numéro est en double, pour ne pas annuler le mauvais.`
-    : `Deux devis portent le numéro ${numero} : son statut ne peut pas changer tant que ce numéro est en double, pour ne pas modifier le mauvais.`
+    ? tx("Deux devis portent le numéro {numero} : l'annulation est bloquée tant que ce numéro est en double, pour ne pas annuler le mauvais.", { numero })
+    : tx('Deux devis portent le numéro {numero} : son statut ne peut pas changer tant que ce numéro est en double, pour ne pas modifier le mauvais.', { numero })
 
 interface DevisLine {
   totalHT?: number
@@ -190,7 +190,7 @@ export default function DevisSection({
     }
     // BTP : annulation refusée tant qu'un autre devis porte le même numéro (le serveur annule par numéro).
     if (orgRole === 'pro_societe' && doc.docNumber && numeroPorteParUnAutreDocument(doc, savedDocuments)) {
-      toast.error(messageNumeroDevisEnDouble(doc.docNumber, 'annulation'))
+      toast.error(messageNumeroDevisEnDouble(doc.docNumber, 'annulation', traducteurDevisBtp(locale)))
       return
     }
     _handleRemoveDocRaw(doc)
@@ -657,7 +657,7 @@ function DevisSectionV5({
     if (!doc.docNumber) return
     // BTP : le statut est envoyé au serveur avec le seul numéro ; refus tant qu'un autre devis porte ce numéro.
     if (orgRole === 'pro_societe' && numeroPorteParUnAutreDocument(doc, devisDocs)) {
-      toast.error(messageNumeroDevisEnDouble(doc.docNumber, 'statut'))
+      toast.error(messageNumeroDevisEnDouble(doc.docNumber, 'statut', traducteurDevisBtp(locale)))
       return
     }
     const isPt = locale === 'pt'
