@@ -400,10 +400,10 @@ describe('Materiais (MateriauxSection)', () => {
     for (const faux of ['Isento de IVA', 'ENI', 'IVA 10%', 'Total c/ IVA', 'sujeita a IVA', 'IVA não aplicável']) {
       expect(texteDePage(), faux).not.toContain(faux)
     }
-    expect(bouton('📄 Exportar para orçamento (362 € c/ IVA)')).toBeInTheDocument()
+    expect(bouton('📄 Exportar para orçamento (380 € c/ IVA)')).toBeInTheDocument()
     verifierPortugais('résultats')
 
-    await cliquer(bouton('📄 Exportar para orçamento (362 € c/ IVA)'))
+    await cliquer(bouton('📄 Exportar para orçamento (380 € c/ IVA)'))
     // Ligne de devis : ce que paie le client, IVA comprise (repère prixTtc), et non plus 345 € à 0 % (décision du
     // 09/12/2026) ; le formulaire en tire le prix s/ IVA ou le garde à 0 %.
     expect(exporter.mock.calls[0][0][0]).toMatchObject({ description: 'Termoacumulador 200 L — Sanitário (NP EN 12897)', qty: 1, priceHT: 280.49, tvaRate: 23, prixTtc: 345 })
@@ -439,13 +439,13 @@ describe('Materiais (MateriauxSection)', () => {
     await cliquer(bouton(raccourci))
     expect(texteDePage()).toContain('o regime (normal ou isenção do artigo 53.º do CIVA) depende da sua situação e não é deduzido aqui.')
     verifierPortugais('regime')
-    // Le bouton annonce le prix payé par le client, calculé comme les lignes exportées : 345 € + 17,25 € (les totaux du
-    // panneau ne comptent pas les quantités). Les lignes du panneau partent du même prix de loja, IVA comprise.
-    expect(exportar()).toHaveTextContent('📄 Exportar para orçamento (362 € c/ IVA)')
+    // Le bouton annonce le prix payé par le client, calculé comme les lignes exportées : 345 € + 2 × 17,25 € (quantités
+    // comprises depuis le 18/12/2026). Les lignes du panneau partent du même prix de loja, IVA comprise.
+    expect(exportar()).toHaveTextContent('📄 Exportar para orçamento (380 € c/ IVA)')
     const linhaDoPainel = (rotulo: string) => screen.getByText(rotulo).closest('tr')
-    expect(linhaDoPainel('Custo real do profissional (c/ IVA)')).toHaveTextContent('315 €')
-    expect(linhaDoPainel('Margem de revenda 15%')).toHaveTextContent('+47 €')
-    expect(linhaDoPainel('Preço ao cliente (c/ IVA)')).toHaveTextContent('362 €')
+    expect(linhaDoPainel('Custo real do profissional (c/ IVA)')).toHaveTextContent('330 €')
+    expect(linhaDoPainel('Margem de revenda 15%')).toHaveTextContent('+50 €')
+    expect(linhaDoPainel('Preço ao cliente (c/ IVA)')).toHaveTextContent('380 €')
 
     await cliquer(exportar())
     // 300 € c/ IVA en loja + 15 % de margem = 345 € (280,49 € s/ IVA à 23 %) ; 15 € + 15 % = 17,25 € l'unité.
@@ -472,6 +472,142 @@ describe('Materiais (MateriauxSection)', () => {
     await cliquer(bouton(/^♻️ Recondicionado/))
     expect(screen.getByText('Nenhuma oferta recondicionada / outlet encontrada para este produto.')).toBeInTheDocument()
     verifierPortugais('produto, recondicionado')
+  })
+})
+
+// ─── Materiais : totaux du panneau et lignes exportées, quantités comprises ──────────────────────────────────────────
+// bestPrice et avgPrice sont des prix d'une unité (consigne de /api/materiaux-ai) : l'écran les affiche « prix x qté =
+// total » et l'export les pose comme prix unitaires, la quantité à côté. Les totaux du panneau les additionnaient sans
+// les quantités : 161 € annoncés au bouton pour un orçamento ou un devis de 437 € (18/12/2026).
+
+const MATERIAIS_QUANTIDADES = [
+  {
+    name: 'Radiador de alumínio 10 elementos', qty: 3, unit: 'un', category: 'Aquecimento', norms: ['NP EN 442-1'], normDetails: '',
+    prices: [{ store: 'Leroy Merlin PT', price: 100, url: null }, { store: 'AKI', price: 120, url: null }],
+    bestPrice: { store: 'Leroy Merlin PT', price: 100 }, avgPrice: 110,
+  },
+  // Sans meilleur prix : le prix moyen, multiplié lui aussi par la quantité.
+  { name: 'Válvula termostática', qty: 2, unit: 'un', category: 'Aquecimento', norms: [], normDetails: '', prices: [], bestPrice: null, avgPrice: 40 },
+]
+
+describe('Materiais : totaux du panneau = lignes exportées, quantités comprises', () => {
+  const recevoir = (materials: unknown[] = MATERIAIS_QUANTIDADES) => routes.push(url => url === '/api/materiaux-ai'
+    ? { corps: { materials, totalEstimate: null, response: 'Lista de materiais.' } }
+    : undefined)
+  const ligneDuPanneau = (libelle: string) => screen.getByText(libelle).closest('tr')
+  type LigneExportee = { qty: number; priceHT: number; totalHT: number; prixTtc?: number }
+  const lignesExportees = (exporter: ReturnType<typeof vi.fn>) => exporter.mock.calls[0][0] as LigneExportee[]
+
+  for (const orgRole of ROLES) {
+    it(`/pt, ${orgRole} : 3 × 115 € + 2 × 46 € = 437 € c/ IVA au bouton, comme sur l'orçamento`, async () => {
+      recevoir()
+      const exporter = vi.fn()
+      await afficher(<MateriauxSection artisan={ARTISAN} onExportDevis={exporter} orgRole={orgRole} />)
+      await cliquer(bouton(orgRole === 'pro_societe' ? '🏗️ Betão estrutural' : '🚿 Termoacumulador'))
+      // Preço de loja : 3 × 100 € + 2 × 40 € (prix moyen) = 380 € ; 15 % de margem = 57 €.
+      expect(ligneDuPanneau('Custo de compra dos materiais (preço de loja c/ IVA)')).toHaveTextContent('380 €')
+      expect(ligneDuPanneau('Custo real do profissional (c/ IVA)')).toHaveTextContent('380 €')
+      expect(ligneDuPanneau('Margem de revenda 15%')).toHaveTextContent('+57 €')
+      expect(ligneDuPanneau('Preço ao cliente (c/ IVA)')).toHaveTextContent('437 €')
+
+      await cliquer(bouton('📄 Exportar para orçamento (437 € c/ IVA)'))
+      const linhas = lignesExportees(exporter)
+      expect(linhas).toEqual([
+        expect.objectContaining({ qty: 3, prixTtc: 115, priceHT: 93.5, totalHT: 280.5 }),
+        expect.objectContaining({ qty: 2, prixTtc: 46, priceHT: 37.4, totalHT: 74.8 }),
+      ])
+      // Ce que paie le client sur l'orçamento : chaque prix c/ IVA multiplié par sa quantité.
+      expect(linhas.reduce((soma, linha) => soma + linha.qty * (linha.prixTtc ?? 0), 0)).toBe(437)
+    })
+  }
+
+  it('/fr, artisan en franchise : 437 € HT au bouton, comme sur le devis', async () => {
+    recevoir()
+    const exporter = vi.fn()
+    await afficher(<MateriauxSection artisan={ARTISAN} onExportDevis={exporter} orgRole="artisan" />, 'fr')
+    await cliquer(bouton('🏗️ Béton structure'))
+    expect(ligneDuPanneau('Coût achat matériaux (prix magasin TTC)')).toHaveTextContent('380 €')
+    expect(ligneDuPanneau('Coût réel HT artisan')).toHaveTextContent('380 €')
+    expect(ligneDuPanneau('Marge revente 15%')).toHaveTextContent('+57 €')
+    expect(ligneDuPanneau('Montant HT à facturer')).toHaveTextContent('437 €')
+    expect(ligneDuPanneau('Total TTC client')).toHaveTextContent('437 €')
+
+    await cliquer(bouton('📄 Exporter vers un devis (437 € HT — TVA non applicable)'))
+    const lignes = lignesExportees(exporter)
+    expect(lignes).toEqual([
+      expect.objectContaining({ qty: 3, priceHT: 115, tvaRate: 0, totalHT: 345 }),
+      expect.objectContaining({ qty: 2, priceHT: 46, tvaRate: 0, totalHT: 92 }),
+    ])
+    expect(lignes.reduce((somme, ligne) => somme + ligne.totalHT, 0)).toBe(437)
+  })
+
+  it('/fr, société en SARL : 397 € HT + TVA 10 % = 437 € TTC au bouton, comme sur le devis', async () => {
+    recevoir()
+    const exporter = vi.fn()
+    await afficher(<MateriauxSection artisan={{ ...ARTISAN, legal_form: 'SARL' } as unknown as Artisan} onExportDevis={exporter} orgRole="pro_societe" />, 'fr')
+    await cliquer(bouton('🏗️ Béton structure'))
+    // TVA d'achat de 10 % récupérée : 380 € TTC en magasin, 345,45 € HT ; 15 % de marge sur ce coût.
+    expect(ligneDuPanneau('Coût achat matériaux (prix magasin TTC)')).toHaveTextContent('380 €')
+    expect(ligneDuPanneau('→ TVA achat récupérée (10%) — crédit de TVA')).toHaveTextContent('−35 €')
+    expect(ligneDuPanneau('Coût réel HT artisan')).toHaveTextContent('345 €')
+    expect(ligneDuPanneau('Marge revente 15%')).toHaveTextContent('+52 €')
+    expect(ligneDuPanneau('Montant HT à facturer')).toHaveTextContent('397 €')
+    expect(ligneDuPanneau('+ TVA 10% collectée (art. 279-0 bis CGI — rénovation)')).toHaveTextContent('40 €')
+    expect(ligneDuPanneau('Total TTC client')).toHaveTextContent('437 €')
+
+    await cliquer(bouton('📄 Exporter vers un devis (397 € HT + TVA 10% = 437 € TTC)'))
+    const lignes = lignesExportees(exporter)
+    expect(lignes).toEqual([
+      expect.objectContaining({ qty: 3, priceHT: 104.55, tvaRate: 10, totalHT: 313.65 }),
+      expect.objectContaining({ qty: 2, priceHT: 41.82, tvaRate: 10, totalHT: 83.64 }),
+    ])
+    expect(Math.round(lignes.reduce((somme, ligne) => somme + ligne.totalHT, 0))).toBe(397)
+  })
+
+  // Prix de revente d'une unité arrondi au centime avant d'être multiplié, comme sur la ligne exportée : sans cela,
+  // 2 000 blocs à 1 € annonçaient 2 091 € HT pour un devis de 2 100 € (relecture du 18/12/2026).
+  const blocos = (preco: number) => [{
+    name: 'Bloco de betão 20x20x50', qty: 2000, unit: 'un', category: 'Alvenaria', norms: [], normDetails: '', prices: [],
+    bestPrice: null, avgPrice: preco,
+  }]
+
+  it('/fr, SARL, 2 000 blocs à 1 € : 2 100 € HT au bouton, comme sur le devis', async () => {
+    recevoir(blocos(1))
+    const exporter = vi.fn()
+    await afficher(<MateriauxSection artisan={{ ...ARTISAN, legal_form: 'SARL' } as unknown as Artisan} onExportDevis={exporter} orgRole="artisan" />, 'fr')
+    await cliquer(bouton('🏗️ Béton structure'))
+    // 1 € TTC, soit 0,909 € HT, + 15 % = 1,045… € : 1,05 € HT l'unité sur le devis.
+    expect(ligneDuPanneau('Montant HT à facturer')).toHaveTextContent('2100 €')
+    await cliquer(bouton('📄 Exporter vers un devis (2100 € HT + TVA 10% = 2310 € TTC)'))
+    expect(lignesExportees(exporter)).toEqual([expect.objectContaining({ qty: 2000, priceHT: 1.05, totalHT: 2100 })])
+  })
+
+  it('/pt, 2 000 blocos a 1,45 € : 3340 € c/ IVA au bouton, soit 2 000 × 1,67 € des lignes exportées', async () => {
+    recevoir(blocos(1.45))
+    const exporter = vi.fn()
+    await afficher(<MateriauxSection artisan={ARTISAN} onExportDevis={exporter} orgRole="artisan" />)
+    await cliquer(bouton('🚿 Termoacumulador'))
+    // 1,45 € + 15 % = 1,6675 € : 1,67 € c/ IVA l'unité, ce que paie le client d'un orçamento sans IVA (isenção). Avec
+    // l'IVA (toujours pour la société), le formulaire repart du prix s/ IVA arrondi (1,36 €) : 3 345,60 €, écart que
+    // le panneau ne peut pas prévoir, puisqu'il ne déduit pas le régime.
+    expect(ligneDuPanneau('Preço ao cliente (c/ IVA)')).toHaveTextContent('3340 €')
+    await cliquer(bouton('📄 Exportar para orçamento (3340 € c/ IVA)'))
+    expect(lignesExportees(exporter)).toEqual([expect.objectContaining({ qty: 2000, prixTtc: 1.67 })])
+  })
+
+  // Quantité absente ou nulle dans la réponse de l'IA : 1, comme sur une ligne préremplie (lignePreremplie, export de
+  // /pt). Le panneau reste affiché (un total NaN le masquerait) et le devis ne reçoit ni quantité 0 ni total NaN.
+  it('/fr : quantité absente ou nulle comptée 1, au panneau comme sur le devis', async () => {
+    recevoir([{ ...MATERIAIS_QUANTIDADES[0], qty: 0 }, { ...MATERIAIS_QUANTIDADES[1], qty: undefined }])
+    const exporter = vi.fn()
+    await afficher(<MateriauxSection artisan={ARTISAN} onExportDevis={exporter} orgRole="artisan" />, 'fr')
+    await cliquer(bouton('🏗️ Béton structure'))
+    expect(ligneDuPanneau('Coût achat matériaux (prix magasin TTC)')).toHaveTextContent('140 €')
+    await cliquer(bouton('📄 Exporter vers un devis (161 € HT — TVA non applicable)'))
+    expect(lignesExportees(exporter)).toEqual([
+      expect.objectContaining({ qty: 1, priceHT: 115, totalHT: 115 }),
+      expect.objectContaining({ qty: 1, priceHT: 46, totalHT: 46 }),
+    ])
   })
 })
 
@@ -911,14 +1047,14 @@ describe('en français, rien ne change', () => {
     ]) {
       expect(texteDePage(), texte).toContain(texte)
     }
-    await cliquer(bouton('📄 Exporter vers un devis (362 € HT — TVA non applicable)'))
+    await cliquer(bouton('📄 Exporter vers un devis (380 € HT — TVA non applicable)'))
     expect(exporter.mock.calls[0][0][0]).toMatchObject({ description: 'Termoacumulador 200 L — Sanitário (NP EN 12897)', qty: 1, tvaRate: 0 })
     cleanup()
 
     // SARL : en français, la TVA d'achat récupérée (10 %) reste déduite du panneau et de l'export.
     await afficher(<MateriauxSection artisan={{ ...ARTISAN, legal_form: 'SARL' } as unknown as Artisan} onExportDevis={exporter} orgRole="artisan" />, 'fr')
     await cliquer(bouton('🏗️ Béton structure'))
-    await cliquer(bouton('📄 Exporter vers un devis (329 € HT + TVA 10% = 362 € TTC)'))
+    await cliquer(bouton('📄 Exporter vers un devis (345 € HT + TVA 10% = 380 € TTC)'))
     expect(exporter.mock.calls[1][0][0]).toMatchObject({ description: 'Termoacumulador 200 L — Sanitário (NP EN 12897)', qty: 1, priceHT: 313.64, tvaRate: 10 })
   })
 
