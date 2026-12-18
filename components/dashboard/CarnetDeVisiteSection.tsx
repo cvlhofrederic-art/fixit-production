@@ -2,6 +2,7 @@
 
 import { useState, useRef } from 'react'
 import Image from 'next/image'
+import { toast } from 'sonner'
 import { supabase } from '@/lib/supabase'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
 import { getProfilePath } from '@/lib/utils'
@@ -121,20 +122,22 @@ export default function CarnetDeVisiteSection({ artisan, orgRole }: { artisan: i
       fd.append('folder', `portfolio/${artisan.id}`)
       const res = await fetch('/api/upload', { method: 'POST', headers: authHeaders, body: fd })
       const data = await res.json()
-      if (data.url) {
-        const newPhoto: PortfolioPhoto = {
-          id: Date.now().toString(),
-          url: data.url,
-          title: newTitle || t('proDash.carnet.realisations'),
-          category: newCategory,
-          uploadedAt: new Date().toISOString(),
-          ...(isSociete && newMaitreOuvrage ? { maitreOuvrage: newMaitreOuvrage } : {}),
-          ...(isSociete && newMontantHT ? { montantHT: newMontantHT } : {}),
-          ...(isSociete && newCorps ? { corps: newCorps } : {}),
-        }
-        const updated = [newPhoto, ...photos]
-        saveToStorage(updated)
+      if (!data.url) {
+        toast.error(t('proDash.alerts.uploadError'))
+        return
       }
+      const newPhoto: PortfolioPhoto = {
+        id: Date.now().toString(),
+        url: data.url,
+        title: newTitle || t('proDash.carnet.realisations'),
+        category: newCategory,
+        uploadedAt: new Date().toISOString(),
+        ...(isSociete && newMaitreOuvrage ? { maitreOuvrage: newMaitreOuvrage } : {}),
+        ...(isSociete && newMontantHT ? { montantHT: newMontantHT } : {}),
+        ...(isSociete && newCorps ? { corps: newCorps } : {}),
+      }
+      const updated = [newPhoto, ...photos]
+      saveToStorage(updated)
       setShowForm(false)
       setPendingFile(null)
       setNewTitle('')
@@ -144,6 +147,7 @@ export default function CarnetDeVisiteSection({ artisan, orgRole }: { artisan: i
       setNewCorps('')
     } catch (e) {
       console.error('Portfolio upload error:', e)
+      toast.error(t('proDash.alerts.uploadError'))
     } finally {
       setUploading(false)
     }
