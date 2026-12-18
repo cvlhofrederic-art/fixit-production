@@ -7,7 +7,7 @@
 // supprimé en local mais re-fetché). RLS owner_update autorise l'UPDATE.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { renderHook } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 
 const { from, update, updateEq } = vi.hoisted(() => {
   const updateEq = vi.fn().mockResolvedValue({ error: null })
@@ -17,7 +17,7 @@ const { from, update, updateEq } = vi.hoisted(() => {
 })
 vi.mock('@/lib/supabase', () => ({ supabase: { from } }))
 
-import { useDocumentCancel } from '@/components/dashboard/useDocumentCancel'
+import { isDocDraftStatus, useDocumentCancel } from '@/components/dashboard/useDocumentCancel'
 
 const STABLE_ID = '50e30094-3af7-442b-b2b0-4e8c8fc12b64'
 
@@ -62,5 +62,19 @@ describe('useDocumentCancel — soft-delete DB des brouillons persistés', () =>
     }))
     result.current.handleRemoveDoc({ id: STABLE_ID, docNumber: 'DEV-2026-011', status: 'envoye' })
     expect(from).not.toHaveBeenCalled()
+  })
+
+  // Devis marqué « ✓ Accepté » depuis la liste (accepte) ou lu en base (accepted) : il était pris pour un brouillon,
+  // la liste lui proposait la corbeille et la suppression posait deleted_at en base.
+  it.each(['accepte', 'accepted'])('devis ACCEPTÉ (%s) → ni suppression ni soft-delete : modale d\'annulation, comme un devis signé', (status) => {
+    const setSavedDocuments = vi.fn()
+    const { result } = renderHook(() => useDocumentCancel<{ id?: string; docNumber?: string; status?: string }>({
+      artisanId: 'art-1', docType: 'devis', confirmDraftDelete: () => true, setSavedDocuments,
+    }))
+    act(() => result.current.handleRemoveDoc({ id: STABLE_ID, docNumber: 'DEV-2026-012', status }))
+    expect(isDocDraftStatus(status, 'devis')).toBe(false)
+    expect(from).not.toHaveBeenCalled()
+    expect(setSavedDocuments).not.toHaveBeenCalled()
+    expect(result.current.cancellingDoc).toEqual(expect.objectContaining({ docNumber: 'DEV-2026-012', status }))
   })
 })

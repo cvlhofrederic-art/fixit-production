@@ -20,9 +20,12 @@ export interface CancellableDoc {
 // (cf. audit code-reviewer #16). Pour facture, l'état émis se reconnaît à
 // 'pending'/'paid'/'overdue'/'cancelled'/'refunded' (DB EN) ou 'paye'/
 // 'en_retard'/'annule'/'rembourse' (localStorage FR).
+// Devis « ✓ Accepté » ('accepted' en base, 'accepte' dans le navigateur) : émis, comme un devis signé. Absent de
+// cette liste, il recevait la corbeille des brouillons, et la suppression posait deleted_at en base (réservé aux
+// brouillons, migration 078) ; il passe désormais par l'annulation (accepted → cancelled, lib/validation.ts).
 const DEVIS_EMITTED = new Set([
-  'sent', 'signed', 'expired', 'cancelled',
-  'envoye', 'signe', 'expire', 'annule',
+  'sent', 'signed', 'accepted', 'expired', 'cancelled',
+  'envoye', 'signe', 'accepte', 'expire', 'annule',
 ])
 const FACTURE_EMITTED = new Set([
   'pending', 'paid', 'overdue', 'cancelled', 'refunded',
