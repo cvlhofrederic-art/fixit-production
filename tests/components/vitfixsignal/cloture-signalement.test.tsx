@@ -466,7 +466,9 @@ describe('clavier : où va le focus', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Rouvrir' })).toBeInTheDocument())
     expect(screen.queryByRole('button', { name: 'Marquer résolu' })).toBeNull()
     const ligneStatut = screen.getByText('Signalement 5F2C9A1E').parentElement as HTMLElement
-    expect(ligneStatut).toHaveFocus()
+    // Le focus est posé par un effet, après le rendu qui ferme le panneau : il s'attend, il n'est pas encore là quand
+    // « Rouvrir » apparaît (sur une machine chargée, l'effet passe après cette attente).
+    await waitFor(() => expect(ligneStatut).toHaveFocus())
     expect(ligneStatut).toHaveAttribute('tabindex', '-1')
     expect(ligneStatut).toHaveTextContent('Résolu')
   })
@@ -477,7 +479,8 @@ describe('clavier : où va le focus', () => {
     await ouvrirPanneau()
     fireEvent.click(screen.getByRole('button', { name: P.confirmer }))
     await waitFor(() => expect(surConflit).toHaveBeenCalledTimes(1))
-    expect(screen.getByText('Signalement 5F2C9A1E').parentElement).toHaveFocus()
+    // onConflit est appelé avant le rendu qui ferme le panneau, et le focus vient d'un effet après ce rendu : il s'attend.
+    await waitFor(() => expect(screen.getByText('Signalement 5F2C9A1E').parentElement).toHaveFocus())
   })
 
   it('autre erreur : le panneau reste, le focus n’est pas déplacé hors de lui', async () => {

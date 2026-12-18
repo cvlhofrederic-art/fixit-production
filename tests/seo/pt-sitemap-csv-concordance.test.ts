@@ -10,7 +10,7 @@
 // Pages de district (gel A0 levé le 20/10/2026, lib/data/pt-servicos-distrito.ts) et pages de service du concelho
 // d'Águeda (21/10/2026, lib/data/pt-servicos-concelho.ts) : hors grille et hors CSV, elles
 // s'ajoutent au fichier servicos.
-// Villes ajoutées à la grille après le CSV (VILLES_AJOUTEES : Ponte de Lima, 06/12/2026) : une page par métier (fichier
+// Villes ajoutées à la grille après le CSV (VILLES_AJOUTEES : Ponte de Lima, 06/12/2026 ; Viana do Castelo, 15/12/2026) : une page par métier (fichier
 // servicos) et leur page ville (fichier cidades), hors CSV ; la grille de référence du CSV reste VILLES_CSV.
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -47,7 +47,7 @@ describe('sitemap PT : code et CSV de référence', () => {
     expect(redirections).toHaveLength(947)
     expect(new Set(code).size).toBe(code.length)
     expect(new Set(code)).toEqual(attendu)
-    expect(PAGES_VILLES_AJOUTEES).toHaveLength(22)
+    expect(PAGES_VILLES_AJOUTEES).toHaveLength(44)
     expect(code).toHaveLength(1503 - 4 - 947 + 2 + PAGES_VILLES_AJOUTEES.length + PAGES_DISTRITO.length + PAGES_CONCELHO.length)
   })
 
@@ -62,9 +62,9 @@ describe('sitemap PT : code et CSV de référence', () => {
     expect(Object.keys(groupes).sort()).toEqual(Object.keys(FICHIERS_SITEMAP_PT).sort())
   })
 
-  it('composition par fichier : 483 servicos (21 x 23 villes), les pages de district et de concelho, 21 hubs, 24 cidades, 28 blog, 20 paginas', () => {
+  it('composition par fichier : 504 servicos (21 x 24 villes), les pages de district et de concelho, 21 hubs, 25 cidades, 28 blog, 20 paginas', () => {
     const groupes = sitemapsPt(BASE)
-    expect(VILLES).toHaveLength(23)
+    expect(VILLES).toHaveLength(24)
     expect(groupes.servicos).toHaveLength(21 * VILLES.length + PAGES_DISTRITO.length + PAGES_CONCELHO.length)
     expect(groupes.hubs).toHaveLength(21)
     expect(groupes.cidades).toHaveLength(VILLES.length + 1)

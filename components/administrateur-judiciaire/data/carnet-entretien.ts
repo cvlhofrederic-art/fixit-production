@@ -15,9 +15,9 @@ export type InterventionCarnetDemo = [
 ]
 
 export const DEMO_CARNET_ENTRETIEN: InterventionCarnetDemo[] = [
-  ['12/05/2026', 'Entretien ascenseur', 'Le Méridien', 'Otis', '480 €', 'Contrat', 'fait'],
-  ['28/04/2026', 'Réfection étanchéité terrasse', 'Les Tilleuls', 'Ent. Toitures Nord', '3\u00A0200 €', '10 ans', 'fait'],
-  ['16/06/2026', 'Travaux toiture (prévu)', 'Les Tilleuls', 'Ent. Toitures Nord', '18\u00A0400 €', '10 ans', 'planifié'],
-  ['03/06/2026', 'Réparation fuite parking', 'Le Méridien', 'Plomberie Centrale', '620 €', '1 an', 'en cours'],
-  ['20/03/2026', 'Contrôle chaudière collective', 'Villa Montaigne', 'ThermoServices', '390 €', 'Contrat', 'fait'],
+  ['12/05/2026', 'Entretien ascenseur', 'Le Méridien', 'Otis', '480\u00A0€', 'Contrat', 'fait'],
+  ['28/04/2026', 'Réfection étanchéité terrasse', 'Les Tilleuls', 'Ent. Toitures Nord', '3\u00A0200\u00A0€', '10 ans', 'fait'],
+  ['16/06/2026', 'Travaux toiture (prévu)', 'Les Tilleuls', 'Ent. Toitures Nord', '18\u00A0400\u00A0€', '10 ans', 'planifié'],
+  ['03/06/2026', 'Réparation fuite parking', 'Le Méridien', 'Plomberie Centrale', '620\u00A0€', '1 an', 'en cours'],
+  ['20/03/2026', 'Contrôle chaudière collective', 'Villa Montaigne', 'ThermoServices', '390\u00A0€', 'Contrat', 'fait'],
 ]

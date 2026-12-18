@@ -90,7 +90,7 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
   const ligados = METIERS_LIGADOS[service.slug] ?? []
   const otherServices = ligados.map(slug => SERVICES.find(s => s.slug === slug)).filter((s): s is ServiceData => Boolean(s))
   // Pages de district liées à ce métier qui couvrent la ville (ex. telhador → limpeza de telhados ; distritos do Porto, Braga
-  // et Aveiro depuis le 28/10/2026, concelho de Ponte de Lima depuis le 06/12/2026).
+  // et Aveiro depuis le 28/10/2026, distrito de Viana do Castelo depuis le 15/12/2026).
   const paginasDistrito = servicosDistritoLigados(service.slug, city)
   // Pages de service propres à ce concelho et liées à ce métier (ex. jardineiro em Águeda → limpeza de terrenos em Águeda).
   const paginasConcelho = servicosConcelhoLigados(service.slug, city.slug)

@@ -175,13 +175,9 @@ export function RedactionAutomatiqueJuge({ fiche, impayes }: RedactionAutomatiqu
           </ul>
         </Alert>
       )}
-      <div
-        style={{
-          display: 'grid',
-          gap: 10,
-          gridTemplateColumns: 'minmax(220px, 1fr) minmax(220px, 1fr)',
-        }}
-      >
+      {/* « Document » et « Signataire » côte à côte, l'un sous l'autre sur téléphone (aj-correctifs.css ; réponses du
+          référent métier du 07/12/2026, #961 · c3 A). */}
+      <div className="vfx-grille-document-signataire">
         <label
           style={{
             display: 'grid',

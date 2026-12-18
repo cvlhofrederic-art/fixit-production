@@ -1011,6 +1011,8 @@ describe('préparation de la diffusion par le circuit Courrier', () => {
       'prelevement.montantCentimes': 40_000,
       'creancier.ics': ICS,
     })
+    // tantièmes du lot sur le total de la clé : espace des milliers insécable (réponses du 09/12/2026, #990 · c4)
+    expect(String(a.valeursFusion['appel.lignes'])).toContain('(400/1\u00a0000)')
     expect(b.valeursFusion['appel.soldeAnterieurCentimes']).toBe(-5_000)
     expect(b.valeursFusion).not.toHaveProperty('prelevement.date')
     expect(controlerContexteFusion('avis_appel_fonds', b.valeursFusion).complet).toBe(true)

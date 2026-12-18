@@ -20,7 +20,7 @@ export function noCidade(city: Pick<CityData, 'name' | 'distrito'>) {
   }
 }
 
-/** Les 22 concelhos couverts, pour `areaServed` du nœud entreprise et des hubs métier. */
+/** Les concelhos de la grille (CITIES), pour `areaServed` du nœud entreprise et des hubs métier. */
 export function areaServidaPt() {
   return CITIES.map(noCidade)
 }
@@ -90,7 +90,8 @@ export function noServicoDistrito(options: ServicoOptions & { distritos: readonl
     provider: { '@id': ENTITE_PT.id },
     areaServed: [
       ...options.distritos.map((d) => ({ '@type': 'AdministrativeArea', name: `Distrito ${nomeDistrito(d)}` })),
-      // Concelhos servis hors de ces distritos (Ponte de Lima, 06/12/2026) : la ville et son distrito, comme sur la grille.
+      // Concelhos servis hors de ces distritos (Ponte de Lima du 06 au 15/12/2026, aucun depuis) : la ville et son distrito,
+      // comme sur la grille.
       ...(options.concelhos ?? []).map(noCidade),
     ],
   }

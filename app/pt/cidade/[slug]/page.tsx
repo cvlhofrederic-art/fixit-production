@@ -145,7 +145,8 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {/* Services de district (lib/data/pt-servicos-distrito.ts), dans les villes de leurs distritos (Porto, Braga, Aveiro
-                depuis le 28/10/2026) et de leurs concelhos (Ponte de Lima depuis le 06/12/2026) : page concelho si des chantiers
+                depuis le 28/10/2026, Viana do Castelo depuis le 15/12/2026) et de leurs concelhos hors distritos (Ponte de Lima du
+                06 au 15/12/2026) : page concelho si des chantiers
                 réels l'ont ouverte, sinon la page de district, qui couvre ce concelho ; le titre de la carte nomme le distrito de
                 la ville, ou la ville quand la page ne couvre pas tout son distrito. */}
             {SERVICOS_DISTRITO.filter(sd => cobreLocal(sd, city)).map(sd => {
