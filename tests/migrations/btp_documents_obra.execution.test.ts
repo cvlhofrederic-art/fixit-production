@@ -101,7 +101,7 @@ describe('migration 20261218 — documents d’obra pour l’équipe', () => {
     // Le message de PostgreSQL nomme la table qui retient l'obra (« on table "documents_obra_btp" »).
     expect(traduireErreurBase({ code: refus?.code, message: refus?.message }, 'delete', 'chantiers_btp')).toEqual({
       status: 409,
-      message: 'Ce chantier ne peut pas être supprimé : des documents pour l\'équipe y sont rattachés ; retirez-les d\'abord (bouton « Documents pour l\'équipe »).',
+      message: 'Ce chantier ne peut pas être supprimé : des documents pour l\'équipe y sont rattachés ; retirez-les d\'abord.',
     })
     await db.exec('DELETE FROM public.documents_obra_btp')
     expect(await codeErreur(`DELETE FROM public.chantiers_btp WHERE id = '${OBRA}'`)).toBeNull()
