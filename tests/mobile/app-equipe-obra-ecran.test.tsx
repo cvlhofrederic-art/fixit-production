@@ -8,13 +8,17 @@
  * Contrat vérifié : la carte d'une obra de l'onglet Obras ouvre sa fiche et « ‹ Obras » y ramène ; la fiche montre
  * l'adresse, la période, « Abrir no mapa » vers Plans, le planning (Hoje, Amanhã) et les documents par catégorie ; un
  * document s'ouvre par son adresse signée, un seul à la fois, et seulement s'il vient du stockage de l'appli ; un
- * document retiré, une obra plus affectée, une session expirée ou une feuille Safari indisponible se disent.
+ * document retiré, une obra plus affectée, une session expirée ou une feuille Safari indisponible se disent ; l'échec
+ * d'un document au-dessus des documents ; un refus définitif retire la fiche gardée, une coupure de réseau la garde avec
+ * ses dates (plus « Hoje » le lendemain) ; rien ne s'ouvre une fois la fiche quittée. L'horloge du téléphone est figée
+ * au 18/12/2026, le jour de la fiche simulée.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ChantierDuTelephone, ContextePointage } from '@/lib/btp/pointage-regles'
 import type { FicheObraEquipa, LienDocumentObra } from '@/lib/btp/documents-obra'
-import { ErreurApi } from '@/apps/equipe/src/erreurs'
+import { ErreurApi, ErreurReseau } from '@/apps/equipe/src/erreurs'
+import { dateLisible } from '@/apps/equipe/src/format'
 import { Obra } from '@/apps/equipe/src/ecrans/Obra'
 import { Pointage } from '@/apps/equipe/src/ecrans/Pointage'
 
@@ -148,6 +152,7 @@ function reseau(reponses: { fiche?: () => Promise<unknown>; lien?: () => Promise
 }
 
 const appelsA = (chemin: string) => m.appelApi.mock.calls.filter(([c]) => c === chemin)
+const sectionDocuments = () => screen.getByRole('heading', { level: 2, name: 'Documentos' }).closest('section') as HTMLElement
 
 function rendreFiche(langue: 'pt' | 'fr' = 'pt') {
   const surRetour = vi.fn()
@@ -164,9 +169,13 @@ beforeEach(() => {
   m.ouvrir.mockResolvedValue(undefined)
   vi.stubGlobal('__SUPABASE_URL__', STOCKAGE)
   defilement = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
+  // Horloge du téléphone : le 18/12/2026 au matin, le jour de la fiche simulée (« Hoje », « Amanhã »).
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 11, 18, 9, 0))
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   defilement.mockRestore()
 })
@@ -224,6 +233,7 @@ describe('fiche d’une obra', () => {
     ])
     expect(screen.getAllByText('08:00 — 17:00')).toHaveLength(2)
     expect(screen.getAllByText('Responsável: Carlos')).toHaveLength(2)
+    expect(screen.getAllByText('Avanço: 40%')).toHaveLength(2)
 
     const lista = screen.getByRole('button', { name: /Lista de compras/ })
     expect(lista).toHaveTextContent('PDF · 244 KB')
@@ -278,9 +288,61 @@ describe('fiche d’une obra', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Lista de compras/ }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Este documento já não está disponível. Atualize a obra.')
+    expect(within(sectionDocuments()).getByRole('alert')).toBeInTheDocument()
     expect(appelsA('/api/btp/equipa/obra')).toHaveLength(2)
     expect(screen.queryByRole('button', { name: /Lista de compras/ })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Cola de azulejo/ })).toBeEnabled()
+    expect(m.ouvrir).not.toHaveBeenCalled()
+  })
+
+  it('document d’une obra plus affectée : la relecture dit pourquoi, et la fiche gardée disparaît', async () => {
+    let lectures = 0
+    reseau({
+      fiche: async () => {
+        if (++lectures === 1) return FICHE
+        throw new ErreurApi(404, 'chantier_non_affecte')
+      },
+      lien: async () => {
+        throw new ErreurApi(404, 'introuvable')
+      },
+    })
+    rendreFiche()
+    fireEvent.click(await screen.findByRole('button', { name: /Lista de compras/ }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Esta obra não lhe está atribuída (ou já não está em curso).')
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+    expect(screen.queryByText('Betonagem da laje')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Lista de compras/ })).not.toBeInTheDocument()
+    expect(m.ouvrir).not.toHaveBeenCalled()
+  })
+
+  it('un échec d’ouverture se dit au-dessus des documents, là où le salarié a touché', async () => {
+    reseau({
+      lien: async () => {
+        throw new ErreurReseau()
+      },
+    })
+    rendreFiche()
+    fireEvent.click(await screen.findByRole('button', { name: /Lista de compras/ }))
+
+    expect(await within(sectionDocuments()).findByRole('alert')).toHaveTextContent('Sem ligação. Verifique a rede e tente de novo.')
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+    await waitFor(() => expect(screen.getByRole('button', { name: /Lista de compras/ })).toBeEnabled())
+    expect(appelsA('/api/btp/equipa/obra')).toHaveLength(1)
+  })
+
+  it('fiche quittée pendant la demande d’adresse : rien ne s’ouvre par-dessus la liste des obras', async () => {
+    let livrer: (lien: LienDocumentObra) => void = () => undefined
+    reseau({ lien: () => new Promise(resoudre => { livrer = resoudre }) })
+    render(<Pointage langue="pt" />)
+    fireEvent.click(await screen.findByRole('tab', { name: 'Obras' }))
+    fireEvent.click(screen.getByRole('button', { name: /Moradia Silva/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Lista de compras/ }))
+    expect(appelsA('/api/btp/documents-obra/doc-lista')).toHaveLength(1)
+
+    fireEvent.click(screen.getByRole('button', { name: '‹ Obras' }))
+    expect(screen.getByRole('button', { name: /Armazém Norte/ })).toBeInTheDocument()
+    await act(async () => livrer(LIEN))
     expect(m.ouvrir).not.toHaveBeenCalled()
   })
 
@@ -307,6 +369,57 @@ describe('fiche d’une obra', () => {
       'https://maps.apple.com/?ll=41.15,-8.61&q=Rua%20X%201%2C%20Porto',
     )
     expect(screen.queryByText('Planeamento')).not.toBeInTheDocument()
+  })
+
+  it('obra retirée depuis l’ouverture de la fiche : la relecture le dit, et la fiche gardée disparaît', async () => {
+    let lectures = 0
+    reseau({
+      fiche: async () => {
+        if (++lectures === 1) return FICHE
+        throw new ErreurApi(404, 'chantier_non_affecte')
+      },
+    })
+    rendreFiche()
+    await screen.findAllByText('Betonagem da laje')
+    fireEvent.click(screen.getByRole('button', { name: 'Atualizar' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Esta obra não lhe está atribuída (ou já não está em curso).')
+    expect(screen.queryByText('Betonagem da laje')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Lista de compras/ })).not.toBeInTheDocument()
+  })
+
+  it('le lendemain, fiche gardée faute de réseau : utile hors ligne, avec ses dates au lieu de « Hoje » et « Amanhã »', async () => {
+    let lectures = 0
+    reseau({
+      fiche: async () => {
+        if (++lectures === 1) return FICHE
+        throw new ErreurReseau()
+      },
+    })
+    rendreFiche()
+    expect(await screen.findByRole('heading', { level: 3, name: 'Hoje' })).toBeInTheDocument()
+
+    vi.setSystemTime(new Date(2026, 11, 19, 7, 30))
+    await act(async () => {
+      window.dispatchEvent(new Event('online'))
+    })
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sem ligação. Verifique a rede e tente de novo.')
+    expect(screen.getAllByRole('heading', { level: 3 }).map(titre => titre.textContent)).toEqual([
+      dateLisible('2026-12-18', 'pt'),
+      dateLisible('2026-12-19', 'pt'),
+      'Materiais a comprar',
+      'Fichas técnicas e modo de utilização',
+    ])
+    expect(screen.getByRole('button', { name: /Lista de compras/ })).toBeEnabled()
+  })
+
+  it('étape sans horaire ni avancement, responsable avec un « $ » : affiché tel quel', async () => {
+    const pintura = { ...ETAPE, id: 'etape-pintura', nom: 'Pintura', heureDebut: null, heureFin: null, responsable: 'Equipa $& Filhos', avancement: 0 }
+    reseau({ fiche: async () => ({ ...FICHE, planning: [{ jour: '2026-12-18', taches: [pintura] }] }) })
+    rendreFiche()
+    expect(await screen.findByText('Responsável: Equipa $& Filhos')).toBeInTheDocument()
+    expect(screen.queryByText(/Avanço/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/08:00/)).not.toBeInTheDocument()
   })
 
   it('session expirée : « Entrar de novo » déconnecte ce téléphone', async () => {
@@ -348,6 +461,7 @@ describe('fiche d’une obra', () => {
     expect(screen.getByText('Du 01/12/2026 au 15/01/2027')).toBeInTheDocument()
     const titres = screen.getAllByRole('heading', { level: 3 }).map(titre => titre.textContent)
     expect(titres).toEqual(['Aujourd’hui', 'Demain', 'Matériaux à acheter', 'Fiches techniques et mode d’emploi'])
+    expect(screen.getAllByText('Avancement : 40 %')).toHaveLength(2)
     expect(within(screen.getByRole('button', { name: /Lista de compras/ })).getByText('PDF · 244 Ko')).toBeInTheDocument()
   })
 })

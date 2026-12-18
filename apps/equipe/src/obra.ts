@@ -5,7 +5,8 @@
 // d'iOS 15.0). Jamais ./api, ./supabase ni ./liens : ils lisent les constantes du build, que les tests n'ont pas.
 //
 // Le jour de référence est celui du serveur (fiche.aujourdhui, calculé dans le fuseau du téléphone) : « Hoje » ne
-// peut donc pas différer du planning qu'il a calculé, même près de minuit.
+// peut donc pas différer du planning qu'il a calculé, même près de minuit. Il ne sert que tant que c'est encore le jour
+// du téléphone (jourDuTelephone) : une fiche gardée d'un autre jour, faute de relecture hors réseau, montre ses dates.
 import { coordonneesValides } from '@/lib/btp/pointage-geo'
 import type { ObraEquipa, TachePlanning } from '@/lib/btp/documents-obra'
 import { dateLisible } from './format'
@@ -29,11 +30,21 @@ export function lendemain(jour: string): string | null {
   return instant.toISOString().slice(0, 10)
 }
 
-/** « Hoje », « Amanhã », sinon la date lisible (« sex., 19/12 ») ; par rapport au jour retenu par le serveur. */
-export function libelleJour(jour: string, aujourdhui: string, langue: Langue): string {
+/**
+ * « Hoje », « Amanhã », sinon la date lisible (« sex., 19/12 ») ; par rapport au jour retenu par le serveur. Sans jour
+ * de référence (null : la fiche n'est plus du jour du téléphone), toujours la date.
+ */
+export function libelleJour(jour: string, aujourdhui: string | null, langue: Langue): string {
+  if (aujourdhui === null) return dateLisible(jour, langue)
   if (jour === aujourdhui) return texte('aujourdhui', langue)
   if (jour === lendemain(aujourdhui)) return texte('demain', langue)
   return dateLisible(jour, langue)
+}
+
+/** Jour « AAAA-MM-JJ » de l'horloge du téléphone, dans son fuseau (celui que l'appli envoie au serveur). */
+export function jourDuTelephone(maintenant: Date = new Date()): string {
+  const deuxChiffres = (n: number) => String(n).padStart(2, '0')
+  return `${maintenant.getFullYear()}-${deuxChiffres(maintenant.getMonth() + 1)}-${deuxChiffres(maintenant.getDate())}`
 }
 
 /** « 19/12/2026 » ; une valeur inattendue est rendue telle quelle. */
@@ -62,6 +73,16 @@ export function periodeObra(obra: Pick<ObraEquipa, 'dateDebut' | 'dateFin'>, lan
 export function horaireEtape(etape: Pick<TachePlanning, 'heureDebut' | 'heureFin'>): string {
   if (etape.heureDebut === null || etape.heureFin === null) return ''
   return `${etape.heureDebut} — ${etape.heureFin}`
+}
+
+/** « Responsável: Carlos » : le nom, texte libre du Gantt, est repris tel quel (aucun motif « $ » interprété). */
+export function responsableEtape(nom: string, langue: Langue): string {
+  return texte('responsable', langue).replace('{nom}', () => nom)
+}
+
+/** Avancement d'une étape (« Avanço: 40% ») ; '' tant qu'elle n'a pas commencé. */
+export function avancementEtape(etape: Pick<TachePlanning, 'avancement'>, langue: Langue): string {
+  return etape.avancement > 0 ? texte('avancement', langue).replace('{n}', String(etape.avancement)) : ''
 }
 
 /** Planning sans étape : le dire sur toute la période que le serveur a regardée. */

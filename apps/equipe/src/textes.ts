@@ -83,7 +83,7 @@ const TEXTES = {
   ongletPointage: { pt: 'Horas', fr: 'Heures' },
   ongletChantiers: { pt: 'Obras', fr: 'Chantiers' },
 
-  // Fiche d'une obra (version 1.1) : {n}, {debut}, {fin} et {nom} sont remplacés par obra.ts et Obra.tsx.
+  // Fiche d'une obra (version 1.1) : {n}, {debut}, {fin} et {nom} sont remplacés par obra.ts.
   retourObras: { pt: '‹ Obras', fr: '‹ Chantiers' },
   ouvrirCarte: { pt: 'Abrir no mapa', fr: 'Ouvrir dans Plans' },
   periode: { pt: 'De {debut} a {fin}', fr: 'Du {debut} au {fin}' },
@@ -94,6 +94,8 @@ const TEXTES = {
   aujourdhui: { pt: 'Hoje', fr: 'Aujourd’hui' },
   demain: { pt: 'Amanhã', fr: 'Demain' },
   responsable: { pt: 'Responsável: {nom}', fr: 'Responsable : {nom}' },
+  // Comme la colonne « Avanço » du Gantt du site.
+  avancement: { pt: 'Avanço: {n}%', fr: 'Avancement : {n} %' },
   titreDocuments: { pt: 'Documentos', fr: 'Documents' },
   aucunDocument: { pt: 'Ainda não há documentos para esta obra.', fr: 'Aucun document pour ce chantier pour l’instant.' },
   ouvertureDocument: { pt: 'A abrir...', fr: 'Ouverture...' },

@@ -11,7 +11,11 @@
 // La carte s'ouvre par un lien target="_blank", jamais par Browser.open : Capacitor confie au système toute
 // navigation hors de l'appli, et iOS ouvre Plans pour une adresse maps.apple.com (la feuille Safari l'afficherait
 // comme une page web).
-import { useCallback, useEffect, useState } from 'react'
+//
+// Un échec se dit là où le salarié regarde : en haut pour la fiche, au-dessus des documents pour un document touché.
+// Un refus qui ne passera pas en relisant (obra plus affectée, compte sans accès) retire la fiche gardée ; une coupure
+// de réseau, une session expirée, un 429 ou un 5xx la gardent, encore utile hors ligne.
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Browser } from '@capacitor/browser'
 import type { ChantierDuTelephone } from '@/lib/btp/pointage-regles'
 import {
@@ -23,9 +27,18 @@ import {
   type LienDocumentObra,
 } from '@/lib/btp/documents-obra'
 import { appelApi, fuseauDuTelephone } from '../api'
-import { echecApi, ErreurApi, type EchecLisible } from '../erreurs'
+import { echecApi, ErreurApi, STATUT_SESSION, type EchecLisible } from '../erreurs'
 import { Marque } from '../Marque'
-import { horaireEtape, libelleJour, lienCarte, periodeObra, planningVide } from '../obra'
+import {
+  avancementEtape,
+  horaireEtape,
+  jourDuTelephone,
+  libelleJour,
+  lienCarte,
+  periodeObra,
+  planningVide,
+  responsableEtape,
+} from '../obra'
 import { texte, type Langue } from '../textes'
 
 interface Props {
@@ -49,15 +62,27 @@ function adresseDuStockage(url: unknown): url is string {
   }
 }
 
+/** Échec affiché : en haut de la fiche, ou au-dessus des documents pour l'ouverture d'un document. */
+type EchecFiche = EchecLisible & { lieu: 'fiche' | 'documents' }
+
+/** Refus qui ne passera pas en relisant (obra plus affectée, compte sans accès…) : ni une session expirée, ni un 429. */
+function refusDefinitif(cause: unknown): boolean {
+  if (!(cause instanceof ErreurApi)) return false
+  return cause.statut >= 400 && cause.statut < 500 && cause.statut !== STATUT_SESSION && cause.statut !== 429
+}
+
 export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
   const [fiche, setFiche] = useState<FicheObraEquipa | null>(null)
   const [chargement, setChargement] = useState(true)
   const [rafraichissement, setRafraichissement] = useState(false)
-  const [echec, setEchec] = useState<EchecLisible | null>(null)
+  const [echec, setEchec] = useState<EchecFiche | null>(null)
   // Document dont l'adresse est demandée ou dont la feuille s'ouvre : un seul à la fois.
   const [ouverture, setOuverture] = useState<string | null>(null)
+  // Faux une fois la fiche quittée (« ‹ Obras ») : une adresse arrivée ensuite n'ouvre rien par-dessus la liste.
+  const montee = useRef(true)
 
-  const charger = useCallback(async () => {
+  // Rend l'échec de la lecture (null si la fiche est à jour) : l'ouverture d'un document peut alors en dire la cause.
+  const charger = useCallback(async (): Promise<EchecLisible | null> => {
     setRafraichissement(true)
     try {
       const recue = await appelApi<FicheObraEquipa>('/api/btp/equipa/obra', {
@@ -66,8 +91,12 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
       })
       setFiche(recue)
       setEchec(null)
+      return null
     } catch (cause) {
-      setEchec(echecApi(cause, 'obra', langue))
+      const lisible = echecApi(cause, 'obra', langue)
+      if (refusDefinitif(cause)) setFiche(null)
+      setEchec({ ...lisible, lieu: 'fiche' })
+      return lisible
     } finally {
       setChargement(false)
       setRafraichissement(false)
@@ -77,6 +106,13 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
   // Ouverte depuis le bas de la liste : la fiche commence en haut.
   useEffect(() => {
     window.scrollTo(0, 0)
+  }, [])
+
+  useEffect(() => {
+    montee.current = true
+    return () => {
+      montee.current = false
+    }
   }, [])
 
   useEffect(() => {
@@ -101,6 +137,8 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
     if (ouverture !== null) return
     setOuverture(choisi.id)
     setEchec(null)
+    // L'échec se dit au-dessus des documents, là où le salarié vient de toucher.
+    const signaler = (lisible: EchecLisible) => setEchec({ ...lisible, lieu: 'documents' })
     try {
       let adresse: string
       try {
@@ -108,22 +146,24 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
           requete: { fuseau: fuseauDuTelephone() },
         })
         if (!adresseDuStockage(lien.url)) {
-          setEchec({ message: texte('documentIllisible', langue), reconnexion: false })
+          signaler({ message: texte('documentIllisible', langue), reconnexion: false })
           return
         }
         adresse = lien.url
       } catch (cause) {
         const lisible = echecApi(cause, 'obra', langue)
-        // Document retiré ou obra plus affectée : la fiche affichée est périmée, on la relit, puis on dit pourquoi.
-        if (cause instanceof ErreurApi && cause.statut === 404) await charger()
-        setEchec(lisible)
+        // Document retiré ou obra plus affectée : la fiche affichée est périmée, on la relit ; si la relecture échoue
+        // (obra plus affectée, réseau…), c'est sa cause qu'on dit.
+        signaler(cause instanceof ErreurApi && cause.statut === 404 ? ((await charger()) ?? lisible) : lisible)
         return
       }
+      // Fiche quittée pendant la demande : rien ne s'ouvre par-dessus la liste des obras.
+      if (!montee.current) return
       try {
         await Browser.open({ url: adresse })
       } catch {
         // Feuille Safari indisponible : le dire, sans rien ouvrir d'autre.
-        setEchec({ message: texte('navigateurIndisponible', langue), reconnexion: false })
+        signaler({ message: texte('navigateurIndisponible', langue), reconnexion: false })
       }
     } finally {
       setOuverture(null)
@@ -134,6 +174,12 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
   const adresse = obra?.adresse ?? chantier.adresse
   const periode = obra === undefined ? null : periodeObra(obra, langue)
   const carte = lienCarte(obra ?? chantier)
+  // « Hoje » et « Amanhã » seulement si la fiche est du jour du téléphone : gardée d'un autre jour (relecture
+  // impossible hors réseau), elle montre ses dates.
+  const reference = fiche !== null && fiche.aujourdhui === jourDuTelephone() ? fiche.aujourdhui : null
+  // L'échec d'un document se dit au-dessus des documents ; sans fiche affichée, en haut avec les autres.
+  const alerteDocuments = echec !== null && echec.lieu === 'documents' && fiche !== null ? echec : null
+  const alerteFiche = alerteDocuments === null ? echec : null
 
   return (
     <main className="ecran">
@@ -145,9 +191,9 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
         <h1>{obra?.titre ?? chantier.titre}</h1>
       </header>
 
-      {echec !== null && (
+      {alerteFiche !== null && (
         <p className="message message-erreur" role="alert">
-          {echec.message}
+          {alerteFiche.message}
         </p>
       )}
 
@@ -175,19 +221,19 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
               <ul className="planning">
                 {fiche.planning.map(jour => (
                   <li key={jour.jour} className="carte planning-jour">
-                    <h3 className="planning-date">{libelleJour(jour.jour, fiche.aujourdhui, langue)}</h3>
+                    <h3 className="planning-date">{libelleJour(jour.jour, reference, langue)}</h3>
                     <ul className="etapes">
                       {jour.taches.map(etape => {
                         const horaire = horaireEtape(etape)
+                        const avance = avancementEtape(etape, langue)
                         return (
                           <li key={etape.id} className="etape">
                             <span className="etape-nom">{etape.nom}</span>
                             {horaire !== '' && <span className="etape-detail">{horaire}</span>}
                             {etape.responsable !== '' && (
-                              <span className="etape-detail">
-                                {texte('responsable', langue).replace('{nom}', etape.responsable)}
-                              </span>
+                              <span className="etape-detail">{responsableEtape(etape.responsable, langue)}</span>
                             )}
+                            {avance !== '' && <span className="etape-detail">{avance}</span>}
                           </li>
                         )
                       })}
@@ -200,6 +246,11 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
 
           <section className="bloc">
             <h2 className="bloc-titre">{texte('titreDocuments', langue)}</h2>
+            {alerteDocuments !== null && (
+              <p className="message message-erreur" role="alert">
+                {alerteDocuments.message}
+              </p>
+            )}
             {fiche.documents.length === 0 ? (
               <p className="message message-info">{texte('aucunDocument', langue)}</p>
             ) : (
