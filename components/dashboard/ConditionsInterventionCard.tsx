@@ -219,7 +219,7 @@ export default function ConditionsInterventionCard({ isV5, ficheId, conditionsDe
   return (
     <div className={isV5 ? 'v5-card' : 'v22-card'}>
       <div className={isV5 ? '' : 'v22-card-head'}>
-        <div className={isV5 ? 'v5-st' : 'v22-card-title'}>{isPt ? '🕑 Visita e início da obra' : '🕑 Visite et démarrage des travaux'}</div>
+        <div className={isV5 ? 'v5-st' : 'v22-card-title'}><span className="emoji-retro emoji-titre">🕑</span> {isPt ? 'Visita e início da obra' : 'Visite et démarrage des travaux'}</div>
       </div>
       <div className={isV5 ? '' : 'v22-card-body'}>
         <p className="set-toggle-desc" style={{ marginBottom: 12 }}>

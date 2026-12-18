@@ -294,4 +294,23 @@ describe('traces du design Rétro, reprises par le nouveau design seulement', ()
     expect(listes.length).toBeGreaterThan(700)
     expect(listes.filter((liste, i) => listes.indexOf(liste) !== i)).toEqual([])
   })
+
+  it("étiquettes jaunes des titres de carte et logo d'un seul tenant (18/12/2026)", () => {
+    const toutes = regles(feuille)
+    const corps = (selecteur: string) => toutes.filter(r => r.selecteurs.includes(selecteur)).map(r => r.corps).join('\n')
+    // Logo : « FIX » (balise b) reste dans la police du logo. Sans cela, la police du texte, posée en !important sur
+    // tout élément du nouveau design, le remplaçait et le navigateur le penchait lui-même.
+    expect(corps('.dn-app .dn-logo b')).toContain('font-family: var(--dn-display) !important')
+    // Étiquette : jaune, en capitales, collée au coin de la carte, et seulement sous la racine du nouveau design.
+    const etiquette = toutes.find(r => r.selecteurs.includes('#artisan-dashboard-v5.dn-app .dvbtp-root .dv-section > .dv-section-t:first-child') && r.corps.includes('background'))
+    expect(etiquette?.corps).toContain('background: var(--dn-yellow) !important')
+    expect(etiquette?.corps).toContain('text-transform: uppercase !important')
+    expect(etiquette?.corps).toContain('border-radius: var(--dn-r) 0 12px 0')
+    expect(etiquette?.selecteurs.every(s => s.startsWith('#artisan-dashboard-v5.dn-app '))).toBe(true)
+    // Carte de module (22 px) : l'étiquette annule le rembourrage ; une carte à rembourrage écrit en ligne n'en a pas.
+    expect(etiquette?.selecteurs.every(s => !s.includes(':where(') || s.includes(':not([style*="padding"])'))).toBe(true)
+    // Mon profil : la carte perd le rembourrage de 22 px des cartes du nouveau design, son en-tête s'efface.
+    expect(corps('.v5-app.dn-app .set-layout .v5-card')).toContain('padding: 0')
+    expect(corps('.v5-app.dn-app .set-layout .v5-card > div:first-child')).toContain('padding: 0')
+  })
 })

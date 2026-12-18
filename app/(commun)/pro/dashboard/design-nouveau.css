@@ -138,7 +138,10 @@
 .dn-app .dn-logo, .dn-app .dn-logo-mini { font-family: var(--dn-display) !important; font-style: italic; font-weight: 900; line-height: 1; color: #fff; white-space: nowrap; }
 .dn-app .dn-logo { font-size: 35px; letter-spacing: -.005em; }
 .dn-app .dn-logo-mini { display: none; font-size: 27px; }
-.dn-app .dn-logo b, .dn-app .dn-logo-mini b { font-weight: inherit; color: var(--dn-yellow); }
+/* « FIX » (balise b) reste dans la police du logo : la règle commune « .v5-app.dn-app * » (police du texte, !important)
+   l'emportait sur l'héritage, d'où un « FIX » en Plus Jakarta Sans penchée par le navigateur à côté du « VIT » en
+   Archivo (« le logo est tordu », 18/12/2026). */
+.dn-app .dn-logo b, .dn-app .dn-logo-mini b { font-family: var(--dn-display) !important; font-weight: inherit; color: var(--dn-yellow); }
 .dn-app .dn-nav { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 16px 18px; scrollbar-width: thin; scrollbar-color: #2D2D2B transparent; }
 .dn-app .dn-nav::-webkit-scrollbar { width: 8px; }
 .dn-app .dn-nav::-webkit-scrollbar-thumb { background: #2D2D2B; border-radius: 8px; border: 2px solid var(--dn-side); }
@@ -481,10 +484,12 @@
 .v5-app.dn-app .v5-mod-row:hover { box-shadow: 0 1px 2px rgba(13, 13, 13, .03), 0 10px 30px -22px rgba(13, 13, 13, .25); }
 .v5-app.dn-app .v5-parr-code { background: #FFFDF3; border: 1.5px dashed #DDB52C; border-radius: 16px; }
 
-/* Réglages (Mon profil) : cartes sans bandeau gris */
-.v5-app.dn-app .set-layout .v5-card { border: 0; border-radius: var(--dn-r); box-shadow: 0 1px 2px rgba(13, 13, 13, .03); }
-.v5-app.dn-app .set-layout .v5-card > div:first-child { background: var(--dn-card); padding: 18px 22px 12px; border-bottom: 1px solid var(--dn-line-2); }
-.v5-app.dn-app .set-layout .v5-card > div:first-child .v5-st { font-size: 15px; letter-spacing: -.005em; text-transform: none; color: var(--dn-ink); }
+/* Réglages (Mon profil) : cartes sans bandeau gris. Le titre est une étiquette jaune collée au coin (18/12/2026, voir
+   « Étiquettes jaunes des cartes ») : la carte n'a pas de rembourrage propre (le 0 du Rétro perdait contre les 22 px
+   des cartes du nouveau design), l'en-tête s'efface, les corps gardent 18 px 22 px. */
+.v5-app.dn-app .set-layout .v5-card { padding: 0; border: 0; border-radius: var(--dn-r); box-shadow: 0 1px 2px rgba(13, 13, 13, .03); }
+.v5-app.dn-app .set-layout .v5-card > div:first-child { background: none; padding: 0; border-bottom: 0; }
+.v5-app.dn-app .set-layout .v5-card > div:first-child .v5-st { margin: 0; }
 .v5-app.dn-app .set-layout .v5-card > div:not(:first-child) { padding: 18px 22px; }
 .v5-app.dn-app .set-layout .v5-fi { min-height: 44px; padding: 10px 14px; border-radius: 12px; font-size: 14px; }
 .v5-app.dn-app .set-layout .v5-fi:focus, .v5-app.dn-app .set-pw-fi:focus { border-color: var(--dn-ink); box-shadow: 0 0 0 3px var(--dn-yellow-soft); }
@@ -875,9 +880,9 @@
 #artisan-dashboard-v5.dn-app .devis-create .devis-cta-btn.green { background: var(--dn-green); }
 #artisan-dashboard-v5.dn-app .devis-create .devis-cta-btn.green:hover { background: #146331; }
 #artisan-dashboard-v5.dn-app .devis-create .v22-card { margin-bottom: 16px; }
-#artisan-dashboard-v5.dn-app .devis-create .v22-card-head { padding: 18px 20px 0 !important; border-bottom: 0 !important; background: none; }
+#artisan-dashboard-v5.dn-app .devis-create .v22-card-head { padding: 0 !important; border-bottom: 0 !important; background: none; align-items: flex-start !important; }
 #artisan-dashboard-v5.dn-app .devis-create .v22-card-title { font-size: 12px !important; font-weight: 800 !important; letter-spacing: .06em; text-transform: uppercase; color: var(--dn-ink-2) !important; }
-#artisan-dashboard-v5.dn-app .devis-create .v22-card-body { padding: 12px 20px 18px; }
+#artisan-dashboard-v5.dn-app .devis-create .v22-card-body { padding: 16px 20px 18px; }
 #artisan-dashboard-v5.dn-app .devis-create .v22-form-label { font-size: 12.5px !important; font-weight: 700 !important; color: var(--dn-ink) !important; }
 #artisan-dashboard-v5.dn-app .devis-create :is(.v22-form-input, .v22-form-select, .v22-form-textarea) { min-height: 46px; padding: 0 14px !important; border-color: #E4E4DF !important; border-radius: 12px !important; font-size: 14px !important; color: var(--dn-ink) !important; }
 #artisan-dashboard-v5.dn-app .devis-create textarea:is(.v22-form-input, .v22-form-textarea) { padding: 11px 14px !important; }
@@ -2296,6 +2301,53 @@ body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast]
    haut par celle du tableau, chiffres alignés) : cellules .num de la maquette, à la taille du tableau (13,5 px, comme
    table.v5-dt). !important : taille écrite en ligne. */
 #artisan-dashboard-v5.dn-app .v5-dt td[style*="monospace"][style*="font-size: 11px"] { font-size: 13.5px !important; }
+
+/* ─── Étiquettes jaunes des cartes (18/12/2026) : demande de Frédéric (« les étiquettes jaunes à appliquer aux autres
+   modules quand c'est cohérent »), d'après sa maquette retouchée de « Mon profil ». Le titre en tête d'une carte devient
+   une étiquette jaune en capitales, collée au coin supérieur gauche de la carte (rayon de la carte en haut à gauche,
+   12 px en bas à droite). Cohérent = titre en tête d'une carte de module, de réglages ou de formulaire de devis. Pas les
+   tuiles de chiffres de l'accueil ni une carte à rembourrage écrit en ligne (tuiles, résumés), où l'étiquette ne
+   tomberait pas dans le coin. Mon profil (.set-layout) et l'en-tête des cartes du devis artisan sont réglés plus haut,
+   à leurs propres règles. Le Rétro n'a rien de tout cela (règles sous .dn-app). ─── */
+#artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.accueil-synthese > *)) > :is(.v5-st, .petit-titre):first-child,
+#artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.accueil-synthese > *)) > div:first-child:not([style]):not([class*="v5-"]) > .v5-st:first-child,
+#artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.accueil-synthese > *)) > div:first-child[style*="display: flex"]:not([style*="padding"]):not([class*="v5-"]) > .v5-st:first-child,
+#artisan-dashboard-v5.dn-app .devis-create .v22-card-head > .v22-card-title:first-child,
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-section > .dv-section-t:first-child,
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-section > .dv-section-head:first-child > .dv-section-t:first-child,
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-sidebar-card > .dv-sidebar-t:first-child {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  padding: 7px 14px !important;
+  border-radius: var(--dn-r) 0 12px 0;
+  background: var(--dn-yellow) !important;
+  color: var(--dn-ink) !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  line-height: 1.25 !important;
+  letter-spacing: .07em !important;
+  text-transform: uppercase !important;
+}
+/* Titre écrit en flex dans le code (icône et texte) : il le reste, à la largeur de son contenu. */
+#artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.accueil-synthese > *)) > .v5-st:first-child[style*="flex"] { display: flex; }
+/* Carte de module, rembourrage de 22 px : l'étiquette rejoint le coin en annulant ce rembourrage. */
+#artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.accueil-synthese > *):not(.set-layout .v5-card)) > :is(.v5-st, .petit-titre):first-child,
+#artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.accueil-synthese > *):not(.set-layout .v5-card)) > div:first-child:not([style]):not([class*="v5-"]) > .v5-st:first-child { margin: -22px 0 16px -22px !important; }
+/* Rangée titre et actions écrite en flex dans le code : la rangée monte au coin, le titre y devient l'étiquette, les
+   actions restent à droite, un peu plus bas. */
+#artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.accueil-synthese > *):not(.set-layout .v5-card)) > div:first-child[style*="display: flex"]:not([style*="padding"]):not([class*="v5-"]):has(> .v5-st:first-child) { margin: -22px 0 14px -22px !important; align-items: flex-start !important; }
+#artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.accueil-synthese > *):not(.set-layout .v5-card)) > div:first-child[style*="display: flex"]:not([style*="padding"]):not([class*="v5-"]) > .v5-st:first-child { margin: 0 !important; }
+#artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.accueil-synthese > *):not(.set-layout .v5-card)) > div:first-child[style*="display: flex"]:not([style*="padding"]):not([class*="v5-"]):has(> .v5-st:first-child) > :not(:first-child) { margin-top: 10px; }
+/* Devis artisan : un bouton logé dans l'en-tête d'une carte (Client, Matériaux) reste à droite, un peu plus bas. */
+#artisan-dashboard-v5.dn-app .devis-create .v22-card-head > .v22-card-title:first-child { margin: 0 !important; }
+#artisan-dashboard-v5.dn-app .devis-create .v22-card-head > :not(:first-child) { margin: 10px 14px 0 auto; }
+/* Devis BTP : sections et cartes latérales (rembourrage de 18 px 20 px) ; une rangée titre et actions monte avec lui. */
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-section > .dv-section-t:first-child,
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-sidebar-card > .dv-sidebar-t:first-child { margin: -18px 0 14px -20px !important; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-section > .dv-section-head:first-child { margin: -18px 0 14px -20px !important; align-items: flex-start !important; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-section > .dv-section-head:first-child > .dv-section-t:first-child { margin: 0 !important; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-section > .dv-section-head:first-child > :not(:first-child) { margin-top: 10px; }
 
 /* Bulle de Fixy : fond blanc, ombre portée, sans anneau jaune (comme l'assistant de la maquette). */
 .v5-app.dn-app [data-fixy-bulle] { border-color: transparent; box-shadow: 0 14px 32px -10px rgba(0, 0, 0, .45); }
