@@ -31,6 +31,7 @@ import { titleCaseAddress, stableDocId, isStableDocId } from '@/lib/devis-utils'
 import { ID_TABLE_ACOMPTES_DEDUITS } from '@/lib/facture-depuis-devis'
 import { codeStatutJuridiqueBtp, couvertureAssuranceBtp, mentionIdentificationBtp, statutAvecCapitalSocial, statutJuridiqueInitialBtp, statutPortugais } from '@/lib/statut-juridique-btp'
 import { estClientProfessionnel, formaterImmatriculationRcs, ligneTvaHorsClassique } from '@/lib/devis-btp-affichage'
+import { decouperAdresse } from '@/lib/devis-prerempli'
 import { fmtQty, fmtN, fmtN4 } from '@/lib/devis-format'
 import { svgToImageDataUrl } from '@/lib/signature-canvas'
 import {
@@ -471,14 +472,27 @@ export default function DevisFactureFormBTP({
   const [clientSiret, setClientSiret] = useState(initialData?.clientSiret || '')
   const [clientAddress, setClientAddress] = useState(initialData?.clientAddress || '')
   // BTP — identité et adresse client détaillées (pré-remplies depuis la base clients)
+  // Document neuf prérempli d'une adresse sur une seule ligne (agenda, Fixy, ancienne fiche client), sans les champs
+  // détaillés : elle y est découpée (rue, code postal, ville, pays ; lib/devis-prerempli.ts). Ces champs, obligatoires,
+  // restaient vides (09/12/2026). Un document numéroté garde ce qu'il porte ; un brouillon enregistré à l'adresse
+  // « Portugal » (le pays seul y était recopié) s'ouvre sans rue. Le pays de cette adresse passe devant celui reçu avec
+  // elle (bouton « Devis » d'une fiche client), que la base clients met à « France » par défaut : il en retirait
+  // « Portugal ».
+  const [adresseDecoupee] = useState(() => {
+    const init = initialData as Record<string, unknown> | undefined
+    const detaillee = ['clientStreet', 'clientFloor', 'clientApartmentNumber', 'clientPostalCode', 'clientCity']
+      .some((cle) => typeof init?.[cle] === 'string' && (init[cle] as string).trim() !== '')
+    const uneLigne = typeof initialData?.clientAddress === 'string' ? initialData.clientAddress.trim() : ''
+    return !detaillee && !initialData?.docNumber && uneLigne ? decouperAdresse(uneLigne) : null
+  })
   const [clientFirstName, setClientFirstName] = useState((initialData as Record<string, unknown>)?.clientFirstName as string || '')
   const [clientLastName, setClientLastName] = useState((initialData as Record<string, unknown>)?.clientLastName as string || '')
-  const [clientStreet, setClientStreet] = useState((initialData as Record<string, unknown>)?.clientStreet as string || '')
+  const [clientStreet, setClientStreet] = useState((initialData as Record<string, unknown>)?.clientStreet as string || adresseDecoupee?.rue || '')
   const [clientFloor, setClientFloor] = useState((initialData as Record<string, unknown>)?.clientFloor as string || '')
   const [clientApartmentNumber, setClientApartmentNumber] = useState((initialData as Record<string, unknown>)?.clientApartmentNumber as string || '')
-  const [clientPostalCode, setClientPostalCode] = useState((initialData as Record<string, unknown>)?.clientPostalCode as string || '')
-  const [clientCity, setClientCity] = useState((initialData as Record<string, unknown>)?.clientCity as string || '')
-  const [clientCountry, setClientCountry] = useState((initialData as Record<string, unknown>)?.clientCountry as string || (langueDoc === 'pt' ? 'Portugal' : 'France'))
+  const [clientPostalCode, setClientPostalCode] = useState((initialData as Record<string, unknown>)?.clientPostalCode as string || adresseDecoupee?.codePostal || '')
+  const [clientCity, setClientCity] = useState((initialData as Record<string, unknown>)?.clientCity as string || adresseDecoupee?.ville || '')
+  const [clientCountry, setClientCountry] = useState(adresseDecoupee?.pays || ((initialData as Record<string, unknown>)?.clientCountry as string) || (langueDoc === 'pt' ? 'Portugal' : 'France'))
 
   // BTP — composer clientName à partir de prénom+nom (B2C uniquement)
   // Le PDF V3 utilise clientName ; les champs détaillés sont aussi persistés à part pour la base clients
@@ -489,6 +503,10 @@ export default function DevisFactureFormBTP({
   }, [clientFirstName, clientLastName, clientType])
 
   // BTP — composer clientAddress à partir des champs adresse détaillés (rue, étage, app, CP, ville, pays)
+  // Champs détaillés vidés : l'adresse que cet effet avait composée est vidée aussi (elle restait sur le PDF,
+  // 09/12/2026). Une adresse venue d'ailleurs reste telle quelle : reçue sans champ détaillé (le pays seul), ou apportée
+  // par le client importé de la base (selectClient).
+  const adresseComposee = React.useRef<string | null>(null)
   useEffect(() => {
     const parts: string[] = []
     if (clientStreet.trim()) parts.push(clientStreet.trim())
@@ -502,8 +520,18 @@ export default function DevisFactureFormBTP({
     // Règle d'origine, indépendante de la langue : l'adresse d'un document déjà enregistré se recompose à l'identique
     // à l'ouverture (sauvegarde automatique), sur /fr comme sur /pt. Seule la France est omise.
     if (clientCountry.trim() && clientCountry.trim() !== 'France') parts.push(clientCountry.trim())
-    const composed = parts.join(', ')
-    if (composed) setClientAddress(composed)
+    // Le pays seul n'est pas une adresse : sans rue, étage, appartement, code postal ni ville, l'adresse reçue reste
+    // telle quelle (elle devenait « Portugal » pour une société portugaise, 09/12/2026).
+    const adresseDetaillee = Boolean(clientStreet.trim() || fa || cityLine)
+    if (adresseDetaillee) {
+      const composee = parts.join(', ')
+      adresseComposee.current = composee
+      setClientAddress(composee)
+    } else if (adresseComposee.current !== null) {
+      const derniere = adresseComposee.current
+      adresseComposee.current = null
+      setClientAddress((actuelle) => (actuelle === derniere ? '' : actuelle))
+    }
   }, [clientStreet, clientFloor, clientApartmentNumber, clientPostalCode, clientCity, clientCountry])
 
   const [interventionAddress, setInterventionAddress] = useState(initialData?.interventionAddress || '')
@@ -1349,17 +1377,26 @@ export default function DevisFactureFormBTP({
     setClientAddress(c.mainAddress || c.address || '')
     // BTP — pré-remplir les champs détaillés s'ils existent (clients créés avec le nouveau format)
     const cAny = c as Record<string, unknown>
+    // Fiche sans champs détaillés (client d'un rendez-vous, ancienne fiche) : son adresse sur une ligne y est découpée,
+    // comme celle d'un document prérempli (adresseDecoupee). Ces champs, obligatoires, restaient vides à l'import, et
+    // l'effet de composition vidait l'adresse du document s'ils avaient été remplis avant (09/12/2026).
+    const ficheDetaillee = ['street', 'floor', 'apartmentNumber', 'postalCode', 'city']
+      .some((cle) => typeof cAny[cle] === 'string' && (cAny[cle] as string).trim() !== '')
+    const adresseFiche = (c.mainAddress || c.address || '').trim()
+    const decoupee = !ficheDetaillee && adresseFiche ? decouperAdresse(adresseFiche) : null
     // Même règle que la base clients (type B2B ou SIRET) : un client pro passe en « Professionnel »,
     // avec raison sociale et SIRET ; le type restait sur « Particulier » à l'import.
     setClientType(estClientProfessionnel(cAny) ? 'professionnel' : 'particulier')
     setClientFirstName((cAny.firstName as string) || '')
     setClientLastName((cAny.lastName as string) || '')
-    setClientStreet((cAny.street as string) || '')
+    setClientStreet((cAny.street as string) || decoupee?.rue || '')
     setClientFloor((cAny.floor as string) || '')
     setClientApartmentNumber((cAny.apartmentNumber as string) || '')
-    setClientPostalCode((cAny.postalCode as string) || '')
-    setClientCity((cAny.city as string) || '')
-    setClientCountry((cAny.country as string) || (langueDoc === 'pt' ? 'Portugal' : 'France'))
+    setClientPostalCode((cAny.postalCode as string) || decoupee?.codePostal || '')
+    setClientCity((cAny.city as string) || decoupee?.ville || '')
+    // Fiche sans champs détaillés : le pays de son adresse passe devant le sien, que la base clients met à « France »
+    // par défaut (components/dashboard/ClientsSection.tsx) ; il retirait « Portugal » de l'adresse (09/12/2026).
+    setClientCountry(decoupee?.pays || (cAny.country as string) || (langueDoc === 'pt' ? 'Portugal' : 'France'))
     // Charger la liste des lieux d'intervention enregistrés pour ce client
     setSelectedClientInterventionAddresses(c.interventionAddresses || [])
     // Réinitialiser les champs lieu d'intervention (l'artisan choisira dans le dropdown)

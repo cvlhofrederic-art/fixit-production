@@ -10,6 +10,8 @@ import { SITE_URL } from '@/lib/constants'
 import type { Artisan } from '@/lib/types'
 import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
 import { messageRefusDocuments } from '@/lib/documents/messages-refus'
+import { fichePortugaise } from '@/lib/numerotation-prefixes'
+import { getProfilePath } from '@/lib/utils'
 import { useThemeVars } from './useThemeVars'
 import ConditionsInterventionCard from './ConditionsInterventionCard'
 import CarteDesign from './CarteDesign'
@@ -195,6 +197,20 @@ function PaymentInfoCard({ artisanId, isV5, lectureSeule = false }: { artisanId:
 
   if (loading) return <div className={isV5 ? 'v5-card' : 'v22-card'}><div className={isV5 ? '' : 'v22-card-body'} style={{ textAlign: 'center', padding: 20, color: tv.textMuted }}>{isPt ? 'A carregar...' : 'Chargement...'}</div></div>
   if (lectureSeule && illisible) return null
+  // Rien n'a été lu (refus, panne, pas de session) : les modes par défaut ne sont pas les siens, et « Enregistrer » les
+  // écrivait à la place des siens, IBAN compris. La carte le dit, sans formulaire.
+  if (illisible) return (
+    <div className={isV5 ? 'v5-card' : 'v22-card'}>
+      <div className={isV5 ? '' : 'v22-card-head'}>
+        <div className={isV5 ? 'v5-st' : 'v22-card-title'}>{isPt ? 'Informações de pagamento' : 'Informations de paiement'}</div>
+      </div>
+      <div className={isV5 ? '' : 'v22-card-body'} style={{ fontSize: 12, color: tv.textMuted }}>
+        {isPt
+          ? 'Não foi possível ler as suas informações de pagamento. Recarregue a página para as ver e alterar.'
+          : 'Vos informations de paiement n’ont pas pu être lues. Rechargez la page pour les afficher et les modifier.'}
+      </div>
+    </div>
+  )
 
   return (
     <div className={isV5 ? 'v5-card' : 'v22-card'}>
@@ -1081,7 +1097,14 @@ export default function SettingsSection({
   const masquerNonTransmis = ficheEnTeteSeulement
   const lectureSeule = !ficheModifiable || masquerNonTransmis
   // Fiche publique de la société pour un compte invité (son propre compte n'a pas de fiche), la sienne pour les autres.
-  const lienReservation = `${process.env.NEXT_PUBLIC_APP_URL || 'https://vitfix.io'}/artisan/${artisan?.slug || idFicheDocuments(artisan) || ''}`
+  // Fiche en portugais : sa page portugaise (/pt/empresa/ pour une société, /pt/profissional/ sinon), car /artisan/<…>
+  // renvoie toujours vers la fiche française (next.config). Sans adresse publique (le salarié de terrain ne la reçoit
+  // pas), l'identifiant de la fiche : la page le lit, et redirige vers l'adresse quand la fiche en a une.
+  const idFiche = idFicheDocuments(artisan)
+  const cheminReservation = fichePortugaise(artisan)
+    ? getProfilePath({ slug: artisan?.slug, id: idFiche ?? '', legal_form: artisan?.legal_form }, 'pt')
+    : `/artisan/${artisan?.slug || idFiche || ''}`
+  const lienReservation = `${process.env.NEXT_PUBLIC_APP_URL || 'https://vitfix.io'}${cheminReservation}`
   // « Lien copié » seulement si le presse-papiers a pris le lien : un refus (page sans focus, permission refusée) est
   // dit, plutôt qu'une copie annoncée qui n'a pas eu lieu.
   const copierLien = (url: string) => {
