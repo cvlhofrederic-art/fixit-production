@@ -278,7 +278,16 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
     const cityLine = [form.postalCode?.trim(), form.city?.trim()].filter(Boolean).join(' ')
     if (cityLine) addrParts.push(cityLine)
     if (form.country?.trim() && form.country.trim() !== 'France') addrParts.push(form.country.trim())
-    const composedAddr = addrParts.join(', ') || form.mainAddress
+    // Le pays seul n'est pas une adresse : sans rue, étage, appartement, code postal ni ville, l'adresse sur une ligne
+    // de la fiche reste telle quelle (elle devenait « Portugal » à l'enregistrement, constaté le 09/12/2026). Seule
+    // exception : une fiche enregistrée avec des champs détaillés, tous vidés ici, perd l'adresse qui en avait été
+    // composée (elle restait, invisible dans cette fenêtre).
+    const adresseDetaillee = Boolean(form.street?.trim() || floorApp || cityLine)
+    const fiche = manualClients.find(c => c.id === editingId)
+    const ficheDetaillee = [fiche?.street, fiche?.floor, fiche?.apartmentNumber, fiche?.postalCode, fiche?.city].some(v => v?.trim())
+    let composedAddr = form.mainAddress
+    if (adresseDetaillee) composedAddr = addrParts.join(', ')
+    else if (ficheDetaillee) composedAddr = ''
     return { ...form, name: composedName, mainAddress: composedAddr }
   }
 
