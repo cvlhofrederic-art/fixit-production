@@ -81,7 +81,7 @@ describe('Marketplace BTP — mes annonces', () => {
     langue.ecran = ecran
     statutMesAnnonces = 500
     await act(async () => { render(<MarketplaceProBTPSection artisan={SOCIETE as never} orgRole="pro_societe" />) })
-    expect(await screen.findByRole('status')).toHaveTextContent(message)
+    await vi.waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(message))
   })
 
   it('artisan : comportement inchangé, un refus du serveur ne déclenche aucun message', async () => {
@@ -91,5 +91,7 @@ describe('Marketplace BTP — mes annonces', () => {
     // Laisse la réponse être lue avant de vérifier l'absence de message.
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
     expect(screen.queryByText('Impossible de charger vos annonces')).not.toBeInTheDocument()
+    // Zone d'annonce présente même sans message : un message qui y apparaît est lu par les lecteurs d'écran (18/12/2026).
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
   })
 })

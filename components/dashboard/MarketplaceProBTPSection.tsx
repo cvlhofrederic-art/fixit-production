@@ -604,12 +604,12 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
 
   return (
     <div className={isV5 ? 'v5-fade' : 'animate-fadeIn'}>
-      {/* Toast */}
-      {toast && (
-        <div style={{ position: 'fixed', top: 80, right: 24, zIndex: 9999, background: isV5 ? '#fff' : tv.surface, border: `1px solid ${isV5 ? '#E8E8E8' : tv.border}`, borderRadius: isV5 ? 6 : 8, padding: '10px 16px', fontSize: 13, fontWeight: 600, boxShadow: '0 4px 20px rgba(0,0,0,0.15)' }} role="status">
+      {/* Toast, dans une zone d'annonce toujours présente : les lecteurs d'écran lisent le message qui y apparaît */}
+      <div role="status">{toast && (
+        <div style={{ position: 'fixed', top: 80, right: 24, zIndex: 9999, background: isV5 ? '#fff' : tv.surface, border: `1px solid ${isV5 ? '#E8E8E8' : tv.border}`, borderRadius: isV5 ? 6 : 8, padding: '10px 16px', fontSize: 13, fontWeight: 600, boxShadow: '0 4px 20px rgba(0,0,0,0.15)' }}>
           {toast}
         </div>
-      )}
+      )}</div>
 
       {/* Header */}
       {isV5 ? (

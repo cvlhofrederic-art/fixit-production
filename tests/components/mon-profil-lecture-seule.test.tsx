@@ -451,8 +451,10 @@ describe('Mon profil : photo et logo au clavier, identité visuelle, partage du 
     }
   })
 
-  it('le contour du focus clavier passe du champ masqué à son étiquette-bouton', () => {
+  it('l’étiquette-bouton contient son champ masqué (le focus y amène la page) et en prend le contour du focus clavier', () => {
     const feuille = fs.readFileSync(path.resolve(__dirname, '../../app/globals.css'), 'utf8')
+    // Sans ancêtre positionné, le champ (position absolue) se place hors du conteneur qui défile : relecture du 18/12/2026.
+    expect(feuille).toMatch(/label:has\(> input\[type="file"\]\.sr-only\)\s*\{[^}]*position\s*:\s*relative/)
     expect(feuille).toMatch(/label:has\(> input\[type="file"\]\.sr-only:focus-visible\)\s*\{[^}]*outline\s*:\s*2px solid/)
   })
 

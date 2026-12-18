@@ -1587,8 +1587,12 @@ textarea:focus-visible {
   outline-offset: 2px;
   border-radius: 4px;
 }
-/* Champ fichier masqué (.sr-only) dans son étiquette-bouton (Mon profil : photo, logo) : le contour va à l'étiquette,
-   à la couleur du nouveau design s'il est actif (--dn-ink). */
+/* Champ fichier masqué (.sr-only) dans son étiquette-bouton (Mon profil : photo, logo) : l'étiquette, positionnée,
+   le contient (sinon le champ, en position absolue, se place hors du conteneur qui défile, et le focus n'y amène pas
+   la page) et prend son contour, à la couleur du nouveau design s'il est actif (--dn-ink). */
+label:has(> input[type="file"].sr-only) {
+  position: relative;
+}
 label:has(> input[type="file"].sr-only:focus-visible) {
   outline: 2px solid var(--dn-ink, #FFC107);
   outline-offset: 2px;
