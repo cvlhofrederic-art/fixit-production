@@ -233,9 +233,18 @@ describe('fenêtre d\'annulation : l\'identifiant du document part avec son num�
     expect(await corpsDeLAnnulation()).toMatchObject({ docType: 'devis', numero: 'DEV-2026-007', id: DEV_B.id })
   })
 
-  it('identifiant historique (horodaté) : pas d\'identifiant envoyé, le serveur garde le numéro seul', async () => {
+  // Facture tirée d'un devis (conversion de l'artisan), duplicata, document d'avant les UUID : identifiant horodaté.
+  // Jusqu'au 18/12/2026, il n'était pas envoyé : le serveur annulait la ligne de ce numéro, quel que soit le document.
+  it('identifiant historique (horodaté) : envoyé avec le numéro, le serveur le compare à la copie enregistrée', async () => {
     role.valeur = 'artisan'
     listeFactures([{ ...FACT_B, id: '1779539827817' }], vi.fn())
+    fireEvent.click(within(ligneDe('Client B')).getByText('Annuler'))
+    expect(await corpsDeLAnnulation()).toMatchObject({ docType: 'facture', numero: 'FACT-2026-012', id: '1779539827817' })
+  })
+
+  it('identifiant d’un autre format : pas envoyé, le serveur garde le numéro seul', async () => {
+    role.valeur = 'artisan'
+    listeFactures([{ ...FACT_B, id: 'facture-42' }], vi.fn())
     fireEvent.click(within(ligneDe('Client B')).getByText('Annuler'))
     const corps = await corpsDeLAnnulation()
     expect(corps).toMatchObject({ docType: 'facture', numero: 'FACT-2026-012' })

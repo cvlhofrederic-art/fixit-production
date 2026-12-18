@@ -165,9 +165,14 @@ describe('FacturesSection V5 — facture émise au statut local « envoye » (BT
   // artisan : par le formulaire, ou en acompte depuis la liste des devis). Elle porte un numéro définitif : elle
   // s'annule, elle ne se supprime pas. Côté artisan, la règle n° 1 y avait laissé la corbeille le 05/10/2026
   // (« comportement historique ») : la suppression posait deleted_at sur une facture numérotée.
-  it.each(['pro_societe', 'artisan'] as const)('%s : facture émise → « Annuler », fenêtre d\'annulation avec son identifiant, aucune suppression', async (r) => {
+  // Identifiant horodaté : facture de l'artisan tirée d'un devis (conversion, app/(commun)/pro/dashboard/page.tsx).
+  it.each([
+    ['pro_societe', 'UUID', FACT_EMISE.id],
+    ['artisan', 'UUID', FACT_EMISE.id],
+    ['artisan', 'horodaté', '1779539827817'],
+  ] as const)('%s : facture émise (identifiant %s) → « Annuler », fenêtre d\'annulation avec son identifiant, aucune suppression', async (r, _forme, id) => {
     role.valeur = r
-    const emise = { ...FACT_EMISE, docNumber: 'FACT-2026-043', status: 'envoye' }
+    const emise = { ...FACT_EMISE, id, docNumber: 'FACT-2026-043', status: 'envoye' }
     const setSavedDocuments = vi.fn()
     render(<FacturesSection {...props(setSavedDocuments, [emise])} />)
     await waitFor(() => expect(screen.getByText('FACT-2026-043')).toBeInTheDocument())
@@ -176,7 +181,7 @@ describe('FacturesSection V5 — facture émise au statut local « envoye » (BT
 
     expect(screen.getByTestId('annulation')).toHaveTextContent('FACT-2026-043')
     // Le serveur vérifie que la ligne trouvée par ce numéro est bien ce document (app/api/document-cancel).
-    expect(screen.getByTestId('annulation')).toHaveAttribute('data-doc-id', FACT_EMISE.id)
+    expect(screen.getByTestId('annulation')).toHaveAttribute('data-doc-id', id)
     expect(screen.queryByTestId('suppression-brouillon')).not.toBeInTheDocument()
     expect(setSavedDocuments).not.toHaveBeenCalled()
     expect(update).not.toHaveBeenCalled()

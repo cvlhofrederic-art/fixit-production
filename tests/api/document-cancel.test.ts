@@ -6,15 +6,19 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const mockUpdate = vi.fn()
 const mockSelectByNumero = vi.fn()
+const mockColonnes = vi.fn()
 const mockFrom = vi.fn().mockImplementation(() => ({
-  // SELECT chain : .select(...).eq('numero', X).eq('artisan_user_id', Y).maybeSingle()
-  select: () => ({
-    eq: () => ({
+  // SELECT chain : .select(...).eq('numero', X).eq('artisan_user_id', Y).maybeSingle() ; les colonnes lues sont notées.
+  select: (colonnes: string) => {
+    mockColonnes(colonnes)
+    return {
       eq: () => ({
-        maybeSingle: () => mockSelectByNumero(),
+        eq: () => ({
+          maybeSingle: () => mockSelectByNumero(),
+        }),
       }),
-    }),
-  }),
+    }
+  },
   // UPDATE chain : .update(...).eq('id', X).eq('artisan_user_id', Y)
   update: (payload: unknown) => ({
     eq: () => ({
@@ -65,6 +69,7 @@ describe('POST /api/document-cancel', () => {
     mockCheckRateLimit.mockReset()
     mockUpdate.mockReset()
     mockSelectByNumero.mockReset()
+    mockColonnes.mockReset()
     mockFrom.mockClear()
   })
 
@@ -284,11 +289,51 @@ describe('POST /api/document-cancel', () => {
       expect(mockUpdate).toHaveBeenCalledTimes(1)
     })
 
-    it('identifiant historique (horodaté, non UUID) : refusé par la validation, rien n\'est annulé', async () => {
+    // Identifiant historique (horodaté) : facture tirée d'un devis, duplicata, document d'avant les UUID. La synchro les
+    // retrouve par leur numéro et enregistre la copie du navigateur (raw_data) : seul raw_data.id peut le porter. Jusqu'au
+    // 18/12/2026, la fenêtre ne l'envoyait pas, et la ligne de ce numéro était annulée, quel que soit le document.
+    const HORODATE = '1779539827817'
+
+    it('identifiant historique porté par la copie enregistrée (raw_data.id) : la ligne est ce document, elle est annulée', async () => {
+      mockGetAuthUser.mockResolvedValue({ id: ARTISAN_USER_ID })
+      mockCheckRateLimit.mockResolvedValue(true)
+      mockSelectByNumero.mockResolvedValue({ data: { ...AUTRE, id_navigateur: HORODATE }, error: null })
+      mockUpdate.mockResolvedValue({ error: null })
+      const { POST } = await import('@/app/api/document-cancel/route')
+      const res = await POST(makeRequest(corps(HORODATE)) as never)
+      expect(res.status).toBe(200)
+      expect(mockUpdate).toHaveBeenCalledTimes(1)
+      // La copie du navigateur est lue avec la ligne.
+      expect(mockColonnes).toHaveBeenCalledWith(expect.stringContaining('id_navigateur:raw_data->>id'))
+    })
+
+    it('identifiant historique, la copie enregistrée est celle d’un autre document : 409 numero_autre_document, rien n’est annulé', async () => {
+      mockGetAuthUser.mockResolvedValue({ id: ARTISAN_USER_ID })
+      mockCheckRateLimit.mockResolvedValue(true)
+      mockSelectByNumero.mockResolvedValue({ data: { ...AUTRE, id_navigateur: '1779539800000' }, error: null })
+      const { POST } = await import('@/app/api/document-cancel/route')
+      const res = await POST(makeRequest(corps(HORODATE)) as never)
+      expect(res.status).toBe(409)
+      expect((await res.json()).code).toBe('numero_autre_document')
+      expect(mockUpdate).not.toHaveBeenCalled()
+    })
+
+    it('identifiant historique, ligne sans copie du navigateur (enregistrée avant raw_data) : désignée par son numéro, comme avant', async () => {
+      mockGetAuthUser.mockResolvedValue({ id: ARTISAN_USER_ID })
+      mockCheckRateLimit.mockResolvedValue(true)
+      mockSelectByNumero.mockResolvedValue({ data: { ...AUTRE, id_navigateur: null }, error: null })
+      mockUpdate.mockResolvedValue({ error: null })
+      const { POST } = await import('@/app/api/document-cancel/route')
+      const res = await POST(makeRequest(corps(HORODATE)) as never)
+      expect(res.status).toBe(200)
+      expect(mockUpdate).toHaveBeenCalledTimes(1)
+    })
+
+    it('identifiant d’un autre format : refusé par la validation, rien n’est annulé', async () => {
       mockGetAuthUser.mockResolvedValue({ id: ARTISAN_USER_ID })
       mockCheckRateLimit.mockResolvedValue(true)
       const { POST } = await import('@/app/api/document-cancel/route')
-      const res = await POST(makeRequest(corps('1779539827817')) as never)
+      const res = await POST(makeRequest(corps('facture-42')) as never)
       expect(res.status).toBe(400)
       expect(mockUpdate).not.toHaveBeenCalled()
     })

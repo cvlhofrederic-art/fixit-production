@@ -2270,7 +2270,8 @@ export const documentCancelSchema = z.object({
   docType: z.enum(['devis', 'facture']),
   numero: z.string().min(1, 'numero requis').max(100),
   reason: z.string().min(5, 'Raison trop courte (5 caractères min)').max(500, 'Raison trop longue (500 max)'),
-  id: z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i).optional(),
+  // Identifiant du document dans la liste : UUID, ou horodatage historique (isLegacyDocId, lib/devis-utils.ts).
+  id: z.string().regex(/^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d{10,16})$/i).optional(),
 })
 
 // ── Devis status update POST schema (FR-V7) ─────────────────────────────────
