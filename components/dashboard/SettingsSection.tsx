@@ -278,7 +278,7 @@ function PaymentInfoCard({ artisanId, isV5, lectureSeule = false }: { artisanId:
 
         {/* Aperçu */}
         {activeModes.length > 0 && (
-          <div style={{ background: tv.surface, border: `1px solid ${tv.border}`, borderRadius: 8, padding: 12 }}>
+          <div className="encadre-doux" style={{ background: tv.surface, border: `1px solid ${tv.border}`, borderRadius: 8, padding: 12 }}>
             <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: 1, marginBottom: 6, color: tv.textMuted }}>{isPt ? 'PRÉ-VISUALIZAÇÃO NO DOCUMENTO' : 'APERÇU SUR LE DOCUMENT'}</div>
             <div style={{ fontSize: 11, fontWeight: 700, marginBottom: 4 }}>{isPt ? 'MODO DE PAGAMENTO' : 'MODE DE RÈGLEMENT'}</div>
             {activeModes.map(m => (
@@ -733,9 +733,9 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete, lectureSeule
               </div>
             )}
             {deptOpen && deptSuggestions.length > 0 && (
-              <div role="listbox" style={{
+              <div role="listbox" className="liste-suggestions profil-suggestions" style={{
                 position: 'absolute', top: 'calc(100% - 4px)', left: 0, right: 0, zIndex: 20,
-                background: '#fff', border: '1px solid #e0e0e0', borderRadius: 8,
+                background: '#fff', border: '1px solid var(--tv-border, #e0e0e0)', borderRadius: 8,
                 boxShadow: '0 4px 18px rgba(0,0,0,.08)', marginTop: 4, maxHeight: 280, overflowY: 'auto',
               }}>
                 {deptSuggestions.map((d, i) => {
@@ -758,8 +758,8 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete, lectureSeule
                     >
                       <span style={{ fontWeight: 700, color: '#222', minWidth: 26 }}>{d.code}</span>
                       <span style={{ color: '#222', fontSize: 13 }}>{d.nom}</span>
-                      <span style={{ color: '#888', fontSize: 11, marginLeft: 'auto' }}>{region}</span>
-                      {already && <span style={{ fontSize: 10, color: '#888' }}>✓</span>}
+                      <span style={{ color: 'var(--tv-text-mid, #888)', fontSize: 11, marginLeft: 'auto' }}>{region}</span>
+                      {already && <span style={{ fontSize: 10, color: 'var(--tv-text-mid, #888)' }}>✓</span>}
                     </div>
                   )
                 })}
@@ -821,9 +821,9 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete, lectureSeule
               </div>
             )}
             {cityOpen && citySuggestions.length > 0 && (
-              <div role="listbox" style={{
+              <div role="listbox" className="liste-suggestions profil-suggestions" style={{
                 position: 'absolute', top: 'calc(100% - 4px)', left: 0, right: 0, zIndex: 20,
-                background: '#fff', border: '1px solid #e0e0e0', borderRadius: 8,
+                background: '#fff', border: '1px solid var(--tv-border, #e0e0e0)', borderRadius: 8,
                 boxShadow: '0 4px 18px rgba(0,0,0,.08)', marginTop: 4, maxHeight: 280, overflowY: 'auto',
               }}>
                 {citySuggestions.map((c, i) => {
@@ -849,12 +849,12 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete, lectureSeule
                       }}
                     >
                       <span style={{ color: '#222', fontSize: 13, fontWeight: 500 }}>{c.nom}</span>
-                      {c.cp && <span style={{ color: '#888', fontSize: 11 }}>{c.cp}</span>}
+                      {c.cp && <span style={{ color: 'var(--tv-text-mid, #888)', fontSize: 11 }}>{c.cp}</span>}
                       {(c as PTCommune).parent && (
-                        <span style={{ color: '#aaa', fontSize: 10, fontStyle: 'italic' }}>· {(c as PTCommune).parent}</span>
+                        <span style={{ color: 'var(--tv-text-mid, #aaa)', fontSize: 10, fontStyle: 'italic' }}>· {(c as PTCommune).parent}</span>
                       )}
-                      {kind && <span style={{ color: '#aaa', fontSize: 10, marginLeft: 'auto' }}>{kind}</span>}
-                      {already && <span style={{ fontSize: 10, color: '#888', marginLeft: 'auto' }}>✓</span>}
+                      {kind && <span style={{ color: 'var(--tv-text-mid, #aaa)', fontSize: 10, marginLeft: 'auto' }}>{kind}</span>}
+                      {already && <span style={{ fontSize: 10, color: 'var(--tv-text-mid, #888)', marginLeft: 'auto' }}>✓</span>}
                     </div>
                   )
                 })}
@@ -1192,13 +1192,13 @@ export default function SettingsSection({
 
                   {/* Logo entreprise */}
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <div style={{ width: 64, height: 64, borderRadius: 6, overflow: 'hidden', border: '2px dashed #E0E0E0', flexShrink: 0, background: '#F5F5F5', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', cursor: 'pointer' }}>
+                    <div className="profil-logo" style={{ width: 64, height: 64, borderRadius: 6, overflow: 'hidden', border: '2px dashed #E0E0E0', flexShrink: 0, background: '#F5F5F5', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', cursor: 'pointer' }}>
                       {logoPreview ? (
                         <Image src={logoPreview} alt={isPt ? 'Logótipo' : 'Logo'} fill className="object-contain" unoptimized style={{ padding: 4 }} />
                       ) : (artisan as any)?.logo_url ? (
                         <Image src={(artisan as any).logo_url} alt={isPt ? 'Logótipo' : 'Logo'} fill className="object-contain" sizes="64px" style={{ padding: 4 }} />
                       ) : (
-                        <span style={{ fontSize: 10, color: '#BBB', textAlign: 'center', lineHeight: 1.2 }}>L</span>
+                        <span style={{ fontSize: 10, color: 'var(--tv-text-mid, #BBB)', textAlign: 'center', lineHeight: 1.2 }}>L</span>
                       )}
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
@@ -1431,7 +1431,7 @@ export default function SettingsSection({
                 )}
 
                 {!lectureSeule && autoAccept && (
-                  <div style={{ padding: 12, background: tv.greenLight, borderRadius: 6, border: `1px solid ${tv.green}`, marginBottom: 12 }}>
+                  <div className="encadre-doux" style={{ padding: 12, background: tv.greenLight, borderRadius: 6, border: `1px solid ${tv.green}`, marginBottom: 12 }}>
                     <div style={{ fontWeight: 600, fontSize: 13, color: tv.text, marginBottom: 8 }}>{'⚙️'} {t('proDash.settings.optionsAutoAccept')}</div>
                     <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{t('proDash.settings.dureeBlocage')}</label>
                     <select
@@ -1446,7 +1446,7 @@ export default function SettingsSection({
                       <option value={360}>{t('proDash.settings.heures6')}</option>
                       <option value={480}>{t('proDash.settings.heures8')}</option>
                     </select>
-                    <span style={{ fontSize: 11, color: tv.textMuted, marginTop: 4, display: 'block' }}>{t('proDash.settings.blocageInfo')}</span>
+                    <span className="aide-champ" style={{ fontSize: 11, color: tv.textMuted, marginTop: 4, display: 'block' }}>{t('proDash.settings.blocageInfo')}</span>
                   </div>
                 )}
 

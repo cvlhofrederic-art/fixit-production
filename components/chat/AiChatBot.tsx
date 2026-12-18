@@ -955,7 +955,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
                       {msg.actionsExecuted.map((a, i) => (
                         <span
                           key={i}
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium ${
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bot-action ${
                             a.result === 'success'
                               ? 'bg-green-100 text-green-700'
                               : 'bg-red-100 text-red-700'
@@ -1127,7 +1127,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
               </button>
             </div>
             {voiceSupported && !isRecording && (
-              <p className="text-[10px] text-gray-500 mt-1 text-center">
+              <p className="text-[10px] text-gray-500 mt-1 text-center bot-aide">
                 {'🎤'} {locale === 'pt' ? 'Clique no microfone para ditar a sua mensagem' : 'Cliquez sur le micro pour dicter votre message'}
               </p>
             )}

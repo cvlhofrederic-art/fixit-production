@@ -313,7 +313,7 @@ function OrganisationDuMenu({
             <div>
               <span style={{ fontSize: 13, fontWeight: 700 }}>{isPt ? '📦 ORGANIZAÇÃO DO MENU' : '📦 ORGANISATION DU MENU'}</span>
               <br />
-              <span style={{ fontSize: 11, color: '#999' }}>
+              <span className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)' }}>
                 {isPt ? 'Arraste e largue, escreva um número para reordenar ou utilize as setas' : 'Glissez-déposez, tapez un numéro pour réordonner, ou utilisez les flèches'}
               </span>
             </div>

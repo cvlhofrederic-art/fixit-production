@@ -123,7 +123,7 @@ export default function ModulesArtisan({ ALL_MODULES, modulesConfig, saveModules
           <div>
             <span style={{ fontSize: 13, fontWeight: 700 }}>{isPt ? '📦 MÓDULOS DO MENU' : '📦 MODULES DU MENU'}</span>
             <br />
-            <span style={{ fontSize: 11, color: '#999' }}>
+            <span className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)' }}>
               {isPt ? `Sempre no menu: ${enumerer(entreesFixes, 'e')}` : `Toujours dans le menu : ${enumerer(entreesFixes, 'et')}`}
             </span>
           </div>

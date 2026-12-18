@@ -226,7 +226,7 @@ export default function ConditionsInterventionCard({ isV5, ficheId, conditionsDe
           {aideConditions(isPt, lectureSeule)}
         </p>
         {lectureImpossible && (
-          <p role="alert" className="set-toggle-desc" style={{ color: '#C62828', marginBottom: 12 }}>
+          <p role="alert" className="set-toggle-desc" style={{ color: 'var(--tv-red, #C62828)', marginBottom: 12 }}>
             {messageLectureImpossible(isPt, lectureSeule)}
           </p>
         )}
@@ -364,7 +364,7 @@ export default function ConditionsInterventionCard({ isV5, ficheId, conditionsDe
 
         {/* Aperçu de ce que voit le client */}
         {apercu && !conditionsSansContenu(apercu) && (
-          <div style={{ marginTop: 12, padding: 10, border: '1px dashed #D0D0D0', borderRadius: 6 }}>
+          <div className="encadre-doux cond-apercu" style={{ marginTop: 12, padding: 10, border: '1px dashed #D0D0D0', borderRadius: 6 }}>
             <div className="set-toggle-desc" style={{ fontWeight: 600 }}>{isPt ? 'O que o cliente vê' : 'Ce que voit le client'}</div>
             <ConditionsInterventionAffichage conditions={apercu} langue={langue} variante="carte" aujourdhui={aujourdhui} />
           </div>

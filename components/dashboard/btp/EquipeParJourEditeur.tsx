@@ -49,9 +49,9 @@ interface Props {
 
 /** Fond d'une ligne : pointée, retouchée, jour travaillé, jour chômé. */
 function fondDuJour(pointe: boolean, retouche: boolean, ouvre: boolean): string {
-  if (pointe) return '#E3F2FD'
-  if (retouche) return '#FFF8E1'
-  return ouvre ? '#fff' : '#FAFAFA'
+  if (pointe) return 'var(--tv-info-bg, #E3F2FD)'
+  if (retouche) return 'var(--tv-primary-bg, #FFF8E1)'
+  return ouvre ? '#fff' : 'var(--tv-bg, #FAFAFA)'
 }
 
 /** « seg., 01/12 » / « lun. 01/12 » : jour de la semaine et date, sans glisser de fuseau. */
@@ -78,7 +78,7 @@ export function EquipeParJourEditeur({
   const bouton = isV5 ? 'v5-btn v5-btn-sm' : 'v22-btn v22-btn-sm'
 
   return (
-    <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
+    <div className={isV5 ? 'v5-fg eqj-bloc' : 'v22-form-group'}>
       <div id="equipe-par-jour-titre" className={isV5 ? 'v5-fl' : 'v22-form-label'} style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
         <CalendarDays size={12} /> {isPt ? 'Equipa por dia' : 'Équipe par jour'}
         {retouches > 0 && (
@@ -87,13 +87,13 @@ export function EquipeParJourEditeur({
           </span>
         )}
       </div>
-      <div style={{ fontSize: 11, color: '#666', marginBottom: 4 }}>
+      <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #666)', marginBottom: 4 }}>
         {isPt
           ? 'A equipa habitual trabalha nos dias de trabalho da obra (acima), cada um nos seus dias, exceto feriados. Altere um dia se alguém faltar, se vierem outros, ou para um sábado isolado. Nos dias passados com registo de ponto, conta o ponto.'
           : 'L’équipe habituelle travaille les jours de travail du chantier (ci-dessus), chacun ses jours, hors jours fériés. Modifiez un jour si quelqu’un manque, si d’autres viennent, ou pour un samedi isolé. Les jours passés pointés comptent le pointage.'}
       </div>
       {jours.length === 0 ? (
-        <div style={{ fontSize: 11, color: '#999', padding: 6 }}>
+        <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)', padding: 6 }}>
           {isPt ? 'Indique as datas de início e de fim para ajustar a equipa dia a dia.' : 'Indiquez les dates de début et de fin pour ajuster l’équipe jour par jour.'}
         </div>
       ) : (
@@ -108,8 +108,8 @@ export function EquipeParJourEditeur({
             // Employés proposés ce jour-là : les actifs, plus un ancien employé encore inscrit à ce jour (pour pouvoir le retirer).
             const choix = [...membres, ...presents.filter(id => !membres.some(m => m.id.toLowerCase() === id)).map(id => ({ id, prenom: nomCourt(id), nom: '' }))]
             return (
-              <li key={jour} style={{
-                border: `1px solid ${retouche ? '#FFB74D' : '#E0E0E0'}`, borderRadius: 4, padding: '4px 8px', fontSize: 11,
+              <li key={jour} className="eqj-jour" style={{
+                border: `1px solid ${retouche ? 'var(--tv-primary-border, #FFB74D)' : 'var(--tv-border, #E0E0E0)'}`, borderRadius: 4, padding: '4px 8px', fontSize: 11,
                 background: fondDuJour(!!pointe, retouche, ouvre(jour)),
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -121,20 +121,20 @@ export function EquipeParJourEditeur({
                   )}
                   {pointe ? (
                     <>
-                      <span style={{ color: '#1565C0', flex: 1, display: 'inline-flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                      <span style={{ color: 'var(--tv-info, #1565C0)', flex: 1, display: 'inline-flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
                         <Timer size={11} /> {pointe.pointes.map(p => `${nomCourt(p.id)} ${heures(p.heures)}`).join(' · ')}
                         {pointe.prevus.length > 0 && (
-                          <span style={{ color: '#666' }}>
+                          <span style={{ color: 'var(--tv-text-secondary, #666)' }}>
                             {' + '}{pointe.prevus.map(nomCourt).join(', ')}{isPt ? ' (previsto, sem ponto)' : ' (prévu, sans pointage)'}
                           </span>
                         )}
                       </span>
-                      <span style={{ color: '#666', fontSize: 10 }}>
+                      <span className="eqj-note" style={{ color: 'var(--tv-text-mid, #666)', fontSize: 10 }}>
                         {isPt ? 'registo de ponto (corrige-se em Registo de horas)' : 'pointage (se corrige dans Pointage)'}
                       </span>
                     </>
                   ) : (
-                    <span style={{ color: presents.length === 0 ? '#999' : '#333', flex: 1 }}>
+                    <span style={{ color: presents.length === 0 ? 'var(--tv-text-mid, #999)' : '#333', flex: 1 }}>
                       {presents.length === 0 ? (isPt ? 'Ninguém' : 'Personne') : presents.map(nomCourt).join(', ')}
                     </span>
                   )}
@@ -157,15 +157,15 @@ export function EquipeParJourEditeur({
                       {isPt ? `Colaboradores presentes em ${libelle}` : `Employés présents le ${libelle}`}
                     </legend>
                     {choix.length === 0 && (
-                      <span style={{ color: '#999' }}>{isPt ? 'Nenhum colaborador. Adicione-os em "Equipas".' : 'Aucun employé. Ajoutez-en dans "Équipes".'}</span>
+                      <span style={{ color: 'var(--tv-text-mid, #999)' }}>{isPt ? 'Nenhum colaborador. Adicione-os em "Equipas".' : 'Aucun employé. Ajoutez-en dans "Équipes".'}</span>
                     )}
                     {choix.map(m => {
                       const id = m.id.toLowerCase()
                       const coche = presents.includes(id)
                       return (
-                        <label key={m.id} style={{
+                        <label key={m.id} className="pastille-ronde" style={{
                           display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 6px', borderRadius: 4, cursor: 'pointer',
-                          border: `1px solid ${coche ? '#81C784' : '#E0E0E0'}`, background: coche ? '#E8F5E9' : '#fff',
+                          border: `1px solid ${coche ? 'var(--tv-green, #81C784)' : 'var(--tv-border, #E0E0E0)'}`, background: coche ? 'var(--tv-green-light, #E8F5E9)' : '#fff',
                         }}>
                           <input type="checkbox" checked={coche} onChange={() => {
                             const suivants = coche ? presents.filter(x => x !== id) : [...presents, id]
@@ -183,7 +183,7 @@ export function EquipeParJourEditeur({
         </ul>
       )}
       {tronque && (
-        <div style={{ fontSize: 10, color: '#BF360C', marginTop: 3 }}>
+        <div className="eqj-note" style={{ fontSize: 10, color: 'var(--tv-warn, #BF360C)', marginTop: 3 }}>
           {isPt ? 'Obra muito longa: só são mostrados os primeiros dias. Verifique as datas.' : 'Chantier très long : seuls les premiers jours sont affichés. Vérifiez les dates.'}
         </div>
       )}

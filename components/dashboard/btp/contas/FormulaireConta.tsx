@@ -207,7 +207,7 @@ export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, date
             {(photos.length > 0 || fichiers.length > 0) && (
               <ul style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 {photos.map(p => (
-                  <li key={p.cle} className="encadre-doux" style={{ position: 'relative', width: 72, height: 72, border: '1px solid var(--tv-border, #E0E0E0)', borderRadius: 6, overflow: 'hidden', background: 'var(--tv-bg, #FAFAFA)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, textAlign: 'center' }}>
+                  <li key={p.cle} className="encadre-doux ndf-vignette" style={{ position: 'relative', width: 72, height: 72, border: '1px solid var(--tv-border, #E0E0E0)', borderRadius: 6, overflow: 'hidden', background: 'var(--tv-bg, #FAFAFA)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, textAlign: 'center' }}>
                     {p.apercu
                       // eslint-disable-next-line @next/next/no-img-element -- aperçu local (blob:), pas d'optimisation possible
                       ? <img src={p.apercu} alt={p.fichier.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />

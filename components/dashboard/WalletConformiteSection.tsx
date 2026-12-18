@@ -627,7 +627,7 @@ export default function WalletConformiteSection({ artisan, orgRole = 'artisan' }
                     </div>
                   )}
                   {scanResults[docDef.id] && !scanning[docDef.id] && (
-                    <div style={{ fontSize: 10, marginTop: 4, color: scanResults[docDef.id]?.antiFraud?.suspicious ? 'var(--tv-red, #C62828)' : 'var(--tv-green, #2E7D32)' }}>
+                    <div className="conformite-verif" style={{ fontSize: 10, marginTop: 4, color: scanResults[docDef.id]?.antiFraud?.suspicious ? 'var(--tv-red, #C62828)' : 'var(--tv-green, #2E7D32)' }}>
                       {scanResults[docDef.id]?.antiFraud?.suspicious ? (isPt ? '⚠️ Documento suspeito' : '⚠️ Document suspect') : (isPt ? '✅ Documento verificado' : '✅ Document vérifié')}
                     </div>
                   )}
@@ -680,7 +680,7 @@ export default function WalletConformiteSection({ artisan, orgRole = 'artisan' }
         {/* Send dossier */}
         <div className="v5-card" style={{ marginTop: '1.25rem' }}>
           <div className="v5-st">📤 {t('proDash.wallet.envoyerDossier')}</div>
-          <div style={{ fontSize: 12, color: '#999', marginBottom: 10 }}>{t('proDash.wallet.envoyerDossierDesc')}</div>
+          <div style={{ fontSize: 12, color: 'var(--tv-text-mid, #999)', marginBottom: 10 }}>{t('proDash.wallet.envoyerDossierDesc')}</div>
           <div style={{ display: 'flex', gap: 8 }}>
             <input
               type="email" placeholder={t('proDash.wallet.emailDestinataire')}

@@ -338,7 +338,7 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
     const libelle = `${el.heure ?? ''} ${iconeElement(el)} ${qui}${quoi ? ` (${quoi})` : ''}`.trim()
     const mini = taille === 'mini'
     return (
-      <button key={el.cle} type="button" title={libelle} aria-label={libelle}
+      <button key={el.cle} type="button" className="agd-ev" title={libelle} aria-label={libelle}
         onClick={ev => { ev.stopPropagation(); ouvrirBulle(el, ev.currentTarget) }}
         style={{
           all: 'unset', boxSizing: 'border-box', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4, width: '100%',
@@ -351,7 +351,7 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
         {el.heure && <span style={{ flexShrink: 0, fontFamily: 'monospace', color: '#555' }}>{el.heure}</span>}
         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', fontWeight: mini ? 500 : 600 }}>{qui}</span>
         {!mini && el.genre === 'evenement' && el.evenement.interlocuteur && (
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', color: '#666' }}>· {el.evenement.titre}</span>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--tv-text-secondary, #666)' }}>· {el.evenement.titre}</span>
         )}
         {fait && <span aria-hidden="true" style={{ flexShrink: 0 }}>✓</span>}
       </button>
@@ -397,8 +397,8 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
                 const absent = absenceDe(j).absent
                 return (
                   <button key={j} type="button" onClick={() => { setReference(j); setVue('day') }}
-                    style={{ all: 'unset', cursor: 'pointer', padding: 8, textAlign: 'center', borderLeft: `1px solid ${tv.border}`, background: absent ? '#FBE4E4' : 'transparent' }}>
-                    <div style={{ fontSize: 11, textTransform: 'uppercase', color: estAujourdhui ? tv.primary : absent ? tv.red : '#888', fontWeight: estAujourdhui ? 700 : 400 }}>
+                    style={{ all: 'unset', cursor: 'pointer', padding: 8, textAlign: 'center', borderLeft: `1px solid ${tv.border}`, background: absent ? 'var(--tv-absence-bg, #FBE4E4)' : 'transparent' }}>
+                    <div style={{ fontSize: 11, textTransform: 'uppercase', color: estAujourdhui ? tv.primary : absent ? tv.red : 'var(--tv-text-mid, #888)', fontWeight: estAujourdhui ? 700 : 400 }}>
                       {d.toLocaleDateString(dateLocale, { weekday: 'short' })}
                     </div>
                     <div style={{ fontSize: 16, fontWeight: 700, color: estAujourdhui ? tv.primary : absent ? tv.red : tv.text }}>{d.getDate()}</div>
@@ -409,8 +409,8 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
           )}
           {jours.length === 1 && bandeauAbsence(jours[0])}
           {sansHeure.some(l => l.length > 0) && (
-            <div style={{ display: 'grid', gridTemplateColumns: colonnes, borderBottom: `1px solid ${tv.border}`, background: '#FAFAFA' }}>
-              <div style={{ padding: '6px 8px', fontSize: 10, color: '#888', textAlign: 'right' }}>{isPt ? 'Dia' : 'Journée'}</div>
+            <div style={{ display: 'grid', gridTemplateColumns: colonnes, borderBottom: `1px solid ${tv.border}`, background: 'var(--tv-bg, #FAFAFA)' }}>
+              <div className="agd-journee" style={{ padding: '6px 8px', fontSize: 10, color: 'var(--tv-text-mid, #888)', textAlign: 'right' }}>{isPt ? 'Dia' : 'Journée'}</div>
               {sansHeure.map((liste, i) => (
                 <div key={jours[i]} style={{ padding: 4, borderLeft: `1px solid ${tv.border}` }}>
                   {liste.map(el => etiquette(el, jours.length > 1 ? 'mini' : 'normale'))}
@@ -420,13 +420,13 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
           )}
           {heures.map(heure => (
             <div key={heure} style={{ display: 'grid', gridTemplateColumns: colonnes, borderBottom: `1px solid ${tv.border}` }}>
-              <div style={{ padding: '6px 8px', textAlign: 'right', fontSize: 11, color: '#888', fontFamily: 'monospace' }}>{heure}</div>
+              <div style={{ padding: '6px 8px', textAlign: 'right', fontSize: 11, color: 'var(--tv-text-mid, #888)', fontFamily: 'monospace' }}>{heure}</div>
               {jours.map(j => {
                 const ici = elementsDe(j).filter(el => heurePleine(el.heure) === heure)
                 const absent = absenceDe(j).absent
                 return (
                   <div key={j} {...(ici.length === 0 && !absent ? caseVide(j, heure) : {})}
-                    style={{ minHeight: jours.length > 1 ? 52 : 56, padding: 4, borderLeft: `1px solid ${tv.border}`, background: absent ? '#FBE4E4' : undefined, ...(ici.length === 0 && !absent && ecriture ? { cursor: 'pointer' } : {}) }}>
+                    style={{ minHeight: jours.length > 1 ? 52 : 56, padding: 4, borderLeft: `1px solid ${tv.border}`, background: absent ? 'var(--tv-absence-bg, #FBE4E4)' : undefined, ...(ici.length === 0 && !absent && ecriture ? { cursor: 'pointer' } : {}) }}>
                     {ici.map(el => etiquette(el, jours.length > 1 ? 'mini' : 'normale'))}
                   </div>
                 )
@@ -443,9 +443,9 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
     const mois = reference.slice(0, 7)
     const nomsJours = isPt ? ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'] : ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']
     return (
-      <div>
+      <div className="agd-mois">
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', borderBottom: `1px solid ${tv.border}` }}>
-          {nomsJours.map(n => <div key={n} style={{ padding: 8, textAlign: 'center', fontSize: 11, textTransform: 'uppercase', color: '#888' }}>{n}</div>)}
+          {nomsJours.map(n => <div key={n} style={{ padding: 8, textAlign: 'center', fontSize: 11, textTransform: 'uppercase', color: 'var(--tv-text-mid, #888)' }}>{n}</div>)}
         </div>
         {Array.from({ length: 6 }, (_, semaine) => (
           <div key={semaine} style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', borderBottom: `1px solid ${tv.border}` }}>
@@ -458,17 +458,17 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
               const visibles = liste.slice(0, 4)
               return (
                 <div key={jour} style={{ minHeight: 96, padding: 4, borderLeft: `1px solid ${tv.border}`, minWidth: 0,
-                  background: absence.absent ? '#FBE4E4' : !duMois ? '#FAFAFA' : '#fff' }}>
+                  background: absence.absent ? 'var(--tv-absence-bg, #FBE4E4)' : !duMois ? 'var(--tv-bg, #FAFAFA)' : '#fff' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 2 }}>
                     <button type="button" onClick={() => { setReference(jour); setVue('day') }}
                       aria-label={d.toLocaleDateString(dateLocale, { weekday: 'long', day: 'numeric', month: 'long' })}
                       style={{ all: 'unset', cursor: 'pointer', fontSize: 12, fontWeight: 700, width: 22, height: 22, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%',
-                        ...(estAujourdhui ? { background: tv.primary, color: '#fff' } : { color: duMois ? tv.text : '#BBB' }) }}>
+                        ...(estAujourdhui ? { background: tv.primary, color: '#fff' } : { color: duMois ? tv.text : 'var(--tv-text-mid, #BBB)' }) }}>
                       {d.getDate()}
                     </button>
                     {ecriture && duMois && (
                       <button type="button" onClick={() => nouvelEvenement(jour, null)} aria-label={`${isPt ? 'Novo evento' : 'Nouvel événement'} ${jour}`}
-                        style={{ all: 'unset', cursor: 'pointer', fontSize: 13, color: '#999', padding: '0 4px' }}>+</button>
+                        style={{ all: 'unset', cursor: 'pointer', fontSize: 13, color: 'var(--tv-text-mid, #999)', padding: '0 4px' }}>+</button>
                     )}
                   </div>
                   {absence.absent && (
@@ -480,8 +480,8 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
                     {visibles.map(el => etiquette(el, 'mini'))}
                   </div>
                   {liste.length > visibles.length && (
-                    <button type="button" onClick={() => { setReference(jour); setVue('day') }}
-                      style={{ all: 'unset', cursor: 'pointer', fontSize: 10, color: '#666', paddingLeft: 4 }}>
+                    <button type="button" className="aide-champ" onClick={() => { setReference(jour); setVue('day') }}
+                      style={{ all: 'unset', cursor: 'pointer', fontSize: 10, color: 'var(--tv-text-mid, #666)', paddingLeft: 4 }}>
                       +{liste.length - visibles.length} {isPt ? 'mais' : 'de plus'}
                     </button>
                   )}
@@ -574,12 +574,12 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
               </label>
               {ecriture && (
                 <button type="button" onClick={() => setModaleAg({ id: a.id, nom: a.nom, couleur: a.couleur, membreId: a.membreId })}
-                  aria-label={`${isPt ? 'Modificar' : 'Modifier'} ${a.nom}`} style={{ all: 'unset', cursor: 'pointer', color: '#999', padding: '0 4px' }}>✎</button>
+                  aria-label={`${isPt ? 'Modificar' : 'Modifier'} ${a.nom}`} style={{ all: 'unset', cursor: 'pointer', color: 'var(--tv-text-secondary, #999)', padding: '0 4px' }}>✎</button>
               )}
             </span>
           ))}
           {agendas.length === 0 && contexte?.disponible && (
-            <span style={{ fontSize: 12, color: '#666' }}>
+            <span style={{ fontSize: 12, color: 'var(--tv-text-secondary, #666)' }}>
               {isPt ? 'O primeiro evento cria a «Agenda da empresa».' : 'Le premier événement crée l’« Agenda de la société ».'}
             </span>
           )}
@@ -606,7 +606,7 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
         </div>
 
         {/* Légende des types */}
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, fontSize: 11, color: '#666', marginBottom: 8 }}>
+        <div className="agd-legende" style={{ display: 'flex', flexWrap: 'wrap', gap: 12, fontSize: 11, color: 'var(--tv-text-mid, #666)', marginBottom: 8 }}>
           {TYPES_EVENEMENT.filter(t => t !== 'autre').map(t => <span key={t}>{iconeType(t)} {libelleType(t, isPt)}</span>)}
           <span>🧾 {isPt ? 'Marcação de cliente' : 'Réservation client'}</span>
           <span>🚧 {isPt ? 'Início da obra' : 'Début de chantier'}</span>

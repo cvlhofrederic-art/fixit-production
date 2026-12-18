@@ -105,6 +105,8 @@
   --tv-av-y: #FFD200;
   --tv-avatar-bg: #F0F0EC;
   --tv-avatar-text: #4D4D4A;
+  /* Troisième passe (18/12/2026) : lues par les couleurs écrites en toutes lettres dans les écrans. */
+  --tv-absence-bg: #FDECF1;
   font-size: 14px;
   line-height: 1.45;
   color: var(--dn-ink);
@@ -1405,6 +1407,723 @@ body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast]
    inchangées (18 px). */
 .v5-app.dn-app [data-agent-btp] main h2 { font-weight: 800; }
 .v5-app.dn-app [data-agent-btp] main h3 { font-weight: 700; }
+
+/* ═══ Troisième passe (18/12/2026) : états avec données (lignes, détails, fenêtres remplies), relevés par un
+   inventaire du code contre-vérifié. Mêmes principes que plus haut : règles ancrées sur la racine du nouveau design,
+   !important pour battre les styles en ligne ; le Rétro garde ses valeurs. ═══ */
+/* ─── Troisième passe, groupe « devis-btp » ─── */
+/* Devis et factures BTP (DevisFactureFormBTP), carte « Import rapide depuis intervention » : le badge « Gain de temps »
+   (styled-jsx à 9 px) prend la taille d'une pastille .pill de la maquette (11 px). Sans !important : l'identifiant passe
+   devant la classe .jsx-…, et la règle .dv-import-badge plus haut garde ses coins et sa couleur. */
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-import-head .dv-import-badge { font-size: 11px; }
+
+/* Devis et factures BTP, listes déroulantes hors .dv-fg (intervention à importer, rapport à joindre) : la forme des
+   champs .dv-fg de la maquette (.fld : 46 px, coins de 12 px, 14 px) ; bordure et vert de l'état choisi passent par les
+   jetons en ligne. !important : marge intérieure, coins et taille sont écrits en ligne. */
+#artisan-dashboard-v5.dn-app .dvbtp-root .devbtp-liste { min-height: 46px; padding: 0 14px !important; border-radius: 12px !important; font-size: 14px !important; }
+
+/* Devis et factures BTP, boutons de choix du régime de TVA et du type de facture : carte d'option .oc-opt de la maquette
+   (bordure de 1 px, coins de 10 px, marge de 12 px), titre en 13 px, aide en 12 px (small) ; l'état choisi garde l'encre
+   ou le rouge du jeton. !important : ces valeurs sont écrites en ligne. */
+#artisan-dashboard-v5.dn-app .dvbtp-root .devbtp-choix > button { padding: 12px !important; border-width: 1px !important; border-radius: 10px !important; font-size: 13px !important; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .devbtp-choix > button > div:last-child { font-size: 12px !important; }
+
+/* Devis et factures BTP, choix Particulier / Professionnel : coins de 10 px et onglets du segmenté .oc-seg de la
+   maquette (marge 8px 16px, 13,5 px, 700) ; l'onglet choisi garde son aplat encre. !important : écrits en ligne. */
+#artisan-dashboard-v5.dn-app .dvbtp-root .devbtp-bascule { border-radius: 10px !important; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .devbtp-bascule > button { padding: 8px 16px !important; font-size: 13.5px !important; font-weight: 700 !important; }
+
+/* Devis et factures BTP, encadrés écrits en ligne (autoliquidation activée, erreurs de régime, mode avoir) : forme de
+   .dv-alert du nouveau design (marge 12px 16px, sans bordure, coins de 14 px, 13 px) ; l'autoliquidation dans le jaune
+   de .dv-alert.yellow, les deux rouges par les jetons red / red-bg en ligne. !important : tout est écrit en ligne. */
+#artisan-dashboard-v5.dn-app .dvbtp-root .devbtp-alerte { padding: 12px 16px !important; border: 0 !important; border-radius: 14px !important; font-size: 13px !important; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .devbtp-alerte-jaune { background: #FFF3BF !important; color: #7A5900 !important; }
+
+/* Devis et factures BTP, libellés des champs : mentions entre parenthèses de 11 px (« (facultatif, recommandé) », aide
+   du motif d'avoir, début du chantier) en 12 px comme .c2 small ; libellés de 11 px du cadre de sous-traitance en
+   12,5 px comme les autres .dv-fg label. !important : tailles écrites en ligne. */
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-fg label > span[style*="font-size: 11px"] { font-size: 12px !important; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-fg label[style*="font-size: 11px"] { font-size: 12.5px !important; }
+
+/* Factures BTP, « Motif d'annulation » de l'avoir : comme les autres .dv-fg textarea (coins de 12 px, marge 11px 14px,
+   14 px). !important : écrits en ligne (la bordure passe par le jeton, le focus à l'encre reste celui plus bas). */
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-fg textarea[style*="border-radius: 4px"] { padding: 11px 14px !important; border-radius: 12px !important; font-size: 14px !important; }
+
+/* Devis et factures BTP, titre modifiable des tables (Main d'œuvre, Matériaux, Frais, tables ajoutées) : .oc-tn de la
+   maquette (15 px, 800, bordure pleine transparente, coins de 8 px, marge 5px 8px) ; bordure var(--line) et fond blanc au
+   survol et au focus. !important : forme écrite en ligne, couleur de bordure posée par onFocus. */
+#artisan-dashboard-v5.dn-app .dvbtp-root .devbtp-titre-table { margin-left: -8px; padding: 5px 8px !important; border-style: solid !important; border-radius: 8px !important; font-size: 15px !important; font-weight: 800 !important; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .devbtp-titre-table:is(:hover, :focus) { border-color: var(--dn-line) !important; background: var(--dn-card) !important; }
+
+/* Devis et factures BTP, listes des prestations et des matériaux (bouton ▾) et menu « + Ajouter une table » : déjà en
+   .liste-suggestions (coins de 14 px, ombre) ; marge intérieure de 6 px du menu .pop, options en .row (marge 10 px,
+   coins de 12 px, 13,5 px, 600, sans filet, survol #F5F5F2), message vide en 13,5 px comme .vazio. !important : options
+   écrites en ligne, fond posé au survol par onMouseEnter ; le filet #F0F0F0 du séparateur reste, coins du haut droits. */
+#artisan-dashboard-v5.dn-app .dvbtp-root .liste-suggestions { padding: 6px; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .liste-suggestions > :is(div[style*="cursor: pointer"], button) { padding: 10px !important; border-bottom: 0 !important; border-radius: 12px; font-size: 13.5px !important; font-weight: 600; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .liste-suggestions > :is(div[style*="cursor: pointer"], button):hover { background: #F5F5F2 !important; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .liste-suggestions > button[style*="border-top: 1px"] { border-radius: 0 0 12px 12px; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .liste-suggestions > div[style*="text-align: center"] { font-size: 13.5px !important; }
+
+/* Devis et factures BTP, description sous la désignation d'une prestation : .oc-lt td.d textarea de la maquette
+   (bordure pleine, coins de 7 px, marge 6px 7px, 12 px). !important : écrits en ligne ; le focus à l'encre reste. */
+#artisan-dashboard-v5.dn-app .dvbtp-root .devbtp-detail { padding: 6px 7px !important; border-style: solid !important; border-radius: 7px !important; font-size: 12px !important; }
+
+/* Devis et factures BTP, bloc « Étapes » d'une prestation (intitulé en .libelle-champ) : cadre d'une étape comme
+   .oc-lt input (coins de 7 px), numéro comme .etapas li::marker (12,5 px, 700), croix comme .oc-x (encre 2 par le jeton,
+   survol #B42318 sur #F4F4F1), « + étape » en 12,5 px, limite de 15 étapes en 12 px sans italique. !important : écrits
+   en ligne. */
+#artisan-dashboard-v5.dn-app .dvbtp-root .devbtp-etapes > div > div { border-radius: 7px !important; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .devbtp-etapes > div > div > span { font-size: 12.5px !important; font-weight: 700 !important; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .devbtp-etapes > div > button { padding: 0 8px !important; border-radius: 6px; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .devbtp-etapes > div > button:hover { background: #F4F4F1 !important; color: #B42318 !important; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .devbtp-etapes > button { font-size: 12.5px !important; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .devbtp-etapes > div[style*="font-style: italic"] { font-size: 12px !important; font-style: normal !important; }
+
+/* Devis et factures BTP, bouton « + Ajouter une table » : pastille de 38 px comme .dv-add-line (bordure pleine, marge
+   0 14px, 13 px). !important : écrits en ligne. */
+#artisan-dashboard-v5.dn-app .dvbtp-root .devbtp-ajout-table { min-height: 38px; padding: 0 14px !important; border-style: solid !important; border-radius: 999px !important; font-size: 13px !important; }
+
+/* Devis BTP, « Acomptes & paiement échelonné » : montant équivalent de chaque acompte en 12,5 px encre 3 (chiffres
+   tabulaires déjà posés), sous-texte du total dans la couleur de l'encadré en 12 px ; boutons « + Ajouter un acompte » et
+   « Enregistrer comme défaut » à la taille des autres .devis-top-btn (13 px). Sans !important pour les classes styled-jsx
+   (l'identifiant passe devant) ; !important pour la taille des boutons, écrite en ligne. */
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-acompte-eq { font-size: 12.5px; color: var(--dn-ink-3); }
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-echelon-warning .sub { font-size: 12px; color: inherit; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .devis-top-btn[style*="font-size: 11px"] { font-size: 13px !important; }
+
+/* Devis et factures BTP, « Joindre un rapport d'intervention » : carte du rapport joint en .encadre-doux (coins de
+   14 px), lien « Retirer le rapport » en 12 px (rouge par le jeton). !important : taille écrite en ligne. */
+#artisan-dashboard-v5.dn-app .dvbtp-root .encadre-doux > button { font-size: 12px !important; }
+
+/* Devis et factures BTP, « Joindre des photos chantier » : boutons « Tout sélectionner » et « Tout désélectionner » en
+   pastilles de 32 px comme .btn-link-client (12 px), vignettes à coins de 8 px (.fo-img), date des vignettes en 11 px
+   (.oc-foto en 11,5 px), résumé de la sélection en pastille (.pastille-ronde) de 12 px. !important : écrits en ligne
+   (la vignette, cliquable, est visée depuis sa grille). */
+#artisan-dashboard-v5.dn-app .dvbtp-root .devbtp-photos > div > button { min-height: 32px; padding: 0 12px !important; border-radius: 999px !important; font-size: 12px !important; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .devbtp-photos > div > div { border-radius: 8px !important; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .devbtp-photos [style*="font-size: 9px"] { font-size: 11px !important; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .devbtp-photos .pastille-ronde { font-size: 12px !important; }
+
+/* Devis et factures BTP, textes sans données (aucun rapport disponible, aucune photo) : en .aide-champ, sans
+   l'italique Rétro, comme .cap et .vazio de la maquette. !important : écrit en ligne. */
+#artisan-dashboard-v5.dn-app .dvbtp-root .aide-champ[style*="font-style: italic"] { font-style: normal !important; }
+
+/* Devis et factures BTP, carte « Actions » : « ✓ Brouillon enregistré automatiquement » en 12 px (le vert passe par le
+   jeton --tv-green en ligne). !important : taille écrite en ligne. */
+#artisan-dashboard-v5.dn-app .dvbtp-root .dv-sidebar-card > div[style*="font-size: 10px"] { font-size: 12px !important; }
+
+/* Devis et factures BTP, fenêtre « Importer depuis la base client » : coordonnées sous le nom en 12 px encre 3
+   (.c2 small) ; le message vide est en .etat-vide. Sans !important : l'identifiant passe devant la classe styled-jsx. */
+#artisan-dashboard-v5.dn-app .dvbtp-root .dvbtp-modal .picker-item .meta { font-size: 12px; color: var(--dn-ink-3); }
+
+/* Devis et factures BTP, fenêtre « Nouvelle table » (titre en .fen-rapide-titre, aide en .aide-champ) : champ du nom
+   comme .picker-search (44 px, coins de 12 px, marge 0 14px), boutons Annuler et Créer la table en pastilles de 38 px
+   comme .dvbtp-modal-btn, Créer en 700 comme .dvbtp-modal-btn.primary. !important : écrits en ligne. */
+#artisan-dashboard-v5.dn-app .dvbtp-root .dvbtp-modal input:not(.picker-search) { min-height: 44px; padding: 0 14px !important; border-radius: 12px !important; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .devbtp-pied > button { min-height: 38px; padding: 0 16px !important; border-radius: 999px !important; }
+#artisan-dashboard-v5.dn-app .dvbtp-root .devbtp-pied > button:last-child { font-weight: 700 !important; }
+
+/* ─── Troisième passe, groupe « devis-artisan » ─── */
+/* Devis et factures artisan (DevisFactureForm), bloc « Import rapide depuis une intervention » : encadré plat de la
+   maquette sur le jaune doux, sans dégradé ni bordure de 2 px (comme .dv-import-card du BTP), coins de 14 px par
+   .encadre-doux ; sa liste déroulante prend la forme d'un champ .fld (46 px, coins de 12 px, filet #E4E4DF, 14 px), le
+   focus à l'encre restant celui des champs du formulaire (règle plus précise). !important : fond, bordure, marge, coins
+   et taille sont écrits en ligne. */
+#artisan-dashboard-v5.dn-app .devis-create .devart-import { border: 0 !important; background: var(--dn-yellow-soft) !important; }
+#artisan-dashboard-v5.dn-app .devis-create .devart-import select { min-height: 46px; padding: 0 14px !important; border: 1px solid #E4E4DF !important; border-radius: 12px !important; font-size: 14px !important; }
+
+/* Devis et factures artisan, pastilles .v22-tag du formulaire (« Client pro », « Pro » / « Syndic » de la fenêtre
+   « Sélectionner un client », nombre de photos sélectionnées) : pastille .st.warn de la maquette, fond #FFEBD6 et marge
+   0 10px (hauteur 24 px, pilule, 12 px et 700 viennent de la règle .v22-tag du nouveau design). !important :
+   dashboard-v5.css (.devis-create .v22-tag) retire fond et marge en !important. */
+#artisan-dashboard-v5.dn-app .devis-create .devart-pastille { padding: 0 10px !important; background: #FFEBD6 !important; }
+
+/* Devis et factures artisan, mention de TVA d'une petite entreprise (alerte de seuil en ambre, mention d'exonération en
+   vert) : encadré .v22-alert du nouveau design (marge 12px 16px, coins de 14 px, 13 px, 600), ambre #FFEBD6 / #8A4B06
+   et vert #E2F4E8 / #17703A ; la coche ::before ajoutée par le Rétro s'efface, le texte redevient lisible. !important :
+   dashboard-v5.css (.devis-create .v22-tag, .v22-tag-green) impose en !important un fond nul, une marge nulle, 700, le
+   vert #4CAF50 et une taille de 0, et la règle 881 du nouveau design un vert #0B7A2B. */
+#artisan-dashboard-v5.dn-app .devis-create .devart-tva-mention { padding: 12px 16px !important; border-radius: 14px !important; font-size: 13px !important; font-weight: 600 !important; line-height: 1.5; }
+#artisan-dashboard-v5.dn-app .devis-create .devart-tva-mention.v22-tag-amber { background: #FFEBD6 !important; color: #8A4B06; }
+#artisan-dashboard-v5.dn-app .devis-create .devart-tva-mention.v22-tag-green { background: #E2F4E8 !important; color: #17703A !important; }
+#artisan-dashboard-v5.dn-app .devis-create .devart-tva-mention.v22-tag-green::before { content: none; }
+
+/* Devis et factures artisan, description détaillée d'une ligne (encadré, champ d'édition, « Détail complémentaire »,
+   bloc des étapes) : comme .oc-lt td.d textarea de la maquette (coins de 7 px, 12 px) ; fond blanc, filet et encre 2
+   passent par les jetons en ligne. Crayon et croix de la description, croix d'une étape : .oc-x (coins de 6 px, survol
+   #F4F4F1, croix #B42318) ; numéro et croix d'une étape en 12 px, « + étape » en 12,5 px. !important : coins, tailles,
+   marges et fonds sont écrits en ligne. */
+#artisan-dashboard-v5.dn-app .devis-create .devart-desc { border-radius: 7px !important; font-size: 12px !important; }
+#artisan-dashboard-v5.dn-app .devis-create .devart-desc-btns > button { border-radius: 6px !important; }
+#artisan-dashboard-v5.dn-app .devis-create .devart-etapes > div > button { padding: 0 6px !important; border-radius: 6px; font-size: 12px !important; }
+#artisan-dashboard-v5.dn-app .devis-create .devart-desc-btns > button:hover, #artisan-dashboard-v5.dn-app .devis-create .devart-etapes > div > button:hover { background: #F4F4F1 !important; color: #B42318 !important; }
+#artisan-dashboard-v5.dn-app .devis-create .devart-etapes > button { font-size: 12.5px !important; }
+
+/* Devis et factures artisan, bouton « Scanner ticket » : aplat jaune doux de la maquette au lieu du dégradé (filet jaune
+   et encre restent ceux des jetons en ligne). !important : le dégradé est écrit en ligne. */
+#artisan-dashboard-v5.dn-app .devis-create .devart-scanner { background: var(--dn-yellow-soft) !important; }
+
+/* Devis et factures artisan, tables ajoutées : en-têtes comme .v22-devis-table th du nouveau design (.oc-lt th de la
+   maquette : marge 6px 4px, 11,5 px, sans capitales, filet de 1 px ; encre 2 par le jeton en ligne) ; nom de la table
+   comme .oc-tn (15 px, 800, bordure pleine, coins de 8 px, marge 5px 8px), filet et fond blanc au survol et au focus.
+   !important : tailles, capitales, filets, marges et coins sont écrits en ligne. */
+#artisan-dashboard-v5.dn-app .devis-create .devart-table-perso th { padding: 6px 4px !important; border-bottom: 1px solid var(--dn-line) !important; font-size: 11.5px !important; letter-spacing: 0; text-transform: none !important; }
+#artisan-dashboard-v5.dn-app .devis-create .devart-nom-table { padding: 5px 8px !important; border-style: solid !important; border-radius: 8px !important; font-size: 15px !important; font-weight: 800 !important; }
+#artisan-dashboard-v5.dn-app .devis-create .devart-nom-table:is(:hover, :focus) { border-color: var(--dn-line) !important; background: var(--dn-card) !important; }
+
+/* Devis et factures artisan, fenêtre « Nouvelle table de prestations » (titre en .fen-rapide-titre) : carte .dlg de la
+   maquette (coins de 24 px, ombre des fenêtres), visée depuis son titre parce qu'elle est cliquable (stopPropagation).
+   !important : coins et ombre sont écrits en ligne. */
+#artisan-dashboard-v5.dn-app .devis-create div:has(> .fen-rapide-titre) { border-radius: 24px !important; box-shadow: 0 30px 80px -24px rgba(0, 0, 0, .35) !important; }
+
+/* Devis et factures artisan, « Photos à joindre » : vignettes à coins de 8 px (.oc-foto .fo-img de la maquette), date
+   en 11,5 px, coche en 12 px. !important : écrits en ligne (la vignette, cliquable, est visée depuis sa grille). */
+#artisan-dashboard-v5.dn-app .devis-create .devart-photos > div { border-radius: 8px !important; }
+#artisan-dashboard-v5.dn-app .devis-create .devart-photos [style*="font-size: 9px"] { font-size: 11.5px !important; }
+#artisan-dashboard-v5.dn-app .devis-create .devart-photos [style*="font-size: 10px"] { font-size: 12px !important; }
+
+/* Devis et factures artisan, bandeau de résultat après un enregistrement : encadré .v22-alert du nouveau design (marge
+   10px 14px, coins de 14 px, 600) ; fonds par les jetons en ligne, encre de chaque état comme .st de la maquette (ok
+   #17703A, bad #C0262D, warn #B45309), reconnue au jeton de fond écrit en ligne. !important : écrits en ligne. */
+#artisan-dashboard-v5.dn-app .devis-create .devart-resultat { padding: 10px 14px !important; border-radius: 14px !important; font-weight: 600 !important; }
+#artisan-dashboard-v5.dn-app .devis-create .devart-resultat[style*="--tv-green-light"] { color: #17703A !important; }
+#artisan-dashboard-v5.dn-app .devis-create .devart-resultat[style*="--tv-red-bg"] { color: #C0262D !important; }
+#artisan-dashboard-v5.dn-app .devis-create .devart-resultat[style*="--tv-warn-bg"] { color: #B45309 !important; }
+
+/* Rentabilité du devis (RentabiliteDevisModal, styles styled-jsx, formulaires artisan et BTP) : sous-textes des cartes
+   et ligne poste / coût des membres en 12 px encre 3 (.c2 small de la maquette) ; pastille de verdict en .st (pilule de
+   24 px, 12 px, sans capitales ; couleurs de verdictStyles en ligne) ; « ≈ prestation de référence » et « Non analysé »
+   en 12 px ; lignes non rapprochées en encre 3 (la règle td du nouveau design les passait à l'encre) ; bouton « Fermer »
+   comme .btn (44 px, pilule, filet #E4E4DF, 14 px). Sans !important pour les classes styled-jsx (l'identifiant passe
+   devant) ; !important pour les tailles écrites en ligne. */
+#artisan-dashboard-v5.dn-app .rdv-card .sub, #artisan-dashboard-v5.dn-app .rdv-emp-item .meta { font-size: 12px; color: var(--dn-ink-3); }
+#artisan-dashboard-v5.dn-app .rdv-badge { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12px; letter-spacing: 0; text-transform: none; white-space: nowrap; }
+#artisan-dashboard-v5.dn-app .rdv-table td [style*="font-size: 10px"] { font-size: 12px !important; }
+#artisan-dashboard-v5.dn-app .rdv-table tr.unmatched td { color: var(--dn-ink-3); }
+#artisan-dashboard-v5.dn-app .rdv-foot button { min-height: 44px; padding: 0 18px; border-color: #E4E4DF; border-radius: 999px; font-size: 14px; }
+
+/* Factures, fenêtres « Marquer payée », « → Acompte » et « → Avoir » : bouton principal désactivé comme #dlgOk[disabled]
+   de la maquette (opacité .45 sur la couleur du bouton, donnée par les jetons en ligne). Sans !important : l'opacité
+   n'est pas écrite en ligne. */
+#artisan-dashboard-v5.dn-app .factures-valider:disabled { opacity: .45; }
+
+/* Devis et Factures (listes, recherche) : indice « pourquoi ce document » sous le nom du client en petit texte .c2 small
+   de la maquette (12 px, 500 ; encre 3 par le jeton en ligne). !important : taille écrite en ligne. */
+#artisan-dashboard-v5.dn-app .docs-indice { font-size: 12px !important; font-weight: 500; }
+
+/* ─── Troisième passe, groupe « chantiers-equipes » ─── */
+/* Planning Gantt : cadres du graphique, de son état vide et du tableau des sous-tâches (S.gantt : filet #E8E8E8, rayon
+   de 6 px), et cartes de comptage par statut (même cadre) : carte de la maquette (.pg-card), rayon var(--dn-r), sans
+   filet, ombre légère. !important : bordure et rayon sont écrits en ligne. */
+#artisan-dashboard-v5.dn-app .gantt-cadre, #artisan-dashboard-v5.dn-app .gantt-compteur { border: 0 !important; border-radius: var(--dn-r) !important; box-shadow: 0 1px 2px rgba(13, 13, 13, .03); }
+/* Planning Gantt : en-tête de la colonne « Chantier » (10 px, trait de 2 px) : petit libellé de la maquette
+   (.pg-h .pg-l : 11 px, espacé de .08em) sur un filet de 1 px ; en-têtes des mois (10 px) : .pg-mh span, 12,5 px ;
+   libellés des cartes de comptage (10 px) : 11 px espacé. !important : taille et bordure écrites en ligne. */
+#artisan-dashboard-v5.dn-app .gantt-col-titre { border-bottom: 1px solid var(--dn-line) !important; font-size: 11px !important; letter-spacing: .08em; }
+#artisan-dashboard-v5.dn-app .gantt-mois { border-bottom: 1px solid var(--dn-line) !important; font-size: 12.5px !important; }
+#artisan-dashboard-v5.dn-app .gantt-intitule { font-size: 11px !important; letter-spacing: .08em; }
+/* Planning Gantt : pourcentage écrit dans la barre d'une tâche (9 px) : 11,5 px, comme l'étiquette de la maquette
+   (.pg-p). La couleur de la palette ne change pas. !important : taille écrite en ligne (S.barLabel). */
+#artisan-dashboard-v5.dn-app .gantt-etiquette { font-size: 11.5px !important; }
+/* Planning Gantt : légende sous le graphique (10 px) : .legend de la maquette, 12 px, 600. !important : taille en
+   ligne. */
+#artisan-dashboard-v5.dn-app .gantt-pied { font-size: 12px !important; font-weight: 600; }
+/* Planning Gantt, tableau des sous-tâches : barre de titre (11 px sur bandeau, filet dessous) : titre de carte de la
+   maquette (.tf-card .card-t), 15 px, sans bandeau ni filet ; en-têtes de colonnes (10 px, trait de 2 px) : 11 px sur
+   un filet de 1 px var(--dn-line). !important : marges intérieures, bordures et tailles écrites en ligne. */
+#artisan-dashboard-v5.dn-app .gantt-titre { padding: 16px 12px 8px !important; border-bottom: 0 !important; font-size: 15px !important; }
+#artisan-dashboard-v5.dn-app .gantt-cadre th { border-bottom: 1px solid var(--dn-line) !important; font-size: 11px !important; }
+/* Planning Gantt, tableau des sous-tâches : devis, responsable et horaire sous le nom de la tâche (10 px) : .tf-n small
+   de la maquette, 12 px. !important : taille en ligne. */
+#artisan-dashboard-v5.dn-app .gantt-sous-info { font-size: 12px !important; }
+/* Planning Gantt, tableau des sous-tâches : pastille de statut (rayon de 3 px, 10 px, 600) : pastille .st de la
+   maquette (24 px de haut, pilule, 12 px, 700) ; ses couleurs passent par les jetons --tv-*. !important : affichage,
+   marges intérieures, rayon, taille et graisse écrits en ligne. */
+#artisan-dashboard-v5.dn-app .gantt-statut { display: inline-flex !important; align-items: center; min-height: 24px; padding: 0 10px !important; border-radius: 999px !important; font-size: 12px !important; font-weight: 700 !important; white-space: nowrap; }
+/* Planning Gantt, tableau des sous-tâches : barre d'avancement (6 px, rayon de 3 px, #E8E8E8) : .meter de la maquette
+   (8 px, pilule, piste var(--dn-track)), remplissage arrondi dont la couleur (palette du Gantt) ne change pas ;
+   pourcentage (10 px, 600) : .prog b, 12,5 px, 700. !important : hauteur, rayons, fond, taille et graisse en ligne. */
+#artisan-dashboard-v5.dn-app .gantt-piste { height: 8px !important; border-radius: 999px !important; background: var(--dn-track) !important; }
+#artisan-dashboard-v5.dn-app .gantt-piste > div { border-radius: 999px !important; }
+#artisan-dashboard-v5.dn-app .gantt-pct { font-size: 12.5px !important; font-weight: 700 !important; }
+/* Planning Gantt, formulaire « Nouvelle sous-tâche » : lien « Réessayer » (11 px) à la taille du message qui le porte
+   (aide-champ, 12,5 px). !important : taille en ligne. */
+#artisan-dashboard-v5.dn-app .gantt-reessayer { font-size: 12.5px !important; }
+
+/* Équipes : sous-lignes du tableau des collaborateurs (rôle, équipe, heures par semaine : 10 px), chef et membres
+   d'une carte d'équipe (10 px), lignes « dont indemnités » et « dont BTP » de l'aperçu du coût (11 px) : .cb-n small
+   de la maquette, 12 px. !important : taille écrite en ligne. */
+#artisan-dashboard-v5.dn-app .eq-sous-info { font-size: 12px !important; }
+/* Équipes, collaborateurs inactifs : puce (fond #F5F5F5 et rayon de 10 px, rendus par jeton et pastille-ronde) : .tag
+   de la maquette, encre secondaire, 700. */
+#artisan-dashboard-v5.dn-app .eq-inactif { color: var(--dn-ink-2); font-weight: 700; }
+/* Équipes, fenêtre Collaborateur : section des données financières (fond #FAFAFA, rayon de 10 px) : .cb-fin de la
+   maquette, filet var(--dn-line), rayon de 16 px, 16 px de marge intérieure ; titres « Salaire et coûts » et
+   « Indemnités journalières » (13 px) : .cb-fin-h h3, 14 px. !important : marge intérieure, rayon et taille en ligne. */
+#artisan-dashboard-v5.dn-app .eq-finances { padding: 16px !important; border: 1px solid var(--dn-line); border-radius: 16px !important; }
+#artisan-dashboard-v5.dn-app .eq-rubrique { font-size: 14px !important; }
+/* Équipes, fenêtre Collaborateur : explication du mode de calcul (encadré jaune #FFFDE7 ou blanc, fileté, 11 px) : texte
+   .cap de la maquette (#cb-modo-t), sans fond ni filet, en 12,5 px par aide-champ, à l'écart normal de la section
+   (12 px). !important : marges, fond et bordure écrits en ligne. */
+#artisan-dashboard-v5.dn-app .eq-mode-calcul { margin-top: 0 !important; padding: 0 !important; border: 0 !important; background: transparent !important; }
+/* Équipes, fenêtre Collaborateur : pastille « source » du champ saisi en mode auto (9 px, rayon de 4 px) : pastille
+   jaune de la maquette (.st.yel : #FFF3BF, #7A5900, 12 px, pilule), haute de 16 px pour ne pas décaler le champ sous
+   le libellé. !important : marges intérieures, rayon, fond, couleur et taille écrits en ligne. */
+#artisan-dashboard-v5.dn-app .eq-source { padding: 0 8px !important; border-radius: 999px !important; background: #FFF3BF !important; color: #7A5900 !important; font-size: 12px !important; line-height: 16px; }
+/* Équipes, fenêtre Collaborateur : encadré de la décomposition salariale (blanc fileté, 12 px) : .cb-dec-l de la
+   maquette, fond var(--dn-bg) par jeton, sans filet, 12 px 14 px de marge intérieure, 13 px. !important : marge
+   intérieure, bordure et taille écrites en ligne. */
+#artisan-dashboard-v5.dn-app .eq-decomposition { padding: 12px 14px !important; border: 0 !important; font-size: 13px !important; }
+/* Équipes, fenêtre Équipe : type de compte des collaborateurs à cocher (v5-badge forcé à 10 px) : pastille de 12 px du
+   nouveau design. !important : taille en ligne. */
+#artisan-dashboard-v5.dn-app .eq-choix-membres .v5-badge[style*="font-size: 10px"] { font-size: 12px !important; }
+
+/* Chantiers, bloc « Équipe par jour » : pastilles « n jour(s) modifié(s) » et « Férié » (9 px), boutons « Rétablir »
+   et « Modifier » (10 px) : pastille et petit bouton du nouveau design, 12 px. !important : taille en ligne. */
+#artisan-dashboard-v5.dn-app .eqj-bloc .v5-badge[style*="font-size: 9px"] { font-size: 12px !important; }
+#artisan-dashboard-v5.dn-app .eqj-bloc .v5-btn-sm[style*="font-size: 10px"] { font-size: 12px !important; }
+/* Chantiers, bloc « Équipe par jour » : lignes des jours (rayon de 4 px, 11 px) : ligne de liste de la maquette, rayon
+   de 12 px, 12 px (couleurs par jetons) ; notes « pointage » et « Chantier très long » (10 px) : 12 px. !important :
+   rayon et tailles écrits en ligne. */
+#artisan-dashboard-v5.dn-app .eqj-jour { border-radius: 12px !important; font-size: 12px !important; }
+#artisan-dashboard-v5.dn-app .eqj-note { font-size: 12px !important; }
+
+/* ─── Troisième passe, groupe « chantiers-depenses » ─── */
+/* Chantiers BTP, tableau des chantiers : pastilles GPS, Devis, Météo et membres supplémentaires (v5-badge forcé à 9 px
+   en ligne) : pastille .st de la maquette, 12 px (hauteur de 24 px, coin rond et graisse viennent déjà de .v5-badge) ;
+   leurs icônes de 9 px suivent, comme celle de l'adresse (attribut SVG, battu sans !important). !important : taille
+   écrite en ligne. */
+#artisan-dashboard-v5.dn-app .chant-pastille { font-size: 12px !important; }
+#artisan-dashboard-v5.dn-app :is(.chant-pastille, .chant-adresse) svg { width: 12px; height: 12px; }
+/* Chantiers BTP, tableau : adresse sous le titre (10 px, marge de 2 px) : .t-obra small de la maquette, 12 px, marge
+   haute de 3 px ; la couleur passe par var(--tv-text-mid). !important : taille et marge écrites en ligne. */
+#artisan-dashboard-v5.dn-app .chant-adresse { margin-top: 3px !important; font-size: 12px !important; }
+/* Chantiers BTP : statut en lecture seule du tableau (texte de 10 px) et pastilles de statut des documents liés et de la
+   fenêtre « Lier un devis » (9 px, coin de 10 px) : pastille .st de la maquette (24 px, 12 px, 700, ronde). Le statut en
+   lecture seule ne porte aucune couleur d'état dans le code : pastille neutre (.st.mute). !important : taille, graisse,
+   marges et coin écrits en ligne. */
+#artisan-dashboard-v5.dn-app :is(.chant-etat, .chant-statut-lu) { display: inline-flex; align-items: center; min-height: 24px; padding: 0 10px !important; border-radius: 999px !important; font-size: 12px !important; font-weight: 700 !important; white-space: nowrap; }
+#artisan-dashboard-v5.dn-app .chant-statut-lu { background: #F0F0EC; color: #5E5E59; }
+/* Chantiers BTP, tableau : liste du statut (v5-filter-sel à 10 px et 2px 6px dans une pastille de 44 px) : la commande
+   d'une cellule de la maquette (td .btn-sm), 32 px de haut, 12,5 px. La hauteur passe sans !important (1,2,0 contre
+   0,3,0 pour .v5-filter-sel) ; !important : taille et marges écrites en ligne. */
+#artisan-dashboard-v5.dn-app .chant-statut { height: 32px; padding: 0 12px !important; font-size: 12.5px !important; }
+/* Chantiers BTP, encadrés « Devis et factures liés » : texte de 11 px : celui de la liste de documents de la maquette
+   (.docs-l li, 12,5 px) ; bouton « Lier un devis » forcé à 10 px : les 12 px de .v5-btn-sm ; « Aucun document lié » en
+   italique : la légende droite de la maquette (.cap). Bord, bandeau et gris passent par var(--tv-…). !important :
+   taille et style écrits en ligne. */
+#artisan-dashboard-v5.dn-app .chant-docs { font-size: 12.5px !important; }
+#artisan-dashboard-v5.dn-app .chant-docs-btn { font-size: 12px !important; }
+#artisan-dashboard-v5.dn-app .chant-docs-vide { font-style: normal !important; }
+/* Chantiers BTP, fenêtre de prolongation, « Nouveau calcul » : écarts de 10 px sous les montants : 12 px, comme
+   .rn-lim small de la maquette (les libellés prennent .aide-champ). !important : taille écrite en ligne. */
+#artisan-dashboard-v5.dn-app .chant-ecart { font-size: 12px !important; }
+/* Chantiers BTP, fiche d'un chantier en modification, « Dépenses du chantier (HT) » : lignes de la liste et ligne du
+   total (11 px) : 12,5 px, comme les listes de la maquette (.docs-l li) ; les lignes prennent aussi .frais-ligne (filet,
+   coin de 12 px, fond #FAFAF7). !important : taille écrite en ligne. */
+#artisan-dashboard-v5.dn-app .dep-liste > li { font-size: 12.5px !important; }
+/* Même bloc : étiquette « Note de frais · employé » (violet Material, 10 px, coin de 3 px) : pastille .st.vio de la
+   maquette (fond #EDE7FF, texte var(--tv-vio), 24 px, 12 px, 700) ; son bord passe par var(--tv-vio-bg), la couleur du
+   fond. !important : taille, marges et coin écrits en ligne. */
+#artisan-dashboard-v5.dn-app .dep-conta { display: inline-flex; align-items: center; min-height: 24px; padding: 0 10px !important; border-radius: 999px !important; background: #EDE7FF; font-size: 12px !important; font-weight: 700; white-space: nowrap; }
+/* Portail client, liste des clients : pastilles de type et de statut forcées à 10 px (v5-badge) : pastille .st de la
+   maquette, 12 px ; lignes « chantiers · budget » et « adresse · dates · budget » (11 px) : .c2 small et .cl-h small,
+   12 px ; libellé Actif/Inactif de l'interrupteur (10 px) : .pt-sw b, 13 px. !important : tailles écrites en ligne. */
+#artisan-dashboard-v5.dn-app .pcli-clients .v5-badge { font-size: 12px !important; }
+#artisan-dashboard-v5.dn-app .pcli-sous-info { font-size: 12px !important; }
+#artisan-dashboard-v5.dn-app .pcli-etat { font-size: 13px !important; }
+/* Portail client, cartes « Ce que le client voit » et « Comment ça fonctionne » (11 px) : listes de la maquette
+   (.pt-txt ul), 13,5 px à l'encre ; l'interligne de 1.8 reste : les points sont séparés par des <br>, il tient lieu de
+   l'écart de 5 px. !important : taille écrite en ligne. */
+#artisan-dashboard-v5.dn-app .pcli-explication { font-size: 13.5px !important; }
+/* Sous-traitance, offres publiées : lieu, début et durée, puis budget et intervenants (11 px) : .bo-m de la maquette,
+   13 px à l'encre 2 ; jours restants (10 px) : .rc-cnt, 12,5 px, 700. !important : tailles écrites en ligne. */
+#artisan-dashboard-v5.dn-app .stt-offre-ligne { font-size: 13px !important; }
+#artisan-dashboard-v5.dn-app .stt-jours { font-size: 12.5px !important; font-weight: 700; }
+/* Sous-traitance, onglet Candidats : ville, expérience et note (10 px) : .rc-ch small de la maquette, 12,5 px ;
+   proposition (11 px) : .rc-dl, 13,5 px ; le nom (12 px) prend les 14 px de la maquette pour rester au-dessus de ces
+   deux lignes. !important : tailles écrites en ligne. */
+#artisan-dashboard-v5.dn-app .stt-cand-nom { font-size: 14px !important; }
+#artisan-dashboard-v5.dn-app .stt-cand-info { font-size: 12.5px !important; }
+#artisan-dashboard-v5.dn-app .stt-proposition { font-size: 13.5px !important; }
+/* Sous-traitance, onglet Sous-traitants, tableau : sous-lignes « NIF · responsable » et lot (10 px) : .c2 small de la
+   maquette, 12 px (var(--v5-text-light) vaut déjà l'encre 3). !important : taille écrite en ligne. */
+#artisan-dashboard-v5.dn-app .stt-sous-ligne { font-size: 12px !important; }
+
+/* ─── Troisième passe, groupe « agenda-meteo-rentabilite » ─── */
+/* Agenda BTP (AgendaBtpSection) : étiquette d'un événement, d'une réservation ou d'un jalon (vues Jour et Semaine, liste
+   « à confirmer »), comme .ag-ev de la maquette : padding 4px 7px, coins de 8 px, 11,5 px ; le liseré gauche de 3 px reste.
+   !important : padding, coins (0 3px 3px 0) et taille (10 px en taille mini) sont écrits en ligne. */
+#artisan-dashboard-v5.dn-app .agd-ev { padding: 4px 7px !important; border-radius: 8px !important; font-size: 11.5px !important; }
+/* Agenda BTP, vue Mois : les mêmes étiquettes en lignes .agm-e de la maquette (10,5 px, encre-2, sans aplat ni liseré),
+   précédées d'une pastille ronde de 6 px dans la couleur de l'élément, reprise de la couleur du liseré écrit en ligne.
+   !important : padding, liseré, fond, couleur et taille sont écrits en ligne. */
+#artisan-dashboard-v5.dn-app .agd-mois .agd-ev { padding: 0 2px !important; border-left-width: 0 !important; background: none !important; color: var(--dn-ink-2) !important; font-size: 10.5px !important; }
+#artisan-dashboard-v5.dn-app .agd-mois .agd-ev::before { content: ''; flex: none; width: 0; height: 6px; border-left: 6px solid; border-left-color: inherit; border-radius: 50%; }
+/* Agenda BTP, rangée « Journée » des éléments sans heure : libellé en 11 px comme .agg-hr span de la maquette (couleur
+   encre-3 par le jeton en ligne). !important : 10 px en ligne. */
+#artisan-dashboard-v5.dn-app .agd-journee { font-size: 11px !important; }
+/* Agenda BTP, légende des types : .legend de la maquette, 12 px en graisse 600 (couleur encre-3 par le jeton en ligne).
+   !important : 11 px en ligne. */
+#artisan-dashboard-v5.dn-app .agd-legende { font-size: 12px !important; font-weight: 600; }
+/* Agenda de l'artisan (CalendarSection), vues Jour et Semaine : carte d'un rendez-vous à coins de 8 px comme .ag-ev de la
+   maquette (décision L4-25), le liseré gauche de 3 px reste. La carte porte un clic sans clavier (Sonar S1082) : sa ligne
+   d'ouverture ne change pas, la règle la vise par son enfant marqué (.agd-rdv-corps en vue Jour, .agd-rdv-motif en vue
+   Semaine). !important : coins écrits en ligne. */
+#artisan-dashboard-v5.dn-app div:has(> :is(.agd-rdv-corps, .agd-rdv-motif)) { border-radius: 8px !important; }
+/* Agenda de l'artisan, vue Semaine : motif du rendez-vous en 11 px (.ag-ev small). !important : 10 px en ligne. */
+#artisan-dashboard-v5.dn-app .agd-rdv-motif { font-size: 11px !important; }
+/* Agenda de l'artisan, vue Mois : marque d'absence (⚙ ou ✕) et lignes des rendez-vous en 10,5 px comme .agm-e de la
+   maquette. !important : 9 et 10 px en ligne. */
+#artisan-dashboard-v5.dn-app .agd-mois-texte { font-size: 10.5px !important; }
+/* Agenda de l'artisan, vue Semaine : en-tête d'un jour d'absence sur le fond des absences (variable --tv-absence-bg, .agg-col.aus
+   de la maquette), comme les cases de sa colonne. L'en-tête porte un clic sans clavier (S1082) : la règle le vise par son
+   libellé .absence-entete. Sans la variable, le repli redonne le fond du Rétro. !important : fond écrit en ligne. */
+#artisan-dashboard-v5.dn-app div:has(> .absence-entete) { background: var(--tv-absence-bg, #FBE4E4) !important; }
+/* Agenda BTP, chronogramme des fins de chantier (ChronogrammeFins) : dates et client sous le titre d'une ligne en 12 px comme
+   .c2 small de la maquette (couleur encre-3 par le jeton en ligne). !important : 11 px en ligne. */
+#artisan-dashboard-v5.dn-app .chrono-detail { font-size: 12px !important; }
+/* Horaires de l'artisan (HorairesSection, feuille du composant) : liseré gauche de 3 px du jour actif (gris dans ce design),
+   jour inactif sur fond #FAFAFA, point #D0D0D0, libellé #999, heures désactivées #F5F5F5 / #BBB, dégradés des créneaux, pied
+   en 11 px #888. Maquette (.hr-dia, .hr-dia.off) : filet de 1 px, ni fond gris ni dégradé, libellé inactif en encre-3, champs
+   désactivés sur le fond de page, pied comme .cap. Sans !important : la feuille du composant n'en a pas et ces sélecteurs
+   sont plus spécifiques. */
+#artisan-dashboard-v5.dn-app .h2-day.active { border-left-width: 1px; }
+#artisan-dashboard-v5.dn-app .h2-day.inactive { background: var(--dn-card); }
+#artisan-dashboard-v5.dn-app .h2-dot.off { background: #C9C9C2; }
+#artisan-dashboard-v5.dn-app .h2-day.inactive .h2-day-label { color: var(--dn-ink-3); }
+#artisan-dashboard-v5.dn-app .h2-time:disabled { background: var(--dn-bg); color: var(--dn-ink-3); }
+#artisan-dashboard-v5.dn-app :is(.h2-slot-rdv, .h2-slot-visite) { background: none; }
+#artisan-dashboard-v5.dn-app .h2-foot-l { font-size: 12.5px; color: var(--dn-ink-3); }
+/* Horaires de la société (HorairesSection, branche BTP, feuille du composant) : jour fermé sur fond #FAFAFA, nom du jour #999,
+   « Fermé » en 12 px #BBB italique, panneau des lots sur fond #FAFAFA avec un liseré gauche de 3 px. Maquette (.hr-dia.off,
+   .hr-h.fe, .hr-lt) : sans fond ni liseré, nom du jour et « Fermé » en encre-3, « Fermé » en gras et droit. Sans !important :
+   la feuille du composant n'en a pas et ces sélecteurs sont plus spécifiques. */
+#artisan-dashboard-v5.dn-app .h-row.is-off { background: none; }
+#artisan-dashboard-v5.dn-app .h-row.is-off .h-day { color: var(--dn-ink-3); }
+#artisan-dashboard-v5.dn-app .h-closed { color: var(--dn-ink-3); font-weight: 700; font-style: normal; }
+#artisan-dashboard-v5.dn-app .h-svc-panel { border-left: 0; background: none; }
+/* Horaires de la société, lots du panneau : pastilles .hr-pill / .tag de la maquette en 12 px (gras de .v5-chip), non cochées
+   #F1F1EE encre-2, cochées #FFF4C2 / #5C4500, comme .h-pill. !important : fond et couleur écrits en ligne. */
+#artisan-dashboard-v5.dn-app .hor-lot { padding: 4px 10px; font-size: 12px; background: #F1F1EE !important; color: var(--dn-ink-2) !important; }
+#artisan-dashboard-v5.dn-app input:checked + .hor-lot { background: #FFF4C2 !important; color: #5C4500 !important; }
+/* Météo chantiers (MeteoChantierSection), prévisions sur 5 jours : tuiles .mt-day de la maquette, coins de 12 px, padding 10px 4px,
+   fond de page chaque jour (le fond d'alerte écrit en ligne passe devant : pas d'!important sur le fond) ; détail pluie ou vent
+   en 11,5 px (.mt-day small). !important : coins, padding et taille écrits en ligne. */
+#artisan-dashboard-v5.dn-app .mtc-jour { padding: 10px 4px !important; border-radius: 12px !important; background: var(--dn-bg); }
+#artisan-dashboard-v5.dn-app .mtc-detail { font-size: 11.5px !important; }
+/* Rentabilité chantiers (RentabiliteChantierSection) : petits textes de la maquette, 11 px pour le graphique budget / réalisé
+   (.rn-col small), 12 px pour les cartes, le tableau des coûts, l'unité €/h et la valeur barrée du simulateur (.c2 small,
+   .rn-t small) ; couleurs par les jetons en ligne. !important : tailles de 9 à 11 px écrites en ligne. */
+#artisan-dashboard-v5.dn-app .rent-col { font-size: 11px !important; }
+#artisan-dashboard-v5.dn-app .rent-petit { font-size: 12px !important; }
+/* Rentabilité, répartition des coûts : barre .rn-bar de la maquette, 14 px de haut, coins de 7 px, piste #EFEFEC, segments
+   pleine hauteur et sans écart (.v5-prog-row du Rétro les centre avec 8 px d'écart). Les couleurs des segments restent
+   (décision) ; leurs pourcentages aussi, la légende n'en donnant pas. !important : hauteur, coins et fond écrits en ligne ;
+   l'alignement et l'écart ne viennent que de la feuille Rétro, moins spécifique. */
+#artisan-dashboard-v5.dn-app .rent-barre { align-items: stretch; gap: 0; height: 14px !important; border-radius: 7px !important; background: #EFEFEC !important; }
+
+/* ─── Troisième passe, groupe « finances-salaries » ─── */
+/* Comptabilité (artisan et société), onglet Dépenses : montant des tuiles des principales catégories de charges
+   (.compta-charge-val), écrit en ligne en 20 px et aux couleurs Material de chaque catégorie (bleu, violet, orange…) :
+   chiffre des tuiles .kpi de la maquette, à l'encre et à la taille des autres tuiles de l'écran (.cpta-kpi-val : 32 px,
+   26 px sur téléphone, comme la règle des petits écrans) ; la catégorie se lit au libellé. !important : couleur et
+   taille sont écrites en ligne. */
+#artisan-dashboard-v5.dn-app .compta-charge-val { font-size: 32px !important; color: var(--dn-ink) !important; }
+@media (max-width: 600px) {
+  #artisan-dashboard-v5.dn-app .compta-charge-val { font-size: 26px !important; }
+}
+
+/* Comptabilité, onglet Déclaration : encadré « TVA à payer / Crédit de TVA » (.compta-tva-solde, coins de 14 px par
+   encadre-doux) : son libellé d'état (10 px) et sa précision (« Montant à reverser… », 11 px #666) en 12 px, comme les
+   petits textes des encadrés de la maquette (.cap, .legend) ; les couleurs d'état restent celles de l'écran, la précision
+   passant à l'encre 2 par var(--tv-text-secondary). !important : tailles écrites en ligne. */
+#artisan-dashboard-v5.dn-app .compta-tva-solde > div > div { font-size: 12px !important; }
+
+/* Assistant comptable Léa : aide « Entrée = envoyer » sous le champ de la Comptabilité (.compta-lea-aide, 10 px au gris
+   pâle) et sous-titre « Agent IA Comptabilité » de la Comptabilité IA BTP (.compta-lea-role, 10 px) : le sous-titre de
+   l'assistant de la maquette (.bot-h small : 12 px, encre 3). !important : taille et couleur écrites en ligne. */
+#artisan-dashboard-v5.dn-app .compta-lea-aide, #artisan-dashboard-v5.dn-app .compta-lea-role { font-size: 12px !important; color: var(--dn-ink-3) !important; }
+
+/* Statistiques : légende du camembert « Répartition CA par chantier » (.stats-legende, 11 px, libellés #666) : la légende
+   des graphiques de la maquette (.legend : 12 px, 600, encre 3 par var(--tv-text-mid)) ; les pastilles de couleur des
+   séries restent. !important : taille écrite en ligne. */
+#artisan-dashboard-v5.dn-app .stats-legende { font-size: 12px !important; font-weight: 600; }
+
+/* Conformité, carte d'un document : résultat de l'analyse « Document vérifié / suspect » (.conformite-verif, 10 px) :
+   12 px comme l'échéance du document juste au-dessus (.v5-w-doc-exp) ; ses couleurs d'état restent. !important : taille
+   écrite en ligne. */
+#artisan-dashboard-v5.dn-app .conformite-verif { font-size: 12px !important; }
+
+/* Notes de frais (Contas), formulaire : nom d'un justificatif PDF dans sa vignette (.ndf-vignette, 10 px) : 11 px, le plus
+   petit libellé de la maquette, à l'encre 2. !important : taille écrite en ligne. */
+#artisan-dashboard-v5.dn-app .ndf-vignette { font-size: 11px !important; color: var(--dn-ink-2); }
+
+/* Notes de frais (Contas), bandeau de l'année : nom du mois sous chaque barre (.ndf-mois, 10 px, 400 ; mois affiché en
+   700) : étiquettes de l'axe du graphique de la maquette (.xl : 600, encre 3 par var(--tv-text-mid) ; mois courant en
+   800), à 11,5 px comme les mois du graphique de la Comptabilité (.cpta-bar-lbl). !important : taille et graisse écrites
+   en ligne. */
+#artisan-dashboard-v5.dn-app .ndf-mois { font-size: 11.5px !important; font-weight: 600 !important; }
+#artisan-dashboard-v5.dn-app [aria-current="date"] > .ndf-mois { font-weight: 800 !important; }
+
+/* Mon espace salarié : mention des pointages ouverts sous les heures d'un mois (onglet Heures, 10 px) et source de
+   chaque règle (onglet Droits, 11 px) (.salarie-detail) : 12 px, comme les textes secondaires de la maquette (.c2 small) ;
+   couleurs de l'écran (orangé d'avertissement, encre 3). !important : taille écrite en ligne. */
+#artisan-dashboard-v5.dn-app .salarie-detail { font-size: 12px !important; }
+
+/* ─── Troisième passe, groupe « messages-marche » ─── */
+/* Messagerie (Messages / Communication pro), onglets Tous / Particuliers / Pro : compteur de non-lus (.msg-compteur)
+   comme la pastille .chip span de la maquette (22 x 20 px, coins de 10 px, fond #F1F1EE, 11,5 px, encre). !important :
+   la taille est écrite en ligne (10 px). */
+#artisan-dashboard-v5.dn-app .msg-compteur { display: inline-grid; place-items: center; min-width: 22px; height: 20px; padding: 0 6px; border-radius: 10px; background: #F1F1EE; font-size: 11.5px !important; color: var(--dn-ink); }
+
+/* Messagerie, étiquette du type de contact (.badge) : pastille .pill de la maquette dans la liste des conversations
+   (20 px, 0 8px, 11 px), 12 px dans l'en-tête de la conversation (.chat-h small) ; couleurs de .badge-* gardées.
+   !important : taille et marges intérieures sont écrites en ligne (8 et 9 px, 1px 5px et 1px 6px). */
+#artisan-dashboard-v5.dn-app .v7-msg-item .badge { min-height: 20px; padding: 0 8px !important; font-size: 11px !important; }
+#artisan-dashboard-v5.dn-app .v7-msg-header .badge { padding: 0 10px !important; font-size: 12px !important; }
+
+/* Messagerie, réponses rapides sous la conversation et boutons Devis / Rapport / Facture de la barre « Envoyer un
+   document » (.msg-puce, boutons « btn btn-sm » sans aucune règle dans les deux designs) : pastille .tag de la
+   maquette (26 px, pilule, fond #F1F1EE, encre 2, 12 px, 700), survol de .chip. !important : taille écrite en ligne (9 px). */
+#artisan-dashboard-v5.dn-app .msg-puce { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border: 1px solid transparent; border-radius: 999px; background: #F1F1EE; color: var(--dn-ink-2); font-size: 12px !important; font-weight: 700; white-space: nowrap; cursor: pointer; }
+#artisan-dashboard-v5.dn-app .msg-puce:hover { border-color: #C9C9C2; color: var(--dn-ink); }
+
+/* Messagerie (heure d'un message système, d'un message, d'un ordre de mission : .msg-heure) et Canal Pro (heure d'un
+   message : .cpro-heure) : .msg small de la maquette (11 px, encre 3). !important : taille et couleur sont écrites en
+   ligne (9 ou 10 px ; tv.textMuted, rgba(0,0,0,.5) ou var(--text-muted), variable définie nulle part). */
+#artisan-dashboard-v5.dn-app .msg-heure, #artisan-dashboard-v5.dn-app .cpro-heure { font-size: 11px !important; color: var(--dn-ink-3) !important; }
+
+/* Messagerie, barre « Envoyer un document » : libellé (.msg-doc-libelle) en 12 px, encre 3, sans voile d'opacité.
+   !important : taille et opacité sont écrites en ligne (10 px, .7). */
+#artisan-dashboard-v5.dn-app .msg-doc-libelle { font-size: 12px !important; color: var(--dn-ink-3); opacity: 1 !important; }
+
+/* Messagerie, carte d'un document (devis, rapport, facture) : date du document (.msg-doc-date) en 11 px comme .msg small,
+   l'opacité sur l'encre gardée. !important : taille écrite en ligne (10 px). */
+#artisan-dashboard-v5.dn-app .msg-doc-date { font-size: 11px !important; }
+
+/* Canal Pro, en-tête « Contacts » de la liste (.cpro-entete) : libellé de section de la maquette (th, .pg-l : 11 px,
+   700, .08em, capitales, encre 3). !important : taille, graisse, espacement et couleur sont écrits en ligne. */
+#artisan-dashboard-v5.dn-app .cpro-entete { font-size: 11px !important; font-weight: 700 !important; letter-spacing: .08em !important; color: var(--dn-ink-3) !important; }
+
+/* Canal Pro, nom de l'expéditeur d'un message reçu (.cpro-nom) : comme .v5-msg-cb .v5-msg-snd (11,5 px, 700, encre 3).
+   !important : taille, graisse et couleur sont écrites en ligne (10 px, 600, tv.textMuted). */
+#artisan-dashboard-v5.dn-app .cpro-nom { font-size: 11.5px !important; font-weight: 700 !important; color: var(--dn-ink-3) !important; }
+
+/* Canal Pro, étiquette de rôle de repli (.v22-tag, rôle absent de ROLE_TAG_CLASS) : 11 px comme les étiquettes
+   .v5-badge voisines (règle .canal-pro .v5-badge[style*="font-size: 9px"]). !important : taille écrite en ligne (9 px). */
+#artisan-dashboard-v5.dn-app .canal-pro .v22-tag[style*="font-size: 9px"] { font-size: 11px !important; }
+
+/* Assistant Fixy (fenêtre de discussion) : pastilles de résultat d'action (.bot-action) à la mesure de .st (24 px,
+   0 10px, 12 px, 700), couleurs Tailwind vert et rouge gardées ; aide « Cliquez sur le micro » (.bot-aide) en 12 px
+   encre 3 comme .bot-h small. Sans !important : classes Tailwind en couche (@layer utilities). */
+#artisan-dashboard-v5.dn-app .bot-action { min-height: 24px; padding: 0 10px; font-size: 12px; font-weight: 700; }
+#artisan-dashboard-v5.dn-app .bot-aide { font-size: 12px; color: var(--dn-ink-3); }
+
+/* Assistant Fixy : fond de la zone des messages et des actions rapides (.bg-gray-50) et filets des bulles, de la bande
+   d'actions, du formulaire et du champ (.border-gray-100 / -200), repeints #F5F5F5 et #E8E8E8 par les règles Tailwind
+   du Rétro (dashboard-v5-overrides.css) : fond et filet du nouveau design, dans la seule fenêtre. Sans !important :
+   règles Rétro sans !important et moins précises ; le focus du champ (règle plus précise) garde son filet à l'encre. */
+#artisan-dashboard-v5.dn-app .fixy-fenetre .bg-gray-50 { background: var(--dn-bg); }
+#artisan-dashboard-v5.dn-app .fixy-fenetre :is(.border-gray-100, .border-gray-200) { border-color: var(--dn-line); }
+
+/* Marketplace pro (.mkt-ecran) : étiquettes .v5-badge des annonces (état, catégorie, type), de « Mes annonces » et des
+   demandes reçues en 12 px comme .st. !important : taille écrite en ligne (9 ou 10 px). */
+#artisan-dashboard-v5.dn-app .mkt-ecran .v5-badge[style*="font-size"] { font-size: 12px !important; }
+
+/* Marketplace pro, carte d'annonce : lignes lieu et date / vues (.mkt-ligne) comme les lignes .bo-m de la maquette
+   (13 px, encre 2). !important : taille et couleur sont écrites en ligne (11 et 10 px, tv.textMuted). */
+#artisan-dashboard-v5.dn-app .mkt-ligne { font-size: 13px !important; color: var(--dn-ink-2) !important; }
+
+/* Marketplace pro, compteur d'un onglet (.mkt-compteur) : mesures de .kcount (24 x 22 px, 0 7px, coins de 11 px,
+   11,5 px) ; l'aplat jaune est gardé (un fond carte disparaîtrait sur l'onglet blanc). !important : coins, marges
+   intérieures et taille sont écrits en ligne. */
+#artisan-dashboard-v5.dn-app .mkt-compteur { display: inline-grid; place-items: center; min-width: 24px; height: 22px; padding: 0 7px !important; border-radius: 11px !important; font-size: 11.5px !important; }
+
+/* Marketplace pro, demandes reçues : date de la demande (.mkt-date) comme .cap (12,5 px, encre 3). !important : taille
+   et couleur sont écrites en ligne (10 px, tv.textMuted). */
+#artisan-dashboard-v5.dn-app .mkt-date { font-size: 12.5px !important; color: var(--dn-ink-3) !important; }
+
+/* Marketplace pro, fenêtre « Confirmer la suppression » : bouton Supprimer (.mkt-suppr) plein comme .btn-del de la
+   maquette (fond et filet rouges, texte blanc, 700). !important : fond, filet et couleur sont écrits en ligne (#FFEBEE,
+   #E53935). */
+#artisan-dashboard-v5.dn-app .mkt-suppr { background: var(--dn-red) !important; border-color: var(--dn-red) !important; color: #fff !important; font-weight: 700; }
+
+/* Demandes de prix (RFQ), détail d'une demande : message (.rfq-message) à la taille du corps comme le <p> de .cf-msg
+   (13,5 px ; l'encre vient du style en ligne, jeton text). !important : taille écrite en ligne (12 px). */
+#artisan-dashboard-v5.dn-app .rfq-message { font-size: 13.5px !important; }
+
+/* Demandes de prix (.rfq-cadre), tableaux .v5-dt : cellules référence, catégorie, notes et dates à la taille du tableau
+   (13,5 px, comme table.v5-dt) au lieu de 11 px. !important : taille écrite en ligne. */
+#artisan-dashboard-v5.dn-app .rfq-cadre .v5-dt td[style*="font-size: 11px"] { font-size: 13.5px !important; }
+
+/* Demandes de prix, liste : extrait du message sous le titre (.rfq-extrait) comme .c2 small (12 px, 500, encre 3 en
+   ligne, jeton text-mid). !important : taille et graisse sont écrites en ligne (10 px, 400). */
+#artisan-dashboard-v5.dn-app .rfq-extrait { font-size: 12px !important; font-weight: 500 !important; }
+
+/* Demandes de prix, liste : « 0 » offre (.rfq-nb) dans la pastille .cf-n de la maquette (26 x 24 px, pilule, fond
+   #EFEFEC, 800, 12,5 px). !important : taille écrite en ligne (11 px). */
+#artisan-dashboard-v5.dn-app .rfq-nb { display: inline-grid; place-items: center; min-width: 26px; height: 24px; padding: 0 7px; border-radius: 999px; background: #EFEFEC; font-size: 12.5px !important; font-weight: 800; }
+
+/* Demandes de prix, fenêtre « Nouvelle demande » : bouton x qui retire un produit (.rfq-retirer) comme .oc-x de la
+   maquette (encre 2 en ligne, sans fond ni filet, 6 px, coins de 6 px, survol #F4F4F1 / #B42318). !important au
+   survol : fond et couleur sont écrits en ligne. */
+#artisan-dashboard-v5.dn-app .rfq-retirer { padding: 6px; border-radius: 6px; }
+#artisan-dashboard-v5.dn-app .rfq-retirer:hover { background: #F4F4F1 !important; color: #B42318 !important; }
+
+/* Pipeline (kanban) : total d'une colonne (.pipe-total) comme .pp-tot de la maquette (12,5 px, 700, encre 2 en ligne
+   par le jeton text-secondary). !important : taille écrite en ligne (10 px). */
+#artisan-dashboard-v5.dn-app .pipe-total { font-size: 12.5px !important; font-weight: 700; }
+
+/* ─── Troisième passe, groupe « reglages-divers » ─── */
+/* Mon profil, Informations de paiement (aperçu sur le document) et Paramètres de l'agenda (options de la validation
+   automatique) : encadrés à coins de 8 et 6 px écrits en ligne ; ils prennent la classe générique encadre-doux (coins
+   de 14 px, plus haut), rien à ajouter ici. Zones d'intervention : listes de suggestions des départements et des villes
+   (classe générique liste-suggestions : coins de 14 px et ombre ; filet passé au jeton --tv-border). Région, code postal,
+   commune parente, type et coche écrits en 10 et 11 px : texte secondaire de la maquette (.c2 small), 12 px.
+   !important : la taille est écrite en ligne. */
+#artisan-dashboard-v5.dn-app .profil-suggestions [style*="font-size: 10px"], #artisan-dashboard-v5.dn-app .profil-suggestions [style*="font-size: 11px"] { font-size: 12px !important; }
+/* Mon profil, Sécurité : indicateur de robustesse du nouveau mot de passe (classes set-pw-* de dashboard-v5.css : barres
+   de 4 px à coins de 2 px sur #E8E8E8, libellé et critères de 10 px en #BBB, puce de 9 px, libellé actif en jaune sur
+   blanc) : maquette .pf-bar (piste var(--dn-track) en pilule, 6 px), .pf-pwm b (12,5 px gras à l'encre) et .pf-req
+   (12,5 px en encre 2, puce à la taille du texte, critère rempli en vert : règle .set-pw-crit.ok plus haut, d'où
+   :not(.ok)). Barre allumée : le jaune de .active, gardé par :not(.active). Sans !important : classes simples, sans
+   style en ligne. */
+#artisan-dashboard-v5.dn-app .set-pw-strength-bar { height: 6px; border-radius: 99px; }
+#artisan-dashboard-v5.dn-app .set-pw-strength-bar:not(.active) { background: var(--dn-track); }
+#artisan-dashboard-v5.dn-app .set-pw-strength-label { font-size: 12.5px; font-weight: 700; color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app .set-pw-crit { font-size: 12.5px; }
+#artisan-dashboard-v5.dn-app .set-pw-crit:not(.ok) { color: var(--dn-ink-2); }
+#artisan-dashboard-v5.dn-app .set-pw-crit::before { font-size: inherit; }
+/* Mon profil, Profil professionnel : cadre du logo de l'entreprise (pointillé de 2 px #E0E0E0, coins de 6 px, fond
+   #F5F5F5) : cadre .pf-logo de la maquette (pointillé de 1 px var(--dn-line-2), coins de 10 px, fond blanc) ; lettre
+   « L » de remplacement (10 px) en 12 px, couleur passée au jeton --tv-text-mid. !important : bordure, coins, fond et
+   taille sont écrits en ligne. */
+#artisan-dashboard-v5.dn-app .profil-logo { border: 1px dashed var(--dn-line-2) !important; border-radius: 10px !important; background: var(--dn-card) !important; }
+#artisan-dashboard-v5.dn-app .profil-logo > span { font-size: 12px !important; }
+
+/* Modules (société BTP : OrganisationDuMenu, classes mc-* ; artisan : ModulesArtisan, classes ma-* ; styles posés par
+   une balise <style> de chaque écran) : lignes de module (7px 8px, coins de 5 px) : .md-r de la maquette (6px 8px, coins
+   de 10 px, survol #FAFAF7 ; le filet et l'ombre du survol restent). Module éteint (libellé #BBB barré) : .md-r.off de
+   la maquette, libellé à l'encre et icône atténués (opacité .45), sans barré. Sans !important : les règles des écrans
+   sont des classes simples. */
+.v5-app.dn-app .mc-row, .v5-app.dn-app .ma-ligne { padding: 6px 8px; border-radius: 10px; }
+.v5-app.dn-app .mc-row:hover, .v5-app.dn-app .ma-ligne:hover { background: #FAFAF7; }
+.v5-app.dn-app .mc-off .mc-label, .v5-app.dn-app .ma-off .ma-libelle { color: var(--dn-ink); text-decoration: none; opacity: .45; }
+.v5-app.dn-app .mc-off .mc-icon, .v5-app.dn-app .ma-off .ma-icone { opacity: .45; }
+/* Organisation du menu (société BTP) : poignées de glissement (#CCC) : .md-g de la maquette (#B5B5AE) ; boutons ▲/▼ et ✕
+   d'une rubrique (#BBB et #DDD, coins de 3 px) : .md-ib (encre 2, coins de 8 px, survol #F3F3EF à l'encre), le ✕ au
+   survol en rouge de la maquette (.md-x:hover : #B42318, au lieu du rouge Material #E53935 sur #FFEBEE), désactivé à
+   l'opacité de .md-ib:disabled ; rubrique sans module (11 px #BBB en italique) : .md-vz (13 px encre 2, pointillé
+   var(--dn-line-2), coins de 10 px). Sans !important : classes simples. */
+#artisan-dashboard-v5.dn-app .mc-drag, #artisan-dashboard-v5.dn-app .mc-cat-drag { color: #B5B5AE; }
+#artisan-dashboard-v5.dn-app .mc-cat-toggle, #artisan-dashboard-v5.dn-app .mc-cat-del { border-radius: 8px; color: var(--dn-ink-2); }
+#artisan-dashboard-v5.dn-app .mc-cat-toggle:hover { background: #F3F3EF; color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app .mc-cat-del:disabled { opacity: .3; }
+#artisan-dashboard-v5.dn-app .mc-cat-del:hover:not(:disabled) { background: #F3F3EF; color: #B42318; }
+#artisan-dashboard-v5.dn-app .mc-mod-empty { padding: 14px; border: 1px dashed var(--dn-line-2); border-radius: 10px; color: var(--dn-ink-2); font-size: 13px; font-style: normal; }
+
+/* Gestion des comptes (société BTP), liste des membres : pastilles du rôle ou de la catégorie et du type de contrat
+   (bloc de 10 px, 600, coins de 10 px) : pastille .st de la maquette (24 px de haut, pilule, 12 px, 700) ; leurs
+   couleurs restent celles de l'écran. Initiales de l'avatar (10 px) : 11 px, comme .av de la maquette. « Droits : rôle »
+   sous la catégorie (10 px) et statut du gérant (11 px) : texte secondaire de la maquette (.c2 small), 12 px ; leur gris
+   passe au jeton --tv-text-secondary. !important : affichage, marges intérieures, coins, tailles et graisse sont écrits
+   en ligne. */
+#artisan-dashboard-v5.dn-app .comptes-pastille { display: inline-flex !important; align-items: center; min-height: 24px; padding: 0 10px !important; border-radius: 999px !important; font-size: 12px !important; font-weight: 700 !important; white-space: nowrap; }
+#artisan-dashboard-v5.dn-app .comptes-avatar { font-size: 11px !important; }
+#artisan-dashboard-v5.dn-app .comptes-sous-info { font-size: 12px !important; }
+/* Gestion des comptes, fenêtre « Permissions » : « Rôle : … » sous le titre et aide de la catégorie professionnelle
+   (10 px, gris pâle --tv-text-muted) : légende de la maquette (.cap : 12,5 px, encre 3), comme les aides de la fenêtre
+   « Inviter » ; bouton « Restaurer les défauts » (10 px, 4px 12px) : bouton .btn-sm de la maquette (32 px, 0 12px,
+   12 px). !important : taille, couleur et marges intérieures sont écrites en ligne. */
+#artisan-dashboard-v5.dn-app .comptes-aide { font-size: 12.5px !important; color: var(--dn-ink-3) !important; }
+#artisan-dashboard-v5.dn-app .comptes-restaurer { min-height: 32px; padding: 0 12px !important; font-size: 12px !important; }
+
+/* Accueil (société BTP), tableau « Chantiers en cours » : barre d'avancement (piste de 6 px à coins de 3 px sur #EEE,
+   remplissage à coins de 3 px) : .meter de la maquette (8 px, pilule, piste var(--dn-track)) ; la couleur du
+   remplissage (palette des chantiers) ne change pas ; pourcentage (10 px, 600) : .prog b (12,5 px, 700). !important :
+   hauteur, coins, fond, taille et graisse sont écrits en ligne. */
+#artisan-dashboard-v5.dn-app .tdb-piste { height: 8px !important; border-radius: 999px !important; background: var(--dn-track) !important; }
+#artisan-dashboard-v5.dn-app .tdb-piste > div { border-radius: 999px !important; }
+#artisan-dashboard-v5.dn-app .tdb-pct { font-size: 12.5px !important; font-weight: 700 !important; }
+
+/* Base clients, panneau de détail d'un client : notes, date d'une intervention et libellés des totaux (10 et 11 px) :
+   texte secondaire de la maquette (.c2 small), 12 px ; adresses d'intervention et lignes de l'historique (coins de
+   4 px) : cases de la maquette, coins de 12 px (leur fond passe au jeton --tv-bg). !important : tailles et coins sont
+   écrits en ligne. */
+#artisan-dashboard-v5.dn-app .clients-fiche [style*="font-size: 10px"], #artisan-dashboard-v5.dn-app .clients-fiche [style*="font-size: 11px"] { font-size: 12px !important; }
+#artisan-dashboard-v5.dn-app .clients-fiche [style*="border-radius: 4px"] { border-radius: 12px !important; }
+
+/* Prestations (artisan), fenêtre « Nouvelle / Modifier prestation », bloc Étapes : bouton « + Ajouter » (10 px), numéro
+   (11 px) et croix (10 px) d'une étape : 12 px, comme le champ de l'étape ; le titre prend libelle-champ et « Aucune
+   étape », aide-champ (classes génériques). Prestations BTP, même bloc : bouton « + Ajouter » (10 px) en 12 px.
+   !important : la taille est écrite en ligne. */
+#artisan-dashboard-v5.dn-app .motifs-etape-txt, #artisan-dashboard-v5.dn-app .prestbtp-ajout { font-size: 12px !important; }
+/* Prestations BTP, fenêtre Ajouter / Modifier : cadre d'une étape (coins de 4 px, filet passé au jeton --tv-border) :
+   champ de la maquette, coins de 12 px. !important : coins écrits en ligne. */
+#artisan-dashboard-v5.dn-app .prestbtp-etape { border-radius: 12px !important; }
+/* Prestations BTP, tableaux Main d'œuvre, Matériaux et Frais : prix TTC et référence (11 px, couleur passée au jeton
+   --tv-text-mid) : td.muted de la maquette, à la taille des autres cellules (13,5 px, règle .prest-tbl td plus haut).
+   !important : la taille est écrite en ligne. */
+#artisan-dashboard-v5.dn-app .prest-tbl td[style*="font-size: 11px"] { font-size: 13.5px !important; }
+/* Prestations BTP : bandeaux « ancien catalogue d'exemple » et « Catalogue interne » (classe v5-alert, stylée nulle part ;
+   gris-bleu, filet, coins de 6 px, 12 px en ligne) : alerte d'information du nouveau design (.v5-al.info : coins de
+   14 px, 13 px, 600, bleu sur bleu pâle, sans filet). !important : marges, filet, coins, fond, couleur et taille sont
+   écrits en ligne. */
+#artisan-dashboard-v5.dn-app .v5-alert { padding: 10px 14px !important; border: 0 !important; border-radius: 14px !important; background: #E3EDFF !important; color: #1D4ED8 !important; font-size: 13px !important; font-weight: 600; }
+
+/* ─── Troisième passe, groupe « bibliotheque-rapports-materiaux » ─── */
+/* Rapports, fiche d'un rapport : téléphone sous le nom d'un client suggéré (10 px, gris pâle) et date sous chaque photo
+   du sélecteur (8 px) : texte secondaire de la maquette (.c2 small) et légende de ses photos (.ph-cap small), 12 px en
+   encre 3. !important : taille et couleur écrites en ligne. */
+#artisan-dashboard-v5.dn-app .rap-sugg-tel, #artisan-dashboard-v5.dn-app .rap-photo-date { font-size: 12px !important; color: var(--dn-ink-3) !important; }
+/* Mon profil, carte « Visite et démarrage des travaux » : aperçu « Ce que voit le client » (tirets #D0D0D0, marge de
+   10 px ; ses coins de 6 px passent à 14 px par encadre-doux) : encadré de la maquette, filet plein var(--dn-line) et
+   marges de 12 à 14 px. !important : bordure et marge intérieure écrites en ligne. */
+#artisan-dashboard-v5.dn-app .cond-apercu { padding: 12px 14px !important; border: 1px solid var(--dn-line) !important; }
+/* Matériaux & Appro, comparateur de prix : mention « Meilleur prix » sous le prix de la ligne la moins chère (9 px en
+   capitales) : texte des pastilles de la maquette (.st.ok, « Melhor preço » en .bo-p : 12 px, sans capitales), en gras
+   comme la cellule ; son vert (--tv-green) reste, sans fond : la ligne est déjà sur le vert pâle. !important : taille et
+   capitales écrites en ligne. */
+#artisan-dashboard-v5.dn-app .appro-meilleur { font-size: 12px !important; text-transform: none !important; }
+/* Dictionnaire des matériaux (dictionnaire-materiaux.css, sans !important : de 0,1,0 à 0,3,0 ; règles plus haut de 0,3,0
+   à 0,4,1 ; celles-ci, ancrées sur l'identifiant, passent devant, d'où leurs survols). Recherche : loupe (émoji gardé)
+   en #BBB et croix d'effacement en #999, survol #333 sur #F5F5F5 : loupe au gris de la maquette, croix en encre 2 comme
+   ses boutons d'icône (.oc-x), survol à l'encre sur #F4F4F1. */
+#artisan-dashboard-v5.dn-app .dico-recherche-i { color: var(--dn-ink-3); }
+#artisan-dashboard-v5.dn-app .dico-recherche-x { color: var(--dn-ink-2); }
+#artisan-dashboard-v5.dn-app .dico-recherche-x:hover { background: #F4F4F1; color: var(--dn-ink); }
+/* Enseignes en liens compacts (#666 sur #F5F5F5 ; survol et focus #6B5F00 sur jaune pâle) : étiquette de la maquette
+   (.tag : #F1F1EE, encre 2), coins et taille plus haut ; survol et focus au jaune pâle des autres survols du
+   dictionnaire, texte à l'encre. La règle plus haut laissait ces couleurs à la feuille à cause du survol : il est repris
+   ici avec elles. */
+#artisan-dashboard-v5.dn-app .dico-magasin-c { background: #F1F1EE; color: var(--dn-ink-2); }
+#artisan-dashboard-v5.dn-app .dico-magasin-c:hover, #artisan-dashboard-v5.dn-app .dico-magasin-c:focus-visible { background: var(--dn-yellow-soft); color: var(--dn-ink); }
+/* Photos jointes à une question : croix de retrait d'une vignette (filet #E0E0E0, croix #666, survol en rouges Material) :
+   bouton d'icône de la maquette (.oc-x, .icon-btn) : filet var(--dn-line), croix en encre 2 ; au survol, #B42318 sur
+   #F4F4F1, filet du survol de .icon-btn. Texte indicatif de la saisie (#BBB) : gris de la maquette. */
+#artisan-dashboard-v5.dn-app .dico-vignette button { border-color: var(--dn-line); color: var(--dn-ink-2); }
+#artisan-dashboard-v5.dn-app .dico-vignette button:hover { border-color: #D0D0C9; background: #F4F4F1; color: #B42318; }
+#artisan-dashboard-v5.dn-app .dico-saisie textarea::placeholder { color: var(--dn-ink-3); }
+/* Estimation des matériaux (estimation-materiaux.css, sans !important : de 0,2,0 à 0,4,1 ; règles plus haut de 0,4,0 à
+   0,5,1 ; celles-ci, ancrées sur l'identifiant, passent devant, d'où leurs survols). Recherche : loupe (émoji gardé) en
+   #BBB ; nom du projet et description libre : textes indicatifs en #BBB ; gris de la maquette. */
+#artisan-dashboard-v5.dn-app .estim-wrap .search-icon { color: var(--dn-ink-3); }
+#artisan-dashboard-v5.dn-app .estim-wrap .project-bar input::placeholder, #artisan-dashboard-v5.dn-app .estim-wrap .ia-zone textarea::placeholder { color: var(--dn-ink-3); }
+/* Ouvrages : lignes sur fond gris #FAFAFA (survol #F5F5F5) : fond blanc de la carte, comme la liste de la maquette (.es-it,
+   sans fond), survol #FAFAF7 de ses lignes de tableau ; filet et coins plus haut. Boutons ✎ et × d'un ouvrage et flèche
+   de détail d'un matériau (#CCC ; survols #8A6500 sur jaune pâle, rouges Material, #666 sur #FAFAFA) : boutons d'icône
+   de la maquette (.oc-x : encre 2 ; survol sur #F4F4F1, à l'encre, en #B42318 pour ×). */
+#artisan-dashboard-v5.dn-app .estim-wrap .item { background: var(--dn-card); }
+#artisan-dashboard-v5.dn-app .estim-wrap .item:hover { background: #FAFAF7; }
+#artisan-dashboard-v5.dn-app .estim-wrap :is(.item-edit, .item-remove, .mat-line-toggle) { color: var(--dn-ink-2); }
+#artisan-dashboard-v5.dn-app .estim-wrap :is(.item-edit, .mat-line-toggle):hover { background: #F4F4F1; color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app .estim-wrap .item-remove:hover { background: #F4F4F1; color: #B42318; }
+/* Réglages avancés : intitulé en #999 (survol #666) et sa flèche en #CCC : gris des intitulés en capitales de la maquette
+   (.es-fase h3), taille plus haut ; survol en encre 2, la flèche gardant son gris. */
+#artisan-dashboard-v5.dn-app .estim-wrap details.advanced summary, #artisan-dashboard-v5.dn-app .estim-wrap details.advanced summary::before { color: var(--dn-ink-3); }
+#artisan-dashboard-v5.dn-app .estim-wrap details.advanced summary:hover { color: var(--dn-ink-2); }
 
 /* Bulle de Fixy : fond blanc, ombre portée, sans anneau jaune (comme l'assistant de la maquette). */
 .v5-app.dn-app [data-fixy-bulle] { border-color: transparent; box-shadow: 0 14px 32px -10px rgba(0, 0, 0, .45); }

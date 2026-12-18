@@ -360,7 +360,7 @@ export default function PhotosChantierSection({ artisan, bookings, orgRole }: { 
                     />
                     {/* GPS badge */}
                     {photo.lat && photo.lng && (
-                      <span className={"v5-gal-dt pastille-ronde"} style={{
+                      <span className={"v5-gal-dt pastille-ronde pastille-bloc"} style={{
                         position: 'absolute', top: 6, left: 6,
                         background: 'rgba(0,0,0,0.6)', color: '#fff',
                         padding: '2px 6px', borderRadius: 3, fontSize: 10

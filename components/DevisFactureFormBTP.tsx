@@ -2369,7 +2369,7 @@ export default function DevisFactureFormBTP({
           <div className="dv-section">
             <div className="dv-section-t">{tx('OBJET DU DEVIS')}</div>
             <div className="dv-fg" style={{ marginBottom: '.75rem' }}>
-              <label>{tx('Titre / Objet')}{' '}<span style={{ fontWeight: 400, color: '#999' }}>{tx('(ex : Nettoyage parc, Rénovation cuisine…)')}</span></label>
+              <label>{tx('Titre / Objet')}{' '}<span style={{ fontWeight: 400, color: 'var(--tv-text-mid, #999)' }}>{tx('(ex : Nettoyage parc, Rénovation cuisine…)')}</span></label>
               <input type="text" placeholder={tx('Ex : Nettoyage parc résidence Les Acacias')} value={docTitle} onChange={(e) => setDocTitle(e.target.value)} />
             </div>
 
@@ -2383,7 +2383,7 @@ export default function DevisFactureFormBTP({
               un seul chantier, par ce rattachement, ou à aucun.
             */}
             <div className="dv-fg" style={{ marginBottom: '.75rem' }}>
-              <label>{tx('Chantier')}{' '}<span style={{ fontWeight: 400, color: '#999' }}>{tx('(facultatif — pour suivre la rentabilité du chantier)')}</span></label>
+              <label>{tx('Chantier')}{' '}<span style={{ fontWeight: 400, color: 'var(--tv-text-mid, #999)' }}>{tx('(facultatif — pour suivre la rentabilité du chantier)')}</span></label>
               <ChantierSelect
                 className=""
                 autoImport={false}
@@ -2411,12 +2411,13 @@ export default function DevisFactureFormBTP({
               </div>
               <div className="dv-import-sub">{tx('Pré-remplit automatiquement vos infos, celles du client et le motif — tout reste modifiable')}</div>
               <select
+                className="devbtp-liste"
                 value={selectedBookingId}
                 onChange={(e) => { const v = e.target.value; setSelectedBookingId(v); if (v) importFromBooking(v) }}
                 style={{
                   width: '100%', padding: '10px 12px',
-                  border: `1px solid ${selectedBookingId ? '#4CAF50' : '#E0E0E0'}`, borderRadius: 8,
-                  background: selectedBookingId ? '#f0fdf4' : '#fff', fontSize: 12, fontFamily: 'inherit',
+                  border: `1px solid ${selectedBookingId ? 'var(--tv-green, #4CAF50)' : 'var(--tv-border, #E0E0E0)'}`, borderRadius: 8,
+                  background: selectedBookingId ? 'var(--tv-green-light, #f0fdf4)' : '#fff', fontSize: 12, fontFamily: 'inherit',
                   cursor: 'pointer', outline: 'none', color: '#333',
                 }}
               >
@@ -2439,15 +2440,15 @@ export default function DevisFactureFormBTP({
 
             <div className="dv-fg" style={{ marginBottom: '.85rem' }}>
               <label>{tx('Statut juridique')}{' '}<span className="req">*</span></label>
-              <input type="text" value={statutJuridique} disabled style={{ background: '#F5F5F5', color: '#333', cursor: 'not-allowed' }} />
-              <div style={{ fontSize: 11, color: '#999', marginTop: 3 }}>{tx('Défini à l\'inscription (Kbis) — non modifiable')}</div>
+              <input type="text" value={statutJuridique} disabled style={{ background: 'var(--tv-bg, #F5F5F5)', color: '#333', cursor: 'not-allowed' }} />
+              <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)', marginTop: 3 }}>{tx('Défini à l\'inscription (Kbis) — non modifiable')}</div>
             </div>
 
             <div className="dv-row">
-              <div className="dv-fg"><label>{tx('Raison sociale')}{' '}<span className="req">*</span></label><input type="text" value={companyName} disabled style={{ background: '#F5F5F5', color: '#333', cursor: 'not-allowed' }} /></div>
-              <div className="dv-fg"><label>{tx('SIRET')}{' '}<span className="req">*</span></label><input type="text" value={companySiret} disabled style={{ background: '#F5F5F5', color: '#333', cursor: 'not-allowed' }} /></div>
+              <div className="dv-fg"><label>{tx('Raison sociale')}{' '}<span className="req">*</span></label><input type="text" value={companyName} disabled style={{ background: 'var(--tv-bg, #F5F5F5)', color: '#333', cursor: 'not-allowed' }} /></div>
+              <div className="dv-fg"><label>{tx('SIRET')}{' '}<span className="req">*</span></label><input type="text" value={companySiret} disabled style={{ background: 'var(--tv-bg, #F5F5F5)', color: '#333', cursor: 'not-allowed' }} /></div>
             </div>
-            <div style={{ fontSize: 11, color: '#999', marginTop: -8, marginBottom: 10 }}>{tx('Raison sociale et SIRET verrouillés — données issues du Kbis')}</div>
+            <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)', marginTop: -8, marginBottom: 10 }}>{tx('Raison sociale et SIRET verrouillés — données issues du Kbis')}</div>
             <div className="dv-row col1">
               <div className="dv-fg"><label>{tx('Adresse siège social')}{' '}<span className="req">*</span></label><input type="text" placeholder={tx('Adresse complète')} value={companyAddress} onChange={(e) => setCompanyAddress(e.target.value)} /></div>
             </div>
@@ -2463,10 +2464,10 @@ export default function DevisFactureFormBTP({
                 lib/tva-calculator.ts. */}
             <div className="dv-row col1" style={{ marginTop: 4 }}>
               <div className="dv-fg" role="group" aria-labelledby="regime-tva-label">
-                <span id="regime-tva-label" style={{ display: 'block', fontSize: 11, fontWeight: 500, color: '#666', marginBottom: 4 }}>
+                <span id="regime-tva-label" className="libelle-champ" style={{ display: 'block', fontSize: 11, fontWeight: 500, color: '#666', marginBottom: 4 }}>
                   {tx('Régime TVA du document')}{' '}<span className="req">*</span>
                 </span>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
+                <div className="devbtp-choix" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
                   {[
                     { value: 'classique' as const, label: 'TVA classique', sub: 'Assujetti normal' },
                     { value: 'autoliquidation_btp' as const, label: 'Autoliquidation BTP', sub: 'Sous-traitance, art. 283, 2 nonies CGI' },
@@ -2479,7 +2480,7 @@ export default function DevisFactureFormBTP({
                         flex: 1,
                         minWidth: 180,
                         padding: '10px 12px',
-                        border: `1px solid ${regimeTva === opt.value ? '#1a1a1a' : '#E0E0E0'}`,
+                        border: `1px solid ${regimeTva === opt.value ? '#1a1a1a' : 'var(--tv-border, #E0E0E0)'}`,
                         borderRadius: 8,
                         background: regimeTva === opt.value ? '#1a1a1a' : '#fff',
                         color: regimeTva === opt.value ? '#fff' : '#333',
@@ -2497,6 +2498,7 @@ export default function DevisFactureFormBTP({
                 </div>
                 {regimeTva === 'autoliquidation_btp' && (
                   <div
+                    className="devbtp-alerte devbtp-alerte-jaune"
                     style={{
                       marginTop: 10,
                       padding: '10px 12px',
@@ -2515,14 +2517,15 @@ export default function DevisFactureFormBTP({
                 )}
                 {regimeValidationErrors.length > 0 && (
                   <div
+                    className="devbtp-alerte"
                     style={{
                       marginTop: 8,
                       padding: '8px 12px',
-                      background: '#FFEBEE',
+                      background: 'var(--tv-red-bg, #FFEBEE)',
                       border: '1px solid #EF5350',
                       borderRadius: 8,
                       fontSize: 11,
-                      color: '#B71C1C',
+                      color: 'var(--tv-red, #B71C1C)',
                       lineHeight: 1.5,
                     }}
                   >
@@ -2540,7 +2543,7 @@ export default function DevisFactureFormBTP({
               <div className="dv-row col1" style={{ marginTop: 4 }}>
                 <div className="dv-fg">
                   <label style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>
-                    {tx('Cadre de sous-traitance')}{' '}<span style={{ color: '#888', fontWeight: 400, fontSize: 11 }}>{tx('(facultatif, recommandé)')}</span>
+                    {tx('Cadre de sous-traitance')}{' '}<span style={{ color: 'var(--tv-text-mid, #888)', fontWeight: 400, fontSize: 11 }}>{tx('(facultatif, recommandé)')}</span>
                   </label>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                     <div className="dv-fg">
@@ -2562,7 +2565,7 @@ export default function DevisFactureFormBTP({
                       />
                     </div>
                   </div>
-                  <div style={{ fontSize: 10, color: '#666', marginTop: 6 }}>
+                  <div className="aide-champ" style={{ fontSize: 10, color: 'var(--tv-text-mid, #666)', marginTop: 6 }}>
                     {tx('Ces informations caractérisent la sous-traitance (loi n° 75-1334) et apparaissent sur le devis. Le donneur d\'ordre est automatiquement renseigné depuis le client. Si laissé vide, le PDF utilise l\'adresse d\'intervention comme maître d\'ouvrage final.')}
                   </div>
                 </div>
@@ -2578,7 +2581,7 @@ export default function DevisFactureFormBTP({
               <div className="dv-fg">
                 <label>{tx('Capital social')}{' '}{statutAvecCapitalSocial(statutJuridique)
                   ? <span className="req">*</span>
-                  : <span style={{ color: '#999', fontWeight: 400 }}>{tx('(SARL/SAS/SA)')}</span>}
+                  : <span style={{ color: 'var(--tv-text-mid, #999)', fontWeight: 400 }}>{tx('(SARL/SAS/SA)')}</span>}
                 </label>
                 <input type="text" placeholder={tx('Ex : 10 000 €')} value={companyCapital} onChange={(e) => setCompanyCapital(e.target.value)} />
               </div>
@@ -2631,7 +2634,7 @@ export default function DevisFactureFormBTP({
             <div className="dv-row">
               <div className="dv-fg">
                 <label>{tx('Type de client')}{' '}<span className="req">*</span></label>
-                <div style={{ display: 'flex', gap: 0, border: '1px solid #E0E0E0', borderRadius: 5, overflow: 'hidden', background: '#fff' }}>
+                <div className="devbtp-bascule" style={{ display: 'flex', gap: 0, border: '1px solid var(--tv-border, #E0E0E0)', borderRadius: 5, overflow: 'hidden', background: '#fff' }}>
                   {(['particulier', 'professionnel'] as const).map(t => (
                     <button key={t} type="button" onClick={() => {
                       setClientType(t)
@@ -2642,7 +2645,7 @@ export default function DevisFactureFormBTP({
                       flex: 1, padding: '6px 12px', fontSize: 11, fontWeight: 600, cursor: 'pointer',
                       border: 'none', fontFamily: 'inherit', letterSpacing: '.2px', transition: 'all .15s',
                       background: clientType === t ? '#1a1a1a' : 'transparent',
-                      color: clientType === t ? '#fff' : '#888',
+                      color: clientType === t ? '#fff' : 'var(--tv-text-secondary, #888)',
                     }}>{t === 'particulier' ? tx('Particulier') : tx('Professionnel')}</button>
                   ))}
                 </div>
@@ -2761,7 +2764,7 @@ export default function DevisFactureFormBTP({
             {docType === 'facture' && (
               <div className="dv-fg" style={{ marginBottom: '.85rem' }}>
                 <label>{tx('Type de facture')}{' '}<span className="req">*</span></label>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 8 }}>
+                <div className="devbtp-choix" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 8 }}>
                   {(['standard', 'acompte', 'situation', 'avoir'] as const).map((st) => {
                     const labels = {
                       standard: { title: 'Facture standard', hint: 'Émise après prestation (cas général, art. 289 CGI)' },
@@ -2779,8 +2782,8 @@ export default function DevisFactureFormBTP({
                         style={{
                           padding: '10px 12px',
                           borderRadius: 6,
-                          border: `1.5px solid ${isActive ? (isAvoir ? '#D32F2F' : 'var(--tv-primary, var(--primary-yellow, #FFC107))') : '#E0E0E0'}`,
-                          background: isActive ? (isAvoir ? 'rgba(211, 47, 47, 0.06)' : 'var(--tv-primary-bg, rgba(255, 193, 7, 0.08))') : '#fff',
+                          border: `1.5px solid ${isActive ? (isAvoir ? 'var(--tv-red, #D32F2F)' : 'var(--tv-primary, var(--primary-yellow, #FFC107))') : 'var(--tv-border, #E0E0E0)'}`,
+                          background: isActive ? (isAvoir ? 'var(--tv-red-bg, rgba(211, 47, 47, 0.06))' : 'var(--tv-primary-bg, rgba(255, 193, 7, 0.08))') : '#fff',
                           cursor: 'pointer',
                           textAlign: 'left',
                           fontSize: 12,
@@ -2789,7 +2792,7 @@ export default function DevisFactureFormBTP({
                         }}
                       >
                         <div style={{ marginBottom: 3 }}>{tx(labels[st].title)}</div>
-                        <div style={{ fontSize: 10, fontWeight: 400, color: '#999', lineHeight: 1.35 }}>{tx(labels[st].hint)}</div>
+                        <div style={{ fontSize: 10, fontWeight: 400, color: 'var(--tv-text-secondary, #999)', lineHeight: 1.35 }}>{tx(labels[st].hint)}</div>
                       </button>
                     )
                   })}
@@ -2877,16 +2880,16 @@ export default function DevisFactureFormBTP({
                       </div>
                     </div>
                     <div className="dv-fg" style={{ marginTop: 10, marginBottom: 0 }}>
-                      <label>{tx('Motif d\'annulation')}{' '}<span className="req">*</span> <span style={{ color: '#999', fontWeight: 'normal', fontSize: '11px' }}>{tx('(5–500 chars, preuve fiscale L123-22)')}</span></label>
+                      <label>{tx('Motif d\'annulation')}{' '}<span className="req">*</span> <span style={{ color: 'var(--tv-text-mid, #999)', fontWeight: 'normal', fontSize: '11px' }}>{tx('(5–500 chars, preuve fiscale L123-22)')}</span></label>
                       <textarea
                         rows={2}
                         value={avoirMotif}
                         onChange={(e) => setAvoirMotif(e.target.value)}
                         placeholder={tx('Ex : erreur de facturation client, retour matériel, sortie comptable annulée…')}
-                        style={{ width: '100%', resize: 'vertical', padding: 8, border: '1px solid #E0E0E0', borderRadius: 4, fontSize: 13, fontFamily: 'inherit' }}
+                        style={{ width: '100%', resize: 'vertical', padding: 8, border: '1px solid var(--tv-border, #E0E0E0)', borderRadius: 4, fontSize: 13, fontFamily: 'inherit' }}
                       />
                     </div>
-                    <div style={{ marginTop: 8, padding: '8px 10px', background: 'rgba(211, 47, 47, 0.05)', borderRadius: 4, fontSize: 11, color: '#7A1F1F', lineHeight: 1.4 }}>
+                    <div className="devbtp-alerte" style={{ marginTop: 8, padding: '8px 10px', background: 'var(--tv-red-bg, rgba(211, 47, 47, 0.05))', borderRadius: 4, fontSize: 11, color: 'var(--tv-red, #7A1F1F)', lineHeight: 1.4 }}>
                       {locale === 'pt' ? (
                         <><strong>Modo NOTA DE CRÉDITO:</strong> os preços unitários negativos são permitidos. O total final será negativo (crédito a favor do cliente). O documento indica a fatura de origem: {parentInvoiceNumber || 'FT-...'}.</>
                       ) : (
@@ -2916,7 +2919,7 @@ export default function DevisFactureFormBTP({
             <div className="dv-fg" style={{ marginBottom: '.85rem' }}>
               {/* Sur un devis, cette date est le début du chantier (01/12/2026) : le PDF l'imprime à côté du délai et
                   Obras la reprend comme date de début de l'obra importée. Sur une facture : date de la prestation. */}
-              <label htmlFor="dv-date-prestation">{docType === 'devis' ? tx('Début du chantier') : tx('Date de prestation')}{' '}<span style={{ color: '#999', fontWeight: 'normal', fontSize: '11px' }}>{tx('(optionnel — si vide : « À convenir » sur le PDF)')}</span></label>
+              <label htmlFor="dv-date-prestation">{docType === 'devis' ? tx('Début du chantier') : tx('Date de prestation')}{' '}<span style={{ color: 'var(--tv-text-mid, #999)', fontWeight: 'normal', fontSize: '11px' }}>{tx('(optionnel — si vide : « À convenir » sur le PDF)')}</span></label>
               <input id="dv-date-prestation" type="date" value={prestationDate} onChange={(e) => setPrestationDate(e.target.value)} />
             </div>
             <div className="dv-info-strip">
@@ -2933,6 +2936,7 @@ export default function DevisFactureFormBTP({
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '.85rem' }}>
               <input
                 type="text"
+                className="devbtp-titre-table"
                 value={linesName}
                 onChange={(e) => setLinesName(e.target.value.toUpperCase())}
                 title={tx('Cliquez pour renommer cette section')}
@@ -2971,11 +2975,11 @@ export default function DevisFactureFormBTP({
                             style={{ paddingRight: 28 }} />
                           <button type="button" tabIndex={-1}
                             onClick={(e) => { e.stopPropagation(); setOpenPrestaDrop(openPrestaDrop === l.id ? null : l.id) }}
-                            style={{ position: 'absolute', right: 1, top: 1, bottom: 1, width: 26, background: 'none', border: 'none', borderLeft: '1px solid #E8E8E8', cursor: 'pointer', color: '#999', fontSize: 12, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            style={{ position: 'absolute', right: 1, top: 1, bottom: 1, width: 26, background: 'none', border: 'none', borderLeft: '1px solid #E8E8E8', cursor: 'pointer', color: 'var(--tv-text-mid, #999)', fontSize: 12, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                             ▾
                           </button>
                           {openPrestaDrop === l.id && (
-                            <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, maxHeight: 220, overflowY: 'auto', background: '#fff', border: '1px solid #E8E8E8', borderRadius: 5, zIndex: 50, boxShadow: '0 4px 12px rgba(0,0,0,0.08)', marginTop: 2 }}>
+                            <div className="liste-suggestions" style={{ position: 'absolute', top: '100%', left: 0, right: 0, maxHeight: 220, overflowY: 'auto', background: '#fff', border: '1px solid #E8E8E8', borderRadius: 5, zIndex: 50, boxShadow: '0 4px 12px rgba(0,0,0,0.08)', marginTop: 2 }}>
                               {allServices.map((s) => (
                                 <div key={s.id}
                                   onClick={() => { selectMotif(l.id, s.id); setOpenPrestaDrop(null) }}
@@ -2994,19 +2998,19 @@ export default function DevisFactureFormBTP({
                           <input type="text" placeholder={tx('Description de la prestation…')} value={l.lineDetail || ''}
                             maxLength={500}
                             onChange={(e) => updateLine(l.id, { lineDetail: e.target.value })}
-                            style={{ width: '100%', marginTop: 4, border: '1px dashed #E0E0E0', borderRadius: 4, padding: '4px 8px', fontSize: 11, color: '#555', background: '#fafaf8' }} />
+                            className="devbtp-detail" style={{ width: '100%', marginTop: 4, border: '1px dashed var(--tv-border, #E0E0E0)', borderRadius: 4, padding: '4px 8px', fontSize: 11, color: '#555', background: '#fafaf8' }} />
                         )}
                         {/* Étapes — bloc toujours visible dès qu'une description existe (motif custom
                             ou prédéfini). Label "Étapes" + bouton "+ étape" affichés en permanence, comme
                             sur les custom tables, pour permettre d'ajouter la 1re étape sur un motif custom. */}
                         {(l.description || '').trim() && (
-                          <div style={{ marginTop: 8, fontSize: 12 }}>
-                            <div style={{ fontSize: 10, fontWeight: 700, color: '#888', letterSpacing: 0.4, textTransform: 'uppercase', marginBottom: 6 }}>{tx('Étapes')}</div>
+                          <div className="devbtp-etapes" style={{ marginTop: 8, fontSize: 12 }}>
+                            <div className="libelle-champ" style={{ fontSize: 10, fontWeight: 700, color: '#888', letterSpacing: 0.4, textTransform: 'uppercase', marginBottom: 6 }}>{tx('Étapes')}</div>
                             {(l.etapes || []).map((et, ei) => (
                               <div key={et.id} style={{ display: 'flex', alignItems: 'stretch', gap: 7, marginBottom: 6 }}>
                                 {/* Rectangle blanc : numéro + désignation (largeur totale, cohérent avec le motif du haut) */}
-                                <div style={{ flex: 1, display: 'flex', alignItems: 'center', background: '#fff', border: '1px solid #E0E0E0', borderRadius: 4, padding: '0 11px', minHeight: 34 }}>
-                                  <span style={{ color: '#999', fontSize: 12, fontWeight: 600, marginRight: 9, minWidth: 16 }}>{ei + 1}.</span>
+                                <div style={{ flex: 1, display: 'flex', alignItems: 'center', background: '#fff', border: '1px solid var(--tv-border, #E0E0E0)', borderRadius: 4, padding: '0 11px', minHeight: 34 }}>
+                                  <span style={{ color: 'var(--tv-text-mid, #999)', fontSize: 12, fontWeight: 600, marginRight: 9, minWidth: 16 }}>{ei + 1}.</span>
                                   <input type="text" value={et.designation}
                                     maxLength={200}
                                     placeholder={tx('Ex : Diagnostic visuel')}
@@ -3018,18 +3022,18 @@ export default function DevisFactureFormBTP({
                                     }} />
                                 </div>
                                 <button type="button" aria-label={tx('Supprimer étape')}
-                                  style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 13, color: '#c00', padding: '0 4px' }}
+                                  style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 13, color: 'var(--tv-text-secondary, #c00)', padding: '0 4px' }}
                                   onClick={() => updateLine(l.id, { etapes: (l.etapes || []).filter((_, j) => j !== ei) })}>✕</button>
                               </div>
                             ))}
                             {(l.etapes?.length || 0) < 15 ? (
                               <button type="button"
-                                style={{ fontSize: 11, color: '#666', cursor: 'pointer', marginTop: 2, background: 'none', border: 'none', padding: 0, fontFamily: 'inherit', textDecoration: 'underline' }}
+                                style={{ fontSize: 11, color: 'var(--tv-text-secondary, #666)', cursor: 'pointer', marginTop: 2, background: 'none', border: 'none', padding: 0, fontFamily: 'inherit', textDecoration: 'underline' }}
                                 onClick={() => updateLine(l.id, { etapes: [...(l.etapes || []), { id: `etape_${Date.now()}`, ordre: (l.etapes?.length || 0) + 1, designation: '' }] })}>
                                 {tx('+ étape')}
                               </button>
                             ) : (
-                              <div style={{ fontSize: 11, color: '#999', marginTop: 2, fontStyle: 'italic' }}>
+                              <div style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)', marginTop: 2, fontStyle: 'italic' }}>
                                 {tx('Maximum 15 étapes par prestation')}
                               </div>
                             )}
@@ -3080,6 +3084,7 @@ export default function DevisFactureFormBTP({
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '.85rem', gap: 8 }}>
               <input
                 type="text"
+                className="devbtp-titre-table"
                 value={materialLinesName}
                 onChange={(e) => setMaterialLinesName(e.target.value.toUpperCase())}
                 title={tx('Cliquez pour renommer cette section')}
@@ -3123,11 +3128,11 @@ export default function DevisFactureFormBTP({
                             style={{ paddingRight: 28 }} />
                           <button type="button" tabIndex={-1}
                             onClick={(e) => { e.stopPropagation(); setOpenPrestaDrop(openPrestaDrop === -l.id ? null : -l.id) }}
-                            style={{ position: 'absolute', right: 1, top: 1, bottom: 1, width: 26, background: 'none', border: 'none', borderLeft: '1px solid #E8E8E8', cursor: 'pointer', color: '#999', fontSize: 12, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            style={{ position: 'absolute', right: 1, top: 1, bottom: 1, width: 26, background: 'none', border: 'none', borderLeft: '1px solid #E8E8E8', cursor: 'pointer', color: 'var(--tv-text-mid, #999)', fontSize: 12, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                             ▾
                           </button>
                           {openPrestaDrop === -l.id && (
-                            <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, maxHeight: 220, overflowY: 'auto', background: '#fff', border: '1px solid #E8E8E8', borderRadius: 5, zIndex: 50, boxShadow: '0 4px 12px rgba(0,0,0,0.08)', marginTop: 2 }}>
+                            <div className="liste-suggestions" style={{ position: 'absolute', top: '100%', left: 0, right: 0, maxHeight: 220, overflowY: 'auto', background: '#fff', border: '1px solid #E8E8E8', borderRadius: 5, zIndex: 50, boxShadow: '0 4px 12px rgba(0,0,0,0.08)', marginTop: 2 }}>
                               {allMaterials.length > 0 ? allMaterials.map((s) => (
                                 <div key={s.id}
                                   onClick={() => { updateMaterialLine(l.id, { description: s.name, priceHT: s.price_ht || 0 }); setOpenPrestaDrop(null) }}
@@ -3138,7 +3143,7 @@ export default function DevisFactureFormBTP({
                                   {s.name}{s.price_ht ? ` — ${fmt(s.price_ht)}` : ''}
                                 </div>
                               )) : (
-                                <div style={{ padding: '10px', fontSize: 11, color: '#999', textAlign: 'center' }}>{tx('Aucun matériau dans le catalogue')}</div>
+                                <div style={{ padding: '10px', fontSize: 11, color: 'var(--tv-text-mid, #999)', textAlign: 'center' }}>{tx('Aucun matériau dans le catalogue')}</div>
                               )}
                             </div>
                           )}
@@ -3204,6 +3209,7 @@ export default function DevisFactureFormBTP({
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '.85rem', gap: 8 }}>
               <input
                 type="text"
+                className="devbtp-titre-table"
                 value={fraisLinesName}
                 onChange={(e) => setFraisLinesName(e.target.value.toUpperCase())}
                 title={tx('Cliquez pour renommer cette section')}
@@ -3289,6 +3295,7 @@ export default function DevisFactureFormBTP({
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '.85rem', gap: 8 }}>
                 <input
                   type="text"
+                  className="devbtp-titre-table"
                   value={tbl.name}
                   onChange={(e) => updateCustomTableName(tbl.id, e.target.value.toUpperCase())}
                   title={tx('Cliquez pour renommer cette section')}
@@ -3333,17 +3340,17 @@ export default function DevisFactureFormBTP({
                             <input type="text" placeholder={tx('Description de la prestation…')} value={l.lineDetail || ''}
                               maxLength={500}
                               onChange={(e) => updateCustomLine(tbl.id, l.id, { lineDetail: e.target.value })}
-                              style={{ width: '100%', marginTop: 4, border: '1px dashed #E0E0E0', borderRadius: 4, padding: '4px 8px', fontSize: 11, color: '#555', background: '#fafaf8' }} />
+                              className="devbtp-detail" style={{ width: '100%', marginTop: 4, border: '1px dashed var(--tv-border, #E0E0E0)', borderRadius: 4, padding: '4px 8px', fontSize: 11, color: '#555', background: '#fafaf8' }} />
                           )}
                           {/* Étapes optionnelles — bloc toujours visible dès qu'une description existe.
                               Cohérent avec le pattern de la table Services. */}
                           {(l.description || '').trim() && (
-                            <div style={{ marginTop: 8, fontSize: 12 }}>
-                              <div style={{ fontSize: 10, fontWeight: 700, color: '#888', letterSpacing: 0.4, textTransform: 'uppercase', marginBottom: 6 }}>{tx('Étapes')}</div>
+                            <div className="devbtp-etapes" style={{ marginTop: 8, fontSize: 12 }}>
+                              <div className="libelle-champ" style={{ fontSize: 10, fontWeight: 700, color: '#888', letterSpacing: 0.4, textTransform: 'uppercase', marginBottom: 6 }}>{tx('Étapes')}</div>
                               {(l.etapes || []).map((et, ei) => (
                                 <div key={et.id} style={{ display: 'flex', alignItems: 'stretch', gap: 7, marginBottom: 6 }}>
-                                  <div style={{ flex: 1, display: 'flex', alignItems: 'center', background: '#fff', border: '1px solid #E0E0E0', borderRadius: 4, padding: '0 11px', minHeight: 34 }}>
-                                    <span style={{ color: '#999', fontSize: 12, fontWeight: 600, marginRight: 9, minWidth: 16 }}>{ei + 1}.</span>
+                                  <div style={{ flex: 1, display: 'flex', alignItems: 'center', background: '#fff', border: '1px solid var(--tv-border, #E0E0E0)', borderRadius: 4, padding: '0 11px', minHeight: 34 }}>
+                                    <span style={{ color: 'var(--tv-text-mid, #999)', fontSize: 12, fontWeight: 600, marginRight: 9, minWidth: 16 }}>{ei + 1}.</span>
                                     <input type="text" value={et.designation}
                                       maxLength={200}
                                       placeholder={tx('Ex : Pose des rails et montants')}
@@ -3355,18 +3362,18 @@ export default function DevisFactureFormBTP({
                                       }} />
                                   </div>
                                   <button type="button" aria-label={tx('Supprimer étape')}
-                                    style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 13, color: '#c00', padding: '0 4px' }}
+                                    style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 13, color: 'var(--tv-text-secondary, #c00)', padding: '0 4px' }}
                                     onClick={() => updateCustomLine(tbl.id, l.id, { etapes: (l.etapes || []).filter((_, j) => j !== ei) })}>✕</button>
                                 </div>
                               ))}
                               {(l.etapes?.length || 0) < 15 ? (
                                 <button type="button"
-                                  style={{ fontSize: 11, color: '#666', cursor: 'pointer', marginTop: 2, background: 'none', border: 'none', padding: 0, fontFamily: 'inherit', textDecoration: 'underline' }}
+                                  style={{ fontSize: 11, color: 'var(--tv-text-secondary, #666)', cursor: 'pointer', marginTop: 2, background: 'none', border: 'none', padding: 0, fontFamily: 'inherit', textDecoration: 'underline' }}
                                   onClick={() => updateCustomLine(tbl.id, l.id, { etapes: [...(l.etapes || []), { id: `etape_${Date.now()}`, ordre: (l.etapes?.length || 0) + 1, designation: '' }] })}>
                                   {tx('+ étape')}
                                 </button>
                               ) : (
-                                <div style={{ fontSize: 11, color: '#999', marginTop: 2, fontStyle: 'italic' }}>
+                                <div style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)', marginTop: 2, fontStyle: 'italic' }}>
                                   {tx('Maximum 15 étapes par prestation')}
                                 </div>
                               )}
@@ -3406,10 +3413,11 @@ export default function DevisFactureFormBTP({
             <button
               type="button"
               onClick={() => setShowAddTableMenu(v => !v)}
-              style={{ padding: '8px 14px', fontSize: 12, fontWeight: 600, color: '#1a1a1a', background: '#fff', border: '1px dashed #E0E0E0', borderRadius: 6, cursor: 'pointer', fontFamily: 'inherit' }}
+              className="devbtp-ajout-table"
+              style={{ padding: '8px 14px', fontSize: 12, fontWeight: 600, color: '#1a1a1a', background: '#fff', border: '1px dashed var(--tv-border, #E0E0E0)', borderRadius: 6, cursor: 'pointer', fontFamily: 'inherit' }}
             >{tx('+ Ajouter une table')}</button>
             {showAddTableMenu && (
-              <div style={{ position: 'absolute', top: '100%', left: 0, marginTop: 4, background: '#fff', border: '1px solid #E0E0E0', borderRadius: 6, boxShadow: '0 4px 12px rgba(0,0,0,0.08)', minWidth: 240, zIndex: 100 }}>
+              <div className="liste-suggestions" style={{ position: 'absolute', top: '100%', left: 0, marginTop: 4, background: '#fff', border: '1px solid var(--tv-border, #E0E0E0)', borderRadius: 6, boxShadow: '0 4px 12px rgba(0,0,0,0.08)', minWidth: 240, zIndex: 100 }}>
                 {!materialLinesEnabled && (
                   <button
                     type="button"
@@ -3510,7 +3518,7 @@ export default function DevisFactureFormBTP({
             </div>
             <div className="dv-row">
               <div className="dv-fg">
-                <label>{tx('Taux des pénalités de retard')}{' '}<span className="req">*</span> <span style={{ color: '#999', fontWeight: 400 }}>{tx('(art. L. 441-10)')}</span></label>
+                <label>{tx('Taux des pénalités de retard')}{' '}<span className="req">*</span> <span style={{ color: 'var(--tv-text-mid, #999)', fontWeight: 400 }}>{tx('(art. L. 441-10)')}</span></label>
                 <input type="text" value={penaltyRate} onChange={(e) => setPenaltyRate(e.target.value)} />
               </div>
               <div className="dv-fg">
@@ -3519,7 +3527,7 @@ export default function DevisFactureFormBTP({
               </div>
             </div>
             <div className="dv-fg" style={{ marginBottom: '.85rem' }}>
-              <label>{tx('Escompte pour paiement anticipé')}{' '}<span className="req">*</span> <span style={{ color: '#999', fontWeight: 400 }}>{tx('(art. L. 441-9 — obligatoire même si nul)')}</span></label>
+              <label>{tx('Escompte pour paiement anticipé')}{' '}<span className="req">*</span> <span style={{ color: 'var(--tv-text-mid, #999)', fontWeight: 400 }}>{tx('(art. L. 441-9 — obligatoire même si nul)')}</span></label>
               <select value={escompte} onChange={(e) => setEscompte(e.target.value)}>
                 {ESCOMPTES.map((e) => <option key={e} value={e}>{tx(e)}</option>)}
               </select>
@@ -3579,7 +3587,7 @@ export default function DevisFactureFormBTP({
             {availableRapports.length > 0 ? (
               <>
                 <select value={attachedRapportId || ''} onChange={(e) => setAttachedRapportId(e.target.value || null)}
-                  style={{ width: '100%', padding: '8px 10px', border: '1px solid #e0e0dc', borderRadius: 5, fontSize: 12, marginBottom: 8 }}>
+                  className="devbtp-liste" style={{ width: '100%', padding: '8px 10px', border: '1px solid #e0e0dc', borderRadius: 5, fontSize: 12, marginBottom: 8 }}>
                   <option value="">{tx('— Aucun rapport joint —')}</option>
                   {availableRapports.map((r: Record<string, unknown>) => (
                     <option key={r.id as string} value={r.id as string}>
@@ -3597,17 +3605,17 @@ export default function DevisFactureFormBTP({
                   }
                   const st = statusMap[(r.status as string) || ''] || { label: r.status as string, color: '#e5e7eb' }
                   return (
-                    <div style={{ background: '#f7f7f5', border: '1px solid #e0e0dc', borderRadius: 6, padding: '10px 12px', fontSize: 12 }}>
+                    <div className="encadre-doux" style={{ background: '#f7f7f5', border: '1px solid #e0e0dc', borderRadius: 6, padding: '10px 12px', fontSize: 12 }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                         <strong>{r.rapportNumber as string}</strong>
                         <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 10, background: st.color }}>{tx(st.label)}</span>
                       </div>
                       {r.motif ? <div style={{ color: '#444', marginBottom: 3 }}>{tx('Motif :')}{' '}{String(r.motif)}</div> : null}
-                      {r.interventionDate ? <div style={{ color: '#666' }}>{tx('Date :')}{' '}{String(r.interventionDate)} {r.startTime ? tx('de {heure}', { heure: String(r.startTime) }) : ''} {r.endTime ? tx('à {heure}', { heure: String(r.endTime) }) : ''}</div> : null}
-                      {r.siteAddress ? <div style={{ color: '#666' }}>{tx('Adresse :')}{' '}{String(r.siteAddress)}</div> : null}
-                      {r.travaux ? <div style={{ color: '#666', marginTop: 3 }}>{(Array.isArray(r.travaux) ? r.travaux : []).length}{' '}{tx('travaux réalisés')}</div> : null}
+                      {r.interventionDate ? <div style={{ color: 'var(--tv-text-mid, #666)' }}>{tx('Date :')}{' '}{String(r.interventionDate)} {r.startTime ? tx('de {heure}', { heure: String(r.startTime) }) : ''} {r.endTime ? tx('à {heure}', { heure: String(r.endTime) }) : ''}</div> : null}
+                      {r.siteAddress ? <div style={{ color: 'var(--tv-text-mid, #666)' }}>{tx('Adresse :')}{' '}{String(r.siteAddress)}</div> : null}
+                      {r.travaux ? <div style={{ color: 'var(--tv-text-mid, #666)', marginTop: 3 }}>{(Array.isArray(r.travaux) ? r.travaux : []).length}{' '}{tx('travaux réalisés')}</div> : null}
                       <button type="button" onClick={() => setAttachedRapportId(null)}
-                        style={{ marginTop: 6, fontSize: 11, color: '#c00', cursor: 'pointer', background: 'none', border: 'none', textDecoration: 'underline' }}>
+                        style={{ marginTop: 6, fontSize: 11, color: 'var(--tv-red, #c00)', cursor: 'pointer', background: 'none', border: 'none', textDecoration: 'underline' }}>
                         {tx('Retirer le rapport')}
                       </button>
                     </div>
@@ -3615,7 +3623,7 @@ export default function DevisFactureFormBTP({
                 })()}
               </>
             ) : (
-              <div style={{ fontSize: 12, color: '#888', fontStyle: 'italic' }}>{tx('Aucun rapport disponible. Créez d\'abord un rapport dans l\'onglet Rapports.')}</div>
+              <div className="aide-champ" style={{ fontSize: 12, color: 'var(--tv-text-mid, #888)', fontStyle: 'italic' }}>{tx('Aucun rapport disponible. Créez d\'abord un rapport dans l\'onglet Rapports.')}</div>
             )}
           </div>
 
@@ -3627,9 +3635,9 @@ export default function DevisFactureFormBTP({
               onClick={() => setDechetsExpanded(prev => !prev)}
             >
               <span>{tx('GESTION DES DÉCHETS DE CHANTIER')}</span>
-              <span style={{ fontSize: 12, color: '#888' }}>{dechetsExpanded ? tx('▲ Réduire') : tx('▼ Détails')}</span>
+              <span style={{ fontSize: 12, color: 'var(--tv-text-mid, #888)' }}>{dechetsExpanded ? tx('▲ Réduire') : tx('▼ Détails')}</span>
             </div>
-            <div style={{ fontSize: 11, color: '#666', marginBottom: 8 }}>
+            <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-secondary, #666)', marginBottom: 8 }}>
               {tx('Loi AGEC — décret n°2020-1817, art. D.541-45-1 C. env. Mention obligatoire sur devis BTP (rénovation, construction, démolition, jardinage). Pré-remplie avec valeurs raisonnables, ajustez selon le chantier.')}
             </div>
             {dechetsExpanded && (
@@ -3710,9 +3718,9 @@ export default function DevisFactureFormBTP({
           </div>
 
           {/* 13. PHOTOS CHANTIER */}
-          <div className="dv-section">
+          <div className="dv-section devbtp-photos">
             <div className="dv-section-t">{tx('JOINDRE DES PHOTOS CHANTIER')}</div>
-            <div style={{ fontSize: 12, color: '#666', marginBottom: '.4rem' }}>
+            <div className="aide-champ" style={{ fontSize: 12, color: 'var(--tv-text-secondary, #666)', marginBottom: '.4rem' }}>
               {tx('Photos géolocalisées et horodatées prises depuis l\'application mobile. Elles seront ajoutées en annexe du document PDF.')}
             </div>
             {photosLoading ? (
@@ -3757,7 +3765,7 @@ export default function DevisFactureFormBTP({
                   })}
                 </div>
                 {selectedPhotoIds.size > 0 && (
-                  <div style={{ marginTop: 6, fontSize: 11, padding: '4px 10px', background: 'var(--tv-primary-bg, #FFF8E1)', borderRadius: 4, display: 'inline-block', color: '#92400E' }}>
+                  <div className="pastille-ronde" style={{ marginTop: 6, fontSize: 11, padding: '4px 10px', background: 'var(--tv-primary-bg, #FFF8E1)', borderRadius: 4, display: 'inline-block', color: '#92400E' }}>
                     📷 {locale === 'pt'
                       ? phrasePhotosAnnexePt(selectedPhotoIds.size)
                       : <>{selectedPhotoIds.size} photo{selectedPhotoIds.size > 1 ? 's' : ''} sélectionnée{selectedPhotoIds.size > 1 ? 's' : ''} — sera{selectedPhotoIds.size > 1 ? 'ont' : ''} ajoutée{selectedPhotoIds.size > 1 ? 's' : ''} en annexe PDF</>}
@@ -3765,7 +3773,7 @@ export default function DevisFactureFormBTP({
                 )}
               </>
             ) : (
-              <div style={{ fontSize: 12, color: '#999', fontStyle: 'italic' }}>
+              <div className="aide-champ" style={{ fontSize: 12, color: 'var(--tv-text-mid, #999)', fontStyle: 'italic' }}>
                 {tx('Aucune photo disponible. Prenez des photos depuis l\'application mobile (onglet Documents → Photos Chantier).')}
               </div>
             )}
@@ -3976,7 +3984,7 @@ export default function DevisFactureFormBTP({
             </div>
             {/* Facture de solde : la remise porte sur les travaux, les acomptes déduits viennent après. */}
             {totaux.remise !== 0 && totaux.baseRemise !== totaux.subTotalBrut && (
-              <div style={{ fontSize: 10.5, color: '#888', marginTop: -2, paddingBottom: 4 }}>
+              <div className="aide-champ" style={{ fontSize: 10.5, color: 'var(--tv-text-mid, #888)', marginTop: -2, paddingBottom: 4 }}>
                 {tx('calculée sur')}{' '}{fmt(Math.abs(totaux.baseRemise))}{' '}{tx('de travaux, avant déduction des acomptes')}
               </div>
             )}
@@ -4045,7 +4053,7 @@ export default function DevisFactureFormBTP({
               {saving ? tx('Enregistrement…') : tx('Enregistrer brouillon')}
             </button>
             {lastAutosaveAt && !saving && (
-              <div style={{ fontSize: 10, color: '#4CAF50', textAlign: 'center', marginTop: '-.2rem', marginBottom: '.4rem' }}>
+              <div style={{ fontSize: 10, color: 'var(--tv-green, #4CAF50)', textAlign: 'center', marginTop: '-.2rem', marginBottom: '.4rem' }}>
                 {tx('✓ Brouillon enregistré automatiquement')}
               </div>
             )}
@@ -4077,7 +4085,7 @@ export default function DevisFactureFormBTP({
               {clientDbLoading ? (
                 <div style={{ textAlign: 'center', padding: '2rem', color: '#999', fontSize: 12 }}>{tx('Chargement…')}</div>
               ) : clientDb.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '2rem', color: '#999', fontSize: 12 }}>
+                <div className="etat-vide" style={{ textAlign: 'center', padding: '2rem', color: '#999', fontSize: 12 }}>
                   {tx('Aucun client trouvé. Créez vos clients depuis l\'onglet Clients.')}
                 </div>
               ) : (
@@ -4112,10 +4120,10 @@ export default function DevisFactureFormBTP({
       {newTableModal.open && (
         <div className="dvbtp-modal-ov" onClick={() => setNewTableModal(m => ({ ...m, open: false }))}>
           <div className="dvbtp-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480 }}>
-            <h3 style={{ marginTop: 0, marginBottom: 6, fontSize: 16, color: '#1a1a1a' }}>
+            <h3 className="fen-rapide-titre" style={{ marginTop: 0, marginBottom: 6, fontSize: 16, color: '#1a1a1a' }}>
               {tx('Nouvelle table «')}{' '}{tx(newTableModal.catLabel)} »
             </h3>
-            <p style={{ fontSize: 12, color: '#666', marginTop: 0, marginBottom: 14 }}>
+            <p className="aide-champ" style={{ fontSize: 12, color: 'var(--tv-text-mid, #666)', marginTop: 0, marginBottom: 14 }}>
               {tx('Donnez un nom à votre nouvelle section (ex : Électricité, Plomberie, Peinture…).')}
             </p>
             <input
@@ -4139,13 +4147,13 @@ export default function DevisFactureFormBTP({
                 }
               }}
               placeholder={tx('Ex : Électricité')}
-              style={{ width: '100%', padding: '10px 12px', border: '1px solid #E0E0E0', borderRadius: 6, fontSize: 14, outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box' }}
+              style={{ width: '100%', padding: '10px 12px', border: '1px solid var(--tv-border, #E0E0E0)', borderRadius: 6, fontSize: 14, outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box' }}
             />
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
+            <div className="devbtp-pied" style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
               <button
                 type="button"
                 onClick={() => setNewTableModal(m => ({ ...m, open: false }))}
-                style={{ padding: '8px 16px', border: '1px solid #E0E0E0', borderRadius: 6, background: '#fff', color: '#555', fontSize: 13, fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit' }}
+                style={{ padding: '8px 16px', border: '1px solid var(--tv-border, #E0E0E0)', borderRadius: 6, background: '#fff', color: '#555', fontSize: 13, fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit' }}
               >{tx('Annuler')}</button>
               <button
                 type="button"
@@ -4160,7 +4168,7 @@ export default function DevisFactureFormBTP({
                   }])
                   setNewTableModal(m => ({ ...m, open: false, name: '' }))
                 }}
-                style={{ padding: '8px 16px', border: 'none', borderRadius: 6, background: newTableModal.name.trim() ? 'var(--tv-primary-fill, #FFC107)' : '#F0F0F0', color: newTableModal.name.trim() ? '#1a1a1a' : '#999', fontSize: 13, fontWeight: 600, cursor: newTableModal.name.trim() ? 'pointer' : 'not-allowed', fontFamily: 'inherit' }}
+                style={{ padding: '8px 16px', border: 'none', borderRadius: 6, background: newTableModal.name.trim() ? 'var(--tv-primary-fill, #FFC107)' : 'var(--tv-bg, #F0F0F0)', color: newTableModal.name.trim() ? '#1a1a1a' : 'var(--tv-text-mid, #999)', fontSize: 13, fontWeight: 600, cursor: newTableModal.name.trim() ? 'pointer' : 'not-allowed', fontFamily: 'inherit' }}
               >{tx('Créer la table')}</button>
             </div>
           </div>

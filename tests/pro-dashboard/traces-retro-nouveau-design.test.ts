@@ -83,12 +83,33 @@ const CLASSES = [
   'ch-bar', 'ch-bar-v', 'ch-bar-lb', 'libelle-champ', 'bouton-fichier', 'champ-lien', 'bouton-copier',
   // Relectures du 18/12/2026 : absences du mois et de la semaine de l'agenda, encadré d'impact de la Météo.
   'pastille-mois', 'absence-entete', 'impact-meteo',
+  // Troisième passe (18/12/2026) : états avec données (lignes, détails, fenêtres remplies).
+  'agd-ev', 'agd-journee', 'agd-legende', 'agd-mois', 'agd-mois-texte', 'agd-rdv-corps', 'agd-rdv-motif',
+  'appro-meilleur', 'bot-action', 'bot-aide', 'chant-adresse', 'chant-docs', 'chant-docs-btn', 'chant-docs-vide',
+  'chant-ecart', 'chant-etat', 'chant-pastille', 'chant-statut', 'chant-statut-lu', 'chrono-detail', 'clients-fiche',
+  'compta-charge-val', 'compta-lea-aide', 'compta-lea-role', 'compta-tva-solde', 'comptes-aide', 'comptes-avatar',
+  'comptes-pastille', 'comptes-restaurer', 'comptes-sous-info', 'cond-apercu', 'conformite-verif', 'cpro-entete',
+  'cpro-heure', 'cpro-nom', 'dep-conta', 'dep-liste', 'devart-desc', 'devart-desc-btns', 'devart-etapes',
+  'devart-import', 'devart-nom-table', 'devart-pastille', 'devart-photos', 'devart-resultat', 'devart-scanner',
+  'devart-table-perso', 'devart-tva-mention', 'devbtp-ajout-table', 'devbtp-alerte', 'devbtp-alerte-jaune',
+  'devbtp-bascule', 'devbtp-choix', 'devbtp-detail', 'devbtp-etapes', 'devbtp-liste', 'devbtp-photos', 'devbtp-pied',
+  'devbtp-titre-table', 'docs-indice', 'eq-choix-membres', 'eq-decomposition', 'eq-finances', 'eq-inactif',
+  'eq-mode-calcul', 'eq-rubrique', 'eq-source', 'eq-sous-info', 'eqj-bloc', 'eqj-jour', 'eqj-note', 'factures-valider',
+  'gantt-cadre', 'gantt-col-titre', 'gantt-compteur', 'gantt-etiquette', 'gantt-intitule', 'gantt-mois', 'gantt-pct',
+  'gantt-pied', 'gantt-piste', 'gantt-reessayer', 'gantt-sous-info', 'gantt-statut', 'gantt-titre', 'hor-lot',
+  'mkt-compteur', 'mkt-date', 'mkt-ecran', 'mkt-ligne', 'mkt-suppr', 'motifs-etape-txt', 'msg-compteur', 'msg-doc-date',
+  'msg-doc-libelle', 'msg-heure', 'msg-puce', 'mtc-detail', 'mtc-jour', 'ndf-mois', 'ndf-vignette', 'pcli-clients',
+  'pcli-etat', 'pcli-explication', 'pcli-sous-info', 'pipe-total', 'prestbtp-ajout', 'prestbtp-etape', 'profil-logo',
+  'profil-suggestions', 'rap-photo-date', 'rap-sugg-tel', 'rent-barre', 'rent-col', 'rent-petit', 'rfq-cadre',
+  'rfq-extrait', 'rfq-message', 'rfq-nb', 'rfq-retirer', 'salarie-detail', 'stats-legende', 'stt-cand-info',
+  'stt-cand-nom', 'stt-jours', 'stt-offre-ligne', 'stt-proposition', 'stt-sous-ligne', 'tdb-pct', 'tdb-piste',
 ]
 
 /** Variables de couleur ajoutées les 17 et 18/12/2026 : déclarées par le seul bloc .v5-app.dn-app. */
 const VARIABLES = [
   '--tv-toggle-off', '--tv-info', '--tv-info-bg', '--tv-warn', '--tv-warn-bg', '--tv-vio', '--tv-vio-bg', '--tv-av-g',
   '--tv-av-b', '--tv-av-o', '--tv-av-y', '--tv-avatar-bg', '--tv-avatar-text', '--tv-warn-ink',
+  '--tv-absence-bg',
 ]
 
 describe('traces du design Rétro, reprises par le nouveau design seulement', () => {
