@@ -1,12 +1,13 @@
 /**
- * Écran Chantiers (BTP), deux défauts de largeur antérieurs relevés au banc du 18/12/2026 (1366 px, menu ouvert) :
- * 1. Colonne « Avanc. » : la barre .v5-prog-bg, en flex 1 sans largeur minimale, tombait à 0 px (Rétro) ou 4 px
- *    (nouveau design) dans un tableau serré.
+ * Écran Chantiers (BTP), deux défauts de largeur antérieurs relevés au banc du 18/12/2026 :
+ * 1. Colonne « Avanc. » : la barre .v5-prog-bg, en flex 1 sans largeur minimale, tombait à quelques pixels dans un
+ *    tableau serré (0 à 4 px selon le design et la largeur de la carte).
  * 2. Fenêtre « Modifier le chantier », ligne d'ajout des « Dépenses du chantier » : les pistes en fr gardaient la
- *    largeur minimale de la liste de TVA (420 à 516 px pour l'option du carburant) ; la fenêtre défilait de côté et
- *    deux champs tombaient à 20-30 px.
- * jsdom ne calcule pas de mise en page : ces tests lisent la règle et le style posés. Le banc Chromium des notes
- * partagées (defauts-anterieurs-banc-largeurs-btp.cjs) en mesure l'effet dans les deux designs.
+ *    largeur minimale de la liste de TVA (420 px en Rétro, 513 à 516 px dans le nouveau design pour l'option du
+ *    carburant) ; la fenêtre défilait de côté et deux champs tombaient à 20-30 px.
+ * jsdom ne calcule pas de mise en page : ces tests lisent la règle et le style posés. Un banc Chromium hors dépôt
+ * (feuilles de style réelles, dans les deux designs) en a mesuré l'effet : barre à 40 px, ligne d'ajout sans
+ * débordement dans la fenêtre de 600 px.
  */
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
