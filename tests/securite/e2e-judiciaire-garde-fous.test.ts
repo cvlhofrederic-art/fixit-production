@@ -21,7 +21,8 @@
  *   par script ; copropriété créée et vérifiée dans le sélecteur avant chaque écran en données réelles ; aucune assertion
  *   sur « Restaurer la démonstration » (bouton appelé à disparaître en données réelles) ;
  * - second lot : mandat des Ordonnances créé à l'écran par Fixy depuis l'ordonnance fictive, jamais depuis son
- *   « Exemple » ; mode « reel » posé sous la clé que lit l'application (CLE_STOCKAGE_MODE).
+ *   « Exemple » ; alerte des missions expirées vue présente avant qu'on se fie à son absence ; mode « reel » posé sous la
+ *   clé que lit l'application (CLE_STOCKAGE_MODE).
  */
 import { createServerClient } from '@supabase/ssr'
 import { spawnSync } from 'child_process'
@@ -503,6 +504,21 @@ describe('texte des specs et fixtures (dépôt public, rapport publié)', () => 
         expect(texte).not.toContain('Demander la prorogation')
         expect(texte).not.toContain('prorogation à demander')
       }
+    })
+
+    // Un sélecteur dont on n'affirme que l'absence passerait encore si le titre de l'alerte changeait de forme : il est
+    // d'abord vu présent (une seule fois) sur le vrai titre, dans chaque parcours où la mission expirée est affichée.
+    it('alerte « Mission(s) expirée(s) : » vue présente (toHaveCount(1)) partout où la mission expirée est affichée, avant qu’on se fie à son absence', () => {
+      const PRESENTE = 'expect(alerteExpirees(page)).toHaveCount(1)'
+      const ABSENTE = 'expect(alerteExpirees(page)).toHaveCount(0)'
+      const parcours = source.split(/\n\s*test\('/).slice(1)
+      const avecMissionExpiree = parcours.filter((texte) => texte.includes('alerteMissionExpiree(page'))
+      // Démonstration (avant le choix de la copropriété proche) et données réelles (ORDONNANCE_EXPIREE).
+      expect(avecMissionExpiree).toHaveLength(2)
+      for (const texte of avecMissionExpiree) expect(texte).toContain(PRESENTE)
+      expect(source).toContain(ABSENTE)
+      for (const texte of parcours.filter((t) => t.includes(ABSENTE) && t.includes(PRESENTE)))
+        expect(texte.indexOf(PRESENTE)).toBeLessThan(texte.indexOf(ABSENTE))
     })
   })
 

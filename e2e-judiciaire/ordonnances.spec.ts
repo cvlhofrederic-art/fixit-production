@@ -29,7 +29,11 @@ import { test, expect, choisirCopro, ouvrirEcran, verifierCoproChoisie } from '.
 const ECRAN = ['mandats', 'Ordonnances & missions'] as const
 // Apostrophe droite ou courbe : ces libellés peuvent passer à l'apostrophe courbe sans que le parcours change.
 const convoquerAg = (page: Page) => contenuPrincipal(page).getByRole('button', { name: /^Convoquer l[’']AG$/ })
-/** Toute alerte « Mission(s) expirée(s) : … ». */
+/**
+ * Toute alerte « Mission(s) expirée(s) : … ». Vue présente (une seule) là où la mission expirée est affichée, avant qu'on
+ * se fie à son absence : sans quoi un titre de forme changée ferait passer l'absence sans rien prouver. Copropriété
+ * choisie, une seule mission affichée : seul le singulier peut paraître.
+ */
 const alerteExpirees = (page: Page) => contenuPrincipal(page).getByText(/^Missions? expirées? : /)
 
 /** « Convoquer l'AG » ouvre l'écran de l'assemblée générale élective. */
@@ -57,6 +61,7 @@ test.describe('Ordonnances & missions, démonstration', () => {
     await choisirCopro(page, expiree.nom)
     const alerte = alerteMissionExpiree(page, expiree.nom)
     await expect(alerte).toBeVisible()
+    await expect(alerteExpirees(page)).toHaveCount(1)
     await expect(alerte).toContainText(expiree.requeteDeposeeLe)
     await expect(alerte).toContainText('ordonnance attendue')
     await expect(contenuPrincipal(page)).toContainText(`Échéance ${expiree.echeance} · expirée`)
@@ -87,6 +92,7 @@ test.describe('Ordonnances & missions, données réelles', () => {
     await mandatDepuisOrdonnance(page, ORDONNANCE_EXPIREE)
     const alerte = alerteMissionExpiree(page, nom)
     await expect(alerte).toBeVisible()
+    await expect(alerteExpirees(page)).toHaveCount(1)
     await expect(alerte).toContainText(/aucune requête datée/i)
     await expect(contenuPrincipal(page)).toContainText(`Échéance ${echeance} · expirée`)
     await expect(convoquerAg(page)).toHaveCount(0)
