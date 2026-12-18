@@ -74,7 +74,7 @@ export default function DocumentCancelModal({
         return
       }
       toast.success(isPt
-        ? `${docLabel} ${docNumber} anulada`
+        ? `${docLabel} ${docNumber} anulad${docType === 'facture' ? 'a' : 'o'}`
         : `${docLabel} ${docNumber} annulé${docType === 'facture' ? 'e' : ''}`)
       onCancelled()
       onClose()
@@ -139,7 +139,7 @@ export default function DocumentCancelModal({
         <textarea
           value={reason}
           onChange={e => setReason(e.target.value.slice(0, 500))}
-          placeholder={isPt ? 'Ex: erro de cliente, anulação por avenant...' : 'Ex: erreur de client, annulation suite à avenant...'}
+          placeholder={isPt ? 'Ex: erro de cliente, anulação por aditamento...' : 'Ex: erreur de client, annulation suite à avenant...'}
           rows={4}
           maxLength={500}
           autoFocus

@@ -49,7 +49,7 @@ export default function ConfirmDraftDeleteDialog({
     : `Supprimer le brouillon`
 
   const body = isPt
-    ? `Tem a certeza de que pretende eliminar este ${docNoun} em rascunho ?`
+    ? `Tem a certeza de que pretende eliminar ${docType === 'facture' ? 'esta' : 'este'} ${docNoun} em rascunho?`
     : `Êtes-vous sûr de vouloir supprimer ${docType === 'facture' ? 'cette' : 'ce'} ${docNoun} en brouillon ?`
 
   return (
