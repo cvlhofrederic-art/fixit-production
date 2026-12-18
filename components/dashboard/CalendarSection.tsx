@@ -421,7 +421,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
                 <div key={b.id} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: 12, background: tv.pendingBg, border: `1px solid ${isV5 ? tv.pending : tv.primaryBorder}`, borderRadius: 4 }}>
                   <div>
                     <div style={{ fontWeight: 600, fontSize: 13 }}>{b.services?.name || (isPt ? 'Serviço' : 'Service')}</div>
-                    <div className="v22-mono" style={{ fontSize: 11, color: tv.textMuted }}>{b.booking_date} {t('proDash.calendar.a')} {b.booking_time?.substring(0, 5)}</div>
+                    <div className="v22-mono" style={{ fontSize: 11, color: tv.textMuted }}>{b.booking_date && new Date(`${b.booking_date}T00:00:00Z`).toLocaleDateString(dateLocale, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })} {t('proDash.calendar.a')} {b.booking_time?.substring(0, 5)}</div>
                     <div style={{ fontSize: 11, color: tv.textMuted }}>{b.address}</div>
                     {b.notes && <div style={{ fontSize: 11, color: tv.textMuted, marginTop: 4 }}>{b.notes}</div>}
                   </div>
