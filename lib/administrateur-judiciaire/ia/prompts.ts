@@ -1,8 +1,9 @@
 /**
  * Prompts système des agents IA de la succursale Administrateur judiciaire (Claude Sonnet 5.5, via
  * app/api/administrateur-judiciaire/agent). Le contexte (données de la base locale affichées à l'écran)
- * est construit côté navigateur par `construireContexteAgent`, puis pseudonymisé (noms, cf. `pseudonymiserNoms`) et
- * masqué (autres données personnelles) côté serveur.
+ * est construit côté navigateur par `construireContexteAgent` et pseudonymisé dans le navigateur avant l'envoi (noms,
+ * cf. ia/envoi-ia.ts, décision du 18/12/2026) ; le serveur contrôle le format des pseudonymes et masque les autres
+ * données personnelles.
  */
 import type { AgentAJ } from '@/lib/administrateur-judiciaire/ia/contexte-agent'
 

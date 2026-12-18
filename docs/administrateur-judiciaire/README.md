@@ -165,6 +165,49 @@ Ils changent un comportement visible ; ils ne seront corrigés qu'avec l'accord 
 6. L'import de relevé bancaire n'accepte que l'UTF-8 (exports Windows-1252 fréquents).
 7. L'échec de la bascule démo ↔ réel n'est pas signalé.
 
+## Assistant IA : pseudonymes posés dans le navigateur
+
+Décision du 18/12/2026 : le serveur VitFix ne doit plus voir les noms des personnes. Avant tout envoi aux routes d'IA
+du module (`/api/administrateur-judiciaire/agent` et `/outils`), le navigateur remplace les noms par des pseudonymes
+(« Copropriétaire 1 », « Prestataire 2 », « Personne 3 ») et les remet dans la réponse affichée. L'écran ne change pas.
+
+| Étape | Fichier |
+|---|---|
+| Lecture de tous les noms de la base locale (copropriétaires, identités, prestataires et leurs contacts, magistrat et administrateurs du mandat, parties d'un sinistre, payeurs des relevés…), gardée en mémoire | `lib/administrateur-judiciaire/db/noms-connus.ts` |
+| Remplacement et rétablissement (fonctions pures) | `lib/administrateur-judiciaire/ia/pseudonymes.ts` |
+| Seul point d'envoi : adresses e-mail masquées, pseudonymes, contrôle final, marqueur `pseudonymes: 1` | `lib/administrateur-judiciaire/ia/envoi-ia.ts` |
+| Contrôle du serveur : marqueur obligatoire, champs de nom du contexte au format d'un pseudonyme ; sinon 400, sans appel au modèle | `lib/administrateur-judiciaire/ia/format-pseudonymes.ts` |
+
+Règles à tenir :
+
+- Un écran n'appelle jamais ces routes lui-même : il passe par `posterIA` (garde
+  `tests/administrateur-judiciaire/garde-envoi-ia.test.ts`).
+- Une table ajoutée à la base se classe dans `INVENTAIRE_NOMS` (source de noms, texte libre, sans nom) : un test
+  échoue sinon.
+- Un champ de nom ajouté au contexte des agents se déclare dans `CHAMPS_NOMS` et dans `CHAMPS_NOMS_CONTEXTE`.
+- Échec local (lecture des noms, remplacement, contrôle final) : rien ne part.
+- La table de correspondance ne vit que le temps de l'appel, en mémoire : ni stockage du navigateur, ni journal, ni
+  trace. Langfuse ne reçoit que des métadonnées.
+
+### Limites connues
+
+Les données envoyées restent des données personnelles : le nom est remplacé, pas ce qui permet de reconnaître la
+personne par recoupement. Ce n'est pas un avis juridique.
+
+| N° | Ce qui part encore en clair, ou ce qui peut surprendre |
+|---|---|
+| L1 | Un nom écrit seul en minuscules (« dupont doit combien ? ») n'est pas reconnu, pour ne pas remplacer des mots courants. Plusieurs mots du nom en minuscules le sont. |
+| L2 | Dans un devis collé, un entrepreneur absent de la base et cité sans civilité n'est pas reconnu. |
+| L3 | La pièce entière d'une facture (image ou PDF) part telle quelle : seul le nom du fichier est traité. |
+| L4 | Un nom absent de la base et cité sans civilité, dans un texte libre ou dans la question, n'est pas reconnu. |
+| L5 | Les identifiants indirects restent en clair : copropriété, tribunal, numéro RG, lot, solde, dates. |
+| L6 | Un nom effacé de la base n'est plus reconnu, sauf avec sa civilité (le journal d'activité n'est pas lu). |
+| L7 | Un mot courant qui est aussi un nom de famille de la base, écrit avec une majuscule, est remplacé à tort ; si la réponse le reprend, l'écran affiche le nom complet de la personne. Les noms de copropriété, de métier, de ville et de tribunal sont protégés. |
+| L8 | Téléphones, IBAN et adresses postales sont encore vus par le serveur, qui les masque avant le modèle. Les adresses e-mail sont masquées dans le navigateur. |
+| L9 | Le serveur voit encore les pseudonymes, les soldes, les textes et, pour une facture, la pièce entière. |
+| L10 | Une page ouverte avant la mise en ligne est refusée par le serveur (400) : l'écran affiche le message d'indisponibilité existant jusqu'au rechargement. |
+| L11 | Le remplacement se fait dans le fil principal du navigateur (pas de Web Worker). Pire cas mesuré en test : base de 1 000 noms et envoi d'environ 180 000 caractères qui en cite des centaines, moins de 5 s exigées, environ 1,5 s constatées à la première lecture, moins ensuite. |
+
 ## Suite prévue
 
 Brancher la succursale sur Supabase (base multi-utilisateurs, droits RLS par cabinet) à la place de la base locale,
