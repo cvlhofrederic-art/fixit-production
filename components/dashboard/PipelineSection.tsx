@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react'
 import type { Artisan, SavedDocument } from '@/lib/types'
 import { useLocale } from '@/lib/i18n/context'
 import { computeDocumentTotalHT } from '@/lib/devis-totals'
+import { estPayee } from '@/lib/documents/paiement-facture'
 
 type OrgRole = 'artisan' | 'pro_societe' | 'pro_conciergerie' | 'pro_gestionnaire'
 
@@ -40,10 +41,13 @@ function formatEur(n: number, isPt: boolean) {
   return n.toLocaleString(isPt ? 'pt-PT' : 'fr-FR') + ' €'
 }
 
+// Statuts du navigateur (français) et de la base (anglais), comme le badge et le filtre de la liste des devis.
+const STATUTS_SIGNES = new Set(['signe', 'signed', 'accepte', 'accepted'])
+
 function computeStage(doc: SavedDocument, isDraft: boolean): string {
   if (isDraft) return 'draft'
-  if (doc.signatureData) return 'signed'
-  if (doc.status === 'envoye') return 'sent'
+  if (doc.signatureData || STATUTS_SIGNES.has(doc.status ?? '')) return 'signed'
+  if (doc.status === 'envoye' || doc.status === 'sent') return 'sent'
   return 'draft'
 }
 
@@ -72,7 +76,7 @@ export default function PipelineSection({ artisan, orgRole = 'artisan', navigate
       const devisDocs = docs.filter((d: SavedDocument) => d.docType === 'devis' || !d.docType)
       const draftDocs = drafts.filter((d: SavedDocument) => d.docType === 'devis' || !d.docType)
 
-      // Factures → invoiced stage
+      // Factures → « Facturé », puis « Payé » une fois payées
       const factureDocs = docs.filter((d: SavedDocument) => d.docType === 'facture')
 
       const mapped: PipelineItem[] = [
@@ -94,7 +98,7 @@ export default function PipelineSection({ artisan, orgRole = 'artisan', navigate
           ref:     d.docNumber || '—',
           client:  d.clientName || d.client_name || (isPt ? 'Cliente' : 'Client'),
           montant: computeDocumentTotalHT(d),
-          stage:   'invoiced',
+          stage:   estPayee(d) ? 'paid' : 'invoiced',
           service: d.title || d.description || d.lines?.[0]?.description || (isPt ? 'Serviço' : 'Prestation'),
         })),
       ]
