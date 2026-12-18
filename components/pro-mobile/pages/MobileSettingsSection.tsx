@@ -4,6 +4,7 @@ import React from 'react'
 import type { Artisan } from '@/lib/types'
 import LienSuppressionCompte from '@/components/common/LienSuppressionCompte'
 import { langueSuppression } from '@/lib/suppression-compte'
+import { jourOuvert } from '@/components/pro-mobile/enregistrements'
 
 interface SettingsForm {
   company_name: string
@@ -38,7 +39,7 @@ interface MobileSettingsSectionProps {
   saveSettings: () => void
   autoAccept: boolean
   toggleAutoAccept: () => void
-  availability: Array<{ day_of_week: number }>
+  availability: Array<{ day_of_week: number; is_available: boolean }>
   toggleDayAvailability: (day: number) => void
   enabledModules: Record<string, boolean>
   isModuleEnabled: (key: string) => boolean
@@ -191,7 +192,10 @@ export default function MobileSettingsSection({
               <div className="font-semibold text-sm text-gray-900 mb-3">🕐 {t('mob.workingDays')}</div>
               <div className="flex gap-2 flex-wrap">
                 {[1, 2, 3, 4, 5, 6, 0].map(day => {
-                  const isActive = availability.some(a => a.day_of_week === day)
+                  // Ouvert : une ligne du jour marquée disponible, comme sur la fiche publique où le client réserve. La
+                  // route ferme un jour sans retirer sa ligne : jusqu'au 07/12/2026, un jour fermé restait affiché
+                  // ouvert ici. Le toucher demande l'état inverse de celui affiché (toggleDayAvailability).
+                  const isActive = jourOuvert(availability, day)
                   return (
                     <button key={day} onClick={() => toggleDayAvailability(day)}
                       className={`px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
