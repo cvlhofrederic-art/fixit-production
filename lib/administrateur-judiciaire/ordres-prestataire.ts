@@ -9,11 +9,12 @@
  * même prestataire). Fichier sans dépendance serveur ni navigateur : utilisé par la route et par l'écran.
  */
 import type { CoteMessage, DocumentPrestataire, StatutOrdreMission, TypeDocumentPrestataire } from '@/lib/syndic/messagerie-pro'
+import { MARQUE_ORDRE_JUDICIAIRE } from '@/lib/syndic/ordres-module-judiciaire'
 
 export type { StatutOrdreMission } from '@/lib/syndic/messagerie-pro'
 
 /** syndic_missions.demandeur_role et metadata.origine des ordres de l'Administrateur judiciaire. */
-export const ORIGINE_ADMINISTRATEUR_JUDICIAIRE = 'administrateur_judiciaire' as const
+export const ORIGINE_ADMINISTRATEUR_JUDICIAIRE = MARQUE_ORDRE_JUDICIAIRE
 
 /** Urgence d'un ordre de service (écran : « Normale », « Prioritaire », « Urgence »). */
 export type UrgenceOrdreAJ = 'normale' | 'prioritaire' | 'urgence'
