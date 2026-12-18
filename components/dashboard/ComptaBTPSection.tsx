@@ -43,6 +43,13 @@ interface RentaData {
 function fmt(n: number, l: string) { return n.toLocaleString(l, { minimumFractionDigits: 0, maximumFractionDigits: 0 }) }
 function fmtDec(n: number, l: string) { return n.toLocaleString(l, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }
 
+/** Couleur d'une marge : verte dès 15 %, orange dès 0, rouge en perte (couleurs Rétro en repli). */
+function couleurMarge(marge: number): string {
+  if (marge >= 15) return 'var(--tv-green, #2E7D32)'
+  if (marge >= 0) return 'var(--tv-warn, #EF6C00)'
+  return 'var(--tv-red, #C62828)'
+}
+
 // STATUT_LABELS now derived from companyTypes config (handled dynamically below)
 // Régimes de TVA / IVA : ceux du pays de la société (lib/btp/pays-societe.ts, REGIMES_TVA).
 
@@ -287,9 +294,9 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
     const cp = chantierProfits.find(p => p.chantier_id === d.chantier_id)
     const score = cp?.score ?? 5
     const status = cp?.status ?? 'warning'
-    if (status === 'profit') return { score, label: isPt ? 'Rentável' : 'Rentable', color: '#22C55E' }
-    if (status === 'warning') return { score, label: isPt ? 'Médio' : 'Moyen', color: '#F59E0B' }
-    return { score, label: isPt ? 'Em risco' : 'À risque', color: '#EF4444' }
+    if (status === 'profit') return { score, label: isPt ? 'Rentável' : 'Rentable', color: 'var(--tv-green, #22C55E)' }
+    if (status === 'warning') return { score, label: isPt ? 'Médio' : 'Moyen', color: 'var(--tv-warn, #F59E0B)' }
+    return { score, label: isPt ? 'Em risco' : 'À risque', color: 'var(--tv-red, #EF4444)' }
   }
 
   // ── Handlers frais fixes ──────────────────────────────────────────────────
@@ -476,12 +483,12 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
           <div className={isV5 ? "v5-kpi hl" : "v22-kpi v22-kpi-hl"} style={{ marginTop: 20, padding: 16 }}>
             <div className={isV5 ? "v5-st" : "v22-section-title"}><Coins size={14} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 4 }} />{isPt ? 'Custo real mensal do gerente' : 'Coût réel mensuel du patron'}</div>
             <Row label={isPt ? 'Salário declarado' : 'Salaire déclaré'} value={`${fmt(settings.salaire_patron_mensuel || 0, dl)} € ${isPt ? TYPE_SALAIRE_PT[settings.salaire_patron_type] ?? settings.salaire_patron_type : settings.salaire_patron_type}`} />
-            <Row label={isPt ? 'Custo com encargos (contribuições incluídas)' : 'Coût chargé (cotisations incluses)'} value={`${fmt(salairePatronCharge, dl)} €`} color="#C62828" bold />
+            <Row label={isPt ? 'Custo com encargos (contribuições incluídas)' : 'Coût chargé (cotisations incluses)'} value={`${fmt(salairePatronCharge, dl)} €`} color="var(--tv-red, #C62828)" bold />
             <Row label={isPt ? 'Amortizações' : 'Amortissements'} value={`${fmt(settings.amortissements_mensuels || 0, dl)} €`} />
             <Row label={isPt ? 'Encargos fixos' : 'Frais fixes'} value={`${fmt(fraisFixes, dl)} €`} />
-            <div style={{ borderTop: '2px solid #C9A84C', marginTop: 8, paddingTop: 8 }}>
-              <Row label={isPt ? 'TOTAL mensal a cobrir' : 'TOTAL mensuel à couvrir'} value={`${fmt(coutFixeMensuel, dl)} €`} color="#C62828" bold />
-              <Row label={isPt ? 'Por dia útil (22 dias)' : 'Par jour ouvré (22j)'} value={`${fmt(coutFixeMensuel / 22, dl)} €`} color="#EF6C00" />
+            <div style={{ borderTop: '2px solid var(--tv-text, #C9A84C)', marginTop: 8, paddingTop: 8 }}>
+              <Row label={isPt ? 'TOTAL mensal a cobrir' : 'TOTAL mensuel à couvrir'} value={`${fmt(coutFixeMensuel, dl)} €`} color="var(--tv-red, #C62828)" bold />
+              <Row label={isPt ? 'Por dia útil (22 dias)' : 'Par jour ouvré (22j)'} value={`${fmt(coutFixeMensuel / 22, dl)} €`} color="var(--tv-warn, #EF6C00)" />
             </div>
           </div>
         </div>
@@ -524,8 +531,8 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
                       <td>{ch} &euro;</td>
                       <td>{cp}%</td>
                       <td>{indemnJ > 0 ? `${indemnJ} €` : '—'}</td>
-                      <td style={{ fontWeight: 600, color: '#C62828' }}>{fmtDec(coutReelH, dl)} &euro;</td>
-                      <td style={{ fontWeight: 600, color: '#C62828' }}>{fmt(coutReelJour, dl)} &euro;</td>
+                      <td style={{ fontWeight: 600, color: 'var(--tv-red, #C62828)' }}>{fmtDec(coutReelH, dl)} &euro;</td>
+                      <td style={{ fontWeight: 600, color: 'var(--tv-red, #C62828)' }}>{fmt(coutReelJour, dl)} &euro;</td>
                     </tr>
                   )
                 })}
@@ -578,17 +585,17 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
                 <div style={{ fontSize: 11, fontWeight: 700, color: '#888', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>{group.label}</div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                   {items.map(c => (
-                    <div key={c.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', background: '#FAFAFA', borderRadius: 6, border: '1px solid #E8E8E8' }}>
+                    <div key={c.id} className="frais-ligne" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', background: '#FAFAFA', borderRadius: 6, border: '1px solid #E8E8E8' }}>
                       <div>
                         <span style={{ fontWeight: 600, fontSize: 12 }}>{c.label}</span>
                         <span className={isV5 ? "v5-badge v5-badge-gray" : "v22-tag v22-tag-gray"} style={{ marginLeft: 8 }}>{isPt ? CATEGORIE_CHARGE_PT[c.categorie] ?? c.categorie : c.categorie}</span>
                         <span className={isV5 ? "v5-badge v5-badge-gray" : "v22-tag v22-tag-gray"} style={{ marginLeft: 4 }}>{isPt ? FREQUENCE_PT[c.frequence] ?? c.frequence : c.frequence}</span>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <span style={{ fontWeight: 600, color: '#C62828', fontSize: 12 }}>
+                        <span style={{ fontWeight: 600, color: 'var(--tv-red, #C62828)', fontSize: 12 }}>
                           {formatPrice(c.montant, locale)}{c.frequence === 'annuel' ? isPt ? '/ano' : '/an' : c.frequence === 'trimestriel' ? isPt ? '/trim.' : '/trim.' : isPt ? '/mês' : '/mois'}
                         </span>
-                        <button onClick={() => removeChargeFix(c.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#C62828' }} aria-label={isPt ? 'Remover encargo' : 'Supprimer ce frais'}><X size={14} /></button>
+                        <button onClick={() => removeChargeFix(c.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--tv-red, #C62828)' }} aria-label={isPt ? 'Remover encargo' : 'Supprimer ce frais'}><X size={14} /></button>
                       </div>
                     </div>
                   ))}
@@ -656,8 +663,8 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
 
           {/* Total mensuel */}
           <div className={isV5 ? "v5-kpi" : "v22-kpi"} style={{ marginTop: 16, padding: 12 }}>
-            <Row label={isPt ? 'TOTAL mensal' : 'TOTAL mensuel'} value={`${formatPrice(totalFixesMensuel, locale)} / ${isPt ? 'mês' : 'mois'}`} color="#C62828" bold />
-            <Row label={isPt ? 'Por dia útil (÷22)' : 'Par jour ouvré (÷22)'} value={`${formatPrice(totalFixesMensuel / 22, locale)} / ${isPt ? 'dia' : 'jour'}`} color="#EF6C00" />
+            <Row label={isPt ? 'TOTAL mensal' : 'TOTAL mensuel'} value={`${formatPrice(totalFixesMensuel, locale)} / ${isPt ? 'mês' : 'mois'}`} color="var(--tv-red, #C62828)" bold />
+            <Row label={isPt ? 'Por dia útil (÷22)' : 'Par jour ouvré (÷22)'} value={`${formatPrice(totalFixesMensuel / 22, locale)} / ${isPt ? 'dia' : 'jour'}`} color="var(--tv-warn, #EF6C00)" />
           </div>
         </div>
       )}
@@ -740,24 +747,24 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
               </div>
               <div className={isV5 ? "v5-kpi" : "v22-kpi"}>
                 <div className={isV5 ? "v5-kpi-l" : "v22-kpi-label"}>{isPt ? 'Imposto' : 'Impôts'}</div>
-                <div className={isV5 ? "v5-kpi-v" : "v22-kpi-value"} style={{ fontSize: 20, color: '#C62828' }}>{fmt(totals.impots, dl)} &euro;</div>
+                <div className={isV5 ? "v5-kpi-v" : "v22-kpi-value"} style={{ fontSize: 20, color: 'var(--tv-red, #C62828)' }}>{fmt(totals.impots, dl)} &euro;</div>
               </div>
               <div className={isV5 ? "v5-kpi" : "v22-kpi"}>
                 <div className={isV5 ? "v5-kpi-l" : "v22-kpi-label"}>{isPt ? 'IVA a pagar' : 'TVA/IVA à payer'}</div>
-                <div className={isV5 ? "v5-kpi-v" : "v22-kpi-value"} style={{ fontSize: 20, color: '#EF6C00' }}>{fmt(totals.tvaAPayer, dl)} &euro;</div>
+                <div className={isV5 ? "v5-kpi-v" : "v22-kpi-value"} style={{ fontSize: 20, color: 'var(--tv-warn, #EF6C00)' }}>{fmt(totals.tvaAPayer, dl)} &euro;</div>
               </div>
-              <div className={isV5 ? "v5-kpi" : "v22-kpi"} style={{ background: totals.benefApresImpots >= 0 ? '#E8F5E9' : '#FFEBEE' }}>
+              <div className={isV5 ? "v5-kpi" : "v22-kpi"} style={{ background: totals.benefApresImpots >= 0 ? 'var(--tv-green-light, #E8F5E9)' : 'var(--tv-red-bg, #FFEBEE)' }}>
                 <div className={isV5 ? "v5-kpi-l" : "v22-kpi-label"}>{isPt ? 'Líquido após impostos' : 'Net après impôts'}</div>
-                <div className={isV5 ? "v5-kpi-v" : "v22-kpi-value"} style={{ fontSize: 20, color: totals.benefApresImpots >= 0 ? '#2E7D32' : '#C62828' }}>{fmt(totals.benefApresImpots, dl)} &euro;</div>
+                <div className={isV5 ? "v5-kpi-v" : "v22-kpi-value"} style={{ fontSize: 20, color: totals.benefApresImpots >= 0 ? 'var(--tv-green, #2E7D32)' : 'var(--tv-red, #C62828)' }}>{fmt(totals.benefApresImpots, dl)} &euro;</div>
               </div>
             </div>
           )}
 
           {/* Tableau ventilation chantiers */}
           {data.length === 0 ? (
-            <div className={isV5 ? "v5-card" : "v22-card"} style={{ padding: 40, textAlign: 'center' }}>
-              <Brain size={40} style={{ color: '#BBB', marginBottom: 12 }} />
-              <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 4 }}>{isPt ? 'Sem dados' : 'Aucune donnée'}</div>
+            <div className={isV5 ? "v5-card etat-vide" : "v22-card etat-vide"} style={{ padding: 40, textAlign: 'center' }}>
+              <Brain size={40} className="etat-vide-ic" style={{ color: '#BBB', marginBottom: 12 }} />
+              <div className="etat-vide-t" style={{ fontWeight: 600, fontSize: 14, marginBottom: 4 }}>{isPt ? 'Sem dados' : 'Aucune donnée'}</div>
               <p style={{ fontSize: 12, color: '#999' }}>{isPt ? 'Crie obras e registe as horas trabalhadas' : 'Créez des chantiers et enregistrez des pointages'}</p>
             </div>
           ) : (
@@ -795,17 +802,17 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
                         <td><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: s.color }} /></td>
                         <td style={{ fontWeight: 600 }}>{d.titre}</td>
                         <td>{fmt(d.ca_reel || 0, dl)}</td>
-                        <td style={{ color: '#C62828' }}>{fmt(d.cout_main_oeuvre_brut, dl)}</td>
-                        <td style={{ color: '#EF6C00' }}>{fmt(d.cout_charges_patronales, dl)}</td>
-                        <td style={{ color: '#999' }}>{fmt(d.cout_indemnites, dl)}</td>
+                        <td style={{ color: 'var(--tv-red, #C62828)' }}>{fmt(d.cout_main_oeuvre_brut, dl)}</td>
+                        <td style={{ color: 'var(--tv-warn, #EF6C00)' }}>{fmt(d.cout_charges_patronales, dl)}</td>
+                        <td style={{ color: 'var(--tv-text-mid, #999)' }}>{fmt(d.cout_indemnites, dl)}</td>
                         <td>{fmt(postes.materiaux, dl)}</td>
                         <td>{montantOuTiret(postes.carburant)}</td>
                         <td>{montantOuTiret(postes.peages)}</td>
-                        <td style={{ color: '#EF6C00' }}>{fmt(d.total_depenses, dl)}</td>
-                        <td style={{ fontWeight: 600, color: d.benefice_net >= 0 ? '#2E7D32' : '#C62828' }}>{fmt(d.benefice_net, dl)}</td>
-                        <td style={{ fontWeight: 600, color: marge >= 15 ? '#2E7D32' : marge >= 0 ? '#EF6C00' : '#C62828' }}>{marge.toFixed(1)}%</td>
-                        <td style={{ fontWeight: 600, color: d.benefice_par_homme_jour >= 0 ? '#2E7D32' : '#C62828' }}>{fmtDec(d.benefice_par_homme_jour, dl)}</td>
-                        <td style={{ fontWeight: 600, color: '#C62828' }}>-{fmt(d.perte_par_jour_retard, dl)}</td>
+                        <td style={{ color: 'var(--tv-warn, #EF6C00)' }}>{fmt(d.total_depenses, dl)}</td>
+                        <td style={{ fontWeight: 600, color: d.benefice_net >= 0 ? 'var(--tv-green, #2E7D32)' : 'var(--tv-red, #C62828)' }}>{fmt(d.benefice_net, dl)}</td>
+                        <td style={{ fontWeight: 600, color: couleurMarge(marge) }}>{marge.toFixed(1)}%</td>
+                        <td style={{ fontWeight: 600, color: d.benefice_par_homme_jour >= 0 ? 'var(--tv-green, #2E7D32)' : 'var(--tv-red, #C62828)' }}>{fmtDec(d.benefice_par_homme_jour, dl)}</td>
+                        <td style={{ fontWeight: 600, color: 'var(--tv-red, #C62828)' }}>-{fmt(d.perte_par_jour_retard, dl)}</td>
                         <td><span style={{ fontWeight: 700, color: s.color }}>{s.score}/10</span></td>
                       </tr>
                     )
@@ -821,19 +828,19 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
               <div className={isV5 ? "v5-card" : "v22-card"}>
                 <div className={isV5 ? "v5-st" : "v22-section-title"}><BarChart3 size={14} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 6 }} />{selected.titre}</div>
                 <Row label={isPt ? 'Faturação' : 'CA'} value={`${fmt(selected.ca_reel || 0, dl)} €`} />
-                <Row label={isPt ? 'M.O. bruta' : 'M.O. brute'} value={`${fmt(selected.cout_main_oeuvre_brut, dl)} €`} color="#C62828" />
-                <Row label={isPt ? 'Encargos patronais' : 'Charges patronales'} value={`${fmt(selected.cout_charges_patronales, dl)} €`} color="#EF6C00" />
-                <Row label={isPt ? 'Subsídios' : 'Indemnités'} value={`${fmt(selected.cout_indemnites, dl)} €`} color="#999" />
-                <Row label={isPt ? 'Materiais' : 'Matériaux'} value={`${fmt(postesDe(selected).materiaux, dl)} €`} color="#EF6C00" />
-                <Row label={isPt ? 'Gasolina' : 'Carburant'} value={montantOuTiret(postesDe(selected).carburant, ' €')} color="#EF6C00" />
-                <Row label={isPt ? 'Portagens' : 'Péages'} value={montantOuTiret(postesDe(selected).peages, ' €')} color="#EF6C00" />
-                <Row label={isPt ? 'Outras desp.' : 'Autres dép.'} value={`${fmt(postesDe(selected).autres, dl)} €`} color="#666" />
-                <div style={{ borderTop: '2px solid #E8E8E8', marginTop: 8, paddingTop: 8 }}>
+                <Row label={isPt ? 'M.O. bruta' : 'M.O. brute'} value={`${fmt(selected.cout_main_oeuvre_brut, dl)} €`} color="var(--tv-red, #C62828)" />
+                <Row label={isPt ? 'Encargos patronais' : 'Charges patronales'} value={`${fmt(selected.cout_charges_patronales, dl)} €`} color="var(--tv-warn, #EF6C00)" />
+                <Row label={isPt ? 'Subsídios' : 'Indemnités'} value={`${fmt(selected.cout_indemnites, dl)} €`} color="var(--tv-text-mid, #999)" />
+                <Row label={isPt ? 'Materiais' : 'Matériaux'} value={`${fmt(postesDe(selected).materiaux, dl)} €`} color="var(--tv-warn, #EF6C00)" />
+                <Row label={isPt ? 'Gasolina' : 'Carburant'} value={montantOuTiret(postesDe(selected).carburant, ' €')} color="var(--tv-warn, #EF6C00)" />
+                <Row label={isPt ? 'Portagens' : 'Péages'} value={montantOuTiret(postesDe(selected).peages, ' €')} color="var(--tv-warn, #EF6C00)" />
+                <Row label={isPt ? 'Outras desp.' : 'Autres dép.'} value={`${fmt(postesDe(selected).autres, dl)} €`} color="var(--tv-text-secondary, #666)" />
+                <div style={{ borderTop: '2px solid var(--tv-border, #E8E8E8)', marginTop: 8, paddingTop: 8 }}>
                   <Row label={isPt ? 'LUCRO LÍQUIDO' : 'BÉNÉFICE NET'} value={`${fmt(selected.benefice_net, dl)} €`}
-                    color={selected.benefice_net >= 0 ? '#2E7D32' : '#C62828'} bold />
+                    color={selected.benefice_net >= 0 ? 'var(--tv-green, #2E7D32)' : 'var(--tv-red, #C62828)'} bold />
                 </div>
                 <div className={isV5 ? "v5-kpi" : "v22-kpi"} style={{ marginTop: 12, textAlign: 'center', padding: 12 }}>
-                  <div className={isV5 ? "v5-kpi-v" : "v22-kpi-value"} style={{ color: selected.benefice_par_homme_jour >= 0 ? '#2E7D32' : '#C62828' }}>
+                  <div className={isV5 ? "v5-kpi-v" : "v22-kpi-value"} style={{ color: selected.benefice_par_homme_jour >= 0 ? 'var(--tv-green, #2E7D32)' : 'var(--tv-red, #C62828)' }}>
                     {fmtDec(selected.benefice_par_homme_jour, dl)} &euro;
                   </div>
                   <div className={isV5 ? "v5-kpi-s" : "v22-kpi-sub"}>/ {isPt ? 'homem' : 'homme'} / {isPt ? 'dia' : 'jour'}</div>
@@ -864,9 +871,9 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
                         +{simWorkers} {isPt ? 'operários' : 'ouvriers'} = <strong>-{fmt(simResult.coutOuvrierSup, dl)} &euro;</strong>
                       </div>
                     )}
-                    <div className={isV5 ? "v5-kpi" : "v22-kpi"} style={{ textAlign: 'center', background: simResult.nouveauBenef >= 0 ? '#E8F5E9' : '#FFEBEE', padding: 16 }}>
+                    <div className={isV5 ? "v5-kpi" : "v22-kpi"} style={{ textAlign: 'center', background: simResult.nouveauBenef >= 0 ? 'var(--tv-green-light, #E8F5E9)' : 'var(--tv-red-bg, #FFEBEE)', padding: 16 }}>
                       <div style={{ fontSize: 12 }}>{isPt ? 'Novo lucro' : 'Nouveau bénéfice'}</div>
-                      <div className={isV5 ? "v5-kpi-v" : "v22-kpi-value"} style={{ color: simResult.nouveauBenef >= 0 ? '#2E7D32' : '#C62828' }}>
+                      <div className={isV5 ? "v5-kpi-v" : "v22-kpi-value"} style={{ color: simResult.nouveauBenef >= 0 ? 'var(--tv-green, #2E7D32)' : 'var(--tv-red, #C62828)' }}>
                         {fmt(simResult.nouveauBenef, dl)} &euro;
                       </div>
                       <div className={isV5 ? "v5-kpi-s" : "v22-kpi-sub"}>{isPt ? 'Margem' : 'Marge'}: {simResult.nouvelleMarge.toFixed(1)}%</div>
@@ -880,32 +887,32 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
           {/* AI Chat box */}
           {data.length > 0 && (
             <div className={isV5 ? "v5-card" : "v22-card"} style={{ padding: 0, overflow: 'hidden' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 16px', background: '#FAFAFA', borderBottom: '1px solid #E8E8E8' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 16px', background: 'var(--tv-card-bg, #FAFAFA)', borderBottom: '1px solid var(--tv-border, #E8E8E8)' }}>
                 <div style={{ width: 28, height: 28, borderRadius: '50%', background: 'var(--v5-primary-yellow)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14 }}>
                   <Brain size={14} />
                 </div>
                 <div>
                   <div style={{ fontWeight: 600, fontSize: 12 }}>{isPt ? 'Léa' : 'Léa BTP'}</div>
-                  <div style={{ fontSize: 10, color: '#999' }}>{isPt ? 'Agente IA de contabilidade' : 'Agent IA Comptabilité'}</div>
+                  <div style={{ fontSize: 10, color: 'var(--tv-text-mid, #999)' }}>{isPt ? 'Agente IA de contabilidade' : 'Agent IA Comptabilité'}</div>
                 </div>
               </div>
               <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {totals.cout / totals.ca > 0.3 && totals.ca > 0 && (
-                  <div style={{ background: '#E3F2FD', borderRadius: 8, padding: '8px 12px', fontSize: 12, color: '#1565C0' }}>
+                  <div className="lea-bulle" style={{ background: 'var(--tv-info-bg, #E3F2FD)', borderRadius: 8, padding: '8px 12px', fontSize: 12, color: 'var(--tv-info, #1565C0)' }}>
                     {isPt
                       ? `A subempreitada representa ${Math.round(totals.cout / totals.ca * 100)}% da faturação.`
                       : `Votre sous-traitance représente ${Math.round(totals.cout / totals.ca * 100)}% du CA — pensez à l'autoliquidation TVA.`}
                   </div>
                 )}
                 {chantierProfits.filter(c => c.status === 'loss').length > 0 && (
-                  <div style={{ background: '#FFEBEE', borderRadius: 8, padding: '8px 12px', fontSize: 12, color: '#C62828' }}>
+                  <div className="lea-bulle" style={{ background: 'var(--tv-red-bg, #FFEBEE)', borderRadius: 8, padding: '8px 12px', fontSize: 12, color: 'var(--tv-red, #C62828)' }}>
                     {isPt
                       ? `${chantierProfits.filter(c => c.status === 'loss').length} obra(s) em prejuízo. Reveja os custos.`
                       : `${chantierProfits.filter(c => c.status === 'loss').length} chantier(s) en perte. Revoyez les coûts.`}
                   </div>
                 )}
                 {totals.marge < (settings.objectif_marge_pct || 20) && totals.ca > 0 && (
-                  <div style={{ background: '#FFF3E0', borderRadius: 8, padding: '8px 12px', fontSize: 12, color: '#EF6C00' }}>
+                  <div className="lea-bulle" style={{ background: 'var(--tv-warn-bg, #FFF3E0)', borderRadius: 8, padding: '8px 12px', fontSize: 12, color: 'var(--tv-warn-ink, #EF6C00)' }}>
                     {isPt
                       ? `Margem (${totals.marge.toFixed(1)}%) abaixo do objetivo. Controle os custos dos materiais.`
                       : `Marge (${totals.marge.toFixed(1)}%) en dessous de l'objectif. Surveillez les coûts matériaux.`}
@@ -923,8 +930,8 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
 function Row({ label, value, color, bold }: { label: string; value: string; color?: string; bold?: boolean }) {
   return (
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '3px 0' }}>
-      <span style={{ fontSize: 12, color: '#666' }}>{label}</span>
-      <span style={{ fontSize: 12, fontWeight: bold ? 700 : 600, color: color || '#1a1a1a' }}>{value}</span>
+      <span style={{ fontSize: 12, color: 'var(--tv-text-secondary, #666)' }}>{label}</span>
+      <span style={{ fontSize: 12, fontWeight: bold ? 700 : 600, color: color || 'var(--tv-text, #1a1a1a)' }}>{value}</span>
     </div>
   )
 }

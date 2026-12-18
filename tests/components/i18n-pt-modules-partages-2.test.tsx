@@ -42,6 +42,7 @@ vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.f
 
 import { toast } from 'sonner'
 import { LanguageProvider } from '@/lib/i18n/context'
+import { titre } from '../helpers/titre-emoji'
 import type { Artisan, Service } from '@/lib/types'
 import type { EstimationResult } from '@/lib/estimation-materiaux'
 import { getCleanDescription, getPriceRangeLabel, getPricingUnit } from '@/lib/service-utils'
@@ -215,8 +216,8 @@ describe('Serviços (MotifsSection, ServiceEtapesEditor)', () => {
     expect(screen.getByText('Configure os seus serviços, preços e durações')).toBeInTheDocument()
     expect(bouton('+ Novo serviço')).toBeInTheDocument()
     expect(texteDePage()).toContain('Crie um serviço por tipo de trabalho (canalização, eletricidade, pintura…) com preço e duração.')
-    for (const titre of ['Serviço', 'Duração', 'Faixa de preços', 'Unidade', 'Validação', 'Estado', 'Ações']) {
-      expect(screen.getByRole('columnheader', { name: titre }), titre).toBeInTheDocument()
+    for (const entete of ['Serviço', 'Duração', 'Faixa de preços', 'Unidade', 'Validação', 'Estado', 'Ações']) {
+      expect(screen.getByRole('columnheader', { name: entete }), entete).toBeInTheDocument()
     }
     // Prix et unités calculés par lib/service-utils : affichés en portugais, rien d'enregistré ne change.
     for (const texte of ['50 a 100 €/m²', '80 €', 'Sob orçamento', '/m²', 'valor global', '/lote', '1h30']) {
@@ -240,7 +241,7 @@ describe('Serviços (MotifsSection, ServiceEtapesEditor)', () => {
 
   it('artisan : formulaire d’un nouveau serviço (étapes, unités, délais) en portugais', async () => {
     await afficher(<MotifsSection {...proprietesMotifs({ showMotifModal: true })} />)
-    expect(screen.getByText('🛠️ Novo serviço')).toBeInTheDocument()
+    expect(titre('🛠️ Novo serviço')).toBeInTheDocument()
     expect(screen.getByText('ETAPAS')).toBeInTheDocument()
     expect(screen.getByText('Nenhuma etapa. Clique em + Adicionar.')).toBeInTheDocument()
     expect(texteDePage()).toContain('Faixa de preços (€/lote)')
@@ -256,7 +257,7 @@ describe('Serviços (MotifsSection, ServiceEtapesEditor)', () => {
 
   it('artisan : formulaire d’un material, IVA en portugais (art. 53.º du CIVA, sans tiret)', async () => {
     await afficher(<MotifsSection {...proprietesMotifs({ showMotifModal: true, motifForm: { ...FORMULAIRE, scope: 'mat', cost_ht: 10, margin_pct: 50 } })} />)
-    expect(screen.getByText('🧱 Novo material')).toBeInTheDocument()
+    expect(titre('🧱 Novo material')).toBeInTheDocument()
     expect(screen.queryByText('ETAPAS')).toBeNull()
     expect(screen.getByText('Isento ao abrigo do art. 53.º do CIVA (regime especial de isenção)')).toBeInTheDocument()
     expect(screen.getByText('IVA não aplicável, artigo 53.º do CIVA (regime especial de isenção)')).toBeInTheDocument()
@@ -272,7 +273,7 @@ describe('Serviços (MotifsSection, ServiceEtapesEditor)', () => {
   it('artisan : modification d’un serviço, étapes enregistrées (ServiceEtapesEditor) en portugais', async () => {
     routes.push(url => url.startsWith('/api/service-etapes') ? { corps: { etapes: [{ id: 'e1', service_id: 's1', ordre: 1, designation: 'Fechar a água', created_at: '' }] } } : undefined)
     await afficher(<MotifsSection {...proprietesMotifs({ showMotifModal: true, editingMotif: SERVICES[0] })} />)
-    expect(screen.getByText('✏️ Editar o serviço')).toBeInTheDocument()
+    expect(titre('✏️ Editar o serviço')).toBeInTheDocument()
     expect(screen.getByText('Etapas predefinidas', { exact: false })).toBeInTheDocument()
     expect(screen.getByText('Estas etapas serão copiadas para cada orçamento que utilize este serviço')).toBeInTheDocument()
     expect(screen.getByText('Fechar a água')).toBeInTheDocument()
@@ -366,7 +367,7 @@ describe('Materiais (MateriauxSection)', () => {
       verifierReserveAuBtp(orgRole, [/aprovisionamento/i, /Trabalhos de obra frequentes/, /Betão estrutural/], 'accueil')
 
       await cliquer(bouton('💡 Ajuda'))
-      expect(screen.getByText('🏪 Lojas cobertas')).toBeInTheDocument()
+      expect(titre('🏪 Lojas cobertas')).toBeInTheDocument()
       verifierPortugais('ajuda')
     })
   }
@@ -381,8 +382,8 @@ describe('Materiais (MateriauxSection)', () => {
 
     expect(screen.getByText('Substituição de termoacumulador termodinâmico 200 L')).toBeInTheDocument()
     expect(screen.getByText('Preços não encontrados: verifique manualmente')).toBeInTheDocument()
-    expect(screen.getByText('📊 Comparativo por loja')).toBeInTheDocument()
-    expect(screen.getByText('💰 Integrar no orçamento', { exact: false })).toBeInTheDocument()
+    expect(titre('📊 Comparativo por loja')).toBeInTheDocument()
+    expect(titre('💰 Integrar no orçamento', { exact: false })).toBeInTheDocument()
     for (const texte of [
       'Margem insuficiente.', 'Mínimo recomendado: 25%.', 'Custo de compra dos materiais (preço de loja c/ IVA)', 'Custo real do profissional (c/ IVA)',
       'Margem de revenda 15%', 'Preço ao cliente (c/ IVA)',
@@ -686,7 +687,7 @@ describe('Canal Pro (CanalProSection)', () => {
     verifierPortugais('vide')
 
     await cliquer(bouton('+ Contacto'))
-    expect(screen.getByText('📡 Adicionar um contacto')).toBeInTheDocument()
+    expect(titre('📡 Adicionar um contacto')).toBeInTheDocument()
     for (const texte of ['Nome / Empresa *', 'Função', 'Identificador do utilizador (opcional)']) expect(screen.getByText(texte), texte).toBeInTheDocument()
     expect(screen.getByRole('option', { name: 'Técnico' })).toHaveValue('Technicien')
     expect(screen.getByRole('option', { name: 'Administração de condomínio' })).toHaveValue('Syndic')
@@ -926,9 +927,11 @@ describe('en français, rien ne change', () => {
     await afficher(<SettingsSection {...proprietesPerfil('pro_societe')} />, 'fr')
     await laisserPasser(60)
     for (const texte of ['Mon profil', 'Informations légales (Kbis)', 'RCS / RM', 'Mention obligatoire BTP : RC Pro / Décennale (Loi Pinel 2014) + médiateur de la consommation.',
-      '📍 Zones d\'intervention', 'Titulaire', 'À l\'ordre de', 'MODE DE RÈGLEMENT', 'Virement : PT50 0002 0123 1234 5678 9015 4 — Ana Costa']) {
+      'Zones d\'intervention', 'Titulaire', 'À l\'ordre de', 'MODE DE RÈGLEMENT', 'Virement : PT50 0002 0123 1234 5678 9015 4 — Ana Costa']) {
       expect(screen.getAllByText(texte).length, texte).toBeGreaterThan(0)
     }
+    // L'émoji du titre est dans son propre élément, que le nouveau design masque (17/12/2026) : le titre lu en entier.
+    expect(screen.getAllByText((_, el) => el?.textContent === '📍 Zones d\'intervention' && el.querySelector(':scope > .emoji-retro') !== null).length).toBeGreaterThan(0)
     expect(screen.getAllByText('Espèces')).toHaveLength(2)
     expect(screen.getByPlaceholderText('France métropolitaine')).toBeInTheDocument()
     cleanup()

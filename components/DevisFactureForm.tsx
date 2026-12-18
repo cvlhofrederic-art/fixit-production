@@ -4104,7 +4104,7 @@ export default function DevisFactureForm({
                     <span style={{ fontWeight: 600 }}>{localeFormats.currencyFormat(totalTVA)}</span>
                   </div>
                 )}
-                <div style={{
+                <div className="devis-total" style={{
                   padding: '.6rem .75rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                   background: tvaEnabled ? 'var(--v22-green)' : 'var(--v5-primary-yellow)',
                   color: tvaEnabled ? '#fff' : '#333',

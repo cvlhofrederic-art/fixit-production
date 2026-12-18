@@ -150,7 +150,7 @@ export default function AideSection({ navigateTo, orgRole = 'artisan' }: AideSec
         {/* Getting started card */}
         <div className="v5-card" style={{ marginBottom: '1rem' }}>
           <div className="v5-st">{isPt ? 'Guia de início rápido' : 'Guide de démarrage rapide'}</div>
-          <div style={{ fontSize: 12, color: '#666', lineHeight: 1.6 }}>
+          <div className="aide-texte" style={{ fontSize: 12, color: '#666', lineHeight: 1.6 }}>
             <GuideDemarrage estBtp={estBtp} isPt={isPt} />
           </div>
         </div>
@@ -172,7 +172,7 @@ export default function AideSection({ navigateTo, orgRole = 'artisan' }: AideSec
         {/* Contact */}
         <div className="v5-card" style={{ marginTop: '1rem' }}>
           <div className="v5-st">{isPt ? 'Contacto de suporte' : 'Contact support'}</div>
-          <div style={{ fontSize: 12, color: '#666', lineHeight: 1.6 }}>
+          <div className="aide-texte" style={{ fontSize: 12, color: '#666', lineHeight: 1.6 }}>
             {isPt ? 'E-mail:' : 'Email :'} <strong>{CONTACT_EMAIL}</strong><br />
             {isPt ? 'Chat Fixy 24/7 (botão amarelo em baixo à direita)' : 'Chat Fixy 24/7 (bouton jaune en bas à droite)'}
           </div>

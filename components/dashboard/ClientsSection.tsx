@@ -551,8 +551,8 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
 
         {/* Empty */}
         {!loading && filtered.length === 0 && (
-          <div style={{ textAlign: 'center', padding: '48px 0' }}>
-            <div style={{ fontSize: 13, color: '#666', marginBottom: 8 }}>
+          <div className="etat-vide" style={{ textAlign: 'center', padding: '48px 0' }}>
+            <div className="etat-vide-t" style={{ fontSize: 13, color: '#666', marginBottom: 8 }}>
               {search ? t('proDash.clients.aucunResultat') : t('proDash.clients.pasEncoreClients')}
             </div>
             {!search && (
@@ -670,7 +670,7 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 200, overflowY: 'auto' }}>
                       {[...bks].sort((a: ClientBooking, b: ClientBooking) => b.date.localeCompare(a.date)).map((bk: ClientBooking) => (
                         <div key={bk.id} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12, padding: '6px 8px', background: '#FAFAFA', border: '1px solid #E8E8E8', borderRadius: 4 }}>
-                          <span style={{ width: 6, height: 6, borderRadius: '50%', flexShrink: 0, background: bk.status === 'completed' ? '#4CAF50' : bk.status === 'confirmed' ? '#42A5F5' : bk.status === 'cancelled' ? '#E53935' : '#FFA726' }} />
+                          <span style={{ width: 6, height: 6, borderRadius: '50%', flexShrink: 0, background: bk.status === 'completed' ? 'var(--tv-av-g, #4CAF50)' : bk.status === 'confirmed' ? 'var(--tv-av-b, #42A5F5)' : bk.status === 'cancelled' ? 'var(--tv-red, #E53935)' : 'var(--tv-av-o, #FFA726)' }} />
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{bk.service || 'Intervention'}</div>
                             <div style={{ fontSize: 10, color: '#999' }}>{new Date(bk.date).toLocaleDateString(dateLocale, { day: 'numeric', month: 'short', year: 'numeric' })}</div>
