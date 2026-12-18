@@ -50,6 +50,18 @@ vi.mock('@/lib/logger', () => ({
   logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() },
 }))
 
+// Titulaire des documents : réel par défaut. Un test impose le refus d'un rôle sans droit d'écriture, tel que
+// proprietairePourEcriture le rend (403 sans code, lib/btp/titulaire-documents.ts).
+const titulaire = vi.hoisted(() => ({ refus: null as null | { ok: false; status: 403; message: string } }))
+vi.mock('@/lib/btp/titulaire-documents', async (importOriginal) => {
+  const reel = await importOriginal<typeof import('@/lib/btp/titulaire-documents')>()
+  return {
+    ...reel,
+    proprietairePourEcriture: (...args: Parameters<typeof reel.proprietairePourEcriture>) =>
+      titulaire.refus ? Promise.resolve(titulaire.refus) : reel.proprietairePourEcriture(...args),
+  }
+})
+
 const ARTISAN_USER_ID = '00000000-0000-4000-8000-000000000001'
 
 function makeRequest(body: unknown, withAuth = true): Request {
@@ -71,6 +83,7 @@ describe('POST /api/document-cancel', () => {
     mockSelectByNumero.mockReset()
     mockColonnes.mockReset()
     mockFrom.mockClear()
+    titulaire.refus = null
   })
 
   it('returns 401 without auth', async () => {
@@ -337,6 +350,19 @@ describe('POST /api/document-cancel', () => {
       expect(res.status).toBe(400)
       expect(mockUpdate).not.toHaveBeenCalled()
     })
+  })
+
+  it('rôle sans droit d’écriture (salarié invité) : 403 aucun_droit_modification, même texte qu’avant, rien n’est lu ni annulé', async () => {
+    // Avant le 18/12/2026 : 403 sans code, que la fenêtre affichait en français sur /pt.
+    mockGetAuthUser.mockResolvedValue({ id: ARTISAN_USER_ID })
+    mockCheckRateLimit.mockResolvedValue(true)
+    titulaire.refus = { ok: false, status: 403, message: "Votre rôle dans l'entreprise ne permet pas de modifier ce document." }
+    const { POST } = await import('@/app/api/document-cancel/route')
+    const res = await POST(makeRequest({ docType: 'facture', numero: 'FACT-2026-012', reason: 'Erreur de saisie client' }) as never)
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({ error: "Votre rôle dans l'entreprise ne permet pas de modifier ce document.", code: 'aucun_droit_modification' })
+    expect(mockSelectByNumero).not.toHaveBeenCalled()
+    expect(mockUpdate).not.toHaveBeenCalled()
   })
 
   it('compte invité dont la ligne d’équipe est illisible (panne) : 503 perimetre_illisible, rien n’est annulé', async () => {
