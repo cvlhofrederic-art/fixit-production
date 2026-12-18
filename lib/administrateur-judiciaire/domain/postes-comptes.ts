@@ -1,4 +1,5 @@
 import { postesImputables, type EcheanceAppelSuivie } from '@/lib/administrateur-judiciaire/domain/echeancier-appels'
+import type { AvertissementReimputation } from '@/lib/administrateur-judiciaire/domain/avertissements-reimputation'
 import type { EncaissementEnregistre } from '@/lib/administrateur-judiciaire/domain/encaissements-pieces'
 import type { CompteCoproprietaire, Position } from '@/lib/administrateur-judiciaire/domain/identites-positions'
 import {
@@ -151,6 +152,12 @@ export interface ReimputationEcrite {
    * à nommer dans `defait`. Absent sinon.
    */
   misesAJourDefaites?: string[]
+  /**
+   * Décision du 30/11/2026 (question 17 : « un avertissement tracé ») : changement de propriétaire pendant la période
+   * réimputée, dossier de recouvrement ouvert (domain/avertissements-reimputation.ts). Signalés, jamais bloquants ; absent :
+   * rien à signaler.
+   */
+  avertissements?: AvertissementReimputation[]
 }
 
 /**
