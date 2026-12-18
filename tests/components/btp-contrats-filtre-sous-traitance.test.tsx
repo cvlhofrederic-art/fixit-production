@@ -120,6 +120,14 @@ describe('Contratos — statut, référence, fenêtre de création', () => {
     expect(vi.mocked(generateContratPdf).mock.calls[0][0].contrat.numero).toBe('CTR-000002')
   })
 
+  it.each([['pt', 'Actif'], ['fr', 'Ativo']] as const)('écran %s, contrat enregistré « %s » : le PDF, en français seulement, reçoit le statut enregistré', async (langue, enregistre) => {
+    localStorage.setItem(`fixit_contrats_${FICHE.id}`, JSON.stringify([{ ...contrat('c-000001', 'Maintenance', 'Entretien chaudière'), statut: enregistre }]))
+    vi.mocked(generateContratPdf).mockClear()
+    fireEvent.click(monter(langue).querySelector('tbody button') as HTMLButtonElement)
+    await waitFor(() => expect(generateContratPdf).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(generateContratPdf).mock.calls[0][0].contrat.statut).toBe(enregistre)
+  })
+
   it.each(['fr', 'pt'] as const)('%s : la fenêtre de création est un dialogue nommé, que Échap ferme', (langue) => {
     monter(langue)
     fireEvent.click(screen.getByRole('button', { name: langue === 'pt' ? '+ Novo contrato' : '+ Nouveau contrat' }))

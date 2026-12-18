@@ -420,7 +420,8 @@ export function ContratsSection({ artisan }: { artisan: Artisan }) {
           date_fin: c.dateFin,
           montant: c.montant || '',
           periodicite: c.periodicite || '',
-          statut: c.statut || 'Actif',
+          // Statut enregistré : le PDF n'existe qu'en français, le libellé de l'écran n'est qu'un affichage.
+          statut: contrats.find(x => x.id === c.id)?.statut || 'Actif',
           description: c.description || '',
           date_emission: c.createdAt ? new Date(c.createdAt) : new Date(),
         },

@@ -153,14 +153,16 @@ describe('Tableau de bord BTP — mes offres de sous-traitance', () => {
     expect(screen.queryByText('Session expirée')).toBeNull()
     await laisserPasser()
     expect(screen.queryByText('Impossible de charger vos annonces')).toBeNull()
+    // Zone d'annonce présente même sans message : un message qui y apparaît est lu par les lecteurs d'écran (18/12/2026).
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
   })
 
   it('un refus du serveur est dit, pas montré seulement comme « aucune annonce »', async () => {
     h.refuser = 'sous-traitance?btp_company_id='
     await act(async () => { render(<LanguageProvider initialLocale="fr"><SousTraitanceOffresSection artisan={SOCIETE as never} orgRole="pro_societe" /></LanguageProvider>) })
     expect(await screen.findByText('Impossible de charger vos annonces')).toBeInTheDocument()
-    // Annoncé aux lecteurs d'écran (18/12/2026).
-    expect(screen.getByText('Impossible de charger vos annonces')).toHaveAttribute('role', 'status')
+    // Annoncé aux lecteurs d'écran : le message apparaît dans la zone d'annonce (18/12/2026).
+    expect(screen.getByRole('status')).toHaveTextContent('Impossible de charger vos annonces')
   })
 
   it('hors société BTP : comportement inchangé, le refus reste sans message', async () => {

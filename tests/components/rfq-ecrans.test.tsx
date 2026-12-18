@@ -64,13 +64,15 @@ describe('Devis Fournisseurs — décision de la société sur une offre', () =>
   it('Accepter passe par le serveur, avec la session ; l’écran ne modifie plus la table depuis le navigateur', async () => {
     repondre = (url, methode) => (methode === 'PATCH' ? { statut: 200, corps: { success: true } } : { statut: 200, corps: { rfqs: [DEMANDE_AVEC_OFFRE] } })
     await ouvrirLaDemande()
+    // Zone d'annonce présente avant le message : les lecteurs d'écran lisent ce qui y apparaît (18/12/2026).
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
     await act(async () => { fireEvent.click(screen.getByText('Accepter')) })
     await vi.waitFor(() => expect(appels.filter(a => a.methode === 'PATCH')).toHaveLength(1))
     expect(appels.find(a => a.methode === 'PATCH')).toEqual({
       url: '/api/rfq', methode: 'PATCH', autorisation: 'Bearer jeton-de-session', corps: { offer_id: OFFRE, status: 'accepted' },
     })
     expect(await screen.findByText('Offre acceptée !')).toBeInTheDocument()
-    expect(screen.getByText('Offre acceptée !')).toHaveAttribute('role', 'status')
+    expect(screen.getByRole('status')).toHaveTextContent('Offre acceptée !')
     expect(h.from).not.toHaveBeenCalled()
   })
 

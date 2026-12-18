@@ -279,17 +279,17 @@ export default function RFQSection({ artisan, orgRole }: Props) {
 
   return (
     <div className={isV5 ? 'v5-fade' : ''}>
-      {/* Toast */}
-      {toast && (
+      {/* Toast, dans une zone d'annonce toujours présente : les lecteurs d'écran lisent le message qui y apparaît */}
+      <div role="status">{toast && (
         <div style={{
           position: 'fixed', top: 20, right: 20, zIndex: 9999,
           background: toast.ok ? '#1a1a1a' : '#C62828',
           color: '#fff', padding: '10px 20px', borderRadius: 6, fontSize: 12, fontWeight: 600,
           boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
-        }} role="status">
+        }}>
           {toast.msg}
         </div>
-      )}
+      )}</div>
 
       {/* Page Header */}
       <div style={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
