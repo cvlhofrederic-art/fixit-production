@@ -32,6 +32,16 @@ const FACTURE_EMITTED = new Set([
   'paye', 'en_retard', 'annule', 'rembourse',
 ])
 
+// Devis refusé ou expiré : statut terminal (DEVIS_TRANSITIONS, lib/validation.ts). Il ne s'annule pas (le serveur
+// refuse expired → cancelled) et ne se supprime pas : la suppression douce est réservée aux brouillons, et chez un
+// salarié invité le serveur la refuse (409), le devis revenant au rechargement. Ni corbeille ni « Annuler » sur ces
+// devis (décision de Frédéric du 18/12/2026).
+const DEVIS_TERMINAUX = new Set(['rejected', 'expired', 'refuse', 'expire'])
+
+export function estDevisTerminal(status: string | undefined): boolean {
+  return !!status && DEVIS_TERMINAUX.has(status)
+}
+
 export function isDocDraftStatus(
   status: string | undefined,
   docType: 'devis' | 'facture',

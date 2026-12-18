@@ -10,7 +10,7 @@ import ConfirmDraftDeleteDialog from '@/components/ConfirmDraftDeleteDialog'
 import type { Artisan, Service, Booking } from '@/lib/types'
 import { useThemeVars } from './useThemeVars'
 import { downloadSavedDevis } from '@/lib/pdf/download-saved-devis'
-import { useDocumentCancel, isDocDraftStatus } from './useDocumentCancel'
+import { useDocumentCancel, isDocDraftStatus, estDevisTerminal } from './useDocumentCancel'
 import { supabase } from '@/lib/supabase'
 import { computeDocumentTotalHT } from '@/lib/devis-totals'
 import { getDocSeq, dedupeDocsByIdentity, stableDocId, optionsFusionPourRole, numeroPorteParUnAutreDocument } from '@/lib/devis-utils'
@@ -170,6 +170,8 @@ export default function DevisSection({
   // Wrapper : pour les brouillons on ouvre un modal stylé (vs `confirm()` natif
   // moche). Pour les docs émis, le hook gère déjà son propre DocumentCancelModal.
   const handleRemoveDoc = (doc: DevisDocument) => {
+    // Devis refusé ou expiré : statut terminal, rien à supprimer ni à annuler (les listes n'affichent aucun bouton).
+    if (estDevisTerminal(doc.status)) return
     if (isDocDraftStatus(doc.status, 'devis')) {
       setPendingDraftDelete(doc)
       return
@@ -434,16 +436,19 @@ export default function DevisSection({
                               {'📧'}
                             </button>
                           )}
-                          <button
-                            onClick={() => handleRemoveDoc(doc)}
-                            className="v22-btn v22-btn-sm"
-                            style={{ color: tv.red }}
-                            title={isDocDraftStatus(doc.status, 'devis')
-                              ? t('proDash.devis.supprimer')
-                              : (locale === 'pt' ? 'Anular' : 'Annuler')}
-                          >
-                            {isDocDraftStatus(doc.status, 'devis') ? '🗑️' : '🚫'}
-                          </button>
+                          {/* Devis refusé ou expiré : statut terminal, ni corbeille ni « Annuler ». */}
+                          {!estDevisTerminal(doc.status) && (
+                            <button
+                              onClick={() => handleRemoveDoc(doc)}
+                              className="v22-btn v22-btn-sm"
+                              style={{ color: tv.red }}
+                              title={isDocDraftStatus(doc.status, 'devis')
+                                ? t('proDash.devis.supprimer')
+                                : (locale === 'pt' ? 'Anular' : 'Annuler')}
+                            >
+                              {isDocDraftStatus(doc.status, 'devis') ? '🗑️' : '🚫'}
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -871,28 +876,31 @@ function DevisSectionV5({
                       >
                         {t('proDash.devis.facturer')}
                       </button>
-                      <button
-                        className="v5-btn v5-btn-sm v5-btn-d"
-                        title={isDocDraftStatus(doc.status, 'devis')
-                          ? t('proDash.devis.supprimer')
-                          : (locale === 'pt' ? 'Anular' : 'Annuler')}
-                        onClick={() => onRemoveDoc(doc)}
-                        aria-label={isDocDraftStatus(doc.status, 'devis')
-                          ? t('proDash.devis.supprimer')
-                          : (locale === 'pt' ? 'Anular' : 'Annuler')}
-                      >
-                        {isDocDraftStatus(doc.status, 'devis') ? (
-                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
-                            <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6h14z"/>
-                            <path d="M10 11v6M14 11v6"/>
-                          </svg>
-                        ) : (
-                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
-                            <circle cx="12" cy="12" r="10"/>
-                            <path d="M4.93 4.93l14.14 14.14"/>
-                          </svg>
-                        )}
-                      </button>
+                      {/* Devis refusé ou expiré : statut terminal, ni corbeille ni « Annuler » (18/12/2026). */}
+                      {!estDevisTerminal(doc.status) && (
+                        <button
+                          className="v5-btn v5-btn-sm v5-btn-d"
+                          title={isDocDraftStatus(doc.status, 'devis')
+                            ? t('proDash.devis.supprimer')
+                            : (locale === 'pt' ? 'Anular' : 'Annuler')}
+                          onClick={() => onRemoveDoc(doc)}
+                          aria-label={isDocDraftStatus(doc.status, 'devis')
+                            ? t('proDash.devis.supprimer')
+                            : (locale === 'pt' ? 'Anular' : 'Annuler')}
+                        >
+                          {isDocDraftStatus(doc.status, 'devis') ? (
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
+                              <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6h14z"/>
+                              <path d="M10 11v6M14 11v6"/>
+                            </svg>
+                          ) : (
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
+                              <circle cx="12" cy="12" r="10"/>
+                              <path d="M4.93 4.93l14.14 14.14"/>
+                            </svg>
+                          )}
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>

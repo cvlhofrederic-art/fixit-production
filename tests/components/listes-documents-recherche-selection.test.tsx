@@ -8,7 +8,8 @@ import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup, waitFor, within, act } from '@testing-library/react'
 
-const role = vi.hoisted(() => ({ orgRole: 'pro_societe' as 'pro_societe' | 'artisan' }))
+// pro_conciergerie : un rôle de l'ancienne mise en page des listes (v22), pour les cas qui la concernent aussi.
+const role = vi.hoisted(() => ({ orgRole: 'pro_societe' as 'pro_societe' | 'artisan' | 'pro_conciergerie' }))
 
 vi.mock('@/lib/i18n/context', () => ({
   useTranslation: () => ({ t: (key: string) => key, locale: 'fr' }),
@@ -24,7 +25,7 @@ vi.mock('@/components/dashboard/useThemeVars', () => ({
   }),
 }))
 vi.mock('@/lib/hooks/useOrgRoleContext', () => ({
-  useOrgRoleContext: () => ({ orgRole: role.orgRole, isV5: true, useBtpDesign: role.orgRole === 'pro_societe' }),
+  useOrgRoleContext: () => ({ orgRole: role.orgRole, isV5: role.orgRole !== 'pro_conciergerie', useBtpDesign: role.orgRole === 'pro_societe' }),
 }))
 vi.mock('@/components/DevisFactureForm', () => ({ default: () => null }))
 vi.mock('@/components/DevisFactureFormBTP', () => ({ default: () => null }))
@@ -100,6 +101,8 @@ const numerosAffiches = () =>
   screen.queryAllByRole('checkbox', { name: new RegExp(`^${T_REGEX}\\.selectionner `) })
     .map(c => (c.getAttribute('aria-label') || '').replace(`${T}.selectionner `, ''))
 const caseDe = (numero: string) => screen.getByRole('checkbox', { name: `${T}.selectionner ${numero}` })
+/** Ligne de la liste V5 qui porte ce numéro. */
+const ligneDe = (numero: string) => caseDe(numero).closest('tr') as HTMLElement
 const telechargementAppele = () => vi.mocked(telechargerDocumentsGroupes).mock.calls
 
 beforeEach(() => {
@@ -316,11 +319,38 @@ describe('Liste Devis V5 — filtre par statut, montant, annulation', () => {
     role.orgRole = r
     const accepte = { ...DEVIS_1, id: 'd4', docNumber: 'DEV-2026-004', status: 'accepted' }
     render(<DevisSection {...propsDevis([accepte, DEVIS_3])} />)
-    const ligneDe = (numero: string) => caseDe(numero).closest('tr') as HTMLElement
     expect(within(ligneDe('DEV-2026-004')).getByRole('button', { name: 'Annuler' })).toBeInTheDocument()
     expect(within(ligneDe('DEV-2026-004')).queryByRole('button', { name: 'proDash.devis.supprimer' })).not.toBeInTheDocument()
     // Témoin : le brouillon garde la corbeille.
     expect(within(ligneDe('DEV-2026-003')).getByRole('button', { name: 'proDash.devis.supprimer' })).toBeInTheDocument()
+  })
+
+  // Devis refusé ou expiré : statut terminal. Jusqu'au 18/12/2026, le refusé recevait la corbeille des brouillons (chez
+  // un salarié invité, le serveur refusait la suppression et le devis revenait) ; l'expiré recevait « Annuler », que le
+  // serveur refusait (expired → cancelled interdit). Plus aucun bouton destructeur sur ces devis.
+  const REFUSE = { ...DEVIS_1, id: 'd5', docNumber: 'DEV-2026-005', status: 'refuse', clientName: 'Client refusé' }
+  const EXPIRE = { ...DEVIS_1, id: 'd6', docNumber: 'DEV-2026-006', status: 'expired', clientName: 'Client expiré' }
+
+  it.each(['pro_societe', 'artisan'] as const)('%s : devis refusé ou expiré → ni corbeille ni « Annuler »', (r) => {
+    role.orgRole = r
+    render(<DevisSection {...propsDevis([REFUSE, EXPIRE, DEVIS_3])} />)
+    for (const numero of ['DEV-2026-005', 'DEV-2026-006']) {
+      expect(within(ligneDe(numero)).queryByRole('button', { name: 'Annuler' })).not.toBeInTheDocument()
+      expect(within(ligneDe(numero)).queryByRole('button', { name: 'proDash.devis.supprimer' })).not.toBeInTheDocument()
+    }
+    // Témoin : le brouillon garde la corbeille.
+    expect(within(ligneDe('DEV-2026-003')).getByRole('button', { name: 'proDash.devis.supprimer' })).toBeInTheDocument()
+  })
+
+  it('ancienne mise en page (autres rôles) : devis refusé ou expiré → ni corbeille ni « Annuler »', () => {
+    role.orgRole = 'pro_conciergerie'
+    render(<DevisSection {...propsDevis([REFUSE, EXPIRE, DEVIS_3])} />)
+    const ligneDuClient = (client: string) => screen.getByText(client).closest('tr') as HTMLElement
+    for (const client of ['Client refusé', 'Client expiré']) {
+      expect(within(ligneDuClient(client)).queryByTitle('Annuler')).not.toBeInTheDocument()
+      expect(within(ligneDuClient(client)).queryByTitle('proDash.devis.supprimer')).not.toBeInTheDocument()
+    }
+    expect(within(ligneDuClient('Mme Bernard')).getByTitle('proDash.devis.supprimer')).toBeInTheDocument()
   })
 
   it('« Hors brouillons » : statuts FR et EN (signé, envoyé, accepté, refusé), jamais un devis sans numéro définitif', () => {
