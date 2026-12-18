@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
  * Garde-fous des parcours E2E du module administrateur judiciaire (premier lot : Trésorerie, Appels de fonds, Sinistres ;
- * voie A, décision du 16/12/2026).
+ * voie A, décision du 16/12/2026 ; second lot : Comptes bancaires, Rapprochement, Ordonnances & missions).
  *
  * Ce dépôt est PUBLIC et le rapport Playwright est publié en artefact. Le job e2e-judiciaire de tests.yml construit donc
  * un build de production À PART, sans aucun secret : NEXT_PUBLIC_SUPABASE_URL vise un faux serveur d'authentification
@@ -19,7 +19,9 @@
  * - le texte des specs et fixtures : données fictives seulement (e-mails @exemple.test, IBAN d'exemple déjà publiés dans
  *   le dépôt), ni adresse de production, ni variable d'environnement, ni code de l'application importé, ni donnée semée
  *   par script ; copropriété créée et vérifiée dans le sélecteur avant chaque écran en données réelles ; aucune assertion
- *   sur « Restaurer la démonstration » (bouton appelé à disparaître en données réelles).
+ *   sur « Restaurer la démonstration » (bouton appelé à disparaître en données réelles) ;
+ * - second lot : mandat des Ordonnances créé à l'écran par Fixy depuis l'ordonnance fictive, jamais depuis son
+ *   « Exemple » ; mode « reel » posé sous la clé que lit l'application (CLE_STOCKAGE_MODE).
  */
 import { createServerClient } from '@supabase/ssr'
 import { spawnSync } from 'child_process'
@@ -30,6 +32,7 @@ import { NextRequest } from 'next/server'
 import { tmpdir } from 'os'
 import { dirname, join } from 'path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
 import { enTeteCookieSession, JETON_INCONNU, jetonFictif, NOM_COOKIE_SESSION, valeurCookieSession } from '../../e2e-judiciaire/session-fictive'
 
 const RACINE = process.cwd()
@@ -402,12 +405,26 @@ describe('fixtures communes (e2e-judiciaire/fixtures.ts)', () => {
     // Aucun jeton de forme JWT (gitleaks, TruffleHog) : le faux serveur ne vérifie qu'un jeton opaque.
     for (const texte of [source, session]) expect(texte).not.toMatch(/eyJ[A-Za-z0-9_-]{5,}/)
   })
+
+  // Second lot : si l'application change la clé du mode (CLE_STOCKAGE_MODE), les parcours « mode: 'reel' » s'ouvriraient
+  // en démonstration sans qu'aucun ne le dise avant leur exécution sur le build de production. Ce test le dit dès Vitest.
+  it('mode « reel » posé sous la clé que lit l’application (CLE_STOCKAGE_MODE), et sous aucune autre', () => {
+    expect(source).toContain(`window.localStorage.setItem('${CLE_STOCKAGE_MODE}', 'reel')`)
+    const clesEcrites = fichiersE2e.flatMap((fichier) =>
+      [...texteE2e(fichier).matchAll(/localStorage\.setItem\(\s*['"`](vitfix\.aj\.[^'"`]*)['"`]/g)].map((m) => m[1]),
+    )
+    expect(clesEcrites).toEqual([CLE_STOCKAGE_MODE])
+  })
 })
 
 describe('texte des specs et fixtures (dépôt public, rapport publié)', () => {
   it('le premier lot est là : accès, coquille, Trésorerie, Appels de fonds, Sinistres', () => {
     for (const spec of ['acces.spec.ts', 'coquille.spec.ts', 'tresorerie.spec.ts', 'appels.spec.ts', 'sinistres.spec.ts'])
       expect(specs).toContain(spec)
+  })
+
+  it('le second lot est là : Comptes bancaires, Rapprochement, Ordonnances & missions', () => {
+    for (const spec of ['comptes-bancaires.spec.ts', 'rapprochement.spec.ts', 'ordonnances.spec.ts']) expect(specs).toContain(spec)
   })
 
   describe.each(fichiersE2e)('%s', (fichier) => {
@@ -443,7 +460,8 @@ describe('texte des specs et fixtures (dépôt public, rapport publié)', () => 
     })
   })
 
-  describe.each(['tresorerie.spec.ts', 'appels.spec.ts', 'sinistres.spec.ts'])('%s, données réelles', (fichier) => {
+  const specsAvecCoproCreee = ['tresorerie.spec.ts', 'appels.spec.ts', 'sinistres.spec.ts', 'comptes-bancaires.spec.ts', 'rapprochement.spec.ts']
+  describe.each(specsAvecCoproCreee)('%s, données réelles', (fichier) => {
     const source = texteE2e(fichier)
 
     it('copropriété créée à l’écran, puis vérifiée dans le sélecteur du haut avant l’écran', () => {
@@ -451,6 +469,40 @@ describe('texte des specs et fixtures (dépôt public, rapport publié)', () => 
       const creation = source.indexOf('creerCopropriete(page')
       expect(creation).toBeGreaterThanOrEqual(0)
       expect(source.indexOf('verifierCoproChoisie(page', creation)).toBeGreaterThan(creation)
+    })
+  })
+
+  // Second lot. L'assistant « Enregistrer une ordonnance » de l'écran est simulé : en données réelles, le mandat naît de
+  // l'ordonnance fictive lue par Fixy (onglet Tableau), comme le ferait le gestionnaire.
+  describe('ordonnances.spec.ts', () => {
+    const source = texteE2e('ordonnances.spec.ts')
+    const aides = texteE2e('aides-mandats.ts')
+    const debutReel = source.indexOf("test.use({ mode: 'reel' })")
+
+    it('un parcours en démonstration (avant les données réelles), puis les données réelles', () => {
+      expect(debutReel).toBeGreaterThan(0)
+      expect(source.slice(0, debutReel)).toMatch(/\btest\('/)
+    })
+
+    it('données réelles : mandat créé à l’écran depuis l’ordonnance fictive (« Créer le mandat avec cette source »), puis choisi et vérifié dans le sélecteur du haut', () => {
+      expect(aides).toMatch(/export async function creerMandatDepuisOrdonnance\(/)
+      expect(aides).toContain("'Créer le mandat avec cette source'")
+      const creation = source.indexOf('creerMandatDepuisOrdonnance(page', debutReel)
+      expect(creation).toBeGreaterThan(debutReel)
+      expect(source.indexOf('choisirCopro(page', creation)).toBeGreaterThan(creation)
+      expect(source.indexOf('verifierCoproChoisie(page', creation)).toBeGreaterThan(creation)
+    })
+
+    it('texte d’ordonnance tiré des données fictives, jamais du bouton « Exemple » de Fixy (noms d’allure réelle)', () => {
+      expect(source).toContain("from './donnees-fictives'")
+      for (const texte of [source, aides]) expect(texte).not.toMatch(/name: 'Exemple'/)
+    })
+
+    it('aucune assertion sur « Demander la prorogation » ni sur l’étiquette de la tuile des missions expirées (textes appelés à changer)', () => {
+      for (const texte of [source, aides]) {
+        expect(texte).not.toContain('Demander la prorogation')
+        expect(texte).not.toContain('prorogation à demander')
+      }
     })
   })
 
