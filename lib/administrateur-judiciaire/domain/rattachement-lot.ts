@@ -56,6 +56,10 @@ export interface PlanRattachement {
   position: Position
 }
 
+/** Refus tant qu'une ancienne fiche du lot n'est pas reprise (la reprise créerait un second compte pour ce lot). */
+export const MESSAGE_FICHE_NON_REPRISE =
+  'Une ancienne fiche de ce lot n’est pas encore reprise : reprendre les fiches d’abord (la reprise créerait un second compte pour ce lot).'
+
 const SERIE_ILLISIBLE = 'Série illisible sur un compte copropriétaire du syndicat : à corriger avant de rattacher un copropriétaire.'
 const SERIE_EPUISEE = 'Plus de numéro de série libre pour un compte de ce syndicat.'
 
@@ -98,8 +102,7 @@ export function planifierRattachement(entree: EntreeRattachement): PlanRattachem
   if (!estDateIsoValide(dateEntree)) throw new Error('Date d’entrée attendue.')
   if (entree.positions.some((p) => tientLeLot(p, lot.id, dateEntree)))
     throw new Error('Ce lot a déjà un copropriétaire en place à cette date : indivision, démembrement et vente ne se saisissent pas encore ici.')
-  if (entree.fichesNonReprises > 0)
-    throw new Error('Une ancienne fiche de ce lot n’est pas encore reprise : reprendre les fiches d’abord (la reprise créerait un second compte pour ce lot).')
+  if (entree.fichesNonReprises > 0) throw new Error(MESSAGE_FICHE_NON_REPRISE)
   const clesDuLot = new Set(entree.cles.filter((c) => c.lots.some((l) => l.lotId === lot.id)).map((c) => c.id))
   const ecrites = entree.echeances
     .filter((e) => e.traitementId !== null && e.traitementId !== undefined && clesDuLot.has(e.cleId) && dateEntree <= e.exigibilite)

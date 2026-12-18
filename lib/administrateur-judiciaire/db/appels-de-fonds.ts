@@ -59,8 +59,8 @@ import { DATE_DU_JOUR_ISO } from '@/lib/administrateur-judiciaire/mode'
  *   d'exercice, ni n'en supprime).
  * Identifiant d'une échéance saisie : « A-<exigibilité AAAAMMJJ>-<code de la clé>-<n° d'ordre> » (sur le modèle des
  * échéances du budget, « B-<exercice>-<clé>-<n°> », appels-budget.ts), unique au sein du syndicat.
- * À brancher (hors de ce fichier) : annulation d'un appel (annulerAppelees), mandats SEPA et règlement des comptes, clés
- * autres que la clé générale, mutations de lots, diffusion des avis.
+ * À brancher (hors de ce fichier) : annulation d'un appel (annulerAppelees), mandats SEPA et règlement des comptes,
+ * mutations de lots, diffusion des avis. Les autres clés se saisissent à l'écran « Lots & copropriétaires » (db/lots.ts).
  */
 
 /** Clé générale tirée des tantièmes des lots (Gestéam : clé « 001 »). */
