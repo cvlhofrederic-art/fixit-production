@@ -131,6 +131,11 @@ export const STATUTS_ECRANS = {
     // l'écran d'origine, simulé (simulesEnDemonstration). Rien n'y reste en démonstration en données réelles : onglets et
     // tableau de démonstration ne sont pas affichés ; ce qui n'est pas branché (mandats SEPA, diffusion) est dit à l'écran.
     'appels',
+    // Lots du syndicat, contrôles des quotes-parts, clés de répartition et rattachement minimal d'un lot à un
+    // copropriétaire, sur la base locale (18/12/2026) ; en démonstration, l'écran d'origine, simulé
+    // (simulesEnDemonstration). Fiche du compte, locataire, soldes et export de la démonstration : pas de données
+    // réelles, non affichés en données réelles.
+    'lots',
   ],
   partiel: [
     'cockpit',
@@ -153,7 +158,7 @@ export const STATUTS_ECRANS = {
    * les écrans marqués « Données réelles » enregistrent »). Les autres écrans « reel » écrivent aussi dans la base
    * locale de démonstration.
    */
-  simulesEnDemonstration: ['sinistres', 'appels'],
+  simulesEnDemonstration: ['sinistres', 'appels', 'lots'],
 } as const
 
 export type StatutEcran = 'reel' | 'partiel' | 'demo'

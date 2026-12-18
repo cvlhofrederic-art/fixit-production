@@ -157,3 +157,10 @@ export function ecartsQuotePartEtCleGenerale(lots: readonly LotLu[], cleGenerale
   for (const l of cleGenerale.lots) if (!connus.has(l.lotId)) ecarts.push({ lotId: l.lotId, numero: null, quotePart: null, dansLaCle: l.tantiemes })
   return ecarts
 }
+
+/**
+ * Message affiché après un import de la liste des copropriétaires quand des lots sont en écart avec la clé « 001 » :
+ * l'import corrige la quote-part des lots, jamais une clé.
+ */
+export const phraseEcartsApresImport = (nombre: number): string =>
+  `${nombre} lot${nombre > 1 ? 's' : ''} dont la quote-part diffère de la clé 001 : la clé n’a pas été modifiée. À voir dans « Lots & copropriétaires ».`
