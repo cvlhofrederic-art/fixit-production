@@ -151,7 +151,7 @@ export function SituationsTravaux({ userId, authUserId, orgRole }: { userId: str
         <div>
           {selected ? (
             <div className={isV5 ? 'v5-card carte-tableau' : 'v22-card'} style={{ padding: 0 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem 1.25rem', borderBottom: '1px solid var(--tv-border, #E8E8E8)' }}>
+              <div className="carte-entete" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem 1.25rem', borderBottom: '1px solid var(--tv-border, #E8E8E8)' }}>
                 <div className={isV5 ? 'v5-st' : 'v22-card-title'} style={{ margin: 0 }}>{t('proDash.btp.situations.situation')} {isPt ? 'n.º ' : 'n°'}{selected.numero}{isPt ? ' · ' : ' — '}{selected.chantier}</div>
                 <div className={isV5 ? 'v5-tabs' : undefined} style={{ marginBottom: 0, borderBottom: 'none', ...(isV5 ? {} : { display: 'flex', gap: 4 }) }}>
                   {(['brouillon', 'envoyée', 'validée', 'payée'] as const).map(s => (

@@ -574,7 +574,7 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
               <>
                 {/* Active members table */}
                 <div className={isV5 ? 'v5-card carte-tableau' : 'v22-card'} style={{ marginBottom: inactiveMembres.length > 0 ? 20 : 0, padding: 0 }}>
-                  <div style={{ padding: '.75rem 1.25rem', borderBottom: '1px solid var(--tv-border, #E8E8E8)' }}>
+                  <div className="carte-entete" style={{ padding: '.75rem 1.25rem', borderBottom: '1px solid var(--tv-border, #E8E8E8)' }}>
                     <div className={isV5 ? 'v5-st' : 'v22-card-title'} style={{ marginBottom: 0 }}>{isPt ? 'Colaboradores ativos' : 'Collaborateurs actifs'} ({activeMembres.length})</div>
                   </div>
                   <div style={{ overflowX: 'auto' }}>
@@ -645,7 +645,7 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
                 {/* Inactive members */}
                 {inactiveMembres.length > 0 && (
                   <div className={isV5 ? 'v5-card' : 'v22-card'} style={{ opacity: 0.7 }}>
-                    <div style={{ marginBottom: '.5rem' }}>
+                    <div style={isV5 ? undefined : { marginBottom: '.5rem' }}>
                       <div className={isV5 ? 'v5-st' : 'v22-card-title'} style={{ color: 'var(--tv-text-secondary, #999)' }}>{isPt ? 'Inativos' : 'Inactifs'} ({inactiveMembres.length})</div>
                     </div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>

@@ -83,6 +83,8 @@ const CLASSES = [
   'ch-bar', 'ch-bar-v', 'ch-bar-lb', 'libelle-champ', 'bouton-fichier', 'champ-lien', 'bouton-copier',
   // Relectures du 18/12/2026 : absences du mois et de la semaine de l'agenda, encadré d'impact de la Météo.
   'pastille-mois', 'absence-entete', 'impact-meteo',
+  // Étiquettes jaunes (18/12/2026) : bandeau d'en-tête écrit en ligne, effacé sous l'étiquette.
+  'carte-entete',
   // Troisième passe (18/12/2026) : états avec données (lignes, détails, fenêtres remplies).
   'agd-ev', 'agd-journee', 'agd-legende', 'agd-mois', 'agd-mois-texte', 'agd-rdv-corps', 'agd-rdv-motif',
   'appro-meilleur', 'bot-action', 'bot-aide', 'chant-adresse', 'chant-docs', 'chant-docs-btn', 'chant-docs-vide',
@@ -311,6 +313,11 @@ describe('traces du design Rétro, reprises par le nouveau design seulement', ()
     expect(etiquette?.selecteurs.every(s => !s.includes(':where(') || s.includes(':not([style*="padding"])'))).toBe(true)
     // Ni carte vide, ni fenêtre (son titre reste celui de la fenêtre), ni plages d'intervention (rembourrage propre).
     expect(etiquette?.selecteurs.filter(s => s.includes(':where(')).every(s => s.includes(':not(.etat-vide):not(.fen-carte):not(.h-card)'))).toBe(true)
+    // Bandeau d'en-tête écrit en ligne (.carte-entete) et résumés de Contas (10 px 14 px) : l'étiquette rejoint le coin.
+    expect(etiquette?.selecteurs).toContain('#artisan-dashboard-v5.dn-app .v5-card > .carte-entete:first-child > .v5-st:first-child')
+    expect(etiquette?.selecteurs).toContain('#artisan-dashboard-v5.dn-app .v5-card[style*="padding: 10px 14px"] > .v5-st:first-child')
+    expect(corps('#artisan-dashboard-v5.dn-app .v5-card > .carte-entete:first-child')).toContain('border-bottom: 0 !important')
+    expect(corps('#artisan-dashboard-v5.dn-app .v5-card[style*="padding: 10px 14px"] > .v5-st:first-child')).toContain('margin: -10px 0 10px -14px !important')
     // Lien logé dans un titre (« Voir tout → » de l'accueil) : hors de l'étiquette, en haut à droite de la carte.
     const action = toutes.find(r => r.selecteurs.some(s => s.endsWith('> .v5-st:first-child[style*="flex"] > [style*="margin-left: auto"]')))
     expect(action?.corps).toContain('position: absolute')

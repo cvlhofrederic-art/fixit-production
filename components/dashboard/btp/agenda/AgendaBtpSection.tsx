@@ -630,7 +630,7 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
 
         {pendingBookings.length > 0 && (
           <div className="v5-card">
-            <div style={{ padding: '16px 20px', borderBottom: '1px solid #E5E7EB' }}>
+            <div className="carte-entete" style={{ padding: '16px 20px', borderBottom: '1px solid #E5E7EB' }}>
               <span className="v5-st">{isPt ? `Marcações de clientes por confirmar (${pendingBookings.length})` : `Réservations clients à valider (${pendingBookings.length})`}</span>
             </div>
             <ul style={{ listStyle: 'none', margin: 0, padding: '8px 20px 14px' }}>

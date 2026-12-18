@@ -406,7 +406,7 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
 
       {/* ══════ TAB: PROFIL PATRON ══════ */}
       {tab === 'profil' && (
-        <div className={isV5 ? "v5-card" : "v22-card"} style={{ padding: 20 }}>
+        <div className={isV5 ? "v5-card" : "v22-card"} style={isV5 ? undefined : { padding: 20 }}>
           <div className={isV5 ? "v5-st" : "v22-section-title"}><User size={14} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 6 }} />{isPt ? 'O meu perfil fiscal' : 'Mon profil fiscal'}</div>
           <div className={isV5 ? "v5-fr" : "v22-form-row"} style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
             <div className={isV5 ? "v5-fg" : "v22-form-group"}>

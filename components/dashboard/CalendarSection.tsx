@@ -413,7 +413,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
         {/* Pending bookings */}
         {pendingBookings.length > 0 && (
           <div className={isV5 ? 'v5-card' : 'v22-card'}>
-            <div className={isV5 ? '' : 'v22-card-head'} style={isV5 ? { padding: '16px 20px', borderBottom: '1px solid #E5E7EB' } : undefined}>
+            <div className={isV5 ? 'carte-entete' : 'v22-card-head'} style={isV5 ? { padding: '16px 20px', borderBottom: '1px solid #E5E7EB' } : undefined}>
               <span className={isV5 ? 'v5-st' : 'v22-card-title'}>{isPt ? `Marcações pendentes de validação (${pendingBookings.length})` : `RDV en attente de validation (${pendingBookings.length})`}</span>
             </div>
             <div className={isV5 ? '' : 'v22-card-body'} style={{ display: 'flex', flexDirection: 'column', gap: 10, ...(isV5 ? { padding: '16px 20px' } : {}) }}>

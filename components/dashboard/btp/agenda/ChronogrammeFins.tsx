@@ -32,7 +32,7 @@ export default function ChronogrammeFins({ chantiers, aujourdhui, isPt, dateLoca
   const court = (cle: string) => new Date(`${cle}T12:00:00`).toLocaleDateString(dateLocale, { day: 'numeric', month: 'short' })
   return (
     <div className="v5-card" style={{ marginBottom: 16 }}>
-      <div style={{ padding: '16px 20px', borderBottom: '1px solid #E5E7EB', display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+      <div className="carte-entete" style={{ padding: '16px 20px', borderBottom: '1px solid #E5E7EB', display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
         <span className="v5-st">{isPt ? 'Cronograma de fim das obras' : 'Chronogramme des fins de chantier'}</span>
         <span className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #666)' }}>
           {isPt ? 'Obras por iniciar ou em curso com data de fim prevista' : 'Chantiers en attente ou en cours ayant une fin prévue'}
