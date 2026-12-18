@@ -3,13 +3,15 @@
 // Route des outils IA de la succursale Administrateur judiciaire (analyse de devis, projet de PV, lecture de facture) :
 // accès réservé au cabinet (super admin vérifié, titulaire d'un cabinet de la liste AJ_CABINETS_AUTORISES, collaborateur
 // actif ; contrôle de lib/administrateur-judiciaire/acces-cabinet-serveur.ts), validation du corps, contrôle du fichier
-// (type, taille), prompts construits, données personnelles masquées puis rétablies, JSON de saisie normalisé. Claude,
+// (type, taille), prompts construits, données personnelles masquées puis rétablies, JSON de saisie normalisé. IA par
+// cabinet, en deux niveaux (décision du 18/12/2026) : projet de PV = liste AJ_CABINETS_IA_TEXTE ; lecture de facture et
+// analyse de devis = liste AJ_CABINETS_IA_PIECES ; sinon 403 ia_non_activee, super administrateur compris. Claude,
 // Supabase et l'auth sont simulés ; aucun appel réseau.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
 import { clientMemoire, nouvelleBase, type BaseMemoire } from './syndic-supabase-memoire'
-import { CAB, MEMBRE, casRefusAccesAJ, comptesAutorises, secretsParDefaut } from './acces-aj-cas'
+import { AUTRE_CAB, CAB, MEMBRE, SUPER_ADMIN, casRefusAccesAJ, comptesAutorises, secretsAvecIA, secretsParDefaut, superAdmin } from './acces-aj-cas'
 
 type Message = { role: string; content: string | Array<{ type: string; text?: string; image_url?: { url: string } }> }
 type ReponseIA = { choices: Array<{ message: { content: string }; finish_reason?: string }>; model: string }
@@ -25,6 +27,8 @@ const h = vi.hoisted(() => ({
     }),
   ),
   limite: vi.fn(async () => true),
+  masquage: vi.fn(),
+  cleClaude: vi.fn(),
   traceAgent: vi.fn((_params: Record<string, unknown>, fn: () => Promise<unknown>) => fn()),
 }))
 
@@ -41,9 +45,14 @@ vi.mock('@/lib/supabase-server-component', () => ({
 vi.mock('@/lib/claude', async (orig) => ({
   ...(await orig<typeof import('@/lib/claude')>()),
   callClaudeWithRetry: h.claude,
-  hasAnthropicKey: vi.fn(async () => !!(await h.getSecret('ANTHROPIC_API_KEY'))),
+  hasAnthropicKey: h.cleClaude.mockImplementation(async () => !!(await h.getSecret('ANTHROPIC_API_KEY'))),
 }))
 vi.mock('@/lib/langfuse', () => ({ traceAgent: h.traceAgent }))
+vi.mock('@/lib/ai/sanitize-context', async (original) => {
+  const reel = await original<typeof import('@/lib/ai/sanitize-context')>()
+  h.masquage.mockImplementation(reel.sanitizeContextForLLM)
+  return { ...reel, sanitizeContextForLLM: h.masquage }
+})
 vi.mock('@/lib/supabase-server', () => ({ supabaseAdmin: { from: (t: string) => clientMemoire(h.base).from(t) } }))
 
 // isSuperAdmin lit la liste ADMIN_EMAIL au chargement de lib/auth-helpers : posée avant l'import de la route.
@@ -92,8 +101,10 @@ const CONTEXTE_PV = {
 
 describe('/api/administrateur-judiciaire/outils', () => {
   beforeEach(() => {
-    h.utilisateur = { id: 'u-aj', email: 'admin@exemple.fr', app_metadata: { role: 'super_admin' } }
+    h.utilisateur = superAdmin
     h.claude.mockClear()
+    h.masquage.mockClear()
+    h.cleClaude.mockClear()
     h.limite.mockClear()
     h.traceAgent.mockClear()
     h.getSecret.mockImplementation(secretsParDefaut)
@@ -112,7 +123,7 @@ describe('/api/administrateur-judiciaire/outils', () => {
       const params = tracee()
       expect(params).toEqual({
         agent_id: 'aj-analyse-devis',
-        user_id: 'u-aj',
+        user_id: SUPER_ADMIN,
         metadonneesSeules: true,
         metadata: { succursale: 'administrateur-judiciaire', tache: 'analyse-devis', longueurTexte: DEVIS.length },
       })
@@ -125,7 +136,7 @@ describe('/api/administrateur-judiciaire/outils', () => {
       const params = tracee()
       expect(params).toEqual({
         agent_id: 'aj-redaction-pv',
-        user_id: 'u-aj',
+        user_id: SUPER_ADMIN,
         metadonneesSeules: true,
         metadata: {
           succursale: 'administrateur-judiciaire',
@@ -148,7 +159,7 @@ describe('/api/administrateur-judiciaire/outils', () => {
       const params = tracee()
       expect(params).toEqual({
         agent_id: 'aj-saisie-facture',
-        user_id: 'u-aj',
+        user_id: SUPER_ADMIN,
         metadonneesSeules: true,
         metadata: { succursale: 'administrateur-judiciaire', tache: 'saisie-facture', typeFichier: 'image/png', octets: 15, coproprietes: 1 },
       })
@@ -198,9 +209,11 @@ describe('/api/administrateur-judiciaire/outils', () => {
     })
 
     it('503 si aucune clé IA n’est configurée ; la lecture de facture exige Claude (pas de secours Groq)', async () => {
-      h.getSecret.mockImplementation(async () => '')
+      const sansClaude = (groq: string) => async (cle: string) =>
+        cle === 'ANTHROPIC_API_KEY' ? '' : cle === 'GROQ_API_KEY' ? groq : secretsParDefaut(cle)
+      h.getSecret.mockImplementation(sansClaude(''))
       expect((await POST(requete({ tache: 'analyse-devis', texte: DEVIS }))).status).toBe(503)
-      h.getSecret.mockImplementation(async (cle: string) => (cle === 'GROQ_API_KEY' ? 'cle-groq' : ''))
+      h.getSecret.mockImplementation(sansClaude('cle-groq'))
       expect((await POST(requete({ tache: 'saisie-facture', fichier: PNG }))).status).toBe(503)
       expect((await POST(requete({ tache: 'analyse-devis', texte: DEVIS }))).status).toBe(200)
     })
@@ -418,6 +431,154 @@ describe('/api/administrateur-judiciaire/outils', () => {
       expect(await res.json()).toEqual({ error: 'reponse_invalide' })
       h.claude.mockResolvedValueOnce({ choices: [{ message: { content: JSON.stringify({ fournisseur: null, montant_ttc: null }) } }], model: 'claude-sonnet-5-5' })
       expect((await POST(requete({ tache: 'saisie-facture', fichier: PNG }))).status).toBe(502)
+    })
+  })
+
+  describe('IA par cabinet — deux niveaux (décision du 18/12/2026)', () => {
+    const titulaire = comptesAutorises[0]
+    const collaborateur = comptesAutorises[1]
+    const PV = { tache: 'redaction-pv', copropriete: 'Le Clos des Vignes', resolutions: ['Quitus au syndic'], contexte: CONTEXTE_PV }
+    const FACTURE = { tache: 'saisie-facture', fichier: PNG, nomFichier: 'facture-durand.png' }
+    const ANALYSE = { tache: 'analyse-devis', texte: DEVIS }
+    const TACHES: Array<[string, Record<string, unknown>]> = [['redaction-pv', PV], ['saisie-facture', FACTURE], ['analyse-devis', ANALYSE]]
+    const TEXTE: Array<[string, Record<string, unknown>]> = [['redaction-pv', PV]]
+    const PIECES: Array<[string, Record<string, unknown>]> = [['saisie-facture', FACTURE], ['analyse-devis', ANALYSE]]
+
+    const reponseFacture = () =>
+      h.claude.mockResolvedValueOnce({ choices: [{ message: { content: JSON.stringify({ fournisseur: 'Plomberie Centrale', montant_ttc: 1100 }) } }], model: 'claude-sonnet-5-5' })
+
+    /** Refus attendu : 403 ia_non_activee, sans masquage, sans test de clé, sans trace, sans appel au modèle. */
+    const attendreRefusIA = async (corps: unknown, { corpsLu }: { corpsLu: boolean }) => {
+      const req = requete(corps)
+      const lectureTexte = vi.spyOn(req, 'text')
+      const lectureJson = vi.spyOn(req, 'json')
+      const res = await POST(req)
+      expect(res.status).toBe(403)
+      expect(await res.json()).toEqual({ error: 'ia_non_activee' })
+      expect(lectureTexte).toHaveBeenCalledTimes(corpsLu ? 1 : 0)
+      expect(lectureJson).not.toHaveBeenCalled()
+      expect(h.masquage).not.toHaveBeenCalled()
+      expect(h.cleClaude).not.toHaveBeenCalled()
+      expect(h.traceAgent).not.toHaveBeenCalled()
+      expect(h.claude).not.toHaveBeenCalled()
+    }
+
+    it.each(TACHES)('les deux niveaux fermés : %s → 403 ia_non_activee, corps non lu', async (_tache, corps) => {
+      h.utilisateur = titulaire
+      h.getSecret.mockImplementation(secretsAvecIA({}))
+      await attendreRefusIA(corps, { corpsLu: false })
+    })
+
+    it('les deux niveaux fermés : un corps trop gros ou illisible reçoit le même 403, sans être lu', async () => {
+      h.utilisateur = titulaire
+      h.getSecret.mockImplementation(secretsAvecIA({ texte: AUTRE_CAB, pieces: AUTRE_CAB }))
+      const req = new NextRequest('http://localhost/api/administrateur-judiciaire/outils', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'content-length': String(7_000_000) },
+        body: 'pas du JSON',
+      })
+      const lecture = vi.spyOn(req, 'text')
+      const res = await POST(req)
+      expect(res.status).toBe(403)
+      expect(await res.json()).toEqual({ error: 'ia_non_activee' })
+      expect(lecture).not.toHaveBeenCalled()
+    })
+
+    it('« texte » seul : le projet de PV est servi', async () => {
+      h.utilisateur = titulaire
+      h.getSecret.mockImplementation(secretsAvecIA({ texte: CAB }))
+      expect((await POST(requete(PV))).status).toBe(200)
+      expect(h.claude).toHaveBeenCalledTimes(1)
+    })
+
+    it.each(PIECES)('« texte » seul : %s → 403 ia_non_activee, sans masquage ni appel', async (_tache, corps) => {
+      h.utilisateur = titulaire
+      h.getSecret.mockImplementation(secretsAvecIA({ texte: CAB }))
+      await attendreRefusIA(corps, { corpsLu: true })
+    })
+
+    it('« pièces » seul : lecture de facture et analyse de devis servies', async () => {
+      h.utilisateur = titulaire
+      h.getSecret.mockImplementation(secretsAvecIA({ pieces: CAB }))
+      reponseFacture()
+      expect((await POST(requete(FACTURE))).status).toBe(200)
+      expect((await POST(requete(ANALYSE))).status).toBe(200)
+      expect(h.claude).toHaveBeenCalledTimes(2)
+    })
+
+    it.each(TEXTE)('« pièces » seul : %s → 403 ia_non_activee, sans masquage ni appel', async (_tache, corps) => {
+      h.utilisateur = titulaire
+      h.getSecret.mockImplementation(secretsAvecIA({ pieces: CAB }))
+      await attendreRefusIA(corps, { corpsLu: true })
+    })
+
+    it('niveau fermé et corps par ailleurs invalide : 403, pas 400 ; tâche inconnue ou JSON illisible : 400', async () => {
+      h.utilisateur = titulaire
+      h.getSecret.mockImplementation(secretsAvecIA({ texte: CAB }))
+      await attendreRefusIA({ tache: 'analyse-devis', texte: '   ' }, { corpsLu: true })
+      await attendreRefusIA({ tache: 'saisie-facture' }, { corpsLu: true })
+      expect((await POST(requete({ tache: 'inconnue', texte: DEVIS }))).status).toBe(400)
+      expect((await POST(requete({ texte: DEVIS }))).status).toBe(400)
+      const illisible = new NextRequest('http://localhost/api/administrateur-judiciaire/outils', { method: 'POST', body: '{ pas du JSON' })
+      const res = await POST(illisible)
+      expect(res.status).toBe(400)
+      expect(await res.json()).toEqual({ error: 'requete_invalide' })
+      // Niveau ouvert : le corps invalide de la tâche est refusé en 400, comme avant.
+      expect((await POST(requete({ tache: 'redaction-pv', copropriete: 'X', resolutions: [] }))).status).toBe(400)
+      expect(h.claude).not.toHaveBeenCalled()
+    })
+
+    it('un seul niveau ouvert : le corps trop gros reste refusé en 413 avant toute lecture', async () => {
+      h.utilisateur = titulaire
+      h.getSecret.mockImplementation(secretsAvecIA({ texte: CAB }))
+      const req = new NextRequest('http://localhost/api/administrateur-judiciaire/outils', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'content-length': String(7_000_000) },
+        body: JSON.stringify(FACTURE),
+      })
+      const lecture = vi.spyOn(req, 'text')
+      expect((await POST(req)).status).toBe(413)
+      expect(lecture).not.toHaveBeenCalled()
+    })
+
+    it('collaborateur actif : autorisé par le cabinet de sa ligne d’équipe, jamais par son propre identifiant', async () => {
+      h.utilisateur = collaborateur
+      h.getSecret.mockImplementation(secretsAvecIA({ texte: MEMBRE, pieces: MEMBRE }))
+      await attendreRefusIA(ANALYSE, { corpsLu: false })
+      h.getSecret.mockImplementation(secretsAvecIA({ pieces: CAB }))
+      expect((await POST(requete(ANALYSE))).status).toBe(200)
+    })
+
+    it.each(TACHES)('super administrateur vérifié non listé : %s → 403 ia_non_activee (aucune exemption)', async (_tache, corps) => {
+      h.utilisateur = superAdmin
+      h.getSecret.mockImplementation(secretsAvecIA({ texte: CAB, pieces: CAB }))
+      await attendreRefusIA(corps, { corpsLu: false })
+    })
+
+    it('super administrateur vérifié inscrit dans une liste comme un cabinet : servi pour ce niveau seulement', async () => {
+      h.utilisateur = superAdmin
+      h.getSecret.mockImplementation(secretsAvecIA({ pieces: SUPER_ADMIN }))
+      expect((await POST(requete(ANALYSE))).status).toBe(200)
+      h.claude.mockClear()
+      h.traceAgent.mockClear()
+      h.masquage.mockClear()
+      h.cleClaude.mockClear()
+      await attendreRefusIA(PV, { corpsLu: true })
+    })
+
+    it('ordre des refus : 429, puis 401 ou 403 acces_refuse, puis 403 ia_non_activee', async () => {
+      h.getSecret.mockImplementation(secretsAvecIA({ texte: AUTRE_CAB, pieces: AUTRE_CAB }))
+      h.utilisateur = null
+      h.limite.mockResolvedValueOnce(false)
+      expect((await POST(requete(ANALYSE))).status).toBe(429)
+      expect((await POST(requete(ANALYSE))).status).toBe(401)
+      // Cabinet hors de la liste du module mais présent dans les listes d'IA : acces_refuse, les listes d'IA n'ouvrent rien.
+      h.utilisateur = { id: AUTRE_CAB, email: 'titulaire@exemple.fr', app_metadata: { role: 'syndic' } }
+      const refuse = await POST(requete(ANALYSE))
+      expect(refuse.status).toBe(403)
+      expect(await refuse.json()).toEqual({ error: 'acces_refuse' })
+      h.utilisateur = titulaire
+      await attendreRefusIA(ANALYSE, { corpsLu: false })
     })
   })
 })

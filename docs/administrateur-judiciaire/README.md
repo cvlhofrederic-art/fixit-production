@@ -66,6 +66,72 @@ espace.
 Tests : `tests/administrateur-judiciaire/acces-cabinet.test.ts`, `acces-cabinet-serveur.test.ts`, `acces-page.test.tsx`,
 `tests/api/administrateur-judiciaire-{agent,outils,ordres-prestataire}.test.ts`.
 
+## IA par cabinet : deux niveaux
+
+Décision du 18/12/2026. Entrer dans le module ne suffit pas pour utiliser l'IA : après l'accès réservé ci-dessus, chaque
+fonction d'IA demande que le cabinet figure dans la liste de son niveau. Deux listes fermées, **indépendantes** (l'une
+n'ouvre pas l'autre) :
+
+| Secret | Ouvre | Ce qui part vers le modèle |
+|---|---|---|
+| `AJ_CABINETS_IA_TEXTE` | les cinq assistants (Fixy, Max, Léa, Tempo, Alfredo) et le projet de PV | la question, l'historique et le contexte de la base locale |
+| `AJ_CABINETS_IA_PIECES` | la lecture de factures et l'analyse de devis | la pièce entière (fichier de la facture, texte collé du devis) |
+
+- Règle pure : `lib/administrateur-judiciaire/autorisation-ia.ts` (table exhaustive fonction → niveau) ; lecture serveur :
+  `autorisation-ia-serveur.ts`. Même format et même lecteur que `AJ_CABINETS_AUTORISES` (UUID des comptes titulaires,
+  séparés par des virgules). Relu à chaque appel, sans cache.
+- **Aucune exemption.** La règle ne connaît ni rôle ni mode (démonstration ou données réelles), seulement l'identifiant
+  du cabinet rendu par le contrôle d'accès. Le compte super administrateur vérifié entre dans le module, mais y trouve
+  l'IA fermée tant que son propre identifiant n'est pas posé dans la liste, comme celui d'un cabinet.
+- Secret absent, vide, illisible ou sans identifiant valable : niveau fermé pour tous.
+- Un identifiant présent dans une liste d'IA mais absent de `AJ_CABINETS_AUTORISES` n'ouvre rien : l'accès réservé
+  passe avant.
+- Refus serveur : 403 `ia_non_activee`, avant tout masquage, tout test de clé, toute trace Langfuse et tout appel au
+  modèle. Route `agent` : avant la lecture du corps. Route `outils` : avant la lecture du corps quand les deux niveaux
+  sont fermés ; sinon juste après la lecture du seul champ `tache` (la tâche est dans le corps). Journal sans
+  identifiant (contexte, niveau).
+- Écran : le layout écrit les deux niveaux sur `#aj-root` (`data-ia-texte`, `data-ia-pieces`, « oui » ou « non »).
+  `useAgentIA` et `appelOutilIA` les lisent (`components/administrateur-judiciaire/ia/niveau-ia-ouvert.ts`) et **ne
+  postent rien** quand le niveau est fermé : le contrôle est leur première instruction, avant toute lecture de la base
+  (tout traitement ajouté plus tard dans ces deux fichiers, pseudonymes compris, vient après lui). Ces attributs ne
+  sont pas une frontière de sécurité : c'est la route qui refuse. Ils valent pour la durée de la page.
+- Limite connue : un cabinet qui n'a qu'un des deux niveaux et qui contourne l'écran peut faire lire par le Worker le
+  corps d'une tâche fermée. Rien ne part alors vers le modèle ni vers Langfuse, et rien du contenu n'est journalisé.
+- Textes affichés quand le niveau est fermé (propositions, à valider sur captures) : « Les assistants IA ne sont pas
+  activés pour votre cabinet. » et « La lecture de pièces par l'IA n'est pas activée pour votre cabinet. ». En
+  démonstration, les assistants gardent leur réponse type locale ; les outils n'affichent aucun résultat fictif.
+
+### Mise en service
+
+1. À la fusion, **l'IA est fermée pour tous** : cabinets, comptes de démonstration, comptes qui servent aux captures de
+   validation, super administrateur. Les assistants n'affichent plus que leurs réponses types en démonstration.
+2. Les deux secrets sont posés par le responsable du projet, valeur saisie à l'invite, jamais dans un fichier suivi :
+
+   ```bash
+   npx wrangler secret put AJ_CABINETS_IA_TEXTE
+   npx wrangler secret put AJ_CABINETS_IA_PIECES
+   ```
+
+3. **Aucun identifiant n'est posé sans instruction écrite du cabinet, signée, datée, qui nomme le niveau, et
+   archivée.** Le secret n'est que l'interrupteur : il ne garde ni date ni auteur. La preuve est l'instruction
+   archivée ; tenir à côté un relevé « identifiant, niveau, date de l'instruction, date de pose ».
+4. Même règle pour le compte super administrateur : son identifiant n'est posé que sur décision écrite du responsable
+   du projet, pour des essais sur données fictives.
+5. Retrait : reposer le secret sans l'identifiant. Effet dès l'appel suivant côté serveur, au rechargement de la page
+   côté écran.
+6. Avant la fusion, le responsable du projet décide quels identifiants seront posés et quand, pour que les validations
+   sur captures en cours ne perdent pas leurs réponses par surprise.
+7. Mêmes précautions que pour `AJ_CABINETS_AUTORISES` : vérifier que les deux noms n'apparaissent ni dans `[vars]` de
+   `wrangler.toml` ni dans les `vars:` de `.github/workflows/deploy-cloudflare.yml`.
+8. En local : poser l'UUID du compte de test sous les deux noms dans `.env.local` (`next dev`) ou `.dev.vars`
+   (`wrangler dev` / OpenNext), puis recharger la page.
+
+Le sous-traitant ne traite les données personnelles que sur instruction documentée du responsable du traitement
+(RGPD, art. 28.3 a)). Ces deux listes sont l'interrupteur, pas l'instruction. Ce n'est pas un avis juridique.
+
+Tests : `tests/administrateur-judiciaire/autorisation-ia.test.ts`, `autorisation-ia-serveur.test.ts`,
+`ia-non-activee-ecran.test.tsx`, `acces-page.test.tsx`, `tests/api/administrateur-judiciaire-{agent,outils}.test.ts`.
+
 ## Isolement (« ne pas mélanger »)
 
 Tout le code vit sous quatre racines et n'importe rien du logiciel Syndic :
