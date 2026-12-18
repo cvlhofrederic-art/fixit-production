@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
+import { useFermetureParEchap } from '@/hooks/useFermetureParEchap'
 import type { Artisan, Booking } from '@/lib/types'
 
 interface ImmeubleItem {
@@ -27,6 +28,27 @@ interface ContratItem {
 const TYPES_SOUS_TRAITANCE: ReadonlySet<string> = new Set(['sous-traitance', 'subempreitada'])
 function estContratDeSousTraitance(type: string | undefined): boolean {
   return TYPES_SOUS_TRAITANCE.has((type ?? '').trim().toLowerCase())
+}
+
+/**
+ * Statut d'un contrat : comme son type, il garde le libellé de la langue de création (clé proDash.gestionnaire.contrats.*).
+ * Jusqu'au 18/12/2026, un contrat créé dans l'autre langue gardait ce libellé à l'écran, en pastille orange (« Actif »
+ * n'était pas « Ativo ») : le libellé de l'une ou l'autre langue donne désormais sa clé.
+ */
+const LIBELLES_STATUT_CONTRAT: Readonly<Record<string, readonly string[]>> = {
+  actif: ['actif', 'ativo'],
+  expireStat: ['expiré', 'expirado'],
+  enRenouvellement: ['en renouvellement', 'em renovação'],
+  suspendu: ['suspendu', 'suspenso'],
+}
+function cleDuStatutContrat(statut: string | undefined): string | undefined {
+  const libelle = (statut ?? '').trim().toLowerCase()
+  return Object.keys(LIBELLES_STATUT_CONTRAT).find(cle => LIBELLES_STATUT_CONTRAT[cle].includes(libelle))
+}
+
+/** Référence d'un contrat : la même dans le tableau et sur son PDF (le tableau n'en montrait que les 6 chiffres). */
+function referenceContrat(contrat: ContratItem): string {
+  return `CTR-${contrat.id.slice(-6).toUpperCase()}`
 }
 
 /* ========== IMMEUBLES GESTIONNAIRE SECTION ========== */
@@ -325,6 +347,7 @@ export function ContratsSection({ artisan }: { artisan: Artisan }) {
     try { return JSON.parse(localStorage.getItem(storageKey) || '[]') } catch { return [] }
   })
   const [showModal, setShowModal] = useState(false)
+  useFermetureParEchap(showModal, () => setShowModal(false))
   const [form, setForm] = useState({ titre: '', client: '', type: t('proDash.gestionnaire.contrats.maintenance'), dateDebut: '', dateFin: '', montant: '', periodicite: t('proDash.gestionnaire.contrats.annuel'), statut: t('proDash.gestionnaire.contrats.actif'), description: '' })
 
   const handleSave = () => {
@@ -357,7 +380,12 @@ export function ContratsSection({ artisan }: { artisan: Artisan }) {
 
   const [tab, setTab] = useState<'all' | 'soustraitance'>('all')
   // Le filtre « Sous-traitance » ne filtrait rien (défaut du 06/12/2026).
-  const visibleContrats = tab === 'soustraitance' ? contrats.filter(c => estContratDeSousTraitance(c.type)) : contrats
+  // Statut dans la langue de l'écran (son libellé enregistré s'il n'est pas reconnu).
+  const visibleContrats = (tab === 'soustraitance' ? contrats.filter(c => estContratDeSousTraitance(c.type)) : contrats)
+    .map(c => {
+      const cle = cleDuStatutContrat(c.statut)
+      return cle ? { ...c, statut: t(`proDash.gestionnaire.contrats.${cle}`) } : c
+    })
   void nbActifs; void nbExpires; void valeurTotale; void expirantBientot
 
   const [pdfLoadingId, setPdfLoadingId] = useState<string | null>(null)
@@ -385,7 +413,7 @@ export function ContratsSection({ artisan }: { artisan: Artisan }) {
           siret: null,
         },
         contrat: {
-          numero: `CTR-${c.id.slice(-6).toUpperCase()}`,
+          numero: referenceContrat(c),
           titre: c.titre || `Contrat de ${c.type || 'prestation'}`,
           type: c.type || 'Prestation',
           date_debut: c.dateDebut,
@@ -478,7 +506,7 @@ export function ContratsSection({ artisan }: { artisan: Artisan }) {
                 const statusColor = c.statut === actifLabel ? '#22c55e' : c.statut === expireLabel ? '#ef4444' : '#f59e0b'
                 return (
                   <tr key={c.id}>
-                    <td style={{ fontWeight: 600 }}>{c.id.slice(-6)}</td>
+                    <td style={{ fontWeight: 600 }}>{referenceContrat(c)}</td>
                     <td>{c.type}</td>
                     <td>{c.titre || c.client}</td>
                     <td>{c.montant ? `${c.montant} €` : '—'}</td>
@@ -505,7 +533,8 @@ export function ContratsSection({ artisan }: { artisan: Artisan }) {
 
       {showModal && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.5)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-          <div style={{ background: '#fff', borderRadius: 12, width: '100%', maxWidth: 520, maxHeight: '90vh', overflowY: 'auto' }}>
+          <div role="dialog" aria-modal="true" aria-label={t('proDash.gestionnaire.contrats.nouveauContratModal')}
+            style={{ background: '#fff', borderRadius: 12, width: '100%', maxWidth: 520, maxHeight: '90vh', overflowY: 'auto' }}>
             <div style={{ padding: '20px 24px', borderBottom: '1px solid #e5e7eb' }}>
               <h2 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>📑 {t('proDash.gestionnaire.contrats.nouveauContratModal')}</h2>
             </div>

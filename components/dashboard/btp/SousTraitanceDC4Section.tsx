@@ -364,7 +364,7 @@ export function SousTraitanceDC4Section({ userId, authUserId, orgRole }: { userI
                     <td style={isV5 ? undefined : { padding: '8px 12px' }}>—</td>
                     <td style={isV5 ? undefined : { padding: '8px 12px' }}>
                       <span className={stBadge[s.statut] || (isV5 ? 'v5-badge' : 'v22-tag')}>
-                        {s.statut === 'en_attente' ? (isFR ? 'Brouillon' : 'Pendente') : s.statut === 'agréé' ? (isFR ? 'Accepté' : 'Aprovado') : (isFR ? 'Refusé' : 'Recusado')}
+                        {s.statut === 'en_attente' ? (isFR ? 'En attente' : 'Pendente') : s.statut === 'agréé' ? (isFR ? 'Accepté' : 'Aprovado') : (isFR ? 'Refusé' : 'Recusado')}
                       </span>
                     </td>
                     <td style={{ textAlign: 'center', ...(isV5 ? {} : { padding: '8px 12px' }) }}>

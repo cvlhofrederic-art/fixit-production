@@ -5,13 +5,19 @@
 // 06/12/2026 sur origin/main). Il ne garde plus que les contrats de ce type. Un contrat garde le libellé de la langue où
 // il a été créé : le libellé français et le libellé portugais comptent tous deux. Le type se choisit aussi à la
 // création d'un contrat (choix du 06/12/2026, délégué par Frédéric), sans quoi le filtre resterait toujours vide.
+// Puis, défauts relevés le 18/12/2026 : statut affiché dans la langue de création (pastille orange pour un contrat actif
+// créé dans l'autre langue), référence différente dans le tableau et sur le PDF, fenêtre de création sans rôle de
+// dialogue ni fermeture à Échap.
 // Montage avec le vrai LanguageProvider (donc les vrais locales/fr.json et locales/pt.json).
 
 import React from 'react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+
+vi.mock('@/lib/pdf/contrat-generator', () => ({ generateContratPdf: vi.fn(async () => ({ save: vi.fn() })) }))
 
 import { LanguageProvider } from '@/lib/i18n/context'
+import { generateContratPdf } from '@/lib/pdf/contrat-generator'
 import { ContratsSection } from '@/components/dashboard/GestionnaireSections'
 
 const FICHE = { id: 'fiche-essai' }
@@ -79,4 +85,45 @@ describe('Contratos — filtre « Sous-traitance »', () => {
       expect(contratsAffiches(c)).toEqual(['Lot carrelage'])
     })
   }
+})
+
+describe('Contratos — statut, référence, fenêtre de création', () => {
+  const VERT = 'rgb(34, 197, 94)'
+  const ROUGE = 'rgb(239, 68, 68)'
+  /** Pastille de statut de chaque ligne : libellé et couleur. */
+  const statuts = (c: HTMLElement) => [...c.querySelectorAll('tbody tr')].map(tr => {
+    const pastille = tr.querySelectorAll('td')[5]?.querySelector('span')
+    return [pastille?.textContent, pastille?.style.color]
+  })
+
+  it.each([
+    ['fr', [['Actif', VERT], ['Expiré', ROUGE]]],
+    ['pt', [['Ativo', VERT], ['Expirado', ROUGE]]],
+  ] as const)('%s : statut dans la langue de l’écran, en vert ou en rouge, quelle que soit la langue de création', (langue, attendus) => {
+    const enregistres = [
+      { ...contrat('c-000001', 'Maintenance', 'Entretien chaudière'), statut: 'Actif' },
+      { ...contrat('c-000002', 'Manutenção', 'Manutenção do elevador'), statut: 'Expirado' },
+    ]
+    localStorage.setItem(`fixit_contrats_${FICHE.id}`, JSON.stringify(enregistres))
+    expect(statuts(monter(langue))).toEqual(attendus)
+    // Rien n'est réécrit : chaque contrat garde le libellé enregistré.
+    expect(localStorage.getItem(`fixit_contrats_${FICHE.id}`)).toBe(JSON.stringify(enregistres))
+  })
+
+  it('la référence du tableau est celle du PDF', async () => {
+    const c = monter('fr')
+    expect([...c.querySelectorAll('tbody tr')].map(tr => tr.querySelector('td')?.textContent)).toEqual(['CTR-000001', 'CTR-000002', 'CTR-000003'])
+    fireEvent.click(c.querySelectorAll('tbody button')[1])
+    await waitFor(() => expect(generateContratPdf).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(generateContratPdf).mock.calls[0][0].contrat.numero).toBe('CTR-000002')
+  })
+
+  it.each(['fr', 'pt'] as const)('%s : la fenêtre de création est un dialogue nommé, que Échap ferme', (langue) => {
+    monter(langue)
+    fireEvent.click(screen.getByRole('button', { name: langue === 'pt' ? '+ Novo contrato' : '+ Nouveau contrat' }))
+    const fenetre = screen.getByRole('dialog', { name: langue === 'pt' ? 'Novo contrato' : 'Nouveau contrat' })
+    expect(fenetre).toHaveAttribute('aria-modal', 'true')
+    fireEvent.keyDown(fenetre, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
 })

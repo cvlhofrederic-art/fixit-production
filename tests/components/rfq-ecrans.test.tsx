@@ -7,6 +7,8 @@
 //   - fournisseur (/rfq/repondre/[jeton]) : un lien expiré le dit ; une offre déjà répondue (prix reçu) n'est plus
 //     proposée ; le prix total et le délai sont obligatoires dans le formulaire (le navigateur bloque l'envoi d'un
 //     champ vide, qui partait et échouait par « Erreur lors de l'envoi » en effaçant le formulaire).
+// Le 18/12/2026, côté société : la fenêtre de création devient un dialogue nommé que Échap ferme, et les messages de
+// l'écran sont annoncés aux lecteurs d'écran (role="status").
 
 import React from 'react'
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
@@ -68,6 +70,7 @@ describe('Devis Fournisseurs — décision de la société sur une offre', () =>
       url: '/api/rfq', methode: 'PATCH', autorisation: 'Bearer jeton-de-session', corps: { offer_id: OFFRE, status: 'accepted' },
     })
     expect(await screen.findByText('Offre acceptée !')).toBeInTheDocument()
+    expect(screen.getByText('Offre acceptée !')).toHaveAttribute('role', 'status')
     expect(h.from).not.toHaveBeenCalled()
   })
 
@@ -79,6 +82,21 @@ describe('Devis Fournisseurs — décision de la société sur une offre', () =>
     expect(await screen.findByText('Erreur')).toBeInTheDocument()
     expect(screen.queryByText('Offre refusée')).toBeNull()
     expect(h.from).not.toHaveBeenCalled()
+  })
+})
+
+describe('Devis Fournisseurs — fenêtre de création (18/12/2026)', () => {
+  it.each([
+    ['fr', '+ Nouvelle demande de prix', 'Nouvelle demande de devis pro'],
+    ['pt', '+ Novo pedido de cotação', 'Novo pedido de cotação'],
+  ] as const)('%s : un dialogue nommé, que Échap ferme', async (langue, bouton, titre) => {
+    repondre = () => ({ statut: 200, corps: { rfqs: [] } })
+    await act(async () => { render(<LanguageProvider initialLocale={langue}><RFQSection artisan={{ id: 'fiche', country: langue === 'pt' ? 'PT' : 'FR' }} orgRole="pro_societe" /></LanguageProvider>) })
+    fireEvent.click(screen.getByRole('button', { name: bouton }))
+    const fenetre = screen.getByRole('dialog', { name: titre })
+    expect(fenetre).toHaveAttribute('aria-modal', 'true')
+    fireEvent.keyDown(fenetre, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 })
 

@@ -3,6 +3,7 @@
 import { useState, useCallback, useEffect, useEffectEvent, useMemo, useRef } from 'react'
 import { useLocale } from '@/lib/i18n/context'
 import { useBTPData, useBTPSettings } from '@/lib/hooks/use-btp-data'
+import { useFermetureParEchap } from '@/hooks/useFermetureParEchap'
 import { adresseComplete, geocoderAdresse, type AdresseChantier } from '@/lib/btp/geocodage'
 import {
   aideAlerteMeteo, avertissementPositionGardee, champsModifies, noteAlerteSansPosition, porteLaPositionEnregistree,
@@ -427,6 +428,12 @@ export function ChantiersBTPV2({
   const [linkedDocs, setLinkedDocs] = useState<Record<string, Array<{id: string, type: 'devis'|'facture', numero: string, client_name: string, total_ht: number|null, status: string}>>>({})
   const [showLinkModal, setShowLinkModal] = useState<string | null>(null)
   const [availableDevis, setAvailableDevis] = useState<Array<{id: string, numero: string, client_name: string, total_ht: number|null, status: string}>>([])
+
+  // Échap ferme chaque fenêtre comme sa croix.
+  useFermetureParEchap(showModal, () => setShowModal(false))
+  useFermetureParEchap(prolongModal !== null, () => setProlongModal(null))
+  useFermetureParEchap(deleteConfirm !== null, () => setDeleteConfirm(null))
+  useFermetureParEchap(showLinkModal !== null, () => setShowLinkModal(null))
 
   // Search
   const [search, setSearch] = useState('')
@@ -1372,7 +1379,8 @@ export function ChantiersBTPV2({
         const coutMO = (r: NonNullable<typeof renta>) => r.coutMOPrevu + r.coutRetard
         const parDefaut = semaineParDefaut(c.joursTravail)
         return (
-          <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+          <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
+            role="dialog" aria-modal="true" aria-label={isPt ? 'A sua obra terminou?' : 'Votre chantier est-il fini ?'}>
             <div className={isV5 ? "v5-card" : "v22-card"} style={{ width: '100%', maxWidth: 480 }}>
               <div style={{ padding: '12px 16px', borderBottom: '1px solid #E8E8E8', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: 13, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -1447,7 +1455,8 @@ export function ChantiersBTPV2({
 
       {/* ══════ MODAL CONFIRMATION SUPPRESSION ══════ */}
       {deleteConfirm && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
+          role="dialog" aria-modal="true" aria-label={isPt ? 'Confirmar eliminação' : 'Confirmer la suppression'}>
           <div className={isV5 ? "v5-card" : "v22-card"} style={{ width: '100%', maxWidth: 400 }}>
             <div style={{ padding: '12px 16px', borderBottom: '1px solid #E8E8E8', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span style={{ fontSize: 13, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -1483,7 +1492,8 @@ export function ChantiersBTPV2({
 
       {/* ══════ MODAL CRÉATION/ÉDITION ══════ */}
       {showModal && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
+          role="dialog" aria-modal="true" aria-label={editId ? (isPt ? 'Editar obra' : 'Modifier le chantier') : (isPt ? 'Nova obra' : 'Nouveau chantier')}>
           <div className={isV5 ? "v5-card" : "v22-card"} style={{ width: '100%', maxWidth: 600, maxHeight: '90vh', overflowY: 'auto' }}>
             <div style={{ padding: '12px 16px', borderBottom: '1px solid #E8E8E8', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span style={{ fontSize: 13, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -1846,7 +1856,8 @@ export function ChantiersBTPV2({
 
       {/* ══════ MODAL LIAISON DEVIS ══════ */}
       {showLinkModal && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
+          role="dialog" aria-modal="true" aria-label={isPt ? 'Associar um orçamento a esta obra' : 'Lier un devis à ce chantier'}>
           <div className={isV5 ? "v5-card" : "v22-card"} style={{ width: '100%', maxWidth: 480, maxHeight: '80vh', display: 'flex', flexDirection: 'column' }}>
             <div style={{ padding: '12px 16px', borderBottom: '1px solid #E8E8E8', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}>
               <span style={{ fontSize: 13, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}>

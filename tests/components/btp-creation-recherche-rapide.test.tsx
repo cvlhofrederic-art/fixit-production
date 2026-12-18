@@ -266,3 +266,32 @@ describe('« Registar horas »', () => {
     expect(screen.queryByText('Nouveau pointage')).toBeNull()
   })
 })
+
+// Fenêtres d'Obras et d'Equipas (18/12/2026) : dialogues nommés, qu'Échap ferme comme leur croix, depuis un champ aussi.
+describe('fenêtres d’Obras et d’Equipas : dialogue nommé, fermé par Échap', () => {
+  const fermerParEchap = (nom: string, depuis?: HTMLElement) => {
+    const fenetre = screen.getByRole('dialog', { name: nom })
+    expect(fenetre).toHaveAttribute('aria-modal', 'true')
+    fireEvent.keyDown(depuis ?? fenetre, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  }
+
+  it('Obras : « Nouveau chantier », puis la confirmation de suppression', async () => {
+    chantiersEnBase = [CHANTIER_EN_COURS]
+    render(<ChantiersBTPV2 artisan={nouvelArtisan()} orgRole="pro_societe" />)
+    fireEvent.click(await screen.findByRole('button', { name: '+ Nouveau chantier' }))
+    fermerParEchap('Nouveau chantier', await screen.findByPlaceholderText(TITRE_CHANTIER))
+    const [supprimer] = await screen.findAllByRole('button', { name: 'Supprimer' })
+    fireEvent.click(supprimer)
+    fermerParEchap('Confirmer la suppression')
+  })
+
+  it('Equipas : « Nouveau collaborateur », puis « Nouvelle équipe »', async () => {
+    render(<EquipesBTPV2 artisan={nouvelArtisan()} orgRole="pro_societe" />)
+    fireEvent.click(await screen.findByRole('button', { name: '+ Membre' }))
+    fermerParEchap('Nouveau collaborateur', await screen.findByPlaceholderText('Jean'))
+    fireEvent.click(screen.getByRole('button', { name: 'Équipes' }))
+    fireEvent.click(await screen.findByRole('button', { name: '+ Équipe' }))
+    fermerParEchap('Nouvelle équipe', await screen.findByPlaceholderText(NOM_EQUIPE))
+  })
+})

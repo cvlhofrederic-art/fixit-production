@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { toast } from 'sonner'
 import { useLocale } from '@/lib/i18n/context'
 import { useBTPData } from '@/lib/hooks/use-btp-data'
 import { Users, ExternalLink, Mail, Phone, MapPin, HardHat, ToggleLeft, ToggleRight, Eye, Clock, ChevronDown, ChevronUp } from 'lucide-react'
@@ -100,7 +101,13 @@ export default function PortailClientSection({ userId, artisanId, orgRole }: { u
     if (clients.length === 0 || !artisanId) return
     const storageKey = `fixit_manual_clients_${artisanId}`
     let existing: any[] = []
-    try { existing = JSON.parse(localStorage.getItem(storageKey) || '[]') } catch { /* */ }
+    try { existing = JSON.parse(localStorage.getItem(storageKey) || '[]') } catch {
+      // Liste illisible : la réécrire avec les seuls clients des obras effacerait les autres. Elle reste telle quelle.
+      toast.error(isPt
+        ? 'Lista de clientes ilegível: os clientes das obras não foram acrescentados.'
+        : 'Liste des clients illisible : les clients des chantiers n’y ont pas été ajoutés.')
+      return
+    }
 
     const existingNames = new Set(existing.map((c: any) => c.name))
     let added = false
