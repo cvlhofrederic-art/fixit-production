@@ -238,6 +238,62 @@ describe('POST /api/document-cancel', () => {
     expect(mockUpdate).not.toHaveBeenCalled()
   })
 
+  describe('identifiant du document envoyé par la liste (18/12/2026)', () => {
+    // Facture artisan restée dans le navigateur avec un numéro déjà porté en base par une AUTRE facture : avant, la
+    // route annulait celle de la base, trouvée par le seul numéro.
+    const ID_LISTE = '6f1c2a34-0000-4000-8000-0000000000a1'
+    const AUTRE = { id: '6f1c2a34-0000-4000-8000-0000000000b1', status: 'pending', artisan_user_id: ARTISAN_USER_ID, numero: 'FACT-2026-012', cancelled_at: null }
+    const corps = (id: unknown) => ({ docType: 'facture', numero: 'FACT-2026-012', reason: 'Erreur de saisie client', id })
+
+    it('la ligne trouvée par numéro est un autre document : 409 numero_autre_document, rien n\'est annulé', async () => {
+      mockGetAuthUser.mockResolvedValue({ id: ARTISAN_USER_ID })
+      mockCheckRateLimit.mockResolvedValue(true)
+      mockSelectByNumero.mockResolvedValue({ data: { ...AUTRE, id_navigateur: AUTRE.id }, error: null })
+      const { POST } = await import('@/app/api/document-cancel/route')
+      const res = await POST(makeRequest(corps(ID_LISTE)) as never)
+      expect(res.status).toBe(409)
+      expect(await res.json()).toEqual({
+        error: "Un autre document enregistré en ligne porte ce numéro : rien n'a été annulé. Contactez le support.",
+        code: 'numero_autre_document',
+      })
+      expect(mockUpdate).not.toHaveBeenCalled()
+    })
+
+    it('autre document au numéro déjà annulé : refus « autre document », pas « déjà annulé »', async () => {
+      mockGetAuthUser.mockResolvedValue({ id: ARTISAN_USER_ID })
+      mockCheckRateLimit.mockResolvedValue(true)
+      mockSelectByNumero.mockResolvedValue({ data: { ...AUTRE, status: 'cancelled', cancelled_at: '2026-12-01T00:00:00Z' }, error: null })
+      const { POST } = await import('@/app/api/document-cancel/route')
+      const res = await POST(makeRequest(corps(ID_LISTE)) as never)
+      expect(res.status).toBe(409)
+      expect((await res.json()).code).toBe('numero_autre_document')
+    })
+
+    it.each([
+      ['identifiant en base', { id: ID_LISTE }],
+      ['même identifiant en majuscules', { id: ID_LISTE.toUpperCase() }],
+      ['identifiant du navigateur qui l\'a enregistrée (raw_data.id)', { id_navigateur: ID_LISTE }],
+    ])('%s : la ligne est ce document, elle est annulée', async (_cas, identite) => {
+      mockGetAuthUser.mockResolvedValue({ id: ARTISAN_USER_ID })
+      mockCheckRateLimit.mockResolvedValue(true)
+      mockSelectByNumero.mockResolvedValue({ data: { ...AUTRE, id_navigateur: null, ...identite }, error: null })
+      mockUpdate.mockResolvedValue({ error: null })
+      const { POST } = await import('@/app/api/document-cancel/route')
+      const res = await POST(makeRequest(corps(ID_LISTE)) as never)
+      expect(res.status).toBe(200)
+      expect(mockUpdate).toHaveBeenCalledTimes(1)
+    })
+
+    it('identifiant historique (horodaté, non UUID) : refusé par la validation, rien n\'est annulé', async () => {
+      mockGetAuthUser.mockResolvedValue({ id: ARTISAN_USER_ID })
+      mockCheckRateLimit.mockResolvedValue(true)
+      const { POST } = await import('@/app/api/document-cancel/route')
+      const res = await POST(makeRequest(corps('1779539827817')) as never)
+      expect(res.status).toBe(400)
+      expect(mockUpdate).not.toHaveBeenCalled()
+    })
+  })
+
   it('compte invité dont la ligne d’équipe est illisible (panne) : 503 perimetre_illisible, rien n’est annulé', async () => {
     // Avant le 28/11/2026 : 409 « aucune société active », sans code, comme si le compte avait été retiré.
     mockGetAuthUser.mockResolvedValue({

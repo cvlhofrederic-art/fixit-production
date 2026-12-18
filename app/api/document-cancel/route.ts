@@ -16,6 +16,15 @@ function refus(code: CodeRefusDocuments, status: number, extra: Record<string, u
   return NextResponse.json({ error: messageRefusFr(code), code, ...extra }, { status })
 }
 
+/**
+ * La ligne trouvée par numéro est-elle le document de la liste ? Son identifiant en base, ou celui qu'il avait dans le
+ * navigateur qui l'a enregistré (raw_data.id : une ligne créée sous un autre identifiant que la copie du navigateur).
+ */
+function memeDocument(ligne: { id: unknown; id_navigateur?: unknown }, id: string): boolean {
+  const attendu = id.toLowerCase()
+  return [ligne.id, ligne.id_navigateur].some(v => typeof v === 'string' && v.toLowerCase() === attendu)
+}
+
 // POST /api/document-cancel
 // Annule un devis ou une facture émis. Le doc passe à status='cancelled' et
 // reçoit cancelled_at, cancelled_reason, cancelled_by_user_id (FR-V1).
@@ -45,7 +54,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: v.error }, { status: 400 })
   }
 
-  const { docType, numero, reason } = v.data
+  const { docType, numero, reason, id: idNavigateur } = v.data
   const table: 'devis' | 'factures' = docType === 'facture' ? 'factures' : 'devis'
 
   // Document de la SOCIÉTÉ pour un salarié invité. Conséquence à connaître : une annulation faite par un salarié
@@ -56,7 +65,7 @@ export async function POST(request: NextRequest) {
   // 4. Fetch current doc by natural key (numero + artisan_user_id)
   const { data: existing, error: fetchErr } = await supabaseAdmin
     .from(table)
-    .select('id, status, artisan_user_id, numero, cancelled_at')
+    .select('id, status, artisan_user_id, numero, cancelled_at, id_navigateur:raw_data->>id')
     .eq('numero', numero)
     .eq('artisan_user_id', acces.proprietaire)
     .maybeSingle()
@@ -67,6 +76,19 @@ export async function POST(request: NextRequest) {
   }
   if (!existing) {
     return refus('document_non_enregistre', 404)
+  }
+  // Le numéro seul ne désigne pas toujours le bon document. Chez l'artisan, un numéro tiré dans le navigateur quand la
+  // numérotation du serveur est indisponible (lib/doc-number.ts) peut être déjà porté par un AUTRE document en base, et
+  // l'envoi au serveur, fait sans attendre (lib/emit-document.ts), a pu échouer : annuler par le numéro annulerait
+  // l'autre document, sans retour possible. Le navigateur envoie l'identifiant du document de la liste quand il est
+  // stable ; la ligne trouvée doit le porter. Contrôle fait avant « déjà annulé » : ce refus-là parlerait de l'autre.
+  if (idNavigateur && !memeDocument(existing, idNavigateur)) {
+    logger.warn(`[doc-cancel] ${table} ${numero} : la ligne ${existing.id} n'est pas le document ${idNavigateur}`)
+    Sentry.captureException(new Error('doc-cancel : numéro porté par un autre document'), {
+      tags: { agent_type: 'doc-cancel', table },
+      extra: { numero, id_recu: idNavigateur, id_trouve: existing.id },
+    })
+    return refus('numero_autre_document', 409)
   }
   if (existing.cancelled_at) {
     return refus('document_deja_annule', 409)

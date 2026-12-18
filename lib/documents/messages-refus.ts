@@ -34,6 +34,7 @@ export type CodeRefusDocuments =
   | 'document_deja_annule'
   | 'annulation_statut_refuse'
   | 'annulation_impossible'
+  | 'numero_autre_document'
 
 export const MESSAGES_REFUS_DOCUMENTS: Record<CodeRefusDocuments, { fr: string; pt: string }> = {
   societe_non_resolue: {
@@ -166,6 +167,12 @@ export const MESSAGES_REFUS_DOCUMENTS: Record<CodeRefusDocuments, { fr: string; 
   annulation_impossible: {
     fr: "L'annulation n'a pas pu être enregistrée. Réessayez dans un instant.",
     pt: 'Não foi possível registar a anulação. Tente novamente dentro de instantes.',
+  },
+  // La ligne trouvée en base sous ce numéro est un AUTRE document que celui de la liste (identifiant différent) :
+  // numéro en double, rien n'est annulé.
+  numero_autre_document: {
+    fr: "Un autre document enregistré en ligne porte ce numéro : rien n'a été annulé. Contactez le support.",
+    pt: 'Outro documento registado online tem este número: nada foi anulado. Contacte o suporte.',
   },
 }
 

@@ -208,6 +208,41 @@ describe('liste Factures BTP — actions sur une facture dont le numéro est por
   })
 })
 
+describe('fenêtre d\'annulation : l\'identifiant du document part avec son numéro (18/12/2026)', () => {
+  // Le serveur vérifie que la ligne trouvée par numéro est bien ce document (app/api/document-cancel/route.ts).
+  async function corpsDeLAnnulation(): Promise<Record<string, unknown>> {
+    const fenetre = screen.getByRole('dialog')
+    fireEvent.change(within(fenetre).getByRole('textbox'), { target: { value: 'Erreur de client' } })
+    fireEvent.click(within(fenetre).getByRole('button', { name: 'Confirmer l\'annulation' }))
+    await waitFor(() => expect(envoi).toHaveBeenCalledWith('/api/document-cancel', expect.objectContaining({ method: 'POST' })))
+    const [, init] = envoi.mock.calls.find(([url]) => url === '/api/document-cancel') as [string, RequestInit]
+    return JSON.parse(init.body as string)
+  }
+
+  it.each(['pro_societe', 'artisan'] as const)('%s : facture', async (r) => {
+    role.valeur = r
+    listeFactures([FACT_B], vi.fn())
+    fireEvent.click(within(ligneDe('Client B')).getByText('Annuler'))
+    expect(await corpsDeLAnnulation()).toMatchObject({ docType: 'facture', numero: 'FACT-2026-012', id: FACT_B.id })
+  })
+
+  it.each(['pro_societe', 'artisan'] as const)('%s : devis', async (r) => {
+    role.valeur = r
+    listeDevis([DEV_B], vi.fn())
+    fireEvent.click(within(ligneDe('Client B')).getByRole('button', { name: 'Annuler' }))
+    expect(await corpsDeLAnnulation()).toMatchObject({ docType: 'devis', numero: 'DEV-2026-007', id: DEV_B.id })
+  })
+
+  it('identifiant historique (horodaté) : pas d\'identifiant envoyé, le serveur garde le numéro seul', async () => {
+    role.valeur = 'artisan'
+    listeFactures([{ ...FACT_B, id: '1779539827817' }], vi.fn())
+    fireEvent.click(within(ligneDe('Client B')).getByText('Annuler'))
+    const corps = await corpsDeLAnnulation()
+    expect(corps).toMatchObject({ docType: 'facture', numero: 'FACT-2026-012' })
+    expect(corps).not.toHaveProperty('id')
+  })
+})
+
 describe('liste Devis BTP — actions sur un devis dont le numéro est porté par un autre', () => {
   it('« Annuler » : refusé avec un message, aucune annulation envoyée au serveur', () => {
     const setSavedDocuments = vi.fn()

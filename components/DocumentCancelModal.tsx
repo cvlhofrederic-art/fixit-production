@@ -5,11 +5,17 @@ import { toast } from 'sonner'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
 import { supabase } from '@/lib/supabase'
 import { messageRefusDocuments } from '@/lib/documents/messages-refus'
+import { isStableDocId } from '@/lib/devis-utils'
 
 interface DocumentCancelModalProps {
   open: boolean
   docType: 'devis' | 'facture'
   docNumber: string
+  /**
+   * Identifiant du document dans la liste. Envoyé avec le numéro s'il est stable (UUID) : le serveur vérifie que la
+   * ligne trouvée par numéro est bien ce document (un autre peut porter le même numéro) avant de l'annuler.
+   */
+  docId?: string
   /** Appelé après succès API. Le caller doit retirer le doc des listes locales. */
   onCancelled: () => void
   onClose: () => void
@@ -21,7 +27,7 @@ interface DocumentCancelModalProps {
  * (raison, auteur, timestamp). FR-V1.
  */
 export default function DocumentCancelModal({
-  open, docType, docNumber, onCancelled, onClose,
+  open, docType, docNumber, docId, onCancelled, onClose,
 }: DocumentCancelModalProps) {
   const { t } = useTranslation()
   const locale = useLocale()
@@ -64,7 +70,7 @@ export default function DocumentCancelModal({
       const res = await fetch('/api/document-cancel', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeader },
-        body: JSON.stringify({ docType, numero: docNumber, reason: reason.trim() }),
+        body: JSON.stringify({ docType, numero: docNumber, reason: reason.trim(), ...(isStableDocId(docId) ? { id: docId } : {}) }),
       })
       const data = await res.json()
       if (!res.ok) {

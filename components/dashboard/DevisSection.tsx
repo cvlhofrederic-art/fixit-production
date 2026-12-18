@@ -261,6 +261,7 @@ export default function DevisSection({
             open={!!cancellingDoc}
             docType="devis"
             docNumber={cancellingDoc.docNumber}
+            docId={cancellingDoc.id}
             onCancelled={handleCancelled}
             onClose={() => setCancellingDoc(null)}
           />
@@ -467,6 +468,7 @@ export default function DevisSection({
           open={!!cancellingDoc}
           docType="devis"
           docNumber={cancellingDoc.docNumber}
+          docId={cancellingDoc.id}
           onCancelled={handleCancelled}
           onClose={() => setCancellingDoc(null)}
         />

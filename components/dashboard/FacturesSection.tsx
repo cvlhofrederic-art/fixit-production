@@ -302,6 +302,7 @@ export default function FacturesSection({
             open={!!cancellingDoc}
             docType="facture"
             docNumber={cancellingDoc.docNumber}
+            docId={cancellingDoc.id}
             onCancelled={handleCancelled}
             onClose={() => setCancellingDoc(null)}
           />
@@ -482,6 +483,7 @@ export default function FacturesSection({
           open={!!cancellingDoc}
           docType="facture"
           docNumber={cancellingDoc.docNumber}
+          docId={cancellingDoc.id}
           onCancelled={handleCancelled}
           onClose={() => setCancellingDoc(null)}
         />
