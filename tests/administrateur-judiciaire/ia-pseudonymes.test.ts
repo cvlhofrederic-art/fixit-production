@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest'
 import type { CoproprieteVue } from '@/lib/administrateur-judiciaire/domain/coproprietes'
 import type { Coproprietaire, Impaye, Lot, NotificationLocale, Prestataire } from '@/lib/administrateur-judiciaire/db/schema'
 import { construireContexteAgent } from '@/lib/administrateur-judiciaire/ia/contexte-agent'
+import { CHAMPS_NOMS_CONTEXTE, nomsDuContexteAuFormat } from '@/lib/administrateur-judiciaire/ia/format-pseudonymes'
 import {
+  CHAMPS_NOMS,
   contientNomComplet,
   creerRepertoireNoms,
   pseudonymiserAvecRepertoire,
@@ -586,34 +588,66 @@ describe('pseudonymiserAvecRepertoire — noms de toute la base', () => {
     expect(contientNomComplet(repertoire, donnees)).toBe(false)
   })
 
-  it('borne de temps : 1 000 noms, envoi de 182 000 caractères avec un nom par phrase', () => {
-    const personnes = Array.from({ length: 800 }, (_, i) => `Prénom${i} ${i % 3 === 0 ? 'de ' : ''}Kerfictif${i}`)
-    const prestataires = Array.from({ length: 200 }, (_, i) => `Entreprise Fictive${i} SARL`)
+  it('borne de temps : 1 000 noms, envoi d’environ 180 000 caractères avec un nom par phrase', () => {
+    // Initiales variées, comme dans une vraie base (les noms d'un fichier ne commencent pas tous par la même lettre).
+    const initiale = (i: number) => 'ABCDEFGHIJKLMNOPRSTUVY'[i % 21]
+    const personnes = Array.from({ length: 800 }, (_, i) => `${initiale(i * 7)}rénom${i} ${i % 3 === 0 ? 'de ' : ''}${initiale(i)}erfictif${i}`)
+    const prestataires = Array.from({ length: 200 }, (_, i) => `${initiale(i * 5)}ntreprise Fictive${i} SARL`)
     const debutRepertoire = performance.now()
     const grand = creerRepertoireNoms({ coproprietaires: personnes, prestataires, personnes: [], complets: [], proteges: ['Rocheville'] })
     expect(performance.now() - debutRepertoire).toBeLessThan(1000)
     const phrase = (i: number) => `${personnes[i % 800]} doit 120 € et ${prestataires[i % 200]} intervient jeudi. `
     const texte = (taille: number, depart: number) => {
       let sortie = ''
-      for (let i = depart; sortie.length < taille; i++) sortie += phrase(i)
-      return sortie.slice(0, taille)
+      // Coupé à une fin de phrase : un nom tronqué (« Kerfictif3 » pour « Kerfictif37 ») n'est le nom de personne.
+      for (let i = depart; sortie.length + phrase(i).length <= taille; i++) sortie += phrase(i)
+      return sortie
     }
     const envoi = {
       contexte: { notificationsRecentes: Array.from({ length: 55 }, (_, i) => ({ description: texte(1000, i * 13) })) },
       historique: Array.from({ length: 20 }, (_, i) => ({ role: 'user', content: texte(6000, i * 101) })),
       message: texte(4000, 7),
     }
-    expect(JSON.stringify(envoi).length).toBeGreaterThan(175_000)
+    expect(JSON.stringify(envoi).length).toBeGreaterThan(170_000)
     const debut = performance.now()
     const { donnees, retablir } = pseudonymiserAvecRepertoire(envoi, grand, { contexte: envoi.contexte })
     expect(performance.now() - debut).toBeLessThan(5000)
     const debutControle = performance.now()
     expect(contientNomComplet(grand, donnees)).toBe(false)
     expect(performance.now() - debutControle).toBeLessThan(500)
-    expect(JSON.stringify(donnees)).not.toMatch(/Kerfictif\d|Fictive\d/)
+    expect(JSON.stringify(donnees)).not.toMatch(/erfictif\d|Fictive\d/)
     const reponse = Array.from({ length: 400 }, (_, i) => `Copropriétaire ${i + 1} doit payer. `).join('').slice(0, 8000)
     const debutRetour = performance.now()
-    expect(retablir(reponse)).toMatch(/Kerfictif\d/)
+    expect(retablir(reponse)).toMatch(/erfictif\d/)
     expect(performance.now() - debutRetour).toBeLessThan(100)
   }, 30_000)
+})
+
+describe('champs de nom du contexte — une seule liste pour le navigateur et pour le serveur', () => {
+  it('le contrôle du serveur (format-pseudonymes) vise exactement les champs que le navigateur remplace', () => {
+    expect(CHAMPS_NOMS_CONTEXTE).toEqual(CHAMPS_NOMS.map(({ liste, champ }) => ({ liste, champ })))
+  })
+
+  it('champ de nom réduit à une civilité ou à une forme juridique : remplacé quand même (le serveur le refuserait en clair)', () => {
+    const contexte = { coproprietairesDebiteurs: [{ nom: 'Mme' }, { nom: 'SCI' }, { nom: '—' }, { nom: '' }] }
+    const { donnees } = pseudonymiserNoms({ contexte, message: 'La SCI et Mme la juge' }, contexte)
+    expect(donnees.contexte.coproprietairesDebiteurs).toEqual([{ nom: 'Copropriétaire 1' }, { nom: 'Copropriétaire 2' }, { nom: '—' }, { nom: '' }])
+    expect(donnees.message).toBe('La SCI et Mme la juge')
+    expect(nomsDuContexteAuFormat(donnees.contexte)).toBe(true)
+    expect(nomsDuContexteAuFormat(contexte)).toBe(false)
+  })
+})
+
+describe('pseudonymiserAvecRepertoire — signes diacritiques hors du français', () => {
+  it('nom tchèque, roumain, turc ou polonais : reconnu avec ou sans ses signes, en entier comme par un mot', () => {
+    const repertoire = creerRepertoireNoms({
+      coproprietaires: ['Bohumil Dvořáček', 'Ionuț Șerbănescu', 'Gülşen Yıldırımoğlu', 'Łukasz Wiśniowiecki'],
+      prestataires: ['Zámečnictví Kopřiva SARL'], personnes: [], complets: [], proteges: [],
+    })
+    const lire = (message: string) => pseudonymiserAvecRepertoire({ message }, repertoire).donnees.message
+    expect(lire('Bohumil Dvořáček puis Dvořáček, puis bohumil dvoracek')).toBe('Copropriétaire 1 puis Copropriétaire 1, puis Copropriétaire 1')
+    expect(lire('Ionuț Șerbănescu, Mme Serbanescu et Gülşen Yıldırımoğlu')).toBe('Copropriétaire 1, Copropriétaire 1 et Copropriétaire 2')
+    expect(lire('Łukasz Wiśniowiecki et Zámečnictví Kopřiva')).toBe('Copropriétaire 1 et Prestataire 1')
+    expect(contientNomComplet(repertoire, 'BOHUMIL DVOŘÁČEK')).toBe(true)
+  })
 })

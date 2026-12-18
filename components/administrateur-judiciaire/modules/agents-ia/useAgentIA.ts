@@ -10,6 +10,7 @@ import {
 import { DEMO_ORDRES_DE_SERVICE } from '@/components/administrateur-judiciaire/data/ordres-de-service'
 import { useDonneesLocales } from '@/lib/administrateur-judiciaire/db/hooks'
 import { construireContexteAgent, type AgentAJ } from '@/lib/administrateur-judiciaire/ia/contexte-agent'
+import { posterIA } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
 import { AUJOURDHUI_ISO, MODE_ACTIF } from '@/lib/administrateur-judiciaire/mode'
 
 export interface TourConversationIA {
@@ -25,23 +26,25 @@ export interface OptionsAgentIA {
   donneesEcran?: Record<string, unknown>
   /** Annulation (nouvelle conversation pendant l'attente). */
   signal?: AbortSignal
+  /** Noms affichés par l'écran hors de la base (expéditeur d'un courriel) : remplacés eux aussi avant l'envoi. */
+  nomsEcran?: readonly string[]
 }
 
 /**
- * Appel d'un agent IA de la succursale (Claude, via /api/administrateur-judiciaire/agent) avec le contexte de la base
- * locale : copropriétés et mandats, débiteurs, échéances, tâches, contrats… tels qu'affichés à l'écran. Rejette en cas
- * d'échec (réseau, IA indisponible, annulation) : l'appelant garde son comportement de démonstration.
+ * Appel d'un agent IA de la succursale (Claude, par la couche d'envoi ia/envoi-ia.ts) avec le contexte de la base
+ * locale : copropriétés et mandats, débiteurs, échéances, tâches, contrats… tels qu'affichés à l'écran. Les noms sont
+ * remplacés par des pseudonymes dans le navigateur avant l'envoi (décision du 18/12/2026) et rétablis dans la réponse
+ * rendue : la conversation de l'écran ne garde que du texte en clair. Rejette en cas d'échec (préparation locale,
+ * réseau, IA indisponible, annulation) : l'appelant garde son comportement de démonstration.
  */
 export function useAgentIA() {
   const donnees = useDonneesLocales()
   return useCallback(
     async (agent: AgentAJ, message: string, options: OptionsAgentIA = {}) => {
       const coproprieteConnue = donnees.copros.some((copro) => copro.nom === options.copropriete)
-      const reponse = await fetch('/api/administrateur-judiciaire/agent', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: options.signal,
-        body: JSON.stringify({
+      const { statut, donnees: corps, retablir } = await posterIA(
+        'agent',
+        {
           agent,
           message,
           historique: (options.historique ?? []).slice(-20).map((tour) => ({ ...tour, content: tour.content.slice(0, 6000) })),
@@ -70,13 +73,13 @@ export function useAgentIA() {
               ...options.donneesEcran,
             },
           }),
-        }),
-      })
-      const corps = (await reponse.json().catch(() => null)) as { text?: unknown } | null
-      if (!reponse.ok || typeof corps?.text !== 'string' || !corps.text.trim()) {
-        throw new Error(`Agent IA indisponible (HTTP ${reponse.status})`)
+        },
+        { signal: options.signal, nomsEcran: options.nomsEcran },
+      )
+      if (statut < 200 || statut > 299 || typeof corps?.text !== 'string' || !corps.text.trim()) {
+        throw new Error(`Agent IA indisponible (HTTP ${statut})`)
       }
-      return corps.text
+      return retablir(corps.text)
     },
     [donnees],
   )

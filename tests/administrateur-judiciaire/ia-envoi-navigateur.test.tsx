@@ -1,7 +1,15 @@
 import './fuseau-paris'
 import 'fake-indexeddb/auto'
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { attendreMarqueur, espionnerFetch, nomsDeLaBaseDans, replier } from './aide-envoi-ia'
+import { DEMO_COURRIELS_ALFREDO } from '@/components/administrateur-judiciaire/data/courriels-alfredo'
+import { AlfredoCourriersModule } from '@/components/administrateur-judiciaire/modules/agents-ia/AlfredoCourriersModule'
+import { useAgentIA } from '@/components/administrateur-judiciaire/modules/agents-ia/useAgentIA'
+import { ToastProvider } from '@/components/administrateur-judiciaire/ui/toast'
+import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-store'
+import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
+import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
 import { oublierNomsConnus } from '@/lib/administrateur-judiciaire/db/noms-connus'
 import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { ajDb } from '@/lib/administrateur-judiciaire/db/schema'
@@ -167,5 +175,152 @@ describe('posterIA — pseudonymes posés dans le navigateur', () => {
     expect(await nomsDeLaBaseDans(consoles.flatMap((espion) => espion.mock.calls))).toEqual([])
     // La fonction de rétablissement ne se sérialise pas : la table reste dans sa fermeture.
     expect(JSON.stringify({ retablir })).toBe('{}')
+  })
+})
+
+/**
+ * Jeu de démonstration (noms fictifs de la maquette), complété par des noms que le contexte envoyé ne porte pas dans
+ * ses listes : copropriétaire à jour, identité sans position, contact d'une entreprise, magistrat.
+ */
+async function preparerDemonstration(): Promise<void> {
+  localStorage.removeItem(CLE_STOCKAGE_MODE)
+  localStorage.removeItem(CLE_LIAISON_COPRO_AJ)
+  await viderBaseLocale()
+  await initialiserBaseDemo()
+  const [lot] = await ajDb.lots.toArray()
+  const [copropriete] = await ajDb.coproprietes.toArray()
+  const poser = (table: string, ligne: Record<string, unknown>) => ajDb.table(table).put({ ...SUIVI, ...ligne })
+  await poser('coproprietaires', { id: 'cp-a-jour', lotId: lot.id, nom: 'Maëlle Trévignon', tel: '', mail: '', solde: 0, statut: 'À jour' })
+  await poser('identites', { id: 'i1', nature: 'physique', civilite: 'Monsieur', nom: 'Penhoadic', prenom: 'Tugdual', telecoms: [], adresses: [], groupes: [], representants: [] })
+  await poser('notifications', {
+    id: 'n-critique', kind: 'info', titre: 'Dossier déposé', description: 'Maëlle Trévignon a déposé un dossier ; Trévignon rappelle demain',
+    date: new Date(2031, 0, 1), lu: false, coproprieteId: copropriete.id,
+  })
+  await ajDb.prestataires.toCollection().modify((prestataire) => {
+    prestataire.fiche = { contacts: [{ nom: 'Solène Arzhuraz', civilite: 'Madame', fonction: 'Gérante' }] } as typeof prestataire.fiche
+  })
+  await ajDb.mandats.toCollection().modify((mandat) => {
+    mandat.voletJudiciaire = { president: 'Corentin Vaudrimey', administrateurs: [] } as unknown as typeof mandat.voletJudiciaire
+  })
+  oublierNomsConnus()
+  useDonneesStore.setState({ loading: false })
+  await useDonneesStore.getState().loadAll()
+}
+
+/** Réponse de l'espion : le modèle reprend la question telle qu'il l'a reçue (pseudonymes compris). */
+const echo = (corps: Record<string, unknown>) => ({ text: `Reçu : ${String(corps.message)}` })
+
+describe('useAgentIA — rien de nominatif ne part, la réponse rendue porte les vrais noms', () => {
+  beforeEach(preparerDemonstration)
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  const QUESTION_AGENT =
+    'Laurent Mercier a-t-il payé ? Maëlle Trévignon et Tugdual Penhoadic ont appelé ; Atlantic Plomberie SARL (Solène Arzhuraz) attend l’ordonnance de Corentin Vaudrimey.'
+
+  it('contexte réel, historique et question qui citent débiteur, copropriétaire à jour, prestataire, contact et magistrat', async () => {
+    const { appels } = espionnerFetch(echo)
+    const { result } = renderHook(() => useAgentIA())
+    const historique = [
+      { role: 'user' as const, content: 'Qui est Sophie Garnier ?' },
+      { role: 'assistant' as const, content: 'Sophie Garnier est copropriétaire ; Mercier aussi.' },
+    ]
+    const reponse = await result.current('lea', QUESTION_AGENT, { historique })
+    expect(appels).toHaveLength(1)
+    attendreMarqueur(appels[0])
+    expect(await nomsDeLaBaseDans(appels[0].corps)).toEqual([])
+    const corps = appels[0].corps as { agent: string; contexte: Record<string, unknown>; historique: unknown[]; message: string }
+    expect(corps.agent).toBe('lea')
+    expect(corps.historique).toHaveLength(2)
+    // Le contexte part bien, avec ses listes ; ses champs de nom sont des pseudonymes.
+    const debiteurs = corps.contexte.coproprietairesDebiteurs as Array<{ nom: string }>
+    expect(debiteurs.length).toBeGreaterThan(0)
+    expect(debiteurs.every(({ nom }) => /^Copropriétaire \d+$/.test(nom))).toBe(true)
+    expect((corps.contexte.prestataires as Array<{ nom: string }>).every(({ nom }) => /^Prestataire \d+$/.test(nom))).toBe(true)
+    expect(corps.message).toMatch(/^Copropriétaire \d+ a-t-il payé \? Copropriétaire \d+ et Personne \d+ ont appelé ; Prestataire \d+ \(Personne \d+\) attend l’ordonnance de Personne \d+\.$/)
+    // La réponse rendue à l'écran porte les vrais noms.
+    expect(reponse).toBe(`Reçu : ${QUESTION_AGENT}`)
+  })
+
+  it('notification qui cite un copropriétaire non débiteur, sans civilité : son nom ne part pas (cas de la critique)', async () => {
+    const { appels } = espionnerFetch(echo)
+    const { result } = renderHook(() => useAgentIA())
+    await result.current('fixy', 'Quoi de neuf ?')
+    const notifications = (appels[0].corps.contexte as { notificationsRecentes: Array<{ description: string }> }).notificationsRecentes
+    const critique = notifications.find(({ description }) => description.includes('a déposé un dossier'))
+    expect(critique?.description).toMatch(/^Copropriétaire (\d+) a déposé un dossier ; Copropriétaire \1 rappelle demain$/)
+    expect(replier(JSON.stringify(appels[0].corps))).not.toContain('trevignon')
+    expect(await nomsDeLaBaseDans(appels[0].corps)).toEqual([])
+  })
+
+  it('deux tours : l’historique du second, rempli par la réponse rétablie du premier, repart sans aucun nom', async () => {
+    const { appels } = espionnerFetch(echo)
+    const { result } = renderHook(() => useAgentIA())
+    const premiere = await result.current('lea', 'Où en est Maëlle Trévignon ?')
+    expect(premiere).toBe('Reçu : Où en est Maëlle Trévignon ?')
+    const historique = [
+      { role: 'user' as const, content: 'Où en est Maëlle Trévignon ?' },
+      { role: 'assistant' as const, content: premiere },
+    ]
+    const seconde = await result.current('lea', 'Et Tugdual Penhoadic ?', { historique })
+    expect(await nomsDeLaBaseDans(appels[1].corps)).toEqual([])
+    expect(JSON.stringify(appels[1].corps.historique)).toMatch(/Où en est Copropriétaire \d+ \?/)
+    expect(seconde).toBe('Reçu : Et Tugdual Penhoadic ?')
+  })
+
+  it('préparation locale en échec : l’agent rejette comme pour une panne, rien ne part', async () => {
+    const { espion } = espionnerFetch(echo)
+    const { result } = renderHook(() => useAgentIA())
+    vi.mocked(pseudonymes.pseudonymiserAvecRepertoire).mockImplementationOnce((donnees) => ({ donnees, retablir: (texte: string) => texte }))
+    await expect(result.current('lea', 'Où en est Maëlle Trévignon ?')).rejects.toBeInstanceOf(ErreurPreparationLocale)
+    expect(espion).not.toHaveBeenCalled()
+  })
+
+  it('page refusée par le serveur (400) ou réponse vide : rejet, comme avant', async () => {
+    espionnerFetch(() => ({ error: 'pseudonymes_absents' }), 400)
+    const { result } = renderHook(() => useAgentIA())
+    await expect(result.current('lea', 'Bonjour')).rejects.toThrow(/HTTP 400/)
+  })
+})
+
+describe('Alfredo — expéditeur et fil du courriel', () => {
+  beforeEach(preparerDemonstration)
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('rien de nominatif ne part ; le brouillon rendu porte le vrai nom', async () => {
+    const courriel = DEMO_COURRIELS_ALFREDO[0]
+    const { appels } = espionnerFetch((corps) => {
+      const pseudonyme = /au courriel de ((?:Copropriétaire|Personne) \d+)/.exec(String(corps.message))?.[1] ?? 'pseudonyme absent'
+      return { text: `Bonjour ${pseudonyme},\n\nNous revenons vers vous.` }
+    })
+    await act(async () => {
+      render(<ToastProvider><AlfredoCourriersModule /></ToastProvider>)
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Régénérer' }))
+    })
+    expect(await screen.findByText(/Nous revenons vers vous/)).toBeInTheDocument()
+    expect(screen.getByText((_, el) => el?.className === 'alf-draft' && !!el.textContent?.includes(`Bonjour ${courriel.from},`))).toBeInTheDocument()
+    expect(appels).toHaveLength(1)
+    attendreMarqueur(appels[0])
+    expect(await nomsDeLaBaseDans(appels[0].corps, DEMO_COURRIELS_ALFREDO.map(({ from }) => from).filter((from) => from !== 'Conseil syndical'))).toEqual([])
+    expect(String(appels[0].corps.message)).toContain(courriel.subject)
+  })
+
+  it('expéditeur absent de la base (nom de l’écran) : remplacé lui aussi', async () => {
+    await ajDb.coproprietaires.clear()
+    oublierNomsConnus()
+    const { appels } = espionnerFetch(() => ({ text: 'Bonjour,' }))
+    await act(async () => {
+      render(<ToastProvider><AlfredoCourriersModule /></ToastProvider>)
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Régénérer' }))
+    })
+    expect(await screen.findByText('Brouillon régénéré')).toBeInTheDocument()
+    expect(String(appels[0].corps.message)).toMatch(/au courriel de Personne \d+ /)
+    expect(replier(String(appels[0].corps.message))).not.toMatch(/dubois|helene/)
   })
 })

@@ -177,10 +177,24 @@ const ROLES: ReadonlyMap<string, { role: Role; nomCommun: string }> = new Map([
   ['personne', { role: 'Personne', nomCommun: 'personne' }],
 ])
 
-/** Lettre de base → lettre et ses formes accentuées (minuscules). */
-const VARIANTES: Readonly<Record<string, string>> = {
-  a: 'aàâäáãå', c: 'cç', e: 'eéèêë', i: 'iîïíì', n: 'nñ', o: 'oôöóòõ', u: 'uùûüú', y: 'yÿý',
-}
+/**
+ * Lettre de base → lettre et toutes ses formes à signe diacritique (minuscules) des blocs latins d'Unicode : celles du
+ * français (« é », « ç »), mais aussi « ř », « š », « ț », « ő »… Sans elles, un nom tchèque, roumain ou turc ne serait
+ * pas reconnu dans un texte alors que sa clé repliée (sans signe) est connue.
+ */
+const VARIANTES: Readonly<Record<string, string>> = (() => {
+  const variantes: Record<string, string> = {}
+  const blocs: ReadonlyArray<readonly [number, number]> = [[0x00df, 0x024f], [0x1e00, 0x1eff]]
+  for (const [debut, fin] of blocs) {
+    for (let code = debut; code <= fin; code++) {
+      const lettre = String.fromCodePoint(code)
+      const base = lettre.normalize('NFD').replaceAll(/\p{M}/gu, '')
+      if (lettre !== lettre.toLowerCase() || lettre.toUpperCase().length !== 1 || !/^[a-z]$/.test(base)) continue
+      variantes[base] = (variantes[base] ?? base) + lettre
+    }
+  }
+  return variantes
+})()
 
 const PROFONDEUR_MAX = 50
 
@@ -224,18 +238,22 @@ interface Etat {
   partagees: Map<string, string>
 }
 
+/** Façon de lire les clés d'une famille : civilité facultative ou exigée devant la clé (casse indifférente), ou clé écrite comme un nom propre. */
+type Lecture = 'civilité facultative' | 'civilité exigée' | 'nom propre'
+
 /**
- * Clés d'une étape et leurs expressions. Chaque texte n'est lu qu'avec les clés dont tous les mots y figurent : une
- * seule expression pour tous les noms coûtait jusqu'à une minute de calcul sur un gros contexte. Une expression par
- * ensemble de clés, compilée une fois et gardée avec le répertoire.
+ * Clés d'une étape. Le texte est lu mot à mot : à chaque mot qui ouvre une clé, les clés qui commencent par lui sont
+ * essayées, chacune par sa petite expression « collante » (drapeau y). Une expression unique pour tous les noms coûtait
+ * jusqu'à une minute de calcul sur un gros contexte ; une expression par texte, plusieurs secondes sur une base de
+ * mille noms. Les expressions sont compilées à la première lecture et gardées avec le répertoire.
  */
 interface Famille {
-  /** Premier mot d'une clé → clés qui commencent par lui. */
+  lecture: Lecture
+  /** Premier mot d'une clé → clés qui commencent par lui, les plus longues d'abord. */
   parPremierMot: ReadonlyMap<string, readonly string[]>
-  /** Mots de chaque clé. */
-  mots: ReadonlyMap<string, readonly string[]>
-  compiler: (cles: readonly string[]) => RegExp | null
-  expressions: Map<string, RegExp | null>
+  /** Clés qui ne commencent ni par une lettre ni par un chiffre (rares) : lues par une expression sur tout le texte. */
+  autres: readonly string[]
+  expressions: Map<string, RegExp>
 }
 
 /** Nom imposé au répertoire le temps d'un appel : champ de nom du contexte ou nom de l'écran, absent de la base. */
@@ -320,11 +338,16 @@ const cle = (texte: string): string => replier(texte).replaceAll(/[-\u2010\u2011
 
 const echapper = (caractere: string) => caractere.replaceAll(/[.*+?^${}()|[\]\\/]/g, String.raw`\$&`)
 
+/** Lettre seule plutôt qu'une classe d'un seul caractère : des expressions deux fois plus courtes à compiler. */
+const seuleOuClasse = (lettres: string) => (lettres.length === 1 ? lettres : `[${lettres}]`)
+
 function classeLettre(lettre: string, casse: Casse): string {
   const minuscules = VARIANTES[lettre] ?? lettre
-  if (casse === 'insensible') return `[${minuscules}]`
   const majuscules = minuscules.toUpperCase()
-  return casse === 'majuscule' ? `[${majuscules}]` : `[${minuscules}${majuscules}]`
+  if (casse === 'majuscule') return seuleOuClasse(majuscules)
+  // Les deux casses sont écrites dans la classe : le drapeau « i » avec « u » rend la première lecture d'une expression
+  // très lente (plusieurs millisecondes chacune, des secondes sur une base de mille noms).
+  return majuscules === minuscules ? seuleOuClasse(minuscules) : `[${minuscules}${majuscules}]`
 }
 
 function classe(caractere: string, casse: Casse): string {
@@ -337,7 +360,7 @@ function classe(caractere: string, casse: Casse): string {
 function ligature(morceau: string, casse: Casse): string {
   const lie = morceau === 'oe' ? 'œ' : 'æ'
   const suite: Casse = casse === 'majuscule' ? 'indifferente' : casse
-  const formeLiee = casse === 'insensible' ? lie : classeLettre(lie, casse)
+  const formeLiee = classeLettre(lie, casse)
   return `(?:${classe(morceau[0], casse)}${classe(morceau[1], suite)}|${formeLiee})`
 }
 
@@ -356,51 +379,141 @@ const motif = (cleNom: string, nomPropre: boolean): string =>
 const alternative = (cles: readonly string[], nomPropre: boolean) => cles.map((c) => motif(c, nomPropre)).join('|')
 const plusLonguesDabord = (cles: Iterable<string>) => [...cles].sort((a, b) => b.length - a.length)
 
-/** Étape 1 et parties avec civilité : civilité (facultative ou exigée) puis l'une des clés, casse indifférente. */
-function expressionAvecCivilite(cles: Iterable<string>, civiliteExigee: boolean): RegExp | null {
-  const triees = plusLonguesDabord(cles)
-  if (triees.length === 0) return null
-  const civilite = String.raw`(?:(${CIVILITE})\s+)${civiliteExigee ? '' : '?'}`
-  return new RegExp(`${AVANT}${civilite}(${alternative(triees, false)})${APRES}`, 'giu')
-}
-
-/** Parties sans civilité : majuscule initiale exigée par l'expression (une partie en minuscules n'est pas lue). */
-function expressionNomPropre(cles: Iterable<string>): RegExp | null {
-  const triees = plusLonguesDabord(cles)
-  if (triees.length === 0) return null
-  return new RegExp(`${AVANT}(${alternative(triees, true)})${APRES}`, 'gu')
-}
-
 /**
  * Mots repliés d'un texte ou d'une clé, coupés à tout ce qui n'est ni lettre ni chiffre. Une clé ne peut être reconnue
- * dans un texte que si chacun de ses mots figure parmi ceux du texte : l'expression ne relie les mots que par des
- * espaces, traits d'union ou apostrophes, et n'admet que les accents, la casse et les ligatures que `cle` replie.
+ * qu'à un mot du texte égal à son premier mot : l'expression ne relie les mots que par des espaces, traits d'union ou
+ * apostrophes, et n'admet que les accents, la casse et les ligatures que `cle` replie.
  */
 const motsDe = (texte: string): string[] => cle(texte).split(/[^\p{L}\p{N}]+/u).filter(Boolean)
 
-function famille(cles: Iterable<string>, compilerCles: (cles: readonly string[]) => RegExp | null): Famille {
+/** Mot d'un texte : suite de lettres et de chiffres. */
+const MOT = /[\p{L}\p{N}]+/gu
+
+function famille(cles: Iterable<string>, lecture: Lecture): Famille {
   const parPremierMot = new Map<string, string[]>()
-  const mots = new Map<string, string[]>()
-  for (const cleNom of cles) {
-    const motsCle = motsDe(cleNom)
-    if (motsCle.length === 0 || mots.has(cleNom)) continue
-    mots.set(cleNom, motsCle)
-    const memePremierMot = parPremierMot.get(motsCle[0])
-    if (memePremierMot) memePremierMot.push(cleNom)
-    else parPremierMot.set(motsCle[0], [cleNom])
+  const autres: string[] = []
+  for (const cleNom of new Set(cles)) {
+    const [premierMot] = motsDe(cleNom)
+    if (!premierMot) continue
+    if (!cleNom.startsWith(premierMot)) autres.push(cleNom)
+    else parPremierMot.set(premierMot, [...(parPremierMot.get(premierMot) ?? []), cleNom])
   }
-  return { parPremierMot, mots, compiler: compilerCles, expressions: new Map() }
+  for (const [premierMot, liste] of parPremierMot) parPremierMot.set(premierMot, plusLonguesDabord(liste))
+  return { lecture, parPremierMot, autres: plusLonguesDabord(autres), expressions: new Map() }
 }
 
-/** Expression des seules clés dont tous les mots figurent dans le texte ; null si aucune ne peut y être reconnue. */
-function expressionPour(f: Famille, motsDuTexte: ReadonlySet<string>): RegExp | null {
-  const candidates = [...motsDuTexte]
-    .flatMap((mot) => f.parPremierMot.get(mot) ?? [])
-    .filter((cleNom) => (f.mots.get(cleNom) ?? []).every((mot) => motsDuTexte.has(mot)))
-  if (candidates.length === 0) return null
-  const ensemble = candidates.sort((a, b) => (a < b ? -1 : 1)).join('\n')
-  if (!f.expressions.has(ensemble)) f.expressions.set(ensemble, f.compiler(candidates))
-  return f.expressions.get(ensemble) ?? null
+/**
+ * Expression « collante » (drapeau y) d'une clé, sans borne ni civilité : les bornes se vérifient à la main (cf.
+ * `lireCle`), un regard en arrière ou en avant sur \p{L} coûtant près de trois millisecondes à la première lecture de
+ * chaque expression.
+ */
+function expressionDeLaCle(f: Famille, cleNom: string): RegExp {
+  const connue = f.expressions.get(cleNom)
+  if (connue) return connue
+  const expression = new RegExp(motif(cleNom, f.lecture === 'nom propre'), 'yu')
+  f.expressions.set(cleNom, expression)
+  return expression
+}
+
+/** Clés qui commencent par un signe : une expression sur tout le texte, civilité comprise, comme avant le 18/12/2026. */
+function expressionDesAutres(f: Famille): RegExp | undefined {
+  if (f.autres.length === 0) return undefined
+  const connue = f.expressions.get('')
+  if (connue) return connue
+  const nomPropre = f.lecture === 'nom propre'
+  const civilite = nomPropre ? '' : String.raw`(?:(${CIVILITE})\s+)${f.lecture === 'civilité exigée' ? '' : '?'}`
+  const expression = new RegExp(`${AVANT}${civilite}(${alternative(f.autres, nomPropre)})${APRES}`, nomPropre ? 'gu' : 'giu')
+  f.expressions.set('', expression)
+  return expression
+}
+
+const CIVILITE_SEULE = new RegExp(`^${CIVILITE}$`, 'iu')
+const COLLE_AVANT = /[\p{L}\p{N}\-\u2010\u2011]/u
+/** « mademoiselle » : la plus longue civilité. */
+const LONGUEUR_MAX_CIVILITE = 12
+
+/**
+ * Civilité écrite juste avant `position` (séparée par des espaces), à partir de `plancher` : même lecture que
+ * l'expression « civilité, espaces, nom », sans relire le texte.
+ */
+function civiliteAvant(texte: string, position: number, plancher: number): { debut: number; civilite: string } | null {
+  let fin = position
+  while (fin > plancher && /\s/u.test(texte[fin - 1])) fin--
+  if (fin === position) return null
+  for (let debut = Math.max(plancher, fin - LONGUEUR_MAX_CIVILITE); debut < fin; debut++) {
+    if (debut > 0 && COLLE_AVANT.test(texte[debut - 1])) continue
+    const civilite = texte.slice(debut, fin)
+    if (CIVILITE_SEULE.test(civilite)) return { debut, civilite }
+  }
+  return null
+}
+
+const estMinuscule = (lettre: string) => lettre !== lettre.toUpperCase()
+
+/** Le caractère à cette position colle au nom : lettre, chiffre ou trait d'union (le nom fait partie d'un mot plus long). */
+function colle(texte: string, position: number): boolean {
+  const code = texte.codePointAt(position)
+  return code !== undefined && COLLE_AVANT.test(String.fromCodePoint(code))
+}
+
+/**
+ * Clé de la famille écrite à cette position (qui ouvre le mot `mot`), telle qu'elle est écrite ; null sinon. Les clés
+ * de ce premier mot sont essayées de la plus longue à la plus courte ; une clé n'est retenue que si rien ne colle
+ * après elle. Clé d'un seul mot égale au mot lu : pas d'expression, le mot replié est déjà la clé ; un nom propre ne
+ * commence pas par une minuscule.
+ */
+function lireCle(f: Famille, texte: string, position: number, mot: string): string | null {
+  const premierMot = cle(mot)
+  const cles = f.parPremierMot.get(premierMot)
+  if (!cles || (position > 0 && COLLE_AVANT.test(texte[position - 1]))) return null
+  for (const cleNom of cles) {
+    let ecrit: string | null
+    if (cleNom === premierMot) {
+      ecrit = f.lecture === 'nom propre' && estMinuscule(mot[0]) ? null : mot
+    } else {
+      const expression = expressionDeLaCle(f, cleNom)
+      expression.lastIndex = position
+      ecrit = expression.exec(texte)?.[0] ?? null
+    }
+    if (ecrit !== null && !colle(texte, position + ecrit.length)) return ecrit
+  }
+  return null
+}
+
+/** Passage reconnu : le tout, la civilité (si elle précède le nom) et le nom tel qu'il est écrit. */
+interface Passage {
+  brut: string
+  civilite: string | undefined
+  nom: string
+}
+
+/**
+ * Remplace, de gauche à droite et sans chevauchement, chaque clé de la famille reconnue dans le texte. Un mot à
+ * l'intérieur d'un jeton provisoire (son numéro) n'est jamais lu.
+ */
+function remplacerFamille(f: Famille, texte: string, remplacer: (passage: Passage) => string): string {
+  const autres = expressionDesAutres(f)
+  const depart = autres
+    ? texte.replaceAll(autres, (brut: string, ...groupes: Array<string | undefined>) =>
+        remplacer(f.lecture === 'nom propre' ? { brut, civilite: undefined, nom: groupes[0] ?? brut } : { brut, civilite: groupes[0], nom: groupes[1] ?? brut }),
+      )
+    : texte
+  if (f.parPremierMot.size === 0) return depart
+  let sortie = ''
+  let curseur = 0
+  for (const mot of depart.matchAll(MOT)) {
+    const position = mot.index
+    if (position < curseur || depart[position - 1] === DEBUT_JETON) continue
+    const nom = lireCle(f, depart, position, mot[0])
+    if (nom === null) continue
+    const precedee = f.lecture === 'nom propre' ? null : civiliteAvant(depart, position, curseur)
+    if (f.lecture === 'civilité exigée' && !precedee) continue
+    const debut = precedee?.debut ?? position
+    const fin = position + nom.length
+    sortie += depart.slice(curseur, debut) + remplacer({ brut: depart.slice(debut, fin), civilite: precedee?.civilite, nom })
+    curseur = fin
+  }
+  return curseur === 0 ? depart : sortie + depart.slice(curseur)
 }
 
 const estObjet = (valeur: unknown): valeur is Record<string, unknown> =>
@@ -515,20 +628,27 @@ interface Chantier {
   valeurs: Map<string, number>
 }
 
-/** `completSeulement` : source secondaire, reconnue par son nom complet, jamais par un mot seul. */
-function enregistrerNom(chantier: Chantier, nom: string, role: Role, completSeulement: boolean): void {
+type Portee = 'parties' | 'complet' | 'impose'
+
+/**
+ * `complet` : source secondaire, reconnue par son nom complet, jamais par un mot seul. `impose` : champ de nom du
+ * contexte ou nom de l'écran ; même réduit à une civilité ou à une forme juridique (« Mme », « SCI »), le champ entier
+ * est remplacé (étape 0), sans que ce mot soit reconnu ailleurs.
+ */
+function enregistrerNom(chantier: Chantier, nom: string, role: Role, portee: Portee): void {
   const { exact, mots } = analyserNom(nom)
-  const cleNom = mots.join(' ')
-  if (!exact) return
+  if (!exact && !(portee === 'impose' && /\p{L}/u.test(nom))) return
+  const cleNom = exact ? mots.join(' ') : cle(nom)
   const connue = chantier.parCle.get(cleNom)
   const fiche = connue ?? chantier.fiches.push({ role, nom: nom.trim() }) - 1
   if (!chantier.valeurs.has(cle(nom))) chantier.valeurs.set(cle(nom), fiche)
   if (connue !== undefined) return
   chantier.parCle.set(cleNom, fiche)
+  if (!exact) return
   for (const variante of variantesCompletes(exact, mots, role)) {
     if (!chantier.complets.has(variante)) chantier.complets.set(variante, fiche)
   }
-  if (role === 'Prestataire' || completSeulement) return
+  if (role === 'Prestataire' || portee === 'complet') return
   for (const partie of partiesDuNom(mots)) ajouter(chantier.parties, partie, fiche)
 }
 
@@ -542,11 +662,11 @@ function construire(source: NomsConnus, imposes: readonly NomImpose[]): Repertoi
   const chantier: Chantier = { fiches: [], parCle: new Map(), complets: new Map(), parties: new Map(), valeurs: new Map() }
   const protegees = clesProtegees(source.proteges)
   const libre = (nom: string) => !protegees.has(cle(nom))
-  for (const { role, nom } of imposes) enregistrerNom(chantier, nom, role, false)
-  for (const nom of source.coproprietaires.filter(libre)) enregistrerNom(chantier, nom, 'Copropriétaire', false)
-  for (const nom of source.prestataires.filter(libre)) enregistrerNom(chantier, nom, 'Prestataire', false)
-  for (const nom of source.personnes.filter(libre)) enregistrerNom(chantier, nom, 'Personne', false)
-  for (const { role, nom } of source.complets) if (libre(nom)) enregistrerNom(chantier, nom, role, true)
+  for (const { role, nom } of imposes) enregistrerNom(chantier, nom, role, 'impose')
+  for (const nom of source.coproprietaires.filter(libre)) enregistrerNom(chantier, nom, 'Copropriétaire', 'parties')
+  for (const nom of source.prestataires.filter(libre)) enregistrerNom(chantier, nom, 'Prestataire', 'parties')
+  for (const nom of source.personnes.filter(libre)) enregistrerNom(chantier, nom, 'Personne', 'parties')
+  for (const { role, nom } of source.complets) if (libre(nom)) enregistrerNom(chantier, nom, role, 'complet')
   const { complets, parties } = chantier
   // Plusieurs mots d'un nom côte à côte ne sont pas des mots courants : reconnus quelle que soit la casse, comme le nom
   // complet. Un mot seul (« roc », « petit ») doit être écrit comme un nom propre ou suivre une civilité.
@@ -557,11 +677,11 @@ function construire(source: NomsConnus, imposes: readonly NomImpose[]): Repertoi
     imposes,
     fiches: chantier.fiches,
     valeurs: chantier.valeurs,
-    complets: famille([...complets.keys(), ...plusieursMots], (cles) => expressionAvecCivilite(cles, false)),
-    nomsComplets: famille(complets.keys(), (cles) => expressionAvecCivilite(cles, false)),
+    complets: famille([...complets.keys(), ...plusieursMots], 'civilité facultative'),
+    nomsComplets: famille(complets.keys(), 'civilité facultative'),
     ficheDuNom: complets,
-    partiesAvecCivilite: famille(motsSeuls, (cles) => expressionAvecCivilite(cles, true)),
-    partiesNomPropre: famille(motsSeuls, expressionNomPropre),
+    partiesAvecCivilite: famille(motsSeuls, 'civilité exigée'),
+    partiesNomPropre: famille(motsSeuls, 'nom propre'),
     porteurs: parties,
     protege: ` ${source.proteges.map((valeur) => replier(valeur).replaceAll(/'/g, ' ')).join(' | ')} `,
     protegees,
@@ -581,7 +701,7 @@ export function creerRepertoireNoms(noms: NomsConnus): RepertoireNoms {
 function repertoireDeLAppel(repertoire: RepertoireNoms, { contexte = {}, nomsEcran = [] }: OptionsPseudonymes): RepertoireNoms {
   const duContexte: NomImpose[] = CHAMPS_NOMS.flatMap((source) => valeurs(contexte, source).map((nom) => ({ role: source.role, nom })))
   const deLEcran: NomImpose[] = nomsEcran.map((nom) => ({ role: 'Personne', nom }))
-  const nouveaux = [...duContexte, ...deLEcran].filter(({ nom }) => analyserNom(nom).exact && !repertoire.valeurs.has(cle(nom)))
+  const nouveaux = [...duContexte, ...deLEcran].filter(({ nom }) => /\p{L}/u.test(nom) && !repertoire.valeurs.has(cle(nom)))
   const proteges = CHAMPS_PROTEGES.flatMap((champ) => valeurs(contexte, champ)).filter((valeur) => !repertoire.protegees.has(cle(valeur)))
   if (nouveaux.length === 0 && proteges.length === 0) return repertoire
   return construire(
@@ -596,13 +716,6 @@ function repertoireDeLAppel(repertoire: RepertoireNoms, { contexte = {}, nomsEcr
  */
 const avecPluriel = (civilite: string | undefined, jeton: string) =>
   civilite && PLURIEL.has(replier(civilite)) ? `${civilite} ${jeton}` : jeton
-
-/** Passage reconnu : la civilité (facultative), le nom tel qu'il est écrit, et le tout. */
-interface Passage {
-  brut: string
-  civilite: string | undefined
-  nom: string
-}
 
 /**
  * Jeton d'une partie de nom. Une personne : son pseudonyme. Deux ou trois : « A ou B », le modèle voit les candidats et
@@ -622,29 +735,20 @@ function jetonDeLaPartie(reco: Reconnaissance, etat: Etat, partie: string, { bru
 }
 
 /** Étape 1 : noms complets (prioritaires sur une partie identique du nom d'une autre personne), parties de plusieurs mots. */
-function remplacerNomsComplets(texte: string, mots: ReadonlySet<string>, reco: Reconnaissance, etat: Etat): string {
-  const expression = expressionPour(reco.complets, mots)
-  if (!expression) return texte
-  return texte.replaceAll(expression, (brut: string, civilite: string | undefined, nom: string) => {
-    const cleNom = cle(nom)
+function remplacerNomsComplets(texte: string, reco: Reconnaissance, etat: Etat): string {
+  return remplacerFamille(reco.complets, texte, (passage) => {
+    const cleNom = cle(passage.nom)
     const fiche = reco.ficheDuNom.get(cleNom)
-    if (fiche !== undefined) return avecPluriel(civilite, jetonDe(reco, etat, fiche))
-    return jetonDeLaPartie(reco, etat, cleNom, { brut, civilite, nom })
+    if (fiche !== undefined) return avecPluriel(passage.civilite, jetonDe(reco, etat, fiche))
+    return jetonDeLaPartie(reco, etat, cleNom, passage)
   })
 }
 
 /** Étape 2 : mot seul d'un nom précédé d'une civilité, puis écrit comme un nom propre hors des mots protégés. */
-function remplacerParties(texte: string, mots: ReadonlySet<string>, reco: Reconnaissance, etat: Etat): string {
-  const avecCivilite = expressionPour(reco.partiesAvecCivilite, mots)
-  const etape1 = avecCivilite
-    ? texte.replaceAll(avecCivilite, (brut: string, civilite: string, partie: string) =>
-        jetonDeLaPartie(reco, etat, cle(partie), { brut, civilite, nom: partie }),
-      )
-    : texte
-  const nomPropre = expressionPour(reco.partiesNomPropre, mots)
-  if (!nomPropre) return etape1
-  return etape1.replaceAll(nomPropre, (brut: string, partie: string) =>
-    reco.protege.includes(` ${cle(partie)} `) ? brut : jetonDeLaPartie(reco, etat, cle(partie), { brut, civilite: undefined, nom: partie }),
+function remplacerParties(texte: string, reco: Reconnaissance, etat: Etat): string {
+  const etape1 = remplacerFamille(reco.partiesAvecCivilite, texte, (passage) => jetonDeLaPartie(reco, etat, cle(passage.nom), passage))
+  return remplacerFamille(reco.partiesNomPropre, etape1, (passage) =>
+    reco.protege.includes(` ${cle(passage.nom)} `) ? passage.brut : jetonDeLaPartie(reco, etat, cle(passage.nom), passage),
   )
 }
 
@@ -664,10 +768,9 @@ const remplacerListesCitees = (texte: string, etat: Etat): string =>
     return `${civilite}${espace}${morceaux.join('')}`
   })
 
-/** Étapes 1 à 3. Les mots du texte d'origine bornent les clés lues aux étapes 1 et 2 (cf. `Famille`). */
+/** Étapes 1 à 3. */
 function remplacerEtapes(texte: string, reco: Reconnaissance, etat: Etat): string {
-  const mots = new Set(motsDe(texte))
-  const etapes12 = remplacerParties(remplacerNomsComplets(texte, mots, reco, etat), mots, reco, etat)
+  const etapes12 = remplacerParties(remplacerNomsComplets(texte, reco, etat), reco, etat)
   return remplacerPersonnesCitees(remplacerListesCitees(etapes12, etat), etat)
 }
 
@@ -857,12 +960,11 @@ function* chainesEtCles(valeur: unknown, profondeur = 0): Generator<string> {
 export function contientNomComplet(repertoire: RepertoireNoms, valeur: unknown): boolean {
   try {
     for (const brut of chainesEtCles(valeur)) {
-      const texte = brut.normalize('NFC')
-      const expression = expressionPour(repertoire.nomsComplets, new Set(motsDe(texte)))
-      if (!expression) continue
-      expression.lastIndex = 0
-      const trouve = expression.test(texte)
-      expression.lastIndex = 0
+      let trouve = false
+      remplacerFamille(repertoire.nomsComplets, brut.normalize('NFC'), (passage) => {
+        trouve = true
+        return passage.brut
+      })
       if (trouve) return true
     }
     return false

@@ -2,9 +2,11 @@
 //
 // Agents IA de la succursale Administrateur judiciaire (Fixy, Max, Léa, Tempo, Alfredo) sur Claude Sonnet 5.5.
 // L'application est servie depuis la base locale du navigateur : le client envoie la question, l'historique
-// de la conversation et un résumé de ses données (cf. construireContexteAgent). Avant l'envoi au modèle, noms des
-// personnes et des prestataires remplacés par des pseudonymes (lib/administrateur-judiciaire/ia/pseudonymes.ts) et
-// autres données personnelles masquées ; vrais noms et données rétablis dans la réponse.
+// de la conversation et un résumé de ses données (cf. construireContexteAgent). Décision du 18/12/2026 : les noms des
+// personnes et des prestataires sont remplacés par des pseudonymes DANS LE NAVIGATEUR, avant l'envoi
+// (lib/administrateur-judiciaire/ia/envoi-ia.ts) ; le serveur ne les voit plus, ne pseudonymise rien et ne rétablit
+// aucun nom. Il contrôle le format (ia/format-pseudonymes.ts : marqueur de protocole, champs de nom du contexte), puis
+// masque les autres données personnelles (téléphones, IBAN, adresses, e-mails) et les rétablit dans la réponse.
 import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import { createServerSupabaseClient } from '@/lib/supabase-server-component'
@@ -16,16 +18,26 @@ import { callClaudeWithRetry, hasAnthropicKey } from '@/lib/claude'
 import { traceAgent } from '@/lib/langfuse'
 import { sanitizeContextForLLM, resolveSanitizedToken } from '@/lib/ai/sanitize-context'
 import { construirePromptSystemeAJ } from '@/lib/administrateur-judiciaire/ia/prompts'
-import { pseudonymiserNoms } from '@/lib/administrateur-judiciaire/ia/pseudonymes'
+import { nomsDuContexteAuFormat, porteLeMarqueur } from '@/lib/administrateur-judiciaire/ia/format-pseudonymes'
 
 /** Taille maximale du contexte sérialisé (caractères) : au-delà, la requête est refusée. */
 const TAILLE_MAX_CONTEXTE = 60_000
 
+/**
+ * Longueurs maximales reçues. Les écrans coupent la question à 4 000 caractères et chaque échange à 6 000 AVANT de
+ * poser les pseudonymes, et un pseudonyme peut être plus long que le nom qu'il remplace (« Roc » → « Copropriétaire
+ * 12 ») : la marge évite de refuser une demande pour cette seule raison.
+ */
+const LONGUEUR_MAX_QUESTION = 5000
+const LONGUEUR_MAX_ECHANGE = 7500
+
 const BodySchema = z.object({
+  /** Posé par le navigateur après les pseudonymes (ia/envoi-ia.ts). */
+  pseudonymes: z.literal(1),
   agent: z.enum(['fixy', 'max', 'lea', 'tempo', 'alfredo']),
-  message: z.string().trim().min(1).max(4000),
+  message: z.string().trim().min(1).max(LONGUEUR_MAX_QUESTION),
   historique: z
-    .array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().max(6000) }))
+    .array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().max(LONGUEUR_MAX_ECHANGE) }))
     .max(20)
     .default([]),
   contexte: z.record(z.string(), z.unknown()).default({}),
@@ -59,9 +71,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'non_autorise' }, { status: 401 })
   }
 
-  const parsed = BodySchema.safeParse(await req.json().catch(() => null))
+  const corps: unknown = await req.json().catch(() => null)
+  // Page restée ouverte depuis une version qui laissait les pseudonymes au serveur : ses noms seraient en clair.
+  if (!porteLeMarqueur(corps)) return NextResponse.json({ error: 'pseudonymes_absents' }, { status: 400 })
+  const parsed = BodySchema.safeParse(corps)
   if (!parsed.success) return NextResponse.json({ error: 'requete_invalide' }, { status: 400 })
   const { agent, message, historique, contexte } = parsed.data
+  if (!nomsDuContexteAuFormat(contexte)) {
+    // La valeur fautive n'est pas recopiée : c'est un nom.
+    logger.warn('[administrateur-judiciaire/agent] champ de nom du contexte en clair : requête refusée', { agent })
+    return NextResponse.json({ error: 'noms_en_clair' }, { status: 400 })
+  }
 
   const contexteJson = JSON.stringify(contexte)
   if (contexteJson.length > TAILLE_MAX_CONTEXTE) {
@@ -73,11 +93,9 @@ export async function POST(req: NextRequest) {
 
   // Contexte, historique et question masqués ensemble (même table de jetons) : les réponses précédentes,
   // démasquées pour l’utilisateur, reviennent dans l’historique.
-  const { sanitized, tokenMap } = sanitizeContextForLLM({ contexte, historique, message })
-  // Noms des personnes et des prestataires → pseudonymes (« Copropriétaire 1 »…), dans le contexte, l'historique et la
-  // question (décision du 20/11/2026). La correspondance ne vit que dans `retablirNoms`, le temps de la requête : elle
-  // ne va ni au journal ni à Langfuse, qui ne reçoit que des nombres (metadonneesTrace).
-  const { donnees: envoi, retablir: retablirNoms } = pseudonymiserNoms(sanitized, sanitized.contexte)
+  // Les pseudonymes reçus (« Copropriétaire 1 »…) passent tels quels ; les jetons d'e-mail posés par le navigateur
+  // aussi (le serveur ne les connaît pas : le navigateur les rétablit).
+  const { sanitized: envoi, tokenMap } = sanitizeContextForLLM({ contexte, historique, message })
   const dateDuJour = typeof contexte.dateDuJour === 'string' ? contexte.dateDuJour : new Date().toISOString().slice(0, 10)
   const systeme = construirePromptSystemeAJ(agent, JSON.stringify(envoi.contexte, null, 1), dateDuJour)
 
@@ -106,7 +124,7 @@ export async function POST(req: NextRequest) {
     )
     const brut = reponse.choices?.[0]?.message?.content?.trim() ?? ''
     if (!brut) return NextResponse.json({ error: 'reponse_vide' }, { status: 502 })
-    const texte = retablirNoms(resolveSanitizedToken(brut, tokenMap) ?? brut)
+    const texte = resolveSanitizedToken(brut, tokenMap) ?? brut
     return NextResponse.json({ text: texte, modele: reponse.model ?? null })
   } catch (err) {
     logger.error('[administrateur-judiciaire/agent] échec de l’appel IA', {

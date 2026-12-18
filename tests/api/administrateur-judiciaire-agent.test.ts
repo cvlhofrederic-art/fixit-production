@@ -3,7 +3,8 @@
 // Route des agents IA de la succursale Administrateur judiciaire : authentification (rôle syndic ou
 // super admin), validation du corps, prompt construit avec les données envoyées par l'écran, données
 // personnelles masquées avant le modèle puis rétablies dans la réponse. Claude, Supabase et l'auth sont
-// simulés ; aucun appel réseau.
+// simulés ; aucun appel réseau. Les corps portent le marqueur « pseudonymes: 1 » et des champs de nom déjà
+// pseudonymisés, comme le navigateur les envoie (décision du 18/12/2026).
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
@@ -40,14 +41,14 @@ const requete = (corps: unknown) =>
   new NextRequest('http://localhost/api/administrateur-judiciaire/agent', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(corps),
+    body: JSON.stringify({ pseudonymes: 1, ...(corps as Record<string, unknown>) }),
   })
 
 const CONTEXTE = {
   dateDuJour: '2026-06-04',
   coproprieteSelectionnee: 'Le Clos des Vignes',
   coproprietes: [{ code: 'CV', nom: 'Le Clos des Vignes', lots: 48 }],
-  coproprietairesDebiteurs: [{ nom: 'M. Durand', solde: -9200, note: 'joignable au 06 12 34 56 78 ou durand@exemple.fr' }],
+  coproprietairesDebiteurs: [{ nom: 'Copropriétaire 1', solde: -9200, note: 'joignable au 06 12 34 56 78 ou durand@exemple.fr' }],
 }
 
 describe('/api/administrateur-judiciaire/agent', () => {
@@ -123,11 +124,10 @@ describe('/api/administrateur-judiciaire/agent', () => {
     const historique = [{ role: 'user', content: 'Bonjour, M. Durand a appelé' }, { role: 'assistant', content: 'Bonjour !' }]
     const res = await POST(requete({ agent: 'lea', message, historique, contexte: CONTEXTE }))
 
-    // Question masquée et pseudonymisée pour le modèle (le nom devient « Copropriétaire 1 »), réponse en clair.
+    // Ce que voient l'utilisateur et le modèle ne change pas : question masquée pour le modèle, réponse en clair.
     expect(await res.json()).toEqual({ text: 'Réponse de Fixy', modele: 'claude-sonnet-5-5' })
     const question = h.claude.mock.calls[0][0].messages[3].content
-    expect(question).toContain('Copropriétaire 1')
-    expect(question).not.toContain('Durand')
+    expect(question).toContain('M. Durand')
     expect(question).toMatch(/<iban:[0-9a-f]{8}>/)
     expect(question).not.toContain('durand@exemple.fr')
 
