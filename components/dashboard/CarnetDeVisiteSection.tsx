@@ -332,7 +332,7 @@ export default function CarnetDeVisiteSection({ artisan, orgRole }: { artisan: i
         {/* Tip */}
         {photos.length > 0 && (
           <div className="v5-al info" style={{ marginTop: '1rem' }}>
-            {isPt ? '💡 Estas referências são visíveis no seu' : <>💡 Ces r&eacute;f&eacute;rences sont visibles sur votre</>} <a href={artisan ? getProfilePath({ slug: artisan.slug, id: idFicheDocuments(artisan) ?? artisan.id, legal_form: artisan.legal_form }, locale) : '#'} target="_blank" rel="noreferrer noopener" style={{ fontWeight: 600, textDecoration: 'underline', color: 'inherit' }}>{isPt ? 'perfil de empresa' : 'profil entreprise'}</a> {isPt ? 'e valorizam as suas candidaturas a concursos.' : <>et valorisent vos candidatures aux appels d&apos;offres.</>}
+            {isPt ? '💡 Estas referências ficam no seu espaço profissional: não aparecem no seu' : <>💡 Ces r&eacute;f&eacute;rences restent dans votre espace pro : elles n&apos;apparaissent pas sur votre</>} <a href={artisan ? getProfilePath({ slug: artisan.slug, id: idFicheDocuments(artisan) ?? artisan.id, legal_form: artisan.legal_form }, locale) : '#'} target="_blank" rel="noreferrer noopener" style={{ fontWeight: 600, textDecoration: 'underline', color: 'inherit' }}>{isPt ? 'perfil de empresa' : 'profil entreprise'}</a>.
           </div>
         )}
       </div>
