@@ -5,6 +5,7 @@ import type { Artisan, SavedDocument } from '@/lib/types'
 import { useLocale } from '@/lib/i18n/context'
 import { computeDocumentTotalHT } from '@/lib/devis-totals'
 import { estPayee } from '@/lib/documents/paiement-facture'
+import { estDevisSigne, estDocumentEmis } from '@/lib/documents/liste-effective'
 
 type OrgRole = 'artisan' | 'pro_societe' | 'pro_conciergerie' | 'pro_gestionnaire'
 
@@ -42,14 +43,15 @@ function formatEur(n: number, isPt: boolean) {
 }
 
 // Statuts du navigateur (français) et de la base (anglais), comme le badge et le filtre de la liste des devis.
-const STATUTS_SIGNES = new Set(['signe', 'signed', 'accepte', 'accepted'])
-
 function computeStage(doc: SavedDocument, isDraft: boolean): string {
   if (isDraft) return 'draft'
-  if (doc.signatureData || STATUTS_SIGNES.has(doc.status ?? '')) return 'signed'
+  if (doc.signatureData || estDevisSigne(doc.status)) return 'signed'
   if (doc.status === 'envoye' || doc.status === 'sent') return 'sent'
   return 'draft'
 }
+
+// Brouillon : « brouillon » dans le navigateur, « draft » en base (à la lecture, la colonne prime sur raw_data).
+const estBrouillon = (d: SavedDocument) => d.status === 'brouillon' || d.status === 'draft'
 
 export default function PipelineSection({ artisan, orgRole = 'artisan', navigateTo, savedDocuments: propDocs }: PipelineSectionProps) {
   const locale = useLocale()
@@ -69,8 +71,10 @@ export default function PipelineSection({ artisan, orgRole = 'artisan', navigate
             ...JSON.parse(localStorage.getItem(`fixit_documents_${artisan.id}`) || '[]'),
             ...JSON.parse(localStorage.getItem(`fixit_drafts_${artisan.id}`) || '[]'),
           ]
-      const docs: SavedDocument[] = allDocs.filter((d: SavedDocument) => d.status !== 'brouillon')
-      const drafts: SavedDocument[] = allDocs.filter((d: SavedDocument) => d.status === 'brouillon' || !(d as unknown as Record<string, unknown>).savedAt)
+      const docs: SavedDocument[] = allDocs.filter((d: SavedDocument) => !estBrouillon(d))
+      // Sans savedAt : brouillon jamais enregistré, ou ligne de la base sans raw_data. Émise, elle reste dans `docs`
+      // seulement : sa carte paraîtrait sinon aussi dans « À envoyer ».
+      const drafts: SavedDocument[] = allDocs.filter((d: SavedDocument) => estBrouillon(d) || (!(d as unknown as Record<string, unknown>).savedAt && !estDocumentEmis(d)))
 
       // Devis documents (saved + drafts)
       const devisDocs = docs.filter((d: SavedDocument) => d.docType === 'devis' || !d.docType)

@@ -4,6 +4,8 @@
  * envoyé lu depuis la base ('sent'), ou accepté sans signature électronique ('accepted', 'accepte'), restait donc
  * dans « À envoyer », et la colonne « Payé » restait vide. Statuts lus comme le badge et le filtre de la liste des
  * devis (français du navigateur, anglais de la base) ; « Payé » selon estPayee. Données fictives.
+ * Suites de la relecture adverse : une ligne de la base sans raw_data (donc sans savedAt) ne paraît qu'une fois, et un
+ * brouillon lu en base ('draft') suit la règle des brouillons du navigateur.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
@@ -72,5 +74,25 @@ describe('pipeline commercial : étape de chaque document', () => {
     expect(clientsDe('À envoyer')).toEqual(['Brouillon'])
     expect(clientsDe('Commande signée')).toEqual(['Signé en ligne'])
     expect(clientsDe('Envoyé')).toEqual([])
+  })
+
+  it('ligne de la base sans raw_data (sans savedAt), émise : une seule carte, dans sa colonne', () => {
+    monter([
+      doc('DEV-2026-009', 'devis', 'sent', 'Ancien envoyé', { savedAt: undefined }),
+      doc('DEV-2026-010', 'devis', 'accepted', 'Ancien accepté', { savedAt: undefined }),
+    ])
+    expect(clientsDe('Envoyé')).toEqual(['Ancien envoyé'])
+    expect(clientsDe('Commande signée')).toEqual(['Ancien accepté'])
+    expect(clientsDe('À envoyer')).toEqual([])
+  })
+
+  it('brouillons lus en base (draft) : le devis dans « À envoyer », la facture ni dans « Facturé » ni dans le total', () => {
+    monter([
+      doc('DEV-2026-011', 'devis', 'draft', 'Devis brouillon en base'),
+      doc('BR-2026-001', 'facture', 'draft', 'Facture brouillon en base'),
+    ])
+    expect(clientsDe('À envoyer')).toEqual(['Devis brouillon en base'])
+    expect(clientsDe('Situation / Facture')).toEqual([])
+    expect(screen.getByText(/^Suivi des opportunités/).textContent).toBe('Suivi des opportunités — 100 € HT')
   })
 })
