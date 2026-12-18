@@ -283,6 +283,25 @@ describe('/api/materiaux-ai', () => {
     expect(corps.error).toBe('O assistente de materiais está indisponível de momento. Tente mais tarde.')
     expect(corps.error).not.toMatch(FOURNISSEURS)
   })
+
+  // Prix d'une unité : l'écran Matériaux multiplie chaque prix par sa quantité, au panneau comme sur les lignes exportées
+  // (components/dashboard/MateriauxSection.tsx). La consigne des prix le dit, dans les deux langues (18/12/2026).
+  it.each([
+    ['fr', 'Carrelage salle de bain 10 m² (test 3)', ["prix d'UNE unité (champ unit), jamais le total de la quantité", 'min = somme des bestPrice.price × qty', '"totalEstimate": {"min": 549, "max": 699}']],
+    ['pt', 'Pavimento cerâmico 10 m² (teste 4)', ['preço de UMA unidade (campo unit), nunca o total da quantidade', 'min = soma dos bestPrice.price × qty', '"totalEstimate": {"min": 549, "max": 699}']],
+  ])('consigne des prix (%s) : prix d’une unité, total = prix × qty', async (locale, query, regles) => {
+    let appelsGroq = 0
+    const appels = installerFetchIA(() => {
+      appelsGroq += 1
+      return reponseOpenAI(appelsGroq === 1 ? liste : prix)
+    })
+    const corps = (await (await materiauxAi(requete('/api/materiaux-ai', { query, mode: 'project', locale }))).json()) as { materials: unknown[] }
+    expect(corps.materials).toHaveLength(1)
+    // Deuxième appel : les prix (le premier dresse la liste des matériaux).
+    const consigne = (versGroq(appels)[1].corps.messages as Array<{ role: string; content: string }>)[0]
+    expect(consigne.role).toBe('system')
+    for (const regle of regles) expect(consigne.content).toContain(regle)
+  })
 })
 
 describe('/api/marches/scan', () => {
