@@ -89,13 +89,13 @@ interface PersistedDocument extends Omit<Partial<DevisFactureData>, 'docType' | 
 }
 
 /**
- * Brouillon supprimable ? Côté BTP, une facture émise en un clic garde le statut local 'envoye'
- * jusqu'au rechargement du tableau de bord : elle porte un numéro définitif, elle s'annule
+ * Brouillon supprimable ? Une facture émise (BTP : en un clic ; artisan : par le formulaire ou en acompte) garde
+ * le statut local 'envoye' jusqu'au rechargement du tableau de bord : elle porte un numéro définitif, elle s'annule
  * (fenêtre d'annulation) et ne se supprime pas. Un brouillon passé à « envoyé » sans numéro
- * définitif (aucun, ou provisoire « BR- ») reste supprimable. Côté artisan : règle historique.
+ * définitif (aucun, ou provisoire « BR- ») reste supprimable. Autres rôles : règle historique.
  */
 function estFactureBrouillon(doc: { status?: string; docNumber?: string }, orgRole: OrgRole | undefined): boolean {
-  if (orgRole === 'pro_societe' && doc.status === 'envoye' && aNumeroDefinitif(doc)) return false
+  if ((orgRole === 'pro_societe' || orgRole === 'artisan') && doc.status === 'envoye' && aNumeroDefinitif(doc)) return false
   return isDocDraftStatus(doc.status, 'facture')
 }
 
@@ -206,7 +206,7 @@ export default function FacturesSection({
       toast.error(messageAnnulationNumeroEnDouble(doc.docNumber, traducteurListe(locale)))
       return
     }
-    // BTP : facture émise au statut local 'envoye' — le hook la supprimerait comme un brouillon.
+    // Facture émise au statut local 'envoye' (BTP, artisan) — le hook la supprimerait comme un brouillon.
     if (isDocDraftStatus(doc.status, 'facture')) {
       setCancellingDoc(doc)
       return

@@ -36,7 +36,7 @@ vi.mock('@/lib/hooks/useOrgRoleContext', () => ({
 vi.mock('@/components/DevisFactureForm', () => ({ default: () => null }))
 vi.mock('@/components/DevisFactureFormBTP', () => ({ default: () => null }))
 vi.mock('@/components/DocumentCancelModal', () => ({
-  default: (p: { open: boolean; docNumber: string }) => (p.open ? <div data-testid="annulation">{p.docNumber}</div> : null),
+  default: (p: { open: boolean; docNumber: string; docId?: string }) => (p.open ? <div data-testid="annulation" data-doc-id={p.docId}>{p.docNumber}</div> : null),
 }))
 vi.mock('@/components/ConfirmDraftDeleteDialog', () => ({
   default: (p: { open: boolean }) => (p.open ? <div data-testid="suppression-brouillon" /> : null),
@@ -160,10 +160,13 @@ describe('FacturesSection V5 — filtre statut + Marquer payée', () => {
   })
 })
 
-describe('FacturesSection V5 — facture émise au statut local « envoye » (BTP)', () => {
-  // Une facture émise en un clic garde le statut local 'envoye' jusqu'au rechargement du
-  // tableau de bord. Elle porte un numéro définitif : elle s'annule, elle ne se supprime pas.
-  it('facture émise : bouton « Annuler » → fenêtre d\'annulation, aucune suppression', async () => {
+describe('FacturesSection V5 — facture émise au statut local « envoye » (BTP et artisan)', () => {
+  // Une facture émise garde le statut local 'envoye' jusqu'au rechargement du tableau de bord (BTP : en un clic ;
+  // artisan : par le formulaire, ou en acompte depuis la liste des devis). Elle porte un numéro définitif : elle
+  // s'annule, elle ne se supprime pas. Côté artisan, la règle n° 1 y avait laissé la corbeille le 05/10/2026
+  // (« comportement historique ») : la suppression posait deleted_at sur une facture numérotée.
+  it.each(['pro_societe', 'artisan'] as const)('%s : facture émise → « Annuler », fenêtre d\'annulation avec son identifiant, aucune suppression', async (r) => {
+    role.valeur = r
     const emise = { ...FACT_EMISE, docNumber: 'FACT-2026-043', status: 'envoye' }
     const setSavedDocuments = vi.fn()
     render(<FacturesSection {...props(setSavedDocuments, [emise])} />)
@@ -172,6 +175,8 @@ describe('FacturesSection V5 — facture émise au statut local « envoye » (BT
     fireEvent.click(screen.getByText('Annuler'))
 
     expect(screen.getByTestId('annulation')).toHaveTextContent('FACT-2026-043')
+    // Le serveur vérifie que la ligne trouvée par ce numéro est bien ce document (app/api/document-cancel).
+    expect(screen.getByTestId('annulation')).toHaveAttribute('data-doc-id', FACT_EMISE.id)
     expect(screen.queryByTestId('suppression-brouillon')).not.toBeInTheDocument()
     expect(setSavedDocuments).not.toHaveBeenCalled()
     expect(update).not.toHaveBeenCalled()
@@ -188,10 +193,13 @@ describe('FacturesSection V5 — facture émise au statut local « envoye » (BT
   })
 
   it.each([
-    ['sans numéro', { docNumber: '', clientName: 'Client envoyé' }, 'Client envoyé'],
-    ['numéro provisoire BR-', { docNumber: 'BR-2026-001' }, 'BR-2026-001'],
-  ])('brouillon passé à « envoyé » (%s) : reste supprimable, pas de fenêtre d\'annulation', async (_cas, champs, repere) => {
+    ['pro_societe', 'sans numéro', { docNumber: '', clientName: 'Client envoyé' }, 'Client envoyé'],
+    ['pro_societe', 'numéro provisoire BR-', { docNumber: 'BR-2026-001' }, 'BR-2026-001'],
+    ['artisan', 'sans numéro', { docNumber: '', clientName: 'Client envoyé' }, 'Client envoyé'],
+    ['artisan', 'numéro provisoire BR-', { docNumber: 'BR-2026-001' }, 'BR-2026-001'],
+  ] as const)('%s, brouillon passé à « envoyé » (%s) : reste supprimable, pas de fenêtre d\'annulation', async (r, _cas, champs, repere) => {
     // Sans numéro définitif, le document n'existe pas en base : l'annulation répondrait « introuvable ».
+    role.valeur = r
     const envoye = { ...FACT_EMISE, status: 'envoye', ...champs }
     render(<FacturesSection {...props(vi.fn(), [envoye])} />)
     await waitFor(() => expect(screen.getByText(repere)).toBeInTheDocument())
@@ -201,17 +209,6 @@ describe('FacturesSection V5 — facture émise au statut local « envoye » (BT
     expect(screen.queryByTestId('annulation')).not.toBeInTheDocument()
   })
 
-  it('règle n° 1 — côté artisan, une facture « envoye » avec numéro garde le comportement historique (« Supprimer »)', async () => {
-    role.valeur = 'artisan'
-    const emise = { ...FACT_EMISE, docNumber: 'FACT-2026-043', status: 'envoye' }
-    render(<FacturesSection {...props(vi.fn(), [emise])} />)
-    await waitFor(() => expect(screen.getByText('FACT-2026-043')).toBeInTheDocument())
-    expect(screen.queryByText('Annuler')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByText('proDash.factures.supprimer'))
-
-    expect(screen.getByTestId('suppression-brouillon')).toBeInTheDocument()
-    expect(screen.queryByTestId('annulation')).not.toBeInTheDocument()
-  })
 })
 
 describe('FacturesSection V5 — total affiché d\'une facture de solde', () => {
