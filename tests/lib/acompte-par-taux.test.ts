@@ -5,7 +5,7 @@
 // autoliquidation et franchise : une seule ligne, sans taux. Côté artisan, c'est toujours
 // buildAcomptePrefill (mise à l'échelle des lignes) qui s'applique.
 
-import { describe, it, expect } from 'vitest'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import {
   additionnerBases,
   basesHtParTaux,
@@ -375,6 +375,33 @@ describe('buildAcompteParTauxPrefill — forme du document', () => {
     }
   })
 
+  // Décision de Frédéric du 02/12/2026 : sur un devis, la date est le DÉBUT du chantier (« Início da obra ») ; l'acompte
+  // émis avant ce début porte sa date d'émission, comme la facture finale, et non ce début (avant : '2099-12-10' recopié).
+  describe('date de prestation (horloge figée au 02/12/2026, 10 h locale)', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date(2026, 11, 2, 10))
+    })
+    afterEach(() => { vi.useRealTimers() })
+
+    it('acompte d\'un devis : jour d\'émission, jamais le début du chantier du devis', () => {
+      const acompte = buildAcompteParTauxPrefill({ ...DEVIS_MULTI_TAUX, prestationDate: '2099-12-10' }, PARAMS_30)
+      expect(acompte.prestationDate).toBe('2026-12-02')
+      expect(acompte.docDate).toBe('2026-12-02')
+      const pt = buildAcompteParTauxPrefill({ ...DEVIS_MULTI_TAUX, prestationDate: '2099-12-10' }, PARAMS_30, { locale: 'pt' })
+      expect(pt.prestationDate).toBe('2026-12-02')
+      // Devis sans début du chantier : la date d'émission aussi (le PDF n'imprime plus « À convenir »).
+      expect(buildAcompteParTauxPrefill(DEVIS_MULTI_TAUX, PARAMS_30).prestationDate).toBe('2026-12-02')
+    })
+
+    it('acompte d\'une facture déjà émise : la date des travaux de cette facture est gardée', () => {
+      const facture = { ...DEVIS_MULTI_TAUX, docType: 'facture', docNumber: 'FACT-2026-010', prestationDate: '2026-11-15' }
+      const acompte = buildAcompteParTauxPrefill(facture, PARAMS_30)
+      expect(acompte.prestationDate).toBe('2026-11-15')
+      expect(acompte.docDate).toBe('2026-12-02')
+    })
+  })
+
   it('acompte tiré d\'une facture : la référence cite la facture', () => {
     const facture = { ...DEVIS_MULTI_TAUX, docType: 'facture', docNumber: 'FACT-2026-021' }
     const acompte = buildAcompteParTauxPrefill(facture, PARAMS_30)
@@ -397,5 +424,10 @@ describe('règle n° 1 — le côté artisan n\'est pas concerné', () => {
     expect(lignes.map((l) => l.description)).toEqual(['Main d\'œuvre rénovation', 'Fournitures'])
     expect(lignes.map((l) => l.totalHT)).toEqual([3000, 1200])
     expect((acompte.customTables as unknown[]).length).toBe(1)
+  })
+
+  it('buildAcomptePrefill (artisan) garde la date de prestation de son parent, comme avant', () => {
+    const acompte = buildAcomptePrefill({ ...DEVIS_MULTI_TAUX, prestationDate: '2099-12-10' }, PARAMS_30)
+    expect(acompte.prestationDate).toBe('2099-12-10')
   })
 })

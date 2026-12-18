@@ -125,6 +125,14 @@ describe('livrerMission', () => {
     expect(notif.data_json).toMatchObject({ syndic_mission_id: 'mis-aj', ...marque })
   })
 
+  it("le côté de l'ordre ne se change pas par ses références : cote 'donneur_ordre' écrit en dernier", async () => {
+    base.inserts.conversation_messages = { id: 'msg-ordre' }
+    const references = { syndic_mission_id: 'mis-1', cote: 'artisan' }
+    await livrerMission(sb(), mission({ references }))
+    const ordre = appelsDe(base, 'conversation_messages', 'insert')[0].donnees as Record<string, Record<string, unknown>>
+    expect(ordre.metadata).toEqual({ syndic_mission_id: 'mis-1', cote: 'donneur_ordre' })
+  })
+
   it('ordre du Syndic v54 (sans marque) : aucune origine écrite', async () => {
     await livrerMission(sb(), mission())
     const ordre = appelsDe(base, 'conversation_messages', 'insert')[0].donnees as Record<string, Record<string, unknown>>

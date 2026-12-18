@@ -2,7 +2,7 @@ import { ajouterMois, dateIsoVersFr, estDateIsoValide } from '@/lib/administrate
 
 /**
  * Délai d'un mois « à compter de la demande » : fiche synthétique (L. 1965 art. 8-2) et pièces demandées par le conseil
- * syndical (art. 21, al. 7). Décision de Hugo du 17/11/2026 (J67, R24 ; textes lus sur Légifrance le 17/11/2026, version
+ * syndical (art. 21, al. 7). Décision du 17/11/2026 (J67, R24 ; textes lus sur Légifrance le 17/11/2026, version
  * du 01/06/2020) : un mois, compté comme une règle de GESTION depuis la date connue la plus tôt : la date de la demande
  * (date d'envoi, ou date écrite sur la demande) et, seulement à défaut, sa réception ; jamais la date de création d'une
  * étape. Le texte ne dit ni envoi ni réception, et aucun arrêt n'a été lu.
@@ -12,10 +12,10 @@ import { ajouterMois, dateIsoVersFr, estDateIsoValide } from '@/lib/administrate
  * II ; D. 1967 art. 61-1-5) ; leur application au syndic de l'art. 46 et à l'administrateur de l'art. 47 n'est pas établie
  * non plus.
  *
- * Fonction pure, dates AAAA-MM-JJ, sans écran ni table. Reste à faire hors de ce module : les deux dates de la demande
- * (« datée du », « reçue le ») sur l'étape née d'une demande (etapes-dossier.ts, question n° 9, après la PR #741) ou
- * sur le courrier entrant ; enregistrement des deux dates : à brancher ; affichage de la base retenue : écran de
- * Frédéric.
+ * Fonction pure, dates AAAA-MM-JJ, sans écran ni table. Depuis le 01/12/2026, l'étape née d'une demande porte les deux
+ * dates (« datée du », « reçue le ») et etapes-dossier.limiteDemandeDeLEtape appelle ce module (etapes-dossier.ts,
+ * question n° 9 fermée). Reste à faire : les mêmes dates sur le courrier entrant ; enregistrement des deux dates : à
+ * brancher ; affichage de la base retenue : écran à valider par le responsable du projet.
  */
 
 /** L. 1965 art. 8-2 et art. 21, al. 7 : « un délai d'un mois à compter de la demande ». */

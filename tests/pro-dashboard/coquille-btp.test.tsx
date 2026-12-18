@@ -6,9 +6,12 @@
  * - Fiche société au chargement (constats coquille-2, stockage-local-miroir-11, acces-session-4) : une lecture en échec
  *   (réseau, serveur) n'ouvre plus de société de secours « SARL » ; un écran dit que la société n'a pas pu être chargée
  *   et propose de réessayer, sans rien lire ni précharger sous un autre identifiant. Une fiche absente (aucune ligne)
- *   ouvre le tableau de bord comme avant, et un message clair le dit au compte de la société ; ni la démonstration
- *   (super_admin en vue BTP) ni un compte invité dans l'équipe d'une société (salarié ou co-gérant), qui n'a pas de
- *   fiche à lui, n'ont ce message.
+ *   ouvre le tableau de bord comme avant, et un message clair le dit au compte de la société ; la démonstration
+ *   (super_admin en vue BTP), qui n'a pas de fiche à elle, n'a pas ce message.
+ * - Compte invité dans l'équipe d'une société (25/11/2026) : il n'a pas de fiche à lui et n'est plus ouvert sur une
+ *   identité de secours bâtie sur son propre compte. Le serveur lui rend celle de SA société (/api/pro/titulaire),
+ *   et ses données BTP sont préchargées sous elle. Un refus du serveur rend l'écran qui le dit — pas un tableau de
+ *   bord aux listes vides.
  * - Adresse de section (?p=…) que la société ne peut pas ouvrir (coquille-9, coquille-14) : un identifiant inconnu ou un
  *   écran d'un autre métier ramène à l'accueil, l'adresse remplacée (Retour ne ramène pas sur l'adresse fautive).
  * - Filet d'erreur sur chaque écran (coquille-11) : une panne reste dans la zone de l'écran, sous un titre qui le nomme,
@@ -16,10 +19,14 @@
  *   centrale : l'assistant Fixy n'en a pas (l'affichage de sa panne reste à choisir).
  * - Organisation du menu (coquille-10) : la page donne à useModuleCategories l'identifiant de la fiche pour une société
  *   BTP (clé propre au compte), aucun pour l'artisan (clé commune, comportement inchangé).
+ * - Visionneuse des photos de la messagerie (07/12/2026, artisan et société BTP) : Échap la ferme où que soit le focus,
+ *   et elle passe au-dessus de la fenêtre de messagerie d'où elle s'ouvre.
  */
 import React from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { simulerLocation, type LocationSimulee } from '../helpers/simulations-dashboard'
 
 const mocks = vi.hoisted(() => ({
@@ -35,8 +42,16 @@ const mocks = vi.hoisted(() => ({
   toastError: vi.fn(),
   prefetchBTPTables: vi.fn(),
   seedDemoLocalStorage: vi.fn(),
-  fetchDocumentsFromSupabase: vi.fn(async () => []),
+  fetchDocumentsFromSupabase: vi.fn(async (): Promise<Array<Record<string, unknown>>> => []),
+  avoirsEmisHorsBase: vi.fn((): Array<Record<string, unknown>> => []),
+  renvoyerAvoirsHorsBase: vi.fn(async () => 0),
   useModuleCategories: vi.fn(),
+  lireTitulaireSociete: vi.fn(),
+  lireDocumentsSociete: vi.fn(),
+  // Vraie fusion, et espionnee : l'ancienne simulation rendait son premier argument et jetait donc les documents
+  // de la societe sans qu'aucun cas ne s'en apercoive.
+  dedupeDocsByIdentity: vi.fn((prealables: unknown[], ajoutes: unknown[] = []) => [...prealables, ...ajoutes]),
+  annulerAlertes: vi.fn(async () => {}),
 }))
 
 vi.mock('@/lib/supabase', async () => {
@@ -44,14 +59,22 @@ vi.mock('@/lib/supabase', async () => {
   const { fromSimule } = await import('../helpers/tableau-de-bord-pro-simule')
   return moduleSupabaseSimule({ auth: { getSession: mocks.getSession, signOut: vi.fn() }, rappels: mocks.rappels, from: fromSimule(mocks.etat) })
 })
+vi.mock('@/lib/btp/alerte-meteo-telephone', () => ({ annulerAlertesProgrammees: mocks.annulerAlertes }))
 vi.mock('next/navigation', async () => (await import('../helpers/tableau-de-bord-pro-simule')).moduleNavigationSimule(mocks.etat, mocks.push))
 vi.mock('next/dynamic', async () => (await import('../helpers/tableau-de-bord-pro-simule')).moduleDynamicSimule(mocks.etat))
+// Fenêtre de déconnexion du nouveau design : importée directement par la page (chargée avec elle), simulée à l'identique.
+vi.mock('@/components/dashboard/nouveau/FenetreDeconnexion', async () =>
+  (await import('../helpers/tableau-de-bord-pro-simule')).moduleComposantSimule(mocks.etat, 'FenetreDeconnexion'))
 vi.mock('@/lib/i18n/context', async () => (await import('../helpers/simulations-dashboard')).moduleI18nSimule())
 vi.mock('sonner', () => ({ toast: { error: mocks.toastError, success: vi.fn(), info: vi.fn() } }))
 vi.mock('@/hooks/dashboard', async () => (await import('../helpers/tableau-de-bord-pro-simule')).moduleHooksDashboardSimule())
 vi.mock('@/hooks/useDashboardMessaging', async () => ({ useDashboardMessaging: (await import('../helpers/tableau-de-bord-pro-simule')).hooksConfigurationSimules().useDashboardMessaging }))
 vi.mock('@/hooks/useModulesConfig', async () => ({ useModulesConfig: (await import('../helpers/tableau-de-bord-pro-simule')).hooksConfigurationSimules().useModulesConfig }))
-vi.mock('@/hooks/useModuleCategories', () => ({ useModuleCategories: mocks.useModuleCategories }))
+// Le reste du module (nomDeRubrique…) reste le vrai : le menu du nouveau design nomme ses rubriques avec.
+vi.mock('@/hooks/useModuleCategories', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useModuleCategories')>()),
+  useModuleCategories: mocks.useModuleCategories,
+}))
 vi.mock('@/hooks/usePermissions', async () => ({ usePermissions: (await import('../helpers/tableau-de-bord-pro-simule')).hooksConfigurationSimules().usePermissions }))
 vi.mock('@/hooks/useNotifications', async () => ({ useNotifications: (await import('../helpers/tableau-de-bord-pro-simule')).hooksConfigurationSimules().useNotifications }))
 vi.mock('@/lib/hooks/use-btp-data', () => ({ prefetchBTPTables: mocks.prefetchBTPTables }))
@@ -60,19 +83,33 @@ vi.mock('@/lib/bookings-fetch', () => ({ fetchAllBookings: vi.fn(async () => ({ 
 // fonctions sont simulées, pour qu'un cas qui rend des documents ne bute pas sur un export absent de la simulation.
 vi.mock('@/lib/document-sync', () => ({
   fetchDocumentsFromSupabase: mocks.fetchDocumentsFromSupabase,
+  avoirsEmisHorsBase: mocks.avoirsEmisHorsBase,
+  renvoyerAvoirsHorsBase: mocks.renvoyerAvoirsHorsBase,
   persistEmittedDocsToCache: vi.fn(),
   fusionnerDocumentsDeLaBase: vi.fn((_id: string, liste: unknown[]) => liste),
 }))
 vi.mock('@/lib/devis-utils', () => ({
-  dedupeDocsByIdentity: (docs: unknown[]) => docs,
+  dedupeDocsByIdentity: mocks.dedupeDocsByIdentity,
   optionsFusionPourRole: vi.fn(() => undefined),
+}))
+// Identité et documents d'un compte invité : la page les demande au serveur, qui seul peut les lire.
+vi.mock('@/lib/documents/societe-client', () => ({
+  lireTitulaireSociete: mocks.lireTitulaireSociete,
+  lireDocumentsSociete: mocks.lireDocumentsSociete,
+  changerEtatDocumentSociete: vi.fn(),
 }))
 vi.mock('@/lib/seed-demo-localStorage', () => ({ seedDemoLocalStorage: mocks.seedDemoLocalStorage }))
 vi.mock('@/lib/service-utils', () => ({ getPriceRangeLabel: vi.fn(), getPricingUnit: vi.fn(), getCleanDescription: vi.fn() }))
 vi.mock('@/lib/messagerie-pro', () => ({ notificationOuvreMessagerie: vi.fn() }))
 
 import DashboardPageWrapper from '@/app/(commun)/pro/dashboard/page'
-import { proprietesRecues } from '../helpers/tableau-de-bord-pro-simule'
+import { droitsSimules, messagerieSimulee, proprietesRecues, remettreDroitsSimules, remettreMessagerieSimulee } from '../helpers/tableau-de-bord-pro-simule'
+import { canAccess, canWrite, getDefaultPermissionsForRole, type ProTeamRole } from '@/lib/permissions'
+import { cleDesignPro, enregistrerDesignPro, oublierChoixDeLaPage, type DesignPro } from '@/lib/design-pro/preference'
+import type { GroupeMenuNouveau } from '@/components/dashboard/nouveau/menu-nouveau'
+import { SECTIONS_AGENTS_BTP } from '@/lib/btp/agents/agents'
+import { estFicheEnTeteSeulement } from '@/lib/documents/identite-documents'
+import type { Artisan } from '@/lib/types'
 
 const FICHE = { id: 'fiche-1', user_id: 'compte-1', company_name: 'Société Exemple', legal_form: 'SAS' }
 const ECHEC_RESEAU = { code: '', message: 'TypeError: Failed to fetch', details: '', hint: '' }
@@ -84,6 +121,18 @@ const DEMONSTRATION = { _admin_override: true, _original_role: 'super_admin' }
 const SALARIE_INVITE = { pro_team_role: 'CHEF_CHANTIER', company_id: 'compte-gerant' }
 /** Invité avec le rôle Gérant, ou promu Gérant ensuite : rattaché lui aussi à la société d'un autre compte. */
 const CO_GERANT_INVITE = { pro_team_role: 'GERANT', company_id: 'compte-gerant' }
+
+/** Ce que /api/pro/titulaire rend à un compte invité : la société de son rattachement, et sa fiche. */
+const TITULAIRE_SOCIETE = {
+  ok: true as const,
+  valeur: {
+    societeId: 'compte-gerant',
+    ficheId: 'fiche-gerant',
+    fiche: { id: 'fiche-gerant', user_id: 'compte-gerant', company_name: 'Société du Gérant', legal_form: 'SAS' },
+    roleEquipe: 'SECRETAIRE',
+    lisibles: ['devis', 'factures'] as Array<'devis' | 'factures'>,
+  },
+}
 
 /** Compte connecté : rôle et autres métadonnées posées par le serveur (app_metadata). */
 const utilisateur = (role: string, metadonnees: Record<string, unknown> = {}) => ({
@@ -121,7 +170,8 @@ async function ouvrir(compte: ReturnType<typeof utilisateur>, options: { adresse
     if (!options.sectionQuiPlante) throw erreur
     panneRemontee = erreur
   }
-  return { container: (rendu as ReturnType<typeof render>).container, panneRemontee }
+  const { container, rerender } = rendu as ReturnType<typeof render>
+  return { container, rerender, panneRemontee }
 }
 
 /** Composants dynamiques rendus dans la zone centrale (repères `data-dynamique` du module next/dynamic simulé). */
@@ -130,9 +180,59 @@ function sectionsAffichees(container: HTMLElement): string[] {
   return zone ? [...zone.querySelectorAll('[data-dynamique]')].map((e) => e.getAttribute('data-dynamique') ?? '') : []
 }
 
+/**
+ * Les deux designs du tableau de bord (06/12/2026) : le nouveau, par défaut, et le Rétro (la coquille V5 d'avant),
+ * choisi dans Mon profil et rangé dans le stockage du navigateur pour le compte connecté (ici compte-1, l'utilisateur
+ * de tous les cas). Les cas qui lisent le menu sont joués dans les deux.
+ */
+const DESIGNS: DesignPro[] = ['nouveau', 'retro']
+const choisirDesign = (design: DesignPro) => localStorage.setItem(cleDesignPro('compte-1'), design)
+
+/** Identifiants des entrées du menu du nouveau design, tous groupes confondus, dans l'ordre du menu. */
+function entreesDuMenuNouveau(): string[] {
+  const groupes = (proprietesRecues(mocks.etat, 'MenuNouveau')?.groupes ?? []) as GroupeMenuNouveau[]
+  return groupes.flatMap((groupe) => groupe.entrees.map((entree) => entree.id))
+}
+
+/**
+ * Ce que la coquille du design choisi reçoit pour le compte. Rétro : les propriétés du menu V5. Nouveau : l'en-tête
+ * reçoit salarieDeTerrain (il retire Modules du menu du compte) et le menu reçoit ses entrées déjà filtrées.
+ */
+function coquilleRecue(design: DesignPro): { navigateTo: unknown; salarieDeTerrain: unknown; espaceSalarie: unknown } {
+  if (design === 'retro') {
+    const barre = proprietesRecues(mocks.etat, 'V5Sidebar')
+    return { navigateTo: barre?.navigateTo, salarieDeTerrain: barre?.salarieDeTerrain, espaceSalarie: barre?.espaceSalarie }
+  }
+  return {
+    navigateTo: proprietesRecues(mocks.etat, 'MenuNouveau')?.navigateTo,
+    salarieDeTerrain: proprietesRecues(mocks.etat, 'EnTeteNouveau')?.salarieDeTerrain,
+    espaceSalarie: entreesDuMenuNouveau().includes('espace_salarie'),
+  }
+}
+
+/**
+ * Déconnexion offerte par le design choisi : directe dans le menu Rétro ; dans le nouveau design, le menu ouvre une
+ * fenêtre de confirmation dont le bouton « Se déconnecter » appelle la déconnexion de la page.
+ */
+function deconnexionDuDesign(design: DesignPro): () => Promise<void> {
+  if (design === 'retro') return proprietesRecues(mocks.etat, 'V5Sidebar')?.handleLogout as () => Promise<void>
+  act(() => { (proprietesRecues(mocks.etat, 'MenuNouveau')?.demanderDeconnexion as () => void)() })
+  return proprietesRecues(mocks.etat, 'FenetreDeconnexion')?.confirmer as () => Promise<void>
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
+  remettreDroitsSimules()
+  remettreMessagerieSimulee()
+  // clearAllMocks n'efface que les appels, pas les implémentations : les deux simulations du client de la société
+  // sont reposées à chaque cas, sinon un mockResolvedValue d'un cas précédent fuirait sur le suivant.
+  mocks.lireTitulaireSociete.mockResolvedValue(TITULAIRE_SOCIETE)
+  mocks.lireDocumentsSociete.mockResolvedValue({ ok: true, valeur: [] })
+  mocks.dedupeDocsByIdentity.mockImplementation((prealables: unknown[], ajoutes: unknown[] = []) => [...prealables, ...ajoutes])
+  mocks.fetchDocumentsFromSupabase.mockResolvedValue([])
+  mocks.avoirsEmisHorsBase.mockReturnValue([])
   localStorage.clear()
+  oublierChoixDeLaPage()
   mocks.rappels.length = 0
   mocks.etat.fiche = { data: FICHE, error: null }
   mocks.etat.proprietes.clear()
@@ -200,18 +300,119 @@ describe('tableau de bord BTP — fiche société au chargement', () => {
     expect(options).toMatchObject({ duration: Infinity })
   })
 
+  it('démonstration (super_admin en vue BTP) sans fiche : tableau de bord ouvert comme avant, sans message', async () => {
+    mocks.etat.fiche = { data: null, error: AUCUNE_LIGNE }
+    const { container } = await ouvrir(utilisateur('pro_societe', DEMONSTRATION))
+
+    await waitFor(() => expect(container.querySelector('#artisan-dashboard-v5')).not.toBeNull())
+    expect(mocks.prefetchBTPTables).toHaveBeenCalledWith(expect.any(Array), 'compte-1')
+    expect(mocks.toastError).not.toHaveBeenCalled()
+    // Son identité reste celle de secours : il ne demande pas de société au serveur.
+    expect(mocks.lireTitulaireSociete).not.toHaveBeenCalled()
+  })
+
+  // ── Compte invité dans l'équipe d'une société (25/11/2026) ───────────────────────────────────────────────
+  // Avant, il tombait dans le repli : identité bâtie sur son propre compte (nom tiré de son e-mail, « SARL », ni
+  // SIRET ni logo) et documents cherchés sous SON identifiant, donc des listes vides sans un mot.
+
   it.each([
-    ['démonstration (super_admin en vue BTP)', DEMONSTRATION],
-    // Il n'a pas de fiche à lui : rien à « rétablir », il garde l'ouverture d'avant (ce qu'il doit voir reste à décider).
     ['salarié invité dans une équipe', SALARIE_INVITE],
-    // Même cas avec le rôle Gérant : c'est le rattachement à la société d'un autre compte qui compte, pas le rôle.
+    // Même chemin avec le rôle Gérant : c'est le rattachement à la société d'un autre compte qui compte.
     ['co-gérant invité dans une équipe', CO_GERANT_INVITE],
-  ])('%s sans fiche : tableau de bord ouvert comme avant, sans message', async (_cas, metadonnees) => {
+  ])('%s : le tableau de bord s’ouvre sur l’identité de SA société', async (_cas, metadonnees) => {
     mocks.etat.fiche = { data: null, error: AUCUNE_LIGNE }
     const { container } = await ouvrir(utilisateur('pro_societe', metadonnees))
 
     await waitFor(() => expect(container.querySelector('#artisan-dashboard-v5')).not.toBeNull())
-    expect(mocks.prefetchBTPTables).toHaveBeenCalledWith(expect.any(Array), 'compte-1')
+    expect(mocks.lireTitulaireSociete).toHaveBeenCalledTimes(1)
+    // Les données BTP sont préchargées sous la SOCIÉTÉ, pas sous son propre compte.
+    expect(mocks.prefetchBTPTables).toHaveBeenCalledWith(expect.any(Array), 'compte-gerant')
+    expect(mocks.lireDocumentsSociete).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText(ECRAN_ECHEC)).toBeNull()
+    expect(mocks.toastError).not.toHaveBeenCalled()
+  })
+
+  it('compte invité : « Mon profil » part de la fiche de la société, sans l’adresse de connexion du salarié', async () => {
+    mocks.etat.fiche = { data: null, error: AUCUNE_LIGNE }
+    const { useSettings } = await import('@/hooks/dashboard')
+    const { initSettingsForm } = (useSettings as unknown as () => { initSettingsForm: ReturnType<typeof vi.fn> })()
+    const { container } = await ouvrir(utilisateur('pro_societe', CO_GERANT_INVITE))
+
+    await waitFor(() => expect(container.querySelector('#artisan-dashboard-v5')).not.toBeNull())
+    // Sans cet appel, le formulaire restait vide et sans référence : son premier enregistrement aurait effacé nom,
+    // coordonnées et mentions légales de la fiche de la société.
+    expect(initSettingsForm).toHaveBeenCalledWith(TITULAIRE_SOCIETE.valeur.fiche, '', 'pro_societe')
+  })
+
+  it('compte invité : « Validation automatique » part de la fiche de la société', async () => {
+    mocks.etat.fiche = { data: null, error: AUCUNE_LIGNE }
+    mocks.lireTitulaireSociete.mockResolvedValue({
+      ...TITULAIRE_SOCIETE,
+      valeur: { ...TITULAIRE_SOCIETE.valeur, fiche: { ...TITULAIRE_SOCIETE.valeur.fiche, auto_accept: true } },
+    })
+    const { useAvailability } = await import('@/hooks/dashboard')
+    const { setAutoAccept } = (useAvailability as unknown as () => { setAutoAccept: ReturnType<typeof vi.fn> })()
+    const { container } = await ouvrir(utilisateur('pro_societe', CO_GERANT_INVITE))
+
+    await waitFor(() => expect(container.querySelector('#artisan-dashboard-v5')).not.toBeNull())
+    expect(setAutoAccept).toHaveBeenCalledWith(true)
+  })
+
+  it('compte invité, société non résolue : l’écran le dit au lieu d’ouvrir des listes vides', async () => {
+    mocks.etat.fiche = { data: null, error: AUCUNE_LIGNE }
+    mocks.lireTitulaireSociete.mockResolvedValue({
+      ok: false,
+      code: 'societe_non_resolue',
+      message: 'refus du serveur',
+    })
+    const { container } = await ouvrir(utilisateur('pro_societe', SALARIE_INVITE))
+
+    await waitFor(() => expect(screen.queryByText(ECRAN_ECHEC)).not.toBeNull())
+    expect(container.querySelector('#artisan-dashboard-v5')).toBeNull()
+    // Le message du code de refus est affiché dans la langue de l'écran, pas celui d'une connexion interrompue.
+    // (C'est bien le texte local de `messageRefusDocuments`, pas la phrase rendue par le serveur.)
+    expect(screen.getByText(/n.est rattaché à aucune société active/)).toBeTruthy()
+    // Rien n'est lu ni préchargé sous un autre identifiant.
+    expect(mocks.prefetchBTPTables).not.toHaveBeenCalled()
+    expect(mocks.lireDocumentsSociete).not.toHaveBeenCalled()
+  })
+
+  // CE QUE CE BANC NE PEUT PAS PROUVER : que les lignes rendues par le serveur arrivent dans la liste AFFICHÉE.
+  // La fusion a lieu dans l'updater de `setSavedDocuments`, et les sections sont simulées ici par `next/dynamic` :
+  // elles ne lisent pas cet état, React n'a donc aucune raison de traiter la mise à jour, et l'updater n'est jamais
+  // exécuté (deux cycles `act` de 100 ms n'y changent rien). Les trois `setSavedDocuments(prev => …)` de la page
+  // sont dans le même cas, et aucun cas de ce banc ne les observe. À couvrir par un banc des sections, pas ici.
+  // L'ÉCHEC de cette lecture, lui, est observable : le toast part directement du `.then`.
+
+  it('compte invité : une lecture des documents en échec se voit, sans fermer l’application', async () => {
+    // Une liste vide et muette était le défaut d'origine : un refus doit se dire. Mais il ne doit pas fermer
+    // l'application — l'identité de la société, elle, a bien été lue.
+    mocks.etat.fiche = { data: null, error: AUCUNE_LIGNE }
+    mocks.lireDocumentsSociete.mockResolvedValue({
+      ok: false,
+      code: 'lecture_impossible',
+      message: 'refus du serveur',
+    })
+    const { container } = await ouvrir(utilisateur('pro_societe', SALARIE_INVITE))
+
+    await waitFor(() => expect(container.querySelector('#artisan-dashboard-v5')).not.toBeNull())
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledTimes(1))
+    expect(mocks.toastError.mock.calls[0][0]).toMatch(/momentanément illisibles/)
+    expect(screen.queryByText(ECRAN_ECHEC)).toBeNull()
+  })
+
+  it('compte invité sans droit sur les documents : son application s’ouvre, sans aller les chercher', async () => {
+    // Un ouvrier pointe ses heures tous les jours : lui refuser l'identité fermerait toute l'application.
+    mocks.etat.fiche = { data: null, error: AUCUNE_LIGNE }
+    mocks.lireTitulaireSociete.mockResolvedValue({
+      ok: true,
+      valeur: { ...TITULAIRE_SOCIETE.valeur, roleEquipe: 'OUVRIER', lisibles: [] },
+    })
+    const { container } = await ouvrir(utilisateur('pro_societe', { pro_team_role: 'OUVRIER', company_id: 'compte-gerant' }))
+
+    await waitFor(() => expect(container.querySelector('#artisan-dashboard-v5')).not.toBeNull())
+    expect(mocks.prefetchBTPTables).toHaveBeenCalledWith(expect.any(Array), 'compte-gerant')
+    expect(mocks.lireDocumentsSociete).not.toHaveBeenCalled()
     expect(mocks.toastError).not.toHaveBeenCalled()
   })
 
@@ -222,6 +423,19 @@ describe('tableau de bord BTP — fiche société au chargement', () => {
     expect(mocks.toastError).not.toHaveBeenCalled()
     expect(screen.queryByText(ECRAN_ECHEC)).toBeNull()
     expect(mocks.prefetchBTPTables).toHaveBeenCalledWith(expect.any(Array), 'compte-1')
+  })
+
+  // Relecture du 26/11/2026 : la page dit au hook si le compte est une société BTP. Seule une société écarte du
+  // compteur et des notifications les messages du côté prestataire envoyés par ses autres comptes (co-gérant, secrétaire).
+  it('notifications : une société BTP est signalée au hook ; un artisan non (règle n° 1)', async () => {
+    const { rappelsNotifications } = await import('../helpers/tableau-de-bord-pro-simule')
+    const { container } = await ouvrir(utilisateur('pro_societe'))
+    await waitFor(() => expect(container.querySelector('#artisan-dashboard-v5')).not.toBeNull())
+    await waitFor(() => expect(rappelsNotifications.derniers).toMatchObject({ estSociete: true }))
+    cleanup()
+
+    await ouvrir(utilisateur('artisan'), { adresse: 'p=facture' })
+    await waitFor(() => expect(rappelsNotifications.derniers).toMatchObject({ estSociete: false }))
   })
 
   it('artisan : fiche illisible → renvoi vers la connexion, comme avant (aucun écran BTP)', async () => {
@@ -258,9 +472,10 @@ describe('tableau de bord BTP — adresse de section que la société ne peut pa
     expect(pushState).not.toHaveBeenCalled()
   })
 
-  it('lien interne vers une section inconnue : l’accueil s’affiche, l’entrée ajoutée mène à l’accueil', async () => {
+  it.each(DESIGNS)('design %s, lien interne vers une section inconnue : l’accueil s’affiche, l’entrée ajoutée mène à l’accueil', async (design) => {
+    choisirDesign(design)
     const { container } = await ouvrir(utilisateur('pro_societe'))
-    const navigateTo = proprietesRecues(mocks.etat, 'V5Sidebar')?.navigateTo as (page: string) => void
+    const navigateTo = coquilleRecue(design).navigateTo as (page: string) => void
     expect(navigateTo).toBeTypeOf('function')
 
     act(() => { navigateTo('tarifs') })
@@ -301,6 +516,121 @@ const ECRANS_BTP: Array<[string, string, string]> = [
   ['canal', 'CanalProSection', 'Erreur dans le Canal Pro'],
 ]
 
+// Décision du 25/11/2026 : un salarié de terrain n'ouvre que la météo, ses chantiers et le pointage (plus son profil et
+// l'aide). Les sections hors matrice des droits (Modules, Portail client…) lui restent fermées, même par l'adresse ;
+// elles restent ouvertes aux postes de bureau (la secrétaire), comme avant.
+/** Salarié de la société avec les droits par défaut de son rôle (matrice lib/permissions). */
+const droitsDe = (role: ProTeamRole) => {
+  const droits = getDefaultPermissionsForRole(role)
+  Object.assign(droitsSimules, {
+    permissions: droits, isGerant: false, proTeamRole: role,
+    canAccess: (id: string) => canAccess(droits, id), canWrite: (id: string) => canWrite(droits, id),
+  })
+  return utilisateur('pro_societe', { pro_team_role: role, company_id: 'compte-gerant' })
+}
+
+describe('tableau de bord BTP — ce qu’un salarié ouvre par l’adresse', () => {
+  const remplaceePar = (section: string) =>
+    expect(replaceState).toHaveBeenCalledWith(expect.anything(), '', expect.stringContaining(`p=${section}`))
+
+  it.each(['modules', 'portail_client', 'devis', 'home'])('salarié de terrain, ?p=%s : renvoyé sur le pointage', async (section) => {
+    await ouvrir(droitsDe('CHEF_CHANTIER'), { adresse: `p=${section}` })
+    await waitFor(() => remplaceePar('pointage'))
+  })
+
+  it.each([
+    ['pointage', 'PointageGeoSection'],
+    ['chantiers', 'ChantiersBTPV2'],
+    ['meteo', 'MeteoChantierSection'],
+    ['settings', 'SettingsSection'],
+    ['help', 'AideSection'],
+  ])('salarié de terrain, ?p=%s : %s affiché, adresse inchangée', async (section, ecran) => {
+    const { container } = await ouvrir(droitsDe('OUVRIER'), { adresse: `p=${section}` })
+    await attendre(30)
+    expect(replaceState).not.toHaveBeenCalled()
+    expect(sectionsAffichees(container)).toEqual([expect.stringContaining(ecran)])
+  })
+
+  // Les dérogations du gérant arrivent après les droits par défaut : un module qu'il a rouvert à cet employé ne doit
+  // pas le renvoyer sur le pointage pendant qu'on les lit.
+  it('salarié de terrain, dérogations en cours de lecture : aucun renvoi avant leur réponse', async () => {
+    droitsDe('CHEF_CHANTIER')
+    droitsSimules.loading = true
+    await ouvrir(utilisateur('pro_societe', { pro_team_role: 'CHEF_CHANTIER', company_id: 'compte-gerant' }), { adresse: 'p=dictionnaire_materiaux' })
+    await attendre(30)
+    expect(replaceState).not.toHaveBeenCalled()
+  })
+
+  it.each(DESIGNS)('design %s, salarié de terrain : menu réduit, chantiers en consultation, météo sans import ni invitation à créer, sans Fixy', async (design) => {
+    choisirDesign(design)
+    const { container } = await ouvrir(droitsDe('CONDUCTEUR_TRAVAUX'), { adresse: 'p=chantiers' })
+    expect(proprietesRecues(mocks.etat, 'ChantiersBTPV2')).toMatchObject({ lectureSeule: true })
+    expect(coquilleRecue(design)).toMatchObject({ salarieDeTerrain: true })
+    expect(container.querySelector('[data-dynamique*="AiChatBot"]')).toBeNull()
+    cleanup()
+    await ouvrir(droitsDe('CONDUCTEUR_TRAVAUX'), { adresse: 'p=meteo' })
+    expect(proprietesRecues(mocks.etat, 'MeteoChantierSection')).toMatchObject({ importDevis: false, gestionChantiers: false })
+  })
+
+  // « Mon espace salarié » (04/12/2026) : ouvert à tout sous-compte, même rechargé par son adresse ; fermé au gérant.
+  it.each([
+    ['OUVRIER', 'nouveau'], ['OUVRIER', 'retro'], ['SECRETAIRE', 'nouveau'], ['SECRETAIRE', 'retro'],
+  ] as const)('%s, design %s, ?p=espace_salarie : son espace affiché, adresse inchangée', async (role, design) => {
+    choisirDesign(design)
+    const { container } = await ouvrir(droitsDe(role), { adresse: 'p=espace_salarie' })
+    await attendre(30)
+    expect(replaceState).not.toHaveBeenCalled()
+    expect(sectionsAffichees(container)).toEqual([expect.stringContaining('EspaceSalarieSection')])
+    expect(coquilleRecue(design)).toMatchObject({ espaceSalarie: true })
+  })
+
+  it('rôle pas encore lu (premier rendu de usePermissions), ?p=espace_salarie : aucun renvoi', async () => {
+    // Comme le vrai hook au premier rendu : rôle vide, que isGerant compte comme gérant.
+    Object.assign(droitsSimules, { isGerant: true, proTeamRole: null, loading: false })
+    await ouvrir(utilisateur('pro_societe', { pro_team_role: 'OUVRIER', company_id: 'compte-gerant' }), { adresse: 'p=espace_salarie' })
+    await attendre(30)
+    expect(replaceState).not.toHaveBeenCalled()
+  })
+
+  it.each(DESIGNS)('design %s, compte de la société, ?p=espace_salarie : retour à l’accueil, sans entrée de menu', async (design) => {
+    choisirDesign(design)
+    Object.assign(droitsSimules, { isGerant: true, proTeamRole: 'GERANT' })
+    await ouvrir(utilisateur('pro_societe'), { adresse: 'p=espace_salarie' })
+    await waitFor(() => expect(replaceState).toHaveBeenCalledWith(expect.anything(), '', '/fr/pro/dashboard'))
+    expect(coquilleRecue(design)).toMatchObject({ espaceSalarie: false })
+  })
+
+  it.each(DESIGNS)('design %s, secrétaire, ?p=modules : ouvert comme avant, menu complet, Fixy présent', async (design) => {
+    choisirDesign(design)
+    const { container } = await ouvrir(droitsDe('SECRETAIRE'), { adresse: 'p=modules' })
+    await attendre(30)
+    expect(replaceState).not.toHaveBeenCalled()
+    expect(coquilleRecue(design)).toMatchObject({ salarieDeTerrain: false })
+    expect(container.querySelector('[data-dynamique*="AiChatBot"]')).not.toBeNull()
+  })
+
+  it('Fixy d’une société : avatar du BTP Pro (30/11/2026) ; l’artisan garde le sien (règle n° 1)', async () => {
+    await ouvrir(utilisateur('pro_societe'))
+    await waitFor(() => expect(proprietesRecues(mocks.etat, 'AiChatBot')).toMatchObject({ avatarFixy: '/images/agents-btp/fixy-v2.webp' }))
+    cleanup()
+    mocks.etat.proprietes.clear()
+
+    await ouvrir(utilisateur('artisan'), { adresse: 'p=facture' })
+    await waitFor(() => expect(proprietesRecues(mocks.etat, 'AiChatBot')).toBeDefined())
+    expect(proprietesRecues(mocks.etat, 'AiChatBot')?.avatarFixy).toBeUndefined()
+  })
+
+  it.each(DESIGNS)('design %s, compte de la société : chantiers modifiables, météo complète', async (design) => {
+    choisirDesign(design)
+    await ouvrir(utilisateur('pro_societe'), { adresse: 'p=chantiers' })
+    expect(proprietesRecues(mocks.etat, 'ChantiersBTPV2')).toMatchObject({ lectureSeule: false })
+    expect(coquilleRecue(design)).toMatchObject({ salarieDeTerrain: false })
+    cleanup()
+    await ouvrir(utilisateur('pro_societe'), { adresse: 'p=meteo' })
+    expect(proprietesRecues(mocks.etat, 'MeteoChantierSection')).toMatchObject({ importDevis: true, gestionChantiers: true })
+  })
+})
+
 describe('tableau de bord BTP — une panne d’écran reste dans son écran', () => {
   it.each(ECRANS_BTP)('%s : panne de %s → « %s », menu et en-tête toujours affichés', async (section, composant, titre) => {
     const { container, panneRemontee } = await ouvrir(utilisateur('pro_societe'), { adresse: `p=${section}`, sectionQuiPlante: composant })
@@ -308,8 +638,9 @@ describe('tableau de bord BTP — une panne d’écran reste dans son écran', (
     expect(panneRemontee).toBeUndefined()
     await waitFor(() => expect(screen.getByText(titre)).toBeInTheDocument())
     expect(container.querySelector('#artisan-dashboard-v5')).not.toBeNull()
-    expect(container.querySelector('[data-dynamique*="V5Sidebar"]')).not.toBeNull()
-    expect(container.querySelector('[data-dynamique*="V5Header"]')).not.toBeNull()
+    // Nouveau design, par défaut (le design Rétro : cas « design Rétro, panne d’un écran » plus bas).
+    expect(container.querySelector('[data-dynamique*="MenuNouveau"]')).not.toBeNull()
+    expect(container.querySelector('[data-dynamique*="EnTeteNouveau"]')).not.toBeNull()
   })
 
   // Fixy est rendu hors de la zone centrale : un filet y poserait son cadre d'erreur dans la rangée du tableau de bord,
@@ -335,6 +666,48 @@ describe('tableau de bord BTP — une panne d’écran reste dans son écran', (
   })
 })
 
+// Avoirs restés dans le navigateur (09/12/2026) : chaque avoir BTP était refusé par la base faute de lien vers sa
+// facture. Une société BTP les relève dans SON cache AVANT la fusion avec la base (qui réécrit ce cache), puis les
+// renvoie sous sa fiche ; l'artisan n'émet pas d'avoirs de ce type : rien n'est relevé ni renvoyé (règle n° 1).
+describe('tableau de bord — avoirs restés dans le navigateur', () => {
+  const DOCUMENTS_BASE = [{ id: 'f1', docNumber: 'FACT-2026-101', docType: 'facture', status: 'pending' }]
+  const AVOIR = { id: 'a1', docType: 'facture', factureSubType: 'avoir', docNumber: 'AV-2026-101', status: 'envoye' }
+
+  it('société BTP : relevés avant la fusion avec la base (qui réécrit le cache), puis renvoyés sous la fiche de la société', async () => {
+    mocks.fetchDocumentsFromSupabase.mockResolvedValue(DOCUMENTS_BASE)
+    mocks.avoirsEmisHorsBase.mockReturnValue([AVOIR])
+    const { useBookings } = await import('@/hooks/dashboard')
+    const setSavedDocuments = vi.mocked(useBookings(null as never, [], false).setSavedDocuments)
+    const { fusionnerDocumentsDeLaBase } = await import('@/lib/document-sync')
+    await ouvrir(utilisateur('pro_societe'))
+    await waitFor(() => expect(mocks.renvoyerAvoirsHorsBase).toHaveBeenCalledWith([AVOIR], 'fiche-1'))
+    expect(mocks.avoirsEmisHorsBase).toHaveBeenCalledWith('fiche-1', DOCUMENTS_BASE)
+    // La fusion est la fonction passée à setSavedDocuments : le relevé la précède.
+    const appelFusion = setSavedDocuments.mock.calls.findIndex(([arg]) => typeof arg === 'function')
+    expect(appelFusion).toBeGreaterThanOrEqual(0)
+    expect(mocks.avoirsEmisHorsBase.mock.invocationCallOrder[0]).toBeLessThan(setSavedDocuments.mock.invocationCallOrder[appelFusion])
+    ;(setSavedDocuments.mock.calls[appelFusion][0] as (prev: unknown[]) => unknown[])([])
+    expect(fusionnerDocumentsDeLaBase).toHaveBeenCalledWith('fiche-1', [], DOCUMENTS_BASE, undefined)
+  })
+
+  it('société BTP sans avoir hors base : aucun renvoi', async () => {
+    mocks.fetchDocumentsFromSupabase.mockResolvedValue(DOCUMENTS_BASE)
+    await ouvrir(utilisateur('pro_societe'))
+    await waitFor(() => expect(mocks.avoirsEmisHorsBase).toHaveBeenCalled())
+    expect(mocks.renvoyerAvoirsHorsBase).not.toHaveBeenCalled()
+  })
+
+  it('artisan : rien n’est relevé ni renvoyé', async () => {
+    mocks.fetchDocumentsFromSupabase.mockResolvedValue(DOCUMENTS_BASE)
+    mocks.avoirsEmisHorsBase.mockReturnValue([AVOIR])
+    await ouvrir(utilisateur('artisan'))
+    await waitFor(() => expect(mocks.fetchDocumentsFromSupabase).toHaveBeenCalled())
+    await act(async () => { await attendre(20) })
+    expect(mocks.avoirsEmisHorsBase).not.toHaveBeenCalled()
+    expect(mocks.renvoyerAvoirsHorsBase).not.toHaveBeenCalled()
+  })
+})
+
 describe('tableau de bord — identifiant donné à l’organisation du menu', () => {
   /** Identifiant de compte donné au dernier appel de useModuleCategories. */
   const dernierIdentifiant = () => mocks.useModuleCategories.mock.calls.at(-1)?.[1]
@@ -350,3 +723,582 @@ describe('tableau de bord — identifiant donné à l’organisation du menu', (
     expect(mocks.useModuleCategories.mock.calls.every((appel) => appel[1] === undefined)).toBe(true)
   })
 })
+
+// Agenda et horaires d'un compte invité (28/11/2026) : ceux de la fiche de SA société. La page les chargeait sous son
+// propre compte, qui n'est la ligne d'aucune fiche : créneaux vides, absences enregistrées nulle part.
+describe('tableau de bord — fiche de l’agenda et des horaires', () => {
+  type HookEspion = Mock<(...args: unknown[]) => unknown>
+  const hooksAgenda = async () => {
+    const hooks = await import('@/hooks/dashboard') as unknown as { useAbsences: HookEspion; useAvailability: HookEspion }
+    const { loadCalendarData } = hooks.useAvailability() as { loadCalendarData: HookEspion }
+    return { useAbsences: hooks.useAbsences, loadCalendarData }
+  }
+
+  it('compte invité, ?p=calendar : agenda de la fiche de la société, sans créneaux par défaut ; cache sous son compte', async () => {
+    mocks.etat.fiche = { data: null, error: AUCUNE_LIGNE }
+    const { useAbsences, loadCalendarData } = await hooksAgenda()
+    await ouvrir(utilisateur('pro_societe', CO_GERANT_INVITE), { adresse: 'p=calendar' })
+
+    await waitFor(() => expect(loadCalendarData).toHaveBeenCalledWith('fiche-gerant', false))
+    expect(loadCalendarData).not.toHaveBeenCalledWith('compte-1')
+    expect(useAbsences).toHaveBeenLastCalledWith('compte-1', false, 'fiche-gerant')
+  })
+
+  it('artisan, ?p=calendar : sa fiche, comme avant', async () => {
+    const { useAbsences, loadCalendarData } = await hooksAgenda()
+    await ouvrir(utilisateur('artisan'), { adresse: 'p=calendar' })
+
+    await waitFor(() => expect(loadCalendarData).toHaveBeenCalledWith('fiche-1', true))
+    expect(useAbsences).toHaveBeenLastCalledWith('fiche-1', false, 'fiche-1')
+  })
+})
+
+// Mon profil d'un compte invité sans fiche à lui (07/12/2026) : il y voit la fiche de sa société, que le serveur n'écrit
+// qu'avec le module `settings` en FULL. La page passe la règle (peutModifierFicheDeMonProfil, lib/permissions.ts) à Mon
+// profil, qui s'affiche en lecture seule sans ce droit : ni l'interrupteur « Validation automatique des RDV », ni champ
+// modifiable, ni bouton d'enregistrement (tests/components/mon-profil-lecture-seule.test.tsx). Elle lui dit aussi, une
+// fois pour toutes à la lecture, si le serveur n'a envoyé que l'en-tête de la fiche : Mon profil cache alors le reste.
+describe('tableau de bord — Mon profil modifiable ou en lecture seule', () => {
+  /** Droits par défaut du rôle, ceux que usePermissions donne avant les dérogations du gérant. */
+  const droitsDuRole = (role: ProTeamRole) => {
+    const droits = getDefaultPermissionsForRole(role)
+    Object.assign(droitsSimules, {
+      permissions: droits, isGerant: role === 'GERANT', proTeamRole: role,
+      canAccess: (id: string) => canAccess(droits, id), canWrite: (id: string) => canWrite(droits, id),
+    })
+  }
+  /** Fiche entière, secrets retirés : toutes les colonnes de la ligne (`select('*')`), `null` compris. */
+  const FICHE_SOCIETE_ENTIERE = { ...TITULAIRE_SOCIETE.valeur.fiche, slug: 'societe-du-gerant', email: 'contact@exemple.test', phone: null, bio: 'Présentation.' }
+  /**
+   * Réponse de /api/pro/titulaire au rôle, selon la règle du serveur (lib/btp/titulaire-documents.ts) : la fiche entière
+   * au compte qui lit des devis ou des factures, ou qui peut modifier la fiche ; l'en-tête seul (TITULAIRE_SOCIETE) sinon.
+   */
+  const reponseDuServeur = (role: ProTeamRole) => {
+    const droits = getDefaultPermissionsForRole(role)
+    const lisibles = (['devis', 'factures'] as const).filter((famille) => canAccess(droits, famille))
+    const entiere = lisibles.length > 0 || canWrite(droits, 'settings')
+    const fiche = entiere ? FICHE_SOCIETE_ENTIERE : TITULAIRE_SOCIETE.valeur.fiche
+    return { ok: true as const, valeur: { ...TITULAIRE_SOCIETE.valeur, roleEquipe: role, lisibles, fiche } }
+  }
+  const recu = () => proprietesRecues(mocks.etat, 'SettingsSection')
+
+  it.each([
+    ['OUVRIER', false, true],
+    ['CHEF_CHANTIER', false, true],
+    ['CONDUCTEUR_TRAVAUX', false, true],
+    ['COMPTABLE', false, false],
+    ['SECRETAIRE', true, false],
+    ['GERANT', true, false],
+  ] as const)('invité %s sans fiche à lui, ?p=settings : modifiable → %s, fiche réduite à l’en-tête → %s', async (role, modifiable, enTete) => {
+    mocks.etat.fiche = { data: null, error: AUCUNE_LIGNE }
+    mocks.lireTitulaireSociete.mockResolvedValue(reponseDuServeur(role))
+    droitsDuRole(role)
+    await ouvrir(utilisateur('pro_societe', { pro_team_role: role, company_id: 'compte-gerant' }), { adresse: 'p=settings' })
+    await waitFor(() => expect(recu()?.ficheModifiable).toBe(modifiable))
+    expect(recu()?.ficheEnTeteSeulement).toBe(enTete)
+    // La fiche reçue du serveur et l'identité du compte, sans autre colonne : sa forme reste celle que le serveur a choisie.
+    const artisan = recu()?.artisan as Artisan
+    expect(artisan).toMatchObject({ id: 'compte-1', user_id: 'compte-gerant', fiche_societe_id: 'fiche-gerant', company_name: 'Société du Gérant' })
+    expect(estFicheEnTeteSeulement(artisan)).toBe(enTete)
+  })
+
+  // Horaires (ouvert par dérogation du gérant) remet la présentation de la société dans `artisan` après un
+  // enregistrement (useAvailability). La décision prise à la lecture tient : Mon profil ne rouvre pas, vides, les
+  // coordonnées et les réglages que le serveur ne transmet pas à ce compte.
+  it('salarié de terrain : la fiche que Horaires complète ensuite reste, pour Mon profil, réduite à l’en-tête', async () => {
+    mocks.etat.fiche = { data: null, error: AUCUNE_LIGNE }
+    mocks.lireTitulaireSociete.mockResolvedValue(reponseDuServeur('OUVRIER'))
+    droitsDuRole('OUVRIER')
+    await ouvrir(utilisateur('pro_societe', { pro_team_role: 'OUVRIER', company_id: 'compte-gerant' }), { adresse: 'p=settings' })
+    await waitFor(() => expect(recu()?.ficheEnTeteSeulement).toBe(true))
+    const { useAvailability } = await import('@/hooks/dashboard')
+    const [artisan, setArtisan] = vi.mocked(useAvailability).mock.lastCall as unknown as [Artisan, (a: Artisan) => void]
+    act(() => { setArtisan({ ...artisan, bio: 'Présentation de la société.' }) })
+    await waitFor(() => expect(recu()?.artisan).toMatchObject({ bio: 'Présentation de la société.' }))
+    expect(recu()?.ficheEnTeteSeulement).toBe(true)
+  })
+
+  // Droits simulés vides (ceux de beforeEach) : seule la fiche à lui rend Mon profil modifiable.
+  it.each([
+    ['gérant titulaire', utilisateur('pro_societe')],
+    ['invité qui a sa propre fiche', utilisateur('pro_societe', SALARIE_INVITE)],
+    ['artisan', utilisateur('artisan')],
+  ])('%s, ?p=settings : Mon profil modifiable', async (_cas, compte) => {
+    await ouvrir(compte, { adresse: 'p=settings' })
+    await waitFor(() => expect(recu()?.ficheModifiable).toBe(true))
+    expect(recu()?.ficheEnTeteSeulement).toBe(false)
+  })
+})
+
+// Alerte météo du téléphone (26/11/2026) : le composant qui programme les notifications est monté pour toute société
+// BTP, hors de la zone centrale (il ne dépend pas de l’écran ouvert), jamais pour l’artisan (règle n° 1).
+describe('tableau de bord — alerte météo du téléphone', () => {
+  it.each([['p=chantiers'], ['p=meteo'], ['p=pointage'], [undefined]])('société BTP, %s : monté, avec la fiche, le compte et la langue', async (adresse) => {
+    const { container } = await ouvrir(utilisateur('pro_societe'), adresse ? { adresse } : {})
+    expect(container.querySelector('[data-dynamique*="AlertesMeteoTelephone"]')).not.toBeNull()
+    expect(proprietesRecues(mocks.etat, 'AlertesMeteoTelephone')).toMatchObject({ artisanId: 'fiche-1', userId: expect.any(String), isPt: false })
+  })
+
+  it('artisan : jamais monté', async () => {
+    const { container } = await ouvrir(utilisateur('artisan'))
+    expect(container.querySelector('[data-dynamique*="AlertesMeteoTelephone"]')).toBeNull()
+  })
+
+  it.each(DESIGNS)('design %s, déconnexion d’une société BTP : les alertes programmées sur le téléphone sont annulées, avant la fin de session', async (design) => {
+    choisirDesign(design)
+    mocks.annulerAlertes.mockClear()
+    const { supabase } = await import('@/lib/supabase')
+    const { annulerNotification } = await import('@/lib/notifications')
+    const finDeSession = vi.mocked(supabase.auth.signOut)
+    finDeSession.mockClear()
+    let finirAnnulation: () => void = () => {}
+    mocks.annulerAlertes.mockImplementationOnce(() => new Promise<void>(r => { finirAnnulation = r }))
+    await ouvrir(utilisateur('pro_societe'))
+    const seDeconnecter = deconnexionDuDesign(design)
+    let deconnexion: Promise<void> = Promise.resolve()
+    await act(async () => { deconnexion = seDeconnecter() })
+    expect(mocks.annulerAlertes).toHaveBeenCalledWith(annulerNotification)
+    // Tant que l'annulation n'est pas finie, la session n'est pas fermée.
+    expect(finDeSession).not.toHaveBeenCalled()
+    await act(async () => { finirAnnulation(); await deconnexion })
+    expect(finDeSession).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(DESIGNS)('design %s, déconnexion d’un artisan : rien n’est annulé (règle n° 1)', async (design) => {
+    choisirDesign(design)
+    mocks.annulerAlertes.mockClear()
+    const { supabase } = await import('@/lib/supabase')
+    const finDeSession = vi.mocked(supabase.auth.signOut)
+    finDeSession.mockClear()
+    await ouvrir(utilisateur('artisan'))
+    const seDeconnecter = deconnexionDuDesign(design)
+    expect(seDeconnecter).toBeTypeOf('function')
+    await act(async () => { await seDeconnecter() })
+    expect(finDeSession).toHaveBeenCalledTimes(1)
+    expect(mocks.annulerAlertes).not.toHaveBeenCalled()
+  })
+})
+
+// Nouveau design du tableau de bord (06/12/2026), par défaut pour l'artisan comme pour la société BTP ; le design Rétro
+// (la coquille V5 d'avant) reste au choix dans Mon profil. Seule la coquille change : mêmes écrans, mêmes entrées de
+// menu, mêmes droits, même déconnexion.
+describe('tableau de bord — nouveau design par défaut, design Rétro au choix', () => {
+  /** Rubrique de l'organisation du menu (useModuleCategories), modules allumés. */
+  const rubrique = (id: string, modules: string[]) => ({
+    id, name: id, open: true, modules: modules.map((module) => ({ id: module, icon: '•', name: module, on: true })),
+  })
+  const actionsProposees = () => (proprietesRecues(mocks.etat, 'EnTeteNouveau')?.actions as Array<{ id: string }>).map((action) => action.id)
+
+  it.each([
+    ['société BTP', 'pro_societe', 'V5Sidebar'],
+    ['artisan', 'artisan', 'V5SidebarArtisan'],
+  ] as const)('%s : menu et en-tête du nouveau design par défaut ; ceux du design V5 en Rétro', async (_cas, role, menuRetro) => {
+    const { container } = await ouvrir(utilisateur(role))
+    expect(container.querySelector('#artisan-dashboard-v5')?.className).toBe('v5-app dn-app')
+    expect(proprietesRecues(mocks.etat, 'MenuNouveau')).toMatchObject({ orgRole: role, activePage: 'home', isPt: false, ouvert: false })
+    expect(proprietesRecues(mocks.etat, 'EnTeteNouveau')).toMatchObject({ isPt: false, artisan: expect.objectContaining({ id: 'fiche-1' }) })
+    expect(container.querySelector('[data-dynamique*="V5Sidebar"]')).toBeNull()
+    expect(container.querySelector('[data-dynamique*="V5Header"]')).toBeNull()
+    cleanup()
+
+    choisirDesign('retro')
+    const retro = (await ouvrir(utilisateur(role))).container
+    expect(retro.querySelector('#artisan-dashboard-v5')?.className).toBe('v5-app')
+    expect(retro.querySelector(`[data-dynamique*="${menuRetro}"]`)).not.toBeNull()
+    expect(retro.querySelector('[data-dynamique*="V5Header"]')).not.toBeNull()
+    expect(retro.querySelector('[data-dynamique*="MenuNouveau"]')).toBeNull()
+    expect(retro.querySelector('[data-dynamique*="EnTeteNouveau"]')).toBeNull()
+  })
+
+  it('le choix fait dans Mon profil s’applique tout de suite, sans recharger la page', async () => {
+    const { container } = await ouvrir(utilisateur('pro_societe'))
+    act(() => { enregistrerDesignPro('retro') })
+    expect(container.querySelector('#artisan-dashboard-v5')?.className).toBe('v5-app')
+    expect(container.querySelector('[data-dynamique*="V5Sidebar"]')).not.toBeNull()
+    expect(container.querySelector('[data-dynamique*="MenuNouveau"]')).toBeNull()
+    act(() => { enregistrerDesignPro('nouveau') })
+    expect(container.querySelector('#artisan-dashboard-v5')?.className).toBe('v5-app dn-app')
+    expect(container.querySelector('[data-dynamique*="MenuNouveau"]')).not.toBeNull()
+    expect(container.querySelector('[data-dynamique*="V5Sidebar"]')).toBeNull()
+  })
+
+  it('tiroir ouvert : le voile suit le seuil du tiroir (900 px), pas celui du ☰ Rétro ; le toucher referme le menu', async () => {
+    const { container } = await ouvrir(utilisateur('pro_societe'))
+    act(() => { (proprietesRecues(mocks.etat, 'EnTeteNouveau')?.ouvrirMenu as () => void)() })
+    expect(proprietesRecues(mocks.etat, 'MenuNouveau')).toMatchObject({ ouvert: true })
+    const voile = container.querySelector('.fixed.inset-0.z-30')
+    expect(voile?.classList.contains('dn-voile-menu')).toBe(true)
+    // Le « md:hidden » du Rétro le masquerait dès 768 px : tiroir ouvert sans voile entre 768 et 900 px.
+    expect(voile?.classList.contains('md:hidden')).toBe(false)
+    fireEvent.click(voile as Element)
+    expect(proprietesRecues(mocks.etat, 'MenuNouveau')).toMatchObject({ ouvert: false })
+    // jsdom n'applique pas les media queries : la règle est lue dans la feuille, au seuil du tiroir.
+    const feuille = readFileSync(join(process.cwd(), 'app/(commun)/pro/dashboard/design-nouveau.css'), 'utf8').replaceAll('\r\n', '\n')
+    expect(feuille).toContain('@media (width <= 900px), (max-width: 900px) {\n  /* Fermé, le tiroir')
+    expect(feuille).toContain('@media (width > 900px), (min-width: 901px) { .dn-app .dn-voile-menu { display: none; } }')
+    // Chaque seuil du menu est une liste : la syntaxe d'intervalle (une largeur entre 900 et 901 px est l'un ou l'autre),
+    // puis sa forme classique, pour Safari avant 16.4. Jamais l'une sans l'autre.
+    const sansCommentaires = feuille.replaceAll(/\/\*[\s\S]*?\*\//g, '')
+    const seuils = [...sansCommentaires.matchAll(/@media ([^{]*)\{/g)].map(m => m[1].trim()).filter(q => /\b90[01]px/.test(q))
+    expect(seuils.length).toBeGreaterThanOrEqual(4)
+    for (const requete of seuils) {
+      const parties = requete.split(', ').map(partie => partie.replace('(pointer: coarse) and ', ''))
+      expect([['(width > 900px)', '(min-width: 901px)'], ['(width <= 900px)', '(max-width: 900px)']]).toContainEqual(parties)
+    }
+  })
+
+  it('société BTP, gérant : agents IA en tête du menu, puis Mon profil, Modules et Aide ; pas d’espace salarié', async () => {
+    await ouvrir(utilisateur('pro_societe'))
+    expect(entreesDuMenuNouveau()).toEqual([...SECTIONS_AGENTS_BTP, 'settings', 'modules', 'help'])
+  })
+
+  it('société BTP, salarié de terrain : les rubriques que la matrice lui accorde, ni agents IA ni Modules', async () => {
+    mocks.useModuleCategories.mockReturnValue({
+      categories: [rubrique('cat-terrain', ['chantiers', 'meteo', 'pointage', 'devis'])], setCategories: () => {},
+    })
+    await ouvrir(droitsDe('OUVRIER'), { adresse: 'p=pointage' })
+    expect(entreesDuMenuNouveau()).toEqual(['chantiers', 'meteo', 'pointage', 'espace_salarie', 'settings', 'help'])
+    expect(proprietesRecues(mocks.etat, 'EnTeteNouveau')).toMatchObject({ salarieDeTerrain: true })
+  })
+
+  it('société BTP : actions rapides des modules du menu que le compte peut modifier', async () => {
+    mocks.useModuleCategories.mockReturnValue({ categories: [rubrique('cat-commercial', ['devis', 'factures', 'calendar'])], setCategories: () => {} })
+    await ouvrir(utilisateur('pro_societe'))
+    expect(actionsProposees()).toEqual(['nouveau_devis', 'nouvelle_facture', 'nouveau_rdv'])
+    cleanup()
+
+    // Devis en lecture seule : l'entrée Devis reste au menu, l'action « Nouveau devis » n'est plus proposée.
+    Object.assign(droitsSimules, { isGerant: false, proTeamRole: 'SECRETAIRE', canAccess: () => true, canWrite: (id: string) => id !== 'devis' })
+    await ouvrir(utilisateur('pro_societe', { pro_team_role: 'SECRETAIRE', company_id: 'compte-gerant' }))
+    expect(entreesDuMenuNouveau()).toContain('devis')
+    expect(actionsProposees()).toEqual(['nouvelle_facture', 'nouveau_rdv'])
+  })
+
+  it('actions rapides : « Nouveau devis » ouvre les devis puis le formulaire, « Nouveau rendez-vous » l’agenda sur la création', async () => {
+    const { container } = await ouvrir(utilisateur('pro_societe'))
+    const { useBookings } = await import('@/hooks/dashboard') as unknown as { useBookings: () => Record<string, Mock> }
+    const reservations = useBookings()
+    const lancer = proprietesRecues(mocks.etat, 'EnTeteNouveau')?.lancerAction as (id: string) => void
+
+    act(() => { lancer('nouveau_devis') })
+    expect(sectionsAffichees(container)).toEqual([expect.stringContaining('DevisSection')])
+    await waitFor(() => expect(reservations.setShowDevisForm).toHaveBeenLastCalledWith(true))
+    expect(reservations.setConvertingDevis).toHaveBeenLastCalledWith(null)
+
+    act(() => { lancer('nouveau_rdv') })
+    expect(reservations.setShowNewRdv).toHaveBeenCalledWith(true)
+    expect(sectionsAffichees(container)).toEqual([expect.stringContaining('AgendaBtpSection')])
+  })
+
+  it('« Nouveau devis » sur un devis déjà ouvert : rien n’est refermé ni remplacé ; « Nouvelle facture » ouvre les factures', async () => {
+    const { useBookings } = await import('@/hooks/dashboard') as unknown as { useBookings: () => Record<string, unknown> }
+    const reservations = useBookings()
+    reservations.showDevisForm = true
+    try {
+      const { container } = await ouvrir(utilisateur('pro_societe'), { adresse: 'p=devis' })
+      expect(sectionsAffichees(container)).toEqual([expect.stringContaining('DevisSection')])
+      const lancer = proprietesRecues(mocks.etat, 'EnTeteNouveau')?.lancerAction as (id: string) => void
+      const setShowDevisForm = reservations.setShowDevisForm as Mock
+      const setConvertingDevis = reservations.setConvertingDevis as Mock
+      setShowDevisForm.mockClear()
+      setConvertingDevis.mockClear()
+
+      act(() => { lancer('nouveau_devis') })
+      await act(async () => { await attendre(80) })
+      expect(setShowDevisForm).not.toHaveBeenCalled()
+      expect(setConvertingDevis).not.toHaveBeenCalled()
+      expect(sectionsAffichees(container)).toEqual([expect.stringContaining('DevisSection')])
+
+      // Une autre action quitte l'écran, comme le menu : la facture s'ouvre, vierge.
+      act(() => { lancer('nouvelle_facture') })
+      expect(sectionsAffichees(container)).toEqual([expect.stringContaining('FacturesSection')])
+      await waitFor(() => expect(reservations.setShowFactureForm).toHaveBeenLastCalledWith(true))
+      expect(setConvertingDevis).toHaveBeenLastCalledWith(null)
+    } finally {
+      delete reservations.showDevisForm
+    }
+  })
+
+  it('« Nouvelle facture » sur une facture déjà ouverte : rien n’est refermé ni remplacé ; « Nouveau devis » ouvre les devis', async () => {
+    const { useBookings } = await import('@/hooks/dashboard') as unknown as { useBookings: () => Record<string, unknown> }
+    const reservations = useBookings()
+    reservations.showFactureForm = true
+    try {
+      const { container } = await ouvrir(utilisateur('pro_societe'), { adresse: 'p=factures' })
+      expect(sectionsAffichees(container)).toEqual([expect.stringContaining('FacturesSection')])
+      const lancer = proprietesRecues(mocks.etat, 'EnTeteNouveau')?.lancerAction as (id: string) => void
+      const setShowFactureForm = reservations.setShowFactureForm as Mock
+      const setConvertingDevis = reservations.setConvertingDevis as Mock
+      setShowFactureForm.mockClear()
+      setConvertingDevis.mockClear()
+
+      act(() => { lancer('nouvelle_facture') })
+      await act(async () => { await attendre(80) })
+      expect(setShowFactureForm).not.toHaveBeenCalled()
+      expect(setConvertingDevis).not.toHaveBeenCalled()
+      expect(sectionsAffichees(container)).toEqual([expect.stringContaining('FacturesSection')])
+
+      // Une autre action quitte l'écran, comme le menu : le devis s'ouvre, vierge.
+      act(() => { lancer('nouveau_devis') })
+      expect(sectionsAffichees(container)).toEqual([expect.stringContaining('DevisSection')])
+      await waitFor(() => expect(reservations.setShowDevisForm).toHaveBeenLastCalledWith(true))
+      expect(setConvertingDevis).toHaveBeenLastCalledWith(null)
+    } finally {
+      delete reservations.showFactureForm
+    }
+  })
+
+  it('« Saisir des heures » pas encore servie, puis Précédent et Suivant : la saisie ne se rouvre pas', async () => {
+    const { container } = await ouvrir(utilisateur('pro_societe'))
+    const lancer = proprietesRecues(mocks.etat, 'EnTeteNouveau')?.lancerAction as (id: string) => void
+    const pointageAffiche = () => sectionsAffichees(container).some((source) => source.includes('PointageGeoSection'))
+
+    act(() => { lancer('saisir_heures') })
+    expect(pointageAffiche()).toBe(true)
+    expect(proprietesRecues(mocks.etat, 'PointageGeoSection')).toMatchObject({ saisieDemandee: true })
+
+    // Précédent avant que l'écran ait servi la demande (l'écran simulé ne la sert jamais), puis Suivant.
+    window.location.search = ''
+    act(() => { fireEvent.popState(window) })
+    expect(pointageAffiche()).toBe(false)
+    window.location.search = '?p=pointage'
+    act(() => { fireEvent.popState(window) })
+    expect(pointageAffiche()).toBe(true)
+    expect(proprietesRecues(mocks.etat, 'PointageGeoSection')).toMatchObject({ saisieDemandee: false })
+  })
+
+  it('téléphone : le bouton menu de l’en-tête ouvre le menu, qui se referme de lui-même', async () => {
+    await ouvrir(utilisateur('artisan'))
+    act(() => { (proprietesRecues(mocks.etat, 'EnTeteNouveau')?.ouvrirMenu as () => void)() })
+    expect(proprietesRecues(mocks.etat, 'MenuNouveau')).toMatchObject({ ouvert: true })
+    act(() => { (proprietesRecues(mocks.etat, 'MenuNouveau')?.fermer as () => void)() })
+    expect(proprietesRecues(mocks.etat, 'MenuNouveau')).toMatchObject({ ouvert: false })
+  })
+
+  it('déconnexion : « Annuler » referme la fenêtre sans rien fermer ; le menu du compte ouvre la même fenêtre', async () => {
+    const { supabase } = await import('@/lib/supabase')
+    const finDeSession = vi.mocked(supabase.auth.signOut)
+    finDeSession.mockClear()
+    const { container } = await ouvrir(utilisateur('pro_societe'))
+    const fenetre = () => container.querySelector('[data-dynamique*="FenetreDeconnexion"]')
+    expect(fenetre()).toBeNull()
+
+    act(() => { (proprietesRecues(mocks.etat, 'MenuNouveau')?.demanderDeconnexion as () => void)() })
+    expect(fenetre()).not.toBeNull()
+    expect(proprietesRecues(mocks.etat, 'FenetreDeconnexion')).toMatchObject({ isPt: false, nomCompte: 'Société Exemple' })
+    act(() => { (proprietesRecues(mocks.etat, 'FenetreDeconnexion')?.annuler as () => void)() })
+    expect(fenetre()).toBeNull()
+    expect(finDeSession).not.toHaveBeenCalled()
+
+    act(() => { (proprietesRecues(mocks.etat, 'EnTeteNouveau')?.demanderDeconnexion as () => void)() })
+    expect(fenetre()).not.toBeNull()
+    await act(async () => { await (proprietesRecues(mocks.etat, 'FenetreDeconnexion')?.confirmer as () => Promise<void>)() })
+    expect(finDeSession).toHaveBeenCalledTimes(1)
+  })
+
+  it('design Rétro, panne d’un écran : le menu et l’en-tête V5 restent affichés', async () => {
+    choisirDesign('retro')
+    const { container, panneRemontee } = await ouvrir(utilisateur('pro_societe'), { adresse: 'p=chantiers', sectionQuiPlante: 'ChantiersBTPV2' })
+    expect(panneRemontee).toBeUndefined()
+    await waitFor(() => expect(screen.getByText('Erreur dans les chantiers')).toBeInTheDocument())
+    expect(container.querySelector('[data-dynamique*="V5Sidebar"]')).not.toBeNull()
+    expect(container.querySelector('[data-dynamique*="V5Header"]')).not.toBeNull()
+  })
+})
+
+// Agenda de la société BTP (29/11/2026) : écran à part pour la société (plusieurs agendas, rendez-vous typés,
+// chantiers), l'agenda de l'artisan inchangé (règle n° 1) ; rappels montés hors de la zone centrale pour une société
+// qui voit l'agenda, jamais pour l'artisan.
+describe('tableau de bord — agenda de la société BTP', () => {
+  it('société BTP, ?p=calendar : AgendaBtpSection, avec la fiche et la navigation', async () => {
+    const { container } = await ouvrir(utilisateur('pro_societe'), { adresse: 'p=calendar' })
+    expect(sectionsAffichees(container)).toEqual([expect.stringContaining('AgendaBtpSection')])
+    expect(proprietesRecues(mocks.etat, 'AgendaBtpSection')).toMatchObject({
+      artisan: expect.objectContaining({ id: 'fiche-1' }), onNavigate: expect.any(Function),
+    })
+    expect(container.querySelector('[data-dynamique*="RappelsAgendaBtp"]')).not.toBeNull()
+    expect(proprietesRecues(mocks.etat, 'RappelsAgendaBtp')).toMatchObject({ ficheId: 'fiche-1', isPt: false })
+  })
+
+  it('artisan, ?p=calendar : CalendarSection comme avant, sans rappels de l’agenda BTP', async () => {
+    const { container } = await ouvrir(utilisateur('artisan'), { adresse: 'p=calendar' })
+    expect(sectionsAffichees(container)).toEqual([expect.stringContaining('CalendarSection')])
+    expect(container.querySelector('[data-dynamique*="RappelsAgendaBtp"]')).toBeNull()
+  })
+})
+
+// Décision de Frédéric du 02/12/2026 (« pas cohérent ») : un devis créé depuis un rendez-vous de l'Agenda BTP ne prend
+// plus la date du rendez-vous comme début du chantier (« Início da obra ») ; l'agenda de l'artisan garde son comportement.
+describe('devis créé depuis un rendez-vous de l\'agenda', () => {
+  const RENDEZ_VOUS = { id: 'b1', booking_date: '2026-12-16', booking_time: '09:30:00', status: 'confirmed', notes: 'Client: Mme Exemple' }
+  const transformation = async () => {
+    const { useBookings } = await import('@/hooks/dashboard')
+    return (useBookings as unknown as () => { transformBookingToDevis: Mock })().transformBookingToDevis
+  }
+
+  it('société BTP (Agenda BTP) : la date du rendez-vous n\'est pas reprise comme début du chantier', async () => {
+    await ouvrir(utilisateur('pro_societe'), { adresse: 'p=calendar' })
+    const versDevis = proprietesRecues(mocks.etat, 'AgendaBtpSection')?.transformBookingToDevis as (b: unknown) => void
+    expect(versDevis).toBeTypeOf('function')
+    act(() => { versDevis(RENDEZ_VOUS) })
+    // Note du rendez-vous dans la langue des documents de la société (03/12/2026) : ici une fiche française.
+    expect(await transformation()).toHaveBeenCalledWith(RENDEZ_VOUS, { dateDuRendezVous: false, langueDocument: 'fr' })
+  })
+
+  it('artisan (agenda de l\'artisan) : inchangé, la date du rendez-vous reste la date de prestation', async () => {
+    await ouvrir(utilisateur('artisan'), { adresse: 'p=calendar' })
+    const versDevis = proprietesRecues(mocks.etat, 'CalendarSection')?.transformBookingToDevis as (b: unknown) => void
+    expect(versDevis).toBeTypeOf('function')
+    act(() => { versDevis(RENDEZ_VOUS) })
+    expect(await transformation()).toHaveBeenCalledWith(RENDEZ_VOUS, { dateDuRendezVous: true })
+  })
+})
+
+// Ordre de mission reçu par la messagerie (03/12/2026, « Fait au mieux méthode pro ») : pour une société BTP, la date
+// souhaitée par le donneur d'ordre n'est pas le début du chantier de son devis ; elle reste dans les notes. Artisan inchangé.
+describe('devis prérempli depuis un ordre de mission', () => {
+  const MISSION = { titre: 'Fuite toiture', description: 'Fuite toiture', adresse: '1 rue Exemple', contactName: 'Syndic Exemple', date_souhaitee: '2026-12-20' }
+  const devisPrerempli = async () => {
+    const { useBookings } = await import('@/hooks/dashboard')
+    const appels = (useBookings as unknown as () => { setConvertingDevis: Mock })().setConvertingDevis.mock.calls
+    return appels[appels.length - 1]?.[0] as Record<string, unknown>
+  }
+
+  it('société BTP : pas de début du chantier, date souhaitée dans les notes', async () => {
+    await ouvrir(utilisateur('pro_societe'), { adresse: 'p=messages' })
+    const proposer = proprietesRecues(mocks.etat, 'MessagerieArtisan')?.onProposerDevis as (m: unknown) => void
+    expect(proposer).toBeTypeOf('function')
+    act(() => { proposer(MISSION) })
+    const devis = await devisPrerempli()
+    expect(devis.prestationDate).toBe('')
+    expect(devis.notes).toBe('Mission : Fuite toiture\nLieu d\'intervention : 1 rue Exemple\nDate souhaitée : 20/12/2026')
+  })
+
+  it('artisan : inchangé, la date souhaitée reste la date de prestation', async () => {
+    await ouvrir(utilisateur('artisan'), { adresse: 'p=messages' })
+    const proposer = proprietesRecues(mocks.etat, 'MessagerieArtisan')?.onProposerDevis as (m: unknown) => void
+    expect(proposer).toBeTypeOf('function')
+    act(() => { proposer(MISSION) })
+    const devis = await devisPrerempli()
+    expect(devis.prestationDate).toBe('2026-12-20')
+    // Notes de l'artisan inchangées (règle n° 1) : date longue dans la langue de l'écran.
+    expect(devis.notes).toBe('Mission : Fuite toiture\nLieu d\'intervention : 1 rue Exemple\nDate souhaitée : dimanche 20 décembre 2026')
+  })
+})
+
+// Langue des documents de la société, pas de l'écran (03/12/2026) : une société portugaise ouverte sur /fr reçoit une note
+// de rendez-vous et des notes d'ordre de mission en portugais (visibles par son client sur le PDF).
+describe('notes d\'un devis BTP prérempli : langue des documents de la société', () => {
+  const RENDEZ_VOUS = { id: 'b1', booking_date: '2026-12-16', booking_time: '09:30:00', status: 'confirmed', notes: 'Client: Cliente Exemplo' }
+  const MISSION = { titre: 'Fuga no telhado', description: 'Fuga no telhado', adresse: 'Rua Exemplo 1, Porto', contactName: 'Administração Exemplo', date_souhaitee: '2026-12-20' }
+  const reservations = async () => {
+    const { useBookings } = await import('@/hooks/dashboard')
+    return (useBookings as unknown as () => { transformBookingToDevis: Mock; setConvertingDevis: Mock })()
+  }
+
+  it('Agenda BTP : langueDocument « pt » pour une fiche portugaise sur un écran français', async () => {
+    mocks.etat.fiche = { data: { ...FICHE, language: 'pt' }, error: null }
+    await ouvrir(utilisateur('pro_societe'), { adresse: 'p=calendar' })
+    const versDevis = proprietesRecues(mocks.etat, 'AgendaBtpSection')?.transformBookingToDevis as (b: unknown) => void
+    expect(versDevis).toBeTypeOf('function')
+    act(() => { versDevis(RENDEZ_VOUS) })
+    expect((await reservations()).transformBookingToDevis).toHaveBeenCalledWith(RENDEZ_VOUS, { dateDuRendezVous: false, langueDocument: 'pt' })
+  })
+
+  it('ordre de mission : notes portugaises, date souhaitée en jj/mm/aaaa, pas de début du chantier', async () => {
+    mocks.etat.fiche = { data: { ...FICHE, language: 'pt' }, error: null }
+    await ouvrir(utilisateur('pro_societe'), { adresse: 'p=messages' })
+    const proposer = proprietesRecues(mocks.etat, 'MessagerieArtisan')?.onProposerDevis as (m: unknown) => void
+    expect(proposer).toBeTypeOf('function')
+    act(() => { proposer(MISSION) })
+    const appels = (await reservations()).setConvertingDevis.mock.calls
+    const devis = appels[appels.length - 1]?.[0] as Record<string, unknown>
+    expect(devis.notes).toBe('Missão: Fuga no telhado\nLocal de intervenção: Rua Exemplo 1, Porto\nData pretendida: 20/12/2026')
+    expect(devis.prestationDate).toBe('')
+  })
+})
+
+describe('tableau de bord — visionneuse des photos de la messagerie (artisan et société BTP)', () => {
+  const PHOTO = '/photo-essai.jpg'
+  /** Fond plein écran de la visionneuse : parent de sa photo. */
+  const visionneuse = (container: HTMLElement) => container.querySelector('img[alt="Photo"]')?.parentElement ?? null
+
+  it.each([
+    ['société BTP', 'pro_societe'],
+    ['artisan', 'artisan'],
+  ] as const)('%s : Échap la ferme alors que le focus est resté sur la page ; une autre touche ne fait rien', async (_cas, role) => {
+    const fermer = vi.fn()
+    messagerieSimulee.valeur = { dashMsgFullscreenImg: PHOTO, setDashMsgFullscreenImg: fermer }
+    const { container } = await ouvrir(utilisateur(role))
+    expect(visionneuse(container)).not.toBeNull()
+    // Le clic sur la vignette ne donne le focus à rien : il reste sur la page, hors de la visionneuse.
+    expect(visionneuse(container)?.contains(document.activeElement)).toBe(false)
+    fireEvent.keyDown(document.body, { key: 'Enter' })
+    expect(fermer).not.toHaveBeenCalled()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(fermer).toHaveBeenCalledWith(null)
+  })
+
+  it('ouverte puis refermée en cours de session : Échap ne la ferme que pendant qu’elle est ouverte', async () => {
+    const fermer = vi.fn()
+    const poser = (photo: string | null) => { messagerieSimulee.valeur = { dashMsgFullscreenImg: photo, setDashMsgFullscreenImg: fermer } }
+    poser(null)
+    const { container, rerender } = await ouvrir(utilisateur('artisan'))
+    // Clic sur la vignette : la photo arrive à un rendu suivant, l'écouteur se pose à ce moment-là.
+    poser(PHOTO)
+    rerender(<DashboardPageWrapper />)
+    expect(visionneuse(container)).not.toBeNull()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(fermer).toHaveBeenCalledTimes(1)
+    // Refermée : l'écouteur est retiré, Échap ne la touche plus.
+    poser(null)
+    rerender(<DashboardPageWrapper />)
+    expect(visionneuse(container)).toBeNull()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(fermer).toHaveBeenCalledTimes(1)
+  })
+
+  it('visionneuse fermée : Échap ne la touche pas', async () => {
+    const fermer = vi.fn()
+    messagerieSimulee.valeur = { dashMsgFullscreenImg: null, setDashMsgFullscreenImg: fermer }
+    const { container } = await ouvrir(utilisateur('pro_societe'))
+    expect(visionneuse(container)).toBeNull()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(fermer).not.toHaveBeenCalled()
+  })
+
+  it('elle passe au-dessus de la fenêtre de messagerie d’où elle s’ouvre, quelle que soit la feuille qui la règle', async () => {
+    messagerieSimulee.valeur = { dashMsgFullscreenImg: PHOTO, setDashMsgFullscreenImg: vi.fn() }
+    const { container } = await ouvrir(utilisateur('artisan'))
+    const classes = visionneuse(container)?.className.split(' ') ?? []
+    const niveaux = classes.filter((c) => c.startsWith('z-[') && c.endsWith(']')).map((c) => Number(c.slice(3, -1)))
+    expect(niveaux).toHaveLength(1)
+    // jsdom ne calcule pas l'empilement : le z-index du voile de la messagerie est lu dans les feuilles de la page.
+    const dossier = 'app/(commun)/pro/dashboard'
+    const feuilles = ['app/globals.css', ...readdirSync(join(process.cwd(), dossier)).filter((f) => f.endsWith('.css')).map((f) => `${dossier}/${f}`)]
+    const voiles = feuilles.flatMap((chemin) => zIndexDesRegles(chemin, '.v22-modal-overlay'))
+    expect(voiles).toEqual(expect.arrayContaining([1000, 200]))
+    expect(niveaux[0]).toBeGreaterThan(Math.max(...voiles))
+  })
+})
+
+/** z-index des règles d'une feuille dont un sélecteur se termine par `fin` (commentaires retirés, sans expression régulière). */
+function zIndexDesRegles(chemin: string, fin: string): number[] {
+  let css = readFileSync(join(process.cwd(), chemin), 'utf8')
+  for (let debut = css.indexOf('/*'); debut >= 0; debut = css.indexOf('/*')) {
+    const finCommentaire = css.indexOf('*/', debut + 2)
+    css = css.slice(0, debut) + (finCommentaire < 0 ? '' : css.slice(finCommentaire + 2))
+  }
+  const valeurs: number[] = []
+  for (const bloc of css.split('}')) {
+    const ouverture = bloc.lastIndexOf('{')
+    if (ouverture < 0) continue
+    const selecteurs = bloc.slice(0, ouverture).split('{').pop() ?? ''
+    if (!selecteurs.split(',').some((s) => s.trim().endsWith(fin))) continue
+    for (const declaration of bloc.slice(ouverture + 1).split(';')) {
+      const [propriete, valeur] = declaration.split(':').map((x) => x.trim())
+      if (propriete === 'z-index') valeurs.push(Number(valeur))
+    }
+  }
+  return valeurs
+}

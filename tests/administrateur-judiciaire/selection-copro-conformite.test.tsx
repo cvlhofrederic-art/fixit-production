@@ -19,7 +19,7 @@ import { formatEuros } from '@/lib/administrateur-judiciaire/domain/format'
 import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
 
 /**
- * Conformité affichée selon la copropriété choisie dans le sélecteur du haut de page (demande de Hugo du 29/10/2026) :
+ * Conformité affichée selon la copropriété choisie dans le sélecteur du haut de page (demande du 29/10/2026) :
  * registres filtrés, indicateurs recalculés, documents générés au nom de la copropriété choisie. Sans copropriété
  * choisie (écran rendu seul), chaque écran garde son comportement d'avant.
  */
@@ -88,7 +88,7 @@ describe('Immatriculation — registre de la copropriété choisie', () => {
     const document = ouvrir<OptionsDocument>(push, 'Télédéclarer')
     expect(document.meta).toBe("Agence nationale de l'habitat · télédéclaration")
     expect(valeurDoc(document, "Numéro d'immatriculation")).toBe('AAA000-123-456')
-    expect(valeurDoc(document, 'Budget prévisionnel')).toBe('142 000 €')
+    expect(valeurDoc(document, 'Budget prévisionnel')).toBe('142\u00a0000\u00a0€')
   })
 })
 

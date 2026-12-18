@@ -6,6 +6,8 @@
 // Règle n° 1 (artisan vs BTP) : la barre latérale artisan ne reçoit pas ce champ.
 
 import React from 'react'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, describe, it, expect, vi } from 'vitest'
 import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react'
 
@@ -30,6 +32,7 @@ import V5Sidebar from '@/components/dashboard/V5Sidebar'
 import V5SidebarArtisan from '@/components/dashboard/V5SidebarArtisan'
 import { useModulesConfig } from '@/hooks/useModulesConfig'
 import { buildDefaultCategories, type ModCategory } from '@/hooks/useModuleCategories'
+import { canAccess, getDefaultPermissionsForRole } from '@/lib/permissions'
 
 afterEach(() => { vi.unstubAllGlobals() })
 
@@ -44,10 +47,22 @@ interface OptionsMontage {
   messagesNonLus?: number
   /** Transforme les rubriques par défaut (module coupé, rubrique supprimée…). */
   rubriques?: (parDefaut: ModCategory[]) => ModCategory[]
+  /** false pour un sous-compte d'équipe : ses permissions filtrent alors le menu. */
+  isProGerant?: boolean
+  /** Permissions effectives du compte (lib/permissions.ts) ; par défaut tout est ouvert. */
+  proCanAccess?: (id: string) => boolean
+  /** Ouvrier, chef de chantier, conducteur de travaux : menu réduit à la matrice (25/11/2026). */
+  salarieDeTerrain?: boolean
+  /** Sous-compte d'une société : « Mon espace salarié » (04/12/2026), avec ses documents pas encore ouverts. */
+  espaceSalarie?: boolean
+  nouveauxDocuments?: number
 }
 
 async function monter(options: OptionsMontage = {}) {
-  const { isPt = false, isModuleEnabled = tousActifs, activePage = 'home', rendezVousEnAttente = 0, messagesNonLus = 0 } = options
+  const {
+    isPt = false, isModuleEnabled = tousActifs, activePage = 'home', rendezVousEnAttente = 0, messagesNonLus = 0,
+    isProGerant = true, proCanAccess = tousActifs,
+  } = options
   const { result } = renderHook(() => useModulesConfig('artisan-test', traduire, isPt))
   const modules = result.current.ALL_MODULES
   const parDefaut = buildDefaultCategories(modules)
@@ -59,14 +74,17 @@ async function monter(options: OptionsMontage = {}) {
         activePage={activePage}
         navigateTo={navigateTo}
         handleLogout={vi.fn()}
-        isProGerant
-        proCanAccess={tousActifs}
+        isProGerant={isProGerant}
+        proCanAccess={proCanAccess}
         isModuleEnabled={isModuleEnabled}
         isPt={isPt}
         pendingBookings={{ length: rendezVousEnAttente }}
         unreadMsgCount={messagesNonLus}
         dynamicCategories={options.rubriques ? options.rubriques(parDefaut) : parDefaut}
         definitionsModules={modules}
+        salarieDeTerrain={options.salarieDeTerrain}
+        espaceSalarie={options.espaceSalarie}
+        nouveauxDocuments={options.nouveauxDocuments}
       />,
     )
     demonter = rendu.unmount
@@ -94,6 +112,21 @@ describe('Barre latérale BTP — le menu, hors recherche', () => {
     }
     expect(screen.getByText('Déconnexion')).toBeVisible()
     expect(screen.queryByText('Aucun module trouvé')).toBeNull()
+  })
+
+  it('« Mon espace salarié » : pour un salarié seulement, avec ses documents pas encore ouverts', async () => {
+    const gerant = await monter()
+    expect(screen.queryByRole('button', { name: /Mon espace salarié/ })).toBeNull()
+    gerant.demonter()
+    for (const salarieDeTerrain of [false, true]) {
+      const { navigateTo, demonter } = await monter({ isProGerant: false, espaceSalarie: true, nouveauxDocuments: 2, salarieDeTerrain })
+      const bouton = screen.getByRole('button', { name: /Mon espace salarié/ })
+      expect(bouton).toBeVisible()
+      expect(bouton.textContent).toContain('2')
+      fireEvent.click(bouton)
+      expect(navigateTo).toHaveBeenLastCalledWith('espace_salarie')
+      demonter()
+    }
   })
 
   it('les trois entrées du bloc Compte ouvrent leur page', async () => {
@@ -179,12 +212,15 @@ describe('Barre latérale BTP — recherche de modules', () => {
     expect(modulesAffiches()).toEqual(['Équipes', 'Pointage équipes'])
   })
 
-  it('jamais au milieu d’un mot : « ia » → Compta Intelligente, pas Estimation matériaux', async () => {
+  // Depuis le 28/11/2026, la rubrique « Agents IA » répond à « ia » par son nom (2e passe, avant les descriptions) :
+  // ses cinq agents passent devant Compta Intelligente, trouvée seulement par sa description.
+  it('jamais au milieu d’un mot : « ia » → les agents de la rubrique Agents IA, pas Estimation matériaux', async () => {
     const { champ, navigateTo } = await monter()
     saisir(champ, 'ia')
-    expect(modulesAffiches()).toEqual(['Compta Intelligente'])
+    expect(modulesAffiches()).toEqual(['Fixy', 'Max Expert', 'Léa', 'Alfredo', 'Tempo'])
+    expect(modulesAffiches()).not.toContain('Estimation matériaux')
     touche(champ, 'Enter')
-    expect(navigateTo).toHaveBeenCalledWith('compta_btp')
+    expect(navigateTo).toHaveBeenCalledWith('agent_fixy')
   })
 
   it('Entrée ouvre la meilleure correspondance ; le menu complet revient et le focus va sur l’entrée ouverte', async () => {
@@ -285,7 +321,7 @@ describe('Barre latérale BTP — recherche de modules', () => {
   it('rubrique : « finances » affiche les modules de la rubrique Finances', async () => {
     const { champ } = await monter()
     saisir(champ, 'finances')
-    expect(modulesAffiches()).toEqual(['Compta Intelligente', 'Rentabilité Chantier', 'Comptabilité'])
+    expect(modulesAffiches()).toEqual(['Compta Intelligente', 'Rentabilité Chantier', 'Comptabilité', 'Notes de frais'])
   })
 
   it('description et mots-clés en dernier recours : tva, paramètres, accueil, faq', async () => {
@@ -388,14 +424,21 @@ describe('Barre latérale BTP — recherche de modules', () => {
     expect(champ).not.toHaveFocus()
   })
 
-  it('passage au menu réduit (≤ 768 px) pendant une saisie : la recherche est refermée', async () => {
+  it('passage au menu réduit (sous 48rem) pendant une saisie : la recherche est refermée', async () => {
     let surChangement: ((evenement: { matches: boolean }) => void) | undefined
-    vi.stubGlobal('matchMedia', vi.fn(() => ({
+    const matchMedia = vi.fn((_requete: string) => ({
       matches: false,
       addEventListener: (_type: string, ecouteur: typeof surChangement) => { surChangement = ecouteur },
       removeEventListener: vi.fn(),
-    })))
+    }))
+    vi.stubGlobal('matchMedia', matchMedia)
     const { champ } = await monter()
+    // Même requête que le bloc de la feuille qui masque le champ : sinon, à la limite (768 px), le champ se masquerait
+    // sans que la recherche soit refermée, ou l'inverse.
+    const css = readFileSync(join(process.cwd(), 'app/(commun)/pro/dashboard/dashboard-v5.css'), 'utf8')
+    const debut = css.indexOf(`@media ${matchMedia.mock.calls[0][0]} {`)
+    expect(debut).toBeGreaterThan(0)
+    expect(css.slice(debut, css.indexOf('\n}', debut))).toContain('.v5-sb:not(.v5-sb-ouvert) .v5-sb-rech { display: none; }')
     saisir(champ, 'fact')
     expect(modulesAffiches()).toEqual(['Factures'])
     act(() => { surChangement?.({ matches: false }) }) // retour au grand écran : rien à faire
@@ -453,5 +496,121 @@ describe('Barre latérale — périmètre de la recherche (règle n° 1 artisan 
     expect(entree(/Devis$/)).toBeVisible()
     expect(entree(/Mon profil$/)).toBeVisible()
     expect(screen.getByText('Déconnexion')).toBeVisible()
+  })
+})
+
+// ── Rôle d'équipe : le menu ne montre que ce que le salarié a le droit d'ouvrir (24/11/2026) ────────────────
+//
+// Le filtre `proCanAccess` existait, mais seulement dans la branche figée de V5Sidebar, que le tableau de bord
+// n'atteint jamais : il fournit toujours des rubriques dynamiques. Un ouvrier voyait donc tout le catalogue, Devis
+// et Factures comprises. La recherche s'appuyant sur la même liste, elle ne peut rien montrer de plus que le menu.
+describe('Barre latérale BTP — ce qu’un salarié voit du menu', () => {
+  // Droits par défaut réels d'un ouvrier (Operário), salarié de terrain de VITFIX CONSTRUÇÕES.
+  const droitsTerrain = getDefaultPermissionsForRole('OUVRIER')
+  const salarieDeTerrain = (id: string) => canAccess(droitsTerrain, id)
+  // Chef de chantier (Encarregado) : les mêmes écrans, plus l'outillage de ses chantiers (vérification du vendredi,
+  // demande du 26/11/2026).
+  const droitsChef = getDefaultPermissionsForRole('CHEF_CHANTIER')
+  const chefDeChantier = (id: string) => canAccess(droitsChef, id)
+  // Une secrétaire : sous-compte, mais poste de bureau (tous les pouvoirs sauf la gestion des comptes).
+  const droitsSecretaire = getDefaultPermissionsForRole('SECRETAIRE')
+  const secretaire = (id: string) => canAccess(droitsSecretaire, id)
+
+  // Décision de Frédéric du 25/11/2026 : « Les salariés doivent uniquement recevoir les alertes météo, le chantier
+  // qui les concerne, et surtout le pointage ». Le menu entier, bloc « Compte » compris, ne montre rien d'autre que
+  // ces trois écrans, « Mon profil » (son mot de passe) et « Aide ». Le 04/12/2026, il y ajoute les notes de frais :
+  // « quand mes employés vont acheter il faut qu'ils puissent mettre les photos facture reçu péage ».
+  it('un salarié de terrain ne voit que le pointage, ses chantiers, la météo, ses notes de frais, son profil et l’aide', async () => {
+    await monter({ isProGerant: false, proCanAccess: salarieDeTerrain, salarieDeTerrain: true })
+    expect(new Set(modulesAffiches())).toEqual(new Set(['Pointage équipes', 'Chantiers', 'Météo chantiers', 'Notes de frais', 'Mon profil', 'Aide']))
+  })
+
+  // Le dictionnaire de matériaux, ouvert à tous les employés le 26/11/2026, n'existe qu'au Portugal
+  // (lib/dictionnaire-materiaux/disponibilite.ts) : au menu en portugais seulement, et c'est voulu.
+  it('en portugais, avec le dictionnaire de matériaux', async () => {
+    await monter({ isPt: true, isProGerant: false, proCanAccess: salarieDeTerrain, salarieDeTerrain: true })
+    expect(new Set(modulesAffiches())).toEqual(new Set(['Registo de horas', 'Obras', 'Meteorologia', 'Dicionário de materiais', 'Contas', 'O meu perfil', 'Ajuda']))
+  })
+
+  it('un encarregado voit en plus « Ferramentas e viaturas », juste sous le registo de horas', async () => {
+    await monter({ isPt: true, isProGerant: false, proCanAccess: chefDeChantier, salarieDeTerrain: true })
+    const affiches = modulesAffiches()
+    expect(new Set(affiches)).toEqual(new Set(['Registo de horas', 'Ferramentas e viaturas', 'Obras', 'Meteorologia', 'Dicionário de materiais', 'Contas', 'O meu perfil', 'Ajuda']))
+    expect(affiches.indexOf('Ferramentas e viaturas')).toBe(affiches.indexOf('Registo de horas') + 1)
+  })
+
+  // « Modules » permettait à un salarié d'éteindre son propre « Pointage équipes » et de le perdre de son menu.
+  it('« Modules » n’est ni au menu ni dans la recherche d’un salarié de terrain', async () => {
+    const { champ } = await monter({ isProGerant: false, proCanAccess: salarieDeTerrain, salarieDeTerrain: true })
+    expect(screen.queryByRole('button', { name: /Modules$/ })).toBeNull()
+    saisir(champ, 'modules')
+    expect(screen.queryByRole('button', { name: /Modules$/ })).toBeNull()
+  })
+
+  it('la recherche ne sort pas un module interdit, ni le lien vers « Modules »', async () => {
+    const { champ } = await monter({ isProGerant: false, proCanAccess: salarieDeTerrain, salarieDeTerrain: true })
+    saisir(champ, 'devis')
+    expect(screen.queryByRole('button', { name: /Devis$/ })).toBeNull()
+    expect(screen.getAllByText('Aucun module trouvé').length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: 'Voir tous les modules' })).toBeNull()
+  })
+
+  it('le gérant garde le lien « Voir tous les modules » quand la recherche ne trouve rien', async () => {
+    const { champ } = await monter()
+    saisir(champ, 'zzzz')
+    expect(screen.getByRole('button', { name: 'Voir tous les modules' })).toBeTruthy()
+  })
+
+  // Portail client est une entrée du catalogue sans module de permission : personne ne peut l'accorder. Elle reste
+  // au menu d'un poste de bureau (la secrétaire) ; le salarié de terrain, lui, n'a que ce que la matrice lui ouvre.
+  it('une entrée sans module de permission reste au menu de la secrétaire, pas à celui du salarié de terrain', async () => {
+    const bureau = await monter({ isProGerant: false, proCanAccess: secretaire })
+    expect(modulesAffiches()).toContain('Portail client')
+    expect(modulesAffiches()).toContain('Modules')
+    bureau.demonter()
+    await monter({ isProGerant: false, proCanAccess: salarieDeTerrain, salarieDeTerrain: true })
+    expect(modulesAffiches()).not.toContain('Portail client')
+  })
+
+  // Le gérant peut rouvrir un module à un employé (Gestion des comptes → Modifier) : il apparaît alors au menu.
+  it('un module rouvert par le gérant apparaît : les photos de chantier', async () => {
+    const avecPhotos = (id: string) => salarieDeTerrain(id) || id === 'photos_chantier'
+    await monter({ isProGerant: false, proCanAccess: avecPhotos, salarieDeTerrain: true })
+    expect(modulesAffiches()).toContain('Photos Chantier')
+  })
+
+  it('le dictionnaire de matériaux n’est pas au menu en français, même accordé', async () => {
+    await monter({ isProGerant: false, proCanAccess: salarieDeTerrain, salarieDeTerrain: true })
+    expect(modulesAffiches()).not.toContain('Dictionnaire matériaux')
+  })
+
+  it('le gérant garde le menu complet, quelles que soient les permissions lues', async () => {
+    await monter({ isProGerant: true, proCanAccess: () => false })
+    const affiches = modulesAffiches()
+    for (const libelle of ['Chantiers', 'Devis', 'Factures', 'Comptabilité', 'Modules']) {
+      expect(affiches).toContain(libelle)
+    }
+  })
+
+  // Le réglage des modules est rangé sous la clé du compte connecté (fixit_modules_config_<son id>) : un module éteint
+  // par un poste de bureau dans « Modules » reste éteint pour lui, qui peut le rallumer au même endroit.
+  it('poste de bureau : un module éteint dans « Modules » reste masqué, même autorisé par le rôle', async () => {
+    await monter({ isProGerant: false, proCanAccess: secretaire, isModuleEnabled: (id: string) => id !== 'meteo' })
+    const affiches = modulesAffiches()
+    expect(affiches).toContain('Chantiers')
+    expect(affiches).not.toContain('Météo chantiers')
+  })
+
+  // Le salarié de terrain n'a plus « Modules » : un pointage ou une météo qu'il aurait éteint avant ne se rallumerait
+  // plus jamais. Il voit donc exactement ce que la matrice lui accorde, quel que soit ce réglage.
+  it('salarié de terrain : un module accordé reste au menu, même éteint autrefois dans « Modules »', async () => {
+    await monter({
+      isProGerant: false,
+      proCanAccess: salarieDeTerrain,
+      salarieDeTerrain: true,
+      isModuleEnabled: (id: string) => id !== 'meteo' && id !== 'pointage',
+      rubriques: (parDefaut) => parDefaut.map(cat => ({ ...cat, modules: cat.modules.map(m => ({ ...m, on: m.id !== 'chantiers' })) })),
+    })
+    expect(new Set(modulesAffiches())).toEqual(new Set(['Pointage équipes', 'Chantiers', 'Météo chantiers', 'Notes de frais', 'Mon profil', 'Aide']))
   })
 })

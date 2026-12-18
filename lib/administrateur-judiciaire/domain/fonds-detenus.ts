@@ -18,19 +18,20 @@ import {
   estDateIsoValide,
   type OptionsJoursFeries,
 } from '@/lib/administrateur-judiciaire/domain/dates'
+import { empreinteDuContenu } from '@/lib/administrateur-judiciaire/domain/empreinte'
 import { balance, grandLivre, type CompteGrandLivre } from '@/lib/administrateur-judiciaire/domain/etats-comptables'
 import { LIBELLES_REGIMES, regimeDepuisFondement, type Regime } from '@/lib/administrateur-judiciaire/domain/fondements'
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
 import { suspensA, type ElementRapprochement, type SuspensALaDate } from '@/lib/administrateur-judiciaire/domain/rapprochement-bancaire'
 import { normaliserEspaces, sansAccentsMinuscules } from '@/lib/administrateur-judiciaire/domain/texte'
-import type { Traitement } from '@/lib/administrateur-judiciaire/domain/traitements'
+import type { FamilleTraitement, Traitement } from '@/lib/administrateur-judiciaire/domain/traitements'
 import type { CompteVirementInterne } from '@/lib/administrateur-judiciaire/domain/virement-interne'
 
 /**
  * Fonds détenus pour autrui à une date (point 72 du bilan Gestéam, « Pointe de garantie », remplacé). Fonctions pures,
  * montants en CENTIMES ENTIERS, dates ISO (AAAA-MM-JJ), sans écran, sans table, sans migration.
  *
- * Source : note de recherche du 17/11/2026, contre-vérifiée le même jour, à valider par Hugo, qui n'est pas un avis
+ * Source : note de recherche du 17/11/2026, contre-vérifiée le même jour, à valider par le référent métier, qui n'est pas un avis
  * juridique (Syndic-judiciaire/NOTE-POINT-72-POINTE-DE-GARANTIE.md, § 1, 2.2, 2.3, 2.6, 4.1 à 4.3 et 6). Elle conclut
  * que la « pointe de garantie » de Gestéam relève de la loi Hoguet (décret n° 72-678, art. 28, 29, 31 et 38), à laquelle
  * l'administrateur judiciaire inscrit n'est pas soumis : elle n'est pas calculée (etats-comptables.ts la garde « non
@@ -59,16 +60,16 @@ import type { CompteVirementInterne } from '@/lib/administrateur-judiciaire/doma
  * - J37 (03/11/2026) : le compte de l'administrateur provisoire est un compte à la Caisse des dépôts, le fonds de
  *   travaux sur un compte distinct ;
  * - J25 et J29 : le compte 53 « Caisse » n'est pas tenu : aucune espèce n'entre dans le calcul ;
- * - J62 (décision de Hugo du 17/11/2026 (J62), DECISIONS-HUGO-2026-11-17.md, section « Suite » : recommandations validées
+ * - J62 (décision du 17/11/2026 (J62), notes de décision du 17/11/2026, section « Suite » : recommandations validées
  *   en bloc, numéro de registre proposé) : un compte sans IBAN est traité comme le compte global de l'administrateur tant
  *   que son IBAN n'est pas saisi : au solde négatif, sa couverture n'est pas vérifiable (couverture_non_verifiable,
  *   bloquant) ; saisir l'IBAN de chaque compte du mandat. C. com. R. 814-37, R. 814-41 ; règle professionnelle 512.5.
  *   Comportement inchangé (mutualise : null, jamais supposé propre au mandat), lecture désormais décidée ;
- * - J63 (décision de Hugo du 17/11/2026 (J63), même section) : « avant le 15 mars » et « avant le 15 septembre »
+ * - J63 (décision du 17/11/2026 (J63), même section) : « avant le 15 mars » et « avant le 15 septembre »
  *   (C. com. R. 814-30) = le 14 au plus tard (lecture prudente) : dates limites de l'attestation du commissaire aux
  *   comptes le 14/03 et le 14/09 (echeancesFondsDetenusDeLAnnee, comportement inchangé).
  *
- * Décisions de Hugo du 17/11/2026 (registre des décisions juridiques, J67 et J71 ; validées en bloc ; C. com. relu sur
+ * Décisions du 17/11/2026 (registre des décisions juridiques, J67 et J71 ; validées en bloc ; C. com. relu sur
  * Légifrance le 17/11/2026) :
  * - J67, R90 : R. 814-21 calcule la cotisation sur « les fonds non distribués » au 31 décembre, sans dire ce qu'ils
  *   comprennent ; R. 814-37 et R. 814-34 vont dans le sens d'un périmètre large. Le défaut « tout inclus » est gardé par
@@ -91,6 +92,19 @@ import type { CompteVirementInterne } from '@/lib/administrateur-judiciaire/doma
  * - J71 : un compte de placement au nom du syndicat réservé au fonds de travaux est rangé dans la rubrique « fonds de
  *   travaux » (comptes-bancaires.estCompteDuFondsTravaux).
  *
+ * Décisions du 20/11/2026 (partie C, recommandations acceptées par le responsable du projet) :
+ * - Décision du 20/11/2026 (partie C, F98) : les comptes de placement de classe 50 (501 « Compte à terme », 502 « Autre
+ *   compte » : arrêté du 14/03/2005, art. 7) sont comptés dans les fonds détenus, sur une ligne à part « fonds placés »
+ *   (rubrique fonds_places), inclus par défaut, par prudence : R. 814-30 vise les « fonds, effets, titres et autres
+ *   valeurs détenus », et un placement reste un fonds appartenant à autrui (R. 814-37). Le cabinet peut les exclure
+ *   (creerPerimetreFondsDetenus, fonds_places: false). Un tel compte se déclare comme les autres (CompteFondsDetenus, son
+ *   numéro de classe 50 à la place du 512), de nature « placement » ; le placement du fonds de travaux admis par J71,
+ *   sous-compte 512, reste dans la rubrique « fonds de travaux » ;
+ * - Décision du 20/11/2026 (partie C, F99) : total sur les seuls soldes positifs, découverts totalisés à part et
+ *   signalés : un découvert est une dette envers la banque, pas un fonds détenu ; les fonds d'un mandat ne servent jamais
+ *   un autre mandat (R. 814-37) ; aucune compensation entre comptes du syndicat (L. 1965 art. 18, II, al. 3 et 4 ; arrêté
+ *   du 14/03/2005, art. 9). Aucun changement de calcul.
+ *
  * 🔵 Déduit (par la note, ou choix de ce module) :
  * - (note) un stock à une date, jamais un maximum : 31/12 (cotisation), 30/06 et 31/12 (commissaire aux comptes), fins
  *   de trimestre (états par mandat) ; la note rattache l'attestation du 15/03 à l'arrêté du 31/12 et celle du 15/09 à
@@ -104,10 +118,11 @@ import type { CompteVirementInterne } from '@/lib/administrateur-judiciaire/doma
  * - date limite = dernier jour pour agir, sans report au jour ouvrable : état trimestriel, fin du trimestre + 15 jours
  *   (« dans les quinze jours suivant ») ; attestation du commissaire aux comptes, le 14 mars et le 14 septembre (« avant
  *   le 15 » : décision J63 ci-dessus) ; un jour non ouvré porte une alerte (J67, R93) ;
- * - rubrique de chaque compte (rubriqueDuCompte) : fonds de travaux d'abord (compte séparé, compte repris qui le tenait,
- *   ou placement réservé au fonds, comme virement-interne.ts), puis Caisse des dépôts, compte courant (seule nature dont
- *   le libellé dit « au nom du syndicat »), autres natures (avance travaux, placement, sous-compte du centralisateur,
- *   compte repris : le domaine ne porte pas leur titulaire) ;
+ * - rubrique de chaque compte (rubriqueDuCompte) : compte de classe 50 d'abord, « fonds placés » (F98), puis fonds de
+ *   travaux (compte séparé, compte repris qui le tenait, ou placement réservé au fonds, comme virement-interne.ts),
+ *   Caisse des dépôts, compte courant (seule nature dont le libellé dit « au nom du syndicat »), autres natures (avance
+ *   travaux, placement en sous-compte 512, sous-compte du centralisateur, compte repris : le domaine ne porte pas leur
+ *   titulaire) ; un compte de classe 50 n'est admis qu'avec la nature « placement » ;
  * - ventilation : par mandat, par compte, par nature (D-BANQUE), par établissement (Banque.etablissement ; un compte de
  *   nature « Caisse des dépôts » sans établissement saisi y est rangé ; casse, accents et espaces ne séparent pas deux
  *   établissements), par catégorie de mission (réglage du cabinet, J67, R91 ; par défaut le régime du mandat,
@@ -128,19 +143,37 @@ import type { CompteVirementInterne } from '@/lib/administrateur-judiciaire/doma
  *   incomplet et l'anomalie le dit. Un compte déclaré sous plusieurs mandats doit l'être à l'identique (identifiant,
  *   nature, IBAN, établissement), et un identifiant de compte ne désigne qu'un 512 : sinon les données sont refusées.
  *
- * 🔴 Non établi (note, § 4.3 et 6.6 ; à trancher par Hugo) :
- * - rééditer un état « dans son état de la fin du trimestre » (1033.5) : le calcul relit les écritures datées au plus
- *   tard ce jour ; une écriture passée après coup à une date antérieure le changerait. La garantie relève du verrou de
- *   saisie (verrou-saisie.ts : édition figée, arrêté des comptes), que ce module ne pose pas ;
- * - comptes de placement tenus en classe 50 : non lus (sous-comptes 512 seulement, comme virement-interne.ts) ;
- * - totaux sur les seuls soldes positifs : choix de prudence à confirmer ;
- * - mandats successifs d'un même syndicat (Frédéric, données de l'appelant) : ses comptes sont au syndicat (D1), et ce
- *   module ne connaît pas les dates des mandats ; deux mandats qui déclarent le même compte ne sont pas départagés par
- *   date (compte non ventilé) : l'appelant ne passe que les mandats qui détiennent les fonds à la date ;
+ * 🔴 Non établi (note, § 4.3 et 6.6 ; à trancher par le référent métier) :
+ * - Décision du 30/11/2026 (questions produit, F97) : l'état trimestriel est figé au moment où il est produit, avec la
+ *   date, l'heure et l'empreinte de son contenu (figerEtatTrimestriel, sur le principe d'etats-comptables.figerEdition ;
+ *   empreinte.ts) ; la réédition relit l'état figé (reediterEtatTrimestriel) et ne recalcule jamais (règle
+ *   professionnelle 1033.5, relue sur Légifrance le 02/12/2026, version initiale publiée au JORF) ; à côté,
+ *   ecrituresPosterieuresAuGel liste les écritures datées du trimestre mais passées après le gel : le cabinet voit que
+ *   l'état envoyé diffère des comptes d'aujourd'hui. Le verrou de saisie (verrou-saisie.ts), qui refuse une écriture
+ *   antidatée dans une période close, reste le garde-fou d'un autre module. Table et écran : à faire.
+ *   À confirmer par le référent métier : la règle 1033.5 vise l'état « à la fin de chaque trimestre », et le gel est
+ *   permis dès le jour de la fin du trimestre : une écriture datée du trimestre et passée entre la fin du trimestre et la
+ *   production est dans l'état figé, sans être signalée (une écriture ne porte pas sa date d'enregistrement) ; le contenu
+ *   figé ne porte pas les mouvements enregistrés depuis l'origine que demande C. com. R. 814-34 (relu sur Légifrance le
+ *   02/12/2026). 🔵 Choix de ce module : à côté de l'empreinte du contenu, que la décision demande, une empreinte de
+ *   l'enregistrement (date, heure, trimestre, écritures connues au gel) est vérifiée par la réédition et par l'alerte ;
+ * - Décision du 30/11/2026 (questions produit, F100) : un compte déclaré par deux mandats successifs d'un même syndicat
+ *   (ses comptes sont au syndicat, D1) va au mandat en cours à la date du calcul : le mandat compte dès son jour de début
+ *   et ne compte plus le jour de sa fin (MandatFondsDetenus.debut et fin, données facultatives de l'appelant ; absentes,
+ *   le mandat est tenu pour en cours). Deux mandats en cours le même jour (passation non saisie), ou aucun : le compte
+ *   n'est attribué à aucun mandat et ces mandats sont signalés incomplets, comme avant. C. com. R. 814-29 (relu sur
+ *   Légifrance le 02/12/2026) fonde le compte de la comptabilité spéciale ouvert pour chaque mandat reçu, pas le compte
+ *   bancaire : l'attribution du compte bancaire par les dates du mandat est une règle de gestion qui en découle
+ *   (🔵 déduit). À confirmer par le référent métier : entre la fin d'un mandat et le début du suivant, aucun mandat n'est
+ *   en cours ; le compte n'est alors attribué à aucun, et l'anomalie bloquante du compte déclaré sous plusieurs mandats
+ *   est levée alors que personne ne le partage ce jour-là (défaut prudent) ; autre lecture possible : le rattacher au
+ *   dernier mandat sans reddition des comptes (C. com. R. 814-34, relu le 02/12/2026) ;
  * - les grilles de vérification des contrôleurs (C. com. A. 814-4, annexes 8-5-1 et 8-5-2) n'ont pas été lues par la
  *   note : elles pourraient demander d'autres chiffres ;
- * - l'indicateur interne de maximum (maximumInterneFondsDetenus) : à garder ou non (note, § 4.3, question 6). Il n'a
- *   aucune valeur réglementaire et n'est pas une « pointe de garantie ».
+ * - Décision du 30/11/2026 (questions produit, F101) : l'indicateur interne de maximum (maximumInterneFondsDetenus) est
+ *   gardé, mais il ne s'affiche nulle part par défaut, et jamais dans un état envoyé au juge, au parquet, au commissaire
+ *   aux comptes ou à la caisse de garantie ; son libellé est fixe : « indicateur interne, sans valeur réglementaire ». Il
+ *   n'est pas une « pointe de garantie » ; si personne ne le demande, il sera retiré plus tard.
  *
  * ⚪ Non trouvé (note) : comment la caisse de garantie recueille les fonds non distribués au 31 décembre, d'où aucune
  * date limite pour la cotisation. Hors de ce module : la répartition des intérêts « au prorata des soldes moyens »
@@ -150,8 +183,13 @@ import type { CompteVirementInterne } from '@/lib/administrateur-judiciaire/doma
 const FONDEMENT_COUVERTURE = 'C. com. R. 814-37'
 const FONDEMENT_ATTESTATION = 'C. com. R. 814-30'
 const ETABLISSEMENT_CAISSE_DEPOTS = 'Caisse des dépôts et consignations'
-const COMPTE_512 = /^([^.]{4})\.512[0-9A-Z]{2}\.[0-9A-Z]{5}\.[0-9A-Z]$/
+/** Compte financier lu : sous-compte 512, ou compte de placement de classe 50, 501 ou 502 (F98). */
+const COMPTE_FINANCIER = /^([^.]{4})\.(?:512[0-9A-Z]{2}|50[12][0-9A-Z]{2})\.[0-9A-Z]{5}\.[0-9A-Z]$/
+const COMPTE_50 = /^[^.]{4}\.50[12]/
 const SEGMENT_SYNDICAT = /^[^.]{4}$/
+
+/** Décision du 20/11/2026 (partie C, F98) : compte de placement de classe 50 (arrêté du 14/03/2005, art. 7). */
+const estCompteDeClasse50 = (compte: string | undefined): boolean => compte !== undefined && COMPTE_50.test(compte)
 
 const euros = (centimes: number): string => formatEurosCentimes(centimes / 100)
 const positif = (centimes: number): number => Math.max(centimes, 0)
@@ -169,6 +207,8 @@ export const RUBRIQUES_FONDS_DETENUS = {
   au_nom_du_syndicat: { libelle: 'Comptes au nom du syndicat (L. 1965 art. 18, II)' },
   fonds_travaux: { libelle: 'Fonds de travaux' },
   autres_comptes: { libelle: 'Autres comptes (avance travaux, placement, sous-compte du cabinet, compte repris)' },
+  /** Décision du 20/11/2026 (partie C, F98) : ligne à part, incluse par défaut. */
+  fonds_places: { libelle: 'Fonds placés (classe 50 : 501 « Compte à terme », 502 « Autre compte »)' },
 } as const satisfies Record<string, { libelle: string }>
 export type RubriqueFondsDetenus = keyof typeof RUBRIQUES_FONDS_DETENUS
 
@@ -179,13 +219,14 @@ export type PerimetreFondsDetenus = Readonly<Record<RubriqueFondsDetenus, boolea
 
 /**
  * Valeur par défaut prudente : tout inclure (J67, R90), qu'aucun texte lu ne fixe ; à ajuster après la réponse de la caisse
- * de garantie (J65).
+ * de garantie (J65). Fonds placés inclus par défaut (décision du 20/11/2026, partie C, F98).
  */
 export const PERIMETRE_FONDS_DETENUS_PAR_DEFAUT: PerimetreFondsDetenus = Object.freeze({
   caisse_depots: true,
   au_nom_du_syndicat: true,
   fonds_travaux: true,
   autres_comptes: true,
+  fonds_places: true,
 })
 
 export const AVERTISSEMENT_FONDS_DETENUS =
@@ -203,11 +244,14 @@ export function creerPerimetreFondsDetenus(saisie: Partial<Record<RubriqueFondsD
 }
 
 /**
- * Rubrique d'un compte : le fonds de travaux d'abord (compte séparé, compte repris qui le tenait, placement réservé au
- * fonds : J71), puis la Caisse des dépôts, le compte courant au nom du syndicat, les autres natures (le domaine ne porte
- * pas leur titulaire).
+ * Rubrique d'un compte : un compte de classe 50 d'abord, « fonds placés » (décision du 20/11/2026, partie C, F98), puis le
+ * fonds de travaux (compte séparé, compte repris qui le tenait, placement réservé au fonds : J71), la Caisse des dépôts,
+ * le compte courant au nom du syndicat, les autres natures (le domaine ne porte pas leur titulaire).
  */
-export function rubriqueDuCompte(compte: Pick<CompteFondsDetenus, 'nature' | 'tenaitFondsTravaux' | 'reserveAuFondsTravaux'>): RubriqueFondsDetenus {
+export function rubriqueDuCompte(
+  compte: Pick<CompteFondsDetenus, 'nature' | 'tenaitFondsTravaux' | 'reserveAuFondsTravaux'> & { compte512?: string },
+): RubriqueFondsDetenus {
+  if (estCompteDeClasse50(compte.compte512)) return 'fonds_places'
   if (estCompteDuFondsTravaux(compte)) return 'fonds_travaux'
   if (compte.nature === 'caisse_depots') return 'caisse_depots'
   if (compte.nature === 'courant') return 'au_nom_du_syndicat'
@@ -291,7 +335,10 @@ function categorieDuMandat(fondement: string, categories: CategoriesMission): Ca
 const LIBELLE_NON_VENTILE = 'Comptes partagés entre mandats, non ventilés'
 const LIBELLE_ETABLISSEMENT_NON_RENSEIGNE = 'Établissement non renseigné'
 
-/** Compte bancaire d'un mandat, tel que le calcul le lit (D-BANQUE : nature ; plan comptable : son 512). */
+/**
+ * Compte bancaire d'un mandat, tel que le calcul le lit (D-BANQUE : nature ; plan comptable : son 512, ou son compte de
+ * classe 50, 501 ou 502, pour un placement : décision du 20/11/2026, partie C, F98).
+ */
 export interface CompteFondsDetenus
   extends Pick<CompteVirementInterne, 'banqueId' | 'nature' | 'iban' | 'compte512' | 'tenaitFondsTravaux' | 'reserveAuFondsTravaux'> {
   /** Établissement de crédit (Banque.etablissement) ; null ou vide : non renseigné. */
@@ -308,6 +355,13 @@ export interface MandatFondsDetenus {
   fondement: string
   /** Mode de tenue propre au mandat (Mandat.modeComptesBancaires) ; null ou absent : celui du cabinet. */
   modeComptes?: ModeTenueComptes | null
+  /**
+   * Décision du 30/11/2026 (questions produit, F100) : premier jour du mandat (AAAA-MM-JJ), inclus. Absent ou null : non
+   * fourni, le mandat est tenu pour commencé.
+   */
+  debut?: string | null
+  /** Jour de fin du mandat (AAAA-MM-JJ) : le mandat ne compte plus ce jour-là. Absent ou null : mandat sans fin connue. */
+  fin?: string | null
   comptes: readonly CompteFondsDetenus[]
 }
 
@@ -336,7 +390,10 @@ export interface OptionsFondsDetenus {
 
 /** Solde d'un compte à la date (R. 814-34 : solde par compte). */
 export interface LigneFondsDetenus {
-  /** Mandat du compte ; null : compte déclaré sous plusieurs mandats, sans ventilation (🔴, attribué à aucun). */
+  /**
+   * Mandat du compte. Compte déclaré sous plusieurs mandats : le mandat en cours à la date (décision du 30/11/2026,
+   * questions produit, F100) ; null si plusieurs mandats sont en cours ce jour-là, ou aucun (non ventilé, attribué à aucun).
+   */
   mandatId: string | null
   /** Mandats qui déclarent le compte. */
   mandatIds: string[]
@@ -356,7 +413,7 @@ export interface LigneFondsDetenus {
   /**
    * true : compte bancaire partagé entre mandats (sous-compte du centralisateur, IBAN ou 512 communs) ; false : compte
    * identifié par son IBAN, propre au mandat ; null : compte sans IBAN, traité comme le compte global de l'administrateur
-   * tant que son IBAN n'est pas saisi (décision de Hugo du 17/11/2026, J62) : jamais supposé propre au mandat.
+   * tant que son IBAN n'est pas saisi (décision du 17/11/2026, J62) : jamais supposé propre au mandat.
    */
   mutualise: boolean | null
 }
@@ -449,6 +506,9 @@ interface MandatResolu {
   coproprieteId: string
   categorie: CategorieMission
   mode: ModeTenueComptes
+  /** Dates du mandat (F100) ; null : non fournie. */
+  debut: string | null
+  fin: string | null
   ventilationAbsente: boolean
   sansCompte: boolean
 }
@@ -466,7 +526,8 @@ interface CompteResolu {
 
 interface Resolution {
   mandats: MandatResolu[]
-  comptes: (CompteResolu & { mutualise: boolean | null })[]
+  /** `mandatId` : mandat auquel va le compte à la date (F100) ; null : aucun (compte non ventilé). */
+  comptes: (CompteResolu & { mandatId: string | null; mutualise: boolean | null })[]
   traitements: ReadonlyMap<string, Traitement[]>
 }
 
@@ -485,10 +546,23 @@ function verifierCompte(c: CompteFondsDetenus, m: MandatFondsDetenus): void {
   if (texteVide(c.banqueId)) throw new Error(`Mandat ${m.mandatId} : compte sans identifiant.`)
   if (!Object.hasOwn(NATURES_COMPTE_BANCAIRE, c.nature)) throw new Error(`${nom} : nature inconnue « ${c.nature} ».`)
   verifierMarquesFondsTravaux(c, nom)
-  const lu = COMPTE_512.exec(c.compte512)
-  if (!lu) throw new Error(`${nom} : compte « ${c.compte512} », 512 au format <syndicat>.512xx.<auxiliaire>.<repère> attendu.`)
+  const lu = COMPTE_FINANCIER.exec(c.compte512)
+  if (!lu)
+    throw new Error(
+      `${nom} : compte « ${c.compte512} », 512 au format <syndicat>.512xx.<auxiliaire>.<repère>, ou placement de classe 50 (501xx, 502xx), attendu.`,
+    )
   if (lu[1] !== m.segmentSyndicat)
     throw new Error(`${nom} : compte « ${c.compte512} » d'un autre syndicat (segment « ${m.segmentSyndicat} » attendu, D1).`)
+  if (estCompteDeClasse50(c.compte512) && c.nature !== 'placement')
+    throw new Error(`${nom} : compte « ${c.compte512} » de classe 50 (fonds placés) : nature « placement » attendue (décision du 20/11/2026, partie C, F98).`)
+}
+
+/** Décision du 30/11/2026 (questions produit, F100) : dates du mandat, facultatives ; la fin suit le début. */
+function verifierDatesDuMandat({ mandatId, debut, fin }: MandatFondsDetenus): void {
+  if (debut != null && !estDateIsoValide(debut)) throw new Error(`Mandat ${mandatId} : date de début invalide (${debut}), AAAA-MM-JJ attendu.`)
+  if (fin != null && !estDateIsoValide(fin)) throw new Error(`Mandat ${mandatId} : date de fin invalide (${fin}), AAAA-MM-JJ attendu.`)
+  if (debut != null && fin != null && fin <= debut)
+    throw new Error(`Mandat ${mandatId} : fin (${fin}) au plus tard à son début (${debut}) ; le mandat ne compte plus le jour de sa fin.`)
 }
 
 function verifierMandat(m: MandatFondsDetenus, segments: Map<string, string>): void {
@@ -500,6 +574,7 @@ function verifierMandat(m: MandatFondsDetenus, segments: Map<string, string>): v
   if (segment !== undefined && segment !== m.segmentSyndicat)
     throw new Error(`Syndicat ${m.coproprieteId} : deux segments (« ${segment} », « ${m.segmentSyndicat} ») selon les mandats.`)
   segments.set(m.coproprieteId, m.segmentSyndicat)
+  verifierDatesDuMandat(m)
   const vus = new Set<string>()
   for (const c of m.comptes) {
     verifierCompte(c, m)
@@ -588,21 +663,46 @@ function indexerComptes(m: MandatFondsDetenus, comptes: Map<string, CompteResolu
 /**
  * Partage du compte bancaire : un sous-compte du centralisateur, un 512 déclaré sous plusieurs mandats ou un IBAN commun
  * à plusieurs mandats est partagé ; un compte identifié par son IBAN, propre au mandat ; sans IBAN, traité comme le
- * compte global de l'administrateur tant que l'IBAN n'est pas saisi (J62 : null, jamais supposé propre).
+ * compte global de l'administrateur tant que l'IBAN n'est pas saisi (J62 : null, jamais supposé propre). `detenteurs` :
+ * le mandat auquel va le compte à la date (F100 : des mandats successifs ne se partagent pas le compte), sinon tous
+ * ceux qui le déclarent.
  */
-function partageDuCompte(c: CompteResolu, mandatsParIban: ReadonlyMap<string, ReadonlySet<string>>): boolean | null {
-  if (c.nature === 'sous_compte_centralisateur' || c.mandatIds.length > 1) return true
+function partageDuCompte(c: CompteResolu, detenteurs: readonly string[], mandatsParIban: ReadonlyMap<string, ReadonlySet<string>>): boolean | null {
+  if (c.nature === 'sous_compte_centralisateur' || detenteurs.length > 1) return true
   if (c.iban === null) return null
   return (mandatsParIban.get(c.iban)?.size ?? 0) > 1
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F100) : le mandat compte dès son jour de début, et ne compte plus le jour de
+ * sa fin ; une date non fournie ne borne rien.
+ */
+const estEnCoursA = ({ debut, fin }: Pick<MandatResolu, 'debut' | 'fin'>, date: string): boolean =>
+  (debut === null || debut <= date) && (fin === null || date < fin)
+
+/**
+ * Mandat auquel va un compte : le seul qui le déclare ; déclaré par plusieurs mandats (F100), le seul en cours à la date ;
+ * plusieurs en cours (passation non saisie), aucun, ou pas de date : aucun (null), comme avant la décision.
+ */
+function mandatDuCompte(c: CompteResolu, mandats: ReadonlyMap<string, MandatResolu>, date: string | undefined): string | null {
+  if (c.mandatIds.length === 1) return c.mandatIds[0]
+  if (date === undefined) return null
+  const enCours = c.mandatIds.filter((id) => {
+    const mandat = mandats.get(id)
+    return mandat !== undefined && estEnCoursA(mandat, date)
+  })
+  return enCours.length === 1 ? enCours[0] : null
 }
 
 /**
  * Lit et contrôle les données : chaque compte une fois, avec tous les mandats qui le déclarent. Le partage d'un compte
  * (même 512, même IBAN) se lit sur TOUS les mandats, filtre ou non : filtrer ne fait pas d'un compte partagé un compte
  * propre. Seuls les mandats retenus, et les comptes que l'un d'eux déclare, restent ; leur comptabilité est exigée.
- * La catégorie de chaque mandat suit les catégories du cabinet (J67, R91).
+ * La catégorie de chaque mandat suit les catégories du cabinet (J67, R91). `date` : jour du calcul, pour attribuer un
+ * compte déclaré par plusieurs mandats au mandat en cours ce jour-là (F100) ; absente (calcul sur une période) : un tel
+ * compte n'est attribué à aucun mandat.
  */
-function resoudre(donnees: DonneesFondsDetenus, filtre: readonly string[] | undefined, categories: CategoriesMission): Resolution {
+function resoudre(donnees: DonneesFondsDetenus, filtre: readonly string[] | undefined, categories: CategoriesMission, date?: string): Resolution {
   const traitements = indexerComptabilites(donnees.comptabilites)
   const retenus = new Set(mandatsRetenus(donnees.mandats, filtre).map((m) => m.mandatId))
   const segments = new Map<string, string>()
@@ -617,6 +717,8 @@ function resoudre(donnees: DonneesFondsDetenus, filtre: readonly string[] | unde
       coproprieteId: m.coproprieteId,
       categorie: categorieDuMandat(m.fondement, categories),
       mode,
+      debut: m.debut ?? null,
+      fin: m.fin ?? null,
       ventilationAbsente: mode === 'centralisateur_cabinet' && !m.comptes.some((c) => c.nature === 'sous_compte_centralisateur'),
       sansCompte: m.comptes.length === 0,
     }
@@ -624,12 +726,16 @@ function resoudre(donnees: DonneesFondsDetenus, filtre: readonly string[] | unde
   for (const m of mandats)
     if (retenus.has(m.mandatId) && !traitements.has(m.coproprieteId))
       throw new Error(`Comptabilité du syndicat ${m.coproprieteId} absente (mandat ${m.mandatId}) : ses soldes ne peuvent pas être calculés.`)
+  const parId = new Map(mandats.map((m) => [m.mandatId, m]))
+  const attribues = [...comptes.values()].map((c) => {
+    const mandatId = mandatDuCompte(c, parId, date)
+    return { ...c, mandatId, detenteurs: mandatId === null ? c.mandatIds : [mandatId] }
+  })
   const mandatsParIban = new Map<string, Set<string>>()
-  for (const c of comptes.values())
-    if (c.iban) mandatsParIban.set(c.iban, new Set([...(mandatsParIban.get(c.iban) ?? []), ...c.mandatIds]))
-  const lus = [...comptes.values()]
-    .filter((c) => c.mandatIds.some((id) => retenus.has(id)))
-    .map((c) => ({ ...c, mutualise: partageDuCompte(c, mandatsParIban) }))
+  for (const c of attribues) if (c.iban) mandatsParIban.set(c.iban, new Set([...(mandatsParIban.get(c.iban) ?? []), ...c.detenteurs]))
+  const lus = attribues
+    .filter((c) => c.detenteurs.some((id) => retenus.has(id)))
+    .map(({ detenteurs, ...c }) => ({ ...c, mutualise: partageDuCompte(c, detenteurs, mandatsParIban) }))
   return { mandats: mandats.filter((m) => retenus.has(m.mandatId)), comptes: lus, traitements }
 }
 
@@ -654,7 +760,7 @@ function lignesA(date: string, resolution: Resolution, perimetre: PerimetreFonds
   const soldes = soldesA(date, resolution)
   const categories = new Map(resolution.mandats.map((m) => [m.mandatId, m.categorie]))
   return resolution.comptes.map((c) => {
-    const mandatId = c.mandatIds.length === 1 ? c.mandatIds[0] : null
+    const { mandatId } = c
     return {
       mandatId,
       mandatIds: [...c.mandatIds],
@@ -842,7 +948,7 @@ export function fondsDetenusA(date: string, donnees: DonneesFondsDetenus, option
   verifierDate(date)
   const perimetre = perimetreRetenu(options.perimetre)
   const categories = categoriesRetenues(options.categoriesMission)
-  const resolution = resoudre(donnees, options.mandatIds, categories)
+  const resolution = resoudre(donnees, options.mandatIds, categories, date)
   const comptes = lignesA(date, resolution, perimetre)
   const mandats = fondsDesMandats(resolution.mandats, comptes)
   const inclus = comptes.filter((l) => l.inclus)
@@ -875,6 +981,236 @@ export function fondsDetenusA(date: string, donnees: DonneesFondsDetenus, option
  */
 export function controlerCouvertureA(date: string, donnees: DonneesFondsDetenus, options: Pick<OptionsFondsDetenus, 'mandatIds'> = {}): AnomalieFondsDetenus[] {
   return fondsDetenusA(date, donnees, options).anomalies.filter((a) => CODES_COUVERTURE.has(a.code))
+}
+
+// ─── État trimestriel figé (décision du 30/11/2026, questions produit, F97) ─────────────────
+
+/** Fin de trimestre : 31/03, 30/06, 30/09 ou 31/12 (C. com. R. 814-34 : états établis chaque trimestre). */
+const FIN_DE_TRIMESTRE = /^\d{4}-(?:03-31|06-30|09-30|12-31)$/
+const HEURE_DU_GEL = /^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/
+
+/** Gel d'un état trimestriel : l'appelant fournit l'identifiant, la date et l'heure de la production. */
+export interface SaisieGelEtatTrimestriel {
+  id: string
+  /** Fin du trimestre de l'état (AAAA-MM-JJ) : 31/03, 30/06, 30/09 ou 31/12. */
+  finTrimestre: string
+  /** Date de la production de l'état (AAAA-MM-JJ). */
+  date: string
+  /** Heure de la production (HH:MM ou HH:MM:SS). */
+  heure: string
+}
+
+/** Écritures d'un syndicat connues au gel : celles datées au plus tard de la fin du trimestre. */
+export interface EcrituresRetenuesAuGel {
+  coproprieteId: string
+  traitementIds: readonly string[]
+}
+
+/**
+ * État trimestriel figé à sa production (décision du 30/11/2026, questions produit, F97) : son contenu ne se recalcule
+ * plus. La table qui le garde et l'écran restent à faire.
+ */
+export interface EtatTrimestrielFige {
+  id: string
+  debutTrimestre: string
+  finTrimestre: string
+  /** Date du gel (AAAA-MM-JJ). */
+  figeLe: string
+  /** Heure du gel (HH:MM ou HH:MM:SS). */
+  figeA: string
+  /** Empreinte du contenu (empreinte.ts : SHA-256, 64 caractères hexadécimaux) : elle change si un seul chiffre change. */
+  empreinte: string
+  /**
+   * Empreinte de l'enregistrement : identifiant, trimestre, date et heure du gel, empreinte du contenu et écritures
+   * connues au gel. Elle change si l'un d'eux est retouché après le gel ; la réédition et l'alerte la vérifient.
+   */
+  empreinteEnregistrement: string
+  /** Contenu figé : les fonds détenus à la fin du trimestre, tels que produits. */
+  etat: FondsDetenus
+  /** Écritures connues au gel, par syndicat : elles fondent le contrôle des écritures passées après le gel. */
+  ecrituresRetenues: readonly EcrituresRetenuesAuGel[]
+}
+
+/** Copie gelée en profondeur d'un contenu fait de valeurs simples, de listes et d'objets. */
+function copieGelee<T>(valeur: T): T {
+  const geler = (v: unknown): unknown => {
+    if (v === null || typeof v !== 'object') return v
+    if (Array.isArray(v)) return Object.freeze(v.map(geler))
+    return Object.freeze(Object.fromEntries(Object.entries(v).map(([cle, contenu]) => [cle, geler(contenu)])))
+  }
+  return geler(valeur) as T
+}
+
+/** Empreinte du contenu d'un état trimestriel : sa fin de trimestre et ses fonds détenus ; ni la date ni l'heure du gel. */
+export const empreinteEtatTrimestriel = ({ finTrimestre, etat }: Pick<EtatTrimestrielFige, 'finTrimestre' | 'etat'>): string =>
+  empreinteDuContenu({ finTrimestre, etat })
+
+/**
+ * Empreinte de l'enregistrement d'un état figé : ce que l'empreinte du contenu ne couvre pas (identifiant, début du
+ * trimestre, date et heure du gel, écritures connues au gel), avec l'empreinte du contenu elle-même.
+ */
+export const empreinteEnregistrementEtatTrimestriel = ({
+  id,
+  debutTrimestre,
+  finTrimestre,
+  figeLe,
+  figeA,
+  empreinte,
+  ecrituresRetenues,
+}: Omit<EtatTrimestrielFige, 'etat' | 'empreinteEnregistrement'>): string =>
+  empreinteDuContenu({ id, debutTrimestre, finTrimestre, figeLe, figeA, empreinte, ecrituresRetenues })
+
+/**
+ * Refuse un état figé qui ne correspond plus à ses empreintes : contenu (la décision), puis enregistrement (date, heure,
+ * trimestre, écritures connues au gel). `consequence` : ce que l'appelant ne peut alors pas faire.
+ */
+function verifierEtatFige(fige: EtatTrimestrielFige, consequence: string): void {
+  const modifie = `l'état figé a été modifié, ${consequence}`
+  if (empreinteEtatTrimestriel(fige) !== fige.empreinte) throw new Error(`État trimestriel « ${fige.id} » : contenu différent de son empreinte ; ${modifie}.`)
+  if (empreinteEnregistrementEtatTrimestriel(fige) !== fige.empreinteEnregistrement)
+    throw new Error(
+      `État trimestriel « ${fige.id} » : date, heure, trimestre ou écritures connues au gel différents de l'empreinte de l'enregistrement ; ${modifie}.`,
+    )
+}
+
+function verifierSaisieGel({ id, finTrimestre, date, heure }: SaisieGelEtatTrimestriel, etatsFiges: readonly Pick<EtatTrimestrielFige, 'id'>[]): void {
+  if (texteVide(id)) throw new Error('État trimestriel sans identifiant.')
+  if (!estDateIsoValide(finTrimestre) || !FIN_DE_TRIMESTRE.test(finTrimestre))
+    throw new Error(`État trimestriel « ${id} » : date ${finTrimestre}, fin de trimestre attendue (31/03, 30/06, 30/09 ou 31/12).`)
+  verifierDate(date, 'Date du gel')
+  if (!HEURE_DU_GEL.test(heure)) throw new Error(`État trimestriel « ${id} » : heure invalide (${heure}), HH:MM ou HH:MM:SS attendu.`)
+  if (date < finTrimestre)
+    throw new Error(
+      `État trimestriel « ${id} » : l'état du trimestre clos le ${dateIsoVersFr(finTrimestre)} ne peut pas être figé avant la fin du trimestre (gel du ${dateIsoVersFr(date)}).`,
+    )
+  if (etatsFiges.some((fige) => fige.id === id)) throw new Error(`État trimestriel « ${id} » déjà figé.`)
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F97) : fige l'état trimestriel au moment où il est produit, avec la date,
+ * l'heure (fournies par l'appelant) et l'empreinte de son contenu, sur le principe d'etats-comptables.figerEdition.
+ * Contenu : les fonds détenus à la fin du trimestre (fondsDetenusA). `etatsFiges` : les états déjà figés ; un état ne
+ * se fige qu'une fois. L'enregistrement entier (date, heure, trimestre, écritures connues au gel) reçoit sa propre
+ * empreinte. Fonction pure : le résultat est gelé en profondeur, les données reçues ne sont pas touchées.
+ * 🔵 Déduit : un état ne se fige pas avant la fin de son trimestre (comme une édition ne couvre pas l'avenir).
+ */
+export function figerEtatTrimestriel(
+  saisie: SaisieGelEtatTrimestriel,
+  donnees: DonneesFondsDetenus,
+  etatsFiges: readonly Pick<EtatTrimestrielFige, 'id'>[],
+  options: OptionsFondsDetenus = {},
+): EtatTrimestrielFige {
+  verifierSaisieGel(saisie, etatsFiges)
+  const { finTrimestre } = saisie
+  const etat = fondsDetenusA(finTrimestre, donnees, options)
+  const { a, m } = decomposerDateIso(finTrimestre)
+  const traitements = indexerComptabilites(donnees.comptabilites)
+  const ecrituresRetenues = [...new Set(etat.mandats.map((mandat) => mandat.coproprieteId))].map((coproprieteId) => ({
+    coproprieteId,
+    traitementIds: (traitements.get(coproprieteId) ?? []).filter((t) => t.date <= finTrimestre).map((t) => t.id),
+  }))
+  const enregistrement = {
+    id: saisie.id.trim(),
+    debutTrimestre: composerDateIso(a, m - 2, 1),
+    finTrimestre,
+    figeLe: saisie.date,
+    figeA: saisie.heure,
+    empreinte: empreinteEtatTrimestriel({ finTrimestre, etat }),
+    ecrituresRetenues,
+  }
+  return copieGelee({ ...enregistrement, empreinteEnregistrement: empreinteEnregistrementEtatTrimestriel(enregistrement), etat })
+}
+
+/** Réédition d'un état trimestriel figé : l'état tel qu'il a été produit, avec la date, l'heure et l'empreinte du gel. */
+export type ReeditionEtatTrimestriel = Pick<EtatTrimestrielFige, 'id' | 'finTrimestre' | 'figeLe' | 'figeA' | 'empreinte' | 'etat'>
+
+/**
+ * Décision du 30/11/2026 (questions produit, F97) : la réédition relit l'état figé et ne recalcule jamais ; elle ne
+ * reçoit donc ni les mandats ni les écritures. Refuse un état dont le contenu ne correspond plus à son empreinte, ou dont
+ * la date, l'heure, le trimestre ou les écritures connues au gel ne correspondent plus à l'empreinte de l'enregistrement.
+ */
+export function reediterEtatTrimestriel(fige: EtatTrimestrielFige): ReeditionEtatTrimestriel {
+  verifierEtatFige(fige, 'il ne peut pas être réédité')
+  const { id, finTrimestre, figeLe, figeA, empreinte, etat } = fige
+  return { id, finTrimestre, figeLe, figeA, empreinte, etat }
+}
+
+/** Écriture passée après le gel d'un état trimestriel, datée au plus tard de la fin du trimestre. */
+export interface EcriturePosterieureAuGel {
+  coproprieteId: string
+  traitementId: string
+  date: string
+  famille: FamilleTraitement
+  /** L'écriture mouvemente un compte de l'état figé : son solde de fin de trimestre n'est plus celui de l'état envoyé. */
+  modifieLesFonds: boolean
+}
+
+export interface AlerteEcrituresApresGel {
+  etatId: string
+  figeLe: string
+  figeA: string
+  /** Écritures datées du trimestre, passées après le gel (la décision), par date. */
+  duTrimestre: EcriturePosterieureAuGel[]
+  /** 🔵 Écritures datées d'avant le trimestre, passées après le gel : elles changent aussi le solde de fin de trimestre. */
+  anterieuresAuTrimestre: EcriturePosterieureAuGel[]
+  /** Texte de l'alerte ; null : aucune écriture passée après le gel. */
+  message: string | null
+}
+
+const accorder = (nombre: number, mot: string): string => `${nombre} ${mot}${nombre > 1 ? 's' : ''}`
+
+function messageApresGel(fige: EtatTrimestrielFige, duTrimestre: number, anterieures: number, surLesComptes: number): string | null {
+  const total = duTrimestre + anterieures
+  if (total === 0) return null
+  const passees = total > 1 ? 'écritures datées au plus tard de la fin du trimestre ont été passées' : 'écriture datée au plus tard de la fin du trimestre a été passée'
+  const effet =
+    surLesComptes > 0
+      ? `dont ${surLesComptes} sur les comptes de l’état : l’état envoyé diffère des comptes d’aujourd’hui.`
+      : 'aucune sur les comptes de l’état : ses soldes ne changent pas.'
+  return (
+    `État trimestriel au ${dateIsoVersFr(fige.finTrimestre)}, figé le ${dateIsoVersFr(fige.figeLe)} à ${fige.figeA} : ${total} ${passees} après le gel ` +
+    `(${accorder(duTrimestre, 'datée')} du trimestre, ${accorder(anterieures, 'antérieure')}), ${effet}`
+  )
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F97) : alerte qui liste les écritures datées du trimestre mais passées
+ * après le gel ; le cabinet voit que l'état envoyé diffère des comptes d'aujourd'hui. `comptabilites` : les écritures
+ * d'aujourd'hui de chaque syndicat de l'état (toutes exigées). Une écriture est « passée après le gel » quand elle est
+ * datée au plus tard de la fin du trimestre et absente des écritures connues au gel (une écriture ne porte pas sa date
+ * d'enregistrement). Rien n'est recalculé : l'état figé reste celui qui a été envoyé. Refuse un état figé retouché
+ * (contenu, date, heure, trimestre ou écritures connues au gel) : l'alerte serait faussée sans que rien ne le montre.
+ */
+export function ecrituresPosterieuresAuGel(fige: EtatTrimestrielFige, comptabilites: readonly ComptabiliteSyndicat[]): AlerteEcrituresApresGel {
+  verifierEtatFige(fige, 'les écritures passées après le gel ne peuvent pas être listées')
+  const traitements = indexerComptabilites(comptabilites)
+  const nouvelles: EcriturePosterieureAuGel[] = []
+  for (const { coproprieteId, traitementIds } of fige.ecrituresRetenues) {
+    const actuels = traitements.get(coproprieteId)
+    if (!actuels) throw new Error(`Comptabilité du syndicat ${coproprieteId} absente : les écritures passées après le gel de l'état « ${fige.id} » ne peuvent pas être listées.`)
+    const connues = new Set(traitementIds)
+    const comptesDeLEtat = new Set(fige.etat.comptes.filter((l) => l.coproprieteId === coproprieteId).map((l) => l.compte512))
+    for (const t of actuels)
+      if (t.date <= fige.finTrimestre && !connues.has(t.id))
+        nouvelles.push({
+          coproprieteId,
+          traitementId: t.id,
+          date: t.date,
+          famille: t.famille,
+          modifieLesFonds: t.mouvements.some((mouvement) => comptesDeLEtat.has(mouvement.compte)),
+        })
+  }
+  nouvelles.sort((x, y) => x.date.localeCompare(y.date) || x.traitementId.localeCompare(y.traitementId))
+  const duTrimestre = nouvelles.filter((e) => e.date >= fige.debutTrimestre)
+  const anterieuresAuTrimestre = nouvelles.filter((e) => e.date < fige.debutTrimestre)
+  return {
+    etatId: fige.id,
+    figeLe: fige.figeLe,
+    figeA: fige.figeA,
+    duTrimestre,
+    anterieuresAuTrimestre,
+    message: messageApresGel(fige, duTrimestre.length, anterieuresAuTrimestre.length, nouvelles.filter((e) => e.modifieLesFonds).length),
+  }
 }
 
 // ─── Annexe : solde bancaire et suspens de rapprochement (J67, R92) ─────────────────────────
@@ -1052,7 +1388,7 @@ export function echeancesFondsDetenusDeLAnnee(annee: number, options: OptionsJou
       echeance(fin, 'etat_trimestriel', `États du trimestre clos le ${fr}, pour chaque mandat non clos`, { date: ajouterJours(fin, 15), acte: ACTE_ETATS }, options),
     )
     if (mois === 6 || mois === 12) {
-      // R. 814-30 : « avant le 15 mars et le 15 septembre » : le 14 au plus tard (décision de Hugo du 17/11/2026, J63).
+      // R. 814-30 : « avant le 15 mars et le 15 septembre » : le 14 au plus tard (décision du 17/11/2026, J63).
       const avantLe = mois === 6 ? composerDateIso(annee, 9, 15) : composerDateIso(annee + 1, 3, 15)
       liste.push(
         echeance(
@@ -1104,11 +1440,14 @@ export interface MaximumInterneFondsDetenus {
   perimetre: PerimetreFondsDetenus
 }
 
-const LIBELLE_MAXIMUM_INTERNE = 'Maximum des fonds détenus sur la période : indicateur interne, sans valeur réglementaire'
+/** Décision du 30/11/2026 (questions produit, F101) : libellé fixe de l'indicateur. */
+export const LIBELLE_MAXIMUM_INTERNE = 'Maximum des fonds détenus sur la période : indicateur interne, sans valeur réglementaire'
 
 /**
  * Maximum, sur une période, du total des fonds détenus en fin de journée : INDICATEUR INTERNE seulement (note, § 4.2,
- * option ; 🔴 à garder ou non). Aucun texte lu ne le demande à un administrateur judiciaire inscrit.
+ * option). Aucun texte lu ne le demande à un administrateur judiciaire inscrit. Décision du 30/11/2026 (questions
+ * produit, F101) : gardé, affiché nulle part par défaut, jamais repris dans un état envoyé au juge, au parquet, au
+ * commissaire aux comptes ou à la caisse de garantie (aucun état de ce module ne l'appelle : garde de test).
  */
 export function maximumInterneFondsDetenus(du: string, au: string, donnees: DonneesFondsDetenus, options: OptionsFondsDetenus = {}): MaximumInterneFondsDetenus {
   verifierDate(du, 'Début de période')

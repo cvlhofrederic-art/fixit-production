@@ -43,8 +43,8 @@ import { SERVICOS_DISTRITO } from '@/lib/data/pt-servicos-distrito'
 import { SERVICOS_CONCELHO } from '@/lib/data/pt-servicos-concelho'
 import { METODOS_METIER } from '@/lib/data/pt-metodos'
 import provas from '@/data/seo/local-proof.json'
-import { comPrecoCapoto, sitemapsPt } from '@/lib/sitemap-pt-pages'
-import { DATA_PRECO_CAPOTO, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
+import { comChantiersGrelha, comFotosEquipa, comPrecoCapoto, sitemapsPt } from '@/lib/sitemap-pt-pages'
+import { DATA_PONTE_DE_LIMA, DATA_PRECO_CAPOTO, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
 import { precoPara } from '@/lib/seo/pt-provas-locais'
 
 const BASE = 'https://vitfix.io'
@@ -58,6 +58,11 @@ const COM_IVA = 'entre 56,18 € e 71,34 € por m²'
 const ZONA = 'Nos distritos do Porto, Braga e Aveiro, a equipa VITFIX aplica capoto (sistema ETICS)'
 /** Première phrase de la réponse et de la section des prix : prix sans IVA, puis avec IVA, dans la même phrase. */
 const PRIMEIRA_FRASE = `${ZONA} por ${PRECO}, ou seja, ${COM_IVA} com IVA, conforme a taxa aplicável à obra (preços de outubro de 2026).`
+// Ponte de Lima (06/12/2026, « tout ce qu'on fait sur Porto ») : même réponse, zone complétée par le concelho, propre à sa page.
+const PRIMEIRA_FRASE_PONTE_DE_LIMA = PRIMEIRA_FRASE.replace('Nos distritos do Porto, Braga e Aveiro,', 'No concelho de Ponte de Lima, como nos distritos do Porto, Braga e Aveiro,')
+// Viana do Castelo (15/12/2026, distrito entier) : même réponse, zone des quatre distritos, propre à sa page.
+const PRIMEIRA_FRASE_VIANA = PRIMEIRA_FRASE.replace('Nos distritos do Porto, Braga e Aveiro,', 'Nos distritos do Porto, Braga, Aveiro e Viana do Castelo,')
+const primeiraFrase = (cidade: string) => ({ 'ponte-de-lima': PRIMEIRA_FRASE_PONTE_DE_LIMA, 'viana-do-castelo': PRIMEIRA_FRASE_VIANA })[cidade] ?? PRIMEIRA_FRASE
 /** Verba 2.27 d'après le texte de la Lista I (informação vinculativa AT 29260). */
 const VERBA_2_27 = 'verba 2.27 (empreitadas de beneficiação, remodelação, renovação, restauro, reparação ou conservação de imóveis ou partes autónomas destes afetos à habitação; os materiais incorporados pagam 23% quando excedem 20% do valor global da prestação de serviços)'
 /** Exemple : simple multiplication par une surface nommée, jamais un devis. */
@@ -112,7 +117,7 @@ function textos(valor: unknown, origem: string): { origem: string; texto: string
 }
 
 /** Braga, Aveiro et Ovar : réponse sans prix le 27/10, même prix que le reste de la grille depuis le 28/10/2026. */
-const BRAGA_AVEIRO_OVAR = CITIES.filter((c) => c.distrito !== 'Porto' && c.slug !== 'agueda').map((c) => c.slug)
+const BRAGA_AVEIRO_OVAR = CITIES.filter((c) => ['Braga', 'Aveiro'].includes(c.distrito) && c.slug !== 'agueda').map((c) => c.slug)
 
 describe('prix réel du capoto (27/10/2026, mêmes prix à Braga, Aveiro et Ovar le 28/10/2026)', () => {
   it('les montants écrits sont la simple multiplication de la fourchette réelle', () => {
@@ -139,10 +144,12 @@ describe('prix réel du capoto (27/10/2026, mêmes prix à Braga, Aveiro et Ovar
     expect(precosCapoto.map((b) => b.origem).sort((a, b) => a.localeCompare(b))).toEqual([
       `BLOG_ARTICLES[${ARTIGO_CAPOTO}].sections[Preços do capoto em 2026].content`,
       `BLOG_ARTICLES[${ARTIGO_HUMIDADE}].sections[Custos de tratamento da humidade].content`,
+      `CITIES[ponte-de-lima].serviceCityOverrides.isolamento-termico.respostas.${PERGUNTA}`,
+      `CITIES[viana-do-castelo].serviceCityOverrides.isolamento-termico.respostas.${PERGUNTA}`,
       `SERVICES[isolamento-termico].faqs[${PERGUNTA}].answer`,
     ])
     for (const { origem, texto } of precosCapoto) {
-      expect(texto, origem).toMatch(/nos distritos do Porto, Braga e Aveiro, a equipa VITFIX/i)
+      expect(texto, origem).toMatch(/nos distritos do Porto, Braga(?: e Aveiro|, Aveiro e Viana do Castelo), a equipa VITFIX/i)
       // Plus de liste de concelhos avec le prix (zone du 28/10/2026 : les trois distritos entiers).
       expect(texto, origem).not.toMatch(/Ovar e Águeda|distrito do Porto e nos concelhos/i)
       expect(texto, origem).toContain(PRECO)
@@ -183,12 +190,12 @@ describe('prix réel du capoto (27/10/2026, mêmes prix à Braga, Aveiro et Ovar
     expect(resposta).toContain('valoriza o imóvel ao melhorar a sua classe energética')
   })
 
-  it('pages métier x ville isolamento-termico : prix et zone sur les 22 villes, aucun Offer dans le JSON-LD', async () => {
+  it('pages métier x ville isolamento-termico : prix et zone sur les 24 villes, aucun Offer dans le JSON-LD', async () => {
     const combos = getAllPageCombos().filter((c) => c.service.slug === 'isolamento-termico')
-    expect(combos).toHaveLength(22)
+    expect(combos).toHaveLength(24)
     for (const c of combos) {
       const { texte, jsonLd } = await renderPage(ServiceCityPage(params(c.slug)))
-      expect(texte, c.slug).toContain(PRIMEIRA_FRASE)
+      expect(texte, c.slug).toContain(primeiraFrase(c.city.slug))
       expect(texte, c.slug).toContain(EXEMPLO_150)
       expect(texte, c.slug).not.toContain(RESPOSTA_SEM_PRECO_RETIRADA)
       for (const antigo of ANTIGOS) expect(texte, c.slug).not.toContain(antigo)
@@ -263,10 +270,18 @@ describe('prix réel du capoto (27/10/2026, mêmes prix à Braga, Aveiro et Ovar
     for (const slug of [ARTIGO_CAPOTO, ARTIGO_HUMIDADE]) expect(BLOG_ARTICLES.find((a) => a.slug === slug)?.dateModified, slug).toBe(DATA_ZONA_DISTRITOS)
     const urls = Object.values(sitemapsPt(BASE)).flat()
     const date = (chemin: string) => urls.find((u) => u.url === `${BASE}${chemin}`)?.lastModified
-    for (const chemin of [
-      ...getAllPageCombos().filter((c) => c.service.slug === 'isolamento-termico').map((c) => `/pt/servicos/${c.slug}/`),
-      '/pt/perto-de-mim/isolamento-termico/',
-    ]) expect(date(chemin), chemin).toBe(attendue)
+    // Chantiers réels publiés sur une page métier x ville, photos des travaux de l'équipe sur le hub : leur date de mise en
+    // production l'emporte quand elle est plus récente.
+    // Ponte de Lima : page créée le jour de son ajout (DATA_PONTE_DE_LIMA), comme le lien vers elle sur le hub ; elle lie
+    // Viana do Castelo, sa voisine, depuis l'ajout de celle-ci (DATA_VIANA_DO_CASTELO), date aussi de la page de Viana do
+    // Castelo et du lien vers elle sur le hub.
+    const maisRecente = (a: string, b: string) => (a.localeCompare(b) >= 0 ? a : b)
+    expect(DATA_VIANA_DO_CASTELO > DATA_PONTE_DE_LIMA).toBe(true)
+    for (const c of getAllPageCombos().filter((p) => p.service.slug === 'isolamento-termico')) {
+      const base = ['ponte-de-lima', 'viana-do-castelo'].includes(c.city.slug) ? maisRecente(attendue ?? '', DATA_VIANA_DO_CASTELO) : attendue ?? ''
+      expect(date(`/pt/servicos/${c.slug}/`), c.slug).toBe(comChantiersGrelha('isolamento-termico', c.city.slug, base))
+    }
+    expect(date('/pt/perto-de-mim/isolamento-termico/')).toBe(comFotosEquipa('/pt/perto-de-mim/isolamento-termico/', maisRecente(attendue ?? '', DATA_VIANA_DO_CASTELO)))
     for (const slug of [ARTIGO_CAPOTO, ARTIGO_HUMIDADE]) expect(date(`/pt/blog/${slug}/`), slug).toBe(DATA_ZONA_DISTRITOS)
     // La date la plus récente l'emporte, pour isolamento-termico seulement.
     expect(comPrecoCapoto('isolamento-termico', '2026-10-14')).toBe(attendue)

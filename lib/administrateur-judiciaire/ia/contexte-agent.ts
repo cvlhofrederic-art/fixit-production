@@ -7,10 +7,14 @@
  * copropriétaires débiteurs sont transmis. Le serveur remplace les noms par des pseudonymes avant le modèle
  * (ia/pseudonymes.ts : tout nouveau champ de nom ajouté ici se déclare dans CHAMPS_NOMS) et masque en plus e-mails,
  * téléphones, IBAN et adresses.
+ * Mandat : statut et pastilles calculées à côté (« Fin de mission proche », « Prorogation demandée » avec la date de la
+ * demande, « Notification en cours »), par la fonction des écrans (domain/indicateurs-transmis.ts ; décision du
+ * 02/12/2026, #927 · 5 A).
  * Fonction pure : la date de référence et le mode sont passés en paramètre.
  */
 import type { CoproprieteVue } from '@/lib/administrateur-judiciaire/domain/coproprietes'
 import { dateVersIso } from '@/lib/administrateur-judiciaire/domain/dates'
+import { indicateursTransmis } from '@/lib/administrateur-judiciaire/domain/indicateurs-transmis'
 import type {
   Contrat,
   Coproprietaire,
@@ -90,6 +94,8 @@ export function construireContexteAgent(e: EntreeContexteAgent): Record<string, 
         dureeMois: c.dureeMois,
         finDeMission: jour(c.echeance),
         statut: c.statut,
+        // Pastilles calculées à côté du statut, comme à l'écran (décision du 02/12/2026, #927 · 5 A).
+        ...indicateursTransmis(c, e.aujourdhui),
         notificationOrdonnance: c.notifOrdonnance,
       },
     })),

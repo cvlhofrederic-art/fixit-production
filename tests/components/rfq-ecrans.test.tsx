@@ -25,6 +25,7 @@ vi.mock('next/navigation', () => ({
 
 import RFQSection from '@/components/dashboard/RFQSection'
 import { LanguageProvider } from '@/lib/i18n/context'
+import { MESSAGES_REFUS_DOCUMENTS } from '@/lib/documents/messages-refus'
 import SupplierResponsePage from '@/app/(commun)/rfq/repondre/[token]/page'
 
 const DEMANDE = '44444444-4444-4444-8444-444444444444'
@@ -78,6 +79,26 @@ describe('Devis Fournisseurs — décision de la société sur une offre', () =>
     expect(await screen.findByText('Erreur')).toBeInTheDocument()
     expect(screen.queryByText('Offre refusée')).toBeNull()
     expect(h.from).not.toHaveBeenCalled()
+  })
+})
+
+describe('Devis Fournisseurs — liste illisible pendant une panne (28/11/2026)', () => {
+  const ouvrir = async (locale: 'fr' | 'pt') => {
+    await act(async () => { render(<LanguageProvider initialLocale={locale}><RFQSection artisan={{ id: 'fiche', country: locale === 'pt' ? 'PT' : 'FR' }} orgRole="pro_societe" /></LanguageProvider>) })
+  }
+
+  it('droits d’un invité momentanément illisibles (503) : « réessayez » dans la langue de l’écran, pas une liste vide muette', async () => {
+    repondre = () => ({ statut: 503, corps: { error: MESSAGES_REFUS_DOCUMENTS.perimetre_illisible.fr, code: 'perimetre_illisible' } })
+    await ouvrir('pt')
+    expect(await screen.findByText(MESSAGES_REFUS_DOCUMENTS.perimetre_illisible.pt)).toBeInTheDocument()
+  })
+
+  it('tout autre échec de la liste : l’écran d’avant, sans ce message', async () => {
+    repondre = () => ({ statut: 500, corps: { error: 'Erreur serveur' } })
+    await ouvrir('fr')
+    // Fin du chargement (réponse lue, état posé) avant d'affirmer l'absence du message.
+    expect(await screen.findByText('Aucune demande de devis')).toBeInTheDocument()
+    expect(screen.queryByText(MESSAGES_REFUS_DOCUMENTS.perimetre_illisible.fr)).toBeNull()
   })
 })
 

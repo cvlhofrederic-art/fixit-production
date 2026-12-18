@@ -42,8 +42,9 @@ const socle = {
 describe('registre des gabarits', () => {
   it('tient ses invariants : familles, formes, champs requis du contexte, fondement ou pratique déclarée', () => {
     expect(verifierRegistreGabarits()).toEqual([])
-    // 13, plus l'information au notaire et le certificat de règlement des charges (J67, R108)
-    expect(CLES_GABARITS_COURRIER).toHaveLength(15)
+    // 13, plus l'information au notaire et le certificat de règlement des charges (J67, R108), plus la copie de la
+    // décision de l'administrateur provisoire (décision du 30/11/2026, questions produit, F117)
+    expect(CLES_GABARITS_COURRIER).toHaveLength(16)
   })
 
   it('avis d’appel de fonds (point 17) : forme libre, e-mail direct comme Gestéam, contexte « appel copropriétaire »', () => {
@@ -83,6 +84,18 @@ describe('registre des gabarits', () => {
     expect(gabaritCourrier('attestation_non_recours')).toMatchObject({ formeLegale: 'libre' })
     expect(gabaritCourrier('attestation_non_recours').sansTexte).toMatch(/pratique/i)
     expect(gabaritCourrier('certificat_art20_ii_1').sansTexte).toBeNull()
+  })
+
+  it('PV de carence, décision du 20/11/2026 (partie C, F21) : motif de la carence requis, pas pour une assemblée qui a voté', () => {
+    const g = gabaritCourrier('pv_carence')
+    expect(g.champsPropres).toContain('ag.motifCarence')
+    expect(champsDuContexte('assemblee').map((c) => c.cle)).toContain('ag.motifCarence')
+    expect(g.mentions).toContain(
+      "Motif : aucun copropriétaire présent, représenté ni ayant voté par correspondance, ou réunion non tenue et son motif (lieu fermé, incident…)",
+    )
+    expect(g.sansTexte).toMatch(/assemblée qui s'est tenue et a voté \(motif « syndic non désigné »\) : procès-verbal ordinaire, à notifier/)
+    expect(controlerContexteFusion('pv_carence', {}).manquants.map((c) => c.cle)).toContain('ag.motifCarence')
+    expect(verifierRegistreGabarits()).toEqual([])
   })
 
   it('convocation avec vote par correspondance : 21 jours, mention de la voie postale (art. 64-2), remise contre émargement (art. 64-3)', () => {

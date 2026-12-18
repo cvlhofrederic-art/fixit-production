@@ -247,7 +247,7 @@ export default function CarnetDeVisiteSection({ artisan, orgRole }: { artisan: i
 
         {/* Photo lightbox */}
         {preview && (
-          <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: 16 }} onClick={() => setPreview(null)}>
+          <div className="dn-sombre" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: 16 }} onClick={() => setPreview(null)}>
             <div style={{ position: 'relative', maxWidth: 768, width: '100%' }} onClick={e => e.stopPropagation()}>
               <Image src={lienPhoto(preview.url) ?? preview.url} alt={preview.title} width={800} height={600} style={{ width: '100%', borderRadius: 6 }} sizes="(max-width: 768px) 100vw, 768px" />
               <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, background: 'rgba(0,0,0,.6)', borderRadius: '0 0 6px 6px', padding: 12 }}>
@@ -311,7 +311,7 @@ export default function CarnetDeVisiteSection({ artisan, orgRole }: { artisan: i
                     })()}
                   </div>
                   {photo.maitreOuvrage && (
-                    <div className="v5-gal-dt" style={{ color: '#F57C00' }}>{photo.maitreOuvrage}</div>
+                    <div className="v5-gal-dt" style={{ color: 'var(--tv-primary, #F57C00)' }}>{photo.maitreOuvrage}</div>
                   )}
                 </div>
                 <button
@@ -412,6 +412,7 @@ export default function CarnetDeVisiteSection({ artisan, orgRole }: { artisan: i
       {/* Photo lightbox */}
       {preview && (
         <div
+          className="dn-sombre"
           style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: 16 }}
           onClick={() => setPreview(null)}
         >

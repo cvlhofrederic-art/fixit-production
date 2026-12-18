@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { codeGedDuClassement, confirmerClassement, suggererClassement } from '@/lib/administrateur-judiciaire/domain/classement-pieces-ged'
+import { echeanceConservation } from '@/lib/administrateur-judiciaire/domain/conservation-documents-ged'
 import { classerDocument } from '@/lib/administrateur-judiciaire/domain/import-documents-mandat'
 import { NATURE_VENTE_AMIABLE, piecesMutationSyndic } from '@/lib/administrateur-judiciaire/domain/pieces-mutation-ged'
 import { controlerPieces } from '@/lib/administrateur-judiciaire/domain/pieces-obligatoires-ged'
@@ -12,16 +13,19 @@ import {
   TYPES_GENERIQUES_DOCUMENT,
 } from '@/lib/administrateur-judiciaire/domain/referentiel-types-document'
 import {
+  CANDIDATS_ORDONNANCE_SOURCE_MANDAT,
   CODE_A_CONFIRMER_PREFIXE,
   CODE_GED_PREFIXE,
   candidatsDuDocument,
   categorieDuTypeEntreprise,
   codeTypeDocument,
   codeTypesAConfirmer,
+  confirmerOrdonnanceSourceMandat,
   correspondAuModele,
   correspondanceTypeJudiciaire,
   creerReferenceTypeDocument,
   dossierDuLien,
+  estOrdonnanceSourceAConfirmer,
   familleDiagnosticDuType,
   groupeAssociation,
   liensDuTypeDocument,
@@ -213,15 +217,24 @@ describe('code dans DocumentLocal.type (schéma inchangé)', () => {
     expect(() => codeTypeDocument({ categorie: 'Mairie', type: 'Permis de construire' }, 'copropriete')).toThrow(/Mairie/)
     expect(lireTypeDocumentLocal({ entiteType: 'copropriete', type: `${CODE_GED_PREFIXE}Mairie|Permis de construire` })).toMatchObject({ nature: 'libre' })
     expect(lireTypeDocumentLocal({ entiteType: 'copropriete', type: `${CODE_GED_PREFIXE}Mairie` })).toMatchObject({ nature: 'libre' })
-    expect(referenceDuDocument({ entiteType: 'mandat', type: 'ordonnance' })).toEqual({ categorie: 'Tribunal', type: 'Ordonnance de désignation' })
+    // décision du 30/11/2026 (F124) : l'ordonnance héritée d'un mandat n'a plus de référence GED tant qu'elle n'est pas confirmée
+    expect(referenceDuDocument({ entiteType: 'mandat', type: 'ordonnance' })).toBeNull()
     expect(referenceDuDocument({ entiteType: 'reprise', type: 'carnet' })).toBeNull()
   })
 
   it('valeurs héritées : ordonnance source d’un mandat, journal de reprise, libellé libre', () => {
     expect(lireTypeDocumentLocal({ entiteType: 'mandat', type: 'ordonnance' })).toEqual({
       nature: 'ordonnance_source_mandat',
-      ref: { categorie: 'Tribunal', type: 'Ordonnance de désignation' },
+      candidats: [
+        { categorie: 'Tribunal', type: 'Ordonnance de désignation' },
+        { categorie: 'Tribunal', type: 'Ordonnance de prolongation de mission' },
+        { categorie: 'Tribunal', type: 'Ordonnance de fin de mission' },
+        { categorie: 'Tribunal', type: 'Ordonnance de taxe' },
+        { categorie: 'Base', type: 'Ordonnance (autres)' },
+      ],
     })
+    // la valeur héritée ne vaut que sous un mandat
+    expect(lireTypeDocumentLocal({ entiteType: 'copropriete', type: 'ordonnance' })).toEqual({ nature: 'libre', libelle: 'ordonnance' })
     expect(lireTypeDocumentLocal({ entiteType: 'reprise', type: 'registre_pv' })).toEqual({ nature: 'journal_reprise', cle: 'registre_pv', retrait: false })
     expect(lireTypeDocumentLocal({ entiteType: 'reprise', type: 'retrait:carnet' })).toEqual({ nature: 'journal_reprise', cle: 'carnet', retrait: true })
     expect(lireTypeDocumentLocal({ entiteType: 'copropriete', type: 'Compte rendu' })).toEqual({ nature: 'libre', libelle: 'Compte rendu' })
@@ -255,6 +268,129 @@ describe('code dans DocumentLocal.type (schéma inchangé)', () => {
   })
 })
 
+
+/**
+ * Décision du 30/11/2026 (questions produit, F124) : l'ordonnance importée à la création d'un mandat est PROPOSÉE comme
+ * « Tribunal › Ordonnance de désignation », en premier choix, mais reste « à confirmer » tant que le gestionnaire ne l'a
+ * pas validée : il confirme d'un clic, ou choisit Prolongation de mission, Fin de mission, Taxe ou Ordonnance (autres).
+ * Même règle pour les mandats déjà créés : une confirmation par mandat.
+ */
+describe('F124 — ordonnance importée à la création d’un mandat : proposée « Ordonnance de désignation », à confirmer', () => {
+  const heritee = { entiteType: 'mandat', type: 'ordonnance' }
+  const DESIGNATION = { categorie: 'Tribunal', type: 'Ordonnance de désignation' } as const
+
+  it('candidats : désignation en premier, puis prolongation, fin de mission, taxe, ordonnance (autres) ; tous du référentiel', () => {
+    expect(CANDIDATS_ORDONNANCE_SOURCE_MANDAT.map((c) => `${c.categorie} › ${c.type}`)).toEqual([
+      'Tribunal › Ordonnance de désignation',
+      'Tribunal › Ordonnance de prolongation de mission',
+      'Tribunal › Ordonnance de fin de mission',
+      'Tribunal › Ordonnance de taxe',
+      'Base › Ordonnance (autres)',
+    ])
+    for (const candidat of CANDIDATS_ORDONNANCE_SOURCE_MANDAT) expect(creerReferenceTypeDocument(candidat.categorie, candidat.type).controle).toBe('referentiel')
+    expect(candidatsDuDocument(heritee)).toEqual([...CANDIDATS_ORDONNANCE_SOURCE_MANDAT])
+    expect(candidatsDuDocument(heritee)[0]).toEqual(DESIGNATION)
+    // une copie : modifier le résultat ne touche pas la liste de référence
+    candidatsDuDocument(heritee).pop()
+    expect(CANDIDATS_ORDONNANCE_SOURCE_MANDAT).toHaveLength(5)
+  })
+
+  it('tant qu’elle n’est pas confirmée : aucune référence GED', () => {
+    expect(referenceDuDocument(heritee)).toBeNull()
+    expect(estOrdonnanceSourceAConfirmer(heritee)).toBe(true)
+  })
+
+  it('contrôle des pièces : l’ordonnance de désignation est « à vérifier », plus « présente » ; confirmée, elle est présente', () => {
+    const attendue = {
+      cle: 'ordonnance_designation',
+      libelle: "Ordonnance de désignation de l'administrateur provisoire",
+      modeles: [{ categorie: 'Tribunal', type: 'Ordonnance de désignation' }, { categorie: 'Tribunal', type: 'Ordonnance de prolongation de mission' }],
+      fondement: null,
+      certitude: 'EQUIVALENCE_VITFIX',
+      presence: 'requise',
+    } as const
+    const entite = { entiteType: 'mandat', entiteId: 'M1' }
+    const document = { id: 'doc-ordo', ...entite, type: 'ordonnance', date: '2026-03-02' }
+    const avant = controlerPieces([document], entite, [attendue])
+    expect(avant.presentes).toEqual([])
+    expect(avant.manquantes).toEqual([])
+    expect(avant.aVerifier).toEqual([{ cle: 'ordonnance_designation', documentIds: ['doc-ordo'] }])
+    const confirme = { ...document, type: confirmerOrdonnanceSourceMandat(document) }
+    const apres = controlerPieces([confirme], entite, [attendue])
+    expect(apres.presentes).toEqual([{ cle: 'ordonnance_designation', documentId: 'doc-ordo', date: '2026-03-02' }])
+    expect(apres.aVerifier).toEqual([])
+    // confirmée « Ordonnance de taxe » : elle ne couvre pas la pièce, qui manque
+    const taxe = { ...document, type: confirmerOrdonnanceSourceMandat(document, { categorie: 'Tribunal', type: 'Ordonnance de taxe' }) }
+    expect(controlerPieces([taxe], entite, [attendue]).manquantes.map((p) => p.cle)).toEqual(['ordonnance_designation'])
+  })
+
+  it('conservation : l’ordonnance non confirmée est « à confirmer », avec ses cinq candidats', () => {
+    const echeance = echeanceConservation({ id: 'doc-ordo', entiteType: 'mandat', entiteId: 'M1', type: 'ordonnance', date: '2026-03-02' }, [])
+    expect(echeance.statut).toBe('a_confirmer')
+    expect(echeance.statut === 'a_confirmer' ? echeance.candidats.map((c) => c.ref) : []).toEqual([...CANDIDATS_ORDONNANCE_SOURCE_MANDAT])
+  })
+
+  it('confirmation d’un clic : sans choix, le premier candidat ; le code GED confirmé remplace la valeur héritée', () => {
+    const code = confirmerOrdonnanceSourceMandat(heritee)
+    expect(code).toBe(`${CODE_GED_PREFIXE}Tribunal|Ordonnance de désignation`)
+    const confirme = { entiteType: 'mandat', type: code }
+    expect(referenceDuDocument(confirme)).toEqual(DESIGNATION)
+    expect(candidatsDuDocument(confirme)).toEqual([])
+    expect(estOrdonnanceSourceAConfirmer(confirme)).toBe(false)
+  })
+
+  it.each([
+    ['Tribunal', 'Ordonnance de prolongation de mission'],
+    ['Tribunal', 'Ordonnance de fin de mission'],
+    ['Tribunal', 'Ordonnance de taxe'],
+    ['Base', 'Ordonnance (autres)'],
+  ] as const)('ou un autre choix de la liste : %s › %s', (categorie, type) => {
+    const code = confirmerOrdonnanceSourceMandat(heritee, { categorie, type })
+    expect(code).toBe(`${CODE_GED_PREFIXE}${categorie}|${type}`)
+    expect(referenceDuDocument({ entiteType: 'mandat', type: code })).toEqual({ categorie, type })
+  })
+
+  it('refuse un choix hors de la liste, ou un document qui n’est pas l’ordonnance héritée d’un mandat', () => {
+    expect(() => confirmerOrdonnanceSourceMandat(heritee, { categorie: 'Tribunal', type: 'Jugement' })).toThrow(/Prolongation de mission, Fin de mission, Taxe ou Ordonnance \(autres\)/)
+    expect(() => confirmerOrdonnanceSourceMandat(heritee, { categorie: 'Tribunal', type: "Ordonnance d'expropriation" })).toThrow(/Ordonnance de désignation/)
+    expect(() => confirmerOrdonnanceSourceMandat({ entiteType: 'copropriete', type: 'ordonnance' })).toThrow(/ordonnance importée à la création d'un mandat/)
+    expect(() => confirmerOrdonnanceSourceMandat({ entiteType: 'mandat', type: `${CODE_GED_PREFIXE}Tribunal|Ordonnance de désignation` })).toThrow(/déjà confirmé/)
+  })
+
+  it('mandats déjà créés : même règle, une confirmation par mandat ; les mandats confirmés ne sont pas touchés', () => {
+    const documents = [
+      { id: 'd1', entiteType: 'mandat', entiteId: 'M1', type: 'ordonnance' },
+      { id: 'd2', entiteType: 'mandat', entiteId: 'M2', type: confirmerOrdonnanceSourceMandat(heritee) },
+      { id: 'd3', entiteType: 'mandat', entiteId: 'M3', type: 'ordonnance' },
+      { id: 'd4', entiteType: 'reprise', entiteId: 'M3', type: 'ordonnance' },
+      { id: 'd5', entiteType: 'copropriete', entiteId: 'C1', type: 'Compte rendu' },
+    ]
+    expect(documents.filter(estOrdonnanceSourceAConfirmer).map((d) => d.entiteId)).toEqual(['M1', 'M3'])
+  })
+
+  it('le code « à confirmer » écrit et la valeur héritée se confirment par la même voie (confirmerClassement)', () => {
+    const classement = confirmerClassement(candidatsDuDocument(heritee), DESIGNATION)
+    expect(classement).toMatchObject({ source: 'gestionnaire', ref: DESIGNATION, horsCandidats: false })
+    expect(codeGedDuClassement(classement, 'mandat')).toBe(confirmerOrdonnanceSourceMandat(heritee))
+  })
+
+  it('en-têtes : la marque 🔴 est fermée par la décision du 30/11/2026, dans les deux modules', () => {
+    const lire = (fichier: string) =>
+      readFileSync(join(__dirname, '..', '..', 'lib', 'administrateur-judiciaire', 'domain', fichier), 'utf8').replaceAll(/\r?\n\s*\*\s*/g, ' ')
+    const typologie = lire('typologie-documents.ts')
+    expect(typologie).not.toMatch(/« ordonnance » sous un mandat se lit Tribunal › Ordonnance de désignation \(🔴/)
+    expect(typologie).not.toMatch(/se classe-t-elle toujours "Tribunal › Ordonnance de désignation" \?/)
+    expect(typologie).toContain(
+      "Décision du 30/11/2026 (questions produit, F124) : l'ordonnance importée à la création d'un mandat est proposée comme « Tribunal › Ordonnance de désignation », en premier choix, mais reste « à confirmer »",
+    )
+    expect(typologie).toMatch(/Prolongation de mission, Fin de mission, Taxe ou Ordonnance \(autres\)/)
+    expect(typologie).toMatch(/Même règle pour les mandats déjà créés : une confirmation par mandat/)
+    expect(typologie).toMatch(/L'écran de confirmation n'est pas codé/)
+    const classement = lire('classement-pieces-ged.ts')
+    expect(classement).not.toMatch(/classement de l'ordonnance d'un mandat, à confirmer par le référent métier/)
+    expect(classement).toMatch(/décision du 30\/11\/2026 \(questions produit, F124\)/)
+  })
+})
 
 const REGLEMENT = `REGLEMENT DE COPROPRIETE ET ETAT DESCRIPTIF DE DIVISION
 Résidence Les Platanes

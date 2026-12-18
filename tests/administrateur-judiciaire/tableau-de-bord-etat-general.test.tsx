@@ -22,7 +22,7 @@ import { ROLES_CABINET, type RoleCabinet } from '@/lib/administrateur-judiciaire
 import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
 
 /**
- * Décision de Hugo du 29/10/2026 : « Aujourd'hui » quitte le menu et le Tableau de bord, devenu la page d'accueil,
+ * Décision du 29/10/2026 : « Aujourd'hui » quitte le menu et le Tableau de bord, devenu la page d'accueil,
  * reprend son contenu pour ne rien perdre. En tête (sous le bandeau d'accueil) : l'alerte d'échéance dépassée, le radar
  * des mandats (un clic choisit la copropriété puis ouvre les mandats) et les échéances légales de tous les mandats ;
  * la génération express d'actes suit, car les actes pré-rédigés de la palette, le bouton « Actes » de la fiche 360 et
@@ -60,9 +60,9 @@ async function rendreTableauDeBord(role: RoleCabinet = 'Direction'): Promise<voi
   })
 }
 
-/** Carte du radar d'une copropriété (bouton portant son nom et sa fin de mission). */
+/** Carte du radar d'une copropriété : bouton portant son nom et « Fin de mission · date » (pas la pastille « Fin de mission proche »). */
 const cartesRadar = (): HTMLButtonElement[] =>
-  screen.getAllByRole<HTMLButtonElement>('button').filter((bouton) => bouton.textContent?.includes('Fin de mission'))
+  screen.getAllByRole<HTMLButtonElement>('button').filter((bouton) => bouton.textContent?.includes('Fin de mission · '))
 const carteRadar = (nom: string): HTMLButtonElement => {
   const carte = cartesRadar().find((bouton) => bouton.textContent?.includes(nom))
   expect(carte).toBeDefined()

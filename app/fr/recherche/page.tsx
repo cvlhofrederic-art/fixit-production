@@ -32,6 +32,7 @@ import { FilterModal, type FilterState } from '@/components/recherche/FilterModa
 import { toast } from 'sonner'
 import { ArtisanCard, type Artisan, type Availability, type Service } from '@/components/recherche/ArtisanCard'
 import { comVitfixPrimeiro } from '@/lib/recherche/vitfix-destaque'
+import { avecConditionsIntervention, lireConditionsIntervention } from '@/lib/conditions-intervention-lecture'
 import {
   chargerParLotsDetaille,
   idsAvecAgenda,
@@ -470,6 +471,9 @@ function RechercheContent() {
       const disponibilitesPromise: Promise<ResultatParLots<Availability>> = idsAgenda.length > 0
         ? chargerParLotsDetaille<Availability>('availability', idsAgenda, (lot) => requeteDisponibilites(supabase, lot))
         : Promise.resolve({ lignes: [], erreurs: [] })
+      // Conditions d'intervention (délai de visite, début des travaux…) des mêmes fiches, lues à part : une lecture
+      // en échec laisse la liste telle quelle (lib/conditions-intervention-lecture.ts).
+      const conditionsPromise = lireConditionsIntervention(supabase, idsAgenda, { langue: detectedLang })
 
       // ── 2. Artisans catalogue (artisans_catalogue) ──────────────────
       // PT : uniquement Porto. FR : toutes les villes françaises (location filter affine).
@@ -550,6 +554,11 @@ function RechercheContent() {
       }
 
       setArtisans(deduped)
+      // La liste est affichée sans attendre les conditions d'intervention : elles s'y ajoutent dès qu'elles arrivent,
+      // fiche par fiche (rapprochement par identifiant ; la lecture ne rejette jamais).
+      void conditionsPromise.then((conditionsParFiche) => {
+        setArtisans((liste) => avecConditionsIntervention(liste, conditionsParFiche))
+      })
 
       // ── 4. Créneaux (requêtes lancées avant le catalogue) ────────────
       const disponibilites = await disponibilitesPromise

@@ -78,6 +78,11 @@ export interface ImageRedimensionnee {
   /** data: URL (format demandé, ou PNG si le navigateur ne sait pas l'écrire ; format d'origine si non redimensionnée). */
   dataUrl: string
   redimensionnee: boolean
+  /**
+   * L'image écrite, quand elle est redimensionnée : à envoyer telle quelle. Relire `dataUrl` par fetch() échoue en
+   * production, la CSP n'autorisant pas `data:` dans connect-src (justificatifs des contas BTP, 04/12/2026).
+   */
+  blob?: Blob
 }
 
 /**
@@ -117,7 +122,7 @@ export async function redimensionnerImage(
       // Navigateur sans encodeur pour ce format (WebP sous Safari) : il renvoie un PNG ou null.
       if (blob?.type !== encodage.type) blob = await canvasVersBlob(canvas, 'image/png')
       if (!blob) throw new Error('encodage impossible')
-      return { dataUrl: await lireEnDataUrl(blob), redimensionnee: true }
+      return { dataUrl: await lireEnDataUrl(blob), redimensionnee: true, blob }
     } finally {
       liberer()
     }

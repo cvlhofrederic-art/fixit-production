@@ -10,11 +10,13 @@
 
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, waitFor, fireEvent, cleanup } from '@testing-library/react'
+import { render, screen, waitFor, fireEvent, cleanup, within } from '@testing-library/react'
 
+// Langue de l'écran : français, sauf dans les cas « langue de la société » (lib/btp/langue-documents.ts)
+const ecran = vi.hoisted(() => ({ locale: 'fr' as 'fr' | 'pt' }))
 vi.mock('@/lib/i18n/context', () => ({
-  useTranslation: () => ({ t: (key: string) => key, locale: 'fr' }),
-  useLocale: () => 'fr',
+  useTranslation: () => ({ t: (key: string) => key, locale: ecran.locale }),
+  useLocale: () => ecran.locale,
 }))
 vi.mock('@/lib/supabase', () => ({
   supabase: { auth: { getSession: vi.fn().mockResolvedValue({ data: { session: null } }) } },
@@ -26,8 +28,10 @@ vi.mock('@/components/dashboard/useThemeVars', () => ({
     red: '#dc2626', green: '#16a34a',
   }),
 }))
+// Rôle du tableau de bord : société BTP, sauf dans les tests qui le changent (rétabli après chacun).
+const roleEcran = vi.hoisted(() => ({ orgRole: 'pro_societe' }))
 vi.mock('@/lib/hooks/useOrgRoleContext', () => ({
-  useOrgRoleContext: () => ({ orgRole: 'pro_societe', isV5: true, useBtpDesign: true }),
+  useOrgRoleContext: () => ({ orgRole: roleEcran.orgRole, isV5: true, useBtpDesign: roleEcran.orgRole === 'pro_societe' }),
 }))
 vi.mock('@/components/DevisFactureForm', () => ({ default: () => null }))
 vi.mock('@/components/DevisFactureFormBTP', () => ({ default: () => null }))
@@ -100,10 +104,14 @@ const emis = (setSavedDocuments: ReturnType<typeof vi.fn>, appel = 0) =>
 const emis2 = (setSavedDocuments: ReturnType<typeof vi.fn>) =>
   emis(setSavedDocuments) as Parameters<typeof computeDocumentTotalHT>[0]
 
+// Fenêtre « Facturer » dans la langue de l'écran : « Facture totale » sur /fr, « Fatura total » sur /pt.
+const FACTURE_TOTALE = /Facture totale|Fatura total/i
+const FACTURE_ACOMPTE = /Facture d'acompte|Fatura de adiantamento/i
+
 async function cliquerFactureTotale() {
   await waitFor(() => expect(screen.getByText('DEV-2026-009')).toBeInTheDocument())
   fireEvent.click(screen.getByText('proDash.devis.facturer'))
-  fireEvent.click(screen.getByRole('button', { name: /Facture totale/i }))
+  fireEvent.click(screen.getByRole('button', { name: FACTURE_TOTALE }))
 }
 
 describe('DevisSection — « Facturer » propose Totale ou Acompte (BTP)', () => {
@@ -188,6 +196,31 @@ describe('DevisSection — « Facturer » propose Totale ou Acompte (BTP)', () =
     fireEvent.click(screen.getByRole('button', { name: /Acompte 1.*50/ }))
     await waitFor(() => expect(setSavedDocuments).toHaveBeenCalledTimes(2))
     expect(emis(setSavedDocuments, 1)).toMatchObject({ factureSubType: 'acompte', companyStatus: 'SAS' })
+  })
+
+  it('adresse du siège : la facture et l\'acompte portent celle du profil, pas celle figée dans le devis (siège transféré)', async () => {
+    const devis = { ...DEVIS, companyAddress: '3 Chemin Imaginaire 00000 Ancienneville' }
+    const setSavedDocuments = vi.fn()
+    const artisan = { ...ARTISAN, company_address: '12 Rue Exemple 00000 Villefictive' } as typeof ARTISAN
+    render(<DevisSection {...props(vi.fn(), setSavedDocuments, [], devis)} artisan={artisan} />)
+    await cliquerFactureTotale()
+    await waitFor(() => expect(setSavedDocuments).toHaveBeenCalledTimes(1))
+    expect(emis(setSavedDocuments)).toMatchObject({ companyAddress: '12 Rue Exemple 00000 Villefictive' })
+
+    fireEvent.click(screen.getByText('proDash.devis.facturer'))
+    fireEvent.click(screen.getByRole('button', { name: /Facture d'acompte/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Acompte 1.*50/ }))
+    await waitFor(() => expect(setSavedDocuments).toHaveBeenCalledTimes(2))
+    expect(emis(setSavedDocuments, 1)).toMatchObject({ factureSubType: 'acompte', companyAddress: '12 Rue Exemple 00000 Villefictive' })
+  })
+
+  it('adresse du siège : profil sans adresse, la facture garde celle du devis, comme avant', async () => {
+    const devis = { ...DEVIS, companyAddress: '3 Chemin Imaginaire 00000 Ancienneville' }
+    const setSavedDocuments = vi.fn()
+    render(<DevisSection {...props(vi.fn(), setSavedDocuments, [], devis)} artisan={{ ...ARTISAN, company_address: '', address: '' } as typeof ARTISAN} />)
+    await cliquerFactureTotale()
+    await waitFor(() => expect(setSavedDocuments).toHaveBeenCalledTimes(1))
+    expect(emis(setSavedDocuments)).toMatchObject({ companyAddress: '3 Chemin Imaginaire 00000 Ancienneville' })
   })
 
   it('forme juridique : sans forme au profil, la facture garde celle du devis, comme avant', async () => {
@@ -392,6 +425,30 @@ describe('DevisSection — « Facturer » propose Totale ou Acompte (BTP)', () =
     expect(duplicata.docNumber).toBeUndefined()
   })
 
+  describe('« Dupliquer » : adresse du siège', () => {
+    afterEach(() => { roleEcran.orgRole = 'pro_societe' })
+
+    async function dupliquer(artisan: typeof ARTISAN) {
+      const setConvertingDevis = vi.fn()
+      const devis = { ...DEVIS, companyAddress: '3 Chemin Imaginaire 00000 Ancienneville' }
+      render(<DevisSection {...{ ...props(vi.fn(), vi.fn(), [], devis), setConvertingDevis }} artisan={artisan} />)
+      await waitFor(() => expect(screen.getByText('DEV-2026-009')).toBeInTheDocument())
+      fireEvent.click(screen.getByText('proDash.devis.dupliquer'))
+      return setConvertingDevis.mock.calls[0][0] as { companyAddress?: string }
+    }
+
+    it("société BTP : le nouveau devis porte l'adresse du profil, pas celle du devis copié", async () => {
+      const duplicata = await dupliquer({ ...ARTISAN, company_address: '12 Rue Exemple 00000 Villefictive' } as typeof ARTISAN)
+      expect(duplicata.companyAddress).toBe('12 Rue Exemple 00000 Villefictive')
+    })
+
+    it("artisan : le duplicata garde l'adresse du devis copié, comme avant", async () => {
+      roleEcran.orgRole = 'artisan'
+      const duplicata = await dupliquer({ ...ARTISAN, company_address: '12 Rue Exemple 00000 Villefictive' } as typeof ARTISAN)
+      expect(duplicata.companyAddress).toBe('3 Chemin Imaginaire 00000 Ancienneville')
+    })
+  })
+
   it('un acompte déjà émis pour le devis est marqué « déjà émis » mais reste ré-émissible', async () => {
     render(<DevisSection {...props(vi.fn(), vi.fn(), [ACOMPTE_DEJA_EMIS])} />)
     await waitFor(() => expect(screen.getByText('DEV-2026-009')).toBeInTheDocument())
@@ -401,5 +458,177 @@ describe('DevisSection — « Facturer » propose Totale ou Acompte (BTP)', () =
     expect(a1).not.toBeDisabled()              // ré-émission permise
     expect(a1).toHaveTextContent(/déjà émis/i) // mais visible que c'est fait
     expect(screen.getByRole('button', { name: /Acompte 2.*30/ })).not.toHaveTextContent(/déjà émis/i)
+  })
+})
+
+// Constat du 27/11/2026 : la facture d'acompte AC-2026-030 de SUD TRAVAUX (société française), émise depuis le tableau
+// de bord ouvert sur /pt, était entièrement en portugais. Un document BTP émis en un clic suit la langue de la FICHE de
+// la société (lib/btp/langue-documents.ts) ; les messages affichés gardent celle de l'écran.
+describe('DevisSection — documents dans la langue de la société, pas de l\'écran (BTP)', () => {
+  const FRANCAISE = { ...ARTISAN, language: 'fr' } as typeof ARTISAN
+  const PORTUGAISE = { ...ARTISAN, company_name: 'VITFIX CONSTRUÇÕES', language: 'pt' } as typeof ARTISAN
+  const SANS_LANGUE = { ...ARTISAN, language: null } as typeof ARTISAN
+  const designations = (doc: Record<string, unknown>) => (doc.lines as { description: string }[]).map((l) => l.description)
+
+  beforeEach(() => { localStorage.clear(); vi.clearAllMocks(); vi.mocked(chargerRibProfil).mockResolvedValue(null); ecran.locale = 'pt' })
+  afterEach(() => { cleanup(); ecran.locale = 'fr' })
+
+  async function acompteFinal(artisan: typeof ARTISAN) {
+    const setSavedDocuments = vi.fn()
+    render(<DevisSection {...props(vi.fn(), setSavedDocuments)} artisan={artisan} />)
+    await waitFor(() => expect(screen.getByText('DEV-2026-009')).toBeInTheDocument())
+    fireEvent.click(screen.getByText('proDash.devis.facturer'))
+    fireEvent.click(screen.getByRole('button', { name: FACTURE_ACOMPTE }))
+    fireEvent.click(screen.getByRole('button', { name: /(Acompte|Adiantamento) 3.*20/ }))
+    await waitFor(() => expect(setSavedDocuments).toHaveBeenCalled())
+    return emis(setSavedDocuments)
+  }
+
+  it('société française sur écran portugais : facture d\'acompte en français (cas AC-2026-030)', async () => {
+    const acompte = await acompteFinal(FRANCAISE)
+    expect(acompte.docTitle).toBe('Acompte n° 3 sur 3 (20 %) — Rénovation appartement')
+    expect(designations(acompte)).toEqual(['Acompte de 20 % sur travaux soumis à la TVA au taux de 20 %'])
+    expect(acompte.linesName).toBe('Acompte')
+    expect(String(acompte.notes)).toMatch(/^Acompte de 20 % \(n° 3 sur 3\) sur le devis /)
+    expect(String(acompte.notes)).toContain('Échéance : À la livraison.')
+    expect(JSON.stringify(acompte)).not.toMatch(/Adiantamento|orçamento|Vencimento/)
+  })
+
+  it('fiche sans langue : société française, comme sa série de numérotation', async () => {
+    expect((await acompteFinal(SANS_LANGUE)).docTitle).toMatch(/^Acompte n° 3 sur 3/)
+  })
+
+  it('société portugaise sur écran français : adiantamento en portugais, échéance traduite', async () => {
+    ecran.locale = 'fr'
+    const acompte = await acompteFinal(PORTUGAISE)
+    expect(acompte.docTitle).toBe('Adiantamento n.º 3 de 3 (20 %) — Rénovation appartement')
+    expect(designations(acompte)).toEqual(['Adiantamento de 20 % por conta dos trabalhos sujeitos a IVA à taxa de 20 %'])
+    expect(acompte.linesName).toBe('Adiantamento')
+    expect(String(acompte.notes)).toContain('Vencimento: No final dos trabalhos.')
+  })
+
+  it('identité sans langue connue (aucune clé language) : langue de l\'écran, comme avant', async () => {
+    expect((await acompteFinal(ARTISAN)).docTitle).toMatch(/^Adiantamento n\.º 3 de 3/)
+  })
+
+  it('facture totale d\'une société française sur écran portugais : en français', async () => {
+    const setSavedDocuments = vi.fn()
+    render(<DevisSection {...props(vi.fn(), setSavedDocuments)} artisan={FRANCAISE} />)
+    await cliquerFactureTotale()
+    await waitFor(() => expect(setSavedDocuments).toHaveBeenCalled())
+    const facture = emis(setSavedDocuments)
+    expect(String(facture.notes)).toContain('Réf. devis : DEV-2026-009')
+    expect(String(facture.notes)).not.toContain('orçamento')
+  })
+
+  it('refus de la facture totale : message dans la langue de l\'écran', async () => {
+    render(<DevisSection {...props(vi.fn(), vi.fn(), [], { ...DEVIS, docNumber: '', status: 'brouillon' })} artisan={FRANCAISE} />)
+    await waitFor(() => expect(screen.getByText('A & W SAS')).toBeInTheDocument())
+    fireEvent.click(screen.getByText('proDash.devis.facturer'))
+    fireEvent.click(screen.getByRole('button', { name: FACTURE_TOTALE }))
+    expect(toast.error).toHaveBeenCalledWith('Este orçamento ainda é um rascunho: valide-o antes de o faturar.')
+  })
+})
+
+// Méthode pro (03/12/2026, « Fait au mieux méthode pro ») : la facture totale porte la date de FIN des travaux saisie dans
+// la fenêtre « Facturer » (date de prestation), entre le début du chantier du devis (à défaut sa date) et aujourd'hui ;
+// aujourd'hui par défaut. Horloge figée au 03/12/2026 à midi (aucun basculement à minuit).
+describe('DevisSection — fin des travaux saisie pour la facture totale (BTP)', () => {
+  const AUJOURD_HUI = '2026-12-03'
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 3, 12))
+    localStorage.clear(); vi.clearAllMocks(); vi.mocked(chargerRibProfil).mockResolvedValue(null)
+  })
+  afterEach(() => { cleanup(); vi.useRealTimers() })
+
+  const champFin = () => screen.getByLabelText(/Travaux terminés le/) as HTMLInputElement
+  const ouvrirFacturer = async (numero = 'DEV-2026-009') => {
+    await waitFor(() => expect(screen.getByText(numero)).toBeInTheDocument())
+    const ligne = screen.getByText(numero).closest('tr') as HTMLElement
+    fireEvent.click(within(ligne).getByText('proDash.devis.facturer'))
+    return champFin()
+  }
+  const annuler = () => fireEvent.click(within(screen.getByRole('dialog', { name: /Type de facture/ })).getByRole('button', { name: 'Annuler' }))
+
+  it('champ AVANT le bouton « Facture totale », daté d\'aujourd\'hui, borné par le début du chantier et aujourd\'hui', async () => {
+    const setSavedDocuments = vi.fn()
+    render(<DevisSection {...props(vi.fn(), setSavedDocuments, [], { ...DEVIS, prestationDate: '2026-11-13' })} />)
+    const champ = await ouvrirFacturer()
+    expect(champ.type).toBe('date')
+    expect(champ.value).toBe(AUJOURD_HUI)
+    expect(champ.max).toBe(AUJOURD_HUI)
+    expect(champ.min).toBe('2026-11-13')
+    // Le champ précède le bouton, qui émet tout de suite un numéro définitif.
+    const bouton = screen.getByRole('button', { name: FACTURE_TOTALE })
+    expect(champ.compareDocumentPosition(bouton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    fireEvent.click(bouton)
+    await waitFor(() => expect(setSavedDocuments).toHaveBeenCalled())
+    expect(emis(setSavedDocuments).prestationDate).toBe(AUJOURD_HUI)
+  })
+
+  it('fin des travaux saisie : date de prestation de la facture, facture datée du jour', async () => {
+    const setSavedDocuments = vi.fn()
+    render(<DevisSection {...props(vi.fn(), setSavedDocuments, [], { ...DEVIS, prestationDate: '2026-11-13' })} />)
+    fireEvent.change(await ouvrirFacturer(), { target: { value: '2026-11-30' } })
+    fireEvent.click(screen.getByRole('button', { name: FACTURE_TOTALE }))
+    await waitFor(() => expect(setSavedDocuments).toHaveBeenCalled())
+    const facture = emis(setSavedDocuments)
+    expect(facture.prestationDate).toBe('2026-11-30')
+    expect(facture.docDate).toBe(AUJOURD_HUI)
+  })
+
+  it('devis sans début du chantier : borne basse = date du devis', async () => {
+    render(<DevisSection {...props(vi.fn(), vi.fn(), [], { ...DEVIS, prestationDate: '', docDate: '2026-11-02' })} />)
+    expect((await ouvrirFacturer()).min).toBe('2026-11-02')
+  })
+
+  it('champ vidé : la facture est « prestée » du jour, le champ ne se remplit pas tout seul', async () => {
+    const setSavedDocuments = vi.fn()
+    render(<DevisSection {...props(vi.fn(), setSavedDocuments, [], { ...DEVIS, prestationDate: '2026-11-13' })} />)
+    fireEvent.change(await ouvrirFacturer(), { target: { value: '' } })
+    expect(champFin().value).toBe('')
+    fireEvent.click(screen.getByRole('button', { name: FACTURE_TOTALE }))
+    await waitFor(() => expect(setSavedDocuments).toHaveBeenCalled())
+    expect(emis(setSavedDocuments).prestationDate).toBe(AUJOURD_HUI)
+  })
+
+  it('fin avant le début du chantier : refus, aucun numéro consommé', async () => {
+    const setSavedDocuments = vi.fn()
+    render(<DevisSection {...props(vi.fn(), setSavedDocuments, [], { ...DEVIS, prestationDate: '2026-11-28' })} />)
+    fireEvent.change(await ouvrirFacturer(), { target: { value: '2026-11-23' } })
+    fireEvent.click(screen.getByRole('button', { name: FACTURE_TOTALE }))
+    expect(toast.error).toHaveBeenCalledWith('La fin des travaux ne peut pas précéder le début du chantier (28/11/2026).')
+    expect(fetchNextDocNumber).not.toHaveBeenCalled()
+    expect(setSavedDocuments).not.toHaveBeenCalled()
+  })
+
+  it('fin dans le futur (tapée au-delà du maximum) : refus et sélecteur d\'acompte ouvert, comme « prestation future »', async () => {
+    const setSavedDocuments = vi.fn()
+    render(<DevisSection {...props(vi.fn(), setSavedDocuments, [], { ...DEVIS, prestationDate: '2026-11-13' })} />)
+    fireEvent.change(await ouvrirFacturer(), { target: { value: '2026-12-10' } })
+    fireEvent.click(screen.getByRole('button', { name: FACTURE_TOTALE }))
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('ne peut pas être postérieure à aujourd\'hui'))
+    expect(fetchNextDocNumber).not.toHaveBeenCalled()
+    expect(setSavedDocuments).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: /Acompte 1.*50/ })).toBeInTheDocument()
+  })
+
+  it('date saisie sur un devis A : jamais reprise sur la facture d\'un devis B', async () => {
+    const setSavedDocuments = vi.fn()
+    const devisB = { ...DEVIS, id: 'dev-2', docNumber: 'DEV-2026-010', prestationDate: '2026-11-13' }
+    render(<DevisSection {...props(vi.fn(), setSavedDocuments, [devisB], { ...DEVIS, prestationDate: '2026-11-13' })} />)
+    fireEvent.change(await ouvrirFacturer('DEV-2026-009'), { target: { value: '2026-11-30' } })
+    annuler()
+    // Même devis rouvert : la saisie est gardée.
+    expect((await ouvrirFacturer('DEV-2026-009')).value).toBe('2026-11-30')
+    annuler()
+    // Autre devis : aujourd'hui, et sa facture est « prestée » du jour.
+    expect((await ouvrirFacturer('DEV-2026-010')).value).toBe(AUJOURD_HUI)
+    fireEvent.click(screen.getByRole('button', { name: FACTURE_TOTALE }))
+    await waitFor(() => expect(setSavedDocuments).toHaveBeenCalled())
+    const facture = emis(setSavedDocuments)
+    expect(facture.sourceDevisNumber).toBe('DEV-2026-010')
+    expect(facture.prestationDate).toBe(AUJOURD_HUI)
   })
 })

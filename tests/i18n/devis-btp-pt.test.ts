@@ -11,10 +11,17 @@ import { REGIME_ERROR_MESSAGES } from '@/lib/tva-calculator'
 import { ligneTvaHorsClassique } from '@/lib/devis-btp-affichage'
 
 /** Écrans traduits par lib/devis-btp-traduction.ts : le formulaire et sa fenêtre « Rentabilité du devis ». */
+const lire = (fichier: string) => readFileSync(join(process.cwd(), fichier), 'utf8')
 const SOURCES = [
   join('components', 'DevisFactureFormBTP.tsx'),
   join('components', 'dashboard', 'btp', 'RentabiliteDevisModal.tsx'),
-].map((fichier) => readFileSync(join(process.cwd(), fichier), 'utf8'))
+  // Liste des factures (bouton « Marquer payée », fenêtres « → Acompte » et « → Avoir », avoir rédigé, messages) :
+  // rapport de Frédéric du 28/11/2026, bouton « proDash.factures.toAvoir » et textes français sur /pt.
+  join('components', 'dashboard', 'FacturesSection.tsx'),
+].map(lire)
+/** Écrans dont seuls certains textes passent par tx (ici la fenêtre « Facturer » d'un devis) : dictionnaire contrôlé,
+ *  mais pas la règle des messages, que la liste des devis ne suit pas encore en entier. */
+const SOURCES_PARTIELLES = [join('components', 'dashboard', 'DevisSection.tsx')].map(lire)
 
 /** Textes français que le formulaire fait passer par tx() : littéraux, et valeurs des listes affichées par tx(variable). */
 function textesDuFormulaire(source: string): string[] {
@@ -66,7 +73,7 @@ const IDENTIQUES = new Set(['Email', 'Capital social', 'Portugal', 'm³', 'kg', 
 const RETIRES = new Set(['(art. L. 441-9 — obligatoire même si nul)'])
 
 describe('formulaire de devis BTP en portugais : dictionnaire complet', () => {
-  const textes = [...new Set(SOURCES.flatMap(textesDuFormulaire))]
+  const textes = [...new Set([...SOURCES, ...SOURCES_PARTIELLES].flatMap(textesDuFormulaire))]
 
   it('le formulaire passe bien ses textes par tx (garde contre une lecture vide)', () => {
     expect(textes.length).toBeGreaterThan(300)

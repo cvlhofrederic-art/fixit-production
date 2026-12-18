@@ -1,10 +1,11 @@
-// Colonnes de public.profiles_artisan en production (relevé du 31/10/2026 ; aucune migration n'en a ajouté depuis).
+// Colonnes de public.profiles_artisan en production (relevé du 31/10/2026), plus conditions_intervention, créée par la
+// migration 20261128q, appliquée et contrôlée en base le 29/11/2026.
 // Le schéma de production diffère des migrations du dépôt : c'est cette liste qui dit si une colonne existe. Seule
 // liste du dépôt : tests/seo/sitemap-fiches-artisans.test.ts la lit aussi ; au prochain relevé, ne mettre à jour qu'elle.
 export const COLONNES_PROFILES_ARTISAN_PRODUCTION: readonly string[] = [
   'acre_actif', 'acre_date_fin', 'active', 'ape_code', 'auto_accept', 'auto_block_duration_minutes', 'auto_reply_message',
   'bio', 'categories', 'certidao_extracted', 'company_address', 'company_city', 'company_name', 'company_postal_code',
-  'created_at', 'credit_mois_gratuits', 'decennale_valid', 'declaration_configuree', 'email', 'hourly_rate', 'id',
+  'conditions_intervention', 'created_at', 'credit_mois_gratuits', 'decennale_valid', 'declaration_configuree', 'email', 'hourly_rate', 'id',
   'id_document_verso_url', 'insurance_coverage', 'insurance_expiry', 'insurance_name', 'insurance_number',
   'insurance_scan_data', 'insurance_type', 'insurance_url', 'insurance_verified', 'intervention_zones', 'kbis_extracted',
   'kbis_extracted_encrypted', 'kbis_url', 'kyc_checks', 'kyc_market', 'kyc_rejection_reason', 'kyc_reviewed_at',
@@ -32,3 +33,10 @@ export const COLONNES_PROFILES_ARTISAN_PRIVEES: readonly string[] = [
   'tva_auto_activate', 'tva_notified_level', 'type_activite', 'periodicite_declaration', 'declaration_configuree',
   'acre_actif', 'acre_date_fin', 'subscription_tier', 'last_seen_at', 'auto_reply_message',
 ]
+
+// Colonnes créées par une migration du dépôt que Frédéric n'a pas encore lancée en production. Elles ne vont JAMAIS dans
+// une sélection qui fait échouer toute la lecture si elles manquent (SELECT_FICHE_PUBLIQUE, SELECT_RECHERCHE_PUBLIQUE…) :
+// seulement dans une lecture à part qui tolère leur absence (42703). Une fois la migration lancée et vérifiée en base,
+// la colonne passe dans COLONNES_PROFILES_ARTISAN_PRODUCTION et sort d'ici.
+// Aucune pour l'instant (conditions_intervention, migration 20261128q, appliquée le 29/11/2026).
+export const COLONNES_PROFILES_ARTISAN_EN_ATTENTE: readonly string[] = []

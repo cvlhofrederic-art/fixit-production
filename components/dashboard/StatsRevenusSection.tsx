@@ -1,12 +1,17 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { toast } from 'sonner'
 import { formatPrice } from '@/lib/utils'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
 import { useThemeVars } from './useThemeVars'
 import ResumeActivite from '@/components/stats/ResumeActivite'
 import { docRevenueHT } from '@/lib/stats-doc-total'
+import {
+  documentsPourSynthese, estAnnule, estDevisSigne, estDuType,
+} from '@/lib/documents/liste-effective'
+import { chiffresDesFactures, totalHT } from '@/lib/documents/encaissements'
+import { useBTPData } from '@/lib/hooks/use-btp-data'
 
 async function downloadCsv(type: 'clients' | 'bookings' | 'revenue', errorMsg = 'Erreur lors de l\'export') {
   const res = await fetch(`/api/user/export-csv?type=${type}`)
@@ -27,131 +32,10 @@ async function downloadCsv(type: 'clients' | 'bookings' | 'revenue', errorMsg = 
 
 type OrgRole = 'artisan' | 'pro_societe' | 'pro_conciergerie' | 'pro_gestionnaire'
 
-/* ═══════════════════════════════════════════════════════
-   Pilotage banner — monthly financial summary
-   Fetches BTP rentability + charges fixes via /api/btp
-   ═══════════════════════════════════════════════════════ */
-interface PilotageData {
-  caTotal: number
-  chargesTotal: number
-  netPoche: number
-  margePct: number
-  alertes: string[]
-}
-
-function usePilotageData() {
-  const [pilotageData, setPilotageData] = useState<PilotageData | null>(null)
-  const isPt = useLocale() === 'pt'
-
-  useEffect(() => {
-    async function fetchPilotage() {
-      try {
-        const [rentaRes, chargesRes] = await Promise.all([
-          fetch('/api/btp?table=rentabilite'),
-          fetch('/api/btp?table=charges_fixes'),
-        ])
-
-        if (!rentaRes.ok || !chargesRes.ok) return
-
-        const rentaJson = await rentaRes.json() as { rentabilite?: Array<{ ca_reel?: number; benefice_net?: number; chantier_nom?: string; nom?: string }> }
-        const chargesJson = await chargesRes.json() as { charges_fixes?: Array<{ montant_mensuel?: number; montant?: number }> }
-
-        const rentabilite = rentaJson.rentabilite || []
-        const chargesFixes = chargesJson.charges_fixes || []
-
-        const now = new Date()
-        const currentMonth = now.getMonth()
-        const currentYear = now.getFullYear()
-
-        // Try to filter by current month if rows have a date field; fall back to all rows
-        const rentaRows = rentabilite.filter((r) => {
-          const d = (r as Record<string, unknown>).mois || (r as Record<string, unknown>).date || (r as Record<string, unknown>).created_at
-          if (!d || typeof d !== 'string') return true // no date column — include all
-          const parsed = new Date(d)
-          return parsed.getMonth() === currentMonth && parsed.getFullYear() === currentYear
-        })
-        const rowsToUse = rentaRows.length > 0 ? rentaRows : rentabilite
-
-        const caTotal = rowsToUse.reduce((s, r) => s + (r.ca_reel || 0), 0)
-        const chargesFromView = rowsToUse.reduce((s, r) => {
-          const b = r.benefice_net ?? 0
-          const ca = r.ca_reel ?? 0
-          return s + Math.max(ca - b, 0)
-        }, 0)
-        const chargesFixesMonthly = chargesFixes.reduce((s, c) => s + (c.montant_mensuel ?? c.montant ?? 0), 0)
-        const chargesTotal = chargesFromView + chargesFixesMonthly
-        const netPoche = caTotal - chargesTotal
-        const margePct = caTotal > 0 ? (netPoche / caTotal) * 100 : 0
-
-        const alertes: string[] = rowsToUse
-          .filter((r) => (r.benefice_net ?? 0) < 0)
-          .map((r) => {
-            const nom = r.chantier_nom || r.nom || (isPt ? 'Obra' : 'Chantier')
-            return isPt
-              ? `${nom}: margem negativa (${formatPrice(r.benefice_net ?? 0)})`
-              : `${nom} — marge négative (${formatPrice(r.benefice_net ?? 0)})`
-          })
-
-        setPilotageData({ caTotal, chargesTotal, netPoche, margePct, alertes })
-      } catch {
-        // Silent — don't show broken banner
-      }
-    }
-
-    fetchPilotage()
-  }, [isPt])
-
-  return pilotageData
-}
-
-function PilotageBanner() {
-  const { t } = useTranslation()
-  const locale = useLocale()
-  const pilotageData = usePilotageData()
-
-  if (!pilotageData) return null
-
-  const dateLocale = locale === 'pt' ? 'pt-PT' : 'fr-FR'
-  const monthLabel = new Date().toLocaleDateString(dateLocale, { month: 'long', year: 'numeric' })
-
-  return (
-    <div className="bg-white rounded-xl shadow-sm border p-4 mb-4">
-      <h3 className="text-sm font-semibold text-gray-500 mb-3 capitalize">{monthLabel}</h3>
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div>
-          <div className="text-xs text-gray-500">{t('proDash.stats.caFacture')}</div>
-          <div className="text-lg font-bold">{formatPrice(pilotageData.caTotal)}</div>
-        </div>
-        <div>
-          <div className="text-xs text-gray-500">{t('proDash.stats.chargesTotales')}</div>
-          <div className="text-lg font-bold text-red-600">{formatPrice(pilotageData.chargesTotal)}</div>
-        </div>
-        <div>
-          <div className="text-xs text-gray-500">{t('proDash.stats.netPoche')}</div>
-          <div className="text-lg font-bold text-green-600">{formatPrice(pilotageData.netPoche)}</div>
-        </div>
-        <div>
-          <div className="text-xs text-gray-500">{t('proDash.stats.marge')}</div>
-          <div className={`text-lg font-bold ${
-            pilotageData.margePct > 15 ? 'text-green-600' :
-            pilotageData.margePct >= 5 ? 'text-orange-500' : 'text-red-600'
-          }`}>
-            {pilotageData.margePct.toFixed(1)}%
-          </div>
-        </div>
-      </div>
-      {pilotageData.alertes.length > 0 && (
-        <div className="mt-3 space-y-1">
-          {pilotageData.alertes.map((alerte, i) => (
-            <div key={i} className="text-xs text-amber-700 bg-amber-50 rounded px-2 py-1">
-              ⚠️ {alerte}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
+/* Bandeau « Pilotage » retiré le 06/12/2026 (décision « méthode pro ») : il lisait /api/btp sans jeton (401 à chaque
+   affichage, rien ne s'est jamais montré, ni pour une société ni pour un artisan) et ses chiffres mêlaient le mois en
+   cours et tout l'historique des obras. Côté BTP, les chiffres justes du mois sont dans Rentabilidade et Contabilidade ;
+   côté artisan, rien n'est retiré de ce qui s'affichait. */
 
 interface StatsRevenusSectionProps {
   artisan: import('@/lib/types').Artisan
@@ -162,10 +46,16 @@ interface StatsRevenusSectionProps {
   totalRevenue: number
   activePage: string
   orgRole?: OrgRole
+  /**
+   * Devis et factures du tableau de bord. Pour un salarié invité d'une société, ce sont ceux de la SOCIÉTÉ, lus par
+   * le serveur : son propre stockage de navigateur ne contient que ses brouillons, et ces écrans affichaient donc
+   * 0 €. Absente ou vide, les écrans lisent le stockage comme avant (lib/documents/liste-effective.ts).
+   */
+  savedDocuments?: readonly LocalDoc[]
 }
 
 export default function StatsRevenusSection({
-  artisan, bookings, services, pendingBookings, completedBookings, totalRevenue, activePage, orgRole,
+  artisan, bookings, services, pendingBookings, completedBookings, totalRevenue, activePage, orgRole, savedDocuments,
 }: StatsRevenusSectionProps) {
   const { t } = useTranslation()
   const locale = useLocale()
@@ -176,10 +66,10 @@ export default function StatsRevenusSection({
      V5 layout — pro_societe only
      ═══════════════════════════════════════════ */
   if (isV5 && activePage === 'stats') {
-    return <StatsV5 bookings={bookings} totalRevenue={totalRevenue} services={services} artisan={artisan} locale={locale} orgRole={orgRole} />
+    return <StatsV5 bookings={bookings} totalRevenue={totalRevenue} services={services} artisan={artisan} locale={locale} orgRole={orgRole} savedDocuments={savedDocuments} />
   }
   if (isV5 && activePage === 'revenus') {
-    return <RevenusV5 bookings={bookings} completedBookings={completedBookings} pendingBookings={pendingBookings} totalRevenue={totalRevenue} locale={locale} t={t} artisan={artisan} orgRole={orgRole} />
+    return <RevenusV5 bookings={bookings} completedBookings={completedBookings} pendingBookings={pendingBookings} totalRevenue={totalRevenue} locale={locale} t={t} artisan={artisan} orgRole={orgRole} savedDocuments={savedDocuments} />
   }
 
   /* ═══════════════════════════════════════════
@@ -188,7 +78,6 @@ export default function StatsRevenusSection({
   if (activePage === 'stats') {
     return (
       <div>
-        <PilotageBanner />
         <div className="v22-page-header">
           <div>
             <div className="v22-page-title">{'📊'} {t('proDash.stats.title')}</div>
@@ -227,7 +116,6 @@ export default function StatsRevenusSection({
   // activePage === 'revenus'
   return (
     <div>
-      <PilotageBanner />
       <ExportHeader t={t} />
       <div style={{ padding: '20px' }}>
         <ResumeActivite />
@@ -430,88 +318,168 @@ function PageHeader({ title, subtitle, actionLabel, onAction }: { title: string;
    Uses Supabase bookings when available, falls back to
    localStorage documents/chantiers for demo accounts.
    ═══════════════════════════════════════════════════════ */
-interface LocalDoc { docType: string; docDate?: string; status?: string; total_ht_cents?: number; total_ttc_cents?: number; docTitle?: string; clientName?: string }
+interface LocalDoc {
+  docType: string; docNumber?: string; docDate?: string; status?: string; total_ht_cents?: number; total_ttc_cents?: number
+  docTitle?: string; clientName?: string
+  /** Acompte émis sur une facture : 'acompte' et le numéro de cette facture (lib/documents/encaissements.ts). */
+  factureSubType?: string; parentInvoiceNumber?: string
+}
 interface LocalExpense { amount?: string | number; date?: string; category?: string }
 
 /**
- * Identifiant sous lequel le navigateur range les devis, factures et dépenses lus ici. Une société BTP les range
- * sous l'identifiant de sa fiche (artisan.id), comme le tableau de bord, les écrans Devis, Factures et Comptabilité ;
- * celui de son compte (user_id) n'y porte rien (constat stockage-local-miroir-8 de l'audit du 11/11/2026). Côté
- * artisan, lecture inchangée.
+ * Identifiant sous lequel le navigateur range les devis, factures, dépenses et chantiers lus ici :
+ * **toujours `artisan.id`**, quel que soit le rôle.
+ *
+ * C'est la clé qu'écrivent les trois chemins du tableau de bord (`app/(commun)/pro/dashboard/page.tsx` : la fiche
+ * `artisanData.id` pour un artisan, `user.id` pour un salarié invité comme pour un compte sans fiche — où `id`
+ * vaut justement `user.id`), celle qu'hydrate `persistEmittedDocsToCache` depuis la base, celle qu'écrit la
+ * Comptabilité pour les dépenses, et celle que lisent déjà Devis, Factures, Rapports et Rentabilité.
+ *
+ * Jusqu'au 26/11/2026, cet écran lisait `artisan.user_id` côté artisan — **une clé que rien n'écrit**, `id` étant
+ * un `gen_random_uuid()` distinct de la référence vers `auth.users` (migration 052), et la route de création de
+ * fiche n'écrivant jamais `id`. Statistiques et Revenus affichaient donc 0 pour tout artisan ayant une vraie
+ * fiche, et cela depuis le **11/04/2026** (commit 38060a71, écrit pour les comptes de démonstration, où les deux
+ * valeurs coïncident). L'audit du 11/11/2026 l'avait constaté sans le corriger (stockage-local-miroir-8) ;
+ * Frédéric a demandé la correction le 26/11/2026.
  */
-function idStockageLocal(artisan: import('@/lib/types').Artisan | undefined, orgRole?: OrgRole): string {
-  if (orgRole === 'pro_societe') return artisan?.id || ''
-  return artisan?.user_id || artisan?.id || ''
+function idStockageLocal(artisan: import('@/lib/types').Artisan | undefined): string {
+  return artisan?.id || ''
 }
 
 /**
- * Facture émise et non payée. Le tableau de bord recopie dans le navigateur les factures relues depuis la base avec
- * le statut de la base (lib/document-sync.ts) : « pending » y désigne la facture envoyée (« envoye »), comme dans la
- * liste des factures. Pris en compte pour une société BTP ; côté artisan, inchangé.
+ * Documents que cet écran doit prendre en compte. Une société BTP — gérant comme salarié invité — lit la liste du
+ * tableau de bord, seule à porter les documents de la SOCIÉTÉ. Un artisan lit son propre stockage, désormais sous
+ * la bonne clé (cf. `idStockageLocal`).
+ *
+ * La bascule de source reste réservée aux sociétés : règle n° 1, un fichier partagé conditionne son comportement.
+ * Brancher la prop côté artisan aussi serait un changement de comportement à part — et il apporterait quelque
+ * chose, contrairement à ce qu'une version de ce commentaire a prétendu : à la toute première vue de page, le
+ * cache du navigateur peut être vide (navigation privée, poste neuf, cache effacé) et l'hydratation depuis la base
+ * arrive après le rendu, sans recalcul puisque `documentsFournis` reste `undefined`. L'écran afficherait alors 0
+ * un instant, ou durablement si le stockage est indisponible. À décider séparément.
  */
-function estFactureEnvoyee(statut: string | undefined, orgRole?: OrgRole): boolean {
-  return statut === 'envoye' || (orgRole === 'pro_societe' && statut === 'pending')
+function documentsDuPerimetre(
+  documents: readonly LocalDoc[] | undefined,
+  orgRole?: OrgRole,
+): readonly LocalDoc[] | undefined {
+  return orgRole === 'pro_societe' ? documents : undefined
 }
 
 /**
- * Devis gagné. Une société BTP marque ses devis « Accepté » depuis la liste des devis (« accepte » dans le navigateur,
- * « accepted » en base) ; cette liste les range avec les devis signés dans le filtre « Acceptés » (DevisSection). Ils
- * comptent donc comme signés pour une société BTP ; côté artisan, seul « signed » compte, comme avant.
+ * Facture émise et non payée, pour TOUS les rôles depuis le 26/11/2026.
+ *
+ * Le tableau de bord recopie dans le navigateur les factures relues depuis la base avec le statut de la base
+ * (lib/document-sync.ts) : « pending » y désigne la facture envoyée (« envoye »), comme dans la liste des factures.
+ * La condition `orgRole === 'pro_societe'` n'avait de sens que tant qu'un artisan lisait une clé vide : maintenant
+ * qu'il lit le cache hydraté depuis la base, sa facture passe de « envoye » à « pending » au premier rechargement
+ * de page, et « Factures en attente » retombait à 0 € pendant que le taux de recouvrement, lui, la comptait. Deux
+ * chiffres de la même carte se contredisaient selon qu'on venait d'émettre ou qu'on avait rechargé.
  */
-function estDevisSigne(statut: string | undefined, orgRole?: OrgRole): boolean {
-  if (statut === 'signed') return true
-  return orgRole === 'pro_societe' && (statut === 'signe' || statut === 'accepte' || statut === 'accepted')
+function estFactureEnvoyee(statut: string | null | undefined): boolean {
+  return statut === 'envoye' || statut === 'pending'
 }
 
-function useLocalStats(artisanId: string) {
-  const [docs, setDocs] = useState<LocalDoc[]>([])
+/**
+ * Chiffres lus hors de la base : les documents, les dépenses et le nombre de chantiers.
+ *
+ * Les documents passent par `documentsPourSynthese` : la liste du tableau de bord si elle est arrivée (c'est le cas
+ * d'un salarié invité, dont les documents sont ceux de la société et viennent du serveur), le stockage du navigateur
+ * sinon. Recalculés à l'arrivée de la liste, puisqu'elle vient d'un appel réseau — l'ancienne lecture, faite une
+ * seule fois dans un initialiseur de `useState`, ne l'aurait jamais vue.
+ *
+ * `avecBrouillons: false` : ces chiffres comptent des devis émis pour un taux de transformation. L'ancienne lecture
+ * ne regardait que `fixit_documents_`, qui ne contient que les documents ÉMIS ; inclure les brouillons aurait fait
+ * bouger le taux d'un artisan sans que personne l'ait demandé.
+ *
+ * Les dépenses et les chantiers restent lus dans le stockage : ce lot ne touche que les documents.
+ */
+function useLocalStats(artisanId: string, documentsFournis?: readonly LocalDoc[]) {
   const [expenses, setExpenses] = useState<LocalExpense[]>([])
-  const [chantierCount, setChantierCount] = useState(0)
 
-  useState(() => {
-    try {
-      const raw = localStorage.getItem(`fixit_documents_${artisanId}`)
-      if (raw) setDocs(JSON.parse(raw))
-    } catch { /* ignore */ }
+  useEffect(() => {
     try {
       const raw = localStorage.getItem(`fixit_expenses_${artisanId}`)
       if (raw) setExpenses(JSON.parse(raw))
-    } catch { /* ignore */ }
-    try {
-      const raw = localStorage.getItem(`chantiers_${artisanId}`)
-      if (raw) setChantierCount(JSON.parse(raw).length)
-    } catch { /* ignore */ }
-  })
+    } catch { /* navigation privée */ }
+    // Les chantiers ne sont PLUS dans le navigateur : ils vivent en base (table `chantiers_btp`, lue par
+    // `/api/btp?table=chantiers`). Jusqu'au 26/11/2026 cet écran lisait `chantiers_<id>` — sans le préfixe
+    // `fixit_` — c'est-à-dire une clé que personne n'a jamais écrite ; et `fixit_chantiers_<id>`, la clé
+    // préfixée, n'est plus écrite que par `ChantiersBTPSection`, un composant que la page ne monte plus (l'écran
+    // Chantiers est `ChantiersBTPV2`, qui passe par la base) et par le seed de démonstration. Lire l'une ou
+    // l'autre revenait au même : zéro. Le décompte vient donc du même endroit que l'écran Chantiers lui-même,
+    // dans le composant — voir `chantiersActifs`.
+  }, [artisanId])
 
-  return { docs, expenses, chantierCount }
+  const docs = useMemo(
+    () => documentsPourSynthese<LocalDoc>(documentsFournis, artisanId, false),
+    [documentsFournis, artisanId],
+  )
+
+  return { docs, expenses }
 }
 
-function StatsV5({ bookings, totalRevenue, services, artisan, locale, orgRole }: {
+function StatsV5({ bookings, totalRevenue, services, artisan, locale, orgRole, savedDocuments }: {
   bookings: import('@/lib/types').Booking[]
   totalRevenue: number
   services: import('@/lib/types').Service[]
   artisan: import('@/lib/types').Artisan
   locale: string
   orgRole?: OrgRole
+  savedDocuments?: readonly LocalDoc[]
 }) {
   const isPt = locale === 'pt'
-  const aid = idStockageLocal(artisan, orgRole)
-  const { docs, expenses, chantierCount } = useLocalStats(aid)
+  const aid = idStockageLocal(artisan)
+  const { docs, expenses } = useLocalStats(aid, documentsDuPerimetre(savedDocuments, orgRole))
+
+  // ── Chantiers actifs, lus là où les chantiers vivent : la base ─────────────
+  // Même source que l'écran Chantiers (`ChantiersBTPV2`) et que l'accueil : `/api/btp?table=chantiers`, par le
+  // cache partagé du hook. Cet écran cherchait `chantiers_<id>` dans le navigateur, une clé que personne n'a
+  // jamais écrite ; et `fixit_chantiers_<id>`, la clé préfixée, n'est plus écrite que par un composant que la page
+  // ne monte plus et par le seed de démonstration. Le repli affichait donc le nombre de DEVIS SIGNÉS sous
+  // l'étiquette « Chantiers actifs ».
+  //
+  // Actifs = ni terminés ni annulés ; le complément plutôt qu'une liste blanche, pour qu'un statut inconnu compte
+  // comme actif au lieu de disparaître. Le repli sur les devis signés ne sert plus qu'en l'absence de tout
+  // chantier — le cas d'un artisan, qui n'a pas ce module.
+  const idCompte = artisan?.user_id || artisan?.id || ''
+  // `autoImport: false` : cet écran LIT. Le hook, par défaut, peut envoyer un POST d'import des anciennes
+  // données du navigateur vers la base — une écriture déclenchée par l'ouverture d'un écran de synthèse, et
+  // retentée à chaque montage si elle échoue. L'import appartient aux écrans qui gèrent les chantiers.
+  const { items: chantiersBase } = useBTPData<{ statut?: string; status?: string }>({
+    table: 'chantiers', artisanId: idCompte, userId: idCompte, orgRole, autoImport: false,
+  })
+  const chantiersActifs = useMemo(
+    () => chantiersBase.filter(c => {
+      const statut = String(c?.statut ?? c?.status ?? '')
+      return statut !== 'Terminé' && statut !== 'Annulé'
+    }).length,
+    [chantiersBase],
+  )
 
   // Merge data: prefer Supabase bookings, fall back to localStorage documents
   const hasBookings = bookings.length > 0
-  const devis = docs.filter(d => d.docType === 'devis')
-  const factures = docs.filter(d => d.docType === 'facture')
-  const signedDevis = devis.filter(d => estDevisSigne(d.status, orgRole))
-  const paidFactures = factures.filter(d => d.status === 'paid')
+  // Les factures qui comptent dans un chiffre d'affaires : émises (les brouillons sont déjà hors de `docs`) et
+  // NON ANNULÉES. Jusqu'au 26/11/2026 le graphe « CA mensuel » et le taux de recouvrement sommaient `factures`
+  // sans filtre de statut : une facture annulée entrait donc dans le CA du mois et faisait baisser le
+  // recouvrement, alors que le tableau des encaissements, juste à côté, l'écartait déjà. Deux chiffres du même
+  // écran se contredisaient — invisible tant qu'un artisan lisait une clé vide.
+  // Une facture réglée par des acomptes émis sur elle (« → Acompte ») compte une seule fois : la facture porte le
+  // chiffre d'affaires, ses acomptes payés en sont les encaissements (lib/documents/encaissements.ts).
+  const devis = docs.filter(d => estDuType(d, 'devis') && !estAnnule(d))
+  const { factures, facturesPayees, encaissements } = chiffresDesFactures(docs, estFactureEnvoyee)
+  const signedDevis = devis.filter(d => estDevisSigne(d.status))
 
   // KPIs — computed from best available source
   const caTotal = hasBookings
     ? totalRevenue
-    : paidFactures.reduce((s, f) => s + docRevenueHT(f), 0)
+    : totalHT(encaissements)
   const activeChantiers = hasBookings
     ? bookings.filter(b => b.status === 'confirmed' || b.status === 'pending').length
-    : chantierCount || signedDevis.length
+    // `chantiersBase.length > 0 ?` et non `chantiersActifs ||` : un décompte de ZÉRO est une réponse, pas une
+    // absence de réponse. Avec le `||`, une société dont tous les chantiers sont terminés retombait dans le
+    // repli et revoyait le nombre de devis signés sous l'étiquette « Chantiers actifs » — le défaut même que ce
+    // correctif supprime. Idem au premier rendu, le cache du hook étant froid.
+    : chantiersBase.length > 0 ? chantiersActifs : signedDevis.length
   const totalOffers = hasBookings ? bookings.length : devis.length
   const signedCount = hasBookings
     ? bookings.filter(b => b.status === 'completed').length
@@ -575,7 +543,6 @@ function StatsV5({ bookings, totalRevenue, services, artisan, locale, orgRole }:
 
   return (
     <div className="v5-fade">
-      <PilotageBanner />
       <div className="v5-pg-t"><h1>{isPt ? 'Estatísticas' : 'Statistiques'}</h1><p>{isPt ? 'Análise da atividade de construção' : 'Analyse de l\'activité BTP'}</p></div>
 
       {/* 4 KPIs */}
@@ -583,7 +550,7 @@ function StatsV5({ bookings, totalRevenue, services, artisan, locale, orgRole }:
         <div className="v5-kpi hl">
           <div className="v5-kpi-l">{isPt ? 'Faturação total' : 'CA facturé'}</div>
           <div className="v5-kpi-v">{formatPrice(caTotal, locale)}</div>
-          <div className="v5-kpi-s">{paidFactures.length + factures.filter(f => estFactureEnvoyee(f.status, orgRole)).length} {isPt ? 'faturas emitidas' : 'factures émises'}</div>
+          <div className="v5-kpi-s">{facturesPayees.length + factures.filter(f => estFactureEnvoyee(f.status)).length} {isPt ? 'faturas emitidas' : 'factures émises'}</div>
         </div>
         <div className="v5-kpi">
           <div className="v5-kpi-l">{isPt ? 'Obras ativas' : 'Chantiers actifs'}</div>
@@ -687,7 +654,7 @@ function StatsV5({ bookings, totalRevenue, services, artisan, locale, orgRole }:
 /* ═══════════════════════════════════════════════════════
    V5 sub-component — Revenus for pro_societe
    ═══════════════════════════════════════════════════════ */
-function RevenusV5({ bookings, completedBookings, pendingBookings, totalRevenue, locale, t, artisan, orgRole }: {
+function RevenusV5({ bookings, completedBookings, pendingBookings, totalRevenue, locale, t, artisan, orgRole, savedDocuments }: {
   bookings: import('@/lib/types').Booking[]
   completedBookings: import('@/lib/types').Booking[]
   pendingBookings: import('@/lib/types').Booking[]
@@ -696,19 +663,21 @@ function RevenusV5({ bookings, completedBookings, pendingBookings, totalRevenue,
   t: (k: string) => string
   artisan: import('@/lib/types').Artisan
   orgRole?: OrgRole
+  savedDocuments?: readonly LocalDoc[]
 }) {
-  const aid = idStockageLocal(artisan, orgRole)
-  const { docs } = useLocalStats(aid)
+  const aid = idStockageLocal(artisan)
+  const { docs } = useLocalStats(aid, documentsDuPerimetre(savedDocuments, orgRole))
   const hasBookings = completedBookings.length > 0 || pendingBookings.length > 0
 
-  const factures = docs.filter(d => d.docType === 'facture')
-  const paidFactures = factures.filter(d => d.status === 'paid')
-  const pendingFactures = factures.filter(d => estFactureEnvoyee(d.status, orgRole))
+  // Mêmes règles que dans StatsV5 : une facture annulée n'est pas un chiffre d'affaires, et « pending » est
+  // l'écriture en base de « envoye ». Et la même règle pour une facture réglée par des acomptes émis sur elle :
+  // facturée une fois, encaissée par ses acomptes payés puis pour son reste, en attente pour son reste seulement.
+  const { factures, encaissements, enAttente } = chiffresDesFactures(docs, estFactureEnvoyee)
 
-  const caYear = hasBookings ? totalRevenue : paidFactures.reduce((s, f) => s + docRevenueHT(f), 0)
+  const caYear = hasBookings ? totalRevenue : totalHT(encaissements)
   const pendingAmount = hasBookings
     ? pendingBookings.reduce((s, b) => s + (b.price_ttc || 0), 0)
-    : pendingFactures.reduce((s, f) => s + docRevenueHT(f), 0)
+    : totalHT(enAttente)
 
   const now = new Date()
   const currentMonth = now.getMonth()
@@ -725,19 +694,19 @@ function RevenusV5({ bookings, completedBookings, pendingBookings, totalRevenue,
     monthlyEncaissements = monthlyBk.reduce((s, b) => s + (b.price_ttc || 0), 0)
     monthlyCount = monthlyBk.length
   } else {
-    const monthlyFac = paidFactures.filter(f => {
+    const monthlyFac = encaissements.filter(({ document: f }) => {
       if (!f.docDate) return false
       const fd = new Date(f.docDate)
       return fd.getMonth() === currentMonth && fd.getFullYear() === currentYear
     })
-    monthlyEncaissements = monthlyFac.reduce((s, f) => s + docRevenueHT(f), 0)
+    monthlyEncaissements = totalHT(monthlyFac)
     monthlyCount = monthlyFac.length
   }
 
   const totalBilled = hasBookings
     ? bookings.reduce((s, b) => s + (b.price_ttc || 0), 0)
     : factures.reduce((s, f) => s + docRevenueHT(f), 0)
-  const totalPaid = hasBookings ? totalRevenue : paidFactures.reduce((s, f) => s + docRevenueHT(f), 0)
+  const totalPaid = hasBookings ? totalRevenue : totalHT(encaissements)
   const recouvrementPct = totalBilled > 0 ? Math.round((totalPaid / totalBilled) * 100) : 100
 
   // Recent encaissements — from bookings or factures
@@ -749,19 +718,26 @@ function RevenusV5({ bookings, completedBookings, pendingBookings, totalRevenue,
       .slice(0, 10)
       .forEach(b => recentRows.push({ date: b.booking_date || '', client: b.client_name || b.client_email || (locale === 'pt' ? 'Cliente' : 'Client'), chantier: b.services?.name || (locale === 'pt' ? 'Serviço' : 'Service'), amount: b.price_ttc || 0 }))
   } else {
-    // Société BTP : une facture n'est un encaissement qu'une fois payée, comme une réservation terminée ci-dessus ;
-    // émise non payée ou annulée, elle n'y figure pas. Côté artisan, inchangé.
-    const encaissees = orgRole === 'pro_societe' ? paidFactures : factures
-    encaissees.sort((a, b) => new Date(b.docDate || '').getTime() - new Date(a.docDate || '').getTime())
+    // Une facture n'est un encaissement qu'une fois PAYÉE, comme une réservation terminée ci-dessus : émise non
+    // payée ou annulée, elle n'y figure pas.
+    //
+    // La condition de rôle a disparu le 26/11/2026, avec la correction de la clé de stockage. Côté artisan ce
+    // tableau était VIDE — il lisait une clé que rien n'écrit — et le réveiller tel quel y aurait affiché toutes
+    // ses factures, l'annulée et l'émise non payée comprises, en vert et précédées d'un « + », comme de l'argent
+    // encaissé. Il n'y avait donc aucun comportement à préserver, seulement un affichage faux à ne pas créer.
+    //
+    // Une facture réglée par des acomptes émis sur elle : chaque acompte payé est une ligne, et la facture n'en est
+    // une que pour son reste (aucune si ses acomptes la couvrent).
+    const encaissees = [...encaissements]
+    encaissees.sort((a, b) => new Date(b.document.docDate || '').getTime() - new Date(a.document.docDate || '').getTime())
       .slice(0, 10)
-      .forEach(f => recentRows.push({ date: f.docDate || '', client: f.clientName || (locale === 'pt' ? 'Cliente' : 'Client'), chantier: f.docTitle || (locale === 'pt' ? 'Fatura' : 'Facture'), amount: docRevenueHT(f) }))
+      .forEach(({ document: f, montantHT }) => recentRows.push({ date: f.docDate || '', client: f.clientName || (locale === 'pt' ? 'Cliente' : 'Client'), chantier: f.docTitle || (locale === 'pt' ? 'Fatura' : 'Facture'), amount: montantHT }))
   }
 
   const dateLocale = locale === 'pt' ? 'pt-PT' : 'fr-FR'
 
   return (
     <div className="v5-fade">
-      <PilotageBanner />
       <div className="v5-pg-t"><h1>{t('proDash.stats.revenusTitle')}</h1><p>{t('proDash.stats.revenusSubtitle')}</p></div>
 
       {/* 4 KPIs */}
@@ -779,7 +755,7 @@ function RevenusV5({ bookings, completedBookings, pendingBookings, totalRevenue,
         <div className="v5-kpi">
           <div className="v5-kpi-l">{t('proDash.stats.facturesEnAttente')}</div>
           <div className="v5-kpi-v">{formatPrice(pendingAmount, locale)}</div>
-          <div className="v5-kpi-s">{hasBookings ? pendingBookings.length : pendingFactures.length} {(hasBookings ? pendingBookings.length : pendingFactures.length) > 1 ? t('proDash.stats.factures') : t('proDash.stats.facture')}</div>
+          <div className="v5-kpi-s">{hasBookings ? pendingBookings.length : enAttente.length} {(hasBookings ? pendingBookings.length : enAttente.length) > 1 ? t('proDash.stats.factures') : t('proDash.stats.facture')}</div>
         </div>
         <div className="v5-kpi">
           <div className="v5-kpi-l">{t('proDash.stats.recouvrement')}</div>

@@ -501,15 +501,16 @@ describe('en-tête du module', () => {
   it('montants négatifs de Gestéam : régularisations (tranche 30) ou annulations (tranche 43 § 23) ; la régularisation renvoyée au point 25', () => {
     expect(EN_TETE).toMatch(/tranche 30 § Échéancier des appels.*« REGUL CH\. … », « SOLDE AU … », montants négatifs = régularisations/)
     expect(EN_TETE).toMatch(/tranche 43 § 23 \(cotisations au fonds de travaux\).*montants négatifs = annulations/)
-    expect(EN_TETE).toMatch(/🔴 Non établi.*"REGUL CH\.", "SOLDE AU".*répartition des charges \(point 25\)/)
+    // Décision du 20/11/2026 (partie C, F107) : la question n'est plus en 🔴 ; à la reprise, solde repris du compte.
+    expect(EN_TETE).toMatch(/F107\) : aucune échéance négative.*point 25.*« REGUL CH\. » ou « SOLDE AU » devient un solde repris du compte/)
     expect(EN_TETE).toMatch(/Non repris :.*régularisation.*\(point 25\)/)
   })
 
-  it('le traitement ne porte pas l’identifiant des échéances : origine R8 non posée, liste complète, question 🔴 du débit 450 par échéance', () => {
-    expect(EN_TETE).toMatch(/LigneMouvement\.origine \{ type: 'appel', appelId, typeAppel \}.*traitementAppelDeFonds ne la pose pas/)
+  it('décision du 30/11/2026 (questions produit, F109) : chaque débit 450 porte l’origine R8 de son échéance ; liste complète gardée ; la question n’est plus en 🔴', () => {
+    expect(EN_TETE).toMatch(/un débit 450 par compte et par échéance, avec son origine R8 \(traitements\.ts, LigneMouvement\.origine \{ type: 'appel', appelId, typeAppel \}\)/)
     expect(EN_TETE).toMatch(/LISTE COMPLÈTE des échéances suivies/)
-    expect(EN_TETE).toMatch(
-      /🔴 Non établi.*« Faut-il, dans l'écriture de l'appel, un débit 450 par compte ET par échéance, portant son origine R8.*repartition-appels\.traitementAppelDeFonds.*»/,
-    )
+    expect(EN_TETE).toMatch(/Décision du 30\/11\/2026 \(questions produit, F109\) : l'écriture de l'appel a une ligne de débit 450 par compte de copropriétaire et par échéance/)
+    expect(EN_TETE).not.toMatch(/Faut-il, dans l'écriture de l'appel, un débit 450 par compte ET par échéance/)
+    expect(EN_TETE).not.toMatch(/traitementAppelDeFonds ne la pose pas/)
   })
 })

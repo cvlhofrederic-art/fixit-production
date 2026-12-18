@@ -581,7 +581,7 @@ describe('écriture : remboursement et répartition par 450, passage par le 471,
     const anormale = calculerRegularisation({ ...base, provisions, depenses: [{ cle: '777', centimes: 1 }] })
     expect(() => traitementRegularisation(anormale, p, { id: 'r', segmentSyndicat: SEGMENT, comptes })).toThrow(/anomalie/i)
     expect(() => lancer({ depenses: [{ cle: '777', centimes: 1 }] })).toThrow(/cle_inconnue 777/)
-    expect(() => lancerRepartition(saisie(), { ...OPTIONS, verrou: [borneArreteDesComptes({ nom: '2025', cloture: '2025-12-31' })] })).toThrow(/verrouillée/i)
+    expect(() => lancerRepartition(saisie(), { ...OPTIONS, verrou: [borneArreteDesComptes({ nom: '2025', cloture: '2025-12-31', statut: 'Réparti', clotureTracee: { par: 'comptable-1', le: '2026-02-10', heure: '09:30' } })] })).toThrow(/verrouillée/i)
   })
 })
 
@@ -864,7 +864,9 @@ describe('en-tête et commentaires du module : citations et marqueurs', () => {
       /Mutation à titre gratuit/,
     ])
       expect(ouvert).not.toMatch(tranchee)
-    expect(ouvert).toMatch(/Faut-il proposer quinze jours après la date de passage/)
+    // Décision du 20/11/2026 (partie C, F119) : les quinze jours ne sont plus une question ouverte.
+    expect(ouvert).not.toMatch(/Faut-il proposer quinze jours après la date de passage/)
+    expect(EN_TETE).toContain('Décision du 20/11/2026 (partie C, F119)')
     for (const n of ['R102', 'R103', 'R104', 'R105', 'R106', 'R111', 'R112']) expect(EN_TETE).toContain(`J67, ${n}`)
     // R103 : le cycle de l'exercice aboutit désormais (exercices-budgets.changerStatutExercice) ; plus rien « à revoir ».
     expect(EN_TETE).not.toMatch(/à revoir dans exercices-budgets\.ts/)

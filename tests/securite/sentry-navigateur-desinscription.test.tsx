@@ -1,6 +1,6 @@
 // tests/securite/sentry-navigateur-desinscription.test.tsx
 //
-// AJ Signalement, PR 3 (cahier § 7.5, § 8.1, § 8.2 « Journalisation : Sentry … jamais … de jeton » et « Jamais dans une
+// Vitfix Signal, PR 3 (cahier § 7.5, § 8.1, § 8.2 « Journalisation : Sentry … jamais … de jeton » et « Jamais dans une
 // URL : … jeton de la page (il est dans le fragment) ») — Sentry du NAVIGATEUR (instrumentation-client.ts, chargé par
 // Next sur toutes les pages, y compris la page sans coquille /<identifiant>/desinscription/).
 // Constat de la relecture 2 : la page efface le fragment (history.replaceState) ; l'intégration « breadcrumbs » du SDK
@@ -61,7 +61,7 @@ async function ouvrirPage(jeton: string, type: 'page' | 'un_clic'): Promise<void
   window.history.replaceState(null, '', `/${ID}/desinscription/#${jeton}`)
   stubLecture(type)
   await sentry()
-  const { default: Page } = await import('@/components/aj-signalement/DesinscriptionDiffusionQr')
+  const { default: Page } = await import('@/components/vitfixsignal/DesinscriptionDiffusionQr')
   render(<Page identifiant={ID} cabinet={{ langue: 'fr', contact: null }} />)
   await waitFor(() => expect(window.location.hash).toBe(''))
   await waitFor(() => expect(document.body.textContent).toContain('Résidence Exemple'))
@@ -138,5 +138,43 @@ describe('Sentry du navigateur : jamais un jeton de désinscription dans un envo
     const tout = enveloppes.join('\n')
     expect(tout).toContain('[EMAIL]')
     expect(tout).not.toContain('marie.dupont@exemple.test')
+  })
+
+  // Constat Signal'Eau (plan du 09/12/2026, tâche 5, correction du tour 1) : le jeton d'un lien du constat est dans le
+  // CHEMIN de la page de l'invité et des routes qu'elle appelle. Jeton aux longues suites de chiffres : effacé avant le
+  // caviardage des téléphones, sans quoi des morceaux (« fedcba ») resteraient.
+  it('constat : page de l’invité (jeton dans le chemin) et appel de la route du lien → aucun envoi ne porte le jeton', async () => {
+    const jeton = 'fedcba9876543210'.repeat(4)
+    window.history.replaceState(null, '', `/${ID}/constat/${jeton}/`)
+    const Sentry = await sentry()
+    Sentry.addBreadcrumb({
+      category: 'fetch', type: 'http', data: { method: 'POST', url: `/api/vitfixsignal/constat/liens/${jeton}/reponse/`, status_code: 500 },
+    })
+    Sentry.captureException(new Error(`échec de /api/vitfixsignal/constat/liens/${jeton}/reponse/`))
+    await Sentry.flush(2000)
+    const tout = enveloppes.join('\n')
+    expect(tout).toContain(`/${ID}/constat/[jeton]/`)                          // adresse de la page : chemin lisible
+    expect(tout).toContain('/api/vitfixsignal/constat/liens/[jeton]/reponse/')  // fil d'Ariane et exception
+    expect(tout).not.toContain(jeton)
+    expect(tout).not.toContain('fedcba')
+    window.history.replaceState(null, '', `/${ID}/desinscription/`)
+  })
+
+  // Vague de correction du lot 1 (10/12/2026) : le jeton est dans le FRAGMENT de l'adresse de la page de l'invité, que le
+  // SDK joint à request.url, et dans le corps de ses appels (jamais dans leur adresse).
+  it('constat : page de l’invité (jeton dans le fragment) et appels sans jeton dans l’adresse → aucun envoi ne porte le jeton', async () => {
+    const jeton = 'fedcba9876543210'.repeat(4)
+    window.history.replaceState(null, '', `/${ID}/constat/#${jeton}`)
+    const Sentry = await sentry()
+    Sentry.addBreadcrumb({ category: 'fetch', type: 'http', data: { method: 'POST', url: '/api/vitfixsignal/constat/liens/lire', status_code: 500 } })
+    Sentry.addBreadcrumb({ category: 'navigation', data: { from: `/${ID}/constat/#${jeton}`, to: `/${ID}/constat/` } })
+    Sentry.captureException(new Error('échec de /api/vitfixsignal/constat/liens/lire'))
+    await Sentry.flush(2000)
+    const tout = enveloppes.join('\n')
+    expect(tout).toContain(`/${ID}/constat/#[jeton]`)
+    expect(tout).toContain('/api/vitfixsignal/constat/liens/lire')
+    expect(tout).not.toContain(jeton)
+    expect(tout).not.toContain('fedcba')
+    window.history.replaceState(null, '', `/${ID}/desinscription/`)
   })
 })

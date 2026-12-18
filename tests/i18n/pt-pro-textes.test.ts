@@ -33,6 +33,9 @@ const CIBLES = [
   'lib/btp/fiche-chantier.ts',
   'lib/btp/pointage-regles.ts',
   'app/(commun)/pro/dashboard/page.tsx',
+  // Conditions d'intervention (délai de visite, début des travaux) : textes PT vus par le client et par le pro.
+  'lib/conditions-intervention.ts',
+  'components/common/ConditionsInterventionAffichage.tsx',
 ]
 
 // Hors sujet ou sujets exclus par Frédéric (devis, factures, PDF) : relus à part.

@@ -2,14 +2,17 @@
 
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { LeaAvatar } from '@/components/common/RobotAvatars'
+import { AVATARS_AGENTS_BTP } from '@/lib/btp/agents/avatars'
 import { useThemeVars } from './useThemeVars'
 import { useLocale } from '@/lib/i18n/context'
 import { safeMarkdownToHTML } from '@/lib/sanitize'
 import { assainirHtml } from '@/lib/security/assainir-html'
 import { supabase } from '@/lib/supabase'
 // DeclarationSocialeSection removed — IS estimation is now inline in Declaration tab
+import { motifDeLaReponse } from '@/lib/documents/messages-refus'
 import { getTvaStatus, type TvaCountry, type TvaStatusResult } from '@/lib/tva-thresholds'
 import { calendrierFiscalPt, estimerIrc, libelleTauxIrc, prochaineDeclarationIvaPt, tauxIrc } from '@/lib/fiscalite-pt'
+import { DepensesParObra } from '@/components/dashboard/btp/DepensesParObra'
 
 /* ══════════ AGENT COMPTABLE LÉA ══════════ */
 
@@ -98,6 +101,8 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
   }
 
   const isEntreprise = orgRole === 'pro_societe'
+  // Avatar de Léa : celui du BTP Pro pour une société (30/11/2026), l'habituel pour l'artisan.
+  const avatarLea = isEntreprise ? AVATARS_AGENTS_BTP.lea : undefined
 
   const QUICK_QUESTIONS = isPt ? [
     { label: '🔧 Materiais vs mão de obra', q: 'Dá-me o total gasto em materiais e em mão de obra separadamente desde o início do ano, com o detalhe linha a linha.' },
@@ -154,11 +159,17 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
         }),
       })
       if (!res.ok) {
-        const errMsg = res.status === 401
+        // Refus de rôle (403) et société non résolue (409) : la route rend un `code` stable ET le texte
+        // FRANÇAIS, parce qu'une route n'a pas de langue. C'est donc ICI qu'on choisit celle de l'écran, par
+        // `messageRefusDocuments`, comme le fait déjà le tableau de bord — deux sociétés BTP portugaises sont en
+        // production. « Erreur serveur (403) » n'apprendrait rien à l'utilisateur, qui n'a aucun moyen de deviner
+        // que c'est son rôle qui ferme la porte.
+        const ditParLeServeur = await motifDeLaReponse(res, isPt)
+        const errMsg = ditParLeServeur || (res.status === 401
           ? (isPt ? '🔒 Sessão expirada. Reconecte-se.' : '🔒 Session expirée. Reconnectez-vous.')
           : res.status === 429
             ? (isPt ? '⏳ Demasiados pedidos. Aguarde um momento.' : '⏳ Trop de requêtes. Patientez un instant.')
-            : (isPt ? `❌ Erro do servidor (${res.status})` : `❌ Erreur serveur (${res.status})`)
+            : (isPt ? `❌ Erro do servidor (${res.status})` : `❌ Erreur serveur (${res.status})`))
         setMessages(prev => [...prev, { role: 'assistant', content: errMsg }])
         setIsLoading(false)
         return
@@ -185,7 +196,7 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
         <div style={{ position: 'absolute', top: 0, right: 0, width: 160, height: 160, background: 'rgba(255,193,7,0.1)', borderRadius: '50%', transform: 'translate(50%,-50%)' }} />
         <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginBottom: '10px', position: 'relative' }}>
           <div style={{ width: 48, height: 48, borderRadius: 12, background: '#fff', border: '1px solid #E8E8E8', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-            <LeaAvatar size={36} />
+            <LeaAvatar size={36} src={avatarLea} />
           </div>
           <div>
             <div style={{ fontSize: 16, fontWeight: 700 }}>{isPt ? 'Léa, a sua contabilista IA' : 'Léa — Votre Agent Comptable IA'}</div>
@@ -230,7 +241,7 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
 
         {/* Chat header */}
         <div style={{ borderBottom: `1px solid ${tv.border}`, padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 10, background: tv.bg }}>
-          <div style={{ width: 30, height: 30, borderRadius: 10, background: '#fff', border: '1px solid #E8E8E8', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, overflow: 'hidden' }}><LeaAvatar size={22} /></div>
+          <div style={{ width: 30, height: 30, borderRadius: 10, background: '#fff', border: '1px solid #E8E8E8', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, overflow: 'hidden' }}><LeaAvatar size={22} src={avatarLea} /></div>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontWeight: 600, fontSize: 13, color: tv.text }}>{isPt ? 'Léa, contabilista IA' : 'Léa — Agent Comptable IA'}</div>
             <div style={{ fontSize: 11, color: tv.textMuted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -261,7 +272,7 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
             <div style={{ paddingTop: 12 }}>
               {/* Welcome */}
               <div style={{ display: 'flex', gap: 10, marginBottom: 20 }}>
-                <div style={{ width: 32, height: 32, borderRadius: 10, background: '#fff', border: '1px solid #E8E8E8', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, overflow: 'hidden' }}><LeaAvatar size={26} /></div>
+                <div style={{ width: 32, height: 32, borderRadius: 10, background: '#fff', border: '1px solid #E8E8E8', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, overflow: 'hidden' }}><LeaAvatar size={26} src={avatarLea} /></div>
                 <div style={{ background: tv.bg, borderRadius: '14px 14px 14px 4px', padding: '10px 14px', maxWidth: '82%' }}>
                   <p style={{ fontSize: 13, color: tv.text, lineHeight: 1.6, margin: 0 }}>
                     {isPt ? (
@@ -293,15 +304,15 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
                 <div key={i} style={{ display: 'flex', gap: 10, flexDirection: msg.role === 'user' ? 'row-reverse' : 'row' }}>
                   <div style={{
                     width: 32, height: 32, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, flexShrink: 0,
-                    background: msg.role === 'assistant' ? 'linear-gradient(135deg, #FFC107, #FFD54F)' : '#2C3E50',
+                    background: msg.role === 'assistant' ? 'linear-gradient(135deg, var(--tv-primary-fill, #FFC107), var(--tv-primary-fill, #FFD54F))' : '#2C3E50',
                     color: msg.role === 'user' ? '#fff' : undefined,
                   }}>
-                    {msg.role === 'assistant' ? <LeaAvatar size={20} /> : '👤'}
+                    {msg.role === 'assistant' ? <LeaAvatar size={20} src={avatarLea} /> : '👤'}
                   </div>
                   <div style={{
                     maxWidth: '80%', padding: '10px 14px', fontSize: 13, lineHeight: 1.6,
                     borderRadius: msg.role === 'user' ? '14px 4px 14px 14px' : '4px 14px 14px 14px',
-                    background: msg.role === 'user' ? tv.primary : tv.bg,
+                    background: msg.role === 'user' ? tv.primaryFill : tv.bg,
                     color: tv.text,
                   }}>
                     <div dangerouslySetInnerHTML={{ __html: formatMessage(msg.content) }} />
@@ -311,7 +322,7 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
 
               {isLoading && (
                 <div style={{ display: 'flex', gap: 10 }}>
-                  <div style={{ width: 32, height: 32, borderRadius: 10, background: '#fff', border: '1px solid #E8E8E8', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, overflow: 'hidden' }}><LeaAvatar size={26} /></div>
+                  <div style={{ width: 32, height: 32, borderRadius: 10, background: '#fff', border: '1px solid #E8E8E8', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, overflow: 'hidden' }}><LeaAvatar size={26} src={avatarLea} /></div>
                   <div style={{ background: tv.bg, borderRadius: '4px 14px 14px 14px', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 4 }}>
                     <span style={{ fontSize: 11, color: tv.textMuted, marginRight: 4 }}>{isPt ? 'Léa está a analisar os seus dados' : 'Léa analyse vos données'}</span>
                     <div style={{ width: 5, height: 5, borderRadius: '50%', background: tv.textMuted, animation: 'bounce 1s infinite', animationDelay: '0ms' }} />
@@ -1022,6 +1033,19 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
          ══════════════════════════════════════════════════════════════ */}
       {activeComptaTab === 'depenses' && (
         <div>
+          {/* Société BTP seulement (règle n° 1) : dépenses saisies dans chaque obra — matériaux, gasolina, portagens —
+              en lecture seule, pour la période choisie (29/11/2026). */}
+          {isEntreprise && (
+            <DepensesParObra
+              isPt={isPt}
+              periode={{
+                annee: selectedYear,
+                mois: selectedPeriod === 'mois' ? selectedMonth : undefined,
+                trimestre: selectedPeriod === 'trimestre' ? getQuarter() : undefined,
+              }}
+              onOuvrirObras={navigateTo ? () => navigateTo('chantiers') : undefined}
+            />
+          )}
           {/* Search bar */}
           <div style={{ display: 'flex', gap: 8, marginBottom: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
             <input
@@ -1048,7 +1072,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
 
           {/* Add expense form */}
           {showAddExpense && (
-            <div className="v5-card" style={{ marginBottom: '1rem', border: '2px solid #FFC107' }}>
+            <div className="v5-card" style={{ marginBottom: '1rem', border: '2px solid var(--tv-primary-border, #FFC107)' }}>
               <div className="v5-st">{isPt ? 'Nova despesa dedut\u00edvel' : 'Nouvelle charge déductible'}</div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
                 <div className="v5-fg">
@@ -1270,8 +1294,8 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                   <div key={i} style={{
                     display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                     padding: '.5rem .65rem', borderRadius: 4,
-                    background: item.highlight ? '#FFF8E1' : '#F5F5F5',
-                    borderLeft: item.highlight ? '3px solid #FFC107' : 'none',
+                    background: item.highlight ? 'var(--tv-primary-bg, #FFF8E1)' : '#F5F5F5',
+                    borderLeft: item.highlight ? '3px solid var(--tv-primary-border, #FFC107)' : 'none',
                   }}>
                     <div>
                       <div style={{ fontSize: 11, fontWeight: 600 }}>{item.title}</div>
@@ -1318,11 +1342,11 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                   {formatEur(isEntreprise ? impotRevenu : cotisationsSociales)}
                 </div>
               </div>
-              <div style={{ textAlign: 'center', padding: '.75rem', background: '#FFF8E1', borderRadius: 5, border: '1px solid #FFE082' }}>
+              <div style={{ textAlign: 'center', padding: '.75rem', background: 'var(--tv-primary-bg, #FFF8E1)', borderRadius: 5, border: '1px solid var(--tv-primary-border, #FFE082)' }}>
                 <div style={{ fontSize: 10, color: '#8B7D00', textTransform: 'uppercase', fontWeight: 600, marginBottom: 4 }}>
                   {isPt ? 'Provisão aconselhada' : 'Provision conseillée'}
                 </div>
-                <div style={{ fontSize: 16, fontWeight: 700, color: '#F57C00' }}>
+                <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--tv-primary, #F57C00)' }}>
                   {formatEur(Math.max(0, isEntreprise ? impotRevenu * 0.25 : cotisationsSociales / 4))}
                 </div>
               </div>
@@ -1352,7 +1376,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                 aria-pressed={tvaAutoActivate}
                 style={{
                   flexShrink: 0, width: 44, height: 24, borderRadius: 12,
-                  background: tvaAutoActivate ? '#FFC107' : '#E0E0E0',
+                  background: tvaAutoActivate ? 'var(--tv-toggle-on, #FFC107)' : '#E0E0E0',
                   border: 'none', cursor: tvaTogglingLoading ? 'not-allowed' : 'pointer',
                   position: 'relative', transition: 'background 0.2s',
                   opacity: tvaTogglingLoading ? 0.6 : 1,

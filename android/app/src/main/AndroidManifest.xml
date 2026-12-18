@@ -67,12 +67,19 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
-    <!-- GPS pour Proof of Work -->
+    <!-- GPS pour Proof of Work, et pointage BTP appli ouverte : position pendant l'utilisation de l'appli seulement. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <!-- Pointage BTP « téléphone en poche » : zones des chantiers suivies appli fermée (@capgo/background-geolocation).
-         Demandée seulement quand l'employé active ce mode dans l'onglet Pointer. -->
-    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <!-- 26/11/2026, décision de Frédéric pour la première version publiée sur Google Play (« sans pour la v1 ») : le
+         pointage BTP « téléphone en poche » (zones des chantiers suivies appli fermée, @capgo/background-geolocation)
+         est retiré de l'appli Android, donc plus de localisation en arrière-plan, que Google Play n'accepte qu'après
+         déclaration et examen (https://support.google.com/googleplay/android-developer/answer/9799150). Permission
+         retirée du manifeste fusionné, même si une bibliothèque la déclarait ; le module n'est plus compilé dans l'appli
+         Android (android.includePlugins de capacitor.config.ts : ni ses récepteurs, ni son service, ni son canal de
+         notification) ; le site ne propose plus ce mode dans l'appli Android (arrierePlanRetireIci,
+         components/dashboard/btp/pointage/arrierePlan.ts). Il reviendra par une mise à jour de l'appli. Les retraits
+         de ce manifeste qui visent le module restent, sans effet tant qu'il n'est pas compilé, pour son retour. -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" tools:node="remove" />
     <!-- Ajoutés par @capgo/background-geolocation pour son suivi continu, inutilisé (service retiré plus haut) : la
          permission du service de localisation au premier plan, et le GPS exigé, qui écarterait du Play Store les
          appareils sans GPS (les zones du système marchent aussi au Wi-Fi et au réseau mobile). -->

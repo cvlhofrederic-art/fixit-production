@@ -63,6 +63,11 @@
   la main sur un échec ou une réponse illisible : Workers AI Gemma 4 26B puis Qwen 3.8 27B (catalogue entier,
   photos comprises), Claude s'il a une clé, enfin Groq `openai/gpt-oss-120b` sans photo sur un catalogue réduit,
   sans Cerebras.
+- BTP, rubrique « Agents IA » du menu (Groq, relais Workers AI, 28/11/2026) : Fixy (création d'un chantier après
+  confirmation, par le hook de l'écran Chantiers), Max Expert (technique et juridique, sans corpus : « À vérifier »),
+  Léa (comptable), Alfredo (rédaction d'e-mails, aucune boîte reliée), Tempo (planning) — `app/api/btp/agent`,
+  contexte lu en base selon les droits du compte (`lib/btp/agents/`), page agent du syndic v54 réutilisée
+  (`components/dashboard/btp/agents-ia/`). Fermés au salarié de terrain.
 - Syndic v54 (Claude) : Fixy Syndic (actions exécutées après confirmation), Max (juridique, RAG ; hors base :
   réponse générale « à vérifier »), Léa (comptable), Alfredo (e-mails), Tempo (automatisations), Analyse devis
   syndic, classification d'incidents, accessibilité / sécurité incendie.

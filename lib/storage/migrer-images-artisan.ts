@@ -143,7 +143,7 @@ export async function migrerImagesArtisans(
         continue
       }
 
-      const envoi = await envoyerImageArtisan(client, champ, image)
+      const envoi = await envoyerImageArtisan(client, champ, image, id)
       if (!envoi.ok) {
         b.echecs++
         echecsStorageConsecutifs++

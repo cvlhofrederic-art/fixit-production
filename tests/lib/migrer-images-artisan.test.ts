@@ -168,8 +168,9 @@ describe('migrerImagesArtisans — application', () => {
 
     expect(arret).toBeNull()
     expect(upload).toHaveBeenCalledTimes(2)
-    expect(lignes[0].profile_photo_url).toMatch(new RegExp(`^${URL_PUBLIQUE}/profiles/\\d+_[0-9a-f]{8}\\.png$`))
-    expect(lignes[0].logo_url).toMatch(new RegExp(`^${URL_PUBLIQUE}/logos/\\d+_[0-9a-f]{8}\\.jpg$`))
+    // Rangées sous le dossier de leur fiche, comme /api/save-logo depuis le 27/11/2026.
+    expect(lignes[0].profile_photo_url).toMatch(new RegExp(`^${URL_PUBLIQUE}/profiles/a-1/\\d+_[0-9a-f]{8}\\.png$`))
+    expect(lignes[0].logo_url).toMatch(new RegExp(`^${URL_PUBLIQUE}/logos/a-1/\\d+_[0-9a-f]{8}\\.jpg$`))
     expect(lignes[1].profile_photo_url).toBe(SVG)
     expect(bilan.profile_photo_url).toMatchObject({ trouvees: 2, migrees: 1, ignorees: 1, echecs: 0 })
     expect(bilan.logo_url).toMatchObject({ trouvees: 1, migrees: 1 })

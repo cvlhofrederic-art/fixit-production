@@ -12,8 +12,9 @@ import {
   statutArrierePlan,
 } from './textes'
 
-// Carte « Téléphone en poche » de l'onglet Pointer : seulement dans l'appli Vitfix Pro, mode automatique activé par le
-// gérant et compte relié à sa fiche employé. Information bien en vue avant la demande d'autorisation du système.
+// Carte « Téléphone en poche » de l'onglet Pointer : seulement dans l'appli Vitfix Pro sur iPhone (retirée de l'appli
+// Android le 26/11/2026, voir arrierePlanRetireIci), mode automatique activé par le gérant et compte relié à sa fiche
+// employé. Information bien en vue avant la demande d'autorisation du système.
 
 interface Props {
   arrierePlan: ReturnType<typeof useArrierePlan>

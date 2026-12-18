@@ -57,10 +57,27 @@ export function calculeChargesSociales(input: CalcChargesSocialesInput): Charges
     return { montant: round2((entry.taux / 100) * beneficeBrut), taux_appliques }
   }
 
+  // EURL à l'IR (et sociétés de personnes rapportées à elle) : charges patronales des salariés, plus les cotisations du
+  // gérant TNS sur le bénéfice qui lui revient (ligne cotisations_sociales eurl_ir, SSI), comme pour l'EI. Avant le
+  // 29/11/2026, seules les charges des salariés étaient comptées : une EURL à l'IR paraissait plus rentable qu'une EI.
+  if (formeJuridique === 'eurl_ir') {
+    const patronales = getTaux(allTaux, 'FR', 'charges_patronales', 'eurl_ir', date)
+    const tns = getTaux(allTaux, 'FR', 'cotisations_sociales', 'eurl_ir', date)
+    let montant = 0
+    if (patronales) {
+      taux_appliques.push({ type: 'charges_patronales', taux: patronales.taux, source: patronales.source_reglementaire })
+      montant += (patronales.taux / 100) * masseSalariale
+    }
+    if (tns) {
+      taux_appliques.push({ type: 'cotisations_sociales', taux: tns.taux, source: tns.source_reglementaire })
+      montant += (tns.taux / 100) * Math.max(0, beneficeBrut - montant)
+    }
+    return { montant: round2(montant), taux_appliques }
+  }
+
   // FR corporate forms — charges patronales on masse salariale
   if (
     formeJuridique === 'eurl_is' ||
-    formeJuridique === 'eurl_ir' ||
     formeJuridique === 'sarl' ||
     formeJuridique === 'sasu' ||
     formeJuridique === 'sas' ||
@@ -83,12 +100,30 @@ export function calculeChargesSociales(input: CalcChargesSocialesInput): Charges
     return { montant: round2((entryTaux.taux / 100) * base), taux_appliques }
   }
 
-  // PT — ENI: 21.4% on full CA
+  // PT — ENI (et titulaire d'EIRL) du BTP, Código dos Regimes Contributivos :
+  // - son taux : 25,2 % (art. 168.º n.º 4, empresários em nome individual et titulaires d'EIRL ; ligne eni de ref_taux) ;
+  // - sa base : le rendimento relevante, 70 % des prestations de services (art. 162.º n.º 1 a), même ligne base_incidence
+  //   que le trabalhador independente). Hypothèse : les travaux sont des prestations de services ; une entreprise en
+  //   comptabilité organisée cotise en réalité sur le lucro tributável de l'année précédente (art. 162.º n.º 3), non modélisé ;
+  // - ses salariés : TSU patronale de tout employeur (art. 53.º, 23,75 %), sur la masse salariale.
+  // Avant le 29/11/2026 : 21,4 % appliqués à tout le chiffre d'affaires, sans TSU des salariés.
   if (formeJuridique === 'eni') {
     const entry = getTaux(allTaux, 'PT', 'cotisations_sociales', 'eni', date)
-    if (!entry) return { montant: 0, taux_appliques }
-    taux_appliques.push({ type: 'cotisations_sociales', taux: entry.taux, source: entry.source_reglementaire })
-    return { montant: round2((entry.taux / 100) * ca), taux_appliques }
+    const entryBase = getTaux(allTaux, 'PT', 'base_incidence', 'eni', date)
+      ?? getTaux(allTaux, 'PT', 'base_incidence', 'trabalhador_independente', date)
+    const entryTSU = getTaux(allTaux, 'PT', 'tsu_patronal', 'eni', date)
+      ?? getTaux(allTaux, 'PT', 'tsu_patronal', 'lda', date)
+    let montant = 0
+    if (entry) {
+      const basePct = entryBase ? entryBase.taux / 100 : 0.7
+      taux_appliques.push({ type: 'cotisations_sociales', taux: entry.taux, source: entry.source_reglementaire })
+      montant += (entry.taux / 100) * ca * basePct
+    }
+    if (entryTSU && masseSalariale > 0) {
+      taux_appliques.push({ type: 'tsu_patronal', taux: entryTSU.taux, source: entryTSU.source_reglementaire })
+      montant += (entryTSU.taux / 100) * masseSalariale
+    }
+    return { montant: round2(montant), taux_appliques }
   }
 
   // PT corporate: TSU patronal + FCT on masse salariale
@@ -122,13 +157,22 @@ const FORMES_SANS_IS = new Set<FormeJuridique>([
   'eni', 'trabalhador_independente',
 ])
 
+/**
+ * Tranches d'IS / IRC valables à la date : la période de validité (date_debut_validite, date_fin_validite) compte, sans
+ * quoi les tranches de deux années (2026 et 2027) s'additionneraient. Avant le 29/11/2026, toutes étaient prises.
+ */
+function tranchesValides(allTaux: RefTaux[], juridiction: Juridiction, typeCharge: string, date: Date): RefTaux[] {
+  const jour = date.toISOString().split('T')[0]
+  return allTaux.filter((t) =>
+    t.juridiction === juridiction && t.type_charge === typeCharge && t.regime === 'all'
+    && t.date_debut_validite <= jour && (!t.date_fin_validite || t.date_fin_validite >= jour))
+}
+
 function calculeISFR(allTaux: RefTaux[], benefice: number, date: Date): ChargesResult {
   const taux_appliques: TauxApplique[] = []
   if (benefice <= 0) return { montant: 0, taux_appliques }
 
-  const tranches = allTaux.filter(
-    (t) => t.juridiction === 'FR' && t.type_charge === 'is_seuil_pme' && t.regime === 'all',
-  )
+  const tranches = tranchesValides(allTaux, 'FR', 'is_seuil_pme', date)
   let is = 0
   for (const tranche of tranches) {
     const min = tranche.seuil_min ?? 0
@@ -147,9 +191,7 @@ function calculeIRCPT(allTaux: RefTaux[], benefice: number, date: Date): Charges
   const taux_appliques: TauxApplique[] = []
   if (benefice <= 0) return { montant: 0, taux_appliques }
 
-  const tranches = allTaux.filter(
-    (t) => t.juridiction === 'PT' && t.type_charge === 'irc_seuil_pme' && t.regime === 'all',
-  )
+  const tranches = tranchesValides(allTaux, 'PT', 'irc_seuil_pme', date)
   let irc = 0
   for (const tranche of tranches) {
     const min = tranche.seuil_min ?? 0
@@ -162,10 +204,12 @@ function calculeIRCPT(allTaux: RefTaux[], benefice: number, date: Date): Charges
     taux_appliques.push({ type: `irc_${tranche.taux}pct`, taux: tranche.taux, source: tranche.source_reglementaire })
   }
 
+  // Derrama municipale : jusqu'à 1,5 % du LUCRO TRIBUTÁVEL (Regime Financeiro das Autarquias Locais, art. 18.º), pas de
+  // l'IRC. Avant le 29/11/2026, elle était calculée sur l'IRC (environ 1,5 % × 19 % : sous-estimée de plus de 80 %).
   const derrama = getTaux(allTaux, 'PT', 'derrama_municipal', 'all', date)
   let derramaMontant = 0
   if (derrama) {
-    derramaMontant = (derrama.taux / 100) * irc
+    derramaMontant = (derrama.taux / 100) * benefice
     taux_appliques.push({ type: 'derrama_municipal', taux: derrama.taux, source: derrama.source_reglementaire })
   }
 

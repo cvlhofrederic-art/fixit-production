@@ -1,17 +1,17 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { SERVICES, CITIES } from '@/lib/data/seo-pages-data'
-import { nomeDistrito } from '@/lib/seo/pt-meta'
-import { SERVICOS_DISTRITO } from '@/lib/data/pt-servicos-distrito'
+import { concelhosDaGrelha, nomeDistrito } from '@/lib/seo/pt-meta'
+import { SERVICOS_DISTRITO, nosZonaServico } from '@/lib/data/pt-servicos-distrito'
 
 // Phase 1 SEO PT : marque une fois (template du layout), description à 155 caractères avec des
 // faits réels (21 serviços, 22 concelhos), pas d'alternate (/fr/services/ ne renvoie pas vers cette page).
 export const metadata: Metadata = {
   title: `Serviços para casa: ${SERVICES.length} especialidades em ${CITIES.length} concelhos`,
-  description: `Todos os serviços VITFIX em Portugal: ${SERVICES.length} especialidades, de eletricista a telhador, em ${CITIES.length} concelhos do Porto, Braga e Aveiro. Orçamento grátis.`,
+  description: `Todos os serviços VITFIX em Portugal: ${SERVICES.length} especialidades, de eletricista a telhador, em ${concelhosDaGrelha('curta')}.`,
   openGraph: {
     title: 'Serviços VITFIX : Profissionais para a Sua Casa',
-    description: 'Eletricista, canalizador, pintor, pladur, obras, isolamento térmico e impermeabilização. Profissionais verificados em 22 concelhos.',
+    description: `Eletricista, canalizador, pintor, pladur, obras, isolamento térmico e impermeabilização. Profissionais verificados em ${CITIES.length} concelhos.`,
     siteName: 'VITFIX',
     locale: 'pt_PT',
     type: 'website',
@@ -32,7 +32,7 @@ export default function ServicosHubPage() {
       {
         '@type': 'CollectionPage',
         name: 'Serviços VITFIX',
-        description: `Todos os serviços VITFIX em ${CITIES.length} concelhos dos distritos do Porto, Braga e Aveiro.`,
+        description: `Todos os serviços VITFIX em ${concelhosDaGrelha()}.`,
         url: 'https://vitfix.io/pt/servicos/',
       },
       {
@@ -67,7 +67,7 @@ export default function ServicosHubPage() {
             Todos os Serviços VITFIX
           </h1>
           <p className="text-lg text-text-muted max-w-2xl leading-relaxed">
-            Profissionais verificados para eletricidade, canalização, pintura, pladur e obras de remodelação em {CITIES.length} concelhos dos distritos do Porto, Braga e Aveiro.
+            Profissionais verificados para eletricidade, canalização, pintura, pladur e obras de remodelação em {concelhosDaGrelha()}.
           </p>
         </div>
       </section>
@@ -75,7 +75,7 @@ export default function ServicosHubPage() {
       {/* ── PAGES DE DISTRICT (gel A0 levé le 20/10/2026 pour trois services) ── */}
       <section className="py-12 md:py-16 bg-white">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          <h2 className="font-display text-[clamp(1.5rem,3vw,2rem)] font-bold tracking-tight text-dark mb-3">Serviços da equipa VITFIX nos distritos do Porto, Braga e Aveiro</h2>
+          <h2 className="font-display text-[clamp(1.5rem,3vw,2rem)] font-bold tracking-tight text-dark mb-3">Serviços da equipa VITFIX {nosZonaServico(SERVICOS_DISTRITO[0])}</h2>
           <p className="text-text-muted mb-6 max-w-2xl">Trabalhos feitos pela própria equipa VITFIX, a partir de Marco de Canaveses.</p>
           <div className="flex flex-wrap gap-3">
             {SERVICOS_DISTRITO.map(s => (
@@ -188,7 +188,7 @@ export default function ServicosHubPage() {
             Cidades onde atuamos
           </h2>
           <p className="text-text-muted mb-8">
-            A VITFIX cobre {CITIES.length} concelhos dos distritos do Porto, Braga e Aveiro.
+            A VITFIX está presente em {concelhosDaGrelha()}.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
             {CITIES.map(city => (

@@ -2,6 +2,8 @@
 
 import React from 'react'
 import type { Artisan } from '@/lib/types'
+import LienSuppressionCompte from '@/components/common/LienSuppressionCompte'
+import { langueSuppression } from '@/lib/suppression-compte'
 
 interface SettingsForm {
   company_name: string
@@ -49,6 +51,7 @@ interface MobileSettingsSectionProps {
 export default function MobileSettingsSection({
   artisan,
   initials,
+  locale,
   t,
   settingsForm,
   setSettingsForm,
@@ -235,6 +238,9 @@ export default function MobileSettingsSection({
               className="w-full border border-red-200 text-red-500 py-3 rounded-2xl font-semibold text-sm bg-red-50">
               🚪 {t('mob.logout')}
             </button>
+
+            {/* Suppression du compte (exigence Google Play) : la page « Mes données », où elle se confirme */}
+            <LienSuppressionCompte langue={langueSuppression(locale)} className="block text-center text-xs text-gray-500 underline py-1" />
 
             <div className="text-center text-[10px] text-gray-300 pb-2">
               Vitfix Pro v1.0 · {artisan?.siret && `SIRET ${artisan.siret}`}

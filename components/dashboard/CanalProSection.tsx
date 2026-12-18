@@ -342,7 +342,7 @@ export default function CanalProSection({ artisan, orgRole }: { artisan: import(
             <>
               {/* Header contact */}
               <div style={{ background: tv.surface, borderBottom: `1px solid ${tv.border}`, padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
-                <div className="v22-chat-avatar" style={{ background: tv.primary }}>
+                <div className="v22-chat-avatar" style={{ background: tv.primaryFill }}>
                   {selectedContact.nom.charAt(0).toUpperCase()}
                 </div>
                 <div>

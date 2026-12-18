@@ -13,7 +13,7 @@ vi.mock('@/lib/supabase', () => ({
 }))
 vi.mock('sonner', () => ({ toast: { warning: vi.fn(), error: vi.fn(), success: vi.fn(), info: vi.fn() } }))
 
-import { prefetchBTPTables, useBTPData } from '@/lib/hooks/use-btp-data'
+import { oublierDepensesBTP, prefetchBTPTables, useBTPData } from '@/lib/hooks/use-btp-data'
 
 const json = (corps: unknown, status = 200) => new Response(JSON.stringify(corps), { status, headers: { 'Content-Type': 'application/json' } })
 
@@ -106,6 +106,41 @@ describe('reprise des anciennes données du navigateur — une seule fois', () =
 // l'identifiant du compte, elles partagent la liste préchargée par le tableau de bord. Un écran qui trouvait sa liste
 // fraîche en mémoire s'arrêtait là : dans les 5 minutes suivant le chargement du tableau de bord, la reprise n'était plus
 // tentée, et une fiche créée entre-temps l'empêchait pour toujours (la table n'est plus vide).
+describe('dépenses et contas d’obra (06/12/2026)', () => {
+  const CONTA = {
+    id: 'conta:c1', chantier_id: 'obra-1', category: 'materiaux', amount: 100, date: '2026-12-01', label: 'Materiais',
+    origine: 'conta', conta_id: 'c1', conta_categorie: 'materiaux', employe: '', valeur_paga: 123,
+  }
+
+  it('base sans dépense saisie mais avec une conta d’obra : la reprise des anciennes dépenses du navigateur part quand même', async () => {
+    vi.mocked(globalThis.fetch).mockImplementation(async (url, init) => {
+      if (init?.method === 'POST') { reprises.push(JSON.parse(String(init.body))); return json({ imported: 1 }) }
+      lectures.push('depenses')
+      return json({ depenses: [CONTA] })
+    })
+    localStorage.setItem('fixit_expenses_fiche-c1', JSON.stringify([{ id: 'e-local', label: 'Cimento', amount: 50, category: 'materiaux', date: '2026-03-02' }]))
+    const { result } = renderHook(() => useBTPData({ table: 'depenses', artisanId: 'fiche-c1', userId: 'compte-c1' }))
+    await waitFor(() => expect(reprises).toHaveLength(1))
+    expect(reprises[0]).toMatchObject({ table: 'depenses_btp', action: 'import' })
+    expect(result.current.items).toBeTruthy()
+  })
+
+  it('oublierDepensesBTP : l’écran suivant relit les dépenses au lieu de servir la copie de 5 minutes', async () => {
+    const premier = renderHook(() => useBTPData({ table: 'depenses', artisanId: 'fiche-c2', userId: 'compte-c2', autoImport: false }))
+    await waitFor(() => expect(premier.result.current.loading).toBe(false))
+    premier.unmount()
+    const temoin = renderHook(() => useBTPData({ table: 'depenses', artisanId: 'fiche-c2', userId: 'compte-c2', autoImport: false }))
+    await waitFor(() => expect(temoin.result.current.loading).toBe(false))
+    temoin.unmount()
+    // Copie fraîche : la seconde ouverture ne relit pas.
+    expect(lectures.filter(t => t === 'depenses')).toHaveLength(1)
+    oublierDepensesBTP()
+    const apres = renderHook(() => useBTPData({ table: 'depenses', artisanId: 'fiche-c2', userId: 'compte-c2', autoImport: false }))
+    await waitFor(() => expect(lectures.filter(t => t === 'depenses')).toHaveLength(2))
+    apres.unmount()
+  })
+})
+
 describe('reprise des anciennes données du navigateur — liste déjà préchargée', () => {
   const SITUATIONS_LOCALES = JSON.stringify([{ id: 's-local', chantier: 'Villa', client: 'Mme Dupré', numero: 1, montantMarche: 1000, travaux: [], statut: 'brouillon' }])
 

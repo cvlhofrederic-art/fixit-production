@@ -2,14 +2,20 @@
 // Centralized input validation — replaces manual regex checks
 import { z } from 'zod'
 import { TRACKING_TOKEN_PATTERN } from './security/tracking-token'
-import { FILTRE_SANS_BUREAU_QR, NOM_BUREAU_MAX_QR, contientControleQr } from './aj-signalement/bureaux'
+import { FILTRE_SANS_BUREAU_QR, NOM_BUREAU_MAX_QR, contientControleQr } from './vitfixsignal/bureaux'
 import {
   FORMAT_IDENTIFIANT_CABINET_QR, LONGUEUR_MAX_IDENTIFIANT_CABINET_QR, LONGUEUR_MIN_IDENTIFIANT_CABINET_QR, validerIdentifiantCabinetQr,
-} from './aj-signalement/chemin-cabinet'
-import { batimentDeLaListeQr } from './aj-signalement/batiments'
-import { validerDomaineCabinetQr } from './aj-signalement/gestionnaires'
-import { LOGO_BASE64_MAX_QR, LOGO_OCTETS_MIN_QR } from './aj-signalement/logo'
-import { ACTIONS_JOURNAL_QR, ATTRIBUTIONS_MAX_PAR_GESTIONNAIRE_QR } from './aj-signalement/types'
+} from './vitfixsignal/chemin-cabinet'
+import { batimentDeLaListeQr } from './vitfixsignal/batiments'
+import {
+  COMMENTAIRE_CLOTURE_MAX_QR, estStatutClotureQr, longueurCommentaireClotureQr, nettoyerCommentaireClotureQr,
+} from './vitfixsignal/cloture'
+import { validerDomaineCabinetQr } from './vitfixsignal/gestionnaires'
+import { LOGO_BASE64_MAX_QR, LOGO_OCTETS_MIN_QR } from './vitfixsignal/logo'
+import { ADRESSE_CONSTAT_DDE_MAX, adresseConstatDdeValideQr } from './vitfixsignal/constat-dde/reglage'
+import { normaliserCouleurQr } from './vitfixsignal/constat-dde/couleurs'
+import { ACTIONS_JOURNAL_QR, ATTRIBUTIONS_MAX_PAR_GESTIONNAIRE_QR } from './vitfixsignal/types'
+import { DELAI_VISITE_MAX, UNITES_DELAI_VISITE, estDateIsoValide as estDateCalendaire, estPrixVisiteValide } from './conditions-intervention'
 import { motDePasseConforme } from './auth/lien-email'
 
 // ── Email strict : exige un TLD valide (rejette test@localhost, user@192.168.1.1) ──
@@ -388,10 +394,11 @@ export const coproSignalementSchema = z.object({
   lot: z.string().uuid().optional(),
 })
 
-// ── AJ Signalement (signalements déposés par QR code) ───────────────────────
+// ── Vitfix Signal (signalements déposés par QR code) ───────────────────────
 // Dépôt public : la copropriété est désignée par le jeton du QR code ; tous les champs du déclarant sont
-// obligatoires, bâtiment et qualité (propriétaire / locataire) compris depuis le 06/11/2026 ; pour les parties
-// communes, la zone l'est aussi. Mêmes bornes et mêmes règles que lib/aj-signalement/formulaire.ts.
+// obligatoires, bâtiment compris depuis le 06/11/2026 ; pour les parties communes, la zone l'est aussi. La qualité
+// (propriétaire / locataire) n'est plus demandée depuis le 04/12/2026. Mêmes bornes et mêmes règles que
+// lib/vitfixsignal/formulaire.ts.
 export const jetonQrSchema = z.string().regex(/^[0-9a-f]{32}$/, 'Jeton de QR code invalide')
 
 export const signalementQrSchema = z.object({
@@ -405,7 +412,9 @@ export const signalementQrSchema = z.object({
   batiment: z.string().trim().min(1, 'Bâtiment requis').max(50),
   etage: z.string().trim().min(1, 'Étage requis').max(20),
   numLot: z.string().trim().min(1, 'Numéro de lot requis').max(20),
-  qualiteDeclarant: z.enum(['proprietaire', 'locataire'], 'Qualité requise (propriétaire ou locataire)'),
+  // Question « Vous êtes » retirée du formulaire (décision du 04/12/2026) : facultative ; une valeur envoyée par une page
+  // ouverte avant la mise en ligne reste acceptée et enregistrée.
+  qualiteDeclarant: z.enum(['proprietaire', 'locataire'], 'Qualité invalide (propriétaire ou locataire)').optional(),
   estPartieCommune: z.boolean(),
   zoneSignalee: z.string().trim().max(200).optional().default(''),
   typeIntervention: z.string().trim().min(1, 'Type de problème requis').max(100),
@@ -418,7 +427,7 @@ export const signalementQrSchema = z.object({
   signalementLieNumero: z.union([z.literal(''), z.string().regex(/^[0-9A-F]{8}$/, 'Numéro de signalement invalide')]).optional().default(''),
 }).refine((d) => !d.estPartieCommune || d.zoneSignalee !== '', { path: ['zoneSignalee'], message: 'Zone requise pour les parties communes' })
 
-// Bâtiment d'un dépôt public quand le cabinet a saisi les bâtiments de la copropriété (demande de Hugo du 17/11/2026) :
+// Bâtiment d'un dépôt public quand le cabinet a saisi les bâtiments de la copropriété (demande du 17/11/2026) :
 // appliqué par la route APRÈS signalementQrSchema, avec la liste lue en base (batimentsProposesQr) quand elle n'est pas
 // vide. Accepté sans tenir compte de la casse ni des espaces en trop, rendu sous le nom saisi par le cabinet ; absent de
 // la liste : refusé (message sans la liste). Copropriété sans bâtiment : ce contrôle n'est pas appliqué.
@@ -438,7 +447,7 @@ export const adresseQrSchema = z.object({
   longitude: z.number().min(-180).max(180),
 })
 
-// Signalements déjà faits au même endroit (paramètres de GET /api/aj-signalement/similaires).
+// Signalements déjà faits au même endroit (paramètres de GET /api/vitfixsignal/similaires).
 export const semblablesQrQuerySchema = z.object({
   jeton: jetonQrSchema,
   batiment: z.string().trim().min(1, 'Bâtiment requis').max(50),
@@ -446,8 +455,8 @@ export const semblablesQrQuerySchema = z.object({
   langue: z.enum(['fr', 'pt']).optional().default('fr'),
 })
 
-// ── AJ Signalement : administration (super admin ; gestionnaires en PR 2) ─────
-// Demandes de Hugo du 10/11/2026 (cabinets clients, gestionnaires, chemin vitfix.io/<identifiant>/…). Tous les corps
+// ── Vitfix Signal : administration (super admin ; gestionnaires en PR 2) ─────
+// Demandes du 10/11/2026 (cabinets clients, gestionnaires, chemin vitfix.io/<identifiant>/…). Tous les corps
 // écrits sont STRICTS (z.strictObject : une clé inconnue est refusée, l'auteur vient toujours de la session). Les corps
 // actuels des écrans restent acceptés (creerCoproprieteQr, modifierCoproprieteQr, changerStatutSignalementQr) : on
 // n'ajoute que des clés facultatives. Les schémas publics ci-dessus (dépôt, adresse, semblables) ne changent pas.
@@ -537,7 +546,7 @@ export const modificationCoproprieteQrSchema = z.strictObject({
   // Tire un nouveau jeton : l'ancien QR code ne répond plus.
   regenererJeton: z.literal(true).optional(),
   attribueeATous: z.boolean().optional(),
-  // Décision H7 de Hugo (PR 3) : fin de mission prévue (AAAA-MM-JJ, heure de Paris) ; à partir de ce jour, plus aucune
+  // Décision H7 (PR 3) : fin de mission prévue (AAAA-MM-JJ, heure de Paris) ; à partir de ce jour, plus aucune
   // diffusion ; null l'efface. Super admin seulement (comme l'activation, elle coupe la diffusion).
   diffusionFinGestionLe: z.iso.date().nullable().optional(),
   // Bureaux (19/11/2026) : bureau de la copropriété, dans son cabinet ; null le retire (bureau facultatif).
@@ -589,10 +598,27 @@ export const attributionsCoproprieteQrSchema = z.strictObject({
 })
 
 // P1-R7 : { statut } seul (appel actuel) ; statutAttendu facultatif (contrôle de concurrence, 409 conflit_statut).
+// Clôture (décision du 07/12/2026) : prevenirDeclarant (e-mail au déclarant ; absent = faux, les appels d'avant
+// n'envoient rien) et commentaire (texte simple nettoyé, 1 000 caractères au plus, jamais coupé).
+// Les deux ne valent qu'à la clôture (terminee, annulee) ; un commentaire n'existe que pour être envoyé : sans
+// prevenirDeclarant vrai, il est refusé (ce qui est enregistré est toujours ce qui a été adressé au déclarant).
 export const statutSignalementQrSchema = z.strictObject({
   statut: z.enum(STATUTS_SIGNALEMENT_QR_ZOD),
   statutAttendu: z.enum(STATUTS_SIGNALEMENT_QR_ZOD).optional(),
-})
+  prevenirDeclarant: z.boolean().optional(),
+  commentaire: z.string().max(4 * COMMENTAIRE_CLOTURE_MAX_QR).transform(nettoyerCommentaireClotureQr)
+    .refine((c) => longueurCommentaireClotureQr(c) <= COMMENTAIRE_CLOTURE_MAX_QR, `${COMMENTAIRE_CLOTURE_MAX_QR} caractères au plus`)
+    .optional(),
+}).superRefine((corps, ctx) => {
+  if (!estStatutClotureQr(corps.statut)) {
+    if (corps.prevenirDeclarant !== undefined) ctx.addIssue({ code: 'custom', path: ['prevenirDeclarant'], message: 'Réservé à la clôture' })
+    if (corps.commentaire !== undefined) ctx.addIssue({ code: 'custom', path: ['commentaire'], message: 'Réservé à la clôture' })
+    return
+  }
+  if (corps.commentaire && corps.prevenirDeclarant !== true) {
+    ctx.addIssue({ code: 'custom', path: ['commentaire'], message: 'Commentaire sans e-mail au déclarant' })
+  }
+}).transform(({ commentaire, ...reste }) => (commentaire ? { ...reste, commentaire } : reste))
 
 // P1-R9 : ni id ni jeton — l'identifiant de la fiche est tiré par la route et signé dans le lien.
 export const gestionnaireQrSchema = z.strictObject({
@@ -670,13 +696,46 @@ export const modificationBureauQrSchema = z.union([
   z.strictObject({ fermer: z.boolean() }),
 ])
 
-// Logo d'un cabinet (demande de Hugo du 13/11/2026), super admin : le PNG produit par le navigateur (canvas), en base64
-// strict ; la route revérifie l'image elle-même (signature, morceaux, en-tête, poids : lib/aj-signalement/logo.ts).
+// Logo d'un cabinet (demande du 13/11/2026), super admin : le PNG produit par le navigateur (canvas), en base64
+// strict ; la route revérifie l'image elle-même (signature, morceaux, en-tête, poids : lib/vitfixsignal/logo.ts).
 export const logoCabinetQrSchema = z.strictObject({
   png: z.string()
     .min(Math.ceil(LOGO_OCTETS_MIN_QR / 3) * 4, 'PNG trop court')
     .max(LOGO_BASE64_MAX_QR, 'PNG trop lourd (200 Kio au plus)')
     .regex(/^[A-Za-z0-9+/]+={0,2}$/, 'PNG en base64 attendu'),
+})
+
+// Couleur de l'outil Signal'Eau réglée par un cabinet (plan du 09/12/2026, tâche 8) : « #rgb » ou « #rrggbb », en
+// capitales ou non, rendue en « #rrggbb » minuscules (seule forme acceptée par la base) ; null : couleur par défaut de
+// l'outil. Le contraste est contrôlé ensuite par la route (refus distinct : 400 couleur_illisible).
+const couleurConstatDdeQrSchema = z.string().max(16).nullable().transform((v, ctx) => {
+  if (v === null) return null
+  const couleur = normaliserCouleurQr(v)
+  if (couleur === null) {
+    ctx.addIssue({ code: 'custom', message: 'couleur « #rrggbb » attendue' })
+    return z.NEVER
+  }
+  return couleur
+})
+
+// Constat amiable dégât des eaux (décision du 07/12/2026), super admin : réglage complet d'un cabinet. Activer exige
+// l'adresse du cabinet et la déclaration de son accord écrit ; l'adresse tient sur une ligne (10 à 200 caractères).
+// Tâche 8 du plan Signal'Eau : couleurs de l'outil et lien d'invitation de l'autre partie, les trois ensemble ou aucun
+// (absents : seul le réglage du 07/12/2026 est écrit, couleurs et lien inchangés).
+export const constatDdeCabinetQrSchema = z.strictObject({
+  active: z.boolean(),
+  logo: z.boolean(),
+  adresse: z.string().max(ADRESSE_CONSTAT_DDE_MAX + 20).transform((v) => v.trim()),
+  accordEcrit: z.boolean().optional().default(false),
+  couleurPrincipale: couleurConstatDdeQrSchema.optional(),
+  couleurAccent: couleurConstatDdeQrSchema.optional(),
+  lien: z.boolean().optional(),
+}).superRefine((v, ctx) => {
+  if (!adresseConstatDdeValideQr(v.adresse)) ctx.addIssue({ code: 'custom', path: ['adresse'], message: 'adresse sur une ligne, de 10 à 200 caractères' })
+  if (v.active && v.adresse === '') ctx.addIssue({ code: 'custom', path: ['adresse'], message: 'adresse requise pour activer' })
+  if (v.active && !v.accordEcrit) ctx.addIssue({ code: 'custom', path: ['accordEcrit'], message: 'accord écrit du cabinet requis pour activer' })
+  const habillage = [v.couleurPrincipale, v.couleurAccent, v.lien].filter((x) => x !== undefined)
+  if (habillage.length !== 0 && habillage.length !== 3) ctx.addIssue({ code: 'custom', path: ['lien'], message: 'couleurs et lien ensemble, ou aucun' })
 })
 
 // P1-R23 : rattachement définitif ; doublon avec le cabinet (RG-08) refusé sauf confirmation (probable) ou « Ce n'est
@@ -688,7 +747,7 @@ export const rattachementQrSchema = z.strictObject({
 })
 
 // P1-R19 (SPEC § 1.9.6) : import des copropriétés d'UN cabinet client (obligatoire : isolation entre cabinets). Les lignes
-// sont normalisées dans le navigateur (lib/aj-signalement/import/ligne.ts, mêmes bornes) ; le fichier n'est jamais envoyé.
+// sont normalisées dans le navigateur (lib/vitfixsignal/import/ligne.ts, mêmes bornes) ; le fichier n'est jamais envoyé.
 // Gestionnaires : adresses (résolues au serveur sur les fiches actives du cabinet) ou, à défaut, noms (sans ambiguïté).
 const ligneImportQrSchema = z.strictObject({
   numeroLigne: z.number().int().min(1).max(100_000),
@@ -741,7 +800,7 @@ export const journalQrQuerySchema = z.strictObject({
   limite: z.coerce.number().int().min(1).max(100).default(100),
 })
 
-// ── AJ Signalement : diffusion de messages d'exploitation aux déclarants (PR 3, cahier § 4.2) ──
+// ── Vitfix Signal : diffusion de messages d'exploitation aux déclarants (PR 3, cahier § 4.2) ──
 // Le contenu (objet, texte, libellés saisis) passe ENSUITE par controlerTexteDiffusionQr dans la route (liens, adresses,
 // téléphones non déclarés, termes commerciaux) : ce fichier est aussi lu par des écrans, il n'importe donc ni la liste
 // des domaines de l'IANA ni les modèles (liste ci-dessous, test d'accord avec MODELES_DIFFUSION_QR).
@@ -798,7 +857,7 @@ export const diffusionQrSchema = z.strictObject({
   // libellé recalculé (différent → 409 perimetre_change ; relecture 2 de la PR 3, cahier § 3.6, § 7.2 point 9).
   libellePerimetre: z.string().min(1).max(200),
   perimetreJusquAu: z.iso.datetime({ offset: true }),       // `instant` rendu par l'aperçu, passé tel quel à la base
-  nbDestinatairesAttendu: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),   // aucun plafond (décision de Hugo)
+  nbDestinatairesAttendu: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),   // aucun plafond (décision du référent métier)
   instruction: z.strictObject({
     reference: ligneDiffusionQr(5, 200).refine((t) => !t.includes('@'), 'Référence sans adresse e-mail'),
     recueLe: z.iso.date(),
@@ -836,7 +895,7 @@ export const reglagesDiffusionCabinetQrSchema = z.strictObject({
 }).refine((m) => Object.keys(m).length > 0, 'Rien à modifier')
 
 // D-P1 à D-P4 (publiques, PR 3 lot 6) : désinscription des messages de diffusion. Jeton du lien : identifiant du
-// destinataire (32 hex) et signature (64 hex), page ou un clic (lib/aj-signalement/diffusion-lien.ts) ; identifiant du
+// destinataire (32 hex) et signature (64 hex), page ou un clic (lib/vitfixsignal/diffusion-lien.ts) ; identifiant du
 // chemin : format seul, comme les liens de confirmation (un nom réservé après coup ne rend pas invalides les liens déjà
 // envoyés ; le cabinet de la diffusion est comparé en base, autre cabinet → « inconnu »).
 export const jetonDesinscriptionQrSchema = z.string().regex(/^[a-f0-9]{32}\.[a-f0-9]{64}$/, 'Lien invalide')
@@ -862,7 +921,46 @@ export const devisSignSchema = z.object({
 })
 
 // ── Artisan Settings (POST) schema ───────────────────────────────────────────
+/** Plus lointaine date de début de chantier admise : trois ans (une date en 20266 est une faute de frappe). */
+const DEBUT_TRAVAUX_MAX_JOURS = 3 * 366
+
+function debutTravauxDansLesBornes(dateIso: string): boolean {
+  const ecartJours = (Date.parse(`${dateIso}T00:00:00Z`) - Date.now()) / 86_400_000
+  return ecartJours <= DEBUT_TRAVAUX_MAX_JOURS
+}
+
+/**
+ * Conditions d'intervention affichées au particulier (lib/conditions-intervention.ts) : délai de visite, visite
+ * gratuite ou payante, début possible d'un chantier, rapport technique pour l'assurance. Objet complet, clés
+ * inconnues refusées (la valeur part telle quelle dans une colonne jsonb publique). Une visite payante a un prix ;
+ * une visite gratuite ou non indiquée n'a ni prix ni déduction.
+ */
+export const conditionsInterventionSchema = z.object({
+  delai_visite: z.object({
+    valeur: z.number().int().min(1).max(DELAI_VISITE_MAX),
+    unite: z.enum(UNITES_DELAI_VISITE),
+  }).strict().nullable(),
+  visite: z.enum(['gratuite', 'payante']).nullable(),
+  visite_prix_ttc: z.number().refine(estPrixVisiteValide, { message: 'Prix de visite invalide' }).nullable(),
+  visite_deduite: z.boolean(),
+  debut_travaux: z.union([
+    z.literal('immediat'),
+    z.string().refine(estDateCalendaire, { message: 'Date invalide' })
+      .refine(debutTravauxDansLesBornes, { message: 'Date trop lointaine' }),
+  ]).nullable(),
+  rapport_assurance: z.boolean(),
+}).strict().superRefine((conditions, ctx) => {
+  if (conditions.visite === 'payante' && conditions.visite_prix_ttc === null) {
+    ctx.addIssue({ code: 'custom', path: ['visite_prix_ttc'], message: 'Prix requis pour une visite payante' })
+  }
+  if (conditions.visite !== 'payante' && (conditions.visite_prix_ttc !== null || conditions.visite_deduite)) {
+    ctx.addIssue({ code: 'custom', path: ['visite'], message: 'Prix ou déduction sans visite payante' })
+  }
+})
+
 export const artisanSettingsPostSchema = z.object({
+  // Conditions d'intervention (fiche publique et recherche) ; null : le pro retire tout.
+  conditions_intervention: conditionsInterventionSchema.nullable().optional(),
   company_name: z.string().max(200).optional(),
   bio: z.string().max(5000).optional(),
   phone: z.string().max(20).optional(),
@@ -1713,6 +1811,9 @@ export const proTeamInviteSchema = z.object({
   full_name: z.string().min(1, 'Nom requis').max(200),
   phone: z.string().max(30).optional(),
   memberRole: z.enum(['GERANT', 'CONDUCTEUR_TRAVAUX', 'CHEF_CHANTIER', 'SECRETAIRE', 'COMPTABLE', 'OUVRIER']),
+  // Catégorie professionnelle affichée (titre libre) : bornée ici, ramenée à sa forme enregistrée par
+  // normaliserCategorie (lib/equipe/categorie-professionnelle.ts), qui refuse aussi les caractères de contrôle.
+  job_title: z.string().max(200).nullable().optional(),
   assigned_chantiers: z.array(z.string().uuid()).max(50).optional(),
   permissionOverrides: z.array(z.object({
     module_id: z.string().max(50),
@@ -1721,13 +1822,11 @@ export const proTeamInviteSchema = z.object({
 })
 
 // ── Pro Team Invite Accept schema ──────────────────────────────────────────
+// Le mot de passe est soit celui d'un compte existant (aucune règle : choisi avant celle-ci), soit celui d'un compte à
+// créer : la règle de lib/equipe/mot-de-passe-invitation.ts s'applique alors côté serveur, une fois l'état du compte connu.
 export const proInviteAcceptSchema = z.object({
   token: z.string().min(1).max(200),
-  password: z.string()
-    .min(8, 'Minimum 8 caractères')
-    .max(200)
-    .regex(/[A-Z]/, 'Au moins 1 majuscule')
-    .regex(/[0-9]/, 'Au moins 1 chiffre'),
+  password: z.string().min(1).max(200),
 })
 
 // ── Pro Team Permissions Update schema ─────────────────────────────────────
@@ -2152,7 +2251,13 @@ export const devisSyncSchema = z.object({
       z.literal(''),
       z.null(),
     ]).optional(),
+    // Numéro du document d'origine (avoir : facture annulée ; acompte : devis). La route y cherche la facture d'un
+    // avoir et le cite dans sa réponse : longueur bornée comme docNumber.
+    parentInvoiceNumber: z.union([z.string().max(100), z.null()]).optional(),
   }).passthrough(),
+  // Renvoi d'un document resté dans le navigateur : la route n'écrit que s'il n'est pas déjà enregistré (ou s'il ne
+  // l'est qu'en brouillon). Voir app/api/devis/sync/route.ts.
+  creationSeulement: z.boolean().optional(),
 })
 
 // ── Document cancel POST schema (FR-V1) ─────────────────────────────────────
@@ -2194,6 +2299,8 @@ export const devisEnvoiEmailSchema = z.object({
   companyName: texteFacultatifEmail(300),
   companyPhone: texteFacultatifEmail(60),
   pdfBase64: z.string().min(1),
+  /** Langue du document joint (04/12/2026) : objet et message en portugais pour un PDF portugais. Absente : français. */
+  langue: z.enum(['fr', 'pt']).optional(),
 })
 
 // ── Syndic v54 — lot features net-new (Reservas, Infrações, Enquetes, Checklists) ──

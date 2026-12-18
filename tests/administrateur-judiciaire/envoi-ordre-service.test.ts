@@ -92,7 +92,7 @@ import {
   type ResultatDelaiContestationAg,
 } from '@/lib/administrateur-judiciaire/domain/statut-assemblee'
 import { creerBudgetOperationTravaux } from '@/lib/administrateur-judiciaire/domain/travaux-budget'
-import { creerOperationTravaux } from '@/lib/administrateur-judiciaire/domain/travaux-operations'
+import { creerOperationTravaux, rejeterOperationTravauxAdoptee } from '@/lib/administrateur-judiciaire/domain/travaux-operations'
 import { creerDemandeVoiePostale } from '@/lib/administrateur-judiciaire/domain/voie-notification'
 import type { PiecesEntreprise } from '@/lib/administrateur-judiciaire/domain/vigilance-entreprises'
 import { FORME_ENVOI_COURRIER } from '@/lib/data/referentiels-gesteam-judiciaire'
@@ -103,7 +103,7 @@ import { ajOrdrePrestataireSchema } from '@/lib/validation'
  * 34 : N° <mandat>.<plan>.<n°>, Signature, Délai, Envoi, Relance, Diffuser, journal de diffusion ; tranche 40 : référentiel
  * Visa de sortie). Droit relu le 30/10/2026 : L. 1965 art. 18, 18-1 A, 21, 21-1 à 21-3, 25, 29-1, 42 ; D. 1967 art. 19-2,
  * 37, 39, 62-7, 62-8 ; C. civ. art. 1117, 1118, 1121, 1126, 1127, 1127-4 ; loi n° 2004-575 art. 1er, IV ; L. 1965
- * art. 18, IV, 29-1, I et 42, al. 2 et 3 relus le 04/11/2026 (versions en vigueur au 03/11/2026). Décisions de Hugo du
+ * art. 18, IV, 29-1, I et 42, al. 2 et 3 relus le 04/11/2026 (versions en vigueur au 03/11/2026). Décisions du
  * 03/11/2026 : J11 à J19 ; du 06/11/2026 : J17 confirmée, J46 et J47 ; du 10/11/2026 : J48 (précision de J17, L. 1965
  * art. 42, al. 3 relu le 10/11/2026) et J49 (suite de J47).
  */
@@ -187,7 +187,8 @@ const evenement = (collaborateurId: string, role: RoleCabinet, heure: string, mo
 })
 
 const DEMANDE_GESTION = evenement('col-gestion', 'Gestion', '09:00')
-const VISA_DIRECTION = evenement('col-direction', 'Direction', '10:00')
+/** Le viseur n'est ni le rédacteur ni le signataire de l'OS (PRETE : col-direction) — Décision du 30/11/2026 (questions produit, F78). */
+const VISA_DIRECTION = evenement('col-direction-2', 'Direction', '10:00')
 
 const ENVOI: SaisieDiffusion = {
   date: '2026-10-03',
@@ -245,7 +246,7 @@ function controleConcurrence(justificatifs: SaisieSortieOs['justificatifs'], dec
   return controlerAvantEnvoiOs(gros, viser(sortie(gros, { justificatifs: { avisConseilSyndicalLe: '2026-10-02', ...justificatifs } }, options), gros), contexte)
 }
 
-/** Constat de l'urgence par l'administrateur provisoire (décision de Hugo du 03/11/2026) : daté, motivé, attribué. */
+/** Constat de l'urgence par l'administrateur provisoire (décision du 03/11/2026) : daté, motivé, attribué. */
 const CONSTAT: ConstatUrgence = { constateLe: '2026-10-02', motif: 'Fuite active sur colonne', collaborateurId: 'col-direction' }
 
 describe('référentiels du point 44', () => {
@@ -287,7 +288,7 @@ describe('numérotation <mandat>.<plan>.<rang> (tranche 34)', () => {
     expect(rangOsSuivant([], '12')).toBe(1)
   })
 
-  // décision de Hugo du 17/11/2026 (J56) : N° attribué au premier envoi, segment plan = date de cet envoi (AAAAMMJJ)
+  // décision du 17/11/2026 (J56) : N° attribué au premier envoi, segment plan = date de cet envoi (AAAAMMJJ)
   it('numérote une demande dans la séquence de son mandat, au premier envoi, une seule fois', () => {
     const sansNumero = demande({ id: 'dem-2', numero: null })
     const numerotee = numeroterAuPremierEnvoi(sansNumero, sortie(sansNumero), [demande(), sansNumero], { mandat: '12', premierEnvoiLe: '2026-10-03' })
@@ -385,7 +386,7 @@ describe('visa de sortie : circuit, viseur et historique', () => {
     expect(s.visa).toBe('Visa donné')
     expect(s.historiqueVisa.map((e) => [e.action, e.role, e.collaborateurId])).toEqual([
       ['demande', 'Gestion', 'col-gestion'],
-      ['donne', 'Direction', 'col-direction'],
+      ['donne', 'Direction', 'col-direction-2'],
     ])
   })
 
@@ -395,7 +396,7 @@ describe('visa de sortie : circuit, viseur et historique', () => {
     expect(() => donnerVisa(demandee, d, evenement('col-gestion-2', 'Gestion', '10:00'))).toThrow(/non habilité/)
     const juridique: ReglesVisaOs = { ...SEUIL_100, rolesViseurs: new Set<RoleCabinet>(['Juridique']) }
     expect(donnerVisa(demandee, d, evenement('col-juriste', 'Juridique', '10:00'), juridique).visa).toBe('Visa donné')
-    const parDirection = demanderVisa(sortie(d, {}, { regles: SEUIL_100 }), d, evenement('col-direction', 'Direction', '09:00'))
+    const parDirection = demanderVisa(sortie(d, {}, { regles: SEUIL_100 }), d, evenement('col-direction-2', 'Direction', '09:00'))
     expect(() => donnerVisa(parDirection, d, VISA_DIRECTION)).toThrow(/autre collaborateur/)
   })
 
@@ -403,7 +404,7 @@ describe('visa de sortie : circuit, viseur et historique', () => {
     const d = demande()
     const demandee = demanderVisa(sortie(d, {}, { regles: SEUIL_100 }), d, DEMANDE_GESTION)
     expect(() => refuserVisa(demandee, d, VISA_DIRECTION)).toThrow(/motif/)
-    const refuse = refuserVisa(demandee, d, evenement('col-direction', 'Direction', '10:00', 'Prix à renégocier'))
+    const refuse = refuserVisa(demandee, d, evenement('col-direction-2', 'Direction', '10:00', 'Prix à renégocier'))
     expect(refuse.visa).toBe('Visa refusé')
     expect(refuse.historiqueVisa.at(-1)?.motif).toBe('Prix à renégocier')
     expect(demanderVisa(refuse, d, evenement('col-gestion', 'Gestion', '11:00')).visa).toBe('Demande de visa')
@@ -497,6 +498,32 @@ describe('J67, R59 — OS qui fait dépasser le budget adopté de l’opération
   })
 })
 
+describe('décision du 20/11/2026 (partie C, F67) — opération de travaux « Rejeté » : plus aucun ordre de service', () => {
+  const operation = creerOperationTravaux({
+    numero: '00042',
+    coproprieteId: 'copro-1',
+    libelle: 'Ravalement',
+    cleId: 'cle-001',
+    decision: { date: '2026-03-12', resolution: 'Résolution 8' },
+    budgetTtcCentimes: 1_000_000,
+    financementFondsTravauxCentimes: 0,
+    affectationFonds: null,
+    tranches: [],
+  })
+  const jugement = { nature: 'jugement' as const, juridiction: 'Tribunal judiciaire de Lyon', date: '2026-06-10', numero: 'RG 26/04567' }
+  const { operation: rejetee } = rejeterOperationTravauxAdoptee(operation, { le: '2026-06-12', motif: 'Résolution 8 annulée', acte: jugement })
+  const budgetDe = (op: typeof operation) => ({ operation: op, budget: creerBudgetOperationTravaux(op, { lignes: [{ poste: 'travaux', budgetTtcCentimes: 100_000 }] }) })
+
+  it('OS d’une opération « Rejeté » : bloquant, motif et fondement de la décision ; opération adoptée : l’OS part', () => {
+    const anomalies = controlerAvantEnvoiOs(demande(), sortie(), { ...CONTEXTE, budgetTravaux: budgetDe(rejetee) })
+    expect(bloquants(anomalies)).toEqual(['operation_travaux_rejetee'])
+    const rejet = anomalies.find((a) => a.code === 'operation_travaux_rejetee')
+    expect(rejet?.message).toMatch(/plus aucun appel ni ordre de service.*partie C, F67/)
+    expect(rejet?.fondement).toBe('L. 1965 art. 42, al. 2')
+    expect(controlerAvantEnvoiOs(demande(), sortie(), { ...CONTEXTE, budgetTravaux: budgetDe(operation) })).toEqual([])
+  })
+})
+
 describe('contrôle avant l’envoi', () => {
   it('OS prêt : aucune anomalie', () => {
     expect(controlerAvantEnvoiOs(demande(), sortie(), CONTEXTE)).toEqual([])
@@ -532,7 +559,7 @@ describe('contrôle avant l’envoi', () => {
     expect(message(necessaire)).toMatch(/non demandé/)
     const demandee = demanderVisa(necessaire, d, DEMANDE_GESTION)
     expect(message(demandee)).toMatch(/attente/)
-    expect(message(refuserVisa(demandee, d, evenement('col-direction', 'Direction', '10:00', 'Prix à renégocier')))).toMatch(/refusé.*Prix à renégocier/)
+    expect(message(refuserVisa(demandee, d, evenement('col-direction-2', 'Direction', '10:00', 'Prix à renégocier')))).toMatch(/refusé.*Prix à renégocier/)
     expect(controlerAvantEnvoiOs(d, viseeParDirection(), contexte)).toEqual([])
   })
 
@@ -1025,7 +1052,7 @@ describe('retours de relecture du point 44 (tour 2)', () => {
     expect(() => envoyerOs(apres, libre, envoiEnt2, pourEnt2)).toThrow(/redire si la convention/)
     // revue du visa puis nouveau visa : la réponse reste périmée
     const revue = revoirVisa(viseeParDirection(avant), apres, evenement('col-gestion', 'Gestion', '11:00'), { regles: SEUIL_100 })
-    const revisee = donnerVisa(demanderVisa(revue, apres, evenement('col-gestion', 'Gestion', '12:00')), apres, evenement('col-direction', 'Direction', '13:00'))
+    const revisee = donnerVisa(demanderVisa(revue, apres, evenement('col-gestion', 'Gestion', '12:00')), apres, evenement('col-direction-2', 'Direction', '13:00'))
     expect(revisee.visa).toBe('Visa donné')
     expect(bloquants(controlerAvantEnvoiOs(apres, revisee, { ...pourEnt2, regles: SEUIL_100 }))).toEqual(['lien_entreprise_perime'])
     // redite pour ent-2 : l'envoi repart
@@ -1078,7 +1105,8 @@ describe('retours de relecture du point 44 (tour 2)', () => {
     expect(envoyerOs(d, duJour, ENVOI, CONTEXTE).journal).toHaveLength(1)
     // OS sans fondement renseigné : la date saisie est contrôlée aussi
     const sansFondement = controlerAvantEnvoiOs(d, sortie(d, { fondement: null, decisionLe: '2026-10-04' }), CONTEXTE)
-    expect(bloquants(sansFondement)).toEqual(['decision_posterieure_envoi'])
+    // le fondement non choisi bloque aussi depuis la décision du 20/11/2026 (partie C, F82)
+    expect(bloquants(sansFondement)).toEqual(['decision_posterieure_envoi', 'fondement_non_renseigne'])
   })
 
   it('objet : requis et de 200 caractères au plus pour la messagerie VitFix, comme dans le corps de la route (ajOrdrePrestataireSchema)', () => {
@@ -1095,6 +1123,9 @@ describe('retours de relecture du point 44 (tour 2)', () => {
     expect(ajOrdrePrestataireSchema.safeParse({ ...corps(limite), objet: long.objet }).success).toBe(false)
     expect(anomalies[0].message).toMatch(/201 caractères.*200 au plus \(objet\)/)
     expect(() => envoyerOs(long, sortie(long), ENVOI, CONTEXTE)).toThrow(/Objet de 201 caractères/)
+    // plus de 1 000 caractères : l'espace des milliers est insécable (réponses du 09/12/2026, #990 · c4)
+    const tresLong = demande({ objet: 'o'.repeat(1_200) })
+    expect(controlerAvantEnvoiOs(tresLong, sortie(tresLong), CONTEXTE)[0].message).toContain('Objet de 1\u00a0200 caractères')
     expect(() => demandeEnvoiDepuisOs(long, sortie(long), vitfix)).toThrow(/200 au plus \(objet\)/)
     // autre canal : pas de borne
     expect(bloquants(controlerAvantEnvoiOs(long, sortie(long, { canal: 'courriel' }), { ...CONTEXTE, courrielCommunique: true }))).toEqual([])
@@ -1180,7 +1211,7 @@ describe('retours de relecture du point 44 (tour 3)', () => {
   })
 })
 
-describe('décisions de Hugo du 03/11/2026', () => {
+describe('décisions du 03/11/2026', () => {
   /** OS envoyé le 03/10/2026, relance fixée au 10/10/2026. */
   const aRelancer = () => fixerRelance(envoyee(), '2026-10-10')
   const avec = (changement: Partial<Demande>): Demande => ({ ...demande(), ...changement })
@@ -1363,7 +1394,7 @@ describe('décisions de Hugo du 03/11/2026', () => {
   })
 })
 
-describe('retours de relecture des décisions de Hugo du 03/11/2026 (tour 1)', () => {
+describe('retours de relecture des décisions du 03/11/2026 (tour 1)', () => {
   /** Intervention décidée par l'administrateur provisoire au titre des pouvoirs de l'assemblée, inscrite au registre le 02/10/2026. */
   const cadreAj = (constatUrgence: ConstatUrgence | null, saisie: SaisieSortieOs = {}): SaisieSortieOs => ({
     fondement: 'decision_aj_pouvoirs_ag',
@@ -1394,7 +1425,7 @@ describe('retours de relecture des décisions de Hugo du 03/11/2026 (tour 1)', (
     expect(envoyerOs(devis, sortie(devis, cadreAj(le('2026-10-03'))), ENVOI, contexte).journal).toHaveLength(1)
   })
 
-  it('constat qui tient lieu de l’avis, daté après la décision au registre : alerte à confirmer (décision J46 de Hugo du 06/11/2026), plus de bloquant', () => {
+  it('constat qui tient lieu de l’avis, daté après la décision au registre : alerte à confirmer (décision J46 du 06/11/2026), plus de bloquant', () => {
     const d = demande()
     // bornes : constat du jour de la décision, rien ; du lendemain, alerte à confirmer
     expect(controlerAvantEnvoiOs(d, sortie(d, cadreAj(le('2026-10-02'))), CONTEXTE)).toEqual([])
@@ -1520,12 +1551,12 @@ describe('retours de relecture des décisions de Hugo du 03/11/2026 (tour 1)', (
     expect(manquant(necessaire)).toBe("Visa nécessaire non demandé : demander le visa avant l'envoi.")
     const demandee = demanderVisa(necessaire, d, DEMANDE_GESTION)
     expect(manquant(demandee)).toBe('Visa demandé, en attente du viseur : envoi impossible.')
-    const refuse = refuserVisa(demandee, d, evenement('col-direction', 'Direction', '10:00', 'Prix à renégocier'))
+    const refuse = refuserVisa(demandee, d, evenement('col-direction-2', 'Direction', '10:00', 'Prix à renégocier'))
     expect(manquant(refuse)).toBe('Visa refusé : revoir la demande, puis demander de nouveau le visa. Motif du refus : Prix à renégocier')
   })
 })
 
-describe('retours de relecture des décisions de Hugo du 03/11/2026 (tour 2)', () => {
+describe('retours de relecture des décisions du 03/11/2026 (tour 2)', () => {
   const le = (constateLe: string): ConstatUrgence => ({ ...CONSTAT, constateLe })
   const resume = (liste: readonly { code: string; gravite: string }[]) => liste.map((a) => [a.code, a.gravite])
   const dues = (d: Demande, s: SortieOrdreService) => relancesOsDues([{ demande: d, sortie: s }])
@@ -1635,7 +1666,7 @@ describe('retours de relecture des décisions de Hugo du 03/11/2026 (tour 2)', (
   })
 })
 
-describe('décisions de Hugo du 03/11/2026 (suite : questions 7 à 9, J17 à J19)', () => {
+describe('décisions du 03/11/2026 (suite : questions 7 à 9, J17 à J19)', () => {
   const pendant: ContexteEnvoiOs = { ...CONTEXTE, delaiContestationAg: finConnue(composerDateIso(2026, 11, 20)) }
 
   it('7 (J17). L. 1965 art. 42, al. 3, « oui » compris comme la confirmation des trois choix : envoi bloqué pendant le délai, intervention = travaux, unanimité non suspendue (précisé par J48 : l’envoi pendant le délai suffit à bloquer)', () => {
@@ -1683,7 +1714,7 @@ describe('décisions de Hugo du 03/11/2026 (suite : questions 7 à 9, J17 à J19
     expect(bloquants(controlerAvantEnvoiOs(d, sortie(d, { signataireId: '  ' }), contexte))).toEqual(['signataire_absent'])
   })
 
-  it('8 (J18), interprétation à confirmer : l’auteur du constat d’urgence hors des signataires habilités → alerte à confirmer, sans blocage ni effet sur l’urgence', () => {
+  it('8 (J18), tranché par la décision du 20/11/2026 (partie C, F77) : l’auteur du constat d’urgence hors des signataires habilités → l’urgence n’est pas retenue', () => {
     const d = demande()
     const cadre: SaisieSortieOs = {
       fondement: 'decision_aj_pouvoirs_ag',
@@ -1695,14 +1726,12 @@ describe('décisions de Hugo du 03/11/2026 (suite : questions 7 à 9, J17 à J19
     const contexte: ContexteEnvoiOs = { ...CONTEXTE, signatairesHabilites: new Set(['col-direction']) }
     const parStagiaire = sortie(d, { ...cadre, constatUrgence: { ...CONSTAT, collaborateurId: 'col-stagiaire' } })
     const anomalies = controlerAvantEnvoiOs(d, parStagiaire, contexte)
-    expect(anomalies.map((a) => [a.code, a.gravite, a.aConfirmer])).toEqual([['constat_urgence_auteur_non_habilite', 'alerte', true]])
-    expect(anomalies[0]).toMatchObject({ fondement: null })
-    expect(anomalies[0].message).toBe(
-      "Urgence constatée par col-stagiaire, hors des collaborateurs habilités par le cabinet à signer un OS : à confirmer (interprétation des décisions 6 et 8) : l'auteur du constat, qui agit au nom de l'administrateur provisoire comme le signataire, doit-il être un signataire habilité ? Ce signalement ne change pas l'urgence retenue.",
-    )
-    // l'urgence reste retenue : l'avis du conseil syndical n'est pas exigé, l'envoi part
-    expect(parStagiaire.visa).toBe('Sortie libre')
-    expect(envoyerOs(d, parStagiaire, ENVOI, contexte).journal).toHaveLength(1)
+    const auteur = anomalies.find((a) => a.code === 'constat_urgence_auteur_non_habilite')
+    expect(auteur).toMatchObject({ gravite: 'alerte', aConfirmer: false, fondement: null })
+    expect(auteur?.message).toMatch(/ce constat ne vaut pas constat, l'urgence n'est pas retenue : l'avis préalable du conseil syndical reste exigé/)
+    // l'urgence n'est plus retenue : l'avis du conseil syndical est exigé, l'envoi ne part pas
+    expect(bloquants(anomalies)).toContain('avis_conseil_syndical_aj_absent')
+    expect(() => envoyerOs(d, parStagiaire, ENVOI, contexte)).toThrow(/non envoyé/)
     // auteur habilité, liste non fournie, ou aucun constat : rien
     expect(controlerAvantEnvoiOs(d, sortie(d, { ...cadre, constatUrgence: CONSTAT }), contexte)).toEqual([])
     expect(controlerAvantEnvoiOs(d, parStagiaire, CONTEXTE)).toEqual([])
@@ -1875,9 +1904,10 @@ describe('retours de relecture des décisions 7 à 9 (J17 à J19)', () => {
       signataireId: 'col-gestion',
     }
     expect(controlerAvantEnvoiOs(d, sortie(d, { ...cadre, constatUrgence: { ...CONSTAT, collaborateurId: 'col-aj' } }), sansLui)).toEqual([])
-    expect(codes(controlerAvantEnvoiOs(d, sortie(d, { ...cadre, constatUrgence: { ...CONSTAT, collaborateurId: 'col-stagiaire' } }), sansLui))).toEqual([
-      'constat_urgence_auteur_non_habilite',
-    ])
+    // hors de la liste et pas désigné : le constat ne vaut pas constat (décision du 20/11/2026, partie C, F77)
+    const horsListe = controlerAvantEnvoiOs(d, sortie(d, { ...cadre, constatUrgence: { ...CONSTAT, collaborateurId: 'col-stagiaire' } }), sansLui)
+    expect(codes(horsListe)).toContain('constat_urgence_auteur_non_habilite')
+    expect(bloquants(horsListe)).toContain('avis_conseil_syndical_aj_absent')
   })
 
   it('7 (J17), (a), précisée par J48 : un envoi pendant le délai de contestation pour une intervention prévue après le délai est bloqué', () => {
@@ -1895,12 +1925,12 @@ describe('retours de relecture des décisions 7 à 9 (J17 à J19)', () => {
 })
 
 /**
- * Décision J48 de Hugo du 10/11/2026 (précision de J17, réponse « voir la législation ») : L. 1965 art. 42, al. 3 suspend
+ * Décision J48 du 10/11/2026 (précision de J17, réponse « voir la législation ») : L. 1965 art. 42, al. 3 suspend
  * « l'exécution par le syndic des travaux » votés aux art. 25 et 26 ; l'OS, qui accepte le devis, conclut le marché dès qu'il
  * parvient à l'entreprise (C. civ. art. 1121) : il ne part pas pendant le délai de contestation, même pour une intervention
  * prévue après la fin du délai, sauf urgence retenue (décision 6, J46). Interprétation protectrice, à confirmer (🔵).
  */
-describe('décision J48 de Hugo du 10/11/2026 : l’envoi de l’OS pendant le délai de contestation est bloqué, même pour une intervention prévue après le délai', () => {
+describe('décision J48 du 10/11/2026 : l’envoi de l’OS pendant le délai de contestation est bloqué, même pour une intervention prévue après le délai', () => {
   /** Fin du délai de contestation : le 20/11/2026 ; intervention prévue après lui, le 25/11/2026. */
   const FIN = composerDateIso(2026, 11, 20)
   const APRES_FIN = composerDateIso(2026, 11, 25)
@@ -1977,17 +2007,15 @@ describe('décision J48 de Hugo du 10/11/2026 : l’envoi de l’OS pendant le d
     expect(suspendu.message).toMatch(/sauf urgence constatée par l'administrateur provisoire ; intervention prévue le 15\/11\/2026, pendant le délai\.$/)
   })
 
-  it('majorité inconnue : alerte qui dit que l’envoi de l’OS lui-même ne part pas pendant le délai ; fin du délai inconnue : bloquant depuis J51 (11/11/2026, ci-dessous)', () => {
-    // J51 remplace l'alerte « fin du délai non calculée » de J48 par un blocage (décision de Hugo du 11/11/2026, « Oui, bloquer »)
+  it('majorité inconnue : bloquant depuis la décision du 20/11/2026 (partie C, F82) ; fin du délai inconnue : bloquant depuis J51 (11/11/2026, ci-dessous)', () => {
+    // J51 remplace l'alerte « fin du délai non calculée » de J48 par un blocage (décision du 11/11/2026, « Oui, bloquer »)
     const [inconnu, ...autres] = controlerAvantEnvoiOs(apres, resolution(apres), CONTEXTE)
     expect(autres).toEqual([])
     expect([inconnu.code, inconnu.gravite, inconnu.fondement, inconnu.aConfirmer]).toEqual(['delai_contestation_inconnu', 'bloquant', 'L. 1965 art. 42, al. 3', true])
     expect(inconnu.message).toMatch(/^Résolution votée à la majorité de l'art\. 25 : fin du délai de contestation inconnue, l'OS ne part pas\./)
     const [majorite] = controlerAvantEnvoiOs(apres, resolution(apres, { majoriteResolution: null }), avecFin)
-    expect([majorite.code, majorite.gravite]).toEqual(['majorite_resolution_non_renseignee', 'alerte'])
-    expect(majorite.message).toBe(
-      "Majorité de la résolution exécutée non renseignée : sauf urgence constatée par l'administrateur provisoire, les travaux votés aux art. 25 et 26 ne s'exécutent pas avant la fin du délai de contestation, et leur OS ne part qu'à partir du lendemain de cette fin, même pour une intervention prévue après le délai.",
-    )
+    expect([majorite.code, majorite.gravite]).toEqual(['majorite_resolution_non_renseignee', 'bloquant'])
+    expect(majorite.message).toMatch(/^Majorité de la résolution exécutée non saisie : l'OS ne part pas, comme quand la fin du délai de contestation est inconnue \(J51\)/)
   })
 
   it('l’urgence retenue (décision 6, J46) lève toujours la suspension ; un délai « urgence » sans constat ne la lève pas', () => {
@@ -1996,7 +2024,7 @@ describe('décision J48 de Hugo du 10/11/2026 : l’envoi de l’OS pendant le d
     expect(bloquants(controlerAvantEnvoiOs(apres, resolution(apres, { delai: 'urgence' }), avecFin))).toContain('execution_suspendue_art42')
   })
 
-  it('inchangés : unanimité et art. 24 non suspendus, demande de devis non contrôlée, majorité inconnue en alerte ; fin du délai inconnue : même code, bloquant depuis J51', () => {
+  it('inchangés : unanimité et art. 24 non suspendus, demande de devis non contrôlée ; majorité inconnue (bloquante depuis F82) ; fin du délai inconnue : même code, bloquant depuis J51', () => {
     expect(controlerAvantEnvoiOs(apres, resolution(apres, { majoriteResolution: 'unanimite' }), avecFin)).toEqual([])
     expect(controlerAvantEnvoiOs(apres, resolution(apres, { majoriteResolution: 'art24' }), avecFin)).toEqual([])
     const devis = demande({ numero: '12.3.9', prevuLe: APRES_FIN }, DEVIS)
@@ -2007,13 +2035,13 @@ describe('décision J48 de Hugo du 10/11/2026 : l’envoi de l’OS pendant le d
 })
 
 /**
- * Décision J51 de Hugo du 11/11/2026 (« Oui, bloquer », suite de J48) : fin du délai de contestation inconnue → OS BLOQUÉ
+ * Décision J51 du 11/11/2026 (« Oui, bloquer », suite de J48) : fin du délai de contestation inconnue → OS BLOQUÉ
  * (delai_contestation_inconnu, bloquant, à confirmer) au lieu d'une alerte, sauf urgence constatée (décision 6, J46) ; pas
  * de blocage sans opposant ni défaillant ; le message dit pourquoi la fin manque et comment lever le blocage. La date
  * comparée est la fin la plus tardive, report au jour ouvrable compris (finDelaiContestationAgParDestinataire, J50). Les
- * deux contournements relevés (majorité vide, fondement vide) restent en alerte : question ouverte à Hugo.
+ * deux contournements relevés (majorité vide, fondement vide) restent en alerte : question ouverte au référent métier.
  */
-describe('décision J51 de Hugo du 11/11/2026 : fin du délai de contestation inconnue, OS bloqué sauf urgence constatée', () => {
+describe('décision J51 du 11/11/2026 : fin du délai de contestation inconnue, OS bloqué sauf urgence constatée', () => {
   const APRES_FIN = composerDateIso(2026, 11, 25)
   const resolution = (dm: Demande, saisie: SaisieSortieOs = {}) =>
     sortie(dm, { fondement: 'execution_resolution_ag', fondementReference: 'AG du 12/09/2026, résolution 7', majoriteResolution: 'art25', ...saisie })
@@ -2209,15 +2237,15 @@ describe('décision J51 de Hugo du 11/11/2026 : fin du délai de contestation in
     expect(bloquants(controlerAvantEnvoiOs(apres, resolution(apres, { delai: 'urgence' }), CONTEXTE))).toContain('delai_contestation_inconnu')
   })
 
-  it('inchangés : unanimité, art. 24 et demande de devis non contrôlés ; contournements laissés en alerte (majorité vide, fondement vide : question ouverte à Hugo)', () => {
+  it('inchangés : unanimité, art. 24 et demande de devis non contrôlés ; contournements fermés (majorité vide, fondement vide : bloquants, décision du 20/11/2026, partie C, F82)', () => {
     expect(controlerAvantEnvoiOs(apres, resolution(apres, { majoriteResolution: 'unanimite' }), CONTEXTE)).toEqual([])
     expect(controlerAvantEnvoiOs(apres, resolution(apres, { majoriteResolution: 'art24' }), CONTEXTE)).toEqual([])
     const devis = demande({ numero: '12.3.9', prevuLe: APRES_FIN }, DEVIS)
     expect(controlerAvantEnvoiOs(devis, resolution(devis), { date: CONTEXTE.date, prestataireAvecCompteVitfix: true })).toEqual([])
     const majoriteVide = controlerAvantEnvoiOs(apres, resolution(apres, { majoriteResolution: null }), CONTEXTE)
-    expect(majoriteVide.map((a) => [a.code, a.gravite])).toEqual([['majorite_resolution_non_renseignee', 'alerte']])
+    expect(majoriteVide.map((a) => [a.code, a.gravite])).toEqual([['majorite_resolution_non_renseignee', 'bloquant']])
     const fondementVide = controlerAvantEnvoiOs(apres, sortie(apres, { fondement: null, majoriteResolution: 'art25' }), CONTEXTE)
-    expect(fondementVide.map((a) => [a.code, a.gravite])).toEqual([['fondement_non_renseigne', 'alerte']])
+    expect(fondementVide.map((a) => [a.code, a.gravite])).toEqual([['fondement_non_renseigne', 'bloquant']])
   })
 
   it('la fin du délai s’entre d’une seule façon : le résultat du calcul ; la date seule, même avec lui, est refusée ; résultat illisible refusé', () => {
@@ -2403,12 +2431,12 @@ describe('contrôle final des décisions 7 à 9 (J19) : toute réception par cou
 })
 
 /**
- * Décision J47 de Hugo du 06/11/2026 (registre J19, « AR caduc après 1 an ») : c'est le DEVIS qui devient caduc un an
+ * Décision J47 du 06/11/2026 (registre J19, « AR caduc après 1 an ») : c'est le DEVIS qui devient caduc un an
  * après sa date ; un OS qui accepte un devis daté de plus d'un an à la date de l'envoi est refusé (un nouveau devis est
  * nécessaire). Durée : MOIS_CADUCITE_DEVIS_OS, 12 mois, règle du cabinet (aucun texte). Date du devis inconnue : l'OS
  * n'est pas bloqué, une alerte est rendue.
  */
-describe('décision J47 de Hugo du 06/11/2026 : le devis accepté par l’OS est caduc un an après sa date', () => {
+describe('décision J47 du 06/11/2026 : le devis accepté par l’OS est caduc un an après sa date', () => {
   const DEVIS_ASSOCIE = { devisId: 'devis-1', montantTtcCentimes: 120_000, montantHtCentimes: 109_091 }
   const CODES_J47: ReadonlySet<string> = new Set(['devis_trop_ancien', 'date_devis_inconnue'])
   const avecDevis = demande({ devisAssocie: DEVIS_ASSOCIE })
@@ -2440,7 +2468,7 @@ describe('décision J47 de Hugo du 06/11/2026 : le devis accepté par l’OS est
     expect(() => envoyerOs(avecDevis, sortie(avecDevis), ENVOI, { ...CONTEXTE, dateDevis: composerDateIso(2025, 10, 3) })).not.toThrow()
   })
 
-  it('années bissextiles (J54, décision de Hugo du 17/11/2026) : un devis du 29 février a un an le 28 février suivant (dernier jour du mois)', () => {
+  it('années bissextiles (J54, décision du 17/11/2026) : un devis du 29 février a un an le 28 février suivant (dernier jour du mois)', () => {
     const devis29 = composerDateIso(2024, 2, 29)
     expect(refuse(composerDateIso(2025, 2, 27), devis29)).toEqual([])
     expect(refuse(composerDateIso(2025, 2, 28), devis29)).toEqual([])
@@ -2502,11 +2530,11 @@ describe('décision J47 de Hugo du 06/11/2026 : le devis accepté par l’OS est
 })
 
 /**
- * Décision J49 de Hugo du 10/11/2026 (suite de J47, « oui mais peut-être une revalorisation est à demander à l'entreprise ») :
+ * Décision J49 du 10/11/2026 (suite de J47, « oui mais peut-être une revalorisation est à demander à l'entreprise ») :
  * le devis daté d'un an pile reste accepté le jour anniversaire ; ce jour-là, une alerte non bloquante recommande de demander
  * à l'entreprise si son prix est maintenu ou révisé. Seuil : MOIS_ALERTE_REVALORISATION_DEVIS, 12 mois, règle du cabinet.
  */
-describe('décision J49 de Hugo du 10/11/2026 : devis d’un an pile accepté, revalorisation à demander à l’entreprise', () => {
+describe('décision J49 du 10/11/2026 : devis d’un an pile accepté, revalorisation à demander à l’entreprise', () => {
   const DEVIS_ASSOCIE = { devisId: 'devis-1', montantTtcCentimes: 120_000, montantHtCentimes: 109_091 }
   const CODES_ANCIENNETE: ReadonlySet<string> = new Set(['devis_trop_ancien', 'date_devis_inconnue', 'devis_revalorisation_a_demander'])
   /** Anomalies d'ancienneté du devis (J47, J49) pour un OS qui accepte le devis daté de `dateDevis`, envoyé le `envoiLe`. */
@@ -2542,7 +2570,7 @@ describe('décision J49 de Hugo du 10/11/2026 : devis d’un an pile accepté, r
     expect(graves(ENVOI_LE, composerDateIso(2026, 1, 15))).toEqual([])
   })
 
-  it('29 février (J54, décision de Hugo du 17/11/2026) : le devis du 29/02/2024 a un an le 28/02/2025, alerte ce jour-là, refusé dès le 1er mars', () => {
+  it('29 février (J54, décision du 17/11/2026) : le devis du 29/02/2024 a un an le 28/02/2025, alerte ce jour-là, refusé dès le 1er mars', () => {
     const devis29 = composerDateIso(2024, 2, 29)
     expect(graves(composerDateIso(2025, 2, 27), devis29)).toEqual([])
     expect(graves(composerDateIso(2025, 2, 28), devis29)).toEqual([['devis_revalorisation_a_demander', 'alerte']])
@@ -2587,8 +2615,8 @@ describe('en-tête du module', () => {
   it('tour 2 : branchement du suivi « à faire » par relanceAFixer (aConfirmer laissé aux repères juridiques) ; constat postérieur à l’envoi bloquant', () => {
     expect(enTete).not.toContain('aConfirmer pour une date de relance à fixer')
     expect(enTete).toContain('relanceAFixer')
-    // J46 (06/11/2026) : la règle de date du constat est une décision de Hugo ; la question du moment du constat est fermée
-    const decisions0611 = enTete.slice(enTete.indexOf('Décisions de Hugo du 06/11/2026'), enTete.indexOf('🔵 Déduit'))
+    // J46 (06/11/2026) : la règle de date du constat est une décision du référent métier ; la question du moment du constat est fermée
+    const decisions0611 = enTete.slice(enTete.indexOf('Décisions du 06/11/2026'), enTete.indexOf('🔵 Déduit'))
     expect(decisions0611).toContain('constat_urgence_posterieur_envoi')
     expect(enTete.slice(enTete.indexOf('🔴 Non établi'))).not.toContain("constat doit-il précéder la décision au registre, ou l'envoi")
   })
@@ -2598,7 +2626,7 @@ describe('en-tête du module', () => {
   })
 
   it('retours de relecture J17 à J19 : textes du signataire gardés, art. 42 décrit selon le comportement, unanimité justifiée, réception distincte déduite, preuve de la réception', () => {
-    const decisions = enTete.slice(enTete.indexOf('Décisions de Hugo du 03/11/2026'), enTete.indexOf('🔵 Déduit'))
+    const decisions = enTete.slice(enTete.indexOf('Décisions du 03/11/2026'), enTete.indexOf('🔵 Déduit'))
     const deduit = enTete.slice(enTete.indexOf('🔵 Déduit'), enTete.indexOf('🔴 Non établi'))
     const questions = enTete.slice(enTete.indexOf('🔴 Non établi'))
     // J18 : les textes de la question 8 restent cités, la lecture est marquée 🔵 ; « sans texte » ne vaut que pour la liste du cabinet
@@ -2634,7 +2662,7 @@ describe('en-tête du module', () => {
   })
 
   it('retours de relecture J17 à J19 (tour 2) : art. 18, IV et 29-1, I cités jusqu’aux phrases qui suivent ; administrateurDesigneId tiré du mandat, jamais du réglage du cabinet ; AR du pli qui a porté l’OS', () => {
-    const decisions = enTete.slice(enTete.indexOf('Décisions de Hugo du 03/11/2026'), enTete.indexOf('🔵 Déduit'))
+    const decisions = enTete.slice(enTete.indexOf('Décisions du 03/11/2026'), enTete.indexOf('🔵 Déduit'))
     const deduit = enTete.slice(enTete.indexOf('🔵 Déduit'), enTete.indexOf('🔴 Non établi'))
     const questions = enTete.slice(enTete.indexOf('🔴 Non établi'), enTete.indexOf('Branchements à faire plus tard'))
     const branchements = enTete.slice(enTete.indexOf('Branchements à faire plus tard'))
@@ -2646,7 +2674,7 @@ describe('en-tête du module', () => {
     expect(decisions).toContain('le seul concours que cet alinéa prévoit')
     expect(decisions).toContain("le collaborateur n'est pas le tiers qui assiste l'administrateur provisoire")
     // J67, R72 : le collaborateur n'est pas le tiers (D. 1967 art. 62-10) ; l'art. 18, IV vise le syndic qui confie ses pouvoirs
-    const j67 = enTete.slice(enTete.indexOf('Recommandations validées par Hugo le 17/11/2026 (J67'), enTete.indexOf('🔵 Déduit'))
+    const j67 = enTete.slice(enTete.indexOf('Recommandations validées le 17/11/2026 (J67'), enTete.indexOf('🔵 Déduit'))
     expect(questions).not.toContain('collaborateurs du cabinet sont-ils des « tiers » au sens de L. 1965 art. 29-1, I')
     expect(questions).not.toContain('« délégation de pouvoir » de L. 1965 art. 18, IV')
     expect(j67).toContain('D. 1967 art. 62-10')
@@ -2688,14 +2716,14 @@ describe('en-tête du module', () => {
     expect(enTete).not.toContain('suspendue jusqu\'à l\'expiration du délai de contestation de deux mois (L. 1965 art. 42, al. 3)')
   })
 
-  it('rubrique « Décisions de Hugo du 03/11/2026 » : réponses 1 à 9 (J11 à J19) inscrites, leurs questions fermées, les autres restent ouvertes', () => {
-    const decisions = enTete.slice(enTete.indexOf('Décisions de Hugo du 03/11/2026'), enTete.indexOf('🔵 Déduit'))
+  it('rubrique « Décisions du 03/11/2026 » : réponses 1 à 9 (J11 à J19) inscrites, leurs questions fermées, les autres restent ouvertes', () => {
+    const decisions = enTete.slice(enTete.indexOf('Décisions du 03/11/2026'), enTete.indexOf('🔵 Déduit'))
     for (const attendu of ['PAR MANDAT', 'UrgenceOrdreAJ', 'CANAUX_ENVOI_OS', '« Accusé demandé »', '« Rapport demandé »', 'MÊME circuit', 'mise en concurrence', "nous constatons l'urgence"])
       expect(decisions).toContain(attendu)
     // décisions 7 à 9 (J17 à J19)
     for (const attendu of [
       '7 (J17)',
-      'compréhension confirmée par Hugo le 06/11/2026',
+      'compréhension confirmée le 06/11/2026',
       'unanimité',
       '8 (J18)',
       'COLLABORATEUR',
@@ -2706,19 +2734,22 @@ describe('en-tête du module', () => {
       "c'est le devis qui devient caduc un an après sa date",
     ])
       expect(decisions).toContain(attendu)
-    // l'auteur du constat face aux signataires : interprétation (🔵), pas une décision de Hugo
-    expect(decisions).not.toContain('constat_urgence_auteur_non_habilite')
+    // l'auteur du constat face aux signataires : ni une décision du 03/11/2026 ni une déduction, mais la décision du
+    // 20/11/2026 (partie C, F77), dans sa propre rubrique
+    const avant2011 = decisions.slice(0, decisions.indexOf('Décisions du 20/11/2026'))
+    expect(avant2011).not.toContain('constat_urgence_auteur_non_habilite')
+    expect(decisions.slice(decisions.indexOf('Décisions du 20/11/2026'))).toContain('constat_urgence_auteur_non_habilite')
     // décision 5 : le contenu de l'alinéa reste écrit ; décision 3 : la règle telle que le code l'applique
     expect(decisions).toContain('L. 1965 art. 21, al. 6 (pas de conseil syndical : mise en concurrence non obligatoire) : le motif « mise en concurrence » est gardé')
     expect(decisions).toContain('date de relance fixée ou non')
     // la date du constat n'est pas une décision du 03/11/2026 : c'est J46, du 06/11/2026
-    const decisions0311 = enTete.slice(enTete.indexOf('Décisions de Hugo du 03/11/2026'), enTete.indexOf('Décisions de Hugo du 06/11/2026'))
+    const decisions0311 = enTete.slice(enTete.indexOf('Décisions du 03/11/2026'), enTete.indexOf('Décisions du 06/11/2026'))
     expect(decisions0311).not.toMatch(/borneAvisAj|constat_urgence_posterieur/)
     const deduit = enTete.slice(enTete.indexOf('🔵 Déduit'), enTete.indexOf('🔴 Non établi'))
     // J67, R67 : le critère n'est plus une proposition déduite, il est validé (rubrique J67)
-    expect(deduit).not.toContain('critère proposé, non contredit par Hugo')
-    expect(deduit).not.toContain('règle proposée, non demandée par Hugo')
-    expect(deduit).toContain('constat_urgence_auteur_non_habilite')
+    expect(deduit).not.toContain('critère proposé, non contredit par le référent métier')
+    expect(deduit).not.toContain('règle proposée, non demandée par le référent métier')
+    expect(deduit).not.toContain('constat_urgence_auteur_non_habilite')
     expect(deduit).toContain('« sans preuve »')
     expect(deduit).not.toContain("l'auteur du constat n'est pas comparé aux signataires habilités")
     expect(deduit).not.toContain('question 7 ouverte')
@@ -2750,30 +2781,31 @@ describe('en-tête du module', () => {
       'complété de zéros',
       'valeurs de la liste Signature',
       // J61 (17/11/2026, suite) : la date du segment plan est celle du premier envoi
-      'Hugo (suite de J56)',
+      'le référent métier (suite de J56)',
       // J16 (03/11/2026) : un délai « prioritaire » ne vaut pas urgence
       'un délai « prioritaire » peut-il valoir urgence',
     ])
       expect(questions).not.toContain(tranchee)
     expect(deduit).toContain('un délai « prioritaire » ne vaut pas urgence, même constatée (décision J16 du 03/11/2026)')
-    expect(deduit).not.toContain('choix gardé, non contredit par Hugo')
+    expect(deduit).not.toContain('choix gardé, non contredit par le référent métier')
     // J67 (17/11/2026) : R67 (critère de l'avis), R70 (conditions de mise en concurrence), R74 (preuve de la réception)
     for (const fermee of [
       'devisExigesParAssemblee',
-      'Hugo (suite de la décision 6)',
+      'le référent métier (suite de la décision 6)',
       'critère proposé (entretien courant',
-      'Hugo, preuve (suite de la décision 9)',
+      'Référent métier, preuve (suite de la décision 9)',
       "la réception distincte de l'envoi convient-elle",
       "vaut-elle réception de l'OS au sens de C. civ. art. 1121",
       "délai d'acheminement",
     ])
       expect(questions).not.toContain(fermee)
-    // reste de la décision 8, hors J67 (partie C du relevé du 17/11/2026)
-    expect(questions).toContain("l'auteur du constat d'urgence doit-il être un signataire habilité")
+    // reste de la décision 8, hors J67 (partie C du relevé du 17/11/2026) : tranché par la décision du 20/11/2026 (F77)
+    expect(questions).not.toContain("l'auteur du constat d'urgence doit-il être un signataire habilité")
+    expect(enTete).toContain('Décision du 20/11/2026 (partie C, F77)')
   })
 
-  it('rubrique « Décisions de Hugo du 06/11/2026 » : J17 confirmée, J46 et J47 inscrites ; leurs 🔵 et 🔴 tranchés retirés', () => {
-    const decisions0611 = enTete.slice(enTete.indexOf('Décisions de Hugo du 06/11/2026'), enTete.indexOf('Décisions de Hugo du 10/11/2026'))
+  it('rubrique « Décisions du 06/11/2026 » : J17 confirmée, J46 et J47 inscrites ; leurs 🔵 et 🔴 tranchés retirés', () => {
+    const decisions0611 = enTete.slice(enTete.indexOf('Décisions du 06/11/2026'), enTete.indexOf('Décisions du 10/11/2026'))
     const deduit = enTete.slice(enTete.indexOf('🔵 Déduit'), enTete.indexOf('🔴 Non établi'))
     const joint = source.replaceAll(/\r?\n\s*\* */g, ' ')
     // J17 : confirmée, sans « interprétation à confirmer »
@@ -2783,14 +2815,14 @@ describe('en-tête du module', () => {
     expect(enTete).not.toContain('interprétation de la réponse « oui », à confirmer')
     expect(enTete).not.toContain('raison, interprétation à confirmer')
     expect(joint).not.toContain('interprétation 🔵 : ni opposant')
-    expect(joint).toContain('décision 7 (c), confirmée par Hugo le 06/11/2026')
+    expect(joint).toContain('décision 7 (c), confirmée le 06/11/2026')
     // J46 : la règle de date du constat devient une décision
     expect(decisions0611).toContain("J46 (date du constat d'urgence, suite de J16) : la règle est VALIDÉE, comportement inchangé")
     expect(decisions0611).toContain('le constat bloque celui-ci (constat_urgence_posterieur_envoi)')
     expect(decisions0611).toContain('il donne une alerte à confirmer (constat_urgence_posterieur), sans bloquer l\'envoi')
     expect(deduit).not.toContain("date du constat d'urgence face")
-    expect(joint).not.toContain('non demandée par Hugo')
-    expect(joint).toContain('alerte à confirmer (décision J46 de Hugo du 06/11/2026)')
+    expect(joint).not.toContain('non demandée par le référent métier')
+    expect(joint).toContain('alerte à confirmer (décision J46 du 06/11/2026)')
     // J47 : le devis caduc un an après sa date ; le 🔴 « caducité d'un an » disparaît
     expect(decisions0611).toContain("J47 (« AR caduc après 1 an », suite de J19) : c'est le DEVIS qui devient caduc UN AN APRÈS SA DATE")
     expect(decisions0611).toContain('MOIS_CADUCITE_DEVIS_OS, 12 mois : règle du cabinet, aucun texte, fondement null')
@@ -2805,15 +2837,15 @@ describe('en-tête du module', () => {
   })
 
   it('J47 et J49 : le jour anniversaire est la décision J49 ; le 29 février → 28 février, lecture du code, est confirmé par J54 (17/11/2026)', () => {
-    const decisions0611 = enTete.slice(enTete.indexOf('Décisions de Hugo du 06/11/2026'), enTete.indexOf('Décisions de Hugo du 10/11/2026'))
+    const decisions0611 = enTete.slice(enTete.indexOf('Décisions du 06/11/2026'), enTete.indexOf('Décisions du 10/11/2026'))
     const j47 = decisions0611.slice(decisions0611.indexOf('- J47'))
     const questions = enTete.slice(enTete.indexOf('🔴 Non établi'))
     const joint = source.replaceAll(/\r?\n\s*\* */g, ' ')
     const doc = joint.slice(joint.indexOf("Ancienneté du devis accepté par l'OS"), joint.indexOf('function anomaliesAncienneteDevis'))
-    const lecture = 'lecture de dates.ajouterMois, confirmée par la décision de Hugo du 17/11/2026, J54'
+    const lecture = 'lecture de dates.ajouterMois, confirmée par la décision du 17/11/2026, J54'
     for (const [lieu, texte] of [['en-tête J47', j47], ['doc de anomaliesAncienneteDevis', doc]] as const) {
       expect(texte, lieu).toContain(lecture)
-      expect(texte, lieu).not.toContain('à confirmer par Hugo')
+      expect(texte, lieu).not.toContain('à confirmer par le référent métier')
       expect(texte, lieu).toContain('le devis du 29 février a un an le 28 février suivant')
       expect(texte, lieu).toContain("un devis daté d'un an pile (même quantième) est encore accepté le jour anniversaire (décision J49")
       // le jour anniversaire n'est plus une lecture à confirmer
@@ -2821,13 +2853,13 @@ describe('en-tête du module', () => {
       expect(texte, lieu).not.toMatch(/(suivant|ajouterMois)\) n'est pas « plus d'un an »/)
     }
     // J54 (17/11/2026) : la question du 29 février est fermée
-    expect(questions).not.toContain('Hugo, caducité du devis (suite de J47 et J49')
+    expect(questions).not.toContain('Référent métier, caducité du devis (suite de J47 et J49')
     expect(questions).not.toContain("un devis daté d'un an pile est-il encore accepté")
     expect(questions).not.toContain('le devis du 29 février a-t-il un an le 28 février suivant')
   })
 
-  it('rubrique « Décisions de Hugo du 10/11/2026 » : J48 (précision de J17, d’après la législation, 🔵) et J49 (revalorisation) inscrites, avec leurs sources', () => {
-    const decisions1011 = enTete.slice(enTete.indexOf('Décisions de Hugo du 10/11/2026'), enTete.indexOf('🔵 Déduit'))
+  it('rubrique « Décisions du 10/11/2026 » : J48 (précision de J17, d’après la législation, 🔵) et J49 (revalorisation) inscrites, avec leurs sources', () => {
+    const decisions1011 = enTete.slice(enTete.indexOf('Décisions du 10/11/2026'), enTete.indexOf('🔵 Déduit'))
     const j48 = decisions1011.slice(decisions1011.indexOf('- J48'), decisions1011.indexOf('- J49'))
     const j49 = decisions1011.slice(decisions1011.indexOf('- J49'))
     expect(decisions1011).toContain('J48 et J49')
@@ -2856,7 +2888,7 @@ describe('en-tête du module', () => {
       'devis_revalorisation_a_demander',
       'MOIS_ALERTE_REVALORISATION_DEVIS, 12 mois, règle du cabinet, aucun texte',
       'MOIS_CADUCITE_MANDAT_SEPA',
-      'Le cas du 29 février, lecture du code, est confirmé par la décision de Hugo du 17/11/2026 (J54',
+      'Le cas du 29 février, lecture du code, est confirmé par la décision du 17/11/2026 (J54',
     ])
       expect(j49).toContain(attendu)
     // la description du droit et de la décision 7 suit J48
@@ -2865,8 +2897,8 @@ describe('en-tête du module', () => {
     expect(enTete).not.toContain("le cas d'une intervention prévue après la fin du délai reste une question")
   })
 
-  it('rubrique « Décisions de Hugo du 11/11/2026 » : J51 (blocage) inscrite avec ses sources ; l’alerte de J48 remplacée ; contournements posés en question', () => {
-    const decisions1111 = enTete.slice(enTete.indexOf('Décisions de Hugo du 11/11/2026'), enTete.indexOf('🔵 Déduit'))
+  it('rubrique « Décisions du 11/11/2026 » : J51 (blocage) inscrite avec ses sources ; l’alerte de J48 remplacée ; contournements posés en question', () => {
+    const decisions1111 = enTete.slice(enTete.indexOf('Décisions du 11/11/2026'), enTete.indexOf('🔵 Déduit'))
     expect(decisions1111.length).toBeGreaterThan(0)
     for (const attendu of [
       'J50 et J51',
@@ -2894,17 +2926,18 @@ describe('en-tête du module', () => {
     // l'alerte « fin du délai inconnue » de la décision 7 et de J48 est remplacée par J51
     expect(enTete).not.toContain('alerte quand la majorité ou la fin du délai manquent')
     expect(enTete).not.toContain('majorité ou fin du délai inconnues (alertes)')
-    // les deux contournements restent : question ouverte à Hugo
+    // les deux contournements sont fermés par la décision du 20/11/2026 (partie C, F82) : plus de question ouverte
     const questions = enTete.slice(enTete.indexOf('🔴 Non établi'), enTete.indexOf('Branchements à faire plus tard'))
-    expect(questions).toContain('Hugo (suite de J51)')
-    expect(questions).toContain('majorité de la résolution non saisie')
-    expect(questions).toContain('fondement non saisi')
+    expect(questions).not.toContain('(suite de J51) : deux contournements')
+    expect(questions).not.toContain('majorité de la résolution non saisie')
+    expect(questions).not.toContain('fondement non saisi')
+    expect(enTete).toContain('Décision du 20/11/2026 (partie C, F82)')
     const branchements = enTete.slice(enTete.indexOf('Branchements à faire plus tard'))
     expect(branchements).toContain('delaiContestationAg, résultat de finDelaiContestationAgParDestinataire')
   })
 })
 
-describe('J67 — recommandations validées par Hugo le 17/11/2026 (R67 à R75)', () => {
+describe('J67 — recommandations validées le 17/11/2026 (R67 à R75)', () => {
   const parAp = (type: TypeDecisionAnnuelle, montantCentimes: number | null): DecisionAnnuelle => ({
     ...decisionSeuil(type, montantCentimes),
     source: { origine: 'administrateur', reference: 'Registre des décisions, n° 3' },
@@ -3286,7 +3319,7 @@ describe('J67 — recommandations validées par Hugo le 17/11/2026 (R67 à R75)'
 describe('J67 — en-tête du module (R67 à R75)', () => {
   const source = readFileSync(join(__dirname, '..', '..', 'lib', 'administrateur-judiciaire', 'domain', 'envoi-ordre-service.ts'), 'utf8')
   const enTete = source.slice(0, source.indexOf('*/')).replaceAll(/\r?\n \* */g, ' ')
-  const j67 = enTete.slice(enTete.indexOf('Recommandations validées par Hugo le 17/11/2026 (J67'), enTete.indexOf('🔵 Déduit'))
+  const j67 = enTete.slice(enTete.indexOf('Recommandations validées le 17/11/2026 (J67'), enTete.indexOf('🔵 Déduit'))
   const deduit = enTete.slice(enTete.indexOf('🔵 Déduit'), enTete.indexOf('🔴 Non établi'))
   const questions = enTete.slice(enTete.indexOf('🔴 Non établi'), enTete.indexOf('Branchements à faire plus tard'))
 
@@ -3311,16 +3344,19 @@ describe('J67 — en-tête du module (R67 à R75)', () => {
       'critère proposé (entretien courant',
       'devisExigesParAssemblee',
       "l'administrateur provisoire investi des pouvoirs de l'assemblée peut-il autoriser lui-même une convention liée",
-      'Hugo ou Frédéric : délégation du conseil syndical',
-      'Hugo, preuve (suite de la décision 9)',
+      'Référent métier ou Frédéric : délégation du conseil syndical',
+      'Référent métier, preuve (suite de la décision 9)',
     ])
       expect(questions).not.toContain(fermee)
     expect(questions).toContain('J67, R72')
     expect(questions).toContain("avis d'un juriste")
-    for (const ouverte of ["l'auteur du constat d'urgence doit-il être un signataire habilité", 'Frédéric : quand un visa de gestion', 'Hugo (suite de J51)'])
-      expect(questions).toContain(ouverte)
+    // fermée par la décision du 30/11/2026 (questions produit, F78) ; la question des courriers reste
+    expect(questions).not.toContain('quand un visa de gestion')
+    expect(questions).toContain('Question produit, courriers (même circuit, décision 4)')
+    // fermées depuis par les décisions du 20/11/2026 (partie C, F77 et F82)
+    for (const fermee of ["l'auteur du constat d'urgence doit-il être un signataire habilité", '(suite de J51) : deux contournements']) expect(questions).not.toContain(fermee)
     // 🔵 : le critère de l'avis n'est plus une proposition ; préposés, délégation, réception et vigilance renvoient à J67
-    expect(deduit).not.toContain('critère proposé, non contredit par Hugo')
+    expect(deduit).not.toContain('critère proposé, non contredit par le référent métier')
     expect(deduit).not.toContain('la première présentation n\'en tient pas lieu : question ouverte')
     for (const renvoi of ['J67, R71', 'J67, R69', 'J67, R74', 'J67, R75']) expect(deduit).toContain(renvoi)
   })

@@ -1,4 +1,4 @@
-import { dateIsoVersFr, estDateIsoValide } from '@/lib/administrateur-judiciaire/domain/dates'
+import { dateIsoVersFr, dateVersIso, estDateIsoValide } from '@/lib/administrateur-judiciaire/domain/dates'
 import { REGLES_DELAIS_LEGAUX, type EcheanceCalculee } from '@/lib/administrateur-judiciaire/domain/delais-legaux'
 import type { Fiche360Copropriete, Fiche360Personne } from '@/lib/administrateur-judiciaire/domain/fiche-360'
 import type {
@@ -11,13 +11,14 @@ import { MOTIFS_ECRAN_NAVIGATION, type IntentionFixy } from '@/lib/administrateu
 import type { DossierImpayeFixy } from '@/lib/administrateur-judiciaire/domain/fixy/veille'
 import { citerFondement } from '@/lib/administrateur-judiciaire/domain/fondements'
 import { formatEurosReponseFixy } from '@/lib/administrateur-judiciaire/domain/format'
+import { textePastillesMandat } from '@/lib/administrateur-judiciaire/domain/indicateurs-transmis'
 import {
   analyserRecouvrement,
   ETAPES_RECOUVREMENT,
   PARCOURS_RECOUVREMENT_DEBITEUR,
   type DefinitionEtapeRecouvrement,
 } from '@/lib/administrateur-judiciaire/domain/recouvrement'
-import { estMandatSuivi } from '@/lib/administrateur-judiciaire/domain/statut-mandat'
+import { estMandatSuiviAvecOrdonnance } from '@/lib/administrateur-judiciaire/domain/statut-mandat'
 import { normaliserTexteLibre } from '@/lib/administrateur-judiciaire/domain/texte'
 
 /**
@@ -388,16 +389,17 @@ function repondreEcheances(fiches: Fiche360Copropriete[], reference: string): Re
 }
 
 /**
- * Date de l'ordonnance « JJ/MM/AAAA » lue, comme dans la maquette, via toISOString() (UTC) : une Date à minuit,
- * heure de Paris, s'affiche à la VEILLE. Toute valeur qui n'est pas une Date valide (dans le calendrier ISO) donne
- * « · », comme une ordonnance absente. C'est le cas d'une vue sans mandat, qui porte une chaîne (createdAt) :
+ * Date de l'ordonnance « JJ/MM/AAAA » lue en heure LOCALE, comme sur Ordonnances & missions (dateVersFrOuVide) : la base
+ * enregistre les dates à minuit, heure locale. Décision du 09/12/2026 (#986 · c6 A) : la maquette la lisait via
+ * toISOString() (UTC), et une Date à minuit, heure de Paris, s'affichait à la VEILLE (« 04/11/2024 » pour le
+ * 05/11/2024) ; le nom de la fonction est resté. Toute valeur qui n'est pas une Date valide (dans le calendrier ISO)
+ * donne « · », comme une ordonnance absente. C'est le cas d'une vue sans mandat, qui porte une chaîne (createdAt) :
  * écart volontaire avec la maquette, qui levait alors une TypeError (toISOString absent) et laissait la demande
  * à Fixy sans réponse.
  */
 function ordonnanceParToIsoString(ordonnance: Date | string): string {
-  if (!(ordonnance instanceof Date) || Number.isNaN(ordonnance.getTime())) return '·'
-  const iso = ordonnance.toISOString().slice(0, 10)
-  return estDateIsoValide(iso) ? dateIsoVersFr(iso) : '·'
+  const iso = dateVersIso(ordonnance)
+  return iso !== null && estDateIsoValide(iso) ? dateIsoVersFr(iso) : '·'
 }
 
 /** Échéances obligatoires ou repères échues (non accomplies, datées avant la référence). */
@@ -422,10 +424,17 @@ function repondreCoproOuComptes(intention: IntentionFixy, fiche: Fiche360Copropr
     ]
   else {
     const echues = compterEcheancesEchues(fiche, reference)
+    // Pastilles calculées à côté du statut, comme à l'écran (décision du 02/12/2026, #927 · 5 A).
+    const pastilles = textePastillesMandat(vue, reference)
+    const suffixePastilles = pastilles ? ` · ${pastilles}` : ''
+    const suffixeRg = vue.rg ? ` · RG ${vue.rg}` : ''
+    const suffixeTaux = fiche.tauxImpayes == null ? '' : ` (${Math.round(fiche.tauxImpayes * 100)} % du budget)`
+    const plurielDebiteurs = fiche.debiteurs.length > 1 ? 's' : ''
+    const plurielEchues = echues > 1 ? 's' : ''
     lignes = [
-      `${vue.adresse} · ${vue.lots} lots · ${vue.fondement} · ${vue.tribunal || 'tribunal non renseigné'}${vue.rg ? ` · RG ${vue.rg}` : ''}.`,
-      `Ordonnance du ${ordonnanceParToIsoString(vue.ordonnance)} · ${vue.dureeMois || '·'} mois · notification ${vue.notifOrdonnance || 'non renseignée'} · statut ${vue.statut}.`,
-      `Impayés ${formatEurosReponseFixy(vue.impayes)}${fiche.tauxImpayes != null ? ` (${Math.round(fiche.tauxImpayes * 100)} % du budget)` : ''} · ${fiche.debiteurs.length} débiteur${fiche.debiteurs.length > 1 ? 's' : ''} · ${echues} échéance${echues > 1 ? 's' : ''} échue${echues > 1 ? 's' : ''}.`,
+      `${vue.adresse} · ${vue.lots} lots · ${vue.fondement} · ${vue.tribunal || 'tribunal non renseigné'}${suffixeRg}.`,
+      `Ordonnance du ${ordonnanceParToIsoString(vue.ordonnance)} · ${vue.dureeMois || '·'} mois · notification ${vue.notifOrdonnance || 'non renseignée'} · statut ${vue.statut}${suffixePastilles}.`,
+      `Impayés ${formatEurosReponseFixy(vue.impayes)}${suffixeTaux} · ${fiche.debiteurs.length} débiteur${plurielDebiteurs} · ${echues} échéance${plurielEchues} échue${plurielEchues}.`,
     ]
   }
   return {
@@ -454,8 +463,9 @@ const noteHorsSuivi = (nombre: number): string =>
  * Débiteurs ou échéances. Sur la copropriété citée : quel que soit le statut de son mandat, comme la fiche 360. Sur tout
  * le portefeuille (aucune copropriété citée, « Qu'est-ce que j'ai à faire ? ») : sans les mandats Prospect ni Archivé
  * (point 55, statut-mandat.ts ; Gestéam tranche 41, un mandat archivé ne produit plus d'« à faire »), comme la veille,
- * les échéances du portefeuille et la balance âgée ; En clôture, une valeur absente ou inconnue restent. Les copropriétés
- * écartées sont comptées dans une dernière ligne, jamais en silence.
+ * les échéances du portefeuille et la balance âgée ; En clôture, une valeur absente ou inconnue restent, ainsi qu'un
+ * Prospect dont l'ordonnance est datée (décision du 20/11/2026, partie C, F32). Les copropriétés écartées sont comptées
+ * dans une dernière ligne, jamais en silence.
  */
 function repondreListeFiches(
   type: 'debiteurs' | 'echeances',
@@ -463,7 +473,8 @@ function repondreListeFiches(
   coproCitee: boolean,
   donnees: DonneesFixy,
 ): ReponseFixy {
-  const retenues = coproCitee ? fiches : fiches.filter((fiche) => estMandatSuivi(fiche.vue.statut)),
+  const suivie = (fiche: Fiche360Copropriete): boolean => estMandatSuiviAvecOrdonnance(fiche.vue.statut, dateVersIso(fiche.vue.ordonnance))
+  const retenues = coproCitee ? fiches : fiches.filter(suivie),
     reponse = type === 'debiteurs' ? repondreDebiteurs(retenues, donnees) : repondreEcheances(retenues, donnees.reference),
     ecartees = fiches.length - retenues.length
   return ecartees > 0 ? { ...reponse, lignes: [...reponse.lignes, noteHorsSuivi(ecartees)] } : reponse

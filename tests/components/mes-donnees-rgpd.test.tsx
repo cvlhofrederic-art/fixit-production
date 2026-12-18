@@ -3,7 +3,8 @@
 // Page « mes données » commune (components/legal/MesDonneesRgpd.tsx) à /fr/confidentialite/mes-donnees/,
 // /pt/privacidade/meus-dados/ (variante fr) et /en/privacy/my-data/ (variante en). La variante EN garde les textes, le rôle
 // et le mot de confirmation anglais de l'ancienne page EN, dont les huit clés rgpd.* ajoutées à locales/en.json ; la
-// variante FR garde les siens.
+// variante FR garde les siens, sauf le mot de confirmation de la page PT : ELIMINAR, celui que sa consigne demande
+// d'écrire (26/11/2026 ; elle attendait SUPPRIMER, et le bouton restait grisé pour qui suivait la consigne).
 import React from 'react'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -82,7 +83,7 @@ describe('MesDonneesRgpd', () => {
     expect(screen.getByLabelText('Type DELETE to confirm')).toBeTruthy()
   })
 
-  it('variante FR (pages FR et PT) : textes, rôle et mot de confirmation SUPPRIMER', async () => {
+  it('variante FR, page FR : textes, rôle et mot de confirmation SUPPRIMER', async () => {
     render(
       <LanguageProvider initialLocale="fr">
         <MesDonneesRgpd />
@@ -94,5 +95,23 @@ describe('MesDonneesRgpd', () => {
     expect(screen.getByText('Tapez SUPPRIMER pour confirmer la suppression définitive :')).toBeTruthy()
     expect(screen.getByPlaceholderText('SUPPRIMER')).toBeTruthy()
     expect(screen.getByLabelText('Tapez SUPPRIMER pour confirmer')).toBeTruthy()
+  })
+
+  it('page PT (variante fr, langue pt) : la consigne dit ELIMINAR, et seul ELIMINAR active la confirmation', async () => {
+    render(
+      <LanguageProvider initialLocale="pt">
+        <MesDonneesRgpd />
+      </LanguageProvider>,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Eliminar a minha conta' }))
+    expect(screen.getByText(pt.rgpd.deleteConfirmPrompt)).toBeTruthy()
+    expect(pt.rgpd.deleteConfirmPrompt).toContain('ELIMINAR')
+    const champ = screen.getByLabelText('Escreva ELIMINAR para confirmar')
+    expect(screen.getByPlaceholderText('ELIMINAR')).toBe(champ)
+    const confirmer = screen.getByRole('button', { name: 'Confirmar eliminação' })
+    fireEvent.change(champ, { target: { value: 'SUPPRIMER' } })
+    expect(confirmer).toBeDisabled()
+    fireEvent.change(champ, { target: { value: 'ELIMINAR' } })
+    expect(confirmer).toBeEnabled()
   })
 })

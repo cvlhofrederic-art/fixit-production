@@ -4,6 +4,8 @@ import React, { useState } from 'react'
 import { User, Pencil, Save, X, MapPin } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import Image from 'next/image'
+import LienSuppressionCompte from '@/components/common/LienSuppressionCompte'
+import { langueSuppression } from '@/lib/suppression-compte'
 
 interface ClientProfileSectionProps {
   user: any
@@ -421,6 +423,9 @@ export default function ClientProfileSection(props: ClientProfileSectionProps) {
 
           <div className="pt-4">
             <p className="text-xs text-text-muted">{t('clientDash.profile.memberSince')} {user?.created_at ? new Date(user.created_at).toLocaleDateString(locale === 'pt' ? 'pt-PT' : 'fr-FR', { month: 'long', year: 'numeric' }) : '—'}</p>
+            {/* Suppression du compte (exigence Google Play : un compte particulier se crée aussi depuis l'appli Vitfix Pro) :
+                la page « Mes données », où elle se confirme. Profil ouvert sur téléphone (barre du bas) comme sur ordinateur. */}
+            <LienSuppressionCompte langue={langueSuppression(locale)} className="inline-block mt-2 text-xs text-text-muted underline" />
           </div>
         </div>
       )}

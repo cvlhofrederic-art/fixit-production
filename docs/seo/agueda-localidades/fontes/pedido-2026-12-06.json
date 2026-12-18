@@ -1,0 +1,25 @@
+{
+ "fonte": "Liste fournie par le propriétaire le 06/12/2026 (cahier « SEO local — Concelho de Águeda », section 4), classée par freguesia historique",
+ "consultado": "2026-12-06",
+ "freguesias": {
+  "Agadão": ["Alcafaz", "Bertufo", "Boa Aldeia", "Caselho", "Corga da Serra", "Côvo", "Felgueira", "Foz", "Guistola", "Guistolinha", "Lázaro", "Lomba", "Lousa", "Povinha", "Sobreira", "Vila Mendo"],
+  "Aguada de Baixo": ["Aguadela", "Alto da Póvoa", "Borralha", "Landiosa", "Passadouro"],
+  "Aguada de Cima": ["Aguadalte", "Almas da Areosa", "Bustelo", "Cabeço Grande", "Cadaval", "Canavai", "Carvalhitos", "Cova da Areia", "Engenho", "Forcada", "Formigueiro", "Forno", "Garrido", "Ínsuas", "Monte Verde", "Pousadouros", "Póvoa de Baixo", "Póvoa de São Domingos", "Póvoa do Vale do Trigo", "São Martinho", "Seixo", "Vale do Grou", "Vale do Lobo", "Vale Grande"],
+  "Águeda": ["Alhandra", "Assequins", "Bolfiar", "Catraia de Assequins", "Cavadas", "Giesteira", "Gravanço", "Maçoida", "Paredes", "Raivo", "Randam", "Rio Côvo", "Sardão", "Vale Domingos", "Vale Sobreirinhos"],
+  "Barrô": ["Carqueijo"],
+  "Belazaima do Chão": ["Alvarim", "Corça", "Feridouro", "Póvoa de São Domingos", "Póvoa do Vale do Trigo"],
+  "Castanheira do Vouga": ["Avelal de Baixo", "Avelal de Cima", "Falgarosa", "Falgoselhe", "Igreja", "Massadas", "Redonda", "Serra de Baixo", "Serra de Cima", "Talhada", "Vale da Galega"],
+  "Espinhel": ["Casainho de Baixo", "Casal d'Álvaro", "Oronhe", "Paradela", "Piedade", "Vascos"],
+  "Lamas do Vouga": ["Marnel", "Pedaçães", "Vouga"],
+  "Macieira de Alcoba": ["Carvalho", "Ribeiro", "Urgueira"],
+  "Macinhata do Vouga": ["Alombada", "Beco", "Carvalhal da Portela", "Carvoeiro", "Cavada Nova", "Cavadas de Cima", "Chãs", "Jafafe de Baixo", "Jafafe de Cima", "Lameiro", "Macida", "Mesa", "Moita", "Pontilhão", "Serem de Baixo", "Serem de Cima", "Sernada do Vouga", "Soutelo"],
+  "Préstimo": ["A-dos-Ferreiros", "Barrosa", "Cabeço Cão", "Cambra", "Carvalhal", "Casal", "Chouzinha", "Horta Nova", "Junqueiro", "Lourizela", "Pousadas", "Quinta das Hortas", "Quinta do Pereiro", "Rio de Maçãs", "Salgueiro", "Sernada", "Sernadinha", "Serrascosa", "Vale do Lobo", "Vale Égua", "Ventoso"],
+  "Recardães": ["Alto do Rio", "Brejo", "Casainho de Cima", "Crasto d'Além", "Crasto São Jorge", "Ferreirós", "Fujacos", "Miradouro", "Paredes", "Pinheiro Manso", "Póvoa Carvalha", "Póvoa das Laceiras", "Póvoa Igreja", "Póvoa Marta", "Póvoa Poço", "Randam", "Raso de Paredes", "Vale do Senhor", "Vascos"],
+  "Segadães": ["Aldeia", "Fontinha"],
+  "Travassô": ["Almear", "Cabanões", "Travassô de Baixo"],
+  "Trofa": ["Cheira", "Covelas", "Crastovães", "Mourisca do Vouga", "Pedaçães"],
+  "Valongo do Vouga": ["Aldeia", "Arrancada do Vouga", "Brunhido", "Cadaveira", "Carvalhosa", "Cavadas de Baixo", "Cumeada", "Espinheiros", "Fermentões", "Gândara", "Lanhezes", "Moitedo", "Paço", "Póvoa do Espírito Santo", "Redonda", "Sabugal", "Salgueiro", "Santa Rita", "Sobreiro", "Toural", "Veiga"],
+  "a rattacher": ["Aguieira"]
+ },
+ "zonas_industriais": ["Zona Industrial da Giesteira", "Zona Industrial EN 1 Norte", "Zona Industrial EN 1 Sul"]
+}

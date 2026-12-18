@@ -151,3 +151,29 @@ describe('downloadSavedDevis (bouton de la ligne) — même mécanisme et même 
     expect(recu.clics).toHaveLength(0) // le V3 factice ne télécharge rien : aucun lien créé par download-saved-devis
   })
 })
+
+// PDF artisan portugais (04/12/2026) : la langue du document est celle de la fiche de l'artisan (pays de son activité,
+// donc de ses mentions légales), à défaut celle de l'écran ; avant, le PDF V2 ne recevait jamais de langue.
+describe('produireFichierDocument — artisan : langue du PDF', () => {
+  const contexte = (locale: 'fr' | 'pt', fiche: Record<string, unknown>) => ({
+    locale, t: (k: string) => k, artisan: { id: '11111111-2222-3333-4444-555555555555', company_name: 'Artisan Exemple', ...fiche }, useBtpDesign: false,
+  })
+  const langueRecue = () => (recu.v2[recu.v2.length - 1] as { locale?: string }).locale
+
+  it('fiche portugaise : PDF portugais, même sur un écran français', async () => {
+    await produireFichierDocument(FACTURE, contexte('fr', { language: 'pt' }))
+    expect(langueRecue()).toBe('pt')
+  })
+
+  it('fiche française : PDF français, même sur un écran portugais (mentions légales françaises)', async () => {
+    await produireFichierDocument(FACTURE, contexte('pt', { language: 'fr' }))
+    expect(langueRecue()).toBeUndefined()
+  })
+
+  it('fiche sans langue : celle de l\'écran', async () => {
+    await produireFichierDocument(FACTURE, contexte('pt', {}))
+    expect(langueRecue()).toBe('pt')
+    await produireFichierDocument(FACTURE, contexte('fr', {}))
+    expect(langueRecue()).toBeUndefined()
+  })
+})

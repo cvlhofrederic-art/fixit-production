@@ -6,8 +6,8 @@ import type { ChantierPointable } from '@/lib/btp/pointage-geo'
 import type { ContextePointage } from '@/lib/btp/pointage-regles'
 import type { EnvoyerPointage } from './useContextePointage'
 import {
-  REPOSE_ANDROID_MS,
   appliNative,
+  arrierePlanRetireIci,
   arreterSurCeTelephone,
   configurer,
   demanderAutorisation,
@@ -16,13 +16,16 @@ import {
   lireConfig,
   ouvrirReglages,
   plateformeNative,
+  reposeDue,
   retirerZonesOrphelines,
   synchroniserZones,
   zonesVoulues,
   type AutorisationArrierePlan,
   type ConfigArrierePlan,
 } from './arrierePlan'
-import { messageArrierePlanActive, messageArrierePlanCoupe, messageArrierePlanEchec, messageErreurPointage } from './textes'
+import {
+  messageArrierePlanActive, messageArrierePlanCoupe, messageArrierePlanEchec, messageArrierePlanRetire, messageErreurPointage,
+} from './textes'
 
 // Pointage « téléphone en poche » (appli Vitfix Pro) : activation par l'employé (autorisation « Toujours », téléphone
 // enregistré, zones des chantiers confiées au système), coupure, zones et autorisation revues à chaque lecture de
@@ -30,9 +33,13 @@ import { messageArrierePlanActive, messageArrierePlanCoupe, messageArrierePlanEc
 // celui du compte. Il retire ses zones quand le serveur ne le désigne plus : autre téléphone activé, ou téléphone retiré
 // (mode coupé par le gérant, fiche absente, inactive ou changée d'adresse, compte quitté : le serveur le retire, au
 // plus tard à son envoi suivant). Une réponse incertaine (panne passagère) ne retire jamais rien.
+// Appli Android (26/11/2026, arrierePlanRetireIci) : mode retiré, jamais proposé ni demandé ; le module n'y est plus
+// compilé (capacitor.config.ts), et ce qu'une version de test de l'appli, qui le contient encore, y avait activé est
+// coupé à la lecture de l'écran.
 
 /**
- * indisponible : hors de l'appli (ou appli sans le module), mode coupé par le gérant, fiche non reliée ;
+ * indisponible : hors de l'appli (ou appli sans le module), appli Android (mode retiré), mode coupé par le gérant,
+ * fiche non reliée ;
  * sans_autorisation : activé ici, mais la position « Toujours » a été retirée depuis (rien n'est pointé) ;
  * zones_indisponibles : activé ici, mais le téléphone ne surveille pas toutes les zones (localisation coupée…).
  */
@@ -82,6 +89,9 @@ function useRetoursDansLAppli(actif: boolean): number {
 
 export function useArrierePlan({ contexte, chantiers, envoyer, recharger, isPt }: Options) {
   const natif = useMemo(appliNative, [])
+  // Appli Android : le mode n'y est pas proposé. Le module n'est plus compilé dans l'appli publiée (natif faux) ; une
+  // version de test qui le contient encore s'en sert seulement pour couper ce qui y était actif.
+  const retire = useMemo(arrierePlanRetireIci, [])
   const [config, setConfig] = useState<ConfigArrierePlan | null>(() => (natif ? lireConfig() : null))
   const [reponse, setReponse] = useState<Reponse | null>(null)
   const [occupe, setOccupe] = useState(false)
@@ -90,10 +100,10 @@ export function useArrierePlan({ contexte, chantiers, envoyer, recharger, isPt }
   const [surveillees, setSurveillees] = useState<number | null>(null)
   const contexteVu = useRef(contexte)
   useEffect(() => { contexteVu.current = contexte }, [contexte])
-  const retours = useRetoursDansLAppli(natif)
+  const retours = useRetoursDansLAppli(natif && !retire)
 
   const membreId = contexte.rattachement === 'relie' ? (contexte.moi?.id ?? null) : null
-  const possible = natif && contexte.pointageAutoActive && membreId !== null
+  const possible = natif && !retire && contexte.pointageAutoActive && membreId !== null
   const baseDisponible = contexte.arrierePlanDisponible !== false
   // Réglage ou téléphones illisibles côté serveur (panne passagère) : rien n'est sûr, ce téléphone garde son réglage.
   const incertain = contexte.arrierePlanIncertain === true
@@ -121,9 +131,10 @@ export function useArrierePlan({ contexte, chantiers, envoyer, recharger, isPt }
 
   // Zones et autorisation revues à chaque lecture de l'écran et à chaque retour dans l'appli. Zones retirées ici
   // seulement quand le serveur ne désigne plus ce téléphone (jamais sur une réponse incertaine : un rattachement ou
-  // un mode lus pendant une panne passagère ne sont pas sûrs) ; rien pendant une action en cours.
+  // un mode lus pendant une panne passagère ne sont pas sûrs) ; rien pendant une action en cours. Jamais dans l'appli
+  // Android, d'où le mode est retiré (voir l'effet suivant).
   useEffect(() => {
-    if (!natif || config === null || occupe || incertain) return
+    if (!natif || retire || config === null || occupe || incertain) return
     let annule = false
     const tenir = async () => {
       try {
@@ -136,7 +147,7 @@ export function useArrierePlan({ contexte, chantiers, envoyer, recharger, isPt }
         const accord = await lireAutorisationActuelle()
         if (!annule) setAutorisationIci(accord)
         const maintenant = Date.now()
-        const reposer = plateformeNative() === 'android' && maintenant - (config.reposeLe ?? 0) > REPOSE_ANDROID_MS
+        const reposer = reposeDue(plateformeNative(), config.reposeLe, maintenant)
         const enPlace = await synchroniserZones(chantiers, config.signature, reposer)
         if (annule) return
         setSurveillees(enPlace.surveillees)
@@ -157,7 +168,30 @@ export function useArrierePlan({ contexte, chantiers, envoyer, recharger, isPt }
     }
     void tenir()
     return () => { annule = true }
-  }, [natif, config, occupe, incertain, appareilDuCompte, ici, chantiers, oublier, isPt, retours])
+  }, [natif, retire, config, occupe, incertain, appareilDuCompte, ici, chantiers, oublier, isPt, retours])
+
+  // Appli Android, mode retiré : ce qu'une version de test de l'appli y avait activé est coupé à la lecture de l'écran,
+  // sans geste de l'employé. Zones et envois en attente retirés aussitôt, même sur une réponse incertaine (rien n'y
+  // dépend du serveur) ; sur une réponse sûre seulement, ce téléphone est retiré du serveur s'il le désigne encore
+  // (l'employé en est averti), puis son réglage effacé. Retrait refusé (réseau) : réglage gardé, nouvel essai à la
+  // lecture suivante. Aucune autorisation n'est lue ni demandée.
+  useEffect(() => {
+    if (!natif || !retire || config === null) return
+    let annule = false
+    const couperIci = async () => {
+      await arreterSurCeTelephone()
+      if (annule || incertain) return
+      if (appareilDuCompte === config.appareilId) {
+        const resultat = await envoyer({ action: 'appareil_retirer', appareil: config.appareilId })
+        if (!resultat.ok) return
+        // Identifiant fixe : deux lectures de l'écran rapprochées n'affichent qu'un avertissement.
+        toast.warning(messageArrierePlanRetire(isPt), { id: 'btp-arriere-plan-retire' })
+      }
+      oublier()
+    }
+    couperIci().catch((err: unknown) => console.warn('[btp/pointage] téléphone en poche non coupé :', raison(err)))
+    return () => { annule = true }
+  }, [natif, retire, config, incertain, appareilDuCompte, envoyer, isPt, oublier])
 
   const activer = useCallback(async () => {
     const plateforme = plateformeNative()
@@ -236,5 +270,5 @@ export function useArrierePlan({ contexte, chantiers, envoyer, recharger, isPt }
     }
   }, [isPt])
 
-  return { etat, ici, occupe, autorisation, zones, surveillees, baseDisponible, activer, couper, reglages }
+  return { etat, ici, occupe, autorisation, zones, surveillees, baseDisponible, retireIci: retire, activer, couper, reglages }
 }

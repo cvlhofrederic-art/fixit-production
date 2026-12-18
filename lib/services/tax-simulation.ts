@@ -1,13 +1,27 @@
 /**
  * Tax Simulation — BTP Pro Analytics
  *
- * FR: IS (15%/25% brackets) + TVA
- * PT: IRC (17%/21% brackets) + IVA
+ * FR: IS (15%/25% brackets) + TVA ; IR de comparaison au barème 2026 (revenus 2025)
+ * PT: IRC de l'année (lib/fiscalite-pt.ts : 2026 = 15 % PME sur les premiers 50 000 €, 19 % au-delà) + IVA
  * Pure functions, no React.
  */
 
 import type { Country } from '@/lib/config/companyTypes'
+import { PLAFOND_TAUX_REDUIT_IRC, tauxIrc } from '@/lib/fiscalite-pt'
 import type { TaxProjection } from './pipeline-types'
+
+/**
+ * Barème progressif de l'impôt sur le revenu français 2026 (revenus 2025), par part : loi n° 2026-103 du 19/02/2026,
+ * revalorisation de 0,9 % (service-public.fr, fiche F1419, lue le 29/11/2026). Avant, la simulation gardait le barème
+ * des revenus 2023 (11 294 / 28 797 / 82 341 / 177 106 €).
+ */
+const BAREME_IR_FR: ReadonlyArray<{ limit: number; rate: number }> = [
+  { limit: 11600, rate: 0 },
+  { limit: 29579, rate: 0.11 },
+  { limit: 84577, rate: 0.30 },
+  { limit: 181917, rate: 0.41 },
+  { limit: Infinity, rate: 0.45 },
+]
 
 // ════════════════════════════════════════════
 //  MAIN TAX SIMULATOR
@@ -28,6 +42,9 @@ export interface TaxSimulationInput {
 
   // For IR comparison (FR TNS bosses)
   salaire_patron_net?: number     // Net salary drawn by boss (for IR calculation)
+
+  // Année d'imposition (taux d'IRC portugais) ; par défaut l'année en cours
+  annee?: number
 }
 
 export function simulateTax(input: TaxSimulationInput): TaxProjection {
@@ -104,26 +121,18 @@ function simulateFR(input: TaxSimulationInput): TaxProjection {
 }
 
 /**
- * Simplified French IR calculation (barème 2025)
+ * Simplified French IR calculation (barème 2026, revenus 2025 : BAREME_IR_FR)
  * Progressive brackets: 0%, 11%, 30%, 41%, 45%
  */
-function calculateIRFrance(revenuNet: number): number {
+export function calculateIRFrance(revenuNet: number): number {
   if (revenuNet <= 0) return 0
 
   // Abattement 10% (salarié/TNS)
   const imposable = revenuNet * 0.9
 
-  const brackets = [
-    { limit: 11294, rate: 0 },
-    { limit: 28797, rate: 0.11 },
-    { limit: 82341, rate: 0.30 },
-    { limit: 177106, rate: 0.41 },
-    { limit: Infinity, rate: 0.45 },
-  ]
-
   let tax = 0
   let prev = 0
-  for (const b of brackets) {
+  for (const b of BAREME_IR_FR) {
     if (imposable <= prev) break
     const taxable = Math.min(imposable, b.limit) - prev
     tax += taxable * b.rate
@@ -141,16 +150,16 @@ function simulatePT(input: TaxSimulationInput): TaxProjection {
   const { benefice_imposable, ca_total_ht, tva_taux, total_achats_ht } = input
   const b = Math.max(0, benefice_imposable)
 
-  // IRC brackets (PME)
-  // 17% up to 50,000€ (taxa reduzida para PME)
-  // 21% above (taxa normal)
+  // IRC de l'année (tauxIrc de lib/fiscalite-pt.ts, la même source que Léa et la Comptabilité) : taux réduit des PME
+  // sur les premiers 50 000 €, taux général au-delà. Avant le 29/11/2026 : 17 % et 21 % (taux de 2024) écrits ici.
+  const irc = tauxIrc(input.annee ?? new Date().getFullYear())
   let isTotal = 0
   let isTrancheReduite = 0
   let isTrancheNormale = 0
 
   if (b > 0) {
-    isTrancheReduite = Math.min(b, 50000) * 0.17
-    isTrancheNormale = Math.max(0, b - 50000) * 0.21
+    isTrancheReduite = Math.min(b, PLAFOND_TAUX_REDUIT_IRC) * irc.reduit
+    isTrancheNormale = Math.max(0, b - PLAFOND_TAUX_REDUIT_IRC) * irc.general
     isTotal = Math.round(isTrancheReduite + isTrancheNormale)
   }
 

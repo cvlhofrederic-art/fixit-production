@@ -34,7 +34,9 @@ jobs:
     # 662 fichiers de tests puis le rapport de couverture : 15 min ne suffisaient plus (coupé à 15 min 16 s
     # sur #664 le 09/11/2026, tous les tests passés, annulé pendant la couverture). Porté à 30 min le 17/11/2026 :
     # environ 880 fichiers, 19 à 19,4 min sur les PR du jour, coupé à 20 min 18 s sur #722.
-    timeout-minutes: 30
+    # Porté à 45 min le 04/12/2026 : 1 246 fichiers, 23 à 28,5 min du 03 au 04/12 (#936, #937, #916), puis coupé deux
+    # fois à 30 min sur #938, tous les tests passés, pendant l'écriture du rapport de couverture.
+    timeout-minutes: 45
     permissions:
       contents: read
 

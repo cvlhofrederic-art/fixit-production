@@ -56,10 +56,10 @@ const sasuInput: CalculRentabiliteInput = {
 // marge_brute = 5700
 // charges_sociales = (23.75% + 1%) × 1800 = 445.50
 // benefice_avant_impot = 5700 - 445.50 - 450 = 4804.50
-// IRC = 17% × 4804.50 = 816.765; derrama = 1.5% × 816.765 = 12.251475
-// charges_fiscales = round2(816.765 + 12.251475) = 829.02
-// total_charges = 445.50 + 829.02 + 450 = 1724.52
-// benefice_net = 5700 - 1724.52 = 3975.48
+// IRC = 17% × 4804.50 = 816.765; derrama = 1.5% du lucro tributável (4804.50) = 72.0675 (depuis le 29/11/2026 ;
+// avant : 1.5% de l'IRC)
+// charges_fiscales = round2(816.765 + 72.0675) = 888.83
+// (les montants fiscaux ne sont pas vérifiés ici : voir tests/lib/rentabilite/charges.test.ts)
 const ldaInput: CalculRentabiliteInput = {
   chantier_id: 'test-lda',
   montant_facture_ht: 15000,

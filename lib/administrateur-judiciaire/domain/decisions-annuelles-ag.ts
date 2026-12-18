@@ -119,7 +119,7 @@ import { LIBELLES_ETATS_RESOLUTION, type Resolution } from '@/lib/administrateur
  * au moins deux ans, un vote de rejet comptant comme un vote) est modélisée à part (alerte-mandataire-ad-hoc.ts) : une
  * approbation des comptes adoptée par l'assemblée et enregistrée ici y compte comme un vote.
  *
- * Décisions de Hugo du 17/11/2026 (J67 : recommandations validées en bloc ; textes lus sur Légifrance le 17/11/2026) :
+ * Décisions du 17/11/2026 (J67 : recommandations validées en bloc ; textes lus sur Légifrance le 17/11/2026) :
  * - J67, R11 : la majorité qui vote des honoraires dépend de leur objet : rémunération du syndic fixée par son contrat,
  *   approuvé avec sa désignation à la majorité de l'art. 25 (D. 1967 art. 29 ; L. 1965 art. 25, c) ; honoraires
  *   spécifiques de travaux votés à la même assemblée que les travaux, « aux mêmes règles de majorité » (L. 1965 art.
@@ -139,20 +139,36 @@ import { LIBELLES_ETATS_RESOLUTION, type Resolution } from '@/lib/administrateur
  *   enregistrée ne change pas. Même lecture pour les échéances (echeancesMandatsEtDelegations) : la désignation dont
  *   chaque membre est désigné de nouveau a son échéance close ; un seul terme reste suivi, le nouveau.
  *
- * 🔴 Non établi (à trancher par Frédéric ou Hugo) :
+ * Décision du 20/11/2026 (partie C, F15) : la remise des comptes au conseil syndical avant la convocation n'a aucun
+ * délai légal (L. 1965 art. 18, II ; art. 21, al. 1 ; D. 1967 art. 26 : concertation sur le budget et l'ordre du jour) ;
+ * son avance sur la convocation garde 0 jour par défaut (AVANCE_REMISE_CS_JOURS_PAR_DEFAUT), réglable par le cabinet
+ * (avanceRemiseCsJours), et l'échéance n'est jamais présentée comme un délai légal : libellé « repère de gestion du
+ * cabinet » ou « réglage du cabinet : N jours avant la convocation », toujours suivi de « aucun délai légal » ; marque
+ * aConfirmer levée. Pour être alerté plus tôt, le cabinet choisit une valeur de pratique, par exemple 15 jours avant la
+ * limite d'envoi de la convocation.
+ *
+ * Décision du 30/11/2026 (questions produit, F16) : conseil syndical élu ou renouvelé par une assemblée tenue hors du
+ * délai de six mois après la clôture, ou par une assemblée extraordinaire. La fenêtre de six mois avant le terme reste la
+ * règle par défaut (L. 1965 art. 14-1, I : l'assemblée du budget se tient dans les six mois de la clôture), et la
+ * désignation du conseil syndical porte un champ facultatif « objet » (objetDesignationCs, distinct du champ « objet »
+ * en texte libre des délégations) : « renouvellement du conseil » ou « élection complémentaire ». Rempli, il l'emporte
+ * sur la fenêtre : un renouvellement clôt l'échéance des désignations qui le précèdent, une élection complémentaire ne
+ * renouvelle jamais le conseil. Vide, la fenêtre s'applique ; une désignation hors fenêtre qui porte des membres au-delà
+ * du terme donne un avertissement « renouvellement ou élection complémentaire ? à préciser »
+ * (avertissementsObjetDesignationCs). Une assemblée tardive ou extraordinaire peut bien renouveler le conseil : la date
+ * seule ne le dit pas, le procès-verbal oui. La règle de J67, R23 (membre désigné de nouveau) ne change pas ; les
+ * décisions en vigueur non plus : l'objet ne joue que sur l'échéance suivie.
+ *
+ * 🔴 Non établi (à trancher par Frédéric ou le référent métier) :
  * - sens de « Rendu des comptes N » : notification des comptes avec la convocation, ou date de l'assemblée qui les
  *   approuve ? VitFix ne s'en sert que pour tenir la convocation de l'assemblée des comptes pour faite ;
  * - « Délégations Syndic € / CS € » : plafond d'une délégation de l'art. 25 a, montant alloué au conseil syndical dans le
- *   budget (D. 1967 art. 26-1) ou seuil de consultation (art. 21) ? VitFix garde des types distincts ;
- * - remise des comptes au conseil syndical : aucun délai légal ; l'avance est un réglage du cabinet (0 par défaut) ;
- * - conseil syndical élu ou renouvelé par une assemblée tenue hors du délai de six mois après la clôture, ou par une
- *   assemblée extraordinaire : la fenêtre de six mois avant le terme suffit-elle à reconnaître son renouvellement, ou
- *   faut-il le saisir expressément ? VitFix s'en tient à la fenêtre.
- * Tranché par Hugo le 30/10/2026 : le décompte des 21 jours francs de la convocation (présentation au plus tard 22 jours
+ *   budget (D. 1967 art. 26-1) ou seuil de consultation (art. 21) ? VitFix garde des types distincts.
+ * Tranché le 30/10/2026 : le décompte des 21 jours francs de la convocation (présentation au plus tard 22 jours
  * avant la réunion) est confirmé (décision J5) ; les seuils de l'art. 21 (consultation du conseil syndical, mise en
  * concurrence) s'entendent TTC, le texte ne le précisant pas (décision J6). L'alerte du mandataire ad hoc est modélisée
  * à part, dans alerte-mandataire-ad-hoc.ts (décision J7, voir plus haut).
- * Tranché par Hugo le 17/11/2026 (J67, R1 ; C. com. R. 814-27 et R. 814-28 lus sur Légifrance le 17/11/2026) : la
+ * Tranché le 17/11/2026 (J67, R1 ; C. com. R. 814-27 et R. 814-28 lus sur Légifrance le 17/11/2026) : la
  * rémunération du syndic désigné par le juge (D. 1967 art. 46) et de l'administrateur provisoire de l'art. 47 est fixée,
  * sur justification des diligences, par le président du tribunal judiciaire qui les a désignés (R. 814-27), qui peut
  * fixer une provision (R. 814-28) ; celle de l'administrateur provisoire de l'art. 29-1 est arrêtée par lui selon le
@@ -396,6 +412,23 @@ export interface SaisieDecisionAnnuelle {
   terme?: string | null
   /** Mandats : identifiants des positions ou identités désignées (D2), jamais de nom. */
   designesIds?: readonly string[]
+  /**
+   * Désignation du conseil syndical seulement (décision du 30/11/2026, questions produit, F16) : objet de la désignation,
+   * qui l'emporte sur la fenêtre de six mois ; absent ou null : la fenêtre s'applique.
+   */
+  objetDesignationCs?: ObjetDesignationCs | null
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F16) — objet d'une désignation du conseil syndical : renouvellement du
+ * conseil, ou élection complémentaire. À ne pas confondre avec le champ « objet » en texte libre des délégations.
+ */
+export const OBJETS_DESIGNATION_CS = ['renouvellement', 'election_complementaire'] as const
+export type ObjetDesignationCs = (typeof OBJETS_DESIGNATION_CS)[number]
+
+export const LIBELLES_OBJETS_DESIGNATION_CS: Record<ObjetDesignationCs, string> = {
+  renouvellement: 'renouvellement du conseil',
+  election_complementaire: 'élection complémentaire',
 }
 
 export interface DecisionAnnuelle {
@@ -414,6 +447,8 @@ export interface DecisionAnnuelle {
   prendEffetLe: string | null
   terme: string | null
   designesIds: string[]
+  /** F16 — présent seulement sur une désignation du conseil syndical dont l'objet est saisi ; absent : la fenêtre s'applique. */
+  objetDesignationCs?: ObjetDesignationCs
 }
 
 function verifierDate(valeur: unknown, quoi: string): asserts valeur is string {
@@ -577,6 +612,21 @@ function verifierDesignes(saisie: SaisieDecisionAnnuelle, regle: RegleDecisionAn
   return [...ids]
 }
 
+/** F16 — objet de la désignation du conseil syndical : facultatif, à deux valeurs, sans objet pour les autres types. */
+function verifierObjetDesignationCs(saisie: SaisieDecisionAnnuelle, regle: RegleDecisionAnnuelle): Pick<DecisionAnnuelle, 'objetDesignationCs'> {
+  const objet = saisie.objetDesignationCs ?? null
+  if (saisie.type !== 'mandat_cs') {
+    exigerAbsent(objet, 'objet de la désignation', regle)
+    return {}
+  }
+  if (objet === null) return {}
+  if (!(OBJETS_DESIGNATION_CS as readonly string[]).includes(objet)) {
+    const attendus = OBJETS_DESIGNATION_CS.map((o) => `« ${LIBELLES_OBJETS_DESIGNATION_CS[o]} »`).join(' ou ')
+    throw new Error(`${regle.libelle} : objet de la désignation inconnu (« ${String(objet)} ») : ${attendus} attendu, ou rien.`)
+  }
+  return { objetDesignationCs: objet }
+}
+
 /** Crée une décision annuelle (adoptée) ; lève une erreur sur une saisie incomplète ou incohérente. */
 export function creerDecisionAnnuelle(saisie: SaisieDecisionAnnuelle): DecisionAnnuelle {
   if (!saisie.id?.trim()) throw new Error('Décision annuelle sans identifiant.')
@@ -602,6 +652,7 @@ export function creerDecisionAnnuelle(saisie: SaisieDecisionAnnuelle): DecisionA
     autoriseDepenses: verifierDepenses(saisie, regle, montantCentimes),
     ...verifierDuree(saisie, regle),
     designesIds: verifierDesignes(saisie, regle),
+    ...verifierObjetDesignationCs(saisie, regle),
   }
 }
 
@@ -981,9 +1032,13 @@ function avecDelegationGenerale(enVigueur: DecisionAnnuelle[]): DecisionAnnuelle
 /**
  * Fenêtre, en mois avant le terme du conseil syndical, où une désignation le renouvelle : l'assemblée annuelle se tient
  * dans les six mois de la clôture (L. 1965 art. 14-1, I) ; celle qui renouvelle un conseil élu par l'assemblée annuelle se
- * tient donc moins de six mois avant son terme, ou après (🔵, 🔴 pour une assemblée hors délai ou extraordinaire).
+ * tient donc moins de six mois avant son terme, ou après (🔵). Règle par défaut : pour une assemblée hors délai ou
+ * extraordinaire, l'objet saisi sur la désignation l'emporte (décision du 30/11/2026, questions produit, F16).
  */
 const FENETRE_RENOUVELLEMENT_CS_MOIS = 6
+
+/** Ouverture de la fenêtre de renouvellement d'un conseil dont le terme est donné. */
+const ouvertureFenetreRenouvellement = (terme: string): string => ajouterMois(terme, -FENETRE_RENOUVELLEMENT_CS_MOIS)
 
 /** Désignations du conseil syndical qui prennent effet après `decision` et vont au-delà de son terme. */
 function designationsAuDelaDuTerme(decision: DecisionAnnuelle, decisions: readonly DecisionAnnuelle[]): DecisionAnnuelle[] {
@@ -1159,7 +1214,10 @@ export interface OptionsEcheancesExercice {
   suivi?: SuiviClotureExercice | null
   /** Décisions du syndicat (celles d'un autre syndicat sont ignorées). */
   decisions?: readonly DecisionAnnuelle[]
-  /** Réglage du cabinet : jours d'avance de la remise des comptes au conseil syndical sur la convocation. */
+  /**
+   * Réglage du cabinet : jours d'avance de la remise des comptes au conseil syndical sur la convocation ; absent :
+   * AVANCE_REMISE_CS_JOURS_PAR_DEFAUT (décision du 20/11/2026, partie C, F15).
+   */
   avanceRemiseCsJours?: number
   /** Délai de convocation du règlement s'il dépasse 21 jours (D. 1967 art. 9). */
   delaiConvocationJours?: number
@@ -1167,6 +1225,19 @@ export interface OptionsEcheancesExercice {
   regime?: Regime | null
   /** Avec le régime 'ap291' : pouvoirs de l'assemblée confiés à l'administrateur provisoire (D. 1967 art. 7, al. 3). */
   pouvoirsAgConfies?: PouvoirsAgConfies | null
+}
+
+/**
+ * Décision du 20/11/2026 (partie C, F15) : avance par défaut de la remise des comptes au conseil syndical sur la
+ * convocation, 0 jour, réglable par le cabinet ; aucun délai légal (exemple de valeur de pratique : 15 jours).
+ */
+export const AVANCE_REMISE_CS_JOURS_PAR_DEFAUT = 0
+
+/** Mention de la remise au conseil syndical : réglage ou repère du cabinet, jamais un délai légal (F15). */
+function mentionRemiseCs(avanceJours: number): string {
+  if (avanceJours === AVANCE_REMISE_CS_JOURS_PAR_DEFAUT) return 'repère de gestion du cabinet, aucun délai légal'
+  const jours = avanceJours > 1 ? 'jours' : 'jour'
+  return `réglage du cabinet : ${avanceJours} ${jours} avant la convocation, aucun délai légal`
 }
 
 function verifierOptionsExercice(exercice: Exercice, options: OptionsEcheancesExercice): void {
@@ -1182,7 +1253,7 @@ function verifierOptionsExercice(exercice: Exercice, options: OptionsEcheancesEx
     if (valeur <= exercice.cloture)
       throw new Error(`${quoi} (${fr(valeur)}) antérieure ou égale à la clôture de l'exercice ${exercice.nom} (${fr(exercice.cloture)}).`)
   }
-  const { avanceRemiseCsJours = 0, delaiConvocationJours = DELAI_CONVOCATION_JOURS } = options
+  const { avanceRemiseCsJours = AVANCE_REMISE_CS_JOURS_PAR_DEFAUT, delaiConvocationJours = DELAI_CONVOCATION_JOURS } = options
   if (!Number.isInteger(avanceRemiseCsJours) || avanceRemiseCsJours < 0)
     throw new Error(`Jours d'avance de la remise au conseil syndical invalides (${avanceRemiseCsJours}) : entier positif attendu.`)
   if (!Number.isInteger(delaiConvocationJours) || delaiConvocationJours < DELAI_CONVOCATION_JOURS)
@@ -1258,7 +1329,7 @@ function echeanceBudget(
 export function echeancesExercice(exercice: Exercice, options: OptionsEcheancesExercice): EcheanceDecisionAnnuelle[] {
   verifierOptionsExercice(exercice, options)
   if (exercice.statut === 'Non géré') return []
-  const { exerciceId, dateAg, conseilSyndical, suivi = null, avanceRemiseCsJours = 0 } = options
+  const { exerciceId, dateAg, conseilSyndical, suivi = null, avanceRemiseCsJours = AVANCE_REMISE_CS_JOURS_PAR_DEFAUT } = options
   const delai = options.delaiConvocationJours ?? DELAI_CONVOCATION_JOURS
   const decisions = (options.decisions ?? []).filter((d) => d.coproprieteId === exercice.coproprieteId)
   const echeances: EcheanceDecisionAnnuelle[] = [echeanceBudget(exercice, options, decisions)]
@@ -1269,10 +1340,11 @@ export function echeancesExercice(exercice: Exercice, options: OptionsEcheancesE
     echeances.push({
       code: 'comptes_au_conseil_syndical',
       objetId: exerciceId,
-      libelle: `Exercice ${exercice.nom} : comptes à remettre au conseil syndical avant la convocation de l'assemblée du ${fr(dateAg)} (repère de gestion, aucun délai légal)`,
+      libelle: `Exercice ${exercice.nom} : comptes à remettre au conseil syndical avant la convocation de l'assemblée du ${fr(dateAg)} (${mentionRemiseCs(avanceRemiseCsJours)})`,
       date: ajouterJours(convocation, -avanceRemiseCsJours),
       fondement: 'L. 1965 art. 18, II ; art. 21, al. 1 ; D. 1967 art. 26',
-      aConfirmer: true,
+      // Décision du 20/11/2026 (partie C, F15) : réglage du cabinet confirmé, sans délai légal
+      aConfirmer: false,
       accomplie: !estAbsent(suivi?.comptesRemisAuCsLe),
     })
   echeances.push({
@@ -1319,13 +1391,62 @@ const TERMES_SUIVIS: Partial<Record<TypeDecisionAnnuelle, TermeSuivi>> = {
  * tôt dans le mandat, ne le renouvelle pas. Échéance close aussi quand chacun de ses membres est désigné de nouveau par
  * une désignation postérieure, quel que soit son terme (J67, R23) : ils n'ont plus que le nouveau mandat, dont le terme
  * est suivi à la place de l'ancien (même lecture que decisionsEnVigueur).
+ * Décision du 30/11/2026 (questions produit, F16) : l'objet saisi sur une désignation postérieure l'emporte sur la
+ * fenêtre : « renouvellement du conseil » renouvelle le conseil même hors fenêtre ; « élection complémentaire » ne le
+ * renouvelle jamais, même dans la fenêtre. Sans objet, la fenêtre s'applique.
  */
 function conseilRenouvele(decision: DecisionAnnuelle, decisions: readonly DecisionAnnuelle[]): boolean {
-  if (decision.terme === null) return false
+  const { terme } = decision
+  if (terme === null) return false
+  if (tousRedesignes(decision, decisions)) return true
+  // F16 : l'objet saisi sur une désignation postérieure l'emporte sur la fenêtre ; vide, la fenêtre s'applique
+  const posterieures = decisions.filter((d) => d.type === 'mandat_cs' && d.id !== decision.id && debutDecision(d) > debutDecision(decision))
+  if (posterieures.some((d) => d.objetDesignationCs === 'renouvellement')) return true
+  const ouvertureFenetre = ouvertureFenetreRenouvellement(terme)
+  return designationsAuDelaDuTerme(decision, decisions).some((d) => d.objetDesignationCs === undefined && debutDecision(d) > ouvertureFenetre)
+}
+
+/** J67, R23 : chaque membre de la désignation est désigné de nouveau par une désignation postérieure. */
+function tousRedesignes(decision: DecisionAnnuelle, decisions: readonly DecisionAnnuelle[]): boolean {
   const redesignes = membresRedesignes(decision, decisions)
-  if (decision.designesIds.length > 0 && decision.designesIds.every((id) => redesignes.has(id))) return true
-  const ouvertureFenetre = ajouterMois(decision.terme, -FENETRE_RENOUVELLEMENT_CS_MOIS)
-  return designationsAuDelaDuTerme(decision, decisions).some((d) => debutDecision(d) > ouvertureFenetre)
+  return decision.designesIds.length > 0 && decision.designesIds.every((id) => redesignes.has(id))
+}
+
+export interface AvertissementObjetDesignationCs {
+  code: 'objet_designation_cs_a_preciser'
+  /** Désignation dont l'objet est à préciser. */
+  decisionId: string
+  /** Désignation précédente, dont elle dépasse le terme hors de la fenêtre. */
+  designationPrecedenteId: string
+  message: string
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F16) : une désignation du conseil syndical sans objet saisi, qui porte des
+ * membres au-delà du terme d'une désignation précédente et prend effet hors de la fenêtre de six mois (six mois ou plus
+ * avant ce terme), donne l'avertissement « renouvellement ou élection complémentaire ? à préciser ». Sans précision, la
+ * fenêtre s'applique : le conseil n'est pas tenu pour renouvelé. Aucun avertissement quand l'échéance de la désignation
+ * précédente est déjà close (conseilRenouvele) : chaque membre désigné de nouveau (J67, R23), ou conseil renouvelé par
+ * une autre désignation (objet « renouvellement », ou sans objet dans la fenêtre ; relecture) : la question n'a alors plus
+ * d'effet. Ordre de prise d'effet.
+ */
+export function avertissementsObjetDesignationCs(decisions: readonly DecisionAnnuelle[]): AvertissementObjetDesignationCs[] {
+  verifierUnSyndicat(decisions)
+  const conseils = decisions.filter((d) => d.type === 'mandat_cs').sort(comparerDecisions)
+  return conseils.flatMap((precedente) => {
+    const { terme } = precedente
+    if (terme === null || conseilRenouvele(precedente, decisions)) return []
+    const ouvertureFenetre = ouvertureFenetreRenouvellement(terme)
+    return designationsAuDelaDuTerme(precedente, decisions)
+      .filter((d) => d.objetDesignationCs === undefined && debutDecision(d) <= ouvertureFenetre)
+      .sort(comparerDecisions)
+      .map((d) => ({
+        code: 'objet_designation_cs_a_preciser' as const,
+        decisionId: d.id,
+        designationPrecedenteId: precedente.id,
+        message: `Désignation du conseil syndical du ${fr(d.date)} (terme le ${fr(d.terme ?? terme)}) : elle porte des membres au-delà du terme du conseil désigné le ${fr(precedente.date)} (${fr(terme)}) et prend effet six mois ou plus avant ce terme : renouvellement ou élection complémentaire ? à préciser (objet de la désignation ; décision du 30/11/2026, F16). Sans précision, le conseil n'est pas tenu pour renouvelé.`,
+      }))
+  })
 }
 
 /** Renouvelée : une décision plus récente du même type ; pour le conseil syndical, voir conseilRenouvele. */

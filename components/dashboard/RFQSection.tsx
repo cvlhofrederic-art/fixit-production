@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '@/lib/supabase'
 import { fetchAuthentifie } from '@/lib/fetch-authentifie'
 import { useLocale } from '@/lib/i18n/context'
+import { messageRefusDocuments } from '@/lib/documents/messages-refus'
 import type { RFQ, RFQItem, Offer, CreateRFQPayload } from '@/lib/rfq-types'
 
 interface Props {
@@ -126,12 +127,18 @@ export default function RFQSection({ artisan, orgRole }: Props) {
       })
       const data = await res.json()
       if (data.rfqs) setRfqs(data.rfqs)
+      // Droits d'un compte invité momentanément illisibles (503, 28/11/2026) : « réessayez », pas une liste vide donnée
+      // pour vraie. Reconnu à son code : tout autre échec garde l'écran d'avant, pour l'artisan comme pour le gérant.
+      else if (data.code === 'perimetre_illisible') {
+        setToast({ msg: messageRefusDocuments({ message: '', code: data.code }, isPt), ok: false })
+        setTimeout(() => setToast(null), 3000)
+      }
     } catch (e) {
       console.error('[RFQSection] loadRFQs error', e)
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [isPt])
 
   useEffect(() => {
     loadRFQs()

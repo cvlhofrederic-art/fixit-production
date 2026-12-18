@@ -19,6 +19,7 @@ import type { ArreteRapprochement } from '@/lib/administrateur-judiciaire/domain
 import {
   MOTIFS_LEVEE_SUSPENSION,
   STATUTS_REGLEMENT_FOURNISSEUR,
+  annulerReglement,
   changerStatutReglementFournisseur,
   controlerBeneficiaireCompte,
   controlerBeneficiaireIndivisaire,
@@ -113,6 +114,8 @@ describe('objet ReglementFournisseur', () => {
   it('naît « Demandé », non imputé, hors de tout ordre, traitement et arrêté ; liens absents à null', () => {
     expect(creer()).toEqual({
       ...saisie(),
+      // Décision du 30/11/2026 (questions produit, F86) : le champ « objet » est écrit à la création
+      objet: 'facture_fournisseur',
       bic: null,
       numeroPiece: null,
       contratId: null,
@@ -165,10 +168,10 @@ describe('objet ReglementFournisseur', () => {
   it('en-tête : la décision J25 remplace le 🔴 du paiement en espèces', () => {
     const source = readFileSync(join(__dirname, '..', '..', 'lib', 'administrateur-judiciaire', 'domain', 'reglements-fournisseurs.ts'), 'utf8')
     const entete = source.slice(0, source.indexOf('*/')).replace(/\s*\n\s*\*\s*/g, ' ')
-    expect(entete).toMatch(/Décision J25 de Hugo du 03\/11\/2026 — aucun paiement en espèces, ni des salaires ni des fournisseurs/)
+    expect(entete).toMatch(/Décision J25 du 03\/11\/2026 — aucun paiement en espèces, ni des salaires ni des fournisseurs/)
     expect(entete).toMatch(/ne vise que les salaires \(personnel-syndicat\.ts\), pas un fournisseur/)
     // J40 (06/11/2026) : la réserve est tranchée, aucun salaire n'est payé en espèces, même sous le seuil.
-    expect(entete).toMatch(/Décisions de Hugo du 06\/11\/2026 \(J40\)/)
+    expect(entete).toMatch(/Décisions du 06\/11\/2026 \(J40\)/)
     expect(entete).toMatch(/même sous le seuil/)
     expect(source).not.toMatch(/🔴 10/)
     const nonEtabli = entete.slice(entete.indexOf('🔴 Non établi'))
@@ -506,18 +509,26 @@ describe('écriture du règlement et imputation', () => {
     expect(reglements[0]).toMatchObject({ impute: true, traitementId: 't-cheques' })
   })
 
-  it('🔴 contre-passation du traitement d’un règlement : non prise en charge, le règlement reste imputé sur le traitement annulé ; la question est posée dans l’en-tête', () => {
+  it('contre-passation du traitement d’un règlement : par « Annuler le règlement » (Décision du 20/11/2026, partie C, F84), le règlement passe « Annulé », relié à l’écriture d’origine et à l’annulation', () => {
     const cheque = changerStatutReglementFournisseur(creer({ mode: 'Chèque', iban: null }), 'Enregistré', { numeroPiece: '0001234' })
     const { traitement, reglements } = traitementReglements([cheque], { id: 't-cheques', ...AU_29 })
+    // la contre-passation générique (traitements.ts) ne touche pas au règlement : la décision passe par annulerReglement
     expect(annulerTraitement(traitement, { id: 't-annul', date: '2026-10-30' })).toMatchObject({ famille: 'Annulation de règlements', annule: 't-cheques' })
     const [ecrit] = reglements
     expect(ecrit).toMatchObject({ statut: 'Enregistré', impute: true, traitementId: 't-cheques' })
     expect(() => traitementReglements([ecrit], { id: 't-reprise', ...AU_29 })).toThrow(/déjà imputé/)
-    expect(() => changerStatutReglementFournisseur(ecrit, 'Annulé')).toThrow(/Transition refusée/)
+    expect(() => changerStatutReglementFournisseur(ecrit, 'Annulé')).toThrow(/Transition refusée.*annulerReglement/)
+    const annule = annulerReglement(ecrit, { id: 't-annul', date: '2026-10-30', motif: 'erreur_ecriture', precision: null }, traitement)
+    expect(annule.traitement).toMatchObject({ famille: 'Annulation de règlements', annule: 't-cheques', date: '2026-10-30' })
+    expect(annule.reglement).toMatchObject({
+      statut: 'Annulé',
+      impute: true,
+      traitementId: 't-cheques',
+      annulation: { le: '2026-10-30', motif: 'erreur_ecriture', traitementId: 't-annul', ecritureOrigineId: 't-cheques' },
+    })
     const source = readFileSync(join(__dirname, '..', '..', 'lib', 'administrateur-judiciaire', 'domain', 'reglements-fournisseurs.ts'), 'utf8')
     const nonEtabli = source.slice(source.indexOf('🔴 Non établi'), source.indexOf('*/')).replace(/\s*\n\s*\*\s*/g, ' ')
-    expect(nonEtabli).toMatch(/contre-passation du traitement d'un règlement \(annulerTraitement[^;]*non prise en charge/)
-    expect(nonEtabli).toMatch(/Question : [^;]*« Non imputé »[^;]*« Annulé »[^;]*facture/)
+    expect(nonEtabli).not.toMatch(/contre-passation du traitement d'un règlement/)
   })
 })
 
@@ -576,7 +587,7 @@ describe('paiement sur plusieurs mandats : seulement depuis le compte du cabinet
   })
 })
 
-describe('bénéficiaire indivisaire : le mandataire commun (décision J10 de Hugo du 30/10/2026)', () => {
+describe('bénéficiaire indivisaire : le mandataire commun (décision J10 du 30/10/2026)', () => {
   const position = (surcharge: Partial<Position> = {}): Position => ({
     id: 'pos-1',
     identiteId: 'id-7',
@@ -682,7 +693,7 @@ describe('bénéficiaire indivisaire : le mandataire commun (décision J10 de Hu
   it('en-tête : la décision J10 remplace le 🔴 du bénéficiaire indivisaire', () => {
     const source = readFileSync(join(__dirname, '..', '..', 'lib', 'administrateur-judiciaire', 'domain', 'reglements-fournisseurs.ts'), 'utf8')
     const entete = source.slice(0, source.indexOf('*/')).replace(/\s*\n\s*\*\s*/g, ' ')
-    expect(entete).toMatch(/Décision J10 de Hugo du 30\/10\/2026/)
+    expect(entete).toMatch(/Décision J10 du 30\/10\/2026/)
     const nonEtabli = entete.slice(entete.indexOf('🔴 Non établi'))
     expect(nonEtabli).not.toMatch(/bénéficiaire indivisaire : à qui payer/)
     expect(source).not.toMatch(/🔴 Ne dit pas si l'indivisaire peut recevoir seul le paiement/)
@@ -692,7 +703,7 @@ describe('bénéficiaire indivisaire : le mandataire commun (décision J10 de Hu
     // relecture du 17/11/2026 : seul le tiers est dispensé de position ; la fin de position ou d'indivision reste un refus
     expect(entete).toContain('mandataire_commun_position_sortie')
     expect(entete).toContain('indivision_sans_indivisaire_en_place')
-    expect(nonEtabli).toMatch(/gravité de ces deux refus \(bloquants par prudence\) à confirmer par Hugo/)
+    expect(nonEtabli).toMatch(/gravité de ces deux refus \(bloquants par prudence\) à confirmer par le référent métier/)
   })
 })
 
@@ -746,7 +757,7 @@ describe('statut « Rapproché » propagé depuis l’arrêté', () => {
   })
 })
 
-describe('virement rejeté ou retourné après émission (décision J9 de Hugo du 30/10/2026)', () => {
+describe('virement rejeté ou retourné après émission (décision J9 du 30/10/2026)', () => {
   const rA = creer()
   const rB = creer({ id: 'r-2', factureId: 'f-2', montantCentimes: 30_000 })
   /** Un virement par facture : deux lignes, deux virements. */
@@ -897,7 +908,7 @@ describe('virement rejeté ou retourné après émission (décision J9 de Hugo d
   it('en-tête : la décision J9 remplace le 🔴 de l’annulation après émission', () => {
     const source = readFileSync(join(__dirname, '..', '..', 'lib', 'administrateur-judiciaire', 'domain', 'reglements-fournisseurs.ts'), 'utf8')
     const entete = source.slice(0, source.indexOf('*/')).replace(/\s*\n\s*\*\s*/g, ' ')
-    expect(entete).toMatch(/Décision J9 de Hugo du 30\/10\/2026/)
+    expect(entete).toMatch(/Décision J9 du 30\/10\/2026/)
     const nonEtabli = entete.slice(entete.indexOf('🔴 Non établi'))
     expect(nonEtabli).not.toMatch(/annulation après émission \(virement rejeté ou retourné\) : refusée/)
   })
@@ -906,7 +917,7 @@ describe('virement rejeté ou retourné après émission (décision J9 de Hugo d
     const source = readFileSync(join(__dirname, '..', '..', 'lib', 'administrateur-judiciaire', 'domain', 'reglements-fournisseurs.ts'), 'utf8')
     const entete = source.slice(0, source.indexOf('*/')).replace(/\s*\n\s*\*\s*/g, ' ')
     expect(entete).not.toMatch(/hypothèse de travail, voir son 🔴/)
-    expect(entete).toMatch(/au pointage, décision J8 de Hugo du 30\/10\/2026/)
+    expect(entete).toMatch(/au pointage, décision J8 du 30\/10\/2026/)
   })
 })
 

@@ -277,11 +277,11 @@ export default function PortailClientSection({ userId, artisanId, orgRole }: { u
                     title={isActive ? (isPt ? 'Desativar o portal' : 'Desactiver le portail') : (isPt ? 'Ativar o portal' : 'Activer le portail')}
                   >
                     {isActive ? (
-                      <ToggleRight size={28} style={{ color: '#FFC107' }} />
+                      <ToggleRight size={28} style={{ color: 'var(--tv-toggle-on, #FFC107)' }} />
                     ) : (
                       <ToggleLeft size={28} style={{ color: '#CCC' }} />
                     )}
-                    <span style={{ fontSize: 10, color: isActive ? '#FFA000' : '#999', fontWeight: 600 }}>
+                    <span style={{ fontSize: 10, color: isActive ? 'var(--tv-green, #FFA000)' : '#999', fontWeight: 600 }}>
                       {isActive ? (isPt ? 'Ativo' : 'Actif') : (isPt ? 'Inativo' : 'Inactif')}
                     </span>
                   </div>

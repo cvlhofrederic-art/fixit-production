@@ -4,7 +4,9 @@
 // téléphone. Seuls le chantier, le sens et l'heure partent : la position ne quitte pas le téléphone.
 // Ce fichier enveloppe le module ; useArrierePlan.ts décide quand l'appeler. Comme lib/auth/google-app-mobile.ts, le
 // module n'est chargé que dans l'appli (import dynamique) : sur le site, rien n'est chargé ni appelé ; dans une appli
-// installée avant l'ajout du module (sans son code natif), le mode n'est pas proposé.
+// installée avant l'ajout du module (sans son code natif), le mode n'est pas proposé. Retiré de l'appli Android pour
+// sa première version publiée sur Google Play (26/11/2026, voir arrierePlanRetireIci) : il n'y reste proposé que sur
+// iPhone, et le module n'est plus compilé dans l'appli Android (android.includePlugins de capacitor.config.ts).
 // Tests : tests/components/btp-pointage-arriere-plan.test.tsx.
 
 import type { BackgroundGeolocationPermissionStatus, BackgroundGeolocationPlugin } from '@capgo/background-geolocation'
@@ -53,6 +55,28 @@ export function plateformeNative(): 'android' | 'ios' | null {
   return plateforme === 'android' || plateforme === 'ios' ? plateforme : null
 }
 
+/**
+ * Appli Android, d'où le pointage téléphone en poche est retiré pour la première version publiée sur Google Play
+ * (décision de Frédéric du 26/11/2026, « sans pour la v1 » : la localisation en arrière-plan n'y est acceptée qu'après
+ * déclaration et examen). Ni carte, ni demande ou lecture de l'autorisation « Toujours », ni texte qui promet ce mode ;
+ * le manifeste retire ACCESS_BACKGROUND_LOCATION, et ce qu'une version de test de l'appli avait activé est coupé
+ * (useArrierePlan). Le pointage appli ouverte et le pointage à la main restent. Le site et l'iPhone ne changent pas.
+ * Retour prévu par une mise à jour de l'appli (module rendu à android.includePlugins de capacitor.config.ts, permission
+ * rendue au manifeste, déclaration dans la Play Console) : une version installée sans le module ni la permission ne
+ * pourra jamais accorder « Toujours », cette condition devra la reconnaître.
+ */
+export function arrierePlanRetireIci(): boolean {
+  return estAppMobile() && plateformeNative() === 'android'
+}
+
+/**
+ * Zones à reposer toutes d'office (Android seulement, voir REPOSE_ANDROID_MS) : dernière repose plus vieille que ce
+ * délai, ou jamais faite. Sans effet tant que le mode est retiré de l'appli Android (arrierePlanRetireIci).
+ */
+export function reposeDue(plateforme: 'android' | 'ios' | null, reposeLe: number | undefined, maintenant: number): boolean {
+  return plateforme === 'android' && maintenant - (reposeLe ?? 0) > REPOSE_ANDROID_MS
+}
+
 let chargement: Promise<{ geo: BackgroundGeolocationPlugin }> | null = null
 
 /**
@@ -60,7 +84,7 @@ let chargement: Promise<{ geo: BackgroundGeolocationPlugin }> | null = null
  * Capacitor (registerPlugin) répond à toute méthode, « then » compris ; rendu tel quel par une fonction async ou une
  * promesse, il serait pris pour une promesse qui ne se résout jamais.
  */
-function module(): Promise<{ geo: BackgroundGeolocationPlugin }> {
+function chargerModule(): Promise<{ geo: BackgroundGeolocationPlugin }> {
   chargement ??= import('@capgo/background-geolocation').then(
     m => ({ geo: m.BackgroundGeolocation }),
     (err: unknown) => {
@@ -90,18 +114,18 @@ export function lireAutorisation(statut: BackgroundGeolocationPermissionStatus):
 
 /** Autorisation actuelle, sans rien demander (relue à chaque ouverture de l'écran : elle peut être retirée). */
 export async function lireAutorisationActuelle(): Promise<AutorisationArrierePlan> {
-  const { geo } = await module()
+  const { geo } = await chargerModule()
   return lireAutorisation(await geo.checkPermissions())
 }
 
 /** Demande la localisation, puis « Toujours » (Android 11+ et iPhone peuvent renvoyer vers les réglages). */
 export async function demanderAutorisation(): Promise<AutorisationArrierePlan> {
-  const { geo } = await module()
+  const { geo } = await chargerModule()
   return lireAutorisation(await geo.requestPermissions({ permissions: ['location', 'backgroundLocation'] }))
 }
 
 export async function ouvrirReglages(): Promise<void> {
-  const { geo } = await module()
+  const { geo } = await chargerModule()
   await geo.openSettings()
 }
 
@@ -155,7 +179,7 @@ export function signatureZones(chantiers: ChantierPointable[]): string {
 /** Confie au module l'adresse d'envoi et le jeton de ce téléphone ; file d'envois vidée d'abord (jamais un autre jeton). */
 export function configurer(url: string, jeton: string): Promise<void> {
   return aLaSuite(async () => {
-    const { geo } = await module()
+    const { geo } = await chargerModule()
     await geo.clearGeofenceQueue()
     await geo.setupGeofencing({
       url,
@@ -186,7 +210,7 @@ export function synchroniserZones(
   chantiers: ChantierPointable[], signaturePrecedente: string | null, reposer = false,
 ): Promise<ZonesEnPlace> {
   return aLaSuite(async () => {
-    const { geo } = await module()
+    const { geo } = await chargerModule()
     const voulues = zonesVoulues(chantiers)
     const signature = signatureZones(voulues)
     const avant = new Set((await geo.getMonitoredGeofences()).regions)
@@ -208,7 +232,7 @@ export function synchroniserZones(
 /** Coupe tout sur ce téléphone : zones retirées, envois en attente effacés. */
 export function arreterSurCeTelephone(): Promise<void> {
   return aLaSuite(async () => {
-    const { geo } = await module()
+    const { geo } = await chargerModule()
     await geo.removeAllGeofences()
     await geo.clearGeofenceQueue()
   })
@@ -220,7 +244,7 @@ export function arreterSurCeTelephone(): Promise<void> {
  */
 export function retirerZonesOrphelines(): Promise<boolean> {
   return aLaSuite(async () => {
-    const { geo } = await module()
+    const { geo } = await chargerModule()
     if ((await geo.getMonitoredGeofences()).regions.length === 0) return false
     await geo.removeAllGeofences()
     await geo.clearGeofenceQueue()

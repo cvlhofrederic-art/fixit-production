@@ -1,6 +1,5 @@
 import type { CourrierSuivi } from '@/lib/administrateur-judiciaire/domain/courriers'
 import {
-  ajouterJours,
   dateIsoVersFr,
   ecartJours,
   estAnneeImprobable,
@@ -15,11 +14,14 @@ import { GABARITS_COURRIER, gabaritCourrier, type CleGabaritCourrier } from '@/l
 import {
   anneeImprobableDesReperes,
   controlerChronologieSinistre,
+  declarationAuPlusTardCatastropheNaturelle,
+  DELAIS_ASSURANCE_SINISTRE,
   erreurMandatCourtier,
   etapeSuiviSinistre,
   phaseApresDeclaration,
   RAPPEL_DECLARATION_DES_CONNAISSANCE,
   reperesDelaisSinistre,
+  TYPE_CATASTROPHE_NATURELLE,
   type FicheSinistre,
 } from '@/lib/administrateur-judiciaire/domain/sinistres'
 import { normaliserTexteLibre } from '@/lib/administrateur-judiciaire/domain/texte'
@@ -85,7 +87,8 @@ import type {
  *    depuis le 07/02/2024). Art. D. 125-6 (décret simple, en vigueur depuis le 01/01/2023) : déclaration « à l'assureur ou
  *    à son représentant local », dans les trente jours suivant la publication ; il ne fixe aucune conséquence du retard.
  *    L'ancienne clause type (annexe I à l'art. A. 125-1) est abrogée. La règle générale de L. 113-2, avant-dernier alinéa,
- *    s'applique donc (J67, R54). La date de publication n'est pas sur la fiche : passée en option, sinon pas de repère.
+ *    s'applique donc (J67, R54). La date de publication est un champ facultatif de la fiche (décision du 30/11/2026,
+ *    F54, ci-dessous) ; l'appelant peut aussi la passer en option (l'option prime) ; sans l'une ni l'autre, pas de repère.
  *    Décompte : publication + trente jours calendaires, soit le 30e jour compté du lendemain, sans report (J67, R55).
  * 🟢 Annexe II à l'art. A. 243-1 (dommages-ouvrage) : aucun délai de déclaration n'est fixé à l'assuré ; les délais de
  *    l'assureur courent de la réception de la déclaration réputée constituée. Pas de repère (gabarit
@@ -94,9 +97,10 @@ import type {
  * 🔵 Aucun des textes relus ne dit si l'avis est daté de l'envoi ou de la réception. La date proposée est le DÉPÔT
  *    (ligne 58 du bilan). Si la réception connue (première présentation, à défaut l'accusé de réception) tombe après le
  *    repère alors que le dépôt est dans le délai, l'état est « à vérifier », sans conclure au retard ; le message cite le
- *    texte du délai appliqué.
+ *    texte du délai appliqué. Choix gardé par la décision du 20/11/2026 (partie C, F53, ci-dessous), sauf police
+ *    « reçue » ou « parvenue ».
  *
- * Décisions de Hugo du 17/11/2026 (registre des décisions juridiques, J67 ; textes lus sur Légifrance le 17/11/2026) :
+ * Décisions du 17/11/2026 (registre des décisions juridiques, J67 ; textes lus sur Légifrance le 17/11/2026) :
  * - J67, R50 : le décompte de L. 113-2, 4° est confirmé (« jours ouvrés » : lundi à vendredi hors jours fériés ; jour de
  *   la connaissance exclu, CPC art. 641, al. 1, par analogie) ; calcul inchangé. L'avertissement du droit commun rappelle
  *   de déclarer dès la connaissance : le repère n'est que le minimum légal du délai prévu au contrat
@@ -126,13 +130,35 @@ import type {
  *   jour férié, le premier jour ouvrable suivant est donné à titre d'information (declarationAuPlusTardReportee), avec la
  *   mention « report non prévu par le texte ».
  *
- * 🔴 Questions pour Frédéric ou Hugo :
- * - Pour un avis de sinistre de droit commun (L. 113-2, 4°), quelle date le cabinet retient-il comme date de
- *   déclaration : le dépôt (Courrier.dateDepot), la première présentation ou l'accusé de réception ? Le contrat
- *   d'assurance du syndicat le précise-t-il ?
- * - Catastrophe naturelle : la date de publication de l'arrêté doit-elle devenir un champ de la fiche sinistre ?
- *   suivi-a-faire.ts applique encore à ce type cinq jours ouvrés depuis la connaissance, date marquée « à confirmer » avec
- *   sa raison (sinistres.REGIMES_A_CONFIRMER : délai compté de la publication de l'arrêté, relecture de J67, R49).
+ * Décision du 20/11/2026 (partie C, F53) : garder le dépôt comme date proposée, et l'état « à vérifier » quand la
+ * réception connue tombe après le repère. Si la police dit « reçue » ou « parvenue », un réglage par contrat
+ * (OptionsDelaiDeclaration.receptionSelonPolice) compare au repère la date de réception : première présentation, à
+ * défaut accusé de réception ; réception non saisie : « à vérifier », sauf dépôt déjà postérieur au repère (la
+ * réception ne peut que le suivre). Le dépôt reste la date proposée (dateRetenue). Le réglage ne joue ni pour une date
+ * saisie sans courrier de même date, ni pour une transmission datée par le courtier, ni pour un courrier au courtier à
+ * vérifier (J67, R51). Textes lus le 17/11/2026 : L. 113-2, 4° (« donner avis à l'assureur ») ne dit pas si l'avis
+ * compte à l'envoi ou à la réception ; L. 123-1 (grêle : « l'envoi de la déclaration de sinistre doit être effectué »)
+ * et L. 113-12 (délai de résiliation compté du cachet de la poste ou de l'expédition) s'attachent à l'envoi : un indice,
+ * pas une règle pour L. 113-2 ; la police tranche. Paramètre explicite : aucun champ du contrat d'assurance ne porte ce
+ * réglage, enregistrement à brancher. À rapprocher de J67, R74 (ordre de service : la première présentation ne vaut pas
+ * réception) : la décision F53 retient ici la première présentation, pour la seule déclaration de sinistre sous une
+ * police « reçue » ou « parvenue ».
+ *
+ * Décision du 30/11/2026 (partie C, F54 ; écran : #759, point 9) : la date de publication au Journal officiel de l'arrêté
+ * de catastrophe naturelle est un champ facultatif de la fiche sinistre (FicheSinistre.datePublicationArreteCatNat),
+ * enregistré avec elle sans changement de schéma. Remplie, elle donne le repère « publication + 30 jours » ici
+ * (controlerDelaiDeclaration la lit sur la fiche, l'option datePublicationArrete prime) et dans le suivi « à faire »
+ * (sinistres.reperesDelaisSinistre, suivi-a-faire.depuisSinistres), à la place des cinq jours ouvrés. Vide : ce contrôle
+ * garde « Pas de repère » ; le suivi « à faire » garde l'élément « à déclarer » daté de la connaissance + cinq jours
+ * ouvrés, « à confirmer », libellé « catastrophe naturelle : déclarer dès la connaissance (D. 125-6) ; date de l'arrêté à
+ * saisir ». Textes relus sur Légifrance le 01/12/2026 : L. 125-2, al. 4 (version en vigueur depuis le 28/05/2026) et
+ * D. 125-6 (en vigueur depuis le 01/01/2023) disent tous deux « dès qu'il en a [eu] connaissance » et trente jours au plus tard
+ * après la publication de l'arrêté.
+ * Libellés (accords du 30/11/2026, #759, points 19 et 20) : sous un titre « repère indicatif », la mention du report dit
+ * « le repère reste au JJ/MM/AAAA », plus « déclarer au plus tard le » ; le code des assurances se cite sous une seule
+ * forme, « C. assur. art. L. … ».
+ *
+ * 🔴 Questions pour Frédéric ou le référent métier :
  * - Phase saisie sans date de déclaration : la phase « Accusé réception » suit-elle la déclaration (accusé de l'assureur)
  *   ou la précède-t-elle (accusé au copropriétaire, modèle « accusé déclaration copro » ; la liste Gestéam la place avant
  *   « Déclaration ») ? La phase « Déclaration » vaut-elle déclaration faite ? (Aujourd'hui : « Accusé réception » donne
@@ -177,7 +203,7 @@ export const GABARITS_DECLARATION_SINISTRE = ['declaration_sinistre', 'declarati
 
 const DECLARATION_DROIT_COMMUN = GABARITS_COURRIER.declaration_sinistre
 const DECLARATION_DO = GABARITS_COURRIER.declaration_sinistre_do
-const CATASTROPHE_NATURELLE: TypeSinistre = 'Catastrophes naturelles'
+const CATASTROPHE_NATURELLE: TypeSinistre = TYPE_CATASTROPHE_NATURELLE
 /** Type Gestéam de la garantie « Tempête, Grêle, Neige » d'une multirisque (J67, R53). */
 const TEMPETE_GRELE_NEIGE: TypeSinistre = 'Tempête, Grêles, Neiges'
 const FONDEMENTS_DROIT_COMMUN: readonly string[] = [DECLARATION_DROIT_COMMUN.delai.fondement]
@@ -186,7 +212,7 @@ const FONDEMENTS_CATASTROPHE_NATURELLE: readonly string[] = ['C. assur. art. L. 
 /** Le gabarit réunit les références du délai dans une chaîne d'affichage : une référence par élément. */
 const FONDEMENTS_DO: readonly string[] = DECLARATION_DO.delai.fondement.split(' ; ')
 /** Avis au plus tard trente jours après la publication de l'arrêté interministériel (C. assur. art. L. 125-2, al. 4). */
-const JOURS_CATASTROPHE_NATURELLE = 30
+const JOURS_CATASTROPHE_NATURELLE = DELAIS_ASSURANCE_SINISTRE.declarationCatastropheNaturelleJours
 
 /** Libellé normalisé (objet VitFix ou libellé Gestéam) → famille du gabarit de déclaration. */
 const FAMILLE_PAR_LIBELLE_DECLARATION: ReadonlyMap<string, FamilleModeleCourrier> = new Map(
@@ -476,7 +502,10 @@ export interface OptionsDelaiDeclaration {
   aujourdhui: string
   /** Délai de déclaration du contrat ; retenu s'il dépasse le minimum légal (reperesDelaisSinistre). */
   delaiContratJoursOuvres?: number
-  /** Catastrophe naturelle : publication de l'arrêté interministériel (L. 125-2) ; aucun champ de la fiche ne la porte. */
+  /**
+   * Catastrophe naturelle : publication de l'arrêté interministériel (L. 125-2) ; absente ou null : celle de la fiche
+   * (FicheSinistre.datePublicationArreteCatNat, décision du 30/11/2026, partie C, F54).
+   */
   datePublicationArrete?: string | null
   /**
    * Déclaration adressée au courtier : date de sa transmission à la compagnie, comparée au repère si elle est connue
@@ -488,6 +517,12 @@ export interface OptionsDelaiDeclaration {
    * absent : celui de la fiche (assurance.courtierMandateParAssureur).
    */
   courtierMandateParAssureur?: boolean
+  /**
+   * Réglage du contrat d'assurance (décision du 20/11/2026, partie C, F53) : la police dit « reçue » ou « parvenue » ; la
+   * réception du courrier retenu (première présentation, à défaut accusé de réception) se compare alors au repère.
+   * Absent ou faux : le dépôt (choix par défaut). Aucun champ du contrat ne le porte : enregistrement à brancher.
+   */
+  receptionSelonPolice?: boolean
 }
 
 export interface ControleDelaiDeclaration {
@@ -529,7 +564,7 @@ export const AVERTISSEMENT_DELAI_CATASTROPHE_NATURELLE =
 
 /** J67, R53 : grêle, par prudence ; l'application de C. assur. art. L. 123-1 à la multirisque n'est pas établie. */
 export const AVERTISSEMENT_GRELE =
-  'En cas de grêle, par prudence, envoyer la déclaration dans les quatre jours de la survenance (C. assur. L. 123-1 ; application à la multirisque à vérifier sur la police).'
+  'En cas de grêle, par prudence, envoyer la déclaration dans les quatre jours de la survenance (C. assur. art. L. 123-1 ; application à la multirisque à vérifier sur la police).'
 
 /** Droit commun : déclarer dès la connaissance (J67, R50), puis le régime de la déchéance. */
 const AVERTISSEMENT_DROIT_COMMUN = `${RAPPEL_DECLARATION_DES_CONNAISSANCE} ${AVERTISSEMENT_DELAI_DECLARATION}`
@@ -572,7 +607,7 @@ function repereCatastropheNaturelle(publication: string | null): RepereDeclarati
       motifSansRepere: motifAnneeImprobable(messagePlausibilite("Publication de l'arrêté datée", publication, 'annee_improbable')),
     }
   // Publication + 30 jours calendaires : le 30e jour compté du lendemain ; aucun report (J67, R55).
-  const date = ajouterJours(publication, JOURS_CATASTROPHE_NATURELLE)
+  const date = declarationAuPlusTardCatastropheNaturelle(publication)
   const reportee = reporterAuJourOuvrable(date)
   return {
     ...commun,
@@ -593,7 +628,8 @@ function repereDeclaration(fiche: FicheSinistre, options: OptionsDelaiDeclaratio
       avertissement: AVERTISSEMENT_DELAI_DECLARATION,
       motifSansRepere: `Dommages-ouvrage (gabarit « ${DECLARATION_DO.objet} ») : ${DECLARATION_DO.delai.libelle}. Pas de repère, à confirmer.`,
     }
-  if (fiche.type === CATASTROPHE_NATURELLE) return repereCatastropheNaturelle(options.datePublicationArrete ?? null)
+  // F54 : la date de la fiche ; celle de l'appelant, si elle est donnée, prime.
+  if (fiche.type === CATASTROPHE_NATURELLE) return repereCatastropheNaturelle(options.datePublicationArrete ?? fiche.datePublicationArreteCatNat ?? null)
   const droitCommun = {
     fondements: [...FONDEMENTS_DROIT_COMMUN],
     avertissement: fiche.type === TEMPETE_GRELE_NEIGE ? `${AVERTISSEMENT_DROIT_COMMUN} ${AVERTISSEMENT_GRELE}` : AVERTISSEMENT_DROIT_COMMUN,
@@ -606,7 +642,8 @@ function repereDeclaration(fiche: FicheSinistre, options: OptionsDelaiDeclaratio
     ...droitCommun,
     date: reperes.declarationAuPlusTard,
     dateReportee: null,
-    delai: { jours: reperes.delaiDeclarationJoursOuvres, unite: 'jours_ouvres' },
+    // Null : repère en jours calendaires (catastrophe naturelle datée de son arrêté), traité plus haut, jamais ici.
+    delai: reperes.delaiDeclarationJoursOuvres === null ? null : { jours: reperes.delaiDeclarationJoursOuvres, unite: 'jours_ouvres' },
     motifSansRepere: '',
   }
 }
@@ -625,6 +662,9 @@ function verifierOptionsDelai(options: OptionsDelaiDeclaration): void {
   verifierDateOption('Date de transmission à la compagnie', options.transmisCompagnieLe)
   const mandat = erreurMandatCourtier(courtierMandateParAssureur)
   if (mandat) throw new Error(mandat)
+  const { receptionSelonPolice } = options
+  if (receptionSelonPolice !== undefined && typeof receptionSelonPolice !== 'boolean')
+    throw new Error(`Réglage « réception selon la police » invalide (${String(receptionSelonPolice)}) : oui ou non attendu.`)
 }
 
 interface DateRetenue {
@@ -690,6 +730,8 @@ interface ContexteEtat {
   fondements: readonly string[]
   /** Premier courrier de déclaration déposé après aujourd'hui, écarté. */
   futur: CourrierDeclarationDepose | undefined
+  /** Police « reçue » ou « parvenue » (F53) : la réception du courrier se compare au repère. */
+  receptionSelonPolice: boolean
 }
 
 function etatNonDeclare(aujourdhui: string, repere: string): EtatCalcule {
@@ -741,7 +783,41 @@ const designation = (date: string, { source, courrier }: DateRetenue): string =>
     ? `Transmission à la compagnie du ${dateIsoVersFr(date)} (courrier au courtier du ${dateIsoVersFr(courrier.dateDepot)})`
     : `Déclaration du ${dateIsoVersFr(date)}`
 
-function etatDeclare(date: string, retenue: DateRetenue, { repere, fondements }: ContexteEtat): EtatCalcule {
+/**
+ * Décision du 20/11/2026 (partie C, F53) : police « reçue » ou « parvenue » ; la réception du courrier qui fait la date
+ * (première présentation, à défaut accusé de réception) se compare au repère. Réception non saisie : « à vérifier », sauf
+ * dépôt déjà postérieur au repère (la réception ne peut que le suivre). Le dépôt reste la date proposée.
+ */
+function etatSelonReception(date: string, courrier: CourrierDeclarationDepose, repere: string): EtatCalcule {
+  const reception = receptionConnue(courrier)
+  const depose = `Déclaration déposée le ${dateIsoVersFr(date)}`
+  const auRepere = `repère indicatif du ${dateIsoVersFr(repere)}`
+  if (reception === null && date > repere)
+    return {
+      etat: 'tardive',
+      retardJours: ecartJours(repere, date),
+      message: `${depose}, postérieure au ${auRepere} ; réception non saisie, la police compte la réception (« reçue » ou « parvenue »).`,
+    }
+  if (reception === null)
+    return {
+      etat: 'a_verifier',
+      retardJours: 0,
+      message: `${depose}, dans le ${auRepere}, mais réception non saisie : la police compte la réception (« reçue » ou « parvenue ») ; saisir la première présentation, à défaut l'accusé de réception.`,
+    }
+  if (reception > repere)
+    return {
+      etat: 'tardive',
+      retardJours: ecartJours(repere, reception),
+      message: `${depose}, reçue le ${dateIsoVersFr(reception)}, postérieure au ${auRepere} : la police compte la réception (« reçue » ou « parvenue »).`,
+    }
+  return {
+    etat: 'dans_le_delai',
+    retardJours: 0,
+    message: `${depose}, reçue le ${dateIsoVersFr(reception)}, dans le ${auRepere} (la police compte la réception).`,
+  }
+}
+
+function etatDeclare(date: string, retenue: DateRetenue, { repere, fondements, receptionSelonPolice }: ContexteEtat): EtatCalcule {
   const { source, courrier, courtierAVerifier, transmissionAnterieure } = retenue
   if (transmissionAnterieure !== undefined)
     return {
@@ -749,6 +825,9 @@ function etatDeclare(date: string, retenue: DateRetenue, { repere, fondements }:
       retardJours: 0,
       message: `Transmission à la compagnie saisie au ${dateIsoVersFr(transmissionAnterieure)}, avant le courrier au courtier du ${dateIsoVersFr(date)} : date de transmission à vérifier ; délai non contrôlé (repère indicatif du ${dateIsoVersFr(repere)}).`,
     }
+  // F53 : ni transmission datée par le courtier, ni courrier au courtier à vérifier (J67, R51).
+  if (receptionSelonPolice && courrier && source !== 'transmission' && courtierAVerifier !== true)
+    return etatSelonReception(date, courrier, repere)
   if (date > repere)
     return {
       etat: 'tardive',
@@ -788,7 +867,7 @@ function etatDuDelai(retenue: DateRetenue, contexte: ContexteEtat): EtatCalcule 
 /** J67, R55 : repère d'un jour non ouvrable ; le report est donné pour information, l'alerte suit la date sans report. */
 const mentionReport = ({ date, dateReportee }: RepereDeclaration): string =>
   date !== null && dateReportee !== null
-    ? ` Premier jour ouvrable suivant : ${dateIsoVersFr(dateReportee)} ; report non prévu par le texte : déclarer au plus tard le ${dateIsoVersFr(date)}.`
+    ? ` Premier jour ouvrable suivant : ${dateIsoVersFr(dateReportee)} ; report non prévu par le texte : le repère reste au ${dateIsoVersFr(date)}.`
     : ''
 
 /**
@@ -828,6 +907,7 @@ export function controlerDelaiDeclaration(
     repere: repere.date,
     fondements: repere.fondements,
     futur: futurs[0],
+    receptionSelonPolice: options.receptionSelonPolice === true,
   }
   const etat = etatDuDelai(retenue, contexte)
   return { ...commun, ...etat, message: `${etat.message}${mentionReport(repere)}` }

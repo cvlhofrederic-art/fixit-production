@@ -15,6 +15,8 @@ import {
 } from '@/lib/chat-parsers'
 import DocumentPreviewCard from './DocumentPreviewCard'
 import type { Artisan } from '@/lib/types'
+import { reservationsPourFixy } from '@/lib/agenda/reservations-fixy'
+import { cleDate } from '@/lib/agenda/dates'
 import { htDepuisTtcTauxNormal, localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
 
 // Réponses tapées à une demande de confirmation, selon la langue de l'interface (le français reste celui d'origine).
@@ -94,6 +96,9 @@ type AiChatBotProps = {
   onCreateDevis: (data: Record<string, unknown>) => void
   onNavigate: (page: string) => void
   onDataRefresh?: () => void
+  /** Image de Fixy (bouton, en-tête, messages) ; sans valeur, l'avatar habituel. Le tableau de bord donne celui du BTP
+   *  Pro à une société (lib/btp/agents/avatars.ts) ; l'artisan garde le sien. */
+  avatarFixy?: string
 }
 
 // Parser utilities imported from lib/chat-parsers.ts
@@ -101,7 +106,7 @@ type AiChatBotProps = {
 const ARTISAN_BTN_SIZE = 64
 const ARTISAN_BTN_KEY = 'fixy_artisan_btn_pos'
 
-export default function AiChatBot({ artisan, bookings, services, availability, dayServices, absences, onCreateRdv, onCreateDevis, onNavigate, onDataRefresh }: AiChatBotProps) {
+export default function AiChatBot({ artisan, bookings, services, availability, dayServices, absences, onCreateRdv, onCreateDevis, onNavigate, onDataRefresh, avatarFixy }: AiChatBotProps) {
   const locale = useLocale()
   const dateFmtLocale = locale === 'pt' ? 'pt-PT' : 'fr-FR'
   const [isOpen, setIsOpen] = useState(false)
@@ -397,7 +402,11 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
   const processMessageWithAI = async (text: string): Promise<boolean> => {
     try {
       // Build full context for server-side execution
+      // Date du jour dans le fuseau de l'utilisateur : la route en tire l'agenda d'une société BTP (« mes rendez-vous
+      // aujourd'hui »), et les réservations envoyées sont celles à venir d'abord (lib/agenda/reservations-fixy.ts).
+      const aujourdhui = cleDate(new Date())
       const context = {
+        aujourdhui,
         artisan_name: artisan?.company_name || 'Artisan',
         services: services.map((s: ServiceItem) => ({
           id: s.id, name: s.name, active: s.active !== false,
@@ -408,7 +417,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
           start_time: a.start_time, end_time: a.end_time,
         })),
         dayServices: dayServices || {},
-        bookings: bookings.slice(0, 15).map((b: BookingItem) => ({
+        bookings: reservationsPourFixy(bookings, aujourdhui).map((b: BookingItem) => ({
           id: b.id, booking_date: b.booking_date, booking_time: b.booking_time,
           status: b.status, service_name: b.services?.name || 'Intervention',
           client_name: (b.notes || '').match(/Client:\s*([^|.]+)/)?.[1]?.trim() || 'Client',
@@ -871,6 +880,8 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
         <div
           onMouseDown={onArtisanMouseDown}
           onTouchStart={onArtisanTouchStart}
+          // Repère du nouveau design du tableau de bord pro (design-nouveau.css) : ombre portée, sans anneau jaune.
+          data-fixy-bulle=""
           className="fixed z-50 bg-white hover:bg-amber-50 rounded-full shadow-lg hover:shadow-xl transition-shadow flex items-center justify-center cursor-grab active:cursor-grabbing select-none border-2 border-[#FFC107]"
           style={{ left: btnPos.x, top: btnPos.y, width: ARTISAN_BTN_SIZE, height: ARTISAN_BTN_SIZE, touchAction: 'none' }}
           title={locale === 'pt' ? 'Fixy, o seu assistente' : 'Fixy — votre assistant'}
@@ -879,7 +890,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
           onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') setIsOpen(true) }}
         >
           <div className="pointer-events-none">
-            <FixyAvatar size={42} />
+            <FixyAvatar size={42} src={avatarFixy} />
           </div>
           <span className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 bg-green-500 rounded-full border-2 border-white animate-pulse pointer-events-none"></span>
         </div>
@@ -893,10 +904,10 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
           onKeyDown={(e) => { if (e.key === 'Escape') setIsOpen(false) }}
           className="bg-white rounded-2xl shadow-2xl flex flex-col border border-gray-200 overflow-hidden max-w-[calc(100vw-2rem)]" style={getArtisanChatStyle()}>
           {/* Header */}
-          <div className="bg-gradient-to-r from-[#FFC107] to-[#FFD54F] px-4 py-3 flex items-center justify-between flex-shrink-0">
+          <div className="bg-gradient-to-r from-[color:var(--tv-primary-fill,#FFC107)] to-[color:var(--tv-primary-fill,#FFD54F)] px-4 py-3 flex items-center justify-between flex-shrink-0">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 bg-white rounded-full flex items-center justify-center shadow-sm">
-                <FixyAvatar size={32} />
+                <FixyAvatar size={32} src={avatarFixy} />
               </div>
               <div>
                 <h3 className="font-bold text-gray-900 text-sm">Fixy</h3>
@@ -920,14 +931,14 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
               >
                 {msg.role === 'assistant' && (
                   <div className="w-7 h-7 flex-shrink-0 mt-1">
-                    <FixyAvatar size={28} />
+                    <FixyAvatar size={28} src={avatarFixy} />
                   </div>
                 )}
                 <div className="max-w-[80%]">
                   <div
                     className={`px-3.5 py-2.5 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap ${
                       msg.role === 'user'
-                        ? 'bg-[#FFC107] text-gray-900 rounded-br-md'
+                        ? 'bg-[color:var(--tv-primary-fill,#FFC107)] text-gray-900 rounded-br-md'
                         : 'bg-white text-gray-800 shadow-sm border border-gray-100 rounded-bl-md'
                     }`}
                   >
@@ -1000,10 +1011,10 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
             {processing && (
               <div className="flex justify-start gap-2">
                 <div className="w-7 h-7 flex-shrink-0 mt-1">
-                  <FixyAvatar size={28} />
+                  <FixyAvatar size={28} src={avatarFixy} />
                 </div>
                 <div className="bg-white px-4 py-3 rounded-2xl rounded-bl-md shadow-sm border border-gray-100 flex items-center gap-2">
-                  <Loader2 className="w-4 h-4 animate-spin text-[#FFC107]" />
+                  <Loader2 className="w-4 h-4 animate-spin text-[color:var(--tv-primary-border,#FFC107)]" />
                   <span className="text-sm text-gray-500">{locale === 'pt' ? 'Fixy a pensar...' : 'Fixy réfléchit...'}</span>
                 </div>
               </div>
@@ -1019,7 +1030,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
                 <button
                   key={qa.label}
                   onClick={() => processMessage(qa.prompt)}
-                  className="flex-1 py-2 px-2 bg-gray-50 hover:bg-amber-50 hover:border-[#FFC107] border border-gray-200 rounded-lg text-xs font-medium text-gray-700 transition flex items-center justify-center gap-1.5"
+                  className="flex-1 py-2 px-2 bg-gray-50 hover:bg-amber-50 hover:border-[color:var(--tv-primary-border,#FFC107)] border border-gray-200 rounded-lg text-xs font-medium text-gray-700 transition flex items-center justify-center gap-1.5"
                 >
                   <span>{qa.icon}</span>
                   {qa.label}
@@ -1056,7 +1067,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
                 className={`flex-1 px-3.5 py-2.5 border-2 rounded-xl focus:outline-none transition text-sm ${
                   isRecording
                     ? 'border-red-300 bg-red-50 text-red-700'
-                    : 'border-gray-200 focus:border-[#FFC107]'
+                    : 'border-gray-200 focus:border-[color:var(--tv-primary,#FFC107)]'
                 }`}
                 disabled={processing || isRecording}
               />
@@ -1110,7 +1121,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
               <button
                 type="submit"
                 disabled={processing || !input.trim() || isRecording}
-                className="p-2.5 bg-[#FFC107] hover:bg-[#FFD54F] text-gray-900 rounded-xl transition disabled:opacity-40 flex-shrink-0"
+                className="p-2.5 bg-[color:var(--tv-primary-fill,#FFC107)] hover:bg-[color:var(--tv-primary-fill-hover,#FFD54F)] text-gray-900 rounded-xl transition disabled:opacity-40 flex-shrink-0"
               >
                 <Send className="w-4 h-4" />
               </button>

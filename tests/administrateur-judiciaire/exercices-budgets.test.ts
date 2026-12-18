@@ -5,6 +5,7 @@ import {
   changerStatutExercice,
   creerBudget,
   creerExercice,
+  estBudgetVote,
   realiseBudget,
   type SaisieExercice,
 } from '@/lib/administrateur-judiciaire/domain/exercices-budgets'
@@ -83,6 +84,29 @@ describe('exercices — cycle de statut', () => {
   it('« Non géré » seulement depuis « Préparation » (exercice antérieur au mandat)', () => {
     expect(changerStatutExercice(creerExercice(saisie()), 'Non géré').statut).toBe('Non géré')
     expect(() => changerStatutExercice(creerExercice(saisie({ statut: 'Budgété' })), 'Non géré')).toThrow(/Non géré/)
+  })
+})
+
+describe('budget voté — une seule règle pour tout le domaine (estBudgetVote)', () => {
+  const vote = (surcharge: Partial<SaisieExercice> = {}) =>
+    creerExercice(saisie({ statut: 'Voté', agId: 'ag-1', resolutions: { budget: 'R5', complement: null, honoraires: null, travaux: null }, ...surcharge }))
+
+  it('voté : statut « Voté » ou au-delà, avec la résolution qui approuve le budget', () => {
+    for (const statut of ['Voté', 'Répart. en cours', 'Réparti'] as const) expect(estBudgetVote(vote({ statut })), statut).toBe(true)
+    // Un budget en préparation n'est jamais voté, même si une résolution est déjà notée.
+    for (const statut of ['Préparation', 'Budgété', 'Non géré'] as const) expect(estBudgetVote(vote({ statut })), statut).toBe(false)
+  })
+
+  it('exercice réparti sans vote de son budget (J67, R103) : pas de résolution, pas de budget voté', () => {
+    const sansVote = { budget: null, complement: null, honoraires: null, travaux: null }
+    expect(estBudgetVote(vote({ statut: 'Réparti', agId: null, resolutions: sansVote }))).toBe(false)
+    expect(estBudgetVote(vote({ statut: 'Voté', resolutions: { ...sansVote, budget: '   ' } }))).toBe(false)
+  })
+
+  it('exercice repris à « Voté » sans assemblée rattachée : la résolution suffit (règle des appels de provisions, gardée)', () => {
+    // creerExercice ne contrôle pas l'assemblée d'un exercice repris ; changerStatutExercice l'exige au passage à « Voté ».
+    expect(estBudgetVote(vote({ agId: null }))).toBe(true)
+    expect(estBudgetVote({ statut: 'Voté', resolutions: { budget: 'R5', complement: null, honoraires: null, travaux: null } })).toBe(true)
   })
 })
 

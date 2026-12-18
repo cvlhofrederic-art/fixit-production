@@ -4,7 +4,8 @@ import { useState, useCallback, useRef } from 'react'
 import { toast } from 'sonner'
 import { supabase } from '@/lib/supabase'
 import { authFetch } from '@/lib/api-client'
-import { ficheSocieteFrancaise } from '@/lib/btp/fiche-societe-francaise'
+import { estSousCompteSociete } from '@/lib/documents/identite-documents'
+import { messageRefusDocuments } from '@/lib/documents/messages-refus'
 
 interface SettingsForm {
   company_name: string
@@ -59,11 +60,11 @@ export function useSettings(
   const [profilePhotoPreview, setProfilePhotoPreview] = useState<string>('')
   const [profilePhotoUploading, setProfilePhotoUploading] = useState(false)
   const [uploadMsg, setUploadMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
-  // Société BTP française (pro_societe, fiche qui n'est pas en portugais) : valeurs de la fiche au chargement, puis
+  // Société BTP (pro_societe), que sa fiche soit en français ou en portugais : valeurs de la fiche au chargement, puis
   // après chaque enregistrement. Seuls les champs changés depuis partent : un formulaire chargé une fois ne réécrit plus
   // ce qui a été enregistré entre-temps (assurance d'une attestation déposée dans Conformité), ni l'e-mail des devis par
   // celui de connexion.
-  // null (artisan, société inscrite au Portugal) : les 18 champs partent à chaque enregistrement, comme avant.
+  // null (artisan) : les 18 champs partent à chaque enregistrement, comme avant.
   const valeursEnregistrees = useRef<SettingsForm | null>(null)
 
   const saveSettings = useCallback(async () => {
@@ -91,6 +92,12 @@ export function useSettings(
         mediator_url: settingsForm.mediator_url,
       }
       const reference = valeursEnregistrees.current
+      // Compte invité dans une société : la fiche est celle de l'entreprise. Sans valeurs de référence (formulaire
+      // jamais chargé depuis elle), les 18 champs partiraient, vides, par-dessus la fiche : rien n'est envoyé.
+      if (!reference && estSousCompteSociete(artisan)) {
+        toast.error(t('proDash.alerts.cantSave'))
+        return
+      }
       const aEnregistrer = reference ? champsModifies(champs, reference) : champs
       if (reference && Object.keys(aEnregistrer).length === 0) {
         // Société BTP, rien de changé : la fiche est déjà à jour
@@ -107,7 +114,9 @@ export function useSettings(
         body: JSON.stringify(aEnregistrer),
       })
       const json = await res.json()
-      if (!res.ok) { alert(`\u274c ${t('proDash.alerts.error')}: ${json.error || t('proDash.alerts.cantSave')}`); setSavingSettings(false); return }
+      // Refus d'un compte invit\u00e9 (r\u00f4le sans droit sur la fiche, soci\u00e9t\u00e9 non r\u00e9solue) : dans la langue de l'\u00e9cran.
+      const motif = json.code ? messageRefusDocuments({ message: json.error || '', code: json.code }, isPt) : json.error
+      if (!res.ok) { alert(`\u274c ${t('proDash.alerts.error')}: ${motif || t('proDash.alerts.cantSave')}`); setSavingSettings(false); return }
 
       if (reference) valeursEnregistrees.current = { ...reference, ...aEnregistrer }
       setArtisan({
@@ -115,8 +124,8 @@ export function useSettings(
         ...aEnregistrer,
         ...(json.slug ? { slug: json.slug } : {}),
       })
-      // Re-save dayServices marker after bio update
-      if (Object.values(dayServices).some(arr => arr.length > 0)) {
+      // Re-save dayServices marker after bio update (pas pour un compte invité : `artisan.id` est son compte, pas une fiche)
+      if (!estSousCompteSociete(artisan) && Object.values(dayServices).some(arr => arr.length > 0)) {
         try {
           const token2 = (await supabase.auth.getSession()).data.session?.access_token
           if (token2) {
@@ -139,7 +148,7 @@ export function useSettings(
     } finally {
       setSavingSettings(false)
     }
-  }, [artisan, settingsForm, dayServices, setArtisan, t])
+  }, [artisan, settingsForm, dayServices, setArtisan, t, isPt])
 
   const uploadDocument = useCallback(async (
     file: File,
@@ -165,7 +174,7 @@ export function useSettings(
         headers: token ? { 'Authorization': `Bearer ${token}` } : {},
       })
       const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Erreur upload')
+      if (!res.ok) throw new Error(messageRefusDocuments({ message: data.error || 'Erreur upload', code: data.code }, isPt))
       setArtisan({ ...artisan, [field]: data.url })
       setUploadMsg({ type: 'success', text: isPt ? '\u2705 Documento atualizado com sucesso!' : '\u2705 Document mis \u00e0 jour avec succ\u00e8s !' })
     } catch (err: any) {
@@ -204,10 +213,10 @@ export function useSettings(
       mediator_name: artisanData.mediator_name || '',
       mediator_url: artisanData.mediator_url || '',
     }
-    if (orgRole === 'pro_societe' && ficheSocieteFrancaise(artisanData)) {
-      // Société BTP française : la référence garde l'e-mail de la fiche, celui des devis et factures. Une fiche sans
-      // e-mail affiche celui de connexion, qui est alors enregistré au premier clic, comme avant (la référence garde
-      // l'e-mail vide de la fiche). Société inscrite au Portugal : hors de ce correctif, envoi d'avant.
+    if (orgRole === 'pro_societe') {
+      // Société BTP, quelle que soit la langue de sa fiche : la référence garde l'e-mail de la fiche, celui des devis et
+      // factures. Une fiche sans e-mail affiche celui de connexion, qui est alors enregistré au premier clic, comme avant
+      // (la référence garde l'e-mail vide de la fiche).
       valeursEnregistrees.current = { ...formulaire, email: artisanData.email || '' }
     } else {
       valeursEnregistrees.current = null

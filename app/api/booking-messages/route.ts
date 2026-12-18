@@ -4,6 +4,7 @@ import { getAuthUser } from '@/lib/auth-helpers'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { bookingMessageSchema, validateBody } from '@/lib/validation'
 import { logger } from '@/lib/logger'
+import type { CoteMessage } from '@/lib/messagerie-pro'
 
 const MESSAGE_LIMIT = 200
 const VALID_MSG_TYPES = ['text', 'photo', 'voice', 'devis_sent', 'devis_signed'] as const
@@ -43,6 +44,26 @@ function getMsgPreview(type: MsgType, content: string): string {
   if (type === 'photo') return '📷 Photo'
   if (type === 'voice') return '🎤 Vocal'
   return content.substring(0, 100)
+}
+
+/**
+ * metadata du message recopié dans la Messagerie (`conversation_messages`). Le metadata reçu vient du navigateur
+ * (`z.record` libre) : il est étalé EN PREMIER, et les clés écrites par le serveur passent après lui, `cote`
+ * compris. Sinon un client qui envoyait `cote: 'artisan'` s'affichait comme le prestataire (`coteDuMessage`),
+ * n'était ni compté ni notifié chez une société BTP (`useNotifications`) et ne passait jamais « lu »
+ * (`/api/pro/messagerie`). Le côté suit le rôle vérifié sur la réservation, jamais le corps de la requête.
+ * `cote` null : aucun côté écrit, et celui du corps est retiré ; l'affichage le déduit alors de l'expéditeur.
+ */
+function metadataMiroir(metadata: unknown, bookingId: string, finalType: MsgType, cote: CoteMessage | null): Record<string, unknown> {
+  const recu: Record<string, unknown> = typeof metadata === 'object' && metadata ? { ...(metadata as Record<string, unknown>) } : {}
+  delete recu.cote
+  return {
+    ...recu,
+    booking_id: bookingId,
+    source: 'booking_message',
+    original_type: finalType,
+    ...(cote ? { cote } : {}),
+  }
 }
 
 // GET: Fetch messages for a booking
@@ -278,12 +299,11 @@ async function mirrorClientMessage({
         sender_id: clientId,
         type: finalType === 'devis_signed' ? 'text' : finalType,
         content: finalType === 'devis_signed' ? `✅ Devis signé${docNr ? ' N°' + docNr : ''}` : content,
-        metadata: {
-          booking_id: bookingId,
-          source: 'booking_message',
-          original_type: finalType,
-          ...(typeof metadata === 'object' && metadata ? (metadata as object) : {}),
-        },
+        // Le client de la réservation est le contact de la conversation : côté donneur d'ordre. Démo où le donneur
+        // d'ordre et le prestataire sont le même compte (réservation d'une mission syndic, lib/syndic/livraison-mission.ts) :
+        // la route ne sait pas de quel écran vient le message ; aucun côté écrit, l'affichage garde sa règle d'avant
+        // (expéditeur = prestataire → côté prestataire).
+        metadata: metadataMiroir(metadata, bookingId, finalType, clientId === artisanUserId ? null : 'donneur_ordre'),
         read: false,
       })
   }
@@ -308,13 +328,6 @@ async function mirrorArtisanMessage({
 
   if (!conv) return
 
-  const sharedMetadata = {
-    booking_id: bookingId,
-    source: 'booking_message',
-    original_type: finalType,
-    ...(typeof metadata === 'object' && metadata ? (metadata as object) : {}),
-  }
-
   // Parallel: insert message + update conversation preview
   await Promise.all([
     supabaseAdmin.from('conversation_messages').insert({
@@ -322,7 +335,7 @@ async function mirrorArtisanMessage({
       sender_id: artisanUserId,
       type: finalType || 'text',
       content: content || '',
-      metadata: sharedMetadata,
+      metadata: metadataMiroir(metadata, bookingId, finalType, 'artisan'),
       read: true,
     }),
     supabaseAdmin

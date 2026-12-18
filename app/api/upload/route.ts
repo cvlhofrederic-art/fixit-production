@@ -2,9 +2,13 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { estUrlStockageSupabase } from '@/lib/security/safe-url'
 import { getAuthUser } from '@/lib/auth-helpers'
+import { ficheSocieteOuRefus, peutModifierFicheSociete } from '@/lib/btp/fiche-societe'
+import { niveauSur, type PerimetreBtp } from '@/lib/btp/perimetre-compte'
+import type { User } from '@supabase/supabase-js'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
 import { StoragePathError, assertStoragePath, buildStoragePath } from '@/lib/security/storage-path'
+import { DOSSIERS_PROPRIETAIRE, DOSSIERS_RACINE, DUREE_CACHE_DEPOT, SEAUX_DEPOT } from '@/lib/storage/dossiers-depot'
 
 /**
  * POST /api/upload
@@ -17,6 +21,35 @@ import { StoragePathError, assertStoragePath, buildStoragePath } from '@/lib/sec
  *   artisan_id? : string (pour mettre à jour le profil après upload)
  *   field?      : 'insurance_url' | 'kbis_url' | 'profile_photo_url'
  */
+
+const CHAMPS_DU_PROFIL = ['insurance_url', 'kbis_url', 'id_document_url', 'profile_photo_url', 'portfolio_photo', 'logo_url']
+
+/**
+ * Droit qu'un compte invité dans une société BTP doit avoir pour que ce champ de la fiche de SA société change : le
+ * logo et la photo relèvent de « Mon profil » (settings), les références du carnet de visite du module portfolio. Kbis,
+ * assurance et pièce d'identité jamais : ce sont les pièces du titulaire, qu'un sous-compte ne lit même pas
+ * (COLONNES_SECRETES, lib/btp/titulaire-documents.ts).
+ */
+function droitDuSousCompteSur(champ: string): (perimetre: PerimetreBtp) => boolean {
+  if (champ === 'logo_url' || champ === 'profile_photo_url') return peutModifierFicheSociete
+  if (champ === 'portfolio_photo') return (perimetre) => niveauSur(perimetre, 'portfolio') === 'FULL'
+  return () => false
+}
+
+/**
+ * Fiche visée par la mise à jour du profil pour un compte invité dans une société BTP, sans fiche à lui : celle de sa
+ * société, ou la réponse de refus. `null` pour tout autre compte, qui garde la recherche d'origine. Appelée AVANT
+ * l'envoi dans Storage : un refus ne laisse pas de fichier orphelin.
+ */
+async function ficheVisee(user: User, artisanId: string, champ: string): Promise<string | NextResponse | null> {
+  const fiche = await ficheSocieteOuRefus(user, supabaseAdmin, droitDuSousCompteSur(champ))
+  if (!fiche || fiche instanceof NextResponse) return fiche
+  // L'écran envoie l'identifiant de la fiche de la société ou celui du compte : rien d'autre ne la désigne.
+  if (artisanId !== fiche.ficheId && artisanId !== user.id) {
+    return NextResponse.json({ error: 'Accès refusé' }, { status: 403 })
+  }
+  return fiche.ficheId
+}
 export async function POST(request: NextRequest) {
   // Auth guard
   const user = await getAuthUser(request)
@@ -34,18 +67,14 @@ export async function POST(request: NextRequest) {
     const formData = await request.formData()
     const file = formData.get('file') as File | null
     const bucketRaw = (formData.get('bucket') as string) || 'artisan-documents'
-    // F11: whitelist allowed storage buckets to prevent unauthorized bucket access
-    const ALLOWED_BUCKETS = ['artisan-documents', 'profile-photos', 'artisan-photos']
-    if (!ALLOWED_BUCKETS.includes(bucketRaw)) {
+    // F11: whitelist allowed storage buckets to prevent unauthorized bucket access. Seaux et racines partagés avec la
+    // suppression du compte (lib/storage/dossiers-depot.ts), qui parcourt les dossiers du compte dans chacun d'eux.
+    if (!SEAUX_DEPOT.includes(bucketRaw)) {
       return NextResponse.json({ error: 'Bucket non autorisé' }, { status: 400 })
     }
     const bucket = bucketRaw
     // Dossier : racine connue + segments [A-Za-z0-9_-] uniquement. Sans ce contrôle, un « ../ »
     // dans folder sortait du bucket autorisé (le client Storage normalise l'URL, upload en service role).
-    const DOSSIERS_RACINE = [
-      'misc', 'profiles', 'kbis', 'insurance', 'logos', 'messages', 'clients', 'portfolio',
-      'wallet', 'en-quotes', 'syndic-ged', 'syndic-interventions', 'syndic-logos',
-    ]
     const segmentsDossier = ((formData.get('folder') as string) || 'misc').split('/')
     if (
       segmentsDossier.length > 4 ||
@@ -57,7 +86,6 @@ export async function POST(request: NextRequest) {
     // Dossiers portant un identifiant de propriétaire (wallet/{fiche}/…, portfolio/{fiche}, syndic-logos/{user}) :
     // ce segment doit désigner l'utilisateur connecté ou sa fiche artisan, jamais un tiers — la liste des
     // pièces du Wallet lue par les syndics (/api/syndic/artisans) repose sur ce dossier.
-    const DOSSIERS_PROPRIETAIRE = ['wallet', 'portfolio', 'syndic-logos']
     let segmentsFinals: string[]
     if (DOSSIERS_PROPRIETAIRE.includes(segmentsDossier[0])) {
       const proprietaire = segmentsDossier[1]
@@ -89,6 +117,11 @@ export async function POST(request: NextRequest) {
     if (!file) {
       return NextResponse.json({ error: 'Fichier manquant' }, { status: 400 })
     }
+
+    const ficheDeLaSociete = artisanId && field && CHAMPS_DU_PROFIL.includes(field)
+      ? await ficheVisee(user, artisanId, field)
+      : null
+    if (ficheDeLaSociete instanceof NextResponse) return ficheDeLaSociete
 
     // Vérifier taille max 10 Mo
     if (file.size > 10 * 1024 * 1024) {
@@ -163,6 +196,8 @@ export async function POST(request: NextRequest) {
       .upload(filename, buffer, {
         contentType: file.type,
         upsert: false,
+        // Une heure : la copie qu'un cache peut garder après l'effacement du fichier (DUREE_CACHE_DEPOT).
+        cacheControl: DUREE_CACHE_DEPOT,
       })
 
     if (uploadError) {
@@ -188,8 +223,11 @@ export async function POST(request: NextRequest) {
 
     // Si artisan_id + field fournis, mettre à jour le profil
     if (artisanId && field) {
-      const allowedFields = ['insurance_url', 'kbis_url', 'id_document_url', 'profile_photo_url', 'portfolio_photo', 'logo_url']
-      if (allowedFields.includes(field)) {
+      if (CHAMPS_DU_PROFIL.includes(field)) {
+        let verifiedArtisanId: string
+        if (ficheDeLaSociete) {
+          verifiedArtisanId = ficheDeLaSociete
+        } else {
         // Trouver l'artisan : d'abord par id, puis par user_id (fallback). Sans portfolio_photos :
         // la colonne n'existe pas en production (relevé du 23/10/2026), la sélectionner faisait
         // échouer la recherche et chaque mise à jour du profil répondait 404.
@@ -221,7 +259,8 @@ export async function POST(request: NextRequest) {
         if (artisanRow.user_id !== user.id) {
           return NextResponse.json({ error: 'Accès refusé' }, { status: 403 })
         }
-        const verifiedArtisanId = artisanRow.id
+        verifiedArtisanId = artisanRow.id
+        }
 
         if (field === 'portfolio_photo') {
           // Append to portfolio_photos JSONB array

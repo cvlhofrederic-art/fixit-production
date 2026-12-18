@@ -16,8 +16,8 @@ export const CONFIGS_MODULES_GENERIQUES: Record<string, ConfigModuleGenerique> =
 
 /**
  * Les 76 écrans, dans l'ordre de la maquette. Toutes les routes de SECTIONS_NAVIGATION y figurent, sauf la
- * pseudo-route « logout ». « Signalements QR » est sorti de l'AJ le 10/11/2026 : espace indépendant /fr/aj-signalement/,
- * avec un lien au pied de la barre latérale pour le seul super admin (components/common/LienAjSignalement.tsx).
+ * pseudo-route « logout ». « Signalements QR » est sorti de l'AJ le 10/11/2026 : espace indépendant /fr/vitfixsignal/,
+ * avec un lien au pied de la barre latérale pour le seul super admin (components/common/LienVitfixSignal.tsx).
  */
 export const ECRANS_PAR_ROUTE: Record<string, ComponentType> = {
   fiche360: dynamic(() => import('@/components/administrateur-judiciaire/modules/pilotage/Fiche360CoproprieteModule').then((mod) => mod.Fiche360CoproprieteModule)),
@@ -127,6 +127,10 @@ export const STATUTS_ECRANS = {
     // Fiche sinistre Gestéam enregistrée dans la table locale « sinistres » (06/11/2026) ; simulée en démonstration
     // (simulesEnDemonstration : statut « demo » dans ce mode).
     'sinistres',
+    // Échéancier, avis par copropriétaire et écriture de l'appel sur les tables D2 (20/11/2026) ; en démonstration,
+    // l'écran d'origine, simulé (simulesEnDemonstration). Rien n'y reste en démonstration en données réelles : onglets et
+    // tableau de démonstration ne sont pas affichés ; ce qui n'est pas branché (mandats SEPA, diffusion) est dit à l'écran.
+    'appels',
   ],
   partiel: [
     'cockpit',
@@ -149,7 +153,7 @@ export const STATUTS_ECRANS = {
    * les écrans marqués « Données réelles » enregistrent »). Les autres écrans « reel » écrivent aussi dans la base
    * locale de démonstration.
    */
-  simulesEnDemonstration: ['sinistres'],
+  simulesEnDemonstration: ['sinistres', 'appels'],
 } as const
 
 export type StatutEcran = 'reel' | 'partiel' | 'demo'

@@ -170,15 +170,26 @@ describe('honoraires de sinistre — en-tête : décisions J67 (R1, R2, R8, R14)
   })
 
   it('J72 (b) : frais d’envoi hors contrat type tranchés ; la question 🔴 « R5 et R6 » est retirée', () => {
-    expect(texte).not.toMatch(/🔴 \(Hugo\) En administration provisoire de moins de 500 lots/)
+    expect(texte).not.toMatch(/🔴 \(le référent métier\) En administration provisoire de moins de 500 lots/)
     expect(texte).not.toMatch(/Choix actuel : seule l'absence de fiche est signalée/)
     expect(texte).not.toMatch(/R5 et R6 à concilier|Une seule règle est à\s+choisir/)
-    const j72 = item('- J72 (décision de Hugo du 18/11/2026')
+    const j72 = item('- J72 (décision du 18/11/2026')
     expect(j72).toMatch(/frais du cabinet, à part de sa rémunération/)
     expect(j72).toMatch(/annexe « frais et débours »/)
     expect(j72).toMatch(/C\. com\. R\. 814-27/)
     expect(j72).toMatch(/frais_a_presenter_au_juge/)
     expect(j72).toMatch(/\(a\).*dépense du syndicat.*etapes-courrier\.ts/)
+  })
+
+  it('décision du 20/11/2026 (partie C, F5) : actes hors tarif chiffrés au temps passé × taux horaire ; la question 🔴 est retirée', () => {
+    expect(texte).not.toMatch(/comment le cabinet chiffre-t-il les actes hors tarif/)
+    const f5 = item('- Décision du 20/11/2026 (partie C, F5)')
+    expect(f5).toMatch(/temps passé, en minutes exactes, multiplié par le taux horaire du cabinet, acte par acte/)
+    expect(f5).toMatch(/date, la durée, l'objet et la fiche liée/)
+    expect(f5).toMatch(/demande présentée au juge, jamais une facture au syndicat/)
+    expect(f5).toMatch(/arrêté du 8 octobre 2015, art\. 14.*D\. 1967 art\. 61-1-5, II et III.*810\.2 et 820\.3/)
+    expect(f5).toMatch(/actes-hors-tarif\.ts/)
+    expect(f5).toMatch(/Aucun élément « A facturer »/)
   })
 })
 
@@ -311,7 +322,7 @@ describe('honoraires de sinistre — élément créé à l’ouverture (contrat 
     expect(element.quantite).toBe(HEURES_A_L_OUVERTURE_SINISTRE)
     expect(corrigerHeures(element, 1.75).quantite).toBe(1.75)
     const { texte } = enTeteDuModule('honoraires-sinistre')
-    const decisions = texte.slice(texte.indexOf('Décisions de Hugo du 03/11/2026'), texte.indexOf('Questions ouvertes'))
+    const decisions = texte.slice(texte.indexOf('Décisions du 03/11/2026'), texte.indexOf('Questions ouvertes'))
     expect(decisions).toMatch(/J38/)
     expect(decisions).toMatch(/1 heure/)
     expect(texte).not.toMatch(/Garder 1 heure par défaut \(choix actuel\), ou créer l'élément à 0 heure/)
@@ -325,13 +336,19 @@ describe('honoraires de sinistre — élément créé à l’ouverture (contrat 
 })
 
 describe('honoraires de sinistre — pas d’élément hors du contrat type', () => {
-  it('AP art. 29-1 : acte hors tarif à soumettre au juge, aucun élément « A facturer »', () => {
+  it('AP art. 29-1 : acte hors tarif à soumettre au juge, aucun élément facturable ; un élément « Contrôle coûts » (F7)', () => {
     const resultat = elementAOuvertureSinistre(ouverture(), 'tarif_administrateur_provisoire')
     expect(resultat.genere).toBe(false)
     if (resultat.genere) return
     expect(resultat.motif).toBe('a_soumettre_au_juge')
+    // Décision du 30/11/2026 (questions produit, F7) : le temps est noté, jamais facturé.
+    expect(resultat.signalement).toMatch(/aucun élément facturable n'est créé ; un élément « Contrôle coûts » d'une heure/)
+    expect(resultat.elementControleCouts).toMatchObject({ qualification: 'Contrôle coûts', quantite: 1 })
     expect(resultat.signalement).toMatch(/hors tarif/i)
     expect(resultat.signalement).toMatch(/juge/i)
+    // Décision du 20/11/2026 (partie C, F5) : noter le temps, chiffré au taux horaire du cabinet, demande au juge.
+    expect(resultat.signalement).toMatch(/temps passé, en minutes exactes, × taux horaire du cabinet/)
+    expect(resultat.signalement).toMatch(/demande présentée au juge, jamais une facture au syndicat/)
     expect(resultat.fondements).toEqual(FONDEMENTS_HONORAIRES_SINISTRE.tarif_administrateur_provisoire)
     expect(resultat.fiche).toEqual({ type: 'Sinistre', id: 'sin-42' })
     expect(resultat.diligence).toBe('suivi_assureur')
@@ -383,7 +400,7 @@ describe('honoraires de sinistre — pas d’élément hors du contrat type', ()
     for (const cadre of ['tarif_administrateur_provisoire', 'remuneration_fixee_par_le_juge', 'remuneration_fixee_par_le_president', 'regime_inconnu'] as const) {
       const resultat = elementAOuvertureSinistre(ouverture(), cadre)
       if (resultat.genere) throw new Error('Signalement attendu.')
-      expect(resultat.signalement).not.toMatch(/Frédéric|Hugo|question pour/i)
+      expect(resultat.signalement).not.toMatch(/Frédéric|référent métier|question pour/i)
     }
   })
 
@@ -533,6 +550,17 @@ describe('honoraires de sinistre — contrôle des éléments', () => {
     expect(messageDe('tarif_administrateur_provisoire', 'el-decl')).toMatch(/exclue des actes hors tarif.*art\. 14/)
   })
 
+  it('AP art. 29-1 : l’acte hors tarif se chiffre au temps passé × taux horaire du cabinet, demande au juge (décision du 20/11/2026, F5)', () => {
+    const message = messageDe('tarif_administrateur_provisoire', 'el-s1')
+    expect(message).toMatch(/temps passé, en minutes exactes, × taux horaire du cabinet/)
+    expect(message).toMatch(/dans l'état des actes hors tarif/)
+    expect(message).toMatch(/demande présentée au juge, jamais une facture au syndicat/)
+    expect(message).toMatch(/décision du 20\/11\/2026, F5/)
+    // La déclaration, exclue des actes hors tarif, n'est pas chiffrée ; à 500 lots et plus, pas d'acte hors tarif.
+    expect(messageDe('tarif_administrateur_provisoire', 'el-decl')).not.toMatch(/taux horaire/)
+    expect(messageDe('remuneration_fixee_par_le_juge', 'el-s1')).not.toMatch(/taux horaire|F5/)
+  })
+
   it('AP art. 29-1 de 500 lots et plus : chaque élément est soumis au juge (arrêté, art. 3) ; ni exclusion de la déclaration ni art. 14', () => {
     expect(natures('remuneration_fixee_par_le_juge')).toEqual([
       ['el-s1', 'remuneration_fixee_par_le_juge'],
@@ -554,7 +582,7 @@ describe('honoraires de sinistre — contrôle des éléments', () => {
     expect(signales.map((a) => a.elementId)).toEqual(['el-s1', 'el-sf', 'el-decl', 'el-regl', 'el-inc', 'el-rcp'])
     expect(signales[0].message).toMatch(/C\. com\. R\. 814-27 ; provision possible, R\. 814-28\)\. Mandataire ad hoc/)
     expect(signales[0].message).toMatch(/\. À soumettre au président, pas à facturer au syndicat\.$/)
-    expect(signales[0].message).not.toMatch(/Frédéric|Hugo|à confirmer/)
+    expect(signales[0].message).not.toMatch(/Frédéric|[Rr]éférent métier|à confirmer/)
   })
 
   it('régime inconnu : chaque élément de sinistre est signalé « regime_inconnu », à vérifier sur le fondement du mandat', () => {
@@ -588,7 +616,7 @@ describe('honoraires de sinistre — contrôle des éléments', () => {
       expect(message(cadre), cadre).toMatch(
         /^Tarif « Sinistre - Affranchissement » \(Timbre\) : frais du cabinet, à part de sa rémunération ; à présenter au juge en annexe « frais et débours », payés seulement en vertu de son ordonnance \(.*J72, b\) ; pas à facturer au syndicat\.$/,
       )
-      expect(message(cadre)).not.toMatch(/Hugo|Frédéric/)
+      expect(message(cadre)).not.toMatch(/[Rr]éférent métier|Frédéric/)
     }
     // relecture : le fondement de J72 (b) est l'ordonnance qui arrête les frais et débours (J67, R5), pas l'art. 61-1-5, II
     // (émoluments seuls) ni son III, al. 2 (droits proportionnels au-delà du seuil de l'arrêté)
@@ -777,9 +805,16 @@ describe('honoraires de sinistre — élément offert ou en contrôle des coûts
     }, 'contrat_type_syndic'),
   ]
 
-  it('contrôle : seule l’absence de fiche est signalée, dans chacun des cadres', () => {
-    for (const cadre of CADRES_REMUNERATION_SINISTRE)
+  it('contrôle : seule l’absence de fiche est signalée ; à 500 lots et plus, le contrôle des coûts est en outre listé comme justificatif (F7)', () => {
+    for (const cadre of CADRES_REMUNERATION_SINISTRE.filter((c) => c !== 'remuneration_fixee_par_le_juge'))
       expect(controlerHonorairesSinistre(traces, cadre).map((a) => [a.elementId, a.nature])).toEqual([['cc-sf', 'sans_fiche']])
+    // Décision du 30/11/2026 (questions produit, F7) : une pièce pour le juge, pas une anomalie ; « Offert » n'y est pas.
+    expect(controlerHonorairesSinistre(traces, 'remuneration_fixee_par_le_juge').map((a) => [a.elementId, a.nature])).toEqual([
+      ['cc-regl', 'justificatif_a_soumettre_au_juge'],
+      ['cc-inc', 'justificatif_a_soumettre_au_juge'],
+      ['cc-sf', 'sans_fiche'],
+      ['cc-sf', 'justificatif_a_soumettre_au_juge'],
+    ])
   })
 
   it('la même diligence au forfait, facturable, reste signalée (contrat type, 7.1.1)', () => {

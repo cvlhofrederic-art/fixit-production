@@ -10,6 +10,10 @@ export interface ChampFormModal {
   label?: ReactNode
   type?: string
   options?: readonly string[]
+  /**
+   * Texte d'invite. Pour une liste (« select »), première ligne, de valeur vide, sur laquelle la liste s'ouvre
+   * (« — Choisir — », décision du 03/12/2026, point #927 · c1 A) ; sans lui, la liste s'ouvre sur sa première option.
+   */
   placeholder?: string
   value?: string | null
   required?: boolean
@@ -38,9 +42,9 @@ const cleChamp = (champ: ChampFormModal, index: number) => champ.name || `cm-${i
 function valeursInitiales(champs: readonly ChampFormModal[]): ValeursFormModal {
   const valeurs: ValeursFormModal = {}
   champs.forEach((champ, index) => {
-    // Une liste déroulante prend par défaut sa première option.
+    // Une liste déroulante prend par défaut sa première option, ou sa ligne d'invite (valeur vide) si elle en a une.
     valeurs[cleChamp(champ, index)] =
-      champ.value != null ? champ.value : (champ.type === 'select' && champ.options?.[0]) || ''
+      champ.value != null ? champ.value : (champ.type === 'select' && !champ.placeholder && champ.options?.[0]) || ''
   })
   return valeurs
 }
@@ -88,6 +92,7 @@ export function FormModal({
               >
                 {champ.type === 'select' ? (
                   <select value={valeurs[cle] || ''} onChange={(evenement) => modifier(cle, evenement.target.value)}>
+                    {champ.placeholder && <option value="">{champ.placeholder}</option>}
                     {(champ.options || []).map((option) => (
                       <option key={option}>{option}</option>
                     ))}

@@ -27,6 +27,13 @@ export const SELECT_RESERVATION_PUBLIQUE = 'id, company_name'
 /** Confirmation de réservation (app/(commun)/confirmation/page.tsx) : nom, métiers, note. */
 export const SELECT_CONFIRMATION_PUBLIQUE = 'id, company_name, categories, rating_avg, rating_count'
 
+/**
+ * Conditions d'intervention (délai de visite, visite payante, début des travaux, rapport pour l'assurance) de la
+ * recherche et de la fiche publique, lues à part de la fiche par lib/conditions-intervention-lecture.ts : la colonne
+ * n'existe qu'après la migration 20261128q, et sa lecture en échec ne doit jamais faire tomber la fiche ni la liste.
+ */
+export const SELECT_CONDITIONS_PUBLIQUES = 'id, conditions_intervention'
+
 /** Colonnes de profiles_artisan d'une sélection (les tables jointes, comme services(*), sont écartées). */
 export function colonnesSelection(selection: string): string[] {
   return selection.split(',').map((c) => c.trim()).filter((c) => c && !c.includes('('))
@@ -36,6 +43,7 @@ export const COLONNES_FICHE_PUBLIQUE = colonnesSelection(SELECT_FICHE_PUBLIQUE)
 export const COLONNES_RECHERCHE_PUBLIQUE = colonnesSelection(SELECT_RECHERCHE_PUBLIQUE)
 export const COLONNES_RESERVATION_PUBLIQUE = colonnesSelection(SELECT_RESERVATION_PUBLIQUE)
 export const COLONNES_CONFIRMATION_PUBLIQUE = colonnesSelection(SELECT_CONFIRMATION_PUBLIQUE)
+export const COLONNES_CONDITIONS_PUBLIQUES = colonnesSelection(SELECT_CONDITIONS_PUBLIQUES)
 
 /** Lectures serveur avec la clé publique : métadonnées, JSON-LD et existence des fiches (lib/seo/fiche-artisan.ts),
  * sitemap des fiches (lib/sitemap-fiches-artisans.ts, colonnes lues et filtrées). */
@@ -53,5 +61,6 @@ export const COLONNES_LECTURE_ANONYME: readonly string[] = [...new Set([
   ...COLONNES_RECHERCHE_PUBLIQUE,
   ...COLONNES_RESERVATION_PUBLIQUE,
   ...COLONNES_CONFIRMATION_PUBLIQUE,
+  ...COLONNES_CONDITIONS_PUBLIQUES,
   ...COLONNES_LECTURES_SERVEUR_PUBLIQUES,
 ])].sort((a, b) => { if (a === b) return 0; return a < b ? -1 : 1 })

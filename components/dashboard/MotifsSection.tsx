@@ -376,7 +376,7 @@ export default function MotifsSection({
                         {localEtapes.map((et, i) => (
                           <div key={i} style={{ display: 'flex', gap: 4, alignItems: 'center', lineHeight: 1.6 }}>
                             <span style={{ color: '#999', fontSize: 11, minWidth: 16 }}>{i + 1}.</span>
-                            <input type="text" value={et} placeholder={isPt ? 'Ex.: Diagnóstico visual' : 'Ex: Diagnostic visuel'}
+                            <input className="dn-champ-souligne" type="text" value={et} placeholder={isPt ? 'Ex.: Diagnóstico visual' : 'Ex: Diagnostic visuel'}
                               onChange={(e) => setLocalEtapes(prev => prev.map((x, j) => j === i ? e.target.value : x))}
                               style={{ flex: 1, fontSize: 12, color: '#555', background: 'transparent', border: 'none', borderBottom: '1px solid #e5e7eb', outline: 'none', padding: '2px 0' }}
                             />
@@ -483,8 +483,8 @@ export default function MotifsSection({
                       {/* Toggle TVA applicable — override pour AE qui dépasse le seuil */}
                       <div style={{
                         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                        padding: '8px 12px', background: tvaApplicable ? '#FEF3C7' : '#FFF8E1',
-                        border: `1px solid ${tvaApplicable ? '#FCD34D' : '#FFE082'}`,
+                        padding: '8px 12px', background: tvaApplicable ? '#FEF3C7' : 'var(--tv-primary-bg, #FFF8E1)',
+                        border: `1px solid ${tvaApplicable ? '#FCD34D' : 'var(--tv-primary-border, #FFE082)'}`,
                         borderRadius: 6,
                       }}>
                         <div style={{ flex: 1, minWidth: 0 }}>

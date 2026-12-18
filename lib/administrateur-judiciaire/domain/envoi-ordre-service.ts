@@ -23,18 +23,24 @@ import {
 } from '@/lib/administrateur-judiciaire/domain/demandes'
 import type { Exercice } from '@/lib/administrateur-judiciaire/domain/exercices-budgets'
 import { creerRattachement, FICHES_PORTEUSES, memeRattachement, type Rattachement } from '@/lib/administrateur-judiciaire/domain/fiches-liees'
-import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
+import { formatEurosCentimes, formatNombre } from '@/lib/administrateur-judiciaire/domain/format'
 import { MAJORITES_AG, type TypeMajorite } from '@/lib/administrateur-judiciaire/domain/majorites-ag'
 import type { ModeExerciceAdministrateurs } from '@/lib/administrateur-judiciaire/domain/mandat-judiciaire'
+import { entrepriseLieeSelonFiche, type FicheEntreprise } from '@/lib/administrateur-judiciaire/domain/fiche-entreprise'
 import { ROLES_CABINET, type RoleCabinet } from '@/lib/administrateur-judiciaire/domain/roles-cabinet'
 import type { ElementAFaire } from '@/lib/administrateur-judiciaire/domain/suivi-a-faire'
-import type { CauseDelaiNonCalcule, ResultatDelaiContestationAg } from '@/lib/administrateur-judiciaire/domain/statut-assemblee'
+import {
+  verifierFinDelaiHorsOutil,
+  type CauseDelaiNonCalcule,
+  type ResultatDelaiContestationAg,
+} from '@/lib/administrateur-judiciaire/domain/statut-assemblee'
 import { normaliserEspaces, normaliserTexte } from '@/lib/administrateur-judiciaire/domain/texte'
 import {
   controlerDepassementBudgetAvantOs,
   type BudgetTravauxDeLOs,
   type CodeDepassementBudgetOs,
 } from '@/lib/administrateur-judiciaire/domain/travaux-budget'
+import { refusAppelOuOrdreDeServiceOperation } from '@/lib/administrateur-judiciaire/domain/travaux-operations'
 import {
   CODES_PIECES_VIGILANCE,
   SEUIL_VIGILANCE_HT_CENTIMES,
@@ -57,7 +63,7 @@ import type { FormeEnvoiCourrier } from '@/lib/data/referentiels-gesteam-judicia
  *   (signataire pour le cabinet), Délai (ex. Urgent), Envoi (ex. E-mail), Relance (date), bouton Diffuser ; § Onglet Suivi,
  *   bloc Diffusion : Diffusable, Fax / SMS envoyés, journal horodaté des envois (date, heure, collaborateur, canal,
  *   destinataire) ; critères de recherche Visa de sortie et Référence diffusion. Les listes Délai, Envoi et Signature n'ont
- *   pas été ouvertes (valeurs de Délai et d'Envoi : décision de Hugo du 03/11/2026 ; de Signature : décision de Hugo du
+ *   pas été ouvertes (valeurs de Délai et d'Envoi : décision du 03/11/2026 ; de Signature : décision du
  *   17/11/2026, J56), le bouton Délégation n'a pas été cliqué ;
  * - référentiel STATUT_DEMANDE (Gestéam, module Demandes ; demandes.ts) : la demande peut être « Accusé demandé » ou
  *   « Rapport demandé » ;
@@ -98,7 +104,7 @@ import type { FormeEnvoiCourrier } from '@/lib/data/referentiels-gesteam-judicia
  *   seuil de consultation du conseil syndical et seuil de mise en concurrence fixés par l'assemblée, obligatoires « à
  *   partir » de ces montants (L. 1965 art. 21, al. 2 ; sans conditions fixées par l'assemblée, la mise en concurrence
  *   résulte de la demande de plusieurs devis ou d'un devis descriptif soumis à plusieurs entreprises : D. 1967 art. 19-2),
- *   comparés au prévu TTC (décision J6 de Hugo du 30/10/2026 ; seuilsAtteints de decisions-annuelles-ag.ts, lu sans
+ *   comparés au prévu TTC (décision J6 du 30/10/2026 ; seuilsAtteints de decisions-annuelles-ag.ts, lu sans
  *   modification) ; convention à autoriser spécialement par l'assemblée : avec le syndic, ses préposés, son conjoint, le
  *   partenaire lié à lui par un pacte civil de solidarité, son concubin, ses parents ou alliés jusqu'au deuxième degré
  *   inclus, avec une entreprise dont ces personnes sont propriétaires ou associées, qu'elles dirigent ou contrôlent, ou
@@ -125,7 +131,7 @@ import type { FormeEnvoiCourrier } from '@/lib/data/referentiels-gesteam-judicia
  *   du devis un an après sa date (J47) : règles de gestion. Aucun texte lu ne fixe la forme ni le canal d'envoi d'un OS
  *   (🔵 : les formes de D. 1967 art. 64 visent les notifications et mises en demeure).
  *
- * Décisions de Hugo du 03/11/2026 (questions « Ordres de service » 1 à 9 ; registre des décisions : J11 à J19) :
+ * Décisions du 03/11/2026 (questions « Ordres de service » 1 à 9 ; registre des décisions : J11 à J19) :
  * - 1. N° : séquence PAR MANDAT (plus grand rang du segment mandat + 1, tous plans confondus : rangOsSuivant) ; moment de
  *   l'attribution, rang et segment plan : J56 (décisions du 17/11/2026, ci-dessous) ;
  * - 2. listes de la tranche 34 : Délai = UrgenceOrdreAJ (normale, prioritaire, urgence), Envoi = CANAUX_ENVOI_OS ;
@@ -144,7 +150,7 @@ import type { FormeEnvoiCourrier } from '@/lib/data/referentiels-gesteam-judicia
  *   pour des travaux décidés au titre des pouvoirs de l'assemblée. Le moment du constat est fixé par J46 (décisions du
  *   06/11/2026, ci-dessous) ;
  * - 7 (J17). L. 1965 art. 42, al. 3 : « oui », compris comme la CONFIRMATION des trois choix du code, compréhension
- *   confirmée par Hugo le 06/11/2026 (ci-dessous) ; le comportement ne change pas : (a) bloquant (la question 7 demandait
+ *   confirmée le 06/11/2026 (ci-dessous) ; le comportement ne change pas : (a) bloquant (la question 7 demandait
  *   « bloquant ou alerte ? » ; registre : « envoi bloqué pendant le délai de contestation ») : execution_suspendue_art42
  *   quand l'intervention prévue (à défaut, l'envoi) tombe au plus tard le dernier jour du délai, sauf urgence retenue
  *   (décision 6) ; étendu par J48 (décisions du 10/11/2026, ci-dessous) à tout envoi pendant le délai, même pour une
@@ -165,7 +171,7 @@ import type { FormeEnvoiCourrier } from '@/lib/data/referentiels-gesteam-judicia
  *   « L'assemblée générale peut seule autoriser, à la majorité prévue par l'article 25, une délégation de pouvoir à une
  *   fin déterminée. » ; à l'art. 29-1, I, « Il peut toutefois, lorsque le bon déroulement de la mission le requiert, se
  *   faire assister par un tiers désigné par le président du tribunal judiciaire sur sa proposition et rétribué sur sa
- *   rémunération. », le seul concours que cet alinéa prévoit ; lecture de ces textes, à confirmer par Hugo (🔵) : la
+ *   rémunération. », le seul concours que cet alinéa prévoit ; lecture de ces textes, à confirmer par le référent métier (🔵) : la
  *   signature d'un collaborateur, au nom et sous la responsabilité de l'administrateur provisoire, n'est pas une
  *   substitution, ni une délégation de pouvoir, et le collaborateur n'est pas le tiers qui assiste l'administrateur
  *   provisoire (aucune désignation par le président du tribunal judiciaire n'est demandée ici) : ces points sont tranchés
@@ -183,7 +189,7 @@ import type { FormeEnvoiCourrier } from '@/lib/data/referentiels-gesteam-judicia
  *   présentation du pli si elle est connue, comme la décision J1, et date de remise, J67, R74) ; « AR caduc après 1 an » :
  *   précisé par J47 (ci-dessous), c'est le devis qui devient caduc un an après sa date.
  *
- * Décisions de Hugo du 06/11/2026 (registre des décisions juridiques : J46 et J47, suites de J16 et J19 ; confirmation
+ * Décisions du 06/11/2026 (registre des décisions juridiques : J46 et J47, suites de J16 et J19 ; confirmation
  * de J17) :
  * - J17 confirmée : envoi de l'OS bloqué pendant le délai de contestation (L. 1965 art. 42, al. 3), exécution d'une
  *   résolution des art. 25 ou 26 = « travaux », unanimité non suspendue ; la compréhension de la réponse « oui » (décision
@@ -201,9 +207,9 @@ import type { FormeEnvoiCourrier } from '@/lib/data/referentiels-gesteam-judicia
  * - J47 (« AR caduc après 1 an », suite de J19) : c'est le DEVIS qui devient caduc UN AN APRÈS SA DATE
  *   (MOIS_CADUCITE_DEVIS_OS, 12 mois : règle du cabinet, aucun texte, fondement null). Un OS qui accepte un devis daté de
  *   plus d'un an à la date de l'envoi est refusé (devis_trop_ancien, bloquant : un nouveau devis est nécessaire). Bornes :
- *   un devis daté d'un an pile (même quantième) est encore accepté le jour anniversaire (décision J49 de Hugo du
+ *   un devis daté d'un an pile (même quantième) est encore accepté le jour anniversaire (décision J49 du
  *   10/11/2026, ci-dessous, avec l'alerte devis_revalorisation_a_demander) ; sans quantième identique, le dernier jour du
- *   mois (lecture de dates.ajouterMois, confirmée par la décision de Hugo du 17/11/2026, J54, ci-dessous) :
+ *   mois (lecture de dates.ajouterMois, confirmée par la décision du 17/11/2026, J54, ci-dessous) :
  *   le devis du 29 février a un an le 28 février suivant, il est refusé dès le 1er mars. Le devis associé de la demande
  *   (DevisAssocie, demandes.ts) ne porte que son identifiant et ses montants : sa date (dateDevis) est fournie par
  *   l'appelant, comme sa fin de validité (validiteDevisAu, lue par devisCaducALaReception) ; inconnue, l'OS n'est pas
@@ -211,7 +217,7 @@ import type { FormeEnvoiCourrier } from '@/lib/data/referentiels-gesteam-judicia
  *   Contrôlé avant l'envoi (controlerAvantEnvoiOs), d'une intervention seulement (🔵 : une demande de devis n'accepte
  *   aucun devis) ; ni l'OS ni l'AR ne deviennent caducs.
  *
- * Décisions de Hugo du 10/11/2026 (registre des décisions juridiques : J48 et J49, précisions de J17 et J47) :
+ * Décisions du 10/11/2026 (registre des décisions juridiques : J48 et J49, précisions de J17 et J47) :
  * - J48 (précision de J17 ; à la question « un OS envoyé pendant le délai de contestation, pour des travaux prévus après
  *   la fin du délai, peut-il partir ? », réponse « voir la législation ») : l'OS envoyé au plus tard le dernier jour du
  *   délai de contestation est BLOQUÉ (execution_suspendue_art42, bloquant, à confirmer), même pour une intervention
@@ -226,7 +232,7 @@ import type { FormeEnvoiCourrier } from '@/lib/data/referentiels-gesteam-judicia
  *   « exécution » ?) ; sur le risque, l'exécution d'une décision d'assemblée ne fait pas obstacle à son annulation
  *   (Cass. 3e civ., 24/11/2021, n° 20-22.487) et une notification irrégulière ne fait pas courir le délai (Cass. 3e civ.,
  *   28/01/2015, n° 13-23.552). 🔵 Interprétation protectrice, confiance moyenne : le texte ne règle pas ce cas, la
- *   lecture littérale (laisser partir l'OS) reste défendable ; à confirmer par Hugo (aConfirmer). Inchangés : intervention
+ *   lecture littérale (laisser partir l'OS) reste défendable ; à confirmer par le référent métier (aConfirmer). Inchangés : intervention
  *   prévue au plus tard le dernier jour du délai (bloquant, même quand l'OS est envoyé après lui), unanimité et art. 24
  *   non suspendus, demande de devis non contrôlée (elle ne conclut aucun marché), majorité inconnue (alerte) ; la fin du
  *   délai inconnue, alors en alerte, est bloquante depuis J51 (11/11/2026, ci-dessous) ;
@@ -238,11 +244,11 @@ import type { FormeEnvoiCourrier } from '@/lib/data/referentiels-gesteam-judicia
  *   maintenu ou révisé avant d'envoyer l'OS. Seuil : MOIS_ALERTE_REVALORISATION_DEVIS, 12 mois, règle du cabinet, aucun
  *   texte : l'alerte vaut dès que le devis a ce nombre de mois à l'envoi, tant que J47 ne le refuse pas ; à 12, seul le
  *   jour anniversaire la déclenche, et le cabinet peut l'avancer en baissant ce seuil. Le cas du 29 février, lecture du
- *   code, est confirmé par la décision de Hugo du 17/11/2026 (J54, ci-dessous) : le devis du 29 février a l'alerte le 28
+ *   code, est confirmé par la décision du 17/11/2026 (J54, ci-dessous) : le devis du 29 février a l'alerte le 28
  *   février suivant.
  *
- * Décisions de Hugo du 11/11/2026 (registre des décisions juridiques : J50 et J51, suites de J1 et de J48 ; notes
- * decisions-1111 : questions-hugo.md, recommandations et contre-vérification, j50-textes.md, j50-j51-jurisprudence.md,
+ * Décisions du 11/11/2026 (registre des décisions juridiques : J50 et J51, suites de J1 et de J48 ; notes
+ * decisions-1111 : questions du 11/11/2026, recommandations et contre-vérification, j50-textes.md, j50-j51-jurisprudence.md,
  * code-actuel.md ; textes et arrêts lus sur Légifrance le 11/11/2026) :
  * - J50 (« Oui, calcul électronique ») : la fin du délai de contestation se calcule aussi pour une notification
  *   électronique (lendemain de la transmission de l'avis par le prestataire, D. 1967 art. 64, dernier al.), pour chaque
@@ -270,7 +276,7 @@ import type { FormeEnvoiCourrier } from '@/lib/data/referentiels-gesteam-judicia
  *   demande reçue juste avant le 25/12/2025 ne sont plus calculées depuis les décisions du 17/11/2026, J52 et J53,
  *   ci-dessous) laisse partir l'OS avec une alerte qui reprend ces points
  *   (delai_contestation_a_confirmer, à confirmer, L. 1965 art. 42, al. 2 ; D. 1967 art. 64, dernier al., 64-1 ; pas de
- *   blocage : réponse de Hugo, « calcul électronique » avec avertissement). Le droit : L. 1965 art. 42, al. 3 (version en vigueur depuis le 01/06/2020, citée plus haut),
+ *   blocage : réponse du référent métier, « calcul électronique » avec avertissement). Le droit : L. 1965 art. 42, al. 3 (version en vigueur depuis le 01/06/2020, citée plus haut),
  *   l'exécution des travaux « est suspendue jusqu'à l'expiration du délai de deux mois » : si l'on ne peut pas montrer que
  *   le délai a commencé, on ne peut pas montrer qu'il a expiré ; la preuve de la régularité de la notification est à la charge du
  *   syndicat (Cass. 3e civ., 17/12/2015, n° 14-24.630, Bull.), dont l'administrateur provisoire a les pouvoirs (L. 1965
@@ -279,11 +285,11 @@ import type { FormeEnvoiCourrier } from '@/lib/data/referentiels-gesteam-judicia
  *   syndic qui n'exécute pas des travaux votés commet une faute envers les copropriétaires (Cass. 3e civ., 02/07/2026,
  *   n° 24-20.650), d'où un blocage qui se lève par un acte que l'administrateur maîtrise. 🔵 Interprétation protectrice,
  *   confiance moyenne : aucun arrêt ni aucune recommandation professionnelle (FNAIM, UNIS, ANGC, CNAJMJ) ne traite ce cas.
- *   Inchangés : unanimité et art. 24 non suspendus, demande de devis non contrôlée, majorité de la résolution non saisie
- *   (alerte) et fondement non saisi (alerte, art. 42 non contrôlé) : ces deux contournements restent ouverts (question à
- *   Hugo, ci-dessous) ; assignation reçue et aide juridictionnelle, proposées dans les notes, ne sont pas codées.
+ *   Inchangés : unanimité et art. 24 non suspendus, demande de devis non contrôlée ; la majorité de la résolution non
+ *   saisie et le fondement non saisi, alors en alerte, l'assignation reçue et l'aide juridictionnelle sont tranchés par la
+ *   décision du 20/11/2026 (partie C, F82), ci-dessous.
  *
- * Décisions de Hugo du 17/11/2026 (DECISIONS-HUGO-2026-11-17.md ; numéros de registre proposés : J52 à J54, J56 et J61) :
+ * Décisions du 17/11/2026 (notes de décision du 17/11/2026 ; numéros de registre proposés : J52 à J54, J56 et J61) :
  * - J52 et J53 (suites de J50, statut-assemblee.ts) : la demande de voie postale, le refus ou le retrait reçu avant le
  *   25/12/2025 prend effet dès sa réception, et la LRE à un non-professionnel sans consentement enregistré (CPCE art.
  *   L. 100) ne vaut pas notification : le délai ne court pas pour ce copropriétaire. Pour le contrôle de l'OS (J51), la
@@ -303,13 +309,13 @@ import type { FormeEnvoiCourrier } from '@/lib/data/referentiels-gesteam-judicia
  *   (J11, rangOsSuivant) ; un rang repris de Gestéam avec des zéros est lu sans eux (lireNumeroOs, 🔵) ; (4) la liste
  *   « Signature » est celle des signataires habilités réglée par le cabinet (signatairesHabilites, J18), et rien
  *   d'autre : déjà en place, comportement inchangé ;
- * - J61 (décision de Hugo du 17/11/2026 (J61), section « Suite » des notes : recommandations validées en bloc ; suite de
+ * - J61 (décision du 17/11/2026 (J61), section « Suite » des notes : recommandations validées en bloc ; suite de
  *   J56 ; règle de gestion, sans texte) : la date du segment <plan> est celle du PREMIER ENVOI, non celle de la création
  *   de la demande (segmentPlanOs, numeroterAuPremierEnvoi : comportement inchangé, lecture désormais décidée). Limite
  *   connue : un N° de ce format dont la date diffère de celle de l'envoi (attribué pour un envoi qui a échoué, repris un
  *   autre jour) n'est pas signalé ; l'appelant l'attribue le jour de l'envoi et ne l'enregistre qu'une fois l'envoi fait.
  *
- * Recommandations validées par Hugo le 17/11/2026 (J67 ; QUESTIONS-OUVERTES-DU-CODE-2026-11-17.md, partie A, R67 à R75 ;
+ * Recommandations validées le 17/11/2026 (J67 ; QUESTIONS-OUVERTES-DU-CODE-2026-11-17.md, partie A, R67 à R75 ;
  * textes lus sur Légifrance le 17/11/2026) :
  * - J67, R67 (avis du conseil syndical sous administration provisoire ; code confirmé) : quand il a les pouvoirs de
  *   l'assemblée, l'administrateur provisoire « doit avant de prendre à ce titre les décisions qui lui paraissent
@@ -402,6 +408,74 @@ import type { FormeEnvoiCourrier } from '@/lib/data/referentiels-gesteam-judicia
  *   cabinet (piecesVigilanceApresUrgence ; réglage non fixé : dû le jour de l'envoi) ; sans urgence constatée, le
  *   blocage reste ; la décennale obligatoire reste bloquante.
  *
+ * Décisions du 20/11/2026 (partie C des questions ouvertes du code, recommandations acceptées) :
+ * - Décision du 20/11/2026 (partie C, F67) : une opération de travaux « Rejeté » (résolution annulée en justice ou
+ *   rapportée par une nouvelle assemblée, ou projet rejeté) n'admet plus aucun ordre de service : l'OS dont l'opération
+ *   est fournie (budgetTravaux) est bloqué (operation_travaux_rejetee ; refusAppelOuOrdreDeServiceOperation,
+ *   travaux-operations.ts ; L. 1965 art. 42, al. 2) ;
+ * - Décision du 20/11/2026 (partie C, F77) : quand la liste des signataires habilités du cabinet est fournie
+ *   (signatairesHabilites, J18 ; aussi dans les options du visa), un constat d'urgence fait par une personne qui n'y
+ *   figure pas, et qui n'est pas l'administrateur désigné, ne vaut pas constat : l'urgence n'est pas retenue
+ *   (urgenceRetenue), l'OS reste soumis à l'avis du conseil syndical (D. 1967 art. 62-7), à la suspension de L. 1965
+ *   art. 42, al. 3 et au blocage de la vigilance ; le constat lève deux protections légales, il doit venir de quelqu'un qui
+ *   peut agir au nom de l'administrateur provisoire, comme la signature. L'alerte constat_urgence_auteur_non_habilite dit
+ *   ce qui reste dû et de faire constater l'urgence par un signataire habilité ; elle n'est plus « à confirmer » ;
+ * - Décision du 20/11/2026 (partie C, F81) : blocage gardé avant l'OS (opération dès 5 000 € HT, montant inconnu, ou
+ *   décennale obligatoire), que les pièces manquent ou n'aient pas été saisies : la vérification se fait « lors de la
+ *   conclusion » du contrat (C. trav. art. L. 8222-1), l'OS conclut le marché (C. civ. art. 1121), et le donneur d'ordre
+ *   n'est réputé avoir vérifié que s'il s'est fait remettre les documents de l'art. D. 8222-5 (Cass. 2e civ.,
+ *   05/12/2024, n° 22-21.152, Bull.) : une pièce non saisie est une pièce non remise (solidarité financière, L. 8222-2).
+ *   Seule exception, déjà codée : sous urgence constatée, l'absence des pièces de vigilance donne une alerte forte (J67,
+ *   R75), la décennale obligatoire restant bloquante. Le message dit quelles pièces manquent et comment les saisir
+ *   (controle_declaratif_non_fait, plus « à confirmer » ; vigilance-entreprises.ts pour les pièces saisies) ;
+ * - Décision du 20/11/2026 (partie C, F82), suite de J51, J52 et J53 : (1) majorité de la résolution exécutée non saisie :
+ *   BLOQUANT (majorite_resolution_non_renseignee), comme une fin de délai inconnue, sauf urgence retenue : sans majorité,
+ *   on ne sait pas si la suspension de L. 1965 art. 42, al. 3 s'applique ; (2) fondement non choisi dans la liste :
+ *   BLOQUANT (fondement_non_renseigne ; « entretien » est un choix de la liste, qui ne déclenche pas l'art. 42) ; (3) AG
+ *   contestée par une assignation reçue au plus tard le jour de l'envoi (assignationsContestationAg) : alerte
+ *   ag_contestee_par_assignation sur tout OS qui exécute une de ses résolutions, l'exécution n'empêchant pas l'annulation
+ *   (Cass. 3e civ., 24/11/2021, n° 20-22.487, cité par le registre, non relu ici) ; (4) demande d'aide juridictionnelle
+ *   connue, déposée avant la fin du délai d'un copropriétaire : la fin du délai est inconnue pour lui, blocage (cause
+ *   aide_juridictionnelle_demandee, statut-assemblee.ts ; D. n° 2020-1717 du 28/12/2020, art. 43) ; (5) fin du délai
+ *   établie hors de l'outil : saisie avec un motif et une pièce, tracée (etablirFinDelaiHorsOutil, statut-assemblee.ts),
+ *   lue comme une fin connue.
+ *
+ * Décisions du 30/11/2026 (questions produit, section C.10, recommandations acceptées) :
+ * - Décision du 30/11/2026 (questions produit, F78) : visa interne exigé dans quatre cas : (1) un seuil de L. 1965
+ *   art. 21, al. 2 voté est atteint (déjà codé : consultation_conseil_syndical, mise_en_concurrence) ; (2) tout OS
+ *   d'exécution forcée, confié à un commissaire de justice (execution_forcee : soumis d'office ; ce n'est pas un réglage
+ *   du cabinet, des règles qui l'en sortent sont refusées, verifierReglesVisa) ;
+ *   (3) toute convention avec une entreprise liée au cabinet (D. 1967 art. 39 ; déjà codé : convention_liee) ; (4) à
+ *   partir d'un montant fixé par le cabinet (seuil_cabinet : seuilPrevuTtcCentimes, réglage vide par défaut). Le viseur a
+ *   le rôle Direction par défaut, ou Juridique au choix du cabinet (ROLES_VISEURS_ADMIS : aucun autre rôle ne se règle).
+ *   Ni le rédacteur ni le signataire de l'OS ne visent leur propre pièce (PieceVisee.exclusDuVisa ; principe des quatre
+ *   yeux), et le visa tombe dès que l'OS change (déjà codé : empreinte). Aucun texte ne fixe ce visa interne : règles de
+ *   gestion. Textes cités : D. 1967 art. 39, version en vigueur depuis le 04/07/2020, relu sur Légifrance le 02/12/2026 ;
+ *   L. 1965 art. 21, al. 2, version en vigueur depuis le 01/06/2020, relu le même jour (« à partir duquel », pour les
+ *   deux montants). Déduit (🔵) : le rédacteur est le collaborateur renseigné sur la sortie (redacteurId, facultatif) ;
+ *   non renseigné, celui qui demande le visa en tient lieu (déjà exclu) ; un visa donné par une personne devenue ensuite
+ *   signataire ou rédacteur est à revoir (visa_a_revoir, bloquant ; la revue le fait retomber) ; le seuil du cabinet
+ *   compte le montant égal (« à partir de », comme les seuils de l'art. 21), la décision disant « au-delà » : à confirmer
+ *   par le référent métier.
+ * - Décision du 30/11/2026 (questions produit, F79) : le visa se déclenche automatiquement quand le montant prévu de
+ *   l'OS, TTC, atteint un seuil voté de L. 1965 art. 21, al. 2 (comportement gardé : la consultation du conseil syndical
+ *   et la mise en concurrence sont obligatoires « à partir » de ces montants, comparés en TTC, décision J6 ; le visa
+ *   vérifie qu'elles ont eu lieu). Sans montant voté, la loi n'oblige à rien : pas de seuil par défaut. En option, un seuil
+ *   du cabinet (seuilPrevuTtcCentimes), désactivé par défaut, présenté comme une règle interne et jamais comme un texte
+ *   (motif seuil_cabinet : aucun fondement cité).
+ * - Décision du 30/11/2026 (questions produit, F80) : la fiche entreprise porte le champ « lien avec le cabinet ou ses
+ *   collaborateurs » (fiche-entreprise.ts, FicheEntreprise.lienCabinet) : « aucun » ou « lien déclaré », avec la nature
+ *   du lien, la date de la déclaration et son auteur ; chaque demande le reprend automatiquement
+ *   (OptionsVisa.lienCabinetEntreprise, lu par lienEntreprise : motifs du visa et contrôle avant l'envoi). Le reste ne
+ *   change pas : alerte tant que le lien est inconnu, blocage si l'entreprise a changé depuis la réponse. Le lien tient à
+ *   l'entreprise, pas à la demande : le déclarer une fois évite les oublis et les réponses différentes pour une même
+ *   entreprise (D. 1967 art. 39, dernier alinéa : le syndic précise « la nature des liens » ; relu sur Légifrance le
+ *   02/12/2026). Déduit (🔵) : la fiche répond pour l'entreprise ACTUELLE de la demande seulement ; quand elle répond,
+ *   elle prévaut sur la réponse saisie à la main sur l'OS, périmée ou non ; quand elle ne dit rien, la réponse saisie sur
+ *   l'OS vaut comme avant (entrepriseLiee, entrepriseLieeDeclareePour) ; par prudence, un « lié » saisi sur l'OS pour
+ *   cette entreprise n'est pas effacé par une fiche « aucun » : la convention reste liée et l'écart est signalé
+ *   (lien_entreprise_contredit_fiche, alerte), à confirmer par le référent métier.
+ *
  * 🔵 Déduit (règles de ce module) :
  * - N° (séquence par mandat : décision 1) : attribué au premier envoi (J56), une fois, puis figé ; un N° hors du format,
  *   ou d'un autre segment mandat que celui de la séquence (segmentMandat), est signalé hors séquence, un N° déjà porté par une autre demande du
@@ -422,7 +496,8 @@ import type { FormeEnvoiCourrier } from '@/lib/data/referentiels-gesteam-judicia
  *   visa, au lieu de « revoir l'ordre de service » auparavant) ; le gel après la sortie (envoi de l'OS, dépôt du courrier)
  *   et les motifs du visa restent propres à chaque pièce ;
  * - viseur : un rôle de rolesViseurs (Direction par défaut, d'après CircuitValidationModule : « validé et signé par la
- *   direction »), autre que le collaborateur qui a demandé le visa ; le refus est motivé ;
+ *   direction » ; ou Juridique, au choix du cabinet), autre que le collaborateur qui a demandé le visa, que le rédacteur
+ *   et que le signataire de la pièce (Décision du 30/11/2026, questions produit, F78) ; le refus est motivé ;
  * - premier envoi : à l'entreprise de la demande, par le canal choisi, après controlerAvantEnvoiOs ; les envois suivants
  *   sont des rediffusions (copie à une fiche porteuse) d'un OS diffusable ; « Diffusable » se règle avant comme après le
  *   premier envoi (marquerDiffusable) ; relance et réception concernent l'entreprise du premier envoi ; horodatages
@@ -489,18 +564,14 @@ import type { FormeEnvoiCourrier } from '@/lib/data/referentiels-gesteam-judicia
  *   la vigilance donne une alerte forte au lieu d'un blocage (J67, R75), pièces fournies ou non, montant HT connu ou non
  *   (relecture du 18/11/2026 : avec des pièces, un montant HT inconnu ne rend plus le contrôle impossible) ;
  * - urgence RETENUE (décision 6) : délai « urgence » ou fondement « urgence de sauvegarde », AVEC le constat complet de
- *   l'administrateur provisoire (date valide, motif non vide, collaborateur identifié ; refusé incomplet à la saisie ; un
+ *   l'administrateur provisoire (date valide, motif non vide, collaborateur identifié, signataire habilité ou
+ *   administrateur désigné quand la liste du cabinet est fournie : F77 ; refusé incomplet à la saisie ; un
  *   constat incomplet repris d'ailleurs ne vaut pas constat, alerte ; daté après l'envoi, il bloque celui-ci : J46) ;
  *   elle seule lève l'avis préalable de D. 1967 art. 62-7 et la suspension de L. 1965 art. 42, al. 3 (même constat pour
  *   les deux) ; un constat saisi sans délai « urgence » est signalé (alerte) et ne lève rien ; un délai « prioritaire » ne
  *   vaut pas urgence, même constatée (décision J16 du 03/11/2026) ; urgence non retenue : le message ne nomme ce
  *   qui reste dû que lorsque cela s'applique (l'avis pour une intervention au titre des pouvoirs de l'assemblée, la
  *   suspension pour l'exécution d'une résolution votée aux art. 25 ou 26) ;
- * - auteur du constat d'urgence face aux signataires habilités (décisions 6 et 8), interprétation à confirmer par Hugo :
- *   le constat est fait au nom de l'administrateur provisoire, comme la signature de l'OS ; quand l'appelant fournit la
- *   liste du cabinet (signatairesHabilites), un constat dont l'auteur n'y figure pas, et n'est pas l'administrateur
- *   désigné (administrateurDesigneId), est signalé, alerte à confirmer (constat_urgence_auteur_non_habilite), sans
- *   blocage : il ne change pas l'urgence retenue ou non ;
  * - convention liée sous administration provisoire : le « syndic » de D. 1967 art. 39 est l'administrateur provisoire,
  *   ses « préposés » les collaborateurs du cabinet (J67, R71) ; la réponse sur le lien (entrepriseLiee) vaut pour
  *   l'entreprise de la demande au moment où elle est saisie (entrepriseLieeDeclareePour) : l'entreprise changée, la
@@ -519,37 +590,18 @@ import type { FormeEnvoiCourrier } from '@/lib/data/referentiels-gesteam-judicia
  *   25-1.
  *
  * 🔴 Non établi — questions :
- * - Hugo (suite de la décision 8) : l'auteur du constat d'urgence doit-il être un signataire habilité (ici :
- *   interprétation, alerte à confirmer constat_urgence_auteur_non_habilite, sans blocage) ?
- * - Hugo, avec un juriste (J67, R72 appliquée ; marque gardée, comme R72 le demande) : aucun texte ni arrêt lu ne dit
+ * - Référent métier, avec un juriste (J67, R72 appliquée ; marque gardée, comme R72 le demande) : aucun texte ni arrêt lu ne dit
  *   qu'un salarié qui n'est pas administrateur judiciaire engage le syndicat en signant l'OS « pour ordre » ; avis d'un
  *   juriste à demander avant de retirer cette marque.
- * - Frédéric : quand un visa de gestion est-il nécessaire (seuil, natures, exécution forcée : aucun par défaut) et quels
- *   rôles visent (Direction par défaut ; Juridique ?) ; le rédacteur ou le signataire peut-il viser ; un visa donné
- *   tombe-t-il quand l'OS change (oui ici) ? Pour les courriers (même circuit, décision 4) : quels motifs déclenchent leur
- *   visa, et sur quels champs porte-t-il (empreinte) ?
- * - Frédéric ou Hugo : les seuils de L. 1965 art. 21, al. 2 déclenchent-ils le visa automatiquement (oui ici) ? Sans montant
- *   fixé par l'assemblée, la consultation n'est pas obligatoire : faut-il un seuil par défaut du cabinet
- *   (seuilPrevuTtcCentimes, règle de gestion) ?
- * - Frédéric : la fiche entreprise portera-t-elle le lien avec le cabinet ou le syndic ? Sinon entrepriseLiee se déclare à
- *   la main, pour l'entreprise de la demande (alerte tant qu'il est inconnu, bloquant quand l'entreprise a changé depuis
- *   la réponse).
- * - vigilance du code du travail (relevée au point 43 ; L. 8221-2 et L. 8222-1 relus le 17/11/2026 pour J67, R75 : sous
- *   urgence constatée, alerte forte) : bloquante avant l'envoi sans urgence constatée, y compris quand les pièces ne
- *   sont pas fournies, à confirmer.
- * - Hugo (suite de J51) : deux contournements du blocage restent ouverts, laissés tels quels : une majorité de la
- *   résolution non saisie ne donne qu'une alerte (majorite_resolution_non_renseignee) et la fin du délai n'est alors pas
- *   regardée ; un fondement non saisi ne donne qu'une alerte (fondement_non_renseigne) et l'art. 42 n'est pas contrôlé.
- *   Faut-il bloquer aussi l'OS qui exécute une résolution d'AG sans majorité saisie (proposé par les notes) ? Et l'OS
- *   sans fondement (proposé : garder l'alerte, car bloquer irait au-delà de l'art. 42 : entretien courant) ? Faut-il
- *   une alerte quand une assignation en contestation est reçue, et une information sur l'aide juridictionnelle (D.
- *   n° 2020-1717 art. 43), proposées par les notes et non codées ? Une saisie motivée de la fin du délai établie hors de
- *   l'outil (AG ancienne) est-elle voulue ? (Un troisième contournement, la date seule finDelaiContestationAg, qui
- *   pouvait être une fin minimale ou sans report, est fermé depuis la relecture du 14/11/2026 : seule une AG dont les
- *   notifications sont saisies laisse partir l'OS, ce qui rend la saisie motivée plus utile pour les AG anciennes.) La
- *   fin calculée mais à confirmer ne donne qu'une alerte (delai_contestation_a_confirmer) : pour la LRE sans consentement
- *   et la demande reçue juste avant le 25/12/2025, la question est fermée par J52 et J53 (17/11/2026 : refus, donc
- *   blocage).
+ * - Question produit, courriers (même circuit, décision 4) : quels motifs déclenchent leur visa, et sur quels champs
+ *   porte-t-il (empreinte) ? La décision du 30/11/2026 (questions produit, F78) règle le visa de l'ordre de service et
+ *   n'en dit rien.
+ * - Question produit, visa de l'ordre de service (F78), à confirmer par le référent métier : par défaut seule la
+ *   Direction vise, et le signataire ne vise pas sa propre pièce. Dans un cabinet où une seule personne a le rôle
+ *   Direction et signe les OS, personne ne peut donc viser un OS soumis au visa, dont tout OS d'exécution forcée : il ne
+ *   part pas tant qu'une seconde personne Direction ne vise pas, ou que le cabinet ne règle pas le rôle Juridique. Garder
+ *   tel quel et le dire à l'écran, ou admettre en dernier recours un autre viseur ? En attendant : comportement gardé
+ *   (blocage, par prudence).
  *
  * Branché au point 46 : suivi-a-faire.ts, famille « demandes » et nature « relance_os » (relancesOsDues, lu par
  * depuisDemandes ; attendus et relanceAFixer en plus des champs d'ElementAFaire, dont aConfirmer, toujours faux, garde
@@ -566,6 +618,8 @@ import type { FormeEnvoiCourrier } from '@/lib/data/referentiels-gesteam-judicia
  * référence ; courrier de l'envoi ou de la rediffusion qui a porté l'OS, aussi pour une réception par courrier AR sans
  * AR ; première présentation tirée du courrier), puis devisCaducALaReception et preuveReceptionOs ; preuveDeDiffusion
  * avec la sortie et le courrier lié de toute ligne par courrier AR (« ar_ecart_courrier » : montrer ecartArCourrier) ;
+ * lienCabinetEntreprise tiré de la fiche de l'entreprise de la demande (Prestataire.fiche.lienCabinet ; F80), et saisie
+ * du champ sur la fiche (écran) ;
  * signataires (décision 8) : signatairesHabilites tiré du réglage du cabinet, avec la qualité de chacun (J67, R72),
  * administrateurDesigneId tiré du MANDAT (l'administrateur provisoire que la décision du président du tribunal
  * judiciaire désigne pour ce mandat, L. 1965 art. 29-1, I ; volet judiciaire de mandat-judiciaire.ts, Associé 1 et
@@ -581,7 +635,9 @@ import type { FormeEnvoiCourrier } from '@/lib/data/referentiels-gesteam-judicia
  * (preparerCourrier, controlerDepot), gabarits-courrier.ts et les écrans des courriers porteront un CircuitVisa, décriront
  * le courrier en PieceVisee (sortie : « le dépôt »), appliqueront appliquerActionVisa et revoirCircuitVisa, et refuseront
  * le dépôt tant qu'anomaliesCircuitVisa n'est pas vide ; VISAS_SORTIE, CANAUX_ENVOI_OS et FORME_ENVOI_PAR_CANAL vers
- * referentiels-gesteam-judiciaire.ts ; table de SortieOrdreService et écran (Frédéric).
+ * referentiels-gesteam-judiciaire.ts ; table de SortieOrdreService et écran (Frédéric) ; décision du 20/11/2026 (partie
+ * C, F82) : assignations reçues (assignationsContestationAg), demandes d'aide juridictionnelle connues et fins de délai
+ * établies hors de l'outil, avec leur pièce, à enregistrer (aucune table : données fournies par l'appelant).
  */
 
 // ─── Référentiels ─────────────────────────────────────────────────────────────────────────────
@@ -593,7 +649,7 @@ export type VisaSortie = (typeof VISAS_SORTIE)[number]
 export const VISAS_PERMETTANT_ENVOI: ReadonlySet<VisaSortie> = new Set<VisaSortie>(['Visa donné', 'Sortie libre'])
 
 /**
- * Canal d'envoi : valeurs de la liste « Envoi » de la tranche 34 (décision de Hugo du 03/11/2026) ; la messagerie VitFix,
+ * Canal d'envoi : valeurs de la liste « Envoi » de la tranche 34 (décision du 03/11/2026) ; la messagerie VitFix,
  * puis les formes d'envoi des courriers.
  */
 export const CANAUX_ENVOI_OS = ['messagerie_vitfix', 'courriel', 'courrier', 'courrier_ar', 'sms'] as const
@@ -646,7 +702,7 @@ const CADRE_PAR_FONDEMENT: Readonly<Record<FondementOs, { libelle: string; texte
 
 /**
  * Majorités dont les travaux ne s'exécutent pas pendant le délai de contestation (L. 1965 art. 42, al. 3), et leur article ;
- * l'unanimité n'en est pas (décision 7 (c), confirmée par Hugo le 06/11/2026 : ni opposant ni défaillant, donc aucune
+ * l'unanimité n'en est pas (décision 7 (c), confirmée le 06/11/2026 : ni opposant ni défaillant, donc aucune
  * action de l'al. 2).
  */
 const MAJORITES_SUSPENSIVES: ReadonlyMap<TypeMajorite, string> = new Map<TypeMajorite, string>([
@@ -665,13 +721,13 @@ export const LONGUEUR_MAX_OBJET_OS = 200
 /** « Plusieurs devis », ou « plusieurs entreprises » pour un devis descriptif (D. 1967 art. 19-2) : au moins deux (J67, R70). */
 export const NOMBRE_MIN_DEVIS_CONCURRENCE = 2
 /**
- * Durée au-delà de laquelle le devis accepté par l'OS est caduc, comptée de sa date (décision J47 de Hugo du 06/11/2026) :
+ * Durée au-delà de laquelle le devis accepté par l'OS est caduc, comptée de sa date (décision J47 du 06/11/2026) :
  * règle du cabinet, aucun texte.
  */
 export const MOIS_CADUCITE_DEVIS_OS = 12
 /**
  * Ancienneté du devis, comptée de sa date, à partir de laquelle le contrôle avant l'envoi recommande de demander à
- * l'entreprise si son prix est maintenu ou révisé (décision J49 de Hugo du 10/11/2026 : « oui mais peut-être une
+ * l'entreprise si son prix est maintenu ou révisé (décision J49 du 10/11/2026 : « oui mais peut-être une
  * revalorisation est à demander à l'entreprise ») : règle du cabinet, aucun texte. À 12, seul le jour anniversaire
  * déclenche l'alerte (au-delà, J47 refuse le devis) ; le cabinet peut l'avancer en baissant ce seuil.
  */
@@ -735,10 +791,10 @@ const horodatageFr = (e: { date: string; heure: string }): string => `${fr(e.dat
 // ─── Numérotation <mandat>.<plan>.<rang> ──────────────────────────────────────────────────────
 
 export interface SegmentsNumeroOs {
-  /** Code du mandat dans le N° : la séquence est celle du mandat (décision de Hugo du 03/11/2026). */
+  /** Code du mandat dans le N° : la séquence est celle du mandat (décision du 03/11/2026). */
   mandat: string
   /**
-   * Segment <plan> du N° : la date du premier envoi, au format AAAAMMJJ (décisions de Hugo du 17/11/2026, J56 et J61 :
+   * Segment <plan> du N° : la date du premier envoi, au format AAAAMMJJ (décisions du 17/11/2026, J56 et J61 :
    * segmentPlanOs) ; il ne découpe pas la séquence (J11). Un N° repris de Gestéam garde le segment lu.
    */
   plan: string
@@ -752,8 +808,8 @@ const SEGMENT_NUMERO = /^[^.\s]+$/
 const NUMERO_OS = /^([^.\s]+)\.([^.\s]+)\.(\d{1,9})$/
 
 /**
- * Segment <plan> du N° attribué au premier envoi : la date de cet envoi au format AAAAMMJJ (décision de Hugo du
- * 17/11/2026, J56 : « le plan, c'est la date » ; date du premier envoi, puisque le N° lui est attribué : décision de Hugo
+ * Segment <plan> du N° attribué au premier envoi : la date de cet envoi au format AAAAMMJJ (décision du
+ * 17/11/2026, J56 : « le plan, c'est la date » ; date du premier envoi, puisque le N° lui est attribué : décision
  * du 17/11/2026, J61).
  */
 export function segmentPlanOs(premierEnvoiLe: string): string {
@@ -762,7 +818,7 @@ export function segmentPlanOs(premierEnvoiLe: string): string {
 }
 
 /**
- * N° « mandat.plan.rang » : segments non vides sans point ni espace, rang entier ≥ 1 écrit sans zéros (décision de Hugo
+ * N° « mandat.plan.rang » : segments non vides sans point ni espace, rang entier ≥ 1 écrit sans zéros (décision
  * du 17/11/2026, J56 : 125.20261117.7), au plus 50 caractères.
  */
 export function formaterNumeroOs({ mandat, plan, rang }: NumeroOs): string {
@@ -792,7 +848,7 @@ export function lireNumeroOs(numero: string | null): NumeroOs | null {
 }
 
 /**
- * Rang suivant dans la séquence du mandat (décision de Hugo du 03/11/2026 : séquence par mandat) : le plus grand rang de
+ * Rang suivant dans la séquence du mandat (décision du 03/11/2026 : séquence par mandat) : le plus grand rang de
  * ce segment mandat, tous plans confondus (toutes dates de premier envoi confondues depuis J56), + 1. Seuls les N°
  * attribués comptent : une demande abandonnée avant l'envoi n'a pas consommé de numéro (J56).
  */
@@ -813,7 +869,7 @@ export interface AttributionNumeroOs {
 }
 
 /**
- * Numérote la demande (copie) AU PREMIER ENVOI de son OS, dans la séquence de son mandat (décision de Hugo du
+ * Numérote la demande (copie) AU PREMIER ENVOI de son OS, dans la séquence de son mandat (décision du
  * 17/11/2026, J56 ; pas à la création : une demande abandonnée avant l'envoi ne consomme pas de numéro) : N°
  * <mandat>.<AAAAMMJJ du premier envoi>.<rang suivant du mandat, toutes dates confondues, sans zéros>, ex. 125.20261117.7.
  * L'appelant l'attribue le jour de l'envoi, juste avant le corps de la messagerie VitFix (reference_aj) et envoyerOs, et
@@ -887,7 +943,7 @@ export interface EvenementDiffusion {
 }
 
 /**
- * Accusé de réception (AR) qui fait preuve de la réception de l'OS (décision de Hugo du 03/11/2026 : « l'AR fait preuve ») :
+ * Accusé de réception (AR) qui fait preuve de la réception de l'OS (décision du 03/11/2026 : « l'AR fait preuve ») :
  * l'avis de réception du courrier AR qui a porté l'OS à l'entreprise, envoi ou rediffusion (🔵). Aucune caducité n'est
  * attachée à l'AR : « AR caduc après 1 an » vise le devis, caduc un an après sa date (J47, MOIS_CADUCITE_DEVIS_OS).
  */
@@ -973,7 +1029,7 @@ export type SourceAutorisationConvention = (typeof SOURCES_AUTORISATION_CONVENTI
 const SOURCES_AUTORISATION: ReadonlySet<string> = new Set(SOURCES_AUTORISATION_CONVENTION)
 
 /**
- * Constat de l'urgence par l'administrateur provisoire lui-même (décision de Hugo du 03/11/2026 : « nous constatons
+ * Constat de l'urgence par l'administrateur provisoire lui-même (décision du 03/11/2026 : « nous constatons
  * l'urgence ») : daté, motivé, attribué au collaborateur qui agit en son nom.
  */
 export interface ConstatUrgence {
@@ -994,17 +1050,22 @@ export interface RapportRecu {
 export interface SortieOrdreService extends CircuitVisa<CodeMotifVisa> {
   demandeId: string
   /**
-   * Signature : collaborateur qui signe pour le cabinet (décision de Hugo du 03/11/2026 : un collaborateur peut signer,
+   * Signature : collaborateur qui signe pour le cabinet (décision du 03/11/2026 : un collaborateur peut signer,
    * pas seulement l'administrateur désigné ; habilités : ContexteEnvoiOs.administrateurDesigneId et
    * signatairesHabilites) ; la liste « Signature » est celle des signataires habilités réglée par le cabinet, et rien
-   * d'autre (décision de Hugo du 17/11/2026, J56).
+   * d'autre (décision du 17/11/2026, J56).
    */
   signataireId: string | null
-  /** Délai : liste « Délai » de la tranche 34 = UrgenceOrdreAJ (décision de Hugo du 03/11/2026). */
+  /**
+   * Rédacteur de l'OS (Décision du 30/11/2026, questions produit, F78 : ni le rédacteur ni le signataire ne visent leur
+   * propre pièce). Facultatif ; absent ou null : non renseigné, le collaborateur qui demande le visa en tient lieu.
+   */
+  redacteurId?: string | null
+  /** Délai : liste « Délai » de la tranche 34 = UrgenceOrdreAJ (décision du 03/11/2026). */
   delai: UrgenceOrdreAJ
   /** Constat de l'urgence par l'administrateur provisoire ; null : aucun constat. */
   constatUrgence: ConstatUrgence | null
-  /** Envoi : canal choisi pour le premier envoi (liste « Envoi » = CANAUX_ENVOI_OS, décision de Hugo du 03/11/2026). */
+  /** Envoi : canal choisi pour le premier envoi (liste « Envoi » = CANAUX_ENVOI_OS, décision du 03/11/2026). */
   canal: CanalEnvoiOs | null
   diffusable: boolean
   relanceLe: string | null
@@ -1049,6 +1110,8 @@ export interface SortieOrdreService extends CircuitVisa<CodeMotifVisa> {
 
 export interface SaisieSortieOs {
   signataireId?: string | null
+  /** Rédacteur de l'OS (F78) ; null l'efface. */
+  redacteurId?: string | null
   delai?: UrgenceOrdreAJ
   /** Constat complet (date, motif et collaborateur non vides) ou null pour l'effacer ; incomplet : refusé. */
   constatUrgence?: ConstatUrgence | null
@@ -1148,7 +1211,7 @@ function appliquerLien(s: SortieOrdreService, saisie: SaisieSortieOs, prestatair
   }
 }
 
-/** Éléments du constat d'urgence et leur présence (décision de Hugo du 03/11/2026 : daté, motivé, attribué). */
+/** Éléments du constat d'urgence et leur présence (décision du 03/11/2026 : daté, motivé, attribué). */
 const ELEMENTS_CONSTAT: readonly (readonly [string, (c: ConstatUrgence) => boolean])[] = [
   ['date', (c) => estDateIsoValide(c.constateLe)],
   ['motif', (c) => texteOuNull(c.motif) !== null],
@@ -1185,6 +1248,7 @@ function appliquerSaisie(base: SortieOrdreService, saisie: SaisieSortieOs, prest
   const suite: SortieOrdreService = {
     ...s,
     signataireId: texteOuNull(garder(saisie.signataireId, s.signataireId)),
+    ...(saisie.redacteurId === undefined ? {} : { redacteurId: texteOuNull(saisie.redacteurId) }),
     delai: garder(saisie.delai, s.delai),
     constatUrgence: saisie.constatUrgence === undefined ? s.constatUrgence : lireConstatUrgence(saisie.constatUrgence),
     canal: garder(saisie.canal, s.canal),
@@ -1211,13 +1275,34 @@ function verifierLien(d: Demande, s: SortieOrdreService): void {
 }
 
 /**
- * Réponse sur le lien (D. 1967 art. 39) pour l'entreprise ACTUELLE de la demande ; null : non renseignée, ou donnée pour
- * une autre entreprise (périmée).
+ * Lien porté par la fiche d'une entreprise (Décision du 30/11/2026, questions produit, F80) : l'entreprise de la fiche et
+ * son champ « lien avec le cabinet ou ses collaborateurs » (absent ou null : inconnu).
  */
-export const lienEntreprise = (
-  d: Pick<Demande, 'prestataireId'>,
-  c: Pick<SortieOrdreService, 'entrepriseLiee' | 'entrepriseLieeDeclareePour'>,
-): boolean | null => (lienPerime(d, c) ? null : c.entrepriseLiee)
+export interface LienCabinetEntreprise extends Pick<FicheEntreprise, 'lienCabinet'> {
+  prestataireId: string
+}
+
+/** Ce que la fiche dit du lien pour l'entreprise ACTUELLE de la demande (F80) ; null : fiche absente, d'une autre entreprise, ou sans déclaration. */
+const lienSelonFiche = (d: Pick<Demande, 'prestataireId'>, fiche: LienCabinetEntreprise | undefined): boolean | null =>
+  fiche !== undefined && d.prestataireId !== null && fiche.prestataireId === d.prestataireId ? entrepriseLieeSelonFiche(fiche) : null
+
+type ReponseLien = Pick<SortieOrdreService, 'entrepriseLiee' | 'entrepriseLieeDeclareePour'>
+
+/** Réponse saisie à la main sur l'OS pour l'entreprise actuelle de la demande ; null : non renseignée, ou périmée. */
+const lienSaisiSurOs = (d: Pick<Demande, 'prestataireId'>, c: ReponseLien): boolean | null => (lienPerime(d, c) ? null : c.entrepriseLiee)
+
+/**
+ * Réponse sur le lien (D. 1967 art. 39) pour l'entreprise ACTUELLE de la demande. La fiche de l'entreprise, quand elle
+ * répond, est reprise (F80) ; sinon la réponse saisie sur l'OS ; null : non renseignée, ou donnée pour une autre
+ * entreprise (périmée). Par prudence, un « lié » saisi sur l'OS pour cette entreprise n'est pas effacé par une fiche
+ * « aucun ».
+ */
+export function lienEntreprise(d: Pick<Demande, 'prestataireId'>, c: ReponseLien, fiche?: LienCabinetEntreprise): boolean | null {
+  const surOs = lienSaisiSurOs(d, c)
+  const selonFiche = lienSelonFiche(d, fiche)
+  if (selonFiche === null) return surOs
+  return selonFiche || surOs === true
+}
 
 /**
  * Autorisation de l'assemblée (L. 1965 art. 18-1 A, II ; D. 1967 art. 39) pour l'entreprise ACTUELLE de la demande ; null :
@@ -1271,15 +1356,29 @@ export interface ReglesVisaOs {
   seuilPrevuTtcCentimes: number | null
   /** Natures soumises au visa (comparées sans casse ni accents). */
   naturesSoumises: ReadonlySet<string>
-  executionForceeSoumise: boolean
+  /**
+   * Tout OS d'exécution forcée (confié à un commissaire de justice) demande un visa (F78) : toujours vrai. Ce n'est pas un
+   * réglage du cabinet ; des règles reprises d'ailleurs avec une autre valeur sont refusées (verifierReglesVisa).
+   */
+  executionForceeSoumise: true
+  /** Rôles qui visent : pris dans ROLES_VISEURS_ADMIS, au moins un (F78). */
   rolesViseurs: ReadonlySet<RoleCabinet>
 }
 
-/** Aucun visa de gestion par défaut ; viseur : la Direction (🔵, 🔴 à Frédéric). */
+/**
+ * Rôles qu'un cabinet peut charger du visa (Décision du 30/11/2026, questions produit, F78) : Direction par défaut, ou
+ * Juridique au choix du cabinet.
+ */
+export const ROLES_VISEURS_ADMIS = ['Direction', 'Juridique'] as const satisfies readonly RoleCabinet[]
+
+/**
+ * Décision du 30/11/2026 (questions produit, F78) : tout OS d'exécution forcée est soumis au visa d'office ; ni seuil du
+ * cabinet ni nature soumise par défaut (réglages vides) ; viseur : la Direction.
+ */
 export const REGLES_VISA_PAR_DEFAUT: ReglesVisaOs = Object.freeze({
   seuilPrevuTtcCentimes: null,
   naturesSoumises: new Set<string>(),
-  executionForceeSoumise: false,
+  executionForceeSoumise: true,
   rolesViseurs: new Set<RoleCabinet>(['Direction']),
 })
 
@@ -1291,9 +1390,23 @@ export interface OptionsVisa {
    * sans pouvoir de l'assemblée (J67, R68).
    */
   decisionsAgEnVigueur?: readonly DecisionAnnuelle[]
-  /** Pouvoirs de l'assemblée confiés par l'ordonnance (J67, R68 : seuils fixés par l'administrateur provisoire) ; absent : non contrôlé. */
-  mandat?: Pick<CadreMandatOs, 'pouvoirsAg'>
+  /**
+   * Pouvoirs de l'assemblée confiés par l'ordonnance (J67, R68 : seuils fixés par l'administrateur provisoire) ; absent :
+   * non contrôlé. Administrateurs désignés : auteurs du constat d'urgence toujours admis (Décision du 20/11/2026, partie C, F77).
+   */
+  mandat?: Pick<CadreMandatOs, 'pouvoirsAg' | 'administrateursIds'>
+  /**
+   * Lien avec le cabinet porté par la fiche de l'entreprise de la demande (Décision du 30/11/2026, questions produit,
+   * F80) : chaque demande le reprend ; absent, d'une autre entreprise ou sans déclaration : la réponse saisie sur l'OS vaut.
+   */
+  lienCabinetEntreprise?: LienCabinetEntreprise
 }
+
+/**
+ * Options du visa, avec ce qui dit qui constate l'urgence (Décision du 20/11/2026, partie C, F77) : la liste des
+ * signataires habilités du cabinet et l'administrateur désigné (champs de ContexteEnvoiOs) ; absents : non contrôlé.
+ */
+export type OptionsMotifsVisa = OptionsVisa & Partial<Pick<ContexteEnvoiOs, 'signatairesHabilites' | 'administrateurDesigneId'>>
 
 /** Ce que la sortie dit du cadre de l'OS. */
 export type CadreVisa = Pick<SortieOrdreService, 'fondement' | 'constatUrgence' | 'entrepriseLiee' | 'entrepriseLieeDeclareePour' | 'delai'>
@@ -1301,9 +1414,28 @@ export type CadreVisa = Pick<SortieOrdreService, 'fondement' | 'constatUrgence' 
 /** Urgence demandée : délai « urgence » ou fondement « urgence de sauvegarde » (un délai « prioritaire » n'en est pas une). */
 const urgenceDemandee = (c: Pick<SortieOrdreService, 'delai' | 'fondement'>): boolean => c.delai === 'urgence' || c.fondement === 'urgence_sauvegarde'
 
-/** Urgence retenue : demandée, et constatée par l'administrateur provisoire (constat complet ; décision de Hugo du 03/11/2026). */
+/** Urgence retenue : demandée, et constatée par l'administrateur provisoire (constat complet ; décision du 03/11/2026). */
 const urgenceConstatee = (c: Pick<SortieOrdreService, 'delai' | 'fondement' | 'constatUrgence'>): boolean =>
   urgenceDemandee(c) && constatComplet(c.constatUrgence)
+
+/** Ce qui dit qui peut constater l'urgence : signataires habilités et administrateurs désignés (F77). */
+type ContexteConstat = Pick<OptionsMotifsVisa, 'signatairesHabilites' | 'administrateurDesigneId' | 'mandat'>
+
+/**
+ * Auteur du constat d'urgence qui n'est ni dans la liste des signataires habilités du cabinet, quand elle est fournie, ni
+ * l'administrateur désigné (Décision du 20/11/2026, partie C, F77) ; null : auteur admis, liste absente ou aucun constat.
+ */
+function auteurConstatNonHabilite(s: Pick<SortieOrdreService, 'constatUrgence'>, contexte: ContexteConstat): string | null {
+  const auteur = texteOuNull(s.constatUrgence?.collaborateurId)
+  return auteur !== null && horsDesHabilites(auteur, contexte) ? auteur : null
+}
+
+/**
+ * Urgence RETENUE : constatée (urgenceConstatee) par un signataire habilité ou l'administrateur désigné quand la liste du
+ * cabinet est fournie ; sinon le constat ne vaut pas constat (Décision du 20/11/2026, partie C, F77).
+ */
+const urgenceRetenue = (s: Pick<SortieOrdreService, 'delai' | 'fondement' | 'constatUrgence'>, contexte: ContexteConstat): boolean =>
+  urgenceConstatee(s) && auteurConstatNonHabilite(s, contexte) === null
 
 const motif = (code: CodeMotifVisa, message: string, fondement: string | null = null, aConfirmer = false): MotifVisa => ({
   code,
@@ -1315,16 +1447,32 @@ const motif = (code: CodeMotifVisa, message: string, fondement: string | null = 
 const motifPrevuInconnu = (): MotifVisa =>
   motif('prevu_inconnu', 'Prévu inconnu (ni prix ni devis associé) : les seuils du visa ne peuvent pas être appréciés.')
 
+/** Règles du visa (F78) : l'exécution forcée y est soumise d'office ; des règles qui l'en sortent sont refusées. */
+function verifierReglesVisa(regles: ReglesVisaOs): void {
+  const soumise: unknown = regles.executionForceeSoumise
+  if (soumise !== true)
+    throw new Error(
+      "Réglage du visa refusé : tout OS d'exécution forcée (confié à un commissaire de justice) est soumis au visa, ce n'est pas un réglage du cabinet — Décision du 30/11/2026 (questions produit, F78).",
+    )
+}
+
 function motifsDeGestion(d: Demande, regles: ReglesVisaOs): MotifVisa[] {
+  verifierReglesVisa(regles)
   const motifs: MotifVisa[] = []
   const prevu = prevuDemande(d)
   const seuil = regles.seuilPrevuTtcCentimes
   if (seuil !== null && prevu === null) motifs.push(motifPrevuInconnu())
   else if (seuil !== null && prevu !== null && prevu >= seuil)
-    motifs.push(motif('seuil_cabinet', `Prévu de ${euros(prevu)} TTC, au moins égal au seuil du cabinet (${euros(seuil)}) : règle de gestion.`))
+    motifs.push(motif('seuil_cabinet', `Prévu de ${euros(prevu)} TTC, au moins égal au seuil du cabinet (${euros(seuil)}) : règle interne du cabinet.`))
   const natures = new Set([...regles.naturesSoumises].map(normaliserTexte))
   if (natures.has(normaliserTexte(d.nature))) motifs.push(motif('nature_soumise', `Nature « ${d.nature} » soumise au visa : règle de gestion.`))
-  if (d.executionForcee && regles.executionForceeSoumise) motifs.push(motif('execution_forcee', 'Exécution forcée soumise au visa : règle de gestion.'))
+  if (d.executionForcee)
+    motifs.push(
+      motif(
+        'execution_forcee',
+        'Exécution forcée (ordre de service confié à un commissaire de justice) soumise au visa : règle de gestion — Décision du 30/11/2026 (questions produit, F78).',
+      ),
+    )
   return motifs
 }
 
@@ -1369,10 +1517,16 @@ function motifsSeuilsArt21(prevu: number | null, decisions: readonly DecisionAnn
   return motifs
 }
 
-function motifsLegaux(d: Demande, cadre: CadreVisa, decisions: readonly DecisionAnnuelle[] | undefined): MotifVisa[] {
+function motifsLegaux(
+  d: Demande,
+  cadre: CadreVisa,
+  decisions: readonly DecisionAnnuelle[] | undefined,
+  urgence: boolean,
+  fiche: LienCabinetEntreprise | undefined,
+): MotifVisa[] {
   if (d.type !== 'intervention') return []
   const motifs = motifsSeuilsArt21(prevuDemande(d), decisions)
-  if (lienEntreprise(d, cadre) === true)
+  if (lienEntreprise(d, cadre, fiche) === true)
     motifs.push(
       motif(
         'convention_liee',
@@ -1380,7 +1534,7 @@ function motifsLegaux(d: Demande, cadre: CadreVisa, decisions: readonly Decision
         FONDEMENT_CONVENTION_LIEE,
       ),
     )
-  if (cadre.fondement === 'decision_aj_pouvoirs_ag' && !urgenceConstatee(cadre))
+  if (cadre.fondement === 'decision_aj_pouvoirs_ag' && !urgence)
     motifs.push(
       motif(
         'avis_conseil_syndical_aj',
@@ -1399,9 +1553,13 @@ function motifsLegaux(d: Demande, cadre: CadreVisa, decisions: readonly Decision
 const decisionsDesSeuils = (options: OptionsVisa): readonly DecisionAnnuelle[] | undefined =>
   options.decisionsAgEnVigueur && decisionsSelonPouvoirsAg(options.decisionsAgEnVigueur, options.mandat?.pouvoirsAg)
 
-/** Motifs du visa : règles de gestion du cabinet et déclencheurs légaux (intervention seulement), sans doublon. */
-export function motifsVisa(d: Demande, cadre: CadreVisa, options: OptionsVisa = {}): MotifVisa[] {
-  const tous = [...motifsDeGestion(d, options.regles ?? REGLES_VISA_PAR_DEFAUT), ...motifsLegaux(d, cadre, decisionsDesSeuils(options))]
+/**
+ * Motifs du visa : règles de gestion du cabinet et déclencheurs légaux (intervention seulement), sans doublon ; l'avis du
+ * conseil syndical tombe sous urgence retenue (F77 : constat d'un signataire habilité quand la liste est fournie).
+ */
+export function motifsVisa(d: Demande, cadre: CadreVisa, options: OptionsMotifsVisa = {}): MotifVisa[] {
+  const legaux = motifsLegaux(d, cadre, decisionsDesSeuils(options), urgenceRetenue(cadre, options), options.lienCabinetEntreprise)
+  const tous = [...motifsDeGestion(d, options.regles ?? REGLES_VISA_PAR_DEFAUT), ...legaux]
   return [...new Map(tous.map((m) => [m.code, m])).values()]
 }
 
@@ -1409,7 +1567,7 @@ export function motifsVisa(d: Demande, cadre: CadreVisa, options: OptionsVisa = 
  * Sortie de l'OS d'une demande ouverte : visa initial « Visa nécessaire » s'il y a un motif, sinon « Sortie libre ». Une
  * date de relance antérieure à la demande est refusée.
  */
-export function creerSortieOs(d: Demande, saisie: SaisieSortieOs = {}, options: OptionsVisa = {}): SortieOrdreService {
+export function creerSortieOs(d: Demande, saisie: SaisieSortieOs = {}, options: OptionsMotifsVisa = {}): SortieOrdreService {
   if (d.statut === 'Terminé' || estRefusee(d)) throw new Error(`Demande ${d.id} terminée ou refusée : aucun ordre de service à préparer.`)
   const vierge: SortieOrdreService = {
     demandeId: d.id,
@@ -1453,7 +1611,7 @@ export const marquerDiffusable = (s: SortieOrdreService, diffusable: boolean): S
 // ─── Circuit du visa (commun aux pièces de sortie) ────────────────────────────────────────────
 
 /**
- * Visa d'une pièce de sortie : l'ordre de service ici ; le courrier (tranche 20) suit le MÊME circuit (décision de Hugo du
+ * Visa d'une pièce de sortie : l'ordre de service ici ; le courrier (tranche 20) suit le MÊME circuit (décision du
  * 03/11/2026, branchement à faire). M : codes des motifs propres à la pièce.
  */
 export interface CircuitVisa<M extends string = string> {
@@ -1477,6 +1635,17 @@ export interface PieceVisee {
   empreinte: string
   /** Champs visés, pour les messages (« prévu, entreprise, objet, nature ou devis associé »). */
   champsVises: string
+  /**
+   * Personnes qui ne visent pas leur propre pièce (Décision du 30/11/2026, questions produit, F78) : son rédacteur et son
+   * signataire ; absent : aucune.
+   */
+  exclusDuVisa?: readonly ExcluDuVisa[]
+}
+
+/** Rédacteur ou signataire de la pièce, exclu de son visa (F78). */
+export interface ExcluDuVisa {
+  collaborateurId: string
+  qualite: 'rédacteur' | 'signataire'
 }
 
 /** Rôles habilités à viser (rolesViseurs des règles du visa). */
@@ -1541,6 +1710,22 @@ const VISAS_A_EMPREINTE: ReadonlySet<VisaSortie> = new Set<VisaSortie>(['Demande
 /** Visa demandé ou donné sur une pièce qui ne correspond plus à l'empreinte figée. */
 const pieceChangeeDepuisVisa = (c: CircuitVisa, piece: PieceVisee): boolean => VISAS_A_EMPREINTE.has(c.visa) && c.empreinteVisee !== piece.empreinte
 
+const DECISION_F78 = 'Décision du 30/11/2026 (questions produit, F78)'
+
+/** Rédacteur ou signataire de la pièce qu'est ce collaborateur (F78) ; undefined : ni l'un ni l'autre. */
+const excluDuVisa = (piece: PieceVisee, collaborateurId: string): ExcluDuVisa | undefined =>
+  piece.exclusDuVisa?.find((exclu) => exclu.collaborateurId.trim() === collaborateurId)
+
+/**
+ * Visa donné par une personne qui est, ou est devenue depuis, le rédacteur ou le signataire de la pièce (F78) ;
+ * undefined : visa non donné, ou donné par une autre personne.
+ */
+function viseurExclu(c: CircuitVisa, piece: PieceVisee): ExcluDuVisa | undefined {
+  if (c.visa !== 'Visa donné') return undefined
+  const don = c.historiqueVisa.findLast((e) => e.action === 'donne')
+  return don && excluDuVisa(piece, don.collaborateurId)
+}
+
 function evenementVisa(c: CircuitVisa, piece: PieceVisee, action: ActionVisa, saisie: SaisieEvenementVisa): EvenementVisa {
   verifierHorodatage('Visa', saisie.date, saisie.heure)
   const collaborateurId = saisie.collaborateurId.trim()
@@ -1554,17 +1739,34 @@ function evenementVisa(c: CircuitVisa, piece: PieceVisee, action: ActionVisa, sa
   return { date: saisie.date, heure: saisie.heure, collaborateurId, role: saisie.role, action, motif: texteOuNull(saisie.motif) }
 }
 
-function verifierViseur(c: CircuitVisa, viseur: EvenementVisa, regles: ReglesViseurs): void {
+/** Réglage des viseurs (F78) : au moins un rôle, pris parmi Direction (par défaut) et Juridique (au choix du cabinet). */
+function verifierRolesViseurs(regles: ReglesViseurs): void {
+  const admis: ReadonlySet<RoleCabinet> = new Set<RoleCabinet>(ROLES_VISEURS_ADMIS)
+  const roles = [...regles.rolesViseurs]
+  if (roles.length === 0 || roles.some((role) => !admis.has(role)))
+    throw new Error(
+      `Réglage des viseurs refusé (${roles.join(', ') || 'aucun rôle'}) : le viseur a le rôle Direction par défaut, ou Juridique au choix du cabinet — ${DECISION_F78}.`,
+    )
+}
+
+function verifierViseur(c: CircuitVisa, piece: PieceVisee, viseur: EvenementVisa, regles: ReglesViseurs): void {
+  verifierRolesViseurs(regles)
   if (!regles.rolesViseurs.has(viseur.role))
     throw new Error(`Rôle « ${viseur.role} » non habilité à viser (viseurs : ${[...regles.rolesViseurs].join(', ')}).`)
   const demande = c.historiqueVisa.findLast((e) => e.action === 'demande')
   if (demande?.collaborateurId === viseur.collaborateurId) throw new Error('Le visa est donné ou refusé par un autre collaborateur que celui qui l’a demandé.')
+  const exclu = excluDuVisa(piece, viseur.collaborateurId)
+  if (exclu)
+    throw new Error(
+      `Visa : ${viseur.collaborateurId} est le ${exclu.qualite} de la pièce ; ni le rédacteur ni le signataire ne visent leur propre pièce — ${DECISION_F78}.`,
+    )
 }
 
 /**
  * Action du visa sur une pièce de sortie (copie) : transition permise, horodatage jamais antérieur à la pièce ni au dernier
- * événement, viseur habilité et autre que le demandeur, refus motivé ; « demande » et « donne » figent l'empreinte de la
- * pièce. Le gel après la sortie (envoi de l'OS, dépôt du courrier) est contrôlé par l'appelant.
+ * événement, viseur habilité, autre que le demandeur, le rédacteur et le signataire de la pièce (F78), refus motivé ;
+ * « demande » et « donne » figent l'empreinte de la pièce. Le gel après la sortie (envoi de l'OS, dépôt du courrier) est
+ * contrôlé par l'appelant.
  */
 export function appliquerActionVisa<C extends CircuitVisa>(
   c: C,
@@ -1578,7 +1780,7 @@ export function appliquerActionVisa<C extends CircuitVisa>(
   const transition = TRANSITIONS_VISA[action]
   if (!transition.depuis.has(c.visa))
     throw new Error(`Visa « ${c.visa} » : action « ${action} » impossible (attendu : ${[...transition.depuis].join(', ')}).`)
-  if (ACTIONS_DU_VISEUR.has(action)) verifierViseur(c, evenement, regles)
+  if (ACTIONS_DU_VISEUR.has(action)) verifierViseur(c, piece, evenement, regles)
   if (action === 'refuse' && evenement.motif === null) throw new Error('Refus de visa : motif obligatoire.')
   return {
     ...c,
@@ -1591,13 +1793,14 @@ export function appliquerActionVisa<C extends CircuitVisa>(
 
 /**
  * Revue du visa d'une pièce (copie) : une sortie libre qui reçoit un motif, ou un visa demandé ou donné quand un motif
- * nouveau apparaît ou que la pièce ne correspond plus à l'empreinte figée, repasse à « Visa nécessaire » (action
- * « revu ») ; sinon seuls les motifs relevés (`codes`) sont mis à jour.
+ * nouveau apparaît ou que la pièce ne correspond plus à l'empreinte figée, ou un visa donné par une personne devenue le
+ * rédacteur ou le signataire de la pièce (F78), repasse à « Visa nécessaire » (action « revu ») ; sinon seuls les motifs
+ * relevés (`codes`) sont mis à jour.
  */
 export function revoirCircuitVisa<C extends CircuitVisa>(c: C, piece: PieceVisee, codes: C['motifsVisa'], saisie: SaisieEvenementVisa): C {
   const vises = new Set<string>(c.motifsVisa)
   const nouveau = codes.some((code) => !vises.has(code))
-  const aRevoir = c.visa === 'Sortie libre' ? codes.length > 0 : nouveau || pieceChangeeDepuisVisa(c, piece)
+  const aRevoir = c.visa === 'Sortie libre' ? codes.length > 0 : nouveau || pieceChangeeDepuisVisa(c, piece) || viseurExclu(c, piece) !== undefined
   if (aRevoir && TRANSITIONS_VISA.revu.depuis.has(c.visa)) return appliquerActionVisa(c, piece, 'revu', saisie, REGLES_VISA_PAR_DEFAUT, codes)
   return { ...c, motifsVisa: codes }
 }
@@ -1619,13 +1822,22 @@ const motifDuRefus = (c: CircuitVisa): string => {
 
 /**
  * Contrôle du visa avant la sortie de la pièce (bloquants) : visa manquant (nécessaire, demandé ou refusé), pièce changée
- * depuis le visa, ou motif nouveau (`motifs` : ceux relevés au moment du contrôle) sur une sortie libre ou un visa donné.
+ * depuis le visa, visa donné par le rédacteur ou le signataire de la pièce (F78), ou motif nouveau (`motifs` : ceux
+ * relevés au moment du contrôle) sur une sortie libre ou un visa donné.
  */
 export function anomaliesCircuitVisa(c: CircuitVisa, piece: PieceVisee, motifs: readonly { code: string; message: string }[]): AnomalieVisa[] {
   const manquant = MESSAGE_VISA_MANQUANT.get(c.visa)
   if (manquant) return [{ code: 'visa_manquant', message: `${manquant(piece)}${motifDuRefus(c)}` }]
   if (pieceChangeeDepuisVisa(c, piece))
     return [{ code: 'visa_a_revoir', message: `${majuscule(piece.designation)} a changé depuis le visa (${piece.champsVises}) : revoir le visa.` }]
+  const exclu = viseurExclu(c, piece)
+  if (exclu)
+    return [
+      {
+        code: 'visa_a_revoir',
+        message: `Visa donné par ${exclu.collaborateurId}, ${exclu.qualite} de la pièce : ni le rédacteur ni le signataire ne visent leur propre pièce (${DECISION_F78}) ; revoir le visa, puis le faire donner par une autre personne.`,
+      },
+    ]
   const vises = new Set<string>(c.motifsVisa)
   const nouveaux = motifs.filter((m) => !vises.has(m.code)).map((m) => m.message)
   if (nouveaux.length === 0) return []
@@ -1648,19 +1860,33 @@ const CHAMPS_VISES: readonly ((d: Demande) => unknown)[] = [
 /** Empreinte de la demande sur les champs visés (prévu, entreprise, objet, nature, devis associé). */
 export const empreinteDemande = (d: Demande): string => JSON.stringify(CHAMPS_VISES.map((champ) => champ(d)))
 
-/** L'ordre de service est la demande (un seul objet, tranche 14) : sa date et l'empreinte de ses champs visés. */
-const pieceOs = (d: Demande): PieceVisee => ({
+/** Rédacteur et signataire de l'OS, quand ils sont renseignés : ils ne visent pas leur propre pièce (F78). */
+function exclusDuVisaOs(s: Pick<SortieOrdreService, 'signataireId' | 'redacteurId'>): ExcluDuVisa[] {
+  const exclus: ExcluDuVisa[] = []
+  const redacteur = texteOuNull(s.redacteurId)
+  if (redacteur !== null) exclus.push({ collaborateurId: redacteur, qualite: 'rédacteur' })
+  const signataire = texteOuNull(s.signataireId)
+  if (signataire !== null) exclus.push({ collaborateurId: signataire, qualite: 'signataire' })
+  return exclus
+}
+
+/**
+ * L'ordre de service est la demande (un seul objet, tranche 14) : sa date et l'empreinte de ses champs visés ; son
+ * rédacteur et son signataire, lus sur la sortie, sont exclus du visa (F78).
+ */
+const pieceOs = (d: Demande, s: Pick<SortieOrdreService, 'signataireId' | 'redacteurId'>): PieceVisee => ({
   designation: 'la demande',
   sortie: "l'envoi",
   datee: d.demandeLe,
   empreinte: empreinteDemande(d),
   champsVises: 'prévu, entreprise, objet, nature ou devis associé',
+  exclusDuVisa: exclusDuVisaOs(s),
 })
 
 function changerVisa(s: SortieOrdreService, d: Demande, action: ActionVisa, saisie: SaisieEvenementVisa, regles: ReglesVisaOs = REGLES_VISA_PAR_DEFAUT): SortieOrdreService {
   verifierLien(d, s)
   verifierNonEnvoye(s, 'changer le visa')
-  return appliquerActionVisa(s, pieceOs(d), action, saisie, regles)
+  return appliquerActionVisa(s, pieceOs(d, s), action, saisie, regles)
 }
 
 /** Un collaborateur exige un visa sur une sortie libre. */
@@ -1669,7 +1895,7 @@ export const exigerVisa = (s: SortieOrdreService, d: Demande, saisie: SaisieEven
 /** Demande de visa (visa nécessaire, ou nouvelle demande après un refus) : l'empreinte de la demande soumise est figée. */
 export const demanderVisa = (s: SortieOrdreService, d: Demande, saisie: SaisieEvenementVisa): SortieOrdreService => changerVisa(s, d, 'demande', saisie)
 
-/** Visa donné par un viseur (rôle de rolesViseurs, autre que le demandeur) : l'empreinte de la demande visée est figée. */
+/** Visa donné par un viseur (rôle de rolesViseurs ; ni le demandeur, ni le rédacteur, ni le signataire : F78) : l'empreinte de la demande visée est figée. */
 export const donnerVisa = (s: SortieOrdreService, d: Demande, saisie: SaisieEvenementVisa, regles: ReglesVisaOs = REGLES_VISA_PAR_DEFAUT): SortieOrdreService =>
   changerVisa(s, d, 'donne', saisie, regles)
 
@@ -1681,12 +1907,12 @@ export const refuserVisa = (s: SortieOrdreService, d: Demande, saisie: SaisieEve
  * Revue du visa de l'OS avant l'envoi (copie), sur les motifs relevés à ce moment (revoirCircuitVisa). Après le premier
  * envoi : refusé (offre nouvelle, nouvel OS).
  */
-export function revoirVisa(s: SortieOrdreService, d: Demande, saisie: SaisieEvenementVisa, options: OptionsVisa = {}): SortieOrdreService {
+export function revoirVisa(s: SortieOrdreService, d: Demande, saisie: SaisieEvenementVisa, options: OptionsMotifsVisa = {}): SortieOrdreService {
   verifierLien(d, s)
   verifierNonEnvoye(s, 'revoir le visa')
   return revoirCircuitVisa(
     s,
-    pieceOs(d),
+    pieceOs(d, s),
     motifsVisa(d, s, options).map((m) => m.code),
     saisie,
   )
@@ -1722,6 +1948,7 @@ export type CodeAnomalieEnvoiOs =
   | CodeAnomalieVisa
   | 'lien_entreprise_perime'
   | 'lien_entreprise_non_renseigne'
+  | 'lien_entreprise_contredit_fiche'
   | 'convention_liee_non_autorisee'
   | 'avis_conseil_syndical_aj_absent'
   | 'date_decision_non_renseignee'
@@ -1737,6 +1964,7 @@ export type CodeAnomalieEnvoiOs =
   | 'aucune_contestation_ouverte'
   | 'delai_contestation_a_confirmer'
   | 'execution_suspendue_art42'
+  | 'operation_travaux_rejetee'
   | 'devis_caduc'
   | 'devis_trop_ancien'
   | 'devis_revalorisation_a_demander'
@@ -1756,6 +1984,7 @@ export type CodeAnomalieEnvoiOs =
   | 'date_remise_ar_non_saisie'
   | 'seuil_administrateur_sans_pouvoir'
   | 'seuil_administrateur_a_verifier'
+  | 'ag_contestee_par_assignation'
 
 export interface AnomalieEnvoiOs {
   /**
@@ -1826,11 +2055,13 @@ export interface ContexteEnvoiOs extends OptionsVisa {
   /** L'entreprise a communiqué un numéro pour recevoir des SMS (canal sms) ; null ou absent : on ne sait pas. */
   smsCommunique?: boolean | null
   /**
-   * Collaborateurs habilités par le cabinet à signer un OS (décision de Hugo du 03/11/2026 : un collaborateur peut signer,
+   * Collaborateurs habilités par le cabinet à signer un OS (décision du 03/11/2026 : un collaborateur peut signer,
    * pas seulement l'administrateur désigné) : réglage du cabinet, fourni par l'appelant ; absent : non contrôlé. Fournie,
    * la liste vaut pour tout signataire autre que l'administrateur désigné (administrateurDesigneId) : vide, elle ne laisse
    * signer que lui, et bloque tout envoi quand il n'est pas fourni. Avec leur qualité (J67, R72) : AJ salarié, qui signe
    * sur délégation, ou collaborateur qui signe « pour ordre » ; sans qualité (ensemble d'identifiants) : « pour ordre ».
+   * Fournie, elle dit aussi qui constate l'urgence : un constat fait hors de la liste, et pas par l'administrateur
+   * désigné, ne vaut pas constat (Décision du 20/11/2026, partie C, F77).
    */
   signatairesHabilites?: ReadonlySet<string> | ReadonlyMap<string, QualiteSignataireOs>
   /**
@@ -1875,10 +2106,22 @@ export interface ContexteEnvoiOs extends OptionsVisa {
   /**
    * Opération de travaux de l'OS, son budget, les décisions qui couvrent un supplément, la marge du cabinet et la part de
    * l'OS déjà portée aux postes du budget (marché ou devis retenu, pas compté deux fois) : le total engagé, OS compris,
-   * est contrôlé face au budget adopté (J67, R59 ; controlerDepassementBudgetAvantOs) ; absent ou null : OS hors
-   * opération de travaux, non contrôlé.
+   * est contrôlé face au budget adopté (J67, R59 ; controlerDepassementBudgetAvantOs) ; opération « Rejeté » : OS bloqué
+   * (décision du 20/11/2026, partie C, F67) ; absent ou null : OS hors opération de travaux, non contrôlé.
    */
   budgetTravaux?: BudgetTravauxDeLOs | null
+  /**
+   * Assignations en contestation de l'assemblée dont l'OS exécute une résolution (Décision du 20/11/2026, partie C, F82 :
+   * alerte sur tout OS qui exécute une de ses résolutions) ; enregistrement : à brancher ; absent : aucune connue.
+   */
+  assignationsContestationAg?: readonly AssignationContestationAg[]
+}
+
+/** Assignation reçue en contestation d'une assemblée (L. 1965 art. 42, al. 2 ; F82). */
+export interface AssignationContestationAg {
+  recueLe: string
+  /** Référence (numéro de rôle, acte du commissaire de justice) ; null : non saisie. */
+  reference: string | null
 }
 
 type Gravite = AnomalieEnvoiOs['gravite']
@@ -1961,7 +2204,7 @@ function champsRefusesParLaRoute(d: Demande): ChampRefuse[] {
     const longueur = (lire(d) ?? '').trim().length
     if (longueur === 0 && absent) return [{ ...absent, constat: `${libelle} absent : la messagerie VitFix l'exige (${champ})` }]
     if (longueur <= max) return []
-    return [{ ...tropLong, constat: `${libelle} de ${longueur} caractères : la messagerie VitFix en accepte ${max} au plus (${champ})` }]
+    return [{ ...tropLong, constat: `${libelle} de ${formatNombre(longueur)} caractères : la messagerie VitFix en accepte ${max} au plus (${champ})` }]
   })
 }
 
@@ -2053,8 +2296,8 @@ function urgenceNonRetenue(d: Demande, s: SortieOrdreService): string {
 }
 
 /**
- * Constat lisible daté après l'envoi : le jour de l'envoi, il n'existe pas encore et ne dispense de rien (décision J46 de
- * Hugo du 06/11/2026, tous fondements et tous délais : constat_urgence_posterieur_envoi, bloquant).
+ * Constat lisible daté après l'envoi : le jour de l'envoi, il n'existe pas encore et ne dispense de rien (décision J46
+ * du 06/11/2026, tous fondements et tous délais : constat_urgence_posterieur_envoi, bloquant).
  */
 const constatApresEnvoi = (c: ConstatUrgence | null, date: string): c is ConstatUrgence =>
   c !== null && estDateIsoValide(c.constateLe) && c.constateLe > date
@@ -2062,7 +2305,7 @@ const constatApresEnvoi = (c: ConstatUrgence | null, date: string): c is Constat
 /**
  * Constat qui tient lieu de l'avis du conseil syndical (intervention au titre des pouvoirs de l'assemblée, avis non
  * enregistré à temps) daté après la décision au registre (borneAvisAj), au plus tard le jour de l'envoi : alerte à
- * confirmer (décision J46 de Hugo du 06/11/2026). Daté après l'envoi, il bloque celui-ci
+ * confirmer (décision J46 du 06/11/2026). Daté après l'envoi, il bloque celui-ci
  * (anomaliesChronologie) ; ailleurs, sa date n'est comparée qu'à celle de l'envoi.
  */
 function constatTardif(d: Demande, s: SortieOrdreService, constat: ConstatUrgence, date: string): AnomalieEnvoiOs[] {
@@ -2082,10 +2325,12 @@ function constatTardif(d: Demande, s: SortieOrdreService, constat: ConstatUrgenc
 }
 
 /**
- * Urgence (décision de Hugo du 03/11/2026) : retenue avec le délai « urgence » (ou le fondement « urgence de sauvegarde »)
- * ET le constat complet de l'administrateur provisoire ; un constat sans délai « urgence » ne lève rien.
+ * Urgence (décision du 03/11/2026) : retenue avec le délai « urgence » (ou le fondement « urgence de sauvegarde »)
+ * ET le constat complet de l'administrateur provisoire ; un constat sans délai « urgence » ne lève rien. Un constat fait
+ * hors des signataires habilités ne vaut pas constat (Décision du 20/11/2026, partie C, F77) : il ne tient pas lieu de
+ * l'avis, d'où aucune alerte « constat postérieur » (anomaliesAuteurConstat le signale).
  */
-function anomaliesUrgence(d: Demande, s: SortieOrdreService, date: string): AnomalieEnvoiOs[] {
+function anomaliesUrgence(d: Demande, s: SortieOrdreService, contexte: ContexteEnvoiOs): AnomalieEnvoiOs[] {
   const demandee = urgenceDemandee(s)
   const constat = s.constatUrgence
   if (demandee && !constatComplet(constat))
@@ -2107,14 +2352,14 @@ function anomaliesUrgence(d: Demande, s: SortieOrdreService, date: string): Anom
         true,
       ),
     ]
-  return constat === null ? [] : constatTardif(d, s, constat, date)
+  return constat === null || auteurConstatNonHabilite(s, contexte) !== null ? [] : constatTardif(d, s, constat, contexte.date)
 }
 
 /**
  * Collaborateur hors des signataires habilités (décision 8) : ni l'administrateur désigné (administrateurDesigneId), qui
  * signe toujours, ni un collaborateur de la liste du cabinet (signatairesHabilites) ; liste non fournie : non contrôlé.
  */
-function horsDesHabilites(collaborateurId: string, contexte: ContexteEnvoiOs): boolean {
+function horsDesHabilites(collaborateurId: string, contexte: ContexteConstat): boolean {
   const habilites = contexte.signatairesHabilites
   if (habilites === undefined || administrateursDesignes(contexte).includes(collaborateurId)) return false
   return !habilites.has(collaborateurId)
@@ -2191,7 +2436,7 @@ function anomaliesAccordAdministrateurs(s: SortieOrdreService, contexte: Context
 }
 
 /**
- * Signataire de l'OS (décision de Hugo du 03/11/2026 : un collaborateur peut signer, pas seulement l'administrateur
+ * Signataire de l'OS (décision du 03/11/2026 : un collaborateur peut signer, pas seulement l'administrateur
  * désigné ; décision rendue sur L. 1965 art. 18, IV et art. 29-1, I, lus comme ne faisant pas de cette signature une
  * substitution, 🔵) : absent, bloquant ; ni administrateur désigné ni dans la liste du cabinet (horsDesHabilites ; liste
  * non fournie : non contrôlé), bloquant ; le contrôle par la liste du cabinet est une règle de gestion, sans texte
@@ -2210,19 +2455,18 @@ function anomaliesSignataire(s: SortieOrdreService, contexte: ContexteEnvoiOs): 
 }
 
 /**
- * Auteur du constat d'urgence hors des signataires habilités (interprétation des décisions 6 et 8, à confirmer : il agit
- * au nom de l'administrateur provisoire, comme le signataire) : alerte à confirmer, sans blocage ni effet sur l'urgence.
+ * Décision du 20/11/2026 (partie C, F77) : un constat d'urgence fait par une personne hors des signataires habilités du
+ * cabinet (liste fournie), et qui n'est pas l'administrateur désigné, ne vaut pas constat : l'urgence n'est pas retenue
+ * (urgenceRetenue), le message dit ce qui reste dû et de faire constater l'urgence par un signataire habilité.
  */
-function anomaliesAuteurConstat(s: SortieOrdreService, contexte: ContexteEnvoiOs): AnomalieEnvoiOs[] {
-  const auteur = texteOuNull(s.constatUrgence?.collaborateurId)
-  if (auteur === null || !horsDesHabilites(auteur, contexte)) return []
+function anomaliesAuteurConstat(d: Demande, s: SortieOrdreService, contexte: ContexteEnvoiOs): AnomalieEnvoiOs[] {
+  const auteur = auteurConstatNonHabilite(s, contexte)
+  if (auteur === null) return []
   return [
     anomalie(
       'constat_urgence_auteur_non_habilite',
       'alerte',
-      `Urgence constatée par ${auteur}, hors des collaborateurs habilités par le cabinet à signer un OS : à confirmer (interprétation des décisions 6 et 8) : l'auteur du constat, qui agit au nom de l'administrateur provisoire comme le signataire, doit-il être un signataire habilité ? Ce signalement ne change pas l'urgence retenue.`,
-      null,
-      true,
+      `Urgence constatée par ${auteur}, qui n'est ni un signataire habilité du cabinet ni l'administrateur désigné : ce constat ne vaut pas constat, ${urgenceNonRetenue(d, s)} ; faire constater l'urgence par un signataire habilité — Décision du 20/11/2026 (partie C, F77).`,
     ),
   ]
 }
@@ -2235,8 +2479,8 @@ function anomaliesSortie(d: Demande, s: SortieOrdreService, contexte: ContexteEn
     ...anomalies,
     ...anomaliesAccordAdministrateurs(s, contexte),
     ...anomaliesChronologie(d, s, contexte.date),
-    ...anomaliesUrgence(d, s, contexte.date),
-    ...anomaliesAuteurConstat(s, contexte),
+    ...anomaliesUrgence(d, s, contexte),
+    ...anomaliesAuteurConstat(d, s, contexte),
     ...anomaliesCanal(s.canal, contexte),
   ]
 }
@@ -2274,7 +2518,7 @@ function anomaliesChronologie(d: Demande, s: SortieOrdreService, date: string): 
 
 /** Visa de l'OS avant l'envoi : le contrôle commun aux pièces de sortie (anomaliesCircuitVisa), bloquant. */
 const anomaliesVisa = (d: Demande, s: SortieOrdreService, motifs: readonly MotifVisa[]): AnomalieEnvoiOs[] =>
-  anomaliesCircuitVisa(s, pieceOs(d), motifs).map((a) => anomalie(a.code, 'bloquant', a.message))
+  anomaliesCircuitVisa(s, pieceOs(d, s), motifs).map((a) => anomalie(a.code, 'bloquant', a.message))
 
 /** Voies d'autorisation acceptées selon l'étendue des pouvoirs de l'assemblée confiés (J67, R71 ; L. 1965 art. 29-1, I). */
 function voiesAutorisationConvention(pouvoirsAg: PouvoirsAgConfies | null | undefined): string {
@@ -2329,7 +2573,11 @@ function anomaliesAutorisationSaisie(s: SortieOrdreService, reference: string, p
   ]
 }
 
-function anomaliesConvention(d: Demande, s: SortieOrdreService, codes: ReadonlySet<CodeMotifVisa>, mandat: CadreMandatOs | undefined): AnomalieEnvoiOs[] {
+/**
+ * Lien non établi pour l'entreprise de la demande, quand sa fiche ne répond pas (F80 : le reste ne change pas) : réponse
+ * saisie pour une autre entreprise (bloquant), ou lien inconnu (alerte).
+ */
+function anomaliesLienNonEtabli(d: Demande, s: SortieOrdreService): AnomalieEnvoiOs[] {
   if (lienPerime(d, s))
     return [
       anomalie(
@@ -2344,11 +2592,45 @@ function anomaliesConvention(d: Demande, s: SortieOrdreService, codes: ReadonlyS
       anomalie(
         'lien_entreprise_non_renseigne',
         'alerte',
-        "Dire si la convention est passée avec le syndic, ses préposés, son conjoint, le partenaire lié à lui par un pacte civil de solidarité, son concubin, ses parents ou alliés jusqu'au deuxième degré inclus, ou avec une entreprise dont ces personnes sont propriétaires ou détiennent une participation dans son capital, dans laquelle elles exercent des fonctions de direction ou de contrôle, ou dont elles sont salariées ou préposées ; ou, pour un syndic personne morale, avec une entreprise qui détient une participation dans son capital.",
+        "Dire si la convention est passée avec le syndic, ses préposés, son conjoint, le partenaire lié à lui par un pacte civil de solidarité, son concubin, ses parents ou alliés jusqu'au deuxième degré inclus, ou avec une entreprise dont ces personnes sont propriétaires ou détiennent une participation dans son capital, dans laquelle elles exercent des fonctions de direction ou de contrôle, ou dont elles sont salariées ou préposées ; ou, pour un syndic personne morale, avec une entreprise qui détient une participation dans son capital. Le lien se déclare sur la fiche de l'entreprise, que chaque demande reprend (Décision du 30/11/2026, questions produit, F80).",
         FONDEMENT_LIEN,
         true,
       ),
     ]
+  return []
+}
+
+/** « Lié » saisi à la main sur l'OS pour cette entreprise, alors que sa fiche déclare « aucun » lien (F80) : écart signalé. */
+function anomaliesLienContreditFiche(d: Demande, s: SortieOrdreService, fiche: LienCabinetEntreprise | undefined): AnomalieEnvoiOs[] {
+  if (lienSelonFiche(d, fiche) !== false || lienSaisiSurOs(d, s) !== true) return []
+  const lien = fiche?.lienCabinet
+  const declaration = lien ? ` (déclaré le ${fr(lien.declareLe)} par ${lien.declarePar})` : ''
+  return [
+    anomalie(
+      'lien_entreprise_contredit_fiche',
+      'alerte',
+      `La fiche de l'entreprise ${d.prestataireId} déclare « aucun » lien avec le cabinet${declaration}, mais l'ordre de service porte la réponse « convention liée » : par prudence la convention reste traitée comme liée ; corriger la fiche si le lien existe, ou effacer la réponse de l'ordre de service (modifierSortieOs) — Décision du 30/11/2026 (questions produit, F80).`,
+      FONDEMENT_LIEN,
+      true,
+    ),
+  ]
+}
+
+function anomaliesConvention(
+  d: Demande,
+  s: SortieOrdreService,
+  codes: ReadonlySet<CodeMotifVisa>,
+  mandat: CadreMandatOs | undefined,
+  fiche: LienCabinetEntreprise | undefined,
+): AnomalieEnvoiOs[] {
+  // F80 : la fiche de l'entreprise, quand elle répond, est reprise ; sinon alerte ou blocage comme avant
+  const nonEtabli = lienSelonFiche(d, fiche) === null ? anomaliesLienNonEtabli(d, s) : []
+  if (nonEtabli.length > 0) return nonEtabli
+  return [...anomaliesLienContreditFiche(d, s, fiche), ...anomaliesAutorisation(d, s, codes, mandat)]
+}
+
+/** Convention liée (motif convention_liee) : autorisation spéciale exigée, saisie pour l'entreprise de la demande. */
+function anomaliesAutorisation(d: Demande, s: SortieOrdreService, codes: ReadonlySet<CodeMotifVisa>, mandat: CadreMandatOs | undefined): AnomalieEnvoiOs[] {
   if (!codes.has('convention_liee')) return []
   const pouvoirsAg = mandat?.pouvoirsAg
   const autorisation = autorisationConvention(d, s)
@@ -2659,7 +2941,7 @@ function anomaliesDelegationCs(d: Demande, s: SortieOrdreService, contexte: Cont
 }
 
 /**
- * Ce qui tombe dans le délai de contestation qui finit le `fin` (décision J48 de Hugo du 10/11/2026, précision de J17) :
+ * Ce qui tombe dans le délai de contestation qui finit le `fin` (décision J48 du 10/11/2026, précision de J17) :
  * l'envoi de l'OS, qui conclut le marché dès qu'il parvient à l'entreprise (C. civ. art. 1121), même pour une
  * intervention prévue après la fin du délai ; il ne part qu'à partir du lendemain de `fin`, date écrite dans le message ;
  * quand l'OS est envoyé après le délai, l'intervention prévue au plus tard son dernier jour ; null : rien n'y tombe.
@@ -2717,10 +2999,13 @@ const ACTION_FIN_DELAI_INCONNUE: Readonly<Record<CauseDelaiNonCalcule | 'pv_non_
   voie_postale_demandee:
     'notifier de nouveau par lettre recommandée avec avis de réception le copropriétaire qui a demandé la voie postale (D. 1967 art. 64-1, 64-4)',
   accord_electronique_absent: "saisir l'accord exprès du copropriétaire à la voie électronique s'il existe, sinon le notifier de nouveau (D. 1967 art. 64)",
-  // décision de Hugo du 17/11/2026 (J53) : LRE à un non-professionnel sans consentement enregistré
+  // décision du 17/11/2026 (J53) : LRE à un non-professionnel sans consentement enregistré
   consentement_lre_absent:
     "enregistrer le consentement du copropriétaire aux envois recommandés électroniques (CPCE art. L. 100 ; accord du critère LRE de Gestéam) s'il l'a donné avant l'envoi, sinon le notifier de nouveau par lettre recommandée avec avis de réception (D. 1967 art. 64-1) ou par le procédé d'un prestataire qualifié (art. 64, 2°)",
   opposants_non_saisis: "saisir le nombre d'opposants et de défaillants de la résolution (D. 1967 art. 18)",
+  // Décision du 20/11/2026 (partie C, F82) : demande d'aide juridictionnelle connue avant la fin du délai
+  aide_juridictionnelle_demandee:
+    "attendre la décision sur l'aide juridictionnelle et la fin du nouveau délai de même durée qui court ensuite (D. n° 2020-1717 du 28/12/2020, art. 43), puis saisir la fin du délai ainsi établie, avec un motif et sa pièce (certificat de non-recours, par exemple)",
 }
 
 type FinDelaiLue =
@@ -2740,6 +3025,8 @@ function lireFinDelaiContestation(contexte: ContexteEnvoiOs): FinDelaiLue {
   if (calcul.etat === 'calcule')
     return { etat: 'connue', fin: calcul.echeanceLaPlusTardive, aConfirmer: calcul.aConfirmer, avertissements: calcul.avertissements }
   if (calcul.etat === 'sans_contestation') return { etat: 'sans_contestation' }
+  // Décision du 20/11/2026 (partie C, F82) : fin établie hors de l'outil, avec un motif et une pièce, tracée
+  if (calcul.etat === 'etablie_hors_outil') return { etat: 'connue', fin: calcul.fin, aConfirmer: null, avertissements: [] }
   if (calcul.etat === 'non_notifiee')
     return {
       etat: 'inconnue',
@@ -2755,23 +3042,28 @@ const phrase = (texte: string): string => (/[.!?]$/.test(texte.trim()) ? texte.t
 const FONDEMENT_FIN_A_CONFIRMER = 'L. 1965 art. 42, al. 2 ; D. 1967 art. 64, dernier al., 64-1'
 
 /**
- * Suspension de l'exécution des travaux votés aux art. 25 et 26 pendant le délai de contestation, sauf urgence (J17) :
- * l'envoi de l'OS pendant le délai est bloqué, même pour une intervention prévue après lui (J48, 🔵 interprétation
- * protectrice, à confirmer : aConfirmer) ; fin du délai inconnue : bloqué aussi (J51), sauf sans opposant ni défaillant.
+ * Décision du 20/11/2026 (partie C, F82) : majorité de la résolution exécutée non saisie, l'OS est BLOQUÉ comme quand la
+ * fin du délai est inconnue (J51) : sans elle, on ne sait pas si la suspension de L. 1965 art. 42, al. 3 s'applique.
+ */
+const majoriteNonSaisie = (): AnomalieEnvoiOs =>
+  anomalie(
+    'majorite_resolution_non_renseignee',
+    'bloquant',
+    "Majorité de la résolution exécutée non saisie : l'OS ne part pas, comme quand la fin du délai de contestation est inconnue (J51) ; sans elle, rien ne dit si l'exécution des travaux votés aux art. 25 et 26, suspendue jusqu'à la fin du délai de contestation, est en cause. Pour lever le blocage : saisir la majorité de la résolution (art. 24, 25, 26 ou unanimité), ou faire constater l'urgence par l'administrateur provisoire — Décision du 20/11/2026 (partie C, F82).",
+    FONDEMENT_SUSPENSION,
+  )
+
+/**
+ * Suspension de l'exécution des travaux votés aux art. 25 et 26 pendant le délai de contestation, sauf urgence retenue
+ * (J17 ; F77 : constat d'un signataire habilité) : l'envoi de l'OS pendant le délai est bloqué, même pour une intervention
+ * prévue après lui (J48, 🔵 interprétation protectrice, à confirmer : aConfirmer) ; fin du délai inconnue : bloqué aussi
+ * (J51), sauf sans opposant ni défaillant ; majorité non saisie : bloqué (F82).
  */
 function anomaliesSuspensionArt42(d: Demande, s: SortieOrdreService, contexte: ContexteEnvoiOs): AnomalieEnvoiOs[] {
-  if (s.majoriteResolution === null)
-    return [
-      anomalie(
-        'majorite_resolution_non_renseignee',
-        'alerte',
-        "Majorité de la résolution exécutée non renseignée : sauf urgence constatée par l'administrateur provisoire, les travaux votés aux art. 25 et 26 ne s'exécutent pas avant la fin du délai de contestation, et leur OS ne part qu'à partir du lendemain de cette fin, même pour une intervention prévue après le délai.",
-        FONDEMENT_SUSPENSION,
-        true,
-      ),
-    ]
+  if (urgenceRetenue(s, contexte)) return []
+  if (s.majoriteResolution === null) return [majoriteNonSaisie()]
   const article = MAJORITES_SUSPENSIVES.get(s.majoriteResolution)
-  if (article === undefined || urgenceConstatee(s)) return []
+  if (article === undefined) return []
   const lue = lireFinDelaiContestation(contexte)
   if (lue.etat === 'sans_contestation')
     return [
@@ -2820,9 +3112,41 @@ function anomaliesSuspensionArt42(d: Demande, s: SortieOrdreService, contexte: C
   ]
 }
 
+/**
+ * Décision du 20/11/2026 (partie C, F82) : fondement non choisi dans la liste, l'OS est BLOQUÉ ; le choix prend une
+ * seconde, et sans lui aucun contrôle légal ne joue (« entretien » est un choix de la liste, qui ne déclenche pas l'art. 42).
+ */
+const fondementNonChoisi = (): AnomalieEnvoiOs =>
+  anomalie(
+    'fondement_non_renseigne',
+    'bloquant',
+    `Fondement de l'OS non choisi : l'OS ne part pas ; le choisir dans la liste (${FONDEMENTS_OS.map((f) => CADRE_PAR_FONDEMENT[f].libelle).join(', ')}) : sans lui, aucun contrôle légal ne joue — Décision du 20/11/2026 (partie C, F82).`,
+  )
+
+/**
+ * Décision du 20/11/2026 (partie C, F82) : AG contestée par une assignation reçue au plus tard le jour de l'envoi, alerte
+ * sur tout OS qui exécute une de ses résolutions, quelle que soit la majorité : l'exécution n'empêche pas l'annulation.
+ */
+function anomaliesAssignation(contexte: ContexteEnvoiOs): AnomalieEnvoiOs[] {
+  const recues = (contexte.assignationsContestationAg ?? []).filter((a) => a.recueLe <= contexte.date)
+  if (recues.length === 0) return []
+  const lue = (a: AssignationContestationAg): string => {
+    const reference = texteOuNull(a.reference)
+    return `assignation reçue le ${fr(a.recueLe)}${reference === null ? '' : ` (${reference})`}`
+  }
+  const lues = recues.map(lue)
+  return [
+    anomalie(
+      'ag_contestee_par_assignation',
+      'alerte',
+      `Assemblée contestée en justice (${lues.join(', ')}) : l'OS exécute une de ses résolutions ; l'exécution n'empêche pas l'annulation (Cass. 3e civ., 24/11/2021, n° 20-22.487, cité par le registre des décisions, non relu ici) : apprécier le risque avant l'envoi — Décision du 20/11/2026 (partie C, F82).`,
+      'L. 1965 art. 42, al. 2',
+    ),
+  ]
+}
+
 function anomaliesFondement(d: Demande, s: SortieOrdreService, contexte: ContexteEnvoiOs): AnomalieEnvoiOs[] {
-  if (s.fondement === null)
-    return [anomalie('fondement_non_renseigne', 'alerte', "Fondement de l'OS non renseigné (résolution, conseil syndical, entretien, urgence…).", null, true)]
+  if (s.fondement === null) return [fondementNonChoisi()]
   const cadre = CADRE_PAR_FONDEMENT[s.fondement]
   const anomalies: AnomalieEnvoiOs[] = []
   if (cadre.referenceAttendue && s.fondementReference === null)
@@ -2837,7 +3161,7 @@ function anomaliesFondement(d: Demande, s: SortieOrdreService, contexte: Context
       ),
     )
   if (s.fondement === 'decision_conseil_syndical') anomalies.push(...anomaliesDelegationCs(d, s, contexte))
-  if (s.fondement === 'execution_resolution_ag') anomalies.push(...anomaliesSuspensionArt42(d, s, contexte))
+  if (s.fondement === 'execution_resolution_ag') anomalies.push(...anomaliesAssignation(contexte), ...anomaliesSuspensionArt42(d, s, contexte))
   return anomalies
 }
 
@@ -2885,7 +3209,7 @@ function anomaliesCadreLegal(d: Demande, s: SortieOrdreService, motifs: readonly
   const codes = new Set(motifs.map((m) => m.code))
   return [
     ...anomaliesSeuilsAdministrateur(contexte),
-    ...anomaliesConvention(d, s, codes, contexte.mandat),
+    ...anomaliesConvention(d, s, codes, contexte.mandat, contexte.lienCabinetEntreprise),
     ...anomaliesConseilSyndical(s, codes, contexte.date, decisionsDesSeuils(contexte)),
     ...anomaliesFondement(d, s, contexte),
   ]
@@ -2918,12 +3242,12 @@ function anomaliesDevisAssocie(d: Demande, s: SortieOrdreService, contexte: Cont
 }
 
 /**
- * Ancienneté du devis accepté par l'OS (décision J47 de Hugo du 06/11/2026) : le devis devient caduc un an après sa date
+ * Ancienneté du devis accepté par l'OS (décision J47 du 06/11/2026) : le devis devient caduc un an après sa date
  * (MOIS_CADUCITE_DEVIS_OS, règle du cabinet, fondement null) ; daté de plus d'un an à la date de l'envoi, l'OS est refusé
  * (bloquant : un nouveau devis est nécessaire). Bornes : un devis daté d'un an pile (même quantième) est encore accepté le
- * jour anniversaire (décision J49 de Hugo du 10/11/2026), avec une alerte qui recommande de demander à l'entreprise si son
+ * jour anniversaire (décision J49 du 10/11/2026), avec une alerte qui recommande de demander à l'entreprise si son
  * prix est maintenu ou révisé, dès MOIS_ALERTE_REVALORISATION_DEVIS mois (règle du cabinet, fondement null) ; sans
- * quantième identique, le dernier jour du mois (lecture de dates.ajouterMois, confirmée par la décision de Hugo du
+ * quantième identique, le dernier jour du mois (lecture de dates.ajouterMois, confirmée par la décision du
  * 17/11/2026, J54 ; par analogie, CPC art. 641) : le devis du 29 février a un an le 28 février suivant. Date du devis
  * inconnue : alerte, sans blocage. Intervention seulement : une
  * demande de devis n'accepte aucun devis (🔵).
@@ -2960,6 +3284,13 @@ function anomaliesAncienneteDevis(d: Demande, contexte: ContexteEnvoiOs): Anomal
 
 const depuisAnomalieEntreprise = (a: AnomalieEntreprise): AnomalieEnvoiOs => anomalie(a.code, a.gravite, a.message, a.fondement, a.aConfirmer)
 
+/** Pièces à se faire remettre puis à saisir, selon ce qui bloque (Décision du 20/11/2026, partie C, F81). */
+const PIECES_A_SAISIR: Readonly<Record<string, string>> = {
+  [FONDEMENT_VIGILANCE]:
+    "attestation de vigilance (URSSAF, CGSS ou MSA) de moins de six mois et pièce d'immatriculation (extrait K ou K bis, extrait RNE…), ou pièces de l'art. D. 8222-7 pour une entreprise établie à l'étranger",
+  [FONDEMENT_DECENNALE]: "attestation d'assurance décennale (période de validité, activités couvertes)",
+}
+
 /** Pourquoi l'absence des pièces de l'entreprise bloque l'envoi (point 37 : vigilance, décennale) ; null : simple alerte. */
 function blocageSansPieces(d: Demande, contexte: ContexteEnvoiOs): { raison: string; fondement: string } | null {
   if (contexte.controle?.decennaleObligatoire === true) return { raison: "les travaux sont soumis à l'assurance décennale obligatoire", fondement: FONDEMENT_DECENNALE }
@@ -2978,7 +3309,8 @@ function blocageSansPieces(d: Demande, contexte: ContexteEnvoiOs): { raison: str
 /**
  * Pièces de l'entreprise non fournies : bloquant quand l'opération atteint le seuil de vigilance, que son montant est
  * inconnu ou que la décennale est obligatoire, sinon alerte ; sous urgence constatée, la vigilance seule donne une alerte
- * forte au lieu du blocage (J67, R75), la décennale obligatoire reste bloquante.
+ * forte au lieu du blocage (J67, R75), la décennale obligatoire reste bloquante. Une pièce non saisie est une pièce non
+ * remise ; le message dit quelles pièces manquent et comment les saisir (Décision du 20/11/2026, partie C, F81).
  */
 function controleSansPieces(d: Demande, contexte: ContexteEnvoiOs, urgence: boolean): AnomalieEnvoiOs[] {
   const blocage = blocageSansPieces(d, contexte)
@@ -2998,9 +3330,8 @@ function controleSansPieces(d: Demande, contexte: ContexteEnvoiOs, urgence: bool
     anomalie(
       'controle_declaratif_non_fait',
       'bloquant',
-      `Contrôle déclaratif de l'entreprise non fait alors que ${blocage.raison} : fournir ses pièces (vigilance, décennale) avant l'envoi.`,
+      `Contrôle déclaratif de l'entreprise non fait alors que ${blocage.raison} : pièces manquantes ou non saisies (${PIECES_A_SAISIR[blocage.fondement]}) ; se les faire remettre et les saisir avec leur date de remise dans les pièces de l'entreprise avant l'envoi — Décision du 20/11/2026 (partie C, F81).`,
       blocage.fondement,
-      true,
     ),
   ]
 }
@@ -3008,7 +3339,7 @@ function controleSansPieces(d: Demande, contexte: ContexteEnvoiOs, urgence: bool
 /** Contrôle déclaratif de l'entreprise avant l'OS (point 37, via demandes.ts) ; une saisie impossible bloque l'envoi. */
 function anomaliesControleDeclaratif(d: Demande, s: SortieOrdreService, contexte: ContexteEnvoiOs): AnomalieEnvoiOs[] {
   if (d.type !== 'intervention' || d.prestataireId === null) return []
-  const urgence = urgenceConstatee(s)
+  const urgence = urgenceRetenue(s, contexte)
   if (!contexte.pieces) return controleSansPieces(d, contexte, urgence)
   const options: OptionsControleDeclaratif = {
     ...contexte.controle,
@@ -3027,13 +3358,17 @@ function anomaliesControleDeclaratif(d: Demande, s: SortieOrdreService, contexte
 /**
  * Budget adopté de l'opération de travaux (intervention ; J67, R59) : le total engagé, OS compris, au-delà du budget
  * adopté bloque l'envoi sans décision nouvelle ; l'urgence retenue, constatée au plus tard le jour de l'envoi (J16, J46),
- * le laisse partir avec une alerte.
+ * le laisse partir avec une alerte. Opération « Rejeté » : plus aucun ordre de service, bloquant (décision du 20/11/2026,
+ * partie C, F67 : refusAppelOuOrdreDeServiceOperation).
  */
 function anomaliesBudgetTravaux(d: Demande, s: SortieOrdreService, contexte: ContexteEnvoiOs): AnomalieEnvoiOs[] {
   const budgetTravaux = contexte.budgetTravaux ?? null
-  if (d.type !== 'intervention' || budgetTravaux === null) return []
+  if (budgetTravaux === null) return []
+  const rejet = refusAppelOuOrdreDeServiceOperation(budgetTravaux.operation)
+  if (rejet) return [anomalie('operation_travaux_rejetee', 'bloquant', rejet.motif, rejet.fondement)]
+  if (d.type !== 'intervention') return []
   const { operation, budget, ...couverture } = budgetTravaux
-  const urgence = urgenceConstatee(s) && !constatApresEnvoi(s.constatUrgence, contexte.date)
+  const urgence = urgenceRetenue(s, contexte) && !constatApresEnvoi(s.constatUrgence, contexte.date)
   return controlerDepassementBudgetAvantOs(operation, budget, { ...couverture, montantOsTtcCentimes: prevuDemande(d), date: contexte.date, urgenceConstatee: urgence }).map(
     (a) => anomalie(a.code, a.gravite === 'bloquant' ? 'bloquant' : 'alerte', a.message, a.fondement, a.aConfirmer),
   )
@@ -3055,6 +3390,9 @@ export function controlerAvantEnvoiOs(d: Demande, s: SortieOrdreService, context
     )
   if (contexte.delaiContestationAg?.etat === 'calcule')
     verifierDate('Fin du délai de contestation (la plus tardive)', contexte.delaiContestationAg.echeanceLaPlusTardive)
+  // Décision du 20/11/2026 (partie C, F82) : lue seulement avec ses dates, son motif, sa pièce et son auteur
+  if (contexte.delaiContestationAg?.etat === 'etablie_hors_outil') verifierFinDelaiHorsOutil(contexte.delaiContestationAg)
+  for (const assignation of contexte.assignationsContestationAg ?? []) verifierDate("Réception de l'assignation", assignation.recueLe)
   verifierDelegationCs(contexte.delegationCs)
   const motifs = motifsVisa(d, s, contexte)
   return [
@@ -3350,7 +3688,7 @@ function verifierCourrierDeReception(reception: EvenementDiffusion, courrier: Co
  * l'acceptation parvient (C. civ. art. 1121) ; pour un écrit électronique hors des cas des art. 1125 et 1126, la remise
  * est effective à l'accusé de réception (art. 1127-4). Toute réception par courrier AR, AR saisi ou non, est celle du
  * pli qui a porté l'OS à l'entreprise (envoi ou rediffusion par courrier AR, même courrierId), sinon refusée
- * (pliDeLaReception) ; elle peut porter son AR, qui en fait preuve (décision de Hugo du 03/11/2026), rapproché du
+ * (pliDeLaReception) ; elle peut porter son AR, qui en fait preuve (décision du 03/11/2026), rapproché du
  * courrier lié quand il est fourni (courrier : forme « AR » exigée, déposé, première présentation tirée de lui ou comparée
  * à lui) ; l'AR saisi sur une réception par un autre canal est refusé ; sans AR, la réception est admise, « sans preuve »
  * (preuveDeReception). Le journal ne se réécrit pas : un AR revenu après une réception déjà enregistrée passe par une
@@ -3473,7 +3811,7 @@ export function fixerRelance(s: SortieOrdreService, date: string | null): Sortie
   return { ...s, relanceLe: date }
 }
 
-// ─── Ce que l'entreprise doit faire parvenir (relance : décision de Hugo du 03/11/2026) ───────
+// ─── Ce que l'entreprise doit faire parvenir (relance : décision du 03/11/2026) ───────
 
 /** La relance vise la réponse à l'OS, et aussi l'accusé et le rapport quand ils sont demandés. */
 export const ATTENDUS_OS = ['reponse', 'accuse', 'rapport'] as const
@@ -3536,7 +3874,7 @@ export function enregistrerRapport(d: Demande, s: SortieOrdreService, saisie: Sa
 export type PreuveReception = 'ar' | 'sans_preuve'
 
 /**
- * Preuve d'une réception portée par sa ligne (décision de Hugo du 03/11/2026 : l'AR fait preuve) : « ar » quand elle porte
+ * Preuve d'une réception portée par sa ligne (décision du 03/11/2026 : l'AR fait preuve) : « ar » quand elle porte
  * son AR, sinon « sans_preuve » (ligne sans la clé « ar », écrite avant la décision 9, comprise) : la réception reste
  * admise, sans blocage (🔵). Pour une réception par courrier AR, preuveDeDiffusion lit aussi le courrier lié et le
  * journal de la sortie.
@@ -3646,7 +3984,7 @@ function relanceDue(d: Demande, s: SortieOrdreService): RelanceOsAFaire | null {
 }
 
 /**
- * Relances dues (décision de Hugo du 03/11/2026) : UN élément par OS envoyé, ni terminé ni refusé, tant qu'un élément manque
+ * Relances dues (décision du 03/11/2026) : UN élément par OS envoyé, ni terminé ni refusé, tant qu'un élément manque
  * (attendusOs), date de relance fixée ou non (relanceDue : relancer, ou fixer la prochaine relance) ; il liste ce qui
  * manque. Tout reçu : rien n'est dû. Triées par date.
  */

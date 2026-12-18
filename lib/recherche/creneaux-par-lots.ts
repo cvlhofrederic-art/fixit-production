@@ -10,9 +10,10 @@
 // Corrections :
 // - seules les fiches liées à un compte (source 'registered', user_id renseigné) peuvent avoir un agenda.
 //   La page marque 'catalogue' toute fiche profiles_artisan sans user_id, et les fiches artisans_catalogue
-//   (id `cat_…`) ne sont jamais dans profiles_artisan. Dans le code, availability n'est écrite que pour le
-//   propriétaire du profil (POST /api/availability vérifie profiles_artisan.user_id, outils Fixy de
-//   l'artisan connecté ; RLS availability_owner_write), et la carte d'une fiche sans compte n'affiche ni
+//   (id `cat_…`) ne sont jamais dans profiles_artisan. Dans le code, availability n'est écrite que pour une
+//   fiche liée à un compte (POST /api/availability vérifie profiles_artisan.user_id, ou, pour un compte invité
+//   d'une société BTP, que la fiche est celle de sa société ; outils Fixy de l'artisan connecté ; RLS
+//   availability_owner_write), et la carte d'une fiche sans compte n'affiche ni
 //   agenda ni bouton de réservation ;
 // - les identifiants restants partent par lots de TAILLE_LOT_IDS au plus (URL sous 4 000 caractères avec
 //   l'hôte de production), interrogés en parallèle puis concaténés, avec les seules colonnes utilisées par

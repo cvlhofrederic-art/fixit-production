@@ -26,7 +26,8 @@ const mockTaux: RefTaux[] = [
   { id: '11', juridiction: 'FR', type_charge: 'is_seuil_pme', regime: 'all', taux: 15, seuil_min: 0, seuil_max: 42500, date_debut_validite: '2026-01-01', date_fin_validite: null, source_reglementaire: 'CGI art. 219 I-b', description: null },
   { id: '12', juridiction: 'FR', type_charge: 'is_seuil_pme', regime: 'all', taux: 25, seuil_min: 42500.01, seuil_max: null, date_debut_validite: '2026-01-01', date_fin_validite: null, source_reglementaire: 'CGI art. 219 I', description: null },
   // PT — cotisations sociales
-  { id: '13', juridiction: 'PT', type_charge: 'cotisations_sociales', regime: 'eni', taux: 21.4, seuil_min: null, seuil_max: null, date_debut_validite: '2026-01-01', date_fin_validite: null, source_reglementaire: 'Código dos Regimes Contributivos art. 168', description: null },
+  { id: '13', juridiction: 'PT', type_charge: 'cotisations_sociales', regime: 'eni', taux: 25.2, seuil_min: null, seuil_max: null, date_debut_validite: '2026-01-01', date_fin_validite: null, source_reglementaire: 'Código dos Regimes Contributivos art. 168.º n.º 4 (migration 20261129r)', description: null },
+  { id: '13b', juridiction: 'FR', type_charge: 'cotisations_sociales', regime: 'eurl_ir', taux: 45, seuil_min: null, seuil_max: null, date_debut_validite: '2026-01-01', date_fin_validite: null, source_reglementaire: 'SSI barème 2026 — gérant TNS', description: null },
   { id: '14', juridiction: 'PT', type_charge: 'cotisations_sociales', regime: 'trabalhador_independente', taux: 21.4, seuil_min: null, seuil_max: null, date_debut_validite: '2026-01-01', date_fin_validite: null, source_reglementaire: 'Código dos Regimes Contributivos art. 168', description: null },
   { id: '15', juridiction: 'PT', type_charge: 'base_incidence', regime: 'trabalhador_independente', taux: 70, seuil_min: null, seuil_max: null, date_debut_validite: '2026-01-01', date_fin_validite: null, source_reglementaire: 'Código dos Regimes Contributivos art. 162', description: null },
   // PT — TSU & FCT (lda)
@@ -120,6 +121,36 @@ describe('calculeChargesSociales', () => {
     expect(result.montant).toBe(495)
   })
 
+  it('ENI PT : 25,2 % (art. 168.º n.º 4) sur le rendimento relevante (70 % de 15 000) = 2 646', () => {
+    const result = calculeChargesSociales({
+      allTaux: mockTaux,
+      juridiction: 'PT',
+      formeJuridique: 'eni',
+      ca: 15000,
+      masseSalariale: 0,
+      beneficeBrut: 0,
+      date: date2026,
+    })
+    // Avant le 29/11/2026 : 21,4 % × 15 000 = 3 210 (taux faux, base fausse)
+    expect(result.montant).toBe(2646)
+  })
+
+  it('ENI PT employeur : + TSU patronale de 23,75 % sur les salaires (1 800 € → 427,50 €)', () => {
+    const result = calculeChargesSociales({
+      allTaux: mockTaux, juridiction: 'PT', formeJuridique: 'eni', ca: 15000, masseSalariale: 1800, beneficeBrut: 0, date: date2026,
+    })
+    expect(result.montant).toBe(2646 + 427.5)
+    expect(result.taux_appliques.map(t => t.type)).toEqual(['cotisations_sociales', 'tsu_patronal'])
+  })
+
+  it('EURL à l’IR : charges des salariés + cotisations TNS du gérant sur le bénéfice restant (comme l’EI)', () => {
+    const result = calculeChargesSociales({
+      allTaux: mockTaux, juridiction: 'FR', formeJuridique: 'eurl_ir', ca: 20000, masseSalariale: 2800, beneficeBrut: 7200, date: date2026,
+    })
+    // 42 % × 2 800 = 1 176 ; 45 % × (7 200 − 1 176) = 2 710,80 ; total 3 886,80
+    expect(result.montant).toBe(3886.8)
+  })
+
   it('Trabalhador Independente PT: 21.4% on 70% of 15000 = 2247', () => {
     const result = calculeChargesSociales({
       allTaux: mockTaux,
@@ -171,7 +202,7 @@ describe('calculeChargesFiscales', () => {
     expect(result.montant).toBe(8250)
   })
 
-  it('IRC Lda PT: 17% + derrama 1.5% on 10000', () => {
+  it('IRC Lda PT: 17% + derrama 1.5% du LUCRO TRIBUTÁVEL sur 10000', () => {
     const result = calculeChargesFiscales({
       allTaux: mockTaux,
       juridiction: 'PT',
@@ -179,9 +210,24 @@ describe('calculeChargesFiscales', () => {
       beneficeAvantImpot: 10000,
       date: date2026,
     })
-    // IRC = 17% of 10000 = 1700; derrama = 1.5% of 1700 = 25.50; total = 1725.50
-    expect(result.montant).toBe(1725.5)
+    // IRC = 17 % de 10 000 = 1 700 ; derrama = 1,5 % du lucro tributável (10 000) = 150 ; total = 1 850.
+    // (Avant le 29/11/2026, la derrama était prise sur l'IRC : 1,5 % de 1 700 = 25,50, total 1 725,50.)
+    expect(result.montant).toBe(1850)
     expect(result.taux_appliques.some((t) => t.type === 'derrama_municipal')).toBe(true)
+  })
+
+  it('tranches d’IRC choisies selon leur période de validité (2026 close, 2027 ouverte)', () => {
+    const tranches2026 = mockTaux.map((r) => (r.type_charge === 'irc_seuil_pme' ? { ...r, date_fin_validite: '2026-12-31' } : r))
+    const avec2027: RefTaux[] = [
+      ...tranches2026,
+      { id: '30', juridiction: 'PT', type_charge: 'irc_seuil_pme', regime: 'all', taux: 15, seuil_min: 0, seuil_max: 50000, date_debut_validite: '2027-01-01', date_fin_validite: '2027-12-31', source_reglementaire: 'Lei 64/2025', description: null },
+      { id: '31', juridiction: 'PT', type_charge: 'irc_seuil_pme', regime: 'all', taux: 18, seuil_min: 50000.01, seuil_max: null, date_debut_validite: '2027-01-01', date_fin_validite: '2027-12-31', source_reglementaire: 'Lei 64/2025', description: null },
+    ]
+    const irc = (date: Date) => calculeChargesFiscales({ allTaux: avec2027, juridiction: 'PT', formeJuridique: 'lda', beneficeAvantImpot: 100000, date }).montant
+    // 2026 (fixture 17/21) : 17 % × 50 000 + 21 % × 50 000 = 19 000 ; derrama 1,5 % × 100 000 = 1 500 → 20 500
+    expect(irc(new Date('2026-06-01'))).toBe(20500)
+    // 2027 : 15 % × 50 000 + 18 % × 50 000 = 16 500 ; derrama 1 500 → 18 000 (les tranches 2026 ne s'ajoutent plus)
+    expect(irc(new Date('2027-06-01'))).toBe(18000)
   })
 
   it('IRC Lda PT zero benefice = 0', () => {

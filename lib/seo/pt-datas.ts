@@ -150,6 +150,56 @@ export const DATA_ZONA_DISTRITOS = '2026-10-28'
  */
 export const DATA_LIGACOES_AGUEDA_TELHADOS = '2026-10-28'
 
+/**
+ * Page ville d'Águeda (/pt/cidade/agueda/) : sections « Desafios de construção » et « Freguesias » réécrites avec des faits
+ * sourcés et des lieux vérifiés dans la base géographique du concelho (data/seo/agueda-localidades.json, demande du
+ * propriétaire du 06/12/2026). Date de cette seule page : ses pages métier x ville et de concelho ne changent pas (la
+ * correction « Gandra » → « Gândara » de la page limpeza de terrenos est orthographique : la ficha de la Câmara écrit
+ * « Gandra », sa page « Lugares », les CTT et la Wikipédia « Gândara »). Jour de la mise en production, consigné dans
+ * docs/seo/journal-pt.md ; `contentUpdatedAt` de la ville (lib/data/seo-pages-data.ts) porte la même date (test).
+ */
+export const DATA_CIDADE_AGUEDA_LOCALIDADES = '2026-12-07'
+
+/**
+ * Concelho de Ponte de Lima (distrito de Viana do Castelo) ajouté à la grille le 06/12/2026, à la demande du propriétaire
+ * (« tout ce qu'on fait sur Porto ») : 23e ville de CITIES. Pages datées de ce jour, et seulement elles :
+ * - les 21 pages métier x ville de Ponte de Lima et sa page ville (nouvelles) ;
+ * - les pages qui listent toutes les villes de la grille, et gagnent donc un lien : les 21 hubs métier et /pt/cidade/ ;
+ * - les pages statiques qui lient les villes ou disent la zone de la grille (lib/sitemap-pt-pages.ts, PAGINAS_ZONA_GRELHA) :
+ *   /pt/, /pt/servicos/, /pt/perto-de-mim/, /pt/urgencia/, /pt/mapa-do-site/, /pt/sobre/, /pt/torne-se-parceiro/,
+ *   /pt/como-funciona/, /pt/condominio/, /pt/contacto/ ;
+ * - les trois pages de district, dont la zone s'étend au concelho (pastille, introduction, « Onde trabalhamos »,
+ *   areaServed) : champ `dataModificacaoZona` de lib/data/pt-servicos-distrito.ts. Leur champ `dataModificacao` (textes
+ *   repris par les pages concelho) ne change pas : ces pages disent aussi la zone depuis la PR #972, mais aucune n'est
+ *   ouverte (local-proof.json, chantiers vides), et une page qui s'ouvrira portera la date de sa relecture, plus récente.
+ * Les pages de la grille des autres villes et les pages concelho ne changent pas (leurs liens et leurs ancres restent les
+ * mêmes) ; les articles de blog non plus (seul le texte d'appel commun du gabarit dit la zone, leur contenu ne change pas).
+ * Jour de la mise en production (fusion dans la nuit du 06 au 07/12/2026, après #967, #970 et #969) ; ne plus l'avancer.
+ */
+export const DATA_PONTE_DE_LIMA = '2026-12-07'
+
+/**
+ * Distrito de Viana do Castelo, à la demande du propriétaire du 15/12/2026 (fichier « Viana_do_Castelo_villages_lieux-dits » :
+ * les neuf autres concelhos du distrito, Ponte de Lima déjà fait) : tout le distrito entre dans la zone de l'équipe, et le
+ * concelho de Viana do Castelo, capitale du distrito, entre dans la grille (24e ville de CITIES). Pages datées de ce jour,
+ * et seulement elles :
+ * - les 21 pages métier x ville de Viana do Castelo et sa page ville (nouvelles) ;
+ * - les trois pages de district, dont le H1, le résumé, l'introduction, la pastille, « Onde trabalhamos » et `areaServed`
+ *   disent désormais quatre distritos (champ `dataModificacaoZona`) ; leur titre reste celui qui est indexé (« Porto, Braga e
+ *   Aveiro » : avec Viana do Castelo, il dépasserait 65 caractères) ;
+ * - les pages qui affichent leur résumé ou leur zone (champ `dataLigacoes`) : pages ville des distritos couverts, hubs des
+ *   metiersLigados, /pt/servicos/, /pt/mapa-do-site/ ;
+ * - les pages de la grille de Ponte de Lima et sa page ville : l'ancre de leurs liens vers les pages de district devient « no
+ *   distrito de Viana do Castelo » (clé de `dataLigacoesGrelha`), et Viana do Castelo s'ajoute à leurs villes voisines ;
+ * - les pages qui listent toutes les villes de la grille ou disent sa zone (21 hubs métier, /pt/cidade/, PAGINAS_ZONA_GRELHA
+ *   de lib/sitemap-pt-pages.ts).
+ * Les pages de la grille des autres villes ne changent pas (leur ancre nomme leur propre distrito). Aucune page par concelho,
+ * freguesia ou lieu-dit pour les huit autres concelhos : ils sont couverts par les pages de district ; une page concelho ne
+ * s'ouvre que sur chantier réel documenté (data/seo/local-proof.json). Jour de la mise en production : à reporter au jour réel
+ * de la fusion s'il glisse (un test lie `contentUpdatedAt` de la ville à cette date), consigné dans docs/seo/journal-pt.md.
+ */
+export const DATA_VIANA_DO_CASTELO = '2026-12-15'
+
 // Les articles de blog portent leur propre date (dateModified, sinon datePublished,
 // lib/data/seo-pages-data.ts) ; `blog` ne vaut que pour l'index /pt/blog/. `paginas` est la date
 // par défaut des pages statiques, surchargée par page dans lib/sitemap-pt-pages.ts.

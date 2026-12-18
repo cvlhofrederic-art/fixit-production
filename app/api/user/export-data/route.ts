@@ -3,8 +3,8 @@ import { supabaseAdmin } from '@/lib/supabase-server'
 import { getAuthUser } from '@/lib/auth-helpers'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
-import { exportGestionnaireDuCompteQr } from '@/lib/aj-signalement/serveur-compte'
-import { lireParValeursQr, lirePagesQr, tableAbsenteQr } from '@/lib/aj-signalement/serveur'
+import { exportGestionnaireDuCompteQr } from '@/lib/vitfixsignal/serveur-compte'
+import { lireParValeursQr, lirePagesQr, tableAbsenteQr } from '@/lib/vitfixsignal/serveur'
 
 export const maxDuration = 60
 
@@ -32,11 +32,27 @@ const TABLES_BTP_PAR_PROPRIETAIRE: ReadonlyArray<readonly [section: string, tabl
   ['dce_analyses', 'dce_analyses_btp'],
   ['rapports', 'rapports_btp'],
   ['charges_fixes', 'charges_fixes'],
+  // Outillage et vérifications du vendredi (migration 20261126).
+  ['outillage', 'outillage_btp'],
+  ['verifications_outillage', 'verifications_outillage_btp'],
+  // Points nommés de l'outillage, armazém, estaleiro, ponto de obra (migration 20261128e).
+  ['points_outillage', 'outillage_points_btp'],
+  // Agendas de la société et leurs réunions et rendez-vous (migration 20261129).
+  ['agendas', 'agendas_btp'],
+  ['evenements_agenda', 'evenements_agenda_btp'],
+  // Assurances des viaturas et de la société, avec leurs échéances (migration 20261204s).
+  ['seguros', 'seguros_btp'],
+  // Contas de l'équipe et la liste de leurs justificatifs (migration 20261204c ; les fichiers restent dans le seau).
+  // Décidé le 06/12/2026 : un salarié n'a pas d'export de ses contas ni de ses pointages à lui. Son employeur, la
+  // société, est le responsable du traitement (Vitfix le traite pour elle) : c'est elle qui répond à sa demande d'accès,
+  // avec cet export et, pour les photos, l'archive ZIP du mois de l'écran Contas.
+  ['contas', 'contas_btp'],
+  ['justificatifs_contas', 'contas_btp_fichiers'],
 ]
 
 /** Équipe de la société (ou fiche d'équipe d'un sous-compte), sans le jeton d'invitation, qui n'est jamais exporté. */
 const COLONNES_EQUIPE_BTP =
-  'id, company_id, user_id, email, full_name, phone, role, assigned_chantiers, invite_sent_at, accepted_at, last_login_at, is_active, created_at, updated_at'
+  'id, company_id, user_id, email, full_name, phone, role, job_title, assigned_chantiers, invite_sent_at, accepted_at, last_login_at, is_active, created_at, updated_at'
 
 /**
  * Compte BTP (pro_societe) : sauvegarde du stockage du navigateur (user_storage) et tables du BTP de la société, en
@@ -99,6 +115,13 @@ export async function GET(request: NextRequest) {
       return data || []
     } catch { return [] }
   }
+  // Même chose, pour les lignes dont la colonne vaut l'une des valeurs données (le compte ou sa fiche).
+  const safeSelectParmi = async (table: string, column: string, ids: readonly string[]): Promise<Record<string, unknown>[]> => {
+    try {
+      const { data } = await supabaseAdmin.from(table).select('*').in(column, [...ids])
+      return data || []
+    } catch { return [] }
+  }
 
   try {
     // 1. Données utilisateur (auth)
@@ -135,24 +158,25 @@ export async function GET(request: NextRequest) {
     // 6. Messages de booking
     const messages = await safeSelect('booking_messages', 'sender_id', userId)
 
-    // 7. Profil client
-    const { data: clientProfile } = await supabaseAdmin
-      .from('profiles_client')
-      .select('*')
-      .eq('user_id', userId)
-      .maybeSingle()
+    // 7. Profil client : en production, la fiche d'un particulier a pour id le compte et un user_id vide (relevé du
+    // 28/11/2026 ; /api/bookings la crée ainsi) ; lue par son id, avec user_id en repli (forme des migrations).
+    const lireProfilClient = async (colonne: 'id' | 'user_id') =>
+      (await supabaseAdmin.from('profiles_client').select('*').eq(colonne, userId).maybeSingle()).data
+    const clientProfile = (await lireProfilClient('id')) ?? (await lireProfilClient('user_id'))
+
+    // 7 bis. Favoris (en tant que client) : /api/favorites les écrit avec client_id = le compte
+    const favorites = await safeSelect('client_favorites', 'client_id', userId)
 
     // 8. Devis et factures
     const devis = await safeSelect('devis', 'artisan_user_id', userId)
     const factures = await safeSelect('factures', 'artisan_user_id', userId)
 
-    // 9. Documents fiscaux PT
-    let ptFiscalSeries: Record<string, unknown>[] = []
-    let ptFiscalDocuments: Record<string, unknown>[] = []
-    if (artisanProfile) {
-      ptFiscalSeries = await safeSelect('pt_fiscal_series', 'artisan_id', artisanProfile.id)
-      ptFiscalDocuments = await safeSelect('pt_fiscal_documents', 'artisan_id', artisanProfile.id)
-    }
+    // 9. Documents fiscaux PT, par le compte et par la fiche : /api/portugal-fiscal/series crée les séries avec
+    // artisan_id = le compte ; la suppression du compte compte les documents par l'un ou l'autre (relecture adverse du
+    // 28/11/2026, cinquième passe : ils n'étaient lus que par la fiche).
+    const proprietairesFiscaux = artisanProfile ? [userId, String(artisanProfile.id)] : [userId]
+    const ptFiscalSeries = await safeSelectParmi('pt_fiscal_series', 'artisan_id', proprietairesFiscaux)
+    const ptFiscalDocuments = await safeSelectParmi('pt_fiscal_documents', 'artisan_id', proprietairesFiscaux)
 
     // 10. Photos artisan
     let artisanPhotos: Record<string, unknown>[] = []
@@ -177,11 +201,11 @@ export async function GET(request: NextRequest) {
       .eq('user_id', userId)
       .maybeSingle()
 
-    // 12 bis. AJ Signalement (PR 2, SPEC § 2.10) : fiche (avec son bureau), attributions et journal d'un gestionnaire d'un
+    // 12 bis. Vitfix Signal (PR 2, SPEC § 2.10) : fiche (avec son bureau), attributions et journal d'un gestionnaire d'un
     // cabinet client ; section omise pour tout autre compte (export inchangé), et tant que les migrations manquent.
     // Bureau non lu (autre cause que la migration absente) : 503 au message générique, rien d'exporté ni journalisé.
-    const ajSignalement = await exportGestionnaireDuCompteQr(user)
-    if (!ajSignalement.ok) return ajSignalement.reponse
+    const vitfixSignal = await exportGestionnaireDuCompteQr(user)
+    if (!vitfixSignal.ok) return vitfixSignal.reponse
 
     // 12 ter. Société BTP (pro_societe) : sauvegarde du stockage du navigateur et tables du BTP. Les autres rôles gardent
     // leur export (règle n° 1 artisan / BTP).
@@ -211,6 +235,7 @@ export async function GET(request: NextRequest) {
       pt_fiscal_series: ptFiscalSeries,
       pt_fiscal_documents: ptFiscalDocuments,
       bookings_as_client: clientBookings,
+      favorites,
       bookings_as_artisan: artisanBookings,
       messages,
       subscription: subscription || null,
@@ -224,7 +249,7 @@ export async function GET(request: NextRequest) {
         signalements: syndicSignalements,
         planning_events: syndicPlanningEvents,
       },
-      ...ajSignalement.champ,
+      ...vitfixSignal.champ,
       ...(donneesBtp ? { user_storage: donneesBtp.userStorage, btp: donneesBtp.btp } : {}),
     }
 

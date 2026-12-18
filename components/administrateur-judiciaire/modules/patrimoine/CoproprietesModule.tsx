@@ -14,17 +14,35 @@ import {
 } from '@/components/administrateur-judiciaire/modules/patrimoine/FicheCoproprieteDetail'
 import { naviguerVers } from '@/components/administrateur-judiciaire/shell/navigation'
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
+import { IndicateursMandat } from '@/components/administrateur-judiciaire/ui/IndicateursMandat'
 import { Kpis } from '@/components/administrateur-judiciaire/ui/Kpis'
 import { PageHead } from '@/components/administrateur-judiciaire/ui/PageHead'
 import { Pill } from '@/components/administrateur-judiciaire/ui/Pill'
-import { useToast, type ValeursFormulaireToast } from '@/components/administrateur-judiciaire/ui/toast'
+import {
+  useToast,
+  type ChampFormulaireToast,
+  type ValeursFormulaireToast,
+} from '@/components/administrateur-judiciaire/ui/toast'
+import type { SaisieModificationCopropriete } from '@/lib/administrateur-judiciaire/db/donnees-store'
 import { useCoproprietes, useDonneesLocales } from '@/lib/administrateur-judiciaire/db/hooks'
 import type { Contrat, Prestataire } from '@/lib/administrateur-judiciaire/db/schema'
 import type { CoproprieteVue } from '@/lib/administrateur-judiciaire/domain/coproprietes'
 import { nouvelleFicheCopropriete, type FicheCopropriete } from '@/lib/administrateur-judiciaire/domain/fiche-copropriete'
-import { FONDEMENTS_FORMULAIRE_COPROPRIETE } from '@/lib/administrateur-judiciaire/domain/fondements'
+import {
+  fondementApresListeRegime,
+  FONDEMENTS_FORMULAIRE_COPROPRIETE,
+  optionsListeRegime,
+  valeurListeRegime,
+} from '@/lib/administrateur-judiciaire/domain/fondements'
 import { formatDateFr, formatEuros } from '@/lib/administrateur-judiciaire/domain/format'
 import { enPremierPourCopro, prestataireDeLaCopro } from '@/lib/administrateur-judiciaire/domain/patrimoine-copropriete'
+import {
+  dateDemandeProrogationFr,
+  lireDateDemandeProrogation,
+  lireEtatNotificationOrdonnance,
+  optionsEtatNotificationOrdonnance,
+} from '@/lib/administrateur-judiciaire/domain/saisie-mandat'
+import { DATE_DU_JOUR_ISO } from '@/lib/administrateur-judiciaire/mode'
 import { useCodeCoproCourant, useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
 
 /**
@@ -81,6 +99,49 @@ function ficheSaisie(base: FicheCopropriete, valeurs: ValeursFormulaireToast): F
     alerteTresorerieEuros: Number.isNaN(alerte) || alerte < 0 ? null : alerte,
     notes: lire('notes'),
     avertissement: lire('avertissement') || null,
+  }
+}
+
+/**
+ * Champs du suivi du mandat, en modification d'une copropriété qui a un mandat (décision du 02/12/2026, #927 · 5 A) : date
+ * de la demande de prorogation (vide : aucune demande) et état de la notification de l'ordonnance.
+ * Décision du 08/12/2026, vérification de droit : la date saisie est celle du dépôt de la requête au greffe (même donnée,
+ * Mandat.prorogationDemandeeLe) ; le libellé et le texte d'aide le disent.
+ */
+function champsSuiviMandat(copro: CoproprieteVue): ChampFormulaireToast[] {
+  if (!copro.mandatId) return []
+  return [
+    {
+      label: 'Requête en prorogation déposée au greffe le',
+      name: 'prorogationDemandeeLe',
+      // Texte d'aide court : entier dans le champ dès 320 px de large (Chrome, Manrope : 180 px pour 184 px de champ).
+      placeholder: 'JJ/MM/AAAA du greffe ou vide',
+      full: true,
+      value: dateDemandeProrogationFr(copro) ?? '',
+    },
+    {
+      label: "Notification de l'ordonnance",
+      name: 'notifOrdonnance',
+      type: 'select',
+      options: optionsEtatNotificationOrdonnance(copro.notifOrdonnance),
+      full: true,
+      value: copro.notifOrdonnance,
+    },
+  ]
+}
+
+/**
+ * Suivi du mandat après saisie : date de la demande (null si vide) et état de la notification ; une date illisible ou
+ * postérieure au jour de l'application est refusée avant toute écriture (le formulaire reste ouvert, message d'erreur).
+ */
+function suiviMandatSaisi(
+  copro: CoproprieteVue,
+  valeurs: ValeursFormulaireToast,
+): Pick<SaisieModificationCopropriete, 'prorogationDemandeeLe' | 'notifOrdonnance'> {
+  if (!copro.mandatId) return {}
+  return {
+    prorogationDemandeeLe: lireDateDemandeProrogation(valeurs.prorogationDemandeeLe ?? '', DATE_DU_JOUR_ISO),
+    notifOrdonnance: lireEtatNotificationOrdonnance(valeurs.notifOrdonnance ?? '', copro.notifOrdonnance),
   }
 }
 
@@ -155,10 +216,11 @@ export function CoproprietesModule() {
           label: 'Régime',
           name: 'fondement',
           type: 'select',
-          options: FONDEMENTS_FORMULAIRE_COPROPRIETE,
+          options: copro ? optionsListeRegime(copro.fondement) : FONDEMENTS_FORMULAIRE_COPROPRIETE,
           full: true,
-          value: copro?.fondement,
+          value: copro ? valeurListeRegime(copro.fondement) : undefined,
         },
+        ...(copro ? champsSuiviMandat(copro) : []),
         ...(fiche
           ? [
               { label: "N° d'immatriculation", name: 'immatriculation', value: fiche.immatriculation, full: false },
@@ -186,9 +248,11 @@ export function CoproprietesModule() {
           adresse: valeurs.adresse,
           nbLots: Number(valeurs.nbLots) || 0,
           rg: valeurs.rg,
-          fondement: valeurs.fondement,
+          fondement: copro ? fondementApresListeRegime(valeurs.fondement, copro.fondement) : valeurs.fondement,
         }
-        return copro && fiche ? update(copro.id, { ...saisie, fiche: ficheSaisie(fiche, valeurs) }) : create(saisie)
+        return copro && fiche
+          ? update(copro.id, { ...saisie, ...suiviMandatSaisi(copro, valeurs), fiche: ficheSaisie(fiche, valeurs) })
+          : create(saisie)
       },
     })
   }
@@ -265,6 +329,7 @@ export function CoproprietesModule() {
                     }}
                   >
                     <Pill kind={copro.pill}>{copro.statut}</Pill>
+                    <IndicateursMandat copro={copro} />
                     <Pill kind="navy" noDot>
                       {copro.fondement}
                     </Pill>

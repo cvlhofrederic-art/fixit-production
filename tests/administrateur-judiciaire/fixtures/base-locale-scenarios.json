@@ -5,7 +5,7 @@
    "id": "schema",
    "code": "\n    return {\n      verno: X.db.verno,\n      tables: X.db.tables.map((t) => [t.name, [t.schema.primKey.src, ...t.schema.indexes.map((i) => i.src)].join(', ')]),\n    }",
    "attendu": {
-    "verno": 3,
+    "verno": 6,
     "tables": [
      [
       "cabinets",
@@ -136,14 +136,6 @@
       "id, coproprieteId"
      ],
      [
-      "devis",
-      "id, travauxId, prestataireId"
-     ],
-     [
-      "interventions",
-      "id, coproprieteId, prestataireId"
-     ],
-     [
       "sinistres",
       "id, coproprieteId"
      ],
@@ -206,6 +198,18 @@
      [
       "traitements",
       "id, coproprieteId, mandatId, &numero"
+     ],
+     [
+      "encaissements",
+      "id, coproprieteId"
+     ],
+     [
+      "relevesImportes",
+      "id, coproprieteId, banqueId"
+     ],
+     [
+      "demandes",
+      "id, coproprieteId, mandatId, prestataireId"
      ]
     ]
    }
@@ -263,14 +267,15 @@
       "ordonnance": "2024-11-04T23:00:00.000Z",
       "dureeMois": 18,
       "echeance": "2026-05-04T22:00:00.000Z",
-      "statut": "Prorogation demandée",
-      "pill": "rust",
+      "statut": "En gestion",
+      "pill": "sage",
       "notifOrdonnance": "Effectuée",
       "id": "5haNrd_fCi7uZTPwk67p4",
       "createdAt": "<horodatage>",
       "updatedAt": "<horodatage>",
       "createdBy": null,
-      "updatedBy": null
+      "updatedBy": null,
+      "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
      },
      {
       "coproprieteId": "C2",
@@ -281,8 +286,8 @@
       "ordonnance": "2025-07-21T22:00:00.000Z",
       "dureeMois": 12,
       "echeance": "2026-07-21T22:00:00.000Z",
-      "statut": "Échéance proche",
-      "pill": "amber",
+      "statut": "En gestion",
+      "pill": "sage",
       "notifOrdonnance": "Effectuée",
       "id": "OAu-xtftOdCQQbOoopg4F",
       "createdAt": "<horodatage>",
@@ -299,8 +304,8 @@
       "ordonnance": "2026-04-27T22:00:00.000Z",
       "dureeMois": 9,
       "echeance": "2027-01-27T23:00:00.000Z",
-      "statut": "Notification en cours",
-      "pill": "gold",
+      "statut": "En gestion",
+      "pill": "sage",
       "notifOrdonnance": "En cours",
       "id": "_MzJs9VcNCbFfRtyi2oph",
       "createdAt": "<horodatage>",
@@ -317,7 +322,7 @@
       "ordonnance": "2026-03-11T23:00:00.000Z",
       "dureeMois": 12,
       "echeance": "2027-03-11T23:00:00.000Z",
-      "statut": "En cours",
+      "statut": "En gestion",
       "pill": "sage",
       "notifOrdonnance": "Effectuée",
       "id": "wklMcq1Dz5GQuaI5kI0PC",
@@ -770,8 +775,6 @@
     "procurations": [],
     "presences": [],
     "travaux": [],
-    "devis": [],
-    "interventions": [],
     "sinistres": [],
     "documents": [],
     "taches": [
@@ -796,7 +799,7 @@
       "updatedBy": null
      },
      {
-      "libelle": "Déposer la requête en prorogation de mission",
+      "libelle": "Relancer le greffe sur la requête en prorogation",
       "due": "2026-06-04T22:00:00.000Z",
       "assigneId": null,
       "id": "t03",
@@ -988,7 +991,7 @@
      {
       "coproprieteId": "C1",
       "objet": "État de frais et honoraires (taxation)",
-      "base": "art. 704-718 CPC",
+      "base": "C. com. R. 814-27 · recours : CPC art. 714 à 718",
       "date": "2026-06-29T22:00:00.000Z",
       "statut": "À préparer",
       "id": "O4",
@@ -1075,7 +1078,7 @@
      {
       "kind": "debt",
       "titre": "Impayé en contentieux",
-      "description": "SCI Belvédère · Les Tilleuls · 9 200 € · mise en demeure à signifier",
+      "description": "SCI Belvédère · Les Tilleuls · 9 200 € · mise en demeure à signifier",
       "date": "2026-06-04T06:35:00.000Z",
       "lu": false,
       "coproprieteId": null,
@@ -1088,7 +1091,7 @@
      {
       "kind": "payment",
       "titre": "Honoraires taxés",
-      "description": "Les Tilleuls · état de frais 2025 taxé par le juge (14 400 €)",
+      "description": "Les Tilleuls · état de frais 2025 taxé par le juge (14 400 €)",
       "date": "2026-06-04T06:20:00.000Z",
       "lu": false,
       "coproprieteId": null,
@@ -1139,8 +1142,8 @@
      },
      {
       "kind": "legal",
-      "titre": "Prorogation à demander",
-      "description": "Les Tilleuls · mission art. 29-1 expirée le 05/05 · requête au TJ",
+      "titre": "Prorogation en attente",
+      "description": "Les Tilleuls · requête du 20/04 · mission art. 29-1 expirée le 05/05",
       "date": "2026-06-03T07:00:00.000Z",
       "lu": false,
       "coproprieteId": null,
@@ -1179,7 +1182,7 @@
      {
       "kind": "payment",
       "titre": "Mouvement fonds de travaux",
-      "description": "+1 800 € · fonds de travaux du Méridien (loi ALUR)",
+      "description": "+1 800 € · fonds de travaux du Méridien (loi ALUR)",
       "date": "2026-06-02T07:00:00.000Z",
       "lu": false,
       "coproprieteId": null,
@@ -1429,8 +1432,8 @@
        "ordonnance": "2026-04-27T22:00:00.000Z",
        "dureeMois": 9,
        "echeance": "2027-01-27T23:00:00.000Z",
-       "statut": "Notification en cours",
-       "pill": "gold",
+       "statut": "En gestion",
+       "pill": "sage",
        "notifOrdonnance": "En cours",
        "id": "_MzJs9VcNCbFfRtyi2oph",
        "createdAt": "<horodatage>",
@@ -1474,7 +1477,7 @@
       "apres": {
        "kind": "payment",
        "titre": "Mouvement fonds de travaux",
-       "description": "+1 800 € · fonds de travaux du Méridien (loi ALUR)",
+       "description": "+1 800 € · fonds de travaux du Méridien (loi ALUR)",
        "date": "2026-06-02T07:00:00.000Z",
        "lu": false,
        "coproprieteId": null,
@@ -1641,7 +1644,7 @@
       "qui": null,
       "avant": null,
       "apres": {
-       "libelle": "Déposer la requête en prorogation de mission",
+       "libelle": "Relancer le greffe sur la requête en prorogation",
        "due": "2026-06-04T22:00:00.000Z",
        "assigneId": null,
        "id": "t03",
@@ -1890,7 +1893,7 @@
        "ordonnance": "2026-03-11T23:00:00.000Z",
        "dureeMois": 12,
        "echeance": "2027-03-11T23:00:00.000Z",
-       "statut": "En cours",
+       "statut": "En gestion",
        "pill": "sage",
        "notifOrdonnance": "Effectuée",
        "id": "wklMcq1Dz5GQuaI5kI0PC",
@@ -2038,7 +2041,7 @@
       "apres": {
        "coproprieteId": "C1",
        "objet": "État de frais et honoraires (taxation)",
-       "base": "art. 704-718 CPC",
+       "base": "C. com. R. 814-27 · recours : CPC art. 714 à 718",
        "date": "2026-06-29T22:00:00.000Z",
        "statut": "À préparer",
        "id": "O4",
@@ -2065,14 +2068,15 @@
        "ordonnance": "2024-11-04T23:00:00.000Z",
        "dureeMois": 18,
        "echeance": "2026-05-04T22:00:00.000Z",
-       "statut": "Prorogation demandée",
-       "pill": "rust",
+       "statut": "En gestion",
+       "pill": "sage",
        "notifOrdonnance": "Effectuée",
        "id": "5haNrd_fCi7uZTPwk67p4",
        "createdAt": "<horodatage>",
        "updatedAt": "<horodatage>",
        "createdBy": null,
-       "updatedBy": null
+       "updatedBy": null,
+       "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
       }
      },
      {
@@ -2223,8 +2227,8 @@
        "ordonnance": "2025-07-21T22:00:00.000Z",
        "dureeMois": 12,
        "echeance": "2026-07-21T22:00:00.000Z",
-       "statut": "Échéance proche",
-       "pill": "amber",
+       "statut": "En gestion",
+       "pill": "sage",
        "notifOrdonnance": "Effectuée",
        "id": "OAu-xtftOdCQQbOoopg4F",
        "createdAt": "<horodatage>",
@@ -2366,7 +2370,7 @@
       "apres": {
        "kind": "payment",
        "titre": "Honoraires taxés",
-       "description": "Les Tilleuls · état de frais 2025 taxé par le juge (14 400 €)",
+       "description": "Les Tilleuls · état de frais 2025 taxé par le juge (14 400 €)",
        "date": "2026-06-04T06:20:00.000Z",
        "lu": false,
        "coproprieteId": null,
@@ -2631,8 +2635,8 @@
       "avant": null,
       "apres": {
        "kind": "legal",
-       "titre": "Prorogation à demander",
-       "description": "Les Tilleuls · mission art. 29-1 expirée le 05/05 · requête au TJ",
+       "titre": "Prorogation en attente",
+       "description": "Les Tilleuls · requête du 20/04 · mission art. 29-1 expirée le 05/05",
        "date": "2026-06-03T07:00:00.000Z",
        "lu": false,
        "coproprieteId": null,
@@ -2654,7 +2658,7 @@
       "apres": {
        "kind": "debt",
        "titre": "Impayé en contentieux",
-       "description": "SCI Belvédère · Les Tilleuls · 9 200 € · mise en demeure à signifier",
+       "description": "SCI Belvédère · Les Tilleuls · 9 200 € · mise en demeure à signifier",
        "date": "2026-06-04T06:35:00.000Z",
        "lu": false,
        "coproprieteId": null,
@@ -2786,7 +2790,10 @@
     "comptesCoproprietaires": [],
     "clesRepartition": [],
     "echeancesAppel": [],
-    "traitements": []
+    "traitements": [],
+    "encaissements": [],
+    "relevesImportes": [],
+    "demandes": []
    }
   },
   {
@@ -2826,8 +2833,6 @@
      "procurations": 0,
      "presences": 0,
      "travaux": 0,
-     "devis": 0,
-     "interventions": 0,
      "sinistres": 0,
      "documents": 0,
      "taches": 16,
@@ -2843,7 +2848,10 @@
      "comptesCoproprietaires": 0,
      "clesRepartition": 0,
      "echeancesAppel": 0,
-     "traitements": 0
+     "traitements": 0,
+     "encaissements": 0,
+     "relevesImportes": 0,
+     "demandes": 0
     },
     "apres": {
      "cabinets": 0,
@@ -2878,8 +2886,6 @@
      "procurations": 0,
      "presences": 0,
      "travaux": 0,
-     "devis": 0,
-     "interventions": 0,
      "sinistres": 0,
      "documents": 0,
      "taches": 16,
@@ -2895,7 +2901,10 @@
      "comptesCoproprietaires": 0,
      "clesRepartition": 0,
      "echeancesAppel": 0,
-     "traitements": 0
+     "traitements": 0,
+     "encaissements": 0,
+     "relevesImportes": 0,
+     "demandes": 0
     }
    }
   },
@@ -2936,8 +2945,6 @@
      "procurations": 0,
      "presences": 0,
      "travaux": 0,
-     "devis": 0,
-     "interventions": 0,
      "sinistres": 0,
      "documents": 0,
      "taches": 0,
@@ -2953,7 +2960,10 @@
      "comptesCoproprietaires": 0,
      "clesRepartition": 0,
      "echeancesAppel": 0,
-     "traitements": 0
+     "traitements": 0,
+     "encaissements": 0,
+     "relevesImportes": 0,
+     "demandes": 0
     },
     "majuscules": {
      "cabinets": 0,
@@ -2988,8 +2998,6 @@
      "procurations": 0,
      "presences": 0,
      "travaux": 0,
-     "devis": 0,
-     "interventions": 0,
      "sinistres": 0,
      "documents": 0,
      "taches": 16,
@@ -3005,7 +3013,10 @@
      "comptesCoproprietaires": 0,
      "clesRepartition": 0,
      "echeancesAppel": 0,
-     "traitements": 0
+     "traitements": 0,
+     "encaissements": 0,
+     "relevesImportes": 0,
+     "demandes": 0
     }
    }
   },
@@ -3046,8 +3057,6 @@
      "procurations": 0,
      "presences": 0,
      "travaux": 0,
-     "devis": 0,
-     "interventions": 0,
      "sinistres": 0,
      "documents": 0,
      "taches": 16,
@@ -3063,7 +3072,10 @@
      "comptesCoproprietaires": 0,
      "clesRepartition": 0,
      "echeancesAppel": 0,
-     "traitements": 0
+     "traitements": 0,
+     "encaissements": 0,
+     "relevesImportes": 0,
+     "demandes": 0
     },
     "lots": [
      {
@@ -3210,8 +3222,6 @@
      "procurations": 0,
      "presences": 0,
      "travaux": 0,
-     "devis": 0,
-     "interventions": 0,
      "sinistres": 0,
      "documents": 0,
      "taches": 0,
@@ -3227,7 +3237,10 @@
      "comptesCoproprietaires": 0,
      "clesRepartition": 0,
      "echeancesAppel": 0,
-     "traitements": 0
+     "traitements": 0,
+     "encaissements": 0,
+     "relevesImportes": 0,
+     "demandes": 0
     },
     "mandatSansCopro": {
      "cabinets": 0,
@@ -3262,8 +3275,6 @@
      "procurations": 0,
      "presences": 0,
      "travaux": 0,
-     "devis": 0,
-     "interventions": 0,
      "sinistres": 0,
      "documents": 0,
      "taches": 16,
@@ -3279,7 +3290,10 @@
      "comptesCoproprietaires": 0,
      "clesRepartition": 0,
      "echeancesAppel": 0,
-     "traitements": 0
+     "traitements": 0,
+     "encaissements": 0,
+     "relevesImportes": 0,
+     "demandes": 0
     }
    }
   },
@@ -3843,7 +3857,7 @@
   },
   {
    "id": "repository-toutes-les-tables",
-   "code": "\n    await reinitialiser(8)\n    await X.vider()\n    // Portage (intégration Gestéam, T12) : changementsStatut ne s'écrit que par changerStatutAg, tables ajoutées par l'intégration (planComptable, modelesCourrier, courriers) hors du périmètre de la maquette, et une AG se crée au statut « Projet ». Base D2 (version 3) : tables D1 et D2 (identites, positions, comptesCoproprietaires, clesRepartition, echeancesAppel, traitements) écrites par le domaine, hors du périmètre de la maquette.\n    const noms = X.db.tables.map((t) => t.name).filter((n) => !['activityLog', 'changementsStatut', 'planComptable', 'modelesCourrier', 'courriers', 'identites', 'positions', 'comptesCoproprietaires', 'clesRepartition', 'echeancesAppel', 'traitements'].includes(n))\n    for (const n of noms) await X.repo(n).create(n === 'ags' ? { essai: n, statut: 'Projet' } : { essai: n }, { id: n + '-1', actor: 'test' })\n    const journal = await X.db.table('activityLog').toArray()\n    return {\n      comptes: await compter(),\n      entites: journal.map((l) => [l.entite, l.entiteId, l.action, l.qui]).sort((x, y) => (x[1] < y[1] ? -1 : 1)),\n    }",
+   "code": "\n    await reinitialiser(8)\n    await X.vider()\n    // Portage (intégration Gestéam, T12) : changementsStatut ne s'écrit que par changerStatutAg, tables ajoutées par l'intégration (planComptable, modelesCourrier, courriers) hors du périmètre de la maquette, et une AG se crée au statut « Projet ». Base D2 (version 3) : tables D1 et D2 (identites, positions, comptesCoproprietaires, clesRepartition, echeancesAppel, traitements) écrites par le domaine, hors du périmètre de la maquette. Version 4 : encaissements, écrite par db/encaissements.ts. Version 5 : relevesImportes, écrite avec les lignes du relevé par db/releves-importes.ts. Version 6 (décision du 30/11/2026, questions produit, F74) : demandes, écrite par son dépôt générique ; devis et interventions retirées.\n    const noms = X.db.tables.map((t) => t.name).filter((n) => !['activityLog', 'changementsStatut', 'planComptable', 'modelesCourrier', 'courriers', 'identites', 'positions', 'comptesCoproprietaires', 'clesRepartition', 'echeancesAppel', 'traitements', 'encaissements', 'relevesImportes'].includes(n))\n    for (const n of noms) await X.repo(n).create(n === 'ags' ? { essai: n, statut: 'Projet' } : { essai: n }, { id: n + '-1', actor: 'test' })\n    const journal = await X.db.table('activityLog').toArray()\n    return {\n      comptes: await compter(),\n      entites: journal.map((l) => [l.entite, l.entiteId, l.action, l.qui]).sort((x, y) => (x[1] < y[1] ? -1 : 1)),\n    }",
    "attendu": {
     "comptes": {
      "cabinets": 1,
@@ -3878,14 +3892,12 @@
      "procurations": 1,
      "presences": 1,
      "travaux": 1,
-     "devis": 1,
-     "interventions": 1,
      "sinistres": 1,
      "documents": 1,
      "taches": 1,
      "echeances": 1,
      "notifications": 1,
-     "activityLog": 39,
+     "activityLog": 38,
      "changementsStatut": 0,
      "planComptable": 0,
      "modelesCourrier": 0,
@@ -3895,7 +3907,10 @@
      "comptesCoproprietaires": 0,
      "clesRepartition": 0,
      "echeancesAppel": 0,
-     "traitements": 0
+     "traitements": 0,
+     "encaissements": 0,
+     "relevesImportes": 0,
+     "demandes": 1
     },
     "entites": [
      [
@@ -3971,8 +3986,8 @@
       "test"
      ],
      [
-      "devis",
-      "devis-1",
+      "demandes",
+      "demandes-1",
       "create",
       "test"
      ],
@@ -4021,12 +4036,6 @@
      [
       "impayes",
       "impayes-1",
-      "create",
-      "test"
-     ],
-     [
-      "interventions",
-      "interventions-1",
       "create",
       "test"
      ],
@@ -4261,8 +4270,8 @@
       "ordonnance": "2025-07-21T22:00:00.000Z",
       "dureeMois": 12,
       "echeance": "2026-07-21T22:00:00.000Z",
-      "statut": "Échéance proche",
-      "pill": "amber",
+      "statut": "En gestion",
+      "pill": "sage",
       "notifOrdonnance": "Effectuée",
       "id": "lhgbys4m76xxxpPKrq6-G",
       "createdAt": "<horodatage>",
@@ -4279,8 +4288,8 @@
       "ordonnance": "2026-04-27T22:00:00.000Z",
       "dureeMois": 9,
       "echeance": "2027-01-27T23:00:00.000Z",
-      "statut": "Notification en cours",
-      "pill": "gold",
+      "statut": "En gestion",
+      "pill": "sage",
       "notifOrdonnance": "En cours",
       "id": "pUc-k53CvOmXP72fqSq1k",
       "createdAt": "<horodatage>",
@@ -4297,14 +4306,15 @@
       "ordonnance": "2024-11-04T23:00:00.000Z",
       "dureeMois": 18,
       "echeance": "2026-05-04T22:00:00.000Z",
-      "statut": "Prorogation demandée",
-      "pill": "rust",
+      "statut": "En gestion",
+      "pill": "sage",
       "notifOrdonnance": "Effectuée",
       "id": "v9Zn0sB-XtedHwK1YcTD7",
       "createdAt": "<horodatage>",
       "updatedAt": "<horodatage>",
       "createdBy": null,
-      "updatedBy": null
+      "updatedBy": null,
+      "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
      },
      {
       "coproprieteId": "C1",
@@ -4315,7 +4325,7 @@
       "ordonnance": "2026-03-11T23:00:00.000Z",
       "dureeMois": 12,
       "echeance": "2027-03-11T23:00:00.000Z",
-      "statut": "En cours",
+      "statut": "En gestion",
       "pill": "sage",
       "notifOrdonnance": "Effectuée",
       "id": "z1mlB_CqbsPv89-yQZlCF",
@@ -4735,7 +4745,7 @@
      {
       "coproprieteId": "C1",
       "objet": "État de frais et honoraires (taxation)",
-      "base": "art. 704-718 CPC",
+      "base": "C. com. R. 814-27 · recours : CPC art. 714 à 718",
       "date": "2026-06-29T22:00:00.000Z",
       "statut": "À préparer",
       "id": "O4",
@@ -4827,7 +4837,7 @@
       "updatedBy": null
      },
      {
-      "libelle": "Déposer la requête en prorogation de mission",
+      "libelle": "Relancer le greffe sur la requête en prorogation",
       "due": "2026-06-04T22:00:00.000Z",
       "assigneId": null,
       "id": "t03",
@@ -4984,7 +4994,7 @@
      {
       "kind": "debt",
       "titre": "Impayé en contentieux",
-      "description": "SCI Belvédère · Les Tilleuls · 9 200 € · mise en demeure à signifier",
+      "description": "SCI Belvédère · Les Tilleuls · 9 200 € · mise en demeure à signifier",
       "date": "2026-06-04T06:35:00.000Z",
       "lu": false,
       "coproprieteId": null,
@@ -4997,7 +5007,7 @@
      {
       "kind": "payment",
       "titre": "Honoraires taxés",
-      "description": "Les Tilleuls · état de frais 2025 taxé par le juge (14 400 €)",
+      "description": "Les Tilleuls · état de frais 2025 taxé par le juge (14 400 €)",
       "date": "2026-06-04T06:20:00.000Z",
       "lu": false,
       "coproprieteId": null,
@@ -5048,8 +5058,8 @@
      },
      {
       "kind": "legal",
-      "titre": "Prorogation à demander",
-      "description": "Les Tilleuls · mission art. 29-1 expirée le 05/05 · requête au TJ",
+      "titre": "Prorogation en attente",
+      "description": "Les Tilleuls · requête du 20/04 · mission art. 29-1 expirée le 05/05",
       "date": "2026-06-03T07:00:00.000Z",
       "lu": false,
       "coproprieteId": null,
@@ -5088,7 +5098,7 @@
      {
       "kind": "payment",
       "titre": "Mouvement fonds de travaux",
-      "description": "+1 800 € · fonds de travaux du Méridien (loi ALUR)",
+      "description": "+1 800 € · fonds de travaux du Méridien (loi ALUR)",
       "date": "2026-06-02T07:00:00.000Z",
       "lu": false,
       "coproprieteId": null,
@@ -5197,7 +5207,7 @@
      "ordonnance": "2026-06-03T22:00:00.000Z",
      "dureeMois": 12,
      "echeance": "2027-06-03T22:00:00.000Z",
-     "statut": "En cours",
+     "statut": "En gestion",
      "pill": "sage",
      "notifOrdonnance": "À notifier"
     },
@@ -5228,7 +5238,7 @@
       "ordonnance": "2026-06-03T22:00:00.000Z",
       "dureeMois": 12,
       "echeance": "2027-06-03T22:00:00.000Z",
-      "statut": "En cours",
+      "statut": "En gestion",
       "pill": "sage",
       "notifOrdonnance": "À notifier",
       "id": "jwqzoacPL1qimJNhjNLKE",
@@ -5264,7 +5274,7 @@
       "ordonnance": "2026-06-03T22:00:00.000Z",
       "dureeMois": 12,
       "echeance": "2027-06-03T22:00:00.000Z",
-      "statut": "En cours",
+      "statut": "En gestion",
       "pill": "sage",
       "notifOrdonnance": "À notifier",
       "id": "jwqzoacPL1qimJNhjNLKE",
@@ -5316,7 +5326,7 @@
        "ordonnance": "2026-06-03T22:00:00.000Z",
        "dureeMois": 12,
        "echeance": "2027-06-03T22:00:00.000Z",
-       "statut": "En cours",
+       "statut": "En gestion",
        "pill": "sage",
        "notifOrdonnance": "À notifier",
        "id": "jwqzoacPL1qimJNhjNLKE",
@@ -5352,7 +5362,7 @@
       "ordonnance": "2024-01-30T23:00:00.000Z",
       "dureeMois": 1,
       "echeance": "2024-02-28T23:00:00.000Z",
-      "statut": "En cours",
+      "statut": "En gestion",
       "pill": "sage",
       "notifOrdonnance": "À notifier"
      },
@@ -5374,7 +5384,7 @@
       "ordonnance": "2023-12-30T23:00:00.000Z",
       "dureeMois": 2,
       "echeance": "2024-02-28T23:00:00.000Z",
-      "statut": "En cours",
+      "statut": "En gestion",
       "pill": "sage",
       "notifOrdonnance": "À notifier"
      },
@@ -5396,7 +5406,7 @@
       "ordonnance": "2025-05-15T16:30:00.000Z",
       "dureeMois": 0,
       "echeance": "2025-05-14T22:00:00.000Z",
-      "statut": "En cours",
+      "statut": "En gestion",
       "pill": "sage",
       "notifOrdonnance": "À notifier"
      },
@@ -5418,7 +5428,7 @@
       "ordonnance": "2026-06-03T22:00:00.000Z",
       "dureeMois": 12,
       "echeance": "2027-06-03T22:00:00.000Z",
-      "statut": "En cours",
+      "statut": "En gestion",
       "pill": "sage",
       "notifOrdonnance": "À notifier"
      },
@@ -5440,7 +5450,7 @@
       "ordonnance": "2026-03-30T22:00:00.000Z",
       "dureeMois": -1,
       "echeance": "2026-02-27T23:00:00.000Z",
-      "statut": "En cours",
+      "statut": "En gestion",
       "pill": "sage",
       "notifOrdonnance": "À notifier"
      },
@@ -5462,7 +5472,7 @@
       "ordonnance": "2024-02-28T23:00:00.000Z",
       "dureeMois": 12,
       "echeance": "2025-02-27T23:00:00.000Z",
-      "statut": "En cours",
+      "statut": "En gestion",
       "pill": "sage",
       "notifOrdonnance": "À notifier"
      },
@@ -5484,7 +5494,7 @@
       "ordonnance": "2026-10-24T22:00:00.000Z",
       "dureeMois": 18,
       "echeance": "2028-04-24T22:00:00.000Z",
-      "statut": "En cours",
+      "statut": "En gestion",
       "pill": "sage",
       "notifOrdonnance": "À notifier"
      }
@@ -5557,8 +5567,6 @@
      "procurations": 0,
      "presences": 0,
      "travaux": 0,
-     "devis": 0,
-     "interventions": 0,
      "sinistres": 0,
      "documents": 0,
      "taches": 16,
@@ -5574,7 +5582,10 @@
      "comptesCoproprietaires": 0,
      "clesRepartition": 0,
      "echeancesAppel": 0,
-     "traitements": 0
+     "traitements": 0,
+     "encaissements": 0,
+     "relevesImportes": 0,
+     "demandes": 0
     },
     "nbCoprosStore": 4
    }
@@ -5601,8 +5612,8 @@
      "ordonnance": "2025-07-21T22:00:00.000Z",
      "dureeMois": 12,
      "echeance": "2026-07-21T22:00:00.000Z",
-     "statut": "Échéance proche",
-     "pill": "amber",
+     "statut": "En gestion",
+     "pill": "sage",
      "notifOrdonnance": "Effectuée"
     },
     "sansMandat": {
@@ -5714,14 +5725,15 @@
       "ordonnance": "2024-11-04T23:00:00.000Z",
       "dureeMois": 18,
       "echeance": "2026-05-04T22:00:00.000Z",
-      "statut": "Prorogation demandée",
-      "pill": "rust",
+      "statut": "En gestion",
+      "pill": "sage",
       "notifOrdonnance": "Effectuée",
       "id": "Kfyy8KMK3wt_tZi4nKV8R",
       "createdAt": "<horodatage>",
       "updatedAt": "<horodatage>",
       "createdBy": null,
-      "updatedBy": null
+      "updatedBy": null,
+      "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
      },
      {
       "coproprieteId": "C4",
@@ -5732,8 +5744,8 @@
       "ordonnance": "2026-04-27T22:00:00.000Z",
       "dureeMois": 9,
       "echeance": "2027-01-27T23:00:00.000Z",
-      "statut": "Notification en cours",
-      "pill": "gold",
+      "statut": "En gestion",
+      "pill": "sage",
       "notifOrdonnance": "En cours",
       "id": "MTDLnIyvZ5Z1h-sU2lk8i",
       "createdAt": "<horodatage>",
@@ -5750,7 +5762,7 @@
       "ordonnance": "2026-03-11T23:00:00.000Z",
       "dureeMois": 12,
       "echeance": "2027-03-11T23:00:00.000Z",
-      "statut": "En cours",
+      "statut": "En gestion",
       "pill": "sage",
       "notifOrdonnance": "Effectuée",
       "id": "QlajukqhwPAWBARwBdPjz",
@@ -5768,8 +5780,8 @@
       "ordonnance": "2025-07-21T22:00:00.000Z",
       "dureeMois": 12,
       "echeance": "2026-07-21T22:00:00.000Z",
-      "statut": "Échéance proche",
-      "pill": "amber",
+      "statut": "En gestion",
+      "pill": "sage",
       "notifOrdonnance": "Effectuée",
       "id": "TEuoER1lydV0j8brdSxiM",
       "createdAt": "<horodatage>",
@@ -7563,8 +7575,6 @@
      "procurations": 0,
      "presences": 0,
      "travaux": 0,
-     "devis": 0,
-     "interventions": 0,
      "sinistres": 0,
      "documents": 0,
      "taches": 16,
@@ -7580,7 +7590,10 @@
      "comptesCoproprietaires": 0,
      "clesRepartition": 0,
      "echeancesAppel": 0,
-     "traitements": 0
+     "traitements": 0,
+     "encaissements": 0,
+     "relevesImportes": 0,
+     "demandes": 0
     },
     "base": {
      "lots": [
@@ -8253,7 +8266,7 @@
        "ordonnance": "2026-03-11T23:00:00.000Z",
        "dureeMois": 12,
        "echeance": "2027-03-11T23:00:00.000Z",
-       "statut": "En cours",
+       "statut": "En gestion",
        "pill": "sage",
        "notifOrdonnance": "Effectuée"
       },
@@ -8275,8 +8288,8 @@
        "ordonnance": "2025-07-21T22:00:00.000Z",
        "dureeMois": 12,
        "echeance": "2026-07-21T22:00:00.000Z",
-       "statut": "Échéance proche",
-       "pill": "amber",
+       "statut": "En gestion",
+       "pill": "sage",
        "notifOrdonnance": "Effectuée"
       },
       {
@@ -8297,9 +8310,10 @@
        "ordonnance": "2024-11-04T23:00:00.000Z",
        "dureeMois": 18,
        "echeance": "2026-05-04T22:00:00.000Z",
-       "statut": "Prorogation demandée",
-       "pill": "rust",
-       "notifOrdonnance": "Effectuée"
+       "statut": "En gestion",
+       "pill": "sage",
+       "notifOrdonnance": "Effectuée",
+       "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
       },
       {
        "id": "C4",
@@ -8319,8 +8333,8 @@
        "ordonnance": "2026-04-27T22:00:00.000Z",
        "dureeMois": 9,
        "echeance": "2027-01-27T23:00:00.000Z",
-       "statut": "Notification en cours",
-       "pill": "gold",
+       "statut": "En gestion",
+       "pill": "sage",
        "notifOrdonnance": "En cours"
       }
      ],
@@ -8499,7 +8513,7 @@
       "ordonnance": "12/03/2026",
       "dureeMois": 12,
       "echeance": "12/03/2027",
-      "statut": "En cours",
+      "statut": "En gestion",
       "pill": "sage",
       "notifOrdonnance": "Effectuée"
      },
@@ -8521,8 +8535,8 @@
       "ordonnance": "22/07/2025",
       "dureeMois": 12,
       "echeance": "22/07/2026",
-      "statut": "Échéance proche",
-      "pill": "amber",
+      "statut": "En gestion",
+      "pill": "sage",
       "notifOrdonnance": "Effectuée"
      },
      {
@@ -8543,9 +8557,10 @@
       "ordonnance": "05/11/2024",
       "dureeMois": 18,
       "echeance": "05/05/2026",
-      "statut": "Prorogation demandée",
-      "pill": "rust",
-      "notifOrdonnance": "Effectuée"
+      "statut": "En gestion",
+      "pill": "sage",
+      "notifOrdonnance": "Effectuée",
+      "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
      },
      {
       "id": "C4",
@@ -8565,8 +8580,8 @@
       "ordonnance": "28/04/2026",
       "dureeMois": 9,
       "echeance": "28/01/2027",
-      "statut": "Notification en cours",
-      "pill": "gold",
+      "statut": "En gestion",
+      "pill": "sage",
       "notifOrdonnance": "En cours"
      }
     ]
@@ -8595,7 +8610,7 @@
       "ordonnance": "12/03/2026",
       "dureeMois": 12,
       "echeance": "12/03/2027",
-      "statut": "En cours",
+      "statut": "En gestion",
       "pill": "sage",
       "notifOrdonnance": "Effectuée"
      },
@@ -8617,8 +8632,8 @@
       "ordonnance": "22/07/2025",
       "dureeMois": 12,
       "echeance": "22/07/2026",
-      "statut": "Échéance proche",
-      "pill": "amber",
+      "statut": "En gestion",
+      "pill": "sage",
       "notifOrdonnance": "Effectuée"
      },
      {
@@ -8639,9 +8654,10 @@
       "ordonnance": "05/11/2024",
       "dureeMois": 18,
       "echeance": "05/05/2026",
-      "statut": "Prorogation demandée",
-      "pill": "rust",
-      "notifOrdonnance": "Effectuée"
+      "statut": "En gestion",
+      "pill": "sage",
+      "notifOrdonnance": "Effectuée",
+      "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
      },
      {
       "id": "C4",
@@ -8661,8 +8677,8 @@
       "ordonnance": "28/04/2026",
       "dureeMois": 9,
       "echeance": "28/01/2027",
-      "statut": "Notification en cours",
-      "pill": "gold",
+      "statut": "En gestion",
+      "pill": "sage",
       "notifOrdonnance": "En cours"
      },
      {
@@ -8678,7 +8694,7 @@
       "ordonnance": "12/03/2026",
       "dureeMois": 12,
       "echeance": "12/03/2027",
-      "statut": "En cours",
+      "statut": "En gestion",
       "pill": "sage",
       "budget": 142000,
       "depense": 58400,
@@ -8699,7 +8715,7 @@
       "ordonnance": "12/03/2026",
       "dureeMois": 12,
       "echeance": "12/03/2027",
-      "statut": "En cours",
+      "statut": "En gestion",
       "pill": "sage",
       "budget": 142000,
       "depense": 58400,
@@ -8720,7 +8736,7 @@
       "ordonnance": "12/03/2026",
       "dureeMois": 12,
       "echeance": "12/03/2027",
-      "statut": "En cours",
+      "statut": "En gestion",
       "pill": "sage",
       "budget": 142000,
       "depense": 58400,
@@ -8741,7 +8757,7 @@
       "ordonnance": "12/03/2026",
       "dureeMois": 12,
       "echeance": "12/03/2027",
-      "statut": "En cours",
+      "statut": "En gestion",
       "pill": "sage",
       "budget": 142000,
       "depense": 58400,
@@ -8762,7 +8778,7 @@
       "ordonnance": "12/03/2026",
       "dureeMois": 12,
       "echeance": "12/03/2027",
-      "statut": "En cours",
+      "statut": "En gestion",
       "pill": "sage",
       "budget": 142000,
       "depense": 58400,
@@ -8790,7 +8806,7 @@
       "ordonnance": "12/03/2026",
       "dureeMois": 12,
       "echeance": "12/03/2027",
-      "statut": "En cours",
+      "statut": "En gestion",
       "pill": "sage",
       "notifOrdonnance": "Effectuée"
      },
@@ -8812,8 +8828,8 @@
       "ordonnance": "22/07/2025",
       "dureeMois": 12,
       "echeance": "22/07/2026",
-      "statut": "Échéance proche",
-      "pill": "amber",
+      "statut": "En gestion",
+      "pill": "sage",
       "notifOrdonnance": "Effectuée"
      },
      {
@@ -8834,9 +8850,10 @@
       "ordonnance": "05/11/2024",
       "dureeMois": 18,
       "echeance": "05/05/2026",
-      "statut": "Prorogation demandée",
-      "pill": "rust",
-      "notifOrdonnance": "Effectuée"
+      "statut": "En gestion",
+      "pill": "sage",
+      "notifOrdonnance": "Effectuée",
+      "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
      },
      {
       "id": "C4",
@@ -8856,8 +8873,8 @@
       "ordonnance": "28/04/2026",
       "dureeMois": 9,
       "echeance": "28/01/2027",
-      "statut": "Notification en cours",
-      "pill": "gold",
+      "statut": "En gestion",
+      "pill": "sage",
       "notifOrdonnance": "En cours"
      },
      {
@@ -8873,7 +8890,7 @@
       "ordonnance": "12/03/2026",
       "dureeMois": 12,
       "echeance": "12/03/2027",
-      "statut": "En cours",
+      "statut": "En gestion",
       "pill": "sage",
       "budget": 142000,
       "depense": 58400,
@@ -8894,7 +8911,7 @@
       "ordonnance": "12/03/2026",
       "dureeMois": 12,
       "echeance": "12/03/2027",
-      "statut": "En cours",
+      "statut": "En gestion",
       "pill": "sage",
       "budget": 142000,
       "depense": 58400,
@@ -8915,7 +8932,7 @@
       "ordonnance": "12/03/2026",
       "dureeMois": 12,
       "echeance": "12/03/2027",
-      "statut": "En cours",
+      "statut": "En gestion",
       "pill": "sage",
       "budget": 142000,
       "depense": 58400,
@@ -8936,7 +8953,7 @@
       "ordonnance": "12/03/2026",
       "dureeMois": 12,
       "echeance": "12/03/2027",
-      "statut": "En cours",
+      "statut": "En gestion",
       "pill": "sage",
       "budget": 142000,
       "depense": 58400,
@@ -8957,7 +8974,7 @@
       "ordonnance": "12/03/2026",
       "dureeMois": 12,
       "echeance": "12/03/2027",
-      "statut": "En cours",
+      "statut": "En gestion",
       "pill": "sage",
       "budget": 142000,
       "depense": 58400,
@@ -8993,7 +9010,7 @@
       "ordonnance": "2026-03-11T23:00:00.000Z",
       "dureeMois": 12,
       "echeance": "2027-03-11T23:00:00.000Z",
-      "statut": "En cours",
+      "statut": "En gestion",
       "pill": "sage",
       "notifOrdonnance": "Effectuée"
      },
@@ -9015,8 +9032,8 @@
       "ordonnance": "2025-07-21T22:00:00.000Z",
       "dureeMois": 12,
       "echeance": "2026-07-21T22:00:00.000Z",
-      "statut": "Échéance proche",
-      "pill": "amber",
+      "statut": "En gestion",
+      "pill": "sage",
       "notifOrdonnance": "Effectuée"
      },
      {
@@ -9037,9 +9054,10 @@
       "ordonnance": "2024-11-04T23:00:00.000Z",
       "dureeMois": 18,
       "echeance": "2026-05-04T22:00:00.000Z",
-      "statut": "Prorogation demandée",
-      "pill": "rust",
-      "notifOrdonnance": "Effectuée"
+      "statut": "En gestion",
+      "pill": "sage",
+      "notifOrdonnance": "Effectuée",
+      "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
      },
      {
       "id": "C4",
@@ -9059,8 +9077,8 @@
       "ordonnance": "2026-04-27T22:00:00.000Z",
       "dureeMois": 9,
       "echeance": "2027-01-27T23:00:00.000Z",
-      "statut": "Notification en cours",
-      "pill": "gold",
+      "statut": "En gestion",
+      "pill": "sage",
       "notifOrdonnance": "En cours"
      }
     ],
@@ -9474,7 +9492,7 @@
      {
       "coproprieteId": "C1",
       "objet": "État de frais et honoraires (taxation)",
-      "base": "art. 704-718 CPC",
+      "base": "C. com. R. 814-27 · recours : CPC art. 714 à 718",
       "date": "2026-06-29T22:00:00.000Z",
       "statut": "À préparer",
       "id": "O4",
@@ -9566,7 +9584,7 @@
       "updatedBy": null
      },
      {
-      "libelle": "Déposer la requête en prorogation de mission",
+      "libelle": "Relancer le greffe sur la requête en prorogation",
       "due": "2026-06-04T22:00:00.000Z",
       "assigneId": null,
       "id": "t03",
@@ -9723,7 +9741,7 @@
      {
       "kind": "debt",
       "titre": "Impayé en contentieux",
-      "description": "SCI Belvédère · Les Tilleuls · 9 200 € · mise en demeure à signifier",
+      "description": "SCI Belvédère · Les Tilleuls · 9 200 € · mise en demeure à signifier",
       "date": "2026-06-04T06:35:00.000Z",
       "lu": false,
       "coproprieteId": null,
@@ -9736,7 +9754,7 @@
      {
       "kind": "payment",
       "titre": "Honoraires taxés",
-      "description": "Les Tilleuls · état de frais 2025 taxé par le juge (14 400 €)",
+      "description": "Les Tilleuls · état de frais 2025 taxé par le juge (14 400 €)",
       "date": "2026-06-04T06:20:00.000Z",
       "lu": false,
       "coproprieteId": null,
@@ -9787,8 +9805,8 @@
      },
      {
       "kind": "legal",
-      "titre": "Prorogation à demander",
-      "description": "Les Tilleuls · mission art. 29-1 expirée le 05/05 · requête au TJ",
+      "titre": "Prorogation en attente",
+      "description": "Les Tilleuls · requête du 20/04 · mission art. 29-1 expirée le 05/05",
       "date": "2026-06-03T07:00:00.000Z",
       "lu": false,
       "coproprieteId": null,
@@ -9827,7 +9845,7 @@
      {
       "kind": "payment",
       "titre": "Mouvement fonds de travaux",
-      "description": "+1 800 € · fonds de travaux du Méridien (loi ALUR)",
+      "description": "+1 800 € · fonds de travaux du Méridien (loi ALUR)",
       "date": "2026-06-02T07:00:00.000Z",
       "lu": false,
       "coproprieteId": null,
@@ -9951,7 +9969,7 @@
        "ordonnance": "2026-03-11T23:00:00.000Z",
        "dureeMois": 12,
        "echeance": "2027-03-11T23:00:00.000Z",
-       "statut": "En cours",
+       "statut": "En gestion",
        "pill": "sage",
        "notifOrdonnance": "Effectuée"
       },
@@ -10175,8 +10193,8 @@
        "ordonnance": "2025-07-21T22:00:00.000Z",
        "dureeMois": 12,
        "echeance": "2026-07-21T22:00:00.000Z",
-       "statut": "Échéance proche",
-       "pill": "amber",
+       "statut": "En gestion",
+       "pill": "sage",
        "notifOrdonnance": "Effectuée"
       },
       "contexte": {
@@ -10402,9 +10420,10 @@
        "ordonnance": "2024-11-04T23:00:00.000Z",
        "dureeMois": 18,
        "echeance": "2026-05-04T22:00:00.000Z",
-       "statut": "Prorogation demandée",
-       "pill": "rust",
-       "notifOrdonnance": "Effectuée"
+       "statut": "En gestion",
+       "pill": "sage",
+       "notifOrdonnance": "Effectuée",
+       "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
       },
       "contexte": {
        "regime": "ap291",
@@ -10780,8 +10799,8 @@
        "ordonnance": "2026-04-27T22:00:00.000Z",
        "dureeMois": 9,
        "echeance": "2027-01-27T23:00:00.000Z",
-       "statut": "Notification en cours",
-       "pill": "gold",
+       "statut": "En gestion",
+       "pill": "sage",
        "notifOrdonnance": "En cours"
       },
       "contexte": {
@@ -11018,9 +11037,10 @@
         "ordonnance": "2024-11-04T23:00:00.000Z",
         "dureeMois": 18,
         "echeance": "2026-05-04T22:00:00.000Z",
-        "statut": "Prorogation demandée",
-        "pill": "rust",
-        "notifOrdonnance": "Effectuée"
+        "statut": "En gestion",
+        "pill": "sage",
+        "notifOrdonnance": "Effectuée",
+        "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
        },
        "echeance": {
         "regleId": "ancien-syndic-tresorerie",
@@ -11067,9 +11087,10 @@
         "ordonnance": "2024-11-04T23:00:00.000Z",
         "dureeMois": 18,
         "echeance": "2026-05-04T22:00:00.000Z",
-        "statut": "Prorogation demandée",
-        "pill": "rust",
-        "notifOrdonnance": "Effectuée"
+        "statut": "En gestion",
+        "pill": "sage",
+        "notifOrdonnance": "Effectuée",
+        "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
        },
        "echeance": {
         "regleId": "information-coproprietaires-ap291",
@@ -11114,9 +11135,10 @@
         "ordonnance": "2024-11-04T23:00:00.000Z",
         "dureeMois": 18,
         "echeance": "2026-05-04T22:00:00.000Z",
-        "statut": "Prorogation demandée",
-        "pill": "rust",
-        "notifOrdonnance": "Effectuée"
+        "statut": "En gestion",
+        "pill": "sage",
+        "notifOrdonnance": "Effectuée",
+        "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
        },
        "echeance": {
         "regleId": "ancien-syndic-archives",
@@ -11163,9 +11185,10 @@
         "ordonnance": "2024-11-04T23:00:00.000Z",
         "dureeMois": 18,
         "echeance": "2026-05-04T22:00:00.000Z",
-        "statut": "Prorogation demandée",
-        "pill": "rust",
-        "notifOrdonnance": "Effectuée"
+        "statut": "En gestion",
+        "pill": "sage",
+        "notifOrdonnance": "Effectuée",
+        "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
        },
        "echeance": {
         "regleId": "publicite-creanciers-ap291",
@@ -11211,9 +11234,10 @@
         "ordonnance": "2024-11-04T23:00:00.000Z",
         "dureeMois": 18,
         "echeance": "2026-05-04T22:00:00.000Z",
-        "statut": "Prorogation demandée",
-        "pill": "rust",
-        "notifOrdonnance": "Effectuée"
+        "statut": "En gestion",
+        "pill": "sage",
+        "notifOrdonnance": "Effectuée",
+        "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
        },
        "echeance": {
         "regleId": "ancien-syndic-etat-comptes",
@@ -11260,9 +11284,10 @@
         "ordonnance": "2024-11-04T23:00:00.000Z",
         "dureeMois": 18,
         "echeance": "2026-05-04T22:00:00.000Z",
-        "statut": "Prorogation demandée",
-        "pill": "rust",
-        "notifOrdonnance": "Effectuée"
+        "statut": "En gestion",
+        "pill": "sage",
+        "notifOrdonnance": "Effectuée",
+        "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
        },
        "echeance": {
         "regleId": "rapport-intermediaire-ap291",
@@ -11309,8 +11334,8 @@
         "ordonnance": "2025-07-21T22:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2026-07-21T22:00:00.000Z",
-        "statut": "Échéance proche",
-        "pill": "amber",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
        "echeance": {
@@ -11356,8 +11381,8 @@
         "ordonnance": "2025-07-21T22:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2026-07-21T22:00:00.000Z",
-        "statut": "Échéance proche",
-        "pill": "amber",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
        "echeance": {
@@ -11404,9 +11429,10 @@
         "ordonnance": "2024-11-04T23:00:00.000Z",
         "dureeMois": 18,
         "echeance": "2026-05-04T22:00:00.000Z",
-        "statut": "Prorogation demandée",
-        "pill": "rust",
-        "notifOrdonnance": "Effectuée"
+        "statut": "En gestion",
+        "pill": "sage",
+        "notifOrdonnance": "Effectuée",
+        "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
        },
        "echeance": {
         "regleId": "fin-suspension-exigibilite-ap291",
@@ -11451,7 +11477,7 @@
         "ordonnance": "2026-03-11T23:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2027-03-11T23:00:00.000Z",
-        "statut": "En cours",
+        "statut": "En gestion",
         "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
@@ -11498,9 +11524,10 @@
         "ordonnance": "2024-11-04T23:00:00.000Z",
         "dureeMois": 18,
         "echeance": "2026-05-04T22:00:00.000Z",
-        "statut": "Prorogation demandée",
-        "pill": "rust",
-        "notifOrdonnance": "Effectuée"
+        "statut": "En gestion",
+        "pill": "sage",
+        "notifOrdonnance": "Effectuée",
+        "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
        },
        "echeance": {
         "regleId": "fin-mission-ap291",
@@ -11545,8 +11572,8 @@
         "ordonnance": "2025-07-21T22:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2026-07-21T22:00:00.000Z",
-        "statut": "Échéance proche",
-        "pill": "amber",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
        "echeance": {
@@ -11592,8 +11619,8 @@
         "ordonnance": "2026-04-27T22:00:00.000Z",
         "dureeMois": 9,
         "echeance": "2027-01-27T23:00:00.000Z",
-        "statut": "Notification en cours",
-        "pill": "gold",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "En cours"
        },
        "echeance": {
@@ -11639,7 +11666,7 @@
         "ordonnance": "2026-03-11T23:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2027-03-11T23:00:00.000Z",
-        "statut": "En cours",
+        "statut": "En gestion",
         "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
@@ -11687,8 +11714,8 @@
         "ordonnance": "2025-07-21T22:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2026-07-21T22:00:00.000Z",
-        "statut": "Échéance proche",
-        "pill": "amber",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
        "echeance": {
@@ -11734,8 +11761,8 @@
         "ordonnance": "2026-04-27T22:00:00.000Z",
         "dureeMois": 9,
         "echeance": "2027-01-27T23:00:00.000Z",
-        "statut": "Notification en cours",
-        "pill": "gold",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "En cours"
        },
        "echeance": {
@@ -11782,8 +11809,8 @@
         "ordonnance": "2026-04-27T22:00:00.000Z",
         "dureeMois": 9,
         "echeance": "2027-01-27T23:00:00.000Z",
-        "statut": "Notification en cours",
-        "pill": "gold",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "En cours"
        },
        "echeance": {
@@ -11829,7 +11856,7 @@
         "ordonnance": "2026-03-11T23:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2027-03-11T23:00:00.000Z",
-        "statut": "En cours",
+        "statut": "En gestion",
         "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
@@ -11876,8 +11903,8 @@
         "ordonnance": "2026-04-27T22:00:00.000Z",
         "dureeMois": 9,
         "echeance": "2027-01-27T23:00:00.000Z",
-        "statut": "Notification en cours",
-        "pill": "gold",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "En cours"
        },
        "echeance": {
@@ -11923,7 +11950,7 @@
         "ordonnance": "2026-03-11T23:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2027-03-11T23:00:00.000Z",
-        "statut": "En cours",
+        "statut": "En gestion",
         "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
@@ -11970,7 +11997,7 @@
         "ordonnance": "2026-03-11T23:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2027-03-11T23:00:00.000Z",
-        "statut": "En cours",
+        "statut": "En gestion",
         "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
@@ -12017,7 +12044,7 @@
         "ordonnance": "2026-03-11T23:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2027-03-11T23:00:00.000Z",
-        "statut": "En cours",
+        "statut": "En gestion",
         "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
@@ -12064,7 +12091,7 @@
         "ordonnance": "2026-03-11T23:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2027-03-11T23:00:00.000Z",
-        "statut": "En cours",
+        "statut": "En gestion",
         "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
@@ -12111,7 +12138,7 @@
         "ordonnance": "2026-03-11T23:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2027-03-11T23:00:00.000Z",
-        "statut": "En cours",
+        "statut": "En gestion",
         "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
@@ -12158,8 +12185,8 @@
         "ordonnance": "2025-07-21T22:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2026-07-21T22:00:00.000Z",
-        "statut": "Échéance proche",
-        "pill": "amber",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
        "echeance": {
@@ -12205,8 +12232,8 @@
         "ordonnance": "2025-07-21T22:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2026-07-21T22:00:00.000Z",
-        "statut": "Échéance proche",
-        "pill": "amber",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
        "echeance": {
@@ -12252,8 +12279,8 @@
         "ordonnance": "2025-07-21T22:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2026-07-21T22:00:00.000Z",
-        "statut": "Échéance proche",
-        "pill": "amber",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
        "echeance": {
@@ -12299,8 +12326,8 @@
         "ordonnance": "2025-07-21T22:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2026-07-21T22:00:00.000Z",
-        "statut": "Échéance proche",
-        "pill": "amber",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
        "echeance": {
@@ -12346,9 +12373,10 @@
         "ordonnance": "2024-11-04T23:00:00.000Z",
         "dureeMois": 18,
         "echeance": "2026-05-04T22:00:00.000Z",
-        "statut": "Prorogation demandée",
-        "pill": "rust",
-        "notifOrdonnance": "Effectuée"
+        "statut": "En gestion",
+        "pill": "sage",
+        "notifOrdonnance": "Effectuée",
+        "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
        },
        "echeance": {
         "regleId": "refere-ordonnance-requete-ap291",
@@ -12395,9 +12423,10 @@
         "ordonnance": "2024-11-04T23:00:00.000Z",
         "dureeMois": 18,
         "echeance": "2026-05-04T22:00:00.000Z",
-        "statut": "Prorogation demandée",
-        "pill": "rust",
-        "notifOrdonnance": "Effectuée"
+        "statut": "En gestion",
+        "pill": "sage",
+        "notifOrdonnance": "Effectuée",
+        "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
        },
        "echeance": {
         "regleId": "declaration-creances-ap291",
@@ -12443,9 +12472,10 @@
         "ordonnance": "2024-11-04T23:00:00.000Z",
         "dureeMois": 18,
         "echeance": "2026-05-04T22:00:00.000Z",
-        "statut": "Prorogation demandée",
-        "pill": "rust",
-        "notifOrdonnance": "Effectuée"
+        "statut": "En gestion",
+        "pill": "sage",
+        "notifOrdonnance": "Effectuée",
+        "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
        },
        "echeance": {
         "regleId": "releve-forclusion-ap291",
@@ -12491,9 +12521,10 @@
         "ordonnance": "2024-11-04T23:00:00.000Z",
         "dureeMois": 18,
         "echeance": "2026-05-04T22:00:00.000Z",
-        "statut": "Prorogation demandée",
-        "pill": "rust",
-        "notifOrdonnance": "Effectuée"
+        "statut": "En gestion",
+        "pill": "sage",
+        "notifOrdonnance": "Effectuée",
+        "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
        },
        "echeance": {
         "regleId": "contestation-liste-creances-ap291",
@@ -12538,9 +12569,10 @@
         "ordonnance": "2024-11-04T23:00:00.000Z",
         "dureeMois": 18,
         "echeance": "2026-05-04T22:00:00.000Z",
-        "statut": "Prorogation demandée",
-        "pill": "rust",
-        "notifOrdonnance": "Effectuée"
+        "statut": "En gestion",
+        "pill": "sage",
+        "notifOrdonnance": "Effectuée",
+        "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
        },
        "echeance": {
         "regleId": "observations-echeancier-ap291",
@@ -12585,9 +12617,10 @@
         "ordonnance": "2024-11-04T23:00:00.000Z",
         "dureeMois": 18,
         "echeance": "2026-05-04T22:00:00.000Z",
-        "statut": "Prorogation demandée",
-        "pill": "rust",
-        "notifOrdonnance": "Effectuée"
+        "statut": "En gestion",
+        "pill": "sage",
+        "notifOrdonnance": "Effectuée",
+        "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
        },
        "echeance": {
         "regleId": "contestation-plan-ap291",
@@ -12632,8 +12665,8 @@
         "ordonnance": "2026-04-27T22:00:00.000Z",
         "dureeMois": 9,
         "echeance": "2027-01-27T23:00:00.000Z",
-        "statut": "Notification en cours",
-        "pill": "gold",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "En cours"
        },
        "echeance": {
@@ -12679,8 +12712,8 @@
         "ordonnance": "2026-04-27T22:00:00.000Z",
         "dureeMois": 9,
         "echeance": "2027-01-27T23:00:00.000Z",
-        "statut": "Notification en cours",
-        "pill": "gold",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "En cours"
        },
        "echeance": {
@@ -12726,8 +12759,8 @@
         "ordonnance": "2026-04-27T22:00:00.000Z",
         "dureeMois": 9,
         "echeance": "2027-01-27T23:00:00.000Z",
-        "statut": "Notification en cours",
-        "pill": "gold",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "En cours"
        },
        "echeance": {
@@ -12773,8 +12806,8 @@
         "ordonnance": "2026-04-27T22:00:00.000Z",
         "dureeMois": 9,
         "echeance": "2027-01-27T23:00:00.000Z",
-        "statut": "Notification en cours",
-        "pill": "gold",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "En cours"
        },
        "echeance": {
@@ -12826,8 +12859,8 @@
         "ordonnance": "2025-07-21T22:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2026-07-21T22:00:00.000Z",
-        "statut": "Échéance proche",
-        "pill": "amber",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
        "echeance": {
@@ -12873,8 +12906,8 @@
         "ordonnance": "2026-04-27T22:00:00.000Z",
         "dureeMois": 9,
         "echeance": "2027-01-27T23:00:00.000Z",
-        "statut": "Notification en cours",
-        "pill": "gold",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "En cours"
        },
        "echeance": {
@@ -12920,8 +12953,8 @@
         "ordonnance": "2026-04-27T22:00:00.000Z",
         "dureeMois": 9,
         "echeance": "2027-01-27T23:00:00.000Z",
-        "statut": "Notification en cours",
-        "pill": "gold",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "En cours"
        },
        "echeance": {
@@ -12968,8 +13001,8 @@
         "ordonnance": "2026-04-27T22:00:00.000Z",
         "dureeMois": 9,
         "echeance": "2027-01-27T23:00:00.000Z",
-        "statut": "Notification en cours",
-        "pill": "gold",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "En cours"
        },
        "echeance": {
@@ -13015,7 +13048,7 @@
         "ordonnance": "2026-03-11T23:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2027-03-11T23:00:00.000Z",
-        "statut": "En cours",
+        "statut": "En gestion",
         "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
@@ -13074,7 +13107,7 @@
         "ordonnance": "2026-03-11T23:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2027-03-11T23:00:00.000Z",
-        "statut": "En cours",
+        "statut": "En gestion",
         "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
@@ -13133,7 +13166,7 @@
          "createdBy": null,
          "updatedBy": null,
          "lot": "Lot 31 — Apt C2",
-         "tantiemes": "350/10000",
+         "tantiemes": "350/10 000",
          "quotePart": 0.035
         },
         {
@@ -13149,7 +13182,7 @@
          "createdBy": null,
          "updatedBy": null,
          "lot": "Lot 12 — Apt B3",
-         "tantiemes": "412/10000",
+         "tantiemes": "412/10 000",
          "quotePart": 0.0412
         },
         {
@@ -13165,7 +13198,7 @@
          "createdBy": null,
          "updatedBy": null,
          "lot": "Lot 7 — Apt A1",
-         "tantiemes": "288/10000",
+         "tantiemes": "288/10 000",
          "quotePart": 0.0288
         }
        ],
@@ -13177,7 +13210,7 @@
         {
          "coproprieteId": "C1",
          "objet": "État de frais et honoraires (taxation)",
-         "base": "art. 704-718 CPC",
+         "base": "C. com. R. 814-27 · recours : CPC art. 714 à 718",
          "date": "2026-06-29T22:00:00.000Z",
          "statut": "À préparer",
          "id": "O4",
@@ -13191,7 +13224,7 @@
         {
          "id": "t04",
          "title": "Établir l'état de frais et honoraires",
-         "basis": "CPC art. 704 à 718",
+         "basis": "C. com. R. 814-27 · recours : CPC art. 714 à 718",
          "due": "30/06/2026",
          "role": "Comptabilité"
         },
@@ -13261,7 +13294,7 @@
          "ordonnance": "2026-03-11T23:00:00.000Z",
          "dureeMois": 12,
          "echeance": "2027-03-11T23:00:00.000Z",
-         "statut": "En cours",
+         "statut": "En gestion",
          "pill": "sage",
          "notifOrdonnance": "Effectuée"
         },
@@ -13533,14 +13566,14 @@
          "libelle": "État de frais et honoraires (taxation)",
          "source": "suivi",
          "situation": "a_venir",
-         "detail": "art. 704-718 CPC · À préparer"
+         "detail": "C. com. R. 814-27 · recours : CPC art. 714 à 718 · À préparer"
         },
         {
          "date": "2026-06-30",
          "libelle": "Établir l'état de frais et honoraires",
          "source": "tache",
          "situation": "a_venir",
-         "detail": "CPC art. 704 à 718 · Comptabilité"
+         "detail": "C. com. R. 814-27 · recours : CPC art. 714 à 718 · Comptabilité"
         },
         {
          "date": "2027-01-12",
@@ -13581,8 +13614,8 @@
         "ordonnance": "2025-07-21T22:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2026-07-21T22:00:00.000Z",
-        "statut": "Échéance proche",
-        "pill": "amber",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
        "lots": [
@@ -13627,7 +13660,7 @@
          "createdBy": null,
          "updatedBy": null,
          "lot": "Lot 5 — Apt 1B",
-         "tantiemes": "276/10000",
+         "tantiemes": "276/10 000",
          "quotePart": 0.0276
         },
         {
@@ -13643,7 +13676,7 @@
          "createdBy": null,
          "updatedBy": null,
          "lot": "Lot 27 — Apt 4G",
-         "tantiemes": "308/10000",
+         "tantiemes": "308/10 000",
          "quotePart": 0.0308
         }
        ],
@@ -13661,7 +13694,7 @@
          "createdBy": null,
          "updatedBy": null,
          "lot": "Lot 27 — Apt 4G",
-         "tantiemes": "308/10000",
+         "tantiemes": "308/10 000",
          "quotePart": 0.0308
         },
         {
@@ -13677,7 +13710,7 @@
          "createdBy": null,
          "updatedBy": null,
          "lot": "Lot 5 — Apt 1B",
-         "tantiemes": "276/10000",
+         "tantiemes": "276/10 000",
          "quotePart": 0.0276
         }
        ],
@@ -13756,8 +13789,8 @@
          "ordonnance": "2025-07-21T22:00:00.000Z",
          "dureeMois": 12,
          "echeance": "2026-07-21T22:00:00.000Z",
-         "statut": "Échéance proche",
-         "pill": "amber",
+         "statut": "En gestion",
+         "pill": "sage",
          "notifOrdonnance": "Effectuée"
         },
         "contexte": {
@@ -14058,9 +14091,10 @@
         "ordonnance": "2024-11-04T23:00:00.000Z",
         "dureeMois": 18,
         "echeance": "2026-05-04T22:00:00.000Z",
-        "statut": "Prorogation demandée",
-        "pill": "rust",
-        "notifOrdonnance": "Effectuée"
+        "statut": "En gestion",
+        "pill": "sage",
+        "notifOrdonnance": "Effectuée",
+        "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
        },
        "lots": [
         {
@@ -14104,7 +14138,7 @@
          "createdBy": null,
          "updatedBy": null,
          "lot": "Lot 14 — Apt 3C",
-         "tantiemes": "395/10000",
+         "tantiemes": "395/10 000",
          "quotePart": 0.0395
         },
         {
@@ -14120,7 +14154,7 @@
          "createdBy": null,
          "updatedBy": null,
          "lot": "Lots 8-9 — Local",
-         "tantiemes": "640/10000",
+         "tantiemes": "640/10 000",
          "quotePart": 0.064
         }
        ],
@@ -14138,7 +14172,7 @@
          "createdBy": null,
          "updatedBy": null,
          "lot": "Lots 8-9 — Local",
-         "tantiemes": "640/10000",
+         "tantiemes": "640/10 000",
          "quotePart": 0.064
         },
         {
@@ -14154,7 +14188,7 @@
          "createdBy": null,
          "updatedBy": null,
          "lot": "Lot 14 — Apt 3C",
-         "tantiemes": "395/10000",
+         "tantiemes": "395/10 000",
          "quotePart": 0.0395
         }
        ],
@@ -14202,7 +14236,7 @@
        "taches": [
         {
          "id": "t03",
-         "title": "Déposer la requête en prorogation de mission",
+         "title": "Relancer le greffe sur la requête en prorogation",
          "basis": "art. 29-1 L. 1965",
          "due": "05/06/2026",
          "role": "Juridique"
@@ -14210,7 +14244,7 @@
         {
          "id": "t05",
          "title": "Signifier la mise en demeure — SCI Belvédère",
-         "basis": "art. 19-2 L. 1965 · 9 200 €",
+         "basis": "art. 19-2 L. 1965 · 9 200 €",
          "due": "02/06/2026",
          "role": "Comptabilité"
         },
@@ -14252,9 +14286,10 @@
          "ordonnance": "2024-11-04T23:00:00.000Z",
          "dureeMois": 18,
          "echeance": "2026-05-04T22:00:00.000Z",
-         "statut": "Prorogation demandée",
-         "pill": "rust",
-         "notifOrdonnance": "Effectuée"
+         "statut": "En gestion",
+         "pill": "sage",
+         "notifOrdonnance": "Effectuée",
+         "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
         },
         "contexte": {
          "regime": "ap291",
@@ -14678,7 +14713,7 @@
          "libelle": "Signifier la mise en demeure — SCI Belvédère",
          "source": "tache",
          "situation": "passee",
-         "detail": "art. 19-2 L. 1965 · 9 200 € · Comptabilité"
+         "detail": "art. 19-2 L. 1965 · 9 200 € · Comptabilité"
         },
         {
          "date": "2026-06-05",
@@ -14689,7 +14724,7 @@
         },
         {
          "date": "2026-06-05",
-         "libelle": "Déposer la requête en prorogation de mission",
+         "libelle": "Relancer le greffe sur la requête en prorogation",
          "source": "tache",
          "situation": "a_venir",
          "detail": "art. 29-1 L. 1965 · Juridique"
@@ -14740,8 +14775,8 @@
         "ordonnance": "2026-04-27T22:00:00.000Z",
         "dureeMois": 9,
         "echeance": "2027-01-27T23:00:00.000Z",
-        "statut": "Notification en cours",
-        "pill": "gold",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "En cours"
        },
        "lots": [
@@ -14773,7 +14808,7 @@
          "createdBy": null,
          "updatedBy": null,
          "lot": "Lot 4 — Apt 2A",
-         "tantiemes": "820/10000",
+         "tantiemes": "820/10 000",
          "quotePart": 0.082
         }
        ],
@@ -14834,8 +14869,8 @@
          "ordonnance": "2026-04-27T22:00:00.000Z",
          "dureeMois": 9,
          "echeance": "2027-01-27T23:00:00.000Z",
-         "statut": "Notification en cours",
-         "pill": "gold",
+         "statut": "En gestion",
+         "pill": "sage",
          "notifOrdonnance": "En cours"
         },
         "contexte": {
@@ -15148,11 +15183,11 @@
         "ordonnance": "2026-03-11T23:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2027-03-11T23:00:00.000Z",
-        "statut": "En cours",
+        "statut": "En gestion",
         "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
-       "tantiemes": "412/10000",
+       "tantiemes": "412/10 000",
        "quotePart": 0.0412,
        "debiteur": false,
        "parcours": [],
@@ -15380,11 +15415,11 @@
         "ordonnance": "2025-07-21T22:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2026-07-21T22:00:00.000Z",
-        "statut": "Échéance proche",
-        "pill": "amber",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
-       "tantiemes": "308/10000",
+       "tantiemes": "308/10 000",
        "quotePart": 0.0308,
        "debiteur": true,
        "parcours": [
@@ -15622,11 +15657,12 @@
         "ordonnance": "2024-11-04T23:00:00.000Z",
         "dureeMois": 18,
         "echeance": "2026-05-04T22:00:00.000Z",
-        "statut": "Prorogation demandée",
-        "pill": "rust",
-        "notifOrdonnance": "Effectuée"
+        "statut": "En gestion",
+        "pill": "sage",
+        "notifOrdonnance": "Effectuée",
+        "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
        },
-       "tantiemes": "640/10000",
+       "tantiemes": "640/10 000",
        "quotePart": 0.064,
        "debiteur": true,
        "parcours": [
@@ -15864,11 +15900,11 @@
         "ordonnance": "2026-03-11T23:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2027-03-11T23:00:00.000Z",
-        "statut": "En cours",
+        "statut": "En gestion",
         "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
-       "tantiemes": "288/10000",
+       "tantiemes": "288/10 000",
        "quotePart": 0.0288,
        "debiteur": false,
        "parcours": [],
@@ -16096,11 +16132,11 @@
         "ordonnance": "2026-03-11T23:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2027-03-11T23:00:00.000Z",
-        "statut": "En cours",
+        "statut": "En gestion",
         "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
-       "tantiemes": "412/10000",
+       "tantiemes": "412/10 000",
        "quotePart": 0.0412,
        "debiteur": false,
        "parcours": [],
@@ -16328,11 +16364,11 @@
         "ordonnance": "2026-03-11T23:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2027-03-11T23:00:00.000Z",
-        "statut": "En cours",
+        "statut": "En gestion",
         "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
-       "tantiemes": "412/10000",
+       "tantiemes": "412/10 000",
        "quotePart": 0.0412,
        "debiteur": false,
        "parcours": [],
@@ -16580,7 +16616,7 @@
       "id": "personne:P2",
       "type": "personne",
       "label": "Sophie Garnier",
-      "sub": "Le Clos des Vignes · Lot 27 — Apt 4G · débiteur 1 840 €",
+      "sub": "Le Clos des Vignes · Lot 27 — Apt 4G · débiteur 1 840 €",
       "icon": "users",
       "route": "personne360",
       "selection": {
@@ -16616,7 +16652,7 @@
       "id": "personne:P5",
       "type": "personne",
       "label": "SCI Belvédère",
-      "sub": "Copropriété Les Tilleuls · Lots 8-9 — Local · débiteur 9 200 €",
+      "sub": "Copropriété Les Tilleuls · Lots 8-9 — Local · débiteur 9 200 €",
       "icon": "users",
       "route": "personne360",
       "selection": {
@@ -16640,7 +16676,7 @@
       "id": "personne:P7",
       "type": "personne",
       "label": "Antoine Rousseau",
-      "sub": "Copropriété Les Tilleuls · Lot 14 — Apt 3C · débiteur 2 480 €",
+      "sub": "Copropriété Les Tilleuls · Lot 14 — Apt 3C · débiteur 2 480 €",
       "icon": "users",
       "route": "personne360",
       "selection": {
@@ -16664,7 +16700,7 @@
       "id": "lot:5HefqSH0VCoM1chR1S4AN",
       "type": "lot",
       "label": "Lot 5 — Apt 1B · Le Clos des Vignes",
-      "sub": "276/10000 tantièmes · Karim Benali",
+      "sub": "276/10 000 tantièmes · Karim Benali",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -16675,7 +16711,7 @@
       "id": "lot:HCZmdjBTbI11F5fPN7XdK",
       "type": "lot",
       "label": "Lot 12 — Apt B3 · Résidence Le Méridien",
-      "sub": "412/10000 tantièmes · Laurent Mercier",
+      "sub": "412/10 000 tantièmes · Laurent Mercier",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -16686,7 +16722,7 @@
       "id": "lot:LEL72obK-nJcLdHiTJBfa",
       "type": "lot",
       "label": "Lot 7 — Apt A1 · Résidence Le Méridien",
-      "sub": "288/10000 tantièmes · Mathilde Faure",
+      "sub": "288/10 000 tantièmes · Mathilde Faure",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -16697,7 +16733,7 @@
       "id": "lot:PLF4lnnU7_rmV_YOF2pZu",
       "type": "lot",
       "label": "Lot 27 — Apt 4G · Le Clos des Vignes",
-      "sub": "308/10000 tantièmes · Sophie Garnier",
+      "sub": "308/10 000 tantièmes · Sophie Garnier",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -16708,7 +16744,7 @@
       "id": "lot:SDiF2Ai-WS0wEROi0wZpb",
       "type": "lot",
       "label": "Lot 31 — Apt C2 · Résidence Le Méridien",
-      "sub": "350/10000 tantièmes · Inès Lefèvre",
+      "sub": "350/10 000 tantièmes · Inès Lefèvre",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -16719,7 +16755,7 @@
       "id": "lot:VEc85xARe0idin3cEENPp",
       "type": "lot",
       "label": "Lot 14 — Apt 3C · Copropriété Les Tilleuls",
-      "sub": "395/10000 tantièmes · Antoine Rousseau",
+      "sub": "395/10 000 tantièmes · Antoine Rousseau",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -16730,7 +16766,7 @@
       "id": "lot:b3GIqyB4t9xmuhUuv5wZi",
       "type": "lot",
       "label": "Lot 4 — Apt 2A · Villa Montaigne",
-      "sub": "820/10000 tantièmes · Hélène Dubois",
+      "sub": "820/10 000 tantièmes · Hélène Dubois",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -16741,7 +16777,7 @@
       "id": "lot:zj8nMiALLMxLoTthI1mxL",
       "type": "lot",
       "label": "Lots 8-9 — Local · Copropriété Les Tilleuls",
-      "sub": "640/10000 tantièmes · SCI Belvédère",
+      "sub": "640/10 000 tantièmes · SCI Belvédère",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -17359,7 +17395,7 @@
       "id": "personne:P2",
       "type": "personne",
       "label": "Sophie Garnier",
-      "sub": "Le Clos des Vignes · Lot 27 — Apt 4G · débiteur 1 840 €",
+      "sub": "Le Clos des Vignes · Lot 27 — Apt 4G · débiteur 1 840 €",
       "icon": "users",
       "route": "personne360",
       "selection": {
@@ -17395,7 +17431,7 @@
       "id": "personne:P5",
       "type": "personne",
       "label": "SCI Belvédère",
-      "sub": "Copropriété Les Tilleuls · Lots 8-9 — Local · débiteur 9 200 €",
+      "sub": "Copropriété Les Tilleuls · Lots 8-9 — Local · débiteur 9 200 €",
       "icon": "users",
       "route": "personne360",
       "selection": {
@@ -17419,7 +17455,7 @@
       "id": "personne:P7",
       "type": "personne",
       "label": "Antoine Rousseau",
-      "sub": "Copropriété Les Tilleuls · Lot 14 — Apt 3C · débiteur 2 480 €",
+      "sub": "Copropriété Les Tilleuls · Lot 14 — Apt 3C · débiteur 2 480 €",
       "icon": "users",
       "route": "personne360",
       "selection": {
@@ -17443,7 +17479,7 @@
       "id": "personne:VpTae3A8gyJAdz9vBq4wd",
       "type": "personne",
       "label": "Zoé Martin",
-      "sub": "Copropriété Les Tilleuls · Lot 50 · débiteur 1 235 €",
+      "sub": "Copropriété Les Tilleuls · Lot 50 · débiteur 1 235 €",
       "icon": "users",
       "route": "personne360",
       "selection": {
@@ -17455,7 +17491,7 @@
       "id": "lot:5HefqSH0VCoM1chR1S4AN",
       "type": "lot",
       "label": "Lot 5 — Apt 1B · Le Clos des Vignes",
-      "sub": "276/10000 tantièmes · Karim Benali",
+      "sub": "276/10 000 tantièmes · Karim Benali",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -17466,7 +17502,7 @@
       "id": "lot:HCZmdjBTbI11F5fPN7XdK",
       "type": "lot",
       "label": "Lot 12 — Apt B3 · Résidence Le Méridien",
-      "sub": "412/10000 tantièmes · Laurent Mercier",
+      "sub": "412/10 000 tantièmes · Laurent Mercier",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -17477,7 +17513,7 @@
       "id": "lot:LEL72obK-nJcLdHiTJBfa",
       "type": "lot",
       "label": "Lot 7 — Apt A1 · Résidence Le Méridien",
-      "sub": "288/10000 tantièmes · Mathilde Faure",
+      "sub": "288/10 000 tantièmes · Mathilde Faure",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -17488,7 +17524,7 @@
       "id": "lot:PLF4lnnU7_rmV_YOF2pZu",
       "type": "lot",
       "label": "Lot 27 — Apt 4G · Le Clos des Vignes",
-      "sub": "308/10000 tantièmes · Sophie Garnier",
+      "sub": "308/10 000 tantièmes · Sophie Garnier",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -17499,7 +17535,7 @@
       "id": "lot:SDiF2Ai-WS0wEROi0wZpb",
       "type": "lot",
       "label": "Lot 31 — Apt C2 · Résidence Le Méridien",
-      "sub": "350/10000 tantièmes · Inès Lefèvre",
+      "sub": "350/10 000 tantièmes · Inès Lefèvre",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -17510,7 +17546,7 @@
       "id": "lot:VEc85xARe0idin3cEENPp",
       "type": "lot",
       "label": "Lot 14 — Apt 3C · Copropriété Les Tilleuls",
-      "sub": "395/10000 tantièmes · Antoine Rousseau",
+      "sub": "395/10 000 tantièmes · Antoine Rousseau",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -17521,7 +17557,7 @@
       "id": "lot:b3GIqyB4t9xmuhUuv5wZi",
       "type": "lot",
       "label": "Lot 4 — Apt 2A · Villa Montaigne",
-      "sub": "820/10000 tantièmes · Hélène Dubois",
+      "sub": "820/10 000 tantièmes · Hélène Dubois",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -17532,7 +17568,7 @@
       "id": "lot:zj8nMiALLMxLoTthI1mxL",
       "type": "lot",
       "label": "Lots 8-9 — Local · Copropriété Les Tilleuls",
-      "sub": "640/10000 tantièmes · SCI Belvédère",
+      "sub": "640/10 000 tantièmes · SCI Belvédère",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -17543,7 +17579,7 @@
       "id": "lot:kYKdHDxMmv2_J832GkTap",
       "type": "lot",
       "label": "Lot 50 · Copropriété Les Tilleuls",
-      "sub": "50/10000 tantièmes · Zoé Martin",
+      "sub": "50/10 000 tantièmes · Zoé Martin",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -18211,7 +18247,7 @@
        "ordonnance": "2026-03-11T23:00:00.000Z",
        "dureeMois": 12,
        "echeance": "2027-03-11T23:00:00.000Z",
-       "statut": "En cours",
+       "statut": "En gestion",
        "pill": "sage",
        "notifOrdonnance": "Effectuée"
       },
@@ -18233,8 +18269,8 @@
        "ordonnance": "2025-07-21T22:00:00.000Z",
        "dureeMois": 12,
        "echeance": "2026-07-21T22:00:00.000Z",
-       "statut": "Échéance proche",
-       "pill": "amber",
+       "statut": "En gestion",
+       "pill": "sage",
        "notifOrdonnance": "Effectuée"
       },
       {
@@ -18255,9 +18291,10 @@
        "ordonnance": "2024-11-04T23:00:00.000Z",
        "dureeMois": 18,
        "echeance": "2026-05-04T22:00:00.000Z",
-       "statut": "Prorogation demandée",
-       "pill": "rust",
-       "notifOrdonnance": "Effectuée"
+       "statut": "En gestion",
+       "pill": "sage",
+       "notifOrdonnance": "Effectuée",
+       "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
       },
       {
        "id": "C4",
@@ -18277,8 +18314,8 @@
        "ordonnance": "2026-04-27T22:00:00.000Z",
        "dureeMois": 9,
        "echeance": "2027-01-27T23:00:00.000Z",
-       "statut": "Notification en cours",
-       "pill": "gold",
+       "statut": "En gestion",
+       "pill": "sage",
        "notifOrdonnance": "En cours"
       }
      ],
@@ -18452,7 +18489,7 @@
       "ordonnance": "12/03/2026",
       "dureeMois": 12,
       "echeance": "12/03/2027",
-      "statut": "En cours",
+      "statut": "En gestion",
       "pill": "sage",
       "budget": 142000,
       "depense": 58400,
@@ -18473,8 +18510,8 @@
       "ordonnance": "22/07/2025",
       "dureeMois": 12,
       "echeance": "22/07/2026",
-      "statut": "Échéance proche",
-      "pill": "amber",
+      "statut": "En gestion",
+      "pill": "sage",
       "budget": 198000,
       "depense": 151200,
       "impayes": 21750,
@@ -18494,13 +18531,14 @@
       "ordonnance": "05/11/2024",
       "dureeMois": 18,
       "echeance": "05/05/2026",
-      "statut": "Prorogation demandée",
-      "pill": "rust",
+      "statut": "En gestion",
+      "pill": "sage",
       "budget": 96000,
       "depense": 88200,
       "impayes": 34800,
       "fondsTravaux": 2100,
-      "notifOrdonnance": "Effectuée"
+      "notifOrdonnance": "Effectuée",
+      "prorogationDemandeeLe": "20/04/2026"
      },
      {
       "id": "C4",
@@ -18515,8 +18553,8 @@
       "ordonnance": "28/04/2026",
       "dureeMois": 9,
       "echeance": "28/01/2027",
-      "statut": "Notification en cours",
-      "pill": "gold",
+      "statut": "En gestion",
+      "pill": "sage",
       "budget": 54000,
       "depense": 9800,
       "impayes": 0,
@@ -18537,13 +18575,14 @@
      "ordonnance": "05/11/2024",
      "dureeMois": 18,
      "echeance": "05/05/2026",
-     "statut": "Prorogation demandée",
-     "pill": "rust",
+     "statut": "En gestion",
+     "pill": "sage",
      "budget": 96000,
      "depense": 88200,
      "impayes": 34800,
      "fondsTravaux": 2100,
-     "notifOrdonnance": "Effectuée"
+     "notifOrdonnance": "Effectuée",
+     "prorogationDemandeeLe": "20/04/2026"
     },
     "useDonneesLocales": {
      "loading": true,
@@ -18567,7 +18606,7 @@
        "ordonnance": "2026-03-11T23:00:00.000Z",
        "dureeMois": 12,
        "echeance": "2027-03-11T23:00:00.000Z",
-       "statut": "En cours",
+       "statut": "En gestion",
        "pill": "sage",
        "notifOrdonnance": "Effectuée"
       },
@@ -18589,8 +18628,8 @@
        "ordonnance": "2025-07-21T22:00:00.000Z",
        "dureeMois": 12,
        "echeance": "2026-07-21T22:00:00.000Z",
-       "statut": "Échéance proche",
-       "pill": "amber",
+       "statut": "En gestion",
+       "pill": "sage",
        "notifOrdonnance": "Effectuée"
       },
       {
@@ -18611,9 +18650,10 @@
        "ordonnance": "2024-11-04T23:00:00.000Z",
        "dureeMois": 18,
        "echeance": "2026-05-04T22:00:00.000Z",
-       "statut": "Prorogation demandée",
-       "pill": "rust",
-       "notifOrdonnance": "Effectuée"
+       "statut": "En gestion",
+       "pill": "sage",
+       "notifOrdonnance": "Effectuée",
+       "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
       },
       {
        "id": "C4",
@@ -18633,8 +18673,8 @@
        "ordonnance": "2026-04-27T22:00:00.000Z",
        "dureeMois": 9,
        "echeance": "2027-01-27T23:00:00.000Z",
-       "statut": "Notification en cours",
-       "pill": "gold",
+       "statut": "En gestion",
+       "pill": "sage",
        "notifOrdonnance": "En cours"
       }
      ],
@@ -19048,7 +19088,7 @@
       {
        "coproprieteId": "C1",
        "objet": "État de frais et honoraires (taxation)",
-       "base": "art. 704-718 CPC",
+       "base": "C. com. R. 814-27 · recours : CPC art. 714 à 718",
        "date": "2026-06-29T22:00:00.000Z",
        "statut": "À préparer",
        "id": "O4",
@@ -19140,7 +19180,7 @@
        "updatedBy": null
       },
       {
-       "libelle": "Déposer la requête en prorogation de mission",
+       "libelle": "Relancer le greffe sur la requête en prorogation",
        "due": "2026-06-04T22:00:00.000Z",
        "assigneId": null,
        "id": "t03",
@@ -19297,7 +19337,7 @@
       {
        "kind": "debt",
        "titre": "Impayé en contentieux",
-       "description": "SCI Belvédère · Les Tilleuls · 9 200 € · mise en demeure à signifier",
+       "description": "SCI Belvédère · Les Tilleuls · 9 200 € · mise en demeure à signifier",
        "date": "2026-06-04T06:35:00.000Z",
        "lu": false,
        "coproprieteId": null,
@@ -19310,7 +19350,7 @@
       {
        "kind": "payment",
        "titre": "Honoraires taxés",
-       "description": "Les Tilleuls · état de frais 2025 taxé par le juge (14 400 €)",
+       "description": "Les Tilleuls · état de frais 2025 taxé par le juge (14 400 €)",
        "date": "2026-06-04T06:20:00.000Z",
        "lu": false,
        "coproprieteId": null,
@@ -19361,8 +19401,8 @@
       },
       {
        "kind": "legal",
-       "titre": "Prorogation à demander",
-       "description": "Les Tilleuls · mission art. 29-1 expirée le 05/05 · requête au TJ",
+       "titre": "Prorogation en attente",
+       "description": "Les Tilleuls · requête du 20/04 · mission art. 29-1 expirée le 05/05",
        "date": "2026-06-03T07:00:00.000Z",
        "lu": false,
        "coproprieteId": null,
@@ -19401,7 +19441,7 @@
       {
        "kind": "payment",
        "titre": "Mouvement fonds de travaux",
-       "description": "+1 800 € · fonds de travaux du Méridien (loi ALUR)",
+       "description": "+1 800 € · fonds de travaux du Méridien (loi ALUR)",
        "date": "2026-06-02T07:00:00.000Z",
        "lu": false,
        "coproprieteId": null,
@@ -19508,7 +19548,7 @@
        "ordonnance": "2026-03-11T23:00:00.000Z",
        "dureeMois": 12,
        "echeance": "2027-03-11T23:00:00.000Z",
-       "statut": "En cours",
+       "statut": "En gestion",
        "pill": "sage",
        "notifOrdonnance": "Effectuée"
       },
@@ -19530,8 +19570,8 @@
        "ordonnance": "2025-07-21T22:00:00.000Z",
        "dureeMois": 12,
        "echeance": "2026-07-21T22:00:00.000Z",
-       "statut": "Échéance proche",
-       "pill": "amber",
+       "statut": "En gestion",
+       "pill": "sage",
        "notifOrdonnance": "Effectuée"
       },
       {
@@ -19552,9 +19592,10 @@
        "ordonnance": "2024-11-04T23:00:00.000Z",
        "dureeMois": 18,
        "echeance": "2026-05-04T22:00:00.000Z",
-       "statut": "Prorogation demandée",
-       "pill": "rust",
-       "notifOrdonnance": "Effectuée"
+       "statut": "En gestion",
+       "pill": "sage",
+       "notifOrdonnance": "Effectuée",
+       "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
       },
       {
        "id": "C4",
@@ -19574,8 +19615,8 @@
        "ordonnance": "2026-04-27T22:00:00.000Z",
        "dureeMois": 9,
        "echeance": "2027-01-27T23:00:00.000Z",
-       "statut": "Notification en cours",
-       "pill": "gold",
+       "statut": "En gestion",
+       "pill": "sage",
        "notifOrdonnance": "En cours"
       }
      ],
@@ -19598,7 +19639,7 @@
       "ordonnance": "12/03/2026",
       "dureeMois": 12,
       "echeance": "12/03/2027",
-      "statut": "En cours",
+      "statut": "En gestion",
       "pill": "sage",
       "budget": 142000,
       "depense": 58400,
@@ -19619,8 +19660,8 @@
       "ordonnance": "22/07/2025",
       "dureeMois": 12,
       "echeance": "22/07/2026",
-      "statut": "Échéance proche",
-      "pill": "amber",
+      "statut": "En gestion",
+      "pill": "sage",
       "budget": 198000,
       "depense": 151200,
       "impayes": 21750,
@@ -19640,13 +19681,14 @@
       "ordonnance": "05/11/2024",
       "dureeMois": 18,
       "echeance": "05/05/2026",
-      "statut": "Prorogation demandée",
-      "pill": "rust",
+      "statut": "En gestion",
+      "pill": "sage",
       "budget": 96000,
       "depense": 88200,
       "impayes": 34800,
       "fondsTravaux": 2100,
-      "notifOrdonnance": "Effectuée"
+      "notifOrdonnance": "Effectuée",
+      "prorogationDemandeeLe": "20/04/2026"
      },
      {
       "id": "C4",
@@ -19661,8 +19703,8 @@
       "ordonnance": "28/04/2026",
       "dureeMois": 9,
       "echeance": "28/01/2027",
-      "statut": "Notification en cours",
-      "pill": "gold",
+      "statut": "En gestion",
+      "pill": "sage",
       "budget": 54000,
       "depense": 9800,
       "impayes": 0,
@@ -19683,7 +19725,7 @@
      "ordonnance": "12/03/2026",
      "dureeMois": 12,
      "echeance": "12/03/2027",
-     "statut": "En cours",
+     "statut": "En gestion",
      "pill": "sage",
      "budget": 142000,
      "depense": 58400,
@@ -19730,8 +19772,8 @@
        "ordonnance": "2026-04-27T22:00:00.000Z",
        "dureeMois": 9,
        "echeance": "2027-01-27T23:00:00.000Z",
-       "statut": "Notification en cours",
-       "pill": "gold",
+       "statut": "En gestion",
+       "pill": "sage",
        "notifOrdonnance": "En cours"
       },
       "lots": [
@@ -19763,7 +19805,7 @@
         "createdBy": null,
         "updatedBy": null,
         "lot": "Lot 4 — Apt 2A",
-        "tantiemes": "820/10000",
+        "tantiemes": "820/10 000",
         "quotePart": 0.082
        }
       ],
@@ -19824,8 +19866,8 @@
         "ordonnance": "2026-04-27T22:00:00.000Z",
         "dureeMois": 9,
         "echeance": "2027-01-27T23:00:00.000Z",
-        "statut": "Notification en cours",
-        "pill": "gold",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "En cours"
        },
        "contexte": {
@@ -20131,11 +20173,11 @@
        "ordonnance": "2026-03-11T23:00:00.000Z",
        "dureeMois": 12,
        "echeance": "2027-03-11T23:00:00.000Z",
-       "statut": "En cours",
+       "statut": "En gestion",
        "pill": "sage",
        "notifOrdonnance": "Effectuée"
       },
-      "tantiemes": "350/10000",
+      "tantiemes": "350/10 000",
       "quotePart": 0.035,
       "debiteur": false,
       "parcours": [],
@@ -20344,7 +20386,7 @@
       "ordonnance": "12/03/2026",
       "dureeMois": 12,
       "echeance": "12/03/2027",
-      "statut": "En cours",
+      "statut": "En gestion",
       "pill": "sage",
       "budget": 142000,
       "depense": 58400,
@@ -20365,8 +20407,8 @@
       "ordonnance": "28/04/2026",
       "dureeMois": 9,
       "echeance": "28/01/2027",
-      "statut": "Notification en cours",
-      "pill": "gold",
+      "statut": "En gestion",
+      "pill": "sage",
       "budget": 54000,
       "depense": 9800,
       "impayes": 0,
@@ -20386,7 +20428,7 @@
       "ordonnance": "12/03/2026",
       "dureeMois": 12,
       "echeance": "12/03/2027",
-      "statut": "En cours",
+      "statut": "En gestion",
       "pill": "sage",
       "budget": 142000,
       "depense": 58400,
@@ -20493,7 +20535,7 @@
       "ordonnance": "12/03/2026",
       "dureeMois": 12,
       "echeance": "12/03/2027",
-      "statut": "En cours",
+      "statut": "En gestion",
       "pill": "sage",
       "notifOrdonnance": "Effectuée"
      },
@@ -20515,8 +20557,8 @@
       "ordonnance": "22/07/2025",
       "dureeMois": 12,
       "echeance": "22/07/2026",
-      "statut": "Échéance proche",
-      "pill": "amber",
+      "statut": "En gestion",
+      "pill": "sage",
       "notifOrdonnance": "Effectuée"
      },
      {
@@ -20537,9 +20579,10 @@
       "ordonnance": "05/11/2024",
       "dureeMois": 18,
       "echeance": "05/05/2026",
-      "statut": "Prorogation demandée",
-      "pill": "rust",
-      "notifOrdonnance": "Effectuée"
+      "statut": "En gestion",
+      "pill": "sage",
+      "notifOrdonnance": "Effectuée",
+      "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
      },
      {
       "id": "C4",
@@ -20559,8 +20602,8 @@
       "ordonnance": "28/04/2026",
       "dureeMois": 9,
       "echeance": "28/01/2027",
-      "statut": "Notification en cours",
-      "pill": "gold",
+      "statut": "En gestion",
+      "pill": "sage",
       "notifOrdonnance": "En cours"
      },
      {
@@ -20659,9 +20702,10 @@
         "ordonnance": "2024-11-04T23:00:00.000Z",
         "dureeMois": 18,
         "echeance": "2026-05-04T22:00:00.000Z",
-        "statut": "Prorogation demandée",
-        "pill": "rust",
-        "notifOrdonnance": "Effectuée"
+        "statut": "En gestion",
+        "pill": "sage",
+        "notifOrdonnance": "Effectuée",
+        "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
        },
        "echeance": {
         "regleId": "ancien-syndic-tresorerie",
@@ -20708,9 +20752,10 @@
         "ordonnance": "2024-11-04T23:00:00.000Z",
         "dureeMois": 18,
         "echeance": "2026-05-04T22:00:00.000Z",
-        "statut": "Prorogation demandée",
-        "pill": "rust",
-        "notifOrdonnance": "Effectuée"
+        "statut": "En gestion",
+        "pill": "sage",
+        "notifOrdonnance": "Effectuée",
+        "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
        },
        "echeance": {
         "regleId": "information-coproprietaires-ap291",
@@ -20755,9 +20800,10 @@
         "ordonnance": "2024-11-04T23:00:00.000Z",
         "dureeMois": 18,
         "echeance": "2026-05-04T22:00:00.000Z",
-        "statut": "Prorogation demandée",
-        "pill": "rust",
-        "notifOrdonnance": "Effectuée"
+        "statut": "En gestion",
+        "pill": "sage",
+        "notifOrdonnance": "Effectuée",
+        "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
        },
        "echeance": {
         "regleId": "ancien-syndic-archives",
@@ -20804,9 +20850,10 @@
         "ordonnance": "2024-11-04T23:00:00.000Z",
         "dureeMois": 18,
         "echeance": "2026-05-04T22:00:00.000Z",
-        "statut": "Prorogation demandée",
-        "pill": "rust",
-        "notifOrdonnance": "Effectuée"
+        "statut": "En gestion",
+        "pill": "sage",
+        "notifOrdonnance": "Effectuée",
+        "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
        },
        "echeance": {
         "regleId": "publicite-creanciers-ap291",
@@ -20852,9 +20899,10 @@
         "ordonnance": "2024-11-04T23:00:00.000Z",
         "dureeMois": 18,
         "echeance": "2026-05-04T22:00:00.000Z",
-        "statut": "Prorogation demandée",
-        "pill": "rust",
-        "notifOrdonnance": "Effectuée"
+        "statut": "En gestion",
+        "pill": "sage",
+        "notifOrdonnance": "Effectuée",
+        "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
        },
        "echeance": {
         "regleId": "ancien-syndic-etat-comptes",
@@ -20901,9 +20949,10 @@
         "ordonnance": "2024-11-04T23:00:00.000Z",
         "dureeMois": 18,
         "echeance": "2026-05-04T22:00:00.000Z",
-        "statut": "Prorogation demandée",
-        "pill": "rust",
-        "notifOrdonnance": "Effectuée"
+        "statut": "En gestion",
+        "pill": "sage",
+        "notifOrdonnance": "Effectuée",
+        "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
        },
        "echeance": {
         "regleId": "rapport-intermediaire-ap291",
@@ -20950,8 +20999,8 @@
         "ordonnance": "2025-07-21T22:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2026-07-21T22:00:00.000Z",
-        "statut": "Échéance proche",
-        "pill": "amber",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
        "echeance": {
@@ -20997,8 +21046,8 @@
         "ordonnance": "2025-07-21T22:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2026-07-21T22:00:00.000Z",
-        "statut": "Échéance proche",
-        "pill": "amber",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
        "echeance": {
@@ -21045,9 +21094,10 @@
         "ordonnance": "2024-11-04T23:00:00.000Z",
         "dureeMois": 18,
         "echeance": "2026-05-04T22:00:00.000Z",
-        "statut": "Prorogation demandée",
-        "pill": "rust",
-        "notifOrdonnance": "Effectuée"
+        "statut": "En gestion",
+        "pill": "sage",
+        "notifOrdonnance": "Effectuée",
+        "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
        },
        "echeance": {
         "regleId": "fin-suspension-exigibilite-ap291",
@@ -21092,7 +21142,7 @@
         "ordonnance": "2026-03-11T23:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2027-03-11T23:00:00.000Z",
-        "statut": "En cours",
+        "statut": "En gestion",
         "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
@@ -21139,9 +21189,10 @@
         "ordonnance": "2024-11-04T23:00:00.000Z",
         "dureeMois": 18,
         "echeance": "2026-05-04T22:00:00.000Z",
-        "statut": "Prorogation demandée",
-        "pill": "rust",
-        "notifOrdonnance": "Effectuée"
+        "statut": "En gestion",
+        "pill": "sage",
+        "notifOrdonnance": "Effectuée",
+        "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
        },
        "echeance": {
         "regleId": "fin-mission-ap291",
@@ -21186,8 +21237,8 @@
         "ordonnance": "2025-07-21T22:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2026-07-21T22:00:00.000Z",
-        "statut": "Échéance proche",
-        "pill": "amber",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
        "echeance": {
@@ -21233,8 +21284,8 @@
         "ordonnance": "2026-04-27T22:00:00.000Z",
         "dureeMois": 9,
         "echeance": "2027-01-27T23:00:00.000Z",
-        "statut": "Notification en cours",
-        "pill": "gold",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "En cours"
        },
        "echeance": {
@@ -21280,7 +21331,7 @@
         "ordonnance": "2026-03-11T23:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2027-03-11T23:00:00.000Z",
-        "statut": "En cours",
+        "statut": "En gestion",
         "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
@@ -21328,8 +21379,8 @@
         "ordonnance": "2025-07-21T22:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2026-07-21T22:00:00.000Z",
-        "statut": "Échéance proche",
-        "pill": "amber",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
        "echeance": {
@@ -21375,8 +21426,8 @@
         "ordonnance": "2026-04-27T22:00:00.000Z",
         "dureeMois": 9,
         "echeance": "2027-01-27T23:00:00.000Z",
-        "statut": "Notification en cours",
-        "pill": "gold",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "En cours"
        },
        "echeance": {
@@ -21423,8 +21474,8 @@
         "ordonnance": "2026-04-27T22:00:00.000Z",
         "dureeMois": 9,
         "echeance": "2027-01-27T23:00:00.000Z",
-        "statut": "Notification en cours",
-        "pill": "gold",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "En cours"
        },
        "echeance": {
@@ -21470,7 +21521,7 @@
         "ordonnance": "2026-03-11T23:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2027-03-11T23:00:00.000Z",
-        "statut": "En cours",
+        "statut": "En gestion",
         "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
@@ -21517,8 +21568,8 @@
         "ordonnance": "2026-04-27T22:00:00.000Z",
         "dureeMois": 9,
         "echeance": "2027-01-27T23:00:00.000Z",
-        "statut": "Notification en cours",
-        "pill": "gold",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "En cours"
        },
        "echeance": {
@@ -21564,7 +21615,7 @@
         "ordonnance": "2026-03-11T23:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2027-03-11T23:00:00.000Z",
-        "statut": "En cours",
+        "statut": "En gestion",
         "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
@@ -21611,7 +21662,7 @@
         "ordonnance": "2026-03-11T23:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2027-03-11T23:00:00.000Z",
-        "statut": "En cours",
+        "statut": "En gestion",
         "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
@@ -21658,7 +21709,7 @@
         "ordonnance": "2026-03-11T23:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2027-03-11T23:00:00.000Z",
-        "statut": "En cours",
+        "statut": "En gestion",
         "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
@@ -21705,7 +21756,7 @@
         "ordonnance": "2026-03-11T23:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2027-03-11T23:00:00.000Z",
-        "statut": "En cours",
+        "statut": "En gestion",
         "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
@@ -21752,7 +21803,7 @@
         "ordonnance": "2026-03-11T23:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2027-03-11T23:00:00.000Z",
-        "statut": "En cours",
+        "statut": "En gestion",
         "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
@@ -21799,8 +21850,8 @@
         "ordonnance": "2025-07-21T22:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2026-07-21T22:00:00.000Z",
-        "statut": "Échéance proche",
-        "pill": "amber",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
        "echeance": {
@@ -21846,8 +21897,8 @@
         "ordonnance": "2025-07-21T22:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2026-07-21T22:00:00.000Z",
-        "statut": "Échéance proche",
-        "pill": "amber",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
        "echeance": {
@@ -21893,8 +21944,8 @@
         "ordonnance": "2025-07-21T22:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2026-07-21T22:00:00.000Z",
-        "statut": "Échéance proche",
-        "pill": "amber",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
        "echeance": {
@@ -21940,8 +21991,8 @@
         "ordonnance": "2025-07-21T22:00:00.000Z",
         "dureeMois": 12,
         "echeance": "2026-07-21T22:00:00.000Z",
-        "statut": "Échéance proche",
-        "pill": "amber",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "Effectuée"
        },
        "echeance": {
@@ -21987,9 +22038,10 @@
         "ordonnance": "2024-11-04T23:00:00.000Z",
         "dureeMois": 18,
         "echeance": "2026-05-04T22:00:00.000Z",
-        "statut": "Prorogation demandée",
-        "pill": "rust",
-        "notifOrdonnance": "Effectuée"
+        "statut": "En gestion",
+        "pill": "sage",
+        "notifOrdonnance": "Effectuée",
+        "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
        },
        "echeance": {
         "regleId": "refere-ordonnance-requete-ap291",
@@ -22036,9 +22088,10 @@
         "ordonnance": "2024-11-04T23:00:00.000Z",
         "dureeMois": 18,
         "echeance": "2026-05-04T22:00:00.000Z",
-        "statut": "Prorogation demandée",
-        "pill": "rust",
-        "notifOrdonnance": "Effectuée"
+        "statut": "En gestion",
+        "pill": "sage",
+        "notifOrdonnance": "Effectuée",
+        "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
        },
        "echeance": {
         "regleId": "declaration-creances-ap291",
@@ -22084,9 +22137,10 @@
         "ordonnance": "2024-11-04T23:00:00.000Z",
         "dureeMois": 18,
         "echeance": "2026-05-04T22:00:00.000Z",
-        "statut": "Prorogation demandée",
-        "pill": "rust",
-        "notifOrdonnance": "Effectuée"
+        "statut": "En gestion",
+        "pill": "sage",
+        "notifOrdonnance": "Effectuée",
+        "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
        },
        "echeance": {
         "regleId": "releve-forclusion-ap291",
@@ -22132,9 +22186,10 @@
         "ordonnance": "2024-11-04T23:00:00.000Z",
         "dureeMois": 18,
         "echeance": "2026-05-04T22:00:00.000Z",
-        "statut": "Prorogation demandée",
-        "pill": "rust",
-        "notifOrdonnance": "Effectuée"
+        "statut": "En gestion",
+        "pill": "sage",
+        "notifOrdonnance": "Effectuée",
+        "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
        },
        "echeance": {
         "regleId": "contestation-liste-creances-ap291",
@@ -22179,9 +22234,10 @@
         "ordonnance": "2024-11-04T23:00:00.000Z",
         "dureeMois": 18,
         "echeance": "2026-05-04T22:00:00.000Z",
-        "statut": "Prorogation demandée",
-        "pill": "rust",
-        "notifOrdonnance": "Effectuée"
+        "statut": "En gestion",
+        "pill": "sage",
+        "notifOrdonnance": "Effectuée",
+        "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
        },
        "echeance": {
         "regleId": "observations-echeancier-ap291",
@@ -22226,9 +22282,10 @@
         "ordonnance": "2024-11-04T23:00:00.000Z",
         "dureeMois": 18,
         "echeance": "2026-05-04T22:00:00.000Z",
-        "statut": "Prorogation demandée",
-        "pill": "rust",
-        "notifOrdonnance": "Effectuée"
+        "statut": "En gestion",
+        "pill": "sage",
+        "notifOrdonnance": "Effectuée",
+        "prorogationDemandeeLe": "2026-04-19T22:00:00.000Z"
        },
        "echeance": {
         "regleId": "contestation-plan-ap291",
@@ -22273,8 +22330,8 @@
         "ordonnance": "2026-04-27T22:00:00.000Z",
         "dureeMois": 9,
         "echeance": "2027-01-27T23:00:00.000Z",
-        "statut": "Notification en cours",
-        "pill": "gold",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "En cours"
        },
        "echeance": {
@@ -22320,8 +22377,8 @@
         "ordonnance": "2026-04-27T22:00:00.000Z",
         "dureeMois": 9,
         "echeance": "2027-01-27T23:00:00.000Z",
-        "statut": "Notification en cours",
-        "pill": "gold",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "En cours"
        },
        "echeance": {
@@ -22367,8 +22424,8 @@
         "ordonnance": "2026-04-27T22:00:00.000Z",
         "dureeMois": 9,
         "echeance": "2027-01-27T23:00:00.000Z",
-        "statut": "Notification en cours",
-        "pill": "gold",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "En cours"
        },
        "echeance": {
@@ -22414,8 +22471,8 @@
         "ordonnance": "2026-04-27T22:00:00.000Z",
         "dureeMois": 9,
         "echeance": "2027-01-27T23:00:00.000Z",
-        "statut": "Notification en cours",
-        "pill": "gold",
+        "statut": "En gestion",
+        "pill": "sage",
         "notifOrdonnance": "En cours"
        },
        "echeance": {
@@ -23043,7 +23100,7 @@
       "id": "personne:P2",
       "type": "personne",
       "label": "Sophie Garnier",
-      "sub": "Le Clos des Vignes · Lot 27 — Apt 4G · débiteur 1 840 €",
+      "sub": "Le Clos des Vignes · Lot 27 — Apt 4G · débiteur 1 840 €",
       "icon": "users",
       "route": "personne360",
       "selection": {
@@ -23079,7 +23136,7 @@
       "id": "personne:P5",
       "type": "personne",
       "label": "SCI Belvédère",
-      "sub": "Copropriété Les Tilleuls · Lots 8-9 — Local · débiteur 9 200 €",
+      "sub": "Copropriété Les Tilleuls · Lots 8-9 — Local · débiteur 9 200 €",
       "icon": "users",
       "route": "personne360",
       "selection": {
@@ -23103,7 +23160,7 @@
       "id": "personne:P7",
       "type": "personne",
       "label": "Antoine Rousseau",
-      "sub": "Copropriété Les Tilleuls · Lot 14 — Apt 3C · débiteur 2 480 €",
+      "sub": "Copropriété Les Tilleuls · Lot 14 — Apt 3C · débiteur 2 480 €",
       "icon": "users",
       "route": "personne360",
       "selection": {
@@ -23163,7 +23220,7 @@
       "id": "lot:2V4nCQwv0KvFGprQyqksJ",
       "type": "lot",
       "label": "Lot 27 — Apt 4G · Le Clos des Vignes",
-      "sub": "308/10000 tantièmes · Sophie Garnier",
+      "sub": "308/10 000 tantièmes · Sophie Garnier",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -23174,7 +23231,7 @@
       "id": "lot:6Htobf-f9pC8aFNGP-WuS",
       "type": "lot",
       "label": "Lot 14 — Apt 3C · Copropriété Les Tilleuls",
-      "sub": "395/10000 tantièmes · Antoine Rousseau",
+      "sub": "395/10 000 tantièmes · Antoine Rousseau",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -23185,7 +23242,7 @@
       "id": "lot:AwAMIJXZ0q3MlJdpS2IRR",
       "type": "lot",
       "label": "Lot 4 — Apt 2A · Villa Montaigne",
-      "sub": "820/10000 tantièmes · Hélène Dubois",
+      "sub": "820/10 000 tantièmes · Hélène Dubois",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -23196,7 +23253,7 @@
       "id": "lot:CBXFHI83LuRUc0Avi9NlS",
       "type": "lot",
       "label": "Lot 12 — Apt B3 · Résidence Le Méridien",
-      "sub": "412/10000 tantièmes · Laurent Mercier",
+      "sub": "412/10 000 tantièmes · Laurent Mercier",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -23207,7 +23264,7 @@
       "id": "lot:Gkqr8PkdX3HiplFUdQxZp",
       "type": "lot",
       "label": "Lots 8-9 — Local · Copropriété Les Tilleuls",
-      "sub": "640/10000 tantièmes · SCI Belvédère",
+      "sub": "640/10 000 tantièmes · SCI Belvédère",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -23218,7 +23275,7 @@
       "id": "lot:IaFrm7UBBPtNpx4U8r6pn",
       "type": "lot",
       "label": "Lot 7 — Apt A1 · Résidence Le Méridien",
-      "sub": "288/10000 tantièmes · Mathilde Faure",
+      "sub": "288/10 000 tantièmes · Mathilde Faure",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -23251,7 +23308,7 @@
       "id": "lot:MYfX7Wg75toPfS9wbiHjg",
       "type": "lot",
       "label": "Lot 5 — Apt 1B · Le Clos des Vignes",
-      "sub": "276/10000 tantièmes · Karim Benali",
+      "sub": "276/10 000 tantièmes · Karim Benali",
       "icon": "home",
       "route": "fiche360",
       "selection": {
@@ -23262,7 +23319,7 @@
       "id": "lot:OLHs5gf2IelDTL9d9nqTd",
       "type": "lot",
       "label": "Lot 31 — Apt C2 · Résidence Le Méridien",
-      "sub": "350/10000 tantièmes · Inès Lefèvre",
+      "sub": "350/10 000 tantièmes · Inès Lefèvre",
       "icon": "home",
       "route": "fiche360",
       "selection": {

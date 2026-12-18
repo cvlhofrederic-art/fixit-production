@@ -10,6 +10,9 @@ import { useLocale } from '@/lib/i18n/context'
 import { titleCaseAddress } from '@/lib/devis-utils'
 import { getProfilePath } from '@/lib/utils'
 import { SELECT_FICHE_PUBLIQUE } from '@/lib/fiche-publique'
+import { lireConditionsIntervention } from '@/lib/conditions-intervention-lecture'
+import type { ConditionsIntervention } from '@/lib/conditions-intervention'
+import { ConditionsInterventionAffichage } from '@/components/common/ConditionsInterventionAffichage'
 import Link from 'next/link'
 import {
   Star,
@@ -126,6 +129,7 @@ export default function ArtisanProfilePage() {
   const [existingBookings, setExistingBookings] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [dayServicesConfig, setDayServicesConfig] = useState<Record<string, string[]>>({})
+  const [conditions, setConditions] = useState<ConditionsIntervention | null>(null)
 
   // Connected user
   const [connectedUser, setConnectedUser] = useState<any>(null)
@@ -284,6 +288,9 @@ export default function ArtisanProfilePage() {
       return
     }
 
+    // Délai de visite, début des travaux… : lus à part, une lecture en échec laisse la fiche telle quelle.
+    const conditionsPromise = lireConditionsIntervention(supabase, [artisanId], { page: 'fiche' })
+
     const { data: servicesData } = await supabase
       .from('services')
       .select('*')
@@ -304,8 +311,10 @@ export default function ArtisanProfilePage() {
     const availData = availJson.data || []
     const bookingsData = bookingsJson.data || []
     const parsedDayServices = dsJson.data || {}
+    const conditionsParFiche = await conditionsPromise
 
     setArtisan(artisanData)
+    setConditions(conditionsParFiche.get(artisanId) ?? null)
     setServices(servicesData || [])
     setAvailability(availData)
     setExistingBookings(bookingsData)
@@ -727,6 +736,9 @@ export default function ArtisanProfilePage() {
                   {cleanBio(artisan.bio) || t('Artisan professionnel disponible pour vos projets.', 'Profissional disponível para os seus projetos.')}
                 </p>
               </div>
+
+              {/* Délai de visite, visite gratuite ou payante, début des travaux, rapport pour l'assurance (choix du pro) */}
+              <ConditionsInterventionAffichage conditions={conditions} langue={isPt ? 'pt' : 'fr'} variante="fiche" />
 
               {/* Carnet de visite */}
               <div className="mb-8">

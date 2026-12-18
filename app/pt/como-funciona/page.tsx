@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { PHONE_PT } from '@/lib/constants'
+import { concelhosDaGrelha } from '@/lib/seo/pt-meta'
 
 // Phase 1 SEO PT : marque une fois (template du layout), description à 155 caractères.
 export const metadata: Metadata = {
@@ -85,7 +86,7 @@ const guarantees = [
   {
     icon: '🏠',
     title: 'Cobertura regional',
-    description: 'Atuamos em 22 concelhos dos distritos do Porto, Braga e Aveiro.',
+    description: `Atuamos em ${concelhosDaGrelha()}.`,
   },
 ]
 

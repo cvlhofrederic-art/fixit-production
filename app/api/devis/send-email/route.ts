@@ -10,7 +10,8 @@ import { echapperHtmlEmail as e, texteSurUneLigne } from '@/lib/sanitize'
 import { devisEnvoiEmailSchema, TAILLE_MAX_PDF_EMAIL_OCTETS } from '@/lib/validation'
 
 // POST /api/devis/send-email — Envoie un devis/facture PDF par email via Resend
-// Attend : { to, docType, docNumber, docTitle, totalStr, clientName, companyName, companyPhone?, pdfBase64 }
+// Attend : { to, docType, docNumber, docTitle, totalStr, clientName, companyName, companyPhone?, pdfBase64, langue? }
+// (langue : « fr » ou « pt », celle du PDF joint ; objet et message dans cette langue, français par défaut)
 //
 // Le message part de l'adresse d'envoi de la plateforme : le serveur vérifie ce qu'il envoie.
 //   - compte : un compte professionnel (compteProfessionnel) ;
@@ -53,9 +54,46 @@ const MESSAGES_CHAMP: Record<string, string> = {
   companyName: "Nom de l'entreprise trop long pour l'e-mail (300 caractères au plus).",
   companyPhone: "Téléphone trop long pour l'e-mail (60 caractères au plus).",
   pdfBase64: 'Pièce jointe manquante : le PDF du document est attendu.',
+  langue: 'Langue du document inconnue : français (fr) ou portugais (pt).',
 }
 
+/** Nom du document dans l'objet et le message, par langue. */
+const NOMS_DOCUMENT = {
+  fr: { devis: 'Devis', facture: 'Facture' },
+  pt: { devis: 'Orçamento', facture: 'Fatura' },
+} as const
+
 const refus = (message: string, status: number) => NextResponse.json({ error: message }, { status })
+
+/** Champs du document repris dans le message (chacun passe par e() : jamais de balisage saisi). */
+interface DocumentDuMessage {
+  clientName?: string | null
+  docNumber: string
+  docTitle?: string | null
+  totalStr?: string | null
+}
+
+/** Message en français, inchangé. */
+function corpsFrancais(typeLabel: string, d: DocumentDuMessage, signature: string): string {
+  const titre = d.docTitle ? ' — ' + e(d.docTitle) : ''
+  const montant = d.totalStr ? " d'un montant de " + e(d.totalStr) : ''
+  return `<p>Bonjour ${e(d.clientName)},</p>
+      <p>Veuillez trouver ci-joint votre ${typeLabel.toLowerCase()} N°${e(d.docNumber)}${titre}${montant}.</p>
+      <p>À votre disposition pour toute question.</p>
+      <p>Cordialement,<br>${signature}</p>`
+}
+
+/** Message en portugais (PT-PT), pour un orçamento ou une fatura portugais (04/12/2026). */
+function corpsPortugais(typeLabel: string, d: DocumentDuMessage, signature: string): string {
+  const titre = d.docTitle ? ' — ' + e(d.docTitle) : ''
+  const montant = d.totalStr ? ', no valor de ' + e(d.totalStr) : ''
+  // « o seu orçamento », « a sua fatura » (féminin).
+  const possessif = typeLabel === 'Fatura' ? 'a sua' : 'o seu'
+  return `<p>Caro(a) ${e(d.clientName)},</p>
+      <p>Segue em anexo ${possessif} ${typeLabel.toLowerCase()} n.º ${e(d.docNumber)}${titre}${montant}.</p>
+      <p>Estamos ao dispor para qualquer esclarecimento.</p>
+      <p>Com os melhores cumprimentos,<br>${signature}</p>`
+}
 
 /**
  * Compte professionnel, vérifié par le serveur : un artisan ou une société qui a sa fiche professionnelle, ou un rôle
@@ -109,7 +147,7 @@ export async function POST(request: NextRequest) {
     const champ = String(lu.error.issues[0]?.path[0] ?? '')
     return refus(MESSAGES_CHAMP[champ] ?? 'Corps de requête invalide', 400)
   }
-  const { to, docType, docNumber, docTitle, totalStr, clientName, companyName, companyPhone, pdfBase64 } = lu.data
+  const { to, docType, docNumber, docTitle, totalStr, clientName, companyName, companyPhone, pdfBase64, langue } = lu.data
 
   if (pdfBase64.length > LONGUEUR_MAX_PDF_BASE64) return refus(MESSAGE_PDF_TROP_GROS, 413)
   if (!pdfBase64.startsWith(EN_TETE_PDF_BASE64)) return refus("La pièce jointe n'est pas un PDF.", 400)
@@ -123,7 +161,9 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  const typeLabel = docType === 'devis' ? 'Devis' : 'Facture'
+  // Langue du document joint (04/12/2026) : objet et message en portugais pour un orçamento ou une fatura portugais.
+  const pt = langue === 'pt'
+  const typeLabel = NOMS_DOCUMENT[pt ? 'pt' : 'fr'][docType]
   // Objet : texte brut, ramené à une ligne (pas d'échappement HTML : des entités s'y afficheraient).
   const societeObjet = texteSurUneLigne(companyName)
   const subject = `${typeLabel} ${texteSurUneLigne(docNumber)}${societeObjet ? ' — ' + societeObjet : ''}`
@@ -132,10 +172,7 @@ export async function POST(request: NextRequest) {
   const signature = `${e(companyName)}${companyPhone ? `<br>${e(companyPhone)}` : ''}`
   const html = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #333; line-height: 1.5;">
-      <p>Bonjour ${e(clientName)},</p>
-      <p>Veuillez trouver ci-joint votre ${typeLabel.toLowerCase()} N°${e(docNumber)}${docTitle ? ` — ${e(docTitle)}` : ''}${totalStr ? ` d'un montant de ${e(totalStr)}` : ''}.</p>
-      <p>À votre disposition pour toute question.</p>
-      <p>Cordialement,<br>${signature}</p>
+      ${pt ? corpsPortugais(typeLabel, { clientName, docNumber, docTitle, totalStr }, signature) : corpsFrancais(typeLabel, { clientName, docNumber, docTitle, totalStr }, signature)}
     </div>
   `.trim()
 

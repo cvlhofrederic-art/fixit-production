@@ -43,8 +43,17 @@ vi.mock('@/components/ConfirmDraftDeleteDialog', () => ({
 }))
 vi.mock('@/lib/pdf/download-saved-devis', () => ({ downloadSavedDevis: vi.fn() }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), loading: vi.fn(() => 'tid') } }))
+// Société BTP : « Marquer payée » ouvre la fenêtre de paiement, qui écrit par le serveur avec le jour (01/12/2026).
+const { changerEtat } = vi.hoisted(() => ({ changerEtat: vi.fn() }))
+vi.mock('@/lib/documents/societe-client', () => ({ changerEtatDocumentSociete: changerEtat }))
 
 import FacturesSection from '@/components/dashboard/FacturesSection'
+// Horloge figée dans les cas de la fenêtre de paiement : jour par défaut connu d'avance (01/12/2026).
+const AUJOURDHUI = '2026-12-01'
+const figerHorloge = () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 11, 1, 10, 0))
+}
 
 const ARTISAN = {
   id: 'art-1', user_id: 'u-1', company_name: 'SUD TRAVAUX', email: 's@test.fr', phone: '', bio: '',
@@ -71,8 +80,12 @@ function props(setSavedDocuments = vi.fn(), docs: unknown[] = [FACT_EMISE, FACT_
   } as unknown as Parameters<typeof FacturesSection>[0]
 }
 
-beforeEach(() => { localStorage.clear(); from.mockClear(); update.mockClear(); eq.mockClear(); role.valeur = 'pro_societe' })
-afterEach(() => { cleanup() })
+beforeEach(() => {
+  localStorage.clear(); from.mockClear(); update.mockClear(); eq.mockClear(); role.valeur = 'pro_societe'
+  changerEtat.mockReset()
+  changerEtat.mockResolvedValue({ ok: true, valeur: true })
+})
+afterEach(() => { cleanup(); vi.useRealTimers() })
 
 describe('FacturesSection V5 — filtre statut + Marquer payée', () => {
   it('filtre « Payées » → n\'affiche que la facture payée', async () => {
@@ -106,40 +119,44 @@ describe('FacturesSection V5 — filtre statut + Marquer payée', () => {
     expect(screen.queryByText('FACT-2026-022')).not.toBeInTheDocument()
   })
 
-  it('« Marquer payée » → statut paid (state) + sync DB', async () => {
+  // Société BTP et artisan (fenêtre étendue à l'artisan le 02/12/2026) : même parcours.
+  it.each(['pro_societe', 'artisan'] as const)('%s : « Marquer payée » → fenêtre, puis statut paid avec le jour, écrit par le serveur', async (r) => {
+    role.valeur = r
+    figerHorloge()
     const setSavedDocuments = vi.fn()
     render(<FacturesSection {...props(setSavedDocuments, [FACT_EMISE])} />)
     await waitFor(() => expect(screen.getByText('FACT-2026-020')).toBeInTheDocument())
     fireEvent.click(screen.getByText('Marquer payée'))
+    expect(setSavedDocuments).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByLabelText('proDash.factures.paiement.ongletFinale'))
+    fireEvent.click(screen.getByText('proDash.factures.paiement.enregistrer'))
 
-    // markPaid attend désormais la confirmation DB AVANT de mettre à jour l'UI
-    // (toast « payée » seulement après succès) → on attend l'appel async.
     await waitFor(() => expect(setSavedDocuments).toHaveBeenCalled())
-    // State : la facture passe à 'paid'
     const updater = setSavedDocuments.mock.calls[0][0] as (p: unknown[]) => unknown[]
-    const result = updater([FACT_EMISE]) as Array<{ docNumber: string; status: string }>
-    expect(result.find(d => d.docNumber === 'FACT-2026-020')?.status).toBe('paid')
-    // DB : UPDATE status=paid sur factures par id
-    expect(from).toHaveBeenCalledWith('factures')
-    expect(update).toHaveBeenCalledWith({ status: 'paid' })
-    expect(eq).toHaveBeenCalledWith('id', '50e30094-3af7-442b-b2b0-4e8c8fc12b64')
+    const result = updater([FACT_EMISE]) as Array<{ docNumber: string; status: string; paidAt?: string }>
+    expect(result.find(d => d.docNumber === 'FACT-2026-020')).toMatchObject({ status: 'paid', paidAt: AUJOURDHUI })
+    expect(changerEtat).toHaveBeenCalledWith('marquer_payee', 'facture', '50e30094-3af7-442b-b2b0-4e8c8fc12b64', { datePaiement: AUJOURDHUI })
+    // Plus d'UPDATE depuis le navigateur : le jour va dans le contenu du document, côté serveur.
+    expect(update).not.toHaveBeenCalled()
   })
 
-  it('« Marquer payée » sur doc LEGACY (id horodaté non-UUID) → sync DB par numéro', async () => {
-    // Doc legacy (créé avant stableDocId) : id = Date.now() → isStableDocId false.
-    // Sans repli, le bouton ne persistait rien en DB (perte au rechargement).
+  it.each(['pro_societe', 'artisan'] as const)('%s : doc LEGACY (id non-UUID) → fenêtre, puis UPDATE par numéro comme avant ; le jour reste dans le navigateur', async (r) => {
+    role.valeur = r
+    figerHorloge()
     const legacy = { ...FACT_EMISE, id: '1779539827817', docNumber: 'FACT-2026-007', status: 'pending' }
     const setSavedDocuments = vi.fn()
     render(<FacturesSection {...props(setSavedDocuments, [legacy])} />)
     await waitFor(() => expect(screen.getByText('FACT-2026-007')).toBeInTheDocument())
     fireEvent.click(screen.getByText('Marquer payée'))
+    fireEvent.click(screen.getByLabelText('proDash.factures.paiement.ongletFinale'))
+    fireEvent.click(screen.getByText('proDash.factures.paiement.enregistrer'))
 
     await waitFor(() => expect(setSavedDocuments).toHaveBeenCalled())
-    // id non-UUID → pas de clé `id` exploitable : ciblage par `numero` (la RLS
-    // factures_owner_update borne déjà au propriétaire). Mirror de /api/devis/sync.
-    expect(from).toHaveBeenCalledWith('factures')
+    expect(changerEtat).not.toHaveBeenCalled()
     expect(update).toHaveBeenCalledWith({ status: 'paid' })
     expect(eq).toHaveBeenCalledWith('numero', 'FACT-2026-007')
+    const updater = setSavedDocuments.mock.calls[0][0] as (p: unknown[]) => unknown[]
+    expect((updater([legacy]) as Array<{ paidAt?: string }>)[0].paidAt).toBe(AUJOURDHUI)
   })
 })
 

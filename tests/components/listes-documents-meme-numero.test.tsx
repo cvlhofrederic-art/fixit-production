@@ -30,6 +30,9 @@ vi.mock('@/components/ConfirmDraftDeleteDialog', () => ({
 vi.mock('@/lib/pdf/download-saved-devis', async () => (await import('../helpers/simulations-listes-documents')).telechargementPdfMuet())
 vi.mock('sonner', async () => (await import('../helpers/mocks-formulaires-devis')).notifications())
 vi.mock('@/lib/document-sync', async () => (await import('../helpers/mocks-formulaires-devis')).synchroMuette())
+// « Marquer payée » d'une société : fenêtre de paiement, écriture par le serveur avec le jour (01/12/2026).
+const societe = vi.hoisted(() => ({ changerEtat: vi.fn() }))
+vi.mock('@/lib/documents/societe-client', () => ({ changerEtatDocumentSociete: societe.changerEtat }))
 
 import DevisSection from '@/components/dashboard/DevisSection'
 import FacturesSection from '@/components/dashboard/FacturesSection'
@@ -150,14 +153,19 @@ describe('liste Factures BTP — actions sur une facture dont le numéro est por
   })
 
   it('« Marquer payée » : seule la facture visée passe « payée » (liste, navigateur, base)', async () => {
+    societe.changerEtat.mockResolvedValue({ ok: true, valeur: true })
     localStorage.setItem(CLE_DOCS, JSON.stringify([FACT_A, FACT_B]))
     const setSavedDocuments = vi.fn()
     listeFactures([FACT_A, FACT_B], setSavedDocuments)
     fireEvent.click(within(ligneDe('Client A')).getByText('Marquer payée'))
+    // Fenêtre de paiement (facture sans acompte : facture finale), validée telle quelle.
+    fireEvent.click(within(screen.getByRole('dialog')).getByText('proDash.factures.paiement.enregistrer'))
     await waitFor(() => expect(setSavedDocuments).toHaveBeenCalled())
     expect(statutsApres(setSavedDocuments, [FACT_A, FACT_B])).toEqual(['paid', 'pending'])
     expect(statutsDuNavigateur(CLE_DOCS)).toEqual(['paid', 'pending'])
-    expect(misesAJourBase).toEqual([{ table: 'factures', valeurs: { status: 'paid' }, colonne: 'id', valeur: FACT_A.id }])
+    expect(societe.changerEtat).toHaveBeenCalledTimes(1)
+    expect(societe.changerEtat.mock.calls[0].slice(0, 3)).toEqual(['marquer_payee', 'facture', FACT_A.id])
+    expect(misesAJourBase).toEqual([])
   })
 
   it('« Email » : seule la facture visée passe « envoyée » ; l\'autre, payée, le reste', () => {

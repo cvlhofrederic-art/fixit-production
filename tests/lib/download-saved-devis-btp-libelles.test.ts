@@ -6,15 +6,22 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const recu = vi.hoisted(() => ({
   entrees: [] as Array<Record<string, unknown>>,
   fiche: {} as Record<string, unknown>,
+  echec: false,
 }))
 
-vi.mock('@/lib/supabase', () => {
+vi.mock('@/lib/supabase', async () => {
+  const { COLONNES_PROFILES_ARTISAN_PRODUCTION } = await import('../helpers/colonnes-profiles-artisan')
+  const colonnesProduction = new Set(COLONNES_PROFILES_ARTISAN_PRODUCTION)
   const chaine: Record<string, unknown> = {}
   let colonnes: string[] = []
-  // Comme PostgREST : seules les colonnes demandées par le select reviennent
+  // Comme PostgREST : seules les colonnes demandées par le select reviennent, et une colonne absente de la production
+  // fait échouer tout le select (42703) : la fiche reste vide (IBAN, identité légale et assurance perdus)
   chaine.select = (liste: string) => { colonnes = liste.split(',').map((c) => c.trim()); return chaine }
   chaine.eq = () => chaine
   chaine.single = async () => {
+    if (recu.echec) return { data: null, error: { code: 'PGRST000', message: 'réseau' } }
+    const absente = colonnes.find((c) => !colonnesProduction.has(c))
+    if (absente) return { data: null, error: { code: '42703', message: `column profiles_artisan.${absente} does not exist` } }
     const fiche: Record<string, unknown> = { paiement_modes: [], categories: null, type_activite: null, logo_url: null, ...recu.fiche }
     return { data: Object.fromEntries(Object.entries(fiche).filter(([cle]) => colonnes.includes(cle))), error: null }
   }
@@ -53,7 +60,7 @@ async function telecharger(doc: Record<string, unknown>, locale: 'fr' | 'pt' = '
   return recu.entrees[recu.entrees.length - 1]
 }
 
-beforeEach(() => { recu.entrees.length = 0; recu.fiche = {} })
+beforeEach(() => { recu.entrees.length = 0; recu.fiche = {}; recu.echec = false })
 
 describe('downloadSavedDevis (BTP) — libellés alignés sur le formulaire', () => {
   it("délai en semaines ou en mois : l'unité est gardée", async () => {
@@ -147,5 +154,85 @@ describe('downloadSavedDevis (BTP) — anciens documents d\'une société portug
     expect(e).toMatchObject({ companyStatus: 'ei', insuranceCoverage: 'France métropolitaine' })
     recu.fiche = {}
     expect(await telecharger(document({ ...ANCIEN, companyStatus: '', insuranceCoverage: undefined }))).toMatchObject({ companyStatus: 'ei', insuranceCoverage: '' })
+  })
+
+  // Demandes de Frédéric des 21 et 22/11/2026 : l'assureur et le médiateur de la fiche, comme le formulaire à
+  // l'ouverture du document
+  const FICHE_ASSUREE = {
+    legal_form: 'Sociedade por Quotas (Lda.)', insurance_name: 'Seguradora Exemplo', insurance_number: 'RC-2026-000123',
+    insurance_type: 'both', insurance_coverage: 'Portugal',
+    mediator_name: 'Centro de Arbitragem Exemplo', mediator_url: 'https://arbitragem.exemplo.pt',
+  }
+
+  it('document sans assureur ni médiateur : ceux de la fiche, depuis la liste comme dans le ZIP', async () => {
+    recu.fiche = FICHE_ASSUREE
+    const sansAssureur = document({ companyStatus: 'Entreprise Individuelle (EI)', insuranceName: '', insuranceNumber: '', insuranceCoverage: 'France metropolitaine' })
+    const attendu = {
+      companyStatus: 'lda', insuranceName: 'Seguradora Exemplo', insuranceNumber: 'RC-2026-000123', insuranceType: 'both', insuranceCoverage: 'Portugal',
+      mediatorName: 'Centro de Arbitragem Exemplo', mediatorUrl: 'https://arbitragem.exemplo.pt',
+    }
+    expect(await telecharger(sansAssureur, 'pt')).toMatchObject(attendu)
+    expect(await telecharger(document({ companyStatus: 'Entreprise Individuelle (EI)' }))).toMatchObject(attendu)
+    const { produireFichierDocument } = await import('@/lib/pdf/download-saved-devis')
+    await produireFichierDocument(sansAssureur as never, { locale: 'pt', t: (k: string) => k, artisan: { id: 'a1' }, useBtpDesign: true })
+    expect(recu.entrees.at(-1)).toMatchObject(attendu)
+  })
+
+  it('document avec son assureur : nom et numéro du document, couverture de la fiche à défaut', async () => {
+    recu.fiche = { ...FICHE_ASSUREE, insurance_name: 'Outra Seguradora', insurance_number: 'AP-0000-0001' }
+    const e = await telecharger(document({ ...ANCIEN, insuranceCoverage: 'France metropolitaine' }), 'pt')
+    expect(e).toMatchObject({ insuranceName: 'Seguradora Exemplo', insuranceNumber: 'RC-2026-000123', insuranceCoverage: 'Portugal' })
+    expect(await telecharger(document({ ...ANCIEN, mediatorName: 'Outro Centro' }), 'pt')).toMatchObject({ mediatorName: 'Outro Centro', mediatorUrl: '' })
+    // Médiateur de la fiche sans adresse : jamais l'adresse restée seule dans le document
+    recu.fiche = { ...FICHE_ASSUREE, mediator_url: null }
+    expect(await telecharger(document({ ...ANCIEN, mediatorName: '', mediatorUrl: 'https://doc.exemplo.test' }), 'pt'))
+      .toMatchObject({ mediatorName: 'Centro de Arbitragem Exemplo', mediatorUrl: '' })
+  })
+
+  it('société française : jamais l\'assureur ni le médiateur de la fiche, le document tel qu\'enregistré', async () => {
+    recu.fiche = { ...FICHE_ASSUREE, legal_form: 'SAS', insurance_type: 'decennale', insurance_coverage: 'France métropolitaine' }
+    expect(await telecharger(document({ companyStatus: 'SAS' }))).toMatchObject({
+      insuranceName: '', insuranceNumber: '', insuranceType: 'rc_pro', insuranceCoverage: '', mediatorName: '', mediatorUrl: '',
+    })
+  })
+})
+
+// Constat du 27/11/2026 : facture d'acompte AC-2026-030 de SUD TRAVAUX (société française) téléchargée depuis /pt →
+// « FATURA DE ADIANTAMENTO », « EMITENTE », « Sociedade Anónima » pour une SAS, DL 62/2013. Le PDF suit la langue de
+// la fiche relue au téléchargement (lib/btp/langue-documents.ts), avec les libellés de cette langue.
+describe('downloadSavedDevis (BTP) — langue de la société, pas de l\'écran', () => {
+  const ACOMPTE = { docType: 'facture', docNumber: 'AC-2026-030', docTitle: '', factureSubType: 'acompte', clientType: 'professionnel' }
+  const libelles = (e: Record<string, unknown>) => ({
+    locale: e.locale,
+    taxe: (e.localeFormats as { taxLabel: string }).taxLabel,
+    designation: (e.t as (k: string) => string)('devis.designation'),
+    forme: (e.t as (k: string) => string)('devis.statusLabels.sas'),
+    titre: e.docTitle,
+  })
+
+  it('société française téléchargée depuis /pt : PDF français, « SAS » et non « Sociedade Anónima »', async () => {
+    recu.fiche = { language: 'fr', legal_form: 'SAS' }
+    expect(libelles(await telecharger(document(ACOMPTE), 'pt'))).toEqual({
+      locale: 'fr', taxe: 'TVA', designation: 'Désignation', forme: 'SAS', titre: 'Facture AC-2026-030',
+    })
+  })
+
+  it('fiche sans langue (null) : société française, comme la série de numérotation du serveur', async () => {
+    recu.fiche = { language: null }
+    expect(libelles(await telecharger(document(ACOMPTE), 'pt')).locale).toBe('fr')
+  })
+
+  it('société portugaise téléchargée depuis /fr : PDF portugais', async () => {
+    recu.fiche = { language: 'pt' }
+    expect(libelles(await telecharger(document({ ...ACOMPTE, docNumber: 'FA-2026-004' }), 'fr'))).toMatchObject({
+      locale: 'pt', taxe: 'IVA', designation: 'Designação', titre: 'Fatura FA-2026-004',
+    })
+  })
+
+  it('même langue que l\'écran, ou fiche illisible : traductions de l\'écran, comme avant', async () => {
+    recu.fiche = { language: 'pt' }
+    expect(libelles(await telecharger(document(ACOMPTE), 'pt'))).toMatchObject({ locale: 'pt', designation: 'devis.designation' })
+    recu.echec = true
+    expect(libelles(await telecharger(document(ACOMPTE), 'pt'))).toMatchObject({ locale: 'pt', designation: 'devis.designation' })
   })
 })

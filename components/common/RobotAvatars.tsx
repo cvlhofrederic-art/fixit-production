@@ -1,11 +1,13 @@
 // Avatars robot centralisés — chaque agent a son image dédiée dans public/
 // Pattern : <img src="/{agent}-avatar.webp"> + borderRadius conditionnel
+// `src` (Fixy, Léa) : image d'un autre logiciel pour un écran partagé, ex. les avatars du BTP Pro
+// (lib/btp/agents/avatars.ts) dans la bulle Fixy et la Comptabilité d'une société. Sans `src` : image habituelle.
 
 // ═══ FIXY — Robot jaune avec loupes (secrétaire IA, recherche) ═══
-export function FixyAvatar({ size = 40 }: { size?: number }) {
+export function FixyAvatar({ size = 40, src }: { size?: number; src?: string }) {
   return (
     <img
-      src="/fixy-avatar.webp"
+      src={src ?? '/fixy-avatar.webp'}
       alt="Fixy — Secrétaire IA"
       width={size}
       height={size}
@@ -30,10 +32,10 @@ export function MaxAvatar({ size = 40 }: { size?: number }) {
 }
 
 // ═══ LÉA — Robot 3D experte comptable ═══
-export function LeaAvatar({ size = 40 }: { size?: number }) {
+export function LeaAvatar({ size = 40, src }: { size?: number; src?: string }) {
   return (
     <img
-      src="/lea-avatar.webp"
+      src={src ?? '/lea-avatar.webp'}
       alt="Léa — Experte Comptable IA"
       width={size}
       height={size}

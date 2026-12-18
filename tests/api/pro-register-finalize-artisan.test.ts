@@ -141,8 +141,9 @@ describe('POST /api/pro/register/finalize-artisan — pièces sans session', () 
     expect(chemins[1]).toMatch(cheminPiece('identity', 'png'))
     expect(chemins[2]).toMatch(cheminPiece('identity-verso', 'png'))
     expect(chemins[3]).toMatch(cheminPiece('insurance', 'jpg'))
-    expect(mocks.upload.mock.calls[0][2]).toEqual({ contentType: 'application/pdf', upsert: false })
-    expect(mocks.upload.mock.calls[3][2]).toEqual({ contentType: 'image/jpeg', upsert: false })
+    // Cache d'une heure posé sur chaque pièce : la copie qui peut rester après l'effacement du compte (DUREE_CACHE_DEPOT).
+    expect(mocks.upload.mock.calls[0][2]).toEqual({ contentType: 'application/pdf', upsert: false, cacheControl: '3600' })
+    expect(mocks.upload.mock.calls[3][2]).toEqual({ contentType: 'image/jpeg', upsert: false, cacheControl: '3600' })
 
     expect(mocks.update).toHaveBeenCalledWith({
       kbis_url: chemins[0],

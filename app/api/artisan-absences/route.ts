@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { getAuthUser, verifyArtisanOwnership } from '@/lib/auth-helpers'
+import { accesSousCompteAFiche } from '@/lib/btp/fiche-societe'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { artisanAbsenceSchema, validateBody } from '@/lib/validation'
 import { logger } from '@/lib/logger'
@@ -9,6 +10,11 @@ import { logger } from '@/lib/logger'
 const COLONNES_PUBLIQUES = 'id, artisan_id, start_date, end_date'
 // Le motif et le libellé (qui peut porter le nom d'un client) restent ceux du propriétaire de la fiche.
 const COLONNES_PROPRIETAIRE = 'id, artisan_id, start_date, end_date, reason, label, created_at'
+
+// Compte invité dans une société BTP (28/11/2026) : les absences sont celles de la fiche de SA société, rangées dans
+// l'agenda. Lecture du détail avec le module Agenda (calendar) en Lecture ou en Complet, création et suppression en
+// Complet. Pour tout autre compte, le contrôle de propriétaire d'origine reste seul juge (lib/btp/fiche-societe.ts).
+const MODULE_AGENDA = 'calendar'
 
 // GET: Fetch absences for an artisan (public — needed for client booking availability check)
 // Sans session, ou pour la fiche d'un autre : dates seules. Avec la session du propriétaire : détail complet.
@@ -24,7 +30,10 @@ export async function GET(request: NextRequest) {
   }
 
   const user = await getAuthUser(request)
-  const estProprietaire = !!user && !!(await verifyArtisanOwnership(user.id, artisanId, supabaseAdmin))
+  const estProprietaire = !!user && (
+    !!(await verifyArtisanOwnership(user.id, artisanId, supabaseAdmin))
+    || (await accesSousCompteAFiche(user, supabaseAdmin, artisanId, MODULE_AGENDA, 'lecture', 'aucun_droit_agenda')) === 'autorise'
+  )
 
   const { data, error } = await supabaseAdmin
     .from('artisan_absences')
@@ -85,7 +94,11 @@ export async function POST(request: NextRequest) {
       .eq('id', artisan_id)
       .single()
     if (!artisanProfile || artisanProfile.user_id !== user.id) {
-      return NextResponse.json({ error: 'Accès refusé : vous n\'êtes pas le propriétaire de ce profil' }, { status: 403 })
+      const acces = await accesSousCompteAFiche(user, supabaseAdmin, artisan_id, MODULE_AGENDA, 'ecriture', 'aucun_droit_agenda')
+      if (acces instanceof NextResponse) return acces
+      if (acces !== 'autorise') {
+        return NextResponse.json({ error: 'Accès refusé : vous n\'êtes pas le propriétaire de ce profil' }, { status: 403 })
+      }
     }
 
     const { data, error } = await supabaseAdmin
@@ -131,11 +144,17 @@ export async function DELETE(request: NextRequest) {
 
   try {
     // Récupérer la row absence → artisan_id
-    const { data: absenceRow } = await supabaseAdmin
+    const { data: absenceRow, error: erreurLecture } = await supabaseAdmin
       .from('artisan_absences')
       .select('artisan_id')
       .eq('id', id)
       .single()
+    // Une panne de lecture n'est pas une absence introuvable : l'agenda retire de l'écran ce que la base n'a pas
+    // (saisie gardée dans le navigateur seul), il ne doit pas le faire pour une absence qui existe (28/11/2026).
+    if (erreurLecture && erreurLecture.code !== 'PGRST116') {
+      logger.error('Error reading absence before delete:', erreurLecture)
+      return NextResponse.json({ error: 'Server error' }, { status: 500 })
+    }
     if (!absenceRow) {
       return NextResponse.json({ error: 'Absence introuvable' }, { status: 404 })
     }
@@ -147,7 +166,9 @@ export async function DELETE(request: NextRequest) {
       .eq('id', absenceRow.artisan_id)
       .single()
     if (!artisanProfile || artisanProfile.user_id !== user.id) {
-      return NextResponse.json({ error: 'Accès refusé' }, { status: 403 })
+      const acces = await accesSousCompteAFiche(user, supabaseAdmin, absenceRow.artisan_id, MODULE_AGENDA, 'ecriture', 'aucun_droit_agenda')
+      if (acces instanceof NextResponse) return acces
+      if (acces !== 'autorise') return NextResponse.json({ error: 'Accès refusé' }, { status: 403 })
     }
 
     const { error } = await supabaseAdmin

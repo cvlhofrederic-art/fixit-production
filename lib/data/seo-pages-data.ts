@@ -3,7 +3,7 @@
 // Cities × Services = Landing Pages
 // ============================================================
 
-import { DATA_LIGACOES_AGUEDA_TELHADOS, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
+import { DATA_LIGACOES_AGUEDA_TELHADOS, DATA_PONTE_DE_LIMA, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
 
 export interface NotableFreguesia {
   name: string
@@ -711,25 +711,36 @@ export const CITIES: CityData[] = [
     freguesias: ['Águeda', 'Borralha', 'Aguada de Cima', 'Fermentelos', 'Macinhata do Vouga', 'Recardães e Espinhel', 'Valongo do Vouga', 'Trofa, Segadães e Lamas do Vouga', 'Travassô e Óis da Ribeira', 'Aguada de Baixo', 'Barrô', 'Belazaima do Chão', 'Castanheira do Vouga', 'Agadão', 'Préstimo e Macieira de Alcoba'],
     nearby: ['aveiro', 'ovar', 'vila-nova-de-gaia'],
     specialty: 'Cidade industrial reconhecida como capital portuguesa das duas rodas, conhecida pelos festivais que enchem as ruas de cor (AgitÁgueda) e pelo icónico Umbrella Sky Project que cobre as ruas com guarda-chuvas em tons vivos. Localizada no Vale do Vouga.',
+    // Base géographique d'Águeda (docs/seo/agueda-localidades/README.md) : défis et freguesias réécrits avec des faits
+    // sourcés, les mêmes que les pages de service du concelho (lib/data/pt-servicos-concelho.ts, FONTES) : part de floresta
+    // par freguesia et point culminant du PMDFCI 2021-2030 (caderno I, quadro 11 et p. 11), faixas de gestão de combustível
+    // (DL 124/2006, art. 15.º, régime de transition du SGIFR, comme la page limpeza de terrenos), Pateira (page de la Câmara,
+    // sítio Ramsar), incêndios de setembro de 2024 (ficha do projeto de recuperação da Câmara), zones industrielles (base).
+    // Lieux nommés : liste contrôlée par tests/seo/agueda-localidades.test.ts (le lieu existe dans la base, vérifié, dans la
+    // freguesia de la carte). Faixas « em 2026 » : régime de transition, PMDFCI en vigueur jusqu'au 31/12/2026 (DL 86/2026) ;
+    // à revoir avec les pages de service au 1er janvier 2027. Landmark Pateira : « sítio Ramsar » (même source), le
+    // superlatif de la Câmara restant attribué dans la carte Fermentelos. Les sept anciens textes (pavilhões industriais à moderniser, humidade das caves, amplitude térmica et
+    // isolamento, festivais, canalização « adaptada », restauro e iluminação pública, eletricistas de Recardães) n'avaient
+    // pas de source.
     climateChallenges: [
-      'Humidade ribeirinha do Vouga e da Pateira de Fermentelos, que afeta caves e pisos térreos junto ao rio',
-      'Elevada concentração de pavilhões industriais antigos com instalações elétricas que carecem de modernização',
-      'Variação acentuada de temperatura entre o inverno frio do interior e o verão quente, exigindo isolamento térmico bem dimensionado',
-      'Festivais de verão com afluxo de público que aumentam a necessidade de obras de manutenção rápidas em estabelecimentos comerciais',
+      'Perto de três quartos do concelho em floresta, sobretudo eucalipto, segundo o plano municipal de defesa da floresta: em 2026, à volta das casas em espaço rural rodeadas de floresta ou mato, a faixa a limpar tem pelo menos 50 metros, e 100 metros à volta dos aglomerados definidos no plano municipal',
+      'Campos baixos e húmidos junto à Pateira de Fermentelos e às margens dos rios, onde as máquinas só entram com o solo seco',
+      'Serra a nascente, com vales encaixados dos rios Águeda, Alfusqueiro e Agadão, onde nas encostas o trabalho é sobretudo manual',
+      'Áreas ardidas nos incêndios de setembro de 2024 em Macinhata do Vouga e Valongo do Vouga, com um projeto municipal de recuperação',
     ],
     notableFreguesias: [
-      { name: 'Águeda', context: 'Sede do município com forte densidade urbana, restauro frequente em edifícios históricos do centro e iluminação pública especial.' },
-      { name: 'Fermentelos', context: 'Junto à maior lagoa natural da Península Ibérica, requer canalização adaptada à proximidade da água.' },
-      { name: 'Recardães e Espinhel', context: 'Zona de habitação e indústria ligeira, procura de eletricistas para pequenas oficinas e moradias.' },
+      { name: 'Águeda', context: 'Sede do concelho, com as zonas industriais da Giesteira e da EN 1 Norte.' },
+      { name: 'Fermentelos', context: 'Junto à Pateira de Fermentelos, que a Câmara apresenta como a maior lagoa natural da Península Ibérica (sítio Ramsar). Segundo o plano municipal de defesa da floresta, 27 % do território é floresta.' },
+      { name: 'Préstimo e Macieira de Alcoba', context: 'A serra, a nascente: segundo o plano municipal de defesa da floresta, 87 % do território é floresta, e o ponto mais alto do concelho, com 721 metros, fica na Urgueira, em Macieira de Alcoba.' },
     ],
     localEconomy: 'Indústria de bicicletas e ciclomotores, iluminação técnica, ferragens e parque empresarial do Casarão.',
     landmarks: [
-      'Pateira de Fermentelos (maior lagoa natural da Península Ibérica)',
+      'Pateira de Fermentelos (sítio Ramsar)',
       'Talabriga (oppidum lusitano-romano)',
       'Panteão dos Lemos',
       'Umbrella Sky Project (rua Luís de Camões)',
     ],
-    contentUpdatedAt: '2026-05-07',
+    contentUpdatedAt: '2026-12-07', // = DATA_CIDADE_AGUEDA_LOCALIDADES (lib/seo/pt-datas.ts), vérifié par tests/seo/agueda-localidades.test.ts
     serviceCityOverrides: {
       'eletricista': {
         intro: 'Eletricistas em Águeda com experiência em instalações industriais, oficinas e habitação. Disponíveis para diagnóstico em pavilhões da zona industrial e modernização de quadros antigos no centro.',
@@ -1145,6 +1156,143 @@ export const CITIES: CityData[] = [
       },
       'pintor': {
         intro: 'Pintores na Trofa especializados em pavilhões industriais, fachadas de habitação coletiva e restauro pontual de edifícios em pedra das freguesias rurais.',
+      },
+    },
+  },
+  {
+    // Ponte de Lima (06/12/2026, demande du propriétaire : « tout ce qu'on fait sur Porto ») : concelho seul, pas le distrito
+    // de Viana do Castelo. Faits sourcés (base géographique et sources : data/seo/geo/ponte-de-lima.json) : population INE
+    // Censos 2021 ; 41 freguesias de la CAOP 2025 (DGT, 31/12/2025), Gaifar, Sandiães et Vilar das Almas repostas par la
+    // Lei n.º 25-A/2025, rangées par population 2021 (les trois repostas à la fin, par population 2011, l'INE 2021 ne les
+    // séparant pas) ; coordonnées de la vila (OpenStreetMap, nœud 25278432) ; climat : normales IPMA 1991-2020, station
+    // Ponte de Lima / Escola Agrícola (cn_91-20_PONTE_DE_LIMA_ESCOLA_AGRARIA.pdf ; « série híbrida » : on écrit « a normal
+    // dá », jamais « a estação registou ») ; histoire et patrimoine : Câmara Municipal (cm-pontedelima.pt/visitar/ponte-de-lima,
+    // 13/11/2026) ; TURIHAB (solaresdeportugal.pt) ; Lagoas de Bertiandos e São Pedro d'Arcos (lagoas.cm-pontedelima.pt,
+    // Decreto Regulamentar n.º 19/2000, Regulamento n.º 274/2025) ; Serra d'Arga, environ 8 % dans le concelho (Lusa,
+    // Agroportal, 17/11/2021). URL : fontes_factos du JSON. Faits vérifiés contre ces sources le 06/12/2026 : la Câmara
+    // dit « a vila mais antiga », on écrit « uma das » ; la ponte « única passagem segura » lui est attribuée.
+    // Pas d'économie locale : aucune source lue ne la décrit. Une seule ville voisine du site à moins de 30 km : Braga.
+    slug: 'ponte-de-lima',
+    name: 'Ponte de Lima',
+    distrito: 'Viana do Castelo',
+    population: 41164,
+    lat: 41.7675,
+    lng: -8.5831,
+    freguesias: ['Arca e Ponte de Lima', 'Arcozelo', 'Correlhã', 'Refóios do Lima', 'Fornelos e Queijada', 'Feitosa', 'Ribeira', 'Ardegão, Freixo e Mato', 'Navió e Vitorino dos Piães', 'Facha', 'Fontão', 'Gandra', 'Anais', 'Rebordões (Souto)', 'Vitorino das Donas', 'Rebordões (Santa Maria)', 'Calheiros', 'Cabração e Moreira do Lima', 'Cabaços e Fojo Lobal', 'Bárrio e Cepões', 'Poiares', 'Seara', 'Calvelo', 'Gemieira', 'São Pedro d\'Arcos', 'Santa Comba', 'Beiral do Lima', 'Friastelas', 'Serdedelo', 'Gondufe', 'Brandara', 'Estorãos', 'Santa Cruz do Lima', 'Labruja', 'Bertiandos', 'Sá', 'Labrujó, Rendufe e Vilar do Monte', 'Boalhosa', 'Sandiães', 'Vilar das Almas', 'Gaifar'],
+    nearby: ['braga', 'viana-do-castelo'],
+    specialty: 'Uma das vilas mais antigas de Portugal, com foral de 4 de março de 1125, no vale do rio Lima (Alto Minho). O burgo medieval era cercado de muralhas e nove torres, das quais restam duas; a ponte foi, segundo a Câmara Municipal, a única passagem segura do rio Lima até aos finais da Idade Média. Concelho de 320 km² e 41 freguesias, com casas senhoriais e solares: a TURIHAB, associação do turismo de habitação que criou a marca Solares de Portugal, foi fundada em 1983 e tem sede em Ponte de Lima.',
+    climateChallenges: [
+      'Chuva abundante: 1 592,5 mm por ano em média, em 117 dias, com outubro, novembro, dezembro e janeiro acima de 200 mm cada (normal IPMA 1991-2020 da estação de Ponte de Lima), o que põe à prova telhados, caleiras e fachadas',
+      'Chuvadas fortes: 26,6 dias por ano com 20 mm de chuva ou mais na mesma estação, que testam a impermeabilização de terraços e a capacidade de caleiras e tubos de queda',
+      'Geada no inverno: 15,5 dias por ano com mínima abaixo de 0 °C na mesma estação, sobretudo em janeiro e dezembro (a mais baixa da normal: −6,1 °C), num ciclo de gelo e degelo que degrada rebocos e juntas húmidas',
+      'Verões quentes no vale: 38,8 dias por ano com máxima de 30 °C ou mais na mesma estação (a mais alta da normal: 40,6 °C, em agosto de 2016), o que pede isolamento térmico pensado para o frio e para o calor',
+      'Paisagem Protegida Regional das Lagoas de Bertiandos e São Pedro d\'Arcos, na Rede Natura 2000 e sítio Ramsar n.º 1613, com regulamento de gestão próprio (Regulamento n.º 274/2025) a consultar antes de obras na sua área',
+    ],
+    notableFreguesias: [
+      { name: 'Arca e Ponte de Lima', context: 'Freguesia da vila e a mais populosa do concelho (3 925 habitantes em 2021), com o burgo medieval, as torres que restam das muralhas e a ponte sobre o Lima.' },
+      { name: 'Arcozelo', context: 'Segunda freguesia mais populosa (3 562 habitantes em 2021), com a vila de Arcozelo.' },
+      { name: 'Bertiandos', context: 'Freguesia que dá nome, com São Pedro d\'Arcos, à paisagem protegida regional das lagoas, criada em 2000 (Decreto Regulamentar n.º 19/2000), integrada na Rede Natura 2000 e sítio Ramsar n.º 1613.' },
+      { name: 'Gaifar', context: 'Freguesia reposta pela Lei n.º 25-A/2025, com Sandiães e Vilar das Almas: as três estiveram agrupadas de 2013 a 2025 numa só, a Associação de Freguesias do Vale do Neiva.' },
+    ],
+    landmarks: [
+      'Ponte sobre o rio Lima, única passagem segura do rio até aos finais da Idade Média, segundo a Câmara Municipal',
+      'Torres e troços das muralhas do burgo medieval (restam duas das nove torres)',
+      'Lagoas de Bertiandos e São Pedro d\'Arcos (paisagem protegida regional, sítio Ramsar n.º 1613)',
+      'Solares e casas senhoriais do turismo de habitação',
+      'Serra d\'Arga, em parte no concelho',
+    ],
+    contentUpdatedAt: DATA_PONTE_DE_LIMA,
+    serviceCityOverrides: {
+      'eletricista': {
+        intro: 'Eletricistas em Ponte de Lima, da vila medieval às freguesias rurais do vale do Lima: quadros elétricos, circuitos, tomadas e iluminação em casas antigas, moradias e solares. A normal 1991-2020 do IPMA para Ponte de Lima (Escola Agrícola) dá 117 dias de chuva por ano: as caixas e tomadas exteriores estanques evitam as fugas de corrente que fazem disparar o diferencial.',
+      },
+      'canalizador': {
+        intro: 'Canalizadores em Ponte de Lima para fugas de água, esquentadores, autoclismos e esgotos entupidos, na vila e nas freguesias do concelho. Com 15,5 dias de geada por ano e uma mínima de −6,1 °C na normal IPMA 1991-2020 da estação de Ponte de Lima, os tubos exteriores sem isolamento e os contadores expostos são os primeiros a sofrer no inverno.',
+      },
+      'pintor': {
+        intro: 'Pintores em Ponte de Lima para fachadas, muros e interiores, das casas da vila às moradias das freguesias rurais. Com 1 592,5 mm de chuva por ano em média na estação do IPMA de Ponte de Lima (normal 1991-2020), as fachadas pedem primários e tintas adequados à humidade, e os interiores mal ventilados tintas antibolor.',
+      },
+      'telhador': {
+        intro: 'Telhadores em Ponte de Lima para telhas partidas, infiltrações, caleiras e rufos. Na estação do IPMA de Ponte de Lima chovem em média mais de 200 mm por mês de outubro a janeiro, e o ano conta 26,6 dias com 20 mm ou mais (normal 1991-2020): caleiras e tubos de queda entupidos transbordam para as paredes. A limpeza e impermeabilização de telhados é feita pela própria equipa VITFIX.',
+      },
+      'impermeabilizacao': {
+        intro: 'Impermeabilização de terraços, coberturas planas, caves e paredes enterradas em Ponte de Lima. A normal 1991-2020 do IPMA para Ponte de Lima (Escola Agrícola) dá 1 592,5 mm de chuva por ano, em 117 dias, com outubro, novembro, dezembro e janeiro acima de 200 mm cada: fissuras e telas gastas tratam-se antes do outono.',
+      },
+      'isolamento-termico': {
+        intro: 'Isolamento térmico em Ponte de Lima: capoto (ETICS) aplicado pela própria equipa VITFIX, isolamento de coberturas e correção de pontes térmicas. Na estação do IPMA de Ponte de Lima, a normal 1991-2020 dá 15,5 dias de geada e 38,8 dias com 30 °C ou mais por ano: isolar as paredes pelo exterior corta o frio do inverno e o calor do verão.',
+        respostas: {
+          'Quanto custa aplicar capoto por m²?': 'No concelho de Ponte de Lima, como nos distritos do Porto, Braga e Aveiro, a equipa VITFIX aplica capoto (sistema ETICS) por 53 a 58 € por m², sem IVA, com material e mão de obra, ou seja, entre 56,18 € e 71,34 € por m² com IVA, conforme a taxa aplicável à obra (preços de outubro de 2026). A taxa é de 23% (taxa normal) ou de 6% em certas obras da Lista I do Código do IVA, como as da verba 2.27 (empreitadas de beneficiação, remodelação, renovação, restauro, reparação ou conservação de imóveis ou partes autónomas destes afetos à habitação; os materiais incorporados pagam 23% quando excedem 20% do valor global da prestação de serviços) ou as da verba 2.23 (reabilitação de edifícios em área de reabilitação urbana). Para 150 m² de fachada, a simples multiplicação dá 7 950 a 8 700 €, sem IVA (8 427 a 10 701 € com IVA); é uma conta, não um orçamento. O preço final depende da espessura do isolamento, do estado e do acesso da fachada, e o orçamento é gratuito.',
+        },
+      },
+    },
+  },
+  {
+    // Viana do Castelo (15/12/2026, demande du propriétaire : les neuf autres concelhos du distrito, Ponte de Lima déjà fait) :
+    // capitale du distrito, seul autre concelho du distrito dans la grille ; les huit autres sont couverts par les pages de
+    // district, sans page propre (aucune page par concelho, freguesia ou lugar sans chantier réel documenté). Faits sourcés
+    // (base géographique et sources : data/seo/geo/viana-do-castelo.json) : population INE Censos 2021 ; 30 freguesias de
+    // la CAOP 2025 (DGT), Barroselas, Carvoeiro, Cardielos, Serreleis, Mazarefes et Vila Fria repostas par la Lei n.º 25-A/2025,
+    // rangées par population 2021 (les six repostas à la fin, par population 2011, l'INE 2021 ne les séparant pas) ;
+    // coordonnées de la ville (OpenStreetMap, nœud 5057838422) ; climat : normale IPMA 1981-2010 de la station Viana do
+    // Castelo / Meadela (cn_81-10_VIANA_CASTELO.pdf ; aucune normale 1991-2020 dans le concelho ; données de la station
+    // jusqu'en 2005, complétées par le modèle WRF : on écrit « a normal dá », jamais « a estação registou ») ; littoral :
+    // Programa da Orla Costeira Caminha-Espinho (RCM n.º 111/2021) ; zones inondables : Aviso n.º 8101/2025/2 (PDM) ;
+    // centre historique : rapport 2024 de la Câmara Municipal sur l'ORU (ARU par l'Aviso n.º 9320/2013, ORU par l'Aviso
+    // n.º 6164/2016) ; granite de Santa Luzia, estuaire du Lima et sites Natura 2000 : Geoparque Litoral de Viana do Castelo.
+    // Pas d'économie locale : aucune source lue ne la décrit. Villes voisines de la grille : Ponte de Lima, Póvoa de Varzim
+    // (par la côte), Braga.
+    slug: 'viana-do-castelo',
+    name: 'Viana do Castelo',
+    distrito: 'Viana do Castelo',
+    population: 85778,
+    lat: 41.6935,
+    lng: -8.8283,
+    freguesias: ['Viana do Castelo (Santa Maria Maior e Monserrate) e Meadela', 'Darque', 'Areosa', 'Santa Marta de Portuzelo', 'Chafé', 'Geraz do Lima (Santa Maria, Santa Leocádia e Moreira) e Deão', 'Perre', 'Castelo do Neiva', 'Alvarães', 'Anha', 'Subportela, Deocriste e Portela Susã', 'Vila de Punhe', 'Carreço', 'Vila Franca', 'Afife', 'Lanheses', 'Nogueira, Meixedo e Vilar de Murteda', 'Mujães', 'Torre e Vila Mou', 'Outeiro', 'São Romão de Neiva', 'Freixieiro de Soutelo', 'Montaria', 'Amonde', 'Barroselas', 'Mazarefes', 'Vila Fria', 'Cardielos', 'Carvoeiro', 'Serreleis'],
+    nearby: ['ponte-de-lima', 'povoa-de-varzim', 'braga'],
+    specialty: 'Capital do distrito e o concelho mais populoso do Alto Minho (85 778 habitantes em 2021, 319 km² e 30 freguesias), na foz do rio Lima, entre o Atlântico e a serra de Santa Luzia, de granito. A vila recebeu o primeiro foral de D. Afonso III a 18 de junho de 1258; D. Maria II elevou-a a cidade a 20 de janeiro de 1848, com o nome de Viana do Castelo (até então Viana da Foz do Lima). O centro histórico é área de reabilitação urbana desde 2013 (Aviso n.º 9320/2013), com uma operação de reabilitação urbana aprovada em 2016 para 15 anos: no levantamento de 2024 da Câmara Municipal, 54 edifícios tinham graves problemas estruturais (84 em 2017) e 18 estavam em colapso estrutural (58 em 2017), com 83 obras em curso com alvará válido.',
+    climateChallenges: [
+      'Chuva abundante: 1 466,3 mm por ano em média, em 121 dias, com dezembro (213,3 mm), novembro (199,9 mm) e outubro (190,0 mm) como os meses mais chuvosos (normal IPMA 1981-2010 de Viana do Castelo, Meadela), o que põe à prova telhados, caleiras e fachadas',
+      'Chuvadas fortes: 22,2 dias por ano com 20 mm de chuva ou mais na mesma normal, que dá como maior valor diário 176,7 mm, a 22 de setembro de 1999: caleiras, tubos de queda e terraços têm de escoar muita água de uma vez',
+      'Clima ameno junto ao mar: temperatura média de 15,2 °C e 7,9 dias de geada por ano na mesma normal; o desgaste vem mais da humidade e da chuva do que do gelo',
+      'Orla costeira com troços de elevado risco de galgamento, inundação e erosão costeira, segundo o Programa da Orla Costeira Caminha-Espinho (Resolução do Conselho de Ministros n.º 111/2021), que fixa faixas de risco com regras próprias para obras',
+      'Zonas inundáveis junto ao rio e ao mar com regime próprio no PDM, adaptado em 2025 ao Plano de Gestão de Riscos de Inundações (Aviso n.º 8101/2025/2): a consultar antes de obras em caves e rés-do-chão',
+    ],
+    notableFreguesias: [
+      { name: 'Viana do Castelo (Santa Maria Maior e Monserrate) e Meadela', context: 'Freguesia da cidade e a mais populosa do concelho (25 157 habitantes em 2021), com o centro histórico, área de reabilitação urbana desde 2013.' },
+      { name: 'Darque', context: 'Segunda freguesia mais populosa (8 002 habitantes em 2021), na margem esquerda do rio Lima, em frente à cidade.' },
+      { name: 'Barroselas', context: 'Freguesia reposta pela Lei n.º 25-A/2025, como Carvoeiro, Cardielos, Serreleis, Mazarefes e Vila Fria: de 2013 a 2025, as seis estiveram agrupadas duas a duas.' },
+    ],
+    landmarks: [
+      'Centro histórico, área de reabilitação urbana desde 2013',
+      'Chafariz, antigos Paços do Concelho e conjunto da Misericórdia, na Praça da República, Monumentos Nacionais desde 1910',
+      'Forte de Santiago da Barra, na margem direita da foz do Lima, Imóvel de Interesse Público desde 1967',
+      'Ponte Eiffel, ponte metálica sobre o rio Lima inaugurada a 30 de junho de 1878',
+      'Serra de Santa Luzia, de granitos variscos',
+      'Rio Lima, Serra de Arga e Litoral Norte, três sítios da Rede Natura 2000 no concelho',
+      'Pavimentos graníticos da Gatenha, monumento natural local junto à costa',
+    ],
+    contentUpdatedAt: DATA_VIANA_DO_CASTELO,
+    serviceCityOverrides: {
+      'eletricista': {
+        intro: 'Eletricistas em Viana do Castelo, do centro histórico às freguesias do litoral e do vale do Lima: quadros elétricos, circuitos, tomadas e iluminação em prédios, moradias e casas antigas. A normal 1981-2010 do IPMA para Viana do Castelo (Meadela) dá 121 dias de chuva por ano: iluminação de jardim, portões automáticos e tomadas exteriores pedem caixas estanques e um diferencial que funcione.',
+      },
+      'canalizador': {
+        intro: 'Canalizadores em Viana do Castelo para fugas de água, esquentadores, autoclismos e esgotos entupidos, na cidade e nas freguesias do concelho. Junto ao mar a geada é rara (7,9 dias por ano na normal 1981-2010 do IPMA para Viana do Castelo), mas as chuvadas não: 22,2 dias por ano com 20 mm ou mais, em que ralos exteriores e esgotos pluviais entupidos fazem a água voltar para dentro de casa.',
+      },
+      'pintor': {
+        intro: 'Pintores em Viana do Castelo para fachadas, muros e interiores, dos prédios da cidade às moradias das freguesias. Na normal 1981-2010 do IPMA para Viana do Castelo (Meadela), julho dá 29,1 mm de chuva e dezembro 213,3 mm: a pintura exterior faz-se de preferência no verão, com a fachada seca. No centro histórico, área de reabilitação urbana, a Câmara Municipal criou para as operações urbanísticas de reabilitação um regime de incentivos nas taxas: redução em 50% do valor final das taxas de urbanização e edificação e de 100% nas taxas de ocupação de domínio público.',
+      },
+      'telhador': {
+        intro: 'Telhadores em Viana do Castelo para telhas partidas, infiltrações, caleiras e rufos. A normal 1981-2010 do IPMA para Viana do Castelo (Meadela) dá 10 dias por ano com 30 mm de chuva ou mais e um máximo diário de 176,7 mm: caleiras e tubos de queda subdimensionados ou entupidos transbordam para as paredes. A limpeza e impermeabilização de telhados é feita pela própria equipa VITFIX.',
+      },
+      'impermeabilizacao': {
+        intro: 'Impermeabilização de terraços, coberturas planas, caves e paredes enterradas em Viana do Castelo. Com 1 466,3 mm de chuva por ano na normal 1981-2010 do IPMA, e zonas inundáveis junto ao Lima e ao mar com regime próprio no PDM desde 2025 (Aviso n.º 8101/2025/2), caves e rés-do-chão destas zonas pedem uma impermeabilização feita antes das chuvas de outono.',
+      },
+      'isolamento-termico': {
+        intro: 'Isolamento térmico em Viana do Castelo: capoto (ETICS) aplicado pela própria equipa VITFIX, isolamento de coberturas e correção de pontes térmicas. Junto ao mar a geada é rara e o calor moderado (7,9 dias de geada e 72,7 dias com 25 °C ou mais por ano na normal 1981-2010 do IPMA para Viana do Castelo): o capoto serve sobretudo para guardar o calor no inverno húmido e evitar a condensação nas paredes frias.',
+        respostas: {
+          'Quanto custa aplicar capoto por m²?': 'Nos distritos do Porto, Braga, Aveiro e Viana do Castelo, a equipa VITFIX aplica capoto (sistema ETICS) por 53 a 58 € por m², sem IVA, com material e mão de obra, ou seja, entre 56,18 € e 71,34 € por m² com IVA, conforme a taxa aplicável à obra (preços de outubro de 2026). A taxa é de 23% (taxa normal) ou de 6% em certas obras da Lista I do Código do IVA, como as da verba 2.27 (empreitadas de beneficiação, remodelação, renovação, restauro, reparação ou conservação de imóveis ou partes autónomas destes afetos à habitação; os materiais incorporados pagam 23% quando excedem 20% do valor global da prestação de serviços) ou as da verba 2.23 (reabilitação de edifícios em área de reabilitação urbana, como o centro histórico de Viana do Castelo). Para 150 m² de fachada, a simples multiplicação dá 7 950 a 8 700 €, sem IVA (8 427 a 10 701 € com IVA); é uma conta, não um orçamento. O preço final depende da espessura do isolamento, do estado e do acesso da fachada, e o orçamento é gratuito.',
+        },
       },
     },
   },

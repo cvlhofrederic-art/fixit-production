@@ -7,6 +7,7 @@ import { naviguerVers } from '@/components/administrateur-judiciaire/shell/navig
 import { Alert } from '@/components/administrateur-judiciaire/ui/Alert'
 import { DetailModal, type ChampDetail } from '@/components/administrateur-judiciaire/ui/DetailModal'
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
+import { IndicateursMandat } from '@/components/administrateur-judiciaire/ui/IndicateursMandat'
 import { Kpis } from '@/components/administrateur-judiciaire/ui/Kpis'
 import { PageHead } from '@/components/administrateur-judiciaire/ui/PageHead'
 import { Panel } from '@/components/administrateur-judiciaire/ui/Panel'
@@ -15,7 +16,16 @@ import { useToast } from '@/components/administrateur-judiciaire/ui/toast'
 import { useCoproprietesAffichees, type CoproprieteAffichee } from '@/lib/administrateur-judiciaire/db/hooks'
 import { joursAvantDateFr } from '@/lib/administrateur-judiciaire/domain/dates'
 import { regimeDepuisFondement, type Regime } from '@/lib/administrateur-judiciaire/domain/fondements'
+import {
+  etiquetteTuileMissionsExpirees,
+  situationProrogation,
+  texteAlerteMissionsExpirees,
+  ventilationMissionsExpirees,
+} from '@/lib/administrateur-judiciaire/domain/prorogation-mission'
+import { dateDemandeProrogationFr } from '@/lib/administrateur-judiciaire/domain/saisie-mandat'
 import { filtrerParCopro } from '@/lib/administrateur-judiciaire/domain/selection-copropriete'
+import { estStatutArchive, indicateursDeLaVue } from '@/lib/administrateur-judiciaire/domain/statut-mandat'
+import { DATE_DU_JOUR_ISO } from '@/lib/administrateur-judiciaire/mode'
 import { useCodeCoproCourant } from '@/lib/administrateur-judiciaire/selection'
 
 /**
@@ -48,11 +58,36 @@ const estEcheanceProche = (copro: CoproprieteAffichee): boolean => {
   return jours != null && jours >= 0 && jours <= 90
 }
 
-/** Échéance dépassée : la mission a pris fin sans prorogation. */
+/**
+ * Échéance dépassée : la mission a pris fin sans prorogation. Décision du 08/12/2026, vérification de droit (option C+) :
+ * sans ordonnance de prorogation enregistrée, elle reste expirée même si une requête a été déposée à temps. Jour même de
+ * l'échéance : non tranché (formule du juge, « au » ou « jusqu'au ») ; la règle actuelle est gardée, la mission est expirée
+ * à partir du lendemain.
+ */
 const estMissionExpiree = (copro: CoproprieteAffichee): boolean => {
   const jours = joursAvantDateFr(copro.echeance)
   return jours != null && jours < 0
 }
+
+/**
+ * Prorogation demandée : indicateur calculé depuis la demande datée du mandat, et non plus lu dans le statut (décision du
+ * 30/11/2026, questions produit, F30), le même que la pastille de la ligne.
+ */
+const estProrogationDemandee = (copro: CoproprieteAffichee): boolean =>
+  indicateursDeLaVue(copro, DATE_DU_JOUR_ISO).includes('prorogation_demandee')
+
+/**
+ * Mission suivie : tout mandat sauf « Archivé » (décision du 07/12/2026, réponses du référent métier, #960 · c2 C). Un
+ * mandat archivé est terminé : il sort du filtre « Échéance / prorogation » et de son nombre, des chiffres « Échéance la
+ * plus proche » et « Mission expirée » et de l'alerte, et ses boutons « Demander la prorogation » et « Convoquer l'AG »
+ * ne s'affichent plus. Il reste dans « Toutes », dans le filtre de son article et dans le nombre de mandats par article.
+ * Seule la valeur « Archivé » compte : un mandat « Prospect » reste suivi.
+ */
+const estMissionSuivie = (copro: CoproprieteAffichee): boolean => !estStatutArchive(copro.statut)
+
+/** Filtre « Échéance / prorogation » : mission suivie dont l'échéance est proche ou dépassée, ou la prorogation demandée. */
+const estEcheanceOuProrogation = (copro: CoproprieteAffichee): boolean =>
+  estMissionSuivie(copro) && (estEcheanceProche(copro) || estMissionExpiree(copro) || estProrogationDemandee(copro))
 
 /** Fiche détail d'une mission (le libellé de la notification dépend du régime : art. 62-5 si 29-1, sinon art. 59). */
 const ficheMission = (copro: CoproprieteAffichee): FicheMission => {
@@ -124,8 +159,17 @@ export function OrdonnancesMissionsModule() {
 
   const compterRegime = (regime: Regime) =>
     copros.filter((copro) => regimeDepuisFondement(copro.fondement) === regime).length
-  const missionsExpirees = copros.filter(estMissionExpiree)
-  const echeanceLaPlusProche: CoproprieteAffichee | undefined = copros
+  const missionsSuivies = copros.filter(estMissionSuivie)
+  const missionsExpirees = missionsSuivies.filter(estMissionExpiree)
+  // Décision du 08/12/2026, vérification de droit (option C+) : où en est la requête en prorogation de chaque mission
+  // expirée (déposée au greffe avant ou après le terme, ou aucune), pour la tuile et l'alerte.
+  const situationsExpirees = missionsExpirees.map((copro) => ({ nom: copro.nom, situation: situationProrogation(copro) }))
+  const etiquetteExpirees = etiquetteTuileMissionsExpirees(situationsExpirees.map(({ situation }) => situation))
+  const ventilationExpirees = ventilationMissionsExpirees(situationsExpirees.map(({ situation }) => situation))
+  const suffixeVentilation = ventilationExpirees ? ` · ${ventilationExpirees}` : ''
+  const nomsExpirees = missionsExpirees.map((copro) => copro.nom.replace(/^Copropriété /, '')).join(', ')
+  const pluriel = missionsExpirees.length > 1 ? 's' : ''
+  const echeanceLaPlusProche: CoproprieteAffichee | undefined = missionsSuivies
     .filter((copro) => {
       const jours = joursAvantDateFr(copro.echeance)
       return jours != null && jours >= 0
@@ -138,20 +182,14 @@ export function OrdonnancesMissionsModule() {
       : filtre === 'a29'
         ? copro.fondement.includes('29-1')
         : filtre === 'proche'
-          ? estEcheanceProche(copro) || estMissionExpiree(copro) || copro.statut === 'Prorogation demandée'
+          ? estEcheanceOuProrogation(copro)
           : true,
   )
   const puces: PuceFiltre[] = [
     ['toutes', 'Toutes', copros.length],
     ['a46', 'Art. 46 — carence', copros.filter((copro) => copro.fondement.includes('46')).length],
     ['a29', 'Art. 29-1 — difficulté', copros.filter((copro) => copro.fondement.includes('29-1')).length],
-    [
-      'proche',
-      'Échéance / prorogation',
-      copros.filter(
-        (copro) => estEcheanceProche(copro) || estMissionExpiree(copro) || copro.statut === 'Prorogation demandée',
-      ).length,
-    ],
+    ['proche', 'Échéance / prorogation', copros.filter(estEcheanceOuProrogation).length],
   ]
 
   return (
@@ -206,15 +244,13 @@ export function OrdonnancesMissionsModule() {
           {
             icon: 'alert',
             num: missionsExpirees.length,
-            lbl: `Mission${missionsExpirees.length > 1 ? 's' : ''} expirée${missionsExpirees.length > 1 ? 's' : ''}`,
-            sub: missionsExpirees.length
-              ? missionsExpirees.map((copro) => copro.nom.replace(/^Copropriété /, '')).join(', ')
-              : 'aucune',
+            lbl: `Mission${pluriel} expirée${pluriel}`,
+            sub: missionsExpirees.length ? `${nomsExpirees}${suffixeVentilation}` : 'aucune',
             accent: 'rust',
-            trend: missionsExpirees.length
+            trend: etiquetteExpirees
               ? {
                   kind: 'bad',
-                  label: 'prorogation à demander',
+                  label: etiquetteExpirees,
                 }
               : undefined,
           },
@@ -226,9 +262,7 @@ export function OrdonnancesMissionsModule() {
           icon="scale"
           title={`Mission${missionsExpirees.length > 1 ? 's' : ''} expirée${missionsExpirees.length > 1 ? 's' : ''} : ${missionsExpirees.map((copro) => copro.nom).join(', ')}`}
         >
-          {
-            "La mission cesse à la date fixée par l'ordonnance sans prorogation (Cass. 3e civ., 14 janv. 2016) : déposer sans délai une requête en prorogation, accompagnée du rapport au juge."
-          }
+          {texteAlerteMissionsExpirees(situationsExpirees)}
         </Alert>
       )}
       {/* Base vide : aucune mission, donc aucune mission expirée (les deux alertes ne coexistent pas). */}
@@ -262,7 +296,12 @@ export function OrdonnancesMissionsModule() {
         {missionsFiltrees.map((copro) => {
           const jours = joursAvantDateFr(copro.echeance),
             expiree = jours != null && jours < 0,
-            echeanceProche = jours != null && jours >= 0 && jours <= 90
+            echeanceProche = jours != null && jours >= 0 && jours <= 90,
+            suivie = estMissionSuivie(copro),
+            // Décision du 02/12/2026 (#927 · 5 A) : une demande datée (date lisible, quel que soit le statut du mandat)
+            // masque « Demander la prorogation », pour tous les mandats. Mandat archivé : jamais de bouton (décision du
+            // 07/12/2026, #960 · c2 C, estMissionSuivie).
+            prorogationADemander = expiree && suivie && dateDemandeProrogationFr(copro) === null
           return (
             <div
               style={{
@@ -284,6 +323,7 @@ export function OrdonnancesMissionsModule() {
                 <Pill kind={copro.pill} noDot>
                   {copro.statut}
                 </Pill>
+                <IndicateursMandat copro={copro} />
                 <span
                   className="mono"
                   style={{
@@ -299,7 +339,7 @@ export function OrdonnancesMissionsModule() {
                     flex: 1,
                   }}
                 />
-                {expiree && (
+                {prorogationADemander && (
                   <button
                     className="btn sm"
                     style={{
@@ -321,7 +361,7 @@ export function OrdonnancesMissionsModule() {
                             h: 'Motifs',
                           },
                           {
-                            li: 'Redressement en cours, dette ramenée à 34 800 €',
+                            li: 'Redressement en cours, dette ramenée à 34\u00A0800\u00A0€',
                           },
                           {
                             li: 'Travaux non achevés',
@@ -333,7 +373,7 @@ export function OrdonnancesMissionsModule() {
                     Demander la prorogation
                   </button>
                 )}
-                {echeanceProche && !expiree && (
+                {echeanceProche && !expiree && suivie && (
                   <button
                     className="btn sm"
                     style={{

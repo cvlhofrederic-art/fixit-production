@@ -124,6 +124,7 @@ export function RedactionAutomatiqueJuge({ fiche, impayes }: RedactionAutomatiqu
       title="Mode IA · rédaction automatique"
       sub="Un clic : Fixy analyse le dossier, choisit le document et les demandes, rédige tout ; tu relis, tu corriges, tu envoies"
       icon="sparkle"
+      controlesALaLigne
       right={
         redaction ? (
           <Pill kind={pointsACompleter ? 'amber' : 'sage'} noDot>
@@ -174,13 +175,9 @@ export function RedactionAutomatiqueJuge({ fiche, impayes }: RedactionAutomatiqu
           </ul>
         </Alert>
       )}
-      <div
-        style={{
-          display: 'grid',
-          gap: 10,
-          gridTemplateColumns: 'minmax(220px, 1fr) minmax(220px, 1fr)',
-        }}
-      >
+      {/* « Document » et « Signataire » côte à côte, l'un sous l'autre sur téléphone (aj-correctifs.css ; réponses du
+          référent métier du 07/12/2026, #961 · c3 A). */}
+      <div className="vfx-grille-document-signataire">
         <label
           style={{
             display: 'grid',
@@ -215,12 +212,16 @@ export function RedactionAutomatiqueJuge({ fiche, impayes }: RedactionAutomatiqu
             display: 'grid',
             gap: 4,
             fontSize: 12,
+            // Champ à la hauteur de la liste « Document » (décision du 02/12/2026, #909 · 4) : sans cela, il s'étire sur
+            // la ligne de la grille, plus haute à cause de la phrase d'aide sous la liste.
+            alignContent: 'start',
           }}
         >
           Signataire (facultatif)
           <input
             type="text"
             aria-label="Signataire"
+            className="vfx-champ-comme-liste"
             value={signataire}
             onChange={(evenement) => setSignataire(evenement.target.value)}
             placeholder="Nom et qualité"
@@ -271,6 +272,7 @@ export function RedactionAutomatiqueJuge({ fiche, impayes }: RedactionAutomatiqu
             type="number"
             min="1"
             aria-label="Durée de prorogation"
+            className="vfx-champ-comme-liste"
             value={duree}
             onChange={(evenement) => setDuree(evenement.target.value)}
             style={{
@@ -281,6 +283,7 @@ export function RedactionAutomatiqueJuge({ fiche, impayes }: RedactionAutomatiqu
       )}
       <textarea
         aria-label="Observations complémentaires"
+        className="vfx-champ-comme-liste"
         value={observations}
         onChange={(evenement) => setObservations(evenement.target.value)}
         rows={2}
@@ -318,6 +321,7 @@ export function RedactionAutomatiqueJuge({ fiche, impayes }: RedactionAutomatiqu
           )}
           <textarea
             aria-label="Texte rédigé"
+            className="vfx-champ-comme-liste"
             value={texte}
             onChange={(evenement) => setTexte(evenement.target.value)}
             rows={28}

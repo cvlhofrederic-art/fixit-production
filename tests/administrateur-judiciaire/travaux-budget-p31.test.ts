@@ -11,7 +11,11 @@ import type { PosteDette } from '@/lib/administrateur-judiciaire/domain/imputati
 import type { ReglementFournisseur, StatutReglementFournisseur } from '@/lib/administrateur-judiciaire/domain/reglements-fournisseurs'
 import {
   anomaliesComptesDesLignesDOperation,
+  assietteDroitProportionnelTravaux,
   BAREME_DROIT_PROPORTIONNEL_TRAVAUX,
+  compteProvisoireDroitsProportionnelsTravaux,
+  depensesDepuisLesMarches,
+  LIBELLE_DEPENSE_A_QUALIFIER,
   CADRES_HONORAIRES_TRAVAUX,
   cadreHonorairesTravaux,
   compteProposePourLePoste,
@@ -25,6 +29,7 @@ import {
   droitProportionnelTravauxAdministrateurProvisoire,
   droitsProportionnelsTravauxParOperation,
   marquerNePasUtiliserFondsTravaux,
+  natureDepenseParDefautDeLOperation,
   POSTES_BUDGET_TRAVAUX,
   suiviFinancierOperationTravaux,
   type BudgetOperationTravaux,
@@ -39,6 +44,7 @@ import {
   type OperationTravaux,
   type SaisieOperationTravaux,
 } from '@/lib/administrateur-judiciaire/domain/travaux-operations'
+import { creerMarcheTravaux, type SaisieMarcheTravaux } from '@/lib/administrateur-judiciaire/domain/travaux-retenue-garantie'
 import { enTeteDuModule } from './en-tete-module'
 
 /**
@@ -353,7 +359,7 @@ describe('honoraires sur travaux : cadre selon le régime du mandat', () => {
     expect(ap47.motif).toMatch(
       /^Administrateur provisoire désigné faute de syndic \(D\. 1967 art\. 47\) : rémunération fixée par le président de la juridiction qui l'a désigné, sur justification de l'accomplissement de la mission \(C\. com\. R\. 814-27 ; recours : CPC art\. 714 à 718 ; J73\)/,
     )
-    expect(ap47.motif).not.toMatch(/non établi|à confirmer|R12|Hugo|Frédéric/)
+    expect(ap47.motif).not.toMatch(/non établi|à confirmer|R12|[Rr]éférent métier|Frédéric/)
     const op = operation()
     // poste « Honoraires cabinet » : une prévision à soumettre au président, jamais un élément à facturer
     const [information] = controlerHonorairesTravaux(op, budget(op), { cadre: ap47 })
@@ -442,7 +448,7 @@ describe('droit proportionnel de l’administrateur provisoire sur travaux (arr�
 })
 
 /**
- * Décision J39 de Hugo (06/11/2026, question de la PR #651, point 31) : le barème de l'art. 11 de l'arrêté du 8 octobre
+ * Décision J39 (06/11/2026, question de la PR #651, point 31) : le barème de l'art. 11 de l'arrêté du 8 octobre
  * 2015 s'applique OPÉRATION PAR OPÉRATION. Chaque opération a son propre calcul par tranches ; le droit de plusieurs
  * opérations est la somme de leurs droits, jamais le barème appliqué au cumul de leurs montants.
  */
@@ -487,13 +493,14 @@ describe('J39 — droit proportionnel opération par opération, jamais sur le c
     expect(droitDuBloc(66)).toBe(1)
   })
 
-  it('numéro vide refusé ; aucune opération : aucun droit ; opération en double : refus, choix de VitFix à confirmer, pas une décision J39', () => {
+  it('numéro vide refusé ; aucune opération : aucun droit ; opération en double : refus (décision du 20/11/2026, partie C, F62), pas une décision J39', () => {
     const doublon = () =>
       droitsProportionnelsTravauxParOperation([
         { numero: 'T-1', montantTravauxHtCentimes: 1_000_000 },
         { numero: ' T-1 ', montantTravauxHtCentimes: 250_000 },
       ])
-    expect(doublon).toThrow(/Opération T-1 fournie deux fois : refusée \(choix de VitFix, à confirmer\)/)
+    expect(doublon).toThrow(/Opération T-1 fournie deux fois : refusée ; additionnez les montants de l'opération avant le calcul/)
+    expect(doublon).toThrow(/partie C, F62/)
     expect(doublon).toThrow(/deux calculs pour une même opération feraient repartir le barème de sa première tranche/)
     // J39 dit seulement que chaque opération a son propre calcul : le refus du doublon ne l'invoque pas.
     expect(doublon).not.toThrow(/J39/)
@@ -879,6 +886,198 @@ describe('relecture du point 31 — honoraires sur travaux : rattachement du bud
   })
 })
 
+describe('décision du 30/11/2026 (questions produit, F61) — nature de la dépense : saisie sur la ligne de marché, reprise par la facture', () => {
+  const marcheF61 = (surcharge: Partial<SaisieMarcheTravaux> = {}) =>
+    creerMarcheTravaux({
+      id: 'm-facade',
+      coproprieteId: 'copro-tilleuls',
+      travauxId: '00042',
+      fournisseurId: 'f-facade',
+      libelle: 'Ravalement — lot façade',
+      montantTtcCentimes: 11_000_000,
+      garantie: 'aucune',
+      ...surcharge,
+    })
+  const facade = marcheF61({ natureDepense: 'travaux' })
+  const moe = marcheF61({ id: 'm-moe', fournisseurId: 'f-moe', libelle: "Maîtrise d'œuvre", montantTtcCentimes: 1_200_000, natureDepense: 'honoraires_maitre_oeuvre' })
+  const nonQualifie = marcheF61({ id: 'm-divers', fournisseurId: 'f-divers', libelle: 'Lot divers', montantTtcCentimes: 600_000 })
+
+  it('un marché = une nature : connue de la liste, facultative ; absente ou nulle : « à qualifier »', () => {
+    expect(facade.natureDepense).toBe('travaux')
+    expect(nonQualifie.natureDepense ?? null).toBeNull()
+    expect(marcheF61({ natureDepense: null }).natureDepense ?? null).toBeNull()
+    // @ts-expect-error — nature hors liste
+    expect(() => marcheF61({ natureDepense: 'fournitures' })).toThrow(/Marché m-facade : nature de dépense inconnue « fournitures »/)
+  })
+
+  it('la facture reprend la nature de son marché par défaut ; une ligne ne la change que si la facture mélange deux natures', () => {
+    const depenses = depensesDepuisLesMarches(
+      [facade, moe],
+      [
+        { marcheId: 'm-facade', montantHtCentimes: 5_000_000, libelle: 'Situation n° 1' },
+        { marcheId: 'm-facade', montantHtCentimes: 4_000_000 },
+        // Facture du marché de façade qui mélange travaux et étude : la ligne d'étude porte sa propre nature.
+        { marcheId: 'm-facade', montantHtCentimes: 300_000, nature: 'etudes_techniques', libelle: 'Diagnostic des appuis' },
+        { marcheId: 'm-moe', montantHtCentimes: 900_000 },
+      ],
+    )
+    expect(depenses).toEqual([
+      { nature: 'travaux', montantHtCentimes: 5_000_000, libelle: 'Situation n° 1' },
+      { nature: 'travaux', montantHtCentimes: 4_000_000, libelle: 'Ravalement — lot façade' },
+      { nature: 'etudes_techniques', montantHtCentimes: 300_000, libelle: 'Diagnostic des appuis' },
+      { nature: 'honoraires_maitre_oeuvre', montantHtCentimes: 900_000, libelle: "Maîtrise d'œuvre" },
+    ])
+    const assiette = assietteDroitProportionnelTravaux(depenses)
+    expect(assiette.montantHtRetenuCentimes).toBe(9_000_000)
+    expect(assiette.montantHtExcluCentimes).toBe(1_200_000)
+    expect(assiette.montantHtAQualifierCentimes).toBe(0)
+  })
+
+  it('sans nature saisie, la dépense reste « à qualifier » et n’entre pas dans l’assiette du droit proportionnel', () => {
+    expect(LIBELLE_DEPENSE_A_QUALIFIER).toBe('à qualifier')
+    const depenses = depensesDepuisLesMarches(
+      [facade, nonQualifie],
+      [
+        { marcheId: 'm-facade', montantHtCentimes: 5_000_000 },
+        { marcheId: 'm-divers', montantHtCentimes: 500_000 },
+        // La ligne d'une facture peut porter sa nature même quand le marché n'en a pas.
+        { marcheId: 'm-divers', montantHtCentimes: 40_000, nature: 'travaux' },
+      ],
+    )
+    expect(depenses.map((d) => d.nature)).toEqual(['travaux', null, 'travaux'])
+    const assiette = assietteDroitProportionnelTravaux(depenses)
+    expect(assiette.montantHtRetenuCentimes).toBe(5_040_000)
+    expect(assiette.montantHtExcluCentimes).toBe(0)
+    expect(assiette.montantHtAQualifierCentimes).toBe(500_000)
+    expect(assiette.depenses[1]).toEqual({
+      nature: null,
+      libelle: 'Lot divers',
+      montantHtCentimes: 500_000,
+      retenue: false,
+      aQualifier: true,
+      raison: "Nature non saisie : dépense « à qualifier », hors de l'assiette du droit proportionnel tant qu'elle ne l'est pas (décision du 30/11/2026, F61)",
+    })
+    expect(assiette.depenses[0]).toMatchObject({ nature: 'travaux', retenue: true, aQualifier: false })
+    // Sans libellé, une dépense à qualifier se nomme ainsi.
+    expect(assietteDroitProportionnelTravaux([{ nature: null, montantHtCentimes: 1 }]).depenses[0].libelle).toBe('Dépense à qualifier')
+  })
+
+  it('le marché sert à la prévision, la facture au réalisé : les mêmes lignes hors taxes, avec la nature du marché', () => {
+    const prevision = depensesDepuisLesMarches([facade, moe], [
+      { marcheId: 'm-facade', montantHtCentimes: 10_000_000 },
+      { marcheId: 'm-moe', montantHtCentimes: 1_000_000 },
+    ])
+    expect(assietteDroitProportionnelTravaux(prevision).montantHtRetenuCentimes).toBe(10_000_000)
+  })
+
+  it('compte provisoire présenté au juge : la part « à qualifier » est dite, hors du montant retenu', () => {
+    const compte = compteProvisoireDroitsProportionnelsTravaux(
+      [
+        {
+          numero: '00042',
+          decision: { date: '2026-03-12', resolution: 'Résolution 8', majorite: 'art24' },
+          depenses: depensesDepuisLesMarches([facade, nonQualifie], [
+            { marcheId: 'm-facade', montantHtCentimes: 1_000_000 },
+            { marcheId: 'm-divers', montantHtCentimes: 500_000 },
+          ]),
+        },
+      ],
+      { nbLots: 40 },
+    )
+    expect(compte.lignes[0].montantHtRetenuCentimes).toBe(1_000_000)
+    expect(compte.lignes[0].droit.droitHtCentimes).toBe(20_000)
+    expect(compte.lignes[0].detail).toMatch(/ ; à qualifier, hors de l'assiette : 5\s000,00\s€ \(nature non saisie\) ; barème/)
+  })
+
+  it('refus : ligne d’un marché inconnu, nature de ligne hors liste, montant qui n’est pas en centimes entiers', () => {
+    expect(() => depensesDepuisLesMarches([facade], [{ marcheId: 'm-absent', montantHtCentimes: 1 }])).toThrow(/Ligne hors taxes du marché m-absent : marché inconnu/)
+    // @ts-expect-error — nature hors liste
+    expect(() => depensesDepuisLesMarches([facade], [{ marcheId: 'm-facade', montantHtCentimes: 1, nature: 'fournitures' }])).toThrow(/nature de dépense inconnue/i)
+    expect(() => assietteDroitProportionnelTravaux(depensesDepuisLesMarches([facade], [{ marcheId: 'm-facade', montantHtCentimes: 1.5 }]))).toThrow(/centimes entiers/)
+  })
+
+  it('en-tête : la question devient la décision ; champ de la table et écran restent à faire', () => {
+    const { texte } = enTeteDuModule('travaux-budget')
+    const nonEtabli = texte.slice(texte.indexOf('🔴 Non établi'))
+    expect(nonEtabli).not.toContain('sera-t-elle portée par les lignes de marché ou les factures')
+    expect(nonEtabli).not.toContain("(VitFix : fournie par l'appelant)")
+    expect(nonEtabli).toContain('Décision du 30/11/2026 (questions produit, F61) : la nature se saisit sur la ligne de marché (un marché = une nature), et la facture la reprend par défaut')
+    expect(texte.slice(texte.indexOf('Décisions du 30/11/2026'), texte.indexOf('Règles :'))).toContain(
+      "Sans nature saisie, la dépense reste « à qualifier » et n'entre pas dans l'assiette du droit proportionnel",
+    )
+  })
+})
+
+describe('décision du 30/11/2026 (questions produit, F68) — travaux urgents : fonds de travaux, compte de charge et assiette du droit proportionnel', () => {
+  const urgente = (surcharge: Partial<SaisieOperationTravaux> = {}): OperationTravaux =>
+    creerOperationTravaux(
+      saisie({
+        numero: '00050',
+        libelle: 'Étaiement du porche',
+        typeOperation: 'urgente',
+        urgence: { constat: { constateLe: '2026-11-02', motif: 'Risque de chute de maçonnerie', collaborateurId: 'collab-1' } },
+        decision: null,
+        budgetTtcCentimes: 3_000_000,
+        financementFondsTravauxCentimes: 600_000,
+        affectationFonds: { objet: 'redressement_29_14', autorisationJuge: 'Ordonnance du 03/11/2026' },
+        tranches: [{ date: '2026-11-10', tauxPct: 30 }],
+        ...surcharge,
+      }),
+    )
+  const emploi = { montantCentimes: 200_000 }
+
+  it('emploi du fonds admis sur une ordonnance de l’art. 29-14, 2°, sans attendre la décision de l’assemblée', () => {
+    expect(controlerEmploiFondsOperation(urgente(), emploi)).toMatchObject({ autorise: true })
+  })
+
+  it('emploi du fonds refusé sans décision d’affectation : le syndic décide seul des travaux urgents, pas de l’usage du fonds', () => {
+    const controle = controlerEmploiFondsOperation(urgente({ affectationFonds: { objet: 'travaux_urgents' } }), emploi)
+    expect(controle).toMatchObject({ autorise: false, cause: 'decision_manquante' })
+    expect(controle.motif).toMatch(/Le syndic décide seul des travaux urgents, pas de l’usage du fonds/)
+    // Sans part du fonds : aucun emploi, comme pour toute opération.
+    expect(controlerEmploiFondsOperation(urgente({ financementFondsTravauxCentimes: 0, affectationFonds: null }), emploi)).toMatchObject({ autorise: false, cause: 'sans_part' })
+  })
+
+  it('une opération décidée sans décision reste refusée (« aucune dépense décidée à financer »)', () => {
+    const projet = operation({ decision: null })
+    expect(controlerEmploiFondsOperation(projet, emploi)).toMatchObject({ autorise: false, cause: 'decision_manquante' })
+  })
+
+  it('compte proposé pour les charges de l’opération : le 672, y compris la dommages-ouvrage et les honoraires des prestataires', () => {
+    for (const poste of ['travaux', 'dommagesOuvrage', 'honorairesPrestataires'] as const)
+      expect(compteProposePourLePoste(urgente(), poste)).toMatchObject({ planCode: '67200', intitule: 'Travaux urgents' })
+    expect(compteProposePourLePoste(urgente(), 'honorairesCabinet')).toBeNull()
+  })
+
+  it('ces travaux entrent dans l’assiette du droit proportionnel : nature « travaux urgents » proposée pour leurs marchés', () => {
+    expect(natureDepenseParDefautDeLOperation(urgente())).toBe('travaux_urgents')
+    expect(natureDepenseParDefautDeLOperation(operation())).toBeNull()
+    const assiette = assietteDroitProportionnelTravaux([{ nature: natureDepenseParDefautDeLOperation(urgente()), montantHtCentimes: 2_500_000 }])
+    expect(assiette).toMatchObject({ montantHtRetenuCentimes: 2_500_000, montantHtExcluCentimes: 0, montantHtAQualifierCentimes: 0 })
+    expect(assiette.depenses[0].raison).toBe('D. 1967 art. 37 (travaux urgents)')
+  })
+
+  it('compte provisoire présenté au juge : l’opération urgente y entre avec la décision qui la fonde ; sans elle, refus de l’art. 11', () => {
+    const depenses = [{ nature: 'travaux_urgents' as const, montantHtCentimes: 2_500_000 }]
+    const decision = { date: '2026-11-05', resolution: 'Décision n° 14', origine: 'administrateur' as const, pouvoirsAgConfies: 'tous' as const }
+    const compte = compteProvisoireDroitsProportionnelsTravaux([{ numero: '00050', decision, depenses }], { nbLots: 40 })
+    expect(compte.lignes[0]).toMatchObject({ montantHtRetenuCentimes: 2_500_000, origineDecision: 'administrateur' })
+    expect(compte.lignes[0].droit.droitHtCentimes).toBe(25_000 + 18_750)
+    expect(() => compteProvisoireDroitsProportionnelsTravaux([{ numero: '00050', decision: null, depenses }], { nbLots: 40 })).toThrow(
+      /sans décision : le droit proportionnel porte sur les travaux votés en assemblée ou décidés par l'administrateur provisoire \(arrêté du 8 octobre 2015, art\. 11\)/,
+    )
+  })
+
+  it('en-tête de travaux-budget.ts : décision citée, lecture de l’art. 11 dite', () => {
+    const { texte } = enTeteDuModule('travaux-budget')
+    const bloc = texte.slice(texte.indexOf('Décisions du 30/11/2026'), texte.indexOf('Règles :'))
+    expect(bloc).toContain('Décision du 30/11/2026 (questions produit, F68) : les travaux urgents entrent dans l\'assiette du droit proportionnel')
+    expect(bloc).toContain(
+      "« ou des travaux urgents au sens de l'article 37 du même décret votés en assemblée générale ou décidés par l'administrateur provisoire en vertu des pouvoirs de l'assemblée générale que le juge lui a confiés »",
+    )
+  })
+})
+
 describe('en-tête : sources, marqueurs et questions', () => {
   const { texte, item } = enTeteDuModule('travaux-budget')
 
@@ -896,12 +1095,16 @@ describe('en-tête : sources, marqueurs et questions', () => {
 
   it('pose les questions ouvertes avec le choix actuel de VitFix', () => {
     expect(texte).toContain('« La ligne "Fonds de prévoyance" de l\'onglet Budget porte-t-elle la part financée par le fonds de travaux')
-    // l'assiette du droit proportionnel n'est plus une question : décision de Hugo du 17/11/2026 (J55)
+    // l'assiette du droit proportionnel n'est plus une question : décision du 17/11/2026 (J55)
     expect(texte).not.toContain('(VitFix : le montant hors taxes fourni pour chaque opération, à confirmer)')
     expect(texte).toContain(
       '« Le bouton "Ne pas utiliser les fonds travaux" exclut-il tout emploi du fonds pour l\'opération (part, emploi, règlement depuis le compte du fonds), ou seulement le règlement de ses factures depuis ce compte ? »',
     )
-    expect(texte).toContain('« Quand l\'opération a une part du fonds, ses factures se règlent-elles directement depuis le compte du fonds')
+    // paiement direct ou virement vers le compte courant : décision du 20/11/2026 (partie C, F95), plus une question
+    expect(texte).not.toContain('« Quand l\'opération a une part du fonds, ses factures se règlent-elles directement depuis le compte du fonds')
+    expect(texte).toContain(
+      'Décision du 20/11/2026 (partie C, F95), même question que G28 (partie B) : par défaut, la facture se paie directement depuis le compte du fonds',
+    )
   })
 
   it('signale les ajouts hors du module et les branchements à faire', () => {
@@ -909,8 +1112,8 @@ describe('en-tête : sources, marqueurs et questions', () => {
     expect(texte).toContain('virement-interne.ts')
   })
 
-  it('J39 (décision de Hugo du 06/11/2026) : barème opération par opération ; l’assiette et la présentation au juge, tranchées par J55 (17/11/2026), quittent le 🔴', () => {
-    expect(texte).toContain('Décisions de Hugo du 06/11/2026')
+  it('J39 (décision du 06/11/2026) : barème opération par opération ; l’assiette et la présentation au juge, tranchées par J55 (17/11/2026), quittent le 🔴', () => {
+    expect(texte).toContain('Décisions du 06/11/2026')
     const j39 = item('J39 :')
     expect(j39).toMatch(/opération par opération/)
     expect(j39).toMatch(/arrêté du 8 octobre 2015, art\. 11/)
@@ -922,19 +1125,20 @@ describe('en-tête : sources, marqueurs et questions', () => {
     expect(nonEtabli).not.toMatch(/une seule fois au "montant total"/)
     expect(nonEtabli).not.toMatch(/Sur quelle assiette/)
     expect(nonEtabli).not.toMatch(/compte provisoire détaillé des émoluments/)
-    const j55 = texte.slice(texte.indexOf('Décisions de Hugo du 17/11/2026'), texte.indexOf('Règles :'))
+    const j55 = texte.slice(texte.indexOf('Décisions du 17/11/2026'), texte.indexOf('Règles :'))
     expect(j55).toMatch(/compte provisoire détaillé des émoluments/)
     expect(j55).toMatch(/assietteDroitProportionnelTravaux/)
   })
 
-  it('le refus d’une opération fournie deux fois est un choix de VitFix, posé en question 🔴 à Hugo, non une décision J39', () => {
+  it('le refus d’une opération fournie deux fois : décision du 20/11/2026 (partie C, F62), non une décision J39 ; la question quitte le 🔴', () => {
     const deduit = texte.slice(texte.indexOf('🔵 Déduit'), texte.indexOf('🔴 Non établi'))
     expect(deduit).not.toMatch(/un numéro fourni deux fois est refusé/)
     const nonEtabli = texte.slice(texte.indexOf('🔴 Non établi'))
-    expect(nonEtabli).toContain(
-      '« (Hugo) Une même opération fournie deux fois au calcul de plusieurs opérations (droitsProportionnelsTravauxParOperation, même numéro) est-elle refusée, ou ses montants s\'additionnent-ils avant un seul calcul par tranches ? »',
-    )
-    expect(nonEtabli).toMatch(/\(VitFix : refusée, choix de VitFix à confirmer : J39 ne le dit pas/)
+    expect(nonEtabli).not.toContain('Une même opération fournie deux fois au calcul de plusieurs opérations')
+    const f62 = item('Décision du 20/11/2026 (partie C, F62)')
+    expect(f62).toContain("« additionnez les montants de l'opération avant le calcul »")
+    expect(f62).toMatch(/arrêté du 8 octobre 2015, art\. 11 ; J39/)
+    expect(f62).toMatch(/Des travaux supplémentaires qui complètent le même objet restent la même opération, par prudence/)
   })
 })
 
@@ -1346,7 +1550,7 @@ describe('J67, R81 — part du fonds affectée par la décision de l’administr
   })
 })
 
-describe('J67 (décisions de Hugo du 17/11/2026) — en-tête de travaux-budget.ts', () => {
+describe('J67 (décisions du 17/11/2026) — en-tête de travaux-budget.ts', () => {
   const { texte } = enTeteDuModule('travaux-budget')
   const nonEtabli = texte.slice(texte.indexOf('🔴 Non établi'))
 
@@ -1361,12 +1565,12 @@ describe('J67 (décisions de Hugo du 17/11/2026) — en-tête de travaux-budget.
     expect(nonEtabli).not.toContain("« Quelle rémunération pour l'administrateur provisoire de l'art. 47 ? »")
     // J73 : R1 l'emporte sur R12 ; la question « fixé par le juge » est retirée
     expect(nonEtabli).not.toContain("Faut-il ranger l'administrateur provisoire de l'art. 47")
-    expect(nonEtabli).not.toMatch(/en attendant Hugo/)
-    const j67 = texte.slice(texte.indexOf('Décisions de Hugo du 17/11/2026 (registre des décisions juridiques, J67'), texte.indexOf('Règles :'))
+    expect(nonEtabli).not.toMatch(/en attendant le référent métier/)
+    const j67 = texte.slice(texte.indexOf('Décisions du 17/11/2026 (registre des décisions juridiques, J67'), texte.indexOf('Règles :'))
     for (const r of ['R12', 'R13', 'R58', 'R59', 'R60', 'R81']) expect(j67).toContain(`J67, ${r}`)
     expect(j67).toMatch(/J67, R1 \(lot des honoraires.*\) : .*fixée par le président du tribunal judiciaire qui l'a désigné.*C\. com\. R\. 814-27/)
     expect(j67).not.toMatch(/garde le cadre « non établi »|il reste « à confirmer », arreteParLeJuge faux/)
-    const j73 = texte.slice(texte.indexOf('Décision de Hugo du 18/11/2026 (registre des décisions juridiques, J73'), texte.indexOf('Règles :'))
+    const j73 = texte.slice(texte.indexOf('Décision du 18/11/2026 (registre des décisions juridiques, J73'), texte.indexOf('Règles :'))
     expect(j73).toMatch(/R1 l'emporte sur R12/)
     expect(j73).toMatch(/CADRE_AP47.*fixe_par_le_president.*arreteParLeJuge vrai/)
     expect(j73).toMatch(/C\. com\. R\. 814-27.*CPC art\. 714 à 718/)

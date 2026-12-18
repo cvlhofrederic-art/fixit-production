@@ -1,4 +1,5 @@
 import { dateIsoVersFr } from '@/lib/administrateur-judiciaire/domain/dates'
+import { SEPARATEUR_MILLIERS, formatNombre } from '@/lib/administrateur-judiciaire/domain/format'
 import type { LigneReleve } from '@/lib/administrateur-judiciaire/domain/import/releve-bancaire'
 import { normaliserTexte } from '@/lib/administrateur-judiciaire/domain/texte'
 
@@ -124,12 +125,16 @@ export const decimalesDevise = (devise: string): number => DECIMALES_PARTICULIER
 /** Montant décimal (unités majeures) d'un montant entier en unités mineures ; zéro négatif rendu comme zéro. */
 export const montantMajeur = (montantMineur: number, decimales: number): number => montantMineur / 10 ** decimales || 0
 
-/** « 1 234,56 EUR », « -777,06 EUR », « 175 000 XPF » : groupes de trois chiffres séparés par une espace. */
+/**
+ * « 1 234,56 EUR », « -777,06 EUR », « 175 000 XPF » : groupes de trois chiffres séparés par le séparateur des milliers
+ * des montants du module (SEPARATEUR_MILLIERS, U+00A0, décision du 02/12/2026, #909 · 5), puis une espace insécable
+ * U+00A0 et la devise : la ligne ne se coupe jamais avant la devise (réponses du référent métier du 09/12/2026, #990 · c3).
+ */
 export function formaterMontantMineur(montantMineur: number, decimales: number, devise: string): string {
   const chiffres = String(Math.abs(montantMineur)).padStart(decimales + 1, '0'),
-    entier = chiffres.slice(0, chiffres.length - decimales).replaceAll(/\B(?=(\d{3})+$)/g, ' '),
+    entier = chiffres.slice(0, chiffres.length - decimales).replaceAll(/\B(?=(\d{3})+$)/g, SEPARATEUR_MILLIERS),
     fraction = decimales > 0 ? `,${chiffres.slice(-decimales)}` : ''
-  return `${montantMineur < 0 ? '-' : ''}${entier}${fraction} ${devise}`
+  return `${montantMineur < 0 ? '-' : ''}${entier}${fraction} ${devise}`
 }
 
 /** Totaux des crédits et des débits (valeur absolue) d'une liste de mouvements. */
@@ -251,7 +256,7 @@ export function composerLibelle(morceaux: readonly (string | null | undefined)[]
 
 /** « <désignation> : libellé limité à 1 000 caractères, textes suivants omis. » */
 export const avertissementLibelleTronque = (designation: string): string =>
-  `${designation} : libellé limité à ${String(LONGUEUR_MAX_LIBELLE).replaceAll(/\B(?=(\d{3})+$)/g, ' ')} caractères, textes suivants omis.`
+  `${designation} : libellé limité à ${formatNombre(LONGUEUR_MAX_LIBELLE)} caractères, textes suivants omis.`
 
 /** Clé de compte pour la continuité : IBAN, sinon RIB, sinon autre identifiant, plus la devise. */
 const cleCompte = (releve: ReleveCompte): string => `${designationCompte(releve.compte)}|${releve.devise}`

@@ -1,6 +1,10 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-server'
-import { getAuthUser } from '@/lib/auth-helpers'
+import type { User } from '@supabase/supabase-js'
+import { getAuthUser, getUserRole } from '@/lib/auth-helpers'
+import { ficheSocieteDuSousCompte, reponsePanneDeLaFiche } from '@/lib/btp/fiche-societe'
+import { niveauSur } from '@/lib/btp/perimetre-compte'
+import { famillesLisibles } from '@/lib/btp/titulaire-documents'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
 import { formatSiegeAddress } from '@/lib/sirene-address'
@@ -41,6 +45,18 @@ function getNatureJuridiqueLabel(code: string): string {
   return `Forme juridique ${code}`
 }
 
+/**
+ * Compte invité dans une société BTP (sans fiche à lui) : peut-il lire `ficheId`, la fiche de SA société, pour imprimer
+ * un rapport de chantier, un devis ou une facture ? false pour tout autre compte (règle n° 1). Ligne d'équipe ou droits
+ * du compte momentanément illisibles : la réponse 503 à rendre (« réessayez »), pas « accès refusé ».
+ */
+async function lecteurDeLaFicheSociete(user: User, ficheId: string): Promise<boolean | NextResponse> {
+  if (getUserRole(user) !== 'pro_societe') return false
+  const fiche = await ficheSocieteDuSousCompte(user, supabaseAdmin, (perimetre) =>
+    niveauSur(perimetre, 'rapports') !== 'NONE' || famillesLisibles(perimetre).length > 0)
+  return reponsePanneDeLaFiche(fiche) ?? (!!fiche?.ok && fiche.ficheId === ficheId)
+}
+
 // Fetches the verified company data for an artisan (from profiles_artisan + SIRET API)
 // Used by DevisFactureForm to auto-fill and lock legal fields
 export async function GET(request: NextRequest) {
@@ -68,8 +84,14 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Artisan introuvable' }, { status: 404 })
   }
 
-  // SÉCURITÉ : vérifier que l'utilisateur connecté est le propriétaire du profil artisan
-  if (artisan.user_id !== user.id) {
+  // SÉCURITÉ : vérifier que l'utilisateur connecté est le propriétaire du profil artisan. Compte invité dans une
+  // société BTP (sans fiche à lui) : la fiche de SA société, s'il imprime un document qui porte son identité — un
+  // rapport de chantier (module rapports, que le gérant accorde employé par employé depuis le 26/11/2026), un devis
+  // ou une facture.
+  // Il ne fait que la lire : la mise à jour de la fiche plus bas est réservée au propriétaire.
+  const lecteurDeLaSociete = artisan.user_id !== user.id && await lecteurDeLaFicheSociete(user, artisan.id)
+  if (lecteurDeLaSociete instanceof NextResponse) return lecteurDeLaSociete
+  if (artisan.user_id !== user.id && !lecteurDeLaSociete) {
     return NextResponse.json({ error: 'Accès refusé : vous n\'êtes pas le propriétaire de ce profil' }, { status: 403 })
   }
 
@@ -198,22 +220,25 @@ export async function GET(request: NextRequest) {
       email: artisan.email || authEmail || '',
     }
 
-    // Try to update the artisan profile with verified data (best effort)
-    try {
-      await supabaseAdmin
-        .from('profiles_artisan')
-        .update({
-          legal_form: companyData.legalForm,
-          siren: companyData.siren,
-          naf_code: companyData.nafCode,
-          naf_label: companyData.nafLabel,
-          company_address: companyData.address,
-          company_city: companyData.city,
-          company_postal_code: companyData.postalCode,
-        })
-        .eq('id', artisanId)
-    } catch (updateErr) {
-      logger.warn('[artisan-company] Profile update failed (columns may not exist):', updateErr instanceof Error ? updateErr.message : updateErr)
+    // Try to update the artisan profile with verified data (best effort). Pas pour un compte invité, qui ne fait que lire
+    // la fiche de sa société.
+    if (!lecteurDeLaSociete) {
+      try {
+        await supabaseAdmin
+          .from('profiles_artisan')
+          .update({
+            legal_form: companyData.legalForm,
+            siren: companyData.siren,
+            naf_code: companyData.nafCode,
+            naf_label: companyData.nafLabel,
+            company_address: companyData.address,
+            company_city: companyData.city,
+            company_postal_code: companyData.postalCode,
+          })
+          .eq('id', artisanId)
+      } catch (updateErr) {
+        logger.warn('[artisan-company] Profile update failed (columns may not exist):', updateErr instanceof Error ? updateErr.message : updateErr)
+      }
     }
 
     // Ajouter les infos d'assurance depuis user_metadata

@@ -22,6 +22,34 @@ const tableauPlist = (plist: string, cle: string): string => {
   return debut === -1 || fin === -1 ? '' : plist.slice(debut, fin)
 }
 
+// Plugins du package.json que l'appli Android ne compile pas (android.includePlugins de capacitor.config.ts) : le
+// pointage BTP « téléphone en poche », retiré de la première version publiée sur Google Play (décision de Frédéric du
+// 26/11/2026, « sans pour la v1 »). L'iPhone le garde.
+const PLUGINS_RETIRES_ANDROID: readonly string[] = ['@capgo/background-geolocation']
+
+// Texte d'un manifeste sans ses commentaires (sans expression régulière à quantificateur paresseux).
+const sansCommentaires = (xml: string): string =>
+  xml.split('<!--').map((bloc, i) => (i === 0 ? bloc : bloc.slice(bloc.indexOf('-->') + 3))).join('')
+
+/**
+ * Permissions du manifeste fusionné d'Android, comme les garde la fusion de Gradle : celles de l'appli et des modules
+ * Capacitor qu'elle compile (android/capacitor.settings.gradle), moins celles que l'appli retire (tools:node="remove").
+ * Les bibliothèques Maven (services Google, AndroidX) ne sont pas lues : un retrait par l'appli vaut aussi pour elles.
+ */
+function permissionsFusionnees(): Set<string> {
+  const settings = lire('android/capacitor.settings.gradle')
+  const modules = [...settings.matchAll(/projectDir = new File\('\.\.\/([^']+)'\)/g)].map((m) => m[1])
+  expect(modules).toContain('node_modules/@capacitor/local-notifications/android')
+  const permissions = (xml: string) => (sansCommentaires(xml).match(/<uses-permission\b[^>]*>/g) ?? []).map((balise) => ({
+    nom: premiereCapture(balise, /android:name="([^"]+)"/) ?? '',
+    retiree: balise.includes('tools:node="remove"'),
+  }))
+  const appli = permissions(lire('android/app/src/main/AndroidManifest.xml'))
+  const retirees = new Set(appli.filter((p) => p.retiree).map((p) => p.nom))
+  const declarees = [...appli, ...modules.flatMap((dossier) => permissions(lire(join(dossier, 'src/main/AndroidManifest.xml'))))]
+  return new Set(declarees.filter((p) => !p.retiree && !retirees.has(p.nom)).map((p) => p.nom))
+}
+
 const server = config.server ?? {}
 const urlDepart = new URL(server.url ?? '')
 
@@ -125,13 +153,23 @@ describe('identité de l’appli identique dans les projets natifs', () => {
   // Le 13/11/2026, @capacitor/browser avait été ajouté côté Android seulement : sur iPhone le plugin n'aurait
   // pas été compilé et « Continuer avec Google » aurait levé. Les trois fichiers sont générés par cap sync et
   // suivis par git : un oubli de synchronisation ne se voit qu'au lancement sur un téléphone.
-  // Plugins d'autres éditeurs aussi (@capgo/background-geolocation, pointage BTP téléphone en poche, 17/11/2026).
-  it('les projets natifs déclarent tous les plugins Capacitor du package.json', () => {
+  // Plugins d'autres éditeurs aussi (@capgo/background-geolocation, pointage BTP téléphone en poche, 17/11/2026), compilé
+  // sur iPhone seulement depuis le 26/11/2026 (PLUGINS_RETIRES_ANDROID). L'appli Android a une liste fermée
+  // (android.includePlugins) : un plugin ajouté au package.json et oublié dans cette liste ne serait pas compilé sous
+  // Android, sans autre signe qu'une panne sur le téléphone.
+  it('les projets natifs déclarent tous les plugins Capacitor du package.json (Android : sauf ceux retirés)', () => {
     const paquets = Object.keys(JSON.parse(lire('package.json')).dependencies ?? {})
       .filter((nom) => nom.startsWith('@capacitor/') || nom.startsWith('@capgo/'))
       .filter((nom) => !['@capacitor/core', '@capacitor/cli', '@capacitor/android', '@capacitor/ios'].includes(nom))
     expect(paquets.length).toBeGreaterThan(0)
     expect(paquets).toContain('@capgo/background-geolocation')
+
+    const pluginsAndroid = config.android?.includePlugins ?? []
+    expect(pluginsAndroid, 'liste de l’appli Android sans doublon').toHaveLength(new Set(pluginsAndroid).size)
+    expect(new Set(pluginsAndroid)).toEqual(new Set(paquets.filter((p) => !PLUGINS_RETIRES_ANDROID.includes(p))))
+    // La liste vaut pour Android seulement : ni liste commune, ni liste iOS.
+    expect(config.includePlugins).toBeUndefined()
+    expect(config.ios?.includePlugins).toBeUndefined()
 
     const settings = lire('android/capacitor.settings.gradle')
     const build = lire('android/app/capacitor.build.gradle')
@@ -145,26 +183,48 @@ describe('identité de l’appli identique dans les projets natifs', () => {
       const projet = `${editeur}-${court}`
       const spmNom = casse(editeur) + casse(court)
 
-      expect(settings, `${paquet} absent de capacitor.settings.gradle`).toContain(`include ':${projet}'`)
-      expect(settings, `${paquet} : chemin inattendu`).toContain(`'../node_modules/${paquet}/android'`)
-      expect(build, `${paquet} absent de capacitor.build.gradle`).toContain(`implementation project(':${projet}')`)
+      if (PLUGINS_RETIRES_ANDROID.includes(paquet)) {
+        // Fichiers suivis par git, tels que les écrit cap sync avec la liste : le module n'est pas compilé.
+        expect(settings, `${paquet} compilé sous Android`).not.toContain(`include ':${projet}'`)
+        expect(settings, `${paquet} compilé sous Android`).not.toContain(`/node_modules/${paquet}/`)
+        expect(build, `${paquet} compilé sous Android`).not.toContain(`implementation project(':${projet}')`)
+      } else {
+        expect(settings, `${paquet} absent de capacitor.settings.gradle`).toContain(`include ':${projet}'`)
+        expect(settings, `${paquet} : chemin inattendu`).toContain(`'../node_modules/${paquet}/android'`)
+        expect(build, `${paquet} absent de capacitor.build.gradle`).toContain(`implementation project(':${projet}')`)
+      }
       expect(spm, `${paquet} absent du Package.swift iOS`).toContain(`.package(name: "${spmNom}"`)
       expect(spm, `${paquet} : produit absent de la cible iOS`).toContain(`.product(name: "${spmNom}"`)
     }
   })
 
-  // Pointage BTP téléphone en poche (17/11/2026) : sans la permission Android, le système ne livre pas les zones appli
-  // fermée ; sans le texte iOS, l'autorisation « Toujours » n'est jamais proposée ; sans le relais, une sortie de zone
-  // qui relance l'appli fermée est perdue. Aucun mode d'arrière-plan iOS : la surveillance de zones n'en a pas besoin.
-  it('pointage téléphone en poche : permission Android, texte iOS « Toujours », relais au lancement', () => {
+  // Pointage BTP téléphone en poche (17/11/2026), retiré de l'appli Android le 26/11/2026 pour sa première version
+  // publiée sur Google Play (décision de Frédéric) : la localisation en arrière-plan, que Google Play n'accepte qu'après
+  // déclaration et examen (https://support.google.com/googleplay/android-developer/answer/9799150), ne doit plus figurer
+  // dans le manifeste fusionné. La position pendant l'utilisation reste (pointage appli ouverte, Proof of Work).
+  it('Android : plus de localisation en arrière-plan dans le manifeste fusionné, position pendant l’utilisation gardée', () => {
+    const fusionnees = permissionsFusionnees()
+    expect(fusionnees.has('android.permission.ACCESS_BACKGROUND_LOCATION')).toBe(false)
+    // Retirée par l'appli elle-même : aucune bibliothèque, aujourd'hui ou demain, ne la fait revenir.
     const manifeste = lire('android/app/src/main/AndroidManifest.xml')
-    expect(manifeste).toContain('<uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />')
+    expect(manifeste).toContain('xmlns:tools="http://schemas.android.com/tools"')
+    expect(manifeste).toContain('<uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" tools:node="remove" />')
+    expect(fusionnees.has('android.permission.ACCESS_FINE_LOCATION')).toBe(true)
+    expect(fusionnees.has('android.permission.ACCESS_COARSE_LOCATION')).toBe(true)
     // Suivi continu du module (service de premier plan « location ») jamais démarré : retiré avec sa permission, pour
     // ne pas le déclarer à Google Play, et le GPS exigé aussi (les appareils sans GPS restent servis).
-    expect(manifeste).toContain('xmlns:tools="http://schemas.android.com/tools"')
     expect(manifeste).toMatch(/android:name="com\.capgo\.capacitor_background_geolocation\.BackgroundGeolocationService"\s+tools:node="remove"/)
-    expect(manifeste).toContain('<uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" tools:node="remove" />')
+    expect(fusionnees.has('android.permission.FOREGROUND_SERVICE_LOCATION')).toBe(false)
     expect(manifeste).toContain('<uses-feature android:name="android.hardware.location.gps" tools:node="remove" />')
+    // Module plus compilé (android.includePlugins) : plus aucun service de premier plan déclaré, que Google Play ferait
+    // justifier (seul ce module le déclarait).
+    expect(fusionnees.has('android.permission.FOREGROUND_SERVICE')).toBe(false)
+  })
+
+  // iPhone, qui garde le mode : sans le texte iOS, l'autorisation « Toujours » n'est jamais proposée ; sans le relais,
+  // une sortie de zone qui relance l'appli fermée est perdue. Aucun mode d'arrière-plan iOS : la surveillance de zones
+  // n'en a pas besoin.
+  it('iPhone : pointage téléphone en poche, texte « Toujours » et relais au lancement', () => {
     const plist = lire('ios/App/App/Info.plist')
     const texteToujours = premiereCapture(plist, /<key>NSLocationAlwaysAndWhenInUseUsageDescription<\/key>\s*<string>([^<]+)<\/string>/)
     expect(texteToujours).toContain('même appli fermée')

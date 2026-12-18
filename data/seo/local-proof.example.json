@@ -4,6 +4,9 @@
     { "cidade": "ovar", "metier": "telhador", "tipo": "lavagem e impermeabilização de telhado", "quantidade": "150 m²", "mes": "2026-09", "freguesia": "Esmoriz", "foto": "", "consentimento_nome": false },
     { "cidade": "penafiel", "metier": "canalizador", "tipo": "reparação de fuga sob lava-loiça", "quantidade": "", "mes": "2026-08", "freguesia": "", "foto": "", "consentimento_nome": false }
   ],
+  "fotos_equipa": [
+    { "foto": "/images/obras/telhado-exemplo-1440.webp", "foto_alt": "Telhado com telha cerâmica nova e cumeeira", "legenda": "Telhado renovado com telha cerâmica nova", "mes": "2026-11", "paginas": ["/pt/perto-de-mim/telhador/"], "publicado": "2026-12-06" }
+  ],
   "precos": [
     { "metier": "pintor", "min": 8, "max": 14, "unite": "m²", "fonte": "devis emitidos 2026", "exemplos": [ { "mes": "2026-08", "quantidade": "90 m²", "montante": 1100 } ] }
   ],

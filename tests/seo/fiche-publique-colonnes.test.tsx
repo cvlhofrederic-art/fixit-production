@@ -4,6 +4,7 @@
  * Chacune ne lit plus que les colonnes qu'elle affiche (lib/fiche-publique.ts), jamais `select('*')`, et ces
  * colonnes existent toutes en production (une colonne absente ferait échouer la lecture). Les lectures serveur avec
  * la même clé (métadonnées, JSON-LD, sitemap) restent dans la liste que la migration 20261115 laisse au rôle anon.
+ * Les conditions d'intervention (délai de visite, début des travaux…) se lisent à part (SELECT_CONDITIONS_PUBLIQUES).
  */
 import { readFileSync } from 'fs'
 import { join } from 'path'
@@ -11,18 +12,25 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import ArtisanProfilePage from '@/app/fr/artisan/[id]/page'
 import {
+  COLONNES_CONDITIONS_PUBLIQUES,
   COLONNES_CONFIRMATION_PUBLIQUE,
   COLONNES_FICHE_PUBLIQUE,
   COLONNES_LECTURE_ANONYME,
   COLONNES_RECHERCHE_PUBLIQUE,
   COLONNES_RESERVATION_PUBLIQUE,
+  SELECT_CONDITIONS_PUBLIQUES,
   SELECT_FICHE_PUBLIQUE,
 } from '@/lib/fiche-publique'
-import { COLONNES_PROFILES_ARTISAN_PRIVEES, COLONNES_PROFILES_ARTISAN_PRODUCTION } from '../helpers/colonnes-profiles-artisan'
+import {
+  COLONNES_PROFILES_ARTISAN_EN_ATTENTE,
+  COLONNES_PROFILES_ARTISAN_PRIVEES,
+  COLONNES_PROFILES_ARTISAN_PRODUCTION,
+} from '../helpers/colonnes-profiles-artisan'
 
 const etat = vi.hoisted(() => ({
   params: {} as Record<string, string>,
   fiche: null as Record<string, unknown> | null,
+  conditions: null as Record<string, unknown> | null,
   selections: [] as Array<{ table: string; colonnes: string }>,
 }))
 
@@ -53,11 +61,18 @@ vi.mock('@/lib/supabase', () => {
             return chaine
           },
           eq: () => chaine,
+          in: () => chaine,
           single: async () => (table === 'profiles_artisan' && etat.fiche
             ? { data: garder(etat.fiche, requete.colonnes), error: null }
             : { data: null, error: { code: 'PGRST116' } }),
+          // Conditions d'intervention : lues à part, par identifiant de fiche (lib/conditions-intervention-lecture.ts).
           then: (ok: (r: unknown) => unknown, ko?: (e: unknown) => unknown) =>
-            Promise.resolve({ data: [], error: null }).then(ok, ko),
+            Promise.resolve({
+              data: table === 'profiles_artisan' && requete.colonnes.includes('conditions_intervention') && etat.fiche && etat.conditions
+                ? [{ id: etat.fiche.id, conditions_intervention: etat.conditions }]
+                : [],
+              error: null,
+            }).then(ok, ko),
         }
         return chaine
       },
@@ -108,6 +123,7 @@ function selectionsProfiles(source: string): string[] {
 beforeEach(() => {
   etat.selections = []
   etat.fiche = null
+  etat.conditions = null
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ data: [] }))))
 })
 
@@ -116,15 +132,28 @@ afterEach(() => {
 })
 
 describe('listes de colonnes des pages publiques (lib/fiche-publique.ts)', () => {
+  // Fiche, recherche, réservation, confirmation : une colonne absente ferait échouer toute la lecture, donc seulement des
+  // colonnes présentes en production. Conditions d'intervention (lecture à part, qui tolère leur absence) et liste de la
+  // migration 20261115 (qui ignore une colonne absente) : aussi les colonnes en attente de migration.
   it.each([
-    ['fiche', COLONNES_FICHE_PUBLIQUE],
-    ['recherche', COLONNES_RECHERCHE_PUBLIQUE],
-    ['réservation', COLONNES_RESERVATION_PUBLIQUE],
-    ['confirmation', COLONNES_CONFIRMATION_PUBLIQUE],
-    ['lecture anonyme (migration)', COLONNES_LECTURE_ANONYME],
-  ] as Array<[string, readonly string[]]>)('%s : colonnes présentes en production, aucune colonne privée', (_page, liste) => {
-    expect(liste.filter((c) => !COLONNES_PROFILES_ARTISAN_PRODUCTION.includes(c))).toEqual([])
+    ['fiche', COLONNES_FICHE_PUBLIQUE, false],
+    ['recherche', COLONNES_RECHERCHE_PUBLIQUE, false],
+    ['réservation', COLONNES_RESERVATION_PUBLIQUE, false],
+    ['confirmation', COLONNES_CONFIRMATION_PUBLIQUE, false],
+    ['conditions d’intervention', COLONNES_CONDITIONS_PUBLIQUES, true],
+    ['lecture anonyme (migration)', COLONNES_LECTURE_ANONYME, true],
+  ] as Array<[string, readonly string[], boolean]>)('%s : colonnes présentes en production, aucune colonne privée', (_page, liste, attenteAdmise) => {
+    const admises = attenteAdmise
+      ? [...COLONNES_PROFILES_ARTISAN_PRODUCTION, ...COLONNES_PROFILES_ARTISAN_EN_ATTENTE]
+      : COLONNES_PROFILES_ARTISAN_PRODUCTION
+    expect(liste.filter((c) => !admises.includes(c))).toEqual([])
     expect(liste.filter((c) => COLONNES_PROFILES_ARTISAN_PRIVEES.includes(c))).toEqual([])
+  })
+
+  it('les colonnes en attente de migration ne sont lues qu’à part', () => {
+    for (const liste of [COLONNES_FICHE_PUBLIQUE, COLONNES_RECHERCHE_PUBLIQUE, COLONNES_RESERVATION_PUBLIQUE, COLONNES_CONFIRMATION_PUBLIQUE]) {
+      expect(liste.filter((c) => COLONNES_PROFILES_ARTISAN_EN_ATTENTE.includes(c))).toEqual([])
+    }
   })
 })
 
@@ -152,9 +181,31 @@ describe('fiche publique : seules les colonnes affichées sont demandées', () =
     expect(screen.getByText('04 00 00 00 00')).toBeInTheDocument()
     expect(screen.getByText('contact@batiment-sud.test')).toBeInTheDocument()
     expect(screen.getByText('SAS')).toBeInTheDocument()
-    // Après la fiche, la page passe aux prestations : la lecture de profiles_artisan reste la liste publique.
+    // Après la fiche, la page passe aux prestations : la lecture de profiles_artisan reste la liste publique, puis
+    // celle, à part, des conditions d'intervention.
     await waitFor(() => expect(etat.selections.some((s) => s.table === 'services')).toBe(true))
-    expect(etat.selections.filter((s) => s.table === 'profiles_artisan').map((s) => s.colonnes)).toEqual([SELECT_FICHE_PUBLIQUE])
+    expect(etat.selections.filter((s) => s.table === 'profiles_artisan').map((s) => s.colonnes))
+      .toEqual([SELECT_FICHE_PUBLIQUE, SELECT_CONDITIONS_PUBLIQUES])
+    expect(screen.queryByText('Conditions d’intervention')).toBeNull()
+  })
+
+  it('affiche les conditions d’intervention choisies par le pro', async () => {
+    etat.params = { id: 'batiment-sud-exemple' }
+    etat.fiche = FICHE
+    etat.conditions = {
+      delai_visite: { valeur: 48, unite: 'heures' },
+      visite: 'gratuite',
+      visite_prix_ttc: null,
+      visite_deduite: false,
+      debut_travaux: 'immediat',
+      rapport_assurance: true,
+    }
+    render(<ArtisanProfilePage />)
+
+    expect(await screen.findByText('Conditions d’intervention')).toBeInTheDocument()
+    expect(screen.getByText('Visite gratuite sous 48 h')).toBeInTheDocument()
+    expect(screen.getByText('Disponible dès maintenant pour démarrer vos travaux')).toBeInTheDocument()
+    expect(screen.getByText('Rapport technique pour votre assurance')).toBeInTheDocument()
   })
 })
 

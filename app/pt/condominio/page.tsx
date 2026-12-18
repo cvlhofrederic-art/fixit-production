@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { CITIES } from '@/lib/data/seo-pages-data'
 import { PHONE_PT } from '@/lib/constants'
+import { concelhosDaGrelha } from '@/lib/seo/pt-meta'
 
 // Phase 1 SEO PT : marque une fois (template du layout), description à 155 caractères.
 export const metadata: Metadata = {
@@ -192,7 +193,7 @@ export default function PtCondominioPage() {
               { icon: '📋', title: 'Faturação profissional', desc: 'Orçamentos e faturas em nome do condomínio ou administrador. IVA dedutível, relatórios de intervenção assinados.' },
               { icon: '📅', title: 'Contratos à medida', desc: 'Contratos mensais, trimestrais ou anuais para manutenção regular. Prioridade nas urgências e relatórios periódicos.' },
               { icon: '⚡', title: 'Resposta rápida', desc: 'Urgências tratadas em 24–48h. Um interlocutor único para todos os pedidos. Disponível 7 dias por semana.' },
-              { icon: '📍', title: 'Cobertura regional', desc: '22 concelhos dos distritos do Porto, Braga e Aveiro, com profissionais da região.' },
+              { icon: '📍', title: 'Cobertura regional', desc: `Atuamos em ${concelhosDaGrelha()}, com profissionais da região.` },
               { icon: '🏗️', title: 'Multi-serviços', desc: 'Um só prestador para limpeza, canalização E eletricidade. Menos interlocutores, mais eficiência para o administrador.' },
               { icon: '✅', title: 'Profissionais verificados', desc: 'Todos os profissionais são verificados e com seguro de responsabilidade civil.' },
             ].map(avantage => (
