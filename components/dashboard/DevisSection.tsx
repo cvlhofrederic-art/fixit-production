@@ -64,6 +64,17 @@ function devisDansFiltre(doc: { status?: string; docNumber?: string }, filtre: F
 }
 
 /**
+ * Brouillon supprimable ? Règle des factures (estFactureBrouillon, FacturesSection) : un devis passé « envoyé » depuis la
+ * liste (boutons Email) sans numéro définitif, aucun ou provisoire BR-, n'a jamais été émis ; en base, il est resté un
+ * brouillon. Jusqu'au 18/12/2026, il recevait « Annuler » : sans numéro, la fenêtre d'annulation ne s'ouvrait pas ; avec
+ * un BR-, le serveur ne le trouvait pas. Il n'était ni supprimable ni annulable.
+ */
+function estDevisBrouillon(doc: { status?: string; docNumber?: string }): boolean {
+  if (doc.status === 'envoye' && !aNumeroDefinitif(doc)) return true
+  return isDocDraftStatus(doc.status, 'devis')
+}
+
+/**
  * Société BTP : refus d'une action que le serveur rattache au seul numéro du devis (annulation, « Accepté » ou
  * « Refusé ») quand un autre devis de la liste porte ce numéro : c'est l'autre devis qui serait modifié en base
  * (relecture adverse du lot numérotation, 16/11/2026).
@@ -165,6 +176,7 @@ export default function DevisSection({
       sousCompte: estSousCompteSociete(artisan),
       // Pré-validé : le modal stylé en amont fait office de confirm() humain.
       confirmDraftDelete: () => true,
+      estBrouillon: estDevisBrouillon,
     })
 
   // Wrapper : pour les brouillons on ouvre un modal stylé (vs `confirm()` natif
@@ -172,7 +184,7 @@ export default function DevisSection({
   const handleRemoveDoc = (doc: DevisDocument) => {
     // Devis refusé ou expiré : statut terminal, rien à supprimer ni à annuler (les listes n'affichent aucun bouton).
     if (estDevisTerminal(doc.status)) return
-    if (isDocDraftStatus(doc.status, 'devis')) {
+    if (estDevisBrouillon(doc)) {
       setPendingDraftDelete(doc)
       return
     }
@@ -442,11 +454,11 @@ export default function DevisSection({
                               onClick={() => handleRemoveDoc(doc)}
                               className="v22-btn v22-btn-sm"
                               style={{ color: tv.red }}
-                              title={isDocDraftStatus(doc.status, 'devis')
+                              title={estDevisBrouillon(doc)
                                 ? t('proDash.devis.supprimer')
                                 : (locale === 'pt' ? 'Anular' : 'Annuler')}
                             >
-                              {isDocDraftStatus(doc.status, 'devis') ? '🗑️' : '🚫'}
+                              {estDevisBrouillon(doc) ? '🗑️' : '🚫'}
                             </button>
                           )}
                         </div>
@@ -880,15 +892,15 @@ function DevisSectionV5({
                       {!estDevisTerminal(doc.status) && (
                         <button
                           className="v5-btn v5-btn-sm v5-btn-d"
-                          title={isDocDraftStatus(doc.status, 'devis')
+                          title={estDevisBrouillon(doc)
                             ? t('proDash.devis.supprimer')
                             : (locale === 'pt' ? 'Anular' : 'Annuler')}
                           onClick={() => onRemoveDoc(doc)}
-                          aria-label={isDocDraftStatus(doc.status, 'devis')
+                          aria-label={estDevisBrouillon(doc)
                             ? t('proDash.devis.supprimer')
                             : (locale === 'pt' ? 'Anular' : 'Annuler')}
                         >
-                          {isDocDraftStatus(doc.status, 'devis') ? (
+                          {estDevisBrouillon(doc) ? (
                             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
                               <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6h14z"/>
                               <path d="M10 11v6M14 11v6"/>

@@ -342,6 +342,23 @@ describe('Liste Devis V5 — filtre par statut, montant, annulation', () => {
     expect(within(ligneDe('DEV-2026-003')).getByRole('button', { name: 'proDash.devis.supprimer' })).toBeInTheDocument()
   })
 
+  // Devis passé « envoyé » par un bouton Email sans numéro définitif : jamais émis, il est resté un brouillon en base.
+  // Jusqu'au 18/12/2026, il recevait « Annuler » (sans numéro, la fenêtre ne s'ouvrait pas) : impossible à retirer.
+  it.each([
+    ['pro_societe', 'sans numéro', { docNumber: '', clientName: 'Client Email' }, 'Client Email'],
+    ['artisan', 'sans numéro', { docNumber: '', clientName: 'Client Email' }, 'Client Email'],
+    ['pro_societe', 'au numéro provisoire BR-', { docNumber: 'BR-2026-009' }, 'BR-2026-009'],
+    ['artisan', 'au numéro provisoire BR-', { docNumber: 'BR-2026-009' }, 'BR-2026-009'],
+  ] as const)('%s : devis « envoyé » %s → corbeille des brouillons, pas « Annuler »', (r, _cas, champs, repere) => {
+    role.orgRole = r
+    const envoye = { ...DEVIS_3, id: 'd7', status: 'envoye', ...champs }
+    render(<DevisSection {...propsDevis([envoye, DEVIS_1])} />)
+    expect(within(ligneDe(repere)).getByRole('button', { name: 'proDash.devis.supprimer' })).toBeInTheDocument()
+    expect(within(ligneDe(repere)).queryByRole('button', { name: 'Annuler' })).not.toBeInTheDocument()
+    // Témoin : un devis envoyé avec son numéro définitif garde « Annuler ».
+    expect(within(ligneDe('DEV-2026-001')).getByRole('button', { name: 'Annuler' })).toBeInTheDocument()
+  })
+
   it('ancienne mise en page (autres rôles) : devis refusé ou expiré → ni corbeille ni « Annuler »', () => {
     role.orgRole = 'pro_conciergerie'
     render(<DevisSection {...propsDevis([REFUSE, EXPIRE, DEVIS_3])} />)

@@ -28,6 +28,32 @@ beforeEach(() => {
   updateEq.mockClear()
 })
 
+describe('useDocumentCancel — option estBrouillon (18/12/2026)', () => {
+  // DevisSection : un devis passé « envoyé » sans numéro définitif reste un brouillon (estDevisBrouillon).
+  it('le document que l\'option reconnaît est supprimé comme un brouillon, sans fenêtre d\'annulation', () => {
+    const setSavedDocuments = vi.fn()
+    const { result } = renderHook(() => useDocumentCancel<{ id?: string; docNumber?: string; status?: string }>({
+      artisanId: 'art-1', docType: 'devis', confirmDraftDelete: () => true, setSavedDocuments,
+      estBrouillon: d => d.status === 'envoye' && !d.docNumber,
+    }))
+    act(() => result.current.handleRemoveDoc({ id: STABLE_ID, docNumber: '', status: 'envoye' }))
+
+    expect(result.current.cancellingDoc).toBeNull()
+    expect(setSavedDocuments).toHaveBeenCalledTimes(1)
+    expect(updateEq).toHaveBeenCalledWith('id', STABLE_ID)
+  })
+
+  it('sans l\'option : un devis « envoyé » reste un document émis (fenêtre d\'annulation)', () => {
+    const { result } = renderHook(() => useDocumentCancel<{ id?: string; docNumber?: string; status?: string }>({
+      artisanId: 'art-1', docType: 'devis', confirmDraftDelete: () => true, setSavedDocuments: vi.fn(),
+    }))
+    act(() => result.current.handleRemoveDoc({ id: STABLE_ID, docNumber: 'DEV-2026-010', status: 'envoye' }))
+
+    expect(result.current.cancellingDoc).toMatchObject({ docNumber: 'DEV-2026-010' })
+    expect(from).not.toHaveBeenCalled()
+  })
+})
+
 describe('useDocumentCancel — soft-delete DB des brouillons persistés', () => {
   it('brouillon DEVIS avec id stable → UPDATE deleted_at sur table devis', () => {
     const { result } = renderHook(() => useDocumentCancel<{ id?: string; docNumber?: string; status?: string }>({

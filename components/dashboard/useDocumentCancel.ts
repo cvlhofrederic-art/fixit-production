@@ -61,6 +61,11 @@ interface UseDocumentCancelOptions<T extends CancellableDoc> {
   /** Confirme la suppression brouillon ; retourner false annule. */
   confirmDraftDelete: (doc: T) => boolean
   /**
+   * Brouillon supprimable ? Par défaut : statut hors des statuts émis (isDocDraftStatus). Une liste peut l'élargir :
+   * un devis passé « envoyé » sans numéro définitif reste un brouillon (DevisSection, estDevisBrouillon).
+   */
+  estBrouillon?: (doc: T) => boolean
+  /**
    * Salarié invité d'une société BTP : la suppression en base passe par le serveur. Depuis le navigateur, la RLS
    * filtrerait l'UPDATE sans renvoyer d'erreur, et le brouillon reviendrait au rechargement
    * (lib/documents/identite-documents.ts).
@@ -88,7 +93,7 @@ interface UseDocumentCancelReturn<T extends CancellableDoc> {
 export function useDocumentCancel<T extends CancellableDoc>(
   opts: UseDocumentCancelOptions<T>,
 ): UseDocumentCancelReturn<T> {
-  const { artisanId, docType, isSameDoc, confirmDraftDelete, setSavedDocuments, sousCompte } = opts
+  const { artisanId, docType, isSameDoc, confirmDraftDelete, setSavedDocuments, sousCompte, estBrouillon } = opts
   const [cancellingDoc, setCancellingDoc] = useState<T | null>(null)
 
   const matchDoc = (a: T, b: T): boolean => {
@@ -101,7 +106,7 @@ export function useDocumentCancel<T extends CancellableDoc>(
   }
 
   const handleRemoveDoc = useCallback((doc: T) => {
-    if (isDocDraftStatus(doc.status, docType)) {
+    if (estBrouillon ? estBrouillon(doc) : isDocDraftStatus(doc.status, docType)) {
       if (!confirmDraftDelete(doc)) return
       // FR-V1.2 — Sync write-through cache localStorage avec la mutation.
       const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisanId}`) || '[]') as T[]
@@ -143,7 +148,7 @@ export function useDocumentCancel<T extends CancellableDoc>(
     }
     setCancellingDoc(doc)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [artisanId, docType, confirmDraftDelete, setSavedDocuments, sousCompte])
+  }, [artisanId, docType, confirmDraftDelete, setSavedDocuments, sousCompte, estBrouillon])
 
   const handleCancelled = useCallback(() => {
     if (!cancellingDoc) return
