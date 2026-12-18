@@ -1,13 +1,18 @@
 /**
- * Pseudonymes des personnes avant l'envoi au modèle d'IA (décision du 20/11/2026). Dans le contexte, l'historique et la
- * question, les noms des copropriétaires (débiteurs compris), des prestataires et des personnes citées avec leur
- * civilité sont remplacés par des pseudonymes qui ne peuvent pas passer pour des noms : « Copropriétaire 1 »,
- * « Prestataire 2 », « Personne 3 ». `retablir` remet les vrais noms dans la réponse affichée : l'écran ne change pas.
- * Un numéro déjà écrit dans les données (« le copropriétaire 2 du lot 9 ») n'est attribué à personne : la réponse qui
- * le reprend ne reçoit pas un nom au hasard.
+ * Pseudonymes des personnes avant l'envoi au modèle d'IA (décisions du 20/11/2026 et du 18/12/2026). Le remplacement
+ * se fait DANS LE NAVIGATEUR (ia/envoi-ia.ts), avec tous les noms de la base locale (db/noms-connus.ts) : le serveur
+ * ne voit plus les noms et n'importe pas ce module (il contrôle le format, ia/format-pseudonymes.ts). Dans le
+ * contexte, l'historique, la question et les textes des outils, les noms des copropriétaires, des prestataires, des
+ * autres personnes de la base et des personnes citées avec leur civilité sont remplacés par des pseudonymes qui ne
+ * peuvent pas passer pour des noms : « Copropriétaire 1 », « Prestataire 2 », « Personne 3 ». `retablir` remet les
+ * vrais noms dans la réponse affichée : l'écran ne change pas. Un numéro déjà écrit dans les données (« le
+ * copropriétaire 2 du lot 9 ») n'est attribué à personne : la réponse qui le reprend ne reçoit pas un nom au hasard.
  *
- * La table de correspondance n'existe que dans la fermeture de `retablir`, le temps de la requête : rien ne l'exporte,
- * `JSON.stringify` ne la voit pas, elle ne va ni au journal ni dans une trace.
+ * Le répertoire (`creerRepertoireNoms`) ne numérote personne : il se construit une fois par état de la base. Les
+ * numéros sont attribués par appel, à la première apparition dans le texte envoyé (contexte, historique, puis le
+ * reste). La table de correspondance n'existe que dans la fermeture de `retablir`, le temps de l'appel : rien ne
+ * l'exporte, `JSON.stringify` ne la voit pas, elle ne va ni dans le stockage du navigateur, ni au journal, ni dans
+ * une trace.
  *
  * Reconnaissance, dans cet ordre (un passage remplacé n'est plus relu) :
  * 0. texte qui est, en entier, un nom des listes (champ `nom` d'un débiteur…) : son pseudonyme, quelle que soit sa graphie ;
@@ -17,9 +22,11 @@
  *    pas remplacer un mot courant de leur raison sociale ;
  * 2. partie du nom d'une personne : plusieurs mots du nom côte à côte, quelle que soit la casse ; un seul mot (nom de
  *    famille, prénom, nom composé), précédé d'une civilité ou écrit avec une majuscule initiale (un mot seul en
- *    minuscules est un nom commun : « un roc », « couvreur »). Une partie portée par plusieurs personnes devient
- *    « Copropriétaire 1 ou Copropriétaire 2 ». Un mot qui figure aussi dans le nom d'une copropriété, un métier ou une
- *    ville n'est remplacé seul qu'avec sa civilité ;
+ *    minuscules est un nom commun : « un roc », « couvreur »). Une partie portée par deux ou trois personnes devient
+ *    « Copropriétaire 1 ou Copropriétaire 2 » ; par quatre ou plus (nom de famille répandu), un seul « Personne N »
+ *    rétabli tel qu'il a été écrit. Un mot qui figure aussi dans un nom protégé (copropriété, métier, ville,
+ *    tribunal, assureur) n'est remplacé seul qu'avec sa civilité. Les sources secondaires (payeur d'un relevé, libellé
+ *    de compte, partie d'un sinistre…) ne sont reconnues que par leur nom complet (étape 1) ;
  * 3. civilité suivie d'un nom absent des listes (« Mme X » dans une note ou dans la question), sur la même ligne, avec
  *    ses particules (« M. de la X », « Mme Van der X », « M. dos X ») : « Personne N » ; « MM. X et Y » : « MM. Personne 1
  *    et Personne 2 ».
@@ -28,7 +35,8 @@
  * le rétablissement la refait selon l'initiale du vrai nom.
  */
 
-type Role = 'Copropriétaire' | 'Prestataire' | 'Personne'
+export type RolePseudonyme = 'Copropriétaire' | 'Prestataire' | 'Personne'
+type Role = RolePseudonyme
 
 interface Champ {
   /** Chemin de la liste dans le contexte construit par `construireContexteAgent`. */
@@ -36,8 +44,11 @@ interface Champ {
   champ: string
 }
 
-/** Champs du contexte qui portent un nom. Tout nouveau champ de nom du contexte (contexte-agent.ts) se déclare ici. */
-const CHAMPS_NOMS: ReadonlyArray<Champ & { role: Exclude<Role, 'Personne'> }> = [
+/**
+ * Champs du contexte qui portent un nom. Tout nouveau champ de nom du contexte (contexte-agent.ts) se déclare ici ET
+ * dans ia/format-pseudonymes.ts (contrôle du serveur) : un test compare les deux listes.
+ */
+export const CHAMPS_NOMS: ReadonlyArray<Champ & { role: Exclude<Role, 'Personne'> }> = [
   { liste: ['coproprietairesDebiteurs'], champ: 'nom', role: 'Copropriétaire' },
   { liste: ['dossiersImpayes'], champ: 'debiteur', role: 'Copropriétaire' },
   { liste: ['prestataires'], champ: 'nom', role: 'Prestataire' },
@@ -176,34 +187,47 @@ const PROFONDEUR_MAX = 50
 /** Mots d'une partie de nom reconnue seule : couvre un nom de cinq mots (« Marie Claire de La Tour »). */
 const MOTS_MAX_PARTIE = 4
 
+/** Nombre de personnes à partir duquel une partie de nom commune (nom de famille répandu) n'est plus « A ou B ou C… ». */
+const SEUIL_NOM_REPANDU = 4
+
 /**
  * Casse d'un morceau d'expression : « insensible » (expression compilée avec le drapeau i), « majuscule » (première
  * lettre d'un nom propre), « indifférente » (lettres suivantes d'un nom propre, expression sans le drapeau i).
  */
 type Casse = 'insensible' | 'majuscule' | 'indifferente'
 
-interface Entite {
-  pseudonyme: string
-  jeton: string
+/** Nom du répertoire : son rôle et sa graphie d'origine, sans numéro (le numéro est attribué par appel). */
+interface Fiche {
+  role: Role
+  nom: string
 }
 
-/** État d'une requête : vit dans la fermeture de `pseudonymiserNoms`, jamais exporté. */
+/** État d'un appel : vit dans la fermeture de `pseudonymiserAvecRepertoire`, jamais exporté ni gardé d'un appel à l'autre. */
 interface Etat {
   compteurs: Record<Role, number>
   /** Numéros déjà écrits dans les données (« le copropriétaire 2 ») : jamais attribués. */
   reserves: Record<Role, Set<number>>
   /** Pseudonyme (clé repliée, « coproprietaire 1 ») → vrai nom. */
   noms: Map<string, string>
-  /** Texte de chaque jeton provisoire (un pseudonyme, ou plusieurs reliés par « ou »). */
-  jetons: string[]
+  /**
+   * Jetons provisoires. Chacun rend son texte (un pseudonyme, ou plusieurs reliés par « ou ») au moment où il est écrit
+   * dans le texte final : c'est là que les numéros sont attribués, dans l'ordre de lecture.
+   */
+  jetons: Array<() => string>
   /** Personnes citées avec leur civilité : clé → jeton. */
   citees: Map<string, string>
+  /** Nom du répertoire (indice de sa fiche) → son jeton. */
+  jetonsDesFiches: Map<number, string>
+  /** Nom du répertoire (indice de sa fiche) → pseudonyme, numéroté à sa première apparition dans le texte envoyé. */
+  pseudonymes: Map<number, string>
+  /** Partie de nom portée par deux ou trois personnes → jeton « A ou B ». */
+  partagees: Map<string, string>
 }
 
 /**
  * Clés d'une étape et leurs expressions. Chaque texte n'est lu qu'avec les clés dont tous les mots y figurent : une
  * seule expression pour tous les noms coûtait jusqu'à une minute de calcul sur un gros contexte. Une expression par
- * ensemble de clés, compilée une fois pour toute la requête.
+ * ensemble de clés, compilée une fois et gardée avec le répertoire.
  */
 interface Famille {
   /** Premier mot d'une clé → clés qui commencent par lui. */
@@ -214,19 +238,61 @@ interface Famille {
   expressions: Map<string, RegExp | null>
 }
 
-interface Reconnaissance {
-  /** Étape 0 : clé d'un nom des listes, tel qu'il est écrit dans son champ → jeton. */
-  jetonDeLaValeur: ReadonlyMap<string, string>
+/** Nom imposé au répertoire le temps d'un appel : champ de nom du contexte ou nom de l'écran, absent de la base. */
+interface NomImpose {
+  role: Role
+  nom: string
+}
+
+/**
+ * Noms connus de la base locale (db/noms-connus.ts), par rôle. `complets` : sources secondaires (payeur d'un relevé,
+ * libellé de compte, partie d'un sinistre…) reconnues par leur nom complet seulement, jamais par un mot seul.
+ * `proteges` : noms qui ne désignent pas des personnes (copropriétés, métiers, villes, tribunaux, assureurs) ; leurs
+ * mots ne sont pas remplacés seuls, et un nom de la base identique à l'un d'eux ne reçoit pas de pseudonyme.
+ */
+export interface NomsConnus {
+  coproprietaires: readonly string[]
+  prestataires: readonly string[]
+  personnes: readonly string[]
+  complets: ReadonlyArray<{ role: Role; nom: string }>
+  proteges: readonly string[]
+}
+
+/**
+ * Répertoire de reconnaissance, construit une fois par état de la base (`creerRepertoireNoms`) : il ne numérote
+ * personne. Gardé en mémoire dans le navigateur ; jamais sérialisé, jamais envoyé.
+ */
+export interface RepertoireNoms {
+  /** Noms d'origine : le répertoire se reconstruit avec eux quand un appel apporte un nom de plus. */
+  source: NomsConnus
+  imposes: readonly NomImpose[]
+  fiches: readonly Fiche[]
+  /** Étape 0 : clé d'un nom tel qu'il est écrit dans son champ → fiche. */
+  valeurs: ReadonlyMap<string, number>
   /** Étape 1 : noms complets et parties de plusieurs mots, civilité facultative, casse indifférente. */
   complets: Famille
-  jetonDuNom: ReadonlyMap<string, string>
+  /** Contrôle final : noms complets seulement. */
+  nomsComplets: Famille
+  ficheDuNom: ReadonlyMap<string, number>
   /** Étape 2 : parties d'un seul mot précédées d'une civilité (casse indifférente). */
   partiesAvecCivilite: Famille
   /** Étape 2 : parties d'un seul mot écrites comme un nom propre (majuscule initiale exigée par l'expression). */
   partiesNomPropre: Famille
-  jetonDeLaPartie: ReadonlyMap<string, string>
-  /** Texte replié des champs protégés, chaque mot entre espaces. */
+  /** Partie d'un nom → fiches des personnes qui la portent. */
+  porteurs: ReadonlyMap<string, readonly number[]>
+  /** Texte replié des noms protégés, chaque mot entre espaces. */
   protege: string
+  /** Clés des noms protégés. */
+  protegees: ReadonlySet<string>
+}
+
+type Reconnaissance = RepertoireNoms
+
+export interface OptionsPseudonymes {
+  /** Contexte de l'envoi (forme de `construireContexteAgent`) : ses champs de nom s'ajoutent au répertoire. */
+  contexte?: Record<string, unknown>
+  /** Noms affichés par l'écran hors de la base (expéditeur d'un courriel) : reconnus comme des personnes. */
+  nomsEcran?: readonly string[]
 }
 
 export interface Pseudonymisation<T> {
@@ -386,18 +452,37 @@ function variantesCompletes(exact: string, mots: readonly string[], role: Role):
   return [exact, sansPonctuation, [...mots.slice(-1), ...mots.slice(0, -1)].join(' ')]
 }
 
-function nouveauJeton(etat: Etat, texte: string): string {
+function nouveauJeton(etat: Etat, texte: () => string): string {
   etat.jetons.push(texte)
   return `${DEBUT_JETON}${etat.jetons.length - 1}${FIN_JETON}`
 }
 
-function nouvelleEntite(etat: Etat, role: Role, nom: string): Entite {
+/** Prochain pseudonyme libre du rôle, lié au vrai nom dans la table de l'appel. */
+function numeroter(etat: Etat, role: Role, nom: string): string {
   do {
     etat.compteurs[role] += 1
   } while (etat.reserves[role].has(etat.compteurs[role]))
   const pseudonyme = `${role} ${etat.compteurs[role]}`
   etat.noms.set(cle(pseudonyme), nom)
-  return { pseudonyme, jeton: nouveauJeton(etat, pseudonyme) }
+  return pseudonyme
+}
+
+/** Pseudonyme d'un nom du répertoire : numéroté à sa première apparition (petits numéros, sans rapport avec la base). */
+function pseudonymeDe(reco: Reconnaissance, etat: Etat, fiche: number): string {
+  const connu = etat.pseudonymes.get(fiche)
+  if (connu) return connu
+  const { role, nom } = reco.fiches[fiche]
+  const pseudonyme = numeroter(etat, role, nom)
+  etat.pseudonymes.set(fiche, pseudonyme)
+  return pseudonyme
+}
+
+function jetonDe(reco: Reconnaissance, etat: Etat, fiche: number): string {
+  const connu = etat.jetonsDesFiches.get(fiche)
+  if (connu) return connu
+  const jeton = nouveauJeton(etat, () => pseudonymeDe(reco, etat, fiche))
+  etat.jetonsDesFiches.set(fiche, jeton)
+  return jeton
 }
 
 /** Personne citée hors des listes (ou graphie que les étapes 1 et 2 n'ont pas su rattacher) : « Personne N ». */
@@ -405,7 +490,8 @@ function personneCitee(etat: Etat, texte: string, civilite?: string, nom?: strin
   const cleCitee = civilite && nom ? `${CIVILITES.get(replier(civilite)) ?? replier(civilite)} ${cle(nom)}` : cle(texte)
   const existant = etat.citees.get(cleCitee)
   if (existant) return existant
-  const { jeton } = nouvelleEntite(etat, 'Personne', texte)
+  let pseudonyme: string | undefined
+  const jeton = nouveauJeton(etat, () => (pseudonyme ??= numeroter(etat, 'Personne', texte)))
   etat.citees.set(cleCitee, jeton)
   return jeton
 }
@@ -416,62 +502,92 @@ function ajouter<V>(table: Map<string, V[]>, cleTable: string, valeur: V): void 
   table.set(cleTable, liste)
 }
 
-/** Noms déjà rencontrés dans les listes du contexte. */
-interface Repertoire {
-  /** Clé du nom → entité : deux fiches au même nom (deux lots) sont une seule personne pour le modèle. */
-  entites: Map<string, Entite>
-  /** Variante complète du nom → jeton. */
-  complets: Map<string, string>
+/** Répertoire en construction. */
+interface Chantier {
+  fiches: Fiche[]
+  /** Clé du nom → fiche : deux fiches au même nom (deux lots) sont une seule personne pour le modèle. */
+  parCle: Map<string, number>
+  /** Variante complète du nom → fiche. */
+  complets: Map<string, number>
   /** Partie du nom → personnes qui la portent. */
-  parties: Map<string, Entite[]>
-  /** Clé du nom tel qu'il est écrit dans son champ → jeton (le champ entier est remplacé, quelle que soit sa graphie). */
-  valeurs: Map<string, string>
+  parties: Map<string, number[]>
+  /** Clé du nom tel qu'il est écrit dans son champ → fiche (le champ entier est remplacé, quelle que soit sa graphie). */
+  valeurs: Map<string, number>
 }
 
-function enregistrerNom(repertoire: Repertoire, etat: Etat, nom: string, role: Role): void {
+/** `completSeulement` : source secondaire, reconnue par son nom complet, jamais par un mot seul. */
+function enregistrerNom(chantier: Chantier, nom: string, role: Role, completSeulement: boolean): void {
   const { exact, mots } = analyserNom(nom)
   const cleNom = mots.join(' ')
   if (!exact) return
-  const connue = repertoire.entites.get(cleNom)
-  const entite = connue ?? nouvelleEntite(etat, role, nom.trim())
-  if (!repertoire.valeurs.has(cle(nom))) repertoire.valeurs.set(cle(nom), entite.jeton)
-  if (connue) return
-  repertoire.entites.set(cleNom, entite)
+  const connue = chantier.parCle.get(cleNom)
+  const fiche = connue ?? chantier.fiches.push({ role, nom: nom.trim() }) - 1
+  if (!chantier.valeurs.has(cle(nom))) chantier.valeurs.set(cle(nom), fiche)
+  if (connue !== undefined) return
+  chantier.parCle.set(cleNom, fiche)
   for (const variante of variantesCompletes(exact, mots, role)) {
-    if (!repertoire.complets.has(variante)) repertoire.complets.set(variante, entite.jeton)
+    if (!chantier.complets.has(variante)) chantier.complets.set(variante, fiche)
   }
-  if (role === 'Prestataire') return
-  for (const partie of partiesDuNom(mots)) ajouter(repertoire.parties, partie, entite)
+  if (role === 'Prestataire' || completSeulement) return
+  for (const partie of partiesDuNom(mots)) ajouter(chantier.parties, partie, fiche)
 }
 
-/** Noms des listes du contexte → entités numérotées dans l'ordre du contexte, expressions des étapes 1 et 2. */
-function construireReconnaissance(contexte: Record<string, unknown>, etat: Etat): Reconnaissance {
-  const repertoire: Repertoire = { entites: new Map(), complets: new Map(), parties: new Map(), valeurs: new Map() }
-  for (const source of CHAMPS_NOMS) {
-    for (const nom of valeurs(contexte, source)) enregistrerNom(repertoire, etat, nom, source.role)
-  }
-  const { complets, parties } = repertoire
-  // Partie portée par plusieurs personnes : le modèle voit les candidats et peut demander laquelle.
-  const jetonDeLaPartie = new Map(
-    [...parties].map(([partie, liste]) => [
-      partie,
-      liste.length === 1 ? liste[0].jeton : nouveauJeton(etat, liste.map((e) => e.pseudonyme).join(' ou ')),
-    ]),
-  )
+const clesProtegees = (valeursProtegees: readonly string[]) => new Set(valeursProtegees.map(cle))
+
+/**
+ * Noms imposés d'abord (champs de nom du contexte, noms de l'écran : toujours remplacés), puis noms de la base, sauf
+ * ceux qui sont aussi un nom protégé (copropriété saisie comme identité : elle garde son nom).
+ */
+function construire(source: NomsConnus, imposes: readonly NomImpose[]): RepertoireNoms {
+  const chantier: Chantier = { fiches: [], parCle: new Map(), complets: new Map(), parties: new Map(), valeurs: new Map() }
+  const protegees = clesProtegees(source.proteges)
+  const libre = (nom: string) => !protegees.has(cle(nom))
+  for (const { role, nom } of imposes) enregistrerNom(chantier, nom, role, false)
+  for (const nom of source.coproprietaires.filter(libre)) enregistrerNom(chantier, nom, 'Copropriétaire', false)
+  for (const nom of source.prestataires.filter(libre)) enregistrerNom(chantier, nom, 'Prestataire', false)
+  for (const nom of source.personnes.filter(libre)) enregistrerNom(chantier, nom, 'Personne', false)
+  for (const { role, nom } of source.complets) if (libre(nom)) enregistrerNom(chantier, nom, role, true)
+  const { complets, parties } = chantier
   // Plusieurs mots d'un nom côte à côte ne sont pas des mots courants : reconnus quelle que soit la casse, comme le nom
   // complet. Un mot seul (« roc », « petit ») doit être écrit comme un nom propre ou suivre une civilité.
-  const plusieursMots = [...jetonDeLaPartie.keys()].filter((partie) => partie.includes(' '))
-  const motsSeuls = [...jetonDeLaPartie.keys()].filter((partie) => !partie.includes(' '))
-  const valeursProtegees = CHAMPS_PROTEGES.flatMap((champ) => valeurs(contexte, champ))
+  const plusieursMots = [...parties.keys()].filter((partie) => partie.includes(' '))
+  const motsSeuls = [...parties.keys()].filter((partie) => !partie.includes(' '))
   return {
-    jetonDeLaValeur: repertoire.valeurs,
+    source,
+    imposes,
+    fiches: chantier.fiches,
+    valeurs: chantier.valeurs,
     complets: famille([...complets.keys(), ...plusieursMots], (cles) => expressionAvecCivilite(cles, false)),
-    jetonDuNom: complets,
+    nomsComplets: famille(complets.keys(), (cles) => expressionAvecCivilite(cles, false)),
+    ficheDuNom: complets,
     partiesAvecCivilite: famille(motsSeuls, (cles) => expressionAvecCivilite(cles, true)),
     partiesNomPropre: famille(motsSeuls, expressionNomPropre),
-    jetonDeLaPartie,
-    protege: ` ${valeursProtegees.map((valeur) => replier(valeur).replaceAll(/'/g, ' ')).join(' | ')} `,
+    porteurs: parties,
+    protege: ` ${source.proteges.map((valeur) => replier(valeur).replaceAll(/'/g, ' ')).join(' | ')} `,
+    protegees,
   }
+}
+
+/** Répertoire des noms de la base, à construire une fois par état de la base : aucun numéro, aucune expression compilée d'avance. */
+export function creerRepertoireNoms(noms: NomsConnus): RepertoireNoms {
+  return construire(noms, [])
+}
+
+/**
+ * Répertoire de l'appel : celui de la base, ou une copie augmentée quand le contexte ou l'écran apportent un nom ou un
+ * mot protégé que la base ne connaît pas (ordres de service de démonstration, expéditeur d'un courriel). La copie ne
+ * vit que le temps de l'appel.
+ */
+function repertoireDeLAppel(repertoire: RepertoireNoms, { contexte = {}, nomsEcran = [] }: OptionsPseudonymes): RepertoireNoms {
+  const duContexte: NomImpose[] = CHAMPS_NOMS.flatMap((source) => valeurs(contexte, source).map((nom) => ({ role: source.role, nom })))
+  const deLEcran: NomImpose[] = nomsEcran.map((nom) => ({ role: 'Personne', nom }))
+  const nouveaux = [...duContexte, ...deLEcran].filter(({ nom }) => analyserNom(nom).exact && !repertoire.valeurs.has(cle(nom)))
+  const proteges = CHAMPS_PROTEGES.flatMap((champ) => valeurs(contexte, champ)).filter((valeur) => !repertoire.protegees.has(cle(valeur)))
+  if (nouveaux.length === 0 && proteges.length === 0) return repertoire
+  return construire(
+    { ...repertoire.source, proteges: [...repertoire.source.proteges, ...proteges] },
+    [...repertoire.imposes, ...nouveaux],
+  )
 }
 
 /**
@@ -481,28 +597,54 @@ function construireReconnaissance(contexte: Record<string, unknown>, etat: Etat)
 const avecPluriel = (civilite: string | undefined, jeton: string) =>
   civilite && PLURIEL.has(replier(civilite)) ? `${civilite} ${jeton}` : jeton
 
+/** Passage reconnu : la civilité (facultative), le nom tel qu'il est écrit, et le tout. */
+interface Passage {
+  brut: string
+  civilite: string | undefined
+  nom: string
+}
+
+/**
+ * Jeton d'une partie de nom. Une personne : son pseudonyme. Deux ou trois : « A ou B », le modèle voit les candidats et
+ * peut demander laquelle. `SEUIL_NOM_REPANDU` ou plus : un seul « Personne N », rétabli tel qu'il a été écrit.
+ */
+function jetonDeLaPartie(reco: Reconnaissance, etat: Etat, partie: string, { brut, civilite, nom }: Passage): string {
+  const porteurs = reco.porteurs.get(partie) ?? []
+  if (porteurs.length === 0) return personneCitee(etat, brut)
+  if (porteurs.length >= SEUIL_NOM_REPANDU) {
+    return civilite && PLURIEL.has(replier(civilite)) ? `${civilite} ${personneCitee(etat, nom)}` : personneCitee(etat, brut)
+  }
+  if (porteurs.length === 1) return avecPluriel(civilite, jetonDe(reco, etat, porteurs[0]))
+  const partage =
+    etat.partagees.get(partie) ?? nouveauJeton(etat, () => porteurs.map((fiche) => pseudonymeDe(reco, etat, fiche)).join(' ou '))
+  etat.partagees.set(partie, partage)
+  return avecPluriel(civilite, partage)
+}
+
 /** Étape 1 : noms complets (prioritaires sur une partie identique du nom d'une autre personne), parties de plusieurs mots. */
 function remplacerNomsComplets(texte: string, mots: ReadonlySet<string>, reco: Reconnaissance, etat: Etat): string {
   const expression = expressionPour(reco.complets, mots)
   if (!expression) return texte
   return texte.replaceAll(expression, (brut: string, civilite: string | undefined, nom: string) => {
     const cleNom = cle(nom)
-    const jeton = reco.jetonDuNom.get(cleNom) ?? reco.jetonDeLaPartie.get(cleNom)
-    return jeton ? avecPluriel(civilite, jeton) : personneCitee(etat, brut)
+    const fiche = reco.ficheDuNom.get(cleNom)
+    if (fiche !== undefined) return avecPluriel(civilite, jetonDe(reco, etat, fiche))
+    return jetonDeLaPartie(reco, etat, cleNom, { brut, civilite, nom })
   })
 }
 
 /** Étape 2 : mot seul d'un nom précédé d'une civilité, puis écrit comme un nom propre hors des mots protégés. */
 function remplacerParties(texte: string, mots: ReadonlySet<string>, reco: Reconnaissance, etat: Etat): string {
-  const jetonDe = (brut: string, partie: string) => reco.jetonDeLaPartie.get(cle(partie)) ?? personneCitee(etat, brut)
   const avecCivilite = expressionPour(reco.partiesAvecCivilite, mots)
   const etape1 = avecCivilite
-    ? texte.replaceAll(avecCivilite, (brut: string, civilite: string, partie: string) => avecPluriel(civilite, jetonDe(brut, partie)))
+    ? texte.replaceAll(avecCivilite, (brut: string, civilite: string, partie: string) =>
+        jetonDeLaPartie(reco, etat, cle(partie), { brut, civilite, nom: partie }),
+      )
     : texte
   const nomPropre = expressionPour(reco.partiesNomPropre, mots)
   if (!nomPropre) return etape1
   return etape1.replaceAll(nomPropre, (brut: string, partie: string) =>
-    reco.protege.includes(` ${cle(partie)} `) ? brut : jetonDe(brut, partie),
+    reco.protege.includes(` ${cle(partie)} `) ? brut : jetonDeLaPartie(reco, etat, cle(partie), { brut, civilite: undefined, nom: partie }),
   )
 }
 
@@ -533,11 +675,12 @@ function remplacerEtapes(texte: string, reco: Reconnaissance, etat: Etat): strin
 function remplaceur(reco: Reconnaissance, etat: Etat): (texte: string) => string {
   return (texte) => {
     const sansReserves = texte.normalize('NFC').replaceAll(RESERVES, '')
-    const avecJetons = reco.jetonDeLaValeur.get(cle(sansReserves)) ?? remplacerEtapes(sansReserves, reco, etat)
+    const fiche = reco.valeurs.get(cle(sansReserves))
+    const avecJetons = fiche === undefined ? remplacerEtapes(sansReserves, reco, etat) : jetonDe(reco, etat, fiche)
     return avecJetons
       .replaceAll(JETONS_REPETES, '$1')
       .replaceAll(ELISION_DEVANT_JETON, '$1e ')
-      .replaceAll(JETON, (_jeton, index: string) => etat.jetons[Number(index)] ?? '')
+      .replaceAll(JETON, (_jeton, index: string) => etat.jetons[Number(index)]?.() ?? '')
   }
 }
 
@@ -629,32 +772,101 @@ function retablirNoms(texte: string, noms: Noms): string {
 }
 
 /**
- * Remplace, dans `donnees` (contexte, historique, question…), les noms des personnes et des prestataires trouvés dans
- * `contexte` (forme de `construireContexteAgent`), ainsi que les personnes citées avec leur civilité. Fonction pure :
- * la table ne vit que dans la fermeture `retablir`.
+ * Ordre de lecture d'un envoi : le contexte, l'historique, puis le reste (la question). Les numéros suivent cet ordre,
+ * quel que soit l'ordre des clés de l'objet envoyé.
+ */
+const ORDRE_DE_LECTURE: readonly string[] = ['contexte', 'historique']
+
+function transformerEnvoi(donnees: unknown, f: (texte: string) => string): unknown {
+  if (!estObjet(donnees)) return transformer(donnees, f)
+  const cles = Object.keys(donnees)
+  const ordre = [...ORDRE_DE_LECTURE.filter((c) => cles.includes(c)), ...cles.filter((c) => !ORDRE_DE_LECTURE.includes(c))]
+  const lus = new Map<string, unknown>()
+  for (const c of ordre) lus.set(c, transformer(donnees[c], f, 1))
+  return Object.fromEntries(cles.map((c) => [c, lus.get(c)]))
+}
+
+/** Erreur sans détail : le message du moteur recopie l'expression, donc les noms épelés lettre à lettre. */
+const erreurSansDetail = (err: unknown) =>
+  new Error(`Pseudonymisation des noms impossible (${err instanceof Error ? err.name : typeof err})`)
+
+/**
+ * Remplace, dans `donnees` (contexte, historique, question, texte d'un outil…), les noms du répertoire, les champs de
+ * nom du contexte, les noms de l'écran et les personnes citées avec leur civilité. Fonction pure, faite pour le
+ * navigateur (décision du 18/12/2026) : la table de correspondance ne vit que dans la fermeture `retablir`. Les numéros
+ * sont attribués à la première apparition ; deux appels avec le même répertoire ne partagent rien.
  *
  * Une erreur (expression trop grande pour le moteur, sur un nom démesuré) est remplacée par une erreur sans détail :
- * le message du moteur recopie l'expression, donc les noms épelés lettre à lettre, et l'erreur peut atteindre le
- * journal ou Sentry. La requête échoue alors sans rien envoyer au modèle.
+ * elle peut atteindre le journal ou Sentry. L'appelant n'envoie alors rien.
  */
-export function pseudonymiserNoms<T>(donnees: T, contexte: Record<string, unknown>): Pseudonymisation<T> {
+export function pseudonymiserAvecRepertoire<T>(donnees: T, repertoire: RepertoireNoms, options: OptionsPseudonymes = {}): Pseudonymisation<T> {
   try {
-    return pseudonymiser(donnees, contexte)
+    return pseudonymiser(donnees, repertoireDeLAppel(repertoire, options), options.contexte ?? {})
   } catch (err) {
-    throw new Error(`Pseudonymisation des noms impossible (${err instanceof Error ? err.name : typeof err})`)
+    throw erreurSansDetail(err)
   }
 }
 
-function pseudonymiser<T>(donnees: T, contexte: Record<string, unknown>): Pseudonymisation<T> {
+/** Répertoire d'un appel (celui de la base, complété par le contexte et l'écran), pour `contientNomComplet`. */
+export function completerRepertoire(repertoire: RepertoireNoms, options: OptionsPseudonymes): RepertoireNoms {
+  return repertoireDeLAppel(repertoire, options)
+}
+
+const REPERTOIRE_VIDE: NomsConnus = { coproprietaires: [], prestataires: [], personnes: [], complets: [], proteges: [] }
+
+/**
+ * Façade d'avant le 18/12/2026, gardée pour les essais du module : le répertoire est tiré du seul `contexte` (forme de
+ * `construireContexteAgent`). Plus aucun appel serveur : les pseudonymes se posent dans le navigateur (ia/envoi-ia.ts).
+ */
+export function pseudonymiserNoms<T>(donnees: T, contexte: Record<string, unknown>): Pseudonymisation<T> {
+  return pseudonymiserAvecRepertoire(donnees, creerRepertoireNoms(REPERTOIRE_VIDE), { contexte })
+}
+
+function pseudonymiser<T>(donnees: T, reco: Reconnaissance, contexte: Record<string, unknown>): Pseudonymisation<T> {
   const etat: Etat = {
     compteurs: { Copropriétaire: 0, Prestataire: 0, Personne: 0 },
     reserves: numerosReserves([donnees, contexte]),
     noms: new Map(),
     jetons: [],
     citees: new Map(),
+    jetonsDesFiches: new Map(),
+    pseudonymes: new Map(),
+    partagees: new Map(),
   }
-  const reco = construireReconnaissance(contexte, etat)
-  const donneesPseudonymisees = transformer(donnees, remplaceur(reco, etat)) as T
+  const donneesPseudonymisees = transformerEnvoi(donnees, remplaceur(reco, etat)) as T
   const { noms } = etat
   return { donnees: donneesPseudonymisees, retablir: (texte) => retablirNoms(texte, noms) }
+}
+
+/** Chaînes et clés d'une valeur JSON, jusqu'à la profondeur maximale. */
+function* chainesEtCles(valeur: unknown, profondeur = 0): Generator<string> {
+  if (typeof valeur === 'string') yield valeur
+  else if (typeof valeur === 'object' && valeur !== null && profondeur < PROFONDEUR_MAX) {
+    for (const [cleObjet, element] of Object.entries(valeur)) {
+      if (!Array.isArray(valeur)) yield cleObjet
+      yield* chainesEtCles(element, profondeur + 1)
+    }
+  }
+}
+
+/**
+ * Contrôle final avant l'envoi : vrai si un nom complet du répertoire (nom entier, nom inversé, prestataire avec ou
+ * sans sa forme juridique) figure encore dans une chaîne ou une clé de `valeur`, quelle que soit la casse, avec ou sans
+ * accents. Ne rend jamais le nom trouvé ; une erreur du moteur est remplacée par une erreur sans détail.
+ */
+export function contientNomComplet(repertoire: RepertoireNoms, valeur: unknown): boolean {
+  try {
+    for (const brut of chainesEtCles(valeur)) {
+      const texte = brut.normalize('NFC')
+      const expression = expressionPour(repertoire.nomsComplets, new Set(motsDe(texte)))
+      if (!expression) continue
+      expression.lastIndex = 0
+      const trouve = expression.test(texte)
+      expression.lastIndex = 0
+      if (trouve) return true
+    }
+    return false
+  } catch (err) {
+    throw erreurSansDetail(err)
+  }
 }

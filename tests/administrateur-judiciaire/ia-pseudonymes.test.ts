@@ -3,7 +3,13 @@ import { describe, expect, it } from 'vitest'
 import type { CoproprieteVue } from '@/lib/administrateur-judiciaire/domain/coproprietes'
 import type { Coproprietaire, Impaye, Lot, NotificationLocale, Prestataire } from '@/lib/administrateur-judiciaire/db/schema'
 import { construireContexteAgent } from '@/lib/administrateur-judiciaire/ia/contexte-agent'
-import { pseudonymiserNoms } from '@/lib/administrateur-judiciaire/ia/pseudonymes'
+import {
+  contientNomComplet,
+  creerRepertoireNoms,
+  pseudonymiserAvecRepertoire,
+  pseudonymiserNoms,
+  type NomsConnus,
+} from '@/lib/administrateur-judiciaire/ia/pseudonymes'
 
 /**
  * Pseudonymes des personnes avant l'envoi au modèle d'IA (décision du 20/11/2026) : aucun nom du contexte ne part
@@ -419,4 +425,195 @@ describe('pseudonymiserNoms — cas limites', () => {
     expect(donnees.message).toBe('Échéances de la semaine ?')
     expect(retablir('Copropriétaire 1 doit 10 €')).toBe('Copropriétaire 1 doit 10 €')
   })
+})
+
+/**
+ * Répertoire explicite (décision du 18/12/2026) : les pseudonymes sont posés dans le navigateur avec tous les noms de
+ * la base locale, et non plus avec les seules listes du contexte. Tous les noms sont inventés pour ce test.
+ */
+const NOMS_BASE: NomsConnus = {
+  coproprietaires: ['Ondine Kervaliec', 'Noé Kervaliec', 'Maëlle Trévignon', 'Gwenaël Lostanvec', 'M. Basile Roc'],
+  prestataires: ['Atelier Brumaire SARL'],
+  personnes: ['Solène Arzhuraz', 'Corentin Vaudrimey', 'Azilis Kerlouarn', 'Tugdual Penhoadic', 'Enora Maréchal'],
+  complets: [
+    { role: 'Personne', nom: 'TREVOUX YANNIG' },
+    { role: 'Copropriétaire', nom: 'Indivision Lostanvec Pradigou' },
+    { role: 'Prestataire', nom: 'Cabinet Morvézen Courtage' },
+  ],
+  proteges: ["Les Jardins d'Ondine", 'Couvreur', 'Rocheville', 'Tribunal judiciaire de Morlaix', 'Résidence du Maréchal'],
+}
+
+const FRAGMENTS_BASE = [
+  'kervaliec', 'trevignon', 'maelle', 'lostanvec', 'gwenael', 'basile', 'brumaire', 'arzhuraz', 'solene', 'vaudrimey',
+  'corentin', 'kerlouarn', 'azilis', 'penhoadic', 'tugdual', 'trevoux', 'yannig', 'pradigou', 'morvezen',
+]
+const fuitesBase = (valeur: unknown) => FRAGMENTS_BASE.filter((fragment) => replier(JSON.stringify(valeur)).includes(fragment))
+
+describe('pseudonymiserAvecRepertoire — noms de toute la base', () => {
+  const repertoire = creerRepertoireNoms(NOMS_BASE)
+  const lire = (message: string) => pseudonymiserAvecRepertoire({ message }, repertoire).donnees.message
+
+  it('copropriétaire à jour, absent du contexte, cité sans civilité dans une notification : remplacé', () => {
+    const contexte = {
+      coproprietairesDebiteurs: [{ nom: 'Ondine Kervaliec', solde: -4200 }],
+      notificationsRecentes: [{ titre: 'Dossier', description: 'Maëlle Trévignon a déposé un dossier ; Trévignon rappelle demain' }],
+    }
+    const { donnees, retablir } = pseudonymiserAvecRepertoire({ contexte, message: 'Que faire ?' }, repertoire, { contexte })
+    expect(fuitesBase(donnees)).toEqual([])
+    expect(donnees.contexte.notificationsRecentes[0].description).toBe('Copropriétaire 2 a déposé un dossier ; Copropriétaire 2 rappelle demain')
+    expect(retablir('Rappeler Copropriétaire 2.')).toBe('Rappeler Maëlle Trévignon.')
+  })
+
+  it('tâche, objet d’une échéance, motif du mandat et notification de l’ordonnance : remplacés', () => {
+    const contexte = {
+      coproprietes: [
+        { nom: "Les Jardins d'Ondine", mandat: { motif: 'Carence signalée par Gwenaël Lostanvec', notificationOrdonnance: 'Notifiée à Lostanvec le 02/06' } },
+      ],
+      echeances: [{ objet: 'Rendez-vous avec Solène Arzhuraz', base: 'Ordonnance de Corentin Vaudrimey' }],
+      taches: [{ libelle: 'Rappeler Maëlle Trévignon' }],
+    }
+    const { donnees } = pseudonymiserAvecRepertoire({ contexte }, repertoire, { contexte })
+    expect(fuitesBase(donnees)).toEqual([])
+    expect(donnees.contexte.coproprietes[0].nom).toBe("Les Jardins d'Ondine")
+    expect(donnees.contexte.coproprietes[0].mandat).toEqual({ motif: 'Carence signalée par Copropriétaire 1', notificationOrdonnance: 'Notifiée à Copropriétaire 1 le 02/06' })
+    expect(donnees.contexte.echeances[0]).toEqual({ objet: 'Rendez-vous avec Personne 1', base: 'Ordonnance de Personne 2' })
+    expect(donnees.contexte.taches[0].libelle).toBe('Rappeler Copropriétaire 2')
+  })
+
+  it('identité : « prénom nom », « nom prénom », « Mme nom », nom seul avec majuscule ; rôle selon la liste', () => {
+    expect(lire('Maëlle Trévignon, Trévignon Maëlle, Mme Trévignon puis Trévignon')).toBe(
+      'Copropriétaire 1, Copropriétaire 1, Copropriétaire 1 puis Copropriétaire 1',
+    )
+    // Identité sans position (contact, magistrat, collaborateur, notaire) : « Personne N ».
+    expect(lire('Azilis Kerlouarn, Me Penhoadic et Vaudrimey Corentin')).toBe('Personne 1, Personne 2 et Personne 3')
+  })
+
+  it('source « nom complet seulement » (payeur d’un relevé, libellé de compte) : un mot seul du nom n’est pas remplacé', () => {
+    expect(lire('Virement de Trevoux Yannig reçu')).toBe('Virement de Personne 1 reçu')
+    expect(lire('Virement de trevoux yannig reçu')).toBe('Virement de Personne 1 reçu')
+    expect(lire('La ville de Trevoux et Yannig, le voisin')).toBe('La ville de Trevoux et Yannig, le voisin')
+    expect(lire('Compte Indivision Lostanvec Pradigou soldé ; Pradigou absent')).toBe('Compte Copropriétaire 1 soldé ; Pradigou absent')
+    expect(lire('Courtier : Cabinet Morvézen Courtage')).toBe('Courtier : Prestataire 1')
+  })
+
+  it('nom de famille porté par quatre personnes : un seul « Personne N », rétabli tel qu’il a été écrit', () => {
+    const famille = creerRepertoireNoms({
+      coproprietaires: ['Ondine Kervaliec', 'Noé Kervaliec', 'Lubin Kervaliec', 'Sterenn Kervaliec'],
+      prestataires: [], personnes: [], complets: [], proteges: [],
+    })
+    const { donnees, retablir } = pseudonymiserAvecRepertoire({ message: 'Combien doit Kervaliec ? Et Noé Kervaliec ? Et Mme Kervaliec ?' }, famille)
+    expect(donnees.message).toBe('Combien doit Personne 1 ? Et Copropriétaire 1 ? Et Personne 2 ?')
+    expect(retablir('Personne 1 : à préciser. Copropriétaire 1 doit 10 €. Personne 2 : inconnue.')).toBe(
+      'Kervaliec : à préciser. Noé Kervaliec doit 10 €. Mme Kervaliec : inconnue.',
+    )
+    // Porté par deux personnes : le modèle voit les deux candidats (inchangé).
+    expect(lire('Combien doit Kervaliec ?')).toBe('Combien doit Copropriétaire 1 ou Copropriétaire 2 ?')
+  })
+
+  it('numéros à la première apparition : contexte, puis historique, puis question, quelle que soit la taille de la base', () => {
+    const grand = creerRepertoireNoms({
+      ...NOMS_BASE,
+      coproprietaires: [...Array.from({ length: 1000 }, (_, i) => `Prénom${i} Kerfictif${i}`), ...NOMS_BASE.coproprietaires],
+    })
+    expect(pseudonymiserAvecRepertoire({ message: 'Où en est Maëlle Trévignon ?' }, grand).donnees.message).toBe('Où en est Copropriétaire 1 ?')
+    const contexte = { coproprietairesDebiteurs: [{ nom: 'Gwenaël Lostanvec' }] }
+    // L'ordre des clés de l'envoi ne compte pas : le contexte est lu d'abord, puis l'historique, puis le reste.
+    const { donnees } = pseudonymiserAvecRepertoire(
+      { message: 'Et Maëlle Trévignon ?', historique: [{ role: 'user', content: 'Ondine Kervaliec ?' }], contexte },
+      grand,
+      { contexte },
+    )
+    expect(Object.keys(donnees)).toEqual(['message', 'historique', 'contexte'])
+    expect(donnees.contexte.coproprietairesDebiteurs[0].nom).toBe('Copropriétaire 1')
+    expect(donnees.historique[0].content).toBe('Copropriétaire 2 ?')
+    expect(donnees.message).toBe('Et Copropriétaire 3 ?')
+  })
+
+  it('un même répertoire sert deux appels de suite : numéros indépendants, rien ne passe de l’un à l’autre', () => {
+    const premier = pseudonymiserAvecRepertoire({ message: 'Ondine Kervaliec puis Mme Ystarion' }, repertoire)
+    const second = pseudonymiserAvecRepertoire({ message: 'Maëlle Trévignon puis M. Velasque' }, repertoire)
+    expect(premier.donnees.message).toBe('Copropriétaire 1 puis Personne 1')
+    expect(second.donnees.message).toBe('Copropriétaire 1 puis Personne 1')
+    expect(premier.retablir('Copropriétaire 1 et Personne 1')).toBe('Ondine Kervaliec et Mme Ystarion')
+    expect(second.retablir('Copropriétaire 1 et Personne 1')).toBe('Maëlle Trévignon et M. Velasque')
+    expect(second.retablir('Copropriétaire 2')).toBe('Copropriétaire 2')
+  })
+
+  it('noms de l’écran (expéditeur d’un courriel) : remplacés dans la question et le fil', () => {
+    const { donnees, retablir } = pseudonymiserAvecRepertoire(
+      { message: 'Réponds au courriel de Nolwenn Ploumarec.\nNolwenn Ploumarec (10:02) : merci.\nCabinet : bien reçu, Mme Ploumarec.' },
+      repertoire,
+      { nomsEcran: ['Nolwenn Ploumarec'] },
+    )
+    expect(donnees.message).toBe('Réponds au courriel de Personne 1.\nPersonne 1 (10:02) : merci.\nCabinet : bien reçu, Personne 1.')
+    expect(retablir('Bonjour Personne 1,')).toBe('Bonjour Nolwenn Ploumarec,')
+  })
+
+  it('champ de nom du contexte absent de la base : ajouté au répertoire le temps de l’appel', () => {
+    const contexte = { ecransDemonstration: { ordresDeService: [{ presta: 'Serrurerie Quélennec' }] } }
+    const { donnees } = pseudonymiserAvecRepertoire({ contexte, message: 'Relancer Serrurerie Quélennec' }, repertoire, { contexte })
+    expect(donnees.contexte.ecransDemonstration.ordresDeService[0].presta).toBe('Prestataire 1')
+    expect(donnees.message).toBe('Relancer Prestataire 1')
+    // Rien n'en reste dans le répertoire commun.
+    expect(lire('Relancer Serrurerie Quélennec')).toBe('Relancer Serrurerie Quélennec')
+  })
+
+  it('nom de la base identique à un nom protégé (copropriété aussi saisie comme identité) : jamais un pseudonyme', () => {
+    const avecSyndicat = creerRepertoireNoms({ ...NOMS_BASE, complets: [{ role: 'Copropriétaire', nom: "Les Jardins d'Ondine" }] })
+    expect(pseudonymiserAvecRepertoire({ message: "Budget des Jardins d'Ondine ? Les Jardins d'Ondine sont à jour." }, avecSyndicat).donnees.message).toBe(
+      "Budget des Jardins d'Ondine ? Les Jardins d'Ondine sont à jour.",
+    )
+  })
+
+  it('limites figées : mot seul en minuscules, nom hors base sans civilité, mot courant qui est aussi un nom', () => {
+    // L1 : un nom seul en minuscules n'est pas reconnu (il part) ; plusieurs mots du nom en minuscules le sont.
+    expect(lire('trévignon doit combien ?')).toBe('trévignon doit combien ?')
+    expect(lire('maëlle trévignon doit combien ?')).toBe('Copropriétaire 1 doit combien ?')
+    // L4 : nom absent de la base, sans civilité : il part.
+    expect(lire('Appeler Ystarion Velasque demain')).toBe('Appeler Ystarion Velasque demain')
+    // L7 : mot courant qui est aussi un nom de famille, écrit avec une majuscule : remplacé à tort.
+    expect(lire('Roc a appelé. Un roc est tombé.')).toBe('Copropriétaire 1 a appelé. Un roc est tombé.')
+    // Mot qui figure aussi dans un nom protégé (copropriété, tribunal…) : laissé sans sa civilité.
+    expect(lire('Le Maréchal a signé ; Mme Maréchal aussi ; Enora Maréchal enfin')).toBe('Le Maréchal a signé ; Personne 1 aussi ; Personne 1 enfin')
+  })
+
+  it('contrôle final : dit si un nom complet connu figure encore, sans jamais le rendre', () => {
+    expect(contientNomComplet(repertoire, { a: ['Dossier de maëlle  TRÉVIGNON'] })).toBe(true)
+    expect(contientNomComplet(repertoire, { texte: 'atelier brumaire' })).toBe(true)
+    expect(contientNomComplet(repertoire, { 'Trevoux Yannig': 1 })).toBe(true)
+    expect(contientNomComplet(repertoire, { texte: 'Copropriétaire 1, Trévignon, Maëlle. Trévignon et le Rocher' })).toBe(false)
+    const { donnees } = pseudonymiserAvecRepertoire({ message: 'Maëlle Trévignon, Atelier Brumaire et Trevoux Yannig' }, repertoire)
+    expect(contientNomComplet(repertoire, donnees)).toBe(false)
+  })
+
+  it('borne de temps : 1 000 noms, envoi de 182 000 caractères avec un nom par phrase', () => {
+    const personnes = Array.from({ length: 800 }, (_, i) => `Prénom${i} ${i % 3 === 0 ? 'de ' : ''}Kerfictif${i}`)
+    const prestataires = Array.from({ length: 200 }, (_, i) => `Entreprise Fictive${i} SARL`)
+    const debutRepertoire = performance.now()
+    const grand = creerRepertoireNoms({ coproprietaires: personnes, prestataires, personnes: [], complets: [], proteges: ['Rocheville'] })
+    expect(performance.now() - debutRepertoire).toBeLessThan(1000)
+    const phrase = (i: number) => `${personnes[i % 800]} doit 120 € et ${prestataires[i % 200]} intervient jeudi. `
+    const texte = (taille: number, depart: number) => {
+      let sortie = ''
+      for (let i = depart; sortie.length < taille; i++) sortie += phrase(i)
+      return sortie.slice(0, taille)
+    }
+    const envoi = {
+      contexte: { notificationsRecentes: Array.from({ length: 55 }, (_, i) => ({ description: texte(1000, i * 13) })) },
+      historique: Array.from({ length: 20 }, (_, i) => ({ role: 'user', content: texte(6000, i * 101) })),
+      message: texte(4000, 7),
+    }
+    expect(JSON.stringify(envoi).length).toBeGreaterThan(175_000)
+    const debut = performance.now()
+    const { donnees, retablir } = pseudonymiserAvecRepertoire(envoi, grand, { contexte: envoi.contexte })
+    expect(performance.now() - debut).toBeLessThan(5000)
+    const debutControle = performance.now()
+    expect(contientNomComplet(grand, donnees)).toBe(false)
+    expect(performance.now() - debutControle).toBeLessThan(500)
+    expect(JSON.stringify(donnees)).not.toMatch(/Kerfictif\d|Fictive\d/)
+    const reponse = Array.from({ length: 400 }, (_, i) => `Copropriétaire ${i + 1} doit payer. `).join('').slice(0, 8000)
+    const debutRetour = performance.now()
+    expect(retablir(reponse)).toMatch(/Kerfictif\d/)
+    expect(performance.now() - debutRetour).toBeLessThan(100)
+  }, 30_000)
 })
