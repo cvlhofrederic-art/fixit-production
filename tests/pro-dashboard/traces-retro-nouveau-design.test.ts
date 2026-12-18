@@ -83,8 +83,8 @@ const CLASSES = [
   'ch-bar', 'ch-bar-v', 'ch-bar-lb', 'libelle-champ', 'bouton-fichier', 'champ-lien', 'bouton-copier',
   // Relectures du 18/12/2026 : absences du mois et de la semaine de l'agenda, encadré d'impact de la Météo.
   'pastille-mois', 'absence-entete', 'impact-meteo',
-  // Étiquettes jaunes (18/12/2026) : bandeau d'en-tête écrit en ligne, effacé sous l'étiquette.
-  'carte-entete',
+  // Étiquettes jaunes (18/12/2026) : bandeau d'en-tête écrit en ligne, effacé sous l'étiquette ; titre des modules.
+  'carte-entete', 'titre-modules',
   // Troisième passe (18/12/2026) : états avec données (lignes, détails, fenêtres remplies).
   'agd-ev', 'agd-journee', 'agd-legende', 'agd-mois', 'agd-mois-texte', 'agd-rdv-corps', 'agd-rdv-motif',
   'appro-meilleur', 'bot-action', 'bot-aide', 'chant-adresse', 'chant-docs', 'chant-docs-btn', 'chant-docs-vide',
@@ -318,6 +318,12 @@ describe('traces du design Rétro, reprises par le nouveau design seulement', ()
     expect(etiquette?.selecteurs).toContain('#artisan-dashboard-v5.dn-app .v5-card[style*="padding: 10px 14px"] > .v5-st:first-child')
     expect(corps('#artisan-dashboard-v5.dn-app .v5-card > .carte-entete:first-child')).toContain('border-bottom: 0 !important')
     expect(corps('#artisan-dashboard-v5.dn-app .v5-card[style*="padding: 10px 14px"] > .v5-st:first-child')).toContain('margin: -10px 0 10px -14px !important')
+    // Cartes à rembourrage ou bandeau propres : Horaires, graphique du CA, modules, parrainage, Bourse aux marchés (v22).
+    for (const selecteur of [
+      '.v5-card.h-card > .h-card-h:first-child > .v5-st:first-child', '.cpta-chart-card > .cpta-chart-title:first-child',
+      '.v5-card .titre-modules', '.v5-card > .parr-legende:first-child',
+      '.v22-card:not(.devis-create .v22-card) > .v22-card-head:first-child > .v22-card-title:first-child',
+    ]) expect(etiquette?.selecteurs, selecteur).toContain(`#artisan-dashboard-v5.dn-app ${selecteur}`)
     // Lien logé dans un titre (« Voir tout → » de l'accueil) : hors de l'étiquette, en haut à droite de la carte.
     const action = toutes.find(r => r.selecteurs.some(s => s.endsWith('> .v5-st:first-child[style*="flex"] > [style*="margin-left: auto"]')))
     expect(action?.corps).toContain('position: absolute')

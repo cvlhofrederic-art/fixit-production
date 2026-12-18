@@ -311,7 +311,7 @@ function OrganisationDuMenu({
         <div className="v5-card" style={{ padding: '1.25rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', gap: 8 }}>
             <div>
-              <span style={{ fontSize: 13, fontWeight: 700 }}>{isPt ? '📦 ORGANIZAÇÃO DO MENU' : '📦 ORGANISATION DU MENU'}</span>
+              <span className="titre-modules" style={{ fontSize: 13, fontWeight: 700 }}><span className="emoji-retro emoji-titre">📦</span> {isPt ? 'ORGANIZAÇÃO DO MENU' : 'ORGANISATION DU MENU'}</span>
               <br />
               <span className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)' }}>
                 {isPt ? 'Arraste e largue, escreva um número para reordenar ou utilize as setas' : 'Glissez-déposez, tapez un numéro pour réordonner, ou utilisez les flèches'}

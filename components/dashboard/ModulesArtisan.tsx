@@ -121,7 +121,7 @@ export default function ModulesArtisan({ ALL_MODULES, modulesConfig, saveModules
       <div className="v5-card" style={{ padding: '1.25rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', gap: 8 }}>
           <div>
-            <span style={{ fontSize: 13, fontWeight: 700 }}>{isPt ? '📦 MÓDULOS DO MENU' : '📦 MODULES DU MENU'}</span>
+            <span className="titre-modules" style={{ fontSize: 13, fontWeight: 700 }}><span className="emoji-retro emoji-titre">📦</span> {isPt ? 'MÓDULOS DO MENU' : 'MODULES DU MENU'}</span>
             <br />
             <span className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)' }}>
               {isPt ? `Sempre no menu: ${enumerer(entreesFixes, 'e')}` : `Toujours dans le menu : ${enumerer(entreesFixes, 'et')}`}

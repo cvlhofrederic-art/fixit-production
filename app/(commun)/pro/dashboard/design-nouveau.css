@@ -2306,15 +2306,23 @@ body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast]
    modules quand c'est cohérent »), d'après sa maquette retouchée de « Mon profil ». Le titre en tête d'une carte devient
    une étiquette jaune en capitales, collée au coin supérieur gauche de la carte (rayon de la carte en haut à gauche,
    12 px en bas à droite). Cohérent = titre en tête d'une carte de module, de réglages ou de formulaire de devis. Pas :
-   les tuiles de chiffres de l'accueil, une carte vide (.etat-vide) ou à rembourrage écrit en ligne (tuiles, résumés), les
-   plages d'intervention (.h-card, à rembourrage et bandeau propres), où l'étiquette ne tomberait pas dans le coin ; ni
-   une fenêtre (.fen-carte), dont le titre reste celui de la fenêtre. Mon profil (.set-layout) a ses propres règles plus
-   haut. Le Rétro n'a rien de tout cela (règles sous .dn-app). ─── */
+   les tuiles de chiffres de l'accueil, une carte vide (.etat-vide), une tuile à rembourrage écrit en ligne, ni une
+   fenêtre (.fen-carte), dont le titre reste celui de la fenêtre. Les cartes à rembourrage ou bandeau propres (bandeaux
+   .carte-entete, résumés de Contas, plages d'intervention .h-card, organisation du menu, lien de parrainage, cartes v22
+   de la Bourse aux marchés) ont leurs règles plus bas, calées sur ce rembourrage. Mon profil (.set-layout) a ses propres
+   règles plus haut. Le Rétro n'a rien de tout cela (règles sous .dn-app). ─── */
 #artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.etat-vide):not(.fen-carte):not(.h-card):not(.accueil-synthese > *)) > :is(.v5-st, .petit-titre):first-child,
 #artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.etat-vide):not(.fen-carte):not(.h-card):not(.accueil-synthese > *)) > div:first-child:not([style]):not([class*="v5-"]) > .v5-st:first-child,
 #artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.etat-vide):not(.fen-carte):not(.h-card):not(.accueil-synthese > *)) > div:first-child[style*="display: flex"]:not([style*="padding"]):not([class*="v5-"]) > .v5-st:first-child,
 #artisan-dashboard-v5.dn-app .v5-card > .carte-entete:first-child > .v5-st:first-child,
 #artisan-dashboard-v5.dn-app .v5-card[style*="padding: 10px 14px"] > .v5-st:first-child,
+#artisan-dashboard-v5.dn-app .v5-card.h-card > .h-card-h:first-child > .v5-st:first-child,
+#artisan-dashboard-v5.dn-app .v5-card.h-card > .h-card-h:first-child > div:first-child > .v5-st:first-child,
+#artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.etat-vide):not(.fen-carte):not(.h-card):not(.accueil-synthese > *)) > .result-headline:first-child > h2:first-child,
+#artisan-dashboard-v5.dn-app .cpta-chart-card > .cpta-chart-title:first-child,
+#artisan-dashboard-v5.dn-app .v5-card .titre-modules,
+#artisan-dashboard-v5.dn-app .v5-card > .parr-legende:first-child,
+#artisan-dashboard-v5.dn-app .v22-card:not(.devis-create .v22-card) > .v22-card-head:first-child > .v22-card-title:first-child,
 #artisan-dashboard-v5.dn-app .devis-create .v22-card-head > .v22-card-title:first-child,
 #artisan-dashboard-v5.dn-app .dvbtp-root .dv-section > .dv-section-t:first-child,
 #artisan-dashboard-v5.dn-app .dvbtp-root .dv-section > .dv-section-head:first-child > .dv-section-t:first-child,
@@ -2355,9 +2363,10 @@ body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast]
 /* L'étiquette laisse la place de l'action : sur une carte étroite, elle passe à la ligne au lieu de la recouvrir. */
 #artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.etat-vide):not(.fen-carte):not(.h-card):not(.accueil-synthese > *)) > .v5-st:first-child[style*="flex"]:has(> [style*="margin-left: auto"]),
 #artisan-dashboard-v5.dn-app .dvbtp-root .dv-section > .dv-section-t:first-child[style*="space-between"]:has(> :last-child:not(:first-child)) { max-width: calc(100% - 100px); }
-/* Compteur logé dans le titre (« Offres reçues » des demandes de prix) : pastille blanche sur l'étiquette, au lieu du
-   jaune pâle qui s'y fondait, à la hauteur de la ligne. */
-#artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.etat-vide):not(.fen-carte):not(.h-card):not(.accueil-synthese > *)) > .v5-st:first-child > .v5-badge { min-height: 0; padding: 1px 7px; background: #fff !important; color: var(--dn-ink) !important; font-size: 11px !important; line-height: 1.25; }
+/* Compteur ou pastille logés dans le titre (« Offres reçues » des demandes de prix, statut de TVA de « Intégrer au
+   devis » des matériaux) : pastille blanche sur l'étiquette, au lieu du jaune pâle qui s'y fondait, à la hauteur de la
+   ligne, dans sa casse, et qui passe à la ligne plutôt que de déborder de l'étiquette. */
+#artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.etat-vide):not(.fen-carte):not(.h-card):not(.accueil-synthese > *)) > :is(.v5-st, .petit-titre):first-child > .v5-badge { min-height: 0; padding: 1px 7px; background: #fff !important; color: var(--dn-ink) !important; font-size: 11px !important; line-height: 1.25; letter-spacing: 0; text-transform: none; white-space: normal; }
 /* La bascule des déchets s'ouvrait au clic sur toute la largeur de l'en-tête : une bande transparente de la hauteur de
    l'étiquette, rattachée au titre, le garde. */
 #artisan-dashboard-v5.dn-app .dvbtp-root .dv-section:has(> .dv-section-t:first-child[style*="space-between"] > :last-child:not(:first-child)) > .dv-section-t:first-child[style*="cursor: pointer"]::after { content: ''; position: absolute; top: 0; right: 0; left: 0; height: 28px; }
@@ -2380,6 +2389,31 @@ body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast]
 #artisan-dashboard-v5.dn-app .v5-card > .carte-entete:first-child > :not(:first-child) { margin-top: 10px; }
 /* Résumés de Contas (rembourrage de 10 px 14 px écrit en ligne) : l'étiquette rejoint leur coin. */
 #artisan-dashboard-v5.dn-app .v5-card[style*="padding: 10px 14px"] > .v5-st:first-child { margin: -10px 0 10px -14px !important; }
+/* Plages d'intervention et acceptation des demandes (Horaires : carte sans rembourrage, bandeau .h-card-h propre) : le
+   bandeau perd son rembourrage du haut et son titre rejoint le coin ; la pastille ou le bouton restent à droite, un peu
+   plus bas. */
+#artisan-dashboard-v5.dn-app .v5-card.h-card > .h-card-h:first-child { padding: 0 20px 12px; align-items: flex-start; }
+#artisan-dashboard-v5.dn-app .v5-card.h-card > .h-card-h:first-child > .v5-st:first-child { margin: 0 0 0 -20px !important; }
+#artisan-dashboard-v5.dn-app .v5-card.h-card > .h-card-h:first-child > div:first-child > .v5-st:first-child { margin: 0 0 6px -20px !important; }
+#artisan-dashboard-v5.dn-app .v5-card.h-card > .h-card-h:first-child > :not(:first-child) { margin-top: 10px; }
+/* Résultats de l'estimation des matériaux et graphique du chiffre d'affaires (cartes de 22 px) : leur titre devient
+   l'étiquette. */
+#artisan-dashboard-v5.dn-app :where(.v5-card:not([style*="padding"]):not(.etat-vide):not(.fen-carte):not(.h-card):not(.accueil-synthese > *)) > .result-headline:first-child > h2:first-child { margin: -22px 0 8px -22px !important; }
+#artisan-dashboard-v5.dn-app .cpta-chart-card > .cpta-chart-title:first-child { margin: -22px 0 16px -22px !important; }
+/* Organisation du menu (Modules, rembourrage de 1,25 rem écrit en ligne) : le titre, logé dans la rangée titre et
+   bouton, rejoint le coin ; le saut de ligne qui le suivait n'a plus d'objet. */
+#artisan-dashboard-v5.dn-app .v5-card > div:first-child:has(> div:first-child > .titre-modules:first-child) { margin-top: -20px; align-items: flex-start !important; }
+#artisan-dashboard-v5.dn-app .v5-card > div:first-child:has(> div:first-child > .titre-modules:first-child) > :not(:first-child) { margin-top: 10px; }
+#artisan-dashboard-v5.dn-app .v5-card .titre-modules { margin: 0 0 8px -20px !important; }
+#artisan-dashboard-v5.dn-app .v5-card .titre-modules + br { display: none; }
+/* Lien de parrainage (rembourrage de 1,25 rem écrit en ligne, carte centrée) : sa légende devient l'étiquette, au coin. */
+#artisan-dashboard-v5.dn-app .v5-card > .parr-legende:first-child { margin: -20px 0 12px -20px !important; }
+/* Cartes v22 hors du devis (Bourse aux marchés : filtres, appels d'offres, candidatures, contrats, préférences) : même
+   traitement que celles du devis artisan ; un compteur écrit sur fond jaune dans le titre passe en blanc. */
+#artisan-dashboard-v5.dn-app .v22-card:not(.devis-create .v22-card) > .v22-card-head:first-child:has(> .v22-card-title:first-child) { padding: 0 !important; border-bottom: 0 !important; background: none !important; align-items: flex-start !important; }
+#artisan-dashboard-v5.dn-app .v22-card:not(.devis-create .v22-card) > .v22-card-head:first-child:has(> .v22-card-title:first-child) > :not(:first-child) { margin: 10px 14px 0 auto; }
+#artisan-dashboard-v5.dn-app .v22-card:not(.devis-create .v22-card) > .v22-card-head:first-child > .v22-card-title:first-child { margin: 0 !important; }
+#artisan-dashboard-v5.dn-app .v22-card:not(.devis-create .v22-card) > .v22-card-head:first-child > .v22-card-title:first-child > span[style*="background"] { background: #fff !important; }
 /* Devis artisan : l'en-tête d'une carte qui commence par son titre perd son rembourrage (le titre, devenu étiquette,
    rejoint le coin) et le corps qui le suit prend 16 px au-dessus, même écrit sans rembourrage (tables des prestations,
    des matériaux et des frais annexes, qui sinon collaient à l'étiquette) ; un bouton logé dans cet en-tête (Client,

@@ -679,7 +679,7 @@ export default function WalletConformiteSection({ artisan, orgRole = 'artisan' }
 
         {/* Send dossier */}
         <div className="v5-card" style={{ marginTop: '1.25rem' }}>
-          <div className="v5-st">📤 {t('proDash.wallet.envoyerDossier')}</div>
+          <div className="v5-st"><span className="emoji-retro emoji-titre">📤</span> {t('proDash.wallet.envoyerDossier')}</div>
           <div style={{ fontSize: 12, color: 'var(--tv-text-mid, #999)', marginBottom: 10 }}>{t('proDash.wallet.envoyerDossierDesc')}</div>
           <div style={{ display: 'flex', gap: 8 }}>
             <input
