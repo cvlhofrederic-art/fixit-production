@@ -29,6 +29,10 @@ vi.mock('@/lib/groq', async (orig) => ({ ...(await orig<typeof import('@/lib/gro
 vi.mock('@/lib/langfuse', () => ({ traceAgent: vi.fn((_p: Record<string, unknown>, fn: () => Promise<unknown>) => fn()) }))
 
 vi.stubGlobal('fetch', h.fetch)
+// Le compte simulé est reconnu comme super administrateur par son adresse dans l'accès réservé (PR 1026) :
+// sans effet sur main, nécessaire une fois les deux PR fusionnées.
+vi.stubEnv('ADMIN_EMAIL', 'admin@exemple.fr')
+vi.stubEnv('ADMIN_EMAIL_2', '')
 
 const agent = (await import('@/app/api/administrateur-judiciaire/agent/route')).POST
 const outils = (await import('@/app/api/administrateur-judiciaire/outils/route')).POST
