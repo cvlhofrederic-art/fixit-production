@@ -5,6 +5,7 @@
  */
 import type { CoproprieteVue } from '@/lib/administrateur-judiciaire/domain/coproprietes'
 import { dateVersIso } from '@/lib/administrateur-judiciaire/domain/dates'
+import { indicateursTransmis } from '@/lib/administrateur-judiciaire/domain/indicateurs-transmis'
 
 export type TacheOutilAJ = 'analyse-devis' | 'redaction-pv' | 'saisie-facture'
 
@@ -185,6 +186,8 @@ export function construireContextePv(entree: {
             dureeMois: copro.dureeMois || null,
             finDeMission: dateVersIso(copro.echeance),
             statut: copro.statut || null,
+            // Pastilles calculées à côté du statut, comme à l'écran (décision du 02/12/2026, #927 · 5 A).
+            ...indicateursTransmis(copro, entree.aujourdhui),
           },
         }
       : null,

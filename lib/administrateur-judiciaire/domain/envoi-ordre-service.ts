@@ -23,7 +23,7 @@ import {
 } from '@/lib/administrateur-judiciaire/domain/demandes'
 import type { Exercice } from '@/lib/administrateur-judiciaire/domain/exercices-budgets'
 import { creerRattachement, FICHES_PORTEUSES, memeRattachement, type Rattachement } from '@/lib/administrateur-judiciaire/domain/fiches-liees'
-import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
+import { formatEurosCentimes, formatNombre } from '@/lib/administrateur-judiciaire/domain/format'
 import { MAJORITES_AG, type TypeMajorite } from '@/lib/administrateur-judiciaire/domain/majorites-ag'
 import type { ModeExerciceAdministrateurs } from '@/lib/administrateur-judiciaire/domain/mandat-judiciaire'
 import { entrepriseLieeSelonFiche, type FicheEntreprise } from '@/lib/administrateur-judiciaire/domain/fiche-entreprise'
@@ -2204,7 +2204,7 @@ function champsRefusesParLaRoute(d: Demande): ChampRefuse[] {
     const longueur = (lire(d) ?? '').trim().length
     if (longueur === 0 && absent) return [{ ...absent, constat: `${libelle} absent : la messagerie VitFix l'exige (${champ})` }]
     if (longueur <= max) return []
-    return [{ ...tropLong, constat: `${libelle} de ${longueur} caractères : la messagerie VitFix en accepte ${max} au plus (${champ})` }]
+    return [{ ...tropLong, constat: `${libelle} de ${formatNombre(longueur)} caractères : la messagerie VitFix en accepte ${max} au plus (${champ})` }]
   })
 }
 

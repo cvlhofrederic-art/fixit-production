@@ -194,7 +194,7 @@ export interface AppelSansEcriture {
 export type EcheanceAppelSuivie = EcheanceAppel & SuiviEcheanceAppel
 
 /** Décision du 20/11/2026 (partie C, F108) : trace d'une échéance à 0 € appelée seule. */
-export const TRACE_APPEL_SANS_ECRITURE = 'échéance à 0 €, financée par le fonds de travaux'
+export const TRACE_APPEL_SANS_ECRITURE = 'échéance à 0\u00A0€, financée par le fonds de travaux'
 
 /** Décision du 20/11/2026 (partie C, F107) : libellés Gestéam des lignes négatives repris en solde du compte. */
 export const LIBELLES_REPRISE_SOLDE_GESTEAM = ['REGUL CH.', 'SOLDE AU'] as const
@@ -354,7 +354,7 @@ export function marquerAppeleeSansEcriture<E extends EcheanceAppelSuivie>(
     if (e.montantCentimes !== 0)
       throw new Error(`Échéance « ${id} » de ${e.montantCentimes} centimes : seule une échéance dont le total est exactement 0 s'appelle sans écriture.`)
     if (!emploisFondsAutorises.has(id))
-      throw new Error(`Échéance « ${id} » à 0 € : l'emploi du fonds de travaux qui la finance n'est pas autorisé (J67, R82) ; elle attend l'appel suivant.`)
+      throw new Error(`Échéance « ${id} » à 0\u00A0€ : l'emploi du fonds de travaux qui la finance n'est pas autorisé (J67, R82) ; elle attend l'appel suivant.`)
     verifierTransition(e, 'Appelé')
   }
   const appel: AppelSansEcriture = { le, trace: TRACE_APPEL_SANS_ECRITURE }

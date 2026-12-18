@@ -270,11 +270,11 @@ export default function CanalProSection({ artisan, orgRole }: { artisan: import(
   }
 
   return (
-    <div className="v5-fade" style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 'calc(100vh - 120px)' }}>
+    <div className="v5-fade canal-pro" style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 'calc(100vh - 120px)' }}>
       {/* Page header */}
       <div className="v5-pg-t" style={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
-          <h1>📡 Canal Pro</h1>
+          <h1><span className="emoji-retro emoji-titre">📡</span> Canal Pro</h1>
           <p>{isPt ? 'Comunicação direta gestor ↔ profissional' : 'Communication directe gestionnaire ↔ artisan'}</p>
         </div>
         <button onClick={() => setShowAddContact(true)} className="v5-btn v5-btn-p">{isPt ? '+ Contacto' : '+ Contact'}</button>
@@ -286,11 +286,11 @@ export default function CanalProSection({ artisan, orgRole }: { artisan: import(
           <div style={{ padding: '10px 14px', borderBottom: `1px solid ${tv.border}` }}>
             <div style={{ fontSize: 10, fontWeight: 600, color: tv.textMuted, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{isPt ? 'Contactos' : 'Contacts'}</div>
           </div>
-          <div style={{ flex: 1, overflowY: 'auto' }}>
+          <div className="canal-contacts" style={{ flex: 1, overflowY: 'auto' }}>
             {contacts.length === 0 ? (
-              <div style={{ padding: 24, textAlign: 'center' }}>
-                <div style={{ fontSize: 32, marginBottom: 12 }}>📡</div>
-                <p style={{ fontSize: 12, color: tv.textMuted, marginBottom: 12 }}>{isPt ? 'Nenhum contacto' : 'Aucun contact'}</p>
+              <div className="etat-vide" style={{ padding: 24, textAlign: 'center' }}>
+                <div className="etat-vide-ic" style={{ fontSize: 32, marginBottom: 12 }}>📡</div>
+                <p className="etat-vide-t" style={{ fontSize: 12, color: tv.textMuted, marginBottom: 12 }}>{isPt ? 'Nenhum contacto' : 'Aucun contact'}</p>
                 <button onClick={() => setShowAddContact(true)} className="v5-btn v5-btn-sm">{isPt ? '+ Adicionar um contacto' : '+ Ajouter un contact'}</button>
               </div>
             ) : (
@@ -322,9 +322,9 @@ export default function CanalProSection({ artisan, orgRole }: { artisan: import(
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', background: tv.bg, minWidth: 0 }}>
           {!selectedContact ? (
             <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <div style={{ textAlign: 'center' }}>
-                <div style={{ fontSize: 48, marginBottom: 16 }}>💬</div>
-                <h3 style={{ fontSize: 16, fontWeight: 600, marginBottom: 8, color: tv.text }}>{isPt ? 'Selecione um contacto' : 'Sélectionnez un contact'}</h3>
+              <div className="etat-vide" style={{ textAlign: 'center' }}>
+                <div className="etat-vide-ic" style={{ fontSize: 48, marginBottom: 16 }}>💬</div>
+                <h3 className="etat-vide-t" style={{ fontSize: 16, fontWeight: 600, marginBottom: 8, color: tv.text }}>{isPt ? 'Selecione um contacto' : 'Sélectionnez un contact'}</h3>
                 <p style={{ color: tv.textMuted, fontSize: 12, marginBottom: 16 }}>{isPt ? 'Escolha um profissional ou técnico para iniciar a conversa' : 'Choisissez un artisan ou technicien pour démarrer la conversation'}</p>
                 {voiceSupported && (
                   <div className="v5-card" style={{ maxWidth: 320, margin: '0 auto' }}>
@@ -364,9 +364,9 @@ export default function CanalProSection({ artisan, orgRole }: { artisan: import(
                 {msgLoading ? (
                   <div style={{ textAlign: 'center', padding: '40px 0', color: tv.textMuted, fontSize: 12 }}>{isPt ? 'A carregar...' : 'Chargement...'}</div>
                 ) : messages.length === 0 ? (
-                  <div style={{ textAlign: 'center', padding: '40px 0' }}>
-                    <div style={{ fontSize: 32, marginBottom: 12 }}>💬</div>
-                    <p style={{ color: tv.textMuted, fontSize: 12 }}>{isPt ? 'Inicie a conversa' : 'Démarrez la conversation'}</p>
+                  <div className="etat-vide" style={{ textAlign: 'center', padding: '40px 0' }}>
+                    <div className="etat-vide-ic" style={{ fontSize: 32, marginBottom: 12 }}>💬</div>
+                    <p className="etat-vide-t" style={{ color: tv.textMuted, fontSize: 12 }}>{isPt ? 'Inicie a conversa' : 'Démarrez la conversation'}</p>
                     {voiceSupported && (
                       <div className="v5-card" style={{ marginTop: 16, maxWidth: 340, marginLeft: 'auto', marginRight: 'auto', textAlign: 'left' }}>
                         <p style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>{isPt ? '🎤 Exemplos de comandos de voz:' : '🎤 Exemples de commandes vocales :'}</p>
@@ -503,7 +503,7 @@ export default function CanalProSection({ artisan, orgRole }: { artisan: import(
         <div className="v5-modal-ov show">
           <div className="v5-modal" style={{ width: '100%', maxWidth: 420 }}>
             <div className="v5-modal-h">
-              <div className="v5-modal-t">{isPt ? '📡 Adicionar um contacto' : '📡 Ajouter un contact'}</div>
+              <div className="v5-modal-t"><span className="emoji-retro emoji-titre">📡</span> {isPt ? 'Adicionar um contacto' : 'Ajouter un contact'}</div>
               <button onClick={() => setShowAddContact(false)}>✕</button>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '16px' }}>

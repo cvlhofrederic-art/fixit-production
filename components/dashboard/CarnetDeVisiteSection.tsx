@@ -5,6 +5,7 @@ import Image from 'next/image'
 import { supabase } from '@/lib/supabase'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
 import { getProfilePath } from '@/lib/utils'
+import { idFicheDocuments } from '@/lib/documents/identite-documents'
 import { useLiensFrais } from '@/hooks/useLiensFrais'
 
 function safeBlobUrl(file: File): string {
@@ -201,12 +202,12 @@ export default function CarnetDeVisiteSection({ artisan, orgRole }: { artisan: i
           <div className="v22-modal-overlay">
             <div className="v22-modal" style={{ maxWidth: 440 }}>
               <div className="v22-modal-head">
-                <span style={{ fontWeight: 600, fontSize: 13 }}>{isPt ? '🏗️ Nova obra de referência' : <>🏗️ Nouveau chantier de r&eacute;f&eacute;rence</>}</span>
+                <span className="fen-rapide-titre" style={{ fontWeight: 600, fontSize: 13 }}><span className="emoji-retro emoji-titre">🏗️</span> {isPt ? 'Nova obra de referência' : <>Nouveau chantier de r&eacute;f&eacute;rence</>}</span>
                 <button className="v5-btn v5-btn-sm" onClick={() => { setShowForm(false); setPendingFile(null) }}>✕</button>
               </div>
               <div style={{ padding: '16px' }}>
                 {pendingFile && (
-                  <div style={{ marginBottom: 12, borderRadius: 6, overflow: 'hidden', background: '#F5F5F5', height: 140, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <div className="encadre-doux" style={{ marginBottom: 12, borderRadius: 6, overflow: 'hidden', background: 'var(--tv-bg, #F5F5F5)', height: 140, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     <img src={safeBlobUrl(pendingFile)} alt="preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                   </div>
                 )}
@@ -283,9 +284,9 @@ export default function CarnetDeVisiteSection({ artisan, orgRole }: { artisan: i
 
         {/* Empty state */}
         {filtered.length === 0 && (
-          <div style={{ textAlign: 'center', padding: '48px 0' }}>
-            <div style={{ fontSize: 40, marginBottom: 12 }}>🏗️</div>
-            <div style={{ fontSize: 13, fontWeight: 600, color: '#1a1a1a', marginBottom: 4 }}>{isPt ? 'Nenhuma obra de referência' : <>Aucun chantier de r&eacute;f&eacute;rence</>}</div>
+          <div className="etat-vide" style={{ textAlign: 'center', padding: '48px 0' }}>
+            <div className="etat-vide-ic" style={{ fontSize: 40, marginBottom: 12 }}>🏗️</div>
+            <div className="etat-vide-t" style={{ fontSize: 13, fontWeight: 600, color: '#1a1a1a', marginBottom: 4 }}>{isPt ? 'Nenhuma obra de referência' : <>Aucun chantier de r&eacute;f&eacute;rence</>}</div>
             <div style={{ fontSize: 12, color: '#999', marginBottom: 16 }}>{isPt ? 'Adicione as obras realizadas para reforçar a sua credibilidade' : <>Ajoutez vos chantiers r&eacute;alis&eacute;s pour renforcer votre cr&eacute;dibilit&eacute;</>}</div>
             <button className="v5-btn v5-btn-p" onClick={() => fileInputRef.current?.click()} disabled={uploading}>
               {isPt ? '🏗️ Adicionar a primeira obra' : '🏗️ Ajouter un premier chantier'}
@@ -331,7 +332,7 @@ export default function CarnetDeVisiteSection({ artisan, orgRole }: { artisan: i
         {/* Tip */}
         {photos.length > 0 && (
           <div className="v5-al info" style={{ marginTop: '1rem' }}>
-            {isPt ? '💡 Estas referências são visíveis no seu' : <>💡 Ces r&eacute;f&eacute;rences sont visibles sur votre</>} <a href={artisan ? getProfilePath({ slug: artisan.slug, id: artisan.id, legal_form: artisan.legal_form }, locale) : '#'} target="_blank" rel="noreferrer noopener" style={{ fontWeight: 600, textDecoration: 'underline', color: 'inherit' }}>{isPt ? 'perfil de empresa' : 'profil entreprise'}</a> {isPt ? 'e valorizam as suas candidaturas a concursos.' : <>et valorisent vos candidatures aux appels d&apos;offres.</>}
+            {isPt ? '💡 Estas referências ficam no seu espaço profissional: não aparecem no seu' : <>💡 Ces r&eacute;f&eacute;rences restent dans votre espace pro : elles n&apos;apparaissent pas sur votre</>} <a href={artisan ? getProfilePath({ slug: artisan.slug, id: idFicheDocuments(artisan) ?? artisan.id, legal_form: artisan.legal_form }, locale) : '#'} target="_blank" rel="noreferrer noopener" style={{ fontWeight: 600, textDecoration: 'underline', color: 'inherit' }}>{isPt ? 'perfil de empresa' : 'profil entreprise'}</a>.
           </div>
         )}
       </div>

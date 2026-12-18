@@ -52,7 +52,7 @@ export default function ModaleAgendaBtp({ isPt, initial, enCours, onEnregistrer,
             {modification ? (isPt ? 'Guardar' : 'Enregistrer') : (isPt ? 'Criar' : 'Créer')}
           </button>
           {onRetirer && (
-            <button type="button" className="v5-btn" style={{ color: '#DC2626' }} disabled={enCours} onClick={onRetirer}>
+            <button type="button" className="v5-btn" style={{ color: 'var(--tv-red, #DC2626)' }} disabled={enCours} onClick={onRetirer}>
               {isPt ? 'Retirar' : 'Retirer'}
             </button>
           )}

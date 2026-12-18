@@ -11,7 +11,7 @@ import {
   type ReglagesFondsTravaux,
 } from '@/lib/administrateur-judiciaire/domain/fonds-travaux'
 import type { Regime } from '@/lib/administrateur-judiciaire/domain/fondements'
-import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
+import { formatEurosCentimes, formatNombre } from '@/lib/administrateur-judiciaire/domain/format'
 import { controlerContexteFusion, type CleGabaritCourrier } from '@/lib/administrateur-judiciaire/domain/gabarits-courrier'
 import {
   adressePourCourrierSimple,
@@ -181,8 +181,9 @@ import type { FormeEnvoiCourrier, ModeReglement, TypeAppelLieAuMouvement } from 
  *   modalité votée par l'AG déplace l'exigibilité elle-même (art. 14-1, I, al. 2). Blocage avant_exigibilite gardé ;
  * - J67, R98 : provision de l'art. 43, al. 2 (EcheanceAppel.provisionArt43 : budget voté en cours d'exercice) : mention
  *   « provision_art_43 » sur l'avis ; ses postes sont « hors art. 19-2 » (imputation-encaissements.postesDepuisAvis ;
- *   lecture par le contentieux : à brancher après la PR #741) ; sans l'autorisation préalable de l'AG (ou de
- *   l'administrateur provisoire qui en a les pouvoirs), anomalie bloquante « autorisation_art_43_manquante », à confirmer.
+ *   lus par le contentieux : recouvrement.partagerPostesArt19_2, postes-creance.controlerMiseEnDemeure19_2) ; sans
+ *   l'autorisation préalable de l'AG (ou de l'administrateur provisoire qui en a les pouvoirs), anomalie bloquante
+ *   « autorisation_art_43_manquante », à confirmer.
  *   L'ajustement porté par l'avis qui suit le vote du budget n'est pas calculé ici (appels-budget.ts) ;
  * - J67, R99 : administrateurProvisoire est un régime, 29-1 (« ap291 ») ou 47 (« ap47 »). L'art. 64-9 étend les art. 64-1
  *   à 64-4 à celui de l'art. 29-1, pas à l'administrateur provisoire de l'art. 47 : pour lui, les mentions des art. 10 et
@@ -1878,7 +1879,7 @@ const texteAdresse = (a: AdresseDatee): string => [...a.lignes, `${a.codePostal}
 const texteLignes = (lignes: LigneContenuAvis[]): string =>
   lignes
     .map((l) => {
-      const taux = l.tantiemes ? ` (${l.tantiemes.lot}/${l.tantiemes.total})` : ''
+      const taux = l.tantiemes ? ` (${formatNombre(l.tantiemes.lot)}/${formatNombre(l.tantiemes.total)})` : ''
       const base = l.baseCentimes === null ? '' : ` — base ${eur(l.baseCentimes)}`
       return `${l.typeAppel ?? l.nature} — ${l.libelle}${base} — clé ${l.cle ?? '·'}${taux} — quote-part ${eur(l.quotePartCentimes)}`
     })

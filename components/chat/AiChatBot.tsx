@@ -17,7 +17,8 @@ import DocumentPreviewCard from './DocumentPreviewCard'
 import type { Artisan } from '@/lib/types'
 import { reservationsPourFixy } from '@/lib/agenda/reservations-fixy'
 import { cleDate } from '@/lib/agenda/dates'
-import { htDepuisTtcTauxNormal, localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
+import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
+import { lignesDemandeesAFixy, prestationDeMemeNom, prixUniqueDuCatalogue, type PrestationCatalogue } from '@/lib/devis-prerempli'
 
 // Réponses tapées à une demande de confirmation, selon la langue de l'interface (le français reste celui d'origine).
 const REPONSES_OUI: Record<LangueMessage, readonly string[]> = {
@@ -109,6 +110,15 @@ const ARTISAN_BTN_KEY = 'fixy_artisan_btn_pos'
 export default function AiChatBot({ artisan, bookings, services, availability, dayServices, absences, onCreateRdv, onCreateDevis, onNavigate, onDataRefresh, avatarFixy }: AiChatBotProps) {
   const locale = useLocale()
   const dateFmtLocale = locale === 'pt' ? 'pt-PT' : 'fr-FR'
+  // Ligne du devis ou de la facture que prépare Fixy (lib/devis-prerempli.ts), réponse de l'IA comme lecture locale du
+  // message : taux normal du pays de l'écran (23 % sur /pt, 20 % en France), montant dicté = ce que paie le client (TTC).
+  // Le formulaire de l'artisan la passe à 0 % au prix TTC en franchise ; la société BTP, au taux de ses documents.
+  const lignesDeFixy = (demande: { montant?: unknown; prestation?: PrestationCatalogue | null; intitule?: string }) => lignesDemandeesAFixy({
+    id: Date.now(),
+    tauxTva: tauxTvaParDefaut(localeTva(locale)),
+    intituleParDefaut: locale === 'pt' ? 'Serviço' : 'Prestation',
+    ...demande,
+  })
   const [isOpen, setIsOpen] = useState(false)
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
@@ -482,7 +492,22 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
         for (const ca of client_actions) {
           if (ca.type === 'open_devis_form' || ca.type === 'open_facture_form' || ca.type === 'open_rapport_form') {
             const docType = ca.type === 'open_facture_form' ? 'facture' : ca.type === 'open_rapport_form' ? 'rapport' : 'devis'
-            const caData = ca.data || {}
+            const caData: Record<string, unknown> = { ...(ca.data || {}) }
+            // Devis ou facture : la prestation, le montant et la description donnés par l'IA deviennent la ligne du
+            // formulaire, qui ne lit que `lines` (ils n'y arrivaient jamais). Même règle que la lecture locale du message.
+            // Seule la prestation nommée est cherchée au catalogue, sous son nom exact (son prix sans montant dicté ; un
+            // mot commun prenait une autre prestation, un nom seulement contenu donnait son prix à toute la ligne) : une
+            // description libre reste l'intitulé de la ligne.
+            if (docType !== 'rapport' && !Array.isArray(caData.lines)) {
+              const prestationDictee = typeof caData.service === 'string' ? caData.service.trim() : ''
+              const description = typeof caData.description === 'string' ? caData.description.trim() : ''
+              const lignes = lignesDeFixy({
+                montant: caData.amount ?? caData.price,
+                prestation: prestationDictee ? prestationDeMemeNom(prestationDictee, services) : null,
+                intitule: prestationDictee || description,
+              })
+              if (lignes) caData.lines = lignes
+            }
             // Build preview card instead of opening form immediately
             docPreview = {
               type: docType as 'devis' | 'facture' | 'rapport',
@@ -598,22 +623,8 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
           clientFound: !!matchedClient,
         }
 
-        if (amount || service) {
-          const desc = service?.name || 'Prestation'
-          // Taux du pays (lib/tva-calculator.ts) : 23 % sur /pt, 20 % en France ; le montant dicté est TTC
-          const pays = localeTva(locale)
-          const tauxTva = tauxTvaParDefaut(pays)
-          const priceHT = amount ? htDepuisTtcTauxNormal(amount, pays) : (service?.price_ht || 0)
-          devisData.lines = [{
-            id: Date.now(),
-            description: desc,
-            qty: 1,
-            unit: 'u',
-            priceHT: Math.round(priceHT * 100) / 100,
-            tvaRate: tauxTva,
-            totalHT: Math.round(priceHT * 100) / 100,
-          }]
-        }
+        // Montant dicté (TTC) ou prix de la prestation reconnue ; ni l'un ni l'autre : le formulaire ouvre une ligne vide.
+        if (amount || service) devisData.lines = lignesDeFixy({ montant: amount, prestation: service })
 
         const pt = locale === 'pt'
         const libelleDoc = pt ? (isFacture ? 'fatura' : 'orçamento') : docType
@@ -632,8 +643,11 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
         }
 
         if (service) summary += ligne('🔧', pt ? 'Serviço' : 'Service', service.name)
+        // Sans montant dicté : le prix unique de la prestation, celui de la ligne (une fourchette reste à chiffrer). Ce
+        // n'est pas un montant TTC : l'artisan qui facture la TVA l'ajoute à ce prix, comme au choix de la prestation.
+        const prixCatalogue = prixUniqueDuCatalogue(service)
         if (amount) summary += ligne('💰', pt ? 'Valor c/ IVA' : 'Montant TTC', `${amount.toFixed(2)}€`)
-        else if (service?.price_ttc) summary += ligne('💰', pt ? 'Valor c/ IVA' : 'Montant TTC', `${service.price_ttc?.toFixed(2)}€`)
+        else if (prixCatalogue) summary += ligne('💰', pt ? 'Preço do catálogo' : 'Prix du catalogue', `${prixCatalogue.toFixed(2)}€`)
         if (address && !matchedClient?.address) summary += ligne('📍', pt ? 'Morada' : 'Adresse', address)
 
         if (!clientName && !service && !amount) {
@@ -902,9 +916,9 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
           role="dialog"
           aria-label={locale === 'pt' ? 'Fixy, assistente IA' : 'Fixy — Assistant IA'}
           onKeyDown={(e) => { if (e.key === 'Escape') setIsOpen(false) }}
-          className="bg-white rounded-2xl shadow-2xl flex flex-col border border-gray-200 overflow-hidden max-w-[calc(100vw-2rem)]" style={getArtisanChatStyle()}>
+          className="bg-white rounded-2xl shadow-2xl flex flex-col border border-gray-200 overflow-hidden max-w-[calc(100vw-2rem)] fixy-fenetre" style={getArtisanChatStyle()}>
           {/* Header */}
-          <div className="bg-gradient-to-r from-[color:var(--tv-primary-fill,#FFC107)] to-[color:var(--tv-primary-fill,#FFD54F)] px-4 py-3 flex items-center justify-between flex-shrink-0">
+          <div className="bg-gradient-to-r from-[color:var(--tv-primary-fill,#FFC107)] to-[color:var(--tv-primary-fill,#FFD54F)] px-4 py-3 flex items-center justify-between flex-shrink-0 fixy-entete">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 bg-white rounded-full flex items-center justify-center shadow-sm">
                 <FixyAvatar size={32} src={avatarFixy} />
