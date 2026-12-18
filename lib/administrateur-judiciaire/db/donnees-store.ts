@@ -16,7 +16,7 @@ import {
   repoSinistres,
   repoTaches,
 } from '@/lib/administrateur-judiciaire/db/repositories'
-import { enregistrerRelevesImportes, type RelevesDeLImport } from '@/lib/administrateur-judiciaire/db/releves-importes'
+import { enregistrerImport, type ImportAGarder } from '@/lib/administrateur-judiciaire/db/releves-importes'
 import type { DonneesCreation, DonneesModification } from '@/lib/administrateur-judiciaire/db/repository'
 import { convertirStatutsMandatsEnregistres } from '@/lib/administrateur-judiciaire/db/conversion-statut-mandat'
 import { refuserImportSurPeriodeArretee } from '@/lib/administrateur-judiciaire/db/rapprochements'
@@ -76,9 +76,17 @@ export interface SaisieCopropriete {
   source?: { nom: string } | null
 }
 
-/** Champs modifiables d'une copropriété (copropriété et mandat) ; la fiche détaillée n'est écrite que si elle est fournie. */
+/**
+ * Champs modifiables d'une copropriété (copropriété et mandat) ; la fiche détaillée n'est écrite que si elle est fournie.
+ * Décision du 02/12/2026 (#927 · 5 A) : la date de la demande de prorogation et l'état de la notification de l'ordonnance
+ * se modifient aussi (domain/saisie-mandat.ts) ; absents, ils restent inchangés.
+ */
 export type SaisieModificationCopropriete = Pick<SaisieCopropriete, 'nom' | 'adresse' | 'nbLots' | 'rg' | 'fondement'> & {
   fiche?: Copropriete['fiche']
+  /** Date locale de la demande de prorogation ; null : demande retirée ; absente : inchangée. */
+  prorogationDemandeeLe?: Date | null
+  /** État de la notification de l'ordonnance ; absent : inchangé. */
+  notifOrdonnance?: string
 }
 
 export interface ResultatImportCoproprietaires {
@@ -113,12 +121,14 @@ export interface EtatDonneesStore {
    * Écritures 512 (renvoyées) et, pour chaque sortie, une écriture 471 « À ventiler ». Dates reçues en ISO. `compte` :
    * sous-compte 512 du compte bancaire choisi (db/releves-bancaires.ts) ; absent, « 512 » non rattaché, comme avant.
    * `releves` : relevés CFONB 120 ou camt.053 dont viennent ces lignes, gardés dans la même transaction avec les
-   * informations de chaque mouvement sur sa ligne (db/releves-importes.ts) ; absent (CSV), rien n'est gardé, comme avant.
+   * informations de chaque mouvement sur sa ligne (db/releves-importes.ts) ; ou, pour un CSV importé depuis l'écran,
+   * l'import CSV à garder, cité par chacune de ses lignes (décision du 02/12/2026, point #913 · 5 A). Absent, rien n'est
+   * gardé, comme avant.
    * Sur le sous-compte d'un compte bancaire : refusé en entier si une ligne est datée au plus tard du dernier arrêté
    * clôturé de ce compte (période arrêtée protégée, décision du 26/11/2026, rb-04 A), ou tant qu'un arrêté illisible
    * reste sur ce compte. Un refus ne laisse ni écriture, ni relevé gardé, ni journal ouvert pour l'occasion.
    */
-  importerReleve: (coproprieteId: string, lignes: LigneReleve[], compte?: string, releves?: RelevesDeLImport) => Promise<Ecriture[]>
+  importerReleve: (coproprieteId: string, lignes: LigneReleve[], compte?: string, releves?: ImportAGarder) => Promise<Ecriture[]>
   imputerEncaissement: (ecritureId: string, coproprietaireId: string, dateIso: string) => Promise<void>
   avancerRecouvrement: (coproprietaireId: string, etape: string, dateIso: string) => Promise<Impaye>
   importerCoproprietaires: (
@@ -323,6 +333,8 @@ export const useDonneesStore = creerStore<EtatDonneesStore>()((set, get) => ({
         ? await repoMandats.update(mandatExistant.id, {
             fondement: saisie.fondement,
             rg: saisie.rg,
+            ...(saisie.prorogationDemandeeLe !== undefined ? { prorogationDemandeeLe: saisie.prorogationDemandeeLe } : {}),
+            ...(saisie.notifOrdonnance !== undefined ? { notifOrdonnance: saisie.notifOrdonnance } : {}),
           })
         : undefined
     set((etat) => ({
@@ -355,7 +367,8 @@ export const useDonneesStore = creerStore<EtatDonneesStore>()((set, get) => ({
     // L'état n'est mis à jour qu'une fois la transaction validée.
     // Relevés CFONB 120 ou camt.053 (décision du 26/11/2026, PR 799, points 10 B et 11 B) : gardés dans la même
     // transaction que leurs lignes, tout ou rien ; un relevé déjà gardé pour la copropriété annule l'import. Ils sont
-    // gardés après le contrôle de la période arrêtée : un import refusé pour cette raison ne garde aucun relevé.
+    // gardés après le contrôle de la période arrêtée : un import refusé pour cette raison ne garde aucun relevé. Un import
+    // CSV fait depuis l'écran est gardé de même (décision du 02/12/2026, point #913 · 5 A), chacune de ses lignes le citant.
     const banqueId = banqueDuCompte(compte),
       dateEcriture = (ligne: LigneReleve): Date => {
         const [annee, mois, jour] = ligne.date.split('-').map(Number)
@@ -363,7 +376,7 @@ export const useDonneesStore = creerStore<EtatDonneesStore>()((set, get) => ({
       }
     await ajDb.transaction('rw', [ajDb.ecritures, ajDb.activityLog, ajDb.rapprochements, ajDb.journaux, ajDb.relevesImportes], async () => {
       if (banqueId !== null) await refuserImportSurPeriodeArretee(banqueId, lignes.map((ligne) => dateVersIso(dateEcriture(ligne)) ?? ''))
-      const origines = releves ? await enregistrerRelevesImportes(coproprieteId, compte, releves, lignes) : null
+      const origines = releves ? await enregistrerImport(coproprieteId, compte, releves, lignes) : null
       let journalId = journalExistant?.id
       if (journalId === undefined) {
         const cree = await repoJournaux.create({

@@ -236,6 +236,8 @@ describe('dépôt', () => {
       signalement: {
         id: 'b1c2d3e4-0000-4000-8000-000000000000', numero: 'B1C2D3E4', creeLe: '2026-11-04T14:05:00.000Z', emailEnvoye: true, confirmationEnvoyee: true,
       },
+      // Copropriété sans cabinet : pas de preuve du constat (tests/api/vitfixsignal-depot-preuve-constat.test.ts).
+      constatDde: null,
     })
     expect(h.etat.insertions).toHaveLength(1)
     expect(h.etat.insertions[0]).toMatchObject({
@@ -250,7 +252,7 @@ describe('dépôt', () => {
     const email = h.sendEmail.mock.calls[0][0] as { to: string; subject: string; replyTo: string; html: string }
     expect(email.to).toBe('cabinet@example.com')
     expect(email.replyTo).toBe('marie.durand@example.com')
-    expect(email.subject).toBe('[Vitfix Signal] URGENT — Plomberie (fuite, colonne, robinetterie) — Parc Bois Fictif — lot 12')
+    expect(email.subject).toBe('[Vitfix Signal] URGENT — n° B1C2D3E4 — Plomberie (fuite, colonne, robinetterie) — Parc Bois Fictif — lot 12')
     expect(email.html).toContain('12 allée des Pins')
     expect(h.etat.misesAJour).toHaveLength(1)
     expect(h.etat.misesAJour[0]).toMatchObject({ table: 'signalements_qr', email_erreur: null, confirmation_erreur: null })

@@ -243,7 +243,9 @@ export const LIMPEZA_DE_TERRENOS_AGUEDA: ServicoConcelho = {
       {
         titulo: 'Encostas florestais a norte e a sul',
         freguesias: ['Macinhata do Vouga', 'Valongo do Vouga', 'Aguada de Cima'],
-        texto: 'Mais de dois terços do território em floresta, com quintas e campos nos vales. Os incêndios de setembro de 2024 atingiram aldeias de Macinhata do Vouga (Alombada, Chãs, Moita) e de Valongo do Vouga (Cadaveira, Gandra, Moutedo, Redonda, Salgueiro), onde a Câmara Municipal tem um projeto de recuperação das áreas ardidas.',
+        // « Gândara » : graphie de la page « Lugares » de la Câmara, des CTT (3750-825) et de la Wikipédia ; la ficha do
+        // projeto de recuperação (FONTES.incendios2024) écrit « Gandra ». Lieux contrôlés par tests/seo/agueda-localidades.test.ts.
+        texto: 'Mais de dois terços do território em floresta, com quintas e campos nos vales. Os incêndios de setembro de 2024 atingiram aldeias de Macinhata do Vouga (Alombada, Chãs, Moita) e de Valongo do Vouga (Cadaveira, Gândara, Moutedo, Redonda, Salgueiro), onde a Câmara Municipal tem um projeto de recuperação das áreas ardidas.',
       },
       {
         titulo: 'Serra, a nascente',

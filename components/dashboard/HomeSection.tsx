@@ -12,6 +12,8 @@ import {
   alertesChantiers, chantierEnRetard, chiffresChantiers, clientsAvecDevis, jourLocal, libelleDevisBrouillon, type DocumentAccueil,
 } from '@/lib/btp/accueil'
 import { nomDocumentPt } from '@/lib/wallet-conformite-pt'
+import { alertesAccueilSeguros } from '@/lib/btp/seguros-textes'
+import { useSegurosAccueil } from './btp/seguros/useSegurosAccueil'
 import { docRevenueHT } from '@/lib/stats-doc-total'
 import {
   documentsPourSynthese, estAnnule, estDevisRefuse, estDevisSigne, estDocumentEmis, estDuType, estFacturePayee,
@@ -128,6 +130,8 @@ export default function HomeSection({
   const { items: btpMembres } = useBTPData<{ id: string; prenom: string; nom: string; type_compte: string; actif: boolean }>({ table: 'membres', artisanId: userId, userId, orgRole })
   const { items: btpDepenses } = useBTPData<{ id: string; amount: number; date: string; label: string; category: string }>({ table: 'depenses', artisanId: userId, userId, orgRole })
   const { items: btpSituations } = useBTPData<{ id: string; statut: string; montant_marche: number; chantier: string; travaux: any[] }>({ table: 'situations', artisanId: userId, userId, orgRole })
+  // Assurances (module Seguros) : BTP pro seulement, l'accueil de l'artisan ne lit rien de plus.
+  const contexteSeguros = useSegurosAccueil(orgRole === 'pro_societe')
 
   // One-shot cleanup: purge fake data injected by the now-removed Démo button.
   // Demo entries have stable signatures (id prefix `demo-conv-`/`demo-devis-` for
@@ -280,6 +284,19 @@ export default function HomeSection({
       }
     } catch { /* ignore */ }
 
+    // 1b. Assurances expirées ou à renouveler dans les 30 jours (module Seguros, 05/12/2026) : deux lignes au plus,
+    // placées avant les alertes de chantier pour ne pas tomber au-delà des six lignes affichées.
+    if (contexteSeguros) {
+      try {
+        alertesAccueilSeguros(contexteSeguros, isPt).forEach(a => {
+          collected.push({ level: a.niveau, icon: '🛡️', text: a.texte, page: 'seguros' })
+        })
+      } catch (erreur) {
+        // Réponse du serveur inattendue : journalisée, et les autres alertes du Painel restent affichées.
+        console.error('[accueil BTP] alertes des assurances non calculées', erreur)
+      }
+    }
+
     // 2. Chantiers finis (deadline dépassée) mais pas validés "Terminé" — ni annulés, et pas le dernier jour.
     // Les alertes 2, 2b, 2c et 2d se calculent sur les documents chargés par la page (lib/btp/accueil.ts) :
     // l'ancienne clé `fixit_docs_<id>` du navigateur n'est plus écrite par aucun écran.
@@ -372,7 +389,7 @@ export default function HomeSection({
     } catch { /* ignore */ }
 
     setBtpAlerts(collected)
-  }, [artisan?.id, orgRole, btpChantiers, pendingBookings, locale, documentsEnregistres])
+  }, [artisan?.id, orgRole, btpChantiers, pendingBookings, locale, documentsEnregistres, contexteSeguros])
 
   // ═══════════════════════════════════════════════════════
   // V5 RENDER — pro_societe + artisan use the v5 design system
@@ -482,7 +499,7 @@ export default function HomeSection({
             </div>
             {isSociete ? (
               chantiersActifs.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Sem obras em curso' : 'Aucun chantier en cours'}</div>
+                <div className="vide-court" style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Sem obras em curso' : 'Aucun chantier en cours'}</div>
               ) : (
                 <table className="v5-dt">
                   <thead><tr><th>{locale === 'pt' ? 'Obra' : 'Chantier'}</th><th>{locale === 'pt' ? 'Encarregado' : 'Chef'}</th><th>{locale === 'pt' ? 'Progresso' : 'Avancement'}</th><th>{locale === 'pt' ? 'Prazo' : 'Deadline'}</th></tr></thead>
@@ -517,7 +534,7 @@ export default function HomeSection({
               )
             ) : (
               pendingBookings.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Nenhum pedido pendente' : 'Aucune demande en attente'}</div>
+                <div className="vide-court" style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Nenhum pedido pendente' : 'Aucune demande en attente'}</div>
               ) : (
                 <table className="v5-dt">
                   <thead><tr><th>{locale === 'pt' ? 'Cliente' : 'Client'}</th><th>{locale === 'pt' ? 'Serviço' : 'Service'}</th><th>{locale === 'pt' ? 'Estado' : 'Statut'}</th></tr></thead>
@@ -576,14 +593,14 @@ export default function HomeSection({
                 }
               })
               items.sort((a, b) => a.date.getTime() - b.date.getTime())
-              if (items.length === 0) return <div style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Nada previsto esta semana' : 'Rien de prévu cette semaine'}</div>
+              if (items.length === 0) return <div className="vide-court" style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Nada previsto esta semana' : 'Rien de prévu cette semaine'}</div>
               return (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
                   {items.slice(0, 6).map((it, i) => {
                     const c = DAY_COLORS[it.day]
                     return (
                       <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }} onClick={() => navigateTo('gantt')}>
-                        <div style={{ background: c.bg, color: c.fg, padding: '3px 7px', borderRadius: 4, fontSize: 10, fontWeight: 600 }}>{it.label}</div>
+                        <div className="accueil-jour" style={{ background: c.bg, color: c.fg, padding: '3px 7px', borderRadius: 4, fontSize: 10, fontWeight: 600 }}>{it.label}</div>
                         <div style={{ fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.text}</div>
                       </div>
                     )
@@ -592,7 +609,7 @@ export default function HomeSection({
               )
             })() : (
               todayBookings.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Nada agendado para hoje' : "Rien de prévu aujourd'hui"}</div>
+                <div className="vide-court" style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Nada agendado para hoje' : "Rien de prévu aujourd'hui"}</div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {todayBookings.slice(0, 5).map(b => {
@@ -600,7 +617,7 @@ export default function HomeSection({
                     const dayName = new Date(b.booking_date || '').toLocaleDateString(dateLocale, { weekday: 'short' })
                     return (
                       <div key={b.id} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }} onClick={() => navigateTo('calendar')}>
-                        <div style={{ background: '#E3F2FD', color: '#1565C0', padding: '3px 7px', borderRadius: 4, fontSize: 10, fontWeight: 600, textTransform: 'capitalize' as const }}>{dayName}</div>
+                        <div className="accueil-jour" style={{ background: '#E3F2FD', color: '#1565C0', padding: '3px 7px', borderRadius: 4, fontSize: 10, fontWeight: 600, textTransform: 'capitalize' as const }}>{dayName}</div>
                         <div style={{ fontSize: 11 }}>{locale === 'pt' ? `${b.services?.name || 'Marcação'} · ${clientName}` : <>{b.services?.name || 'RDV'} — {clientName}</>}</div>
                       </div>
                     )
@@ -615,7 +632,7 @@ export default function HomeSection({
             <div className="v5-st">{isSociete ? (locale === 'pt' ? 'Alertas de obra' : 'Alertes BTP') : (locale === 'pt' ? 'Alertas' : 'Alertes')}</div>
             {isSociete ? (
               btpAlerts.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Nenhum alerta' : 'Aucune alerte'}</div>
+                <div className="vide-court" style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Nenhum alerta' : 'Aucune alerte'}</div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
                   {btpAlerts.slice(0, 6).map((a, i) => (
@@ -632,7 +649,7 @@ export default function HomeSection({
               )
             ) : (
               alerts.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Nenhum alerta' : 'Aucune alerte'}</div>
+                <div className="vide-court" style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Nenhum alerta' : 'Aucune alerte'}</div>
               ) : (
                 alerts.map((a, i) => (
                   <div key={i} className={`v5-al ${a.type === 'red' ? 'err' : 'warn'}`}>{a.title}</div>
@@ -643,7 +660,7 @@ export default function HomeSection({
         </div>
 
         {/* Bottom: 3 summary cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5 accueil-synthese">
           {isSociete ? (<>
             <div className="v5-card" style={{ textAlign: 'center', padding: '.85rem', cursor: 'pointer' }} onClick={() => navigateTo('situations')}>
               <div className="v5-st">{locale === 'pt' ? 'Autos de medição' : 'Situations de travaux'}</div>

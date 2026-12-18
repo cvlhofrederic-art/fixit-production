@@ -123,6 +123,8 @@ export interface LigneConta {
   chantier_id: string | null
   paye_par: string
   rembourse_le: string | null
+  /** Fatura au NIF de la société ; absente avant la migration 20261206c (alors : avec NIF). */
+  nif_empresa?: boolean | null
   created_at: string
   updated_at?: string | null
 }
@@ -158,6 +160,8 @@ export interface ContaEcran {
   chantierTitre: string | null
   payePar: PayeurConta
   rembourseLe: string | null
+  /** Justificatif = fatura au NIF de la société (sinon l'IVA n'est pas récupérée). */
+  nifEmpresa: boolean
   nomEmploye: string
   membreId: string | null
   /** Enregistrée par le compte connecté. */
@@ -188,6 +192,7 @@ export function contaPourEcran(
     chantierTitre: options.chantierTitre,
     payePar: ligne.paye_par === 'employe' ? 'employe' : 'societe',
     rembourseLe: ligne.rembourse_le ? String(ligne.rembourse_le).slice(0, 10) : null,
+    nifEmpresa: ligne.nif_empresa !== false,
     nomEmploye: ligne.nom_employe,
     membreId: ligne.membre_id ?? null,
     propre: options.propre,
@@ -307,6 +312,16 @@ export function lireMontant(valeur: unknown): number | null {
   return Number.isFinite(n) ? n : null
 }
 
+/**
+ * Case « Fatura com o NIF da empresa » : true ou false, aussi écrits « true » / « false » (formulaire multipart) ;
+ * absente (écran d'avant la case), vraie, comme la colonne. Toute autre valeur est refusée.
+ */
+function lireOuiNon(valeur: unknown): unknown {
+  if (valeur === undefined || valeur === null || valeur === '' || valeur === 'true') return true
+  if (valeur === 'false') return false
+  return valeur
+}
+
 const texteFacultatif = (max: number) => z.preprocess(
   v => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : v),
   z.string().max(max).optional().nullable(),
@@ -323,6 +338,8 @@ export const contaSchema = z.object({
   payePar: z.enum(PAYEURS_CONTA),
   /** Fiche de l'employé qui a fait la dépense : la gestion seule la choisit (sinon, celle du compte connecté). */
   membreId: z.preprocess(v => (v === '' ? null : v), z.string().regex(UUID).nullable().optional()).transform(v => v ?? null),
+  /** Fatura au NIF de la société (décision du 06/12/2026). */
+  nifEmpresa: z.preprocess(lireOuiNon, z.boolean()),
 })
 export type ContaSaisie = z.infer<typeof contaSchema>
 
@@ -359,6 +376,8 @@ export interface ResumeContas {
   parEmploye: Array<{ cle: string; nom: string; total: number; aRembourser: number; nombre: number }>
   /** Contas sans aucune photo ni PDF. */
   sansJustificatif: number
+  /** Contas dont le justificatif n'est pas une fatura au NIF de la société. */
+  sansNif: number
 }
 
 /** Une personne : sa fiche employé si la conta en porte une, sinon son nom. */
@@ -373,10 +392,12 @@ export function resumeDesContas(contas: readonly ContaEcran[]): ResumeContas {
   let total = 0
   let du = 0
   let sansJustificatif = 0
+  let sansNif = 0
   for (const c of contas) {
     total += c.valeur
     if (aRembourser(c)) du += c.valeur
     if (c.fichiers.length === 0) sansJustificatif += 1
+    if (!c.nifEmpresa) sansNif += 1
     const cat = parCategorie.get(c.categorie) ?? { total: 0, nombre: 0 }
     parCategorie.set(c.categorie, { total: cat.total + c.valeur, nombre: cat.nombre + 1 })
     const cle = cleEmploye(c)
@@ -396,6 +417,7 @@ export function resumeDesContas(contas: readonly ContaEcran[]): ResumeContas {
       .map(([cle, p]) => ({ cle, nom: p.nom, total: arrondi2(p.total), aRembourser: arrondi2(p.aRembourser), nombre: p.nombre }))
       .sort((a, b) => b.total - a.total || a.nom.localeCompare(b.nom)),
     sansJustificatif,
+    sansNif,
   }
 }
 
@@ -419,15 +441,20 @@ export interface FiltresContas {
   /** Seulement ce qui reste à rembourser. */
   aRembourserSeulement: boolean
   sansJustificatifSeulement: boolean
+  /** Seulement les contas sans fatura au NIF de la société. */
+  sansNifSeulement: boolean
 }
 
-export const FILTRES_VIDES: FiltresContas = { categorie: null, employe: null, aRembourserSeulement: false, sansJustificatifSeulement: false }
+export const FILTRES_VIDES: FiltresContas = {
+  categorie: null, employe: null, aRembourserSeulement: false, sansJustificatifSeulement: false, sansNifSeulement: false,
+}
 
 export function filtrerContas(contas: readonly ContaEcran[], filtres: FiltresContas): ContaEcran[] {
   return contas.filter(c => (!filtres.categorie || c.categorie === filtres.categorie)
     && (!filtres.employe || cleEmploye(c) === filtres.employe)
     && (!filtres.aRembourserSeulement || aRembourser(c))
-    && (!filtres.sansJustificatifSeulement || c.fichiers.length === 0))
+    && (!filtres.sansJustificatifSeulement || c.fichiers.length === 0)
+    && (!filtres.sansNifSeulement || !c.nifEmpresa))
 }
 
 export { cleEmploye }
@@ -446,6 +473,8 @@ const PAYEUR_CSV: Readonly<Record<PayeurConta, { pt: string; fr: string }>> = {
   employe: { pt: 'Colaborador', fr: 'Employé' },
 }
 
+const OUI_NON_CSV = { pt: ['Sim', 'Não'], fr: ['Oui', 'Non'] } as const
+
 /** Montant au format du tableur du pays (virgule décimale en France comme au Portugal). */
 const montantCsv = (n: number) => n.toFixed(2).replace('.', ',')
 
@@ -457,8 +486,8 @@ const montantCsv = (n: number) => n.toFixed(2).replace('.', ',')
 export function csvDesContas(contas: readonly ContaEcran[], isPt: boolean): string {
   const langue = isPt ? 'pt' : 'fr'
   const entetes = isPt
-    ? ['Data', 'Categoria', 'Valor (EUR)', 'Fornecedor', 'Obra', 'Colaborador', 'Pago por', 'Reembolsado em', 'Descrição', 'Comprovativos']
-    : ['Date', 'Catégorie', 'Montant (EUR)', 'Fournisseur', 'Chantier', 'Employé', 'Payé par', 'Remboursé le', 'Description', 'Justificatifs']
+    ? ['Data', 'Categoria', 'Valor (EUR)', 'Fornecedor', 'Obra', 'Colaborador', 'Pago por', 'Reembolsado em', 'Descrição', 'Comprovativos', 'Fatura com NIF da empresa']
+    : ['Date', 'Catégorie', 'Montant (EUR)', 'Fournisseur', 'Chantier', 'Employé', 'Payé par', 'Remboursé le', 'Description', 'Justificatifs', 'Facture au nom de la société']
   const lignes = [...contas].sort((a, b) => -comparerContas(a, b)).map(c => [
     c.date,
     LIBELLES_CATEGORIE_CONTA[c.categorie][langue],
@@ -470,6 +499,7 @@ export function csvDesContas(contas: readonly ContaEcran[], isPt: boolean): stri
     c.rembourseLe ?? '',
     c.description ?? '',
     String(c.fichiers.length),
+    OUI_NON_CSV[langue][c.nifEmpresa ? 0 : 1],
   ].map(celluleCsv).join(';'))
   return `\ufeff${[entetes.join(';'), ...lignes].join('\r\n')}\r\n`
 }

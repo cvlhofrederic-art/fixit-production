@@ -22,6 +22,9 @@
 // lui fermerait toute l'application. Sa fiche est donc réduite à l'en-tête d'écran (`ficheEnTeteSeulement`) : ni
 // SIRET ou NIPC, ni adresse, ni assurance, ni médiateur, ni RCS. L'identité légale complète ne part qu'aux rôles
 // qui voient les documents, parce qu'eux seuls en impriment un.
+// Exception voulue (06/12/2026) : le module Contas rappelle le NIF d'une société portugaise à qui saisit une conta
+// (lireNifSociete, lib/btp/contas-serveur.ts), pour qu'il le donne en caisse et obtienne une fatura dont l'IVA se
+// déduit. Ce numéro figure de toute façon sur chaque fatura de la société ; ne pas le « corriger ».
 //
 // DEUX REFUS, et pourquoi ils valent mieux qu'un repli
 //   - `societe_non_resolue` : le compte porte un rattachement (`app_metadata.company_id`, posé par le serveur à
@@ -40,6 +43,7 @@ import { lirePerimetreBtp, niveauSur, type PerimetreBtp } from '@/lib/btp/perime
 import { logger } from '@/lib/logger'
 import type { AccessLevel } from '@/lib/permissions'
 import { messageRefusFr, type CodeRefusDocuments } from '@/lib/documents/messages-refus'
+import { CHAMPS_EN_TETE } from '@/lib/documents/identite-documents'
 
 /** Les deux familles de documents, telles que les tables et les modules de permission les nomment. */
 export type FamilleDocument = 'devis' | 'factures'
@@ -125,12 +129,10 @@ export function ficheSansSecrets(fiche: Record<string, unknown>): Record<string,
 }
 
 /**
- * Ce qu'un compte sans droit sur les documents reçoit de la fiche : de quoi afficher son entreprise dans
- * l'application, et rien de l'identité légale qu'il n'imprimera jamais.
+ * La fiche réduite à l'en-tête d'écran (CHAMPS_EN_TETE, lib/documents/identite-documents.ts, où le tableau de bord la
+ * reconnaît pour « Mon profil ») : ce qu'un compte sans droit sur les documents reçoit, de quoi afficher son entreprise
+ * dans l'application, et rien de l'identité légale qu'il n'imprimera jamais.
  */
-const CHAMPS_EN_TETE = ['id', 'user_id', 'company_name', 'logo_url', 'language', 'legal_form'] as const
-
-/** La fiche réduite à l'en-tête d'écran. */
 export function ficheEnTeteSeulement(fiche: Record<string, unknown>): Record<string, unknown> {
   const gardes = new Set<string>(CHAMPS_EN_TETE)
   return Object.fromEntries(Object.entries(fiche).filter(([nom]) => gardes.has(nom)))

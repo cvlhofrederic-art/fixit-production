@@ -252,10 +252,15 @@ export async function middleware(request: NextRequest) {
   // /fr/<identifiant>/… puis 404) par un motif FIGÉ, sans liste ni base (lib/vitfixsignal/chemin-cabinet.ts) ; la
   // réécriture de next.config.ts mène ensuite à la page interne, qui vérifie que le jeton appartient au cabinet du chemin.
   // Ni Supabase, ni cookie de langue, ni redirection ; jamais indexé ni mis en cache partagé.
-  if (cheminPublicCabinetQr(pathname)) {
+  const cheminCabinet = cheminPublicCabinetQr(pathname)
+  if (cheminCabinet) {
     const entetesCabinet = new Headers(request.headers)
     entetesCabinet.set('x-locale', DEFAULT_LOCALE)
-    return enTetesEspacePrive(NextResponse.next({ request: { headers: entetesCabinet } }))
+    const reponseCabinet = enTetesEspacePrive(NextResponse.next({ request: { headers: entetesCabinet } }))
+    // Partie invitée d'un constat (audit du lot 2, décision 55) : le script de la page lit le jeton du fragment ; aucun
+    // intermédiaire ne doit réécrire la page. Cet en-tête prime sur celui de next.config.ts, qui porte la même consigne.
+    if (cheminCabinet.page === 'constat') reponseCabinet.headers.set('Cache-Control', `${CACHE_CONTROL_PRIVE}, no-transform`)
+    return reponseCabinet
   }
 
   // ── Vitfix Signal : espace d'un cabinet client (vitfix.io/<identifiant>/, /connexion/, /suivi/ ; PR 2, lot 4) ──
@@ -636,7 +641,10 @@ export const config = {
      * - favicon.ico (favicon file)
      * - public files (images, etc.)
      * - robots.txt, sitemap.xml, manifest, .well-known (static metadata)
+     * - modeles/ (fichiers statiques de public/modeles/, ex. le modèle du constat dégât des eaux : sans cette
+     *   exclusion, next dev et next start répondaient 302 vers /fr/modeles/…, qui n'existe pas ; le dossier seul,
+     *   pas l'extension .pdf : la liste des extensions reste celle de lib/securite/csp.ts)
      */
-    '/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|manifest.webmanifest|manifest.json|\\.well-known|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|woff2|woff|ico|mp4|xml|txt|webmanifest)$).*)',
+    '/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|manifest.webmanifest|manifest.json|\\.well-known|modeles/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|woff2|woff|ico|mp4|xml|txt|webmanifest)$).*)',
   ],
 }

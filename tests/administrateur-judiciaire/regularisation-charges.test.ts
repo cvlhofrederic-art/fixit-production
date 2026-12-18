@@ -581,7 +581,7 @@ describe('écriture : remboursement et répartition par 450, passage par le 471,
     const anormale = calculerRegularisation({ ...base, provisions, depenses: [{ cle: '777', centimes: 1 }] })
     expect(() => traitementRegularisation(anormale, p, { id: 'r', segmentSyndicat: SEGMENT, comptes })).toThrow(/anomalie/i)
     expect(() => lancer({ depenses: [{ cle: '777', centimes: 1 }] })).toThrow(/cle_inconnue 777/)
-    expect(() => lancerRepartition(saisie(), { ...OPTIONS, verrou: [borneArreteDesComptes({ nom: '2025', cloture: '2025-12-31' })] })).toThrow(/verrouillée/i)
+    expect(() => lancerRepartition(saisie(), { ...OPTIONS, verrou: [borneArreteDesComptes({ nom: '2025', cloture: '2025-12-31', statut: 'Réparti', clotureTracee: { par: 'comptable-1', le: '2026-02-10', heure: '09:30' } })] })).toThrow(/verrouillée/i)
   })
 })
 

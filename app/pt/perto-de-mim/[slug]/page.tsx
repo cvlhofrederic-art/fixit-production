@@ -5,12 +5,12 @@ import { SERVICES, CITIES } from '@/lib/data/seo-pages-data'
 import { PHONE_PT } from '@/lib/constants'
 import { pluralizarServico as pluralizar } from '@/lib/seo/pt-pluralize'
 import { ogImageMeta } from '@/lib/og'
-import { tituloPertoDeMim, descricaoPertoDeMim, nomeDistrito, nosDistritos, METIERS_URGENCIA, URGENCIAS_FRASE } from '@/lib/seo/pt-meta'
+import { tituloPertoDeMim, descricaoPertoDeMim, nomeDistrito, concelhosDaGrelha, METIERS_URGENCIA, URGENCIAS_FRASE } from '@/lib/seo/pt-meta'
 import { grafo, noFilAriane, noServicoRegional } from '@/lib/seo/pt-schemas'
 import { fotosEquipaPara, metodoPara } from '@/lib/seo/pt-provas-locais'
 import { imagemPartilhaChantiers, imagemPrincipalChantiers } from '@/lib/seo/fotos-obras'
 import { serialiserJsonLd } from '@/lib/seo/json-ld'
-import { servicosDistritoLigados } from '@/lib/data/pt-servicos-distrito'
+import { nosZonaServico, servicosDistritoLigados } from '@/lib/data/pt-servicos-distrito'
 import GaleriaTrabalhosEquipa from '@/components/seo/GaleriaTrabalhosEquipa'
 
 /** Chemin d'un hub, clé des photos des travaux de l'équipe qu'il affiche (data/seo/local-proof.json, `fotos_equipa`). */
@@ -141,7 +141,7 @@ export default async function HubMetierPage({ params }: { params: Promise<{ slug
           </h1>
 
           <p className="text-lg text-text-muted max-w-2xl mb-8 leading-relaxed">
-            Encontre {pluralizar(displayName)} verificados perto de si em {CITIES.length} concelhos dos distritos do Porto, Braga e Aveiro. Orçamento grátis, sem compromisso.
+            Encontre {pluralizar(displayName)} verificados perto de si em {concelhosDaGrelha()}. Orçamento grátis, sem compromisso.
             {service.slug === 'canalizador' ? ' No Norte de Portugal, o canalizador é também chamado de picheleiro.' : ''}
             {/* Lot 1 SEO PT : même phrase que la description, visible (métiers d'urgence seulement). */}
             {METIERS_URGENCIA.has(service.slug) ? ` ${URGENCIAS_FRASE}` : ''}
@@ -209,7 +209,7 @@ export default async function HubMetierPage({ params }: { params: Promise<{ slug
           {paginasDistrito.length > 0 && (
             <div className="mt-10">
               <p className="text-text-muted mb-4 max-w-2xl">
-                {umaPaginaDistrito ? paginasDistrito[0].chamadaHub : `Serviços da própria equipa VITFIX ${nosDistritos(paginasDistrito[0].distritos)}:`}
+                {umaPaginaDistrito ? paginasDistrito[0].chamadaHub : `Serviços da própria equipa VITFIX ${nosZonaServico(paginasDistrito[0])}:`}
               </p>
               <div className="flex flex-wrap gap-3">
                 {paginasDistrito.map(pd => (

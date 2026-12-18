@@ -31,6 +31,7 @@ import { titleCaseAddress, stableDocId, isStableDocId } from '@/lib/devis-utils'
 import { ID_TABLE_ACOMPTES_DEDUITS } from '@/lib/facture-depuis-devis'
 import { codeStatutJuridiqueBtp, couvertureAssuranceBtp, mentionIdentificationBtp, statutAvecCapitalSocial, statutJuridiqueInitialBtp, statutPortugais } from '@/lib/statut-juridique-btp'
 import { estClientProfessionnel, formaterImmatriculationRcs, ligneTvaHorsClassique } from '@/lib/devis-btp-affichage'
+import { decouperAdresse } from '@/lib/devis-prerempli'
 import { fmtQty, fmtN, fmtN4 } from '@/lib/devis-format'
 import { svgToImageDataUrl } from '@/lib/signature-canvas'
 import {
@@ -471,14 +472,27 @@ export default function DevisFactureFormBTP({
   const [clientSiret, setClientSiret] = useState(initialData?.clientSiret || '')
   const [clientAddress, setClientAddress] = useState(initialData?.clientAddress || '')
   // BTP — identité et adresse client détaillées (pré-remplies depuis la base clients)
+  // Document neuf prérempli d'une adresse sur une seule ligne (agenda, Fixy, ancienne fiche client), sans les champs
+  // détaillés : elle y est découpée (rue, code postal, ville, pays ; lib/devis-prerempli.ts). Ces champs, obligatoires,
+  // restaient vides (09/12/2026). Un document numéroté garde ce qu'il porte ; un brouillon enregistré à l'adresse
+  // « Portugal » (le pays seul y était recopié) s'ouvre sans rue. Le pays de cette adresse passe devant celui reçu avec
+  // elle (bouton « Devis » d'une fiche client), que la base clients met à « France » par défaut : il en retirait
+  // « Portugal ».
+  const [adresseDecoupee] = useState(() => {
+    const init = initialData as Record<string, unknown> | undefined
+    const detaillee = ['clientStreet', 'clientFloor', 'clientApartmentNumber', 'clientPostalCode', 'clientCity']
+      .some((cle) => typeof init?.[cle] === 'string' && (init[cle] as string).trim() !== '')
+    const uneLigne = typeof initialData?.clientAddress === 'string' ? initialData.clientAddress.trim() : ''
+    return !detaillee && !initialData?.docNumber && uneLigne ? decouperAdresse(uneLigne) : null
+  })
   const [clientFirstName, setClientFirstName] = useState((initialData as Record<string, unknown>)?.clientFirstName as string || '')
   const [clientLastName, setClientLastName] = useState((initialData as Record<string, unknown>)?.clientLastName as string || '')
-  const [clientStreet, setClientStreet] = useState((initialData as Record<string, unknown>)?.clientStreet as string || '')
+  const [clientStreet, setClientStreet] = useState((initialData as Record<string, unknown>)?.clientStreet as string || adresseDecoupee?.rue || '')
   const [clientFloor, setClientFloor] = useState((initialData as Record<string, unknown>)?.clientFloor as string || '')
   const [clientApartmentNumber, setClientApartmentNumber] = useState((initialData as Record<string, unknown>)?.clientApartmentNumber as string || '')
-  const [clientPostalCode, setClientPostalCode] = useState((initialData as Record<string, unknown>)?.clientPostalCode as string || '')
-  const [clientCity, setClientCity] = useState((initialData as Record<string, unknown>)?.clientCity as string || '')
-  const [clientCountry, setClientCountry] = useState((initialData as Record<string, unknown>)?.clientCountry as string || (langueDoc === 'pt' ? 'Portugal' : 'France'))
+  const [clientPostalCode, setClientPostalCode] = useState((initialData as Record<string, unknown>)?.clientPostalCode as string || adresseDecoupee?.codePostal || '')
+  const [clientCity, setClientCity] = useState((initialData as Record<string, unknown>)?.clientCity as string || adresseDecoupee?.ville || '')
+  const [clientCountry, setClientCountry] = useState(adresseDecoupee?.pays || ((initialData as Record<string, unknown>)?.clientCountry as string) || (langueDoc === 'pt' ? 'Portugal' : 'France'))
 
   // BTP — composer clientName à partir de prénom+nom (B2C uniquement)
   // Le PDF V3 utilise clientName ; les champs détaillés sont aussi persistés à part pour la base clients
@@ -489,6 +503,10 @@ export default function DevisFactureFormBTP({
   }, [clientFirstName, clientLastName, clientType])
 
   // BTP — composer clientAddress à partir des champs adresse détaillés (rue, étage, app, CP, ville, pays)
+  // Champs détaillés vidés : l'adresse que cet effet avait composée est vidée aussi (elle restait sur le PDF,
+  // 09/12/2026). Une adresse venue d'ailleurs reste telle quelle : reçue sans champ détaillé (le pays seul), ou apportée
+  // par le client importé de la base (selectClient).
+  const adresseComposee = React.useRef<string | null>(null)
   useEffect(() => {
     const parts: string[] = []
     if (clientStreet.trim()) parts.push(clientStreet.trim())
@@ -502,8 +520,18 @@ export default function DevisFactureFormBTP({
     // Règle d'origine, indépendante de la langue : l'adresse d'un document déjà enregistré se recompose à l'identique
     // à l'ouverture (sauvegarde automatique), sur /fr comme sur /pt. Seule la France est omise.
     if (clientCountry.trim() && clientCountry.trim() !== 'France') parts.push(clientCountry.trim())
-    const composed = parts.join(', ')
-    if (composed) setClientAddress(composed)
+    // Le pays seul n'est pas une adresse : sans rue, étage, appartement, code postal ni ville, l'adresse reçue reste
+    // telle quelle (elle devenait « Portugal » pour une société portugaise, 09/12/2026).
+    const adresseDetaillee = Boolean(clientStreet.trim() || fa || cityLine)
+    if (adresseDetaillee) {
+      const composee = parts.join(', ')
+      adresseComposee.current = composee
+      setClientAddress(composee)
+    } else if (adresseComposee.current !== null) {
+      const derniere = adresseComposee.current
+      adresseComposee.current = null
+      setClientAddress((actuelle) => (actuelle === derniere ? '' : actuelle))
+    }
   }, [clientStreet, clientFloor, clientApartmentNumber, clientPostalCode, clientCity, clientCountry])
 
   const [interventionAddress, setInterventionAddress] = useState(initialData?.interventionAddress || '')
@@ -1349,17 +1377,26 @@ export default function DevisFactureFormBTP({
     setClientAddress(c.mainAddress || c.address || '')
     // BTP — pré-remplir les champs détaillés s'ils existent (clients créés avec le nouveau format)
     const cAny = c as Record<string, unknown>
+    // Fiche sans champs détaillés (client d'un rendez-vous, ancienne fiche) : son adresse sur une ligne y est découpée,
+    // comme celle d'un document prérempli (adresseDecoupee). Ces champs, obligatoires, restaient vides à l'import, et
+    // l'effet de composition vidait l'adresse du document s'ils avaient été remplis avant (09/12/2026).
+    const ficheDetaillee = ['street', 'floor', 'apartmentNumber', 'postalCode', 'city']
+      .some((cle) => typeof cAny[cle] === 'string' && (cAny[cle] as string).trim() !== '')
+    const adresseFiche = (c.mainAddress || c.address || '').trim()
+    const decoupee = !ficheDetaillee && adresseFiche ? decouperAdresse(adresseFiche) : null
     // Même règle que la base clients (type B2B ou SIRET) : un client pro passe en « Professionnel »,
     // avec raison sociale et SIRET ; le type restait sur « Particulier » à l'import.
     setClientType(estClientProfessionnel(cAny) ? 'professionnel' : 'particulier')
     setClientFirstName((cAny.firstName as string) || '')
     setClientLastName((cAny.lastName as string) || '')
-    setClientStreet((cAny.street as string) || '')
+    setClientStreet((cAny.street as string) || decoupee?.rue || '')
     setClientFloor((cAny.floor as string) || '')
     setClientApartmentNumber((cAny.apartmentNumber as string) || '')
-    setClientPostalCode((cAny.postalCode as string) || '')
-    setClientCity((cAny.city as string) || '')
-    setClientCountry((cAny.country as string) || (langueDoc === 'pt' ? 'Portugal' : 'France'))
+    setClientPostalCode((cAny.postalCode as string) || decoupee?.codePostal || '')
+    setClientCity((cAny.city as string) || decoupee?.ville || '')
+    // Fiche sans champs détaillés : le pays de son adresse passe devant le sien, que la base clients met à « France »
+    // par défaut (components/dashboard/ClientsSection.tsx) ; il retirait « Portugal » de l'adresse (09/12/2026).
+    setClientCountry(decoupee?.pays || (cAny.country as string) || (langueDoc === 'pt' ? 'Portugal' : 'France'))
     // Charger la liste des lieux d'intervention enregistrés pour ce client
     setSelectedClientInterventionAddresses(c.interventionAddresses || [])
     // Réinitialiser les champs lieu d'intervention (l'artisan choisira dans le dropdown)
@@ -2146,8 +2183,8 @@ export default function DevisFactureFormBTP({
       {/* ============ STYLES `.dv-*` (issus de la maquette HTML) ============ */}
       <style jsx>{`
         .dvbtp-root {
-          --primary-yellow: #FFC107;
-          --primary-yellow-dark: #FFA000;
+          --primary-yellow: var(--tv-primary-fill, #FFC107);
+          --primary-yellow-dark: var(--tv-primary, #FFA000);
           font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
           font-size: 13px;
           color: #1a1a1a;
@@ -2195,7 +2232,7 @@ export default function DevisFactureFormBTP({
           font-size: 12px; font-family: inherit; background: #fff; color: #333; transition: border-color .15s;
         }
         .dv-fg input:focus, .dv-fg select:focus, .dv-fg textarea:focus {
-          outline: none; border-color: var(--primary-yellow); box-shadow: 0 0 0 2px rgba(255,193,7,.12);
+          outline: none; border-color: var(--primary-yellow); box-shadow: 0 0 0 2px var(--tv-primary-light, rgba(255,193,7,.12));
         }
         .dv-fg textarea { min-height: 70px; resize: vertical; }
         .dv-fg input::placeholder, .dv-fg textarea::placeholder { color: #BBB; }
@@ -2222,11 +2259,11 @@ export default function DevisFactureFormBTP({
         .tgl input { opacity: 0; width: 0; height: 0; }
         .tgl .sl { position: absolute; cursor: pointer; inset: 0; background: #ccc; transition: .2s; border-radius: 22px; }
         .tgl .sl::before { position: absolute; content: ''; height: 16px; width: 16px; left: 3px; top: 3px; background: white; transition: .2s; border-radius: 50%; }
-        .tgl input:checked + .sl { background: var(--primary-yellow); }
+        .tgl input:checked + .sl { background: var(--tv-toggle-on, var(--primary-yellow)); }
         .tgl input:checked + .sl::before { transform: translateX(16px); }
 
         /* Import card */
-        .dv-import-card { background: linear-gradient(180deg, #FFFBEF 0%, #FFF8E1 100%); border: 1px solid #F5C741; border-radius: 8px; padding: 1rem 1.1rem; margin-top: .5rem; }
+        .dv-import-card { background: linear-gradient(180deg, #FFFBEF 0%, var(--tv-primary-bg, #FFF8E1) 100%); border: 1px solid #F5C741; border-radius: 8px; padding: 1rem 1.1rem; margin-top: .5rem; }
         .dv-import-trigger { background: #fff; border: 1px solid #E0E0E0; border-radius: 6px; padding: 10px 22px; font-size: 13px; font-weight: 600; color: #7A5C00; cursor: pointer; transition: all .15s; }
         .dv-import-trigger:hover { border-color: #F5A623; background: #FFFBF0; }
         .dv-import-close { background: none; border: none; font-size: 11px; color: #999; cursor: pointer; margin-top: 8px; padding: 4px 0; }
@@ -2262,9 +2299,9 @@ export default function DevisFactureFormBTP({
         .dv-presta-del { width: 28px; height: 28px; border-radius: 4px; border: 1px solid #FFCDD2; background: #fff; color: #E53935; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 14px; transition: all .15s; }
         .dv-presta-del:hover { background: #FFEBEE; }
         .dv-add-line { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: #666; cursor: pointer; padding: 8px 14px; border: 1px dashed #D0D0D0; border-radius: 5px; background: #fff; font-family: inherit; font-weight: 600; letter-spacing: .2px; transition: all .15s; margin-top: 4px; }
-        .dv-add-line:hover { color: #F57C00; border-color: #FFC107; background: #FFFBF0; }
+        .dv-add-line:hover { color: var(--tv-primary, #F57C00); border-color: var(--tv-primary-border, #FFC107); background: #FFFBF0; }
         .dv-scanner-btn { display: inline-flex; align-items: center; gap: 5px; padding: 8px 14px; border-radius: 5px; background: var(--primary-yellow); border: none; color: #333; font-size: 12px; font-weight: 600; cursor: pointer; font-family: inherit; }
-        .dv-scanner-btn:hover { background: #FFB800; }
+        .dv-scanner-btn:hover { background: var(--tv-primary-fill-hover, #FFB800); }
 
         /* Acomptes */
         .dv-acompte-row { display: grid; grid-template-columns: 1fr 64px 110px 28px; align-items: center; gap: 6px; margin-bottom: .5rem; }
@@ -2287,7 +2324,7 @@ export default function DevisFactureFormBTP({
 
         /* Btn link client */
         .btn-link-client { display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border-radius: 5px; background: #fff; border: 1px solid var(--primary-yellow); color: var(--primary-yellow-dark); font-size: 11px; font-weight: 600; cursor: pointer; font-family: inherit; transition: all .15s; }
-        .btn-link-client:hover { background: #FFF8E1; }
+        .btn-link-client:hover { background: var(--tv-primary-bg, #FFF8E1); }
 
         /* Sidebar */
         .dv-sidebar { position: sticky; top: 0; }
@@ -2313,7 +2350,7 @@ export default function DevisFactureFormBTP({
         .dv-sidebar-btn { width: 100%; padding: 9px; border-radius: 5px; font-size: 12px; font-weight: 600; cursor: pointer; border: 1px solid #E0E0E0; background: #fff; color: #555; font-family: inherit; transition: all .15s; margin-bottom: .4rem; display: flex; align-items: center; justify-content: center; gap: 5px; }
         .dv-sidebar-btn:hover { background: #FAFAFA; border-color: #CCC; }
         .dv-sidebar-btn.yellow { background: var(--primary-yellow); border-color: var(--primary-yellow); color: #333; }
-        .dv-sidebar-btn.yellow:hover { background: #FFB800; }
+        .dv-sidebar-btn.yellow:hover { background: var(--tv-primary-fill-hover, #FFB800); }
         .dv-sidebar-btn.green { background: #4CAF50; border-color: #4CAF50; color: #fff; }
         .dv-sidebar-btn.green:hover { background: #43A047; }
         .dv-sidebar-btn.outline-blue { border-color: #1565C0; color: #1565C0; }
@@ -2321,7 +2358,7 @@ export default function DevisFactureFormBTP({
         .dv-sidebar-btn:disabled { opacity: .5; cursor: not-allowed; }
 
         .dv-apercu { width: 100%; padding: 10px 14px; border: 1px solid #E8E8E8; border-radius: 5px; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 12px; font-weight: 600; color: #666; cursor: pointer; background: #FAFAFA; transition: all .15s; }
-        .dv-apercu:hover { border-color: var(--primary-yellow); color: #333; background: #FFF8E1; }
+        .dv-apercu:hover { border-color: var(--primary-yellow); color: #333; background: var(--tv-primary-bg, #FFF8E1); }
         .dv-apercu::before { content: "📄"; font-size: 14px; }
 
         /* Modal client picker */
@@ -2331,7 +2368,7 @@ export default function DevisFactureFormBTP({
         .dvbtp-modal .picker-search { width: 100%; padding: 8px 10px; border: 1px solid #E0E0E0; border-radius: 5px; font-size: 12px; margin-bottom: 1rem; }
         .dvbtp-modal .picker-list { max-height: 50vh; overflow-y: auto; }
         .dvbtp-modal .picker-item { padding: 10px 12px; border: 1px solid #F0F0F0; border-radius: 5px; margin-bottom: 6px; cursor: pointer; transition: all .15s; }
-        .dvbtp-modal .picker-item:hover { background: #FFF8E1; border-color: var(--primary-yellow); }
+        .dvbtp-modal .picker-item:hover { background: var(--tv-primary-bg, #FFF8E1); border-color: var(--primary-yellow); }
         .dvbtp-modal .picker-item .nm { font-size: 13px; font-weight: 600; color: #333; }
         .dvbtp-modal .picker-item .meta { font-size: 11px; color: #888; margin-top: 2px; }
         .dvbtp-modal-foot { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 1rem; padding-top: .85rem; border-top: 1px solid #F0F0F0; }
@@ -2779,8 +2816,8 @@ export default function DevisFactureFormBTP({
                         style={{
                           padding: '10px 12px',
                           borderRadius: 6,
-                          border: `1.5px solid ${isActive ? (isAvoir ? '#D32F2F' : 'var(--primary-yellow, #FFC107)') : '#E0E0E0'}`,
-                          background: isActive ? (isAvoir ? 'rgba(211, 47, 47, 0.06)' : 'rgba(255, 193, 7, 0.08)') : '#fff',
+                          border: `1.5px solid ${isActive ? (isAvoir ? '#D32F2F' : 'var(--tv-primary, var(--primary-yellow, #FFC107))') : '#E0E0E0'}`,
+                          background: isActive ? (isAvoir ? 'rgba(211, 47, 47, 0.06)' : 'var(--tv-primary-bg, rgba(255, 193, 7, 0.08))') : '#fff',
                           cursor: 'pointer',
                           textAlign: 'left',
                           fontSize: 12,
@@ -3737,13 +3774,13 @@ export default function DevisFactureFormBTP({
                     return (
                       <div key={photo.id} onClick={() => togglePhotoSelection(photo.id)}
                         style={{ position: 'relative', cursor: 'pointer', borderRadius: 6, overflow: 'hidden',
-                          border: isSelected ? '2px solid #FFC107' : '2px solid transparent', opacity: isSelected ? 1 : 0.7,
+                          border: isSelected ? '2px solid var(--tv-primary, #FFC107)' : '2px solid transparent', opacity: isSelected ? 1 : 0.7,
                           transition: 'all .15s' }}>
                         <NextImage src={photo.url} alt={photo.label || tx('Photo chantier')} width={200} height={80}
                           style={{ width: '100%', height: 80, objectFit: 'cover' }} unoptimized />
                         {isSelected && (
                           <div style={{ position: 'absolute', top: 4, right: 4, width: 18, height: 18, borderRadius: '50%',
-                            background: '#FFC107', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            background: 'var(--tv-primary, #FFC107)', display: 'flex', alignItems: 'center', justifyContent: 'center',
                             fontSize: 11, fontWeight: 700, color: '#fff' }}>✓</div>
                         )}
                         {photo.taken_at && (
@@ -3757,7 +3794,7 @@ export default function DevisFactureFormBTP({
                   })}
                 </div>
                 {selectedPhotoIds.size > 0 && (
-                  <div style={{ marginTop: 6, fontSize: 11, padding: '4px 10px', background: '#FFF8E1', borderRadius: 4, display: 'inline-block', color: '#92400E' }}>
+                  <div style={{ marginTop: 6, fontSize: 11, padding: '4px 10px', background: 'var(--tv-primary-bg, #FFF8E1)', borderRadius: 4, display: 'inline-block', color: '#92400E' }}>
                     📷 {locale === 'pt'
                       ? phrasePhotosAnnexePt(selectedPhotoIds.size)
                       : <>{selectedPhotoIds.size} photo{selectedPhotoIds.size > 1 ? 's' : ''} sélectionnée{selectedPhotoIds.size > 1 ? 's' : ''} — sera{selectedPhotoIds.size > 1 ? 'ont' : ''} ajoutée{selectedPhotoIds.size > 1 ? 's' : ''} en annexe PDF</>}
@@ -4160,7 +4197,7 @@ export default function DevisFactureFormBTP({
                   }])
                   setNewTableModal(m => ({ ...m, open: false, name: '' }))
                 }}
-                style={{ padding: '8px 16px', border: 'none', borderRadius: 6, background: newTableModal.name.trim() ? '#FFC107' : '#F0F0F0', color: newTableModal.name.trim() ? '#1a1a1a' : '#999', fontSize: 13, fontWeight: 600, cursor: newTableModal.name.trim() ? 'pointer' : 'not-allowed', fontFamily: 'inherit' }}
+                style={{ padding: '8px 16px', border: 'none', borderRadius: 6, background: newTableModal.name.trim() ? 'var(--tv-primary-fill, #FFC107)' : '#F0F0F0', color: newTableModal.name.trim() ? '#1a1a1a' : '#999', fontSize: 13, fontWeight: 600, cursor: newTableModal.name.trim() ? 'pointer' : 'not-allowed', fontFamily: 'inherit' }}
               >{tx('Créer la table')}</button>
             </div>
           </div>

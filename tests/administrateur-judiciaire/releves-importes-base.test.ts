@@ -16,7 +16,7 @@ import { dateVersIso } from '@/lib/administrateur-judiciaire/domain/dates'
 import { dedoublonnerRelevesStructures, empreinteReleve } from '@/lib/administrateur-judiciaire/domain/import/doublons-releves'
 import { lireReleve } from '@/lib/administrateur-judiciaire/domain/import/lecture-releve'
 import type { ReleveCompte } from '@/lib/administrateur-judiciaire/domain/import/releve-compte'
-import { dejaImporteSurCompte, type ReleveRepris } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
+import { dejaImporteSurCompte, relevesStructures, type ReleveRepris } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
 import { AUJOURDHUI_ISO, CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
 
 /**
@@ -55,10 +55,11 @@ beforeEach(async () => {
   banqueId = (await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', intitule: null, iban: IBAN_FIXTURE, bic: null, etablissement: null })).id
 })
 
-describe('base locale en version 5 : table des relevés importés', () => {
-  it('table « relevesImportes », dernière du schéma, lue par copropriété (D1) et par compte bancaire', () => {
-    expect(ajDb.verno).toBe(5)
-    const table = ajDb.tables.at(-1)
+describe('base locale en version 6 : table des relevés importés (ajoutée en version 5)', () => {
+  it('table « relevesImportes », avant-dernière du schéma (suivie de la table « demandes », version 6), lue par copropriété (D1) et par compte bancaire', () => {
+    expect(ajDb.verno).toBe(6)
+    expect(ajDb.tables.at(-1)?.name).toBe('demandes')
+    const table = ajDb.tables.at(-2)
     expect(table?.name).toBe('relevesImportes')
     expect(table?.schema.primKey.src).toBe('id')
     expect(table?.schema.indexes.map((index) => index.src)).toEqual(['coproprieteId', 'banqueId'])
@@ -69,7 +70,7 @@ describe('import d’un relevé structuré : le relevé et les informations de s
   it('CFONB 120 : un relevé gardé par relevé du fichier (empreinte, solde de clôture, compte, date d’import), lu par copropriété', async () => {
     const releves = lireReleve(CFONB_UN_COMPTE).releves
     await importerReleveSurCompte('C2', banqueId, lignesDe(entiers(releves)), entiers(releves))
-    const gardes = await listerRelevesImportes('C2')
+    const gardes = relevesStructures(await listerRelevesImportes('C2'))
     expect(gardes).toHaveLength(2)
     expect(gardes.map((garde) => [garde.rang, garde.banqueId, garde.coproprieteId, garde.format, garde.dateImport])).toEqual([
       [1, banqueId, 'C2', 'cfonb120', AUJOURDHUI_ISO],
@@ -247,7 +248,7 @@ describe('une seule transaction : tout est écrit, ou rien', () => {
       { releve: second, repris: [] },
     ]
     await expect(importerReleveSurCompte('C2', banqueId, lignesDe(releves), releves)).resolves.toHaveLength(2)
-    expect((await listerRelevesImportes('C2')).map((garde) => [garde.nombreMouvements, garde.nombreMouvementsRepris, garde.soldeClotureMineur])).toEqual([
+    expect(relevesStructures(await listerRelevesImportes('C2')).map((garde) => [garde.nombreMouvements, garde.nombreMouvementsRepris, garde.soldeClotureMineur])).toEqual([
       [4, 2, 47_294],
       [1, 0, -12_706],
     ])

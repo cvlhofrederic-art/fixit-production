@@ -30,8 +30,8 @@ import {
   estQualiteDeclarantQr, gestionCoproprieteQrVide,
   type AdresseProposeeQr, type CabinetResumeQr, type CabinetsDesDomainesQr, type CoproprieteDoublonQr, type CoproprieteQr,
   type CreateurCoproprieteQr, type GestionnaireResumeQr, type GestionnaireSuiviQr, type LangueCabinetQr, type LangueSignalementQr,
-  type LigneEmailGestionnaireQr, type PorteeQr, type PrioriteSignalementQr, type ProfilGestionnaireQr, type ProfilQr,
-  type RepliSansDestinataireQr, type ReservationEmailsQr, type SignalementQr,
+  type CalculDestinatairesQr, type LigneEmailGestionnaireQr, type PorteeQr, type PrioriteSignalementQr, type ProfilGestionnaireQr, type ProfilQr,
+  type RepliSansDestinataireQr, type ReservationEmailsQr, type SignalementQr, type ClotureSignalementQr,
   type StatutSignalementQr, type TableauQr, type TypeProfilQr,
 } from '@/lib/vitfixsignal/types'
 import { tableauVuGestionnaireQr, type TraceStatutQr } from '@/lib/vitfixsignal/minimisation'
@@ -39,11 +39,12 @@ import {
   COLONNES_SEMBLABLES_QR, SEMBLABLES_LUS_MAX, dateLimiteSemblablesQr, selectionnerSemblablesQr, variantesZoneQr,
   type LigneSemblableQr, type RechercheSemblablesQr,
 } from '@/lib/vitfixsignal/semblables'
-import { SANS_CABINET_QR, adressesDeFichesQr, destinatairesSignalementQr } from '@/lib/vitfixsignal/destinataires'
+import { SANS_CABINET_QR, adressesDeFichesQr, aucunDestinataireDirectQr, destinatairesSignalementQr } from '@/lib/vitfixsignal/destinataires'
 import { boiteEmailQr, emailCanoniqueQr, partiesBoiteQr } from '@/lib/vitfixsignal/gestionnaires'
 import { porteeGestionnaireQr } from '@/lib/vitfixsignal/acces-espace'
 import { validerIdentifiantCabinetQr } from '@/lib/vitfixsignal/chemin-cabinet'
 import { BUDGET_EMAILS_CABINET_HEURE, BUDGET_EMAILS_COPRO_HEURE } from '@/lib/vitfixsignal/budget-emails'
+import { MIGRATION_CLOTURE_QR, raisonEmailClotureQr } from '@/lib/vitfixsignal/cloture'
 
 export const TABLE_COPROPRIETES_QR = 'signalements_qr_coproprietes'
 export const TABLE_SIGNALEMENTS_QR = 'signalements_qr'
@@ -184,6 +185,29 @@ export function journaliserRepliBureauxQr(operation: string, erreur: ErreurBase 
 }
 
 /**
+ * Migration du 07/12/2026 (colonnes de clôture, fonction de purge) connue ABSENTE : retenu par isolat pendant dix
+ * minutes, pour ne pas refaire à chaque demande un premier essai voué à l'échec (lectures : colonnes de clôture non
+ * demandées ; écritures : colonnes non écrites ; purge : non lancée). Le délai passé, l'essai complet reprend : la
+ * migration appliquée entre-temps est donc vue au plus dix minutes plus tard, sans redéploiement.
+ */
+export const MEMOIRE_MIGRATION_CLOTURE_ABSENTE_MS = 10 * 60 * 1000
+let migrationClotureAbsenteJusqua = 0
+
+export const migrationClotureAbsenteQr = (): boolean => Date.now() < migrationClotureAbsenteJusqua
+
+export function retenirMigrationClotureAbsenteQr(): void {
+  migrationClotureAbsenteJusqua = Date.now() + MEMOIRE_MIGRATION_CLOTURE_ABSENTE_MS
+}
+
+/** Même règle pour la migration du 07/12/2026 (colonnes de clôture d'un signalement) : le code seul. */
+export function journaliserRepliClotureQr(operation: string, erreur: ErreurBase | null | undefined): void {
+  const cle = `cloture:${operation}`
+  if (replisJournalises.has(cle)) return
+  replisJournalises.add(cle)
+  logger.warn(`${CONTEXTE} migration du 07/12/2026 absente : repli (${operation})`, { migration: MIGRATION_CLOTURE_QR, code: erreur?.code })
+}
+
+/**
  * Réponse d'une erreur de la base sur une route de diffusion : structure absente (table, colonne, fonction de la
  * migration du 13/11/2026) → 503 base_absente, journalisé une fois ; sinon comme reponseErreurSqlQr (code seul).
  */
@@ -196,7 +220,10 @@ export function reponseErreurDiffusionQr(erreur: ErreurBase | null | undefined, 
 }
 
 /** Tests : chaque cas repart d'un isolat « neuf ». */
-export const reinitialiserReplisQr = (): void => replisJournalises.clear()
+export const reinitialiserReplisQr = (): void => {
+  replisJournalises.clear()
+  migrationClotureAbsenteJusqua = 0
+}
 
 export const reponseErreur = (code: string, status: number): NextResponse => NextResponse.json({ error: code }, { status })
 
@@ -204,18 +231,60 @@ export const reponseErreur = (code: string, status: number): NextResponse => Nex
 export const reponseErreurBase = (erreur: { code?: string } | null | undefined): NextResponse =>
   (baseAbsente(erreur) ? reponseErreur('base_absente', 503) : reponseErreur('serveur', 500))
 
-/** Réponse JSON d'une lecture authentifiée : jamais en cache (ni navigateur, ni Cloudflare). */
-export function reponsePriveeQr(corps: unknown, status = 200): NextResponse {
-  const reponse = NextResponse.json(corps, { status })
+/**
+ * Pose « jamais en cache » (ni navigateur, ni Cloudflare) sur une réponse déjà faite — erreur, limite de débit — et la
+ * rend. Routes publiques du constat : toute réponse, erreurs comprises (vague de correction du lot 1, 10/12/2026).
+ */
+export function sansCacheQr<R extends Response>(reponse: R): R {
   reponse.headers.set('Cache-Control', 'private, no-store')
   return reponse
 }
+
+/** Réponse JSON d'une lecture authentifiée, ou qui porte un secret (preuve, jeton) : jamais en cache. */
+export const reponsePriveeQr = (corps: unknown, status = 200): NextResponse => sansCacheQr(NextResponse.json(corps, { status }))
 
 /** Corps 400 d'une validation refusée (détail Zod : noms de champs et règles, jamais une donnée de la base). */
 export const reponseInvalide = (details: string): NextResponse => NextResponse.json({ error: 'invalide', details }, { status: 400 })
 
 /** Paramètres de requête d'un GET, pour un schéma strict (un paramètre inconnu donne 400). */
 export const parametresQr = (request: NextRequest): Record<string, string> => Object.fromEntries(request.nextUrl.searchParams)
+
+/** Corps JSON lu sous une limite d'octets : trop lourd (413 à rendre), ou la valeur lue (null : vide ou illisible). */
+export type CorpsJsonBorneQr = { trop: true } | { trop: false; corps: unknown }
+
+/**
+ * Corps JSON d'une route publique, jamais lu au-delà de `max` octets. Content-Length annoncé au-delà : refus sans
+ * lecture. Sinon le flux est lu morceau par morceau, octets comptés : un envoi par morceaux (sans Content-Length) qui
+ * dépasse la limite est arrêté au morceau qui la franchit, flux annulé, sans être chargé en entier ; l'annulation peut
+ * être rejetée (flux déjà en erreur, connexion coupée) : le corps reste trop lourd (413, jamais 400). Corps vide, flux
+ * interrompu ou JSON invalide : corps null, que la validation refuse (400), comme request.json().catch(() => null).
+ */
+export async function lireJsonBorneQr(request: Request, max: number): Promise<CorpsJsonBorneQr> {
+  const annonce = Number(request.headers.get('content-length') ?? '0')
+  if (Number.isFinite(annonce) && annonce > max) return { trop: true }
+  if (!request.body) return { trop: false, corps: null }
+  const lecteur = request.body.getReader()
+  const decodeur = new TextDecoder()
+  let texte = ''
+  let octets = 0
+  let depasse = false
+  try {
+    for (let morceau = await lecteur.read(); !morceau.done && !depasse; morceau = depasse ? morceau : await lecteur.read()) {
+      octets += morceau.value.byteLength
+      if (octets > max) depasse = true
+      else texte += decodeur.decode(morceau.value, { stream: true })
+    }
+    if (!depasse) return { trop: false, corps: JSON.parse(texte + decodeur.decode()) }
+  } catch {
+    return { trop: false, corps: null }
+  }
+  try {
+    await lecteur.cancel()
+  } catch (e: unknown) {
+    logger.warn(`${CONTEXTE} corps trop lourd : annulation du flux refusée`, { exception: e instanceof Error ? e.name : 'inconnue' })
+  }
+  return { trop: true }
+}
 
 // ── Erreurs de la base → codes publics ───────────────────────────────────────
 
@@ -279,15 +348,27 @@ export const COLONNES_COPROPRIETE_ETENDUES_QR = `${COLONNES_COPROPRIETE_QR}, ${C
 export const COLONNES_NOUVELLES_SIGNALEMENT_QR: readonly string[] = [
   'confirmation_envoyee_le', 'confirmation_erreur', 'qualite_declarant', 'adresse_proposee', 'signalement_lie_id',
 ]
-export const COLONNES_SIGNALEMENT_QR =
+/**
+ * Colonnes de la migration du 07/12/2026 lues par les écrans (état de l'e-mail de la dernière clôture) : peut-être
+ * absentes en production (repli : relecture par select('*'), journalisée au nom de cette migration).
+ */
+export const COLONNES_CLOTURE_LUES_QR: readonly string[] = ['cloture_commentaire', 'cloture_email_envoye_le', 'cloture_email_erreur']
+/** Colonnes lues d'un signalement, avec ou sans celles de la clôture. */
+const colonnesSignalement = (cloture: boolean): string =>
   'id, copropriete_id, prenom, nom, telephone, email, batiment, etage, num_lot, est_partie_commune, zone_signalee, ' +
   'type_intervention, description, priorite, statut, langue, email_envoye_le, email_erreur, ' +
-  `${COLONNES_NOUVELLES_SIGNALEMENT_QR.join(', ')}, created_at, updated_at`
+  `${[...COLONNES_NOUVELLES_SIGNALEMENT_QR, ...(cloture ? COLONNES_CLOTURE_LUES_QR : [])].join(', ')}, created_at, updated_at`
 /**
- * Lecture des signalements pour un gestionnaire : la trace du dernier changement de statut (migration du 11/11/2026),
- * réduite par la minimisation à « vous / un collègue / le cabinet ». Colonnes absentes : relecture par select('*').
+ * Colonnes à demander MAINTENANT pour une liste de signalements. Pour un gestionnaire : en plus, la trace du dernier
+ * changement de statut (migration du 11/11/2026), réduite par la minimisation à « vous / un collègue / le cabinet ».
+ * Sans les colonnes de clôture tant que la migration du 07/12/2026 est retenue absente (migrationClotureAbsenteQr) :
+ * la lecture réussit alors du premier coup, comme avant cette migration. Toute colonne absente : relecture par
+ * select('*') chez l'appelant.
  */
-export const COLONNES_SIGNALEMENT_GESTIONNAIRE_QR = `${COLONNES_SIGNALEMENT_QR}, statut_modifie_par, statut_modifie_profil`
+export function colonnesSignalementALireQr(gestionnaire: boolean): string {
+  const colonnes = colonnesSignalement(!migrationClotureAbsenteQr())
+  return gestionnaire ? `${colonnes}, statut_modifie_par, statut_modifie_profil` : colonnes
+}
 
 export interface LigneCoproprieteQr {
   id: string
@@ -337,6 +418,11 @@ export interface LigneSignalementQr {
   /** Migration 20261111 : trace du dernier changement de statut (lue pour un gestionnaire seulement). */
   statut_modifie_par?: string | null
   statut_modifie_profil?: string | null
+  /** Migration 20261207 : date et e-mail de la dernière clôture (absentes avant). */
+  cloture_le?: string | null
+  cloture_commentaire?: string | null
+  cloture_email_envoye_le?: string | null
+  cloture_email_erreur?: string | null
   created_at: string | null
   updated_at: string | null
 }
@@ -433,7 +519,34 @@ export function coproprieteDepuisLigne(
   }
 }
 
+/**
+ * E-mail de la dernière clôture : parti (date, commentaire adressé au déclarant) ou non (raison simple — le texte
+ * enregistré de l'erreur ne quitte jamais le serveur, pour aucun profil) ; null si aucun n'a été demandé.
+ */
+export function clotureDepuisLigneQr(
+  ligne: Pick<LigneSignalementQr, 'cloture_commentaire' | 'cloture_email_envoye_le' | 'cloture_email_erreur'>,
+): ClotureSignalementQr | null {
+  const envoyeLe = chaine(ligne.cloture_email_envoye_le)
+  if (envoyeLe) return { emailEnvoyeLe: envoyeLe, emailNonEnvoye: null, commentaire: chaine(ligne.cloture_commentaire) || null }
+  const erreur = chaine(ligne.cloture_email_erreur)
+  return erreur ? { emailEnvoyeLe: null, emailNonEnvoye: raisonEmailClotureQr(erreur), commentaire: null } : null
+}
+
+/**
+ * Repli d'une lecture de signalements sur select('*') : journalisé au nom de la migration dont une colonne manque —
+ * celle du 07/12/2026 si l'erreur nomme une colonne de clôture, sinon `sinon` (migrations antérieures).
+ */
+export function journaliserRepliLectureSignalementsQr(
+  operation: string, erreur: ErreurBase | null, sinon: (operation: string, erreur: ErreurBase | null) => void,
+): void {
+  if ((erreur?.message ?? '').includes('cloture_')) {
+    retenirMigrationClotureAbsenteQr()
+    journaliserRepliClotureQr(operation, erreur)
+  } else sinon(operation, erreur)
+}
+
 export function signalementDepuisLigne(ligne: LigneSignalementQr, coproprieteNom: string): SignalementQr {
+  const cloture = clotureDepuisLigneQr(ligne)
   return {
     id: ligne.id,
     coproprieteId: ligne.copropriete_id,
@@ -461,6 +574,7 @@ export function signalementDepuisLigne(ligne: LigneSignalementQr, coproprieteNom
     signalementLieId: chaine(ligne.signalement_lie_id) || null,
     creeLe: chaine(ligne.created_at),
     misAJourLe: chaine(ligne.updated_at) || chaine(ligne.created_at),
+    ...(cloture ? { cloture } : {}),
   }
 }
 
@@ -1074,9 +1188,9 @@ async function lireSignalementsDuTableauQr(filtre: readonly string[] | null, lim
   { ok: true; lignes: LigneSignalementQr[] } | { ok: false; code: 'base_absente' | 'serveur' }
 > {
   if (filtre?.length === 0) return { ok: true, lignes: [] }
-  let signalements = await lireSignalementsTableau(COLONNES_SIGNALEMENT_QR, filtre, limite)
+  let signalements = await lireSignalementsTableau(colonnesSignalementALireQr(false), filtre, limite)
   if (colonneInconnue(signalements.error)) {
-    journaliserRepliColonnesSignalementQr('lecture du tableau', signalements.error)
+    journaliserRepliLectureSignalementsQr('lecture du tableau', signalements.error, journaliserRepliColonnesSignalementQr)
     signalements = await lireSignalementsTableau('*', filtre, limite)
   }
   if (signalements.error) {
@@ -1165,9 +1279,9 @@ export async function lireTableauGestionnaireQr(profil: ProfilGestionnaireQr): P
   const ids = lignesCopros.map((c) => c.id)
   let lignesSignalements: LigneSignalementQr[] = []
   if (ids.length > 0) {
-    let signalements = await lireSignalementsTableau(COLONNES_SIGNALEMENT_GESTIONNAIRE_QR, ids, SIGNALEMENTS_MAX)
+    let signalements = await lireSignalementsTableau(colonnesSignalementALireQr(true), ids, SIGNALEMENTS_MAX)
     if (colonneInconnue(signalements.error)) {
-      journaliserRepliGestionQr('lecture du tableau d’un gestionnaire', signalements.error)
+      journaliserRepliLectureSignalementsQr('lecture du tableau d’un gestionnaire', signalements.error, journaliserRepliGestionQr)
       signalements = await lireSignalementsTableau('*', ids, SIGNALEMENTS_MAX)
     }
     if (signalements.error) return { ok: false, erreur: signalements.error }
@@ -1569,20 +1683,50 @@ interface LigneEmailGestionnaireSqlQr { gestionnaire_id: string; email: string |
  * (exclu). En cas d'erreur (fonction absente, base indisponible) : aucune ligne, journalisé — le dépôt reste acquis.
  */
 export async function lireGestionnairesDestinatairesQr(coproprieteId: string): Promise<LigneEmailGestionnaireQr[]> {
+  const lecture = await lireGestionnairesDestinatairesOuErreurQr(coproprieteId)
+  return lecture.ok ? lecture.lignes : []
+}
+
+/**
+ * Même lecture, qui distingue une erreur de l'absence de fiche (invitation du syndic au constat, relecture du
+ * 10/12/2026 : jamais d'envoi sans l'exclusion RG-06 bis). Fonction absente (migration du 11/11/2026 non appliquée) :
+ * aucune fiche, repli journalisé une fois, comme pour le dépôt ; toute autre erreur ou exception : { ok: false },
+ * journalisée ici (code et copropriété seulement). Ne lève jamais.
+ */
+export async function lireGestionnairesDestinatairesOuErreurQr(
+  coproprieteId: string,
+): Promise<{ ok: true; lignes: LigneEmailGestionnaireQr[] } | { ok: false }> {
   try {
     const { data, error } = await supabaseAdmin.rpc('signalements_qr_emails_gestionnaires', { p_copropriete: coproprieteId })
     if (error) {
-      if (structureAbsenteQr(error)) journaliserRepliGestionQr('destinataires gestionnaires', error)
-      else logger.error(`${CONTEXTE} gestionnaires destinataires non lus`, { code: error.code, copropriete: coproprieteId })
-      return []
+      if (!structureAbsenteQr(error)) {
+        logger.error(`${CONTEXTE} gestionnaires destinataires non lus`, { code: error.code, copropriete: coproprieteId })
+        return { ok: false }
+      }
+      journaliserRepliGestionQr('destinataires gestionnaires', error)
+      return { ok: true, lignes: [] }
     }
-    return ((Array.isArray(data) ? data : []) as LigneEmailGestionnaireSqlQr[])
+    const lignes = ((Array.isArray(data) ? data : []) as LigneEmailGestionnaireSqlQr[])
       .filter((l) => typeof l.email === 'string')
       .map((l) => ({ gestionnaireId: l.gestionnaire_id, email: l.email as string, accesOuvert: l.acces_ouvert === true, exclu: l.exclu === true }))
+    return { ok: true, lignes }
   } catch (e) {
     logger.error(`${CONTEXTE} gestionnaires destinataires non lus (exception)`, { copropriete: coproprieteId, message: e instanceof Error ? e.name : 'inconnue' })
-    return []
+    return { ok: false }
   }
+}
+
+/**
+ * Destinataires d'un dépôt, depuis les fiches déjà lues (`lignes`) : (adresses saisies moins RG-06 bis) ∪ gestionnaires
+ * actifs (destinatairesSignalementQr). D9 : le cabinet de la copropriété et son adresse de contact ne sont lus que si
+ * elle n'a aucun destinataire direct ; `repli` dit ce qui a été lu. Même règle pour le dépôt d'un signalement et pour
+ * l'invitation du cabinet à un constat (décision du 10/12/2026). Ne lève jamais.
+ */
+export async function destinatairesDepotQr(
+  copropriete: { id: string; emails_destinataires?: readonly string[] | null }, lignes: readonly LigneEmailGestionnaireQr[],
+): Promise<{ calcul: CalculDestinatairesQr; repli: RepliSansDestinataireQr }> {
+  const repli = aucunDestinataireDirectQr(copropriete, lignes) ? await lireRepliSansDestinataireQr(copropriete.id) : SANS_CABINET_QR
+  return { calcul: destinatairesSignalementQr(copropriete, lignes, repli), repli }
 }
 
 /**

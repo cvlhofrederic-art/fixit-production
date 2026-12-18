@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   TYPES_SEGURO,
+  ajouterJours,
   ajouterMois,
   colonnesDuSeguro,
   coutAnnuel,
@@ -33,6 +34,14 @@ const seguro = (autres: Partial<SeguroEcran> = {}): SeguroEcran => ({
 })
 
 describe('dates', () => {
+  it('ajouterJours : en avant, en arrière, au-delà du mois et de l’année', () => {
+    expect(ajouterJours('2026-12-05', 30)).toBe('2027-01-04')
+    expect(ajouterJours('2026-12-05', 7)).toBe('2026-12-12')
+    expect(ajouterJours('2026-12-05', 0)).toBe('2026-12-05')
+    expect(ajouterJours('2028-02-28', 1)).toBe('2028-02-29')
+    expect(ajouterJours('2026-03-01', -1)).toBe('2026-02-28')
+  })
+
   it('dateValide refuse ce qui n’est pas un jour du calendrier', () => {
     expect(dateValide('2026-12-04')).toBe(true)
     expect(dateValide('2028-02-29')).toBe(true)
@@ -96,13 +105,21 @@ describe('état d’une assurance', () => {
     expect(coutAnnuel(100.1, 'trimestrielle')).toBe(400.4)
   })
 
-  it('résumé : expirées, à renouveler, coût annuel', () => {
+  it('résumé : expirées, à renouveler, coût annuel des seules assurances en vigueur', () => {
     const r = resumeSeguros([
       seguro({ id: 'a', echeance: '2026-11-30', prime: 100 }),
       seguro({ id: 'b', echeance: '2026-12-20', prime: 50, periodicite: 'mensuelle' }),
       seguro({ id: 'c', echeance: '2027-06-01' }),
     ], '2026-12-04')
-    expect(r).toEqual({ total: 3, expires: 1, aRenouveler: 1, coutAnnuel: 700 })
+    // L'assurance expirée (100 € par an) n'entre plus dans le coût : 50 € par mois seulement.
+    expect(r).toEqual({ total: 3, expires: 1, aRenouveler: 1, coutAnnuel: 600 })
+  })
+
+  it('parEcheance : à échéance et assureur égaux, par identifiant (même ordre à chaque lecture)', () => {
+    const tries = parEcheance([
+      seguro({ id: 'c', echeance: '2027-06-01' }), seguro({ id: 'a', echeance: '2027-06-01' }), seguro({ id: 'b', echeance: '2027-06-01' }),
+    ])
+    expect(tries.map(s => s.id)).toEqual(['a', 'b', 'c'])
   })
 
   it('parEcheance : la plus proche d’abord, puis par assureur', () => {

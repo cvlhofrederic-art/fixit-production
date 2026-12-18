@@ -54,7 +54,16 @@ export interface EmailResult {
   success: boolean
   id?: string
   error?: string
+  /**
+   * Refus pour limite de débit de Resend (`rate_limit_exceeded`, 429) : le même envoi peut être retenté après une
+   * courte pause (07/12/2026, e-mail de clôture de Vitfix Signal). Absent dans tous les autres cas.
+   */
+  limite?: true
 }
+
+/** Limite de débit de Resend : nom d'erreur `rate_limit_exceeded`, ou statut 429 (le message n'est pas lu). */
+const estLimiteDeDebit = (erreur: { name?: unknown; statusCode?: unknown }): boolean =>
+  erreur.name === 'rate_limit_exceeded' || erreur.statusCode === 429
 
 // ── Config ───────────────────────────────────────────────────────────────────
 const DEFAULT_FROM = process.env.RESEND_FROM_EMAIL || `VITFIX <${NOREPLY_EMAIL}>`
@@ -106,7 +115,7 @@ export async function sendEmail(payload: EmailPayload): Promise<EmailResult> {
 
     if (error) {
       console.error('[email] Resend error:', error)
-      return { success: false, error: error.message }
+      return { success: false, error: error.message, ...(estLimiteDeDebit(error) ? { limite: true as const } : {}) }
     }
 
     return { success: true, id: data?.id }
@@ -619,6 +628,45 @@ export function templateGenericNotif(params: {
     </p>`
 
   return { subject, html: baseLayout(content, locale) }
+}
+
+/**
+ * Rappel des assurances d'une société BTP qui arrivent à leur date de renouvellement (module Seguros, 05/12/2026),
+ * envoyé au compte de la société par la tâche planifiée /api/cron/rappels-seguros. `lignes` : une assurance par ligne,
+ * déjà rédigée (lib/btp/seguros-textes.ts, ligneRappelSeguro) ; chaque ligne est échappée ici.
+ */
+export function templateRappelSeguros(p: { societe: string; lignes: readonly string[]; locale: 'pt' | 'fr' }): { subject: string; html: string } {
+  const isPt = p.locale === 'pt'
+  const n = p.lignes.length
+  let titre: string
+  if (isPt) titre = n > 1 ? `${n} seguros a renovar` : 'Um seguro a renovar'
+  else titre = n > 1 ? `${n} assurances à renouveler` : 'Une assurance à renouveler'
+  const textes = isPt
+    ? {
+        intro: n > 1 ? 'Os seguintes seguros têm a renovação próxima:' : 'O seguinte seguro tem a renovação próxima:',
+        rappel: 'Se já renovou junto da seguradora, carregue em «Renovar» no módulo Seguros para atualizar a data.',
+        bouton: 'Ver os seguros',
+      }
+    : {
+        intro: n > 1 ? 'Les assurances suivantes arrivent à leur date de renouvellement :' : 'L’assurance suivante arrive à sa date de renouvellement :',
+        rappel: 'Si vous avez déjà renouvelé auprès de l’assureur, cliquez sur « Renouveler » dans le module Assurances pour mettre la date à jour.',
+        bouton: 'Voir les assurances',
+      }
+  const subject = `[${o(p.societe)}] ${titre}`
+  const content = `
+    <h2 style="color:#0D1B2E;margin:0 0 16px;font-size:20px;">${e(titre)}</h2>
+    <p style="color:#4A5E78;font-size:15px;line-height:1.6;margin:0 0 12px;">${e(textes.intro)}</p>
+    <ul style="color:#4A5E78;font-size:15px;line-height:1.6;margin:0 0 16px;padding-left:20px;">
+      ${p.lignes.map(ligne => `<li style="margin:0 0 8px;">${e(ligne)}</li>`).join('')}
+    </ul>
+    <p style="color:#4A5E78;font-size:14px;line-height:1.6;margin:0 0 16px;">${e(textes.rappel)}</p>
+    <div style="text-align:center;margin:24px 0;">
+      <a href="https://vitfix.io/${p.locale}/pro/dashboard/?p=seguros" style="display:inline-block;background:#0D1B2E;color:#FFFFFF;padding:14px 32px;border-radius:10px;text-decoration:none;font-weight:600;font-size:15px;">
+        ${e(textes.bouton)}
+      </a>
+    </div>`
+
+  return { subject, html: baseLayout(content, p.locale) }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════

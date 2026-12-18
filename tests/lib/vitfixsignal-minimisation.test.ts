@@ -134,6 +134,16 @@ describe('signalementVuGestionnaireQr', () => {
     expect(JSON.stringify(s)).not.toContain(U2)
   })
 
+  // Décision du 07/12/2026 : l'état de l'e-mail de clôture ne porte déjà qu'une raison simple (jamais le texte d'une
+  // erreur d'envoi) : il passe tel quel, avec le commentaire adressé au déclarant.
+  it('état de l’e-mail de clôture : gardé tel quel ; absent, il le reste', () => {
+    const cloture = { emailEnvoyeLe: null, emailNonEnvoye: 'echec' as const, commentaire: null }
+    expect(signalementVuGestionnaireQr({ ...signalement(S1, C1), cloture }, null, vue()).cloture).toEqual(cloture)
+    const envoye = { emailEnvoyeLe: '2026-12-07T09:00:02+00:00', emailNonEnvoye: null, commentaire: 'Réparé ce matin.' }
+    expect(signalementVuGestionnaireQr({ ...signalement(S1, C1), cloture: envoye }, null, vue()).cloture).toEqual(envoye)
+    expect('cloture' in signalementVuGestionnaireQr(signalement(S1, C1), null, vue())).toBe(false)
+  })
+
   it('sans trace : statutModifiePar null', () => {
     expect(signalementVuGestionnaireQr(signalement(S1, C1), null, vue()).statutModifiePar).toBeNull()
   })

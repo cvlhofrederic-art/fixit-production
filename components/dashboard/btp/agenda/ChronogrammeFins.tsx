@@ -21,9 +21,9 @@ interface ChronogrammeFinsProps {
 const MAX_LIGNES = 12
 
 function couleurEcheance(jours: number): { fond: string; texte: string; barre: string } {
-  if (jours < 0) return { fond: '#FEE2E2', texte: '#B91C1C', barre: '#DC2626' }
-  if (jours <= 7) return { fond: '#FEF3C7', texte: '#92400E', barre: '#F59E0B' }
-  return { fond: '#DCFCE7', texte: '#166534', barre: '#16A34A' }
+  if (jours < 0) return { fond: 'var(--tv-red-bg, #FEE2E2)', texte: 'var(--tv-red, #B91C1C)', barre: 'var(--tv-red, #DC2626)' }
+  if (jours <= 7) return { fond: 'var(--tv-warn-bg, #FEF3C7)', texte: 'var(--tv-warn, #92400E)', barre: 'var(--tv-av-o, #F59E0B)' }
+  return { fond: 'var(--tv-green-light, #DCFCE7)', texte: 'var(--tv-green, #166534)', barre: 'var(--tv-av-g, #16A34A)' }
 }
 
 export default function ChronogrammeFins({ chantiers, aujourdhui, isPt, dateLocale, onOuvrir }: ChronogrammeFinsProps) {
@@ -39,7 +39,7 @@ export default function ChronogrammeFins({ chantiers, aujourdhui, isPt, dateLoca
         </span>
       </div>
       {lignes.length === 0 ? (
-        <div style={{ padding: '16px 20px', fontSize: 12, color: '#666' }}>
+        <div style={{ padding: '16px 20px', fontSize: 12, color: 'var(--tv-text-mid, #666)' }}>
           {isPt ? 'Nenhuma obra em curso com data de fim prevista.' : 'Aucun chantier en cours avec une date de fin prévue.'}
         </div>
       ) : (
@@ -58,7 +58,7 @@ export default function ChronogrammeFins({ chantiers, aujourdhui, isPt, dateLoca
                       {l.jalon.client ? ` · ${l.jalon.client}` : ''}
                     </span>
                   </span>
-                  <span aria-hidden="true" style={{ position: 'relative', height: 8, background: '#F1F5F9', borderRadius: 4, overflow: 'hidden' }}>
+                  <span aria-hidden="true" style={{ position: 'relative', height: 8, background: 'var(--tv-border, #F1F5F9)', borderRadius: 4, overflow: 'hidden' }}>
                     <span style={{ position: 'absolute', inset: 0, width: `${l.enRetard ? 100 : pct}%`, background: c.barre, borderRadius: 4 }} />
                   </span>
                   <span style={{ fontSize: 11, fontWeight: 700, color: c.texte, background: c.fond, padding: '3px 8px', borderRadius: 10, whiteSpace: 'nowrap' }}>

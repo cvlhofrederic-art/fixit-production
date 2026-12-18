@@ -139,7 +139,9 @@ export const DEMO_EVENEMENTS_PLANNING: EvenementPlanning[] = [
     day: 'thu',
     start: '16:00',
     end: '17:00',
-    label: 'Dépôt requête en prorogation — Les Tilleuls',
+    // Décision du 02/12/2026 (#927 · 5 A) : la requête est déposée depuis le 20/04/2026 (avant : « Dépôt requête en
+    // prorogation — Les Tilleuls »). Même longueur : place inchangée dans la grille et la liste.
+    label: 'Suivi requête en prorogation — Les Tilleuls',
     code: 'TL',
     kind: 'rust',
     owner: 'CN',

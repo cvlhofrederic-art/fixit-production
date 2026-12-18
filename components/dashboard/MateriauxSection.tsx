@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { useLocale } from '@/lib/i18n/context'
+import { lignePreremplie } from '@/lib/devis-prerempli'
+import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
 import { safeMarkdownToHTML } from '@/lib/sanitize'
 import { assainirHtml } from '@/lib/security/assainir-html'
 import { supabase } from '@/lib/supabase'
@@ -13,7 +15,8 @@ interface MatPrice { store: string; price: number; url: string | null }
 interface MatItem { name: string; qty: number; unit: string; category: string; norms: string[]; normDetails: string; prices: MatPrice[]; bestPrice: { store: string; price: number } | null; avgPrice: number }
 interface MatSearch { id: string; date: string; query: string; city: string | null; materials: MatItem[]; totalEstimate: { min: number; max: number } | null }
 interface ProductResult { name: string; description: string; price: number; store: string; url: string; image: string | null; condition: 'new' | 'refurbished' }
-interface ExportLine { id: number; description: string; qty: number; unit: string; priceHT: number; tvaRate: number; totalHT: number }
+// `prixTtc` : repère d'une ligne exportée sur /pt (lib/devis-prerempli.ts, LignePreremplie), retiré par les formulaires.
+interface ExportLine { id: number; description: string; qty: number; unit: string; priceHT: number; tvaRate: number; totalHT: number; prixTtc?: number }
 
 const JOB_PRESETS_FR = [
   { label: '🚿 Chauffe-eau', q: 'Remplacement chauffe-eau thermodynamique 200L' },
@@ -147,6 +150,13 @@ const PRODUCT_PRESETS_PT = [
 ]
 
 type OrgRole = 'artisan' | 'pro_societe' | 'pro_conciergerie' | 'pro_gestionnaire'
+
+/** Titre calculé à émoji de tête (« 🛒 Offres neuves ») : l'émoji à part, masqué par le nouveau design (emoji-retro) et
+ *  à sa place en Rétro (emoji-titre). Le texte affiché ne change pas ; un titre sans émoji de tête reste tel quel. */
+function TitreEmojiAPart({ children: titre }: Readonly<{ children: string }>) {
+  const fin = (titre.codePointAt(0) ?? 0) >= 0x2190 ? Math.max(titre.indexOf(' '), 0) : 0
+  return <>{fin > 0 && <span className="emoji-retro emoji-titre">{titre.slice(0, fin)}</span>}{titre.slice(fin)}</>
+}
 
 export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { artisan: import('@/lib/types').Artisan; onExportDevis: (lines: ExportLine[]) => void; orgRole?: OrgRole }) {
   const isSociete = orgRole === 'pro_societe' || orgRole === 'artisan'
@@ -342,12 +352,15 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
   const TVA_REVENTE = 10
   const TVA_ACHAT = 10
   // En portugais, aucun statut ni taux d'IVA n'est affiché : la détection ci-dessus ne connaît que des formes juridiques
-  // françaises (une « Lda » y serait une EI en franchise) et 10 % est le taux français de la rénovation. Les calculs et
-  // l'export vers l'orçamento restent ceux d'avant (devis : sujet à part, à la décision de Frédéric).
+  // françaises (une « Lda » y serait une EI en franchise), 10 % est le taux français de la rénovation, et la forme d'une
+  // société portugaise ne dit pas son régime (une Lda peut relever de l'isenção de l'artigo 53.º du CIVA :
+  // lib/btp/pays-societe.ts). L'export vers l'orçamento laisse le formulaire en décider (handleExportDevis).
   const afficherStatutIva = locale !== 'pt'
 
+  // En portugais, rien n'en est déduit non plus : les montants du panneau restent ce que paie le client, IVA comprise,
+  // comme les lignes exportées (une SARL y perdait 10 % que l'export ne retire pas).
   const getPrixAchatHT = (prixTTC: number) => {
-    if (isAssujetti) return prixTTC / (1 + TVA_ACHAT / 100)
+    if (isAssujetti && afficherStatutIva) return prixTTC / (1 + TVA_ACHAT / 100)
     return prixTTC
   }
 
@@ -369,10 +382,21 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
     if (!currentResults) return
     const exportLines = currentResults.map((m, i) => {
       const prixTTC = m.bestPrice?.price || m.avgPrice || 0
+      const description = `${m.name} — ${m.category}${m.norms?.length ? ` (${m.norms[0]})` : ''}`
+      // Écran portugais : prix de revente donné TVA comprise (prix d'achat c/ IVA plus la marge, ce que paie le client),
+      // au taux normal de l'écran. Le formulaire en tire le prix s/ IVA si le document a l'IVA (regime normal), ou le
+      // garde à 0 % s'il part sans (isenção) : le client paie ce prix dans les deux cas. L'export partait à 0 % même au
+      // regime normal (09/12/2026).
+      if (locale === 'pt') {
+        return lignePreremplie({
+          id: i + 1, description, unite: m.unit || 'u', quantite: m.qty, tauxTva: tauxTvaParDefaut(localeTva(locale)),
+          montantTtc: prixTTC * (1 + globalMarkup / 100),
+        })
+      }
       const priceHT = Math.round(getPrixRevente(prixTTC, globalMarkup) * 100) / 100
       return {
         id: i + 1,
-        description: `${m.name} — ${m.category}${m.norms?.length ? ` (${m.norms[0]})` : ''}`,
+        description,
         qty: m.qty,
         unit: m.unit || 'u',
         priceHT,
@@ -539,9 +563,9 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
           {!chatStarted && searchMode === 'project' && (
             <div style={{ maxWidth: '640px', margin: '0 auto' }}>
               <div className={cardCls} style={{ marginBottom: '16px', textAlign: 'center' }}>
-                <div className={isV5 ? '' : 'v22-card-body'} style={{ padding: '24px' }}>
-                  <div style={{ fontSize: '48px', marginBottom: '12px' }}>🛒</div>
-                  <div style={{ fontSize: '15px', fontWeight: 600, marginBottom: '6px' }}>
+                <div className={isV5 ? 'etat-vide' : 'v22-card-body'} style={{ padding: '24px' }}>
+                  <div className="etat-vide-ic" style={{ fontSize: '48px', marginBottom: '12px' }}>🛒</div>
+                  <div className="etat-vide-t" style={{ fontSize: '15px', fontWeight: 600, marginBottom: '6px' }}>
                     {locale === 'pt'
                       ? (orgRole === 'pro_societe' ? 'Agente de aprovisionamento de obra' : 'Agente de materiais IA')
                       : isSociete ? 'Agent Approvisionnement BTP' : 'Agent Matériaux IA'}
@@ -587,9 +611,9 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
           {!chatStarted && searchMode === 'product' && (
             <div style={{ maxWidth: '640px', margin: '0 auto' }}>
               <div className={cardCls} style={{ marginBottom: '16px', textAlign: 'center' }}>
-                <div className={isV5 ? '' : 'v22-card-body'} style={{ padding: '24px' }}>
-                  <div style={{ fontSize: '48px', marginBottom: '12px' }}>🛍️</div>
-                  <div style={{ fontSize: '15px', fontWeight: 600, marginBottom: '6px' }}>{locale === 'pt' ? 'Pesquisa Produto' : 'Recherche Produit'}</div>
+                <div className={isV5 ? 'etat-vide' : 'v22-card-body'} style={{ padding: '24px' }}>
+                  <div className="etat-vide-ic" style={{ fontSize: '48px', marginBottom: '12px' }}>🛍️</div>
+                  <div className="etat-vide-t" style={{ fontSize: '15px', fontWeight: 600, marginBottom: '6px' }}>{locale === 'pt' ? 'Pesquisa Produto' : 'Recherche Produit'}</div>
                   <p style={{ fontSize: '12px', color: tv.textMid, lineHeight: 1.6 }}>
                     {locale === 'pt'
                       ? <>Pesquise uma ferramenta ou produto específico. O agente analisa as lojas online <strong>(Amazon, ManoMano, Leroy Merlin PT, AKI…)</strong> e mostra os melhores preços com links de compra diretos.</>
@@ -779,7 +803,7 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
                             {!isV5 && <div className="v22-card-head">
                               <div className="v22-card-title">{locale === 'pt' ? '📊 Comparativo por loja' : '📊 Comparatif par enseigne'}</div>
                             </div>}
-                            {isV5 && <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#1a1a1a', marginBottom: 8, letterSpacing: '.3px' }}>{locale === 'pt' ? '📊 Comparativo por loja' : '📊 Comparatif par enseigne'}</div>}
+                            {isV5 && <div className="petit-titre" style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#1a1a1a', marginBottom: 8, letterSpacing: '.3px' }}><span className="emoji-retro emoji-titre">📊</span> {locale === 'pt' ? 'Comparativo por loja' : 'Comparatif par enseigne'}</div>}
                             <div style={{ overflowX: 'auto' }}>
                               <table>
                                 <thead>
@@ -870,8 +894,8 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
                     {totalBestPrice > 0 && (
                       <div className={cardCls}>
                         {isV5 ? (
-                          <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#1a1a1a', marginBottom: 10, letterSpacing: '.3px' }}>
-                            {locale === 'pt' ? '💰 Integrar no orçamento' : '💰 Intégrer au devis'}
+                          <div className="petit-titre" style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#1a1a1a', marginBottom: 10, letterSpacing: '.3px' }}>
+                            <span className="emoji-retro emoji-titre">💰</span> {locale === 'pt' ? 'Integrar no orçamento' : 'Intégrer au devis'}
                             {afficherStatutIva && (
                             <span className={`v5-badge ${isAssujetti ? 'v5-badge-gray' : 'v5-badge-yellow'}`} style={{ marginLeft: 8 }}>
                               {isAssujetti
@@ -933,7 +957,7 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
                           )}
 
                           {/* Tableau de calcul fiscal */}
-                          <div style={{ background: tv.bg, borderRadius: '4px', padding: '12px', marginBottom: '14px' }}>
+                          <div className="encadre-doux" style={{ background: tv.bg, borderRadius: '4px', padding: '12px', marginBottom: '14px' }}>
                             <table style={{ borderCollapse: 'collapse' }}>
                               <tbody>
                                 <tr>
@@ -960,7 +984,7 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
                                 )}
                                 <tr style={{ borderTop: `1px solid ${tv.border}` }}>
                                   <td style={{ border: 'none', padding: '6px 0 4px', color: tv.textMid, fontSize: '12px' }}>
-                                    {locale === 'pt' ? 'Custo real s/ IVA do profissional' : 'Coût réel HT artisan'}
+                                    {locale === 'pt' ? 'Custo real do profissional (c/ IVA)' : 'Coût réel HT artisan'}
                                   </td>
                                   <td className="v22-amount" style={{ border: 'none', padding: '6px 0 4px' }}>{Math.round(totalCoutAchatHT)} €</td>
                                 </tr>
@@ -972,7 +996,7 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
                                 </tr>
                                 <tr style={{ borderTop: `1px solid ${tv.border}` }}>
                                   <td style={{ border: 'none', padding: '6px 0 4px', fontWeight: 700, fontSize: '12px' }}>
-                                    {locale === 'pt' ? 'Montante s/ IVA a faturar' : 'Montant HT à facturer'}
+                                    {locale === 'pt' ? 'Preço ao cliente (c/ IVA)' : 'Montant HT à facturer'}
                                   </td>
                                   <td className="v22-amount" style={{ border: 'none', padding: '6px 0 4px', fontWeight: 700 }}>{totalWithMarkup} €</td>
                                 </tr>
@@ -1030,13 +1054,13 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
 
                           <button onClick={handleExportDevis} className={btnPrimaryCls} style={{ width: '100%', padding: '10px 16px', fontWeight: 700, fontSize: '13px' }}>
                             {locale === 'pt'
-                              ? `📄 Exportar para orçamento (${totalWithMarkup} € s/ IVA)`
+                              ? `📄 Exportar para orçamento (${totalWithMarkup} € c/ IVA)`
                               : `📄 Exporter vers un devis (${totalWithMarkup} € HT${isAssujetti ? ` + TVA ${TVA_REVENTE}% = ${Math.round(totalReventeTTC)} € TTC` : ' — TVA non applicable'})`
                             }
                           </button>
                           <p className="v22-ref" style={{ textAlign: 'center', marginTop: '6px' }}>
                             {locale === 'pt'
-                              ? `Preços s/ IVA calculados com margem de ${globalMarkup}%`
+                              ? `Preços c/ IVA, com margem de ${globalMarkup}%`
                               : (isAssujetti
                                 ? `TVA ${TVA_REVENTE}% collectée sur revente · Prix HT client calculés avec marge ${globalMarkup}%`
                                 : `Franchise TVA art. 293B CGI · Marge ${globalMarkup}% sur coût TTC artisan`)
@@ -1146,11 +1170,11 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
                           <div className="v22-card-meta">{locale === 'pt' ? 'do mais barato ao mais caro' : 'du moins cher au plus cher'}</div>
                         </div>
                       ) : (
-                        <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#1a1a1a', marginBottom: 8, letterSpacing: '.3px' }}>
+                        <div className="petit-titre" style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#1a1a1a', marginBottom: 8, letterSpacing: '.3px' }}><TitreEmojiAPart>
                           {locale === 'pt'
                             ? `${productTab === 'new' ? '🛒' : '♻️'} Ofertas ${productTab === 'new' ? 'novas' : 'recondicionadas / outlet'}`
                             : `${productTab === 'new' ? '🛒' : '♻️'} Offres ${productTab === 'new' ? 'neuves' : 'reconstitionnées / déstockage'}`}
-                        </div>
+                        </TitreEmojiAPart></div>
                       )}
                       <table>
                         <tbody>
@@ -1268,7 +1292,7 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
                         : `Décrivez votre intervention...\nEx: "Remplacement chauffe-eau 150L" ou "Installation VMC double flux"`)
                   }
                   rows={3}
-                  className="v22-form-input"
+                  className="v22-form-input dn-champ-nu"
                   style={{ border: 'none', borderRadius: '4px 4px 0 0', resize: 'none', padding: '12px 14px' }}
                   disabled={isLoading}
                 />
@@ -1293,9 +1317,9 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
       {activeTab === 'historique' && (
         <div style={{ padding: '14px' }}>
           {savedSearches.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '60px 20px' }}>
-              <div style={{ fontSize: '48px', marginBottom: '12px' }}>📋</div>
-              <div style={{ fontSize: '15px', fontWeight: 600, marginBottom: '6px' }}>{locale === 'pt' ? 'Nenhuma pesquisa guardada' : 'Aucune recherche sauvegardée'}</div>
+            <div className="etat-vide" style={{ textAlign: 'center', padding: '60px 20px' }}>
+              <div className="etat-vide-ic" style={{ fontSize: '48px', marginBottom: '12px' }}>📋</div>
+              <div className="etat-vide-t" style={{ fontSize: '15px', fontWeight: 600, marginBottom: '6px' }}>{locale === 'pt' ? 'Nenhuma pesquisa guardada' : 'Aucune recherche sauvegardée'}</div>
               <p className="v22-ref">{locale === 'pt' ? 'As suas pesquisas de materiais aparecerão aqui automaticamente.' : 'Vos recherches de matériaux apparaîtront ici automatiquement.'}</p>
             </div>
           ) : (
@@ -1361,7 +1385,7 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
             <div className={cardCls}>
               {!isV5 && <div className="v22-card-head"><div className="v22-card-title">{locale === 'pt' ? '🤖 Como funciona o agente?' : '🤖 Comment fonctionne l\'agent ?'}</div></div>}
-              {isV5 && <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#1a1a1a', marginBottom: 8, letterSpacing: '.3px' }}>{locale === 'pt' ? '🤖 Como funciona o agente?' : '🤖 Comment fonctionne l\'agent ?'}</div>}
+              {isV5 && <div className="petit-titre" style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#1a1a1a', marginBottom: 8, letterSpacing: '.3px' }}><span className="emoji-retro emoji-titre">🤖</span> {locale === 'pt' ? 'Como funciona o agente?' : 'Comment fonctionne l\'agent ?'}</div>}
               <div className={isV5 ? '' : 'v22-card-body'}>
                 <ol style={{ paddingLeft: '18px', margin: 0, display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '12px', color: tv.textMid, lineHeight: 1.6 }}>
                   {locale === 'pt' ? (
@@ -1384,7 +1408,7 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
             </div>
             <div className={cardCls}>
               {!isV5 && <div className="v22-card-head"><div className="v22-card-title">{locale === 'pt' ? '🛍️ Pesquisa Produto' : '🛍️ Recherche Produit'}</div></div>}
-              {isV5 && <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#1a1a1a', marginBottom: 8, letterSpacing: '.3px' }}>{locale === 'pt' ? '🛍️ Pesquisa Produto' : '🛍️ Recherche Produit'}</div>}
+              {isV5 && <div className="petit-titre" style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#1a1a1a', marginBottom: 8, letterSpacing: '.3px' }}><span className="emoji-retro emoji-titre">🛍️</span> {locale === 'pt' ? 'Pesquisa Produto' : 'Recherche Produit'}</div>}
               <div className="v22-card-body">
                 <ul style={{ paddingLeft: '0', margin: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '12px', color: tv.textMid }}>
                   {locale === 'pt' ? (
@@ -1407,7 +1431,7 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
             </div>
             <div className={cardCls}>
               {!isV5 && <div className="v22-card-head"><div className="v22-card-title">{locale === 'pt' ? '🏪 Lojas cobertas' : '🏪 Enseignes couvertes'}</div></div>}
-              {isV5 && <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#1a1a1a', marginBottom: 8, letterSpacing: '.3px' }}>{locale === 'pt' ? '🏪 Lojas cobertas' : '🏪 Enseignes couvertes'}</div>}
+              {isV5 && <div className="petit-titre" style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#1a1a1a', marginBottom: 8, letterSpacing: '.3px' }}><span className="emoji-retro emoji-titre">🏪</span> {locale === 'pt' ? 'Lojas cobertas' : 'Enseignes couvertes'}</div>}
               <div className={isV5 ? '' : 'v22-card-body'}>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                   {(locale === 'pt'
@@ -1421,7 +1445,7 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
             </div>
             <div className={cardCls}>
               {!isV5 && <div className="v22-card-head"><div className="v22-card-title">{locale === 'pt' ? '💡 Dicas de utilização' : '💡 Conseils d\'utilisation'}</div></div>}
-              {isV5 && <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#1a1a1a', marginBottom: 8, letterSpacing: '.3px' }}>{locale === 'pt' ? '💡 Dicas de utilização' : '💡 Conseils d\'utilisation'}</div>}
+              {isV5 && <div className="petit-titre" style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#1a1a1a', marginBottom: 8, letterSpacing: '.3px' }}><span className="emoji-retro emoji-titre">💡</span> {locale === 'pt' ? 'Dicas de utilização' : 'Conseils d\'utilisation'}</div>}
               <div className={isV5 ? '' : 'v22-card-body'}>
                 <ul style={{ paddingLeft: '0', margin: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '12px', color: tv.textMid }}>
                   {locale === 'pt' ? (

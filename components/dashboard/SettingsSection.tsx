@@ -10,8 +10,11 @@ import { SITE_URL } from '@/lib/constants'
 import type { Artisan } from '@/lib/types'
 import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
 import { messageRefusDocuments } from '@/lib/documents/messages-refus'
+import { fichePortugaise } from '@/lib/numerotation-prefixes'
+import { getProfilePath } from '@/lib/utils'
 import { useThemeVars } from './useThemeVars'
 import ConditionsInterventionCard from './ConditionsInterventionCard'
+import CarteDesign from './CarteDesign'
 import { searchDepartements, searchCommunes, PHASE_TEST_REGIONS_FR, type FRDepartement, type FRCommune } from '@/lib/geo/fr-geo-data'
 import { searchDistritosPT, searchCommunesPT, PT_REGIOES, type PTDistrito, type PTCommune } from '@/lib/geo/pt-geo-data'
 import LienSuppressionCompte from '@/components/common/LienSuppressionCompte'
@@ -32,6 +35,19 @@ interface SettingsSectionProps {
   saveSettings: () => void
   autoAccept: boolean
   toggleAutoAccept: () => void
+  /**
+   * Faux pour un compte invité qui n'a pas le droit de modifier la fiche de sa société (peutModifierFicheDeMonProfil,
+   * lib/permissions.ts) : Mon profil en lecture seule. Champs grisés, ni bouton d'enregistrement ni envoi de photo ou
+   * de logo, ni l'interrupteur « Validation automatique des RDV » et ses options ; son mot de passe, son design et le
+   * lien de réservation restent à lui. Absent : modifiable, comme avant.
+   */
+  ficheModifiable?: boolean
+  /**
+   * Vrai quand le serveur n'a envoyé que l'en-tête de la fiche de la société (estFicheEnTeteSeulement : salarié sans
+   * droit sur les documents ni sur la fiche), décidé par la page à la lecture : ce qui n'a pas été transmis n'est pas
+   * affiché, et la page reste en lecture seule. Absent : faux.
+   */
+  ficheEnTeteSeulement?: boolean
   profilePhotoPreview: string
   setProfilePhotoPreview: (v: string) => void
   profilePhotoFile: File | null
@@ -88,7 +104,18 @@ function isValidIban(iban: string): boolean {
   return /^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(clean)
 }
 
-function PaymentInfoCard({ artisanId, isV5 }: { artisanId: string; isV5: boolean }) {
+function libelleBoutonPaiement(isPt: boolean, enregistrement: boolean, enregistre: boolean): string {
+  if (enregistrement) return isPt ? '⏳ A guardar...' : '⏳ Enregistrement...'
+  if (enregistre) return isPt ? '✅ Guardado' : '✅ Enregistré'
+  return isPt ? '💾 Guardar' : '💾 Enregistrer'
+}
+
+/**
+ * `lectureSeule` : compte invité sans droit sur la fiche de sa société (voir `ficheModifiable`). Modes affichés sans
+ * pouvoir les changer ; et quand le serveur refuse même de les lire (salarié de terrain : il n'imprime ni devis ni
+ * facture, l'IBAN ne lui est pas lu), pas de carte, plutôt que des modes par défaut qui ne sont pas ceux de la société.
+ */
+function PaymentInfoCard({ artisanId, isV5, lectureSeule = false }: { artisanId: string; isV5: boolean; lectureSeule?: boolean }) {
   const tv = useThemeVars(isV5)
   const locale = useLocale()
   const isPt = locale === 'pt'
@@ -99,6 +126,7 @@ function PaymentInfoCard({ artisanId, isV5 }: { artisanId: string; isV5: boolean
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [illisible, setIllisible] = useState(false)
 
   useEffect(() => {
     if (!artisanId) return
@@ -106,7 +134,12 @@ function PaymentInfoCard({ artisanId, isV5 }: { artisanId: string; isV5: boolean
     ;(async () => {
       try {
         const token = (await supabase.auth.getSession()).data.session?.access_token
-        if (!token) { setLoading(false); return }
+        // Sans session, rien n'a été lu : en lecture seule, pas de modes par défaut présentés comme ceux de la société.
+        if (!token) {
+          if (!cancelled) setIllisible(true)
+          setLoading(false)
+          return
+        }
         const res = await fetch('/api/artisan-payment-info', {
           headers: { Authorization: `Bearer ${token}` },
         })
@@ -118,6 +151,7 @@ function PaymentInfoCard({ artisanId, isV5 }: { artisanId: string; isV5: boolean
         setMentionFacture(data.paiement_mention_facture ?? true)
       } catch (e) {
         console.warn('Payment info load failed:', e)
+        if (!cancelled) setIllisible(true)
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -162,6 +196,21 @@ function PaymentInfoCard({ artisanId, isV5 }: { artisanId: string; isV5: boolean
   const activeModes = modes.filter(m => m.actif)
 
   if (loading) return <div className={isV5 ? 'v5-card' : 'v22-card'}><div className={isV5 ? '' : 'v22-card-body'} style={{ textAlign: 'center', padding: 20, color: tv.textMuted }}>{isPt ? 'A carregar...' : 'Chargement...'}</div></div>
+  if (lectureSeule && illisible) return null
+  // Rien n'a été lu (refus, panne, pas de session) : les modes par défaut ne sont pas les siens, et « Enregistrer » les
+  // écrivait à la place des siens, IBAN compris. La carte le dit, sans formulaire.
+  if (illisible) return (
+    <div className={isV5 ? 'v5-card' : 'v22-card'}>
+      <div className={isV5 ? '' : 'v22-card-head'}>
+        <div className={isV5 ? 'v5-st' : 'v22-card-title'}>{isPt ? 'Informações de pagamento' : 'Informations de paiement'}</div>
+      </div>
+      <div className={isV5 ? '' : 'v22-card-body'} style={{ fontSize: 12, color: tv.textMuted }}>
+        {isPt
+          ? 'Não foi possível ler as suas informações de pagamento. Recarregue a página para as ver e alterar.'
+          : 'Vos informations de paiement n’ont pas pu être lues. Rechargez la page pour les afficher et les modifier.'}
+      </div>
+    </div>
+  )
 
   return (
     <div className={isV5 ? 'v5-card' : 'v22-card'}>
@@ -169,14 +218,14 @@ function PaymentInfoCard({ artisanId, isV5 }: { artisanId: string; isV5: boolean
         <div className={isV5 ? 'v5-st' : 'v22-card-title'}>{isPt ? 'Informações de pagamento' : 'Informations de paiement'}</div>
       </div>
       <div className={isV5 ? '' : 'v22-card-body'} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <div style={{ fontSize: 11, color: '#999', marginBottom: '.25rem' }}>
+        <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)', marginBottom: '.25rem' }}>
           {isPt ? 'Estas informações aparecerão nos seus orçamentos e faturas enviados aos clientes.' : 'Ces modes apparaîtront sur vos devis et factures.'}
         </div>
 
         {modes.map((mode, idx) => (
           <div key={mode.type}>
             <label className="set-pay-item">
-              <input type="checkbox" checked={mode.actif} onChange={(e) => updateMode(idx, { actif: e.target.checked })} />
+              <input type="checkbox" checked={mode.actif} disabled={lectureSeule} onChange={(e) => updateMode(idx, { actif: e.target.checked })} />
               <span className="set-pay-label">{MODE_LABELS[mode.type]}</span>
             </label>
 
@@ -184,18 +233,18 @@ function PaymentInfoCard({ artisanId, isV5 }: { artisanId: string; isV5: boolean
               <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6, paddingLeft: 24 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <label style={{ fontSize: 12, width: 60 }}>IBAN</label>
-                  <input className={isV5 ? 'v5-fi' : 'v22-form-input'} value={mode.iban || ''} onChange={(e) => updateMode(idx, { iban: e.target.value.toUpperCase() })} placeholder={isPt ? 'PT50 XXXX XXXX XXXX' : 'FR76 XXXX XXXX XXXX'} style={{ flex: 1, fontSize: 12 }} />
+                  <input className={isV5 ? 'v5-fi' : 'v22-form-input'} value={mode.iban || ''} readOnly={lectureSeule} onChange={(e) => updateMode(idx, { iban: e.target.value.toUpperCase() })} placeholder={isPt ? 'PT50 XXXX XXXX XXXX' : 'FR76 XXXX XXXX XXXX'} style={{ flex: 1, fontSize: 12 }} />
                   {mode.iban && mode.iban.replace(/\s/g, '').length > 4 && (
                     <span style={{ fontSize: 14 }}>{isValidIban(mode.iban) ? '✅' : '⚠️'}</span>
                   )}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <label style={{ fontSize: 12, width: 60 }}>BIC</label>
-                  <input className={isV5 ? 'v5-fi' : 'v22-form-input'} value={mode.bic || ''} onChange={(e) => updateMode(idx, { bic: e.target.value.toUpperCase() })} placeholder={isPt ? 'XXXXPTPL' : 'BNPAFRPP'} style={{ flex: 1, fontSize: 12 }} />
+                  <input className={isV5 ? 'v5-fi' : 'v22-form-input'} value={mode.bic || ''} readOnly={lectureSeule} onChange={(e) => updateMode(idx, { bic: e.target.value.toUpperCase() })} placeholder={isPt ? 'XXXXPTPL' : 'BNPAFRPP'} style={{ flex: 1, fontSize: 12 }} />
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <label style={{ fontSize: 12, width: 60 }}>{isPt ? 'Titular' : 'Titulaire'}</label>
-                  <input className={isV5 ? 'v5-fi' : 'v22-form-input'} value={mode.titulaire || ''} onChange={(e) => updateMode(idx, { titulaire: e.target.value })} placeholder={isPt ? 'Nome do titular' : 'Nom du titulaire'} style={{ flex: 1, fontSize: 12 }} />
+                  <input className={isV5 ? 'v5-fi' : 'v22-form-input'} value={mode.titulaire || ''} readOnly={lectureSeule} onChange={(e) => updateMode(idx, { titulaire: e.target.value })} placeholder={isPt ? 'Nome do titular' : 'Nom du titulaire'} style={{ flex: 1, fontSize: 12 }} />
                 </div>
               </div>
             )}
@@ -204,7 +253,7 @@ function PaymentInfoCard({ artisanId, isV5 }: { artisanId: string; isV5: boolean
               <div style={{ marginTop: 8, paddingLeft: 24 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <label style={{ fontSize: 12, width: 60 }}>{isPt ? 'Ligação' : 'Lien'}</label>
-                  <input className={isV5 ? 'v5-fi' : 'v22-form-input'} value={mode.lien || ''} onChange={(e) => updateMode(idx, { lien: e.target.value })} placeholder="https://buy.stripe.com/..." style={{ flex: 1, fontSize: 12 }} />
+                  <input className={isV5 ? 'v5-fi' : 'v22-form-input'} value={mode.lien || ''} readOnly={lectureSeule} onChange={(e) => updateMode(idx, { lien: e.target.value })} placeholder="https://buy.stripe.com/..." style={{ flex: 1, fontSize: 12 }} />
                 </div>
                 <div style={{ fontSize: 11, color: tv.textMuted, marginTop: 4, paddingLeft: 66 }}>{isPt ? 'O cliente pagará diretamente a partir desta ligação' : 'Le client paiera directement depuis ce lien'}</div>
               </div>
@@ -214,7 +263,7 @@ function PaymentInfoCard({ artisanId, isV5 }: { artisanId: string; isV5: boolean
               <div style={{ marginTop: 8, paddingLeft: 24 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <label style={{ fontSize: 12, width: 60 }}>{isPt ? 'À ordem de' : <>À l{"'"}ordre de</>}</label>
-                  <input className={isV5 ? 'v5-fi' : 'v22-form-input'} value={mode.ordre || ''} onChange={(e) => updateMode(idx, { ordre: e.target.value })} placeholder={isPt ? 'Nome' : 'Nom'} style={{ flex: 1, fontSize: 12 }} />
+                  <input className={isV5 ? 'v5-fi' : 'v22-form-input'} value={mode.ordre || ''} readOnly={lectureSeule} onChange={(e) => updateMode(idx, { ordre: e.target.value })} placeholder={isPt ? 'Nome' : 'Nom'} style={{ flex: 1, fontSize: 12 }} />
                 </div>
               </div>
             )}
@@ -225,7 +274,7 @@ function PaymentInfoCard({ artisanId, isV5 }: { artisanId: string; isV5: boolean
 
             {mode.actif && mode.type === 'autre' && (
               <div style={{ marginTop: 8, paddingLeft: 24 }}>
-                <input className={isV5 ? 'v5-fi' : 'v22-form-input'} value={mode.description || ''} onChange={(e) => updateMode(idx, { description: e.target.value })} placeholder={isPt ? 'PayPal, MB WAY, transferência internacional...' : 'PayPal, Lydia, virement étranger...'} style={{ fontSize: 12 }} />
+                <input className={isV5 ? 'v5-fi' : 'v22-form-input'} value={mode.description || ''} readOnly={lectureSeule} onChange={(e) => updateMode(idx, { description: e.target.value })} placeholder={isPt ? 'PayPal, MB WAY, transferência internacional...' : 'PayPal, Lydia, virement étranger...'} style={{ fontSize: 12 }} />
               </div>
             )}
           </div>
@@ -234,11 +283,11 @@ function PaymentInfoCard({ artisanId, isV5 }: { artisanId: string; isV5: boolean
         {/* Toggles affichage */}
         <div className="set-pay-sub">
           <label>
-            <input type="checkbox" checked={mentionDevis} onChange={(e) => { setMentionDevis(e.target.checked); setSaved(false) }} />
+            <input type="checkbox" checked={mentionDevis} disabled={lectureSeule} onChange={(e) => { setMentionDevis(e.target.checked); setSaved(false) }} />
             {isPt ? 'Mostrar nos orçamentos' : 'Afficher sur les devis'}
           </label>
           <label>
-            <input type="checkbox" checked={mentionFacture} onChange={(e) => { setMentionFacture(e.target.checked); setSaved(false) }} />
+            <input type="checkbox" checked={mentionFacture} disabled={lectureSeule} onChange={(e) => { setMentionFacture(e.target.checked); setSaved(false) }} />
             {isPt ? 'Mostrar nas faturas' : 'Afficher sur les factures'}
           </label>
         </div>
@@ -262,11 +311,11 @@ function PaymentInfoCard({ artisanId, isV5 }: { artisanId: string; isV5: boolean
           </div>
         )}
 
-        <button onClick={handleSave} disabled={saving} className="set-btn-primary" style={{ alignSelf: 'flex-start' }}>
-          {saving
-            ? (isPt ? '⏳ A guardar...' : '⏳ Enregistrement...')
-            : saved ? (isPt ? '✅ Guardado' : '✅ Enregistré') : (isPt ? '💾 Guardar' : '💾 Enregistrer')}
-        </button>
+        {!lectureSeule && (
+          <button onClick={handleSave} disabled={saving} className="set-btn-primary" style={{ alignSelf: 'flex-start' }}>
+            {libelleBoutonPaiement(isPt, saving, saved)}
+          </button>
+        )}
       </div>
     </div>
   )
@@ -350,7 +399,7 @@ function ParrainageSettingsTab({ artisanId, isV5 }: { artisanId: string; isV5: b
       {/* Code de parrainage */}
       <div className={isV5 ? 'v5-card' : 'v22-card'} style={{ marginBottom: 16 }}>
         <div className={isV5 ? '' : 'v22-card-head'}>
-          <div className={isV5 ? 'v5-st' : 'v22-card-title'}>🔗 Votre code de parrainage</div>
+          <div className={isV5 ? 'v5-st' : 'v22-card-title'}><span className="emoji-retro emoji-titre">🔗</span> Votre code de parrainage</div>
         </div>
         <div className={isV5 ? '' : 'v22-card-body'}>
           {referralCode ? (
@@ -383,7 +432,7 @@ function ParrainageSettingsTab({ artisanId, isV5 }: { artisanId: string; isV5: b
       {/* Stats rapides */}
       <div className={isV5 ? 'v5-card' : 'v22-card'} style={{ marginBottom: 16 }}>
         <div className={isV5 ? '' : 'v22-card-head'}>
-          <div className={isV5 ? 'v5-st' : 'v22-card-title'}>📊 Vos stats parrainage</div>
+          <div className={isV5 ? 'v5-st' : 'v22-card-title'}><span className="emoji-retro emoji-titre">📊</span> Vos stats parrainage</div>
         </div>
         <div className={isV5 ? '' : 'v22-card-body'}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -402,7 +451,7 @@ function ParrainageSettingsTab({ artisanId, isV5 }: { artisanId: string; isV5: b
       {/* Notifications */}
       <div className={isV5 ? 'v5-card' : 'v22-card'}>
         <div className={isV5 ? '' : 'v22-card-head'}>
-          <div className={isV5 ? 'v5-st' : 'v22-card-title'}>🔔 Notifications parrainage</div>
+          <div className={isV5 ? 'v5-st' : 'v22-card-title'}><span className="emoji-retro emoji-titre">🔔</span> Notifications parrainage</div>
         </div>
         <div className={isV5 ? '' : 'v22-card-body'}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 12, background: tv.bg, borderRadius: 6 }}>
@@ -448,9 +497,11 @@ function checkPasswordStrength(val: string) {
 
 // ── Zones d'intervention — phase test : FR = PACA/13, PT = Norte/Porto ────
 
-function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete }: {
+function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete, lectureSeule = false }: {
   isV5: boolean
   artisanId?: string
+  /** Compte invité sans droit sur la fiche de sa société (voir `ficheModifiable`) : zones affichées, rien à changer. */
+  lectureSeule?: boolean
   /**
    * Compte invité dans une société : zones de la fiche de la société, reçues du serveur avec le tableau de bord
    * (undefined pour tout autre compte). Elles remplacent les zones gardées sur le poste quand la fiche ne se lit pas
@@ -613,22 +664,23 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete }: {
   }
 
   const totalSelected = selectedRegions.length + selectedDepts.length + selectedCities.length
+  const libelleEnregistrerZones = isPt ? '💾 Guardar as zonas' : '💾 Enregistrer les zones'
 
   return (
     <div className={isV5 ? 'v5-card' : 'v22-card'}>
       <div className={isV5 ? '' : 'v22-card-head'}>
-        <div className={isV5 ? 'v5-st' : 'v22-card-title'}>{isPt ? '📍 Zonas de intervenção' : <>📍 Zones d&apos;intervention</>}</div>
+        <div className={isV5 ? 'v5-st' : 'v22-card-title'}><span className="emoji-retro emoji-titre">📍</span> {isPt ? 'Zonas de intervenção' : <>Zones d&apos;intervention</>}</div>
       </div>
       <div className={isV5 ? '' : 'v22-card-body'}>
         <div className="set-tabs">
-          <button className={`set-tab-b${mode === 'region' ? ' active' : ''}`} onClick={() => setMode('region')}>{isPt ? '🌍 Região' : '🌍 Région'}</button>
-          <button className={`set-tab-b${mode === 'dept' ? ' active' : ''}`} onClick={() => setMode('dept')}>{isPt ? '📍 Distrito' : '📍 Département'}</button>
-          <button className={`set-tab-b${mode === 'city' ? ' active' : ''}`} onClick={() => setMode('city')}>{isPt ? '🏙️ Localidade' : '🏙️ Ville'}</button>
+          <button className={`set-tab-b${mode === 'region' ? ' active' : ''}`} onClick={() => setMode('region')}><span className="emoji-retro emoji-titre">🌍</span> {isPt ? 'Região' : 'Région'}</button>
+          <button className={`set-tab-b${mode === 'dept' ? ' active' : ''}`} onClick={() => setMode('dept')}><span className="emoji-retro emoji-titre">📍</span> {isPt ? 'Distrito' : 'Département'}</button>
+          <button className={`set-tab-b${mode === 'city' ? ' active' : ''}`} onClick={() => setMode('city')}><span className="emoji-retro emoji-titre">🏙️</span> {isPt ? 'Localidade' : 'Ville'}</button>
         </div>
 
         {mode === 'region' && (
           <div>
-            <div style={{ fontSize: 11, color: '#999', marginBottom: '.6rem' }}>
+            <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)', marginBottom: '.6rem' }}>
               {isPt
                 ? 'Fase de teste: apenas a região Norte (Porto) está disponível'
                 : 'Phase test : seule la région PACA est disponible'}
@@ -636,7 +688,7 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete }: {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '.5rem', marginBottom: '.75rem' }}>
               {REGIONS_OPTIONS.map(r => (
                 <label key={r} className="set-zone-cb">
-                  <input type="checkbox" checked={selectedRegions.includes(r)} onChange={() => toggleRegion(r)} />
+                  <input type="checkbox" checked={selectedRegions.includes(r)} disabled={lectureSeule} onChange={() => toggleRegion(r)} />
                   <span>{r}</span>
                 </label>
               ))}
@@ -645,7 +697,7 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete }: {
               {selectedRegions.map(r => (
                 <span key={r} className="set-zone-tag">
                   {r}
-                  <button type="button" className="set-zone-tag-remove" onClick={() => removeRegion(r)}>×</button>
+                  {!lectureSeule && <button type="button" className="set-zone-tag-remove" onClick={() => removeRegion(r)}>×</button>}
                 </span>
               ))}
             </div>
@@ -654,46 +706,48 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete }: {
 
         {mode === 'dept' && (
           <div ref={deptBoxRef} style={{ position: 'relative' }}>
-            <div style={{ fontSize: 11, color: '#999', marginBottom: '.6rem' }}>
+            <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)', marginBottom: '.6rem' }}>
               {isPt
                 ? 'Fase de teste: apenas o distrito do Porto está disponível'
                 : 'Phase test : seul le département 13 (Bouches-du-Rhône) est disponible'}
             </div>
-            <div style={{ display: 'flex', gap: 6 }}>
-              <input
-                type="text"
-                className="set-pw-fi"
-                placeholder={isPt ? 'Adicionar um distrito (ex.: Porto)' : 'Ajouter un département (ex : 13, Bouches…)'}
-                style={{ letterSpacing: 'normal', flex: 1 }}
-                value={deptQuery}
-                onChange={e => { setDeptQuery(e.target.value); setDeptOpen(true); setDeptCursor(0) }}
-                onFocus={() => setDeptOpen(true)}
-                onKeyDown={e => {
-                  if (!deptOpen && (e.key === 'ArrowDown' || e.key === 'Enter')) { setDeptOpen(true); return }
-                  if (e.key === 'ArrowDown') { e.preventDefault(); setDeptCursor(c => Math.min(c + 1, deptSuggestions.length - 1)) }
-                  else if (e.key === 'ArrowUp') { e.preventDefault(); setDeptCursor(c => Math.max(c - 1, 0)) }
-                  else if (e.key === 'Enter') {
-                    e.preventDefault()
-                    const pick = deptSuggestions[deptCursor]
+            {!lectureSeule && (
+              <div style={{ display: 'flex', gap: 6 }}>
+                <input
+                  type="text"
+                  className="set-pw-fi"
+                  placeholder={isPt ? 'Adicionar um distrito (ex.: Porto)' : 'Ajouter un département (ex : 13, Bouches…)'}
+                  style={{ letterSpacing: 'normal', flex: 1 }}
+                  value={deptQuery}
+                  onChange={e => { setDeptQuery(e.target.value); setDeptOpen(true); setDeptCursor(0) }}
+                  onFocus={() => setDeptOpen(true)}
+                  onKeyDown={e => {
+                    if (!deptOpen && (e.key === 'ArrowDown' || e.key === 'Enter')) { setDeptOpen(true); return }
+                    if (e.key === 'ArrowDown') { e.preventDefault(); setDeptCursor(c => Math.min(c + 1, deptSuggestions.length - 1)) }
+                    else if (e.key === 'ArrowUp') { e.preventDefault(); setDeptCursor(c => Math.max(c - 1, 0)) }
+                    else if (e.key === 'Enter') {
+                      e.preventDefault()
+                      const pick = deptSuggestions[deptCursor]
+                      if (pick) addDept(pick)
+                    } else if (e.key === 'Escape') {
+                      setDeptOpen(false)
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const pick = deptSuggestions[deptCursor] || deptSuggestions[0]
                     if (pick) addDept(pick)
-                  } else if (e.key === 'Escape') {
-                    setDeptOpen(false)
-                  }
-                }}
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  const pick = deptSuggestions[deptCursor] || deptSuggestions[0]
-                  if (pick) addDept(pick)
-                }}
-                disabled={!deptSuggestions.length || selectedDepts.includes(`${(deptSuggestions[deptCursor] || deptSuggestions[0])?.code} - ${(deptSuggestions[deptCursor] || deptSuggestions[0])?.nom}`)}
-                className="set-btn-primary"
-                style={{ whiteSpace: 'nowrap', padding: '0 14px' }}
-              >
-                {isPt ? '+ Adicionar' : '+ Ajouter'}
-              </button>
-            </div>
+                  }}
+                  disabled={!deptSuggestions.length || selectedDepts.includes(`${(deptSuggestions[deptCursor] || deptSuggestions[0])?.code} - ${(deptSuggestions[deptCursor] || deptSuggestions[0])?.nom}`)}
+                  className="set-btn-primary"
+                  style={{ whiteSpace: 'nowrap', padding: '0 14px' }}
+                >
+                  {isPt ? '+ Adicionar' : '+ Ajouter'}
+                </button>
+              </div>
+            )}
             {deptOpen && deptSuggestions.length > 0 && (
               <div role="listbox" style={{
                 position: 'absolute', top: 'calc(100% - 4px)', left: 0, right: 0, zIndex: 20,
@@ -712,7 +766,7 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete }: {
                       onMouseDown={(e) => { e.preventDefault(); if (!already) addDept(d) }}
                       style={{
                         padding: '10px 12px', cursor: already ? 'default' : 'pointer',
-                        background: i === deptCursor ? '#FFF5E6' : '#fff',
+                        background: i === deptCursor ? 'var(--tv-primary-bg, #FFF5E6)' : '#fff',
                         opacity: already ? 0.45 : 1,
                         borderBottom: i < deptSuggestions.length - 1 ? '1px solid #f2f2f2' : 'none',
                         display: 'flex', alignItems: 'center', gap: 10,
@@ -731,7 +785,7 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete }: {
               {selectedDepts.map(d => (
                 <span key={d} className="set-zone-tag">
                   {d}
-                  <button type="button" className="set-zone-tag-remove" onClick={() => setSelectedDepts(prev => prev.filter(x => x !== d))}>×</button>
+                  {!lectureSeule && <button type="button" className="set-zone-tag-remove" onClick={() => setSelectedDepts(prev => prev.filter(x => x !== d))}>×</button>}
                 </span>
               ))}
             </div>
@@ -740,46 +794,48 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete }: {
 
         {mode === 'city' && (
           <div ref={cityBoxRef} style={{ position: 'relative' }}>
-            <div style={{ fontSize: 11, color: '#999', marginBottom: '.6rem' }}>
+            <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)', marginBottom: '.6rem' }}>
               {isPt
                 ? 'Fase de teste: freguesias e concelhos do distrito do Porto (293 localidades)'
                 : 'Phase test : villes et villages du département 13 (119 communes + 16 arrondissements de Marseille)'}
             </div>
-            <div style={{ display: 'flex', gap: 6 }}>
-              <input
-                type="text"
-                className="set-pw-fi"
-                placeholder={isPt ? 'Porto, Gaia, Matosinhos, Campanhã…' : 'Marseille, Aubagne, Cassis, Roquefort…'}
-                style={{ letterSpacing: 'normal', flex: 1 }}
-                value={cityQuery}
-                onChange={e => { setCityQuery(e.target.value); setCityOpen(true); setCityCursor(0) }}
-                onFocus={() => setCityOpen(true)}
-                onKeyDown={e => {
-                if (!cityOpen && (e.key === 'ArrowDown' || e.key === 'Enter')) { setCityOpen(true); return }
-                if (e.key === 'ArrowDown') { e.preventDefault(); setCityCursor(c => Math.min(c + 1, citySuggestions.length - 1)) }
-                else if (e.key === 'ArrowUp') { e.preventDefault(); setCityCursor(c => Math.max(c - 1, 0)) }
-                else if (e.key === 'Enter') {
-                  e.preventDefault()
-                  const pick = citySuggestions[cityCursor]
-                  if (pick) addCity(pick)
-                } else if (e.key === 'Escape') {
-                  setCityOpen(false)
-                }
-              }}
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  const pick = citySuggestions[cityCursor] || citySuggestions[0]
-                  if (pick) addCity(pick)
+            {!lectureSeule && (
+              <div style={{ display: 'flex', gap: 6 }}>
+                <input
+                  type="text"
+                  className="set-pw-fi"
+                  placeholder={isPt ? 'Porto, Gaia, Matosinhos, Campanhã…' : 'Marseille, Aubagne, Cassis, Roquefort…'}
+                  style={{ letterSpacing: 'normal', flex: 1 }}
+                  value={cityQuery}
+                  onChange={e => { setCityQuery(e.target.value); setCityOpen(true); setCityCursor(0) }}
+                  onFocus={() => setCityOpen(true)}
+                  onKeyDown={e => {
+                  if (!cityOpen && (e.key === 'ArrowDown' || e.key === 'Enter')) { setCityOpen(true); return }
+                  if (e.key === 'ArrowDown') { e.preventDefault(); setCityCursor(c => Math.min(c + 1, citySuggestions.length - 1)) }
+                  else if (e.key === 'ArrowUp') { e.preventDefault(); setCityCursor(c => Math.max(c - 1, 0)) }
+                  else if (e.key === 'Enter') {
+                    e.preventDefault()
+                    const pick = citySuggestions[cityCursor]
+                    if (pick) addCity(pick)
+                  } else if (e.key === 'Escape') {
+                    setCityOpen(false)
+                  }
                 }}
-                disabled={!citySuggestions.length || selectedCities.includes((citySuggestions[cityCursor] || citySuggestions[0])?.nom || '')}
-                className="set-btn-primary"
-                style={{ whiteSpace: 'nowrap', padding: '0 14px' }}
-              >
-                {isPt ? '+ Adicionar' : '+ Ajouter'}
-              </button>
-            </div>
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const pick = citySuggestions[cityCursor] || citySuggestions[0]
+                    if (pick) addCity(pick)
+                  }}
+                  disabled={!citySuggestions.length || selectedCities.includes((citySuggestions[cityCursor] || citySuggestions[0])?.nom || '')}
+                  className="set-btn-primary"
+                  style={{ whiteSpace: 'nowrap', padding: '0 14px' }}
+                >
+                  {isPt ? '+ Adicionar' : '+ Ajouter'}
+                </button>
+              </div>
+            )}
             {cityOpen && citySuggestions.length > 0 && (
               <div role="listbox" style={{
                 position: 'absolute', top: 'calc(100% - 4px)', left: 0, right: 0, zIndex: 20,
@@ -802,7 +858,7 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete }: {
                       onMouseDown={(e) => { e.preventDefault(); if (!already) addCity(c) }}
                       style={{
                         padding: '10px 12px', cursor: already ? 'default' : 'pointer',
-                        background: i === cityCursor ? '#FFF5E6' : '#fff',
+                        background: i === cityCursor ? 'var(--tv-primary-bg, #FFF5E6)' : '#fff',
                         opacity: already ? 0.45 : 1,
                         borderBottom: i < citySuggestions.length - 1 ? '1px solid #f2f2f2' : 'none',
                         display: 'flex', alignItems: 'center', gap: 10,
@@ -820,12 +876,12 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete }: {
                 })}
               </div>
             )}
-            <div style={{ fontSize: 10, color: '#BBB', marginTop: 3 }}>{isPt ? '↑↓ navegar · Enter para adicionar' : '↑↓ naviguer · Entrée pour ajouter'}</div>
+            {!lectureSeule && <div className="aide-champ" style={{ fontSize: 10, color: 'var(--tv-text-mid, #BBB)', marginTop: 3 }}>{isPt ? '↑↓ navegar · Enter para adicionar' : '↑↓ naviguer · Entrée pour ajouter'}</div>}
             <div className={`set-selected-box${selectedCities.length ? ' has-items' : ''}`} style={{ marginTop: '.75rem' }}>
               {selectedCities.map(c => (
                 <span key={c} className="set-zone-tag">
                   {c}
-                  <button type="button" className="set-zone-tag-remove" onClick={() => setSelectedCities(prev => prev.filter(x => x !== c))}>×</button>
+                  {!lectureSeule && <button type="button" className="set-zone-tag-remove" onClick={() => setSelectedCities(prev => prev.filter(x => x !== c))}>×</button>}
                 </span>
               ))}
             </div>
@@ -851,14 +907,16 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete }: {
           </div>
         )}
 
-        <div style={{ display: 'flex', gap: 8, marginTop: '.85rem' }}>
-          <button onClick={save} disabled={saving} className="set-btn-primary">
-            {saving ? '⏳ …' : isPt ? '💾 Guardar as zonas' : '💾 Enregistrer les zones'}
-          </button>
-          <button onClick={reset} className="set-btn-secondary">
-            {isPt ? '🗑️ Repor' : '🗑️ Réinitialiser'}
-          </button>
-        </div>
+        {!lectureSeule && (
+          <div style={{ display: 'flex', gap: 8, marginTop: '.85rem' }}>
+            <button onClick={save} disabled={saving} className="set-btn-primary">
+              {saving ? '⏳ …' : libelleEnregistrerZones}
+            </button>
+            <button onClick={reset} className="set-btn-secondary">
+              {isPt ? '🗑️ Repor' : '🗑️ Réinitialiser'}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   )
@@ -917,7 +975,7 @@ function PasswordChangeCard({ isV5 }: { isV5: boolean }) {
   return (
     <div className={isV5 ? 'v5-card' : 'v22-card'} style={{ marginTop: 16 }}>
       <div className={isV5 ? '' : 'v22-card-head'}>
-        <div className={isV5 ? 'v5-st' : 'v22-card-title'}>{'🔒'} {t('proDash.settings.securityTitle')}</div>
+        <div className={isV5 ? 'v5-st' : 'v22-card-title'}><span className="emoji-retro emoji-titre">{'🔒'}</span> {t('proDash.settings.securityTitle')}</div>
       </div>
       <div className={isV5 ? '' : 'v22-card-body'}>
         {msg && (
@@ -1007,9 +1065,19 @@ function PasswordChangeCard({ isV5 }: { isV5: boolean }) {
   )
 }
 
+/** Sous-titre de Mon profil ; en lecture seule, il dit pourquoi les champs ne se modifient pas. */
+function sousTitreMonProfil(isPt: boolean, lectureSeule: boolean): string {
+  if (lectureSeule) {
+    return isPt
+      ? 'Informações da sua empresa só de leitura: apenas o gerente e as contas que ele autorizar podem alterá-las.'
+      : 'Informations de votre société en lecture seule : seuls le gérant et les comptes qu’il autorise peuvent les modifier.'
+  }
+  return isPt ? 'Faça a gestão das suas informações pessoais e profissionais.' : 'Gérez vos informations personnelles et professionnelles.'
+}
+
 export default function SettingsSection({
   artisan, initials, orgRole, settingsForm, setSettingsForm,
-  savingSettings, saveSettings, autoAccept, toggleAutoAccept,
+  savingSettings, saveSettings, autoAccept, toggleAutoAccept, ficheModifiable = true, ficheEnTeteSeulement = false,
   profilePhotoPreview, setProfilePhotoPreview, profilePhotoFile, setProfilePhotoFile,
   profilePhotoUploading, uploadDocument, setProfilePhotoUploading,
   uploadMsg, setUploadMsg,
@@ -1021,8 +1089,36 @@ export default function SettingsSection({
   const [logoFile, setLogoFile] = useState<File | null>(null)
   const [logoPreview, setLogoPreview] = useState('')
   const [logoUploading, setLogoUploading] = useState(false)
+  // Salarié sans droit sur les documents (ouvrier, chef de chantier…) : le serveur ne lui envoie que l'en-tête de la
+  // fiche de sa société (nom, logo), et jamais à un compte qui pourrait la modifier. Ce qu'il n'a pas reçu n'est pas
+  // affiché, plutôt que montré vide comme si la société ne l'avait pas renseigné ; et la page reste en lecture seule
+  // même si les droits lus par le navigateur disaient le contraire. La page en décide à la lecture de la fiche : un
+  // écran qui complète ensuite `artisan` (Horaires y remet la présentation de la société) n'y change rien.
+  const masquerNonTransmis = ficheEnTeteSeulement
+  const lectureSeule = !ficheModifiable || masquerNonTransmis
+  // Fiche publique de la société pour un compte invité (son propre compte n'a pas de fiche), la sienne pour les autres.
+  // Fiche en portugais : sa page portugaise (/pt/empresa/ pour une société, /pt/profissional/ sinon), car /artisan/<…>
+  // renvoie toujours vers la fiche française (next.config). Sans adresse publique (le salarié de terrain ne la reçoit
+  // pas), l'identifiant de la fiche : la page le lit, et redirige vers l'adresse quand la fiche en a une.
+  const idFiche = idFicheDocuments(artisan)
+  const cheminReservation = fichePortugaise(artisan)
+    ? getProfilePath({ slug: artisan?.slug, id: idFiche ?? '', legal_form: artisan?.legal_form }, 'pt')
+    : `/artisan/${artisan?.slug || idFiche || ''}`
+  const lienReservation = `${process.env.NEXT_PUBLIC_APP_URL || 'https://vitfix.io'}${cheminReservation}`
+  // « Lien copié » seulement si le presse-papiers a pris le lien : un refus (page sans focus, permission refusée) est
+  // dit, plutôt qu'une copie annoncée qui n'a pas eu lieu.
+  const copierLien = (url: string) => {
+    navigator.clipboard.writeText(url).then(
+      () => toast.success(t('proDash.settings.lienCopie')),
+      () => toast.error(isPt ? 'Não foi possível copiar a ligação' : 'Impossible de copier le lien'),
+    )
+  }
+  const noteFicheEnTete = isPt
+    ? 'Os contactos, os dados legais e as definições da sua empresa não são partilhados com a sua conta.'
+    : 'Les coordonnées, les mentions légales et les réglages de votre société ne sont pas transmis à votre compte.'
   const titrePage = isPt ? 'O meu perfil' : 'Mon profil'
-  const sousTitrePage = isPt ? 'Faça a gestão das suas informações pessoais e profissionais.' : 'Gérez vos informations personnelles et professionnelles.'
+  const sousTitrePage = sousTitreMonProfil(isPt, lectureSeule)
+  const libelleEnregistrerProfil = isPt ? '💾 Guardar o perfil' : '💾 Enregistrer le profil'
 
   return (
     <div className={isV5 ? 'v5-fade' : 'animate-fadeIn'}>
@@ -1041,13 +1137,15 @@ export default function SettingsSection({
             </>
           )}
         </div>
-        <button onClick={saveSettings} disabled={savingSettings} className={isV5 ? 'v5-btn v5-btn-p' : 'v22-btn v22-btn-primary'} style={{ opacity: savingSettings ? 0.5 : 1 }}>
-          {savingSettings ? `⏳ ${t('proDash.settings.sauvegarde')}` : `💾 ${t('proDash.settings.enregistrer')}`}
-        </button>
+        {!lectureSeule && (
+          <button onClick={saveSettings} disabled={savingSettings} className={isV5 ? 'v5-btn v5-btn-p' : 'v22-btn v22-btn-primary'} style={{ opacity: savingSettings ? 0.5 : 1 }}>
+            {savingSettings ? `⏳ ${t('proDash.settings.sauvegarde')}` : `💾 ${t('proDash.settings.enregistrer')}`}
+          </button>
+        )}
       </div>
 
       {/* Profil & Parametres */}
-      <div className="set-layout" style={{ padding: '16px' }}>
+      <div className={lectureSeule ? 'set-layout set-lecture-seule' : 'set-layout'} style={{ padding: '16px' }}>
         {/* Two-column grid: profile left, settings right */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 
@@ -1056,7 +1154,7 @@ export default function SettingsSection({
             {/* Profile card — copié du HTML vvvitfix_btp_dashboardpro_v7_settings_IMPROVED */}
             <div className={isV5 ? 'v5-card' : 'v22-card'}>
               <div className={isV5 ? '' : 'v22-card-head'}>
-                <div className={isV5 ? 'v5-st' : 'v22-card-title'}>👤 {t('proDash.settings.profilProfessionnel')}</div>
+                <div className={isV5 ? 'v5-st' : 'v22-card-title'}><span className="emoji-retro emoji-titre">👤</span> {t('proDash.settings.profilProfessionnel')}</div>
               </div>
               <div className={isV5 ? '' : 'v22-card-body'}>
                 {/* Upload message */}
@@ -1071,7 +1169,7 @@ export default function SettingsSection({
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16, paddingBottom: 16, borderBottom: '1px solid #F0F0F0' }}>
                   {/* Photo de profil */}
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <div style={{ width: 64, height: 64, borderRadius: '50%', overflow: 'hidden', border: '3px solid #FFE082', flexShrink: 0, background: '#F57C00', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', cursor: 'pointer' }}>
+                    <div style={{ width: 64, height: 64, borderRadius: '50%', overflow: 'hidden', border: '3px solid var(--tv-primary-border, #FFE082)', flexShrink: 0, background: 'var(--tv-primary, #F57C00)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', cursor: 'pointer' }}>
                       {profilePhotoPreview ? (
                         <Image src={profilePhotoPreview} alt={t('proDash.settings.photoProfil')} fill className="object-cover" unoptimized />
                       ) : (artisan as any)?.profile_photo_url ? (
@@ -1081,8 +1179,9 @@ export default function SettingsSection({
                       )}
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#999', letterSpacing: '.3px', marginBottom: 4 }}>{isPt ? 'Foto de perfil' : 'Photo de profil'}</div>
-                      <label style={{ cursor: profilePhotoUploading ? 'wait' : 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4, padding: '5px 10px', borderRadius: 4, border: '1px solid #E0E0E0', background: '#fff', fontSize: 11, fontWeight: 500, color: '#555', fontFamily: 'inherit', transition: 'all .15s', opacity: profilePhotoUploading ? 0.5 : 1 }}>
+                      <div className="libelle-champ" style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#999', letterSpacing: '.3px', marginBottom: 4 }}>{isPt ? 'Foto de perfil' : 'Photo de profil'}</div>
+                      {!lectureSeule && (<>
+                      <label className="bouton-fichier" style={{ cursor: profilePhotoUploading ? 'wait' : 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4, padding: '5px 10px', borderRadius: 4, border: '1px solid #E0E0E0', background: '#fff', fontSize: 11, fontWeight: 500, color: '#555', fontFamily: 'inherit', transition: 'all .15s', opacity: profilePhotoUploading ? 0.5 : 1 }}>
                         {profilePhotoUploading ? '⏳ …' : isPt ? '🖼️ Alterar' : '🖼️ Changer'}
                         <input type="file" accept="image/png,image/jpeg,image/webp" disabled={profilePhotoUploading} style={{ display: 'none' }} onChange={async (e) => {
                           const f = e.target.files?.[0]
@@ -1109,7 +1208,8 @@ export default function SettingsSection({
                           }
                         }} />
                       </label>
-                      <div style={{ fontSize: 10, color: '#BBB', marginTop: 3 }}>{isPt ? 'JPG, PNG, WEBP (máx. 10 MB)' : 'JPG, PNG, WEBP — max 10 Mo'}</div>
+                      <div className="aide-champ" style={{ fontSize: 10, color: 'var(--tv-text-mid, #BBB)', marginTop: 3 }}>{isPt ? 'JPG, PNG, WEBP (máx. 10 MB)' : 'JPG, PNG, WEBP — max 10 Mo'}</div>
+                      </>)}
                     </div>
                   </div>
 
@@ -1125,8 +1225,9 @@ export default function SettingsSection({
                       )}
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#999', letterSpacing: '.3px', marginBottom: 4 }}>{isPt ? 'Logótipo (orçamentos e faturas)' : 'Logo (devis & factures)'}</div>
-                      <label style={{ cursor: logoUploading ? 'wait' : 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4, padding: '5px 10px', borderRadius: 4, border: '1px solid #E0E0E0', background: '#fff', fontSize: 11, fontWeight: 500, color: '#555', fontFamily: 'inherit', transition: 'all .15s', opacity: logoUploading ? 0.5 : 1 }}>
+                      <div className="libelle-champ" style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#999', letterSpacing: '.3px', marginBottom: 4 }}>{isPt ? 'Logótipo (orçamentos e faturas)' : 'Logo (devis & factures)'}</div>
+                      {!lectureSeule && (<>
+                      <label className="bouton-fichier" style={{ cursor: logoUploading ? 'wait' : 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4, padding: '5px 10px', borderRadius: 4, border: '1px solid #E0E0E0', background: '#fff', fontSize: 11, fontWeight: 500, color: '#555', fontFamily: 'inherit', transition: 'all .15s', opacity: logoUploading ? 0.5 : 1 }}>
                         {logoUploading ? '⏳ …' : isPt ? '📁 Importar' : '📁 Importer'}
                         <input type="file" accept="image/png,image/jpeg,image/webp" disabled={logoUploading} style={{ display: 'none' }} onChange={async (e) => {
                           const f = e.target.files?.[0]
@@ -1153,7 +1254,8 @@ export default function SettingsSection({
                           }
                         }} />
                       </label>
-                      <div style={{ fontSize: 10, color: '#BBB', marginTop: 3 }}>{isPt ? 'PNG, JPG, WebP (máx. 2 MB)' : 'PNG, JPG, WebP — max 2 Mo'}</div>
+                      <div className="aide-champ" style={{ fontSize: 10, color: 'var(--tv-text-mid, #BBB)', marginTop: 3 }}>{isPt ? 'PNG, JPG, WebP (máx. 2 MB)' : 'PNG, JPG, WebP — max 2 Mo'}</div>
+                      </>)}
                     </div>
                   </div>
                 </div>
@@ -1162,63 +1264,66 @@ export default function SettingsSection({
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                   <div className={isV5 ? 'v5-fg' : 'v22-form-group'} style={{ gridColumn: '1 / -1' }}>
                     <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{t('proDash.settings.nomCompletEntreprise')}</label>
-                    <input type="text" value={settingsForm.company_name} onChange={(e) => setSettingsForm({...settingsForm, company_name: e.target.value})}
+                    <input type="text" value={settingsForm.company_name} readOnly={lectureSeule} onChange={(e) => setSettingsForm({...settingsForm, company_name: e.target.value})}
                       className={isV5 ? 'v5-fi' : 'v22-form-input'} />
                   </div>
+                  {masquerNonTransmis && <p className="set-toggle-desc" style={{ gridColumn: '1 / -1' }}>{noteFicheEnTete}</p>}
+                  {!masquerNonTransmis && (<>
                   <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
                     <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{t('proDash.settings.emailProfessionnel')}</label>
-                    <input type="email" value={settingsForm.email} onChange={(e) => setSettingsForm({...settingsForm, email: e.target.value})}
+                    <input type="email" value={settingsForm.email} readOnly={lectureSeule} onChange={(e) => setSettingsForm({...settingsForm, email: e.target.value})}
                       className={isV5 ? 'v5-fi' : 'v22-form-input'} />
                   </div>
                   <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
                     <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{t('proDash.settings.telephoneLabel')}</label>
-                    <input type="tel" value={settingsForm.phone} onChange={(e) => setSettingsForm({...settingsForm, phone: e.target.value})}
+                    <input type="tel" value={settingsForm.phone} readOnly={lectureSeule} onChange={(e) => setSettingsForm({...settingsForm, phone: e.target.value})}
                       className={isV5 ? 'v5-fi' : 'v22-form-input'} />
                   </div>
                   <div className={isV5 ? 'v5-fg' : 'v22-form-group'} style={{ gridColumn: '1 / -1' }}>
                     <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{t('proDash.settings.descriptionBio')}</label>
-                    <textarea value={settingsForm.bio} onChange={(e) => setSettingsForm({...settingsForm, bio: e.target.value})}
+                    <textarea value={settingsForm.bio} readOnly={lectureSeule} onChange={(e) => setSettingsForm({...settingsForm, bio: e.target.value})}
                       rows={3} placeholder={t('proDash.settings.descriptionPlaceholder')}
                       className={isV5 ? 'v5-fi' : 'v22-form-input'} style={{ resize: 'none' }} />
                   </div>
+                  </>)}
 
                   {/* BTP — Informations légales (RCS/RM, APE/NAF, Capital social, TVA intra) */}
-                  {orgRole === 'pro_societe' && (
+                  {orgRole === 'pro_societe' && !masquerNonTransmis && (
                     <>
                       <div style={{ gridColumn: '1 / -1', marginTop: 4, paddingTop: 12, borderTop: '1px solid #F0F0F0' }}>
-                        <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: '#999', letterSpacing: '.4px', marginBottom: 4 }}>{isPt ? 'Informações legais (Certidão permanente)' : 'Informations légales (Kbis)'}</div>
-                        <div style={{ fontSize: 11, color: '#999' }}>{isPt ? 'Introduzidas uma única vez aqui e retomadas automaticamente em todos os seus orçamentos e faturas.' : 'Saisies une seule fois ici, reprises automatiquement sur tous vos devis et factures.'}</div>
+                        <div className="libelle-champ" style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: '#999', letterSpacing: '.4px', marginBottom: 4 }}>{isPt ? 'Informações legais (Certidão permanente)' : 'Informations légales (Kbis)'}</div>
+                        <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)' }}>{isPt ? 'Introduzidas uma única vez aqui e retomadas automaticamente em todos os seus orçamentos e faturas.' : 'Saisies une seule fois ici, reprises automatiquement sur tous vos devis et factures.'}</div>
                       </div>
                       <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
                         <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'Registo comercial' : 'RCS / RM'}</label>
-                        <input type="text" value={settingsForm.rcs_number} onChange={(e) => setSettingsForm({...settingsForm, rcs_number: e.target.value})}
+                        <input type="text" value={settingsForm.rcs_number} readOnly={lectureSeule} onChange={(e) => setSettingsForm({...settingsForm, rcs_number: e.target.value})}
                           placeholder={isPt ? 'Ex.: Conservatória de Lisboa 12345' : 'RM Marseille 953951589'} className={isV5 ? 'v5-fi' : 'v22-form-input'} />
                       </div>
                       <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
                         <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'Código de atividade (CAE)' : 'Code APE / NAF'}</label>
-                        <input type="text" value={settingsForm.ape_code} onChange={(e) => setSettingsForm({...settingsForm, ape_code: e.target.value})}
+                        <input type="text" value={settingsForm.ape_code} readOnly={lectureSeule} onChange={(e) => setSettingsForm({...settingsForm, ape_code: e.target.value})}
                           placeholder={isPt ? 'Ex.: 43390' : '4339Z'} className={isV5 ? 'v5-fi' : 'v22-form-input'} />
                       </div>
                       <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
                         <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>Capital social (€)</label>
-                        <input type="text" value={settingsForm.share_capital} onChange={(e) => setSettingsForm({...settingsForm, share_capital: e.target.value})}
+                        <input type="text" value={settingsForm.share_capital} readOnly={lectureSeule} onChange={(e) => setSettingsForm({...settingsForm, share_capital: e.target.value})}
                           placeholder="10 000" className={isV5 ? 'v5-fi' : 'v22-form-input'} />
                       </div>
                       <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
                         <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'N.º de IVA intracomunitário' : 'N° TVA intracommunautaire'}</label>
-                        <input type="text" value={settingsForm.tva_intra} onChange={(e) => setSettingsForm({...settingsForm, tva_intra: e.target.value})}
+                        <input type="text" value={settingsForm.tva_intra} readOnly={lectureSeule} onChange={(e) => setSettingsForm({...settingsForm, tva_intra: e.target.value})}
                           placeholder={isPt ? 'PT123456789' : 'FR00 123456789'} className={isV5 ? 'v5-fi' : 'v22-form-input'} />
                       </div>
 
                       {/* BTP — Assurance & Médiation (saisis une fois, repris sur tous les devis et factures) */}
                       <div style={{ gridColumn: '1 / -1', marginTop: 4, paddingTop: 12, borderTop: '1px solid #F0F0F0' }}>
-                        <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: '#999', letterSpacing: '.4px', marginBottom: 4 }}>{isPt ? 'Seguro e resolução de litígios' : 'Assurance & Médiation'}</div>
+                        <div className="libelle-champ" style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: '#999', letterSpacing: '.4px', marginBottom: 4 }}>{isPt ? 'Seguro e resolução de litígios' : 'Assurance & Médiation'}</div>
                         {/* En portugais, pas de loi citée : la mention française (loi Pinel 2014) ne vaut pas au Portugal. */}
-                        <div style={{ fontSize: 11, color: '#999' }}>{isPt ? 'Retomados em todos os seus orçamentos e faturas: seguro de responsabilidade civil profissional / garantia decenal e entidade de resolução alternativa de litígios (RAL).' : 'Mention obligatoire BTP : RC Pro / Décennale (Loi Pinel 2014) + médiateur de la consommation.'}</div>
+                        <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)' }}>{isPt ? 'Retomados em todos os seus orçamentos e faturas: seguro de responsabilidade civil profissional / garantia decenal e entidade de resolução alternativa de litígios (RAL).' : 'Mention obligatoire BTP : RC Pro / Décennale (Loi Pinel 2014) + médiateur de la consommation.'}</div>
                       </div>
                       <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
                         <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'Tipo de seguro' : "Type d'assurance"}</label>
-                        <select value={settingsForm.insurance_type} onChange={(e) => setSettingsForm({...settingsForm, insurance_type: e.target.value})}
+                        <select value={settingsForm.insurance_type} disabled={lectureSeule} onChange={(e) => setSettingsForm({...settingsForm, insurance_type: e.target.value})}
                           className={isV5 ? 'v5-fi' : 'v22-form-input'}>
                           <option value="">{isPt ? '-- Escolher --' : '-- Choisir --'}</option>
                           <option value="rc_pro">{isPt ? 'Responsabilidade civil profissional' : 'RC Professionnelle'}</option>
@@ -1228,27 +1333,27 @@ export default function SettingsSection({
                       </div>
                       <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
                         <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'Nome da seguradora' : "Nom de l'assureur"}</label>
-                        <input type="text" value={settingsForm.insurance_name} onChange={(e) => setSettingsForm({...settingsForm, insurance_name: e.target.value})}
+                        <input type="text" value={settingsForm.insurance_name} readOnly={lectureSeule} onChange={(e) => setSettingsForm({...settingsForm, insurance_name: e.target.value})}
                           placeholder={isPt ? 'Ex.: Fidelidade' : 'Ex : MAAF Assurances'} className={isV5 ? 'v5-fi' : 'v22-form-input'} />
                       </div>
                       <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
                         <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'N.º da apólice' : 'N° de contrat'}</label>
-                        <input type="text" value={settingsForm.insurance_number} onChange={(e) => setSettingsForm({...settingsForm, insurance_number: e.target.value})}
+                        <input type="text" value={settingsForm.insurance_number} readOnly={lectureSeule} onChange={(e) => setSettingsForm({...settingsForm, insurance_number: e.target.value})}
                           placeholder={isPt ? 'Ex.: RC-2024-123456' : 'Ex : RC-2024-123456'} className={isV5 ? 'v5-fi' : 'v22-form-input'} />
                       </div>
                       <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
                         <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'Cobertura geográfica' : 'Couverture géographique'}</label>
-                        <input type="text" value={settingsForm.insurance_coverage} onChange={(e) => setSettingsForm({...settingsForm, insurance_coverage: e.target.value})}
+                        <input type="text" value={settingsForm.insurance_coverage} readOnly={lectureSeule} onChange={(e) => setSettingsForm({...settingsForm, insurance_coverage: e.target.value})}
                           placeholder={isPt ? 'Portugal continental' : 'France métropolitaine'} className={isV5 ? 'v5-fi' : 'v22-form-input'} />
                       </div>
                       <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
                         <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'Entidade de resolução de litígios (RAL)' : 'Nom du médiateur conso'}</label>
-                        <input type="text" value={settingsForm.mediator_name} onChange={(e) => setSettingsForm({...settingsForm, mediator_name: e.target.value})}
+                        <input type="text" value={settingsForm.mediator_name} readOnly={lectureSeule} onChange={(e) => setSettingsForm({...settingsForm, mediator_name: e.target.value})}
                           placeholder={isPt ? 'Ex.: Centro de Arbitragem de Conflitos de Consumo' : 'Ex : Médiation de la consommation — CNPM'} className={isV5 ? 'v5-fi' : 'v22-form-input'} />
                       </div>
                       <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
                         <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'Sítio web da entidade RAL' : 'Site web du médiateur'}</label>
-                        <input type="text" value={settingsForm.mediator_url} onChange={(e) => setSettingsForm({...settingsForm, mediator_url: e.target.value})}
+                        <input type="text" value={settingsForm.mediator_url} readOnly={lectureSeule} onChange={(e) => setSettingsForm({...settingsForm, mediator_url: e.target.value})}
                           placeholder={isPt ? 'https://www.exemplo.pt' : 'https://www.cnpm-mediation.fr'} className={isV5 ? 'v5-fi' : 'v22-form-input'} />
                       </div>
                     </>
@@ -1256,13 +1361,15 @@ export default function SettingsSection({
                 </div>
 
                 {/* Bouton Enregistrer le profil en bas de la carte */}
-                <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14 }}>
-                  <button onClick={saveSettings} disabled={savingSettings}
-                    className={isV5 ? 'v5-btn v5-btn-p' : 'v22-btn v22-btn-primary'}
-                    style={{ opacity: savingSettings ? 0.5 : 1 }}>
-                    {savingSettings ? `⏳ ${t('proDash.settings.sauvegarde')}` : isPt ? '💾 Guardar o perfil' : `💾 Enregistrer le profil`}
-                  </button>
-                </div>
+                {!lectureSeule && (
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14 }}>
+                    <button onClick={saveSettings} disabled={savingSettings}
+                      className={isV5 ? 'v5-btn v5-btn-p' : 'v22-btn v22-btn-primary'}
+                      style={{ opacity: savingSettings ? 0.5 : 1 }}>
+                      {savingSettings ? `⏳ ${t('proDash.settings.sauvegarde')}` : libelleEnregistrerProfil}
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -1275,22 +1382,22 @@ export default function SettingsSection({
                 <div className={isV5 ? 'v5-st' : 'v22-card-title'}>{t('proDash.settings.lienReservation')}</div>
               </div>
               <div className={isV5 ? '' : 'v22-card-body'}>
-                <div style={{ background: '#E3F2FD', color: '#1565C0', padding: '.6rem .75rem', borderRadius: 4, fontSize: 11, marginBottom: '.75rem' }}>
+                <div className="astuce" style={{ background: '#E3F2FD', color: '#1565C0', padding: '.6rem .75rem', borderRadius: 4, fontSize: 11, marginBottom: '.75rem' }}>
                   {isPt
                     ? '💡 Partilhe esta ligação com os seus clientes para que possam fazer uma marcação diretamente na sua agenda.'
                     : '💡 Partagez ce lien avec vos clients pour qu\'ils puissent prendre rendez-vous directement depuis votre agenda.'}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <input type="text" readOnly value={`${process.env.NEXT_PUBLIC_APP_URL || 'https://vitfix.io'}/artisan/${artisan?.slug || artisan?.id || ''}`}
-                    style={{ flex: 1, padding: '7px 10px', border: '1px solid #E0E0E0', borderRadius: 5, fontSize: 11, fontFamily: 'inherit', background: '#FAFAFA', color: '#888' }} />
-                  <button onClick={() => { navigator.clipboard.writeText(`${process.env.NEXT_PUBLIC_APP_URL || 'https://vitfix.io'}/artisan/${artisan?.slug || artisan?.id || ''}`); toast.success(t('proDash.settings.lienCopie')) }}
-                    style={{ padding: '6px 14px', borderRadius: 5, border: 'none', background: 'var(--v5-primary-yellow)', color: '#333', fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}>
+                  <input type="text" readOnly value={lienReservation}
+                    className="champ-lien" style={{ flex: 1, padding: '7px 10px', border: '1px solid #E0E0E0', borderRadius: 5, fontSize: 11, fontFamily: 'inherit', background: '#FAFAFA', color: '#888' }} />
+                  <button onClick={() => copierLien(lienReservation)}
+                    className="bouton-copier" style={{ padding: '6px 14px', borderRadius: 5, border: 'none', background: 'var(--v5-primary-yellow)', color: '#333', fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}>
                     📋 {t('proDash.settings.copier')}
                   </button>
                   <button onClick={() => {
-                    const url = `${process.env.NEXT_PUBLIC_APP_URL || 'https://vitfix.io'}/artisan/${artisan?.slug || artisan?.id || ''}`
+                    const url = lienReservation
                     if (navigator.share) { navigator.share({ url }).catch(() => {}) }
-                    else { navigator.clipboard.writeText(url); toast.success(t('proDash.settings.lienCopie')) }
+                    else { copierLien(url) }
                   }}
                     className="set-btn-secondary" style={{ whiteSpace: 'nowrap' }}>
                     {isPt ? '🔗 Partilhar' : '🔗 Partager'}
@@ -1300,36 +1407,53 @@ export default function SettingsSection({
             </div>
 
             {/* Informations de paiement */}
-            <PaymentInfoCard artisanId={artisan?.id as string} isV5={isV5} />
+            {!masquerNonTransmis && <PaymentInfoCard artisanId={artisan?.id as string} isV5={isV5} lectureSeule={lectureSeule} />}
 
           </div>
 
           {/* RIGHT COLUMN */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            {/* Design du tableau de bord (artisan et société BTP) : Nouveau ou Rétro, choix du compte, retrouvé sur ses autres appareils (06/12/2026). */}
+            {isV5 && <CarteDesign isPt={isPt} />}
+
             {/* Auto-accept card */}
+            {!masquerNonTransmis && (
             <div className={isV5 ? 'v5-card' : 'v22-card'}>
               <div className={isV5 ? '' : 'v22-card-head'}>
-                <div className={isV5 ? 'v5-st' : 'v22-card-title'}>{'📅'} {t('proDash.settings.parametresAgenda')}</div>
+                <div className={isV5 ? 'v5-st' : 'v22-card-title'}><span className="emoji-retro emoji-titre">{'📅'}</span> {t('proDash.settings.parametresAgenda')}</div>
               </div>
               <div className={isV5 ? '' : 'v22-card-body'}>
-                {/* Toggle auto-accept — structure HTML set-toggle-row */}
-                <div className="set-toggle-row">
-                  <div className="set-toggle-info">
-                    <div className="set-toggle-title">{t('proDash.settings.validationAutoRdv')}</div>
-                    <div className="set-toggle-desc">
-                      {autoAccept ? t('proDash.settings.autoAcceptOn') : t('proDash.settings.autoAcceptOff')}
+                {/* Toggle auto-accept — structure HTML set-toggle-row. Ni l'interrupteur ni ses options en lecture seule
+                    (invité sans droit sur la fiche de sa société) : le serveur refusait chaque clic. */}
+                {!lectureSeule && (
+                  <div className="set-toggle-row">
+                    <div className="set-toggle-info">
+                      <div className="set-toggle-title">{t('proDash.settings.validationAutoRdv')}</div>
+                      <div className="set-toggle-desc">
+                        {autoAccept ? t('proDash.settings.autoAcceptOn') : t('proDash.settings.autoAcceptOff')}
+                      </div>
                     </div>
+                    {isV5 ? (
+                      // Interrupteur V5 comme les autres (case masquée + curseur .sl de dashboard-v5.css) : un bouton vide
+                      // sous .v5-tgl restait transparent (preflight Tailwind) et sans nom accessible.
+                      <label className="v5-tgl">
+                        <input
+                          type="checkbox"
+                          checked={autoAccept}
+                          onChange={toggleAutoAccept}
+                          aria-label={t('proDash.settings.validationAutoRdv')}
+                        />
+                        <span className="sl" />
+                      </label>
+                    ) : (
+                      <button onClick={toggleAutoAccept} style={{ width: 44, height: 24, borderRadius: 12, position: 'relative', transition: 'background .2s', background: autoAccept ? tv.green : tv.borderDark, border: 'none', cursor: 'pointer', flexShrink: 0 }}>
+                        <div style={{ position: 'absolute', top: 2, width: 20, height: 20, background: '#fff', borderRadius: '50%', boxShadow: '0 1px 2px rgba(0,0,0,.15)', transition: 'left .2s', left: autoAccept ? 22 : 2 }} />
+                      </button>
+                    )}
                   </div>
-                  {isV5 ? (
-                    <button onClick={toggleAutoAccept} className={`v5-tgl${autoAccept ? ' active' : ''}`} />
-                  ) : (
-                    <button onClick={toggleAutoAccept} style={{ width: 44, height: 24, borderRadius: 12, position: 'relative', transition: 'background .2s', background: autoAccept ? tv.green : tv.borderDark, border: 'none', cursor: 'pointer', flexShrink: 0 }}>
-                      <div style={{ position: 'absolute', top: 2, width: 20, height: 20, background: '#fff', borderRadius: '50%', boxShadow: '0 1px 2px rgba(0,0,0,.15)', transition: 'left .2s', left: autoAccept ? 22 : 2 }} />
-                    </button>
-                  )}
-                </div>
+                )}
 
-                {autoAccept && (
+                {!lectureSeule && autoAccept && (
                   <div style={{ padding: 12, background: tv.greenLight, borderRadius: 6, border: `1px solid ${tv.green}`, marginBottom: 12 }}>
                     <div style={{ fontWeight: 600, fontSize: 13, color: tv.text, marginBottom: 8 }}>{'⚙️'} {t('proDash.settings.optionsAutoAccept')}</div>
                     <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{t('proDash.settings.dureeBlocage')}</label>
@@ -1359,28 +1483,33 @@ export default function SettingsSection({
                 <div style={{ marginTop: '.65rem' }}>
                   <textarea
                     value={settingsForm.auto_reply_message}
+                    readOnly={lectureSeule}
                     onChange={e => setSettingsForm({...settingsForm, auto_reply_message: e.target.value})}
                     placeholder={t('proDash.settings.reponseAutoPlaceholder')}
                     className="set-reponse-ta"
                   />
                 </div>
 
-                <div style={{ display: 'flex', gap: 8, paddingTop: 12 }}>
-                  <button onClick={saveSettings} disabled={savingSettings}
-                    className={isV5 ? 'v5-btn v5-btn-p' : 'v22-btn v22-btn-primary'}
-                    style={{ opacity: savingSettings ? 0.5 : 1 }}>
-                    {savingSettings ? `⏳ ${t('proDash.settings.sauvegarde')}` : `💾 ${t('proDash.settings.enregistrerParametres')}`}
-                  </button>
-                </div>
+                {!lectureSeule && (
+                  <div style={{ display: 'flex', gap: 8, paddingTop: 12 }}>
+                    <button onClick={saveSettings} disabled={savingSettings}
+                      className={isV5 ? 'v5-btn v5-btn-p' : 'v22-btn v22-btn-primary'}
+                      style={{ opacity: savingSettings ? 0.5 : 1 }}>
+                      {savingSettings ? `⏳ ${t('proDash.settings.sauvegarde')}` : `💾 ${t('proDash.settings.enregistrerParametres')}`}
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
+            )}
 
             {/* Visite et démarrage des travaux (artisan et société BTP) : affiché au client dans la recherche et sur la
                 fiche. Compte invité dans une société : conditions de la fiche de la société, reçues avec le tableau de
                 bord quand il a le droit de la modifier (sinon relues sur la fiche). Artisan et société BTP seulement. */}
-            {isV5 && (
+            {isV5 && !masquerNonTransmis && (
               <ConditionsInterventionCard
                 isV5={isV5}
+                lectureSeule={lectureSeule}
                 ficheId={idFicheDocuments(artisan)}
                 conditionsDeLaSociete={estSousCompteSociete(artisan) && artisan && 'conditions_intervention' in artisan
                   ? ((artisan as { conditions_intervention?: unknown }).conditions_intervention ?? null)
@@ -1390,11 +1519,14 @@ export default function SettingsSection({
 
             {/* Zones d'intervention — nouvelle feature matching HTML */}
             {/* Compte invité dans une société : les zones sont celles de la fiche de la société, pas de son compte */}
+            {!masquerNonTransmis && (
             <ZonesInterventionCard
               isV5={isV5}
+              lectureSeule={lectureSeule}
               artisanId={idFicheDocuments(artisan)}
               zonesDeLaSociete={estSousCompteSociete(artisan) ? ((artisan as { intervention_zones?: unknown } | null)?.intervention_zones ?? null) : undefined}
             />
+            )}
           </div>
         </div>
       </div>

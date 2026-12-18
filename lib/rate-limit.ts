@@ -137,6 +137,40 @@ function checkRateLimitInMemory(identifier: string, limit: number, windowMs: num
   return entry.count <= limit
 }
 
+/** Un jeton reste-t-il en mémoire ? Lecture seule : rien n'est consommé ni écrit. */
+function jetonDisponibleEnMemoire(identifier: string, limit: number): boolean {
+  const entry = requestCounts.get(identifier)
+  return !entry || Date.now() > entry.reset || entry.count < limit
+}
+
+/**
+ * Appel à Upstash avec l'EMPREINTE de l'identifiant (D13), ou null quand Upstash ne sert pas : non configuré, secret
+ * de l'empreinte absent (rien ne part alors à Upstash ; erreur au journal une fois par isolat), ou panne. L'appelant
+ * se replie sur la mémoire de l'isolat.
+ */
+async function avecUpstash<T>(
+  identifier: string, limit: number, windowMs: number, appel: (lim: Ratelimit, empreinte: string) => Promise<T>,
+): Promise<T | null> {
+  const lim = getLimiter(limit, windowMs)
+  if (!lim) return null
+  const secret = secretEmpreinte()
+  if (!secret) {
+    // D13 : sans le secret, l'empreinte se renverserait. Rien ne part à Upstash ; limites en mémoire.
+    if (!secretAbsentSignale) {
+      secretAbsentSignale = true
+      logger.error('[rate-limit] Upstash configuré sans SUPABASE_SERVICE_ROLE_KEY : rien n’est envoyé à Upstash, limites en mémoire seulement')
+    }
+    return null
+  }
+  try {
+    return await appel(lim, await empreinteIdentifiant(identifier, secret))
+  } catch (e) {
+    // Redis down — fallback to in-memory
+    console.warn('[rate-limit] Redis error, falling back to in-memory:', e)
+    return null
+  }
+}
+
 // ── API publique ─────────────────────────────────────────────────────────────
 
 /**
@@ -156,27 +190,24 @@ export async function checkRateLimit(
   limit = 20,
   windowMs = 60_000,
 ): Promise<boolean> {
-  const lim = getLimiter(limit, windowMs)
-  if (lim) {
-    const secret = secretEmpreinte()
-    if (!secret) {
-      // D13 : sans le secret, l'empreinte se renverserait. Rien ne part à Upstash ; limites en mémoire.
-      if (!secretAbsentSignale) {
-        secretAbsentSignale = true
-        logger.error('[rate-limit] Upstash configuré sans SUPABASE_SERVICE_ROLE_KEY : rien n’est envoyé à Upstash, limites en mémoire seulement')
-      }
-      return checkRateLimitInMemory(identifier, limit, windowMs)
-    }
-    try {
-      const { success } = await lim.limit(await empreinteIdentifiant(identifier, secret))
-      return success
-    } catch (e) {
-      // Redis down — fallback to in-memory
-      console.warn('[rate-limit] Redis error, falling back to in-memory:', e)
-      return checkRateLimitInMemory(identifier, limit, windowMs)
-    }
-  }
-  return checkRateLimitInMemory(identifier, limit, windowMs)
+  const upstash = await avecUpstash(identifier, limit, windowMs, async (lim, empreinte) => (await lim.limit(empreinte)).success)
+  return upstash ?? checkRateLimitInMemory(identifier, limit, windowMs)
+}
+
+/**
+ * Reste-t-il un jeton pour cet identifiant ? LECTURE SEULE : rien n'est consommé (07/12/2026). Pour une tâche à faire
+ * « au plus une fois par fenêtre » dont le jeton ne doit partir qu'APRÈS la réussite : lire ici, faire la tâche, puis
+ * appeler checkRateLimit avec les mêmes arguments. Deux appelants peuvent lire « oui » en même temps : à réserver aux
+ * tâches que l'on peut refaire sans dommage. Même règle que checkRateLimit : Upstash ne reçoit que l'empreinte, repli
+ * en mémoire s'il ne sert pas.
+ */
+export async function rateLimitDisponible(
+  identifier: string,
+  limit = 20,
+  windowMs = 60_000,
+): Promise<boolean> {
+  const upstash = await avecUpstash(identifier, limit, windowMs, async (lim, empreinte) => (await lim.getRemaining(empreinte)).remaining > 0)
+  return upstash ?? jetonDisponibleEnMemoire(identifier, limit)
 }
 
 /**

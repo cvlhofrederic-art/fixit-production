@@ -21,6 +21,7 @@
 // de termes est un garde-fou, pas une garantie : le contenu reste de la responsabilité du cabinet qui compose (droit § 7).
 
 import { TLD_IANA, TLD_IANA_UNICODE } from '@/lib/vitfixsignal/tld-iana'
+import { SOURCE_INVISIBLES_QR, retirerInvisiblesQr } from '@/lib/vitfixsignal/regles-saisie'
 
 export type NatureTexteDiffusionQr = 'objet' | 'texte' | 'libelle'
 
@@ -50,23 +51,20 @@ export const BORNES_TEXTE_DIFFUSION_QR = {
 
 // ── Caractères ──
 
-// Cc, Cf, Zl, Zp, Cs, et les autres « ignorables par défaut » (U+034F, U+115F, U+1160, U+3164, U+FFA0, U+180B…), sauf
-// les sélecteurs de variante U+FE0E et U+FE0F, qui ne servent qu'à l'affichage des émojis.
-const INVISIBLES = String.raw`[\p{Cf}\p{Cs}]|(?![\uFE0E\uFE0F])\p{Default_Ignorable_Code_Point}`
-const INTERDITS_LIGNE = new RegExp(String.raw`[\p{Cc}\p{Zl}\p{Zp}]|${INVISIBLES}`, 'u')
-const INTERDITS_TEXTE = new RegExp(String.raw`(?!\n)[\p{Cc}\p{Zl}\p{Zp}]|${INVISIBLES}`, 'u')
+// Contrôles (Cc), séparateurs de ligne et de paragraphe (Zl, Zp), et les caractères invisibles de la règle commune
+// (regles-saisie.ts : format, demi-codets isolés, autres « ignorables par défaut », sauf les sélecteurs de variante
+// des émojis).
+const INTERDITS_LIGNE = new RegExp(String.raw`[\p{Cc}\p{Zl}\p{Zp}]|${SOURCE_INVISIBLES_QR}`, 'u')
+const INTERDITS_TEXTE = new RegExp(String.raw`(?!\n)[\p{Cc}\p{Zl}\p{Zp}]|${SOURCE_INVISIBLES_QR}`, 'u')
 // Libellé (nom de bâtiment ou d'étage écrit dans l'e-mail) : lettres, chiffres, espace et ponctuation simple.
 const PERMIS_LIBELLE = /^[\p{L}\p{M}\p{N} .,'’()/&°ºª-]+$/u
-const RETIRES_NETTOYAGE = new RegExp(INVISIBLES, 'gu')
 
 /**
  * Une ligne lisible : NFC, contrôles et séparateurs de ligne remplacés par une espace, invisibles retirés, espaces
  * réduites, coupée à `max` caractères si demandé. Sert au libellé d'un bâtiment saisi et au nom d'un cabinet.
  */
 export function nettoyerLigneDiffusionQr(saisie: string, max?: number): string {
-  const propre = saisie.normalize('NFC')
-    .replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, ' ')
-    .replace(RETIRES_NETTOYAGE, '')
+  const propre = retirerInvisiblesQr(saisie.normalize('NFC').replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, ' '))
     .replace(/\s+/g, ' ')
     .trim()
   return max === undefined ? propre : Array.from(propre).slice(0, max).join('').trim()

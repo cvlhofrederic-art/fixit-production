@@ -138,7 +138,9 @@ export const AUTOMATISATIONS_PAR_ROLE: AutomatisationRole[] = [
     run: () =>
       `${Math.max(
         1,
-        // Notification en cours : indicateur calculé, et non plus lu dans le statut (décision du 30/11/2026, F30).
+        // Notification en cours : indicateur calculé, et non plus lu dans le statut (décision du 30/11/2026, F30). Un
+        // mandat « Archivé » n'est plus compté, comme dans le filtre « Échéance / prorogation » (décision du 07/12/2026,
+        // réponses du référent métier, #960 · c3 A) ; un mandat « Prospect » l'est.
         DEMO_COPROPRIETES.filter((copro) => indicateursDeLaVue(copro, DATE_DU_JOUR_ISO).includes('notification_en_cours')).length,
       )} notification(s) envoyée(s)`,
   },

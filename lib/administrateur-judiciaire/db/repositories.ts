@@ -6,6 +6,7 @@ import {
   type IdentiteEnregistree,
   type PieceTraitementEnregistree,
 } from '@/lib/administrateur-judiciaire/db/schema'
+import { viderDepotSiEcheanceChange } from '@/lib/administrateur-judiciaire/domain/saisie-mandat'
 
 /**
  * Un repository par table, créé une seule fois au chargement du module (même ordre que la maquette).
@@ -20,8 +21,11 @@ export const repoSocietes = creerRepository(ajDb.societes, 'societes')
 export const repoUtilisateurs = creerRepository(ajDb.utilisateurs, 'utilisateurs')
 /** Sans usage dans la maquette. */
 export const repoRoles = creerRepository(ajDb.roles, 'roles')
-/** Store des données et seed. */
-export const repoMandats = creerRepository(ajDb.mandats, 'mandats')
+/**
+ * Store des données et seed. Décision du 08/12/2026, vérification de droit : une modification qui change l'échéance de la
+ * mission vide la date de dépôt au greffe de la requête en prorogation (domain/saisie-mandat.ts).
+ */
+export const repoMandats = creerRepository(ajDb.mandats, 'mandats', viderDepotSiEcheanceChange)
 /** Store des données et seed (le seed impose les ids C1 à C4). */
 export const repoCoproprietes = creerRepository(ajDb.coproprietes, 'coproprietes')
 /** Sans usage dans la maquette. */
@@ -96,10 +100,12 @@ export const repoProcurations = creerRepository(ajDb.procurations, 'procurations
 export const repoPresences = creerRepository(ajDb.presences, 'presences')
 /** Sans usage dans la maquette. */
 export const repoTravaux = creerRepository(ajDb.travaux, 'travaux')
-/** Sans usage dans la maquette. */
-export const repoDevis = creerRepository(ajDb.devis, 'devis')
-/** Sans usage dans la maquette. */
-export const repoInterventions = creerRepository(ajDb.interventions, 'interventions')
+/**
+ * Demandes (Décision du 30/11/2026, questions produit, F74) : une seule table, où la Nature distingue les devis et les
+ * interventions (domain/demandes.ts) ; elle remplace les tables « devis » et « interventions », vides, retirées en
+ * version 6 de la base. Sans usage à l'écran pour l'instant : le branchement de l'écran Ordres de service reste à faire.
+ */
+export const repoDemandes = creerRepository(ajDb.demandes, 'demandes')
 /** Store des données (lecture) ; écrit par enregistrerSinistre (db/sinistres.ts, écran Sinistres en mode réel). */
 export const repoSinistres = creerRepository(ajDb.sinistres, 'sinistres')
 /**
@@ -119,14 +125,35 @@ export const repoModelesCourrier = creerRepository(ajDb.modelesCourrier, 'modele
 
 const repoCourriersSansGarde = creerRepository(ajDb.courriers, 'courriers')
 
+/** Champs de l'avis électronique (F12), écrits par enregistrerAvisElectronique seulement. */
+const CHAMPS_AVIS_ELECTRONIQUE = ['dateAvisElectronique', 'pieceAvisElectroniqueId', 'motifCorrectionAvisElectronique'] as const
+
+function refuserAvisElectronique(donnees: Partial<Courrier>, ecriture: 'creation' | 'modification'): void {
+  const champs = CHAMPS_AVIS_ELECTRONIQUE.filter((champ) => (ecriture === 'creation' ? (donnees[champ] ?? null) !== null : champ in donnees))
+  if (champs.length > 0)
+    throw new Error(
+      `Courrier : ${champs.join(', ')} ne s'écrit que par enregistrerAvisElectronique (db/courriers.ts) : date contrôlée, pièce justificative obligatoire (décision du 30/11/2026, F12).`,
+    )
+}
+
 /**
  * Courriers (T30). La forme d'envoi est figée à la création (copie de celle du modèle, voir db/courriers.ts) : toute
  * modification ultérieure de `formeEnvoi` est refusée, sinon un envoi pourrait cesser — ou devenir — un AR après coup.
+ * Décision du 30/11/2026 (questions produit, F12) : le mode de notification, choisi à la création, est figé lui aussi ;
+ * la date de transmission de l'avis électronique et sa pièce justificative ne s'écrivent que par
+ * enregistrerAvisElectronique (db/courriers.ts), après le contrôle de la date.
  */
 export const repoCourriers: Repository<Courrier> = {
   ...repoCourriersSansGarde,
+  async create(donnees, options) {
+    refuserAvisElectronique(donnees, 'creation')
+    return repoCourriersSansGarde.create(donnees, options)
+  },
   async update(id, patch, options) {
     if ('formeEnvoi' in patch) throw new Error("La forme d'envoi d'un courrier est figée à sa création.")
+    if ('modeNotification' in patch)
+      throw new Error("Le mode de notification d'un courrier est figé à sa création (décision du 30/11/2026, F12).")
+    refuserAvisElectronique(patch, 'modification')
     return repoCourriersSansGarde.update(id, patch, options)
   },
 }

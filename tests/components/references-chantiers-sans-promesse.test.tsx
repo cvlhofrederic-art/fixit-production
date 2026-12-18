@@ -1,0 +1,124 @@
+// tests/components/references-chantiers-sans-promesse.test.tsx
+//
+// Références chantiers (CarnetDeVisiteSection) : l'écran promettait une publication qui n'a jamais lieu.
+// Relevé de la production du 15/12/2026 : profiles_artisan n'a pas de colonne portfolio_photos, la fiche publique ne
+// lit pas les références (lib/fiche-publique.ts) et aucun module d'appels d'offres ne s'en sert. Les références restent
+// dans l'espace pro : leurs fiches (titre, catégorie, lien) dans le stockage du navigateur et son miroir du compte, les
+// photos dans le seau privé du stockage, ouvertes par un lien signé.
+// Décision de Frédéric du 18/12/2026 (voie b) : corriger les textes, en français et en portugais, sur les deux écrans
+// de la carte, l'écran V5 (artisan et société BTP) et l'ancien écran (conciergerie, gestionnaire). Le lien vers la
+// fiche reste. Rendus avec les vrais fichiers locales/fr.json et locales/pt.json (LanguageProvider).
+
+import React from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen } from '@testing-library/react'
+
+vi.mock('@/lib/supabase', () => ({
+  supabase: { auth: { getSession: async () => ({ data: { session: null } }) } },
+}))
+vi.mock('next/image', async () => {
+  const { createElement } = await import('react')
+  return { default: ({ src, alt }: { src?: string; alt?: string }) => createElement('img', { src, alt }) }
+})
+
+import { LanguageProvider } from '@/lib/i18n/context'
+import type { Artisan } from '@/lib/types'
+import CarnetDeVisiteSection from '@/components/dashboard/CarnetDeVisiteSection'
+
+const ARTISAN = {
+  id: 'art-1', user_id: 'usr-1', company_name: 'Construções Ribeiro, Lda', slug: 'construcoes-ribeiro', categories: [],
+} as unknown as Artisan
+const REALISATIONS = [
+  { id: '1', url: 'https://exemplo.pt/moradia.jpg', title: 'Moradia em Gaia', category: 'Neuf', uploadedAt: '2025-06-01T10:00:00Z' },
+]
+
+// Promesses refusées partout dans l'écran : visibilité ou publication, effet sur les candidatures aux appels d'offres.
+// « public » et « público » (lien vers le profil public) restent admis.
+const PROMESSES = [
+  /\bvisibles?\b/i, /publi(?:er|é)/i, /valorisent/i, /appels d.offres/i,
+  /vis[ií]ve(?:l|is)\b/i, /publica/i, /valorizam/i, /concursos/i,
+]
+const promessesAffichees = () => PROMESSES.filter((motif) => motif.test(document.body.textContent ?? '')).map(String)
+
+/** Texte entier d'un élément, espaces regroupées : un ajout dans l'encadré fait échouer la comparaison. */
+const texteEntier = (element: Element | null) => (element?.textContent ?? '').replace(/\s+/g, ' ').trim()
+
+const laisserPasser = () => act(async () => { await new Promise((fin) => setTimeout(fin, 30)) })
+
+async function afficher(orgRole: 'artisan' | 'pro_societe' | 'pro_conciergerie' | 'pro_gestionnaire', locale: 'fr' | 'pt') {
+  localStorage.setItem('fixit_portfolio_art-1', JSON.stringify(REALISATIONS))
+  const rendu = render(<LanguageProvider initialLocale={locale}><CarnetDeVisiteSection artisan={ARTISAN} orgRole={orgRole} /></LanguageProvider>)
+  await laisserPasser()
+  return rendu
+}
+
+/** Ouvre le formulaire d'ajout comme le fait le choix d'une photo (aperçu local simulé). */
+async function choisirUnePhoto(container: HTMLElement) {
+  const urlObjet = URL as unknown as { createObjectURL?: (objet: Blob) => string }
+  const creerUrlOrigine = urlObjet.createObjectURL
+  urlObjet.createObjectURL = () => 'blob:http://localhost/apercu'
+  try {
+    const champFichier = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    await act(async () => { fireEvent.change(champFichier, { target: { files: [new File(['x'], 'moradia-gaia.jpg', { type: 'image/jpeg' })] } }) })
+  } finally {
+    urlObjet.createObjectURL = creerUrlOrigine
+  }
+}
+
+beforeEach(() => { localStorage.clear() })
+afterEach(() => {
+  localStorage.clear()
+  document.cookie = 'locale=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/'
+})
+
+describe('Références chantiers, écran V5 (artisan et société BTP) : aucune publication promise', () => {
+  const ATTENDU = {
+    fr: { astuce: '💡 Ces références restent dans votre espace pro : elles n\'apparaissent pas sur votre profil entreprise.', lien: 'profil entreprise' },
+    pt: { astuce: '💡 Estas referências ficam no seu espaço profissional: não aparecem no seu perfil de empresa.', lien: 'perfil de empresa' },
+  } as const
+
+  for (const orgRole of ['artisan', 'pro_societe'] as const) {
+    for (const locale of ['fr', 'pt'] as const) {
+      it(`${orgRole}, ${locale} : l'astuce dit que les références restent dans l'espace pro, le lien vers la fiche reste`, async () => {
+        const { container } = await afficher(orgRole, locale)
+        expect(screen.getByText('Moradia em Gaia')).toBeInTheDocument()
+        expect(texteEntier(container.querySelector('.v5-al'))).toBe(ATTENDU[locale].astuce)
+        expect(screen.getByRole('link', { name: ATTENDU[locale].lien })).toBeInTheDocument()
+        expect(promessesAffichees()).toEqual([])
+      })
+    }
+  }
+})
+
+describe('Références chantiers, ancien écran (conciergerie, gestionnaire) : aucune publication promise', () => {
+  const ATTENDU = {
+    fr: {
+      sousTitre: 'Vos réalisations — montrez votre savoir-faire',
+      astuce: '💡 Ces photos restent dans votre espace pro : elles n\'apparaissent pas sur votre profil public →',
+      lien: 'profil public →',
+      bouton: '✅ Ajouter la réalisation',
+    },
+    pt: {
+      sousTitre: 'As suas realizações: mostre a qualidade do seu trabalho',
+      astuce: '💡 Estas fotos ficam no seu espaço profissional: não aparecem no seu perfil público →',
+      lien: 'perfil público →',
+      bouton: '✅ Adicionar a realização',
+    },
+  } as const
+
+  for (const orgRole of ['pro_conciergerie', 'pro_gestionnaire'] as const) {
+    for (const locale of ['fr', 'pt'] as const) {
+      it(`${orgRole}, ${locale} : sous-titre, astuce et bouton du formulaire sans promesse de publication`, async () => {
+        const { container } = await afficher(orgRole, locale)
+        expect(screen.getByText(ATTENDU[locale].sousTitre)).toBeInTheDocument()
+        expect(texteEntier(container.querySelector('.v22-alert'))).toBe(ATTENDU[locale].astuce)
+        expect(screen.getByRole('link', { name: ATTENDU[locale].lien })).toBeInTheDocument()
+        expect(promessesAffichees()).toEqual([])
+
+        await choisirUnePhoto(container)
+        expect(screen.getByRole('button', { name: ATTENDU[locale].bouton })).toBeInTheDocument()
+        expect(promessesAffichees()).toEqual([])
+      })
+    }
+  }
+})

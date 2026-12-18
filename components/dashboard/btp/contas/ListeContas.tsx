@@ -50,6 +50,7 @@ function CarteConta({ conta, isPt, gestion, onModifier, onSupprimer, onRembourse
           {conta.payePar === 'employe' && (conta.rembourseLe
             ? <span className="v5-badge v5-badge-green">{T.rembourseLe(dateCourte(conta.rembourseLe, isPt))}</span>
             : <span className="v5-badge v5-badge-orange">{T.aRembourser}</span>)}
+          {!conta.nifEmpresa && <span className="v5-badge v5-badge-orange">{T.sansNif}</span>}
           {conta.fichiers.length === 0
             ? <span className="v5-badge v5-badge-red">{T.sansJustificatif}</span>
             : conta.fichiers.map((f, i) => (
@@ -69,7 +70,7 @@ function CarteConta({ conta, isPt, gestion, onModifier, onSupprimer, onRembourse
             )}
             {conta.modifiable && <button type="button" className="v5-btn v5-btn-sm" onClick={() => onModifier(conta)}>✏️ {T.modifier}</button>}
             {/* Jamais une conta remboursée (pas même la gestion : annuler d'abord le remboursement). */}
-            {conta.retirable && <button type="button" className="v5-btn v5-btn-sm" style={{ color: '#DC2626' }} onClick={() => onSupprimer(conta)}>{T.supprimer}</button>}
+            {conta.retirable && <button type="button" className="v5-btn v5-btn-sm" style={{ color: 'var(--tv-red, #DC2626)' }} onClick={() => onSupprimer(conta)}>{T.supprimer}</button>}
           </div>
         )}
       </div>

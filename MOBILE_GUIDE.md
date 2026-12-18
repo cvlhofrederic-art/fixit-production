@@ -428,6 +428,72 @@ Le questionnaire de chiffrement à l'export, lui, n'est plus à remplir à chaqu
 `ITSAppUsesNonExemptEncryption` à `false` (l'appli ne fait que du HTTPS). Sans cette clé, chaque build reste
 en « Conformité manquante » et TestFlight refuse de la distribuer, même en interne.
 
+## Vitfix Equipa — l'appli des salariés (iPhone)
+
+**Pourquoi une seconde appli.** Vitfix Pro affiche le site (`server.url`) : Apple refuse ce type d'appli à la
+revue publique (règle 4.2, « not sufficiently different from a web browsing experience »). Sur décision de
+Frédéric (24 puis 26/11/2026, « tout en mode officiel, fini les TestFlight »), l'iPhone reçoit donc **Vitfix
+Equipa** (`apps/equipe`, `io.vitfix.equipe`) : ses écrans (connexion, pointage, chantiers) sont **dans le
+binaire**, vitfix.io ne sert plus que d'API. Android garde Vitfix Pro sur Google Play.
+
+**Ce qui la rend soumissible** (gardé par `tests/mobile/app-equipe-*.test.ts`) :
+- aucun `server.url`, `CapacitorHttp` activé (le dépôt n'expose aucun en-tête CORS) ;
+- connexion par e-mail et mot de passe seulement : ni « Continuer avec Google » (règle 4.8), ni inscription
+  (règle 5.1.1(v)), ni tarif (règle 3.1.3(c)) ; un salarié est invité par son gérant ;
+- la localisation n'est **jamais** une condition pour pointer (règle 5.1.2(i)) et ne quitte pas le téléphone :
+  le pointage envoie le chantier, l'heure et le mode ;
+- iPhone seul (`TARGETED_DEVICE_FAMILY = 1`), aucune identité de signature figée en Release,
+  `ITSAppUsesNonExemptEncryption` à `false`, texte de localisation en pt-PT et en fr (`InfoPlist.strings`),
+  manifeste de confidentialité `PrivacyInfo.xcprivacy`, icône de Vitfix Pro (1024, sans transparence).
+
+**Construire en local** (Windows suffit pour tout sauf l'archive) :
+```bash
+cd apps/equipe
+NEXT_PUBLIC_SUPABASE_URL=… NEXT_PUBLIC_SUPABASE_ANON_KEY=… ../../node_modules/.bin/vite build
+../../node_modules/.bin/cap sync ios
+```
+Le build échoue exprès sans ces deux variables : sinon l'appli s'ouvrirait sur un écran blanc.
+Après un `cap sync` dans un worktree dont `node_modules` est une jonction, `ios/App/CapApp-SPM/Package.swift`
+pointe vers le dossier réel de la jonction : remettre `../../../../../node_modules/@capacitor/<plugin>` avant de
+committer (le test l'exige).
+
+**Deux workflows** :
+
+| Workflow | Quand | Ce qu'il fait |
+|---|---|---|
+| **App iPhone Vitfix Equipa — vérification macOS** (`mobile-ios-equipa-verif.yml`) | chaque PR qui touche `apps/equipe` | types, écrans, `plutil -lint`, archive **non signée** ; aucun secret |
+| **App iPhone Vitfix Equipa — envoi App Store Connect** (`mobile-ios-equipa.yml`) | à la demande, depuis `main` | archive non signée, export signé, dépôt sur App Store Connect |
+
+L'envoi réutilise les quatre secrets Apple de Vitfix Pro et `NEXT_PUBLIC_SUPABASE_ANON_KEY` ; l'adresse de
+Supabase est lue dans `wrangler.toml` (production). Un workflow ne se lance à la main que s'il existe sur `main` :
+le premier envoi suit donc la fusion de la PR.
+
+**Préalables côté Apple, une fois** (Frédéric connecté, Claude peut saisir les champs) :
+1. developer.apple.com → Certificates, Identifiers & Profiles → **Identifiers** → **+** → App IDs → App :
+   description « Vitfix Equipa », Bundle ID explicite `io.vitfix.equipe`, aucune capability.
+2. App Store Connect → **Apps** → **+** → Nouvelle app : iOS, nom « Vitfix Equipa », langue principale
+   Portugais (Portugal), identifiant `io.vitfix.equipe`, UGS `VITFIXEQUIPA01`. Sans cette fiche, le dépôt
+   échoue (« No suitable application records were found »).
+
+**Avant de soumettre à la revue** :
+- un essai du build sur un iPhone, par le groupe de test interne TestFlight de la fiche Equipa (le seul moyen sans
+  Mac ; Apple demande une appli « tested on-device », règle 2.1(a)) : connexion, pointage, demande de localisation
+  et refus, « mot de passe oublié ». Le même build est ensuite soumis ;
+- un compte de démonstration d'un **salarié de terrain** d'une société de démonstration, avec au moins une obra
+  « En cours » affectée et géolocalisée (jamais les données d'une société cliente) ;
+- le questionnaire « Confidentialité de l'app » (e-mail, identifiant, registos de horas ; localisation **non**
+  collectée ; aucun suivi) ;
+- les captures, **deux tailles** : « iPhone avec Dynamic Island, écran moyen » (1179 × 2556 ou 1206 × 2622) et, faute
+  de « Dynamic Island, grand écran », « Face ID, grand écran » (1284 × 2778 ou 1242 × 2688). Pas d'iPad (iPhone seul),
+  mais l'appli s'installe sur iPad en mode compatibilité : la vérifier aussi pendant l'essai.
+
+**Soumission et distribution non répertoriée** (clics de Frédéric) : régler la version sur **« Publier manuellement
+cette version »** AVANT de soumettre (sinon une approbation arrivée avant l'accord d'Apple publierait Equipa en
+public), écrire « unlisted distribution » dans les notes de revue, soumettre, puis envoyer le formulaire
+https://developer.apple.com/contact/request/unlisted-app/ juste après la soumission (Apple le refuse avant). Après
+l'accord, la méthode de distribution passe à « App non répertoriée » pour toutes les versions ; publier alors la
+version, et donner le lien direct aux salariés.
+
 ## Icônes et écran de démarrage
 
 À partir d'une icône 1024 × 1024 : `@capacitor/assets` (`capacitor-assets generate`), ou à la main dans

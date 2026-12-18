@@ -5,7 +5,7 @@
 
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ContaEcran } from '@/lib/btp/contas'
 
 const etat = vi.hoisted(() => ({
@@ -40,7 +40,7 @@ const conta = (champs: Partial<ContaEcran> = {}): ContaEcran => {
   return {
     id: `c0ffee00-0000-4000-8000-${String(rang).padStart(12, '0')}`, date: '2026-12-03', categorie: 'peage', valeur: 12.4,
     fournisseur: 'Brisa A1', description: null, chantierId: null, chantierTitre: null, payePar: 'societe', rembourseLe: null,
-    nomEmploye: 'João Silva', membreId: null, propre: true, modifiable: true, retirable: true,
+    nifEmpresa: true, nomEmploye: 'João Silva', membreId: null, propre: true, modifiable: true, retirable: true,
     fichiers: [{ id: `f${rang}`, nom: 'talao.jpg', type: 'image/jpeg', taille: 2000 }], creeLe: `2026-12-03T10:00:0${rang % 10}Z`, ...champs,
   }
 }
@@ -220,6 +220,8 @@ describe('Contas — o escritório', () => {
     const [avancee] = (mois.contas as ContaEcran[]).filter(c => c.payePar === 'employe')
     reponseEcriture = { status: 200, corps: { conta: { ...avancee, rembourseLe: '2026-12-04' } } }
     fireEvent.click(screen.getByRole('button', { name: /Marcar como reembolsado/ }))
+    // Conta com comprovativo : reembolso direto, sem confirmação.
+    expect(screen.queryByRole('alertdialog')).toBeNull()
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Marcada como reembolsada.'))
     // Date du jour de l'écran (Lisbonne ou Paris), pas celle du serveur en UTC.
     expect(appels.find(a => a.methode === 'PATCH')?.corps).toEqual({ id: avancee.id, action: 'rembourser', date: '2026-12-04' })
@@ -300,5 +302,225 @@ describe('Contas — o escritório', () => {
     render(<ContasSection userId="fiche" authUserId="compte" />)
     expect(await screen.findByText(/ainda não está ativado/)).toBeTruthy()
     expect((screen.getByRole('button', { name: /Nova conta/ }) as HTMLButtonElement).disabled).toBe(true)
+  })
+})
+
+describe('Contas — fatura com o NIF da empresa (decisão de 06/12/2026)', () => {
+  it('o formulário lembra o NIF a indicar na caixa ; desmarcada, a conta segue « sem NIF » e o aviso aparece', async () => {
+    mois = { ...mois, nifSociete: '508123453' }
+    render(<ContasSection userId="fiche" authUserId="compte" />)
+    await screen.findByText('Galp')
+    fireEvent.click(screen.getByRole('button', { name: /Nova conta/ }))
+    const dialogo = screen.getByRole('dialog', { name: 'Nova conta' })
+    expect(within(dialogo).getByText('NIF a indicar na caixa: 508 123 453')).toBeTruthy()
+    const caixa = within(dialogo).getByLabelText('Fatura com o NIF da empresa') as HTMLInputElement
+    expect(caixa.checked).toBe(true)
+    expect(within(dialogo).queryByText(/o IVA não se recupera/)).toBeNull()
+    fireEvent.click(caixa)
+    expect(within(dialogo).getByText(/o IVA não se recupera/)).toBeTruthy()
+    fireEvent.change(within(dialogo).getByLabelText(/Valor pago/), { target: { value: '12,40' } })
+    reponseEcriture = { status: 201, corps: { conta: conta({ nifEmpresa: false }) } }
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Conta guardada.'))
+    expect((appels.find(a => a.methode === 'POST')!.corps as FormData).get('nifEmpresa')).toBe('false')
+  })
+
+  it('caixa marcada por omissão : « true » enviado ; sem NIF conhecido, nenhum número inventado', async () => {
+    render(<ContasSection userId="fiche" authUserId="compte" />)
+    await screen.findByText('Galp')
+    fireEvent.click(screen.getByRole('button', { name: /Nova conta/ }))
+    const dialogo = screen.getByRole('dialog', { name: 'Nova conta' })
+    expect(within(dialogo).queryByText(/NIF a indicar na caixa/)).toBeNull()
+    fireEvent.change(within(dialogo).getByLabelText(/Valor pago/), { target: { value: '12,40' } })
+    reponseEcriture = { status: 201, corps: { conta: conta() } }
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Conta guardada.'))
+    expect((appels.find(a => a.methode === 'POST')!.corps as FormData).get('nifEmpresa')).toBe('true')
+  })
+
+  it('conta « sem NIF » reaberta : a caixa vem desmarcada, o aviso aparece e « false » é reenviado', async () => {
+    mois = { ...mois, contas: [conta({ fournisseur: 'Café Central', categorie: 'repas', nifEmpresa: false })] }
+    render(<ContasSection userId="fiche" authUserId="compte" />)
+    await screen.findByText(/Café Central/)
+    fireEvent.click(screen.getByRole('button', { name: /Editar/ }))
+    const dialogo = screen.getByRole('dialog')
+    expect((within(dialogo).getByLabelText('Fatura com o NIF da empresa') as HTMLInputElement).checked).toBe(false)
+    expect(within(dialogo).getByText(/o IVA não se recupera/)).toBeTruthy()
+    reponseEcriture = { status: 200, corps: { conta: conta({ fournisseur: 'Café Central', categorie: 'repas', nifEmpresa: false }) } }
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(appels.some(a => a.methode === 'PATCH')).toBe(true))
+    expect(appels.find(a => a.methode === 'PATCH')!.corps).toMatchObject({ action: 'modifier', conta: { nifEmpresa: 'false' } })
+  })
+
+  it('refeições e transportes : o subsídio diário fica na ficha do colaborador, não numa conta', async () => {
+    render(<ContasSection userId="fiche" authUserId="compte" />)
+    await screen.findByText('Galp')
+    fireEvent.click(screen.getByRole('button', { name: /Nova conta/ }))
+    const dialogo = screen.getByRole('dialog', { name: 'Nova conta' })
+    expect(within(dialogo).queryByText(/subsídio de refeição diário/)).toBeNull()
+    fireEvent.click(within(dialogo).getByRole('radio', { name: /Refeições/ }))
+    expect(within(dialogo).getByText(/subsídio de refeição diário está na ficha do colaborador/)).toBeTruthy()
+    fireEvent.click(within(dialogo).getByRole('radio', { name: /Transportes/ }))
+    expect(within(dialogo).getByText(/deslocação diária fixa está na ficha do colaborador/)).toBeTruthy()
+    fireEvent.click(within(dialogo).getByRole('radio', { name: /Portagens/ }))
+    expect(within(dialogo).queryByText(/na ficha do colaborador/)).toBeNull()
+  })
+
+  it('o escritório vê as contas sem NIF : marca na lista e contador que filtra (só quando há)', async () => {
+    render(<ContasSection userId="fiche" authUserId="compte" />)
+    await screen.findByText('Galp')
+    expect(screen.queryByText('Sem NIF da empresa')).toBeNull()
+    cleanup()
+    mois = { ...mois, contas: [...(mois.contas as ContaEcran[]), conta({ fournisseur: 'Café Central', categorie: 'repas', nifEmpresa: false })] }
+    render(<ContasSection userId="fiche" authUserId="compte" />)
+    await screen.findByText(/Café Central/)
+    // Marca na conta e contador no resumo.
+    expect(screen.getAllByText('Sem NIF da empresa')).toHaveLength(2)
+    fireEvent.click(screen.getByRole('button', { name: /Só sem NIF da empresa/ }))
+    expect(screen.queryByText('Galp')).toBeNull()
+    expect(screen.getByText(/Café Central/)).toBeTruthy()
+  })
+})
+
+describe('Contas — reembolso e confirmações (decisões de 06/12/2026)', () => {
+  const RUI = 'a0000000-0000-4000-8000-000000000001'
+  const campos = (dialogo: HTMLElement) => ({
+    valor: within(dialogo).getByLabelText(/Valor pago/) as HTMLInputElement,
+    data: within(dialogo).getByLabelText(/Data da despesa/) as HTMLInputElement,
+    colaborador: within(dialogo).getByLabelText('Colaborador') as HTMLSelectElement,
+    quemPagou: [...dialogo.querySelectorAll<HTMLInputElement>('input[type="radio"]')],
+  })
+
+  it('conta reembolsada aberta : valor, data, quem pagou e colaborador bloqueados ; a reclassificação é enviada tal como está', async () => {
+    const reembolsada = conta({
+      fournisseur: 'Hotel Aveiro', categorie: 'hebergement', valeur: 60, date: '2026-12-02', payePar: 'employe', rembourseLe: '2026-12-02',
+      membreId: RUI, nomEmploye: 'Rui Costa', propre: false, retirable: false,
+    })
+    mois = { ...mois, gestion: true, membres: [{ id: RUI, nom: 'Rui Costa' }], contas: [reembolsada] }
+    render(<ContasSection userId="fiche" authUserId="compte" />)
+    await screen.findByText('Hotel Aveiro')
+    fireEvent.click(screen.getByRole('button', { name: /Editar/ }))
+    const dialogo = screen.getByRole('dialog')
+    const { valor, data, colaborador, quemPagou } = campos(dialogo)
+    expect([valor.disabled, data.disabled, colaborador.disabled]).toEqual([true, true, true])
+    expect(quemPagou).toHaveLength(2)
+    expect(quemPagou.every(r => r.disabled)).toBe(true)
+    expect(within(dialogo).getByText(/ficam bloqueados/)).toBeTruthy()
+    // A categoria continua a mudar.
+    fireEvent.click(within(dialogo).getByRole('radio', { name: /Portagens/ }))
+    reponseEcriture = { status: 200, corps: { conta: { ...reembolsada, categorie: 'peage' } } }
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(appels.some(a => a.methode === 'PATCH')).toBe(true))
+    expect(appels.find(a => a.methode === 'PATCH')?.corps).toMatchObject({
+      id: reembolsada.id, action: 'modifier', conta: { categorie: 'peage', valeur: '60', date: '2026-12-02', payePar: 'employe', membreId: RUI },
+    })
+  })
+
+  it('conta por reembolsar aberta : nada bloqueado', async () => {
+    mois = { ...mois, gestion: true, membres: [{ id: RUI, nom: 'Rui Costa' }] }
+    render(<ContasSection userId="fiche" authUserId="compte" />)
+    await screen.findByText('Galp')
+    fireEvent.click(screen.getAllByRole('button', { name: /Editar/ })[0])
+    const dialogo = screen.getByRole('dialog')
+    const { valor, data, colaborador, quemPagou } = campos(dialogo)
+    expect([valor.disabled, data.disabled, colaborador.disabled, ...quemPagou.map(r => r.disabled)]).toEqual([false, false, false, false, false])
+    expect(within(dialogo).queryByText(/ficam bloqueados/)).toBeNull()
+  })
+
+  it('reembolso de uma conta sem comprovativo : confirmado primeiro ; « Cancelar » e Échap não enviam nada', async () => {
+    const semTalao = conta({ fournisseur: 'Bomba Repsol', categorie: 'carburant', valeur: 30, payePar: 'employe', fichiers: [] })
+    mois = { ...mois, gestion: true, membres: [], contas: [semTalao] }
+    render(<ContasSection userId="fiche" authUserId="compte" />)
+    await screen.findByText('Bomba Repsol')
+    const marcar = () => fireEvent.click(screen.getByRole('button', { name: /Marcar como reembolsado/ }))
+
+    marcar()
+    const confirmacao = screen.getByRole('alertdialog')
+    expect(within(confirmacao).getByText(/não tem comprovativo/)).toBeTruthy()
+    // Foco em « Cancelar » (escolha sem efeito) ; a mensagem é lida pelos leitores de ecrã.
+    expect(document.activeElement).toBe(within(confirmacao).getByRole('button', { name: 'Cancelar' }))
+    expect(document.getElementById(confirmacao.getAttribute('aria-describedby') ?? '')?.textContent).toMatch(/não tem comprovativo/)
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancelar' }))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    marcar()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(appels.filter(a => a.methode === 'PATCH')).toHaveLength(0)
+
+    marcar()
+    reponseEcriture = { status: 200, corps: { conta: { ...semTalao, rembourseLe: '2026-12-04' } } }
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Reembolsar mesmo assim' }))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Marcada como reembolsada.'))
+    expect(appels.filter(a => a.methode === 'PATCH').map(a => a.corps)).toEqual([{ id: semTalao.id, action: 'rembourser', date: '2026-12-04' }])
+  })
+
+  it('conta reembolsada noutro posto durante a edição : recusa, formulário fechado e mês relido (« Anular reembolso » aparece)', async () => {
+    const porReembolsar = conta({ fournisseur: 'Hotel Aveiro', categorie: 'hebergement', valeur: 60, payePar: 'employe' })
+    mois = { ...mois, gestion: true, membres: [], contas: [porReembolsar] }
+    render(<ContasSection userId="fiche" authUserId="compte" />)
+    await screen.findByText('Hotel Aveiro')
+    const leiturasDoMes = () => appels.filter(a => a.methode === 'GET' && a.url.includes('mois=')).length
+    const antes = leiturasDoMes()
+    fireEvent.click(screen.getByRole('button', { name: /Editar/ }))
+    fireEvent.change(within(screen.getByRole('dialog')).getByLabelText(/Valor pago/), { target: { value: '75' } })
+    reponseEcriture = { status: 409, corps: { error: 'rembourse_montant_fige' } }
+    mois = { ...mois, contas: [{ ...porReembolsar, rembourseLe: '2026-12-04', retirable: false }] }
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/^Conta já reembolsada/)))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(leiturasDoMes()).toBe(antes + 1)
+    expect(await screen.findByRole('button', { name: 'Anular reembolso' })).toBeTruthy()
+  })
+
+  it('recusa sem relação com outro posto (valor recusado) : o formulário fica aberto, o mês não é relido', async () => {
+    mois = { ...mois, gestion: true, membres: [] }
+    render(<ContasSection userId="fiche" authUserId="compte" />)
+    await screen.findByText('Galp')
+    const leiturasDoMes = () => appels.filter(a => a.methode === 'GET' && a.url.includes('mois=')).length
+    const antes = leiturasDoMes()
+    fireEvent.click(screen.getAllByRole('button', { name: /Editar/ })[0])
+    reponseEcriture = { status: 400, corps: { error: 'saisie_invalide' } }
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(leiturasDoMes()).toBe(antes)
+  })
+
+  it('uma só confirmação de cada vez : « Apagar » com a do reembolso aberta substitui-a', async () => {
+    const semTalao = conta({ fournisseur: 'Bomba Repsol', categorie: 'carburant', valeur: 30, payePar: 'employe', fichiers: [] })
+    mois = { ...mois, gestion: true, membres: [], contas: [semTalao] }
+    render(<ContasSection userId="fiche" authUserId="compte" />)
+    await screen.findByText('Bomba Repsol')
+    fireEvent.click(screen.getByRole('button', { name: /Marcar como reembolsado/ }))
+    fireEvent.click(screen.getAllByRole('button', { name: 'Apagar' })[0])
+    expect(screen.getAllByRole('alertdialog').map(d => d.getAttribute('aria-label'))).toEqual(['Apagar'])
+    fireEvent.click(screen.getByRole('button', { name: /Marcar como reembolsado/ }))
+    expect(screen.getAllByRole('alertdialog').map(d => d.getAttribute('aria-label'))).toEqual(['Marcar como reembolsado'])
+  })
+
+  it('anular o reembolso de uma conta sem comprovativo : sem confirmação', async () => {
+    const semTalao = conta({ fournisseur: 'Bomba Repsol', categorie: 'carburant', payePar: 'employe', rembourseLe: '2026-12-03', fichiers: [], retirable: false })
+    mois = { ...mois, gestion: true, membres: [], contas: [semTalao] }
+    render(<ContasSection userId="fiche" authUserId="compte" />)
+    await screen.findByText('Bomba Repsol')
+    reponseEcriture = { status: 200, corps: { conta: { ...semTalao, rembourseLe: null } } }
+    fireEvent.click(screen.getByRole('button', { name: 'Anular reembolso' }))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    await waitFor(() => expect(appels.find(a => a.methode === 'PATCH')?.corps).toEqual({ id: semTalao.id, action: 'annuler_remboursement' }))
+  })
+
+  it('apagar uma conta : confirmação ; « Cancelar » não apaga, « Apagar » sim', async () => {
+    mois = { ...mois, contas: [conta({ fournisseur: 'Brisa A1' })] }
+    render(<ContasSection userId="fiche" authUserId="compte" />)
+    await screen.findByText('Brisa A1')
+    fireEvent.click(screen.getByRole('button', { name: 'Apagar' }))
+    const confirmacao = screen.getByRole('alertdialog', { name: 'Apagar' })
+    expect(within(confirmacao).getByText('Apagar esta conta e os seus comprovativos?')).toBeTruthy()
+    fireEvent.click(within(confirmacao).getByRole('button', { name: 'Cancelar' }))
+    expect(appels.filter(a => a.methode === 'DELETE')).toHaveLength(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Apagar' }))
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Apagar' }))
+    await waitFor(() => expect(appels.filter(a => a.methode === 'DELETE')).toHaveLength(1))
   })
 })

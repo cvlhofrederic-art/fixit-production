@@ -5,6 +5,8 @@ import { useTranslation, useLocale } from '@/lib/i18n/context'
 import type { ModuleDef, ModuleConfig } from '@/hooks/useModulesConfig'
 import type { ModCategory, CatMod } from '@/hooks/useModuleCategories'
 import { buildDefaultCategories, nomDeRubrique, nomRubriqueApresSaisie } from '@/hooks/useModuleCategories'
+import ModulesArtisan from '@/components/dashboard/ModulesArtisan'
+import { estRoleV22, menuV22, type RoleV22 } from '@/components/dashboard/menu-pro/menu-v22'
 
 interface ModulesSectionProps {
   orgRole?: string
@@ -30,19 +32,43 @@ const TITRE_SUPPRESSION_RUBRIQUE = {
   supprimer: { pt: 'Eliminar a categoria', fr: 'Supprimer la catégorie' },
 } as const
 
-export default function ModulesSection({
+/**
+ * Page « Modules » du tableau de bord pro. L'artisan, la conciergerie et le gestionnaire n'y voient que les modules de
+ * leur menu (ModulesArtisan) : leur menu est figé, ils n'ont ni rubriques à organiser ni modules de la société BTP. La
+ * société BTP garde l'organisation du menu par rubriques.
+ */
+export default function ModulesSection(props: Readonly<ModulesSectionProps>) {
+  if (props.orgRole === 'artisan') {
+    return <ModulesArtisan ALL_MODULES={props.ALL_MODULES} modulesConfig={props.modulesConfig} saveModulesConfig={props.saveModulesConfig} />
+  }
+  if (estRoleV22(props.orgRole)) {
+    return <ModulesV22 orgRole={props.orgRole} ALL_MODULES={props.ALL_MODULES} modulesConfig={props.modulesConfig} saveModulesConfig={props.saveModulesConfig} />
+  }
+  return <OrganisationDuMenu {...props} />
+}
+
+type ModulesV22Props = Pick<ModulesSectionProps, 'ALL_MODULES' | 'modulesConfig' | 'saveModulesConfig'> & { orgRole: RoleV22 }
+
+/** Page Modules de la conciergerie et du gestionnaire : les interrupteurs de leur menu (menu-pro/menu-v22.ts). */
+function ModulesV22({ orgRole, ...reglage }: Readonly<ModulesV22Props>) {
+  const { t, locale } = useTranslation()
+  const { rubriques, compte } = menuV22(orgRole, t, locale === 'pt')
+  return <ModulesArtisan menu={[...rubriques, compte]} {...reglage} />
+}
+
+function OrganisationDuMenu({
   orgRole,
   ALL_MODULES,
   saveModulesConfig,
   categories: extCategories,
   setCategories: extSetCategories,
-}: ModulesSectionProps) {
+}: Readonly<ModulesSectionProps>) {
   const { t: _t } = useTranslation()
   const locale = useLocale()
   const isPt = locale === 'pt'
   void _t
   void orgRole
-  const primary = '#FFC107'
+  const primary = 'var(--tv-primary-border, #FFC107)'
 
   // Local fallback state when the parent didn't wire up the hook
   const [localCats, setLocalCats] = useState<ModCategory[]>(() => buildDefaultCategories(ALL_MODULES))
@@ -239,7 +265,7 @@ export default function ModulesSection({
         .mc-cat-hdr:active { cursor: grabbing; }
         .mc-cat-drag { color: #CCC; font-size: 15px; flex-shrink: 0; }
         .mc-cat-name { flex: 1; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; color: #555; border: none; background: transparent; font-family: inherit; outline: none; min-width: 60px; padding: 2px 4px; border-radius: 3px; }
-        .mc-cat-name:focus { background: #FFF8E1; color: #333; box-shadow: 0 0 0 2px ${primary}; }
+        .mc-cat-name:focus { background: var(--tv-primary-bg, #FFF8E1); color: #333; box-shadow: 0 0 0 2px ${primary}; }
         .mc-cat-count { font-size: 10px; color: #BBB; font-weight: 400; }
         .mc-cat-actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
         .mc-cat-toggle, .mc-cat-del { font-size: 11px; cursor: pointer; padding: 2px 6px; border-radius: 3px; border: none; background: none; transition: all .15s; }
@@ -249,7 +275,7 @@ export default function ModulesSection({
         .mc-cat-del:hover { color: #E53935; background: #FFEBEE; }
         .mc-cat-del:disabled, .mc-cat-del:disabled:hover { color: #DDD; background: none; cursor: not-allowed; }
         .mc-mod-list { padding: .4rem .5rem; min-height: 44px; transition: background .15s; }
-        .mc-mod-list.drop-target { background: #FFF8E1; }
+        .mc-mod-list.drop-target { background: var(--tv-primary-bg, #FFF8E1); }
         .mc-mod-empty { text-align: center; color: #BBB; font-size: 11px; padding: 10px; font-style: italic; }
         .mc-row { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 5px; border: 1px solid transparent; background: #fff; margin-bottom: 3px; cursor: grab; user-select: none; transition: all .15s; }
         .mc-row:hover { border-color: #E8E8E8; box-shadow: 0 1px 4px rgba(0,0,0,.05); }
@@ -262,15 +288,15 @@ export default function ModulesSection({
         .mc-off .mc-label { color: #BBB; text-decoration: line-through; }
         .mc-arrows { display: flex; flex-direction: row; gap: 2px; flex-shrink: 0; }
         .mc-arrow { background: none; border: 1px solid #E8E8E8; border-radius: 3px; cursor: pointer; font-size: 10px; color: #999; padding: 2px 5px; transition: all .1s; }
-        .mc-arrow:hover:not(:disabled) { color: #FFA000; border-color: ${primary}; background: #FFF8E1; }
+        .mc-arrow:hover:not(:disabled) { color: var(--tv-primary, #FFA000); border-color: ${primary}; background: var(--tv-primary-bg, #FFF8E1); }
         .mc-arrow:disabled { opacity: .25; cursor: default; }
         .mc-pos { width: 22px; text-align: center; padding: 1px 0; border: 1px solid #E8E8E8; border-radius: 3px; font-size: 10px; font-weight: 400; font-family: inherit; color: #AAA; outline: none; flex-shrink: 0; }
-        .mc-pos:focus { border-color: ${primary}; box-shadow: 0 0 0 2px #FFF8E1; }
+        .mc-pos:focus { border-color: ${primary}; box-shadow: 0 0 0 2px var(--tv-primary-light, #FFF8E1); }
         .mc-tgl { position: relative; display: inline-block; width: 36px; height: 20px; flex-shrink: 0; }
         .mc-tgl input { opacity: 0; width: 0; height: 0; position: absolute; }
         .mc-tgl .sl { position: absolute; inset: 0; background: #E0E0E0; border-radius: 10px; cursor: pointer; transition: .3s; }
         .mc-tgl .sl::before { content: ''; position: absolute; width: 16px; height: 16px; background: #fff; border-radius: 50%; left: 2px; bottom: 2px; transition: .3s; }
-        .mc-tgl input:checked + .sl { background: ${primary}; }
+        .mc-tgl input:checked + .sl { background: var(--tv-toggle-on, ${primary}); }
         .mc-tgl input:checked + .sl::before { left: 18px; }
       `}</style>
 

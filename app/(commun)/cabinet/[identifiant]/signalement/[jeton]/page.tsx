@@ -4,6 +4,7 @@ import AppSignalementQr from '@/components/vitfixsignal/AppSignalementQr'
 import { lireCoproprieteEtCabinetParJetonQr } from '@/lib/vitfixsignal/serveur'
 import { informationFormulaireQr } from '@/lib/vitfixsignal/serveur-information'
 import { lireLogoPageCabinetQr } from '@/lib/vitfixsignal/serveur-logo'
+import { lireConstatDdePageQr } from '@/lib/vitfixsignal/constat-dde/serveur'
 import {
   FORMAT_IDENTIFIANT_CABINET_QR, LONGUEUR_MAX_IDENTIFIANT_CABINET_QR, LONGUEUR_MIN_IDENTIFIANT_CABINET_QR,
 } from '@/lib/vitfixsignal/chemin-cabinet'
@@ -26,6 +27,10 @@ import { batimentsProposesQr } from '@/lib/vitfixsignal/batiments'
 // Bâtiments saisis par le cabinet (demande du 17/11/2026) : lus avec la copropriété, nettoyés (batimentsProposesQr)
 // et passés au formulaire, seuls (minimisation : de la copropriété, la page cliente ne reçoit que nom, adresse et ces
 // noms) ; aucun bâtiment (liste vide, migration 20261111 absente) : texte libre, formulaire inchangé.
+// Constat amiable dégât des eaux (décision du 07/12/2026) : le réglage du cabinet est lu avec l'information et le logo,
+// APRÈS les contrôles du chemin ; la page cliente ne reçoit que le nom et l'adresse du cabinet et l'accord pour son
+// logo, et seulement si le cabinet a activé la proposition (page en français). Réglage inactif, migration 20261207d
+// absente ou erreur : page inchangée. Rien n'est enregistré sur l'usage de l'outil.
 
 export const dynamic = 'force-dynamic'
 
@@ -44,9 +49,10 @@ export default async function PageSignalementCabinetQr({ params }: { params: Pro
   const lecture = await lireCoproprieteEtCabinetParJetonQr(jeton)
   if (!lecture.ok || !lecture.copropriete || !lecture.cabinet || lecture.cabinet.identifiant !== identifiant) notFound()
   const langue = lecture.cabinet.langue === 'pt' ? 'pt' : 'fr'
-  const [information, logo] = await Promise.all([
+  const [information, logo, constatDde] = await Promise.all([
     informationFormulaireQr(lecture.copropriete.id, lecture.cabinet.id),
     lireLogoPageCabinetQr({ id: lecture.cabinet.id }),
+    lireConstatDdePageQr({ id: lecture.cabinet.id, nom: lecture.cabinet.nom }, langue),
   ])
   return (
     <div lang={langue}>
@@ -58,6 +64,7 @@ export default async function PageSignalementCabinetQr({ params }: { params: Pro
         langue={langue}
         information={information}
         {...(logo ? { logo } : {})}
+        {...(constatDde ? { constatDde } : {})}
       />
     </div>
   )

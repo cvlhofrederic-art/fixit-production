@@ -21,6 +21,7 @@ import { buildAcompteParTauxPrefill, dateDuJourLocale, formaterMontantCents } fr
 import { acomptesDejaFacturesPourDevis, aNumeroDefinitif, borneBasseFinTravaux, buildFactureDepuisDevis, controlerAcompteSurDevis } from '@/lib/facture-depuis-devis'
 import { appliquerRibCourant, chargerRibProfil } from '@/lib/rib-profil'
 import { appliquerFormeProfil } from '@/lib/statut-juridique-btp'
+import { adresseSiegeProfil, appliquerAdresseSiegeCourante } from '@/lib/btp/adresse-siege-courante'
 import { emitDocument } from '@/lib/emit-document'
 import { fetchNextDocNumber } from '@/lib/doc-number'
 import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
@@ -559,10 +560,13 @@ function DevisSectionV5({
     emissionEnCours.current = true
     const tid = toast.loading(isPt ? 'A emitir a fatura…' : 'Émission de la facture…')
     try {
-      // RIB et forme juridique du profil au jour de l'émission (comme le formulaire), pas ceux figés dans le devis.
+      // RIB, forme juridique et adresse du siège du profil au jour de l'émission, pas ceux figés dans le devis.
       const rib = await chargerRibProfil()
       const emitted = await emitDocument({
-        payload: appliquerFormeProfil(appliquerRibCourant(resultat.payload, rib), (artisan as { legal_form?: string } | null)?.legal_form),
+        payload: appliquerAdresseSiegeCourante(
+          appliquerFormeProfil(appliquerRibCourant(resultat.payload, rib), (artisan as { legal_form?: string } | null)?.legal_form),
+          artisan,
+        ),
         artisanId: artisan.id,
         // `artisanId` reste SON compte (clés de son navigateur) ; la base, elle, enregistre le document sous la
         // fiche de la société pour un salarié invité.
@@ -804,7 +808,10 @@ function DevisSectionV5({
                           // BTP : identifiant UUID, sinon l'enregistrement automatique du duplicata (sans
                           // numéro) est refusé par la synchronisation. Artisan : identifiant historique.
                           const idDuplicata = orgRole === 'pro_societe' ? stableDocId() : Date.now().toString()
-                          setConvertingDevis({ ...rest, id: idDuplicata, docType: 'devis', isDuplicate: true })
+                          const duplicata = { ...rest, id: idDuplicata, docType: 'devis' as const, isDuplicate: true }
+                          // BTP : le nouveau devis porte l'adresse du siège du jour (profil), pas celle du devis copié.
+                          const adresseSiege = orgRole === 'pro_societe' ? adresseSiegeProfil(artisan) : ''
+                          setConvertingDevis(adresseSiege ? { ...duplicata, companyAddress: adresseSiege } : duplicata)
                           setShowDevisForm(true)
                         }}
                       >
@@ -890,7 +897,7 @@ function DevisSectionV5({
               )
             }) : (
               <tr>
-                <td colSpan={8} style={{ textAlign: 'center', padding: '2rem', color: '#999' }}>
+                <td className="etat-vide etat-vide-t" colSpan={8} style={{ textAlign: 'center', padding: '2rem', color: '#999' }}>
                   {search || filtreStatut !== 'tous' ? t('proDash.devis.aucunDevisTrouve') : t('proDash.devis.aucunDevisCreer')}
                 </td>
               </tr>
@@ -904,10 +911,11 @@ function DevisSectionV5({
         <div
           role="dialog" aria-modal="true" aria-label={tx('Type de facture')}
           onClick={() => setFactureChoiceDevis(null)}
+          className="fen-rapide-voile"
           style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}
         >
           <div onClick={(e) => e.stopPropagation()} style={{ background: '#fff', borderRadius: 8, padding: 24, maxWidth: 460, width: '90%', boxShadow: '0 20px 40px rgba(0,0,0,0.25)' }}>
-            <h3 style={{ margin: '0 0 4px', fontSize: 18 }}>{tx('Facturer le devis {numero}', { numero: factureChoiceDevis.docNumber || '' })}</h3>
+            <h3 className="fen-rapide-titre" style={{ margin: '0 0 4px', fontSize: 18 }}>{tx('Facturer le devis {numero}', { numero: factureChoiceDevis.docNumber || '' })}</h3>
             <p style={{ margin: '0 0 16px', fontSize: 13, color: '#666' }}>{tx('Choisissez le type de facture à émettre.')}</p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {/* BTP (03/12/2026) : la facture totale dit quand les travaux sont finis (date de prestation), entre le début du
@@ -929,6 +937,7 @@ function DevisSectionV5({
               )}
               <button
                 type="button"
+                className="fen-rapide-bloc"
                 onClick={() => {
                   const d = factureChoiceDevis
                   setFactureChoiceDevis(null)
@@ -947,14 +956,15 @@ function DevisSectionV5({
               </button>
               <button
                 type="button"
+                className="fen-rapide-bloc"
                 onClick={() => { setAcompteParentDevis(factureChoiceDevis); setFactureChoiceDevis(null) }}
-                style={{ padding: '12px 16px', borderRadius: 6, border: '1px solid var(--primary-yellow, #FFC107)', background: 'rgba(255,193,7,0.08)', cursor: 'pointer', textAlign: 'left', fontSize: 14, fontWeight: 600, color: '#7A5900' }}
+                style={{ padding: '12px 16px', borderRadius: 6, border: '1px solid var(--tv-primary-border, var(--primary-yellow, #FFC107))', background: 'var(--tv-primary-bg, rgba(255,193,7,0.08))', cursor: 'pointer', textAlign: 'left', fontSize: 14, fontWeight: 600, color: '#7A5900' }}
               >
                 {tx("Facture d'acompte")}
                 <div style={{ fontSize: 12, color: '#7A5900', fontWeight: 400, marginTop: 2 }}>{tx("Émet un acompte au % choisi (reprend l'échéancier du devis).")}</div>
               </button>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
+            <div className="fen-rapide-pied" style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
               <button type="button" onClick={() => setFactureChoiceDevis(null)} style={{ padding: '8px 16px', borderRadius: 4, border: '1px solid #ddd', background: '#fff', cursor: 'pointer' }}>{tx('Annuler')}</button>
             </div>
           </div>
@@ -995,17 +1005,21 @@ function DevisSectionV5({
               // (acomptes déjà facturés pris en compte). Artisan : lignes du devis au pourcentage, inchangé.
               const parentDoc = parent as unknown as Record<string, unknown>
               const prefilled = estBtp
-                ? appliquerFormeProfil(
-                    appliquerRibCourant(
-                      buildAcompteParTauxPrefill(parentDoc, params, {
-                        locale: langueDocuments,
-                        dejaFacture: acomptesDejaFacturesPourDevis(parentDoc, factures as unknown as Record<string, unknown>[]),
-                      }),
-                      // RIB du profil au jour de l'émission, pas celui figé dans le devis.
-                      await chargerRibProfil(),
+                ? appliquerAdresseSiegeCourante(
+                    appliquerFormeProfil(
+                      appliquerRibCourant(
+                        buildAcompteParTauxPrefill(parentDoc, params, {
+                          locale: langueDocuments,
+                          dejaFacture: acomptesDejaFacturesPourDevis(parentDoc, factures as unknown as Record<string, unknown>[]),
+                        }),
+                        // RIB du profil au jour de l'émission, pas celui figé dans le devis.
+                        await chargerRibProfil(),
+                      ),
+                      // Forme juridique du profil, de même (le champ du formulaire BTP est verrouillé).
+                      (artisan as { legal_form?: string } | null)?.legal_form,
                     ),
-                    // Forme juridique du profil, de même (le champ du formulaire BTP est verrouillé).
-                    (artisan as { legal_form?: string } | null)?.legal_form,
+                    // Adresse du siège du profil, de même (siège transféré depuis le devis).
+                    artisan,
                   )
                 : buildAcomptePrefill(parentDoc, params)
               if (estBtp && (prefilled.lines as unknown[]).length === 0) {

@@ -89,8 +89,11 @@ import { DOSSIER, type Dossier } from '@/lib/data/referentiels-gesteam-judiciair
  *   lignes. Les comptes de l'arrêté sont « les seuls utilisables », avec « toute subdivision nécessaire » (arrêté du
  *   14 mars 2005, art. 7 et 8).
  * - J67, R15 : sans objet pour le cabinet (C. com. L. 811-10) : un administrateur judiciaire ne peut être syndic désigné
- *   par l'assemblée, d'où aucun blocage de « Facturable » au contrat type. Si VitFix sert un jour des syndics
- *   professionnels (question F6, Frédéric), il faudra bloquer, car une rémunération complémentaire n'est permise que
+ *   par l'assemblée, d'où aucun blocage de « Facturable » au contrat type. Décision du 30/11/2026 (questions produit,
+ *   F6) : pour le cabinet, pas de mandat de syndic ordinaire ; le cadre « contrat type de syndic » est gardé tel quel et
+ *   rien de plus n'est développé, R15 (L1-24) reste sans objet (C. com. art. L. 811-10, version en vigueur depuis le
+ *   01/09/2024, relu sur Légifrance le 02/12/2026). Si VitFix sert un jour des syndics professionnels, la règle se
+ *   rouvre : il faudra bloquer, car une rémunération complémentaire n'est permise que
  *   pour la liste limitative (L. 1965 art. 18-1 A, I), avec une correspondance entre la nature, le tarif et le
  *   destinataire de l'élément et les fondements lus : une prestation particulière de la liste limitative (D. 1967
  *   annexe 2) ; le dépassement des horaires et durées convenus au forfait (contrat type, 7.1.5) ; les frais
@@ -98,6 +101,11 @@ import { DOSSIER, type Dossier } from '@/lib/data/referentiels-gesteam-judiciair
  *   documents) ; les frais et honoraires imputables au seul copropriétaire concerné, qui en est le destinataire (L. 1965
  *   art. 10-1, a et b ; contrat type, point 9 : recouvrement, état daté au plus 380 € TTC, opposition sur mutation,
  *   délivrance de copies, assemblée générale tenue à sa demande).
+ *
+ * Décision du 30/11/2026 (questions produit, F22) : l'élément à facturer porte un champ facultatif « courrier
+ * d'origine » (courrierOrigineId), l'identifiant du courrier dont l'envoi a fait naître la ligne (etapes-courrier.ts,
+ * proposerHonorairesDuCourrier, qui s'en sert contre les doublons). Sans index ; absent, vide ou blanc, il se lit null
+ * (courrierOrigineDeLElement) : les éléments déjà créés ne changent pas et ne bloquent rien. Enregistrement : à brancher.
  *
  * Questions ouvertes :
  * - 🔴 (Frédéric) Un élément offert ou en contrôle des coûts reste-t-il « A facturer », ou sort-il du cycle ? Choix
@@ -215,6 +223,11 @@ export interface SaisieElement {
    * à brancher.
    */
   droitFixe?: boolean
+  /**
+   * Décision du 30/11/2026 (questions produit, F22) : courrier dont l'envoi a fait naître l'élément (etapes-courrier.ts).
+   * Facultatif ; absent, vide ou null : aucun (élément saisi à la main, ou créé avant ce champ).
+   */
+  courrierOrigineId?: string | null
 }
 
 export interface ElementAFacturer extends SaisieElement {
@@ -240,6 +253,10 @@ export function qualificationDe(element: Pick<SaisieElement, 'qualification'>): 
   return qualification
 }
 
+/** Courrier d'origine de l'élément (décision du 30/11/2026, F22) ; absent, vide, blanc ou null : null. */
+export const courrierOrigineDeLElement = (element: Pick<SaisieElement, 'courrierOrigineId'>): string | null =>
+  element.courrierOrigineId?.trim() || null
+
 /** Seul un élément facturable entre dans une facture (point 67). */
 export const estFacturable = (element: Pick<SaisieElement, 'qualification'>): boolean => qualificationDe(element) === 'Facturable'
 
@@ -255,8 +272,21 @@ function elementControle(saisie: SaisieElement): ElementAFacturer {
     throw new Error(`Prix unitaire invalide (${saisie.prixUnitaireHtDixMilliemes}) : dix-millièmes d'euro entiers positifs attendus.`)
   if (saisie.droitFixe === true && categorieDe(saisie) !== 'Rémunération')
     throw new Error(`Droit fixe : la nature « ${saisie.nature} » est un frais ; une nature de rémunération est attendue (Vacations, Honoraires, Prestations).`)
-  if (saisie.fiche) return { ...saisie, fiche: ficheDuDossier(saisie.dossier, saisie.fiche), statut: 'A facturer' }
-  return { ...saisie, statut: 'A facturer' }
+  const controlee = sansCourrierOrigineVide(saisie)
+  if (controlee.fiche) return { ...controlee, fiche: ficheDuDossier(controlee.dossier, controlee.fiche), statut: 'A facturer' }
+  return { ...controlee, statut: 'A facturer' }
+}
+
+/**
+ * Courrier d'origine nettoyé (F22) : identifiant sans espaces de bord ; vide, blanc ou null, le champ est retiré, pour
+ * qu'un élément sans courrier reste identique à ceux d'avant ce champ. Une saisie qui ne le porte pas est rendue telle
+ * quelle.
+ */
+function sansCourrierOrigineVide(saisie: SaisieElement): SaisieElement {
+  if (!('courrierOrigineId' in saisie)) return saisie
+  const { courrierOrigineId: _courrier, ...reste } = saisie
+  const courrierOrigineId = courrierOrigineDeLElement(saisie)
+  return courrierOrigineId === null ? reste : { ...reste, courrierOrigineId }
 }
 
 /**

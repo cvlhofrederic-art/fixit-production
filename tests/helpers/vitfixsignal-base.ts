@@ -134,6 +134,12 @@ export function creerBaseQr() {
     /** Tables absentes nommées par une requête, dans l'ordre (chaque requête refusée en ajoute une). */
     tablesAbsentesLues: [] as string[],
     colonnesAbsentes: {} as Record<string, string[]>,
+    /**
+     * Erreur rendue quand une colonne de colonnesAbsentes est ÉCRITE : 'postgrest' (défaut) → PGRST204, le cache de
+     * schéma ne la connaît pas ; 'postgres' → 42703 « column "x" of relation "y" does not exist », le message de
+     * PostgreSQL sur un UPDATE quand le cache de PostgREST n'a pas encore été rechargé.
+     */
+    formatColonneAbsenteEcrite: 'postgrest' as 'postgrest' | 'postgres',
     /** Schéma d'une table (colonnes de la production) : toute autre colonne lue, filtrée ou triée rend 42703. */
     colonnesConnues: {} as Record<string, readonly string[]>,
     /** Erreur forcée à la prochaine requête sur la table (puis effacée). */
@@ -202,6 +208,9 @@ export function creerBaseQr() {
       if (op === 'insert' || op === 'update') {
         const lignes = Array.isArray(valeurs) ? valeurs : [valeurs ?? {}]
         const absente = lignes.flatMap((l) => Object.keys(l)).find((c) => absentes.includes(c))
+        if (absente && etat.formatColonneAbsenteEcrite === 'postgres') {
+          return { data: null, error: { code: '42703', message: `column "${absente}" of relation "${nomTable}" does not exist` } }
+        }
         if (absente) return { data: null, error: { code: 'PGRST204', message: `Could not find the '${absente}' column of '${nomTable}' in the schema cache` } }
       }
       if (selection && selection !== '*') {
@@ -308,6 +317,7 @@ export function creerBaseQr() {
     etat.codeTableAbsente = '42P01'
     etat.tablesAbsentesLues = []
     etat.colonnesAbsentes = {}
+    etat.formatColonneAbsenteEcrite = 'postgrest'
     etat.colonnesConnues = {}
     etat.erreursPonctuelles = {}
     etat.fonctions = {}

@@ -336,11 +336,14 @@ describe('honoraires de sinistre — élément créé à l’ouverture (contrat 
 })
 
 describe('honoraires de sinistre — pas d’élément hors du contrat type', () => {
-  it('AP art. 29-1 : acte hors tarif à soumettre au juge, aucun élément « A facturer »', () => {
+  it('AP art. 29-1 : acte hors tarif à soumettre au juge, aucun élément facturable ; un élément « Contrôle coûts » (F7)', () => {
     const resultat = elementAOuvertureSinistre(ouverture(), 'tarif_administrateur_provisoire')
     expect(resultat.genere).toBe(false)
     if (resultat.genere) return
     expect(resultat.motif).toBe('a_soumettre_au_juge')
+    // Décision du 30/11/2026 (questions produit, F7) : le temps est noté, jamais facturé.
+    expect(resultat.signalement).toMatch(/aucun élément facturable n'est créé ; un élément « Contrôle coûts » d'une heure/)
+    expect(resultat.elementControleCouts).toMatchObject({ qualification: 'Contrôle coûts', quantite: 1 })
     expect(resultat.signalement).toMatch(/hors tarif/i)
     expect(resultat.signalement).toMatch(/juge/i)
     // Décision du 20/11/2026 (partie C, F5) : noter le temps, chiffré au taux horaire du cabinet, demande au juge.
@@ -802,9 +805,16 @@ describe('honoraires de sinistre — élément offert ou en contrôle des coûts
     }, 'contrat_type_syndic'),
   ]
 
-  it('contrôle : seule l’absence de fiche est signalée, dans chacun des cadres', () => {
-    for (const cadre of CADRES_REMUNERATION_SINISTRE)
+  it('contrôle : seule l’absence de fiche est signalée ; à 500 lots et plus, le contrôle des coûts est en outre listé comme justificatif (F7)', () => {
+    for (const cadre of CADRES_REMUNERATION_SINISTRE.filter((c) => c !== 'remuneration_fixee_par_le_juge'))
       expect(controlerHonorairesSinistre(traces, cadre).map((a) => [a.elementId, a.nature])).toEqual([['cc-sf', 'sans_fiche']])
+    // Décision du 30/11/2026 (questions produit, F7) : une pièce pour le juge, pas une anomalie ; « Offert » n'y est pas.
+    expect(controlerHonorairesSinistre(traces, 'remuneration_fixee_par_le_juge').map((a) => [a.elementId, a.nature])).toEqual([
+      ['cc-regl', 'justificatif_a_soumettre_au_juge'],
+      ['cc-inc', 'justificatif_a_soumettre_au_juge'],
+      ['cc-sf', 'sans_fiche'],
+      ['cc-sf', 'justificatif_a_soumettre_au_juge'],
+    ])
   })
 
   it('la même diligence au forfait, facturable, reste signalée (contrat type, 7.1.1)', () => {

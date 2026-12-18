@@ -20,10 +20,13 @@ import {
   type Encaissement,
   type PosteDette,
 } from '@/lib/administrateur-judiciaire/domain/imputation-encaissements'
-import { creerPieceTraitement } from '@/lib/administrateur-judiciaire/domain/journal-traitements'
+import { FAMILLE_ANNULATION_ERREUR_DE_SAISIE, FAMILLES_TRAITEMENT_CONNUES, FAMILLES_TRAITEMENT_VITFIX } from '@/lib/administrateur-judiciaire/domain/familles-traitement'
+import { creerPieceTraitement, cycleDeFamille } from '@/lib/administrateur-judiciaire/domain/journal-traitements'
 import { creerRemiseCheques } from '@/lib/administrateur-judiciaire/domain/ordres-banque'
 import type { ArreteRapprochement, ElementRapprochement, PieceRapprochee } from '@/lib/administrateur-judiciaire/domain/rapprochement-bancaire'
 import { annulerTraitement, creerTraitement } from '@/lib/administrateur-judiciaire/domain/traitements'
+import { defautDuPerimetre } from '@/lib/administrateur-judiciaire/domain/verrou-saisie'
+import { FAMILLE_TRAITEMENT } from '@/lib/data/referentiels-gesteam-judiciaire'
 
 /**
  * Encaissements : n° de pièce, journal de banque, statut (Enregistré → Rapproché, propagé depuis l'arrêté comme au
@@ -512,6 +515,14 @@ describe('décision du 24/11/2026 (question 6) — contre-passation d’un encai
     // La même pièce sans la recette s'annule entière.
     const seule = traitementEncaissements({ encaissements: [{ encaissement: e1, resultat }] }, options)
     const annule = annulerPieceEncaissements([{ encaissement: seule.encaissements[0], resultat }], { ecriture: seule.traitement, comptes, segmentSyndicat: SEGMENT }, saisie)
+    // Décision du 30/11/2026 (question 12) : famille propre à l'erreur de saisie, distincte du rejet de la banque.
+    expect(annule.traitement).toMatchObject({ famille: "Annulation d'encaissement pour erreur de saisie", annule: 't-enc-1', date: '2026-01-13' })
+    const rejet = annulerEncaissement(
+      seule.encaissements[0],
+      { ecriture: seule.traitement, resultat, postes: resultat.postes, comptes, segmentSyndicat: SEGMENT },
+      { id: 't-rejet', date: '2026-01-13', motif: 'Virement retourné', piece: 'AVIS-1' },
+    )
+    expect(rejet.traitement.famille).toBe("Annulation d'encaissement")
     expect(annule.traitement.mouvements.map((m) => [m.sens, m.compte, m.montantCentimes])).toEqual([
       ['credit', 'TILL.51200.00000.0', 50_000],
       ['debit', 'TILL.45000.00001.0', 40_000],
@@ -546,6 +557,31 @@ describe('décision du 24/11/2026 (question 6) — contre-passation d’un encai
     expect(() => annulerEncaissement(encaissement, { ...contexte, reimputation: { courante: resultat, reclassements: [aller], correction: { id: 't-corr', date: '2026-01-25' } } }, saisie)).toThrow(
       /ne redonnent pas son imputation courante \(compte TILL\.45000\.00001\.0, appel B1 \(Budget\) : 190,00\s€ écrits au crédit, 200,00\s€ attendus\) ; l'écriture contraire ne contre-passe que ce qui a été écrit/,
     )
+  })
+})
+
+describe('décision du 30/11/2026 (question 12) — famille propre à l’annulation pour erreur de saisie', () => {
+  it('famille de VitFix, connue du journal et du verrou de saisie, hors du référentiel relevé dans Gestéam', () => {
+    expect(FAMILLE_ANNULATION_ERREUR_DE_SAISIE).toBe("Annulation d'encaissement pour erreur de saisie")
+    expect(FAMILLES_TRAITEMENT_VITFIX).toEqual(["Annulation d'encaissement pour erreur de saisie"])
+    // Le référentiel observé n'est pas modifié : la famille s'ajoute à côté.
+    const observees: string[] = Object.values(FAMILLE_TRAITEMENT).flat()
+    expect(observees).not.toContain(FAMILLE_ANNULATION_ERREUR_DE_SAISIE)
+    expect(FAMILLES_TRAITEMENT_CONNUES.has(FAMILLE_ANNULATION_ERREUR_DE_SAISIE)).toBe(true)
+    expect(FAMILLES_TRAITEMENT_CONNUES.has("Annulation d'encaissement")).toBe(true)
+    expect(FAMILLES_TRAITEMENT_CONNUES.size).toBe(observees.length + 1)
+    const mouvements = [
+      { compte: 'TILL.45000.00001.0', sens: 'debit' as const, montantCentimes: 1_000 },
+      { compte: 'TILL.51200.00000.0', sens: 'credit' as const, montantCentimes: 1_000 },
+    ]
+    const ecrit = creerTraitement({ id: 't-1', famille: FAMILLE_ANNULATION_ERREUR_DE_SAISIE, date: '2026-01-13', mouvements })
+    expect(ecrit.famille).toBe(FAMILLE_ANNULATION_ERREUR_DE_SAISIE)
+    // Cycle comptable, comme l'annulation d'encaissement ; aucune annulation générique de cette famille.
+    expect(cycleDeFamille(FAMILLE_ANNULATION_ERREUR_DE_SAISIE)).toBe('comptable')
+    expect(() => annulerTraitement(ecrit, { id: 't-2', date: '2026-01-14' })).toThrow(/Aucune annulation observée/)
+    // Verrou de saisie : un périmètre peut la viser ; une famille inconnue reste un défaut.
+    expect(defautDuPerimetre({ familles: [FAMILLE_ANNULATION_ERREUR_DE_SAISIE] })).toBeNull()
+    expect(defautDuPerimetre({ familles: ['Famille inventée' as never] })).toBe('famille inconnue « Famille inventée »')
   })
 })
 

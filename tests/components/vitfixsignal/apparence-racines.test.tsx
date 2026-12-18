@@ -47,15 +47,14 @@ describe('chaque racine du module pose l’apparence', () => {
     expect(lire('espace/ConnexionEspaceQr.tsx')).toMatch(/<PagePleineQr variante="public"/)
   })
 
-  it('page publique du QR code : racine marquée, en-tête noir avec le logo, fond blanc', () => {
+  it('page publique du QR code : racine marquée, fond blanc, sans en-tête noir (décision du 07/12/2026), nom de la copropriété en h1', () => {
     const { container } = render(<AppSignalementQr jeton="0123456789abcdef0123456789abcdef" copropriete={COPRO} langue="fr" />)
     const racine = container.firstElementChild as HTMLElement
     expect(racine).toHaveAttribute('data-apparence', 'vitfixsignal')
     expect(racine).toHaveAttribute('id', 'vitfixsignal')
     expect(racine.className).toContain('bg-white')
-    const entete = container.querySelector('header') as HTMLElement
-    expect(entete.className).toContain('bg-[#0D0D0D]')
-    expect(entete.querySelector('[role="img"][aria-label="Vitfix Signal"]')).not.toBeNull()
+    expect([...racine.children].map((e) => e.tagName)).toEqual(['MAIN', 'FOOTER'])
+    expect(container.querySelector('[role="img"][aria-label="Vitfix Signal"]')).toBeNull()
     expect(screen.getByRole('heading', { level: 1, name: 'Résidence Exemple' })).toBeInTheDocument()
   })
 

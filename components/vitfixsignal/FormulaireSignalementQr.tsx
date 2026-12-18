@@ -52,6 +52,19 @@ export interface ConfirmationSignalementQr {
   email: string
   /** Priorité envoyée (R70) : « urgente » → consigne renforcée d'appel aux secours sur l'écran de confirmation. */
   priorite: PrioriteSignalementQr
+  /** Signalement déjà fait auquel celui-ci est rattaché (« C'est le même problème ») ; null : aucun. */
+  dejaSignale?: SignalementSemblableQr | null
+  /**
+   * Lieu et type choisis dans le formulaire (décision du 07/12/2026) : ils décident, dans le navigateur, si la
+   * confirmation propose le constat amiable dégât des eaux. Rien d'autre du signalement n'est transmis à cet outil.
+   */
+  lieu?: LieuQr
+  type?: string
+  /**
+   * Preuve de signalement du constat (plan Signal'Eau du 09/12/2026) : rendue par le serveur quand le constat est
+   * proposé ; elle ouvre le lien de l'autre partie et le devis. null ou absente : aucune.
+   */
+  preuve?: string | null
 }
 
 export interface PropsFormulaireSignalementQr {
@@ -203,6 +216,10 @@ export default function FormulaireSignalementQr({
       telephone: saisie.telephone,
       email: saisie.email,
       priorite: saisie.priorite,
+      lieu: valeurs.lieu,
+      type: valeurs.type,
+      preuve: resultat.preuveConstat,
+      dejaSignale: numeroLie ? (semblables.find((s) => s.numero === numeroLie) ?? null) : null,
     })
   }
 

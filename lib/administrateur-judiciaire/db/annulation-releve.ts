@@ -3,7 +3,7 @@ import { listerArretes } from '@/lib/administrateur-judiciaire/db/rapprochements
 import { marquerReleveAnnule } from '@/lib/administrateur-judiciaire/db/releves-importes'
 import { repoEcritures } from '@/lib/administrateur-judiciaire/db/repositories'
 import type { OptionsEcriture } from '@/lib/administrateur-judiciaire/db/repository'
-import { ajDb, type Ecriture, type ReleveImporteEnregistre } from '@/lib/administrateur-judiciaire/db/schema'
+import { ajDb, type Ecriture, type ImportGardeEnregistre } from '@/lib/administrateur-judiciaire/db/schema'
 import { constaterAnnulationImport, type ConstatAnnulationImport } from '@/lib/administrateur-judiciaire/domain/import/annulation-import'
 import {
   constaterAnnulation,
@@ -13,7 +13,7 @@ import {
   type EntreeConstatAnnulation,
   type SaisieAnnulation,
 } from '@/lib/administrateur-judiciaire/domain/import/annulation-releve'
-import { estReleveAnnule, type ReleveImporte } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
+import { estReleveAnnule, type ImportGarde } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
 import { soldeOuvertureEnregistre } from '@/lib/administrateur-judiciaire/domain/solde-ouverture-compte'
 import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
 
@@ -40,6 +40,8 @@ import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
  * (ecrireAnnulation) ; un refus, ou une erreur au milieu, ne laisse rien d'écrit. Les relevés du fichier déjà annulés sont
  * laissés de côté. Un relevé gardé avant `importId` n'a pas d'import connu : il ne s'annule que seul.
  * Aucune migration : `annulation` est un champ non indexé du relevé gardé et de l'écriture (base en version 5, inchangée).
+ * Décision du 02/12/2026 du référent métier (point #913 · 5, choix A) : un import CSV gardé s'annule ici de même, par
+ * « Annuler ce relevé » : mêmes lectures, même constat, mêmes refus, mêmes écritures contraires.
  */
 
 const INTROUVABLE = 'Relevé introuvable pour cette copropriété.'
@@ -47,7 +49,7 @@ const IMPORT_INTROUVABLE = 'Import introuvable pour cette copropriété.'
 
 /** Constat d'une annulation, avec le relevé gardé qu'il concerne. */
 export interface ControleAnnulation extends ConstatAnnulation {
-  releve: ReleveImporteEnregistre
+  releve: ImportGardeEnregistre
 }
 
 /** Constat de l'annulation de tout un import, avec le nombre de ses relevés déjà annulés, laissés de côté. */
@@ -61,7 +63,7 @@ const tables = () => [ajDb.relevesImportes, ajDb.ecritures, ajDb.journaux, ajDb.
 /** Écritures du journal et relevés gardés de la copropriété. */
 interface LuesDeLaCopropriete {
   ecritures: Ecriture[]
-  releves: ReleveImporteEnregistre[]
+  releves: ImportGardeEnregistre[]
 }
 
 async function lireCopropriete(coproprieteId: string): Promise<LuesDeLaCopropriete> {
@@ -73,7 +75,7 @@ async function lireCopropriete(coproprieteId: string): Promise<LuesDeLaCoproprie
 }
 
 /** Ce que le constat d'un relevé demande : les arrêtés, l'état et le solde d'ouverture de sa fiche de compte sont relus. */
-async function entreeDuConstat(releve: ReleveImporteEnregistre, { ecritures, releves }: LuesDeLaCopropriete): Promise<EntreeConstatAnnulation> {
+async function entreeDuConstat(releve: ImportGardeEnregistre, { ecritures, releves }: LuesDeLaCopropriete): Promise<EntreeConstatAnnulation> {
   const { arretes, illisibles } = await listerArretes(releve.banqueId),
     compte = await ajDb.banques.get(releve.banqueId)
   return {
@@ -120,13 +122,13 @@ export async function controlerAnnulationImport(coproprieteId: string, importId:
 
 export interface AnnulationFaite {
   /** Relevé gardé, marqué « Annulé ». */
-  releve: ReleveImporteEnregistre
+  releve: ImportGardeEnregistre
   /** Écritures contraires passées (512 puis 471). */
   contraires: Ecriture[]
 }
 
 interface AnnulationAEcrireEnBase {
-  releve: ReleveImporte
+  releve: ImportGarde
   constat: Pick<ConstatAnnulation, 'lignes' | 'aVentiler'>
   /** Écritures du journal de la copropriété, telles que le constat les a lues. */
   ecritures: readonly Ecriture[]
@@ -176,7 +178,7 @@ export async function annulerReleveImporte(
 
 export interface AnnulationImportFaite {
   /** Relevés gardés, marqués « Annulé », dans l'ordre du fichier. */
-  releves: ReleveImporteEnregistre[]
+  releves: ImportGardeEnregistre[]
   /** Écritures contraires passées, relevé par relevé. */
   contraires: Ecriture[]
 }

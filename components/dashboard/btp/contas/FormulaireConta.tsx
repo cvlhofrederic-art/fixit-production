@@ -37,8 +37,12 @@ interface Props {
   chantiers: readonly OptionNommee[]
   /** Date proposée pour une nouvelle conta (dateParDefautConta : le mois affiché) ; sans elle, aujourd'hui. */
   dateParDefaut?: string
+  /** NIF (NIPC) de la société, rappelé sous la case « Fatura com o NIF da empresa » ; null s'il n'est pas connu. */
+  nifSociete?: string | null
   onFermer: () => void
   onEnregistree: (conta: ContaEcran) => void
+  /** Enregistrement refusé (code du serveur) : l'écran relit le mois si la conta a changé ailleurs entre-temps. */
+  onRefus?: (code: string) => void
   /** Justificatifs d'une conta existante changés (ajout, retrait). */
   onFichiersChanges?: (contaId: string, fichiers: FichierContaEcran[]) => void
 }
@@ -50,7 +54,16 @@ const ACCEPTES = 'image/jpeg,image/png,image/webp,application/pdf'
 
 const montantSaisi = (n: number) => n.toFixed(2).replace('.', ',')
 
-export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, dateParDefaut, onFermer, onEnregistree, onFichiersChanges }: Readonly<Props>) {
+/** « 501 234 567 » : lu d'un coup d'œil à la caisse. */
+const nifLisible = (nif: string) => nif.replace(/(\d{3})(?=\d)/g, '$1 ')
+
+/**
+ * Rappel sous la catégorie (décision du 06/12/2026) : une conta est une dépense réelle, avec fatura ; le subsídio de
+ * refeição et la deslocação journaliers se règlent dans la fiche du salarié (Equipas), jamais en conta.
+ */
+const AIDE_CATEGORIE: Partial<Record<CategorieConta, 'aideRepas' | 'aideTransport'>> = { repas: 'aideRepas', transport: 'aideTransport' }
+
+export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, dateParDefaut, nifSociete, onFermer, onEnregistree, onRefus, onFichiersChanges }: Readonly<Props>) {
   const T = TEXTES_CONTAS[isPt ? 'pt' : 'fr']
   const langue = isPt ? 'pt' : 'fr'
   const id = useId()
@@ -58,6 +71,7 @@ export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, date
   const [categorie, setCategorie] = useState<CategorieConta>(conta?.categorie ?? 'peage')
   const [valeur, setValeur] = useState(conta ? montantSaisi(conta.valeur) : '')
   const [payePar, setPayePar] = useState<PayeurConta>(conta?.payePar ?? 'societe')
+  const [nifEmpresa, setNifEmpresa] = useState(conta?.nifEmpresa ?? true)
   const [chantierId, setChantierId] = useState(conta?.chantierId ?? '')
   const [membreId, setMembreId] = useState(conta?.membreId ?? '')
   const [fournisseur, setFournisseur] = useState(conta?.fournisseur ?? '')
@@ -70,6 +84,8 @@ export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, date
   // Clé de chaque photo choisie (liste où l'on retire au milieu).
   const numeroPhoto = useRef(0)
   const nombreFichiers = conta ? fichiers.length : photos.length
+  // Conta remboursée (décision du 06/12/2026) : montant, date, payeur et personne figés ; le reste se reclasse.
+  const fige = !!conta?.rembourseLe
 
   // Aperçus libérés à la fermeture.
   const apercus = useRef<string[]>([])
@@ -149,19 +165,23 @@ export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, date
     if (!dateValide(date)) { toast.error(T.dateInvalide); return }
     const montant = lireMontant(valeur)
     if (montant === null || montant <= 0) { toast.error(T.valeurInvalide); return }
-    const saisie: SaisieConta = { date, categorie, valeur: String(montant), fournisseur, description, chantierId, payePar, membreId: gestion ? membreId : (conta?.membreId ?? '') }
+    const saisie: SaisieConta = {
+      date, categorie, valeur: String(montant), fournisseur, description, chantierId, payePar,
+      membreId: gestion ? membreId : (conta?.membreId ?? ''), nifEmpresa: nifEmpresa ? 'true' : 'false',
+    }
     setEnvoi(true)
     const reponse: ReponseContas<{ conta: ContaEcran; nonEnvoyes?: number }> = conta
       ? await modifierConta(conta.id, saisie)
       : await creerConta(saisie, photos.map(p => p.fichier))
     setEnvoi(false)
-    if (!reponse.ok) { toast.error(messageContas(reponse.code, isPt)); return }
+    if (!reponse.ok) { toast.error(messageContas(reponse.code, isPt)); onRefus?.(reponse.code); return }
     if (reponse.nonEnvoyes) toast.warning(messageContas('justificatifs_non_envoyes', isPt))
     else toast.success(conta ? T.modifiee : T.enregistree)
     onEnregistree(reponse.conta)
   }
 
   const titreId = `${id}-titre`
+  const cleAide = AIDE_CATEGORIE[categorie]
   return (
     // Pas de fermeture au clic à côté : des photos choisies seraient perdues. ✕, « Cancelar » ou Échap.
     <div className="v5-modal-ov show">
@@ -187,11 +207,11 @@ export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, date
               <input ref={champFichier} type="file" accept={ACCEPTES} multiple hidden aria-hidden="true" tabIndex={-1}
                 onChange={e => { choisirSansEchec(e.target.files) }} />
             </div>
-            <p style={{ fontSize: 11, color: '#888', margin: '6px 0 0' }}>{T.photosAide}</p>
+            <p className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #888)', margin: '6px 0 0' }}>{T.photosAide}</p>
             {(photos.length > 0 || fichiers.length > 0) && (
               <ul style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 {photos.map(p => (
-                  <li key={p.cle} style={{ position: 'relative', width: 72, height: 72, border: '1px solid #E0E0E0', borderRadius: 6, overflow: 'hidden', background: '#FAFAFA', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, textAlign: 'center' }}>
+                  <li key={p.cle} className="encadre-doux" style={{ position: 'relative', width: 72, height: 72, border: '1px solid var(--tv-border, #E0E0E0)', borderRadius: 6, overflow: 'hidden', background: 'var(--tv-bg, #FAFAFA)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, textAlign: 'center' }}>
                     {p.apercu
                       // eslint-disable-next-line @next/next/no-img-element -- aperçu local (blob:), pas d'optimisation possible
                       ? <img src={p.apercu} alt={p.fichier.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
@@ -204,7 +224,7 @@ export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, date
                   </li>
                 ))}
                 {conta && fichiers.map(f => (
-                  <li key={f.id} style={{ display: 'flex', alignItems: 'center', gap: 6, border: '1px solid #E0E0E0', borderRadius: 6, padding: '4px 8px', fontSize: 12 }}>
+                  <li key={f.id} className="pastille-ronde" style={{ display: 'flex', alignItems: 'center', gap: 6, border: '1px solid var(--tv-border, #E0E0E0)', borderRadius: 6, padding: '4px 8px', fontSize: 12 }}>
                     <button type="button" className="v5-btn v5-btn-sm" onClick={() => { void ouvrirFichier(conta.id, f.id).then(r => { if (!r.ok) toast.error(messageContas(r.code, isPt)) }) }}>
                       {f.type === 'application/pdf' ? '📄' : '📷'} {f.nom.length > 24 ? `${f.nom.slice(0, 22)}…` : f.nom}
                     </button>
@@ -218,7 +238,7 @@ export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, date
               </ul>
             )}
             {conta?.rembourseLe && fichiers.length > 0 && (
-              <p style={{ fontSize: 11, color: '#888', margin: '6px 0 0' }}>{T.justificatifsConserves}</p>
+              <p className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #888)', margin: '6px 0 0' }}>{T.justificatifsConserves}</p>
             )}
           </div>
 
@@ -229,42 +249,54 @@ export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, date
               {CATEGORIES_CONTA.map(c => (
                 <button key={c} type="button" role="radio" aria-checked={categorie === c} onClick={() => setCategorie(c)}
                   className="v5-btn" style={{ justifyContent: 'flex-start', fontSize: 12, padding: '8px 10px',
-                    ...(categorie === c ? { background: '#FFF8E1', borderColor: '#FFC107', fontWeight: 600 } : {}) }}>
+                    ...(categorie === c ? { background: 'var(--tv-primary-bg, #FFF8E1)', borderColor: 'var(--tv-primary, #FFC107)', fontWeight: 600 } : {}) }}>
                   <span aria-hidden="true">{LIBELLES_CATEGORIE_CONTA[c].icone}</span> {LIBELLES_CATEGORIE_CONTA[c][langue]}
                 </button>
               ))}
             </div>
+            {cleAide && <p className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #888)', margin: '6px 0 0' }}>{T[cleAide]}</p>}
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10 }}>
             <div className="v5-fg">
               <label className="v5-fl" htmlFor={`${id}-valeur`}>{T.valeur} *</label>
-              <input id={`${id}-valeur`} className="v5-fi" inputMode="decimal" autoComplete="off" value={valeur} required
+              <input id={`${id}-valeur`} className="v5-fi" inputMode="decimal" autoComplete="off" value={valeur} required disabled={fige}
                 placeholder="0,00" onChange={e => setValeur(e.target.value)} style={{ fontSize: 16, fontWeight: 600 }} />
             </div>
             <div className="v5-fg">
               <label className="v5-fl" htmlFor={`${id}-date`}>{T.date} *</label>
-              <input id={`${id}-date`} className="v5-fi" type="date" value={date} max={dateDuJour()} required onChange={e => setDate(e.target.value)} />
+              <input id={`${id}-date`} className="v5-fi" type="date" value={date} max={dateDuJour()} required disabled={fige} onChange={e => setDate(e.target.value)} />
             </div>
           </div>
+          {fige && <p style={{ fontSize: 11, color: '#888', margin: '-6px 0 0' }}>{T.rembourseFige}</p>}
 
           <fieldset style={{ border: 'none', margin: 0, padding: 0 }}>
             <legend className="v5-fl">{T.payePar}</legend>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {PAYEURS_CONTA.map(p => (
-                <label key={p} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, border: '1px solid #E0E0E0', borderRadius: 6, padding: '6px 10px', cursor: 'pointer', ...(payePar === p ? { borderColor: '#FFC107', background: '#FFF8E1' } : {}) }}>
-                  <input type="radio" name={`${id}-paye`} value={p} checked={payePar === p} onChange={() => setPayePar(p)} />
+                <label key={p} className="pastille-ronde" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, border: '1px solid var(--tv-border, #E0E0E0)', borderRadius: 6, padding: '6px 10px', cursor: 'pointer', ...(payePar === p ? { borderColor: 'var(--tv-primary, #FFC107)', background: 'var(--tv-primary-bg, #FFF8E1)' } : {}) }}>
+                  <input type="radio" name={`${id}-paye`} value={p} checked={payePar === p} disabled={fige} onChange={() => setPayePar(p)} />
                   {LIBELLES_PAYEUR_CONTA[p][langue]}
                 </label>
               ))}
             </div>
           </fieldset>
 
+          {/* Talão sans le NIF de la société : IVA non récupérée (décision du 06/12/2026). */}
+          <div>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer' }}>
+              <input type="checkbox" checked={nifEmpresa} onChange={e => setNifEmpresa(e.target.checked)} />
+              {T.nifEmpresa}
+            </label>
+            {nifSociete && <p className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #888)', margin: '4px 0 0' }}>{T.nifAPresenter(nifLisible(nifSociete))}</p>}
+            {!nifEmpresa && <p className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-warn, #B45309)', margin: '4px 0 0' }}>{T.aideSansNif}</p>}
+          </div>
+
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10 }}>
             {gestion && (
               <div className="v5-fg">
                 <label className="v5-fl" htmlFor={`${id}-membre`}>{T.employe}</label>
-                <select id={`${id}-membre`} className="v5-fi" value={membreId} onChange={e => setMembreId(e.target.value)}>
+                <select id={`${id}-membre`} className="v5-fi" value={membreId} disabled={fige} onChange={e => setMembreId(e.target.value)}>
                   <option value="">{T.moiMeme}</option>
                   {optionsMembres.map(m => <option key={m.id} value={m.id}>{m.nom}</option>)}
                 </select>

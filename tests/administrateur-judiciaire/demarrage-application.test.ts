@@ -42,6 +42,22 @@ describe('demarrerApplication', () => {
     expect(await ajDb.mandats.get(mandat.id)).toMatchObject({ statut: 'En gestion', pill: 'sage' })
   })
 
+  it('une démonstration ouverte avant la décision du 02/12/2026 (#927 · 5 A) reçoit la tâche et la notification des Tilleuls', async () => {
+    await demarrerApplication()
+    await ajDb.taches.update('t03', { libelle: 'Déposer la requête en prorogation de mission' })
+    await ajDb.notifications.update('n07', {
+      titre: 'Prorogation à demander',
+      description: 'Les Tilleuls · mission art. 29-1 expirée le 05/05 · requête au TJ',
+    })
+    reinitialiserDemarrageEnTest()
+    await demarrerApplication()
+    expect((await ajDb.taches.get('t03'))?.libelle).toBe('Relancer le greffe sur la requête en prorogation')
+    expect(await ajDb.notifications.get('n07')).toMatchObject({
+      titre: 'Prorogation en attente',
+      description: 'Les Tilleuls · requête du 20/04 · mission art. 29-1 expirée le 05/05',
+    })
+  })
+
   it('en mode réel : aucun compte n’est ajouté', async () => {
     localStorage.setItem(CLE_STOCKAGE_MODE, 'reel')
     await demarrerApplication()

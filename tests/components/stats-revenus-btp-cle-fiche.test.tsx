@@ -131,7 +131,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(MAINTENANT)
   localStorage.clear()
-  // Bandeau de pilotage : /api/btp indisponible dans le test, le bandeau ne s'affiche pas.
+  // Aucun appel réseau attendu (le bandeau « Pilotage » qui lisait /api/btp est retiré) : fetch répond 500 s'il l'est.
   vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 500 })))
 })
 afterEach(() => {
@@ -422,5 +422,18 @@ describe('Artisan — lit sa fiche, garde sa source et ses règles de statut', (
     ranger(ARTISAN.id, [FACTURE_PAYEE, FACTURE_EMISE, FACTURE_ANNULEE])
     const { container } = monter('revenus', 'artisan')
     expect(clientsEncaisses(container)).toEqual(['SCI Les Tilleuls'])
+  })
+})
+
+describe('Bandeau « Pilotage » retiré (décision du 06/12/2026)', () => {
+  it('ni Statistiques ni Revenus n’appellent /api/btp sans jeton, pour une société comme pour un artisan', async () => {
+    const pages = [['stats', 'pro_societe'], ['revenus', 'pro_societe'], ['stats', 'artisan'], ['revenus', 'artisan']] as const
+    for (const [page, role] of pages) {
+      monter(page, role)
+      cleanup()
+    }
+    await Promise.resolve()
+    const urls = vi.mocked(fetch).mock.calls.map(([url]) => String(url))
+    expect(urls.filter(u => u.includes('/api/btp'))).toEqual([])
   })
 })

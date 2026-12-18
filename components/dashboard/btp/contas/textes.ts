@@ -18,6 +18,7 @@ const DEFINITIONS = {
   total: { pt: 'Total do mês', fr: 'Total du mois' },
   aRembourser: { pt: 'A reembolsar', fr: 'À rembourser' },
   sansJustificatif: { pt: 'Sem comprovativo', fr: 'Sans justificatif' },
+  sansNif: { pt: 'Sem NIF da empresa', fr: 'Sans facture au nom de la société' },
   contas: { pt: (n: number) => `${n} ${n === 1 ? 'conta' : 'contas'}`, fr: (n: number) => `${n} ${n === 1 ? 'dépense' : 'dépenses'}` },
   parCategorie: { pt: 'Por categoria', fr: 'Par catégorie' },
   parEmploye: { pt: 'Por colaborador', fr: 'Par employé' },
@@ -26,6 +27,7 @@ const DEFINITIONS = {
   tousEmployes: { pt: 'Todos os colaboradores', fr: 'Tous les employés' },
   filtreARembourser: { pt: 'Só a reembolsar', fr: 'À rembourser seulement' },
   filtreSansJustificatif: { pt: 'Só sem comprovativo', fr: 'Sans justificatif seulement' },
+  filtreSansNif: { pt: 'Só sem NIF da empresa', fr: 'Seulement sans facture au nom de la société' },
   vide: { pt: 'Nenhuma conta neste mês.', fr: 'Aucune dépense ce mois-ci.' },
   videFiltre: { pt: 'Nenhuma conta corresponde aos filtros.', fr: 'Aucune dépense ne correspond aux filtres.' },
   videEmploye: {
@@ -67,6 +69,20 @@ const DEFINITIONS = {
   employe: { pt: 'Colaborador', fr: 'Employé' },
   moiMeme: { pt: 'Eu próprio(a)', fr: 'Moi-même' },
   payePar: { pt: 'Quem pagou?', fr: 'Qui a payé ?' },
+  nifEmpresa: { pt: 'Fatura com o NIF da empresa', fr: 'Facture au nom de la société' },
+  nifAPresenter: { pt: (nif: string) => `NIF a indicar na caixa: ${nif}`, fr: (nif: string) => `NIF à donner en caisse : ${nif}` },
+  aideSansNif: {
+    pt: 'Sem o NIF da empresa, o IVA não se recupera e a despesa pode não ser aceite pelo contabilista. Peça sempre a fatura com o NIF. Cartão de frota ou Via Verde: a fatura mensal traz o NIF, deixe a opção assinalada.',
+    fr: 'Sans facture au nom de la société, la TVA ne se récupère pas : demandez-la toujours. Laissez la case cochée pour une carte carburant ou un télépéage (facture mensuelle au nom de la société), et pour un ticket de péage ou de parking où vous avez inscrit le nom et l’adresse de la société dans la case prévue.',
+  },
+  aideRepas: {
+    pt: 'Refeição paga, com fatura. O subsídio de refeição diário está na ficha do colaborador (Equipas): não o registe aqui.',
+    fr: 'Repas payé, avec facture. Le panier repas journalier est dans la fiche de l’employé (Équipes) : ne l’enregistrez pas ici.',
+  },
+  aideTransport: {
+    pt: 'Bilhete ou viagem pagos, com fatura. A deslocação diária fixa está na ficha do colaborador (Equipas): não a registe aqui.',
+    fr: 'Billet ou trajet payé, avec facture. L’indemnité de trajet journalière est dans la fiche de l’employé (Équipes) : ne l’enregistrez pas ici.',
+  },
   description: { pt: 'Nota (opcional)', fr: 'Note (facultatif)' },
   enregistrer: { pt: 'Guardar', fr: 'Enregistrer' },
   enregistrement: { pt: 'A guardar…', fr: 'Enregistrement…' },
@@ -74,6 +90,15 @@ const DEFINITIONS = {
   // Carte
   rembourseLe: { pt: (d: string) => `Reembolsado a ${d}`, fr: (d: string) => `Remboursé le ${d}` },
   marquerRembourse: { pt: 'Marcar como reembolsado', fr: 'Marquer comme remboursé' },
+  rembourseFige: {
+    pt: 'Conta reembolsada: o valor, a data, quem pagou e o colaborador ficam bloqueados. Para os alterar, anule primeiro o reembolso.',
+    fr: 'Dépense remboursée : montant, date, payeur et employé sont bloqués. Pour les changer, annulez d’abord le remboursement.',
+  },
+  confirmerRemboursementSansJustificatif: {
+    pt: 'Esta conta não tem comprovativo: a despesa pode não ser aceite pelo contabilista e o reembolso pode ser considerado rendimento do colaborador. Reembolsar mesmo assim?',
+    fr: 'Cette dépense n’a pas de justificatif : sa déduction peut être refusée et l’URSSAF peut réintégrer son remboursement dans l’assiette des cotisations. Rembourser quand même ?',
+  },
+  rembourserQuandMeme: { pt: 'Reembolsar mesmo assim', fr: 'Rembourser quand même' },
   annulerRemboursement: { pt: 'Anular reembolso', fr: 'Annuler le remboursement' },
   modifier: { pt: 'Editar', fr: 'Modifier' },
   supprimer: { pt: 'Apagar', fr: 'Supprimer' },
@@ -107,6 +132,10 @@ const MESSAGES: Record<string, { pt: string; fr: string }> = {
   acces_refuse: { pt: 'Não tem acesso às contas.', fr: 'Vous n’avez pas accès aux notes de frais.' },
   reserve_btp: { pt: 'Reservado às empresas de construção.', fr: 'Réservé aux sociétés du BTP.' },
   migration_requise: { pt: 'O módulo Contas ainda não está ativado (atualização da base de dados pendente).', fr: 'Le module n’est pas encore activé (mise à jour de la base de données en attente).' },
+  nif_indisponible: {
+    pt: 'A opção « sem NIF da empresa » ainda não está ativada (atualização da base de dados pendente): guarde com a opção assinalada.',
+    fr: 'L’option « sans facture au nom de la société » n’est pas encore activée (mise à jour de la base de données en attente) : enregistrez avec la case cochée.',
+  },
   perimetre_illisible: { pt: 'Não foi possível ler os seus acessos. Tente novamente dentro de instantes.', fr: 'Vos droits n’ont pas pu être lus. Réessayez dans un instant.' },
   societe_non_resolue: { pt: 'A sua conta já não está ligada a uma empresa ativa.', fr: 'Votre compte n’est plus rattaché à une société active.' },
   saisie_invalide: { pt: 'Verifique a data, a categoria e o valor.', fr: 'Vérifiez la date, la catégorie et le montant.' },
@@ -129,6 +158,10 @@ const MESSAGES: Record<string, { pt: string; fr: string }> = {
   rembourse_annuler_avant: {
     pt: 'Conta já reembolsada: anule primeiro o reembolso para a apagar ou retirar um comprovativo.',
     fr: 'Dépense déjà remboursée : annulez d’abord le remboursement pour la supprimer ou retirer un justificatif.',
+  },
+  rembourse_montant_fige: {
+    pt: 'Conta já reembolsada: o valor, a data e o colaborador já não mudam. Anule primeiro o reembolso.',
+    fr: 'Dépense déjà remboursée : montant, date et employé ne changent plus. Annulez d’abord le remboursement.',
   },
   rembourse_paye_societe: {
     pt: 'Conta já reembolsada ao colaborador: anule primeiro o reembolso para indicar que foi paga pela empresa.',

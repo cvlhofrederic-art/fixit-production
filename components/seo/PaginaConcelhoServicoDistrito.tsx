@@ -2,9 +2,9 @@ import Link from 'next/link'
 import FotoObra from './FotoObra'
 import { imagemPrincipalChantiers } from '@/lib/seo/fotos-obras'
 import { SERVICES } from '@/lib/data/seo-pages-data'
-import type { PaginaConcelhoDistrito } from '@/lib/data/pt-servicos-distrito'
+import { dosZonaServico, type PaginaConcelhoDistrito } from '@/lib/data/pt-servicos-distrito'
 import { PHONE_PT } from '@/lib/constants'
-import { deConcelho, descricaoConcelhoDistrito, dosDistritos, emConcelho } from '@/lib/seo/pt-meta'
+import { deConcelho, descricaoConcelhoDistrito, emConcelho } from '@/lib/seo/pt-meta'
 import { noServicoLocal } from '@/lib/seo/pt-schemas'
 import { avisPara, cleChantier, mesPorExtenso, notasConcelhoPara, prazoDistritoPara, precosPara } from '@/lib/seo/pt-provas-locais'
 import { BotoesContacto, CabecalhoServico, SeccaoPreco, TITULO_SECCAO, detalhesChantier, fraseChantier, migalhasServicos } from './servico-distrito-partilhado'
@@ -22,7 +22,8 @@ export default function PaginaConcelhoServicoDistrito({ pagina }: Readonly<{ pag
   const urlDistrito = `/pt/servicos/${servico.slug}/`
   const noConcelho = emConcelho(city.name)
   const precos = precosPara(servico.slug)
-  const prazo = prazoDistritoPara(servico.distritos, servico.slug)
+  // Zone et délai du service (distritos et concelhos hors distritos, Ponte de Lima depuis la PR #972), comme la page de district.
+  const prazo = prazoDistritoPara(servico.distritos, servico.slug, servico.concelhos)
   const notas = notasConcelhoPara(servico.slug, city.slug)
   const avis = avisPara(servico.slug, city.slug)
   const lugares = [...new Set(chantiers.map((c) => c.freguesia?.trim()).filter((f): f is string => Boolean(f)))]
@@ -32,8 +33,8 @@ export default function PaginaConcelhoServicoDistrito({ pagina }: Readonly<{ pag
   const ondeFoi = `${noConcelho}${listaLugares ? ` (${listaLugares})` : ''}`
   const intro =
     n > 1
-      ? `A equipa VITFIX já fez ${n} trabalhos de ${tipo} ${ondeFoi}, o mais recente em ${mesPorExtenso(chantiers[0].mes)}. Partimos de Marco de Canaveses e trabalhamos em todos os concelhos ${dosDistritos(servico.distritos)}.`
-      : `A equipa VITFIX fez um trabalho de ${tipo} ${ondeFoi}, em ${mesPorExtenso(chantiers[0].mes)}. Partimos de Marco de Canaveses e trabalhamos em todos os concelhos ${dosDistritos(servico.distritos)}.`
+      ? `A equipa VITFIX já fez ${n} trabalhos de ${tipo} ${ondeFoi}, o mais recente em ${mesPorExtenso(chantiers[0].mes)}. Partimos de Marco de Canaveses e trabalhamos em todos os concelhos ${dosZonaServico(servico)}.`
+      : `A equipa VITFIX fez um trabalho de ${tipo} ${ondeFoi}, em ${mesPorExtenso(chantiers[0].mes)}. Partimos de Marco de Canaveses e trabalhamos em todos os concelhos ${dosZonaServico(servico)}.`
   const waHref = `https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(`${servico.mensagemWhatsapp} ${servico.mensagemLocal} ${noConcelho}.`)}`
   const metiersDaCidade = servico.metiersLigados.map((m) => SERVICES.find((s) => s.slug === m)).filter((s): s is NonNullable<typeof s> => Boolean(s))
 

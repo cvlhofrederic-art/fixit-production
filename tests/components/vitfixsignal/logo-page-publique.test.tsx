@@ -1,10 +1,11 @@
 // tests/components/vitfixsignal/logo-page-publique.test.tsx
 //
 // Logo d'un cabinet client sur la page publique ouverte par le QR code (vitfix.io/<identifiant>/signalement/<jeton>/ ;
-// demande du 13/11/2026, brouillon soumis à Frédéric) :
-//   - le logo dans un bandeau BLANC au-dessus de l'en-tête noir (un logo sombre y reste lisible), aligné sur la
-//     colonne de la page ; l'en-tête noir, le formulaire et le pied sont ceux d'avant ; texte alternatif = nom du
-//     cabinet ; aucune adresse d'origine transmise (le chemin de la page porte le jeton du QR code) ;
+// demande du 13/11/2026, brouillon soumis pour accord) :
+//   - le logo dans un bandeau BLANC en tête de page (un logo sombre y reste lisible), aligné sur la colonne de la
+//     page ; depuis le 07/12/2026 il n'y a plus d'en-tête noir : la page est le bandeau (s'il y a un logo), le corps
+//     et le pied ; texte alternatif = nom du cabinet ; aucune adresse d'origine transmise (le chemin de la page porte
+//     le jeton du QR code) ;
 //   - page serveur : logo lu par l'id du cabinet de la copropriété (lireLogoPageCabinetQr), APRÈS les contrôles du chemin
 //     (jamais pour une page refusée), en même temps que l'information à la collecte ; aucun logo (cabinet sans logo,
 //     migration 20261114 absente, erreur) → propriétés d'avant, sans clé « logo » ; l'ancienne page /fr|pt/signalement/
@@ -26,6 +27,8 @@ const simul = vi.hoisted(() => ({
 vi.mock('@/lib/vitfixsignal/serveur', () => ({ lireCoproprieteEtCabinetParJetonQr: simul.lire }))
 vi.mock('@/lib/vitfixsignal/serveur-information', () => ({ informationFormulaireQr: simul.information }))
 vi.mock('@/lib/vitfixsignal/serveur-logo', () => ({ lireLogoPageCabinetQr: simul.lireLogoPage }))
+// Réglage du constat dégât des eaux (décision du 07/12/2026) : inactif ici ; sa lecture a ses propres tests.
+vi.mock('@/lib/vitfixsignal/constat-dde/serveur', () => ({ lireConstatDdePageQr: async () => null }))
 vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'x-locale': 'fr' }) }))
 vi.mock('next/navigation', () => ({
   notFound: () => { throw new Error('NEXT_NOT_FOUND') },
@@ -45,15 +48,11 @@ describe('composant de la page publique', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ semblables: [] }), { status: 200, headers: { 'content-type': 'application/json' } })))
   })
 
-  it('le logo dans un bandeau blanc AU-DESSUS de l’en-tête noir ; en-tête, formulaire et pied d’avant', async () => {
+  it('le logo dans un bandeau blanc en tête de page, sans en-tête noir (décision du 07/12/2026) ; corps et pied d’avant', async () => {
     const { default: AppSignalementQr } = await vi.importActual<typeof import('@/components/vitfixsignal/AppSignalementQr')>('@/components/vitfixsignal/AppSignalementQr')
-    const sans = render(<AppSignalementQr jeton={JETON} copropriete={COPRO} langue="fr" />)
-    const enteteAvant = (sans.container.querySelector('header') as HTMLElement).outerHTML
-    sans.unmount()
-
     const { container } = render(<AppSignalementQr jeton={JETON} copropriete={COPRO} langue="fr" logo={LOGO} />)
     const page = container.firstChild as HTMLElement
-    expect([...page.children].map((e) => e.tagName)).toEqual(['DIV', 'HEADER', 'MAIN', 'FOOTER'])
+    expect([...page.children].map((e) => e.tagName)).toEqual(['DIV', 'MAIN', 'FOOTER'])
     const bandeau = page.children[0] as HTMLElement
     expect(bandeau.className).toContain('bg-white')
     const image = screen.getByRole('img', { name: 'Cabinet Exemple' })
@@ -62,16 +61,15 @@ describe('composant de la page publique', () => {
     expect(image).toHaveAttribute('width', '130')
     expect(image).toHaveAttribute('height', '48')
     expect(image).toHaveAttribute('referrerpolicy', 'no-referrer')
-    // Aligné sur la colonne de la page (même largeur que l'en-tête et le formulaire).
+    // Aligné sur la colonne de la page (même largeur que le formulaire).
     expect((image.parentElement as HTMLElement).className).toContain('max-w-2xl')
-    expect((page.querySelector('header') as HTMLElement).outerHTML).toBe(enteteAvant)
     expect(container.querySelectorAll('img')).toHaveLength(1)
   })
 
-  it('logo null : la page d’avant (en-tête, formulaire, pied)', async () => {
+  it('logo null : la page sans bandeau (corps, pied)', async () => {
     const { default: AppSignalementQr } = await vi.importActual<typeof import('@/components/vitfixsignal/AppSignalementQr')>('@/components/vitfixsignal/AppSignalementQr')
     const { container } = render(<AppSignalementQr jeton={JETON} copropriete={COPRO} langue="pt" logo={null} />)
-    expect([...(container.firstChild as HTMLElement).children].map((e) => e.tagName)).toEqual(['HEADER', 'MAIN', 'FOOTER'])
+    expect([...(container.firstChild as HTMLElement).children].map((e) => e.tagName)).toEqual(['MAIN', 'FOOTER'])
     expect(container.querySelector('img')).toBeNull()
   })
 })

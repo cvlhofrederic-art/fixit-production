@@ -76,8 +76,8 @@ const REPOSITORIES: Record<string, RepositoryGenerique> = {
   procurations: repositories.repoProcurations,
   presences: repositories.repoPresences,
   travaux: repositories.repoTravaux,
-  devis: repositories.repoDevis,
-  interventions: repositories.repoInterventions,
+  // Décision du 30/11/2026 (questions produit, F74) : une seule table « demandes » ; « devis » et « interventions » retirées
+  demandes: repositories.repoDemandes,
   sinistres: repositories.repoSinistres,
   documents: repositories.repoDocuments,
   taches: repositories.repoTaches,

@@ -5,7 +5,7 @@
 // 120 à 155 caractères avec un fait réel de la page (population, distrito ; freguesias si la place reste).
 // Aucune donnée inventée : seules les données de lib/data/seo-pages-data.ts sont utilisées.
 
-import type { CityData, ServiceData } from '@/lib/data/seo-pages-data'
+import { CITIES, type CityData, type ServiceData } from '@/lib/data/seo-pages-data'
 import { TELEFONE_PT_TEXTE } from './entite-pt'
 
 export const MARCA = 'VITFIX'
@@ -103,6 +103,32 @@ export const nosDistritos = (distritos: readonly string[]) => `${distritos.lengt
 export const dosDistritos = (distritos: readonly string[]) => `${distritos.length > 1 ? 'dos' : 'do'} ${zonaDistritos(distritos)}`
 
 /**
+ * Distritos de la grille PT, dits par leur nom sans la liste de leurs concelhos : la zone de l'équipe (DISTRITOS_EQUIPA de
+ * lib/data/pt-servicos-distrito.ts, test). Viana do Castelo depuis le 15/12/2026, quand tout le distrito y est entré et
+ * que le concelho de Viana do Castelo a rejoint Ponte de Lima dans la grille ; de 06 au 15/12/2026, Ponte de Lima était
+ * nommé seul (« e em Ponte de Lima »). Une ville de CITIES hors de ces distritos serait nommée une à une.
+ */
+export const DISTRITOS_GRELHA: readonly string[] = ['Porto', 'Braga', 'Aveiro', 'Viana do Castelo']
+
+const cidadesForaDistritos = () => CITIES.filter((c) => !DISTRITOS_GRELHA.includes(c.distrito)).map((c) => c.name)
+
+/**
+ * Zone de la grille dite en clair, calculée sur CITIES, à précéder de « em » : « 24 concelhos dos distritos do Porto, Braga,
+ * Aveiro e Viana do Castelo » ; forme courte : « 24 concelhos do Porto, Braga, Aveiro e Viana do Castelo » (du 06 au
+ * 15/12/2026 : « 22 concelhos dos distritos do Porto, Braga e Aveiro e em Ponte de Lima »). Une ville hors des distritos
+ * s'ajouterait en fin (« e em … »).
+ */
+export function concelhosDaGrelha(forma: 'longa' | 'curta' = 'longa'): string {
+  const dentro = CITIES.filter((c) => DISTRITOS_GRELHA.includes(c.distrito)).length
+  const fora = cidadesForaDistritos()
+  const zona = forma === 'longa' ? dosDistritos(DISTRITOS_GRELHA) : `do ${enumerar(DISTRITOS_GRELHA)}`
+  return `${dentro} concelhos ${zona}${fora.length ? ` e em ${enumerar(fora)}` : ''}`
+}
+
+/** Zone courte des titres : « Porto, Braga, Aveiro e Viana do Castelo » (distritos, puis villes hors distritos). */
+export const zonaGrelhaCurta = (): string => enumerar([...DISTRITOS_GRELHA, ...cidadesForaDistritos()])
+
+/**
  * Titre « <nome><complemento> <cidade> » (complemento : « em », « urgente em », « perto de mim em ») :
  * le nom de la ville n'est jamais coupé. Si l'ensemble dépasse 65 caractères marque comprise, le
  * qualificatif saute, puis le nom du métier perd ses derniers mots (« Estores e Portões Automáticos »
@@ -188,9 +214,10 @@ const urgencias = (metier: string) => (METIERS_URGENCIA.has(metier) ? URGENCIAS_
 // Phrase de contact, de la plus longue à la plus courte : la première qui tient est retenue. Sans variante
 // courte, 52 descriptions perdaient tout appel à l'action. Les métiers d'urgence (tous, depuis le 14/10) ont une
 // variante de plus, à numéro seul, parce que « Urgências 24/7. » prend la place du site : le numéro reste dans
-// 479 descriptions sur 505 (467 avant le lot 1 ; sans numéro : les 22 pages ville, qui n'en ont jamais eu, et
-// 4 hubs aux noms de métier trop longs : isolamento-termico, azulejador, limpeza-espacos, estores-portoes). Un métier retiré de METIERS_URGENCIA retrouverait
-// exactement ses variantes d'avant.
+// 500 descriptions sur 527 (467 avant le lot 1, 479 sur 505 avant Ponte de Lima ; sans numéro : les 23 pages ville,
+// qui n'en ont jamais eu, et 4 pages de Ponte de Lima aux noms de métier trop longs : isolamento-termico, azulejador,
+// limpeza-espacos, estores-portoes ; les 21 hubs le portent, voir descricaoPertoDeMim). Un métier retiré de
+// METIERS_URGENCIA retrouverait exactement ses variantes d'avant.
 const CONTACTO = [
   `Orçamento grátis pelo site, WhatsApp ou telefone ${TELEFONE_PT_TEXTE}.`,
   'Orçamento grátis pelo site ou WhatsApp.',
@@ -285,18 +312,23 @@ export const descricaoServicoConcelho = descricaoServicoDistrito
 // hubs métier /pt/perto-de-mim/{metier}/ sont les seules pages « perto de mim » restantes.
 
 export function tituloPertoDeMim(nome: string, metier = ''): string {
-  // Les 22 concelhos relèvent des distritos do Porto, de Braga et de Aveiro (Aveiro et Águeda sont dans
-  // la Região Centro) : pas de « Norte ».
+  // Les 22 premiers concelhos relèvent des distritos do Porto, de Braga et de Aveiro (Aveiro et Águeda sont dans
+  // la Região Centro) : pas de « Norte ». Titres indexés : ni Ponte de Lima (06/12/2026) ni le distrito de Viana do Castelo
+  // (15/12/2026) n'y entrent, ils dépasseraient 65 caractères ; la description dit la zone complète.
   const zona = 'Porto, Braga e Aveiro'
   return titulo(`${nome} perto de mim`, METIERS_URGENCIA.has(metier) ? [`${zona}, 24h`, 'urgências 24h', zona] : zona)
 }
 
 export function descricaoPertoDeMim(nome: string, metier = ''): string {
-  return descricao([
-    `${nome} perto de si em 22 concelhos dos distritos do Porto, Braga e Aveiro.`,
-    urgencias(metier),
-    contacto(metier),
-  ])
+  // Zone de la grille, de la plus complète à la plus courte : la première qui laisse la place au numéro de téléphone dans
+  // la phrase de contact est retenue (les 21 hubs le portent depuis l'ajout de Ponte de Lima, 06/12/2026) ; sinon la plus
+  // complète.
+  const opcoes = [
+    `${nome} perto de si em ${concelhosDaGrelha()}.`,
+    `${nome} perto de si em ${concelhosDaGrelha('curta')}.`,
+    `${nome} perto de si: ${zonaGrelhaCurta()}.`,
+  ].map((zona) => descricao([zona, urgencias(metier), contacto(metier)]))
+  return opcoes.find((d) => d.includes(TELEFONE_PT_TEXTE)) ?? opcoes[0]
 }
 
 export function tituloCidade(city: CityData): string {

@@ -147,8 +147,9 @@ describe('page d’un agent BTP — couleurs du BTP pro (29/11/2026)', () => {
 
   it('les couleurs de la page sont celles du thème BTP V5 : jaune, gris, cartes blanches, police système', () => {
     const valeur = (nom: string) => theme.match(new RegExp(`${nom}:\\s*([^;]+);`))?.[1].trim()
-    expect(valeur('--v54-gold-500')).toBe('#FFC107')
-    expect(valeur('--v54-gold-700')).toBe('#FFA000')
+    // Jaune du design Rétro en repli ; le nouveau design du tableau de bord pro y met son jaune (variables --tv-*).
+    expect(valeur('--v54-gold-500')).toBe('var(--tv-primary-fill, #FFC107)')
+    expect(valeur('--v54-gold-700')).toBe('var(--tv-primary-fill-hover, #FFA000)')
     expect(valeur('--v54-paper')).toBe('#FFFFFF')
     expect(valeur('--v54-line-strong')).toBe('#E0E0E0')
     expect(valeur('--v54-ink')).toBe('#1a1a1a')
