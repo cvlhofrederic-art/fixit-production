@@ -23,7 +23,6 @@ import type { LotLu } from '@/lib/administrateur-judiciaire/domain/saisie-lots'
 
 const lot = (id: string, numero: string, numerateur: number): LotLu => ({ id, coproprieteId: 'C1', numero, tantiemes: { numerateur, denominateur: 1000 } })
 const L1 = lot('L1', '1', 450)
-const L2 = lot('L2', '2', 350)
 const L3 = lot('L3', '3', 200)
 
 const personne = (n: string): Identite => creerIdentite({ id: `i${n}`, nature: 'physique', civilite: '', nom: `Personne ${n}`, prenom: null, telecoms: [] })
