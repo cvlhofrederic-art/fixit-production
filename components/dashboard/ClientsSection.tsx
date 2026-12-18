@@ -94,7 +94,8 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
   bookings: Booking[]
   services: Service[]
   onNewRdv: (clientName: string) => void
-  onNewDevis: (clientName: string) => void
+  // Fiche entière : le devis reprend coordonnées, SIRET, type et adresse (lib/devis-prerempli.ts).
+  onNewDevis: (client: ClientRecord) => void
   orgRole?: OrgRole
 }) {
   const isSociete = orgRole === 'pro_societe' || orgRole === 'artisan'
@@ -588,7 +589,7 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
                       <td>{ca > 0 ? `${ca.toLocaleString('fr-FR')} \u20AC` : '\u2014'}</td>
                       <td>
                         <div style={{ display: 'flex', gap: 4 }}>
-                          <button className="v5-btn v5-btn-sm" onClick={e => { e.stopPropagation(); onNewDevis(c.name) }}>{t('proDash.devis.title')}</button>
+                          <button className="v5-btn v5-btn-sm" onClick={e => { e.stopPropagation(); onNewDevis(c) }}>{t('proDash.devis.title')}</button>
                           {isManual && (
                             <>
                               <button className="v5-btn v5-btn-sm" onClick={e => { e.stopPropagation(); openEdit(c) }}>{t('proDash.motifs.modifier')}</button>
@@ -651,7 +652,7 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
                   {/* Actions */}
                   <div style={{ display: 'flex', gap: 6, marginTop: 14 }}>
                     <button onClick={() => onNewRdv(c.name)} className="v5-btn v5-btn-p">{t('proDash.clients.rdv')}</button>
-                    <button onClick={() => onNewDevis(c.name)} className="v5-btn">{t('proDash.devis.title')}</button>
+                    <button onClick={() => onNewDevis(c)} className="v5-btn">{t('proDash.devis.title')}</button>
                     {isManual && (
                       <>
                         <button onClick={() => openEdit(c)} className="v5-btn v5-btn-sm">{t('proDash.motifs.modifier') || 'Modifier'}</button>
@@ -1107,7 +1108,7 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
                   <button onClick={() => onNewRdv(c.name)} className="v22-btn v22-btn-primary">
                     {t('proDash.clients.rdv')}
                   </button>
-                  <button onClick={() => onNewDevis(c.name)} className="v22-btn">
+                  <button onClick={() => onNewDevis(c)} className="v22-btn">
                     {t('proDash.devis.title')}
                   </button>
                   {isManual && (

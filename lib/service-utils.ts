@@ -1,7 +1,12 @@
 import type { Service } from '@/lib/types'
 
-/** Parse the range tag embedded in service.description: [unit:forfait|min:50|max:100] */
-export function parseServiceRange(service: Service): { min: number; max: number; unit: string } {
+/**
+ * Parse the range tag embedded in service.description: [unit:forfait|min:50|max:100]. Seuls la description et les deux
+ * prix sont lus : une prestation réduite à ces champs suffit (lib/devis-prerempli.ts).
+ */
+export function parseServiceRange(
+  service: { description?: string | null; price_ht?: number | null; price_ttc?: number | null },
+): { min: number; max: number; unit: string } {
   const desc = service.description || ''
   const match = desc.match(/\[unit:([^|]+)\|min:([\d.]+)\|max:([\d.]+)\]/)
   if (match) {
