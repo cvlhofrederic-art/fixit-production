@@ -23,8 +23,75 @@ Logiciel du syndic judiciaire / administrateur provisoire de copropriété (loi 
   statut, les échanges et les documents du prestataire reviennent dans « Suivi prestataire » (rafraîchi toutes les
   15 s). Route `app/api/administrateur-judiciaire/ordres-prestataire` (cookie, rôle syndic ou super admin), règles
   dans `lib/administrateur-judiciaire/ordres-prestataire.ts` ; côté client, seuls des types sont importés de
-  `lib/syndic/`. Tests : `tests/api/administrateur-judiciaire-ordres-prestataire.test.ts`,
+  `lib/syndic/`, plus la marque des ordres (`lib/syndic/ordres-module-judiciaire.ts`, fichier sans dépendance).
+  Tests : `tests/api/administrateur-judiciaire-ordres-prestataire.test.ts`,
   `tests/administrateur-judiciaire/ordres-service-vitfix.test.tsx`.
+
+## Ordres de service et espace Syndic : cloisonnement (décision du 18/12/2026)
+
+Un ordre envoyé par le module est une ligne de `syndic_missions` marquée (`demandeur_role = 'administrateur_judiciaire'`)
+et ses messages portent `metadata.origine`. Les lecteurs de l'espace Syndic écartent ces lignes par cette marque. La
+marque, les deux filtres et la règle du Canal sont dans un seul fichier, `lib/syndic/ordres-module-judiciaire.ts`.
+
+**Ce que le cloisonnement fait.** C'est un cloisonnement **par finalité**, pas par personne. Ne voient plus les ordres
+du module :
+
+| Lecteur | Code | Effet |
+|---|---|---|
+| Missions de l'espace Syndic (listes, tableaux de bord, urgences) | `app/api/syndic/missions` | GET sans les ordres du module ; PATCH et DELETE répondent 404 « Mission introuvable » |
+| Assistant de l'espace Syndic | `lib/syndic/fixy-context-loader.ts`, `app/api/syndic/fixy-syndic` (recherche et actions) | contexte, recherche et actions sans les ordres du module |
+| Canal « Professionnels » | `app/api/syndic/canal-pro` (GET) | ni l'ordre du module, ni son fil ; activité et aperçu recalculés |
+| Portail copropriétaire et son assistant | `lib/coproprietaire/lecture.ts` | l'intervention du module et sa zone ne sont plus listées |
+| Sauvegarde automatique | `lib/scheduler/task-handlers.ts` (`backup_docs`) | le fichier déposé et le compte du courriel sans les ordres du module |
+| Ancien canal `syndic_messages` | `lib/syndic/livraison-mission.ts` | la copie « Mission assignée » n'est plus écrite pour un ordre du module |
+
+La marque est réservée en écriture : la création d'une mission depuis l'espace Syndic la refuse (400, « Valeur
+réservée »), et la validation d'une demande qui la porterait donne une mission sans rôle de demandeur.
+
+**Ce qu'il ne fait pas.**
+
+- Les mêmes comptes lisent toujours ces ordres par la route du module (`ordres-prestataire`). La restriction des
+  personnes ne vient pas de ce cloisonnement : elle dépend du contrôle d'accès de la route du module.
+- Le sens inverse repose sur `filOrdre` seul : la route du module lit les messages de toutes les conversations du
+  cabinet, puis ne renvoie que les fils du module. Un échange du Syndic qui suit un ordre du module dans la conversation
+  entre encore dans le fil « Suivi prestataire » (cas figé par un test, question posée au référent métier).
+- L'assistant de l'espace Syndic : un contexte de missions envoyé par le navigateur remplace le contexte chargé côté
+  serveur. Le filtrage serveur ne couvre pas ce que le client envoie lui-même (en pratique, il le tient de la liste
+  des missions, filtrée).
+- Le parcours du prestataire ne change pas : il ne lit jamais la marque (Messagerie > Pro, notification, agenda,
+  acceptation, démarrage, fin). `/api/booking-detail` ouvre le rendez-vous au compte qui a envoyé l'ordre : lecteur
+  côté émetteur, laissé tel quel.
+
+**Canal « Professionnels » : règle des messages.** Le module et l'espace Syndic écrivent au même prestataire dans la même
+conversation. Un message y reste visible dans le Canal s'il n'est pas écrit par le module, et : s'il est rattaché à un
+ordre (acceptation, démarrage, fin), que cet ordre n'est pas du module ; s'il vient du prestataire sans rattachement
+(réponse libre, document), que le dernier message côté donneur d'ordre qui le précède n'est pas du module (règle du
+dernier interlocuteur). Une conversation n'est retirée de la liste que si elle ne porte plus aucun message visible et
+que tous ses messages ont été lus.
+
+**Limites connues, non traitées.**
+
+- Pas de règle en base (RLS) sur la marque : le titulaire lit encore la conversation partagée et `syndic_missions` par
+  l'API directe. Non retenu par la décision (les mêmes comptes lisent par la route du module).
+- Recherche de l'assistant : 50 lignes lues pour 10 rendues ; au-delà de 40 ordres du module qui répondent à la
+  recherche, la réponse peut compter moins de 10 missions. Le texte du modèle entre toujours sans échappement dans le
+  filtre de recherche existant (le filtre du module n'y entre pas).
+- Canal : les 50 conversations sont choisies sur l'activité tenue par la base, que le module fait encore bouger.
+- Messages de réservation recopiés dans la conversation : sans marque, ils suivent la règle du Canal.
+- Données déjà sorties, non effacées : réponses de l'assistant gardées dans l'historique, données reçues par le
+  fournisseur d'IA, sauvegardes déjà déposées, copies déjà écrites dans `syndic_messages`.
+- À confirmer sur une base réelle : un chemin JSON dans un filtre `or` (`metadata->>origine`). En cas de refus, le
+  Canal répond 500 : la panne est visible, il n'y a pas de fuite.
+- Une conversation propre au module supprimerait le partage : chantier à part.
+
+Ce cloisonnement relève de la protection des données par défaut (RGPD, art. 25, paragraphe 2, applicable depuis le
+25/05/2018). Le texte n'a pas été relu pour ce chantier et le partage des obligations entre le cabinet et l'éditeur
+reste ouvert. Ce n'est pas un avis juridique.
+
+Tests : `tests/lib/syndic-ordres-module-judiciaire.test.ts`, `tests/api/syndic-missions-hors-module.test.ts`,
+`tests/api/fixy-syndic-hors-module.test.ts`, `tests/api/syndic-canal-pro-hors-module.test.ts`,
+`tests/api/pro-messagerie-ordre-module.test.ts`, `tests/lib/scheduler-sauvegarde-hors-module.test.ts`, ajouts dans
+`tests/api/copro-espace.test.ts`, `tests/lib/syndic-livraison-mission.test.ts`, `tests/api/syndic-demandes-valider.test.ts`.
 
 ## Isolement (« ne pas mélanger »)
 
