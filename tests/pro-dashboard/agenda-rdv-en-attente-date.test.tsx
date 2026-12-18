@@ -4,14 +4,23 @@
  * format de la fiche du rendez-vous du même écran (jour de la semaine, quantième, mois), lue en UTC pour tomber le même
  * jour quel que soit le fuseau de l'appareil : le test tourne à la Martinique (UTC-4), où une date lue à minuit UTC
  * puis affichée à l'heure locale donnerait la veille. Données fictives.
+ * Puis, décision de Frédéric du 18/12/2026 : l'année s'affiche quand le rendez-vous n'est pas de l'année en cours, dans
+ * l'encadré comme sur la fiche du rendez-vous. Le test fige la date du jour au 18/12/2026.
+ * Relecture adverse du même soir : le premier du mois s'écrit « 1er » en français, « 1 » en portugais.
  */
-import { afterAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 
 const h = vi.hoisted(() => ({ locale: 'fr' }))
 const TZ_INITIAL = process.env.TZ
 process.env.TZ = 'America/Martinique'
 afterAll(() => { process.env.TZ = TZ_INITIAL })
+// Date du jour figée (le reste des minuteurs reste réel) : « l'année en cours » est 2026.
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-18T12:00:00Z'))
+})
+afterAll(() => { vi.useRealTimers() })
 
 vi.mock('@/lib/i18n/context', () => ({ useTranslation: () => ({ t: (k: string) => k }), useLocale: () => h.locale }))
 vi.mock('@/lib/api-client', () => ({ authFetch: vi.fn(async () => Response.json({})) }))
@@ -24,15 +33,15 @@ const EN_ATTENTE = {
   address: '1 rue Exemple, Marseille', services: { name: 'Diagnostic fuite' },
 }
 
-function monter() {
+function monter(enAttente: object = EN_ATTENTE, fiche: object | null = null) {
   const rien = vi.fn()
   render(
     <CalendarSection
-      artisan={null} bookings={[]} services={[]} pendingBookings={[EN_ATTENTE] as never} completedBookings={[]} totalRevenue={0}
+      artisan={null} bookings={[]} services={[]} pendingBookings={[enAttente] as never} completedBookings={[]} totalRevenue={0}
       calendarView="week" setCalendarView={rien} selectedDay="2026-12-16" setSelectedDay={rien}
       showNewRdv={false} setShowNewRdv={rien} newRdv={{ client_name: '', service_id: '', date: '', time: '', address: '', notes: '', phone: '', duration: '' }} setNewRdv={rien}
       showAbsenceModal={false} setShowAbsenceModal={rien} newAbsence={{ start_date: '', end_date: '', reason: '', label: '' }} setNewAbsence={rien}
-      showBookingDetail={false} setShowBookingDetail={rien} selectedBooking={null} setSelectedBooking={rien}
+      showBookingDetail={fiche !== null} setShowBookingDetail={rien} selectedBooking={fiche as never} setSelectedBooking={rien}
       getCalendarTitle={() => 'semaine du 14 décembre 2026'} navigateCalendar={rien} getCalendarHours={() => ['08:00', '09:00']}
       getBookingsForDate={() => []} isDateAbsent={() => ({ absent: false, reason: '', label: '', source: '', id: '' })}
       getWorkingWeekDates={() => []} getMonthDays={() => ({ days: [], firstDay: new Date(), lastDay: new Date() })}
@@ -57,6 +66,42 @@ describe('encadré des rendez-vous en attente de validation : date lisible', () 
     monter()
     expect(screen.getByText('sexta-feira, 18 de dezembro proDash.calendar.a 14:00')).toBeInTheDocument()
     expect(screen.queryByText(/2026-12-18/)).toBeNull()
+    cleanup()
+  })
+
+  const JANVIER = { ...EN_ATTENTE, id: 'p2', booking_date: '2027-01-04' }
+
+  it('rendez-vous d’une autre année : l’année s’affiche (français et portugais)', () => {
+    h.locale = 'fr'
+    monter(JANVIER)
+    expect(screen.getByText('lundi 4 janvier 2027 proDash.calendar.a 14:00')).toBeInTheDocument()
+    cleanup()
+    h.locale = 'pt'
+    monter(JANVIER)
+    expect(screen.getByText('segunda-feira, 4 de janeiro de 2027 proDash.calendar.a 14:00')).toBeInTheDocument()
+    cleanup()
+  })
+
+  it('fiche du rendez-vous : même règle, année seulement hors de l’année en cours', () => {
+    h.locale = 'fr'
+    monter(EN_ATTENTE, { ...JANVIER, id: 'f1', status: 'confirmed' })
+    expect(screen.getByText('lundi 4 janvier 2027')).toBeInTheDocument()
+    cleanup()
+    monter(JANVIER, { ...EN_ATTENTE, id: 'f2', status: 'confirmed' })
+    expect(screen.getByText('vendredi 18 décembre')).toBeInTheDocument()
+    cleanup()
+  })
+
+  it('premier du mois : « 1er » en français, dans l’encadré et sur la fiche ; « 1 » en portugais', () => {
+    const PREMIER = { ...EN_ATTENTE, id: 'p3', booking_date: '2027-01-01' }
+    h.locale = 'fr'
+    monter(PREMIER, { ...EN_ATTENTE, id: 'f3', status: 'confirmed', booking_date: '2026-12-01' })
+    expect(screen.getByText('vendredi 1er janvier 2027 proDash.calendar.a 14:00')).toBeInTheDocument()
+    expect(screen.getByText('mardi 1er décembre')).toBeInTheDocument()
+    cleanup()
+    h.locale = 'pt'
+    monter(PREMIER)
+    expect(screen.getByText('sexta-feira, 1 de janeiro de 2027 proDash.calendar.a 14:00')).toBeInTheDocument()
     cleanup()
   })
 })
