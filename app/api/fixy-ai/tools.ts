@@ -53,8 +53,8 @@ type Fourchette = { min: number; max: number }
 /**
  * Fourchette demandée à Fixy (price_min, price_max), bornes remises dans l'ordre ; aucune borne : null. Une seule borne
  * donne un prix unique, sauf avec `deuxBornes` (modification : elle ramènerait une fourchette à un prix unique). Sinon,
- * le message d'erreur renvoyé au modèle : prix illisible, borne manquante, ou prix sous un autre nom (price_ht,
- * price_ttc, price), qui serait ignoré sans le dire.
+ * le motif du refus, affiché dans le chat sur l'action en échec (le modèle ne le reçoit pas) : prix illisible, borne
+ * manquante, ou prix sous un autre nom (price_ht, price_ttc, price), qui serait ignoré sans le dire.
  */
 function fourchetteDemandee(p: Record<string, unknown>, deuxBornes = false): Fourchette | null | string {
   if (['price', 'price_ht', 'price_ttc'].some(cle => p[cle] !== undefined)) {
@@ -243,7 +243,7 @@ export const TOOLS: Record<string, ToolDef> = {
   },
 
   update_service: {
-    description: 'Modifier un service existant (nom, prix, durée). Prix : toujours price_min et price_max, égaux pour un prix unique, 0 et 0 pour « sur devis »',
+    description: 'Modifier un service existant (nom, prix, durée). Pour changer le prix : price_min et price_max ensemble, égaux pour un prix unique, 0 et 0 pour « sur devis » ; sans changement de prix, ne les envoie pas',
     params: '{ service_id: string, name?: string, price_min?: number, price_max?: number, duration_minutes?: number, description?: string }',
     requiresConfirmation: false,
     execute: async (p, artisanId) => {

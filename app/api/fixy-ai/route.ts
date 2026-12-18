@@ -63,7 +63,7 @@ function buildSystemPrompt(context: Record<string, any>, locale?: string, agenda
 
   // Services : prix lu dans l'étiquette de la description (navigateur d'avant : dans les colonnes minimum et maximum)
   const serviceLines = (context.services || []).map((s: Record<string, unknown>) =>
-    `- ID:${s.id} | ${s.name} | ${s.active ? 'ACTIF' : 'INACTIF'} | ${prixAnnonceParFixy(s as PrestationCatalogue)} | ${s.duration_minutes || 60}min`
+    `- ID:${s.id} | ${s.name} | ${s.active ? 'ACTIF' : 'INACTIF'} | ${prixAnnonceParFixy(s as PrestationCatalogue)} | ${Number(s.duration_minutes) || 60}min`
   ).join('\n') || '(Aucun)'
 
   // Availability

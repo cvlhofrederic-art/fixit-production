@@ -210,6 +210,8 @@ describe('consigne de Fixy : prix des prestations et montant dicté', () => {
     const prompt = await consigne({})
     expect(prompt).toContain('ne le mets jamais dans amount')
     expect(prompt).toContain('motif à prix unique : ne le demande pas')
+    // Renommage ou durée seuls : aucune borne envoyée (0 et 0 passeraient la prestation en « sur devis »).
+    expect(prompt).toContain('sans changement de prix, ne les envoie pas')
     expect(prompt).toContain('"tool": "update_service", "params": { "service_id": "...", "price_min": 80, "price_max": 80 }')
     expect(prompt).not.toMatch(/price_ht|price_ttc/)
   })
