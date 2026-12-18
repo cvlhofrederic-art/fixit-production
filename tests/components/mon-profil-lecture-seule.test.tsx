@@ -459,11 +459,15 @@ describe('Mon profil : photo et logo au clavier, identité visuelle, partage du 
   it.each(LANGUES)('%s : photo et logo côte à côte, l’un sous l’autre quand la carte est trop étroite pour les deux', async (langue) => {
     const page = await afficherMonProfil(langue, { orgRole: 'artisan', artisan: TITULAIRE })
     const [photo, logo] = champsFichier(page)
-    let grille = photo.parentElement
-    while (grille && !grille.contains(logo)) grille = grille.parentElement
-    expect(grille?.style.display).toBe('grid')
-    // Deux colonnes fixes (1fr 1fr) débordaient : 333 px de contenu pour 223 px de grille à 1024 px de large.
-    expect(grille?.style.gridTemplateColumns).toMatch(/^repeat\(auto-fit, minmax\(min\(100%, \d+px\), 1fr\)\)$/)
+    let rangee = photo.parentElement
+    while (rangee && !rangee.contains(logo)) rangee = rangee.parentElement
+    // Deux colonnes fixes (1fr 1fr) débordaient : 333 px de contenu pour 223 px de grille à 1024 px de large. Les deux
+    // blocs passent à la ligne d'eux-mêmes : chacun garde sa largeur minimale (min-width auto), propre à chaque design.
+    expect(rangee?.style.display).toBe('flex')
+    expect(rangee?.style.flexWrap).toBe('wrap')
+    const blocs = [...(rangee?.children ?? [])] as HTMLElement[]
+    expect(blocs.map((bloc) => [bloc.contains(photo) || bloc.contains(logo), bloc.style.flexGrow, bloc.style.minWidth]))
+      .toEqual([[true, '1', ''], [true, '1', '']])
   })
 
   it.each(LANGUES)('%s : « Partager » annulé ne dit rien ; refusé par le navigateur, le lien est copié', async (langue) => {

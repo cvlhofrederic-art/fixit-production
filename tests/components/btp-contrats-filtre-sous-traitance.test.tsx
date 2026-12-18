@@ -88,24 +88,26 @@ describe('Contratos — filtre « Sous-traitance »', () => {
 })
 
 describe('Contratos — statut, référence, fenêtre de création', () => {
-  const VERT = 'rgb(34, 197, 94)'
-  const ROUGE = 'rgb(239, 68, 68)'
   /** Pastille de statut de chaque ligne : libellé et couleur. */
   const statuts = (c: HTMLElement) => [...c.querySelectorAll('tbody tr')].map(tr => {
     const pastille = tr.querySelectorAll('td')[5]?.querySelector('span')
-    return [pastille?.textContent, pastille?.style.color]
+    return { libelle: pastille?.textContent, couleur: pastille?.style.color }
   })
 
   it.each([
-    ['fr', [['Actif', VERT], ['Expiré', ROUGE]]],
-    ['pt', [['Ativo', VERT], ['Expirado', ROUGE]]],
-  ] as const)('%s : statut dans la langue de l’écran, en vert ou en rouge, quelle que soit la langue de création', (langue, attendus) => {
-    const enregistres = [
-      { ...contrat('c-000001', 'Maintenance', 'Entretien chaudière'), statut: 'Actif' },
-      { ...contrat('c-000002', 'Manutenção', 'Manutenção do elevador'), statut: 'Expirado' },
-    ]
+    ['fr', ['Actif', 'Actif', 'Expiré', 'Expiré', 'Suspendu']],
+    ['pt', ['Ativo', 'Ativo', 'Expirado', 'Expirado', 'Suspenso']],
+  ] as const)('%s : statut dans la langue de l’écran, à la couleur de son statut quelle que soit la langue de création', (langue, libelles) => {
+    // Actif et expiré enregistrés en français puis en portugais ; « Suspendu » a la couleur des autres statuts (orange).
+    const enregistres = ['Actif', 'Ativo', 'Expiré', 'Expirado', 'Suspendu']
+      .map((statut, i) => ({ ...contrat(`c-00000${i + 1}`, 'Maintenance', 'Entretien chaudière'), statut }))
     localStorage.setItem(`fixit_contrats_${FICHE.id}`, JSON.stringify(enregistres))
-    expect(statuts(monter(langue))).toEqual(attendus)
+    const lignes = statuts(monter(langue))
+    expect(lignes.map(l => l.libelle)).toEqual(libelles)
+    // Couleurs comparées entre elles, pas à une valeur : le nouveau design les écrit en variables (var(--tv-green, …)).
+    const [actif, actifAutreLangue, expire, expireAutreLangue, autre] = lignes.map(l => l.couleur)
+    expect([actifAutreLangue, expireAutreLangue]).toEqual([actif, expire])
+    expect(new Set([actif, expire, autre]).size).toBe(3)
     // Rien n'est réécrit : chaque contrat garde le libellé enregistré.
     expect(localStorage.getItem(`fixit_contrats_${FICHE.id}`)).toBe(JSON.stringify(enregistres))
   })
