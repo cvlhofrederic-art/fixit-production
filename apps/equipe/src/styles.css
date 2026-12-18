@@ -529,6 +529,11 @@ input {
   margin-bottom: 18px;
 }
 
+/* Échec d'ouverture, juste sous le document touché : l'écart de la liste suffit. */
+.documents > .message {
+  margin: 0;
+}
+
 .documents-categorie {
   margin: 0;
   font-size: 15px;

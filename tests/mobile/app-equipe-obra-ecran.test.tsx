@@ -9,9 +9,10 @@
  * l'adresse, la période, « Abrir no mapa » vers Plans, le planning (Hoje, Amanhã) et les documents par catégorie ; un
  * document s'ouvre par son adresse signée, un seul à la fois, et seulement s'il vient du stockage de l'appli ; un
  * document retiré, une obra plus affectée, une session expirée ou une feuille Safari indisponible se disent ; l'échec
- * d'un document au-dessus des documents ; un refus définitif retire la fiche gardée, une coupure de réseau la garde avec
- * ses dates (plus « Hoje » le lendemain) ; rien ne s'ouvre une fois la fiche quittée. L'horloge du téléphone est figée
- * au 18/12/2026, le jour de la fiche simulée.
+ * d'un document sous ce document, celui de « Atualizar » au-dessus du pied ; un refus définitif retire la fiche gardée,
+ * une coupure de réseau, une session expirée, un 429 ou un 5xx la gardent (avec ses dates, plus « Hoje », le
+ * lendemain) ; rien ne s'ouvre une fois la fiche quittée. L'horloge du téléphone est figée au 18/12/2026, le jour de
+ * la fiche simulée.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -288,7 +289,8 @@ describe('fiche d’une obra', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Lista de compras/ }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Este documento já não está disponível. Atualize a obra.')
-    expect(within(sectionDocuments()).getByRole('alert')).toBeInTheDocument()
+    // Le document a disparu de la liste relue : l'échec se dit en tête des documents.
+    expect(within(sectionDocuments()).getByRole('heading', { level: 2 }).nextElementSibling).toBe(screen.getByRole('alert'))
     expect(appelsA('/api/btp/equipa/obra')).toHaveLength(2)
     expect(screen.queryByRole('button', { name: /Lista de compras/ })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Cola de azulejo/ })).toBeEnabled()
@@ -316,18 +318,23 @@ describe('fiche d’une obra', () => {
     expect(m.ouvrir).not.toHaveBeenCalled()
   })
 
-  it('un échec d’ouverture se dit au-dessus des documents, là où le salarié a touché', async () => {
+  it('un échec d’ouverture se dit sous le document touché, même au bas d’une longue liste', async () => {
+    const fichas = Array.from({ length: 10 }, (_, i) => ({ ...COLA, id: `doc-ficha-${i + 1}`, titre: `Ficha ${i + 1}` }))
     reseau({
+      fiche: async () => ({ ...FICHE, documents: fichas }),
       lien: async () => {
         throw new ErreurReseau()
       },
     })
     rendreFiche()
-    fireEvent.click(await screen.findByRole('button', { name: /Lista de compras/ }))
+    const derniere = await screen.findByRole('button', { name: /Ficha 10/ })
+    fireEvent.click(derniere)
 
-    expect(await within(sectionDocuments()).findByRole('alert')).toHaveTextContent('Sem ligação. Verifique a rede e tente de novo.')
+    const alerte = await screen.findByRole('alert')
+    expect(alerte).toHaveTextContent('Sem ligação. Verifique a rede e tente de novo.')
+    expect(derniere.nextElementSibling).toBe(alerte)
     expect(screen.getAllByRole('alert')).toHaveLength(1)
-    await waitFor(() => expect(screen.getByRole('button', { name: /Lista de compras/ })).toBeEnabled())
+    await waitFor(() => expect(derniere).toBeEnabled())
     expect(appelsA('/api/btp/equipa/obra')).toHaveLength(1)
   })
 
@@ -386,6 +393,30 @@ describe('fiche d’une obra', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Esta obra não lhe está atribuída (ou já não está em curso).')
     expect(screen.queryByText('Betonagem da laje')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Lista de compras/ })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    [401, 'non_authentifie', 'A sua sessão terminou. Entre de novo.', true],
+    [429, 'trop_de_demandes', 'Demasiados pedidos seguidos. Aguarde um minuto e tente de novo.', false],
+    [503, 'perimetre_illisible', 'O serviço não está disponível de momento. Tente de novo dentro de instantes.', false],
+  ])('« Atualizar » refusé (%i %s) : la fiche reste, et l’échec se dit au-dessus du pied', async (statut, code, message, reconnexion) => {
+    let lectures = 0
+    reseau({
+      fiche: async () => {
+        if (++lectures === 1) return FICHE
+        throw new ErreurApi(statut, code)
+      },
+    })
+    rendreFiche()
+    await screen.findAllByText('Betonagem da laje')
+    fireEvent.click(screen.getByRole('button', { name: 'Atualizar' }))
+
+    const alerte = await screen.findByRole('alert')
+    expect(alerte).toHaveTextContent(message)
+    expect(alerte.nextElementSibling?.tagName).toBe('FOOTER')
+    expect(screen.getAllByText('Betonagem da laje')).toHaveLength(2)
+    expect(screen.getByRole('button', { name: /Lista de compras/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Entrar de novo' }) !== null).toBe(reconnexion)
   })
 
   it('le lendemain, fiche gardée faute de réseau : utile hors ligne, avec ses dates au lieu de « Hoje » et « Amanhã »', async () => {

@@ -12,10 +12,11 @@
 // navigation hors de l'appli, et iOS ouvre Plans pour une adresse maps.apple.com (la feuille Safari l'afficherait
 // comme une page web).
 //
-// Un échec se dit là où le salarié regarde : en haut pour la fiche, au-dessus des documents pour un document touché.
+// Un échec se dit là où le salarié regarde : sous le document touché, au-dessus du pied pour « Atualizar », en haut
+// sinon (premier chargement, retour au premier plan ou du réseau, fiche retirée).
 // Un refus qui ne passera pas en relisant (obra plus affectée, compte sans accès) retire la fiche gardée ; une coupure
 // de réseau, une session expirée, un 429 ou un 5xx la gardent, encore utile hors ligne.
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { Browser } from '@capacitor/browser'
 import type { ChantierDuTelephone } from '@/lib/btp/pointage-regles'
 import {
@@ -62,8 +63,21 @@ function adresseDuStockage(url: unknown): url is string {
   }
 }
 
-/** Échec affiché : en haut de la fiche, ou au-dessus des documents pour l'ouverture d'un document. */
-type EchecFiche = EchecLisible & { lieu: 'fiche' | 'documents' }
+/**
+ * Échec affiché, et ce qui l'a causé : la lecture de la fiche (en haut), « Atualizar » (au-dessus du pied) ou
+ * l'ouverture d'un document (sous ce document).
+ */
+type EchecFiche = EchecLisible & { lieu: 'fiche' | 'pied' | 'documents'; document?: string }
+
+/**
+ * Où dire l'échec : 'haut', 'pied', `document:{id}` sous le document touché, ou 'documents' en tête de la section si
+ * ce document a disparu à la relecture. Sans fiche affichée, toujours en haut.
+ */
+function placeDeLEchec(echec: EchecFiche, fiche: FicheObraEquipa | null): string {
+  if (fiche === null || echec.lieu === 'fiche') return 'haut'
+  if (echec.lieu === 'pied') return 'pied'
+  return fiche.documents.some(d => d.id === echec.document) ? `document:${String(echec.document)}` : 'documents'
+}
 
 /** Refus qui ne passera pas en relisant (obra plus affectée, compte sans accès…) : ni une session expirée, ni un 429. */
 function refusDefinitif(cause: unknown): boolean {
@@ -82,7 +96,8 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
   const montee = useRef(true)
 
   // Rend l'échec de la lecture (null si la fiche est à jour) : l'ouverture d'un document peut alors en dire la cause.
-  const charger = useCallback(async (): Promise<EchecLisible | null> => {
+  // `lieu` : 'pied' quand la relecture vient de « Atualizar », pour dire l'échec là où le salarié a touché.
+  const charger = useCallback(async (lieu: 'fiche' | 'pied' = 'fiche'): Promise<EchecLisible | null> => {
     setRafraichissement(true)
     try {
       const recue = await appelApi<FicheObraEquipa>('/api/btp/equipa/obra', {
@@ -95,7 +110,7 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
     } catch (cause) {
       const lisible = echecApi(cause, 'obra', langue)
       if (refusDefinitif(cause)) setFiche(null)
-      setEchec({ ...lisible, lieu: 'fiche' })
+      setEchec({ ...lisible, lieu })
       return lisible
     } finally {
       setChargement(false)
@@ -137,8 +152,8 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
     if (ouverture !== null) return
     setOuverture(choisi.id)
     setEchec(null)
-    // L'échec se dit au-dessus des documents, là où le salarié vient de toucher.
-    const signaler = (lisible: EchecLisible) => setEchec({ ...lisible, lieu: 'documents' })
+    // L'échec se dit sous ce document, là où le salarié vient de toucher.
+    const signaler = (lisible: EchecLisible) => setEchec({ ...lisible, lieu: 'documents', document: choisi.id })
     try {
       let adresse: string
       try {
@@ -177,9 +192,14 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
   // « Hoje » et « Amanhã » seulement si la fiche est du jour du téléphone : gardée d'un autre jour (relecture
   // impossible hors réseau), elle montre ses dates.
   const reference = fiche !== null && fiche.aujourdhui === jourDuTelephone() ? fiche.aujourdhui : null
-  // L'échec d'un document se dit au-dessus des documents ; sans fiche affichée, en haut avec les autres.
-  const alerteDocuments = echec !== null && echec.lieu === 'documents' && fiche !== null ? echec : null
-  const alerteFiche = alerteDocuments === null ? echec : null
+  const place = echec === null ? null : placeDeLEchec(echec, fiche)
+  const alerte = (ici: string) =>
+    echec !== null &&
+    place === ici && (
+      <p className="message message-erreur" role="alert">
+        {echec.message}
+      </p>
+    )
 
   return (
     <main className="ecran">
@@ -191,11 +211,7 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
         <h1>{obra?.titre ?? chantier.titre}</h1>
       </header>
 
-      {alerteFiche !== null && (
-        <p className="message message-erreur" role="alert">
-          {alerteFiche.message}
-        </p>
-      )}
+      {alerte('haut')}
 
       {(adresse !== '' || periode !== null || carte !== null) && (
         <section className="carte obra-infos">
@@ -246,11 +262,7 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
 
           <section className="bloc">
             <h2 className="bloc-titre">{texte('titreDocuments', langue)}</h2>
-            {alerteDocuments !== null && (
-              <p className="message message-erreur" role="alert">
-                {alerteDocuments.message}
-              </p>
-            )}
+            {alerte('documents')}
             {fiche.documents.length === 0 ? (
               <p className="message message-info">{texte('aucunDocument', langue)}</p>
             ) : (
@@ -258,21 +270,23 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
                 <div key={groupe.categorie} className="documents">
                   <h3 className="documents-categorie">{LIBELLES_CATEGORIE_OBRA[groupe.categorie][langue]}</h3>
                   {groupe.documents.map(choisi => (
-                    <button
-                      key={choisi.id}
-                      type="button"
-                      className="carte document"
-                      onClick={() => void ouvrirDocument(choisi)}
-                      disabled={ouverture !== null}
-                      aria-busy={ouverture === choisi.id}
-                    >
-                      <span className="carte-titre">{choisi.titre}</span>
-                      <span className="carte-detail">
-                        {ouverture === choisi.id
-                          ? texte('ouvertureDocument', langue)
-                          : `${choisi.typeMime === 'application/pdf' ? 'PDF' : texte('image', langue)} · ${tailleDocumentObra(choisi.taille, langue === 'pt')}`}
-                      </span>
-                    </button>
+                    <Fragment key={choisi.id}>
+                      <button
+                        type="button"
+                        className="carte document"
+                        onClick={() => void ouvrirDocument(choisi)}
+                        disabled={ouverture !== null}
+                        aria-busy={ouverture === choisi.id}
+                      >
+                        <span className="carte-titre">{choisi.titre}</span>
+                        <span className="carte-detail">
+                          {ouverture === choisi.id
+                            ? texte('ouvertureDocument', langue)
+                            : `${choisi.typeMime === 'application/pdf' ? 'PDF' : texte('image', langue)} · ${tailleDocumentObra(choisi.taille, langue === 'pt')}`}
+                        </span>
+                      </button>
+                      {alerte(`document:${choisi.id}`)}
+                    </Fragment>
                   ))}
                 </div>
               ))
@@ -281,13 +295,14 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
         </>
       )}
 
+      {alerte('pied')}
       <footer className="pied">
         {echec?.reconnexion === true ? (
           <button type="button" className="lien" onClick={seDeconnecter}>
             {texte('reconnexion', langue)}
           </button>
         ) : (
-          <button type="button" className="lien" onClick={() => void charger()} disabled={rafraichissement}>
+          <button type="button" className="lien" onClick={() => void charger('pied')} disabled={rafraichissement}>
             {rafraichissement ? texte('rafraichissement', langue) : texte('rafraichir', langue)}
           </button>
         )}
