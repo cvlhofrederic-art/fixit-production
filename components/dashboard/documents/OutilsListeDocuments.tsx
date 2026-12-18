@@ -98,7 +98,7 @@ export function FiltreStatut<K extends string>({ options, actif, onChoisir }: Re
   onChoisir: (cle: K) => void
 }>) {
   return (
-    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+    <div className="puces-choix" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
       {options.map(option => (
         <button
           key={option.cle}

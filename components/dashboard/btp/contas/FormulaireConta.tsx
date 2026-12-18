@@ -207,11 +207,11 @@ export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, date
               <input ref={champFichier} type="file" accept={ACCEPTES} multiple hidden aria-hidden="true" tabIndex={-1}
                 onChange={e => { choisirSansEchec(e.target.files) }} />
             </div>
-            <p style={{ fontSize: 11, color: '#888', margin: '6px 0 0' }}>{T.photosAide}</p>
+            <p className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #888)', margin: '6px 0 0' }}>{T.photosAide}</p>
             {(photos.length > 0 || fichiers.length > 0) && (
               <ul style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 {photos.map(p => (
-                  <li key={p.cle} style={{ position: 'relative', width: 72, height: 72, border: '1px solid #E0E0E0', borderRadius: 6, overflow: 'hidden', background: '#FAFAFA', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, textAlign: 'center' }}>
+                  <li key={p.cle} className="encadre-doux" style={{ position: 'relative', width: 72, height: 72, border: '1px solid var(--tv-border, #E0E0E0)', borderRadius: 6, overflow: 'hidden', background: 'var(--tv-bg, #FAFAFA)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, textAlign: 'center' }}>
                     {p.apercu
                       // eslint-disable-next-line @next/next/no-img-element -- aperçu local (blob:), pas d'optimisation possible
                       ? <img src={p.apercu} alt={p.fichier.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
@@ -224,7 +224,7 @@ export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, date
                   </li>
                 ))}
                 {conta && fichiers.map(f => (
-                  <li key={f.id} style={{ display: 'flex', alignItems: 'center', gap: 6, border: '1px solid #E0E0E0', borderRadius: 6, padding: '4px 8px', fontSize: 12 }}>
+                  <li key={f.id} className="pastille-ronde" style={{ display: 'flex', alignItems: 'center', gap: 6, border: '1px solid var(--tv-border, #E0E0E0)', borderRadius: 6, padding: '4px 8px', fontSize: 12 }}>
                     <button type="button" className="v5-btn v5-btn-sm" onClick={() => { void ouvrirFichier(conta.id, f.id).then(r => { if (!r.ok) toast.error(messageContas(r.code, isPt)) }) }}>
                       {f.type === 'application/pdf' ? '📄' : '📷'} {f.nom.length > 24 ? `${f.nom.slice(0, 22)}…` : f.nom}
                     </button>
@@ -238,7 +238,7 @@ export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, date
               </ul>
             )}
             {conta?.rembourseLe && fichiers.length > 0 && (
-              <p style={{ fontSize: 11, color: '#888', margin: '6px 0 0' }}>{T.justificatifsConserves}</p>
+              <p className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #888)', margin: '6px 0 0' }}>{T.justificatifsConserves}</p>
             )}
           </div>
 
@@ -254,7 +254,7 @@ export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, date
                 </button>
               ))}
             </div>
-            {cleAide && <p style={{ fontSize: 11, color: '#888', margin: '6px 0 0' }}>{T[cleAide]}</p>}
+            {cleAide && <p className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #888)', margin: '6px 0 0' }}>{T[cleAide]}</p>}
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10 }}>
@@ -274,7 +274,7 @@ export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, date
             <legend className="v5-fl">{T.payePar}</legend>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {PAYEURS_CONTA.map(p => (
-                <label key={p} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, border: '1px solid #E0E0E0', borderRadius: 6, padding: '6px 10px', cursor: 'pointer', ...(payePar === p ? { borderColor: 'var(--tv-primary, #FFC107)', background: 'var(--tv-primary-bg, #FFF8E1)' } : {}) }}>
+                <label key={p} className="pastille-ronde" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, border: '1px solid var(--tv-border, #E0E0E0)', borderRadius: 6, padding: '6px 10px', cursor: 'pointer', ...(payePar === p ? { borderColor: 'var(--tv-primary, #FFC107)', background: 'var(--tv-primary-bg, #FFF8E1)' } : {}) }}>
                   <input type="radio" name={`${id}-paye`} value={p} checked={payePar === p} disabled={fige} onChange={() => setPayePar(p)} />
                   {LIBELLES_PAYEUR_CONTA[p][langue]}
                 </label>
@@ -288,8 +288,8 @@ export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, date
               <input type="checkbox" checked={nifEmpresa} onChange={e => setNifEmpresa(e.target.checked)} />
               {T.nifEmpresa}
             </label>
-            {nifSociete && <p style={{ fontSize: 11, color: '#888', margin: '4px 0 0' }}>{T.nifAPresenter(nifLisible(nifSociete))}</p>}
-            {!nifEmpresa && <p style={{ fontSize: 11, color: '#B45309', margin: '4px 0 0' }}>{T.aideSansNif}</p>}
+            {nifSociete && <p className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #888)', margin: '4px 0 0' }}>{T.nifAPresenter(nifLisible(nifSociete))}</p>}
+            {!nifEmpresa && <p className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-warn, #B45309)', margin: '4px 0 0' }}>{T.aideSansNif}</p>}
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10 }}>

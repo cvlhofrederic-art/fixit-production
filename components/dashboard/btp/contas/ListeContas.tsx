@@ -70,7 +70,7 @@ function CarteConta({ conta, isPt, gestion, onModifier, onSupprimer, onRembourse
             )}
             {conta.modifiable && <button type="button" className="v5-btn v5-btn-sm" onClick={() => onModifier(conta)}>✏️ {T.modifier}</button>}
             {/* Jamais une conta remboursée (pas même la gestion : annuler d'abord le remboursement). */}
-            {conta.retirable && <button type="button" className="v5-btn v5-btn-sm" style={{ color: '#DC2626' }} onClick={() => onSupprimer(conta)}>{T.supprimer}</button>}
+            {conta.retirable && <button type="button" className="v5-btn v5-btn-sm" style={{ color: 'var(--tv-red, #DC2626)' }} onClick={() => onSupprimer(conta)}>{T.supprimer}</button>}
           </div>
         )}
       </div>
