@@ -827,6 +827,9 @@
 
 /* Alerte « warning » de Météo chantiers : aucune règle dans les deux designs ; celle de .v5-al.warn. */
 .v5-app.dn-app .v5-al.warning { background: #FFEBD6; color: #8A4B06; }
+/* Encadré d'impact de Météo chantiers : taille (11 px), marges et coins de 4 px du Rétro écrits en ligne ; ceux des
+   alertes du nouveau design (.v5-al). */
+#artisan-dashboard-v5.dn-app .impact-meteo { padding: 10px 14px !important; border-radius: 14px !important; font-size: 13px !important; }
 
 /* Cartes et tuiles V22 à bordure gauche de couleur en ligne (React l'écrit border-left) : la carte et la tuile de la
    maquette n'en ont pas ; le Rétro la garde (filet gris pour les cartes : dashboard-v5-overrides.css). */
@@ -1196,11 +1199,14 @@ body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast]
 /* Pastilles forcées en bloc de 10 px (vignettes des photos) : la pastille de la maquette garde sa largeur et passe à
    la ligne au lieu de s'étirer sur toute la carte. */
 #artisan-dashboard-v5.dn-app .pastille-bloc { display: flex !important; width: fit-content; max-width: 100%; min-height: 20px !important; font-size: 11px !important; white-space: normal !important; }
-/* Absences des cases du mois de l'agenda (9 px) : l'absence de la maquette (.ag-au), une seule ligne terminée par
-   « … », coins de 6 px, 11 px, texte #8A1C3D sur rose #F8C9D6 (le rose de l'étiquette, #FDE4E4, se confondait avec la
-   case). Sans largeur propre (contain) : dans la grille repeat(7, 1fr) de l'agenda artisan, le libellé élargissait sa
-   colonne au lieu d'être coupé. */
+/* Absences des cases du mois de l'agenda, et de la première heure de la vue Semaine (9 px) : l'absence de la maquette
+   (.ag-au), une seule ligne terminée par « … », coins de 6 px, 11 px, texte #8A1C3D sur rose #F8C9D6 (le rose de
+   l'étiquette, #FDE4E4, se confondait avec la case). Sans largeur propre (contain) : dans les grilles en 1fr de
+   l'agenda artisan, le libellé élargissait sa colonne au lieu d'être coupé. */
 #artisan-dashboard-v5.dn-app .pastille-mois { display: block !important; contain: inline-size; min-height: 0 !important; overflow: hidden; padding: 2px 6px !important; border-radius: 6px !important; background: #F8C9D6; color: #8A1C3D; font-size: 11px !important; white-space: nowrap !important; text-overflow: ellipsis; }
+/* Absence sous la date, dans l'en-tête de la vue Semaine de l'agenda artisan (9 px) : 11 px, et sans largeur propre
+   comme l'absence du mois, pour être coupée par « … » au lieu d'élargir sa colonne. */
+#artisan-dashboard-v5.dn-app .absence-entete { contain: inline-size; font-size: 11px !important; }
 /* Photos de chantier : boutons et listes forcés à 10-11 px dans le panneau d'association, tailles de la maquette. */
 #artisan-dashboard-v5.dn-app .photos-chantier .v5-btn-sm[style*="font-size"] { font-size: 12px !important; }
 #artisan-dashboard-v5.dn-app .photos-chantier .v5-fi[style*="font-size"] { font-size: 13px !important; }

@@ -877,7 +877,7 @@ export function MeteoChantierSection({ userId, authUserId: authUserIdProp, isPt,
             {/* BTP impact alert message */}
             {impactMsg && worstDayLabel && (
               <div
-                className="v5-al"
+                className="v5-al impact-meteo"
                 style={{
                   marginTop: '.65rem',
                   background: m.alert === 'rouge' ? 'var(--tv-red-bg, #FFEBEE)' : 'var(--tv-warn-bg, #FFF3E0)',

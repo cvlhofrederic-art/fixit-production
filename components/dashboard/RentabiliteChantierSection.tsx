@@ -181,10 +181,13 @@ function calcScore(marge: number, joursPrevu: number, joursReel: number, benefic
   return Math.max(0, Math.min(10, Math.round(s * 10) / 10))
 }
 
-/** Couleur du score et fond de sa pastille : rôles du nouveau design, couleurs Rétro en repli (le fond : la couleur à 9 %). */
+/**
+ * Couleur du score et fond de sa pastille : rôles du nouveau design, couleurs Rétro en repli (le fond : la couleur à 9 %).
+ * « moyen » en brun, comme la note .rn-nota.warn de la maquette : l'orangé n'y donne que 4,33:1 sur son fond.
+ */
 function scoreBadge(score: number): { badge: 'rentable' | 'moyen' | 'a_risque'; color: string; fond: string } {
   if (score >= 7) return { badge: 'rentable', color: 'var(--tv-green, #2E7D32)', fond: 'var(--tv-green-light, #2E7D3218)' }
-  if (score >= 4) return { badge: 'moyen', color: 'var(--tv-warn, #EF6C00)', fond: 'var(--tv-warn-bg, #EF6C0018)' }
+  if (score >= 4) return { badge: 'moyen', color: 'var(--tv-warn-ink, #EF6C00)', fond: 'var(--tv-warn-bg, #EF6C0018)' }
   return { badge: 'a_risque', color: 'var(--tv-red, #C62828)', fond: 'var(--tv-red-bg, #C6282818)' }
 }
 

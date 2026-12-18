@@ -81,8 +81,8 @@ const CLASSES = [
   'fixy-entete', 'vide-court', 'tuile-chiffre',
   // Banc du 17/12/2026 : graphique de Statistiques, Mon profil.
   'ch-bar', 'ch-bar-v', 'ch-bar-lb', 'libelle-champ', 'bouton-fichier', 'champ-lien', 'bouton-copier',
-  // Relecture du 18/12/2026 : absences du mois de l'agenda.
-  'pastille-mois',
+  // Relectures du 18/12/2026 : absences du mois et de la semaine de l'agenda, encadré d'impact de la Météo.
+  'pastille-mois', 'absence-entete', 'impact-meteo',
 ]
 
 /** Variables de couleur ajoutées les 17 et 18/12/2026 : déclarées par le seul bloc .v5-app.dn-app. */
@@ -227,6 +227,11 @@ describe('traces du design Rétro, reprises par le nouveau design seulement', ()
       .filter(chemin => !chemin.endsWith('design-nouveau.css'))
       .map(chemin => ({ chemin, texte: lire(chemin) }))
     expect([...code, ...feuilles].filter(c => /['"`]?--tv-[a-z-]+['"`]?\s*:/.test(c.texte)).map(c => c.chemin)).toEqual([])
+    // Dans design-nouveau.css, seul le bloc .v5-app.dn-app en déclare (une règle sous .v5-app seul vaudrait en Rétro) ; le
+    // code n'en pose aucune (setProperty, clé calculée) ; les feuilles Rétro qui en lisent gardent un repli.
+    expect(regles(feuille).filter(r => /--tv-[a-z-]+\s*:/.test(r.corps)).map(r => r.selecteurs.join(', '))).toEqual(['.v5-app.dn-app'])
+    expect(code.filter(c => /['"`]--tv-/.test(c.texte)).map(c => c.chemin)).toEqual([])
+    expect(feuilles.filter(c => /var\(--tv-[a-z-]+\)/.test(c.texte)).map(c => c.chemin)).toEqual([])
     // Rentabilité : l'état du bloc (ok, moyen, risque) vient du statut, aux couleurs de la maquette.
     expect(lire('components/dashboard/RentabiliteChantierSection.tsx')).toContain('rn-niveau ${NIVEAU_RN[res.statut]}')
     for (const niveau of ['ok', 'moyen', 'risque']) expect(selecteurs).toContain(`#artisan-dashboard-v5.dn-app .rn-niveau.${niveau}`)

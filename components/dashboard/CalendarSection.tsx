@@ -273,7 +273,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
                             {date.getDate()}
                           </div>
                           {absInfo.absent && (
-                            <div style={{ fontSize: 9, color: tv.red, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: 2 }}>
+                            <div className="absence-entete" style={{ fontSize: 9, color: tv.red, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: 2 }}>
                               {absInfo.source === 'devis' ? absInfo.label : absInfo.reason}
                             </div>
                           )}
@@ -297,7 +297,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
                           return (
                             <div key={i} style={{ minHeight: 60, borderRight: i < colCount - 1 ? `1px solid ${tv.border}` : 'none', padding: 4, background: absInfo.source === 'devis' ? '#FADBD8' : '#FBE4E4' }}>
                               {hour === getCalendarHours()[0] && (
-                                <div className={isV5 ? 'v5-badge v5-badge-red' : 'v22-tag v22-tag-red'} style={{ fontSize: 9 }}>
+                                <div className={isV5 ? 'v5-badge v5-badge-red pastille-mois' : 'v22-tag v22-tag-red'} style={{ fontSize: 9 }}>
                                   {absInfo.source === 'devis' ? absInfo.label : absInfo.reason}
                                 </div>
                               )}
