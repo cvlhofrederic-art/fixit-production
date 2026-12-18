@@ -1,0 +1,146 @@
+/**
+ * Envoi d'une demande aux routes d'IA du module (agents et outils), depuis le navigateur. C'est le SEUL endroit du
+ * module qui appelle ces deux routes (garde de sources : tests/administrateur-judiciaire/garde-envoi-ia.test.ts).
+ *
+ * Décision du 18/12/2026 : les pseudonymes sont posés ici, dans le navigateur, avec tous les noms de la base locale ;
+ * le serveur ne doit plus voir les noms. Dans l'ordre, avant tout `fetch` :
+ * 1. lecture des noms connus (db/noms-connus.ts, gardés en mémoire), plus les noms de l'écran et les champs de nom du
+ *    contexte ;
+ * 2. masquage des adresses e-mail (une adresse porte souvent le nom) ; téléphones, IBAN et adresses postales restent
+ *    masqués par le serveur ;
+ * 3. pseudonymes sur toutes les chaînes des champs traités ;
+ * 4. contrôle final : aucun nom complet connu ne reste dans ces champs ;
+ * 5. marqueur de protocole `pseudonymes: 1`, puis envoi.
+ * Un échec à l'une de ces étapes : RIEN ne part (ErreurPreparationLocale, sans aucun nom dans son message).
+ *
+ * `retablir`, rendu avec la réponse, remet les vrais noms puis les adresses e-mail. La table de correspondance ne vit
+ * que dans cette fermeture, le temps de l'appel : rien n'est écrit dans le stockage du navigateur, la base locale, le
+ * journal ou une trace, et ce fichier n'écrit rien dans la console.
+ *
+ * Ce qui part encore en clair, par choix (limites écrites dans docs/administrateur-judiciaire/README.md) : la pièce
+ * entière d'une facture (`fichier`), les noms et adresses des copropriétés, un nom écrit seul en minuscules, un nom
+ * absent de la base et cité sans civilité.
+ */
+import { lireNomsConnus } from '@/lib/administrateur-judiciaire/db/noms-connus'
+import {
+  completerRepertoire,
+  contientNomComplet,
+  creerRepertoireNoms,
+  pseudonymiserAvecRepertoire,
+  type NomsConnus,
+  type RepertoireNoms,
+} from '@/lib/administrateur-judiciaire/ia/pseudonymes'
+import { resolveSanitizedToken, sanitizeContextForLLM } from '@/lib/ai/sanitize-context'
+
+export type RouteIA = 'agent' | 'outils'
+
+const ROUTES: Record<RouteIA, string> = {
+  agent: '/api/administrateur-judiciaire/agent',
+  outils: '/api/administrateur-judiciaire/outils',
+}
+
+/**
+ * Champs envoyés tels quels : énumérations et dates, nom de la copropriété du PV et liste des copropriétés d'une
+ * facture (elles servent à reconnaître l'immeuble ; ce ne sont pas des personnes), pièce entière d'une facture (le
+ * base64 serait altéré). Tout autre champ est traité : un champ nouveau l'est donc d'office.
+ */
+const CHAMPS_ENVOYES_TELS_QUELS: ReadonlySet<string> = new Set(['agent', 'tache', 'dateDuJour', 'copropriete', 'coproprietes', 'fichier'])
+
+export interface OptionsEnvoiIA {
+  signal?: AbortSignal
+  /** Noms affichés par l'écran hors de la base (expéditeur d'un courriel de démonstration). */
+  nomsEcran?: readonly string[]
+}
+
+export interface ReponseIA {
+  statut: number
+  /** Corps JSON de la réponse ; null s'il est illisible. Ses textes portent encore les pseudonymes. */
+  donnees: Record<string, unknown> | null
+  /** Texte de la réponse → vrais noms et adresses e-mail rétablis. À appliquer, puis à laisser disparaître. */
+  retablir: (texte: string) => string
+}
+
+/** Étape locale en échec : rien n'a été envoyé. Le message est fixe et ne porte aucun nom. */
+export class ErreurPreparationLocale extends Error {
+  constructor(readonly etape: 'noms' | 'remplacement' | 'controle') {
+    super(`Préparation locale de l'envoi à l'IA impossible (${etape}) : rien n'a été envoyé`)
+    this.name = 'ErreurPreparationLocale'
+  }
+}
+
+/** Répertoire de l'état courant de la base : reconstruit seulement quand la lecture rend une nouvelle liste. */
+let garde: { noms: NomsConnus; repertoire: RepertoireNoms } | null = null
+
+async function repertoireDeLaBase(): Promise<RepertoireNoms> {
+  let noms: NomsConnus
+  try {
+    noms = await lireNomsConnus()
+  } catch {
+    // L'erreur d'origine peut citer une ligne de la base : elle n'est ni relayée ni écrite.
+    throw new ErreurPreparationLocale('noms')
+  }
+  if (garde?.noms !== noms) garde = { noms, repertoire: creerRepertoireNoms(noms) }
+  return garde.repertoire
+}
+
+const estObjet = (valeur: unknown): valeur is Record<string, unknown> =>
+  typeof valeur === 'object' && valeur !== null && !Array.isArray(valeur)
+
+interface Preparation {
+  corps: Record<string, unknown>
+  retablir: (texte: string) => string
+}
+
+function preparer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms, nomsEcran: readonly string[]): Preparation {
+  const telsQuels = Object.fromEntries(Object.entries(corps).filter(([champ]) => CHAMPS_ENVOYES_TELS_QUELS.has(champ)))
+  const aTraiter = Object.fromEntries(Object.entries(corps).filter(([champ]) => !CHAMPS_ENVOYES_TELS_QUELS.has(champ)))
+  let traite: Record<string, unknown>
+  let retablirNoms: (texte: string) => string
+  let jetons: Map<string, string>
+  let repertoire: RepertoireNoms
+  try {
+    const { sanitized, tokenMap } = sanitizeContextForLLM(aTraiter, { types: ['email'] })
+    const options = { contexte: estObjet(sanitized.contexte) ? sanitized.contexte : undefined, nomsEcran }
+    repertoire = completerRepertoire(repertoireBase, options)
+    const resultat = pseudonymiserAvecRepertoire(sanitized, repertoire, options)
+    traite = resultat.donnees
+    retablirNoms = resultat.retablir
+    jetons = tokenMap
+  } catch {
+    // Le message du moteur d'expressions peut épeler un nom : il n'est ni relayé ni écrit.
+    throw new ErreurPreparationLocale('remplacement')
+  }
+  let resteUnNom: boolean
+  try {
+    resteUnNom = contientNomComplet(repertoire, traite)
+  } catch {
+    // Contrôle impossible : même règle, rien ne part.
+    throw new ErreurPreparationLocale('controle')
+  }
+  if (resteUnNom) throw new ErreurPreparationLocale('controle')
+  return {
+    corps: { ...telsQuels, ...traite, pseudonymes: 1 },
+    retablir: (texte) => {
+      const avecNoms = retablirNoms(texte)
+      return resolveSanitizedToken(avecNoms, jetons) ?? avecNoms
+    },
+  }
+}
+
+/**
+ * Poste `corps` à la route, pseudonymes posés. Rejette sans rien envoyer si la préparation locale échoue
+ * (ErreurPreparationLocale) ou si `signal` est déjà annulé ; rejette comme `fetch` si le réseau est injoignable.
+ */
+export async function posterIA(route: RouteIA, corps: Record<string, unknown>, options: OptionsEnvoiIA = {}): Promise<ReponseIA> {
+  const repertoire = await repertoireDeLaBase()
+  const { corps: envoi, retablir } = preparer(corps, repertoire, options.nomsEcran ?? [])
+  if (options.signal?.aborted) throw options.signal.reason ?? new DOMException('Envoi annulé', 'AbortError')
+  const reponse = await fetch(ROUTES[route], {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    signal: options.signal,
+    body: JSON.stringify(envoi),
+  })
+  const donnees = (await reponse.json().catch(() => null)) as unknown
+  return { statut: reponse.status, donnees: estObjet(donnees) ? donnees : null, retablir }
+}
