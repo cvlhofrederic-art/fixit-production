@@ -31,7 +31,8 @@ import { titleCaseAddress, stableDocId, isStableDocId } from '@/lib/devis-utils'
 import { ID_TABLE_ACOMPTES_DEDUITS } from '@/lib/facture-depuis-devis'
 import { codeStatutJuridiqueBtp, couvertureAssuranceBtp, mentionIdentificationBtp, statutAvecCapitalSocial, statutJuridiqueInitialBtp, statutPortugais } from '@/lib/statut-juridique-btp'
 import { estClientProfessionnel, formaterImmatriculationRcs, ligneTvaHorsClassique } from '@/lib/devis-btp-affichage'
-import { decouperAdresse } from '@/lib/devis-prerempli'
+import { decouperAdresse, libellePrixCatalogue, prixUniqueDuCatalogue } from '@/lib/devis-prerempli'
+import { descriptionAvecFourchette } from '@/lib/service-utils'
 import { fmtQty, fmtN, fmtN4 } from '@/lib/devis-format'
 import { svgToImageDataUrl } from '@/lib/signature-canvas'
 import {
@@ -195,6 +196,12 @@ const TYPES_ASSURANCE = [
 
 const fmt = (n: number) =>
   n.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €'
+
+/** Nom d'un élément du catalogue dans les listes : son prix repris par la ligne, sinon sa fourchette ; sur devis, rien. */
+const nomEtPrixCatalogue = (s: ServiceBasic) => {
+  const prix = libellePrixCatalogue(s, fmt)
+  return prix ? `${s.name} — ${prix}` : s.name
+}
 
 /**
  * Largeurs des colonnes des tableaux de lignes (Désignation, Qté, Unité, Prix, [Remise], TVA,
@@ -832,10 +839,12 @@ export default function DevisFactureFormBTP({
       .map(p => {
         // Unité du catalogue → identifiant court du devis (UNIT_CATALOGUE_TO_DEVIS), notée pour selectMotif
         const descWithUnit = `${p.description || ''} [unit:${mapCatalogueUnit(p.unit)}]`.trim()
+        // Fourchette du module (minimum, maximum), lue comme celle des prestations publiées (prixUniqueDuCatalogue).
         return {
           id: `btp_${p.id}`,
           name: p.name,
           price_ht: p.price?.min || 0,
+          price_ttc: p.price?.max || 0,
           description: descWithUnit,
         }
       })
@@ -844,14 +853,15 @@ export default function DevisFactureFormBTP({
     return [...supaServices, ...localPrest.filter(lp => !names.has(lp.name.toLowerCase()))]
   }, [services, catalogueBTP])
 
-  // Matériaux du même catalogue (type === 'mat')
+  // Matériaux du même catalogue (type === 'mat'). Leur fourchette est notée dans l'étiquette de la description, comme
+  // celle d'une prestation publiée : la liste l'affiche (nomEtPrixCatalogue) ; price_ht est le prix que la ligne
+  // reprend, une fourchette ou « sur devis » restant à chiffrer (prixUniqueDuCatalogue).
   const allMaterials = useMemo(() => catalogueBTP
     .filter(p => p.type === 'mat')
-    .map(p => ({
-      id: `btp_mat_${p.id}`,
-      name: p.name,
-      price_ht: p.price?.min || 0,
-    })), [catalogueBTP])
+    .map(p => {
+      const description = descriptionAvecFourchette('', { unit: mapCatalogueUnit(p.unit), min: p.price?.min || 0, max: p.price?.max || 0 })
+      return { id: `btp_mat_${p.id}`, name: p.name, description, price_ht: prixUniqueDuCatalogue({ description }) }
+    }), [catalogueBTP])
 
   /* ──────── Calculs ──────── */
 
@@ -1914,7 +1924,9 @@ export default function DevisFactureFormBTP({
     const service = allServices.find(s => s.id === serviceId)
     if (!service) return
 
-    const price = tvaEnabled ? (service.price_ht || 0) : (service.price_ttc || service.price_ht || 0)
+    // Le catalogue enregistre une fourchette (minimum dans price_ht, maximum dans price_ttc) : un prix unique est repris
+    // tel quel ; une fourchette ou « sur devis » reste à chiffrer, comme sur les lignes préremplies (lib/devis-prerempli.ts).
+    const price = prixUniqueDuCatalogue(service)
     // Parse unit from description metadata [unit:m2]
     const descRaw = service.description || ''
     const unitMatch = descRaw.match(/\[unit:(\w+)\]/)
@@ -1983,7 +1995,7 @@ export default function DevisFactureFormBTP({
                tvaRate: tauxTvaDefaut, totalHT: montantNetLigne(line.qty || 0, price, line.remise),
                etapes: copiedEtapes.length > 0 ? copiedEtapes : undefined }
     }))
-  }, [allServices, catalogueBTP, tvaEnabled, tauxTvaDefaut])
+  }, [allServices, catalogueBTP, tauxTvaDefaut])
 
   // svgToImageDataUrl : extrait dans lib/signature-canvas.ts (partagé avec le
   // formulaire artisan, audit 2026-06-10).
@@ -3020,7 +3032,7 @@ export default function DevisFactureFormBTP({
                                   style={{ padding: '7px 10px', cursor: 'pointer', fontSize: 11, borderBottom: '1px solid #f5f5f5', transition: 'background .1s' }}
                                   onMouseEnter={(e) => (e.currentTarget.style.background = '#f7f7f5')}
                                   onMouseLeave={(e) => (e.currentTarget.style.background = '#fff')}>
-                                  {s.name}{s.price_ht ? ` — ${fmt(s.price_ht)}` : ''}
+                                  {nomEtPrixCatalogue(s)}
                                 </div>
                               ))}
                             </div>
@@ -3172,7 +3184,7 @@ export default function DevisFactureFormBTP({
                                   style={{ padding: '7px 10px', cursor: 'pointer', fontSize: 11, borderBottom: '1px solid #f5f5f5', transition: 'background .1s' }}
                                   onMouseEnter={(e) => (e.currentTarget.style.background = '#f7f7f5')}
                                   onMouseLeave={(e) => (e.currentTarget.style.background = '#fff')}>
-                                  {s.name}{s.price_ht ? ` — ${fmt(s.price_ht)}` : ''}
+                                  {nomEtPrixCatalogue(s)}
                                 </div>
                               )) : (
                                 <div style={{ padding: '10px', fontSize: 11, color: '#999', textAlign: 'center' }}>{tx('Aucun matériau dans le catalogue')}</div>
