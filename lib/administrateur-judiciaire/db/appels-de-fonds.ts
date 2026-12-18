@@ -40,6 +40,7 @@ import {
   type NatureEcheance,
   type SousComptes450,
 } from '@/lib/administrateur-judiciaire/domain/repartition-appels'
+import { controlerQuotesPartsLots, trierLotsParNumero, type CodeAnomalieLots } from '@/lib/administrateur-judiciaire/domain/saisie-lots'
 import { DATE_DU_JOUR_ISO } from '@/lib/administrateur-judiciaire/mode'
 
 /**
@@ -176,16 +177,22 @@ const A_SAISIR = 'à saisir ou corriger dans « Lots & copropriétaires »'
  */
 function lotsDeLaCleGenerale(lots: readonly Lot[]): Lot[] {
   if (lots.length === 0) throw new Error(`Clé générale impossible : aucun lot du syndicat avec des tantièmes (${A_SAISIR}).`)
-  const tries = [...lots].sort((a, b) => a.numero.localeCompare(b.numero, 'fr', { numeric: true }))
-  const sansTantiemes = tries.filter((l) => !(Number.isInteger(l.tantiemes?.numerateur) && l.tantiemes.numerateur > 0)).map((l) => lotDansUnePhrase(l.numero.trim()))
-  if (sansTantiemes.length > 0)
+  const tries = trierLotsParNumero(lots)
+  // Mêmes contrôles que l'écran « Lots & copropriétaires » (saisie-lots.ts), messages de l'appel inchangés ; des numéros
+  // en double ne sont pas un refus pour l'appel.
+  const anomalies = controlerQuotesPartsLots(lots)
+  const anomalie = (code: CodeAnomalieLots) => anomalies.find((a) => a.code === code)
+  const sans = anomalie('sans_quote_part')
+  if (sans) {
+    const sansTantiemes = tries.filter((l) => sans.lots.includes(l.id)).map((l) => lotDansUnePhrase(l.numero.trim()))
     throw new Error(`Clé générale impossible : ${sansTantiemes.join(', ')} sans tantièmes (${A_SAISIR}) ; leur part serait appelée aux autres lots.`)
-  const bases = [...new Set(tries.map((l) => l.tantiemes.denominateur))]
-  if (bases.length > 1) throw new Error(`Clé générale impossible : tantièmes des lots sur des bases différentes (${bases.map((base) => formatNombre(base)).join(', ')}) (${A_SAISIR}).`)
-  const total = tries.reduce((s, l) => s + l.tantiemes.numerateur, 0)
-  if (total !== bases[0])
+  }
+  const bases = anomalie('bases_differentes')?.bases
+  if (bases) throw new Error(`Clé générale impossible : tantièmes des lots sur des bases différentes (${bases.map((base) => formatNombre(base)).join(', ')}) (${A_SAISIR}).`)
+  const somme = anomalie('somme_differente')
+  if (somme?.total !== undefined && somme.bases)
     throw new Error(
-      `Clé générale impossible : les lots enregistrés totalisent ${formatNombre(total)}/${formatNombre(bases[0])} tantièmes (lot manquant ou tantièmes ${A_SAISIR}) ; la part manquante serait appelée aux lots saisis.`,
+      `Clé générale impossible : les lots enregistrés totalisent ${formatNombre(somme.total)}/${formatNombre(somme.bases[0])} tantièmes (lot manquant ou tantièmes ${A_SAISIR}) ; la part manquante serait appelée aux lots saisis.`,
     )
   return tries
 }
