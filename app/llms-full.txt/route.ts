@@ -13,6 +13,7 @@
 import { CITIES, SERVICES, BLOG_ARTICLES } from '@/lib/data/seo-pages-data'
 import { FR_CITIES, FR_SERVICES } from '@/lib/data/fr-seo-pages-data'
 import { FR_BLOG_ARTICLES } from '@/lib/data/fr-blog-data'
+import { cortar } from '@/lib/seo/pt-meta'
 
 export const runtime = 'nodejs'
 
@@ -27,6 +28,21 @@ function fmtDate(input?: string): string {
   if (!input) return '2026-05-09'
   const d = new Date(input)
   return Number.isNaN(d.getTime()) ? '2026-05-09' : d.toISOString().slice(0, 10)
+}
+
+const DESCRIPTION_MAX = 150
+
+/**
+ * Description d'un métier sans ville : les `metaDesc` de SERVICES et FR_SERVICES sont des gabarits écrits pour une ville
+ * (« Pintor profissional em {city}. », « Couvreur à {city} : … »), alors que les fiches métier de ce fichier ne visent
+ * aucune ville. Le lieu part avec sa préposition. Au-delà de 150 caractères, la description s'arrête à la dernière phrase
+ * entière qui garde l'essentiel du texte, sinon sur une limite de mot.
+ */
+function descriptionSansVille(gabarit: string): string {
+  const texte = gabarit.replaceAll(/ (?:em|à) \{city\}/g, '')
+  if (texte.length <= DESCRIPTION_MAX) return texte
+  const finPhrase = texte.lastIndexOf('. ', DESCRIPTION_MAX - 1)
+  return finPhrase > DESCRIPTION_MAX * 0.6 ? texte.slice(0, finPhrase + 1) : cortar(texte, DESCRIPTION_MAX)
 }
 
 function buildContent(): string {
@@ -70,7 +86,7 @@ function buildContent(): string {
   for (const service of SERVICES.slice(0, 22)) {
     lines.push(`### ${service.name}`)
     lines.push(`- Hub : ${BASE}/pt/perto-de-mim/${service.slug}/`)
-    lines.push(`- Description : ${service.metaDesc.slice(0, 150)}`)
+    lines.push(`- Description : ${descriptionSansVille(service.metaDesc)}`)
     lines.push('')
   }
 
@@ -110,7 +126,7 @@ function buildContent(): string {
   for (const service of FR_SERVICES.slice(0, 22)) {
     lines.push(`### ${service.name}`)
     lines.push(`- Hub : ${BASE}/fr/pres-de-chez-moi/${service.slug}/`)
-    if (service.metaDesc) lines.push(`- Description : ${service.metaDesc.slice(0, 150)}`)
+    if (service.metaDesc) lines.push(`- Description : ${descriptionSansVille(service.metaDesc)}`)
     lines.push('')
   }
 
