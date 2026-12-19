@@ -11,6 +11,7 @@ import { supabaseAdmin } from '@/lib/supabase-server'
 import { sanitizeContextForLLM, resolveSanitizedToken } from '@/lib/ai/sanitize-context'
 import { ROLE_PAGES, SYNDIC_MODULES } from '@/components/syndic-dashboard/config'
 import { getSecret } from '@/lib/env'
+import { echapperLike } from '@/lib/crm/serveur'
 
 export const maxDuration = 30
 
@@ -104,7 +105,10 @@ export async function execSearchDossier(client: any, cabinetId: string | null, q
     return { coproprios: [], missions: [], signalements: [] }
   }
 
-  const term = `%${trimmed}%`
+  // Terme cherché tel quel : % et _ échappés, * retirée (echapperLike), puis motif entre guillemets doubles, \ et "
+  // échappés, que PostgREST lit d'un seul tenant : une virgule ou une parenthèse du terme ne change plus le filtre .or().
+  const motif = `%${echapperLike(trimmed)}%`
+  const term = `"${motif.replace(/[\\"]/g, (c) => `\\${c}`)}"`
 
   const [coproRes, missionRes, signalRes] = await Promise.all([
     client

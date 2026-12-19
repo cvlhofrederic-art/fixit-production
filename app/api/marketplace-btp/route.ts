@@ -36,6 +36,10 @@ const listingBodySchema = z.object({
   vendeur_phone: z.string().optional(),
 })
 
+// Filtre « type » de la liste publique : les deux choix de l'écran (MarketplaceProBTPSection : Vente, Location). La
+// valeur entre dans un filtre .or() de la requête faite avec la clé service : toute autre valeur est refusée.
+const typeFiltreSchema = z.enum(['vente', 'location'])
+
 function getAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -61,6 +65,8 @@ export async function GET(req: NextRequest) {
     const ae_only     = searchParams.get('ae_only')       // true → only accessible_ae
     const user_id     = searchParams.get('user_id')       // mes annonces
     const limit       = Math.min(parseInt(searchParams.get('limit') || '50') || 50, 100)
+    // type entre tel quel dans le filtre .or() plus bas : une virgule ou une parenthèse y ajouterait ses conditions.
+    if (type && !typeFiltreSchema.safeParse(type).success) return NextResponse.json({ error: 'Données invalides' }, { status: 400 })
 
     let query = getAdmin()
       .from('marketplace_listings')
