@@ -136,6 +136,8 @@ describe('posterIA — pseudonymes posés dans le navigateur', () => {
       ['Devis-Atelier-Brumaire.SARL.pdf', 'Devis Prestataire 1.pdf'],
       ['Kervaliec2026.pdf', 'Copropriétaire 1 2026.pdf'],
       ['12Trévignon_Maëlle', '12 Copropriétaire 1'],
+      // Rien de reconnu : le nom part tel qu'il a été choisi.
+      ['2026-12_facture.v2.pdf', '2026-12_facture.v2.pdf'],
       // Séparateur entouré d'espaces : inchangé.
       ['Atelier Brumaire - fuite Ondine Kervaliec.pdf', 'Prestataire 1 - fuite Copropriétaire 1.pdf'],
     ]
@@ -151,7 +153,7 @@ describe('posterIA — pseudonymes posés dans le navigateur', () => {
   it('nom de fichier, limites figées (L1, L3) : nom seul en minuscules ou collé à d’autres lettres, envoyé tel quel', async () => {
     const { appels } = espionnerFetch()
     for (const nomFichier of ['facture-kervaliec.pdf', 'FactureKervaliec.pdf']) await posterIA('outils', { tache: 'saisie-facture', fichier: '', nomFichier, coproprietes: [] })
-    expect(appels.map((appel) => appel.corps.nomFichier)).toEqual(['facture kervaliec.pdf', 'FactureKervaliec.pdf'])
+    expect(appels.map((appel) => appel.corps.nomFichier)).toEqual(['facture-kervaliec.pdf', 'FactureKervaliec.pdf'])
   })
 
   it('noms de l’écran : remplacés même absents de la base', async () => {

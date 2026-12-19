@@ -10,6 +10,7 @@
  *    masqués par le serveur ;
  * 3. nom du fichier d'une facture : « - », « _ » et « . » lus comme des espaces, lettres et chiffres décollés (un nom
  *    de fichier colle les mots : « Facture-Jean-Duffour.pdf ») ; pseudonymes sur toutes les chaînes des champs traités ;
+ *    un nom de fichier où rien n'a été reconnu part tel qu'il a été choisi ;
  * 4. contrôle final : aucun nom complet connu ne reste dans ces champs, ses mots séparés par des espaces, des traits
  *    d'union ou des tirets bas (un nom collé à une lettre ou à un chiffre, un nom d'un seul mot relié par un trait
  *    d'union ne sont pas vus) ;
@@ -114,7 +115,9 @@ interface Preparation {
 function preparer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms, nomsEcran: readonly string[]): Preparation {
   const telsQuels = Object.fromEntries(Object.entries(corps).filter(([champ]) => CHAMPS_ENVOYES_TELS_QUELS.has(champ)))
   const aTraiter = Object.fromEntries(Object.entries(corps).filter(([champ]) => !CHAMPS_ENVOYES_TELS_QUELS.has(champ)))
-  if (typeof aTraiter.nomFichier === 'string') aTraiter.nomFichier = nomDeFichierLisible(aTraiter.nomFichier)
+  const nomFichier = typeof aTraiter.nomFichier === 'string' ? aTraiter.nomFichier : null
+  const nomLisible = nomFichier === null ? null : nomDeFichierLisible(nomFichier)
+  if (nomLisible !== null) aTraiter.nomFichier = nomLisible
   let traite: Record<string, unknown>
   let retablirNoms: (texte: string) => string
   let jetons: Map<string, string>
@@ -125,6 +128,8 @@ function preparer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms
     repertoire = completerRepertoire(repertoireBase, options)
     const resultat = pseudonymiserAvecRepertoire(sanitized, repertoire, options)
     traite = resultat.donnees
+    // Rien n'a été reconnu dans le nom du fichier : il part tel qu'il a été choisi.
+    if (nomLisible !== null && traite.nomFichier === nomLisible) traite = { ...traite, nomFichier }
     retablirNoms = resultat.retablir
     jetons = tokenMap
   } catch {
