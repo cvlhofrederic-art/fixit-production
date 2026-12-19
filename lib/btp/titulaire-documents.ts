@@ -105,7 +105,9 @@ export function famillesLisibles(perimetre: PerimetreBtp): FamilleDocument[] {
  *
  * Défense en profondeur : depuis les migrations 20261115 (visiteurs sans compte) et 20261219 (comptes connectés), ces
  * colonnes ne se lisent plus avec une clé du navigateur ; ce filtre évite qu'une route authentifiée, qui lit la fiche
- * avec la clé service, les serve de sa propre initiative.
+ * avec la clé service, les serve de sa propre initiative. Il ne retire que celles-ci : d'autres colonnes que la
+ * migration 20261219 ferme au navigateur (parrainage, abonnement, réglages fiscaux, dernière connexion…) passent encore
+ * par cette voie.
  *
  * L'en-tête portugais prend le NIPC dans `siret`, comme le formulaire BTP le valide (9 ou 14 chiffres) : aucun champ
  * retiré ici n'entre dans un devis.

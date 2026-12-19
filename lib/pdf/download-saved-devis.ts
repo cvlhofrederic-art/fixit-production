@@ -14,7 +14,7 @@
 import type { Locale } from '@/lib/i18n/config'
 import type { ProductLine, DevisAcompte, CustomTable, FraisAnnexeItem } from '@/lib/devis-types'
 import { supabase } from '@/lib/supabase'
-import { chargerRibProfil } from '@/lib/rib-profil'
+import { chargerRibProfil, type RibProfil } from '@/lib/rib-profil'
 import { generateDevisPdfV3 } from '@/lib/pdf/devis-pdf-v3'
 import { getDecennaleEligibility } from '@/lib/decennale-eligibility'
 import { buildV2Input, type BuildV2InputParams } from '@/lib/pdf/build-v2-input'
@@ -434,6 +434,19 @@ async function downloadWithV2(doc: SavedDevis, ctx: DownloadContext): Promise<vo
 // ─── V3 path — design BTP (inchangé, utilisé uniquement par pro_societe) ───
 // `action` : 'download' (bouton de la liste) ou 'fichier' (téléchargement groupé : rien n'est téléchargé ici,
 // le fichier final — Factur-X compris — est rendu à l'appelant).
+// RIB du profil lu une fois par téléchargement : chaque écran crée son contexte au clic, et les PDF d'un même lot
+// (téléchargement groupé) partagent le leur. Un lot d'anciens documents ne relit donc pas le RIB à chaque PDF.
+const ribParTelechargement = new WeakMap<DownloadContext, Promise<RibProfil | null>>()
+
+function ribDuProfil(ctx: DownloadContext): Promise<RibProfil | null> {
+  let rib = ribParTelechargement.get(ctx)
+  if (!rib) {
+    rib = chargerRibProfil()
+    ribParTelechargement.set(ctx, rib)
+  }
+  return rib
+}
+
 async function genererAvecV3(
   doc: SavedDevis,
   ctx: DownloadContext,
@@ -471,7 +484,7 @@ async function genererAvecV3(
       // RIB : jamais lu dans la fiche, dont les moyens de paiement sont refusés aux comptes connectés. Même source que
       // le formulaire BTP (/api/artisan-payment-info), qui contrôle le droit d'un salarié sur ceux de sa société.
       if (!resolvedIban) {
-        const rib = await chargerRibProfil()
+        const rib = await ribDuProfil(ctx)
         if (rib) {
           resolvedIban = rib.iban
           resolvedBic = rib.bic

@@ -99,6 +99,23 @@ describe('downloadSavedDevis (BTP) — RIB d’un ancien document', () => {
     expect(e).toMatchObject({ iban: '', bic: '', companySiret: SIRET_VALIDE })
     expect(recu.lecturesRib).toBe(1)
   })
+
+  it('lot d’anciens documents (téléchargement groupé, un seul contexte) : le RIB du profil est lu une fois', async () => {
+    recu.rib = { iban: 'IBAN-EXEMPLE-PROFIL', bic: 'BIC-EXEMPLE' }
+    const { produireFichierDocument } = await import('@/lib/pdf/download-saved-devis')
+    const ctx = { locale: 'fr' as const, t: (k: string) => k, artisan: { id: '11111111-2222-3333-4444-555555555555' }, useBtpDesign: true }
+    for (const numero of ['DEV-2026-030', 'DEV-2026-031', 'DEV-2026-032']) await produireFichierDocument(document({ docNumber: numero }) as never, ctx)
+    expect(recu.entrees.map((e) => e.iban)).toEqual(['IBAN-EXEMPLE-PROFIL', 'IBAN-EXEMPLE-PROFIL', 'IBAN-EXEMPLE-PROFIL'])
+    expect(recu.lecturesRib).toBe(1)
+  })
+
+  it('deux téléchargements séparés (un contexte par clic) : le RIB est relu, jamais celui d’un clic précédent', async () => {
+    recu.rib = { iban: 'IBAN-EXEMPLE-ANCIEN', bic: 'BIC-EXEMPLE' }
+    await telecharger(document())
+    recu.rib = { iban: 'IBAN-EXEMPLE-NOUVEAU', bic: 'BIC-EXEMPLE' }
+    expect(await telecharger(document())).toMatchObject({ iban: 'IBAN-EXEMPLE-NOUVEAU' })
+    expect(recu.lecturesRib).toBe(2)
+  })
 })
 
 describe('downloadSavedDevis (BTP) — libellés alignés sur le formulaire', () => {

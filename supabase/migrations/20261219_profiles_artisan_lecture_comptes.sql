@@ -10,10 +10,10 @@
 -- d'identité, le parrainage et les réglages fiscaux. La migration 20261115 n'avait limité que les visiteurs sans compte.
 --
 -- Ce que fait le script :
---   1. vérifie que la table a toutes les colonnes que lisent le tableau de bord pro et l'espace mobile (colonnes_ecrans,
---      SELECT_PROPRE_FICHE de lib/fiche-publique.ts ; un test compare les deux) ;
---   2. retire au rôle authenticated la lecture de la table entière, puis colonne par colonne (un droit accordé colonne
---      par colonne survit au retrait sur la table) ;
+--   1. vérifie que la table a toutes les colonnes que lisent le tableau de bord pro et l'espace mobile (colonnes_ecrans :
+--      SELECT_PROPRE_FICHE de lib/fiche-publique.ts au 19/12, liste figée dans les tests, COLONNES_COMPTES_20261219) ;
+--   2. retire au rôle authenticated la lecture de la table (ce retrait emporte aussi les droits qu'il aurait reçus
+--      colonne par colonne : documentation de REVOKE) ;
 --   3. lui rend la lecture de toutes les colonnes de la table sauf les colonnes privées (colonnes_privees : liste de
 --      tests/helpers/colonnes-profiles-artisan.ts, moins auto_reply_message, insurance_number et type_activite, que les
 --      écrans du compte lisent : réponse automatique envoyée aux clients, numéro d'assurance et type d'activité imprimés
@@ -23,8 +23,10 @@
 -- Inchangés : la politique de lecture des lignes (fiches actives), les droits d'écriture des comptes connectés, ceux des
 -- visiteurs sans compte (anon, migration 20261115) et du serveur (service_role). Aucune ligne n'est lue ni modifiée.
 -- Rejouable : relancé, il aboutit au même état.
--- Une colonne ajoutée plus tard à la table reste illisible par les comptes connectés tant qu'un
--- `grant select (colonne) on public.profiles_artisan to authenticated` ne l'ouvre pas.
+-- Une colonne ajoutée plus tard à la table reste illisible par les comptes connectés tant qu'une nouvelle migration
+-- ne l'ouvre pas (« grant select (colonne) on public.profiles_artisan to authenticated ») ; une fois exécuté en
+-- production, ce script ne se modifie plus. Un test exige cette migration pour toute colonne ajoutée à
+-- SELECT_PROPRE_FICHE.
 --
 -- Ordre de mise en production :
 --   1. fusionner et déployer le code (le tableau de bord et l'espace mobile nomment leurs colonnes ; le RIB des PDF BTP
@@ -75,7 +77,6 @@ declare
     'updated_at', 'user_id', 'verified', 'zone_radius_km'
   ];
   manquantes text;
-  toutes text;
   lisibles text;
   privees_lisibles text;
   ecrans_illisibles text;
@@ -101,18 +102,12 @@ begin
   end if;
 
   select string_agg(quote_ident(attname), ', ' order by attnum)
-    into toutes
-    from pg_attribute
-   where attrelid = 'public.profiles_artisan'::regclass and attnum > 0 and not attisdropped;
-
-  select string_agg(quote_ident(attname), ', ' order by attnum)
     into lisibles
     from pg_attribute
    where attrelid = 'public.profiles_artisan'::regclass and attnum > 0 and not attisdropped
      and not (attname = any (colonnes_privees));
 
   execute 'revoke select on table public.profiles_artisan from authenticated';
-  execute format('revoke select (%s) on table public.profiles_artisan from authenticated', toutes);
   execute format('grant select (%s) on table public.profiles_artisan to authenticated', lisibles);
 
   select string_agg(attname, ', ' order by attnum)
