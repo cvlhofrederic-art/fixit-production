@@ -190,6 +190,11 @@ describe('/api/dce-analyse (BTP)', () => {
     lots: [{ numero: '1', intitule: 'Couverture' }], budget: 50000, deadline: '2026-12-31',
   }
 
+  // Route réservée aux sociétés BTP depuis le 19/12/2026 (constat F16 du test d'intrusion du 18/12/2026).
+  beforeEach(() => {
+    h.utilisateur = { id: 'u-btp', app_metadata: { role: 'pro_societe' } }
+  })
+
   it('modèle retiré chez Groq : Workers AI produit l’analyse ; le nom du modèle n’est plus rendu', async () => {
     const { appels } = groqRetireWorkersAIRepond('{"analyseMarche":{"resume":"Marché de couverture"}}')
     const reponse = await dceAnalyse(requete('/api/dce-analyse', demande))
