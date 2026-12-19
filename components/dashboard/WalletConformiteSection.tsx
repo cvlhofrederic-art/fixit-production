@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useRef } from 'react'
+import { toast } from 'sonner'
 import { supabase } from '@/lib/supabase'
 import { safeOpen, originesSupabase } from '@/lib/security/safe-url'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
@@ -481,9 +482,14 @@ export default function WalletConformiteSection({ artisan, orgRole = 'artisan' }
             setScanning(prev => ({ ...prev, [docKey]: false }))
           }
         }
+      } else {
+        // Réponse en erreur (session, droits, limite d'envois, format, taille, serveur) : rien n'est enregistré, on le
+        // dit. Jamais data.error tel quel : français (anglais pour la limite d'envois), parfois un détail interne.
+        toast.error(t('proDash.messagerie.docErreurEnvoi'))
       }
     } catch (e) {
       console.error('Upload wallet doc error:', e)
+      toast.error(t('proDash.messagerie.docErreurEnvoi'))
     } finally {
       setUploading(prev => ({ ...prev, [docKey]: false }))
       setShowUploadModal(null)
