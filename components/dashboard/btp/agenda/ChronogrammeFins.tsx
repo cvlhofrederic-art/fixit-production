@@ -32,9 +32,9 @@ export default function ChronogrammeFins({ chantiers, aujourdhui, isPt, dateLoca
   const court = (cle: string) => new Date(`${cle}T12:00:00`).toLocaleDateString(dateLocale, { day: 'numeric', month: 'short' })
   return (
     <div className="v5-card" style={{ marginBottom: 16 }}>
-      <div style={{ padding: '16px 20px', borderBottom: '1px solid #E5E7EB', display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+      <div className="carte-entete" style={{ padding: '16px 20px', borderBottom: '1px solid #E5E7EB', display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
         <span className="v5-st">{isPt ? 'Cronograma de fim das obras' : 'Chronogramme des fins de chantier'}</span>
-        <span style={{ fontSize: 11, color: '#666' }}>
+        <span className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #666)' }}>
           {isPt ? 'Obras por iniciar ou em curso com data de fim prevista' : 'Chantiers en attente ou en cours ayant une fin prévue'}
         </span>
       </div>
@@ -53,7 +53,7 @@ export default function ChronogrammeFins({ chantiers, aujourdhui, isPt, dateLoca
                   style={{ all: 'unset', cursor: 'pointer', display: 'grid', gridTemplateColumns: 'minmax(140px, 1.2fr) 2fr auto', gap: 12, alignItems: 'center', width: '100%' }}>
                   <span style={{ minWidth: 0 }}>
                     <span style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#1a1a1a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.jalon.titre}</span>
-                    <span style={{ display: 'block', fontSize: 11, color: '#666' }}>
+                    <span className="chrono-detail" style={{ display: 'block', fontSize: 11, color: 'var(--tv-text-mid, #666)' }}>
                       {l.jalon.dateDebut ? `${court(l.jalon.dateDebut)} → ` : ''}{court(l.jalon.dateFin as string)}
                       {l.jalon.client ? ` · ${l.jalon.client}` : ''}
                     </span>
@@ -62,14 +62,14 @@ export default function ChronogrammeFins({ chantiers, aujourdhui, isPt, dateLoca
                     <span style={{ position: 'absolute', inset: 0, width: `${l.enRetard ? 100 : pct}%`, background: c.barre, borderRadius: 4 }} />
                   </span>
                   <span style={{ fontSize: 11, fontWeight: 700, color: c.texte, background: c.fond, padding: '3px 8px', borderRadius: 10, whiteSpace: 'nowrap' }}>
-                    {l.enRetard ? '⚠️ ' : '🏁 '}{libelleEcheance(l.joursRestants, isPt, { jours: l.joursRetard, parDefaut: semaineParDefaut(l.jalon.joursTravail) })}
+                    {l.enRetard ? '⚠️ ' : <span className="emoji-retro emoji-titre">🏁 </span>}{libelleEcheance(l.joursRestants, isPt, { jours: l.joursRetard, parDefaut: semaineParDefaut(l.jalon.joursTravail) })}
                   </span>
                 </button>
               </li>
             )
           })}
           {lignes.length > MAX_LIGNES && (
-            <li style={{ paddingTop: 8, fontSize: 11, color: '#666' }}>
+            <li className="aide-champ" style={{ paddingTop: 8, fontSize: 11, color: 'var(--tv-text-secondary, #666)' }}>
               {isPt ? `+ ${lignes.length - MAX_LIGNES} outras obras` : `+ ${lignes.length - MAX_LIGNES} autres chantiers`}
             </li>
           )}

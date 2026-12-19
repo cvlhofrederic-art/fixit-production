@@ -130,7 +130,7 @@ function ChoixOnglet({ onglet, onChoisir, tp }: Readonly<{ onglet: Onglet; onCho
               className="fen-rapide-bloc"
               style={{
                 flex: 1, padding: 10, borderRadius: 6, cursor: 'pointer',
-                border: `1.5px solid ${actif ? VERT : '#ddd'}`, background: actif ? FOND_VERT : '#fff',
+                border: `1.5px solid ${actif ? VERT : 'var(--tv-border, #ddd)'}`, background: actif ? FOND_VERT : '#fff',
               }}
             >
               <input
@@ -138,7 +138,7 @@ function ChoixOnglet({ onglet, onChoisir, tp }: Readonly<{ onglet: Onglet; onCho
                 onChange={() => onChoisir(cle)} style={{ marginRight: 8 }}
               />
               <strong style={{ fontSize: 13 }}>{titre}</strong>
-              <div style={{ fontSize: 11, color: '#666', marginTop: 3 }}>{tp(TEXTES_ONGLET[cle].aide)}</div>
+              <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #666)', marginTop: 3 }}>{tp(TEXTES_ONGLET[cle].aide)}</div>
             </label>
           )
         })}
@@ -169,7 +169,7 @@ function LigneAcompte({ numero, ordre, montant, paye, jour, onBasculer, onJour, 
       className="fen-rapide-bloc"
       style={{
         display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '8px 12px', borderRadius: 6,
-        fontSize: 13, border: `1px solid ${vert ? VERT : '#ddd'}`, background: vert ? FOND_VERT : '#fff',
+        fontSize: 13, border: `1px solid ${vert ? VERT : 'var(--tv-border, #ddd)'}`, background: vert ? FOND_VERT : '#fff',
       }}
     >
       <label style={{ display: 'flex', alignItems: 'center', gap: 8, flex: '1 1 180px', cursor: paye ? 'default' : 'pointer' }}>
@@ -197,7 +197,7 @@ function ListeAcomptes<T extends object>({ acomptes, jours, setJours, montant, c
   tp: Traduire
 }>) {
   if (acomptes.length === 0) {
-    return <p style={{ margin: '0 0 16px', fontSize: 13, color: '#666' }}>{tp('aucunAcompte')}</p>
+    return <p className="vide-court" style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--tv-text-mid, #666)' }}>{tp('aucunAcompte')}</p>
   }
   // Coché : jour du jour ; décoché : retiré. Un acompte déjà payé ne se décoche pas (case désactivée).
   const basculer = (cle: string) => setJours(avant => {
@@ -384,7 +384,7 @@ export default function PaiementFactureModal<T extends object>({
           </p>
         )}
 
-        <p style={{ margin: '0 0 16px', fontSize: 11, color: jourInvalide ? ROUGE : 'var(--tv-text-mid, #888)' }}>
+        <p className="aide-champ" style={{ margin: '0 0 16px', fontSize: 11, color: jourInvalide ? ROUGE : 'var(--tv-text-mid, #888)' }}>
           {tp(texteAide(jourInvalide, ecranFinal && jourFinal === '', ecranFinal && jourSolde !== null && jourFinal === jourSolde))}
         </p>
 
@@ -392,7 +392,7 @@ export default function PaiementFactureModal<T extends object>({
           <button
             type="button"
             onClick={onClose}
-            style={{ padding: '8px 16px', borderRadius: 4, border: '1px solid #ddd', background: '#fff', cursor: 'pointer' }}
+            style={{ padding: '8px 16px', borderRadius: 4, border: '1px solid var(--tv-border, #ddd)', background: '#fff', cursor: 'pointer' }}
           >
             {tp('annuler')}
           </button>
@@ -400,9 +400,10 @@ export default function PaiementFactureModal<T extends object>({
             type="button"
             disabled={!actif}
             onClick={() => { void enregistrer() }}
+            className="factures-valider"
             style={{
               padding: '8px 16px', borderRadius: 4, border: 'none', fontWeight: 700,
-              background: actif ? VERT : '#ddd', color: actif ? '#fff' : '#666', cursor: actif ? 'pointer' : 'not-allowed',
+              background: actif ? VERT : 'var(--tv-green, #ddd)', color: actif ? '#fff' : 'var(--tv-card-bg, #666)', cursor: actif ? 'pointer' : 'not-allowed',
             }}
           >
             {tp('enregistrer')}

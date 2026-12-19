@@ -1209,7 +1209,7 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
                                   {p.price > 0 ? (
                                     <>
                                       {p.price.toFixed(2)} €
-                                      {isBest && <div className="v22-ref" style={{ color: tv.green, textTransform: 'uppercase', fontSize: '9px' }}>{locale === 'pt' ? 'Melhor preço' : 'Meilleur prix'}</div>}
+                                      {isBest && <div className="v22-ref appro-meilleur" style={{ color: tv.green, textTransform: 'uppercase', fontSize: '9px' }}>{locale === 'pt' ? 'Melhor preço' : 'Meilleur prix'}</div>}
                                       {!isBest && saving > 0 && (
                                         <div className="v22-ref" style={{ color: tv.red }}>+{saving.toFixed(2)} €</div>
                                       )}
