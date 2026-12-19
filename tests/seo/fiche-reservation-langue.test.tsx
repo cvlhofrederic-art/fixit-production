@@ -11,7 +11,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import ArtisanProfilePage from '@/app/fr/artisan/[id]/page'
 
@@ -26,6 +26,8 @@ const etat = vi.hoisted(() => {
     locale: 'pt' as 'pt' | 'fr',
     session: null as null | { access_token: string; user: Record<string, unknown> },
     reponseReservation: (() => new Promise(() => {})) as () => Promise<unknown>,
+    reservations: [] as Record<string, unknown>[],
+    envois: [] as Record<string, unknown>[],
     fiche: {
       id: ficheId,
       slug: 'construcoes-ribeiro',
@@ -100,10 +102,13 @@ beforeEach(() => {
   vi.setSystemTime(new Date(2026, 11, 21, 8, 0)) // lundi 21 décembre 2026
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
-    if (init?.method === 'POST') return etat.reponseReservation()
+    if (init?.method === 'POST') {
+      etat.envois.push(JSON.parse(String(init.body)))
+      return etat.reponseReservation()
+    }
     if (url.startsWith('/api/availability-services')) return json({ data: { 1: ['s-poda'] } })
     if (url.startsWith('/api/availability')) return json({ data: DISPONIBILITES })
-    if (url.startsWith('/api/bookings')) return json({ data: [] })
+    if (url.startsWith('/api/bookings')) return json({ data: etat.reservations })
     if (url.startsWith('/api/reviews')) return json({ reviews: [] })
     if (url.startsWith('/api/favorites')) return json({ favorites: [] })
     return new Promise(() => {})
@@ -116,6 +121,8 @@ afterEach(() => {
   vi.restoreAllMocks()
   etat.session = null
   etat.reponseReservation = () => new Promise(() => {})
+  etat.reservations = []
+  etat.envois = []
 })
 
 // Mots propres au français (absents du portugais) et lettres que le portugais n'emploie pas : un seul signale un texte
@@ -395,4 +402,41 @@ describe.each(['pt', 'fr'] as const)('fiche publique, parcours de réservation s
 it('la route des réservations écrit toujours « délai minimum de <n>h », que la fiche traduit sous /pt', () => {
   const route = readFileSync(join(process.cwd(), 'app', 'api', 'bookings', 'route.ts'), 'utf8')
   expect(route).toMatch(/délai minimum de \$\{\w+\}h/)
+})
+
+// Le jour choisi dans le calendrier est une date locale à 0 h. Converti par toISOString, il devenait la veille dès que
+// le fuseau du navigateur est en avance sur UTC (France toute l'année, Portugal l'été) : la réservation partait à la
+// veille du jour choisi, et les créneaux déjà pris se cherchaient sur la veille (relevé le 19/12/2026, présent depuis
+// février 2026). Le fuseau est fixé avant l'horloge figée du beforeEach (lundi 21 décembre 2026, 8 h à Paris).
+describe('fiche publique, jour de la réservation dans un fuseau en avance sur UTC (Paris)', () => {
+  const fuseauInitial = process.env.TZ
+  beforeAll(() => {
+    process.env.TZ = 'Europe/Paris'
+  })
+  afterAll(() => {
+    if (fuseauInitial === undefined) delete process.env.TZ
+    else process.env.TZ = fuseauInitial
+  })
+
+  it('la réservation part au jour choisi, pas à la veille', async () => {
+    etat.session = { access_token: 'jeton', user: { id: 'client-1', user_metadata: { full_name: 'Marie Dupont' } } }
+    await ouvrirFiche('fr')
+    allerAuCalendrier('fr')
+    envoyerReservation('fr')
+    await waitFor(() => expect(etat.envois).toHaveLength(1))
+    expect(etat.envois[0]).toMatchObject({ booking_date: '2026-12-22', booking_time: '10:00' })
+  })
+
+  it('un créneau déjà pris ce jour-là est indisponible, et celui de la veille ne déborde pas sur lui', async () => {
+    etat.reservations = [
+      { booking_date: '2026-12-22', booking_time: '10:00:00', duration_minutes: 60, status: 'confirmed' },
+      { booking_date: '2026-12-21', booking_time: '11:00:00', duration_minutes: 60, status: 'confirmed' },
+    ]
+    await ouvrirFiche('fr')
+    allerAuCalendrier('fr')
+    choisirJour('22')
+    expect(screen.getByRole('button', { name: '10:00' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '11:00' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: '09:00' })).toBeEnabled()
+  })
 })
