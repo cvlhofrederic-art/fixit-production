@@ -370,7 +370,7 @@ export default function DevisSection({
                           </button>
                           <button onClick={() => {
                             const { docNumber: _dn, id: _id, status: _st, sentAt: _sa, savedAt: _svd, signatureData: _sig, ...rest } = doc
-                            setConvertingDevis({ ...rest, id: Date.now().toString(), docType: 'devis', isDuplicate: true })
+                            setConvertingDevis({ ...rest, id: stableDocId(), docType: 'devis', isDuplicate: true })
                             setShowDevisForm(true)
                           }}
                             className="v22-btn v22-btn-sm" title={t('proDash.devis.dupliquerDevis')}>
@@ -816,9 +816,9 @@ function DevisSectionV5({
                           // Strip les champs liés à l'identité/état du devis d'origine
                           // pour que le nouveau reçoive un numéro chrono frais via fetchDocNumber
                           const { docNumber: _dn, id: _id, status: _st, sentAt: _sa, savedAt: _svd, signatureData: _sig, ...rest } = doc
-                          // BTP : identifiant UUID, sinon l'enregistrement automatique du duplicata (sans
-                          // numéro) est refusé par la synchronisation. Artisan : identifiant historique.
-                          const idDuplicata = orgRole === 'pro_societe' ? stableDocId() : Date.now().toString()
+                          // Identifiant UUID, artisan comme BTP : la synchronisation reconnaît le duplicata à son
+                          // identifiant (horodaté, il était cherché par numéro, et refusé sans numéro).
+                          const idDuplicata = stableDocId()
                           const duplicata = { ...rest, id: idDuplicata, docType: 'devis' as const, isDuplicate: true }
                           // BTP : le nouveau devis porte l'adresse du siège du jour (profil), pas celle du devis copié.
                           const adresseSiege = orgRole === 'pro_societe' ? adresseSiegeProfil(artisan) : ''
