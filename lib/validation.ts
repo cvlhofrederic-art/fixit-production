@@ -2264,10 +2264,14 @@ export const devisSyncSchema = z.object({
 // Annulation d'un devis ou facture émis. La raison est conservée comme preuve
 // fiscale (Code commerce L123-22). Identification par numero (clé naturelle
 // connue côté UI) ; l'API résout le UUID via numero + artisan_user_id.
+// `id` : identifiant du document dans le navigateur (UUID, lib/devis-utils.isStableDocId), envoyé quand il est stable.
+// La ligne trouvée par numéro doit le porter, sinon rien n'est annulé (un autre document a ce numéro, 18/12/2026).
 export const documentCancelSchema = z.object({
   docType: z.enum(['devis', 'facture']),
   numero: z.string().min(1, 'numero requis').max(100),
   reason: z.string().min(5, 'Raison trop courte (5 caractères min)').max(500, 'Raison trop longue (500 max)'),
+  // Identifiant du document dans la liste : UUID, ou horodatage historique (isLegacyDocId, lib/devis-utils.ts).
+  id: z.string().regex(/^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d{10,16})$/i).optional(),
 })
 
 // ── Devis status update POST schema (FR-V7) ─────────────────────────────────
