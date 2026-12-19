@@ -644,7 +644,7 @@ export default function ArtisanProfilePage() {
       <div className="min-h-screen flex items-center justify-center">
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-4 border-yellow border-t-transparent mx-auto"></div>
-          <p className="mt-4 text-gray-500">Chargement du profil...</p>
+          <p className="mt-4 text-gray-500">{isPt ? 'A carregar o perfil...' : 'Chargement du profil...'}</p>
         </div>
       </div>
     )

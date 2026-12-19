@@ -185,7 +185,7 @@ export default function ParrainageSection({ artisan, orgRole }: ParrainageSectio
             </>
           ) : (
             <div style={{ padding: 12 }}>
-              <p style={{ color: '#666', fontSize: 12 }}>{isPt ? 'A gerar o seu link...' : 'Génération de votre lien...'}</p>
+              <p className="aide-champ" style={{ color: 'var(--tv-text-mid, #666)', fontSize: 12 }}>{isPt ? 'A gerar o seu link...' : 'Génération de votre lien...'}</p>
             </div>
           )}
         </div>
