@@ -36,6 +36,7 @@ export type CodeRefusDocuments =
   | 'annulation_impossible'
   | 'numero_autre_document'
   | 'brouillon_deja_emis'
+  | 'suppression_impossible'
 
 export const MESSAGES_REFUS_DOCUMENTS: Record<CodeRefusDocuments, { fr: string; pt: string }> = {
   societe_non_resolue: {
@@ -181,6 +182,11 @@ export const MESSAGES_REFUS_DOCUMENTS: Record<CodeRefusDocuments, { fr: string; 
   brouillon_deja_emis: {
     fr: "Ce document n'est plus un brouillon en ligne : il n'a pas été supprimé. Rechargez la page pour voir son état à jour.",
     pt: 'Este documento já não é um rascunho online: não foi eliminado. Recarregue a página para ver o estado atualizado.',
+  },
+  // Suppression d'un brouillon qui a échoué en base (/api/pro/documents/etat) : rien n'est supprimé.
+  suppression_impossible: {
+    fr: 'La suppression a échoué. Réessayez.',
+    pt: 'A eliminação falhou. Tente novamente.',
   },
 }
 

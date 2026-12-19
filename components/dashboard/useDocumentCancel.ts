@@ -123,9 +123,9 @@ export function useDocumentCancel<T extends CancellableDoc>(
       // 10 factures DB ont disparu de l'UI après une annulation parce que ce pattern
       // tronquait le state au contenu localStorage uniquement.
       setSavedDocuments(prev => prev.filter(d => !matchDoc(d, doc)))
-      // La base garde le document émis : rien n'y a été supprimé. Il revient dans la liste et dans le navigateur, et le
-      // refus se dit. Sinon il quittait l'écran sans un mot, puis revenait au rechargement (relecture du 18/12/2026).
-      const garderLeDocument = () => {
+      // Rien n'a été supprimé en base (document que la base garde émis, refus du serveur) : il revient dans la liste et
+      // dans le navigateur. Sinon il quittait l'écran, puis revenait au rechargement (relecture du 18/12/2026).
+      const remettreLeDocument = () => {
         const remettre = (cle: string, avant: T[]) => {
           const retires = avant.filter(d => matchDoc(d, doc))
           if (retires.length === 0) return
@@ -135,7 +135,6 @@ export function useDocumentCancel<T extends CancellableDoc>(
         remettre(`fixit_documents_${artisanId}`, docs)
         remettre(`fixit_drafts_${artisanId}`, drafts)
         setSavedDocuments(prev => (prev.some(d => matchDoc(d, doc)) ? prev : [...prev, doc]))
-        toast.error(messageRefusDocuments({ message: '', code: 'brouillon_deja_emis' }, estPt))
       }
       // Soft-delete DB si le brouillon y est AUSSI persisté (id UUID stable).
       // Sans ça, un brouillon synchronisé en base (ex. DEV-2026-010) réapparaît
@@ -150,8 +149,11 @@ export function useDocumentCancel<T extends CancellableDoc>(
           // qu'un mot ait été prononcé.
           void changerEtatDocumentSociete('supprimer_brouillon', docType, dbId).then(resultat => {
             if (resultat.ok) return
-            if (resultat.code === 'brouillon_deja_emis') garderLeDocument()
-            else toast.error(messageRefusDocuments(resultat, estPt))
+            // Refus : le serveur n'a rien supprimé, le document revient. Seule exception, rare : la réponse de la base
+            // perdue après l'écriture (la corbeille suivante répond alors une réussite). Il ne revient pas s'il n'est pas
+            // en base (resté dans le navigateur : la suppression locale suffit) ni si l'issue est inconnue (réseau).
+            if (resultat.code !== 'document_introuvable' && resultat.code !== 'reseau_indisponible') remettreLeDocument()
+            toast.error(messageRefusDocuments(resultat, estPt))
           })
         } else {
           const table = docType === 'facture' ? 'factures' : 'devis'
@@ -165,14 +167,17 @@ export function useDocumentCancel<T extends CancellableDoc>(
             .eq('status', 'draft')
             .then(async ({ error, count }: { error: unknown; count: number | null }) => {
               if (error) { console.warn('[doc-delete] soft-delete DB échoué', error); return }
-              // Aucune ligne touchée : brouillon resté dans le navigateur (rien en base), ou ligne que la base garde
-              // émise. Celle-ci seule ne doit pas quitter l'écran en silence.
-              if (count !== 0) return
+              // Aucune ligne touchée, ou nombre non rendu : brouillon resté dans le navigateur (rien en base), ligne
+              // déjà supprimée, ou ligne que la base garde émise. Celle-ci seule ne doit pas quitter l'écran en silence :
+              // la relecture la reconnaît (émise et non supprimée).
+              if (count) return
               // eslint-disable-next-line @typescript-eslint/no-explicit-any
               const { data: emise, error: erreurLecture } = await (supabase.from(table) as any)
                 .select('id').eq('id', dbId).neq('status', 'draft').is('deleted_at', null).maybeSingle()
               if (erreurLecture) { console.warn('[doc-delete] relecture après la suppression échouée', erreurLecture); return }
-              if (emise) garderLeDocument()
+              if (!emise) return
+              remettreLeDocument()
+              toast.error(messageRefusDocuments({ message: '', code: 'brouillon_deja_emis' }, estPt))
             })
             .catch((e: unknown) => console.warn('[doc-delete] soft-delete DB échoué', e))
         }

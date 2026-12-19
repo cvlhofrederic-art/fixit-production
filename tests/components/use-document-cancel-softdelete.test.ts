@@ -216,14 +216,72 @@ describe('useDocumentCancel — corbeille d\'un document que la base garde émis
     expect(from).not.toHaveBeenCalled()
   })
 
-  it('salarié invité : un autre refus codé est dit dans la langue de l\'écran (il partait en français sur /pt)', async () => {
+  it("salarié invité : un autre refus (droits) → le document revient, et le refus se dit dans la langue de l'écran (il partait en français sur /pt)", async () => {
     langue.valeur = 'pt'
     vi.mocked(changerEtatDocumentSociete).mockResolvedValue({
       ok: false, message: MESSAGES_REFUS_DOCUMENTS.aucun_droit_modification.fr, code: 'aucun_droit_modification',
     })
-    const { setSavedDocuments } = liste([ENVOYE, AUTRE])
+    const { suivi, setSavedDocuments } = liste([ENVOYE, AUTRE])
     supprimer(setSavedDocuments, true)
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(MESSAGES_REFUS_DOCUMENTS.aucun_droit_modification.pt))
+    // Rien n'a été supprimé en base : il quittait l'écran, puis revenait au rechargement (relecture du 19/12/2026).
+    expect(suivi.etat).toEqual(expect.arrayContaining([ENVOYE, AUTRE]))
+    expect(JSON.parse(localStorage.getItem(CLE_DOCS) || '[]')).toEqual(expect.arrayContaining([ENVOYE, AUTRE]))
+  })
+
+  // Le serveur n'a rien écrit : session expirée (aucun appel), écriture refusée par la base, réponse sans code.
+  it.each([
+    ['session expirée', { ok: false as const, message: MESSAGES_REFUS_DOCUMENTS.session_expiree.fr, code: 'session_expiree' as const }],
+    ["échec de l'écriture", { ok: false as const, message: 'La suppression a échoué. Réessayez.', code: 'suppression_impossible' as const }],
+    ['réponse sans code', { ok: false as const, message: 'Document illisible. Réessayez dans un instant.' }],
+  ])('salarié invité : %s → le document revient, et l\'échec se dit', async (_cas, resultat) => {
+    vi.mocked(changerEtatDocumentSociete).mockResolvedValue(resultat)
+    const { suivi, setSavedDocuments } = liste([ENVOYE, AUTRE])
+    supprimer(setSavedDocuments, true)
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+    expect(suivi.etat).toEqual(expect.arrayContaining([ENVOYE, AUTRE]))
+    expect(JSON.parse(localStorage.getItem(CLE_DOCS) || '[]')).toEqual(expect.arrayContaining([ENVOYE, AUTRE]))
+  })
+
+  // Rien à remettre : pas en base (la suppression locale suffit), ou issue inconnue (réseau coupé après l'écriture ?).
+  it.each([
+    ['document_introuvable', MESSAGES_REFUS_DOCUMENTS.document_introuvable],
+    ['reseau_indisponible', MESSAGES_REFUS_DOCUMENTS.reseau_indisponible],
+  ] as const)("salarié invité : %s → le document reste supprimé à l'écran, et le refus se dit", async (code, textes) => {
+    langue.valeur = 'pt'
+    vi.mocked(changerEtatDocumentSociete).mockResolvedValue({ ok: false, message: textes.fr, code })
+    const { suivi, setSavedDocuments } = liste([ENVOYE, AUTRE])
+    supprimer(setSavedDocuments, true)
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(textes.pt))
+    expect(suivi.etat).toEqual([AUTRE])
+    expect(JSON.parse(localStorage.getItem(CLE_DOCS) || '[]')).toEqual([AUTRE])
+  })
+
+  // Nombre de lignes non rendu (en-tête Content-Range absent) : la relecture décide seule (relecture du 19/12/2026).
+  it('titulaire : nombre de lignes non rendu, document émis en base → il revient, et le refus se dit', async () => {
+    base.touchees = null
+    base.emise = { id: STABLE_ID }
+    const { suivi, setSavedDocuments } = liste([ENVOYE, AUTRE])
+    supprimer(setSavedDocuments)
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(MESSAGES_REFUS_DOCUMENTS.brouillon_deja_emis.fr))
+    expect(suivi.etat).toEqual(expect.arrayContaining([ENVOYE, AUTRE]))
+    expect(JSON.parse(localStorage.getItem(CLE_DOCS) || '[]')).toEqual(expect.arrayContaining([ENVOYE, AUTRE]))
+  })
+
+  it("titulaire : nombre de lignes non rendu, rien d'émis en base → supprimé, sans message", async () => {
+    base.touchees = null
+    base.emise = null
+    const { suivi, setSavedDocuments } = liste([ENVOYE, AUTRE])
+    supprimer(setSavedDocuments)
+
+    await waitFor(() => expect(maybeSingle).toHaveBeenCalledTimes(1))
+    await finDesEchanges()
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(suivi.etat).toEqual([AUTRE])
+    expect(JSON.parse(localStorage.getItem(CLE_DOCS) || '[]')).toEqual([AUTRE])
   })
 })

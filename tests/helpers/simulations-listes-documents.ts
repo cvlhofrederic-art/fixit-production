@@ -24,9 +24,8 @@ export const themeVarsNeutres = () => ({
 /** Mises à jour envoyées à la base par les listes (« Marquer payée », suppression d'un brouillon), dans l'ordre. */
 export const misesAJourBase: Array<{ table: string; valeurs: unknown; colonne: string; valeur: unknown }> = []
 
-type ChaineMiseAJour = {
+type ChaineMiseAJour = Promise<{ error: null; count: number }> & {
   eq: (colonne: string, valeur: unknown) => ChaineMiseAJour
-  then: (suite: (resultat: { error: null }) => unknown) => Promise<unknown>
 }
 
 /**
@@ -38,13 +37,13 @@ export const supabaseListes = () => ({
     auth: { getSession: vi.fn().mockResolvedValue({ data: { session: null } }) },
     from: (table: string) => ({
       update: (valeurs: unknown) => {
-        const chaine: ChaineMiseAJour = {
-          eq: (colonne, valeur) => {
+        // Une vraie promesse (attendue telle quelle) : une ligne touchée, comme PostgREST quand le nombre est demandé.
+        const chaine: ChaineMiseAJour = Object.assign(Promise.resolve({ error: null as null, count: 1 }), {
+          eq: (colonne: string, valeur: unknown) => {
             misesAJourBase.push({ table, valeurs, colonne, valeur })
             return chaine
           },
-          then: (suite) => Promise.resolve({ error: null as null }).then(suite),
-        }
+        })
         return chaine
       },
     }),
