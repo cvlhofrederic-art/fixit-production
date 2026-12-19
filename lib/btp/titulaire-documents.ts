@@ -103,9 +103,9 @@ export function famillesLisibles(perimetre: PerimetreBtp): FamilleDocument[] {
  * Colonnes de `profiles_artisan` qu'un sous-compte ne reçoit jamais : contrôle d'identité du gérant et pièces
  * justificatives (Kbis, certidão, pièce d'identité), identifiants chiffrés, références de paiement.
  *
- * Défense en profondeur, et rien de plus : la policy `profiles_artisan_public_read` (migration 041) rend toutes les
- * colonnes d'une fiche `active = true` à n'importe quel visiteur, donc ce filtre ne scelle rien — il évite seulement
- * qu'une route authentifiée serve ces champs de sa propre initiative.
+ * Défense en profondeur : depuis les migrations 20261115 (visiteurs sans compte) et 20261219 (comptes connectés), ces
+ * colonnes ne se lisent plus avec une clé du navigateur ; ce filtre évite qu'une route authentifiée, qui lit la fiche
+ * avec la clé service, les serve de sa propre initiative.
  *
  * L'en-tête portugais prend le NIPC dans `siret`, comme le formulaire BTP le valide (9 ou 14 chiffres) : aucun champ
  * retiré ici n'entre dans un devis.
