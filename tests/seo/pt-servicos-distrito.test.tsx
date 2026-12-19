@@ -30,7 +30,7 @@ import { DATA_AUDITORIA_SEO, DATA_LIGACOES_DISTRITO, DATA_LIGACOES_FACHADAS_TV, 
 import { precosPara, prazoDistritoPara, dataIsoValida } from '@/lib/seo/pt-provas-locais'
 import { chantiersExibidosDistrito, dataModificacaoDistrito, paginasConcelhoDistrito } from '@/lib/data/pt-servicos-distrito'
 import { SERVICOS_CONCELHO } from '@/lib/data/pt-servicos-concelho'
-import { comChantiersGrelha, comFotosEquipa, dataLigacoesGrelhaConcelho } from '@/lib/sitemap-pt-pages'
+import { comAuditoriaSeo, comChantiersGrelha, comFotosEquipa, dataLigacoesGrelhaConcelho } from '@/lib/sitemap-pt-pages'
 import provas from '@/data/seo/local-proof.json'
 import { classer, SERVICOS_DISTRITO_SLUGS } from '../../scripts/seo/pt-audit/lib/classer.mjs'
 import { verificarZonaSemListaDeConcelhos } from '../helpers/grelha-cidade-pt'
@@ -282,9 +282,10 @@ describe('sitemap et maillage', () => {
     expect(date('/pt/servicos/telhador-porto/')).toBe(DATA_AUDITORIA_SEO)
     expect(date('/pt/servicos/impermeabilizacao-baiao/')).toBe(comChantiersGrelha('impermeabilizacao', 'baiao', dataLigacoesGrelhaConcelho('baiao', ['limpeza-de-telhados', 'renovacao-de-fachadas', 'trabalhos-verticais'])))
     expect(date('/pt/servicos/impermeabilizacao-baiao/')).toBe(comChantiersGrelha('impermeabilizacao', 'baiao', DATA_LIGACOES_FACHADAS_TV))
-    // Grille des distritos de Braga et de Aveiro : liens ajoutés le 28/10/2026.
+    // Grille des distritos de Braga et de Aveiro : liens ajoutés le 28/10/2026 ; puis l'audit SEO de décembre 2026 sur les pages
+    // dont il a changé le titre (telhador et pedreiro : nouveau qualificatif).
     for (const [metier, cidade] of [['telhador', 'braga'], ['pintor', 'braga'], ['telhador', 'aveiro'], ['pedreiro', 'ovar']]) {
-      expect(date(`/pt/servicos/${metier}-${cidade}/`), `${metier}-${cidade}`).toBe(comChantiersGrelha(metier, cidade, DATA_ZONA_DISTRITOS))
+      expect(date(`/pt/servicos/${metier}-${cidade}/`), `${metier}-${cidade}`).toBe(comAuditoriaSeo(`/pt/servicos/${metier}-${cidade}/`, comChantiersGrelha(metier, cidade, DATA_ZONA_DISTRITOS)))
     }
     for (const chemin of ['/pt/perto-de-mim/eletricista/', '/pt/servicos/canalizador-porto/', '/pt/servicos/canalizador-braga/']) {
       for (const d of [DATA_LIGACOES_DISTRITO, DATA_LIGACOES_FACHADAS_TV, DATA_ZONA_DISTRITOS]) expect(date(chemin), chemin).not.toBe(d)

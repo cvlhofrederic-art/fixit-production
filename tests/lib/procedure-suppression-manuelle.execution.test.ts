@@ -443,6 +443,20 @@ describe('procédure du support, exécutée (PGlite) : requêtes 1, 2, 3, 3 bis,
     ].sort())
   })
 
+  it('requête 1 : les documents d’obra pour l’équipe (migration 20261218) avec le compte de la société, jamais avec celui d’un salarié', async () => {
+    const societe = await poser('auth.users', {})
+    const salarie = await poser('auth.users', {})
+    const autre = await poser('auth.users', {})
+    // Un dossier au nom du salarié (ancienne société à lui, par exemple) : jamais relevé avec son compte de salarié.
+    for (const nom of [societe, autre, salarie].map((dossier) => `${dossier}/${randomUUID()}_${randomUUID()}.pdf`)) {
+      await poser('storage.objects', { bucket_id: 'documents-obra', name: nom })
+    }
+    const titulaire = await db.query<{ seau: string; chemin: string }>(pour(REQUETE_1, { compte: societe, fiche: '', societe: '' }))
+    expect(titulaire.rows.map((r) => `${r.seau}/${r.chemin.split('/')[0]}`)).toEqual([`documents-obra/${societe}`])
+    const employe = await db.query<{ seau: string; chemin: string }>(pour(REQUETE_1, { compte: salarie, fiche: '', societe }))
+    expect(employe.rows).toEqual([])
+  })
+
   it('vérification d’un fichier à vérifier (alerte 8), sur les 90 colonnes de la production : un fichier que désigne id_document_verso_url est trouvé, un autre non', async () => {
     const verso = 'identity-verso/1761000000000_efgh5678.jpg'
     const fiche = await poser('public.profiles_artisan', { user_id: await poser('auth.users', {}), id_document_verso_url: `https://exemple.test/storage/v1/object/sign/artisan-documents/${verso}?token=jeton` })

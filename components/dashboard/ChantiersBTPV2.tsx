@@ -37,6 +37,7 @@ import { formatDelaiExecution } from '@/lib/devis-btp-libelles'
 import { PLAFONDS_LECTURE_BTP } from '@/lib/btp/plafonds-lecture'
 import { EquipeParJourEditeur } from '@/components/dashboard/btp/EquipeParJourEditeur'
 import { DepensesObraEditeur } from '@/components/dashboard/btp/DepensesObraEditeur'
+import { DocumentsObraModal, type ObraDocuments } from '@/components/dashboard/btp/documents-obra/DocumentsObraModal'
 import { toast } from 'sonner'
 import {
   PlusCircle, Pencil, Trash2, HardHat, MapPin, Calendar,
@@ -289,14 +290,14 @@ function PastilleAlerteMeteo({ latitude, longitude, isV5, isPt }: { latitude: un
   const nom = isPt ? 'Meteorologia' : 'Météo'
   if (!positionPourAlerte(latitude, longitude)) {
     return (
-      <span className={isV5 ? 'v5-badge v5-badge-gray' : 'v22-tag v22-tag-gray'} style={{ fontSize: 9 }}
+      <span className={isV5 ? 'v5-badge v5-badge-gray chant-pastille' : 'v22-tag v22-tag-gray'} style={{ fontSize: 9 }}
         title={isPt ? 'Alerta meteorológico sem posição GPS: nenhum alerta é enviado' : 'Alerte météo sans position GPS : aucune alerte ne part'}>
         🔔 {nom} — {isPt ? 'sem GPS' : 'sans GPS'}
       </span>
     )
   }
   return (
-    <span className={isV5 ? 'v5-badge v5-badge-orange' : 'v22-tag v22-tag-orange'} style={{ fontSize: 9 }}
+    <span className={isV5 ? 'v5-badge v5-badge-orange chant-pastille' : 'v22-tag v22-tag-orange'} style={{ fontSize: 9 }}
       title={isPt ? 'Alerta meteorológico por notificação' : 'Alerte météo par notification'}>
       🔔 {nom}
     </span>
@@ -426,6 +427,8 @@ export function ChantiersBTPV2({
   // Liaison devis/factures
   const [linkedDocs, setLinkedDocs] = useState<Record<string, Array<{id: string, type: 'devis'|'facture', numero: string, client_name: string, total_ht: number|null, status: string}>>>({})
   const [showLinkModal, setShowLinkModal] = useState<string | null>(null)
+  // Documents d'une obra pour l'équipe (18/12/2026), lus par les salariés dans l'appli Vitfix Equipa.
+  const [documentsEquipa, setDocumentsEquipa] = useState<ObraDocuments | null>(null)
   const [availableDevis, setAvailableDevis] = useState<Array<{id: string, numero: string, client_name: string, total_ht: number|null, status: string}>>([])
 
   // Search
@@ -553,7 +556,7 @@ export function ChantiersBTPV2({
   // marche par-dessus les fenêtres de l'écran : une fenêtre ouverte reste telle quelle (vider une fiche perdrait ce qui
   // n'est pas enregistré ; une fiche ouverte dessous resterait cachée par « Lier un devis », qui vient après dans la page).
   const servirLaCreation = useEffectEvent(() => {
-    const fenetreOuverte = showModal || prolongModal !== null || deleteConfirm !== null || showLinkModal !== null
+    const fenetreOuverte = showModal || prolongModal !== null || deleteConfirm !== null || showLinkModal !== null || documentsEquipa !== null
     if (!lectureSeule && !fenetreOuverte) ouvrirNouveauChantier()
     creationServie?.()
   })
@@ -1161,13 +1164,13 @@ export function ChantiersBTPV2({
                         <span style={{ fontWeight: 600, color: isLate ? 'var(--tv-red, #C62828)' : undefined }}>
                           {c.titre}{isLate ? ' ⚠️' : ''}
                         </span>
-                        {c.latitude && <span className={isV5 ? "v5-badge v5-badge-green" : "v22-tag v22-tag-green"} style={{ fontSize: 9, display: 'inline-flex', alignItems: 'center', gap: 2 }}><MapPin size={9} /> GPS</span>}
+                        {c.latitude && <span className={isV5 ? "v5-badge v5-badge-green chant-pastille" : "v22-tag v22-tag-green"} style={{ fontSize: 9, display: 'inline-flex', alignItems: 'center', gap: 2 }}><MapPin size={9} /> GPS</span>}
                         {/* Pastille « Orçamento » : un devis rattaché à l'obra (devis.chantier_id ; chantiers_btp n'a pas de devis_id). */}
-                        {(linkedDocs[c.id] ?? []).some(d => d.type === 'devis') && <span className={isV5 ? "v5-badge v5-badge-blue" : "v22-tag v22-tag-blue"} style={{ fontSize: 9, display: 'inline-flex', alignItems: 'center', gap: 2 }}><FileText size={9} /> {isPt ? 'Orçamento' : 'Devis'}</span>}
+                        {(linkedDocs[c.id] ?? []).some(d => d.type === 'devis') && <span className={isV5 ? "v5-badge v5-badge-blue chant-pastille" : "v22-tag v22-tag-blue"} style={{ fontSize: 9, display: 'inline-flex', alignItems: 'center', gap: 2 }}><FileText size={9} /> {isPt ? 'Orçamento' : 'Devis'}</span>}
                         {c.alerteMeteo && <PastilleAlerteMeteo latitude={c.latitude} longitude={c.longitude} isV5={isV5} isPt={isPt} />}
                       </div>
                       {c.adresse && (
-                        <div style={{ fontSize: 10, color: '#999', marginTop: 2, display: 'flex', alignItems: 'center', gap: 3 }}>
+                        <div className="chant-adresse" style={{ fontSize: 10, color: 'var(--tv-text-mid, #999)', marginTop: 2, display: 'flex', alignItems: 'center', gap: 3 }}>
                           <MapPin size={9} /> {c.adresse}
                         </div>
                       )}
@@ -1180,7 +1183,7 @@ export function ChantiersBTPV2({
                           {(c.membres_ids as string[]).slice(1).map((mid: string) => {
                             const m = membresList.find(mm => mm.id === mid)
                             return m ? (
-                              <span key={mid} className={isV5 ? "v5-badge v5-badge-gray" : "v22-tag v22-tag-gray"} style={{ fontSize: 9 }}>
+                              <span key={mid} className={isV5 ? "v5-badge v5-badge-gray chant-pastille" : "v22-tag v22-tag-gray"} style={{ fontSize: 9 }}>
                                 {m.prenom.charAt(0)}. {m.nom}
                               </span>
                             ) : null
@@ -1203,10 +1206,11 @@ export function ChantiersBTPV2({
                     </td>
                     <td>
                       {lectureSeule ? (
-                        <span style={{ fontSize: 10, fontWeight: 600 }}>{libelleStatut(c.statut || 'En attente', isPt)}</span>
+                        <span className="chant-statut-lu" data-statut={c.statut || 'En attente'} style={{ fontSize: 10, fontWeight: 600 }}>{libelleStatut(c.statut || 'En attente', isPt)}</span>
                       ) : (
                         <select
-                          className={isV5 ? "v5-filter-sel" : "v22-filter-sel"}
+                          className={isV5 ? "v5-filter-sel chant-statut" : "v22-filter-sel"}
+                          data-statut={c.statut || 'En attente'}
                           style={{ fontSize: 10, padding: '2px 6px', fontWeight: 600, minWidth: 90 }}
                           value={c.statut || 'En attente'}
                           onChange={e => changeStatut(c.id, e.target.value)}
@@ -1243,26 +1247,36 @@ export function ChantiersBTPV2({
             {filtered.map((c: ChantierForm & { id: string; statut?: string }) => {
               const docs = linkedDocs[c.id] || []
               return (
-                <div key={`linked-${c.id}`} className="encadre-doux" style={{
-                  marginBottom: 8, border: '1px solid #E0E0E0', borderRadius: 6, overflow: 'hidden', fontSize: 11,
+                <div key={`linked-${c.id}`} className="encadre-doux chant-docs" style={{
+                  marginBottom: 8, border: '1px solid var(--tv-border, #E0E0E0)', borderRadius: 6, overflow: 'hidden', fontSize: 11,
                 }}>
                   <div style={{
                     display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                    padding: '7px 12px', background: '#F5F5F5', borderBottom: docs.length > 0 ? '1px solid #E0E0E0' : undefined,
+                    padding: '7px 12px', background: 'var(--tv-bg, #F5F5F5)', borderBottom: docs.length > 0 ? '1px solid var(--tv-border, #E0E0E0)' : undefined,
                   }}>
                     <span style={{ fontWeight: 600, color: '#444', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                       <FileText size={12} /> {c.titre}{isPt ? ': ' : ' — '}{isPt ? 'Documentos associados' : 'Devis et factures liés'}
                     </span>
-                    <button
-                      className={isV5 ? "v5-btn v5-btn-sm" : "v22-btn v22-btn-sm"}
-                      style={{ fontSize: 10 }}
-                      onClick={() => openLinkModal(c.id)}
-                    >
-                      + {isPt ? 'Associar orçamento' : 'Lier un devis'}
-                    </button>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                      <button
+                        type="button"
+                        className={isV5 ? "v5-btn v5-btn-sm chant-docs-btn" : "v22-btn v22-btn-sm"}
+                        style={{ fontSize: 10 }}
+                        onClick={() => setDocumentsEquipa({ id: c.id, titre: c.titre })}
+                      >
+                        {isPt ? 'Documentos para a equipa' : 'Documents pour l’équipe'}
+                      </button>
+                      <button
+                        className={isV5 ? "v5-btn v5-btn-sm chant-docs-btn" : "v22-btn v22-btn-sm"}
+                        style={{ fontSize: 10 }}
+                        onClick={() => openLinkModal(c.id)}
+                      >
+                        + {isPt ? 'Associar orçamento' : 'Lier un devis'}
+                      </button>
+                    </div>
                   </div>
                   {docs.length === 0 ? (
-                    <div style={{ padding: '6px 12px', color: '#999', fontStyle: 'italic' }}>
+                    <div className="chant-docs-vide" style={{ padding: '6px 12px', color: 'var(--tv-text-mid, #999)', fontStyle: 'italic' }}>
                       {isPt ? 'Nenhum documento associado' : 'Aucun document lié'}
                     </div>
                   ) : (
@@ -1271,11 +1285,11 @@ export function ChantiersBTPV2({
                         <div key={doc.id} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                           <span>{doc.type === 'devis' ? '📋' : '🧾'}</span>
                           <span style={{ fontWeight: 600 }}>{doc.numero}</span>
-                          <span style={{ color: '#666' }}>{doc.client_name}</span>
+                          <span style={{ color: 'var(--tv-text-secondary, #666)' }}>{doc.client_name}</span>
                           {doc.total_ht != null && (
                             <span style={{ color: '#333' }}>{doc.total_ht.toLocaleString(dl)} €</span>
                           )}
-                          <span style={{
+                          <span className="chant-etat" style={{
                             fontSize: 9, padding: '1px 6px', borderRadius: 10, fontWeight: 600,
                             background: doc.status === 'sent' || doc.status === 'accepted' ? 'var(--tv-green-light, #E8F5E9)' : doc.status === 'draft' ? 'var(--tv-pending-bg, #FFF8E1)' : 'var(--tv-info-bg, #E3F2FD)',
                             color: doc.status === 'sent' || doc.status === 'accepted' ? 'var(--tv-green, #2E7D32)' : doc.status === 'draft' ? 'var(--tv-text, #F57F17)' : 'var(--tv-info, #1565C0)',
@@ -1316,11 +1330,11 @@ export function ChantiersBTPV2({
                         {renta.status === 'profit' ? <CheckCircle2 size={12} style={{ display: 'inline', verticalAlign: 'middle' }} /> : renta.status === 'warning' ? <AlertTriangle size={12} style={{ display: 'inline', verticalAlign: 'middle' }} /> : <AlertCircle size={12} style={{ display: 'inline', verticalAlign: 'middle' }} />}
                         {' '}{c.titre}: {renta.beneficeActuel >= 0 ? '+' : ''}{fmt(renta.beneficeActuel, dl)} € {isPt ? 's/ IVA' : 'HT'}
                       </span>
-                      <span style={{ color: '#666' }}>
+                      <span style={{ color: 'var(--tv-text-secondary, #666)' }}>
                         ({isPt ? 'Margem' : 'Marge'}: {renta.margePrevuePct.toLocaleString(dl)}{isPt ? '%' : ' %'})
                       </span>
                       {/* Détail du calcul, tout hors IVA : valeur − matériaux − gasolina − portagens − autres dépenses − main-d'œuvre. */}
-                      <span style={{ color: '#666' }}>
+                      <span style={{ color: 'var(--tv-text-secondary, #666)' }}>
                         {isPt ? 'Valor' : 'Budget'} {fmt(renta.valeurHT, dl)} €
                         {' · '}{isPt ? 'Materiais' : 'Matériaux'} {fmt(renta.materiauxHT, dl)} €
                         {renta.materiauxEstimes && (isPt ? ` (estimativa ${TAUX_MATERIAUX_ESTIME_PCT}%)` : ` (estimation ${TAUX_MATERIAUX_ESTIME_PCT} %)`)}
@@ -1417,16 +1431,16 @@ export function ChantiersBTPV2({
                   {newRenta && renta && (
                     <div className={isV5 ? "v5-fr encadre-doux" : "v22-form-row"} style={{ marginTop: 10, padding: 10, background: '#fff', borderRadius: 6 }}>
                       <div>
-                        <div style={{ fontSize: 10, color: '#999' }}>{isPt ? 'Novo custo M.O.' : 'Nouveau coût M.O.'}</div>
+                        <div className="aide-champ" style={{ fontSize: 10, color: 'var(--tv-text-mid, #999)' }}>{isPt ? 'Novo custo M.O.' : 'Nouveau coût M.O.'}</div>
                         <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--tv-red, #C62828)' }}>{fmt(coutMO(newRenta), dl)} €</div>
-                        <div style={{ fontSize: 10, color: 'var(--tv-red, #C62828)' }}>+{fmt(coutMO(newRenta) - coutMO(renta), dl)} €</div>
+                        <div className="chant-ecart" style={{ fontSize: 10, color: 'var(--tv-red, #C62828)' }}>+{fmt(coutMO(newRenta) - coutMO(renta), dl)} €</div>
                       </div>
                       <div>
-                        <div style={{ fontSize: 10, color: '#999' }}>{isPt ? 'Nova rentabilidade' : 'Nouvelle rentabilité'}</div>
+                        <div className="aide-champ" style={{ fontSize: 10, color: 'var(--tv-text-mid, #999)' }}>{isPt ? 'Nova rentabilidade' : 'Nouvelle rentabilité'}</div>
                         <div style={{ fontSize: 14, fontWeight: 600, color: newRenta.beneficeActuel >= 0 ? 'var(--tv-green, #2E7D32)' : 'var(--tv-red, #C62828)' }}>
                           {newRenta.beneficeActuel >= 0 ? '+' : ''}{fmt(newRenta.beneficeActuel, dl)} € {isPt ? 's/ IVA' : 'HT'}
                         </div>
-                        <div style={{ fontSize: 10, color: newRenta.beneficeActuel < renta.beneficeActuel ? 'var(--tv-red, #C62828)' : '#999' }}>
+                        <div className="chant-ecart" style={{ fontSize: 10, color: newRenta.beneficeActuel < renta.beneficeActuel ? 'var(--tv-red, #C62828)' : 'var(--tv-text-mid, #999)' }}>
                           {fmt(newRenta.beneficeActuel - renta.beneficeActuel, dl)} €
                         </div>
                       </div>
@@ -1464,7 +1478,7 @@ export function ChantiersBTPV2({
               {/* La suppression délie les devis de l'obra (app/api/btp, décision du 29/11/2026) : le dire avant. Une facture
                   liée la retient de toute façon (refus du serveur) : la phrase serait alors fausse. */}
               {(linkedDocs[deleteConfirm] ?? []).some(d => d.type === 'devis') && !(linkedDocs[deleteConfirm] ?? []).some(d => d.type === 'facture') && (
-                <p style={{ fontSize: 12, color: '#666', marginBottom: 12 }}>
+                <p style={{ fontSize: 12, color: 'var(--tv-text-secondary, #666)', marginBottom: 12 }}>
                   {isPt
                     ? 'Os orçamentos associados ficam desassociados desta obra (não são eliminados).'
                     : 'Les devis liés seront déliés de ce chantier (ils ne sont pas supprimés).'}
@@ -1502,11 +1516,11 @@ export function ChantiersBTPV2({
                     <FileText size={12} /> {isPt ? 'Importar de um orçamento existente' : 'Importer depuis un devis existant'}
                   </div>
                   {loadingDevis ? (
-                    <div style={{ fontSize: 11, color: '#666', display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <div style={{ fontSize: 11, color: 'var(--tv-text-secondary, #666)', display: 'flex', alignItems: 'center', gap: 4 }}>
                       <Loader2 size={12} className="animate-spin" /> {isPt ? 'A carregar...' : 'Chargement...'}
                     </div>
                   ) : devisList.length === 0 ? (
-                    <div style={{ fontSize: 11, color: '#666' }}>{isPt ? 'Nenhum orçamento encontrado' : 'Aucun devis trouvé'}</div>
+                    <div style={{ fontSize: 11, color: 'var(--tv-text-secondary, #666)' }}>{isPt ? 'Nenhum orçamento encontrado' : 'Aucun devis trouvé'}</div>
                   ) : (
                     <select
                       className={isV5 ? "v5-filter-sel" : "v22-filter-sel"}
@@ -1602,7 +1616,7 @@ export function ChantiersBTPV2({
                     </button>
                   </div>
                   {form.latitude && (
-                    <div style={{ fontSize: 10, color: 'var(--tv-green, #2E7D32)', marginTop: 3, display: 'flex', alignItems: 'center', gap: 3 }}>
+                    <div className="aide-champ" style={{ fontSize: 10, color: 'var(--tv-green, #2E7D32)', marginTop: 3, display: 'flex', alignItems: 'center', gap: 3 }}>
                       <CheckCircle2 size={10} /> {isPt ? 'GPS:' : 'GPS :'} {form.latitude.toFixed(5)}, {form.longitude?.toFixed(5)}
                     </div>
                   )}
@@ -1649,7 +1663,7 @@ export function ChantiersBTPV2({
                         return (
                           <label key={j} className="pastille-ronde" title={NOMS_JOURS[langue][j]} style={{
                             display: 'inline-flex', alignItems: 'center', gap: 3, padding: '3px 7px', borderRadius: 4, cursor: 'pointer', fontSize: 11,
-                            border: `1px solid ${coche ? '#81C784' : '#E0E0E0'}`, background: coche ? '#E8F5E9' : '#fff',
+                            border: `1px solid ${coche ? 'var(--tv-green, #81C784)' : 'var(--tv-border, #E0E0E0)'}`, background: coche ? 'var(--tv-green-light, #E8F5E9)' : '#fff',
                           }}>
                             {/* Le dernier jour coché reste : une obra travaille au moins un jour par semaine. */}
                             <input type="checkbox" checked={coche} disabled={coche && semaine.length === 1}
@@ -1659,7 +1673,7 @@ export function ChantiersBTPV2({
                         )
                       })}
                     </div>
-                    <div style={{ fontSize: 11, color: '#666', marginTop: 3 }}>
+                    <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #666)', marginTop: 3 }}>
                       {isPt
                         ? 'De segunda a sexta-feira por defeito, sem os feriados nacionais. Marque o sábado ou o domingo se a obra também trabalha nesses dias; para um só dia, altere-o em «Equipa por dia».'
                         : 'Du lundi au vendredi par défaut, hors jours fériés. Cochez le samedi ou le dimanche si le chantier travaille aussi ces jours-là ; pour un seul jour, modifiez-le dans « Équipe par jour ».'}
@@ -1683,14 +1697,14 @@ export function ChantiersBTPV2({
               <div className={isV5 ? "v5-fg" : "v22-form-group"}>
                 <label className={isV5 ? "v5-fl" : "v22-form-label"}>{isPt ? 'Colaboradores atribuídos' : 'Employés assignés'}</label>
                 {membresList.length > 0 && (
-                  <div style={{ fontSize: 11, color: '#666', marginBottom: 3 }}>
+                  <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #666)', marginBottom: 3 }}>
                     {isPt
                       ? 'Marque quem trabalha na obra e, para cada um, os dias da semana em que vem.'
                       : 'Cochez qui travaille sur le chantier et, pour chacun, les jours de la semaine où il vient.'}
                   </div>
                 )}
                 {membresList.length === 0 && partisCoches(form).length === 0 ? (
-                  <div style={{ fontSize: 11, color: '#999', padding: 6 }}>
+                  <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)', padding: 6 }}>
                     {isPt ? 'Nenhum colaborador. Adicione-os em "Equipas".' : 'Aucun employé. Ajoutez-en dans "Équipes".'}
                   </div>
                 ) : (
@@ -1701,26 +1715,26 @@ export function ChantiersBTPV2({
                       const siens = joursDuMembre(form.joursTravail, m.id)
                       return (
                         <div key={m.id} className="encadre-doux" style={{
-                          borderRadius: 4, background: selected ? '#E8F5E9' : '#fff', border: `1px solid ${selected ? '#81C784' : '#E0E0E0'}`,
+                          borderRadius: 4, background: selected ? 'var(--tv-green-light, #E8F5E9)' : '#fff', border: `1px solid ${selected ? 'var(--tv-green, #81C784)' : 'var(--tv-border, #E0E0E0)'}`,
                           fontSize: 12,
                         }}>
                           <label style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '5px 8px', cursor: 'pointer' }}>
                             <input type="checkbox" checked={selected} onChange={() => basculerHabituel(m.id)} />
                             <span style={{ fontWeight: 600 }}>{m.prenom} {m.nom}</span>
-                            <span style={{ color: '#999' }}>{isPt ? ROLE_PT[m.role] ?? m.role : m.role}</span>
+                            <span style={{ color: 'var(--tv-text-mid, #999)' }}>{isPt ? ROLE_PT[m.role] ?? m.role : m.role}</span>
                             <span style={{ color: 'var(--tv-red, #C62828)', marginLeft: 'auto' }}>{m.daily_cost.toFixed(0)} €/{isPt ? 'dia' : 'j'}</span>
                           </label>
                           {/* Jours de la semaine où il vient (29/11/2026) : tous les jours de travail de l'obra par défaut. */}
                           {selected && (
                             <div role="group" aria-label={isPt ? `Dias de ${m.prenom} ${m.nom} na obra` : `Jours de ${m.prenom} ${m.nom} sur le chantier`}
                               style={{ display: 'flex', alignItems: 'center', gap: 3, flexWrap: 'wrap', padding: '0 8px 5px 30px', fontSize: 11 }}>
-                              <span style={{ color: '#666', marginRight: 2 }}>{isPt ? 'Vem:' : 'Vient :'}</span>
+                              <span style={{ color: 'var(--tv-text-secondary, #666)', marginRight: 2 }}>{isPt ? 'Vem:' : 'Vient :'}</span>
                               {lireJoursTravail(form.joursTravail).semaine.map(j => {
                                 const vient = siens.includes(j)
                                 return (
                                   <label key={j} className="pastille-ronde" title={NOMS_JOURS[langue][j]} style={{
                                     display: 'inline-flex', alignItems: 'center', gap: 2, padding: '1px 5px', borderRadius: 4, cursor: 'pointer',
-                                    border: `1px solid ${vient ? '#81C784' : '#E0E0E0'}`, background: '#fff', color: vient ? '#1B5E20' : '#999',
+                                    border: `1px solid ${vient ? 'var(--tv-green, #81C784)' : 'var(--tv-border, #E0E0E0)'}`, background: '#fff', color: vient ? 'var(--tv-green, #1B5E20)' : 'var(--tv-text-mid, #999)',
                                   }}>
                                     <input type="checkbox" checked={vient} aria-label={NOMS_JOURS[langue][j]}
                                       onChange={() => basculerJourDuMembre(m.id, j)} />
@@ -1743,7 +1757,7 @@ export function ChantiersBTPV2({
                       return (
                         <label key={id} className="encadre-doux" style={{
                           display: 'flex', alignItems: 'center', gap: 8, padding: '5px 8px', borderRadius: 4, cursor: 'pointer',
-                          background: '#FAFAFA', border: '1px dashed #BDBDBD', fontSize: 12, color: '#777',
+                          background: 'var(--tv-bg, #FAFAFA)', border: '1px dashed var(--tv-border-dark, #BDBDBD)', fontSize: 12, color: 'var(--tv-text-mid, #777)',
                         }}>
                           <input type="checkbox" checked onChange={() => basculerHabituel(id)} />
                           <span style={{ fontWeight: 600 }}>{ancien ? `${ancien.prenom} ${ancien.nom}` : (isPt ? 'Colaborador removido' : 'Employé supprimé')}</span>
@@ -1755,7 +1769,7 @@ export function ChantiersBTPV2({
                   </div>
                 )}
                 {(form.membres_ids || []).length > 0 && (
-                  <div style={{ fontSize: 10, color: 'var(--tv-green, #2E7D32)', marginTop: 3, display: 'flex', alignItems: 'center', gap: 3 }}>
+                  <div className="aide-champ" style={{ fontSize: 10, color: 'var(--tv-green, #2E7D32)', marginTop: 3, display: 'flex', alignItems: 'center', gap: 3 }}>
                     <CheckCircle2 size={10} /> {(form.membres_ids || []).length} {isPt ? 'colaborador(es) selecionado(s)' : 'employé(s) sélectionné(s)'}
                     {isPt ? ' · ' : '— '}{isPt ? 'Custo/dia' : 'Coût/j'}: {fmt(membresList.filter(m => (form.membres_ids || []).includes(m.id)).reduce((s, m) => s + m.daily_cost, 0), dl)} €
                   </div>
@@ -1793,7 +1807,7 @@ export function ChantiersBTPV2({
                   isPt={isPt} pays={paysIva} isV5={isV5} dl={dl}
                 />
               ) : (
-                <div className={isV5 ? "v5-fg" : "v22-form-group"} style={{ fontSize: 11, color: '#999' }}>
+                <div className={isV5 ? "v5-fg aide-champ" : "v22-form-group"} style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)' }}>
                   {isPt
                     ? 'Despesas da obra: crie a obra e depois abra-a para registar materiais e outras despesas (valores s/ IVA).'
                     : 'Dépenses du chantier : créez le chantier, puis rouvrez-le pour saisir matériaux et autres dépenses (montants HT).'}
@@ -1810,7 +1824,7 @@ export function ChantiersBTPV2({
                     onChange={e => setForm({ ...form, alerteMeteo: e.target.checked })} style={{ marginTop: 2 }} />
                   <span>
                     <strong id="chantier-alerte-meteo-titre"><span className="emoji-retro emoji-titre">🔔</span> {isPt ? 'Alerta meteorológico por notificação' : 'Alerte météo par notification'}</strong>
-                    <span id="chantier-alerte-meteo-aide" style={{ display: 'block', fontSize: 11, color: '#666', marginTop: 2 }}>{aideAlerteMeteo(isPt)}</span>
+                    <span id="chantier-alerte-meteo-aide" className="aide-champ" style={{ display: 'block', fontSize: 11, color: 'var(--tv-text-mid, #666)', marginTop: 2 }}>{aideAlerteMeteo(isPt)}</span>
                   </span>
                 </label>
                 {/* Zone toujours présente dont seul le contenu change : un lecteur d'écran annonce la note quand elle apparaît. */}
@@ -1846,6 +1860,8 @@ export function ChantiersBTPV2({
         </div>
       )}
 
+      {documentsEquipa && <DocumentsObraModal obra={documentsEquipa} isPt={isPt} onClose={() => setDocumentsEquipa(null)} />}
+
       {/* ══════ MODAL LIAISON DEVIS ══════ */}
       {showLinkModal && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
@@ -1858,7 +1874,7 @@ export function ChantiersBTPV2({
             </div>
             <div style={{ padding: 16, overflowY: 'auto', flex: 1 }}>
               {availableDevis.length === 0 ? (
-                <div style={{ textAlign: 'center', color: '#999', fontSize: 13, padding: '20px 0' }}>
+                <div style={{ textAlign: 'center', color: 'var(--tv-text-mid, #999)', fontSize: 13, padding: '20px 0' }}>
                   {isPt ? 'Nenhum orçamento disponível (sem obra associada)' : 'Aucun devis disponible (non liés à un chantier)'}
                 </div>
               ) : (
@@ -1876,7 +1892,7 @@ export function ChantiersBTPV2({
                       {d.total_ht != null && (
                         <span style={{ color: '#333', fontWeight: 600, flex: '0 0 auto' }}>{d.total_ht.toLocaleString(dl)} €</span>
                       )}
-                      <span style={{
+                      <span className="chant-etat" style={{
                         fontSize: 9, padding: '2px 7px', borderRadius: 10, fontWeight: 600, flex: '0 0 auto',
                         background: 'var(--tv-info-bg, #E3F2FD)', color: 'var(--tv-info, #1565C0)',
                       }}>

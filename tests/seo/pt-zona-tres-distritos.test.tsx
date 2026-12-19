@@ -302,9 +302,10 @@ describe('dates : DATA_ZONA_DISTRITOS sur les seules pages dont le texte ou les 
     }
     const aindaNoDia = attendues.filter((c) => depois(c) === DATA_ZONA_DISTRITOS)
     for (const c of attendues.filter((a) => !aindaNoDia.includes(a))) expect(date(c), c).toBe(depois(c))
-    // Même jour, même lot : les trois pages d'Águeda qui lient limpeza de telhados (DATA_LIGACOES_AGUEDA_TELHADOS).
+    // Même jour, même lot : les trois pages d'Águeda qui lient limpeza de telhados (DATA_LIGACOES_AGUEDA_TELHADOS), sauf celles
+    // que l'audit SEO de décembre 2026 a changées depuis (poda-arvores-agueda : titre).
     const agueda = ['/pt/servicos/limpeza-de-terrenos-agueda/', '/pt/servicos/terraplanagem-agueda/', '/pt/servicos/poda-arvores-agueda/']
-    const memeJour = DATA_LIGACOES_AGUEDA_TELHADOS === DATA_ZONA_DISTRITOS ? agueda : []
+    const memeJour = DATA_LIGACOES_AGUEDA_TELHADOS === DATA_ZONA_DISTRITOS ? agueda.filter((c) => comAuditoriaSeo(c, DATA_ZONA_DISTRITOS) === DATA_ZONA_DISTRITOS) : []
     const datadas = urls.filter((u) => u.lastModified === DATA_ZONA_DISTRITOS).map((u) => u.url.replace(BASE, '')).sort((a, b) => a.localeCompare(b))
     expect(datadas).toEqual([...aindaNoDia, ...memeJour].sort((a, b) => a.localeCompare(b)))
     for (const slug of ['capoto-isolamento-termico-quanto-custa', 'humidade-parede-causas-reparacao']) {

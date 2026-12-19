@@ -12,6 +12,7 @@ import { ajDb } from '@/lib/administrateur-judiciaire/db/schema'
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
 import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
 import { cliquerEtAttendre as cliquerEtAttendreToast, dansPanneau, dialogue, monterTresorerie, panneau, patienter, preparerCompteEtReleve } from './ecran-rapprochement-commun'
+import { millisecondeSuivante } from './milliseconde-suivante'
 
 /**
  * Écran « Banque et recouvrement », panneau « Rapprochement » (maquette du 27/10/2026, MaquetteRapprochementPanel) :
@@ -216,6 +217,8 @@ describe('Rapprochement : clôture et déclôture', () => {
     const premier = await ouvrirArreteCompte(banqueId, { dateArrete: '2026-04-30', soldeBanqueCentimes: 0 })
     await cloturerArreteCompte(premier.id)
     await ouvrirArreteCompte(banqueId, { dateArrete: '2026-05-31', soldeBanqueCentimes: 32_950 })
+    // Le compte principal reste le premier créé, donc le compte rapproché choisi d'abord (milliseconde-suivante.ts).
+    await millisecondeSuivante()
     const autre = await enregistrerCompteBancaire('C2', { nature: 'fonds_travaux', libelle: 'Fonds de travaux', intitule: null, iban: IBAN_B, bic: null, etablissement: null })
     await ouvrirArreteCompte(autre.id, { dateArrete: '2026-03-31', soldeBanqueCentimes: 0 })
     await rendre()

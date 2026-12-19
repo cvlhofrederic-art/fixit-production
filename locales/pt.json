@@ -65,7 +65,6 @@
   },
   "home": {
     "heroTitle": "Encontre o profissional perto de si, em 2 cliques",
-    "heroSubtitle": "Mais de 500 profissionais verificados. Reserve online, pague com total segurança.",
     "searchSpecialty": "Especialidade ou motivo",
     "searchLocation": "Onde?",
     "searchPlaceholder": "Ex: canalizador, fuga, jardinagem...",
@@ -87,7 +86,7 @@
     "ctaTitle": "Pronto para encontrar o seu profissional?",
     "ctaButton": "Começar agora",
     "isArtisan": "É profissional?",
-    "heroDesc": "Reserve em poucos cliques um profissional verificado perto de si. Todos os nossos profissionais são certificados e segurados para a sua tranquilidade.",
+    "heroDesc": "Reserve em poucos cliques um profissional perto de si. Todos os nossos profissionais são verificados e segurados, para a sua tranquilidade.",
     "findArtisanBtn": "Encontrar um profissional",
     "servicesSubtitle": "Descubra todos os serviços oferecidos pelos nossos profissionais",
     "howItWorksSubtitle": "Reserve o seu profissional em 3 passos simples",
@@ -127,17 +126,7 @@
     "reviewsEyebrow": "Avaliações de clientes",
     "reviewsTitle": "O que dizem",
     "reviewsTitle2": "os nossos clientes",
-    "reviewsCount": "Baseado em 2 347 avaliações verificadas",
     "reviewsLink": "Ver todas as avaliações",
-    "review1Date": "Há 3 dias",
-    "review1Text": "Intervenção rápida para uma fuga debaixo do lavatório. O canalizador foi pontual, profissional e o preço anunciado foi respeitado. Recomendo vivamente!",
-    "review1Service": "Canalização",
-    "review2Date": "Há 1 semana",
-    "review2Text": "Porta fechada às 23h, encontrei um serralheiro em menos de 10 minutos. Chegou em 30 minutos, tarifa apresentada respeitada. Excelente serviço de urgência.",
-    "review2Service": "Serralharia",
-    "review3Date": "Há 2 semanas",
-    "review3Text": "Atendimento rápido para a revisão da minha caldeira. Técnico muito competente. Pequena espera para a confirmação mas tudo correu bem.",
-    "review3Service": "Aquecimento",
     "proEyebrow": "Espaço Profissional",
     "proTitle": "O seu negócio, simplificado.",
     "proTitle2": "Zero papelada.",
@@ -165,8 +154,7 @@
     "availAsap": "O mais rapidamente possível",
     "availWeek": "Esta semana",
     "availWeekend": "Este fim de semana",
-    "availDate": "Data precisa",
-    "searchTrust": "+2 300 avaliações · Gratuito, sem compromisso"
+    "availDate": "Data precisa"
   },
   "services": {
     "plumbing": {

@@ -31,8 +31,8 @@ vi.mock('@/data/seo/local-proof.json', () => ({
       },
       // Même ville, autre métier, sans photo : texte seul, image générique.
       { cidade: 'marco-de-canaveses', metier: 'pedreiro', tipo: 'Parede de blocos', mes: '2026-11', publicado: '2026-11-30' },
-      // Même ville, page dont l'audit SEO de décembre 2026 n'a pas changé le titre : la date du chantier se voit dans le sitemap.
-      { cidade: 'marco-de-canaveses', metier: 'eletricista', tipo: 'Quadro elétrico novo', mes: '2026-11', publicado: '2026-11-30' },
+      // Même ville, page que l'audit SEO de décembre 2026 n'a pas datée : la date du chantier se voit dans le sitemap.
+      { cidade: 'marco-de-canaveses', metier: 'carpinteiro', tipo: 'Portas interiores novas', mes: '2026-11', publicado: '2026-11-30' },
       {
         cidade: 'penafiel', metier: 'limpeza-de-telhados', tipo: 'Lavagem e impermeabilização do telhado', mes: '2026-11',
         freguesia: 'Lugar Teste', publicado: '2026-11-29', problema: 'Musgo espesso nas telhas', solucao: 'Lavagem e hidrofugante',
@@ -155,8 +155,8 @@ describe('page métier x ville avec un chantier photographié (données fictives
   it('la date de la page dans le sitemap suit la mise en production du chantier', () => {
     const { servicos } = sitemapsPt(BASE)
     const data = (slug: string) => servicos.find((u) => u.url === `${BASE}/pt/servicos/${slug}/`)?.lastModified
-    // Le chantier date la page (comChantiersGrelha) : page électricien, au titre inchangé par l'audit SEO de décembre 2026.
-    expect(data('eletricista-marco-de-canaveses')).toBe('2026-11-30')
+    // Le chantier date la page (comChantiersGrelha) : page carpinteiro, que l'audit SEO de décembre 2026 n'a pas datée.
+    expect(data('carpinteiro-marco-de-canaveses')).toBe('2026-11-30')
     // Pages capoto et pedreiro : l'audit, qui a changé leur titre (« , 24h »), est plus récent que leur chantier.
     for (const metier of ['isolamento-termico', 'pedreiro']) {
       expect(comChantiersGrelha(metier, 'marco-de-canaveses', '2026-01-01')).toBe('2026-11-30')

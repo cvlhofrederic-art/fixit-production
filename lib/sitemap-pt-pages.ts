@@ -17,7 +17,7 @@
 
 import { type SitemapUrl } from './sitemap-helpers'
 import { DATAS_PT, DATA_AUDITORIA_SEO, DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_CORRECOES_FAQ, DATA_FASE_2, DATA_FASE_3, DATA_FASE_3_LOT_1, DATA_PAGINAS_AGUEDA, DATA_PONTE_DE_LIMA, DATA_PRECO_CAPOTO, DATA_PRECOS_PINTOR, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS } from './seo/pt-datas'
-import { METIERS_URGENCIA, nomeServicoNaCidade, preposicaoEm, tituloServico } from './seo/pt-meta'
+import { METIERS_URGENCIA, QUALIFICATIVO_SERVICO, nomeServicoNaCidade, preposicaoEm, tituloServico } from './seo/pt-meta'
 import { getAllPageCombos, BLOG_ARTICLES, CITIES, SERVICES, type CityData, type ServiceData } from './data/seo-pages-data'
 import { SERVICOS_DISTRITO, cobreLocal, servicosDistritoLigados, servicosDistritoRelacionados, paginasConcelhoDistrito, dataModificacaoDistrito, dataLigacoesGrelha, dataLigacoesServicos, dataChantier } from './data/pt-servicos-distrito'
 import { chantiersPara, dataIsoValida, fotosEquipaPara } from './seo/pt-provas-locais'
@@ -97,6 +97,12 @@ const PAGINAS_AUDITORIA_SEO = new Set<string>([
   '/pt/', '/pt/como-funciona/', '/pt/condominio/', '/pt/mapa-do-site/', '/pt/mercados/publicar/', '/pt/simulador-orcamento/',
 ])
 
+/**
+ * Hub métier dont le titre a changé avec les décisions de l'audit SEO de décembre 2026 : palier « , 24h » (« Estores e
+ * Portões Automáticos perto de mim, 24h »).
+ */
+const HUBS_AUDITORIA_SEO = new Set<string>(['/pt/perto-de-mim/estores-portoes/'])
+
 /** Concelho qui prend l'article (« no Porto », « na Maia ») : titre et H1 de ses pages changés par l'audit SEO de décembre 2026. */
 const comArtigo = (nome: string): boolean => preposicaoEm(nome) !== 'em'
 
@@ -112,16 +118,47 @@ function grelhaAlterada(service: ServiceData, city: CityData): boolean {
   return comArtigo(city.name) || nomeServicoNaCidade(service, city) !== service.name || (titulo.endsWith(', 24h') && !titulo.includes(':'))
 }
 
+/**
+ * Concelhos dont l'introduction eletricista (serviceCityOverrides) disait une certification non prouvée (« Certificação
+ * RECE », « Eletricistas certificados »).
+ */
+const ELETRICISTA_SEM_CERTIFICACAO = new Set<string>([
+  'marco-de-canaveses', 'amarante', 'felgueiras', 'paredes', 'porto', 'vila-nova-de-gaia', 'braga', 'maia', 'aveiro',
+  'matosinhos',
+])
+
+/** Métiers dont le qualificatif de titre répétait le nom du métier (QUALIFICATIVO_SERVICO de lib/seo/pt-meta.ts). */
+const QUALIFICATIVOS_REVISTOS = new Set<string>(['pedreiro', 'telhador', 'isolamento-termico', 'poda-arvores'])
+
+/**
+ * Page métier x ville changée par les décisions de l'audit SEO de décembre 2026, le même jour (DATA_AUDITORIA_SEO) :
+ * ar-condicionado (« Técnicos certificados F-Gás » retiré sous le H1, « O nosso técnico é certificado » de la FAQ),
+ * poda-arvores sans introduction propre (« Profissionais certificados » retiré sous le H1), eletricista des concelhos
+ * d'ELETRICISTA_SEM_CERTIFICACAO, titre au nouveau qualificatif (« Pedreiro e Alvenaria no Porto: muros e fachadas, 24h »).
+ * Ne comptent pas, seuls : une description, « em Marco de Canaveses » au lieu de « no », un mot de la FAQ faz-tudo, ni,
+ * sur /pt/servicos/ et les pages ville, le sous-titre raccourci repris dans la carte du métier (deux cartes sur 21 :
+ * ar-condicionado et poda-arvores).
+ */
+function grelhaAlteradaDecisoes(service: ServiceData, city: CityData): boolean {
+  if (service.slug === 'ar-condicionado') return true
+  if (service.slug === 'poda-arvores' && !city.serviceCityOverrides?.[service.slug]?.intro) return true
+  if (service.slug === 'eletricista' && ELETRICISTA_SEM_CERTIFICACAO.has(city.slug)) return true
+  return QUALIFICATIVOS_REVISTOS.has(service.slug) && tituloServico(service, city).includes(`: ${QUALIFICATIVO_SERVICO[service.slug]}`)
+}
+
 const COMBOS_POR_CAMINHO = new Map<string, ReturnType<typeof getAllPageCombos>[number]>(getAllPageCombos().map((c) => [`/pt/servicos/${c.slug}/`, c]))
 
 /**
- * DATA_AUDITORIA_SEO l'emporte sur une page dont le contenu a changé ce jour-là : page de la grille (grelhaAlterada), page
- * ville d'un concelho qui prend l'article, page statique de PAGINAS_AUDITORIA_SEO.
+ * DATA_AUDITORIA_SEO l'emporte sur une page dont le contenu a changé ce jour-là : page de la grille (grelhaAlterada,
+ * grelhaAlteradaDecisoes), page ville d'un concelho qui prend l'article, page statique de PAGINAS_AUDITORIA_SEO, hub de
+ * HUBS_AUDITORIA_SEO.
  */
 export function comAuditoriaSeo(caminho: string, data: string): string {
   const combo = COMBOS_POR_CAMINHO.get(caminho)
   const city = CITIES.find((c) => caminho === `/pt/cidade/${c.slug}/`)
-  const alterada = combo ? grelhaAlterada(combo.service, combo.city) : city ? comArtigo(city.name) : PAGINAS_AUDITORIA_SEO.has(caminho)
+  const alterada = combo
+    ? grelhaAlterada(combo.service, combo.city) || grelhaAlteradaDecisoes(combo.service, combo.city)
+    : city ? comArtigo(city.name) : PAGINAS_AUDITORIA_SEO.has(caminho) || HUBS_AUDITORIA_SEO.has(caminho)
   return alterada ? maisRecente([data, DATA_AUDITORIA_SEO]) : data
 }
 
@@ -318,10 +355,10 @@ export function sitemapsPt(baseUrl: string): Record<GroupeSitemapPt, SitemapUrl[
 
   // Hubs des metiersLigados : liens vers les pages de district ; hubs poda-arvores et faz-tudo : FAQ corrigée ; hub
   // isolamento-termico : prix réel du capoto dans sa réponse « Quanto custa… » ; hub qui affiche des photos des travaux de
-  // l'équipe : date de mise en production de la plus récente.
+  // l'équipe : date de mise en production de la plus récente ; hub estores-portoes : audit SEO de décembre 2026 (titre).
   const hubs = SERVICES.map((service) => {
     const caminho = `/pt/perto-de-mim/${service.slug}/`
-    return url(caminho, comFotosEquipa(caminho, comPrecoCapoto(service.slug, dataHub(service.slug))))
+    return url(caminho, comAuditoriaSeo(caminho, comFotosEquipa(caminho, comPrecoCapoto(service.slug, dataHub(service.slug)))))
   })
 
   // Les pages ville couvertes par des services de district (leur distrito, ou la ville elle-même hors des distritos) les lient

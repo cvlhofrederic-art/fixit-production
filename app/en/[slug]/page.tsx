@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { EN_SERVICE_PAGES, getEnServicePage, getAllEnServiceSlugs } from '@/lib/data/en-services-data'
 import { PHONE_PT } from '@/lib/constants'
+import { ENTITE_PT } from '@/lib/seo/entite-pt'
 import TrustSignals from '@/components/en/TrustSignals'
 import EmergencyBlock from '@/components/en/EmergencyBlock'
 import QuoteRequestForm from '@/components/en/QuoteRequestForm'
@@ -58,47 +59,22 @@ export default async function EnServicePage({ params }: { params: Promise<{ slug
     .map(s => EN_SERVICE_PAGES.find(p => p.slug === s))
     .filter(Boolean)
 
-  // Schema.org
+  // Schema.org : le service de la page, fourni par l'entité unique #business (components/common/CoquilleRacine.tsx ; hors
+  // locale pt, ce nœud ne porte pas l'adresse du siège, à Marco de Canaveses), comme les pages PT (lib/seo/pt-schemas.ts).
+  // Audit SEO de décembre 2026, règle 0.2 : plus de LocalBusiness ou d'EmergencyService à une adresse et des coordonnées
+  // inventées au centre de Porto, ni horaires ni priceRange ; plus de FAQPage (la FAQ reste visible dans la page).
   const jsonLd = {
     '@context': 'https://schema.org',
     '@graph': [
       {
-        '@type': page.schemaType,
-        name: `VITFIX - ${page.serviceType} in Porto`,
+        '@type': 'Service',
+        '@id': `https://vitfix.io${page.canonicalPath}#service`,
+        name: `${page.serviceType} in Porto`,
+        serviceType: page.schemaServiceType,
         description: page.metaDescription,
         url: `https://vitfix.io${page.canonicalPath}`,
+        provider: { '@id': ENTITE_PT.id },
         areaServed: page.coverageAreas.map(city => ({ '@type': 'City', name: city })),
-        serviceType: page.schemaServiceType,
-        availableLanguage: ['English', 'Portuguese'],
-        telephone: PHONE_PT,
-        address: {
-          '@type': 'PostalAddress',
-          addressLocality: 'Porto',
-          addressRegion: 'Porto',
-          addressCountry: 'PT',
-        },
-        geo: {
-          '@type': 'GeoCoordinates',
-          latitude: 41.1579,
-          longitude: -8.6291,
-        },
-        // aggregateRating omis : pas de chiffres invent\u00e9s. cf. lib/schemas/index.ts
-        priceRange: '\u20ac\u20ac',
-        ...(page.isEmergency ? {
-          hoursAvailable: {
-            '@type': 'OpeningHoursSpecification',
-            dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
-            opens: '00:00',
-            closes: '23:59',
-          },
-        } : {
-          openingHoursSpecification: {
-            '@type': 'OpeningHoursSpecification',
-            dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
-            opens: '08:00',
-            closes: '20:00',
-          },
-        }),
       },
       {
         '@type': 'BreadcrumbList',
@@ -107,17 +83,6 @@ export default async function EnServicePage({ params }: { params: Promise<{ slug
           { '@type': 'ListItem', position: 2, name: page.serviceType, item: `https://vitfix.io${page.canonicalPath}` },
         ],
       },
-      ...(page.faqs.length > 0 ? [{
-        '@type': 'FAQPage',
-        mainEntity: page.faqs.map(faq => ({
-          '@type': 'Question',
-          name: faq.question,
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text: faq.answer,
-          },
-        })),
-      }] : []),
     ],
   }
 

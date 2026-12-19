@@ -318,7 +318,8 @@ describe('maillage et dates des pages qui lient les nouvelles pages', () => {
     // Distritos de Braga et de Aveiro : liens ajoutés le 28/10/2026 (Águeda : plus récent que ses pages de service).
     for (const city of BRAGA_AVEIRO) {
       for (const metier of ['telhador', 'pintor', 'impermeabilizacao', 'pedreiro', 'isolamento-termico', 'limpeza-condominio']) {
-        expect(date(`/pt/servicos/${metier}-${city.slug}/`), `${metier}-${city.slug}`).toBe(DATA_ZONA_DISTRITOS)
+        // Puis l'audit SEO de décembre 2026 sur les pages dont il a changé le titre (comAuditoriaSeo).
+        expect(date(`/pt/servicos/${metier}-${city.slug}/`), `${metier}-${city.slug}`).toBe(comAuditoriaSeo(`/pt/servicos/${metier}-${city.slug}/`, DATA_ZONA_DISTRITOS))
         liees++
       }
     }

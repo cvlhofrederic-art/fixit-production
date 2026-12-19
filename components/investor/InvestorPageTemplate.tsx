@@ -6,6 +6,7 @@ import type { InvestorPage } from '@/lib/data/investor-pages-data'
 import { PORTO_COVERAGE_AREAS } from '@/lib/data/investor-pages-data'
 import EmergencyBlock from '@/components/en/EmergencyBlock'
 import { PHONE_PT } from '@/lib/constants'
+import { ENTITE_PT } from '@/lib/seo/entite-pt'
 
 // Labels per locale
 const LABELS: Record<string, {
@@ -89,36 +90,25 @@ export default function InvestorPageTemplate({ page }: { page: InvestorPage }) {
   const serviceNames = SERVICE_NAMES[page.locale] || {}
   const baseUrl = 'https://vitfix.io'
 
-  // Build Schema.org
+  // Schema.org : le service de la page, fourni par l'entité unique #business (components/common/CoquilleRacine.tsx ; hors
+  // locale pt, ce nœud ne porte pas l'adresse du siège, à Marco de Canaveses), comme les pages PT (lib/seo/pt-schemas.ts).
+  // Audit SEO de décembre 2026, règle 0.2 : plus de nœud d'entreprise à une adresse et des coordonnées inventées au centre
+  // de Porto, ni priceRange ; plus de FAQPage (la FAQ reste visible dans la page).
   const jsonLd = {
     '@context': 'https://schema.org',
     '@graph': [
       {
-        '@type': page.schemaType,
-        name: 'VITFIX',
+        '@type': 'Service',
+        '@id': `${baseUrl}${page.canonicalPath}#service`,
+        name: page.heroTitle,
+        serviceType: page.schemaServiceTypes,
         description: page.metaDescription,
         url: `${baseUrl}${page.canonicalPath}`,
-        logo: `${baseUrl}/og-home-en.png`,
-        image: `${baseUrl}/og-home-en.png`,
-        address: {
-          '@type': 'PostalAddress',
-          addressLocality: 'Porto',
-          addressRegion: 'Porto',
-          addressCountry: 'PT',
-        },
-        geo: {
-          '@type': 'GeoCoordinates',
-          latitude: 41.1579,
-          longitude: -8.6291,
-        },
+        provider: { '@id': ENTITE_PT.id },
         areaServed: PORTO_COVERAGE_AREAS.map(city => ({
           '@type': 'City',
           name: city,
         })),
-        serviceType: page.schemaServiceTypes,
-        availableLanguage: ['English', 'Portuguese', 'French', 'Spanish', 'Dutch'],
-        telephone: PHONE_PT,
-        priceRange: '\u20ac\u20ac',
       },
       {
         '@type': 'BreadcrumbList',
@@ -126,17 +116,6 @@ export default function InvestorPageTemplate({ page }: { page: InvestorPage }) {
           { '@type': 'ListItem', position: 1, name: 'VITFIX', item: `${baseUrl}/${page.locale}/` },
           { '@type': 'ListItem', position: 2, name: page.heroTitle, item: `${baseUrl}${page.canonicalPath}` },
         ],
-      },
-      {
-        '@type': 'FAQPage',
-        mainEntity: page.faqs.map(faq => ({
-          '@type': 'Question',
-          name: faq.question,
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text: faq.answer,
-          },
-        })),
       },
     ],
   }

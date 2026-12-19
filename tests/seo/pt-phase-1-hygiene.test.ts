@@ -17,7 +17,7 @@ import type { Metadata } from 'next'
 import { NextRequest } from 'next/server'
 import { BLOG_ARTICLES, CITIES, SERVICES, getAllPageCombos } from '@/lib/data/seo-pages-data'
 import { tituloComCidade, METIERS_URGENCIA, URGENCIA_NO_TEXTO, fraseUrgenciasEncabecado, URGENCIAS_FRASE, URGENCIAS_TEXTO } from '@/lib/seo/pt-meta'
-import { QUALIFICATIVO_SERVICO, QUALIFICATIVO_DESCRICAO, DISTRITOS_PICHELEIRO, nomeServicoNaCidade, substituirCidade, concelhoComArtigo, concelhoInicioFrase, concelhosDaGrelha } from '@/lib/seo/pt-meta'
+import { QUALIFICATIVO_SERVICO, DISTRITOS_PICHELEIRO, nomeServicoNaCidade, substituirCidade, concelhoComArtigo, concelhoInicioFrase, concelhosDaGrelha } from '@/lib/seo/pt-meta'
 import {
   SUFIXO_MARCA, TITULO_MAX, DESCRICAO_MAX, tituloBlog, nomeDistrito,
   tituloServico, descricaoServico,
@@ -193,35 +193,39 @@ describe('1.4 titres et descriptions de la grille (549 pages depuis Viana do Cas
     expect(doublons).toEqual([])
   })
 
-  it('chaque description tient en 155 caractères, cite la ville ou la zone et un fait réel (grille : service rendu ; pages ville : habitants ; hubs : zone)', () => {
-    // Grille : depuis l'audit SEO de décembre 2026, le service rendu (QUALIFICATIVO_SERVICO, « fugas e entupimentos », ou
-    // QUALIFICATIVO_DESCRICAO quand le premier répète un mot du métier) au lieu de la population, qui n'aidait pas la personne
-    // qui cherche un profissional.
+  it('chaque description tient en 155 caractères, cite la ville ou la zone et un fait réel (grille : service rendu ; pages ville : services et numéro ; hubs : zone)', () => {
+    // Grille : depuis l'audit SEO de décembre 2026, le service rendu (QUALIFICATIVO_SERVICO, « fugas e entupimentos ») au lieu
+    // de la population, qui n'aidait pas la personne qui cherche un profissional ; pages ville : le nombre de services et le
+    // numéro de téléphone, au lieu de la population aussi.
     // Hubs : quand la zone chiffrée (« 24 concelhos do Porto, Braga, Aveiro e Viana do Castelo ») ne laisse pas la place au
     // numéro de téléphone, la zone nommée (« Porto, Braga, Aveiro e Viana do Castelo ») tient lieu de fait (descricaoPertoDeMim).
     const metierDe = new Map(getAllPageCombos().map((c) => [`servicos/${c.slug}`, c.service.slug]))
     const fait = (chemin: string, d: string) => {
       const metier = metierDe.get(chemin)
-      if (metier) return d.includes(`: ${QUALIFICATIVO_DESCRICAO[metier] ?? QUALIFICATIVO_SERVICO[metier]}.`) && !/habitantes/.test(d)
-      return /(freguesias|habitantes|concelhos)/.test(d) || (chemin.startsWith('perto-de-mim/') && d.includes(zonaGrelhaCurta()))
+      if (metier) return d.includes(`: ${QUALIFICATIVO_SERVICO[metier]}.`) && !/habitantes/.test(d)
+      if (chemin.startsWith('cidade/')) return d.includes(`: ${SERVICES.length} serviços, de eletricista a telhador.`) && d.includes(TELEFONE_PT_TEXTE) && !/habitantes/.test(d)
+      return /(freguesias|concelhos)/.test(d) || (chemin.startsWith('perto-de-mim/') && d.includes(zonaGrelhaCurta()))
     }
     const fautives = descriptions
       .filter(([chemin, d]) => d.length > DESCRICAO_MAX || d.length < DESCRICAO_MIN || !fait(chemin, d))
       .map(([chemin, d]) => `${chemin} : « ${d} » (${d.length})`)
     expect(fautives).toEqual([])
     // Jamais « Poda e Abate de Árvores no Porto: poda e abate. » ni « Telhado e Cobertura no Porto: reparação de telhados. » :
-    // aucun mot du qualificatif d'une description (cinq lettres ou plus) n'est contenu dans le nom du métier (« árvore » pour
+    // aucun mot du qualificatif, au titre comme à la description (cinq lettres ou plus), n'est contenu dans le nom du métier (« árvore » pour
     // « Árvores ») ni n'est un mot du nom suivi d'un -s (« telhados » pour « Telhado ») ; les autres pluriels (« portão » pour
     // « Portões ») ne sont pas vus.
     const repeteMetier = (s: { slug: string; name: string }) => {
       const nome = s.name.toLowerCase()
-      return (QUALIFICATIVO_DESCRICAO[s.slug] ?? QUALIFICATIVO_SERVICO[s.slug]).toLowerCase().split(/[\s,]+/)
+      return QUALIFICATIVO_SERVICO[s.slug].toLowerCase().split(/[\s,]+/)
         .some((m) => m.length >= 5 && (nome.includes(m) || nome.split(/\s+/).includes(m.replace(/s$/, ''))))
     }
     expect(SERVICES.filter(repeteMetier).map((s) => s.slug)).toEqual([])
     const porto = CITIES.find((c) => c.slug === 'porto')!
     expect(descricaoServico(SERVICES.find((s) => s.slug === 'poda-arvores')!, porto)).toMatch(/^Poda e Abate de Árvores no Porto: remoção de cepos\. /)
     expect(descricaoServico(SERVICES.find((s) => s.slug === 'telhador')!, porto)).toMatch(/^Telhado e Cobertura no Porto: reparação de telhas\. /)
+    // Titres : même qualificatif depuis les décisions de l'audit (« : poda e abate, 24h » et « : reparação de telhados, 24h » avant).
+    expect(tituloServico(SERVICES.find((s) => s.slug === 'poda-arvores')!, porto)).toBe('Poda e Abate de Árvores no Porto: remoção de cepos, 24h')
+    expect(tituloServico(SERVICES.find((s) => s.slug === 'telhador')!, porto)).toBe('Telhado e Cobertura no Porto: reparação de telhas, 24h')
   })
 
   it('les descriptions sont uniques', () => {
@@ -236,8 +240,9 @@ describe('1.4 titres et descriptions de la grille (549 pages depuis Viana do Cas
     expect(tituloServico(SERVICES.find((s) => s.slug === 'pintor')!, porto)).toBe('Pintor no Porto: interior e exterior, 24h')
     expect(tituloCidade(porto)).toMatch(/^Serviços para casa no Porto\b/)
     expect(descricaoCidade(CITIES.find((c) => c.slug === 'maia')!, SERVICES.length)).toMatch(/^Profissionais na Maia \(distrito do Porto\)/)
-    // Marco de Canaveses garde « em » dans les titres et les H1, comme seo-portugal/CLAUDE.md (quatre textes de
-    // lib/data/seo-pages-data.ts disent « no » ou « do Marco de Canaveses »).
+    // Marco de Canaveses garde « em », comme seo-portugal/CLAUDE.md, dans les titres, les H1 et les textes (décision du
+    // 19/12/2026) : ni « no » ni « do Marco de Canaveses » dans les données des pages.
+    expect(JSON.stringify([CITIES, SERVICES, BLOG_ARTICLES])).not.toMatch(/\b(no|do) Marco de Canaveses/)
     expect(tituloServico(SERVICES.find((s) => s.slug === 'pintor')!, CITIES.find((c) => c.slug === 'marco-de-canaveses')!)).toContain(' em Marco de Canaveses')
     // Textes des métiers (H1, sous-titres, encarts) : chaque « {city} » suit « em », que substituirCidade accorde.
     const avant = JSON.stringify(SERVICES).split('{city}').slice(0, -1)
@@ -277,27 +282,26 @@ describe('1.4 titres et descriptions de la grille (549 pages depuis Viana do Cas
   // Lot 1 SEO PT : un chemin de la grille ou de hub relève-t-il d'un métier d'urgence ?
   const metierUrgencia = (chemin: string) => [...METIERS_URGENCIA].some((m) => chemin === `perto-de-mim/${m}` || chemin.startsWith(`servicos/${m}-`))
 
-  it('lot 1 : « Urgências 24/7. » dans la description des métiers d’urgence seulement (pages métier x ville et hubs), jamais sur les pages ville ; le numéro reste dans 515 descriptions sur 549, dont les 21 hubs', () => {
+  it('lot 1 : « Urgências 24/7. » dans la description des métiers d’urgence seulement (pages métier x ville et hubs), jamais sur les pages ville ; le numéro de téléphone dans les 549 descriptions depuis les décisions de l’audit SEO de décembre 2026', () => {
     expect(descriptions.filter(([chemin, d]) => metierUrgencia(chemin) !== d.includes(URGENCIAS_TEXTO))).toEqual([])
     expect(descriptions.filter(([chemin, d]) => chemin.startsWith('cidade/') && /urg/i.test(d))).toEqual([])
     // Les 21 hubs portent le numéro depuis l'ajout de Ponte de Lima (06/12/2026) : zone de la grille plus courte si la
     // place manque (descricaoPertoDeMim).
     expect(descriptions.filter(([chemin, d]) => chemin.startsWith('perto-de-mim/') && !d.includes('+351 912 014 971')).map(([chemin]) => chemin)).toEqual([])
     // Compte exact (467 avant le lot 1, 479 sur 505 avant Ponte de Lima, 500 sur 527 avant Viana do Castelo, 513 sur 549 avant
-    // l'audit SEO de décembre 2026, 515 depuis) : à mettre à jour si la grille ou une phrase de contact change.
-    expect(descriptions.filter(([, d]) => d.includes('+351 912 014 971'))).toHaveLength(515)
-    // Hors Viana do Castelo (grille et hubs ; les pages ville n'ont jamais eu le numéro) : 500 jusqu'à l'audit de décembre
-    // 2026, 494 depuis.
-    expect(descriptions.filter(([chemin, d]) => !chemin.endsWith('viana-do-castelo') && d.includes('+351 912 014 971'))).toHaveLength(494)
-    // Grille seule : le numéro dans 494 descriptions sur 504 depuis l'audit de décembre 2026, 492 avant (sept pages le
-    // perdent ; neuf le gagnent : les huit pages de Viana do Castelo qui ne l'avaient pas et isolamento-termico de Ponte de
-    // Lima). Sans numéro, faute de place : six pages de Ponte de Lima, au distrito long, et quatre pages estores-portoes de
-    // villes au nom long (« reparação e instalação ») ; elles gardent « Orçamento grátis ».
-    expect(new Set(descriptions.filter(([chemin, d]) => chemin.startsWith('servicos/') && !d.includes('+351 912 014 971')).map(([chemin]) => chemin))).toEqual(new Set([
-      'azulejador-ponte-de-lima', 'canalizador-ponte-de-lima', 'impermeabilizacao-ponte-de-lima', 'limpeza-espacos-ponte-de-lima',
-      'pladur-ponte-de-lima', 'estores-portoes-ponte-de-lima', 'estores-portoes-marco-de-canaveses', 'estores-portoes-pacos-de-ferreira',
-      'estores-portoes-vila-nova-de-gaia', 'estores-portoes-povoa-de-varzim',
-    ].map((slug) => `servicos/${slug}`)))
+    // l'audit SEO de décembre 2026, 515 après son premier lot, 549 depuis ses décisions) : à mettre à jour si la grille ou une
+    // phrase de contact change.
+    expect(descriptions.filter(([, d]) => d.includes('+351 912 014 971'))).toHaveLength(549)
+    // Hors Viana do Castelo : 500 jusqu'à l'audit de décembre 2026, 494 après son premier lot, 527 depuis ses décisions (les
+    // 23 pages ville, qui n'avaient jamais eu le numéro, et dix pages de la grille).
+    expect(descriptions.filter(([chemin, d]) => !chemin.endsWith('viana-do-castelo') && d.includes('+351 912 014 971'))).toHaveLength(527)
+    // Grille seule : le numéro dans les 504 descriptions depuis les décisions de l'audit (494 après son premier lot). Les dix
+    // pages qui le perdaient faute de place, six de Ponte de Lima, au distrito long, et quatre estores-portoes de villes au
+    // nom long, l'ont retrouvé : le distrito saute quand il prend la place du numéro (descricaoServico), et seulement alors.
+    expect(descriptions.filter(([chemin, d]) => chemin.startsWith('servicos/') && !d.includes('+351 912 014 971')).map(([chemin]) => chemin)).toEqual([])
+    const ponteDeLima = CITIES.find((c) => c.slug === 'ponte-de-lima')!
+    expect(descricaoServico(SERVICES.find((s) => s.slug === 'canalizador')!, ponteDeLima)).not.toContain('(distrito')
+    expect(descricaoServico(SERVICES.find((s) => s.slug === 'pintor')!, ponteDeLima)).toContain('(distrito de Viana do Castelo)')
   })
 
   it('lot 1 : « 24h » en qualificatif de titre des métiers d’urgence (« Eletricista em Penafiel: avarias, quadros e tomadas, 24h »), jamais dans les autres', () => {
@@ -308,13 +312,13 @@ describe('1.4 titres et descriptions de la grille (549 pages depuis Viana do Cas
     expect(titulosGrelha.filter(([chemin, t]) => !metierUrgencia(chemin) && /24h|urgência/i.test(t))).toEqual([])
     const urgencia = titulosGrelha.filter(([chemin]) => metierUrgencia(chemin))
     expect(urgencia.length).toBe(21 * 24 + 21)
-    // 524 des 525 titres portent « 24h » (441 sur 483 avant Ponte de Lima, 06/12/2026 ; 459 sur 504 avant Viana do Castelo,
+    // Les 525 titres portent « 24h » (441 sur 483 avant Ponte de Lima, 06/12/2026 ; 459 sur 504 avant Viana do Castelo,
     // 15/12/2026 ; 474 sur 525 avant l'audit SEO de décembre 2026, qui ajoute « , 24h » sans qualificatif aux titres où ni
-    // le qualificatif suivi de « , 24h » ni « urgências 24h » ne tiennent, dont cinq titres « Canalizador e picheleiro ») ;
-    // le dernier est le hub estores-portoes : « urgências 24h » n'y tient pas, et le palier « , 24h » de la grille
-    // (tituloServico) ne vaut pas pour les hubs (tituloPertoDeMim). Compte exact, à mettre à jour si la grille ou un
-    // qualificatif change.
-    expect(urgencia.filter(([, t]) => t.includes('24h'))).toHaveLength(524)
+    // le qualificatif suivi de « , 24h » ni « urgências 24h » ne tiennent, dont cinq titres « Canalizador e picheleiro » ;
+    // 524 après son premier lot, le hub estores-portoes, où « urgências 24h » ne tient pas, recevant ce palier avec ses
+    // décisions). Compte exact, à mettre à jour si la grille ou un qualificatif change.
+    expect(urgencia.filter(([, t]) => t.includes('24h'))).toHaveLength(525)
+    expect(tituloPertoDeMim('Estores e Portões Automáticos', 'estores-portoes')).toBe('Estores e Portões Automáticos perto de mim, 24h')
     const penafiel = CITIES.find((c) => c.slug === 'penafiel')!
     expect(tituloServico(SERVICES.find((s) => s.slug === 'eletricista')!, penafiel)).toBe('Eletricista em Penafiel: avarias, quadros e tomadas, 24h')
     expect(tituloServico(SERVICES.find((s) => s.slug === 'canalizador')!, penafiel)).toBe('Canalizador e picheleiro em Penafiel: urgências 24h')
@@ -406,7 +410,8 @@ describe('1.4 titres et descriptions de la grille (549 pages depuis Viana do Cas
       // Liens vers Ponte de Lima (DATA_PONTE_DE_LIMA), puis vers Viana do Castelo (DATA_VIANA_DO_CASTELO), ajoutés à tous les
       // hubs : la plus récente l'emporte.
       const avecPonteDeLima = [attendue ?? '', DATA_PONTE_DE_LIMA, DATA_VIANA_DO_CASTELO].sort((a, b) => a.localeCompare(b)).at(-1) ?? ''
-      expect(entree?.lastModified, s.slug).toBe(comFotosEquipa(`/pt/perto-de-mim/${s.slug}/`, avecPonteDeLima))
+      // Puis l'audit SEO de décembre 2026 (hub estores-portoes : palier « , 24h » de son titre).
+      expect(entree?.lastModified, s.slug).toBe(comAuditoriaSeo(`/pt/perto-de-mim/${s.slug}/`, comFotosEquipa(`/pt/perto-de-mim/${s.slug}/`, avecPonteDeLima)))
     }
     // Pages ville des distritos couverts par les pages de district (les 22 depuis le 28/10/2026) : elles les lient (carte
     // « Serviços disponíveis ») ; Águeda : la plus récente de cette date et de celle de ses pages de concelho.
@@ -645,26 +650,37 @@ describe('1.1 sitemaps PT', () => {
     expect(BLOG_ARTICLES.find((a) => a.slug === 'fuga-agua-como-agir')?.dateModified).toBe('2026-10-13')
   })
 
-  it('audit SEO de décembre 2026 : DATA_AUDITORIA_SEO sur 145 pages de la grille, 4 pages ville, 6 pages statiques et un article de blog, et seulement elles', () => {
+  it('audit SEO de décembre 2026 : DATA_AUDITORIA_SEO sur 211 pages de la grille, 4 pages ville, 6 pages statiques, un hub et un article de blog, et seulement elles', () => {
     // Comptes et exemples écrits en dur, sans passer par comAuditoriaSeo : une page oubliée ou datée à tort fait échouer le
-    // test. Grille : les 84 pages des quatre concelhos à article, 17 pages canalizador des autres concelhos du Nord et 44 titres
-    // « …, 24h » sans qualificatif (palier ajouté par l'audit).
+    // test. Grille, premier lot (145 pages) : les 84 pages des quatre concelhos à article, 17 pages canalizador des autres
+    // concelhos du Nord et 44 titres « …, 24h » sans qualificatif (palier ajouté par l'audit). Décisions (66 pages de plus) :
+    // 20 ar-condicionado (« Técnicos certificados F-Gás » et « O nosso técnico é certificado » retirés), 16 poda-arvores
+    // (« Profissionais certificados » retiré sous le H1, ou titre au nouveau qualificatif), 8 eletricista (« Certificação
+    // RECE » ou « Eletricistas certificados » retirés de l'introduction), 11 pedreiro, 8 telhador et 3 isolamento-termico
+    // (titre au nouveau qualificatif).
     const g = sitemapsPt(BASE)
     const datees = (liste: ReturnType<typeof sitemapsPt>['servicos']) =>
       liste.filter((u) => u.lastModified === DATA_AUDITORIA_SEO).map((u) => u.url.replace(BASE, '')).sort((a, b) => a.localeCompare(b))
-    expect(datees(g.servicos)).toHaveLength(145)
+    expect(datees(g.servicos)).toHaveLength(211)
+    const parMetier = (m: string) => datees(g.servicos).filter((u) => u.startsWith(`/pt/servicos/${m}-`)).length
+    expect(['ar-condicionado', 'poda-arvores', 'eletricista', 'pedreiro', 'telhador', 'isolamento-termico'].map(parMetier)).toEqual([24, 24, 12, 16, 12, 14])
     expect(datees(g.servicos).filter((u) => /-(porto|maia|trofa|povoa-de-varzim)\/$/.test(u))).toHaveLength(84)
     expect(datees(g.cidades)).toEqual(['/pt/cidade/maia/', '/pt/cidade/porto/', '/pt/cidade/povoa-de-varzim/', '/pt/cidade/trofa/'])
     expect(datees(g.paginas)).toEqual([
       '/pt/', '/pt/como-funciona/', '/pt/condominio/', '/pt/mapa-do-site/', '/pt/mercados/publicar/', '/pt/simulador-orcamento/',
     ])
     expect(datees(g.blog)).toEqual(['/pt/blog/manutencao-alojamento-local-airbnb-portugal/'])
-    expect(datees(g.hubs)).toEqual([])
+    expect(datees(g.hubs)).toEqual(['/pt/perto-de-mim/estores-portoes/'])
     const dateDe = (path: string) => g.servicos.find((u) => u.url === `${BASE}${path}`)?.lastModified
     for (const path of ['/pt/servicos/pintor-porto/', '/pt/servicos/canalizador-braga/', '/pt/servicos/pladur-marco-de-canaveses/']) {
       expect(dateDe(path), path).toBe(DATA_AUDITORIA_SEO)
     }
-    for (const path of ['/pt/servicos/eletricista-penafiel/', '/pt/servicos/telhador-matosinhos/', '/pt/servicos/canalizador-ovar/']) {
+    for (const path of ['/pt/servicos/ar-condicionado-penafiel/', '/pt/servicos/eletricista-braga/', '/pt/servicos/pedreiro-ovar/', '/pt/servicos/poda-arvores-santo-tirso/']) {
+      expect(dateDe(path), path).toBe(DATA_AUDITORIA_SEO)
+    }
+    // Ne datent pas, seuls : « em Marco de Canaveses » au lieu de « no » (pintor), un mot de la FAQ (faz-tudo), le numéro
+    // retrouvé dans la description (azulejador de Ponte de Lima).
+    for (const path of ['/pt/servicos/eletricista-penafiel/', '/pt/servicos/telhador-matosinhos/', '/pt/servicos/canalizador-ovar/', '/pt/servicos/pintor-marco-de-canaveses/', '/pt/servicos/faz-tudo-penafiel/', '/pt/servicos/azulejador-ponte-de-lima/']) {
       expect(dateDe(path), path).not.toBe(DATA_AUDITORIA_SEO)
     }
   })
