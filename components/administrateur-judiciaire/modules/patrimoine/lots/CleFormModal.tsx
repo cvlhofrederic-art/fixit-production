@@ -2,7 +2,9 @@
 
 import { useState } from 'react'
 import { entierSaisi } from '@/components/administrateur-judiciaire/modules/patrimoine/lots/LotFormModal'
+import { ABSENT_DE_LA_CLE } from '@/components/administrateur-judiciaire/modules/patrimoine/lots/lots-vue'
 import { Alert } from '@/components/administrateur-judiciaire/ui/Alert'
+import { Champ, Grille } from '@/components/administrateur-judiciaire/ui/FicheBlocs'
 import { Field, FieldRow } from '@/components/administrateur-judiciaire/ui/Field'
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/administrateur-judiciaire/ui/Modal'
@@ -26,9 +28,34 @@ import { trierLotsParNumero, type LotLu } from '@/lib/administrateur-judiciaire/
  * saisie est validée à l'enregistrement, dans la transaction (db/lots.enregistrerCle) : le verrou y est relu.
  * Avertissements avant l'enregistrement (relecture du 19/12/2026), sans refus : clé 001 où manque un lot du syndicat,
  * total différent de la base déclarée ; l'appel sur cette clé, lui, est refusé (saisie-cles.anomaliesClesDeLAppel).
+ * Ce qui ne se corrige pas s'écrit en texte, pas dans un champ désactivé, que rien ne distinguait d'un champ actif
+ * (captures du 19/12/2026) : le code d'une clé existante, les tantièmes d'une clé verrouillée.
  */
 
 const LIBELLE_CLE_GENERALE = 'Charges communes générales'
+
+const libelleTantiemes = (numero: string | null): string =>
+  numero === null ? 'Tantièmes d’un lot absent de la liste' : `Tantièmes du ${lotDansUnePhrase(numero.trim())}`
+
+/** Tantièmes d'une clé verrouillée, en lecture ; un lot du syndicat hors de la clé : « Absent de la clé ». */
+function GrilleEnLecture({ lignes, dansLaCle }: Readonly<{ lignes: readonly { lotId: string; numero: string | null }[]; dansLaCle: ReadonlyMap<string, number> }>) {
+  return (
+    <div style={{ marginTop: 12 }}>
+      <Grille>
+        {lignes.map((ligne) => {
+          const valeur = dansLaCle.get(ligne.lotId)
+          return (
+            <Champ
+              key={ligne.lotId}
+              k={libelleTantiemes(ligne.numero)}
+              v={valeur === undefined ? ABSENT_DE_LA_CLE : <span className="mono">{formatNombre(valeur)}</span>}
+            />
+          )
+        })}
+      </Grille>
+    </div>
+  )
+}
 
 export interface CleFormModalProps {
   /** Clé à corriger ; null : nouvelle clé. */
@@ -91,9 +118,16 @@ export function CleFormModal({ cle, verrouillee, codesPris, lotsDuSyndicat, onCl
       <ModalBody>
         {verrouillee && <Alert kind="info" icon="info" title="Clé verrouillée par un appel écrit">{MESSAGE_CLE_VERROUILLEE}</Alert>}
         <FieldRow>
-          <Field label="Code" name="cle-code" required hint={cle ? 'Le code d’une clé ne se modifie pas.' : 'Trois chiffres ; il ne se modifie plus ensuite.'}>
-            <input value={code} inputMode="numeric" autoComplete="off" disabled={cle !== null} onChange={(evenement) => setCode(evenement.target.value)} />
-          </Field>
+          {cle ? (
+            <div>
+              <Champ k="Code" v={cle.code} />
+              <p className="field-hint">Le code d’une clé ne se modifie pas.</p>
+            </div>
+          ) : (
+            <Field label="Code" name="cle-code" required hint="Trois chiffres ; il ne se modifie plus ensuite.">
+              <input value={code} inputMode="numeric" autoComplete="off" onChange={(evenement) => setCode(evenement.target.value)} />
+            </Field>
+          )}
           <Field label="Base déclarée" name="cle-base" hint="Facultative : total de la clé selon l’état de répartition des charges.">
             <input value={base} inputMode="numeric" autoComplete="off" onChange={(evenement) => setBase(evenement.target.value)} />
           </Field>
@@ -101,37 +135,38 @@ export function CleFormModal({ cle, verrouillee, codesPris, lotsDuSyndicat, onCl
             <input value={libelle} autoComplete="off" onChange={(evenement) => setLibelle(evenement.target.value)} />
           </Field>
         </FieldRow>
-        <p className="muted" style={{ fontSize: 13, margin: '12px 0 8px' }}>
-          Tantièmes de chaque lot dans la clé. Un lot laissé vide n’est pas dans la clé.
-        </p>
-        {!verrouillee && lotsDuSyndicat.length > 0 && (
-          <button type="button" className="btn ghost sm" style={{ marginBottom: 12 }} onClick={reprendreQuotesParts}>
-            <Icon name="refresh" />
-            Reprendre les quotes-parts des parties communes
-          </button>
-        )}
-        {lignes.length === 0 ? (
-          <p className="muted" style={{ fontSize: 13, margin: 0 }}>
-            Aucun lot enregistré dans ce syndicat : saisir les lots d’abord.
-          </p>
+        {verrouillee ? (
+          <GrilleEnLecture lignes={lignes} dansLaCle={dansLaCle} />
         ) : (
-          <FieldRow>
-            {lignes.map((ligne) => (
-              <Field
-                key={ligne.lotId}
-                label={ligne.numero === null ? 'Tantièmes d’un lot absent de la liste' : `Tantièmes du ${lotDansUnePhrase(ligne.numero.trim())}`}
-                name={`cle-lot-${ligne.lotId}`}
-              >
-                <input
-                  value={tantiemes[ligne.lotId] ?? ''}
-                  inputMode="numeric"
-                  autoComplete="off"
-                  disabled={verrouillee}
-                  onChange={(evenement) => setTantiemes((avant) => ({ ...avant, [ligne.lotId]: evenement.target.value }))}
-                />
-              </Field>
-            ))}
-          </FieldRow>
+          <>
+            <p className="muted" style={{ fontSize: 13, margin: '12px 0 8px' }}>
+              Tantièmes de chaque lot dans la clé. Un lot laissé vide n’est pas dans la clé.
+            </p>
+            {lotsDuSyndicat.length > 0 && (
+              <button type="button" className="btn ghost sm" style={{ marginBottom: 12 }} onClick={reprendreQuotesParts}>
+                <Icon name="refresh" />
+                Reprendre les quotes-parts des parties communes
+              </button>
+            )}
+            {lignes.length === 0 ? (
+              <p className="muted" style={{ fontSize: 13, margin: 0 }}>
+                Aucun lot enregistré dans ce syndicat : saisir les lots d’abord.
+              </p>
+            ) : (
+              <FieldRow>
+                {lignes.map((ligne) => (
+                  <Field key={ligne.lotId} label={libelleTantiemes(ligne.numero)} name={`cle-lot-${ligne.lotId}`}>
+                    <input
+                      value={tantiemes[ligne.lotId] ?? ''}
+                      inputMode="numeric"
+                      autoComplete="off"
+                      onChange={(evenement) => setTantiemes((avant) => ({ ...avant, [ligne.lotId]: evenement.target.value }))}
+                    />
+                  </Field>
+                ))}
+              </FieldRow>
+            )}
+          </>
         )}
         <p className="mono" style={{ fontSize: 13, margin: '12px 0 0' }}>
           {Number.isNaN(total) ? 'Tantièmes illisibles' : `${saisis.length} lot${saisis.length > 1 ? 's' : ''}, ${formatNombre(total)} tantièmes`}

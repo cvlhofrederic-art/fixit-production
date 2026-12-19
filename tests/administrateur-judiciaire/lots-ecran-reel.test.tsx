@@ -41,6 +41,10 @@ afterEach(() => cleanup())
 
 const MESSAGE_VERROU =
   'Clé utilisée par un appel écrit : ses lots et leurs tantièmes ne se corrigent plus ici. Pour une nouvelle répartition (décision d’assemblée ou de justice), créer une nouvelle clé et l’utiliser aux appels suivants. Ce n’est pas un avis juridique.'
+const PHRASE_GRILLE = 'Tantièmes de chaque lot dans la clé. Un lot laissé vide n’est pas dans la clé.'
+
+/** Valeur écrite en lecture (texte, pas de champ) sous un libellé de la fenêtre du dessus. */
+const valeurLue = (libelle: string): string | null | undefined => dialogue().getByText(libelle, { selector: 'div' }).nextElementSibling?.textContent
 
 describe('états de l’écran', () => {
   it('sans copropriété choisie : en-tête, aucune action, « Aucune copropriété choisie. »', async () => {
@@ -286,7 +290,11 @@ describe('clés de répartition', () => {
     await rendreEcran()
     await ouvrirOnglet(/Clés de répartition/)
     await cliquerEtAttendre('Corriger la clé 001', document.body)
-    expect((dialogue().getByLabelText(/^Code/) as HTMLInputElement).disabled).toBe(true)
+    // Le code d'une clé existante est écrit en texte, pas dans un champ désactivé qui ressemblerait à un champ actif.
+    expect(dialogue().queryAllByLabelText(/^Code/)).toEqual([])
+    expect(valeurLue('Code')).toBe('001')
+    expect(dialogue().getByText('Le code d’une clé ne se modifie pas.')).toBeTruthy()
+    expect(dialogue().getByText(PHRASE_GRILLE)).toBeTruthy()
     saisir('Tantièmes du lot 1', '460')
     await cliquerEtAttendre('Enregistrer')
     expect(dernierToast()).toMatchObject({ kind: 'success', title: 'Clé enregistrée' })
@@ -302,13 +310,32 @@ describe('clés de répartition', () => {
     expect(texteDe(lignesDuTableau('Clés de répartition')[0])).toContain('Verrouillée par un appel écrit')
     await cliquerEtAttendre('Corriger la clé 001', document.body)
     expect(dialogue().getByText(MESSAGE_VERROU)).toBeTruthy()
-    expect((dialogue().getByLabelText('Tantièmes du lot 1') as HTMLInputElement).disabled).toBe(true)
+    // Grille et code en lecture : du texte, aucun champ désactivé qui ressemblerait à un champ actif ; la phrase sur les lots
+    // laissés vides ne vaut que pour une grille qui se saisit.
+    expect(dialogue().queryAllByLabelText(/^Tantièmes/)).toEqual([])
+    expect(dialogue().queryAllByLabelText(/^Code/)).toEqual([])
+    expect(dialogue().getAllByRole('textbox').map((champ) => champ.getAttribute('name'))).toEqual(['cle-base', 'cle-libelle'])
+    expect(valeurLue('Code')).toBe('001')
+    expect(['Tantièmes du lot 1', 'Tantièmes du lot 2', 'Tantièmes du lot 3'].map(valeurLue)).toEqual(['450', '350', '200'])
+    expect(dialogue().queryByText(PHRASE_GRILLE)).toBeNull()
+    expect(dialogue().getByText('3 lots, 1 000 tantièmes')).toBeTruthy()
     expect(dialogue().queryByRole('button', { name: 'Reprendre les quotes-parts des parties communes' })).toBeNull()
     saisir(/^Libellé/, 'Charges générales')
     await cliquerEtAttendre('Enregistrer')
     expect(dernierToast()).toMatchObject({ kind: 'success', title: 'Clé enregistrée' })
     const [cle] = await m().ajDb.clesRepartition.toArray()
     expect(cle).toMatchObject({ libelle: 'Charges générales', totalTantiemes: 1000 })
+  })
+
+  it('clé verrouillée : un lot créé après le verrou se lit « Absent de la clé » dans la grille en lecture', async () => {
+    await ecrireUnAppel()
+    await poserLot('L4', '4', 100)
+    await rendreEcran()
+    await ouvrirOnglet(/Clés de répartition/)
+    await cliquerEtAttendre('Corriger la clé 001', document.body)
+    expect(['Tantièmes du lot 1', 'Tantièmes du lot 2', 'Tantièmes du lot 3', 'Tantièmes du lot 4'].map(valeurLue)).toEqual(['450', '350', '200', 'Absent de la clé'])
+    expect(dialogue().queryAllByLabelText(/^Tantièmes/)).toEqual([])
+    expect(dialogue().getByText('3 lots, 1 000 tantièmes')).toBeTruthy()
   })
 })
 
