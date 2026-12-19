@@ -92,9 +92,11 @@ La règle devine à qui s'adresse un message libre du prestataire ; elle se trom
 - **Montré à tort.** Un document du prestataire pour l'ordre du module, envoyé juste après une suite d'une mission du
   Syndic (ou après un message du Syndic), reste visible dans le Canal.
 - **Plafond des marques.** Au-delà de 5 000 messages du module dans les 50 conversations lues, les marques les plus
-  anciennes ne sont pas lues : le doute ferme. Toutes les conversations sont alors traitées comme partagées, une suite
-  rattachée à un ordre absent de la fenêtre est écartée, et un message du prestataire que rien du Syndic ne précède dans
-  la fenêtre l'est aussi (avertissement au journal).
+  anciennes ne sont pas lues : le doute ferme, sauf une exception. Toutes les conversations sont alors traitées comme
+  partagées, une suite rattachée à un ordre absent de la fenêtre est écartée, et un message du prestataire que rien du
+  Syndic ne précède dans la fenêtre l'est aussi (avertissement au journal). **Exception : le chat de rendez-vous n'est
+  pas couvert.** Une recopie `metadata.booking_id` d'un rendez-vous dont l'ordre du module fait partie des marques non
+  lues reste affichée, et peut compter comme contexte du Syndic pour les messages qui la suivent.
 
 **Limites connues, non traitées.**
 
@@ -111,6 +113,11 @@ La règle devine à qui s'adresse un message libre du prestataire ; elle se trom
 - Recherche de l'assistant : 50 lignes lues pour 10 rendues ; au-delà de 40 ordres du module qui répondent à la
   recherche, la réponse peut compter moins de 10 missions. Le texte du modèle entre toujours sans échappement dans le
   filtre de recherche existant (le filtre du module n'y entre pas).
+- `metadata.origine` des messages (`conversation_messages`) n'est réservé par aucune route, antérieurement à ce
+  chantier : `POST /api/booking-messages` accepte un `metadata` libre, recopié dans la conversation partagée. Un
+  participant du rendez-vous peut y écrire `origine = 'administrateur_judiciaire'` : le message est alors masqué au
+  Syndic et crée un contexte « module ». Aucune donnée du module ne fuit. Suite possible, hors de ce chantier : retirer
+  `recu.origine` dans `metadataMiroir`, au même endroit que `recu.cote`.
 - Canal : les 50 conversations sont choisies sur l'activité tenue par la base, que le module fait encore bouger.
 - Données déjà sorties, non effacées : réponses de l'assistant gardées dans l'historique, données reçues par le
   fournisseur d'IA, sauvegardes déjà déposées, copies déjà écrites dans `syndic_messages`.
