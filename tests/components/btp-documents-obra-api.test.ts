@@ -24,6 +24,8 @@ process.env.NEXT_PUBLIC_SUPABASE_URL = STOCKAGE
 const api = await import('@/components/dashboard/btp/documents-obra/api-documents-obra')
 const { telechargerDocument } = await import('@/components/dashboard/btp/espace-salarie/api-documents')
 
+/** Adresse du stockage simulé : comparée par son origine exacte, jamais par son début. */
+const duStockage = (url: string): boolean => URL.canParse(url) && new URL(url).origin === STOCKAGE
 const SIGNEE = `${STOCKAGE}/storage/v1/object/sign/documents-obra/s/o_d.pdf?token=t`
 const DOCUMENT = {
   id: 'd-1', chantierId: 'c-1', categorie: 'materiais', titre: 'Lista de materiais', nomFichier: 'lista.pdf',
@@ -38,7 +40,7 @@ beforeEach(() => {
   appels = []
   h.liens.length = 0
   routeur = (url) => {
-    if (url.startsWith(STOCKAGE)) return new Response(new Blob(['%PDF-1.7']), { status: 200 })
+    if (duStockage(url)) return new Response(new Blob(['%PDF-1.7']), { status: 200 })
     if (/\/api\/btp\/documents-(obra|salaries)\/[^/?]+/.test(url)) return Response.json({ url: SIGNEE, expiresInSeconds: 600, nom: 'lista.pdf', typeMime: 'application/pdf' })
     return Response.json({ documents: [DOCUMENT], disponible: true, document: DOCUMENT })
   }
