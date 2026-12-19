@@ -173,7 +173,7 @@ du module (`/api/administrateur-judiciaire/agent` et `/outils`), le navigateur r
 
 | Étape | Fichier |
 |---|---|
-| Lecture de tous les noms de la base locale (copropriétaires, identités, prestataires et leurs contacts, magistrat et administrateurs du mandat, parties d'un sinistre, payeurs des relevés…), gardée en mémoire | `lib/administrateur-judiciaire/db/noms-connus.ts` |
+| Lecture de tous les noms de la base locale (copropriétaires, identités, prestataires et leurs contacts, magistrat et administrateurs du mandat, parties d'un sinistre, payeurs des relevés…), gardée en mémoire tant qu'aucune table lue n'a changé | `lib/administrateur-judiciaire/db/noms-connus.ts` |
 | Remplacement et rétablissement (fonctions pures) | `lib/administrateur-judiciaire/ia/pseudonymes.ts` |
 | Seul point d'envoi : adresses e-mail masquées, pseudonymes, contrôle final, marqueur `pseudonymes: 1` | `lib/administrateur-judiciaire/ia/envoi-ia.ts` |
 | Contrôle du serveur : marqueur obligatoire, champs de nom du contexte au format d'un pseudonyme ; sinon 400, sans appel au modèle | `lib/administrateur-judiciaire/ia/format-pseudonymes.ts` |
@@ -185,6 +185,12 @@ Règles à tenir :
 - Une table ajoutée à la base se classe dans `INVENTAIRE_NOMS` (source de noms, texte libre, sans nom) : un test
   échoue sinon.
 - Un champ de nom ajouté au contexte des agents se déclare dans `CHAMPS_NOMS` et dans `CHAMPS_NOMS_CONTEXTE`.
+- Une table que `lireNomsConnus` lit sans qu'elle porte de nom (comme `positions`) s'ajoute à `TABLES_LUES` : une
+  écriture dans une table absente de cette liste ne fait pas relire les noms.
+- Un écran ne passe en `nomsEcran` que des noms de personnes. Un expéditeur collectif (« Conseil syndical ») n'en est
+  pas un : ses mots seraient remplacés dans tous les textes.
+- Avant la lecture comme avant le contrôle final, le texte est normalisé par la même fonction (`normaliser`) :
+  caractères de format retirés, ligatures dépliées.
 - Échec local (lecture des noms, remplacement, contrôle final) : rien ne part.
 - La table de correspondance ne vit que le temps de l'appel, en mémoire : ni stockage du navigateur, ni journal, ni
   trace. Langfuse ne reçoit que des métadonnées.
@@ -202,11 +208,13 @@ personne par recoupement. Ce n'est pas un avis juridique.
 | L4 | Un nom absent de la base et cité sans civilité, dans un texte libre ou dans la question, n'est pas reconnu. |
 | L5 | Les identifiants indirects restent en clair : copropriété, tribunal, numéro RG, lot, solde, dates. |
 | L6 | Un nom effacé de la base n'est plus reconnu, sauf avec sa civilité (le journal d'activité n'est pas lu). |
-| L7 | Un mot courant qui est aussi un nom de famille de la base, écrit avec une majuscule, est remplacé à tort ; si la réponse le reprend, l'écran affiche le nom complet de la personne. Les noms de copropriété, de métier, de ville et de tribunal sont protégés. |
+| L7 | Faux remplacements. Un mot courant qui est aussi un nom de famille de la base, écrit avec une majuscule, est remplacé à tort ; si la réponse le reprend, l'écran affiche le nom complet de la personne. Les noms de copropriété, de métier, de ville et de tribunal sont protégés. Un contact d'entreprise saisi sans civilité (« Service dépannage ») est lu comme une personne, par son libellé entier seulement : « appeler le service dépannage » part sous la forme « appeler le Personne 1 », mais « service » et « dépannage » seuls ne changent pas. Un payeur ou une personne morale d'un seul mot (« EDF », « KERVALIEC ») est remplacé partout où ce mot est écrit avec une majuscule. |
 | L8 | Téléphones, IBAN et adresses postales sont encore vus par le serveur, qui les masque avant le modèle. Les adresses e-mail sont masquées dans le navigateur. |
 | L9 | Le serveur voit encore les pseudonymes, les soldes, les textes et, pour une facture, la pièce entière. |
 | L10 | Une page ouverte avant la mise en ligne est refusée par le serveur (400) : l'écran affiche le message d'indisponibilité existant jusqu'au rechargement. |
-| L11 | Le remplacement se fait dans le fil principal du navigateur (pas de Web Worker). Pire cas mesuré en test : base de 1 000 noms et envoi d'environ 180 000 caractères qui en cite des centaines, moins de 5 s exigées, environ 1,5 s constatées à la première lecture, moins ensuite. |
+| L11 | Le remplacement et la lecture des noms se font dans le fil principal du navigateur (pas de Web Worker). Remplacement, pire cas mesuré en test : base de 1 000 noms et envoi d'environ 180 000 caractères qui en cite des centaines, moins de 5 s exigées, environ 1,4 s constatées à la première lecture, moins ensuite. Lecture des noms : onze tables entières, dont toutes les écritures comptables (pour le payeur et le bénéficiaire d'un relevé), relues à la première question qui suit une écriture dans l'une de ces tables. Mesure du 19/12/2026 sur une base simulée en mémoire (fake-indexeddb, Node) : environ 10 ms pour 1 000 écritures, environ 400 ms pour 50 000. Non mesuré dans un navigateur réel, ni en mémoire consommée. |
+| L12 | Une source secondaire (payeur ou bénéficiaire d'un relevé, libellé d'un compte 450, partie d'un sinistre, personne morale, contact sans civilité) est reconnue par son nom complet. Par un mot seul, uniquement si le nom n'a qu'un mot distinctif (« KERVALIEC », « Succession Kervaliec »), écrit avec une majuscule ou après une civilité. Avec deux mots distinctifs ou plus (« Indivision Lostanvec Pradigou »), « Pradigou » seul n'est pas reconnu. |
+| L13 | Texte collé depuis un PDF : les ligatures (« ﬀ », « ﬁ ») et les césures invisibles sont traitées. Un nom coupé par un trait d'union en fin de ligne (« Ker- » puis « valiec ») ou écrit avec des lettres d'un autre alphabet qui se ressemblent n'est pas reconnu. |
 
 ## Suite prévue
 
