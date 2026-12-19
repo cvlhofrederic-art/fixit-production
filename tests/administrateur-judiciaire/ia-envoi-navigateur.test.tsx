@@ -125,6 +125,35 @@ describe('posterIA — pseudonymes posés dans le navigateur', () => {
     expect(appels[2].corps).toEqual({ tache: 'saisie-facture', fichier, nomFichier: 'facture Copropriétaire 1.pdf', coproprietes, pseudonymes: 1 })
   })
 
+  it('nom de fichier d’une facture : « - », « _ » et « . » lus comme des espaces, chiffres décollés ; aucun nom de la base ne part', async () => {
+    const { appels } = espionnerFetch()
+    const fichier = 'data:application/pdf;base64,JVBERi0xLjQK'
+    const cas: ReadonlyArray<readonly [string, string]> = [
+      ['Facture-Ondine-Kervaliec.pdf', 'Facture Copropriétaire 1.pdf'],
+      ['2026-12-Kervaliec.pdf', '2026 12 Copropriétaire 1.pdf'],
+      ['Kervaliec-Ondine-releve.pdf', 'Copropriétaire 1 releve.pdf'],
+      ['Devis_Atelier_Brumaire.pdf', 'Devis Prestataire 1.pdf'],
+      ['Devis-Atelier-Brumaire.SARL.pdf', 'Devis Prestataire 1.pdf'],
+      ['Kervaliec2026.pdf', 'Copropriétaire 1 2026.pdf'],
+      ['12Trévignon_Maëlle', '12 Copropriétaire 1'],
+      // Séparateur entouré d'espaces : inchangé.
+      ['Atelier Brumaire - fuite Ondine Kervaliec.pdf', 'Prestataire 1 - fuite Copropriétaire 1.pdf'],
+    ]
+    for (const [nomFichier] of cas) await posterIA('outils', { tache: 'saisie-facture', fichier, nomFichier, coproprietes: [] })
+    expect(appels.map((appel) => appel.corps.nomFichier)).toEqual(cas.map(([, attendu]) => attendu))
+    for (const appel of appels) {
+      attendreMarqueur(appel)
+      expect(await nomsDeLaBaseDans(appel.corps)).toEqual([])
+      expect(appel.corps.fichier).toBe(fichier)
+    }
+  })
+
+  it('nom de fichier, limites figées (L1, L3) : nom seul en minuscules ou collé à d’autres lettres, envoyé tel quel', async () => {
+    const { appels } = espionnerFetch()
+    for (const nomFichier of ['facture-kervaliec.pdf', 'FactureKervaliec.pdf']) await posterIA('outils', { tache: 'saisie-facture', fichier: '', nomFichier, coproprietes: [] })
+    expect(appels.map((appel) => appel.corps.nomFichier)).toEqual(['facture kervaliec.pdf', 'FactureKervaliec.pdf'])
+  })
+
   it('noms de l’écran : remplacés même absents de la base', async () => {
     const { appels } = espionnerFetch()
     await posterIA('agent', { agent: 'alfredo', message: 'Courriel de Nolwenn Ploumarec : « Bonjour, Ploumarec. »' }, { nomsEcran: ['Nolwenn Ploumarec'] })

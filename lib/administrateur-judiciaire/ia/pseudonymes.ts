@@ -16,8 +16,8 @@
  *
  * Reconnaissance, dans cet ordre (un passage remplacé n'est plus relu) :
  * 0. texte qui est, en entier, un nom des listes (champ `nom` d'un débiteur…) : son pseudonyme, quelle que soit sa graphie ;
- * 1. nom complet (et nom inversé), civilité facultative, quelle que soit la casse, avec ou sans accents, espace ou trait
- *    d'union entre les mots. Prestataires (sociétés, mais aussi entrepreneurs individuels, que rien ne distingue dans
+ * 1. nom complet (et nom inversé, nom sans ses initiales), civilité facultative, quelle que soit la casse, avec ou sans
+ *    accents, espace, trait d'union ou tiret bas entre les mots. Prestataires (sociétés, mais aussi entrepreneurs individuels, que rien ne distingue dans
  *    la base) : nom complet seulement, avec ou sans sa forme juridique (« Atelier X » pour « Atelier X SARL »), pour ne
  *    pas remplacer un mot courant de leur raison sociale ;
  * 2. partie du nom d'une personne : plusieurs mots du nom côte à côte, quelle que soit la casse ; un seul mot (nom de
@@ -35,7 +35,9 @@
  *    et Personne 2 ».
  * Avant la lecture comme avant le contrôle final, le texte est normalisé (`normaliser`) : caractères de format retirés
  * (césure invisible d'un PDF), ligatures dépliées (« ﬀ » → « ff »). Les noms du répertoire le sont de même (`replier`).
- * Jamais à l'intérieur d'un autre mot : une partie n'est reconnue ni collée à une lettre ni reliée par un trait d'union.
+ * Jamais à l'intérieur d'un autre mot : rien n'est reconnu collé à une lettre ou à un chiffre. Un mot seul ne l'est pas
+ * non plus relié par un trait d'union (« Roc-sur-Mer ») ; un nom de plusieurs mots l'est (« Facture-Jean-Duffour.pdf »),
+ * dans le remplacement comme dans le contrôle final.
  * Une élision devant un nom remplacé reprend sa forme pleine (« le lot d'Ondine » → « le lot de Copropriétaire 1 ») ;
  * le rétablissement la refait selon l'initiale du vrai nom.
  */
@@ -106,7 +108,7 @@ const CIVILITE_DE_TETE = new RegExp(String.raw`^(?:(?:${[...CIVILITES.keys()].ma
 /** Pas de lettre, de chiffre ni de trait d'union collé au nom. */
 const AVANT = String.raw`(?<![\p{L}\p{N}\-\u2010\u2011])`
 const APRES = String.raw`(?![\p{L}\p{N}\-\u2010\u2011])`
-const SEPARATEUR = String.raw`[\s\-\u2010\u2011]+`
+const SEPARATEUR = String.raw`[\s\-_\u2010\u2011]+`
 const APOSTROPHE = String.raw`['\u2019\u02BC]`
 const MOT_NOM = String.raw`\p{Lu}[\p{L}'\u2019\-]*`
 /** Espaces d'une même ligne : le mot qui ouvre la ligne suivante (« Client : … ») n'appartient pas au nom. */
@@ -360,8 +362,8 @@ function replier(texte: string): string {
     .trim()
 }
 
-/** Clé de comparaison d'un nom : forme repliée, trait d'union lu comme une espace. */
-const cle = (texte: string): string => replier(texte).replaceAll(/[-\u2010\u2011]+/g, ' ').replaceAll(/ {2,}/g, ' ').trim()
+/** Clé de comparaison d'un nom : forme repliée, trait d'union et tiret bas lus comme une espace. */
+const cle = (texte: string): string => replier(texte).replaceAll(/[-_\u2010\u2011]+/g, ' ').replaceAll(/ {2,}/g, ' ').trim()
 
 const echapper = (caractere: string) => caractere.replaceAll(/[.*+?^${}()|[\]\\/]/g, String.raw`\$&`)
 
@@ -456,6 +458,8 @@ function expressionDesAutres(f: Famille): RegExp | undefined {
 
 const CIVILITE_SEULE = new RegExp(`^${CIVILITE}$`, 'iu')
 const COLLE_AVANT = /[\p{L}\p{N}\-\u2010\u2011]/u
+/** Pour une clé de plusieurs mots : le trait d'union ne colle pas (« Facture-Jean-Duffour.pdf » porte le nom entier). */
+const COLLE_PLUSIEURS_MOTS = /[\p{L}\p{N}]/u
 /** « mademoiselle » : la plus longue civilité. */
 const LONGUEUR_MAX_CIVILITE = 12
 
@@ -477,23 +481,25 @@ function civiliteAvant(texte: string, position: number, plancher: number): { deb
 
 const estMinuscule = (lettre: string) => lettre !== lettre.toUpperCase()
 
-/** Le caractère à cette position colle au nom : lettre, chiffre ou trait d'union (le nom fait partie d'un mot plus long). */
-function colle(texte: string, position: number): boolean {
+/** Le caractère à cette position colle au nom : lettre, chiffre ou, pour un mot seul, trait d'union (le nom fait partie d'un mot plus long). */
+function colle(texte: string, position: number, colleur: RegExp): boolean {
   const code = texte.codePointAt(position)
-  return code !== undefined && COLLE_AVANT.test(String.fromCodePoint(code))
+  return code !== undefined && colleur.test(String.fromCodePoint(code))
 }
 
 /**
  * Clé de la famille écrite à cette position (qui ouvre le mot `mot`), telle qu'elle est écrite ; null sinon. Les clés
  * de ce premier mot sont essayées de la plus longue à la plus courte ; une clé n'est retenue que si rien ne colle
- * après elle. Clé d'un seul mot égale au mot lu : pas d'expression, le mot replié est déjà la clé ; un nom propre ne
+ * avant ni après elle (un trait d'union ne colle qu'à une clé d'un seul mot). Clé d'un seul mot égale au mot lu : pas d'expression, le mot replié est déjà la clé ; un nom propre ne
  * commence pas par une minuscule.
  */
 function lireCle(f: Famille, texte: string, position: number, mot: string): string | null {
   const premierMot = cle(mot)
   const cles = f.parPremierMot.get(premierMot)
-  if (!cles || (position > 0 && COLLE_AVANT.test(texte[position - 1]))) return null
+  if (!cles || (position > 0 && COLLE_PLUSIEURS_MOTS.test(texte[position - 1]))) return null
   for (const cleNom of cles) {
+    const colleur = cleNom.includes(' ') ? COLLE_PLUSIEURS_MOTS : COLLE_AVANT
+    if (position > 0 && colleur.test(texte[position - 1])) continue
     let ecrit: string | null
     if (cleNom === premierMot) {
       ecrit = f.lecture === 'nom propre' && estMinuscule(mot[0]) ? null : mot
@@ -502,7 +508,7 @@ function lireCle(f: Famille, texte: string, position: number, mot: string): stri
       expression.lastIndex = position
       ecrit = expression.exec(texte)?.[0] ?? null
     }
-    if (ecrit !== null && !colle(texte, position + ecrit.length)) return ecrit
+    if (ecrit !== null && !colle(texte, position + ecrit.length, colleur)) return ecrit
   }
   return null
 }
@@ -578,8 +584,21 @@ function partiesDuNom(mots: readonly string[]): string[] {
   return [...parties, ...apresElision]
 }
 
+/** Initiale d'un nom (« P. », « P ») : souvent omise quand le nom est cité. */
+const INITIALE = /^\p{L}\.?$/u
+
+const inverse = (mots: readonly string[]) => [...mots.slice(-1), ...mots.slice(0, -1)].join(' ')
+
+/** Nom enregistré avec une initiale (« Jean P. Duffour ») : aussi sans le point, et sans l'initiale s'il reste deux mots. */
+function variantesSansInitiale(mots: readonly string[]): string[] {
+  if (!mots.some((mot) => INITIALE.test(mot))) return []
+  const sansPoint = mots.map((mot) => (INITIALE.test(mot) ? mot.replace('.', '') : mot))
+  const sansInitiale = mots.filter((mot) => !INITIALE.test(mot))
+  return [sansPoint.join(' '), ...(sansInitiale.length >= 2 ? [sansInitiale.join(' '), inverse(sansInitiale)] : [])]
+}
+
 /**
- * Nom exact, nom sans ponctuation et nom inversé (« Nom Prénom ») ; un prestataire se reconnaît même à un seul mot, et
+ * Nom exact, nom sans ponctuation, nom inversé (« Nom Prénom ») et nom sans ses initiales ; un prestataire se reconnaît même à un seul mot, et
  * sans sa forme juridique s'il lui reste au moins deux mots (« Plomberie » seul est un mot courant).
  */
 function variantesCompletes(exact: string, mots: readonly string[], role: Role): string[] {
@@ -589,7 +608,7 @@ function variantesCompletes(exact: string, mots: readonly string[], role: Role):
     return [exact, sansPonctuation, ...(sansForme.length >= 2 ? [sansForme.join(' ')] : [])]
   }
   if (mots.length < 2) return []
-  return [exact, sansPonctuation, [...mots.slice(-1), ...mots.slice(0, -1)].join(' ')]
+  return [exact, sansPonctuation, inverse(mots), ...variantesSansInitiale(mots)]
 }
 
 function nouveauJeton(etat: Etat, texte: () => string): string {
@@ -993,9 +1012,11 @@ function* chainesEtCles(valeur: unknown, profondeur = 0): Generator<string> {
 }
 
 /**
- * Contrôle final avant l'envoi : vrai si un nom complet du répertoire (nom entier, nom inversé, prestataire avec ou
- * sans sa forme juridique) figure encore dans une chaîne ou une clé de `valeur`, quelle que soit la casse, avec ou sans
- * accents. Ne rend jamais le nom trouvé ; une erreur du moteur est remplacée par une erreur sans détail.
+ * Contrôle final avant l'envoi : vrai si un nom complet du répertoire (nom entier, nom inversé, nom sans ses initiales,
+ * prestataire avec ou sans sa forme juridique) figure encore dans une chaîne ou une clé de `valeur`, quelle que soit la
+ * casse, avec ou sans accents, ses mots séparés par des espaces, des traits d'union ou des tirets bas, même bordé d'un
+ * trait d'union. Il ne voit pas un nom collé à une lettre ou à un chiffre, ni un nom d'un seul mot relié par un trait
+ * d'union. Ne rend jamais le nom trouvé ; une erreur du moteur est remplacée par une erreur sans détail.
  */
 export function contientNomComplet(repertoire: RepertoireNoms, valeur: unknown): boolean {
   try {

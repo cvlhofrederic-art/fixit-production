@@ -806,3 +806,74 @@ describe('pseudonymiserAvecRepertoire — corrections du contrôle final du 19/1
     )
   })
 })
+
+describe('pseudonymiserAvecRepertoire — corrections du second contrôle du 19/12/2026', () => {
+  const repertoire = creerRepertoireNoms({
+    coproprietaires: ['Jean Duffour', 'Ondine Kervaliec'],
+    prestataires: ['Plomberie Lostanvec SARL'],
+    personnes: [],
+    complets: [],
+    proteges: [],
+  })
+  const lire = (message: string) => pseudonymiserAvecRepertoire({ message }, repertoire).donnees.message
+
+  it('nom complet de plusieurs mots bordé d’un trait d’union, ou relié par un tiret bas : remplacé, et vu par le contrôle final', () => {
+    const cas: ReadonlyArray<readonly [string, string]> = [
+      ['Pièce Facture-Jean-Duffour.pdf', 'Pièce Facture-Copropriétaire 1.pdf'],
+      ['releve-Ondine-Kervaliec.pdf', 'releve-Copropriétaire 1.pdf'],
+      ['Ondine-Kervaliec-releve.pdf', 'Copropriétaire 1-releve.pdf'],
+      ['Devis-Plomberie-Lostanvec.pdf', 'Devis-Prestataire 1.pdf'],
+      ['Facture_Plomberie_Lostanvec.pdf', 'Facture_Prestataire 1.pdf'],
+      ['Relance de Jean_Duffour', 'Relance de Copropriétaire 1'],
+      ['Dossier Duffour_Jean-2026', 'Dossier Copropriétaire 1-2026'],
+    ]
+    for (const [texte, attendu] of cas) {
+      expect(contientNomComplet(repertoire, { texte }), texte).toBe(true)
+      expect(contientNomComplet(repertoire, { [texte]: 1 }), texte).toBe(true)
+      expect(lire(texte), texte).toBe(attendu)
+      expect(contientNomComplet(repertoire, { texte: lire(texte) }), texte).toBe(false)
+    }
+    const { donnees, retablir } = pseudonymiserAvecRepertoire({ message: 'Facture-Jean-Duffour.pdf' }, repertoire)
+    expect(retablir(`Pièce lue : ${donnees.message}`)).toBe('Pièce lue : Facture-Jean Duffour.pdf')
+  })
+
+  it('limites figées (L1) : mot seul relié par un trait d’union, nom collé à un chiffre ou à une lettre, dans un texte libre', () => {
+    for (const texte of ['2026-12-Duffour.pdf', 'Duffour2026.pdf', 'FactureDuffour.pdf', 'Livraison à Lostanvec-sur-Mer']) {
+      expect(lire(texte), texte).toBe(texte)
+      expect(contientNomComplet(repertoire, { texte }), texte).toBe(false)
+    }
+    // Ce qui précède le trait d'union reste collé au pseudonyme ; la réponse se rétablit avec le nom de la fiche.
+    expect(lire('Marie-Jean Duffour a écrit')).toBe('Marie-Copropriétaire 1 a écrit')
+    // Mots du nom qui ne se suivent pas dans le nom enregistré (un prénom entre eux) : en minuscules, non reconnus.
+    const troisMots = creerRepertoireNoms({ coproprietaires: ['Jean Pierre Duffour'], prestataires: [], personnes: [], complets: [], proteges: [] })
+    expect(pseudonymiserAvecRepertoire({ message: 'jean duffour doit ; Jean Duffour doit' }, troisMots).donnees.message).toBe('jean duffour doit ; Copropriétaire 1 doit')
+    expect(contientNomComplet(troisMots, { texte: 'jean duffour' })).toBe(false)
+  })
+
+  it('nom enregistré avec une initiale intercalée : reconnu sans elle, quelle que soit la casse, et vu par le contrôle final', () => {
+    const avecInitiale = creerRepertoireNoms({ coproprietaires: ['Jean P. Duffour', 'J. Kervaliec'], prestataires: [], personnes: [], complets: [], proteges: [] })
+    const lireAvec = (message: string) => pseudonymiserAvecRepertoire({ message }, avecInitiale).donnees.message
+    expect(lireAvec('jean duffour doit 120 € ; DUFFOUR JEAN aussi ; Jean P. Duffour ; jean p duffour')).toBe(
+      'Copropriétaire 1 doit 120 € ; Copropriétaire 1 aussi ; Copropriétaire 1 ; Copropriétaire 1',
+    )
+    expect(contientNomComplet(avecInitiale, { texte: 'relance de jean duffour' })).toBe(true)
+    expect(contientNomComplet(avecInitiale, { texte: 'relance de duffour jean' })).toBe(true)
+    // Une initiale et un seul autre mot : rien de plus qu'avant (le mot seul reste une partie, L1).
+    expect(lireAvec('kervaliec doit ; Kervaliec doit')).toBe('kervaliec doit ; Copropriétaire 1 doit')
+    expect(contientNomComplet(avecInitiale, { texte: 'kervaliec' })).toBe(false)
+  })
+
+  it('effets figés (L12) : libellé secondaire seul dans un champ, puis dans une phrase ; deux libellés au même mot', () => {
+    const base = creerRepertoireNoms({
+      coproprietaires: ['Ondine Kervaliec'],
+      prestataires: [],
+      personnes: [],
+      complets: [{ role: 'Personne', nom: 'MME KERVALIEC' }, { role: 'Personne', nom: 'MME PRADIGOU' }, { role: 'Personne', nom: 'M. PRADIGOU' }],
+      proteges: [],
+    })
+    const { donnees, retablir } = pseudonymiserAvecRepertoire({ releve: 'MME KERVALIEC', message: 'Virement de Mme Kervaliec reçu ? Pradigou a payé' }, base)
+    // Le champ entier garde le pseudonyme du libellé ; dans la phrase, le même nom prend celui du copropriétaire.
+    expect(donnees).toEqual({ releve: 'Personne 1', message: 'Virement de Copropriétaire 1 reçu ? Personne 2 a payé' })
+    expect(retablir('Copropriétaire 1 a payé ; Personne 1 aussi ; Personne 2 aussi')).toBe('Ondine Kervaliec a payé ; MME KERVALIEC aussi ; MME PRADIGOU aussi')
+  })
+})
