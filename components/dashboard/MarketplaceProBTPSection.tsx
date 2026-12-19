@@ -453,7 +453,7 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
     // « aucune annonce ». Côté artisan, la réponse est lue comme avant (règle artisan / BTP).
     const direLeRefus = () => {
       setMyListings([])
-      setToast('Impossible de charger vos annonces')
+      setToast(isPt ? 'Não foi possível carregar os seus anúncios' : 'Impossible de charger vos annonces')
       setTimeout(() => setToast(null), 3500)
     }
     try {
@@ -472,7 +472,7 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
       // Artisan : aucun message à l'écran, comme avant ; l'échec reste visible dans la console.
       else console.warn('[marketplace-btp] Mes annonces non chargées', err)
     }
-  }, [artisan, orgRole])
+  }, [artisan, orgRole, isPt])
 
   const loadDemandes = useCallback(async () => {
     // Charger les demandes reçues sur mes annonces
@@ -604,12 +604,12 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
 
   return (
     <div className={isV5 ? 'v5-fade mkt-ecran' : 'animate-fadeIn'}>
-      {/* Toast */}
-      {toast && (
+      {/* Toast, dans une zone d'annonce toujours présente : les lecteurs d'écran lisent le message qui y apparaît */}
+      <div role="status">{toast && (
         <div className="bandeau-ecran" style={{ position: 'fixed', top: 80, right: 24, zIndex: 9999, background: isV5 ? '#fff' : tv.surface, border: `1px solid ${isV5 ? '#E8E8E8' : tv.border}`, borderRadius: isV5 ? 6 : 8, padding: '10px 16px', fontSize: 13, fontWeight: 600, boxShadow: '0 4px 20px rgba(0,0,0,0.15)' }}>
           {toast}
         </div>
-      )}
+      )}</div>
 
       {/* Header */}
       {isV5 ? (

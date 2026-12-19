@@ -466,6 +466,77 @@ describe('Mon profil modifiable (artisan, gérant titulaire, invité avec le dro
   })
 })
 
+// Défauts relevés sur main le 18/12/2026, dans les deux designs : photo et logo hors d'atteinte du clavier (champ fichier
+// en display: none), identité visuelle en deux colonnes fixes qui débordaient de leur carte à 1024 px de large,
+// « Partager » refusé par le navigateur passé sous silence.
+describe('Mon profil : photo et logo au clavier, identité visuelle, partage du lien', () => {
+  const champsFichier = (page: Element) => Array.from(page.querySelectorAll<HTMLInputElement>('input[type="file"]'))
+
+  it.each(CAS_MODIFIABLES)('$orgRole, $langue : photo et logo s’atteignent au clavier, leur champ n’est masqué qu’à l’œil', async ({ langue, orgRole, artisan }) => {
+    const page = await afficherMonProfil(langue, { orgRole, artisan })
+    const fichiers = champsFichier(page)
+    expect(fichiers).toHaveLength(2)
+    for (const champ of fichiers) {
+      // display: none le retirait de l'ordre de tabulation : son étiquette-bouton ne s'ouvrait qu'à la souris.
+      expect(getComputedStyle(champ).display, champ.outerHTML).not.toBe('none')
+      expect(champ).toHaveClass('sr-only')
+      expect(champ.tabIndex).toBe(0)
+      expect(champ.closest('label')).not.toBeNull()
+    }
+  })
+
+  it('l’étiquette-bouton contient son champ masqué (le focus y amène la page) et en prend le contour du focus clavier', () => {
+    const feuille = fs.readFileSync(path.resolve(__dirname, '../../app/globals.css'), 'utf8')
+    // Sans ancêtre positionné, le champ (position absolue) se place hors du conteneur qui défile : relecture du 18/12/2026.
+    expect(feuille).toMatch(/label:has\(> input\[type="file"\]\.sr-only\)\s*\{[^}]*position\s*:\s*relative/)
+    expect(feuille).toMatch(/label:has\(> input\[type="file"\]\.sr-only:focus-visible\)\s*\{[^}]*outline\s*:\s*2px solid/)
+  })
+
+  it.each(LANGUES)('%s : photo et logo côte à côte, l’un sous l’autre quand la carte est trop étroite pour les deux', async (langue) => {
+    const page = await afficherMonProfil(langue, { orgRole: 'artisan', artisan: TITULAIRE })
+    const [photo, logo] = champsFichier(page)
+    let rangee = photo.parentElement
+    while (rangee && !rangee.contains(logo)) rangee = rangee.parentElement
+    // Deux colonnes fixes (1fr 1fr) débordaient : 333 px de contenu pour 223 px de grille à 1024 px de large. Les deux
+    // blocs passent à la ligne d'eux-mêmes : chacun garde sa largeur minimale (min-width auto), propre à chaque design.
+    expect(rangee?.style.display).toBe('flex')
+    expect(rangee?.style.flexWrap).toBe('wrap')
+    const blocs = [...(rangee?.children ?? [])] as HTMLElement[]
+    expect(blocs.map((bloc) => [bloc.contains(photo) || bloc.contains(logo), bloc.style.flexGrow, bloc.style.minWidth]))
+      .toEqual([[true, '1', ''], [true, '1', '']])
+  })
+
+  it.each(LANGUES)('%s : « Partager » annulé ne dit rien ; refusé par le navigateur, le lien est copié', async (langue) => {
+    await afficherMonProfil(langue, { orgRole: 'artisan', artisan: TITULAIRE })
+    const [, partager] = boutons(carte(TEXTES[langue].lienReservation))
+    const lien = `${SITE}/artisan/exemple-renovation`
+    const copie = { fr: fr.proDash.settings.lienCopie, pt: pt.proDash.settings.lienCopie }[langue]
+    const writeText = vi.fn<(texte: string) => Promise<void>>().mockResolvedValue(undefined)
+    const share = vi.fn<(donnees: ShareData) => Promise<void>>()
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    Object.defineProperty(navigator, 'share', { value: share, configurable: true })
+    vi.mocked(toast.success).mockClear()
+    vi.mocked(toast.error).mockClear()
+    try {
+      // Annulé par l'utilisateur (AbortError) : ni copie ni message.
+      share.mockRejectedValueOnce(new DOMException('Share canceled', 'AbortError'))
+      await act(async () => { fireEvent.click(partager) })
+      expect(share).toHaveBeenCalledWith({ url: lien })
+      expect(writeText).not.toHaveBeenCalled()
+      expect(toast.success).not.toHaveBeenCalled()
+      expect(toast.error).not.toHaveBeenCalled()
+      // Refusé par le navigateur (NotAllowedError) : le lien est copié, et c'est dit.
+      share.mockRejectedValueOnce(new DOMException('Permission denied', 'NotAllowedError'))
+      await act(async () => { fireEvent.click(partager) })
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith(copie))
+      expect(writeText.mock.calls).toEqual([[lien]])
+    } finally {
+      Reflect.deleteProperty(navigator, 'clipboard')
+      Reflect.deleteProperty(navigator, 'share')
+    }
+  })
+})
+
 // jsdom ne calcule pas les styles : on vérifie que chaque feuille grise les champs de la page en lecture seule.
 describe('feuilles du tableau de bord : champs grisés de Mon profil en lecture seule', () => {
   const lire = (fichier: string) => fs.readFileSync(path.resolve(__dirname, '../../app/(commun)/pro/dashboard', fichier), 'utf8')
