@@ -151,7 +151,7 @@ export function SituationsTravaux({ userId, authUserId, orgRole }: { userId: str
         <div>
           {selected ? (
             <div className={isV5 ? 'v5-card carte-tableau' : 'v22-card'} style={{ padding: 0 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem 1.25rem', borderBottom: '1px solid var(--tv-border, #E8E8E8)' }}>
+              <div className="carte-entete" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem 1.25rem', borderBottom: '1px solid var(--tv-border, #E8E8E8)' }}>
                 <div className={isV5 ? 'v5-st' : 'v22-card-title'} style={{ margin: 0 }}>{t('proDash.btp.situations.situation')} {isPt ? 'n.º ' : 'n°'}{selected.numero}{isPt ? ' · ' : ' — '}{selected.chantier}</div>
                 <div className={isV5 ? 'v5-tabs' : undefined} style={{ marginBottom: 0, borderBottom: 'none', ...(isV5 ? {} : { display: 'flex', gap: 4 }) }}>
                   {(['brouillon', 'envoyée', 'validée', 'payée'] as const).map(s => (
@@ -198,7 +198,7 @@ export function SituationsTravaux({ userId, authUserId, orgRole }: { userId: str
                 </table>
               </div>
               {/* Add poste form */}
-              <div style={{ padding: '1rem 1.25rem', background: isV5 ? 'var(--v5-content-bg)' : tv.bg, borderTop: '1px solid #E8E8E8' }}>
+              <div style={{ padding: '1rem 1.25rem', background: isV5 ? 'var(--v5-content-bg)' : tv.bg, borderTop: '1px solid var(--tv-border, #E8E8E8)' }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr auto', gap: 6, marginBottom: 8 }}>
                   <input className={isV5 ? 'v5-fi' : 'v22-form-input'} placeholder={t('proDash.btp.situations.postePlaceholder')} value={newPoste.poste} onChange={e => setNewPoste({...newPoste, poste: e.target.value})} />
                   <input type="number" className={isV5 ? 'v5-fi' : 'v22-form-input'} placeholder={t('proDash.btp.situations.qtePlaceholder')} value={newPoste.quantite || ''} onChange={e => setNewPoste({...newPoste, quantite: Number(e.target.value)})} />

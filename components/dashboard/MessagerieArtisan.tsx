@@ -517,8 +517,8 @@ export default function MessagerieArtisan({ artisan, orgRole, onConversationRead
               className={`v7-msg-tab ${tab === tabKey ? 'active' : ''}`}
             >
               {tabKey === 'all' ? t('proDash.messagerie.tabTous') : tabKey === 'clients' ? t('proDash.messagerie.tabParticulier') : t('proDash.messagerie.tabPro')}
-              {tabKey === 'clients' && unreadClients > 0 && <span style={{ marginLeft: 4, fontSize: 10, fontWeight: 700 }}>{unreadClients}</span>}
-              {tabKey === 'donneurs' && unreadPro > 0 && <span style={{ marginLeft: 4, fontSize: 10, fontWeight: 700 }}>{unreadPro}</span>}
+              {tabKey === 'clients' && unreadClients > 0 && <span className="msg-compteur" style={{ marginLeft: 4, fontSize: 10, fontWeight: 700 }}>{unreadClients}</span>}
+              {tabKey === 'donneurs' && unreadPro > 0 && <span className="msg-compteur" style={{ marginLeft: 4, fontSize: 10, fontWeight: 700 }}>{unreadPro}</span>}
             </button>
           ))}
         </div>
@@ -648,7 +648,7 @@ export default function MessagerieArtisan({ artisan, orgRole, onConversationRead
               {/* Quick templates */}
               <div style={{ display: 'flex', gap: 4, padding: '4px 12px', flexWrap: 'wrap' }}>
                 {quickTemplates.map(txt => (
-                  <button key={txt} onClick={() => setInputValue(txt)} className="btn btn-sm" style={{ fontSize: 9 }}>
+                  <button key={txt} onClick={() => setInputValue(txt)} className="btn btn-sm msg-puce" style={{ fontSize: 9 }}>
                     {txt}
                   </button>
                 ))}
@@ -752,7 +752,7 @@ export default function MessagerieArtisan({ artisan, orgRole, onConversationRead
                   ))}
                 </div>
                 {/* Résumé */}
-                <div style={{
+                <div className="encadre-doux" style={{
                   marginTop: 8,
                   textAlign: 'center',
                   fontSize: 11,
@@ -811,7 +811,7 @@ function MessageBubble({ msg, isOwn, contactName, contactType, artisanName, onOr
         <span className={isV5 ? 'v5-msg-tx' : 'v22-msg-system-text'} style={isV5 ? { fontSize: 11, color: 'var(--text-muted)' } : {}}>
           {msg.content}
           <br />
-          <span style={{ fontSize: 9, color: tv.textMuted }}>{time}</span>
+          <span className="msg-heure" style={{ fontSize: 9, color: tv.textMuted }}>{time}</span>
         </span>
       </div>
     )
@@ -848,7 +848,7 @@ function MessageBubble({ msg, isOwn, contactName, contactType, artisanName, onOr
               {msg.content}
             </div>
           )}
-          <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+          <span className="msg-heure" style={{ fontSize: 10, color: 'var(--text-muted)' }}>
             {time}
             {isOwn && msg.read && ' \u2713\u2713'}
           </span>
@@ -1000,7 +1000,7 @@ function OrdreMissionCard({ msg, isOwn, onAction, onProposerDevis, contactName, 
 
         {/* Timestamp */}
         <div style={{ padding: '0 14px 8px', textAlign: 'right' }}>
-          <span style={{ fontSize: 10, color: tv.textMuted }}>
+          <span className="msg-heure" style={{ fontSize: 10, color: tv.textMuted }}>
             {new Date(msg.created_at).toLocaleTimeString(dateFmtLocale, { hour: '2-digit', minute: '2-digit' })}
           </span>
         </div>

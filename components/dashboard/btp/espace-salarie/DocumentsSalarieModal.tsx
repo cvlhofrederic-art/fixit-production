@@ -121,7 +121,7 @@ export function DocumentsSalarieModal({ membre, isPt, onClose }: { membre: Membr
           <button type="button" className="v5-btn v5-btn-sm" onClick={onClose} aria-label={isPt ? 'Fechar' : 'Fermer'}>✕</button>
         </div>
         <div style={{ padding: '1rem 1.25rem', display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <p style={{ fontSize: 12, color: '#666', margin: 0 }}>
+          <p className="aide-champ" style={{ fontSize: 12, color: 'var(--tv-text-mid, #666)', margin: 0 }}>
             {membre
               ? (isPt
                 ? `Recibos de vencimento, contrato e declarações: ${membre.prenom || nom} encontra-os na sua área, ao iniciar sessão no Vitfix.`

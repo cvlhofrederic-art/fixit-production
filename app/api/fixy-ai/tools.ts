@@ -1,5 +1,7 @@
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { logger } from '@/lib/logger'
+import { libellePrixCatalogue, prixUniqueDuCatalogue, type PrestationCatalogue } from '@/lib/devis-prerempli'
+import { descriptionAvecFourchette, descriptionAvecTexte, parseServiceRange } from '@/lib/service-utils'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 export type ToolResult = {
@@ -30,6 +32,50 @@ function validateDate(v: unknown): string | null {
 function validateTime(v: unknown): string | null {
   const s = String(v || '')
   return TIME_RE.test(s) ? s : null
+}
+
+// ── Prix du catalogue ────────────────────────────────────────────────────────
+// Le catalogue enregistre une fourchette, pas un prix HT et un prix TTC : étiquette [unit:…|min:…|max:…] de la
+// description (elle fait foi), minimum dans price_ht, maximum dans price_ttc (hooks/dashboard/useServices.ts).
+
+/**
+ * Prix d'une prestation tel que Fixy l'annonce, règle des lignes préremplies (lib/devis-prerempli.ts) : le prix que
+ * reprend la ligne d'un devis, sinon la fourchette à chiffrer, sinon « sur devis ».
+ */
+export function prixAnnonceParFixy(prestation: PrestationCatalogue): string {
+  const libelle = libellePrixCatalogue(prestation, montant => `${montant} €`)
+  if (!libelle) return 'sur devis'
+  return prixUniqueDuCatalogue(prestation) ? libelle : `fourchette ${libelle}, prix à chiffrer`
+}
+
+type Fourchette = { min: number; max: number }
+
+/**
+ * Fourchette demandée à Fixy (price_min, price_max), bornes remises dans l'ordre ; aucune borne : null. Une seule borne
+ * donne un prix unique, sauf avec `deuxBornes` (modification : elle ramènerait une fourchette à un prix unique). Sinon,
+ * le motif du refus, affiché dans le chat sur l'action en échec (le modèle ne le reçoit pas) : prix illisible, borne
+ * manquante, ou prix sous un autre nom (price_ht, price_ttc, price), qui serait ignoré sans le dire.
+ */
+function fourchetteDemandee(p: Record<string, unknown>, deuxBornes = false): Fourchette | null | string {
+  if (['price', 'price_ht', 'price_ttc'].some(cle => p[cle] !== undefined)) {
+    return 'Prix non enregistré : attendu en price_min et price_max (le même montant pour un prix unique).'
+  }
+  const bornes = [p.price_min, p.price_max].filter(v => v !== undefined && v !== null && v !== '').map(Number)
+  if (bornes.length === 0) return null
+  if (deuxBornes && bornes.length < 2) return 'Prix non enregistré : donne le minimum et le maximum (le même montant pour un prix unique).'
+  if (bornes.some(n => !Number.isFinite(n) || n < 0)) return 'Prix invalide.'
+  return { min: Math.min(...bornes), max: Math.max(...bornes) }
+}
+
+/**
+ * Description et prix modifiés d'une prestation : nouveau texte (étiquettes gardées), nouvelle fourchette (étiquette,
+ * qui fait foi, et colonnes), l'unité de l'étiquette gardée.
+ */
+function prestationModifiee(description: string | null, texte: unknown, fourchette: Fourchette | null): Record<string, unknown> {
+  const nouvelle = typeof texte === 'string' ? descriptionAvecTexte(description, texte) : description || ''
+  if (!fourchette) return { description: nouvelle }
+  const { unit } = parseServiceRange({ description })
+  return { description: descriptionAvecFourchette(nouvelle, { unit, ...fourchette }), price_ht: fourchette.min, price_ttc: fourchette.max }
 }
 
 // ── Tool Registry ────────────────────────────────────────────────────────────
@@ -149,7 +195,7 @@ export const TOOLS: Record<string, ToolDef> = {
         .from('services').select('id, artisan_id, name, description, price_ht, price_ttc, duration_minutes, active').eq('artisan_id', artisanId).order('name')
       if (!data || data.length === 0) return { success: true, detail: 'Aucun service configuré.', data: [] }
       const lines = data.map(s =>
-        `${s.active ? '✅' : '❌'} ${s.name} — ${s.price_ttc ? s.price_ttc + '€' : 'prix libre'} — ${s.duration_minutes || 60}min`
+        `${s.active ? '✅' : '❌'} ${s.name} — ${prixAnnonceParFixy(s)} — ${s.duration_minutes || 60}min`
       )
       return { success: true, detail: lines.join('\n'), data }
     },
@@ -175,17 +221,20 @@ export const TOOLS: Record<string, ToolDef> = {
   },
 
   create_service: {
-    description: 'Créer un nouveau service/motif',
-    params: '{ name: string, duration_minutes?: number, price_ht?: number, price_ttc?: number, description?: string }',
+    description: 'Créer un nouveau service/motif. Prix : price_min et price_max égaux pour un prix unique, les deux bornes pour une fourchette, aucun pour « sur devis »',
+    params: '{ name: string, duration_minutes?: number, price_min?: number, price_max?: number, description?: string }',
     requiresConfirmation: false,
     execute: async (p, artisanId) => {
+      const fourchette = fourchetteDemandee(p)
+      if (typeof fourchette === 'string') return { success: false, detail: fourchette }
+      const { min, max } = fourchette ?? { min: 0, max: 0 }
       const { data, error } = await supabaseAdmin.from('services').insert({
         artisan_id: artisanId,
         name: String(p.name),
         duration_minutes: Number(p.duration_minutes) || 60,
-        price_ht: Number(p.price_ht) || 0,
-        price_ttc: Number(p.price_ttc) || 0,
-        description: p.description ? String(p.description) : '',
+        price_ht: min,
+        price_ttc: max,
+        description: descriptionAvecFourchette(typeof p.description === 'string' ? p.description : '', { unit: 'forfait', min, max }),
         active: true,
       }).select().single()
       if (error) return { success: false, detail: `Erreur création : ${error.message}` }
@@ -194,17 +243,24 @@ export const TOOLS: Record<string, ToolDef> = {
   },
 
   update_service: {
-    description: 'Modifier un service existant (nom, prix, durée)',
-    params: '{ service_id: string, name?: string, price_ht?: number, price_ttc?: number, duration_minutes?: number, description?: string }',
+    description: 'Modifier un service existant (nom, prix, durée). Pour changer le prix : price_min et price_max ensemble, égaux pour un prix unique, 0 et 0 pour « sur devis » ; sans changement de prix, ne les envoie pas',
+    params: '{ service_id: string, name?: string, price_min?: number, price_max?: number, duration_minutes?: number, description?: string }',
     requiresConfirmation: false,
     execute: async (p, artisanId) => {
       if (!p.service_id) return { success: false, detail: 'service_id requis.' }
+      const fourchette = fourchetteDemandee(p, true)
+      if (typeof fourchette === 'string') return { success: false, detail: fourchette }
       const updates: Record<string, unknown> = {}
       if (p.name !== undefined) updates.name = String(p.name)
-      if (p.price_ht !== undefined) updates.price_ht = Number(p.price_ht)
-      if (p.price_ttc !== undefined) updates.price_ttc = Number(p.price_ttc)
       if (p.duration_minutes !== undefined) updates.duration_minutes = Number(p.duration_minutes)
-      if (p.description !== undefined) updates.description = String(p.description)
+      if (fourchette || typeof p.description === 'string') {
+        // L'étiquette de la description fait foi : lue sur la prestation avant d'en changer le texte ou le prix.
+        const { data: actuelle, error: erreurLecture } = await supabaseAdmin
+          .from('services').select('description').eq('id', String(p.service_id)).eq('artisan_id', artisanId).maybeSingle()
+        if (erreurLecture) return { success: false, detail: `Erreur : ${erreurLecture.message}` }
+        if (!actuelle) return { success: false, detail: 'Service introuvable.' }
+        Object.assign(updates, prestationModifiee(actuelle.description, p.description, fourchette))
+      }
       if (Object.keys(updates).length === 0) return { success: false, detail: 'Aucun champ à modifier.' }
 
       const { data, error } = await supabaseAdmin

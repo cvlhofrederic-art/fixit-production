@@ -11,7 +11,7 @@ import { formatPrice } from '@/lib/utils'
 import { useTranslation } from '@/lib/i18n/context'
 import { estAppMobile } from '@/lib/app-mobile'
 import { enregistrerValidationAuto } from '@/lib/agenda/validation-automatique'
-import { htDepuisTtcTauxNormal, localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
+import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
 import { genererJetonSuivi } from '@/lib/security/tracking-token'
 import dynamic from 'next/dynamic'
 import type { User } from '@supabase/supabase-js'
@@ -1350,17 +1350,19 @@ export default function MobileDashboard() {
   const saveMotif = async () => {
     if (!artisan || !motifForm.name) return
     setSavingMotif(true)
-    const pMin = motifForm.price_min ? parseFloat(motifForm.price_min) : 0
-    const pMax = motifForm.price_max ? parseFloat(motifForm.price_max) : pMin
-    const avgTTC = pMin && pMax ? (pMin + pMax) / 2 : pMin || pMax || 0
-    // Prix saisi TTC : HT au taux normal du pays (÷ 1,23 sur /pt ; ÷ 1,2 en France, inchangé)
-    const priceHt = htDepuisTtcTauxNormal(avgTTC, localeTva(locale))
+    // Format du tableau de bord (hooks/dashboard/useServices.ts), lu par lib/service-utils.ts : étiquette dans la
+    // description, minimum dans price_ht, maximum dans price_ttc. Un seul prix saisi (zéro et négatif ne comptent pas) :
+    // prix unique, minimum = maximum ; aucun : « sur devis » (0 et 0) ; bornes inversées remises dans l'ordre.
+    const prixSaisis = [motifForm.price_min, motifForm.price_max].map(prix => Number.parseFloat(prix)).filter(prix => prix > 0)
+    const pMin = prixSaisis.length ? Math.min(...prixSaisis) : 0
+    const pMax = prixSaisis.length ? Math.max(...prixSaisis) : 0
     const { data } = await supabase.from('services').insert({
       artisan_id: artisan.id,
       name: motifForm.name,
+      description: `[unit:${motifForm.pricing_unit}|min:${pMin}|max:${pMax}] [scope:mo]`,
       duration_minutes: 60,
-      price_ht: Math.round(priceHt * 100) / 100,
-      price_ttc: Math.round(avgTTC * 100) / 100,
+      price_ht: pMin,
+      price_ttc: pMax,
       active: true,
     }).select().single()
     setSavingMotif(false)
@@ -1670,7 +1672,7 @@ export default function MobileDashboard() {
                 <p className="text-[10px] text-gray-500 mt-1">Libre — visible par le client uniquement si rempli.</p>
               </div>
               <div>
-                <label className="text-xs font-semibold text-gray-600 block mb-1">Prix TTC (€)</label>
+                <label className="text-xs font-semibold text-gray-600 block mb-1">Fourchette de prix (€)</label>
                 <div className="flex items-center gap-2">
                   <input type="number" value={motifForm.price_min} onChange={e => setMotifForm(p => ({ ...p, price_min: e.target.value }))}
                     placeholder="Min" className="flex-1 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]" />

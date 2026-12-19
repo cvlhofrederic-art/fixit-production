@@ -4,9 +4,11 @@
 // en portugais (rapport i18n PT-PT du 17/11/2026), ses propres règles ; en français, les résultats d'avant, sauf deux
 // bugs corrigés (« après-demain » lu comme « demain », dates décalées d'un jour par toISOString). Les dates attendues
 // sont écrites en clair : le test donne le même résultat quel que soit le fuseau horaire de la machine.
+// 18/12/2026, dans les deux langues : montant à séparateur de milliers lu en entier (parseAmount), prestation choisie
+// par la règle de l'ordre de mission (parseServiceMatch) ; en portugais, la morada s'arrête avant le montant.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { detectIntent, parseAddress, parseClientName, parseDate, parseServiceMatch, parseTime } from '@/lib/chat-parsers'
+import { detectIntent, parseAddress, parseAmount, parseClientName, parseDate, parseServiceMatch, parseTime } from '@/lib/chat-parsers'
 
 // Mardi 17 novembre 2026, 10 h, heure locale.
 beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 10, 17, 10, 0, 0) }) })
@@ -153,6 +155,15 @@ describe('parseAddress', () => {
     expect(parseAddress('Visita na Travessa do Carmo 3 Sr. Costa', 'pt')).toBe('Travessa do Carmo 3')
   })
 
+  it('portugais : la morada s’arrête avant le montant et garde son numéro', () => {
+    expect(parseAddress('Orçamento Sr. Silva na Rua das Flores 12 250€', 'pt')).toBe('Rua das Flores 12')
+    expect(parseAddress('Fatura Sra. Santos na Avenida da Boavista 100 180 euros', 'pt')).toBe('Avenida da Boavista 100')
+    expect(parseAddress('Orçamento na Avenida da Europa 7 1.250 €', 'pt')).toBe('Avenida da Europa 7')
+    expect(parseAddress('Orçamento Sr. Silva na Rua das Flores 12 1 250 €', 'pt')).toBe('Rua das Flores 12')
+    // « Euro » sans nombre devant fait partie du nom de la rue.
+    expect(parseAddress('Marcação na Rua do Euro 2004 7 sexta 10h', 'pt')).toBe('Rua do Euro 2004 7')
+  })
+
   it('français inchangé', () => {
     expect(parseAddress('RDV au 12 rue Victor Hugo, demain')).toBe('12 rue Victor Hugo')
     expect(parseAddress('Visita amanhã na Rua das Flores 12 às 10h')).toBeNull()
@@ -170,5 +181,154 @@ describe('parseServiceMatch', () => {
     const svc = parseServiceMatch('Orçamento motivo limpeza de telhado preço 300€', [], 'pt')
     expect(svc?.virtual).toBe(true)
     expect(svc?.name).toBe('Limpeza de telhado')
+  })
+
+  // Règle de l'ordre de mission (prestationPourMotif, 18/12/2026). Avant : la première prestation dont un mot de quatre
+  // lettres ou plus figurait dans le message, même au milieu d'un autre mot, ou dont le nom contenait le motif.
+  const TAILLES = [{ id: 'h', name: 'Taille de haies' }, { id: 'r', name: 'Taille de rosiers' }]
+  const LIMPEZAS = [{ id: 't', name: 'Limpeza de telhados' }, { id: 'c', name: 'Limpeza de caleiras' }]
+
+  it('nom entier d’abord, pas la première prestation qui partage un mot avec le message', () => {
+    expect(parseServiceMatch('Devis taille de rosiers 80 € Mme Dupont', TAILLES)?.id).toBe('r')
+    expect(parseServiceMatch('Orçamento limpeza de caleiras 120€ Sr. Silva', LIMPEZAS, 'pt')?.id).toBe('c')
+  })
+
+  it('sinon, la prestation qui partage le plus de mots identiques (pluriel simple compris)', () => {
+    const catalogue = [{ id: 'v', name: 'Nettoyage de vitres' }, { id: 'f', name: 'Nettoyage de façade' }]
+    expect(parseServiceMatch('Devis Martin nettoyage façades 600€', catalogue)?.id).toBe('f')
+  })
+
+  it('un mot identique, pas seulement contenu : « dépose » ne désigne pas « Pose de carrelage »', () => {
+    expect(parseServiceMatch('Devis dépose de baignoire 300 €', [{ id: 'p', name: 'Pose de carrelage' }])).toBeNull()
+  })
+
+  it('motif sans mot commun avec le catalogue : prestation virtuelle (un nom qui le contient ne suffit plus)', () => {
+    // « Dépose de baignoire » contient « pose » ; le nom de la cliente (Fontaine) ne fait pas partie du motif.
+    expect(parseServiceMatch('Devis motif pose prix 200€', [{ id: 'd', name: 'Dépose de baignoire' }]))
+      .toMatchObject({ name: 'Pose', virtual: true })
+    expect(parseServiceMatch('Devis Mme Fontaine motif taille de haies', [{ id: 'f', name: 'Entretien de fontaine' }]))
+      .toMatchObject({ name: 'Taille de haies', virtual: true })
+  })
+
+  it('prise de rendez-vous : même règle ; le jour, l’heure et le nom ne désignent aucune prestation', () => {
+    expect(parseServiceMatch('RDV mardi 15h taille de rosiers Mme Dupont', TAILLES)?.id).toBe('r')
+    expect(parseServiceMatch('RDV mardi 15h Mme Dupont', TAILLES)).toBeNull()
+    expect(parseServiceMatch('Marcação terça 14h limpeza de caleiras Sr. Silva', LIMPEZAS, 'pt')?.id).toBe('c')
+  })
+})
+
+describe('parseAmount', () => {
+  // 18/12/2026 : le séparateur de milliers coupait le nombre, « 1.250 € » et « 1 250 € » donnaient 250 €.
+  it('français : milliers séparés par un point, une espace ou une espace insécable', () => {
+    expect(parseAmount('Devis Mme Dupont 1.250 €')).toBe(1250)
+    expect(parseAmount('Devis Mme Dupont 1 250 €')).toBe(1250)
+    expect(parseAmount('Devis Mme Dupont 1\u00A0250 €')).toBe(1250)
+    // espace fine insécable, celle des nombres mis en forme en français
+    expect(parseAmount('Devis Mme Dupont 1\u202F250 €')).toBe(1250)
+    // espace fine (U+2009)
+    expect(parseAmount('Devis Mme Dupont 1\u2009250 €')).toBe(1250)
+    expect(parseAmount('Facture Mme Legrand 1 250,50 €')).toBe(1250.5)
+    expect(parseAmount('Devis élagage 12 500 euros')).toBe(12500)
+    expect(parseAmount('Devis 1.250.000 €')).toBe(1250000)
+  })
+
+  it('portugais : milliers séparés par un point, une espace ou une espace insécable', () => {
+    expect(parseAmount('Orçamento Sr. Silva 1.250 €')).toBe(1250)
+    expect(parseAmount('Orçamento Sr. Silva 1 250 euros')).toBe(1250)
+    expect(parseAmount('Orçamento Sr. Silva 1\u00A0250€')).toBe(1250)
+    expect(parseAmount('Fatura Sra. Santos 1.250,50€')).toBe(1250.5)
+  })
+
+  it('décimales et nombres sans séparateur de milliers : inchangés', () => {
+    expect(parseAmount('Facture 12,50 €')).toBe(12.5)
+    expect(parseAmount('Facture 12.50 €')).toBe(12.5)
+    expect(parseAmount('Fatura 150,5€')).toBe(150.5)
+    expect(parseAmount('Devis plomberie 200€ M. Martin')).toBe(200)
+    expect(parseAmount('Devis Mme Dupont,250€')).toBe(250)
+    expect(parseAmount('Devis 1250 €')).toBe(1250)
+    expect(parseAmount('Faz um orçamento para o Silva de 123 euros')).toBe(123)
+    expect(parseAmount('Devis Mme Dupont 1250')).toBeNull()
+  })
+
+  it('une heure ou une date juste avant le montant n’en devient pas les milliers', () => {
+    expect(parseAmount('Facture Mme Legrand intervention 14h30 180 €')).toBe(180)
+    expect(parseAmount('Fatura Sra. Santos hoje às 14:30 180€')).toBe(180)
+    expect(parseAmount('Facture Mme Legrand 15 h 30 180 €')).toBe(180)
+    expect(parseAmount('Facture Mme Legrand du 12/11 250 €')).toBe(250)
+    expect(parseAmount('Facture Mme Legrand du 12/11 1 250 €')).toBe(1250)
+    expect(parseAmount('Devis Mme Dupont demain 15h 1 250 €')).toBe(1250)
+  })
+
+  // Relecture du 18/12/2026 : « 1h 80 € » était retiré comme une heure, le montant se perdait.
+  it('heure sans minutes juste avant le montant : le montant reste lu', () => {
+    expect(parseAmount('Facture dépannage 1h 80 €')).toBe(80)
+    expect(parseAmount('Facture Mme Legrand 2h 45 euros')).toBe(45)
+    expect(parseAmount('Fatura Sra. Santos hoje às 14h 80€')).toBe(80)
+    // Deux-points suivis d'une espace : pas une heure.
+    expect(parseAmount('Devis lot 2: 12 500 €')).toBe(12500)
+    expect(parseAmount('Devis option 1 : 45 €')).toBe(45)
+  })
+
+  it('après un nombre seul (téléphone), seul le dernier groupe compte, comme avant', () => {
+    expect(parseAmount('Devis Mme Dupont 06 12 34 56 78 250 €')).toBe(250)
+    expect(parseAmount('Orçamento Sr. Silva 912 345 678 250€', 'pt')).toBe(250)
+  })
+
+  // Seconde relecture du 18/12/2026 : une lettre collée au premier groupe le soudait au prix (« T2 180 € » : 2 180 €).
+  it('lettre collée à un petit nombre (T2, V3, x2, n°13) : pas un groupe de milliers', () => {
+    expect(parseAmount('Devis ménage T2 180 €')).toBe(180)
+    expect(parseAmount('Orçamento pintura moradia V3 950€', 'pt')).toBe(950)
+    expect(parseAmount('Devis porte x2 450 €')).toBe(450)
+    expect(parseAmount('Facture n°13 250 €')).toBe(250)
+    // Ponctuation collée, nombre accolé à une lettre : le montant groupé reste lu en entier.
+    expect(parseAmount('Devis peinture T3 1 250 €')).toBe(1250)
+    expect(parseAmount('Devis Mme Dupont (1 250 €)')).toBe(1250)
+    expect(parseAmount('Devis total:1 250€')).toBe(1250)
+  })
+
+  // Ambiguïté de l'espace des milliers, laissée à décision : un mot, un petit nombre puis un prix à trois chiffres se
+  // lisent comme un seul montant, comme « Mme Dupont 2 350 € » (« bât 2 350 € » donnait 350 avant le 18/12/2026).
+  it('mot, petit nombre et prix à trois chiffres : un seul montant (ambiguïté connue)', () => {
+    expect(parseAmount('Devis Mme Dupont 2 350 €')).toBe(2350)
+    expect(parseAmount('Devis Mme Dupont bât 2 350 €')).toBe(2350)
+  })
+
+  it('portugais : le numéro de la morada ne s’ajoute pas au montant', () => {
+    expect(parseAmount('Orçamento Sr. Silva na Rua das Flores 12 250€', 'pt')).toBe(250)
+    expect(parseAmount('Fatura Sra. Santos na Avenida da Boavista 100 180 euros', 'pt')).toBe(180)
+  })
+
+  it('portugais : après le numéro de la morada, un montant à milliers est lu en entier', () => {
+    expect(parseAmount('Orçamento Sr. Silva na Rua das Flores 12, 1 250 €', 'pt')).toBe(1250)
+    expect(parseAmount('Orçamento Sr. Silva na Rua das Flores 12 1 250 €', 'pt')).toBe(1250)
+    expect(parseAmount('Orçamento Sr. Silva na Rua das Flores 12 12 500 euros', 'pt')).toBe(12500)
+  })
+
+  it('le premier montant du message, lu en entier', () => {
+    expect(parseAmount('Devis 150 € de déplacement et 1 250 € de travaux')).toBe(150)
+    expect(parseAmount('Devis 1 250 € de travaux et 150 € de déplacement')).toBe(1250)
+  })
+
+  it('un nombre n’est jamais lu à partir de son milieu', () => {
+    // Lu en entier, comme montantPositif : virgule des milliers, point décimal ; jamais 250,50 €.
+    expect(parseAmount('Devis 1,250.50 €')).toBe(1250.5)
+    expect(parseAmount('Devis 1.250.000,50 €')).toBe(1250000.5)
+  })
+
+  // Troisième relecture du 19/12/2026 : le point collé à un mot était refusé, le montant se perdait (« env.250 € »).
+  it('point collé à un mot, comme la virgule : le montant reste lu', () => {
+    expect(parseAmount('Devis taille de haie env.250 €')).toBe(250)
+    expect(parseAmount('Orçamento pintura aprox.250€', 'pt')).toBe(250)
+    // Un point qui suit un chiffre reste refusé : jamais au milieu d'un nombre.
+    expect(parseAmount('Facture Mme Legrand du 12.11 250 €')).toBe(250)
+  })
+
+  // Comportement retenu le 19/12/2026, à confirmer : une fourchette ou un montant négatif ne préremplit aucun prix.
+  it('fourchette sans espace ou montant négatif : aucun montant', () => {
+    expect(parseAmount('Devis taille de haie 200-250 €')).toBeNull()
+    expect(parseAmount('Devis peinture 1500-2000 €')).toBeNull()
+    expect(parseAmount('Facture remise -50 €')).toBeNull()
+    // Avec des espaces, la borne haute est lue, comme avant.
+    expect(parseAmount('Devis peinture 1500 - 2000 €')).toBe(2000)
   })
 })
