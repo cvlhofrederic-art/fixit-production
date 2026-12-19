@@ -29,7 +29,7 @@ import {
 } from '@/lib/devis-types'
 import { titleCaseAddress, stableDocId, isStableDocId } from '@/lib/devis-utils'
 import { ID_TABLE_ACOMPTES_DEDUITS } from '@/lib/facture-depuis-devis'
-import { codeStatutJuridiqueBtp, couvertureAssuranceBtp, mentionIdentificationBtp, statutAvecCapitalSocial, statutJuridiqueInitialBtp, statutPortugais } from '@/lib/statut-juridique-btp'
+import { codeStatutJuridiqueBtp, couvertureAssuranceBtp, documentExistant, mentionIdentificationBtp, statutAvecCapitalSocial, statutJuridiqueInitialBtp, statutPortugais } from '@/lib/statut-juridique-btp'
 import { estClientProfessionnel, formaterImmatriculationRcs, ligneTvaHorsClassique } from '@/lib/devis-btp-affichage'
 import { decouperAdresse } from '@/lib/devis-prerempli'
 import { fmtQty, fmtN, fmtN4 } from '@/lib/devis-format'
@@ -507,6 +507,17 @@ export default function DevisFactureFormBTP({
   // 09/12/2026). Une adresse venue d'ailleurs reste telle quelle : reçue sans champ détaillé (le pays seul), ou apportée
   // par le client importé de la base (selectClient).
   const adresseComposee = React.useRef<string | null>(null)
+  // Document déjà enregistré (documentExistant ; un duplicata est neuf) avec ses propres champs détaillés : son adresse
+  // reste celle qu'il porte tant que ces champs sont ceux qu'il a enregistrés. Composée avant le 18/12/2026, elle écrit
+  // le pays en français, « Autre » compris : recomposée à l'ouverture, elle changeait (sauvegarde automatique, PDF d'un
+  // document émis).
+  const champsAdresse = [clientStreet, clientFloor, clientApartmentNumber, clientPostalCode, clientCity, clientCountry].join('\n')
+  const [adresseEnregistree] = useState(() => {
+    const adresse = initialData?.clientAddress || ''
+    return documentExistant(initialData) && !adresseDecoupee && adresse.trim()
+      ? { adresse, champs: champsAdresse }
+      : null
+  })
   useEffect(() => {
     const parts: string[] = []
     if (clientStreet.trim()) parts.push(clientStreet.trim())
@@ -517,13 +528,17 @@ export default function DevisFactureFormBTP({
     if (fa) parts.push(fa)
     const cityLine = [clientPostalCode.trim(), clientCity.trim()].filter(Boolean).join(' ')
     if (cityLine) parts.push(cityLine)
-    // Règle d'origine, indépendante de la langue : l'adresse d'un document déjà enregistré se recompose à l'identique
-    // à l'ouverture (sauvegarde automatique), sur /fr comme sur /pt. Seule la France est omise.
-    if (clientCountry.trim() && clientCountry.trim() !== 'France') parts.push(clientCountry.trim())
+    // Pays dans la langue du document (txDoc) : « Suíça » sur un orçamento, « Suisse » sur un devis ; la valeur du
+    // sélecteur reste française. Ni la France, omise depuis l'origine, ni « Autre », qui n'est pas un pays (18/12/2026).
+    const pays = clientCountry.trim()
+    if (pays && pays !== 'France' && pays !== 'Autre') parts.push(txDoc(pays))
     // Le pays seul n'est pas une adresse : sans rue, étage, appartement, code postal ni ville, l'adresse reçue reste
     // telle quelle (elle devenait « Portugal » pour une société portugaise, 09/12/2026).
     const adresseDetaillee = Boolean(clientStreet.trim() || fa || cityLine)
-    if (adresseDetaillee) {
+    if (adresseDetaillee && adresseEnregistree?.champs === champsAdresse) {
+      adresseComposee.current = adresseEnregistree.adresse
+      setClientAddress(adresseEnregistree.adresse)
+    } else if (adresseDetaillee) {
       const composee = parts.join(', ')
       adresseComposee.current = composee
       setClientAddress(composee)
@@ -532,7 +547,7 @@ export default function DevisFactureFormBTP({
       adresseComposee.current = null
       setClientAddress((actuelle) => (actuelle === derniere ? '' : actuelle))
     }
-  }, [clientStreet, clientFloor, clientApartmentNumber, clientPostalCode, clientCity, clientCountry])
+  }, [clientStreet, clientFloor, clientApartmentNumber, clientPostalCode, clientCity, clientCountry, champsAdresse, adresseEnregistree, txDoc])
 
   const [interventionAddress, setInterventionAddress] = useState(initialData?.interventionAddress || '')
   const [interventionBatiment, setInterventionBatiment] = useState(initialData?.interventionBatiment || '')
@@ -1374,7 +1389,6 @@ export default function DevisFactureFormBTP({
     setClientEmail(c.email || '')
     setClientPhone(c.phone || '')
     setClientSiret(c.siret || '')
-    setClientAddress(c.mainAddress || c.address || '')
     // BTP — pré-remplir les champs détaillés s'ils existent (clients créés avec le nouveau format)
     const cAny = c as Record<string, unknown>
     // Fiche sans champs détaillés (client d'un rendez-vous, ancienne fiche) : son adresse sur une ligne y est découpée,
@@ -1384,6 +1398,12 @@ export default function DevisFactureFormBTP({
       .some((cle) => typeof cAny[cle] === 'string' && (cAny[cle] as string).trim() !== '')
     const adresseFiche = (c.mainAddress || c.address || '').trim()
     const decoupee = !ficheDetaillee && adresseFiche ? decouperAdresse(adresseFiche) : null
+    // Fiche qui donne une rue, un étage, un appartement, un code postal ou une ville : l'adresse du document est
+    // composée de ces champs (effet plus haut), pays dans la langue du document. Recopiée, celle de la fiche (pays en
+    // français, « Autre ») restait quand ces champs étaient déjà à l'écran : client importé deux fois (18/12/2026).
+    if (!ficheDetaillee && !decoupee?.rue && !decoupee?.codePostal && !decoupee?.ville) {
+      setClientAddress(c.mainAddress || c.address || '')
+    }
     // Même règle que la base clients (type B2B ou SIRET) : un client pro passe en « Professionnel »,
     // avec raison sociale et SIRET ; le type restait sur « Particulier » à l'import.
     setClientType(estClientProfessionnel(cAny) ? 'professionnel' : 'particulier')
@@ -2724,6 +2744,7 @@ export default function DevisFactureFormBTP({
                   <option value="Belgique">{tx('Belgique')}</option>
                   <option value="Suisse">{tx('Suisse')}</option>
                   <option value="Luxembourg">{tx('Luxembourg')}</option>
+                  <option value="Espagne">{tx('Espagne')}</option>
                   <option value="Autre">{tx('Autre')}</option>
                 </select>
               </div>

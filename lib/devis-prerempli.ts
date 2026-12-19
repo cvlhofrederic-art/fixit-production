@@ -336,7 +336,8 @@ export interface AdresseDecoupee {
 
 /**
  * Pays du sélecteur du formulaire BTP (valeurs de ses options, components/DevisFactureFormBTP.tsx) et les noms sous
- * lesquels une adresse peut les écrire. « Autre » n'est jamais déduit.
+ * lesquels une adresse peut les écrire. « Autre » se lit seulement écrit (adresse d'une fiche client composée avec lui,
+ * components/dashboard/ClientsSection.tsx) : un pays absent ou inconnu n'est jamais lu « Autre ».
  */
 const PAYS_DU_FORMULAIRE_BTP: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['France', ['france', 'franca']],
@@ -344,6 +345,8 @@ const PAYS_DU_FORMULAIRE_BTP: ReadonlyArray<readonly [string, readonly string[]]
   ['Belgique', ['belgique', 'belgica', 'belgium']],
   ['Suisse', ['suisse', 'suica', 'switzerland']],
   ['Luxembourg', ['luxembourg', 'luxemburgo']],
+  ['Espagne', ['espagne', 'espanha', 'espana', 'spain']],
+  ['Autre', ['autre', 'outro']],
 ]
 
 /** Pays du sélecteur que désigne ce texte (« Portugal », « França », « BELGIQUE ») ; chaîne vide sinon. */
@@ -372,13 +375,14 @@ function codePostalDeLaLigne(texte: string): { valeur: string; position: number 
 }
 
 /**
- * Pays qu'indique le format du code postal, parmi ceux du sélecteur : « 4700-123 », Portugal ; cinq chiffres, France
- * (seul pays du sélecteur à cinq chiffres). Sans pays écrit, celui de la société était ajouté : « 12 rue de la Paix,
- * 69002 Lyon » devenait « …, Lyon, Portugal » sur le devis d'une société portugaise (09/12/2026).
+ * Pays du sélecteur qu'indique le format du code postal : « 4700-123 », Portugal ; cinq chiffres, France ou Espagne. Le
+ * premier est celui de la ligne qui n'écrit pas de pays : cinq chiffres seuls restent la France, que le code ne
+ * distingue pas de l'Espagne. Sans pays écrit, celui de la société était ajouté : « 12 rue de la Paix, 69002 Lyon »
+ * devenait « …, Lyon, Portugal » sur le devis d'une société portugaise (09/12/2026).
  */
-function paysDuCodePostal(code: string): string {
-  if (/^\d{4}-\d{3}$/.test(code)) return 'Portugal'
-  return /^\d{5}$/.test(code) ? 'France' : ''
+function paysDuCodePostal(code: string): readonly string[] {
+  if (/^\d{4}-\d{3}$/.test(code)) return ['Portugal']
+  return /^\d{5}$/.test(code) ? ['France', 'Espagne'] : []
 }
 
 /** Texte sans les espaces, virgules, points-virgules et tirets qui le terminent. */
@@ -389,16 +393,19 @@ function sansSeparateurFinal(texte: string): string {
 }
 
 /**
- * Ville sans le pays du code postal qui la termine sans virgule (« Braga - Portugal », « Braga (Portugal) ») : il était
- * recomposé une seconde fois après elle (« …Braga - Portugal, Portugal »). La France, que l'adresse composée n'écrit
- * pas, reste dans la ville (« 95700 Roissy en France »).
+ * Ville et pays de la ligne quand un pays du code postal termine la ville sans virgule (« Braga - Portugal », « Braga
+ * (Portugal) », « Madrid España ») : il était recomposé une seconde fois après elle (« …Braga - Portugal, Portugal »).
+ * La France, que l'adresse composée n'écrit pas, reste dans la ville (« 95700 Roissy en France »). Sinon, la ville
+ * entière et le premier pays du code.
  */
-function villeSansPaysDuCode(ville: string, paysDuCode: string): string {
-  if (!paysDuCode || paysDuCode === 'France') return ville
+function villeEtPaysDuCode(ville: string, paysDuCode: readonly string[]): { ville: string; pays: string } {
   // Dernier mot, après une espace ou un tiret ; paysDuFormulaire ne lit que ses lettres (« (Portugal) »).
   const coupure = Math.max(ville.lastIndexOf(' '), ville.lastIndexOf('-'))
   const avant = coupure > 0 ? sansSeparateurFinal(ville.slice(0, coupure)) : ''
-  return avant && paysDuFormulaire(ville.slice(coupure + 1)) === paysDuCode ? avant : ville
+  const pays = paysDuFormulaire(ville.slice(coupure + 1))
+  return avant && pays !== 'France' && paysDuCode.includes(pays)
+    ? { ville: avant, pays }
+    : { ville, pays: paysDuCode[0] ?? '' }
 }
 
 /**
@@ -417,8 +424,8 @@ function enUneLigne(texte: string, paysDuCode: string): AdresseDecoupee {
 /**
  * Adresse saisie sur une seule ligne (rendez-vous de l'agenda, Fixy, fiche client sans champs détaillés) découpée pour
  * les champs détaillés du formulaire BTP. Code postal (codePostalDeLaLigne) : avant lui la rue, après lui la ville, puis,
- * le cas échéant, un pays du sélecteur. Le pays du code postal juste après lui (« 4700-123, Portugal ») n'est pas la
- * ville, ni la fin de la ville (villeSansPaysDuCode) ; un autre nom de pays y est une localité (« 5300-591 França »,
+ * le cas échéant, un pays du sélecteur. Un pays du code postal juste après lui (« 4700-123, Portugal ») n'est pas la
+ * ville, ni la fin de la ville (villeEtPaysDuCode) ; un autre nom de pays y est une localité (« 5300-591 França »,
  * freguesia de Bragança). Sans pays écrit, celui du code postal (paysDuCodePostal). Sans code postal, ou si ce qui suit
  * la ville n'est pas un pays du sélecteur (étage, « Escalier B », « CS 12345 », pays qui ne s'y choisit pas) : toute la
  * ligne dans la rue (enUneLigne). Le nom d'un pays seul n'est pas une adresse : rue vide (brouillon d'une société
@@ -436,11 +443,15 @@ export function decouperAdresse(adresse: string): AdresseDecoupee {
     .map((partie) => partie.trim()).filter(Boolean)
   if (suite.length === 0) {
     // Pays du code postal juste après lui, sans ville : il partait dans le champ Ville (« Rua X 12, 4700-123, Portugal »).
-    // Un autre nom de pays y est une localité : « 5300-591 França » la perdait, pays France (09/12/2026).
-    if (paysDuFormulaire(ville) === paysDuCode) return { rue, codePostal: code.valeur, ville: '', pays: paysDuCode }
-    return { rue, codePostal: code.valeur, ville: villeSansPaysDuCode(ville, paysDuCode), pays: paysDuCode }
+    // Un autre nom de pays y est une localité : « 5300-591 França » la perdait, pays France (09/12/2026). « Autre »
+    // n'en est pas une : fiche client sans ville (« Hauptstraße 1, 10115, Autre », 18/12/2026).
+    const paysSeul = paysDuFormulaire(ville)
+    if (paysSeul === 'Autre' || paysDuCode.includes(paysSeul)) {
+      return { rue, codePostal: code.valeur, ville: '', pays: paysSeul }
+    }
+    return { rue, codePostal: code.valeur, ...villeEtPaysDuCode(ville, paysDuCode) }
   }
   const pays = suite.length === 1 ? paysDuFormulaire(suite[0]) : ''
   if (pays) return { rue, codePostal: code.valeur, ville, pays }
-  return enUneLigne(texte, paysDuCode)
+  return enUneLigne(texte, paysDuCode[0] ?? '')
 }
