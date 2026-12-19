@@ -284,7 +284,7 @@ export default async function EnServicePage({ params }: { params: Promise<{ slug
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <a
-              href={`https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(`Hi VITFIX, I need ${page.serviceType} in Porto`)}`}
+              href={`https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(`Hi VITFIX, I need help in Porto. Service: ${page.serviceType}`)}`}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center justify-center gap-2 bg-[#25D366] text-white font-display font-bold rounded-full px-8 py-4 text-base hover:bg-[#20BD5A] hover:-translate-y-0.5 transition-all shadow-lg"

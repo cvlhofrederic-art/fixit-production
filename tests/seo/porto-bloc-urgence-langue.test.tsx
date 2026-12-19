@@ -16,11 +16,13 @@
 //   et rapports, que rien ne confirme (les documents BTP suivent la fiche de la société) ;
 // - le bloc espagnol vouvoie, comme le reste des pages ES ; le hub /nl/ annonce « Communicatie in het Engels » ;
 // - plus de « Nederlandse Service » ; le badge du hub /es/ affiche « Español » et non « Espa\u00f1ol » (un échappement
-//   dans du texte JSX n'est pas interprété).
+//   dans du texte JSX n'est pas interprété) ;
+// - pages anglaises : le message WhatsApp du bouton principal et du formulaire de devis donne le service après « Service: »
+//   (« Hi VITFIX, I need Plumber in Porto » et « Hi, I need Emergency Home Repair in Porto » avant).
 
 import React from 'react'
 import { describe, it, expect, vi } from 'vitest'
-import { render } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 
 // next.config.ts déclare trailingSlash: true ; next/link lit cette variable pour normaliser les href rendus.
 vi.stubEnv('__NEXT_TRAILING_SLASH', 'true')
@@ -36,6 +38,7 @@ import NlHubPage from '@/app/nl/page'
 import EsHubPage from '@/app/es/page'
 import EnHubPage from '@/app/en/page'
 import EnServicePage from '@/app/en/[slug]/page'
+import QuoteRequestForm from '@/components/en/QuoteRequestForm'
 import { FR_INVESTOR_PAGES, NL_INVESTOR_PAGES, ES_INVESTOR_PAGES } from '@/lib/data/investor-pages-data'
 import { EN_SERVICE_PAGES } from '@/lib/data/en-services-data'
 
@@ -203,5 +206,29 @@ describe('bloc d’urgence des pages Porto du sitemap 3 : dans la langue de chaq
     }
     expect(EN_SERVICE_PAGES).toHaveLength(9)
     expect(fautes).toEqual([])
+  })
+
+  it('pages anglaises : message WhatsApp « I need help in Porto. Service: … », sans type de service glissé dans la phrase', async () => {
+    // Bouton principal des pages de service.
+    const lus: Array<[string, string[]]> = []
+    for (const page of EN_SERVICE_PAGES) {
+      lus.push([page.slug, messagesWhatsApp(await EnServicePage({ params: Promise.resolve({ slug: page.slug }) }))])
+    }
+    expect(lus.map(([slug, messages]) => [slug, messages.filter((message) => message.includes('Service:'))])).toEqual(
+      EN_SERVICE_PAGES.map((page) => [page.slug, [`Hi VITFIX, I need help in Porto. Service: ${page.serviceType}`]]),
+    )
+    // Formulaire de devis (pages de service et page d'urgence) : son lien WhatsApp s'affiche une fois la demande envoyée.
+    // L'envoi ouvre un lien mailto:, navigation que jsdom signale sans l'exécuter.
+    const { container, unmount } = render(<QuoteRequestForm serviceType="Home Repair" serviceName="Emergency Home Repair" isEmergency />)
+    fireEvent.submit(container.querySelector('form') as HTMLFormElement)
+    await screen.findByText('Quote Request Sent!')
+    const formulaire = [...container.querySelectorAll('a[href^="https://wa.me/"]')].map(
+      (a) => new URL(a.getAttribute('href') ?? '').searchParams.get('text') ?? '',
+    )
+    unmount()
+    expect(formulaire).toEqual(['Hi VITFIX, I need help in Porto. Service: Emergency Home Repair'])
+    lus.push(['formulaire de devis', formulaire])
+    // Plus aucun « I need Plumber », « I need Emergency Home Repair »…
+    expect(lus.flatMap(([slug, messages]) => messages.filter((message) => /I need [A-Z]/.test(message)).map((message) => `${slug} : ${message}`))).toEqual([])
   })
 })
