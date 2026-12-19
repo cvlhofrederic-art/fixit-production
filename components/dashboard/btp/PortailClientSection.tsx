@@ -184,7 +184,7 @@ export default function PortailClientSection({ userId, artisanId, orgRole }: { u
       <div className="v5-sg2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '.75rem', marginBottom: '1.25rem' }}>
         <div className="v5-card">
           <div className="v5-st">{isPt ? 'O que o cliente vê' : 'Ce que le client voit'}</div>
-          <div style={{ fontSize: 11, color: '#666', lineHeight: 1.8 }}>
+          <div className="pcli-explication" style={{ fontSize: 11, color: 'var(--tv-text, #666)', lineHeight: 1.8 }}>
             {isPt ? <>
               📊 <strong>Progresso</strong>: barra de avanço por lote, % global, próximas etapas<br/>
               📸 <strong>Fotos</strong>: galeria de fotos da obra, filtradas por fase<br/>
@@ -204,7 +204,7 @@ export default function PortailClientSection({ userId, artisanId, orgRole }: { u
         </div>
         <div className="v5-card">
           <div className="v5-st">{isPt ? 'Como funciona' : 'Comment ca fonctionne'}</div>
-          <div style={{ fontSize: 11, color: '#666', lineHeight: 1.8 }}>
+          <div className="pcli-explication" style={{ fontSize: 11, color: 'var(--tv-text, #666)', lineHeight: 1.8 }}>
             {isPt ? <>
               <strong>1.</strong> Ative o portal para um cliente (botão abaixo)<br/>
               <strong>2.</strong> Escolha os módulos visíveis pelo cliente<br/>
@@ -233,7 +233,7 @@ export default function PortailClientSection({ userId, artisanId, orgRole }: { u
           <p style={{ fontSize: 13, color: 'var(--tv-text-mid, #999)' }}>{isPt ? 'Nenhum cliente associado às suas obras. Crie uma obra com nome de cliente para o ver aparecer aqui.' : 'Aucun client associe a vos chantiers. Creez un chantier avec un nom de client pour le voir apparaitre ici.'}</p>
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div className="pcli-clients" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {clients.map(client => {
             const isExpanded = expandedClient === client.name
             const isActive = portalStates[client.name] || false
@@ -264,7 +264,7 @@ export default function PortailClientSection({ userId, artisanId, orgRole }: { u
                       <span style={{ fontWeight: 600, fontSize: 13 }}>{client.name}</span>
                       <span className={badge.cls} style={{ fontSize: 10 }}>{badge.label}</span>
                     </div>
-                    <div style={{ fontSize: 11, color: '#888', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <div className="pcli-sous-info" style={{ fontSize: 11, color: 'var(--tv-text-mid, #888)', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}><HardHat size={11} /> {client.chantiers.length} {isPt ? 'obra(s)' : 'chantier(s)'}</span>
                       <span style={{ color: '#555', fontWeight: 600 }}>{totalBudget.toLocaleString(isPt ? 'pt-PT' : 'fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })}</span>
                     </div>
@@ -281,7 +281,7 @@ export default function PortailClientSection({ userId, artisanId, orgRole }: { u
                     ) : (
                       <ToggleLeft size={28} style={{ color: 'var(--tv-toggle-off, #CCC)' }} />
                     )}
-                    <span style={{ fontSize: 10, color: isActive ? 'var(--tv-green, #FFA000)' : 'var(--tv-text-mid, #999)', fontWeight: 600 }}>
+                    <span className="pcli-etat" style={{ fontSize: 10, color: isActive ? 'var(--tv-green, #FFA000)' : 'var(--tv-text-mid, #999)', fontWeight: 600 }}>
                       {isActive ? (isPt ? 'Ativo' : 'Actif') : (isPt ? 'Inativo' : 'Inactif')}
                     </span>
                   </div>
@@ -313,7 +313,7 @@ export default function PortailClientSection({ userId, artisanId, orgRole }: { u
                           <span style={{ fontWeight: 600, fontSize: 12 }}>{ch.titre}</span>
                           <span className={STATUS_BADGE[ch.statut] || 'v5-badge v5-badge-gray'} style={{ fontSize: 10 }}>{isPt ? STATUT_PT[ch.statut] ?? ch.statut : ch.statut}</span>
                         </div>
-                        <div style={{ display: 'flex', gap: 12, fontSize: 11, color: '#888', flexWrap: 'wrap' }}>
+                        <div className="pcli-sous-info" style={{ display: 'flex', gap: 12, fontSize: 11, color: 'var(--tv-text-secondary, #888)', flexWrap: 'wrap' }}>
                           <span><MapPin size={10} style={{ verticalAlign: '-1px' }} /> {ch.adresse}</span>
                           <span><Clock size={10} style={{ verticalAlign: '-1px' }} /> {ch.dateDebut || '?'} → {ch.dateFin || '?'}</span>
                           <span>{formatBudget(ch.budget)}</span>

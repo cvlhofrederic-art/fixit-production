@@ -406,7 +406,7 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
 
       {/* ══════ TAB: PROFIL PATRON ══════ */}
       {tab === 'profil' && (
-        <div className={isV5 ? "v5-card" : "v22-card"} style={{ padding: 20 }}>
+        <div className={isV5 ? "v5-card carte-profil-fiscal" : "v22-card"} style={{ padding: 20 }}>
           <div className={isV5 ? "v5-st" : "v22-section-title"}><User size={14} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 6 }} />{isPt ? 'O meu perfil fiscal' : 'Mon profil fiscal'}</div>
           <div className={isV5 ? "v5-fr" : "v22-form-row"} style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
             <div className={isV5 ? "v5-fg" : "v22-form-group"}>
@@ -514,7 +514,7 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
               </thead>
               <tbody>
                 {membres.length === 0 ? (
-                  <tr><td colSpan={8} style={{ textAlign: 'center', padding: 24, color: '#999' }}>
+                  <tr><td colSpan={8} className="etat-vide" style={{ textAlign: 'center', padding: 24, color: '#999' }}>
                     {isPt ? 'Adicione colaboradores em "Equipas"' : 'Ajoutez des employés dans "Équipes"'}
                   </td></tr>
                 ) : membres.map((m: MembreCompta) => {
@@ -551,7 +551,7 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
       {tab === 'frais' && (
         <div className={isV5 ? "v5-card" : "v22-card"}>
           <div className={isV5 ? "v5-st" : "v22-section-title"}><Building2 size={14} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 6 }} />{isPt ? 'Encargos fixos mensais' : 'Frais fixes mensuels'}</div>
-          <p style={{ fontSize: 12, color: '#999', marginBottom: 16 }}>
+          <p style={{ fontSize: 12, color: 'var(--tv-text-mid, #999)', marginBottom: 16 }}>
             {isPt
               ? 'Tudo o que paga todos os meses, independentemente do número de obras: renda, seguro, contabilista, viaturas, etc.'
               : 'Tout ce que vous payez chaque mois quel que soit le nombre de chantiers : loyer, assurance, comptable, véhicules, etc.'}
@@ -582,7 +582,7 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
             if (items.length === 0) return null
             return (
               <div key={group.label} style={{ marginBottom: 16 }}>
-                <div style={{ fontSize: 11, fontWeight: 700, color: '#888', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>{group.label}</div>
+                <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--tv-text-mid, #888)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>{group.label}</div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                   {items.map(c => (
                     <div key={c.id} className="frais-ligne" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', background: '#FAFAFA', borderRadius: 6, border: '1px solid #E8E8E8' }}>
@@ -604,7 +604,7 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
             )
           })}
           {chargesFixes.length === 0 && (
-            <div style={{ padding: 20, textAlign: 'center', color: '#999', fontSize: 12, marginBottom: 16 }}>
+            <div className="etat-vide" style={{ padding: 20, textAlign: 'center', color: '#999', fontSize: 12, marginBottom: 16 }}>
               {isPt ? 'Nenhum encargo registado' : 'Aucun frais enregistré'}
             </div>
           )}
@@ -893,7 +893,7 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
                 </div>
                 <div>
                   <div style={{ fontWeight: 600, fontSize: 12 }}>{isPt ? 'Léa' : 'Léa BTP'}</div>
-                  <div style={{ fontSize: 10, color: 'var(--tv-text-mid, #999)' }}>{isPt ? 'Agente IA de contabilidade' : 'Agent IA Comptabilité'}</div>
+                  <div className="compta-lea-role" style={{ fontSize: 10, color: 'var(--tv-text-mid, #999)' }}>{isPt ? 'Agente IA de contabilidade' : 'Agent IA Comptabilité'}</div>
                 </div>
               </div>
               <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>

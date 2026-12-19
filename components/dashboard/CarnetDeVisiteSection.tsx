@@ -2,6 +2,7 @@
 
 import { useState, useRef } from 'react'
 import Image from 'next/image'
+import { toast } from 'sonner'
 import { supabase } from '@/lib/supabase'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
 import { getProfilePath } from '@/lib/utils'
@@ -121,36 +122,22 @@ export default function CarnetDeVisiteSection({ artisan, orgRole }: { artisan: i
       fd.append('folder', `portfolio/${artisan.id}`)
       const res = await fetch('/api/upload', { method: 'POST', headers: authHeaders, body: fd })
       const data = await res.json()
-      if (data.url) {
-        const newPhoto: PortfolioPhoto = {
-          id: Date.now().toString(),
-          url: data.url,
-          title: newTitle || t('proDash.carnet.realisations'),
-          category: newCategory,
-          uploadedAt: new Date().toISOString(),
-          ...(isSociete && newMaitreOuvrage ? { maitreOuvrage: newMaitreOuvrage } : {}),
-          ...(isSociete && newMontantHT ? { montantHT: newMontantHT } : {}),
-          ...(isSociete && newCorps ? { corps: newCorps } : {}),
-        }
-        const updated = [newPhoto, ...photos]
-        saveToStorage(updated)
-
-        // Also save to profiles_artisan.portfolio_photos if possible
-        try {
-          await fetch('/api/upload', {
-            method: 'POST',
-            headers: authHeaders,
-            body: (() => {
-              const fd2 = new FormData()
-              fd2.append('artisan_id', artisan.id)
-              fd2.append('field', 'portfolio_photo')
-              fd2.append('photo_url', data.url)
-              fd2.append('photo_meta', JSON.stringify({ title: newTitle, category: newCategory }))
-              return fd2
-            })(),
-          })
-        } catch { /* best effort */ }
+      if (!data.url) {
+        toast.error(t('proDash.alerts.uploadError'))
+        return
       }
+      const newPhoto: PortfolioPhoto = {
+        id: Date.now().toString(),
+        url: data.url,
+        title: newTitle || t('proDash.carnet.realisations'),
+        category: newCategory,
+        uploadedAt: new Date().toISOString(),
+        ...(isSociete && newMaitreOuvrage ? { maitreOuvrage: newMaitreOuvrage } : {}),
+        ...(isSociete && newMontantHT ? { montantHT: newMontantHT } : {}),
+        ...(isSociete && newCorps ? { corps: newCorps } : {}),
+      }
+      const updated = [newPhoto, ...photos]
+      saveToStorage(updated)
       setShowForm(false)
       setPendingFile(null)
       setNewTitle('')
@@ -160,6 +147,7 @@ export default function CarnetDeVisiteSection({ artisan, orgRole }: { artisan: i
       setNewCorps('')
     } catch (e) {
       console.error('Portfolio upload error:', e)
+      toast.error(t('proDash.alerts.uploadError'))
     } finally {
       setUploading(false)
     }
@@ -222,16 +210,16 @@ export default function CarnetDeVisiteSection({ artisan, orgRole }: { artisan: i
                   </select>
                 </div>
                 <div className="v5-fg">
-                  <label className="v5-fl">{isPt ? 'Dono de obra' : <>Ma&icirc;tre d&apos;ouvrage</>} <span style={{ fontWeight: 400, color: '#999' }}>{isPt ? '(opcional)' : '(optionnel)'}</span></label>
+                  <label className="v5-fl">{isPt ? 'Dono de obra' : <>Ma&icirc;tre d&apos;ouvrage</>} <span style={{ fontWeight: 400, color: 'var(--tv-text-mid, #999)' }}>{isPt ? '(opcional)' : '(optionnel)'}</span></label>
                   <input type="text" value={newMaitreOuvrage} onChange={e => setNewMaitreOuvrage(e.target.value)} placeholder={isPt ? 'Ex.: promotor imobiliário, Câmara Municipal do Porto...' : 'Ex : Promoteur Bouygues, Mairie de Marseille...'} className="v5-fi" />
                 </div>
                 <div className="v5-fr">
                   <div className="v5-fg">
-                    <label className="v5-fl">{isPt ? 'Valor s/ IVA (€)' : 'Montant HT (€)'} <span style={{ fontWeight: 400, color: '#999' }}>{isPt ? '(opcional)' : '(optionnel)'}</span></label>
+                    <label className="v5-fl">{isPt ? 'Valor s/ IVA (€)' : 'Montant HT (€)'} <span style={{ fontWeight: 400, color: 'var(--tv-text-mid, #999)' }}>{isPt ? '(opcional)' : '(optionnel)'}</span></label>
                     <input type="number" value={newMontantHT} onChange={e => setNewMontantHT(e.target.value)} placeholder="850000" className="v5-fi" />
                   </div>
                   <div className="v5-fg">
-                    <label className="v5-fl">{isPt ? 'Especialidade' : <>Corps de m&eacute;tier</>} <span style={{ fontWeight: 400, color: '#999' }}>{isPt ? '(opcional)' : '(optionnel)'}</span></label>
+                    <label className="v5-fl">{isPt ? 'Especialidade' : <>Corps de m&eacute;tier</>} <span style={{ fontWeight: 400, color: 'var(--tv-text-mid, #999)' }}>{isPt ? '(opcional)' : '(optionnel)'}</span></label>
                     <input type="text" value={newCorps} onChange={e => setNewCorps(e.target.value)} placeholder={isPt ? 'Alvenaria, carpintaria...' : 'Maçonnerie, Charpente...'} className="v5-fi" />
                   </div>
                 </div>

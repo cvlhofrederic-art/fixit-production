@@ -354,11 +354,11 @@ export function SousTraitanceDC4Section({ userId, authUserId, orgRole }: { userI
                   <tr key={s.id} style={isV5 ? undefined : { borderBottom: `1px solid ${tv.border}` }}>
                     <td style={{ fontWeight: 600, ...(isV5 ? {} : { padding: '8px 12px' }) }}>
                       {s.entreprise}
-                      <div style={{ fontSize: 10, color: isV5 ? 'var(--v5-text-light)' : tv.textMid, fontWeight: 400 }}>{s.siret} · {s.responsable}</div>
+                      <div className="stt-sous-ligne" style={{ fontSize: 10, color: isV5 ? 'var(--v5-text-light)' : tv.textMid, fontWeight: 400 }}>{s.siret} · {s.responsable}</div>
                     </td>
                     <td style={isV5 ? undefined : { padding: '8px 12px' }}>
                       {s.chantier}
-                      <div style={{ fontSize: 10, color: isV5 ? 'var(--v5-text-light)' : tv.textMid }}>{s.lot}</div>
+                      <div className="stt-sous-ligne" style={{ fontSize: 10, color: isV5 ? 'var(--v5-text-light)' : tv.textMid }}>{s.lot}</div>
                     </td>
                     <td style={{ fontWeight: 600, ...(isV5 ? {} : { padding: '8px 12px' }) }}>{s.montantMarche.toLocaleString(dateLocale)} €</td>
                     <td style={isV5 ? undefined : { padding: '8px 12px' }}>—</td>
@@ -541,7 +541,7 @@ export function SousTraitanceDC4Section({ userId, authUserId, orgRole }: { userI
               { n: '7', title: isFR ? 'Qualité / Sécurité / Environnement' : 'Qualidade / Segurança / Ambiente', desc: isFR ? 'Plan QSE, gestion des déchets, nuisances sonores, PPSPS, bilan carbone.' : 'Plano QSA, gestão de resíduos, ruído, plano de segurança e saúde, pegada de carbono.' },
               { n: '8', title: isFR ? 'Références similaires' : 'Referências semelhantes', desc: isFR ? '3 à 5 chantiers comparables avec montants, maîtres d\'ouvrage, photos, attestations de bonne exécution.' : '3 a 5 obras comparáveis com montantes, donos de obra, fotos, certificados de boa execução.' },
             ].map(s => (
-              <div key={s.n} style={{ display: 'flex', gap: 12, padding: '.65rem 0', borderBottom: '1px solid #F0F0F0' }}>
+              <div key={s.n} style={{ display: 'flex', gap: 12, padding: '.65rem 0', borderBottom: '1px solid var(--tv-border, #F0F0F0)' }}>
                 <div style={{ width: 28, height: 28, borderRadius: '50%', background: isV5 ? 'var(--v5-primary-yellow)' : tv.primary, color: '#333', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 11, flexShrink: 0 }}>{s.n}</div>
                 <div>
                   <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 2 }}>{s.title}</div>

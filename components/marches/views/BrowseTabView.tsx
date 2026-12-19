@@ -430,7 +430,7 @@ export default function BrowseTabView({
         <div className="v22-card" style={{ marginBottom: 14, border: '2px solid var(--tv-primary-border, #FFC107)' }}>
           <div className="v22-card-head" style={{ background: '#fffbeb' }}>
             <div className="v22-card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              📡 {isPt ? 'Concursos públicos encontrados' : 'Marchés publics scannés'}
+              <span className="emoji-retro emoji-titre">📡</span> {isPt ? 'Concursos públicos encontrados' : 'Marchés publics scannés'}
               <span style={{ background: 'var(--tv-primary-fill, #FFC107)', color: '#1a1a1a', padding: '2px 8px', borderRadius: 10, fontSize: 11, fontWeight: 700 }}>
                 {scanResults.length} {isPt ? (scanResults.length === 1 ? 'resultado' : 'resultados') : 'résultats'}
               </span>

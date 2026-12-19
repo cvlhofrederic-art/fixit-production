@@ -132,7 +132,7 @@ export function BandeauAnnee({ annee, totaux, moisActif, isPt, onMois }: Readonl
               style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, border: 'none', background: 'none', cursor: 'pointer', padding: 0, font: 'inherit' }}>
               <span aria-hidden="true" style={{ width: '70%', minWidth: 6, height: Math.max(2, max > 0 ? Math.round((total / max) * 48) : 0), borderRadius: 3,
                 background: couleur }} />
-              <span style={{ fontSize: 10, color: actif ? '#1a1a1a' : '#888', fontWeight: actif ? 700 : 400, textTransform: 'capitalize' }}>{nom.replace('.', '')}</span>
+              <span className="ndf-mois" style={{ fontSize: 10, color: actif ? '#1a1a1a' : 'var(--tv-text-mid, #888)', fontWeight: actif ? 700 : 400, textTransform: 'capitalize' }}>{nom.replace('.', '')}</span>
             </button>
           )
         })}
