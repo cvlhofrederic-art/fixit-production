@@ -296,6 +296,9 @@ describe('parseAmount', () => {
   it('portugais : le numéro de la morada ne s’ajoute pas au montant', () => {
     expect(parseAmount('Orçamento Sr. Silva na Rua das Flores 12 250€', 'pt')).toBe(250)
     expect(parseAmount('Fatura Sra. Santos na Avenida da Boavista 100 180 euros', 'pt')).toBe(180)
+  })
+
+  it('portugais : après le numéro de la morada, un montant à milliers est lu en entier', () => {
     expect(parseAmount('Orçamento Sr. Silva na Rua das Flores 12, 1 250 €', 'pt')).toBe(1250)
     expect(parseAmount('Orçamento Sr. Silva na Rua das Flores 12 1 250 €', 'pt')).toBe(1250)
     expect(parseAmount('Orçamento Sr. Silva na Rua das Flores 12 12 500 euros', 'pt')).toBe(12500)
@@ -310,5 +313,22 @@ describe('parseAmount', () => {
     // Lu en entier, comme montantPositif : virgule des milliers, point décimal ; jamais 250,50 €.
     expect(parseAmount('Devis 1,250.50 €')).toBe(1250.5)
     expect(parseAmount('Devis 1.250.000,50 €')).toBe(1250000.5)
+  })
+
+  // Troisième relecture du 19/12/2026 : le point collé à un mot était refusé, le montant se perdait (« env.250 € »).
+  it('point collé à un mot, comme la virgule : le montant reste lu', () => {
+    expect(parseAmount('Devis taille de haie env.250 €')).toBe(250)
+    expect(parseAmount('Orçamento pintura aprox.250€', 'pt')).toBe(250)
+    // Un point qui suit un chiffre reste refusé : jamais au milieu d'un nombre.
+    expect(parseAmount('Facture Mme Legrand du 12.11 250 €')).toBe(250)
+  })
+
+  // Comportement retenu le 19/12/2026, à confirmer : une fourchette ou un montant négatif ne préremplit aucun prix.
+  it('fourchette sans espace ou montant négatif : aucun montant', () => {
+    expect(parseAmount('Devis taille de haie 200-250 €')).toBeNull()
+    expect(parseAmount('Devis peinture 1500-2000 €')).toBeNull()
+    expect(parseAmount('Facture remise -50 €')).toBeNull()
+    // Avec des espaces, la borne haute est lue, comme avant.
+    expect(parseAmount('Devis peinture 1500 - 2000 €')).toBe(2000)
   })
 })
