@@ -3,7 +3,7 @@
 // trois cas à distinguer — demandeur_role NULL, 'coproprio', marque du module — plus une ligne marquée d'un autre cabinet.
 
 export const MARQUE = 'administrateur_judiciaire'
-export const CABINET = '389c1c99-49f3-41d9-8bb3-e19ecbfb3dd4'
+export const CABINET = 'c0000000-0000-4000-8000-0000000000c1'
 export const AUTRE_CABINET = '11111111-2222-4333-8444-555555555555'
 
 export const COLONNES_SYNDIC_MISSIONS: ReadonlySet<string> = new Set([
