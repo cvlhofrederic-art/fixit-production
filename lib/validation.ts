@@ -17,6 +17,7 @@ import { normaliserCouleurQr } from './vitfixsignal/constat-dde/couleurs'
 import { ACTIONS_JOURNAL_QR, ATTRIBUTIONS_MAX_PAR_GESTIONNAIRE_QR } from './vitfixsignal/types'
 import { DELAI_VISITE_MAX, UNITES_DELAI_VISITE, estDateIsoValide as estDateCalendaire, estPrixVisiteValide } from './conditions-intervention'
 import { motDePasseConforme } from './auth/lien-email'
+import { estMarqueReservee } from './syndic/ordres-module-judiciaire'
 
 // ── Email strict : exige un TLD valide (rejette test@localhost, user@192.168.1.1) ──
 // Zod .email() accepte des formats comme test@localhost → on ajoute un .refine()
@@ -1038,7 +1039,8 @@ export const syndicMissionSchema = z.object({
   telephoneLocataire: z.string().max(20).optional().nullable(),
   accesLogement: z.string().max(500).optional().nullable(),
   demandeurNom: z.string().max(200).optional().nullable(),
-  demandeurRole: z.string().max(100).optional().nullable(),
+  // Décision du 18/12/2026 : la marque des ordres du module judiciaire ne s'écrit pas depuis l'espace Syndic.
+  demandeurRole: z.string().max(100).refine((v) => !estMarqueReservee(v), { message: 'Valeur réservée' }).optional().nullable(),
   demandeurEmail: strictEmail.optional().nullable(),
   estPartieCommune: z.boolean().optional().default(false),
   zoneSignalee: z.string().max(200).optional().nullable(),
