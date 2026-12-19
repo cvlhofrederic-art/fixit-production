@@ -256,7 +256,7 @@ export const EN_SERVICE_PAGES: EnServicePage[] = [
     coverageAreas: ['Porto', 'Vila Nova de Gaia', 'Matosinhos', 'Maia', 'Gondomar', 'Valongo'],
     faqs: [
       { question: 'How does the property maintenance service work?', answer: 'You report an issue or request a visit on WhatsApp, with photos if possible. We send you a free quote, coordinate the repair once you approve it and keep you updated with photos via WhatsApp or email.' },
-      { question: 'I live outside Portugal. Can you take care of repairs at my property?', answer: 'Absolutely. We coordinate everything from maintenance visits on request to emergency repairs, keeping you informed remotely.' },
+      { question: 'I live outside Portugal. Can you take care of repairs at my property?', answer: 'Absolutely. We handle everything from maintenance visits on request to emergency repairs, keeping you informed remotely.' },
       { question: 'Can you help Airbnb hosts between guest stays?', answer: 'Yes. Quick repairs between guest stays can be arranged on request: report the issue on WhatsApp with photos and we coordinate the repair.' },
     ],
     schemaServiceType: 'PropertyMaintenance',
