@@ -35,7 +35,7 @@ const FAQ_SIMULADOR = [
   },
   {
     question: 'Como encontrar um profissional barato e fiável?',
-    answer: 'Na VITFIX, todos os profissionais são verificados (NIF, seguro RC, qualificações). Compare perfis, avaliações e tarifas antes de reservar. O orçamento é sempre grátis.',
+    answer: 'Na VITFIX, todos os profissionais são verificados (NIF, seguro RC, qualificações). Compare perfis e tarifas antes de reservar. O orçamento é sempre grátis.',
   },
   {
     question: 'Existem apoios do Estado para obras em casa?',

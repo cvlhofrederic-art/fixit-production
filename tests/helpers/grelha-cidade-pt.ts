@@ -12,7 +12,7 @@ import CityPage, { generateMetadata as metadataCidade } from '@/app/pt/cidade/[s
 import ServiceCityPage, { generateMetadata as metadataServico } from '@/app/pt/servicos/[slug]/page'
 import { CITIES, SERVICES, getAllPageCombos } from '@/lib/data/seo-pages-data'
 import { SERVICOS_DISTRITO, cobreLocal } from '@/lib/data/pt-servicos-distrito'
-import { comChantiersGrelha, sitemapsPt } from '@/lib/sitemap-pt-pages'
+import { comAuditoriaSeo, comChantiersGrelha, sitemapsPt } from '@/lib/sitemap-pt-pages'
 
 export const BASE = 'https://vitfix.io'
 export const params = (slug: string) => ({ params: Promise.resolve({ slug }) })
@@ -98,9 +98,9 @@ export function verificarSitemapCidade(slug: string, data: string) {
   expect(urls).toHaveLength(22)
   for (const u of urls) expect(toutes.filter((x) => x.url === u), u).toHaveLength(1)
   for (const c of combos) {
-    expect(g.servicos.find((x) => x.url === `${BASE}/pt/servicos/${c.slug}/`)?.lastModified, c.slug).toBe(comChantiersGrelha(c.service.slug, slug, data))
+    expect(g.servicos.find((x) => x.url === `${BASE}/pt/servicos/${c.slug}/`)?.lastModified, c.slug).toBe(comAuditoriaSeo(`/pt/servicos/${c.slug}/`, comChantiersGrelha(c.service.slug, slug, data)))
   }
-  expect(g.cidades.find((x) => x.url === `${BASE}/pt/cidade/${slug}/`)?.lastModified).toBe(data)
+  expect(g.cidades.find((x) => x.url === `${BASE}/pt/cidade/${slug}/`)?.lastModified).toBe(comAuditoriaSeo(`/pt/cidade/${slug}/`, data))
 }
 
 /** Zone des pages de district depuis le 15/12/2026, dans la page rendue sans JSON-LD ni pastille. */
