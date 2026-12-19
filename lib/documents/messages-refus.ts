@@ -35,6 +35,7 @@ export type CodeRefusDocuments =
   | 'annulation_statut_refuse'
   | 'annulation_impossible'
   | 'numero_autre_document'
+  | 'brouillon_deja_emis'
 
 export const MESSAGES_REFUS_DOCUMENTS: Record<CodeRefusDocuments, { fr: string; pt: string }> = {
   societe_non_resolue: {
@@ -173,6 +174,13 @@ export const MESSAGES_REFUS_DOCUMENTS: Record<CodeRefusDocuments, { fr: string; 
   numero_autre_document: {
     fr: "Un autre document enregistré en ligne porte ce numéro : rien n'a été annulé. Contactez le support.",
     pt: 'Outro documento registado online tem este número: nada foi anulado. Contacte o suporte.',
+  },
+  // Corbeille d'un brouillon de la liste que la base garde émis (devis « envoyé » sans numéro écrit « sent » par
+  // « Enregistrer brouillon », liste restée ouverte pendant son émission ailleurs) : rien n'est supprimé.
+  // /api/pro/documents/etat pour un salarié invité, useDocumentCancel pour le titulaire.
+  brouillon_deja_emis: {
+    fr: "Ce document n'est plus un brouillon en ligne : il n'a pas été supprimé. Rechargez la page pour voir son état à jour.",
+    pt: 'Este documento já não é um rascunho online: não foi eliminado. Recarregue a página para ver o estado atualizado.',
   },
 }
 

@@ -7,28 +7,51 @@
 // supprimé en local mais re-fetché). RLS owner_update autorise l'UPDATE.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { act, renderHook } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 
-const { from, update, updateEq } = vi.hoisted(() => {
+const { from, update, updateEq, select, maybeSingle, base, langue } = vi.hoisted(() => {
+  // Réponses de la base : lignes touchées par l'UPDATE (count), puis la ligne ÉMISE relue quand rien n'a été touché
+  // (null : rien d'émis en base sous cet identifiant). Les filtres de la relecture sont notés dans base.filtresRelus.
+  const base = { touchees: 1 as number | null, emise: null as { id: string } | null, filtresRelus: [] as unknown[][] }
+  const langue = { valeur: 'fr' }
   // Chaîne .update(...).eq(...).eq(...) : chaque filtre passe par updateEq ; la chaîne se résout sans erreur.
-  type Chaine = { eq: (colonne: string, valeur: unknown) => Chaine; then: (suite: (r: { error: null }) => unknown) => Promise<unknown> }
+  type Chaine = {
+    eq: (colonne: string, valeur: unknown) => Chaine
+    then: (suite: (r: { error: null; count: number | null }) => unknown) => Promise<unknown>
+  }
   const updateEq = vi.fn((): Chaine => chaine)
-  const chaine: Chaine = { eq: updateEq, then: (suite) => Promise.resolve({ error: null as null }).then(suite) }
+  const chaine: Chaine = { eq: updateEq, then: (suite) => Promise.resolve({ error: null as null, count: base.touchees }).then(suite) }
   const update = vi.fn(() => chaine)
-  const from = vi.fn(() => ({ update }))
-  return { from, update, updateEq }
+  type Lecture = { [nom in 'eq' | 'neq' | 'is']: (colonne: string, valeur: unknown) => Lecture } & { maybeSingle: () => Promise<unknown> }
+  const filtre = (nom: string) => (colonne: string, valeur: unknown): Lecture => {
+    base.filtresRelus.push([nom, colonne, valeur])
+    return lecture
+  }
+  const maybeSingle = vi.fn(() => Promise.resolve({ data: base.emise, error: null }))
+  const lecture: Lecture = { eq: filtre('eq'), neq: filtre('neq'), is: filtre('is'), maybeSingle }
+  const select = vi.fn(() => lecture)
+  const from = vi.fn(() => ({ update, select }))
+  return { from, update, updateEq, select, maybeSingle, base, langue }
 })
 vi.mock('@/lib/supabase', () => ({ supabase: { from } }))
+vi.mock('@/lib/i18n/context', () => ({ useLocale: () => langue.valeur }))
+vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
+vi.mock('@/lib/documents/societe-client', () => ({ changerEtatDocumentSociete: vi.fn() }))
 
 import { isDocDraftStatus, useDocumentCancel } from '@/components/dashboard/useDocumentCancel'
+import { changerEtatDocumentSociete } from '@/lib/documents/societe-client'
+import { MESSAGES_REFUS_DOCUMENTS } from '@/lib/documents/messages-refus'
+import { toast } from 'sonner'
 
 const STABLE_ID = '50e30094-3af7-442b-b2b0-4e8c8fc12b64'
 
 beforeEach(() => {
   localStorage.clear()
-  from.mockClear()
-  update.mockClear()
-  updateEq.mockClear()
+  vi.clearAllMocks()
+  base.touchees = 1
+  base.emise = null
+  base.filtresRelus = []
+  langue.valeur = 'fr'
 })
 
 describe('useDocumentCancel — option estBrouillon (18/12/2026)', () => {
@@ -67,7 +90,8 @@ describe('useDocumentCancel — soft-delete DB des brouillons persistés', () =>
     result.current.handleRemoveDoc({ id: STABLE_ID, docNumber: 'DEV-2026-010', status: 'brouillon' })
 
     expect(from).toHaveBeenCalledWith('devis')
-    expect(update).toHaveBeenCalledWith(expect.objectContaining({ deleted_at: expect.any(String) }))
+    // Le nombre de lignes touchées est demandé : 0 alors que la base garde le document émis se dit (bloc suivant).
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ deleted_at: expect.any(String) }), { count: 'exact' })
     expect(updateEq).toHaveBeenCalledWith('id', STABLE_ID)
     // Seulement s'il est encore brouillon en base : un autre onglet a pu l'émettre depuis (relecture du 18/12/2026).
     expect(updateEq).toHaveBeenCalledWith('status', 'draft')
@@ -109,5 +133,97 @@ describe('useDocumentCancel — soft-delete DB des brouillons persistés', () =>
     expect(from).not.toHaveBeenCalled()
     expect(setSavedDocuments).not.toHaveBeenCalled()
     expect(result.current.cancellingDoc).toEqual(expect.objectContaining({ docNumber: 'DEV-2026-012', status }))
+  })
+})
+
+// Corbeille d'un brouillon de la liste que la base garde émis (relecture du 18/12/2026) : devis « envoyé » sans numéro
+// écrit « sent » par « Enregistrer brouillon », ou document émis depuis dans un autre onglet. La suppression, bornée aux
+// brouillons, ne touchait aucune ligne : le document quittait la liste et le navigateur sans un mot, puis revenait au
+// rechargement.
+describe('useDocumentCancel — corbeille d\'un document que la base garde émis', () => {
+  type Doc = { id?: string; docNumber?: string; status?: string }
+  const ENVOYE: Doc = { id: STABLE_ID, docNumber: '', status: 'envoye' }
+  const AUTRE: Doc = { id: '50e30094-3af7-442b-b2b0-4e8c8fc12b65', docNumber: 'DEV-2026-001', status: 'envoye' }
+  const CLE_DOCS = 'fixit_documents_art-1'
+
+  /** Liste de l'écran, tenue à jour par les mises à jour fonctionnelles du module. */
+  function liste(initiale: Doc[]) {
+    const suivi = { etat: initiale }
+    const setSavedDocuments = vi.fn((maj: Doc[] | ((prev: Doc[]) => Doc[])) => {
+      suivi.etat = typeof maj === 'function' ? maj(suivi.etat) : maj
+    })
+    return { suivi, setSavedDocuments }
+  }
+  const supprimer = (setSavedDocuments: (maj: Doc[] | ((prev: Doc[]) => Doc[])) => void, sousCompte = false) => {
+    localStorage.setItem(CLE_DOCS, JSON.stringify([ENVOYE, AUTRE]))
+    const { result } = renderHook(() => useDocumentCancel<Doc>({
+      artisanId: 'art-1', docType: 'devis', confirmDraftDelete: () => true, setSavedDocuments, sousCompte,
+      estBrouillon: d => d.status === 'envoye' && !d.docNumber,
+    }))
+    act(() => result.current.handleRemoveDoc(ENVOYE))
+  }
+  /** Fin des promesses en cours (écriture, relecture). */
+  const finDesEchanges = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+
+  it.each(['fr', 'pt'] as const)('titulaire, écran %s : aucune ligne touchée, document émis en base → il revient (liste, navigateur), et le refus se dit', async (l) => {
+    langue.valeur = l
+    base.touchees = 0
+    base.emise = { id: STABLE_ID }
+    const { suivi, setSavedDocuments } = liste([ENVOYE, AUTRE])
+    supprimer(setSavedDocuments)
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(MESSAGES_REFUS_DOCUMENTS.brouillon_deja_emis[l]))
+    expect(suivi.etat).toHaveLength(2)
+    expect(suivi.etat).toEqual(expect.arrayContaining([ENVOYE, AUTRE]))
+    expect(JSON.parse(localStorage.getItem(CLE_DOCS) || '[]')).toEqual(expect.arrayContaining([ENVOYE, AUTRE]))
+    // Relu par son identifiant : seulement une ligne émise, et pas déjà supprimée.
+    expect(base.filtresRelus).toEqual([['eq', 'id', STABLE_ID], ['neq', 'status', 'draft'], ['is', 'deleted_at', null]])
+  })
+
+  it('titulaire : aucune ligne touchée, rien d\'émis en base (brouillon resté dans le navigateur) → supprimé, sans message', async () => {
+    base.touchees = 0
+    base.emise = null
+    const { suivi, setSavedDocuments } = liste([ENVOYE, AUTRE])
+    supprimer(setSavedDocuments)
+
+    await waitFor(() => expect(maybeSingle).toHaveBeenCalledTimes(1))
+    await finDesEchanges()
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(suivi.etat).toEqual([AUTRE])
+    expect(JSON.parse(localStorage.getItem(CLE_DOCS) || '[]')).toEqual([AUTRE])
+  })
+
+  it('titulaire : le brouillon supprimé en base (une ligne touchée) → aucune relecture, aucun message', async () => {
+    const { suivi, setSavedDocuments } = liste([ENVOYE, AUTRE])
+    supprimer(setSavedDocuments)
+
+    await finDesEchanges()
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ deleted_at: expect.any(String) }), { count: 'exact' })
+    expect(select).not.toHaveBeenCalled()
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(suivi.etat).toEqual([AUTRE])
+  })
+
+  it('salarié invité : refus « déjà émis » du serveur → le document revient, refus dit dans la langue de l\'écran', async () => {
+    langue.valeur = 'pt'
+    vi.mocked(changerEtatDocumentSociete).mockResolvedValue({ ok: false, message: 'texte français du serveur', code: 'brouillon_deja_emis' })
+    const { suivi, setSavedDocuments } = liste([ENVOYE, AUTRE])
+    supprimer(setSavedDocuments, true)
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(MESSAGES_REFUS_DOCUMENTS.brouillon_deja_emis.pt))
+    expect(changerEtatDocumentSociete).toHaveBeenCalledWith('supprimer_brouillon', 'devis', STABLE_ID)
+    expect(suivi.etat).toEqual(expect.arrayContaining([ENVOYE, AUTRE]))
+    expect(from).not.toHaveBeenCalled()
+  })
+
+  it('salarié invité : un autre refus codé est dit dans la langue de l\'écran (il partait en français sur /pt)', async () => {
+    langue.valeur = 'pt'
+    vi.mocked(changerEtatDocumentSociete).mockResolvedValue({
+      ok: false, message: MESSAGES_REFUS_DOCUMENTS.aucun_droit_modification.fr, code: 'aucun_droit_modification',
+    })
+    const { setSavedDocuments } = liste([ENVOYE, AUTRE])
+    supprimer(setSavedDocuments, true)
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(MESSAGES_REFUS_DOCUMENTS.aucun_droit_modification.pt))
   })
 })

@@ -82,9 +82,7 @@ async function supprimerBrouillon(
   proprietaire: string,
   statut: string | null,
 ): Promise<NextResponse> {
-  if (statut !== 'draft') {
-    return NextResponse.json({ error: 'Ce document est émis : il doit être annulé, pas supprimé.' }, { status: 409 })
-  }
+  if (statut !== 'draft') return refusCode('brouillon_deja_emis', 409)
   const { error } = await supabaseAdmin
     .from(table)
     .update({ deleted_at: new Date().toISOString() })

@@ -249,6 +249,20 @@ describe('« Payée » avec son jour de paiement', () => {
     expect(requetes(h.base, 'factures')).toHaveLength(0)
   })
 
+  // Corbeille d'un salarié invité sur un document que la base garde émis (liste périmée, devis « envoyé » sans numéro
+  // écrit « sent ») : le refus porte son code, que l'écran traduit ; le texte français partait seul, même sur /pt.
+  it('document émis : suppression refusée, 409 brouillon_deja_emis, rien d’écrit', async () => {
+    const res = await POST(new NextRequest('https://vitfix.io/api/pro/documents/etat', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer jeton', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'supprimer_brouillon', docType: 'facture', id: ACOMPTE }),
+    }))
+    expect(res.status).toBe(409)
+    expect((await res.json() as Record<string, unknown>).code).toBe('brouillon_deja_emis')
+    expect(requetes(h.base, 'factures', 'update')).toHaveLength(0)
+    expect(ligne(ACOMPTE).deleted_at).toBeUndefined()
+  })
+
   it('salariée invitée (secrétaire, factures en écriture) : même écriture, sous la société', async () => {
     const id = '00000000-0000-4000-9300-000000000001'
     h.user = { id, app_metadata: { role: 'pro_societe', pro_team_role: 'SECRETAIRE', company_id: SOCIETE } }

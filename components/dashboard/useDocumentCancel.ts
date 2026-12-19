@@ -5,6 +5,8 @@ import { docIdentityKey, isStableDocId } from '@/lib/devis-utils'
 import { supabase } from '@/lib/supabase'
 import { toast } from 'sonner'
 import { changerEtatDocumentSociete } from '@/lib/documents/societe-client'
+import { messageRefusDocuments } from '@/lib/documents/messages-refus'
+import { useLocale } from '@/lib/i18n/context'
 
 // FR-V1 — Hook partagé entre FacturesSection et DevisSection pour gérer le
 // flow d'annulation : brouillon → hard delete localStorage ; émis → modal.
@@ -95,6 +97,8 @@ export function useDocumentCancel<T extends CancellableDoc>(
 ): UseDocumentCancelReturn<T> {
   const { artisanId, docType, isSameDoc, confirmDraftDelete, setSavedDocuments, sousCompte, estBrouillon } = opts
   const [cancellingDoc, setCancellingDoc] = useState<T | null>(null)
+  // Refus de la suppression dits dans la langue de l'écran.
+  const estPt = useLocale() === 'pt'
 
   const matchDoc = (a: T, b: T): boolean => {
     if (isSameDoc) return isSameDoc(a, b)
@@ -119,6 +123,20 @@ export function useDocumentCancel<T extends CancellableDoc>(
       // 10 factures DB ont disparu de l'UI après une annulation parce que ce pattern
       // tronquait le state au contenu localStorage uniquement.
       setSavedDocuments(prev => prev.filter(d => !matchDoc(d, doc)))
+      // La base garde le document émis : rien n'y a été supprimé. Il revient dans la liste et dans le navigateur, et le
+      // refus se dit. Sinon il quittait l'écran sans un mot, puis revenait au rechargement (relecture du 18/12/2026).
+      const garderLeDocument = () => {
+        const remettre = (cle: string, avant: T[]) => {
+          const retires = avant.filter(d => matchDoc(d, doc))
+          if (retires.length === 0) return
+          const actuels = JSON.parse(localStorage.getItem(cle) || '[]') as T[]
+          localStorage.setItem(cle, JSON.stringify([...actuels.filter(d => !matchDoc(d, doc)), ...retires]))
+        }
+        remettre(`fixit_documents_${artisanId}`, docs)
+        remettre(`fixit_drafts_${artisanId}`, drafts)
+        setSavedDocuments(prev => (prev.some(d => matchDoc(d, doc)) ? prev : [...prev, doc]))
+        toast.error(messageRefusDocuments({ message: '', code: 'brouillon_deja_emis' }, estPt))
+      }
       // Soft-delete DB si le brouillon y est AUSSI persisté (id UUID stable).
       // Sans ça, un brouillon synchronisé en base (ex. DEV-2026-010) réapparaît
       // au rechargement : fetchDocumentsFromSupabase filtre `deleted_at IS NULL`
@@ -131,7 +149,9 @@ export function useDocumentCancel<T extends CancellableDoc>(
           // Le brouillon a déjà quitté l'écran : un refus doit se dire, sinon il revient au rechargement sans
           // qu'un mot ait été prononcé.
           void changerEtatDocumentSociete('supprimer_brouillon', docType, dbId).then(resultat => {
-            if (!resultat.ok) toast.error(resultat.message)
+            if (resultat.ok) return
+            if (resultat.code === 'brouillon_deja_emis') garderLeDocument()
+            else toast.error(messageRefusDocuments(resultat, estPt))
           })
         } else {
           const table = docType === 'facture' ? 'factures' : 'devis'
@@ -140,19 +160,28 @@ export function useDocumentCancel<T extends CancellableDoc>(
           // émis depuis (numéro légal, signé), qui ne doit pas quitter la série.
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           ;(supabase.from(table) as any)
-            .update({ deleted_at: new Date().toISOString() })
+            .update({ deleted_at: new Date().toISOString() }, { count: 'exact' })
             .eq('id', dbId)
             .eq('status', 'draft')
-            .then(({ error }: { error: unknown }) => {
-              if (error) console.warn('[doc-delete] soft-delete DB échoué', error)
+            .then(async ({ error, count }: { error: unknown; count: number | null }) => {
+              if (error) { console.warn('[doc-delete] soft-delete DB échoué', error); return }
+              // Aucune ligne touchée : brouillon resté dans le navigateur (rien en base), ou ligne que la base garde
+              // émise. Celle-ci seule ne doit pas quitter l'écran en silence.
+              if (count !== 0) return
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              const { data: emise, error: erreurLecture } = await (supabase.from(table) as any)
+                .select('id').eq('id', dbId).neq('status', 'draft').is('deleted_at', null).maybeSingle()
+              if (erreurLecture) { console.warn('[doc-delete] relecture après la suppression échouée', erreurLecture); return }
+              if (emise) garderLeDocument()
             })
+            .catch((e: unknown) => console.warn('[doc-delete] soft-delete DB échoué', e))
         }
       }
       return
     }
     setCancellingDoc(doc)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [artisanId, docType, confirmDraftDelete, setSavedDocuments, sousCompte, estBrouillon])
+  }, [artisanId, docType, confirmDraftDelete, setSavedDocuments, sousCompte, estBrouillon, estPt])
 
   const handleCancelled = useCallback(() => {
     if (!cancellingDoc) return
