@@ -837,8 +837,9 @@ describe('pseudonymiserAvecRepertoire — corrections du second contrôle du 19/
     expect(retablir(`Pièce lue : ${donnees.message}`)).toBe('Pièce lue : Facture-Jean Duffour.pdf')
   })
 
-  it('limites figées (L1) : mot seul relié par un trait d’union, nom collé à un chiffre ou à une lettre, dans un texte libre', () => {
-    for (const texte of ['2026-12-Duffour.pdf', 'Duffour2026.pdf', 'FactureDuffour.pdf', 'Livraison à Lostanvec-sur-Mer']) {
+  it('limites figées (L1) : mot seul relié par un trait d’union, nom collé à une lettre, dans un texte libre', () => {
+    // « Duffour2026.pdf » (nom collé à un chiffre) n'est plus une limite depuis le 19/12/2026 : il est remplacé (cf. plus bas).
+    for (const texte of ['2026-12-Duffour.pdf', 'FactureDuffour.pdf', 'Livraison à Lostanvec-sur-Mer']) {
       expect(lire(texte), texte).toBe(texte)
       expect(contientNomComplet(repertoire, { texte }), texte).toBe(false)
     }
@@ -875,5 +876,110 @@ describe('pseudonymiserAvecRepertoire — corrections du second contrôle du 19/
     // Le champ entier garde le pseudonyme du libellé ; dans la phrase, le même nom prend celui du copropriétaire.
     expect(donnees).toEqual({ releve: 'Personne 1', message: 'Virement de Copropriétaire 1 reçu ? Personne 2 a payé' })
     expect(retablir('Copropriétaire 1 a payé ; Personne 1 aussi ; Personne 2 aussi')).toBe('Ondine Kervaliec a payé ; MME KERVALIEC aussi ; MME PRADIGOU aussi')
+  })
+})
+
+describe('pseudonymiserAvecRepertoire — corrections du contrôle du 19/12/2026 (points, chiffres, priorité du nom exact)', () => {
+  const vide = { coproprietaires: [], prestataires: [], personnes: [], complets: [], proteges: [] }
+  const lireAvec = (noms: Partial<NomsConnus>) => {
+    const repertoire = creerRepertoireNoms({ ...vide, ...noms })
+    return {
+      repertoire,
+      lire: (message: string) => pseudonymiserAvecRepertoire({ message }, repertoire).donnees.message,
+      aller: (message: string) => pseudonymiserAvecRepertoire({ message }, repertoire),
+    }
+  }
+
+  it('nom enregistré avec des points, cité sans eux, avec d’autres ou sans sa forme juridique pointée : remplacé, et vu par le contrôle final', () => {
+    const { repertoire, lire } = lireAvec({ prestataires: ['Ets. Lostanvec', 'A.B.C. Plomberie', 'Atelier Brumaire S.A.R.L.', 'DEF Toiture', 'Sté Pradivel'] })
+    const cas: ReadonlyArray<readonly [string, string]> = [
+      ['Devis Ets. Lostanvec reçu', 'Devis Prestataire 1 reçu'],
+      ['Devis Ets Lostanvec reçu', 'Devis Prestataire 1 reçu'],
+      ['devis ets lostanvec reçu', 'devis Prestataire 1 reçu'],
+      ['Facture A.B.C. Plomberie.', 'Facture Prestataire 1.'],
+      ['Facture A.B.C Plomberie', 'Facture Prestataire 1'],
+      ['Facture ABC Plomberie', 'Facture Prestataire 1'],
+      ['Facture A B C Plomberie', 'Facture Prestataire 1'],
+      ['Facture abc plomberie', 'Facture Prestataire 1'],
+      ['Relancer Atelier Brumaire S.A.R.L. demain', 'Relancer Prestataire 1 demain'],
+      ['Relancer Atelier Brumaire SARL demain', 'Relancer Prestataire 1 demain'],
+      ['Relancer Atelier Brumaire demain', 'Relancer Prestataire 1 demain'],
+      // Sigle enregistré en capitales, cité avec des points.
+      ['Devis D.E.F. Toiture', 'Devis Prestataire 1'],
+      ['Devis DEF Toiture', 'Devis Prestataire 1'],
+      // Abréviation enregistrée sans point, citée avec son point.
+      ['Devis Sté. Pradivel reçu', 'Devis Prestataire 1 reçu'],
+      ['Devis ste pradivel reçu', 'Devis Prestataire 1 reçu'],
+    ]
+    for (const [texte, attendu] of cas) {
+      expect(contientNomComplet(repertoire, { texte }), texte).toBe(true)
+      expect(lire(texte), texte).toBe(attendu)
+      expect(contientNomComplet(repertoire, { texte: lire(texte) }), texte).toBe(false)
+    }
+    // Un seul prestataire, quelle que soit la graphie, et le nom enregistré au retour.
+    const { donnees, retablir } = pseudonymiserAvecRepertoire({ message: 'A.B.C. Plomberie, ABC Plomberie puis A B C Plomberie' }, repertoire)
+    expect(donnees.message).toBe('Prestataire 1, Prestataire 1 puis Prestataire 1')
+    expect(retablir('Prestataire 1 a répondu')).toBe('A.B.C. Plomberie a répondu')
+  })
+
+  it('mots du nom reliés par un point (« jean.duffour ») : remplacés quelle que soit la casse, et vus par le contrôle final', () => {
+    const { repertoire, lire } = lireAvec({ coproprietaires: ['Jean Duffour'], personnes: ['Jean P. Kervaliec'] })
+    const cas: ReadonlyArray<readonly [string, string]> = [
+      ['dossier jean.duffour en cours', 'dossier Copropriétaire 1 en cours'],
+      ['Dossier Jean.Duffour.', 'Dossier Copropriétaire 1.'],
+      ['DUFFOUR.JEAN', 'Copropriétaire 1'],
+      ['pièce jean.p.kervaliec.pdf', 'pièce Personne 1.pdf'],
+      ['pièce jean.kervaliec.pdf', 'pièce Personne 1.pdf'],
+    ]
+    for (const [texte, attendu] of cas) {
+      expect(contientNomComplet(repertoire, { texte }), texte).toBe(true)
+      expect(contientNomComplet(repertoire, { [texte]: 1 }), texte).toBe(true)
+      expect(lire(texte), texte).toBe(attendu)
+    }
+  })
+
+  it('nom collé à un chiffre : remplacé, une espace gardée entre le pseudonyme et le chiffre ; la réponse se rétablit', () => {
+    const { repertoire, lire, aller } = lireAvec({ coproprietaires: ['Jean Duffour'], prestataires: ['Plomberie 2000', 'Lostanvec'] })
+    const cas: ReadonlyArray<readonly [string, string]> = [
+      ['Jean Duffour2026.pdf', 'Copropriétaire 1 2026.pdf'],
+      ['2026Jean Duffour', '2026 Copropriétaire 1'],
+      ['12duffour_jean34', '12 Copropriétaire 1 34'],
+      ['Duffour2026.pdf', 'Copropriétaire 1 2026.pdf'],
+      ['Lostanvec2026', 'Prestataire 1 2026'],
+      ['Devis Plomberie 2000.pdf', 'Devis Prestataire 1.pdf'],
+    ]
+    for (const [texte, attendu] of cas) {
+      expect(lire(texte), texte).toBe(attendu)
+      expect(contientNomComplet(repertoire, { texte: lire(texte) }), texte).toBe(false)
+    }
+    expect(contientNomComplet(repertoire, { texte: 'jean duffour2026' })).toBe(true)
+    // Un nom qui finit par un chiffre n'est pas lu dans un nombre plus long ; un nom reste illisible collé à une lettre.
+    expect(lire('Devis Plomberie 20001 ; FactureDuffour ; Duffourcade')).toBe('Devis Plomberie 20001 ; FactureDuffour ; Duffourcade')
+    const { donnees, retablir } = aller('Pièce Duffour2026.pdf')
+    expect(retablir(`Lu : ${donnees.message}`)).toBe('Lu : Pièce Jean Duffour 2026.pdf')
+  })
+
+  it('le nom exact d’une fiche l’emporte sur la variante d’une autre, dans les deux ordres d’enregistrement', () => {
+    const paires: ReadonlyArray<readonly [string, string, string]> = [
+      // [nom dont une variante est le nom exact de l'autre, cet autre nom, texte]
+      ['Jean P. Duffour', 'Jean Duffour', 'Jean P. Duffour doit 10 € ; Jean Duffour doit 20 € ; jean duffour aussi'],
+      ['Jean P. Duffour', 'Duffour Jean', 'Jean P. Duffour doit 10 € ; Duffour Jean doit 20 € ; duffour jean aussi'],
+    ]
+    for (const [avecInitiale, exact, texte] of paires) {
+      for (const coproprietaires of [[avecInitiale, exact], [exact, avecInitiale]]) {
+        const { aller } = lireAvec({ coproprietaires })
+        const { donnees, retablir } = aller(texte)
+        const [a, b] = coproprietaires[0] === avecInitiale ? ['Copropriétaire 1', 'Copropriétaire 2'] : ['Copropriétaire 1', 'Copropriétaire 2']
+        expect(donnees.message, coproprietaires.join(' | ')).toBe(`${a} doit 10 € ; ${b} doit 20 € ; ${b} aussi`)
+        expect(retablir(`${a} / ${b}`)).toBe(`${avecInitiale} / ${exact}`)
+      }
+    }
+    // Prestataires : « Atelier Brumaire » n'est pas « Atelier Brumaire SARL » s'il a sa propre fiche.
+    for (const prestataires of [['Atelier Brumaire SARL', 'Atelier Brumaire'], ['Atelier Brumaire', 'Atelier Brumaire SARL']]) {
+      const { aller } = lireAvec({ prestataires })
+      const { donnees, retablir } = aller('Atelier Brumaire SARL facture ; Atelier Brumaire aussi')
+      expect(donnees.message).toBe('Prestataire 1 facture ; Prestataire 2 aussi')
+      expect(retablir('Prestataire 1 / Prestataire 2')).toBe('Atelier Brumaire SARL / Atelier Brumaire')
+    }
   })
 })

@@ -8,12 +8,12 @@
  *    contexte ;
  * 2. masquage des adresses e-mail (une adresse porte souvent le nom) ; téléphones, IBAN et adresses postales restent
  *    masqués par le serveur ;
- * 3. nom du fichier d'une facture : « - », « _ » et « . » lus comme des espaces, lettres et chiffres décollés (un nom
- *    de fichier colle les mots : « Facture-Jean-Duffour.pdf ») ; pseudonymes sur toutes les chaînes des champs traités ;
- *    un nom de fichier où rien n'a été reconnu part tel qu'il a été choisi ;
+ * 3. nom du fichier d'une facture, adresses déjà masquées : « - », « _ » et « . » lus comme des espaces (un nom de
+ *    fichier colle les mots : « 2026-12-Duffour.pdf ») ; pseudonymes sur toutes les chaînes des champs traités ; un nom
+ *    de fichier où rien n'a été reconnu une fois décollé part tel qu'il a été choisi, lu lui aussi ;
  * 4. contrôle final : aucun nom complet connu ne reste dans ces champs, ses mots séparés par des espaces, des traits
- *    d'union ou des tirets bas (un nom collé à une lettre ou à un chiffre, un nom d'un seul mot relié par un trait
- *    d'union ne sont pas vus) ;
+ *    d'union, des tirets bas ou des points, même collé à un chiffre (un nom collé à une lettre, un nom d'un seul mot
+ *    relié par un trait d'union ne sont pas vus) ;
  * 5. marqueur de protocole `pseudonymes: 1`, puis envoi.
  * Un échec à l'une de ces étapes : RIEN ne part (ErreurPreparationLocale, sans aucun nom dans son message).
  *
@@ -23,8 +23,8 @@
  *
  * Ce qui part encore en clair, par choix (limites écrites dans docs/administrateur-judiciaire/README.md) : la pièce
  * entière d'une facture (`fichier`), les noms et adresses des copropriétés, un nom écrit seul en minuscules, un nom
- * collé à une lettre ou à un chiffre, un nom d'un seul mot relié par un trait d'union, un nom absent de la base et
- * cité sans civilité.
+ * collé à une lettre, un nom d'un seul mot relié par un trait d'union, un nom absent de la base et cité sans
+ * civilité.
  */
 import { lireNomsConnus } from '@/lib/administrateur-judiciaire/db/noms-connus'
 import {
@@ -95,17 +95,20 @@ const estObjet = (valeur: unknown): valeur is Record<string, unknown> =>
 const EXTENSION = /\.[\p{L}\p{N}]{1,5}$/u
 /** « - », « _ » ou « . » collés à un mot ; entourés d'espaces (« A - B »), ils restent. */
 const LIAISON_DE_FICHIER = /(?<=[\p{L}\p{N}])[-_.\u2010\u2011]+|[-_.\u2010\u2011]+(?=[\p{L}\p{N}])/gu
-const ENTRE_LETTRE_ET_CHIFFRE = /(?<=\p{L})(?=\p{N})|(?<=\p{N})(?=\p{L})/gu
 
 /**
- * Nom d'un fichier tel qu'il sera lu : ses mots décollés, pour que les noms connus y soient reconnus comme dans une
- * phrase (« 2026-12-Duffour.pdf », « Duffour2026.pdf »). L'extension ne change pas.
+ * Nom d'un fichier tel qu'il sera lu : ses mots décollés, pour qu'un nom d'un seul mot y soit reconnu comme dans une
+ * phrase (« 2026-12-Duffour.pdf »). L'extension ne change pas. Se lit sur le nom dont les adresses e-mail sont déjà
+ * masquées : un jeton « <email:…> » n'a ni « - », ni « _ », ni « . », il reste entier.
  */
 function nomDeFichierLisible(nom: string): string {
   const extension = EXTENSION.exec(nom)?.[0] ?? ''
   const radical = nom.slice(0, nom.length - extension.length)
-  return radical.replaceAll(LIAISON_DE_FICHIER, ' ').replaceAll(ENTRE_LETTRE_ET_CHIFFRE, ' ').trim() + extension
+  return radical.replaceAll(LIAISON_DE_FICHIER, ' ').trim() + extension
 }
+
+/** Champ provisoire : le nom du fichier tel qu'il a été choisi, lu lui aussi ; il ne part jamais. */
+const NOM_FICHIER_CHOISI = 'nomFichierChoisi'
 
 interface Preparation {
   corps: Record<string, unknown>
@@ -115,21 +118,22 @@ interface Preparation {
 function preparer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms, nomsEcran: readonly string[]): Preparation {
   const telsQuels = Object.fromEntries(Object.entries(corps).filter(([champ]) => CHAMPS_ENVOYES_TELS_QUELS.has(champ)))
   const aTraiter = Object.fromEntries(Object.entries(corps).filter(([champ]) => !CHAMPS_ENVOYES_TELS_QUELS.has(champ)))
-  const nomFichier = typeof aTraiter.nomFichier === 'string' ? aTraiter.nomFichier : null
-  const nomLisible = nomFichier === null ? null : nomDeFichierLisible(nomFichier)
-  if (nomLisible !== null) aTraiter.nomFichier = nomLisible
   let traite: Record<string, unknown>
   let retablirNoms: (texte: string) => string
   let jetons: Map<string, string>
   let repertoire: RepertoireNoms
   try {
+    // Adresses e-mail d'abord, sur le nom du fichier tel qu'il a été choisi : décollée, une adresse ne se lit plus.
     const { sanitized, tokenMap } = sanitizeContextForLLM(aTraiter, { types: ['email'] })
     const options = { contexte: estObjet(sanitized.contexte) ? sanitized.contexte : undefined, nomsEcran }
     repertoire = completerRepertoire(repertoireBase, options)
-    const resultat = pseudonymiserAvecRepertoire(sanitized, repertoire, options)
-    traite = resultat.donnees
-    // Rien n'a été reconnu dans le nom du fichier : il part tel qu'il a été choisi.
-    if (nomLisible !== null && traite.nomFichier === nomLisible) traite = { ...traite, nomFichier }
+    const nomFichier = typeof sanitized.nomFichier === 'string' ? sanitized.nomFichier : null
+    const nomLisible = nomFichier === null ? null : nomDeFichierLisible(nomFichier)
+    const aLire = nomFichier === null ? sanitized : { ...sanitized, nomFichier: nomLisible, [NOM_FICHIER_CHOISI]: nomFichier }
+    const resultat = pseudonymiserAvecRepertoire(aLire, repertoire, options)
+    const { [NOM_FICHIER_CHOISI]: nomChoisiLu, ...lu } = resultat.donnees as Record<string, unknown>
+    // Rien n'a été reconnu dans le nom décollé : le nom choisi part, lu lui aussi (sans nom reconnu, il est intact).
+    traite = nomFichier !== null && lu.nomFichier === nomLisible ? { ...lu, nomFichier: nomChoisiLu } : lu
     retablirNoms = resultat.retablir
     jetons = tokenMap
   } catch {

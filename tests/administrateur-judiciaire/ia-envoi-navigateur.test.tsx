@@ -156,6 +156,36 @@ describe('posterIA — pseudonymes posés dans le navigateur', () => {
     expect(appels.map((appel) => appel.corps.nomFichier)).toEqual(['facture-kervaliec.pdf', 'FactureKervaliec.pdf'])
   })
 
+  it('nom de fichier qui porte une adresse e-mail : l’adresse est masquée avant que les mots soient décollés ; elle revient dans la réponse', async () => {
+    const { appels } = espionnerFetch((corps) => ({ text: `Pièce lue : ${String(corps.nomFichier)}` }))
+    const cas = ['o.kervaliec@gmail.com.pdf', 'Facture o.kervaliec@gmail.com 2026-12.pdf', 'releve_maelle.trevignon@exemple.fr_2026.pdf']
+    for (const nomFichier of cas) {
+      const { donnees, retablir } = await posterIA('outils', { tache: 'saisie-facture', fichier: '', nomFichier, coproprietes: [] })
+      const corps = appels.at(-1)?.corps
+      expect(replier(JSON.stringify(corps)), nomFichier).not.toMatch(/kervaliec|trevignon|gmail|exemple/)
+      expect(String(corps?.nomFichier), nomFichier).toMatch(/<email:[a-f0-9]{8}>/)
+      expect(retablir(String(donnees?.text)), nomFichier).toBe(`Pièce lue : ${nomFichier}`)
+    }
+    expect(appels).toHaveLength(cas.length)
+  })
+
+  it('nom de fichier qui porte un prestataire enregistré avec des points : il part, pseudonyme posé (plus de blocage)', async () => {
+    await ajDb.table('prestataires').bulkPut([
+      { ...SUIVI, id: 'pr2', nom: 'Ets. Lostanvec', metier: 'Plombier', ville: 'Rocheville', siret: '' },
+      { ...SUIVI, id: 'pr3', nom: 'A.B.C. Plomberie', metier: 'Plombier', ville: 'Rocheville', siret: '' },
+    ])
+    oublierNomsConnus()
+    const { appels } = espionnerFetch()
+    const cas: ReadonlyArray<readonly [string, string]> = [
+      ['Facture Ets. Lostanvec.pdf', 'Facture Prestataire 1.pdf'],
+      ['Facture A.B.C. Plomberie.pdf', 'Facture Prestataire 1.pdf'],
+      ['Facture_Ets.Lostanvec_2026.pdf', 'Facture Prestataire 1 2026.pdf'],
+      ['facture-abc-plomberie.pdf', 'facture Prestataire 1.pdf'],
+    ]
+    for (const [nomFichier] of cas) await posterIA('outils', { tache: 'saisie-facture', fichier: '', nomFichier, coproprietes: [] })
+    expect(appels.map((appel) => appel.corps.nomFichier)).toEqual(cas.map(([, attendu]) => attendu))
+  })
+
   it('noms de l’écran : remplacés même absents de la base', async () => {
     const { appels } = espionnerFetch()
     await posterIA('agent', { agent: 'alfredo', message: 'Courriel de Nolwenn Ploumarec : « Bonjour, Ploumarec. »' }, { nomsEcran: ['Nolwenn Ploumarec'] })
