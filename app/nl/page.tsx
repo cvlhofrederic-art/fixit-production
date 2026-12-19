@@ -79,13 +79,8 @@ export default function NlHubPage() {
             Betrouwbare vakmensen voor renovatie, loodgieterwerk, elektra en onderhoud van uw vastgoed in Porto. Speciaal voor Nederlandse en Belgische investeerders.
           </p>
 
-          {/* Trust signals */}
+          {/* Trust signals (audit SEO de décembre 2026, règle 0.2 : plus de note « 4.9/5 (127 beoordelingen) », inventée ; le délai, confirmé par le propriétaire le 13/10/2026, reste) */}
           <div className="flex flex-wrap gap-4 text-sm">
-            <div className="flex items-center gap-1.5">
-              <span className="text-yellow">&#9733;</span>
-              <span className="font-semibold text-dark">4.9/5</span>
-              <span className="text-text-muted">(127 beoordelingen)</span>
-            </div>
             <div className="flex items-center gap-1.5">
               <span>&#9989;</span>
               <span className="text-text-muted">Geverifieerde vakmensen</span>

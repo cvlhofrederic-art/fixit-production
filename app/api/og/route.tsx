@@ -29,7 +29,7 @@ const LOCALES: Record<string, Loc> = {
     chips: ['Verificados', 'Orçamento grátis', 'Resposta 2h'],
     region: 'Marco de Canaveses · Porto · Tâmega e Sousa',
     defTitle: 'Encontre e reserve o seu profissional online',
-    defSub: 'Profissionais certificados e segurados, perto de si.',
+    defSub: 'Profissionais verificados e segurados, perto de si.',
     card: { title: 'Reservar em 2 cliques', in1: 'O que precisa?', in2: 'Onde? (cidade)', btn: 'Procurar profissional' },
   },
   fr: {
@@ -45,7 +45,7 @@ const LOCALES: Record<string, Loc> = {
     chips: ['Verified', 'Free quote', '2h reply'],
     region: 'Porto · Tâmega e Sousa · Portugal',
     defTitle: 'Find and book your professional online',
-    defSub: 'Certified, insured professionals near you.',
+    defSub: 'Verified, insured professionals near you.',
     card: { title: 'Book in 2 clicks', in1: 'What do you need?', in2: 'Where? (city)', btn: 'Find a professional' },
   },
 }

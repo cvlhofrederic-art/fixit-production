@@ -3,7 +3,7 @@
 // Cities × Services = Landing Pages
 // ============================================================
 
-import { DATA_LIGACOES_AGUEDA_TELHADOS, DATA_PONTE_DE_LIMA, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
+import { DATA_AUDITORIA_SEO, DATA_LIGACOES_AGUEDA_TELHADOS, DATA_PONTE_DE_LIMA, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
 
 export interface NotableFreguesia {
   name: string
@@ -123,7 +123,7 @@ export const CITIES: CityData[] = [
     lng: -8.1503,
     freguesias: ['Marco', 'Alpendorada', 'Várzea', 'Soalhães', 'Tabuado', 'Vila Boa do Bispo', 'Penha Longa', 'Constance', 'Fornos', 'Paredes de Viadores', 'Sande', 'Manhuncelos', 'Rio de Galinhas', 'Bem Viver', 'Avessadas', 'Banho e Carvalhosa', 'Freixo', 'Toutosa', 'Rosém'],
     nearby: ['baiao', 'amarante', 'penafiel'],
-    specialty: 'Capital do concelho do Marco de Canaveses, integrado na sub-região do Tâmega e Sousa, com cerca de 53 mil habitantes. Conhecido pelos seus monumentos românicos da Rota do Românico (Igreja do Salvador de Tabuado, Igreja de Santa Maria de Sobretâmega) e pela Igreja paroquial de Santa Maria do Marco, projetada por Álvaro Siza Vieira (1990–1996) — um marco internacional da arquitetura sacra contemporânea. Atravessado pelo rio Tâmega e pelos vales encaixados que descem do Marão.',
+    specialty: 'Capital do concelho de Marco de Canaveses, integrado na sub-região do Tâmega e Sousa, com cerca de 53 mil habitantes. Conhecido pelos seus monumentos românicos da Rota do Românico (Igreja do Salvador de Tabuado, Igreja de Santa Maria de Sobretâmega) e pela Igreja paroquial de Santa Maria do Marco, projetada por Álvaro Siza Vieira (1990–1996) — um marco internacional da arquitetura sacra contemporânea. Atravessado pelo rio Tâmega e pelos vales encaixados que descem do Marão.',
     climateChallenges: [
       'Humidade dos vales do Tâmega que retém condensação em moradias antigas de granito, sobretudo orientadas a norte e nordeste',
       'Inverno frio e prolongado (temperaturas médias 4–9 °C em janeiro) com riscos de gelo nas tubagens exteriores não isoladas em zonas altas (Soalhães, Tabuado)',
@@ -150,13 +150,13 @@ export const CITIES: CityData[] = [
     contentUpdatedAt: '2026-05-11',
     serviceCityOverrides: {
       'eletricista': {
-        intro: 'Eletricistas no Marco de Canaveses com conhecimento profundo das particularidades das instalações rurais (poços, anexos agrícolas, portões automatizados), modernização de instalações em moradias centenárias de granito e ligações industriais para fábricas de mobiliário da zona de Constance. Certificação RECE e cumprimento das exigências da DGEG e da Câmara Municipal para obras junto a património classificado.',
+        intro: 'Eletricistas em Marco de Canaveses com conhecimento profundo das particularidades das instalações rurais (poços, anexos agrícolas, portões automatizados), modernização de instalações em moradias centenárias de granito e ligações industriais para fábricas de mobiliário da zona de Constance. Cumprimento das exigências da DGEG e da Câmara Municipal para obras junto a património classificado.',
       },
       'canalizador': {
-        intro: 'Canalizadores no Marco de Canaveses disponíveis 7 dias por semana, com experiência em sistemas de rega para quintas e adegas das freguesias ribeirinhas, canalizações antigas em chumbo de casas centenárias, e captações próprias (poços, furos) em freguesias rurais sem rede pública completa.',
+        intro: 'Canalizadores em Marco de Canaveses disponíveis 7 dias por semana, com experiência em sistemas de rega para quintas e adegas das freguesias ribeirinhas, canalizações antigas em chumbo de casas centenárias, e captações próprias (poços, furos) em freguesias rurais sem rede pública completa.',
       },
       'pintor': {
-        intro: 'Pintores no Marco de Canaveses especializados em fachadas de moradias antigas em granito, restauro de pintura tradicional em zonas de património românico (Tabuado, Soalhães, Vila Boa do Bispo), e pintura interior anti-bolor em casas com humidade ascensional típica dos vales do Tâmega.',
+        intro: 'Pintores em Marco de Canaveses especializados em fachadas de moradias antigas em granito, restauro de pintura tradicional em zonas de património românico (Tabuado, Soalhães, Vila Boa do Bispo), e pintura interior anti-bolor em casas com humidade ascensional típica dos vales do Tâmega.',
       },
     },
   },
@@ -241,7 +241,7 @@ export const CITIES: CityData[] = [
     contentUpdatedAt: '2026-05-11',
     serviceCityOverrides: {
       'eletricista': {
-        intro: 'Eletricistas em Amarante com experiência em instalações de alojamentos locais turísticos do centro histórico, modernização de moradias antigas em granito (Mancelos, Padronelo), e instalações em zonas altas (Vila Chã do Marão) com proteção contra picos de tensão e geadas. Certificação RECE e cumprimento das exigências da Câmara para obras junto à Ponte de São Gonçalo.',
+        intro: 'Eletricistas em Amarante com experiência em instalações de alojamentos locais turísticos do centro histórico, modernização de moradias antigas em granito (Mancelos, Padronelo), e instalações em zonas altas (Vila Chã do Marão) com proteção contra picos de tensão e geadas. Cumprimento das exigências da Câmara para obras junto à Ponte de São Gonçalo.',
       },
       'canalizador': {
         intro: 'Canalizadores em Amarante disponíveis para urgências em moradias do centro histórico, quintas com captação própria (Fridão, Telões), alojamentos locais turísticos e instalações afetadas por geadas em zonas altas do Marão.',
@@ -329,7 +329,7 @@ export const CITIES: CityData[] = [
     contentUpdatedAt: '2026-05-11',
     serviceCityOverrides: {
       'eletricista': {
-        intro: 'Eletricistas em Felgueiras para instalações industriais de fábricas de calçado (Lixa, Vila Cova da Lixa, Borba de Godim) — quadros trifásicos, ventilação industrial, sistemas de extração de COV — e modernização de moradias residenciais. Certificação RECE e cumprimento das normas técnicas para ambientes industriais.',
+        intro: 'Eletricistas em Felgueiras para instalações industriais de fábricas de calçado (Lixa, Vila Cova da Lixa, Borba de Godim) — quadros trifásicos, ventilação industrial, sistemas de extração de COV — e modernização de moradias residenciais. Cumprimento das normas técnicas para ambientes industriais.',
       },
       'canalizador': {
         intro: 'Canalizadores em Felgueiras com experiência em instalações industriais (fábricas de calçado, sistemas de tratamento de águas residuais) e em moradias residenciais com aquecimento central a gasóleo típico dos anos 1970–1990.',
@@ -458,7 +458,7 @@ export const CITIES: CityData[] = [
     contentUpdatedAt: '2026-05-11',
     serviceCityOverrides: {
       'eletricista': {
-        intro: 'Eletricistas em Paredes para instalações industriais de fábricas de mobiliário (Rebordosa, Gandra) — quadros trifásicos, sistemas de aspiração ATEX, iluminação técnica — e modernização de habitações residenciais (Lordelo, Vilela). Certificação RECE e cumprimento das normas para ambientes com poeiras inflamáveis.',
+        intro: 'Eletricistas em Paredes para instalações industriais de fábricas de mobiliário (Rebordosa, Gandra) — quadros trifásicos, sistemas de aspiração ATEX, iluminação técnica — e modernização de habitações residenciais (Lordelo, Vilela). Cumprimento das normas para ambientes com poeiras inflamáveis.',
       },
       'canalizador': {
         intro: 'Canalizadores em Paredes disponíveis para instalações industriais (fábricas de mobiliário, sistemas de pintura), apartamentos urbanos do centro, moradias residenciais e adegas familiares nas zonas rurais.',
@@ -505,7 +505,7 @@ export const CITIES: CityData[] = [
     contentUpdatedAt: '2026-05-11',
     serviceCityOverrides: {
       'eletricista': {
-        intro: 'Eletricistas no Porto para quadros elétricos de edifícios pombalinos do centro histórico UNESCO, instalações em moradias da Foz expostas à maresia e ligações trifásicas em alojamentos locais. Cumprimento das exigências da DGEG para certificação RECE e da Câmara Municipal do Porto para obras em zona protegida.',
+        intro: 'Eletricistas no Porto para quadros elétricos de edifícios pombalinos do centro histórico UNESCO, instalações em moradias da Foz expostas à maresia e ligações trifásicas em alojamentos locais. Cumprimento das exigências da DGEG e da Câmara Municipal do Porto para obras em zona protegida.',
       },
       'canalizador': {
         intro: 'Canalizadores no Porto disponíveis 7 dias por semana, com conhecimento detalhado das particularidades das canalizações em chumbo e ferro fundido de edifícios pombalinos, das pressões variáveis em zonas de encosta como Miragaia e Ribeira, e do saneamento antigo do centro histórico.',
@@ -550,7 +550,7 @@ export const CITIES: CityData[] = [
     contentUpdatedAt: '2026-05-11',
     serviceCityOverrides: {
       'eletricista': {
-        intro: 'Eletricistas em Vila Nova de Gaia com experiência em instalações de moradias balneares (Canidelo, Madalena, Valadares), em edifícios históricos da Ribeira de Gaia e em alojamentos locais turísticos junto às caves. Certificação RECE e conhecimento das normas técnicas adequadas a ambientes salinos.',
+        intro: 'Eletricistas em Vila Nova de Gaia com experiência em instalações de moradias balneares (Canidelo, Madalena, Valadares), em edifícios históricos da Ribeira de Gaia e em alojamentos locais turísticos junto às caves. Conhecimento das normas técnicas adequadas a ambientes salinos.',
       },
       'canalizador': {
         intro: 'Canalizadores em Vila Nova de Gaia disponíveis para urgências em moradias balneares (Valadares, Madalena, Aguda), apartamentos do centro de Mafamude e alojamentos locais da Ribeira. Experiência com canalizações de zonas turísticas com alta rotatividade de utilização.',
@@ -596,7 +596,7 @@ export const CITIES: CityData[] = [
     contentUpdatedAt: '2026-05-11',
     serviceCityOverrides: {
       'eletricista': {
-        intro: 'Eletricistas em Braga com experiência em instalações de alojamentos estudantis universitários (Gualtar, Real), modernização de quadros elétricos em edifícios barrocos do centro histórico UNESCO, e instalações tecnológicas (carregadores VE, domótica) em moradias modernas das freguesias residenciais. Cumprimento das normas para zonas históricas e certificação RECE da DGEG.',
+        intro: 'Eletricistas em Braga com experiência em instalações de alojamentos estudantis universitários (Gualtar, Real), modernização de quadros elétricos em edifícios barrocos do centro histórico UNESCO, e instalações tecnológicas (carregadores VE, domótica) em moradias modernas das freguesias residenciais. Cumprimento das normas para zonas históricas.',
       },
       'canalizador': {
         intro: 'Canalizadores em Braga disponíveis 7 dias por semana, com conhecimento das particularidades das canalizações em chumbo de edifícios históricos do centro, alta rotatividade de instalações em alojamento estudantil (Gualtar) e necessidades técnicas modernas em zonas residenciais novas.',
@@ -641,7 +641,7 @@ export const CITIES: CityData[] = [
     contentUpdatedAt: '2026-05-11',
     serviceCityOverrides: {
       'eletricista': {
-        intro: 'Eletricistas na Maia para instalações industriais e logísticas (Maia BusinessPark, polo aeronáutico), modernização de apartamentos dos anos 1970–1990 (Águas Santas, Castêlo da Maia), e instalações em zonas aeroportuárias com normas técnicas específicas. Certificação RECE e cumprimento das normas para ambientes industriais e logísticos.',
+        intro: 'Eletricistas na Maia para instalações industriais e logísticas (Maia BusinessPark, polo aeronáutico), modernização de apartamentos dos anos 1970–1990 (Águas Santas, Castêlo da Maia), e instalações em zonas aeroportuárias com normas técnicas específicas. Cumprimento das normas para ambientes industriais e logísticos.',
       },
       'canalizador': {
         intro: 'Canalizadores na Maia disponíveis para urgências em apartamentos densos do centro, instalações industriais do BusinessPark e moradias residenciais. Conhecimento das particularidades das redes de saneamento antigas do centro urbano.',
@@ -689,7 +689,7 @@ export const CITIES: CityData[] = [
     contentUpdatedAt: '2026-05-07',
     serviceCityOverrides: {
       'eletricista': {
-        intro: 'Eletricistas certificados em Aveiro, com experiência em instalações de habitações junto aos canais e de edifícios históricos no centro. Diagnóstico e reparação de quadros elétricos com proteção reforçada contra humidade e maresia.',
+        intro: 'Eletricistas em Aveiro com experiência em instalações de habitações junto aos canais e de edifícios históricos no centro. Diagnóstico e reparação de quadros elétricos com proteção reforçada contra humidade e maresia.',
       },
       'canalizador': {
         intro: 'Canalizadores em Aveiro disponíveis para urgências em casas particulares, alojamentos locais junto aos canais e estabelecimentos do centro histórico. Conhecimento das particularidades das tubagens em zonas com lençol freático elevado.',
@@ -897,7 +897,7 @@ export const CITIES: CityData[] = [
     contentUpdatedAt: '2026-05-09',
     serviceCityOverrides: {
       'eletricista': {
-        intro: 'Eletricistas certificados em Matosinhos com experiência em instalações expostas ao ambiente atlântico salino. Utilização de material com proteção IP65 ou superior em zonas costeiras como Leça da Palmeira e Perafita.',
+        intro: 'Eletricistas em Matosinhos com experiência em instalações expostas ao ambiente atlântico salino. Utilização de material com proteção IP65 ou superior em zonas costeiras como Leça da Palmeira e Perafita.',
       },
       'canalizador': {
         intro: 'Canalizadores em Matosinhos disponíveis para urgências em moradias costeiras, alojamentos turísticos e estabelecimentos da frente portuária. Conhecimento das particularidades das tubagens em zonas próximas do mar.',
@@ -1809,7 +1809,7 @@ export const SERVICES: ServiceData[] = [
     faqs: [
       { question: 'O que faz um faz-tudo?', answer: 'Um faz-tudo (ou marido de aluguer) resolve pequenas reparações e tarefas de manutenção doméstica que não exigem um especialista certificado. Inclui montagem de móveis, reparação de portas e estores, fixação de prateleiras, substituição de fechaduras, vedação de juntas, e muitas outras pequenas intervenções.' },
       { question: 'Quanto custa o serviço de faz-tudo?', answer: 'O serviço de faz-tudo cobra geralmente por hora: entre 20€ e 35€/hora na região do Tâmega e Sousa. Muitos profissionais cobram um mínimo de 1 a 2 horas. Para tarefas específicas como montagem de um armário IKEA, o preço é geralmente fixo (50€-100€ dependendo da complexidade).' },
-      { question: 'Qual a diferença entre faz-tudo e canalizador/eletricista?', answer: 'O faz-tudo resolve pequenas tarefas gerais (montar móveis, reparar portas, fixar prateleiras). Para trabalhos especializados que envolvam eletricidade (quadros elétricos, instalações) ou canalização complexa (fugas, desentupimentos graves), é necessário um profissional certificado. Na VITFIX temos os dois tipos de profissionais.' },
+      { question: 'Qual a diferença entre faz-tudo e canalizador/eletricista?', answer: 'O faz-tudo resolve pequenas tarefas gerais (montar móveis, reparar portas, fixar prateleiras). Para trabalhos especializados que envolvam eletricidade (quadros elétricos, instalações) ou canalização complexa (fugas, desentupimentos graves), é necessário um profissional da especialidade. Na VITFIX temos os dois tipos de profissionais.' },
       { question: 'O faz-tudo traz as ferramentas?', answer: 'Sim, os profissionais faz-tudo da VITFIX trazem o seu próprio equipamento e ferramentas. Para tarefas que necessitem de materiais específicos (fechaduras, parafusos, silicone), o profissional pode comprá-los antecipadamente ou inclui-los no orçamento.' },
     ],
     urgency: {
@@ -2132,9 +2132,9 @@ export const SERVICES: ServiceData[] = [
     name: 'Ar Condicionado',
     icon: '❄️',
     metaTitle: 'Ar Condicionado em {city} : Instalação e Manutenção | VITFIX',
-    metaDesc: 'Instalação e manutenção de ar condicionado em {city}. Split, multi-split, bomba de calor. Técnicos certificados. Orçamento grátis. Serviço 7 dias.',
+    metaDesc: 'Instalação e manutenção de ar condicionado em {city}. Split, multi-split, bomba de calor. Técnicos verificados. Orçamento grátis. Serviço 7 dias.',
     heroTitle: 'Ar Condicionado em {city}',
-    heroSubtitle: 'Instalação, manutenção e reparação de sistemas de ar condicionado em {city}. Split, multi-split e bomba de calor. Técnicos certificados F-Gás.',
+    heroSubtitle: 'Instalação, manutenção e reparação de sistemas de ar condicionado em {city}. Split, multi-split e bomba de calor.',
     features: [
       'Instalação de ar condicionado split e multi-split',
       'Instalação de bomba de calor ar-ar e ar-água',
@@ -2158,13 +2158,13 @@ export const SERVICES: ServiceData[] = [
       { question: 'Quanto custa instalar ar condicionado?', answer: 'Um split mono de 9000 BTU (adequado para uma divisão até 25m²) custa entre 600€ e 1 200€ instalado, incluindo equipamento e mão de obra. Multi-splits para 2-3 divisões situam-se entre 1 500€ e 3 000€. A bomba de calor ar-água (aquecimento central) pode custar entre 4 000€ e 10 000€ instalada. Orçamento gratuito para qualquer configuração.' },
       { question: 'Com que frequência fazer manutenção ao ar condicionado?', answer: 'A manutenção anual é essencial para garantir o bom funcionamento, eficiência energética e qualidade do ar. Inclui limpeza dos filtros e evaporador, verificação do gás refrigerante, controlo elétrico e limpeza do condensador exterior. Um equipamento bem mantido tem uma vida útil de 15 a 20 anos e consome 20 a 30% menos energia.' },
       { question: 'O ar condicionado pode ser usado para aquecer?', answer: 'Sim, os ar condicionados modernos tipo bomba de calor (inverter) funcionam tanto em modo frio como em modo calor, com eficiências (COP) de 3 a 5, ou seja, produzem 3 a 5 vezes mais energia do que consomem. São muito mais eficientes que radiadores elétricos e mais práticos que sistemas de gás para o aquecimento de divisões individuais.' },
-      { question: 'Quais as marcas de ar condicionado mais fiáveis?', answer: 'As marcas com melhor relação qualidade-preço são Daikin, Mitsubishi Electric, Fujitsu e Panasonic. Para uma gama mais económica, LG e Samsung oferecem bom desempenho. O nosso técnico é certificado para instalar e reparar todas as principais marcas. Recomendamos sempre equipamentos com inverter e classe energética A++.' },
+      { question: 'Quais as marcas de ar condicionado mais fiáveis?', answer: 'As marcas com melhor relação qualidade-preço são Daikin, Mitsubishi Electric, Fujitsu e Panasonic. Para uma gama mais económica, LG e Samsung oferecem bom desempenho. Instalamos e reparamos equipamentos de todas estas marcas. Recomendamos sempre equipamentos com inverter e classe energética A++.' },
     ],
     urgency: {
       metaTitle: 'Ar Condicionado Urgente em {city} : Reparação Rápida | VITFIX',
-      metaDesc: 'Ar condicionado avariado em {city}? Verão com calor intenso, inverno sem aquecimento? Técnico F-Gás disponível rapidamente para reparação urgente.',
+      metaDesc: 'Ar condicionado avariado em {city}? Verão com calor intenso, inverno sem aquecimento? Técnico disponível rapidamente para reparação urgente.',
       heroTitle: 'Ar Condicionado Urgente em {city}',
-      heroSubtitle: 'Ar condicionado avariado no pico do verão ou do inverno em {city}? Os nossos técnicos certificados F-Gás intervêm rapidamente para repor o conforto.',
+      heroSubtitle: 'Ar condicionado avariado no pico do verão ou do inverno em {city}? Os nossos técnicos intervêm rapidamente para repor o conforto.',
       immediateSteps: [
         'Desligue o equipamento do quadro elétrico se houver cheiro a queimado',
         'Se houver fuga de água, coloque um balde para recolher o líquido',
@@ -2190,7 +2190,7 @@ export const SERVICES: ServiceData[] = [
     name: 'Carpinteiro',
     icon: '🪵',
     metaTitle: 'Carpinteiro em {city} : Marcenaria e Carpintaria | VITFIX',
-    metaDesc: 'Carpinteiro em {city}. Móveis, portas, janelas, armários, assoalhos de madeira. Profissionais de marcenaria certificados. Orçamento grátis.',
+    metaDesc: 'Carpinteiro em {city}. Móveis, portas, janelas, armários, assoalhos de madeira. Profissionais de marcenaria verificados. Orçamento grátis.',
     heroTitle: 'Carpinteiro em {city}',
     heroSubtitle: 'Carpinteiro profissional em {city}. Móveis personalizados, armários, portas de madeira, assoalhos, reparações estruturais, trabalho de qualidade em madeira.',
     features: [
@@ -2368,10 +2368,10 @@ export const SERVICES: ServiceData[] = [
     slug: 'poda-arvores',
     name: 'Poda e Abate de Árvores',
     icon: '🌲',
-    metaTitle: 'Poda e Abate de Árvores em {city} : Serviço Certificado | VITFIX',
-    metaDesc: 'Poda, abate e remoção de árvores em {city}. Profissionais certificados com equipamento adequado. Remoção de cepos, limpeza de terrenos.',
+    metaTitle: 'Poda e Abate de Árvores em {city} : Remoção de Cepos | VITFIX',
+    metaDesc: 'Poda, abate e remoção de árvores em {city}. Profissionais verificados, com equipamento adequado. Remoção de cepos, limpeza de terrenos.',
     heroTitle: 'Poda e abate de árvores em {city}',
-    heroSubtitle: 'Profissionais certificados para poda controlada, abate seguro e remoção de cepos em {city}.',
+    heroSubtitle: 'Poda controlada, abate seguro e remoção de cepos em {city}.',
     features: [
       'Poda de formação e manutenção',
       'Abate controlado de árvores',
@@ -3638,15 +3638,16 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     category: 'manutencao',
     icon: '🏘️',
     datePublished: '2026-03-18',
+    dateModified: DATA_AUDITORIA_SEO, // audit SEO de décembre 2026 : « avaliações reais », chiffres de marché sans source, « alvará atualizado » et « Mensalidade previsível » retirés
     intro: 'Tens um Airbnb no Porto e acordaste com uma fuga de água na cozinha às 3 da manhã. A manutenção de alojamento local é um desafio constante em Portugal, especialmente numa cidade como o Porto com tanta rotação de hóspedes. Este guia foi criado especificamente para proprietários de alojamentos locais em Portugal que gerem a manutenção dos seus imóveis.',
     sections: [
       {
-        heading: 'O Boom do Alojamento Local no Porto em 2026',
-        content: 'O mercado de alojamento local em Portugal cresceu 33% entre 2024 e 2025. O Porto lidera com mais de 15.000 imóveis registados. A média de ocupação é 65-75% por ano, com preço médio por noite entre €65-€120. Mas cada reservação significa contactos de hóspedes, reviews a gerir, limpezas entre stays, e reparações urgentes. A qualidade da manutenção diferencia um imóvel com 4,8 estrelas de um com 3,5 estrelas no Airbnb.'
+        heading: 'Porque a Manutenção Pesa Tanto num Alojamento Local',
+        content: 'No Porto, a rotação de hóspedes é elevada: cada reserva traz contactos com hóspedes, limpezas entre estadias e, por vezes, reparações urgentes. Uma torneira a pingar ou um esquentador avariado durante uma estadia podem acabar mencionados na avaliação do hóspede. A qualidade da manutenção pesa, por isso, na classificação do anúncio e nas reservas seguintes.'
       },
       {
         heading: 'Os 10 Problemas de Manutenção Mais Comuns em Alojamentos Locais',
-        content: 'Canalização sofre 3-5 vezes mais uso: fugas (€100-250), torneiras (€40-80), autoclismos (€30-60). Eletricidade: tomadas (€25-50), interruptores (€20-40), disjuntores (€80-150). Pintura desgasta em 18-24 meses: quarto (€200-400), sala (€300-600). Eletrodomésticos usados intensamente: máquina lavar (€120-300), esquentador (€150-400), frigorífico (€100-250). Fechaduras sofrem com rotação: cilindro (€30-70), smart lock (€80-200). Humidade é problema em Porto: infiltração (€200-500), mofo (€150-300). Ar condicionado crítico: limpeza (€60-120), recarga (€100-200). Mobiliário: colchão (€200-500), limpeza sofá (€80-150). Limpeza profunda (€150-300). Renovações para competir.'
+        content: 'Canalização sofre 3-5 vezes mais uso: fugas (€100-250), torneiras (€40-80), autoclismos (€30-60). Eletricidade: tomadas (€25-50), interruptores (€20-40), disjuntores (€80-150). Pintura desgasta em 18-24 meses: quarto (€200-400), sala (€300-600). Eletrodomésticos usados intensamente: máquina lavar (€120-300), esquentador (€150-400), frigorífico (€100-250). Fechaduras sofrem com rotação: cilindro (€30-70), smart lock (€80-200). Humidade é problema no Porto: infiltração (€200-500), mofo (€150-300). Ar condicionado crítico: limpeza (€60-120), recarga (€100-200). Mobiliário: colchão (€200-500), limpeza sofá (€80-150). Limpeza profunda (€150-300). Renovações para competir.'
       },
       {
         heading: 'Como Garantir Manutenção Rápida Entre Hóspedes',
@@ -3654,11 +3655,11 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Quanto Custa a Manutenção de um Alojamento Local no Porto?',
-        content: 'Manutenção custa 15-25% da receita mensal bruta. Para imóvel que gera €2.200/mês, espera gastar €300-500. Anualmente: limpeza profunda (€1.200), reparações urgentes (€1.500), preventiva (€800), eletrodomésticos (€600), pintura/renovação (€800) = €4.900/ano (18,6% de €26.400 receita anual). Boa gestão evita reparações de emergência que custam 3-5x mais.'
+        content: 'O custo depende do imóvel, da idade das instalações e da rotação de hóspedes. A manutenção preventiva entre temporadas (filtros do ar condicionado, vedantes, tomadas, pintura) evita parte das reparações de urgência, mais caras. Com a VITFIX, cada intervenção tem orçamento grátis antes de começar.'
       },
       {
         heading: 'Como a Vitfix.io Resolve a Manutenção do Teu Airbnb',
-        content: 'Profissionais verificados 24h com alvará atualizado, seguro RC, histórico comprovado, avaliações reais. Resposta rápida para urgências: menos de 2 horas no Porto e arredores. Gestão de múltiplos imóveis num dashboard: histórico reparações, custos comparados, contactos. Orçamentos rápidos por telemóvel. Mensalidade previsível sem comissão por obra.'
+        content: 'Profissionais verificados (identidade, qualificações e seguro RC) e atendimento 24 horas por dia, 7 dias por semana. Resposta rápida para urgências: menos de 2 horas no Porto e arredores. Orçamento grátis por WhatsApp ou telefone antes de cada intervenção.'
       },
     ],
     ctaText: 'Gerir Airbnb no Porto? A Vitfix.io simplifica toda a manutenção. Contacta-nos para saber como.',

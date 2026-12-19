@@ -79,13 +79,8 @@ export default function EsHubPage() {
             Profesionales verificados para reformas, fontaner&iacute;a, electricidad y mantenimiento de su propiedad en Oporto. Servicio adaptado para inversores espa&ntilde;oles.
           </p>
 
-          {/* Trust signals */}
+          {/* Trust signals (audit SEO de décembre 2026, règle 0.2 : plus de note « 4.9/5 (127 valoraciones) », inventée ; le délai, confirmé par le propriétaire le 13/10/2026, reste) */}
           <div className="flex flex-wrap gap-4 text-sm">
-            <div className="flex items-center gap-1.5">
-              <span className="text-yellow">&#9733;</span>
-              <span className="font-semibold text-dark">4.9/5</span>
-              <span className="text-text-muted">(127 valoraciones)</span>
-            </div>
             <div className="flex items-center gap-1.5">
               <span>&#9989;</span>
               <span className="text-text-muted">Profesionales verificados</span>

@@ -22,7 +22,7 @@ import { LIMPEZA_DE_TERRENOS_AGUEDA, TERRAPLANAGEM_AGUEDA } from '@/lib/data/pt-
 import { CITIES } from '@/lib/data/seo-pages-data'
 import { DESCRICAO_MAX } from '@/lib/seo/pt-meta'
 import { TELEFONE_PT_TEXTE } from '@/lib/seo/entite-pt'
-import { getAllPtSitemapUrls } from '@/lib/sitemap-pt-pages'
+import { comAuditoriaSeo, getAllPtSitemapUrls } from '@/lib/sitemap-pt-pages'
 import { DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_LIGACOES_AGUEDA_TELHADOS, DATA_PAGINAS_AGUEDA, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
 
 const BASE = 'https://vitfix.io'
@@ -203,9 +203,11 @@ describe('dates des pages touchées', () => {
     expect(DATA_LIGACOES_AGUEDA_TELHADOS).toMatch(/^\d{4}-\d{2}-\d{2}$/)
     // Même lot que la zone des trois distritos : les deux dates se reportent ensemble au jour de la fusion.
     expect(DATA_LIGACOES_AGUEDA_TELHADOS).toBe(DATA_ZONA_DISTRITOS)
+    // poda-arvores-agueda : puis l'audit SEO de décembre 2026, qui a changé son titre (« remoção de cepos »).
     for (const slug of ['limpeza-de-terrenos-agueda', 'terraplanagem-agueda', 'poda-arvores-agueda']) {
-      expect(date(`/pt/servicos/${slug}/`), slug).toBe(DATA_LIGACOES_AGUEDA_TELHADOS)
+      expect(date(`/pt/servicos/${slug}/`), slug).toBe(comAuditoriaSeo(`/pt/servicos/${slug}/`, DATA_LIGACOES_AGUEDA_TELHADOS))
     }
+    expect(date('/pt/servicos/limpeza-de-terrenos-agueda/')).toBe(DATA_LIGACOES_AGUEDA_TELHADOS)
     // Zone étendue au concelho de Ponte de Lima le 06/12/2026, puis au distrito de Viana do Castelo le 15/12/2026
     // (dataModificacaoZona) : seul le lastmod de la page change.
     expect(date(TELHADOS)).toBe(DATA_VIANA_DO_CASTELO)
