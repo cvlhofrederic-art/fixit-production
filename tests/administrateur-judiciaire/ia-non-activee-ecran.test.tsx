@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEMO_COURRIELS_ALFREDO } from '@/components/administrateur-judiciaire/data/courriels-alfredo'
-import { ErreurIANonActivee, MESSAGE_IA_NON_ACTIVEE, niveauIAOuvert } from '@/components/administrateur-judiciaire/ia/niveau-ia-ouvert'
+import { ErreurIANonActivee, MESSAGE_IA_NON_ACTIVEE, fermerNiveauIA, niveauIAOuvert } from '@/components/administrateur-judiciaire/ia/niveau-ia-ouvert'
 import { AlfredoCourriersModule } from '@/components/administrateur-judiciaire/modules/agents-ia/AlfredoCourriersModule'
 import { MaxJuridiqueModule } from '@/components/administrateur-judiciaire/modules/agents-ia/MaxJuridiqueModule'
 import { useAgentIA } from '@/components/administrateur-judiciaire/modules/agents-ia/useAgentIA'
@@ -98,6 +98,17 @@ describe('niveauIAOuvert — lecture des attributs de #aj-root', () => {
     expect(niveauIAOuvert('texte')).toBe(false)
     expect(niveauIAOuvert('pieces')).toBe(false)
   })
+
+  it('fermerNiveauIA ferme le seul niveau nommé, pour la durée de la page ; sans racine, ne fait rien', () => {
+    poserNiveauxIA({ texte: true, pieces: true })
+    fermerNiveauIA('pieces')
+    expect(niveauIAOuvert('pieces')).toBe(false)
+    expect(niveauIAOuvert('texte')).toBe(true)
+    expect(document.getElementById('aj-root')?.getAttribute('data-ia-pieces')).toBe('non')
+    poserNiveauxIA(null)
+    expect(() => fermerNiveauIA('texte')).not.toThrow()
+    expect(document.getElementById('aj-root')).toBeNull()
+  })
 })
 
 describe('textes proposés (à valider sur captures)', () => {
@@ -161,6 +172,33 @@ describe('outils IA — aucun envoi quand le niveau est fermé', () => {
     expect(messageErreurOutilIA(erreur)).toBe(PHRASE_PIECES)
     expect(messageErreurOutilIA(await demanderTexteOutilIA(DEMANDE_PV).catch((e: unknown) => e))).toBe(PHRASE_TEXTE)
   })
+
+  it('drapeau périmé : le 403 ia_non_activee ferme le niveau dans la page, le second essai ne poste plus', async () => {
+    const appel = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ error: 'ia_non_activee' }, { status: 403 }))
+    vi.stubGlobal('fetch', appel)
+    poserNiveauxIA({ texte: true, pieces: true })
+    await expect(lireFactureIA(DEMANDE_FACTURE)).rejects.toEqual(refuse('pieces'))
+    expect(appel).toHaveBeenCalledTimes(1)
+    await expect(lireFactureIA(DEMANDE_FACTURE)).rejects.toEqual(refuse('pieces'))
+    await expect(demanderTexteOutilIA(DEMANDE_DEVIS)).rejects.toEqual(refuse('pieces'))
+    expect(appel).toHaveBeenCalledTimes(1)
+    // Le niveau « texte » n'a pas été refusé : il reste ouvert, jusqu'à son propre refus.
+    expect(niveauIAOuvert('texte')).toBe(true)
+    await expect(demanderTexteOutilIA(DEMANDE_PV)).rejects.toEqual(refuse('texte'))
+    await expect(demanderTexteOutilIA(DEMANDE_PV)).rejects.toEqual(refuse('texte'))
+    expect(appel).toHaveBeenCalledTimes(2)
+  })
+
+  it('un autre refus (403 acces_refuse, 502) ne ferme pas le niveau', async () => {
+    const appel = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ error: 'acces_refuse' }, { status: 403 }))
+    vi.stubGlobal('fetch', appel)
+    poserNiveauxIA({ texte: true, pieces: true })
+    await expect(lireFactureIA(DEMANDE_FACTURE)).rejects.toMatchObject({ code: 'acces_refuse' })
+    appel.mockImplementation(async () => Response.json({ error: 'ia_indisponible' }, { status: 502 }))
+    await expect(lireFactureIA(DEMANDE_FACTURE)).rejects.toMatchObject({ statut: 502 })
+    expect(niveauIAOuvert('pieces')).toBe(true)
+    expect(appel).toHaveBeenCalledTimes(2)
+  })
 })
 
 describe('écrans en démonstration — IA non activée', () => {
@@ -191,6 +229,30 @@ describe('écrans en démonstration — IA non activée', () => {
     poserNiveauxIA({ texte: true, pieces: true })
     const { result } = renderHook(() => useAgentIA())
     await expect(result.current('max', 'Quelle majorité ?')).rejects.toBeInstanceOf(ErreurIANonActivee)
+  })
+
+  it('useAgentIA, drapeau périmé : le second essai ne reposte pas le contexte de la base', async () => {
+    const appel = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ error: 'ia_non_activee' }, { status: 403 }))
+    vi.stubGlobal('fetch', appel)
+    poserNiveauxIA({ texte: true, pieces: true })
+    const { result } = renderHook(() => useAgentIA())
+    await expect(result.current('max', 'Quelle majorité ?')).rejects.toBeInstanceOf(ErreurIANonActivee)
+    expect(appel).toHaveBeenCalledTimes(1)
+    vi.mocked(construireContexteAgent).mockClear()
+    await expect(result.current('fixy', 'Point du jour ?')).rejects.toBeInstanceOf(ErreurIANonActivee)
+    expect(appel).toHaveBeenCalledTimes(1)
+    expect(construireContexteAgent).not.toHaveBeenCalled()
+    expect(niveauIAOuvert('pieces')).toBe(true)
+  })
+
+  it('useAgentIA : une panne (502) ne ferme pas le niveau', async () => {
+    const appel = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ error: 'ia_indisponible' }, { status: 502 }))
+    vi.stubGlobal('fetch', appel)
+    poserNiveauxIA({ texte: true, pieces: true })
+    const { result } = renderHook(() => useAgentIA())
+    await expect(result.current('max', 'Quelle majorité ?')).rejects.toThrow('HTTP 502')
+    await expect(result.current('max', 'Quelle majorité ?')).rejects.toThrow('HTTP 502')
+    expect(appel).toHaveBeenCalledTimes(2)
   })
 
   it('agent en démonstration : réponse type locale et toast proposé, aucun envoi', async () => {
@@ -285,6 +347,10 @@ describe('agent en données réelles — IA non activée', () => {
     expect(await screen.findByText(PHRASE_TEXTE)).toBeInTheDocument()
     await waitFor(() => expect(appel).toHaveBeenCalledTimes(1))
     expect(document.body.textContent).not.toMatch(/momentanément|Réessayez/)
+    // Seconde question dans la même page : la même phrase, sans nouvel envoi.
+    envoyer('Et la majorité ?')
+    await waitFor(() => expect(screen.getAllByText(PHRASE_TEXTE)).toHaveLength(2))
+    expect(appel).toHaveBeenCalledTimes(1)
   })
 })
 

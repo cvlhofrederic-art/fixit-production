@@ -7,7 +7,8 @@
  *
  * Ces attributs ne sont pas une frontière de sécurité (un utilisateur peut les changer dans son navigateur) : les
  * routes refusent alors en 403 ia_non_activee. Ils servent à ce qu'un utilisateur de bonne foi n'envoie rien. Ils
- * valent pour la durée de la page : après la pose ou le retrait d'un identifiant, il faut recharger.
+ * valent pour la durée de la page : après la pose d'un identifiant, il faut recharger. Après un retrait, le premier
+ * 403 ia_non_activee de la route ferme le niveau dans la page (fermerNiveauIA) : les essais suivants ne postent plus.
  */
 import type { NiveauIA } from '@/lib/administrateur-judiciaire/autorisation-ia'
 
@@ -15,6 +16,16 @@ import type { NiveauIA } from '@/lib/administrateur-judiciaire/autorisation-ia'
 export function niveauIAOuvert(niveau: NiveauIA): boolean {
   if (typeof document === 'undefined') return false
   return document.getElementById('aj-root')?.getAttribute(`data-ia-${niveau}`) === 'oui'
+}
+
+/**
+ * Ferme le niveau dans la page, jusqu'au rechargement. Appelée quand la route répond 403 ia_non_activee alors que la
+ * page croyait le niveau ouvert (identifiant retiré depuis) : sans cela, chaque nouvel essai renverrait le contexte de
+ * la base ou la pièce au serveur, pour le même refus.
+ */
+export function fermerNiveauIA(niveau: NiveauIA): void {
+  if (typeof document === 'undefined') return
+  document.getElementById('aj-root')?.setAttribute(`data-ia-${niveau}`, 'non')
 }
 
 /**

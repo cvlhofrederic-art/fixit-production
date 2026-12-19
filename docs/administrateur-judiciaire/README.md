@@ -94,9 +94,13 @@ n'ouvre pas l'autre) :
   `useAgentIA` et `appelOutilIA` les lisent (`components/administrateur-judiciaire/ia/niveau-ia-ouvert.ts`) et **ne
   postent rien** quand le niveau est fermé : le contrôle est leur première instruction, avant toute lecture de la base
   (tout traitement ajouté plus tard dans ces deux fichiers, pseudonymes compris, vient après lui). Ces attributs ne
-  sont pas une frontière de sécurité : c'est la route qui refuse. Ils valent pour la durée de la page.
+  sont pas une frontière de sécurité : c'est la route qui refuse. Ils valent pour la durée de la page : après une
+  pose, recharger. Après un retrait, le premier `403 ia_non_activee` ferme le niveau dans la page ouverte : cet essai
+  a encore posté le contexte ou la pièce au serveur (refusé, rien vers le modèle), les suivants ne postent plus.
 - Limite connue : un cabinet qui n'a qu'un des deux niveaux et qui contourne l'écran peut faire lire par le Worker le
-  corps d'une tâche fermée. Rien ne part alors vers le modèle ni vers Langfuse, et rien du contenu n'est journalisé.
+  corps d'une tâche fermée. Rien ne part alors vers le modèle ni vers Langfuse, et rien du contenu n'est journalisé
+  (un corps illisible ne laisse au journal que le type de l'erreur et la longueur du corps, jamais le message de
+  l'analyseur, qui cite le début du corps).
 - Textes affichés quand le niveau est fermé (propositions, à valider sur captures) : « Les assistants IA ne sont pas
   activés pour votre cabinet. » et « La lecture de pièces par l'IA n'est pas activée pour votre cabinet. ». En
   démonstration, les assistants gardent leur réponse type locale ; les outils n'affichent aucun résultat fictif.

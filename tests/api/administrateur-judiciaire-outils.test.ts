@@ -10,6 +10,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
+import { logger } from '@/lib/logger'
 import { clientMemoire, nouvelleBase, type BaseMemoire } from './syndic-supabase-memoire'
 import { AUTRE_CAB, CAB, MEMBRE, SUPER_ADMIN, casRefusAccesAJ, comptesAutorises, secretsAvecIA, secretsParDefaut, superAdmin } from './acces-aj-cas'
 
@@ -526,6 +527,18 @@ describe('/api/administrateur-judiciaire/outils', () => {
       // Niveau ouvert : le corps invalide de la tâche est refusé en 400, comme avant.
       expect((await POST(requete({ tache: 'redaction-pv', copropriete: 'X', resolutions: [] }))).status).toBe(400)
       expect(h.claude).not.toHaveBeenCalled()
+    })
+
+    it('un seul niveau ouvert, corps illisible : le journal ne cite aucun caractère du corps', async () => {
+      h.utilisateur = titulaire
+      h.getSecret.mockImplementation(secretsAvecIA({ texte: CAB }))
+      const journal = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+      const corps = 'Mme Durand doit 4 200 euros au syndicat'
+      const res = await POST(new NextRequest('http://localhost/api/administrateur-judiciaire/outils', { method: 'POST', body: corps }))
+      expect(res.status).toBe(400)
+      expect(journal).toHaveBeenCalledWith('[administrateur-judiciaire/outils] corps JSON illisible', { type: 'SyntaxError', longueur: corps.length })
+      expect(JSON.stringify(journal.mock.calls)).not.toMatch(/Durand|Mme|4 200/)
+      journal.mockRestore()
     })
 
     it('un seul niveau ouvert : le corps trop gros reste refusé en 413 avant toute lecture', async () => {

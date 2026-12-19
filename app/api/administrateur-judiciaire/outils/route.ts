@@ -123,7 +123,8 @@ export async function POST(req: NextRequest) {
   try {
     json = JSON.parse(brut)
   } catch (err) {
-    logger.warn('[administrateur-judiciaire/outils] corps JSON illisible', { erreur: err instanceof Error ? err.message.slice(0, 120) : '' })
+    // Ni le message de l'erreur ni le corps : le message de JSON.parse cite les premiers caractères du corps.
+    logger.warn('[administrateur-judiciaire/outils] corps JSON illisible', { type: err instanceof Error ? err.name : 'inconnu', longueur: brut.length })
   }
 
   // Niveau de la tâche fermé → refus avant le schéma complet, le masquage, le test de clé, la trace et le modèle.

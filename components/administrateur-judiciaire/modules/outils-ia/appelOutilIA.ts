@@ -1,7 +1,7 @@
 'use client'
 
 import type { CSSProperties } from 'react'
-import { MESSAGE_IA_NON_ACTIVEE, niveauIAOuvert } from '@/components/administrateur-judiciaire/ia/niveau-ia-ouvert'
+import { MESSAGE_IA_NON_ACTIVEE, fermerNiveauIA, niveauIAOuvert } from '@/components/administrateur-judiciaire/ia/niveau-ia-ouvert'
 import { CODE_IA_NON_ACTIVEE, NIVEAU_IA_PAR_FONCTION, type NiveauIA } from '@/lib/administrateur-judiciaire/autorisation-ia'
 import {
   TAILLE_MAX_FICHIER_FACTURE,
@@ -82,7 +82,10 @@ async function appeler(
   const donnees = (await reponse.json().catch(() => null)) as Record<string, unknown> | null
   if (!reponse.ok || !donnees) {
     const code = typeof donnees?.error === 'string' ? donnees.error : null
-    throw new ErreurOutilIA(reponse.status, code, code === CODE_IA_NON_ACTIVEE ? niveau : undefined)
+    if (reponse.status !== 403 || code !== CODE_IA_NON_ACTIVEE) throw new ErreurOutilIA(reponse.status, code)
+    // Drapeau de la page périmé : niveau fermé dans la page, pour que l'essai suivant ne reposte pas la demande.
+    fermerNiveauIA(niveau)
+    throw new ErreurOutilIA(403, code, niveau)
   }
   return donnees
 }
