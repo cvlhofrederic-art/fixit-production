@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLocale } from '@/lib/i18n/context'
 import { useBTPData, useBTPSettings } from '@/lib/hooks/use-btp-data'
+import { useFermetureParEchap } from '@/hooks/useFermetureParEchap'
 import { calculateEmployeeCost, grossFromNet, netFromGross, hourlyFromMonthly, monthlyFromHourly, validatePayroll, type PayrollBreakdown } from '@/lib/payroll/engine'
 import { resolveCompanyType, getCompanyTypesByCountry } from '@/lib/config/companyTypes'
 import { Pencil, Trash2, Users, HardHat, Clock, FileText, BarChart3, Wrench, DollarSign, Phone, Mail, Check, Minus, AlertTriangle } from 'lucide-react'
@@ -329,6 +330,10 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
   const [calcMode, setCalcMode] = useState<'auto' | 'manuel'>('auto') // auto = smart calc, manuel = free edit
   const [saving, setSaving] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState<{type: string, id: string} | null>(null)
+  // Échap ferme chaque fenêtre comme sa croix.
+  useFermetureParEchap(showMembreModal, () => { setShowMembreModal(false); setEditingMembre(null); setShowFinance(false) })
+  useFermetureParEchap(showEquipeModal, () => { setShowEquipeModal(false); setEditingEquipe(null) })
+  useFermetureParEchap(confirmDelete !== null, () => setConfirmDelete(null))
   // Société BTP : fiches de paie, contrat et attestations d'un salarié, qu'il retrouve dans « Mon espace salarié » (04/12/2026).
   const [documentsDe, setDocumentsDe] = useState<MembreDocuments | null>(null)
   // Documents de l'entreprise (règlement intérieur, sécurité…), lus par tous les salariés dans leur espace.
@@ -711,7 +716,8 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
 
       {/* ── MODAL MEMBRE ── */}
       {showMembreModal && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
+          role="dialog" aria-modal="true" aria-label={editingMembre ? (isPt ? 'Editar membro' : 'Modifier le membre') : (isPt ? 'Novo colaborador' : 'Nouveau collaborateur')}>
           <div className={isV5 ? 'v5-card fen-carte' : 'v22-card'} style={{ width: '100%', maxWidth: 560, maxHeight: '90vh', overflowY: 'auto', padding: 0 }}>
             <div style={{ padding: '.75rem 1.25rem', borderBottom: '1px solid var(--tv-border, #E8E8E8)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span className="fen-rapide-titre" style={{ fontWeight: 600, fontSize: 14 }}>{editingMembre ? (isPt ? 'Editar membro' : 'Modifier le membre') : (isPt ? 'Novo colaborador' : 'Nouveau collaborateur')}</span>
@@ -1234,7 +1240,8 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
 
       {/* ── MODAL ÉQUIPE ── */}
       {showEquipeModal && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
+          role="dialog" aria-modal="true" aria-label={editingEquipe ? (isPt ? 'Editar equipa' : "Modifier l'équipe") : (isPt ? 'Nova equipa' : 'Nouvelle équipe')}>
           <div className={isV5 ? 'v5-card fen-carte' : 'v22-card'} style={{ width: '100%', maxWidth: 500, maxHeight: '90vh', overflowY: 'auto', padding: 0 }}>
             <div style={{ padding: '.75rem 1.25rem', borderBottom: '1px solid var(--tv-border, #E8E8E8)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span className="fen-rapide-titre" style={{ fontWeight: 600, fontSize: 14 }}>{editingEquipe ? (isPt ? 'Editar equipa' : "Modifier l'équipe") : (isPt ? 'Nova equipa' : 'Nouvelle équipe')}</span>

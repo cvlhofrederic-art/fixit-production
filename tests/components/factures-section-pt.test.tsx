@@ -251,3 +251,24 @@ describe('Écran français et artisan : textes d\'origine, à l\'identique', () 
     expect(fenetre.textContent).toMatch(/Base facturée : FT-2026-001 — 1\s?000,00 €/)
   })
 })
+
+// Fenêtres « → Acompte » et « → Avoir » (18/12/2026) : Échap les ferme, comme leur bouton « Annuler », sans rien émettre.
+describe('Fenêtres « → Acompte » et « → Avoir » : Échap les ferme', () => {
+  it('« → Acompte » : Échap depuis un champ appelle la fermeture, rien n’est émis', () => {
+    ecran.locale = 'fr'
+    const onClose = vi.fn()
+    const onConfirm = vi.fn()
+    render(<AcompteQuickModal parent={FATURA as never} existingCount={0} langueDocument="fr" onClose={onClose} onConfirm={onConfirm} />)
+    fireEvent.keyDown(within(screen.getByRole('dialog')).getByDisplayValue('À la signature'), { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(onConfirm).not.toHaveBeenCalled()
+  })
+
+  it('« → Avoir » ouverte depuis la liste : Échap la ferme', async () => {
+    ecran.locale = 'fr'
+    await liste(SOCIETE_FR)
+    fireEvent.click(within(ligneDe('FT-2026-001')).getByText('→ Avoir'))
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})

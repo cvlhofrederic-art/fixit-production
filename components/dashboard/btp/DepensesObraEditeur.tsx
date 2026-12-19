@@ -251,24 +251,36 @@ export function DepensesObraEditeur({ depenses, onAjouter, onRetirer, isPt, pays
         </div>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1.7fr 1fr 1.3fr 1.2fr auto', gap: 6, alignItems: 'end' }}>
-        <select className={isV5 ? 'v5-filter-sel' : 'v22-filter-sel'} value={categorie} onChange={e => choisirCategorie(e.target.value as CategorieObra)}
-          aria-label={isPt ? 'Tipo de despesa' : 'Type de dépense'}>
-          {CATEGORIES_DEPENSE_OBRA.map(c => <option key={c} value={c}>{libelleCategorie(c, isPt)}</option>)}
-        </select>
-        <input className={champ} value={libelle} onChange={e => setLibelle(e.target.value)} maxLength={120}
-          aria-label={isPt ? 'Descrição da despesa' : 'Description de la dépense'} placeholder={isPt ? LIBELLES[categorie].exemplePt : LIBELLES[categorie].exempleFr} />
-        <input className={champ} value={montant} onChange={e => setMontant(e.target.value)} inputMode="decimal"
-          aria-label={isPt ? 'Valor pago (€)' : 'Montant payé (€)'} placeholder="0,00" />
+      {/* Trois rangées (décision de Frédéric du 18/12/2026, puis relecture du même soir) : type, description et montant ;
+          la TVA seule ; la date et le bouton. Sur une seule ligne, la date et la TVA étaient tronquées dans la fenêtre de
+          600 px. Sur deux, la TVA gardait 152 à 158 px quand sa plus longue option (gazole à 50 % au Portugal, carburant à
+          80 % en France) en demande de 309 à 513 selon la langue et le design ; seule sur sa rangée, étirée à la largeur
+          de la fenêtre, elle s'affiche en entier dès 600 px. Sur un écran étroit, chaque rangée passe encore à la ligne
+          plutôt que de rogner un champ : la date garde au moins 155 px (sa largeur naturelle est de 152 px dans le
+          nouveau design). minWidth 0 : sans lui, une liste imposerait la largeur de sa plus longue option et la rangée
+          déborderait. */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'flex-end' }}>
+          <select className={isV5 ? 'v5-filter-sel' : 'v22-filter-sel'} value={categorie} onChange={e => choisirCategorie(e.target.value as CategorieObra)}
+            aria-label={isPt ? 'Tipo de despesa' : 'Type de dépense'} style={{ flex: '1 1 100px', minWidth: 0 }}>
+            {CATEGORIES_DEPENSE_OBRA.map(c => <option key={c} value={c}>{libelleCategorie(c, isPt)}</option>)}
+          </select>
+          <input className={champ} value={libelle} onChange={e => setLibelle(e.target.value)} maxLength={120} style={{ flex: '2 1 160px', minWidth: 0 }}
+            aria-label={isPt ? 'Descrição da despesa' : 'Description de la dépense'} placeholder={isPt ? LIBELLES[categorie].exemplePt : LIBELLES[categorie].exempleFr} />
+          <input className={champ} value={montant} onChange={e => setMontant(e.target.value)} inputMode="decimal" style={{ flex: '1 1 80px', minWidth: 0 }}
+            aria-label={isPt ? 'Valor pago (€)' : 'Montant payé (€)'} placeholder="0,00" />
+        </div>
         <select className={isV5 ? 'v5-filter-sel' : 'v22-filter-sel'} value={mode.cle} onChange={e => setCleMode(e.target.value)}
           aria-label={isPt ? 'O valor inclui IVA?' : 'Le montant comprend-il la TVA ?'}>
           {modes.map(m => <option key={m.cle} value={m.cle}>{isPt ? m.pt : m.fr}</option>)}
         </select>
-        <input type="date" className={champ} value={date} onChange={e => setDate(e.target.value)}
-          aria-label={isPt ? 'Data da despesa' : 'Date de la dépense'} />
-        <button type="button" className={isV5 ? 'v5-btn v5-btn-sm' : 'v22-btn v22-btn-sm'} onClick={() => { void ajouter() }} disabled={!valide || enCours}>
-          {enCours ? <Loader2 size={11} className="animate-spin" /> : '+'} {isPt ? 'Adicionar' : 'Ajouter'}
-        </button>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'flex-end' }}>
+          <input type="date" className={champ} value={date} onChange={e => setDate(e.target.value)} style={{ flex: '1 1 155px', minWidth: 0 }}
+            aria-label={isPt ? 'Data da despesa' : 'Date de la dépense'} />
+          <button type="button" className={isV5 ? 'v5-btn v5-btn-sm' : 'v22-btn v22-btn-sm'} onClick={() => { void ajouter() }} disabled={!valide || enCours}>
+            {enCours ? <Loader2 size={11} className="animate-spin" /> : '+'} {isPt ? 'Adicionar' : 'Ajouter'}
+          </button>
+        </div>
       </div>
       {rappelIva && (
         <div style={{ fontSize: 10, color: '#666', marginTop: 3 }}>{isPt ? rappelIva.pt : rappelIva.fr}</div>

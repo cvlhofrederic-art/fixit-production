@@ -266,3 +266,48 @@ describe('« Registar horas »', () => {
     expect(screen.queryByText('Nouveau pointage')).toBeNull()
   })
 })
+
+// Fenêtres d'Obras et d'Equipas (18/12/2026) : dialogues nommés, qu'Échap ferme comme leur croix, depuis un champ aussi.
+describe('fenêtres d’Obras et d’Equipas : dialogue nommé, fermé par Échap', () => {
+  const fermerParEchap = (nom: string, depuis?: HTMLElement) => {
+    const fenetre = screen.getByRole('dialog', { name: nom })
+    expect(fenetre).toHaveAttribute('aria-modal', 'true')
+    fireEvent.keyDown(depuis ?? fenetre, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  }
+
+  it('Obras : « Nouveau chantier », puis la confirmation de suppression', async () => {
+    chantiersEnBase = [CHANTIER_EN_COURS]
+    render(<ChantiersBTPV2 artisan={nouvelArtisan()} orgRole="pro_societe" />)
+    fireEvent.click(await screen.findByRole('button', { name: '+ Nouveau chantier' }))
+    fermerParEchap('Nouveau chantier', await screen.findByPlaceholderText(TITRE_CHANTIER))
+    const [supprimer] = await screen.findAllByRole('button', { name: 'Supprimer' })
+    fireEvent.click(supprimer)
+    fermerParEchap('Confirmer la suppression')
+  })
+
+  it('Equipas : « Nouveau collaborateur », puis « Nouvelle équipe »', async () => {
+    render(<EquipesBTPV2 artisan={nouvelArtisan()} orgRole="pro_societe" />)
+    fireEvent.click(await screen.findByRole('button', { name: '+ Membre' }))
+    fermerParEchap('Nouveau collaborateur', await screen.findByPlaceholderText('Jean'))
+    fireEvent.click(screen.getByRole('button', { name: 'Équipes' }))
+    fireEvent.click(await screen.findByRole('button', { name: '+ Équipe' }))
+    fermerParEchap('Nouvelle équipe', await screen.findByPlaceholderText(NOM_EQUIPE))
+  })
+
+  it('Equipas : Échap ferme la confirmation de suppression d’un membre, sans rien supprimer', async () => {
+    // Voile resté sans rôle de dialogue : sa ligne, cliquable sans clavier, est celle de main (S1082 de Sonar).
+    const lectures = vi.mocked(globalThis.fetch).getMockImplementation()!
+    vi.mocked(globalThis.fetch).mockImplementation(async (url, init) => (
+      new URL(String(url), 'https://vitfix.io').searchParams.get('table') === 'membres' && !init?.method
+        ? json({ membres: [{ id: 'membre-1', prenom: 'Ana', nom: 'Costa', actif: true }] })
+        : lectures(url, init)
+    ))
+    render(<EquipesBTPV2 artisan={nouvelArtisan()} orgRole="pro_societe" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Supprimer' }))
+    expect(screen.getByText('Êtes-vous sûr de vouloir supprimer ?')).toBeInTheDocument()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(screen.queryByText('Êtes-vous sûr de vouloir supprimer ?')).toBeNull()
+    expect(vi.mocked(globalThis.fetch).mock.calls.filter(([, init]) => init?.method === 'DELETE')).toEqual([])
+  })
+})

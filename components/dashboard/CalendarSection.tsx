@@ -20,6 +20,19 @@ interface NewRdvForm {
 
 type OrgRole = 'artisan' | 'pro_societe' | 'pro_conciergerie' | 'pro_gestionnaire'
 
+/**
+ * Date d'un rendez-vous (AAAA-MM-JJ) en toutes lettres : jour de la semaine, quantième, mois, et l'année seulement si ce
+ * n'est pas l'année en cours (décision de Frédéric du 18/12/2026 : en décembre, « lundi 4 janvier » ne disait pas
+ * l'année). Lue en UTC : le même jour quel que soit le fuseau de l'appareil. Le premier du mois s'écrit « 1er » en
+ * français (« vendredi 1er janvier »), comme dans dateLongue (lib/coproprietaire/textes.ts).
+ */
+function dateRdvLisible(jour: string, locale: string): string {
+  const date = new Date(`${jour.slice(0, 10)}T00:00:00Z`)
+  const autreAnnee = date.getUTCFullYear() !== new Date().getFullYear()
+  const texte = date.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', ...(autreAnnee ? { year: 'numeric' } : {}), timeZone: 'UTC' })
+  return locale.startsWith('fr') ? texte.replace(/(^|\s)1 /, (_, avant: string) => `${avant}1er `) : texte
+}
+
 interface CalendarSectionProps {
   artisan: Artisan | null
   bookings: Booking[]
@@ -421,7 +434,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
                 <div key={b.id} className="encadre-doux" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: 12, background: tv.pendingBg, border: `1px solid ${isV5 ? tv.pending : tv.primaryBorder}`, borderRadius: 4 }}>
                   <div>
                     <div style={{ fontWeight: 600, fontSize: 13 }}>{b.services?.name || (isPt ? 'Serviço' : 'Service')}</div>
-                    <div className="v22-mono" style={{ fontSize: 11, color: tv.textMuted }}>{b.booking_date} {t('proDash.calendar.a')} {b.booking_time?.substring(0, 5)}</div>
+                    <div className="v22-mono" style={{ fontSize: 11, color: tv.textMuted }}>{b.booking_date && dateRdvLisible(b.booking_date, dateLocale)} {t('proDash.calendar.a')} {b.booking_time?.substring(0, 5)}</div>
                     <div style={{ fontSize: 11, color: tv.textMuted }}>{b.address}</div>
                     {b.notes && <div style={{ fontSize: 11, color: tv.textMuted, marginTop: 4 }}>{b.notes}</div>}
                   </div>
@@ -586,7 +599,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
                           <div style={{ padding: '6px 10px', background: tv.bg, fontWeight: 500, borderBottom: `1px solid ${tv.border}` }}>{isPt ? 'Motivo' : 'Motif'}</div>
                           <div style={{ padding: '6px 10px', fontWeight: 600, borderBottom: `1px solid ${tv.border}` }}>{selectedBooking.services?.name || (isPt ? 'Serviço' : 'Service')}</div>
                           <div style={{ padding: '6px 10px', background: tv.bg, fontWeight: 500, borderBottom: `1px solid ${tv.border}` }}>{isPt ? 'Data' : 'Date'}</div>
-                          <div style={{ padding: '6px 10px', borderBottom: `1px solid ${tv.border}` }}>{new Date(selectedBooking.booking_date || '').toLocaleDateString(dateLocale, { weekday: 'long', day: 'numeric', month: 'long' })}</div>
+                          <div style={{ padding: '6px 10px', borderBottom: `1px solid ${tv.border}` }}>{selectedBooking.booking_date ? dateRdvLisible(selectedBooking.booking_date, dateLocale) : '—'}</div>
                           <div style={{ padding: '6px 10px', background: tv.bg, fontWeight: 500, borderBottom: `1px solid ${tv.border}` }}>{isPt ? 'Hora' : 'Heure'}</div>
                           <div style={{ padding: '6px 10px', fontFamily: 'monospace', borderBottom: `1px solid ${tv.border}` }}>{selectedBooking.booking_time?.substring(0, 5) || '—'}</div>
                           {selectedBooking.duration_minutes && <>

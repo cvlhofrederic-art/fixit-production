@@ -2412,9 +2412,9 @@ export default function DevisFactureFormBTP({
 
             {/*
               Rattachement au chantier. Le sélecteur existe déjà (components/dashboard/btp/ChantierSelect.tsx) et
-              trois écrans BTP l'emploient : rien à écrire, il suffit de le poser. `className=""` — la chaîne vide
-              n'est pas nullish, elle court-circuite donc le défaut `v5-fi` du composant et laisse la règle
-              `.dv-fg select` de ce formulaire donner le style.
+              trois écrans BTP l'emploient : rien à écrire, il suffit de le poser. `className="v5-fi"` : la règle
+              `.dv-fg select` de ce formulaire (styled-jsx) ne touche pas le select d'un composant importé, resté sans
+              cadre ni fond avec `className=""` ; v5-fi est le champ des autres écrans BTP, dans les deux designs.
 
               C'est ce champ qui alimente le CA par chantier de l'écran Rentabilité : il n'impute un document qu'à
               un seul chantier, par ce rattachement, ou à aucun.
@@ -2422,7 +2422,7 @@ export default function DevisFactureFormBTP({
             <div className="dv-fg" style={{ marginBottom: '.75rem' }}>
               <label>{tx('Chantier')}{' '}<span style={{ fontWeight: 400, color: '#999' }}>{tx('(facultatif — pour suivre la rentabilité du chantier)')}</span></label>
               <ChantierSelect
-                className=""
+                className="v5-fi"
                 autoImport={false}
                 annoncerEchecs={false}
                 ariaLabel={tx('Chantier')}
