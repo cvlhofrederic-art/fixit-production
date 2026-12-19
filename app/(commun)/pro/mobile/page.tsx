@@ -12,6 +12,7 @@ import { useTranslation } from '@/lib/i18n/context'
 import { estAppMobile } from '@/lib/app-mobile'
 import { enregistrerValidationAuto } from '@/lib/agenda/validation-automatique'
 import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
+import { SELECT_PROPRE_FICHE } from '@/lib/fiche-publique'
 import dynamic from 'next/dynamic'
 import type { User } from '@supabase/supabase-js'
 import type { Artisan, Booking, Service, Availability, ChatMessage } from '@/lib/types'
@@ -922,8 +923,9 @@ export default function MobileDashboard() {
   }, [artisan?.user_id])
 
   const loadData = async (user: User) => {
+    // Colonnes nommées : les comptes connectés ne lisent plus les colonnes privées de la fiche (lib/fiche-publique.ts).
     const { data: artisanData } = await supabase
-      .from('profiles_artisan').select('*').eq('user_id', user.id).single()
+      .from('profiles_artisan').select(SELECT_PROPRE_FICHE).eq('user_id', user.id).single()
     if (!artisanData) { router.push(`/${locale}/auth/login`); return }
     setArtisan(artisanData)
     setSettingsForm({
