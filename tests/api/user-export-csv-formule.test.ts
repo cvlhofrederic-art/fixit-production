@@ -107,7 +107,8 @@ describe('GET /api/user/export-csv — injection de formule (F5)', () => {
   })
 
   it.each([';', ','])('relu au séparateur « %s » : aucune cellule ne commence par une formule', async (separateur) => {
-    h.etat.utilisateurs[CLIENT].user_metadata.phone = 'x;=HYPERLINK(CHAR(104)&A2);y'
+    // Après le second « ; », le guillemet doublé à l'écriture ouvre une cellule « "" » à laquelle le tableur colle la suite.
+    h.etat.utilisateurs[CLIENT].user_metadata.phone = 'x;=HYPERLINK(CHAR(104)&A2);"=1+1&"'
     for (const type of ['clients', 'bookings']) {
       expect(cellulesFormules((await exporter(type)).join('\n'), separateur)).toEqual([])
     }

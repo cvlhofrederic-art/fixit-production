@@ -29,6 +29,8 @@ describe('neutraliserCelluleCsv — formule après un séparateur ou un retour �
     ['ligne\r-1+1', "ligne\r'-1+1"],
     ['a\t+33', "a\t'+33"],
     ['=1;=2', "'=1;'=2"],
+    ['x;"=1+1&"', 'x;"\'=1+1&"'],
+    ['x,""@SOMME(A1)', 'x,""\'@SOMME(A1)'],
   ])('%j → %j', (brut, attendu) => {
     expect(neutraliserCelluleCsv(brut)).toBe(attendu)
   })

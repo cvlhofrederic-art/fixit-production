@@ -20,7 +20,7 @@ describe('toCsv (syndic v54) — injection de formule (F18)', () => {
   })
 
   it.each([',', ';'])('relu au séparateur « %s » : aucune cellule ne commence par une formule', (separateur) => {
-    const texte = toCsv(['Nome', 'Notas'], [['Exemplo,=1+1', 'linha\n@SOMA(A1:A2)']])
+    const texte = toCsv(['Nome', 'Notas', 'Morada'], [['Exemplo,=1+1', 'linha\n@SOMA(A1:A2)', 'Rua X,"=1+1&"']])
     expect(cellulesFormules(texte, separateur)).toEqual([])
   })
 
