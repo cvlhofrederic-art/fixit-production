@@ -718,3 +718,65 @@ describe('pseudonymiserAvecRepertoire — corrections de la relecture du 19/12/2
     expect(completerRepertoire(repertoire, { contexte: contexte('Trémazan', 'Couvreur') })).not.toBe(repertoire)
   })
 })
+
+/**
+ * Corrections du contrôle final du 19/12/2026. Tous les noms sont inventés pour ce test.
+ */
+describe('pseudonymiserAvecRepertoire — corrections du contrôle final du 19/12/2026', () => {
+  const LIGATURE = 'Jean Du\uFB00our'
+  const CESURE = 'Ondine Ker\u00ADvaliec'
+
+  it('nom enregistré dans la base avec une ligature ou une césure invisible : reconnu, que le texte les porte ou non', () => {
+    const repertoire = creerRepertoireNoms({ coproprietaires: [LIGATURE, CESURE], prestataires: [], personnes: [], complets: [], proteges: [] })
+    const lire = (message: string) => pseudonymiserAvecRepertoire({ message }, repertoire).donnees.message
+    expect(lire('Jean Duffour doit 120 € ; Duffour rappelle ; M. Du\uFB00our aussi')).toBe('Copropriétaire 1 doit 120 € ; Copropriétaire 1 rappelle ; Copropriétaire 1 aussi')
+    expect(lire(`${LIGATURE} doit 120 €`)).toBe('Copropriétaire 1 doit 120 €')
+    expect(lire('Ondine Kervaliec, puis Kervaliec, puis Mme Ker\u00ADvaliec')).toBe('Copropriétaire 1, puis Copropriétaire 1, puis Copropriétaire 1')
+    expect(lire(CESURE)).toBe('Copropriétaire 1')
+    // Contrôle final : vrai sur un nom resté en clair, avec ou sans la ligature ou la césure.
+    expect(contientNomComplet(repertoire, { texte: 'Relance de JEAN DUFFOUR' })).toBe(true)
+    expect(contientNomComplet(repertoire, { texte: `Relance de ${LIGATURE}` })).toBe(true)
+    expect(contientNomComplet(repertoire, { 'ondine kervaliec': 1 })).toBe(true)
+    // Le vrai nom rétabli est celui de la fiche, tel qu'il est enregistré.
+    const { retablir } = pseudonymiserAvecRepertoire({ message: 'Jean Duffour' }, repertoire)
+    expect(retablir('Écrire à Copropriétaire 1.')).toBe(`Écrire à ${LIGATURE}.`)
+  })
+
+  it('champ de nom du contexte écrit avec une ligature ou une césure : remplacé par un pseudonyme seul, au format attendu par le serveur', () => {
+    const contexte = {
+      coproprietairesDebiteurs: [{ nom: LIGATURE, solde: -120 }, { nom: CESURE, solde: -60 }],
+      notificationsRecentes: [{ titre: 'Relance', description: 'Relance de Jean Duffour, puis de Mme Kervaliec' }],
+    }
+    const { donnees } = pseudonymiserNoms({ contexte, message: 'Duffour a-t-il payé ?' }, contexte)
+    expect(donnees.contexte.coproprietairesDebiteurs.map(({ nom }) => nom)).toEqual(['Copropriétaire 1', 'Copropriétaire 2'])
+    expect(nomsDuContexteAuFormat(donnees.contexte)).toBe(true)
+    expect(donnees.contexte.notificationsRecentes[0].description).toBe('Relance de Copropriétaire 1, puis de Copropriétaire 2')
+    expect(donnees.message).toBe('Copropriétaire 1 a-t-il payé ?')
+    const vide = creerRepertoireNoms({ coproprietaires: [], prestataires: [], personnes: [], complets: [], proteges: [] })
+    expect(contientNomComplet(completerRepertoire(vide, { contexte }), donnees)).toBe(false)
+    expect(contientNomComplet(completerRepertoire(vide, { contexte }), { texte: 'jean duffour' })).toBe(true)
+  })
+
+  it('nom de l’écran écrit avec une ligature (expéditeur d’un courriel) : reconnu dans le texte', () => {
+    const vide = creerRepertoireNoms({ coproprietaires: [], prestataires: [], personnes: [], complets: [], proteges: [] })
+    const { donnees } = pseudonymiserAvecRepertoire({ message: 'Répondre à Jean Duffour ; Duffour attend' }, vide, { nomsEcran: [LIGATURE] })
+    expect(donnees.message).toBe('Répondre à Personne 1 ; Personne 1 attend')
+  })
+
+  it('mot unique d’une source secondaire déjà porté par une personne de la base : un seul pseudonyme, pas « A ou B »', () => {
+    const repertoire = creerRepertoireNoms({
+      coproprietaires: ['Ondine Kervaliec'],
+      prestataires: [],
+      personnes: [],
+      // Payeur d'un relevé, libellé d'un compte 450.
+      complets: [{ role: 'Personne', nom: 'MME KERVALIEC' }, { role: 'Copropriétaire', nom: 'M. et Mme KERVALIEC' }, { role: 'Personne', nom: 'PLOUGONVEN' }],
+      proteges: [],
+    })
+    const lire = (message: string) => pseudonymiserAvecRepertoire({ message }, repertoire).donnees.message
+    expect(lire('Virement de Mme Kervaliec ; Kervaliec rappelle ; Ondine Kervaliec confirme')).toBe(
+      'Virement de Copropriétaire 1 ; Copropriétaire 1 rappelle ; Copropriétaire 1 confirme',
+    )
+    // Aucune protection perdue : le mot reste remplacé, comme celui d'une source que personne d'autre ne porte.
+    expect(lire('KERVALIEC a payé, Plougonven aussi')).toBe('Copropriétaire 1 a payé, Personne 1 aussi')
+  })
+})

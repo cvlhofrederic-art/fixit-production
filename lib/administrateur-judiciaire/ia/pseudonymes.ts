@@ -28,12 +28,13 @@
  *    tribunal, assureur) n'est remplacé seul qu'avec sa civilité. Les sources secondaires (payeur d'un relevé, libellé
  *    de compte, partie d'un sinistre, personne morale, contact d'entreprise sans civilité…) ne sont reconnues que par
  *    leur nom complet (étape 1) ; si ce nom n'a qu'un mot distinctif (« KERVALIEC », « Succession X »), ce mot se lit
- *    comme une partie, sans quoi il ne serait jamais reconnu ;
+ *    comme une partie, sans quoi il ne serait jamais reconnu, sauf si une personne déjà connue le porte (il est alors
+ *    déjà remplacé, par le pseudonyme de cette personne) ;
  * 3. civilité suivie d'un nom absent des listes (« Mme X » dans une note ou dans la question), sur la même ligne, avec
  *    ses particules (« M. de la X », « Mme Van der X », « M. dos X ») : « Personne N » ; « MM. X et Y » : « MM. Personne 1
  *    et Personne 2 ».
  * Avant la lecture comme avant le contrôle final, le texte est normalisé (`normaliser`) : caractères de format retirés
- * (césure invisible d'un PDF), ligatures dépliées (« ﬀ » → « ff »).
+ * (césure invisible d'un PDF), ligatures dépliées (« ﬀ » → « ff »). Les noms du répertoire le sont de même (`replier`).
  * Jamais à l'intérieur d'un autre mot : une partie n'est reconnue ni collée à une lettre ni reliée par un trait d'union.
  * Une élision devant un nom remplacé reprend sa forme pleine (« le lot d'Ondine » → « le lot de Copropriétaire 1 ») ;
  * le rétablissement la refait selon l'initiale du vrai nom.
@@ -325,9 +326,30 @@ export interface Pseudonymisation<T> {
   retablir: (texte: string) => string
 }
 
-/** Minuscules, sans accents, « œ » et « æ » développés, apostrophes et espaces unifiées (traits d'union gardés). */
+/** Lettre de compatibilité hors des blocs latins courants (ligatures « ﬀ », « ﬁ », « ﬂ », lettres pleine chasse…), et « ſ ». */
+const LETTRE_DE_COMPATIBILITE = /[\u017F]|(?![\u0020-\u024F\u1E00-\u1EFF])[\p{Lu}\p{Ll}]/gu
+/** Caractères de format, invisibles : césure conditionnelle (U+00AD), espace sans chasse (U+200B), marques de sens… */
+const CARACTERES_DE_FORMAT = /\p{Cf}/gu
+
+/**
+ * Texte tel qu'il est lu ET envoyé : un texte collé depuis un PDF coupe un nom par une ligature ou une césure
+ * invisible. Les caractères de format sont retirés et les lettres de compatibilité dépliées (« ﬀ » → « ff ») ; le reste
+ * (exposants, espaces insécables, « … ») ne change pas. Même fonction pour le remplacement, pour le contrôle final et,
+ * par `replier`, pour les noms du répertoire (base, contexte, écran) : un nom enregistré avec une ligature ou une
+ * césure a la même clé que le texte lu.
+ */
+const normaliser = (texte: string): string =>
+  texte
+    .replaceAll(CARACTERES_DE_FORMAT, '')
+    .replaceAll(LETTRE_DE_COMPATIBILITE, (lettre) => lettre.normalize('NFKC'))
+    .normalize('NFC')
+
+/**
+ * Texte normalisé (`normaliser`), puis minuscules, sans accents, « œ » et « æ » développés, apostrophes et espaces
+ * unifiées (traits d'union gardés).
+ */
 function replier(texte: string): string {
-  return texte
+  return normaliser(texte)
     .normalize('NFD')
     .replaceAll(/\p{M}/gu, '')
     .toLowerCase()
@@ -657,8 +679,10 @@ function enregistrerNom(chantier: Chantier, nom: string, role: Role, portee: Por
   if (portee === 'complet') {
     // Un seul mot distinctif (« KERVALIEC » d'une SCI, « Succession X », payeur d'un relevé) : sans cela, ce nom ne
     // serait jamais reconnu dans un texte. Il se lit comme une partie : après une civilité ou écrit en nom propre.
+    // Si une personne déjà connue porte ce mot (« MME KERVALIEC » d'un relevé, copropriétaire « Ondine Kervaliec »), il
+    // est déjà remplacé : l'ajouter donnerait deux pseudonymes à une même personne (« A ou B »).
     const distinctifs = mots.filter(distinctif)
-    if (distinctifs.length === 1) ajouter(chantier.parties, distinctifs[0], fiche)
+    if (distinctifs.length === 1 && !chantier.parties.has(distinctifs[0])) ajouter(chantier.parties, distinctifs[0], fiche)
     return
   }
   for (const partie of partiesDuNom(mots)) ajouter(chantier.parties, partie, fiche)
@@ -789,22 +813,6 @@ function remplacerEtapes(texte: string, reco: Reconnaissance, etat: Etat): strin
   const etapes12 = remplacerParties(remplacerNomsComplets(texte, reco, etat), reco, etat)
   return remplacerPersonnesCitees(remplacerListesCitees(etapes12, etat), etat)
 }
-
-/** Lettre de compatibilité hors des blocs latins courants (ligatures « ﬀ », « ﬁ », « ﬂ », lettres pleine chasse…), et « ſ ». */
-const LETTRE_DE_COMPATIBILITE = /[\u017F]|(?![\u0020-\u024F\u1E00-\u1EFF])[\p{Lu}\p{Ll}]/gu
-/** Caractères de format, invisibles : césure conditionnelle (U+00AD), espace sans chasse (U+200B), marques de sens… */
-const CARACTERES_DE_FORMAT = /\p{Cf}/gu
-
-/**
- * Texte tel qu'il est lu ET envoyé : un texte collé depuis un PDF coupe un nom par une ligature ou une césure
- * invisible. Les caractères de format sont retirés et les lettres de compatibilité dépliées (« ﬀ » → « ff ») ; le reste
- * (exposants, espaces insécables, « … ») ne change pas. Même fonction pour le remplacement et pour le contrôle final.
- */
-const normaliser = (texte: string): string =>
-  texte
-    .replaceAll(CARACTERES_DE_FORMAT, '')
-    .replaceAll(LETTRE_DE_COMPATIBILITE, (lettre) => lettre.normalize('NFKC'))
-    .normalize('NFC')
 
 /** Remplacement d'un texte : étape 0 (texte entier) ou étapes 1 à 3, puis élisions et jetons provisoires → pseudonymes. */
 function remplaceur(reco: Reconnaissance, etat: Etat): (texte: string) => string {
