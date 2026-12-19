@@ -69,7 +69,7 @@ export default function EsHubPage() {
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-yellow/10 border border-yellow/25 text-sm font-semibold mb-4">
             <span>{'\ud83c\uddea\ud83c\uddf8'}</span>
-            <span className="text-dark">Servicio en Espa\u00f1ol</span>
+            <span className="text-dark">{'Servicio en Espa\u00f1ol'}</span>
           </div>
 
           <h1 className="font-display text-[clamp(2rem,4.5vw,3.2rem)] font-extrabold tracking-tight leading-[1.1] text-dark mb-4">

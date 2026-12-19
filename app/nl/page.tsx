@@ -69,7 +69,7 @@ export default function NlHubPage() {
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-yellow/10 border border-yellow/25 text-sm font-semibold mb-4">
             <span>{'\ud83c\uddf3\ud83c\uddf1'}</span>
-            <span className="text-dark">Nederlandse Service</span>
+            <span className="text-dark">Communicatie in het Engels</span>
           </div>
 
           <h1 className="font-display text-[clamp(2rem,4.5vw,3.2rem)] font-extrabold tracking-tight leading-[1.1] text-dark mb-4">
@@ -175,7 +175,7 @@ export default function NlHubPage() {
               <svg width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
             </Link>
             <a
-              href={`https://wa.me/${PHONE_PT.replace('+', '')}?text=Hallo%20VITFIX%2C%20ik%20heb%20hulp%20nodig%20met%20mijn%20vastgoed%20in%20Porto`}
+              href={`https://wa.me/${PHONE_PT.replace('+', '')}?text=Hello%20VITFIX%2C%20I%20need%20help%20with%20my%20property%20in%20Porto`}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center justify-center gap-2 bg-[#25D366] text-white font-display font-bold rounded-full px-8 py-4 text-base hover:bg-[#20BD5A] hover:-translate-y-0.5 transition-all shadow-lg"

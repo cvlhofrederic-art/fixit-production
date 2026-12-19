@@ -22,6 +22,8 @@ const LABELS: Record<string, {
   orWhatsApp: string
   learnMore: string
   emergencyService: string
+  // Message WhatsApp prérempli, dans une langue que l'équipe lit : en anglais pour les pages nl.
+  whatsappMessage: string
 }> = {
   fr: {
     services: 'Nos Services',
@@ -36,6 +38,7 @@ const LABELS: Record<string, {
     orWhatsApp: 'Ou contactez-nous par WhatsApp',
     learnMore: 'En savoir plus',
     emergencyService: 'r\u00e9paration',
+    whatsappMessage: 'Bonjour VITFIX, j\'ai besoin d\'aide pour mon bien \u00e0 Porto',
   },
   nl: {
     services: 'Onze Diensten',
@@ -50,6 +53,7 @@ const LABELS: Record<string, {
     orWhatsApp: 'Of neem contact op via WhatsApp',
     learnMore: 'Meer informatie',
     emergencyService: 'reparatie',
+    whatsappMessage: 'Hello VITFIX, I need help with my property in Porto',
   },
   es: {
     services: 'Nuestros Servicios',
@@ -64,6 +68,7 @@ const LABELS: Record<string, {
     orWhatsApp: 'O cont\u00e1ctenos por WhatsApp',
     learnMore: 'M\u00e1s informaci\u00f3n',
     emergencyService: 'reparaci\u00f3n',
+    whatsappMessage: 'Hola VITFIX, necesito ayuda con mi propiedad en Oporto',
   },
 }
 
@@ -229,7 +234,7 @@ export default function InvestorPageTemplate({ page }: { page: InvestorPage }) {
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
               <a
-                href={`https://wa.me/${PHONE_PT.replace('+', '')}?text=Hello%20VITFIX%2C%20I%20need%20help%20with%20my%20property%20in%20Porto`}
+                href={`https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(labels.whatsappMessage)}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center justify-center gap-2 bg-[#25D366] text-white font-display font-bold rounded-full px-8 py-4 text-base hover:bg-[#20BD5A] hover:-translate-y-0.5 transition-all shadow-lg"
