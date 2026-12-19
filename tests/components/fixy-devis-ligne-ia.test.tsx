@@ -177,4 +177,18 @@ describe('Fixy, IA en panne : lecture locale du message', () => {
     const rdv = await demander('RDV mardi 15h taille de rosiers Mme Dupont', '✓ Confirmer', [...CATALOGUE, rosiers], 'onCreateRdv')
     expect(rdv).toMatchObject({ time: '15:00', service_id: 's3' })
   })
+
+  // 19/12/2026 : l'adresse lue gardait le montant qui la suit, le devis s'ouvrait à l'adresse « 12 rue des Lilas 250 € ».
+  it('adresse suivie du montant : le devis part à l’adresse seule, avec le montant dicté', async () => {
+    etat.iaEnPanne = true
+    const devis = await demander('fais un devis pour Lefevre au 12 rue des Lilas 250 €', '✓ Confirmer')
+    expect(devis).toMatchObject({ clientAddress: '12 rue des Lilas', address: '12 rue des Lilas' })
+    expect(devis.lines).toEqual([expect.objectContaining({ prixTtc: 250 })])
+  })
+
+  it('rendez-vous : l’adresse s’arrête avant le montant', async () => {
+    etat.iaEnPanne = true
+    const rdv = await demander('RDV mardi 15h au 12 rue des Lilas 80 € Mme Dupont', '✓ Confirmer', CATALOGUE, 'onCreateRdv')
+    expect(rdv).toMatchObject({ time: '15:00', address: '12 rue des Lilas' })
+  })
 })

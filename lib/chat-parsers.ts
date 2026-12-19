@@ -372,8 +372,9 @@ const FIN_MORADA_PT = new Set([
 ])
 const DIA_SEMANA_PT = /^(?:(?:segunda|ter[çc]a|quarta|quinta|sexta)(?:-feira)?|s[áa]bado|domingo)$/
 // Montant qui commence au mot lu : « € », ou un nombre suivi de « € » ou de « euro(s) » (« 250€ », « 1.250 euros ») ;
-// « Euro » seul n'en est pas un (« Rua do Euro 2004 »). Après le numéro, aussi un montant à groupes de milliers
-// (« Rua das Flores 12 1 250 € » : numéro 12, montant 1 250).
+// « Euro » seul n'en est pas un (« Rua do Euro 2004 »). Après le numéro de la morada, et dès le premier mot de
+// l'adresse française (adresseFr), aussi un montant à groupes de milliers (« Rua das Flores 12 1 250 € » : numéro 12,
+// montant 1 250).
 const DEBUT_MONTANT = /^(?:€|\d[\d.,]{0,12}\s{0,3}(?:€|euros?(?![a-zà-ÿ])))/i
 const DEBUT_MONTANT_GROUPE = /^\d{1,3}(?:[ \u00A0\u202F\u2009]\d{3}){1,2}(?:[.,]\d{1,2})?\s{0,3}(?:€|euros?(?![a-zà-ÿ]))/i
 function moradaPtTrecho(text: string): { valor: string; inicio: number; fim: number } | null {
@@ -399,12 +400,50 @@ function moradaPtTrecho(text: string): { valor: string; inicio: number; fim: num
   return mots.length > 0 ? { valor: mots.join(' '), inicio, fim } : null
 }
 
+// Adresse (français) : « au 12 rue des Lilas », « chez 4 place Bellecour », « adresse 7 bd Voltaire ». Mots qui suivent,
+// à partir du numéro, jusqu'à une virgule ou un mot qui commence par « à », « pour », « le », un jour, « demain » ou
+// « aujourd » (comme avant), ou jusqu'à un montant : « 250 € », « (180 euros) », ou à groupes de milliers
+// (« 1 250 € ») dès le premier mot. L'intitulé du montant (« prix », « montant », « : ») ne reste pas au bout de
+// l'adresse. Un départ suivi d'un montant (« un devis à 250 € au 12 rue des Lilas ») laisse chercher le suivant.
+// Lecture mot par mot, linéaire. Avant le 19/12/2026, le montant qui suivait l'adresse y entrait
+// (« 12 rue des Lilas 250 € »).
+const FIN_ADRESSE_FR = /^(?:à|pour|le|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|demain|aujourd)/i
+const INTITULE_MONTANT_FR = /^(?:prix|montant|total|de|environ|env)?[^a-zà-ÿ\d]*$/i
+
+/** Un montant commence à la position i, au besoin après un « ( », « ~ » ou « ≈ » collé (« (250 €) », « ~250 € »). */
+function montantEn(texte: string, i: number): boolean {
+  const reste = texte.slice('(~≈'.includes(texte[i]) ? i + 1 : i)
+  return DEBUT_MONTANT.test(reste) || DEBUT_MONTANT_GROUPE.test(reste)
+}
+
+/** Adresse qui commence au début de `suite` (un chiffre) ; vide si un montant commence là. */
+function adresseFrDepuis(suite: string): string {
+  let fin = 0
+  let finAvantMontant = 0
+  for (const m of suite.matchAll(/\S+/g)) {
+    const mot = m[0]
+    const i = m.index ?? 0
+    if (montantEn(suite, i)) return suite.slice(0, finAvantMontant).trim()
+    if (FIN_ADRESSE_FR.test(mot)) break
+    const virgule = mot.indexOf(',')
+    fin = i + (virgule === -1 ? mot.length : virgule)
+    if (virgule !== -1) break
+    if (!INTITULE_MONTANT_FR.test(mot)) finAvantMontant = fin
+  }
+  return suite.slice(0, fin).trim()
+}
+
+function adresseFr(text: string): string | null {
+  for (const debut of text.matchAll(/(?:au|à|chez|adresse)\s+(?=\d)/gi)) {
+    const adresse = adresseFrDepuis(text.slice((debut.index ?? 0) + debut[0].length))
+    if (adresse) return adresse
+  }
+  return null
+}
+
 export function parseAddress(text: string, langue: LangueMessage = 'fr'): string | null {
   if (langue === 'pt') return moradaPtTrecho(text)?.valor ?? null
-  // "au 123 rue X" or "à 123 avenue Y"
-  const match = text.match(/(?:au|à|chez|adresse)\s+(\d+.*?)(?:\s*,\s*|\s+(?:à|pour|le|mardi|lundi|mercredi|jeudi|vendredi|samedi|dimanche|demain|aujourd)|\s*$)/i)
-  if (match) return match[1].trim()
-  return null
+  return adresseFr(text)
 }
 
 // ══════════════ INTENT DETECTION ══════════════
