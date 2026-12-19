@@ -45,7 +45,7 @@ const ROUTES = [
   {
     route: '/api/document-cancel',
     POST: (await import('@/app/api/document-cancel/route')).POST,
-    corps: { docType: 'devis', numero: 'ORC-2026-004', reason: 'Erro de digitação' },
+    corps: { docType: 'devis', numero: 'ORC-2026-004', reason: 'Erro de escrita' },
   },
 ] as const
 
