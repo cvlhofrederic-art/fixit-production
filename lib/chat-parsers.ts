@@ -442,9 +442,9 @@ function moradaPtTrecho(text: string): { valor: string; inicio: number; fim: num
 // à partir du numéro, jusqu'à une virgule ou un mot qui commence par « à », « pour », « le », un jour, « demain » ou
 // « aujourd » (comme avant), ou jusqu'à un montant : « 250 € », « (180 euros) », « env.250 € », ou à groupes de
 // milliers (« 1 250 € ») dès le premier mot. Les intitulés de INTITULES_MONTANT_FR et la ponctuation seule qui
-// précèdent le montant ne restent pas au bout de l'adresse. Un départ suivi d'un montant (« un devis à 250 € au 12 rue
-// des Lilas ») laisse chercher le suivant. Lecture mot par mot, linéaire. Avant le 19/12/2026, le montant qui suivait
-// l'adresse y entrait (« 12 rue des Lilas 250 € »).
+// précèdent le montant, séparés de lui ou collés (« (env.250 € »), ne restent pas au bout de l'adresse. Un départ
+// suivi d'un montant (« un devis à 250 € au 12 rue des Lilas ») laisse chercher le suivant. Lecture mot par mot,
+// linéaire. Avant le 19/12/2026, le montant qui suivait l'adresse y entrait (« 12 rue des Lilas 250 € »).
 const FIN_ADRESSE_FR = /^(?:à|pour|le|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|demain|aujourd)/i
 // Intitulés d'un montant, comparés en minuscules sans la ponctuation qui les entoure (« (prix », « env. ») ; le mot vide
 // est la ponctuation seule (« : », « - »).
@@ -452,16 +452,26 @@ const INTITULES_MONTANT_FR = new Set([
   '', 'prix', 'montant', 'total', 'de', 'un', "d'un", 'd’un', 'environ', "d'environ", 'd’environ', 'env', 'soit',
   'forfait', 'tarif', 'coût', 'cout', 'ttc', 'ht',
 ])
-// Ce qui peut coller au montant, devant lui : « ( », « ~ », « ≈ », « : », ou un intitulé suivi d'un point ou de
-// deux-points (« env.250 € », « prix:250€ », que parseAmount lit 250).
-const AVANT_MONTANT_COLLE = /^(?:(?:prix|montant|total|env|environ)[.:]|[(~≈:])/i
+// Début du mot jusqu'au premier chiffre ou « € » : ce qui peut coller au montant, devant lui. Il est sauté quand c'est
+// un intitulé de INTITULES_MONTANT_FR ou de la ponctuation seule (« (env.250 € », « TTC:250€ », « prix=250€ »,
+// « ~250 € », que parseAmount lit 250). Derrière un début non vide, un montant à groupes de milliers n'est cherché
+// qu'après un intitulé ou l'un des signes de AVANT_GROUPE (« (1 250 € », « ~1 250 € ») ; après une autre ponctuation,
+// c'est un complément d'adresse suivi d'un montant (« apt #3 250 € » : l'adresse garde « #3 », parseAmount lit 250).
+// Limite connue : une virgule collée en fait un seul nombre (« apt #3,250 € » : parseAmount lit 3 250 et l'adresse
+// s'arrête avant « #3 »).
+const AVANT_CHIFFRE = /^[^\d€\s]*/
+const AVANT_GROUPE = /[(:=«"'~≈]$/
 const LETTRE_OU_CHIFFRE = /[a-zà-ÿ\d]/i
 
-/** Un montant commence à la position i, au besoin après ce qui peut y coller (AVANT_MONTANT_COLLE). */
+/** Un montant commence à la position i, au besoin après un intitulé ou une ponctuation collés devant lui. */
 function montantEn(texte: string, i: number): boolean {
   const debut = texte.slice(i)
-  const reste = debut.slice(AVANT_MONTANT_COLLE.exec(debut)?.[0].length ?? 0)
-  return DEBUT_MONTANT.test(reste) || DEBUT_MONTANT_GROUPE.test(reste)
+  const colle = AVANT_CHIFFRE.exec(debut)?.[0] ?? ''
+  const noyau = noyauMot(colle)
+  if (!INTITULES_MONTANT_FR.has(noyau)) return false
+  const reste = debut.slice(colle.length)
+  const groupe = colle === '' || noyau !== '' || AVANT_GROUPE.test(colle)
+  return DEBUT_MONTANT.test(reste) || (groupe && DEBUT_MONTANT_GROUPE.test(reste))
 }
 
 /** Mot en minuscules, sans la ponctuation qui l'entoure (« (prix: » donne « prix », « - » donne le mot vide). */
