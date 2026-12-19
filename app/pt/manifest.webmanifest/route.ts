@@ -8,13 +8,15 @@
 // Référencé dans `app/pt/layout.tsx` via `metadata.manifest = '/pt/manifest.webmanifest'`.
 // Source : developers.google.com/web/manifest + MDN Web App Manifest scope.
 
+import { concelhosDaGrelha } from '@/lib/seo/pt-meta'
+
 export const runtime = 'nodejs'
 
 const PT_MANIFEST = {
   name: 'VITFIX — Profissionais BTP em Portugal',
   short_name: 'VITFIX',
   description:
-    'Encontre profissionais verificados em Marco de Canaveses, Penafiel, Amarante, Porto e região do Tâmega e Sousa. Canalizador, eletricista, pintor.',
+    `Encontre profissionais verificados em ${concelhosDaGrelha('curta')}. Canalizador, eletricista, pintor.`,
   start_url: '/pt/',
   scope: '/pt/',
   display: 'standalone',

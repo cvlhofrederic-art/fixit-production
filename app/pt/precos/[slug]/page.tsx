@@ -2,6 +2,8 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { PHONE_PT } from '@/lib/constants'
+import { CITIES } from '@/lib/data/seo-pages-data'
+import { emConcelho, nomeServicoNaCidade } from '@/lib/seo/pt-meta'
 
 // ── Price data per service ──
 
@@ -413,7 +415,7 @@ export default async function PrecosServicePage({ params }: { params: Promise<{ 
                 >
                   <span className="text-xl">{guide.icon}</span>
                   <div>
-                    <span className="font-semibold text-dark group-hover:text-yellow transition-colors">{guide.name} em {city.name}</span>
+                    <span className="font-semibold text-dark group-hover:text-yellow transition-colors">{nomeServicoNaCidade(guide, CITIES.find((c) => c.slug === city.slug) ?? { distrito: '' })} {emConcelho(city.name)}</span>
                     <span className="block text-xs text-text-muted">Ver profissionais</span>
                   </div>
                 </Link>

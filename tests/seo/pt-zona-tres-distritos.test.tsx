@@ -35,7 +35,7 @@ import { BLOG_ARTICLES, CITIES, getAllPageCombos } from '@/lib/data/seo-pages-da
 import { DESCRICAO_MAX, SUFIXO_MARCA, TITULO_MAX, dosDistritos, enumerar, nosDistritos, zonaDistritos } from '@/lib/seo/pt-meta'
 import { TELEFONE_PT_TEXTE } from '@/lib/seo/entite-pt'
 import { prazoDistritoPara, prazoPara } from '@/lib/seo/pt-provas-locais'
-import { comChantiersGrelha, comFotosEquipa, getAllPtSitemapUrls } from '@/lib/sitemap-pt-pages'
+import { comAuditoriaSeo, comChantiersGrelha, comFotosEquipa, getAllPtSitemapUrls } from '@/lib/sitemap-pt-pages'
 import { DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_LIGACOES_AGUEDA_TELHADOS, DATA_LIGACOES_DISTRITO, DATA_LIGACOES_FACHADAS_TV, DATA_PONTE_DE_LIMA, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
 import provas from '@/data/seo/local-proof.json'
 
@@ -297,13 +297,15 @@ describe('dates : DATA_ZONA_DISTRITOS sur les seules pages dont le texte ou les 
       const combo = grelha ? getAllPageCombos().find((c) => c.slug === grelha[1]) : undefined
       const data = comFotosEquipa(chemin, DATA_ZONA_DISTRITOS)
       const antes = combo ? comChantiersGrelha(combo.service.slug, combo.city.slug, data) : data
-      return [antes, pontesDeLima.has(chemin) ? DATA_PONTE_DE_LIMA : '', viana.has(chemin) ? DATA_VIANA_DO_CASTELO : ''].sort((a, b) => a.localeCompare(b)).at(-1)!
+      // Puis l'audit SEO de décembre 2026 sur les pages dont il a changé le contenu (comAuditoriaSeo).
+      return comAuditoriaSeo(chemin, [antes, pontesDeLima.has(chemin) ? DATA_PONTE_DE_LIMA : '', viana.has(chemin) ? DATA_VIANA_DO_CASTELO : ''].sort((a, b) => a.localeCompare(b)).at(-1)!)
     }
     const aindaNoDia = attendues.filter((c) => depois(c) === DATA_ZONA_DISTRITOS)
     for (const c of attendues.filter((a) => !aindaNoDia.includes(a))) expect(date(c), c).toBe(depois(c))
-    // Même jour, même lot : les trois pages d'Águeda qui lient limpeza de telhados (DATA_LIGACOES_AGUEDA_TELHADOS).
+    // Même jour, même lot : les trois pages d'Águeda qui lient limpeza de telhados (DATA_LIGACOES_AGUEDA_TELHADOS), sauf celles
+    // que l'audit SEO de décembre 2026 a changées depuis (poda-arvores-agueda : titre).
     const agueda = ['/pt/servicos/limpeza-de-terrenos-agueda/', '/pt/servicos/terraplanagem-agueda/', '/pt/servicos/poda-arvores-agueda/']
-    const memeJour = DATA_LIGACOES_AGUEDA_TELHADOS === DATA_ZONA_DISTRITOS ? agueda : []
+    const memeJour = DATA_LIGACOES_AGUEDA_TELHADOS === DATA_ZONA_DISTRITOS ? agueda.filter((c) => comAuditoriaSeo(c, DATA_ZONA_DISTRITOS) === DATA_ZONA_DISTRITOS) : []
     const datadas = urls.filter((u) => u.lastModified === DATA_ZONA_DISTRITOS).map((u) => u.url.replace(BASE, '')).sort((a, b) => a.localeCompare(b))
     expect(datadas).toEqual([...aindaNoDia, ...memeJour].sort((a, b) => a.localeCompare(b)))
     for (const slug of ['capoto-isolamento-termico-quanto-custa', 'humidade-parede-causas-reparacao']) {
@@ -313,8 +315,9 @@ describe('dates : DATA_ZONA_DISTRITOS sur les seules pages dont le texte ou les 
 
   it('grille du distrito do Porto : date des liens d’origine gardée (lien et ancre inchangés)', () => {
     for (const city of CITIES.filter((c) => c.distrito === 'Porto')) {
-      expect(date(`/pt/servicos/telhador-${city.slug}/`), city.slug).toBe(DATA_LIGACOES_DISTRITO)
-      for (const m of ['impermeabilizacao', 'pintor', 'pedreiro', 'limpeza-condominio']) expect(date(`/pt/servicos/${m}-${city.slug}/`), `${m}-${city.slug}`).toBe(DATA_LIGACOES_FACHADAS_TV)
+      // Sauf la date de l'audit SEO de décembre 2026 sur les pages dont il a changé le titre ou le H1 (comAuditoriaSeo).
+      expect(date(`/pt/servicos/telhador-${city.slug}/`), city.slug).toBe(comAuditoriaSeo(`/pt/servicos/telhador-${city.slug}/`, DATA_LIGACOES_DISTRITO))
+      for (const m of ['impermeabilizacao', 'pintor', 'pedreiro', 'limpeza-condominio']) expect(date(`/pt/servicos/${m}-${city.slug}/`), `${m}-${city.slug}`).toBe(comAuditoriaSeo(`/pt/servicos/${m}-${city.slug}/`, DATA_LIGACOES_FACHADAS_TV))
     }
   })
 

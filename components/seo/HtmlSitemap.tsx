@@ -62,7 +62,8 @@ export function buildSitemapBreadcrumbSchema(currentUrl: string, currentLabel: s
 
 export interface SitemapServiceCombo {
   service: { slug: string; name: string }
-  combos: { slug: string; city: { name: string } }[]
+  /** `rotulo` : libellé du lien quand « métier préposition ville » ne convient pas (PT : « no Porto », « na Maia »). */
+  combos: { slug: string; city: { name: string }; rotulo?: string }[]
 }
 
 export interface SitemapBlogArticle {
@@ -160,7 +161,7 @@ export default function HtmlSitemap(props: HtmlSitemapProps) {
                   {combos.map(c => (
                     <li key={c.slug}>
                       <Link href={`${props.servicesByCityRoot}/${c.slug}/`} className="text-dark/80 hover:text-yellow hover:underline">
-                        {service.name} {props.servicesByCityComboPrefix} {c.city.name}
+                        {c.rotulo ?? `${service.name} ${props.servicesByCityComboPrefix} ${c.city.name}`}
                       </Link>
                     </li>
                   ))}
