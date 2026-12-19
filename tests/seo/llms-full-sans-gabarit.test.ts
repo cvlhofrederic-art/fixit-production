@@ -35,7 +35,7 @@ describe('GET /llms-full.txt', () => {
     expect(texte).toContain(`${DESCRIPTION}Menuisier disponible rapidement.`)
   })
 
-  it('arrête une description trop longue à la dernière phrase entière, en 150 caractères au plus', async () => {
+  it('publie entière une description de 150 caractères au plus, arrête une plus longue à la dernière phrase entière', async () => {
     const texte = await lireFichier()
     // Sans ville, la description du vide-maison dépasse encore 150 caractères : sa dernière phrase part entière, au lieu
     // de « Débarras gratuit si objets » (sans « de valeur ») que donnait une coupe sur la seule limite de mot.
@@ -52,6 +52,8 @@ describe('GET /llms-full.txt', () => {
     descriptions.forEach((description, i) => {
       const sansVille = gabarits[i].replaceAll(' em {city}', '').replaceAll(' à {city}', '')
       expect(description.length).toBeLessThanOrEqual(150)
+      // Une description qui tient en 150 caractères part entière : seul le lieu en est retiré.
+      if (sansVille.length <= 150) expect(description).toBe(sansVille)
       expect(sansVille.slice(0, description.length)).toBe(description)
       // La coupe tombe entre deux mots : jamais « Orçamento grát » pour « Orçamento grátis ».
       expect(sansVille.charAt(description.length)).not.toMatch(/[\p{L}\p{N}]/u)
