@@ -501,13 +501,13 @@ function HorairesBtp({
                               checked={isAssigned}
                               onChange={() => toggleDayService(day, service.id)}
                             />
-                            <span className="v5-chip" style={{ background: isAssigned ? 'var(--tv-primary-bg, #FFF8E1)' : '#F5F5F5', color: isAssigned ? 'var(--tv-primary, #F57F17)' : '#666' }}>{service.name}</span>
+                            <span className="v5-chip hor-lot" style={{ background: isAssigned ? 'var(--tv-primary-bg, #FFF8E1)' : '#F5F5F5', color: isAssigned ? 'var(--tv-primary, #F57F17)' : '#666' }}>{service.name}</span>
                           </label>
                         )
                       })}
                     </div>
                     {dayServiceIds.length === 0 && (
-                      <p style={{ fontSize: 11, color: '#999', marginTop: 6, fontStyle: 'italic' }}>{labels.noneSelected}</p>
+                      <p className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)', marginTop: 6, fontStyle: 'italic' }}>{labels.noneSelected}</p>
                     )}
                   </div>
                 )}

@@ -1010,7 +1010,7 @@ export default function RapportsSection({ artisan, bookings, services, onNavigat
                     <div className="astuce" style={{ marginBottom: 12, padding: '10px 12px', background: isV5 ? '#FFFBEB' : '#F9FAFB', borderRadius: 6, border: `1px solid ${isV5 ? '#FDE68A' : '#E5E7EB'}` }}>
                       <div style={{ fontSize: 11, fontWeight: 600, marginBottom: 6 }}>{isPt ? 'Selecione um cliente:' : 'Selectionner un client :'}</div>
                       {knownClients.length === 0 ? (
-                        <p style={{ fontSize: 11, color: '#999', fontStyle: 'italic' }}>{isPt
+                        <p style={{ fontSize: 11, color: 'var(--tv-text-secondary, #999)', fontStyle: 'italic' }}>{isPt
                           ? 'Nenhum cliente na base. Adicione clientes na secção Clientes ou no Portal cliente.'
                           : 'Aucun client dans la base. Ajoutez des clients via la section Base clients ou le Portail client.'}</p>
                       ) : (
@@ -1026,7 +1026,7 @@ export default function RapportsSection({ artisan, bookings, services, onNavigat
                               style={{ textAlign: 'left', justifyContent: 'flex-start', padding: '8px 10px', fontSize: 11 }}
                             >
                               <div><strong>{c.name}</strong></div>
-                              <div style={{ color: '#888', fontSize: 10 }}>
+                              <div style={{ color: 'var(--tv-text-mid, #888)', fontSize: 10 }}>
                                 {[c.phone, c.email, c.address].filter(Boolean).join(' · ') || (isPt ? 'Sem contactos' : 'Pas de coordonnees')}
                               </div>
                             </button>
@@ -1047,7 +1047,7 @@ export default function RapportsSection({ artisan, bookings, services, onNavigat
                             <button key={i} onMouseDown={() => selectClientSuggestion(c)}
                               className="w-full text-left px-3 py-2 text-xs hover:bg-[var(--v22-bg)] transition" style={{ borderBottom: `1px solid ${tv.border}` }}>
                               <div style={{ fontWeight: 600 }}>{c.name}</div>
-                              {c.phone && <div style={{ color: tv.textMuted, fontSize: 10 }}>{c.phone}</div>}
+                              {c.phone && <div className="rap-sugg-tel" style={{ color: tv.textMuted, fontSize: 10 }}>{c.phone}</div>}
                             </button>
                           ))}
                         </div>
@@ -1220,7 +1220,7 @@ export default function RapportsSection({ artisan, bookings, services, onNavigat
                               ✕
                             </button>
                             {photo?.lat && photo?.lng && (
-                              <div className="pastille-ronde" style={{ position: 'absolute', bottom: '2px', left: '2px', background: 'rgba(0,0,0,0.6)', color: '#fff', fontSize: '8px', padding: '1px 4px', borderRadius: '3px' }}>GPS</div>
+                              <div className="pastille-ronde pastille-bloc" style={{ position: 'absolute', bottom: '2px', left: '2px', background: 'rgba(0,0,0,0.6)', color: '#fff', fontSize: '8px', padding: '1px 4px', borderRadius: '3px' }}>GPS</div>
                             )}
                           </div>
                         )
@@ -1265,7 +1265,7 @@ export default function RapportsSection({ artisan, bookings, services, onNavigat
                                       <span style={{ background: tv.green, color: '#fff', borderRadius: '50%', width: '22px', height: '22px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', fontWeight: 'bold' }}>✓</span>
                                     </div>
                                   )}
-                                  <div style={{ fontSize: '8px', color: tv.textMuted, padding: '2px 4px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                  <div className="rap-photo-date" style={{ fontSize: '8px', color: tv.textMuted, padding: '2px 4px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                     {new Date(photo.taken_at).toLocaleDateString(dateFmtLocale)}
                                   </div>
                                 </button>

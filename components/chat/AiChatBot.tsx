@@ -418,9 +418,10 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
       const context = {
         aujourdhui,
         artisan_name: artisan?.company_name || 'Artisan',
+        // Description : son étiquette [unit|min|max] donne le prix que Fixy annonce (app/api/fixy-ai/route.ts).
         services: services.map((s: ServiceItem) => ({
           id: s.id, name: s.name, active: s.active !== false,
-          price_ht: s.price_ht, price_ttc: s.price_ttc, duration_minutes: s.duration_minutes,
+          price_ht: s.price_ht, price_ttc: s.price_ttc, duration_minutes: s.duration_minutes, description: s.description,
         })),
         availability: (availability || []).map((a: AvailabilitySlot) => ({
           id: a.id, day_of_week: a.day_of_week, is_available: a.is_available,
@@ -603,7 +604,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
       case 'create_facture': {
         const clientName = parseClientName(text, langue)
         const service = parseServiceMatch(text, services, langue)
-        const amount = parseAmount(text)
+        const amount = parseAmount(text, langue)
         const address = parseAddress(text, langue)
         const isFacture = intent === 'create_facture'
         const docType = isFacture ? 'facture' : 'devis'
@@ -969,7 +970,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
                       {msg.actionsExecuted.map((a, i) => (
                         <span
                           key={i}
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium ${
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bot-action ${
                             a.result === 'success'
                               ? 'bg-green-100 text-green-700'
                               : 'bg-red-100 text-red-700'
@@ -1141,7 +1142,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
               </button>
             </div>
             {voiceSupported && !isRecording && (
-              <p className="text-[10px] text-gray-500 mt-1 text-center">
+              <p className="text-[10px] text-gray-500 mt-1 text-center bot-aide">
                 {'🎤'} {locale === 'pt' ? 'Clique no microfone para ditar a sua mensagem' : 'Cliquez sur le micro pour dicter votre message'}
               </p>
             )}

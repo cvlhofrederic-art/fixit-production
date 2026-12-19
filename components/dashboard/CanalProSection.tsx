@@ -284,7 +284,7 @@ export default function CanalProSection({ artisan, orgRole }: { artisan: import(
         {/* ── Liste contacts ── */}
         <div style={{ width: 260, flexShrink: 0, display: 'flex', flexDirection: 'column', background: tv.surface, borderRight: `1px solid ${tv.border}` }}>
           <div style={{ padding: '10px 14px', borderBottom: `1px solid ${tv.border}` }}>
-            <div style={{ fontSize: 10, fontWeight: 600, color: tv.textMuted, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{isPt ? 'Contactos' : 'Contacts'}</div>
+            <div className="cpro-entete" style={{ fontSize: 10, fontWeight: 600, color: tv.textMuted, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{isPt ? 'Contactos' : 'Contacts'}</div>
           </div>
           <div className="canal-contacts" style={{ flex: 1, overflowY: 'auto' }}>
             {contacts.length === 0 ? (
@@ -396,7 +396,7 @@ export default function CanalProSection({ artisan, orgRole }: { artisan: import(
                       <div key={msg.id} style={{ display: 'flex', justifyContent: isMe ? 'flex-end' : 'flex-start' }}>
                         <div className={isMe ? 'v22-chat-bubble v22-chat-bubble-user' : 'v22-chat-bubble v22-chat-bubble-assistant'} style={{ maxWidth: '75%' }}>
                           {!isMe && (
-                            <div style={{ fontSize: 10, fontWeight: 600, color: tv.textMuted, marginBottom: 4 }}>
+                            <div className="cpro-nom" style={{ fontSize: 10, fontWeight: 600, color: tv.textMuted, marginBottom: 4 }}>
                               {msg.sender_name}
                               {msg.sender_role && <span className={ROLE_TAG_CLASS[msg.sender_role] || 'v22-tag v22-tag-gray'} style={{ marginLeft: 6, fontSize: 9 }}>{isPt ? ROLES_EXPEDITEUR_PT[msg.sender_role] ?? msg.sender_role : msg.sender_role}</span>}
                             </div>
@@ -417,7 +417,7 @@ export default function CanalProSection({ artisan, orgRole }: { artisan: import(
                             } catch { return null }
                             return null
                           })()}
-                          <div style={{ fontSize: 10, marginTop: 4, color: isMe ? 'rgba(0,0,0,0.5)' : tv.textMuted }}>
+                          <div className="cpro-heure" style={{ fontSize: 10, marginTop: 4, color: isMe ? 'rgba(0,0,0,0.5)' : tv.textMuted }}>
                             {new Date(msg.created_at).toLocaleTimeString(dateFmtLocale, { hour: '2-digit', minute: '2-digit' })}
                             {msg.read_at && isMe && (isPt ? ' · Lida' : ' · Lu')}
                           </div>
