@@ -51,6 +51,12 @@ export default function DocumentCancelModal({
   const docLabel = docType === 'facture'
     ? (isPt ? 'fatura' : 'facture')
     : (isPt ? 'orçamento' : 'devis')
+  // Identifiant joint s'il désigne un seul document (UUID, ou horodatage historique) : le serveur vérifie la ligne
+  // trouvée par numéro.
+  const champIdentifiant = isStableDocId(docId) || isLegacyDocId(docId) ? { id: docId } : {}
+  // Accord du participe : fatura anulada, orçamento anulado ; facture annulée, devis annulé.
+  const accordPt = docType === 'facture' ? 'a' : 'o'
+  const accordFr = docType === 'facture' ? 'e' : ''
 
   async function handleSubmit() {
     if (reason.trim().length < 5) {
@@ -71,7 +77,7 @@ export default function DocumentCancelModal({
       const res = await fetch('/api/document-cancel', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeader },
-        body: JSON.stringify({ docType, numero: docNumber, reason: reason.trim(), ...(isStableDocId(docId) || isLegacyDocId(docId) ? { id: docId } : {}) }),
+        body: JSON.stringify({ docType, numero: docNumber, reason: reason.trim(), ...champIdentifiant }),
       })
       const data = await res.json()
       if (!res.ok) {
@@ -83,8 +89,8 @@ export default function DocumentCancelModal({
         return
       }
       toast.success(isPt
-        ? `${docLabel} ${docNumber} anulad${docType === 'facture' ? 'a' : 'o'}`
-        : `${docLabel} ${docNumber} annulé${docType === 'facture' ? 'e' : ''}`)
+        ? `${docLabel} ${docNumber} anulad${accordPt}`
+        : `${docLabel} ${docNumber} annulé${accordFr}`)
       onCancelled()
       onClose()
     } catch (e) {
