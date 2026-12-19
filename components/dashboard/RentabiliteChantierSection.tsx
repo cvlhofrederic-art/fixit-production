@@ -632,7 +632,7 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
                   className={isV5 ? 'v5-fi' : 'v22-input'}
                   style={{ width: 70, textAlign: 'right' }}
                 />
-                <span style={{ fontSize: 11, color: '#999' }}>&euro;/h</span>
+                <span className="rent-petit" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)' }}>&euro;/h</span>
               </div>
             ))}
           </div>
@@ -733,18 +733,18 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
                   <div key={f.chantier.id} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
                     <div style={{ display: 'flex', gap: 3, alignItems: 'flex-end', height: 130 }}>
                       <div style={{ width: 18, height: budgetH, background: 'var(--tv-primary-fill, #FFD54F)', borderRadius: '3px 3px 0 0', position: 'relative' }}>
-                        <span style={{ position: 'absolute', top: -16, left: '50%', transform: 'translateX(-50%)', fontSize: 9, fontWeight: 600, color: 'var(--tv-text-secondary, #666)', whiteSpace: 'nowrap' }}>{fmt(budget / 1000)}k</span>
+                        <span className="rent-col" style={{ position: 'absolute', top: -16, left: '50%', transform: 'translateX(-50%)', fontSize: 9, fontWeight: 600, color: 'var(--tv-text-secondary, #666)', whiteSpace: 'nowrap' }}>{fmt(budget / 1000)}k</span>
                       </div>
                       <div style={{ width: 18, height: realH, background: isOver ? 'var(--tv-red, #EF5350)' : 'var(--tv-av-o, #FFA726)', borderRadius: '3px 3px 0 0', position: 'relative' }}>
-                        <span style={{ position: 'absolute', top: -16, left: '50%', transform: 'translateX(-50%)', fontSize: 9, fontWeight: 600, color: 'var(--tv-text-secondary, #666)', whiteSpace: 'nowrap' }}>{fmt(f.coutTotal / 1000)}k{isOver ? ' ⚠️' : ''}</span>
+                        <span className="rent-col" style={{ position: 'absolute', top: -16, left: '50%', transform: 'translateX(-50%)', fontSize: 9, fontWeight: 600, color: 'var(--tv-text-secondary, #666)', whiteSpace: 'nowrap' }}>{fmt(f.coutTotal / 1000)}k{isOver ? ' ⚠️' : ''}</span>
                       </div>
                     </div>
-                    <div style={{ fontSize: 10, color: '#999', textAlign: 'center' }}>{f.chantier.titre.slice(0, 10)}</div>
+                    <div className="rent-col" style={{ fontSize: 10, color: 'var(--tv-text-secondary, #999)', textAlign: 'center' }}>{f.chantier.titre.slice(0, 10)}</div>
                   </div>
                 )
               })}
             </div>
-            <div style={{ fontSize: 10, color: '#999', marginTop: 8 }}>
+            <div className="aide-champ" style={{ fontSize: 10, color: 'var(--tv-text-secondary, #999)', marginTop: 8 }}>
               {t('🟡 Budget prévu  •  🟠 Réalisé  •  🔴 Dépassement', '🟡 Orçamento previsto  •  🟠 Realizado  •  🔴 Ultrapassado')}
             </div>
           </div>
@@ -771,7 +771,7 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 600, fontSize: 13 }}>{f.chantier.titre}</div>
-                    <div style={{ color: '#999', fontSize: 11, marginTop: 2 }}>
+                    <div className="rent-petit" style={{ color: 'var(--tv-text-mid, #999)', fontSize: 11, marginTop: 2 }}>
                       {f.chantier.adresse || f.chantier.client} · {isPt ? STATUT_CHANTIER_PT[f.chantier.statut] ?? f.chantier.statut : f.chantier.statut}
                       {f.joursReel > 0 && ` · ${jours(f.joursReel, f.chantier)}`}
                     </div>
@@ -780,7 +780,7 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
                     <div style={{ fontWeight: 600, fontSize: 14, color: f.beneficeNet >= 0 ? 'var(--tv-green, #2E7D32)' : 'var(--tv-red, #C62828)' }}>
                       {f.beneficeNet >= 0 ? '+' : ''}{fmt(f.beneficeNet)} &euro;
                     </div>
-                    <div style={{ fontSize: 10, color: '#999' }}>
+                    <div className="rent-petit" style={{ fontSize: 10, color: 'var(--tv-text-mid, #999)' }}>
                       {fmtPct(f.margePercent)} · {fmt(f.caTotal)} &euro;{isPt ? ' faturados' : ' CA'}
                     </div>
                   </div>
@@ -859,7 +859,7 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
             <div>
               <div style={{ fontSize: 16, fontWeight: 600 }}>{selected.chantier.titre}</div>
-              <div style={{ color: '#999', fontSize: 12 }}>
+              <div className="aide-champ" style={{ color: 'var(--tv-text-mid, #999)', fontSize: 12 }}>
                 {selected.chantier.client} · {selected.chantier.adresse}
               </div>
             </div>
@@ -919,32 +919,32 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
                 <tr>
                   <td><DollarSign size={12} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 4 }} />{t("Chiffre d'affaires", 'Volume de negócios')}</td>
                   <td style={{ textAlign: 'right', fontWeight: 600, color: 'var(--tv-info, #1565C0)' }}>{fmt(selected.caTotal)} &euro;</td>
-                  <td style={{ textAlign: 'right', color: '#999' }}>100%</td>
+                  <td style={{ textAlign: 'right', color: 'var(--tv-text-secondary, #999)' }}>100%</td>
                 </tr>
                 <tr>
-                  <td><HardHat size={12} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 4 }} />{t("Main d'œuvre", 'Mão de obra')} <span style={{ color: '#999', fontSize: 10 }}>({fmt(selected.heuresTotal)}{isPt ? ' h' : 'h'} · {selected.nbOuvriers} {t('pers.', 'pess.')})</span></td>
+                  <td><HardHat size={12} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 4 }} />{t("Main d'œuvre", 'Mão de obra')} <span className="rent-petit" style={{ color: 'var(--tv-text-secondary, #999)', fontSize: 10 }}>({fmt(selected.heuresTotal)}{isPt ? ' h' : 'h'} · {selected.nbOuvriers} {t('pers.', 'pess.')})</span></td>
                   <td style={{ textAlign: 'right', color: 'var(--tv-red, #C62828)' }}>- {fmt(selected.coutMainOeuvre)} &euro;</td>
-                  <td style={{ textAlign: 'right', color: '#999' }}>{selected.caTotal > 0 ? fmtPct(selected.coutMainOeuvre / selected.caTotal * 100) : '—'}</td>
+                  <td style={{ textAlign: 'right', color: 'var(--tv-text-secondary, #999)' }}>{selected.caTotal > 0 ? fmtPct(selected.coutMainOeuvre / selected.caTotal * 100) : '—'}</td>
                 </tr>
                 <tr>
                   <td><Boxes size={12} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 4 }} />{t('Matériaux', 'Materiais')}</td>
                   <td style={{ textAlign: 'right', color: 'var(--tv-red, #C62828)' }}>- {fmt(selected.coutMateriaux)} &euro;</td>
-                  <td style={{ textAlign: 'right', color: '#999' }}>{selected.caTotal > 0 ? fmtPct(selected.coutMateriaux / selected.caTotal * 100) : '—'}</td>
+                  <td style={{ textAlign: 'right', color: 'var(--tv-text-secondary, #999)' }}>{selected.caTotal > 0 ? fmtPct(selected.coutMateriaux / selected.caTotal * 100) : '—'}</td>
                 </tr>
                 <tr>
                   <td><Fuel size={12} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 4 }} />{t('Carburant', 'Gasolina')}</td>
                   <td style={{ textAlign: 'right', color: 'var(--tv-red, #C62828)' }}>- {fmt(selected.coutCarburant)} &euro;</td>
-                  <td style={{ textAlign: 'right', color: '#999' }}>{selected.caTotal > 0 ? fmtPct(selected.coutCarburant / selected.caTotal * 100) : '—'}</td>
+                  <td style={{ textAlign: 'right', color: 'var(--tv-text-secondary, #999)' }}>{selected.caTotal > 0 ? fmtPct(selected.coutCarburant / selected.caTotal * 100) : '—'}</td>
                 </tr>
                 <tr>
                   <td><Milestone size={12} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 4 }} />{t('Péages', 'Portagens')}</td>
                   <td style={{ textAlign: 'right', color: 'var(--tv-red, #C62828)' }}>- {fmt(selected.coutPeages)} &euro;</td>
-                  <td style={{ textAlign: 'right', color: '#999' }}>{selected.caTotal > 0 ? fmtPct(selected.coutPeages / selected.caTotal * 100) : '—'}</td>
+                  <td style={{ textAlign: 'right', color: 'var(--tv-text-secondary, #999)' }}>{selected.caTotal > 0 ? fmtPct(selected.coutPeages / selected.caTotal * 100) : '—'}</td>
                 </tr>
                 <tr>
                   <td><Truck size={12} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 4 }} />{t('Autres frais', 'Outros custos')}</td>
                   <td style={{ textAlign: 'right', color: 'var(--tv-red, #C62828)' }}>- {fmt(selected.coutAutres)} &euro;</td>
-                  <td style={{ textAlign: 'right', color: '#999' }}>{selected.caTotal > 0 ? fmtPct(selected.coutAutres / selected.caTotal * 100) : '—'}</td>
+                  <td style={{ textAlign: 'right', color: 'var(--tv-text-secondary, #999)' }}>{selected.caTotal > 0 ? fmtPct(selected.coutAutres / selected.caTotal * 100) : '—'}</td>
                 </tr>
                 <tr style={{ background: selected.beneficeNet >= 0 ? 'var(--tv-green-light, #E8F5E9)' : 'var(--tv-red-bg, #FFEBEE)', fontWeight: 600 }}>
                   <td>{selected.beneficeNet >= 0 ? <CheckCircle size={12} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 4 }} /> : <AlertCircle size={12} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 4, color: 'var(--tv-red, #C62828)' }} />}{t('BÉNÉFICE NET', 'LUCRO LÍQUIDO')}</td>
@@ -977,7 +977,7 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
           {/* ── BARRE DE PROGRESSION ────────────────────────────────────── */}
           <div className={isV5 ? 'v5-card' : 'v22-card'} style={{ marginBottom: 16 }}>
             <div className={isV5 ? 'v5-st' : 'v22-section-title'}>{t('Répartition des coûts', 'Distribuição de custos')}</div>
-            <div className={isV5 ? 'v5-prog-row' : 'v22-progress-row'} style={{ height: 28, borderRadius: 6, overflow: 'hidden', background: 'var(--tv-border, #E8E8E8)' }}>
+            <div className={isV5 ? 'v5-prog-row rent-barre' : 'v22-progress-row'} style={{ height: 28, borderRadius: 6, overflow: 'hidden', background: 'var(--tv-border, #E8E8E8)' }}>
               {selected.coutTotal > 0 ? (
                 <>
                   <div style={{ width: `${(selected.coutMainOeuvre / selected.coutTotal) * 100}%`, background: 'var(--tv-av-b, #42A5F5)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 10, fontWeight: 600, minWidth: 30 }}>
@@ -1002,12 +1002,12 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
                   </div>
                 </>
               ) : (
-                <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#999', fontSize: 11 }}>
+                <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--tv-text-mid, #999)', fontSize: 11 }}>
                   {t('Aucun coût enregistré', 'Nenhum custo registado')}
                 </div>
               )}
             </div>
-            <div style={{ display: 'flex', gap: 16, marginTop: 8, fontSize: 10, color: '#999' }}>
+            <div className="aide-champ" style={{ display: 'flex', gap: 16, marginTop: 8, fontSize: 10, color: 'var(--tv-text-secondary, #999)' }}>
               <span><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: 'var(--tv-av-b, #42A5F5)', marginRight: 4, verticalAlign: 'middle' }} />{t("Main d'œuvre", 'Mão de obra')}</span>
               <span><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: 'var(--tv-av-o, #FFA726)', marginRight: 4, verticalAlign: 'middle' }} />{t('Matériaux', 'Materiais')}</span>
               {selected.coutCarburant > 0 && <span><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: '#8D6E63', marginRight: 4, verticalAlign: 'middle' }} />{t('Carburant', 'Gasolina')}</span>}
@@ -1019,7 +1019,7 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
           {/* ── SIMULATEUR ────────────────────────────────────────────────── */}
           <div className={isV5 ? 'v5-card' : 'v22-card'} style={{ marginBottom: 16 }}>
             <div className={isV5 ? 'v5-st' : 'v22-section-title'}><SlidersHorizontal size={14} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 6 }} />{t('Simulateur "Et si..."', 'Simulador "E se..."')}</div>
-            <p style={{ color: '#999', fontSize: 11, marginTop: 0, marginBottom: 14 }}>
+            <p className="aide-champ" style={{ color: 'var(--tv-text-mid, #999)', fontSize: 11, marginTop: 0, marginBottom: 14 }}>
               {t("Testez l'impact de changements sur votre rentabilité", 'Teste o impacto de mudanças na sua rentabilidade')}
             </p>
 
@@ -1083,7 +1083,7 @@ function SimKpi({ label, before, after, isGood, isV5 }: { label: string; before:
   return (
     <div className={isV5 ? 'v5-kpi' : 'v22-kpi'} style={{ textAlign: 'center' }}>
       <div className={isV5 ? 'v5-kpi-l' : 'v22-kpi-label'}>{label}</div>
-      <div style={{ fontSize: 11, color: '#999', textDecoration: 'line-through' }}>{before}</div>
+      <div className="rent-petit" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)', textDecoration: 'line-through' }}>{before}</div>
       <div className={isV5 ? 'v5-kpi-v' : 'v22-kpi-value'} style={{ fontSize: 18, color: isGood ? 'var(--tv-green, #2E7D32)' : 'var(--tv-red, #C62828)' }}>
         {isGood ? '↑' : '↓'} {after}
       </div>

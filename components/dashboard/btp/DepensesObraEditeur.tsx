@@ -106,7 +106,7 @@ function OrigineConta({ depense, isPt, euros }: Readonly<{ depense: DepenseDeCon
   const employe = depense.employe.trim()
   const de = employe ? ` de ${employe}` : ''
   return (
-    <span style={{ color: '#6A1B9A', fontSize: 10, border: '1px solid #CE93D8', borderRadius: 3, padding: '0 4px' }}
+    <span className="dep-conta" style={{ color: 'var(--tv-vio, #6A1B9A)', fontSize: 10, border: '1px solid var(--tv-vio-bg, #CE93D8)', borderRadius: 3, padding: '0 4px' }}
       title={isPt ? `Conta${de}${paye}. Corrige-se em Contas.` : `Note de frais${de}${paye}. Elle se corrige dans Notes de frais.`}>
       {isPt ? 'Conta' : 'Note de frais'}{employe ? ` · ${employe}` : ''}
     </span>
@@ -209,7 +209,7 @@ export function DepensesObraEditeur({ depenses, onAjouter, onRetirer, isPt, pays
       <div id="depenses-obra-titre" className={isV5 ? 'v5-fl' : 'v22-form-label'} style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
         <Package size={12} /> {isPt ? 'Despesas da obra (s/ IVA)' : 'Dépenses du chantier (HT)'}
       </div>
-      <div style={{ fontSize: 11, color: '#666', marginBottom: 4 }}>
+      <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #666)', marginBottom: 4 }}>
         {isPt
           ? 'Materiais, gasolina, portagens, aluguer, transporte… Contam na rentabilidade sem o IVA dedutível: o IVA que se recupera não é um custo. Se o IVA não for dedutível (ou só em parte), escolha a opção certa.'
           : 'Matériaux, carburant, péages, location, transport… Comptés dans la rentabilité hors TVA récupérable : la TVA qui se récupère n’est pas un coût. Si elle ne l’est pas (ou en partie), choisissez l’option qui convient.'}
@@ -220,13 +220,13 @@ export function DepensesObraEditeur({ depenses, onAjouter, onRetirer, isPt, pays
       </div>
 
       {depenses.length > 0 && (
-        <ul aria-labelledby="depenses-obra-titre" style={{ listStyle: 'none', margin: '0 0 6px', padding: 0, display: 'flex', flexDirection: 'column', gap: 3, maxHeight: 160, overflowY: 'auto' }}>
+        <ul aria-labelledby="depenses-obra-titre" className="dep-liste" style={{ listStyle: 'none', margin: '0 0 6px', padding: 0, display: 'flex', flexDirection: 'column', gap: 3, maxHeight: 160, overflowY: 'auto' }}>
           {depenses.map(d => (
-            <li key={d.id ?? `${d.date}-${d.label}`} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11, padding: '3px 6px', border: '1px solid #E0E0E0', borderRadius: 4 }}>
-              <span style={{ color: '#999', minWidth: 40 }}>{d.date ? new Date(`${d.date}T00:00:00Z`).toLocaleDateString(dl, { day: '2-digit', month: '2-digit', timeZone: 'UTC' }) : ''}</span>
+            <li key={d.id ?? `${d.date}-${d.label}`} className="frais-ligne" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11, padding: '3px 6px', border: '1px solid var(--tv-border, #E0E0E0)', borderRadius: 4 }}>
+              <span style={{ color: 'var(--tv-text-mid, #999)', minWidth: 40 }}>{d.date ? new Date(`${d.date}T00:00:00Z`).toLocaleDateString(dl, { day: '2-digit', month: '2-digit', timeZone: 'UTC' }) : ''}</span>
               <span style={{ flex: 1 }} title={d.notes ?? undefined}>{d.label}</span>
               {estDepenseDeConta(d) && <OrigineConta depense={d as DepenseDeConta} isPt={isPt} euros={euros} />}
-              <span style={{ color: '#999' }}>{libelleCategorie(d.category, isPt)}</span>
+              <span style={{ color: 'var(--tv-text-mid, #999)' }}>{libelleCategorie(d.category, isPt)}</span>
               <span style={{ fontWeight: 600 }}>{euros(montantDepense(d))}</span>
               {d.id && !estDepenseDeConta(d) && (
                 <button type="button" className={isV5 ? 'v5-btn v5-btn-sm' : 'v22-btn v22-btn-sm'} onClick={() => { void retirer(d) }}
@@ -243,7 +243,7 @@ export function DepensesObraEditeur({ depenses, onAjouter, onRetirer, isPt, pays
         </ul>
       )}
       {aucunMateriau && (
-        <div style={{ fontSize: 11, color: '#999', padding: '2px 6px 6px' }}>
+        <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)', padding: '2px 6px 6px' }}>
           {isPt ? 'Nenhuma compra de materiais registada: a rentabilidade usa uma estimativa de 15% do valor.' : 'Aucun achat de matériaux saisi : la rentabilité prend une estimation de 15 % du budget.'}
           {materiauxDesContas && (isPt
             ? ' As contas de materiais substituem-na quando a ultrapassam.'
@@ -271,15 +271,15 @@ export function DepensesObraEditeur({ depenses, onAjouter, onRetirer, isPt, pays
         </button>
       </div>
       {rappelIva && (
-        <div style={{ fontSize: 10, color: '#666', marginTop: 3 }}>{isPt ? rappelIva.pt : rappelIva.fr}</div>
+        <div className="aide-champ" style={{ fontSize: 10, color: 'var(--tv-text-mid, #666)', marginTop: 3 }}>{isPt ? rappelIva.pt : rappelIva.fr}</div>
       )}
-      <output aria-live="polite" style={{ display: 'block', fontSize: 10, color: '#2E7D32', marginTop: 3, minHeight: 13 }}>
+      <output aria-live="polite" className="aide-champ" style={{ display: 'block', fontSize: 10, color: 'var(--tv-green, #2E7D32)', marginTop: 3, minHeight: 13 }}>
         {valide && paye > horsIva && (isPt
           ? `Conta ${euros(horsIva)} (os ${euros(paye - horsIva)} de IVA recuperável não contam).`
           : `Compte ${euros(horsIva)} HT (les ${euros(paye - horsIva)} de TVA récupérable ne comptent pas).`)}
         {valide && paye === horsIva && (isPt ? `Conta ${euros(horsIva)}.` : `Compte ${euros(horsIva)}.`)}
         {montant.trim() !== '' && !Number.isFinite(paye) && (
-          <span style={{ color: '#C62828' }}>{isPt ? 'Valor inválido.' : 'Montant invalide.'}</span>
+          <span style={{ color: 'var(--tv-red, #C62828)' }}>{isPt ? 'Valor inválido.' : 'Montant invalide.'}</span>
         )}
       </output>
     </div>
