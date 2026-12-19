@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '@/lib/supabase'
 import { fetchAuthentifie } from '@/lib/fetch-authentifie'
 import { useLocale } from '@/lib/i18n/context'
+import { useFermetureParEchap } from '@/hooks/useFermetureParEchap'
 import { messageRefusDocuments } from '@/lib/documents/messages-refus'
 import type { RFQ, RFQItem, Offer, CreateRFQPayload } from '@/lib/rfq-types'
 
@@ -98,6 +99,7 @@ export default function RFQSection({ artisan, orgRole }: Props) {
   const [loading, setLoading] = useState(true)
   const [selectedRFQ, setSelectedRFQ] = useState<RFQ | null>(null)
   const [showCreate, setShowCreate] = useState(false)
+  useFermetureParEchap(showCreate, () => setShowCreate(false))
   const [submitting, setSubmitting] = useState(false)
   const [actionLoading, setActionLoading] = useState<string | null>(null)
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null)
@@ -277,8 +279,8 @@ export default function RFQSection({ artisan, orgRole }: Props) {
 
   return (
     <div className={isV5 ? 'v5-fade rfq-cadre' : ''}>
-      {/* Toast */}
-      {toast && (
+      {/* Toast, dans une zone d'annonce toujours présente : les lecteurs d'écran lisent le message qui y apparaît */}
+      <div role="status">{toast && (
         <div className={toast.ok ? 'bandeau-ecran' : 'bandeau-ecran err'} style={{
           position: 'fixed', top: 20, right: 20, zIndex: 9999,
           background: toast.ok ? '#1a1a1a' : '#C62828',
@@ -287,7 +289,7 @@ export default function RFQSection({ artisan, orgRole }: Props) {
         }}>
           {toast.msg}
         </div>
-      )}
+      )}</div>
 
       {/* Page Header */}
       <div style={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
@@ -497,6 +499,7 @@ export default function RFQSection({ artisan, orgRole }: Props) {
       {/* Create RFQ Modal */}
       {showCreate && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.3)', zIndex: 100, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+          role="dialog" aria-modal="true" aria-label={isPt ? 'Novo pedido de cotação' : 'Nouvelle demande de devis pro'}
           onClick={e => { if (e.target === e.currentTarget) setShowCreate(false) }}>
           <div className={isV5 ? 'v5-card v5-fade fen-carte' : 'v22-card'} style={{ width: '90%', maxWidth: 600, maxHeight: '85vh', overflow: 'auto' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>

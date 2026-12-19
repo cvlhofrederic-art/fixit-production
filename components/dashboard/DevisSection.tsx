@@ -9,8 +9,9 @@ import DocumentCancelModal from '@/components/DocumentCancelModal'
 import ConfirmDraftDeleteDialog from '@/components/ConfirmDraftDeleteDialog'
 import type { Artisan, Service, Booking } from '@/lib/types'
 import { useThemeVars } from './useThemeVars'
+import { useFermetureParEchap } from '@/hooks/useFermetureParEchap'
 import { downloadSavedDevis } from '@/lib/pdf/download-saved-devis'
-import { useDocumentCancel, isDocDraftStatus } from './useDocumentCancel'
+import { useDocumentCancel, isDocDraftStatus, estDevisTerminal } from './useDocumentCancel'
 import { supabase } from '@/lib/supabase'
 import { computeDocumentTotalHT } from '@/lib/devis-totals'
 import { getDocSeq, dedupeDocsByIdentity, stableDocId, optionsFusionPourRole, numeroPorteParUnAutreDocument } from '@/lib/devis-utils'
@@ -27,7 +28,7 @@ import { fetchNextDocNumber } from '@/lib/doc-number'
 import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
 import { fichePortugaise } from '@/lib/numerotation-prefixes'
 import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
-import { traducteurDevisBtp } from '@/lib/devis-btp-traduction'
+import { traducteurDevisBtp, type TraducteurDevisBtp } from '@/lib/devis-btp-traduction'
 import { messageEmissionArretee } from '@/lib/emission-hors-serveur'
 import { syncDocumentSafe } from '@/lib/document-sync'
 import type { ChampRecherche } from '@/lib/documents/recherche-documents'
@@ -64,14 +65,25 @@ function devisDansFiltre(doc: { status?: string; docNumber?: string }, filtre: F
 }
 
 /**
+ * Brouillon supprimable ? Règle des factures (estFactureBrouillon, FacturesSection) : un devis passé « envoyé » depuis la
+ * liste (boutons Email) sans numéro définitif, aucun ou provisoire BR-, n'a jamais été émis ; en base, il est resté un
+ * brouillon. Jusqu'au 18/12/2026, il recevait « Annuler » : sans numéro, la fenêtre d'annulation ne s'ouvrait pas ; avec
+ * un BR-, le serveur ne le trouvait pas. Il n'était ni supprimable ni annulable.
+ */
+function estDevisBrouillon(doc: { status?: string; docNumber?: string }): boolean {
+  if (doc.status === 'envoye' && !aNumeroDefinitif(doc)) return true
+  return isDocDraftStatus(doc.status, 'devis')
+}
+
+/**
  * Société BTP : refus d'une action que le serveur rattache au seul numéro du devis (annulation, « Accepté » ou
  * « Refusé ») quand un autre devis de la liste porte ce numéro : c'est l'autre devis qui serait modifié en base
- * (relecture adverse du lot numérotation, 16/11/2026).
+ * (relecture adverse du lot numérotation, 16/11/2026). Dit dans la langue de l'écran (décision n° 5 du 18/12/2026).
  */
-const messageNumeroDevisEnDouble = (numero: string, action: 'annulation' | 'statut'): string =>
+const messageNumeroDevisEnDouble = (numero: string, action: 'annulation' | 'statut', tx: TraducteurDevisBtp): string =>
   action === 'annulation'
-    ? `Deux devis portent le numéro ${numero} : l'annulation est bloquée tant que ce numéro est en double, pour ne pas annuler le mauvais.`
-    : `Deux devis portent le numéro ${numero} : son statut ne peut pas changer tant que ce numéro est en double, pour ne pas modifier le mauvais.`
+    ? tx("Deux devis portent le numéro {numero} : l'annulation est bloquée tant que ce numéro est en double, pour ne pas annuler le mauvais.", { numero })
+    : tx('Deux devis portent le numéro {numero} : son statut ne peut pas changer tant que ce numéro est en double, pour ne pas modifier le mauvais.', { numero })
 
 interface DevisLine {
   totalHT?: number
@@ -109,6 +121,13 @@ const isSameDoc = (a: DevisDocument, b: DevisDocument): boolean => {
   if (a.savedAt && b.savedAt) return a.savedAt === b.savedAt
   return false
 }
+
+/**
+ * Statuts qu'aucun bouton de la liste ne doit ramener à « envoyé » (statuts du navigateur et de la base), comme
+ * STATUTS_APRES_ENVOI des factures : avant le 19/12/2026, « Email », « 📧 » et « ✅ » le faisaient sur un devis refusé,
+ * qui retrouvait « Accepté / Refusé » et « Annuler » jusqu'au rechargement.
+ */
+const STATUTS_DEVIS_APRES_ENVOI = new Set(['accepted', 'accepte', 'signed', 'signe', 'rejected', 'refuse', 'expired', 'expire', 'cancelled', 'annule'])
 
 // getDocSeq déplacé dans lib/devis-utils.ts pour réutilisation par FacturesSection
 // (fix tri "du dernier émis au premier" cohérent sur devis + factures)
@@ -165,18 +184,21 @@ export default function DevisSection({
       sousCompte: estSousCompteSociete(artisan),
       // Pré-validé : le modal stylé en amont fait office de confirm() humain.
       confirmDraftDelete: () => true,
+      estBrouillon: estDevisBrouillon,
     })
 
   // Wrapper : pour les brouillons on ouvre un modal stylé (vs `confirm()` natif
   // moche). Pour les docs émis, le hook gère déjà son propre DocumentCancelModal.
   const handleRemoveDoc = (doc: DevisDocument) => {
-    if (isDocDraftStatus(doc.status, 'devis')) {
+    // Devis refusé ou expiré : statut terminal, rien à supprimer ni à annuler (les listes n'affichent aucun bouton).
+    if (estDevisTerminal(doc.status)) return
+    if (estDevisBrouillon(doc)) {
       setPendingDraftDelete(doc)
       return
     }
     // BTP : annulation refusée tant qu'un autre devis porte le même numéro (le serveur annule par numéro).
     if (orgRole === 'pro_societe' && doc.docNumber && numeroPorteParUnAutreDocument(doc, savedDocuments)) {
-      toast.error(messageNumeroDevisEnDouble(doc.docNumber, 'annulation'))
+      toast.error(messageNumeroDevisEnDouble(doc.docNumber, 'annulation', traducteurDevisBtp(locale)))
       return
     }
     _handleRemoveDocRaw(doc)
@@ -261,6 +283,7 @@ export default function DevisSection({
             open={!!cancellingDoc}
             docType="devis"
             docNumber={cancellingDoc.docNumber}
+            docId={cancellingDoc.id}
             onCancelled={handleCancelled}
             onClose={() => setCancellingDoc(null)}
           />
@@ -363,7 +386,7 @@ export default function DevisSection({
                           </button>
                           <button onClick={() => {
                             const { docNumber: _dn, id: _id, status: _st, sentAt: _sa, savedAt: _svd, signatureData: _sig, ...rest } = doc
-                            setConvertingDevis({ ...rest, id: Date.now().toString(), docType: 'devis', isDuplicate: true })
+                            setConvertingDevis({ ...rest, id: stableDocId(), docType: 'devis', isDuplicate: true })
                             setShowDevisForm(true)
                           }}
                             className="v22-btn v22-btn-sm" title={t('proDash.devis.dupliquerDevis')}>
@@ -398,7 +421,7 @@ export default function DevisSection({
                             className="v22-btn v22-btn-sm v22-btn-primary" title={t('proDash.devis.convertirFacture')}>
                             {'🧾'}
                           </button>
-                          {doc.status !== 'envoye' && (
+                          {doc.status !== 'envoye' && !STATUTS_DEVIS_APRES_ENVOI.has(doc.status ?? '') && (
                             <button onClick={() => {
                               const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
                               const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
@@ -419,6 +442,8 @@ export default function DevisSection({
                               const subject = encodeURIComponent(`${t('proDash.devis.title')} ${doc.docNumber} — ${artisan?.company_name || 'Fixit'}`)
                               const body = encodeURIComponent(`${t('proDash.devis.emailSalutation')} ${doc.clientName || ''},\n\n${t('proDash.devis.emailCorps')} ${doc.docNumber} ${t('proDash.devis.emailMontant')} ${totalHT.toFixed(2)} € ${t('proDash.devis.montantHT')}.\n\n${t('proDash.devis.emailCordialement')},\n${artisan?.company_name || ''}${artisan?.phone ? '\n' + artisan.phone : ''}`)
                               window.open(`mailto:${encodeURIComponent(doc.clientEmail ?? '')}?subject=${subject}&body=${body}`)
+                              // Accepté, signé, refusé, expiré : l'e-mail part, le statut ne recule pas.
+                              if (STATUTS_DEVIS_APRES_ENVOI.has(doc.status ?? '')) return
                               const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
                               const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
                               const now = new Date().toISOString()
@@ -433,16 +458,19 @@ export default function DevisSection({
                               {'📧'}
                             </button>
                           )}
-                          <button
-                            onClick={() => handleRemoveDoc(doc)}
-                            className="v22-btn v22-btn-sm"
-                            style={{ color: tv.red }}
-                            title={isDocDraftStatus(doc.status, 'devis')
-                              ? t('proDash.devis.supprimer')
-                              : (locale === 'pt' ? 'Anular' : 'Annuler')}
-                          >
-                            {isDocDraftStatus(doc.status, 'devis') ? '🗑️' : '🚫'}
-                          </button>
+                          {/* Devis refusé ou expiré : statut terminal, ni corbeille ni « Annuler ». */}
+                          {!estDevisTerminal(doc.status) && (
+                            <button
+                              onClick={() => handleRemoveDoc(doc)}
+                              className="v22-btn v22-btn-sm"
+                              style={{ color: tv.red }}
+                              title={estDevisBrouillon(doc)
+                                ? t('proDash.devis.supprimer')
+                                : (locale === 'pt' ? 'Anular' : 'Annuler')}
+                            >
+                              {estDevisBrouillon(doc) ? '🗑️' : '🚫'}
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -467,6 +495,7 @@ export default function DevisSection({
           open={!!cancellingDoc}
           docType="devis"
           docNumber={cancellingDoc.docNumber}
+          docId={cancellingDoc.id}
           onCancelled={handleCancelled}
           onClose={() => setCancellingDoc(null)}
         />
@@ -526,6 +555,7 @@ function DevisSectionV5({
   // directe existante) ou Facture d'acompte (échéancier du devis / % choisi →
   // émission directe d'une facture d'acompte reliée au devis).
   const [factureChoiceDevis, setFactureChoiceDevis] = useState<DevisDocument | null>(null)
+  useFermetureParEchap(factureChoiceDevis !== null, () => setFactureChoiceDevis(null))
   // Fin des travaux saisie dans la fenêtre « Facturer » (BTP, 03/12/2026) : date de prestation de la facture totale.
   // Rattachée au devis ouvert : un autre devis repart d'aujourd'hui (null). Champ vidé : '' (aujourd'hui à l'émission).
   const [finTravauxSaisie, setFinTravauxSaisie] = useState<{ devis: DevisDocument; date: string } | null>(null)
@@ -638,7 +668,7 @@ function DevisSectionV5({
     if (!doc.docNumber) return
     // BTP : le statut est envoyé au serveur avec le seul numéro ; refus tant qu'un autre devis porte ce numéro.
     if (orgRole === 'pro_societe' && numeroPorteParUnAutreDocument(doc, devisDocs)) {
-      toast.error(messageNumeroDevisEnDouble(doc.docNumber, 'statut'))
+      toast.error(messageNumeroDevisEnDouble(doc.docNumber, 'statut', traducteurDevisBtp(locale)))
       return
     }
     const isPt = locale === 'pt'
@@ -784,9 +814,15 @@ function DevisSectionV5({
                             const totalHTMail = computeDevisTotalHT(doc)
                             const body = encodeURIComponent(`${tm('proDash.devis.emailSalutation')} ${doc.clientName || ''},\n\n${tm('proDash.devis.emailCorps')} ${doc.docNumber} ${tm('proDash.devis.emailMontant')} ${totalHTMail.toFixed(2)} € ${tm('proDash.devis.montantHT')}.\n\n${tm('proDash.devis.emailCordialement')},\n${artisan?.company_name || ''}${artisan?.phone ? '\n' + artisan.phone : ''}`)
                             window.open(`mailto:${encodeURIComponent(doc.clientEmail ?? '')}?subject=${subject}&body=${body}`)
+                            // BTP : un devis sans numéro définitif reste un brouillon (il s'émet par « Valider et
+                            // enregistrer »), comme une facture (FacturesSection). Passé « envoyé », « Enregistrer
+                            // brouillon » l'écrivait « sent » en base, sans numéro : ni supprimable ni annulable.
+                            if (orgRole === 'pro_societe' && !aNumeroDefinitif(doc)) return
                             const allDocs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
                             const allDrafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
                             const now = new Date().toISOString()
+                            // Accepté, signé, refusé, expiré : l'e-mail part, le statut ne recule pas (artisan et BTP).
+                            if (STATUTS_DEVIS_APRES_ENVOI.has(doc.status ?? '')) return
                             const uDocs = allDocs.map((d: DevisDocument) => isSameDoc(d, doc) ? { ...d, status: 'envoye', sentAt: now } : d)
                             const uDrafts = allDrafts.map((d: DevisDocument) => isSameDoc(d, doc) ? { ...d, status: 'envoye', sentAt: now } : d)
                             localStorage.setItem(`fixit_documents_${artisan?.id}`, JSON.stringify(uDocs))
@@ -805,9 +841,9 @@ function DevisSectionV5({
                           // Strip les champs liés à l'identité/état du devis d'origine
                           // pour que le nouveau reçoive un numéro chrono frais via fetchDocNumber
                           const { docNumber: _dn, id: _id, status: _st, sentAt: _sa, savedAt: _svd, signatureData: _sig, ...rest } = doc
-                          // BTP : identifiant UUID, sinon l'enregistrement automatique du duplicata (sans
-                          // numéro) est refusé par la synchronisation. Artisan : identifiant historique.
-                          const idDuplicata = orgRole === 'pro_societe' ? stableDocId() : Date.now().toString()
+                          // Identifiant UUID, artisan comme BTP : la synchronisation reconnaît le duplicata à son
+                          // identifiant (horodaté, il était cherché par numéro, et refusé sans numéro).
+                          const idDuplicata = stableDocId()
                           const duplicata = { ...rest, id: idDuplicata, docType: 'devis' as const, isDuplicate: true }
                           // BTP : le nouveau devis porte l'adresse du siège du jour (profil), pas celle du devis copié.
                           const adresseSiege = orgRole === 'pro_societe' ? adresseSiegeProfil(artisan) : ''
@@ -869,28 +905,31 @@ function DevisSectionV5({
                       >
                         {t('proDash.devis.facturer')}
                       </button>
-                      <button
-                        className="v5-btn v5-btn-sm v5-btn-d"
-                        title={isDocDraftStatus(doc.status, 'devis')
-                          ? t('proDash.devis.supprimer')
-                          : (locale === 'pt' ? 'Anular' : 'Annuler')}
-                        onClick={() => onRemoveDoc(doc)}
-                        aria-label={isDocDraftStatus(doc.status, 'devis')
-                          ? t('proDash.devis.supprimer')
-                          : (locale === 'pt' ? 'Anular' : 'Annuler')}
-                      >
-                        {isDocDraftStatus(doc.status, 'devis') ? (
-                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
-                            <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6h14z"/>
-                            <path d="M10 11v6M14 11v6"/>
-                          </svg>
-                        ) : (
-                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
-                            <circle cx="12" cy="12" r="10"/>
-                            <path d="M4.93 4.93l14.14 14.14"/>
-                          </svg>
-                        )}
-                      </button>
+                      {/* Devis refusé ou expiré : statut terminal, ni corbeille ni « Annuler » (18/12/2026). */}
+                      {!estDevisTerminal(doc.status) && (
+                        <button
+                          className="v5-btn v5-btn-sm v5-btn-d"
+                          title={estDevisBrouillon(doc)
+                            ? t('proDash.devis.supprimer')
+                            : (locale === 'pt' ? 'Anular' : 'Annuler')}
+                          onClick={() => onRemoveDoc(doc)}
+                          aria-label={estDevisBrouillon(doc)
+                            ? t('proDash.devis.supprimer')
+                            : (locale === 'pt' ? 'Anular' : 'Annuler')}
+                        >
+                          {estDevisBrouillon(doc) ? (
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
+                              <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6h14z"/>
+                              <path d="M10 11v6M14 11v6"/>
+                            </svg>
+                          ) : (
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
+                              <circle cx="12" cy="12" r="10"/>
+                              <path d="M4.93 4.93l14.14 14.14"/>
+                            </svg>
+                          )}
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
