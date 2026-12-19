@@ -110,6 +110,13 @@ const isSameDoc = (a: DevisDocument, b: DevisDocument): boolean => {
   return false
 }
 
+/**
+ * Statuts qu'aucun bouton de la liste ne doit ramener à « envoyé » (statuts du navigateur et de la base), comme
+ * STATUTS_APRES_ENVOI des factures : avant le 19/12/2026, « Email », « 📧 » et « ✅ » le faisaient sur un devis refusé,
+ * qui retrouvait « Accepté / Refusé » et « Annuler » jusqu'au rechargement.
+ */
+const STATUTS_DEVIS_APRES_ENVOI = new Set(['accepted', 'accepte', 'signed', 'signe', 'rejected', 'refuse', 'expired', 'expire', 'cancelled', 'annule'])
+
 // getDocSeq déplacé dans lib/devis-utils.ts pour réutilisation par FacturesSection
 // (fix tri "du dernier émis au premier" cohérent sur devis + factures)
 
@@ -398,7 +405,7 @@ export default function DevisSection({
                             className="v22-btn v22-btn-sm v22-btn-primary" title={t('proDash.devis.convertirFacture')}>
                             {'🧾'}
                           </button>
-                          {doc.status !== 'envoye' && (
+                          {doc.status !== 'envoye' && !STATUTS_DEVIS_APRES_ENVOI.has(doc.status ?? '') && (
                             <button onClick={() => {
                               const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
                               const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
@@ -419,6 +426,8 @@ export default function DevisSection({
                               const subject = encodeURIComponent(`${t('proDash.devis.title')} ${doc.docNumber} — ${artisan?.company_name || 'Fixit'}`)
                               const body = encodeURIComponent(`${t('proDash.devis.emailSalutation')} ${doc.clientName || ''},\n\n${t('proDash.devis.emailCorps')} ${doc.docNumber} ${t('proDash.devis.emailMontant')} ${totalHT.toFixed(2)} € ${t('proDash.devis.montantHT')}.\n\n${t('proDash.devis.emailCordialement')},\n${artisan?.company_name || ''}${artisan?.phone ? '\n' + artisan.phone : ''}`)
                               window.open(`mailto:${encodeURIComponent(doc.clientEmail ?? '')}?subject=${subject}&body=${body}`)
+                              // Accepté, signé, refusé, expiré : l'e-mail part, le statut ne recule pas.
+                              if (STATUTS_DEVIS_APRES_ENVOI.has(doc.status ?? '')) return
                               const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
                               const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
                               const now = new Date().toISOString()
@@ -787,6 +796,8 @@ function DevisSectionV5({
                             const allDocs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
                             const allDrafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
                             const now = new Date().toISOString()
+                            // Accepté, signé, refusé, expiré : l'e-mail part, le statut ne recule pas (artisan et BTP).
+                            if (STATUTS_DEVIS_APRES_ENVOI.has(doc.status ?? '')) return
                             const uDocs = allDocs.map((d: DevisDocument) => isSameDoc(d, doc) ? { ...d, status: 'envoye', sentAt: now } : d)
                             const uDrafts = allDrafts.map((d: DevisDocument) => isSameDoc(d, doc) ? { ...d, status: 'envoye', sentAt: now } : d)
                             localStorage.setItem(`fixit_documents_${artisan?.id}`, JSON.stringify(uDocs))
