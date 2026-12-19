@@ -248,9 +248,7 @@ export async function POST(request: NextRequest) {
   const datePaiement = action === 'marquer_payee' ? demande.datePaiement : undefined
 
   const acces = await proprietairePourEcriture(user, supabaseAdmin, table)
-  // Rôle sans droit d'écriture (403 sans code) : codé ici, pour que l'écran l'affiche dans sa langue au lieu d'un
-  // « réessayez » qui ne changerait rien. Même texte français qu'avant.
-  if (!acces.ok) return reponseRefusTitulaire(acces.code || acces.status !== 403 ? acces : { ...acces, code: 'aucun_droit_modification' })
+  if (!acces.ok) return reponseRefusTitulaire(acces)
 
   const ligne = await lireStatut(table, id, acces.proprietaire)
   if (!ligne.ok) return ligne.reponse

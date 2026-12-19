@@ -132,7 +132,7 @@ export const MESSAGES_REFUS_DOCUMENTS: Record<CodeRefusDocuments, { fr: string; 
     fr: "Le paiement n'a pas été enregistré. Réessayez.",
     pt: 'O pagamento não foi registado. Tente novamente.',
   },
-  // /api/pro/documents/etat : rôle en lecture seule sur les factures (même texte français que proprietairePourEcriture).
+  // proprietairePourEcriture : rôle sans droit d'écriture sur le document (statut, annulation, conservation, paiement).
   aucun_droit_modification: {
     fr: "Votre rôle dans l'entreprise ne permet pas de modifier ce document.",
     pt: 'A sua função na empresa não permite alterar este documento.',
