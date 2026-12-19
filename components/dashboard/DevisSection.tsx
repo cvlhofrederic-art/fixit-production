@@ -112,7 +112,7 @@ interface DevisDocument {
 const computeDevisTotalHT = (doc: DevisDocument): number => computeDocumentTotalHT(doc as any)
 
 // Identifie un document unique
-// 1) id (Date.now() par save) — nouveaux docs
+// 1) id — UUID (stableDocId), ou horodatage Date.now() des documents historiques
 // 2) savedAt (ISO timestamp unique par save) — anciens docs sans id
 // Pas de fallback par docNumber : plusieurs docs peuvent partager un numéro
 // (brouillon + doublons historiques) — utiliser docNumber ferait tout supprimer.
@@ -128,6 +128,13 @@ const isSameDoc = (a: DevisDocument, b: DevisDocument): boolean => {
  * qui retrouvait « Accepté / Refusé » et « Annuler » jusqu'au rechargement.
  */
 const STATUTS_DEVIS_APRES_ENVOI = new Set(['accepted', 'accepte', 'signed', 'signe', 'rejected', 'refuse', 'expired', 'expire', 'cancelled', 'annule'])
+
+/**
+ * Ancienne mise en page : devis parti chez le client (« envoye » du navigateur, « sent » de la base, ou statut après
+ * envoi). Avant le 19/12/2026, son badge et ses compteurs ne connaissaient que « envoye » : un devis relu de la base,
+ * signé ou refusé y était « Non envoyé », et « ✅ » restait proposé sur un devis « sent ».
+ */
+const estDevisEnvoye = (status?: string) => status === 'envoye' || status === 'sent' || STATUTS_DEVIS_APRES_ENVOI.has(status ?? '')
 
 // getDocSeq déplacé dans lib/devis-utils.ts pour réutilisation par FacturesSection
 // (fix tri "du dernier émis au premier" cohérent sur devis + factures)
@@ -329,11 +336,11 @@ export default function DevisSection({
             </div>
             <div className="v22-stat v22-stat-yellow">
               <div className="v22-stat-label">{t('proDash.devis.envoyes')}</div>
-              <div className="v22-stat-val">{devisDocs.filter(d => d.status === 'envoye').length}</div>
+              <div className="v22-stat-val">{devisDocs.filter(d => estDevisEnvoye(d.status)).length}</div>
             </div>
             <div className="v22-stat">
               <div className="v22-stat-label">{t('proDash.devis.nonEnvoyes')}</div>
-              <div className="v22-stat-val">{devisDocs.filter(d => d.status !== 'envoye').length}</div>
+              <div className="v22-stat-val">{devisDocs.filter(d => !estDevisEnvoye(d.status)).length}</div>
             </div>
           </div>
         )}
@@ -368,7 +375,7 @@ export default function DevisSection({
                       <td className="v22-amount" style={{ textAlign: 'right' }}>{totalHT.toFixed(2)} €</td>
                       <td className="v22-mono">{doc.docDate ? new Date(doc.docDate).toLocaleDateString(dateLocale) : '-'}</td>
                       <td>
-                        {doc.status === 'envoye'
+                        {estDevisEnvoye(doc.status)
                           ? <span className="v22-tag v22-tag-green">{t('proDash.devis.envoye')}</span>
                           : <span className="v22-tag v22-tag-amber">{t('proDash.devis.nonEnvoye')}</span>
                         }
@@ -421,7 +428,7 @@ export default function DevisSection({
                             className="v22-btn v22-btn-sm v22-btn-primary" title={t('proDash.devis.convertirFacture')}>
                             {'🧾'}
                           </button>
-                          {doc.status !== 'envoye' && !STATUTS_DEVIS_APRES_ENVOI.has(doc.status ?? '') && (
+                          {!estDevisEnvoye(doc.status) && (
                             <button onClick={() => {
                               const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
                               const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')

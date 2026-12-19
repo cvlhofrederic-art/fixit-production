@@ -13,8 +13,8 @@ interface DocumentCancelModalProps {
   docNumber: string
   /**
    * Identifiant du document dans la liste. Envoyé avec le numéro s'il est stable (UUID) ou historique (horodatage d'une
-   * facture tirée d'un devis, d'un duplicata) : le serveur vérifie que la ligne trouvée par numéro est bien ce document
-   * (un autre peut porter le même numéro) avant de l'annuler.
+   * facture tirée d'un devis ou d'un duplicata jusqu'au 19/12/2026) : le serveur vérifie que la ligne trouvée par
+   * numéro est bien ce document (un autre peut porter le même numéro) avant de l'annuler.
    */
   docId?: string
   /** Appelé après succès API. Le caller doit retirer le doc des listes locales. */
