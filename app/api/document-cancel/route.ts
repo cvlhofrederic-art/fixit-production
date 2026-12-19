@@ -61,9 +61,7 @@ export async function POST(request: NextRequest) {
   // Document de la SOCIÉTÉ pour un salarié invité. Conséquence à connaître : une annulation faite par un salarié
   // laisse, comme toute annulation, un numéro annulé dans la série légale de l'entreprise.
   const acces = await proprietairePourEcriture(user, supabaseAdmin, table)
-  // Rôle sans droit d'écriture (403 sans code) : codé ici, comme dans /api/pro/documents/etat, pour que la fenêtre
-  // l'affiche dans la langue de l'écran. Même texte français qu'avant.
-  if (!acces.ok) return reponseRefusTitulaire(acces.code || acces.status !== 403 ? acces : { ...acces, code: 'aucun_droit_modification' })
+  if (!acces.ok) return reponseRefusTitulaire(acces)
 
   // 4. Fetch current doc by natural key (numero + artisan_user_id)
   const { data: existing, error: fetchErr } = await supabaseAdmin
