@@ -1,7 +1,7 @@
 // tests/securite/cellule-csv.test.ts — neutraliserCelluleCsv (test d'intrusion du 18/12/2026, constats F5 et F18).
 // Une cellule texte qui commence par =, +, -, @, une tabulation ou un retour chariot sort préfixée d'une apostrophe
-// (règle de neutraliserCelluleCsvQr, Vitfix Signal), de même que chaque morceau de la valeur qui suit un séparateur
-// possible ou un retour à la ligne ; un nombre, ou un texte qui n'est qu'un nombre, reste intact pour que le tableur
+// (règle de neutraliserCelluleCsvQr, Vitfix Signal), derrière d'éventuels espaces ou guillemets de tête, de même que
+// chaque morceau de la valeur qui suit un séparateur possible ou un retour à la ligne ; un nombre, ou un texte qui n'est qu'un nombre, reste intact pour que le tableur
 // additionne encore un solde négatif. Données fictives seulement.
 
 import { describe, expect, it } from 'vitest'
@@ -39,6 +39,22 @@ describe('neutraliserCelluleCsv — formule après un séparateur ou un retour �
     expect(neutraliserCelluleCsv('Dupont; Durand')).toBe('Dupont; Durand')
     expect(neutraliserCelluleCsv('12,50 €')).toBe('12,50 €')
     expect(neutraliserCelluleCsv('Bât. A-B, 2e étage')).toBe('Bât. A-B, 2e étage')
+  })
+})
+
+describe('neutraliserCelluleCsv — formule derrière des espaces ou des guillemets de tête', () => {
+  it.each([
+    ['"=1+1"', '"\'=1+1"'],
+    [' =1+1', " '=1+1"],
+    ['  "@SOMME(A1:A2)"', '  "\'@SOMME(A1:A2)"'],
+    ['"-1+1', '"\'-1+1'],
+  ])('%j → %j', (brut, attendu) => {
+    expect(neutraliserCelluleCsv(brut)).toBe(attendu)
+  })
+
+  it('espaces ou guillemets suivis d’autre chose : inchangé', () => {
+    expect(neutraliserCelluleCsv('"Le Clos" Dupont')).toBe('"Le Clos" Dupont')
+    expect(neutraliserCelluleCsv(' Dupont')).toBe(' Dupont')
   })
 })
 

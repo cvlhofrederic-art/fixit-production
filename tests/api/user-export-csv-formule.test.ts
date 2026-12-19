@@ -10,7 +10,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
-import { cellulesFormules } from '../helpers/lecteur-csv'
+import { cellulesFormules, cellulesLues } from '../helpers/lecteur-csv'
 
 type Ligne = Record<string, unknown>
 
@@ -111,6 +111,15 @@ describe('GET /api/user/export-csv — injection de formule (F5)', () => {
     h.etat.utilisateurs[CLIENT].user_metadata.phone = 'x;=HYPERLINK(CHAR(104)&A2);"=1+1&"'
     for (const type of ['clients', 'bookings']) {
       expect(cellulesFormules((await exporter(type)).join('\n'), separateur)).toEqual([])
+    }
+  })
+
+  it('Excel réglé sur le « ; » (tout en colonne A), puis « Convertir » à la virgule : aucune formule', async () => {
+    h.etat.utilisateurs[CLIENT].user_metadata.full_name = '"=1+1"'
+    h.etat.utilisateurs[CLIENT].user_metadata.phone = ' "@SOMME(A1:A2)"'
+    for (const type of ['clients', 'bookings']) {
+      const colonneA = cellulesLues((await exporter(type)).join('\n'), ';')
+      expect(colonneA.flatMap((cellule) => cellulesFormules(cellule, ','))).toEqual([])
     }
   })
 

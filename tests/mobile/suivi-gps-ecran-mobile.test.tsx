@@ -13,6 +13,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { TRACKING_TOKEN_PATTERN } from '@/lib/security/tracking-token'
 
+// Format émis, écrit en dur : l'ancien jeton (date et 4 caractères) échoue quel que soit le motif importé.
+const JETON_128_BITS = /^TRK-[0-9A-F]{32}$/
+
 const m = vi.hoisted(() => ({
   fiche: { id: 'fiche-artisan', user_id: 'compte-artisan', company_name: 'Atelier Test' },
   rdv: { id: 'rdv-1', notes: 'Client: Jean Exemple', address: '1 rue de l’Exemple', services: { name: 'Dépannage' } },
@@ -118,7 +121,8 @@ describe('écran mobile : suivi GPS, jeton du lien à 128 bits', () => {
       headers: { 'Content-Type': 'application/json' },
     })
     const corps = corpsDe(init)
-    expect(corps.token).toMatch(TRACKING_TOKEN_PATTERN)
+    expect(corps.token).toMatch(JETON_128_BITS)
+    expect(corps.token).toMatch(TRACKING_TOKEN_PATTERN) // accepté par les routes /api/tracking/*
     expect(corps).toMatchObject({ lat: 48.85, lng: 2.35, status: 'en_route', missionAdresse: m.rdv.address })
     expect(screen.getByTestId('jeton-suivi')).toHaveTextContent(String(corps.token))
 
@@ -133,7 +137,7 @@ describe('écran mobile : suivi GPS, jeton du lien à 128 bits', () => {
     expect(url).toBe(`${API}/api/tracking/update`)
     expect(init).toMatchObject({ method: 'POST' })
     expect(corpsDe(init)).toMatchObject({ lat: null, lng: null, status: 'en_route' })
-    expect(corpsDe(init).token).toMatch(TRACKING_TOKEN_PATTERN)
+    expect(corpsDe(init).token).toMatch(JETON_128_BITS)
 
     await arreterSuivi(2)
   })
@@ -150,7 +154,7 @@ describe('écran mobile : suivi GPS, jeton du lien à 128 bits', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Démarrer le suivi' }))
     await waitFor(() => expect(appelsSuivi()).toHaveLength(3))
     const second = String(corpsDe(appelsSuivi()[2][1]).token)
-    expect(second).toMatch(TRACKING_TOKEN_PATTERN)
+    expect(second).toMatch(JETON_128_BITS)
     expect(second).not.toBe(premier)
 
     const [urlFin] = await arreterSuivi(4)

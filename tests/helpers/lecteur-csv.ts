@@ -2,6 +2,9 @@
 // du fichier (Excel en français ou en portugais coupe au « ; », en anglais à la « , »). Modèle RFC 4180 : un guillemet
 // n'ouvre un champ protégé qu'en tout début de champ, ailleurs c'est un caractère ordinaire ; hors champ protégé, un
 // retour chariot ou un saut de ligne termine la ligne. Sert aux tests d'injection de formule (F5, F18).
+// Limites connues, sans formule exploitable : un nombre seul en tête de ligne (« -1 », laissé intact exprès) reçoit la
+// suite de la ligne quand on relit avec l'autre séparateur, et un champ protégé peut commencer par la fin de ligne CRLF
+// d'une cellule qui finit par ce séparateur : le critère peut les relever.
 
 const FORMULE = /^[=+\-@\t\r]/
 const NOMBRE = /^[+-]?\d+(?:[.,]\d+)?$/
