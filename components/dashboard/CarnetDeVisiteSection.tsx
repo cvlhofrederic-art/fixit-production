@@ -210,16 +210,16 @@ export default function CarnetDeVisiteSection({ artisan, orgRole }: { artisan: i
                   </select>
                 </div>
                 <div className="v5-fg">
-                  <label className="v5-fl">{isPt ? 'Dono de obra' : <>Ma&icirc;tre d&apos;ouvrage</>} <span style={{ fontWeight: 400, color: '#999' }}>{isPt ? '(opcional)' : '(optionnel)'}</span></label>
+                  <label className="v5-fl">{isPt ? 'Dono de obra' : <>Ma&icirc;tre d&apos;ouvrage</>} <span style={{ fontWeight: 400, color: 'var(--tv-text-mid, #999)' }}>{isPt ? '(opcional)' : '(optionnel)'}</span></label>
                   <input type="text" value={newMaitreOuvrage} onChange={e => setNewMaitreOuvrage(e.target.value)} placeholder={isPt ? 'Ex.: promotor imobiliário, Câmara Municipal do Porto...' : 'Ex : Promoteur Bouygues, Mairie de Marseille...'} className="v5-fi" />
                 </div>
                 <div className="v5-fr">
                   <div className="v5-fg">
-                    <label className="v5-fl">{isPt ? 'Valor s/ IVA (€)' : 'Montant HT (€)'} <span style={{ fontWeight: 400, color: '#999' }}>{isPt ? '(opcional)' : '(optionnel)'}</span></label>
+                    <label className="v5-fl">{isPt ? 'Valor s/ IVA (€)' : 'Montant HT (€)'} <span style={{ fontWeight: 400, color: 'var(--tv-text-mid, #999)' }}>{isPt ? '(opcional)' : '(optionnel)'}</span></label>
                     <input type="number" value={newMontantHT} onChange={e => setNewMontantHT(e.target.value)} placeholder="850000" className="v5-fi" />
                   </div>
                   <div className="v5-fg">
-                    <label className="v5-fl">{isPt ? 'Especialidade' : <>Corps de m&eacute;tier</>} <span style={{ fontWeight: 400, color: '#999' }}>{isPt ? '(opcional)' : '(optionnel)'}</span></label>
+                    <label className="v5-fl">{isPt ? 'Especialidade' : <>Corps de m&eacute;tier</>} <span style={{ fontWeight: 400, color: 'var(--tv-text-mid, #999)' }}>{isPt ? '(opcional)' : '(optionnel)'}</span></label>
                     <input type="text" value={newCorps} onChange={e => setNewCorps(e.target.value)} placeholder={isPt ? 'Alvenaria, carpintaria...' : 'Maçonnerie, Charpente...'} className="v5-fi" />
                   </div>
                 </div>
