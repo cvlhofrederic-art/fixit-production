@@ -6,6 +6,7 @@ import {
   decouperAdresse,
   lignePreremplie,
   lignesDemandeesAFixy,
+  libellePrixCatalogue,
   lignesInitialesArtisan,
   ligneSansTva,
   montantPositif,
@@ -44,6 +45,24 @@ describe('prixUniqueDuCatalogue (le catalogue enregistre une fourchette, pas un 
     ['aucune prestation', null, 0],
   ])('%s', (_cas, prestation, attendu) => {
     expect(prixUniqueDuCatalogue(prestation)).toBe(attendu)
+  })
+})
+
+// Règle étendue le 18/12/2026 (« fait au mieux » de Frédéric) aux menus des deux formulaires et à Fixy : ils montrent
+// le prix que la ligne reprend, sinon la fourchette à chiffrer (le minimum était montré comme le prix).
+describe('libellePrixCatalogue (prix montré par les menus des formulaires et par Fixy)', () => {
+  const euros = (montant: number) => `${montant} €`
+  it.each<[string, Record<string, unknown> | null, string | null]>([
+    ['prix unique : ce prix, celui que la ligne reprend', PRIX_UNIQUE, '120 €'],
+    ['vraie fourchette : les deux bornes, prix à chiffrer', FOURCHETTE, '150 € – 600 €'],
+    ['minimum seul : ce prix', { description: '[unit:m2|min:25|max:0]', price_ht: 25, price_ttc: 0 }, '25 €'],
+    ['maximum seul : ce prix', { description: '[unit:forfait|min:0|max:120]', price_ht: 0, price_ttc: 120 }, '120 €'],
+    ['« sur devis » : aucun prix', { description: '[unit:forfait|min:0|max:0]', price_ht: 0, price_ttc: 0 }, null],
+    // Colonnes changées sans l'étiquette (ancien outil update_service de Fixy) : l'écran Prestations affiche l'étiquette.
+    ['colonnes différentes de l’étiquette : l’étiquette', { description: '[unit:forfait|min:90|max:90]', price_ht: 66.67, price_ttc: 80 }, '90 €'],
+    ['aucune prestation', null, null],
+  ])('%s', (_cas, prestation, attendu) => {
+    expect(libellePrixCatalogue(prestation, euros)).toBe(attendu)
   })
 })
 
@@ -300,9 +319,9 @@ describe('prerempliDepuisClient (fiche client → devis)', () => {
 describe('decouperAdresse (champs détaillés du formulaire BTP)', () => {
   const adresse = (rue: string, codePostal = '', ville = '', pays = '') => ({ rue, codePostal, ville, pays })
 
-  // Sans pays écrit, celui du code postal : « 4700-123 », Portugal ; cinq chiffres, France (seul pays du sélecteur à cinq
-  // chiffres). Celui de la société était ajouté : « 12 rue de la Paix, 69002 Lyon, Portugal » (seconde relecture du
-  // 09/12/2026).
+  // Sans pays écrit, celui du code postal : « 4700-123 », Portugal ; cinq chiffres, France (le code seul ne la distingue
+  // pas de l'Espagne). Celui de la société était ajouté : « 12 rue de la Paix, 69002 Lyon, Portugal » (seconde relecture
+  // du 09/12/2026).
   it.each<[string, ReturnType<typeof adresse>]>([
     ['12 rue de la Paix, 69002 Lyon', adresse('12 rue de la Paix', '69002', 'Lyon', 'France')],
     ['12 rue de la Paix 69002 Lyon', adresse('12 rue de la Paix', '69002', 'Lyon', 'France')],
@@ -317,6 +336,14 @@ describe('decouperAdresse (champs détaillés du formulaire BTP)', () => {
     // Pays juste après le code postal, sans ville : il partait dans le champ Ville (seconde relecture du 09/12/2026).
     ['Rua X 12, 4700-123, Portugal', adresse('Rua X 12', '4700-123', '', 'Portugal')],
     ['8 avenue Foch, 75008, France', adresse('8 avenue Foch', '75008', '', 'France')],
+    // Espagne, absente du sélecteur jusqu'au 18/12/2026 : toute la ligne restait dans la rue, pays France. Écrite, elle
+    // se lit dans chaque langue ; sans pays écrit, cinq chiffres restent la France.
+    ['Calle Mayor 1, 28013 Madrid, España', adresse('Calle Mayor 1', '28013', 'Madrid', 'Espagne')],
+    ['Calle Mayor 1, 28013 Madrid, Espanha', adresse('Calle Mayor 1', '28013', 'Madrid', 'Espagne')],
+    ['Calle Mayor 1, 28013 Madrid, ESPAGNE', adresse('Calle Mayor 1', '28013', 'Madrid', 'Espagne')],
+    ['Calle Mayor 1, 28013 Madrid, Spain', adresse('Calle Mayor 1', '28013', 'Madrid', 'Espagne')],
+    ['Calle Mayor 1, 28013, España', adresse('Calle Mayor 1', '28013', '', 'Espagne')],
+    ['Calle Mayor 1, 28013 Madrid', adresse('Calle Mayor 1', '28013', 'Madrid', 'France')],
   ])('%s', (ligne, attendu) => {
     expect(decouperAdresse(ligne)).toEqual(attendu)
   })
@@ -326,8 +353,8 @@ describe('decouperAdresse (champs détaillés du formulaire BTP)', () => {
     ['Rua X, 4700-123 Braga, 2.º andar', 'Portugal'],
     ['12 rue de la Paix, 69002 Lyon, Escalier B', 'France'],
     ['8 avenue Foch, 75008 Paris, CS 12345', 'France'],
-    // L'Espagne n'est pas au sélecteur : France (cinq chiffres), que le document omet ; « Espanha » reste dans la rue.
-    ['Calle Mayor 1, 28013 Madrid, Espanha', 'France'],
+    // Pays absent du sélecteur (« Autre ») : France (cinq chiffres), que le document omet ; il reste dans la rue.
+    ['Hauptstraße 1, 10115 Berlin, Deutschland', 'France'],
     ['', ''],
   ])('sans code postal, ou après la ville autre chose qu’un pays du sélecteur : toute la ligne dans la rue, pays du code postal (%j)', (ligne, pays) => {
     expect(decouperAdresse(ligne)).toEqual(adresse(ligne, '', '', pays))
@@ -336,10 +363,29 @@ describe('decouperAdresse (champs détaillés du formulaire BTP)', () => {
   it('ligne terminée par un pays du sélecteur, sans code postal : le pays va au champ Pays (il était recomposé deux fois)', () => {
     expect(decouperAdresse('Rua das Flores 12, Braga, Portugal')).toEqual(adresse('Rua das Flores 12, Braga', '', '', 'Portugal'))
     expect(decouperAdresse('Rue de Gand 3, 1000 Bruxelles, Bélgica')).toEqual(adresse('Rue de Gand 3, 1000 Bruxelles', '', '', 'Belgique'))
+    expect(decouperAdresse('Calle Mayor 1, Madrid, Espanha')).toEqual(adresse('Calle Mayor 1, Madrid', '', '', 'Espagne'))
   })
 
   it.each(['Portugal', ' portugal ', 'France'])('le pays seul n’est pas une adresse : rue vide (%j)', (ligne) => {
     expect(decouperAdresse(ligne)).toEqual(adresse('', '', '', ligne.trim().replace('portugal', 'Portugal')))
+  })
+
+  it.each(['España', 'Espanha', 'Espagne', 'Spain'])('l’Espagne seule, dans chaque langue : rue vide, pays Espagne (%j)', (ligne) => {
+    expect(decouperAdresse(ligne)).toEqual(adresse('', '', '', 'Espagne'))
+  })
+
+  // « Autre » écrit dans l'adresse d'une fiche client (components/dashboard/ClientsSection.tsx la compose avec la valeur
+  // du sélecteur) : il restait dans la rue et s'imprimait (relecture adverse du 18/12/2026). Il va au champ Pays, que
+  // l'adresse composée n'écrit pas. Un pays inconnu n'est jamais lu « Autre » (Deutschland, plus haut).
+  it.each<[string, ReturnType<typeof adresse>]>([
+    ['Hauptstraße 1, 10115 Berlin, Autre', adresse('Hauptstraße 1', '10115', 'Berlin', 'Autre')],
+    ['Hauptstraße 1, 10115, Autre', adresse('Hauptstraße 1', '10115', '', 'Autre')],
+    ['Damrak 1, 1012 LG Amsterdam, Autre', adresse('Damrak 1, 1012 LG Amsterdam', '', '', 'Autre')],
+    ['Rua X 12, Luanda, Outro', adresse('Rua X 12, Luanda', '', '', 'Autre')],
+    ['Autre', adresse('', '', '', 'Autre')],
+    ['Outro', adresse('', '', '', 'Autre')],
+  ])('« Autre » écrit : au champ Pays, pas dans la rue (%s)', (ligne, attendu) => {
+    expect(decouperAdresse(ligne)).toEqual(attendu)
   })
 
   // Troisième relecture du 09/12/2026. Juste après le code postal, seul le pays de ce code est un pays : un autre nom de
@@ -348,7 +394,9 @@ describe('decouperAdresse (champs détaillés du formulaire BTP)', () => {
     ['Rua do Castelo 3, 5300-591 França', adresse('Rua do Castelo 3', '5300-591', 'França', 'Portugal')],
     ['1 rue de l’Église, 57340 Suisse', adresse('1 rue de l’Église', '57340', 'Suisse', 'France')],
     ['Rua X 12, 4700-123 Portugal', adresse('Rua X 12', '4700-123', '', 'Portugal')],
-  ])('nom de pays juste après le code postal : la ville, sauf le pays du code (%s)', (ligne, attendu) => {
+    // Cinq chiffres : codes français et espagnols.
+    ['Calle Mayor 1, 28013 España', adresse('Calle Mayor 1', '28013', '', 'Espagne')],
+  ])('nom de pays juste après le code postal : la ville, sauf un pays du code (%s)', (ligne, attendu) => {
     expect(decouperAdresse(ligne)).toEqual(attendu)
   })
 
@@ -364,6 +412,8 @@ describe('decouperAdresse (champs détaillés du formulaire BTP)', () => {
     ['Rua X 12, 4400-123 Vila Nova de Gaia', adresse('Rua X 12', '4400-123', 'Vila Nova de Gaia', 'Portugal')],
     ['2 rue de la Gare, 95700 Roissy en France', adresse('2 rue de la Gare', '95700', 'Roissy en France', 'France')],
     ['2 rue de la Gare, 95700 Roissy-en-France', adresse('2 rue de la Gare', '95700', 'Roissy-en-France', 'France')],
+    ['Calle Mayor 1, 28013 Madrid España', adresse('Calle Mayor 1', '28013', 'Madrid', 'Espagne')],
+    ['Calle Mayor 1, 28013 Madrid (Espanha)', adresse('Calle Mayor 1', '28013', 'Madrid', 'Espagne')],
   ])('pays du code postal après la ville, sans virgule (%s)', (ligne, attendu) => {
     expect(decouperAdresse(ligne)).toEqual(attendu)
   })

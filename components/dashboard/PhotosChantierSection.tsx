@@ -360,7 +360,7 @@ export default function PhotosChantierSection({ artisan, bookings, orgRole }: { 
                     />
                     {/* GPS badge */}
                     {photo.lat && photo.lng && (
-                      <span className={"v5-gal-dt pastille-ronde"} style={{
+                      <span className={"v5-gal-dt pastille-ronde pastille-bloc"} style={{
                         position: 'absolute', top: 6, left: 6,
                         background: 'rgba(0,0,0,0.6)', color: '#fff',
                         padding: '2px 6px', borderRadius: 3, fontSize: 10
@@ -386,11 +386,11 @@ export default function PhotosChantierSection({ artisan, bookings, orgRole }: { 
                     {/* Booking association tag */}
                     {booking ? (
                       <div className={"v5-badge v5-badge-green pastille-bloc"} style={{ display: 'block', marginBottom: 4, fontSize: 10 }}>
-                        {'🔗'} {booking.services?.name || 'RDV'} — {booking.booking_date}
+                        <span className="emoji-retro emoji-titre">{'🔗'} </span>{booking.services?.name || 'RDV'} — {booking.booking_date}
                       </div>
                     ) : (
                       <div className={"v5-badge v5-badge-yellow pastille-bloc"} style={{ display: 'block', marginBottom: 4, fontSize: 10 }}>
-                        {'📌'} {t('proDash.photos.nonAssociee')}
+                        <span className="emoji-retro emoji-titre">{'📌'} </span>{t('proDash.photos.nonAssociee')}
                       </div>
                     )}
 
@@ -399,11 +399,11 @@ export default function PhotosChantierSection({ artisan, bookings, orgRole }: { 
                       const linkedRapport = getPhotoRapport(photo.id)
                       return linkedRapport ? (
                         <div className={"v5-badge v5-badge-green pastille-bloc"} style={{ display: 'block', marginBottom: 8, fontSize: 10 }}>
-                          {'📋'} {linkedRapport.rapportNumber} — {linkedRapport.clientName || t('proDash.photos.rapport')}
+                          <span className="emoji-retro emoji-titre">{'📋'} </span>{linkedRapport.rapportNumber} — {linkedRapport.clientName || t('proDash.photos.rapport')}
                         </div>
                       ) : (
                         <div className={"v5-badge v5-badge-gray pastille-bloc"} style={{ display: 'block', marginBottom: 8, fontSize: 10, fontStyle: 'italic' }}>
-                          {'📋'} {t('proDash.photos.aucunRapportLie')}
+                          <span className="emoji-retro emoji-titre">{'📋'} </span>{t('proDash.photos.aucunRapportLie')}
                         </div>
                       )
                     })()}

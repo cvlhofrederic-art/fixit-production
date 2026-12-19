@@ -226,7 +226,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
                           return (
                             <div key={b.id} onClick={() => handleBookingClick(b)}
                               style={{ borderLeft: `3px solid ${borderColor}`, background: bgColor, borderRadius: '0 3px 3px 0', padding: '8px 10px', marginBottom: 4, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 10 }}>
-                              <div style={{ flex: 1, minWidth: 0 }}>
+                              <div className="agd-rdv-corps" style={{ flex: 1, minWidth: 0 }}>
                                 <div className="v22-client-name" style={{ fontSize: 12 }}>{clientName}</div>
                                 <div style={{ fontSize: 11, color: tv.textMuted }}>{motif}</div>
                               </div>
@@ -295,7 +295,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
                         const isEmpty = hourBookings.length === 0
                         if (absInfo.absent) {
                           return (
-                            <div key={i} style={{ minHeight: 60, borderRight: i < colCount - 1 ? `1px solid ${tv.border}` : 'none', padding: 4, background: absInfo.source === 'devis' ? '#FADBD8' : '#FBE4E4' }}>
+                            <div key={i} style={{ minHeight: 60, borderRight: i < colCount - 1 ? `1px solid ${tv.border}` : 'none', padding: 4, background: absInfo.source === 'devis' ? 'var(--tv-absence-bg, #FADBD8)' : 'var(--tv-absence-bg, #FBE4E4)' }}>
                               {hour === getCalendarHours()[0] && (
                                 <div className={isV5 ? 'v5-badge v5-badge-red pastille-mois' : 'v22-tag v22-tag-red'} style={{ fontSize: 9 }}>
                                   {absInfo.source === 'devis' ? absInfo.label : absInfo.reason}
@@ -321,7 +321,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
                                 <div key={b.id} onClick={(e) => { e.stopPropagation(); handleBookingClick(b) }}
                                   style={{ borderLeft: `3px solid ${borderColor}`, background: bgColor, borderRadius: '0 3px 3px 0', padding: '4px 6px', marginBottom: 3, cursor: 'pointer', overflow: 'hidden', maxHeight: 52 }}>
                                   <div className="v22-client-name" style={{ fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{clientName}</div>
-                                  <div style={{ fontSize: 10, color: tv.textMuted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{motif}</div>
+                                  <div className="agd-rdv-motif" style={{ fontSize: 10, color: tv.textMuted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{motif}</div>
                                 </div>
                               )
                             })}
@@ -359,8 +359,8 @@ export default function CalendarSection(props: CalendarSectionProps) {
                       const dayBookings = getBookingsForDate(date)
                       const absInfo = isDateAbsent(date)
                       const cellBg = absInfo.absent
-                        ? (absInfo.source === 'devis' ? '#FADBD8' : '#FBE4E4')
-                        : !isCurrentMonth ? tv.bg : isWeekend ? '#FAFAFA' : tv.surface
+                        ? (absInfo.source === 'devis' ? 'var(--tv-absence-bg, #FADBD8)' : 'var(--tv-absence-bg, #FBE4E4)')
+                        : !isCurrentMonth ? tv.bg : isWeekend ? 'var(--tv-bg, #FAFAFA)' : tv.surface
                       return (
                         <div key={i}
                           onClick={() => { setSelectedDay(cleDate(date)); setCalendarView('day') }}
@@ -373,7 +373,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
                               {date.getDate()}
                             </span>
                             {absInfo.absent && isCurrentMonth ? (
-                              <span style={{ fontSize: 9, color: tv.red, fontWeight: 700 }}>{absInfo.source === 'devis' ? '\u2699' : '\u2715'}</span>
+                              <span className="agd-mois-texte" style={{ fontSize: 9, color: tv.red, fontWeight: 700 }}>{absInfo.source === 'devis' ? '\u2699' : '\u2715'}</span>
                             ) : dayBookings.length > 0 && isCurrentMonth ? (
                               <span className="v22-mono" style={{ fontSize: 11, color: tv.textMuted }}>{dayBookings.length}</span>
                             ) : null}
@@ -390,14 +390,14 @@ export default function CalendarSection(props: CalendarSectionProps) {
                                 <div key={b.id} onClick={(e) => { e.stopPropagation(); handleBookingClick(b) }}
                                   style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
                                   <div style={{ width: 5, height: 5, borderRadius: '50%', background: dotColor, flexShrink: 0 }} />
-                                  <span style={{ fontSize: 10, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: !isCurrentMonth ? tv.borderDark : tv.textMuted }}>
+                                  <span className="agd-mois-texte" style={{ fontSize: 10, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: !isCurrentMonth ? tv.borderDark : tv.textMuted }}>
                                     {b.booking_time?.substring(0, 5)} {b.services?.name || (isPt ? 'Marcação' : 'RDV')}
                                   </span>
                                 </div>
                               )
                             })}
                             {dayBookings.length > (absInfo.absent ? 1 : 3) && (
-                              <div style={{ fontSize: 10, color: tv.textMuted, paddingLeft: 9 }}>+{dayBookings.length - (absInfo.absent ? 1 : 3)} {isPt ? 'mais' : 'de plus'}</div>
+                              <div className="aide-champ" style={{ fontSize: 10, color: tv.textMuted, paddingLeft: 9 }}>+{dayBookings.length - (absInfo.absent ? 1 : 3)} {isPt ? 'mais' : 'de plus'}</div>
                             )}
                           </div>
                         </div>
@@ -413,7 +413,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
         {/* Pending bookings */}
         {pendingBookings.length > 0 && (
           <div className={isV5 ? 'v5-card' : 'v22-card'}>
-            <div className={isV5 ? '' : 'v22-card-head'} style={isV5 ? { padding: '16px 20px', borderBottom: '1px solid #E5E7EB' } : undefined}>
+            <div className={isV5 ? 'carte-entete' : 'v22-card-head'} style={isV5 ? { padding: '16px 20px', borderBottom: '1px solid #E5E7EB' } : undefined}>
               <span className={isV5 ? 'v5-st' : 'v22-card-title'}>{isPt ? `Marcações pendentes de validação (${pendingBookings.length})` : `RDV en attente de validation (${pendingBookings.length})`}</span>
             </div>
             <div className={isV5 ? '' : 'v22-card-body'} style={{ display: 'flex', flexDirection: 'column', gap: 10, ...(isV5 ? { padding: '16px 20px' } : {}) }}>

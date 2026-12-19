@@ -539,7 +539,7 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
                 <tr key={member.id} style={{ opacity: member.is_active ? 1 : 0.5 }}>
                   <td style={{ fontWeight: 600 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <div style={{ width: 28, height: 28, borderRadius: '50%', background: `var(--tv-avatar-bg, ${avatarColor})`, color: 'var(--tv-avatar-text, #fff)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 700, flexShrink: 0 }}>{initials}</div>
+                      <div className="comptes-avatar" style={{ width: 28, height: 28, borderRadius: '50%', background: `var(--tv-avatar-bg, ${avatarColor})`, color: 'var(--tv-avatar-text, #fff)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 700, flexShrink: 0 }}>{initials}</div>
                       {member.full_name}
                     </div>
                   </td>
@@ -547,9 +547,9 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
                   <td>
                     {/* La catégorie professionnelle, quand elle est saisie, est le titre affiché ; le rôle, qui fixe
                         les droits, passe alors en dessous. */}
-                    <span style={{ display: 'inline-block', padding: '2px 8px', borderRadius: 10, fontSize: 10, fontWeight: 600, background: badgeStyle.bg, color: badgeStyle.color }}>{member.job_title || getRoleLabel(member.role) || member.role}</span>
+                    <span className="comptes-pastille" style={{ display: 'inline-block', padding: '2px 8px', borderRadius: 10, fontSize: 10, fontWeight: 600, background: badgeStyle.bg, color: badgeStyle.color }}>{member.job_title || getRoleLabel(member.role) || member.role}</span>
                     {member.job_title && (
-                      <div style={{ fontSize: 10, color: '#666', marginTop: 3 }}>
+                      <div className="comptes-sous-info" style={{ fontSize: 10, color: 'var(--tv-text-secondary, #666)', marginTop: 3 }}>
                         {isPt ? 'Permissões' : 'Droits'}{separateurRole}{getRoleLabel(member.role) || member.role}
                       </div>
                     )}
@@ -558,12 +558,12 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
                     {(() => {
                       // Gérant = statut dirigeant (pas de chip contrat salarié classique)
                       if (member.role === 'GERANT') {
-                        return <span style={{ fontSize: 11, color: '#666', fontStyle: 'italic' }}>{libelleContrat(member)}</span>
+                        return <span className="comptes-sous-info" style={{ fontSize: 11, color: 'var(--tv-text-secondary, #666)', fontStyle: 'italic' }}>{libelleContrat(member)}</span>
                       }
                       const ct = member.contract_type || 'cdi'
                       const meta = CONTRACT_LABELS[ct] ?? CONTRACT_LABELS.cdi
                       return (
-                        <span style={{ display: 'inline-block', padding: '2px 8px', borderRadius: 10, fontSize: 10, fontWeight: 600, background: meta.bg, color: meta.color }}>
+                        <span className="comptes-pastille" style={{ display: 'inline-block', padding: '2px 8px', borderRadius: 10, fontSize: 10, fontWeight: 600, background: meta.bg, color: meta.color }}>
                           {libelleContrat(member)}
                         </span>
                       )
@@ -671,7 +671,7 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
                 <h3 className="fen-rapide-titre" style={{ fontSize: 14, fontWeight: 700 }}>
                   <span className="emoji-retro emoji-titre">🔐</span> {isPt ? 'Permissões' : 'Permissions'}{isPt ? ': ' : ' — '}{showPermsModal.full_name}
                 </h3>
-                <p style={{ fontSize: 10, marginTop: 4, color: tv.textMuted }}>
+                <p className="comptes-aide" style={{ fontSize: 10, marginTop: 4, color: tv.textMuted }}>
                   {isPt ? 'Papel' : 'Rôle'}: {getRoleLabel(showPermsModal.role)}
                 </p>
               </div>
@@ -680,14 +680,14 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
               <div className="v22-form-group" style={{ marginBottom: 12 }}>
                 <label className="v22-form-label" htmlFor="categorie-membre">{isPt ? 'Categoria profissional' : 'Catégorie professionnelle'}</label>
                 <input id="categorie-membre" type="text" list={ID_LISTE_CATEGORIES} maxLength={LONGUEUR_MAX_CATEGORIE} value={editCategorie} onChange={e => setEditCategorie(e.target.value)} className="v22-form-input" placeholder={isPt ? 'Ex.: Encarregado geral' : 'Ex. : Chef de chantier'} aria-describedby="categorie-membre-aide" />
-                <p id="categorie-membre-aide" style={{ marginTop: 4, fontSize: 10, color: tv.textMuted }}>
+                <p id="categorie-membre-aide" className="comptes-aide" style={{ marginTop: 4, fontSize: 10, color: tv.textMuted }}>
                   {isPt ? 'Título apresentado na lista. Não altera as permissões.' : 'Titre affiché dans la liste. Ne change pas les permissions.'}
                 </p>
               </div>
               <div style={{ marginBottom: 12 }}>
                 <button
                   onClick={() => setEditPerms(getDefaultPermissionsForRole(showPermsModal.role))}
-                  className="v22-btn"
+                  className="v22-btn comptes-restaurer"
                   style={{ fontSize: 10, padding: '4px 12px' }}
                 >
                   {isPt ? 'Repor predefinições' : 'Restaurer les défauts'}

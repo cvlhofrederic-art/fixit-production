@@ -204,14 +204,14 @@ export default function PipelineSection({ artisan, orgRole = 'artisan', navigate
                     <span className="v5-kb-tot">{stageItems.length}</span>
                   </div>
                   {total > 0 && (
-                    <div style={{ fontSize: 10, color: '#BBB', marginTop: -6, marginBottom: 8 }}>
+                    <div className="pipe-total" style={{ fontSize: 10, color: 'var(--tv-text-secondary, #BBB)', marginTop: -6, marginBottom: 8 }}>
                       {formatEur(total, isPt)}
                     </div>
                   )}
 
                   {/* Cards */}
                   {stageItems.length === 0 && (
-                    <div style={{ textAlign: 'center', color: '#BBB', fontSize: 11, paddingTop: 24 }}>{'—'}</div>
+                    <div className="vide-court" style={{ textAlign: 'center', color: '#BBB', fontSize: 11, paddingTop: 24 }}>{'—'}</div>
                   )}
                   {stageItems.map((item, idx) => (
                     <div
