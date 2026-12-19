@@ -8,12 +8,15 @@ import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/adminis
 import { lireCompteDuRattachement, lireIdentitesDuCabinet, type CompteDuRattachement, type SaisieRattachement } from '@/lib/administrateur-judiciaire/db/lots'
 import type { IdentiteEnregistree } from '@/lib/administrateur-judiciaire/db/schema'
 import { lotDansUnePhrase } from '@/lib/administrateur-judiciaire/domain/format'
+import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
 
 /**
  * Rattachement minimal d'un lot sans copropriétaire à une personne déjà enregistrée (écran « Lots & copropriétaires » en
  * données réelles, décision du 18/12/2026) : choix de la personne (recherche par nom), date d'entrée obligatoire. Avant
  * l'enregistrement, la fenêtre dit si le compte que la personne tient déjà dans le syndicat est repris ou si un compte
- * sera créé, avec sa série. Indivision, démembrement et mutation : hors de cette fenêtre.
+ * sera créé, avec sa série. Indivision, démembrement et mutation : hors de cette fenêtre. Une date d'entrée postérieure au
+ * jour est refusée, et la fenêtre dit qu'un rattachement ne se corrige ni ne s'annule encore à l'écran (relecture du
+ * 19/12/2026).
  */
 
 const messageErreur = (erreur: unknown): string => (erreur instanceof Error ? erreur.message : String(erreur))
@@ -118,11 +121,14 @@ export function RattachementModal({ coproprieteId, lot, onClose, onErreur, onRat
                 </select>
               </Field>
               <Field label="Date d’entrée" name="rattachement-date" required full hint="Date à laquelle cette personne est devenue copropriétaire du lot.">
-                <input type="date" value={dateEntree} onChange={(evenement) => setDateEntree(evenement.target.value)} />
+                <input type="date" value={dateEntree} max={AUJOURDHUI_ISO} onChange={(evenement) => setDateEntree(evenement.target.value)} />
               </Field>
             </FieldRow>
             <p className="muted" style={{ fontSize: 13, margin: '12px 0 0' }}>
               La personne devient seule copropriétaire du lot (part 1/1). Indivision, démembrement et vente ne se saisissent pas ici.
+            </p>
+            <p className="muted" style={{ fontSize: 13, margin: '8px 0 0' }}>
+              Un rattachement ne se corrige ni ne s’annule encore à l’écran : vérifier la personne et la date avant d’enregistrer.
             </p>
             {annonceCourante?.refus && <Alert kind="rust" icon="alert" title={annonceCourante.refus} />}
             {annonceCourante?.compte?.existant && (

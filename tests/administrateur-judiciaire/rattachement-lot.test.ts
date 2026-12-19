@@ -64,6 +64,8 @@ const entree = (surcharge: Partial<EntreeRattachement> = {}): EntreeRattachement
   lot: L3,
   identite: personne('3'),
   dateEntree: '2026-12-01',
+  // Jour de la saisie : après les exigibilités des essais (une date d'entrée postérieure au jour est refusée).
+  aujourdhui: '2027-06-30',
   positions: [position('1', 'L1'), position('2', 'L2')],
   comptes: [compte('1'), compte('2')],
   seriesPrises: new Set(['00001', '00002']),
@@ -125,6 +127,15 @@ describe('planifierRattachement', () => {
     it('date d’entrée absente ou invalide', () => {
       expect(() => planifierRattachement(entree({ dateEntree: '' }))).toThrow('Date d’entrée attendue.')
       expect(() => planifierRattachement(entree({ dateEntree: '2026-02-30' }))).toThrow('Date d’entrée attendue.')
+    })
+
+    it('date d’entrée postérieure au jour de la saisie : refusée (le lot resterait « sans copropriétaire » sans pouvoir être rattaché)', () => {
+      const message = 'Date d’entrée postérieure à ce jour (19/12/2026) : un copropriétaire à venir ne se rattache pas encore ici. Vérifier la date saisie.'
+      expect(() => planifierRattachement(entree({ aujourdhui: '2026-12-19', dateEntree: '2062-12-19' }))).toThrow(message)
+      expect(() => planifierRattachement(entree({ aujourdhui: '2026-12-19', dateEntree: '2026-12-20' }))).toThrow(message)
+      // Le jour même est accepté : la position est en place ce jour.
+      const plan = planifierRattachement(entree({ aujourdhui: '2026-12-19', dateEntree: '2026-12-19' }))
+      expect(positionsEnPlace([plan.position], 'L3', '2026-12-19')).toHaveLength(1)
     })
 
     it('le lot a déjà un copropriétaire en place', () => {

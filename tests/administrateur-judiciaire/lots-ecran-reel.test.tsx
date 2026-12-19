@@ -238,6 +238,26 @@ describe('clés de répartition', () => {
     expect(texteDe(ligne)).toContain('Écart avec la base déclarée')
   })
 
+  it('clé 001 : un lot laissé vide est signalé avant l’enregistrement ; rien pour une autre clé ; total différent de la base signalé', async () => {
+    await rendreEcran()
+    await ouvrirOnglet(/Clés de répartition/)
+    await cliquerEtAttendre('Saisir une clé')
+    const AVIS_LOTS = 'Clé 001 : lot 3 absent de la clé ; sa part serait appelée aux autres lots. Un appel sur cette clé est refusé tant qu’un lot du syndicat en est absent.'
+    const AVIS_BASE = 'Total différent de la base déclarée : un appel sur cette clé est refusé tant que l’écart n’est pas levé.'
+    saisir('Tantièmes du lot 1', '450')
+    saisir('Tantièmes du lot 2', '350')
+    expect(dialogue().getByText(AVIS_LOTS)).toBeTruthy()
+    expect(dialogue().queryByText(AVIS_BASE)).toBeNull()
+    saisir(/^Base déclarée/, '1000')
+    expect(dialogue().getByText(AVIS_BASE)).toBeTruthy()
+    saisir('Tantièmes du lot 3', '200')
+    expect(dialogue().queryByText(AVIS_LOTS)).toBeNull()
+    expect(dialogue().queryByText(AVIS_BASE)).toBeNull()
+    saisir('Tantièmes du lot 3', '')
+    saisir(/^Code/, '002')
+    expect(dialogue().queryByText(AVIS_LOTS)).toBeNull()
+  })
+
   it('clé sans lot : refus affiché, rien d’écrit', async () => {
     await rendreEcran()
     await ouvrirOnglet(/Clés de répartition/)
@@ -329,6 +349,27 @@ describe('rattacher un copropriétaire', () => {
     expect(liste().map(texteDe)).toEqual(['Choisir…', 'Personne 1', 'Personne 2'])
     saisir('Rechercher par nom', 'personne 2')
     expect(liste().map(texteDe)).toEqual(['Choisir…', 'Personne 2'])
+  })
+
+  it('date d’entrée postérieure au jour : refus affiché, rien d’écrit ; la fenêtre dit que le rattachement ne se corrige pas à l’écran', async () => {
+    await installerBase({ titulaires: ['1', '2'] })
+    await rendreEcran()
+    const avant = await compter()
+    await cliquerEtAttendre('Rattacher un copropriétaire au lot 3', document.body)
+    await patienter()
+    expect(dialogue().getByText('Un rattachement ne se corrige ni ne s’annule encore à l’écran : vérifier la personne et la date avant d’enregistrer.')).toBeTruthy()
+    expect((dialogue().getByLabelText(/^Date d’entrée/) as HTMLInputElement).max).toBe('2026-12-18')
+    fireEvent.change(dialogue().getByLabelText(/^Personne enregistrée/), { target: { value: 'i1' } })
+    await patienter()
+    saisir(/^Date d’entrée/, '2062-12-18')
+    await cliquerEtAttendre('Rattacher')
+    expect(dernierToast()).toMatchObject({
+      kind: 'warn',
+      title: 'Rattachement impossible',
+      desc: 'Date d’entrée postérieure à ce jour (18/12/2026) : un copropriétaire à venir ne se rattache pas encore ici. Vérifier la date saisie.',
+    })
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(await compter()).toEqual(avant)
   })
 
   it('sans date d’entrée : refus affiché, rien d’écrit', async () => {

@@ -134,7 +134,7 @@ function LotsDuSyndicat({ copro }: Readonly<{ copro: CoproprieteVue }>) {
   const rattacher = (numero: string, saisie: SaisieRattachement, nom: string) =>
     fermerSiReussi(
       lancer('Rattachement impossible', async () => {
-        const { compte, compteCree } = await rattacherCoproprietaire(copro.id, saisie)
+        const { compte, compteCree } = await rattacherCoproprietaire(copro.id, saisie, { aujourdhui: AUJOURDHUI_ISO })
         return {
           title: 'Copropriétaire rattaché',
           desc: `${nom}, ${lotDansUnePhrase(numero.trim())}, à compter du ${dateIsoVersFr(saisie.dateEntree)} ; compte ${compte.serie} ${compteCree ? 'créé' : 'repris'}.`,

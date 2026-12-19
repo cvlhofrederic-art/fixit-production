@@ -144,7 +144,7 @@ async function fichesNonReprisesDuLot(lotId: string): Promise<number> {
   return fiches.filter((fiche) => !idsDe(fiche).some((ligneId) => connus.has(ligneId))).length
 }
 
-interface LectureRattachement extends Omit<EntreeRattachement, 'dateEntree' | 'ids' | 'comptes'> {
+interface LectureRattachement extends Omit<EntreeRattachement, 'dateEntree' | 'aujourdhui' | 'ids' | 'comptes'> {
   comptes: CompteCoproprietaireEnregistre[]
 }
 
@@ -187,16 +187,16 @@ export interface ResultatRattachement {
 /**
  * Rattache un lot sans copropriétaire à une personne déjà enregistrée : une position « Copropriétaire » 1/1 en place, sur
  * le compte que la personne tient déjà seule dans le syndicat, sinon sur un compte créé (rattachement-lot.ts). Refus du
- * plan : rien n'est écrit.
+ * plan : rien n'est écrit. `aujourdhui` : jour de la saisie, donné par l'écran (une date d'entrée postérieure est refusée).
  */
 export function rattacherCoproprietaire(
   coproprieteId: string,
   { lotId, identiteId, dateEntree }: SaisieRattachement,
-  { actor = null }: OptionsEcriture = {},
+  { aujourdhui, actor = null }: OptionsEcriture & { aujourdhui: string },
 ): Promise<ResultatRattachement> {
   return ajDb.transaction('rw', tablesDuRattachement(), async () => {
     const lu = await lireRattachement(coproprieteId, lotId, identiteId)
-    const plan = planifierRattachement({ ...lu, dateEntree, ids: { compte: genererId(), position: genererId() } })
+    const plan = planifierRattachement({ ...lu, dateEntree, aujourdhui, ids: { compte: genererId(), position: genererId() } })
     let compte = lu.comptes.find((c) => c.id === plan.position.compteId)
     if (plan.compte) {
       const { id, ...donnees } = plan.compte

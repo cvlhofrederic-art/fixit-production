@@ -24,7 +24,9 @@ import type { LotLu } from '@/lib/administrateur-judiciaire/domain/saisie-lots'
  * personne, avec la série suivante du syndicat (migration-d2.serieSuivante : comptes en base et séries que le journal
  * garde, jamais redonnées).
  *
- * Refus, rien n'est planifié : date d'entrée invalide ; lot qui a déjà une position de copropriété non sortie à cette
+ * Refus, rien n'est planifié : date d'entrée invalide, ou postérieure au jour de la saisie (relecture du 19/12/2026 : la
+ * position serait « En place » sans l'être ce jour, le lot resterait « sans copropriétaire » et aucun écran ne corrige
+ * ni n'annule un rattachement) ; lot qui a déjà une position de copropriété non sortie à cette
  * date (indivision, démembrement et vente ne se saisissent pas ici) ; ancienne fiche du lot pas encore reprise (la reprise
  * créerait un second compte) ; date d'entrée antérieure ou égale à l'exigibilité d'un appel déjà écrit sur une clé qui
  * contient le lot (la répartition relue de cet appel changerait : compte en écart, postes-comptes.ts) ; série illisible
@@ -36,6 +38,8 @@ export interface EntreeRattachement {
   identite: Identite
   /** Date d'entrée saisie (AAAA-MM-JJ). */
   dateEntree: string
+  /** Jour de la saisie (AAAA-MM-JJ) : une date d'entrée postérieure est refusée. */
+  aujourdhui: string
   /** Positions des lots du syndicat. */
   positions: readonly Position[]
   /** Comptes copropriétaires du syndicat. */
@@ -100,6 +104,10 @@ export function serieDuCompteACreer(seriesPrises: ReadonlySet<string> | 'illisib
 export function planifierRattachement(entree: EntreeRattachement): PlanRattachement {
   const { lot, identite, dateEntree } = entree
   if (!estDateIsoValide(dateEntree)) throw new Error('Date d’entrée attendue.')
+  if (dateEntree > entree.aujourdhui)
+    throw new Error(
+      `Date d’entrée postérieure à ce jour (${dateIsoVersFr(entree.aujourdhui)}) : un copropriétaire à venir ne se rattache pas encore ici. Vérifier la date saisie.`,
+    )
   if (entree.positions.some((p) => tientLeLot(p, lot.id, dateEntree)))
     throw new Error('Ce lot a déjà un copropriétaire en place à cette date : indivision, démembrement et vente ne se saisissent pas encore ici.')
   if (entree.fichesNonReprises > 0) throw new Error(MESSAGE_FICHE_NON_REPRISE)

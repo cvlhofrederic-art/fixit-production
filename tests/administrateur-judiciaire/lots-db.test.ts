@@ -13,11 +13,12 @@ import {
   lireIdentitesDuCabinet,
   rattacherCoproprietaire,
 } from '@/lib/administrateur-judiciaire/db/lots'
-import { migrerFichesCoproprietaires } from '@/lib/administrateur-judiciaire/db/migration-d2'
+import { migrerFichesCoproprietaires, planDeReprise } from '@/lib/administrateur-judiciaire/db/migration-d2'
 import { repoComptesCoproprietaires, repoIdentites, repoPositions } from '@/lib/administrateur-judiciaire/db/repositories'
 import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { ajDb, type ChampsSuivi, type Copropriete, type Lot, type Mandat } from '@/lib/administrateur-judiciaire/db/schema'
-import { creerCompteCoproprietaire, creerIdentite, creerPosition } from '@/lib/administrateur-judiciaire/domain/identites-positions'
+import { controlerDroitsLot, creerCompteCoproprietaire, creerIdentite, creerPosition, positionsEnPlace } from '@/lib/administrateur-judiciaire/domain/identites-positions'
+import { MOTIF_LOT_DEJA_RATTACHE } from '@/lib/administrateur-judiciaire/domain/migration-d2'
 import { MESSAGE_CLE_VERROUILLEE, type SaisieCle } from '@/lib/administrateur-judiciaire/domain/saisie-cles'
 
 /**
@@ -67,6 +68,8 @@ const lot = (id: string, coproprieteId: string, numero: string, numerateur: numb
 })
 
 const QP = (numerateur: number) => ({ numerateur, denominateur: 1000 })
+/** Jour de la saisie des rattachements (une date d'entrée postérieure est refusée). */
+const JOUR = { aujourdhui: '2026-12-19' }
 const APPEL = { libelle: 'Provisions T1 2027', nature: 'budget' as const, exigibilite: '2027-01-01', montantCentimes: 100_001, cleId: null }
 
 async function personne(n: string): Promise<void> {
@@ -94,6 +97,16 @@ async function d2({ sansLot3 = false } = {}): Promise<void> {
     })
     await repoPositions.create(position, { id: `p${n}` })
   }
+}
+
+const ASCENSEUR_800: SaisieCle = {
+  code: '002',
+  libelle: 'Ascenseur',
+  baseDeclaree: null,
+  lots: [
+    { lotId: 'L1', tantiemes: 450 },
+    { lotId: 'L2', tantiemes: 350 },
+  ],
 }
 
 const journal = (entite: string) => ajDb.activityLog.where('entite').equals(entite).toArray()
@@ -279,7 +292,7 @@ describe('rattacherCoproprietaire', () => {
     expect(await refus(ecrireAppelDeFonds('C1', { jusquAu: '2027-01-01', mandatId: 'M1' }))).toBe("Appel non écrit : 1 anomalie(s) à lever d'abord.")
 
     expect(await lireCompteDuRattachement('C1', 'L3', 'i3')).toEqual({ existant: null, serie: '00003' })
-    const { compte, position, compteCree } = await rattacherCoproprietaire('C1', { lotId: 'L3', identiteId: 'i3', dateEntree: '2026-12-01' }, { actor: 'test' })
+    const { compte, position, compteCree } = await rattacherCoproprietaire('C1', { lotId: 'L3', identiteId: 'i3', dateEntree: '2026-12-01' }, { actor: 'test', ...JOUR })
     expect(compteCree).toBe(true)
     expect(compte).toMatchObject({ coproprieteId: 'C1', serie: '00003', libelle: 'Personne 3', createdBy: 'test' })
     expect(position).toMatchObject({ lotId: 'L3', identiteId: 'i3', compteId: compte.id, qualite: 'Copropriétaire', statut: 'En place', dateEntree: '2026-12-01', dateSortie: null })
@@ -294,7 +307,7 @@ describe('rattacherCoproprietaire', () => {
   it('reprend le compte de la personne déjà seule titulaire d’un autre lot : aucun compte créé', async () => {
     await d2({ sansLot3: true })
     expect(await lireCompteDuRattachement('C1', 'L3', 'i1')).toMatchObject({ existant: { id: 'c1', serie: '00001' }, serie: null })
-    const { compte, position, compteCree } = await rattacherCoproprietaire('C1', { lotId: 'L3', identiteId: 'i1', dateEntree: '2026-12-01' })
+    const { compte, position, compteCree } = await rattacherCoproprietaire('C1', { lotId: 'L3', identiteId: 'i1', dateEntree: '2026-12-01' }, JOUR)
     expect(compteCree).toBe(false)
     expect(compte.id).toBe('c1')
     expect(position.compteId).toBe('c1')
@@ -304,26 +317,26 @@ describe('rattacherCoproprietaire', () => {
   it('refuse un lot déjà tenu, une personne inconnue, le lot d’un autre syndicat : rien n’est écrit', async () => {
     await d2({ sansLot3: true })
     const avant = { positions: await ajDb.positions.count(), comptes: await ajDb.comptesCoproprietaires.count(), journal: await ajDb.activityLog.count() }
-    expect(await refus(rattacherCoproprietaire('C1', { lotId: 'L1', identiteId: 'i3', dateEntree: '2026-12-01' }))).toContain('Ce lot a déjà un copropriétaire en place')
-    expect(await refus(rattacherCoproprietaire('C1', { lotId: 'L3', identiteId: 'inconnue', dateEntree: '2026-12-01' }))).toBe('Personne introuvable.')
-    expect(await refus(rattacherCoproprietaire('C1', { lotId: 'L9', identiteId: 'i3', dateEntree: '2026-12-01' }))).toBe('Lot introuvable dans ce syndicat.')
+    expect(await refus(rattacherCoproprietaire('C1', { lotId: 'L1', identiteId: 'i3', dateEntree: '2026-12-01' }, JOUR))).toContain('Ce lot a déjà un copropriétaire en place')
+    expect(await refus(rattacherCoproprietaire('C1', { lotId: 'L3', identiteId: 'inconnue', dateEntree: '2026-12-01' }, JOUR))).toBe('Personne introuvable.')
+    expect(await refus(rattacherCoproprietaire('C1', { lotId: 'L9', identiteId: 'i3', dateEntree: '2026-12-01' }, JOUR))).toBe('Lot introuvable dans ce syndicat.')
     expect({ positions: await ajDb.positions.count(), comptes: await ajDb.comptesCoproprietaires.count(), journal: await ajDb.activityLog.count() }).toEqual(avant)
   })
 
   it('refuse quand une ancienne fiche du lot n’est pas reprise ; accepté une fois les fiches reprises sur un autre lot', async () => {
     await personne('3')
     await ajDb.coproprietaires.add({ id: 'f3', lotId: 'L3', nom: 'Personne de la fiche', tel: '', mail: '', solde: 0, statut: 'À jour', ...SUIVI })
-    expect(await refus(rattacherCoproprietaire('C1', { lotId: 'L3', identiteId: 'i3', dateEntree: '2026-12-01' }))).toContain('reprendre les fiches d’abord')
+    expect(await refus(rattacherCoproprietaire('C1', { lotId: 'L3', identiteId: 'i3', dateEntree: '2026-12-01' }, JOUR))).toContain('reprendre les fiches d’abord')
     expect(await refus(lireCompteDuRattachement('C1', 'L3', 'i3'))).toContain('reprendre les fiches d’abord')
     // Une fiche déjà reprise ne bloque pas le rattachement d'un AUTRE lot.
     await migrerFichesCoproprietaires({ aujourdhui: '2026-12-01' })
-    const { compte } = await rattacherCoproprietaire('C1', { lotId: 'L2', identiteId: 'i3', dateEntree: '2026-12-01' })
+    const { compte } = await rattacherCoproprietaire('C1', { lotId: 'L2', identiteId: 'i3', dateEntree: '2026-12-01' }, JOUR)
     expect(compte.serie).toBe('00002')
   })
 
   it('série sans doublon avec la reprise des fiches lancée ensuite', async () => {
     await personne('3')
-    const { compte } = await rattacherCoproprietaire('C1', { lotId: 'L3', identiteId: 'i3', dateEntree: '2026-12-01' })
+    const { compte } = await rattacherCoproprietaire('C1', { lotId: 'L3', identiteId: 'i3', dateEntree: '2026-12-01' }, JOUR)
     expect(compte.serie).toBe('00001')
     await ajDb.coproprietaires.add({ id: 'f1', lotId: 'L1', nom: 'Personne de la fiche', tel: '', mail: '', solde: 0, statut: 'À jour', ...SUIVI })
     const rapport = await migrerFichesCoproprietaires({ aujourdhui: '2026-12-02' })
@@ -337,7 +350,7 @@ describe('rattacherCoproprietaire', () => {
     const { id: _c, ...compte } = creerCompteCoproprietaire({ id: 'c7', coproprieteId: 'C1', serie: '7', libelle: 'Compte supprimé (fictif)' })
     await repoComptesCoproprietaires.create(compte, { id: 'c7' })
     await repoComptesCoproprietaires.remove('c7')
-    expect((await rattacherCoproprietaire('C1', { lotId: 'L3', identiteId: 'i3', dateEntree: '2026-12-01' })).compte.serie).toBe('00008')
+    expect((await rattacherCoproprietaire('C1', { lotId: 'L3', identiteId: 'i3', dateEntree: '2026-12-01' }, JOUR)).compte.serie).toBe('00008')
   })
 
   it('refuse une date d’entrée antérieure ou égale à l’exigibilité d’un appel déjà écrit sur une clé du lot', async () => {
@@ -348,7 +361,125 @@ describe('rattacherCoproprietaire', () => {
     // Position du lot 3 close après coup au 15/12/2026 (avant l'exigibilité) : le lot n'a plus personne.
     await ajDb.positions.update('p3', { dateSortie: '2026-12-15', statut: 'Sorti' })
     await personne('4')
-    expect(await refus(rattacherCoproprietaire('C1', { lotId: 'L3', identiteId: 'i4', dateEntree: '2027-01-01' }))).toContain('exigible le 01/01/2027')
+    expect(await refus(rattacherCoproprietaire('C1', { lotId: 'L3', identiteId: 'i4', dateEntree: '2027-01-01' }, { aujourdhui: '2027-06-30' }))).toContain('exigible le 01/01/2027')
+  })
+})
+
+/**
+ * Relecture du 19/12/2026. Chemin nouveau : une position sans fiche (rattachement), puis la liste des copropriétaires
+ * importée avec une ligne pour ce lot, puis « Reprendre les fiches ». La reprise ne doit pas donner au lot une seconde
+ * identité, un second compte et une seconde position.
+ */
+describe('rattachement, puis import de la liste, puis reprise des fiches', () => {
+  const ligne = (n: string, numerateur: number) => ({ nom: `Personne ${n}`, lot: n, tantiemes: QP(numerateur), solde: 0, tel: '', mail: '' })
+
+  it('la fiche du lot déjà rattaché est écartée avec son motif : une position, un compte, aucune série consommée, appel écrit', async () => {
+    await d2({ sansLot3: true })
+    const { compte } = await rattacherCoproprietaire('C1', { lotId: 'L3', identiteId: 'i3', dateEntree: '2026-12-01' }, JOUR)
+    expect(compte.serie).toBe('00003')
+    expect(await useDonneesStore.getState().importerCoproprietaires('C1', [ligne('3', 200)])).toEqual({ crees: 1, misAJour: 0 })
+    const fiches = await ajDb.coproprietaires.where('lotId').equals('L3').toArray()
+    expect(fiches).toHaveLength(1)
+
+    // Avant la reprise : le plan n'annonce aucune fiche à reprendre, il nomme la fiche écartée.
+    const plan = await planDeReprise(fiches, { aujourdhui: '2026-12-19' })
+    expect(plan.aCreer).toEqual([])
+    expect(plan.ecartees).toMatchObject([{ coproprietaireId: fiches[0].id, motif: MOTIF_LOT_DEJA_RATTACHE, lotNumero: '3', nom: 'Personne 3' }])
+
+    const avant = { identites: await ajDb.identites.count(), comptes: await ajDb.comptesCoproprietaires.count(), positions: await ajDb.positions.count() }
+    const rapport = await migrerFichesCoproprietaires({ aujourdhui: '2026-12-19' })
+    expect(rapport.creees).toEqual([])
+    expect(rapport.ecartees.map((e) => e.motif)).toEqual([MOTIF_LOT_DEJA_RATTACHE])
+    expect({ identites: await ajDb.identites.count(), comptes: await ajDb.comptesCoproprietaires.count(), positions: await ajDb.positions.count() }).toEqual(avant)
+    const positions = await ajDb.positions.where('lotId').equals('L3').toArray()
+    expect(positions).toHaveLength(1)
+    expect(controlerDroitsLot(positionsEnPlace(positions, 'L3', '2027-01-01'))).toEqual([])
+    expect((await ajDb.comptesCoproprietaires.where('coproprieteId').equals('C1').toArray()).map((c) => c.serie).sort()).toEqual(['00001', '00002', '00003'])
+
+    await ouvrirExercice('C1', { ouverture: '2027-01-01', cloture: '2027-12-31' })
+    await enregistrerNouvelAppel('C1', APPEL)
+    expect((await ecrireAppelDeFonds('C1', { jusquAu: '2027-01-01', mandatId: 'M1' })).appelees).toHaveLength(1)
+  })
+
+  it('un lot dont la position vient d’une fiche garde la règle d’origine : la seconde fiche est reprise, lot à régulariser', async () => {
+    await ajDb.coproprietaires.add({ id: 'f1', lotId: 'L1', nom: 'Première fiche (fictive)', tel: '', mail: '', solde: 0, statut: 'À jour', ...SUIVI })
+    await migrerFichesCoproprietaires({ aujourdhui: '2026-12-01' })
+    await ajDb.coproprietaires.add({ id: 'f2', lotId: 'L1', nom: 'Seconde fiche (fictive)', tel: '', mail: '', solde: 0, statut: 'À jour', ...SUIVI })
+    const rapport = await migrerFichesCoproprietaires({ aujourdhui: '2026-12-02' })
+    expect(rapport.creees).toEqual(['f2'])
+    expect(rapport.lotsARegulariser.map((l) => l.lotId)).toEqual(['L1'])
+  })
+
+  it('le copropriétaire rattaché est sorti du lot : la fiche importée ensuite est reprise', async () => {
+    await personne('3')
+    const { position } = await rattacherCoproprietaire('C1', { lotId: 'L3', identiteId: 'i3', dateEntree: '2026-12-01' }, JOUR)
+    await ajDb.positions.update(position.id, { dateSortie: '2026-12-10', statut: 'Sorti' })
+    await ajDb.coproprietaires.add({ id: 'f3', lotId: 'L3', nom: 'Acquéreur (fictif)', tel: '', mail: '', solde: 0, statut: 'À jour', ...SUIVI })
+    expect((await migrerFichesCoproprietaires({ aujourdhui: '2026-12-19' })).creees).toEqual(['f3'])
+  })
+})
+
+describe('rattachement : date d’entrée postérieure au jour (relecture du 19/12/2026)', () => {
+  it('refusée, rien n’est écrit ; le jour même est accepté', async () => {
+    await d2({ sansLot3: true })
+    const avant = { positions: await ajDb.positions.count(), comptes: await ajDb.comptesCoproprietaires.count(), journal: await ajDb.activityLog.count() }
+    expect(await refus(rattacherCoproprietaire('C1', { lotId: 'L3', identiteId: 'i3', dateEntree: '2062-12-19' }, JOUR))).toBe(
+      'Date d’entrée postérieure à ce jour (19/12/2026) : un copropriétaire à venir ne se rattache pas encore ici. Vérifier la date saisie.',
+    )
+    expect({ positions: await ajDb.positions.count(), comptes: await ajDb.comptesCoproprietaires.count(), journal: await ajDb.activityLog.count() }).toEqual(avant)
+    expect((await rattacherCoproprietaire('C1', { lotId: 'L3', identiteId: 'i3', dateEntree: '2026-12-19' }, JOUR)).position.dateEntree).toBe('2026-12-19')
+  })
+})
+
+/**
+ * Relecture du 19/12/2026 : une clé saisie à la main à l'onglet « Clés » contournait le refus de « Nouvel appel » (« la
+ * part manquante serait appelée aux lots saisis »). L'écriture de l'appel la refuse, dans la transaction.
+ */
+describe('« Écrire l’appel » sur une clé saisie à la main', () => {
+  const appelSur = (cleId: string) => enregistrerNouvelAppel('C1', { ...APPEL, cleId })
+  const ecrire = () => ecrireAppelDeFonds('C1', { jusquAu: '2027-01-01', mandatId: 'M1' })
+  const etat = async () => ({ pieces: await ajDb.traitements.count(), appelees: (await ajDb.echeancesAppel.toArray()).filter((e) => e.traitementId).length })
+
+  beforeEach(async () => {
+    await d2()
+    await ouvrirExercice('C1', { ouverture: '2027-01-01', cloture: '2027-12-31' })
+  })
+
+  it('clé 001 sans le lot 3 : refus, rien n’est écrit ; lot ajouté à la clé : l’appel s’écrit sur les trois comptes', async () => {
+    const lots = [
+      { lotId: 'L1', tantiemes: 450 },
+      { lotId: 'L2', tantiemes: 350 },
+    ]
+    const cle = await enregistrerCle('C1', { code: '001', libelle: 'Charges communes générales', baseDeclaree: null, lots })
+    await appelSur(cle.id)
+    expect(await refus(ecrire())).toBe(
+      'Appel non écrit : Clé 001 : lot 3 absent de la clé ; sa part serait appelée aux autres lots. L’ajouter à la clé dans « Lots & copropriétaires ».',
+    )
+    expect(await etat()).toEqual({ pieces: 0, appelees: 0 })
+    await enregistrerCle('C1', { code: '001', libelle: 'Charges communes générales', baseDeclaree: null, lots: [...lots, { lotId: 'L3', tantiemes: 200 }] }, { id: cle.id })
+    expect((await ecrire()).appelees).toHaveLength(1)
+    expect((await lireEtatDesComptes('C1')).soldes).toHaveLength(3)
+  })
+
+  it('total différent de la base déclarée : refus ; base corrigée : l’appel s’écrit', async () => {
+    const cle = await enregistrerCle('C1', { ...ASCENSEUR_800, baseDeclaree: 1000 })
+    await appelSur(cle.id)
+    expect(await refus(ecrire())).toBe(
+      'Appel non écrit : Clé 002 : ses lots totalisent 800 tantièmes pour une base déclarée de 1\u00A0000 ; l’appel serait réparti sur 800. Corriger la clé ou sa base déclarée dans « Lots & copropriétaires ».',
+    )
+    expect(await etat()).toEqual({ pieces: 0, appelees: 0 })
+    await enregistrerCle('C1', { ...ASCENSEUR_800, baseDeclaree: 800 }, { id: cle.id })
+    expect((await ecrire()).appelees).toHaveLength(1)
+  })
+
+  it('clé 001 déjà verrouillée, lot créé ensuite : l’appel suivant s’écrit (la clé ne se corrige plus) ; l’écran Lots signale l’écart', async () => {
+    await enregistrerNouvelAppel('C1', APPEL)
+    await ecrire()
+    await enregistrerLot('C1', { numero: '4', tantiemes: QP(10) })
+    const cle = await ajDb.clesRepartition.where('[coproprieteId+code]').equals(['C1', '001']).first()
+    await enregistrerNouvelAppel('C1', { ...APPEL, libelle: 'Provisions T2 2027', exigibilite: '2027-04-01', cleId: cle?.id ?? null })
+    expect((await ecrireAppelDeFonds('C1', { jusquAu: '2027-04-01', mandatId: 'M1' })).appelees).toHaveLength(1)
+    expect((await lireEcartsCleGenerale('C1')).ecarts.map((e) => [e.numero, e.dansLaCle])).toEqual([['4', null]])
   })
 })
 
