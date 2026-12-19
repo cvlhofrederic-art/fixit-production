@@ -18,12 +18,13 @@ import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/form
  */
 
 const AUJOURDHUI = '2026-06-04'
-const REPRIS = "Ancien compte : compte repris de l'ancien syndic ou administrateur"
+// Apostrophes courbes dans tout le rappel, nature du compte comprise (réponses du référent métier du 07/12/2026, #959 · c4 (2)).
+const REPRIS = 'Ancien compte : compte repris de l’ancien syndic ou administrateur'
 /** Montant tel qu'il s'écrit dans le rappel : séparateur des milliers visible (espace insécable pleine). */
 const euros = (montant: number) => formatEurosCentimes(montant).replaceAll('\u202f', '\u00a0')
 const RAPPEL = (montant: number) => `${REPRIS} non soldé (${euros(montant)}). Virer le solde sur le compte du mandat puis le clôturer.`
 const A_CLOTURER = `${REPRIS} soldé. Le clôturer.`
-const FONDS_TENU = 'qui tenait le fonds de travaux. Vérifier s\'il reste le compte séparé du fonds de travaux ; sinon,'
+const FONDS_TENU = 'qui tenait le fonds de travaux. Vérifier s’il reste le compte séparé du fonds de travaux ; sinon,'
 const CABINET: ReglagesComptesCabinet = { modeParDefaut: 'compte_separe_syndicat' }
 
 type EcritureSolde = Pick<Ecriture, 'compte' | 'montant' | 'sens' | 'date'>
@@ -63,7 +64,7 @@ describe('rappel « solder puis clôturer » : comptes repris actifs au solde d�
 
   it('compte sans libellé : le rappel commence par la nature du compte', () => {
     expect(messages(vue([compte({}), repris('B2', { libelle: '  ', ...ouverture(150_000) })]))).toEqual([
-      `Compte repris de l'ancien syndic ou administrateur non soldé (${euros(1500)}). Virer le solde sur le compte du mandat puis le clôturer.`,
+      `Compte repris de l’ancien syndic ou administrateur non soldé (${euros(1500)}). Virer le solde sur le compte du mandat puis le clôturer.`,
     ])
   })
 
@@ -114,7 +115,7 @@ describe('rappel « solder puis clôturer » : comptes repris actifs au solde d�
     expect(tenait(0)).toEqual([`${REPRIS} soldé, ${FONDS_TENU} le clôturer.`])
     // Le découvert est à régulariser dans tous les cas, que le compte reste celui du fonds ou non.
     expect(tenait(-3_550)).toEqual([
-      `${REPRIS} à découvert (${euros(-35.5)}), qui tenait le fonds de travaux. Régulariser le découvert, puis vérifier s'il reste le compte séparé du fonds de travaux ; sinon, le clôturer.`,
+      `${REPRIS} à découvert (${euros(-35.5)}), qui tenait le fonds de travaux. Régulariser le découvert, puis vérifier s’il reste le compte séparé du fonds de travaux ; sinon, le clôturer.`,
     ])
   })
 
@@ -133,6 +134,35 @@ describe('rappel « solder puis clôturer » : comptes repris actifs au solde d�
     const rendue = vue([compte({}), repris('B2', { actif: false, ...ouverture(100_000) })])
     expect(rendue.controle?.anomalies).toEqual([])
     expect(rendue.reprisSansSoldeConnu).toBe(0)
+  })
+})
+
+/**
+ * Réponses du référent métier du 07/12/2026, #959 · c4 (2), proposition validée : l'apostrophe de « s'il » était droite
+ * dans le rappel comme dans la confirmation « Clôturer le compte », à côté d'apostrophes courbes ailleurs ; tout le
+ * rappel passe en courbe, nature du compte comprise. Le nom saisi pour le compte reste tel qu'il a été saisi.
+ */
+describe('rappel « solder puis clôturer » : apostrophes courbes (#959 · c4 (2))', () => {
+  it('aucune apostrophe droite, quel que soit le cas du compte, avec ou sans nom', () => {
+    const cas = [
+      ouverture(150_000),
+      ouverture(0),
+      ouverture(-3_550),
+      { tenaitFondsTravaux: true, ...ouverture(800_000) },
+      { tenaitFondsTravaux: true, ...ouverture(0) },
+      { tenaitFondsTravaux: true, ...ouverture(-3_550) },
+    ]
+    for (const surcharge of cas)
+      for (const libelle of ['Ancien compte', '  ']) {
+        const [message] = messages(vue([compte({}), repris('B2', { ...surcharge, libelle })]))
+        expect(message).toBeDefined()
+        expect(message).not.toContain("'")
+      }
+  })
+
+  it('le nom saisi pour le compte est repris tel quel', () => {
+    const [message] = messages(vue([compte({}), repris('B2', { libelle: "Compte d'attente", ...ouverture(150_000) })]))
+    expect(message.startsWith("Compte d'attente : compte repris de l’ancien syndic ou administrateur non soldé")).toBe(true)
   })
 })
 

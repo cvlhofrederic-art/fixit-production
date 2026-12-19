@@ -90,7 +90,7 @@ describe('Seguros — os dois botões', () => {
     expect(alerta.textContent).toContain('1 a renovar nos próximos 30 dias')
     expect(alerta.textContent).toContain('1 viatura sem seguro registado')
     // 412,50 € por ano + 150 € por mês = 2212,50 € por ano (pt-PT não agrupa os milhares abaixo de 10 000).
-    expect(alerta.textContent?.replaceAll(/\s/g, ' ')).toMatch(/Custo anual dos seguros: 2.?212,50 €/)
+    expect(alerta.textContent?.replaceAll(/\s/g, ' ')).toMatch(/Custo anual dos seguros em vigor: 2.?212,50 €/)
   })
 
   it('« Empresa » mostra só os seguros da empresa', async () => {

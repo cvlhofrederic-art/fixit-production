@@ -2,7 +2,10 @@
 
 import './dashboard-v5.css'
 import './dashboard-v5-overrides.css'
+// Nouveau design (maquette « Vitfix Pro Painel », 06/12/2026) : n'agit que sous la classe dn-app de la racine.
+import './design-nouveau.css'
 import { useState, useEffect, useMemo, useCallback, useRef, Suspense } from 'react'
+import { flushSync } from 'react-dom'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Image from 'next/image'
 import dynamic from 'next/dynamic'
@@ -15,12 +18,20 @@ import { SectionErrorBoundary } from '@/components/common/SectionErrorBoundary'
 import { useDashboardMessaging } from '@/hooks/useDashboardMessaging'
 import { useModulesConfig } from '@/hooks/useModulesConfig'
 import { useModuleCategories } from '@/hooks/useModuleCategories'
+import { useDesignPro } from '@/hooks/useDesignPro'
+import { definirCompteDesignPro } from '@/lib/design-pro/preference'
+import { executerActionRapide, libelleDuRole, sectionDuModuleSelonLeRole, useMenuNouveau } from '@/components/dashboard/nouveau/useMenuNouveau'
+import type { CreationDemandee, IdActionRapide } from '@/components/dashboard/nouveau/menu-nouveau'
+// Chargée avec la page, pas au premier clic : après un déploiement, un onglet ancien ne trouverait plus son code et
+// rechargerait la page au lieu de demander confirmation.
+import FenetreDeconnexion from '@/components/dashboard/nouveau/FenetreDeconnexion'
+import FilAriane from '@/components/dashboard/nouveau/FilAriane'
 import { prefetchBTPTables } from '@/lib/hooks/use-btp-data'
 import { OrgRoleProvider } from '@/lib/hooks/useOrgRoleContext'
-import { fetchDocumentsFromSupabase, fusionnerDocumentsDeLaBase } from '@/lib/document-sync'
+import { avoirsEmisHorsBase, fetchDocumentsFromSupabase, fusionnerDocumentsDeLaBase, renvoyerAvoirsHorsBase } from '@/lib/document-sync'
 import { lireDocumentsSociete, lireTitulaireSociete } from '@/lib/documents/societe-client'
 import { messageRefusDocuments } from '@/lib/documents/messages-refus'
-import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
+import { estFicheEnTeteSeulement, estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
 import { dedupeDocsByIdentity, optionsFusionPourRole } from '@/lib/devis-utils'
 import { seedDemoLocalStorage } from '@/lib/seed-demo-localStorage'
 import { usePermissions } from '@/hooks/usePermissions'
@@ -36,18 +47,23 @@ import { MODULE_DE_LA_SECTION, SECTIONS_DES_SOUS_COMPTES, SECTIONS_SOCIETE_BTP }
 import { compterNouveauxDocuments } from '@/components/dashboard/btp/espace-salarie/api-documents'
 import { agentDeLaSection } from '@/lib/btp/agents/agents'
 import { AVATARS_AGENTS_BTP } from '@/lib/btp/agents/avatars'
-import { ALL_PRO_MODULES, estRoleDeTerrain } from '@/lib/permissions'
+import { ALL_PRO_MODULES, estRoleDeTerrain, peutModifierFicheDeMonProfil } from '@/lib/permissions'
 import { FiletSocieteBtp } from '@/components/dashboard/btp/FiletSocieteBtp'
 import { annulerAlertesProgrammees } from '@/lib/btp/alerte-meteo-telephone'
 import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
 import { notesOrdreDeMission } from '@/lib/btp/notes-ordre-de-mission'
+import { lignePreremplie, prerempliDepuisClient, preremplissageSociete, prestationPourMotif, type ClientPourDevis } from '@/lib/devis-prerempli'
+import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
 import { annulerNotification } from '@/lib/notifications'
 import { annulerRappelsTelephone } from '@/lib/btp/rappels-agenda'
+// Menu de la conciergerie et du gestionnaire (coquille V22), chargé avec la page comme le menu qu'il remplace.
+import V22Sidebar from '@/components/dashboard/V22Sidebar'
+import { estRoleV22 } from '@/components/dashboard/menu-pro/menu-v22'
 
 // Section loading spinner — shown while JS chunks load
 const SectionLoader = () => (
   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 200 }}>
-    <div style={{ width: 24, height: 24, border: '3px solid #E0E0E0', borderTopColor: '#FFC107', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
+    <div style={{ width: 24, height: 24, border: '3px solid #E0E0E0', borderTopColor: 'var(--tv-primary-border, #FFC107)', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
   </div>
 )
 
@@ -122,6 +138,9 @@ const RappelsAgendaBtp = dynamic(() => import('@/components/dashboard/btp/agenda
 const V5Sidebar = dynamic(() => import('@/components/dashboard/V5Sidebar'), { loading: SectionLoader })
 const V5SidebarArtisan = dynamic(() => import('@/components/dashboard/V5SidebarArtisan'), { loading: SectionLoader })
 const V5Header = dynamic(() => import('@/components/dashboard/V5Header'), { loading: SectionLoader })
+// Nouveau design (06/12/2026), choisi dans Mon profil ; le design « Rétro » est la coquille V5 ci-dessus.
+const MenuNouveau = dynamic(() => import('@/components/dashboard/nouveau/MenuNouveau'), { loading: SectionLoader })
+const EnTeteNouveau = dynamic(() => import('@/components/dashboard/nouveau/EnTeteNouveau'), { loading: SectionLoader })
 
 // Conciergerie sections — NO ssr:false (causes React #419 hydration error)
 const ProprietesConciergerieSection = dynamic(() => import('@/components/dashboard/ConciergerieSections').then(mod => mod.ProprietesConciergerieSection), { loading: SectionLoader })
@@ -196,6 +215,10 @@ function DashboardPage() {
   const [loading, setLoading] = useState(true)
   // Société BTP dont la fiche n'a pas pu être lue au chargement : écran « réessayer » au lieu d'une société de secours
   const [ficheSocieteIllisible, setFicheSocieteIllisible] = useState(false)
+  // Fiche de la société réduite à l'en-tête par le serveur (salarié sans droit sur les documents ni sur la fiche) :
+  // décidé une fois, à la lecture. Horaires remet ensuite la présentation dans `artisan` ; Mon profil ne doit pas pour
+  // autant réafficher, vides, les champs que le serveur ne transmet pas à ce compte.
+  const [ficheEnTeteSeulement, setFicheEnTeteSeulement] = useState(false)
   /** Refus du serveur sur l'identité de la société d'un salarié invité : son message, à afficher en plein écran. */
   const [societeIndisponible, setSocieteIndisponible] = useState<string | null>(null)
   const [showAdminBtn, setShowAdminBtn] = useState(false)
@@ -203,16 +226,9 @@ function DashboardPage() {
   const [notifLoading, setNotifLoading] = useState(false)
   const [activePage, setActivePage] = useState(() => searchParams?.get('p') || 'home')
   const [sidebarOpen, setSidebarOpen] = useState(false)
-
-  // ── Sync URL → state on browser back/forward ──
-  useEffect(() => {
-    const onPopState = () => {
-      const params = new URLSearchParams(window.location.search)
-      setActivePage(params.get('p') || 'home')
-    }
-    window.addEventListener('popstate', onPopState)
-    return () => window.removeEventListener('popstate', onPopState)
-  }, [])
+  // Formulaire demandé par la recherche rapide (Nova obra, Nova equipa, Registar horas) : l'écran l'ouvre quand il est prêt.
+  const [creationDemandee, setCreationDemandee] = useState<CreationDemandee | null>(null)
+  const creationServie = useCallback(() => setCreationDemandee(null), [])
 
   // ── Dynamic tab title: show company name (reset on unmount) ──
   useEffect(() => {
@@ -246,6 +262,32 @@ function DashboardPage() {
     autoAddClientFromBooking, createRdvManual, updateBookingStatus,
     handleEmptyCellClick, handleBookingClick, transformBookingToDevis, convertDevisToFacture,
   } = bkHook
+
+  // Écran affiché, lu par le retour du navigateur ci-dessous sans le réabonner à chaque changement d'écran, et par
+  // navigateTo (écran déjà affiché : adresse remplacée).
+  const ecranAffiche = useRef(activePage)
+  useEffect(() => { ecranAffiche.current = activePage }, [activePage])
+
+  // ── Sync URL → state on browser back/forward ──
+  useEffect(() => {
+    const onPopState = () => {
+      const params = new URLSearchParams(window.location.search)
+      const ecran = params.get('p') || 'home'
+      setActivePage(ecran)
+      // Comme navigateTo : une demande de la recherche rapide pas encore servie ne survit pas à Précédent/Suivant.
+      setCreationDemandee(null)
+      // Un formulaire de devis ou de facture ouvert se referme aussi quand l'écran change. Il restait ouvert, caché sur
+      // l'écran quitté, et Suivant ou le retour sur Devis le remontrait avec son ancien document (décision du
+      // 09/12/2026). Une ancre du même écran (lien d'évitement « Aller au contenu principal », #main-content) déclenche
+      // aussi popstate : le formulaire reste ouvert, et sa saisie pas encore enregistrée avec lui.
+      if (ecran !== ecranAffiche.current) {
+        setShowDevisForm(false)
+        setShowFactureForm(false)
+      }
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [setShowDevisForm, setShowFactureForm])
 
   /**
    * Callbacks unifiés pour ouvrir les formulaires devis/facture.
@@ -306,6 +348,15 @@ function DashboardPage() {
     startDashVoiceRecording, stopDashVoiceRecording,
     handleBlockAgendaFromDevis, uploadDashAttachment, getDashAuthToken,
   } = messaging
+
+  // Échap ferme la visionneuse des photos de la messagerie où que soit le focus : la vignette qui l'ouvre ne le prend
+  // pas, et la visionneuse ne le reçoit pas (son onKeyDown n'agit que si son ✕ a le focus).
+  useEffect(() => {
+    if (!dashMsgFullscreenImg) return
+    const surTouche = (e: KeyboardEvent) => { if (e.key === 'Escape') setDashMsgFullscreenImg(null) }
+    globalThis.addEventListener('keydown', surTouche)
+    return () => globalThis.removeEventListener('keydown', surTouche)
+  }, [dashMsgFullscreenImg, setDashMsgFullscreenImg])
 
   // ── Notifications ── (refs to break circular dependency with navigateTo)
   const navigateRef = useRef<(page: string) => void>(() => {})
@@ -378,6 +429,8 @@ function DashboardPage() {
   /** Central data loader — initializes state across all hooks */
   const loadDashboardData = async (user: User) => {
     if (!user) { router.push(`/${locale}/auth/login`); return }
+    // Design choisi par ce compte (Mon profil) : connu avant que la coquille s'affiche (écran de chargement neutre).
+    definirCompteDesignPro(user.id)
 
     const role = user.app_metadata?.role || 'artisan'
     if (['pro_societe', 'pro_conciergerie', 'pro_gestionnaire'].includes(role)) {
@@ -442,12 +495,14 @@ function DashboardPage() {
       }
       // La fiche arrive du serveur en lignes de base brutes ; `id` et `user_id` sont posés juste après.
       const ficheSociete = titulaire.valeur.fiche as unknown as Artisan
-      setArtisan({
+      const identiteSociete: Artisan = {
         ...ficheSociete,
         id: user.id,
         user_id: titulaire.valeur.societeId,
         fiche_societe_id: titulaire.valeur.ficheId,
-      })
+      }
+      setArtisan(identiteSociete)
+      setFicheEnTeteSeulement(estFicheEnTeteSeulement(identiteSociete))
       // « Mon profil » part de la fiche de la société, comme pour le gérant. Sans cela le formulaire restait vide, sans
       // valeurs de référence, et son premier enregistrement aurait effacé nom, coordonnées et mentions légales de la
       // fiche. Aucune adresse de connexion en repli : celle du salarié n'est pas celle de l'entreprise.
@@ -540,7 +595,12 @@ function DashboardPage() {
       // aid = artisanData.id) → le fallback de numérotation voit les docs DB-only (anti-collision cross-device).
       // Brouillons exclus (drafts_*). Société BTP : deux documents distincts au même numéro restent tous les
       // deux, dans la liste et dans le cache (optionsFusionPourRole) ; artisan inchangé.
+      // Société BTP : avoirs émis restés dans ce navigateur, refusés par la base faute de lien vers leur facture
+      // (jusqu'au 09/12/2026). Relevés AVANT la fusion, qui réécrit le cache du navigateur, puis renvoyés en
+      // « création seulement ». Côté artisan, aucun avoir de ce type : rien n'est fait.
+      const avoirsARenvoyer = role === 'pro_societe' ? avoirsEmisHorsBase(aid, sbDocs) : []
       setSavedDocuments(prev => fusionnerDocumentsDeLaBase(aid, prev, sbDocs as typeof prev, optionsFusionPourRole(role)))
+      if (avoirsARenvoyer.length > 0) void renvoyerAvoirsHorsBase(avoirsARenvoyer, idFicheDocuments(artisanData) || aid)
     }).catch(() => {})
 
     setLoading(false)
@@ -597,6 +657,8 @@ function DashboardPage() {
     window.scrollTo(0, 0)
     setActivePage(page)
     setSidebarOpen(false)
+    // Une demande de formulaire de la recherche rapide qui n'a pas été servie ne survit pas à un changement d'écran.
+    setCreationDemandee(null)
     if (page === 'devis') setShowDevisForm(false)
     if (page === 'factures') setShowFactureForm(false)
     // Push URL without full page reload — enables back/forward + bookmarks
@@ -604,7 +666,10 @@ function DashboardPage() {
     const currentPath = typeof window !== 'undefined' ? window.location.pathname : ''
     const basePath = currentPath.includes('/artisan/dashboard') ? `/${locale}/artisan/dashboard` : `/${locale}/pro/dashboard`
     const url = page === 'home' ? basePath : `${basePath}?p=${page}`
-    if (options?.remplacer) window.history.replaceState({}, '', url)
+    // Écran déjà affiché (Fixy ou « Nouveau devis » depuis la liste des devis, l'entrée du menu de l'écran) : l'adresse
+    // est remplacée. Une seconde entrée du même écran faisait de Précédent un retour sur place, formulaire ouvert, que
+    // le retour du navigateur ne referme qu'en changeant d'écran (09/12/2026).
+    if (options?.remplacer || page === ecranAffiche.current) window.history.replaceState({}, '', url)
     else window.history.pushState({}, '', url)
     // Update tab title with current section name
     const PAGE_TITLES_FR: Record<string, string> = {
@@ -675,16 +740,41 @@ function DashboardPage() {
     if (repli !== activePage) navigateTo(repli, { remplacer: true })
   }, [orgRole, activePage, navigateTo, isProGerant, proTeamRole, proCanAccess, salarieDeTerrain, droitsEnChargement])
 
+  // ── Devis ou facture prérempli : Fixy, fiche client, Matériaux, ordre de mission, agenda (« → devis ») ──
+  // L'écran d'abord, le formulaire ensuite. navigateTo referme le formulaire de l'écran visé (le menu y ramène à la
+  // liste) ; React applique dans l'ordre les mises à jour d'un même geste, et la dernière l'emporte. Ouvert avant
+  // navigateTo, le document prérempli restait caché derrière la liste (défaut relevé le 06/12/2026).
+  // navigateTo est rendu à part (flushSync) : un formulaire déjà ouvert sur cet écran (Fixy reste affiché partout) se
+  // referme vraiment avant le nouveau document. Sinon il resterait monté (sans key côté artisan, même key « …-new »
+  // côté BTP pour deux documents neufs) et ses useState(initialData…) garderaient le document précédent. Les appelants
+  // sont des gestes de l'utilisateur (clic, réponse à Fixy), jamais un rendu ni un effet, où flushSync ne peut rien.
+  // Société BTP : son formulaire applique toujours la TVA, au taux du pays de ses documents ; une ligne préremplie à prix
+  // TTC (Fixy) y est ramenée (lib/devis-prerempli.ts, 09/12/2026). Artisan : son formulaire décide (TVA ou franchise).
+  const langueDocumentsSociete = langueDocumentsBtp(artisan, locale)
+  const tauxTvaSociete = tauxTvaParDefaut(localeTva(langueDocumentsSociete))
+  const pourLeFormulaire = useCallback((donnees: Record<string, unknown>) => (
+    orgRole === 'pro_societe' ? preremplissageSociete(donnees, tauxTvaSociete) : donnees
+  ), [orgRole, tauxTvaSociete])
+  const ouvrirDevisPrerempli = useCallback((prerempli: Record<string, unknown>) => {
+    flushSync(() => navigateTo('devis'))
+    openDevisForm(pourLeFormulaire(prerempli))
+  }, [navigateTo, openDevisForm, pourLeFormulaire])
+  const ouvrirFacturePreremplie = useCallback((preremplie: Record<string, unknown>) => {
+    flushSync(() => navigateTo('factures'))
+    openFactureForm(pourLeFormulaire(preremplie))
+  }, [navigateTo, openFactureForm, pourLeFormulaire])
+
   // ── Wrap transformBookingToDevis to also navigate ──
   // Société BTP : la date du rendez-vous n'est pas le début du chantier de son devis (02/12/2026) ; note, intitulé et taux
   // par défaut dans la langue de ses documents (03/12/2026). Artisan : date du rendez-vous reprise, langue de l'écran
-  // (celle de son formulaire), par défaut dans le hook.
-  const langueDocumentsSociete = langueDocumentsBtp(artisan, locale)
+  // (celle de son formulaire), par défaut dans le hook. L'écran d'abord, comme ouvrirDevisPrerempli :
+  // transformBookingToDevis ouvre ensuite le devis prérempli. Sans rendu à part : l'agenda n'est jamais affiché sur
+  // l'écran Devis, dont le formulaire est donc monté à neuf.
   const handleTransformBookingToDevis = useCallback((booking: Booking) => {
+    navigateTo('devis')
     transformBookingToDevis(booking, orgRole === 'pro_societe'
       ? { dateDuRendezVous: false, langueDocument: langueDocumentsSociete }
       : { dateDuRendezVous: true })
-    navigateTo('devis')
     setSidebarOpen(false)
   }, [transformBookingToDevis, navigateTo, orgRole, langueDocumentsSociete])
 
@@ -806,6 +896,28 @@ function DashboardPage() {
     }, 60)
   }, [convertDevisToFacture, navigateTo, artisan?.id, setSavedDocuments])
 
+  // ── Design du tableau de bord : « nouveau » par défaut, « retro » = coquille V5 (choix dans Mon profil, 06/12/2026) ──
+  const [designPro] = useDesignPro()
+  const roleMenu = orgRole === 'pro_societe' ? 'pro_societe' : 'artisan'
+  // Mêmes entrées, mêmes droits que le menu Rétro (menu-pro/menu-btp et menu-pro/menu-artisan).
+  const menuNouveau = useMenuNouveau({
+    orgRole: roleMenu, isPt, isModuleEnabled, enAttente: pendingBookings.length, nonLus: unreadMsgCount,
+    isProGerant, proCanAccess, proCanWrite, categories: moduleCategories, salarieDeTerrain, espaceSalarie,
+    nouveauxDocuments: nouveauxDocumentsSalarie, definitionsModules: ALL_MODULES,
+  })
+  const sectionDuModuleNouveau = useCallback((id: string) => sectionDuModuleSelonLeRole(roleMenu, id), [roleMenu])
+  const lancerActionRapide = useCallback((id: IdActionRapide) => {
+    executerActionRapide(id, {
+      navigateTo, openDevisForm, openFactureForm, setShowNewRdv, demanderCreation: setCreationDemandee, ecranAffiche: activePage,
+      formulaireOuvert: activePage === 'devis' ? showDevisForm : activePage === 'factures' && showFactureForm,
+    })
+  }, [navigateTo, openDevisForm, openFactureForm, setShowNewRdv, activePage, showDevisForm, showFactureForm])
+  const [confirmerSortie, setConfirmerSortie] = useState(false)
+  const demanderDeconnexion = useCallback(() => setConfirmerSortie(true), [])
+  const annulerDeconnexion = useCallback(() => setConfirmerSortie(false), [])
+  const ouvrirMenuMobile = useCallback(() => setSidebarOpen(true), [])
+  const fermerMenuMobile = useCallback(() => setSidebarOpen(false), [])
+
   const handleLogout = async () => {
     // Société BTP : les alertes météo programmées sur ce téléphone ne sonnent plus après la déconnexion (26/11/2026).
     if (orgRole === 'pro_societe') await annulerAlertesProgrammees(annulerNotification)
@@ -822,6 +934,14 @@ function DashboardPage() {
 
   // V5 layout applies to pro_societe AND artisan
   const isV5 = orgRole === 'pro_societe' || orgRole === 'artisan'
+  // Nouveau design : menu noir, barre du haut et écrans repeints (design-nouveau.css). Rétro : la coquille V5 inchangée.
+  const nouveauDesign = isV5 && designPro === 'nouveau'
+  let classeRacine = 'h-screen flex flex-col overflow-hidden'
+  if (isV5) classeRacine = nouveauDesign ? 'v5-app dn-app' : 'v5-app'
+  // Voile du menu ouvert, seulement là où le menu s'ouvre par un ☰ : tiroir du nouveau design jusqu'à 900 px
+  // (dn-voile-menu, design-nouveau.css), ☰ du Rétro sous 768 px (« md:hidden », comme lui), V22 sous 1024 px.
+  let classeVoileMenu = 'lg:hidden'
+  if (isV5) classeVoileMenu = nouveauDesign ? 'dn-voile-menu' : 'md:hidden'
 
   if (ficheSocieteIllisible) return <FicheSocieteIndisponible isPt={isPt} onReessayer={() => window.location.reload()} />
   if (societeIndisponible) return <FicheSocieteIndisponible isPt={isPt} message={societeIndisponible} onReessayer={() => window.location.reload()} />
@@ -838,14 +958,20 @@ function DashboardPage() {
 
   return (
     <OrgRoleProvider orgRole={orgRole}>
-    <div id={isV5 ? 'artisan-dashboard-v5' : 'artisan-dashboard-v22'} className={isV5 ? 'v5-app' : 'h-screen flex flex-col overflow-hidden'}>
+    <div id={isV5 ? 'artisan-dashboard-v5' : 'artisan-dashboard-v22'} className={classeRacine}>
 
       {/* ── BOUTON RETOUR ADMIN : retiré (vuln privilege escalation via user_metadata) ──
           Le super_admin navigue directement sur /admin/dashboard. L'impersonation
           doit passer par un endpoint server-side gated sur app_metadata. */}
 
       {/* ══════════ V5 SIDEBAR ═══════��══ */}
-      {isV5 && orgRole === 'pro_societe' && (
+      {nouveauDesign && (
+        <MenuNouveau
+          orgRole={roleMenu} groupes={menuNouveau.groupes} activePage={activePage} navigateTo={navigateTo}
+          demanderDeconnexion={demanderDeconnexion} isPt={isPt} ouvert={sidebarOpen} fermer={fermerMenuMobile}
+        />
+      )}
+      {isV5 && !nouveauDesign && orgRole === 'pro_societe' && (
         <V5Sidebar
           activePage={activePage} navigateTo={navigateTo} handleLogout={handleLogout}
           isProGerant={isProGerant} proCanAccess={proCanAccess} isModuleEnabled={isModuleEnabled}
@@ -857,7 +983,7 @@ function DashboardPage() {
           ouvertSurMobile={sidebarOpen}
         />
       )}
-      {isV5 && orgRole === 'artisan' && (
+      {isV5 && !nouveauDesign && orgRole === 'artisan' && (
         <V5SidebarArtisan
           activePage={activePage} navigateTo={navigateTo} handleLogout={handleLogout}
           isModuleEnabled={isModuleEnabled} isPt={isPt} pendingBookings={pendingBookings}
@@ -1008,7 +1134,22 @@ function DashboardPage() {
       <div className={isV5 ? 'v5-main' : 'flex flex-1 overflow-hidden'}>
 
       {/* ── V5 header (inside v5-main column) ── */}
-      {isV5 && (
+      {nouveauDesign && (
+        <EnTeteNouveau
+          isPt={isPt} artisan={artisan} libelleRole={libelleDuRole(roleMenu, isPt, isProGerant, proTeamRole)}
+          salarieDeTerrain={salarieDeTerrain}
+          notifications={notifications} showNotifDropdown={showNotifDropdown} setShowNotifDropdown={setShowNotifDropdown}
+          unreadNotifCount={unreadNotifCount} setUnreadNotifCount={setUnreadNotifCount}
+          setNotifications={setNotifications} notifLoading={notifLoading} setNotifLoading={setNotifLoading}
+          getDashAuthToken={getDashAuthToken} bookings={bookings}
+          setSelectedBooking={setSelectedBooking} setShowBookingDetail={setShowBookingDetail}
+          navigateTo={navigateTo} ouvrirMenu={ouvrirMenuMobile} menuOuvert={sidebarOpen}
+          cherchables={menuNouveau.cherchables} actions={menuNouveau.actions}
+          sectionDuModule={sectionDuModuleNouveau} lancerAction={lancerActionRapide}
+          demanderDeconnexion={demanderDeconnexion}
+        />
+      )}
+      {isV5 && !nouveauDesign && (
         <V5Header
           artisan={artisan} initials={initials} notifications={notifications}
           showNotifDropdown={showNotifDropdown} setShowNotifDropdown={setShowNotifDropdown}
@@ -1021,80 +1162,28 @@ function DashboardPage() {
       )}
 
       {/* ══════════ V22 SIDEBAR — conciergerie & gestionnaire only ══════════ */}
-      {!isV5 && (
-      <aside className={`${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} lg:translate-x-0 fixed lg:static z-40 w-[220px] h-[calc(100vh-48px)] overflow-y-auto transition-transform duration-200 v22-sidebar flex flex-col flex-shrink-0`} style={{ borderRight: '1px solid var(--v22-yellow)' }}>
-        <div className="flex-1 pt-5">
-          {/* Principal */}
-          <div className="mb-5">
-            <div className="v22-sidebar-label">{t('proDash.sidebar.main')}</div>
-            <V22SidebarItem label={t('proDash.modules.home')} active={activePage === 'home'} onClick={() => navigateTo('home')} />
-            {orgRole === 'pro_conciergerie' && <>
-              <V22SidebarItem label={t('proDash.conciergerie.properties')} active={activePage === 'proprietes'} onClick={() => navigateTo('proprietes')} />
-              <V22SidebarItem label={t('proDash.modules.planning')} active={activePage === 'calendar'} onClick={() => navigateTo('calendar')} />
-              <V22SidebarItem label={t('proDash.conciergerie.access')} active={activePage === 'acces'} onClick={() => navigateTo('acces')} />
-              <V22SidebarItem label={t('proDash.conciergerie.channelManager')} active={activePage === 'channel_manager'} onClick={() => navigateTo('channel_manager')} />
-              <V22SidebarItem label={t('proDash.conciergerie.pricing')} active={activePage === 'tarification'} onClick={() => navigateTo('tarification')} />
-              <V22SidebarItem label={t('proDash.conciergerie.checkinout')} active={activePage === 'checkinout'} onClick={() => navigateTo('checkinout')} />
-              <V22SidebarItem label={t('proDash.conciergerie.welcomeBook')} active={activePage === 'livret'} onClick={() => navigateTo('livret')} />
-              <V22SidebarItem label={t('proDash.conciergerie.cleaningSchedule')} active={activePage === 'menage'} onClick={() => navigateTo('menage')} />
-              <V22SidebarItem label={t('proDash.conciergerie.revpar')} active={activePage === 'revpar'} onClick={() => navigateTo('revpar')} />
-            </>}
-            {orgRole === 'pro_gestionnaire' && <>
-              <V22SidebarItem label={t('proDash.gestionnaire.buildings')} active={activePage === 'immeubles'} onClick={() => navigateTo('immeubles')} />
-              <V22SidebarItem label={t('proDash.gestionnaire.missions')} active={activePage === 'missions'} onClick={() => navigateTo('missions')} />
-              <V22SidebarItem label={t('proDash.modules.planning')} active={activePage === 'calendar'} onClick={() => navigateTo('calendar')} />
-            </>}
-          </div>
-          {/* Communication */}
-          <div className="mb-5">
-            <div className="v22-sidebar-label">{t('proDash.sidebar.communication')}</div>
-            {isModuleEnabled('messages') && <V22SidebarItem label={t('proDash.modules.messaging')} active={activePage === 'messages' || activePage === 'comm_pro'} badge={(unreadMsgCount + pendingBookings.length) || undefined} badgeRed onClick={() => navigateTo('messages')} />}
-            {isModuleEnabled('clients') && <V22SidebarItem label={t('proDash.modules.clients')} active={activePage === 'clients'} onClick={() => navigateTo('clients')} />}
-          </div>
-          {/* Facturation */}
-          <div className="mb-5">
-            <div className="v22-sidebar-label">{t('proDash.sidebar.facturation')}</div>
-            {isModuleEnabled('devis') && <V22SidebarItem label={t('proDash.modules.quotes')} active={activePage === 'devis'} onClick={() => navigateTo('devis')} />}
-            {isModuleEnabled('factures') && <V22SidebarItem label={t('proDash.modules.invoices')} active={activePage === 'factures'} onClick={() => navigateTo('factures')} />}
-            {isModuleEnabled('rapports') && <V22SidebarItem label={t('proDash.modules.reports')} active={activePage === 'rapports'} onClick={() => navigateTo('rapports')} />}
-            {isModuleEnabled('materiaux') && <V22SidebarItem label={isPt ? 'Materiais & Aprovisionamento' : 'Matériaux & Appro'} active={activePage === 'materiaux'} onClick={() => navigateTo('materiaux')} />}
-            <V22SidebarItem label={t('proDash.modules.sitePhotos', 'Photos Chantier')} active={activePage === 'photos_chantier'} onClick={() => navigateTo('photos_chantier')} />
-            {isModuleEnabled('contrats') && orgRole === 'pro_gestionnaire' && (
-              <V22SidebarItem label={t('proDash.modules.contracts')} active={activePage === 'contrats'} onClick={() => navigateTo('contrats')} />
-            )}
-          </div>
-          {/* Analyse */}
-          <div className="mb-5">
-            <div className="v22-sidebar-label">{t('proDash.sidebar.analyse')}</div>
-            {isModuleEnabled('stats') && <V22SidebarItem label={t('proDash.modules.stats')} active={activePage === 'stats'} onClick={() => navigateTo('stats')} />}
-            {isModuleEnabled('revenus') && <V22SidebarItem label={t('proDash.modules.revenue')} active={activePage === 'revenus'} onClick={() => navigateTo('revenus')} />}
-            {isModuleEnabled('comptabilite') && <V22SidebarItem label={t('proDash.modules.accounting')} active={activePage === 'comptabilite'} onClick={() => navigateTo('comptabilite')} />}
-            {isModuleEnabled('marches') && (
-              <V22SidebarItem label={t('proDash.modules.marches', 'Bourse aux Marchés')} active={activePage === 'marches'} onClick={() => navigateTo('marches')} />
-            )}
-            {isModuleEnabled('marketplace_btp') && <V22SidebarItem label="🏗️ Marketplace BTP" active={activePage === 'marketplace_btp'} onClick={() => navigateTo('marketplace_btp')} />}
-          </div>
-        </div>
-        {/* Compte (bottom) */}
-        <div className="flex-shrink-0 pt-3 pb-4" style={{ borderTop: '1px solid rgba(255,255,255,0.08)' }}>
-          <div className="v22-sidebar-label">{t('proDash.sidebar.compte')}</div>
-          <V22SidebarItem label={t('proDash.myProfile')} active={activePage === 'settings'} onClick={() => navigateTo('settings')} />
-          <V22SidebarItem label="Modules" active={activePage === 'modules'} onClick={() => navigateTo('modules')} />
-          <V22SidebarItem label={t('proDash.modules.help')} active={activePage === 'help'} onClick={() => navigateTo('help')} />
-          <V22SidebarItem label={t('proDash.logout')} active={false} onClick={async () => { await supabase.auth.signOut(); window.location.href = `/${locale}/` }} />
-        </div>
-      </aside>
+      {estRoleV22(orgRole) && (
+        <V22Sidebar
+          orgRole={orgRole} activePage={activePage} navigateTo={navigateTo} isModuleEnabled={isModuleEnabled}
+          t={t} isPt={isPt} ouvert={sidebarOpen} aTraiter={unreadMsgCount + pendingBookings.length}
+          seDeconnecter={async () => { await supabase.auth.signOut(); window.location.href = `/${locale}/` }}
+        />
       )}
 
-      {/* Voile du menu ouvert. Design V5 : seulement là où le ☰ existe (« md:hidden », comme lui), sans quoi un téléphone
-          que l'on fait pivoter au-delà de 768 px, menu ouvert, garderait la page sous le voile. Décoratif (aria-hidden) :
-          au clavier, le ☰ ou le choix d'une entrée referme le menu. */}
+      {/* Voile du menu ouvert : seulement là où le ☰ existe (classeVoileMenu), sans quoi un téléphone que l'on fait
+          pivoter au-delà de ce seuil, menu ouvert, garderait la page sous le voile. Décoratif (aria-hidden) : au clavier,
+          le ☰ ou le choix d'une entrée referme le menu. */}
       {sidebarOpen && (
-        <div className={`fixed inset-0 z-30 ${isV5 ? 'md:hidden' : 'lg:hidden'} bg-black/50`} aria-hidden="true" onClick={() => setSidebarOpen(false)} />
+        <div className={`fixed inset-0 z-30 ${classeVoileMenu} bg-black/50`} aria-hidden="true" onClick={() => setSidebarOpen(false)} />
       )}
 
       {/* ══════════ CONTENT ══════════ */}
       <main className={isV5 ? 'v5-ct' : 'flex-1 overflow-y-auto p-6'} style={isV5 ? undefined : { background: 'var(--v22-bg)' }}>
+
+          {/* Fil « Tableau de bord › rubrique » au-dessus du titre de l'écran (nouveau design). */}
+          {nouveauDesign && (
+            <FilAriane groupes={menuNouveau.groupes} orgRole={roleMenu} activePage={activePage} isPt={isPt} navigateTo={navigateTo} />
+          )}
 
           {/* ────── HOME ────── */}
           {activePage === 'home' && (
@@ -1209,18 +1298,13 @@ function DashboardPage() {
               onConversationRead={refreshUnreadMsgCount}
               documentsEnregistres={savedDocuments}
               onProposerDevis={(missionData) => {
-                // ── Matching intelligent : motif mission → service catalogue (prix) ──
-                const motif = (missionData.description || missionData.titre || '').toLowerCase()
-                const matchedService = services.find((s: Service) => {
-                  const sName = (s.name || '').toLowerCase()
-                  return motif.includes(sName) || sName.includes(motif) || motif.split(' ').some((w: string) => w.length > 3 && sName.includes(w))
-                })
+                // ── Motif de la mission → prestation du catalogue (prix, unité) : lib/devis-prerempli.ts. Motif vide :
+                // aucune (la première du catalogue était prise) ; un mot doit être identique, pas seulement contenu.
+                const matchedService = prestationPourMotif(missionData.description || missionData.titre || '', services)
 
-                // Extraire prix et unité du service trouvé dans le catalogue
-                let linePrice = 0
+                // Unité de la prestation trouvée dans le catalogue
                 let lineUnit = 'forfait'
                 if (matchedService) {
-                  linePrice = matchedService.price_ttc || matchedService.price_ht || 0
                   const unitMatch = (matchedService.description || '').match(/\[unit:([^|]+)\|/)
                   if (unitMatch) {
                     const unitMap: Record<string, string> = { 'm2': 'm²', 'ml': 'ml', 'm3': 'm³', 'heure': 'h', 'forfait': 'forfait', 'unite': 'u', 'arbre': 'u', 'tonne': 'kg', 'kg': 'kg', 'lot': 'lot' }
@@ -1238,30 +1322,31 @@ function DashboardPage() {
                 const notesArtisan = `Mission : ${missionData.description || missionData.titre || ''}${missionData.adresse ? '\nLieu d\'intervention : ' + missionData.adresse : ''}${missionData.date_souhaitee ? '\nDate souhaitée : ' + new Date(missionData.date_souhaitee + 'T12:00:00').toLocaleDateString(dateFmtLocale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : ''}`
 
                 // ── Pré-remplir le devis avec TOUTES les données de la mission ──
-                setConvertingDevis({
+                ouvrirDevisPrerempli({
                   docType: 'devis',
                   docTitle: matchedService?.name || missionData.titre || missionData.description || '',
                   clientName: missionData.contactName || '',
                   clientEmail,
                   clientPhone,
-                  clientAddress: missionData.contactName || '',
+                  // Adresse du donneur d'ordre inconnue : laissée à saisir (le nom du contact y était recopié). Le lieu
+                  // de la mission est le lieu d'intervention.
                   interventionAddress: missionData.adresse || '',
                   // Société BTP : la date souhaitée par le donneur d'ordre n'est pas le début du chantier de son devis
                   // (« Início da obra », 03/12/2026) ; elle reste dans les notes (« Date souhaitée »). Artisan inchangé.
                   prestationDate: orgRole === 'pro_societe' ? '' : missionData.date_souhaitee || '',
                   // Société BTP : notes visibles par le client sur le PDF, dans la langue de ses documents (03/12/2026).
                   notes: orgRole === 'pro_societe' ? notesOrdreDeMission(missionData, langueDocumentsSociete) : notesArtisan,
-                  lines: [{
+                  // Ligne au format du formulaire (ProductLine) : un identifiant et `qty`, pas `quantity`. Prix unique
+                  // de la prestation du catalogue, au taux normal (pays des documents de la société, de l'écran pour
+                  // l'artisan) ; une fourchette reste à chiffrer. Son maximum était posé comme prix HT, à 0 % (09/12/2026).
+                  lines: [lignePreremplie({
+                    id: 1,
                     description: matchedService?.name || missionData.description || missionData.titre || '',
-                    quantity: 1,
-                    unit: lineUnit,
-                    priceHT: linePrice,
-                    tvaRate: 0,
-                    totalHT: linePrice,
-                  }],
+                    unite: lineUnit,
+                    tauxTva: orgRole === 'pro_societe' ? tauxTvaSociete : tauxTvaParDefaut(localeTva(locale)),
+                    prestation: matchedService,
+                  })],
                 })
-                setShowDevisForm(true)
-                navigateTo('devis')
               }}
             />
               </div>
@@ -1328,6 +1413,8 @@ function DashboardPage() {
               saveSettings={saveSettings}
               autoAccept={autoAccept}
               toggleAutoAccept={toggleAutoAccept}
+              ficheModifiable={peutModifierFicheDeMonProfil(estSousCompteSociete(artisan), proPermissions)}
+              ficheEnTeteSeulement={ficheEnTeteSeulement}
               profilePhotoPreview={profilePhotoPreview}
               setProfilePhotoPreview={setProfilePhotoPreview}
               profilePhotoFile={profilePhotoFile}
@@ -1381,11 +1468,7 @@ function DashboardPage() {
               <MateriauxSection
                 artisan={artisan!}
                 orgRole={orgRole}
-                onExportDevis={(lines: DevisLine[]) => {
-                  setConvertingDevis({ docType: 'devis', lines })
-                  setShowDevisForm(true)
-                  navigateTo('devis')
-                }}
+                onExportDevis={(lines: DevisLine[]) => ouvrirDevisPrerempli({ docType: 'devis', lines })}
               />
             </SectionErrorBoundary>
           )}
@@ -1461,11 +1544,9 @@ function DashboardPage() {
                   setShowNewRdv(true)
                   navigateTo('calendar')
                 }}
-                onNewDevis={(clientName: string) => {
-                  setConvertingDevis({ client_name: clientName, docType: 'devis' })
-                  setShowDevisForm(true)
-                  navigateTo('devis')
-                }}
+                // La fiche entière, comme le choix du même client dans le formulaire : coordonnées, SIRET, type, adresse
+                // (détaillée côté société BTP), et non plus le seul nom (lib/devis-prerempli.ts, 09/12/2026).
+                onNewDevis={(client: ClientPourDevis) => ouvrirDevisPrerempli({ ...prerempliDepuisClient(client, orgRole), docType: 'devis' })}
               />
             </SectionErrorBoundary>
           )}
@@ -1473,7 +1554,8 @@ function DashboardPage() {
           {/* ────── ÉQUIPES (Société BTP) ────── */}
           {activePage === 'equipes' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro nas equipas' : 'Erreur dans les équipes'} locale={isPt ? 'pt' : 'fr'}>
-            <EquipesBTPV2 artisan={artisan!} orgRole={orgRole} />
+            <EquipesBTPV2 artisan={artisan!} orgRole={orgRole}
+              creationDemandee={creationDemandee === 'equipe'} creationServie={creationServie} />
             </FiletSocieteBtp>
           )}
 
@@ -1482,7 +1564,8 @@ function DashboardPage() {
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro nas obras' : 'Erreur dans les chantiers'} locale={isPt ? 'pt' : 'fr'}>
             <ChantiersBTPV2 artisan={artisan!} orgRole={orgRole} lectureSeule={!isProGerant && !proCanWrite('chantiers')}
               gestionMateriaux={isProGerant || (proCanWrite('chantiers') && proCanWrite('compta_btp'))}
-              depensesVisibles={isProGerant || proCanWrite('compta_btp')} />
+              depensesVisibles={isProGerant || proCanWrite('compta_btp')}
+              creationDemandee={creationDemandee === 'chantier'} creationServie={creationServie} />
             </FiletSocieteBtp>
           )}
 
@@ -1517,7 +1600,8 @@ function DashboardPage() {
           {activePage === 'pointage' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro no registo de horas' : 'Erreur dans le pointage'} locale={isPt ? 'pt' : 'fr'}>
             <div className="p-4 lg:p-5 animate-fadeIn">
-              <PointageGeoSection artisan={artisan!} orgRole={orgRole} />
+              <PointageGeoSection artisan={artisan!} orgRole={orgRole}
+                saisieDemandee={creationDemandee === 'heures'} saisieServie={creationServie} />
             </div>
             </FiletSocieteBtp>
           )}
@@ -1809,6 +1893,11 @@ function DashboardPage() {
         <RappelsAgendaBtp ficheId={artisan.id} isPt={isPt} onOuvrirAgenda={() => navigateTo('calendar')} />
       )}
 
+      {/* Nouveau design : la déconnexion demande confirmation (menu latéral et menu du compte). */}
+      {nouveauDesign && confirmerSortie && (
+        <FenetreDeconnexion isPt={isPt} nomCompte={artisan?.company_name || 'Pro'} annuler={annulerDeconnexion} confirmer={handleLogout} />
+      )}
+
       {/* AI ChatBot — pas pour le salarié de terrain : il crée des rendez-vous et mène aux devis et factures, hors de
           ce qu'il reçoit (25/11/2026 : « uniquement » la météo, son chantier et le pointage). */}
       {artisan && !salarieDeTerrain && (
@@ -1842,14 +1931,8 @@ function DashboardPage() {
             }
           }}
           onCreateDevis={(data) => {
-            setConvertingDevis(data)
-            if (data.docType === 'facture') {
-              setShowFactureForm(true)
-              navigateTo('factures')
-            } else {
-              setShowDevisForm(true)
-              navigateTo('devis')
-            }
+            if (data.docType === 'facture') ouvrirFacturePreremplie(data)
+            else ouvrirDevisPrerempli(data)
           }}
           onNavigate={navigateTo}
           // Fixy d'une société : l'avatar du BTP Pro (30/11/2026) ; l'artisan garde le sien.
@@ -1887,9 +1970,11 @@ function DashboardPage() {
         />
       )}
 
-      {/* ── Fullscreen Image Viewer (artisan) ── */}
+      {/* ── Visionneuse plein écran des photos de la messagerie (artisan et société BTP). Elle s'ouvre depuis la fenêtre
+          de messagerie et passe au-dessus de son voile (.v22-modal-overlay : z-index 1000 sous #artisan-dashboard-v5,
+          200 sous #artisan-dashboard-v22), sous les fenêtres du nouveau design (1050) et sa palette (1100). ── */}
       {dashMsgFullscreenImg && (
-        <div className="fixed inset-0 bg-black/90 z-[60] flex items-center justify-center p-4" onClick={() => setDashMsgFullscreenImg(null)}>
+        <div className="dn-sombre fixed inset-0 bg-black/90 z-[1010] flex items-center justify-center p-4" onClick={() => setDashMsgFullscreenImg(null)} onKeyDown={e => { if (e.key === 'Escape') setDashMsgFullscreenImg(null) }}>
           <Image src={dashMsgFullscreenImg} alt="Photo" width={1200} height={800} className="max-w-full max-h-full object-contain rounded-lg" sizes="100vw" />
           <button onClick={() => setDashMsgFullscreenImg(null)} className="absolute top-4 right-4 text-white text-base bg-black/50 rounded-full w-8 h-8 flex items-center justify-center">✕</button>
         </div>
@@ -2074,7 +2159,7 @@ function DashboardPage() {
                   placeholder={dashMsgRecording ? `🔴 ${t('proDash.msg.recording')}` : t('proDash.msg.placeholder')}
                   aria-label="Écrire un message"
                   disabled={dashMsgRecording}
-                  className="flex-1 border border-[#E0E0E0] rounded px-3 py-2 text-xs focus:outline-none focus:border-[#FFC107] disabled:bg-gray-50"
+                  className="flex-1 border border-[#E0E0E0] rounded px-3 py-2 text-xs focus:outline-none focus:border-[color:var(--tv-primary,#FFC107)] disabled:bg-gray-50"
                 />
                 {/* Send button */}
                 <button
@@ -2122,7 +2207,7 @@ function DashboardPage() {
               <button
                 type="button"
                 onClick={handleGoToConvertedFacture}
-                style={{ padding: '10px 18px', borderRadius: 8, border: 'none', background: '#FFC107', color: '#111', cursor: 'pointer', fontSize: 13, fontWeight: 700 }}
+                style={{ padding: '10px 18px', borderRadius: 8, border: 'none', background: 'var(--tv-primary-fill, #FFC107)', color: '#111', cursor: 'pointer', fontSize: 13, fontWeight: 700 }}
                 autoFocus
               >
                 {isPt ? 'Ir para a fatura' : 'Aller à la facture'}
@@ -2133,22 +2218,6 @@ function DashboardPage() {
       )}
     </div>
     </OrgRoleProvider>
-  )
-}
-
-/* ══════════ SUB-COMPONENTS ══════════ */
-
-function V22SidebarItem({ label, active, badge, badgeRed, onClick }: {
-  label: string; active?: boolean; badge?: number; badgeRed?: boolean; onClick: () => void
-}) {
-  return (
-    <div onClick={onClick} className={`v22-sidebar-item ${active ? 'active' : ''}`}>
-      <div className="v22-sidebar-dot" />
-      <span>{label}</span>
-      {badge && badge > 0 && (
-        <span className={`v22-badge-count ${badgeRed ? 'red' : ''}`}>{badge}</span>
-      )}
-    </div>
   )
 }
 

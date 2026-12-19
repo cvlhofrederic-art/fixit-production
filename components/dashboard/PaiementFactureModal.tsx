@@ -28,10 +28,11 @@ export interface PaiementSaisi<T> {
 type Onglet = 'acomptes' | 'finale'
 type Traduire = (cle: string, valeurs?: Record<string, string | number>) => string
 
-const VERT = '#16a34a'
-const VERT_FONCE = '#15803d'
-const FOND_VERT = 'rgba(22, 163, 74, 0.07)'
-const ROUGE = '#D32F2F'
+// Rôles du nouveau design, couleurs Rétro en repli. Jamais de suffixe collé à ces valeurs : ce sont des var().
+const VERT = 'var(--tv-green, #16a34a)'
+const VERT_FONCE = 'var(--tv-green, #15803d)'
+const FOND_VERT = 'var(--tv-green-light, rgba(22, 163, 74, 0.07))'
+const ROUGE = 'var(--tv-red, #D32F2F)'
 
 const TEXTES_ONGLET: Record<Onglet, { titre: string; aide: string }> = {
   acomptes: { titre: 'ongletAcomptes', aide: 'ongletAcomptesAide' },
@@ -126,6 +127,7 @@ function ChoixOnglet({ onglet, onChoisir, tp }: Readonly<{ onglet: Onglet; onCho
           return (
             <label
               key={cle}
+              className="fen-rapide-bloc"
               style={{
                 flex: 1, padding: 10, borderRadius: 6, cursor: 'pointer',
                 border: `1.5px solid ${actif ? VERT : '#ddd'}`, background: actif ? FOND_VERT : '#fff',
@@ -164,6 +166,7 @@ function LigneAcompte({ numero, ordre, montant, paye, jour, onBasculer, onJour, 
     <div
       data-paiement-acompte={numero}
       data-vert={vert ? 'oui' : 'non'}
+      className="fen-rapide-bloc"
       style={{
         display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '8px 12px', borderRadius: 6,
         fontSize: 13, border: `1px solid ${vert ? VERT : '#ddd'}`, background: vert ? FOND_VERT : '#fff',
@@ -318,6 +321,7 @@ export default function PaiementFactureModal<T extends object>({
       onClick={e => { if (e.target === e.currentTarget) onClose() }}
       // Échap depuis la fenêtre : traité ici, sans remonter à l'écoute de la page (une seule fermeture).
       onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }}
+      className="fen-rapide-voile"
       style={{
         position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)',
         display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000,
@@ -329,7 +333,7 @@ export default function PaiementFactureModal<T extends object>({
           boxShadow: '0 20px 40px rgba(0,0,0,0.25)', maxHeight: '90vh', overflowY: 'auto',
         }}
       >
-        <h3 id="paiement-modal-title" style={{ margin: '0 0 12px', fontSize: 18, color: VERT_FONCE }}>
+        <h3 id="paiement-modal-title" className="fen-rapide-titre" style={{ margin: '0 0 12px', fontSize: 18, color: VERT_FONCE }}>
           {tp('titre', { numero: numeroDe(facture) })}
         </h3>
 
@@ -337,6 +341,7 @@ export default function PaiementFactureModal<T extends object>({
 
         {ecranFinal ? (
           <div
+            className="fen-rapide-bloc"
             style={{
               display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 16,
               padding: '10px 12px', borderRadius: 6, border: `1px solid ${VERT}`, background: FOND_VERT, fontSize: 13,
@@ -359,6 +364,7 @@ export default function PaiementFactureModal<T extends object>({
         {jourSolde && !ecranFinal && (
           <label
             data-paiement-solde="oui"
+            className="fen-rapide-bloc"
             style={{
               display: 'flex', alignItems: 'flex-start', gap: 8, margin: '0 0 16px', padding: '10px 12px', borderRadius: 6,
               fontSize: 12, lineHeight: 1.45, fontWeight: 600, color: VERT_FONCE, border: `1px solid ${VERT}`,
@@ -378,11 +384,11 @@ export default function PaiementFactureModal<T extends object>({
           </p>
         )}
 
-        <p style={{ margin: '0 0 16px', fontSize: 11, color: jourInvalide ? ROUGE : '#888' }}>
+        <p style={{ margin: '0 0 16px', fontSize: 11, color: jourInvalide ? ROUGE : 'var(--tv-text-mid, #888)' }}>
           {tp(texteAide(jourInvalide, ecranFinal && jourFinal === '', ecranFinal && jourSolde !== null && jourFinal === jourSolde))}
         </p>
 
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+        <div className="fen-rapide-pied" style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
           <button
             type="button"
             onClick={onClose}

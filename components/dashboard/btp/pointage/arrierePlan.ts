@@ -84,7 +84,7 @@ let chargement: Promise<{ geo: BackgroundGeolocationPlugin }> | null = null
  * Capacitor (registerPlugin) répond à toute méthode, « then » compris ; rendu tel quel par une fonction async ou une
  * promesse, il serait pris pour une promesse qui ne se résout jamais.
  */
-function module(): Promise<{ geo: BackgroundGeolocationPlugin }> {
+function chargerModule(): Promise<{ geo: BackgroundGeolocationPlugin }> {
   chargement ??= import('@capgo/background-geolocation').then(
     m => ({ geo: m.BackgroundGeolocation }),
     (err: unknown) => {
@@ -114,18 +114,18 @@ export function lireAutorisation(statut: BackgroundGeolocationPermissionStatus):
 
 /** Autorisation actuelle, sans rien demander (relue à chaque ouverture de l'écran : elle peut être retirée). */
 export async function lireAutorisationActuelle(): Promise<AutorisationArrierePlan> {
-  const { geo } = await module()
+  const { geo } = await chargerModule()
   return lireAutorisation(await geo.checkPermissions())
 }
 
 /** Demande la localisation, puis « Toujours » (Android 11+ et iPhone peuvent renvoyer vers les réglages). */
 export async function demanderAutorisation(): Promise<AutorisationArrierePlan> {
-  const { geo } = await module()
+  const { geo } = await chargerModule()
   return lireAutorisation(await geo.requestPermissions({ permissions: ['location', 'backgroundLocation'] }))
 }
 
 export async function ouvrirReglages(): Promise<void> {
-  const { geo } = await module()
+  const { geo } = await chargerModule()
   await geo.openSettings()
 }
 
@@ -179,7 +179,7 @@ export function signatureZones(chantiers: ChantierPointable[]): string {
 /** Confie au module l'adresse d'envoi et le jeton de ce téléphone ; file d'envois vidée d'abord (jamais un autre jeton). */
 export function configurer(url: string, jeton: string): Promise<void> {
   return aLaSuite(async () => {
-    const { geo } = await module()
+    const { geo } = await chargerModule()
     await geo.clearGeofenceQueue()
     await geo.setupGeofencing({
       url,
@@ -210,7 +210,7 @@ export function synchroniserZones(
   chantiers: ChantierPointable[], signaturePrecedente: string | null, reposer = false,
 ): Promise<ZonesEnPlace> {
   return aLaSuite(async () => {
-    const { geo } = await module()
+    const { geo } = await chargerModule()
     const voulues = zonesVoulues(chantiers)
     const signature = signatureZones(voulues)
     const avant = new Set((await geo.getMonitoredGeofences()).regions)
@@ -232,7 +232,7 @@ export function synchroniserZones(
 /** Coupe tout sur ce téléphone : zones retirées, envois en attente effacés. */
 export function arreterSurCeTelephone(): Promise<void> {
   return aLaSuite(async () => {
-    const { geo } = await module()
+    const { geo } = await chargerModule()
     await geo.removeAllGeofences()
     await geo.clearGeofenceQueue()
   })
@@ -244,7 +244,7 @@ export function arreterSurCeTelephone(): Promise<void> {
  */
 export function retirerZonesOrphelines(): Promise<boolean> {
   return aLaSuite(async () => {
-    const { geo } = await module()
+    const { geo } = await chargerModule()
     if ((await geo.getMonitoredGeofences()).regions.length === 0) return false
     await geo.removeAllGeofences()
     await geo.clearGeofenceQueue()

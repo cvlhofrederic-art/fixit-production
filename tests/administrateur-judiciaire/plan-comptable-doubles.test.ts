@@ -3,12 +3,16 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { PlanComptable } from '@/lib/administrateur-judiciaire/domain/plan-comptable'
 import {
+  LIBELLE_ENTREE_PLAN_AMBIGUE,
   clePlanComptable,
   controlerAttenteDebiteurALaCloture,
   importerPlanComptable,
   libelleSansSuffixeDouble,
+  relierCompteAuPlan,
   resoudreEntreePlan,
+  signalerEcrituresEntreeAmbigue,
 } from '@/lib/administrateur-judiciaire/domain/plan-comptable-doubles'
+import { creerTraitement } from '@/lib/administrateur-judiciaire/domain/traitements'
 import { DOMAINE, REFERENTIELS_TRACABILITE } from '@/lib/data/referentiels-gesteam-judiciaire'
 
 /**
@@ -586,5 +590,100 @@ describe('Point 29 — en-tête du module : le droit lu et la lecture du logicie
   it('J67, R107 : numéro de la « Bascule » et 471 créditeur ne sont plus des questions', () => {
     expect(paragraphe('🔴 Non établi')).not.toMatch(/doit-il recevoir un numéro de subdivision distinct/)
     expect(source.replaceAll(/\r?\n \*\s+/g, ' ')).toMatch(/J67, R107.*numéro de subdivision du 471 distinct de 47150.*472.*ligne à ligne/)
+  })
+})
+
+describe('décision du 30/11/2026 (questions produit, F120) — chaque compte relié à sa ligne du plan (les deux 47150)', () => {
+  const plan = [entreePlan({}), attenteOrdinaire, attenteBascule]
+  const ATTENTE = 'TILL.47150.00000.0'
+  const ecriture = (id: string, date: string, compte: string) =>
+    creerTraitement({
+      id,
+      famille: 'Encaissement',
+      date,
+      mouvements: [
+        { compte: 'TILL.51200.00000.0', sens: 'debit', montantCentimes: 12_000 },
+        { compte, sens: 'credit', montantCentimes: 12_000 },
+      ],
+    })
+
+  it('le lien se pose par le code ET le type : sans type, les deux 47150 sont refusés (jamais « la première trouvée »)', () => {
+    expect(() => relierCompteAuPlan({ numero: ATTENTE }, plan, { source: 'Copropriété' })).toThrow(
+      /Compte TILL\.47150\.00000\.0 : entrée de plan ambiguë, le code 47150 porte 2 entrées \(« Compte d'attente » \/ « Bascule gérance copropriété »\) : désigner l'entrée par son type/,
+    )
+    expect(relierCompteAuPlan({ numero: ATTENTE }, plan, { source: 'Copropriété', type: "Compte d'attente" })).toEqual({ numero: ATTENTE, entreePlanId: 'pc-47150-a' })
+    expect(relierCompteAuPlan({ numero: ATTENTE }, plan, { source: 'Copropriété', type: 'Bascule gérance copropriété' }).entreePlanId).toBe('pc-47150-b')
+  })
+
+  it('un code à une seule entrée se relie sans type ; les autres champs du compte sont gardés ; le compte reçu n’est pas modifié', () => {
+    const compte = { id: 'c-1', coproprieteId: 'copro-tilleuls', numero: 'TILL.45000.00012.0' }
+    expect(relierCompteAuPlan(compte, plan, { source: 'Copropriété' })).toEqual({ ...compte, entreePlanId: 'pc-1' })
+    expect(compte).not.toHaveProperty('entreePlanId')
+  })
+
+  it('refuse un numéro de compte mal formé et un code absent du plan', () => {
+    expect(() => relierCompteAuPlan({ numero: '47150' }, plan, { source: 'Copropriété' })).toThrow(/Compte « 47150 » : numéro au format <syndicat>\.<plan>\.<auxiliaire>\.<repère> attendu/)
+    expect(() => relierCompteAuPlan({ numero: 'TILL.61500.00000.0' }, plan, { source: 'Copropriété' })).toThrow(/Compte TILL\.61500\.00000\.0 : aucune entrée de plan 61500 \(Copropriété\)/)
+  })
+
+  it('tant qu’un code porte deux types, les écritures sur ce code sont signalées « entrée de plan ambiguë »', () => {
+    const traitements = [ecriture('t-1', '2026-03-02', ATTENTE), ecriture('t-2', '2026-03-05', 'TILL.45000.00012.0')]
+    expect(signalerEcrituresEntreeAmbigue(traitements, plan)).toEqual([
+      {
+        traitementId: 't-1',
+        date: '2026-03-02',
+        compte: ATTENTE,
+        code: '47150',
+        types: ["Compte d'attente", 'Bascule gérance copropriété'],
+        entreePlanId: null,
+        libelle: 'entrée de plan ambiguë',
+        message:
+          "Écriture t-1 du 02/03/2026 sur TILL.47150.00000.0 : entrée de plan ambiguë ; le code 47150 porte 2 types (« Compte d'attente » / « Bascule gérance copropriété ») et le compte n'est relié à aucune de ces lignes du plan ; donner à l'un des types un numéro de subdivision distinct.",
+      },
+    ])
+    expect(LIBELLE_ENTREE_PLAN_AMBIGUE).toBe('entrée de plan ambiguë')
+  })
+
+  it('le lien du compte dit quelle ligne il suit, sans lever le signalement : le numéro reste commun aux deux types', () => {
+    const comptes = [relierCompteAuPlan({ numero: ATTENTE }, plan, { source: 'Copropriété', type: 'Bascule gérance copropriété' })]
+    const [signalement] = signalerEcrituresEntreeAmbigue([ecriture('t-1', '2026-03-02', ATTENTE)], plan, comptes)
+    expect(signalement).toMatchObject({ entreePlanId: 'pc-47150-b', libelle: 'entrée de plan ambiguë' })
+    expect(signalement.message).toBe(
+      "Écriture t-1 du 02/03/2026 sur TILL.47150.00000.0 : entrée de plan ambiguë ; le code 47150 porte 2 types (« Compte d'attente » / « Bascule gérance copropriété ») et le compte suit la ligne « Bascule gérance copropriété » ; donner à l'un des types un numéro de subdivision distinct.",
+    )
+    // Un lien vers une entrée d'un autre code n'est pas retenu.
+    expect(signalerEcrituresEntreeAmbigue([ecriture('t-1', '2026-03-02', ATTENTE)], plan, [{ numero: ATTENTE, entreePlanId: 'pc-1' }])[0].entreePlanId).toBeNull()
+  })
+
+  it('une fois la subdivision distincte donnée à l’un des deux types (J67, R107), plus aucun signalement', () => {
+    const renumerote = [entreePlan({}), attenteOrdinaire, { ...attenteBascule, code: '47151' }]
+    expect(signalerEcrituresEntreeAmbigue([ecriture('t-1', '2026-03-02', ATTENTE), ecriture('t-3', '2026-03-09', 'TILL.47151.00000.0')], renumerote)).toEqual([])
+  })
+
+  it('un signalement par écriture et par compte ; deux entrées de même type (doubles « _ ») ne font pas un code à deux types', () => {
+    const deuxLignes = creerTraitement({
+      id: 't-4',
+      famille: 'Saisie de mouvements',
+      date: '2026-04-01',
+      mouvements: [
+        { compte: ATTENTE, sens: 'debit', montantCentimes: 500 },
+        { compte: ATTENTE, sens: 'debit', montantCentimes: 700 },
+        { compte: 'TILL.51200.00000.0', sens: 'credit', montantCentimes: 1_200 },
+      ],
+    })
+    expect(signalerEcrituresEntreeAmbigue([deuxLignes], plan).map((s) => [s.traitementId, s.compte])).toEqual([['t-4', ATTENTE]])
+    const doubles = [entreePlan({}), entreePlan({ id: 'pc-2', libelle: 'COPROPRIETAIRES_' })]
+    expect(signalerEcrituresEntreeAmbigue([ecriture('t-2', '2026-03-05', 'TILL.45000.00012.0')], doubles)).toEqual([])
+  })
+
+  it('en-tête : la question du lien entre un compte et sa ligne du plan est devenue la décision', () => {
+    const source = readFileSync(join(__dirname, '..', '..', 'lib', 'administrateur-judiciaire', 'domain', 'plan-comptable-doubles.ts'), 'utf8').replaceAll(
+      /\r?\n \*\s+/g,
+      ' ',
+    )
+    expect(source).toMatch(
+      /Décision du 30\/11\/2026 \(questions produit, F120\) : une ligne du plan se reconnaît par son code et son type ; chaque compte d'un mandat garde un lien vers sa ligne du plan.*relierCompteAuPlan.*numéro de subdivision distinct.*« entrée de plan ambiguë » \(signalerEcrituresEntreeAmbigue\)/,
+    )
+    expect(source).not.toMatch(/comment relier un compte à son entrée de plan/)
   })
 })

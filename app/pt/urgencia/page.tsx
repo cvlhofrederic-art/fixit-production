@@ -3,21 +3,22 @@ import Link from 'next/link'
 import { SERVICES, CITIES } from '@/lib/data/seo-pages-data'
 import { PHONE_PT } from '@/lib/constants'
 import { grafo, noFilAriane, noWebPage } from '@/lib/seo/pt-schemas'
+import { concelhosDaGrelha, zonaGrelhaCurta } from '@/lib/seo/pt-meta'
 
 // ── Static SEO metadata ──
 // Phase 1 SEO PT : marque une fois (template du layout), pas d'alternate (/fr/urgence/ ne renvoie
 // pas vers cette page). Phase 2 (point 2.2) : page unique du service d'urgence ; les 462 pages
 // /pt/urgencia/{metier}-urgente-{ville}/ répondent 301 (middleware.ts) vers /pt/servicos/{metier}-{ville}/.
-// Cette page lie les 21 hubs métier et les 22 pages ville, plus les 462 pages. Aucun délai ni
+// Cette page lie les 21 hubs métier et les pages ville (23 depuis Ponte de Lima, 06/12/2026), plus la grille. Aucun délai ni
 // horaire annoncé tant que le propriétaire n'a pas fourni de données réelles (règle 0.2).
 export const metadata: Metadata = {
-  title: `Urgências em ${CITIES.length} concelhos do Porto, Braga e Aveiro`,
+  title: `Urgências: ${zonaGrelhaCurta()}`,
   description:
-    `Urgências de canalizador, eletricista, serralheiro e outros serviços em ${CITIES.length} concelhos do Porto, Braga e Aveiro. Telefone e WhatsApp +351 912 014 971.`,
+    `Urgências de canalizador, eletricista e serralheiro em ${concelhosDaGrelha('curta')}. Telefone e WhatsApp +351 912 014 971.`,
   openGraph: {
     title: 'Serviços de Urgência : VITFIX',
     description:
-      'Urgências de canalizador, eletricista, serralheiro e outros serviços em 22 concelhos dos distritos do Porto, Braga e Aveiro.',
+      `Urgências de canalizador, eletricista, serralheiro e outros serviços em ${concelhosDaGrelha()}.`,
     siteName: 'VITFIX',
     locale: 'pt_PT',
     type: 'website',
@@ -27,7 +28,7 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     title: 'Serviços de Urgência : VITFIX',
     description:
-      'Urgências de canalizador, eletricista, serralheiro e outros serviços em 22 concelhos dos distritos do Porto, Braga e Aveiro.',
+      `Urgências de canalizador, eletricista, serralheiro e outros serviços em ${concelhosDaGrelha()}.`,
     images: ['https://vitfix.io/api/og/?locale=pt'],
   },
   alternates: {
@@ -64,7 +65,7 @@ export default function UrgenciaHubPage() {
     noWebPage({
       url: 'https://vitfix.io/pt/urgencia/',
       nome: 'Serviços de urgência',
-      descricao: `Urgências de canalizador, eletricista, serralheiro e outros serviços em ${CITIES.length} concelhos do Porto, Braga e Aveiro.`,
+      descricao: `Urgências de canalizador, eletricista, serralheiro e outros serviços em ${concelhosDaGrelha('curta')}.`,
     }),
     noFilAriane([
       { name: 'VITFIX', url: 'https://vitfix.io/pt/' },
@@ -105,7 +106,7 @@ export default function UrgenciaHubPage() {
             Serviços de Urgência
           </h1>
           <p className="text-lg text-dark/70 max-w-2xl mb-8 leading-relaxed">
-            Emergência em casa? Contacte-nos por WhatsApp ou telefone, 24 horas por dia, 7 dias por semana: profissionais verificados em {CITIES.length} concelhos dos distritos do Porto, Braga e Aveiro.
+            Emergência em casa? Contacte-nos por WhatsApp ou telefone, 24 horas por dia, 7 dias por semana: profissionais verificados em {concelhosDaGrelha()}.
           </p>
 
           {/* CTAs */}
@@ -208,7 +209,7 @@ export default function UrgenciaHubPage() {
             Zona de cobertura
           </h2>
           <p className="text-text-muted mb-8 max-w-2xl">
-            Atuamos em {CITIES.length} concelhos dos distritos do Porto, Braga e Aveiro.
+            Atuamos em {concelhosDaGrelha()}.
           </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
@@ -244,7 +245,7 @@ export default function UrgenciaHubPage() {
             Tem uma emergência? Contacte-nos.
           </h2>
           <p className="text-dark/70 mb-8 max-w-md mx-auto">
-            Profissionais verificados em {CITIES.length} concelhos dos distritos do Porto, Braga e Aveiro. WhatsApp ou telefone, 24h por dia, 7 dias por semana.
+            Profissionais verificados em {concelhosDaGrelha()}. WhatsApp ou telefone, 24h por dia, 7 dias por semana.
           </p>
           <div className="flex flex-wrap justify-center gap-3">
             <a

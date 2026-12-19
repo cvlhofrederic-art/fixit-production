@@ -53,6 +53,11 @@ interface Props {
   reglageDisponible: boolean
   envoyer: EnvoyerPointage
   onModifie: () => Promise<void>
+  /**
+   * Prévient l'écran Pointage qu'il reste des affectations modifiées mais pas enregistrées, ou une position en cours de
+   * mesure : « Registar horas » de la recherche rapide ne quitte alors pas l'onglet, pour ne rien perdre.
+   */
+  signalerNonEnregistre?: (oui: boolean) => void
 }
 
 /** Texte secondaire : gris assez foncé pour un contraste lisible en petite taille. */
@@ -144,6 +149,7 @@ function InterrupteurPointageAuto({ actif, disponible, isPt, envoyer, onModifie 
 
 export function OngletAffectations({
   artisan, isPt, comptes, affectationIndividuelle, pointageAutoActive, reglageDisponible, envoyer, onModifie,
+  signalerNonEnregistre,
 }: Props) {
   const userId = artisan?.user_id || ''
   const chantiersBtp = useBTPData<ChantierLu>({ table: 'chantiers', artisanId: artisan?.id || '', userId })
@@ -294,6 +300,13 @@ export function OngletAffectations({
 
   const lienEmployes = typeof window === 'undefined' ? '' : `${window.location.origin}/${isPt ? 'pt' : 'fr'}/pro/dashboard/?p=pointage`
 
+  // Remis à faux quand l'onglet se ferme : rien ne reste alors à perdre.
+  const nonEnregistre = chantiers.some(modifie) || mesureEnCours !== null
+  useEffect(() => {
+    signalerNonEnregistre?.(nonEnregistre)
+    return () => signalerNonEnregistre?.(false)
+  }, [nonEnregistre, signalerNonEnregistre])
+
   if (chantiersBtp.loading || membresBtp.loading || equipesBtp.loading) {
     return <div className="v5-card" style={{ textAlign: 'center', color: GRIS, fontSize: 13 }}>{isPt ? 'A carregar…' : 'Chargement…'}</div>
   }
@@ -317,7 +330,7 @@ export function OngletAffectations({
       )}
 
       {chantiers.length === 0 ? (
-        <div className="v5-card" style={{ fontSize: 13, color: GRIS }}>
+        <div className="v5-card etat-vide etat-vide-t" style={{ fontSize: 13, color: GRIS }}>
           {isPt ? 'Nenhuma obra em curso. Passe uma obra para « Em curso » no módulo Obras.' : 'Aucun chantier en cours. Passez un chantier « En cours » dans le module Chantiers.'}
         </div>
       ) : chantiers.map(c => {
@@ -391,7 +404,7 @@ export function OngletAffectations({
               ) : (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                   {membres.map(m => (
-                    <label key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '4px 8px', border: '1px solid #E0E0E0', borderRadius: 6 }}>
+                    <label key={m.id} className="pastille-ronde" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '4px 8px', border: '1px solid var(--tv-border, #E0E0E0)', borderRadius: 6 }}>
                       <input
                         type="checkbox"
                         disabled={!affectationIndividuelle}
@@ -414,7 +427,7 @@ export function OngletAffectations({
                   {equipes.map(e => {
                     const ailleurs = e.chantierId && e.chantierId !== c.id && !b.equipes.includes(e.id)
                     return (
-                      <label key={e.id} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '4px 8px', border: '1px solid #E0E0E0', borderRadius: 6 }}>
+                      <label key={e.id} className="pastille-ronde" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '4px 8px', border: '1px solid var(--tv-border, #E0E0E0)', borderRadius: 6 }}>
                         <input
                           type="checkbox"
                           checked={b.equipes.includes(e.id)}

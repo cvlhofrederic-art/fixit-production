@@ -79,6 +79,9 @@ describe('T00 — aucune date littérale ailleurs que dans les constantes de dé
     'lib/administrateur-judiciaire/domain/suivi-dossiers.ts': /export const DATE_REFERENCE_SUIVI_DOSSIERS = new Date\(2026, 5, 19\)/,
     // Métadonnées de traçabilité (date du relevé dans Gestéam) : pas une date de calcul.
     'lib/data/referentiels-gesteam-judiciaire.ts': /^\s*dateReleve: "20\d{2}-\d{2}-\d{2}",$/,
+    // Jour de mise en ligne de la conservation des imports CSV (#985 · c1 B), affiché dans une phrase : pas une date de calcul.
+    'components/administrateur-judiciaire/modules/finances/tresorerie/releves-importes-vue.ts':
+      /^export const DATE_DEBUT_CONSERVATION_CSV = '20\d{2}-\d{2}-\d{2}'/,
   }
   /** Date ISO littérale ou `new Date(AAAA, …)` en dur. */
   const DATE_LITTERALE = /['"`]20\d{2}-\d{2}-\d{2}|new Date\(\s*20\d{2}\s*,/

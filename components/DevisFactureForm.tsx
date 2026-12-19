@@ -54,6 +54,7 @@ import { escompteImprimeAuDepart } from '@/lib/escompte-pdf'
 import { champVersionRendu, versionRenduAuDepart, VERSION_RENDU_COMPLET } from '@/lib/version-rendu'
 import { lignesRemisablesArtisan, ventilationTvaArtisan } from '@/lib/totaux-artisan'
 import { localeTva, tauxTvaSelecteur } from '@/lib/tva-calculator'
+import { lignesInitialesArtisan, ligneSansTva } from '@/lib/devis-prerempli'
 import {
   appliquerRemiseGlobale, libelleRemiseGlobale, lignesApresRemiseGlobale, lireRemise, montantNetLigne, aUneRemiseDeLigne,
   type LigneRemisable, type Remise,
@@ -124,7 +125,12 @@ export default function DevisFactureForm({
       return raw ? JSON.parse(raw) : {}
     } catch { return {} }
   })()
-  const tpl = (key: string) => initialData ? undefined : savedTemplate[key]
+  // Document vierge, ou prérempli (Fixy, agenda, fiche client, Matériaux, ordre de mission) : il ne porte aucun de ces
+  // réglages et les reprend du modèle. Jusqu'au 09/12/2026, tout document prérempli perdait IBAN, BIC, assurance,
+  // TVA… Un document déjà créé (rouvert, dupliqué, converti) les porte tous (buildData) : il garde les siens.
+  const CLES_DU_MODELE = ['companyStatus', 'companyRCS', 'companyCapital', 'insuranceNumber', 'insuranceName', 'insuranceCoverage', 'insuranceType', 'tvaEnabled', 'tvaNumber', 'iban', 'bic']
+  const reprendLeModele = !initialData || CLES_DU_MODELE.every((cle) => !(cle in initialData))
+  const tpl = (key: string) => (reprendLeModele ? savedTemplate[key] : undefined)
 
   // ─── PDF (vector-based jsPDF + autoTable) ───
   const [pdfLoading, setPdfLoading] = useState(false)
@@ -296,7 +302,11 @@ export default function DevisFactureForm({
   const [bic, setBic] = useState(initialData?.bic || tpl('bic') || '')
   const [paymentCondition, setPaymentCondition] = useState(initialData?.paymentCondition || t('devis.paymentCondValues.immediate'))
 
-  const [lines, setLines] = useState<ProductLine[]>(initialData?.lines || [])
+  // Lignes préremplies à prix TTC (Fixy, ordre de mission ; lib/devis-prerempli.ts) : prix HT avec la TVA, prix TTC à
+  // 0 % sans. Leur prix TTC reste à part pour le passage en franchise à la lecture de la fiche (ligneSansTva).
+  const [lignesOuvertes] = useState(() => lignesInitialesArtisan(initialData?.lines, tvaEnabled))
+  const prixTtcPreremplis = useRef(lignesOuvertes.prixTtc)
+  const [lines, setLines] = useState<ProductLine[]>(lignesOuvertes.lignes || [])
   const [materialLines, setMaterialLines] = useState<ProductLine[]>(initialData?.materialLines || [])
   const [fraisAnnexes, setFraisAnnexes] = useState<FraisAnnexeItem[]>(initialData?.fraisAnnexes ?? [])
   // Tables custom (parité BTP V3) — sections ajoutables par l'artisan, identifiées
@@ -727,8 +737,8 @@ export default function DevisFactureForm({
           // portugaises ne change pas le régime d'IVA par défaut (un ENI portugais n'est pas exonéré d'office).
           if (isSmallBusinessStatus(mapLegalFormToCode(c.legalForm), locale) && !initialData?.tvaEnabled) {
             setTvaEnabled(false)
-            // Mettre les taux TVA des lignes existantes à 0%
-            setLines(prev => prev.map(l => ({ ...l, tvaRate: 0 })))
+            // Mettre les taux TVA des lignes existantes à 0% ; une ligne préremplie intacte reprend son prix TTC
+            setLines(prev => prev.map(l => ligneSansTva(l, prixTtcPreremplis.current)))
           }
         }
 
@@ -2245,8 +2255,8 @@ export default function DevisFactureForm({
                 {/* Quick import — yellow gradient pill (legacy design) */}
                 {recentBookings.length > 0 ? (
                   <div style={{
-                    background: 'linear-gradient(90deg, #FFF9E6 0%, #FFE082 100%)',
-                    border: '2px solid #FFC107',
+                    background: 'linear-gradient(90deg, #FFF9E6 0%, var(--tv-primary-light, #FFE082) 100%)',
+                    border: '2px solid var(--tv-primary-border, #FFC107)',
                     borderRadius: 12,
                     padding: 14,
                   }}>
@@ -2261,7 +2271,7 @@ export default function DevisFactureForm({
                         defaultValue=""
                         style={{
                           width: '100%', padding: '10px 12px',
-                          border: '2px solid #FFC107', borderRadius: 8,
+                          border: '2px solid var(--tv-primary-border, #FFC107)', borderRadius: 8,
                           background: '#fff', fontSize: 12, fontFamily: 'inherit',
                           cursor: 'pointer', outline: 'none', color: '#333',
                         }}
@@ -2778,8 +2788,8 @@ export default function DevisFactureForm({
                             style={{
                               padding: '10px 12px',
                               borderRadius: 8,
-                              border: `1.5px solid ${isActive ? 'var(--v22-yellow, #FFC107)' : 'var(--v22-border, #E0E0E0)'}`,
-                              background: isActive ? 'rgba(255, 193, 7, 0.08)' : '#fff',
+                              border: `1.5px solid ${isActive ? 'var(--tv-primary, var(--v22-yellow, #FFC107))' : 'var(--v22-border, #E0E0E0)'}`,
+                              background: isActive ? 'var(--tv-primary-bg, rgba(255, 193, 7, 0.08))' : '#fff',
                               cursor: 'pointer',
                               textAlign: 'left',
                               fontSize: 12,
@@ -3225,7 +3235,7 @@ export default function DevisFactureForm({
                   <button
                     onClick={() => setShowReceiptScanner(true)}
                     className="v22-btn"
-                    style={{ flex: 1, border: '1px solid #FFC107', background: 'linear-gradient(135deg, #FFF8E1, #FFFDE7)', color: '#F57F17', fontWeight: 600 }}
+                    style={{ flex: 1, border: '1px solid var(--tv-primary-border, #FFC107)', background: 'linear-gradient(135deg, var(--tv-primary-bg, #FFF8E1), #FFFDE7)', color: 'var(--tv-primary, #F57F17)', fontWeight: 600 }}
                   >
                     📷 Scanner ticket
                   </button>
@@ -4094,7 +4104,7 @@ export default function DevisFactureForm({
                     <span style={{ fontWeight: 600 }}>{localeFormats.currencyFormat(totalTVA)}</span>
                   </div>
                 )}
-                <div style={{
+                <div className="devis-total" style={{
                   padding: '.6rem .75rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                   background: tvaEnabled ? 'var(--v22-green)' : 'var(--v5-primary-yellow)',
                   color: tvaEnabled ? '#fff' : '#333',
@@ -4259,7 +4269,7 @@ export default function DevisFactureForm({
                     disabled={facturxLoading || !compliance.insurance}
                     className="v22-btn"
                     title="Exporter en format Factur-X (PDF/A-3 + XML CII) — obligatoire à partir de sept. 2026"
-                    style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '8px 14px', opacity: (facturxLoading || !compliance.insurance) ? 0.6 : 1, cursor: (facturxLoading || !compliance.insurance) ? 'not-allowed' : 'pointer', fontSize: 12, border: '1px solid #e8a020', color: '#b07810' }}
+                    style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '8px 14px', opacity: (facturxLoading || !compliance.insurance) ? 0.6 : 1, cursor: (facturxLoading || !compliance.insurance) ? 'not-allowed' : 'pointer', fontSize: 12, border: '1px solid var(--tv-primary-border, #e8a020)', color: 'var(--tv-primary, #b07810)' }}
                   >
                     {facturxLoading ? 'Génération...' : '📄 Exporter Factur-X'}
                   </button>
@@ -4382,7 +4392,7 @@ export default function DevisFactureForm({
               <button onClick={() => setShowSignatureModal(false)} style={{ fontSize: 18, color: 'var(--v22-text-muted)', background: 'none', border: 'none', cursor: 'pointer' }}>✕</button>
             </div>
             <div style={{ padding: 16 }}>
-              <div style={{ background: 'var(--v22-yellow-light, #FFFBE6)', border: '1px solid var(--v22-yellow-border, #FFD600)', borderRadius: 4, padding: '8px 12px', marginBottom: 12 }}>
+              <div style={{ background: 'var(--v22-yellow-light, #FFFBE6)', border: '1px solid var(--tv-primary-border, var(--v22-yellow-border, #FFD600))', borderRadius: 4, padding: '8px 12px', marginBottom: 12 }}>
                 <div style={{ fontSize: 11, color: 'var(--v22-amber, #8A6000)' }}>{docType === 'devis' ? (locale === 'pt' ? 'Orçamento' : 'Devis') : (locale === 'pt' ? 'Fatura' : 'Facture')} : <span style={{ fontWeight: 600 }}>{docNumber}</span></div>
               </div>
 
@@ -4402,7 +4412,7 @@ export default function DevisFactureForm({
                 </div>
                 <canvas ref={sigCanvasRef} width={400} height={140}
                   style={{
-                    width: '100%', border: `2px ${sigPoints.length > 0 ? 'solid var(--v22-yellow, #FFD600)' : 'dashed var(--v22-border)'} `,
+                    width: '100%', border: `2px ${sigPoints.length > 0 ? 'solid var(--tv-primary-border, var(--v22-yellow, #FFD600))' : 'dashed var(--v22-border)'} `,
                     borderRadius: 4, cursor: 'crosshair', touchAction: 'none',
                     background: sigPoints.length > 0 ? 'var(--v22-surface, #fff)' : 'var(--v22-bg, #F7F7F5)',
                   }}

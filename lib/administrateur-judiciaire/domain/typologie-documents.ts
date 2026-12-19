@@ -21,10 +21,22 @@ import type { Dossier, TypeDocumentJudiciaire, TypeEntreprise } from '@/lib/data
  * 🔵 Déduit :
  * - comparaison des libellés sans casse, accents, ponctuation ni élision (« Caisse allocations familiales » =
  *   « Caisse d'allocations familiales ») ; le libellé canonique du référentiel est toujours rendu ;
- * - valeurs héritées de DocumentLocal.type : « ordonnance » sous un mandat se lit Tribunal › Ordonnance de désignation
- *   (🔴 à confirmer par le référent métier : « Une ordonnance importée à la création d'un mandat se classe-t-elle toujours
- *   "Tribunal › Ordonnance de désignation" ? ») ; sous « reprise », le type reste une clé du journal de reprise et
- *   AUCUN code GED n'y est écrit (piecesRepriseRecues compte chaque document de cette entité) ;
+ * - valeurs héritées de DocumentLocal.type : « ordonnance » sous un mandat (ci-dessous, F124) ; sous « reprise », le
+ *   type reste une clé du journal de reprise et AUCUN code GED n'y est écrit (piecesRepriseRecues compte chaque document
+ *   de cette entité) ;
+ * - Décision du 30/11/2026 (questions produit, F124) : l'ordonnance importée à la création d'un mandat est proposée
+ *   comme « Tribunal › Ordonnance de désignation », en premier choix, mais reste « à confirmer » tant que le
+ *   gestionnaire ne l'a pas validée : il confirme d'un clic, ou choisit Prolongation de mission, Fin de mission, Taxe ou
+ *   Ordonnance (autres). Pour un mandat repris en cours de mission, la pièce disponible peut être une ordonnance de
+ *   prolongation ou de remplacement : un type confirmé à tort ferait croire que l'ordonnance de désignation est
+ *   présente (même logique que la décision du 03/11/2026 : le classement d'après le texte n'est qu'une suggestion).
+ *   Aucun texte en jeu. La valeur héritée « ordonnance » sous un mandat se lit donc comme un document « à confirmer »,
+ *   avec ses cinq candidats (CANDIDATS_ORDONNANCE_SOURCE_MANDAT), sans référence GED : referenceDuDocument rend null,
+ *   les contrôles de pièces la montrent « à vérifier » au lieu de « présente », la conservation « à confirmer ».
+ *   confirmerOrdonnanceSourceMandat rend le code GED du type retenu, à ranger dans DocumentLocal.type. Même règle pour
+ *   les mandats déjà créés : une confirmation par mandat (estOrdonnanceSourceAConfirmer les repère ; aucune donnée
+ *   n'est réécrite d'office). L'écran de confirmation n'est pas codé (un clic pour confirmer, ou une liste pour
+ *   corriger : écran) ;
  * - code « à confirmer » (« ged-a-confirmer:<Catégorie>|<Type>;… ») : types candidats d'une pièce dont le type n'est
  *   pas confirmé, c'est-à-dire de toute suggestion d'après le texte (classement-pieces-ged.ts). Il n'a AUCUNE référence
  *   GED (referenceDuDocument rend null) : la pièce ne couvre aucune pièce obligatoire, elle la rend seulement « à
@@ -264,7 +276,19 @@ const SEPARATEUR_CODE = '|'
 const SEPARATEUR_CANDIDATS = ';'
 const ENTITE_JOURNAL_REPRISE = 'reprise'
 const PREFIXE_RETRAIT_REPRISE = 'retrait:'
-const ORDONNANCE_SOURCE_MANDAT: ReferenceTypeDocument = { categorie: 'Tribunal', type: 'Ordonnance de désignation' }
+const VALEUR_ORDONNANCE_SOURCE = 'ordonnance'
+
+/**
+ * Décision du 30/11/2026 (F124) : types proposés pour l'ordonnance importée à la création d'un mandat, dans l'ordre :
+ * « Ordonnance de désignation » en premier choix, puis prolongation de mission, fin de mission, taxe, ordonnance (autres).
+ */
+export const CANDIDATS_ORDONNANCE_SOURCE_MANDAT: readonly Readonly<ReferenceTypeDocument>[] = Object.freeze([
+  Object.freeze({ categorie: 'Tribunal', type: 'Ordonnance de désignation' } as const),
+  Object.freeze({ categorie: 'Tribunal', type: 'Ordonnance de prolongation de mission' } as const),
+  Object.freeze({ categorie: 'Tribunal', type: 'Ordonnance de fin de mission' } as const),
+  Object.freeze({ categorie: 'Tribunal', type: 'Ordonnance de taxe' } as const),
+  Object.freeze({ categorie: 'Base', type: 'Ordonnance (autres)' } as const),
+])
 
 /**
  * Code à ranger dans DocumentLocal.type. Refusé sous l'entité « reprise » : le journal de reprise compte chacun de ses
@@ -292,7 +316,7 @@ export function codeTypesAConfirmer(candidats: readonly ReferenceTypeDocument[],
 export type LectureTypeDocument =
   | { nature: 'ged'; ref: ReferenceTypeDocument }
   | { nature: 'a_confirmer'; candidats: ReferenceTypeDocument[] }
-  | { nature: 'ordonnance_source_mandat'; ref: ReferenceTypeDocument }
+  | { nature: 'ordonnance_source_mandat'; candidats: ReferenceTypeDocument[] }
   | { nature: 'journal_reprise'; cle: string; retrait: boolean }
   | { nature: 'libre'; libelle: string }
 
@@ -316,8 +340,8 @@ function lireCodeAConfirmer(type: string): ReferenceTypeDocument[] | null {
 }
 
 /**
- * Lecture de DocumentLocal.type : code GED, code « à confirmer », valeurs héritées (ordonnance d'un mandat, journal de
- * reprise) ou libellé libre.
+ * Lecture de DocumentLocal.type : code GED, code « à confirmer », valeurs héritées (ordonnance d'un mandat, à confirmer
+ * elle aussi : F124 ; journal de reprise) ou libellé libre.
  */
 export function lireTypeDocumentLocal(document: { entiteType: string; type: string }): LectureTypeDocument {
   if (document.entiteType === ENTITE_JOURNAL_REPRISE) {
@@ -328,22 +352,53 @@ export function lireTypeDocumentLocal(document: { entiteType: string; type: stri
   if (ref) return { nature: 'ged', ref }
   const candidats = lireCodeAConfirmer(document.type)
   if (candidats) return { nature: 'a_confirmer', candidats }
-  if (document.entiteType === 'mandat' && document.type === 'ordonnance')
-    return { nature: 'ordonnance_source_mandat', ref: { ...ORDONNANCE_SOURCE_MANDAT } }
+  if (document.entiteType === 'mandat' && document.type === VALEUR_ORDONNANCE_SOURCE)
+    return { nature: 'ordonnance_source_mandat', candidats: CANDIDATS_ORDONNANCE_SOURCE_MANDAT.map((ref) => ({ ...ref })) }
   return { nature: 'libre', libelle: document.type }
 }
 
-/** Types candidats d'un document « à confirmer » ; vide pour tout autre document. Aucun n'est une référence GED. */
+/**
+ * Types candidats d'un document « à confirmer » : code « à confirmer », ou ordonnance importée à la création d'un mandat
+ * tant qu'elle n'est pas confirmée (F124) ; vide pour tout autre document. Aucun n'est une référence GED.
+ */
 export function candidatsDuDocument(document: { entiteType: string; type: string }): ReferenceTypeDocument[] {
   const lecture = lireTypeDocumentLocal(document)
-  return lecture.nature === 'a_confirmer' ? lecture.candidats : []
+  return lecture.nature === 'a_confirmer' || lecture.nature === 'ordonnance_source_mandat' ? lecture.candidats : []
 }
 
 /**
- * Référence GED d'un document (code GED ou ordonnance source d'un mandat) ; null pour un libellé libre, la reprise ou un
- * document « à confirmer ».
+ * Référence GED d'un document : son code GED seulement ; null pour un libellé libre, la reprise ou un document « à
+ * confirmer », l'ordonnance importée à la création d'un mandat comprise (F124).
  */
 export function referenceDuDocument(document: { entiteType: string; type: string }): ReferenceTypeDocument | null {
   const lecture = lireTypeDocumentLocal(document)
-  return lecture.nature === 'ged' || lecture.nature === 'ordonnance_source_mandat' ? lecture.ref : null
+  return lecture.nature === 'ged' ? lecture.ref : null
+}
+
+/** Le document est l'ordonnance importée à la création d'un mandat, pas encore confirmée (F124 : une par mandat). */
+export function estOrdonnanceSourceAConfirmer(document: { entiteType: string; type: string }): boolean {
+  return lireTypeDocumentLocal(document).nature === 'ordonnance_source_mandat'
+}
+
+/**
+ * Confirmation du type de l'ordonnance importée à la création d'un mandat (décision du 30/11/2026, F124) : rend le code
+ * GED à ranger dans DocumentLocal.type. Sans choix, le premier candidat (« Ordonnance de désignation », confirmée d'un
+ * clic) ; sinon l'un des cinq candidats. Lève une erreur pour un choix hors de la liste, ou pour un document qui n'est
+ * pas cette ordonnance (déjà confirmé, ou d'une autre nature).
+ */
+export function confirmerOrdonnanceSourceMandat(
+  document: { entiteType: string; type: string },
+  choix: ReferenceTypeDocument = CANDIDATS_ORDONNANCE_SOURCE_MANDAT[0],
+): string {
+  const lecture = lireTypeDocumentLocal(document)
+  if (lecture.nature === 'ged' && document.entiteType === 'mandat')
+    throw new Error(`Type déjà confirmé (« ${lecture.ref.categorie} › ${lecture.ref.type} ») : rien à confirmer.`)
+  if (lecture.nature !== 'ordonnance_source_mandat')
+    throw new Error("Ce document n'est pas l'ordonnance importée à la création d'un mandat : rien à confirmer ici.")
+  const retenu = CANDIDATS_ORDONNANCE_SOURCE_MANDAT.find((candidat) => correspondAuModele(choix, candidat))
+  if (retenu === undefined)
+    throw new Error(
+      `« ${choix.categorie} › ${choix.type} » n'est pas proposé pour l'ordonnance d'un mandat : Ordonnance de désignation, ou Prolongation de mission, Fin de mission, Taxe ou Ordonnance (autres).`,
+    )
+  return codeTypeDocument(retenu, document.entiteType)
 }

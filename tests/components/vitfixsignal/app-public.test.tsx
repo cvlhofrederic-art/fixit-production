@@ -1,7 +1,8 @@
 // tests/components/vitfixsignal/app-public.test.tsx
 //
 // Application publique « Vitfix Signal » (page ouverte par le QR code) :
-// - nom et adresse de la copropriété, bouton désactivé tant que coordonnées (bâtiment et qualité compris) et
+// - nom (h1 lu par les lecteurs d'écran seulement) et adresse de la copropriété dans la carte « Copropriété », sans
+//   en-tête noir (décision du 07/12/2026), bouton désactivé tant que coordonnées (bâtiment et qualité compris) et
 //   parcours sont incomplets ;
 // - erreurs de saisie sous le champ quitté (e-mail invalide, champ obligatoire vide, bâtiment compris) ;
 // - « Dans mon logement (…) » reprend les coordonnées saisies ;
@@ -11,8 +12,9 @@
 // - géolocalisation (copropriété sans adresse) : phrase d'explication, position demandée une seule fois, adresse
 //   proposée affichée et envoyée ; refus, échec ou envoi anticipé jamais bloquants ; aucune demande si l'adresse
 //   est connue ;
-// - signalements déjà faits au même endroit : liste (date du jour, sans heure), « même problème » (numéro envoyé)
-//   ou « autre problème », choix effacé dès que l'endroit change (il ne revient pas au retour au même endroit),
+// - signalements déjà faits au même endroit : liste (« signalé le … à … », jour et heure de Paris depuis le
+//   07/12/2026), « même problème » (numéro envoyé, résumé avec jour, heure et numéro, rappelé sur l'écran de
+//   confirmation) ou « autre problème », choix effacé dès que l'endroit change (il ne revient pas au retour au même endroit),
 //   apparition de la liste annoncée par une région vivante présente dès le premier rendu, aucune recherche pour un
 //   logement.
 
@@ -44,10 +46,13 @@ const json = (corps: unknown, status = 200) =>
 const REPONSE_OK = { signalement: { id: 'b1c2d3e4-0000-4000-8000-000000000000', numero: 'B1C2D3E4', creeLe: '2026-11-04T14:05:00.000Z', emailEnvoye: true } }
 const ADRESSE_PROPOSEE = '1 Quai du Port 13002 Marseille'
 const SEMBLABLES = [
-  // GET similaires rend le jour (AAAA-MM-JJ), jamais l'heure du dépôt.
-  { numero: '1A2B3C4D', typeIntervention: 'Ascenseur', zone: 'Escalier', creeLe: '2026-11-05', statut: 'acceptee' },
-  { numero: '5E6F7A8B', typeIntervention: 'Éclairage des parties communes', zone: 'Escalier', creeLe: '2026-11-01', statut: 'en_attente' },
+  // GET similaires rend le jour (AAAA-MM-JJ) et l'heure (HH:MM) de Paris.
+  { numero: '1A2B3C4D', typeIntervention: 'Ascenseur', zone: 'Escalier', creeLe: '2026-11-05', heure: '14:32', statut: 'acceptee' },
+  { numero: '5E6F7A8B', typeIntervention: 'Éclairage des parties communes', zone: 'Escalier', creeLe: '2026-11-01', heure: '09:05', statut: 'en_attente' },
 ]
+const QUAND_1 = 'le 5 novembre 2026 à 14\u00a0h\u00a032'
+/** Le texte lu dans le DOM a ses espaces (insécables comprises) réduites à une espace simple : l'attendu aussi. */
+const espaces = (texte: string) => texte.replace(/\s+/g, ' ')
 
 /** Routeur des appels : dépôt, adresse proposée, signalements semblables. */
 function routeur(sur: { adresse?: () => Response; similaires?: () => Response } = {}) {
@@ -128,6 +133,19 @@ describe('page ouverte par le QR code', () => {
     expect(bouton()).toBeDisabled()
     remplirParcours()
     expect(bouton()).toBeEnabled()
+  })
+
+  it('pas d’en-tête noir : h1 lu par les lecteurs d’écran seulement, carte « Copropriété » avec le nom puis l’adresse connue (07/12/2026)', () => {
+    const { container } = rendre()
+    // Aucun en-tête au niveau de la page (la carte « Copropriété » a le sien, à l'intérieur de <main>).
+    expect([...(container.firstElementChild as HTMLElement).children].map((e) => e.tagName)).toEqual(['MAIN', 'FOOTER'])
+    const h1 = screen.getByRole('heading', { level: 1, name: 'Parc Bois Fictif' })
+    expect(h1).toHaveClass('sr-only')
+    const carte = screen.getByRole('heading', { name: tq.copropriete }).closest('section') as HTMLElement
+    expect(carte).toHaveTextContent('Parc Bois Fictif')
+    expect(carte).toHaveTextContent('12 allée des Pins, 13009 Marseille')
+    // Adresse connue : ni phrase d'explication de la géolocalisation, ni message de position.
+    expect(screen.queryByText(tq.geolocalisationExplication)).toBeNull()
   })
 
   it('tous les champs sont obligatoires, bâtiment compris ; plus de question « Vous êtes » (04/12/2026)', () => {
@@ -336,7 +354,7 @@ describe('signalements déjà faits au même endroit', () => {
     await waitFor(() => expect(screen.getByText(remplir(tq.semblableNumero, { numero: '1A2B3C4D' }))).toBeInTheDocument())
   }
 
-  it('parties communes, bâtiment et zone : liste (numéro, type, zone, date, statut) ; « même problème » envoie le numéro', async () => {
+  it('parties communes, bâtiment et zone : liste (numéro, type, zone, jour et heure, statut) ; « même problème » envoie le numéro', async () => {
     await afficherSemblables()
     const url = new URL(appelsSemblables()[0].url, 'https://vitfix.io')
     expect(Object.fromEntries(url.searchParams)).toEqual({ jeton: JETON, batiment: 'Bât. B', zone: 'Escalier', langue: 'fr' })
@@ -344,20 +362,48 @@ describe('signalements déjà faits au même endroit', () => {
     expect(lignes).toHaveLength(2)
     expect(lignes[0]).toHaveTextContent('Ascenseur')
     expect(lignes[0]).toHaveTextContent('Escalier')
-    expect(lignes[0]).toHaveTextContent('5 novembre 2026')
-    expect(lignes[0]).toHaveTextContent(tq.statutsSemblables.acceptee)
+    expect(lignes[0]).toHaveTextContent('Escalier · signalé le 5 novembre 2026 à 14 h 32 · ' + tq.statutsSemblables.acceptee)
+    expect(lignes[1]).toHaveTextContent('signalé le 1er novembre 2026 à 9 h 05')
     expect(lignes[1]).toHaveTextContent(tq.statutsSemblables.en_attente)
 
     const meme = within(lignes[0]).getByRole('button', { name: tq.memeProbleme })
     expect(meme).toHaveAttribute('aria-pressed', 'false')
     fireEvent.click(meme)
     expect(meme).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByText(remplir(tq.rattacheA, { numero: '1A2B3C4D' }))).toBeInTheDocument()
-    expect(screen.getByText(remplir(tq.rattacheA, { numero: '1A2B3C4D' })).closest('[aria-live="polite"]')).not.toBeNull()
+    // Le résumé du choix donne le jour, l'heure et le numéro du signalement déjà fait.
+    const resume = remplir(tq.rattacheA, { quand: QUAND_1, numero: '1A2B3C4D' })
+    expect(espaces(resume)).toContain('5 novembre 2026 à 14 h 32')
+    expect(screen.getByText(espaces(resume))).toBeInTheDocument()
+    expect(screen.getByText(espaces(resume)).closest('[aria-live="polite"]')).not.toBeNull()
 
     fireEvent.click(bouton())
     await waitFor(() => expect(depots()).toHaveLength(1))
     expect(corpsDepot()).toMatchObject({ estPartieCommune: true, zoneSignalee: 'Escalier', batiment: 'Bât. B', signalementLieNumero: '1A2B3C4D' })
+  })
+
+  it('confirmation après « C’est le même problème » : phrase avec le jour, l’heure et le numéro du signalement déjà fait', async () => {
+    await afficherSemblables()
+    fireEvent.click(within(within(listeSemblables()).getAllByRole('listitem')[0]).getByRole('button', { name: tq.memeProbleme }))
+    fireEvent.click(bouton())
+    await waitFor(() => expect(screen.getByText('Numéro : B1C2D3E4')).toBeInTheDocument())
+    const phrase = remplir(tq.confirmationDejaSignale, { quand: QUAND_1, numero: '1A2B3C4D' })
+    expect(espaces(phrase)).toContain('5 novembre 2026 à 14 h 32')
+    expect(phrase).toContain('1A2B3C4D')
+    expect(screen.getByText(espaces(phrase))).toBeInTheDocument()
+    expect(screen.getByText(espaces(remplir(tq.confirmationCopropriete, { nom: 'Parc Bois Fictif' })))).toBeInTheDocument()
+  })
+
+  it.each([
+    ['« C’est un autre problème »', () => fireEvent.click(screen.getByRole('button', { name: tq.autreProbleme }))],
+    ['aucun choix', () => undefined],
+  ])('confirmation sans rattachement (%s) : la phrase « déjà signalé » n’apparaît pas', async (_cas, choisir) => {
+    await afficherSemblables()
+    choisir()
+    fireEvent.click(bouton())
+    await waitFor(() => expect(screen.getByText('Numéro : B1C2D3E4')).toBeInTheDocument())
+    expect(corpsDepot()).toMatchObject({ signalementLieNumero: '' })
+    expect(screen.queryByText(/avait déjà été signalé/)).toBeNull()
+    expect(screen.queryByText(/1A2B3C4D/)).toBeNull()
   })
 
   it('« C’est un autre problème » : aucun lien ; le choix n’empêche jamais l’envoi', async () => {
@@ -404,7 +450,7 @@ describe('signalements déjà faits au même endroit', () => {
     await waitFor(() => expect(within(listeSemblables()).getAllByRole('listitem')).toHaveLength(2))
     for (const b of screen.getAllByRole('button', { name: tq.memeProbleme })) expect(b).toHaveAttribute('aria-pressed', 'false')
     expect(screen.getByRole('button', { name: tq.autreProbleme })).toHaveAttribute('aria-pressed', 'false')
-    expect(screen.queryByText(remplir(tq.rattacheA, { numero: '1A2B3C4D' }))).toBeNull()
+    expect(screen.queryByText(remplir(tq.rattacheA, { quand: QUAND_1, numero: '1A2B3C4D' }))).toBeNull()
     fireEvent.click(bouton())
     await waitFor(() => expect(depots()).toHaveLength(1))
     expect(corpsDepot()).toMatchObject({ zoneSignalee: 'Escalier', batiment: 'Bât. B', signalementLieNumero: '' })

@@ -1,6 +1,7 @@
 import type { FacturationContrat } from '@/lib/administrateur-judiciaire/domain/contrats-facturation'
 import { ajouterJours, ajouterMois, dateIsoVersFr, decomposerDateIso, estDateIsoValide } from '@/lib/administrateur-judiciaire/domain/dates'
 import { contratMarqueAResilier, sansDateDeResiliation, type ElementAFaire } from '@/lib/administrateur-judiciaire/domain/suivi-a-faire'
+import { sansAccentsMinuscules } from '@/lib/administrateur-judiciaire/domain/texte'
 import type { StatutContrat, TypeContrat } from '@/lib/data/referentiels-gesteam-judiciaire'
 
 /**
@@ -49,7 +50,19 @@ import type { StatutContrat, TypeContrat } from '@/lib/data/referentiels-gesteam
  * pour une autre assurance ») contredit R57, point 1 (« ne jamais proposer de date de résiliation pour ce type ») pour un
  * même type de contrat. Le point 1 est appliqué : une échéance saisie sur une police dommages-ouvrage ne donne aucune
  * date.
- * 🔴 Non établi : contrat d'eau ou d'assainissement (exclu de L. 215-1 par L. 215-2) non identifiable par son type.
+ * Décision du 30/11/2026 (questions produit, F60) : une case « prestataire = exploitant d'un service d'eau potable ou
+ * d'assainissement » sur le contrat, non cochée par défaut (ContratAResilier.exploitantEauAssainissement). Cochée, VitFix
+ * ne produit plus les alertes de L. 215-1 pour ce contrat (faculté de résilier à tout moment, mention de l'information
+ * du prestataire) : il garde la limite et le terme du contrat ; non cochée, les alertes restent « à confirmer », comme
+ * avant. Le critère est le prestataire, pas le type du contrat : le référentiel des types n'est pas touché. En option,
+ * la case est proposée quand le libellé du contrat contient « eau » ou « assainissement », sans être cochée d'office
+ * (caseExploitantEauAProposer ; 🔵 lecture faite en codant : le mot entier, pour ne pas la proposer sur « bureau » ou
+ * « réseau », et seulement tant que la case n'a reçu ni oui ni non). C. consom. art. L. 215-1 à L. 215-3 relus sur
+ * Légifrance le 02/12/2026 (bandeau « En vigueur au 02/12/2026 » ; L. 215-1 en vigueur depuis le 18/08/2022, L. 215-1-1
+ * et L. 215-2 depuis le 01/06/2023, L. 215-3 depuis le 01/07/2016) : L. 215-2 : les dispositions du chapitre, « à
+ * l'exception de l'article L. 215-1-1 », « ne sont pas applicables aux exploitants des services d'eau potable et
+ * d'assainissement » ; L. 215-1-1 (résiliation par voie électronique) vaut toujours pour ces contrats, la case ne coupe
+ * que les alertes de L. 215-1.
  */
 
 export interface ContratAResilier {
@@ -65,6 +78,12 @@ export interface ContratAResilier {
   resiliationNotifieeLe?: string | null
   /** Informations écrites reçues du prestataire sur la date limite (C. consom. L. 215-1) ; null ou absent : non renseigné. */
   informationsRecues?: string[] | null
+  /**
+   * Décision du 30/11/2026 (questions produit, F60) — case « prestataire = exploitant d'un service d'eau potable ou
+   * d'assainissement » (C. consom. L. 215-2) : cochée, aucune alerte de L. 215-1 pour ce contrat ; absente ou nulle : non
+   * cochée (par défaut), sans réponse ; false : non cochée, réponse donnée.
+   */
+  exploitantEauAssainissement?: boolean | null
   facturation?: FacturationContrat
 }
 
@@ -107,6 +126,9 @@ const PREAVIS_LEGAL_ASSURANCE_MOIS = 2
 const RECONDUCTION_MAX_ASSURANCE_MOIS = 12
 const FONDEMENT_L215 = 'C. consom. art. L. 215-1, L. 215-3'
 const FONDEMENT_ASSURANCE = 'C. assur. art. L. 113-12, L. 113-15'
+/** F60 — mention des alertes d'un contrat dont la case est cochée : pourquoi L. 215-1 n'y est plus lu. */
+const MENTION_EXPLOITANT_EAU =
+  " Prestataire exploitant d'un service d'eau potable ou d'assainissement : information sur la reconduction non due (C. consom. L. 215-2)."
 
 /** Régime d'un type de contrat ; un type absent est traité comme une prestation de services, sous réserve. */
 const regimeDe = (type: TypeContrat | undefined): Regime => {
@@ -141,14 +163,23 @@ interface Calendrier {
   preavisRappelMois: number
   /** Informations du prestataire, seulement pour une prestation de services ; null : non renseignées ou sans objet. */
   informations: string[] | null
+  /**
+   * L. 215-1 lu pour ce contrat : prestation de services dont le prestataire n'est pas marqué exploitant d'un service
+   * d'eau potable ou d'assainissement (décision du 30/11/2026, F60 ; C. consom. L. 215-2).
+   */
+  l215: boolean
   /** Réserves à ajouter aux messages (règle d'assurance ou type à confirmer) ; vide sinon. */
   reserve: string
+  /** Mention à ajouter aux messages sans rien rendre « à confirmer » (F60 : exploitant d'eau ou d'assainissement) ; vide sinon. */
+  mention: string
 }
 
 function calendrier(c: ContratAResilier, f: FacturationContrat): Calendrier {
   verifierFacturation(f)
   const regime = regimeDe(c.type)
   const assurance = regime === 'assurance'
+  const exploitantEau = regime === 'prestation' && c.exploitantEauAssainissement === true
+  const l215 = regime === 'prestation' && !exploitantEau
   const termeInitial = ajouterMois(f.dateEffet, f.dureeMois)
   let anniversaires = 0
   while (assurance && ajouterMois(f.dateEffet, 12 * (anniversaires + 1)) < termeInitial) anniversaires += 1
@@ -165,6 +196,8 @@ function calendrier(c: ContratAResilier, f: FacturationContrat): Calendrier {
       : '',
     c.type === undefined ? ' Type du contrat à renseigner : règles des prestations de services appliquées sous réserve.' : '',
   ]
+  // F60 : la mention de l'exploitant n'est pas une réserve (rien à confirmer) : elle suit les réserves dans les messages.
+  const mentions = exploitantEau ? MENTION_EXPLOITANT_EAU : ''
   return {
     f,
     regime,
@@ -173,8 +206,10 @@ function calendrier(c: ContratAResilier, f: FacturationContrat): Calendrier {
     periodeMois: assurance ? Math.min(f.dureeMois, RECONDUCTION_MAX_ASSURANCE_MOIS) : f.dureeMois,
     preavisMois: assurance ? Math.max(preavisPolice, PREAVIS_LEGAL_ASSURANCE_MOIS) : preavisPolice,
     preavisRappelMois: assurance ? Math.max(preavisPolice, PREAVIS_LEGAL_ASSURANCE_MOIS) : preavisPolice,
-    informations: regime === 'prestation' ? (c.informationsRecues ?? null) : null,
+    informations: l215 ? (c.informationsRecues ?? null) : null,
+    l215,
     reserve: reserves.join(''),
+    mention: mentions,
   }
 }
 
@@ -303,7 +338,7 @@ function alerteAvantLimite(base: Base, cal: Calendrier, terme: string, anticipat
 function alerteReconduction(base: Base, cal: Calendrier, aujourdhui: string, anticipationJours: number): AlerteAResilier {
   const { suivant: terme } = termesA(cal, aujourdhui)
   const limite = limiteDe(cal, terme)
-  const nonRenseignee = cal.regime === 'prestation' && cal.informations === null ? NON_RENSEIGNEE : ''
+  const nonRenseignee = cal.l215 && cal.informations === null ? NON_RENSEIGNEE : ''
   const suffixe = cal.reserve + nonRenseignee
   if (faculteOuverte(cal, aujourdhui))
     return {
@@ -403,6 +438,11 @@ function alerteSansReconduction(base: Base, cal: Calendrier, aujourdhui: string,
 }
 
 function verifierDatesContrat(c: ContratAResilier): void {
+  const exploitant = c.exploitantEauAssainissement ?? null
+  if (exploitant !== null && typeof exploitant !== 'boolean')
+    throw new Error(
+      `Contrat ${c.id}, case « prestataire = exploitant d'un service d'eau potable ou d'assainissement » : oui ou non attendu (décision du 30/11/2026, F60).`,
+    )
   if (c.resiliationNotifieeLe) verifierDate(c.resiliationNotifieeLe, `Date de résiliation du contrat ${c.id}`)
   for (const d of c.informationsRecues ?? []) verifierDate(d, `Information du prestataire (contrat ${c.id})`)
 }
@@ -433,8 +473,21 @@ function alerteContrat(c: ContratAResilier, aujourdhui: string, anticipationJour
   const cal = calendrier(c, f)
   const envoi = c.resiliationNotifieeLe ?? null
   if (!f.tacite && !echeanceAnnuelleAvantTerme(cal, envoi ?? aujourdhui)) return alerteSansReconduction(base, cal, aujourdhui, envoi)
-  return envoi ? alerteResiliationEnvoyee(base, cal, envoi, aujourdhui) : alerteReconduction(base, cal, aujourdhui, anticipationJours)
+  const alerte = envoi ? alerteResiliationEnvoyee(base, cal, envoi, aujourdhui) : alerteReconduction(base, cal, aujourdhui, anticipationJours)
+  // F60 : exploitant d'un service d'eau potable ou d'assainissement : la mention dit pourquoi L. 215-1 n'est pas lu.
+  return cal.mention === '' ? alerte : { ...alerte, message: alerte.message + cal.mention }
 }
+
+const MOT_EAU_OU_ASSAINISSEMENT = /\b(eau|eaux|assainissement)\b/
+
+/**
+ * Décision du 30/11/2026 (questions produit, F60), option — la case « prestataire = exploitant d'un service d'eau potable
+ * ou d'assainissement » est à PROPOSER quand le libellé du contrat contient le mot « eau » ou « assainissement », tant
+ * qu'elle n'a reçu ni oui ni non ; elle n'est jamais cochée d'office : les alertes de L. 215-1 restent tant qu'elle ne
+ * l'est pas.
+ */
+export const caseExploitantEauAProposer = (contrat: Pick<ContratAResilier, 'libelle' | 'exploitantEauAssainissement'>): boolean =>
+  (contrat.exploitantEauAssainissement ?? null) === null && MOT_EAU_OU_ASSAINISSEMENT.test(sansAccentsMinuscules(contrat.libelle))
 
 /** Alertes des contrats marqués « à résilier » : en cours, hors contrat de travail (un licenciement, pas une résiliation). */
 export function alertesAResilier(

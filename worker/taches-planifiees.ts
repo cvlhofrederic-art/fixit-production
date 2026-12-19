@@ -21,9 +21,17 @@ import type { ContexteExecution, Gestionnaire } from './cache-pages-publiques'
  */
 export const CRON_ALERTE_METEO = '15 18 * * *'
 
+/**
+ * Rappel des assurances BTP (module Seguros, 05/12/2026) : e-mail du matin, à 08:00 UTC (à Lisbonne 08:00 l'hiver,
+ * 09:00 l'été ; à Paris 09:00 l'hiver, 10:00 l'été), pour les assurances renouvelées dans 30 jours, dans 7 jours ou le
+ * jour même.
+ */
+export const CRON_RAPPELS_SEGUROS = '0 8 * * *'
+
 /** Expression cron, telle qu'écrite dans wrangler.toml → route appelée. */
 export const TACHES_PLANIFIEES: Readonly<Record<string, string>> = {
   [CRON_ALERTE_METEO]: '/api/cron/alerte-meteo',
+  [CRON_RAPPELS_SEGUROS]: '/api/cron/rappels-seguros',
 }
 
 /** Attente avant le second et dernier essai d'une tâche en échec. */

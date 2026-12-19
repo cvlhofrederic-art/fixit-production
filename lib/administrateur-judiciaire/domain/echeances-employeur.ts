@@ -53,6 +53,17 @@ import type { Traitement } from '@/lib/administrateur-judiciaire/domain/traiteme
  * - C. trav. R7214-5 et R7214-6 : l'employeur d'un gardien adhère à un service de santé au travail interentreprises,
  *   adhésion « demandée dans le délai d'un mois à compter de l'engagement du premier salarié » ; L7211-3, 7° : surveillance
  *   médicale de droit commun (L7214-1, visite annuelle propre aux concierges, abrogé) ;
+ * - C. trav. L7211-2, L7212-1, R7212-1, L7213-2, L7213-6 et R7213-8, relus sur Légifrance le 02/12/2026 (bandeau « En
+ *   vigueur au 02/12/2026 » ; tous en vigueur depuis le 01/05/2008) : L7211-2 vise le salarié qui, « logeant dans l'immeuble
+ *   au titre d'accessoire au contrat de travail », en assure la garde, la surveillance et l'entretien, ou une partie de
+ *   ces fonctions ; L7212-1 : le salarié dont le contrat est rompu à l'initiative de l'employeur ne peut être obligé à
+ *   quitter son logement avant un délai minimum fixé par décret, ou sans le paiement d'une indemnité, égale au prix de
+ *   la location trimestrielle d'un logement équivalent et des avantages en nature qu'il perçoit ; R7212-1 : « Le délai
+ *   minimum avant lequel, en application de l'article L. 7212-1, le salarié dont le contrat de travail est rompu à
+ *   l'initiative de l'employeur ne peut être obligé à quitter son logement est de trois mois. » (page relue le
+ *   02/12/2026 pour recopier la phrase entière) ; L7213-2 : pendant le congé annuel, le salarié
+ *   assure lui-même son remplacement, avec l'accord et sous la responsabilité de l'employeur ; L7213-6 : l'employeur
+ *   déclare, dans un délai réglementaire, s'il accepte le remplaçant proposé ; R7213-8 : ce délai « est de huit jours » ;
  * - C. trav. R4624-10 : visite d'information et de prévention « dans un délai qui n'excède pas trois mois à compter de la
  *   prise effective du poste de travail » ;
  * - C. trav. R4624-16 à R4624-18, R4624-24, R4624-28 et R4624-31, relus sur Légifrance le 03/11/2026 (bandeau « En vigueur au
@@ -114,9 +125,9 @@ import type { Traitement } from '@/lib/administrateur-judiciaire/domain/traiteme
  *   (R4624-28) ; visite de reprise après une absence d'au moins soixante jours pour maladie ou accident non professionnel
  *   (R4624-31, 4°), sauf dispense du 3e alinéa. Changement du réglage par défaut (referenceMedicale « code_du_travail ») ;
  *   la CCN reste une option réglable (« ccn_1043 » : examen tous les 2 ans, reprise après 30 jours), dont les échéances
- *   propres restent « à confirmer » (l'art. 13 renvoie à un R4624-18 réécrit depuis 2017). La catégorie de suivi n'étant
- *   pas modélisée (🔴 9), la date à cinq ans calculée sans prochaine visite saisie reste « à confirmer », et son libellé
- *   renvoie à la prochaine visite saisie, qui prime.
+ *   propres restent « à confirmer » (l'art. 13 renvoie à un R4624-18 réécrit depuis 2017). Décision du 30/11/2026
+ *   (questions produit, F37) : la catégorie de suivi se saisit ; sans elle (« inconnue »), la date à cinq ans calculée
+ *   sans prochaine visite saisie reste « à confirmer », et son libellé renvoie à la prochaine visite saisie, qui prime.
  * - J27 : DUERP sous onze salariés : rappel de gestion de 12 mois, réglable (rappelDuerpMois) et désactivable (null) ;
  *   choix actuel confirmé. L'échéance reste de nature « gestion » et n'est plus « à confirmer » ; le suivi « à faire » la
  *   signale toujours comme telle, comme tout rappel de gestion (versElementsAFaire).
@@ -166,6 +177,35 @@ import type { Traitement } from '@/lib/administrateur-judiciaire/domain/traiteme
  *   les versions successives 40 ans et affiche un avis sur leurs modalités d'accès (R4121-4). La loi ne fixe aucun
  *   délai propre au dépôt : aucune échéance datée, mais un rappel de gestion « à confirmer » à chaque mise à jour.
  *
+ * Décisions du 30/11/2026 (page des questions produit, section C.6 ; textes relus sur Légifrance le 02/12/2026) :
+ * - Décision du 30/11/2026 (questions produit, F36) : une case oui / non « logé dans l'immeuble (accessoire du contrat) »
+ *   sur la fiche du salarié, sans la catégorie A ou B de la convention collective (non relue) : SalarieSyndicat.
+ *   logeDansLImmeuble (personnel-syndicat.ts). Pour un salarié logé, deux échéances, au point de départ « à confirmer »
+ *   (aucun des textes ne l'écrit) : (1) rupture à l'initiative de l'employeur : date de la rupture + 3 mois, avant
+ *   laquelle il ne peut pas être obligé de quitter le logement, sauf paiement de l'indemnité de L7212-1
+ *   (rupturesEmployeur ; la date saisie est celle de la rupture, notification ou fin du contrat : non écrit) ;
+ *   (2) congés : réception de la proposition de remplaçant + 8 jours, pour la réponse de l'employeur
+ *   (propositionsRemplacant). Salarié non logé : aucune des deux ; case non saisie : aucune non plus, et une alerte non
+ *   bloquante le dit (alertesEmployeur, « salarie_loge_non_saisi » : alerte ajoutée en codant, que la décision ne
+ *   demande pas : à soumettre). 🔵 Lecture faite en codant cette décision :
+ *   l'échéance du logement se solde par la date où le logement est libéré ou l'indemnité payée (logementRegleLe), celle
+ *   du remplaçant par la date de la réponse (reponseLe) ; huit jours comptés un par un, trois mois de quantième à
+ *   quantième ; un salarié sorti n'a plus de remplaçant à faire accepter, le délai du logement court après sa sortie.
+ * - Décision du 30/11/2026 (questions produit, F37) : pièce de référence : la dernière pièce remise par le service de
+ *   santé au travail après une visite, l'attestation de suivi (R4624-14 : délivrée « à l'issue de toute visite
+ *   d'information et de prévention ») ou, en suivi individuel renforcé, l'avis d'aptitude (R4624-25) ; si elle donne la
+ *   date de la prochaine visite, cette date est saisie et prime (prochaineLe, comme avant). Une catégorie facultative
+ *   (SuiviMedical.categorie : « simple », « adapté », « renforcé », ou « inconnue » par défaut) et une case « travail de
+ *   nuit ou moins de 18 ans » (nuitOuMoinsDe18Ans) : sans date de prochaine visite, l'échéance est donnée « au plus
+ *   tard » à 5 ans (simple, R4624-16), 3 ans (adapté, R4624-17), ou 4 ans avec une visite intermédiaire à 2 ans
+ *   (renforcé, R4624-28) ; « inconnue » garde le calcul « à confirmer » ; travail de nuit, moins de dix-huit ans
+ *   (R4624-18) ou suivi renforcé (R4624-24) : la visite initiale est due à la date d'entrée, pas à trois mois. Textes
+ *   relus sur Légifrance le 02/12/2026 (R4624-10 à R4624-28, bandeau « En vigueur au 02/12/2026 ») : rédactions du
+ *   01/01/2017 inchangées pour R4624-10, -14, -16, -17, -18, -24, -25 et -28 ; R4624-23 (postes à risque du suivi
+ *   renforcé) en vigueur depuis le 10/04/2026 (décret n° 2026-253 du 8 avril 2026, art. 3) ; R4624-12 et -26 abrogés
+ *   (décret n° 2022-1434 du 15 novembre 2022). Écart relevé, sans effet sur le calcul : la décision rattache l'avis
+ *   d'aptitude à R4624-24 ; le texte qui le prévoit est R4624-25.
+ *
  * 🔵 Déduit :
  * - Gestéam : aucun calcul de ces échéances observé dans les tranches relevées (tranche 38, réglage du Suivi : aucun bloc
  *   employeur) ;
@@ -181,15 +221,20 @@ import type { Traitement } from '@/lib/administrateur-judiciaire/domain/traiteme
  * - prise effective du poste = date d'entrée du salarié ; engagement du premier salarié = première entrée ;
  * - la prochaine visite saisie (fixée par le service de santé au travail) prime, sauf si une visite a eu lieu depuis (ou
  *   le jour même) : la visite périodique est alors calculée depuis la dernière ; sans visite connue : visite
- *   d'information et de prévention au plus tard trois mois après l'entrée, « à confirmer » (🔴 9), car ce délai de
- *   R4624-10 ne vaut que pour le suivi simple : le travailleur de nuit ou de moins de dix-huit ans en bénéficie
- *   « préalablement à son affectation sur le poste » (R4624-18), et le suivi individuel renforcé la remplace par un
- *   examen médical d'aptitude effectué lui aussi « préalablement à l'affectation sur le poste » (R4624-24) ; ni l'âge ni
- *   le travail de nuit ne sont modélisés ; suivis adapté, renforcé ou de nuit (R4624-17, -18, -24, -28)
- *   non distingués : la prochaine visite saisie les couvre (le plafond de cinq ans de R4624-16 ne vaut ni pour le suivi
- *   adapté, R4624-17 : « selon une périodicité qui n'excède pas une durée de trois ans », ni pour le suivi individuel
- *   renforcé de R4624-28 : quatre ans, visite intermédiaire à deux ans) ; sans prochaine visite saisie, la date à cinq
- *   ans est donc « à confirmer » (🔴 9) ; salarié sorti : plus aucune visite à suivre, reprise comprise ;
+ *   d'information et de prévention au plus tard trois mois après l'entrée (R4624-10), « à confirmer » tant que la
+ *   catégorie de suivi est « inconnue » (décision du 30/11/2026, F37), car le travailleur de nuit ou de moins de
+ *   dix-huit ans en bénéficie « préalablement à son affectation sur le poste » (R4624-18), et le suivi individuel
+ *   renforcé la remplace par un examen médical d'aptitude effectué lui aussi « préalablement à l'affectation sur le
+ *   poste » (R4624-24) : case cochée ou suivi renforcé, la visite est due à la date d'entrée ; le plafond de cinq ans de
+ *   R4624-16 ne vaut ni pour le suivi adapté, R4624-17 : « selon une périodicité qui n'excède pas une durée de trois
+ *   ans », ni pour le suivi individuel renforcé de R4624-28 : quatre ans, visite intermédiaire à deux ans ; sans
+ *   prochaine visite saisie, la date est donc donnée « au plus tard » selon la catégorie, et la date à cinq ans d'une
+ *   catégorie « inconnue » reste « à confirmer » (F37) ; suivi renforcé : R4624-28 compte les deux ans et les quatre ans
+ *   de « la visite avec le médecin du travail », et la dernière visite saisie ne dit pas si c'est la sienne ou la visite
+ *   intermédiaire : la date à deux ans vaut dans les deux cas (visite intermédiaire, ou renouvellement de l'examen), la
+ *   date à quatre ans ne vaut que si la dernière visite est celle du médecin du travail, elle reste donc « à
+ *   confirmer » (lecture prudente, à soumettre) ; réglage « ccn_1043 » : inchangé, la décision n'en dit rien ; salarié
+ *   sorti : plus aucune visite à suivre, reprise comprise ;
  * - durée d'absence = jours écoulés du premier jour d'arrêt à la reprise ; la dispense de visite de reprise (R4624-31,
  *   3e alinéa) n'est pas calculée : le cabinet la constate et la saisit (visiteRepriseLe), comme une visite passée, en
  *   distinguant la visite faite de la dispense (visiteRepriseNature) ; une dispense est refusée pour un arrêt commencé
@@ -217,24 +262,23 @@ import type { Traitement } from '@/lib/administrateur-judiciaire/domain/traiteme
  *   versée n'est pas préjugée.
  *
  * 🔴 Non établi (questions exactes pour Frédéric ou le référent métier ; les n° 1, 3 et 8 sont tranchés : J26, J27 et J28 ; les n° 4,
- *   5 et 6 par J67 (R34 à R36) ; le n° 2 par J67 (R33), sauf la pratique du cabinet ; ci-dessus ; le n° 9 suit J26) :
+ *   5 et 6 par J67 (R34 à R36) ; le n° 2 par J67 (R33), sauf la pratique du cabinet ; ci-dessus ; le n° 9 par la décision du 30/11/2026, F37) :
  * 2. Référent métier, avec le comptable du cabinet (R33) : quelle est la pratique du cabinet ? La taxe sur les salaires est-elle
  *    déclarée pour les syndicats employeurs, et sur quel total ? D'ici là, l'avis à trois paliers reste « à confirmer ».
  * 7. Référent métier (R37) : le portail de dépôt du DUERP est-il ouvert ? Non vérifié sur une source officielle ; selon la réponse,
  *    le rappel de dépôt devient ferme ou disparaît. Non suivis faute de texte lu (CCN non lue sur Légifrance le
  *    17/11/2026) : contribution conventionnelle à la formation et date de collecte de la contribution au paritarisme
- *    (CCN art. 7, 6 : 0,02 %) ; piste : demander au prestataire de paie si elles sont payées avec la paie. Hors champ :
- *    logement du gardien licencié (L7212-1, R7212-1 : trois mois) et remplaçant pendant les congés (L7213-2, R7213-8 :
- *    huit jours), qui demandent de distinguer gardien logé (catégorie B) et employé non logé (A).
- * 9. Frédéric ou le référent métier : la catégorie de suivi du salarié (suivi individuel simple, R4624-16 : cinq ans au plus ; suivi
- *    adapté, R4624-17 : trois ans au plus, notamment pour un travailleur handicapé, titulaire d'une pension d'invalidité
- *    ou travailleur de nuit ; suivi individuel renforcé, R4624-28 : quatre ans, visite intermédiaire à deux ans) n'est
- *    pas modélisée. Faut-il la saisir, et d'après quelle pièce ? D'ici là, sans prochaine visite saisie, la date à cinq
- *    ans de la dernière visite reste « à confirmer ». La catégorie (et l'âge) décide aussi de la visite initiale : un
- *    travailleur de nuit ou de moins de dix-huit ans en bénéficie « préalablement à son affectation sur le poste »
- *    (R4624-18), et le suivi individuel renforcé passe par un examen médical d'aptitude, lui aussi préalable (R4624-24),
- *    et non dans les trois mois (R4624-10) : sans visite saisie, la date à trois mois de l'entrée reste « à confirmer »,
- *    elle aussi.
+ *    (CCN art. 7, 6 : 0,02 %) ; piste : demander au prestataire de paie si elles sont payées avec la paie.
+ *    Décision du 30/11/2026 (questions produit, F36) : logement du salarié logé licencié (L7212-1, R7212-1 : trois mois)
+ *    et remplaçant pendant les congés (L7213-2, L7213-6, R7213-8 : huit jours) suivis pour le seul salarié « logé dans
+ *    l'immeuble (accessoire du contrat) », case de sa fiche, ci-dessus.
+ * 9. Décision du 30/11/2026 (questions produit, F37) : la catégorie de suivi du salarié se saisit (suivi individuel
+ *    simple, R4624-16 : cinq ans au plus ; suivi adapté, R4624-17 : trois ans au plus, notamment pour un travailleur
+ *    handicapé, titulaire d'une pension d'invalidité ou travailleur de nuit ; suivi individuel renforcé, R4624-28 :
+ *    quatre ans, visite intermédiaire à deux ans), d'après la dernière pièce remise par le service de santé au travail
+ *    (ci-dessus). Sans prochaine visite saisie, la date à cinq ans de la dernière visite et la date à trois mois de
+ *    l'entrée ne restent « à confirmer » que pour une catégorie « inconnue » ; un travailleur de nuit ou de moins de
+ *    dix-huit ans (R4624-18) et le suivi individuel renforcé (R4624-24) ont leur visite initiale à la date d'entrée.
  *
  * Branchement à faire plus tard : suivi-a-faire.ts (sous PR) n'a pas de famille « personnel » ; versElementsAFaire range
  * donc ces échéances en « mandat / échéance légale », à basculer quand la famille existera. Écrans (Obligations, dossier
@@ -295,11 +339,58 @@ export interface FinDeContratSignalee {
   le: string
 }
 
+/**
+ * Décision du 30/11/2026 (questions produit, F36) — rupture du contrat de travail à l'initiative de l'employeur d'un
+ * salarié logé (C. trav. L7212-1 et R7212-1 : aucun départ imposé du logement avant trois mois, sauf indemnité).
+ */
+export interface RuptureInitiativeEmployeur {
+  salarieId: string
+  /** Date de la rupture saisie ; notification ou fin du contrat : aucun texte ne l'écrit (point de départ « à confirmer »). */
+  le: string
+  /** Logement libéré, ou indemnité de L7212-1 payée, le ; absent ou null : délai à suivre. */
+  logementRegleLe?: string | null
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F36) — remplaçant proposé par le salarié logé pour son congé annuel
+ * (C. trav. L7213-2) : l'employeur dit s'il l'accepte dans les huit jours (L7213-6 et R7213-8).
+ */
+export interface PropositionRemplacant {
+  id: string
+  salarieId: string
+  /** Réception de la proposition par l'employeur ; point de départ non écrit par les textes (« à confirmer »). */
+  recueLe: string
+  /** Réponse de l'employeur, accord ou refus, donnée le ; absente ou null : à donner. */
+  reponseLe?: string | null
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F37) — catégorie de suivi lue sur la dernière pièce remise par le service
+ * de santé au travail : suivi individuel simple (C. trav. R4624-16), adapté (R4624-17), renforcé (R4624-28), ou inconnue.
+ */
+export const CATEGORIES_SUIVI_MEDICAL = ['simple', 'adapte', 'renforce', 'inconnue'] as const
+export type CategorieSuiviMedical = (typeof CATEGORIES_SUIVI_MEDICAL)[number]
+const CATEGORIES_SUIVI_ADMISES: ReadonlySet<string> = new Set(CATEGORIES_SUIVI_MEDICAL)
+
+export const LIBELLES_CATEGORIE_SUIVI_MEDICAL: Readonly<Record<CategorieSuiviMedical, string>> = {
+  simple: 'simple',
+  adapte: 'adapté',
+  renforce: 'renforcé',
+  inconnue: 'inconnue',
+}
+
 export interface SuiviMedical {
   salarieId: string
   derniereVisiteLe: string | null
-  /** Prochaine visite fixée par le service de prévention et de santé au travail. */
+  /**
+   * Prochaine visite fixée par le service de prévention et de santé au travail, lue sur la dernière pièce qu'il a remise
+   * après une visite (attestation de suivi, ou avis d'aptitude en suivi renforcé : F37) ; saisie, elle prime.
+   */
   prochaineLe: string | null
+  /** F37 — catégorie de suivi, facultative ; absente ou null : « inconnue » (calcul « à confirmer », comme avant). */
+  categorie?: CategorieSuiviMedical | null
+  /** F37 — case « travail de nuit ou moins de 18 ans » (C. trav. R4624-18) ; absente ou null : non cochée. */
+  nuitOuMoinsDe18Ans?: boolean | null
 }
 
 export const REFERENCES_MEDICALES = ['ccn_1043', 'code_du_travail'] as const
@@ -357,6 +448,10 @@ export interface EtatEmployeur {
   arrets: readonly ArretTravail[]
   /** J67, R35 — signalements en DSN de la fin d'un contrat de travail déjà faits ; absent : aucun. */
   finsDeContratSignalees?: readonly FinDeContratSignalee[]
+  /** Décision du 30/11/2026 (questions produit, F36) — ruptures à l'initiative de l'employeur, une par salarié au plus ; absent : aucune. */
+  rupturesEmployeur?: readonly RuptureInitiativeEmployeur[]
+  /** Décision du 30/11/2026 (questions produit, F36) — remplaçants proposés pour les congés ; absent : aucun. */
+  propositionsRemplacant?: readonly PropositionRemplacant[]
   /**
    * deposeLe (J67, R37) : dépôt de la version sur le portail, ou sa conservation avec les précédentes (R4121-4),
    * constaté le ; absent ou null : non constaté.
@@ -403,7 +498,20 @@ const MOIS_ADHESION_SANTE_TRAVAIL = 1
 const MOIS_VISITE_INFORMATION = 3
 const MOIS_VISITE_CCN = 24
 const MOIS_VISITE_CODE_MAX = 60
+/** F37 — plafonds « au plus tard » du renouvellement, par catégorie connue : R4624-16 (5 ans), R4624-17 (3 ans), R4624-28 (4 ans). */
+const PLAFOND_SUIVI: Readonly<Record<Exclude<CategorieSuiviMedical, 'inconnue'>, { mois: number; fondement: string }>> = {
+  simple: { mois: MOIS_VISITE_CODE_MAX, fondement: 'C. trav. art. R4624-16' },
+  adapte: { mois: 36, fondement: 'C. trav. art. R4624-17' },
+  renforce: { mois: 48, fondement: 'C. trav. art. R4624-28' },
+}
+/** C. trav. R4624-28 : visite intermédiaire « au plus tard deux ans après la visite avec le médecin du travail ». */
+const MOIS_VISITE_INTERMEDIAIRE = 24
 const JOURS_VISITE_REPRISE = 8
+/** C. trav. R7212-1 : « trois mois » (décision du 30/11/2026, F36). */
+const MOIS_LOGEMENT_APRES_RUPTURE = 3
+/** C. trav. R7213-8 : « huit jours » (décision du 30/11/2026, F36). */
+const JOURS_REPONSE_REMPLACANT = 8
+const F36 = 'décision du 30/11/2026, F36'
 const SEUIL_ACCIDENT_TRAVAIL_JOURS = 30
 const SEUIL_NON_PROFESSIONNEL_JOURS: Record<ReferenceMedicale, number> = { ccn_1043: 30, code_du_travail: 60 }
 /** R4624-31, version du 01/01/2017 au 31/03/2022 (décret n° 2016-1908) : 30 jours pour la maladie ou l'accident non professionnel. */
@@ -742,39 +850,125 @@ function prochaineVisiteRetenue(suivi: SuiviMedical | undefined): string | null 
   return suivi.prochaineLe
 }
 
-function echeanceMedicale(salarie: SalarieSyndicat, suivi: SuiviMedical | undefined, reglages: ReglagesSuiviEmployeur): EcheanceEmployeur {
+type BaseEcheanceMedicale = Pick<EcheanceEmployeur, 'obligation' | 'cle' | 'salarieId' | 'nature'>
+
+/**
+ * Visite initiale, sans visite connue (décision du 30/11/2026, questions produit, F37) : suivi renforcé (examen médical
+ * d'aptitude, R4624-24) ou case « travail de nuit ou moins de 18 ans » (R4624-18) : avant l'affectation, donc à la date
+ * d'entrée ; suivi simple ou adapté : trois mois après l'entrée (R4624-10) ; catégorie « inconnue » : trois mois, « à
+ * confirmer », comme avant.
+ */
+function visiteInitiale(base: BaseEcheanceMedicale, salarie: SalarieSyndicat, suivi: SuiviMedical | undefined): EcheanceEmployeur {
+  const categorie = suivi?.categorie ?? 'inconnue'
+  const avantAffectation = "avant l'affectation au poste, au plus tard à la date d'entrée"
+  if (categorie === 'renforce')
+    return {
+      ...base,
+      libelle: `Examen médical d'aptitude (suivi individuel renforcé) : ${avantAffectation}`,
+      date: salarie.entreeLe,
+      aConfirmer: false,
+      fondement: 'C. trav. art. R4624-24',
+    }
+  if (suivi?.nuitOuMoinsDe18Ans === true)
+    return {
+      ...base,
+      libelle: `Visite d'information et de prévention (travail de nuit ou moins de 18 ans) : ${avantAffectation}`,
+      date: salarie.entreeLe,
+      aConfirmer: false,
+      fondement: 'C. trav. art. R4624-18',
+    }
+  const date = ajouterMois(salarie.entreeLe, MOIS_VISITE_INFORMATION)
+  if (categorie !== 'inconnue')
+    return {
+      ...base,
+      libelle: `Visite d'information et de prévention (suivi ${LIBELLES_CATEGORIE_SUIVI_MEDICAL[categorie]}) : au plus tard ${MOIS_VISITE_INFORMATION} mois après l'entrée`,
+      date,
+      aConfirmer: false,
+      fondement: 'C. trav. art. R4624-10',
+    }
+  // Catégorie inconnue : trois mois, plafond du seul suivi simple (R4624-10) ; à confirmer, comme la date à cinq ans.
+  return {
+    ...base,
+    libelle:
+      "Visite d'information et de prévention (suivi simple : au plus tard 3 mois après l'entrée ; travailleur de nuit, de moins de 18 ans ou en suivi renforcé : avant l'affectation, saisir la visite fixée)",
+    date,
+    aConfirmer: true,
+    fondement: 'C. trav. art. R4624-10',
+  }
+}
+
+/**
+ * Renouvellement « au plus tard » d'une catégorie connue (F37) : 5 ans (simple), 3 ans (adapté) ; suivi renforcé :
+ * prochaine visite à 2 ans (R4624-28 : visite intermédiaire deux ans après la visite avec le médecin du travail ; si la
+ * dernière visite saisie est cette visite intermédiaire, c'est le renouvellement de l'examen qui tombe à cette date), et
+ * renouvellement de l'examen à 4 ans, « à confirmer » : il ne vaut que si la dernière visite est celle du médecin du
+ * travail, ce que la saisie ne dit pas.
+ */
+function visitesPeriodiquesDeLaCategorie(
+  base: BaseEcheanceMedicale,
+  derniereVisiteLe: string,
+  categorie: Exclude<CategorieSuiviMedical, 'inconnue'>,
+): EcheanceEmployeur[] {
+  const { mois, fondement } = PLAFOND_SUIVI[categorie]
+  const date = ajouterMois(derniereVisiteLe, mois)
+  if (categorie !== 'renforce')
+    return [
+      {
+        ...base,
+        libelle: `Renouvellement de la visite d'information et de prévention (suivi ${LIBELLES_CATEGORIE_SUIVI_MEDICAL[categorie]}) : au plus tard ${mois / 12} ans après la dernière visite`,
+        date,
+        aConfirmer: false,
+        fondement,
+      },
+    ]
+  return [
+    {
+      ...base,
+      cle: `${base.cle}:intermediaire`,
+      libelle: `Suivi individuel renforcé : prochaine visite au plus tard ${MOIS_VISITE_INTERMEDIAIRE / 12} ans après la dernière (visite intermédiaire après une visite avec le médecin du travail ; renouvellement de l’examen après une visite intermédiaire)`,
+      date: ajouterMois(derniereVisiteLe, MOIS_VISITE_INTERMEDIAIRE),
+      aConfirmer: false,
+      fondement,
+    },
+    {
+      ...base,
+      libelle: `Suivi individuel renforcé : renouvellement de l’examen médical d’aptitude au plus tard ${mois / 12} ans après la visite avec le médecin du travail (si la dernière visite saisie est la sienne)`,
+      date,
+      aConfirmer: true,
+      fondement,
+    },
+  ]
+}
+
+function echeancesMedicales(salarie: SalarieSyndicat, suivi: SuiviMedical | undefined, reglages: ReglagesSuiviEmployeur): EcheanceEmployeur[] {
   const base = { obligation: 'medecine_travail', cle: `medecine_travail:${salarie.id}`, salarieId: salarie.id, nature: 'legale' } as const
   const prochaine = prochaineVisiteRetenue(suivi)
   if (prochaine)
-    return { ...base, libelle: 'Visite médicale fixée par le service de santé au travail', date: prochaine, aConfirmer: false, fondement: 'C. trav. art. R4624-16' }
-  // Trois mois : plafond du seul suivi simple (R4624-10) ; nuit, moins de 18 ans (R4624-18), renforcé (R4624-24) : avant
-  // l'affectation. Ni l'âge ni la catégorie de suivi ne sont modélisés (🔴 9) : à confirmer, comme la date à cinq ans.
-  if (!suivi?.derniereVisiteLe)
-    return {
-      ...base,
-      libelle:
-        "Visite d'information et de prévention (suivi simple : au plus tard 3 mois après l'entrée ; travailleur de nuit, de moins de 18 ans ou en suivi renforcé : avant l'affectation, saisir la visite fixée)",
-      date: ajouterMois(salarie.entreeLe, MOIS_VISITE_INFORMATION),
-      aConfirmer: true,
-      fondement: 'C. trav. art. R4624-10',
-    }
+    return [{ ...base, libelle: 'Visite médicale fixée par le service de santé au travail', date: prochaine, aConfirmer: false, fondement: 'C. trav. art. R4624-16' }]
+  if (!suivi?.derniereVisiteLe) return [visiteInitiale(base, salarie, suivi)]
   const { ccn1043, codeDuTravailAuPlusTard } = datesVisitePeriodique(suivi.derniereVisiteLe)
   // Option CCN : à confirmer (l'art. 13 renvoie à un R4624-18 réécrit depuis 2017) ; Code du travail : J26, par défaut.
+  // La décision du 30/11/2026 (F37) ne dit rien de ce réglage : il reste inchangé, quelle que soit la catégorie.
   if (reglages.referenceMedicale === 'ccn_1043')
-    return { ...base, libelle: 'Examen médical périodique (CCN : tous les 2 ans)', date: ccn1043, aConfirmer: true, fondement: FONDEMENT_CCN_MEDECINE }
-  // Cinq ans : plafond du seul suivi simple (R4624-16) ; adapté trois ans (R4624-17), renforcé quatre (R4624-28) : 🔴 9.
-  return {
-    ...base,
-    libelle: 'Renouvellement de la visite (suivi simple : au plus tard 5 ans ; suivi adapté ou renforcé : saisir la prochaine visite)',
-    date: codeDuTravailAuPlusTard,
-    aConfirmer: true,
-    fondement: 'C. trav. art. R4624-16',
-  }
+    return [{ ...base, libelle: 'Examen médical périodique (CCN : tous les 2 ans)', date: ccn1043, aConfirmer: true, fondement: FONDEMENT_CCN_MEDECINE }]
+  const categorie = suivi.categorie ?? 'inconnue'
+  if (categorie !== 'inconnue') return visitesPeriodiquesDeLaCategorie(base, suivi.derniereVisiteLe, categorie)
+  // Catégorie inconnue : cinq ans, plafond du seul suivi simple (R4624-16) ; adapté trois ans (R4624-17), renforcé
+  // quatre (R4624-28) : à confirmer (décision du 30/11/2026, F37).
+  return [
+    {
+      ...base,
+      libelle: 'Renouvellement de la visite (suivi simple : au plus tard 5 ans ; suivi adapté ou renforcé : saisir la prochaine visite)',
+      date: codeDuTravailAuPlusTard,
+      aConfirmer: true,
+      fondement: 'C. trav. art. R4624-16',
+    },
+  ]
 }
 
 function echeancesMedecine(etat: EtatEmployeur, aujourdhui: string, reglages: ReglagesSuiviEmployeur): EcheanceEmployeur[] {
   const suivis = new Map(etat.suivisMedicaux.map((suivi) => [suivi.salarieId, suivi]))
-  return nonSortis(etat.salaries, aujourdhui).map((s) => echeanceMedicale(s, suivis.get(s.id), reglages))
+  return nonSortis(etat.salaries, aujourdhui).flatMap((s) => echeancesMedicales(s, suivis.get(s.id), reglages))
 }
 
 /** Seuil du Code du travail pour la maladie ou l'accident non professionnel, selon le premier jour d'arrêt (J67, R36). */
@@ -830,6 +1024,59 @@ function echeancesReprise(etat: EtatEmployeur, aujourdhui: string, reglages: Reg
       aConfirmer: repriseAConfirmer(a),
       fondement: fondement(a),
     }))
+}
+
+// ─── Salarié logé (décision du 30/11/2026, questions produit, F36) ──────────────────────────
+
+const salariesLoges = (salaries: readonly SalarieSyndicat[]): Map<string, SalarieSyndicat> =>
+  new Map(salaries.filter((s) => s.logeDansLImmeuble === true).map((s) => [s.id, s]))
+
+/**
+ * Logement du salarié logé dont le contrat est rompu à l'initiative de l'employeur : aucun départ imposé avant trois mois
+ * (C. trav. L7212-1 et R7212-1), sauf indemnité ; la date saisie est celle de la rupture, point de départ « à confirmer ».
+ * Le délai court après la sortie du salarié ; soldé quand le logement est libéré ou l'indemnité payée.
+ */
+function echeancesLogement(etat: EtatEmployeur): EcheanceEmployeur[] {
+  const loges = salariesLoges(etat.salaries)
+  return (etat.rupturesEmployeur ?? [])
+    .filter((r) => loges.has(r.salarieId) && (r.logementRegleLe ?? null) === null)
+    .map((r) => {
+      const date = ajouterMois(r.le, MOIS_LOGEMENT_APRES_RUPTURE)
+      return {
+        obligation: 'logement_salarie_loge',
+        cle: `logement_salarie_loge:${r.salarieId}`,
+        libelle: `Logement du salarié logé : aucun départ imposé avant le ${dateIsoVersFr(date)} (${MOIS_LOGEMENT_APRES_RUPTURE} mois après la rupture du ${dateIsoVersFr(r.le)} à l'initiative de l'employeur), sauf paiement d'une indemnité égale au prix de la location trimestrielle d'un logement équivalent et des avantages en nature`,
+        date,
+        salarieId: r.salarieId,
+        nature: 'legale',
+        aConfirmer: true,
+        fondement: `C. trav. art. L7212-1 et R7212-1 ; point de départ à confirmer (${F36})`,
+      }
+    })
+}
+
+/**
+ * Remplaçant proposé par le salarié logé pour son congé annuel : réponse de l'employeur dans les huit jours (C. trav.
+ * L7213-2, L7213-6 et R7213-8), comptés de la réception de la proposition, point de départ « à confirmer ». Un salarié
+ * sorti n'a plus de remplaçant à faire accepter.
+ */
+function echeancesRemplacant(etat: EtatEmployeur, aujourdhui: string): EcheanceEmployeur[] {
+  const loges = salariesLoges(nonSortis(etat.salaries, aujourdhui))
+  return (etat.propositionsRemplacant ?? [])
+    .filter((p) => loges.has(p.salarieId) && (p.reponseLe ?? null) === null)
+    .map((p) => {
+      const date = ajouterJours(p.recueLe, JOURS_REPONSE_REMPLACANT)
+      return {
+        obligation: 'remplacant_conges',
+        cle: `remplacant_conges:${p.id}`,
+        libelle: `Remplaçant proposé par le salarié logé pour son congé annuel (proposition reçue le ${dateIsoVersFr(p.recueLe)}) : réponse de l'employeur, accord ou refus, au plus tard le ${dateIsoVersFr(date)}`,
+        date,
+        salarieId: p.salarieId,
+        nature: 'legale',
+        aConfirmer: true,
+        fondement: `C. trav. art. L7213-2, L7213-6 et R7213-8 ; point de départ à confirmer (${F36})`,
+      }
+    })
 }
 
 // ─── DUERP ──────────────────────────────────────────────────────────────────────────────────
@@ -1113,7 +1360,14 @@ function verifierRattachements(etat: EtatEmployeur): void {
   const autre = etat.salaries.find((s) => s.coproprieteId !== etat.coproprieteId)
   if (autre) throw new Error(`Salarié ${autre.id} du syndicat ${autre.coproprieteId}, employeur : syndicat ${etat.coproprieteId} (D1).`)
   const ids = new Set(etat.salaries.map((s) => s.id))
-  const rattaches = [...etat.suivisMedicaux, ...etat.arrets, ...etat.bulletins, ...(etat.finsDeContratSignalees ?? [])]
+  const rattaches = [
+    ...etat.suivisMedicaux,
+    ...etat.arrets,
+    ...etat.bulletins,
+    ...(etat.finsDeContratSignalees ?? []),
+    ...(etat.rupturesEmployeur ?? []),
+    ...(etat.propositionsRemplacant ?? []),
+  ]
   const inconnu = rattaches.find((x) => !ids.has(x.salarieId))
   if (inconnu) throw new Error(`Salarié ${inconnu.salarieId} inconnu de l'employeur (syndicat ${etat.coproprieteId}).`)
 }
@@ -1128,12 +1382,35 @@ function verifierDates(etat: EtatEmployeur): void {
     ...etat.suivisMedicaux.flatMap((s) => [s.derniereVisiteLe, s.prochaineLe]),
     ...etat.arrets.flatMap((a) => [a.du, a.repriseLe, a.visiteRepriseLe, a.debutSignaleLe ?? null, a.finSignaleeLe ?? null]),
     ...(etat.finsDeContratSignalees ?? []).map((f) => f.le),
+    ...(etat.rupturesEmployeur ?? []).flatMap((r) => [r.le, r.logementRegleLe ?? null]),
+    ...(etat.propositionsRemplacant ?? []).flatMap((p) => [p.recueLe, p.reponseLe ?? null]),
     ...etat.reglements.map((r) => r.le),
   ]
   const invalide = dates.find((date) => date !== null && !estDateIsoValide(date))
   if (invalide !== undefined) throw new Error(`Date invalide (${invalide}) : AAAA-MM-JJ attendu.`)
   const arret = etat.arrets.find((a) => a.repriseLe !== null && a.repriseLe < a.du)
   if (arret) throw new Error(`Arrêt ${arret.id} : reprise avant le premier jour d'absence.`)
+}
+
+/** F37 — catégorie de suivi de la liste ; case « travail de nuit ou moins de 18 ans » : oui ou non. */
+function verifierSuiviMedical(s: SuiviMedical): void {
+  const categorie = s.categorie ?? null
+  if (categorie !== null && !CATEGORIES_SUIVI_ADMISES.has(categorie))
+    throw new Error(`Suivi médical du salarié ${s.salarieId} : catégorie « ${String(categorie)} » ; ${CATEGORIES_SUIVI_MEDICAL.join(', ').replace(/, ([^,]+)$/, ' ou $1')} attendu (décision du 30/11/2026, F37).`)
+  const nuit = s.nuitOuMoinsDe18Ans ?? null
+  if (nuit !== null && typeof nuit !== 'boolean')
+    throw new Error(`Suivi médical du salarié ${s.salarieId}, case « travail de nuit ou moins de 18 ans » : oui ou non attendu (décision du 30/11/2026, F37).`)
+}
+
+/** F36 — une seule rupture à l'initiative de l'employeur par salarié ; réponse sur le remplaçant au plus tôt à la réception. */
+function verifierSalarieLoge(etat: EtatEmployeur): void {
+  const vus = new Set<string>()
+  for (const { salarieId } of etat.rupturesEmployeur ?? []) {
+    if (vus.has(salarieId)) throw new Error(`Salarié ${salarieId} : une seule rupture à l'initiative de l'employeur attendue (${F36}).`)
+    vus.add(salarieId)
+  }
+  const avant = (etat.propositionsRemplacant ?? []).find((p) => typeof p.reponseLe === 'string' && p.reponseLe < p.recueLe)
+  if (avant) throw new Error(`Proposition de remplaçant ${avant.id} : réponse antérieure à la réception de la proposition.`)
 }
 
 const estBooleenOuAbsent = (valeur: unknown): boolean => !estRenseigne(valeur) || typeof valeur === 'boolean'
@@ -1222,6 +1499,8 @@ function verifierEtat(etat: EtatEmployeur): void {
   verifierRattachements(etat)
   verifierDates(etat)
   for (const arret of etat.arrets) verifierArret(arret)
+  for (const suivi of etat.suivisMedicaux) verifierSuiviMedical(suivi)
+  verifierSalarieLoge(etat)
   verifierBulletins(etat)
   verifierReglements(etat)
   verifierTaxe(etat.taxeSalaires)
@@ -1250,13 +1529,15 @@ export function echeancesEmployeur(
     ...echeancesAdhesion(etat, aujourdhui),
     ...echeancesMedecine(etat, aujourdhui, reglages),
     ...echeancesReprise(etat, aujourdhui, reglages),
+    ...echeancesLogement(etat),
+    ...echeancesRemplacant(etat, aujourdhui),
     ...echeancesDuerp(etat, aujourdhui, reglages),
     ...echeancesSalaire(etat),
     ...echeancesTaxeSalaires(etat, aujourdhui),
   ].sort((x, y) => x.date.localeCompare(y.date) || x.cle.localeCompare(y.cle))
 }
 
-export type CodeAlerteEmployeur = 'effectif_proche_seuil' | 'taxe_salaires_exoneration'
+export type CodeAlerteEmployeur = 'effectif_proche_seuil' | 'taxe_salaires_exoneration' | 'salarie_loge_non_saisi'
 
 /** Alerte de l'employeur, sans date : jamais bloquante. */
 export interface AlerteEmployeur {
@@ -1283,11 +1564,30 @@ function alertesTaxeSalaires(taxe: TaxeSalairesSuivie | null, aujourdhui: string
   return [{ code: 'taxe_salaires_exoneration', message, fondement, aConfirmer: true }]
 }
 
-/** Alertes de l'employeur (écran : Frédéric) : effectif proche d'un seuil (J67, R34), avis d'exonération de la taxe (R33). */
+/**
+ * Décision du 30/11/2026 (questions produit, F36) — rupture ou proposition de remplaçant saisie pour un salarié dont la
+ * case « logé dans l'immeuble (accessoire du contrat) » n'est pas renseignée : sans elle, aucun délai n'est suivi.
+ */
+function alertesSalarieLoge(etat: EtatEmployeur): AlerteEmployeur[] {
+  const concernes = new Set([...(etat.rupturesEmployeur ?? []), ...(etat.propositionsRemplacant ?? [])].map((x) => x.salarieId))
+  return etat.salaries
+    .filter((s) => concernes.has(s.id) && (s.logeDansLImmeuble ?? null) === null)
+    .map((s) => ({
+      code: 'salarie_loge_non_saisi',
+      message: `Salarié ${s.id} : rupture à l'initiative de l'employeur ou proposition de remplaçant saisie, mais la case « logé dans l'immeuble (accessoire du contrat) » n'est pas renseignée : ni le délai de trois mois du logement ni celui de huit jours du remplaçant ne sont suivis.`,
+      fondement: `C. trav. art. L7211-2 ; ${F36}`,
+      aConfirmer: false,
+    }))
+}
+
+/**
+ * Alertes de l'employeur : effectif proche d'un seuil (J67, R34), avis d'exonération de la taxe (R33), case « logé » non
+ * saisie (décision du 30/11/2026, F36) ; leur écran reste à décider.
+ */
 export function alertesEmployeur(etat: EtatEmployeur, aujourdhui: string): AlerteEmployeur[] {
   verifierAujourdhui(aujourdhui)
   verifierEtat(etat)
-  return [...alertesEffectif(etat.effectif), ...alertesTaxeSalaires(etat.taxeSalaires, aujourdhui)]
+  return [...alertesEffectif(etat.effectif), ...alertesTaxeSalaires(etat.taxeSalaires, aujourdhui), ...alertesSalarieLoge(etat)]
 }
 
 /**

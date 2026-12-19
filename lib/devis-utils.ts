@@ -145,13 +145,31 @@ export function numeroPorteParUnAutreDocument(doc: DocumentIdentifiable, documen
   )
 }
 
+/** Brouillon (statut vide, 'brouillon' ou 'draft'), au sens du filtre des documents émis (isEmittedDoc, lib/document-sync.ts). */
+const estBrouillon = (d: unknown): boolean => {
+  const statut = (d as DocumentIdentifiable | null)?.status || ''
+  return !statut || statut === 'brouillon' || statut === 'draft'
+}
+
+/**
+ * Option BTP : un brouillon ne remplace jamais le document ÉMIS de même identifiant. L'émission est sans retour (le
+ * serveur refuse le passage d'émis à brouillon) : un brouillon en base face à la copie émise du navigateur est une
+ * émission dont l'enregistrement a échoué. Le remplacer effaçait du navigateur le document émis (numéro consommé, PDF
+ * peut-être remis au client), et le renvoi des avoirs restés hors base ne le retrouvait plus (relecture du 09/12/2026).
+ */
+const brouillonFaceAEmis = (entrant: unknown, enPlace: unknown): boolean => {
+  const id = (entrant as DocumentIdentifiable | null)?.id
+  return Boolean(id) && id === (enPlace as DocumentIdentifiable | null)?.id && estBrouillon(entrant) && !estBrouillon(enPlace)
+}
+
 /**
  * Fusionne deux listes de documents par identité stable (docIdentityKey) :
  * `incoming` prime sur `existing` à clé égale, l'ordre de `existing` est
  * préservé, et les entrées de `incoming` absentes sont ajoutées. Les docs sans
  * identité ne sont jamais fusionnés (clé de repli unique). Mutualise la dédup
  * du merge cloud (dashboard) ET du refresh localStorage des listes V5.
- * Option `conserverIdsDistincts` (sociétés BTP) : voir OptionsFusionDocuments.
+ * Option `conserverIdsDistincts` (sociétés BTP) : voir OptionsFusionDocuments ; un brouillon n'y remplace jamais le
+ * document émis de même identifiant (brouillonFaceAEmis).
  */
 export function dedupeDocsByIdentity<T>(existing: T[], incoming: T[], options?: OptionsFusionDocuments): T[] {
   // Deux docs sont le MÊME document s'ils partagent un id stable OU un numéro
@@ -194,7 +212,8 @@ export function dedupeDocsByIdentity<T>(existing: T[], incoming: T[], options?: 
     const num = numOf(d)
     let idx = id && byId.has(id) ? byId.get(id)! : parNumero(num, id)
     if (idx >= 0) {
-      result[idx] = d // incoming prime à identité égale
+      // incoming prime à identité égale, sauf (option BTP) un brouillon face au document émis de même identifiant
+      if (!conserverIdsDistincts || !brouillonFaceAEmis(d, result[idx])) result[idx] = d
     } else {
       idx = result.length
       result.push(d)

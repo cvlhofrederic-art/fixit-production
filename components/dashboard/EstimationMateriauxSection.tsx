@@ -519,7 +519,7 @@ function ParamPanel({ recipe, editing, isPt, onCancel, onSave }: ParamPanelProps
       )}
 
       {error && (
-        <div className="param-summary" style={{ borderColor: '#FFB74D', background: '#FFF3E0', color: '#E65100' }}>
+        <div className="param-summary" style={{ borderColor: 'var(--tv-warn-bg, #FFB74D)', background: 'var(--tv-warn-bg, #FFF3E0)', color: 'var(--tv-warn-ink, #E65100)' }}>
           <span>⚠️</span>
           <div>{error}</div>
         </div>
@@ -1330,7 +1330,7 @@ export default function EstimationMateriauxSection({
         )}
 
         {error && (
-          <div className="ia-questions" style={{ marginTop: '.75rem', background: '#FFEBEE', borderColor: '#E53935', color: '#C62828' }}>
+          <div className="ia-questions" style={{ marginTop: '.75rem', background: 'var(--tv-red-bg, #FFEBEE)', borderColor: '#E53935', color: 'var(--tv-red, #C62828)' }}>
             <strong>⚠️ {isPt ? 'Erro' : 'Erreur'}</strong>
             <div>{error}</div>
           </div>

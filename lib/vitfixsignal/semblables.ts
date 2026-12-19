@@ -7,12 +7,15 @@
 //   - bâtiment : comparé après normalisation (normaliserBatimentQr) ;
 //   - zone : comparée par sa place dans la liste fixe ZONES_COMMUNES, en français comme en portugais (la zone
 //     est enregistrée dans la langue de la page) ;
-//   - fiche publique : numéro, type, zone, date, statut, rien d'autre. Type et zone sont du texte libre en base
-//     (un POST direct peut y mettre n'importe quoi) : seule une valeur des listes fixes sort, sinon « Autre ». La
-//     date est le jour civil de Paris (AAAA-MM-JJ), sans l'heure : avec le bâtiment et la zone, l'heure du dépôt
-//     aiderait un voisin à deviner qui a signalé (minimisation, RGPD art. 5.1.c). Le tri reste fait sur created_at.
+//   - fiche publique : numéro, type, zone, jour, heure, statut, rien d'autre. Type et zone sont du texte libre en base
+//     (un POST direct peut y mettre n'importe quoi) : seule une valeur des listes fixes sort, sinon « Autre ». Jour
+//     (AAAA-MM-JJ) et heure (HH:MM) sont ceux de Paris. Jusqu'au 07/12/2026 l'heure n'était pas montrée : avec le
+//     bâtiment et la zone, elle peut aider un voisin à deviner qui a signalé. Décision du 07/12/2026 : elle est montrée
+//     (« déjà signalé le … à … »), le risque étant jugé faible pour un problème des parties communes ; un logement
+//     n'est jamais cherché. Le tri reste fait sur created_at.
 
-import { TYPES_PROBLEME, ZONES_COMMUNES } from '@/lib/coproprietaire/textes'
+import { TYPES_PROBLEME, TYPES_PROBLEME_RETIRES, ZONES_COMMUNES, dateLongue } from '@/lib/coproprietaire/textes'
+import type { TextesSignalementQr } from '@/lib/vitfixsignal/textes'
 import {
   estStatutOuvertQr, numeroSignalementQr, type LangueSignalementQr, type SignalementSemblableQr,
 } from '@/lib/vitfixsignal/types'
@@ -108,12 +111,18 @@ export function zonePubliqueQr(zone: string, langue: LangueSignalementQr): strin
   return i >= 0 ? ZONES_COMMUNES[langue][i] : AUTRE_ZONE[langue]
 }
 
-/** Type montré au public : celui de la liste fixe, dans la langue de la page ; le dernier (« Autre ») pour tout le reste. */
+/**
+ * Type montré au public : celui de la liste fixe, dans la langue de la page ; un type retiré de la liste (signalement
+ * plus ancien) de même ; le dernier de la liste (« Autre ») pour tout le reste.
+ */
 export function typePublicQr(type: string, langue: LangueSignalementQr): string {
   const i = indiceDans(TYPES_PROBLEME, type)
   const liste = TYPES_PROBLEME[langue]
+  if (i >= 0) return liste[i]
+  const retire = indiceDans(TYPES_PROBLEME_RETIRES, type)
+  if (retire >= 0) return TYPES_PROBLEME_RETIRES[langue][retire]
   // La liste fixe n'est jamais vide : la chaîne vide n'est qu'une garde de typage.
-  return i >= 0 ? liste[i] : (liste.at(-1) ?? '')
+  return liste.at(-1) ?? ''
 }
 
 /** Colonnes lues pour la recherche : toutes de la migration 20261104 (aucun repli sur une colonne absente à prévoir). */
@@ -164,13 +173,41 @@ export function jourParisQr(horodatage: string | null): string {
   return `${partie('year')}-${partie('month')}-${partie('day')}`
 }
 
-/** Fiche publique d'un signalement semblable : exactement numéro, type, zone, jour (sans l'heure) et statut. */
+/** Les immeubles sont en France : l'heure d'un dépôt est celle de Paris. */
+const HEURE_PARIS = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+
+/** Heure de Paris (HH:MM) d'un horodatage ; '' si l'horodatage manque ou est illisible. */
+export function heureParisQr(horodatage: string | null): string {
+  const instant = Date.parse(horodatage ?? '')
+  if (Number.isNaN(instant)) return ''
+  const parties = HEURE_PARIS.formatToParts(new Date(instant))
+  const partie = (type: Intl.DateTimeFormatPartTypes) => parties.find((p) => p.type === type)?.value ?? ''
+  return `${partie('hour')}:${partie('minute')}`
+}
+
+/** Heure reçue du serveur : HH:MM de 00:00 à 23:59. */
+export const HEURE_QR = /^([01]\d|2[0-3]):[0-5]\d$/
+
+/**
+ * Quand un signalement semblable a été fait, dans la langue de la page : « le 3 décembre 2026 à 14 h 10 »,
+ * « em 3 de dezembro de 2026 às 14h10 » ; sans heure lisible, le jour seul.
+ */
+export function quandSemblableQr(s: Pick<SignalementSemblableQr, 'creeLe' | 'heure'>, langue: LangueSignalementQr, tq: TextesSignalementQr): string {
+  const date = dateLongue(s.creeLe, langue)
+  if (!HEURE_QR.test(s.heure)) return tq.semblableLe.replace('{date}', date)
+  const [h, m] = s.heure.split(':')
+  const heure = langue === 'fr' ? `${Number(h)}\u00a0h\u00a0${m}` : `${Number(h)}h${m}`
+  return tq.semblableLeA.replace('{date}', date).replace('{heure}', heure)
+}
+
+/** Fiche publique d'un signalement semblable : exactement numéro, type, zone, jour, heure et statut. */
 export function semblablePublicQr(ligne: LigneSemblableQr, langue: LangueSignalementQr): SignalementSemblableQr {
   return {
     numero: numeroSignalementQr(ligne.id),
     typeIntervention: typePublicQr(ligne.type_intervention ?? '', langue),
     zone: zonePubliqueQr(ligne.zone_signalee ?? '', langue),
     creeLe: jourParisQr(ligne.created_at),
+    heure: heureParisQr(ligne.created_at),
     statut: estStatutOuvertQr(ligne.statut) ? ligne.statut : 'en_attente',
   }
 }

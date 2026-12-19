@@ -287,6 +287,7 @@ export const TEXTES_TABLEAU_QR = {
     fiche_effacee: 'Cette fiche a été effacée : elle ne peut plus être modifiée.',
     signalements_presents: 'Cette copropriété a des signalements : désactivez son QR code au lieu de la supprimer.',
     conflit_statut: 'Le statut a changé entre-temps : mettez à jour la page.',
+    deja_cloture: 'Ce signalement est déjà clôturé : rouvrez-le avant de changer sa clôture.',
     // Accès des gestionnaires (PR 2).
     deja_ouvert: 'L’accès de ce gestionnaire est déjà ouvert : il se connecte, ou utilise « Mot de passe oublié ».',
     compte_autre_espace: 'Cette adresse est déjà celle d’un compte Vitfix d’un autre espace : créez une fiche avec une autre adresse.',

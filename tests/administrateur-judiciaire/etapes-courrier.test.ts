@@ -595,6 +595,7 @@ describe('honoraires du courrier : proposition de lignes, jamais écrites, désa
       courrierId: 'cour-1',
       propositions: [],
       ecartees: [],
+      doublons: [],
     })
     expect(() => regleHonorairesMiseEnDemeure({ lignes: [] })).toThrow(/au moins une ligne/i)
     const inactive = regleHonorairesMiseEnDemeure({ lignes: [ligneAr, ligneForfait] })
@@ -629,6 +630,8 @@ describe('honoraires du courrier : proposition de lignes, jamais écrites, désa
         // J72 (a) : en mission judiciaire, l'envoi de la mise en demeure est une dépense du syndicat ; la ligne du
         // cabinet n'en est que la trace
         qualification: 'Contrôle coûts',
+        // Décision du 30/11/2026 (questions produit, F22) : le courrier qui fait naître la ligne.
+        courrierOrigineId: 'cour-1',
       },
       {
         id: 'el:honoraires-mise-en-demeure:C-3:2',
@@ -645,6 +648,7 @@ describe('honoraires du courrier : proposition de lignes, jamais écrites, désa
         soumisTva: true,
         tauxTvaPct: 20,
         destinataire: 'Syndicat des copropriétaires',
+        courrierOrigineId: 'cour-1',
       },
     ])
     // La saisie proposée passe creerElement, que l'appelant appelle s'il retient la proposition.
@@ -801,6 +805,7 @@ describe('honoraires du courrier : proposition de lignes, jamais écrites, désa
       courrierId: 'cour-1',
       propositions: [],
       ecartees: [],
+      doublons: [],
     })
   })
 

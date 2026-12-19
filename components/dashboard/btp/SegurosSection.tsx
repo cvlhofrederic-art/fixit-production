@@ -123,7 +123,7 @@ function OngletViaturas(props: Readonly<PropsListe>) {
       />
 
       {actives.length === 0 && autres.length === 0 && !edition && (
-        <div className="v5-card" style={{ fontSize: 13, color: GRIS }}>
+        <div className="v5-card etat-vide etat-vide-t" style={{ fontSize: 13, color: GRIS }}>
           {isPt
             ? 'Nenhuma viatura no inventário e nenhum seguro de viatura registado.'
             : 'Aucun véhicule au répertoire et aucune assurance de véhicule enregistrée.'}
@@ -174,7 +174,7 @@ function OngletEmpresa(props: Readonly<PropsListe>) {
       />
 
       {seguros.length === 0 && !edition && (
-        <div className="v5-card" style={{ fontSize: 13, color: GRIS }}>
+        <div className="v5-card etat-vide etat-vide-t" style={{ fontSize: 13, color: GRIS }}>
           {isPt ? 'Nenhum seguro da empresa registado.' : 'Aucune assurance de la société enregistrée.'}
         </div>
       )}
@@ -210,9 +210,10 @@ function Resume({ contexte, isPt }: Readonly<{ contexte: ContexteSeguros; isPt: 
       ? `${sansSeguro} ${sansSeguro > 1 ? 'viaturas sem seguro registado' : 'viatura sem seguro registado'}`
       : `${sansSeguro} ${sansSeguro > 1 ? 'véhicules sans assurance enregistrée' : 'véhicule sans assurance enregistrée'}`)
   }
-  const cout = resume.coutAnnuel > 0
-    ? (isPt ? ` Custo anual dos seguros: ${euros(resume.coutAnnuel, true)}.` : ` Coût annuel des assurances : ${euros(resume.coutAnnuel, false)}.`)
-    : ''
+  const libelleCout = isPt
+    ? ` Custo anual dos seguros em vigor: ${euros(resume.coutAnnuel, true)}.`
+    : ` Coût annuel des assurances en cours : ${euros(resume.coutAnnuel, false)}.`
+  const cout = resume.coutAnnuel > 0 ? libelleCout : ''
 
   if (alertes.length === 0) {
     return <div className="v5-al info" role="status">{isPt ? `Todos os seguros estão em dia.${cout}` : `Toutes les assurances sont à jour.${cout}`}</div>

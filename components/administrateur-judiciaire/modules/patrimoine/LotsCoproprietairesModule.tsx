@@ -23,7 +23,7 @@ import { PageHead } from '@/components/administrateur-judiciaire/ui/PageHead'
 import { Panel } from '@/components/administrateur-judiciaire/ui/Panel'
 import { Pill } from '@/components/administrateur-judiciaire/ui/Pill'
 import { useToast } from '@/components/administrateur-judiciaire/ui/toast'
-import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
+import { formatEurosCentimes, formatTantiemesTexte } from '@/lib/administrateur-judiciaire/domain/format'
 import { champCoproprieteChoisie, titreListeVide, useCoproChoisie } from '@/components/administrateur-judiciaire/ui/copro-choisie'
 import { codeDeNomCopro, filtrerParCopro } from '@/lib/administrateur-judiciaire/domain/selection-copropriete'
 import { useCoproCourante } from '@/lib/administrateur-judiciaire/selection'
@@ -188,7 +188,7 @@ export function LotsCoproprietairesModule() {
           },
           {
             icon: 'doc',
-            num: '10 000',
+            num: '10\u00A0000',
             lbl: 'Tantièmes (total)',
             sub: 'clé de répartition générale',
           },
@@ -237,7 +237,7 @@ export function LotsCoproprietairesModule() {
                       fontSize: 12,
                     }}
                   >
-                    {coproprietaire.tantiemes}
+                    {formatTantiemesTexte(coproprietaire.tantiemes)}
                   </span>
                 ),
               },
@@ -293,7 +293,7 @@ export function LotsCoproprietairesModule() {
           },
           {
             label: 'Tantièmes',
-            placeholder: 'ex. 350/10000',
+            placeholder: 'ex. 350/10\u00A0000',
           },
           {
             label: 'Téléphone',

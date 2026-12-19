@@ -14,9 +14,11 @@ import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/form
 import type { PosteDette } from '@/lib/administrateur-judiciaire/domain/imputation-encaissements'
 import type { TypeMajorite } from '@/lib/administrateur-judiciaire/domain/majorites-ag'
 import type { ReglementFournisseur } from '@/lib/administrateur-judiciaire/domain/reglements-fournisseurs'
+import type { MarcheTravaux } from '@/lib/administrateur-judiciaire/domain/travaux-retenue-garantie'
 import {
   affectationFondsDeLOperation,
   compteDeChargeDeLOperation,
+  estOperationUrgente,
   etatPartFondsTravaux,
   FONDEMENT_POUVOIRS_AG,
   pouvoirsDeLAffectationParLAdministrateur,
@@ -179,6 +181,28 @@ import {
  *   compte courant reste admis, pour le seul montant affecté et avec la référence de la décision, marqué « emploi », la
  *   facture payée ensuite s'y rattachant (virement-interne.ts).
  *
+ * Décisions du 30/11/2026 (page des questions produit, section C.9) :
+ * - Décision du 30/11/2026 (questions produit, F61) : la nature d'une dépense de travaux se saisit sur la ligne de marché
+ *   (un marché = une nature : MarcheTravaux.natureDepense, travaux-retenue-garantie.ts), et la facture la reprend par
+ *   défaut ; on ne la change sur une ligne de facture que si la facture mélange deux natures (depensesDepuisLesMarches).
+ *   Sans nature saisie, la dépense reste « à qualifier » et n'entre pas dans l'assiette du droit proportionnel
+ *   (assietteDroitProportionnelTravaux : montantHtAQualifierCentimes, à part du retenu et de l'exclu ; le compte
+ *   provisoire le dit au juge). Pourquoi : l'assiette porte sur les travaux, hors taxes, opération par opération (J39,
+ *   J55) ; le marché, connu avant les factures, sert à la prévision présentée au juge, la facture au réalisé. 🔵 Lecture
+ *   faite en codant : les montants hors taxes sont donnés ligne par ligne par l'appelant (le marché ne porte que son
+ *   montant TTC) ; une ligne de facture peut porter sa nature même quand son marché n'en a pas.
+ * - Décision du 30/11/2026 (questions produit, F68) : les travaux urgents entrent dans l'assiette du droit proportionnel :
+ *   la nature « travaux urgents », déjà retenue (J55), est proposée pour les marchés d'une opération de travaux urgents
+ *   (natureDepenseParDefautDeLOperation) ; ses charges vont au 672 de l'opération (compteProposePourLePoste, par
+ *   compteDeChargeDeLOperation) ; le fonds de travaux ne la finance que sur une décision d'affectation ou une ordonnance
+ *   de l'art. 29-14, 2° : sans décision d'assemblée, l'emploi n'est plus refusé pour ce seul motif (le constat d'urgence
+ *   fonde l'opération), il passe le contrôle d'affectation comme les autres. Arrêté du 8 octobre 2015, art. 11, relu sur
+ *   Légifrance le 02/12/2026 (en vigueur depuis le 12/10/2015) : le droit porte sur les travaux de l'art. 44 « ou des
+ *   travaux urgents au sens de l'article 37 du même décret votés en assemblée générale ou décidés par l'administrateur
+ *   provisoire en vertu des pouvoirs de l'assemblée générale que le juge lui a confiés ». Écart relevé, à soumettre : le
+ *   compte provisoire présenté au juge garde donc son refus d'une opération sans décision ; une opération de travaux
+ *   urgents n'y entre qu'avec la décision qui la fonde (assemblée, ou administrateur provisoire qui en a les pouvoirs).
+ *
  * Règles :
  * - budget de l'opération en quatre postes (Travaux, Dommages-ouvrage, Honoraires cabinet, Honoraires presta.) : montant
  *   engagé TTC et suppléments, réglé et reste à régler par poste ; total engagé ; budget adopté (celui de la décision)
@@ -270,8 +294,9 @@ import {
  *   (VitFix : oui) ;
  * - « Les postes du budget se ventilent-ils par clé, comme la grille des devis de l'onglet Budget ? » (VitFix : par
  *   opération) ;
- * - « La nature des dépenses (NATURES_DEPENSE_TRAVAUX) sera-t-elle portée par les lignes de marché ou les factures de
- *   l'opération (Frédéric : table Travaux) ? » (VitFix : fournie par l'appelant) ;
+ * - Décision du 30/11/2026 (questions produit, F61) : la nature se saisit sur la ligne de marché (un marché = une nature),
+ *   et la facture la reprend par défaut ; sans nature saisie, la dépense reste « à qualifier », hors de l'assiette
+ *   (ci-dessus) ; le champ de la table Travaux et l'écran restent à faire ;
  * Ajouts hors de ce module : travaux-operations.ts (ajout du point 31) — champ facultatif nePasUtiliserFondsTravaux de
  * SaisieOperationTravaux, refus d'une part du fonds quand il est coché (verifierPartFondsSaisie), export
  * affectationFondsDeLOperation, extrait de controlerPartFonds et d'emploisFondsTravauxDesTranches (comportement
@@ -821,7 +846,9 @@ function refusCleSansPart(operation: OperationTravaux, { cleId, partCle }: Conte
 function refusCertainDeLOperation(operation: OperationTravaux): RefusEmploiFonds | null {
   const { numero } = operation
   const rappel = operation.nePasUtiliserFondsTravaux ? ` L'opération est aussi marquée ${CASE_NE_PAS_UTILISER}.` : ''
-  if (!operation.decision)
+  // F68 : une opération de travaux urgents est fondée par son constat d'urgence ; son emploi du fonds reste soumis à
+  // une décision d'affectation ou à une ordonnance de l'art. 29-14, 2° (contrôle d'affectation, plus bas).
+  if (!operation.decision && !estOperationUrgente(operation))
     return {
       cause: 'decision_manquante',
       motif: `Opération ${numero} sans décision (statut « ${operation.statut} ») : aucune dépense décidée à financer par le fonds de travaux.${rappel}`,
@@ -969,7 +996,7 @@ function anomaliesDeLEmploi(operation: OperationTravaux, emploi: EmploiFondsTrav
   const anomalies: AnomalieBudgetTravaux[] = []
   if (operation.nePasUtiliserFondsTravaux)
     anomalies.push(anomalie('emploi_fonds_exclu', 'bloquant', `${objet} alors que l'opération ${numero} est marquée ${CASE_NE_PAS_UTILISER}.`, null, true))
-  if (!operation.decision)
+  if (!operation.decision && !estOperationUrgente(operation))
     anomalies.push(
       anomalie(
         'emploi_sans_decision',
@@ -1645,20 +1672,37 @@ const NATURE_DEPENSE: Readonly<Record<NatureDepenseTravaux, { libelle: string; r
   },
 }
 
-/** Dépense hors taxes de l'opération, avec sa nature (J55). */
+/** Décision du 30/11/2026 (questions produit, F61) — état d'une dépense sans nature saisie. */
+export const LIBELLE_DEPENSE_A_QUALIFIER = 'à qualifier'
+
+const RAISON_A_QUALIFIER =
+  "Nature non saisie : dépense « à qualifier », hors de l'assiette du droit proportionnel tant qu'elle ne l'est pas (décision du 30/11/2026, F61)"
+
+/**
+ * Décision du 30/11/2026 (questions produit, F68) — nature proposée par défaut pour les marchés d'une opération : « travaux
+ * urgents » pour une opération de travaux urgents (retenue dans l'assiette : arrêté du 8 octobre 2015, art. 11 ; D. 1967
+ * art. 37) ; null sinon : la nature se saisit sur la ligne de marché (F61). Une proposition, jamais une saisie d'office.
+ */
+export const natureDepenseParDefautDeLOperation = (operation: Pick<OperationTravaux, 'typeOperation'>): NatureDepenseTravaux | null =>
+  estOperationUrgente(operation) ? 'travaux_urgents' : null
+
+/** Dépense hors taxes de l'opération, avec sa nature (J55) ; nature null : « à qualifier » (F61). */
 export interface DepenseOperationTravaux {
-  nature: NatureDepenseTravaux
+  nature: NatureDepenseTravaux | null
   montantHtCentimes: number
   /** Libellé libre (entreprise, marché, devis) ; à défaut, celui de la nature. */
   libelle?: string | null
 }
 
 export interface DepenseDeLAssiette {
-  nature: NatureDepenseTravaux
+  /** null : nature non saisie, dépense « à qualifier » (décision du 30/11/2026, F61). */
+  nature: NatureDepenseTravaux | null
   libelle: string
   montantHtCentimes: number
-  /** Retenue dans l'assiette (travaux) ou exclue. */
+  /** Retenue dans l'assiette (travaux) ; sinon exclue par sa nature, ou « à qualifier ». */
   retenue: boolean
+  /** F61 — nature non saisie : ni retenue ni exclue, à qualifier. */
+  aQualifier: boolean
   /** Fondement de la dépense retenue, ou raison de l'exclusion. */
   raison: string
 }
@@ -1668,6 +1712,8 @@ export interface AssietteDroitProportionnelTravaux {
   montantHtRetenuCentimes: number
   /** Montant hors taxes des dépenses exclues (études techniques, dommages-ouvrage, honoraires). */
   montantHtExcluCentimes: number
+  /** F61 — montant hors taxes des dépenses « à qualifier » (nature non saisie) : hors de l'assiette, sans être exclues. */
+  montantHtAQualifierCentimes: number
   /** Chaque dépense, dans l'ordre reçu. */
   depenses: DepenseDeLAssiette[]
 }
@@ -1675,23 +1721,62 @@ export interface AssietteDroitProportionnelTravaux {
 /**
  * Assiette du droit proportionnel d'UNE opération (arrêté du 8 octobre 2015, art. 11 : « le montant total hors taxes des
  * travaux » de D. 1967 art. 44 ou des travaux urgents de l'art. 37 ; décision du 17/11/2026, J55) : la somme hors
- * taxes de ses dépenses de nature « travaux » ou « travaux urgents ». Refus : nature inconnue, montant qui n'est pas en
- * centimes entiers positifs ou nuls.
+ * taxes de ses dépenses de nature « travaux » ou « travaux urgents ». Une dépense sans nature saisie (null) reste « à
+ * qualifier » : ni retenue ni exclue, comptée à part (décision du 30/11/2026, questions produit, F61). Refus : nature
+ * inconnue, montant qui n'est pas en centimes entiers positifs ou nuls.
  */
 export function assietteDroitProportionnelTravaux(depenses: readonly DepenseOperationTravaux[]): AssietteDroitProportionnelTravaux {
   const lues = depenses.map((depense): DepenseDeLAssiette => {
-    if (!NATURES_DEPENSE_CONNUES.has(depense.nature))
-      throw new Error(`Nature de dépense inconnue « ${depense.nature} » (NATURES_DEPENSE_TRAVAUX) : assiette du droit proportionnel non calculée.`)
-    const { libelle: libelleNature, retenue, raison } = NATURE_DEPENSE[depense.nature]
+    const nature = depense.nature ?? null
+    if (nature !== null && !NATURES_DEPENSE_CONNUES.has(nature))
+      throw new Error(`Nature de dépense inconnue « ${nature} » (NATURES_DEPENSE_TRAVAUX) : assiette du droit proportionnel non calculée.`)
+    const { libelle: libelleNature, retenue, raison } =
+      nature === null ? { libelle: `Dépense ${LIBELLE_DEPENSE_A_QUALIFIER}`, retenue: false, raison: RAISON_A_QUALIFIER } : NATURE_DEPENSE[nature]
     const libelle = depense.libelle?.trim() || libelleNature
     verifierCentimes(depense.montantHtCentimes, `Dépense « ${libelle} »`)
-    return { nature: depense.nature, libelle, montantHtCentimes: depense.montantHtCentimes, retenue, raison }
+    return { nature, libelle, montantHtCentimes: depense.montantHtCentimes, retenue, aQualifier: nature === null, raison }
   })
   return {
     montantHtRetenuCentimes: somme(lues.filter((l) => l.retenue).map((l) => l.montantHtCentimes)),
-    montantHtExcluCentimes: somme(lues.filter((l) => !l.retenue).map((l) => l.montantHtCentimes)),
+    montantHtExcluCentimes: somme(lues.filter((l) => !l.retenue && !l.aQualifier).map((l) => l.montantHtCentimes)),
+    montantHtAQualifierCentimes: somme(lues.filter((l) => l.aQualifier).map((l) => l.montantHtCentimes)),
     depenses: lues,
   }
+}
+
+/**
+ * Ligne hors taxes d'un marché de l'opération : la ligne de marché elle-même (prévision) ou une ligne de ses factures
+ * (réalisé). Décision du 30/11/2026 (questions produit, F61) : elle reprend la nature de son marché ; `nature` ne se
+ * donne que sur une ligne de facture, quand la facture mélange deux natures.
+ */
+export interface LigneHtDuMarche {
+  marcheId: string
+  montantHtCentimes: number
+  /** Ligne de facture d'une autre nature que le marché ; absente ou null : la nature du marché. */
+  nature?: NatureDepenseTravaux | null
+  /** Libellé de la ligne ; à défaut, celui du marché. */
+  libelle?: string | null
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F61) — dépenses hors taxes de l'opération, avec leur nature, depuis ses
+ * marchés : chaque ligne reprend la nature de son marché (un marché = une nature), sauf la ligne de facture qui porte la
+ * sienne ; sans nature, ni sur la ligne ni sur le marché, la dépense est « à qualifier » (nature null). Entrée
+ * d'assietteDroitProportionnelTravaux et du compte provisoire. Refus : ligne d'un marché inconnu, nature hors liste.
+ */
+export function depensesDepuisLesMarches(
+  marches: readonly Pick<MarcheTravaux, 'id' | 'libelle' | 'natureDepense'>[],
+  lignes: readonly LigneHtDuMarche[],
+): DepenseOperationTravaux[] {
+  const parId = new Map(marches.map((m) => [m.id, m]))
+  return lignes.map((ligne) => {
+    const marche = parId.get(ligne.marcheId)
+    if (marche === undefined) throw new Error(`Ligne hors taxes du marché ${ligne.marcheId} : marché inconnu parmi ceux de l'opération.`)
+    const nature = ligne.nature ?? marche.natureDepense ?? null
+    if (nature !== null && !NATURES_DEPENSE_CONNUES.has(nature))
+      throw new Error(`Ligne hors taxes du marché ${marche.id} : nature de dépense inconnue « ${nature} » (NATURES_DEPENSE_TRAVAUX).`)
+    return { nature, montantHtCentimes: ligne.montantHtCentimes, libelle: ligne.libelle?.trim() || marche.libelle }
+  })
 }
 
 /** Une opération du compte provisoire : son n°, la décision qui la fonde, ses dépenses hors taxes avec leur nature. */
@@ -1774,9 +1859,12 @@ function verifierDecisionDuCompte(numero: string, decision: DecisionTravaux): vo
 /** Détail en toutes lettres d'une ligne du compte provisoire : décision, montant retenu et exclu, tranches, droit. */
 function detailDeLaLigne(numero: string, decision: string, assiette: AssietteDroitProportionnelTravaux, droit: DroitProportionnelTravaux): string {
   const exclus = assiette.montantHtExcluCentimes > 0 ? ` (exclus : ${exclusesParNature(assiette)})` : ''
+  // F61 : la part sans nature saisie est dite, à part des exclusions.
+  const aQualifier =
+    assiette.montantHtAQualifierCentimes > 0 ? ` ; ${LIBELLE_DEPENSE_A_QUALIFIER}, hors de l'assiette : ${eur(assiette.montantHtAQualifierCentimes)} (nature non saisie)` : ''
   const tranches = droit.tranches.filter((t) => t.baseCentimes > 0).map((t) => `${tauxFr(t.tauxPct)} % × ${eur(t.baseCentimes)}`)
   const calcul = tranches.length > 0 ? `${tranches.join(' + ')} = ${eur(droit.droitHtCentimes)} HT` : `aucun montant de travaux retenu, droit de ${eur(0)} HT`
-  return `Opération ${numero} — ${decision} : montant hors taxes des travaux retenu ${eur(assiette.montantHtRetenuCentimes)}${exclus} ; barème de l'arrêté du 8 octobre 2015, art. 11, appliqué à cette seule opération : ${calcul}.`
+  return `Opération ${numero} — ${decision} : montant hors taxes des travaux retenu ${eur(assiette.montantHtRetenuCentimes)}${exclus}${aQualifier} ; barème de l'arrêté du 8 octobre 2015, art. 11, appliqué à cette seule opération : ${calcul}.`
 }
 
 /**

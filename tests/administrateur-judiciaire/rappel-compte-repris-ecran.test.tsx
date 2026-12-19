@@ -1,19 +1,13 @@
 import './fuseau-paris'
 import 'fake-indexeddb/auto'
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { TresorerieModule } from '@/components/administrateur-judiciaire/modules/finances/TresorerieModule'
-import { ToastContext, type ToastApi } from '@/components/administrateur-judiciaire/ui/toast'
-import { cloturerCompteBancaire, enregistrerCompteBancaire, type SaisieCompteBancaire } from '@/lib/administrateur-judiciaire/db/comptes-bancaires'
-import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-store'
+import { cleanup, screen, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { cloturerCompteBancaire } from '@/lib/administrateur-judiciaire/db/comptes-bancaires'
 import { importerReleveSurCompte } from '@/lib/administrateur-judiciaire/db/releves-bancaires'
-import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { ajDb } from '@/lib/administrateur-judiciaire/db/schema'
-import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
-import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
-import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
-import { millisecondeSuivante } from './milliseconde-suivante'
+import { ajouter, ajouterRepris, chargerStore, preparerBase } from './ecran-compte-repris-commun'
+import { monterTresorerie } from './ecran-rapprochement-commun'
 
 /**
  * Écran « Banque et recouvrement », panneau « Comptes bancaires du mandat » : rappel « solder puis clôturer » d'un compte
@@ -23,11 +17,9 @@ import { millisecondeSuivante } from './milliseconde-suivante'
  * (jour figé au 04/06/2026), comptes fictifs.
  */
 
-// IBAN de test publiés (exemples déjà utilisés par les tests D-BANQUE) : clés valides, aucun compte réel.
-const IBAN_A = 'FR76 3000 6000 0112 3456 7890 189'
-const IBAN_B = 'FR14 2004 1010 0505 0001 3M02 606'
-
-const REPRIS = "Ancien compte : compte repris de l'ancien syndic ou administrateur"
+// Apostrophes courbes dans tout le rappel (réponses du référent métier du 07/12/2026, #959 · c4 (2)). Les deux bandeaux
+// suivants ne sont pas le rappel : ils gardent le nom de la nature tel qu'il s'écrit dans le tableau et le formulaire.
+const REPRIS = 'Ancien compte : compte repris de l’ancien syndic ou administrateur'
 const RAPPEL = `${REPRIS} non soldé (1\u00a0500,00\u00a0€). Virer le solde sur le compte du mandat puis le clôturer.`
 const A_CLOTURER = `${REPRIS} soldé. Le clôturer.`
 const SOLDE_INCONNU = "Compte repris de l'ancien syndic ou administrateur : solde inconnu ici."
@@ -36,52 +28,11 @@ const TEXTE_NON_LANCE =
   'Les contrôles des comptes ne sont pas lancés tant que le mode appliqué n’est pas établi : un compte repris encore ouvert n’est pas signalé ici.'
 const CONFORMES = 'Comptes conformes au mode appliqué.'
 
-const patienter = () =>
-  act(async () => {
-    await new Promise((resoudre) => setTimeout(resoudre, 30))
-  })
-
-/** Compte créé dans une milliseconde à lui : le tableau des comptes suit l'ordre de création (milliseconde-suivante.ts). */
-const ajouter = async (saisie: Partial<SaisieCompteBancaire> = {}) => {
-  await millisecondeSuivante()
-  return enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', intitule: null, iban: IBAN_A, bic: null, etablissement: null, ...saisie })
-}
-const ajouterRepris = (montant: string | null, saisie: Partial<SaisieCompteBancaire> = {}) =>
-  ajouter({
-    nature: 'repris_ancien_gestionnaire',
-    libelle: 'Ancien compte',
-    iban: IBAN_B,
-    ...(montant === null ? {} : { soldeOuverture: { montant, au: '2026-05-01' } }),
-    ...saisie,
-  })
-
-async function chargerStore() {
-  useDonneesStore.setState({ loaded: false, loading: false })
-  await useDonneesStore.getState().loadAll()
-}
-
-beforeEach(async () => {
-  localStorage.removeItem(CLE_STOCKAGE_MODE)
-  await viderBaseLocale()
-  await initialiserBaseDemo()
-  await chargerStore()
-  useSelectionDossier.setState({ code: null, coproprietaireId: null })
-})
+beforeEach(preparerBase)
 
 afterEach(() => cleanup())
 
-async function rendre() {
-  const push = vi.fn<ToastApi['push']>(() => undefined)
-  await act(async () => {
-    render(
-      <ToastContext.Provider value={{ push, dismiss: vi.fn() }}>
-        <TresorerieModule />
-      </ToastContext.Provider>,
-    )
-  })
-  await patienter()
-  await waitFor(() => expect(screen.queryByText('Chargement…')).toBeNull())
-}
+const rendre = monterTresorerie
 
 const panneauComptes = () => screen.getByRole('heading', { level: 3, name: 'Comptes bancaires du mandat' }).closest('.panel') as HTMLElement
 const lignesComptes = () => within(panneauComptes()).queryAllByRole('row').slice(1)

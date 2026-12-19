@@ -851,8 +851,10 @@ describe('échéances des mandats et de la délégation au conseil syndical', ()
     expect(accomplies([conseil, designation('cs-8', '2029-06-10')])['cs-1']).toBe(true)
     const unMembre = permanente({ id: 'cs-2', type: 'mandat_cs', date: '2027-05-20', dureeMois: 36, designesIds: ['p4'] })
     expect(accomplies([conseil, unMembre, designation('cs-8', '2029-06-10')])).toEqual({ 'cs-1': true, 'cs-2': false, 'cs-8': false })
-    expect(NON_ETABLI).toMatch(
-      /assemblée tenue hors du délai de six mois après la clôture, ou par une assemblée extraordinaire : la fenêtre de six mois avant le terme suffit-elle à reconnaître son renouvellement, ou faut-il le saisir expressément \?/,
+    // décision du 30/11/2026 (questions produit, F16) : la question n'est plus en 🔴 ; la fenêtre reste la règle par défaut
+    expect(NON_ETABLI).not.toMatch(/la fenêtre de six mois avant le terme suffit-elle/)
+    expect(EN_TETE).toMatch(
+      /Décision du 30\/11\/2026 \(questions produit, F16\) : conseil syndical élu ou renouvelé par une assemblée tenue hors du délai de six mois après la clôture, ou par une assemblée extraordinaire\. La fenêtre de six mois avant le terme reste la règle par défaut/,
     )
   })
 

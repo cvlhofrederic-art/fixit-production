@@ -1,4 +1,4 @@
-import { estDateIsoValide } from '@/lib/administrateur-judiciaire/domain/dates'
+import { dateIsoVersFr, estDateIsoValide } from '@/lib/administrateur-judiciaire/domain/dates'
 
 /**
  * Exercices et budgets d'un syndicat (cartographie Gestéam, tranches 25 et 27). Fonctions pures, montants en CENTIMES
@@ -17,6 +17,17 @@ import { estDateIsoValide } from '@/lib/administrateur-judiciaire/domain/dates'
  * 17/11/2026) : un exercice dont le budget n'a jamais été voté se répartit (regularisation-charges.ts). « Préparation »
  * ou « Budgété » passe donc directement à « Répart. en cours », pour la répartition seulement ; il suit ensuite le
  * cycle jusqu'à « Réparti ». Le passage à « Voté » exige toujours l'assemblée et la résolution du budget.
+ *
+ * « Budget voté » : une seule définition pour tout le domaine (estBudgetVote), lue par les appels de provisions
+ * (appels-budget.ts) et par l'alerte de dépense (analytiques.ts ; décision du 30/11/2026, questions produit, F123).
+ *
+ * Décision du 30/11/2026 (questions produit, F129) : la saisie d'un exercice se ferme par une action explicite « Clôturer
+ * l'exercice », tracée (qui, quand), possible seulement quand l'exercice est « Réparti » (cloturerExercice). Ni le
+ * passage à « Réparti », ni l'approbation des comptes par l'assemblée ne la remplacent ; même règle quand
+ * l'administrateur provisoire approuve lui-même les comptes. La trace (Exercice.clotureTracee) est un champ facultatif,
+ * sans index : ni table ni version de la base ; son enregistrement et le bouton restent à faire. Le verrou qu'elle fonde
+ * est dans verrou-saisie.ts (borneArreteDesComptes). Décret n° 2005-240, art. 5 (« Les comptes sont arrêtés à la date de
+ * clôture de l'exercice ») et art. 8, arrêté du 14 mars 2005, art. 5 : relus sur Légifrance le 02/12/2026.
  */
 
 export const STATUTS_EXERCICE = ['Préparation', 'Budgété', 'Voté', 'Répart. en cours', 'Réparti', 'Non géré'] as const
@@ -37,6 +48,9 @@ const passageAdmis = (avant: StatutExercice, apres: StatutExercice): boolean => 
   return apres === 'Répart. en cours' && BUDGET_NON_VOTE.has(avant)
 }
 
+/** Statuts d'un exercice qui a dépassé le vote de son budget (cycle ci-dessus). */
+const STATUTS_APRES_VOTE: ReadonlySet<StatutExercice> = new Set<StatutExercice>(['Voté', 'Répart. en cours', 'Réparti'])
+
 export interface ResolutionsExercice {
   budget: string | null
   complement: string | null
@@ -56,9 +70,77 @@ export interface SaisieExercice {
   /** Assemblée qui approuve le budget. */
   agId: string | null
   resolutions: ResolutionsExercice
+  /**
+   * Décision du 30/11/2026 (questions produit, F129) : trace de l'action « Clôturer l'exercice », posée par
+   * cloturerExercice seulement ; absente : exercice non clôturé. Champ facultatif, sans index.
+   */
+  clotureTracee?: TraceClotureExercice
 }
 
 export type Exercice = SaisieExercice
+
+/** Trace de l'action « Clôturer l'exercice » : qui, quand (décision du 30/11/2026, questions produit, F129). */
+export interface TraceClotureExercice {
+  /** Auteur de l'action. */
+  par: string
+  /** Date de l'action (AAAA-MM-JJ). */
+  le: string
+  /** Heure de l'action (HH:MM ou HH:MM:SS). */
+  heure: string
+}
+
+const STATUT_CLOTURABLE: StatutExercice = 'Réparti'
+const HEURE = /^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/
+
+/**
+ * Trace de clôture bien formée pour l'exercice : auteur, date et heure, et une date qui ne précède pas la date de clôture
+ * de l'exercice (🔵 déduit : les comptes s'arrêtent à cette date, décret n° 2005-240, art. 5 ; la procédure de clôture ne
+ * peut pas la devancer). Renvoie la trace nettoyée.
+ */
+function verifierTraceCloture({ nom, cloture }: Pick<Exercice, 'nom' | 'cloture'>, trace: TraceClotureExercice): TraceClotureExercice {
+  const objet = `Clôture de l'exercice « ${nom.trim()} »`
+  const par = typeof trace.par === 'string' ? trace.par.trim() : ''
+  if (!par) throw new Error(`${objet} : auteur attendu.`)
+  if (!estDateIsoValide(trace.le)) throw new Error(`${objet} : date invalide (${trace.le}), AAAA-MM-JJ attendu.`)
+  if (typeof trace.heure !== 'string' || !HEURE.test(trace.heure)) throw new Error(`${objet} : heure invalide (${trace.heure}), HH:MM ou HH:MM:SS attendu.`)
+  if (trace.le < cloture) throw new Error(`${objet} : un exercice ne se clôture pas avant sa date de clôture (${dateIsoVersFr(cloture)}).`)
+  return { par, le: trace.le, heure: trace.heure }
+}
+
+/** L'action « Clôturer l'exercice » est tracée sur cet exercice. */
+export const estExerciceCloture = (exercice: Pick<Exercice, 'clotureTracee'>): boolean => exercice.clotureTracee !== undefined
+
+/**
+ * Décision du 30/11/2026 (questions produit, F129) : action explicite « Clôturer l'exercice », tracée (qui, quand).
+ * Possible seulement quand l'exercice est « Réparti » ; une fois faite, elle ne se refait pas (un exercice clos ne se
+ * rouvre pas : J67, R121). Renvoie un nouvel exercice qui porte la trace ; l'enregistrement en base n'est pas fait ici.
+ */
+export function cloturerExercice(exercice: Exercice, trace: TraceClotureExercice): Exercice {
+  const nom = exercice.nom.trim()
+  const deja = exercice.clotureTracee
+  if (deja) throw new Error(`Exercice « ${nom} » déjà clôturé le ${dateIsoVersFr(deja.le)} par ${deja.par} : un exercice clos ne se rouvre pas (J67, R121).`)
+  if (exercice.statut !== STATUT_CLOTURABLE)
+    throw new Error(
+      `Clôture refusée : l'exercice « ${nom} » est « ${exercice.statut} » ; l'action « Clôturer l'exercice » n'est possible que pour un exercice « ${STATUT_CLOTURABLE} ».`,
+    )
+  return { ...exercice, clotureTracee: verifierTraceCloture(exercice, trace) }
+}
+
+/**
+ * « Budget voté » : la seule définition du domaine. Les appels de provisions (appels-budget.echeancesBudget ; L. 1965
+ * art. 14-1 : « budget voté ») et l'alerte de dépense (analytiques.budgetDeReference ; décision du 30/11/2026, questions
+ * produit, F123) la lisent toutes deux : un budget sur lequel les provisions sont appelées est le budget de référence de
+ * l'alerte. L'exercice est « Voté » ou au-delà ET porte la résolution qui approuve son budget. Un budget en préparation
+ * (« Préparation », « Budgété ») n'est jamais voté ; un exercice réparti sans vote de son budget (J67, R103) n'a pas de
+ * résolution, donc pas de budget voté.
+ * L'assemblée (agId) n'est pas relue ici : changerStatutExercice l'exige au passage à « Voté », mais creerExercice admet
+ * un exercice repris à « Voté » sans assemblée rattachée, et les provisions étaient déjà appelées sur un tel exercice.
+ * À confirmer par le référent métier : exiger aussi l'assemblée, ou la décision de l'administrateur provisoire qui en
+ * tient lieu, dans cette règle ou dès creerExercice.
+ */
+export function estBudgetVote({ statut, resolutions }: Pick<Exercice, 'statut' | 'resolutions'>): boolean {
+  return STATUTS_APRES_VOTE.has(statut) && Boolean(resolutions.budget?.trim())
+}
 
 export function creerExercice(saisie: SaisieExercice): Exercice {
   if (!saisie.coproprieteId.trim()) throw new Error('Exercice sans syndicat : D1 rattache l’exercice à la copropriété.')
@@ -70,7 +152,13 @@ export function creerExercice(saisie: SaisieExercice): Exercice {
   if (saisie.cloture <= saisie.ouverture) throw new Error('Date de clôture antérieure ou égale à l’ouverture.')
   if (!(STATUTS_EXERCICE as readonly string[]).includes(saisie.statut)) throw new Error(`Statut d'exercice inconnu : « ${saisie.statut} ».`)
   if (!(STATUTS_IRC as readonly string[]).includes(saisie.statutIrc)) throw new Error(`Statut IRC inconnu : « ${saisie.statutIrc} ».`)
-  return { ...saisie, nom: saisie.nom.trim() }
+  if (saisie.clotureTracee === undefined) return { ...saisie, nom: saisie.nom.trim() }
+  // F129 : une trace relue n'est admise que sur un exercice « Réparti », et bien formée.
+  if (saisie.statut !== STATUT_CLOTURABLE)
+    throw new Error(
+      `Exercice « ${saisie.nom.trim()} » : trace de clôture sur un exercice « ${saisie.statut} » ; seule l'action « Clôturer l'exercice » la pose, sur un exercice « ${STATUT_CLOTURABLE} ».`,
+    )
+  return { ...saisie, nom: saisie.nom.trim(), clotureTracee: verifierTraceCloture(saisie, saisie.clotureTracee) }
 }
 
 /**

@@ -364,7 +364,7 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
     const a = absenceDe(jour)
     if (!a.absent) return null
     return (
-      <div style={{ padding: '6px 10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, borderLeft: `4px solid ${tv.red}`, background: tv.redBg, fontSize: 12 }}>
+      <div className="bande-etat" style={{ padding: '6px 10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, borderLeft: `4px solid ${tv.red}`, background: tv.redBg, fontSize: 12 }}>
         <span style={{ color: tv.red, fontWeight: 600 }}>{a.source === 'devis' ? a.label : `${isPt ? 'Ausente' : 'Absent'} — ${a.reason}`}</span>
         <button type="button" className="v5-btn v5-btn-sm" style={{ color: tv.red, fontSize: 11 }} onClick={() => deleteAbsence(a.id)}>{isPt ? 'Remover' : 'Supprimer'}</button>
       </div>
@@ -472,7 +472,7 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
                     )}
                   </div>
                   {absence.absent && (
-                    <div className="v5-badge v5-badge-red" style={{ fontSize: 9, marginBottom: 2, display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <div className="v5-badge v5-badge-red pastille-mois" style={{ fontSize: 9, marginBottom: 2, display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {absence.source === 'devis' ? absence.label : absence.reason || (isPt ? 'Ausente' : 'Absent')}
                     </div>
                   )}
@@ -505,7 +505,7 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
 
   return (
     <div className="v5-fade agenda-btp">
-      <style>{`.agenda-btp button:focus-visible { outline: 2px solid #F57C00; outline-offset: 1px; }`}</style>
+      <style>{`.agenda-btp button:focus-visible { outline: 2px solid var(--tv-primary, #F57C00); outline-offset: 1px; }`}</style>
       <div className="v5-pg-t" style={{ display: 'flex', flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
         <div>
           <h1>Agenda</h1>
@@ -528,13 +528,13 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
 
       <div style={{ padding: 16 }}>
         {erreur && (
-          <div role="alert" className="v5-card" style={{ padding: '12px 16px', marginBottom: 12, borderLeft: '4px solid #DC2626', fontSize: 13 }}>
+          <div role="alert" className="v5-card ag-alerte err" style={{ padding: '12px 16px', marginBottom: 12, borderLeft: '4px solid #DC2626', fontSize: 13 }}>
             {messageAgenda(erreur, isPt)}{' '}
             <button type="button" className="v5-btn v5-btn-sm" onClick={recharger}>{isPt ? 'Tentar novamente' : 'Réessayer'}</button>
           </div>
         )}
         {contexte && !contexte.disponible && (
-          <div role="status" className="v5-card" style={{ padding: '12px 16px', marginBottom: 12, borderLeft: '4px solid #F59E0B', fontSize: 13 }}>
+          <div role="status" className="v5-card ag-alerte warn" style={{ padding: '12px 16px', marginBottom: 12, borderLeft: '4px solid #F59E0B', fontSize: 13 }}>
             {messageAgenda('migration_requise', isPt)}
           </div>
         )}
@@ -557,7 +557,7 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
           </div>
           <div className="v5-kpi">
             <div className="v5-kpi-l">{isPt ? 'Obras atrasadas' : 'Chantiers en retard'}</div>
-            <div className="v5-kpi-v" style={enRetard > 0 ? { color: '#DC2626' } : undefined}>{enRetard}</div>
+            <div className="v5-kpi-v" style={enRetard > 0 ? { color: 'var(--tv-red, #DC2626)' } : undefined}>{enRetard}</div>
             <div className="v5-kpi-s">{isPt ? 'fim prevista ultrapassada' : 'fin prévue dépassée'}</div>
           </div>
         </div>
@@ -566,7 +566,7 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
         <div className="v5-card" style={{ marginBottom: 16, padding: '12px 16px', display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
           <span style={{ fontSize: 12, fontWeight: 700, color: '#555', marginRight: 4 }}>Agendas</span>
           {agendas.map(a => (
-            <span key={a.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, border: `1px solid ${tv.border}`, borderRadius: 14, padding: '3px 6px 3px 10px', fontSize: 12 }}>
+            <span key={a.id} className="ag-agenda" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, border: `1px solid ${tv.border}`, borderRadius: 14, padding: '3px 6px 3px 10px', fontSize: 12 }}>
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
                 <input type="checkbox" checked={!masques.has(a.id)} onChange={() => basculer(a.id)} style={{ accentColor: a.couleur }} />
                 <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: a.couleur }} />
@@ -615,9 +615,9 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
 
         <div className="v5-card" style={{ marginBottom: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '16px 20px', borderBottom: '1px solid #E5E7EB', flexWrap: 'wrap' }}>
-            <button type="button" className="v5-btn v5-btn-sm" aria-label={isPt ? 'Anterior' : 'Précédent'} onClick={() => setReference(r => decalerPeriode(vue, r, -1))}>◀</button>
+            <button type="button" className="v5-btn v5-btn-sm ag-fleche prec" aria-label={isPt ? 'Anterior' : 'Précédent'} onClick={() => setReference(r => decalerPeriode(vue, r, -1))}>◀</button>
             <span className="v5-st" style={{ textTransform: 'capitalize' }}>{titre}</span>
-            <button type="button" className="v5-btn v5-btn-sm" aria-label={isPt ? 'Seguinte' : 'Suivant'} onClick={() => setReference(r => decalerPeriode(vue, r, 1))}>▶</button>
+            <button type="button" className="v5-btn v5-btn-sm ag-fleche suiv" aria-label={isPt ? 'Seguinte' : 'Suivant'} onClick={() => setReference(r => decalerPeriode(vue, r, 1))}>▶</button>
             <button type="button" className="v5-btn v5-btn-sm" onClick={() => setReference(aujourdhui)}>{isPt ? 'Hoje' : 'Aujourd’hui'}</button>
             {!contexte && !erreur && <span style={{ fontSize: 12, color: '#888' }}>{isPt ? 'A carregar…' : 'Chargement…'}</span>}
           </div>

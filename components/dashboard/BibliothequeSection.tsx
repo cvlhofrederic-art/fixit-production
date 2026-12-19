@@ -404,7 +404,7 @@ export default function BibliothequeSection({ artisan, orgRole = 'artisan', navi
           <button
             onClick={openCreate}
             className="px-3 py-1.5 text-sm font-medium text-black rounded whitespace-nowrap"
-            style={{ background: tv.primary, borderRadius: 4 }}
+            style={{ background: tv.primaryFill, borderRadius: 4 }}
           >
             {isSociete ? `+ ${t('proDash.bibliotheque.nouveauPoste')}` : `+ ${t('proDash.bibliotheque.nouvelOuvrage')}`}
           </button>
@@ -438,8 +438,8 @@ export default function BibliothequeSection({ artisan, orgRole = 'artisan', navi
               onClick={() => setCorpsFilter(c)}
               className="px-2.5 py-1 text-xs rounded-full border transition-colors"
               style={{
-                borderColor: corpsFilter === c ? tv.primary : tv.border,
-                backgroundColor: corpsFilter === c ? tv.primary : 'transparent',
+                borderColor: corpsFilter === c ? tv.primaryFill : tv.border,
+                backgroundColor: corpsFilter === c ? tv.primaryFill : 'transparent',
                 color: corpsFilter === c ? '#000' : tv.textMuted,
                 fontWeight: corpsFilter === c ? 600 : 400,
               }}

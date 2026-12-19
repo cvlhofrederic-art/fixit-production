@@ -443,12 +443,12 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
 
   const getStatusBadge = (member: TeamMember) => {
     if (!member.is_active) {
-      return <span className="px-2 py-0.5 rounded text-[10px] font-semibold uppercase" style={{ background: '#fee2e2', color: '#dc2626' }}>{isPt ? 'Desativado' : 'Désactivé'}</span>
+      return <span className="px-2 py-0.5 rounded text-[10px] font-semibold uppercase" style={{ background: 'var(--tv-red-bg, #fee2e2)', color: 'var(--tv-red, #dc2626)' }}>{isPt ? 'Desativado' : 'Désactivé'}</span>
     }
     if (!member.accepted_at) {
-      return <span className="px-2 py-0.5 rounded text-[10px] font-semibold uppercase" style={{ background: '#FFF8E1', color: '#F59E0B' }}>{isPt ? 'Pendente' : 'En attente'}</span>
+      return <span className="px-2 py-0.5 rounded text-[10px] font-semibold uppercase" style={{ background: 'var(--tv-pending-bg, #FFF8E1)', color: 'var(--tv-text, #F59E0B)' }}>{isPt ? 'Pendente' : 'En attente'}</span>
     }
-    return <span className="px-2 py-0.5 rounded text-[10px] font-semibold uppercase" style={{ background: '#dcfce7', color: '#16a34a' }}>{isPt ? 'Ativo' : 'Actif'}</span>
+    return <span className="px-2 py-0.5 rounded text-[10px] font-semibold uppercase" style={{ background: 'var(--tv-green-light, #dcfce7)', color: 'var(--tv-green, #16a34a)' }}>{isPt ? 'Ativo' : 'Actif'}</span>
   }
 
   // Tous les modules sont réglables, compte par compte (24/11/2026). `settings` l'était resté « par rôle », donc
@@ -458,12 +458,12 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
 
   // Role badge colors matching HTML v5 template
   const ROLE_BADGE: Record<string, { bg: string; color: string }> = {
-    GERANT: { bg: '#FFF8E1', color: '#F57F17' },
-    CONDUCTEUR_TRAVAUX: { bg: '#E3F2FD', color: '#1565C0' },
-    CHEF_CHANTIER: { bg: '#E3F2FD', color: '#1565C0' },
-    SECRETAIRE: { bg: '#F3E5F5', color: '#7B1FA2' },
-    COMPTABLE: { bg: '#E8F5E9', color: '#2E7D32' },
-    OUVRIER: { bg: '#F5F5F5', color: '#757575' },
+    GERANT: { bg: 'var(--tv-pending-bg, #FFF8E1)', color: 'var(--tv-text, #F57F17)' },
+    CONDUCTEUR_TRAVAUX: { bg: 'var(--tv-info-bg, #E3F2FD)', color: 'var(--tv-info, #1565C0)' },
+    CHEF_CHANTIER: { bg: 'var(--tv-info-bg, #E3F2FD)', color: 'var(--tv-info, #1565C0)' },
+    SECRETAIRE: { bg: 'var(--tv-vio-bg, #F3E5F5)', color: 'var(--tv-vio, #7B1FA2)' },
+    COMPTABLE: { bg: 'var(--tv-green-light, #E8F5E9)', color: 'var(--tv-green, #2E7D32)' },
+    OUVRIER: { bg: 'var(--tv-avatar-bg, #F5F5F5)', color: 'var(--tv-text-secondary, #757575)' },
   }
   const AVATAR_COLORS = ['#F57C00', '#42A5F5', '#66BB6A', '#FFA726', '#AB47BC', '#4CAF50', '#EF5350', '#26C6DA']
 
@@ -524,10 +524,10 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
           </thead>
           <tbody>
             {members.length === 0 && (
-              <tr><td colSpan={7} style={{ textAlign: 'center', padding: '2rem', color: '#999' }}>{isPt ? 'Nenhum membro na equipa' : 'Aucun membre dans l\'équipe'}</td></tr>
+              <tr><td className="etat-vide etat-vide-t" colSpan={7} style={{ textAlign: 'center', padding: '2rem', color: '#999' }}>{isPt ? 'Nenhum membro na equipa' : 'Aucun membre dans l\'équipe'}</td></tr>
             )}
             {members.length > 0 && membresAffiches.length === 0 && (
-              <tr><td colSpan={7} style={{ textAlign: 'center', padding: '2rem', color: '#999' }}>{isPt ? 'Nenhum utilizador corresponde à pesquisa' : 'Aucun utilisateur ne correspond à la recherche'}</td></tr>
+              <tr><td className="etat-vide etat-vide-t" colSpan={7} style={{ textAlign: 'center', padding: '2rem', color: '#999' }}>{isPt ? 'Nenhum utilizador corresponde à pesquisa' : 'Aucun utilisateur ne correspond à la recherche'}</td></tr>
             )}
             {members.map((member, idx) => {
               // Recherche : le membre est masqué, sa couleur d'avatar (rang dans l'équipe) ne change pas.
@@ -539,7 +539,7 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
                 <tr key={member.id} style={{ opacity: member.is_active ? 1 : 0.5 }}>
                   <td style={{ fontWeight: 600 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <div style={{ width: 28, height: 28, borderRadius: '50%', background: avatarColor, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 700, flexShrink: 0 }}>{initials}</div>
+                      <div style={{ width: 28, height: 28, borderRadius: '50%', background: `var(--tv-avatar-bg, ${avatarColor})`, color: 'var(--tv-avatar-text, #fff)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 700, flexShrink: 0 }}>{initials}</div>
                       {member.full_name}
                     </div>
                   </td>
@@ -590,7 +590,7 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
       {/* Roles & Permissions description */}
       <div className="v5-card">
         <div className="v5-st">{isPt ? 'Papéis & permissões' : 'Rôles & permissions'}</div>
-        <div style={{ fontSize: 11, color: '#666', lineHeight: 1.6 }}>
+        <div className="aide-texte" style={{ fontSize: 11, color: '#666', lineHeight: 1.6 }}>
           <strong>{ROLE_LABELS.GERANT[isPt ? 'pt' : 'fr']}</strong>{separateurRole}{isPt ? 'acesso total e gestão das contas. Só o gerente titular cria ou retira gerentes.' : 'accès complet et gestion des comptes. Seul le gérant titulaire crée ou retire un gérant.'}<br/>
           <strong>{ROLE_LABELS.CONDUCTEUR_TRAVAUX[isPt ? 'pt' : 'fr']}</strong>{separateurRole}{droitsResponsable}<br/>
           <strong>{ROLE_LABELS.CHEF_CHANTIER[isPt ? 'pt' : 'fr']}</strong>{separateurRole}{droitsResponsable}<br/>
@@ -614,7 +614,7 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
           <div className="v22-modal-overlay" onClick={() => setShowInviteModal(false)}>
             <div className="v22-modal" style={{ maxWidth: 440 }} onClick={e => e.stopPropagation()}>
               <div className="v22-modal-head">
-                <div className="v22-modal-title">{isPt ? '👷 Convidar membro' : '👷 Inviter un membre'}</div>
+                <div className="v22-modal-title"><span className="emoji-retro emoji-titre">👷</span> {isPt ? 'Convidar membro' : 'Inviter un membre'}</div>
                 <button onClick={() => setShowInviteModal(false)} className="v22-modal-close">✕</button>
               </div>
               <div className="v22-modal-body">
@@ -637,7 +637,7 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
                       <option key={r} value={r}>{getRoleLabel(r)}</option>
                     ))}
                   </select>
-                  <p style={{ marginTop: 4, fontSize: 10, color: '#999' }}>
+                  <p className="aide-champ" style={{ marginTop: 4, fontSize: 10, color: 'var(--tv-text-mid, #999)' }}>
                     {isPt
                       ? 'As permissões predefinidas são aplicadas de acordo com o papel. Poderá personalizá-las depois da criação.'
                       : 'Les permissions par défaut sont appliquées selon le rôle. Personnalisable après création.'}
@@ -646,7 +646,7 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
                 <div className="v22-form-group">
                   <label className="v22-form-label" htmlFor="categorie-invitation">{isPt ? 'Categoria profissional' : 'Catégorie professionnelle'}</label>
                   <input id="categorie-invitation" type="text" list={ID_LISTE_CATEGORIES} maxLength={LONGUEUR_MAX_CATEGORIE} value={inviteForm.job_title} onChange={e => setInviteForm(f => ({ ...f, job_title: e.target.value }))} className="v22-form-input" placeholder={isPt ? 'Ex.: Encarregado geral' : 'Ex. : Chef de chantier'} aria-describedby="categorie-invitation-aide" />
-                  <p id="categorie-invitation-aide" style={{ marginTop: 4, fontSize: 10, color: '#999' }}>
+                  <p id="categorie-invitation-aide" className="aide-champ" style={{ marginTop: 4, fontSize: 10, color: 'var(--tv-text-mid, #999)' }}>
                     {isPt ? 'Título apresentado na lista. Não altera as permissões.' : 'Titre affiché dans la liste. Ne change pas les permissions.'}
                   </p>
                 </div>
@@ -668,8 +668,8 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
           <div className="v22-modal" style={{ maxWidth: 640, maxHeight: '85vh', overflow: 'hidden', display: 'flex', flexDirection: 'column' }} onClick={e => e.stopPropagation()}>
             <div className="v22-modal-head">
               <div>
-                <h3 style={{ fontSize: 14, fontWeight: 700 }}>
-                  🔐 {isPt ? 'Permissões' : 'Permissions'}{isPt ? ': ' : ' — '}{showPermsModal.full_name}
+                <h3 className="fen-rapide-titre" style={{ fontSize: 14, fontWeight: 700 }}>
+                  <span className="emoji-retro emoji-titre">🔐</span> {isPt ? 'Permissões' : 'Permissions'}{isPt ? ': ' : ' — '}{showPermsModal.full_name}
                 </h3>
                 <p style={{ fontSize: 10, marginTop: 4, color: tv.textMuted }}>
                   {isPt ? 'Papel' : 'Rôle'}: {getRoleLabel(showPermsModal.role)}

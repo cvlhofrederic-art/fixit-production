@@ -1,5 +1,7 @@
+import { dateIsoVersFr } from '@/lib/administrateur-judiciaire/domain/dates'
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
 import type { PlanComptable } from '@/lib/administrateur-judiciaire/domain/plan-comptable'
+import type { Traitement } from '@/lib/administrateur-judiciaire/domain/traitements'
 import type { SourceComptable } from '@/lib/data/referentiels-gesteam-judiciaire'
 
 /**
@@ -63,8 +65,12 @@ import type { SourceComptable } from '@/lib/data/referentiels-gesteam-judiciaire
  * en base et appel du contrôle à la procédure de clôture : à brancher.
  *
  * 🔴 Non établi (à trancher par Frédéric ou le référent métier) :
- * - tant que la renumérotation proposée n'est pas appliquée, comment relier un compte à son entrée de plan pour
- *   distinguer les deux 47150 (la table des comptes ne porte que le numéro) ?
+ * - Décision du 30/11/2026 (questions produit, F120) : une ligne du plan se reconnaît par son code et son type ; chaque
+ *   compte d'un mandat garde un lien vers sa ligne du plan (son identifiant : CompteRelieAuPlan.entreePlanId, posé par
+ *   relierCompteAuPlan), pas seulement son numéro. À l'import, un code qui porte deux types reçoit, pour l'un des deux,
+ *   un numéro de subdivision distinct (renumerotations : J67, R107) ; tant que ce n'est pas fait, les écritures sur ce
+ *   code sont signalées « entrée de plan ambiguë » (signalerEcrituresEntreeAmbigue). Champ à poser sur la table des
+ *   comptes, sans index : à brancher ;
  * - un même code peut-il porter à la fois une entrée sans sous-compte et des entrées à sous-compte (40100 générique à
  *   côté de 40100/00101) ? La tranche 21 § 4.2 ne l'établit pas. Si oui, l'entrée sans sous-compte est-elle une entrée
  *   distincte (lecture actuelle : importée sans signalement) ou un double à mettre en attente comme `type_absent` ?
@@ -453,4 +459,109 @@ export function importerPlanComptable(entrees: readonly PlanComptable[], { codeB
     enAttente: entrees.filter((e) => acc.idsEnAttente.has(e.id)),
     renumerotations: renumerotationsBascule(gardees, entrees, codeBascule),
   }
+}
+
+// --- Lien d'un compte avec sa ligne du plan (décision du 30/11/2026, questions produit, F120) ----------------------
+
+/** Libellé du signalement d'une écriture passée sur un code qui porte deux types. */
+export const LIBELLE_ENTREE_PLAN_AMBIGUE = 'entrée de plan ambiguë'
+
+/**
+ * Compte d'un mandat relié à sa ligne du plan : il garde l'identifiant de l'entrée, pas seulement son numéro. Champ
+ * facultatif, sans index : aucune version de la base. La pose du champ sur la table des comptes reste à brancher.
+ */
+export interface CompteRelieAuPlan {
+  /** Numéro complet : <syndicat>.<plan>.<auxiliaire>.<repère>. */
+  numero: string
+  /** Identifiant de l'entrée de plan que suit le compte (PlanComptable.id) ; absent ou null : lien non posé. */
+  entreePlanId?: string | null
+}
+
+/** Code du plan d'un numéro de compte à quatre segments ; null si le numéro n'a pas cette forme. */
+function codeDuNumero(numero: string): string | null {
+  const segments = numero.split('.')
+  return segments.length === 4 && segments[1] ? segments[1] : null
+}
+
+/**
+ * Relie un compte à sa ligne du plan : l'entrée désignée par le code du compte (segment 2 de son numéro) et le critère
+ * (source ; type et sous-compte s'il le faut), par resoudreEntreePlan. Jamais « la première trouvée » : un code qui porte
+ * plusieurs entrées (les deux 47150) est refusé tant que le type n'est pas donné. Renvoie un nouveau compte.
+ */
+export function relierCompteAuPlan<C extends CompteRelieAuPlan>(
+  compte: C,
+  entrees: readonly PlanComptable[],
+  critere: Omit<CritereEntreePlan, 'code'>,
+): C & { entreePlanId: string } {
+  const code = codeDuNumero(compte.numero)
+  if (code === null) throw new Error(`Compte « ${compte.numero} » : numéro au format <syndicat>.<plan>.<auxiliaire>.<repère> attendu.`)
+  const resolution = resoudreEntreePlan(entrees, { ...critere, code })
+  if (resolution.statut === 'absente') throw new Error(`Compte ${compte.numero} : aucune entrée de plan ${code} (${critere.source}) ne correspond.`)
+  if (resolution.statut === 'ambigue')
+    throw new Error(
+      `Compte ${compte.numero} : ${LIBELLE_ENTREE_PLAN_AMBIGUE}, le code ${code} porte ${resolution.candidates.length} entrées (${guillemets(resolution.candidates.map((e) => composanteCle(e.type)))}) : désigner l'entrée par son type.`,
+    )
+  return { ...compte, entreePlanId: resolution.entree.id }
+}
+
+/** Écriture passée sur un code du plan qui porte deux types. */
+export interface EcritureEntreeAmbigue {
+  traitementId: string
+  date: string
+  compte: string
+  code: string
+  /** Types que porte le code dans le plan, dans l'ordre du plan ; null : entrée sans type. */
+  types: (string | null)[]
+  /** Ligne du plan que suit le compte, si son lien est posé sur une entrée de ce code ; null sinon. */
+  entreePlanId: string | null
+  libelle: typeof LIBELLE_ENTREE_PLAN_AMBIGUE
+  message: string
+}
+
+/** Codes du plan qui portent au moins deux types (même source, même sous-compte), avec leurs entrées. */
+function codesADeuxTypes(plan: readonly PlanComptable[]): Map<string, PlanComptable[]> {
+  const codes = new Map<string, PlanComptable[]>()
+  for (const famille of grouper(plan, cleFamille)) {
+    if (new Set(famille.map((e) => composanteCle(e.type))).size < 2) continue
+    codes.set(famille[0].code, [...(codes.get(famille[0].code) ?? []), ...famille])
+  }
+  return codes
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F120) : tant qu'un code porte deux types (l'un des deux n'a pas encore reçu
+ * son numéro de subdivision distinct), les écritures passées sur ce code sont signalées « entrée de plan ambiguë » : un
+ * signalement par écriture et par compte. `plan` : les entrées du plan du syndicat ; `comptes` : ses comptes, avec leur
+ * lien s'il est posé. Le lien dit quelle ligne le compte suit, sans lever le signalement : le numéro reste commun aux
+ * deux types.
+ */
+export function signalerEcrituresEntreeAmbigue(
+  traitements: readonly Pick<Traitement, 'id' | 'date' | 'mouvements'>[],
+  plan: readonly PlanComptable[],
+  comptes: readonly CompteRelieAuPlan[] = [],
+): EcritureEntreeAmbigue[] {
+  const ambigus = codesADeuxTypes(plan)
+  const liens = new Map(comptes.map((c) => [c.numero, c.entreePlanId ?? null]))
+  const signalements: EcritureEntreeAmbigue[] = []
+  for (const t of traitements) {
+    for (const compte of new Set(t.mouvements.map((m) => m.compte))) {
+      const code = codeDuNumero(compte)
+      const entrees = code === null ? undefined : ambigus.get(code)
+      if (code === null || !entrees) continue
+      const suivie = entrees.find((e) => e.id === liens.get(compte))
+      const types = [...new Set(entrees.map((e) => composanteCle(e.type)))]
+      const lien = suivie ? `le compte suit la ligne « ${composanteCle(suivie.type) ?? ''} »` : "le compte n'est relié à aucune de ces lignes du plan"
+      signalements.push({
+        traitementId: t.id,
+        date: t.date,
+        compte,
+        code,
+        types,
+        entreePlanId: suivie?.id ?? null,
+        libelle: LIBELLE_ENTREE_PLAN_AMBIGUE,
+        message: `Écriture ${t.id} du ${dateIsoVersFr(t.date)} sur ${compte} : ${LIBELLE_ENTREE_PLAN_AMBIGUE} ; le code ${code} porte ${types.length} types (${guillemets(types)}) et ${lien} ; donner à l'un des types un numéro de subdivision distinct.`,
+      })
+    }
+  }
+  return signalements
 }

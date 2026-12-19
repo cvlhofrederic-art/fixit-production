@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
-  effacerJetonsDesinscriptionQr, effacerJetonsDesinscriptionSentryQr, effacerJetonsUnClicQr, effacerJetonsUnClicSentryQr,
+  effacerJetonsDesinscriptionQr, effacerJetonsNavigateurSentryQr, effacerJetonsUnClicQr, effacerJetonsServeurSentryQr,
 } from '@/lib/vitfixsignal/sentry-desinscription'
 
 const JETON = `${'a1'.repeat(16)}.${'b2'.repeat(32)}`
@@ -47,7 +47,7 @@ describe('effacement du jeton un clic', () => {
       nombre: 3,
       nul: null,
     }
-    const resultat = effacerJetonsUnClicSentryQr(evenement)
+    const resultat = effacerJetonsServeurSentryQr(evenement)
     expect(JSON.stringify(resultat)).not.toContain(JETON)
     expect(JSON.stringify(resultat)).not.toContain(JETON.slice(33))
     expect(resultat.request.url).toBe('https://vitfix.io/api/vitfixsignal/desinscription/un-clic/[jeton]')
@@ -62,15 +62,15 @@ describe('effacement du jeton un clic', () => {
     a.moi = a
     let profond: Record<string, unknown> = { url: CHEMIN }
     for (let i = 0; i < 100; i++) profond = { suite: profond }
-    expect(() => effacerJetonsUnClicSentryQr({ a, profond })).not.toThrow()
+    expect(() => effacerJetonsServeurSentryQr({ a, profond })).not.toThrow()
     expect(a.url).toBe('/api/vitfixsignal/desinscription/un-clic/[jeton]')
   })
 
   it.each(['sentry.server.config.ts', 'sentry.edge.config.ts'])('%s : beforeSend ET beforeSendTransaction effacent le jeton', (fichier) => {
     const texte = readFileSync(join(process.cwd(), fichier), 'utf-8')
     expect(texte).toContain("from './lib/vitfixsignal/sentry-desinscription'")
-    expect(texte).toMatch(/beforeSend\s*\([\s\S]*?effacerJetonsUnClicSentryQr\(/)
-    expect(texte).toMatch(/beforeSendTransaction\s*\([\s\S]*?effacerJetonsUnClicSentryQr\(/)
+    expect(texte).toMatch(/beforeSend\s*\([\s\S]*?effacerJetonsServeurSentryQr\(/)
+    expect(texte).toMatch(/beforeSendTransaction\s*\([\s\S]*?effacerJetonsServeurSentryQr\(/)
   })
 })
 
@@ -92,7 +92,7 @@ describe('effacement de tout jeton de lien de diffusion (navigateur : fragment d
 
   it('fil d’Ariane « navigation » de l’effacement du fragment : from et to sans jeton, catégorie gardée', () => {
     const fil = { category: 'navigation', data: { from: PAGE, to: '/cabinet-exemple/desinscription/' } }
-    expect(effacerJetonsDesinscriptionSentryQr(fil)).toEqual({
+    expect(effacerJetonsNavigateurSentryQr(fil)).toEqual({
       category: 'navigation', data: { from: '/cabinet-exemple/desinscription/#[jeton]', to: '/cabinet-exemple/desinscription/' },
     })
   })
@@ -100,8 +100,8 @@ describe('effacement de tout jeton de lien de diffusion (navigateur : fragment d
   it('instrumentation-client.ts : fils d’Ariane, erreurs (avant le caviardage des téléphones) et transactions passent par l’effacement', () => {
     const texte = readFileSync(join(process.cwd(), 'instrumentation-client.ts'), 'utf-8')
     expect(texte).toContain('from "@/lib/vitfixsignal/sentry-desinscription"')
-    expect(texte).toMatch(/beforeBreadcrumb\s*\([\s\S]*?effacerJetonsDesinscriptionSentryQr\(/)
-    expect(texte).toMatch(/beforeSendTransaction\s*\([\s\S]*?effacerJetonsDesinscriptionSentryQr\(/)
-    expect(texte).toMatch(/beforeSend\s*\(event\)\s*\{[\s\S]*?effacerJetonsDesinscriptionSentryQr\(event\);[\s\S]*?redactPII/)
+    expect(texte).toMatch(/beforeBreadcrumb\s*\([\s\S]*?effacerJetonsNavigateurSentryQr\(/)
+    expect(texte).toMatch(/beforeSendTransaction\s*\([\s\S]*?effacerJetonsNavigateurSentryQr\(/)
+    expect(texte).toMatch(/beforeSend\s*\(event\)\s*\{[\s\S]*?effacerJetonsNavigateurSentryQr\(event\);[\s\S]*?redactPII/)
   })
 })

@@ -130,6 +130,29 @@ function baseProps(openFactureForm: ReturnType<typeof vi.fn>, setSavedDocuments 
 }
 
 // « → Acompte » d'une société BTP : dans la langue de sa fiche, pas dans celle de l'écran (lib/btp/langue-documents.ts).
+describe('FacturesSection — « → Acompte » : adresse du siège du jour (BTP)', () => {
+  beforeEach(() => { localStorage.clear() })
+  afterEach(() => { cleanup() })
+
+  it("l'acompte porte l'adresse du profil, pas celle figée dans la facture (siège transféré)", async () => {
+    const setSavedDocuments = vi.fn()
+    render(
+      <FacturesSection
+        {...baseProps(vi.fn(), setSavedDocuments)}
+        artisan={{ ...ARTISAN, company_address: '12 Rue Exemple 00000 Villefictive' } as typeof ARTISAN}
+        savedDocuments={[{ ...FACTURE_STD, docNumber: 'FACT-2026-901', companyAddress: '3 Chemin Imaginaire 00000 Ancienneville' }] as unknown as Parameters<typeof FacturesSection>[0]['savedDocuments']}
+      />,
+    )
+    await waitFor(() => expect(screen.getByText('FACT-2026-901')).toBeInTheDocument())
+    fireEvent.click(screen.getByTitle('proDash.factures.toAcompteTitle'))
+    fireEvent.click(screen.getByRole('button', { name: '30 %' }))
+    fireEvent.click(screen.getByText("Émettre l'acompte"))
+    await waitFor(() => expect(setSavedDocuments).toHaveBeenCalled())
+    const emitted = (setSavedDocuments.mock.calls[0][0] as (p: unknown[]) => unknown[])([])[0] as Record<string, unknown>
+    expect(emitted).toMatchObject({ factureSubType: 'acompte', companyAddress: '12 Rue Exemple 00000 Villefictive' })
+  })
+})
+
 describe('FacturesSection — « → Acompte » dans la langue de la société (BTP)', () => {
   beforeEach(() => { localStorage.clear() })
   afterEach(() => { cleanup(); ecran.locale = 'fr' })
