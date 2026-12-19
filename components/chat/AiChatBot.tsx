@@ -916,7 +916,8 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
         <div
           role="dialog"
           aria-label={locale === 'pt' ? 'Fixy, assistente IA' : 'Fixy — Assistant IA'}
-          onKeyDown={(e) => { if (e.key === 'Escape') setIsOpen(false) }}
+          // Échap ferme Fixy seul : preventDefault, que respecte l'écouteur des fenêtres de l'écran (useFermetureParEchap).
+          onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setIsOpen(false) } }}
           className="bg-white rounded-2xl shadow-2xl flex flex-col border border-gray-200 overflow-hidden max-w-[calc(100vw-2rem)] fixy-fenetre" style={getArtisanChatStyle()}>
           {/* Header */}
           <div className="bg-gradient-to-r from-[color:var(--tv-primary-fill,#FFC107)] to-[color:var(--tv-primary-fill,#FFD54F)] px-4 py-3 flex items-center justify-between flex-shrink-0 fixy-entete">
@@ -931,6 +932,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
             </div>
             <button
               onClick={() => setIsOpen(false)}
+              aria-label={locale === 'pt' ? 'Fechar o Fixy' : 'Fermer Fixy'}
               className="p-1.5 hover:bg-white/20 rounded-lg transition"
             >
               <X className="w-5 h-5 text-gray-900" />

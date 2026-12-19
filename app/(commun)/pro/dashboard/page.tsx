@@ -32,7 +32,7 @@ import { avoirsEmisHorsBase, fetchDocumentsFromSupabase, fusionnerDocumentsDeLaB
 import { lireDocumentsSociete, lireTitulaireSociete } from '@/lib/documents/societe-client'
 import { messageRefusDocuments } from '@/lib/documents/messages-refus'
 import { estFicheEnTeteSeulement, estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
-import { dedupeDocsByIdentity, optionsFusionPourRole } from '@/lib/devis-utils'
+import { dedupeDocsByIdentity, optionsFusionPourRole, stableDocId } from '@/lib/devis-utils'
 import { seedDemoLocalStorage } from '@/lib/seed-demo-localStorage'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useNotifications } from '@/hooks/useNotifications'
@@ -819,7 +819,9 @@ function DashboardPage() {
     const devis = pendingConvDevisRef.current
     setShowFactureConvModal(false)
     if (!devis) return
-    const newId = Date.now().toString()
+    // Identifiant UUID, comme tout document neuf : la synchronisation reconnaît la facture à son identifiant. Horodaté,
+    // il la faisait chercher par numéro, et l'émission pouvait réécrire une autre facture au même numéro.
+    const newId = stableDocId()
     // docNumber brouillon AU MÊME FORMAT que les autres séries : BR-AAAA-NNN
     // (compteur local par an), au lieu de l'ancien BR-<timestamp> illisible.
     // C'est une série DISTINCTE : un brouillon ne consomme aucun numéro

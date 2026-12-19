@@ -243,7 +243,8 @@ export async function proprietairePourEcriture(
     return { ok: false, status: refusPerimetre.status, message: messageRefusFr(refusPerimetre.code), code: refusPerimetre.code }
   }
   if (!peutEcrireDocuments(perimetre, famille)) {
-    return { ok: false, status: 403, message: "Votre rôle dans l'entreprise ne permet pas de modifier ce document." }
+    // Codé ici pour toutes les routes appelantes : l'écran l'affiche dans sa langue (19/12/2026).
+    return { ok: false, status: 403, message: messageRefusFr('aucun_droit_modification'), code: 'aucun_droit_modification' }
   }
   return { ok: true, proprietaire: perimetre.societeId }
 }

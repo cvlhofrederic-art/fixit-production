@@ -6,6 +6,7 @@
 // sont écrites en clair : le test donne le même résultat quel que soit le fuseau horaire de la machine.
 // 18/12/2026, dans les deux langues : montant à séparateur de milliers lu en entier (parseAmount), prestation choisie
 // par la règle de l'ordre de mission (parseServiceMatch) ; en portugais, la morada s'arrête avant le montant.
+// 19/12/2026 : en français aussi, l'adresse s'arrête avant le montant (parseAddress).
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { detectIntent, parseAddress, parseAmount, parseClientName, parseDate, parseServiceMatch, parseTime } from '@/lib/chat-parsers'
@@ -164,8 +165,52 @@ describe('parseAddress', () => {
     expect(parseAddress('Marcação na Rua do Euro 2004 7 sexta 10h', 'pt')).toBe('Rua do Euro 2004 7')
   })
 
-  it('français inchangé', () => {
+  // 19/12/2026 : l'adresse française gardait le montant qui la suit (« 12 rue des Lilas 250 € »), repris tel quel dans
+  // l'adresse du devis prérempli et du rendez-vous.
+  it('français : l’adresse s’arrête avant le montant', () => {
+    expect(parseAddress('Devis au 12 rue des Lilas 250 €')).toBe('12 rue des Lilas')
+    expect(parseAddress('Devis au 12 rue des Lilas 1 250 €')).toBe('12 rue des Lilas')
+    expect(parseAddress('Facture au 12 rue des Lilas 180 euros')).toBe('12 rue des Lilas')
+    expect(parseAddress('Devis Mme Dupont au 12 rue des Lilas 250€ pour la haie')).toBe('12 rue des Lilas')
+    expect(parseAddress('Devis au 12 rue des Lilas 1\u00A0250 €')).toBe('12 rue des Lilas')
+    // La virgule des décimales ne laisse pas le début du montant dans l'adresse (« 12 rue des Lilas 250 »).
+    expect(parseAddress('Facture au 12 rue des Lilas 250,50 €')).toBe('12 rue des Lilas')
+    // Un montant seul n'est pas une adresse.
+    expect(parseAddress('Devis au 250 €')).toBeNull()
+  })
+
+  // Relecture du 19/12/2026 : il restait l'intitulé ou le début du montant (« 12 rue des Lilas prix », « … (1 »), et
+  // l'adresse se perdait quand le montant venait avant elle.
+  it('français : ni l’intitulé ni la parenthèse du montant ne restent dans l’adresse', () => {
+    expect(parseAddress('Devis au 12 rue des Lilas prix 250 €')).toBe('12 rue des Lilas')
+    expect(parseAddress('Devis au 12 rue des Lilas montant total : 1 250 €')).toBe('12 rue des Lilas')
+    expect(parseAddress('Devis au 12 rue des Lilas (1 250 €)')).toBe('12 rue des Lilas')
+    expect(parseAddress('Devis au 12 rue des Lilas ~250 €')).toBe('12 rue des Lilas')
+    expect(parseAddress('Devis au 12 rue des Lilas ≈250 €')).toBe('12 rue des Lilas')
+    expect(parseAddress('Devis au 12 rue des Lilas d’un montant de 250 €')).toBe('12 rue des Lilas')
+    expect(parseAddress('Devis au 12 rue des Lilas (prix TTC 250 €)')).toBe('12 rue des Lilas')
+    // Intitulé collé au montant, que parseAmount lit aussi (« env.250 € » : 250).
+    expect(parseAddress('Devis au 12 rue des Lilas env.250 €')).toBe('12 rue des Lilas')
+    expect(parseAddress('Devis au 12 rue des Lilas prix:250€')).toBe('12 rue des Lilas')
+    // Un « de » ou une ponctuation au milieu de l'adresse restent.
+    expect(parseAddress('Devis au 12 rue de la Paix - Paris 250 €')).toBe('12 rue de la Paix - Paris')
+  })
+
+  it('français : un montant avant l’adresse ne la fait pas perdre', () => {
+    expect(parseAddress('Fais un devis à 250 € au 12 rue des Lilas')).toBe('12 rue des Lilas')
+    expect(parseAddress('Devis à 1 250 € pour Mme Dupont au 12 rue des Lilas 80 €')).toBe('12 rue des Lilas')
+  })
+
+  it('français : le code postal, la ville et une rue qui porte une date restent dans l’adresse', () => {
+    expect(parseAddress('Devis au 12 rue des Lilas 75011 Paris 250 €')).toBe('12 rue des Lilas 75011 Paris')
+    expect(parseAddress('Devis au 3 rue du 8 Mai 1945 250 €')).toBe('3 rue du 8 Mai 1945')
+  })
+
+  it('français inchangé sans montant après l’adresse', () => {
     expect(parseAddress('RDV au 12 rue Victor Hugo, demain')).toBe('12 rue Victor Hugo')
+    expect(parseAddress('RDV mardi 15h Mme Dupont au 5 avenue Foch')).toBe('5 avenue Foch')
+    expect(parseAddress('Devis au 12 rue des Lilas bât 3')).toBe('12 rue des Lilas bât 3')
+    expect(parseAddress('Devis 250 € au 12 rue des Lilas')).toBe('12 rue des Lilas')
     expect(parseAddress('Visita amanhã na Rua das Flores 12 às 10h')).toBeNull()
   })
 })
