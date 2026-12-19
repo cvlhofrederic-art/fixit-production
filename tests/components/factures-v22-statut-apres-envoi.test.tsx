@@ -4,7 +4,9 @@
 //
 // « Marquer envoyée » et « Envoyer par email » l'y ramenaient dans le navigateur, comme la liste V5 avant le
 // 02/12/2026 : même garde (STATUTS_APRES_ENVOI). L'e-mail part, le statut ne recule pas. Une facture encore brouillon
-// garde le comportement d'avant. Une facture annulée n'est pas dans la liste active (factureDocs). Données fictives.
+// garde le comportement d'avant. Une facture annulée n'est pas dans la liste active (factureDocs).
+// Facture émise relue de la base (« pending », la base prime au chargement) : « Envoyée » comme « envoye », comptée
+// parmi les envoyées, sans « Marquer envoyée » (comme la liste V5) ; elle était « Non envoyée ». Données fictives.
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup, within } from '@testing-library/react'
@@ -38,7 +40,7 @@ const facture = (status: string) => ({
 const APRES_ENVOI = ['payee', 'paid', 'rembourse', 'refunded', 'en_retard', 'overdue']
 
 type ProprietesFactures = Parameters<typeof FacturesSection>[0]
-function liste(doc: ReturnType<typeof facture>) {
+function liste(doc: ReturnType<typeof facture> & { paymentDue?: string }) {
   localStorage.setItem(CLE_DOCS, JSON.stringify([doc]))
   const setSavedDocuments = vi.fn()
   render(<FacturesSection {...({
@@ -95,5 +97,22 @@ describe('ancienne mise en page des factures — « Marquer envoyée » et « En
     expect(ouvrir).toHaveBeenCalledTimes(1)
     expect(statutsApres(setSavedDocuments, [doc])).toEqual(['envoye'])
     expect(documentsDuNavigateur().map(d => d.status)).toEqual(['envoye'])
+  })
+})
+
+describe('ancienne mise en page des factures — facture émise relue de la base (« pending »)', () => {
+  it('« Envoyée », comptée parmi les envoyées, sans « Marquer envoyée » (comme « envoye »)', () => {
+    const { ligne } = liste(facture('pending'))
+
+    expect(within(ligne).getByText('proDash.factures.envoyee')).toBeTruthy()
+    expect(within(ligne).queryByText('proDash.factures.nonEnvoyee')).toBeNull()
+    expect(within(ligne).queryByText('proDash.factures.marquerEnvoyee')).toBeNull()
+    expect(screen.getByText('proDash.factures.envoyees').parentElement?.querySelector('.v22-stat-val')?.textContent).toBe('1')
+  })
+
+  it('échéance passée : « Échue », comme avant', () => {
+    const { ligne } = liste({ ...facture('pending'), paymentDue: '2026-01-15' })
+
+    expect(within(ligne).getByText('proDash.factures.echue')).toBeTruthy()
   })
 })

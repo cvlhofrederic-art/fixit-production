@@ -274,7 +274,8 @@ export default function FacturesSection({
 
   const getStatusTag = (doc: PersistedDocument, isOverdue: boolean) => {
     if (isOverdue && doc.status !== 'envoye') return { cls: 'v22-tag v22-tag-red', label: t('proDash.factures.echue') }
-    if (doc.status === 'envoye') return { cls: 'v22-tag v22-tag-green', label: t('proDash.factures.envoyee') }
+    // « pending » : facture émise relue de la base (la base prime au chargement), même état que « envoye ».
+    if (doc.status === 'envoye' || doc.status === 'pending') return { cls: 'v22-tag v22-tag-green', label: t('proDash.factures.envoyee') }
     return { cls: 'v22-tag v22-tag-amber', label: t('proDash.factures.nonEnvoyee') }
   }
 
@@ -354,7 +355,7 @@ export default function FacturesSection({
           </div>
           <div className="v22-stat">
             <div className="v22-stat-label">{t('proDash.factures.envoyees')}</div>
-            <div className="v22-stat-val">{factureDocs.filter(d => d.status === 'envoye').length}</div>
+            <div className="v22-stat-val">{factureDocs.filter(d => d.status === 'envoye' || d.status === 'pending').length}</div>
           </div>
         </div>
       )}
@@ -394,7 +395,7 @@ export default function FacturesSection({
                       <td><span className={status.cls}>{status.label}</span></td>
                       <td style={{ textAlign: 'right' }}>
                         <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
-                          {doc.status !== 'envoye' && !STATUTS_APRES_ENVOI.has(doc.status ?? '') && (
+                          {doc.status !== 'envoye' && doc.status !== 'pending' && !STATUTS_APRES_ENVOI.has(doc.status ?? '') && (
                             <button className="v22-btn v22-btn-sm" onClick={(e) => {
                               e.stopPropagation()
                               const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
