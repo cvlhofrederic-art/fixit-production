@@ -19,7 +19,7 @@ import { toast } from 'sonner'
 import { useLocale } from '@/lib/i18n/context'
 import { estAppMobile } from '@/lib/app-mobile'
 import { surActivationClavier } from '@/lib/a11y/activation-clavier'
-import { cleDate, dateDeCle } from '@/lib/agenda/dates'
+import { cleDate, dateDeCle, dateLisible } from '@/lib/agenda/dates'
 import {
   COULEURS_AGENDA,
   chronogrammeFins,
@@ -374,7 +374,7 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
   const caseVide = (jour: string, heure: string) => ecriture ? {
     role: 'button' as const,
     tabIndex: 0,
-    'aria-label': `${isPt ? 'Novo evento' : 'Nouvel événement'} ${jour} ${heure}`,
+    'aria-label': `${isPt ? 'Novo evento' : 'Nouvel événement'} ${dateLisible(jour, dateLocale)} ${heure}`,
     onClick: () => nouvelEvenement(jour, heure),
     onKeyDown: surActivationClavier(() => nouvelEvenement(jour, heure)),
   } : {}
@@ -461,13 +461,13 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
                   background: absence.absent ? 'var(--tv-absence-bg, #FBE4E4)' : !duMois ? 'var(--tv-bg, #FAFAFA)' : '#fff' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 2 }}>
                     <button type="button" onClick={() => { setReference(jour); setVue('day') }}
-                      aria-label={d.toLocaleDateString(dateLocale, { weekday: 'long', day: 'numeric', month: 'long' })}
+                      aria-label={dateLisible(jour, dateLocale)}
                       style={{ all: 'unset', cursor: 'pointer', fontSize: 12, fontWeight: 700, width: 22, height: 22, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%',
                         ...(estAujourdhui ? { background: tv.primary, color: '#fff' } : { color: duMois ? tv.text : 'var(--tv-text-mid, #BBB)' }) }}>
                       {d.getDate()}
                     </button>
                     {ecriture && duMois && (
-                      <button type="button" onClick={() => nouvelEvenement(jour, null)} aria-label={`${isPt ? 'Novo evento' : 'Nouvel événement'} ${jour}`}
+                      <button type="button" onClick={() => nouvelEvenement(jour, null)} aria-label={`${isPt ? 'Novo evento' : 'Nouvel événement'} ${dateLisible(jour, dateLocale)}`}
                         style={{ all: 'unset', cursor: 'pointer', fontSize: 13, color: 'var(--tv-text-mid, #999)', padding: '0 4px' }}>+</button>
                     )}
                   </div>
@@ -638,7 +638,7 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
                 const el: ElementAgenda = { genre: 'reservation', cle: `r:${b.id}`, heure: b.booking_time?.slice(0, 5) ?? null, reservation: b }
                 return (
                   <li key={b.id} style={{ padding: '6px 0', borderBottom: '1px solid #F3F4F6', display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <span style={{ fontSize: 12, fontFamily: 'monospace', color: '#555', flexShrink: 0 }}>{b.booking_date} {b.booking_time?.slice(0, 5)}</span>
+                    <span style={{ fontSize: 12, fontFamily: 'monospace', color: '#555', flexShrink: 0 }}>{b.booking_date && dateLisible(b.booking_date, dateLocale, { day: 'numeric', month: 'short' })} {b.booking_time?.slice(0, 5)}</span>
                     <div style={{ flex: 1, minWidth: 0 }}>{etiquette(el, 'normale')}</div>
                   </li>
                 )
