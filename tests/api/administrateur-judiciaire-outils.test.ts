@@ -52,6 +52,9 @@ const requete = (corps: unknown) =>
 
 const texteDe = (contenu: Message['content']) => (typeof contenu === 'string' ? contenu : contenu.map((p) => p.text ?? '').join('\n'))
 
+// Décision du 18/12/2026 : aucun secours hors Anthropic pour le module.
+const SANS_SECOURS = { disableGroqFallback: true, disableCerebrasFallback: true }
+
 const DEVIS = [
   'DEVIS n° D-2026-118 — Toitures Nord SARL, SIRET 123 456 789 00012',
   'Contact : 06 12 34 56 78 · devis@toitures-nord.fr',
@@ -170,12 +173,16 @@ describe('/api/administrateur-judiciaire/outils', () => {
       expect(h.claude).not.toHaveBeenCalled()
     })
 
-    it('503 si aucune clé IA n’est configurée ; la lecture de facture exige Claude (pas de secours Groq)', async () => {
+    // Test modifié volontairement (décision du 18/12/2026) : l'analyse de devis et le projet de PV avaient un secours
+    // Groq (200 avec la seule clé Groq) ; il est supprimé, comme pour la lecture de facture.
+    it('503 si aucune clé Anthropic n’est configurée, même avec une clé Groq : aucun secours hors Anthropic', async () => {
       h.getSecret.mockImplementation(async () => '')
       expect((await POST(requete({ tache: 'analyse-devis', texte: DEVIS }))).status).toBe(503)
       h.getSecret.mockImplementation(async (cle: string) => (cle === 'GROQ_API_KEY' ? 'cle-groq' : ''))
       expect((await POST(requete({ tache: 'saisie-facture', fichier: PNG }))).status).toBe(503)
-      expect((await POST(requete({ tache: 'analyse-devis', texte: DEVIS }))).status).toBe(200)
+      expect((await POST(requete({ tache: 'analyse-devis', texte: DEVIS }))).status).toBe(503)
+      expect((await POST(requete({ tache: 'redaction-pv', copropriete: 'Le Clos des Vignes', resolutions: ['Approbation des comptes 2025'], contexte: CONTEXTE_PV }))).status).toBe(503)
+      expect(h.claude).not.toHaveBeenCalled()
     })
 
     it('502 si l’appel IA échoue (le client affiche alors un toast, sans résultat fictif)', async () => {
@@ -205,7 +212,7 @@ describe('/api/administrateur-judiciaire/outils', () => {
       expect(utilisateur).not.toContain('devis@toitures-nord.fr')
       expect(opts.max_tokens).toBe(2500)
       expect(opts.response_format).toBeUndefined()
-      expect(config).toEqual({ effort: 'medium' })
+      expect(config).toEqual({ effort: 'medium', ...SANS_SECOURS })
     })
 
     it('SIRET d’un bloc et lignes « 25 chemin de câble… » restent lisibles (contrôles du devis)', async () => {
@@ -253,7 +260,7 @@ describe('/api/administrateur-judiciaire/outils', () => {
       expect(demande).toContain('Copropriété : Le Clos des Vignes')
       expect(demande.indexOf('1. Vote des travaux de toiture')).toBeLessThan(demande.indexOf('2. Approbation des comptes 2025'))
       expect(opts.max_tokens).toBe(4000)
-      expect(config).toEqual({ effort: 'medium' })
+      expect(config).toEqual({ effort: 'medium', ...SANS_SECOURS })
     })
 
     it('rétablit l’adresse masquée que le modèle recopie dans le PV', async () => {
@@ -342,7 +349,7 @@ describe('/api/administrateur-judiciaire/outils', () => {
       // Adresse de l'immeuble en clair : elle sert à reconnaître la copropriété sur la facture.
       expect(systeme).toContain('8 rue des Vendanges, 69000 Lyon')
       expect(opts.response_format).toEqual({ type: 'json_object' })
-      expect(config).toEqual({ effort: 'low', disableGroqFallback: true })
+      expect(config).toEqual({ effort: 'low', ...SANS_SECOURS })
     })
 
     it('accepte un PDF', async () => {

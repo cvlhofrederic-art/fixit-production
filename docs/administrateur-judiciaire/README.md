@@ -16,6 +16,9 @@ Logiciel du syndic judiciaire / administrateur provisoire de copropriété (loi 
 - Données : base locale du navigateur (IndexedDB via Dexie, base `vitfix-administrateur-judiciaire`), mode
   **démonstration** (date figée au 04/06/2026, jeu de données de démo) ou **données réelles** (date du jour, base vide).
   Aucune donnée n'est envoyée au serveur à ce stade, sauf la boucle prestataire ci-dessous.
+- IA : décision du 18/12/2026 : aucun secours hors Anthropic pour le module (routes `agent` et `outils` : ni Groq, ni
+  Cerebras ; sans clé Anthropic, réponse 503 sans appel réseau). Tests :
+  `tests/api/administrateur-judiciaire-ia-sans-secours.test.ts`.
 - Boucle prestataire (écran « Ordres de service ») : « Envoyer au prestataire » transmet une intervention à un
   prestataire Vitfix du cabinet (fiche `syndic_artisans` avec compte), **réellement, même en mode démonstration** :
   mission `syndic_missions` sans signalement (`demandeur_role = 'administrateur_judiciaire'`), ordre de mission dans

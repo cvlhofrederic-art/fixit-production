@@ -10,7 +10,7 @@ import { NextRequest } from 'next/server'
 
 const h = vi.hoisted(() => ({
   utilisateur: { id: 'u-aj', email: 'admin@exemple.fr', app_metadata: { role: 'super_admin' } } as Record<string, unknown> | null,
-  getSecret: vi.fn(async (cle: string) => (cle === 'ANTHROPIC_API_KEY' ? 'cle-factice' : '')),
+  getSecret: vi.fn(async (cle: string): Promise<string> => (cle === 'ANTHROPIC_API_KEY' ? 'cle-factice' : '')),
   claude: vi.fn(async (_opts: { messages: Array<{ role: string; content: string }> }, _config?: unknown) => ({
     choices: [{ message: { content: 'Réponse de Fixy' } }],
     model: 'claude-sonnet-5-5',
@@ -42,6 +42,9 @@ const requete = (corps: unknown) =>
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(corps),
   })
+
+// Décision du 18/12/2026 : aucun secours hors Anthropic pour le module.
+const SANS_SECOURS = { disableGroqFallback: true, disableCerebrasFallback: true }
 
 const CONTEXTE = {
   dateDuJour: '2026-06-04',
@@ -92,7 +95,7 @@ describe('/api/administrateur-judiciaire/agent', () => {
     expect(systeme.content).not.toContain('06 12 34 56 78')
     expect(opts.messages.slice(1).map(m => m.role)).toEqual(['user', 'assistant', 'user'])
     expect(opts.messages[3].content).toBe('Qui sont les débiteurs ?')
-    expect(config).toEqual({ effort: 'low', cacheSysteme: true })
+    expect(config).toEqual({ effort: 'low', cacheSysteme: true, ...SANS_SECOURS })
   })
 
   it('Alfredo rédige un courriel en texte simple, les autres agents en Markdown léger', async () => {
@@ -106,7 +109,7 @@ describe('/api/administrateur-judiciaire/agent', () => {
 
   it('Max réfléchit davantage (effort medium)', async () => {
     await POST(requete({ agent: 'max', message: 'Quelle majorité pour désigner le syndic ?', contexte: CONTEXTE }))
-    expect(h.claude.mock.calls[0][1]).toEqual({ effort: 'medium', cacheSysteme: true })
+    expect(h.claude.mock.calls[0][1]).toEqual({ effort: 'medium', cacheSysteme: true, ...SANS_SECOURS })
   })
 
   it('rétablit dans la réponse une donnée masquée que le modèle a recopiée', async () => {
@@ -153,6 +156,15 @@ describe('/api/administrateur-judiciaire/agent', () => {
     const res = await POST(requete({ agent: 'tempo', message: 'Échéances ?' }))
     expect(res.status).toBe(503)
     h.getSecret.mockImplementation(async (cle: string) => (cle === 'ANTHROPIC_API_KEY' ? 'cle-factice' : ''))
+  })
+
+  it('503 sans appel avec la seule clé Groq : plus de secours hors Anthropic (décision du 18/12/2026)', async () => {
+    h.getSecret.mockImplementation(async (cle: string) => (cle === 'GROQ_API_KEY' ? 'cle-groq' : ''))
+    const res = await POST(requete({ agent: 'tempo', message: 'Échéances ?' }))
+    h.getSecret.mockImplementation(async (cle: string) => (cle === 'ANTHROPIC_API_KEY' ? 'cle-factice' : ''))
+    expect(res.status).toBe(503)
+    expect(await res.json()).toEqual({ error: 'ia_indisponible' })
+    expect(h.claude).not.toHaveBeenCalled()
   })
 
   it('502 si l’appel IA échoue (le client affiche alors la réponse type)', async () => {
