@@ -12,9 +12,10 @@
  * d'un document sous ce document (à sa place s'il vient d'être retiré), celui de « Atualizar » au-dessus du pied,
  * celui d'une relecture automatique en haut ; un document retiré se dit à sa place, nommé ; un refus définitif retire
  * la fiche gardée, une coupure de réseau, une session expirée, un 429 ou un 5xx la gardent (avec ses dates, plus
- * « Hoje », le lendemain) ; de deux relectures qui se croisent, la fiche affichée n'est jamais remplacée par une plus
- * ancienne et seule la dernière lancée dit l'échec ; rien ne s'ouvre une fois la fiche quittée. L'horloge du
- * téléphone est figée au 18/12/2026, le jour de la fiche simulée.
+ * « Hoje », le lendemain) ; de deux relectures qui se croisent, la fiche affichée n'est jamais remplacée ni retirée
+ * par une plus ancienne et seule la dernière lancée dit l'échec, sans effacer celui d'un document dit après son
+ * lancement ; rien ne s'ouvre une fois la fiche quittée. L'horloge du téléphone est figée au 18/12/2026, le jour de la
+ * fiche simulée.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -610,6 +611,59 @@ describe('fiche d’une obra', () => {
     await act(async () => lectures[1].livrer(FICHE))
     expect(screen.queryByText('Betonagem da laje')).not.toBeInTheDocument()
     expect(screen.getByRole('alert')).toHaveTextContent('Esta obra não lhe está atribuída (ou já não está em curso).')
+  })
+
+  it('deux relectures qui se croisent : le refus définitif de la plus ancienne, arrivé après la fiche de la dernière, ne la retire pas', async () => {
+    const lectures = lecturesEnAttente()
+    rendreFiche()
+    await act(async () => lectures[0].livrer(FICHE))
+    await screen.findAllByText('Betonagem da laje')
+    fireEvent.click(screen.getByRole('button', { name: 'Atualizar' }))
+    await act(async () => {
+      window.dispatchEvent(new Event('online'))
+    })
+
+    // La dernière lancée rend la fiche à jour ; la plus ancienne est refusée ensuite (obra plus affectée, d'après elle).
+    await act(async () => lectures[2].livrer({ ...FICHE, documents: [COLA] }))
+    await act(async () => lectures[1].echouer(new ErreurApi(404, 'chantier_non_affecte')))
+    expect(screen.getByRole('button', { name: /Cola de azulejo/ })).toBeEnabled()
+    expect(screen.getAllByText('Betonagem da laje')).toHaveLength(2)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Atualizar' })).toBeEnabled()
+  })
+
+  it('relecture lancée avant l’échec d’un document : en réussissant, elle ne l’efface pas', async () => {
+    const lectures: Array<(fiche: FicheObraEquipa) => void> = []
+    reseau({
+      fiche: () =>
+        new Promise(livrer => {
+          lectures.push(livrer)
+        }),
+      lien: async () => {
+        throw new ErreurApi(500, 'erreur_serveur')
+      },
+    })
+    rendreFiche()
+    await act(async () => lectures[0](FICHE))
+    const cola = await screen.findByRole('button', { name: /Cola de azulejo/ })
+
+    // Retour au premier plan : une relecture part ; pendant qu'elle attend, le salarié touche un document, qui échoue.
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(lectures).toHaveLength(2)
+    fireEvent.click(cola)
+    const alerte = await screen.findByRole('alert')
+    expect(alerte).toHaveTextContent('O serviço não está disponível de momento. Tente de novo dentro de instantes.')
+    expect(cola.nextElementSibling).toBe(alerte)
+
+    // La relecture réussit ensuite : le document ne s'est pas ouvert, son échec reste dit sous lui.
+    await act(async () => lectures[1](FICHE))
+    expect(screen.getByRole('button', { name: 'Atualizar' })).toBeEnabled()
+    expect(screen.getByRole('alert')).toHaveTextContent('O serviço não está disponível de momento.')
+    expect(screen.getByRole('button', { name: /Cola de azulejo/ }).nextElementSibling).toBe(screen.getByRole('alert'))
+    expect(m.ouvrir).not.toHaveBeenCalled()
   })
 
   it('deux relectures qui se croisent : la plus ancienne, réussie après l’échec de la dernière, n’efface pas cet échec', async () => {

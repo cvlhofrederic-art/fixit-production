@@ -15,7 +15,8 @@
 // Un échec se dit là où le salarié regarde : sous le document touché (à sa place s'il vient d'être retiré), au-dessus
 // du pied pour « Atualizar », en haut sinon (premier chargement, retour au premier plan ou du réseau, fiche retirée).
 // Deux lectures qui se croisent (« Atualizar », retour du réseau…) : la fiche affichée n'est jamais remplacée par celle
-// d'une lecture lancée avant elle, et seule la dernière lancée dit l'échec (ou l'efface).
+// d'une lecture lancée avant elle, et seule la dernière lancée dit l'échec (ou l'efface). L'échec d'un document n'est
+// effacé que par une lecture lancée après lui : le document ne s'est pas ouvert pour autant.
 // Un refus qui ne passera pas en relisant (obra plus affectée, compte sans accès) retire la fiche gardée ; une coupure
 // de réseau, une session expirée, un 429 ou un 5xx la gardent, encore utile hors ligne.
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
@@ -104,14 +105,17 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
   const [ouverture, setOuverture] = useState<string | null>(null)
   // Faux une fois la fiche quittée (« ‹ Obras ») : une adresse arrivée ensuite n'ouvre rien par-dessus la liste.
   const montee = useRef(true)
-  // Lectures de la fiche, numérotées : la dernière lancée, et celle dont la fiche est affichée.
+  // Lectures de la fiche, numérotées : la dernière lancée, celle dont la fiche est affichée, et la dernière lancée
+  // quand l'échec d'un document s'est dit (une lecture lancée avant cet échec ne l'efface pas en réussissant).
   const lancee = useRef(0)
   const affichee = useRef(0)
+  const lanceeAvantEchec = useRef(0)
 
   // Lit la fiche. `place` : où dire un échec (au-dessus du pied pour « Atualizar », là où le salarié a touché) ;
   // `siAJour` : l'échec à dire même si la fiche relue est à jour (document retiré entre-temps). Deux lectures qui se
   // croisent : la fiche reçue (ou retirée par un refus définitif) s'applique si aucune lecture lancée après elle ne
-  // l'a déjà fait ; seule la dernière lancée dit l'échec (ou l'efface) et termine l'attente.
+  // l'a déjà fait ; seule la dernière lancée dit l'échec (ou l'efface, sauf celui d'un document dit après son
+  // lancement) et termine l'attente.
   const charger = useCallback(async (place: PlaceEchec = { lieu: 'fiche' }, siAJour: EchecLisible | null = null) => {
     const numero = ++lancee.current
     const derniere = () => numero === lancee.current
@@ -130,7 +134,10 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
         setFiche(recue)
         setChargement(false)
       }
-      if (derniere()) setEchec(siAJour === null ? null : { ...siAJour, ...place })
+      if (derniere()) {
+        if (siAJour !== null) setEchec({ ...siAJour, ...place })
+        else if (numero > lanceeAvantEchec.current) setEchec(null)
+      }
     } catch (cause) {
       if (refusDefinitif(cause) && plusRecente()) setFiche(null)
       if (derniere()) setEchec({ ...echecApi(cause, 'obra', langue), ...place })
@@ -180,7 +187,10 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
     // document affiché avant lui).
     const ordre = documentsParCategorie(fiche?.documents ?? []).flatMap(groupe => groupe.documents.map(d => d.id))
     const place: PlaceEchec = { lieu: 'documents', documents: ordre.slice(0, ordre.indexOf(choisi.id) + 1).reverse() }
-    const signaler = (lisible: EchecLisible) => setEchec({ ...lisible, ...place })
+    const signaler = (lisible: EchecLisible) => {
+      lanceeAvantEchec.current = lancee.current
+      setEchec({ ...lisible, ...place })
+    }
     try {
       let adresse: string
       try {
