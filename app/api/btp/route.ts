@@ -6,7 +6,10 @@ import { getAuthUser } from '@/lib/auth-helpers'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
 import { PLAFONDS_LECTURE_BTP } from '@/lib/btp/plafonds-lecture'
-import { MESSAGE_FICHE_INTROUVABLE, tableQuiRetient, traduireErreurBase, type ErreurBase } from '@/lib/btp/erreurs-base-btp'
+import {
+  MESSAGE_FICHE_INTROUVABLE, langueDeLEcran, tableQuiRetient, traduireErreurBase,
+  type ErreurBase, type LangueMessages, type Traductions,
+} from '@/lib/btp/erreurs-base-btp'
 import { reponsePerimetreIllisible } from '@/lib/btp/titulaire-documents'
 import {
   BTP_TABLES_ECRIVABLES, COLONNES_SYSTEME, FORMAT_UUID, dejaEnregistre, memeValeur, referencesDeLigne, valeursHorsBornes,
@@ -321,9 +324,12 @@ const CONTRATS_PAR_ROLE: Record<string, string[]> = {
 
 const MESSAGE_LISTE_MEMBRES_INVALIDE = 'Enregistrement refusé : la liste des membres de l\'équipe est invalide.'
 
-/** La base a répondu en erreur pendant une écriture ; `messageUtilisateur` remplace alors « Erreur serveur ». */
+/**
+ * La base a répondu en erreur pendant une écriture ; `messageUtilisateur` remplace alors « Erreur serveur » : un texte
+ * par langue (envoyé dans celle de l'écran), ou un texte unique qui contient déjà les deux langues.
+ */
 class ErreurEcriture extends Error {
-  constructor(readonly erreurBase: ErreurBase, readonly messageUtilisateur?: string, readonly statut = 500) {
+  constructor(readonly erreurBase: ErreurBase, readonly messageUtilisateur?: string | Traductions, readonly statut = 500) {
     super('écriture en erreur')
   }
 }
@@ -370,13 +376,16 @@ async function rattachementsEtrangers(userId: string, table: TableEcrivable, lig
 }
 
 /** Membres liés à l'équipe (identifiants en minuscules). `messageUtilisateur` : ce que l'écran lit si la lecture échoue. */
-async function lireMembresLies(equipeId: string, messageUtilisateur?: string): Promise<Set<string>> {
+async function lireMembresLies(equipeId: string, messageUtilisateur?: Traductions): Promise<Set<string>> {
   const { data, error } = await supabaseAdmin.from('equipe_membres_btp').select('membre_id').eq('equipe_id', equipeId)
   if (error) throw new ErreurEcriture(error, messageUtilisateur)
   return new Set(((data ?? []) as { membre_id: unknown }[]).map(l => String(l.membre_id).toLowerCase()))
 }
 
-const MESSAGE_MEMBRES_NON_MIS_A_JOUR = 'L\'équipe est enregistrée, mais la liste de ses membres n\'a pas pu être mise à jour. Réessayez dans un instant.'
+const MESSAGE_MEMBRES_NON_MIS_A_JOUR: Traductions = {
+  fr: 'L\'équipe est enregistrée, mais la liste de ses membres n\'a pas pu être mise à jour. Réessayez dans un instant.',
+  pt: 'A equipa foi guardada, mas não foi possível atualizar a lista dos seus membros. Tente novamente dentro de instantes.',
+}
 
 /**
  * Membres d'une équipe ramenés à la liste reçue, en n'écrivant que la différence avec les liens enregistrés : seuls les
@@ -410,7 +419,10 @@ async function lierMembresDeLaNouvelleEquipe(userId: string, equipeId: string, m
   if (!error) return
   const { error: erreurRetrait } = await supabaseAdmin.from('equipes_btp').delete().eq('id', equipeId).eq('owner_id', userId)
   if (erreurRetrait) logger.error('[btp] équipe créée sans ses membres, retrait impossible', { id: equipeId, code: erreurRetrait.code })
-  throw new ErreurEcriture(error, 'L\'équipe n\'a pas été créée : ses membres n\'ont pas pu être enregistrés. Réessayez dans un instant.')
+  throw new ErreurEcriture(error, {
+    fr: 'L\'équipe n\'a pas été créée : ses membres n\'ont pas pu être enregistrés. Réessayez dans un instant.',
+    pt: 'A equipa não foi criada: não foi possível guardar os seus membros. Tente novamente dentro de instantes.',
+  })
 }
 
 /**
@@ -636,9 +648,10 @@ async function creer(userId: string, table: TableEcrivable, donnees: unknown): P
  */
 async function refusFaceALaFiche(
   userId: string, table: TableEcrivable, id: string, ligne: Ligne, hors: HorsBornes[], etrangeres: Reference[],
+  langue: LangueMessages,
 ): Promise<NextResponse | null> {
   const enBase = await lireFiche(table, id, userId)
-  if (!enBase) return refus(MESSAGE_FICHE_INTROUVABLE, 404)
+  if (!enBase) return refus(MESSAGE_FICHE_INTROUVABLE[langue], 404)
   const message = refusBornes(hors, ligne, enBase)
   if (message) return refus(message)
   const nouveaux = await rattachementsNouveaux(etrangeres, enBase, id)
@@ -654,6 +667,7 @@ async function refusFaceALaFiche(
 
 async function modifier(
   userId: string, table: TableEcrivable, id: string, donnees: unknown, paysDeLEcran: PaysObra | null = null,
+  langue: LangueMessages = 'fr',
 ): Promise<NextResponse> {
   if (!estObjet(donnees)) return refus('Données invalides')
   const contrat = verifierContrat(table, donnees)
@@ -668,7 +682,7 @@ async function modifier(
   const etrangeres = await rattachementsEtrangers(userId, table, ligne, membres)
   const hors = valeursHorsBornes(table, ligne)
   if (hors.length > 0 || etrangeres.length > 0) {
-    const refusEnBase = await refusFaceALaFiche(userId, table, id, ligne, hors, etrangeres)
+    const refusEnBase = await refusFaceALaFiche(userId, table, id, ligne, hors, etrangeres, langue)
     if (refusEnBase) return refusEnBase
   }
 
@@ -838,6 +852,8 @@ export async function POST(request: NextRequest) {
   const parsed = btpBodySchema.safeParse(rawBody)
   if (!parsed.success) return NextResponse.json({ error: 'Données invalides', details: parsed.error.flatten().fieldErrors }, { status: 400 })
   const { table, action, data, id } = parsed.data
+  // Messages d'échec dans la langue de l'écran qui écrit : chemin de sa page (Referer), puis cookie (langueDeLEcran).
+  const langue = langueDeLEcran(cheminDeLaPage(request), request.cookies.get('locale')?.value)
 
   // Réglages : une seule ligne par compte, écrite seulement par upsert_settings.
   if (table === 'settings_btp' && action !== 'upsert_settings') {
@@ -864,13 +880,23 @@ export async function POST(request: NextRequest) {
       case 'import': return await reprendre(societeId, table, data)
       case 'upsert_settings': return await enregistrerReglages(societeId, data)
       case 'insert': return await creer(societeId, table, data)
-      case 'update': return id ? await modifier(societeId, table, id, data, paysDeLaLangue(request.cookies.get('locale')?.value)) : refus('Action invalide')
+      case 'update': return id ? await modifier(societeId, table, id, data, paysDeLaLangue(request.cookies.get('locale')?.value), langue) : refus('Action invalide')
       case 'delete': return id ? await supprimer(societeId, table, id) : refus('Action invalide')
       default: return refus('Action invalide')
     }
   } catch (err) {
-    return reponseEchecEcriture(err, table, action)
+    return reponseEchecEcriture(err, table, action, langue)
   }
+}
+
+/**
+ * Chemin de la page qui écrit (/pt/pro/dashboard…), lu dans l'en-tête Referer : le navigateur ne l'envoie en entier
+ * qu'aux appels de même origine (Referrer-Policy strict-origin-when-cross-origin, next.config.ts), comme l'appel relatif
+ * à /api/btp. Null s'il manque ou ne se lit pas ; réduit à l'origine, il donne « / », sans langue : le cookie décide.
+ */
+function cheminDeLaPage(request: NextRequest): string | null {
+  const page = request.headers.get('referer')
+  return page && URL.canParse(page) ? new URL(page).pathname : null
 }
 
 /** Ce que le journal du serveur garde d'un échec d'écriture : le message de la base, sinon celui de l'erreur. */
@@ -882,14 +908,15 @@ function detailPourLeJournal(err: unknown, erreurBase: ErreurBase | null): unkno
 /**
  * Réponse à une écriture qui a échoué : le message prévu par la route, sinon le refus de la base traduit en message
  * clair (fiche rattachée, fiche introuvable, contrainte, format), jamais le détail brut de la base (constats
- * donnees-btp-12, base-de-donnees-13, api-coeur-15).
+ * donnees-btp-12, base-de-donnees-13, api-coeur-15). Message dans la langue de l'écran qui écrit (`langue`).
  */
-function reponseEchecEcriture(err: unknown, table: TableEcrivable, action: string): NextResponse {
+function reponseEchecEcriture(err: unknown, table: TableEcrivable, action: string, langue: LangueMessages): NextResponse {
   const erreurBase = err instanceof ErreurEcriture ? err.erreurBase : null
   logger.error(`[btp] POST ${table} ${action} error`, { code: erreurBase?.code, error: detailPourLeJournal(err, erreurBase) })
   if (err instanceof ErreurEcriture && err.messageUtilisateur) {
-    return NextResponse.json({ error: err.messageUtilisateur }, { status: err.statut })
+    const message = typeof err.messageUtilisateur === 'string' ? err.messageUtilisateur : err.messageUtilisateur[langue]
+    return NextResponse.json({ error: message }, { status: err.statut })
   }
-  const { status, message } = traduireErreurBase(erreurBase, action, table)
+  const { status, message } = traduireErreurBase(erreurBase, action, table, langue)
   return NextResponse.json({ error: message }, { status })
 }
