@@ -10,11 +10,14 @@ import { supabaseAdmin } from '@/lib/supabase-server'
 import { getAuthUser } from '@/lib/auth-helpers'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
+import { neutraliserCelluleCsv } from '@/lib/securite/cellule-csv'
 
+// Nom, téléphone et notes sont saisis par le client : formule neutralisée AVANT la mise entre guillemets. Guillemets
+// aussi pour « ; » (séparateur d'Excel réglé en français) et un retour chariot seul (fin de ligne) : sinon la suite de
+// la valeur ouvrirait une nouvelle cellule, elle non neutralisée.
 function escapeCsv(value: unknown): string {
-  if (value === null || value === undefined) return ''
-  const str = String(value)
-  if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+  const str = neutraliserCelluleCsv(value)
+  if (str.includes(',') || str.includes(';') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
     return `"${str.replace(/"/g, '""')}"`
   }
   return str
