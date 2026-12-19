@@ -29,9 +29,10 @@ import {
 } from '@/lib/devis-types'
 import { titleCaseAddress, stableDocId, isStableDocId } from '@/lib/devis-utils'
 import { ID_TABLE_ACOMPTES_DEDUITS } from '@/lib/facture-depuis-devis'
-import { codeStatutJuridiqueBtp, couvertureAssuranceBtp, mentionIdentificationBtp, statutAvecCapitalSocial, statutJuridiqueInitialBtp, statutPortugais } from '@/lib/statut-juridique-btp'
+import { codeStatutJuridiqueBtp, couvertureAssuranceBtp, documentExistant, mentionIdentificationBtp, statutAvecCapitalSocial, statutJuridiqueInitialBtp, statutPortugais } from '@/lib/statut-juridique-btp'
 import { estClientProfessionnel, formaterImmatriculationRcs, ligneTvaHorsClassique } from '@/lib/devis-btp-affichage'
-import { decouperAdresse } from '@/lib/devis-prerempli'
+import { decouperAdresse, libellePrixCatalogue, prixUniqueDuCatalogue } from '@/lib/devis-prerempli'
+import { descriptionAvecFourchette } from '@/lib/service-utils'
 import { fmtQty, fmtN, fmtN4 } from '@/lib/devis-format'
 import { svgToImageDataUrl } from '@/lib/signature-canvas'
 import {
@@ -195,6 +196,12 @@ const TYPES_ASSURANCE = [
 
 const fmt = (n: number) =>
   n.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €'
+
+/** Nom d'un élément du catalogue dans les listes : son prix repris par la ligne, sinon sa fourchette ; sur devis, rien. */
+const nomEtPrixCatalogue = (s: ServiceBasic) => {
+  const prix = libellePrixCatalogue(s, fmt)
+  return prix ? `${s.name} — ${prix}` : s.name
+}
 
 /**
  * Largeurs des colonnes des tableaux de lignes (Désignation, Qté, Unité, Prix, [Remise], TVA,
@@ -507,6 +514,17 @@ export default function DevisFactureFormBTP({
   // 09/12/2026). Une adresse venue d'ailleurs reste telle quelle : reçue sans champ détaillé (le pays seul), ou apportée
   // par le client importé de la base (selectClient).
   const adresseComposee = React.useRef<string | null>(null)
+  // Document déjà enregistré (documentExistant ; un duplicata est neuf) avec ses propres champs détaillés : son adresse
+  // reste celle qu'il porte tant que ces champs sont ceux qu'il a enregistrés. Composée avant le 18/12/2026, elle écrit
+  // le pays en français, « Autre » compris : recomposée à l'ouverture, elle changeait (sauvegarde automatique, PDF d'un
+  // document émis).
+  const champsAdresse = [clientStreet, clientFloor, clientApartmentNumber, clientPostalCode, clientCity, clientCountry].join('\n')
+  const [adresseEnregistree] = useState(() => {
+    const adresse = initialData?.clientAddress || ''
+    return documentExistant(initialData) && !adresseDecoupee && adresse.trim()
+      ? { adresse, champs: champsAdresse }
+      : null
+  })
   useEffect(() => {
     const parts: string[] = []
     if (clientStreet.trim()) parts.push(clientStreet.trim())
@@ -517,13 +535,17 @@ export default function DevisFactureFormBTP({
     if (fa) parts.push(fa)
     const cityLine = [clientPostalCode.trim(), clientCity.trim()].filter(Boolean).join(' ')
     if (cityLine) parts.push(cityLine)
-    // Règle d'origine, indépendante de la langue : l'adresse d'un document déjà enregistré se recompose à l'identique
-    // à l'ouverture (sauvegarde automatique), sur /fr comme sur /pt. Seule la France est omise.
-    if (clientCountry.trim() && clientCountry.trim() !== 'France') parts.push(clientCountry.trim())
+    // Pays dans la langue du document (txDoc) : « Suíça » sur un orçamento, « Suisse » sur un devis ; la valeur du
+    // sélecteur reste française. Ni la France, omise depuis l'origine, ni « Autre », qui n'est pas un pays (18/12/2026).
+    const pays = clientCountry.trim()
+    if (pays && pays !== 'France' && pays !== 'Autre') parts.push(txDoc(pays))
     // Le pays seul n'est pas une adresse : sans rue, étage, appartement, code postal ni ville, l'adresse reçue reste
     // telle quelle (elle devenait « Portugal » pour une société portugaise, 09/12/2026).
     const adresseDetaillee = Boolean(clientStreet.trim() || fa || cityLine)
-    if (adresseDetaillee) {
+    if (adresseDetaillee && adresseEnregistree?.champs === champsAdresse) {
+      adresseComposee.current = adresseEnregistree.adresse
+      setClientAddress(adresseEnregistree.adresse)
+    } else if (adresseDetaillee) {
       const composee = parts.join(', ')
       adresseComposee.current = composee
       setClientAddress(composee)
@@ -532,7 +554,7 @@ export default function DevisFactureFormBTP({
       adresseComposee.current = null
       setClientAddress((actuelle) => (actuelle === derniere ? '' : actuelle))
     }
-  }, [clientStreet, clientFloor, clientApartmentNumber, clientPostalCode, clientCity, clientCountry])
+  }, [clientStreet, clientFloor, clientApartmentNumber, clientPostalCode, clientCity, clientCountry, champsAdresse, adresseEnregistree, txDoc])
 
   const [interventionAddress, setInterventionAddress] = useState(initialData?.interventionAddress || '')
   const [interventionBatiment, setInterventionBatiment] = useState(initialData?.interventionBatiment || '')
@@ -832,10 +854,12 @@ export default function DevisFactureFormBTP({
       .map(p => {
         // Unité du catalogue → identifiant court du devis (UNIT_CATALOGUE_TO_DEVIS), notée pour selectMotif
         const descWithUnit = `${p.description || ''} [unit:${mapCatalogueUnit(p.unit)}]`.trim()
+        // Fourchette du module (minimum, maximum), lue comme celle des prestations publiées (prixUniqueDuCatalogue).
         return {
           id: `btp_${p.id}`,
           name: p.name,
           price_ht: p.price?.min || 0,
+          price_ttc: p.price?.max || 0,
           description: descWithUnit,
         }
       })
@@ -844,14 +868,15 @@ export default function DevisFactureFormBTP({
     return [...supaServices, ...localPrest.filter(lp => !names.has(lp.name.toLowerCase()))]
   }, [services, catalogueBTP])
 
-  // Matériaux du même catalogue (type === 'mat')
+  // Matériaux du même catalogue (type === 'mat'). Leur fourchette est notée dans l'étiquette de la description, comme
+  // celle d'une prestation publiée : la liste l'affiche (nomEtPrixCatalogue) ; price_ht est le prix que la ligne
+  // reprend, une fourchette ou « sur devis » restant à chiffrer (prixUniqueDuCatalogue).
   const allMaterials = useMemo(() => catalogueBTP
     .filter(p => p.type === 'mat')
-    .map(p => ({
-      id: `btp_mat_${p.id}`,
-      name: p.name,
-      price_ht: p.price?.min || 0,
-    })), [catalogueBTP])
+    .map(p => {
+      const description = descriptionAvecFourchette('', { unit: mapCatalogueUnit(p.unit), min: p.price?.min || 0, max: p.price?.max || 0 })
+      return { id: `btp_mat_${p.id}`, name: p.name, description, price_ht: prixUniqueDuCatalogue({ description }) }
+    }), [catalogueBTP])
 
   /* ──────── Calculs ──────── */
 
@@ -1374,7 +1399,6 @@ export default function DevisFactureFormBTP({
     setClientEmail(c.email || '')
     setClientPhone(c.phone || '')
     setClientSiret(c.siret || '')
-    setClientAddress(c.mainAddress || c.address || '')
     // BTP — pré-remplir les champs détaillés s'ils existent (clients créés avec le nouveau format)
     const cAny = c as Record<string, unknown>
     // Fiche sans champs détaillés (client d'un rendez-vous, ancienne fiche) : son adresse sur une ligne y est découpée,
@@ -1384,6 +1408,12 @@ export default function DevisFactureFormBTP({
       .some((cle) => typeof cAny[cle] === 'string' && (cAny[cle] as string).trim() !== '')
     const adresseFiche = (c.mainAddress || c.address || '').trim()
     const decoupee = !ficheDetaillee && adresseFiche ? decouperAdresse(adresseFiche) : null
+    // Fiche qui donne une rue, un étage, un appartement, un code postal ou une ville : l'adresse du document est
+    // composée de ces champs (effet plus haut), pays dans la langue du document. Recopiée, celle de la fiche (pays en
+    // français, « Autre ») restait quand ces champs étaient déjà à l'écran : client importé deux fois (18/12/2026).
+    if (!ficheDetaillee && !decoupee?.rue && !decoupee?.codePostal && !decoupee?.ville) {
+      setClientAddress(c.mainAddress || c.address || '')
+    }
     // Même règle que la base clients (type B2B ou SIRET) : un client pro passe en « Professionnel »,
     // avec raison sociale et SIRET ; le type restait sur « Particulier » à l'import.
     setClientType(estClientProfessionnel(cAny) ? 'professionnel' : 'particulier')
@@ -1914,7 +1944,9 @@ export default function DevisFactureFormBTP({
     const service = allServices.find(s => s.id === serviceId)
     if (!service) return
 
-    const price = tvaEnabled ? (service.price_ht || 0) : (service.price_ttc || service.price_ht || 0)
+    // Le catalogue enregistre une fourchette (minimum dans price_ht, maximum dans price_ttc) : un prix unique est repris
+    // tel quel ; une fourchette ou « sur devis » reste à chiffrer, comme sur les lignes préremplies (lib/devis-prerempli.ts).
+    const price = prixUniqueDuCatalogue(service)
     // Parse unit from description metadata [unit:m2]
     const descRaw = service.description || ''
     const unitMatch = descRaw.match(/\[unit:(\w+)\]/)
@@ -1983,7 +2015,7 @@ export default function DevisFactureFormBTP({
                tvaRate: tauxTvaDefaut, totalHT: montantNetLigne(line.qty || 0, price, line.remise),
                etapes: copiedEtapes.length > 0 ? copiedEtapes : undefined }
     }))
-  }, [allServices, catalogueBTP, tvaEnabled, tauxTvaDefaut])
+  }, [allServices, catalogueBTP, tauxTvaDefaut])
 
   // svgToImageDataUrl : extrait dans lib/signature-canvas.ts (partagé avec le
   // formulaire artisan, audit 2026-06-10).
@@ -2727,6 +2759,7 @@ export default function DevisFactureFormBTP({
                   <option value="Belgique">{tx('Belgique')}</option>
                   <option value="Suisse">{tx('Suisse')}</option>
                   <option value="Luxembourg">{tx('Luxembourg')}</option>
+                  <option value="Espagne">{tx('Espagne')}</option>
                   <option value="Autre">{tx('Autre')}</option>
                 </select>
               </div>
@@ -3024,7 +3057,7 @@ export default function DevisFactureFormBTP({
                                   style={{ padding: '7px 10px', cursor: 'pointer', fontSize: 11, borderBottom: '1px solid #f5f5f5', transition: 'background .1s' }}
                                   onMouseEnter={(e) => (e.currentTarget.style.background = '#f7f7f5')}
                                   onMouseLeave={(e) => (e.currentTarget.style.background = '#fff')}>
-                                  {s.name}{s.price_ht ? ` — ${fmt(s.price_ht)}` : ''}
+                                  {nomEtPrixCatalogue(s)}
                                 </div>
                               ))}
                             </div>
@@ -3177,7 +3210,7 @@ export default function DevisFactureFormBTP({
                                   style={{ padding: '7px 10px', cursor: 'pointer', fontSize: 11, borderBottom: '1px solid #f5f5f5', transition: 'background .1s' }}
                                   onMouseEnter={(e) => (e.currentTarget.style.background = '#f7f7f5')}
                                   onMouseLeave={(e) => (e.currentTarget.style.background = '#fff')}>
-                                  {s.name}{s.price_ht ? ` — ${fmt(s.price_ht)}` : ''}
+                                  {nomEtPrixCatalogue(s)}
                                 </div>
                               )) : (
                                 <div style={{ padding: '10px', fontSize: 11, color: 'var(--tv-text-mid, #999)', textAlign: 'center' }}>{tx('Aucun matériau dans le catalogue')}</div>
