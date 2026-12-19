@@ -51,8 +51,10 @@ vi.mock('@/lib/logger', () => ({
 }))
 
 // Titulaire des documents : réel par défaut. Un test impose le refus d'un rôle sans droit d'écriture, tel que
-// proprietairePourEcriture le rend (403 sans code, lib/btp/titulaire-documents.ts).
-const titulaire = vi.hoisted(() => ({ refus: null as null | { ok: false; status: 403; message: string } }))
+// proprietairePourEcriture le rend (403 codé aucun_droit_modification depuis le 19/12/2026, lib/btp/titulaire-documents.ts).
+const titulaire = vi.hoisted(() => ({
+  refus: null as null | { ok: false; status: 403; message: string; code: 'aucun_droit_modification' },
+}))
 vi.mock('@/lib/btp/titulaire-documents', async (importOriginal) => {
   const reel = await importOriginal<typeof import('@/lib/btp/titulaire-documents')>()
   return {
@@ -302,9 +304,10 @@ describe('POST /api/document-cancel', () => {
       expect(mockUpdate).toHaveBeenCalledTimes(1)
     })
 
-    // Identifiant historique (horodaté) : facture tirée d'un devis, duplicata, document d'avant les UUID. La synchro les
-    // retrouve par leur numéro et enregistre la copie du navigateur (raw_data) : seul raw_data.id peut le porter. Jusqu'au
-    // 18/12/2026, la fenêtre ne l'envoyait pas, et la ligne de ce numéro était annulée, quel que soit le document.
+    // Identifiant historique (horodaté) : facture tirée d'un devis ou duplicata jusqu'au 19/12/2026, document d'avant
+    // les UUID. La synchro les retrouve par leur numéro et enregistre la copie du navigateur (raw_data) : seul
+    // raw_data.id peut le porter. Jusqu'au 18/12/2026, la fenêtre ne l'envoyait pas, et la ligne de ce numéro était
+    // annulée, quel que soit le document.
     const HORODATE = '1779539827817'
 
     it('identifiant historique porté par la copie enregistrée (raw_data.id) : la ligne est ce document, elle est annulée', async () => {
@@ -356,7 +359,9 @@ describe('POST /api/document-cancel', () => {
     // Avant le 18/12/2026 : 403 sans code, que la fenêtre affichait en français sur /pt.
     mockGetAuthUser.mockResolvedValue({ id: ARTISAN_USER_ID })
     mockCheckRateLimit.mockResolvedValue(true)
-    titulaire.refus = { ok: false, status: 403, message: "Votre rôle dans l'entreprise ne permet pas de modifier ce document." }
+    titulaire.refus = {
+      ok: false, status: 403, message: "Votre rôle dans l'entreprise ne permet pas de modifier ce document.", code: 'aucun_droit_modification',
+    }
     const { POST } = await import('@/app/api/document-cancel/route')
     const res = await POST(makeRequest({ docType: 'facture', numero: 'FACT-2026-012', reason: 'Erreur de saisie client' }) as never)
     expect(res.status).toBe(403)

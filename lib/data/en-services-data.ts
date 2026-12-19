@@ -68,7 +68,7 @@ export const EN_SERVICE_PAGES: EnServicePage[] = [
       { question: 'Can you help with plumbing for my Airbnb property?', answer: 'Absolutely. We provide reliable plumbing services for rental properties in Porto, including Airbnb listings.' },
     ],
     schemaServiceType: 'Plumbing',
-    ptEquivalentSlug: 'canalizador-marco-de-canaveses',
+    ptEquivalentSlug: 'canalizador-porto',
     relatedEnSlugs: ['emergency-plumber-porto', 'english-speaking-plumber-porto', 'handyman-porto'],
   },
 
@@ -146,7 +146,7 @@ export const EN_SERVICE_PAGES: EnServicePage[] = [
       { question: 'Do your electricians handle smart home installations?', answer: 'Yes, smart home installations can be arranged on request, including automated lighting, smart thermostats and home automation wiring.' },
     ],
     schemaServiceType: 'Electrician',
-    ptEquivalentSlug: 'eletricista-marco-de-canaveses',
+    ptEquivalentSlug: 'eletricista-porto',
     relatedEnSlugs: ['handyman-porto', 'home-repair-porto'],
   },
 
@@ -297,7 +297,7 @@ export const EN_SERVICE_PAGES: EnServicePage[] = [
       { question: 'Is the service more expensive because it is in English?', answer: 'No. We do not charge extra for English-language service, and you receive a free, detailed quote before any work starts.' },
     ],
     schemaServiceType: 'Plumbing',
-    ptEquivalentSlug: 'canalizador-marco-de-canaveses',
+    ptEquivalentSlug: 'canalizador-porto',
     relatedEnSlugs: ['plumber-porto', 'emergency-plumber-porto'],
   },
 
@@ -372,7 +372,7 @@ export const EN_SERVICE_PAGES: EnServicePage[] = [
       { question: 'Do you handle commercial electrical work?', answer: 'Yes, our verified electricians handle both residential and commercial electrical work, including offices, shops and restaurant fit-outs in the Porto area.' },
     ],
     schemaServiceType: 'Electrician',
-    ptEquivalentSlug: 'eletricista-marco-de-canaveses',
+    ptEquivalentSlug: 'eletricista-porto',
     relatedEnSlugs: ['electrician-porto', 'handyman-porto'],
   },
 ]
