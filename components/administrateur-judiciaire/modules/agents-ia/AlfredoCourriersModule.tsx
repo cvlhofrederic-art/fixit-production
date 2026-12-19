@@ -14,7 +14,7 @@ import { PageHead } from '@/components/administrateur-judiciaire/ui/PageHead'
 import { Pill } from '@/components/administrateur-judiciaire/ui/Pill'
 import { useToast } from '@/components/administrateur-judiciaire/ui/toast'
 import { useAgentIA } from '@/components/administrateur-judiciaire/modules/agents-ia/useAgentIA'
-import { ErreurIANonActivee, MESSAGE_IA_NON_ACTIVEE } from '@/components/administrateur-judiciaire/ia/niveau-ia-ouvert'
+import { ErreurIANonActivee, MESSAGE_IA_NON_ACTIVEE, niveauIAOuvert } from '@/components/administrateur-judiciaire/ia/niveau-ia-ouvert'
 import { useCoproprietesAffichees } from '@/lib/administrateur-judiciaire/db/hooks'
 import { codeDeNomCopro, filtrerParCopro } from '@/lib/administrateur-judiciaire/domain/selection-copropriete'
 import { useCodeCoproCourant } from '@/lib/administrateur-judiciaire/selection'
@@ -43,7 +43,8 @@ export function AlfredoCourriersModule() {
     if (regeneration || !courriel) return
     const cible = courriel
     setRegeneration(true)
-    push({ kind: 'info', title: 'Nouveau brouillon', desc: 'Alfredo rédige une nouvelle proposition…' })
+    // Niveau « texte » fermé : aucune rédaction n'aura lieu, seul le toast « Brouillon inchangé » s'affiche (via le rejet).
+    if (niveauIAOuvert('texte')) push({ kind: 'info', title: 'Nouveau brouillon', desc: 'Alfredo rédige une nouvelle proposition…' })
     const fil = cible.thread
       .map((message) => `${message.who === 'me' ? 'Cabinet' : cible.from} (${message.when}) : ${message.text}`)
       .join('\n')

@@ -269,7 +269,7 @@ describe('écrans en démonstration — IA non activée', () => {
     expect(appel).not.toHaveBeenCalled()
   })
 
-  it('Alfredo : brouillon inchangé, toast proposé, aucun envoi', async () => {
+  it('Alfredo : brouillon inchangé, un seul toast (aucune rédaction annoncée), aucun envoi', async () => {
     const appel = appelRoute()
     poserNiveauxIA({ texte: false, pieces: true })
     const brouillon = DEMO_COURRIELS_ALFREDO[0].draft.slice(0, 30)
@@ -281,9 +281,56 @@ describe('écrans en démonstration — IA non activée', () => {
     })
     expect(await screen.findByText('Brouillon inchangé')).toBeInTheDocument()
     expect(screen.getByText(PHRASE_TEXTE)).toBeInTheDocument()
+    // Pas de « Nouveau brouillon » avant le refus : il annoncerait une rédaction qui n'a pas lieu.
+    expect(document.querySelectorAll('.vfx-toast')).toHaveLength(1)
+    expect(screen.queryByText('Nouveau brouillon')).toBeNull()
+    expect(screen.queryByText(/Alfredo rédige/)).toBeNull()
     expect(screen.getByText((_, el) => el?.className === 'alf-draft' && !!el.textContent?.includes(brouillon))).toBeInTheDocument()
     expect(document.body.textContent).not.toMatch(/momentanément/)
     expect(appel).not.toHaveBeenCalled()
+  })
+
+  it('Alfredo, « texte » ouvert : « Nouveau brouillon » annoncé comme avant, puis le brouillon de l’IA', async () => {
+    const appel = appelRoute()
+    poserNiveauxIA({ texte: true, pieces: false })
+    await act(async () => {
+      render(<ToastProvider><AlfredoCourriersModule /></ToastProvider>)
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Régénérer' }))
+    })
+    expect(await screen.findByText('Brouillon régénéré')).toBeInTheDocument()
+    expect(screen.getByText('Nouveau brouillon')).toBeInTheDocument()
+    expect(screen.getByText('Alfredo rédige une nouvelle proposition…')).toBeInTheDocument()
+    expect(screen.getByText((_, el) => el?.className === 'alf-draft' && !!el.textContent?.includes('Réponse de l’IA'))).toBeInTheDocument()
+    expect(appel).toHaveBeenCalledTimes(1)
+  })
+
+  it('Alfredo, drapeau périmé : après le premier refus du serveur, le clic suivant n’annonce plus de rédaction', async () => {
+    const appel = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ error: 'ia_non_activee' }, { status: 403 }))
+    vi.stubGlobal('fetch', appel)
+    poserNiveauxIA({ texte: true, pieces: true })
+    await act(async () => {
+      render(<ToastProvider><AlfredoCourriersModule /></ToastProvider>)
+    })
+    // Premier essai : la page croyait le niveau ouvert, l'annonce part avant le refus (seul cas restant, une fois par page).
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Régénérer' }))
+    })
+    expect(await screen.findByText('Brouillon inchangé')).toBeInTheDocument()
+    expect(screen.getByText('Nouveau brouillon')).toBeInTheDocument()
+    expect(appel).toHaveBeenCalledTimes(1)
+    // Toasts fermés (la pile n'en garde que trois : un ancien pourrait masquer une nouvelle annonce).
+    for (const fermer of screen.getAllByRole('button', { name: 'Fermer' })) fireEvent.click(fermer)
+    expect(document.querySelectorAll('.vfx-toast')).toHaveLength(0)
+    // Second essai : le niveau est fermé dans la page, ni annonce ni envoi.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Régénérer' }))
+    })
+    expect(await screen.findByText('Brouillon inchangé')).toBeInTheDocument()
+    expect(document.querySelectorAll('.vfx-toast')).toHaveLength(1)
+    expect(screen.queryByText('Nouveau brouillon')).toBeNull()
+    expect(appel).toHaveBeenCalledTimes(1)
   })
 
   it('lecture de factures, « pièces » fermé : le fichier est lu sur l’appareil, rien ne part, toast proposé', async () => {
