@@ -6,10 +6,11 @@
 // listes lues en base, et sortait des vues de contrôle de la chaîne d'empreintes (v_devis_chain_check,
 // v_factures_chain_check, migration 081), qui écartent les lignes supprimées.
 //
-// Désormais l'émission rétablit la ligne (deleted_at remis à vide) : le numéro est tiré par le navigateur AVANT
-// l'envoi au serveur, un refus ne le rendrait pas (trou dans la série) et laisserait un document émis hors de la base.
-// La suppression douce ne vise que les brouillons (migration 078), et le journal d'audit nomme ce retour « restore »
-// (migration 080). Un brouillon supprimé enregistré comme brouillon reste supprimé, comme avant.
+// Désormais l'émission d'un brouillon qui porte son numéro définitif rétablit la ligne (deleted_at remis à vide) : le
+// numéro est tiré par le navigateur AVANT l'envoi au serveur, un refus ne le rendrait pas (trou dans la série) et
+// laisserait un document émis hors de la base. La suppression douce ne vise que les brouillons (migration 078), et le
+// journal d'audit nomme ce retour « restore » (migration 080). Sans numéro définitif (aucun numéro consommé), ou
+// enregistré comme brouillon, il reste supprimé, comme avant.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { SimulationDevisSync } from '../helpers/simulation-devis-sync'
 
@@ -90,16 +91,35 @@ describe('brouillon supprimé dans un autre onglet', () => {
     })
   }
 
-  it('brouillon jamais supprimé, émis : rien n’est écrit dans deleted_at (écriture d’avant)', async () => {
+  // Sans numéro définitif, rien n'a été consommé : rétablie, la ligne serait un document « envoyé » sans numéro, ni
+  // annulable (la fenêtre exige un numéro) ni supprimable (déjà émis). Cas d'un devis BTP « envoyé » sans numéro
+  // resté dans un navigateur, ou d'une facture convertie à son numéro provisoire.
+  const SANS_NUMERO = [
+    { libelle: 'société BTP, devis sans numéro', role: 'pro_societe', docType: 'devis', table: 'devis', numero: undefined },
+    { libelle: 'artisan, facture au numéro provisoire', role: 'artisan', docType: 'facture', table: 'factures', numero: 'BR-2026-004' },
+  ] as const
+  for (const { libelle, role, docType, table, numero } of SANS_NUMERO) {
+    it(`${libelle} : émis depuis l’onglet périmé, il reste supprimé (aucun numéro consommé)`, async () => {
+      simu.utilisateur = { id: COMPTE, app_metadata: { role } }
+      simu.tables[table] = [brouillonEnBase()]
+
+      const { status } = await synchroniser(docType, document(docType, { ...(numero ? { docNumber: numero } : {}), status: 'envoye' }))
+
+      expect(status).toBe(200)
+      expect(simu.tables[table][0]).toMatchObject({ deleted_at: SUPPRIME_LE })
+    })
+  }
+
+  it('suppression validée entre la lecture et l’écriture de la route (course) : l’émission rétablit quand même', async () => {
     simu.utilisateur = { id: COMPTE, app_metadata: { role: 'artisan' } }
-    const { deleted_at: _jamais, ...brouillon } = brouillonEnBase()
+    const { deleted_at: _pasEncore, ...brouillon } = brouillonEnBase()
     simu.tables.devis = [brouillon]
+    // L'autre onglet supprime le brouillon après la lecture de la route, juste avant son écriture.
+    simu.avantEcriture = () => { simu.tables.devis[0].deleted_at = SUPPRIME_LE }
 
     const { status } = await synchroniser('devis', document('devis', { docNumber: 'DEV-2026-013', status: 'envoye' }))
 
     expect(status).toBe(200)
-    expect(simu.tables.devis[0]).toMatchObject({ numero: 'DEV-2026-013', status: 'sent' })
-    expect(simu.ecritures).toHaveLength(1)
-    expect(simu.ecritures[0].ligne).not.toHaveProperty('deleted_at')
+    expect(simu.tables.devis[0]).toMatchObject({ numero: 'DEV-2026-013', status: 'sent', deleted_at: null })
   })
 })

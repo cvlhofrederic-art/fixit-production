@@ -10,6 +10,7 @@ import { toCents } from '@/lib/money'
 import { logger } from '@/lib/logger'
 import { buildHashChainFields, type CanonicalDocPayload } from '@/lib/document-integrity'
 import { isStableDocId } from '@/lib/devis-utils'
+import { aNumeroDefinitif } from '@/lib/documents/liste-effective'
 import { renduComplet } from '@/lib/version-rendu'
 import { lignesTvaCompletes, regimeTvaDocument } from '@/lib/totaux-artisan'
 import { lirePerimetreBtp } from '@/lib/btp/perimetre-compte'
@@ -374,7 +375,7 @@ export async function POST(request: NextRequest) {
   // Id de la ligne existante : sert à distinguer une vraie transition (même doc)
   // d'une COLLISION DE NUMÉRO entre deux documents différents (cf. plus bas).
   let existingId: string | null = null
-  // Suppression douce de la ligne existante (brouillon supprimé ailleurs) : voir `retablie` plus bas.
+  // Suppression douce de la ligne existante (brouillon supprimé ailleurs) : voir `emissionDuBrouillon` plus bas.
   let existingDeletedAt: string | null = null
   {
     const sel = supabaseAdmin.from(table).select('id, status, content_hash, artisan_user_id, deleted_at')
@@ -508,8 +509,16 @@ export async function POST(request: NextRequest) {
   // la ligne passait « émise » en restant supprimée : numéro consommé sans document visible, et hors des vues de
   // contrôle de la chaîne d'empreintes (migration 081). La suppression douce ne vise que les brouillons (migration
   // 078) ; le journal d'audit trace ce retour (« restore », migration 080). Enregistré comme brouillon, il reste supprimé.
-  const retablie = !!existingDeletedAt && currentStatus === 'draft' && (incomingStatus === 'sent' || incomingStatus === 'pending')
-  if (retablie) logger.warn(`[devis-sync] brouillon supprimé puis émis : ligne rétablie table=${table} docId=${docId}`)
+  // - Seulement avec un numéro définitif : sans numéro (ou « BR-… »), rien n'a été consommé, et la ligne rétablie
+  //   serait un document « envoyé » sans numéro, ni annulable ni supprimable. Elle reste supprimée, comme avant.
+  // - Écrit à chaque émission d'un brouillon numéroté, pas seulement quand la lecture ci-dessus l'a vu supprimé : une
+  //   suppression validée entre cette lecture et l'écriture ne cache pas non plus le document émis (aucune trace au
+  //   journal quand la valeur est déjà vide).
+  const emissionDuBrouillon = currentStatus === 'draft' && (incomingStatus === 'sent' || incomingStatus === 'pending')
+    && aNumeroDefinitif({ docNumber: numeroIn })
+  if (emissionDuBrouillon && existingDeletedAt) {
+    logger.warn(`[devis-sync] brouillon supprimé puis émis : ligne rétablie table=${table} docId=${docId}`)
+  }
 
   // Jour de paiement d'une facture (fenêtre « Payée » de la liste des factures, société BTP et artisan, 01/12/2026) :
   // il vit dans le contenu du document (raw_data.paidAt), que les formulaires ne connaissent pas. Une facture payée
@@ -548,7 +557,7 @@ export async function POST(request: NextRequest) {
     items,
     status: incomingStatus,
     raw_data: contenu,
-    ...(retablie ? { deleted_at: null } : {}),
+    ...(emissionDuBrouillon ? { deleted_at: null } : {}),
   }
 
   // Avoir : lien vers la facture qu'il corrige (factures uniquement, pas sur devis), cherchée parmi les factures du
