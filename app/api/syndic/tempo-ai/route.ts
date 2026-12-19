@@ -15,7 +15,7 @@ import { evaluateCron } from '@/lib/scheduler/cron-evaluator'
 import { traceAgent } from '@/lib/langfuse'
 import { buildTempoSystemPromptFR } from '@/lib/syndic/prompts/tempo/system-prompt-fr'
 import { buildTempoSystemPromptPT } from '@/lib/syndic/prompts/tempo/system-prompt-pt'
-import type { SyndicRole } from '@/lib/syndic/agent-types'
+import { sousRoleSyndic } from '@/lib/syndic/sous-role'
 
 const BodySchema = z.object({
   message: z.string().min(1).max(4000),
@@ -208,7 +208,8 @@ export async function POST(req: NextRequest) {
   }
   const { sanitized, tokenMap } = sanitizeContextForLLM(ctxRaw)
 
-  const userRole = (user.user_metadata?.role as SyndicRole) ?? 'syndic'
+  // Sous-rôle tiré d'app_metadata, comme chez Alfredo (lib/syndic/sous-role.ts) ; ici, contexte du modèle seulement (F4).
+  const userRole = sousRoleSyndic(user)
   const promptCtx = {
     role: userRole,
     immeubles: ctxRaw.immeubles,
