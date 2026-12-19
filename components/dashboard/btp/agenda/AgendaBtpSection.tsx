@@ -371,10 +371,10 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
     )
   }
 
-  const caseVide = (jour: string, heure: string) => ecriture ? {
+  const caseVide = (jour: string, heure: string, dateDuJour: string) => ecriture ? {
     role: 'button' as const,
     tabIndex: 0,
-    'aria-label': `${isPt ? 'Novo evento' : 'Nouvel événement'} ${dateLisible(jour, dateLocale)} ${heure}`,
+    'aria-label': `${isPt ? 'Novo evento' : 'Nouvel événement'} ${dateDuJour} ${heure}`,
     onClick: () => nouvelEvenement(jour, heure),
     onKeyDown: surActivationClavier(() => nouvelEvenement(jour, heure)),
   } : {}
@@ -385,6 +385,8 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
     const heures = heuresDeLaGrille(heuresBase, tous.map(el => el.heure))
     const colonnes = `60px repeat(${jours.length}, minmax(0, 1fr))`
     const sansHeure = jours.map(j => elementsDe(j).filter(el => el.heure === null))
+    // Une fois par jour et non par case vide (jusqu'à 70 cases en vue Semaine, à chaque rendu).
+    const datesLisibles = jours.map(j => dateLisible(j, dateLocale))
     return (
       <div style={{ overflowX: 'auto' }}>
         <div style={{ minWidth: jours.length > 1 ? 800 : 0 }}>
@@ -421,11 +423,11 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
           {heures.map(heure => (
             <div key={heure} style={{ display: 'grid', gridTemplateColumns: colonnes, borderBottom: `1px solid ${tv.border}` }}>
               <div style={{ padding: '6px 8px', textAlign: 'right', fontSize: 11, color: 'var(--tv-text-mid, #888)', fontFamily: 'monospace' }}>{heure}</div>
-              {jours.map(j => {
+              {jours.map((j, i) => {
                 const ici = elementsDe(j).filter(el => heurePleine(el.heure) === heure)
                 const absent = absenceDe(j).absent
                 return (
-                  <div key={j} {...(ici.length === 0 && !absent ? caseVide(j, heure) : {})}
+                  <div key={j} {...(ici.length === 0 && !absent ? caseVide(j, heure, datesLisibles[i]) : {})}
                     style={{ minHeight: jours.length > 1 ? 52 : 56, padding: 4, borderLeft: `1px solid ${tv.border}`, background: absent ? 'var(--tv-absence-bg, #FBE4E4)' : undefined, ...(ici.length === 0 && !absent && ecriture ? { cursor: 'pointer' } : {}) }}>
                     {ici.map(el => etiquette(el, jours.length > 1 ? 'mini' : 'normale'))}
                   </div>
@@ -456,18 +458,19 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
               const absence = absenceDe(jour)
               const liste = elementsDe(jour)
               const visibles = liste.slice(0, 4)
+              const dateDuJour = dateLisible(jour, dateLocale)
               return (
                 <div key={jour} style={{ minHeight: 96, padding: 4, borderLeft: `1px solid ${tv.border}`, minWidth: 0,
                   background: absence.absent ? 'var(--tv-absence-bg, #FBE4E4)' : !duMois ? 'var(--tv-bg, #FAFAFA)' : '#fff' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 2 }}>
                     <button type="button" onClick={() => { setReference(jour); setVue('day') }}
-                      aria-label={dateLisible(jour, dateLocale)}
+                      aria-label={dateDuJour}
                       style={{ all: 'unset', cursor: 'pointer', fontSize: 12, fontWeight: 700, width: 22, height: 22, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%',
                         ...(estAujourdhui ? { background: tv.primary, color: '#fff' } : { color: duMois ? tv.text : 'var(--tv-text-mid, #BBB)' }) }}>
                       {d.getDate()}
                     </button>
                     {ecriture && duMois && (
-                      <button type="button" onClick={() => nouvelEvenement(jour, null)} aria-label={`${isPt ? 'Novo evento' : 'Nouvel événement'} ${dateLisible(jour, dateLocale)}`}
+                      <button type="button" onClick={() => nouvelEvenement(jour, null)} aria-label={`${isPt ? 'Novo evento' : 'Nouvel événement'} ${dateDuJour}`}
                         style={{ all: 'unset', cursor: 'pointer', fontSize: 13, color: 'var(--tv-text-mid, #999)', padding: '0 4px' }}>+</button>
                     )}
                   </div>
