@@ -38,7 +38,7 @@ export const MESSAGES_REFUS_DOCUMENTS: Record<CodeRefusDocuments, { fr: string; 
   },
   fiche_societe_absente: {
     fr: 'La fiche de la société est introuvable. Le gérant doit la compléter avant que vous puissiez accéder aux documents.',
-    pt: 'A ficha da empresa não foi encontrada. O gerente tem de a preencher antes de poder acessar os documentos.',
+    pt: 'A ficha da empresa não foi encontrada. O gerente tem de a preencher antes de poder aceder aos documentos.',
   },
   fiche_societe_multiple: {
     fr: "Plusieurs fiches existent pour cette société. Le gérant doit n'en garder qu'une avant que les documents soient accessibles.",
