@@ -370,9 +370,9 @@ export default function MotifsSection({
                     borderRadius: 6,
                   }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                      <span style={{ fontSize: 11, fontWeight: 600, color: '#888', letterSpacing: 0.3 }}>{isPt ? 'ETAPAS' : 'ÉTAPES'}</span>
+                      <span className="libelle-champ" style={{ fontSize: 11, fontWeight: 600, color: 'var(--tv-text-mid, #888)', letterSpacing: 0.3 }}>{isPt ? 'ETAPAS' : 'ÉTAPES'}</span>
                       {editingMotif?.id ? null : (
-                        <button onClick={() => setLocalEtapes(prev => [...prev, ''])}
+                        <button onClick={() => setLocalEtapes(prev => [...prev, ''])} className="motifs-etape-txt"
                           style={{ fontSize: 10, color: 'var(--tv-info, #3B82F6)', background: 'none', border: 'none', cursor: 'pointer' }}>{isPt ? '+ Adicionar' : '+ Ajouter'}</button>
                       )}
                     </div>
@@ -381,17 +381,17 @@ export default function MotifsSection({
                     ) : (
                       <>
                         {localEtapes.length === 0 && (
-                          <div style={{ fontSize: 11, color: '#aaa', fontStyle: 'italic' }}>{isPt ? 'Nenhuma etapa. Clique em + Adicionar.' : 'Aucune étape. Cliquez + Ajouter.'}</div>
+                          <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #aaa)', fontStyle: 'italic' }}>{isPt ? 'Nenhuma etapa. Clique em + Adicionar.' : 'Aucune étape. Cliquez + Ajouter.'}</div>
                         )}
                         {localEtapes.map((et, i) => (
                           <div key={i} style={{ display: 'flex', gap: 4, alignItems: 'center', lineHeight: 1.6 }}>
-                            <span style={{ color: '#999', fontSize: 11, minWidth: 16 }}>{i + 1}.</span>
+                            <span className="motifs-etape-txt" style={{ color: 'var(--tv-text-mid, #999)', fontSize: 11, minWidth: 16 }}>{i + 1}.</span>
                             <input className="dn-champ-souligne" type="text" value={et} placeholder={isPt ? 'Ex.: Diagnóstico visual' : 'Ex: Diagnostic visuel'}
                               onChange={(e) => setLocalEtapes(prev => prev.map((x, j) => j === i ? e.target.value : x))}
                               style={{ flex: 1, fontSize: 12, color: '#555', background: 'transparent', border: 'none', borderBottom: '1px solid #e5e7eb', outline: 'none', padding: '2px 0' }}
                             />
-                            <button onClick={() => setLocalEtapes(prev => prev.filter((_, j) => j !== i))}
-                              style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 10, color: '#ccc' }}>✕</button>
+                            <button onClick={() => setLocalEtapes(prev => prev.filter((_, j) => j !== i))} className="motifs-etape-txt"
+                              style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 10, color: 'var(--tv-text-mid, #ccc)' }}>✕</button>
                           </div>
                         ))}
                       </>

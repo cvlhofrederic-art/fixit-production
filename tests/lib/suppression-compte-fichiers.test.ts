@@ -132,7 +132,9 @@ describe('dossiersDuCompte', () => {
     ['documents des salariés', 'documents-salaries'],
     // Justificatifs des contas de l'équipe (talões, recibos), rangés {société}/{conta}_….
     ['justificatifs des contas', 'contas-btp'],
-  ])('%s (04/12/2026) : le dossier de la société, jamais celui d’un sous-compte', (_, seau) => {
+    // Documents d'obra pour l'équipe (18/12/2026), rangés {société}/{obra}_….
+    ['documents d’obra pour l’équipe', 'documents-obra'],
+  ])('%s : le dossier de la société, jamais celui d’un sous-compte', (_, seau) => {
     expect(cles(M.dossiersDuCompte({ userId: U, ficheId: F, sousCompteSociete: false }))).toContain(`${seau}/${U}`)
     // Un salarié qui supprime son compte n'efface pas les pièces que son employeur doit conserver.
     expect(cles(M.dossiersDuCompte({ userId: U, ficheId: null, sousCompteSociete: true })).filter(d => d.startsWith(`${seau}/`))).toEqual([])
