@@ -196,6 +196,24 @@ describe('parseAddress', () => {
     expect(parseAddress('Devis au 12 rue de la Paix - Paris 250 €')).toBe('12 rue de la Paix - Paris')
   })
 
+  it('français : un intitulé collé au montant ne reste pas dans l’adresse, même entre parenthèses', () => {
+    // Intitulés de la liste ou ponctuation collés au montant (point, deux-points, « = », parenthèses) : parseAmount lit
+    // 250 dans chacun de ces messages, l'adresse s'arrête avant.
+    for (const montant of ['(env.250 €)', '(prix:250€)', '(total:250 €)', '~env.250€', '(~250 €)', 'TTC:250€',
+      'HT:250€', 'forfait:250€', 'soit:250€', 'prix=250€', 'coût:250 €']) {
+      const message = `Devis au 12 rue des Lilas ${montant}`
+      expect(parseAddress(message), message).toBe('12 rue des Lilas')
+      expect(parseAmount(message), message).toBe(250)
+    }
+    // Montant à groupes de milliers après « ~ » : l'adresse s'arrête avant, comme après une parenthèse.
+    expect(parseAddress('Devis au 12 rue des Lilas ~1 250 €')).toBe('12 rue des Lilas')
+    // Un mot hors de la liste collé à un chiffre, ou un complément d'adresse après une autre ponctuation, reste dans
+    // l'adresse (« #3 » : parseAmount lit 250, pas 3 250).
+    expect(parseAddress('Devis au 12 rue des Lilas bât.3 250 €')).toBe('12 rue des Lilas bât.3')
+    expect(parseAddress('Devis au 12 rue des Lilas apt #3 250 €')).toBe('12 rue des Lilas apt #3')
+    expect(parseAmount('Devis au 12 rue des Lilas apt #3 250 €')).toBe(250)
+  })
+
   it('français : un montant avant l’adresse ne la fait pas perdre', () => {
     expect(parseAddress('Fais un devis à 250 € au 12 rue des Lilas')).toBe('12 rue des Lilas')
     expect(parseAddress('Devis à 1 250 € pour Mme Dupont au 12 rue des Lilas 80 €')).toBe('12 rue des Lilas')
