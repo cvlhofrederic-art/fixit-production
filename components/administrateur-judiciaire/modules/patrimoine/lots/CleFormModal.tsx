@@ -8,7 +8,14 @@ import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/administrateur-judiciaire/ui/Modal'
 import { CODE_CLE_GENERALE } from '@/lib/administrateur-judiciaire/db/appels-de-fonds'
 import { formatNombre, lotDansUnePhrase } from '@/lib/administrateur-judiciaire/domain/format'
-import { MESSAGE_CLE_VERROUILLEE, codeSuivant, type CleAvecBase, type SaisieCle } from '@/lib/administrateur-judiciaire/domain/saisie-cles'
+import {
+  MESSAGE_CLE_VERROUILLEE,
+  codeSuivant,
+  lotsAbsentsDeLaCleGenerale,
+  phraseLotsAbsentsDeLaCle,
+  type CleAvecBase,
+  type SaisieCle,
+} from '@/lib/administrateur-judiciaire/domain/saisie-cles'
 import { trierLotsParNumero, type LotLu } from '@/lib/administrateur-judiciaire/domain/saisie-lots'
 
 /**
@@ -17,6 +24,8 @@ import { trierLotsParNumero, type LotLu } from '@/lib/administrateur-judiciaire/
  * n'est pas dans la clé). « Reprendre les quotes-parts des parties communes » remplit la grille ; rien n'est écrit avant
  * « Enregistrer ». Clé verrouillée par un appel écrit : grille en lecture, libellé et base déclarée corrigibles. La
  * saisie est validée à l'enregistrement, dans la transaction (db/lots.enregistrerCle) : le verrou y est relu.
+ * Avertissements avant l'enregistrement (relecture du 19/12/2026), sans refus : clé 001 où manque un lot du syndicat,
+ * total différent de la base déclarée ; l'appel sur cette clé, lui, est refusé (saisie-cles.anomaliesClesDeLAppel).
  */
 
 const LIBELLE_CLE_GENERALE = 'Charges communes générales'
@@ -50,6 +59,16 @@ export function CleFormModal({ cle, verrouillee, codesPris, lotsDuSyndicat, onCl
 
   const saisis = lignes.filter((l) => (tantiemes[l.lotId] ?? '').trim() !== '')
   const total = saisis.reduce((somme, l) => somme + entierSaisi(tantiemes[l.lotId]), 0)
+
+  // Lots de la liste laissés vides dans une clé 001 libre ; total différent de la base déclarée saisie.
+  const absents = verrouillee
+    ? []
+    : lotsAbsentsDeLaCleGenerale(
+        { code: code.trim(), lots: saisis.map((l) => ({ lotId: l.lotId, tantiemes: 0 })) },
+        lotsDuSyndicat,
+      )
+  const baseSaisie = base.trim() === '' ? null : entierSaisi(base)
+  const ecartAvecLaBase = saisis.length > 0 && baseSaisie !== null && !Number.isNaN(total) && baseSaisie !== total
 
   const reprendreQuotesParts = () =>
     setTantiemes(Object.fromEntries(lotsDuSyndicat.filter((lot) => lot.tantiemes?.numerateur > 0).map((lot) => [lot.id, String(lot.tantiemes.numerateur)])))
@@ -117,6 +136,10 @@ export function CleFormModal({ cle, verrouillee, codesPris, lotsDuSyndicat, onCl
         <p className="mono" style={{ fontSize: 13, margin: '12px 0 0' }}>
           {Number.isNaN(total) ? 'Tantièmes illisibles' : `${saisis.length} lot${saisis.length > 1 ? 's' : ''}, ${formatNombre(total)} tantièmes`}
         </p>
+        {absents.length > 0 && saisis.length > 0 && (
+          <Alert kind="warn" icon="alert" title={`${phraseLotsAbsentsDeLaCle(code.trim(), absents)} Un appel sur cette clé est refusé tant qu’un lot du syndicat en est absent.`} />
+        )}
+        {ecartAvecLaBase && <Alert kind="warn" icon="alert" title="Total différent de la base déclarée : un appel sur cette clé est refusé tant que l’écart n’est pas levé." />}
       </ModalBody>
       <ModalFooter>
         <button type="button" className="btn ghost" onClick={onClose}>

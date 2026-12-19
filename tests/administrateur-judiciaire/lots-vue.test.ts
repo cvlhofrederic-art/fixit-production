@@ -195,6 +195,18 @@ describe('alertesLots', () => {
     )
   })
 
+  it('clé dont le total diffère de la base déclarée : alerte en haut de l’écran, une par clé, avant les lots sans copropriétaire', () => {
+    const speciale: CleAvecBase = { ...CLE, id: 'K2', code: '002', libelle: 'Ascenseur', lots: CLE.lots.slice(0, 2), totalTantiemes: 800, baseDeclaree: 1000 }
+    const alertes = alertesLots(donnees({ cles: [speciale, { ...CLE, baseDeclaree: 1000 }], positions: [position('1', 'L1')] }), 3, JOUR)
+    expect(alertes.map((a) => a.cle)).toEqual(['base_declaree_002', 'sans_coproprietaire'])
+    expect(alertes[0]).toEqual({
+      cle: 'base_declaree_002',
+      kind: 'warn',
+      titre: 'Clé 002 : ses lots totalisent 800 tantièmes, pour une base déclarée de 1\u00A0000.',
+      detail: 'Un appel sur cette clé est refusé tant que l’écart n’est pas levé : corriger la clé ou sa base déclarée.',
+    })
+  })
+
   it('lot sans copropriétaire : il bloquera l’appel ; fiches à reprendre signalées', () => {
     const d = donnees({ positions: [position('1', 'L1')] })
     const alerte = alertesLots(d, 3, JOUR).find((a) => a.cle === 'sans_coproprietaire')

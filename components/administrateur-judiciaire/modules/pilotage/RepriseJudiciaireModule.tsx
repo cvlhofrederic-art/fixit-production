@@ -134,7 +134,7 @@ export function RepriseJudiciaireModule() {
   const signalerEcartsCleGenerale = async (coproprieteId: string) => {
     try {
       const { ecarts } = await lireEcartsCleGenerale(coproprieteId)
-      if (ecarts.length > 0) push({ kind: 'warn', title: 'Écart avec la clé 001', desc: phraseEcartsApresImport(ecarts.length) })
+      if (ecarts.length > 0) push({ kind: 'warn', title: 'Écart avec la clé 001', desc: phraseEcartsApresImport(ecarts) })
     } catch (erreur) {
       push({ kind: 'warn', title: 'Écarts avec la clé 001 non vérifiés', desc: erreur instanceof Error ? erreur.message : String(erreur) })
     }

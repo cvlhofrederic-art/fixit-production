@@ -188,7 +188,8 @@ function alerteSansCoproprietaire(d: DonneesLots, date: string): AlerteLots | nu
 /**
  * Alertes des contrôles du syndicat, dans l'ordre : nombre de lots (la phrase de l'alerte du mandataire ad hoc, J67, R32),
  * lots sans quote-part, bases différentes, somme différente de la base, numéros en double, écarts avec la clé 001, lots
- * sans copropriétaire. Aucun lot : aucune alerte (l'état vide le dit).
+ * clés dont le total diffère de la base déclarée (une alerte par clé, relecture du 19/12/2026 : le seul contrôle qui
+ * touche le montant appelé), lots sans copropriétaire. Aucun lot : aucune alerte (l'état vide le dit).
  */
 export function alertesLots(d: DonneesLots, lotsSaisisSurLaFiche: number, date: string): AlerteLots[] {
   if (d.lots.length === 0) return []
@@ -216,6 +217,16 @@ export function alertesLots(d: DonneesLots, lotsSaisisSurLaFiche: number, date: 
   }
   const ecarts = alerteEcartsCleGenerale(d)
   if (ecarts) alertes.push(ecarts)
+  for (const cle of [...d.cles].sort((a, b) => a.code.localeCompare(b.code))) {
+    const ecart = ecartBaseDeclaree(cle)
+    if (ecart)
+      alertes.push({
+        cle: `base_declaree_${cle.code}`,
+        kind: 'warn',
+        titre: `Clé ${cle.code} : ses lots totalisent ${formatNombre(ecart.total)} tantièmes, pour une base déclarée de ${formatNombre(ecart.base)}.`,
+        detail: 'Un appel sur cette clé est refusé tant que l’écart n’est pas levé : corriger la clé ou sa base déclarée.',
+      })
+  }
   const sans = alerteSansCoproprietaire(d, date)
   if (sans) alertes.push(sans)
   return alertes

@@ -1,5 +1,5 @@
 import type { EcheanceAppelSuivie } from '@/lib/administrateur-judiciaire/domain/echeancier-appels'
-import { lotDansUnePhrase } from '@/lib/administrateur-judiciaire/domain/format'
+import { formatNombre, lotDansUnePhrase } from '@/lib/administrateur-judiciaire/domain/format'
 import { creerCleRepartition, type CleRepartition, type LotCle } from '@/lib/administrateur-judiciaire/domain/repartition-appels'
 import { trierLotsParNumero, type LotLu } from '@/lib/administrateur-judiciaire/domain/saisie-lots'
 
@@ -16,8 +16,16 @@ import { trierLotsParNumero, type LotLu } from '@/lib/administrateur-judiciaire/
  * et l'ordre d'origine des lots est conservé : un lot ajouté va à la fin.
  *
  * Code : trois chiffres, unique dans le syndicat, jamais modifié après la création (les identifiants des échéances et
- * les lignes de budget le portent). Base déclarée : facultative, non bloquante, comparée au total des lots par l'écran.
+ * les lignes de budget le portent). Base déclarée : facultative à la saisie, comparée au total des lots par l'écran.
+ *
+ * Avant l'écriture d'un appel (relecture du 19/12/2026, anomaliesClesDeLAppel) : l'appel répartit le montant entier sur
+ * les lots de la clé. Une clé dont le total diffère de sa base déclarée, ou une clé générale « 001 » encore libre où manque
+ * un lot du syndicat, ferait porter la part manquante aux autres lots, sur leurs comptes : l'appel est refusé tant que la
+ * clé ou sa base n'est pas corrigée. La saisie de la clé reste libre : la fenêtre avertit, l'appel refuse.
  */
+
+/** Code de la clé générale (Gestéam : clé « 001 » ; db/appels-de-fonds.CODE_CLE_GENERALE, que le domaine ne peut pas importer). */
+const CODE_GENERALE = '001'
 
 /** Clé avec sa base déclarée (champ facultatif, non indexé, de la table des clés). */
 export type CleAvecBase = CleRepartition & { baseDeclaree?: number | null }
@@ -160,7 +168,75 @@ export function ecartsQuotePartEtCleGenerale(lots: readonly LotLu[], cleGenerale
 
 /**
  * Message affiché après un import de la liste des copropriétaires quand des lots sont en écart avec la clé « 001 » :
- * l'import corrige la quote-part des lots, jamais une clé.
+ * l'import corrige la quote-part des lots, jamais une clé. Les trois cas sont nommés à part (relecture du 19/12/2026) :
+ * quote-part différente, lot absent de la clé (il n'est pas appelé sur cette clé), lot de la clé absent de la liste. Le
+ * message ne dit pas que l'import a créé l'écart : il peut lui être antérieur.
  */
-export const phraseEcartsApresImport = (nombre: number): string =>
-  `${nombre} lot${nombre > 1 ? 's' : ''} dont la quote-part diffère de la clé 001 : la clé n’a pas été modifiée. À voir dans « Lots & copropriétaires ».`
+export function phraseEcartsApresImport(ecarts: readonly EcartCleGenerale[]): string {
+  const differents = ecarts.filter((e) => e.numero !== null && e.dansLaCle !== null).length
+  const absents = ecarts.filter((e) => e.numero !== null && e.dansLaCle === null).length
+  const horsListe = ecarts.filter((e) => e.numero === null).length
+  const s = (n: number): string => (n > 1 ? 's' : '')
+  const cas = [
+    differents > 0 ? `${differents} lot${s(differents)} dont la quote-part diffère de la clé` : null,
+    absents > 0
+      ? `${absents} lot${s(absents)} absent${s(absents)} de la clé (${absents > 1 ? 'ils ne sont pas appelés' : 'il n’est pas appelé'} sur cette clé)`
+      : null,
+    horsListe > 0 ? `${horsListe} lot${s(horsListe)} de la clé absent${s(horsListe)} de la liste des lots` : null,
+  ].filter(Boolean)
+  return `Clé ${CODE_GENERALE}, non modifiée par l’import : ${cas.join(' ; ')}. À voir dans « Lots & copropriétaires ».`
+}
+
+/** Lots du syndicat absents d'une clé générale « 001 », par numéro ; toute autre clé : aucun (elle peut ne viser qu'une partie des lots). */
+export function lotsAbsentsDeLaCleGenerale<L extends Pick<LotLu, 'id' | 'numero'>>(cle: Pick<CleRepartition, 'code' | 'lots'>, lotsDuSyndicat: readonly L[]): L[] {
+  if (cle.code !== CODE_GENERALE) return []
+  const dansLaCle = new Set(cle.lots.map((l) => l.lotId))
+  return lotsDuSyndicat.filter((l) => !dansLaCle.has(l.id)).sort((a, b) => a.numero.localeCompare(b.numero, 'fr', { numeric: true }) || a.id.localeCompare(b.id))
+}
+
+/** « Clé 001 : lot 3 absent de la clé ; sa part serait appelée aux autres lots. » (accords au pluriel). */
+export function phraseLotsAbsentsDeLaCle(code: string, absents: readonly Pick<LotLu, 'numero'>[]): string {
+  const plusieurs = absents.length > 1
+  const noms = absents.map((l) => lotDansUnePhrase(l.numero.trim())).join(', ')
+  return `Clé ${code} : ${noms} absent${plusieurs ? 's' : ''} de la clé ; ${plusieurs ? 'leur' : 'sa'} part serait appelée aux autres lots.`
+}
+
+const OU_CORRIGER = 'dans « Lots & copropriétaires ».'
+
+/**
+ * Anomalies des clés des échéances à appeler, en phrases complètes : chacune bloque l'écriture de l'appel (écran « Appels
+ * de fonds » : affichées avant « Écrire l'appel » ; db/appels-de-fonds.ecrireAppelDeFonds : refus dans la transaction).
+ * - total des lots différent de la base déclarée : toujours (la base déclarée reste corrigible, même clé verrouillée) ;
+ * - clé « 001 » où manque un lot du syndicat : tant que la clé est libre (elle se corrige). Une clé déjà verrouillée par
+ *   un appel écrit ne se corrige plus : un lot créé depuis ne bloque pas les appels suivants, l'écran « Lots &
+ *   copropriétaires » le signale (« absent de la clé »).
+ * Une clé par phrase et par motif, dans l'ordre des échéances ; clé inconnue : rien ici (anomalie de l'avis).
+ */
+export function anomaliesClesDeLAppel({
+  aAppeler,
+  cles,
+  lots,
+  echeances,
+}: {
+  /** Échéances de l'appel à écrire. */
+  aAppeler: readonly Pick<EcheanceAppelSuivie, 'cleId'>[]
+  cles: readonly CleAvecBase[]
+  /** Lots du syndicat. */
+  lots: readonly Pick<LotLu, 'id' | 'numero'>[]
+  /** Toutes les échéances du syndicat (verrou des clés). */
+  echeances: readonly EcheanceAppelSuivie[]
+}): string[] {
+  const anomalies: string[] = []
+  for (const cleId of new Set(aAppeler.map((e) => e.cleId))) {
+    const cle = cles.find((c) => c.id === cleId)
+    if (!cle) continue
+    const ecart = ecartBaseDeclaree(cle)
+    if (ecart)
+      anomalies.push(
+        `Clé ${cle.code} : ses lots totalisent ${formatNombre(ecart.total)} tantièmes pour une base déclarée de ${formatNombre(ecart.base)} ; l’appel serait réparti sur ${formatNombre(ecart.total)}. Corriger la clé ou sa base déclarée ${OU_CORRIGER}`,
+      )
+    const absents = cleVerrouillee(cle, echeances) ? [] : lotsAbsentsDeLaCleGenerale(cle, lots)
+    if (absents.length > 0) anomalies.push(`${phraseLotsAbsentsDeLaCle(cle.code, absents)} ${absents.length > 1 ? 'Les ajouter' : 'L’ajouter'} à la clé ${OU_CORRIGER}`)
+  }
+  return anomalies
+}

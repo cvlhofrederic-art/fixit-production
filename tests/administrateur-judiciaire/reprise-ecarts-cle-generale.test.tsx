@@ -9,7 +9,6 @@ import * as lotsDb from '@/lib/administrateur-judiciaire/db/lots'
 import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { ajDb } from '@/lib/administrateur-judiciaire/db/schema'
 import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
-import { phraseEcartsApresImport } from '@/lib/administrateur-judiciaire/domain/saisie-cles'
 import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
 import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
 
@@ -68,13 +67,6 @@ async function poserCleGenerale(decalage: number): Promise<void> {
   })
 }
 
-describe('phraseEcartsApresImport', () => {
-  it('singulier et pluriel', () => {
-    expect(phraseEcartsApresImport(1)).toBe('1 lot dont la quote-part diffère de la clé 001 : la clé n’a pas été modifiée. À voir dans « Lots & copropriétaires ».')
-    expect(phraseEcartsApresImport(3)).toBe('3 lots dont la quote-part diffère de la clé 001 : la clé n’a pas été modifiée. À voir dans « Lots & copropriétaires ».')
-  })
-})
-
 describe('Reprise judiciaire — écarts avec la clé 001 après l’import de la liste', () => {
   it('sans clé 001 : le seul message de l’import', async () => {
     const push = rendre()
@@ -90,8 +82,27 @@ describe('Reprise judiciaire — écarts avec la clé 001 après l’import de l
     const avant = await ajDb.clesRepartition.get('K-001')
     await importerLExemple(push, 3)
     expect(toasts(push)[1]).toMatchObject({ kind: 'success', title: 'Liste importée' })
-    expect(toasts(push)[2]).toEqual({ kind: 'warn', title: 'Écart avec la clé 001', desc: phraseEcartsApresImport(1) })
+    // Relecture du 19/12/2026 : le message ne dit plus que l'import a créé l'écart, et nomme chaque cas à part (saisie-cles.test.ts).
+    expect(toasts(push)[2]).toEqual({
+      kind: 'warn',
+      title: 'Écart avec la clé 001',
+      desc: 'Clé 001, non modifiée par l’import : 1 lot dont la quote-part diffère de la clé. À voir dans « Lots & copropriétaires ».',
+    })
     expect(await ajDb.clesRepartition.get('K-001')).toEqual(avant)
+  })
+
+  it('lot de la liste absent de la clé 001 : annoncé comme absent de la clé, pas comme une différence de quote-part', async () => {
+    const push = rendre()
+    await importerLExemple(push, 1)
+    await poserCleGenerale(0)
+    const cle = await ajDb.clesRepartition.get('K-001')
+    await ajDb.clesRepartition.update('K-001', { lots: cle?.lots.slice(1), totalTantiemes: cle?.lots.slice(1).reduce((somme, l) => somme + l.tantiemes, 0) })
+    await importerLExemple(push, 3)
+    expect(toasts(push)[2]).toEqual({
+      kind: 'warn',
+      title: 'Écart avec la clé 001',
+      desc: 'Clé 001, non modifiée par l’import : 1 lot absent de la clé (il n’est pas appelé sur cette clé). À voir dans « Lots & copropriétaires ».',
+    })
   })
 
   it('clé 001 sans écart : rien de plus', async () => {

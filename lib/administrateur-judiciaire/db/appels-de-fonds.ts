@@ -40,6 +40,7 @@ import {
   type NatureEcheance,
   type SousComptes450,
 } from '@/lib/administrateur-judiciaire/domain/repartition-appels'
+import { anomaliesClesDeLAppel } from '@/lib/administrateur-judiciaire/domain/saisie-cles'
 import { controlerQuotesPartsLots, trierLotsParNumero, type CodeAnomalieLots } from '@/lib/administrateur-judiciaire/domain/saisie-lots'
 import { DATE_DU_JOUR_ISO } from '@/lib/administrateur-judiciaire/mode'
 
@@ -328,7 +329,9 @@ export interface ResultatAppel {
  * Écrit l'appel des échéances « Prévu » exigibles jusqu'à `jusquAu` : avis (avisDAppel), écriture
  * (traitementAppelDeFonds, datée de la plus ancienne exigibilité : dateComptableAppel), pièce et « Appelé », dans une
  * seule transaction qui relit tout. Refus, rien n'est écrit : aucune échéance, anomalie de répartition (lot sans compte,
- * clé inconnue…), date comptable hors des exercices du syndicat, mandat d'un autre syndicat.
+ * clé inconnue…), date comptable hors des exercices du syndicat, mandat d'un autre syndicat, clé dont le total diffère de
+ * sa base déclarée ou clé générale libre où manque un lot du syndicat (saisie-cles.anomaliesClesDeLAppel, relecture du
+ * 19/12/2026 : une clé saisie à la main ne contourne plus le refus de lotsDeLaCleGenerale).
  */
 export function ecrireAppelDeFonds(
   coproprieteId: string,
@@ -353,7 +356,8 @@ export function ecrireAppelDeFonds(
     const echeances = await echeancesAppelDuSyndicat(coproprieteId)
     const aAppeler = echeancesAAppeler(echeances, { jusquAu })
     if (aAppeler.length === 0) throw new Error(`Aucune échéance à appeler jusqu'au ${dateIsoVersFr(jusquAu)}.`)
-    const lotIds = (await ajDb.lots.where('coproprieteId').equals(coproprieteId).toArray()).map((l) => l.id)
+    const lots = await ajDb.lots.where('coproprieteId').equals(coproprieteId).toArray()
+    const lotIds = lots.map((l) => l.id)
     const [positions, comptes, cles, exercices] = await Promise.all([
       parLots(lotIds, (ids) => ajDb.positions.where('lotId').anyOf(ids).toArray()),
       ajDb.comptesCoproprietaires.where('coproprieteId').equals(coproprieteId).toArray(),
@@ -368,6 +372,9 @@ export function ecrireAppelDeFonds(
       comptes,
       sousComptes450,
     })
+    // Après les anomalies de l'avis (traitementAppelDeFonds les refuse d'abord, message inchangé).
+    const anomaliesDesCles = anomaliesClesDeLAppel({ aAppeler, cles, lots, echeances })
+    if (anomaliesDesCles.length > 0) throw new Error(`Appel non écrit : ${anomaliesDesCles.join(' ')}`)
     const apres = marquerAppelees(echeances, traitement, avis, { exercices })
     const piece = await enregistrerPieceTraitement({ traitement, coproprieteId, mandatId }, { actor })
     const appelees = await ecrireEcheancesModifiees(echeances, apres, actor)
