@@ -56,6 +56,7 @@ import { lignePreremplie, prerempliDepuisClient, preremplissageSociete, prestati
 import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
 import { annulerNotification } from '@/lib/notifications'
 import { annulerRappelsTelephone } from '@/lib/btp/rappels-agenda'
+import { SELECT_PROPRE_FICHE } from '@/lib/fiche-publique'
 // Menu de la conciergerie et du gestionnaire (coquille V22), chargé avec la page comme le menu qu'il remplace.
 import V22Sidebar from '@/components/dashboard/V22Sidebar'
 import { estRoleV22 } from '@/components/dashboard/menu-pro/menu-v22'
@@ -453,7 +454,8 @@ function DashboardPage() {
       } catch { /* private browsing */ }
     }
 
-    const { data: artisanData, error: erreurFiche } = await supabase.from('profiles_artisan').select('*').eq('user_id', user.id).single()
+    // Colonnes nommées : les comptes connectés ne lisent plus les colonnes privées de la fiche (lib/fiche-publique.ts).
+    const { data: artisanData, error: erreurFiche } = await supabase.from('profiles_artisan').select(SELECT_PROPRE_FICHE).eq('user_id', user.id).single()
     // Société BTP : une lecture en échec (réseau, serveur) n'ouvre plus le tableau de bord sur une société de secours.
     // « Aucune ligne » (PGRST116) reste le cas de la fiche absente, traité plus bas ; la démonstration du super_admin
     // (vue BTP) garde son repli.

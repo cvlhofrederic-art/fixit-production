@@ -16,8 +16,6 @@
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { PGlite } from '@electric-sql/pglite'
-import { readFileSync } from 'fs'
-import { join } from 'path'
 import { COLONNES_LECTURE_ANONYME, SELECT_FICHE_PUBLIQUE, SELECT_RECHERCHE_PUBLIQUE, colonnesSelection } from '@/lib/fiche-publique'
 import {
   COLONNES_PROFILES_ARTISAN_EN_ATTENTE,
@@ -25,12 +23,9 @@ import {
   COLONNES_PROFILES_ARTISAN_PRODUCTION,
 } from '../helpers/colonnes-profiles-artisan'
 import { ECHAFAUDAGE_SUPABASE_SQL, erreurPg } from '../helpers/pglite-signalements'
+import { colonnesLisibles, enTantQue, lireMigration, tableauDeMigration } from '../helpers/pglite-profiles-artisan'
 
-const MIGRATION = (() => {
-  let texte = readFileSync(join(process.cwd(), 'supabase/migrations/20261115_profiles_artisan_lecture_anonyme.sql'), 'utf-8')
-  if (texte.charCodeAt(0) === 0xfeff) texte = texte.slice(1)
-  return texte.replace(/\r\n/g, '\n')
-})()
+const MIGRATION = lireMigration('20261115_profiles_artisan_lecture_anonyme.sql')
 
 const TYPES: Record<string, string> = {
   id: 'uuid PRIMARY KEY', user_id: 'uuid', active: 'boolean', verified: 'boolean', categories: 'text[]',
@@ -64,30 +59,9 @@ async function base(avecTable = true): Promise<PGlite> {
   return db
 }
 
-/** Lecture sous un rôle, comme PostgREST (SET ROLE), puis retour au superutilisateur. */
-async function lireEnTantQue(db: PGlite, role: string, sql: string) {
-  await db.exec(`SET ROLE ${role}`)
-  try {
-    return await db.query<Record<string, unknown>>(sql)
-  } finally {
-    await db.exec('RESET ROLE')
-  }
-}
-
-async function colonnesLisibles(db: PGlite, role: string): Promise<string[]> {
-  const { rows } = await db.query<{ colonne: string }>(
-    `SELECT column_name AS colonne FROM information_schema.columns
-      WHERE table_schema = 'public' AND table_name = 'profiles_artisan'
-        AND has_column_privilege($1, 'public.profiles_artisan', column_name, 'SELECT')
-      ORDER BY column_name`, [role])
-  return rows.map((r) => r.colonne)
-}
-
 describe('liste du script = liste du code', () => {
   it('le tableau colonnes_publiques de la migration est exactement COLONNES_LECTURE_ANONYME', () => {
-    const tableau = MIGRATION.match(/colonnes_publiques constant text\[\] := array\[([\s\S]*?)\];/)
-    expect(tableau).not.toBeNull()
-    const colonnes = [...(tableau?.[1] ?? '').matchAll(/'([a-z_]+)'/g)].map((m) => m[1])
+    const colonnes = tableauDeMigration(MIGRATION, 'colonnes_publiques')
     expect(colonnes).toEqual([...COLONNES_LECTURE_ANONYME])
     expect(colonnes).toHaveLength(27)
   })
@@ -106,7 +80,7 @@ describe('exécution sur une table reconstruite comme en production', () => {
 
   it('avant : droits par défaut de Supabase, anon lit toutes les colonnes', async () => {
     expect(await colonnesLisibles(db, 'anon')).toHaveLength(COLONNES_TABLE.length)
-    const { rows } = await lireEnTantQue(db, 'anon', 'SELECT kbis_url FROM public.profiles_artisan')
+    const { rows } = await enTantQue(db, 'anon', 'SELECT kbis_url FROM public.profiles_artisan')
     expect(rows).toEqual([{ kbis_url: 'exemple/kbis/exemple.pdf' }])
   })
 
@@ -119,21 +93,21 @@ describe('exécution sur une table reconstruite comme en production', () => {
   })
 
   it.each(['kbis_url', 'id_document_verso_url', 'paiement_modes', 'kyc_status', '*'])('anon : SELECT %s refusé', async (colonne) => {
-    const erreur = await lireEnTantQue(db, 'anon', `SELECT ${colonne} FROM public.profiles_artisan`).then(() => null, erreurPg)
+    const erreur = await enTantQue(db, 'anon', `SELECT ${colonne} FROM public.profiles_artisan`).then(() => null, erreurPg)
     expect(erreur?.code).toBe('42501')
   })
 
   it('anon : la fiche publique et la recherche se lisent, la politique des lignes tient (fiche inactive invisible)', async () => {
-    const fiche = await lireEnTantQue(db, 'anon',
+    const fiche = await enTantQue(db, 'anon',
       `SELECT ${SELECT_FICHE_PUBLIQUE} FROM public.profiles_artisan WHERE slug = 'batiment-sud-exemple'`)
     expect(fiche.rows).toHaveLength(1)
     expect(fiche.rows[0]).toMatchObject({ company_name: 'BATIMENT SUD EXEMPLE', phone: '04 00 00 00 00', email: 'contact@batiment-sud.test' })
 
-    const recherche = await lireEnTantQue(db, 'anon',
+    const recherche = await enTantQue(db, 'anon',
       `SELECT ${colonnesSelection(SELECT_RECHERCHE_PUBLIQUE).join(', ')} FROM public.profiles_artisan WHERE active = true AND language = 'fr'`)
     expect(recherche.rows.map((r) => r.slug)).toEqual(['batiment-sud-exemple'])
 
-    const inactive = await lireEnTantQue(db, 'anon', `SELECT id FROM public.profiles_artisan WHERE slug = 'fiche-inactive'`)
+    const inactive = await enTantQue(db, 'anon', `SELECT id FROM public.profiles_artisan WHERE slug = 'fiche-inactive'`)
     expect(inactive.rows).toEqual([])
   })
 
@@ -144,7 +118,7 @@ describe('exécution sur une table reconstruite comme en production', () => {
       'SELECT id, slug, language, legal_form FROM public.profiles_artisan',
       'SELECT id, slug, language FROM public.profiles_artisan WHERE verified = true AND active = true',
     ]) {
-      const { rows } = await lireEnTantQue(db, 'anon', sql)
+      const { rows } = await enTantQue(db, 'anon', sql)
       expect(rows).toHaveLength(1)
     }
   })
@@ -152,7 +126,7 @@ describe('exécution sur une table reconstruite comme en production', () => {
   it('comptes connectés et serveur : lecture inchangée', async () => {
     expect(await colonnesLisibles(db, 'authenticated')).toHaveLength(COLONNES_TABLE.length)
     expect(await colonnesLisibles(db, 'service_role')).toHaveLength(COLONNES_TABLE.length)
-    const { rows } = await lireEnTantQue(db, 'authenticated', `SELECT kbis_url FROM public.profiles_artisan WHERE active = true`)
+    const { rows } = await enTantQue(db, 'authenticated', `SELECT kbis_url FROM public.profiles_artisan WHERE active = true`)
     expect(rows).toEqual([{ kbis_url: 'exemple/kbis/exemple.pdf' }])
   })
 })

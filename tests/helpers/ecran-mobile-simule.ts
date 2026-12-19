@@ -2,7 +2,7 @@
  * Écran mobile du pro (app/(commun)/pro/mobile/page.tsx, que l'appli Vitfix Pro affiche aussi) monté sous jsdom, pour
  * les bancs qui l'éprouvent par la page entière (tests/mobile/*-ecran-mobile.test.tsx) : le test pose ces modules par
  * vi.doMock, puis importe la page.
- * - Client Supabase. Lectures du chargement : la fiche du compte (`select('*').eq('user_id', …).single()`) et ses
+ * - Client Supabase. Lectures du chargement : la fiche du compte (`select(SELECT_PROPRE_FICHE).eq('user_id', …).single()`) et ses
  *   prestations (`select('*').eq(…)` attendu tel quel : liste vide). Écritures notées dans `banc.ecritures` :
  *   `update(valeur).eq(colonne, id).select(colonnes)`, dont la réponse (`{ data, error, status }`, comme postgrest-js)
  *   vient de `banc.reponseEcriture` ; `insert(valeur).select().single()`, qui rend la ligne écrite avec l'identifiant
