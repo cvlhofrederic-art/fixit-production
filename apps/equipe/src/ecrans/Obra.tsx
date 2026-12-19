@@ -12,8 +12,9 @@
 // navigation hors de l'appli, et iOS ouvre Plans pour une adresse maps.apple.com (la feuille Safari l'afficherait
 // comme une page web).
 //
-// Un échec se dit là où le salarié regarde : sous le document touché, au-dessus du pied pour « Atualizar », en haut
-// sinon (premier chargement, retour au premier plan ou du réseau, fiche retirée).
+// Un échec se dit là où le salarié regarde : sous le document touché (à sa place s'il vient d'être retiré), au-dessus
+// du pied pour « Atualizar », en haut sinon (premier chargement, retour au premier plan ou du réseau, fiche retirée).
+// Deux lectures qui se croisent (« Atualizar », retour du réseau…) : seule la dernière lancée change l'écran.
 // Un refus qui ne passera pas en relisant (obra plus affectée, compte sans accès) retire la fiche gardée ; une coupure
 // de réseau, une session expirée, un 429 ou un 5xx la gardent, encore utile hors ligne.
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
@@ -64,19 +65,27 @@ function adresseDuStockage(url: unknown): url is string {
 }
 
 /**
- * Échec affiché, et ce qui l'a causé : la lecture de la fiche (en haut), « Atualizar » (au-dessus du pied) ou
- * l'ouverture d'un document (sous ce document).
+ * Ce qui a causé un échec, pour le dire au bon endroit : la lecture de la fiche (en haut), « Atualizar » (au-dessus du
+ * pied) ou l'ouverture d'un document (`documents` : le document touché, puis ceux affichés avant lui, du plus proche
+ * au premier).
  */
-type EchecFiche = EchecLisible & { lieu: 'fiche' | 'pied' | 'documents'; document?: string }
+interface PlaceEchec {
+  lieu: 'fiche' | 'pied' | 'documents'
+  documents?: string[]
+}
+
+type EchecFiche = EchecLisible & PlaceEchec
 
 /**
- * Où dire l'échec : 'haut', 'pied', `document:{id}` sous le document touché, ou 'documents' en tête de la section si
- * ce document a disparu à la relecture. Sans fiche affichée, toujours en haut.
+ * Où dire l'échec : 'haut', 'pied', ou `document:{id}` sous le document touché ; retiré à la relecture, à sa place
+ * (sous le document affiché juste avant lui), ou 'documents' en tête de la section s'il était le premier. Sans fiche
+ * affichée, toujours en haut.
  */
 function placeDeLEchec(echec: EchecFiche, fiche: FicheObraEquipa | null): string {
   if (fiche === null || echec.lieu === 'fiche') return 'haut'
   if (echec.lieu === 'pied') return 'pied'
-  return fiche.documents.some(d => d.id === echec.document) ? `document:${String(echec.document)}` : 'documents'
+  const ici = echec.documents?.find(id => fiche.documents.some(d => d.id === id))
+  return ici === undefined ? 'documents' : `document:${ici}`
 }
 
 /** Refus qui ne passera pas en relisant (obra plus affectée, compte sans accès…) : ni une session expirée, ni un 429. */
@@ -94,27 +103,33 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
   const [ouverture, setOuverture] = useState<string | null>(null)
   // Faux une fois la fiche quittée (« ‹ Obras ») : une adresse arrivée ensuite n'ouvre rien par-dessus la liste.
   const montee = useRef(true)
+  // Numéro de la dernière lecture lancée : une lecture plus ancienne qui finit après elle ne change plus l'écran.
+  const lectures = useRef(0)
 
-  // Rend l'échec de la lecture (null si la fiche est à jour) : l'ouverture d'un document peut alors en dire la cause.
-  // `lieu` : 'pied' quand la relecture vient de « Atualizar », pour dire l'échec là où le salarié a touché.
-  const charger = useCallback(async (lieu: 'fiche' | 'pied' = 'fiche'): Promise<EchecLisible | null> => {
+  // Lit la fiche. `place` : où dire un échec (au-dessus du pied pour « Atualizar », là où le salarié a touché) ;
+  // `siAJour` : l'échec à dire même si la fiche relue est à jour (document retiré entre-temps). Remplacée par une
+  // lecture lancée après elle, elle ne change rien : c'est la dernière qui parle.
+  const charger = useCallback(async (place: PlaceEchec = { lieu: 'fiche' }, siAJour: EchecLisible | null = null) => {
+    const numero = ++lectures.current
+    const derniere = () => numero === lectures.current
     setRafraichissement(true)
     try {
       const recue = await appelApi<FicheObraEquipa>('/api/btp/equipa/obra', {
         // La langue choisit les jours fériés d'une obra sans code postal (Portugal ou France).
         requete: { obra: chantier.id, fuseau: fuseauDuTelephone(), langue },
       })
+      if (!derniere()) return
       setFiche(recue)
-      setEchec(null)
-      return null
+      setEchec(siAJour === null ? null : { ...siAJour, ...place })
     } catch (cause) {
-      const lisible = echecApi(cause, 'obra', langue)
+      if (!derniere()) return
       if (refusDefinitif(cause)) setFiche(null)
-      setEchec({ ...lisible, lieu })
-      return lisible
+      setEchec({ ...echecApi(cause, 'obra', langue), ...place })
     } finally {
-      setChargement(false)
-      setRafraichissement(false)
+      if (derniere()) {
+        setChargement(false)
+        setRafraichissement(false)
+      }
     }
   }, [chantier.id, langue])
 
@@ -152,8 +167,11 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
     if (ouverture !== null) return
     setOuverture(choisi.id)
     setEchec(null)
-    // L'échec se dit sous ce document, là où le salarié vient de toucher.
-    const signaler = (lisible: EchecLisible) => setEchec({ ...lisible, lieu: 'documents', document: choisi.id })
+    // L'échec se dit sous ce document, là où le salarié vient de toucher ; retiré à la relecture, à sa place (sous le
+    // document affiché avant lui).
+    const ordre = documentsParCategorie(fiche?.documents ?? []).flatMap(groupe => groupe.documents.map(d => d.id))
+    const place: PlaceEchec = { lieu: 'documents', documents: ordre.slice(0, ordre.indexOf(choisi.id) + 1).reverse() }
+    const signaler = (lisible: EchecLisible) => setEchec({ ...lisible, ...place })
     try {
       let adresse: string
       try {
@@ -167,9 +185,11 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
         adresse = lien.url
       } catch (cause) {
         const lisible = echecApi(cause, 'obra', langue)
-        // Document retiré ou obra plus affectée : la fiche affichée est périmée, on la relit ; si la relecture échoue
-        // (obra plus affectée, réseau…), c'est sa cause qu'on dit.
-        signaler(cause instanceof ErreurApi && cause.statut === 404 ? ((await charger()) ?? lisible) : lisible)
+        // Document retiré ou obra plus affectée : la fiche affichée est périmée, on la relit. À jour, elle dit que le
+        // document n'est plus là ; sinon, c'est la cause de l'échec de la relecture qu'on dit (obra plus affectée,
+        // réseau…).
+        if (cause instanceof ErreurApi && cause.statut === 404) await charger(place, lisible)
+        else signaler(lisible)
         return
       }
       // Fiche quittée pendant la demande : rien ne s'ouvre par-dessus la liste des obras.
@@ -302,7 +322,7 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
             {texte('reconnexion', langue)}
           </button>
         ) : (
-          <button type="button" className="lien" onClick={() => void charger('pied')} disabled={rafraichissement}>
+          <button type="button" className="lien" onClick={() => void charger({ lieu: 'pied' })} disabled={rafraichissement}>
             {rafraichissement ? texte('rafraichissement', langue) : texte('rafraichir', langue)}
           </button>
         )}

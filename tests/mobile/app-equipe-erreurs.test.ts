@@ -83,13 +83,14 @@ describe('echecApi — refus du serveur traduits, jamais affichés bruts', () =>
   })
 
   it('fiche Obra (1.1) : un document retiré se dit, et ce message reste propre à la fiche', () => {
-    // GET /api/btp/documents-obra/{id} rend 404 « introuvable » pour un document retiré ou une obra plus affectée.
+    // GET /api/btp/documents-obra/{id} rend 404 « introuvable » pour un document retiré ou une obra plus affectée. La
+    // fiche est alors déjà relue : le message ne demande pas de l'actualiser.
     expect(echecApi(new ErreurApi(404, 'introuvable'), 'obra', 'pt')).toEqual({
-      message: 'Este documento já não está disponível. Atualize a obra.',
+      message: 'Este documento já não está disponível.',
       reconnexion: false,
     })
     expect(echecApi(new ErreurApi(404, 'introuvable'), 'obra', 'fr').message).toBe(
-      'Ce document n’est plus disponible. Actualisez le chantier.',
+      'Ce document n’est plus disponible.',
     )
     expect(echecApi(new ErreurApi(404, 'introuvable'), 'chargement', 'pt').message).toBe('Não foi possível carregar. Tente de novo.')
     // GET /api/btp/equipa/obra : obra plus affectée, la traduction du pointage.

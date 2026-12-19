@@ -75,8 +75,8 @@ const MESSAGES = {
     fr: 'Trop de tentatives. Patientez quelques minutes avant de réessayer.',
   },
   documentIndisponible: {
-    pt: 'Este documento já não está disponível. Atualize a obra.',
-    fr: 'Ce document n’est plus disponible. Actualisez le chantier.',
+    pt: 'Este documento já não está disponível.',
+    fr: 'Ce document n’est plus disponible.',
   },
 } as const satisfies Record<string, Record<Langue, string>>
 

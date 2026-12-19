@@ -9,10 +9,11 @@
  * l'adresse, la période, « Abrir no mapa » vers Plans, le planning (Hoje, Amanhã) et les documents par catégorie ; un
  * document s'ouvre par son adresse signée, un seul à la fois, et seulement s'il vient du stockage de l'appli ; un
  * document retiré, une obra plus affectée, une session expirée ou une feuille Safari indisponible se disent ; l'échec
- * d'un document sous ce document, celui de « Atualizar » au-dessus du pied ; un refus définitif retire la fiche gardée,
- * une coupure de réseau, une session expirée, un 429 ou un 5xx la gardent (avec ses dates, plus « Hoje », le
- * lendemain) ; rien ne s'ouvre une fois la fiche quittée. L'horloge du téléphone est figée au 18/12/2026, le jour de
- * la fiche simulée.
+ * d'un document sous ce document (à sa place s'il vient d'être retiré), celui de « Atualizar » au-dessus du pied,
+ * celui d'une relecture automatique en haut ; un refus définitif retire la fiche gardée, une coupure de réseau, une
+ * session expirée, un 429 ou un 5xx la gardent (avec ses dates, plus « Hoje », le lendemain) ; de deux relectures qui
+ * se croisent, seule la dernière lancée compte ; rien ne s'ouvre une fois la fiche quittée. L'horloge du téléphone est
+ * figée au 18/12/2026, le jour de la fiche simulée.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -179,6 +180,8 @@ afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
   defilement.mockRestore()
+  // Posé par un test (Object.defineProperty) : retiré, celui du prototype reste.
+  delete (document as unknown as Record<string, unknown>).visibilityState
 })
 
 describe('onglet Obras → fiche d’une obra', () => {
@@ -288,13 +291,54 @@ describe('fiche d’une obra', () => {
     rendreFiche()
     fireEvent.click(await screen.findByRole('button', { name: /Lista de compras/ }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Este documento já não está disponível. Atualize a obra.')
-    // Le document a disparu de la liste relue : l'échec se dit en tête des documents.
+    expect(await screen.findByRole('alert')).toHaveTextContent('Este documento já não está disponível.')
+    // Le premier document a disparu de la liste relue : l'échec se dit à sa place, en tête des documents.
     expect(within(sectionDocuments()).getByRole('heading', { level: 2 }).nextElementSibling).toBe(screen.getByRole('alert'))
     expect(appelsA('/api/btp/equipa/obra')).toHaveLength(2)
     expect(screen.queryByRole('button', { name: /Lista de compras/ })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Cola de azulejo/ })).toBeEnabled()
     expect(m.ouvrir).not.toHaveBeenCalled()
+  })
+
+  it('document retiré au milieu d’une longue liste : le message prend sa place, sous le document d’avant', async () => {
+    const fichas = Array.from({ length: 10 }, (_, i) => ({ ...COLA, id: `doc-ficha-${i + 1}`, titre: `Ficha ${i + 1}` }))
+    const sansLaNeuvieme = fichas.filter(ficha => ficha.id !== 'doc-ficha-9')
+    let lectures = 0
+    reseau({
+      fiche: async () => ({ ...FICHE, documents: ++lectures === 1 ? fichas : sansLaNeuvieme }),
+      lien: async () => {
+        throw new ErreurApi(404, 'introuvable')
+      },
+    })
+    rendreFiche()
+    fireEvent.click(await screen.findByRole('button', { name: /Ficha 9/ }))
+
+    const alerte = await screen.findByRole('alert')
+    expect(alerte).toHaveTextContent('Este documento já não está disponível.')
+    expect(screen.getByRole('button', { name: /Ficha 8/ }).nextElementSibling).toBe(alerte)
+    expect(screen.queryByRole('button', { name: /Ficha 9/ })).not.toBeInTheDocument()
+    expect(appelsA('/api/btp/equipa/obra')).toHaveLength(2)
+  })
+
+  it('document refusé, relecture sans réseau : la fiche reste, et l’échec se dit sous le document touché', async () => {
+    let lectures = 0
+    reseau({
+      fiche: async () => {
+        if (++lectures === 1) return FICHE
+        throw new ErreurReseau()
+      },
+      lien: async () => {
+        throw new ErreurApi(404, 'introuvable')
+      },
+    })
+    rendreFiche()
+    const cola = await screen.findByRole('button', { name: /Cola de azulejo/ })
+    fireEvent.click(cola)
+
+    const alerte = await screen.findByRole('alert')
+    expect(alerte).toHaveTextContent('Sem ligação. Verifique a rede e tente de novo.')
+    expect(cola.nextElementSibling).toBe(alerte)
+    expect(screen.getAllByText('Betonagem da laje')).toHaveLength(2)
   })
 
   it('document d’une obra plus affectée : la relecture dit pourquoi, et la fiche gardée disparaît', async () => {
@@ -434,7 +478,10 @@ describe('fiche d’une obra', () => {
     await act(async () => {
       window.dispatchEvent(new Event('online'))
     })
-    expect(await screen.findByRole('alert')).toHaveTextContent('Sem ligação. Verifique a rede e tente de novo.')
+    const alerte = await screen.findByRole('alert')
+    expect(alerte).toHaveTextContent('Sem ligação. Verifique a rede e tente de novo.')
+    // Relecture automatique (retour du réseau) : l'échec se dit en haut, sous le titre.
+    expect(alerte.previousElementSibling?.tagName).toBe('HEADER')
     expect(screen.getAllByRole('heading', { level: 3 }).map(titre => titre.textContent)).toEqual([
       dateLisible('2026-12-18', 'pt'),
       dateLisible('2026-12-19', 'pt'),
@@ -442,6 +489,83 @@ describe('fiche d’une obra', () => {
       'Fichas técnicas e modo de utilização',
     ])
     expect(screen.getByRole('button', { name: /Lista de compras/ })).toBeEnabled()
+  })
+
+  it('retour au premier plan sans réseau : la fiche reste, et l’échec se dit en haut', async () => {
+    let lectures = 0
+    reseau({
+      fiche: async () => {
+        if (++lectures === 1) return FICHE
+        throw new ErreurReseau()
+      },
+    })
+    rendreFiche()
+    await screen.findAllByText('Betonagem da laje')
+
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    const alerte = await screen.findByRole('alert')
+    expect(alerte).toHaveTextContent('Sem ligação. Verifique a rede e tente de novo.')
+    expect(alerte.previousElementSibling?.tagName).toBe('HEADER')
+    expect(screen.getAllByText('Betonagem da laje')).toHaveLength(2)
+    expect(appelsA('/api/btp/equipa/obra')).toHaveLength(2)
+  })
+
+  /** Réseau dont chaque lecture de la fiche attend qu'on la livre ou la fasse échouer : pour croiser deux relectures. */
+  function lecturesEnAttente() {
+    const lectures: Array<{ livrer: (fiche: FicheObraEquipa) => void; echouer: (cause: unknown) => void }> = []
+    reseau({
+      fiche: () =>
+        new Promise((livrer, echouer) => {
+          lectures.push({ livrer, echouer })
+        }),
+    })
+    return lectures
+  }
+
+  it('deux relectures qui se croisent : la plus ancienne, finie après la dernière, ne change rien', async () => {
+    const lectures = lecturesEnAttente()
+    rendreFiche()
+    await act(async () => lectures[0].livrer(FICHE))
+    await screen.findAllByText('Betonagem da laje')
+
+    // « Atualizar », puis le réseau revient : deux relectures en cours.
+    fireEvent.click(screen.getByRole('button', { name: 'Atualizar' }))
+    await act(async () => {
+      window.dispatchEvent(new Event('online'))
+    })
+    expect(lectures).toHaveLength(3)
+
+    // La dernière lancée rend la fiche à jour, sans « Lista de compras »…
+    await act(async () => lectures[2].livrer({ ...FICHE, documents: [COLA] }))
+    expect(screen.getByRole('button', { name: 'Atualizar' })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: /Lista de compras/ })).not.toBeInTheDocument()
+
+    // … puis la plus ancienne finit, en retard : l'ancienne fiche ne revient pas.
+    await act(async () => lectures[1].livrer(FICHE))
+    expect(screen.queryByRole('button', { name: /Lista de compras/ })).not.toBeInTheDocument()
+  })
+
+  it('deux relectures qui se croisent : l’échec de la plus ancienne ne s’affiche pas, la dernière reste attendue', async () => {
+    const lectures = lecturesEnAttente()
+    rendreFiche()
+    await act(async () => lectures[0].livrer(FICHE))
+    await screen.findAllByText('Betonagem da laje')
+    fireEvent.click(screen.getByRole('button', { name: 'Atualizar' }))
+    await act(async () => {
+      window.dispatchEvent(new Event('online'))
+    })
+
+    // La plus ancienne échoue pendant que la dernière est en cours : rien ne s'affiche, et la relecture continue.
+    await act(async () => lectures[1].echouer(new ErreurReseau()))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'A atualizar...' })).toBeDisabled()
+
+    await act(async () => lectures[2].livrer(FICHE))
+    expect(screen.getByRole('button', { name: 'Atualizar' })).toBeEnabled()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('étape sans horaire ni avancement, responsable avec un « $ » : affiché tel quel', async () => {
