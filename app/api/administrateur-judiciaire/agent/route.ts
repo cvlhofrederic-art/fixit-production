@@ -4,10 +4,13 @@
 // L'application est servie depuis la base locale du navigateur : le client envoie la question, l'historique
 // de la conversation et un résumé de ses données (cf. construireContexteAgent). Données personnelles
 // masquées avant l'envoi au modèle, rétablies dans la réponse.
+// IA par cabinet (décision du 18/12/2026) : après l'accès réservé au cabinet, les agents ne répondent qu'à un cabinet
+// de la liste AJ_CABINETS_IA_TEXTE (lib/administrateur-judiciaire/autorisation-ia-serveur.ts), compte super
+// administrateur compris. Sinon 403 ia_non_activee AVANT la lecture du corps : rien n'est lu, masqué, tracé ni envoyé.
 import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
-import { createServerSupabaseClient } from '@/lib/supabase-server-component'
-import { isSyndicRole } from '@/lib/auth-helpers'
+import { controlerAccesRouteAJ } from '@/lib/administrateur-judiciaire/acces-cabinet-serveur'
+import { niveauxIAOuverts, refusIANonActivee } from '@/lib/administrateur-judiciaire/autorisation-ia-serveur'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
 import { getSecret } from '@/lib/env'
@@ -49,13 +52,13 @@ export async function POST(req: NextRequest) {
   const ip = getClientIP(req)
   if (!(await checkRateLimit(`aj-agent:${ip}`, 30, 60_000))) return rateLimitResponse()
 
-  const supabase = await createServerSupabaseClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user || !isSyndicRole(user)) {
-    return NextResponse.json({ error: 'non_autorise' }, { status: 401 })
-  }
+  // Accès réservé au cabinet : 401 sans session ou hors syndic, 403 pour un compte refusé.
+  const acces = await controlerAccesRouteAJ('agent')
+  if (!acces.ok) return acces.reponse
+  const { user } = acces
+
+  // IA par cabinet : niveau « texte » fermé → refus avant toute lecture du corps.
+  if (!(await niveauxIAOuverts(acces.cabinetId)).texte) return refusIANonActivee('agent', 'texte')
 
   const parsed = BodySchema.safeParse(await req.json().catch(() => null))
   if (!parsed.success) return NextResponse.json({ error: 'requete_invalide' }, { status: 400 })
