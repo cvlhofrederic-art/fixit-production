@@ -2,6 +2,8 @@
 // tests/lib/syndic-ordres-module-judiciaire.test.ts — marque et filtres des ordres de service du module judiciaire
 // (décision du 18/12/2026 : ces ordres sont écartés des lecteurs de l'espace Syndic).
 
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, it, expect } from 'vitest'
 import {
   FILTRE_MESSAGES_HORS_MODULE, FILTRE_MISSIONS_HORS_MODULE, MARQUE_ORDRE_JUDICIAIRE, estMarqueReservee, estMissionDuModule, messagesHorsModule,
@@ -12,6 +14,13 @@ describe('marque des ordres du module judiciaire', () => {
   it('une seule valeur, partagée avec le module', () => {
     expect(MARQUE_ORDRE_JUDICIAIRE).toBe('administrateur_judiciaire')
     expect(ORIGINE_ADMINISTRATEUR_JUDICIAIRE).toBe(MARQUE_ORDRE_JUDICIAIRE)
+  })
+
+  it('isolement du module : son fichier de règles n’importe que des types de lib/syndic (rien à l’exécution)', () => {
+    const source = readFileSync(join(process.cwd(), 'lib/administrateur-judiciaire/ordres-prestataire.ts'), 'utf8')
+    const imports = source.split('\n').filter((l) => /from '@\/lib\/syndic\//.test(l))
+    expect(imports.length).toBeGreaterThan(0)
+    for (const ligne of imports) expect(ligne).toMatch(/^(import|export) type /)
   })
 
   it('les deux filtres sont des constantes, mot pour mot, et gardent les valeurs NULL', () => {
