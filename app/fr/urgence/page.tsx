@@ -10,7 +10,7 @@ export const metadata: Metadata = {
     canonical: 'https://vitfix.io/fr/urgence/',
     languages: {
       'fr': 'https://vitfix.io/fr/urgence/',
-      'pt': 'https://vitfix.io/pt/urgencia/',
+      // Pas de pt : /pt/urgencia/ (Portugal) n'est pas la traduction de cette page (Marseille) et ne lui renvoie aucun hreflang.
       'x-default': 'https://vitfix.io/fr/urgence/',
     },
   },

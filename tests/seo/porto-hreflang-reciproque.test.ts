@@ -6,12 +6,17 @@
 // annotation sans retour. Ces quatre pages déclarent désormais fr, nl et es vers les pages qui les déclarent, et
 // seulement elles. La page d'urgence anglaise ne déclare plus pt (/pt/urgencia/ ne déclare aucun hreflang) ni fr
 // (/fr/urgence/ porte sur la France et ne la déclare pas) ; en et x-default sur elle-même restent.
+// Les pages NL et ES écrivent des chemins relatifs : leurs layouts ont désormais, comme FR et PT, la base
+// https://vitfix.io, sans laquelle Next publiait href="/en/plumber-porto/" au lieu d'une URL complète. /fr/urgence/
+// (Marseille) ne déclare plus pt vers /pt/urgencia/ (Portugal), qui ne lui renvoie aucun hreflang.
 
 import { describe, it, expect } from 'vitest'
 import type { Metadata } from 'next'
 
 import { generateMetadata as metadonneesEn } from '@/app/en/[slug]/page'
 import { metadata as metadonneesUrgence } from '@/app/en/emergency-home-repair-porto/page'
+import { metadata as urgenceFr } from '@/app/fr/urgence/page'
+import { metadata as urgenciaPt } from '@/app/pt/urgencia/page'
 import { generateMetadata as metadonneesNl } from '@/app/nl/[slug]/page'
 import { generateMetadata as metadonneesEs } from '@/app/es/[slug]/page'
 import { metadata as plombierFr } from '@/app/fr/plombier-porto/page'
@@ -77,5 +82,26 @@ describe('hreflang des pages Porto EN, FR, NL et ES : réciprocité', () => {
   it('page d’urgence anglaise : ni pt ni fr, seulement en et x-default sur elle-même', () => {
     const url = 'https://vitfix.io/en/emergency-home-repair-porto/'
     expect(metadonneesUrgence.alternates).toEqual({ canonical: url, languages: { en: url, 'x-default': url } })
+  })
+
+  it('layouts NL et ES avec metadataBase https://vitfix.io, comme FR et PT : base des hreflang relatifs des pages Porto', async () => {
+    const bases = {
+      fr: (await import('@/app/fr/layout')).metadata.metadataBase,
+      pt: (await import('@/app/pt/layout')).metadata.metadataBase,
+      nl: (await import('@/app/nl/layout')).metadata.metadataBase,
+      es: (await import('@/app/es/layout')).metadata.metadataBase,
+    }
+    expect(Object.fromEntries(Object.entries(bases).map(([langue, base]) => [langue, String(base)]))).toEqual({
+      fr: 'https://vitfix.io/',
+      pt: 'https://vitfix.io/',
+      nl: 'https://vitfix.io/',
+      es: 'https://vitfix.io/',
+    })
+  })
+
+  it('/fr/urgence/ (Marseille) ne déclare plus pt : /pt/urgencia/ (Portugal) ne lui renvoie aucun hreflang', () => {
+    expect(urgenciaPt.alternates).toEqual({ canonical: 'https://vitfix.io/pt/urgencia/' })
+    const url = 'https://vitfix.io/fr/urgence/'
+    expect(urgenceFr.alternates).toEqual({ canonical: url, languages: { fr: url, 'x-default': url } })
   })
 })
