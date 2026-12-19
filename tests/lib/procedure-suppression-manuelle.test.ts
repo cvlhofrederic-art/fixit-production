@@ -658,6 +658,49 @@ describe('procédure du support : relevé de la production du 28/11/2026 (clés 
     expect(casB).toContain('Puis la requête 6 (lecture)')
   })
 
+  // Documents tenus pour une société BTP, décision de Frédéric du 19/12/2026 (effacer avec le compte de la société, au cas
+  // A comme au cas B, jamais avec celui d'un salarié) : en ligne, leurs lignes partent avec le compte (owner_id en
+  // cascade) ; au cas B, la requête 5 les efface, les documents des salariés avant les fiches des employés que membre_id
+  // désigne sans action (ordre éprouvé en base : procedure-suppression-manuelle.execution.test.ts). La décision est
+  // cochée dans la liste d'actions ; la politique et le registre RGPD (Vitfix sous-traitant, art. 30.2) les décrivent.
+  it('documents tenus pour une société BTP : effacés avec elle en ligne (cascade) et au cas B (requête 5) ; décision cochée, politique et registre', () => {
+    const migrations: Record<string, string> = {
+      documents_salaries_btp: '20261204_documents_salaries_btp.sql', contas_btp: '20261204c_btp_contas.sql',
+      contas_btp_fichiers: '20261204c_btp_contas.sql', documents_obra_btp: '20261218_documents_obra_btp.sql',
+    }
+    for (const [table, fichier] of Object.entries(migrations)) {
+      const creation = new RegExp(`CREATE TABLE IF NOT EXISTS public\\.${table} \\(([\\s\\S]*?)\\n\\);`).exec(lire(`supabase/migrations/${fichier}`))?.[1] ?? ''
+      expect(creation, table).toMatch(/\n\s*owner_id\s+UUID NOT NULL REFERENCES auth\.users\(id\) ON DELETE CASCADE,/)
+    }
+    expect(lire('supabase/migrations/20261204_documents_salaries_btp.sql')).toMatch(/membre_id\s+UUID REFERENCES public\.membres_btp\(id\) ON DELETE NO ACTION/)
+    const r5 = blocSql('Requête 5 —')
+    for (const table of ['documents_salaries_btp', 'contas_btp', 'documents_obra_btp']) {
+      expect(r5, table).toContain(`delete from public.${table} where owner_id = '<compte>';`)
+    }
+    const casB = casBProcedure()
+    for (const table of [...Object.keys(migrations), 'membres_btp']) expect(casB, table).toContain(`\`${table}\``)
+    expect(casB).toContain('la requête 5 efface les documents des salariés avant les fiches des employés')
+    const actions = procedure.slice(procedure.indexOf('## Action pour FR-V3')).replace(/\s+/g, ' ')
+    expect(actions).toContain('- [x] Documents tenus pour une société BTP, décidé le 19/12/2026 (Frédéric : effacer avec le compte de la société, au cas A comme au cas B, jamais avec celui d\'un salarié)')
+    expect(actions).toContain('À confirmer avec le comptable en même temps que le cas B')
+    const ligne = politique.split('\n').find((l) => l.startsWith('| Documents tenus pour une société BTP')) ?? ''
+    for (const table of Object.keys(migrations)) expect(ligne, table).toContain(`\`${table}\``)
+    expect(ligne).toContain('jamais avec celui d\'un salarié (décision de Frédéric du 19/12/2026)')
+    const debut = registre.indexOf('## Traitements effectués pour le compte des sociétés BTP (Vitfix sous-traitant, art. 30.2)')
+    expect(debut).toBeGreaterThan(-1)
+    const section = registre.slice(debut, registre.indexOf('\n## ', debut + 1))
+    const fiches: ReadonlyArray<[string, string[]]> = [
+      ['BTP-1', ['documents_salaries_btp']], ['BTP-2', ['contas_btp', 'contas_btp_fichiers']], ['BTP-3', ['documents_obra_btp']],
+    ]
+    for (const [fiche, tables] of fiches) {
+      const i = section.indexOf(`### Traitement ${fiche} —`)
+      expect(i, fiche).toBeGreaterThan(-1)
+      const duree = section.slice(i).split('\n').find((l) => l.startsWith('| Durée de conservation')) ?? ''
+      for (const table of tables) expect(duree, table).toContain(`\`${table}\``)
+      expect(duree, fiche).toContain('jamais avec le compte d\'un salarié')
+    }
+  })
+
   it('requête 6 : un inventaire en lecture seule de chaque clé vers le compte ou la fiche, avec son nombre de lignes', () => {
     const r6 = blocSql('Requête 6 —')
     expect(r6).not.toMatch(/\b(delete|update|insert|alter|drop|truncate)\b/i)

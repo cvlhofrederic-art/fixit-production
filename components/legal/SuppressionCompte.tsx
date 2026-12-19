@@ -78,8 +78,21 @@
 // - salarié d'une société : ses devis et factures appartiennent à la société (route, commentaire du 25/11/2026), comme
 //   sa fiche d'équipe (pro_team_members, membres_btp), ses pointages (pointages_btp : heures et, en mode géolocalisé,
 //   positions d'arrivée et de départ), les rapports qu'il écrit pour elle (rapports_btp, que /api/btp range au compte
-//   de la société), ses messages dans les conversations de la société (gardés sans expéditeur, migration 20261128c) et
-//   les fichiers de la société qu'il a déposés, que la route ne touche pas.
+//   de la société), ses messages dans les conversations de la société (gardés sans expéditeur, migration
+//   20261128c), ses notes de frais et leurs justificatifs (contas_btp : owner_id la société, auteur_id sans clé), les
+//   documents de sa fiche (documents_salaries_btp : owner_id la société, justificatifs qu'il a envoyés compris) et les
+//   fichiers de la société qu'il a déposés, que la route ne touche pas ;
+// - société BTP (décision de Frédéric du 19/12/2026) : les documents de ses salariés et de l'entreprise
+//   (documents_salaries_btp, migration 20261204), ses notes de frais et leurs justificatifs, photos ou PDF
+//   (contas_btp et contas_btp_fichiers, migration 20261204c) et les documents pour l'équipe de ses chantiers
+//   (documents_obra_btp, migration 20261218) sont effacés avec son compte, jamais avec celui d'un salarié : owner_id
+//   en cascade, fichiers rangés sous son dossier dans les seaux documents-salaries, contas-btp et documents-obra
+//   (dossiersDuCompte), en ligne comme à la main (procédure du support : requête 5, et requête 1 pour les fichiers).
+//   Vitfix les traite pour la société, responsable du traitement (décision du 06/12/2026 pour les notes de frais,
+//   app/api/user/export-data/route.ts, étendue le 19/12/2026 aux deux autres), qui choisit leur effacement en
+//   supprimant son compte (RGPD, art. 28.3.g) : la page l'invite à les télécharger avant, depuis les écrans nommés
+//   comme dans le menu BTP (hooks/useModulesConfig.ts). Ce ne sont pas les « autres pièces comptables » gardées
+//   10 ans, que la page nomme (dépenses, situations de travaux, retenues de garantie).
 // Mise en page des pages légales (components/legal/PolitiqueConfidentialite.tsx). Chaque phrase est écrite dans les deux
 // langues côte à côte : la page FR et la page PT ne divergent pas sans que le test le voie
 // (tests/components/suppression-compte-page-publique.test.tsx).
@@ -186,8 +199,8 @@ const EFFACE: ReadonlyArray<Ligne> = [
   },
   {
     id: 'societe',
-    fr: '**Pour une société** : la liste de son équipe.',
-    pt: '**No caso de uma empresa**: a lista da sua equipa.',
+    fr: '**Pour une société** : la liste de son équipe, les documents déposés pour ses salariés et pour l’entreprise (fiches de paie, contrats, attestations…), ses notes de frais avec leurs justificatifs et les documents pour l’équipe de ses chantiers. Téléchargez-les avant de supprimer le compte (écrans Équipes, Notes de frais et Chantiers) : nous ne pourrons plus vous les fournir ensuite.',
+    pt: '**No caso de uma empresa**: a lista da sua equipa, os documentos carregados para os seus trabalhadores e para a empresa (recibos de vencimento, contratos, declarações…), os talões, faturas e recibos registados em Contas, com as respetivas fotografias, e os documentos para a equipa das suas obras. Descarregue-os antes de eliminar a conta (ecrãs Equipas, Contas e Obras): depois, já não os poderemos fornecer.',
   },
   {
     id: 'fichiers',
@@ -229,8 +242,8 @@ const CONSERVE: ReadonlyArray<Ligne> = [
   },
   {
     id: 'salarie',
-    fr: '**Salarié d’une société inscrite sur Vitfix** : les devis et les factures que vous avez établis pour elle appartiennent à la société et restent dans son compte, comme les photos et les rapports de ses chantiers, le logo ou la photo de la société que vous avez changés dans Mon profil, votre fiche dans son équipe (nom, e-mail, téléphone), vos pointages (heures et, pour un pointage géolocalisé, position) et les messages que vous avez envoyés dans ses conversations. La société les gère et décide de leur durée de conservation. Les photos que vous avez ajoutées aux Références chantiers et les documents de Conformité déposés depuis votre compte sont, eux, effacés avec lui.',
-    pt: '**Trabalhador de uma empresa inscrita na Vitfix**: os orçamentos e as faturas que emitiu para ela pertencem à empresa e ficam na conta dela, tal como as fotografias e os relatórios das obras da empresa, o logótipo ou a fotografia da empresa que alterou em O meu perfil, a sua ficha na equipa (nome, e-mail, telefone), os seus registos de ponto (horas e, quando o registo é feito com localização, a posição) e as mensagens que enviou nas conversas da empresa. É a empresa que os gere e decide durante quanto tempo os conserva. Já as fotografias que acrescentou às Referências de obra e os documentos de Conformidade carregados a partir da sua conta são eliminados com a sua conta.',
+    fr: '**Salarié d’une société inscrite sur Vitfix** : les devis et les factures que vous avez établis pour elle appartiennent à la société et restent dans son compte, comme les photos et les rapports de ses chantiers, le logo ou la photo de la société que vous avez changés dans Mon profil, votre fiche dans son équipe (nom, e-mail, téléphone), vos pointages (heures et, pour un pointage géolocalisé, position), vos notes de frais avec leurs justificatifs, les documents de votre fiche (fiches de paie, contrat, justificatifs que vous avez envoyés…) et les messages que vous avez envoyés dans ses conversations. La société les gère et décide de leur durée de conservation. Les photos que vous avez ajoutées aux Références chantiers et les documents de Conformité déposés depuis votre compte sont, eux, effacés avec lui.',
+    pt: '**Trabalhador de uma empresa inscrita na Vitfix**: os orçamentos e as faturas que emitiu para ela pertencem à empresa e ficam na conta dela, tal como as fotografias e os relatórios das obras da empresa, o logótipo ou a fotografia da empresa que alterou em O meu perfil, a sua ficha na equipa (nome, e-mail, telefone), os seus registos de ponto (horas e, quando o registo é feito com localização, a posição), os talões, faturas e recibos registados em seu nome em Contas, com as fotografias, os documentos da sua ficha (recibos de vencimento, contrato, comprovativos que enviou…) e as mensagens que enviou nas conversas da empresa. É a empresa que os gere e decide durante quanto tempo os conserva. Já as fotografias que acrescentou às Referências de obra e os documentos de Conformidade carregados a partir da sua conta são eliminados com a sua conta.',
   },
   {
     id: 'journal',
@@ -249,8 +262,8 @@ const DOCUMENTS: Morceaux<'avant' | 'apres'> = {
     pt: 'É o caso de uma conta que tenha orçamentos ou faturas, ou dados que a eliminação online não apaga: no caso de uma empresa, os seus registos de ponto, despesas, autos de medição, retenções de garantia, declarações DC4 e encargos fixos; em qualquer conta, a numeração dos seus orçamentos e faturas, uma oferta publicada ou uma candidatura apresentada na Bolsa de Mercados. Nada é então apagado: uma mensagem convida-o a contactar o suporte. Escreva-nos para ',
   },
   apres: {
-    fr: ' depuis l’adresse de votre compte. Nous traitons alors votre demande à la main : vos devis et vos factures, avec leur numérotation et les mentions de leur émetteur, et les autres pièces comptables d’une société sont conservés pendant les 10 ans qu’impose la loi, comme les chantiers auxquels ces documents se rattachent ; vos autres données, vos fichiers compris, sont supprimées dans les 30 jours.',
-    pt: ' a partir do endereço da sua conta. Tratamos então o pedido manualmente: os seus orçamentos e faturas, com a respetiva numeração e as menções do emitente, e os outros documentos contabilísticos de uma empresa são conservados durante os 10 anos exigidos por lei, tal como as obras a que esses documentos se referem; os seus outros dados, incluindo os seus ficheiros, são eliminados no prazo de 30 dias.',
+    fr: ' depuis l’adresse de votre compte. Nous traitons alors votre demande à la main : vos devis et vos factures, avec leur numérotation et les mentions de leur émetteur, et les autres pièces comptables d’une société (dépenses, situations de travaux, retenues de garantie) sont conservés pendant les 10 ans qu’impose la loi, comme les chantiers auxquels ces documents se rattachent ; vos autres données, vos fichiers compris, sont supprimées dans les 30 jours.',
+    pt: ' a partir do endereço da sua conta. Tratamos então o pedido manualmente: os seus orçamentos e faturas, com a respetiva numeração e as menções do emitente, e os outros documentos contabilísticos de uma empresa (despesas, autos de medição, retenções de garantia) são conservados durante os 10 anos exigidos por lei, tal como as obras a que esses documentos se referem; os seus outros dados, incluindo os seus ficheiros, são eliminados no prazo de 30 dias.',
   },
 }
 

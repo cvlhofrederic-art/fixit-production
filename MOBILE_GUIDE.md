@@ -341,17 +341,22 @@ relancer en `draft`.
   formulaire disent la même chose que cette page : les fichiers du compte (photo de profil, logo, photos de chantier,
   documents de Conformité, photos des Références chantiers, justificatifs d'inscription) et ses sessions de suivi GPS
   (type Localisation : position, nom affiché, intitulé et adresse de l'intervention, liens des photos, heure de
-  départ), quel que soit leur âge, sont effacés avec lui ; les fichiers les plus anciens, rangés hors du dossier du
+  départ), quel que soit leur âge, sont effacés avec lui ; pour une société, les documents de ses salariés et de
+  l'entreprise, ses notes de frais et leurs justificatifs et les documents pour l'équipe de ses chantiers aussi, jamais
+  avec le compte d'un salarié (la page invite à les télécharger avant) ;
+  les fichiers les plus anciens, rangés hors du dossier du
   compte, sont effacés à la main par le support dans les 30 jours, après vérification (réponse 207 : le support en est
   prévenu par un e-mail que la route envoie avant de répondre ; docs/conformite/sentry-alerts.md, alerte 8 — l'alerte
   Sentry, elle, ne part pas du Worker) ; une demande par e-mail ou un compte refusé en ligne suit la même procédure, à
   la main (même document, « Suppression faite à la main »). Conservés, avec leur durée et leur raison : devis et
   factures, leur numérotation et leurs brouillons, avec le profil professionnel qu'ils désignent réduit aux mentions de
   l'émetteur que portent ces documents (nom, forme juridique, capital, adresse, identifiants légaux, assurance et
-  médiateur), et les autres pièces comptables d'une société (10 ans, la loi), les chantiers auxquels ces documents se
+  médiateur), et les autres pièces comptables d'une société (dépenses, situations de travaux, retenues de garantie :
+  10 ans, la loi), les chantiers auxquels ces documents se
   rattachent (titre, dates, budget, statut, taux et montants et rayon du pointage, sans client, adresse, description, équipe ni
   position : 10 ans, comme eux), ce qu'un salarié a fait pour sa société (à
-  elle, qui le gère : pointages et leur position compris) et le journal de sécurité (1 an : export des données et
+  elle, qui le gère : pointages et leur position, notes de frais et documents de sa fiche compris) et le journal de
+  sécurité (1 an : export des données et
   demande de suppression). Une copie d'un fichier effacé peut rester dans un
   cache 24 heures au plus (un an pour une photo ou un logo envoyé avant la mise en production de ce correctif) : l'offre
   FREE de Supabase n'invalide pas le cache à l'effacement. Relevé de la production du 27/11/2026 : aucune session de
