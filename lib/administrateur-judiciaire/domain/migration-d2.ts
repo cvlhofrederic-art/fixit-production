@@ -34,7 +34,11 @@ import {
  * - déjà migrée (une de ses trois lignes existe, ou le journal d'activité en garde la trace : ligne supprimée depuis) :
  *   ignorée, jamais recréée ni mise à jour ;
  * - fiche invalide (identifiant absent, lot introuvable, nom vide, champ non texte, solde non numérique, date d'entrée
- *   introuvable, plus de série libre) : écartée avec son motif, les autres sont migrées.
+ *   introuvable, plus de série libre) : écartée avec son motif, les autres sont migrées ;
+ * - lot déjà rattaché à un copropriétaire à l'écran « Lots & copropriétaires » (position de copropriété non sortie qui
+ *   ne vient d'aucune fiche, relecture du 19/12/2026) : la fiche est écartée avec MOTIF_LOT_DEJA_RATTACHE. La reprendre
+ *   donnerait au lot une seconde identité, un second compte et une seconde position (droits en anomalie, appel bloqué,
+ *   série consommée), sans écran pour retirer la ligne en trop.
  */
 
 /** Trace de la reprise sur la position : d'où vient la date d'entrée (à vérifier). */
@@ -85,6 +89,11 @@ export interface EntreesMigrationD2 {
   idsConnus: ReadonlySet<string>
   /** Jour de la migration (AAAA-MM-JJ, contrôlé) : jour du relevé du solde sur chaque compte créé. */
   aujourdhui: string
+  /**
+   * Lots qui ont déjà une position de copropriété non sortie ne venant d'aucune fiche (rattachement à l'écran « Lots &
+   * copropriétaires ») : leurs fiches sont écartées. Absent : aucun.
+   */
+  lotsDejaRattaches?: ReadonlySet<string>
 }
 
 export interface PlanMigrationD2 {
@@ -135,6 +144,9 @@ export function seriesDuJournal(
 
 const SERIE_MAX = 99_999
 const MOTIF_SERIE_ILLISIBLE = 'Série illisible sur un compte copropriétaire du syndicat : à corriger avant de reprendre la fiche.'
+/** Motif de la fiche d'un lot déjà rattaché à l'écran « Lots & copropriétaires », affiché tel quel (texte soumis au référent métier). */
+export const MOTIF_LOT_DEJA_RATTACHE =
+  'Lot déjà rattaché à un copropriétaire à l’écran « Lots & copropriétaires » : fiche non reprise (elle ouvrirait un second compte pour ce lot), à rapprocher de ce copropriétaire.'
 const MOTIF_LOT_A_REGULARISER =
   "Plusieurs fiches sur le lot : indivision ou mutation à régulariser (D2 : une indivision = un seul compte ; une mutation clôt la position du vendeur). La migration a ouvert une position 1/1 et un compte par fiche (migrerCoproprietaire) ; les droits du lot sont en anomalie (controlerDroitsLot)."
 
@@ -272,7 +284,7 @@ export function serieSuivante(prises: ReadonlySet<string>): string | null {
  * Plan de la migration : lignes à créer, fiches déjà migrées, fiches écartées, lots à régulariser. Fonction pure. Jour de
  * la migration invalide : erreur, rien n'est planifié (il serait écrit tel quel dans le relevé de chaque compte).
  */
-export function planifierMigrationD2({ fiches, lots, mandats, comptes, idsConnus, aujourdhui }: EntreesMigrationD2): PlanMigrationD2 {
+export function planifierMigrationD2({ fiches, lots, mandats, comptes, idsConnus, aujourdhui, lotsDejaRattaches }: EntreesMigrationD2): PlanMigrationD2 {
   if (!estDateIsoValide(aujourdhui)) throw new Error(`Migration D2 : date invalide (${aujourdhui}), AAAA-MM-JJ attendu.`)
   const dejaMigrees: string[] = []
   const ecartees: (FicheEcartee & { rang: number })[] = []
@@ -289,6 +301,7 @@ export function planifierMigrationD2({ fiches, lots, mandats, comptes, idsConnus
     }
     const resultat = valider(fiche, rang, lots)
     if ('motif' in resultat) ecartees.push({ rang, coproprietaireId: id, motif: resultat.motif })
+    else if (lotsDejaRattaches?.has(resultat.lotId)) ecartees.push({ rang, coproprietaireId: id, motif: MOTIF_LOT_DEJA_RATTACHE })
     else valides.push(resultat)
   })
 

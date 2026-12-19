@@ -4,6 +4,7 @@ import { controlerDroitsLot, creerIdentite, migrerCoproprietaire, positionsEnPla
 import {
   detaillerEcartees,
   idsMigration,
+  MOTIF_LOT_DEJA_RATTACHE,
   libelleFicheEcartee,
   motifLisible,
   planifierMigrationD2,
@@ -439,5 +440,40 @@ describe('serieSuivante et seriesDesComptes (allocation partagée)', () => {
     ])
     expect([...(seriesPrises.get('C1') ?? [])].sort()).toEqual(['00003', '00007'])
     expect([...seriesIllisibles]).toEqual(['C2'])
+  })
+})
+
+/**
+ * Relecture du 19/12/2026 : l'écran « Lots & copropriétaires » rattache un lot à un copropriétaire sans passer par une
+ * fiche. Une fiche importée ensuite pour ce lot n'est pas reprise : elle donnerait au lot une seconde identité, un second
+ * compte et une seconde position (droits en anomalie, appel bloqué, série consommée).
+ */
+describe('lot déjà rattaché à l’écran Lots : la fiche est écartée', () => {
+  it('fiche du lot rattaché écartée avec son motif ; les autres fiches sont reprises, série à la suite', () => {
+    const plan = planifierMigrationD2(
+      entrees({
+        fiches: [fiche('P1', 'L12'), fiche('P2', 'L7')],
+        comptes: [{ coproprieteId: 'C1', serie: '00003' }],
+        lotsDejaRattaches: new Set(['L12']),
+      }),
+    )
+    expect(plan.ecartees).toEqual([{ coproprietaireId: 'P1', motif: MOTIF_LOT_DEJA_RATTACHE }])
+    expect(MOTIF_LOT_DEJA_RATTACHE).toBe(
+      'Lot déjà rattaché à un copropriétaire à l’écran « Lots & copropriétaires » : fiche non reprise (elle ouvrirait un second compte pour ce lot), à rapprocher de ce copropriétaire.',
+    )
+    expect(plan.aCreer.map((l) => [l.coproprietaireId, l.compte.serie])).toEqual([['P2', '00004']])
+    expect(plan.lotsARegulariser).toEqual([])
+  })
+
+  it('sans lot rattaché (champ absent ou vide) : rien ne change', () => {
+    expect(planifierMigrationD2(entrees({ fiches: [fiche('P1', 'L12')] })).aCreer).toHaveLength(1)
+    expect(planifierMigrationD2(entrees({ fiches: [fiche('P1', 'L12')], lotsDejaRattaches: new Set() })).aCreer).toHaveLength(1)
+  })
+
+  it('une fiche déjà migrée reste « déjà migrée », même si son lot est rattaché ; le motif s’affiche tel quel', () => {
+    const plan = planifierMigrationD2(entrees({ fiches: [fiche('P1', 'L12')], idsConnus: new Set(['pos-P1']), lotsDejaRattaches: new Set(['L12']) }))
+    expect(plan.dejaMigrees).toEqual(['P1'])
+    expect(plan.ecartees).toEqual([])
+    expect(motifLisible(MOTIF_LOT_DEJA_RATTACHE, 'ACAC')).toBe(MOTIF_LOT_DEJA_RATTACHE)
   })
 })
