@@ -7,6 +7,7 @@ import DevisFactureForm from '@/components/DevisFactureForm'
 import DevisFactureFormBTP from '@/components/DevisFactureFormBTP'
 import DocumentCancelModal from '@/components/DocumentCancelModal'
 import ConfirmDraftDeleteDialog from '@/components/ConfirmDraftDeleteDialog'
+import { useFermetureParEchap } from '@/hooks/useFermetureParEchap'
 import { Artisan, Service, Booking } from '@/lib/types'
 import { DevisFactureData, DevisAcompte } from '@/lib/devis-types'
 import { downloadSavedDevis } from '@/lib/pdf/download-saved-devis'
@@ -89,13 +90,13 @@ interface PersistedDocument extends Omit<Partial<DevisFactureData>, 'docType' | 
 }
 
 /**
- * Brouillon supprimable ? Côté BTP, une facture émise en un clic garde le statut local 'envoye'
- * jusqu'au rechargement du tableau de bord : elle porte un numéro définitif, elle s'annule
+ * Brouillon supprimable ? Une facture émise (BTP : en un clic ; artisan : par le formulaire ou en acompte) garde
+ * le statut local 'envoye' jusqu'au rechargement du tableau de bord : elle porte un numéro définitif, elle s'annule
  * (fenêtre d'annulation) et ne se supprime pas. Un brouillon passé à « envoyé » sans numéro
- * définitif (aucun, ou provisoire « BR- ») reste supprimable. Côté artisan : règle historique.
+ * définitif (aucun, ou provisoire « BR- ») reste supprimable. Autres rôles : règle historique.
  */
 function estFactureBrouillon(doc: { status?: string; docNumber?: string }, orgRole: OrgRole | undefined): boolean {
-  if (orgRole === 'pro_societe' && doc.status === 'envoye' && aNumeroDefinitif(doc)) return false
+  if ((orgRole === 'pro_societe' || orgRole === 'artisan') && doc.status === 'envoye' && aNumeroDefinitif(doc)) return false
   return isDocDraftStatus(doc.status, 'facture')
 }
 
@@ -206,7 +207,7 @@ export default function FacturesSection({
       toast.error(messageAnnulationNumeroEnDouble(doc.docNumber, traducteurListe(locale)))
       return
     }
-    // BTP : facture émise au statut local 'envoye' — le hook la supprimerait comme un brouillon.
+    // Facture émise au statut local 'envoye' (BTP, artisan) — le hook la supprimerait comme un brouillon.
     if (isDocDraftStatus(doc.status, 'facture')) {
       setCancellingDoc(doc)
       return
@@ -302,6 +303,7 @@ export default function FacturesSection({
             open={!!cancellingDoc}
             docType="facture"
             docNumber={cancellingDoc.docNumber}
+            docId={cancellingDoc.id}
             onCancelled={handleCancelled}
             onClose={() => setCancellingDoc(null)}
           />
@@ -482,6 +484,7 @@ export default function FacturesSection({
           open={!!cancellingDoc}
           docType="facture"
           docNumber={cancellingDoc.docNumber}
+          docId={cancellingDoc.id}
           onCancelled={handleCancelled}
           onClose={() => setCancellingDoc(null)}
         />
@@ -1222,6 +1225,7 @@ export function AcompteQuickModal({
   onClose: () => void
   onConfirm: (p: { percentage: number; ordre: number; total: number; declencheur: string }) => void
 }) {
+  useFermetureParEchap(true, onClose)
   const { orgRole } = useOrgRoleContext()
   const locale = useLocale()
   const langue = langueEcran ?? (orgRole === 'pro_societe' && locale === 'pt' ? 'pt' : 'fr')
@@ -1431,6 +1435,7 @@ function AvoirQuickModal({
   onClose: () => void
   onConfirm: (p: { motif: string; type: 'totale' | 'partielle' }) => void
 }) {
+  useFermetureParEchap(true, onClose)
   // Textes : portugais pour une société BTP sur /pt (seule à avoir « → Avoir »), français tel quel sinon.
   const locale = useLocale()
   const isPt = locale === 'pt'

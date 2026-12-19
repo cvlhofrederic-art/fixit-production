@@ -24,6 +24,23 @@ export function dateDeCle(cle: string): Date {
   return new Date(a, m - 1, j)
 }
 
+/**
+ * Date « AAAA-MM-JJ » écrite pour l'écran, selon la règle retenue par Frédéric le 18/12/2026 pour l'agenda (PR #1035) :
+ * l'année seulement si la date n'est pas de l'année en cours, et « 1er » en français pour le premier du mois
+ * (« vendredi 1er janvier 2027 » ; le portugais garde « 1 de janeiro »). Lue en UTC : le même jour quel que soit le
+ * fuseau de l'appareil. Par défaut : jour de la semaine, quantième et mois en toutes lettres.
+ */
+export function dateLisible(
+  cle: string,
+  locale: string,
+  format: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long' },
+): string {
+  const date = new Date(`${cle.slice(0, 10)}T00:00:00Z`)
+  const autreAnnee = date.getUTCFullYear() !== new Date().getFullYear()
+  const texte = date.toLocaleDateString(locale, { ...format, ...(autreAnnee ? { year: 'numeric' } : {}), timeZone: 'UTC' })
+  return locale.startsWith('fr') ? texte.replace(/(^|\s)1 /, (_, avant: string) => `${avant}1er `) : texte
+}
+
 /** Nombre de jours de `de` à `a` (dates « AAAA-MM-JJ »), sans souci d'heure d'été. */
 export function joursEntre(de: string, a: string): number {
   const [a1, m1, j1] = de.split('-').map(Number)
