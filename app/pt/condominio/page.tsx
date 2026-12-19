@@ -255,7 +255,7 @@ export default function PtCondominioPage() {
                   Peça um orçamento para o seu condomínio
                 </h3>
                 <p className="text-white/70 text-[0.93rem] max-w-lg">
-                  Orçamento gratuito em 24h, faturação ao administrador, contratos à medida. Cobrimos Porto, Tâmega e Sousa e Braga.
+                  Orçamento gratuito em 24h, faturação ao administrador, contratos à medida. Cobrimos {concelhosDaGrelha('curta')}.
                 </p>
               </div>
               <div className="flex flex-col gap-3 flex-shrink-0">

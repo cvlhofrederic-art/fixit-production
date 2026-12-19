@@ -245,7 +245,7 @@ export default function TorneSeParceiroPage() {
               >
                 {plan.highlighted && (
                   <div className="inline-block text-xs font-bold text-dark bg-yellow rounded-full px-3 py-1 mb-4 uppercase tracking-wider">
-                    Mais popular
+                    Recomendado
                   </div>
                 )}
                 <div className="mb-4">

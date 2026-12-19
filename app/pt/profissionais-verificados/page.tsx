@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   description: 'Como a VITFIX verifica cada profissional: identidade, seguro de responsabilidade civil, qualificações e experiência, antes de publicar o perfil.',
   openGraph: {
     title: 'Profissionais Verificados em Portugal : Garantia VITFIX',
-    description: 'Seguro RC Pro, identidade verificada, avaliações reais. Confie nos profissionais do VITFIX para os seus trabalhos em casa.',
+    description: 'Seguro RC Pro, identidade e qualificações verificadas. Confie nos profissionais do VITFIX para os seus trabalhos em casa.',
     siteName: 'VITFIX',
     locale: 'pt_PT',
     type: 'website',
