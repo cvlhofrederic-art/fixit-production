@@ -258,6 +258,18 @@ describe('clés de répartition', () => {
     expect(dialogue().queryByText(AVIS_LOTS)).toBeNull()
   })
 
+  it('clé : une base déclarée illisible ne déclenche pas l’avertissement d’écart', async () => {
+    await rendreEcran()
+    await ouvrirOnglet(/Clés de répartition/)
+    await cliquerEtAttendre('Saisir une clé')
+    const AVIS_BASE = 'Total différent de la base déclarée : un appel sur cette clé est refusé tant que l’écart n’est pas levé.'
+    saisir('Tantièmes du lot 1', '450')
+    saisir(/^Base déclarée/, '1000')
+    expect(dialogue().getByText(AVIS_BASE)).toBeTruthy()
+    saisir(/^Base déclarée/, 'abc,')
+    expect(dialogue().queryByText(AVIS_BASE)).toBeNull()
+  })
+
   it('clé sans lot : refus affiché, rien d’écrit', async () => {
     await rendreEcran()
     await ouvrirOnglet(/Clés de répartition/)

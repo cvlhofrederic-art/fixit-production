@@ -68,7 +68,7 @@ export function CleFormModal({ cle, verrouillee, codesPris, lotsDuSyndicat, onCl
         lotsDuSyndicat,
       )
   const baseSaisie = base.trim() === '' ? null : entierSaisi(base)
-  const ecartAvecLaBase = saisis.length > 0 && baseSaisie !== null && !Number.isNaN(total) && baseSaisie !== total
+  const ecartAvecLaBase = saisis.length > 0 && baseSaisie !== null && !Number.isNaN(baseSaisie) && !Number.isNaN(total) && baseSaisie !== total
 
   const reprendreQuotesParts = () =>
     setTantiemes(Object.fromEntries(lotsDuSyndicat.filter((lot) => lot.tantiemes?.numerateur > 0).map((lot) => [lot.id, String(lot.tantiemes.numerateur)])))
