@@ -339,7 +339,7 @@ Veelvoorkomende klussen: lekdetectie en reparatie, ontstopping van afvoeren, boi
     canonicalPath: '/nl/elektricien-porto/',
     heroTitle: 'Betrouwbare Elektricien in Porto',
     heroSubtitle: 'Installatie, reparatie en elektrische inspectie door geverifieerde professionals. Engelse communicatie voor Nederlandse en Belgische eigenaren.',
-    introText: `De elektrische installatie is een cruciaal aspect van elk vastgoedinvestering in Porto. Oudere gebouwen in het historische centrum hebben vaak een volledige vernieuwing van de meterkast nodig, terwijl appartementen bestemd voor Airbnb-verhuur moeten voldoen aan de Portugese veiligheidsnormen.
+    introText: `De elektrische installatie is een cruciaal aspect van elke vastgoedinvestering in Porto. Oudere gebouwen in het historische centrum hebben vaak een volledige vernieuwing van de meterkast nodig, terwijl appartementen bestemd voor Airbnb-verhuur moeten voldoen aan de Portugese veiligheidsnormen.
 
 VITFIX verbindt Nederlandse en Belgische eigenaren met geverifieerde elektriciens in de hele metropoolregio Porto. Voordat een elektricien zich bij ons netwerk aansluit, worden zijn identiteit, kwalificaties en beroepsaansprakelijkheidsverzekering (RC Pro) geverifieerd.
 

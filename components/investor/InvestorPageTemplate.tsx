@@ -21,6 +21,7 @@ const LABELS: Record<string, {
   phone: string
   orWhatsApp: string
   learnMore: string
+  emergencyService: string
 }> = {
   fr: {
     services: 'Nos Services',
@@ -34,6 +35,7 @@ const LABELS: Record<string, {
     phone: 'Appeler',
     orWhatsApp: 'Ou contactez-nous par WhatsApp',
     learnMore: 'En savoir plus',
+    emergencyService: 'r\u00e9paration',
   },
   nl: {
     services: 'Onze Diensten',
@@ -47,6 +49,7 @@ const LABELS: Record<string, {
     phone: 'Bellen',
     orWhatsApp: 'Of neem contact op via WhatsApp',
     learnMore: 'Meer informatie',
+    emergencyService: 'reparatie',
   },
   es: {
     services: 'Nuestros Servicios',
@@ -60,6 +63,7 @@ const LABELS: Record<string, {
     phone: 'Llamar',
     orWhatsApp: 'O cont\u00e1ctenos por WhatsApp',
     learnMore: 'M\u00e1s informaci\u00f3n',
+    emergencyService: 'reparaci\u00f3n',
   },
 }
 
@@ -291,7 +295,7 @@ export default function InvestorPageTemplate({ page }: { page: InvestorPage }) {
       {/* Emergency Block */}
       <section className="py-12 md:py-16">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          <EmergencyBlock serviceType="home repair" locale={page.locale as 'en' | 'es' | 'nl'} />
+          <EmergencyBlock serviceType={labels.emergencyService} locale={page.locale} />
         </div>
       </section>
 

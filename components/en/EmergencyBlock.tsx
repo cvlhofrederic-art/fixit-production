@@ -4,15 +4,17 @@
 import { PHONE_PT } from '@/lib/constants'
 
 interface EmergencyBlockProps {
+  // Dans la langue de la page : les phrases fr, es et nl l'accordent comme « réparation », « reparación » et « reparatie ».
   serviceType: string
   isEmergencyPage?: boolean
-  locale?: 'en' | 'es' | 'nl'
+  locale?: 'en' | 'fr' | 'es' | 'nl'
 }
 
 const LABELS = {
   en: { whatsapp: 'WhatsApp Us', call: 'Call Now', title: 'Need Emergency Help?', titlePage: 'Get Help Right Now', desc: (s: string) => `Urgent ${s.toLowerCase()} issue? Get immediate help via WhatsApp or phone.`, descPage: 'Our emergency professionals are available 24/7. Call or WhatsApp for immediate assistance.', available: 'Available 24/7', avgResponse: 'Avg response: 15 min', waText: (s: string) => `Hi VITFIX, I need emergency help with ${s} in Porto. Can you send someone?` },
-  es: { whatsapp: 'WhatsApp', call: 'Llamar', title: 'Necesitas ayuda urgente?', titlePage: 'Obten ayuda ahora', desc: (s: string) => `Problema urgente de ${s.toLowerCase()}? Obten ayuda inmediata por WhatsApp o telefono.`, descPage: 'Nuestros profesionales estan disponibles 24/7. Llama o envia WhatsApp para asistencia inmediata.', available: 'Disponible 24/7', avgResponse: 'Respuesta media: 15 min', waText: (s: string) => `Hola VITFIX, necesito ayuda urgente con ${s} en Porto. Pueden enviar a alguien?` },
-  nl: { whatsapp: 'WhatsApp', call: 'Bellen', title: 'Dringende hulp nodig?', titlePage: 'Direct hulp krijgen', desc: (s: string) => `Dringend ${s.toLowerCase()} probleem? Krijg direct hulp via WhatsApp of telefoon.`, descPage: 'Onze professionals zijn 24/7 beschikbaar. Bel of WhatsApp voor directe hulp.', available: '24/7 beschikbaar', avgResponse: 'Gem. reactietijd: 15 min', waText: (s: string) => `Hallo VITFIX, ik heb dringend hulp nodig met ${s} in Porto. Kunnen jullie iemand sturen?` },
+  fr: { whatsapp: 'WhatsApp', call: 'Appeler', title: 'Besoin d\'une aide urgente ?', titlePage: 'Obtenez de l\'aide tout de suite', desc: (s: string) => `Une ${s.toLowerCase()} urgente ? Obtenez une aide immédiate par WhatsApp ou par téléphone.`, descPage: 'Nos professionnels d\'urgence sont disponibles 24h/24, 7j/7. Appelez ou écrivez-nous sur WhatsApp pour une aide immédiate.', available: 'Disponible 24h/24, 7j/7', avgResponse: 'Délai moyen de réponse : 15 min', waText: (s: string) => `Bonjour VITFIX, j'ai besoin d'une aide urgente pour une ${s} à Porto. Pouvez-vous envoyer quelqu'un ?` },
+  es: { whatsapp: 'WhatsApp', call: 'Llamar', title: '¿Necesitas ayuda urgente?', titlePage: 'Obtén ayuda ahora', desc: (s: string) => `¿Una ${s.toLowerCase()} urgente? Obtén ayuda inmediata por WhatsApp o teléfono.`, descPage: 'Nuestros profesionales están disponibles 24/7. Llama o envía WhatsApp para asistencia inmediata.', available: 'Disponible 24/7', avgResponse: 'Respuesta media: 15 min', waText: (s: string) => `Hola VITFIX, necesito ayuda urgente con una ${s} en Oporto. ¿Pueden enviar a alguien?` },
+  nl: { whatsapp: 'WhatsApp', call: 'Bellen', title: 'Dringende hulp nodig?', titlePage: 'Direct hulp krijgen', desc: (s: string) => `Een dringende ${s.toLowerCase()}? Krijg direct hulp via WhatsApp of telefoon.`, descPage: 'Onze professionals zijn 24/7 beschikbaar. Bel of WhatsApp voor directe hulp.', available: '24/7 beschikbaar', avgResponse: 'Gem. reactietijd: 15 min', waText: (s: string) => `Hallo VITFIX, ik heb dringend hulp nodig bij een ${s} in Porto. Kunnen jullie iemand sturen?` },
 }
 
 export default function EmergencyBlock({ serviceType, isEmergencyPage = false, locale = 'en' }: EmergencyBlockProps) {

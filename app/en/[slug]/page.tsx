@@ -199,7 +199,7 @@ export default async function EnServicePage({ params }: { params: Promise<{ slug
             </h2>
           </div>
           <p className="text-text-muted mb-6">
-            Our verified {page.serviceType.toLowerCase()}s serve the following areas:
+            Our verified professionals serve the following areas:
           </p>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {page.coverageAreas.map(city => (

@@ -130,7 +130,7 @@ export default function EsHubPage() {
       {/* Emergency Block */}
       <section className="py-14 md:py-18 bg-white">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          <EmergencyBlock serviceType="home repair" locale="es" />
+          <EmergencyBlock serviceType="reparación" locale="es" />
         </div>
       </section>
 
