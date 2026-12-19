@@ -394,7 +394,7 @@ export default function FacturesSection({
                       <td><span className={status.cls}>{status.label}</span></td>
                       <td style={{ textAlign: 'right' }}>
                         <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
-                          {doc.status !== 'envoye' && (
+                          {doc.status !== 'envoye' && !STATUTS_APRES_ENVOI.has(doc.status ?? '') && (
                             <button className="v22-btn v22-btn-sm" onClick={(e) => {
                               e.stopPropagation()
                               const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
@@ -439,6 +439,8 @@ export default function FacturesSection({
                               const subject = encodeURIComponent(`${t('proDash.factures.title')} ${doc.docNumber} — ${artisan?.company_name || 'Fixit'}`)
                               const body = encodeURIComponent(`${t('proDash.factures.emailSalutation')} ${doc.clientName || ''},\n\n${t('proDash.factures.emailCorps').replace('{docNumber}', doc.docNumber).replace('{montant}', totalHT.toFixed(2))}\n\n${t('proDash.factures.emailFormule')},\n${artisan?.company_name || ''}${artisan?.phone ? '\n' + artisan.phone : ''}`)
                               window.open(`mailto:${encodeURIComponent(doc.clientEmail ?? '')}?subject=${subject}&body=${body}`)
+                              // Payée, remboursée, en retard : l'e-mail part, le statut ne recule pas (comme la liste V5).
+                              if (STATUTS_APRES_ENVOI.has(doc.status ?? '')) return
                               const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
                               const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
                               const now = new Date().toISOString()
