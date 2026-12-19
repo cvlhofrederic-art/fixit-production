@@ -779,4 +779,30 @@ describe('pseudonymiserAvecRepertoire — corrections du contrôle final du 19/1
     // Aucune protection perdue : le mot reste remplacé, comme celui d'une source que personne d'autre ne porte.
     expect(lire('KERVALIEC a payé, Plougonven aussi')).toBe('Copropriétaire 1 a payé, Personne 1 aussi')
   })
+
+  it('limites figées (L7, L12) : contact sans civilité cité par son nom de famille, libellé de service ou payeur d’un seul mot courant', () => {
+    const repertoire = creerRepertoireNoms({
+      coproprietaires: [],
+      prestataires: [],
+      personnes: [],
+      // Contacts d'un prestataire saisis sans civilité (une personne, un service), payeurs d'un relevé.
+      complets: [
+        { role: 'Personne', nom: 'Gurvan Lesneven' },
+        { role: 'Personne', nom: 'Accueil' },
+        { role: 'Personne', nom: 'TOTAL' },
+        { role: 'Personne', nom: 'ORANGE' },
+      ],
+      proteges: [],
+    })
+    const lire = (message: string) => pseudonymiserAvecRepertoire({ message }, repertoire).donnees.message
+    // L12 : la personne de contact n'est reconnue que par son nom complet ; son nom de famille seul part en clair.
+    expect(lire('Gurvan Lesneven a rappelé ; Lesneven repasse jeudi ; M. Lesneven confirme')).toBe(
+      'Personne 1 a rappelé ; Lesneven repasse jeudi ; Personne 2 confirme',
+    )
+    // L7 : libellé de service ou payeur d'un seul mot, remplacé partout où il porte une majuscule.
+    expect(lire('Accueil fermé le lundi ; un accueil chaleureux')).toBe('Personne 1 fermé le lundi ; un accueil chaleureux')
+    expect(lire('Total des charges : 1 200 € ; le total est juste. Orange a prélevé 30 €.')).toBe(
+      'Personne 1 des charges : 1 200 € ; le total est juste. Personne 2 a prélevé 30 €.',
+    )
+  })
 })

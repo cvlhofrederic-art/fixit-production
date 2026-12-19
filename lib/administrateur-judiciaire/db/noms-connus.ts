@@ -199,7 +199,8 @@ async function lire(brutLiaison: string): Promise<NomsConnus> {
     collecte.proteger(prestataire.ville)
     for (const contact of liste(objet(prestataire.fiche).contacts).map(objet)) {
       // Sans civilité, le contact est souvent un service (« Service dépannage », « Centre de relation clients ») : nom
-      // complet seulement, pour ne pas remplacer « service » ou « dépannage » dans tous les textes.
+      // complet seulement, pour ne pas remplacer « service » ou « dépannage » dans tous les textes. Contrepartie (limite
+      // L12) : une personne de contact saisie sans civilité, citée par son seul nom de famille, n'est pas reconnue.
       if (typeof contact.civilite === 'string' && contact.civilite.trim()) collecte.ajouter('Personne', contact.nom)
       else collecte.ajouterComplet('Personne', contact.nom)
     }
