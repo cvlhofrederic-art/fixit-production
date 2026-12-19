@@ -186,6 +186,12 @@ describe('parseAddress', () => {
     expect(parseAddress('Devis au 12 rue des Lilas montant total : 1 250 €')).toBe('12 rue des Lilas')
     expect(parseAddress('Devis au 12 rue des Lilas (1 250 €)')).toBe('12 rue des Lilas')
     expect(parseAddress('Devis au 12 rue des Lilas ~250 €')).toBe('12 rue des Lilas')
+    expect(parseAddress('Devis au 12 rue des Lilas ≈250 €')).toBe('12 rue des Lilas')
+    expect(parseAddress('Devis au 12 rue des Lilas d’un montant de 250 €')).toBe('12 rue des Lilas')
+    expect(parseAddress('Devis au 12 rue des Lilas (prix TTC 250 €)')).toBe('12 rue des Lilas')
+    // Intitulé collé au montant, que parseAmount lit aussi (« env.250 € » : 250).
+    expect(parseAddress('Devis au 12 rue des Lilas env.250 €')).toBe('12 rue des Lilas')
+    expect(parseAddress('Devis au 12 rue des Lilas prix:250€')).toBe('12 rue des Lilas')
     // Un « de » ou une ponctuation au milieu de l'adresse restent.
     expect(parseAddress('Devis au 12 rue de la Paix - Paris 250 €')).toBe('12 rue de la Paix - Paris')
   })

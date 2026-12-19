@@ -402,18 +402,37 @@ function moradaPtTrecho(text: string): { valor: string; inicio: number; fim: num
 
 // Adresse (français) : « au 12 rue des Lilas », « chez 4 place Bellecour », « adresse 7 bd Voltaire ». Mots qui suivent,
 // à partir du numéro, jusqu'à une virgule ou un mot qui commence par « à », « pour », « le », un jour, « demain » ou
-// « aujourd » (comme avant), ou jusqu'à un montant : « 250 € », « (180 euros) », ou à groupes de milliers
-// (« 1 250 € ») dès le premier mot. L'intitulé du montant (« prix », « montant », « : ») ne reste pas au bout de
-// l'adresse. Un départ suivi d'un montant (« un devis à 250 € au 12 rue des Lilas ») laisse chercher le suivant.
-// Lecture mot par mot, linéaire. Avant le 19/12/2026, le montant qui suivait l'adresse y entrait
-// (« 12 rue des Lilas 250 € »).
+// « aujourd » (comme avant), ou jusqu'à un montant : « 250 € », « (180 euros) », « env.250 € », ou à groupes de
+// milliers (« 1 250 € ») dès le premier mot. Les intitulés de INTITULES_MONTANT_FR et la ponctuation seule qui
+// précèdent le montant ne restent pas au bout de l'adresse. Un départ suivi d'un montant (« un devis à 250 € au 12 rue
+// des Lilas ») laisse chercher le suivant. Lecture mot par mot, linéaire. Avant le 19/12/2026, le montant qui suivait
+// l'adresse y entrait (« 12 rue des Lilas 250 € »).
 const FIN_ADRESSE_FR = /^(?:à|pour|le|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|demain|aujourd)/i
-const INTITULE_MONTANT_FR = /^(?:prix|montant|total|de|environ|env)?[^a-zà-ÿ\d]*$/i
+// Intitulés d'un montant, comparés en minuscules sans la ponctuation qui les entoure (« (prix », « env. ») ; le mot vide
+// est la ponctuation seule (« : », « - »).
+const INTITULES_MONTANT_FR = new Set([
+  '', 'prix', 'montant', 'total', 'de', 'un', "d'un", 'd’un', 'environ', "d'environ", 'd’environ', 'env', 'soit',
+  'forfait', 'tarif', 'coût', 'cout', 'ttc', 'ht',
+])
+// Ce qui peut coller au montant, devant lui : « ( », « ~ », « ≈ », « : », ou un intitulé suivi d'un point ou de
+// deux-points (« env.250 € », « prix:250€ », que parseAmount lit 250).
+const AVANT_MONTANT_COLLE = /^(?:(?:prix|montant|total|env|environ)[.:]|[(~≈:])/i
+const LETTRE_OU_CHIFFRE = /[a-zà-ÿ\d]/i
 
-/** Un montant commence à la position i, au besoin après un « ( », « ~ » ou « ≈ » collé (« (250 €) », « ~250 € »). */
+/** Un montant commence à la position i, au besoin après ce qui peut y coller (AVANT_MONTANT_COLLE). */
 function montantEn(texte: string, i: number): boolean {
-  const reste = texte.slice('(~≈'.includes(texte[i]) ? i + 1 : i)
+  const debut = texte.slice(i)
+  const reste = debut.slice(AVANT_MONTANT_COLLE.exec(debut)?.[0].length ?? 0)
   return DEBUT_MONTANT.test(reste) || DEBUT_MONTANT_GROUPE.test(reste)
+}
+
+/** Mot en minuscules, sans la ponctuation qui l'entoure (« (prix: » donne « prix », « - » donne le mot vide). */
+function noyauMot(mot: string): string {
+  let debut = 0
+  let fin = mot.length
+  while (debut < fin && !LETTRE_OU_CHIFFRE.test(mot[debut])) debut++
+  while (fin > debut && !LETTRE_OU_CHIFFRE.test(mot[fin - 1])) fin--
+  return mot.slice(debut, fin).toLowerCase()
 }
 
 /** Adresse qui commence au début de `suite` (un chiffre) ; vide si un montant commence là. */
@@ -428,7 +447,7 @@ function adresseFrDepuis(suite: string): string {
     const virgule = mot.indexOf(',')
     fin = i + (virgule === -1 ? mot.length : virgule)
     if (virgule !== -1) break
-    if (!INTITULE_MONTANT_FR.test(mot)) finAvantMontant = fin
+    if (!INTITULES_MONTANT_FR.has(noyauMot(mot))) finAvantMontant = fin
   }
   return suite.slice(0, fin).trim()
 }
