@@ -10,6 +10,7 @@ import { useLocale } from '@/lib/i18n/context'
 import { titleCaseAddress } from '@/lib/devis-utils'
 import { getProfilePath } from '@/lib/utils'
 import { SELECT_FICHE_PUBLIQUE } from '@/lib/fiche-publique'
+import { cleDate } from '@/lib/agenda/dates'
 import { lireConditionsIntervention } from '@/lib/conditions-intervention-lecture'
 import type { ConditionsIntervention } from '@/lib/conditions-intervention'
 import { ConditionsInterventionAffichage } from '@/components/common/ConditionsInterventionAffichage'
@@ -385,7 +386,7 @@ export default function ArtisanProfilePage() {
 
     const slotDuration = selectedService?.duration_minutes || 60
     const slots: { time: string; available: boolean }[] = []
-    const dateStr = date.toISOString().split('T')[0]
+    const dateStr = cleDate(date)
     const dayBookings = existingBookings.filter((b) => b.booking_date === dateStr)
 
     for (let m = startMinutes; m + slotDuration <= endMinutes; m += slotDuration) {
@@ -539,7 +540,8 @@ export default function ArtisanProfilePage() {
     setSubmitting(true)
     setBookingError(null)
 
-    const dateStr = selectedDate.toISOString().split('T')[0]
+    // Jour choisi en heure locale : toISOString donnait la veille en France, et au Portugal l'été.
+    const dateStr = cleDate(selectedDate)
 
     // Determine service list (multi or single)
     const multiMode = selectedServices.length > 0
