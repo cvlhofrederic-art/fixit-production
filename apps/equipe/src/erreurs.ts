@@ -74,9 +74,10 @@ const MESSAGES = {
     pt: 'Demasiadas tentativas. Aguarde alguns minutos antes de tentar de novo.',
     fr: 'Trop de tentatives. Patientez quelques minutes avant de réessayer.',
   },
-  documentIndisponible: {
-    pt: 'Este documento já não está disponível.',
-    fr: 'Ce document n’est plus disponible.',
+  // {titre} : remplacé par documentRetire.
+  documentRetire: {
+    pt: 'O documento “{titre}” já não está disponível.',
+    fr: 'Le document “{titre}” n’est plus disponible.',
   },
 } as const satisfies Record<string, Record<Langue, string>>
 
@@ -97,10 +98,6 @@ export function echecApi(cause: unknown, action: 'chargement' | 'pointage' | 'ob
   if (cause instanceof ErreurReseau) return { message: MESSAGES.sansReseau[langue], reconnexion: false }
   if (cause instanceof ErreurApi) {
     if (CODES_POINTAGE.has(cause.code)) return { message: messageErreurPointage(cause.code, isPt), reconnexion: false }
-    // Fiche Obra : document retiré (ou obra plus affectée) entre la lecture de la fiche et le toucher.
-    if (action === 'obra' && cause.statut === 404 && cause.code === 'introuvable') {
-      return { message: MESSAGES.documentIndisponible[langue], reconnexion: false }
-    }
     if (cause.statut === STATUT_SESSION) return { message: MESSAGES.sessionExpiree[langue], reconnexion: true }
     if (cause.statut === 403) return { message: MESSAGES.sansAcces[langue], reconnexion: false }
     if (cause.statut === 429) return { message: MESSAGES.tropDeDemandes[langue], reconnexion: false }
@@ -111,6 +108,15 @@ export function echecApi(cause: unknown, action: 'chargement' | 'pointage' | 'ob
     message: action === 'pointage' ? messageErreurPointage('', isPt) : MESSAGES.chargementImpossible[langue],
     reconnexion: false,
   }
+}
+
+/**
+ * Fiche Obra : document retiré par la direction (GET /api/btp/documents-obra/{id} en 404 « introuvable », fiche relue
+ * sans lui). Le message prend sa place dans la liste, sous le document d'avant : il nomme donc le document, son titre
+ * (texte libre de la direction) repris tel quel, sans motif « $ » interprété.
+ */
+export function documentRetire(titre: string, langue: Langue): EchecLisible {
+  return { message: MESSAGES.documentRetire[langue].replace('{titre}', () => titre), reconnexion: false }
 }
 
 /**

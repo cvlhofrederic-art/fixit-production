@@ -8,7 +8,7 @@
 //   • avec une position approximative (iOS, plusieurs kilomètres), l'appli disait « Está na obra » à tort.
 import { describe, expect, it } from 'vitest'
 import { AuthApiError, AuthRetryableFetchError } from '@supabase/supabase-js'
-import { echecApi, echecConnexion, ErreurApi, ErreurReseau } from '@/apps/equipe/src/erreurs'
+import { documentRetire, echecApi, echecConnexion, ErreurApi, ErreurReseau } from '@/apps/equipe/src/erreurs'
 import { dateLisible, dureeLisible, heureCourte } from '@/apps/equipe/src/format'
 import { situerChantiers } from '@/apps/equipe/src/position'
 import type { ChantierDuTelephone } from '@/lib/btp/pointage-regles'
@@ -82,17 +82,16 @@ describe('echecApi — refus du serveur traduits, jamais affichés bruts', () =>
     expect(echecApi(new Error('inattendue'), 'chargement', 'fr').message).toBe('Chargement impossible. Réessayez.')
   })
 
-  it('fiche Obra (1.1) : un document retiré se dit, et ce message reste propre à la fiche', () => {
-    // GET /api/btp/documents-obra/{id} rend 404 « introuvable » pour un document retiré ou une obra plus affectée. La
-    // fiche est alors déjà relue : le message ne demande pas de l'actualiser.
-    expect(echecApi(new ErreurApi(404, 'introuvable'), 'obra', 'pt')).toEqual({
-      message: 'Este documento já não está disponível.',
+  it('fiche Obra (1.1) : un document retiré se dit en le nommant, son titre tel quel ; les refus de la fiche', () => {
+    // GET /api/btp/documents-obra/{id} rend 404 « introuvable » ; la fiche relue n'a plus ce document. Le message prend
+    // sa place dans la liste, sous le document d'avant : il le nomme, et ne demande pas d'actualiser (c'est fait).
+    expect(documentRetire('Ficha 9', 'pt')).toEqual({
+      message: 'O documento “Ficha 9” já não está disponível.',
       reconnexion: false,
     })
-    expect(echecApi(new ErreurApi(404, 'introuvable'), 'obra', 'fr').message).toBe(
-      'Ce document n’est plus disponible.',
-    )
-    expect(echecApi(new ErreurApi(404, 'introuvable'), 'chargement', 'pt').message).toBe('Não foi possível carregar. Tente de novo.')
+    expect(documentRetire('Ficha 9', 'fr').message).toBe('Le document “Ficha 9” n’est plus disponible.')
+    expect(documentRetire('Corte $& $$ $`', 'pt').message).toBe('O documento “Corte $& $$ $`” já não está disponível.')
+    portugaisPropre(documentRetire('Ficha 9', 'pt').message)
     // GET /api/btp/equipa/obra : obra plus affectée, la traduction du pointage.
     expect(echecApi(new ErreurApi(404, 'chantier_non_affecte'), 'obra', 'pt').message).toBe(
       'Esta obra não lhe está atribuída (ou já não está em curso).',

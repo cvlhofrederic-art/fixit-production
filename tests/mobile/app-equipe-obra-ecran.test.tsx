@@ -10,10 +10,11 @@
  * document s'ouvre par son adresse signée, un seul à la fois, et seulement s'il vient du stockage de l'appli ; un
  * document retiré, une obra plus affectée, une session expirée ou une feuille Safari indisponible se disent ; l'échec
  * d'un document sous ce document (à sa place s'il vient d'être retiré), celui de « Atualizar » au-dessus du pied,
- * celui d'une relecture automatique en haut ; un refus définitif retire la fiche gardée, une coupure de réseau, une
- * session expirée, un 429 ou un 5xx la gardent (avec ses dates, plus « Hoje », le lendemain) ; de deux relectures qui
- * se croisent, seule la dernière lancée compte ; rien ne s'ouvre une fois la fiche quittée. L'horloge du téléphone est
- * figée au 18/12/2026, le jour de la fiche simulée.
+ * celui d'une relecture automatique en haut ; un document retiré se dit à sa place, nommé ; un refus définitif retire
+ * la fiche gardée, une coupure de réseau, une session expirée, un 429 ou un 5xx la gardent (avec ses dates, plus
+ * « Hoje », le lendemain) ; de deux relectures qui se croisent, la fiche affichée n'est jamais remplacée par une plus
+ * ancienne et seule la dernière lancée dit l'échec ; rien ne s'ouvre une fois la fiche quittée. L'horloge du
+ * téléphone est figée au 18/12/2026, le jour de la fiche simulée.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -291,7 +292,7 @@ describe('fiche d’une obra', () => {
     rendreFiche()
     fireEvent.click(await screen.findByRole('button', { name: /Lista de compras/ }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Este documento já não está disponível.')
+    expect(await screen.findByRole('alert')).toHaveTextContent('O documento “Lista de compras” já não está disponível.')
     // Le premier document a disparu de la liste relue : l'échec se dit à sa place, en tête des documents.
     expect(within(sectionDocuments()).getByRole('heading', { level: 2 }).nextElementSibling).toBe(screen.getByRole('alert'))
     expect(appelsA('/api/btp/equipa/obra')).toHaveLength(2)
@@ -314,7 +315,7 @@ describe('fiche d’une obra', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Ficha 9/ }))
 
     const alerte = await screen.findByRole('alert')
-    expect(alerte).toHaveTextContent('Este documento já não está disponível.')
+    expect(alerte).toHaveTextContent('O documento “Ficha 9” já não está disponível.')
     expect(screen.getByRole('button', { name: /Ficha 8/ }).nextElementSibling).toBe(alerte)
     expect(screen.queryByRole('button', { name: /Ficha 9/ })).not.toBeInTheDocument()
     expect(appelsA('/api/btp/equipa/obra')).toHaveLength(2)
@@ -566,6 +567,84 @@ describe('fiche d’une obra', () => {
     await act(async () => lectures[2].livrer(FICHE))
     expect(screen.getByRole('button', { name: 'Atualizar' })).toBeEnabled()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('deux relectures qui se croisent : la fiche reçue de la plus ancienne reste, avec l’échec de la dernière', async () => {
+    const lectures = lecturesEnAttente()
+    rendreFiche()
+    await act(async () => lectures[0].livrer(FICHE))
+    await screen.findAllByText('Betonagem da laje')
+    fireEvent.click(screen.getByRole('button', { name: 'Atualizar' }))
+    await act(async () => {
+      window.dispatchEvent(new Event('online'))
+    })
+
+    // La plus ancienne rend une fiche plus fraîche (« Lista de compras » retirée) : affichée, la dernière reste attendue.
+    await act(async () => lectures[1].livrer({ ...FICHE, documents: [COLA] }))
+    expect(screen.queryByRole('button', { name: /Lista de compras/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'A atualizar...' })).toBeDisabled()
+
+    // La dernière échoue faute de réseau : son échec se dit, en haut, et la fiche reçue reste.
+    await act(async () => lectures[2].echouer(new ErreurReseau()))
+    const alerte = screen.getByRole('alert')
+    expect(alerte).toHaveTextContent('Sem ligação. Verifique a rede e tente de novo.')
+    expect(alerte.previousElementSibling?.tagName).toBe('HEADER')
+    expect(screen.queryByRole('button', { name: /Lista de compras/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Cola de azulejo/ })).toBeEnabled()
+  })
+
+  it('deux relectures qui se croisent : après le refus définitif de la dernière, la plus ancienne ne remet pas la fiche', async () => {
+    const lectures = lecturesEnAttente()
+    rendreFiche()
+    await act(async () => lectures[0].livrer(FICHE))
+    await screen.findAllByText('Betonagem da laje')
+    fireEvent.click(screen.getByRole('button', { name: 'Atualizar' }))
+    await act(async () => {
+      window.dispatchEvent(new Event('online'))
+    })
+
+    await act(async () => lectures[2].echouer(new ErreurApi(404, 'chantier_non_affecte')))
+    expect(screen.getByRole('alert')).toHaveTextContent('Esta obra não lhe está atribuída (ou já não está em curso).')
+    expect(screen.queryByText('Betonagem da laje')).not.toBeInTheDocument()
+
+    await act(async () => lectures[1].livrer(FICHE))
+    expect(screen.queryByText('Betonagem da laje')).not.toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Esta obra não lhe está atribuída (ou já não está em curso).')
+  })
+
+  it('deux relectures qui se croisent : la plus ancienne, réussie après l’échec de la dernière, n’efface pas cet échec', async () => {
+    const lectures = lecturesEnAttente()
+    rendreFiche()
+    await act(async () => lectures[0].livrer(FICHE))
+    await screen.findAllByText('Betonagem da laje')
+    fireEvent.click(screen.getByRole('button', { name: 'Atualizar' }))
+    await act(async () => {
+      window.dispatchEvent(new Event('online'))
+    })
+
+    await act(async () => lectures[2].echouer(new ErreurReseau()))
+    await act(async () => lectures[1].livrer({ ...FICHE, documents: [COLA] }))
+    // La fiche plus fraîche s'affiche ; l'échec reste celui de la dernière relecture lancée.
+    expect(screen.queryByRole('button', { name: /Lista de compras/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Sem ligação. Verifique a rede e tente de novo.')
+    expect(screen.getByRole('button', { name: 'Atualizar' })).toBeEnabled()
+  })
+
+  it('premier chargement doublé (retour du réseau) : la première fiche reçue s’affiche sans attendre la seconde', async () => {
+    const lectures = lecturesEnAttente()
+    rendreFiche()
+    await act(async () => {
+      window.dispatchEvent(new Event('online'))
+    })
+    expect(lectures).toHaveLength(2)
+
+    await act(async () => lectures[0].livrer(FICHE))
+    expect(screen.getAllByText('Betonagem da laje')).toHaveLength(2)
+    expect(screen.queryByText('A carregar...')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'A atualizar...' })).toBeDisabled()
+
+    await act(async () => lectures[1].livrer(FICHE))
+    expect(screen.getByRole('button', { name: 'Atualizar' })).toBeEnabled()
   })
 
   it('étape sans horaire ni avancement, responsable avec un « $ » : affiché tel quel', async () => {

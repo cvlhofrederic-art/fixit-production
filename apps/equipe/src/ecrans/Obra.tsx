@@ -14,7 +14,8 @@
 //
 // Un échec se dit là où le salarié regarde : sous le document touché (à sa place s'il vient d'être retiré), au-dessus
 // du pied pour « Atualizar », en haut sinon (premier chargement, retour au premier plan ou du réseau, fiche retirée).
-// Deux lectures qui se croisent (« Atualizar », retour du réseau…) : seule la dernière lancée change l'écran.
+// Deux lectures qui se croisent (« Atualizar », retour du réseau…) : la fiche affichée n'est jamais remplacée par celle
+// d'une lecture lancée avant elle, et seule la dernière lancée dit l'échec (ou l'efface).
 // Un refus qui ne passera pas en relisant (obra plus affectée, compte sans accès) retire la fiche gardée ; une coupure
 // de réseau, une session expirée, un 429 ou un 5xx la gardent, encore utile hors ligne.
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
@@ -29,7 +30,7 @@ import {
   type LienDocumentObra,
 } from '@/lib/btp/documents-obra'
 import { appelApi, fuseauDuTelephone } from '../api'
-import { echecApi, ErreurApi, STATUT_SESSION, type EchecLisible } from '../erreurs'
+import { documentRetire, echecApi, ErreurApi, STATUT_SESSION, type EchecLisible } from '../erreurs'
 import { Marque } from '../Marque'
 import {
   avancementEtape,
@@ -103,28 +104,36 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
   const [ouverture, setOuverture] = useState<string | null>(null)
   // Faux une fois la fiche quittée (« ‹ Obras ») : une adresse arrivée ensuite n'ouvre rien par-dessus la liste.
   const montee = useRef(true)
-  // Numéro de la dernière lecture lancée : une lecture plus ancienne qui finit après elle ne change plus l'écran.
-  const lectures = useRef(0)
+  // Lectures de la fiche, numérotées : la dernière lancée, et celle dont la fiche est affichée.
+  const lancee = useRef(0)
+  const affichee = useRef(0)
 
   // Lit la fiche. `place` : où dire un échec (au-dessus du pied pour « Atualizar », là où le salarié a touché) ;
-  // `siAJour` : l'échec à dire même si la fiche relue est à jour (document retiré entre-temps). Remplacée par une
-  // lecture lancée après elle, elle ne change rien : c'est la dernière qui parle.
+  // `siAJour` : l'échec à dire même si la fiche relue est à jour (document retiré entre-temps). Deux lectures qui se
+  // croisent : la fiche reçue (ou retirée par un refus définitif) s'applique si aucune lecture lancée après elle ne
+  // l'a déjà fait ; seule la dernière lancée dit l'échec (ou l'efface) et termine l'attente.
   const charger = useCallback(async (place: PlaceEchec = { lieu: 'fiche' }, siAJour: EchecLisible | null = null) => {
-    const numero = ++lectures.current
-    const derniere = () => numero === lectures.current
+    const numero = ++lancee.current
+    const derniere = () => numero === lancee.current
+    const plusRecente = () => {
+      if (numero < affichee.current) return false
+      affichee.current = numero
+      return true
+    }
     setRafraichissement(true)
     try {
       const recue = await appelApi<FicheObraEquipa>('/api/btp/equipa/obra', {
         // La langue choisit les jours fériés d'une obra sans code postal (Portugal ou France).
         requete: { obra: chantier.id, fuseau: fuseauDuTelephone(), langue },
       })
-      if (!derniere()) return
-      setFiche(recue)
-      setEchec(siAJour === null ? null : { ...siAJour, ...place })
+      if (plusRecente()) {
+        setFiche(recue)
+        setChargement(false)
+      }
+      if (derniere()) setEchec(siAJour === null ? null : { ...siAJour, ...place })
     } catch (cause) {
-      if (!derniere()) return
-      if (refusDefinitif(cause)) setFiche(null)
-      setEchec({ ...echecApi(cause, 'obra', langue), ...place })
+      if (refusDefinitif(cause) && plusRecente()) setFiche(null)
+      if (derniere()) setEchec({ ...echecApi(cause, 'obra', langue), ...place })
     } finally {
       if (derniere()) {
         setChargement(false)
@@ -184,12 +193,11 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
         }
         adresse = lien.url
       } catch (cause) {
-        const lisible = echecApi(cause, 'obra', langue)
-        // Document retiré ou obra plus affectée : la fiche affichée est périmée, on la relit. À jour, elle dit que le
-        // document n'est plus là ; sinon, c'est la cause de l'échec de la relecture qu'on dit (obra plus affectée,
-        // réseau…).
-        if (cause instanceof ErreurApi && cause.statut === 404) await charger(place, lisible)
-        else signaler(lisible)
+        // Document retiré ou obra plus affectée : la fiche affichée est périmée, on la relit. À jour, elle dit que ce
+        // document n'est plus là, en le nommant (le message prend sa place, sous le document d'avant) ; sinon, c'est
+        // la cause de l'échec de la relecture qu'on dit (obra plus affectée, réseau…).
+        if (cause instanceof ErreurApi && cause.statut === 404) await charger(place, documentRetire(choisi.titre, langue))
+        else signaler(echecApi(cause, 'obra', langue))
         return
       }
       // Fiche quittée pendant la demande : rien ne s'ouvre par-dessus la liste des obras.
