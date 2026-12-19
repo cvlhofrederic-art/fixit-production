@@ -26,10 +26,14 @@
  *    « Copropriétaire 1 ou Copropriétaire 2 » ; par quatre ou plus (nom de famille répandu), un seul « Personne N »
  *    rétabli tel qu'il a été écrit. Un mot qui figure aussi dans un nom protégé (copropriété, métier, ville,
  *    tribunal, assureur) n'est remplacé seul qu'avec sa civilité. Les sources secondaires (payeur d'un relevé, libellé
- *    de compte, partie d'un sinistre…) ne sont reconnues que par leur nom complet (étape 1) ;
+ *    de compte, partie d'un sinistre, personne morale, contact d'entreprise sans civilité…) ne sont reconnues que par
+ *    leur nom complet (étape 1) ; si ce nom n'a qu'un mot distinctif (« KERVALIEC », « Succession X »), ce mot se lit
+ *    comme une partie, sans quoi il ne serait jamais reconnu ;
  * 3. civilité suivie d'un nom absent des listes (« Mme X » dans une note ou dans la question), sur la même ligne, avec
  *    ses particules (« M. de la X », « Mme Van der X », « M. dos X ») : « Personne N » ; « MM. X et Y » : « MM. Personne 1
  *    et Personne 2 ».
+ * Avant la lecture comme avant le contrôle final, le texte est normalisé (`normaliser`) : caractères de format retirés
+ * (césure invisible d'un PDF), ligatures dépliées (« ﬀ » → « ff »).
  * Jamais à l'intérieur d'un autre mot : une partie n'est reconnue ni collée à une lettre ni reliée par un trait d'union.
  * Une élision devant un nom remplacé reprend sa forme pleine (« le lot d'Ondine » → « le lot de Copropriétaire 1 ») ;
  * le rétablissement la refait selon l'initiale du vrai nom.
@@ -264,7 +268,8 @@ interface NomImpose {
 
 /**
  * Noms connus de la base locale (db/noms-connus.ts), par rôle. `complets` : sources secondaires (payeur d'un relevé,
- * libellé de compte, partie d'un sinistre…) reconnues par leur nom complet seulement, jamais par un mot seul.
+ * libellé de compte, partie d'un sinistre…) reconnues par leur nom complet seulement ; par leur seul mot distinctif
+ * quand elles n'en ont qu'un.
  * `proteges` : noms qui ne désignent pas des personnes (copropriétés, métiers, villes, tribunaux, assureurs) ; leurs
  * mots ne sont pas remplacés seuls, et un nom de la base identique à l'un d'eux ne reçoit pas de pseudonyme.
  */
@@ -648,7 +653,14 @@ function enregistrerNom(chantier: Chantier, nom: string, role: Role, portee: Por
   for (const variante of variantesCompletes(exact, mots, role)) {
     if (!chantier.complets.has(variante)) chantier.complets.set(variante, fiche)
   }
-  if (role === 'Prestataire' || portee === 'complet') return
+  if (role === 'Prestataire') return
+  if (portee === 'complet') {
+    // Un seul mot distinctif (« KERVALIEC » d'une SCI, « Succession X », payeur d'un relevé) : sans cela, ce nom ne
+    // serait jamais reconnu dans un texte. Il se lit comme une partie : après une civilité ou écrit en nom propre.
+    const distinctifs = mots.filter(distinctif)
+    if (distinctifs.length === 1) ajouter(chantier.parties, distinctifs[0], fiche)
+    return
+  }
   for (const partie of partiesDuNom(mots)) ajouter(chantier.parties, partie, fiche)
 }
 
@@ -702,7 +714,11 @@ function repertoireDeLAppel(repertoire: RepertoireNoms, { contexte = {}, nomsEcr
   const duContexte: NomImpose[] = CHAMPS_NOMS.flatMap((source) => valeurs(contexte, source).map((nom) => ({ role: source.role, nom })))
   const deLEcran: NomImpose[] = nomsEcran.map((nom) => ({ role: 'Personne', nom }))
   const nouveaux = [...duContexte, ...deLEcran].filter(({ nom }) => /\p{L}/u.test(nom) && !repertoire.valeurs.has(cle(nom)))
-  const proteges = CHAMPS_PROTEGES.flatMap((champ) => valeurs(contexte, champ)).filter((valeur) => !repertoire.protegees.has(cle(valeur)))
+  // Même filtre que la lecture de la base (deux lettres au moins) : une ville vide ou « — » ne fait pas reconstruire
+  // le répertoire à chaque question.
+  const proteges = CHAMPS_PROTEGES.flatMap((champ) => valeurs(contexte, champ)).filter(
+    (valeur) => /\p{L}{2}/u.test(valeur) && !repertoire.protegees.has(cle(valeur)),
+  )
   if (nouveaux.length === 0 && proteges.length === 0) return repertoire
   return construire(
     { ...repertoire.source, proteges: [...repertoire.source.proteges, ...proteges] },
@@ -774,10 +790,26 @@ function remplacerEtapes(texte: string, reco: Reconnaissance, etat: Etat): strin
   return remplacerPersonnesCitees(remplacerListesCitees(etapes12, etat), etat)
 }
 
+/** Lettre de compatibilité hors des blocs latins courants (ligatures « ﬀ », « ﬁ », « ﬂ », lettres pleine chasse…), et « ſ ». */
+const LETTRE_DE_COMPATIBILITE = /[\u017F]|(?![\u0020-\u024F\u1E00-\u1EFF])[\p{Lu}\p{Ll}]/gu
+/** Caractères de format, invisibles : césure conditionnelle (U+00AD), espace sans chasse (U+200B), marques de sens… */
+const CARACTERES_DE_FORMAT = /\p{Cf}/gu
+
+/**
+ * Texte tel qu'il est lu ET envoyé : un texte collé depuis un PDF coupe un nom par une ligature ou une césure
+ * invisible. Les caractères de format sont retirés et les lettres de compatibilité dépliées (« ﬀ » → « ff ») ; le reste
+ * (exposants, espaces insécables, « … ») ne change pas. Même fonction pour le remplacement et pour le contrôle final.
+ */
+const normaliser = (texte: string): string =>
+  texte
+    .replaceAll(CARACTERES_DE_FORMAT, '')
+    .replaceAll(LETTRE_DE_COMPATIBILITE, (lettre) => lettre.normalize('NFKC'))
+    .normalize('NFC')
+
 /** Remplacement d'un texte : étape 0 (texte entier) ou étapes 1 à 3, puis élisions et jetons provisoires → pseudonymes. */
 function remplaceur(reco: Reconnaissance, etat: Etat): (texte: string) => string {
   return (texte) => {
-    const sansReserves = texte.normalize('NFC').replaceAll(RESERVES, '')
+    const sansReserves = normaliser(texte).replaceAll(RESERVES, '')
     const fiche = reco.valeurs.get(cle(sansReserves))
     const avecJetons = fiche === undefined ? remplacerEtapes(sansReserves, reco, etat) : jetonDe(reco, etat, fiche)
     return avecJetons
@@ -799,7 +831,7 @@ function* chaines(valeur: unknown, profondeur = 0): Generator<string> {
 function numerosReserves(valeurs: readonly unknown[]): Record<Role, Set<number>> {
   const reserves: Record<Role, Set<number>> = { Copropriétaire: new Set(), Prestataire: new Set(), Personne: new Set() }
   for (const texte of valeurs.flatMap((valeur) => [...chaines(valeur)])) {
-    for (const [, role, liste] of texte.normalize('NFC').matchAll(PSEUDONYMES_PRESENTS)) {
+    for (const [, role, liste] of normaliser(texte).matchAll(PSEUDONYMES_PRESENTS)) {
       const cible = ROLES.get(cle(role))?.role
       if (!cible) continue
       for (const numero of liste.match(/\d+/g) ?? []) reserves[cible].add(Number(numero))
@@ -961,7 +993,7 @@ export function contientNomComplet(repertoire: RepertoireNoms, valeur: unknown):
   try {
     for (const brut of chainesEtCles(valeur)) {
       let trouve = false
-      remplacerFamille(repertoire.nomsComplets, brut.normalize('NFC'), (passage) => {
+      remplacerFamille(repertoire.nomsComplets, normaliser(brut), (passage) => {
         trouve = true
         return passage.brut
       })

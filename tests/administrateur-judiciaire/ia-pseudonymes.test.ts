@@ -6,6 +6,7 @@ import { construireContexteAgent } from '@/lib/administrateur-judiciaire/ia/cont
 import { CHAMPS_NOMS_CONTEXTE, nomsDuContexteAuFormat } from '@/lib/administrateur-judiciaire/ia/format-pseudonymes'
 import {
   CHAMPS_NOMS,
+  completerRepertoire,
   contientNomComplet,
   creerRepertoireNoms,
   pseudonymiserAvecRepertoire,
@@ -649,5 +650,71 @@ describe('pseudonymiserAvecRepertoire — signes diacritiques hors du français'
     expect(lire('Ionuț Șerbănescu, Mme Serbanescu et Gülşen Yıldırımoğlu')).toBe('Copropriétaire 1, Copropriétaire 1 et Copropriétaire 2')
     expect(lire('Łukasz Wiśniowiecki et Zámečnictví Kopřiva')).toBe('Copropriétaire 1 et Prestataire 1')
     expect(contientNomComplet(repertoire, 'BOHUMIL DVOŘÁČEK')).toBe(true)
+  })
+})
+
+/**
+ * Corrections de la relecture du 19/12/2026. Tous les noms sont inventés pour ce test.
+ */
+describe('pseudonymiserAvecRepertoire — corrections de la relecture du 19/12/2026', () => {
+  const noms: NomsConnus = {
+    coproprietaires: ['Jean Duffour', 'Ondine Kervaliec'],
+    prestataires: ['Atelier Brumaire SARL'],
+    personnes: [],
+    complets: [
+      // Personne morale (civilité « S.C.I. », nom d'un seul mot), payeur d'un relevé, libellé d'un compte 450.
+      { role: 'Copropriétaire', nom: 'KERZAOUEN' },
+      { role: 'Personne', nom: 'PLOUGONVEN' },
+      { role: 'Copropriétaire', nom: 'Succession Guivarch' },
+      { role: 'Copropriétaire', nom: 'Indivision Lostanvec Pradigou' },
+      // Contacts d'entreprise sans civilité : des services, pas des personnes.
+      { role: 'Personne', nom: 'Service dépannage' },
+      { role: 'Personne', nom: 'Centre de relation clients' },
+    ],
+    proteges: ['Couvreur', 'Rocheville'],
+  }
+  const repertoire = creerRepertoireNoms(noms)
+  const lire = (message: string) => pseudonymiserAvecRepertoire({ message }, repertoire).donnees.message
+
+  it('source « nom complet seulement » d’un seul mot distinctif : reconnu écrit comme un nom propre ou après une civilité', () => {
+    expect(lire('La SCI Kerzaouen doit 3 000 € ; relancer KERZAOUEN.')).toBe('La SCI Copropriétaire 1 doit 3 000 € ; relancer Copropriétaire 1.')
+    expect(lire('Virement de PLOUGONVEN reçu ; Plougonven rappelle.')).toBe('Virement de Personne 1 reçu ; Personne 1 rappelle.')
+    expect(lire('Écrire à mme plougonven')).toBe('Écrire à Personne 1')
+    // Un seul mot distinctif derrière « Succession », « Indivision », « SCI »… : même règle.
+    expect(lire('Guivarch a payé ; compte Succession Guivarch soldé')).toBe('Copropriétaire 1 a payé ; compte Copropriétaire 1 soldé')
+    const { donnees, retablir } = pseudonymiserAvecRepertoire({ message: 'Relancer Kerzaouen' }, repertoire)
+    expect(contientNomComplet(repertoire, donnees)).toBe(false)
+    expect(retablir('Relance de Copropriétaire 1 faite.')).toBe('Relance de KERZAOUEN faite.')
+  })
+
+  it('limites figées de cette règle : mot seul en minuscules (L1) ; plusieurs mots distinctifs, aucun n’est reconnu seul', () => {
+    expect(lire('un plougonven, puis kerzaouen')).toBe('un plougonven, puis kerzaouen')
+    expect(lire('Pradigou absent ; Lostanvec aussi')).toBe('Pradigou absent ; Lostanvec aussi')
+  })
+
+  it('contact d’entreprise sans civilité (« Service dépannage ») : ses mots ne sont jamais remplacés seuls', () => {
+    expect(lire('Dépannage ascenseur. Service de nettoyage. Centre de tri, relation suivie, clients absents.')).toBe(
+      'Dépannage ascenseur. Service de nettoyage. Centre de tri, relation suivie, clients absents.',
+    )
+    // Limite écrite (L7) : le libellé entier reste remplacé.
+    expect(lire('Appeler le service dépannage')).toBe('Appeler le Personne 1')
+  })
+
+  it('texte collé depuis un PDF : ligature (« ﬀ », « ﬁ ») et césure invisible dans un nom, reconnus ; le contrôle final lit de même', () => {
+    expect(lire('Client : Jean Du\uFB00our')).toBe('Client : Copropriétaire 1')
+    expect(lire('Client : Ondine Ker\u00ADvaliec, puis Kerva\u200Bliec')).toBe('Client : Copropriétaire 1, puis Copropriétaire 1')
+    expect(lire('Devis de Du\uFB03our ? Non : de Du\uFB00our.')).toBe('Devis de Duffiour ? Non : de Copropriétaire 1.')
+    expect(contientNomComplet(repertoire, 'Client : JEAN DU\uFB00OUR')).toBe(true)
+    expect(contientNomComplet(repertoire, { 'Ondine Ker\u00ADvaliec': 1 })).toBe(true)
+    // Rien d'autre ne change dans le texte envoyé : exposant, espace insécable, points de suspension.
+    expect(lire('120 m² × 95,00\u00A0€… n° 3')).toBe('120 m² × 95,00\u00A0€… n° 3')
+  })
+
+  it('contexte dont un prestataire a un métier ou une ville vide : le répertoire de la base sert tel quel (rien n’est reconstruit)', () => {
+    const contexte = (ville: string, metier: string) => ({ prestataires: [{ nom: 'Atelier Brumaire SARL', metier, ville }] })
+    expect(completerRepertoire(repertoire, { contexte: contexte('Rocheville', 'Couvreur') })).toBe(repertoire)
+    expect(completerRepertoire(repertoire, { contexte: contexte('', 'Couvreur') })).toBe(repertoire)
+    expect(completerRepertoire(repertoire, { contexte: contexte('—', ' ') })).toBe(repertoire)
+    expect(completerRepertoire(repertoire, { contexte: contexte('Trémazan', 'Couvreur') })).not.toBe(repertoire)
   })
 })
