@@ -13,7 +13,8 @@
  * Contrat vérifié ici, sur la page entière (la section d'accueil, chargée à la demande, est remplacée par un bouton qui
  * reçoit les mêmes props) : la prestation est écrite comme au tableau de bord, puis relue par les fonctions du site.
  * Un seul prix saisi (Min ou Max ; zéro et négatif ne comptent pas) = prix unique ; aucun = « sur devis » ; la langue
- * de l'écran ne change rien.
+ * de l'écran ne change rien. Le prix se saisit sous le libellé du tableau de bord, « Fourchette de prix (€) », et
+ * non plus « Prix TTC (€) » : un devis reprend ce prix hors taxes quand la TVA s'applique (19/12/2026).
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -37,11 +38,16 @@ for (const [chemin, fabrique] of Object.entries(simulationsEcranMobile(m, Sectio
 
 interface Saisie { min: string; max: string; unite?: 'forfait' | 'heure' | 'm2'; duree?: string }
 
-/** Ouvre l'écran, puis « Nouveau motif » ; remplit le formulaire et crée la prestation ; rend la ligne écrite. */
-async function creerPrestation(saisie: Saisie): Promise<Record<string, unknown>> {
+/** Ouvre l'écran, puis le formulaire « Nouveau motif ». */
+async function ouvrirFormulaire(): Promise<void> {
   const { default: MobileDashboard } = await import('@/app/(commun)/pro/mobile/page')
   render(<MobileDashboard />)
   fireEvent.click(await screen.findByRole('button', { name: 'Nouveau motif' }, { timeout: 5000 }))
+}
+
+/** Ouvre « Nouveau motif », remplit le formulaire et crée la prestation ; rend la ligne écrite. */
+async function creerPrestation(saisie: Saisie): Promise<Record<string, unknown>> {
+  await ouvrirFormulaire()
   fireEvent.change(screen.getByLabelText('Nom du service'), { target: { value: 'Pose de prise' } })
   if (saisie.duree) fireEvent.change(screen.getByPlaceholderText('Ex : 1h à 3h, ~2h, une demi-journée…'), { target: { value: saisie.duree } })
   fireEvent.change(screen.getByPlaceholderText('Min'), { target: { value: saisie.min } })
@@ -119,5 +125,12 @@ describe('écran mobile : une prestation créée est écrite comme au tableau de
     expect(JSON.parse(localStorage.getItem('fixit_service_ranges_fiche-artisan') ?? '{}')).toEqual({
       'ligne-creee': { priceMin: 80, priceMax: 80, durationEstimate: '1h à 2h', pricingUnit: 'heure' },
     })
+  })
+
+  it('le prix se saisit sous le libellé du tableau de bord, « Fourchette de prix (€) », sans mention TTC', async () => {
+    await ouvrirFormulaire()
+
+    expect(screen.getByText('Fourchette de prix (€)')).toBeTruthy()
+    expect(screen.queryByText('Prix TTC (€)')).toBeNull()
   })
 })

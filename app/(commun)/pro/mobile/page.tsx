@@ -1667,7 +1667,7 @@ export default function MobileDashboard() {
                 <p className="text-[10px] text-gray-500 mt-1">Libre — visible par le client uniquement si rempli.</p>
               </div>
               <div>
-                <label className="text-xs font-semibold text-gray-600 block mb-1">Prix TTC (€)</label>
+                <label className="text-xs font-semibold text-gray-600 block mb-1">Fourchette de prix (€)</label>
                 <div className="flex items-center gap-2">
                   <input type="number" value={motifForm.price_min} onChange={e => setMotifForm(p => ({ ...p, price_min: e.target.value }))}
                     placeholder="Min" className="flex-1 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]" />
