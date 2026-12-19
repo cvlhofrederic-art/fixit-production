@@ -4,7 +4,9 @@
 // « Email » (mise en page V5, artisan et BTP), « 📧 » et « ✅ Marquer envoyé » (ancienne mise en page) le ramenaient à
 // « envoyé » dans le navigateur : un devis refusé retrouvait « Accepté / Refusé » et « Annuler » jusqu'au rechargement.
 // Mêmes gardes que la liste des factures (STATUTS_APRES_ENVOI, FacturesSection) : l'e-mail part, le statut ne recule
-// pas. Un devis encore brouillon ou déjà envoyé garde le comportement d'avant. Données fictives.
+// pas. Un devis encore brouillon ou déjà envoyé garde le comportement d'avant.
+// Ancienne mise en page, même jour : badge, compteurs et « ✅ » tiennent pour envoyé un devis relu de la base (« sent »),
+// signé, accepté ou refusé (estDevisEnvoye) ; il était dit « Non envoyé ». Mêmes libellés qu'avant. Données fictives.
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup, within } from '@testing-library/react'
@@ -42,11 +44,12 @@ const devis = (status: string) => ({
 const APRES_ENVOI = ['accepte', 'accepted', 'signe', 'signed', 'refuse', 'rejected', 'expire', 'expired']
 
 type ProprietesDevis = Parameters<typeof DevisSection>[0]
-function liste(doc: ReturnType<typeof devis>) {
-  localStorage.setItem(CLE_DOCS, JSON.stringify([doc]))
+function liste(doc: ReturnType<typeof devis>, autres: Array<ReturnType<typeof devis>> = []) {
+  const docs = [doc, ...autres]
+  localStorage.setItem(CLE_DOCS, JSON.stringify(docs))
   const setSavedDocuments = vi.fn()
   render(<DevisSection {...({
-    artisan: ARTISAN, services: [], bookings: [], savedDocuments: [doc], setSavedDocuments,
+    artisan: ARTISAN, services: [], bookings: [], savedDocuments: docs, setSavedDocuments,
     convertingDevis: null, setConvertingDevis: vi.fn(),
     showDevisForm: false, setShowDevisForm: vi.fn(), openDevisForm: vi.fn(), convertDevisToFacture: vi.fn(),
   } as unknown as ProprietesDevis)} />)
@@ -105,7 +108,7 @@ describe('mise en page V5 — « Email »', () => {
   })
 })
 
-describe('ancienne mise en page — « 📧 » et « ✅ Marquer envoyé »', () => {
+describe('ancienne mise en page — « 📧 », « ✅ Marquer envoyé », badge et compteurs', () => {
   beforeEach(() => {
     role.valeur = 'pro_conciergerie'
     role.isV5 = false
@@ -131,5 +134,33 @@ describe('ancienne mise en page — « 📧 » et « ✅ Marquer envoyé »', ()
 
     expect(statutsApres(setSavedDocuments, [doc])).toEqual(['envoye'])
     expect(statutsDuNavigateur().map(d => d.status)).toEqual(['envoye'])
+  })
+
+  // « envoye » : témoin, déjà juste avant le 19/12/2026 ; « sent » : devis relu de la base.
+  it.each(['envoye', 'sent', ...APRES_ENVOI])('devis « %s » : badge « Envoyé », pas de « ✅ »', (statut) => {
+    const { ligne: tr } = liste(devis(statut))
+
+    expect(within(tr).getByText('proDash.devis.envoye')).toBeTruthy()
+    expect(within(tr).queryByText('proDash.devis.nonEnvoye')).toBeNull()
+    expect(within(tr).queryByTitle('proDash.devis.marquerEnvoye')).toBeNull()
+  })
+
+  it.each(['brouillon', 'draft'])('devis « %s » : badge « Non envoyé » (comportement d’avant)', (statut) => {
+    const { ligne: tr } = liste(devis(statut))
+
+    expect(within(tr).getByText('proDash.devis.nonEnvoye')).toBeTruthy()
+    expect(within(tr).getByTitle('proDash.devis.marquerEnvoye')).toBeTruthy()
+  })
+
+  it('compteurs : un devis relu de la base, signé ou envoyé compte parmi les envoyés, le brouillon parmi les autres', () => {
+    const autre = (status: string, n: number) => ({
+      ...devis(status), id: `6f1c2a34-0000-4000-8000-0000000000e${n}`, docNumber: `DEV-2026-01${n}`, clientName: `Client ${n}`,
+    })
+    liste(devis('brouillon'), [autre('sent', 2), autre('signe', 3), autre('envoye', 4)])
+
+    const compteur = (cle: string) => screen.getByText(cle).parentElement?.querySelector('.v22-stat-val')?.textContent
+    expect(compteur('proDash.devis.totalDevis')).toBe('4')
+    expect(compteur('proDash.devis.envoyes')).toBe('3')
+    expect(compteur('proDash.devis.nonEnvoyes')).toBe('1')
   })
 })
