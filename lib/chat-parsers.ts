@@ -1,6 +1,8 @@
 // ══════════════ Chat Parser Utilities ══════════════
 // Extracted from components/chat/AiChatBot.tsx
 
+import { montantPositif, prestationNommee, prestationPourMotif } from '@/lib/devis-prerempli'
+
 export interface ClientData {
   id: string
   name: string
@@ -291,6 +293,14 @@ function motivoPt(lower: string): string | null {
   return mots.length > 0 ? mots.join(' ') : null
 }
 
+/**
+ * Prestation du catalogue que désigne le message, règle de l'ordre de mission (prestationPourMotif,
+ * lib/devis-prerempli.ts) : nom entier d'une prestation dans le message, le plus long s'il y en a plusieurs ; sinon
+ * celle qui partage le plus de mots identiques avec le motif (« motif X », « motivo X »), à défaut avec le message.
+ * Motif sans prestation : prestation virtuelle à son nom. Avant le 18/12/2026 : la première prestation dont un mot de
+ * quatre lettres ou plus figurait dans le message, même au milieu d'un autre mot (« pose » dans « dépose »), ou dont
+ * le nom contenait le motif ; une autre prestation était posée, avec son prix.
+ */
 export function parseServiceMatch(text: string, services: ServiceItem[], langue: LangueMessage = 'fr'): ServiceItem | null {
   const lower = text.toLowerCase()
 
@@ -303,20 +313,8 @@ export function parseServiceMatch(text: string, services: ServiceItem[], langue:
     motifText = motifMatch ? motifMatch[1].trim() : null
   }
 
-  for (const svc of services) {
-    const svcLower = svc.name.toLowerCase()
-    // Check if service name or keywords appear in the text
-    if (lower.includes(svcLower)) return svc
-    // Check if motif matches service
-    if (motifText && svcLower.includes(motifText)) return svc
-    if (motifText && motifText.includes(svcLower)) return svc
-    // Check individual words (at least 4 chars)
-    const words = svcLower.split(/\s+/).filter((w: string) => w.length >= 4)
-    for (const w of words) {
-      if (lower.includes(w)) return svc
-      if (motifText && motifText.includes(w)) return svc
-    }
-  }
+  const prestation = prestationNommee(text, services) ?? prestationPourMotif(motifText ?? text, services)
+  if (prestation) return prestation
 
   // If motif was found but no matching service, create a virtual service entry
   if (motifText) {
@@ -326,36 +324,70 @@ export function parseServiceMatch(text: string, services: ServiceItem[], langue:
   return null
 }
 
-export function parseAmount(text: string): number | null {
-  // "150€", "150 euros", "150,50€"
-  const match = text.match(/(\d+(?:[,\.]\d{1,2})?)\s*(?:€|euros?)/i)
-  if (match) {
-    return parseFloat(match[1].replace(',', '.'))
-  }
-  return null
+// Heure écrite (« 14h30 », « 14 h 30 », « 9:15 ») : retirée avant de chercher le montant, sans quoi « 14h30 180 € » se
+// lirait 30 180 €. Pas une heure : « 1h 80 € », où le nombre suivi de « € » est le montant, ni « lot 2: 12 500 € ».
+const HEURE_ECRITE = /\d{1,2}(?:\s?h\s?|:)\d{2}(?!\d|\s{0,3}(?:€|euro))/gi
+// Montant à groupes de milliers séparés par une espace, normale, insécable ou fine (« 1 250 », « 12 500,50 »). Lu en
+// entier en début de message, après une ponctuation collée (« (1 250 €) », « total:1 250 € »), une espace ou une
+// virgule qui ne suit pas un chiffre (« Dupont, 1 250 € »), ou un nombre accolé à une lettre ou à un signe
+// (« T3 1 250 € », « 12/11 1 250 € »). Après un nombre seul (« 06 12 34 56 78 250 € ») ou une lettre collée au premier
+// groupe (« T2 180 € »), seul le dernier groupe compte, comme avant le 18/12/2026.
+const MONTANT_GROUPE = /(?:^|[(:=«"']|\D[\s,]|[^\s\d]\d{1,4}\s)(\d{1,3}(?:[ \u00A0\u202F\u2009]\d{3}){1,2}(?:[.,]\d{1,2})?)\s{0,3}(?:€|euro)/i
+// Nombre sans espace (« 150 », « 12,50 », « 12.50 », « 1.250,50 », « 1.250.000 ») suivi de « € » ou de « euro(s) ».
+// Il ne commence pas juste après un chiffre, un point, une virgule, une barre ou un tiret (« 12/11 250 € » : 250),
+// sauf une virgule collée à un mot (« Dupont,250€ »). Dans « 1 250 € », il ne voit que 250 : parseAmount préfère
+// alors la lecture groupée.
+const MONTANT_SIMPLE = /(?:^|[^\d.,/-]|\D,)(\d{1,9}(?:[.,]\d{1,3}){0,3})\s{0,3}(?:€|euro)/i
+
+/**
+ * Montant dicté (« 150 € », « 150,50€ », « 1 250 euros », « 1.250,50 € »), lu par montantPositif
+ * (lib/devis-prerempli.ts) ; aucun sinon. Le premier du message ; pour un même « € », la lecture à groupes de milliers
+ * (« 1 250 € » : 1 250 et non 250). En portugais, la morada est retirée d'abord : son numéro ne s'ajoute pas au montant
+ * (« na Rua das Flores 12 250€ »). Avant le 18/12/2026, le séparateur de milliers coupait le nombre : « 1.250 € » et
+ * « 1 250 € » donnaient 250 €.
+ */
+export function parseAmount(text: string, langue: LangueMessage = 'fr'): number | null {
+  const morada = langue === 'pt' ? moradaPtTrecho(text) : null
+  const sansMorada = morada ? `${text.slice(0, morada.inicio)} ${text.slice(morada.fim)}` : text
+  const reste = sansMorada.replaceAll(HEURE_ECRITE, ' ').trim()
+  const groupe = MONTANT_GROUPE.exec(reste)
+  const simple = MONTANT_SIMPLE.exec(reste)
+  const fin = (trouve: RegExpExecArray) => trouve.index + trouve[0].length
+  const trouve = groupe && (!simple || fin(groupe) <= fin(simple)) ? groupe : simple
+  return trouve ? montantPositif(trouve[1]) || null : null
 }
 
 // Morada (portugais) : « na Rua das Flores 12 », « morada Avenida da Boavista 100 ». Mots qui suivent le type de voie,
-// jusqu'à « às », « hoje », « amanhã », « para », « Sr. », une heure (« 10h ») ou une virgule. Un jour de la semaine ne
-// coupe qu'après un numéro (« Rua das Flores 12 sexta ») : « Rua da Quinta » reste entière. Découpe mot par mot (pas de
-// regex à retour arrière) ; la position sert à retirer la morada avant de chercher la date.
+// jusqu'à « às », « hoje », « amanhã », « para », « Sr. », une heure (« 10h »), un montant (« 250€ », « 1.250 euros »,
+// « 1 250 € » après le numéro) ou une virgule. Un jour de la semaine ne coupe qu'après un numéro (« Rua das Flores 12
+// sexta ») : « Rua da Quinta » reste entière. Découpe mot par mot (pas de regex à retour arrière) ; la position sert à
+// retirer la morada avant de chercher la date et le montant. Avant le 18/12/2026, le montant qui suivait le numéro
+// entrait dans la morada.
 const FIN_MORADA_PT = new Set([
   'às', 'as', 'hoje', 'amanhã', 'amanha', 'depois', 'para', 'com', 'sr', 'sr.', 'sra', 'sra.', 'senhor', 'senhora', 'cliente',
 ])
 const DIA_SEMANA_PT = /^(?:(?:segunda|ter[çc]a|quarta|quinta|sexta)(?:-feira)?|s[áa]bado|domingo)$/
+// Montant qui commence au mot lu : « € », ou un nombre suivi de « € » ou de « euro(s) » (« 250€ », « 1.250 euros ») ;
+// « Euro » seul n'en est pas un (« Rua do Euro 2004 »). Après le numéro, aussi un montant à groupes de milliers
+// (« Rua das Flores 12 1 250 € » : numéro 12, montant 1 250).
+const DEBUT_MONTANT = /^(?:€|\d[\d.,]{0,12}\s{0,3}(?:€|euros?(?![a-zà-ÿ])))/i
+const DEBUT_MONTANT_GROUPE = /^\d{1,3}(?:[ \u00A0\u202F\u2009]\d{3}){1,2}(?:[.,]\d{1,2})?\s{0,3}(?:€|euros?(?![a-zà-ÿ]))/i
 function moradaPtTrecho(text: string): { valor: string; inicio: number; fim: number } | null {
   const debut = /(?:^|[^A-Za-zÀ-ÿ])(?:na|no|em|morada:?)\s+(?=(?:rua|avenida|av\.|travessa|largo|pra[çc]a|estrada|alameda)\s)/i.exec(text)
   if (!debut) return null
   const inicio = debut.index + debut[0].length
+  const suite = text.slice(inicio)
   const mots: string[] = []
   let fim = inicio
-  for (const m of text.slice(inicio).matchAll(/\S+/g)) {
+  for (const m of suite.matchAll(/\S+/g)) {
     const mot = m[0]
     const virgule = mot.endsWith(',')
     const propre = virgule ? mot.slice(0, -1) : mot
     const bas = propre.toLowerCase()
     const apresNumero = mots.length > 0 && /\d$/.test(mots[mots.length - 1])
     if (FIN_MORADA_PT.has(bas) || /^\d{1,2}h\d{0,2}$/.test(bas) || (apresNumero && DIA_SEMANA_PT.test(bas))) break
+    const resto = suite.slice(m.index ?? 0)
+    if (DEBUT_MONTANT.test(resto) || (apresNumero && DEBUT_MONTANT_GROUPE.test(resto))) break
     mots.push(propre)
     fim = inicio + (m.index ?? 0) + propre.length
     if (virgule) break
