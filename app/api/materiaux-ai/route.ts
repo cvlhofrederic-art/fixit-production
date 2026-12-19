@@ -850,15 +850,17 @@ Estrutura OBRIGATÓRIA:
       "avgPrice": 622
     }
   ],
-  "totalEstimate": {"min": 850, "max": 1200},
+  "totalEstimate": {"min": 549, "max": 699},
   "response": "Síntese em português com normas a respeitar",
   "recommendations": "Conselhos práticos: onde comprar, alertas normas"
 }
 REGRAS OBRIGATÓRIAS:
 - preço = número inteiro em euros c/ IVA
+- preço = preço de UMA unidade (campo unit), nunca o total da quantidade: a aplicação multiplica-o por qty
 - MÍNIMO 3 lojas por material (Leroy Merlin PT + AKI + Maxmat no mínimo). Se não tens preço web, usa preço estimado com "[Estimado]" no nome da loja
 - bestPrice = loja com o preço mais baixo em prices
 - avgPrice = média arredondada dos prices
+- totalEstimate = intervalo do custo total da lista: min = soma dos bestPrice.price × qty, max = soma do preço mais alto de cada material × qty
 - Se só tens 1 preço web, COMPLETA com preços estimados das outras lojas. NUNCA retornes apenas 1 loja.`
       : `Tu es un expert acheteur BTP en France. Tu connais précisément les prix en rayon de Leroy Merlin (LM), Brico Dépôt (BD), Castorama (Casto), Point P (PP) et Cédéo.
 
@@ -887,15 +889,17 @@ Structure OBLIGATOIRE:
       "avgPrice": 625
     }
   ],
-  "totalEstimate": {"min": 850, "max": 1200},
+  "totalEstimate": {"min": 549, "max": 699},
   "response": "Synthèse **en gras pour les points importants**, avec les normes clés à respecter",
   "recommendations": "Conseils pratiques : où acheter, quand commander, alertes normes critiques"
 }
 RÈGLES ABSOLUES:
 - prix = nombre entier en euros TTC (JAMAIS de symbole €)
+- prix = prix d'UNE unité (champ unit), jamais le total de la quantité : l'application le multiplie par qty
 - toujours 2 à 4 enseignes par matériau
 - bestPrice = enseigne avec le prix le plus bas dans prices
 - avgPrice = moyenne arrondie des prices
+- totalEstimate = fourchette du coût total de la liste : min = somme des bestPrice.price × qty, max = somme du prix le plus haut de chaque matériau × qty
 - les prix doivent être cohérents avec les fourchettes de la base de connaissances ci-dessus
 - normDetails = contraintes concrètes de pose (distances, sections, pentes, épaisseurs)
 - Si des URLs de produits sont disponibles dans les résultats de recherche web, inclus-les dans le champ "url". Sinon mets null.`
