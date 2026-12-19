@@ -752,7 +752,7 @@ function ResultsPanel({ result, isPt, copied, onCopy, onSoon, onOrder }: Results
     <div className="results-section show">
       <div className="v5-card">
         <div className="result-headline">
-          <h2>📦 {isPt ? 'Materiais necessários' : 'Matériaux nécessaires'}</h2>
+          <h2><span className="emoji-retro emoji-titre">📦</span> {isPt ? 'Materiais necessários' : 'Matériaux nécessaires'}</h2>
           <div className="res-label">
             {result.aggregated.length} {isPt ? (result.aggregated.length === 1 ? 'material calculado para' : 'materiais calculados para') : 'matériaux calculés pour'}{' '}
             {result.items.length} {isPt ? (result.items.length === 1 ? 'trabalho' : 'trabalhos') : 'ouvrages'}

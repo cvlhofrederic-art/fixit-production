@@ -302,7 +302,7 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
             <>
               {messages.map((msg, i) => (
                 <div key={i} style={{ display: 'flex', gap: 10, flexDirection: msg.role === 'user' ? 'row-reverse' : 'row' }}>
-                  <div style={{
+                  <div className={msg.role === 'user' ? 'lea-avatar-utilisateur' : undefined} style={{
                     width: 32, height: 32, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, flexShrink: 0,
                     background: msg.role === 'assistant' ? 'linear-gradient(135deg, var(--tv-primary-fill, #FFC107), var(--tv-primary-fill, #FFD54F))' : '#2C3E50',
                     color: msg.role === 'user' ? '#fff' : undefined,
@@ -391,7 +391,7 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
             {isLoading ? '⏳' : isPt ? '↑ Enviar' : '↑ Envoyer'}
           </button>
         </div>
-        <div style={{ padding: '0 14px 10px', fontSize: 10, color: tv.textMuted, textAlign: 'center' }}>
+        <div className="compta-lea-aide" style={{ padding: '0 14px 10px', fontSize: 10, color: tv.textMuted, textAlign: 'center' }}>
           {isPt ? 'Enter = enviar · Shift+Enter = nova linha' : 'Entrée = envoyer · Maj+Entrée = saut de ligne'}
         </div>
       </div>
@@ -1129,7 +1129,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                 return (
                   <div key={c.key} className="cpta-kpi">
                     <div className="cpta-kpi-lbl">{c.label}</div>
-                    <div className="cpta-kpi-val" style={{ color: colorMap[c.key] || '#555', fontSize: 20 }}>{formatEur(c.total)}</div>
+                    <div className="cpta-kpi-val compta-charge-val" style={{ color: colorMap[c.key] || '#555', fontSize: 20 }}>{formatEur(c.total)}</div>
                     <div className="cpta-kpi-sub">{count} {isPt ? 'compra(s)' : 'achat(s)'}</div>
                   </div>
                 )
@@ -1175,7 +1175,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                           <td style={{ fontWeight: 600 }}>{e.label}</td>
                           <td><span className={`badge ${badgeColor[e.category || 'autre'] || 'badge-gray'}`}>{cat?.label || e.category}</span></td>
                           <td style={{ fontWeight: 600 }}>{formatEur(parseFloat(String(e.amount ?? 0)))}</td>
-                          <td style={{ color: '#888', fontSize: 11 }}>{e.notes || '—'}</td>
+                          <td className="aide-champ" style={{ color: 'var(--tv-text-mid, #888)', fontSize: 11 }}>{e.notes || '—'}</td>
                           <td>
                             <button
                               onClick={() => deleteExpense(e.id ?? '')}
@@ -1224,14 +1224,14 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                   <div style={{ fontSize: 18, fontWeight: 700, color: '#1a1a1a' }}>{formatEur(tvaDeductible)}</div>
                 </div>
               </div>
-              <div style={{ background: tvaCreditDebit >= 0 ? 'var(--tv-pending-bg, #FFF8E1)' : 'var(--tv-green-light, #E8F5E9)', border: `1px solid ${tvaCreditDebit >= 0 ? 'var(--tv-pending-bg, #FFE082)' : 'var(--tv-green-light, #A5D6A7)'}`, borderRadius: 5, padding: '.75rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div className="encadre-doux compta-tva-solde" style={{ background: tvaCreditDebit >= 0 ? 'var(--tv-pending-bg, #FFF8E1)' : 'var(--tv-green-light, #E8F5E9)', border: `1px solid ${tvaCreditDebit >= 0 ? 'var(--tv-pending-bg, #FFE082)' : 'var(--tv-green-light, #A5D6A7)'}`, borderRadius: 5, padding: '.75rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
                   <div style={{ fontSize: 10, color: tvaCreditDebit >= 0 ? 'var(--tv-text-secondary, #8B7D00)' : 'var(--tv-green, #2E7D32)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.2px' }}>
                     {tvaCreditDebit >= 0
                       ? (isPt ? 'IVA a pagar' : 'TVA \u00e0 payer')
                       : (isPt ? 'Crédito de IVA' : 'Crédit de TVA')}
                   </div>
-                  <div style={{ fontSize: 11, color: '#666', marginTop: 2 }}>
+                  <div style={{ fontSize: 11, color: 'var(--tv-text-secondary, #666)', marginTop: 2 }}>
                     {tvaCreditDebit >= 0
                       ? (isPt ? 'Montante a entregar ao Estado' : 'Montant \u00e0 reverser')
                       : (isPt ? 'Montante recuper\u00e1vel na pr\u00f3xima declara\u00e7ão' : 'Montant récupérable sur prochaine déclaration')}
@@ -1370,7 +1370,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                     ? '\uD83D\uDD14 Ativar IVA automaticamente ao ultrapassar o limite'
                     : '\uD83D\uDD14 Activer la TVA automatiquement d\u00e8s dépassement du seuil'}
                 </div>
-                <div style={{ fontSize: 11, color: '#888' }}>
+                <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #888)' }}>
                   {isPt
                     ? 'Receba alertas imediatos e acompanhe a sua obriga\u00e7ão de registo no IVA'
                     : 'Recevez des alertes immédiates et suivez votre obligation de passage \u00e0 la TVA'}
