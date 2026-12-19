@@ -76,17 +76,20 @@ interface PlaceEchec {
   documents?: string[]
 }
 
-type EchecFiche = EchecLisible & PlaceEchec
+/** `nomme` : le message nomme le document touché (document retiré) ; lui seul peut prendre sa place dans la liste. */
+type EchecFiche = EchecLisible & PlaceEchec & { nomme?: boolean }
 
 /**
- * Où dire l'échec : 'haut', 'pied', ou `document:{id}` sous le document touché ; retiré à la relecture, à sa place
- * (sous le document affiché juste avant lui), ou 'documents' en tête de la section s'il était le premier. Sans fiche
- * affichée, toujours en haut.
+ * Où dire l'échec : 'haut', 'pied', ou `document:{id}` sous le document touché. Ce document disparu de la fiche, le
+ * message qui le nomme prend sa place (sous le document affiché juste avant lui) ; un autre, qui ne le nomme pas,
+ * semblerait parler du document au-dessus de lui : il se dit en tête de la section ('documents'), comme quand le
+ * document touché était le premier. Sans fiche affichée, toujours en haut.
  */
 function placeDeLEchec(echec: EchecFiche, fiche: FicheObraEquipa | null): string {
   if (fiche === null || echec.lieu === 'fiche') return 'haut'
   if (echec.lieu === 'pied') return 'pied'
-  const ici = echec.documents?.find(id => fiche.documents.some(d => d.id === id))
+  const candidats = echec.nomme === true ? echec.documents : echec.documents?.slice(0, 1)
+  const ici = candidats?.find(id => fiche.documents.some(d => d.id === id))
   return ici === undefined ? 'documents' : `document:${ici}`
 }
 
@@ -112,10 +115,10 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
   const lanceeAvantEchec = useRef(0)
 
   // Lit la fiche. `place` : où dire un échec (au-dessus du pied pour « Atualizar », là où le salarié a touché) ;
-  // `siAJour` : l'échec à dire même si la fiche relue est à jour (document retiré entre-temps). Deux lectures qui se
-  // croisent : la fiche reçue (ou retirée par un refus définitif) s'applique si aucune lecture lancée après elle ne
-  // l'a déjà fait ; seule la dernière lancée dit l'échec (ou l'efface, sauf celui d'un document dit après son
-  // lancement) et termine l'attente.
+  // `siAJour` : le message qui nomme un document retiré entre-temps, à dire même si la fiche relue est à jour. Deux
+  // lectures qui se croisent : la fiche reçue (ou retirée par un refus définitif) s'applique si aucune lecture lancée
+  // après elle ne l'a déjà fait ; seule la dernière lancée dit l'échec (ou l'efface, sauf celui d'un document dit
+  // après son lancement) et termine l'attente.
   const charger = useCallback(async (place: PlaceEchec = { lieu: 'fiche' }, siAJour: EchecLisible | null = null) => {
     const numero = ++lancee.current
     const derniere = () => numero === lancee.current
@@ -135,7 +138,7 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
         setChargement(false)
       }
       if (derniere()) {
-        if (siAJour !== null) setEchec({ ...siAJour, ...place })
+        if (siAJour !== null) setEchec({ ...siAJour, ...place, nomme: true })
         else if (numero > lanceeAvantEchec.current) setEchec(null)
       }
     } catch (cause) {
@@ -183,8 +186,9 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
     if (ouverture !== null) return
     setOuverture(choisi.id)
     setEchec(null)
-    // L'échec se dit sous ce document, là où le salarié vient de toucher ; retiré à la relecture, à sa place (sous le
-    // document affiché avant lui).
+    // L'échec se dit sous ce document, là où le salarié vient de toucher. Disparu de la fiche relue, seul le message
+    // qui le nomme (document retiré) prend sa place, sous le document affiché avant lui ; un autre se dit en tête des
+    // documents.
     const ordre = documentsParCategorie(fiche?.documents ?? []).flatMap(groupe => groupe.documents.map(d => d.id))
     const place: PlaceEchec = { lieu: 'documents', documents: ordre.slice(0, ordre.indexOf(choisi.id) + 1).reverse() }
     const signaler = (lisible: EchecLisible) => {
