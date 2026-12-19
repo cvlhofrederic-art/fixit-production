@@ -374,8 +374,10 @@ export async function POST(request: NextRequest) {
   // Id de la ligne existante : sert à distinguer une vraie transition (même doc)
   // d'une COLLISION DE NUMÉRO entre deux documents différents (cf. plus bas).
   let existingId: string | null = null
+  // Suppression douce de la ligne existante (brouillon supprimé ailleurs) : voir `retablie` plus bas.
+  let existingDeletedAt: string | null = null
   {
-    const sel = supabaseAdmin.from(table).select('id, status, content_hash, artisan_user_id')
+    const sel = supabaseAdmin.from(table).select('id, status, content_hash, artisan_user_id, deleted_at')
     const { data: existing, error: lookupErr } = await (
       docId ? sel.eq('id', docId) : sel.eq('numero', numeroIn as string).eq('artisan_user_id', proprietaire)
     ).maybeSingle()
@@ -383,7 +385,7 @@ export async function POST(request: NextRequest) {
       // Fallback si la colonne content_hash n'existe pas (migration 081 non appliquée).
       // Ne JAMAIS swallow silently une vraie erreur DB : retour 500.
       if (/column .*content_hash.* does not exist/i.test(lookupErr.message || '')) {
-        const selFb = supabaseAdmin.from(table).select('id, status, artisan_user_id')
+        const selFb = supabaseAdmin.from(table).select('id, status, artisan_user_id, deleted_at')
         const fb = await (
           docId ? selFb.eq('id', docId) : selFb.eq('numero', numeroIn as string).eq('artisan_user_id', proprietaire)
         ).maybeSingle()
@@ -398,6 +400,7 @@ export async function POST(request: NextRequest) {
         currentStatus = (fb.data?.status as string) || null
         existingOwner = (fb.data?.artisan_user_id as string) || null
         existingId = (fb.data?.id as string) || null
+        existingDeletedAt = (fb.data?.deleted_at as string) || null
       } else {
         logger.error(`[devis-sync] status lookup failed ${docRec.docNumber}:`, lookupErr.message)
         Sentry.captureException(lookupErr, {
@@ -411,6 +414,7 @@ export async function POST(request: NextRequest) {
       existingContentHash = (existing?.content_hash as string) || null
       existingOwner = (existing?.artisan_user_id as string) || null
       existingId = (existing?.id as string) || null
+      existingDeletedAt = (existing?.deleted_at as string) || null
     }
   }
 
@@ -498,6 +502,15 @@ export async function POST(request: NextRequest) {
     }, { status: 409 })
   }
 
+  // Brouillon supprimé ailleurs (autre onglet, autre compte de la société), puis émis depuis un écran resté ouvert
+  // (19/12/2026) : l'émission le rétablit. Le navigateur a tiré le numéro légal AVANT cet envoi ; un refus ne le
+  // rendrait pas (trou dans la série) et laisserait un document émis hors de la base, ni listé ni annulable. Avant,
+  // la ligne passait « émise » en restant supprimée : numéro consommé sans document visible, et hors des vues de
+  // contrôle de la chaîne d'empreintes (migration 081). La suppression douce ne vise que les brouillons (migration
+  // 078) ; le journal d'audit trace ce retour (« restore », migration 080). Enregistré comme brouillon, il reste supprimé.
+  const retablie = !!existingDeletedAt && currentStatus === 'draft' && (incomingStatus === 'sent' || incomingStatus === 'pending')
+  if (retablie) logger.warn(`[devis-sync] brouillon supprimé puis émis : ligne rétablie table=${table} docId=${docId}`)
+
   // Jour de paiement d'une facture (fenêtre « Payée » de la liste des factures, société BTP et artisan, 01/12/2026) :
   // il vit dans le contenu du document (raw_data.paidAt), que les formulaires ne connaissent pas. Une facture payée
   // enregistrée depuis le formulaire l'aurait effacé : il est repris de la base quand le document reçu n'en porte pas.
@@ -535,6 +548,7 @@ export async function POST(request: NextRequest) {
     items,
     status: incomingStatus,
     raw_data: contenu,
+    ...(retablie ? { deleted_at: null } : {}),
   }
 
   // Avoir : lien vers la facture qu'il corrige (factures uniquement, pas sur devis), cherchée parmi les factures du
