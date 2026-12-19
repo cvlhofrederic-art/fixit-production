@@ -311,8 +311,29 @@ describe('Alfredo — expéditeur et fil du courriel', () => {
     expect(screen.getByText((_, el) => el?.className === 'alf-draft' && !!el.textContent?.includes(`Bonjour ${courriel.from},`))).toBeInTheDocument()
     expect(appels).toHaveLength(1)
     attendreMarqueur(appels[0])
-    expect(await nomsDeLaBaseDans(appels[0].corps, DEMO_COURRIELS_ALFREDO.map(({ from }) => from).filter((from) => from !== 'Conseil syndical'))).toEqual([])
+    expect(await nomsDeLaBaseDans(appels[0].corps, DEMO_COURRIELS_ALFREDO.filter(({ collectif }) => !collectif).map(({ from }) => from))).toEqual([])
     expect(String(appels[0].corps.message)).toContain(courriel.subject)
+  })
+
+  it('expéditeur collectif (« Conseil syndical ») : ce n’est pas une personne, ses mots ne sont remplacés nulle part', async () => {
+    const collectif = DEMO_COURRIELS_ALFREDO.find(({ from }) => from === 'Conseil syndical')
+    expect(collectif?.collectif).toBe(true)
+    expect(DEMO_COURRIELS_ALFREDO.filter((courriel) => courriel.collectif)).toHaveLength(1)
+    const { appels } = espionnerFetch(() => ({ text: 'Mesdames, Messieurs,' }))
+    await act(async () => {
+      render(<ToastProvider><AlfredoCourriersModule /></ToastProvider>)
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Conseil syndical/ }))
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Régénérer' }))
+    })
+    expect(await screen.findByText('Brouillon régénéré')).toBeInTheDocument()
+    const message = String(appels[0].corps.message)
+    expect(message).toContain('au courriel de Conseil syndical (copropriété')
+    expect(message).toContain('Conseil syndical (12 juin) : Bonjour, le conseil syndical souhaiterait')
+    expect(JSON.stringify(appels[0].corps)).not.toMatch(/Personne \d+ syndical|du Personne \d+|le Personne \d+/)
   })
 
   it('expéditeur absent de la base (nom de l’écran) : remplacé lui aussi', async () => {

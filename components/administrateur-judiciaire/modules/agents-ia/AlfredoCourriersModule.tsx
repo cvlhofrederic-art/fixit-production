@@ -51,7 +51,8 @@ export function AlfredoCourriersModule() {
         'alfredo',
         `Rédige un nouveau brouillon de réponse au courriel de ${cible.from} (copropriété : ${cible.copro}), objet « ${cible.subject} ».\n\nFil de l'échange :\n${fil}`.slice(0, 4000),
         // L'expéditeur n'est pas toujours dans la base : son nom est remplacé avant l'envoi, comme ceux de la base.
-        { copropriete: cible.copro, nomsEcran: [cible.from] },
+        // Un expéditeur collectif (« Conseil syndical ») n'est pas une personne : ses mots restent des mots courants.
+        { copropriete: cible.copro, nomsEcran: cible.collectif ? [] : [cible.from] },
       )
       setCourriels((liste) => liste.map((element) => (element.id === cible.id ? { ...element, draft: brouillon } : element)))
       push({ kind: 'success', title: 'Brouillon régénéré', desc: 'Proposition d’Alfredo à relire avant envoi' })

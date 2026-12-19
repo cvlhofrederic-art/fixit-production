@@ -11,7 +11,10 @@ const ENTETE = `Tu es l'assistant IA du logiciel Vitfix « Administrateur judici
 
 const JETONS = `Certaines valeurs sont remplacées par des jetons de la forme <type:xxxxxxxx> (données personnelles masquées) : recopie-les tels quels si tu en as besoin.`
 
-const PSEUDONYMES = `Les noms des personnes et des entreprises sont remplacés par des pseudonymes (« Copropriétaire 1 », « Prestataire 2 », « Personne 3 »…) : emploie-les comme des noms propres, recopie-les à l'identique et ne cherche pas à retrouver les vrais noms.`
+/** Les trois formes posées par le navigateur (ia/pseudonymes.ts), citées partout où un texte remplacé entre dans un prompt. */
+const FORMES_PSEUDONYMES = `(« Copropriétaire 1 », « Prestataire 2 », « Personne 3 »…)`
+
+const PSEUDONYMES = `Les noms des personnes et des entreprises sont remplacés par des pseudonymes ${FORMES_PSEUDONYMES} : emploie-les comme des noms propres, recopie-les à l'identique et ne cherche pas à retrouver les vrais noms.`
 
 /** Analyse d'un devis ou d'une facture : réponse en Markdown, intertitres fixes, verdict final. */
 export function construirePromptAnalyseDevis(dateDuJour: string): string {
@@ -115,7 +118,7 @@ ${coproprietesJson}
 <format>
 Un seul objet JSON, avec exactement ces clés :
 {"fournisseur": string|null, "siret": string|null, "numero": string|null, "date": string|null, "montant_ht": number|null, "tva": number|null, "montant_ttc": number|null, "copropriete_probable": string|null, "compte_charge_suggere": string|null, "libelle": string|null}
-${JETONS} Dans le nom du fichier, une personne citée avec sa civilité est remplacée par un pseudonyme (« Personne 1 ») : recopie-le à l'identique si tu t'en sers.
+${JETONS} Dans le nom du fichier, les noms des personnes et des entreprises sont remplacés par des pseudonymes ${FORMES_PSEUDONYMES} : recopie-les à l'identique si tu t'en sers.
 </format>`
 }
 

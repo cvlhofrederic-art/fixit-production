@@ -9,6 +9,8 @@ export interface MessageFilCourriel {
 export interface CourrielAlfredo {
   id: string
   from: string
+  /** Expéditeur collectif (conseil syndical…) : ce n'est pas le nom d'une personne, il n'est pas remplacé avant l'envoi à l'IA. */
+  collectif?: boolean
   init: string
   email: string
   copro: string
@@ -137,6 +139,7 @@ Le syndic judiciaire — Cabinet Delaunay`,
   {
     id: 'e5',
     from: 'Conseil syndical',
+    collectif: true,
     init: 'CS',
     email: 'cs.tilleuls@gmail.com',
     copro: 'Copropriété Les Tilleuls',
