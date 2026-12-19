@@ -165,7 +165,7 @@ describe('FacturesSection V5 — facture émise au statut local « envoye » (BT
   // artisan : par le formulaire, ou en acompte depuis la liste des devis). Elle porte un numéro définitif : elle
   // s'annule, elle ne se supprime pas. Côté artisan, la règle n° 1 y avait laissé la corbeille le 05/10/2026
   // (« comportement historique ») : la suppression posait deleted_at sur une facture numérotée.
-  // Identifiant horodaté : facture de l'artisan tirée d'un devis avant le 19/12/2026 (conversion, page.tsx du tableau
+  // Identifiant horodaté : facture de l'artisan tirée d'un devis jusqu'au 19/12/2026 (conversion, page.tsx du tableau
   // de bord), toujours présente dans les navigateurs.
   it.each([
     ['pro_societe', 'UUID', FACT_EMISE.id],

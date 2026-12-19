@@ -112,7 +112,7 @@ interface DevisDocument {
 const computeDevisTotalHT = (doc: DevisDocument): number => computeDocumentTotalHT(doc as any)
 
 // Identifie un document unique
-// 1) id (Date.now() par save) — nouveaux docs
+// 1) id — UUID (stableDocId), ou horodatage Date.now() des documents historiques
 // 2) savedAt (ISO timestamp unique par save) — anciens docs sans id
 // Pas de fallback par docNumber : plusieurs docs peuvent partager un numéro
 // (brouillon + doublons historiques) — utiliser docNumber ferait tout supprimer.
