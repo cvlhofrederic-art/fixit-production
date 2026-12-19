@@ -32,7 +32,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
       canonical: `https://vitfix.io${page.canonicalPath}`,
       languages: {
         'en': `https://vitfix.io${page.canonicalPath}`,
-        ...(page.ptEquivalentSlug ? { 'pt': `https://vitfix.io/pt/servicos/${page.ptEquivalentSlug}/` } : {}),
+        // Pas de hreflang pt : la grille /pt/servicos/{metier}-{ville}/ n'en déclare aucun en retour (CLAUDE.md, section SEO).
       },
     },
   }
@@ -327,8 +327,8 @@ export default async function EnServicePage({ params }: { params: Promise<{ slug
           {/* PT cross-link */}
           {page.ptEquivalentSlug && (
             <p className="mt-6 text-sm text-text-muted">
-              {'\ud83c\uddf5\ud83c\uddf9'} <Link href={`/pt/servicos/${page.ptEquivalentSlug}/`} className="text-yellow hover:underline">
-                Esta p&aacute;gina tamb&eacute;m dispon&iacute;vel em Portugu&ecirc;s
+              {'\ud83c\uddf5\ud83c\uddf9'} <Link href={`/pt/servicos/${page.ptEquivalentSlug}/`} lang="pt-PT" className="text-yellow hover:underline">
+                Esta p&aacute;gina tamb&eacute;m est&aacute; dispon&iacute;vel em portugu&ecirc;s
               </Link>
             </p>
           )}

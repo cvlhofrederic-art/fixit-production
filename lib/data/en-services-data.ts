@@ -70,7 +70,7 @@ export const EN_SERVICE_PAGES: EnServicePage[] = [
     ],
     schemaServiceType: 'Plumbing',
     schemaType: 'LocalBusiness',
-    ptEquivalentSlug: 'canalizador-marco-de-canaveses',
+    ptEquivalentSlug: 'canalizador-porto',
     relatedEnSlugs: ['emergency-plumber-porto', 'english-speaking-plumber-porto', 'handyman-porto'],
   },
 
@@ -150,7 +150,7 @@ export const EN_SERVICE_PAGES: EnServicePage[] = [
     ],
     schemaServiceType: 'Electrician',
     schemaType: 'LocalBusiness',
-    ptEquivalentSlug: 'eletricista-marco-de-canaveses',
+    ptEquivalentSlug: 'eletricista-porto',
     relatedEnSlugs: ['handyman-porto', 'home-repair-porto'],
   },
 
@@ -305,7 +305,7 @@ export const EN_SERVICE_PAGES: EnServicePage[] = [
     ],
     schemaServiceType: 'Plumbing',
     schemaType: 'LocalBusiness',
-    ptEquivalentSlug: 'canalizador-marco-de-canaveses',
+    ptEquivalentSlug: 'canalizador-porto',
     relatedEnSlugs: ['plumber-porto', 'emergency-plumber-porto'],
   },
 
@@ -385,7 +385,7 @@ export const EN_SERVICE_PAGES: EnServicePage[] = [
     ],
     schemaServiceType: 'Electrician',
     schemaType: 'LocalBusiness',
-    ptEquivalentSlug: 'eletricista-marco-de-canaveses',
+    ptEquivalentSlug: 'eletricista-porto',
     relatedEnSlugs: ['electrician-porto', 'handyman-porto'],
   },
 ]
