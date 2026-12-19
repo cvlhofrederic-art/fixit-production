@@ -1,6 +1,7 @@
 'use client'
 
 import { useTranslation, useLocale } from '@/lib/i18n/context'
+import { LOCALE_FLAGS, LOCALE_NAMES } from '@/lib/i18n/config'
 import { cheminEntetePied } from '@/lib/i18n/liens-entete-pied'
 import LocaleLink from '@/components/common/LocaleLink'
 
@@ -171,7 +172,7 @@ export default function Footer() {
           <span>{t('footer.copyright')}</span>
           <div className="flex items-center gap-3">
             {locale === 'pt' && <span className="text-white/30">NIF 276 873 297</span>}
-            <span>{locale === 'fr' ? '🇫🇷' : '🇵🇹'} {locale === 'fr' ? 'Fran\u00e7ais' : 'Portugu\u00eas'}</span>
+            <span>{LOCALE_FLAGS[locale]} {LOCALE_NAMES[locale]}</span>
           </div>
         </div>
       </div>

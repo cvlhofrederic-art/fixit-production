@@ -24,6 +24,7 @@ const LABELS: Record<string, {
   emergencyService: string
   // Message WhatsApp prérempli, dans une langue que l'équipe lit : en anglais pour les pages nl.
   whatsappMessage: string
+  breadcrumbLabel: string
 }> = {
   fr: {
     services: 'Nos Services',
@@ -39,6 +40,7 @@ const LABELS: Record<string, {
     learnMore: 'En savoir plus',
     emergencyService: 'r\u00e9paration',
     whatsappMessage: 'Bonjour VITFIX, j\'ai besoin d\'aide pour mon bien \u00e0 Porto',
+    breadcrumbLabel: 'Fil d\'Ariane',
   },
   nl: {
     services: 'Onze Diensten',
@@ -54,6 +56,7 @@ const LABELS: Record<string, {
     learnMore: 'Meer informatie',
     emergencyService: 'reparatie',
     whatsappMessage: 'Hello VITFIX, I need help with my property in Porto',
+    breadcrumbLabel: 'Kruimelpad',
   },
   es: {
     services: 'Nuestros Servicios',
@@ -69,6 +72,7 @@ const LABELS: Record<string, {
     learnMore: 'M\u00e1s informaci\u00f3n',
     emergencyService: 'reparaci\u00f3n',
     whatsappMessage: 'Hola VITFIX, necesito ayuda con mi propiedad en Oporto',
+    breadcrumbLabel: 'Ruta de navegaci\u00f3n',
   },
 }
 
@@ -137,7 +141,7 @@ export default function InvestorPageTemplate({ page }: { page: InvestorPage }) {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
 
       {/* Breadcrumb */}
-      <nav className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6" aria-label="Breadcrumb">
+      <nav className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6" aria-label={labels.breadcrumbLabel}>
         <ol className="flex items-center gap-2 text-sm text-text-muted">
           <li><Link href={`${localePrefix}/`} className="hover:text-yellow transition-colors">VITFIX</Link></li>
           <li><span className="mx-1">/</span></li>
