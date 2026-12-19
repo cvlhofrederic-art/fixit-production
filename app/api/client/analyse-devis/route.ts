@@ -341,8 +341,8 @@ async function callGroq(systemPrompt: string, userContent: string, opts: { tempe
   }, { contexte: 'client/analyse-devis' })
 }
 
-// ── Vérification SIRET via API interne ──────────────────────────────────────
-async function verifySiret(siret: string, req: NextRequest): Promise<{ verified: boolean; company?: Record<string, unknown> }> {
+// ── Consultation du SIRET dans le registre (API interne /api/verify-siret) ──
+async function consulterSiret(siret: string, req: NextRequest): Promise<{ verified: boolean; company?: Record<string, unknown> }> {
   if (!siret || siret.replace(/\s/g, '').length !== 14) return { verified: false }
   try {
     const cleanSiret = siret.replace(/\s/g, '')
@@ -502,7 +502,7 @@ export async function POST(req: NextRequest) {
       } catch { /* */ }
 
       // SIRET vérification en parallèle
-      const siretResult = await verifySiret(extracted.artisan_siret as string || '', req)
+      const siretResult = await consulterSiret(extracted.artisan_siret as string || '', req)
 
       // Calcul des scores (instantané)
       const scores = calculateScores(
@@ -580,7 +580,7 @@ export async function POST(req: NextRequest) {
     }
 
     // ── Étape 4 : SIRET + Scoring ──
-    const siretResult = await verifySiret(extracted.artisan_siret as string || '', req)
+    const siretResult = await consulterSiret(extracted.artisan_siret as string || '', req)
 
     const scores = calculateScores(
       (extracted.mentions_presentes || []) as string[],

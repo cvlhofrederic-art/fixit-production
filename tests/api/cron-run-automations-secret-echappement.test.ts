@@ -122,7 +122,7 @@ describe('POST /api/cron/run-automations — e-mail du 3e échec consécutif éc
     expect(html).toContain('&lt;script&gt;alert(2)&lt;/script&gt;')
     expect(html).toContain('<code>0 8 * * 1&quot;&gt;&lt;b&gt;</code>')
     expect(html).toContain('&lt;a href=&quot;https://piege.example&quot;&gt;cliquez&lt;/a&gt;')
-    expect(html).not.toMatch(/<img|<script|<b>|<a href="https:\/\/piege/)
+    for (const balise of ['<img', '<script', '<b>', '<a href="https://piege']) expect(html).not.toContain(balise)
     // Le lien du gabarit, lui, reste un lien
     expect(html).toContain('<a href="https://vitfix.io/syndic/dashboard?page=automation_agent">Ouvrir Tempo</a>')
   })
