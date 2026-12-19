@@ -724,7 +724,7 @@ export default function PrestationsBTPSection({ artisan }: PrestationsBTPSection
               </thead>
               <tbody>
                 {visible.length === 0 && (
-                  <tr><td colSpan={5} style={{ textAlign: 'center', padding: '1.25rem', color: '#BBB' }}>{isPt ? 'Nenhum serviço neste lote.' : 'Aucune prestation dans ce lot.'}</td></tr>
+                  <tr><td className="etat-vide etat-vide-t" colSpan={5} style={{ textAlign: 'center', padding: '1.25rem', color: '#BBB' }}>{isPt ? 'Nenhum serviço neste lote.' : 'Aucune prestation dans ce lot.'}</td></tr>
                 )}
                 {visible.map((p) => (
                   <tr key={p.id}>
@@ -809,7 +809,7 @@ export default function PrestationsBTPSection({ artisan }: PrestationsBTPSection
               </thead>
               <tbody>
                 {visible.length === 0 && (
-                  <tr><td colSpan={5} style={{ textAlign: 'center', padding: '1.25rem', color: '#BBB' }}>{isPt ? 'Nenhuma despesa registada.' : 'Aucun frais divers enregistré.'}</td></tr>
+                  <tr><td className="etat-vide etat-vide-t" colSpan={5} style={{ textAlign: 'center', padding: '1.25rem', color: '#BBB' }}>{isPt ? 'Nenhuma despesa registada.' : 'Aucun frais divers enregistré.'}</td></tr>
                 )}
                 {visible.map((p) => (
                   <tr key={p.id}>

@@ -1,6 +1,7 @@
 // tests/lib/redimensionner-image.test.ts — lib/images/redimensionner-image.ts (lot 3 Sentry du 28/10/2026).
 // jsdom n'a pas de canvas : la géométrie est testée seule, et le repli (data: URL d'origine) quand le navigateur ne
-// sait pas décoder l'image.
+// sait pas décoder l'image. Orientation EXIF d'une photo de téléphone (06/12/2026) : demandée au décodage, repli par
+// <img> quand le navigateur refuse l'option.
 
 import { afterEach, describe, it, expect, vi } from 'vitest'
 import { COTE_MAX_IMAGE_ARTISAN, QUALITE_WEBP, calculerDimensions, redimensionnerImage } from '@/lib/images/redimensionner-image'
@@ -47,14 +48,14 @@ describe('redimensionnerImage (canvas simulé : format demandé)', () => {
     const contexte = {
       fillStyle: '',
       fillRect: vi.fn(() => traces.push(`fond ${contexte.fillStyle}`)),
-      drawImage: vi.fn(() => traces.push('image')),
+      drawImage: vi.fn((..._args: unknown[]) => traces.push('image')),
     }
     vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ width: 3136, height: 2000, close: vi.fn() })))
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(contexte as unknown as CanvasRenderingContext2D)
     const encoder = vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((rappel, type = 'image/png') => {
       rappel(new Blob([new Uint8Array([1, 2, 3])], { type: formatsConnus.includes(type) ? type : 'image/png' }))
     })
-    return { traces, encoder }
+    return { traces, encoder, contexte }
   }
 
   afterEach(() => {
@@ -87,5 +88,53 @@ describe('redimensionnerImage (canvas simulé : format demandé)', () => {
     const repli = await redimensionnerImage(new Blob([new Uint8Array([9])], { type: 'image/png' }), COTE_MAX_IMAGE_ARTISAN, 1000)
     expect(repli.dataUrl.startsWith('data:image/png;base64,')).toBe(true)
     expect(safari.encoder.mock.calls.map((appel) => appel[1])).toEqual(['image/webp', 'image/png'])
+  })
+
+  /** Décodage par <img> simulé (jsdom n'en décode aucune) : photo portrait de 3000 × 4000, adresse blob: notée. */
+  function simulerImg() {
+    const images: unknown[] = []
+    const revoquer = vi.fn()
+    vi.stubGlobal('URL', class extends URL {
+      static createObjectURL = vi.fn(() => 'blob:photo')
+      static revokeObjectURL = revoquer
+    })
+    vi.stubGlobal('Image', class {
+      onload: (() => void) | null = null
+      onerror: (() => void) | null = null
+      naturalWidth = 3000
+      naturalHeight = 4000
+      constructor() { images.push(this) }
+      set src(_adresse: string) { queueMicrotask(() => this.onload?.()) }
+    })
+    return { images, revoquer }
+  }
+
+  it('photo de téléphone : l’orientation EXIF est demandée au décodage', async () => {
+    simulerCanvas(['image/jpeg'])
+    const photo = new Blob([new Uint8Array([9])], { type: 'image/jpeg' })
+    await redimensionnerImage(photo, 1568, 1000, { type: 'image/jpeg', qualite: 0.82 })
+    expect(createImageBitmap).toHaveBeenCalledWith(photo, { imageOrientation: 'from-image' })
+  })
+
+  it('navigateur qui refuse l’option (TypeError) : la photo passe par <img>, qui la redresse aussi', async () => {
+    const { traces, contexte } = simulerCanvas(['image/jpeg'])
+    vi.stubGlobal('createImageBitmap', vi.fn(async () => { throw new TypeError('imageOrientation inconnue') }))
+    const { images, revoquer } = simulerImg()
+    const resultat = await redimensionnerImage(new Blob([new Uint8Array([9])], { type: 'image/jpeg' }), 1568, 1000, { type: 'image/jpeg', qualite: 0.82 })
+    expect(resultat.redimensionnee).toBe(true)
+    expect(images).toHaveLength(1)
+    expect(traces).toEqual(['fond #ffffff', 'image'])
+    // Dimensions lues sur <img> (naturalWidth × naturalHeight, 3000 × 4000) : le portrait reste portrait.
+    expect(contexte.drawImage.mock.calls[0]).toEqual([images[0], 0, 0, 1176, 1568])
+    expect(revoquer).toHaveBeenCalledWith('blob:photo')
+  })
+
+  it('image illisible (autre erreur) : rendue telle quelle, sans second essai par <img>', async () => {
+    simulerCanvas(['image/jpeg'])
+    vi.stubGlobal('createImageBitmap', vi.fn(async () => { throw new DOMException('source illisible', 'InvalidStateError') }))
+    const { images } = simulerImg()
+    const resultat = await redimensionnerImage(new Blob([new Uint8Array([9])], { type: 'image/jpeg' }), 1568, 1000, { type: 'image/jpeg', qualite: 0.82 })
+    expect(resultat.redimensionnee).toBe(false)
+    expect(images).toHaveLength(0)
   })
 })

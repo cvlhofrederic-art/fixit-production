@@ -54,6 +54,7 @@ import { escompteImprimeAuDepart } from '@/lib/escompte-pdf'
 import { champVersionRendu, versionRenduAuDepart, VERSION_RENDU_COMPLET } from '@/lib/version-rendu'
 import { lignesRemisablesArtisan, ventilationTvaArtisan } from '@/lib/totaux-artisan'
 import { localeTva, tauxTvaSelecteur } from '@/lib/tva-calculator'
+import { lignesInitialesArtisan, ligneSansTva } from '@/lib/devis-prerempli'
 import {
   appliquerRemiseGlobale, libelleRemiseGlobale, lignesApresRemiseGlobale, lireRemise, montantNetLigne, aUneRemiseDeLigne,
   type LigneRemisable, type Remise,
@@ -124,7 +125,12 @@ export default function DevisFactureForm({
       return raw ? JSON.parse(raw) : {}
     } catch { return {} }
   })()
-  const tpl = (key: string) => initialData ? undefined : savedTemplate[key]
+  // Document vierge, ou prérempli (Fixy, agenda, fiche client, Matériaux, ordre de mission) : il ne porte aucun de ces
+  // réglages et les reprend du modèle. Jusqu'au 09/12/2026, tout document prérempli perdait IBAN, BIC, assurance,
+  // TVA… Un document déjà créé (rouvert, dupliqué, converti) les porte tous (buildData) : il garde les siens.
+  const CLES_DU_MODELE = ['companyStatus', 'companyRCS', 'companyCapital', 'insuranceNumber', 'insuranceName', 'insuranceCoverage', 'insuranceType', 'tvaEnabled', 'tvaNumber', 'iban', 'bic']
+  const reprendLeModele = !initialData || CLES_DU_MODELE.every((cle) => !(cle in initialData))
+  const tpl = (key: string) => (reprendLeModele ? savedTemplate[key] : undefined)
 
   // ─── PDF (vector-based jsPDF + autoTable) ───
   const [pdfLoading, setPdfLoading] = useState(false)
@@ -296,7 +302,11 @@ export default function DevisFactureForm({
   const [bic, setBic] = useState(initialData?.bic || tpl('bic') || '')
   const [paymentCondition, setPaymentCondition] = useState(initialData?.paymentCondition || t('devis.paymentCondValues.immediate'))
 
-  const [lines, setLines] = useState<ProductLine[]>(initialData?.lines || [])
+  // Lignes préremplies à prix TTC (Fixy, ordre de mission ; lib/devis-prerempli.ts) : prix HT avec la TVA, prix TTC à
+  // 0 % sans. Leur prix TTC reste à part pour le passage en franchise à la lecture de la fiche (ligneSansTva).
+  const [lignesOuvertes] = useState(() => lignesInitialesArtisan(initialData?.lines, tvaEnabled))
+  const prixTtcPreremplis = useRef(lignesOuvertes.prixTtc)
+  const [lines, setLines] = useState<ProductLine[]>(lignesOuvertes.lignes || [])
   const [materialLines, setMaterialLines] = useState<ProductLine[]>(initialData?.materialLines || [])
   const [fraisAnnexes, setFraisAnnexes] = useState<FraisAnnexeItem[]>(initialData?.fraisAnnexes ?? [])
   // Tables custom (parité BTP V3) — sections ajoutables par l'artisan, identifiées
@@ -727,8 +737,8 @@ export default function DevisFactureForm({
           // portugaises ne change pas le régime d'IVA par défaut (un ENI portugais n'est pas exonéré d'office).
           if (isSmallBusinessStatus(mapLegalFormToCode(c.legalForm), locale) && !initialData?.tvaEnabled) {
             setTvaEnabled(false)
-            // Mettre les taux TVA des lignes existantes à 0%
-            setLines(prev => prev.map(l => ({ ...l, tvaRate: 0 })))
+            // Mettre les taux TVA des lignes existantes à 0% ; une ligne préremplie intacte reprend son prix TTC
+            setLines(prev => prev.map(l => ligneSansTva(l, prixTtcPreremplis.current)))
           }
         }
 
@@ -4094,7 +4104,7 @@ export default function DevisFactureForm({
                     <span style={{ fontWeight: 600 }}>{localeFormats.currencyFormat(totalTVA)}</span>
                   </div>
                 )}
-                <div style={{
+                <div className="devis-total" style={{
                   padding: '.6rem .75rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                   background: tvaEnabled ? 'var(--v22-green)' : 'var(--v5-primary-yellow)',
                   color: tvaEnabled ? '#fff' : '#333',

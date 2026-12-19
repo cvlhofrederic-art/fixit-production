@@ -10,6 +10,8 @@ import { SITE_URL } from '@/lib/constants'
 import type { Artisan } from '@/lib/types'
 import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
 import { messageRefusDocuments } from '@/lib/documents/messages-refus'
+import { fichePortugaise } from '@/lib/numerotation-prefixes'
+import { getProfilePath } from '@/lib/utils'
 import { useThemeVars } from './useThemeVars'
 import ConditionsInterventionCard from './ConditionsInterventionCard'
 import CarteDesign from './CarteDesign'
@@ -195,6 +197,20 @@ function PaymentInfoCard({ artisanId, isV5, lectureSeule = false }: { artisanId:
 
   if (loading) return <div className={isV5 ? 'v5-card' : 'v22-card'}><div className={isV5 ? '' : 'v22-card-body'} style={{ textAlign: 'center', padding: 20, color: tv.textMuted }}>{isPt ? 'A carregar...' : 'Chargement...'}</div></div>
   if (lectureSeule && illisible) return null
+  // Rien n'a été lu (refus, panne, pas de session) : les modes par défaut ne sont pas les siens, et « Enregistrer » les
+  // écrivait à la place des siens, IBAN compris. La carte le dit, sans formulaire.
+  if (illisible) return (
+    <div className={isV5 ? 'v5-card' : 'v22-card'}>
+      <div className={isV5 ? '' : 'v22-card-head'}>
+        <div className={isV5 ? 'v5-st' : 'v22-card-title'}>{isPt ? 'Informações de pagamento' : 'Informations de paiement'}</div>
+      </div>
+      <div className={isV5 ? '' : 'v22-card-body'} style={{ fontSize: 12, color: tv.textMuted }}>
+        {isPt
+          ? 'Não foi possível ler as suas informações de pagamento. Recarregue a página para as ver e alterar.'
+          : 'Vos informations de paiement n’ont pas pu être lues. Rechargez la page pour les afficher et les modifier.'}
+      </div>
+    </div>
+  )
 
   return (
     <div className={isV5 ? 'v5-card' : 'v22-card'}>
@@ -202,7 +218,7 @@ function PaymentInfoCard({ artisanId, isV5, lectureSeule = false }: { artisanId:
         <div className={isV5 ? 'v5-st' : 'v22-card-title'}>{isPt ? 'Informações de pagamento' : 'Informations de paiement'}</div>
       </div>
       <div className={isV5 ? '' : 'v22-card-body'} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <div style={{ fontSize: 11, color: '#999', marginBottom: '.25rem' }}>
+        <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)', marginBottom: '.25rem' }}>
           {isPt ? 'Estas informações aparecerão nos seus orçamentos e faturas enviados aos clientes.' : 'Ces modes apparaîtront sur vos devis et factures.'}
         </div>
 
@@ -383,7 +399,7 @@ function ParrainageSettingsTab({ artisanId, isV5 }: { artisanId: string; isV5: b
       {/* Code de parrainage */}
       <div className={isV5 ? 'v5-card' : 'v22-card'} style={{ marginBottom: 16 }}>
         <div className={isV5 ? '' : 'v22-card-head'}>
-          <div className={isV5 ? 'v5-st' : 'v22-card-title'}>🔗 Votre code de parrainage</div>
+          <div className={isV5 ? 'v5-st' : 'v22-card-title'}><span className="emoji-retro emoji-titre">🔗</span> Votre code de parrainage</div>
         </div>
         <div className={isV5 ? '' : 'v22-card-body'}>
           {referralCode ? (
@@ -416,7 +432,7 @@ function ParrainageSettingsTab({ artisanId, isV5 }: { artisanId: string; isV5: b
       {/* Stats rapides */}
       <div className={isV5 ? 'v5-card' : 'v22-card'} style={{ marginBottom: 16 }}>
         <div className={isV5 ? '' : 'v22-card-head'}>
-          <div className={isV5 ? 'v5-st' : 'v22-card-title'}>📊 Vos stats parrainage</div>
+          <div className={isV5 ? 'v5-st' : 'v22-card-title'}><span className="emoji-retro emoji-titre">📊</span> Vos stats parrainage</div>
         </div>
         <div className={isV5 ? '' : 'v22-card-body'}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -435,7 +451,7 @@ function ParrainageSettingsTab({ artisanId, isV5 }: { artisanId: string; isV5: b
       {/* Notifications */}
       <div className={isV5 ? 'v5-card' : 'v22-card'}>
         <div className={isV5 ? '' : 'v22-card-head'}>
-          <div className={isV5 ? 'v5-st' : 'v22-card-title'}>🔔 Notifications parrainage</div>
+          <div className={isV5 ? 'v5-st' : 'v22-card-title'}><span className="emoji-retro emoji-titre">🔔</span> Notifications parrainage</div>
         </div>
         <div className={isV5 ? '' : 'v22-card-body'}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 12, background: tv.bg, borderRadius: 6 }}>
@@ -653,18 +669,18 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete, lectureSeule
   return (
     <div className={isV5 ? 'v5-card' : 'v22-card'}>
       <div className={isV5 ? '' : 'v22-card-head'}>
-        <div className={isV5 ? 'v5-st' : 'v22-card-title'}>{isPt ? '📍 Zonas de intervenção' : <>📍 Zones d&apos;intervention</>}</div>
+        <div className={isV5 ? 'v5-st' : 'v22-card-title'}><span className="emoji-retro emoji-titre">📍</span> {isPt ? 'Zonas de intervenção' : <>Zones d&apos;intervention</>}</div>
       </div>
       <div className={isV5 ? '' : 'v22-card-body'}>
         <div className="set-tabs">
-          <button className={`set-tab-b${mode === 'region' ? ' active' : ''}`} onClick={() => setMode('region')}>{isPt ? '🌍 Região' : '🌍 Région'}</button>
-          <button className={`set-tab-b${mode === 'dept' ? ' active' : ''}`} onClick={() => setMode('dept')}>{isPt ? '📍 Distrito' : '📍 Département'}</button>
-          <button className={`set-tab-b${mode === 'city' ? ' active' : ''}`} onClick={() => setMode('city')}>{isPt ? '🏙️ Localidade' : '🏙️ Ville'}</button>
+          <button className={`set-tab-b${mode === 'region' ? ' active' : ''}`} onClick={() => setMode('region')}><span className="emoji-retro emoji-titre">🌍</span> {isPt ? 'Região' : 'Région'}</button>
+          <button className={`set-tab-b${mode === 'dept' ? ' active' : ''}`} onClick={() => setMode('dept')}><span className="emoji-retro emoji-titre">📍</span> {isPt ? 'Distrito' : 'Département'}</button>
+          <button className={`set-tab-b${mode === 'city' ? ' active' : ''}`} onClick={() => setMode('city')}><span className="emoji-retro emoji-titre">🏙️</span> {isPt ? 'Localidade' : 'Ville'}</button>
         </div>
 
         {mode === 'region' && (
           <div>
-            <div style={{ fontSize: 11, color: '#999', marginBottom: '.6rem' }}>
+            <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)', marginBottom: '.6rem' }}>
               {isPt
                 ? 'Fase de teste: apenas a região Norte (Porto) está disponível'
                 : 'Phase test : seule la région PACA est disponible'}
@@ -690,7 +706,7 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete, lectureSeule
 
         {mode === 'dept' && (
           <div ref={deptBoxRef} style={{ position: 'relative' }}>
-            <div style={{ fontSize: 11, color: '#999', marginBottom: '.6rem' }}>
+            <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)', marginBottom: '.6rem' }}>
               {isPt
                 ? 'Fase de teste: apenas o distrito do Porto está disponível'
                 : 'Phase test : seul le département 13 (Bouches-du-Rhône) est disponible'}
@@ -778,7 +794,7 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete, lectureSeule
 
         {mode === 'city' && (
           <div ref={cityBoxRef} style={{ position: 'relative' }}>
-            <div style={{ fontSize: 11, color: '#999', marginBottom: '.6rem' }}>
+            <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)', marginBottom: '.6rem' }}>
               {isPt
                 ? 'Fase de teste: freguesias e concelhos do distrito do Porto (293 localidades)'
                 : 'Phase test : villes et villages du département 13 (119 communes + 16 arrondissements de Marseille)'}
@@ -860,7 +876,7 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete, lectureSeule
                 })}
               </div>
             )}
-            {!lectureSeule && <div style={{ fontSize: 10, color: '#BBB', marginTop: 3 }}>{isPt ? '↑↓ navegar · Enter para adicionar' : '↑↓ naviguer · Entrée pour ajouter'}</div>}
+            {!lectureSeule && <div className="aide-champ" style={{ fontSize: 10, color: 'var(--tv-text-mid, #BBB)', marginTop: 3 }}>{isPt ? '↑↓ navegar · Enter para adicionar' : '↑↓ naviguer · Entrée pour ajouter'}</div>}
             <div className={`set-selected-box${selectedCities.length ? ' has-items' : ''}`} style={{ marginTop: '.75rem' }}>
               {selectedCities.map(c => (
                 <span key={c} className="set-zone-tag">
@@ -959,7 +975,7 @@ function PasswordChangeCard({ isV5 }: { isV5: boolean }) {
   return (
     <div className={isV5 ? 'v5-card' : 'v22-card'} style={{ marginTop: 16 }}>
       <div className={isV5 ? '' : 'v22-card-head'}>
-        <div className={isV5 ? 'v5-st' : 'v22-card-title'}>{'🔒'} {t('proDash.settings.securityTitle')}</div>
+        <div className={isV5 ? 'v5-st' : 'v22-card-title'}><span className="emoji-retro emoji-titre">{'🔒'}</span> {t('proDash.settings.securityTitle')}</div>
       </div>
       <div className={isV5 ? '' : 'v22-card-body'}>
         {msg && (
@@ -1081,7 +1097,14 @@ export default function SettingsSection({
   const masquerNonTransmis = ficheEnTeteSeulement
   const lectureSeule = !ficheModifiable || masquerNonTransmis
   // Fiche publique de la société pour un compte invité (son propre compte n'a pas de fiche), la sienne pour les autres.
-  const lienReservation = `${process.env.NEXT_PUBLIC_APP_URL || 'https://vitfix.io'}/artisan/${artisan?.slug || idFicheDocuments(artisan) || ''}`
+  // Fiche en portugais : sa page portugaise (/pt/empresa/ pour une société, /pt/profissional/ sinon), car /artisan/<…>
+  // renvoie toujours vers la fiche française (next.config). Sans adresse publique (le salarié de terrain ne la reçoit
+  // pas), l'identifiant de la fiche : la page le lit, et redirige vers l'adresse quand la fiche en a une.
+  const idFiche = idFicheDocuments(artisan)
+  const cheminReservation = fichePortugaise(artisan)
+    ? getProfilePath({ slug: artisan?.slug, id: idFiche ?? '', legal_form: artisan?.legal_form }, 'pt')
+    : `/artisan/${artisan?.slug || idFiche || ''}`
+  const lienReservation = `${process.env.NEXT_PUBLIC_APP_URL || 'https://vitfix.io'}${cheminReservation}`
   // « Lien copié » seulement si le presse-papiers a pris le lien : un refus (page sans focus, permission refusée) est
   // dit, plutôt qu'une copie annoncée qui n'a pas eu lieu.
   const copierLien = (url: string) => {
@@ -1131,7 +1154,7 @@ export default function SettingsSection({
             {/* Profile card — copié du HTML vvvitfix_btp_dashboardpro_v7_settings_IMPROVED */}
             <div className={isV5 ? 'v5-card' : 'v22-card'}>
               <div className={isV5 ? '' : 'v22-card-head'}>
-                <div className={isV5 ? 'v5-st' : 'v22-card-title'}>👤 {t('proDash.settings.profilProfessionnel')}</div>
+                <div className={isV5 ? 'v5-st' : 'v22-card-title'}><span className="emoji-retro emoji-titre">👤</span> {t('proDash.settings.profilProfessionnel')}</div>
               </div>
               <div className={isV5 ? '' : 'v22-card-body'}>
                 {/* Upload message */}
@@ -1156,9 +1179,9 @@ export default function SettingsSection({
                       )}
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#999', letterSpacing: '.3px', marginBottom: 4 }}>{isPt ? 'Foto de perfil' : 'Photo de profil'}</div>
+                      <div className="libelle-champ" style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#999', letterSpacing: '.3px', marginBottom: 4 }}>{isPt ? 'Foto de perfil' : 'Photo de profil'}</div>
                       {!lectureSeule && (<>
-                      <label style={{ cursor: profilePhotoUploading ? 'wait' : 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4, padding: '5px 10px', borderRadius: 4, border: '1px solid #E0E0E0', background: '#fff', fontSize: 11, fontWeight: 500, color: '#555', fontFamily: 'inherit', transition: 'all .15s', opacity: profilePhotoUploading ? 0.5 : 1 }}>
+                      <label className="bouton-fichier" style={{ cursor: profilePhotoUploading ? 'wait' : 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4, padding: '5px 10px', borderRadius: 4, border: '1px solid #E0E0E0', background: '#fff', fontSize: 11, fontWeight: 500, color: '#555', fontFamily: 'inherit', transition: 'all .15s', opacity: profilePhotoUploading ? 0.5 : 1 }}>
                         {profilePhotoUploading ? '⏳ …' : isPt ? '🖼️ Alterar' : '🖼️ Changer'}
                         <input type="file" accept="image/png,image/jpeg,image/webp" disabled={profilePhotoUploading} style={{ display: 'none' }} onChange={async (e) => {
                           const f = e.target.files?.[0]
@@ -1185,7 +1208,7 @@ export default function SettingsSection({
                           }
                         }} />
                       </label>
-                      <div style={{ fontSize: 10, color: '#BBB', marginTop: 3 }}>{isPt ? 'JPG, PNG, WEBP (máx. 10 MB)' : 'JPG, PNG, WEBP — max 10 Mo'}</div>
+                      <div className="aide-champ" style={{ fontSize: 10, color: 'var(--tv-text-mid, #BBB)', marginTop: 3 }}>{isPt ? 'JPG, PNG, WEBP (máx. 10 MB)' : 'JPG, PNG, WEBP — max 10 Mo'}</div>
                       </>)}
                     </div>
                   </div>
@@ -1202,9 +1225,9 @@ export default function SettingsSection({
                       )}
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#999', letterSpacing: '.3px', marginBottom: 4 }}>{isPt ? 'Logótipo (orçamentos e faturas)' : 'Logo (devis & factures)'}</div>
+                      <div className="libelle-champ" style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#999', letterSpacing: '.3px', marginBottom: 4 }}>{isPt ? 'Logótipo (orçamentos e faturas)' : 'Logo (devis & factures)'}</div>
                       {!lectureSeule && (<>
-                      <label style={{ cursor: logoUploading ? 'wait' : 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4, padding: '5px 10px', borderRadius: 4, border: '1px solid #E0E0E0', background: '#fff', fontSize: 11, fontWeight: 500, color: '#555', fontFamily: 'inherit', transition: 'all .15s', opacity: logoUploading ? 0.5 : 1 }}>
+                      <label className="bouton-fichier" style={{ cursor: logoUploading ? 'wait' : 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4, padding: '5px 10px', borderRadius: 4, border: '1px solid #E0E0E0', background: '#fff', fontSize: 11, fontWeight: 500, color: '#555', fontFamily: 'inherit', transition: 'all .15s', opacity: logoUploading ? 0.5 : 1 }}>
                         {logoUploading ? '⏳ …' : isPt ? '📁 Importar' : '📁 Importer'}
                         <input type="file" accept="image/png,image/jpeg,image/webp" disabled={logoUploading} style={{ display: 'none' }} onChange={async (e) => {
                           const f = e.target.files?.[0]
@@ -1231,7 +1254,7 @@ export default function SettingsSection({
                           }
                         }} />
                       </label>
-                      <div style={{ fontSize: 10, color: '#BBB', marginTop: 3 }}>{isPt ? 'PNG, JPG, WebP (máx. 2 MB)' : 'PNG, JPG, WebP — max 2 Mo'}</div>
+                      <div className="aide-champ" style={{ fontSize: 10, color: 'var(--tv-text-mid, #BBB)', marginTop: 3 }}>{isPt ? 'PNG, JPG, WebP (máx. 2 MB)' : 'PNG, JPG, WebP — max 2 Mo'}</div>
                       </>)}
                     </div>
                   </div>
@@ -1268,8 +1291,8 @@ export default function SettingsSection({
                   {orgRole === 'pro_societe' && !masquerNonTransmis && (
                     <>
                       <div style={{ gridColumn: '1 / -1', marginTop: 4, paddingTop: 12, borderTop: '1px solid #F0F0F0' }}>
-                        <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: '#999', letterSpacing: '.4px', marginBottom: 4 }}>{isPt ? 'Informações legais (Certidão permanente)' : 'Informations légales (Kbis)'}</div>
-                        <div style={{ fontSize: 11, color: '#999' }}>{isPt ? 'Introduzidas uma única vez aqui e retomadas automaticamente em todos os seus orçamentos e faturas.' : 'Saisies une seule fois ici, reprises automatiquement sur tous vos devis et factures.'}</div>
+                        <div className="libelle-champ" style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: '#999', letterSpacing: '.4px', marginBottom: 4 }}>{isPt ? 'Informações legais (Certidão permanente)' : 'Informations légales (Kbis)'}</div>
+                        <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)' }}>{isPt ? 'Introduzidas uma única vez aqui e retomadas automaticamente em todos os seus orçamentos e faturas.' : 'Saisies une seule fois ici, reprises automatiquement sur tous vos devis et factures.'}</div>
                       </div>
                       <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
                         <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'Registo comercial' : 'RCS / RM'}</label>
@@ -1294,9 +1317,9 @@ export default function SettingsSection({
 
                       {/* BTP — Assurance & Médiation (saisis une fois, repris sur tous les devis et factures) */}
                       <div style={{ gridColumn: '1 / -1', marginTop: 4, paddingTop: 12, borderTop: '1px solid #F0F0F0' }}>
-                        <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: '#999', letterSpacing: '.4px', marginBottom: 4 }}>{isPt ? 'Seguro e resolução de litígios' : 'Assurance & Médiation'}</div>
+                        <div className="libelle-champ" style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: '#999', letterSpacing: '.4px', marginBottom: 4 }}>{isPt ? 'Seguro e resolução de litígios' : 'Assurance & Médiation'}</div>
                         {/* En portugais, pas de loi citée : la mention française (loi Pinel 2014) ne vaut pas au Portugal. */}
-                        <div style={{ fontSize: 11, color: '#999' }}>{isPt ? 'Retomados em todos os seus orçamentos e faturas: seguro de responsabilidade civil profissional / garantia decenal e entidade de resolução alternativa de litígios (RAL).' : 'Mention obligatoire BTP : RC Pro / Décennale (Loi Pinel 2014) + médiateur de la consommation.'}</div>
+                        <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)' }}>{isPt ? 'Retomados em todos os seus orçamentos e faturas: seguro de responsabilidade civil profissional / garantia decenal e entidade de resolução alternativa de litígios (RAL).' : 'Mention obligatoire BTP : RC Pro / Décennale (Loi Pinel 2014) + médiateur de la consommation.'}</div>
                       </div>
                       <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
                         <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'Tipo de seguro' : "Type d'assurance"}</label>
@@ -1359,16 +1382,16 @@ export default function SettingsSection({
                 <div className={isV5 ? 'v5-st' : 'v22-card-title'}>{t('proDash.settings.lienReservation')}</div>
               </div>
               <div className={isV5 ? '' : 'v22-card-body'}>
-                <div style={{ background: '#E3F2FD', color: '#1565C0', padding: '.6rem .75rem', borderRadius: 4, fontSize: 11, marginBottom: '.75rem' }}>
+                <div className="astuce" style={{ background: '#E3F2FD', color: '#1565C0', padding: '.6rem .75rem', borderRadius: 4, fontSize: 11, marginBottom: '.75rem' }}>
                   {isPt
                     ? '💡 Partilhe esta ligação com os seus clientes para que possam fazer uma marcação diretamente na sua agenda.'
                     : '💡 Partagez ce lien avec vos clients pour qu\'ils puissent prendre rendez-vous directement depuis votre agenda.'}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <input type="text" readOnly value={lienReservation}
-                    style={{ flex: 1, padding: '7px 10px', border: '1px solid #E0E0E0', borderRadius: 5, fontSize: 11, fontFamily: 'inherit', background: '#FAFAFA', color: '#888' }} />
+                    className="champ-lien" style={{ flex: 1, padding: '7px 10px', border: '1px solid #E0E0E0', borderRadius: 5, fontSize: 11, fontFamily: 'inherit', background: '#FAFAFA', color: '#888' }} />
                   <button onClick={() => copierLien(lienReservation)}
-                    style={{ padding: '6px 14px', borderRadius: 5, border: 'none', background: 'var(--v5-primary-yellow)', color: '#333', fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}>
+                    className="bouton-copier" style={{ padding: '6px 14px', borderRadius: 5, border: 'none', background: 'var(--v5-primary-yellow)', color: '#333', fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}>
                     📋 {t('proDash.settings.copier')}
                   </button>
                   <button onClick={() => {
@@ -1397,7 +1420,7 @@ export default function SettingsSection({
             {!masquerNonTransmis && (
             <div className={isV5 ? 'v5-card' : 'v22-card'}>
               <div className={isV5 ? '' : 'v22-card-head'}>
-                <div className={isV5 ? 'v5-st' : 'v22-card-title'}>{'📅'} {t('proDash.settings.parametresAgenda')}</div>
+                <div className={isV5 ? 'v5-st' : 'v22-card-title'}><span className="emoji-retro emoji-titre">{'📅'}</span> {t('proDash.settings.parametresAgenda')}</div>
               </div>
               <div className={isV5 ? '' : 'v22-card-body'}>
                 {/* Toggle auto-accept — structure HTML set-toggle-row. Ni l'interrupteur ni ses options en lecture seule

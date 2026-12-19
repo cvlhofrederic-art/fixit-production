@@ -873,7 +873,7 @@ function FacturesSectionV5({
       </div>
 
       {/* Filtre par type (méthode pro 2026) : afficher Tous / Factures / Acomptes / Avoirs. */}
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+      <div className="puces-choix" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
         {FILTRES_TYPE_FACTURES.map(([key, nom]) => {
           const label = t(`proDash.documentsListe.filtresTypeFactures.${nom}`)
           const active = typeFilter === key
@@ -1078,7 +1078,7 @@ function FacturesSectionV5({
                             title={hasAvoirFor(doc.docNumber) ? t('proDash.factures.toAvoirAlreadyTitle') : t('proDash.factures.toAvoirTitle')}
                             onClick={e => { e.stopPropagation(); setAvoirParent(doc) }}
                             disabled={hasAvoirFor(doc.docNumber)}
-                            style={{ borderColor: '#D32F2F', color: '#7A1F1F', opacity: hasAvoirFor(doc.docNumber) ? 0.5 : 1 }}
+                            style={{ borderColor: 'var(--tv-red, #D32F2F)', color: 'var(--tv-red, #7A1F1F)', opacity: hasAvoirFor(doc.docNumber) ? 0.5 : 1 }}
                           >
                             {t('proDash.factures.toAvoir')}
                           </button>
@@ -1266,6 +1266,7 @@ export function AcompteQuickModal({
       aria-modal="true"
       aria-labelledby="acompte-modal-title"
       onClick={onClose}
+      className="fen-rapide-voile"
       style={{
         position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)',
         display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000,
@@ -1278,7 +1279,7 @@ export function AcompteQuickModal({
           boxShadow: '0 20px 40px rgba(0,0,0,0.25)',
         }}
       >
-        <h3 id="acompte-modal-title" style={{ margin: '0 0 4px', fontSize: 18 }}>
+        <h3 id="acompte-modal-title" className="fen-rapide-titre" style={{ margin: '0 0 4px', fontSize: 18 }}>
           {tx('→ Acompte sur facture {numero}', { numero: parent.docNumber })}
         </h3>
         <p style={{ margin: '0 0 16px', fontSize: 13, color: '#666' }}>
@@ -1287,7 +1288,7 @@ export function AcompteQuickModal({
             ? tx('TVA non applicable (art. 293 B du CGI).')
             : tx("TVA exigible à l'encaissement (BOFIP-TVA-DECLA-30-10-20).")}
         </p>
-        <div style={{ background: 'var(--tv-primary-bg, rgba(255, 193, 7, 0.06))', border: '1px solid var(--tv-primary-border, rgba(255, 193, 7, 0.4))', borderRadius: 6, padding: 12, marginBottom: 16, fontSize: 12 }}>
+        <div className="fen-rapide-bloc" style={{ background: 'var(--tv-primary-bg, rgba(255, 193, 7, 0.06))', border: '1px solid var(--tv-primary-border, rgba(255, 193, 7, 0.4))', borderRadius: 6, padding: 12, marginBottom: 16, fontSize: 12 }}>
           {/* Séparateur : tiret long en français (inchangé), point médian en portugais. */}
           <div><strong>{tx('Base facturée :')}</strong> {parent.docNumber} {isPt ? '·' : '—'} {formatMontant(parentTotal)} €</div>
           <div><strong>{tx('Acomptes déjà émis :')}</strong> {existingCount}</div>
@@ -1307,6 +1308,7 @@ export function AcompteQuickModal({
                   <button
                     key={ac.id || ac.ordre}
                     type="button"
+                    className="fen-rapide-bloc"
                     // Toujours cliquable : la ré-émission reste possible (avoir +
                     // nouvel acompte, correction…). Un acompte déjà émis est juste
                     // marqué visuellement « déjà émis » (vert), pas désactivé.
@@ -1320,8 +1322,8 @@ export function AcompteQuickModal({
                     style={{
                       display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8,
                       padding: '10px 12px', borderRadius: 6, fontSize: 13, textAlign: 'left',
-                      border: `1px solid ${done ? '#16a34a' : 'var(--tv-primary-border, var(--primary-yellow, #FFC107))'}`,
-                      background: done ? 'rgba(22, 163, 74, 0.06)' : 'var(--tv-primary-bg, rgba(255, 193, 7, 0.08))',
+                      border: `1px solid ${done ? 'var(--tv-green, #16a34a)' : 'var(--tv-primary-border, var(--primary-yellow, #FFC107))'}`,
+                      background: done ? 'var(--tv-green-light, rgba(22, 163, 74, 0.06))' : 'var(--tv-primary-bg, rgba(255, 193, 7, 0.08))',
                       color: '#111', fontWeight: 600, cursor: 'pointer', opacity: 1,
                     }}
                   >
@@ -1330,7 +1332,7 @@ export function AcompteQuickModal({
                       {ac.declencheur ? ` · ${tx(ac.declencheur)}` : ''}
                       {done ? ` · ${tx('✓ déjà émis')}` : ''}
                     </span>
-                    <span style={{ fontWeight: 700, whiteSpace: 'nowrap', color: done ? '#16a34a' : '#111' }}>
+                    <span style={{ fontWeight: 700, whiteSpace: 'nowrap', color: done ? 'var(--tv-green, #16a34a)' : '#111' }}>
                       {formatMontant(montant)} €
                     </span>
                   </button>
@@ -1372,6 +1374,7 @@ export function AcompteQuickModal({
               <button
                 key={preset}
                 type="button"
+                className="pastille-ronde"
                 onClick={() => setPercentage(preset)}
                 style={{
                   padding: '4px 10px', fontSize: 11, borderRadius: 4,
@@ -1398,7 +1401,7 @@ export function AcompteQuickModal({
             style={{ width: '100%', padding: 6, border: '1px solid #ddd', borderRadius: 4 }}
           />
         </label>
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+        <div className="fen-rapide-pied" style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
           <button type="button" onClick={onClose} style={{ padding: '8px 16px', borderRadius: 4, border: '1px solid #ddd', background: '#fff', cursor: 'pointer' }}>{tx('Annuler')}</button>
           <button
             type="button"
@@ -1449,6 +1452,7 @@ function AvoirQuickModal({
       aria-modal="true"
       aria-labelledby="avoir-modal-title"
       onClick={onClose}
+      className="fen-rapide-voile"
       style={{
         position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)',
         display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000,
@@ -1461,19 +1465,19 @@ function AvoirQuickModal({
           boxShadow: '0 20px 40px rgba(0,0,0,0.25)',
         }}
       >
-        <h3 id="avoir-modal-title" style={{ margin: '0 0 4px', fontSize: 18, color: '#7A1F1F' }}>
+        <h3 id="avoir-modal-title" className="fen-rapide-titre" style={{ margin: '0 0 4px', fontSize: 18, color: 'var(--tv-red, #7A1F1F)' }}>
           {tx('→ Avoir (note de crédit) sur {numero}', { numero: parent.docNumber })}
         </h3>
         <p style={{ margin: '0 0 16px', fontSize: 13, color: '#666' }}>
           {tx("Méthode pro BTP 2026 — annulation totale ou partielle d'une facture émise. Rectification TVA collectée par l'émetteur / déductible par le preneur (art. 272 CGI + BOI-TVA-DECLA-30-20-20-30 §70).")}
         </p>
-        <div style={{ background: 'rgba(211, 47, 47, 0.05)', border: '1px solid rgba(211, 47, 47, 0.3)', borderRadius: 6, padding: 12, marginBottom: 16, fontSize: 12 }}>
+        <div className="fen-rapide-bloc" style={{ background: 'var(--tv-red-bg, rgba(211, 47, 47, 0.05))', border: '1px solid rgba(211, 47, 47, 0.3)', borderRadius: 6, padding: 12, marginBottom: 16, fontSize: 12 }}>
           <div><strong>{tx('Facture annulée :')}</strong> {parent.docNumber} {isPt ? '·' : '—'} {formatMontant(parentTotal)} €</div>
-          <div style={{ marginTop: 4, color: '#7A1F1F' }}><strong>{tx('Total avoir :')}</strong> {formatMontant(-parentTotal)} € {tx('(montants négatifs)')}</div>
+          <div style={{ marginTop: 4, color: 'var(--tv-red, #7A1F1F)' }}><strong>{tx('Total avoir :')}</strong> {formatMontant(-parentTotal)} € {tx('(montants négatifs)')}</div>
         </div>
         <div style={{ display: 'flex', gap: 12, marginBottom: 16 }}>
           {(['totale', 'partielle'] as const).map(opt => (
-            <label key={opt} style={{ flex: 1, padding: 10, border: `1.5px solid ${type === opt ? '#D32F2F' : '#ddd'}`, borderRadius: 6, cursor: 'pointer', background: type === opt ? 'rgba(211, 47, 47, 0.05)' : '#fff' }}>
+            <label key={opt} className="fen-rapide-bloc" style={{ flex: 1, padding: 10, border: `1.5px solid ${type === opt ? 'var(--tv-red, #D32F2F)' : 'var(--tv-border, #ddd)'}`, borderRadius: 6, cursor: 'pointer', background: type === opt ? 'var(--tv-red-bg, rgba(211, 47, 47, 0.05))' : '#fff' }}>
               <input
                 type="radio"
                 name="avoir-type"
@@ -1499,10 +1503,10 @@ function AvoirQuickModal({
             value={motif}
             onChange={(e) => setMotif(e.target.value)}
             placeholder={tx('Ex : erreur de facturation client, retour matériel défectueux, sortie comptable annulée…')}
-            style={{ width: '100%', padding: 8, border: `1px solid ${valid || motifLen === 0 ? '#ddd' : '#D32F2F'}`, borderRadius: 4, resize: 'vertical', fontFamily: 'inherit', fontSize: 13 }}
+            style={{ width: '100%', padding: 8, border: `1px solid ${valid || motifLen === 0 ? 'var(--tv-border, #ddd)' : 'var(--tv-red, #D32F2F)'}`, borderRadius: 4, resize: 'vertical', fontFamily: 'inherit', fontSize: 13 }}
           />
         </label>
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+        <div className="fen-rapide-pied" style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
           <button type="button" onClick={onClose} style={{ padding: '8px 16px', borderRadius: 4, border: '1px solid #ddd', background: '#fff', cursor: 'pointer' }}>{tx('Annuler')}</button>
           <button
             type="button"
@@ -1510,7 +1514,7 @@ function AvoirQuickModal({
             onClick={() => onConfirm({ motif: motif.trim(), type })}
             style={{
               padding: '8px 16px', borderRadius: 4, border: 'none',
-              background: valid ? '#D32F2F' : '#ddd',
+              background: valid ? 'var(--tv-red, #D32F2F)' : 'var(--tv-border, #ddd)',
               color: '#fff', fontWeight: 700, cursor: valid ? 'pointer' : 'not-allowed',
             }}
           >

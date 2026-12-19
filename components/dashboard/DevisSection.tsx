@@ -897,7 +897,7 @@ function DevisSectionV5({
               )
             }) : (
               <tr>
-                <td colSpan={8} style={{ textAlign: 'center', padding: '2rem', color: '#999' }}>
+                <td className="etat-vide etat-vide-t" colSpan={8} style={{ textAlign: 'center', padding: '2rem', color: '#999' }}>
                   {search || filtreStatut !== 'tous' ? t('proDash.devis.aucunDevisTrouve') : t('proDash.devis.aucunDevisCreer')}
                 </td>
               </tr>
@@ -911,10 +911,11 @@ function DevisSectionV5({
         <div
           role="dialog" aria-modal="true" aria-label={tx('Type de facture')}
           onClick={() => setFactureChoiceDevis(null)}
+          className="fen-rapide-voile"
           style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}
         >
           <div onClick={(e) => e.stopPropagation()} style={{ background: '#fff', borderRadius: 8, padding: 24, maxWidth: 460, width: '90%', boxShadow: '0 20px 40px rgba(0,0,0,0.25)' }}>
-            <h3 style={{ margin: '0 0 4px', fontSize: 18 }}>{tx('Facturer le devis {numero}', { numero: factureChoiceDevis.docNumber || '' })}</h3>
+            <h3 className="fen-rapide-titre" style={{ margin: '0 0 4px', fontSize: 18 }}>{tx('Facturer le devis {numero}', { numero: factureChoiceDevis.docNumber || '' })}</h3>
             <p style={{ margin: '0 0 16px', fontSize: 13, color: '#666' }}>{tx('Choisissez le type de facture à émettre.')}</p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {/* BTP (03/12/2026) : la facture totale dit quand les travaux sont finis (date de prestation), entre le début du
@@ -936,6 +937,7 @@ function DevisSectionV5({
               )}
               <button
                 type="button"
+                className="fen-rapide-bloc"
                 onClick={() => {
                   const d = factureChoiceDevis
                   setFactureChoiceDevis(null)
@@ -954,6 +956,7 @@ function DevisSectionV5({
               </button>
               <button
                 type="button"
+                className="fen-rapide-bloc"
                 onClick={() => { setAcompteParentDevis(factureChoiceDevis); setFactureChoiceDevis(null) }}
                 style={{ padding: '12px 16px', borderRadius: 6, border: '1px solid var(--tv-primary-border, var(--primary-yellow, #FFC107))', background: 'var(--tv-primary-bg, rgba(255,193,7,0.08))', cursor: 'pointer', textAlign: 'left', fontSize: 14, fontWeight: 600, color: '#7A5900' }}
               >
@@ -961,7 +964,7 @@ function DevisSectionV5({
                 <div style={{ fontSize: 12, color: '#7A5900', fontWeight: 400, marginTop: 2 }}>{tx("Émet un acompte au % choisi (reprend l'échéancier du devis).")}</div>
               </button>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
+            <div className="fen-rapide-pied" style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
               <button type="button" onClick={() => setFactureChoiceDevis(null)} style={{ padding: '8px 16px', borderRadius: 4, border: '1px solid #ddd', background: '#fff', cursor: 'pointer' }}>{tx('Annuler')}</button>
             </div>
           </div>

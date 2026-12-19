@@ -220,7 +220,7 @@ function HorairesArtisan({
       `}</style>
 
       <div className="v5-pg-t">
-        <h1>{'⏱️'} {L.title}</h1>
+        <h1><span className="emoji-retro emoji-titre">{'⏱️'}</span> {L.title}</h1>
         <p>{L.subtitle}</p>
       </div>
 
@@ -232,7 +232,7 @@ function HorairesArtisan({
 
         <div className="h2-sec">
           <div className="h2-sec-l">
-            <span className="h2-sec-icon">📅</span>
+            <span className="h2-sec-icon emoji-retro">📅</span>
             <span className="h2-sec-t">{L.sectionTitle}</span>
           </div>
           <span className="h2-badge">
@@ -398,13 +398,13 @@ function HorairesBtp({
       `}</style>
 
       <div className="v5-pg-t">
-        <h1>{'⏱️'} {isPt ? 'Horários de obra & equipas' : 'Horaires chantier & équipes'}</h1>
+        <h1><span className="emoji-retro emoji-titre">{'⏱️'}</span> {isPt ? 'Horários de obra & equipas' : 'Horaires chantier & équipes'}</h1>
         <p>{isPt
           ? 'Defina os horários de intervenção da sua empresa, apresentados no seu perfil e nos concursos'
           : 'Définissez les plages d’intervention de votre entreprise — affichées sur votre profil et dans les appels d’offres'}</p>
       </div>
 
-      <div className="v5-al" style={{ marginBottom: 16, cursor: 'default' }}>
+      <div className="v5-al astuce" style={{ marginBottom: 16, cursor: 'default' }}>
         <span style={{ fontSize: 12 }}>
           <strong>{'💡'} {isPt ? 'Dica' : 'Conseil'}</strong> {isPt
             ? 'Estes horários aparecem no seu perfil da empresa e são tidos em conta nos concursos. Ative os dias em que as suas equipas intervêm.'
@@ -433,7 +433,7 @@ function HorairesBtp({
 
       <div className="v5-card h-card">
         <div className="h-card-h">
-          <span className="v5-st" style={{ marginBottom: 0 }}>⏱️ {isPt ? 'Horários de intervenção' : 'Plages d’intervention'}</span>
+          <span className="v5-st" style={{ marginBottom: 0 }}><span className="emoji-retro emoji-titre">⏱️</span> {isPt ? 'Horários de intervenção' : 'Plages d’intervention'}</span>
           <span className="h-badge">
             ✓ {[1, 2, 3, 4, 5, 6, 0].filter(d => {
               // BTP n'utilise qu'une plage : on filtre slot_type='rdv' (back-compat avec rows pré-migration où slot_type est null/undefined)
