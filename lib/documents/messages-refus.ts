@@ -30,6 +30,13 @@ export type CodeRefusDocuments =
   | 'paiement_non_enregistre'
   | 'aucun_droit_modification'
   | 'document_introuvable'
+  | 'document_non_enregistre'
+  | 'document_deja_annule'
+  | 'annulation_statut_refuse'
+  | 'annulation_impossible'
+  | 'numero_autre_document'
+  | 'brouillon_deja_emis'
+  | 'suppression_impossible'
 
 export const MESSAGES_REFUS_DOCUMENTS: Record<CodeRefusDocuments, { fr: string; pt: string }> = {
   societe_non_resolue: {
@@ -141,6 +148,45 @@ export const MESSAGES_REFUS_DOCUMENTS: Record<CodeRefusDocuments, { fr: string; 
   document_introuvable: {
     fr: 'Document introuvable dans votre entreprise.',
     pt: 'Documento não encontrado na sua empresa.',
+  },
+  // Annulation d'un devis ou d'une facture (/api/document-cancel, fenêtre DocumentCancelModal) : ces refus
+  // s'affichaient en anglais (« Document not found », « Document already cancelled »…), sur /fr comme sur /pt.
+  // Aucune ligne en base sous ce numéro : le document est resté dans le navigateur, ou son envoi au serveur, fait
+  // sans attendre juste après l'émission, n'est pas encore arrivé.
+  document_non_enregistre: {
+    fr: "Ce document n'est pas encore enregistré en ligne : rien n'a été annulé. Réessayez dans un instant ; si le message revient, contactez le support.",
+    pt: 'Este documento ainda não está registado online: nada foi anulado. Tente novamente dentro de instantes; se a mensagem voltar, contacte o suporte.',
+  },
+  document_deja_annule: {
+    fr: 'Ce document est déjà annulé. Rechargez la page pour voir son état à jour.',
+    pt: 'Este documento já está anulado. Recarregue a página para ver o estado atualizado.',
+  },
+  // Statut sans annulation possible : devis refusé ou expiré, facture remboursée (canTransition, lib/validation.ts).
+  annulation_statut_refuse: {
+    fr: 'Ce document ne peut plus être annulé dans son état actuel.',
+    pt: 'Este documento já não pode ser anulado no estado atual.',
+  },
+  annulation_impossible: {
+    fr: "L'annulation n'a pas pu être enregistrée. Réessayez dans un instant.",
+    pt: 'Não foi possível registar a anulação. Tente novamente dentro de instantes.',
+  },
+  // La ligne trouvée en base sous ce numéro est un AUTRE document que celui de la liste (identifiant différent) :
+  // numéro en double, rien n'est annulé.
+  numero_autre_document: {
+    fr: "Un autre document enregistré en ligne porte ce numéro : rien n'a été annulé. Contactez le support.",
+    pt: 'Outro documento registado online tem este número: nada foi anulado. Contacte o suporte.',
+  },
+  // Corbeille d'un brouillon de la liste que la base garde émis (devis « envoyé » sans numéro écrit « sent » par
+  // « Enregistrer brouillon », liste restée ouverte pendant son émission ailleurs) : rien n'est supprimé.
+  // /api/pro/documents/etat pour un salarié invité, useDocumentCancel pour le titulaire.
+  brouillon_deja_emis: {
+    fr: "Ce document n'est plus un brouillon en ligne : il n'a pas été supprimé. Rechargez la page pour voir son état à jour.",
+    pt: 'Este documento já não é um rascunho online: não foi eliminado. Recarregue a página para ver o estado atualizado.',
+  },
+  // Suppression d'un brouillon qui a échoué en base (/api/pro/documents/etat) : rien n'est supprimé.
+  suppression_impossible: {
+    fr: 'La suppression a échoué. Réessayez.',
+    pt: 'A eliminação falhou. Tente novamente.',
   },
 }
 

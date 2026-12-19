@@ -41,6 +41,7 @@ vi.mock('@/lib/pdf/download-saved-devis', () => ({ downloadSavedDevis: vi.fn() }
 vi.mock('@/components/dashboard/useDocumentCancel', () => ({
   useDocumentCancel: () => ({ cancellingDoc: null, setCancellingDoc: vi.fn(), handleRemoveDoc: vi.fn(), handleCancelled: vi.fn() }),
   isDocDraftStatus: () => false,
+  estDevisTerminal: () => false,
 }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), loading: vi.fn(() => 'tid') } }))
 // Séries distinctes : FACT- pour la facture, AC- pour l'acompte.
