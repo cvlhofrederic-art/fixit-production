@@ -5,6 +5,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { toCsv } from '@/lib/syndic/v54/export-csv'
+import { cellulesFormules } from '../helpers/lecteur-csv'
 
 describe('toCsv (syndic v54) — injection de formule (F18)', () => {
   it('texte qui commence par =, +, -, @ : apostrophe, puis guillemets doublés si besoin', () => {
@@ -16,6 +17,11 @@ describe('toCsv (syndic v54) — injection de formule (F18)', () => {
       '"\'=HYPERLINK(""http://exemple.invalid"";""Clique"")";\'+351 900 000 000',
       "'@SOMA(A1:A2);'-1+1",
     ].join('\r\n'))
+  })
+
+  it.each([',', ';'])('relu au séparateur « %s » : aucune cellule ne commence par une formule', (separateur) => {
+    const texte = toCsv(['Nome', 'Notas'], [['Exemplo,=1+1', 'linha\n@SOMA(A1:A2)']])
+    expect(cellulesFormules(texte, separateur)).toEqual([])
   })
 
   it('nombres intacts : étage en sous-sol, solde débiteur, montant écrit en texte', () => {

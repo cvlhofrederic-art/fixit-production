@@ -416,10 +416,11 @@ relancer en `draft`.
   - Sentry serveur muet depuis le Worker : son SDK envoie par `node:https`, que le Worker (`compatibility_date`
     2024-09-23, sans `enable_nodejs_http_modules`) remplace par le module d'unenv, dont `request` lève ; les alertes des
     routes serveur n'arrivent pas (à confirmer en lecture dans Sentry ; correctif global à décider à part) ;
-  - suivi GPS : depuis le 19/12/2026, l'espace mobile envoie l'en-tête `Authorization: Bearer` aux appels
-    `/api/tracking/*` (avant, sans jeton, ils recevaient 401 et rien n'était écrit) et tire un jeton de 128 bits
-    (`lib/security/tracking-token.ts`). Ajouté après l'index `tracking/proprietaires/{compte}/{jeton}`, écrit avant
-    chaque session : toute session enregistrée est rattachée à son compte et part avec lui.
+  - ordre de mise en production : la correction future de l'espace mobile qui ajoutera l'en-tête
+    `Authorization: Bearer` aux appels `/api/tracking/*` (aujourd'hui sans jeton, ils reçoivent 401 et rien n'est écrit)
+    ne doit pas précéder cette branche : sans l'index `tracking/proprietaires/{compte}/{jeton}` qu'elle écrit avant
+    chaque session, les sessions enregistrées ne seraient rattachées à aucun compte et ne partiraient jamais avec lui.
+    Le jeton du lien porte 128 bits d'aléa depuis le 19/12/2026 (`lib/security/tracking-token.ts`).
 - App Store : classification d'âge, statut de commerçant par appli, et — pour une publication publique — un compte
   artisan de démonstration pour la revue Apple.
 - Inviter les testeurs : **Test interne** côté Play, **TestFlight → testeurs internes** côté Apple.

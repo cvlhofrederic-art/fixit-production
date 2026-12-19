@@ -1,7 +1,8 @@
 // tests/securite/cellule-csv.test.ts — neutraliserCelluleCsv (test d'intrusion du 18/12/2026, constats F5 et F18).
 // Une cellule texte qui commence par =, +, -, @, une tabulation ou un retour chariot sort préfixée d'une apostrophe
-// (règle de neutraliserCelluleCsvQr, Vitfix Signal) ; un nombre, ou un texte qui n'est qu'un nombre, reste intact pour
-// que le tableur additionne encore un solde négatif. Données fictives seulement.
+// (règle de neutraliserCelluleCsvQr, Vitfix Signal), de même que chaque morceau de la valeur qui suit un séparateur
+// possible ou un retour à la ligne ; un nombre, ou un texte qui n'est qu'un nombre, reste intact pour que le tableur
+// additionne encore un solde négatif. Données fictives seulement.
 
 import { describe, expect, it } from 'vitest'
 import { neutraliserCelluleCsv } from '@/lib/securite/cellule-csv'
@@ -17,6 +18,25 @@ describe('neutraliserCelluleCsv — texte qui deviendrait une formule', () => {
     ['\rretour', "'\rretour"],
   ])('« %s » → « %s »', (brut, attendu) => {
     expect(neutraliserCelluleCsv(brut)).toBe(attendu)
+  })
+})
+
+describe('neutraliserCelluleCsv — formule après un séparateur ou un retour à la ligne de la valeur', () => {
+  it.each([
+    ['x;=HYPERLINK(CHAR(104)&A2);y', "x;'=HYPERLINK(CHAR(104)&A2);y"],
+    ['Exemple,=1+1', "Exemple,'=1+1"],
+    ['ligne\n@SOMME(A1:A2)', "ligne\n'@SOMME(A1:A2)"],
+    ['ligne\r-1+1', "ligne\r'-1+1"],
+    ['a\t+33', "a\t'+33"],
+    ['=1;=2', "'=1;'=2"],
+  ])('%j → %j', (brut, attendu) => {
+    expect(neutraliserCelluleCsv(brut)).toBe(attendu)
+  })
+
+  it('séparateur suivi d’autre chose : inchangé', () => {
+    expect(neutraliserCelluleCsv('Dupont; Durand')).toBe('Dupont; Durand')
+    expect(neutraliserCelluleCsv('12,50 €')).toBe('12,50 €')
+    expect(neutraliserCelluleCsv('Bât. A-B, 2e étage')).toBe('Bât. A-B, 2e étage')
   })
 })
 

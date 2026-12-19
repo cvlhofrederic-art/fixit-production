@@ -26,11 +26,17 @@ describe('security.txt (RFC 9116)', () => {
     expect(readFileSync(join(process.cwd(), 'app/fr/mentions-legales/page.tsx'), 'utf8')).toContain(CONTACT_EMAIL)
   })
 
-  it('Expires : présent une seule fois, date ISO en UTC, pas encore passée (à renouveler avant échéance)', () => {
+  // Date de rédaction du fichier, à reporter ici à chaque renouvellement : le test ne lit pas l'horloge, pour ne pas
+  // passer au rouge sur une PR sans rapport le jour de l'échéance (le renouvellement se suit hors des tests).
+  const REDIGE_LE = Date.parse('2026-12-19T00:00:00Z')
+  const UN_AN = 365 * 24 * 60 * 60 * 1000
+
+  it('Expires : présent une seule fois, date ISO en UTC, moins d’un an après la rédaction (RFC 9116)', () => {
     const expires = champs('Expires')
     expect(expires).toHaveLength(1)
     expect(expires[0]).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/)
-    expect(Date.parse(expires[0]), 'security.txt expiré : repousser « Expires »').toBeGreaterThan(Date.now())
+    expect(Date.parse(expires[0])).toBeGreaterThan(REDIGE_LE)
+    expect(Date.parse(expires[0])).toBeLessThanOrEqual(REDIGE_LE + UN_AN)
   })
 
   it('Preferred-Languages et Canonical', () => {

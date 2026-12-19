@@ -4,9 +4,9 @@
  *
  * Le jeton du lien public de suivi est tiré par crypto.getRandomValues (128 bits, lib/security/tracking-token.ts) : la
  * lecture publique GET /api/tracking/[token] rend pendant 24 h le nom de l'artisan, l'adresse et la position. Les
- * écritures de la session portent le jeton de session du compte (Authorization: Bearer) : sans lui,
- * /api/tracking/update et DELETE /api/tracking/[token] répondaient 401 et rien n'était enregistré. Page entière ; la
- * section Accueil, chargée à la demande, est remplacée par deux boutons simulés qui reçoivent les mêmes props.
+ * écritures de la session partent encore sans le jeton de session du compte (401, rien n'est enregistré) : les
+ * authentifier mettrait le suivi en service, décision de produit à part (MOBILE_GUIDE.md). Page entière ; la section
+ * Accueil, chargée à la demande, est remplacée par deux boutons simulés qui reçoivent les mêmes props.
  * Chaque test arrête le suivi qu'il démarre : la minuterie d'envoi (30 s) ne lui survit pas.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -107,15 +107,15 @@ afterEach(() => {
   Reflect.deleteProperty(navigator, 'geolocation')
 })
 
-describe('écran mobile : suivi GPS, jeton du lien à 128 bits et écritures authentifiées', () => {
-  it('démarrage : POST /api/tracking/update avec le jeton de session, jeton du lien au format émis', async () => {
+describe('écran mobile : suivi GPS, jeton du lien à 128 bits', () => {
+  it('démarrage : POST /api/tracking/update, jeton du lien au format émis', async () => {
     await demarrerSuivi()
 
     const [url, init] = appelsSuivi()[0]
     expect(url).toBe(`${API}/api/tracking/update`)
     expect(init).toMatchObject({
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer jeton-de-session' },
+      headers: { 'Content-Type': 'application/json' },
     })
     const corps = corpsDe(init)
     expect(corps.token).toMatch(TRACKING_TOKEN_PATTERN)
@@ -125,26 +125,26 @@ describe('écran mobile : suivi GPS, jeton du lien à 128 bits et écritures aut
     await arreterSuivi(2)
   })
 
-  it('sans géolocalisation : la session est écrite sans coordonnées, avec le jeton de session', async () => {
+  it('sans géolocalisation : la session part sans coordonnées, jeton au format émis', async () => {
     geolocalisation(null)
     await demarrerSuivi()
 
     const [url, init] = appelsSuivi()[0]
     expect(url).toBe(`${API}/api/tracking/update`)
-    expect(init).toMatchObject({ method: 'POST', headers: { Authorization: 'Bearer jeton-de-session' } })
+    expect(init).toMatchObject({ method: 'POST' })
     expect(corpsDe(init)).toMatchObject({ lat: null, lng: null, status: 'en_route' })
     expect(corpsDe(init).token).toMatch(TRACKING_TOKEN_PATTERN)
 
     await arreterSuivi(2)
   })
 
-  it('arrêt : DELETE /api/tracking/{jeton} avec le jeton de session ; un nouveau suivi tire un autre jeton', async () => {
+  it('arrêt : DELETE /api/tracking/{jeton} ; un nouveau suivi tire un autre jeton', async () => {
     await demarrerSuivi()
     const premier = String(corpsDe(appelsSuivi()[0][1]).token)
 
     const [url, init] = await arreterSuivi(2)
     expect(url).toBe(`${API}/api/tracking/${premier}`)
-    expect(init).toMatchObject({ method: 'DELETE', headers: { Authorization: 'Bearer jeton-de-session' } })
+    expect(init).toMatchObject({ method: 'DELETE' })
     await waitFor(() => expect(screen.getByTestId('jeton-suivi')).toHaveTextContent(''))
 
     fireEvent.click(screen.getByRole('button', { name: 'Démarrer le suivi' }))

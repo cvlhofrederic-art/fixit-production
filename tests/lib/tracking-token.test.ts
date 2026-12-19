@@ -37,7 +37,7 @@ describe('genererJetonSuivi', () => {
     expect(tirage).toHaveBeenCalledTimes(1)
     const [tableau] = tirage.mock.calls[0]
     expect(tableau).toBeInstanceOf(Uint8Array)
-    expect((tableau as Uint8Array).length).toBe(16)
+    expect(tableau).toHaveLength(16)
   })
 
   it('ne dépend ni de l’heure ni de Math.random : deux jetons tirés au même instant diffèrent', () => {

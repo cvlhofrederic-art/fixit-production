@@ -12,9 +12,9 @@ import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
 import { neutraliserCelluleCsv } from '@/lib/securite/cellule-csv'
 
-// Nom, téléphone et notes sont saisis par le client : formule neutralisée AVANT la mise entre guillemets. Guillemets
-// aussi pour « ; » (séparateur d'Excel réglé en français) et un retour chariot seul (fin de ligne) : sinon la suite de
-// la valeur ouvrirait une nouvelle cellule, elle non neutralisée.
+// Nom, téléphone et notes sont saisis par le client : formule neutralisée AVANT la mise entre guillemets, en tête de la
+// valeur et après chacun de ses « ; » ou retours à la ligne (Excel réglé en français ou en portugais coupe ce fichier au
+// « ; » sans y reconnaître les guillemets). Guillemets aussi pour « ; » et un retour chariot seul (fin de ligne).
 function escapeCsv(value: unknown): string {
   const str = neutraliserCelluleCsv(value)
   if (str.includes(',') || str.includes(';') || str.includes('"') || str.includes('\n') || str.includes('\r')) {

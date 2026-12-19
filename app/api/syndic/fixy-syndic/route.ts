@@ -108,7 +108,7 @@ export async function execSearchDossier(client: any, cabinetId: string | null, q
   // Terme cherché tel quel : % et _ échappés, * retirée (echapperLike), puis motif entre guillemets doubles, \ et "
   // échappés, que PostgREST lit d'un seul tenant : une virgule ou une parenthèse du terme ne change plus le filtre .or().
   const motif = `%${echapperLike(trimmed)}%`
-  const term = `"${motif.replace(/[\\"]/g, (c) => `\\${c}`)}"`
+  const term = `"${motif.replace(/[\\"]/g, '\\$&')}"`
 
   const [coproRes, missionRes, signalRes] = await Promise.all([
     client

@@ -19,7 +19,17 @@ import { sousRoleSyndic } from '@/lib/syndic/sous-role'
 
 const BodySchema = z.object({
   message: z.string().min(1).max(4000),
-  conversation_history: z.array(z.any()).optional(),
+  // Même borne qu'Alfredo (F15, test d'intrusion du 18/12/2026) : rôles user et assistant seulement, 30 messages de
+  // 10 000 caractères au plus. Un rôle system venu du client rejoindrait le prompt système (versMessagesClaude).
+  conversation_history: z
+    .array(
+      z.object({
+        role: z.enum(['user', 'assistant']),
+        content: z.string().max(10000),
+      }),
+    )
+    .max(30)
+    .optional(),
   locale: z.enum(['fr', 'pt']).optional(),
 })
 
@@ -221,7 +231,7 @@ export async function POST(req: NextRequest) {
 
   const messages = [
     { role: 'system' as const, content: systemPrompt },
-    ...(parsed.data.conversation_history ?? []).slice(-30),
+    ...(parsed.data.conversation_history ?? []).slice(-20),
     { role: 'user' as const, content: parsed.data.message },
   ]
 

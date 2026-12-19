@@ -1190,8 +1190,7 @@ export default function MobileDashboard() {
   const startTracking = (booking: Booking) => {
     if (!isModuleEnabled('gps_tracking')) return
     if (activeTrackings[booking.id]) return // déjà actif
-    // Jeton du lien public de suivi : 128 bits d'aléa (lib/security/tracking-token.ts). Les écritures de la session
-    // (/api/tracking/update, DELETE /api/tracking/[token]) exigent le jeton de session du compte : sans lui, 401.
+    // Jeton du lien public de suivi : 128 bits d'aléa (lib/security/tracking-token.ts).
     const token = genererJetonSuivi()
     setActiveTrackings(prev => ({ ...prev, [booking.id]: token }))
 
@@ -1201,9 +1200,9 @@ export default function MobileDashboard() {
         const clientName = booking.notes?.match(/Client:\s*([^|.]+)/)?.[1]?.trim() || 'Client'
         const nom = artisan?.company_name || artisan?.user_metadata?.full_name || 'Artisan'
         const initiales = nom.split(' ').map((n: string) => n[0]).join('').slice(0, 2).toUpperCase()
-        supabase.auth.getSession().then(({ data }) => fetch(`${API_BASE}/api/tracking/update`, {
+        fetch(`${API_BASE}/api/tracking/update`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${data.session?.access_token}` },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             token,
             lat: pos.coords.latitude,
@@ -1216,13 +1215,13 @@ export default function MobileDashboard() {
             photos: [],
             startedAt: new Date().toISOString(),
           }),
-        })).catch(() => toast.error('Erreur de mise à jour du suivi GPS'))
+        }).catch(() => toast.error('Erreur de mise à jour du suivi GPS'))
       }, () => {
         // Sans GPS : envoyer quand même sans coordonnées
         const nom = artisan?.company_name || artisan?.user_metadata?.full_name || 'Artisan'
-        supabase.auth.getSession().then(({ data }) => fetch(`${API_BASE}/api/tracking/update`, {
+        fetch(`${API_BASE}/api/tracking/update`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${data.session?.access_token}` },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             token, lat: null, lng: null, status,
             artisanNom: nom,
@@ -1231,7 +1230,7 @@ export default function MobileDashboard() {
             missionAdresse: booking.address || '',
             photos: [], startedAt: new Date().toISOString(),
           }),
-        })).catch(() => toast.error('Erreur de mise à jour du suivi'))
+        }).catch(() => toast.error('Erreur de mise à jour du suivi'))
       })
     }
 
@@ -1251,9 +1250,9 @@ export default function MobileDashboard() {
     const booking = bookings.find(b => b.id === bookingId)
     if (!booking) return
     const nom = artisan?.company_name || artisan?.user_metadata?.full_name || 'Artisan'
-    supabase.auth.getSession().then(({ data }) => fetch(`${API_BASE}/api/tracking/update`, {
+    fetch(`${API_BASE}/api/tracking/update`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${data.session?.access_token}` },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         token, lat: null, lng: null, status,
         artisanNom: nom,
@@ -1262,7 +1261,7 @@ export default function MobileDashboard() {
         missionAdresse: booking.address || '',
         photos: [],
       }),
-    })).catch(() => toast.error('Erreur de mise à jour du statut de suivi'))
+    }).catch(() => toast.error('Erreur de mise à jour du statut de suivi'))
   }
 
   const stopTracking = (bookingId: string) => {
@@ -1270,9 +1269,7 @@ export default function MobileDashboard() {
     if (intervalId) { clearInterval(intervalId); delete trackingIntervalsRef.current[bookingId] }
     const token = activeTrackings[bookingId]
     if (token) {
-      supabase.auth.getSession()
-        .then(({ data }) => fetch(`${API_BASE}/api/tracking/${token}`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${data.session?.access_token}` } }))
-        .catch(() => toast.error('Impossible d\'arrêter le suivi GPS'))
+      fetch(`${API_BASE}/api/tracking/${token}`, { method: 'DELETE' }).catch(() => toast.error('Impossible d\'arrêter le suivi GPS'))
     }
     setActiveTrackings(prev => { const n = { ...prev }; delete n[bookingId]; return n })
   }

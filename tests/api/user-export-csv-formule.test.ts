@@ -1,14 +1,16 @@
 // @vitest-environment node
 // tests/api/user-export-csv-formule.test.ts — GET /api/user/export-csv (test d'intrusion du 18/12/2026, constat F5).
 // Nom, téléphone et notes d'une réservation sont saisis par le client et l'export s'ouvre dans l'Excel de l'artisan :
-//   - une cellule qui commence par =, +, -, @, une tabulation ou un retour chariot sort préfixée d'une apostrophe ;
-//   - les guillemets restent doublés ; un « ; » ou un retour chariot met aussi la cellule entre guillemets (Excel réglé
-//     en français coupe les colonnes au « ; ») ;
+//   - une cellule qui commence par =, +, -, @, une tabulation ou un retour chariot sort préfixée d'une apostrophe, de
+//     même que chaque morceau qui suit un « ; » ou un retour à la ligne : Excel réglé en français ou en portugais coupe
+//     ce fichier au « ; » et n'y reconnaît pas les guillemets (relecture par tests/helpers/lecteur-csv.ts) ;
+//   - les guillemets restent doublés ;
 //   - un montant négatif reste un nombre.
 // Données fictives seulement.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
+import { cellulesFormules } from '../helpers/lecteur-csv'
 
 type Ligne = Record<string, unknown>
 
@@ -100,8 +102,15 @@ describe('GET /api/user/export-csv — injection de formule (F5)', () => {
   it('réservations : notes @… avec « ; » et retour chariot entre guillemets, prix négatif intact', async () => {
     expect(await exporter('bookings')).toEqual([
       'date,creneau,client,email,telephone,service,statut,prix_ttc,notes,cree_le',
-      `2026-12-02,09:00,${CELLULE_NOM},client@example.com,'+33 6 00 00 00 00,Plomberie,completed,-12.5,"'@SOMME(A1:A2);=1+1\r=2+2",${JOUR}`,
+      `2026-12-02,09:00,${CELLULE_NOM},client@example.com,'+33 6 00 00 00 00,Plomberie,completed,-12.5,"'@SOMME(A1:A2);'=1+1\r'=2+2",${JOUR}`,
     ])
+  })
+
+  it.each([';', ','])('relu au séparateur « %s » : aucune cellule ne commence par une formule', async (separateur) => {
+    h.etat.utilisateurs[CLIENT].user_metadata.phone = 'x;=HYPERLINK(CHAR(104)&A2);y'
+    for (const type of ['clients', 'bookings']) {
+      expect(cellulesFormules((await exporter(type)).join('\n'), separateur)).toEqual([])
+    }
   })
 
   it('revenus : montants négatifs restés des nombres', async () => {

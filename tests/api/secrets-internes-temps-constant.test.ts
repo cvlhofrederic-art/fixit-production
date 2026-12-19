@@ -201,17 +201,31 @@ describe('/api/tenders/scan — x-cron-secret, ou « Authorization: Bearer <clé
   })
 })
 
-describe('Aucune comparaison de secret par égalité de chaînes dans ces trois routes', () => {
+// Le temps constant ne se voit pas dans une réponse : ce contrôle du source garde F12 et F13 dans ces trois routes et
+// dans les quatorze du premier passage. Il échoue sur leurs anciennes gardes (égalité avec un secret, avec
+// « Bearer ${secret} », ou includes de la clé service).
+describe('Aucune comparaison de secret par égalité de chaînes (F12, F13)', () => {
   const lire = (chemin: string) => readFileSync(join(process.cwd(), chemin), 'utf8')
+  const synchronisations = ['decp-13', 'sitadel-13', 'mairies-13', 'base-gov-pt', 'ted-porto', 'obras-porto']
 
   it.each([
     ['app/api/send-kyc-email/route.ts', 'secretBrutValide('],
     ['app/api/syndic/lea-documents/process/route.ts', 'secretBrutValide('],
     ['app/api/tenders/scan/route.ts', 'secretCronValide('],
+    ['app/api/cron/booking-reminder/route.ts', 'secretCronValide('],
+    ['app/api/cron/devis-reminder/route.ts', 'secretCronValide('],
+    ['app/api/cron/referral/route.ts', 'secretCronValide('],
+    ['app/api/cron/scan-marches/route.ts', 'secretCronValide('],
+    ['app/api/cron/run-automations/route.ts', 'secretBrutValide('],
+    ['app/api/email-agent/poll/route.ts', 'secretBrutValide('],
+    ['app/api/email-agent/webhook/route.ts', 'secretBrutValide('],
+    ['app/api/admin/ingest-legal-corpus-pt/route.ts', 'secretBrutValide('],
+    ...synchronisations.map((nom) => [`app/api/sync/${nom}/route.ts`, 'secretCronValide(']),
   ])('%s passe par %s', (chemin, aide) => {
     const source = lire(chemin)
     expect(source).toContain(aide)
-    expect(source).not.toMatch(/[!=]==\s*process\.env\.(CRON_SECRET|INTERNAL_API_SECRET|SUPABASE_SERVICE_ROLE_KEY)/)
-    expect(source).not.toMatch(/\.includes\(\s*serviceKey\s*\)/)
+    expect(source).not.toMatch(/[!=]==\s*[\w.]*(secret|servicekey|service_role)|(secret|servicekey|service_role)\w*\s*[!=]==/i)
+    expect(source).not.toMatch(/[!=]==\s*`Bearer \$\{/)
+    expect(source).not.toMatch(/\.includes\(\s*[\w.]*(servicekey|service_role)/i)
   })
 })

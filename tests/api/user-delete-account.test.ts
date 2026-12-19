@@ -263,7 +263,7 @@ describe('décision C16 : syndic, super admin et « vue en tant que » refusés 
   const SOCIETE_C16 = '0e000000-0000-4000-8000-000000000002'
   const EMAIL = 'compte@exemple.test'
   const JETON_C16 = `TRK-${'0'.repeat(29)}C16` // format émis : « TRK- » puis 32 caractères hexadécimaux
-  const connecterC16 =(appMetadata: Record<string, unknown>) => {
+  const connecterC16 = (appMetadata: Record<string, unknown>) => {
     simulQr.user = { id: ID, email: EMAIL, app_metadata: appMetadata }
     authQr.comptes = [{ id: ID, email: EMAIL, app_metadata: { ...appMetadata }, user_metadata: {} }]
   }
