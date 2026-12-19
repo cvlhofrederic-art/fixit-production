@@ -94,6 +94,7 @@ const TEXTES = {
     lienReservation: fr.proDash.settings.lienReservation,
     agenda: fr.proDash.settings.parametresAgenda, validationAuto: fr.proDash.settings.validationAutoRdv,
     paiement: 'Informations de paiement', zones: 'Zones d', conditions: 'Visite et démarrage des travaux',
+    paiementIllisible: 'Vos informations de paiement n’ont pas pu être lues. Rechargez la page pour les afficher et les modifier.',
     mentionsLegales: 'Informations légales (Kbis)',
     ongletDept: '📍 Département', ongletVille: '🏙️ Ville', aideClavier: '↑↓ naviguer',
   },
@@ -105,6 +106,7 @@ const TEXTES = {
     lienReservation: pt.proDash.settings.lienReservation,
     agenda: pt.proDash.settings.parametresAgenda, validationAuto: pt.proDash.settings.validationAutoRdv,
     paiement: 'Informações de pagamento', zones: 'Zonas de intervenção', conditions: 'Visita e início da obra',
+    paiementIllisible: 'Não foi possível ler as suas informações de pagamento. Recarregue a página para as ver e alterar.',
     mentionsLegales: 'Informações legais (Certidão permanente)',
     ongletDept: '📍 Distrito', ongletVille: '🏙️ Localidade', aideClavier: '↑↓ navegar',
   },
@@ -175,12 +177,18 @@ const adressesLues = () => vi.mocked(fetch).mock.calls.map(([adresse]) => String
 
 const LANGUES = ['fr', 'pt'] as const
 const SITE = process.env.NEXT_PUBLIC_APP_URL || 'https://vitfix.io'
-// Le comptable (fiche entière) et le salarié de terrain (fiche réduite à l'en-tête). Le lien de réservation mène à la
-// fiche publique de la société : par son adresse, ou par son identifiant (/artisan/<id> y redirige), jamais par le
-// compte du salarié, qui n'a pas de fiche.
+// Le comptable (fiche entière) et le salarié de terrain (fiche réduite à l'en-tête, sans l'adresse publique). Le lien de
+// réservation mène à la fiche publique de la société : par son adresse, ou par son identifiant (la page redirige vers
+// l'adresse quand la fiche en a une), jamais par le compte du salarié, qui n'a pas de fiche. Fiche d'une Lda.
+// portugaise : sa page portugaise (voir « fiche en portugais » plus bas) ; d'une société française : /artisan/<…>.
 const CAS_LECTURE_SEULE = LANGUES.flatMap((langue) => [
   { langue, fiche: 'entière', artisan: INVITE, lien: `${SITE}/artisan/exemple-construcoes` },
-  { langue, fiche: 'réduite à l’en-tête', artisan: INVITE_EN_TETE, lien: `${SITE}/artisan/fiche-societe` },
+  { langue, fiche: 'réduite à l’en-tête', artisan: INVITE_EN_TETE, lien: `${SITE}/pt/empresa/fiche-societe` },
+  {
+    langue, fiche: 'réduite à l’en-tête, société française',
+    artisan: { ...INVITE_EN_TETE, language: 'fr', legal_form: 'SARL' } as unknown as Artisan,
+    lien: `${SITE}/artisan/fiche-societe`,
+  },
 ])
 
 describe('Mon profil en lecture seule (compte invité sans droit sur la fiche de sa société)', () => {
@@ -348,6 +356,23 @@ describe('Mon profil en lecture seule (compte invité sans droit sur la fiche de
     await afficherMonProfil(langue, { orgRole, artisan })
     expect(champs(carte(TEXTES[langue].lienReservation)).map((champ) => champ.value)).toEqual([lien])
   })
+
+  // Fiche en portugais (`language` 'pt') : le lien mène à sa page portugaise (getProfilePath), /pt/empresa/ pour une
+  // société, /pt/profissional/ sinon. /artisan/<…> renvoyait toujours vers la fiche française (next.config) : le client
+  // portugais d'une société portugaise réservait sur une page en français. Sans adresse publique, l'identifiant de la
+  // fiche : la page portugaise le lit, et redirige vers l'adresse quand la fiche en a une. Une fiche en français garde
+  // /artisan/<…>.
+  const PT = { language: 'pt' }
+  it.each(LANGUES.flatMap((langue) => [
+    { langue, compte: 'artisan portugais', orgRole: 'artisan', artisan: { ...TITULAIRE, ...PT }, lien: `${SITE}/pt/profissional/exemple-renovation` },
+    { langue, compte: 'gérant d’une Lda.', orgRole: 'pro_societe', artisan: { ...TITULAIRE, ...PT, legal_form: 'Lda.' }, lien: `${SITE}/pt/empresa/exemple-renovation` },
+    { langue, compte: 'gérant d’une Lda. sans adresse', orgRole: 'pro_societe', artisan: { ...SANS_ADRESSE, ...PT, legal_form: 'Lda.' }, lien: `${SITE}/pt/empresa/fiche-1` },
+    { langue, compte: 'comptable d’une Lda.', orgRole: 'pro_societe', artisan: { ...INVITE, ...PT, legal_form: 'Lda.' }, lien: `${SITE}/pt/empresa/exemple-construcoes` },
+    { langue, compte: 'artisan français', orgRole: 'artisan', artisan: { ...TITULAIRE, language: 'fr' }, lien: `${SITE}/artisan/exemple-renovation` },
+  ]))('$langue, $compte : le lien de réservation dans la langue de la fiche', async ({ langue, orgRole, artisan, lien }) => {
+    await afficherMonProfil(langue, { orgRole, artisan: artisan as unknown as Artisan })
+    expect(champs(carte(TEXTES[langue].lienReservation)).map((champ) => champ.value)).toEqual([lien])
+  })
 })
 
 describe('Mon profil d’un salarié de terrain (fiche de sa société réduite à l’en-tête)', () => {
@@ -426,9 +451,18 @@ describe('Mon profil modifiable (artisan, gérant titulaire, invité avec le dro
     expect(boutonsDEcriture(page).filter((b) => (b.textContent ?? '').startsWith('💾'))).toHaveLength(6)
   })
 
-  it.each(LANGUES)('%s : lecture des modes refusée → la carte de paiement reste, comme avant', async (langue) => {
-    await afficherMonProfil(langue, { paiement: 'refuse', artisan: TITULAIRE })
-    expect(screen.getByText(TEXTES[langue].paiement)).toBeInTheDocument()
+  // Modes de paiement illisibles (lecture refusée ou en panne, pas de session) : la carte reste, mais sans les modes par
+  // défaut ni « Enregistrer ». Un clic écrivait ces modes vides à la place des siens, IBAN compris.
+  it.each(CAS_MODIFIABLES.flatMap((cas) => [
+    { ...cas, lecture: 'refusée', paiement: 'refuse' as Paiement, sansSession: false },
+    { ...cas, lecture: 'sans session', paiement: 'lu' as Paiement, sansSession: true },
+  ]))('$orgRole, $langue, lecture $lecture : la carte de paiement le dit, sans modes par défaut ni « Enregistrer »', async ({ langue, orgRole, artisan, paiement, sansSession }) => {
+    if (sansSession) session.jeton = null
+    await afficherMonProfil(langue, { orgRole, artisan, paiement })
+    const cartePaiement = carte(TEXTES[langue].paiement)
+    expect(cartePaiement.textContent).toContain(TEXTES[langue].paiementIllisible)
+    expect(champs(cartePaiement)).toHaveLength(0)
+    expect(boutons(cartePaiement)).toHaveLength(0)
   })
 })
 

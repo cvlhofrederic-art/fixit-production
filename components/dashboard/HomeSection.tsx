@@ -513,16 +513,16 @@ export default function HomeSection({
                       const deadlineLabel = c.dateFin ? new Date(c.dateFin).toLocaleDateString(dateLocale, { day: '2-digit', month: 'short' }) : '—'
                       return (
                         <tr key={c.id} style={{ cursor: 'pointer' }} onClick={() => navigateTo('chantiers')}>
-                          <td style={{ fontWeight: 600, maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: isRetard ? '#C62828' : undefined }}>
+                          <td style={{ fontWeight: 600, maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: isRetard ? 'var(--tv-red, #C62828)' : undefined }}>
                             {c.titre}{isRetard ? ' ⚠️' : ''}
                           </td>
                           <td style={{ fontSize: 11 }}>{c.equipe || '—'}</td>
                           <td>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                              <div style={{ flex: 1, height: 6, borderRadius: 3, background: '#EEE', minWidth: 60 }}>
+                              <div className="tdb-piste" style={{ flex: 1, height: 6, borderRadius: 3, background: '#EEE', minWidth: 60 }}>
                                 <div style={{ width: `${avc}%`, height: '100%', borderRadius: 3, background: color }} />
                               </div>
-                              <span style={{ fontSize: 10, fontWeight: 600, minWidth: 28 }}>{avc}%</span>
+                              <span className="tdb-pct" style={{ fontSize: 10, fontWeight: 600, minWidth: 28 }}>{avc}%</span>
                             </div>
                           </td>
                           <td style={{ fontSize: 11 }}>{deadlineLabel}</td>

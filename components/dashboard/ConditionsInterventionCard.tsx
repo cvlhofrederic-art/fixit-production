@@ -219,14 +219,14 @@ export default function ConditionsInterventionCard({ isV5, ficheId, conditionsDe
   return (
     <div className={isV5 ? 'v5-card' : 'v22-card'}>
       <div className={isV5 ? '' : 'v22-card-head'}>
-        <div className={isV5 ? 'v5-st' : 'v22-card-title'}>{isPt ? '🕑 Visita e início da obra' : '🕑 Visite et démarrage des travaux'}</div>
+        <div className={isV5 ? 'v5-st' : 'v22-card-title'}><span className="emoji-retro emoji-titre">🕑</span> {isPt ? 'Visita e início da obra' : 'Visite et démarrage des travaux'}</div>
       </div>
       <div className={isV5 ? '' : 'v22-card-body'}>
         <p className="set-toggle-desc" style={{ marginBottom: 12 }}>
           {aideConditions(isPt, lectureSeule)}
         </p>
         {lectureImpossible && (
-          <p role="alert" className="set-toggle-desc" style={{ color: '#C62828', marginBottom: 12 }}>
+          <p role="alert" className="set-toggle-desc" style={{ color: 'var(--tv-red, #C62828)', marginBottom: 12 }}>
             {messageLectureImpossible(isPt, lectureSeule)}
           </p>
         )}
@@ -364,7 +364,7 @@ export default function ConditionsInterventionCard({ isV5, ficheId, conditionsDe
 
         {/* Aperçu de ce que voit le client */}
         {apercu && !conditionsSansContenu(apercu) && (
-          <div style={{ marginTop: 12, padding: 10, border: '1px dashed #D0D0D0', borderRadius: 6 }}>
+          <div className="encadre-doux cond-apercu" style={{ marginTop: 12, padding: 10, border: '1px dashed #D0D0D0', borderRadius: 6 }}>
             <div className="set-toggle-desc" style={{ fontWeight: 600 }}>{isPt ? 'O que o cliente vê' : 'Ce que voit le client'}</div>
             <ConditionsInterventionAffichage conditions={apercu} langue={langue} variante="carte" aujourdhui={aujourdhui} />
           </div>

@@ -918,7 +918,7 @@ function DevisSectionV5({
         >
           <div onClick={(e) => e.stopPropagation()} style={{ background: '#fff', borderRadius: 8, padding: 24, maxWidth: 460, width: '90%', boxShadow: '0 20px 40px rgba(0,0,0,0.25)' }}>
             <h3 className="fen-rapide-titre" style={{ margin: '0 0 4px', fontSize: 18 }}>{tx('Facturer le devis {numero}', { numero: factureChoiceDevis.docNumber || '' })}</h3>
-            <p style={{ margin: '0 0 16px', fontSize: 13, color: '#666' }}>{tx('Choisissez le type de facture à émettre.')}</p>
+            <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--tv-text-secondary, #666)' }}>{tx('Choisissez le type de facture à émettre.')}</p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {/* BTP (03/12/2026) : la facture totale dit quand les travaux sont finis (date de prestation), entre le début du
                   chantier (à défaut la date du devis) et aujourd'hui ; aujourd'hui par défaut. Placé AVANT le bouton « Facture
@@ -932,9 +932,9 @@ function DevisSectionV5({
                     max={dateDuJourLocale()}
                     min={borneBasseFinTravaux(factureChoiceDevis)?.date}
                     onChange={(e) => setFinTravauxSaisie({ devis: factureChoiceDevis, date: e.target.value })}
-                    style={{ padding: '4px 6px', border: '1px solid #ddd', borderRadius: 4, fontSize: 13 }}
+                    style={{ padding: '4px 6px', border: '1px solid var(--tv-border, #ddd)', borderRadius: 4, fontSize: 13 }}
                   />
-                  <span style={{ fontSize: 11, color: '#888' }}>{tx('(date de prestation de la facture totale)')}</span>
+                  <span className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #888)' }}>{tx('(date de prestation de la facture totale)')}</span>
                 </label>
               )}
               <button
@@ -947,10 +947,10 @@ function DevisSectionV5({
                   if (orgRole === 'pro_societe') void emettreFactureTotale(d, finTravaux ?? '')
                   else convertDevisToFacture(d)
                 }}
-                style={{ padding: '12px 16px', borderRadius: 6, border: '1px solid #ddd', background: '#fff', cursor: 'pointer', textAlign: 'left', fontSize: 14, fontWeight: 600 }}
+                style={{ padding: '12px 16px', borderRadius: 6, border: '1px solid var(--tv-border, #ddd)', background: '#fff', cursor: 'pointer', textAlign: 'left', fontSize: 14, fontWeight: 600 }}
               >
                 {tx('Facture totale')}
-                <div style={{ fontSize: 12, color: '#666', fontWeight: 400, marginTop: 2 }}>
+                <div style={{ fontSize: 12, color: 'var(--tv-text-mid, #666)', fontWeight: 400, marginTop: 2 }}>
                   {orgRole === 'pro_societe'
                     ? tx('Émet directement la facture avec les montants du devis (acomptes déjà facturés déduits).')
                     : tx('Convertit le devis en facture (montant total).')}
@@ -967,7 +967,7 @@ function DevisSectionV5({
               </button>
             </div>
             <div className="fen-rapide-pied" style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
-              <button type="button" onClick={() => setFactureChoiceDevis(null)} style={{ padding: '8px 16px', borderRadius: 4, border: '1px solid #ddd', background: '#fff', cursor: 'pointer' }}>{tx('Annuler')}</button>
+              <button type="button" onClick={() => setFactureChoiceDevis(null)} style={{ padding: '8px 16px', borderRadius: 4, border: '1px solid var(--tv-border, #ddd)', background: '#fff', cursor: 'pointer' }}>{tx('Annuler')}</button>
             </div>
           </div>
         </div>

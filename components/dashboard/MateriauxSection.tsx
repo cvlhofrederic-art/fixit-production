@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { useLocale } from '@/lib/i18n/context'
+import { lignePreremplie } from '@/lib/devis-prerempli'
+import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
 import { safeMarkdownToHTML } from '@/lib/sanitize'
 import { assainirHtml } from '@/lib/security/assainir-html'
 import { supabase } from '@/lib/supabase'
@@ -13,7 +15,8 @@ interface MatPrice { store: string; price: number; url: string | null }
 interface MatItem { name: string; qty: number; unit: string; category: string; norms: string[]; normDetails: string; prices: MatPrice[]; bestPrice: { store: string; price: number } | null; avgPrice: number }
 interface MatSearch { id: string; date: string; query: string; city: string | null; materials: MatItem[]; totalEstimate: { min: number; max: number } | null }
 interface ProductResult { name: string; description: string; price: number; store: string; url: string; image: string | null; condition: 'new' | 'refurbished' }
-interface ExportLine { id: number; description: string; qty: number; unit: string; priceHT: number; tvaRate: number; totalHT: number }
+// `prixTtc` : repère d'une ligne exportée sur /pt (lib/devis-prerempli.ts, LignePreremplie), retiré par les formulaires.
+interface ExportLine { id: number; description: string; qty: number; unit: string; priceHT: number; tvaRate: number; totalHT: number; prixTtc?: number }
 
 const JOB_PRESETS_FR = [
   { label: '🚿 Chauffe-eau', q: 'Remplacement chauffe-eau thermodynamique 200L' },
@@ -349,12 +352,15 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
   const TVA_REVENTE = 10
   const TVA_ACHAT = 10
   // En portugais, aucun statut ni taux d'IVA n'est affiché : la détection ci-dessus ne connaît que des formes juridiques
-  // françaises (une « Lda » y serait une EI en franchise) et 10 % est le taux français de la rénovation. Les calculs et
-  // l'export vers l'orçamento restent ceux d'avant (devis : sujet à part, à la décision de Frédéric).
+  // françaises (une « Lda » y serait une EI en franchise), 10 % est le taux français de la rénovation, et la forme d'une
+  // société portugaise ne dit pas son régime (une Lda peut relever de l'isenção de l'artigo 53.º du CIVA :
+  // lib/btp/pays-societe.ts). L'export vers l'orçamento laisse le formulaire en décider (handleExportDevis).
   const afficherStatutIva = locale !== 'pt'
 
+  // En portugais, rien n'en est déduit non plus : les montants du panneau restent ce que paie le client, IVA comprise,
+  // comme les lignes exportées (une SARL y perdait 10 % que l'export ne retire pas).
   const getPrixAchatHT = (prixTTC: number) => {
-    if (isAssujetti) return prixTTC / (1 + TVA_ACHAT / 100)
+    if (isAssujetti && afficherStatutIva) return prixTTC / (1 + TVA_ACHAT / 100)
     return prixTTC
   }
 
@@ -376,10 +382,21 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
     if (!currentResults) return
     const exportLines = currentResults.map((m, i) => {
       const prixTTC = m.bestPrice?.price || m.avgPrice || 0
+      const description = `${m.name} — ${m.category}${m.norms?.length ? ` (${m.norms[0]})` : ''}`
+      // Écran portugais : prix de revente donné TVA comprise (prix d'achat c/ IVA plus la marge, ce que paie le client),
+      // au taux normal de l'écran. Le formulaire en tire le prix s/ IVA si le document a l'IVA (regime normal), ou le
+      // garde à 0 % s'il part sans (isenção) : le client paie ce prix dans les deux cas. L'export partait à 0 % même au
+      // regime normal (09/12/2026).
+      if (locale === 'pt') {
+        return lignePreremplie({
+          id: i + 1, description, unite: m.unit || 'u', quantite: m.qty, tauxTva: tauxTvaParDefaut(localeTva(locale)),
+          montantTtc: prixTTC * (1 + globalMarkup / 100),
+        })
+      }
       const priceHT = Math.round(getPrixRevente(prixTTC, globalMarkup) * 100) / 100
       return {
         id: i + 1,
-        description: `${m.name} — ${m.category}${m.norms?.length ? ` (${m.norms[0]})` : ''}`,
+        description,
         qty: m.qty,
         unit: m.unit || 'u',
         priceHT,
@@ -967,7 +984,7 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
                                 )}
                                 <tr style={{ borderTop: `1px solid ${tv.border}` }}>
                                   <td style={{ border: 'none', padding: '6px 0 4px', color: tv.textMid, fontSize: '12px' }}>
-                                    {locale === 'pt' ? 'Custo real s/ IVA do profissional' : 'Coût réel HT artisan'}
+                                    {locale === 'pt' ? 'Custo real do profissional (c/ IVA)' : 'Coût réel HT artisan'}
                                   </td>
                                   <td className="v22-amount" style={{ border: 'none', padding: '6px 0 4px' }}>{Math.round(totalCoutAchatHT)} €</td>
                                 </tr>
@@ -979,7 +996,7 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
                                 </tr>
                                 <tr style={{ borderTop: `1px solid ${tv.border}` }}>
                                   <td style={{ border: 'none', padding: '6px 0 4px', fontWeight: 700, fontSize: '12px' }}>
-                                    {locale === 'pt' ? 'Montante s/ IVA a faturar' : 'Montant HT à facturer'}
+                                    {locale === 'pt' ? 'Preço ao cliente (c/ IVA)' : 'Montant HT à facturer'}
                                   </td>
                                   <td className="v22-amount" style={{ border: 'none', padding: '6px 0 4px', fontWeight: 700 }}>{totalWithMarkup} €</td>
                                 </tr>
@@ -1037,13 +1054,13 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
 
                           <button onClick={handleExportDevis} className={btnPrimaryCls} style={{ width: '100%', padding: '10px 16px', fontWeight: 700, fontSize: '13px' }}>
                             {locale === 'pt'
-                              ? `📄 Exportar para orçamento (${totalWithMarkup} € s/ IVA)`
+                              ? `📄 Exportar para orçamento (${totalWithMarkup} € c/ IVA)`
                               : `📄 Exporter vers un devis (${totalWithMarkup} € HT${isAssujetti ? ` + TVA ${TVA_REVENTE}% = ${Math.round(totalReventeTTC)} € TTC` : ' — TVA non applicable'})`
                             }
                           </button>
                           <p className="v22-ref" style={{ textAlign: 'center', marginTop: '6px' }}>
                             {locale === 'pt'
-                              ? `Preços s/ IVA calculados com margem de ${globalMarkup}%`
+                              ? `Preços c/ IVA, com margem de ${globalMarkup}%`
                               : (isAssujetti
                                 ? `TVA ${TVA_REVENTE}% collectée sur revente · Prix HT client calculés avec marge ${globalMarkup}%`
                                 : `Franchise TVA art. 293B CGI · Marge ${globalMarkup}% sur coût TTC artisan`)
@@ -1192,7 +1209,7 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
                                   {p.price > 0 ? (
                                     <>
                                       {p.price.toFixed(2)} €
-                                      {isBest && <div className="v22-ref" style={{ color: tv.green, textTransform: 'uppercase', fontSize: '9px' }}>{locale === 'pt' ? 'Melhor preço' : 'Meilleur prix'}</div>}
+                                      {isBest && <div className="v22-ref appro-meilleur" style={{ color: tv.green, textTransform: 'uppercase', fontSize: '9px' }}>{locale === 'pt' ? 'Melhor preço' : 'Meilleur prix'}</div>}
                                       {!isBest && saving > 0 && (
                                         <div className="v22-ref" style={{ color: tv.red }}>+{saving.toFixed(2)} €</div>
                                       )}

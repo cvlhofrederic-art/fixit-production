@@ -546,7 +546,7 @@ function StatsV5({ bookings, totalRevenue, services, artisan, locale, orgRole, s
     cumPct += pct
     gradientCss += `${pieColors[i % pieColors.length]} ${start}% ${cumPct}%${i < pieData.length - 1 ? ',' : ''}`
   })
-  if (!gradientCss) gradientCss = '#e0e0e0 0% 100%'
+  if (!gradientCss) gradientCss = 'var(--tv-border, #e0e0e0) 0% 100%'
 
   return (
     <div className="v5-fade">
@@ -620,11 +620,11 @@ function StatsV5({ bookings, totalRevenue, services, artisan, locale, orgRole, s
                 {formatPrice(pieTotal, locale).replace(/\s/g, '')}
               </div>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11 }}>
+            <div className="stats-legende" style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11 }}>
               {pieData.map((p, i) => (
                 <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <div style={{ width: 10, height: 10, borderRadius: 2, background: pieColors[i % pieColors.length], flexShrink: 0 }} />
-                  <span style={{ color: '#666' }}>{p.label} — {formatPrice(p.value, locale)}</span>
+                  <span style={{ color: 'var(--tv-text-mid, #666)' }}>{p.label} — {formatPrice(p.value, locale)}</span>
                 </div>
               ))}
             </div>

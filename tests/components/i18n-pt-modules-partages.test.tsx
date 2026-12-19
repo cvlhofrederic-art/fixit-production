@@ -330,7 +330,7 @@ describe('Referências de obra (CarnetDeVisiteSection)', () => {
       const { container } = render(<LanguageProvider initialLocale="pt"><CarnetDeVisiteSection artisan={ARTISAN} orgRole={orgRole} /></LanguageProvider>)
       await laisserPasser()
       expect(screen.getByText('2025 • Estrutura / Alvenaria • 850 000 € s/ IVA')).toBeInTheDocument()
-      expect(container.querySelector('.v5-al')).toHaveTextContent('💡 Estas referências são visíveis no seu perfil de empresa e valorizam as suas candidaturas a concursos.')
+      expect(container.querySelector('.v5-al')).toHaveTextContent('💡 Estas referências ficam no seu espaço profissional: não aparecem no seu perfil de empresa.')
       verifierPortugais('galerie')
 
       // L'onglet affiché en portugais filtre toujours sur la catégorie enregistrée (« Façade / ITE »).

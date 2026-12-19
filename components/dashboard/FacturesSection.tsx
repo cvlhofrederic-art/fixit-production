@@ -1284,7 +1284,7 @@ export function AcompteQuickModal({
         <h3 id="acompte-modal-title" className="fen-rapide-titre" style={{ margin: '0 0 4px', fontSize: 18 }}>
           {tx('→ Acompte sur facture {numero}', { numero: parent.docNumber })}
         </h3>
-        <p style={{ margin: '0 0 16px', fontSize: 13, color: '#666' }}>
+        <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--tv-text-secondary, #666)' }}>
           {tx("Méthode pro 2026 — facturation d'un versement avant prestation (art. 289 CGI).")}{' '}
           {isFranchise
             ? tx('TVA non applicable (art. 293 B du CGI).')
@@ -1341,7 +1341,7 @@ export function AcompteQuickModal({
                 )
               })}
             </div>
-            <div style={{ fontSize: 11, color: '#888', marginTop: 12 }}>{tx('ou montant personnalisé :')}</div>
+            <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #888)', marginTop: 12 }}>{tx('ou montant personnalisé :')}</div>
           </div>
         )}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12, marginBottom: 12 }}>
@@ -1350,7 +1350,7 @@ export function AcompteQuickModal({
             <input
               type="number" min={1} max={100} step="0.01" value={percentage}
               onChange={(e) => setPercentage(parseFloat(e.target.value) || 0)}
-              style={{ width: '100%', padding: 6, border: '1px solid #ddd', borderRadius: 4 }}
+              style={{ width: '100%', padding: 6, border: '1px solid var(--tv-border, #ddd)', borderRadius: 4 }}
             />
           </label>
           <label style={{ display: 'block', fontSize: 12 }}>
@@ -1358,7 +1358,7 @@ export function AcompteQuickModal({
             <input
               type="number" min={1} value={ordre}
               onChange={(e) => setOrdre(parseInt(e.target.value, 10) || 1)}
-              style={{ width: '100%', padding: 6, border: '1px solid #ddd', borderRadius: 4 }}
+              style={{ width: '100%', padding: 6, border: '1px solid var(--tv-border, #ddd)', borderRadius: 4 }}
             />
           </label>
           <label style={{ display: 'block', fontSize: 12 }}>
@@ -1366,7 +1366,7 @@ export function AcompteQuickModal({
             <input
               type="number" min={1} value={total}
               onChange={(e) => setTotal(parseInt(e.target.value, 10) || 1)}
-              style={{ width: '100%', padding: 6, border: '1px solid #ddd', borderRadius: 4 }}
+              style={{ width: '100%', padding: 6, border: '1px solid var(--tv-border, #ddd)', borderRadius: 4 }}
             />
           </label>
         </div>
@@ -1380,7 +1380,7 @@ export function AcompteQuickModal({
                 onClick={() => setPercentage(preset)}
                 style={{
                   padding: '4px 10px', fontSize: 11, borderRadius: 4,
-                  border: `1px solid ${percentage === preset ? 'var(--tv-primary, var(--primary-yellow, #FFC107))' : '#ddd'}`,
+                  border: `1px solid ${percentage === preset ? 'var(--tv-primary, var(--primary-yellow, #FFC107))' : 'var(--tv-border, #ddd)'}`,
                   background: percentage === preset ? 'var(--tv-primary-bg, rgba(255, 193, 7, 0.15))' : '#fff',
                   cursor: 'pointer', fontWeight: percentage === preset ? 700 : 500,
                 }}
@@ -1400,18 +1400,19 @@ export function AcompteQuickModal({
             placeholder={echeanceEnPortugais
               ? tx('À la signature / Mi-chantier / Livraison / …')
               : 'À la signature / Mi-chantier / Livraison / …'}
-            style={{ width: '100%', padding: 6, border: '1px solid #ddd', borderRadius: 4 }}
+            style={{ width: '100%', padding: 6, border: '1px solid var(--tv-border, #ddd)', borderRadius: 4 }}
           />
         </label>
         <div className="fen-rapide-pied" style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-          <button type="button" onClick={onClose} style={{ padding: '8px 16px', borderRadius: 4, border: '1px solid #ddd', background: '#fff', cursor: 'pointer' }}>{tx('Annuler')}</button>
+          <button type="button" onClick={onClose} style={{ padding: '8px 16px', borderRadius: 4, border: '1px solid var(--tv-border, #ddd)', background: '#fff', cursor: 'pointer' }}>{tx('Annuler')}</button>
           <button
             type="button"
             disabled={!valid}
             onClick={() => onConfirm({ percentage, ordre, total, declencheur: declencheur.trim() })}
+            className="factures-valider"
             style={{
               padding: '8px 16px', borderRadius: 4, border: 'none',
-              background: valid ? 'var(--tv-primary-fill, var(--primary-yellow, #FFC107))' : '#ddd',
+              background: valid ? 'var(--tv-primary-fill, var(--primary-yellow, #FFC107))' : 'var(--tv-primary-fill, #ddd)',
               color: '#111', fontWeight: 700, cursor: valid ? 'pointer' : 'not-allowed',
             }}
           >
@@ -1471,10 +1472,10 @@ function AvoirQuickModal({
         <h3 id="avoir-modal-title" className="fen-rapide-titre" style={{ margin: '0 0 4px', fontSize: 18, color: 'var(--tv-red, #7A1F1F)' }}>
           {tx('→ Avoir (note de crédit) sur {numero}', { numero: parent.docNumber })}
         </h3>
-        <p style={{ margin: '0 0 16px', fontSize: 13, color: '#666' }}>
+        <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--tv-text-secondary, #666)' }}>
           {tx("Méthode pro BTP 2026 — annulation totale ou partielle d'une facture émise. Rectification TVA collectée par l'émetteur / déductible par le preneur (art. 272 CGI + BOI-TVA-DECLA-30-20-20-30 §70).")}
         </p>
-        <div className="fen-rapide-bloc" style={{ background: 'var(--tv-red-bg, rgba(211, 47, 47, 0.05))', border: '1px solid rgba(211, 47, 47, 0.3)', borderRadius: 6, padding: 12, marginBottom: 16, fontSize: 12 }}>
+        <div className="fen-rapide-bloc" style={{ background: 'var(--tv-red-bg, rgba(211, 47, 47, 0.05))', border: '1px solid var(--tv-red-bg, rgba(211, 47, 47, 0.3))', borderRadius: 6, padding: 12, marginBottom: 16, fontSize: 12 }}>
           <div><strong>{tx('Facture annulée :')}</strong> {parent.docNumber} {isPt ? '·' : '—'} {formatMontant(parentTotal)} €</div>
           <div style={{ marginTop: 4, color: 'var(--tv-red, #7A1F1F)' }}><strong>{tx('Total avoir :')}</strong> {formatMontant(-parentTotal)} € {tx('(montants négatifs)')}</div>
         </div>
@@ -1490,7 +1491,7 @@ function AvoirQuickModal({
                 style={{ marginRight: 8 }}
               />
               <strong style={{ fontSize: 13 }}>{opt === 'totale' ? tx('Annulation totale') : tx('Annulation partielle')}</strong>
-              <div style={{ fontSize: 11, color: '#666', marginTop: 3 }}>
+              <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #666)', marginTop: 3 }}>
                 {opt === 'totale' ? tx('Reprend toutes les lignes en négatif') : tx('Sélectionne les lignes à annuler dans le formulaire')}
               </div>
             </label>
@@ -1499,7 +1500,7 @@ function AvoirQuickModal({
         <label style={{ display: 'block', fontSize: 12, marginBottom: 16 }}>
           <span style={{ display: 'block', marginBottom: 4, color: '#444' }}>
             {tx("Motif d'annulation *")}{' '}
-            <span style={{ color: '#999', fontWeight: 400 }}>{tx('(5–500 caractères, preuve fiscale L123-22) — {nombre}/500', { nombre: motifLen })}</span>
+            <span style={{ color: 'var(--tv-text-mid, #999)', fontWeight: 400 }}>{tx('(5–500 caractères, preuve fiscale L123-22) — {nombre}/500', { nombre: motifLen })}</span>
           </span>
           <textarea
             rows={3}
@@ -1510,14 +1511,15 @@ function AvoirQuickModal({
           />
         </label>
         <div className="fen-rapide-pied" style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-          <button type="button" onClick={onClose} style={{ padding: '8px 16px', borderRadius: 4, border: '1px solid #ddd', background: '#fff', cursor: 'pointer' }}>{tx('Annuler')}</button>
+          <button type="button" onClick={onClose} style={{ padding: '8px 16px', borderRadius: 4, border: '1px solid var(--tv-border, #ddd)', background: '#fff', cursor: 'pointer' }}>{tx('Annuler')}</button>
           <button
             type="button"
             disabled={!valid}
             onClick={() => onConfirm({ motif: motif.trim(), type })}
+            className="factures-valider"
             style={{
               padding: '8px 16px', borderRadius: 4, border: 'none',
-              background: valid ? 'var(--tv-red, #D32F2F)' : 'var(--tv-border, #ddd)',
+              background: valid ? 'var(--tv-red, #D32F2F)' : 'var(--tv-red, #ddd)',
               color: '#fff', fontWeight: 700, cursor: valid ? 'pointer' : 'not-allowed',
             }}
           >

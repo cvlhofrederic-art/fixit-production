@@ -111,13 +111,13 @@ function ListingCard({ listing, isPt, onContact, isOwn, isV5 }: {
           {!listing.prix_vente && !listing.prix_location_jour && <span style={{ color: tv.textMuted, fontWeight: 400 }}>{isPt ? 'Preço a negociar' : 'Prix à négocier'}</span>}
         </div>
         {/* Localisation + marque */}
-        <div style={{ fontSize: 11, color: tv.textMuted }}>
+        <div className="mkt-ligne" style={{ fontSize: 11, color: tv.textMuted }}>
           {listing.localisation && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}><MapPin size={11} /> {listing.localisation}</span>}
           {listing.marque && <span> · {listing.marque}{listing.modele ? ` ${listing.modele}` : ''}</span>}
           {listing.annee && <span> · {listing.annee}</span>}
         </div>
         {/* Date + vues */}
-        <div style={{ fontSize: 10, color: tv.textMuted, display: 'flex', justifyContent: 'space-between', marginTop: 'auto', paddingTop: 6, borderTop: `1px solid ${tv.border}` }}>
+        <div className="mkt-ligne" style={{ fontSize: 10, color: tv.textMuted, display: 'flex', justifyContent: 'space-between', marginTop: 'auto', paddingTop: 6, borderTop: `1px solid ${tv.border}` }}>
           <span>{daysAgo(listing.created_at, isPt)}</span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}><Eye size={11} /> {listing.vues}</span>
         </div>
@@ -603,7 +603,7 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
   }
 
   return (
-    <div className={isV5 ? 'v5-fade' : 'animate-fadeIn'}>
+    <div className={isV5 ? 'v5-fade mkt-ecran' : 'animate-fadeIn'}>
       {/* Toast, dans une zone d'annonce toujours présente : les lecteurs d'écran lisent le message qui y apparaît */}
       <div role="status">{toast && (
         <div className="bandeau-ecran" style={{ position: 'fixed', top: 80, right: 24, zIndex: 9999, background: isV5 ? '#fff' : tv.surface, border: `1px solid ${isV5 ? '#E8E8E8' : tv.border}`, borderRadius: isV5 ? 6 : 8, padding: '10px 16px', fontSize: 13, fontWeight: 600, boxShadow: '0 4px 20px rgba(0,0,0,0.15)' }}>
@@ -660,7 +660,7 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
           <button key={t.key} onClick={() => setTab(t.key)} className={isV5 ? `v5-tab-b${tab === t.key ? ' active' : ''}` : `v22-tab${tab === t.key ? ' active' : ''}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
             {t.icon} {t.label}
             {t.count != null && t.count > 0 && (
-              <span style={{ marginLeft: 6, background: isV5 ? 'var(--v5-primary-yellow)' : tv.primary, color: isV5 ? '#333' : '#111', borderRadius: 10, padding: '1px 6px', fontSize: 10, fontWeight: 700 }}>
+              <span className="mkt-compteur" style={{ marginLeft: 6, background: isV5 ? 'var(--v5-primary-yellow)' : tv.primary, color: isV5 ? '#333' : '#111', borderRadius: 10, padding: '1px 6px', fontSize: 10, fontWeight: 700 }}>
                 {t.count}
               </span>
             )}
@@ -795,7 +795,7 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
                         {libelleStatutDemande(d.status, isPt)}
                       </span>
                     </div>
-                    <div style={{ fontSize: 10, color: tv.textMuted, marginBottom: d.status === 'pending' ? 10 : 0 }}>
+                    <div className="mkt-date" style={{ fontSize: 10, color: tv.textMuted, marginBottom: d.status === 'pending' ? 10 : 0 }}>
                       {daysAgo(d.created_at, isPt)}
                     </div>
                     {d.status === 'pending' && (
@@ -803,7 +803,7 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
                         <button className={btnPrimaryCls} style={{ fontSize: 11, padding: '5px 14px' }} onClick={() => handleRespond(d, 'accepted', isPt ? 'Pedido aceite. Entraremos em contacto.' : 'Demande acceptée. Nous vous contacterons.')}>
                           <Check size={12} /> {isPt ? 'Aceitar' : 'Accepter'}
                         </button>
-                        <button className={btnCls} style={{ fontSize: 11, padding: '5px 14px', color: isV5 ? '#E53935' : tv.red }} onClick={() => handleRespond(d, 'rejected', isPt ? 'Lamentamos, não está disponível.' : 'Désolé, non disponible.')}>
+                        <button className={btnCls} style={{ fontSize: 11, padding: '5px 14px', color: isV5 ? 'var(--tv-text, #E53935)' : tv.red }} onClick={() => handleRespond(d, 'rejected', isPt ? 'Lamentamos, não está disponível.' : 'Désolé, non disponible.')}>
                           <X size={12} /> {isPt ? 'Recusar' : 'Refuser'}
                         </button>
                       </div>
@@ -909,7 +909,7 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
             </div>
             <div className={isV5 ? '' : 'v22-modal-foot'} style={isV5 ? { display: 'flex', justifyContent: 'flex-end', gap: 8, padding: '0 1rem 1rem' } : undefined}>
               <button className={btnCls} onClick={() => setConfirmDeleteId(null)}>{isPt ? 'Cancelar' : 'Annuler'}</button>
-              <button className={`${btnCls} ${isV5 ? 'v5-btn-d' : ''}`} style={{ background: isV5 ? '#FFEBEE' : tv.red, color: isV5 ? '#E53935' : '#fff', border: isV5 ? '1px solid #E53935' : 'none' }} onClick={() => handleDelete(confirmDeleteId)}>
+              <button className={`mkt-suppr ${btnCls} ${isV5 ? 'v5-btn-d' : ''}`} style={{ background: isV5 ? '#FFEBEE' : tv.red, color: isV5 ? '#E53935' : '#fff', border: isV5 ? '1px solid #E53935' : 'none' }} onClick={() => handleDelete(confirmDeleteId)}>
                 <Trash2 size={12} /> {isPt ? 'Eliminar' : 'Supprimer'}
               </button>
             </div>

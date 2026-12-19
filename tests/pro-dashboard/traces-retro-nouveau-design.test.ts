@@ -83,12 +83,38 @@ const CLASSES = [
   'ch-bar', 'ch-bar-v', 'ch-bar-lb', 'libelle-champ', 'bouton-fichier', 'champ-lien', 'bouton-copier',
   // Relectures du 18/12/2026 : absences du mois et de la semaine de l'agenda, encadré d'impact de la Météo.
   'pastille-mois', 'absence-entete', 'impact-meteo',
+  // Étiquettes jaunes (18/12/2026) : bandeau d'en-tête écrit en ligne, effacé sous l'étiquette ; titre des modules ;
+  // profil fiscal du BTP (rembourrage écrit en ligne gardé pour le Rétro).
+  'carte-entete', 'titre-modules', 'carte-profil-fiscal',
+  // Troisième passe (18/12/2026) : états avec données (lignes, détails, fenêtres remplies).
+  'agd-ev', 'agd-journee', 'agd-legende', 'agd-mois', 'agd-mois-texte', 'agd-rdv-corps', 'agd-rdv-motif',
+  'appro-meilleur', 'bot-action', 'bot-aide', 'chant-adresse', 'chant-docs', 'chant-docs-btn', 'chant-docs-vide',
+  'chant-ecart', 'chant-etat', 'chant-pastille', 'chant-statut', 'chant-statut-lu', 'chrono-detail', 'clients-fiche',
+  'compta-charge-val', 'compta-lea-aide', 'compta-lea-role', 'compta-tva-solde', 'comptes-aide', 'comptes-avatar',
+  'comptes-pastille', 'comptes-restaurer', 'comptes-sous-info', 'cond-apercu', 'conformite-verif', 'cpro-entete',
+  'cpro-heure', 'cpro-nom', 'dep-conta', 'dep-liste', 'devart-desc', 'devart-desc-btns', 'devart-etapes',
+  'devart-import', 'devart-nom-table', 'devart-pastille', 'devart-photos', 'devart-resultat', 'devart-scanner',
+  'devart-table-perso', 'devart-tva-mention', 'devbtp-ajout-table', 'devbtp-alerte', 'devbtp-alerte-jaune',
+  'devbtp-bascule', 'devbtp-choix', 'devbtp-detail', 'devbtp-etapes', 'devbtp-liste', 'devbtp-photos', 'devbtp-pied',
+  'devbtp-titre-table', 'docs-indice', 'eq-choix-membres', 'eq-decomposition', 'eq-finances', 'eq-inactif',
+  'eq-mode-calcul', 'eq-rubrique', 'eq-source', 'eq-sous-info', 'eqj-bloc', 'eqj-jour', 'eqj-note', 'factures-valider',
+  'gantt-cadre', 'gantt-col-titre', 'gantt-compteur', 'gantt-etiquette', 'gantt-intitule', 'gantt-mois', 'gantt-pct',
+  'gantt-pied', 'gantt-piste', 'gantt-reessayer', 'gantt-sous-info', 'gantt-statut', 'gantt-titre', 'hor-lot',
+  'mkt-compteur', 'mkt-date', 'mkt-ecran', 'mkt-ligne', 'mkt-suppr', 'motifs-etape-txt', 'msg-compteur', 'msg-doc-date',
+  'msg-doc-libelle', 'msg-heure', 'msg-puce', 'mtc-detail', 'mtc-jour', 'ndf-mois', 'ndf-vignette', 'pcli-clients',
+  'pcli-etat', 'pcli-explication', 'pcli-sous-info', 'pipe-total', 'prestbtp-ajout', 'prestbtp-etape', 'profil-logo',
+  'profil-suggestions', 'rap-photo-date', 'rap-sugg-tel', 'rent-barre', 'rent-col', 'rent-petit', 'rfq-cadre',
+  'rfq-extrait', 'rfq-message', 'rfq-nb', 'rfq-retirer', 'salarie-detail', 'stats-legende', 'stt-cand-info',
+  'stt-cand-nom', 'stt-jours', 'stt-offre-ligne', 'stt-proposition', 'stt-sous-ligne', 'tdb-pct', 'tdb-piste',
+  // Décisions au mieux (18/12/2026) : points tranchés sur la demande de Frédéric (« fais au mieux »).
+  'devart-conformite', 'stt-offre-titre', 'lea-avatar-utilisateur', 'profil-options-auto',
 ]
 
 /** Variables de couleur ajoutées les 17 et 18/12/2026 : déclarées par le seul bloc .v5-app.dn-app. */
 const VARIABLES = [
   '--tv-toggle-off', '--tv-info', '--tv-info-bg', '--tv-warn', '--tv-warn-bg', '--tv-vio', '--tv-vio-bg', '--tv-av-g',
   '--tv-av-b', '--tv-av-o', '--tv-av-y', '--tv-avatar-bg', '--tv-avatar-text', '--tv-warn-ink',
+  '--tv-absence-bg',
 ]
 
 describe('traces du design Rétro, reprises par le nouveau design seulement', () => {
@@ -270,5 +296,63 @@ describe('traces du design Rétro, reprises par le nouveau design seulement', ()
     const listes = regles(horsAtRegles).map(regle => regle.selecteurs.map(s => s.replaceAll(/\s+/g, ' ')).sort().join(', '))
     expect(listes.length).toBeGreaterThan(700)
     expect(listes.filter((liste, i) => listes.indexOf(liste) !== i)).toEqual([])
+  })
+
+  it("étiquettes jaunes des titres de carte et logo d'un seul tenant (18/12/2026)", () => {
+    const toutes = regles(feuille)
+    const corps = (selecteur: string) => toutes.filter(r => r.selecteurs.includes(selecteur)).map(r => r.corps).join('\n')
+    // Logo : « FIX » (balise b) reste dans la police du logo. Sans cela, la police du texte, posée en !important sur
+    // tout élément du nouveau design, le remplaçait et le navigateur le penchait lui-même.
+    expect(corps('.dn-app .dn-logo b')).toContain('font-family: var(--dn-display) !important')
+    // Étiquette : jaune, en capitales, collée au coin de la carte, et seulement sous la racine du nouveau design.
+    const etiquette = toutes.find(r => r.selecteurs.includes('#artisan-dashboard-v5.dn-app .dvbtp-root .dv-section > .dv-section-t:first-child') && r.corps.includes('background'))
+    expect(etiquette?.corps).toContain('background: var(--dn-yellow) !important')
+    expect(etiquette?.corps).toContain('text-transform: uppercase !important')
+    expect(etiquette?.corps).toContain('border-radius: var(--dn-r) 0 12px 0')
+    expect(etiquette?.selecteurs.every(s => s.startsWith('#artisan-dashboard-v5.dn-app '))).toBe(true)
+    // Carte de module (22 px) : l'étiquette annule le rembourrage ; une carte à rembourrage écrit en ligne n'en a pas.
+    expect(etiquette?.selecteurs.every(s => !s.includes(':where(') || s.includes(':not([style*="padding"])'))).toBe(true)
+    // Ni carte vide, ni fenêtre (son titre reste celui de la fenêtre), ni plages d'intervention (rembourrage propre).
+    expect(etiquette?.selecteurs.filter(s => s.includes(':where(')).every(s => s.includes(':not(.etat-vide):not(.fen-carte):not(.h-card)'))).toBe(true)
+    // Bandeau d'en-tête écrit en ligne (.carte-entete) et résumés de Contas (10 px 14 px) : l'étiquette rejoint le coin.
+    expect(etiquette?.selecteurs).toContain('#artisan-dashboard-v5.dn-app .v5-card > .carte-entete:first-child > .v5-st:first-child')
+    expect(etiquette?.selecteurs).toContain('#artisan-dashboard-v5.dn-app .v5-card[style*="padding: 10px 14px"] > .v5-st:first-child')
+    expect(corps('#artisan-dashboard-v5.dn-app .v5-card > .carte-entete:first-child')).toContain('border-bottom: 0 !important')
+    expect(corps('#artisan-dashboard-v5.dn-app .v5-card[style*="padding: 10px 14px"] > .v5-st:first-child')).toContain('margin: -10px 0 10px -14px !important')
+    // Cartes à rembourrage ou bandeau propres : Horaires (BTP et artisan), graphique du CA, modules, parrainage, Bourse
+    // aux marchés (v22).
+    for (const selecteur of [
+      '.v5-card.h-card > .h-card-h:first-child > .v5-st:first-child', '.h2-card > .h2-sec > .h2-sec-l:first-child > .h2-sec-t',
+      '.cpta-chart-card > .cpta-chart-title:first-child',
+      '.v5-card .titre-modules', '.v5-card > .parr-legende:first-child',
+      '.v22-card:not(.devis-create .v22-card) > .v22-card-head:first-child > .v22-card-title:first-child',
+    ]) expect(etiquette?.selecteurs, selecteur).toContain(`#artisan-dashboard-v5.dn-app ${selecteur}`)
+    // Contenu sous un bandeau effacé : sans rembourrage propre, à 22 px du bord comme dans les autres cartes.
+    expect(corps('#artisan-dashboard-v5.dn-app .v5-card:not(.carte-tableau) > .carte-entete:first-child + [style*="padding"]')).toContain('padding: 0 !important')
+    // Horaires de l'artisan : la rangée du titre passe en tête de la carte, au-dessus de l'astuce, seulement avec :has()
+    // (sans lui, elle recouvrirait l'astuce) ; le recul est porté par le bloc du titre, sinon l'étiquette passe à la ligne.
+    expect(corps('#artisan-dashboard-v5.dn-app .h2-card:has(> .h2-sec) > .h2-sec')).toContain('order: -1')
+    expect(toutes.filter(r => r.selecteurs.some(s => s.includes('.h2-card > .h2-sec')) && /\border\s*:|\bmargin/.test(r.corps)).map(r => r.selecteurs.join(', '))).toEqual([])
+    expect(corps('#artisan-dashboard-v5.dn-app .h2-card:has(> .h2-sec) > .h2-sec > .h2-sec-l:first-child')).toContain('margin-left: -22px')
+    // Bandeaux effacés et rangée des Modules : les actions passent à la ligne plutôt que de déborder.
+    expect(corps('#artisan-dashboard-v5.dn-app .v5-card > .carte-entete:first-child')).toContain('flex-wrap: wrap')
+    expect(corps('#artisan-dashboard-v5.dn-app .v5-card > .carte-entete:first-child')).toContain('column-gap: 8px')
+    expect(corps('#artisan-dashboard-v5.dn-app .v5-card > div:first-child:has(> div:first-child > .titre-modules:first-child)')).toContain('flex-wrap: wrap')
+    // Rembourrage écrit en rem (Modules, parrainage) : le recul aussi, pour rester au coin avec une police agrandie.
+    expect(corps('#artisan-dashboard-v5.dn-app .v5-card .titre-modules')).toContain('-1.25rem')
+    expect(corps('#artisan-dashboard-v5.dn-app .v5-card > .parr-legende:first-child')).toContain('-1.25rem')
+    // Bourse : compteur dans sa casse ; corps sans rembourrage décollé de l'étiquette.
+    const v22 = '#artisan-dashboard-v5.dn-app .v22-card:not(.devis-create .v22-card) > .v22-card-head:first-child'
+    expect(corps(v22 + ' > .v22-card-title:first-child > span[style*="background"]')).toContain('text-transform: none')
+    expect(corps(v22 + ':has(> .v22-card-title:first-child) + [style*="padding: 0px"]')).toContain('margin-top: 10px')
+    // Profil fiscal du BTP : son rembourrage écrit en ligne reste (Rétro identique), l'étiquette se cale dessus.
+    expect(etiquette?.selecteurs).toContain('#artisan-dashboard-v5.dn-app .v5-card.carte-profil-fiscal > .v5-st:first-child')
+    expect(lire('components/dashboard/ComptaBTPSection.tsx')).toContain('<div className={isV5 ? "v5-card carte-profil-fiscal" : "v22-card"} style={{ padding: 20 }}>')
+    // Lien logé dans un titre (« Voir tout → » de l'accueil) : hors de l'étiquette, en haut à droite de la carte.
+    const action = toutes.find(r => r.selecteurs.some(s => s.endsWith('> .v5-st:first-child[style*="flex"] > [style*="margin-left: auto"]')))
+    expect(action?.corps).toContain('position: absolute')
+    // Mon profil : la carte perd le rembourrage de 22 px des cartes du nouveau design, son en-tête s'efface.
+    expect(corps('.v5-app.dn-app .set-layout .v5-card')).toContain('padding: 0')
+    expect(corps('.v5-app.dn-app .set-layout .v5-card > div:first-child')).toContain('padding: 0')
   })
 })

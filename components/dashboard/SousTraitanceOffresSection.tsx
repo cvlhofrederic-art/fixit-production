@@ -313,7 +313,8 @@ export default function SousTraitanceOffresSection({ artisan, orgRole }: { artis
 
   const metierLabel = (id: string) => {
     const m = METIERS.find(m => m.id === id)
-    return m ? `${m.emoji} ${isPt ? m.labelPt : m.label}` : id
+    // Émoji du métier à part : masqué par le nouveau design (la maquette écrit la spécialité seule, .bo-p), gardé en Rétro.
+    return m ? <><span className="emoji-retro emoji-titre">{m.emoji} </span>{isPt ? m.labelPt : m.label}</> : id
   }
 
   const daysLeft = (deadline: string) => {
@@ -414,19 +415,19 @@ export default function SousTraitanceOffresSection({ artisan, orgRole }: { artis
                         <span className={isV5 ? 'v5-badge v5-badge-blue' : 'v22-tag v22-tag-blue'}>{MISSION_LABELS[offer.mission_type]?.[isPt ? 'pt' : 'fr']}</span>
                         <span className={isV5 ? 'v5-badge v5-badge-gray' : 'v22-tag v22-tag-gray'}>{metierLabel(offer.category)}</span>
                       </div>
-                      <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 4 }}>{offer.title}</div>
-                      <div style={{ color: '#999', fontSize: 11 }}>
+                      <div className="stt-offre-titre" style={{ fontWeight: 600, fontSize: 13, marginBottom: 4 }}>{offer.title}</div>
+                      <div className="stt-offre-ligne" style={{ color: 'var(--tv-text-secondary, #999)', fontSize: 11 }}>
                         {offer.location_city}{offer.location_postal && ` (${offer.location_postal})`}
                         {offer.start_date && ` · ${isPt ? 'Início' : 'Début'} ${new Date(offer.start_date).toLocaleDateString('fr-FR')}`}
                         {offer.duration_text && ` · ${offer.duration_text}`}
                       </div>
-                      <div style={{ color: '#666', fontSize: 11, marginTop: 4 }}>
+                      <div className="stt-offre-ligne" style={{ color: 'var(--tv-text-secondary, #666)', fontSize: 11, marginTop: 4 }}>
                         {formatBudget(offer.budget_min, offer.budget_max)}
                         {offer.nb_intervenants_souhaite && ` · ${offer.nb_intervenants_souhaite} ${isPt ? 'profissional(is)' : 'intervenant(s)'}`}
                       </div>
                       <div style={{ marginTop: 6 }}>
                         <span className={isV5 ? 'v5-badge v5-badge-blue' : 'v22-tag v22-tag-blue'}>{offer.candidatures_count} {isPt ? 'candidatura(s)' : 'candidature(s)'}</span>
-                        <span style={{ fontSize: 10, color: '#999', marginLeft: 8 }}>{daysLeft(offer.deadline)} {isPt ? 'dias restantes' : 'jours restants'}</span>
+                        <span className="stt-jours" style={{ fontSize: 10, color: 'var(--tv-text-secondary, #999)', marginLeft: 8 }}>{daysLeft(offer.deadline)} {isPt ? 'dias restantes' : 'jours restants'}</span>
                       </div>
                     </div>
                     <button onClick={() => loadCandidatures(offer)} className={isV5 ? 'v5-btn v5-btn-p v5-btn-sm' : 'v22-btn v22-btn-primary v22-btn-sm'}>
@@ -636,10 +637,10 @@ export default function SousTraitanceOffresSection({ artisan, orgRole }: { artis
                       }
                     </div>
                     <div>
-                      <div style={{ fontWeight: 600, fontSize: 12 }}>
+                      <div className="stt-cand-nom" style={{ fontWeight: 600, fontSize: 12 }}>
                         {cand.artisan_company_name || cand.profile?.company_name || (isPt ? 'Profissional' : 'Artisan')}
                       </div>
-                      <div style={{ fontSize: 10, color: '#999' }}>
+                      <div className="stt-cand-info" style={{ fontSize: 10, color: 'var(--tv-text-secondary, #999)' }}>
                         {cand.profile?.city && cand.profile.city}
                         {cand.experience_years !== undefined && ` · ${cand.experience_years} ${isPt ? 'anos' : 'ans'}`}
                         {(cand.artisan_rating || cand.profile?.rating_avg) && ` · ⭐ ${(cand.artisan_rating || cand.profile?.rating_avg || 0).toFixed(1)}`}
@@ -657,7 +658,7 @@ export default function SousTraitanceOffresSection({ artisan, orgRole }: { artis
                   )}
 
                   {/* Proposition */}
-                  <div style={{ fontSize: 11, color: '#666', marginBottom: 8 }}>
+                  <div className="stt-proposition" style={{ fontSize: 11, color: 'var(--tv-text-secondary, #666)', marginBottom: 8 }}>
                     {isPt ? 'Preço:' : 'Tarif :'} {cand.price.toLocaleString('fr-FR')} &euro;{cand.materials_included ? (isPt ? ' (materiais incluídos)' : ' (matériaux inclus)') : ''}
                     {` · ${cand.timeline}`}
                     {cand.disponibilites && ` · ${isPt ? 'Disponibilidade' : 'Dispo'}: ${cand.disponibilites}`}
