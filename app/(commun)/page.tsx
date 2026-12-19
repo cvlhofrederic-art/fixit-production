@@ -511,22 +511,32 @@ export default function HomePage({ cidadesPt = [], zonaPt = '' }: HomePageProps)
       </section>
 
       {/* ══════ REVIEWS ══════ */}
+      {/* PT (audit SEO de décembre 2026, règle 0.2) : aucune avaliação affichée tant qu'il n'y en a pas de réelle ; les trois
+          témoignages « Avaliação verificada » et « 2 300 avaliações · 4.9 / 5 » étaient inventés. Même discours que /pt/avaliacoes/. */}
       <section className={s.reviews}>
         <div className={`${s.sectionCenter} ${revealClass('reviews-header')}`} data-reveal-id="reviews-header">
-          <span className={s.sectionEyebrow}>{isPt ? 'O QUE DIZEM' : "CE QU'ILS EN DISENT"}</span>
-          <h2 className={s.sectionTitle}>{isPt ? 'Avaliações dos nossos utilizadores' : 'Avis de nos utilisateurs'}</h2>
-          <p className={s.reviewsSubtitle}>{isPt ? 'Mais de 2 300 avaliações verificadas · Nota média ' : 'Plus de 12 000 avis vérifiés · Note moyenne '}<strong>4.9 / 5</strong></p>
+          <span className={s.sectionEyebrow}>{isPt ? 'AVALIAÇÕES' : "CE QU'ILS EN DISENT"}</span>
+          <h2 className={s.sectionTitle}>{isPt ? 'Avaliações dos nossos clientes' : 'Avis de nos utilisateurs'}</h2>
+          {isPt ? (
+            <p className={s.reviewsSubtitle}>
+              Plataforma em fase de lançamento: as primeiras avaliações verificadas serão publicadas após cada intervenção. Não publicamos avaliações fabricadas.{' '}
+              <Link href="/pt/avaliacoes/" style={{ textDecoration: 'underline', fontWeight: 600 }}>Como funcionam as avaliações</Link>
+            </p>
+          ) : (
+            <p className={s.reviewsSubtitle}>Plus de 12 000 avis vérifiés · Note moyenne <strong>4.9 / 5</strong></p>
+          )}
         </div>
+        {!isPt && (
         <div className={`${s.reviewsGrid} ${revealClass('reviews-grid')}`} data-reveal-id="reviews-grid">
           <div className={s.reviewCard}>
             <div className={s.reviewStars}>★★★★★</div>
             <p className={s.reviewText}>{`« ${t('home.review1Text') || "Super rapide, j'ai trouvé un plombier en 30 minutes pour une fuite urgente. L'artisan était ponctuel, professionnel et le prix correspondait exactement au devis."} »`}</p>
             <div className={s.reviewAuthor}>
-              <div className={s.reviewAvatar} style={{ background: '#FFCC80' }}>{isPt ? 'TC' : 'CM'}</div>
+              <div className={s.reviewAvatar} style={{ background: '#FFCC80' }}>CM</div>
               <div>
-                <div className={s.reviewName}>{isPt ? 'Telmo C.' : 'Claire M.'}</div>
-                <div className={s.reviewMeta}>📍 {isPt ? 'Porto' : 'Marseille 13006'}</div>
-                <div className={s.reviewVerified}>✔ {isPt ? 'Avaliação verificada' : 'Avis vérifié'}</div>
+                <div className={s.reviewName}>Claire M.</div>
+                <div className={s.reviewMeta}>📍 Marseille 13006</div>
+                <div className={s.reviewVerified}>✔ Avis vérifié</div>
               </div>
             </div>
           </div>
@@ -534,11 +544,11 @@ export default function HomePage({ cidadesPt = [], zonaPt = '' }: HomePageProps)
             <div className={s.reviewStars}>★★★★★</div>
             <p className={s.reviewText}>{`« ${t('home.review2Text') || "J'utilise Vitfix depuis 6 mois pour tous mes travaux. La réservation en ligne c'est vraiment pratique, plus besoin de courir après les artisans par téléphone."} »`}</p>
             <div className={s.reviewAuthor}>
-              <div className={s.reviewAvatar} style={{ background: '#80DEEA' }}>{isPt ? 'LM' : 'JP'}</div>
+              <div className={s.reviewAvatar} style={{ background: '#80DEEA' }}>JP</div>
               <div>
-                <div className={s.reviewName}>{isPt ? 'Léo M.' : 'Julien P.'}</div>
-                <div className={s.reviewMeta}>📍 {isPt ? 'Marco de Canaveses' : 'Aubagne'}</div>
-                <div className={s.reviewVerified}>✔ {isPt ? 'Avaliação verificada' : 'Avis vérifié'}</div>
+                <div className={s.reviewName}>Julien P.</div>
+                <div className={s.reviewMeta}>📍 Aubagne</div>
+                <div className={s.reviewVerified}>✔ Avis vérifié</div>
               </div>
             </div>
           </div>
@@ -546,15 +556,16 @@ export default function HomePage({ cidadesPt = [], zonaPt = '' }: HomePageProps)
             <div className={s.reviewStars}>★★★★★</div>
             <p className={s.reviewText}>{`« ${t('home.review3Text') || "Depuis Vitfix, je rédige mes devis en quelques minutes au lieu d'une heure. J'ai gagné 15 nouveaux clients ce trimestre sans prospecter."} »`}</p>
             <div className={s.reviewAuthor}>
-              <div className={s.reviewAvatar} style={{ background: '#FFCC80' }}>{isPt ? 'FM' : 'SL'}</div>
+              <div className={s.reviewAvatar} style={{ background: '#FFCC80' }}>SL</div>
               <div>
-                <div className={s.reviewName}>{isPt ? 'Fátima M.' : 'Sébastien L.'}</div>
-                <div className={s.reviewMeta}>📍 {isPt ? 'Lousada' : 'La Ciotat'}</div>
-                <div className={s.reviewVerified}>✔ {isPt ? 'Avaliação verificada' : 'Avis vérifié'}</div>
+                <div className={s.reviewName}>Sébastien L.</div>
+                <div className={s.reviewMeta}>📍 La Ciotat</div>
+                <div className={s.reviewVerified}>✔ Avis vérifié</div>
               </div>
             </div>
           </div>
         </div>
+        )}
       </section>
 
       {/* ══════ ESPACE PRO ══════ */}
@@ -571,7 +582,7 @@ export default function HomePage({ cidadesPt = [], zonaPt = '' }: HomePageProps)
                 isPt ? 'Secretariado dedicado, criação dos seus orçamentos e faturas' : 'Secrétariat dédié, création de vos devis & factures',
                 isPt ? 'Contabilidade IA com declarações de IVA e balanço automatizado' : 'Comptabilité IA avec déclarations TVA et bilan automatisé',
                 isPt ? 'Negociação dos seus orçamentos de materiais com os nossos fornecedores' : 'Négociation de vos devis matériaux avec nos fournisseurs',
-                isPt ? 'Visibilidade junto de milhares de clientes verificados' : 'Visibilité auprès de milliers de clients vérifiés',
+                isPt ? 'Visibilidade junto de clientes da sua zona' : 'Visibilité auprès de milliers de clients vérifiés',
               ].map((feat, i) => (
                 <li key={i}><span className={s.proCheck}>✓</span> {feat}</li>
               ))}
@@ -594,8 +605,15 @@ export default function HomePage({ cidadesPt = [], zonaPt = '' }: HomePageProps)
                   <div className={s.artisanJob}>{isPt ? 'Eletricista, Marco de Canaveses' : 'Serrurier, Marseille 13008'}</div>
                 </div>
                 <div className={s.artisanRating}>
-                  <div className={s.artisanStars}>★★★★★</div>
-                  <div className={s.artisanRatingSub}>4.9 · 127 {isPt ? 'avaliações' : 'avis'}</div>
+                  {/* PT : carte d'exemple du tableau de bord, dite comme telle ; ni note ni nombre d'avaliações (audit de décembre 2026). */}
+                  {isPt ? (
+                    <div className={s.artisanRatingSub}>Exemplo ilustrativo</div>
+                  ) : (
+                    <>
+                      <div className={s.artisanStars}>★★★★★</div>
+                      <div className={s.artisanRatingSub}>4.9 · 127 avis</div>
+                    </>
+                  )}
                 </div>
               </div>
               <div className={s.artisanStats}>

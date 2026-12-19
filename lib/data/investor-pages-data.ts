@@ -55,23 +55,23 @@ VITFIX est votre partenaire local de confiance pour tous vos travaux à Porto. N
 
 Notre service s'adapte parfaitement aux investisseurs à distance : devis détaillé par email, suivi photo régulier via WhatsApp, facturation conforme à la législation portugaise (IVA incluse). Que ce soit pour une rénovation complète avant mise en location Airbnb, des travaux de mise aux normes électriques, ou simplement rafraîchir un bien avant la vente, nos artisans interviennent rapidement et professionnellement.
 
-Les travaux les plus demandés par nos clients français à Porto incluent la rénovation de salles de bain et cuisines, la peinture intérieure, le remplacement de plomberie vétuste, la mise aux normes du tableau électrique, l'installation de climatisation et l'isolation thermique. Chaque intervention est réalisée par un professionnel certifié, avec garantie sur les travaux.`,
+Les travaux les plus courants à Porto incluent la rénovation de salles de bain et cuisines, la peinture intérieure, le remplacement de plomberie vétuste, la mise aux normes du tableau électrique, l'installation de climatisation et l'isolation thermique. Chaque intervention est réalisée par un professionnel certifié, avec garantie sur les travaux.`,
     features: [
       { icon: '🏗️', title: 'Rénovation Complète', description: 'Cuisine, salle de bain, sols, peinture, rénovation intégrale de votre bien à Porto.' },
       { icon: '📱', title: 'Suivi à Distance', description: 'Photos et vidéos WhatsApp à chaque étape. Gérez vos travaux depuis la France.' },
       { icon: '🇫🇷', title: 'Communication Française', description: 'Échangez en français avec notre équipe. Devis et factures en français.' },
       { icon: '💰', title: 'Devis Gratuit Détaillé', description: 'Estimation claire et détaillée sans engagement. Prix transparents, sans surprise.' },
-      { icon: '✅', title: 'Artisans Vérifiés', description: 'Tous nos artisans sont certifiés, assurés et évalués par d\'autres investisseurs.' },
+      { icon: '✅', title: 'Artisans Vérifiés', description: 'Tous nos artisans sont certifiés et assurés.' },
       { icon: '📋', title: 'Clé en Main', description: 'On gère tout : permis, coordination des corps de métier, nettoyage final.' },
     ],
     whyChooseUs: [
       { title: 'Spécialiste Investisseurs Étrangers', text: 'Nous connaissons les besoins spécifiques des propriétaires français à Porto : normes locales, fiscalité, gestion locative.' },
-      { title: 'Réseau Local Vérifié', text: 'Plus de 120 artisans vérifiés dans la métropole de Porto. Chaque professionnel est évalué et certifié.' },
+      { title: 'Réseau Local Vérifié', text: 'Artisans vérifiés dans la métropole de Porto. Chaque professionnel est évalué et certifié.' },
       { title: 'Gestion de Projet Complète', text: 'De la première visite technique au nettoyage final, nous coordonnons l\'ensemble du chantier.' },
     ],
     faqs: [
       { question: 'Combien coûte une rénovation d\'appartement à Porto ?', answer: 'Le coût dépend de l\'ampleur des travaux. Une rénovation légère (peinture, sols) coûte environ 150-250€/m². Une rénovation complète (plomberie, électricité, cuisine, salle de bain) revient à 400-700€/m². Nous fournissons un devis détaillé gratuit.' },
-      { question: 'Puis-je gérer les travaux depuis la France ?', answer: 'Absolument. La majorité de nos clients français gèrent leurs travaux à distance. Nous envoyons des rapports photo/vidéo via WhatsApp à chaque étape et vous validez les choix de matériaux par email.' },
+      { question: 'Puis-je gérer les travaux depuis la France ?', answer: 'Absolument. Nous envoyons des rapports photo/vidéo via WhatsApp à chaque étape et vous validez les choix de matériaux par email.' },
       { question: 'Faut-il un permis pour rénover un appartement à Porto ?', answer: 'Pour les travaux intérieurs sans modification structurelle, aucun permis n\'est nécessaire. Pour des modifications structurelles ou en zone historique (Ribeira, Baixa), une autorisation de la Câmara Municipal est requise. Nous gérons les démarches administratives.' },
       { question: 'Combien de temps dure une rénovation complète ?', answer: 'Une rénovation légère (T2) prend 2-3 semaines. Une rénovation complète (T2-T3) nécessite 6-10 semaines selon la complexité. Nous établissons un planning détaillé avant le démarrage.' },
     ],
@@ -104,7 +104,7 @@ Notre réseau de plombiers certifiés couvre l'intégralité de la métropole de
 
 Que votre appartement Airbnb ait une fuite d'eau urgente entre deux locataires, que votre immeuble d'investissement nécessite une remise aux normes de la plomberie, ou que vous souhaitiez moderniser la salle de bain de votre résidence secondaire, nos plombiers interviennent avec professionnalisme et transparence.
 
-Les interventions les plus courantes pour nos clients français incluent : réparation de fuites, débouchage de canalisations, remplacement de chauffe-eau, rénovation de salle de bain, installation de robinetterie et mise en conformité de la plomberie pour les biens anciens. Tous nos plombiers sont agréés et assurés conformément à la législation portugaise.`,
+Les interventions les plus courantes incluent : réparation de fuites, débouchage de canalisations, remplacement de chauffe-eau, rénovation de salle de bain, installation de robinetterie et mise en conformité de la plomberie pour les biens anciens. Tous nos plombiers sont agréés et assurés conformément à la législation portugaise.`,
     features: [
       { icon: '💧', title: 'Réparation de Fuites', description: 'Détection et réparation rapide de fuites d\'eau, même cachées derrière les murs.' },
       { icon: '🚿', title: 'Salle de Bain Complète', description: 'Rénovation plomberie salle de bain : douche, baignoire, WC, robinetterie.' },
@@ -212,7 +212,7 @@ Notre service de gestion de clés vous permet de ne jamais avoir à vous déplac
       { icon: '📊', title: 'Rapports d\'État', description: 'Rapport annuel sur l\'état de votre bien avec recommandations d\'entretien.' },
     ],
     whyChooseUs: [
-      { title: 'Partenaire de Confiance', text: 'Des dizaines de propriétaires français nous font confiance pour gérer leurs biens à Porto.' },
+      { title: 'Partenaire de Confiance', text: 'Un seul interlocuteur pour votre bien à Porto : inspections, clés, réparations et urgences.' },
       { title: 'Réactivité Garantie', text: 'Réponse sous 2h pour les urgences, intervention sous 24h pour les réparations planifiées.' },
       { title: 'Tout en Français', text: 'Communication, rapports, devis et factures entièrement en français.' },
     ],
@@ -257,23 +257,23 @@ VITFIX is uw lokale partner voor alle renovatiewerkzaamheden in Porto. Ons netwe
 
 Onze service is speciaal ontworpen voor buitenlandse eigenaren: gedetailleerde offertes per email, regelmatige foto-updates via WhatsApp, facturatie conform de Portugese wetgeving (IVA inbegrepen). Of het nu gaat om een complete renovatie voor Airbnb-verhuur, het moderniseren van een badkamer, of het upgraden van de elektrische installatie, onze vakmensen leveren kwaliteitswerk.
 
-De meest gevraagde werkzaamheden door onze Nederlandse klanten zijn: badkamer- en keukenrenovatie, binnenschilderwerk, vervanging van oude leidingen, vernieuwing van het elektrisch paneel, airco-installatie en thermische isolatie.`,
+De meest voorkomende werkzaamheden zijn: badkamer- en keukenrenovatie, binnenschilderwerk, vervanging van oude leidingen, vernieuwing van de meterkast, airco-installatie en thermische isolatie.`,
     features: [
       { icon: '🏗️', title: 'Complete Renovatie', description: 'Keuken, badkamer, vloeren, schilderwerk, totale renovatie van uw woning in Porto.' },
       { icon: '📱', title: 'Begeleiding op Afstand', description: 'WhatsApp foto\'s en video\'s bij elke stap. Beheer uw verbouwing vanuit Nederland.' },
       { icon: '🇬🇧', title: 'Engelse Communicatie', description: 'Alle communicatie in het Engels. Offertes en facturen in het Engels.' },
       { icon: '💰', title: 'Gratis Offerte', description: 'Duidelijke, gedetailleerde offerte zonder verplichtingen. Transparante prijzen.' },
-      { icon: '✅', title: 'Geverifieerde Vakmensen', description: 'Al onze vakmensen zijn gecertificeerd, verzekerd en beoordeeld door andere investeerders.' },
+      { icon: '✅', title: 'Geverifieerde Vakmensen', description: 'Al onze vakmensen zijn gecertificeerd en verzekerd.' },
       { icon: '📋', title: 'Turnkey Project', description: 'Wij regelen alles: vergunningen, coördinatie vakmensen, eindschoonmaak.' },
     ],
     whyChooseUs: [
       { title: 'Specialist Buitenlandse Eigenaren', text: 'Wij kennen de specifieke behoeften van Nederlandse en Belgische vastgoedeigenaren in Porto.' },
-      { title: 'Lokaal Geverifieerd Netwerk', text: 'Meer dan 120 geverifieerde vakmensen in de metropoolregio Porto.' },
+      { title: 'Lokaal Geverifieerd Netwerk', text: 'Geverifieerde vakmensen in de metropoolregio Porto.' },
       { title: 'Volledige Projectbegeleiding', text: 'Van de eerste technische inspectie tot de eindoplevering.' },
     ],
     faqs: [
       { question: 'Wat kost een appartement renovatie in Porto?', answer: 'De kosten hangen af van de omvang. Een lichte renovatie (schilderwerk, vloeren) kost ongeveer €150-250/m². Een complete renovatie (leidingen, elektra, keuken, badkamer) komt neer op €400-700/m². Wij verstrekken een gratis gedetailleerde offerte.' },
-      { question: 'Kan ik de verbouwing vanuit Nederland beheren?', answer: 'Absoluut. De meeste van onze Nederlandse klanten beheren hun verbouwing op afstand. Wij sturen foto- en videorapporten via WhatsApp bij elke fase en u keurt materialen per email goed.' },
+      { question: 'Kan ik de verbouwing vanuit Nederland beheren?', answer: 'Absoluut. Wij sturen foto- en videorapporten via WhatsApp bij elke fase en u keurt materialen per email goed.' },
       { question: 'Heb ik een vergunning nodig voor een renovatie in Porto?', answer: 'Voor interne werkzaamheden zonder structurele wijzigingen is geen vergunning nodig. Voor structurele wijzigingen of in historische zones (Ribeira, Baixa) is een vergunning van de Câmara Municipal vereist. Wij regelen de administratie.' },
       { question: 'Hoe lang duurt een complete renovatie?', answer: 'Een lichte renovatie (T2) duurt 2-3 weken. Een complete renovatie (T2-T3) duurt 6-10 weken afhankelijk van de complexiteit. We stellen een gedetailleerde planning op voor aanvang.' },
     ],
@@ -306,7 +306,7 @@ Of uw Airbnb-appartement een waterlek heeft tussen twee gasten, uw huurwoning ni
 
 Wij dekken Porto centrum, Vila Nova de Gaia, Matosinhos, Maia en Gondomar. Elke loodgieter in ons netwerk is gecertificeerd en verzekerd conform de Portugese wetgeving. U ontvangt een duidelijke offerte vooraf, zodat u precies weet wat het kost.
 
-Veel voorkomende klussen voor onze Nederlandse klanten: lekdetectie en reparatie, ontstopping van afvoeren, boiler vervanging, badkamerrenovatie (leidingwerk), kraanreparatie en vervanging, en sanitaire installaties voor nieuwbouw of verbouwing.`,
+Veelvoorkomende klussen: lekdetectie en reparatie, ontstopping van afvoeren, boilervervanging, badkamerrenovatie (leidingwerk), kraanreparatie en vervanging, en sanitaire installaties voor nieuwbouw of verbouwing.`,
     features: [
       { icon: '💧', title: 'Lekreparatie', description: 'Snelle detectie en reparatie van waterlekken, ook achter muren en onder vloeren.' },
       { icon: '🚿', title: 'Badkamer Leidingwerk', description: 'Complete sanitaire installatie voor badkamerrenovatie: douche, bad, toilet, kranen.' },
@@ -414,7 +414,7 @@ Onze sleutelbeheerservice betekent dat u nooit hoeft te reizen voor een vakman o
       { icon: '📊', title: 'Statusrapporten', description: 'Jaarlijks rapport over de staat van uw woning met onderhoudsaanbevelingen.' },
     ],
     whyChooseUs: [
-      { title: 'Betrouwbare Partner', text: 'Tientallen Nederlandse en Belgische eigenaren vertrouwen op ons voor het beheer van hun vastgoed in Porto.' },
+      { title: 'Betrouwbare Partner', text: 'Eén aanspreekpunt voor uw woning in Porto: inspecties, sleutelbeheer, reparaties en noodgevallen.' },
       { title: 'Gegarandeerde Reactiesnelheid', text: 'Antwoord binnen 2 uur voor noodgevallen, interventie binnen 24 uur voor geplande reparaties.' },
       { title: 'Alles in het Engels', text: 'Communicatie, rapporten, offertes en facturen volledig in het Engels.' },
     ],
@@ -459,23 +459,23 @@ VITFIX es su aliado en Oporto para todo tipo de obras y reformas. Nuestra red de
 
 Nuestro servicio está diseñado para propietarios a distancia: presupuestos detallados por email, seguimiento fotográfico por WhatsApp, facturación conforme a la legislación portuguesa (IVA incluido). Ya sea una reforma integral para alquiler vacacional, una renovación de baño, o la puesta al día de la instalación eléctrica, nuestros profesionales trabajan con calidad y transparencia.
 
-Las obras más solicitadas por nuestros clientes españoles incluyen: reforma de baños y cocinas, pintura interior, sustitución de tuberías antiguas, actualización del cuadro eléctrico, instalación de aire acondicionado y aislamiento térmico. Cada intervención la realiza un profesional certificado con garantía.`,
+Las obras más habituales incluyen: reforma de baños y cocinas, pintura interior, sustitución de tuberías antiguas, actualización del cuadro eléctrico, instalación de aire acondicionado y aislamiento térmico. Cada intervención la realiza un profesional certificado con garantía.`,
     features: [
       { icon: '🏗️', title: 'Reforma Integral', description: 'Cocina, baño, suelos, pintura, renovación completa de su vivienda en Oporto.' },
       { icon: '📱', title: 'Seguimiento a Distancia', description: 'Fotos y vídeos por WhatsApp en cada etapa. Gestione su obra desde España.' },
       { icon: '🇬🇧', title: 'Comunicación en Inglés', description: 'Toda la comunicación en inglés. Presupuestos y facturas en inglés.' },
       { icon: '💰', title: 'Presupuesto Gratis', description: 'Estimación clara y detallada sin compromiso. Precios transparentes.' },
-      { icon: '✅', title: 'Profesionales Verificados', description: 'Todos nuestros profesionales están certificados, asegurados y valorados.' },
+      { icon: '✅', title: 'Profesionales Verificados', description: 'Todos nuestros profesionales están certificados y asegurados.' },
       { icon: '📋', title: 'Llave en Mano', description: 'Lo gestionamos todo: licencias, coordinación de gremios, limpieza final.' },
     ],
     whyChooseUs: [
       { title: 'Especialistas en Inversores Extranjeros', text: 'Conocemos las necesidades de los propietarios españoles en Oporto: normativa local, fiscalidad, gestión de alquileres.' },
-      { title: 'Red Local Verificada', text: 'Más de 120 profesionales verificados en la zona metropolitana de Oporto.' },
+      { title: 'Red Local Verificada', text: 'Profesionales verificados en la zona metropolitana de Oporto.' },
       { title: 'Gestión Completa del Proyecto', text: 'Desde la primera visita técnica hasta la limpieza final, coordinamos toda la obra.' },
     ],
     faqs: [
       { question: '¿Cuánto cuesta reformar un apartamento en Oporto?', answer: 'El coste depende del alcance de las obras. Una reforma ligera (pintura, suelos) cuesta unos 150-250€/m². Una reforma integral (fontanería, electricidad, cocina, baño) sale por 400-700€/m². Proporcionamos presupuesto detallado gratis.' },
-      { question: '¿Puedo gestionar las obras desde España?', answer: 'Por supuesto. La mayoría de nuestros clientes españoles gestionan sus reformas a distancia. Enviamos informes fotográficos y de vídeo por WhatsApp en cada fase y usted aprueba los materiales por email.' },
+      { question: '¿Puedo gestionar las obras desde España?', answer: 'Por supuesto. Enviamos informes fotográficos y de vídeo por WhatsApp en cada fase y usted aprueba los materiales por email.' },
       { question: '¿Se necesita licencia para reformar un apartamento en Oporto?', answer: 'Para obras interiores sin modificación estructural no hace falta licencia. Para cambios estructurales o en zona histórica (Ribeira, Baixa) se requiere autorización de la Câmara Municipal. Nosotros gestionamos los trámites.' },
       { question: '¿Cuánto tiempo dura una reforma completa?', answer: 'Una reforma ligera (T2) dura 2-3 semanas. Una reforma integral (T2-T3) necesita 6-10 semanas según la complejidad. Establecemos un calendario detallado antes de empezar.' },
     ],
@@ -508,7 +508,7 @@ Nuestra red de fontaneros certificados cubre toda la zona metropolitana de Oport
 
 Tanto si su apartamento Airbnb tiene una fuga urgente entre huéspedes, como si su edificio de inversión necesita una renovación de las tuberías, o quiere modernizar el baño de su segunda residencia, nuestros fontaneros actúan con profesionalidad y transparencia.
 
-Las intervenciones más habituales para nuestros clientes españoles incluyen: reparación de fugas, desatascos, sustitución de calentadores, renovación de baños, reparación de grifos e instalaciones sanitarias para reformas.`,
+Las intervenciones más habituales incluyen: reparación de fugas, desatascos, sustitución de calentadores, renovación de baños, reparación de grifos e instalaciones sanitarias para reformas.`,
     features: [
       { icon: '💧', title: 'Reparación de Fugas', description: 'Detección y reparación rápida de fugas de agua, incluso ocultas tras paredes.' },
       { icon: '🚿', title: 'Baño Completo', description: 'Fontanería completa para reforma de baño: ducha, bañera, WC, grifería.' },
@@ -616,7 +616,7 @@ Nuestro servicio de custodia de llaves le evita desplazamientos para un técnico
       { icon: '📊', title: 'Informes de Estado', description: 'Informe anual del estado de su vivienda con recomendaciones de mantenimiento.' },
     ],
     whyChooseUs: [
-      { title: 'Socio de Confianza', text: 'Decenas de propietarios españoles confían en nosotros para gestionar sus inmuebles en Oporto.' },
+      { title: 'Socio de Confianza', text: 'Un único interlocutor para su inmueble en Oporto: inspecciones, llaves, reparaciones y urgencias.' },
       { title: 'Rapidez Garantizada', text: 'Respuesta en 2 horas para urgencias, intervención en 24 horas para reparaciones programadas.' },
       { title: 'Todo en Inglés', text: 'Comunicación, informes, presupuestos y facturas completamente en inglés.' },
     ],

@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { PHONE_PT } from '@/lib/constants'
+import { emConcelho } from '@/lib/seo/pt-artigos'
 
 const SERVICE_KEYWORDS_PT: Record<string, { name: string; icon: string; slug: string; keywords: string[] }> = {
   canalizador: {
@@ -268,7 +269,7 @@ export default function SimuladorOrcamentoClient() {
                 📞 Ligar +351 912 014 971
               </a>
               <a
-                href={`https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(`Olá VITFIX! Preciso de um profissional${query ? ` para: ${query}` : ''}${detectedCity ? ` em ${detectedCity}` : ''}. Podem ajudar?`)}`}
+                href={`https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(`Olá VITFIX! Preciso de um profissional${query ? ` para: ${query}` : ''}${detectedCity ? ` ${emConcelho(detectedCity)}` : ''}. Podem ajudar?`)}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center justify-center gap-2 bg-[#25D366] text-white font-bold rounded-full px-7 py-3 text-sm hover:bg-[#20ba59] transition-colors"

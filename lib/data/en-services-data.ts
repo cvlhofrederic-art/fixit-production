@@ -66,7 +66,7 @@ export const EN_SERVICE_PAGES: EnServicePage[] = [
       { question: 'Do your plumbers speak English?', answer: 'Yes, all professionals on our platform serving the Porto expat community are English-speaking or have translation support available to ensure clear communication.' },
       { question: 'How much does a plumber cost in Porto?', answer: 'Plumbing costs in Porto range from \u20ac30 for simple repairs (like fixing a tap) to \u20ac500+ for larger jobs (bathroom renovation plumbing). We provide free quotes so you know the cost upfront.' },
       { question: 'Are your plumbers licensed and insured?', answer: 'All plumbers on VITFIX are verified professionals with valid licenses and insurance. We check credentials before any professional joins our platform.' },
-      { question: 'Can you help with plumbing for my Airbnb property?', answer: 'Absolutely. Many of our clients are Airbnb hosts and property investors who need reliable plumbing services for their rental properties in Porto.' },
+      { question: 'Can you help with plumbing for my Airbnb property?', answer: 'Absolutely. We provide reliable plumbing services for rental properties in Porto, including Airbnb listings.' },
     ],
     schemaServiceType: 'Plumbing',
     schemaType: 'LocalBusiness',
@@ -262,7 +262,7 @@ export const EN_SERVICE_PAGES: EnServicePage[] = [
     coverageAreas: ['Porto', 'Vila Nova de Gaia', 'Matosinhos', 'Maia', 'Gondomar', 'Valongo'],
     faqs: [
       { question: 'How does the property maintenance service work?', answer: 'We assign a dedicated maintenance coordinator to your property. They schedule regular inspections, coordinate any needed repairs, and keep you updated via WhatsApp or email. You can choose monthly or quarterly maintenance plans.' },
-      { question: 'I live outside Portugal. Can you manage my property?', answer: 'Absolutely. Many of our clients are international investors and digital nomads who own property in Porto. We handle everything from routine maintenance to emergency repairs, keeping you informed remotely.' },
+      { question: 'I live outside Portugal. Can you manage my property?', answer: 'Absolutely. We handle everything from routine maintenance to emergency repairs, keeping you informed remotely.' },
       { question: 'Do you offer maintenance packages for Airbnb hosts?', answer: 'Yes, we have specific packages for short-term rental hosts that include rapid-response repairs between guest stays, regular deep maintenance, and pre-listing property checks.' },
     ],
     schemaServiceType: 'PropertyMaintenance',
@@ -284,11 +284,11 @@ export const EN_SERVICE_PAGES: EnServicePage[] = [
     heroSubtitle: 'No Portuguese needed. Our verified plumbers communicate clearly in English, making your plumbing repair experience stress-free as an expat or visitor.',
     features: [
       { icon: '\ud83c\uddec\ud83c\udde7', title: 'Full English Communication', description: 'Every step in English \u2014 from booking to quote to job completion and invoicing.' },
-      { icon: '\u2705', title: 'Verified Professionals', description: 'All plumbers are credential-checked, licensed and reviewed by other English-speaking clients.' },
+      { icon: '\u2705', title: 'Verified Professionals', description: 'All plumbers are credential-checked and licensed.' },
       { icon: '\ud83d\udcb0', title: 'Transparent Pricing', description: 'Clear quotes in English with no hidden costs. Prices explained before work begins.' },
       { icon: '\ud83d\udcf1', title: 'WhatsApp Support', description: 'Message us in English on WhatsApp for quick queries and booking updates.' },
       { icon: '\ud83d\udcc4', title: 'English Invoices', description: 'Receive professional invoices and receipts in English for your records.' },
-      { icon: '\u2b50', title: 'Expat-Reviewed', description: 'Rated by other expats and international residents in Porto.' },
+      { icon: '\ud83d\udcdd', title: 'Free Quotes', description: 'Free, no-obligation quote for every request.' },
     ],
     problemsWeSolve: [
       'Language barrier with local plumbers',
@@ -300,7 +300,7 @@ export const EN_SERVICE_PAGES: EnServicePage[] = [
     coverageAreas: ['Porto', 'Vila Nova de Gaia', 'Matosinhos', 'Maia', 'Gondomar', 'Valongo'],
     faqs: [
       { question: 'Do your plumbers really speak English fluently?', answer: 'Our plumbers range from fluent English speakers to those with strong working English. For every booking, we ensure clear communication \u2014 either directly with the plumber or with translation support from our team.' },
-      { question: 'I just moved to Porto and do not speak Portuguese. Can you help?', answer: 'That is exactly what we are here for. Many of our clients are new expats in Porto who need home services in English. We handle the entire process \u2014 from booking to completion \u2014 in English.' },
+      { question: 'I just moved to Porto and do not speak Portuguese. Can you help?', answer: 'That is exactly what we are here for. We handle the entire process \u2014 from booking to completion \u2014 in English.' },
       { question: 'Is the service more expensive because it is in English?', answer: 'No, our prices are the same as local rates. We do not charge extra for English-language service. You pay the same competitive rates as any customer in Porto.' },
     ],
     schemaServiceType: 'Plumbing',
@@ -325,7 +325,7 @@ export const EN_SERVICE_PAGES: EnServicePage[] = [
       { icon: '\ud83d\udcf1', title: 'Remote Management', description: 'WhatsApp photo and video updates at every stage. Manage your renovation from anywhere in the world.' },
       { icon: '\ud83c\uddec\ud83c\udde7', title: 'Full English Communication', description: 'Every step in English: quotes, progress reports, invoices and final handover documentation.' },
       { icon: '\ud83d\udcb0', title: 'Free Detailed Quote', description: 'Clear, itemised quotation with no commitment. Transparent pricing with no hidden costs.' },
-      { icon: '\u2705', title: 'Verified Professionals', description: 'All tradespeople are credential-checked, insured and reviewed by other international property owners.' },
+      { icon: '\u2705', title: 'Verified Professionals', description: 'All tradespeople are credential-checked and insured.' },
       { icon: '\ud83d\udccb', title: 'Turnkey Project Management', description: 'We handle everything: permits, multi-trade coordination, materials sourcing and final clean.' },
     ],
     problemsWeSolve: [
@@ -339,7 +339,7 @@ export const EN_SERVICE_PAGES: EnServicePage[] = [
     coverageAreas: ['Porto', 'Vila Nova de Gaia', 'Matosinhos', 'Maia', 'Gondomar', 'Valongo', 'Marco de Canaveses', 'Penafiel'],
     faqs: [
       { question: 'How much does an apartment renovation cost in Porto?', answer: 'Costs depend on the scope. A light renovation (painting, floors) costs around \u20ac150-250/m\u00b2. A complete renovation (plumbing, electrical, kitchen, bathroom) runs \u20ac400-700/m\u00b2. We provide a free detailed quote upfront.' },
-      { question: 'Can I manage the renovation remotely from abroad?', answer: 'Absolutely. Most of our international clients manage their renovations remotely. We send photo and video progress reports via WhatsApp at every stage, and you approve material choices by email.' },
+      { question: 'Can I manage the renovation remotely from abroad?', answer: 'Absolutely. We send photo and video progress reports via WhatsApp at every stage, and you approve material choices by email.' },
       { question: 'Do I need a permit to renovate an apartment in Porto?', answer: 'For interior work without structural changes, no permit is needed. For structural modifications or properties in historic zones (Ribeira, Baixa), a Câmara Municipal permit is required. We handle all paperwork.' },
       { question: 'How long does a full apartment renovation take?', answer: 'A light renovation (2-bedroom) takes 2-3 weeks. A complete renovation (2-3 bedroom) takes 6-10 weeks depending on complexity. We provide a detailed timeline before starting.' },
       { question: 'Is Porto a good investment for property renovation?', answer: 'Porto remains one of Europe\'s most attractive property investment markets, with strong rental yields (5-8% for Airbnb), the Golden Visa programme, and growing tourism demand. A well-renovated apartment in central Porto can generate excellent returns.' },

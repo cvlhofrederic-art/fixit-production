@@ -108,21 +108,6 @@ export default function AdsLandingPage() {
                 <TrustSignals variant="inline" />
               </div>
 
-              {/* Social proof */}
-              <div className="flex items-center gap-4 p-4 bg-white rounded-2xl border border-border/50">
-                <div className="flex -space-x-2">
-                  {[1, 2, 3, 4].map(i => (
-                    <div key={i} className="w-9 h-9 rounded-full bg-yellow/20 border-2 border-white flex items-center justify-center text-xs font-bold text-dark">
-                      {['\ud83d\udc68', '\ud83d\udc69', '\ud83d\udc68\u200d\ud83d\udd27', '\ud83d\udc69\u200d\ud83d\udd27'][i-1]}
-                    </div>
-                  ))}
-                </div>
-                <div>
-                  <div className="text-sm font-semibold text-dark">127 verified reviews</div>
-                  <div className="text-xs text-text-muted">Trusted by expats and property owners in Porto</div>
-                </div>
-              </div>
-
               {/* Quick WhatsApp CTA */}
               <div className="mt-6">
                 <a

@@ -31,7 +31,7 @@ import {
 import { CITIES } from '@/lib/data/seo-pages-data'
 import { DESCRICAO_MAX, SUFIXO_MARCA, TITULO_MAX } from '@/lib/seo/pt-meta'
 import { ENTITE_PT, TELEFONE_PT_TEXTE } from '@/lib/seo/entite-pt'
-import { comChantiersGrelha, comFotosEquipa, comPrecoCapoto, getAllPtSitemapUrls, sitemapsPt } from '@/lib/sitemap-pt-pages'
+import { comAuditoriaSeo, comChantiersGrelha, comFotosEquipa, comPrecoCapoto, getAllPtSitemapUrls, sitemapsPt } from '@/lib/sitemap-pt-pages'
 import { DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_LIGACOES_DISTRITO, DATA_LIGACOES_FACHADAS_TV, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
 import { precosPara, prazoDistritoPara } from '@/lib/seo/pt-provas-locais'
 import { classer } from '../../scripts/seo/pt-audit/lib/classer.mjs'
@@ -309,10 +309,10 @@ describe('maillage et dates des pages qui lient les nouvelles pages', () => {
     let liees = 0
     for (const city of PORTO) {
       for (const metier of ['pintor', 'impermeabilizacao', 'pedreiro', 'isolamento-termico', 'limpeza-condominio']) {
-        expect(date(`/pt/servicos/${metier}-${city.slug}/`), `${metier}-${city.slug}`).toBe(comChantiersGrelha(metier, city.slug, comPrecoCapoto(metier, DATA_LIGACOES_FACHADAS_TV)))
+        expect(date(`/pt/servicos/${metier}-${city.slug}/`), `${metier}-${city.slug}`).toBe(comAuditoriaSeo(`/pt/servicos/${metier}-${city.slug}/`, comChantiersGrelha(metier, city.slug, comPrecoCapoto(metier, DATA_LIGACOES_FACHADAS_TV))))
         liees++
       }
-      expect(date(`/pt/servicos/telhador-${city.slug}/`), `telhador-${city.slug}`).toBe(DATA_LIGACOES_DISTRITO)
+      expect(date(`/pt/servicos/telhador-${city.slug}/`), `telhador-${city.slug}`).toBe(comAuditoriaSeo(`/pt/servicos/telhador-${city.slug}/`, DATA_LIGACOES_DISTRITO))
     }
     expect(liees).toBe(90)
     // Distritos de Braga et de Aveiro : liens ajoutés le 28/10/2026 (Águeda : plus récent que ses pages de service).
@@ -344,7 +344,7 @@ describe('maillage et dates des pages qui lient les nouvelles pages', () => {
     expect(CITIES.filter((city) => ['Porto', 'Braga', 'Aveiro', 'Viana do Castelo'].includes(city.distrito))).toHaveLength(24)
     for (const city of CITIES) {
       const attendue = [DATA_ZONA_DISTRITOS, DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_VIANA_DO_CASTELO].sort((a, b) => a.localeCompare(b)).at(-1)
-      expect(date(`/pt/cidade/${city.slug}/`), city.slug).toBe(attendue)
+      expect(date(`/pt/cidade/${city.slug}/`), city.slug).toBe(comAuditoriaSeo(`/pt/cidade/${city.slug}/`, attendue ?? ''))
     }
   })
 })

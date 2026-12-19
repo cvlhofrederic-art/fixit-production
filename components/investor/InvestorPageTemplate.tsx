@@ -167,13 +167,8 @@ export default function InvestorPageTemplate({ page }: { page: InvestorPage }) {
             {page.heroSubtitle}
           </p>
 
-          {/* Trust signals inline */}
+          {/* Trust signals inline (audit SEO de décembre 2026, règle 0.2 : plus de note « 4.9/5 (127 avis) », inventée ; le délai, confirmé par le propriétaire le 13/10/2026, reste) */}
           <div className="flex flex-wrap gap-4 text-sm">
-            <div className="flex items-center gap-1.5">
-              <span className="text-yellow">&#9733;</span>
-              <span className="font-semibold text-dark">4.9/5</span>
-              <span className="text-text-muted">(127 avis)</span>
-            </div>
             <div className="flex items-center gap-1.5">
               <span>&#9989;</span>
               <span className="text-text-muted">{page.locale === 'fr' ? 'Professionnels v\u00e9rifi\u00e9s' : page.locale === 'nl' ? 'Geverifieerde vakmensen' : page.locale === 'es' ? 'Profesionales verificados' : 'Verified Professionals'}</span>

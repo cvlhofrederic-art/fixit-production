@@ -31,6 +31,8 @@ vi.mock('@/data/seo/local-proof.json', () => ({
       },
       // Même ville, autre métier, sans photo : texte seul, image générique.
       { cidade: 'marco-de-canaveses', metier: 'pedreiro', tipo: 'Parede de blocos', mes: '2026-11', publicado: '2026-11-30' },
+      // Même ville, page dont l'audit SEO de décembre 2026 n'a pas changé le titre : la date du chantier se voit dans le sitemap.
+      { cidade: 'marco-de-canaveses', metier: 'eletricista', tipo: 'Quadro elétrico novo', mes: '2026-11', publicado: '2026-11-30' },
       {
         cidade: 'penafiel', metier: 'limpeza-de-telhados', tipo: 'Lavagem e impermeabilização do telhado', mes: '2026-11',
         freguesia: 'Lugar Teste', publicado: '2026-11-29', problema: 'Musgo espesso nas telhas', solucao: 'Lavagem e hidrofugante',
@@ -67,7 +69,8 @@ import ServiceCityPage, { generateMetadata } from '@/app/pt/servicos/[slug]/page
 import LimpezaPage, { metadata as metadataLimpeza } from '@/app/pt/servicos/limpeza-de-telhados/page'
 import HubMetierPage, { generateMetadata as metadataHub } from '@/app/pt/perto-de-mim/[slug]/page'
 import { fontesFotoObra, imagemPartilhaChantiers, partesFotoObra } from '@/lib/seo/fotos-obras'
-import { sitemapsPt } from '@/lib/sitemap-pt-pages'
+import { comChantiersGrelha, sitemapsPt } from '@/lib/sitemap-pt-pages'
+import { DATA_AUDITORIA_SEO } from '@/lib/seo/pt-datas'
 
 const params = (slug: string) => ({ params: Promise.resolve({ slug }) })
 const BASE = 'https://vitfix.io'
@@ -152,8 +155,13 @@ describe('page métier x ville avec un chantier photographié (données fictives
   it('la date de la page dans le sitemap suit la mise en production du chantier', () => {
     const { servicos } = sitemapsPt(BASE)
     const data = (slug: string) => servicos.find((u) => u.url === `${BASE}/pt/servicos/${slug}/`)?.lastModified
-    expect(data('isolamento-termico-marco-de-canaveses')).toBe('2026-11-30')
-    expect(data('pedreiro-marco-de-canaveses')).toBe('2026-11-30')
+    // Le chantier date la page (comChantiersGrelha) : page électricien, au titre inchangé par l'audit SEO de décembre 2026.
+    expect(data('eletricista-marco-de-canaveses')).toBe('2026-11-30')
+    // Pages capoto et pedreiro : l'audit, qui a changé leur titre (« , 24h »), est plus récent que leur chantier.
+    for (const metier of ['isolamento-termico', 'pedreiro']) {
+      expect(comChantiersGrelha(metier, 'marco-de-canaveses', '2026-01-01')).toBe('2026-11-30')
+      expect(data(`${metier}-marco-de-canaveses`)).toBe(DATA_AUDITORIA_SEO)
+    }
     // Une page sans chantier garde sa date.
     expect(data('isolamento-termico-porto')).not.toBe('2026-11-30')
   })

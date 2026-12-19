@@ -200,6 +200,22 @@ export const DATA_PONTE_DE_LIMA = '2026-12-07'
  */
 export const DATA_VIANA_DO_CASTELO = '2026-12-15'
 
+/**
+ * Audit SEO de décembre 2026 (marché PT, règle 0.2 : aucune donnée inventée) : jour de la mise en production de
+ * - les pages de la grille dont le titre, le H1 ou le nom du JSON-LD changent (`grelhaAlterada` de lib/sitemap-pt-pages.ts) :
+ *   « no Porto », « na Maia », « na Trofa », « na Póvoa de Varzim », « Canalizador e picheleiro » dans les distritos du
+ *   Nord, « , 24h » aux titres sans qualificatif (lib/seo/pt-meta.ts) ; la description des autres change aussi (le service
+ *   rendu au lieu de la population), sans compter comme une modification significative, pas plus qu'une correction
+ *   d'article seule ou le nom du métier dans une ancre ;
+ * - les pages ville de ces quatre concelhos (titre, H1, texte) ;
+ * - /pt/ (titre, avis fabriqués retirés), /pt/como-funciona/, /pt/condominio/, /pt/mapa-do-site/, /pt/mercados/publicar/,
+ *   /pt/simulador-orcamento/ (FAQ) : PAGINAS_AUDITORIA_SEO de lib/sitemap-pt-pages.ts ;
+ * - l'article de blog manutencao-alojamento-local-airbnb-portugal (« avaliações reais » retiré), par son dateModified
+ *   (lib/data/seo-pages-data.ts).
+ * À reporter au jour réel de la fusion s'il glisse, avec la ligne du 19/12/2026 de docs/seo/journal-pt.md.
+ */
+export const DATA_AUDITORIA_SEO = '2026-12-19'
+
 // Les articles de blog portent leur propre date (dateModified, sinon datePublished,
 // lib/data/seo-pages-data.ts) ; `blog` ne vaut que pour l'index /pt/blog/. `paginas` est la date
 // par défaut des pages statiques, surchargée par page dans lib/sitemap-pt-pages.ts.

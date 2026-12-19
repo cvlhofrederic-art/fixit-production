@@ -16,9 +16,9 @@
 // de build ; pas de changefreq ni de priority (ignorés par Google).
 
 import { type SitemapUrl } from './sitemap-helpers'
-import { DATAS_PT, DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_CORRECOES_FAQ, DATA_FASE_2, DATA_FASE_3, DATA_FASE_3_LOT_1, DATA_PAGINAS_AGUEDA, DATA_PONTE_DE_LIMA, DATA_PRECO_CAPOTO, DATA_PRECOS_PINTOR, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS } from './seo/pt-datas'
-import { METIERS_URGENCIA } from './seo/pt-meta'
-import { getAllPageCombos, BLOG_ARTICLES, CITIES, SERVICES, type CityData } from './data/seo-pages-data'
+import { DATAS_PT, DATA_AUDITORIA_SEO, DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_CORRECOES_FAQ, DATA_FASE_2, DATA_FASE_3, DATA_FASE_3_LOT_1, DATA_PAGINAS_AGUEDA, DATA_PONTE_DE_LIMA, DATA_PRECO_CAPOTO, DATA_PRECOS_PINTOR, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS } from './seo/pt-datas'
+import { METIERS_URGENCIA, nomeServicoNaCidade, preposicaoEm, tituloServico } from './seo/pt-meta'
+import { getAllPageCombos, BLOG_ARTICLES, CITIES, SERVICES, type CityData, type ServiceData } from './data/seo-pages-data'
 import { SERVICOS_DISTRITO, cobreLocal, servicosDistritoLigados, servicosDistritoRelacionados, paginasConcelhoDistrito, dataModificacaoDistrito, dataLigacoesGrelha, dataLigacoesServicos, dataChantier } from './data/pt-servicos-distrito'
 import { chantiersPara, dataIsoValida, fotosEquipaPara } from './seo/pt-provas-locais'
 import { SERVICOS_CONCELHO, dataModificacaoConcelho } from './data/pt-servicos-concelho'
@@ -80,6 +80,49 @@ const PAGINAS_FASE_3 = new Set<string>([
 const PAGINAS_DATA_PROPRIA: Readonly<Record<string, string>> = {
   '/pt/precos/pintor/': DATA_ZONA_DISTRITOS,
   '/pt/precos/': DATA_PRECOS_PINTOR,
+}
+
+/**
+ * Pages statiques dont le contenu a changé avec l'audit SEO de décembre 2026 (DATA_AUDITORIA_SEO) : titre et avis fabriqués
+ * de /pt/, étape « Compare os profissionais » et réponse de la FAQ de /pt/como-funciona/, libellés du plan du site (« no
+ * Porto », « Canalizador e picheleiro » : ses liens en sont l'essentiel), bloc « Em números », témoignage et « avaliações »
+ * retirés de /pt/mercados/publicar/, zone de la grille dans l'encadré de /pt/condominio/, « avaliações » à comparer retirées
+ * de la FAQ de /pt/simulador-orcamento/ (l'article de blog manutencao-alojamento-local-airbnb-portugal, qui perd ses
+ * « avaliações reais », prend la même date par son dateModified). Ailleurs, date inchangée pour une correction d'article
+ * seule (« no Porto » au lieu de « em Porto ») ou pour le nom du métier dans une ancre (« Canalizador e picheleiro no
+ * Porto ») : /pt/servicos/ (« na sua zona »), hubs métier, pages ville des autres concelhos, /pt/precos/canalizador/, liens
+ * de la grille vers les villes voisines et les métiers liés.
+ */
+const PAGINAS_AUDITORIA_SEO = new Set<string>([
+  '/pt/', '/pt/como-funciona/', '/pt/condominio/', '/pt/mapa-do-site/', '/pt/mercados/publicar/', '/pt/simulador-orcamento/',
+])
+
+/** Concelho qui prend l'article (« no Porto », « na Maia ») : titre et H1 de ses pages changés par l'audit SEO de décembre 2026. */
+const comArtigo = (nome: string): boolean => preposicaoEm(nome) !== 'em'
+
+/**
+ * Page métier x ville dont le titre, le H1 ou le nom du JSON-LD ont changé avec l'audit SEO de décembre 2026
+ * (DATA_AUDITORIA_SEO) : concelho qui prend l'article, « Canalizador e picheleiro » dans le Nord, titre « …, 24h » sans
+ * qualificatif (palier ajouté ce jour-là). Ne comptent pas, seuls, comme une modification significative : la description
+ * (le service rendu au lieu de la population, reprise par le `description` du Service JSON-LD), changée sur toutes les pages,
+ * et l'article ou le nom du métier dans les liens vers les villes voisines et les métiers liés.
+ */
+function grelhaAlterada(service: ServiceData, city: CityData): boolean {
+  const titulo = tituloServico(service, city)
+  return comArtigo(city.name) || nomeServicoNaCidade(service, city) !== service.name || (titulo.endsWith(', 24h') && !titulo.includes(':'))
+}
+
+const COMBOS_POR_CAMINHO = new Map<string, ReturnType<typeof getAllPageCombos>[number]>(getAllPageCombos().map((c) => [`/pt/servicos/${c.slug}/`, c]))
+
+/**
+ * DATA_AUDITORIA_SEO l'emporte sur une page dont le contenu a changé ce jour-là : page de la grille (grelhaAlterada), page
+ * ville d'un concelho qui prend l'article, page statique de PAGINAS_AUDITORIA_SEO.
+ */
+export function comAuditoriaSeo(caminho: string, data: string): string {
+  const combo = COMBOS_POR_CAMINHO.get(caminho)
+  const city = CITIES.find((c) => caminho === `/pt/cidade/${c.slug}/`)
+  const alterada = combo ? grelhaAlterada(combo.service, combo.city) : city ? comArtigo(city.name) : PAGINAS_AUDITORIA_SEO.has(caminho)
+  return alterada ? maisRecente([data, DATA_AUDITORIA_SEO]) : data
 }
 
 /** Pages statiques qui lient les pages de district (section de /pt/servicos/, entrée du plan du site). */
@@ -261,7 +304,11 @@ export function sitemapsPt(baseUrl: string): Record<GroupeSitemapPt, SitemapUrl[
   // Pages de district (lib/data/pt-servicos-distrito.ts) et pages de service d'un concelho (lib/data/pt-servicos-concelho.ts,
   // Águeda) : même fichier que la grille, date propre à chaque page.
   const servicos = [
-    ...getAllPageCombos().map(combo => url(`/pt/servicos/${combo.slug}/`, comChantiersGrelha(combo.service.slug, combo.city.slug, comPrecoCapoto(combo.service.slug, dataPaginaServico(combo.service.slug, combo.city))))),
+    // Titre, H1 ou JSON-LD changés par l'audit SEO de décembre 2026 : sa date (comAuditoriaSeo).
+    ...getAllPageCombos().map(combo => {
+      const caminho = `/pt/servicos/${combo.slug}/`
+      return url(caminho, comAuditoriaSeo(caminho, comChantiersGrelha(combo.service.slug, combo.city.slug, comPrecoCapoto(combo.service.slug, dataPaginaServico(combo.service.slug, combo.city)))))
+    }),
     // Page de district : sa date, ou celle du dernier chantier ajouté ; pages concelho ouvertes par des chantiers réels.
     ...SERVICOS_DISTRITO.map(servico => url(`/pt/servicos/${servico.slug}/`, dataModificacaoDistrito(servico))),
     ...paginasConcelhoDistrito().map(pagina => url(`/pt/servicos/${pagina.slug}/`, pagina.dataModificacao)),
@@ -291,13 +338,13 @@ export function sitemapsPt(baseUrl: string): Record<GroupeSitemapPt, SitemapUrl[
     if (CIDADES_PAGINAS_CONCELHO.has(city.slug)) return maisRecente([DATA_PAGINAS_AGUEDA, ligacoes, abertura])
     return maisRecente([ligacoes || DATAS_PT.cidades, abertura])
   }
-  const cidades = [url('/pt/cidade/', maisRecente([DATAS_PT.cidades, DATA_ZONA_GRELHA])), ...CITIES.map(city => url(`/pt/cidade/${city.slug}/`, dataCidade(city)))]
+  const cidades = [url('/pt/cidade/', maisRecente([DATAS_PT.cidades, DATA_ZONA_GRELHA])), ...CITIES.map(city => url(`/pt/cidade/${city.slug}/`, comAuditoriaSeo(`/pt/cidade/${city.slug}/`, dataCidade(city))))]
 
   // Articles : date propre à chaque article (dateModified, sinon datePublished) ; l'index /pt/blog/ porte
   // la date de la phase 1 (title et description changés). Jamais une date unique pour tout le blog.
   const blog = [url('/pt/blog/', DATAS_PT.blog), ...BLOG_ARTICLES.map(article => url(`/pt/blog/${article.slug}/`, article.dateModified ?? article.datePublished))]
 
-  const paginas = PAGINAS_ESTATICAS_PT.map(path => url(path, dataPaginaEstatica(path)))
+  const paginas = PAGINAS_ESTATICAS_PT.map(path => url(path, comAuditoriaSeo(path, dataPaginaEstatica(path))))
 
   return { servicos, hubs, cidades, blog, paginas }
 }

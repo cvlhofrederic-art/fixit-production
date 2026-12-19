@@ -125,25 +125,23 @@ export default async function EnServicePage({ params }: { params: Promise<{ slug
             <span className="text-dark font-medium">{page.serviceType}</span>
           </nav>
 
-          {/* Badges */}
-          <div className="flex flex-wrap gap-2 mb-4">
-            {page.isEmergency && (
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-red-50 border border-red-200 text-sm font-semibold">
-                <span>{'\ud83d\udea8'}</span>
-                <span className="text-red-700">24/7 Emergency</span>
-              </div>
-            )}
-            {page.isEnglishSpeaking && (
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-50 border border-blue-200 text-sm font-semibold">
-                <span>{'\ud83c\uddec\ud83c\udde7'}</span>
-                <span className="text-blue-700">English Speaking</span>
-              </div>
-            )}
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-yellow/10 border border-yellow/25 text-sm font-semibold">
-              <span>{'\u2b50'}</span>
-              <span className="text-dark">4.9/5 from 127 reviews</span>
+          {/* Badges : rangée affichée seulement si la page en a un (plus de note inventée depuis l'audit SEO de décembre 2026) */}
+          {(page.isEmergency || page.isEnglishSpeaking) && (
+            <div className="flex flex-wrap gap-2 mb-4">
+              {page.isEmergency && (
+                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-red-50 border border-red-200 text-sm font-semibold">
+                  <span>{'\ud83d\udea8'}</span>
+                  <span className="text-red-700">24/7 Emergency</span>
+                </div>
+              )}
+              {page.isEnglishSpeaking && (
+                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-50 border border-blue-200 text-sm font-semibold">
+                  <span>{'\ud83c\uddec\ud83c\udde7'}</span>
+                  <span className="text-blue-700">English Speaking</span>
+                </div>
+              )}
             </div>
-          </div>
+          )}
 
           <h1 className="font-display text-[clamp(2rem,4.5vw,3.2rem)] font-extrabold tracking-tight leading-[1.1] text-dark mb-4">
             {page.heroTitle}

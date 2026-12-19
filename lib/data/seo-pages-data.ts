@@ -3,7 +3,7 @@
 // Cities × Services = Landing Pages
 // ============================================================
 
-import { DATA_LIGACOES_AGUEDA_TELHADOS, DATA_PONTE_DE_LIMA, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
+import { DATA_AUDITORIA_SEO, DATA_LIGACOES_AGUEDA_TELHADOS, DATA_PONTE_DE_LIMA, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
 
 export interface NotableFreguesia {
   name: string
@@ -3638,6 +3638,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     category: 'manutencao',
     icon: '🏘️',
     datePublished: '2026-03-18',
+    dateModified: DATA_AUDITORIA_SEO, // « avaliações reais » retiré (audit SEO de décembre 2026 : aucune avaliação publiée)
     intro: 'Tens um Airbnb no Porto e acordaste com uma fuga de água na cozinha às 3 da manhã. A manutenção de alojamento local é um desafio constante em Portugal, especialmente numa cidade como o Porto com tanta rotação de hóspedes. Este guia foi criado especificamente para proprietários de alojamentos locais em Portugal que gerem a manutenção dos seus imóveis.',
     sections: [
       {
@@ -3646,7 +3647,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Os 10 Problemas de Manutenção Mais Comuns em Alojamentos Locais',
-        content: 'Canalização sofre 3-5 vezes mais uso: fugas (€100-250), torneiras (€40-80), autoclismos (€30-60). Eletricidade: tomadas (€25-50), interruptores (€20-40), disjuntores (€80-150). Pintura desgasta em 18-24 meses: quarto (€200-400), sala (€300-600). Eletrodomésticos usados intensamente: máquina lavar (€120-300), esquentador (€150-400), frigorífico (€100-250). Fechaduras sofrem com rotação: cilindro (€30-70), smart lock (€80-200). Humidade é problema em Porto: infiltração (€200-500), mofo (€150-300). Ar condicionado crítico: limpeza (€60-120), recarga (€100-200). Mobiliário: colchão (€200-500), limpeza sofá (€80-150). Limpeza profunda (€150-300). Renovações para competir.'
+        content: 'Canalização sofre 3-5 vezes mais uso: fugas (€100-250), torneiras (€40-80), autoclismos (€30-60). Eletricidade: tomadas (€25-50), interruptores (€20-40), disjuntores (€80-150). Pintura desgasta em 18-24 meses: quarto (€200-400), sala (€300-600). Eletrodomésticos usados intensamente: máquina lavar (€120-300), esquentador (€150-400), frigorífico (€100-250). Fechaduras sofrem com rotação: cilindro (€30-70), smart lock (€80-200). Humidade é problema no Porto: infiltração (€200-500), mofo (€150-300). Ar condicionado crítico: limpeza (€60-120), recarga (€100-200). Mobiliário: colchão (€200-500), limpeza sofá (€80-150). Limpeza profunda (€150-300). Renovações para competir.'
       },
       {
         heading: 'Como Garantir Manutenção Rápida Entre Hóspedes',
@@ -3658,7 +3659,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Como a Vitfix.io Resolve a Manutenção do Teu Airbnb',
-        content: 'Profissionais verificados 24h com alvará atualizado, seguro RC, histórico comprovado, avaliações reais. Resposta rápida para urgências: menos de 2 horas no Porto e arredores. Gestão de múltiplos imóveis num dashboard: histórico reparações, custos comparados, contactos. Orçamentos rápidos por telemóvel. Mensalidade previsível sem comissão por obra.'
+        content: 'Profissionais verificados 24h com alvará atualizado, seguro RC, histórico comprovado. Resposta rápida para urgências: menos de 2 horas no Porto e arredores. Gestão de múltiplos imóveis num dashboard: histórico reparações, custos comparados, contactos. Orçamentos rápidos por telemóvel. Mensalidade previsível sem comissão por obra.'
       },
     ],
     ctaText: 'Gerir Airbnb no Porto? A Vitfix.io simplifica toda a manutenção. Contacta-nos para saber como.',

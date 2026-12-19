@@ -5,7 +5,7 @@ import { SERVICES, CITIES } from '@/lib/data/seo-pages-data'
 import { PHONE_PT } from '@/lib/constants'
 import { pluralizarServico as pluralizar } from '@/lib/seo/pt-pluralize'
 import { ogImageMeta } from '@/lib/og'
-import { tituloPertoDeMim, descricaoPertoDeMim, nomeDistrito, concelhosDaGrelha, METIERS_URGENCIA, URGENCIAS_FRASE } from '@/lib/seo/pt-meta'
+import { tituloPertoDeMim, descricaoPertoDeMim, nomeDistrito, concelhosDaGrelha, METIERS_URGENCIA, URGENCIAS_FRASE, emConcelho, nomeServicoNaCidade } from '@/lib/seo/pt-meta'
 import { grafo, noFilAriane, noServicoRegional } from '@/lib/seo/pt-schemas'
 import { fotosEquipaPara, metodoPara } from '@/lib/seo/pt-provas-locais'
 import { imagemPartilhaChantiers, imagemPrincipalChantiers } from '@/lib/seo/fotos-obras'
@@ -200,7 +200,7 @@ export default async function HubMetierPage({ params }: { params: Promise<{ slug
                   <p>Distrito {nomeDistrito(c.distrito)}</p>
                 </div>
                 <span className="inline-flex items-center gap-1 mt-3 text-xs font-semibold text-yellow">
-                  {displayName} em {c.name}
+                  {nomeServicoNaCidade(service, c)} {emConcelho(c.name)}
                   <svg width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
                 </span>
               </Link>
