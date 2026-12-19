@@ -119,4 +119,73 @@ describe('messagesHorsModule — règle du Canal', () => {
     const messages = [ordreSyndic('s1'), ordreModule('j1'), suite('s1-demarree', 's1')]
     expect(gardes(messages)).toEqual(['s1', 's1-demarree'])
   })
+
+  // ── Retours de relecture du 19/12/2026 ──
+  describe('suite rattachée à un ordre : elle porte le contexte de son ordre', () => {
+    const facture = (id: string) => message(id, 'text', PRESTATAIRE, { cote: 'artisan', document: { type: 'facture', reference: 'F-2026-120' } })
+
+    it('facture et rapport envoyés après la fin d’une mission du Syndic : gardés, même si un ordre du module est passé entre-temps', () => {
+      minute = 0
+      const messages = [ordreSyndic('s1'), suite('s1-acceptee', 's1'), ordreModule('j1'), suite('s1-terminee', 's1'), facture('facture'), devis('rapport')]
+      expect(gardes(messages)).toEqual(['s1', 's1-acceptee', 's1-terminee', 'facture', 'rapport'])
+    })
+
+    it('devis envoyé après l’acceptation d’un ordre du module : écarté', () => {
+      minute = 0
+      expect(gardes([ordreSyndic('s1'), ordreModule('j1'), suite('j1-acceptee', 'j1'), devis('devis')])).toEqual(['s1'])
+    })
+
+    it('devis envoyé après l’acceptation d’un ordre du module : écarté, même si le Syndic a écrit entre l’ordre et l’acceptation', () => {
+      minute = 0
+      expect(gardes([ordreModule('j1'), duSyndic('q'), suite('j1-acceptee', 'j1'), devis('devis')])).toEqual(['q'])
+    })
+  })
+
+  describe('messages du chat de rendez-vous recopiés dans la conversation (metadata.booking_id)', () => {
+    const recopie = (id: string, rendezVous: string, cote: 'donneur_ordre' | 'artisan') =>
+      message(id, 'text', cote === 'artisan' ? PRESTATAIRE : SYNDIC, { booking_id: rendezVous, source: 'booking_message', original_type: 'text', cote })
+    const marqueOrdre = { id: 'j1', type: 'ordre_mission', created_at: '2026-12-02T07:00:00Z', rendezVousId: 'rdv-module' }
+
+    it('rendez-vous d’un ordre du module : la recopie est écartée et ne compte pas comme message du Syndic — la réponse et le devis qui suivent sont écartés', () => {
+      minute = 0
+      const fenetre = [recopie('bm-1', 'rdv-module', 'donneur_ordre'), duPrestataire('rep-1'), devis('devis-1')]
+      expect(messagesHorsModule(fenetre, [marqueOrdre], PRESTATAIRE)).toEqual([])
+    })
+
+    it('recopie côté prestataire du même rendez-vous : écartée, et le contexte reste celui du module', () => {
+      minute = 0
+      const fenetre = [duSyndic('q'), recopie('bm-2', 'rdv-module', 'artisan'), duPrestataire('rep-2')]
+      expect(messagesHorsModule(fenetre, [marqueOrdre], PRESTATAIRE).map((m) => m.id)).toEqual(['q'])
+    })
+
+    it('rendez-vous d’une mission du Syndic : la recopie reste visible, avec la réponse qui suit', () => {
+      minute = 0
+      const fenetre = [recopie('bm-3', 'rdv-syndic', 'donneur_ordre'), duPrestataire('rep-3')]
+      expect(messagesHorsModule(fenetre, [marqueOrdre], PRESTATAIRE).map((m) => m.id)).toEqual(['bm-3', 'rep-3'])
+    })
+  })
+
+  describe('marques lues incomplètes (plafond de lecture atteint) : le doute ferme', () => {
+    const MARQUES = [{ id: 'j9', type: 'ordre_mission', created_at: '2026-12-01T00:00:00Z' }]
+
+    it('suite rattachée à un ordre absent de la fenêtre et des marques : écartée', () => {
+      minute = 0
+      const fenetre = [suite('acc-1', 'ordre-module-ancien')]
+      expect(messagesHorsModule(fenetre, MARQUES, PRESTATAIRE, false)).toEqual([])
+      // Marques complètes : l'ordre absent ne peut être qu'un ancien ordre du Syndic, la suite reste visible.
+      expect(messagesHorsModule(fenetre, MARQUES, PRESTATAIRE)).toHaveLength(1)
+    })
+
+    it('suite rattachée à un ordre du Syndic présent dans la fenêtre : gardée', () => {
+      minute = 0
+      const fenetre = [ordreSyndic('s1'), suite('s1-acceptee', 's1')]
+      expect(messagesHorsModule(fenetre, MARQUES, PRESTATAIRE, false).map((m) => m.id)).toEqual(['s1', 's1-acceptee'])
+    })
+
+    it('message libre du prestataire sans message du Syndic avant lui : écarté, même sans marque connue', () => {
+      const fenetre = [{ id: 'r', type: 'text', sender_id: PRESTATAIRE, metadata: { cote: 'artisan' }, created_at: '2026-11-01T10:00:00Z' }]
+      expect(messagesHorsModule(fenetre, [], PRESTATAIRE, false)).toEqual([])
+      expect(messagesHorsModule(fenetre, [], PRESTATAIRE)).toHaveLength(1)
+    })
+  })
 })

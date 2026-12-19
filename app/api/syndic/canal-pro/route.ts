@@ -150,10 +150,11 @@ export async function GET(request: NextRequest) {
     }
 
     // Messages écrits par le module judiciaire dans ces conversations, lus sans fenêtre : ils disent quels messages
-    // du prestataire appartiennent au fil d'un ordre du module. Lecture en erreur → 500, jamais d'affichage sans filtre.
+    // du prestataire appartiennent au fil d'un ordre du module, et quel rendez-vous est celui d'un ordre du module
+    // (son chat est recopié ici sans marque). Lecture en erreur → 500, jamais d'affichage sans filtre.
     const { data: marqueData, error: marqueErr } = await supabaseAdmin
       .from('conversation_messages')
-      .select('id, conversation_id, type, created_at')
+      .select('id, conversation_id, type, created_at, ordre_mission')
       .in('conversation_id', convIds)
       .eq('metadata->>origine', MARQUE_ORDRE_JUDICIAIRE)
       .order('created_at', { ascending: false })
@@ -162,10 +163,19 @@ export async function GET(request: NextRequest) {
       logger.error('[canal-pro/GET] marques du module', { message: marqueErr.message })
       return NextResponse.json({ error: ERREUR_INTERNE }, { status: 500 })
     }
-    const marques = (marqueData || []) as Array<MarqueDuModule & { conversation_id: string }>
-    if (marques.length >= MARQUES_MAX) logger.warn('[canal-pro/GET] marques du module : limite atteinte', { limite: MARQUES_MAX })
+    const marques = (marqueData || []) as Array<{ id: string; conversation_id: string; type: string | null; created_at: string; ordre_mission: unknown }>
+    // Plafond atteint : les marques les plus anciennes ne sont pas lues. Le doute ferme (voir messagesHorsModule) :
+    // toutes les conversations sont alors traitées comme partagées.
+    const marquesCompletes = marques.length < MARQUES_MAX
+    if (!marquesCompletes) logger.warn('[canal-pro/GET] marques du module : limite atteinte, affichage restreint', { limite: MARQUES_MAX })
     const marquesParConversation = new Map<string, MarqueDuModule[]>()
-    for (const m of marques) marquesParConversation.set(m.conversation_id, [...(marquesParConversation.get(m.conversation_id) ?? []), m])
+    for (const m of marques) {
+      const o = typeof m.ordre_mission === 'object' && m.ordre_mission !== null ? (m.ordre_mission as Record<string, unknown>) : {}
+      const marque = { id: m.id, type: m.type, created_at: m.created_at, rendezVousId: texte(o.mission_id) || null }
+      const liste = marquesParConversation.get(m.conversation_id)
+      if (liste) liste.push(marque)
+      else marquesParConversation.set(m.conversation_id, [marque])
+    }
 
     // Messages (les plus récents d'abord, puis remis dans l'ordre chronologique par conversation). Les messages du
     // module sont écartés à la requête, avant la limite : la fenêtre ne compte que des messages sans marque.
@@ -195,8 +205,8 @@ export async function GET(request: NextRequest) {
     const listees = convs.flatMap((c) => {
       const fenetre = (parConversation.get(c.id) ?? []).slice().reverse()
       const marquesConv = marquesParConversation.get(c.id) ?? []
-      const partagee = marquesConv.length > 0
-      const gardes = partagee ? messagesHorsModule(fenetre, marquesConv, c.artisan_id) : fenetre
+      const partagee = marquesConv.length > 0 || !marquesCompletes
+      const gardes = partagee ? messagesHorsModule(fenetre, marquesConv, c.artisan_id, marquesCompletes) : fenetre
       // Conversation qui ne porte que le module : retirée seulement si tous ses messages sans marque ont été lus.
       const toutLu = (lusParConversation.get(c.id) ?? 0) < MESSAGES_PAR_CONVERSATION && !lectureTronquee
       if (partagee && gardes.length === 0 && toutLu) return []

@@ -238,3 +238,62 @@ describe('GET /api/syndic/canal-pro — fenêtre de messages', () => {
     expect((await lire()).conversations).toEqual([])
   })
 })
+
+// ── Retours de relecture du 19/12/2026 ──
+describe('GET /api/syndic/canal-pro — retours de relecture', () => {
+  const seule = (convId: string, prestataire: string) => {
+    base().tables.conversations.splice(0, Infinity, conversation(convId, prestataire, '2026-12-18T16:06:00Z', 'Dernier message'))
+    base().tables.conversation_messages.splice(0, Infinity)
+  }
+
+  it('chat de rendez-vous d’un ordre du module recopié sans marque : ni la recopie, ni la réponse, ni le devis qui suivent', async () => {
+    seule(C_MODULE_SEUL, P_MODULE_SEUL)
+    const ordreModule = ordre('j1', C_MODULE_SEUL, 'Remplacement de la minuterie du hall', '2026-12-10T09:00:00Z', true)
+    ordreModule.ordre_mission = { ...(ordreModule.ordre_mission as Ligne), mission_id: 'rdv-901' }
+    base().tables.conversation_messages.push(
+      ordreModule,
+      message('bm-1', C_MODULE_SEUL, SYNDIC, 'text', 'La clé de la minuterie est chez la gardienne', { booking_id: 'rdv-901', source: 'booking_message', original_type: 'text', cote: 'donneur_ordre' }, '2026-12-10T10:00:00Z'),
+      duPrestataire('rep-1', C_MODULE_SEUL, P_MODULE_SEUL, 'Bien noté pour la minuterie', '2026-12-10T10:05:00Z'),
+      duPrestataire('devis-1', C_MODULE_SEUL, P_MODULE_SEUL, '📄 Devis D-2026-081 — minuterie', '2026-12-10T10:10:00Z', { cote: 'artisan', document: { type: 'devis', reference: 'D-2026-081', description: 'Minuterie', date: '2026-12-10' } }),
+    )
+    const { status, conversations } = await lire()
+    expect(status).toBe(200)
+    expect(conversations).toEqual([])
+  })
+
+  it('facture et rapport d’une mission du Syndic, envoyés après sa fin et après un ordre du module : toujours visibles', async () => {
+    seule(C_MIXTE, P_MIXTE)
+    base().tables.conversation_messages.push(
+      ordre('s1', C_MIXTE, 'Fuite en toiture', '2026-12-14T08:00:00Z', false),
+      suite('s1-acceptee', C_MIXTE, P_MIXTE, 's1', '2026-12-14T09:00:00Z'),
+      ordre('j1', C_MIXTE, 'Remplacement de la minuterie du hall', '2026-12-15T08:00:00Z', true),
+      suite('s1-terminee', C_MIXTE, P_MIXTE, 's1', '2026-12-18T16:00:00Z'),
+      duPrestataire('facture', C_MIXTE, P_MIXTE, '📄 Facture F-2026-120 — toiture', '2026-12-18T16:05:00Z', { cote: 'artisan', document: { type: 'facture', reference: 'F-2026-120', description: 'Toiture', date: '2026-12-18' } }),
+      duPrestataire('rapport', C_MIXTE, P_MIXTE, '📄 Rapport R-2026-120 — toiture', '2026-12-18T16:06:00Z', { cote: 'artisan', document: { type: 'rapport', reference: 'R-2026-120', description: 'Toiture', date: '2026-12-18' } }),
+    )
+    const { conversations } = await lire()
+    expect(conversations[0]?.messages.map((m) => m.id)).toEqual(['s1', 's1-acceptee', 's1-terminee', 'facture', 'rapport'])
+    expect(conversations[0]?.apercu).toBe('📄 Rapport R-2026-120 — toiture')
+  })
+
+  it('plafond de lecture des marques atteint : une suite rattachée à un ancien ordre du module, non lu, n’est pas affichée', async () => {
+    seule(C_MIXTE, P_MIXTE)
+    base().tables.conversations.push(conversation(C_SANS_MARQUE, P_SANS_MARQUE, '2026-12-18T17:00:00Z', 'Message du module, aperçu tenu par la base'))
+    const instant = (i: number) => new Date(Date.UTC(2026, 10, 1, 0, 0, i)).toISOString()
+    base().tables.conversation_messages.push(
+      // Conversation dont toutes les marques sont plus anciennes que les 5000 lues : aucune n'est connue de la route.
+      message('ordre-module-ancien', C_SANS_MARQUE, SYNDIC, 'ordre_mission', 'Remplacement de la minuterie du hall', { cote: 'donneur_ordre', origine: MARQUE }, '2026-10-01T08:00:00Z', { titre: 'Remplacement de la minuterie du hall' }),
+      suite('acc-1', C_SANS_MARQUE, P_SANS_MARQUE, 'ordre-module-ancien', '2026-12-18T16:00:00Z'),
+      duPrestataire('libre-1', C_SANS_MARQUE, P_SANS_MARQUE, 'Je passe pour la minuterie', '2026-12-18T16:30:00Z'),
+      // 5000 messages du module, plus récents, dans l'autre conversation, puis un échange du Syndic.
+      ...Array.from({ length: 5000 }, (_, i) => duModule(`j${i}`, C_MIXTE, `Message du module ${i}`, instant(i))),
+      ordre('s1', C_MIXTE, 'Fuite en toiture', '2026-12-17T08:00:00Z', false),
+      suite('s1-acceptee', C_MIXTE, P_MIXTE, 's1', '2026-12-17T09:00:00Z'),
+    )
+    const { status, conversations } = await lire()
+    expect(status).toBe(200)
+    expect(JSON.stringify(conversations)).not.toMatch(/acc-1|libre-1|minuterie/i)
+    expect(trouver(conversations, C_SANS_MARQUE)).toBeUndefined()
+    expect(trouver(conversations, C_MIXTE)?.messages.map((m) => m.id)).toEqual(['s1', 's1-acceptee'])
+  })
+})
