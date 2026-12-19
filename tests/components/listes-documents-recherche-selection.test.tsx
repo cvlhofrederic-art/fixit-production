@@ -359,6 +359,31 @@ describe('Liste Devis V5 — filtre par statut, montant, annulation', () => {
     expect(within(ligneDe('DEV-2026-001')).getByRole('button', { name: 'Annuler' })).toBeInTheDocument()
   })
 
+  // Bouton « Email » : règle des factures (FacturesSection) pour une société BTP. Un devis sans numéro définitif reste un
+  // brouillon : l'e-mail part, le statut ne change pas. Jusqu'au 18/12/2026, il passait « envoyé » dans le navigateur,
+  // puis « Enregistrer brouillon » l'écrivait « sent » en base, sans numéro (relecture adverse). Artisan : inchangé.
+  it.each([
+    ['pro_societe', 'sans numéro', 'brouillon', '', 'Client Email'],
+    ['pro_societe', 'au numéro provisoire BR-', 'brouillon', 'BR-2026-009', 'BR-2026-009'],
+    ['pro_societe', 'à numéro définitif', 'envoye', 'DEV-2026-009', 'DEV-2026-009'],
+    ['artisan', 'sans numéro', 'envoye', '', 'Client Email'],
+  ] as const)('%s : « Email » sur un devis %s → e-mail ouvert, statut « %s »', (r, _cas, attendu, numero, repere) => {
+    role.orgRole = r
+    const devis = { ...DEVIS_3, id: 'd8', docNumber: numero, clientName: 'Client Email', clientEmail: 'client@exemple.fr' }
+    localStorage.setItem('fixit_documents_art-1', JSON.stringify([devis]))
+    const props = propsDevis([devis])
+    const ouvrir = vi.spyOn(window, 'open').mockReturnValue(null)
+    try {
+      render(<DevisSection {...props} />)
+      fireEvent.click(within(ligneDe(repere)).getByRole('button', { name: 'Email' }))
+      expect(ouvrir).toHaveBeenCalledTimes(1)
+      expect(JSON.parse(localStorage.getItem('fixit_documents_art-1') || '[]')).toEqual([expect.objectContaining({ id: 'd8', status: attendu })])
+      expect(props.setSavedDocuments).toHaveBeenCalledTimes(attendu === 'envoye' ? 1 : 0)
+    } finally {
+      ouvrir.mockRestore()
+    }
+  })
+
   it('ancienne mise en page (autres rôles) : devis refusé ou expiré → ni corbeille ni « Annuler »', () => {
     role.orgRole = 'pro_conciergerie'
     render(<DevisSection {...propsDevis([REFUSE, EXPIRE, DEVIS_3])} />)

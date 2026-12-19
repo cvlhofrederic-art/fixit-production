@@ -803,6 +803,10 @@ function DevisSectionV5({
                             const totalHTMail = computeDevisTotalHT(doc)
                             const body = encodeURIComponent(`${tm('proDash.devis.emailSalutation')} ${doc.clientName || ''},\n\n${tm('proDash.devis.emailCorps')} ${doc.docNumber} ${tm('proDash.devis.emailMontant')} ${totalHTMail.toFixed(2)} € ${tm('proDash.devis.montantHT')}.\n\n${tm('proDash.devis.emailCordialement')},\n${artisan?.company_name || ''}${artisan?.phone ? '\n' + artisan.phone : ''}`)
                             window.open(`mailto:${encodeURIComponent(doc.clientEmail ?? '')}?subject=${subject}&body=${body}`)
+                            // BTP : un devis sans numéro définitif reste un brouillon (il s'émet par « Valider et
+                            // enregistrer »), comme une facture (FacturesSection). Passé « envoyé », « Enregistrer
+                            // brouillon » l'écrivait « sent » en base, sans numéro : ni supprimable ni annulable.
+                            if (orgRole === 'pro_societe' && !aNumeroDefinitif(doc)) return
                             const allDocs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
                             const allDrafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
                             const now = new Date().toISOString()
