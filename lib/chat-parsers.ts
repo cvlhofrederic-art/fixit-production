@@ -333,7 +333,8 @@ const HEURE_ECRITE = /\d{1,2}(?:\s?h\s?|:)\d{2}(?!\d|\s{0,3}(?:€|euro))/gi
 // (« Dupont, 1 250 € »), ou après un nombre d'au plus quatre chiffres accolé à une lettre ou à un signe
 // (« T3 1 250 € », « 12/11 1 250 € »). Sinon, seul le dernier groupe compte, comme avant le 18/12/2026 : après un
 // nombre seul (« 06 12 34 56 78 250 € »), une lettre collée au premier groupe (« T2 180 € ») ou une autre ponctuation
-// (« [1 250 €] »). Limite connue : un téléphone collé à un signe (« tel:912 345 678 250€ ») se lit 345 678 250.
+// (« [1 250 €] »). Limite connue, en français : un téléphone collé à un signe (« tel:912 345 678 250€ ») se lit
+// 345 678 250 (en portugais, telefonePtEnVirgule l'écarte).
 const MONTANT_GROUPE = /(?:^|[(:=«"']|\D[\s,]|[^\s\d]\d{1,4}\s)(\d{1,3}(?:[ \u00A0\u202F\u2009]\d{3}){1,2}(?:[.,]\d{1,2})?)\s{0,3}(?:€|euro)/i
 // Nombre sans espace (« 150 », « 12,50 », « 12.50 », « 1.250,50 », « 1.250.000 ») suivi de « € » ou d'un mot qui
 // commence par « euro » (comme avant : « 12 Europa Park 250 € » donne 12). Il ne commence pas juste après un chiffre,
@@ -346,13 +347,15 @@ const MONTANT_SIMPLE = /(?:^|[^\d.,/-]|\D[,.])(\d{1,9}(?:[.,]\d{1,3}){0,3})\s{0,
 /**
  * Montant dicté (« 150 € », « 150,50€ », « 1 250 euros », « 1.250,50 € »), lu par montantPositif
  * (lib/devis-prerempli.ts) ; aucun sinon. Le premier du message ; pour un même « € », la lecture à groupes de milliers
- * (« 1 250 € » : 1 250 et non 250). En portugais, la morada est retirée d'abord : son numéro ne s'ajoute pas au montant
+ * (« 1 250 € » : 1 250 et non 250). En portugais, un téléphone suivi du montant devient d'abord une virgule
+ * (telefonePtEnVirgule), puis la morada est retirée : son numéro ne s'ajoute pas au montant
  * (« na Rua das Flores 12 250€ »). Avant le 18/12/2026, le séparateur de milliers coupait le nombre : « 1.250 € » et
  * « 1 250 € » donnaient 250 €.
  */
 export function parseAmount(text: string, langue: LangueMessage = 'fr'): number | null {
-  const morada = langue === 'pt' ? moradaPtTrecho(text) : null
-  const sansMorada = morada ? `${text.slice(0, morada.inicio)} ${text.slice(morada.fim)}` : text
+  const texte = langue === 'pt' ? telefonePtEnVirgule(text) : text
+  const morada = langue === 'pt' ? moradaPtTrecho(texte) : null
+  const sansMorada = morada ? `${texte.slice(0, morada.inicio)} ${texte.slice(morada.fim)}` : texte
   const reste = sansMorada.replaceAll(HEURE_ECRITE, ' ').trim()
   const groupe = MONTANT_GROUPE.exec(reste)
   const simple = MONTANT_SIMPLE.exec(reste)
@@ -377,6 +380,41 @@ const DIA_SEMANA_PT = /^(?:(?:segunda|ter[çc]a|quarta|quinta|sexta)(?:-feira)?|
 // montant 1 250).
 const DEBUT_MONTANT = /^(?:€|\d[\d.,]{0,12}\s{0,3}(?:€|euros?(?![a-zà-ÿ])))/i
 const DEBUT_MONTANT_GROUPE = /^\d{1,3}(?:[ \u00A0\u202F\u2009]\d{3}){1,2}(?:[.,]\d{1,2})?\s{0,3}(?:€|euros?(?![a-zà-ÿ]))/i
+// Téléphone portugais, portable (91, 92, 93, 96) ou fixe (21 à 29) : neuf chiffres d'un bloc ou groupés comme d'usage
+// (« 912345678 », « 912 345 678 », « 912 34 56 78 », « 91 234 56 78 », « 22 123 4567 »), non suivis de « € »
+// (« 925 000 000 € » reste un montant). Suivi d'un montant, il devient une virgule, qui clôt la morada : sans elle, la
+// morada se couperait dans le téléphone et ses derniers chiffres entreraient dans le montant (« na Rua das Flores 12
+// 912 345 678 250 € » se lirait 345 678 250 €). Sinon le texte ne change pas, ni quand deux téléphones possibles, tous
+// deux suivis d'un montant, se chevauchent : le numéro de porte et le début du téléphone peuvent en former un second
+// (« 250 912 345 », suivi de « 678 250 € », dans « Rua das Flores 250 912 345 678 250 € »), et rien ne dit lequel est
+// le bon. Limite : la lecture reste alors celle qu'on aurait sans ce traitement, parfois fausse (« na Rua das Flores
+// 250 912 345 678 250 € » se lit 345 678 250 €).
+const TELEFONE_PT = /(^|\D)((?:9[1236]|2[1-9])(?:\s?\d){7})(?!\d|\s{0,3}(?:€|euro))/gi
+const GROUPEMENTS_TELEFONE_PT = new Set(['9', '3 3 3', '3 2 2 2', '2 3 2 2', '2 3 4'])
+function telefonePtEnVirgule(texte: string): string {
+  const fenetres: { debut: number; fin: number; avant: string; ambigue: boolean }[] = []
+  const recherche = new RegExp(TELEFONE_PT)
+  for (let m = recherche.exec(texte); m; m = recherche.exec(texte)) {
+    const [tout, avant, numero] = m
+    // Reprise au deuxième chiffre du numéro : une fenêtre peut commencer dans la précédente.
+    recherche.lastIndex = m.index + avant.length + 1
+    const groupement = numero.split(/\s/).map((groupe) => groupe.length).join(' ')
+    const suite = texte.slice(m.index + tout.length).trimStart()
+    const montantSuit = DEBUT_MONTANT.test(suite) || DEBUT_MONTANT_GROUPE.test(suite)
+    if (!montantSuit || !GROUPEMENTS_TELEFONE_PT.has(groupement)) continue
+    const precedente = fenetres.at(-1)
+    const chevauche = precedente !== undefined && precedente.fin > m.index + avant.length
+    if (chevauche) precedente.ambigue = true
+    fenetres.push({ debut: m.index, fin: m.index + tout.length, avant, ambigue: chevauche })
+  }
+  let sortie = ''
+  let curseur = 0
+  for (const fenetre of fenetres.filter((f) => !f.ambigue)) {
+    sortie += `${texte.slice(curseur, fenetre.debut)}${fenetre.avant.trim()}, `
+    curseur = fenetre.fin
+  }
+  return sortie + texte.slice(curseur)
+}
 function moradaPtTrecho(text: string): { valor: string; inicio: number; fim: number } | null {
   const debut = /(?:^|[^A-Za-zÀ-ÿ])(?:na|no|em|morada:?)\s+(?=(?:rua|avenida|av\.|travessa|largo|pra[çc]a|estrada|alameda)\s)/i.exec(text)
   if (!debut) return null
