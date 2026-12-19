@@ -6,14 +6,15 @@
  * le serveur ne doit plus voir les noms. Dans l'ordre, avant tout `fetch` :
  * 1. lecture des noms connus (db/noms-connus.ts, gardés en mémoire), plus les noms de l'écran et les champs de nom du
  *    contexte ;
- * 2. masquage des adresses e-mail (une adresse porte souvent le nom) ; téléphones, IBAN et adresses postales restent
- *    masqués par le serveur ;
+ * 2. masquage des adresses e-mail (une adresse porte souvent le nom), partie locale à lettres accentuées comprise ;
+ *    téléphones, IBAN et adresses postales restent masqués par le serveur ;
  * 3. nom du fichier d'une facture, adresses déjà masquées : « - », « _ » et « . » lus comme des espaces (un nom de
- *    fichier colle les mots : « 2026-12-Duffour.pdf ») ; pseudonymes sur toutes les chaînes des champs traités ; un nom
- *    de fichier où rien n'a été reconnu une fois décollé part tel qu'il a été choisi, lu lui aussi ;
- * 4. contrôle final : aucun nom complet connu ne reste dans ces champs, ses mots séparés par des espaces, des traits
- *    d'union, des tirets bas ou des points, même collé à un chiffre (un nom collé à une lettre, un nom d'un seul mot
- *    relié par un trait d'union ne sont pas vus) ;
+ *    fichier colle les mots : « 2026-12-Duffour.pdf »), sauf les traits d'union du mot composé d'un nom protégé
+ *    (« Roc-sur-Mer » d'une copropriété, « Saint-Jean » d'une ville) ; pseudonymes sur toutes les chaînes des champs
+ *    traités ; un nom de fichier où rien n'a été reconnu une fois décollé part tel qu'il a été choisi, lu lui aussi ;
+ * 4. contrôle final : aucun nom complet connu ne reste dans ces champs, ses mots séparés par n'importe quels signes
+ *    (hors fin de phrase), même collé à un chiffre, et aucune clé d'objet ne porte un nom que le remplacement aurait
+ *    changé (un nom collé à une lettre, un nom d'un seul mot relié par un trait d'union ne sont pas vus) ;
  * 5. marqueur de protocole `pseudonymes: 1`, puis envoi.
  * Un échec à l'une de ces étapes : RIEN ne part (ErreurPreparationLocale, sans aucun nom dans son message).
  *
@@ -31,6 +32,7 @@ import {
   completerRepertoire,
   contientNomComplet,
   creerRepertoireNoms,
+  estComposeProtege,
   pseudonymiserAvecRepertoire,
   type NomsConnus,
   type RepertoireNoms,
@@ -91,20 +93,95 @@ async function repertoireDeLaBase(): Promise<RepertoireNoms> {
 const estObjet = (valeur: unknown): valeur is Record<string, unknown> =>
   typeof valeur === 'object' && valeur !== null && !Array.isArray(valeur)
 
+/**
+ * Reste d'une adresse e-mail devant son jeton. Le masque commun (lib/ai/sanitize-context.ts) ne lit que des lettres sans
+ * accent : de « kervaliec.éloïse@exemple.fr », il ne prend que « se@exemple.fr ». Tout ce qui tient encore à l'adresse
+ * (lettres, accentuées ou non, chiffres, « . _ % + - ») rejoint le jeton.
+ */
+const RESTE_D_ADRESSE = /[\p{L}\p{N}._%+-]+(<email:[a-f0-9]{8}>)/gu
+
+/** Jeton neuf, au format du masque commun, absent de la table. */
+function jetonNeuf(jetons: ReadonlyMap<string, string>): string {
+  for (;;) {
+    const octets = crypto.getRandomValues(new Uint8Array(4))
+    const jeton = `<email:${Array.from(octets, (octet) => octet.toString(16).padStart(2, '0')).join('')}>`
+    if (!jetons.has(jeton)) return jeton
+  }
+}
+
+/** Chaque chaîne d'une valeur JSON transformée (clés et autres valeurs inchangées). */
+function transformerChaines(valeur: unknown, f: (texte: string) => string): unknown {
+  if (typeof valeur === 'string') return f(valeur)
+  if (Array.isArray(valeur)) return valeur.map((element) => transformerChaines(element, f))
+  if (!estObjet(valeur)) return valeur
+  return Object.fromEntries(Object.entries(valeur).map(([cle, element]) => [cle, transformerChaines(element, f)]))
+}
+
+/**
+ * Adresses e-mail masquées en entier : le masque commun, puis le reste d'adresse laissé devant un jeton (partie locale
+ * à lettre accentuée). Une adresse ainsi complétée reçoit son propre jeton : deux adresses qui finissent de même ne se
+ * confondent pas au rétablissement.
+ */
+function masquerAdresses(aTraiter: Record<string, unknown>): { masque: Record<string, unknown>; jetons: Map<string, string> } {
+  const { sanitized, tokenMap: jetons } = sanitizeContextForLLM(aTraiter, { types: ['email'] })
+  const entieres = new Map<string, string>()
+  const masque = transformerChaines(sanitized, (texte) =>
+    texte.replaceAll(RESTE_D_ADRESSE, (brut: string, jeton: string) => {
+      const adresse = brut.slice(0, -jeton.length) + (jetons.get(jeton) ?? '')
+      const connu = entieres.get(adresse)
+      if (connu) return connu
+      const neuf = jetonNeuf(jetons)
+      jetons.set(neuf, adresse)
+      entieres.set(adresse, neuf)
+      return neuf
+    }),
+  )
+  return { masque: masque as Record<string, unknown>, jetons }
+}
+
 /** Extension d'un nom de fichier (« .pdf »), gardée telle quelle. */
 const EXTENSION = /\.[\p{L}\p{N}]{1,5}$/u
 /** « - », « _ » ou « . » collés à un mot ; entourés d'espaces (« A - B »), ils restent. */
 const LIAISON_DE_FICHIER = /(?<=[\p{L}\p{N}])[-_.\u2010\u2011]+|[-_.\u2010\u2011]+(?=[\p{L}\p{N}])/gu
+/** Mots reliés par des traits d'union (« Facture-Roc-sur-Mer »). */
+const MOTS_RELIES = /\p{L}+(?:[-\u2010\u2011]\p{L}+)+/gu
+
+/**
+ * Étendues, dans le radical, des mots composés qui s'écrivent tels quels dans un nom protégé (« Roc-sur-Mer » d'une
+ * copropriété, « Saint-Jean » d'une ville) : la plus longue suite de mots d'abord.
+ */
+function composesProteges(radical: string, repertoire: RepertoireNoms): Array<readonly [number, number]> {
+  const etendues: Array<readonly [number, number]> = []
+  for (const relies of radical.matchAll(MOTS_RELIES)) {
+    const mots = [...relies[0].matchAll(/\p{L}+/gu)]
+    for (let i = 0; i < mots.length - 1; i++) {
+      for (let j = mots.length - 1; j > i; j--) {
+        const debut = relies.index + mots[i].index
+        const fin = relies.index + mots[j].index + mots[j][0].length
+        if (!estComposeProtege(repertoire, radical.slice(debut, fin))) continue
+        etendues.push([debut, fin])
+        i = j
+        break
+      }
+    }
+  }
+  return etendues
+}
 
 /**
  * Nom d'un fichier tel qu'il sera lu : ses mots décollés, pour qu'un nom d'un seul mot y soit reconnu comme dans une
- * phrase (« 2026-12-Duffour.pdf »). L'extension ne change pas. Se lit sur le nom dont les adresses e-mail sont déjà
- * masquées : un jeton « <email:…> » n'a ni « - », ni « _ », ni « . », il reste entier.
+ * phrase (« 2026-12-Duffour.pdf »). Le mot composé d'un nom protégé garde ses traits d'union (« PV_AG_Roc-sur-Mer.pdf » :
+ * « Roc » n'y est pas le nom d'une personne). L'extension ne change pas. Se lit sur le nom dont les adresses e-mail sont
+ * déjà masquées : un jeton « <email:…> » n'a ni « - », ni « _ », ni « . », il reste entier.
  */
-function nomDeFichierLisible(nom: string): string {
+function nomDeFichierLisible(nom: string, repertoire: RepertoireNoms): string {
   const extension = EXTENSION.exec(nom)?.[0] ?? ''
   const radical = nom.slice(0, nom.length - extension.length)
-  return radical.replaceAll(LIAISON_DE_FICHIER, ' ').trim() + extension
+  const proteges = composesProteges(radical, repertoire)
+  const decolle = radical.replaceAll(LIAISON_DE_FICHIER, (liaison: string, position: number) =>
+    proteges.some(([debut, fin]) => position > debut && position < fin) ? liaison : ' ',
+  )
+  return decolle.trim() + extension
 }
 
 /** Champ provisoire : le nom du fichier tel qu'il a été choisi, lu lui aussi ; il ne part jamais. */
@@ -124,11 +201,11 @@ function preparer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms
   let repertoire: RepertoireNoms
   try {
     // Adresses e-mail d'abord, sur le nom du fichier tel qu'il a été choisi : décollée, une adresse ne se lit plus.
-    const { sanitized, tokenMap } = sanitizeContextForLLM(aTraiter, { types: ['email'] })
+    const { masque: sanitized, jetons: tokenMap } = masquerAdresses(aTraiter)
     const options = { contexte: estObjet(sanitized.contexte) ? sanitized.contexte : undefined, nomsEcran }
     repertoire = completerRepertoire(repertoireBase, options)
     const nomFichier = typeof sanitized.nomFichier === 'string' ? sanitized.nomFichier : null
-    const nomLisible = nomFichier === null ? null : nomDeFichierLisible(nomFichier)
+    const nomLisible = nomFichier === null ? null : nomDeFichierLisible(nomFichier, repertoire)
     const aLire = nomFichier === null ? sanitized : { ...sanitized, nomFichier: nomLisible, [NOM_FICHIER_CHOISI]: nomFichier }
     const resultat = pseudonymiserAvecRepertoire(aLire, repertoire, options)
     const { [NOM_FICHIER_CHOISI]: nomChoisiLu, ...lu } = resultat.donnees as Record<string, unknown>

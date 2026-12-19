@@ -16,13 +16,18 @@
  *
  * Reconnaissance, dans cet ordre (un passage remplacé n'est plus relu) :
  * 0. texte qui est, en entier, un nom des listes (champ `nom` d'un débiteur…) : son pseudonyme, quelle que soit sa graphie ;
- * 1. nom complet (et nom inversé, nom sans ses initiales, nom sans ses points : sigle collé « ABC » ou épelé
- *    « A.B.C. », abréviation « Ets »), civilité facultative, quelle que soit la casse, avec ou sans accents ; entre les
- *    mots, espace, trait d'union, tiret bas ou point collé au mot suivant (« jean.duffour »). Le nom exact d'une fiche
- *    l'emporte toujours sur la variante d'une autre (« Jean Duffour » n'est pas « Jean P. Duffour » s'il a sa fiche).
+ * 1. nom complet, civilité facultative, quelle que soit la casse, avec ou sans accents. Un nom est une suite de mots :
+ *    sa ponctuation n'en fait pas partie (« ABC. Plomberie », « L'Atelier », « Kerbrat & Fils » ou « Kerbrat et Fils »).
+ *    Variantes (`variantesCompletes`) : nom inversé d'une personne, nom sans ses initiales, sigle collé « ABC » ou épelé
+ *    « A.B.C. », abréviation pointée d'un prestataire (« Ets. »), nom sans sa forme juridique s'il lui reste au moins
+ *    deux mots distinctifs (« Atelier X » pour « Atelier X SARL » ; jamais « Les Tilleuls » pour « SCI Les Tilleuls »).
+ *    Entre les mots, n'importe quelle suite de signes (`SIGNES` : espaces, ponctuation, tirets, barres, « %20 »…), sauf
+ *    une fin de phrase (« . », « ! », « ? », « … » suivi d'une espace). Le nom exact d'une fiche l'emporte toujours sur
+ *    la variante d'une autre (« Jean Duffour » n'est pas « Jean P. Duffour » s'il a sa fiche) ; la variante qui se lit
+ *    dans un nom protégé est écartée. Une source secondaire au nom d'une personne déjà connue, dans l'autre ordre
+ *    (« Jean Duffour », puis « M DUFFOUR JEAN », payeur d'un relevé), rejoint sa fiche : un seul pseudonyme.
  *    Prestataires (sociétés, mais aussi entrepreneurs individuels, que rien ne distingue dans la base) : nom complet
- *    seulement, avec ou sans sa forme juridique (« Atelier X » pour « Atelier X SARL » ou « Atelier X S.A.R.L. »), pour
- *    ne pas remplacer un mot courant de leur raison sociale ;
+ *    seulement, pour ne pas remplacer un mot courant de leur raison sociale ;
  * 2. partie du nom d'une personne : plusieurs mots du nom côte à côte, quelle que soit la casse ; un seul mot (nom de
  *    famille, prénom, nom composé), précédé d'une civilité ou écrit avec une majuscule initiale (un mot seul en
  *    minuscules est un nom commun : « un roc », « couvreur »). Une partie portée par deux ou trois personnes devient
@@ -36,13 +41,21 @@
  * 3. civilité suivie d'un nom absent des listes (« Mme X » dans une note ou dans la question), sur la même ligne, avec
  *    ses particules (« M. de la X », « Mme Van der X », « M. dos X ») : « Personne N » ; « MM. X et Y » : « MM. Personne 1
  *    et Personne 2 ».
+ * Civilité (étapes 2 et 3) : jamais collée à une lettre ; collée à un chiffre, elle se lit (« 20261203Mme X », « 2026M.X »),
+ * sauf une civilité d'une ou deux lettres sans point, qui est alors une unité (« 2m pierre », « 150M ROC », « 2me »).
+ * Deux civilités d'un couple (« M. OU MME X », « M. et Mme X », « M./Mme X ») précèdent un seul nom.
+ * Un jeton de masquage déjà posé (« <email:3edf9a01> ») est mis à l'abri : ni la lecture ni le contrôle final n'y lisent
+ * un nom (« EDF »).
  * Avant la lecture comme avant le contrôle final, le texte est normalisé (`normaliser`) : caractères de format retirés
  * (césure invisible d'un PDF), ligatures dépliées (« ﬀ » → « ff »). Les noms du répertoire le sont de même (`replier`).
  * Jamais à l'intérieur d'un autre mot : rien n'est reconnu collé à une lettre. Collé à un chiffre, un nom est reconnu
  * (« Duffour2026 » → « Copropriétaire 1 2026 » : une espace sépare le pseudonyme du chiffre). Un mot seul n'est pas
  * reconnu relié par un trait d'union (« Roc-sur-Mer ») ; un nom de plusieurs mots l'est (« Facture-Jean-Duffour.pdf »),
- * dans le remplacement comme dans le contrôle final. Le corpus d'invariants
- * (tests/administrateur-judiciaire/corpus-pseudonymes.ts) engendre chaque nom sous toutes ces formes et fige les limites.
+ * dans le remplacement comme dans le contrôle final. Le contrôle final (`contientNomComplet`) cherche les noms
+ * complets dans les valeurs et dans les clés d'objet ; une clé n'est jamais réécrite : celle que le remplacement
+ * changerait (nom complet, partie de nom, civilité suivie d'un nom) bloque l'envoi. Le corpus d'invariants
+ * (tests/administrateur-judiciaire/corpus-pseudonymes.ts) engendre chaque nom sous les formes de sa table, entières et
+ * partielles, et fige les limites.
  * Une élision devant un nom remplacé reprend sa forme pleine (« le lot d'Ondine » → « le lot de Copropriétaire 1 ») ;
  * le rétablissement la refait selon l'initiale du vrai nom.
  */
@@ -80,7 +93,7 @@ const CIVILITES: ReadonlyMap<string, string> = new Map([
   ['m', 'm'], ['m.', 'm'], ['mm.', 'm'], ['mr', 'm'], ['mr.', 'm'], ['monsieur', 'm'],
   ['mme', 'mme'], ['mmes', 'mme'], ['madame', 'mme'], ['mlle', 'mlle'], ['mademoiselle', 'mlle'],
   ['me', 'me'], ['maitre', 'me'], ['dr', 'dr'], ['dr.', 'dr'], ['docteur', 'dr'],
-  ['melle', 'mlle'], ['vve', 'vve'], ['veuve', 'vve'],
+  ['melle', 'mlle'], ['mle', 'mlle'], ['vve', 'vve'], ['veuve', 'vve'],
 ])
 
 /** Formes juridiques : un prestataire se cite aussi sans elle (« Atelier X » pour « Atelier X SARL »). */
@@ -98,28 +111,44 @@ const MOTS_NEUTRES: ReadonlySet<string> = new Set([
 ])
 
 /** Civilité, sans tenir compte de la casse (étapes 1 et 2). */
-const CIVILITE = String.raw`(?:mm?\.|mmes?|mlle|melle|monsieur|madame|mademoiselle|ma[iî]tre|me|mr\.?|dr\.?|docteur|vve|veuve|m)`
+const CIVILITE = String.raw`(?:mm?\.|mmes?|mlle|melle|mle|monsieur|madame|mademoiselle|ma[iî]tre|me|mr\.?|dr\.?|docteur|vve|veuve|m)`
 /** Civilités au pluriel (forme repliée). */
 const PLURIEL: ReadonlySet<string> = new Set(['mm.', 'mmes'])
 /**
  * Civilité telle qu'on l'écrit (étape 3 : sensible à la casse, pour ne pas lire « me » ou « m » dans une phrase) ;
- * « M » sans point seulement devant une espace (« M Dupont »).
+ * « M » sans point seulement devant une espace (« M Dupont »). Une civilité d'une ou deux lettres sans point n'est pas
+ * lue collée à un chiffre (« 2M », « 12Me » : une unité, un rang).
  */
-const CIVILITE_ECRITE = String.raw`(?:MM?\.|Mmes?|MMES?|Mlle|MLLE|Melle|MELLE|Monsieur|MONSIEUR|Madame|MADAME|Mademoiselle|MADEMOISELLE|Ma[iî]tre|MA[IÎ]TRE|Me|Mr\.?|Dr\.?|Docteur|Vve|VVE|Veuve|VEUVE|M(?=[^\S\r\n]))`
+const CIVILITE_ECRITE = String.raw`(?:MM?\.|Mr\.|Dr\.|Mmes?|MMES?|Mlle|MLLE|Melle|MELLE|Mle|MLE|Monsieur|MONSIEUR|Madame|MADAME|Mademoiselle|MADEMOISELLE|Ma[iî]tre|MA[IÎ]TRE|Docteur|Vve|VVE|Veuve|VEUVE|(?<!\p{N})(?:Me|Mr|Dr|M(?=[^\S\r\n])))`
 /** Civilité d'une liste de personnes (« MM. X et Y »). */
 const CIVILITE_PLURIEL = String.raw`(?:MM\.|Mmes|MMES)`
-/** Civilité en tête d'un nom de la base (forme repliée). */
-const CIVILITE_DE_TETE = new RegExp(String.raw`^(?:(?:${[...CIVILITES.keys()].map((c) => c.replaceAll('.', String.raw`\.`)).join('|')})\s+)+`)
+/**
+ * Civilités en tête d'un nom de la base (forme repliée), seules ou reliées par « ou », « et », « / » : le libellé de
+ * couple d'un relevé bancaire (« M. OU MME X Y », « MR ET MME X Y ») se cite sans elles.
+ */
+const CIVILITE_DE_TETE = new RegExp(
+  String.raw`^(?:(?:${[...CIVILITES.keys()].map((c) => c.replaceAll('.', String.raw`\.`)).join('|')})(?:\s+(?:ou|et)\s+|\s*/\s*|\s+))+`,
+)
 /** Pas de lettre, de chiffre ni de trait d'union collé au nom. */
 const AVANT = String.raw`(?<![\p{L}\p{N}\-\u2010\u2011])`
 const APRES = String.raw`(?![\p{L}\p{N}\-\u2010\u2011])`
 /**
- * Entre deux mots d'un nom : espaces, traits d'union, tirets bas, point collé au mot suivant (« jean.duffour »). Un
- * point suivi d'une espace finit une phrase (« … à Kervaliec. Ondine rappelle ») : il ne relie pas deux mots.
+ * Signes qui peuvent relier deux mots d'un nom complet : espaces de toute sorte, ponctuation et symboles du clavier
+ * (sauf « . », « ! », « ? », traités à part), ponctuation typographique (guillemets, tirets longs, apostrophes, puces),
+ * monnaies, flèches, signes mathématiques, formes, pictogrammes, ponctuation pleine largeur. Liste écrite en clair : une classe « ni lettre ni
+ * chiffre » (\P{L}) rendait chaque expression cinq fois plus lente (mesure du 19/12/2026, base de 1 000 noms).
  */
-const SEPARATEUR = String.raw`(?:[\s\-_\u2010\u2011]|\.(?!\s))+`
-/** Après une lettre seule (initiale, lettre d'un sigle épelé) : le point d'abréviation aussi (« Jean P. Duffour », « A.B.C. Plomberie »). */
-const SEPARATEUR_APRES_INITIALE = String.raw`[\s\-_.\u2010\u2011]+`
+const SIGNES = String.raw`\s"-\-\/:->@\[-\x60{-~\u00A1-\u00A9\u00AB-\u00B1\u00B4\u00B6-\u00B8\u00BB\u00BF\u00D7\u00F7\u02BC\u2010-\u2025\u2027\u2030-\u205E\u20A0-\u20BF\u2190-\u22FF\u2500-\u27BF\u3000-\u303F\uFE10-\uFE6F\uFF01-\uFF0F\uFF1A-\uFF20\uFFFD\u{1F000}-\u{1FAFF}`
+/**
+ * Entre deux mots d'un nom complet : toute suite de signes (`SIGNES`), ou « %20 » d'une adresse web. Seule exception :
+ * une fin de phrase, « . », « ! », « ? » ou « … » suivi d'une espace (« … à Kervaliec. Ondine rappelle »), ne relie pas
+ * deux mots. Les caractères des jetons provisoires ne sont pas des signes.
+ */
+const SEPARATEUR = String.raw`(?:%20|[${SIGNES}]|[.!?\u2026](?!\s))+`
+/** Après une lettre ou un chiffre seul (initiale, lettre d'un sigle épelé) : le point d'abréviation aussi (« Jean P. Duffour », « A. B. C. Plomberie »). */
+const SEPARATEUR_APRES_INITIALE = String.raw`(?:%20|[${SIGNES}.!?\u2026])+`
+/** Entre deux parties d'un même nom remplacées une à une : espace, trait d'union, tiret bas, point collé au mot suivant. */
+const SEPARATEUR_DE_PARTIES = String.raw`(?:[\s\-_\u2010\u2011]|\.(?!\s))+`
 const APOSTROPHE = String.raw`['\u2019\u02BC]`
 const MOT_NOM = String.raw`\p{Lu}[\p{L}'\u2019\-]*`
 /** Espaces d'une même ligne : le mot qui ouvre la ligne suivante (« Client : … ») n'appartient pas au nom. */
@@ -133,8 +162,12 @@ const PARTICULE_TETE = String.raw`(?:(?:de|du|des|van|von|da|das|do|dos|di|del|d
 const PARTICULE_INTERNE = String.raw`(?:(?:van|von|der|den|da|das|do|dos|di|del|della|ten|ter)${ESPACE_LIGNE})*`
 /** Nom cité après une civilité : un à trois mots à majuscule, avec leurs particules, sur la même ligne. */
 const NOM_CITE = String.raw`${PARTICULE_TETE}?${MOT_NOM}(?:${ESPACE_LIGNE}${PARTICULE_INTERNE}${MOT_NOM}){0,2}`
-/** Étape 3 : civilité suivie d'un nom (« M. le Président » n'en est pas un). */
-const PERSONNE_CITEE = new RegExp(String.raw`(?<![\p{L}\p{N}])(${CIVILITE_ECRITE})${ESPACE_LIGNE}(${NOM_CITE})`, 'gu')
+/**
+ * Étape 3 : civilité suivie d'un nom (« M. le Président » n'en est pas un). Un chiffre ne colle pas à la civilité
+ * (« 20261203Mme X »). Une civilité à point peut être collée au nom (« M.Dupont »), s'il commence par une majuscule
+ * suivie d'une lettre (« M.A.I.F. » est un sigle). « OU » et « ET » ne sont pas un nom (« M. OU MME X » d'un relevé).
+ */
+const PERSONNE_CITEE = new RegExp(String.raw`(?<!\p{L})(${CIVILITE_ECRITE})(?:${ESPACE_LIGNE}|(?<=\.)(?=\p{Lu}\p{L}))(?!(?:OU|ET)(?!\p{L}))(${NOM_CITE})`, 'gu')
 /** Liaison entre les noms d'une liste (« MM. X, Y et Z »). */
 const LIAISON_NOMS = String.raw`(?:[^\S\r\n]*,[^\S\r\n]*|${ESPACE_LIGNE}et${ESPACE_LIGNE})`
 const LIAISON = new RegExp(`(${LIAISON_NOMS})`, 'u')
@@ -143,15 +176,23 @@ const ELEMENT_LISTE = String.raw`(?:${NOM_CITE}|\uE000\d+\uE001)`
 const JETON_SEUL = /^\uE000\d+\uE001$/u
 /** Étape 3, avant la précédente : civilité au pluriel suivie de plusieurs noms, remplacés un à un. */
 const PERSONNES_CITEES = new RegExp(
-  String.raw`(?<![\p{L}\p{N}])(${CIVILITE_PLURIEL})(${ESPACE_LIGNE})(${ELEMENT_LISTE}(?:${LIAISON_NOMS}${ELEMENT_LISTE})+)`,
+  String.raw`(?<!\p{L})(${CIVILITE_PLURIEL})(${ESPACE_LIGNE})(${ELEMENT_LISTE}(?:${LIAISON_NOMS}${ELEMENT_LISTE})+)`,
   'gu',
 )
 
 /** Jeton provisoire (caractères d'usage privé) : un passage remplacé n'est plus relu par les étapes suivantes. */
 const DEBUT_JETON = '\uE000'
 const FIN_JETON = '\uE001'
-const RESERVES = /[\uE000\uE001]/g
 const JETON = /\uE000(\d+)\uE001/g
+/**
+ * Jeton d'une donnée déjà masquée (« <email:3edf9a01> », lib/ai/sanitize-context.ts) : mis à l'abri le temps de la
+ * lecture, sans quoi ses chiffres hexadécimaux se liraient comme des mots (« edf » d'un prestataire).
+ */
+const JETON_MASQUE = /<(?:email|phone|iban|address):[a-f0-9]{8}>/g
+const DEBUT_ABRI = '\uE002'
+const FIN_ABRI = '\uE003'
+const ABRI = /\uE002(\d+)\uE003/g
+const RESERVES = /[\uE000-\uE003]/g
 /**
  * Jeton collé à un chiffre (« Duffour2026 », « Mme Dupont2 », « S.A.R.L.2026 ») : une espace les sépare, sans quoi le
  * chiffre se lirait dans le numéro du pseudonyme, ou comme sa décimale.
@@ -159,7 +200,7 @@ const JETON = /\uE000(\d+)\uE001/g
 const CHIFFRE_AVANT_JETON = /(?<=\p{N})\uE000/gu
 const CHIFFRE_APRES_JETON = /\uE001(?=[.,]?\p{N})/gu
 /** Parties d'un même nom remplacées une à une (« Prénom Nom-composé ») : un seul pseudonyme. */
-const JETONS_REPETES = new RegExp(String.raw`(\uE000(\d+)\uE001)(?:${SEPARATEUR}\uE000\2\uE001)+`, 'gu')
+const JETONS_REPETES = new RegExp(String.raw`(\uE000(\d+)\uE001)(?:${SEPARATEUR_DE_PARTIES}\uE000\2\uE001)+`, 'gu')
 
 /** Élision devant un jeton (« d'Ondine », « qu'Éloïse ») : forme pleine devant le pseudonyme. */
 const ELISION_DEVANT_JETON = new RegExp(
@@ -500,10 +541,27 @@ function civiliteAvant(texte: string, position: number, plancher: number): { deb
   let fin = position
   while (fin > plancher && /\s/u.test(texte[fin - 1])) fin--
   if (fin === position) return null
+  const derniere = civiliteFinissantA(texte, fin, plancher)
+  if (!derniere) return null
+  // « M. ou Mme X », « M. ET MME X », « M./Mme X » : les deux civilités précèdent le nom.
+  const liaison = LIAISON_DE_CIVILITES.exec(texte.slice(Math.max(plancher, derniere.debut - LONGUEUR_MAX_LIAISON), derniere.debut))
+  const premiere = liaison ? civiliteFinissantA(texte, derniere.debut - liaison[0].length, plancher) : null
+  return premiere ? { debut: premiere.debut, civilite: derniere.civilite } : derniere
+}
+
+/** Entre deux civilités d'un couple : « ou », « et », « / ». */
+const LIAISON_DE_CIVILITES = /(?:\s+(?:ou|et)\s+|\s*\/\s*)$/iu
+const LONGUEUR_MAX_LIAISON = 6
+
+/** Civilité qui finit exactement à `fin`, à partir de `plancher`. */
+function civiliteFinissantA(texte: string, fin: number, plancher: number): { debut: number; civilite: string } | null {
   for (let debut = Math.max(plancher, fin - LONGUEUR_MAX_CIVILITE); debut < fin; debut++) {
     if (debut > 0 && COLLE_AVANT.test(texte[debut - 1])) continue
     const civilite = texte.slice(debut, fin)
-    if (CIVILITE_SEULE.test(civilite)) return { debut, civilite }
+    if (!CIVILITE_SEULE.test(civilite)) continue
+    // « 2m pierre », « 2me petit étage » : une ou deux lettres sans point collées à un chiffre sont une unité ou un rang.
+    if (debut > 0 && CHIFFRE.test(texte[debut - 1]) && civilite.length <= 2 && !civilite.includes('.')) continue
+    return { debut, civilite }
   }
   return null
 }
@@ -567,7 +625,7 @@ const cleDuPassage = (passage: Passage) => passage.cle ?? cle(passage.nom)
 
 /**
  * Remplace, de gauche à droite et sans chevauchement, chaque clé de la famille reconnue dans le texte. Un mot à
- * l'intérieur d'un jeton provisoire (son numéro) n'est jamais lu.
+ * l'intérieur d'un jeton provisoire ou d'un abri (son numéro) n'est jamais lu.
  */
 function remplacerFamille(f: Famille, texte: string, remplacer: (passage: Passage) => string): string {
   const autres = expressionDesAutres(f)
@@ -581,7 +639,7 @@ function remplacerFamille(f: Famille, texte: string, remplacer: (passage: Passag
   let curseur = 0
   for (const mot of depart.matchAll(MOT)) {
     const position = mot.index
-    if (position < curseur || depart[position - 1] === DEBUT_JETON) continue
+    if (position < curseur || depart[position - 1] === DEBUT_JETON || depart[position - 1] === DEBUT_ABRI) continue
     const lue = lireCle(f, depart, position, mot[0])
     if (lue === null) continue
     const precedee = f.lecture === 'nom propre' ? null : civiliteAvant(depart, position, curseur)
@@ -632,15 +690,13 @@ function partiesDuNom(mots: readonly string[]): string[] {
 /** Initiale d'un nom (« P. », « P ») : souvent omise quand le nom est cité. */
 const INITIALE = /^\p{L}\.?$/u
 
-const inverse = (mots: readonly string[]) => [...mots.slice(-1), ...mots.slice(0, -1)].join(' ')
-
-/** Nom enregistré avec une initiale (« Jean P. Duffour ») : aussi sans l'initiale, dans les deux ordres, s'il reste deux mots. */
-function variantesSansInitiale(mots: readonly string[]): string[] {
-  const sansInitiale = mots.filter((mot) => !INITIALE.test(mot))
-  return sansInitiale.length >= 2 && sansInitiale.length < mots.length ? [sansInitiale.join(' '), inverse(sansInitiale)] : []
-}
-
-const sansPoints = (mot: string) => mot.replaceAll('.', '')
+/**
+ * Les deux rotations d'un nom : « Nom Prénom » pour « Prénom Nom », « Prénom Nom » pour « NOM PRÉNOM » d'un relevé.
+ * Jamais une rotation qui s'ouvre par une particule (« de Kerfictif Jean ») : chaque « de » du texte ferait essayer tous
+ * les noms à particule de la base.
+ */
+const rotations = (mots: readonly string[]): string[][] =>
+  mots.length < 2 ? [] : [[...mots.slice(-1), ...mots.slice(0, -1)], [...mots.slice(1), mots[0]]].filter(([premier]) => !MOTS_NEUTRES.has(premier.replaceAll('.', '')))
 
 /** Sigle écrit en capitales dans la base (« ABC », « SCI ») : cité aussi avec des points (« A.B.C. »). */
 const SIGLE_EN_CAPITALES = /^\p{Lu}{2,4}$/u
@@ -650,42 +706,95 @@ const siglesDe = (nom: string): Set<string> =>
   new Set(normaliser(nom).split(/[^\p{L}\p{N}'.]+/u).filter((mot) => SIGLE_EN_CAPITALES.test(mot)).map(cle))
 
 /**
- * Suite de mots sans ses points : sigles collés (« abc plomberie »), puis épelés (« a b c plomberie », qui se lit aussi
- * « A.B.C. Plomberie » : le point suit une lettre seule). Un sigle : mot à points intérieurs, ou écrit en capitales.
+ * Morceau d'un nom complet (forme repliée) : un mot avec ses points (« a.b.c. », « ets. », « 2.0 », « p. »), ou « & ».
+ * Tout autre signe du nom (apostrophe, parenthèse, barre) sépare deux morceaux et n'est pas gardé : entre deux mots,
+ * le texte peut porter n'importe quel signe (`SEPARATEUR`).
  */
-function sansPonctuation(mots: readonly string[], sigles: ReadonlySet<string>): string[] {
-  const epeler = (mot: string) => (/\p{L}\.\p{L}/u.test(mot) || sigles.has(mot) ? [...sansPoints(mot)].join(' ') : sansPoints(mot))
-  return [mots.map(sansPoints).join(' '), mots.map(epeler).join(' ')]
+const MORCEAU = /[\p{L}\p{N}]+(?:\.[\p{L}\p{N}]+)*\.?|&/gu
+
+/**
+ * Graphie d'un nom complet. « exacte » : celle de la fiche, un sigle à points épelé (« a b c »), le point final d'une
+ * abréviation gardé (« ets. ») ; « collée » : sans aucun point, sigle collé (« abc », « ets ») ; « épelée » : sigle en
+ * capitales ou abréviation pointée, lettre à lettre (« d e f », « e t s ») ; « abrégée » : point ajouté à un mot court
+ * qui n'est pas le dernier (« ets. », « abc. »).
+ */
+type Graphie = 'exacte' | 'collée' | 'épelée' | 'abrégée'
+
+/** Mot court, hors du dernier (« Ets », « Sté », « Cie », sigle collé) : souvent cité avec un point d'abréviation. */
+const MOT_COURT = /^\p{L}{2,3}$/u
+
+/** Mots d'un morceau dans une graphie. Deux lettres ou chiffres seuls de suite se lisent avec ou sans point entre eux. */
+function ecrire(morceau: string, graphie: Graphie, sigles: ReadonlySet<string>, dernier: boolean): string[] {
+  const parties = morceau.split('.').filter(Boolean)
+  const colle = parties.join('')
+  const abrege = graphie === 'abrégée' && !dernier && MOT_COURT.test(colle) ? `${colle}.` : colle
+  if (parties.length > 1) {
+    // Sigle à points (« a.b.c. ») ; sinon le point sépare (« 2.0 », « st.jean »).
+    if (!parties.every((partie) => partie.length === 1)) return parties
+    // Graphie exacte : le point final du sigle en fait partie (« S.A.R.L. demain » : le point ne finit pas la phrase).
+    if (graphie === 'exacte' && morceau.endsWith('.')) return [...parties.slice(0, -1), `${parties.at(-1)}.`]
+    return graphie === 'épelée' || graphie === 'exacte' ? parties : [abrege]
+  }
+  const pointe = morceau.endsWith('.') && colle.length >= 2
+  if (graphie === 'exacte') return [pointe ? `${colle}.` : colle]
+  if (graphie === 'épelée' && (sigles.has(colle) || (pointe && colle.length <= 4))) return [...colle]
+  return [abrege]
 }
 
-/** Mot court sans point, hors du dernier (« Ets », « Sté », « Cie ») : souvent cité avec un point d'abréviation. */
-const avecPointsDAbreviation = (mots: readonly string[]) =>
-  mots.map((mot, i) => (i < mots.length - 1 && /^\p{L}{2,3}$/u.test(mot) ? `${mot}.` : mot)).join(' ')
+const GRAPHIES: readonly Graphie[] = ['exacte', 'collée', 'épelée', 'abrégée']
 
-/** Variante d'un nom complet et son rang : 0, nom exact ; 1, nom inversé ; 2, autres variantes (cf. `construire`). */
+/** Forme juridique, pointée ou non (« sarl », « s.a.r.l. », « sci. »). */
+const estFormeJuridique = (morceau: string) => FORMES_JURIDIQUES.has(morceau.replaceAll('.', ''))
+
+/**
+ * Jeux de morceaux d'un nom : le nom entier (« & » omis), « & » écrit « et », « et » omis (« Kerbrat & Fils »,
+ * « Kerbrat et Fils », « Kerbrat Fils »), puis chacun sans sa forme juridique s'il lui reste au moins deux mots
+ * distinctifs : « Atelier Brumaire » pour « Atelier Brumaire SARL », mais jamais « les tilleuls », « du port » ou
+ * « du moulin » pour une SCI ou une SARL au nom courant, ni « Ana de » pour « Ana de Sá ».
+ */
+function jeuxDeMorceaux(morceaux: readonly string[]): string[][] {
+  const jeux = [morceaux.filter((morceau) => morceau !== '&')]
+  if (morceaux.includes('&')) jeux.push(morceaux.map((morceau) => (morceau === '&' ? 'et' : morceau)))
+  const sansEt = morceaux.filter((morceau, i) => morceau !== '&' && !(morceau === 'et' && i > 0 && i < morceaux.length - 1))
+  if (sansEt.length < jeux[0].length && sansEt.length >= 2) jeux.push(sansEt)
+  for (const jeu of [...jeux]) {
+    const sansForme = jeu.filter((morceau) => !estFormeJuridique(morceau))
+    const distinctifs = sansForme.filter((morceau) => distinctif(morceau.replaceAll('.', '')))
+    if (sansForme.length < jeu.length && distinctifs.length >= 2) jeux.push(sansForme)
+  }
+  return jeux
+}
+
+/** Variante d'un nom complet et son rang : 0, nom exact ; 1, nom exact dans l'autre ordre ; 2, autres variantes (cf. `construire`). */
 type Variante = readonly [rang: 0 | 1 | 2, cle: string]
 
 /**
- * Nom exact, nom inversé (« Nom Prénom »), puis nom sans ses points (sigles collés ou épelés), avec le point d'une
- * abréviation (« Ets. Lostanvec » pour « Ets Lostanvec »), sans sa forme juridique s'il lui reste au moins deux mots
- * (« Plomberie » seul est un mot courant) et sans ses initiales. Un prestataire se reconnaît même à un seul mot, et ne
+ * Variantes d'un nom complet, chacune une suite de mots (lettres et chiffres) : entre deux mots, le texte peut porter
+ * n'importe quel signe. Nom exact, puis ses rotations (« Nom Prénom » : deux fiches principales aux noms inversés gardent
+ * chacune le leur), puis ses autres graphies (points, sigles, « & »), sans sa forme juridique, sans ses initiales. Le point ajouté à un mot court (« Ets. ») est réservé aux prestataires : pour une
+ * personne, « Léa. Duffour viendra » reste une fin de phrase. Un prestataire se reconnaît même à un seul mot, et ne
  * s'inverse pas.
  */
 function variantesCompletes(exact: string, mots: readonly string[], role: Role, sigles: ReadonlySet<string>): Variante[] {
   if (role !== 'Prestataire' && mots.length < 2) return []
-  const sansForme = mots.filter((mot) => !FORMES_JURIDIQUES.has(sansPoints(mot)))
-  const autres = [
-    ...sansPonctuation(mots, sigles),
-    avecPointsDAbreviation(mots),
-    ...(sansForme.length >= 2 && sansForme.length < mots.length ? sansPonctuation(sansForme, sigles) : []),
-    ...(role === 'Prestataire' ? [] : [inverse(mots.map(sansPoints)), ...variantesSansInitiale(mots)]),
-  ]
-  return [
-    [0, exact],
-    [0, mots.join(' ')],
-    ...(role === 'Prestataire' ? [] : [[1, inverse(mots)] as const]),
-    ...autres.map((variante) => [2, variante] as const),
-  ]
+  const personne = role !== 'Prestataire'
+  const variantes: Variante[] = []
+  const jeux = jeuxDeMorceaux(exact.match(MORCEAU) ?? [])
+  // Sans les initiales (« Jean Duffour » pour « Jean P. Duffour »), s'il reste deux mots.
+  const sansInitiale = jeux[0].filter((morceau) => !INITIALE.test(morceau))
+  if (personne && sansInitiale.length >= 2 && sansInitiale.length < jeux[0].length) jeux.push(sansInitiale)
+  for (const [i, jeu] of jeux.entries()) {
+    for (const [o, ordre] of (personne ? [jeu, ...rotations(jeu)] : [jeu]).entries()) {
+      for (const graphie of GRAPHIES) {
+        if (graphie === 'abrégée' && personne) continue
+        const ecrits = ordre.flatMap((morceau, j) => ecrire(morceau, graphie, sigles, j === ordre.length - 1))
+        if (ecrits.length === 0) continue
+        const exacte = i === 0 && graphie === 'exacte'
+        variantes.push([exacte ? (o === 0 ? 0 : 1) : 2, ecrits.join(' ')])
+      }
+    }
+  }
+  return variantes
 }
 
 function nouveauJeton(etat: Etat, texte: () => string): string {
@@ -762,7 +871,10 @@ function enregistrerNom(chantier: Chantier, nom: string, role: Role, portee: Por
   const { exact, mots } = analyserNom(nom)
   if (!exact && !(portee === 'impose' && /\p{L}/u.test(nom))) return
   const cleNom = exact ? mots.join(' ') : cle(nom)
-  const connue = chantier.parCle.get(cleNom)
+  // Source secondaire au nom d'une personne déjà connue, dans l'autre ordre (« Jean Duffour » d'une identité, puis
+  // « M DUFFOUR JEAN » d'un relevé) : la même personne. Deux fiches principales aux noms inversés restent deux personnes.
+  const dejaInverse = role === 'Prestataire' || portee !== 'complet' ? undefined : rotations(mots).map((rotation) => chantier.parCle.get(rotation.join(' '))).find((f) => f !== undefined && chantier.fiches[f].role !== 'Prestataire')
+  const connue = chantier.parCle.get(cleNom) ?? dejaInverse
   const fiche = connue ?? chantier.fiches.push({ role, nom: nom.trim() }) - 1
   if (!chantier.valeurs.has(cle(nom))) chantier.valeurs.set(cle(nom), fiche)
   if (connue !== undefined) return
@@ -784,6 +896,17 @@ function enregistrerNom(chantier: Chantier, nom: string, role: Role, portee: Por
 
 const clesProtegees = (valeursProtegees: readonly string[]) => new Set(valeursProtegees.map(cle))
 
+/** Texte replié d'un nom protégé ou d'un mot composé : traits d'union gardés (un seul signe), apostrophes lues comme des espaces. */
+const texteDeCompose = (texte: string) => replier(texte).replaceAll(/[\u2010\u2011]/g, '-').replaceAll("'", ' ')
+
+/**
+ * Vrai si ce mot composé (« Roc-sur-Mer », « Saint-Jean ») s'écrit tel quel dans un nom protégé du répertoire
+ * (copropriété, ville…) : la couche d'envoi ne décolle pas ses traits d'union dans le nom d'un fichier.
+ */
+export function estComposeProtege(repertoire: RepertoireNoms, compose: string): boolean {
+  return repertoire.protege.includes(` ${texteDeCompose(compose)} `)
+}
+
 /**
  * Noms imposés d'abord (champs de nom du contexte, noms de l'écran : toujours remplacés), puis noms de la base, sauf
  * ceux qui sont aussi un nom protégé (copropriété saisie comme identité : elle garde son nom).
@@ -798,11 +921,15 @@ function construire(source: NomsConnus, imposes: readonly NomImpose[]): Repertoi
   for (const nom of source.personnes.filter(libre)) enregistrerNom(chantier, nom, 'Personne', 'parties')
   for (const { role, nom } of source.complets) if (libre(nom)) enregistrerNom(chantier, nom, role, 'complet')
   // Une variante (nom sans initiale, sans forme juridique, sans points) ne prend jamais la clé du nom exact d'une autre
-  // fiche, quel que soit l'ordre d'enregistrement : noms exacts d'abord, puis noms inversés, puis les autres variantes.
+  // fiche, quel que soit l'ordre d'enregistrement : noms exacts d'abord, puis noms exacts inversés, puis les autres
+  // variantes. Une variante qui se lit dans un nom protégé (« Roc Marine » d'une SCI, « Résidence Roc Marine ») est écartée.
+  const texteProtege = ` ${source.proteges.map(cle).join(' | ')} `
   const complets = new Map<string, number>()
   for (const rang of [0, 1, 2]) {
     for (const variante of chantier.variantes) {
-      if (variante.rang === rang && !complets.has(variante.cle)) complets.set(variante.cle, variante.fiche)
+      if (variante.rang !== rang || complets.has(variante.cle)) continue
+      if (rang !== 0 && texteProtege.includes(` ${variante.cle} `)) continue
+      complets.set(variante.cle, variante.fiche)
     }
   }
   const { parties } = chantier
@@ -821,7 +948,7 @@ function construire(source: NomsConnus, imposes: readonly NomImpose[]): Repertoi
     partiesAvecCivilite: famille(motsSeuls, 'civilité exigée'),
     partiesNomPropre: famille(motsSeuls, 'nom propre'),
     porteurs: parties,
-    protege: ` ${source.proteges.map((valeur) => replier(valeur).replaceAll(/'/g, ' ')).join(' | ')} `,
+    protege: ` ${source.proteges.map(texteDeCompose).join(' | ')} `,
     protegees,
   }
 }
@@ -916,10 +1043,15 @@ function remplacerEtapes(texte: string, reco: Reconnaissance, etat: Etat): strin
   return remplacerPersonnesCitees(remplacerListesCitees(etapes12, etat), etat)
 }
 
+/** Texte normalisé, caractères réservés retirés, jetons d'une donnée déjà masquée mis à l'abri de la lecture. */
+const abriter = (texte: string, abri: (jeton: string) => string): string =>
+  normaliser(texte).replaceAll(RESERVES, '').replaceAll(JETON_MASQUE, abri)
+
 /** Remplacement d'un texte : étape 0 (texte entier) ou étapes 1 à 3, puis élisions et jetons provisoires → pseudonymes. */
 function remplaceur(reco: Reconnaissance, etat: Etat): (texte: string) => string {
   return (texte) => {
-    const sansReserves = normaliser(texte).replaceAll(RESERVES, '')
+    const abris: string[] = []
+    const sansReserves = abriter(texte, (jeton) => `${DEBUT_ABRI}${abris.push(jeton) - 1}${FIN_ABRI}`)
     const fiche = reco.valeurs.get(cle(sansReserves))
     const avecJetons = fiche === undefined ? remplacerEtapes(sansReserves, reco, etat) : jetonDe(reco, etat, fiche)
     return avecJetons
@@ -928,6 +1060,7 @@ function remplaceur(reco: Reconnaissance, etat: Etat): (texte: string) => string
       .replaceAll(CHIFFRE_APRES_JETON, `${FIN_JETON} `)
       .replaceAll(ELISION_DEVANT_JETON, '$1e ')
       .replaceAll(JETON, (_jeton, index: string) => etat.jetons[Number(index)]?.() ?? '')
+      .replaceAll(ABRI, (_abri, index: string) => abris[Number(index)] ?? '')
   }
 }
 
@@ -1069,49 +1202,60 @@ export function pseudonymiserNoms<T>(donnees: T, contexte: Record<string, unknow
   return pseudonymiserAvecRepertoire(donnees, creerRepertoireNoms(REPERTOIRE_VIDE), { contexte })
 }
 
+const etatNeuf = (reserves: Etat['reserves']): Etat => ({
+  compteurs: { Copropriétaire: 0, Prestataire: 0, Personne: 0 },
+  reserves,
+  noms: new Map(),
+  jetons: [],
+  citees: new Map(),
+  jetonsDesFiches: new Map(),
+  pseudonymes: new Map(),
+  partagees: new Map(),
+})
+
 function pseudonymiser<T>(donnees: T, reco: Reconnaissance, contexte: Record<string, unknown>): Pseudonymisation<T> {
-  const etat: Etat = {
-    compteurs: { Copropriétaire: 0, Prestataire: 0, Personne: 0 },
-    reserves: numerosReserves([donnees, contexte]),
-    noms: new Map(),
-    jetons: [],
-    citees: new Map(),
-    jetonsDesFiches: new Map(),
-    pseudonymes: new Map(),
-    partagees: new Map(),
-  }
+  const etat = etatNeuf(numerosReserves([donnees, contexte]))
   const donneesPseudonymisees = transformerEnvoi(donnees, remplaceur(reco, etat)) as T
   const { noms } = etat
   return { donnees: donneesPseudonymisees, retablir: (texte) => retablirNoms(texte, noms) }
 }
 
 /** Chaînes et clés d'une valeur JSON, jusqu'à la profondeur maximale. */
-function* chainesEtCles(valeur: unknown, profondeur = 0): Generator<string> {
-  if (typeof valeur === 'string') yield valeur
+function* chainesEtCles(valeur: unknown, profondeur = 0): Generator<{ texte: string; estCle: boolean }> {
+  if (typeof valeur === 'string') yield { texte: valeur, estCle: false }
   else if (typeof valeur === 'object' && valeur !== null && profondeur < PROFONDEUR_MAX) {
     for (const [cleObjet, element] of Object.entries(valeur)) {
-      if (!Array.isArray(valeur)) yield cleObjet
+      if (!Array.isArray(valeur)) yield { texte: cleObjet, estCle: true }
       yield* chainesEtCles(element, profondeur + 1)
     }
   }
 }
 
+const AUCUNE_RESERVE: Etat['reserves'] = { Copropriétaire: new Set(), Prestataire: new Set(), Personne: new Set() }
+
+/** Vrai si le remplacement changerait ce texte : un nom complet, une partie de nom ou une personne citée s'y lit. */
+const seraitRemplace = (repertoire: RepertoireNoms, texte: string): boolean =>
+  remplaceur(repertoire, etatNeuf(AUCUNE_RESERVE))(texte) !== abriter(texte, (jeton) => jeton)
+
 /**
- * Contrôle final avant l'envoi : vrai si un nom complet du répertoire (nom entier, nom inversé, nom sans ses initiales
- * ou sans ses points, avec ou sans sa forme juridique) figure encore dans une chaîne ou une clé de `valeur`, quelle que
- * soit la casse, avec ou sans accents, ses mots séparés par des espaces, des traits d'union, des tirets bas ou des
- * points, même bordé d'un trait d'union ou collé à un chiffre. Il ne voit pas un nom collé à une lettre, ni un nom d'un
- * seul mot relié par un trait d'union. Ne rend jamais le nom trouvé ; une erreur du moteur est remplacée par une erreur sans détail.
+ * Contrôle final avant l'envoi : vrai si un nom complet du répertoire (nom entier, dans les deux ordres, sans ses
+ * initiales, avec ou sans ses points, avec ou sans sa forme juridique) figure encore dans une chaîne ou une clé de
+ * `valeur`, quelle que soit la casse, avec ou sans accents, ses mots séparés par n'importe quels signes (hors fin de
+ * phrase), même bordé d'un trait d'union ou collé à un chiffre. Une clé d'objet n'est jamais remplacée : le contrôle y
+ * voit aussi tout ce que le remplacement aurait remplacé dans une valeur (partie de nom, personne citée avec sa
+ * civilité). Il ne voit pas un nom collé à une lettre, ni un nom d'un seul mot relié par un trait d'union, ni
+ * l'intérieur du jeton d'une donnée déjà masquée. Ne rend jamais le nom trouvé ; une erreur du moteur est remplacée par
+ * une erreur sans détail.
  */
 export function contientNomComplet(repertoire: RepertoireNoms, valeur: unknown): boolean {
   try {
-    for (const brut of chainesEtCles(valeur)) {
+    for (const { texte, estCle } of chainesEtCles(valeur)) {
       let trouve = false
-      remplacerFamille(repertoire.nomsComplets, normaliser(brut), (passage) => {
+      remplacerFamille(repertoire.nomsComplets, abriter(texte, () => DEBUT_ABRI + FIN_ABRI), (passage) => {
         trouve = true
         return passage.brut
       })
-      if (trouve) return true
+      if (trouve || (estCle && seraitRemplace(repertoire, texte))) return true
     }
     return false
   } catch (err) {

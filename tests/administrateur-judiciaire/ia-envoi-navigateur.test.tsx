@@ -186,6 +186,75 @@ describe('posterIA — pseudonymes posés dans le navigateur', () => {
     expect(appels.map((appel) => appel.corps.nomFichier)).toEqual(cas.map(([, attendu]) => attendu))
   })
 
+  it('nom de fichier : civilité collée à un chiffre, le nom qui la suit ne part pas (tour 2)', async () => {
+    const { appels } = espionnerFetch()
+    const cas: ReadonlyArray<readonly [string, string]> = [
+      ['20261203Mme_Trevoux.pdf', '20261203 Personne 1.pdf'],
+      ['2026M.Brumaire.pdf', '2026 Personne 1.pdf'],
+      ['2026Mme-Brumaire.pdf', '2026 Personne 1.pdf'],
+      ['Facture2026Mme-Velasque.pdf', 'Facture2026 Personne 1.pdf'],
+    ]
+    for (const [nomFichier] of cas) await posterIA('outils', { tache: 'saisie-facture', fichier: '', nomFichier, coproprietes: [] })
+    expect(appels.map((appel) => appel.corps.nomFichier)).toEqual(cas.map(([, attendu]) => attendu))
+  })
+
+  it('nom de fichier où rien n’est reconnu une fois décollé : le nom choisi part LU, jamais brut (tour 2)', async () => {
+    const { appels } = espionnerFetch((corps) => ({ text: `Pièce lue : ${String(corps.nomFichier)}` }))
+    // Décollé, « 2026M Brumaire.pdf » ne porte plus de civilité (« M » collé à un chiffre) ; tel qu'il a été choisi, « M.Brumaire » en porte une.
+    const { donnees, retablir } = await posterIA('outils', { tache: 'saisie-facture', fichier: '', nomFichier: '2026M.Brumaire.pdf', coproprietes: [] })
+    expect(replier(String(appels[0].corps.nomFichier))).not.toContain('brumaire')
+    expect(retablir(String(donnees?.text))).toBe('Pièce lue : 2026 M.Brumaire.pdf')
+  })
+
+  it('nom de fichier : le nom composé d’une copropriété ou d’une ville protégée reste intact (tour 2)', async () => {
+    await ajDb.table('coproprietaires').bulkPut([
+      { ...SUIVI, id: 'cp3', lotId: 'l3', nom: 'Basile Roc', tel: '', mail: '', solde: 0, statut: 'À jour' },
+      { ...SUIVI, id: 'cp4', lotId: 'l4', nom: 'Jean Duffour', tel: '', mail: '', solde: 0, statut: 'À jour' },
+      { ...SUIVI, id: 'cp5', lotId: 'l5', nom: 'Paul Martin', tel: '', mail: '', solde: 0, statut: 'À jour' },
+    ])
+    await ajDb.table('coproprietes').bulkPut([
+      { ...SUIVI, id: 'c2', code: 'RM', nom: 'Résidence Roc-sur-Mer', adresse: '', nbLots: 12 },
+      { ...SUIVI, id: 'c3', code: 'SJ', nom: 'Résidence Saint-Jean', adresse: '', nbLots: 12 },
+      { ...SUIVI, id: 'c4', code: 'SM', nom: 'Saint-Martin-d’Hères', adresse: '', nbLots: 12 },
+    ])
+    oublierNomsConnus()
+    const { appels } = espionnerFetch()
+    const cas: ReadonlyArray<readonly [string, string]> = [
+      ['PV_AG_Roc-sur-Mer_2026.pdf', 'PV_AG_Roc-sur-Mer_2026.pdf'],
+      ['Facture Résidence Roc-sur-Mer.pdf', 'Facture Résidence Roc-sur-Mer.pdf'],
+      ['Facture_Residence_Saint-Jean_2026.pdf', 'Facture_Residence_Saint-Jean_2026.pdf'],
+      ['Facture-Saint-Martin-d’Hères.pdf', 'Facture-Saint-Martin-d’Hères.pdf'],
+      ['DEVIS-ROC-SUR-MER.pdf', 'DEVIS-ROC-SUR-MER.pdf'],
+      // Le nom d'une personne, relié de la même façon, reste remplacé ; le nom composé à côté de lui reste entier.
+      ['Facture-Roc-2026.pdf', 'Facture Copropriétaire 1 2026.pdf'],
+      ['Roc-sur-Mer-Jean-Duffour.pdf', 'Roc-sur-Mer Copropriétaire 1.pdf'],
+    ]
+    for (const [nomFichier] of cas) await posterIA('outils', { tache: 'saisie-facture', fichier: '', nomFichier, coproprietes: [] })
+    expect(appels.map((appel) => appel.corps.nomFichier)).toEqual(cas.map(([, attendu]) => attendu))
+  })
+
+  it('adresse e-mail dont la partie locale porte une lettre accentuée : masquée en entier, rétablie (tour 2)', async () => {
+    const { appels } = espionnerFetch((corps) => ({ text: String(corps.message) }))
+    const message = 'écrire à trévignon.maëlle@exemple.fr, à maëlle@exemple.fr puis à maelle@exemple.fr ; copie à trévignon.maëlle@exemple.fr'
+    const { donnees, retablir } = await posterIA('agent', { agent: 'lea', message })
+    const envoye = String(appels[0].corps.message)
+    expect(envoye).toMatch(/^écrire à <email:[a-f0-9]{8}>, à <email:[a-f0-9]{8}> puis à <email:[a-f0-9]{8}> ; copie à <email:[a-f0-9]{8}>$/)
+    const jetons = envoye.match(/<email:[a-f0-9]{8}>/g) ?? []
+    expect(new Set(jetons).size).toBe(3)
+    expect(jetons[3]).toBe(jetons[0])
+    expect(retablir(String(donnees?.text))).toBe(message)
+  })
+
+  it('clé d’objet qui porte un nom, même cité par une partie : rien ne part (tour 2)', async () => {
+    const { espion } = espionnerFetch()
+    for (const cleObjet of ['Kervaliec', 'Mme Kervaliec', 'KERVALIEC', 'Ondine Kervaliec', 'Mme Velasque']) {
+      const erreur = await posterIA('agent', { agent: 'lea', message: 'Et ensuite ?', contexte: { notes: { [cleObjet]: 'à rappeler' } } }).then(() => null, (err: unknown) => err)
+      expect(erreur, cleObjet).toBeInstanceOf(ErreurPreparationLocale)
+      expect((erreur as ErreurPreparationLocale).etape).toBe('controle')
+    }
+    expect(espion).not.toHaveBeenCalled()
+  })
+
   it('noms de l’écran : remplacés même absents de la base', async () => {
     const { appels } = espionnerFetch()
     await posterIA('agent', { agent: 'alfredo', message: 'Courriel de Nolwenn Ploumarec : « Bonjour, Ploumarec. »' }, { nomsEcran: ['Nolwenn Ploumarec'] })

@@ -3,6 +3,7 @@ import 'fake-indexeddb/auto'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { attendreMarqueur, espionnerFetch } from './aide-envoi-ia'
 import {
+  ATTENDUS,
   AU_MILIEU,
   FICHES,
   FICHIERS_INTACTS,
@@ -50,6 +51,7 @@ async function remplirBase(): Promise<void> {
     await poser('prestataires', { id: `pr${i}`, nom, metier: 'Couvreur', ville: 'Morlaix', siret: '', fiche: { contacts: i === 0 ? contacts : [] } })
   }
   await poser('coproprietes', { id: 'c1', code: 'RM', nom: 'Résidence Roc-sur-Mer', adresse: '', nbLots: 40 })
+  await poser('coproprietes', { id: 'c2', code: 'LT', nom: 'Résidence Les Tilleuls', adresse: '', nbLots: 12 })
   await poser('mandats', { id: 'm1', coproprieteId: 'c1', tribunal: 'Tribunal judiciaire de Morlaix', motif: '' })
   for (const [i, payeur] of nomsDe('payeur de relevé').entries()) {
     await poser('ecritures', { id: `e${i}`, journalId: 'j1', libelle: 'VIR', releve: { releveId: 'r1', payeur, beneficiaire: null } })
@@ -116,9 +118,9 @@ const tenter = (route: RouteIA, corps: Record<string, unknown>): Promise<Reponse
 function controler(forme: Forme, origine: string, envoyee: string, retablir: (texte: string) => string): string[] {
   const ou = `${forme.libelle} : « ${origine} » → « ${envoyee} »`
   const echecs: string[] = []
-  if (secretsDans(forme.fiche, envoyee).length > 0) echecs.push(`I1, parti en clair — ${ou}`)
+  if (secretsDans(forme.secrets, envoyee).length > 0) echecs.push(`I1, parti en clair — ${ou}`)
   const retabli = retablir(envoyee)
-  const rendu = forme.email ? retabli === origine : serrer(retabli).includes(serrer(forme.fiche.nom))
+  const rendu = forme.email ? retabli === origine : serrer(retabli).includes(forme.rend)
   if (!rendu) echecs.push(`I2, « ${retabli} » — ${ou}`)
   return echecs
 }
@@ -167,15 +169,15 @@ describe('corpus des pseudonymes — envoi réel, fetch espionné', () => {
       const envoyees = canal.lignes(corps)
       expect(envoyees).toHaveLength(origines.length)
       for (const [i, forme] of remplacees.entries()) echecs.push(...controler(forme, origines[i], envoyees[i], envoi.retablir).map((echec) => `${canal.nom} — ${echec}`))
-      if (secretsDans(fiche, corps).length > 0 && echecs.length === 0) echecs.push(`I1, secret dans le corps posté (${canal.nom})`)
-      // Limites attendues du gabarit (mots collés, L1) : elles partent en clair, sans blocage.
+      if (secretsDans(fiche.secrets, corps).length > 0 && echecs.length === 0) echecs.push(`I1, secret dans le corps posté (${canal.nom})`)
+      // Limites attendues du gabarit (mots collés, mot seul en minuscules… ) : elles partent en clair, sans blocage.
       const collees = limites.map((forme) => canal.phrase(forme.texte))
       const envoiLimites = await tenter(canal.route, canal.corps(collees))
-      if (envoiLimites === null) echecs.push(`limite L1 devenue un blocage (${canal.nom})`)
+      if (envoiLimites === null) echecs.push(`limite devenue un blocage (${canal.nom})`)
       else {
         const parties = canal.lignes(appels.at(-1)?.corps ?? {})
         for (const [i, forme] of limites.entries()) {
-          if (secretsDans(fiche, parties[i]).length === 0) echecs.push(`limite ${forme.limite} qui n'en est plus une (${canal.nom}) — ${forme.libelle} : « ${parties[i]} »`)
+          if (secretsDans(forme.secrets, parties[i]).length === 0) echecs.push(`limite ${forme.limite} qui n'en est plus une (${canal.nom}) — ${forme.libelle} : « ${parties[i]} »`)
         }
       }
     }
@@ -190,20 +192,20 @@ describe('corpus des pseudonymes — envoi réel, fetch espionné', () => {
       const origine = nomDeFichier(forme)
       const envoi = await tenter('outils', facture(origine))
       if (envoi === null) {
-        echecs.push(`${forme.limite ? `limite ${forme.limite} devenue un blocage` : 'I4, envoi bloqué'} — ${forme.libelle} : « ${origine} »`)
+        echecs.push(`${forme.limiteEnFichier ? `limite ${forme.limiteEnFichier} devenue un blocage` : 'I4, envoi bloqué'} — ${forme.libelle} : « ${origine} »`)
         continue
       }
       const corps = appels.at(-1)?.corps ?? {}
       const envoye = texteDe(corps.nomFichier)
       if (corps.fichier !== facture('').fichier) echecs.push(`pièce altérée — ${forme.libelle}`)
-      if (forme.limite) {
-        if (secretsDans(forme.fiche, envoye).length === 0) echecs.push(`limite ${forme.limite} qui n'en est plus une — ${forme.libelle} : « ${origine} » → « ${envoye} »`)
+      if (forme.limiteEnFichier) {
+        if (secretsDans(forme.secrets, envoye).length === 0) echecs.push(`limite ${forme.limiteEnFichier} qui n'en est plus une — ${forme.libelle} : « ${origine} » → « ${envoye} »`)
       } else echecs.push(...controler(forme, origine, envoye, envoi.retablir))
     }
     expect(echecs).toEqual([])
   })
 
-  it.each(formesParFiche)('%s : chaque forme en clé d’objet — bloquée avant fetch (I1)', async (_nom, fiche, formes) => {
+  it.each(formesParFiche)('%s : chaque forme en clé d’objet — bloquée avant fetch (I1)', async (_nom, _fiche, formes) => {
     const { appels, espion } = espionnerFetch()
     const echecs: string[] = []
     for (const forme of formes) {
@@ -212,7 +214,7 @@ describe('corpus des pseudonymes — envoi réel, fetch espionné', () => {
       const envoi = await tenter('agent', { agent: 'lea', message: 'Et ensuite ?', contexte: { notes: { [AU_MILIEU(forme.texte)]: 'à rappeler' } } })
       const bloque = envoi === null && espion.mock.calls.length === avant
       if (forme.limiteEnCle) {
-        if (bloque || secretsDans(fiche, appels.at(-1)?.corps).length === 0) echecs.push(`limite ${forme.limiteEnCle} qui n'en est plus une (clé) — ${forme.libelle}`)
+        if (bloque || secretsDans(forme.secrets, appels.at(-1)?.corps).length === 0) echecs.push(`limite ${forme.limiteEnCle} qui n'en est plus une (clé) — ${forme.libelle}`)
       } else if (!bloque) echecs.push(`I1, clé d'objet ni remplacée ni bloquée — ${forme.libelle} : « ${forme.texte} »`)
     }
     expect(echecs).toEqual([])
@@ -247,16 +249,24 @@ describe('corpus des pseudonymes — envoi réel, fetch espionné', () => {
     expect(appels.at(-1)?.corps.message).toBe(envoye)
   })
 
-  it.each(FICHIERS_LIMITES.map((limite) => [limite.limite, limite.quoi, limite.nomFichier] as const))('limite attendue %s, nom de fichier — %s : envoyé tel quel', async (_numero, _quoi, nomFichier) => {
+  it.each(FICHIERS_LIMITES.map((limite) => [limite.limite, limite.quoi, limite] as const))('limite attendue %s, nom de fichier — %s : envoyé, non bloqué', async (_numero, _quoi, { nomFichier, envoye }) => {
     const { appels } = espionnerFetch()
     await posterIA('outils', facture(nomFichier))
-    expect(appels.at(-1)?.corps.nomFichier).toBe(nomFichier)
+    expect(appels.at(-1)?.corps.nomFichier).toBe(envoye ?? nomFichier)
+  })
+
+  it.each(ATTENDUS.map((attendu) => [attendu.quoi, attendu] as const))('forme fixée — %s', async (_quoi, { texte, envoye, retabli }) => {
+    const { appels } = espionnerFetch()
+    const { retablir } = await posterIA('agent', { agent: 'lea', message: texte })
+    expect(appels.at(-1)?.corps.message).toBe(envoye)
+    expect(serrer(retablir(envoye))).toBe(serrer(retabli ?? texte))
   })
 
   it('durée : le corpus de l’envoi tient en quelques secondes', () => {
     const duree = performance.now() - debut
     console.info(`[corpus des pseudonymes, envoi réel] ${cas} cas en ${Math.round(duree)} ms`)
-    expect(cas).toBeGreaterThan(20000)
-    expect(duree).toBeLessThan(15000)
+    expect(cas).toBeGreaterThan(60_000)
+    // Seul : environ 8 s (mesure du 19/12/2026). Borne large : la suite entière du module charge la machine.
+    expect(duree).toBeLessThan(40_000)
   })
 })

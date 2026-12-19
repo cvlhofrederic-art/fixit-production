@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
+  ATTENDUS,
   AU_MILIEU,
   FICHES,
   HOMONYMES,
   INTACTS,
   LIMITES,
+  MEMES_PERSONNES,
   NOMS_CORPUS,
   PLACES,
   formesDe,
@@ -33,7 +35,7 @@ describe('corpus des pseudonymes — module pur', () => {
         cas += 1
         const texte = phrase(forme.texte)
         const { donnees, retablir } = lire(texte)
-        const fuite = secretsDans(fiche, donnees.message).length > 0
+        const fuite = secretsDans(forme.secrets, donnees.message).length > 0
         const vu = contientNomComplet(repertoire, donnees)
         const enCle = contientNomComplet(repertoire, { [texte]: 1 })
         const ou = `${forme.libelle}, ${place} : « ${texte} » → « ${donnees.message} »`
@@ -45,7 +47,7 @@ describe('corpus des pseudonymes — module pur', () => {
         if (fuite) echecs.push(`I1, ni remplacé${vu ? '' : ' ni bloqué'} — ${ou}`)
         if (vu) echecs.push(`I4, bloqué après remplacement — ${ou}`)
         if (!enCle) echecs.push(`I1, clé d'objet non vue par le contrôle final — ${ou}`)
-        if (!serrer(retablir(donnees.message)).includes(serrer(fiche.nom))) echecs.push(`I2, « ${retablir(donnees.message)} » — ${ou}`)
+        if (!serrer(retablir(donnees.message)).includes(forme.rend)) echecs.push(`I2, « ${retablir(donnees.message)} » — ${ou}`)
       }
     }
     expect(echecs).toEqual([])
@@ -78,6 +80,16 @@ describe('corpus des pseudonymes — module pur', () => {
     }
   })
 
+  it('I3 : une même personne enregistrée dans les deux ordres par deux sources n’a qu’un pseudonyme', () => {
+    const vide = { coproprietaires: [], prestataires: [], personnes: [], complets: [], proteges: [] }
+    for (const { coproprietaire, secondaire } of MEMES_PERSONNES) {
+      const noms = { ...vide, coproprietaires: [coproprietaire], complets: [{ role: 'Personne' as const, nom: secondaire }] }
+      const { donnees, retablir } = pseudonymiserAvecRepertoire({ message: `${coproprietaire} doit 300 €. Virement ${secondaire} 300 €.`, payeur: secondaire }, creerRepertoireNoms(noms))
+      expect(donnees, secondaire).toEqual({ message: 'Copropriétaire 1 doit 300 €. Virement Copropriétaire 1 300 €.', payeur: 'Copropriétaire 1' })
+      expect(retablir('Copropriétaire 1')).toBe(coproprietaire)
+    }
+  })
+
   it('I5 : noms protégés et mots courants intacts', () => {
     for (const texte of INTACTS) {
       expect(lire(texte).donnees.message).toBe(texte)
@@ -91,10 +103,18 @@ describe('corpus des pseudonymes — module pur', () => {
     expect(contientNomComplet(repertoire, donnees)).toBe(false)
   })
 
+  it.each(ATTENDUS.map((attendu) => [attendu.quoi, attendu] as const))('forme fixée — %s', (_quoi, { texte, envoye, retabli }) => {
+    const { donnees, retablir } = lire(texte)
+    expect(donnees.message).toBe(envoye)
+    expect(contientNomComplet(repertoire, donnees)).toBe(false)
+    expect(serrer(retablir(donnees.message))).toBe(serrer(retabli ?? texte))
+  })
+
   it('durée : le corpus du module tient en quelques secondes', () => {
     const duree = performance.now() - debut
     console.info(`[corpus des pseudonymes, module pur] ${cas} cas en ${Math.round(duree)} ms`)
-    expect(cas).toBeGreaterThan(5000)
-    expect(duree).toBeLessThan(5000)
+    expect(cas).toBeGreaterThan(20_000)
+    // Seul : environ 3,5 s (mesure du 19/12/2026). Borne large : la suite entière du module charge la machine (5,8 s mesurées).
+    expect(duree).toBeLessThan(20_000)
   })
 })
