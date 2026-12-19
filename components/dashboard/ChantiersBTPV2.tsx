@@ -37,6 +37,7 @@ import { formatDelaiExecution } from '@/lib/devis-btp-libelles'
 import { PLAFONDS_LECTURE_BTP } from '@/lib/btp/plafonds-lecture'
 import { EquipeParJourEditeur } from '@/components/dashboard/btp/EquipeParJourEditeur'
 import { DepensesObraEditeur } from '@/components/dashboard/btp/DepensesObraEditeur'
+import { DocumentsObraModal, type ObraDocuments } from '@/components/dashboard/btp/documents-obra/DocumentsObraModal'
 import { toast } from 'sonner'
 import {
   PlusCircle, Pencil, Trash2, HardHat, MapPin, Calendar,
@@ -426,6 +427,8 @@ export function ChantiersBTPV2({
   // Liaison devis/factures
   const [linkedDocs, setLinkedDocs] = useState<Record<string, Array<{id: string, type: 'devis'|'facture', numero: string, client_name: string, total_ht: number|null, status: string}>>>({})
   const [showLinkModal, setShowLinkModal] = useState<string | null>(null)
+  // Documents d'une obra pour l'équipe (18/12/2026), lus par les salariés dans l'appli Vitfix Equipa.
+  const [documentsEquipa, setDocumentsEquipa] = useState<ObraDocuments | null>(null)
   const [availableDevis, setAvailableDevis] = useState<Array<{id: string, numero: string, client_name: string, total_ht: number|null, status: string}>>([])
 
   // Search
@@ -553,7 +556,7 @@ export function ChantiersBTPV2({
   // marche par-dessus les fenêtres de l'écran : une fenêtre ouverte reste telle quelle (vider une fiche perdrait ce qui
   // n'est pas enregistré ; une fiche ouverte dessous resterait cachée par « Lier un devis », qui vient après dans la page).
   const servirLaCreation = useEffectEvent(() => {
-    const fenetreOuverte = showModal || prolongModal !== null || deleteConfirm !== null || showLinkModal !== null
+    const fenetreOuverte = showModal || prolongModal !== null || deleteConfirm !== null || showLinkModal !== null || documentsEquipa !== null
     if (!lectureSeule && !fenetreOuverte) ouvrirNouveauChantier()
     creationServie?.()
   })
@@ -1254,13 +1257,23 @@ export function ChantiersBTPV2({
                     <span style={{ fontWeight: 600, color: '#444', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                       <FileText size={12} /> {c.titre}{isPt ? ': ' : ' — '}{isPt ? 'Documentos associados' : 'Devis et factures liés'}
                     </span>
-                    <button
-                      className={isV5 ? "v5-btn v5-btn-sm chant-docs-btn" : "v22-btn v22-btn-sm"}
-                      style={{ fontSize: 10 }}
-                      onClick={() => openLinkModal(c.id)}
-                    >
-                      + {isPt ? 'Associar orçamento' : 'Lier un devis'}
-                    </button>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                      <button
+                        type="button"
+                        className={isV5 ? "v5-btn v5-btn-sm chant-docs-btn" : "v22-btn v22-btn-sm"}
+                        style={{ fontSize: 10 }}
+                        onClick={() => setDocumentsEquipa({ id: c.id, titre: c.titre })}
+                      >
+                        {isPt ? 'Documentos para a equipa' : 'Documents pour l’équipe'}
+                      </button>
+                      <button
+                        className={isV5 ? "v5-btn v5-btn-sm chant-docs-btn" : "v22-btn v22-btn-sm"}
+                        style={{ fontSize: 10 }}
+                        onClick={() => openLinkModal(c.id)}
+                      >
+                        + {isPt ? 'Associar orçamento' : 'Lier un devis'}
+                      </button>
+                    </div>
                   </div>
                   {docs.length === 0 ? (
                     <div className="chant-docs-vide" style={{ padding: '6px 12px', color: 'var(--tv-text-mid, #999)', fontStyle: 'italic' }}>
@@ -1846,6 +1859,8 @@ export function ChantiersBTPV2({
           </div>
         </div>
       )}
+
+      {documentsEquipa && <DocumentsObraModal obra={documentsEquipa} isPt={isPt} onClose={() => setDocumentsEquipa(null)} />}
 
       {/* ══════ MODAL LIAISON DEVIS ══════ */}
       {showLinkModal && (

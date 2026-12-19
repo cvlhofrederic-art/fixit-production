@@ -178,6 +178,20 @@ describe('demande arrivée sur une fiche déjà ouverte', () => {
     expect(screen.queryByPlaceholderText(TITRE_CHANTIER)).toBeNull()
   })
 
+  // Documents d'une obra pour l'équipe (18/12/2026) : la fiche s'ouvrirait cachée sous la fenêtre.
+  it('« Nova obra » sur les documents pour l’équipe : la fenêtre reste ouverte, sans fiche par-dessus', async () => {
+    chantiersEnBase = [CHANTIER_EN_COURS]
+    const servie = vi.fn()
+    const artisan = nouvelArtisan()
+    const { rerender } = render(<ChantiersBTPV2 artisan={artisan} orgRole="pro_societe" creationServie={servie} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Documents pour l’équipe' }))
+    expect(await screen.findByRole('dialog', { name: 'Documents pour l’équipe : Villa des Pins' })).toBeInTheDocument()
+    rerender(<ChantiersBTPV2 artisan={artisan} orgRole="pro_societe" creationDemandee creationServie={servie} />)
+    await waitFor(() => expect(servie).toHaveBeenCalledTimes(1))
+    expect(screen.getByRole('dialog', { name: 'Documents pour l’équipe : Villa des Pins' })).toBeInTheDocument()
+    expect(screen.queryByPlaceholderText(TITRE_CHANTIER)).toBeNull()
+  })
+
   it('« Nova equipa » sur les documents de l’entreprise : la fenêtre reste ouverte, onglet Membres compris', async () => {
     const servie = vi.fn()
     const artisan = nouvelArtisan()
