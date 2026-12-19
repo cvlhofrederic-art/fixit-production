@@ -20,7 +20,7 @@ import {
   type ElementAgenda,
   type JalonChantier,
 } from '@/lib/btp/agenda-regles'
-import { cleDate } from '@/lib/agenda/dates'
+import { cleDate, dateLisible } from '@/lib/agenda/dates'
 import { semaineParDefaut } from '@/lib/btp/calendrier-obra'
 
 export interface ActionsBulle {
@@ -100,7 +100,7 @@ export default function BulleAgenda({ element, x, y, isPt, dateLocale, chantiers
     }
   }, [element.cle])
 
-  const dateLongue = (cle: string) => new Date(`${cle}T12:00:00`).toLocaleDateString(dateLocale, { weekday: 'long', day: 'numeric', month: 'long' })
+  const dateLongue = (cle: string) => dateLisible(cle, dateLocale)
 
   let icone = '🗓️'
   let entete = ''

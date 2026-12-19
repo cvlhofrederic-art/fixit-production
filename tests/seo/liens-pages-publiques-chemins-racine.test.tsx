@@ -93,9 +93,9 @@ describe('liens légaux et de recherche vers les URL finales', () => {
   })
 
   it.each([
-    ['/pt/profissional/joao/', '/pt/privacidade/', '/pt/termos/'],
-    ['/fr/artisan/jean/', '/fr/confidentialite/', '/fr/cgu/'],
-  ])('BookingForm sur %s : confidentialité %s et CGU %s', (pathname, confidentialite, cgu) => {
+    ['/pt/profissional/joao/', '/pt/privacidade/', '/pt/termos/', 'política de privacidade', 'termos e condições de utilização'],
+    ['/fr/artisan/jean/', '/fr/confidentialite/', '/fr/cgu/', 'politique de confidentialité', "conditions générales d'utilisation"],
+  ])('BookingForm sur %s : confidentialité %s et CGU %s', (pathname, confidentialite, cgu, texteConfidentialite, texteCgu) => {
     etat.pathname = pathname
     render(
       <BookingForm
@@ -113,8 +113,8 @@ describe('liens légaux et de recherche vers les URL finales', () => {
         setStep={vi.fn()}
       />,
     )
-    expect(hrefDuTexte('politique de confidentialité')).toBe(confidentialite)
-    expect(hrefDuTexte("conditions générales d'utilisation")).toBe(cgu)
+    expect(hrefDuTexte(texteConfidentialite)).toBe(confidentialite)
+    expect(hrefDuTexte(texteCgu)).toBe(cgu)
   })
 
   it.each([

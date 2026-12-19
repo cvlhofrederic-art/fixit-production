@@ -5,7 +5,8 @@
 //   - Parrainage : /api/referral/stats, /api/referral/history et /api/referral/generate-code répondaient 401, aucun
 //     lien de parrainage ne s'affichait ;
 //   - scan d'un ticket de caisse (depuis l'assistant) : /api/receipt-scan répondait 401.
-// Société BTP : la session est envoyée. Artisan : comportement inchangé (règle artisan / BTP), défaut signalé.
+// Société BTP : la session est envoyée. Artisan : comportement inchangé (règle artisan / BTP), défaut signalé ; corrigé
+// pour le parrainage le 18/12/2026 (ses appels sans jeton répondaient 401 de même), le scan reste inchangé.
 
 import React from 'react'
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
@@ -45,21 +46,17 @@ afterEach(() => { vi.unstubAllGlobals() })
 const appelsVers = (debut: string) => appels.filter(a => a.url.startsWith(debut))
 
 describe('Parrainage', () => {
-  it('société BTP : statistiques, historique et création du code partent avec le jeton de la session', async () => {
-    await act(async () => { render(<ParrainageSection artisan={SOCIETE as never} orgRole="pro_societe" />) })
-    await vi.waitFor(() => expect(appelsVers('/api/referral/stats')).toHaveLength(2))
-    const parrainage = appelsVers('/api/referral/')
-    expect(parrainage.map(a => a.url)).toEqual([
-      '/api/referral/stats', '/api/referral/history', '/api/referral/generate-code', '/api/referral/stats',
-    ])
-    expect(parrainage.every(a => a.autorisation === 'Bearer jeton-de-session')).toBe(true)
-  })
-
-  it('artisan : comportement inchangé, les appels partent sans jeton', async () => {
-    await act(async () => { render(<ParrainageSection artisan={SOCIETE as never} orgRole="artisan" />) })
-    await vi.waitFor(() => expect(appelsVers('/api/referral/stats').length).toBeGreaterThan(0))
-    expect(appelsVers('/api/referral/').every(a => a.autorisation === undefined)).toBe(true)
-  })
+  for (const [role, nom] of [['pro_societe', 'société BTP'], ['artisan', 'artisan']] as const) {
+    it(`${nom} : statistiques, historique et création du code partent avec le jeton de la session`, async () => {
+      await act(async () => { render(<ParrainageSection artisan={SOCIETE as never} orgRole={role} />) })
+      await vi.waitFor(() => expect(appelsVers('/api/referral/stats')).toHaveLength(2))
+      const parrainage = appelsVers('/api/referral/')
+      expect(parrainage.map(a => a.url)).toEqual([
+        '/api/referral/stats', '/api/referral/history', '/api/referral/generate-code', '/api/referral/stats',
+      ])
+      expect(parrainage.every(a => a.autorisation === 'Bearer jeton-de-session')).toBe(true)
+    })
+  }
 })
 
 describe('Scan d’un ticket de caisse', () => {
