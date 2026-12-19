@@ -656,7 +656,8 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
                 setNewChargeFrequence('mensuel')
                 setNewChargeCategorie('autre')
               }}
-              disabled={!newChargeLabel || !newChargeMontant}>
+              disabled={!newChargeLabel || !newChargeMontant}
+              aria-label={isPt ? 'Adicionar encargo' : 'Ajouter ce frais'}>
               <PlusCircle size={14} />
             </button>
           </div>

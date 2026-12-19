@@ -68,6 +68,15 @@ export function isStableDocId(id: unknown): id is string {
 }
 
 /**
+ * Vrai si `id` est un identifiant HISTORIQUE de document : l'horodatage `Date.now()` des documents créés avant
+ * stableDocId(), que la conversion d'un devis en facture et le duplicata de l'artisan donnent encore. La synchro les
+ * retrouve par leur numéro ; la copie du navigateur enregistrée en base (raw_data.id) le porte.
+ */
+export function isLegacyDocId(id: unknown): id is string {
+  return typeof id === 'string' && /^\d{10,16}$/.test(id)
+}
+
+/**
  * Clé d'identité d'un document pour dédup / match / suppression côté UI :
  * `id` stable en priorité (un brouillon n'a PAS de numéro), fallback `docNumber`
  * pour les docs legacy sans id. Chaîne vide seulement si aucun des deux (ne

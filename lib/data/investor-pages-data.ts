@@ -54,7 +54,7 @@ VITFIX est votre partenaire local de confiance pour tous vos travaux à Porto. N
 
 Notre service s'adapte parfaitement aux investisseurs à distance : devis détaillé par email, suivi photo régulier via WhatsApp, facturation conforme à la législation portugaise (IVA incluse). Que ce soit pour une rénovation complète avant mise en location Airbnb, des travaux de mise aux normes électriques, ou simplement rafraîchir un bien avant la vente, nos artisans interviennent rapidement et professionnellement.
 
-Les travaux les plus courants à Porto incluent la rénovation de salles de bain et cuisines, la peinture intérieure, le remplacement de plomberie vétuste, la mise aux normes du tableau électrique, l'installation de climatisation et l'isolation thermique. Chaque intervention est réalisée par un professionnel vérifié.`,
+Les travaux les plus courants à Porto incluent la rénovation de salles de bain et cuisines, la peinture intérieure, le remplacement de plomberie vétuste, la mise aux normes du tableau électrique, l'installation de climatisation et l'isolation thermique. Chaque intervention est réalisée par un professionnel vérifié, avec garantie sur les travaux.`,
     features: [
       { icon: '🏗️', title: 'Rénovation Complète', description: 'Cuisine, salle de bain, sols, peinture, rénovation intégrale de votre bien à Porto.' },
       { icon: '📱', title: 'Suivi à Distance', description: 'Photos et vidéos WhatsApp à chaque étape. Gérez vos travaux depuis la France.' },
@@ -160,7 +160,7 @@ Pour les investisseurs français qui rénovent un bien à Porto, nous proposons 
     ],
     whyChooseUs: [
       { title: 'Électriciens Vérifiés', text: 'Identité, qualifications et assurance RC Pro de chaque électricien sont vérifiées.' },
-      { title: 'Travaux aux Normes', text: 'Travaux réalisés selon les normes portugaises, détaillés dans le devis et la facture.' },
+      { title: 'Conformité Garantie', text: 'Travaux conformes aux normes portugaises, détaillés dans le devis et la facture.' },
       { title: 'Documentation Française', text: 'Devis, rapports et factures fournis en français pour votre comptabilité.' },
     ],
     faqs: [
@@ -356,7 +356,7 @@ Voor Nederlandse investeerders die een woning renoveren in Porto bieden wij een 
     ],
     whyChooseUs: [
       { title: 'Geverifieerde Elektriciens', text: 'Identiteit, kwalificaties en beroepsaansprakelijkheidsverzekering (RC Pro) van elke elektricien worden geverifieerd.' },
-      { title: 'Werk volgens de Normen', text: 'Werkzaamheden volgens de Portugese normen, beschreven in de offerte en de factuur.' },
+      { title: 'Gegarandeerde Conformiteit', text: 'Werkzaamheden conform Portugese normen, beschreven in de offerte en de factuur.' },
       { title: 'Engelse Documentatie', text: 'Offertes, rapporten en facturen in het Engels voor uw administratie.' },
     ],
     faqs: [
@@ -446,7 +446,7 @@ VITFIX es su aliado en Oporto para todo tipo de obras y reformas. Nuestra red de
 
 Nuestro servicio está diseñado para propietarios a distancia: presupuestos detallados por email, seguimiento fotográfico por WhatsApp, facturación conforme a la legislación portuguesa (IVA incluido). Ya sea una reforma integral para alquiler vacacional, una renovación de baño, o la puesta al día de la instalación eléctrica, nuestros profesionales trabajan con calidad y transparencia.
 
-Las obras más habituales incluyen: reforma de baños y cocinas, pintura interior, sustitución de tuberías antiguas, actualización del cuadro eléctrico, instalación de aire acondicionado y aislamiento térmico. Cada intervención la realiza un profesional verificado.`,
+Las obras más habituales incluyen: reforma de baños y cocinas, pintura interior, sustitución de tuberías antiguas, actualización del cuadro eléctrico, instalación de aire acondicionado y aislamiento térmico. Cada intervención la realiza un profesional verificado con garantía.`,
     features: [
       { icon: '🏗️', title: 'Reforma Integral', description: 'Cocina, baño, suelos, pintura, renovación completa de su vivienda en Oporto.' },
       { icon: '📱', title: 'Seguimiento a Distancia', description: 'Fotos y vídeos por WhatsApp en cada etapa. Gestione su obra desde España.' },
@@ -552,7 +552,7 @@ Para los inversores españoles que reforman una vivienda en Oporto, ofrecemos un
     ],
     whyChooseUs: [
       { title: 'Electricistas Verificados', text: 'Verificamos la identidad, las cualificaciones y el seguro de responsabilidad civil profesional (RC Pro) de cada electricista.' },
-      { title: 'Trabajos según la Normativa', text: 'Trabajos realizados según la normativa portuguesa, detallados en el presupuesto y la factura.' },
+      { title: 'Conformidad Garantizada', text: 'Trabajos conformes a la normativa portuguesa, detallados en el presupuesto y la factura.' },
       { title: 'Documentación en Inglés', text: 'Presupuestos, informes y facturas en inglés para su administración.' },
     ],
     faqs: [

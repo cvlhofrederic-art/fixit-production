@@ -481,5 +481,7 @@
   "(date de prestation de la facture totale)": "(data da prestação na fatura total)",
   "Facture d'acompte": "Fatura de adiantamento",
   "Émet un acompte au % choisi (reprend l'échéancier du devis).": "Emite um adiantamento com a percentagem escolhida (segue o plano de pagamentos do orçamento).",
-  "Deux factures portent le numéro {numero} : l'annulation est bloquée tant que ce numéro est en double, pour ne pas annuler la mauvaise.": "Duas faturas têm o número {numero}: a anulação fica bloqueada enquanto este número estiver em duplicado, para não anular a fatura errada."
+  "Deux factures portent le numéro {numero} : l'annulation est bloquée tant que ce numéro est en double, pour ne pas annuler la mauvaise.": "Duas faturas têm o número {numero}: a anulação fica bloqueada enquanto este número estiver em duplicado, para não anular a fatura errada.",
+  "Deux devis portent le numéro {numero} : l'annulation est bloquée tant que ce numéro est en double, pour ne pas annuler le mauvais.": "Dois orçamentos têm o número {numero}: a anulação fica bloqueada enquanto este número estiver em duplicado, para não anular o orçamento errado.",
+  "Deux devis portent le numéro {numero} : son statut ne peut pas changer tant que ce numéro est en double, pour ne pas modifier le mauvais.": "Dois orçamentos têm o número {numero}: o estado não pode mudar enquanto este número estiver em duplicado, para não alterar o orçamento errado."
 }

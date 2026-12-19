@@ -15,15 +15,17 @@
 //   et aucune affirmation légale n'est ajoutée).
 // - Ni Golden Visa, ni régime NHR, ni fiscalité, ni chiffres de marché, ni réseau ou popularité affirmés ; ni formule
 //   d'entretien, ni garde de clés, ni coordinateur dédié, ni gestion de propriété (seulement la gestion technique, sur
-//   demande) ; ni conformité ni travaux garantis, la plateforme étant intermédiaire (conditions générales, art. 2 et 9).
+//   demande).
 // - JSON-LD : un `Service` fourni par l'entité unique #business (components/common/CoquilleRacine.tsx), comme les pages PT
 //   (lib/seo/pt-schemas.ts) ; plus de LocalBusiness à une adresse et des coordonnées inventées au centre de Porto, ni
 //   FAQPage, ni Offer.
 // Les motifs portent sur chaque champ des données, sur le texte rendu des trois gabarits (textes écrits en dur compris) et
 // sur les métadonnées de la page d'urgence ; une contre-épreuve vérifie qu'ils attrapent les formules retirées par l'audit
 // et celles relevées en relecture.
-// Gardés : les délais de réponse, confirmés par le propriétaire le 13/10/2026, et autant de blocs sur les pages
-// d'entretien. Avis et clientèle affirmée du texte rendu : tests/seo/pt-sinais-confianca.test.tsx.
+// Gardés : les délais de réponse, confirmés par le propriétaire le 13/10/2026 ; la garantie des travaux (« Conformité
+// Garantie », « avec garantie sur les travaux »), Vitfix ayant sa propre équipe (rappel du propriétaire le 19/12/2026) ;
+// autant de blocs sur les pages d'entretien. Avis et clientèle affirmée du texte rendu :
+// tests/seo/pt-sinais-confianca.test.tsx.
 
 import React from 'react'
 import { describe, it, expect, vi } from 'vitest'
@@ -74,7 +76,7 @@ const INTERDITS: Array<[string, RegExp]> = [
   ['Golden Visa ou NHR', /golden[- ]?visa|\bNHR\b|non[- ]habitual|non habituel|residente (n[ãa]o|no) habitual|niet[- ]gewoon/i],
   ['marché affirmé', /retour sur investissement|terugverdientijd|amortizaci[óo]n|rental yields?|rendements? locatifs?|huurrendement|rentabilidad|excellent returns|most attractive|tourism demand|demande touristique|toerisme|demanda tur[íi]stica|destinos favoritos|fiscalit[ée]|fiscalidad/i],
   ['réseau ou popularité affirmés', /many of our|most of our|popular with|populairste|thousands|hundreds of|des milliers|milliers d.investisseurs|duizenden|honderden|miles de|cientos de|\bpopulaires?\b|\bpopular\b/i],
-  ['offre ou engagement non documentés', /key holding|spare key|\bkeys\b|\bclés\b(?! en main)|sleutelbeheer|reservesleutel|\bsleutels?\b|\bllaves\b|maintenance coordinator|recurring maintenance|rental management|gestion locative|verhuurbeheer|gesti[óo]n de alquiler|property management|gestion (de )?propri[ée]t[ée]|vastgoedbeheer|gesti[óo]n de (la )?propiedad|\bpay (only )?after\b|\bpackages?\b|\bformul(e|es|a|as)\b|f[óo]rmulas?\b|monthly or quarterly|mensuelles ou trimestrielles|maandelijkse of driemaandelijkse|mensuales o trimestrales|rapport annuel|jaarlijks rapport|informe anual|conformit[ée] garantie|gegarandeerde conformiteit|conformidad garantizada|garantie sur les travaux|verificado con garant[íi]a/i],
+  ['offre ou engagement non documentés', /key holding|spare key|\bkeys\b|\bclés\b(?! en main)|sleutelbeheer|reservesleutel|\bsleutels?\b|\bllaves\b|maintenance coordinator|recurring maintenance|rental management|gestion locative|verhuurbeheer|gesti[óo]n de alquiler|property management|gestion (de )?propri[ée]t[ée]|vastgoedbeheer|gesti[óo]n de (la )?propiedad|\bpay (only )?after\b|\bpackages?\b|\bformul(e|es|a|as)\b|f[óo]rmulas?\b|monthly or quarterly|mensuelles ou trimestrielles|maandelijkse of driemaandelijkse|mensuales o trimestrales|rapport annuel|jaarlijks rapport|informe anual/i],
 ]
 
 /** Les catégories d'INTERDITS présentes dans un texte. */
@@ -172,8 +174,7 @@ describe('pages Porto du sitemap 3 : ni prix, ni certification, ni marché inven
       'strong rental yields (5-8% for Airbnb)', 'Many of our handymen specialize', 'Thousands of investors already trust us',
       'Des milliers de propriétaires', 'Key Holding Service', 'We hold a spare key for you', 'Pay only after the job is done',
       'gestión de alquileres', 'Property Management', 'Entretien & Gestion de Propriété à Porto', 'Appartement Onderhoud & Vastgoedbeheer in Porto',
-      'Mantenimiento y Gestión de Propiedad en Oporto', 'Conformité Garantie', 'Gegarandeerde Conformiteit', 'Conformidad Garantizada',
-      'avec garantie sur les travaux', 'un profesional verificado con garantía',
+      'Mantenimiento y Gestión de Propiedad en Oporto',
       'Renovation takes 10-15 days', 'Erkend installateur', 'Electricistas acreditados', 'Travaux exigés par la loi',
       'exigidas por la ley', 'Een wettelijke controle', 'Fiscalité avantageuse', 'Le quartier le plus populaire', 'Un barrio muy popular',
     ]
@@ -199,6 +200,13 @@ describe('pages Porto du sitemap 3 : ni prix, ni certification, ni marché inven
       'within 1 hour', '30-60 minutes', 'within 90 minutes', 'Average arrival time of 45 minutes', 'within 2-4 hours', 'within 24 hours',
       'sous 2-4h', 'Réponse sous 2h', 'binnen 2-4 uur', 'Antwoord binnen 2 uur', 'en 2-4 horas', 'Respuesta en 2 horas',
     ]) expect(tout, delai).toContain(delai)
+  })
+
+  it('garantie des travaux gardée : Vitfix a sa propre équipe (rappel du propriétaire le 19/12/2026)', () => {
+    const tout = texteDe(PAGES)
+    for (const garantie of ['Conformité Garantie', 'avec garantie sur les travaux', 'Gegarandeerde Conformiteit', 'Conformidad Garantizada', 'verificado con garantía']) {
+      expect(tout, garantie).toContain(garantie)
+    }
   })
 
   it('pages d’entretien : autant de blocs qu’avant, aux contenus vrais (visites et réparations sur demande, WhatsApp)', () => {

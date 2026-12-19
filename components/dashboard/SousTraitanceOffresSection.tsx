@@ -335,8 +335,8 @@ export default function SousTraitanceOffresSection({ artisan, orgRole }: { artis
 
   return (
     <div>
-      {/* Toast */}
-      {toast && (
+      {/* Toast, dans une zone d'annonce toujours présente : les lecteurs d'écran lisent le message qui y apparaît */}
+      <div role="status">{toast && (
         <div className={toast.type === 'ok' ? 'bandeau-ecran' : 'bandeau-ecran err'} style={{
           position: 'fixed', top: 20, right: 20, zIndex: 9999,
           background: toast.type === 'ok' ? '#2E7D32' : '#C62828',
@@ -345,7 +345,7 @@ export default function SousTraitanceOffresSection({ artisan, orgRole }: { artis
         }}>
           {toast.msg}
         </div>
-      )}
+      )}</div>
 
       {/* Header */}
       <div style={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
