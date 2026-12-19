@@ -4,6 +4,8 @@ import { logger } from '@/lib/logger'
 import { scanDepartment } from '@/lib/tenders/scanner'
 import { getAuthUser } from '@/lib/auth-helpers'
 import { isKnownDepartment } from '@/lib/tenders/config'
+import { secretBrutValide } from '@/lib/cron/secret-brut'
+import { secretCronValide } from '@/lib/cron/autorisation'
 
 const scanBodySchema = z.object({
   department: z
@@ -20,12 +22,11 @@ export const maxDuration = 300 // 5 min for full scan
 function isAuthorized(request: NextRequest): boolean {
   // 1. Cron secret header (Cloudflare cron triggers via wrangler.toml)
   const cronSecret = request.headers.get('x-cron-secret')
-  if (cronSecret && cronSecret === process.env.CRON_SECRET) return true
+  if (secretBrutValide(cronSecret, process.env.CRON_SECRET)) return true
 
-  // 2. Service role key in Authorization header
+  // 2. Service role key: exactly « Authorization: Bearer <key> » (a header merely containing the key is refused)
   const authHeader = request.headers.get('authorization')
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (serviceKey && authHeader?.includes(serviceKey)) return true
+  if (secretCronValide(authHeader, process.env.SUPABASE_SERVICE_ROLE_KEY)) return true
 
   return false
 }
