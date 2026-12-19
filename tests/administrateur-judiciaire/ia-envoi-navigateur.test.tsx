@@ -245,6 +245,27 @@ describe('posterIA — pseudonymes posés dans le navigateur', () => {
     expect(retablir(String(donnees?.text))).toBe(message)
   })
 
+  it('adresse e-mail dont la lettre juste avant « @ » est accentuée, ou dont le domaine porte un accent : masquée en entier, rétablie (tour 3)', async () => {
+    const { appels } = espionnerFetch((corps) => ({ text: String(corps.message) }))
+    const message = 'écrire à m.trévignoné@exemple.fr, à trévignoné@exemple.fr, à maëlle@société-trévignon.fr puis à Maelle.Trevignon@Exemple.FR'
+    const { donnees, retablir } = await posterIA('agent', { agent: 'lea', message })
+    const envoye = String(appels[0].corps.message)
+    expect(envoye).toMatch(/^écrire à <email:[a-f0-9]{8}>, à <email:[a-f0-9]{8}>, à <email:[a-f0-9]{8}> puis à <email:[a-f0-9]{8}>$/)
+    expect(new Set(envoye.match(/<email:[a-f0-9]{8}>/g)).size).toBe(4)
+    expect(retablir(String(donnees?.text))).toBe(message)
+  })
+
+  it('objet référencé plusieurs fois dans le corps : ses adresses e-mail sont masquées à chaque endroit (tour 3)', async () => {
+    const { appels } = espionnerFetch()
+    const note = { note: 'écrire à okervaliec@exemple.fr' }
+    await posterIA('agent', { agent: 'lea', message: 'Et ensuite ?', contexte: { a: note, b: note, c: [note, note] } })
+    const contexte = appels[0].corps.contexte as Record<string, unknown>
+    expect(JSON.stringify(contexte)).not.toContain('kervaliec')
+    expect(contexte.b).toEqual(contexte.a)
+    expect(contexte.c).toEqual([contexte.a, contexte.a])
+    expect(String((contexte.a as { note: string }).note)).toMatch(/^écrire à <email:[a-f0-9]{8}>$/)
+  })
+
   it('clé d’objet qui porte un nom, même cité par une partie : rien ne part (tour 2)', async () => {
     const { espion } = espionnerFetch()
     for (const cleObjet of ['Kervaliec', 'Mme Kervaliec', 'KERVALIEC', 'Ondine Kervaliec', 'Mme Velasque']) {

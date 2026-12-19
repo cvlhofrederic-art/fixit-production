@@ -8,9 +8,11 @@ import {
   FICHES,
   FICHIERS_INTACTS,
   FICHIERS_LIMITES,
-  FIGURANT,
+  FIGURANTS,
+  HORS_BASE,
   INTACTS,
   LIMITES,
+  LISTES,
   NOMS_CORPUS,
   formesDe,
   pseudonymesDans,
@@ -33,28 +35,32 @@ import { CLE_LIAISON_COPRO_AJ } from '@/lib/liaison-copro-aj/stockage'
 const SUIVI = { createdAt: '2026-06-01T08:00:00.000Z', updatedAt: '2026-06-01T08:00:00.000Z', createdBy: null, updatedBy: null }
 const nomsDe = (source: FicheCorpus['source']) => FICHES.filter((fiche) => fiche.source === source).map(({ nom }) => nom)
 
-/** Base de l'essai : chaque fiche du corpus dans sa table d'origine. */
+/** Rang à deux chiffres : la base rend les lignes dans l'ordre de leur identifiant, celui du corpus. */
+const rang = (i: number) => String(i).padStart(2, '0')
+
+/** Base de l'essai : chaque fiche du corpus et chaque figurant dans sa table d'origine. */
 async function remplirBase(): Promise<void> {
   const poser = (table: string, ligne: Record<string, unknown>) => ajDb.table(table).put({ ...SUIVI, ...ligne })
-  for (const [i, nom] of [...nomsDe('copropriétaire'), FIGURANT].entries()) {
-    await poser('coproprietaires', { id: `cp${i}`, lotId: `l${i}`, nom, tel: '', mail: '', solde: 0, statut: 'À jour' })
+  for (const [i, nom] of [...nomsDe('copropriétaire'), ...FIGURANTS.coproprietaires].entries()) {
+    await poser('coproprietaires', { id: `cp${rang(i)}`, lotId: `l${rang(i)}`, nom, tel: '', mail: '', solde: 0, statut: 'À jour' })
   }
-  for (const [i, nom] of nomsDe('identité morale').entries()) {
-    await poser('identites', { id: `i${i}`, nature: 'morale', nom, telecoms: [], adresses: [], groupes: [], representants: [] })
-    await poser('positions', { id: `po${i}`, identiteId: `i${i}`, lotId: 'l0' })
+  for (const [i, nom] of [...nomsDe('identité morale'), ...FIGURANTS.identitesMorales].entries()) {
+    await poser('identites', { id: `i${rang(i)}`, nature: 'morale', nom, telecoms: [], adresses: [], groupes: [], representants: [] })
+    await poser('positions', { id: `po${rang(i)}`, identiteId: `i${rang(i)}`, lotId: 'l00' })
   }
   const contacts = [
     ...nomsDe('contact avec civilité').map((nom) => ({ nom, civilite: 'Madame', fonction: 'Gérante' })),
     ...nomsDe('contact sans civilité').map((nom) => ({ nom, fonction: 'Dépannage' })),
   ]
-  for (const [i, nom] of nomsDe('prestataire').entries()) {
-    await poser('prestataires', { id: `pr${i}`, nom, metier: 'Couvreur', ville: 'Morlaix', siret: '', fiche: { contacts: i === 0 ? contacts : [] } })
+  for (const [i, nom] of [...nomsDe('prestataire'), ...FIGURANTS.prestataires].entries()) {
+    await poser('prestataires', { id: `pr${rang(i)}`, nom, metier: 'Couvreur', ville: 'Morlaix', siret: '', fiche: { contacts: i === 0 ? contacts : [] } })
   }
   await poser('coproprietes', { id: 'c1', code: 'RM', nom: 'Résidence Roc-sur-Mer', adresse: '', nbLots: 40 })
   await poser('coproprietes', { id: 'c2', code: 'LT', nom: 'Résidence Les Tilleuls', adresse: '', nbLots: 12 })
+  await poser('coproprietes', { id: 'c3', code: 'GM', nom: 'Résidence Goélette Marine', adresse: '', nbLots: 8 })
   await poser('mandats', { id: 'm1', coproprieteId: 'c1', tribunal: 'Tribunal judiciaire de Morlaix', motif: '' })
-  for (const [i, payeur] of nomsDe('payeur de relevé').entries()) {
-    await poser('ecritures', { id: `e${i}`, journalId: 'j1', libelle: 'VIR', releve: { releveId: 'r1', payeur, beneficiaire: null } })
+  for (const [i, payeur] of [...nomsDe('payeur de relevé'), ...FIGURANTS.payeurs].entries()) {
+    await poser('ecritures', { id: `e${rang(i)}`, journalId: 'j1', libelle: 'VIR', releve: { releveId: 'r1', payeur, beneficiaire: null } })
   }
 }
 
@@ -231,6 +237,37 @@ describe('corpus des pseudonymes — envoi réel, fetch espionné', () => {
     }
   })
 
+  it('I3, listes : dans chaque canal, chaque nom d’une liste garde son pseudonyme', async () => {
+    const { appels } = espionnerFetch()
+    for (const { quoi, texte, noms } of LISTES) {
+      for (const canal of CANAUX.filter(({ nom }) => nom === 'question' || nom === 'texte du projet de PV')) {
+        const { retablir } = await posterIA(canal.route, canal.corps([texte]))
+        const envoyee = canal.lignes(appels.at(-1)?.corps ?? {}).join('\n')
+        expect(pseudonymesDans(envoyee).map((pseudonyme) => retablir(pseudonyme)), `${quoi}, ${canal.nom} : ${envoyee}`).toEqual(noms)
+        expect(retablir(envoyee), `${quoi}, ${canal.nom}`).toBe(texte.replace('TREMEUR YVES MARIE', 'Yves-Marie Trémeur'))
+        cas += 1
+      }
+    }
+  })
+
+  it('I1, noms absents de la base : nom de l’écran, champ de nom du contexte, champ de nom entier — rien ne part', async () => {
+    const { appels } = espionnerFetch()
+    const ecran = await posterIA('agent', { agent: 'alfredo', message: HORS_BASE.ecran.message }, { nomsEcran: [HORS_BASE.ecran.nom] })
+    expect(secretsDans(HORS_BASE.ecran.secrets, appels.at(-1)?.corps)).toEqual([])
+    expect(ecran.retablir(texteDe(appels.at(-1)?.corps.message))).toBe(HORS_BASE.ecran.message.replace('rappeler Ploumarec', `rappeler ${HORS_BASE.ecran.nom}`).replace('PLOUMAREC NOLWENN', HORS_BASE.ecran.nom))
+    // Sans le canal, le nom est inconnu de la base : il part (L4).
+    await posterIA('agent', { agent: 'alfredo', message: HORS_BASE.ecran.message })
+    expect(secretsDans(HORS_BASE.ecran.secrets, appels.at(-1)?.corps)).toEqual(HORS_BASE.ecran.secrets)
+
+    await posterIA('agent', { agent: 'lea', message: HORS_BASE.contexte.message, contexte: { coproprietairesDebiteurs: [{ nom: HORS_BASE.contexte.nom, solde: -120 }] } })
+    expect(secretsDans(HORS_BASE.contexte.secrets, appels.at(-1)?.corps)).toEqual([])
+    expect(pseudonymesDans(JSON.stringify(appels.at(-1)?.corps))).toEqual(['Copropriétaire 1', 'Copropriétaire 1', 'Copropriétaire 1'])
+
+    await posterIA('agent', { agent: 'lea', message: HORS_BASE.champEntier.message, contexte: { dossiersImpayes: [{ debiteur: HORS_BASE.champEntier.nom, montant: 300 }] } })
+    expect(secretsDans(HORS_BASE.champEntier.secrets, appels.at(-1)?.corps)).toEqual([])
+    cas += 4
+  })
+
   it('I4 et I5 : textes sans nom de la base et noms de fichier sans nom connu, envoyés tels quels', async () => {
     const { appels } = espionnerFetch()
     for (const canal of CANAUX) {
@@ -265,8 +302,8 @@ describe('corpus des pseudonymes — envoi réel, fetch espionné', () => {
   it('durée : le corpus de l’envoi tient en quelques secondes', () => {
     const duree = performance.now() - debut
     console.info(`[corpus des pseudonymes, envoi réel] ${cas} cas en ${Math.round(duree)} ms`)
-    expect(cas).toBeGreaterThan(60_000)
-    // Seul : environ 8 s (mesure du 19/12/2026). Borne large : la suite entière du module charge la machine.
+    expect(cas).toBeGreaterThan(70_000)
+    // Seul : environ 10 s (mesure du 19/12/2026, tour 3). Borne large : la suite entière du module charge la machine.
     expect(duree).toBeLessThan(40_000)
   })
 })

@@ -6,7 +6,8 @@
  * le serveur ne doit plus voir les noms. Dans l'ordre, avant tout `fetch` :
  * 1. lecture des noms connus (db/noms-connus.ts, gardés en mémoire), plus les noms de l'écran et les champs de nom du
  *    contexte ;
- * 2. masquage des adresses e-mail (une adresse porte souvent le nom), partie locale à lettres accentuées comprise ;
+ * 2. masquage des adresses e-mail (une adresse porte souvent le nom), lettres accentuées comprises dans la partie
+ *    locale comme dans le domaine, à chaque endroit du corps (un objet référencé deux fois est lu deux fois) ;
  *    téléphones, IBAN et adresses postales restent masqués par le serveur ;
  * 3. nom du fichier d'une facture, adresses déjà masquées : « - », « _ » et « . » lus comme des espaces (un nom de
  *    fichier colle les mots : « 2026-12-Duffour.pdf »), sauf les traits d'union du mot composé d'un nom protégé
@@ -37,7 +38,7 @@ import {
   type NomsConnus,
   type RepertoireNoms,
 } from '@/lib/administrateur-judiciaire/ia/pseudonymes'
-import { resolveSanitizedToken, sanitizeContextForLLM } from '@/lib/ai/sanitize-context'
+import { resolveSanitizedToken } from '@/lib/ai/sanitize-context'
 
 export type RouteIA = 'agent' | 'outils'
 
@@ -94,11 +95,13 @@ const estObjet = (valeur: unknown): valeur is Record<string, unknown> =>
   typeof valeur === 'object' && valeur !== null && !Array.isArray(valeur)
 
 /**
- * Reste d'une adresse e-mail devant son jeton. Le masque commun (lib/ai/sanitize-context.ts) ne lit que des lettres sans
- * accent : de « kervaliec.éloïse@exemple.fr », il ne prend que « se@exemple.fr ». Tout ce qui tient encore à l'adresse
- * (lettres, accentuées ou non, chiffres, « . _ % + - ») rejoint le jeton.
+ * Adresse e-mail. Le masque commun (lib/ai/sanitize-context.ts) ne lit que des lettres sans accent : de
+ * « kervaliec.éloïse@exemple.fr », il ne prenait que « se@exemple.fr », et rien de « m.kerbellé@exemple.fr ». Ici,
+ * toute lettre (accentuée ou non, avec sa marque combinante) et tout chiffre, dans la partie locale comme dans le
+ * domaine. Mêmes bornes que le masque commun (64 caractères avant « @ », étiquettes du domaine séparées par des points
+ * écrits) : pas de retour en arrière quadratique.
  */
-const RESTE_D_ADRESSE = /[\p{L}\p{N}._%+-]+(<email:[a-f0-9]{8}>)/gu
+const ADRESSE = /[\p{L}\p{M}\p{N}._%+-]{1,64}@[\p{L}\p{M}\p{N}-]{1,63}(?:\.[\p{L}\p{M}\p{N}-]{1,63}){0,8}\.\p{L}{2,24}/gu
 
 /** Jeton neuf, au format du masque commun, absent de la table. */
 function jetonNeuf(jetons: ReadonlyMap<string, string>): string {
@@ -118,24 +121,22 @@ function transformerChaines(valeur: unknown, f: (texte: string) => string): unkn
 }
 
 /**
- * Adresses e-mail masquées en entier : le masque commun, puis le reste d'adresse laissé devant un jeton (partie locale
- * à lettre accentuée). Une adresse ainsi complétée reçoit son propre jeton : deux adresses qui finissent de même ne se
- * confondent pas au rétablissement.
+ * Adresses e-mail masquées en entier, dans chaque chaîne du corps : un jeton « <email:…> » par adresse distincte (deux
+ * adresses ne se confondent pas au rétablissement), au format du masque commun. Chaque chaîne est lue là où elle se
+ * trouve : un objet référencé plusieurs fois est masqué à chaque endroit.
  */
 function masquerAdresses(aTraiter: Record<string, unknown>): { masque: Record<string, unknown>; jetons: Map<string, string> } {
-  const { sanitized, tokenMap: jetons } = sanitizeContextForLLM(aTraiter, { types: ['email'] })
-  const entieres = new Map<string, string>()
-  const masque = transformerChaines(sanitized, (texte) =>
-    texte.replaceAll(RESTE_D_ADRESSE, (brut: string, jeton: string) => {
-      const adresse = brut.slice(0, -jeton.length) + (jetons.get(jeton) ?? '')
-      const connu = entieres.get(adresse)
-      if (connu) return connu
-      const neuf = jetonNeuf(jetons)
-      jetons.set(neuf, adresse)
-      entieres.set(adresse, neuf)
-      return neuf
-    }),
-  )
+  const jetons = new Map<string, string>()
+  const parAdresse = new Map<string, string>()
+  const masquer = (adresse: string) => {
+    const connu = parAdresse.get(adresse)
+    if (connu) return connu
+    const neuf = jetonNeuf(jetons)
+    jetons.set(neuf, adresse)
+    parAdresse.set(adresse, neuf)
+    return neuf
+  }
+  const masque = transformerChaines(aTraiter, (texte) => (texte.includes('@') ? texte.replaceAll(ADRESSE, masquer) : texte))
   return { masque: masque as Record<string, unknown>, jetons }
 }
 

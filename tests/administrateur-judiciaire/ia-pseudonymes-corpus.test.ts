@@ -4,8 +4,10 @@ import {
   AU_MILIEU,
   FICHES,
   HOMONYMES,
+  HORS_BASE,
   INTACTS,
   LIMITES,
+  LISTES,
   MEMES_PERSONNES,
   NOMS_CORPUS,
   PLACES,
@@ -47,6 +49,8 @@ describe('corpus des pseudonymes — module pur', () => {
         if (fuite) echecs.push(`I1, ni remplacé${vu ? '' : ' ni bloqué'} — ${ou}`)
         if (vu) echecs.push(`I4, bloqué après remplacement — ${ou}`)
         if (!enCle) echecs.push(`I1, clé d'objet non vue par le contrôle final — ${ou}`)
+        // Filet du remplacement : le contrôle final voit le nom complet dans une valeur qui n'aurait pas été remplacée.
+        if (forme.complet && !contientNomComplet(repertoire, { texte })) echecs.push(`I1, nom complet non vu par le contrôle final dans une valeur — ${ou}`)
         if (!serrer(retablir(donnees.message)).includes(forme.rend)) echecs.push(`I2, « ${retablir(donnees.message)} » — ${ou}`)
       }
     }
@@ -90,6 +94,35 @@ describe('corpus des pseudonymes — module pur', () => {
     }
   })
 
+  it.each(LISTES.map((liste) => [liste.quoi, liste] as const))('I3, %s : chaque nom de la liste garde son pseudonyme', (_quoi, { texte, noms }) => {
+    const { donnees, retablir } = lire(texte)
+    const pseudonymes = pseudonymesDans(donnees.message)
+    expect(pseudonymes.map((pseudonyme) => retablir(pseudonyme)), donnees.message).toEqual(noms)
+    expect(new Set(pseudonymes).size).toBe(new Set(noms).size)
+    expect(secretsDans(noms.flatMap((nom) => nom.split(/[ -]/u).map(serrer)), donnees.message)).toEqual([])
+  })
+
+  it('I1, noms absents de la base : nom de l’écran, champ de nom du contexte, champ de nom entier (étape 0)', () => {
+    const ecran = pseudonymiserAvecRepertoire({ message: HORS_BASE.ecran.message }, repertoire, { nomsEcran: [HORS_BASE.ecran.nom] })
+    expect(secretsDans(HORS_BASE.ecran.secrets, ecran.donnees)).toEqual([])
+    expect(pseudonymesDans(ecran.donnees.message)).toEqual(['Personne 1', 'Personne 1', 'Personne 1'])
+    expect(ecran.retablir('Personne 1')).toBe(HORS_BASE.ecran.nom)
+    // Sans le canal, le nom est inconnu : il part (L4). Le canal seul le fait reconnaître.
+    expect(secretsDans(HORS_BASE.ecran.secrets, lire(HORS_BASE.ecran.message).donnees)).toEqual(HORS_BASE.ecran.secrets)
+
+    const contexte = { coproprietairesDebiteurs: [{ nom: HORS_BASE.contexte.nom, solde: -120 }] }
+    const duContexte = pseudonymiserAvecRepertoire({ contexte, message: HORS_BASE.contexte.message }, repertoire, { contexte })
+    expect(secretsDans(HORS_BASE.contexte.secrets, duContexte.donnees)).toEqual([])
+    expect(duContexte.donnees.contexte.coproprietairesDebiteurs[0].nom).toBe('Copropriétaire 1')
+    expect(pseudonymesDans(duContexte.donnees.message)).toEqual(['Copropriétaire 1', 'Copropriétaire 1'])
+    expect(duContexte.retablir('Copropriétaire 1')).toBe(HORS_BASE.contexte.nom)
+
+    const entier = { dossiersImpayes: [{ debiteur: HORS_BASE.champEntier.nom, montant: 300 }] }
+    const duChamp = pseudonymiserAvecRepertoire({ contexte: entier, message: HORS_BASE.champEntier.message }, repertoire, { contexte: entier })
+    expect(secretsDans(HORS_BASE.champEntier.secrets, duChamp.donnees)).toEqual([])
+    expect(duChamp.donnees.contexte.dossiersImpayes[0].debiteur).toBe('Copropriétaire 1')
+  })
+
   it('I5 : noms protégés et mots courants intacts', () => {
     for (const texte of INTACTS) {
       expect(lire(texte).donnees.message).toBe(texte)
@@ -113,8 +146,8 @@ describe('corpus des pseudonymes — module pur', () => {
   it('durée : le corpus du module tient en quelques secondes', () => {
     const duree = performance.now() - debut
     console.info(`[corpus des pseudonymes, module pur] ${cas} cas en ${Math.round(duree)} ms`)
-    expect(cas).toBeGreaterThan(20_000)
-    // Seul : environ 3,5 s (mesure du 19/12/2026). Borne large : la suite entière du module charge la machine (5,8 s mesurées).
+    expect(cas).toBeGreaterThan(25_000)
+    // Seul : environ 5,3 s (mesure du 19/12/2026, tour 3). Borne large : la suite entière du module charge la machine.
     expect(duree).toBeLessThan(20_000)
   })
 })
