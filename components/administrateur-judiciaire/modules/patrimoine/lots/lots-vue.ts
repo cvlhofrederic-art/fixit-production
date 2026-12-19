@@ -53,6 +53,10 @@ export const LIBELLES_USAGE: Readonly<Record<UsageLotFiscal, string>> = {
   inconnu: 'Inconnu',
 }
 
+/** Valeurs en texte des colonnes de nombres : affichées en police courante, pas à chasse fixe comme un nombre. */
+export const QUOTE_PART_A_SAISIR = 'À saisir'
+export const ABSENT_DE_LA_CLE = 'Absent de la clé'
+
 const pluriel = (n: number, mot: string): string => `${n} ${mot}${n > 1 ? 's' : ''}`
 const entierPositif = (valeur: unknown): valeur is number => Number.isInteger(valeur) && (valeur as number) > 0
 
@@ -104,8 +108,8 @@ export function lignesLots(d: DonneesLots, date: string): LigneLot[] {
       numero: lot.numero,
       nature: lot.type ?? '',
       usage: lot.usageEtatDescriptif ? LIBELLES_USAGE[lot.usageEtatDescriptif] : '',
-      quotePart: quotePartValide ? formatTantiemes(lot.tantiemes) : 'À saisir',
-      cle001: generale ? (tantiemesDansLaCle === undefined ? 'Absent de la clé' : formatNombre(tantiemesDansLaCle)) : null,
+      quotePart: quotePartValide ? formatTantiemes(lot.tantiemes) : QUOTE_PART_A_SAISIR,
+      cle001: generale ? (tantiemesDansLaCle === undefined ? ABSENT_DE_LA_CLE : formatNombre(tantiemesDansLaCle)) : null,
       titulaires: (droitsDuLot?.enPlace ?? []).filter((p) => idsProprietaires.has(p.positionId)).map(libellePersonne),
       sansCoproprietaire,
       etats,

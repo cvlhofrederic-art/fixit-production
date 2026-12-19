@@ -74,7 +74,7 @@ export function LotFormModal({ lot, lotsDuSyndicat, cleGeneraleExiste, onClose, 
           <Field label="Quote-part des parties communes" name="lot-quote-part" required hint="Selon l’état descriptif de division.">
             <input value={valeurs.numerateur} inputMode="numeric" autoComplete="off" onChange={(evenement) => changer('numerateur', evenement.target.value)} />
           </Field>
-          <Field label="Base" name="lot-base" required hint="Total des quotes-parts de l’immeuble (1 000, 10 000…).">
+          <Field label="Base" name="lot-base" required hint={'Total des quotes-parts de l’immeuble (1\u00A0000, 10\u00A0000…).'}>
             <input value={valeurs.denominateur} inputMode="numeric" autoComplete="off" onChange={(evenement) => changer('denominateur', evenement.target.value)} />
           </Field>
           <Field label="Nature" name="lot-nature" hint="Facultative ; à choisir dans la liste.">
