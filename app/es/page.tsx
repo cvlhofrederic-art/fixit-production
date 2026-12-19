@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { ES_INVESTOR_PAGES } from '@/lib/data/investor-pages-data'
 import EmergencyBlock from '@/components/en/EmergencyBlock'
 import { PHONE_PT } from '@/lib/constants'
+import { serialiserJsonLd } from '@/lib/seo/json-ld'
 
 export const metadata: Metadata = {
   title: 'Servicios para Viviendas en Oporto | Para Inversores Espa\u00f1oles | VITFIX',
@@ -62,7 +63,7 @@ export default function EsHubPage() {
 
   return (
     <div className="min-h-screen bg-warm-gray">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serialiserJsonLd(jsonLd) }} />
 
       {/* Hero */}
       <section className="pt-16 pb-12 md:pt-20 md:pb-16" style={{ background: 'linear-gradient(135deg, rgba(255,214,0,0.08) 0%, #fff 40%, #F5F3EF 100%)' }}>

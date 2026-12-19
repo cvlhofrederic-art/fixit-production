@@ -7,6 +7,7 @@ import { PORTO_COVERAGE_AREAS } from '@/lib/data/investor-pages-data'
 import EmergencyBlock from '@/components/en/EmergencyBlock'
 import { PHONE_PT } from '@/lib/constants'
 import { ENTITE_PT } from '@/lib/seo/entite-pt'
+import { serialiserJsonLd } from '@/lib/seo/json-ld'
 
 // Labels per locale
 const LABELS: Record<string, {
@@ -138,7 +139,7 @@ export default function InvestorPageTemplate({ page }: { page: InvestorPage }) {
 
   return (
     <div className="min-h-screen bg-warm-gray">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serialiserJsonLd(jsonLd) }} />
 
       {/* Breadcrumb */}
       <nav className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6" aria-label={labels.breadcrumbLabel}>
