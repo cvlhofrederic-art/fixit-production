@@ -1,7 +1,7 @@
 import './fuseau-paris'
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { INVENTAIRE_NOMS, lireNomsConnus, oublierNomsConnus } from '@/lib/administrateur-judiciaire/db/noms-connus'
+import { INVENTAIRE_NOMS, TABLES_LUES, lireNomsConnus, oublierNomsConnus } from '@/lib/administrateur-judiciaire/db/noms-connus'
 import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { ajDb } from '@/lib/administrateur-judiciaire/db/schema'
 import { CLE_LIAISON_COPRO_AJ } from '@/lib/liaison-copro-aj/stockage'
@@ -160,6 +160,65 @@ describe('lireNomsConnus — inventaire de la base locale', () => {
     localStorage.setItem(CLE_LIAISON_COPRO_AJ, JSON.stringify({ version: 1, demandes: [], avis: [], votes: [{ agId: 'a1', resolutionNumero: 1, coproprietaireId: 'y', nomCoproprietaire: 'Briac Tanguy-Leroux', choix: 'pour' }] }))
     expect((await lireNomsConnus()).coproprietaires).toContain('Briac Tanguy-Leroux')
   })
+
+  it('contact d’entreprise sans civilité (« Service dépannage ») : nom complet seulement, jamais par ses mots', async () => {
+    await ajDb.table('prestataires').put({
+      ...SUIVI, id: 'pr2', nom: 'Ascenseurs Trégastel', metier: 'Ascensoriste', ville: 'Rocheville', siret: '',
+      fiche: {
+        contacts: [
+          { nom: 'Gurvan Lesneven', civilite: 'Monsieur', fonction: 'Gérant' },
+          { nom: 'Service dépannage', civilite: null, fonction: 'Astreinte' },
+          { nom: 'Centre de relation clients', civilite: '', fonction: 'Pannes' },
+          { nom: 'Tifenn Plouescat', fonction: 'Comptable' },
+        ],
+      },
+    })
+    const noms = await lireNomsConnus()
+    expect(noms.personnes).toEqual(['Gurvan Lesneven'])
+    expect(noms.complets).toEqual([
+      { role: 'Personne', nom: 'Service dépannage' },
+      { role: 'Personne', nom: 'Centre de relation clients' },
+      { role: 'Personne', nom: 'Tifenn Plouescat' },
+    ])
+  })
+
+  it('écriture dans une table qui ne porte aucun nom lu : la mémoire est gardée ; dans une table lue : relue', async () => {
+    await remplir()
+    const premier = await lireNomsConnus()
+    await ajDb.table('taches').put({ ...SUIVI, id: 't1', libelle: 'Rappeler le notaire' })
+    await ajDb.table('lots').put({ ...SUIVI, id: 'l77', numero: '77' })
+    await ajDb.table('notifications').put({ ...SUIVI, id: 'n1', titre: 'Info', description: '', date: new Date(2031, 0, 1), lu: false })
+    expect(await lireNomsConnus()).toBe(premier)
+    // « positions » ne porte pas de nom mais décide du rôle d'une identité : lue, donc surveillée.
+    await ajDb.table('positions').put({ ...SUIVI, id: 'po3', identiteId: 'i2', lotId: 'l3' })
+    const second = await lireNomsConnus()
+    expect(second).not.toBe(premier)
+    expect(second.coproprietaires).toContain('Tugdual Penhoadic')
+    await ajDb.table('ecritures').put({ ...SUIVI, id: 'e9', journalId: 'j1', libelle: 'VIR', releve: { releveId: 'r2', payeur: 'Ronan Kersaudy', beneficiaire: null } })
+    expect((await lireNomsConnus()).complets).toContainEqual({ role: 'Personne', nom: 'Ronan Kersaudy' })
+    await ajDb.table('prestataires').delete('pr1')
+    expect((await lireNomsConnus()).prestataires).toEqual([])
+  })
+
+  it('tables surveillées : exactement les tables classées « source », plus « positions »', () => {
+    const sources = Object.entries(INVENTAIRE_NOMS).filter(([, classement]) => classement === 'source').map(([table]) => table)
+    expect([...TABLES_LUES].sort()).toEqual([...sources, 'positions'].sort())
+  })
+
+  it('mesure : 1 000 écritures (une sur dix porte un relevé) lues en un temps borné', async () => {
+    await ajDb.table('ecritures').bulkPut(
+      Array.from({ length: 1000 }, (_, i) => ({
+        ...SUIVI, id: `e${i}`, journalId: 'j1', libelle: 'Écriture',
+        ...(i % 10 === 0 ? { releve: { releveId: 'r1', payeur: `Payeur Fictif${i}`, beneficiaire: null } } : {}),
+      })),
+    )
+    oublierNomsConnus()
+    const debut = performance.now()
+    const noms = await lireNomsConnus()
+    const duree = performance.now() - debut
+    expect(noms.complets).toHaveLength(100)
+    expect(duree).toBeLessThan(2000)
+  }, 30_000)
 
   it('lecture en échec : rejet, sans nom dans le message ; rien n’est gardé de l’échec', async () => {
     await remplir()

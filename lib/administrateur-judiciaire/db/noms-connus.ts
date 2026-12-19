@@ -4,8 +4,8 @@
  * portent un nom de personne ou d'entrepreneur sont lues directement dans Dexie : le magasin des écrans ne charge ni
  * les identités, ni le volet judiciaire des mandats.
  *
- * Le résultat est gardé en mémoire tant que la base n'a pas changé (toute écriture Dexie l'efface) ; il n'est jamais
- * écrit ailleurs (ni stockage du navigateur, ni journal, ni trace). Une lecture en échec rejette avec une erreur sans
+ * Le résultat est gardé en mémoire tant qu'aucune table lue ici n'a changé (une écriture dans une table « source » ou
+ * dans « positions » l'efface ; une écriture ailleurs, non) ; il n'est jamais écrit ailleurs (ni stockage du navigateur, ni journal, ni trace). Une lecture en échec rejette avec une erreur sans
  * détail : l'appelant n'envoie alors rien.
  *
  * Limites connues : un nom effacé de la base (resté dans le journal d'activité) n'est plus lu ; la table des occupants
@@ -197,7 +197,12 @@ async function lire(brutLiaison: string): Promise<NomsConnus> {
     collecte.ajouter('Prestataire', prestataire.nom)
     collecte.proteger(prestataire.metier)
     collecte.proteger(prestataire.ville)
-    for (const contact of liste(objet(prestataire.fiche).contacts).map(objet)) collecte.ajouter('Personne', contact.nom)
+    for (const contact of liste(objet(prestataire.fiche).contacts).map(objet)) {
+      // Sans civilité, le contact est souvent un service (« Service dépannage », « Centre de relation clients ») : nom
+      // complet seulement, pour ne pas remplacer « service » ou « dépannage » dans tous les textes.
+      if (typeof contact.civilite === 'string' && contact.civilite.trim()) collecte.ajouter('Personne', contact.nom)
+      else collecte.ajouterComplet('Personne', contact.nom)
+    }
   }
   for (const mandat of mandats) {
     const volet = objet(mandat.voletJudiciaire)
@@ -246,11 +251,32 @@ export function oublierNomsConnus(): void {
   memoire = null
 }
 
+/**
+ * Tables lues par `lire` : celles classées « source », plus « positions » (aucun nom, mais elle décide du rôle d'une
+ * identité). Une écriture dans une autre table (tâche, notification, lot, facture…) ne change aucun nom connu.
+ */
+export const TABLES_LUES: ReadonlySet<string> = new Set([
+  ...Object.entries(INVENTAIRE_NOMS).filter(([, classement]) => classement === 'source').map(([table]) => table),
+  'positions',
+])
+
+/**
+ * Écriture Dexie (cet onglet ou un autre). Les parties modifiées s'écrivent « idb://base/table/index ». Les noms gardés
+ * ne valent plus si une table lue a changé ; une partie d'une autre forme, par prudence, les efface aussi.
+ */
+function surEcriture(parties: Record<string, unknown>): void {
+  const debut = `idb://${ajDb.name}/`
+  const touche = Object.keys(parties).some((partie) => {
+    if (!partie.startsWith('idb://')) return true
+    return partie.startsWith(debut) && TABLES_LUES.has(partie.slice(debut.length).split('/')[0])
+  })
+  if (touche) oublierNomsConnus()
+}
+
 function sAbonner(): void {
   if (abonne) return
   abonne = true
-  // Toute écriture Dexie (cet onglet ou un autre) : les noms gardés ne valent plus.
-  Dexie.on('storagemutated', oublierNomsConnus)
+  Dexie.on('storagemutated', surEcriture)
 }
 
 /**
