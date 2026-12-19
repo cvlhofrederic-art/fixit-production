@@ -80,6 +80,24 @@ export function prixUniqueDuCatalogue(prestation: PrestationCatalogue | null | u
 }
 
 /**
+ * Prix du catalogue montré à côté d'une prestation (menus des formulaires de devis, Fixy), même règle : le prix que la
+ * ligne reprend (prixUniqueDuCatalogue), sinon la fourchette à chiffrer, « bas – haut » ; null pour « sur devis ». Le
+ * minimum était montré comme le prix (18/12/2026).
+ */
+export function libellePrixCatalogue(
+  prestation: PrestationCatalogue | null | undefined,
+  format: (montant: number) => string,
+): string | null {
+  if (!prestation) return null
+  const prix = prixUniqueDuCatalogue(prestation)
+  if (prix) return format(prix)
+  const { min, max } = parseServiceRange(prestation)
+  const bas = montantPositif(min)
+  const haut = montantPositif(max)
+  return bas && haut ? `${format(bas)} – ${format(haut)}` : null
+}
+
+/**
  * Ligne d'un document prérempli, au taux `tauxTva`, de quantité `quantite` (1 par défaut). Montant TVA comprise
  * (`montantTtc`, pour une unité) : prix HT ramené à ce taux, repère `prixTtc`. Sinon, prix unique de la prestation du
  * catalogue (prixUniqueDuCatalogue), à défaut 0 : repère `memePrixSansTva` (l'artisan sans TVA la reçoit à 0 %, comme

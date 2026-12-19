@@ -54,7 +54,7 @@ import { escompteImprimeAuDepart } from '@/lib/escompte-pdf'
 import { champVersionRendu, versionRenduAuDepart, VERSION_RENDU_COMPLET } from '@/lib/version-rendu'
 import { lignesRemisablesArtisan, ventilationTvaArtisan } from '@/lib/totaux-artisan'
 import { localeTva, tauxTvaSelecteur } from '@/lib/tva-calculator'
-import { lignesInitialesArtisan, ligneSansTva } from '@/lib/devis-prerempli'
+import { libellePrixCatalogue, lignesInitialesArtisan, ligneSansTva, prixUniqueDuCatalogue } from '@/lib/devis-prerempli'
 import {
   appliquerRemiseGlobale, libelleRemiseGlobale, lignesApresRemiseGlobale, lireRemise, montantNetLigne, aUneRemiseDeLigne,
   type LigneRemisable, type Remise,
@@ -1013,9 +1013,10 @@ export default function DevisFactureForm({
     const service = services.find(s => s.id === serviceId)
     if (!service) return
 
-    // Pour un AE/EI sans TVA → price_ttc = prix réel (pas de TVA)
-    // Pour une entreprise avec TVA → price_ttc inclut la TVA, price_ht = HT
-    const price = tvaEnabled ? (service.price_ht || 0) : (service.price_ttc || service.price_ht || 0)
+    // Le catalogue enregistre une fourchette (minimum dans price_ht, maximum dans price_ttc), pas un prix HT et un prix
+    // TTC : un prix unique est repris tel quel, avec ou sans TVA ; une fourchette ou « sur devis » reste à chiffrer,
+    // comme sur les lignes préremplies (lib/devis-prerempli.ts).
+    const price = prixUniqueDuCatalogue(service)
     // Unité automatique depuis le paramétrage du motif
     const serviceUnit = parseServiceUnit(service)
 
@@ -3087,7 +3088,7 @@ export default function DevisFactureForm({
                                   <option value="">{t('devis.selectMotif')}</option>
                                   {services.map((s) => (
                                     <option key={s.id} value={s.id}>
-                                      {s.name} - {formatPrice(s.price_ht ?? 0)}
+                                      {s.name} - {libellePrixCatalogue(s, formatPrice) ?? t('proDash.onQuote')}
                                     </option>
                                   ))}
                                   <option value="custom">{t('devis.freeEntry')}</option>

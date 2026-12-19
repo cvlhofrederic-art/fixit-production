@@ -6,6 +6,7 @@ import {
   decouperAdresse,
   lignePreremplie,
   lignesDemandeesAFixy,
+  libellePrixCatalogue,
   lignesInitialesArtisan,
   ligneSansTva,
   montantPositif,
@@ -44,6 +45,24 @@ describe('prixUniqueDuCatalogue (le catalogue enregistre une fourchette, pas un 
     ['aucune prestation', null, 0],
   ])('%s', (_cas, prestation, attendu) => {
     expect(prixUniqueDuCatalogue(prestation)).toBe(attendu)
+  })
+})
+
+// Règle étendue le 18/12/2026 (« fait au mieux » de Frédéric) aux menus des deux formulaires et à Fixy : ils montrent
+// le prix que la ligne reprend, sinon la fourchette à chiffrer (le minimum était montré comme le prix).
+describe('libellePrixCatalogue (prix montré par les menus des formulaires et par Fixy)', () => {
+  const euros = (montant: number) => `${montant} €`
+  it.each<[string, Record<string, unknown> | null, string | null]>([
+    ['prix unique : ce prix, celui que la ligne reprend', PRIX_UNIQUE, '120 €'],
+    ['vraie fourchette : les deux bornes, prix à chiffrer', FOURCHETTE, '150 € – 600 €'],
+    ['minimum seul : ce prix', { description: '[unit:m2|min:25|max:0]', price_ht: 25, price_ttc: 0 }, '25 €'],
+    ['maximum seul : ce prix', { description: '[unit:forfait|min:0|max:120]', price_ht: 0, price_ttc: 120 }, '120 €'],
+    ['« sur devis » : aucun prix', { description: '[unit:forfait|min:0|max:0]', price_ht: 0, price_ttc: 0 }, null],
+    // Colonnes changées sans l'étiquette (ancien outil update_service de Fixy) : l'écran Prestations affiche l'étiquette.
+    ['colonnes différentes de l’étiquette : l’étiquette', { description: '[unit:forfait|min:90|max:90]', price_ht: 66.67, price_ttc: 80 }, '90 €'],
+    ['aucune prestation', null, null],
+  ])('%s', (_cas, prestation, attendu) => {
+    expect(libellePrixCatalogue(prestation, euros)).toBe(attendu)
   })
 })
 
