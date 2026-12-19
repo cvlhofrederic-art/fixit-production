@@ -29,6 +29,9 @@ const PAGE_DU_PORTO: Record<string, string> = {
   'english-speaking-electrician-porto': 'eletricista-porto',
 }
 
+// Pages anglaises du groupe réciproque fr, nl, es des pages Porto, vérifié par tests/seo/porto-hreflang-reciproque.test.ts.
+const GROUPE_FR_NL_ES = ['plumber-porto', 'electrician-porto', 'property-maintenance-porto', 'apartment-renovation-porto']
+
 describe('pages anglaises du Porto : lien vers la version portugaise, sans hreflang pt', () => {
   it('les pages visées sont des pages de la grille PT situées au Porto', () => {
     for (const slugPt of Object.values(PAGE_DU_PORTO)) {
@@ -36,13 +39,15 @@ describe('pages anglaises du Porto : lien vers la version portugaise, sans hrefl
     }
   })
 
-  it('aucune page anglaise ne déclare de hreflang pt : canonical et hreflang en sur elle-même seulement', async () => {
+  it('aucune page anglaise ne déclare de hreflang pt : canonical et hreflang en sur elle-même, plus fr, nl et es pour les quatre pages du groupe', async () => {
     const slugs = getAllEnServiceSlugs()
-    expect(slugs).toEqual(expect.arrayContaining(Object.keys(PAGE_DU_PORTO)))
+    expect(slugs).toEqual(expect.arrayContaining([...Object.keys(PAGE_DU_PORTO), ...GROUPE_FR_NL_ES]))
     for (const slug of slugs) {
       const url = `https://vitfix.io/en/${slug}/`
       const { alternates } = await generateMetadata({ params: Promise.resolve({ slug }) })
-      expect({ slug, alternates }).toEqual({ slug, alternates: { canonical: url, languages: { en: url } } })
+      const groupe = GROUPE_FR_NL_ES.includes(slug) ? ['fr', 'nl', 'es'] : []
+      const languages = Object.fromEntries(Object.entries(alternates?.languages ?? {}).filter(([langue]) => !groupe.includes(langue)))
+      expect({ slug, alternates: { ...alternates, languages } }).toEqual({ slug, alternates: { canonical: url, languages: { en: url } } })
     }
   })
 
