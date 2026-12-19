@@ -205,8 +205,11 @@ describe('parseAddress', () => {
       expect(parseAddress(message), message).toBe('12 rue des Lilas')
       expect(parseAmount(message), message).toBe(250)
     }
-    // Montant à groupes de milliers après « ~ » : l'adresse s'arrête avant, comme après une parenthèse.
+    // Montant à groupes de milliers après « ~ », un guillemet ou un intitulé suivi d'un point : l'adresse s'arrête
+    // avant, comme après une parenthèse.
     expect(parseAddress('Devis au 12 rue des Lilas ~1 250 €')).toBe('12 rue des Lilas')
+    expect(parseAddress('Devis au 12 rue des Lilas «1 250 €»')).toBe('12 rue des Lilas')
+    expect(parseAddress('Devis au 12 rue des Lilas env.1 250 €')).toBe('12 rue des Lilas')
     // Un mot hors de la liste collé à un chiffre, ou un complément d'adresse après une autre ponctuation, reste dans
     // l'adresse (« #3 » : parseAmount lit 250, pas 3 250).
     expect(parseAddress('Devis au 12 rue des Lilas bât.3 250 €')).toBe('12 rue des Lilas bât.3')

@@ -416,9 +416,11 @@ const INTITULES_MONTANT_FR = new Set([
 ])
 // Début du mot jusqu'au premier chiffre ou « € » : ce qui peut coller au montant, devant lui. Il est sauté quand c'est
 // un intitulé de INTITULES_MONTANT_FR ou de la ponctuation seule (« (env.250 € », « TTC:250€ », « prix=250€ »,
-// « ~250 € », que parseAmount lit 250). Un montant à groupes de milliers n'y est cherché qu'après un intitulé ou l'un
-// des signes de AVANT_GROUPE (« (1 250 € », « ~1 250 € ») ; après une autre ponctuation, c'est un complément d'adresse
-// suivi d'un montant (« apt #3 250 € » : l'adresse garde « #3 », parseAmount lit 250).
+// « ~250 € », que parseAmount lit 250). Derrière un début non vide, un montant à groupes de milliers n'est cherché
+// qu'après un intitulé ou l'un des signes de AVANT_GROUPE (« (1 250 € », « ~1 250 € ») ; après une autre ponctuation,
+// c'est un complément d'adresse suivi d'un montant (« apt #3 250 € » : l'adresse garde « #3 », parseAmount lit 250).
+// Limite connue : une virgule collée en fait un seul nombre (« apt #3,250 € » : parseAmount lit 3 250 et l'adresse
+// s'arrête avant « #3 »).
 const AVANT_CHIFFRE = /^[^\d€\s]*/
 const AVANT_GROUPE = /[(:=«"'~≈]$/
 const LETTRE_OU_CHIFFRE = /[a-zà-ÿ\d]/i
