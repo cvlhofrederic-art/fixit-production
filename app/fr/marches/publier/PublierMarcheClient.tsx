@@ -994,7 +994,7 @@ export default function PublierMarcheClient({ isPt }: { isPt: boolean }) {
           <p className="text-[0.95rem] text-[#666] leading-[1.65] max-w-[520px]">
             {t(
               'Décrivez votre projet et recevez des devis d\'artisans certifiés proches de vous. Totalement gratuit et sans engagement.',
-              'Descreva o seu projeto e receba propostas de profissionais certificados próximos de si. Totalmente gratuito e sem compromisso.',
+              'Descreva o seu projeto e receba propostas de profissionais verificados próximos de si. Totalmente gratuito e sem compromisso.',
             )}
           </p>
           <div className="flex gap-2.5 flex-wrap mt-6">

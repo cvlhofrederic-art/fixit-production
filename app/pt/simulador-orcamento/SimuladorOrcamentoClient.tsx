@@ -254,7 +254,7 @@ export default function SimuladorOrcamentoClient() {
 
           <div className="bg-dark rounded-2xl p-6 text-center text-white">
             <p className="font-bold text-lg mb-1">Encontrar um profissional verificado VITFIX</p>
-            <p className="text-white/60 text-sm mb-4">Profissionais certificados, preços transparentes, reserva direta.</p>
+            <p className="text-white/60 text-sm mb-4">Profissionais verificados, preços transparentes, reserva direta.</p>
             <div className="flex flex-col sm:flex-row gap-3 justify-center">
               <Link
                 href={pesquisaUrl}

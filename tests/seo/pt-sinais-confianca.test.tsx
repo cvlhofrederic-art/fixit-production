@@ -58,10 +58,19 @@ import EnEmergencyPage from '@/app/en/emergency-home-repair-porto/page'
 import ComoFuncionaPage from '@/app/pt/como-funciona/page'
 import SimuladorOrcamentoPage from '@/app/pt/simulador-orcamento/page'
 import { metadata as metadataVerificados } from '@/app/pt/profissionais-verificados/page'
+import TorneSeParceiroPage from '@/app/pt/torne-se-parceiro/page'
+import EspecialidadesPage from '@/app/pt/especialidades/page'
+import { metadata as metadataPublicar } from '@/app/pt/mercados/publicar/page'
 import { LanguageProvider } from '@/lib/i18n/context'
 import { FR_INVESTOR_PAGES, NL_INVESTOR_PAGES, ES_INVESTOR_PAGES } from '@/lib/data/investor-pages-data'
 import { getAllEnServiceSlugs } from '@/lib/data/en-services-data'
-import { BLOG_ARTICLES } from '@/lib/data/seo-pages-data'
+import { BLOG_ARTICLES, CITIES, SERVICES } from '@/lib/data/seo-pages-data'
+import { metadata as metadataPlombierPorto } from '@/app/fr/plombier-porto/page'
+import { metadata as metadataElectricienPorto } from '@/app/fr/electricien-porto/page'
+import { metadata as metadataTravauxPorto } from '@/app/fr/travaux-appartement-porto/page'
+import { metadata as metadataEntretienPorto } from '@/app/fr/entretien-appartement-porto/page'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 // Ce qu'aucune de ces pages ne doit plus afficher.
 const INVENTES: Array<[string, RegExp]> = [
@@ -108,6 +117,10 @@ describe('sinais de confiança PT : rien d’inventé (audit SEO de décembre 20
     expect(inventes(texte)).toEqual([])
     expect(texte).not.toContain('Em números')
     expect(texte).not.toContain('O que dizem')
+    // Sous le H1 : « profissionais verificados » (vérification réelle) au lieu de « certificados ». Le formulaire garde
+    // « QualiBAT certificado » parmi ses filtres : seule la formule retirée est visée.
+    expect(texte).toContain('profissionais verificados próximos de si')
+    expect(texte).not.toContain('profissionais certificados')
     // Le bloc de garantie, réel, reste, comme le délai confirmé le 13/10/2026.
     expect(texte).toContain('Resposta < 2h')
     expect(texte).toContain('100% seguro e gratuito')
@@ -128,8 +141,51 @@ describe('sinais de confiança PT : rien d’inventé (audit SEO de décembre 20
     const corpo = [artigo?.intro, ...(artigo?.sections ?? []).map((s) => `${s.heading} ${s.content}`)].join(' ')
     expect(inventes(corpo)).toEqual([])
     expect(corpo).not.toMatch(/avalia[çc][õo]es/i)
-    expect(corpo).toContain('seguro RC, histórico comprovado. Resposta rápida')
+    // Décisions de l'audit : ni chiffres de marché sans source (33 %, 15.000 imóveis, ocupação, preço por noite, estrelas), ni
+    // coût en pourcentage de la receita, ni « alvará atualizado », tableau de bord multi-imóveis ou « Mensalidade previsível ».
+    expect(corpo).not.toMatch(/33%|15\.000|65-75%|4,8 estrelas|15-25%|€2\.200|€4\.900|alvará atualizado|dashboard|Mensalidade/)
+    expect(corpo).toContain('Profissionais verificados (identidade, qualificações e seguro RC)')
+    expect(corpo).toContain('Resposta rápida para urgências: menos de 2 horas no Porto e arredores.')
     expect(String(metadataVerificados.openGraph?.description)).not.toMatch(/avalia[çc][õo]es/i)
+  })
+
+  it('décisions de l’audit : ni certification ni « excelência » non prouvées (accueil /pt/, grille, /pt/especialidades/, partage de /pt/mercados/publicar/), « Recomendado » au lieu de « O mais popular » ; accueil FR inchangé', () => {
+    const accueil = render(
+      <LanguageProvider initialLocale="pt">
+        <HomePage />
+      </LanguageProvider>,
+    ).container.textContent ?? ''
+    // Bloc des garanties : l'assurance, le registre commercial et le RGPD, réels, restent.
+    expect(accueil).not.toMatch(/Qualidade Certificada|Profissionais de Excelência|CERTIFICAÇÕES|O mais popular|certificados e segurados/)
+    expect(accueil).toContain('SEGUROS E CONFORMIDADE')
+    for (const garantia of ['Seguros & RCPro', 'Registo Comercial', 'RGPD Conforme']) expect(accueil).toContain(garantia)
+    expect(accueil).toContain('verificados e segurados')
+    expect(accueil).toContain('Recomendado')
+    const accueilFr = render(
+      <LanguageProvider initialLocale="fr">
+        <HomePage />
+      </LanguageProvider>,
+    ).container.textContent ?? ''
+    for (const texte of ['CERTIFICATIONS & PARTENAIRES', 'Qualibat', 'Artisan du Goût', 'Le plus populaire']) expect(accueilFr).toContain(texte)
+    const parceiro = render(<TorneSeParceiroPage />).container.textContent ?? ''
+    expect(parceiro).not.toMatch(/Mais popular/i)
+    expect(parceiro).toContain('Recomendado')
+    const especialidades = render(<EspecialidadesPage />).container.textContent ?? ''
+    expect(especialidades).not.toMatch(/certificad|alvará válido/i)
+    expect(especialidades).toContain('processo camarário')
+    expect(String(metadataPublicar.openGraph?.description)).not.toMatch(/certificad/)
+    // Grille : sous-titre du H1 de chaque métier, introduction propre à une ville (serviceCityOverrides), FAQ ar-condicionado
+    // et réponse faz-tudo reformulée ; titre et description de chaque métier, publiés par /llms-full.txt, et textes d'urgence.
+    // « RECE » en mot entier et sensible à la casse : « oferece » ou « aparece » ne sont pas visés.
+    const fazTudo = SERVICES.find((s) => s.slug === 'faz-tudo')?.faqs[2]?.answer ?? ''
+    expect(fazTudo).toContain('profissional da especialidade')
+    const textosGrelha = [
+      ...SERVICES.flatMap((s) => [s.heroSubtitle, s.metaTitle, s.metaDesc, s.urgency.metaTitle, s.urgency.metaDesc, s.urgency.heroSubtitle]),
+      ...CITIES.flatMap((c) => Object.values(c.serviceCityOverrides ?? {}).map((o) => o.intro ?? '')),
+      ...(SERVICES.find((s) => s.slug === 'ar-condicionado')?.faqs ?? []).map((f) => f.answer),
+      fazTudo,
+    ]
+    expect(textosGrelha.filter((t) => /certificad|F-Gás/i.test(t) || /\bRECE\b/.test(t))).toEqual([])
   })
 
   it('pages Porto FR, NL et ES (gabarit commun) et accueils NL et ES : plus de note, de nombre d’avis, d’avis d’autres investisseurs ni de clientèle affirmée, délai confirmé gardé', () => {
@@ -165,5 +221,19 @@ describe('sinais de confiança PT : rien d’inventé (audit SEO de décembre 20
     }
     expect(fautives).toEqual([])
     expect(rangeesVides).toEqual([])
+  })
+
+  it('images de partage : ni « certificados » ni « Certified » dans les sous-titres par défaut PT et EN (pages Porto EN, NL et ES), sous-titre « vérifiés » sur les pages Porto FR', () => {
+    // app/api/og/route.tsx n'exporte que GET : ses sous-titres par défaut se lisent dans le fichier. Le défaut FR, qui sert
+    // tout le marché français, ne change pas : les quatre pages Porto FR passent leur propre sous-titre.
+    const og = readFileSync(join(process.cwd(), 'app/api/og/route.tsx'), 'utf8')
+    expect(og).toContain("defSub: 'Profissionais verificados e segurados, perto de si.'")
+    expect(og).toContain("defSub: 'Verified, insured professionals near you.'")
+    expect(og).not.toMatch(/Profissionais certificados|Certified, insured/)
+    for (const metadata of [metadataPlombierPorto, metadataElectricienPorto, metadataTravauxPorto, metadataEntretienPorto]) {
+      const url = new URL(String((metadata.openGraph?.images as Array<{ url: string }>)[0].url))
+      expect(url.searchParams.get('subtitle')).toBe('Artisans vérifiés et assurés, à Porto.')
+      expect(url.searchParams.get('locale')).toBe('fr')
+    }
   })
 })

@@ -670,7 +670,7 @@ export default function HomePage({ cidadesPt = [], zonaPt = '' }: HomePageProps)
           </div>
 
           <div className={`${s.pricingCard} ${s.featured}`}>
-            <div className={s.pricingBadge}>⭐ {isPt ? 'O mais popular' : 'Le plus populaire'}</div>
+            <div className={s.pricingBadge}>⭐ {isPt ? 'Recomendado' : 'Le plus populaire'}</div>
             <div className={s.pricingTier}>PRO</div>
             <div className={s.pricingPrice}>49€ <span className={s.per}>{isPt ? '/mês' : '/mois'}</span></div>
             <div className={s.pricingDesc}>{isPt ? 'Para profissionais que querem aumentar o seu faturamento' : 'Pour les artisans qui veulent développer leur CA'}</div>
@@ -714,15 +714,17 @@ export default function HomePage({ cidadesPt = [], zonaPt = '' }: HomePageProps)
 
       {/* ══════ CERTIFICATIONS ══════ */}
       <section className={s.certs}>
-        <div className={s.certsLabel}>{isPt ? 'CERTIFICAÇÕES & PARCEIROS' : 'CERTIFICATIONS & PARTENAIRES'}</div>
+        <div className={s.certsLabel}>{isPt ? 'SEGUROS E CONFORMIDADE' : 'CERTIFICATIONS & PARTENAIRES'}</div>
         <div className={`${s.certsRow} ${revealClass('certs')}`} data-reveal-id="certs">
+          {/* PT : ni « Qualidade Certificada » ni « Profissionais de Excelência », marques de qualité sans certificação réelle
+              (audit SEO de décembre 2026) ; restent l'assurance, le registre commercial et le RGPD. */}
           {[
-            { icon: '🏛️', name: isPt ? 'Qualidade Certificada' : 'Qualibat' },
+            { icon: '🏛️', name: isPt ? '' : 'Qualibat' },
             { icon: '🛡️', name: isPt ? 'Seguros & RCPro' : 'RGE Certifié' },
-            { icon: '🥇', name: isPt ? 'Profissionais de Excelência' : "Artisan du Goût" },
+            { icon: '🥇', name: isPt ? '' : "Artisan du Goût" },
             { icon: '📋', name: isPt ? 'Registo Comercial' : 'Registre des Métiers' },
             { icon: '🔒', name: 'RGPD Conforme' },
-          ].map((cert, i) => (
+          ].filter((cert) => cert.name).map((cert, i) => (
             <div key={i} className={s.certItem}>
               <span className={s.certIcon}>{cert.icon}</span>
               <span className={s.certName}>{cert.name}</span>

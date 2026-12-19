@@ -3,6 +3,7 @@ import Link from 'next/link'
 import QuoteRequestForm from '@/components/en/QuoteRequestForm'
 import TrustSignals from '@/components/en/TrustSignals'
 import { PHONE_PT } from '@/lib/constants'
+import { ENTITE_PT } from '@/lib/seo/entite-pt'
 
 export const metadata: Metadata = {
   title: 'Emergency Home Repair in Porto | Available Now',
@@ -36,21 +37,11 @@ export default function AdsLandingPage() {
         '@type': 'Service',
         name: 'Emergency Home Repair in Porto',
         description: 'Emergency plumbing, electrical and handyman services for English-speaking residents in Porto.',
-        provider: {
-          '@type': 'LocalBusiness',
-          name: 'VITFIX',
-          telephone: PHONE_PT,
-          address: { '@type': 'PostalAddress', addressLocality: 'Porto', addressCountry: 'PT' },
-          // aggregateRating omis : pas de chiffres inventés. cf. lib/schemas/index.ts
-        },
+        // Fourni par l'entité unique #business (components/common/CoquilleRacine.tsx), comme les pages PT
+        // (lib/seo/pt-schemas.ts) ; audit SEO de décembre 2026 : plus de LocalBusiness à une adresse à Porto, ni d'Offer
+        // à prix 0 (aucun prix réel affiché).
+        provider: { '@id': ENTITE_PT.id },
         areaServed: { '@type': 'City', name: 'Porto' },
-        availableLanguage: ['English', 'Portuguese'],
-        offers: {
-          '@type': 'Offer',
-          price: '0',
-          priceCurrency: 'EUR',
-          description: 'Free quote with no obligation',
-        },
       },
     ],
   }
@@ -147,7 +138,7 @@ export default function AdsLandingPage() {
               { icon: '\ud83d\udebf', title: 'Emergency Plumbing', desc: 'Burst pipes, flooding, blocked drains and water leaks' },
               { icon: '\u26a1', title: 'Emergency Electrical', desc: 'Power outages, sparking outlets and electrical faults' },
               { icon: '\ud83d\udd28', title: 'Emergency Handyman', desc: 'Broken locks, storm damage, urgent repairs' },
-              { icon: '\ud83c\udf21\ufe0f', title: 'Heating & Boiler', desc: 'Water heater failure, gas leaks, no hot water' },
+              { icon: '\ud83c\udf21\ufe0f', title: 'Heating & Boiler', desc: 'Water heater failure, boiler faults, no hot water' },
               { icon: '\ud83d\udeaa', title: 'Lock & Security', desc: 'Locked out, broken locks, security door issues' },
               { icon: '\ud83c\udf0a', title: 'Water Damage', desc: 'Flood cleanup, damp treatment, leak repair' },
             ].map((service, i) => (
@@ -171,7 +162,7 @@ export default function AdsLandingPage() {
             {[
               { step: '1', title: 'Describe the Issue', desc: 'Tell us what you need help with. Add photos if possible for a faster quote.' },
               { step: '2', title: 'Get a Quote', desc: 'Receive a free quote from a verified professional within 15 minutes for emergencies.' },
-              { step: '3', title: 'Problem Solved', desc: 'Our professional arrives and handles the repair. Pay only after the job is done.' },
+              { step: '3', title: 'Problem Solved', desc: 'Our professional arrives and handles the repair, at the price set out in your quote.' },
             ].map((item, i) => (
               <div key={i} className="text-center p-6 bg-white rounded-2xl border border-border/50">
                 <div className="w-12 h-12 rounded-full bg-yellow flex items-center justify-center text-dark font-display font-extrabold text-lg mx-auto mb-4">{item.step}</div>

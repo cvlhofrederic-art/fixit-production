@@ -5,8 +5,7 @@
  * Concelhos du distrito do Porto qui prennent l'article en pt-PT (« no Porto », « na Maia », « na Trofa », « na Póvoa
  * de Varzim »). Utilisé par les pages concelho des services de district et, depuis l'audit SEO de décembre 2026 (accord
  * du propriétaire le 18/12/2026), par la grille métier x ville, les pages ville, les hubs et les pages de prix. Marco de
- * Canaveses garde « em », comme les titres et seo-portugal/CLAUDE.md ; quatre textes de lib/data/seo-pages-data.ts
- * (introductions de trois pages et page ville) disent « no » ou « do Marco de Canaveses ».
+ * Canaveses garde « em », comme seo-portugal/CLAUDE.md, dans les titres, les H1 et les textes (décision du 19/12/2026).
  */
 const ARTIGO_CONCELHO: Record<string, 'o' | 'a'> = { Porto: 'o', Maia: 'a', Trofa: 'a', 'Póvoa de Varzim': 'a' }
 

@@ -210,8 +210,12 @@ export const DATA_VIANA_DO_CASTELO = '2026-12-15'
  * - les pages ville de ces quatre concelhos (titre, H1, texte) ;
  * - /pt/ (titre, avis fabriqués retirés), /pt/como-funciona/, /pt/condominio/, /pt/mapa-do-site/, /pt/mercados/publicar/,
  *   /pt/simulador-orcamento/ (FAQ) : PAGINAS_AUDITORIA_SEO de lib/sitemap-pt-pages.ts ;
- * - l'article de blog manutencao-alojamento-local-airbnb-portugal (« avaliações reais » retiré), par son dateModified
- *   (lib/data/seo-pages-data.ts).
+ * - l'article de blog manutencao-alojamento-local-airbnb-portugal (« avaliações reais », chiffres de marché sans source et
+ *   « Mensalidade previsível » retirés), par son dateModified (lib/data/seo-pages-data.ts) ;
+ * - avec les décisions de l'audit (`grelhaAlteradaDecisoes`, HUBS_AUDITORIA_SEO de lib/sitemap-pt-pages.ts) : les pages
+ *   ar-condicionado et poda-arvores (certifications non prouvées retirées sous le H1 et de la FAQ), eletricista des dix
+ *   concelhos dont l'introduction disait « Certificação RECE » ou « Eletricistas certificados », les pages pedreiro,
+ *   telhador et isolamento-termico au titre changé par le nouveau qualificatif, et le hub estores-portoes (« , 24h »).
  * À reporter au jour réel de la fusion s'il glisse, avec la ligne du 19/12/2026 de docs/seo/journal-pt.md.
  */
 export const DATA_AUDITORIA_SEO = '2026-12-19'
