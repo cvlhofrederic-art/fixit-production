@@ -27,7 +27,7 @@ import { getAllEnServiceSlugs } from '@/lib/data/en-services-data'
 import { getAllInvestorSlugs } from '@/lib/data/investor-pages-data'
 
 // Les pages FR, NL et ES écrivent des chemins, les pages anglaises des URL absolues : on compare les chemins.
-const chemin = (url: unknown) => String(url).replace(/^https:\/\/vitfix\.io/, '')
+const chemin = (url: unknown) => String(url).replace(/^https:\/\/vitfix\.io\//, '/')
 
 // Pages Porto du sitemap 3 : chemin canonique -> hreflang déclarés (langue -> chemin).
 async function pagesPorto(): Promise<Map<string, Record<string, string>>> {
