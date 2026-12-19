@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { getServerTranslation } from '@/lib/i18n/server'
+import { NIPC_PT_TEXTE, RAISON_SOCIALE_PT } from '@/lib/seo/entite-pt'
 
 export const metadata: Metadata = {
   title: 'Terms & Conditions',
@@ -194,7 +195,7 @@ export default async function TermsPage() {
             <h2 className="text-xl font-bold text-gray-900 mb-3">{t('cgu.contact.title')}</h2>
             <p>{t('cgu.contact.intro')}</p>
             <ul className="mt-2 space-y-1 text-sm">
-              <li><strong>VITFIX — Empresário em Nome Individual · NIF 276 873 297</strong></li>
+              <li><strong>{RAISON_SOCIALE_PT} · NIPC {NIPC_PT_TEXTE}</strong></li>
               <li>{t('cgu.contact.email')} <a href="mailto:contact@vitfix.io" className="text-yellow hover:underline">contact@vitfix.io</a></li>
               <li>{t('cgu.contact.dpo')} <a href="mailto:dpo@vitfix.io" className="text-yellow hover:underline">dpo@vitfix.io</a></li>
             </ul>

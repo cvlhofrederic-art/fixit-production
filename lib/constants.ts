@@ -136,8 +136,8 @@ export const PAGE_SIZE_MAX = 500
 
 // ── Fiscal PT ────────────────────────────────────────────────────────────────
 
-/** NIF de l'entité légale Vitfix au Portugal */
-export const PT_NIF_EMPRESA = '276873297'
+/** NIPC de l'entité légale Vitfix au Portugal : VITFIX CONSTRUÇÕES, LDA (décision du propriétaire, 06/12/2026) */
+export const PT_NIF_EMPRESA = '519618300'
 
 /** NIF placeholder pour documents fiscaux sans NIF client */
 export const PT_NIF_CONSUMIDOR_FINAL = '999999990'

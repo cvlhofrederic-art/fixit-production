@@ -1652,7 +1652,7 @@ html, body {
   }
   body::before {
     visibility: visible;
-    content: "© Vitfix SAS — Reproduction interdite sans autorisation écrite préalable.";
+    content: "© VITFIX CONSTRUÇÕES, LDA — Reproduction interdite sans autorisation écrite préalable.";
     font-size: 20px;
     font-weight: bold;
     display: block;

@@ -3,6 +3,7 @@
 import { useTranslation, useLocale } from '@/lib/i18n/context'
 import { cheminEntetePied } from '@/lib/i18n/liens-entete-pied'
 import LocaleLink from '@/components/common/LocaleLink'
+import { NIPC_PT_TEXTE } from '@/lib/seo/entite-pt'
 
 // Liens rendus seulement en FR et PT : plan du site ; hub des villes (phase 1 SEO PT, point 1.8) et hubs de section
 // (phase 4), pour PT seulement. Liens rendus dans toutes les langues : lib/i18n/liens-entete-pied.ts.
@@ -170,7 +171,7 @@ export default function Footer() {
         <div className="border-t border-white/8 pt-6 flex items-center justify-between text-[0.82rem] flex-wrap gap-3">
           <span>{t('footer.copyright')}</span>
           <div className="flex items-center gap-3">
-            {locale === 'pt' && <span className="text-white/30">NIF 276 873 297</span>}
+            {locale === 'pt' && <span className="text-white/30">NIPC {NIPC_PT_TEXTE}</span>}
             <span>{locale === 'fr' ? '🇫🇷' : '🇵🇹'} {locale === 'fr' ? 'Fran\u00e7ais' : 'Portugu\u00eas'}</span>
           </div>
         </div>
