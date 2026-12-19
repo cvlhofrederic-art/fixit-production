@@ -304,9 +304,10 @@ describe('POST /api/document-cancel', () => {
       expect(mockUpdate).toHaveBeenCalledTimes(1)
     })
 
-    // Identifiant historique (horodaté) : facture tirée d'un devis, duplicata, document d'avant les UUID. La synchro les
-    // retrouve par leur numéro et enregistre la copie du navigateur (raw_data) : seul raw_data.id peut le porter. Jusqu'au
-    // 18/12/2026, la fenêtre ne l'envoyait pas, et la ligne de ce numéro était annulée, quel que soit le document.
+    // Identifiant historique (horodaté) : facture tirée d'un devis ou duplicata d'avant le 19/12/2026, document d'avant
+    // les UUID. La synchro les retrouve par leur numéro et enregistre la copie du navigateur (raw_data) : seul
+    // raw_data.id peut le porter. Jusqu'au 18/12/2026, la fenêtre ne l'envoyait pas, et la ligne de ce numéro était
+    // annulée, quel que soit le document.
     const HORODATE = '1779539827817'
 
     it('identifiant historique porté par la copie enregistrée (raw_data.id) : la ligne est ce document, elle est annulée', async () => {

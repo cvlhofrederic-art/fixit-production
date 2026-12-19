@@ -239,7 +239,8 @@ describe('fenêtre d\'annulation : l\'identifiant du document part avec son num�
     expect(await corpsDeLAnnulation()).toMatchObject({ docType: 'devis', numero: 'DEV-2026-007', id: DEV_B.id })
   })
 
-  // Facture tirée d'un devis (conversion de l'artisan), duplicata, document d'avant les UUID : identifiant horodaté.
+  // Facture tirée d'un devis (conversion de l'artisan) ou duplicata d'avant le 19/12/2026, document d'avant les UUID :
+  // identifiant horodaté.
   // Jusqu'au 18/12/2026, il n'était pas envoyé : le serveur annulait la ligne de ce numéro, quel que soit le document.
   it('identifiant historique (horodaté) : envoyé avec le numéro, le serveur le compare à la copie enregistrée', async () => {
     role.valeur = 'artisan'
