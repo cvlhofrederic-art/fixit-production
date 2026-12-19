@@ -328,16 +328,20 @@ export function parseServiceMatch(text: string, services: ServiceItem[], langue:
 // lirait 30 180 €. Pas une heure : « 1h 80 € », où le nombre suivi de « € » est le montant, ni « lot 2: 12 500 € ».
 const HEURE_ECRITE = /\d{1,2}(?:\s?h\s?|:)\d{2}(?!\d|\s{0,3}(?:€|euro))/gi
 // Montant à groupes de milliers séparés par une espace, normale, insécable ou fine (« 1 250 », « 12 500,50 »). Lu en
-// entier en début de message, après une ponctuation collée (« (1 250 €) », « total:1 250 € »), une espace ou une
-// virgule qui ne suit pas un chiffre (« Dupont, 1 250 € »), ou un nombre accolé à une lettre ou à un signe
-// (« T3 1 250 € », « 12/11 1 250 € »). Après un nombre seul (« 06 12 34 56 78 250 € ») ou une lettre collée au premier
-// groupe (« T2 180 € »), seul le dernier groupe compte, comme avant le 18/12/2026.
+// entier en début de message, juste après une parenthèse ouvrante, un deux-points, un signe égal, un guillemet ou une
+// apostrophe (« (1 250 €) », « total:1 250 € »), après une espace ou une virgule qui ne suit pas un chiffre
+// (« Dupont, 1 250 € »), ou après un nombre d'au plus quatre chiffres accolé à une lettre ou à un signe
+// (« T3 1 250 € », « 12/11 1 250 € »). Sinon, seul le dernier groupe compte, comme avant le 18/12/2026 : après un
+// nombre seul (« 06 12 34 56 78 250 € »), une lettre collée au premier groupe (« T2 180 € ») ou une autre ponctuation
+// (« [1 250 €] »). Limite connue : un téléphone collé à un signe (« tel:912 345 678 250€ ») se lit 345 678 250.
 const MONTANT_GROUPE = /(?:^|[(:=«"']|\D[\s,]|[^\s\d]\d{1,4}\s)(\d{1,3}(?:[ \u00A0\u202F\u2009]\d{3}){1,2}(?:[.,]\d{1,2})?)\s{0,3}(?:€|euro)/i
-// Nombre sans espace (« 150 », « 12,50 », « 12.50 », « 1.250,50 », « 1.250.000 ») suivi de « € » ou de « euro(s) ».
-// Il ne commence pas juste après un chiffre, un point, une virgule, une barre ou un tiret (« 12/11 250 € » : 250),
-// sauf une virgule collée à un mot (« Dupont,250€ »). Dans « 1 250 € », il ne voit que 250 : parseAmount préfère
-// alors la lecture groupée.
-const MONTANT_SIMPLE = /(?:^|[^\d.,/-]|\D,)(\d{1,9}(?:[.,]\d{1,3}){0,3})\s{0,3}(?:€|euro)/i
+// Nombre sans espace (« 150 », « 12,50 », « 12.50 », « 1.250,50 », « 1.250.000 ») suivi de « € » ou d'un mot qui
+// commence par « euro » (comme avant : « 12 Europa Park 250 € » donne 12). Il ne commence pas juste après un chiffre,
+// une barre ou un tiret, ni après une virgule ou un point qui suivent un chiffre : jamais au milieu d'un nombre. Une
+// virgule ou un point collés à un mot passent (« Dupont,250€ », « env.250 € »). Une fourchette sans espace ou un
+// montant négatif ne donnent aucun montant (« 200-250 € », « -50 € » ; « 1500 - 2000 € » donne 2000). Dans
+// « 1 250 € », il ne voit que 250 : parseAmount préfère alors la lecture groupée.
+const MONTANT_SIMPLE = /(?:^|[^\d.,/-]|\D[,.])(\d{1,9}(?:[.,]\d{1,3}){0,3})\s{0,3}(?:€|euro)/i
 
 /**
  * Montant dicté (« 150 € », « 150,50€ », « 1 250 euros », « 1.250,50 € »), lu par montantPositif
