@@ -331,9 +331,11 @@ export async function POST(request: NextRequest) {
       roleConfig,
     }
 
+    // Rôle ramené à user ou assistant (test d'intrusion du 18/12/2026, F15) : un message « system » de l'historique,
+    // placé avant le premier tour, rejoindrait sinon le prompt système (versMessagesClaude, lib/claude).
     const historiqueBrut = limitedHistory
       .filter((m: { role?: string; content?: string }) => m.role && m.content)
-      .map((m: { role: string; content: string }) => ({ role: m.role, content: String(m.content).substring(0, 3000) }))
+      .map((m: { role: string; content: string }) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content).substring(0, 3000) }))
 
     // Masquer les PII avant envoi au LLM (emails, téléphones, IBAN, adresses) : contexte ET historique,
     // avec la même table de jetons — la réponse précédente, démasquée pour l'utilisateur, revient dans l'historique.
