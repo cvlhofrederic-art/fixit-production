@@ -298,7 +298,8 @@ describe('releverFichiersDuCompte', () => {
   })
 
   describe('suivi GPS : par l’index du compte seulement', () => {
-    const jeton = (i: number) => `TRK-MIH2K${String(i).padStart(3, '0')}-AB12`
+    // Format émis (lib/security/tracking-token.ts) : « TRK- » puis 32 caractères hexadécimaux.
+    const jeton = (i: number) => `TRK-${String(i).padStart(32, '0')}`
     const session = (proprietaire?: string) => JSON.stringify({ token: 'TRK', lat: 48.85, lng: 2.35, ...(proprietaire ? { artisan_user_id: proprietaire } : {}) })
     const ilYA = (jours: number) => new Date(Date.now() - jours * 86_400_000).toISOString()
 
@@ -342,7 +343,7 @@ describe('releverFichiersDuCompte', () => {
       const releve = await relever(ARTISAN, budget)
       expect(appelsStockageQr('download')).toHaveLength(2)
       expect(releve.suiviNonVerifie).toHaveLength(3)
-      expect(releve.suiviNonVerifie.every((c) => /^tracking\/TRK-MIH2K00\d-AB12\.json$/.test(c))).toBe(true)
+      expect(releve.suiviNonVerifie.every((c) => /^tracking\/TRK-0{31}\d\.json$/.test(c))).toBe(true)
       const lues = aEffacer(releve, SUIVI).filter((c) => c.endsWith('.json')).map((c) => c.slice(0, -'.json'.length))
       expect(lues).toHaveLength(2)
       // Seules les entrées des deux sessions lues sont relevées.

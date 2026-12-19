@@ -262,7 +262,8 @@ describe('décision C16 : syndic, super admin et « vue en tant que » refusés 
   const FICHE_C16 = '0e000000-0000-4000-8000-0000000000f1'
   const SOCIETE_C16 = '0e000000-0000-4000-8000-000000000002'
   const EMAIL = 'compte@exemple.test'
-  const connecterC16 = (appMetadata: Record<string, unknown>) => {
+  const JETON_C16 = `TRK-${'0'.repeat(29)}C16` // format émis : « TRK- » puis 32 caractères hexadécimaux
+  const connecterC16 =(appMetadata: Record<string, unknown>) => {
     simulQr.user = { id: ID, email: EMAIL, app_metadata: appMetadata }
     authQr.comptes = [{ id: ID, email: EMAIL, app_metadata: { ...appMetadata }, user_metadata: {} }]
   }
@@ -272,8 +273,8 @@ describe('décision C16 : syndic, super admin et « vue en tant que » refusés 
     baseQr.etat.tables.profiles_artisan = [{ id: FICHE_C16, user_id: ID }]
     poserObjetQr('artisan-photos', `${FICHE_C16}/chantier.jpg`)
     poserObjetQr('artisan-documents', `${ID}/kbis/piece-kbis.pdf`)
-    poserObjetQr('tracking', 'TRK-MIH2K3L4-AB12.json', { contenu: JSON.stringify({ artisan_user_id: ID }) })
-    poserObjetQr('tracking', `proprietaires/${ID}/TRK-MIH2K3L4-AB12`, { contenu: '{}' })
+    poserObjetQr('tracking', `${JETON_C16}.json`, { contenu: JSON.stringify({ artisan_user_id: ID }) })
+    poserObjetQr('tracking', `proprietaires/${ID}/${JETON_C16}`, { contenu: '{}' })
   })
 
   it.each([
@@ -636,6 +637,8 @@ function fichiersArtisan(): { siens: ParSeau; autres: ParSeau } {
 }
 
 const ilYA = (heures: number) => new Date(Date.now() - heures * 3_600_000).toISOString()
+/** Jeton de suivi au format émis (lib/security/tracking-token.ts) : « TRK- » puis 32 caractères hexadécimaux. */
+const jetonSuivi = (n: number) => `TRK-${String(n).padStart(32, '0')}`
 const sessionSuivi = (proprietaire?: string) => JSON.stringify({
   token: 'TRK', lat: 48.85, lng: 2.35, status: 'en_route', artisan_nom: 'Artisan Exemple', mission_adresse: '1 rue de l’Exemple',
   ...(proprietaire ? { artisan_user_id: proprietaire } : {}),
@@ -697,7 +700,7 @@ describe('fichiers du compte dans le stockage : relevés avant toute écriture, 
       ['sous-dossier en erreur', () => { stockageQr.echecs.push({ op: 'list', seau: AD, prefixe: `${ARTISAN.id}/kbis` }) }],
       ['index du suivi GPS illisible', () => { stockageQr.echecs.push({ op: 'list', seau: SUIVI }) }],
       ['session de suivi du compte illisible', () => {
-        poserSession('TRK-MIH2K3L4-AB12', ARTISAN.id)
+        poserSession(jetonSuivi(1), ARTISAN.id)
         stockageQr.echecs.push({ op: 'download', seau: SUIVI })
       }],
     ])('relevé impossible (%s) : 503 fichiers_non_verifies, rien n’est effacé, ni compte, ni ligne, ni fichier', async (_cas, panne) => {
@@ -858,12 +861,12 @@ describe('fichiers du compte dans le stockage : relevés avant toute écriture, 
     })
 
     it('suivi GPS : ses sessions partent avec leur entrée d’index, quel que soit leur âge ; aucune session d’un autre compte n’est lue', async () => {
-      const sienne = 'TRK-MIH2K3L4-AB12'
-      const ancienne = 'TRK-MH000001-GH78' // 30 jours
-      const autreCompte = 'TRK-MIH2K3L5-CD34'
-      const sansProprietaire = 'TRK-MIH2K3L6-EF56'
-      const avantIndex = 'TRK-MH000002-JK90' // écrite avant l'index : rien ne la rattache au compte
-      const reprise = 'TRK-MIH2K3L7-MN12' // son entrée, mais la session est à un autre compte
+      const sienne = jetonSuivi(1)
+      const ancienne = jetonSuivi(2) // 30 jours
+      const autreCompte = jetonSuivi(3)
+      const sansProprietaire = jetonSuivi(4)
+      const avantIndex = jetonSuivi(5) // écrite avant l'index : rien ne la rattache au compte
+      const reprise = jetonSuivi(6) // son entrée, mais la session est à un autre compte
       poserSession(sienne, ARTISAN.id)
       poserSession(ancienne, ARTISAN.id, { heures: 30 * 24 })
       poserSession(autreCompte, AUTRE_ARTISAN)
@@ -886,7 +889,7 @@ describe('fichiers du compte dans le stockage : relevés avant toute écriture, 
 
     it('suivi GPS saturé par les sessions d’un autre compte : aucune n’est lue, tous les fichiers du compte partent (200)', async () => {
       const { autres } = fichiersArtisan()
-      for (let i = 0; i < 300; i += 1) poserSession(`TRK-${String(i).padStart(8, '0')}-AB12`, AUTRE_ARTISAN)
+      for (let i = 0; i < 300; i += 1) poserSession(jetonSuivi(i), AUTRE_ARTISAN)
       const res = await supprimer()
       expect(res.status).toBe(200)
       for (const seau of [PP, AD, AP]) expect(objetsQr(seau), seau).toEqual(attendus(seau, autres))
@@ -898,7 +901,7 @@ describe('fichiers du compte dans le stockage : relevés avant toute écriture, 
     // Contrôle final du 27/11/2026 : avec 330 sessions, 126 restaient, 100 nommées dans l'alerte, et leurs entrées d'index
     // partaient toutes : 26 sessions ne gardaient plus aucune trace du compte.
     it.each([260, 330])('%i sessions du compte, au-delà du plafond : 207, chaque session restée garde son entrée d’index et figure dans l’alerte', async (nombre) => {
-      for (let i = 0; i < nombre; i += 1) poserSession(`TRK-${String(i).padStart(8, '0')}-AB12`, ARTISAN.id)
+      for (let i = 0; i < nombre; i += 1) poserSession(jetonSuivi(i), ARTISAN.id)
       const res = await supprimer()
       expect(res.status).toBe(207)
       const restees = objetsQr(SUIVI).filter((c) => c.endsWith('.json'))
@@ -917,7 +920,7 @@ describe('fichiers du compte dans le stockage : relevés avant toute écriture, 
     })
 
     it('lot de sessions refusé par le stockage : la session et son entrée d’index restent, toutes deux nommées dans l’alerte (207)', async () => {
-      const sienne = 'TRK-MIH2K3L4-AB12'
+      const sienne = jetonSuivi(1)
       poserSession(sienne, ARTISAN.id)
       stockageQr.echecs.push({ op: 'remove', seau: SUIVI, prefixe: 'TRK-' })
       const res = await supprimer()
