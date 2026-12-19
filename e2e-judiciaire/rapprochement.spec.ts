@@ -16,13 +16,13 @@ import {
   FICHIER_CAMT,
   FICHIER_CFONB,
   importerReleve,
-  ligneCompte,
   ouvrirArrete,
   panneauImport,
   panneauRapprochement,
   reprendreSoldeOuverturePropose,
   titreRelevesImportes,
   verifierArrete,
+  verifierSoldeCompte,
 } from './aides-banque'
 import { IBAN_RELEVES, LIBELLE_COMPTE, MOTIF_ANNULATION, RELEVE_CAMT, RELEVE_CFONB, regexMontant, SOLDE_SAISI } from './donnees-fictives'
 import { test, expect, attendreToast, champ, COPRO_FICTIVE, creerCopropriete, ouvrirEcran, verifierCoproChoisie } from './fixtures'
@@ -63,7 +63,7 @@ test.describe('Rapprochement et relevés importés, données réelles', () => {
     await creerCompte(page)
     await importerReleve(page, FICHIER_CFONB, RELEVE_CFONB)
     await reprendreSoldeOuverturePropose(page, RELEVE_CFONB.ouverture)
-    await expect(ligneCompte(page)).toContainText(regexMontant(RELEVE_CFONB.cloture.saisie))
+    await verifierSoldeCompte(page, RELEVE_CFONB.cloture.saisie)
 
     // « Nouvel arrêté » propose le nouveau solde du dernier relevé (trait d'union ASCII dans le champ), gardé tel quel.
     await ouvrirArrete(page, {
@@ -81,7 +81,7 @@ test.describe('Rapprochement et relevés importés, données réelles', () => {
     await recharger(page)
     await verifierArrete(page, { statut: 'Clôturé', ecart: '0,00' })
     await expect(panneauRapprochement(page)).toContainText(new RegExp(`Solde compta\\s?${regexMontant(RELEVE_CFONB.cloture.saisie).source}`))
-    await expect(ligneCompte(page)).toContainText(regexMontant(RELEVE_CFONB.cloture.saisie))
+    await verifierSoldeCompte(page, RELEVE_CFONB.cloture.saisie)
   })
 
   test('relevé daté dans la période d’un arrêté clôturé : import bloqué ; arrêté déclôturé, import possible', async ({ page }) => {
@@ -95,7 +95,8 @@ test.describe('Rapprochement et relevés importés, données réelles', () => {
     await expect(blocage).toBeVisible()
     await expect(blocage).toContainText(`au plus tard du ${DATE_ARRETE}, date du dernier arrêté clôturé de ce compte`)
     await expect(bouton).toBeDisabled()
-    await expect(ligneCompte(page)).toContainText(regexMontant(SOLDE_SAISI.montant))
+    // Rien d'importé : le solde reste celui d'ouverture (il serait de -877,06 € si l'import était passé).
+    await verifierSoldeCompte(page, SOLDE_SAISI.montant)
 
     // Arrêté déclôturé : le blocage tombe sans nouvelle analyse, l'import passe.
     await decloturerArrete(page)
@@ -105,11 +106,11 @@ test.describe('Rapprochement et relevés importés, données réelles', () => {
     await bouton.click()
     await attendreToast(page, 'Relevé importé')
     await expect(titreRelevesImportes(page, RELEVE_CFONB.releves)).toBeVisible()
-    await expect(ligneCompte(page)).toContainText(regexMontant(SOLDE_SAISI.plusReleveCfonb))
+    await verifierSoldeCompte(page, SOLDE_SAISI.plusReleveCfonb)
 
     await recharger(page)
     await expect(titreRelevesImportes(page, RELEVE_CFONB.releves)).toBeVisible()
-    await expect(ligneCompte(page)).toContainText(regexMontant(SOLDE_SAISI.plusReleveCfonb))
+    await verifierSoldeCompte(page, SOLDE_SAISI.plusReleveCfonb)
     await expect(panneauRapprochement(page).getByText('En cours', { exact: true })).toBeVisible()
   })
 
@@ -117,11 +118,11 @@ test.describe('Rapprochement et relevés importés, données réelles', () => {
     await creerCompte(page)
     await importerReleve(page, FICHIER_CAMT, RELEVE_CAMT)
     await reprendreSoldeOuverturePropose(page, RELEVE_CAMT.ouverture)
-    await expect(ligneCompte(page)).toContainText(regexMontant(RELEVE_CAMT.soldeApresReprise))
+    await verifierSoldeCompte(page, RELEVE_CAMT.soldeApresReprise)
 
     await recharger(page)
     await expect(titreRelevesImportes(page, RELEVE_CAMT.releves)).toBeVisible()
-    await expect(ligneCompte(page)).toContainText(regexMontant(RELEVE_CAMT.soldeApresReprise))
+    await verifierSoldeCompte(page, RELEVE_CAMT.soldeApresReprise)
     const bouton = await analyserReleve(page, FICHIER_CAMT, RELEVE_CAMT.format)
     await expect(panneauImport(page).getByText('Relevé déjà importé', { exact: true })).toBeVisible()
     await expect(bouton).toHaveText('Importer 0 ligne')
@@ -131,7 +132,7 @@ test.describe('Rapprochement et relevés importés, données réelles', () => {
   test('annulation du second relevé importé : motif choisi, relevé gardé et marqué « Annulé le », solde recalculé', async ({ page }) => {
     await creerCompte(page)
     await importerReleve(page, FICHIER_CFONB, RELEVE_CFONB)
-    await expect(ligneCompte(page)).toContainText(regexMontant(RELEVE_CFONB.sommeDesLignes))
+    await verifierSoldeCompte(page, RELEVE_CFONB.sommeDesLignes)
 
     const releves = panneauImport(page).getByRole('table', { name: 'Relevés importés' })
     const ligneReleve = releves.getByRole('row').filter({ hasText: RELEVE_CFONB.secondReleve })
@@ -152,7 +153,7 @@ test.describe('Rapprochement et relevés importés, données réelles', () => {
       await expect(ligneReleve).toContainText(`Annulé le ${DATE_ARRETE}`)
       await expect(ligneReleve).toContainText(MOTIF_ANNULATION)
       await expect(ligneReleve.getByRole('button')).toHaveCount(0)
-      await expect(ligneCompte(page)).toContainText(regexMontant(RELEVE_CFONB.sommeSansLeSecondReleve))
+      await verifierSoldeCompte(page, RELEVE_CFONB.sommeSansLeSecondReleve)
     }
     await verifierAnnulation()
     await recharger(page)

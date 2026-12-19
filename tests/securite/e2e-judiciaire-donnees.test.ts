@@ -4,17 +4,29 @@
  * autorisé, montants attendus à l'écran, ordonnances fictives lues en entier par Fixy, dates de la requête en prorogation.
  * Le fichier de données n'importe rien de l'application (garde-fou e2e-judiciaire-garde-fous.test.ts) : c'est ici que ses
  * valeurs sont confrontées à elle.
+ * Avec une regex, getByText, toHaveText et toContainText de Playwright lisent le texte brut de l'élément, sans normaliser
+ * les espaces (espaces insécables comprises) : les regex des aides sont confrontées ici au texte que compose ou rend le
+ * vrai code de l'écran.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { cleanup, render, screen, within } from '@testing-library/react'
+import { createElement } from 'react'
+import { afterEach, describe, expect, it } from 'vitest'
 import { DEMO_COPROPRIETES } from '@/components/administrateur-judiciaire/data/coproprietes'
 import { LIBELLES_FORMAT_RELEVE } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/analyse-releve'
 import { saisieDuSolde } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/arretes-vue'
-import { ajouterMois, dateIsoVersFr, joursAvantDateFr } from '@/lib/administrateur-judiciaire/domain/dates'
+import { ComptesBancairesPanel } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/ComptesBancairesPanel'
+import { propositionSoldeOuverture } from '@/components/administrateur-judiciaire/modules/finances/tresorerie/solde-ouverture-propose'
+import { ToastContext, type ToastApi } from '@/components/administrateur-judiciaire/ui/toast'
+import type { Banque } from '@/lib/administrateur-judiciaire/db/schema'
+import { compteBanque } from '@/lib/administrateur-judiciaire/db/sous-comptes-banque'
+import type { ComptesBancairesLus } from '@/lib/administrateur-judiciaire/db/use-comptes-bancaires'
+import type { CoproprieteVue } from '@/lib/administrateur-judiciaire/domain/coproprietes'
+import { ajouterMois, dateIsoVersFr, decomposerDateIso, joursAvantDateFr } from '@/lib/administrateur-judiciaire/domain/dates'
 import { analyserTexteOrdonnance } from '@/lib/administrateur-judiciaire/domain/fixy/lecture-ordonnance'
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
-import { MOTIFS_ANNULATION_RELEVE } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
+import { MOTIFS_ANNULATION_RELEVE, releveImporte } from '@/lib/administrateur-judiciaire/domain/import/releves-importes'
 import { lireReleve } from '@/lib/administrateur-judiciaire/domain/import/lecture-releve'
 import type { ReleveCompte } from '@/lib/administrateur-judiciaire/domain/import/releve-compte'
 import { situationProrogation } from '@/lib/administrateur-judiciaire/domain/prorogation-mission'
@@ -26,6 +38,7 @@ import {
   IBAN_RELEVES,
   JOUR_DEMONSTRATION_ISO,
   JOUR_REEL_ISO,
+  LIBELLE_COMPTE,
   MISSIONS_DEMONSTRATION,
   MOTIF_ANNULATION,
   ORDONNANCE_ECHEANCE_PROCHE,
@@ -35,6 +48,8 @@ import {
   REQUETE_APRES_TERME,
   REQUETE_AVANT_TERME,
   regexMontant,
+  regexSoldeCompte,
+  regexTitreSoldeOuverturePropose,
   SOLDE_SAISI,
 } from '../../e2e-judiciaire/donnees-fictives'
 
@@ -165,6 +180,114 @@ describe('solde d’ouverture saisi des comptes sans relevé', () => {
     expect(SOLDE_SAISI.auIso < JOUR_REEL_ISO).toBe(true)
     expect(dateIsoVersFr(SOLDE_SAISI.auIso)).toBe(SOLDE_SAISI.au)
     expect(affiche(50000)).toMatch(regexMontant(SOLDE_SAISI.montant))
+  })
+})
+
+// Relevés de test réduits, tels que les parcours les importent, sur le compte « B1 » des cas ci-dessous.
+const LECTURE_CFONB = lireReleve(cfonbDuSeulCompte(CFONB), { comptesAttendus: [IBAN] })
+const LECTURE_CAMT = lireReleve(camtDuSeulCompte(CAMT), { comptesAttendus: [IBAN] })
+/** Solde d'ouverture repris du premier relevé (« Reprendre ce solde »), ou saisi à la main (SOLDE_SAISI). */
+const ouvertureReprise = (releves: readonly ReleveCompte[]) => ({ centimes: releves[0].soldeOuvertureMineur, au: releves[0].dateOuverture })
+const OUVERTURE_SAISIE = { centimes: 50000, au: SOLDE_SAISI.auIso }
+
+describe('bandeau « Solde d’ouverture proposé » de « Modifier » (solde-ouverture-propose.ts)', () => {
+  it.each([
+    ['CFONB 120', LECTURE_CFONB.releves, RELEVE_CFONB.ouverture],
+    ['camt.053', LECTURE_CAMT.releves, RELEVE_CAMT.ouverture],
+  ] as const)('relevé %s importé : titre composé par l’écran (espace insécable avant le deux-points), lu par la regex de l’aide', (_format, releves, ouverture) => {
+    const gardes = releves.map((releve) =>
+      releveImporte({ releve, repris: releve.mouvements }, { id: `R${releve.rang}`, coproprieteId: 'C1', banqueId: 'B1', dateImport: JOUR_REEL_ISO }),
+    )
+    const proposition = propositionSoldeOuverture({
+      compte: { id: 'B1', actif: true, soldeOuverture: null },
+      iban: IBAN,
+      comptes: [],
+      ecritures: [],
+      releves: gardes,
+      arretes: [],
+      aujourdhui: JOUR_REEL_ISO,
+    })
+    expect(proposition?.reprenable).toBe(true)
+    // Alert.tsx : le titre est tout le texte de son <b>, que getByText(regex) lit tel quel.
+    expect(proposition?.titre).toMatch(regexTitreSoldeOuverturePropose(ouverture))
+  })
+})
+
+describe('solde d’un compte dans « Comptes bancaires du mandat » (vrai composant ComptesBancairesPanel)', () => {
+  afterEach(() => cleanup())
+
+  const COPRO = { id: 'C1', nom: 'Copropriété fictive', mandatId: null, fondement: '' } as unknown as CoproprieteVue
+  const TOAST: ToastApi = { push: () => undefined, dismiss: () => undefined }
+
+  /** Ligne du compte des relevés de test rendue par l'écran : son texte, et ses cellules dans l'ordre. */
+  function rendreLigne(releves: readonly ReleveCompte[], ouverture: { centimes: number; au: string } | null) {
+    const lus: ComptesBancairesLus = {
+      chargement: false,
+      erreur: null,
+      reglagesCabinet: null,
+      relire: () => undefined,
+      comptes: [
+        {
+          id: 'B1',
+          coproprieteId: COPRO.id,
+          nature: 'courant',
+          libelle: LIBELLE_COMPTE,
+          iban: IBAN,
+          actif: true,
+          soldeOuvertureCentimes: ouverture?.centimes ?? null,
+          soldeOuvertureAu: ouverture?.au ?? null,
+        },
+      ] as unknown as Banque[],
+    }
+    // Lignes de relevé importées : écritures du sous-compte 512 du compte, comme l'import les écrit (donnees-store.ts,
+    // importerReleve : débit pour un encaissement, crédit pour un décaissement, date locale du jour de la ligne).
+    const ecrituresBanque = releves
+      .flatMap((releve) => releve.mouvements)
+      .map((mouvement) => {
+        const { a, m, j } = decomposerDateIso(mouvement.date)
+        return {
+          compte: compteBanque('B1'),
+          montant: Math.abs(mouvement.montantMineur) / 100,
+          sens: mouvement.montantMineur < 0 ? ('credit' as const) : ('debit' as const),
+          date: new Date(a, m - 1, j),
+        }
+      })
+    render(
+      createElement(ToastContext.Provider, { value: TOAST }, createElement(ComptesBancairesPanel, { copro: COPRO, lus, ecrituresBanque, relevesImportes: [] })),
+    )
+    const lignes = within(screen.getByRole('table', { name: 'Comptes bancaires du mandat' }))
+      .getAllByRole('row')
+      .filter((ligne) => ligne.textContent?.includes(LIBELLE_COMPTE))
+    expect(lignes).toHaveLength(1)
+    return { texte: lignes[0].textContent ?? '', cellules: within(lignes[0]).getAllByRole('cell') }
+  }
+
+  it.each([
+    ['relevé CFONB 120 importé, sans solde d’ouverture', LECTURE_CFONB.releves, null, RELEVE_CFONB.sommeDesLignes],
+    ['relevé CFONB 120, solde d’ouverture repris', LECTURE_CFONB.releves, ouvertureReprise(LECTURE_CFONB.releves), RELEVE_CFONB.cloture.saisie],
+    ['relevé CFONB 120, second relevé annulé', LECTURE_CFONB.releves.slice(0, 1), null, RELEVE_CFONB.sommeSansLeSecondReleve],
+    ['relevé camt.053, solde d’ouverture repris', LECTURE_CAMT.releves, ouvertureReprise(LECTURE_CAMT.releves), RELEVE_CAMT.soldeApresReprise],
+    ['solde d’ouverture saisi, sans relevé', [], OUVERTURE_SAISIE, SOLDE_SAISI.montant],
+    ['solde d’ouverture saisi, relevé CFONB 120 importé', LECTURE_CFONB.releves, OUVERTURE_SAISIE, SOLDE_SAISI.plusReleveCfonb],
+  ] as const)('%s : solde lu en tête de la troisième cellule, « Solde »', (_cas, releves, ouverture, solde) => {
+    const { cellules } = rendreLigne(releves, ouverture)
+    // verifierSoldeCompte (aides-banque.ts) lit la troisième cellule de la ligne : colonnes Nature, IBAN, Solde, Actions.
+    expect(cellules.map((cellule) => cellule.dataset.label)).toEqual(['Nature', 'IBAN', 'Solde', 'Actions'])
+    expect(cellules[2].textContent).toMatch(regexSoldeCompte(solde))
+  })
+
+  it('texte de la ligne : l’IBAN touche le solde, « dont ouverture … » le suit ; seule la tête de la cellule « Solde » fait foi', () => {
+    // Solde sans signe collé au dernier groupe de l'IBAN (« …4567 849472,94 € ») : introuvable dans la ligne.
+    const camt = rendreLigne(LECTURE_CAMT.releves, ouvertureReprise(LECTURE_CAMT.releves))
+    expect(camt.texte).not.toMatch(regexMontant(RELEVE_CAMT.soldeApresReprise))
+    expect(camt.cellules[2].textContent).toMatch(regexSoldeCompte(RELEVE_CAMT.soldeApresReprise))
+    expect(camt.cellules[2].textContent).not.toMatch(regexSoldeCompte(RELEVE_CAMT.ouverture.montant))
+    cleanup()
+    // Relevé importé sur un compte à 500,00 € d'ouverture : la ligne montre encore « dont ouverture 500,00 € », pas le solde.
+    const importe = rendreLigne(LECTURE_CFONB.releves, OUVERTURE_SAISIE)
+    expect(importe.texte).toMatch(regexMontant(SOLDE_SAISI.montant))
+    expect(importe.cellules[2].textContent).not.toMatch(regexSoldeCompte(SOLDE_SAISI.montant))
+    expect(importe.cellules[2].textContent).toMatch(regexSoldeCompte(SOLDE_SAISI.plusReleveCfonb))
   })
 })
 

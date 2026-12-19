@@ -22,7 +22,8 @@
  *   sur « Restaurer la démonstration » (bouton appelé à disparaître en données réelles) ;
  * - second lot : mandat des Ordonnances créé à l'écran par Fixy depuis l'ordonnance fictive, jamais depuis son
  *   « Exemple » ; alerte des missions expirées vue présente avant qu'on se fie à son absence ; mode « reel » posé sous la
- *   clé que lit l'application (CLE_STOCKAGE_MODE).
+ *   clé que lit l'application (CLE_STOCKAGE_MODE) ; solde d'un compte lu en tête de sa cellule « Solde », jamais dans le
+ *   texte de sa ligne, et titre du solde d'ouverture proposé lu par la regex confrontée à l'écran.
  */
 import { createServerClient } from '@supabase/ssr'
 import { spawnSync } from 'child_process'
@@ -426,6 +427,21 @@ describe('texte des specs et fixtures (dépôt public, rapport publié)', () => 
 
   it('le second lot est là : Comptes bancaires, Rapprochement, Ordonnances & missions', () => {
     for (const spec of ['comptes-bancaires.spec.ts', 'rapprochement.spec.ts', 'ordonnances.spec.ts']) expect(specs).toContain(spec)
+  })
+
+  // Second lot, « Banque et recouvrement ». Avec une regex, Playwright lit le texte brut, sans normaliser les espaces. Dans
+  // le texte de la ligne d'un compte, l'IBAN touche le solde (« …849472,94 € ») et « dont ouverture … » le suit : un solde
+  // sans signe n'y serait pas trouvé, ou serait trouvé dans « dont ouverture ». Soldes et titre de la proposition se lisent
+  // par les regex que e2e-judiciaire-donnees.test.ts confronte au vrai écran.
+  it('Banque et recouvrement : solde d’un compte lu en tête de sa cellule, titre de la proposition lu par la regex confrontée à l’écran', () => {
+    const aides = texteE2e('aides-banque.ts')
+    expect(aides).toMatch(/export async function verifierSoldeCompte\(/)
+    expect(aides).toContain('regexSoldeCompte(montant)')
+    expect(aides).toContain('regexTitreSoldeOuverturePropose(')
+    expect(aides).not.toContain('Solde d’ouverture proposé')
+    for (const fichier of ['aides-banque.ts', 'comptes-bancaires.spec.ts', 'rapprochement.spec.ts'])
+      expect(texteE2e(fichier), fichier).not.toMatch(/toContainText\(regexMontant\(/)
+    for (const spec of ['comptes-bancaires.spec.ts', 'rapprochement.spec.ts']) expect(texteE2e(spec), spec).toContain('verifierSoldeCompte(page, ')
   })
 
   describe.each(fichiersE2e)('%s', (fichier) => {

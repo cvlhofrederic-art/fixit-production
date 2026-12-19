@@ -10,7 +10,15 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
 import { expect, attendreToast, champ, panneau } from './fixtures'
-import { camtDuSeulCompte, cfonbDuSeulCompte, IBAN_RELEVES, LIBELLE_COMPTE, regexMontant } from './donnees-fictives'
+import {
+  camtDuSeulCompte,
+  cfonbDuSeulCompte,
+  IBAN_RELEVES,
+  LIBELLE_COMPTE,
+  regexMontant,
+  regexSoldeCompte,
+  regexTitreSoldeOuverturePropose,
+} from './donnees-fictives'
 
 const DOSSIER_RELEVES = join(__dirname, '..', 'tests', 'administrateur-judiciaire', 'fixtures', 'releves')
 
@@ -43,6 +51,14 @@ export const ligneCompte = (page: Page): Locator =>
     .getByRole('table', { name: 'Comptes bancaires du mandat' })
     .getByRole('row')
     .filter({ hasText: LIBELLE_COMPTE })
+
+/**
+ * Solde du compte affiché, lu en tête de la troisième cellule de sa ligne, « Solde » (colonnes Nature, IBAN, Solde,
+ * Actions ; ordre vérifié par Vitest sur le vrai composant). Jamais dans le texte de la ligne : voir regexSoldeCompte.
+ */
+export async function verifierSoldeCompte(page: Page, montant: string): Promise<void> {
+  await expect(ligneCompte(page).getByRole('cell').nth(2)).toHaveText(regexSoldeCompte(montant))
+}
 
 /** Panneau « Importer un relevé ». */
 export const panneauImport = (page: Page): Locator => panneau(page, 'Importer un relevé')
@@ -106,7 +122,7 @@ export async function reprendreSoldeOuverturePropose(
   await ligneCompte(page).getByRole('button', { name: `Modifier ${LIBELLE_COMPTE}`, exact: true }).click()
   const boite = page.getByRole('dialog', { name: `Modifier le compte — ${LIBELLE_COMPTE}` })
   const montant = regexMontant(ouverture.montant).source
-  await expect(boite.getByText(new RegExp(`^Solde d’ouverture proposé : ${montant} au ${ouverture.au}$`))).toBeVisible()
+  await expect(boite.getByText(regexTitreSoldeOuverturePropose(ouverture))).toBeVisible()
   // Une proposition, pas une saisie : les deux champs restent vides jusqu'au clic.
   await expect(champ(boite, 'Solde d’ouverture')).toHaveValue('')
   await boite.getByRole('button', { name: 'Reprendre ce solde' }).click()

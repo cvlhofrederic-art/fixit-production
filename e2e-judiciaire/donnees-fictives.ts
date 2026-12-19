@@ -102,6 +102,21 @@ export function regexMontant(montant: string): RegExp {
   return new RegExp(String.raw`${signe}${chiffres}\s?€`)
 }
 
+/**
+ * Solde d'un compte dans sa cellule « Solde » du tableau « Comptes bancaires du mandat », lu en tête de cellule : la
+ * ligne grise « dont ouverture … » le suit dans la même cellule. Jamais dans le texte de la ligne, où le dernier groupe
+ * de l'IBAN touche le solde (« …4567 849472,94 € ») : un solde sans signe n'y serait pas trouvé, ou le serait dans
+ * « dont ouverture … » à la place du solde.
+ */
+export const regexSoldeCompte = (montant: string): RegExp => new RegExp(`^${regexMontant(montant).source}`)
+
+/**
+ * Titre du bandeau du solde d'ouverture proposé par « Modifier » (solde-ouverture-propose.ts), en entier : espace
+ * insécable avant le deux-points, que Playwright ne ramène pas à une espace ordinaire quand il lit une regex.
+ */
+export const regexTitreSoldeOuverturePropose = ({ montant, au }: { montant: string; au: string }): RegExp =>
+  new RegExp(String.raw`^Solde d’ouverture proposé\s?: ${regexMontant(montant).source} au ${au}$`)
+
 /** Fondement lu dans les ordonnances fictives. */
 export const FONDEMENT_ORDONNANCES = 'Syndic judiciaire (art. 46)'
 

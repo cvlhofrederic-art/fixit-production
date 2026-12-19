@@ -15,6 +15,7 @@ import {
   ouvrirArrete,
   panneauRapprochement,
   reprendreSoldeOuverturePropose,
+  verifierSoldeCompte,
 } from './aides-banque'
 import { LIBELLE_COMPTE, RELEVE_CFONB, regexMontant, SOLDE_SAISI } from './donnees-fictives'
 import { test, expect, attendreToast, champ, COPRO_FICTIVE, creerCopropriete, ouvrirEcran, panneau, verifierCoproChoisie } from './fixtures'
@@ -39,15 +40,15 @@ test.describe('Comptes bancaires du mandat, données réelles', () => {
     await creerCompte(page)
     await importerReleve(page, FICHIER_CFONB, RELEVE_CFONB)
     // Sans solde d'ouverture : somme des lignes importées.
-    await expect(ligneCompte(page)).toContainText(regexMontant(RELEVE_CFONB.sommeDesLignes))
+    await verifierSoldeCompte(page, RELEVE_CFONB.sommeDesLignes)
 
     await reprendreSoldeOuverturePropose(page, RELEVE_CFONB.ouverture)
     // Solde d'ouverture plus les lignes datées après son jour : le nouveau solde du dernier relevé.
-    await expect(ligneCompte(page)).toContainText(regexMontant(RELEVE_CFONB.cloture.saisie))
+    await verifierSoldeCompte(page, RELEVE_CFONB.cloture.saisie)
 
     await recharger(page)
     const ligne = ligneCompte(page)
-    await expect(ligne).toContainText(regexMontant(RELEVE_CFONB.cloture.saisie))
+    await verifierSoldeCompte(page, RELEVE_CFONB.cloture.saisie)
     await expect(ligne).toContainText(new RegExp(`dont ouverture ${regexMontant(RELEVE_CFONB.ouverture.montant).source} au ${RELEVE_CFONB.ouverture.au}`))
     // Le compte a désormais un solde d'ouverture : « Modifier » le montre dans ses champs et ne propose plus rien.
     await ligne.getByRole('button', { name: `Modifier ${LIBELLE_COMPTE}`, exact: true }).click()
@@ -63,7 +64,7 @@ test.describe('Comptes bancaires du mandat, données réelles', () => {
     await creerCompte(page, SOLDE_SAISI)
     const ligne = ligneCompte(page)
     const cloturer = ligne.getByRole('button', { name: `Clôturer ${LIBELLE_COMPTE}`, exact: true })
-    await expect(ligne).toContainText(regexMontant(SOLDE_SAISI.montant))
+    await verifierSoldeCompte(page, SOLDE_SAISI.montant)
 
     // Arrêté en cours (solde banque qui ne tombe pas juste) : clôture refusée dès le clic, sans fenêtre.
     await ouvrirArrete(page, { soldeBanque: '1000,00', attendu: { soldeCompta: SOLDE_SAISI.montant, ecart: '500,00' } })
