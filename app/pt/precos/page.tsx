@@ -4,11 +4,11 @@ import { PHONE_PT } from '@/lib/constants'
 
 // Phase 1 SEO PT : marque une fois (template du layout).
 export const metadata: Metadata = {
-  title: 'Tabela de preços 2026: canalizador, eletricista e pintor',
-  description: 'Preços de referência 2026 para canalizador, eletricista e pintor no Porto e no Tâmega e Sousa: 3 guias com valores mínimos e máximos. Orçamento grátis.',
+  title: 'Quanto custa um canalizador, eletricista ou pintor?',
+  description: 'O que faz variar o preço de um canalizador, de um eletricista ou de um pintor no Porto e no Tâmega e Sousa, e como pedir um orçamento grátis.',
   openGraph: {
-    title: 'Tabela de Preços : Serviços para a Sua Casa | VITFIX',
-    description: 'Preços de referência para canalização, eletricidade, pintura e mais. Profissionais verificados na região do Tâmega e Sousa.',
+    title: 'Guias de preços: serviços para a sua casa | VITFIX',
+    description: 'O que faz variar o preço de canalização, eletricidade e pintura, e orçamento grátis com profissionais verificados na região do Tâmega e Sousa.',
     siteName: 'VITFIX',
     locale: 'pt_PT',
     type: 'website',
@@ -22,32 +22,24 @@ export const metadata: Metadata = {
   },
 }
 
-// `services` = nombre de lignes du tableau de prix du guide (app/pt/precos/[slug]/page.tsx), contrôlé par
-// tests/seo/pt-prix-facade-sur-devis.test.tsx. Pintor : 8 depuis le retrait de la ligne de façade (23/10/2026).
 const PRICE_GUIDES = [
   {
     slug: 'canalizador',
     name: 'Canalizador',
     icon: '🛁',
     description: 'Reparação de torneiras, desentupimentos, fugas de água, substituição de banheira por base de duche e mais.',
-    priceRange: '30 - 2500',
-    services: 12,
   },
   {
     slug: 'eletricista',
     name: 'Eletricista',
     icon: '⚡',
     description: 'Instalação de tomadas, quadros elétricos, disjuntores, certificação elétrica, ar condicionado e painéis solares.',
-    priceRange: '30 - 1200',
-    services: 9,
   },
   {
     slug: 'pintor',
     name: 'Pintor',
     icon: '🎨',
     description: 'Pintura interior e exterior, tratamento anti-humidade, lacagem de portas, estuque e massa corrida.',
-    priceRange: '5 - 1500',
-    services: 8,
   },
 ]
 
@@ -57,8 +49,8 @@ export default function PrecosHubPage() {
     '@graph': [
       {
         '@type': 'CollectionPage',
-        name: 'Tabela de Preços VITFIX',
-        description: 'Preços de referência para serviços de canalização, eletricidade e pintura na região do Tâmega e Sousa.',
+        name: 'Guias de preços VITFIX',
+        description: 'O que faz variar o preço dos serviços de canalização, eletricidade e pintura na região do Tâmega e Sousa.',
         url: 'https://vitfix.io/pt/precos/',
       },
       {
@@ -86,14 +78,14 @@ export default function PrecosHubPage() {
 
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-yellow/10 border border-yellow/25 text-sm font-semibold mb-4">
             <span>💰</span>
-            <span className="text-dark">Tabela de preços 2026</span>
+            <span className="text-dark">Guias de preços</span>
           </div>
 
           <h1 className="font-display text-[clamp(2rem,4.5vw,3.2rem)] font-extrabold tracking-tight leading-[1.1] text-dark mb-4">
-            Tabela de Preços, Serviços para a Sua Casa
+            Quanto Custa um Serviço para a Sua Casa?
           </h1>
           <p className="text-lg text-text-muted max-w-2xl leading-relaxed">
-            Consulte os preços de referência para canalização, eletricidade, pintura e outros serviços em Marco de Canaveses, Penafiel, Amarante e toda a região do Tâmega e Sousa.
+            Saiba o que faz variar o preço de um serviço de canalização, eletricidade ou pintura em Marco de Canaveses, Penafiel, Amarante e toda a região do Tâmega e Sousa, e peça um orçamento grátis.
           </p>
         </div>
       </section>
@@ -105,7 +97,7 @@ export default function PrecosHubPage() {
             Guias de preços por serviço
           </h2>
           <p className="text-text-muted mb-8 max-w-2xl">
-            Selecione um serviço para consultar a tabela de preços detalhada com valores de referência para a região.
+            Selecione um serviço para ver o que conta no preço e como pedir um orçamento.
           </p>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
@@ -122,18 +114,8 @@ export default function PrecosHubPage() {
                 <p className="text-sm text-text-muted leading-relaxed mb-4">
                   {guide.description}
                 </p>
-                <div className="flex items-center justify-between">
-                  <div>
-                    <span className="text-xs text-text-muted block">Faixa de preços</span>
-                    <span className="font-display font-bold text-dark">{guide.priceRange}€</span>
-                  </div>
-                  <div className="text-right">
-                    <span className="text-xs text-text-muted block">Serviços</span>
-                    <span className="font-display font-bold text-dark">{guide.services}</span>
-                  </div>
-                </div>
                 <div className="mt-4 pt-4 border-t border-border/30 flex items-center justify-between">
-                  <span className="text-sm font-semibold text-yellow">Ver tabela completa</span>
+                  <span className="text-sm font-semibold text-yellow">Ver o guia</span>
                   <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24" className="text-yellow"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
                 </div>
               </Link>
@@ -142,23 +124,23 @@ export default function PrecosHubPage() {
         </div>
       </section>
 
-      {/* -- INDICATIVE PRICES NOTE -- */}
+      {/* -- PRICE FACTORS -- */}
       <section className="py-14 md:py-18 bg-white">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3 mb-3">
             <span className="text-2xl">📋</span>
             <h2 className="font-display text-[clamp(1.5rem,3vw,2rem)] font-bold tracking-tight text-dark">
-              Preços indicativos para a região do Tâmega e Sousa
+              Como se define o preço
             </h2>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mt-8">
             <div>
-              <h3 className="font-display font-bold text-dark mb-3">Como são calculados os preços?</h3>
+              <h3 className="font-display font-bold text-dark mb-3">Porque não há preços de tabela?</h3>
               <p className="text-text-muted leading-relaxed mb-4">
-                Os preços apresentados são valores de referência baseados nas tarifas praticadas por profissionais na região do Tâmega e Sousa, incluindo Marco de Canaveses, Penafiel, Amarante e cidades vizinhas.
+                Cada trabalho é diferente: a mesma reparação pode custar mais ou menos conforme o estado da casa, o acesso e os materiais. Por isso estes guias não dão preços de tabela: explicam o que faz variar o preço.
               </p>
               <p className="text-text-muted leading-relaxed">
-                Os valores podem variar consoante a complexidade do trabalho, a urgência, a acessibilidade do local e os materiais utilizados. Recomendamos sempre pedir um orçamento personalizado.
+                O profissional avalia o trabalho e apresenta um orçamento gratuito e detalhado, antes de qualquer intervenção.
               </p>
             </div>
             <div>
@@ -189,11 +171,11 @@ export default function PrecosHubPage() {
           <div className="flex items-center gap-3 mb-3">
             <span className="text-2xl">📍</span>
             <h2 className="font-display text-[clamp(1.5rem,3vw,2rem)] font-bold tracking-tight text-dark">
-              Preços na região do Tâmega e Sousa
+              Na região do Tâmega e Sousa
             </h2>
           </div>
           <p className="text-text-muted mb-8 max-w-2xl">
-            A região do Tâmega e Sousa beneficia de preços geralmente mais acessíveis comparados com o centro do Porto, mantendo a mesma qualidade de serviço.
+            Em Marco de Canaveses, Penafiel, Amarante, Baião e nos concelhos vizinhos, o orçamento é grátis e sem compromisso.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
             {[
@@ -205,7 +187,7 @@ export default function PrecosHubPage() {
               <div key={item.city} className="p-5 bg-white rounded-2xl border border-border/50 text-center">
                 <span className="text-2xl block mb-2">{item.icon}</span>
                 <span className="font-display font-bold text-dark">{item.city}</span>
-                <span className="block text-xs text-text-muted mt-1">Preços de referência disponíveis</span>
+                <span className="block text-xs text-text-muted mt-1">Orçamento grátis</span>
               </div>
             ))}
           </div>
@@ -219,7 +201,7 @@ export default function PrecosHubPage() {
             Peça um orçamento grátis e sem compromisso
           </h2>
           <p className="text-text-muted mb-8 max-w-md mx-auto">
-            Os preços indicados são valores de referência. Para um orçamento exato, contacte um dos nossos profissionais verificados.
+            Cada trabalho tem o seu preço. Para um orçamento exato, contacte um dos nossos profissionais verificados.
           </p>
           <div className="flex flex-wrap justify-center gap-3">
             <Link

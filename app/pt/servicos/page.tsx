@@ -226,7 +226,7 @@ export default function ServicosHubPage() {
             </Link>
             <Link href="/pt/precos/" className="bg-white rounded-xl p-4 text-center hover:shadow-md transition no-underline">
               <span className="text-2xl">💰</span>
-              <p className="text-sm font-semibold text-dark mt-2">Tabela de preços</p>
+              <p className="text-sm font-semibold text-dark mt-2">Guias de preços</p>
             </Link>
           </div>
         </div>

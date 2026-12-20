@@ -25,8 +25,8 @@ import {
 } from '@/lib/seo/pt-meta'
 import { grafo, noFilAriane, noServicoLocal, noServicoRegional, noWebPage, areaServidaPt } from '@/lib/seo/pt-schemas'
 import { ENTITE_PT, ADRESSE_PT_TEXTE, TELEFONE_PT_TEXTE } from '@/lib/seo/entite-pt'
-import { FICHIERS_SITEMAP_PT, comAuditoriaSeo, sitemapsPt, urlsFichiersSitemapPt, dataLote1, dataLigacoesConcelho, dataLigacoesGrelhaConcelho, comChantiersGrelha, comFotosEquipa, type GroupeSitemapPt } from '@/lib/sitemap-pt-pages'
-import { DATA_AUDITORIA_SEO, DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_CORRECOES_FAQ, DATA_FASE_1, DATA_FASE_2, DATA_FASE_3, DATA_FASE_3_LOT_1, DATA_LIGACOES_DISTRITO, DATA_PAGINAS_AGUEDA, DATA_PONTE_DE_LIMA, DATA_PRECO_CAPOTO, DATA_PRECOS_PINTOR, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS, DATAS_PT } from '@/lib/seo/pt-datas'
+import { FICHIERS_SITEMAP_PT, comAuditoriaSeo, comPrecosSemFonte, sitemapsPt, urlsFichiersSitemapPt, dataLote1, dataLigacoesConcelho, dataLigacoesGrelhaConcelho, comChantiersGrelha, comFotosEquipa, type GroupeSitemapPt } from '@/lib/sitemap-pt-pages'
+import { DATA_AUDITORIA_SEO, DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_CORRECOES_FAQ, DATA_FASE_1, DATA_FASE_2, DATA_FASE_3, DATA_FASE_3_LOT_1, DATA_LIGACOES_DISTRITO, DATA_PAGINAS_AGUEDA, DATA_PONTE_DE_LIMA, DATA_PRECO_CAPOTO, DATA_PRECOS_PINTOR, DATA_PRECOS_SEM_FONTE, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS, DATAS_PT } from '@/lib/seo/pt-datas'
 import { SERVICOS_DISTRITO, cobreDistrito, dataLigacoesServicos, servicosDistritoLigados, servicosDistritoRelacionados } from '@/lib/data/pt-servicos-distrito'
 import { SERVICOS_CONCELHO } from '@/lib/data/pt-servicos-concelho'
 
@@ -392,8 +392,10 @@ describe('1.4 titres et descriptions de la grille (549 pages depuis Viana do Cas
             : METIERS_URGENCIA.has(c.service.slug) ? DATA_FASE_3_LOT_1 : DATA_FASE_3), proprias)
       const attendue = maxi(antes ?? '', abertura)
       // Chantiers réels publiés sur la page (data/seo/local-proof.json) : la date du plus récent l'emporte.
-      // Titre, H1 ou JSON-LD changés par l'audit SEO de décembre 2026 : sa date l'emporte (comAuditoriaSeo).
-      expect(entree?.lastModified, c.slug).toBe(comAuditoriaSeo(`/pt/servicos/${c.slug}/`, comChantiersGrelha(c.service.slug, c.city.slug, attendue ?? '')))
+      // Titre, H1 ou JSON-LD changés par l'audit SEO de décembre 2026 : sa date l'emporte (comAuditoriaSeo) ; puis réponse
+      // « Quanto custa… » sans prix sans source (comPrecosSemFonte, tous les métiers sauf isolamento-termico).
+      const caminho = `/pt/servicos/${c.slug}/`
+      expect(entree?.lastModified, c.slug).toBe(comPrecosSemFonte(caminho, comAuditoriaSeo(caminho, comChantiersGrelha(c.service.slug, c.city.slug, attendue ?? ''))))
       // Grille du distrito do Porto : lien et ancre inchangés par l’extension de la zone, date gardée.
       if (ligacoes && c.city.distrito === 'Porto') expect(ligacoes, c.slug).not.toBe(DATA_ZONA_DISTRITOS)
     }
@@ -410,8 +412,10 @@ describe('1.4 titres et descriptions de la grille (549 pages depuis Viana do Cas
       // Liens vers Ponte de Lima (DATA_PONTE_DE_LIMA), puis vers Viana do Castelo (DATA_VIANA_DO_CASTELO), ajoutés à tous les
       // hubs : la plus récente l'emporte.
       const avecPonteDeLima = [attendue ?? '', DATA_PONTE_DE_LIMA, DATA_VIANA_DO_CASTELO].sort((a, b) => a.localeCompare(b)).at(-1) ?? ''
-      // Puis l'audit SEO de décembre 2026 (hub estores-portoes : palier « , 24h » de son titre).
-      expect(entree?.lastModified, s.slug).toBe(comAuditoriaSeo(`/pt/perto-de-mim/${s.slug}/`, comFotosEquipa(`/pt/perto-de-mim/${s.slug}/`, avecPonteDeLima)))
+      // Puis l'audit SEO de décembre 2026 (hub estores-portoes : palier « , 24h » de son titre), puis la réponse « Quanto
+      // custa… » sans prix sans source (comPrecosSemFonte, tous les hubs sauf isolamento-termico).
+      const caminho = `/pt/perto-de-mim/${s.slug}/`
+      expect(entree?.lastModified, s.slug).toBe(comPrecosSemFonte(caminho, comAuditoriaSeo(caminho, comFotosEquipa(caminho, avecPonteDeLima))))
     }
     // Pages ville des distritos couverts par les pages de district (les 22 depuis le 28/10/2026) : elles les lient (carte
     // « Serviços disponíveis ») ; Águeda : la plus récente de cette date et de celle de ses pages de concelho.
@@ -425,8 +429,10 @@ describe('1.4 titres et descriptions de la grille (549 pages depuis Viana do Cas
       const attendue = villesConcelho.has(city.slug) ? [...propres, ligacoes].sort((a, b) => a.localeCompare(b)).at(-1) : ligacoes || DATA_FASE_3
       // Ponte de Lima et Viana do Castelo : pages ville créées le jour de leur ajout, puis Viana do Castelo ajoutée aux villes
       // voisines de Ponte de Lima (DATA_VIANA_DO_CASTELO) ; résumé des cartes de district à quatre distritos le même jour.
-      // Porto, Maia, Trofa, Póvoa de Varzim : titre et H1 changés par l'audit SEO de décembre 2026 (comAuditoriaSeo).
-      expect(entree?.lastModified, city.slug).toBe(comAuditoriaSeo(`/pt/cidade/${city.slug}/`, ['ponte-de-lima', 'viana-do-castelo'].includes(city.slug) ? DATA_VIANA_DO_CASTELO : attendue ?? ''))
+      // Porto, Maia, Trofa, Póvoa de Varzim : titre et H1 changés par l'audit SEO de décembre 2026 (comAuditoriaSeo). Toutes :
+      // bloc des guides de prix sans fourchette (comPrecosSemFonte).
+      const caminho = `/pt/cidade/${city.slug}/`
+      expect(entree?.lastModified, city.slug).toBe(comPrecosSemFonte(caminho, comAuditoriaSeo(caminho, ['ponte-de-lima', 'viana-do-castelo'].includes(city.slug) ? DATA_VIANA_DO_CASTELO : attendue ?? '')))
     }
     // /pt/cidade/ liste toutes les villes : un lien de plus le jour de l'ajout de Ponte de Lima, puis de Viana do Castelo.
     expect(cidades.find((u) => u.url === `${BASE}/pt/cidade/`)?.lastModified).toBe([DATA_FASE_3, DATA_PONTE_DE_LIMA, DATA_VIANA_DO_CASTELO].sort((a, b) => a.localeCompare(b)).at(-1))
@@ -647,7 +653,8 @@ describe('1.1 sitemaps PT', () => {
       expect(article.datePublished >= '2026-03-18').toBe(true)
       if (article.dateModified) expect(article.dateModified >= article.datePublished).toBe(true)
     }
-    expect(BLOG_ARTICLES.find((a) => a.slug === 'fuga-agua-como-agir')?.dateModified).toBe('2026-10-13')
+    // fuga-agua-como-agir : corrigé le 13/10/2026, puis réécrit sans prix sans source (DATA_PRECOS_SEM_FONTE).
+    expect(BLOG_ARTICLES.find((a) => a.slug === 'fuga-agua-como-agir')?.dateModified).toBe(DATA_PRECOS_SEM_FONTE)
   })
 
   it('audit SEO de décembre 2026 : DATA_AUDITORIA_SEO sur 211 pages de la grille, 4 pages ville, 6 pages statiques, un hub et un article de blog, et seulement elles', () => {
@@ -658,9 +665,15 @@ describe('1.1 sitemaps PT', () => {
     // (« Profissionais certificados » retiré sous le H1, ou titre au nouveau qualificatif), 8 eletricista (« Certificação
     // RECE » ou « Eletricistas certificados » retirés de l'introduction), 11 pedreiro, 8 telhador et 3 isolamento-termico
     // (titre au nouveau qualificatif).
+    // Prix sans source retirés ensuite (DATA_PRECOS_SEM_FONTE, plus récente ou égale) : une page de l'audit qui a aussi
+    // perdu des prix porte cette date-là. Les pages de l'audit se lisent donc dans comAuditoriaSeo (date vide : la date de
+    // l'audit si la page a changé ce jour-là), et leur date dans le sitemap se vérifie à part, page par page.
     const g = sitemapsPt(BASE)
-    const datees = (liste: ReturnType<typeof sitemapsPt>['servicos']) =>
-      liste.filter((u) => u.lastModified === DATA_AUDITORIA_SEO).map((u) => u.url.replace(BASE, '')).sort((a, b) => a.localeCompare(b))
+    const datees = (liste: ReturnType<typeof sitemapsPt>['servicos']) => {
+      const chemins = liste.map((u) => u.url.replace(BASE, '')).filter((c) => comAuditoriaSeo(c, '') === DATA_AUDITORIA_SEO)
+      for (const c of chemins) expect(liste.find((u) => u.url === `${BASE}${c}`)?.lastModified, c).toBe(comPrecosSemFonte(c, DATA_AUDITORIA_SEO))
+      return chemins.sort((a, b) => a.localeCompare(b))
+    }
     expect(datees(g.servicos)).toHaveLength(211)
     const parMetier = (m: string) => datees(g.servicos).filter((u) => u.startsWith(`/pt/servicos/${m}-`)).length
     expect(['ar-condicionado', 'poda-arvores', 'eletricista', 'pedreiro', 'telhador', 'isolamento-termico'].map(parMetier)).toEqual([24, 24, 12, 16, 12, 14])
@@ -669,23 +682,26 @@ describe('1.1 sitemaps PT', () => {
     expect(datees(g.paginas)).toEqual([
       '/pt/', '/pt/como-funciona/', '/pt/condominio/', '/pt/mapa-do-site/', '/pt/mercados/publicar/', '/pt/simulador-orcamento/',
     ])
-    expect(datees(g.blog)).toEqual(['/pt/blog/manutencao-alojamento-local-airbnb-portugal/'])
+    // Article manutencao-alojamento-local-airbnb-portugal : audité ce jour-là, puis réécrit sans prix sans source ; aucun
+    // autre article ne porte la date de l'audit.
+    expect(BLOG_ARTICLES.find((a) => a.slug === 'manutencao-alojamento-local-airbnb-portugal')?.dateModified).toBe(DATA_PRECOS_SEM_FONTE)
+    expect(BLOG_ARTICLES.filter((a) => a.dateModified === DATA_AUDITORIA_SEO && a.dateModified !== (DATA_PRECOS_SEM_FONTE as string))).toEqual([])
     expect(datees(g.hubs)).toEqual(['/pt/perto-de-mim/estores-portoes/'])
-    const dateDe = (path: string) => g.servicos.find((u) => u.url === `${BASE}${path}`)?.lastModified
+    const daAuditoria = (path: string) => datees(g.servicos).includes(path)
     for (const path of ['/pt/servicos/pintor-porto/', '/pt/servicos/canalizador-braga/', '/pt/servicos/pladur-marco-de-canaveses/']) {
-      expect(dateDe(path), path).toBe(DATA_AUDITORIA_SEO)
+      expect(daAuditoria(path), path).toBe(true)
     }
     for (const path of ['/pt/servicos/ar-condicionado-penafiel/', '/pt/servicos/eletricista-braga/', '/pt/servicos/pedreiro-ovar/', '/pt/servicos/poda-arvores-santo-tirso/']) {
-      expect(dateDe(path), path).toBe(DATA_AUDITORIA_SEO)
+      expect(daAuditoria(path), path).toBe(true)
     }
     // Ne datent pas, seuls : « em Marco de Canaveses » au lieu de « no » (pintor), un mot de la FAQ (faz-tudo), le numéro
     // retrouvé dans la description (azulejador de Ponte de Lima).
     for (const path of ['/pt/servicos/eletricista-penafiel/', '/pt/servicos/telhador-matosinhos/', '/pt/servicos/canalizador-ovar/', '/pt/servicos/pintor-marco-de-canaveses/', '/pt/servicos/faz-tudo-penafiel/', '/pt/servicos/azulejador-ponte-de-lima/']) {
-      expect(dateDe(path), path).not.toBe(DATA_AUDITORIA_SEO)
+      expect(daAuditoria(path), path).toBe(false)
     }
   })
 
-  it('lastmod des pages statiques : pages réécrites en phase 3 datées DATA_FASE_3 (sauf /pt/precos/pintor/, date propre), /pt/perto-de-mim/ en phase 2, /pt/precos/ à la date de la décision façade (DATA_PRECOS_PINTOR), les autres en phase 1', () => {
+  it('lastmod des pages statiques : pages réécrites en phase 3 datées DATA_FASE_3, /pt/perto-de-mim/ en phase 2, guides et hub des prix à la date du retrait des prix sans source (DATA_PRECOS_SEM_FONTE), les autres en phase 1', () => {
     const paginas = sitemapsPt(BASE).paginas
     const dateDe = (path: string) => paginas.find((u) => u.url === `${BASE}${path}`)?.lastModified
     // Pages dont le contenu visible change dans le lot 0 ou la phase 4 (dont /pt/urgencia/ : délais rétablis).
@@ -697,25 +713,37 @@ describe('1.1 sitemaps PT', () => {
     const comPonteDeLima = (...d: string[]) => [...d, DATA_PONTE_DE_LIMA, DATA_VIANA_DO_CASTELO].sort((a, b) => a.localeCompare(b)).at(-1)
     expect(dateDe('/pt/servicos/')).toBe(comPonteDeLima(ligacoes))
     // /pt/mapa-do-site/ lie aussi les pages d'Águeda (21/10/2026) : la plus récente des dates.
-    expect(dateDe('/pt/mapa-do-site/')).toBe(comAuditoriaSeo('/pt/mapa-do-site/', comPonteDeLima(ligacoes, DATA_PAGINAS_AGUEDA) ?? ''))
+    // Puis l'audit SEO de décembre 2026, puis les titres d'articles sans prix (comPrecosSemFonte).
+    expect(dateDe('/pt/mapa-do-site/')).toBe(comPrecosSemFonte('/pt/mapa-do-site/', comAuditoriaSeo('/pt/mapa-do-site/', comPonteDeLima(ligacoes, DATA_PAGINAS_AGUEDA) ?? '')))
     for (const path of ['/pt/', '/pt/urgencia/', '/pt/torne-se-parceiro/', '/pt/sobre/', '/pt/como-funciona/', '/pt/condominio/']) {
       expect(dateDe(path), path).toBe(comAuditoriaSeo(path, comPonteDeLima(DATA_FASE_3) ?? ''))
     }
     // Audit SEO de décembre 2026 : contenu changé sur /pt/ (titre, avis fabriqués), /pt/como-funciona/ (étape 02, FAQ),
     // /pt/condominio/ (zone de l'encadré), le plan du site, /pt/mercados/publicar/ et la FAQ de /pt/simulador-orcamento/ ;
-    // /pt/servicos/ n'a eu que l'article corrigé (« na sua zona ») et garde sa date.
-    for (const path of ['/pt/', '/pt/como-funciona/', '/pt/condominio/', '/pt/mapa-do-site/', '/pt/mercados/publicar/', '/pt/simulador-orcamento/']) {
+    // /pt/servicos/ n'a eu que l'article corrigé (« na sua zona ») et garde sa date. Le plan du site et le simulateur ont
+    // ensuite perdu des prix sans source (DATA_PRECOS_SEM_FONTE).
+    for (const path of ['/pt/', '/pt/como-funciona/', '/pt/condominio/', '/pt/mercados/publicar/']) {
       expect(dateDe(path), path).toBe(DATA_AUDITORIA_SEO)
     }
+    for (const path of ['/pt/mapa-do-site/', '/pt/simulador-orcamento/']) expect(dateDe(path), path).toBe(DATA_PRECOS_SEM_FONTE)
     expect(dateDe('/pt/servicos/')).not.toBe(DATA_AUDITORIA_SEO)
-    for (const path of ['/pt/profissionais-verificados/', '/pt/especialidades/', '/pt/precos/canalizador/', '/pt/precos/eletricista/']) {
+    // Le libellé « Guias de preços » de /pt/servicos/ (lien vers /pt/precos/) ne la date pas.
+    expect(dateDe('/pt/servicos/')).not.toBe(DATA_PRECOS_SEM_FONTE)
+    for (const path of ['/pt/profissionais-verificados/', '/pt/especialidades/']) {
       expect(dateDe(path), path).toBe(DATA_FASE_3)
     }
-    // /pt/precos/pintor/ : prix de façade retirés (décision du propriétaire du 23/10/2026), puis phrase qui situe la page
-    // renovação de fachadas dans les trois distritos (28/10/2026). /pt/precos/ : carte pintor passée de 9 à 8 services le
-    // 23/10/2026, inchangée depuis.
-    expect(dateDe('/pt/precos/pintor/')).toBe(DATA_ZONA_DISTRITOS)
-    expect(dateDe('/pt/precos/')).toBe(DATA_PRECOS_PINTOR)
+    // Guides canalizador et eletricista réécrits en phase 3 ; /pt/precos/pintor/ : prix de façade retirés (décision du
+    // propriétaire du 23/10/2026), puis phrase qui situe la page renovação de fachadas dans les trois distritos (28/10/2026) ;
+    // /pt/precos/ : carte pintor passée de 9 à 8 services le 23/10/2026. Puis tous les tableaux de prix retirés (décision du
+    // 19/12/2026) : la plus récente des deux dates.
+    for (const path of ['/pt/precos/canalizador/', '/pt/precos/eletricista/']) {
+      expect(dateDe(path), path).toBe(comPrecosSemFonte(path, DATA_FASE_3))
+    }
+    expect(dateDe('/pt/precos/pintor/')).toBe(comPrecosSemFonte('/pt/precos/pintor/', DATA_ZONA_DISTRITOS))
+    expect(dateDe('/pt/precos/')).toBe(comPrecosSemFonte('/pt/precos/', DATA_PRECOS_PINTOR))
+    for (const path of ['/pt/precos/', '/pt/precos/canalizador/', '/pt/precos/eletricista/', '/pt/precos/pintor/']) {
+      expect(dateDe(path), path).toBe(DATA_PRECOS_SEM_FONTE)
+    }
     expect(DATA_PRECOS_PINTOR > DATA_FASE_3).toBe(true)
     expect(dateDe('/pt/perto-de-mim/')).toBe(comPonteDeLima(DATA_FASE_2))
     expect(dateDe('/pt/contacto/')).toBe(comPonteDeLima(DATA_FASE_1))
