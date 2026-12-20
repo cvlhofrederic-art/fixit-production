@@ -269,17 +269,17 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
           <div className="flex items-center gap-3 mb-3">
             <span className="text-2xl">💰</span>
             <h2 className="font-display text-[clamp(1.5rem,3vw,2rem)] font-bold tracking-tight text-dark">
-              Tabela de preços {emConcelho(city.name)}
+              Preços e orçamentos {emConcelho(city.name)}
             </h2>
           </div>
           <p className="text-text-muted mb-6 max-w-2xl">
-            Consulte os preços de referência para os principais serviços na região.
+            Veja o que conta no preço dos principais serviços e peça um orçamento grátis.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             {[
-              { slug: 'canalizador', name: 'Canalizador', icon: '🚿', range: '30 - 2500€' },
-              { slug: 'eletricista', name: 'Eletricista', icon: '⚡', range: '30 - 1200€' },
-              { slug: 'pintor', name: 'Pintor', icon: '🎨', range: '5 - 1500€' },
+              { slug: 'canalizador', name: 'Canalizador', icon: '🚿' },
+              { slug: 'eletricista', name: 'Eletricista', icon: '⚡' },
+              { slug: 'pintor', name: 'Pintor', icon: '🎨' },
             ].map(guide => (
               <Link
                 key={guide.slug}
@@ -288,8 +288,7 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
               >
                 <span className="text-3xl block mb-3">{guide.icon}</span>
                 <h3 className="font-display font-bold text-dark group-hover:text-yellow transition-colors mb-1">Preços {guide.name}</h3>
-                <span className="text-sm text-text-muted block mb-2">Faixa: {guide.range}</span>
-                <span className="text-yellow font-semibold text-sm">Ver tabela →</span>
+                <span className="text-yellow font-semibold text-sm">Ver o guia →</span>
               </Link>
             ))}
           </div>

@@ -220,6 +220,25 @@ export const DATA_VIANA_DO_CASTELO = '2026-12-15'
  */
 export const DATA_AUDITORIA_SEO = '2026-12-19'
 
+/**
+ * Prix sans source du marché PT retirés (décision du propriétaire du 19/12/2026 sur le relevé, règle 0.2 : aucune donnée
+ * inventée ; dans ces pages, seul reste le prix du capoto, 53 à 58 €/m² sans IVA, donné par le propriétaire) : jour de la
+ * mise en production de
+ * - la réponse « Quanto custa… » de la FAQ des 20 métiers autres que isolamento-termico (`SERVICES[].faqs` de
+ *   lib/data/seo-pages-data.ts), donc leurs pages de la grille et les 19 hubs /pt/perto-de-mim/{metier}/ qui l'affichent
+ *   (pas celui du canalizador, qui montre la FAQ du picheleiro) ;
+ * - les pages ville (bloc des guides de prix : fourchettes retirées) ;
+ * - /pt/precos/ et ses trois guides (tableaux de prix retirés), /pt/simulador-orcamento/ (fourchettes et FAQ),
+ *   /pt/mapa-do-site/ (titres d'articles) et /pt/blog/ (titres et introductions) : `comPrecosSemFonte` de
+ *   lib/sitemap-pt-pages.ts ;
+ * - les articles de blog réécrits, par leur `dateModified`.
+ * Une page qui n'affiche qu'un titre ou une introduction d'article changés dans une carte (« Artigos úteis » des pages
+ * isolamento-termico, « Artigos relacionados » de quatre articles non réécrits) ou un libellé de lien (« Guias de preços »
+ * de /pt/servicos/) ne change pas de date. Jamais antérieure à DATA_AUDITORIA_SEO
+ * (test) ; à reporter au jour réel de la fusion, avec la ligne correspondante de docs/seo/journal-pt.md.
+ */
+export const DATA_PRECOS_SEM_FONTE = '2026-12-20'
+
 // Les articles de blog portent leur propre date (dateModified, sinon datePublished,
 // lib/data/seo-pages-data.ts) ; `blog` ne vaut que pour l'index /pt/blog/. `paginas` est la date
 // par défaut des pages statiques, surchargée par page dans lib/sitemap-pt-pages.ts.

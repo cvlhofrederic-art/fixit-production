@@ -163,7 +163,7 @@ function buildContent(): string {
     ['/fr/a-propos/', 'A propos Vitfix FR'],
     ['/pt/como-funciona/', 'Comment ca marche PT'],
     ['/fr/comment-ca-marche/', 'Comment ca marche FR'],
-    ['/pt/precos/', 'Tabela precos servicos PT 2026'],
+    ['/pt/precos/', 'Guias de precos servicos PT'],
     ['/fr/simulateur-devis/', 'Simulateur devis FR avec prix 2026'],
     ['/pt/condominio/', 'Servicos para condominios B2B PT'],
     ['/fr/copropriete/', 'Services copropriete B2B FR'],
