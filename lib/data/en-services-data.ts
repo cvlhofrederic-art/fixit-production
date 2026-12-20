@@ -182,7 +182,7 @@ export const EN_SERVICE_PAGES: EnServicePage[] = [
     faqs: [
       { question: 'What kind of jobs can a handyman do?', answer: 'Our handymen handle a wide range of tasks: furniture assembly, painting, minor plumbing and electrical work, door/window repairs, shelving, TV mounting, tiling repairs, and general property maintenance.' },
       { question: 'How much does a handyman cost in Porto?', answer: 'The price depends on the job: the type of task, its complexity, the materials and the time needed. You receive a free, detailed quote before any work starts.' },
-      { question: 'Can I book a handyman for my Airbnb turnover?', answer: 'Yes. Quick repairs between guest stays can be arranged on request. Report the issue on WhatsApp with photos and we coordinate the repair.' },
+      { question: 'Can I book a handyman for my Airbnb turnover?', answer: 'Yes. Our handymen can handle quick repairs between guest stays, on request. Report the issue on WhatsApp with photos.' },
     ],
     schemaServiceType: 'HomeRepair',
     ptEquivalentSlug: null,
@@ -237,7 +237,7 @@ export const EN_SERVICE_PAGES: EnServicePage[] = [
     metaDescription: 'Property maintenance services in Porto for Airbnb hosts, landlords and investors. Visits on request, emergency repairs, WhatsApp updates. English-speaking team.',
     canonicalPath: '/en/property-maintenance-porto/',
     heroTitle: 'Property Maintenance in Porto',
-    heroSubtitle: 'Keep your rental property, Airbnb or investment in perfect condition. Maintenance visits on request, emergency repairs and repair coordination via WhatsApp.',
+    heroSubtitle: 'Keep your rental property, Airbnb or investment in perfect condition. Maintenance visits on request, emergency repairs and WhatsApp updates.',
     features: [
       { icon: '\ud83c\udfe0', title: 'Maintenance Visits', description: 'Maintenance visits on request to keep your property in top condition.' },
       { icon: '\ud83d\udd11', title: 'Access Coordination', description: 'We arrange access for repairs with your tenant or on-site contact when you are not in Porto.' },
@@ -255,9 +255,9 @@ export const EN_SERVICE_PAGES: EnServicePage[] = [
     ],
     coverageAreas: ['Porto', 'Vila Nova de Gaia', 'Matosinhos', 'Maia', 'Gondomar', 'Valongo'],
     faqs: [
-      { question: 'How does the property maintenance service work?', answer: 'You report an issue or request a visit on WhatsApp, with photos if possible. We send you a free quote, coordinate the repair once you approve it and keep you updated with photos via WhatsApp or email.' },
+      { question: 'How does the property maintenance service work?', answer: 'You report an issue or request a visit on WhatsApp, with photos if possible. We send you a free quote, carry out the repair once you approve it and keep you updated with photos via WhatsApp or email.' },
       { question: 'I live outside Portugal. Can you take care of repairs at my property?', answer: 'Absolutely. We handle everything from maintenance visits on request to emergency repairs, keeping you informed remotely.' },
-      { question: 'Can you help Airbnb hosts between guest stays?', answer: 'Yes. Quick repairs between guest stays can be arranged on request: report the issue on WhatsApp with photos and we coordinate the repair.' },
+      { question: 'Can you help Airbnb hosts between guest stays?', answer: 'Yes. We handle quick repairs between guest stays, on request: report the issue on WhatsApp with photos.' },
     ],
     schemaServiceType: 'PropertyMaintenance',
     ptEquivalentSlug: null,
@@ -317,7 +317,7 @@ export const EN_SERVICE_PAGES: EnServicePage[] = [
       { icon: '\ud83c\uddec\ud83c\udde7', title: 'Full English Communication', description: 'Every step in English with our team, from the first visit to the final handover.' },
       { icon: '\ud83d\udcb0', title: 'Free Detailed Quote', description: 'Clear, itemised quotation with no commitment. Transparent pricing with no hidden costs.' },
       { icon: '\u2705', title: 'Verified Professionals', description: 'Every tradesperson has their identity, qualifications and RC Pro insurance verified.' },
-      { icon: '\ud83d\udccb', title: 'Turnkey Project Management', description: 'We coordinate the project from start to finish: the different trades, materials sourcing and the final clean.' },
+      { icon: '\ud83d\udccb', title: 'Turnkey Project Management', description: 'We handle everything: multi-trade coordination, materials sourcing and final clean.' },
     ],
     problemsWeSolve: [
       'Just bought an apartment in Porto and need full renovation',

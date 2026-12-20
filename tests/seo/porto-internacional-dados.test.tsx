@@ -33,9 +33,10 @@
 // sur les métadonnées de la page d'urgence ; une contre-épreuve vérifie qu'ils attrapent les formules retirées par l'audit
 // et celles relevées en relecture.
 // Gardés : les délais de réponse, confirmés par le propriétaire le 13/10/2026 ; la garantie des travaux (« Conformité
-// Garantie », « avec garantie sur les travaux »), Vitfix ayant sa propre équipe (rappel du propriétaire le 19/12/2026) ;
-// autant de blocs sur les pages d'entretien. Avis et clientèle affirmée du texte rendu :
-// tests/seo/pt-sinais-confianca.test.tsx.
+// Garantie », « avec garantie sur les travaux ») et « nous faisons » là où l'équipe fait le travail (« We handle
+// everything » sans les permis, réparations faites par Vitfix plutôt que coordonnées), Vitfix ayant sa propre équipe
+// (rappel du propriétaire le 19/12/2026) ; autant de blocs sur les pages d'entretien. Avis et clientèle affirmée du texte
+// rendu : tests/seo/pt-sinais-confianca.test.tsx.
 
 import React from 'react'
 import { describe, it, expect, vi } from 'vitest'
@@ -396,6 +397,54 @@ describe('pages Porto du sitemap 3 : ni prix, ni certification, ni marché inven
     for (const garantie of ['Conformité Garantie', 'avec garantie sur les travaux', 'Gegarandeerde Conformiteit', 'Conformidad Garantizada', 'verificado con garantía']) {
       expect(tout, garantie).toContain(garantie)
     }
+  })
+
+  it('« nous faisons », pas « nous coordonnons » : réparations et chantiers que #1045 présentait comme coordonnés ou organisés par Vitfix, lus à leur place (Vitfix a sa propre équipe, rappel du propriétaire le 19/12/2026)', () => {
+    const champsDe = (chemin: string) => new Map(textes(PAGES.find((page) => page.canonicalPath === chemin)))
+    /** Le champ `nom` voisin du premier champ dont le chemin et le texte correspondent (titre → description, question → réponse). */
+    const voisin = (chemin: string, champ: RegExp, texte: RegExp, nom: string) => {
+      const champs = champsDe(chemin)
+      const trouve = [...champs].find(([c, t]) => champ.test(c) && texte.test(t))
+      return trouve ? (champs.get(trouve[0].replace(/[^.]+$/, nom)) ?? '') : ''
+    }
+    const carte = (chemin: string) =>
+      voisin(chemin, /^features\.\d+\.title$/, /^(Turnkey Project( Management)?|Clé en Main|Llave en Mano)$/, 'description')
+    const faq = (chemin: string, question: RegExp) => voisin(chemin, /^faqs\.\d+\.question$/, question, 'answer')
+    const airbnb = (chemin: string) => faq(chemin, /Airbnb/)
+    const champ = (chemin: string, nom: string) => champsDe(chemin).get(nom) ?? ''
+    const [fr, nl, es] = ['/fr/entretien-appartement-porto/', '/nl/appartement-onderhoud-porto/', '/es/mantenimiento-apartamento-oporto/']
+    // [où, texte lu, ce qu'il doit dire] : dix-sept textes de #1045 ; seize disent que l'équipe fait le travail, le
+    // sous-titre ne parle plus de coordination.
+    const lus: Array<[string, string, string]> = [
+      ['/en/apartment-renovation-porto/ carte clé en main', carte('/en/apartment-renovation-porto/'), 'We handle everything:'],
+      ['/fr/travaux-appartement-porto/ carte clé en main', carte('/fr/travaux-appartement-porto/'), 'On gère tout :'],
+      ['/nl/appartement-renovatie-porto/ carte clé en main', carte('/nl/appartement-renovatie-porto/'), 'Wij regelen alles:'],
+      ['/es/reformas-apartamento-oporto/ carte clé en main', carte('/es/reformas-apartamento-oporto/'), 'Lo gestionamos todo:'],
+      ['/en/handyman-porto/ FAQ Airbnb', airbnb('/en/handyman-porto/'), 'Our handymen can handle quick repairs between guest stays'],
+      ['/en/property-maintenance-porto/ FAQ Airbnb', airbnb('/en/property-maintenance-porto/'), 'We handle quick repairs between guest stays'],
+      ['/en/property-maintenance-porto/ sous-titre', champ('/en/property-maintenance-porto/', 'heroSubtitle'), 'emergency repairs and WhatsApp updates'],
+      ['/en/property-maintenance-porto/ FAQ « How does… work? »', faq('/en/property-maintenance-porto/', /^How does/), 'carry out the repair once you approve it'],
+      [`${fr} FAQ Airbnb`, airbnb(fr), 'avec des photos, nous intervenons.'],
+      [`${fr} introduction`, champ(fr, 'introText'), 'nous effectuons des visites de contrôle et les petites réparations courantes'],
+      [`${fr} introduction`, champ(fr, 'introText'), 'sur place et nous intervenons, puis vous recevez'],
+      [`${nl} FAQ Airbnb`, airbnb(nl), 'en wij voeren het werk uit.'],
+      [`${nl} introduction`, champ(nl, 'introText'), 'voeren wij controlebezoeken en kleine reparaties uit'],
+      [`${nl} introduction`, champ(nl, 'introText'), 'ter plaatse en voeren de reparatie uit, waarna u'],
+      [`${es} FAQ Airbnb`, airbnb(es), 'y realizamos el trabajo.'],
+      [`${es} introduction`, champ(es, 'introText'), 'realizamos visitas de revisión y pequeñas reparaciones habituales'],
+      [`${es} introduction`, champ(es, 'introText'), 'realizamos la reparación y usted recibe'],
+    ]
+    // Les tournures de #1045, dans ces mêmes champs ; la coordination des corps de métier et celle de l'accès restent. Les
+    // « coordonner » et « mettre en relation » d'avant #1045 (carte « Remote Management », FAQ plombier « Nous coordonnons
+    // l'intervention directement avec votre locataire », « Nous coordonnons vos chantiers de A à Z »…) ne sont pas lus :
+    // à la décision du propriétaire.
+    const ORGANISATEUR =
+      /\bcoordinate the (?:project|repair)\b|\brepair coordination\b|\bcan be arranged on request\b|\bnous coordonnons (?:tout le chantier|la réparation|l'intervention)|\bnous organisons des visites\b|\bwij coördineren (?:het hele project|de reparatie|de interventie)\b|\borganiseren wij\b|\bcoordinamos (?:toda la obra|la reparación|la intervención)|\borganizamos visitas\b/i
+    // Un seul toEqual : sur des données fautives, chaque écart apparaît à la fois.
+    expect({
+      manquants: lus.filter(([, texte, attendu]) => !texte.includes(attendu)).map(([ou, , attendu]) => `${ou} : ${attendu}`),
+      organisateur: [...new Set(lus.filter(([, texte]) => ORGANISATEUR.test(texte)).map(([ou]) => ou))],
+    }).toEqual({ manquants: [], organisateur: [] })
   })
 
   it('pages d’entretien : autant de blocs qu’avant, aux contenus vrais (visites et réparations sur demande, WhatsApp)', () => {
