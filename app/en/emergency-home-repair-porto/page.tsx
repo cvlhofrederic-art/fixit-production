@@ -4,6 +4,7 @@ import QuoteRequestForm from '@/components/en/QuoteRequestForm'
 import TrustSignals from '@/components/en/TrustSignals'
 import { PHONE_PT } from '@/lib/constants'
 import { ENTITE_PT } from '@/lib/seo/entite-pt'
+import { serialiserJsonLd } from '@/lib/seo/json-ld'
 
 export const metadata: Metadata = {
   title: 'Emergency Home Repair in Porto | Available Now',
@@ -47,7 +48,7 @@ export default function AdsLandingPage() {
 
   return (
     <div className="min-h-screen bg-warm-gray">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serialiserJsonLd(jsonLd) }} />
 
       {/* Minimal header — logo only */}
       <header className="bg-white border-b border-border/30 py-4">

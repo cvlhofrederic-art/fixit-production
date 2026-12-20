@@ -7,6 +7,7 @@ import { PORTO_COVERAGE_AREAS } from '@/lib/data/investor-pages-data'
 import EmergencyBlock from '@/components/en/EmergencyBlock'
 import { PHONE_PT } from '@/lib/constants'
 import { ENTITE_PT } from '@/lib/seo/entite-pt'
+import { serialiserJsonLd } from '@/lib/seo/json-ld'
 
 // Labels per locale
 const LABELS: Record<string, {
@@ -21,6 +22,10 @@ const LABELS: Record<string, {
   phone: string
   orWhatsApp: string
   learnMore: string
+  emergencyService: string
+  // Message WhatsApp prérempli, dans une langue que l'équipe lit : en anglais pour les pages nl.
+  whatsappMessage: string
+  breadcrumbLabel: string
 }> = {
   fr: {
     services: 'Nos Services',
@@ -34,6 +39,9 @@ const LABELS: Record<string, {
     phone: 'Appeler',
     orWhatsApp: 'Ou contactez-nous par WhatsApp',
     learnMore: 'En savoir plus',
+    emergencyService: 'r\u00e9paration',
+    whatsappMessage: 'Bonjour VITFIX, j\'ai besoin d\'aide pour mon bien \u00e0 Porto',
+    breadcrumbLabel: 'Fil d\'Ariane',
   },
   nl: {
     services: 'Onze Diensten',
@@ -47,6 +55,9 @@ const LABELS: Record<string, {
     phone: 'Bellen',
     orWhatsApp: 'Of neem contact op via WhatsApp',
     learnMore: 'Meer informatie',
+    emergencyService: 'reparatie',
+    whatsappMessage: 'Hello VITFIX, I need help with my property in Porto',
+    breadcrumbLabel: 'Kruimelpad',
   },
   es: {
     services: 'Nuestros Servicios',
@@ -60,6 +71,9 @@ const LABELS: Record<string, {
     phone: 'Llamar',
     orWhatsApp: 'O cont\u00e1ctenos por WhatsApp',
     learnMore: 'M\u00e1s informaci\u00f3n',
+    emergencyService: 'reparaci\u00f3n',
+    whatsappMessage: 'Hola VITFIX, necesito ayuda con mi propiedad en Oporto',
+    breadcrumbLabel: 'Ruta de navegaci\u00f3n',
   },
 }
 
@@ -125,10 +139,10 @@ export default function InvestorPageTemplate({ page }: { page: InvestorPage }) {
 
   return (
     <div className="min-h-screen bg-warm-gray">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serialiserJsonLd(jsonLd) }} />
 
       {/* Breadcrumb */}
-      <nav className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6" aria-label="Breadcrumb">
+      <nav className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6" aria-label={labels.breadcrumbLabel}>
         <ol className="flex items-center gap-2 text-sm text-text-muted">
           <li><Link href={`${localePrefix}/`} className="hover:text-yellow transition-colors">VITFIX</Link></li>
           <li><span className="mx-1">/</span></li>
@@ -225,7 +239,7 @@ export default function InvestorPageTemplate({ page }: { page: InvestorPage }) {
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
               <a
-                href={`https://wa.me/${PHONE_PT.replace('+', '')}?text=Hello%20VITFIX%2C%20I%20need%20help%20with%20my%20property%20in%20Porto`}
+                href={`https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(labels.whatsappMessage)}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center justify-center gap-2 bg-[#25D366] text-white font-display font-bold rounded-full px-8 py-4 text-base hover:bg-[#20BD5A] hover:-translate-y-0.5 transition-all shadow-lg"
@@ -291,7 +305,7 @@ export default function InvestorPageTemplate({ page }: { page: InvestorPage }) {
       {/* Emergency Block */}
       <section className="py-12 md:py-16">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          <EmergencyBlock serviceType="home repair" locale={page.locale as 'en' | 'es' | 'nl'} />
+          <EmergencyBlock serviceType={labels.emergencyService} locale={page.locale} />
         </div>
       </section>
 

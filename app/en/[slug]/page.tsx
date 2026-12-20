@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation'
 import { EN_SERVICE_PAGES, getEnServicePage, getAllEnServiceSlugs } from '@/lib/data/en-services-data'
 import { PHONE_PT } from '@/lib/constants'
 import { ENTITE_PT } from '@/lib/seo/entite-pt'
+import { serialiserJsonLd } from '@/lib/seo/json-ld'
 import TrustSignals from '@/components/en/TrustSignals'
 import EmergencyBlock from '@/components/en/EmergencyBlock'
 import QuoteRequestForm from '@/components/en/QuoteRequestForm'
@@ -88,7 +89,7 @@ export default async function EnServicePage({ params }: { params: Promise<{ slug
 
   return (
     <div className="min-h-screen bg-warm-gray">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serialiserJsonLd(jsonLd) }} />
 
       {/* ── HERO ── */}
       <section className="pt-16 pb-12 md:pt-20 md:pb-16" style={{ background: 'linear-gradient(135deg, rgba(255,214,0,0.08) 0%, #fff 40%, #F5F3EF 100%)' }}>
@@ -199,7 +200,7 @@ export default async function EnServicePage({ params }: { params: Promise<{ slug
             </h2>
           </div>
           <p className="text-text-muted mb-6">
-            Our verified {page.serviceType.toLowerCase()}s serve the following areas:
+            Our verified professionals serve the following areas:
           </p>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {page.coverageAreas.map(city => (
@@ -284,7 +285,7 @@ export default async function EnServicePage({ params }: { params: Promise<{ slug
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <a
-              href={`https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(`Hi VITFIX, I need ${page.serviceType} in Porto`)}`}
+              href={`https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(`Hi VITFIX, I need help in Porto. Service: ${page.serviceType}`)}`}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center justify-center gap-2 bg-[#25D366] text-white font-display font-bold rounded-full px-8 py-4 text-base hover:bg-[#20BD5A] hover:-translate-y-0.5 transition-all shadow-lg"

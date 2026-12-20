@@ -58,7 +58,7 @@ Les travaux les plus courants à Porto incluent la rénovation de salles de bain
     features: [
       { icon: '🏗️', title: 'Rénovation Complète', description: 'Cuisine, salle de bain, sols, peinture, rénovation intégrale de votre bien à Porto.' },
       { icon: '📱', title: 'Suivi à Distance', description: 'Photos et vidéos WhatsApp à chaque étape. Gérez vos travaux depuis la France.' },
-      { icon: '🇫🇷', title: 'Communication Française', description: 'Échangez en français avec notre équipe. Devis et factures en français.' },
+      { icon: '🇫🇷', title: 'Communication Française', description: 'Échangez en français avec notre équipe pendant tout le chantier.' },
       { icon: '💰', title: 'Devis Gratuit Détaillé', description: 'Estimation claire et détaillée sans engagement. Prix transparents, sans surprise.' },
       { icon: '✅', title: 'Artisans Vérifiés', description: 'Identité, qualifications et assurance RC Pro vérifiées.' },
       { icon: '📋', title: 'Clé en Main', description: 'Nous coordonnons tout le chantier : corps de métier, suivi des travaux, nettoyage final.' },
@@ -119,7 +119,7 @@ Les interventions les plus courantes incluent : réparation de fuites, déboucha
       { question: 'Combien coûte un plombier à Porto ?', answer: 'Le prix dépend de l\'intervention : type de réparation, accès aux canalisations, pièces à remplacer et urgence. Il figure dans un devis gratuit et détaillé, remis avant tout travail.' },
       { question: 'Pouvez-vous intervenir en urgence le week-end ?', answer: 'Oui, nos plombiers d\'urgence sont disponibles 7j/7, y compris week-ends et jours fériés. Le prix d\'une intervention hors horaires ouvrés figure dans le devis gratuit, remis avant l\'intervention.' },
       { question: 'Je suis en France et mon locataire signale une fuite. Que faire ?', answer: 'Contactez-nous par WhatsApp avec les photos du problème. Nous coordonnons l\'intervention directement avec votre locataire ou gestionnaire, et vous tenons informé à chaque étape.' },
-      { question: 'Les plombiers parlent-ils français ?', answer: 'Notre équipe de coordination communique en français. Les plombiers eux-mêmes parlent portugais, mais toute la communication avec vous (devis, suivi, facture) se fait en français.' },
+      { question: 'Les plombiers parlent-ils français ?', answer: 'Les plombiers parlent portugais, mais notre équipe de coordination parle français : elle échange avec vous en français pendant toute l\'intervention.' },
     ],
     ctaTitle: 'Devis Plomberie Gratuit',
     ctaText: 'Décrivez votre problème de plomberie et recevez un devis sous 24h.',
@@ -161,7 +161,7 @@ Pour les investisseurs français qui rénovent un bien à Porto, nous proposons 
     whyChooseUs: [
       { title: 'Électriciens Vérifiés', text: 'Identité, qualifications et assurance RC Pro de chaque électricien sont vérifiées.' },
       { title: 'Conformité Garantie', text: 'Travaux conformes aux normes portugaises, détaillés dans le devis et la facture.' },
-      { title: 'Documentation Française', text: 'Devis, rapports et factures fournis en français pour votre comptabilité.' },
+      { title: 'Communication en Français', text: 'Échangez en français avec notre équipe à chaque étape de l\'intervention.' },
     ],
     faqs: [
       { question: 'Mon appartement à Porto a un vieux tableau électrique. Faut-il le changer ?', answer: 'Un électricien peut contrôler votre tableau et vous dire s\'il doit être mis aux normes ou remplacé. Le prix dépend de l\'état de l\'installation et des travaux nécessaires ; il figure dans un devis gratuit et détaillé, remis avant tout travail.' },
@@ -208,7 +208,7 @@ Vous n'avez pas à vous déplacer pour un artisan : signalez le problème par Wh
     whyChooseUs: [
       { title: 'Partenaire de Confiance', text: 'Un seul interlocuteur pour votre bien à Porto : visites, accès, réparations et urgences.' },
       { title: 'Réactivité Garantie', text: 'Réponse sous 2h pour les urgences, intervention sous 24h pour les réparations planifiées.' },
-      { title: 'Tout en Français', text: 'Communication, rapports, devis et factures entièrement en français.' },
+      { title: 'Communication en Français', text: 'Échangez en français avec notre équipe : visites, réparations et urgences.' },
     ],
     faqs: [
       { question: 'Combien coûte l\'entretien de mon appartement ?', answer: 'Le prix dépend de votre bien et des interventions demandées : visite de contrôle, petites réparations, urgence. Il figure dans un devis gratuit et détaillé, remis avant tout travail.' },
@@ -239,7 +239,7 @@ export const NL_INVESTOR_PAGES: InvestorPage[] = [
     serviceKey: 'renovation',
     locale: 'nl',
     slug: 'appartement-renovatie-porto',
-    metaTitle: 'Appartement Renovatie Porto | Nederlandse Service | VITFIX',
+    metaTitle: 'Appartement Renovatie Porto | Begeleiding op Afstand | VITFIX',
     metaDescription: 'Appartement renoveren in Porto? VITFIX regelt het. Betrouwbare vakmensen, gratis offerte, begeleiding op afstand. Ideaal voor Nederlandse investeerders in Portugal.',
     canonicalPath: '/nl/appartement-renovatie-porto/',
     heroTitle: 'Appartement Renovatie in Porto voor Nederlandse Investeerders',
@@ -254,7 +254,7 @@ De meest voorkomende werkzaamheden zijn: badkamer- en keukenrenovatie, binnensch
     features: [
       { icon: '🏗️', title: 'Complete Renovatie', description: 'Keuken, badkamer, vloeren, schilderwerk, totale renovatie van uw woning in Porto.' },
       { icon: '📱', title: 'Begeleiding op Afstand', description: 'WhatsApp foto\'s en video\'s bij elke stap. Beheer uw verbouwing vanuit Nederland.' },
-      { icon: '🇬🇧', title: 'Engelse Communicatie', description: 'Alle communicatie in het Engels. Offertes en facturen in het Engels.' },
+      { icon: '🇬🇧', title: 'Engelse Communicatie', description: 'Alle communicatie met ons team verloopt in het Engels.' },
       { icon: '💰', title: 'Gratis Offerte', description: 'Duidelijke, gedetailleerde offerte zonder verplichtingen. Transparante prijzen.' },
       { icon: '✅', title: 'Geverifieerde Vakmensen', description: 'Identiteit, kwalificaties en beroepsaansprakelijkheidsverzekering (RC Pro) geverifieerd.' },
       { icon: '📋', title: 'Turnkey Project', description: 'Wij coördineren het hele project: de vakmensen, de voortgang en de eindschoonmaak.' },
@@ -315,7 +315,7 @@ Veelvoorkomende klussen: lekdetectie en reparatie, ontstopping van afvoeren, boi
       { question: 'Wat kost een loodgieter in Porto?', answer: 'De prijs hangt af van de klus: soort reparatie, bereikbaarheid van de leidingen, te vervangen onderdelen en urgentie. Die prijs staat in een gratis, gedetailleerde offerte die u ontvangt voordat er werk begint.' },
       { question: 'Kunnen jullie in het weekend komen voor een noodgeval?', answer: 'Ja, onze spoedloodgieters zijn 7 dagen per week beschikbaar, inclusief weekenden en feestdagen. De prijs van een interventie buiten kantooruren staat in de gratis offerte die u vooraf ontvangt.' },
       { question: 'Mijn huurder meldt een lekkage en ik ben in Nederland. Wat nu?', answer: 'Stuur ons een WhatsApp met foto\'s van het probleem. Wij coördineren de interventie direct met uw huurder of beheerder en houden u op de hoogte bij elke stap.' },
-      { question: 'Spreken de loodgieters Engels?', answer: 'Ons coördinatieteam communiceert in het Engels. De loodgieters spreken Portugees, maar alle communicatie met u (offertes, updates, facturen) verloopt in het Engels.' },
+      { question: 'Spreken de loodgieters Engels?', answer: 'De loodgieters spreken Portugees, maar ons coördinatieteam spreekt Engels: het communiceert met u in het Engels tijdens de hele interventie.' },
     ],
     ctaTitle: 'Gratis Loodgieter Offerte',
     ctaText: 'Beschrijf uw loodgietersprobleem en ontvang binnen 24 uur een offerte.',
@@ -339,7 +339,7 @@ Veelvoorkomende klussen: lekdetectie en reparatie, ontstopping van afvoeren, boi
     canonicalPath: '/nl/elektricien-porto/',
     heroTitle: 'Betrouwbare Elektricien in Porto',
     heroSubtitle: 'Installatie, reparatie en elektrische inspectie door geverifieerde professionals. Engelse communicatie voor Nederlandse en Belgische eigenaren.',
-    introText: `De elektrische installatie is een cruciaal aspect van elk vastgoedinvestering in Porto. Oudere gebouwen in het historische centrum hebben vaak een volledige vernieuwing van de meterkast nodig, terwijl appartementen bestemd voor Airbnb-verhuur moeten voldoen aan de Portugese veiligheidsnormen.
+    introText: `De elektrische installatie is een cruciaal aspect van elke vastgoedinvestering in Porto. Oudere gebouwen in het historische centrum hebben vaak een volledige vernieuwing van de meterkast nodig, terwijl appartementen bestemd voor Airbnb-verhuur moeten voldoen aan de Portugese veiligheidsnormen.
 
 VITFIX verbindt Nederlandse en Belgische eigenaren met geverifieerde elektriciens in de hele metropoolregio Porto. Voordat een elektricien zich bij ons netwerk aansluit, worden zijn identiteit, kwalificaties en beroepsaansprakelijkheidsverzekering (RC Pro) geverifieerd.
 
@@ -357,7 +357,7 @@ Voor Nederlandse investeerders die een woning renoveren in Porto bieden wij een 
     whyChooseUs: [
       { title: 'Geverifieerde Elektriciens', text: 'Identiteit, kwalificaties en beroepsaansprakelijkheidsverzekering (RC Pro) van elke elektricien worden geverifieerd.' },
       { title: 'Gegarandeerde Conformiteit', text: 'Werkzaamheden conform Portugese normen, beschreven in de offerte en de factuur.' },
-      { title: 'Engelse Documentatie', text: 'Offertes, rapporten en facturen in het Engels voor uw administratie.' },
+      { title: 'Engelse Communicatie', text: 'Ons team communiceert met u in het Engels, in elke fase van de werkzaamheden.' },
     ],
     faqs: [
       { question: 'Mijn appartement in Porto heeft een oude meterkast. Moet die vervangen worden?', answer: 'Een elektricien kan uw meterkast controleren en u zeggen of die vernieuwd of vervangen moet worden. De prijs hangt af van de staat van de installatie en de benodigde werkzaamheden; die staat in een gratis, gedetailleerde offerte die u ontvangt voordat er werk begint.' },
@@ -404,7 +404,7 @@ U hoeft niet te reizen voor een vakman: meld het probleem via WhatsApp met foto'
     whyChooseUs: [
       { title: 'Betrouwbare Partner', text: 'Eén aanspreekpunt voor uw woning in Porto: bezoeken, toegang, reparaties en noodgevallen.' },
       { title: 'Gegarandeerde Reactiesnelheid', text: 'Antwoord binnen 2 uur voor noodgevallen, interventie binnen 24 uur voor geplande reparaties.' },
-      { title: 'Alles in het Engels', text: 'Communicatie, rapporten, offertes en facturen volledig in het Engels.' },
+      { title: 'Communicatie in het Engels', text: 'Ons team communiceert in het Engels: bezoeken, reparaties en noodgevallen.' },
     ],
     faqs: [
       { question: 'Wat kost het onderhoud van mijn appartement?', answer: 'De prijs hangt af van uw woning en de gevraagde interventies: controlebezoek, kleine reparaties, noodgeval. Die prijs staat in een gratis, gedetailleerde offerte die u ontvangt voordat er werk begint.' },
@@ -450,7 +450,7 @@ Las obras más habituales incluyen: reforma de baños y cocinas, pintura interio
     features: [
       { icon: '🏗️', title: 'Reforma Integral', description: 'Cocina, baño, suelos, pintura, renovación completa de su vivienda en Oporto.' },
       { icon: '📱', title: 'Seguimiento a Distancia', description: 'Fotos y vídeos por WhatsApp en cada etapa. Gestione su obra desde España.' },
-      { icon: '🇬🇧', title: 'Comunicación en Inglés', description: 'Toda la comunicación en inglés. Presupuestos y facturas en inglés.' },
+      { icon: '🇪🇸', title: 'Comunicación en Español', description: 'Hable en español con nuestro equipo durante toda la obra.' },
       { icon: '💰', title: 'Presupuesto Gratis', description: 'Estimación clara y detallada sin compromiso. Precios transparentes.' },
       { icon: '✅', title: 'Profesionales Verificados', description: 'Identidad, cualificaciones y seguro de responsabilidad civil profesional (RC Pro) verificados.' },
       { icon: '📋', title: 'Llave en Mano', description: 'Coordinamos toda la obra: los gremios, el seguimiento de los trabajos y la limpieza final.' },
@@ -483,13 +483,13 @@ Las obras más habituales incluyen: reforma de baños y cocinas, pintura interio
     locale: 'es',
     slug: 'fontanero-oporto',
     metaTitle: 'Fontanero Oporto | Servicio Rápido y Fiable | VITFIX',
-    metaDescription: 'Fontanero en Oporto para propietarios españoles. Averías, fugas, instalaciones sanitarias. Servicio en inglés, presupuesto gratis, intervención rápida.',
+    metaDescription: 'Fontanero en Oporto para propietarios españoles. Averías, fugas, instalaciones sanitarias. Servicio en español, presupuesto gratis, intervención rápida.',
     canonicalPath: '/es/fontanero-oporto/',
     heroTitle: 'Fontanero Profesional en Oporto',
-    heroSubtitle: '¿Fuga de agua, atasco o avería del calentador? Nuestros fontaneros verificados intervienen rápidamente en todo Oporto. Comunicación en inglés garantizada.',
+    heroSubtitle: '¿Fuga de agua, atasco o avería del calentador? Nuestros fontaneros verificados intervienen rápidamente en todo Oporto. Comunicación en español garantizada.',
     introText: `Encontrar un fontanero de confianza en Oporto como propietario español puede ser complicado. La barrera del idioma, el desconocimiento de la normativa local y la dificultad para comparar precios son problemas reales. VITFIX los resuelve todos.
 
-Nuestra red de fontaneros verificados cubre toda la zona metropolitana de Oporto: desde el centro histórico hasta Vila Nova de Gaia, pasando por Matosinhos, Maia y Gondomar. Cada intervención se coordina a través de nuestro equipo, que se comunica en inglés, desde el primer diagnóstico hasta la facturación.
+Nuestra red de fontaneros verificados cubre toda la zona metropolitana de Oporto: desde el centro histórico hasta Vila Nova de Gaia, pasando por Matosinhos, Maia y Gondomar. Cada intervención se coordina a través de nuestro equipo, que se comunica en español, desde el primer diagnóstico hasta la facturación.
 
 Tanto si su apartamento Airbnb tiene una fuga urgente entre huéspedes, como si su edificio de inversión necesita una renovación de las tuberías, o quiere modernizar el baño de su segunda residencia, nuestros fontaneros actúan con profesionalidad y transparencia.
 
@@ -511,7 +511,7 @@ Las intervenciones más habituales incluyen: reparación de fugas, desatascos, s
       { question: '¿Cuánto cobra un fontanero en Oporto?', answer: 'El precio depende de la intervención: tipo de reparación, acceso a las tuberías, piezas que sustituir y urgencia. Figura en un presupuesto gratuito y detallado, entregado antes de empezar cualquier trabajo.' },
       { question: '¿Pueden venir en fin de semana por una urgencia?', answer: 'Sí, nuestros fontaneros de urgencia están disponibles los 7 días de la semana, incluidos fines de semana y festivos. El precio de una intervención fuera del horario laboral figura en el presupuesto gratuito que recibe antes de la intervención.' },
       { question: 'Estoy en España y mi inquilino avisa de una fuga. ¿Qué hago?', answer: 'Envíenos un WhatsApp con las fotos del problema. Coordinamos la intervención directamente con su inquilino o gestor, y le mantenemos informado en cada paso.' },
-      { question: '¿Los fontaneros hablan español?', answer: 'Nuestro equipo de coordinación se comunica en inglés y puede asistir en español básico. Los fontaneros hablan portugués, pero toda la comunicación con usted (presupuestos, seguimiento, facturas) se realiza en inglés.' },
+      { question: '¿Los fontaneros hablan español?', answer: 'Los fontaneros hablan portugués, pero nuestro equipo de coordinación habla español: se comunica con usted en español durante toda la intervención.' },
     ],
     ctaTitle: 'Presupuesto de Fontanería Gratis',
     ctaText: 'Describa su problema de fontanería y reciba un presupuesto en 24h.',
@@ -534,7 +534,7 @@ Las intervenciones más habituales incluyen: reparación de fugas, desatascos, s
     metaDescription: 'Electricista verificado en Oporto para inversores españoles. Instalación, reparación, revisión de seguridad, aire acondicionado. Presupuesto gratis.',
     canonicalPath: '/es/electricista-oporto/',
     heroTitle: 'Electricista Profesional en Oporto',
-    heroSubtitle: 'Instalaciones, reparaciones y revisiones eléctricas por profesionales verificados. Comunicación en inglés para propietarios españoles.',
+    heroSubtitle: 'Instalaciones, reparaciones y revisiones eléctricas por profesionales verificados. Comunicación en español para propietarios españoles.',
     introText: `La instalación eléctrica es un aspecto clave de cualquier inversión inmobiliaria en Oporto. Los edificios antiguos del centro histórico suelen necesitar una renovación completa del cuadro eléctrico, mientras que los apartamentos destinados a alquiler vacacional deben cumplir las normas de seguridad portuguesas.
 
 VITFIX conecta a los propietarios españoles con electricistas verificados en toda la zona metropolitana de Oporto. Antes de que un electricista se una a nuestra red, verificamos su identidad, sus cualificaciones y su seguro de responsabilidad civil profesional (RC Pro).
@@ -553,7 +553,7 @@ Para los inversores españoles que reforman una vivienda en Oporto, ofrecemos un
     whyChooseUs: [
       { title: 'Electricistas Verificados', text: 'Verificamos la identidad, las cualificaciones y el seguro de responsabilidad civil profesional (RC Pro) de cada electricista.' },
       { title: 'Conformidad Garantizada', text: 'Trabajos conformes a la normativa portuguesa, detallados en el presupuesto y la factura.' },
-      { title: 'Documentación en Inglés', text: 'Presupuestos, informes y facturas en inglés para su administración.' },
+      { title: 'Comunicación en Español', text: 'Hable en español con nuestro equipo en cada etapa de la intervención.' },
     ],
     faqs: [
       { question: 'Mi apartamento en Oporto tiene un cuadro eléctrico antiguo. ¿Hay que cambiarlo?', answer: 'Un electricista puede revisar su cuadro y decirle si hay que actualizarlo o sustituirlo. El precio depende del estado de la instalación y de los trabajos necesarios; figura en un presupuesto gratuito y detallado, entregado antes de empezar cualquier trabajo.' },
@@ -578,13 +578,13 @@ Para los inversores españoles que reforman una vivienda en Oporto, ofrecemos un
     locale: 'es',
     slug: 'mantenimiento-apartamento-oporto',
     metaTitle: 'Mantenimiento Apartamento Oporto | Gestión a Distancia | VITFIX',
-    metaDescription: 'Mantenimiento de su apartamento en Oporto desde España. Visitas bajo petición, reparaciones, seguimiento por WhatsApp. Servicio en inglés para inversores.',
+    metaDescription: 'Mantenimiento de su apartamento en Oporto desde España. Visitas bajo petición, reparaciones, seguimiento por WhatsApp. Servicio en español para inversores.',
     canonicalPath: '/es/mantenimiento-apartamento-oporto/',
     heroTitle: 'Mantenimiento y Gestión Técnica en Oporto',
     heroSubtitle: '¿Está en España y su apartamento está en Oporto? Bajo petición, nos encargamos del mantenimiento, las reparaciones y la gestión técnica de su inmueble.',
     introText: `Ser propietario de un apartamento en Oporto desde España requiere un socio de confianza in situ. Ya sea que su vivienda esté en alquiler de larga duración, en Airbnb o sea simplemente su segunda residencia, el mantenimiento regular es esencial para conservar su valor y evitar sorpresas desagradables.
 
-VITFIX ofrece un servicio de mantenimiento y gestión técnica para propietarios españoles en Oporto. Bajo petición, organizamos visitas de revisión, pequeñas reparaciones habituales, coordinación con sus inquilinos y gestión de emergencias. Todo se reporta en inglés por WhatsApp y email.
+VITFIX ofrece un servicio de mantenimiento y gestión técnica para propietarios españoles en Oporto. Bajo petición, organizamos visitas de revisión, pequeñas reparaciones habituales, coordinación con sus inquilinos y gestión de emergencias. Le informamos de todo en español por WhatsApp y email.
 
 Para propietarios de Airbnb, las intervenciones rápidas entre estancias son posibles bajo petición: revisión de fontanería y electricidad, pequeñas reparaciones, sustitución de bombillas y accesorios, limpieza técnica de filtros de aire acondicionado. Para alquileres de larga duración, se pueden organizar bajo petición revisiones antes del invierno y antes del verano para prevenir daños costosos.
 
@@ -592,7 +592,7 @@ No tiene que desplazarse para recibir a un técnico: avísenos por WhatsApp con 
     features: [
       { icon: '🏠', title: 'Visitas de Mantenimiento', description: 'Visitas bajo petición: fontanería, electricidad, humedad y equipos, con fotos.' },
       { icon: '🔑', title: 'Acceso Coordinado', description: 'Coordinación del acceso de los profesionales con su inquilino o su contacto local.' },
-      { icon: '📱', title: 'Seguimiento WhatsApp', description: 'Informes con fotos y vídeos, comunicación instantánea en inglés.' },
+      { icon: '📱', title: 'Seguimiento WhatsApp', description: 'Informes con fotos y vídeos, comunicación instantánea en español.' },
       { icon: '🛠️', title: 'Reparaciones Corrientes', description: 'Pequeños trabajos, sustitución de equipos, reparaciones rápidas.' },
       { icon: '⚠️', title: 'Urgencias 7/7', description: 'Intervención prioritaria en caso de fuga, avería o emergencia del inquilino.' },
       { icon: '📊', title: 'Informes con Fotos', description: 'Fotos por WhatsApp después de cada visita o reparación, para que siempre sepa el estado de su vivienda.' },
@@ -600,7 +600,7 @@ No tiene que desplazarse para recibir a un técnico: avísenos por WhatsApp con 
     whyChooseUs: [
       { title: 'Socio de Confianza', text: 'Un único interlocutor para su inmueble en Oporto: visitas, acceso, reparaciones y urgencias.' },
       { title: 'Rapidez Garantizada', text: 'Respuesta en 2 horas para urgencias, intervención en 24 horas para reparaciones programadas.' },
-      { title: 'Todo en Inglés', text: 'Comunicación, informes, presupuestos y facturas completamente en inglés.' },
+      { title: 'Comunicación en Español', text: 'Hable en español con nuestro equipo: visitas, reparaciones y urgencias.' },
     ],
     faqs: [
       { question: '¿Cuánto cuesta el mantenimiento de mi apartamento?', answer: 'El precio depende de su vivienda y de las intervenciones solicitadas: visita de revisión, pequeñas reparaciones, urgencia. Figura en un presupuesto gratuito y detallado, entregado antes de empezar cualquier trabajo.' },

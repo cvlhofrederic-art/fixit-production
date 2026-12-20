@@ -14,6 +14,8 @@ const SIMULATEUR_LABEL: Record<string, string> = {
   fr: '🧮 Simulateur de devis',
   pt: '🧮 Simulador de orçamento',
   en: '🧮 Quote calculator',
+  nl: '🧮 Offertecalculator',
+  es: '🧮 Calculadora de presupuestos',
 }
 
 export default function Header() {
