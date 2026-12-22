@@ -14,64 +14,51 @@
  * l'exporte, `JSON.stringify` ne la voit pas, elle ne va ni dans le stockage du navigateur, ni au journal, ni dans
  * une trace.
  *
+ * Conception « bloquer si doute » (décision du 19/12/2026, reprise du 22/12/2026) : ce module ne remplace que les
+ * formes d'un nom qui ne peuvent pas être un texte ordinaire. Toute autre forme (mot seul d'un nom, nom sans sa forme
+ * juridique quand il n'en reste qu'un mot, mots reliés par une virgule…) est laissée telle quelle : c'est le contrôle
+ * final (ia/controle-envoi.ts, écrit sans rien partager avec ce module) qui refuse alors l'envoi. Une forme qui part
+ * encore ne se corrige pas ici par une règle de plus.
+ *
  * Reconnaissance, dans cet ordre (un passage remplacé n'est plus relu) :
- * 0. texte qui est, en entier, un nom des listes (champ `nom` d'un débiteur…) : son pseudonyme, quelle que soit sa graphie ;
- * 1. nom complet, civilité facultative, quelle que soit la casse, avec ou sans accents. Un nom est une suite de mots :
- *    sa ponctuation n'en fait pas partie (« ABC. Plomberie », « L'Atelier », « Kerbrat & Fils » ou « Kerbrat et Fils »).
- *    Variantes (`variantesCompletes`) : mots du nom d'une personne dans un autre ordre (toutes les rotations : « X Y
- *    Jean Pierre » comme « Jean Pierre X Y », même si le nom s'ouvre alors par une particule, « Le Minh »), nom sans
- *    ses initiales, sigle collé « ABC » ou épelé « A.B.C. », abréviation pointée d'un prestataire (« Ets. »), et, pour
- *    un PRESTATAIRE seulement, nom sans sa forme juridique (« Atelier X » pour « Atelier X SARL », « X et Fils ») ;
- *    s'il ne lui reste alors qu'un mot hors particules (« Le X » pour « Le X SARL »), la variante se lit en « mots
- *    propres » : ce mot doit porter sa majuscule (« le portail du parc » n'est pas « Du Parc SARL »). Une personne
- *    morale qui n'est pas un prestataire n'est lue qu'avec sa forme juridique (« belle vue » n'est pas « SCI Belle Vue »).
- *    Entre les mots, n'importe quelle suite de signes, sauf une fin de phrase (« . », « ! », « ? », « … » suivi d'une
- *    espace) : `SIGNES` (liste écrite en clair : espaces, caractères de contrôle, ponctuation, tirets, barres,
- *    symboles) ; le texte est lu sur une copie (`lisible`) où tout autre signe (symbole rare, ponctuation d'une autre
- *    écriture) et tout séparateur encodé (« %20 », « &nbsp; », « <br> ») valent une puce, de même longueur. Le nom
- *    exact d'une fiche l'emporte toujours sur la variante d'une autre (« Jean Duffour » n'est pas « Jean P. Duffour »
- *    s'il a sa fiche) ; une rotation qui s'ouvre par le nom exact d'une autre fiche est écartée (« Pierre Duffour
- *    Jean » n'est pas « Jean-Pierre Duffour » quand « Pierre Duffour » a sa fiche : dans une liste, il avalerait le
- *    prénom suivant) ; la variante qui se lit dans un nom protégé est écartée. Une source secondaire au nom d'une
- *    personne déjà connue, dans un autre ordre (« Jean Duffour », puis « M DUFFOUR JEAN », payeur d'un relevé),
- *    rejoint sa fiche : un seul pseudonyme, et ses propres rotations sont reconnues.
- *    Prestataires (sociétés, mais aussi entrepreneurs individuels, que rien ne distingue dans la base) : nom complet
- *    seulement, pour ne pas remplacer un mot courant de leur raison sociale ;
- * 2. partie du nom d'une personne : plusieurs mots du nom côte à côte, quelle que soit la casse, reliés par une espace,
- *    un trait d'union, un tiret bas ou un point collé (jamais par « & », « / », « + », une virgule ou un retour à la
- *    ligne : « Jean & Pierre » sont deux personnes, pas « Jean-Pierre X ») ; un seul mot (nom de
- *    famille, prénom, nom composé), précédé d'une civilité ou écrit avec une majuscule initiale (un mot seul en
- *    minuscules est un nom commun : « un roc », « couvreur »). Une partie portée par deux ou trois personnes devient
- *    « Copropriétaire 1 ou Copropriétaire 2 » ; par quatre ou plus (nom de famille répandu), un seul « Personne N »
- *    rétabli tel qu'il a été écrit. Un mot qui figure aussi dans un nom protégé (copropriété, métier, ville,
- *    tribunal, assureur) n'est remplacé seul qu'avec sa civilité ; le mot composé d'un nom protégé écrit sans ses
- *    traits d'union (« Roc sur Mer ») est mis à l'abri avant cette étape. Les sources secondaires (payeur d'un relevé, libellé
- *    de compte, partie d'un sinistre, personne morale, contact d'entreprise sans civilité…) ne sont reconnues que par
- *    leur nom complet (étape 1) ; si ce nom n'a qu'un mot distinctif (« KERVALIEC », « Succession X »), ce mot se lit
- *    comme une partie, sans quoi il ne serait jamais reconnu, sauf si une personne déjà connue le porte (il est alors
- *    déjà remplacé, par le pseudonyme de cette personne) ;
- * 3. civilité suivie d'un nom absent des listes (« Mme X » dans une note ou dans la question), sur la même ligne, avec
- *    ses particules (« M. de la X », « Mme Van der X », « M. dos X ») : « Personne N » ; « MM. X et Y » : « MM. Personne 1
- *    et Personne 2 ».
- * Civilité (étapes 2 et 3) : jamais collée à une lettre ; collée à un chiffre, elle se lit (« 20261203Mme X », « 2026M.X »),
- * sauf une civilité d'une ou deux lettres sans point, qui est alors une unité (« 2m pierre », « 150M ROC », « 2me »).
- * Deux civilités d'un couple (« M. OU MME X », « M. et Mme X », « M./Mme X », « MR & MME X », « M.OU MME X », « M ET
- * MME. X ») précèdent un seul nom.
- * Un jeton de masquage déjà posé (« <email:3edf9a01> ») est mis à l'abri : ni la lecture ni le contrôle final n'y lisent
- * un nom (« EDF »).
- * Avant la lecture comme avant le contrôle final, le texte est normalisé (`normaliser`) : caractères de format retirés
- * (césure invisible d'un PDF), ligatures dépliées (« ﬀ » → « ff »). Les noms du répertoire le sont de même (`replier`).
- * Jamais à l'intérieur d'un autre mot : rien n'est reconnu collé à une lettre. Collé à un chiffre, un nom est reconnu
- * (« Duffour2026 » → « Copropriétaire 1 2026 » : une espace sépare le pseudonyme du chiffre). Un mot seul n'est pas
- * reconnu relié par un trait d'union (« Roc-sur-Mer ») ; un nom de plusieurs mots l'est (« Facture-Jean-Duffour.pdf »),
- * dans le remplacement comme dans le contrôle final. Le contrôle final (`contientNomComplet`) cherche les noms
- * complets dans les valeurs et dans les clés d'objet ; une clé n'est jamais réécrite : celle que le remplacement
- * changerait (nom complet, partie de nom, civilité suivie d'un nom) bloque l'envoi. Le corpus d'invariants
- * (tests/administrateur-judiciaire/corpus-pseudonymes.ts) engendre chaque nom sous les formes de sa table, entières et
- * partielles, et fige les limites.
+ * 0. texte qui est, en entier, un nom des listes (champ `nom` d'un débiteur, nom de l'écran) : son pseudonyme, quelle
+ *    que soit sa graphie, même s'il n'a qu'un mot ou n'est fait que de mots courants ;
+ * abri. nom protégé de plusieurs mots (copropriété, tribunal), « Résidence » facultative : mis à l'abri, rien n'y est
+ *    remplacé (« Résidence Armel Moulin » reste entière quand « Armel Moulin » est un copropriétaire) ;
+ * 1. nom complet d'au moins deux mots, quelle que soit la casse, avec ou sans accents, civilité facultative. Un nom est
+ *    une suite de mots : sa ponctuation n'en fait pas partie. Variantes (`variantesCompletes`) : mots du nom d'une
+ *    personne dans un autre ordre (sauf un ordre qui s'ouvre par une particule), nom sans ses initiales, sigle collé
+ *    ou épelé, abréviation pointée, et, pour un prestataire, nom sans sa forme juridique s'il lui reste au moins deux
+ *    mots hors particules dont un qui n'est pas un mot de métier (« Atelier Brumaire » ; jamais « sécurité incendie »
+ *    pour « Sécurité Incendie SAS »). Ne sont JAMAIS remplacés dans un texte : un nom d'un seul mot (prestataire
+ *    « Horizon », « EDF » : ce peut être un mot ordinaire) et un libellé sans aucun mot propre (contact « Service
+ *    dépannage »). Entre les mots : une espace, un trait d'union, un tiret bas, une apostrophe ou un point collé. Le
+ *    nom exact d'une fiche l'emporte sur la variante d'une autre. Une source secondaire au nom d'une personne déjà
+ *    connue, dans un autre ordre (payeur « M DUFFOUR JEAN »), rejoint sa fiche : un seul pseudonyme ;
+ * 2. civilité suivie d'un mot d'un nom connu (« Mme Kervaliec ») : le pseudonyme de la fiche ; porté par deux ou trois
+ *    personnes, « Copropriétaire 1 ou Copropriétaire 2 » ; par quatre ou plus, un seul « Personne N » ;
+ * 3. civilité suivie d'un nom absent des listes, sur la même ligne, avec ses particules : « Personne N ». Jamais une
+ *    fonction (« M. Le Président », « Mme la Maire ») ni un repère de bâtiment après la lettre « M » (« Bâtiment M
+ *    Escalier B »).
+ * Civilité : jamais collée à une lettre ; collée à un chiffre, elle se lit (« 2026M.X »), sauf une civilité d'une ou
+ * deux lettres sans point, qui est alors une unité (« 2m », « 150M »). Deux civilités d'un couple (« M. OU MME X »)
+ * précèdent un seul nom.
+ * Un jeton de masquage déjà posé (« <email:3edf9a01> ») est mis à l'abri : ni la lecture ni le contrôle final n'y
+ * lisent un nom.
+ * Avant la lecture, le texte est normalisé (`normaliser`) : caractères de format retirés (césure invisible d'un PDF),
+ * ligatures dépliées. Rien n'est reconnu collé à une lettre ; collé à un chiffre, un nom complet est reconnu
+ * (« Jean Duffour2026 » → « Copropriétaire 1 2026 »).
+ * `contientNomComplet` cherche les noms complets dans les valeurs et dans les clés d'objet ; une clé n'est jamais
+ * réécrite : celle que le remplacement changerait bloque l'envoi.
+ * Faux remplacement résiduel, écrit comme limite (README, L15) : deux mots courants qui se suivent et forment le nom
+ * complet d'une fiche (« mosaïque rose petit format » pour « Rose Petit »).
+ * Le corpus d'invariants (tests/administrateur-judiciaire/corpus-pseudonymes.ts) engendre chaque nom sous les formes
+ * de sa table et fige les limites.
  * Une élision devant un nom remplacé reprend sa forme pleine (« le lot d'Ondine » → « le lot de Copropriétaire 1 ») ;
  * le rétablissement la refait selon l'initiale du vrai nom.
  */
+
+import { MOTS_DE_METIER } from '@/lib/administrateur-judiciaire/ia/mots-courants'
 
 export type RolePseudonyme = 'Copropriétaire' | 'Prestataire' | 'Personne'
 type Role = RolePseudonyme
@@ -179,12 +166,25 @@ const PARTICULE_TETE = String.raw`(?:(?:de|du|des|van|von|da|das|do|dos|di|del|d
 const PARTICULE_INTERNE = String.raw`(?:(?:van|von|der|den|da|das|do|dos|di|del|della|ten|ter)${ESPACE_LIGNE})*`
 /** Nom cité après une civilité : un à trois mots à majuscule, avec leurs particules, sur la même ligne. */
 const NOM_CITE = String.raw`${PARTICULE_TETE}?${MOT_NOM}(?:${ESPACE_LIGNE}${PARTICULE_INTERNE}${MOT_NOM}){0,2}`
+/** Un mot sous ses trois casses (« président », « Président », « PRÉSIDENT ») : les expressions de l'étape 3 distinguent la casse. */
+const troisCasses = (mots: string) => mots.split(' ').flatMap((mot) => [mot, mot[0].toUpperCase() + mot.slice(1), mot.toUpperCase()]).join('|')
+/** Fonctions citées après une civilité et un article (« M. Le Président », « Mme La Présidente ») : ce n'est pas un nom. */
+const FONCTIONS = troisCasses(
+  'président présidente maire juge syndic directeur directrice gérant gérante secrétaire trésorier trésorière notaire greffier greffière administrateur administratrice mandataire commissaire expert experte bâtonnier procureur préfet propriétaire copropriétaire locataire gardien gardienne concierge',
+)
+const FONCTION_CITEE = String.raw`(?:${troisCasses('le la les')})${ESPACE_LIGNE}(?:${FONCTIONS})(?!\p{L})`
+/** Repères d'un immeuble : après un « M » sans point, c'est une lettre de bâtiment (« Bâtiment M Escalier B »), pas une civilité. */
+const REPERES = troisCasses('escalier étage porte bâtiment lot cage entrée niveau appartement cave parking hall aile tour bloc allée')
+const REPERE_APRES_M = String.raw`(?<=(?<![\p{L}.])M${ESPACE_LIGNE})(?:${REPERES})(?!\p{L})`
 /**
  * Étape 3 : civilité suivie d'un nom (« M. le Président » n'en est pas un). Un chiffre ne colle pas à la civilité
  * (« 20261203Mme X »). Une civilité à point peut être collée au nom (« M.Dupont »), s'il commence par une majuscule
  * suivie d'une lettre (« M.A.I.F. » est un sigle). « OU » et « ET » ne sont pas un nom (« M. OU MME X » d'un relevé).
  */
-const PERSONNE_CITEE = new RegExp(String.raw`(?<!\p{L})(${CIVILITE_ECRITE})(?:${ESPACE_LIGNE}|(?<=\.)(?=\p{Lu}\p{L}))(?!(?:OU|ET)(?!\p{L}))(${NOM_CITE})`, 'gu')
+const PERSONNE_CITEE = new RegExp(
+  String.raw`(?<!\p{L})(${CIVILITE_ECRITE})(?:${ESPACE_LIGNE}|(?<=\.)(?=\p{Lu}\p{L}))(?!(?:OU|ET)(?!\p{L}))(?!${FONCTION_CITEE})(?!${REPERE_APRES_M})(${NOM_CITE})`,
+  'gu',
+)
 /** Liaison entre les noms d'une liste (« MM. X, Y et Z »). */
 const LIAISON_NOMS = String.raw`(?:[^\S\r\n]*,[^\S\r\n]*|${ESPACE_LIGNE}et${ESPACE_LIGNE})`
 const LIAISON = new RegExp(`(${LIAISON_NOMS})`, 'u')
@@ -378,6 +378,8 @@ export interface RepertoireNoms {
   porteurs: ReadonlyMap<string, readonly number[]>
   /** Clés des noms protégés. */
   protegees: ReadonlySet<string>
+  /** Noms protégés de plusieurs mots, tels qu'ils sont enregistrés : mis à l'abri avant toute lecture (« Résidence Jean Moulin »). */
+  abris: Famille
 }
 
 type Reconnaissance = RepertoireNoms
@@ -770,7 +772,9 @@ function jeuxDeMorceaux(morceaux: readonly string[], role: Role): string[][] {
   const sansEt = morceaux.filter((morceau, i) => morceau !== '&' && !(morceau === 'et' && i > 0 && i < morceaux.length - 1))
   if (sansEt.length < jeux[0].length && sansEt.length >= 2) jeux.push(sansEt)
   if (role !== 'Prestataire') return jeux
-  const sansForme = jeux.map((jeu) => jeu.filter((morceau) => !estFormeJuridique(morceau))).filter((reste, i) => reste.length < jeux[i].length && horsParticules(reste).length >= 2)
+  // Sans forme juridique, des mots de métier seuls sont du texte ordinaire (« sécurité incendie ») : il faut un mot propre.
+  const sure = (reste: readonly string[]) => horsParticules(reste).length >= 2 && horsParticules(reste).some((mot) => !MOTS_DE_METIER.has(mot))
+  const sansForme = jeux.map((jeu) => jeu.filter((morceau) => !estFormeJuridique(morceau))).filter((reste, i) => reste.length < jeux[i].length && sure(reste))
   return [...jeux, ...sansForme]
 }
 
@@ -795,7 +799,8 @@ const ouvreUnNom = (morceau: string) => distinctif(morceau.replaceAll('.', ''))
  * mot (son nom entier), et ne s'inverse pas.
  */
 function variantesCompletes(exact: string, mots: readonly string[], role: Role, sigles: ReadonlySet<string>): Variante[] {
-  if (role !== 'Prestataire' && mots.length < 2) return []
+  // Un nom d'un seul mot (prestataire « Horizon », « EDF ») peut être un mot ordinaire : aucune forme sûre dans un texte.
+  if (mots.length < 2) return []
   const personne = role !== 'Prestataire'
   const variantes: Variante[] = []
   const jeux = jeuxDeMorceaux(exact.match(MORCEAU) ?? [], role)
@@ -909,6 +914,9 @@ function enregistrerNom(chantier: Chantier, nom: string, role: Role, portee: Por
   }
   chantier.parCle.set(cleNom, fiche)
   if (!exact) return
+  // Libellé d'une source secondaire fait de mots de métier seulement (« Service dépannage ») : du texte ordinaire. Son
+  // champ entier reste remplacé (étape 0).
+  if (portee === 'complet' && !mots.some((mot) => distinctif(mot) && !MOTS_DE_METIER.has(mot))) return
   for (const variante of variantesCompletes(exact, mots, role, siglesDe(nom))) chantier.variantes.push({ ...variante, fiche })
   if (role === 'Prestataire') return
   if (portee === 'complet') {
@@ -979,6 +987,7 @@ function construire(source: NomsConnus, imposes: readonly NomImpose[]): Repertoi
     partiesAvecCivilite: famille(partiesSeules, 'civilité exigée'),
     porteurs: parties,
     protegees,
+    abris: famille([...protegees].filter((protegee) => protegee.includes(' ')), 'civilité facultative'),
   }
 }
 
@@ -1068,6 +1077,13 @@ const remplacerEtapes = (texte: string, reco: Reconnaissance, etat: Etat): strin
 const abriter = (texte: string, abri: (jeton: string) => string): string =>
   normaliser(texte).replaceAll(RESERVES, '').replaceAll(JETON_MASQUE, abri)
 
+/**
+ * Noms protégés de plusieurs mots cités tels qu'ils sont enregistrés (copropriété, tribunal) : mis à l'abri de la
+ * lecture, même s'ils portent le nom entier d'une fiche (« Résidence Jean Moulin », copropriétaire « Jean Moulin »).
+ */
+const abriterProteges = (texte: string, reco: Reconnaissance, abri: (passage: string) => string): string =>
+  remplacerFamille(reco.abris, texte, ({ brut, nom }) => brut.slice(0, brut.length - nom.length) + abri(nom))
+
 /** Remplacement d'un texte : étape 0 (texte entier) ou étapes 1 à 3, puis élisions et jetons provisoires → pseudonymes. */
 function remplaceur(reco: Reconnaissance, etat: Etat): (texte: string) => string {
   return (texte) => {
@@ -1075,7 +1091,7 @@ function remplaceur(reco: Reconnaissance, etat: Etat): (texte: string) => string
     const mettreALAbri = (passage: string) => `${DEBUT_ABRI}${abris.push(passage) - 1}${FIN_ABRI}`
     const sansReserves = abriter(texte, mettreALAbri)
     const fiche = reco.valeurs.get(cle(sansReserves))
-    const avecJetons = fiche === undefined ? remplacerEtapes(sansReserves, reco, etat) : jetonDe(reco, etat, fiche)
+    const avecJetons = fiche === undefined ? remplacerEtapes(abriterProteges(sansReserves, reco, mettreALAbri), reco, etat) : jetonDe(reco, etat, fiche)
     return avecJetons
       .replaceAll(JETONS_REPETES, '$1')
       .replaceAll(CHIFFRE_AVANT_JETON, ` ${DEBUT_JETON}`)
@@ -1273,7 +1289,8 @@ export function contientNomComplet(repertoire: RepertoireNoms, valeur: unknown):
   try {
     for (const { texte, estCle } of chainesEtCles(valeur)) {
       let trouve = false
-      remplacerFamille(repertoire.complets, abriter(texte, () => DEBUT_ABRI + FIN_ABRI), (passage) => {
+      const lisible = abriterProteges(abriter(texte, () => DEBUT_ABRI + FIN_ABRI), repertoire, () => DEBUT_ABRI + FIN_ABRI)
+      remplacerFamille(repertoire.complets, lisible, (passage) => {
         trouve = true
         return passage.brut
       })

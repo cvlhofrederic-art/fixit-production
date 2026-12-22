@@ -13,9 +13,13 @@
  *    téléphones, IBAN et adresses postales restent masqués par le serveur ;
  * 4. pseudonymes sur toutes les chaînes des champs traités : seules les formes sûres d'un nom sont remplacées
  *    (ia/pseudonymes.ts) ;
- * 5. contrôle final qui bloque (ia/controle-envoi.ts) : si ce qui partirait porte encore un mot distinctif d'un nom
- *    connu, deux mots voisins d'un même nom ou un nom dans une clé d'objet, RIEN ne part ;
- * 6. marqueur de protocole `pseudonymes: 1`, puis envoi.
+ * 5. corps écrit une seule fois (`JSON.stringify`) : c'est ce texte, relu, qui est contrôlé puis posté ;
+ * 6. contrôle final qui bloque (ia/controle-envoi.ts) : si ce qui partirait porte encore un mot d'un nom connu qui
+ *    bloque seul, deux mots voisins d'un même nom ou un nom dans une clé d'objet, RIEN ne part. Sont lus : tous les
+ *    champs traités, et le nom des copropriétés envoyé tel quel (`copropriete`, `coproprietes[].nom` : un nom protégé
+ *    cité en entier ne bloque pas). `agent`, `tache` et `dateDuJour` doivent avoir la forme d'un identifiant ou d'une
+ *    date. NE SONT PAS LUS : la pièce (`fichier`) et l'adresse des copropriétés (`coproprietes[].adresse`) ;
+ * 7. marqueur de protocole `pseudonymes: 1`, puis envoi.
  * Un échec à l'une de ces étapes : RIEN ne part (ErreurPreparationLocale, sans aucun nom dans son message ; les mots
  * qui ont fait refuser l'envoi sont rendus à part, pour l'écran seulement).
  *
@@ -24,8 +28,9 @@
  * journal ou une trace, et ce fichier n'écrit rien dans la console.
  *
  * Ce qui part encore en clair, par choix (limites écrites dans docs/administrateur-judiciaire/README.md) : la pièce
- * entière d'une facture (`fichier`), les noms et adresses des copropriétés, un prénom courant cité seul, un nom collé
- * en minuscules à un mot étranger, un nom absent de la base et cité sans civilité.
+ * entière d'une facture (`fichier`), les noms et adresses des copropriétés (l'adresse n'est pas relue par le contrôle
+ * final), un prénom courant cité seul, un nom collé en minuscules à un mot étranger, un nom absent de la base et cité
+ * sans civilité.
  */
 import { bloque, motsEnCause } from '@/lib/administrateur-judiciaire/ia/controle-envoi'
 import { lireNomsConnus } from '@/lib/administrateur-judiciaire/db/noms-connus'
@@ -47,11 +52,27 @@ const ROUTES: Record<RouteIA, string> = {
 }
 
 /**
- * Champs envoyés tels quels : énumérations et dates, nom de la copropriété du PV et liste des copropriétés d'une
- * facture (elles servent à reconnaître l'immeuble ; ce ne sont pas des personnes), pièce entière d'une facture (le
- * base64 serait altéré). Tout autre champ est traité : un champ nouveau l'est donc d'office.
+ * Champs envoyés tels quels (aucun pseudonyme n'y est posé) : énumérations et dates, nom de la copropriété du PV et
+ * liste des copropriétés d'une facture (elles servent à reconnaître l'immeuble ; ce ne sont pas des personnes), pièce
+ * entière d'une facture (le base64 serait altéré). Tout autre champ est traité : un champ nouveau l'est donc d'office.
  */
 const CHAMPS_ENVOYES_TELS_QUELS: ReadonlySet<string> = new Set(['agent', 'tache', 'dateDuJour', 'copropriete', 'coproprietes', 'fichier'])
+
+/** Champs envoyés tels quels qui ne portent jamais de texte libre : leur forme est vérifiée, un texte y fait refuser l'envoi. */
+const FORMES_EXIGEES: Readonly<Record<string, RegExp>> = {
+  agent: /^[a-z][a-z0-9-]{0,39}$/,
+  tache: /^[a-z][a-z0-9-]{0,39}$/,
+  dateDuJour: /^\d{4}-\d{2}-\d{2}(?:T[0-9:.]{5,12}(?:Z|[+-]\d{2}:\d{2})?)?$/,
+}
+
+/** Champs que le contrôle final ne lit pas : la pièce (base64), le marqueur, et ceux dont la forme est vérifiée. */
+const CHAMPS_NON_LUS: ReadonlySet<string> = new Set(['fichier', 'pseudonymes', ...Object.keys(FORMES_EXIGEES)])
+
+/** Où se trouve le mot qui a fait refuser l'envoi : ce que l'utilisateur vient d'écrire, la conversation, ou un texte de la base. */
+export type OrigineRefus = 'saisie' | 'conversation' | 'base'
+
+const ORIGINE_DU_CHAMP: Readonly<Record<string, OrigineRefus>> = { historique: 'conversation', contexte: 'base' }
+const ORDRE_DES_ORIGINES: readonly OrigineRefus[] = ['saisie', 'conversation', 'base']
 
 export interface OptionsEnvoiIA {
   signal?: AbortSignal
@@ -74,14 +95,22 @@ export interface ReponseIA {
  */
 export class ErreurPreparationLocale extends Error {
   readonly #mots: readonly string[]
+  readonly #origine: OrigineRefus
 
   constructor(
     readonly etape: 'noms' | 'remplacement' | 'controle',
     mots: readonly string[] = [],
+    origine: OrigineRefus = 'saisie',
   ) {
     super(`Préparation locale de l'envoi à l'IA impossible (${etape}) : rien n'a été envoyé`)
     this.name = 'ErreurPreparationLocale'
     this.#mots = mots
+    this.#origine = origine
+  }
+
+  /** Où les mots en cause ont été lus (le premier endroit, dans l'ordre : saisie, conversation, base). */
+  get origine(): OrigineRefus {
+    return this.#origine
   }
 
   /** Mots restés lisibles après le remplacement (« Kervaliec », « Anne Le ») ; vide pour un autre échec. */
@@ -93,14 +122,27 @@ export class ErreurPreparationLocale extends Error {
 /** Nombre de mots cités dans le message d'un envoi refusé. */
 const MOTS_CITES_MAX = 3
 
+/** Vrai si l'envoi a été refusé par le contrôle final (un mot qui est aussi un nom de la base) : rien n'est parti. */
+export const envoiRefuse = (erreur: unknown): erreur is ErreurPreparationLocale => erreur instanceof ErreurPreparationLocale && erreur.motsEnCause.length > 0
+
+/** Conseil selon l'endroit où le mot a été lu. TEXTES À VALIDER par le référent métier. */
+const CONSEILS: Readonly<Record<OrigineRefus, (pluriel: boolean) => string>> = {
+  saisie: () => ' Reformulez, ou écrivez le nom complet ou la civilité devant le nom.',
+  conversation: (pluriel) => ` ${pluriel ? 'Ils figurent' : 'Il figure'} plus haut dans la conversation : commencez une nouvelle conversation.`,
+  base: (pluriel) => ` ${pluriel ? 'Ils figurent' : 'Il figure'} dans un texte de la base joint à la question (tâche, notification, échéance) : modifiez ce texte.`,
+}
+
 /**
  * Précision à ajouter au message existant d'un envoi qui n'est pas parti, quand le contrôle final l'a refusé ; chaîne
- * vide pour tout autre échec. TEXTE À VALIDER par le référent métier (décision du 19/12/2026).
+ * vide pour tout autre échec. Le mot cité peut être un simple homonyme (« petit », « blanc ») : le texte le dit.
+ * TEXTE À VALIDER par le référent métier (décision du 19/12/2026, reprise du 22/12/2026).
  */
 export function precisionEnvoiRefuse(erreur: unknown): string {
-  if (!(erreur instanceof ErreurPreparationLocale) || erreur.motsEnCause.length === 0) return ''
-  const cites = erreur.motsEnCause.slice(0, MOTS_CITES_MAX).map((mot) => `« ${mot} »`).join(', ')
-  return ` Rien n’a été envoyé, à cause d’un nom de la base resté lisible : ${cites}. Écrivez le nom complet, ou la civilité devant le nom.`
+  if (!envoiRefuse(erreur)) return ''
+  const mots = erreur.motsEnCause.slice(0, MOTS_CITES_MAX)
+  const pluriel = mots.length > 1
+  const cites = mots.map((mot) => `« ${mot} »`).join(', ')
+  return ` Rien n’a été envoyé : ${cites} ${pluriel ? 'sont aussi des noms' : 'est aussi un nom'} de la base.${CONSEILS[erreur.origine](pluriel)}`
 }
 
 /** Répertoire de l'état courant de la base : reconstruit seulement quand la lecture rend une nouvelle liste. */
@@ -177,8 +219,35 @@ const EXTENSION = /\.(?:pdf|png|jpe?g|webp)$/i
 const nomNeutre = (nomFichier: string): string => (nomFichier.trim() === '' ? '' : `Pièce 1${(EXTENSION.exec(nomFichier.trim())?.[0] ?? '').toLowerCase()}`)
 
 interface Preparation {
-  corps: Record<string, unknown>
+  /** Corps écrit une fois : le texte contrôlé est celui qui est posté. */
+  corps: string
   retablir: (texte: string) => string
+}
+
+/** Nom de chaque copropriété de la liste envoyée telle quelle (l'adresse n'est pas lue : limite écrite). */
+const nomsDesCoproprietes = (liste: unknown): unknown => (Array.isArray(liste) ? liste.map((copropriete: unknown) => (estObjet(copropriete) ? copropriete.nom : copropriete)) : liste)
+
+/**
+ * Contrôle final du corps tel qu'il est écrit : forme des champs sans texte libre, puis mots restés lisibles, champ par
+ * champ. Rend les mots qui bloquent au premier endroit où il y en a (saisie, puis conversation, puis base).
+ */
+function controler(repertoire: RepertoireNoms, ecrit: string): { resteUnNom: boolean; refuses: string[]; origine: OrigineRefus } {
+  const lu: unknown = JSON.parse(ecrit)
+  if (!estObjet(lu)) throw new TypeError('corps illisible')
+  for (const [champ, forme] of Object.entries(FORMES_EXIGEES)) {
+    const valeur = lu[champ]
+    if (valeur !== undefined && !(typeof valeur === 'string' && forme.test(valeur))) throw new TypeError('champ sans texte libre mal formé')
+  }
+  const parOrigine: Record<OrigineRefus, string[]> = { saisie: [], conversation: [], base: [] }
+  let resteUnNom = false
+  for (const [champ, valeur] of Object.entries(lu)) {
+    if (CHAMPS_NON_LUS.has(champ)) continue
+    const partie = { [champ]: champ === 'coproprietes' ? nomsDesCoproprietes(valeur) : valeur }
+    resteUnNom ||= contientNomComplet(repertoire, partie)
+    parOrigine[ORIGINE_DU_CHAMP[champ] ?? 'saisie'].push(...motsEnCause(repertoire, partie).filter(bloque).map(({ mot }) => mot))
+  }
+  const origine = ORDRE_DES_ORIGINES.find((candidate) => parOrigine[candidate].length > 0) ?? 'saisie'
+  return { resteUnNom, refuses: [...new Set(parOrigine[origine])], origine }
 }
 
 function preparer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms, nomsEcran: readonly string[]): Preparation {
@@ -205,18 +274,19 @@ function preparer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms
     // Le message du moteur d'expressions peut épeler un nom : il n'est ni relayé ni écrit.
     throw new ErreurPreparationLocale('remplacement')
   }
-  let resteUnNom: boolean
-  let refuses: string[]
+  let ecrit: string
+  let controle: ReturnType<typeof controler>
   try {
-    resteUnNom = contientNomComplet(repertoire, traite)
-    refuses = motsEnCause(repertoire, traite).filter(bloque).map(({ mot }) => mot)
+    // Écrit une seule fois : le contrôle lit ce qui sera posté, pas l'objet (une valeur peut s'écrire autrement qu'elle ne se lit).
+    ecrit = JSON.stringify({ ...telsQuels, ...traite, pseudonymes: 1 })
+    controle = controler(repertoire, ecrit)
   } catch {
     // Contrôle impossible : même règle, rien ne part.
     throw new ErreurPreparationLocale('controle')
   }
-  if (resteUnNom || refuses.length > 0) throw new ErreurPreparationLocale('controle', refuses)
+  if (controle.resteUnNom || controle.refuses.length > 0) throw new ErreurPreparationLocale('controle', controle.refuses, controle.origine)
   return {
-    corps: { ...telsQuels, ...traite, pseudonymes: 1 },
+    corps: ecrit,
     retablir: (texte) => {
       const avecNoms = retablirNoms(texte)
       return resolveSanitizedToken(avecNoms, jetons) ?? avecNoms
@@ -236,7 +306,7 @@ export async function posterIA(route: RouteIA, corps: Record<string, unknown>, o
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     signal: options.signal,
-    body: JSON.stringify(envoi),
+    body: envoi,
   })
   const donnees = (await reponse.json().catch(() => null)) as unknown
   return { statut: reponse.status, donnees: estObjet(donnees) ? donnees : null, retablir }

@@ -10,7 +10,7 @@ import { optionsAvecNom, useNomCoproSuivi } from '@/components/administrateur-ju
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
 import { useToast } from '@/components/administrateur-judiciaire/ui/toast'
 import { useAgentIA } from '@/components/administrateur-judiciaire/modules/agents-ia/useAgentIA'
-import { precisionEnvoiRefuse } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
+import { envoiRefuse, precisionEnvoiRefuse } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
 import { AGENT_PAR_DOMAINE } from '@/lib/administrateur-judiciaire/ia/contexte-agent'
 import { MODE_ACTIF } from '@/lib/administrateur-judiciaire/mode'
 
@@ -47,6 +47,11 @@ export interface MessageAgent {
   text: string
   /** Réponse de l'agent en cours de rédaction. */
   enAttente?: boolean
+  /**
+   * Tour dont la question n'est pas partie (refus du contrôle final des noms) : affiché, jamais renvoyé avec les
+   * questions suivantes, sinon le mot refusé ferait refuser toute la suite de la conversation.
+   */
+  horsHistorique?: boolean
 }
 
 export interface AgentChatPageProps {
@@ -160,26 +165,29 @@ export function AgentChatPage({
   /**
    * Question envoyée à l'agent IA. En cas d'échec : réponse simulée de la maquette en démonstration (toast
    * d'information), simple message d'indisponibilité en mode réel (pas de chiffres fictifs). Annulation : null.
+   * `refuse` : la question n'est pas partie (contrôle final des noms), le tour ne sera pas renvoyé.
    */
-  const demanderAgent = async (texte: string, historique: MessageAgent[], signal: AbortSignal): Promise<string | null> => {
+  const demanderAgent = async (texte: string, historique: MessageAgent[], signal: AbortSignal): Promise<{ text: string; refuse: boolean } | null> => {
     try {
-      return await appelerAgent(AGENT_PAR_DOMAINE[domain], texte, {
+      const text = await appelerAgent(AGENT_PAR_DOMAINE[domain], texte, {
         historique: historique.map((message) => ({ role: message.role === 'me' ? 'user' : 'assistant', content: message.text })),
         copropriete: contexte || contextSelector?.options?.[0] || '',
         donneesEcran,
         signal,
       })
+      return { text, refuse: false }
     } catch (erreur) {
       if (signal.aborted) return null
       // Envoi refusé par le contrôle final : le message existant, suivi des mots en cause (texte à valider).
       const precision = precisionEnvoiRefuse(erreur)
-      if (MODE_ACTIF === 'reel') return `_${prenom} (IA) est momentanément indisponible.${precision || ' Réessayez dans un instant.'}_`
+      const refuse = envoiRefuse(erreur)
+      if (MODE_ACTIF === 'reel') return { text: `_${prenom} (IA) est momentanément indisponible.${precision || ' Réessayez dans un instant.'}_`, refuse }
       push({
         kind: 'info',
         title: 'Réponse de démonstration',
         desc: `${prenom} (IA) est momentanément indisponible : réponse type affichée.${precision}`,
       })
-      return repondreAgentSimule(domain, texte, prenom)
+      return { text: repondreAgentSimule(domain, texte, prenom), refuse }
     }
   }
 
@@ -192,10 +200,14 @@ export function AgentChatPage({
     setQuestion('')
     const controleur = new AbortController()
     requeteEnCours.current = controleur
-    void demanderAgent(texte, historique, controleur.signal).then((reponse) => {
+    void demanderAgent(texte, historique.filter((message) => !message.horsHistorique), controleur.signal).then((reponse) => {
       if (reponse === null || controleur.signal.aborted) return
       setMessages((precedents) =>
-        precedents.map((message) => (message.enAttente ? { role: 'bot', text: reponse } : message)),
+        precedents.map((message, rang) => {
+          if (message.enAttente) return { role: 'bot', text: reponse.text, horsHistorique: reponse.refuse }
+          // La question de ce tour est le message juste avant la réponse en attente.
+          return reponse.refuse && precedents[rang + 1]?.enAttente ? { ...message, horsHistorique: true } : message
+        }),
       )
     })
   }
