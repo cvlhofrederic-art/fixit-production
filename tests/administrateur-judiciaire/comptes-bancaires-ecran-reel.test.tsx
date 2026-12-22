@@ -325,15 +325,18 @@ describe('Comptes bancaires en mode réel — affichage et contrôles', () => {
     expect(panneau().textContent).not.toContain('Fonds de travaux : ouvrir un compte séparé')
   })
 
-  it('obligation du fonds de travaux non établie : le bandeau dit que la saisie de la destination n’existe pas encore', async () => {
+  it('obligation du fonds de travaux non établie : le bandeau ne dit plus que la saisie n’existe pas, il la propose', async () => {
     await rendre()
     const bandeau = Array.from(panneau().querySelectorAll('.alert')).find(
       (alerte) => alerte.querySelector('b')?.textContent === 'Obligation du fonds de travaux non établie',
     )
-    // Décision du 19/11 (#758, point 6) : dit dans le bandeau, sans créer la saisie ici (aucun champ dans le panneau).
+    // Décision du 30/11/2026 (point 6 de la PR 758) : la saisie existe (fonds-travaux-saisie-ecran.test.tsx), ouverte
+    // depuis le bandeau ; toujours aucun champ dans le panneau lui-même.
     expect(bandeau?.textContent).toContain(
-      "Destination de l'immeuble à renseigner : le fonds n'est obligatoire que si l'immeuble est, même en partie, à usage d'habitation. La saisie de la destination de l'immeuble n'existe pas encore. Le contrôle « fonds de travaux à ouvrir » n'est donc pas lancé.",
+      "Destination de l'immeuble à renseigner\u00a0: le fonds n'est obligatoire que si l'immeuble est, même en partie, destiné à l'habitation. Le contrôle «\u00a0fonds de travaux à ouvrir\u00a0» n'est donc pas lancé.",
     )
+    expect(bandeau?.textContent).not.toContain("n'existe pas encore")
+    expect(within(bandeau as HTMLElement).getByRole('button', { name: 'Renseigner l’immeuble' })).toBeInTheDocument()
     expect(dansPanneau().queryByLabelText(/Destination/)).toBeNull()
   })
 
