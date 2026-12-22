@@ -64,4 +64,15 @@ describe('documentsPourPreRemplissage', () => {
     ])
     expect(documentsPourPreRemplissage(undefined, 'devis')).toEqual([])
   })
+
+  // Devis « ✓ Accepté » : émis pour isDocDraftStatus depuis le 18/12/2026, donc proposé comme un devis signé (il était
+  // écarté comme un brouillon).
+  it('devis accepté (« accepte » dans le navigateur, « accepted » en base) : proposé, comme un devis signé', () => {
+    const emis: DocumentEnregistre[] = [
+      { id: 'g', docType: 'devis', docNumber: 'D-2026-016', status: 'accepte', lines: [ligne(100)] },
+      { id: 'h', docType: 'devis', docNumber: 'D-2026-017', status: 'accepted', lines: [ligne(100)] },
+      { id: 'i', docType: 'devis', docNumber: 'D-2026-018', status: 'signe', lines: [ligne(100)] },
+    ]
+    expect(documentsPourPreRemplissage(emis, 'devis', 'artisan').map(d => d.reference)).toEqual(['D-2026-018', 'D-2026-017', 'D-2026-016'])
+  })
 })

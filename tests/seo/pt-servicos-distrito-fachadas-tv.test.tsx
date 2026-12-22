@@ -31,7 +31,7 @@ import {
 import { CITIES } from '@/lib/data/seo-pages-data'
 import { DESCRICAO_MAX, SUFIXO_MARCA, TITULO_MAX } from '@/lib/seo/pt-meta'
 import { ENTITE_PT, TELEFONE_PT_TEXTE } from '@/lib/seo/entite-pt'
-import { comChantiersGrelha, comFotosEquipa, comPrecoCapoto, getAllPtSitemapUrls, sitemapsPt } from '@/lib/sitemap-pt-pages'
+import { comAuditoriaSeo, comChantiersGrelha, comFotosEquipa, comPrecoCapoto, comPrecosSemFonte, getAllPtSitemapUrls, sitemapsPt } from '@/lib/sitemap-pt-pages'
 import { DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_LIGACOES_DISTRITO, DATA_LIGACOES_FACHADAS_TV, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
 import { precosPara, prazoDistritoPara } from '@/lib/seo/pt-provas-locais'
 import { classer } from '../../scripts/seo/pt-audit/lib/classer.mjs'
@@ -275,7 +275,9 @@ describe('maillage et dates des pages qui lient les nouvelles pages', () => {
       // Titre des pages de district (texte des liens) changé avec la zone le 28/10/2026 ; hub isolamento-termico : prix du capoto ;
       // photos des travaux de l'équipe : leur date de publication (comFotosEquipa) ; liens vers Ponte de Lima puis Viana do
       // Castelo ajoutés à tous les hubs, et résumé des pages de district à quatre distritos (DATA_VIANA_DO_CASTELO), plus récents.
-      expect(date(`/pt/perto-de-mim/${slug}/`), slug).toBe(comFotosEquipa(`/pt/perto-de-mim/${slug}/`, comPrecoCapoto(slug, DATA_VIANA_DO_CASTELO)))
+      // Puis la réponse « Quanto custa… » sans prix sans source, sauf sur le hub isolamento-termico (comPrecosSemFonte).
+      const caminho = `/pt/perto-de-mim/${slug}/`
+      expect(date(caminho), slug).toBe(comPrecosSemFonte(caminho, comFotosEquipa(caminho, comPrecoCapoto(slug, DATA_VIANA_DO_CASTELO))))
     }
     expect(liens(await hub('pintor'))).toContain('/pt/servicos/trabalhos-verticais/')
     expect(liens(await hub('pedreiro'))).not.toContain('/pt/servicos/trabalhos-verticais/')
@@ -288,7 +290,7 @@ describe('maillage et dates des pages qui lient les nouvelles pages', () => {
     expect(telhador.textContent).toContain(LIMPEZA_DE_TELHADOS.titulo)
     expect(liens(telhador)).not.toContain('/pt/servicos/renovacao-de-fachadas/')
     // Date du hub telhador : lien vers Viana do Castelo (DATA_VIANA_DO_CASTELO), plus récent que la zone, ou ses photos.
-    expect(date('/pt/perto-de-mim/telhador/')).toBe(comFotosEquipa('/pt/perto-de-mim/telhador/', DATA_VIANA_DO_CASTELO))
+    expect(date('/pt/perto-de-mim/telhador/')).toBe(comPrecosSemFonte('/pt/perto-de-mim/telhador/', comFotosEquipa('/pt/perto-de-mim/telhador/', DATA_VIANA_DO_CASTELO)))
     const eletricista = await hub('eletricista')
     expect(liens(eletricista).some((h) => SERVICOS_DISTRITO.some((s) => h === caminho(s)))).toBe(false)
   })
@@ -306,19 +308,22 @@ describe('maillage et dates des pages qui lient les nouvelles pages', () => {
     expect(await lienVers('limpeza-condominio-ovar', '/pt/servicos/renovacao-de-fachadas/')).toBe(true)
     expect(await lienVers('isolamento-termico-agueda', '/pt/servicos/renovacao-de-fachadas/')).toBe(true)
     expect(await lienVers('pedreiro-braga', '/pt/servicos/trabalhos-verticais/')).toBe(false)
+    // Dates : puis la réponse « Quanto custa… » sans prix sans source, sur toutes les pages sauf isolamento-termico
+    // (comPrecosSemFonte).
     let liees = 0
     for (const city of PORTO) {
       for (const metier of ['pintor', 'impermeabilizacao', 'pedreiro', 'isolamento-termico', 'limpeza-condominio']) {
-        expect(date(`/pt/servicos/${metier}-${city.slug}/`), `${metier}-${city.slug}`).toBe(comChantiersGrelha(metier, city.slug, comPrecoCapoto(metier, DATA_LIGACOES_FACHADAS_TV)))
+        expect(date(`/pt/servicos/${metier}-${city.slug}/`), `${metier}-${city.slug}`).toBe(comPrecosSemFonte(`/pt/servicos/${metier}-${city.slug}/`, comAuditoriaSeo(`/pt/servicos/${metier}-${city.slug}/`, comChantiersGrelha(metier, city.slug, comPrecoCapoto(metier, DATA_LIGACOES_FACHADAS_TV)))))
         liees++
       }
-      expect(date(`/pt/servicos/telhador-${city.slug}/`), `telhador-${city.slug}`).toBe(DATA_LIGACOES_DISTRITO)
+      expect(date(`/pt/servicos/telhador-${city.slug}/`), `telhador-${city.slug}`).toBe(comPrecosSemFonte(`/pt/servicos/telhador-${city.slug}/`, comAuditoriaSeo(`/pt/servicos/telhador-${city.slug}/`, DATA_LIGACOES_DISTRITO)))
     }
     expect(liees).toBe(90)
     // Distritos de Braga et de Aveiro : liens ajoutés le 28/10/2026 (Águeda : plus récent que ses pages de service).
     for (const city of BRAGA_AVEIRO) {
       for (const metier of ['telhador', 'pintor', 'impermeabilizacao', 'pedreiro', 'isolamento-termico', 'limpeza-condominio']) {
-        expect(date(`/pt/servicos/${metier}-${city.slug}/`), `${metier}-${city.slug}`).toBe(DATA_ZONA_DISTRITOS)
+        // Puis l'audit SEO de décembre 2026 sur les pages dont il a changé le titre (comAuditoriaSeo).
+        expect(date(`/pt/servicos/${metier}-${city.slug}/`), `${metier}-${city.slug}`).toBe(comPrecosSemFonte(`/pt/servicos/${metier}-${city.slug}/`, comAuditoriaSeo(`/pt/servicos/${metier}-${city.slug}/`, DATA_ZONA_DISTRITOS)))
         liees++
       }
     }
@@ -342,9 +347,11 @@ describe('maillage et dates des pages qui lient les nouvelles pages', () => {
     // quatre distritos le 15/12/2026 : les 24 pages ville portent la date de ce dernier changement (DATA_VIANA_DO_CASTELO,
     // plus récente que la réécriture de la page d'Águeda et que l'ajout de Ponte de Lima).
     expect(CITIES.filter((city) => ['Porto', 'Braga', 'Aveiro', 'Viana do Castelo'].includes(city.distrito))).toHaveLength(24)
+    // Puis le bloc des guides de prix sans fourchette, sur toutes les pages ville (comPrecosSemFonte).
     for (const city of CITIES) {
       const attendue = [DATA_ZONA_DISTRITOS, DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_VIANA_DO_CASTELO].sort((a, b) => a.localeCompare(b)).at(-1)
-      expect(date(`/pt/cidade/${city.slug}/`), city.slug).toBe(attendue)
+      const caminho = `/pt/cidade/${city.slug}/`
+      expect(date(caminho), city.slug).toBe(comPrecosSemFonte(caminho, comAuditoriaSeo(caminho, attendue ?? '')))
     }
   })
 })

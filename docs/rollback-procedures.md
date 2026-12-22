@@ -582,3 +582,22 @@ ALTER TABLE public.signalements_qr DROP COLUMN IF EXISTS cloture_le;
 COMMIT;
 NOTIFY pgrst, 'reload schema';
 ```
+
+## Migration 20261218 — Documents d'obra pour l'équipe : matériaux, planning, fiches techniques (`20261218_documents_obra_btp.sql`)
+
+Retire la table `documents_obra_btp` et le seau privé `documents-obra`. ATTENTION : cela EFFACE tous les documents
+déposés dans les obras pour l'équipe (listes de matériaux, plannings, fiches techniques). Les télécharger avant si
+nécessaire (Obras › « Documentos para a equipa » de chaque obra, ou Storage › `documents-obra` dans Supabase). Le code
+continue de marcher sans eux : la fiche Obra de l'appli Vitfix Equipa affiche le planning et dit qu'aucun document n'a
+encore été envoyé ; `/api/btp/documents-obra` refuse tout dépôt (503 `migration_requise`). Aucune autre table n'est
+touchée ; une obra n'est plus retenue par ses documents.
+
+1. Vider puis supprimer le seau dans Supabase : Storage › `documents-obra` › tout sélectionner › Delete, puis
+   « Delete bucket ». Supabase refuse la suppression directe des fichiers par SQL (`storage.objects`) : passer par
+   l'écran ou l'API Storage.
+2. Puis, dans l'éditeur SQL :
+
+```sql
+-- Rollback
+DROP TABLE IF EXISTS public.documents_obra_btp;
+```

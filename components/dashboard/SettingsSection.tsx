@@ -10,6 +10,8 @@ import { SITE_URL } from '@/lib/constants'
 import type { Artisan } from '@/lib/types'
 import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
 import { messageRefusDocuments } from '@/lib/documents/messages-refus'
+import { fichePortugaise } from '@/lib/numerotation-prefixes'
+import { getProfilePath } from '@/lib/utils'
 import { useThemeVars } from './useThemeVars'
 import ConditionsInterventionCard from './ConditionsInterventionCard'
 import CarteDesign from './CarteDesign'
@@ -195,6 +197,20 @@ function PaymentInfoCard({ artisanId, isV5, lectureSeule = false }: { artisanId:
 
   if (loading) return <div className={isV5 ? 'v5-card' : 'v22-card'}><div className={isV5 ? '' : 'v22-card-body'} style={{ textAlign: 'center', padding: 20, color: tv.textMuted }}>{isPt ? 'A carregar...' : 'Chargement...'}</div></div>
   if (lectureSeule && illisible) return null
+  // Rien n'a été lu (refus, panne, pas de session) : les modes par défaut ne sont pas les siens, et « Enregistrer » les
+  // écrivait à la place des siens, IBAN compris. La carte le dit, sans formulaire.
+  if (illisible) return (
+    <div className={isV5 ? 'v5-card' : 'v22-card'}>
+      <div className={isV5 ? '' : 'v22-card-head'}>
+        <div className={isV5 ? 'v5-st' : 'v22-card-title'}>{isPt ? 'Informações de pagamento' : 'Informations de paiement'}</div>
+      </div>
+      <div className={isV5 ? '' : 'v22-card-body'} style={{ fontSize: 12, color: tv.textMuted }}>
+        {isPt
+          ? 'Não foi possível ler as suas informações de pagamento. Recarregue a página para as ver e alterar.'
+          : 'Vos informations de paiement n’ont pas pu être lues. Rechargez la page pour les afficher et les modifier.'}
+      </div>
+    </div>
+  )
 
   return (
     <div className={isV5 ? 'v5-card' : 'v22-card'}>
@@ -202,7 +218,7 @@ function PaymentInfoCard({ artisanId, isV5, lectureSeule = false }: { artisanId:
         <div className={isV5 ? 'v5-st' : 'v22-card-title'}>{isPt ? 'Informações de pagamento' : 'Informations de paiement'}</div>
       </div>
       <div className={isV5 ? '' : 'v22-card-body'} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <div style={{ fontSize: 11, color: '#999', marginBottom: '.25rem' }}>
+        <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)', marginBottom: '.25rem' }}>
           {isPt ? 'Estas informações aparecerão nos seus orçamentos e faturas enviados aos clientes.' : 'Ces modes apparaîtront sur vos devis et factures.'}
         </div>
 
@@ -278,7 +294,7 @@ function PaymentInfoCard({ artisanId, isV5, lectureSeule = false }: { artisanId:
 
         {/* Aperçu */}
         {activeModes.length > 0 && (
-          <div style={{ background: tv.surface, border: `1px solid ${tv.border}`, borderRadius: 8, padding: 12 }}>
+          <div className="encadre-doux" style={{ background: tv.surface, border: `1px solid ${tv.border}`, borderRadius: 8, padding: 12 }}>
             <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: 1, marginBottom: 6, color: tv.textMuted }}>{isPt ? 'PRÉ-VISUALIZAÇÃO NO DOCUMENTO' : 'APERÇU SUR LE DOCUMENT'}</div>
             <div style={{ fontSize: 11, fontWeight: 700, marginBottom: 4 }}>{isPt ? 'MODO DE PAGAMENTO' : 'MODE DE RÈGLEMENT'}</div>
             {activeModes.map(m => (
@@ -383,7 +399,7 @@ function ParrainageSettingsTab({ artisanId, isV5 }: { artisanId: string; isV5: b
       {/* Code de parrainage */}
       <div className={isV5 ? 'v5-card' : 'v22-card'} style={{ marginBottom: 16 }}>
         <div className={isV5 ? '' : 'v22-card-head'}>
-          <div className={isV5 ? 'v5-st' : 'v22-card-title'}>🔗 Votre code de parrainage</div>
+          <div className={isV5 ? 'v5-st' : 'v22-card-title'}><span className="emoji-retro emoji-titre">🔗</span> Votre code de parrainage</div>
         </div>
         <div className={isV5 ? '' : 'v22-card-body'}>
           {referralCode ? (
@@ -416,7 +432,7 @@ function ParrainageSettingsTab({ artisanId, isV5 }: { artisanId: string; isV5: b
       {/* Stats rapides */}
       <div className={isV5 ? 'v5-card' : 'v22-card'} style={{ marginBottom: 16 }}>
         <div className={isV5 ? '' : 'v22-card-head'}>
-          <div className={isV5 ? 'v5-st' : 'v22-card-title'}>📊 Vos stats parrainage</div>
+          <div className={isV5 ? 'v5-st' : 'v22-card-title'}><span className="emoji-retro emoji-titre">📊</span> Vos stats parrainage</div>
         </div>
         <div className={isV5 ? '' : 'v22-card-body'}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -435,7 +451,7 @@ function ParrainageSettingsTab({ artisanId, isV5 }: { artisanId: string; isV5: b
       {/* Notifications */}
       <div className={isV5 ? 'v5-card' : 'v22-card'}>
         <div className={isV5 ? '' : 'v22-card-head'}>
-          <div className={isV5 ? 'v5-st' : 'v22-card-title'}>🔔 Notifications parrainage</div>
+          <div className={isV5 ? 'v5-st' : 'v22-card-title'}><span className="emoji-retro emoji-titre">🔔</span> Notifications parrainage</div>
         </div>
         <div className={isV5 ? '' : 'v22-card-body'}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 12, background: tv.bg, borderRadius: 6 }}>
@@ -653,18 +669,18 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete, lectureSeule
   return (
     <div className={isV5 ? 'v5-card' : 'v22-card'}>
       <div className={isV5 ? '' : 'v22-card-head'}>
-        <div className={isV5 ? 'v5-st' : 'v22-card-title'}>{isPt ? '📍 Zonas de intervenção' : <>📍 Zones d&apos;intervention</>}</div>
+        <div className={isV5 ? 'v5-st' : 'v22-card-title'}><span className="emoji-retro emoji-titre">📍</span> {isPt ? 'Zonas de intervenção' : <>Zones d&apos;intervention</>}</div>
       </div>
       <div className={isV5 ? '' : 'v22-card-body'}>
         <div className="set-tabs">
-          <button className={`set-tab-b${mode === 'region' ? ' active' : ''}`} onClick={() => setMode('region')}>{isPt ? '🌍 Região' : '🌍 Région'}</button>
-          <button className={`set-tab-b${mode === 'dept' ? ' active' : ''}`} onClick={() => setMode('dept')}>{isPt ? '📍 Distrito' : '📍 Département'}</button>
-          <button className={`set-tab-b${mode === 'city' ? ' active' : ''}`} onClick={() => setMode('city')}>{isPt ? '🏙️ Localidade' : '🏙️ Ville'}</button>
+          <button className={`set-tab-b${mode === 'region' ? ' active' : ''}`} onClick={() => setMode('region')}><span className="emoji-retro emoji-titre">🌍</span> {isPt ? 'Região' : 'Région'}</button>
+          <button className={`set-tab-b${mode === 'dept' ? ' active' : ''}`} onClick={() => setMode('dept')}><span className="emoji-retro emoji-titre">📍</span> {isPt ? 'Distrito' : 'Département'}</button>
+          <button className={`set-tab-b${mode === 'city' ? ' active' : ''}`} onClick={() => setMode('city')}><span className="emoji-retro emoji-titre">🏙️</span> {isPt ? 'Localidade' : 'Ville'}</button>
         </div>
 
         {mode === 'region' && (
           <div>
-            <div style={{ fontSize: 11, color: '#999', marginBottom: '.6rem' }}>
+            <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)', marginBottom: '.6rem' }}>
               {isPt
                 ? 'Fase de teste: apenas a região Norte (Porto) está disponível'
                 : 'Phase test : seule la région PACA est disponible'}
@@ -690,7 +706,7 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete, lectureSeule
 
         {mode === 'dept' && (
           <div ref={deptBoxRef} style={{ position: 'relative' }}>
-            <div style={{ fontSize: 11, color: '#999', marginBottom: '.6rem' }}>
+            <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)', marginBottom: '.6rem' }}>
               {isPt
                 ? 'Fase de teste: apenas o distrito do Porto está disponível'
                 : 'Phase test : seul le département 13 (Bouches-du-Rhône) est disponible'}
@@ -733,9 +749,9 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete, lectureSeule
               </div>
             )}
             {deptOpen && deptSuggestions.length > 0 && (
-              <div role="listbox" style={{
+              <div role="listbox" className="liste-suggestions profil-suggestions" style={{
                 position: 'absolute', top: 'calc(100% - 4px)', left: 0, right: 0, zIndex: 20,
-                background: '#fff', border: '1px solid #e0e0e0', borderRadius: 8,
+                background: '#fff', border: '1px solid var(--tv-border, #e0e0e0)', borderRadius: 8,
                 boxShadow: '0 4px 18px rgba(0,0,0,.08)', marginTop: 4, maxHeight: 280, overflowY: 'auto',
               }}>
                 {deptSuggestions.map((d, i) => {
@@ -758,8 +774,8 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete, lectureSeule
                     >
                       <span style={{ fontWeight: 700, color: '#222', minWidth: 26 }}>{d.code}</span>
                       <span style={{ color: '#222', fontSize: 13 }}>{d.nom}</span>
-                      <span style={{ color: '#888', fontSize: 11, marginLeft: 'auto' }}>{region}</span>
-                      {already && <span style={{ fontSize: 10, color: '#888' }}>✓</span>}
+                      <span style={{ color: 'var(--tv-text-mid, #888)', fontSize: 11, marginLeft: 'auto' }}>{region}</span>
+                      {already && <span style={{ fontSize: 10, color: 'var(--tv-text-mid, #888)' }}>✓</span>}
                     </div>
                   )
                 })}
@@ -778,7 +794,7 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete, lectureSeule
 
         {mode === 'city' && (
           <div ref={cityBoxRef} style={{ position: 'relative' }}>
-            <div style={{ fontSize: 11, color: '#999', marginBottom: '.6rem' }}>
+            <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)', marginBottom: '.6rem' }}>
               {isPt
                 ? 'Fase de teste: freguesias e concelhos do distrito do Porto (293 localidades)'
                 : 'Phase test : villes et villages du département 13 (119 communes + 16 arrondissements de Marseille)'}
@@ -821,9 +837,9 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete, lectureSeule
               </div>
             )}
             {cityOpen && citySuggestions.length > 0 && (
-              <div role="listbox" style={{
+              <div role="listbox" className="liste-suggestions profil-suggestions" style={{
                 position: 'absolute', top: 'calc(100% - 4px)', left: 0, right: 0, zIndex: 20,
-                background: '#fff', border: '1px solid #e0e0e0', borderRadius: 8,
+                background: '#fff', border: '1px solid var(--tv-border, #e0e0e0)', borderRadius: 8,
                 boxShadow: '0 4px 18px rgba(0,0,0,.08)', marginTop: 4, maxHeight: 280, overflowY: 'auto',
               }}>
                 {citySuggestions.map((c, i) => {
@@ -849,18 +865,18 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete, lectureSeule
                       }}
                     >
                       <span style={{ color: '#222', fontSize: 13, fontWeight: 500 }}>{c.nom}</span>
-                      {c.cp && <span style={{ color: '#888', fontSize: 11 }}>{c.cp}</span>}
+                      {c.cp && <span style={{ color: 'var(--tv-text-mid, #888)', fontSize: 11 }}>{c.cp}</span>}
                       {(c as PTCommune).parent && (
-                        <span style={{ color: '#aaa', fontSize: 10, fontStyle: 'italic' }}>· {(c as PTCommune).parent}</span>
+                        <span style={{ color: 'var(--tv-text-mid, #aaa)', fontSize: 10, fontStyle: 'italic' }}>· {(c as PTCommune).parent}</span>
                       )}
-                      {kind && <span style={{ color: '#aaa', fontSize: 10, marginLeft: 'auto' }}>{kind}</span>}
-                      {already && <span style={{ fontSize: 10, color: '#888', marginLeft: 'auto' }}>✓</span>}
+                      {kind && <span style={{ color: 'var(--tv-text-mid, #aaa)', fontSize: 10, marginLeft: 'auto' }}>{kind}</span>}
+                      {already && <span style={{ fontSize: 10, color: 'var(--tv-text-mid, #888)', marginLeft: 'auto' }}>✓</span>}
                     </div>
                   )
                 })}
               </div>
             )}
-            {!lectureSeule && <div style={{ fontSize: 10, color: '#BBB', marginTop: 3 }}>{isPt ? '↑↓ navegar · Enter para adicionar' : '↑↓ naviguer · Entrée pour ajouter'}</div>}
+            {!lectureSeule && <div className="aide-champ" style={{ fontSize: 10, color: 'var(--tv-text-mid, #BBB)', marginTop: 3 }}>{isPt ? '↑↓ navegar · Enter para adicionar' : '↑↓ naviguer · Entrée pour ajouter'}</div>}
             <div className={`set-selected-box${selectedCities.length ? ' has-items' : ''}`} style={{ marginTop: '.75rem' }}>
               {selectedCities.map(c => (
                 <span key={c} className="set-zone-tag">
@@ -959,7 +975,7 @@ function PasswordChangeCard({ isV5 }: { isV5: boolean }) {
   return (
     <div className={isV5 ? 'v5-card' : 'v22-card'} style={{ marginTop: 16 }}>
       <div className={isV5 ? '' : 'v22-card-head'}>
-        <div className={isV5 ? 'v5-st' : 'v22-card-title'}>{'🔒'} {t('proDash.settings.securityTitle')}</div>
+        <div className={isV5 ? 'v5-st' : 'v22-card-title'}><span className="emoji-retro emoji-titre">{'🔒'}</span> {t('proDash.settings.securityTitle')}</div>
       </div>
       <div className={isV5 ? '' : 'v22-card-body'}>
         {msg && (
@@ -1081,7 +1097,14 @@ export default function SettingsSection({
   const masquerNonTransmis = ficheEnTeteSeulement
   const lectureSeule = !ficheModifiable || masquerNonTransmis
   // Fiche publique de la société pour un compte invité (son propre compte n'a pas de fiche), la sienne pour les autres.
-  const lienReservation = `${process.env.NEXT_PUBLIC_APP_URL || 'https://vitfix.io'}/artisan/${artisan?.slug || idFicheDocuments(artisan) || ''}`
+  // Fiche en portugais : sa page portugaise (/pt/empresa/ pour une société, /pt/profissional/ sinon), car /artisan/<…>
+  // renvoie toujours vers la fiche française (next.config). Sans adresse publique (le salarié de terrain ne la reçoit
+  // pas), l'identifiant de la fiche : la page le lit, et redirige vers l'adresse quand la fiche en a une.
+  const idFiche = idFicheDocuments(artisan)
+  const cheminReservation = fichePortugaise(artisan)
+    ? getProfilePath({ slug: artisan?.slug, id: idFiche ?? '', legal_form: artisan?.legal_form }, 'pt')
+    : `/artisan/${artisan?.slug || idFiche || ''}`
+  const lienReservation = `${process.env.NEXT_PUBLIC_APP_URL || 'https://vitfix.io'}${cheminReservation}`
   // « Lien copié » seulement si le presse-papiers a pris le lien : un refus (page sans focus, permission refusée) est
   // dit, plutôt qu'une copie annoncée qui n'a pas eu lieu.
   const copierLien = (url: string) => {
@@ -1131,7 +1154,7 @@ export default function SettingsSection({
             {/* Profile card — copié du HTML vvvitfix_btp_dashboardpro_v7_settings_IMPROVED */}
             <div className={isV5 ? 'v5-card' : 'v22-card'}>
               <div className={isV5 ? '' : 'v22-card-head'}>
-                <div className={isV5 ? 'v5-st' : 'v22-card-title'}>👤 {t('proDash.settings.profilProfessionnel')}</div>
+                <div className={isV5 ? 'v5-st' : 'v22-card-title'}><span className="emoji-retro emoji-titre">👤</span> {t('proDash.settings.profilProfessionnel')}</div>
               </div>
               <div className={isV5 ? '' : 'v22-card-body'}>
                 {/* Upload message */}
@@ -1142,10 +1165,12 @@ export default function SettingsSection({
                   </div>
                 )}
 
-                {/* Identité visuelle : avatar + logo côte à côte avec labels clairs */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16, paddingBottom: 16, borderBottom: '1px solid #F0F0F0' }}>
+                {/* Identité visuelle : avatar + logo côte à côte avec labels clairs, l'un sous l'autre quand les deux ne tiennent pas
+                    (à 1024 px de large, 333 px de contenu débordaient d'une grille de 223 px) : chaque bloc garde sa largeur
+                    minimale, qui change d'un design à l'autre, et c'est elle qui décide du passage à la ligne. */}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, marginBottom: 16, paddingBottom: 16, borderBottom: '1px solid #F0F0F0' }}>
                   {/* Photo de profil */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1 }}>
                     <div style={{ width: 64, height: 64, borderRadius: '50%', overflow: 'hidden', border: '3px solid var(--tv-primary-border, #FFE082)', flexShrink: 0, background: 'var(--tv-primary, #F57C00)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', cursor: 'pointer' }}>
                       {profilePhotoPreview ? (
                         <Image src={profilePhotoPreview} alt={t('proDash.settings.photoProfil')} fill className="object-cover" unoptimized />
@@ -1156,11 +1181,11 @@ export default function SettingsSection({
                       )}
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#999', letterSpacing: '.3px', marginBottom: 4 }}>{isPt ? 'Foto de perfil' : 'Photo de profil'}</div>
+                      <div className="libelle-champ" style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#999', letterSpacing: '.3px', marginBottom: 4 }}>{isPt ? 'Foto de perfil' : 'Photo de profil'}</div>
                       {!lectureSeule && (<>
-                      <label style={{ cursor: profilePhotoUploading ? 'wait' : 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4, padding: '5px 10px', borderRadius: 4, border: '1px solid #E0E0E0', background: '#fff', fontSize: 11, fontWeight: 500, color: '#555', fontFamily: 'inherit', transition: 'all .15s', opacity: profilePhotoUploading ? 0.5 : 1 }}>
+                      <label className="bouton-fichier" style={{ cursor: profilePhotoUploading ? 'wait' : 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4, padding: '5px 10px', borderRadius: 4, border: '1px solid #E0E0E0', background: '#fff', fontSize: 11, fontWeight: 500, color: '#555', fontFamily: 'inherit', transition: 'all .15s', opacity: profilePhotoUploading ? 0.5 : 1 }}>
                         {profilePhotoUploading ? '⏳ …' : isPt ? '🖼️ Alterar' : '🖼️ Changer'}
-                        <input type="file" accept="image/png,image/jpeg,image/webp" disabled={profilePhotoUploading} style={{ display: 'none' }} onChange={async (e) => {
+                        <input type="file" accept="image/png,image/jpeg,image/webp" disabled={profilePhotoUploading} className="sr-only" onChange={async (e) => {
                           const f = e.target.files?.[0]
                           if (!f) return
                           if (f.size > 10 * 1024 * 1024) { setUploadMsg({ text: isPt ? 'Foto demasiado pesada (máx. 10 MB)' : 'Photo trop lourde (max 10 Mo)', type: 'error' }); return }
@@ -1185,28 +1210,28 @@ export default function SettingsSection({
                           }
                         }} />
                       </label>
-                      <div style={{ fontSize: 10, color: '#BBB', marginTop: 3 }}>{isPt ? 'JPG, PNG, WEBP (máx. 10 MB)' : 'JPG, PNG, WEBP — max 10 Mo'}</div>
+                      <div className="aide-champ" style={{ fontSize: 10, color: 'var(--tv-text-mid, #BBB)', marginTop: 3 }}>{isPt ? 'JPG, PNG, WEBP (máx. 10 MB)' : 'JPG, PNG, WEBP — max 10 Mo'}</div>
                       </>)}
                     </div>
                   </div>
 
                   {/* Logo entreprise */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <div style={{ width: 64, height: 64, borderRadius: 6, overflow: 'hidden', border: '2px dashed #E0E0E0', flexShrink: 0, background: '#F5F5F5', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', cursor: 'pointer' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1 }}>
+                    <div className="profil-logo" style={{ width: 64, height: 64, borderRadius: 6, overflow: 'hidden', border: '2px dashed #E0E0E0', flexShrink: 0, background: '#F5F5F5', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', cursor: 'pointer' }}>
                       {logoPreview ? (
                         <Image src={logoPreview} alt={isPt ? 'Logótipo' : 'Logo'} fill className="object-contain" unoptimized style={{ padding: 4 }} />
                       ) : (artisan as any)?.logo_url ? (
                         <Image src={(artisan as any).logo_url} alt={isPt ? 'Logótipo' : 'Logo'} fill className="object-contain" sizes="64px" style={{ padding: 4 }} />
                       ) : (
-                        <span style={{ fontSize: 10, color: '#BBB', textAlign: 'center', lineHeight: 1.2 }}>L</span>
+                        <span style={{ fontSize: 10, color: 'var(--tv-text-mid, #BBB)', textAlign: 'center', lineHeight: 1.2 }}>L</span>
                       )}
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#999', letterSpacing: '.3px', marginBottom: 4 }}>{isPt ? 'Logótipo (orçamentos e faturas)' : 'Logo (devis & factures)'}</div>
+                      <div className="libelle-champ" style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#999', letterSpacing: '.3px', marginBottom: 4 }}>{isPt ? 'Logótipo (orçamentos e faturas)' : 'Logo (devis & factures)'}</div>
                       {!lectureSeule && (<>
-                      <label style={{ cursor: logoUploading ? 'wait' : 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4, padding: '5px 10px', borderRadius: 4, border: '1px solid #E0E0E0', background: '#fff', fontSize: 11, fontWeight: 500, color: '#555', fontFamily: 'inherit', transition: 'all .15s', opacity: logoUploading ? 0.5 : 1 }}>
+                      <label className="bouton-fichier" style={{ cursor: logoUploading ? 'wait' : 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4, padding: '5px 10px', borderRadius: 4, border: '1px solid #E0E0E0', background: '#fff', fontSize: 11, fontWeight: 500, color: '#555', fontFamily: 'inherit', transition: 'all .15s', opacity: logoUploading ? 0.5 : 1 }}>
                         {logoUploading ? '⏳ …' : isPt ? '📁 Importar' : '📁 Importer'}
-                        <input type="file" accept="image/png,image/jpeg,image/webp" disabled={logoUploading} style={{ display: 'none' }} onChange={async (e) => {
+                        <input type="file" accept="image/png,image/jpeg,image/webp" disabled={logoUploading} className="sr-only" onChange={async (e) => {
                           const f = e.target.files?.[0]
                           if (!f) return
                           if (f.size > 2 * 1024 * 1024) { setUploadMsg({ text: isPt ? 'Logótipo demasiado pesado (máx. 2 MB)' : 'Logo trop lourd (max 2 Mo)', type: 'error' }); return }
@@ -1231,7 +1256,7 @@ export default function SettingsSection({
                           }
                         }} />
                       </label>
-                      <div style={{ fontSize: 10, color: '#BBB', marginTop: 3 }}>{isPt ? 'PNG, JPG, WebP (máx. 2 MB)' : 'PNG, JPG, WebP — max 2 Mo'}</div>
+                      <div className="aide-champ" style={{ fontSize: 10, color: 'var(--tv-text-mid, #BBB)', marginTop: 3 }}>{isPt ? 'PNG, JPG, WebP (máx. 2 MB)' : 'PNG, JPG, WebP — max 2 Mo'}</div>
                       </>)}
                     </div>
                   </div>
@@ -1268,8 +1293,8 @@ export default function SettingsSection({
                   {orgRole === 'pro_societe' && !masquerNonTransmis && (
                     <>
                       <div style={{ gridColumn: '1 / -1', marginTop: 4, paddingTop: 12, borderTop: '1px solid #F0F0F0' }}>
-                        <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: '#999', letterSpacing: '.4px', marginBottom: 4 }}>{isPt ? 'Informações legais (Certidão permanente)' : 'Informations légales (Kbis)'}</div>
-                        <div style={{ fontSize: 11, color: '#999' }}>{isPt ? 'Introduzidas uma única vez aqui e retomadas automaticamente em todos os seus orçamentos e faturas.' : 'Saisies une seule fois ici, reprises automatiquement sur tous vos devis et factures.'}</div>
+                        <div className="libelle-champ" style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: '#999', letterSpacing: '.4px', marginBottom: 4 }}>{isPt ? 'Informações legais (Certidão permanente)' : 'Informations légales (Kbis)'}</div>
+                        <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)' }}>{isPt ? 'Introduzidas uma única vez aqui e retomadas automaticamente em todos os seus orçamentos e faturas.' : 'Saisies une seule fois ici, reprises automatiquement sur tous vos devis et factures.'}</div>
                       </div>
                       <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
                         <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'Registo comercial' : 'RCS / RM'}</label>
@@ -1294,9 +1319,9 @@ export default function SettingsSection({
 
                       {/* BTP — Assurance & Médiation (saisis une fois, repris sur tous les devis et factures) */}
                       <div style={{ gridColumn: '1 / -1', marginTop: 4, paddingTop: 12, borderTop: '1px solid #F0F0F0' }}>
-                        <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: '#999', letterSpacing: '.4px', marginBottom: 4 }}>{isPt ? 'Seguro e resolução de litígios' : 'Assurance & Médiation'}</div>
+                        <div className="libelle-champ" style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: '#999', letterSpacing: '.4px', marginBottom: 4 }}>{isPt ? 'Seguro e resolução de litígios' : 'Assurance & Médiation'}</div>
                         {/* En portugais, pas de loi citée : la mention française (loi Pinel 2014) ne vaut pas au Portugal. */}
-                        <div style={{ fontSize: 11, color: '#999' }}>{isPt ? 'Retomados em todos os seus orçamentos e faturas: seguro de responsabilidade civil profissional / garantia decenal e entidade de resolução alternativa de litígios (RAL).' : 'Mention obligatoire BTP : RC Pro / Décennale (Loi Pinel 2014) + médiateur de la consommation.'}</div>
+                        <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)' }}>{isPt ? 'Retomados em todos os seus orçamentos e faturas: seguro de responsabilidade civil profissional / garantia decenal e entidade de resolução alternativa de litígios (RAL).' : 'Mention obligatoire BTP : RC Pro / Décennale (Loi Pinel 2014) + médiateur de la consommation.'}</div>
                       </div>
                       <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
                         <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'Tipo de seguro' : "Type d'assurance"}</label>
@@ -1359,21 +1384,22 @@ export default function SettingsSection({
                 <div className={isV5 ? 'v5-st' : 'v22-card-title'}>{t('proDash.settings.lienReservation')}</div>
               </div>
               <div className={isV5 ? '' : 'v22-card-body'}>
-                <div style={{ background: '#E3F2FD', color: '#1565C0', padding: '.6rem .75rem', borderRadius: 4, fontSize: 11, marginBottom: '.75rem' }}>
+                <div className="astuce" style={{ background: '#E3F2FD', color: '#1565C0', padding: '.6rem .75rem', borderRadius: 4, fontSize: 11, marginBottom: '.75rem' }}>
                   {isPt
                     ? '💡 Partilhe esta ligação com os seus clientes para que possam fazer uma marcação diretamente na sua agenda.'
                     : '💡 Partagez ce lien avec vos clients pour qu\'ils puissent prendre rendez-vous directement depuis votre agenda.'}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <input type="text" readOnly value={lienReservation}
-                    style={{ flex: 1, padding: '7px 10px', border: '1px solid #E0E0E0', borderRadius: 5, fontSize: 11, fontFamily: 'inherit', background: '#FAFAFA', color: '#888' }} />
+                    className="champ-lien" style={{ flex: 1, padding: '7px 10px', border: '1px solid #E0E0E0', borderRadius: 5, fontSize: 11, fontFamily: 'inherit', background: '#FAFAFA', color: '#888' }} />
                   <button onClick={() => copierLien(lienReservation)}
-                    style={{ padding: '6px 14px', borderRadius: 5, border: 'none', background: 'var(--v5-primary-yellow)', color: '#333', fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}>
+                    className="bouton-copier" style={{ padding: '6px 14px', borderRadius: 5, border: 'none', background: 'var(--v5-primary-yellow)', color: '#333', fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}>
                     📋 {t('proDash.settings.copier')}
                   </button>
                   <button onClick={() => {
                     const url = lienReservation
-                    if (navigator.share) { navigator.share({ url }).catch(() => {}) }
+                    // Partage annulé (AbortError) : rien à dire ; partage refusé par le navigateur : le lien est copié.
+                    if (navigator.share) { navigator.share({ url }).catch((err: unknown) => { if ((err as Error)?.name !== 'AbortError') copierLien(url) }) }
                     else { copierLien(url) }
                   }}
                     className="set-btn-secondary" style={{ whiteSpace: 'nowrap' }}>
@@ -1397,7 +1423,7 @@ export default function SettingsSection({
             {!masquerNonTransmis && (
             <div className={isV5 ? 'v5-card' : 'v22-card'}>
               <div className={isV5 ? '' : 'v22-card-head'}>
-                <div className={isV5 ? 'v5-st' : 'v22-card-title'}>{'📅'} {t('proDash.settings.parametresAgenda')}</div>
+                <div className={isV5 ? 'v5-st' : 'v22-card-title'}><span className="emoji-retro emoji-titre">{'📅'}</span> {t('proDash.settings.parametresAgenda')}</div>
               </div>
               <div className={isV5 ? '' : 'v22-card-body'}>
                 {/* Toggle auto-accept — structure HTML set-toggle-row. Ni l'interrupteur ni ses options en lecture seule
@@ -1431,7 +1457,7 @@ export default function SettingsSection({
                 )}
 
                 {!lectureSeule && autoAccept && (
-                  <div style={{ padding: 12, background: tv.greenLight, borderRadius: 6, border: `1px solid ${tv.green}`, marginBottom: 12 }}>
+                  <div className="encadre-doux profil-options-auto" style={{ padding: 12, background: tv.greenLight, borderRadius: 6, border: `1px solid ${tv.green}`, marginBottom: 12 }}>
                     <div style={{ fontWeight: 600, fontSize: 13, color: tv.text, marginBottom: 8 }}>{'⚙️'} {t('proDash.settings.optionsAutoAccept')}</div>
                     <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{t('proDash.settings.dureeBlocage')}</label>
                     <select
@@ -1446,7 +1472,7 @@ export default function SettingsSection({
                       <option value={360}>{t('proDash.settings.heures6')}</option>
                       <option value={480}>{t('proDash.settings.heures8')}</option>
                     </select>
-                    <span style={{ fontSize: 11, color: tv.textMuted, marginTop: 4, display: 'block' }}>{t('proDash.settings.blocageInfo')}</span>
+                    <span className="aide-champ" style={{ fontSize: 11, color: tv.textMuted, marginTop: 4, display: 'block' }}>{t('proDash.settings.blocageInfo')}</span>
                   </div>
                 )}
 

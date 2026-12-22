@@ -123,7 +123,7 @@ function OngletViaturas(props: Readonly<PropsListe>) {
       />
 
       {actives.length === 0 && autres.length === 0 && !edition && (
-        <div className="v5-card" style={{ fontSize: 13, color: GRIS }}>
+        <div className="v5-card etat-vide etat-vide-t" style={{ fontSize: 13, color: GRIS }}>
           {isPt
             ? 'Nenhuma viatura no inventário e nenhum seguro de viatura registado.'
             : 'Aucun véhicule au répertoire et aucune assurance de véhicule enregistrée.'}
@@ -174,7 +174,7 @@ function OngletEmpresa(props: Readonly<PropsListe>) {
       />
 
       {seguros.length === 0 && !edition && (
-        <div className="v5-card" style={{ fontSize: 13, color: GRIS }}>
+        <div className="v5-card etat-vide etat-vide-t" style={{ fontSize: 13, color: GRIS }}>
           {isPt ? 'Nenhum seguro da empresa registado.' : 'Aucune assurance de la société enregistrée.'}
         </div>
       )}
