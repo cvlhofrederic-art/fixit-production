@@ -73,6 +73,23 @@
     "ctaButton": "Empezar ahora",
     "findArtisanBtn": "Encontrar un profesional"
   },
+  "cookie": {
+    "accept": "Aceptar todas",
+    "decline": "Rechazar todas",
+    "customize": "Personalizar",
+    "hideDetails": "Ocultar detalles",
+    "savePrefs": "Guardar mis opciones",
+    "fullMessage": "Utilizamos cookies para el buen funcionamiento del sitio y, con su consentimiento, para mejorar su experiencia. Puede personalizar sus opciones.",
+    "consentLabel": "Consentimiento de cookies",
+    "necessary": "Esenciales",
+    "necessaryDesc": "Necesarias para el funcionamiento del sitio (sesión, autenticación)",
+    "performanceLabel": "Rendimiento",
+    "performanceDesc": "Nos ayudan a comprender cómo utiliza el sitio (analítica)",
+    "personalizationLabel": "Personalización",
+    "personalizationDesc": "Recuerdan sus preferencias para una mejor experiencia",
+    "advertisingLabel": "Publicidad",
+    "advertisingDesc": "Permiten mostrar publicidad relevante"
+  },
   "meta": {
     "defaultTitle": "VITFIX — Encuentra un profesional verificado cerca de ti",
     "defaultDescription": "Reserva un profesional verificado en pocos clics. Fontanero, electricista, pintor y más.",

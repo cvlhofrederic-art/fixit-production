@@ -58,6 +58,9 @@
 // - avis laissés, rapports et messages : migration 20261128c dans les deux listes d'actions, avec son contrôle et la
 //   limite de la note des fiches ; 25 clés retiennent encore le compte après les deux migrations ; requêtes 3 bis et 5
 //   alignées ; chantiers gardés au cas B parmi les points à valider avec le comptable.
+// Constat du 19/12/2026 : la section « Dossiers du compte » nomme chaque seau que la route efface (dossiersDuCompte),
+// documents des salariés et justificatifs des contas compris, avec « pas un salarié » pour ceux qu'elle n'efface jamais
+// avec le compte d'un salarié.
 
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -356,6 +359,22 @@ describe('procédure du support : données et compte', () => {
     expect(alerte8).toContain('la route dépublie la fiche (`active` à false) dès la demande, avant l\'e-mail')
     expect(alerte8).toContain('déclencheur `ab_depublier_fiche_sans_compte`')
     expect(route).toContain('const ficheDepubliee = artisanId ? await depublierFiche(artisanId) : undefined')
+  })
+
+  // Constat du 19/12/2026 : la section disait suivre les règles de dossiersDuCompte sans les seaux documents-salaries ni
+  // contas-btp, que la requête 1 oubliait aussi (procedure-suppression-manuelle.execution.test.ts).
+  it('dossiers du compte : la section nomme chaque seau que la route efface (dossiersDuCompte), « pas un salarié » pour ceux qu’elle n’efface jamais avec un salarié', async () => {
+    const { dossiersDuCompte } = await import('@/lib/suppression-compte-fichiers')
+    const section = passage('**Dossiers du compte**', '**Marche à suivre**')
+    const seauxDe = (sousCompteSociete: boolean) => new Set(dossiersDuCompte({
+      userId: '0a000000-0000-4000-8000-000000000001', ficheId: '0a000000-0000-4000-8000-0000000000f1', sousCompteSociete,
+    }).map((d) => d.seau))
+    const duSalarie = seauxDe(true)
+    const puces = section.split(' - ')
+    for (const seau of seauxDe(false)) {
+      expect(section, seau).toContain(`\`${seau}`)
+      if (!duSalarie.has(seau)) expect(puces.find((p) => p.includes(`\`${seau}/`)), seau).toContain('(pas un salarié)')
+    }
   })
 })
 

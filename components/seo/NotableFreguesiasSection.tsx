@@ -1,4 +1,5 @@
 import type { CityData } from '@/lib/data/seo-pages-data'
+import { deConcelho } from '@/lib/seo/pt-meta'
 
 interface Props {
   city: CityData
@@ -12,12 +13,12 @@ export function NotableFreguesiasSection({ city }: Props) {
     <section className="py-14 md:py-18 bg-white">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
         <h2 className="font-display text-[clamp(1.5rem,3vw,2rem)] font-bold tracking-tight mb-3">
-          Freguesias de {city.name}
+          Freguesias {deConcelho(city.name)}
         </h2>
         {/* Phase 3 SEO PT : plus de « todas as N freguesias » (couverture non vérifiée, décompte non officiel)
             ni de liste en bloc (interdit 3.2 du plan) : quelques freguesias en prose. */}
         <p className="text-text-muted mb-6">
-          Freguesias do concelho de {city.name}: {allFreguesias.slice(0, 5).join(', ')}{allFreguesias.length > 5 ? ', entre outras.' : '.'}
+          Freguesias do concelho {deConcelho(city.name)}: {allFreguesias.slice(0, 5).join(', ')}{allFreguesias.length > 5 ? ', entre outras.' : '.'}
         </p>
 
         {enriched.length > 0 ? (

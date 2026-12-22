@@ -621,15 +621,15 @@ export function MeteoChantierSection({ userId, authUserId: authUserIdProp, isPt,
 
       {/* Choix du devis dont le lieu d'intervention reçoit ses prévisions */}
       {importDevis && choixDevisOuvert && (
-        <div style={{ background: '#E3F2FD', borderRadius: 6, padding: 12, border: '1px solid #90CAF9', marginBottom: '.75rem' }}>
+        <div className="encadre-doux" style={{ background: 'var(--tv-info-bg, #E3F2FD)', borderRadius: 6, padding: 12, border: '1px solid var(--tv-info-bg, #90CAF9)', marginBottom: '.75rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-            <label htmlFor="meteo-choix-devis" style={{ fontSize: 11, fontWeight: 600, color: '#1565C0' }}>
+            <label htmlFor="meteo-choix-devis" className="libelle-champ" style={{ fontSize: 11, fontWeight: 600, color: '#1565C0' }}>
               📄 {isPt ? 'Local de intervenção de um orçamento' : 'Lieu d’intervention d’un devis'}
             </label>
             <button className="v5-btn v5-btn-sm" onClick={() => setChoixDevisOuvert(false)} aria-label={isPt ? 'Fechar' : 'Fermer'}>✕</button>
           </div>
           {contenuChoixDevis()}
-          <div style={{ fontSize: 10, color: '#666', marginTop: 6 }}>
+          <div className="aide-champ" style={{ fontSize: 10, color: 'var(--tv-text-mid, #666)', marginTop: 6 }}>
             {isPt
               ? 'As previsões deste local aparecem abaixo das obras. O orçamento não é alterado.'
               : 'Les prévisions de ce lieu s’affichent sous les chantiers. Le devis n’est pas modifié.'}
@@ -639,17 +639,17 @@ export function MeteoChantierSection({ userId, authUserId: authUserIdProp, isPt,
 
       {/* KPIs */}
       <div className="v5-kpi-g">
-        <div className="v5-kpi" style={{ borderLeft: '4px solid #4CAF50' }}>
+        <div className="v5-kpi meteo-kpi" style={{ borderLeft: '4px solid #4CAF50' }}>
           <div className="v5-kpi-l">{isPt ? 'Obras OK' : 'Chantiers OK'}</div>
           <div className="v5-kpi-v" style={{ color: '#4CAF50' }}>{meteoLoading ? '...' : nbOk}</div>
           <div className="v5-kpi-s">{isPt ? 'sem alerta' : "pas d'alerte"}</div>
         </div>
-        <div className="v5-kpi" style={{ borderLeft: '4px solid #FFA726' }}>
+        <div className="v5-kpi meteo-kpi" style={{ borderLeft: '4px solid #FFA726' }}>
           <div className="v5-kpi-l">{isPt ? 'Avisos' : 'Vigilance'}</div>
           <div className="v5-kpi-v" style={{ color: '#FFA726' }}>{meteoLoading ? '...' : nbVigilance}</div>
           <div className="v5-kpi-s">{isPt ? 'chuva prevista' : 'pluie prévue'}</div>
         </div>
-        <div className="v5-kpi" style={{ borderLeft: '4px solid #EF5350' }}>
+        <div className="v5-kpi meteo-kpi" style={{ borderLeft: '4px solid #EF5350' }}>
           <div className="v5-kpi-l">{isPt ? 'Alerta vermelho' : 'Alerte rouge'}</div>
           <div className="v5-kpi-v" style={{ color: '#EF5350' }}>{meteoLoading ? '...' : nbRouge}</div>
           <div className="v5-kpi-s">{isPt ? 'vento > 60 km/h' : 'vent > 60 km/h'}</div>
@@ -673,9 +673,9 @@ export function MeteoChantierSection({ userId, authUserId: authUserIdProp, isPt,
 
       {/* Aucun chantier */}
       {chantiersActifs.length === 0 && chantiers.length === 0 && !chantiersError && (
-        <div className="v5-card" style={{ textAlign: 'center', padding: '3rem 2rem' }}>
-          <div style={{ fontSize: 48, marginBottom: 16 }}>🏗️</div>
-          <h3 style={{ fontSize: 16, fontWeight: 600, marginBottom: 8 }}>{isPt ? 'Nenhuma obra ativa' : 'Aucun chantier actif'}</h3>
+        <div className="v5-card etat-vide" style={{ textAlign: 'center', padding: '3rem 2rem' }}>
+          <div className="etat-vide-ic" style={{ fontSize: 48, marginBottom: 16 }}>🏗️</div>
+          <h3 className="etat-vide-t" style={{ fontSize: 16, fontWeight: 600, marginBottom: 8 }}>{isPt ? 'Nenhuma obra ativa' : 'Aucun chantier actif'}</h3>
           <p style={{ fontSize: 12, color: '#999' }}>{isPt ? textesChantiers.aucun.pt : textesChantiers.aucun.fr}</p>
         </div>
       )}
@@ -684,7 +684,7 @@ export function MeteoChantierSection({ userId, authUserId: authUserIdProp, isPt,
       {chantiersError && (
         <div className="v5-al warning" style={{ marginBottom: '.75rem' }}>
           {isPt ? 'Erro ao carregar as obras.' : 'Erreur lors du chargement des chantiers.'}
-          <span style={{ fontSize: 11, color: '#666', marginLeft: 8 }}>({isPt ? ERREURS_CHARGEMENT_PT[chantiersError] ?? chantiersError : chantiersError})</span>
+          <span className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-warn-ink, #666)', marginLeft: 8 }}>({isPt ? ERREURS_CHARGEMENT_PT[chantiersError] ?? chantiersError : chantiersError})</span>
         </div>
       )}
 
@@ -692,7 +692,7 @@ export function MeteoChantierSection({ userId, authUserId: authUserIdProp, isPt,
       {chantiersSansLocalisation.length > 0 && (
         <div className="v5-al info" style={{ marginBottom: '.75rem' }}>
           <strong>{chantiersSansLocalisation.length} {isPt ? 'obra(s) sem cidade' : 'chantier(s) sans ville'}</strong>{isPt ? '. ' : ' — '}{isPt ? textesChantiers.sansVille.pt : textesChantiers.sansVille.fr}
-          <div style={{ fontSize: 11, marginTop: 4, color: '#666' }}>
+          <div className="aide-champ" style={{ fontSize: 11, marginTop: 4, color: 'var(--tv-info, #666)' }}>
             {chantiersSansLocalisation.slice(0, 5).map(c => c.titre).join(', ')}{chantiersSansLocalisation.length > 5 ? '...' : ''}
           </div>
         </div>
@@ -739,11 +739,11 @@ export function MeteoChantierSection({ userId, authUserId: authUserIdProp, isPt,
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '.5rem' }}>
               <div>
                 <span style={{ fontWeight: 600, fontSize: 13 }}>📄 {carte.titre}</span>
-                <span style={{ fontSize: 10, color: '#999', marginLeft: 8 }}>{lieu.lieu}</span>
+                <span className="aide-champ" style={{ fontSize: 10, color: 'var(--tv-text-mid, #999)', marginLeft: 8 }}>{lieu.lieu}</span>
               </div>
               {boutonRetirer(suivi.retirer)}
             </div>
-            <div style={{ fontSize: 11, color: '#888', marginTop: '.5rem', padding: '.5rem', background: '#F5F5F5', borderRadius: 4 }}>
+            <div className="impact-meteo" style={{ fontSize: 11, color: 'var(--tv-text-secondary, #888)', marginTop: '.5rem', padding: '.5rem', background: 'var(--tv-bg, #F5F5F5)', borderRadius: 4 }}>
               {messageSansPrevisions(carte.id)}
             </div>
           </div>
@@ -758,7 +758,7 @@ export function MeteoChantierSection({ userId, authUserId: authUserIdProp, isPt,
       )}
 
       {/* Seuils BTP (pratique française, voir getBTPImpactMessage) */}
-      <div style={{ fontSize: 10, color: '#999', marginTop: '.75rem' }}>
+      <div className="aide-champ" style={{ fontSize: 10, color: 'var(--tv-text-mid, #999)', marginTop: '.75rem' }}>
         {isPt
           ? 'Limiares de obra: 🌧️ Chuva > 5 mm = sem rebocos/betonagem • 💨 Vento > 60 km/h = grua/andaimes desaconselhados • ❄️ Gelo = sem alvenaria • 🌡️ > 33 °C = horários adaptados'
           : <>Seuils BTP : 🌧️ Pluie {'>'} 5mm = pas de ravalement/béton • 💨 Vent {'>'} 60 km/h = arrêt grue/échafaudage • ❄️ Gel = pas de maçonnerie • 🌡️ {'>'} 33°C = horaires aménagés obligatoires</>}
@@ -772,10 +772,10 @@ export function MeteoChantierSection({ userId, authUserId: authUserIdProp, isPt,
       return <div style={{ fontSize: 11, color: '#666' }}>{isPt ? 'A carregar os orçamentos...' : 'Chargement des devis...'}</div>
     }
     if (erreurDevis) {
-      return <div style={{ fontSize: 11, color: '#C62828' }}>{isPt ? 'Não foi possível carregar os orçamentos. Tente novamente.' : 'Impossible de charger les devis. Réessayez.'}</div>
+      return <div style={{ fontSize: 11, color: 'var(--tv-red, #C62828)' }}>{isPt ? 'Não foi possível carregar os orçamentos. Tente novamente.' : 'Impossible de charger les devis. Réessayez.'}</div>
     }
     if (devisChoix.length === 0) {
-      return <div style={{ fontSize: 11, color: '#666' }}>{isPt ? 'Nenhum orçamento com local de intervenção ou morada do cliente.' : 'Aucun devis avec un lieu d’intervention ou une adresse du client.'}</div>
+      return <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #666)' }}>{isPt ? 'Nenhum orçamento com local de intervenção ou morada do cliente.' : 'Aucun devis avec un lieu d’intervention ou une adresse du client.'}</div>
     }
     const liste = devisChoix
     return (
@@ -832,7 +832,7 @@ export function MeteoChantierSection({ userId, authUserId: authUserIdProp, isPt,
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '.5rem' }}>
               <div>
                 <span style={{ fontWeight: 600, fontSize: 13 }}>{suivi ? '📄' : '🏗️'} {m.chantier.titre}</span>
-                <span style={{ fontSize: 10, color: '#999', marginLeft: 8 }} title={suivi?.texte}>{cityShort}</span>
+                <span className="aide-champ" style={{ fontSize: 10, color: 'var(--tv-text-mid, #999)', marginLeft: 8 }} title={suivi?.texte}>{cityShort}</span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem' }}>
                 <span className={badge.className}>{badge.label}</span>
@@ -846,15 +846,15 @@ export function MeteoChantierSection({ userId, authUserId: authUserIdProp, isPt,
                 const hasAlert = alertDayIndices.has(i)
                 const dayAlert = m.dayAlerts.find(a => a.dayIndex === i)
                 const isRouge = dayAlert?.level === 'rouge'
-                const bgColor = hasAlert ? (isRouge ? '#FFEBEE' : '#FFF3E0') : undefined
-                const textColor = hasAlert ? (isRouge ? '#C62828' : '#E65100') : '#999'
+                const bgColor = hasAlert ? (isRouge ? 'var(--tv-red-bg, #FFEBEE)' : 'var(--tv-warn-bg, #FFF3E0)') : undefined
+                const textColor = hasAlert ? (isRouge ? 'var(--tv-red, #C62828)' : 'var(--tv-warn-ink, #E65100)') : 'var(--tv-text-mid, #999)'
 
                 return (
-                  <div key={i} style={{
+                  <div key={i} className="mtc-jour" style={{
                     textAlign: 'center', flex: 1, minWidth: 60,
                     ...(bgColor ? { background: bgColor, borderRadius: 6, padding: 4 } : {}),
                   }}>
-                    <div style={{ fontSize: 10, color: hasAlert ? textColor : '#999', fontWeight: hasAlert ? 600 : 400 }}>
+                    <div className="aide-champ" style={{ fontSize: 10, color: hasAlert ? textColor : 'var(--tv-text-mid, #999)', fontWeight: hasAlert ? 600 : 400 }}>
                       {formatDayShort(day.date, isPt)}
                     </div>
                     <div style={{ fontSize: 20 }}>
@@ -863,7 +863,7 @@ export function MeteoChantierSection({ userId, authUserId: authUserIdProp, isPt,
                     <div style={{ fontSize: 12, fontWeight: 600, color: hasAlert ? textColor : undefined }}>
                       {Math.round(day.tempMax)}°
                     </div>
-                    <div style={{ fontSize: 9, color: hasAlert ? textColor : '#999' }}>
+                    <div className="mtc-detail" style={{ fontSize: 9, color: hasAlert ? textColor : 'var(--tv-text-mid, #999)' }}>
                       {day.rain > 1
                         ? (isPt ? `🌧 ${day.rain} mm` : `🌧 ${day.rain}mm`)
                         : `💨 ${Math.round(day.windMax)} km/h`
@@ -877,11 +877,11 @@ export function MeteoChantierSection({ userId, authUserId: authUserIdProp, isPt,
             {/* BTP impact alert message */}
             {impactMsg && worstDayLabel && (
               <div
-                className="v5-al"
+                className="v5-al impact-meteo"
                 style={{
                   marginTop: '.65rem',
-                  background: m.alert === 'rouge' ? '#FFEBEE' : '#FFF3E0',
-                  color: m.alert === 'rouge' ? '#C62828' : '#E65100',
+                  background: m.alert === 'rouge' ? 'var(--tv-red-bg, #FFEBEE)' : 'var(--tv-warn-bg, #FFF3E0)',
+                  color: m.alert === 'rouge' ? 'var(--tv-red, #C62828)' : 'var(--tv-warn-ink, #E65100)',
                   padding: '.5rem .75rem',
                   borderRadius: 4,
                   fontSize: 11,
@@ -896,7 +896,7 @@ export function MeteoChantierSection({ userId, authUserId: authUserIdProp, isPt,
 
             {/* RAS for OK chantiers */}
             {m.alert === 'ok' && (
-              <div style={{ fontSize: 11, color: '#888', marginTop: '.5rem', padding: '.5rem', background: '#F5F5F5', borderRadius: 4 }}>
+              <div className="impact-meteo" style={{ fontSize: 11, color: 'var(--tv-text-secondary, #888)', marginTop: '.5rem', padding: '.5rem', background: 'var(--tv-bg, #F5F5F5)', borderRadius: 4 }}>
                 {isPt ? 'Sem impacto meteorológico previsto esta semana.' : 'Pas d\'impact météo prévu cette semaine.'}
               </div>
             )}

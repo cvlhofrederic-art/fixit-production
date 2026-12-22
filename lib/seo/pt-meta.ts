@@ -2,11 +2,16 @@
 //
 // Règles : la marque apparaît une seule fois (ajoutée par le template `%s | VITFIX` de
 // app/pt/layout.tsx), le titre fait 35 à 65 caractères marque comprise, la description
-// 120 à 155 caractères avec un fait réel de la page (population, distrito ; freguesias si la place reste).
+// 120 à 155 caractères avec un fait réel de la page (grille : le service rendu et le distrito, qui saute quand il
+// prendrait la place du numéro ; pages ville : distrito, nombre de services et contact ; freguesias si la place reste).
 // Aucune donnée inventée : seules les données de lib/data/seo-pages-data.ts sont utilisées.
 
 import { CITIES, type CityData, type ServiceData } from '@/lib/data/seo-pages-data'
 import { TELEFONE_PT_TEXTE } from './entite-pt'
+import { emConcelho, preposicaoEm } from './pt-artigos'
+
+// Articles des concelhos (« no Porto », « na Maia ») : module sans données, importable par un composant client.
+export { concelhoComArtigo, concelhoInicioFrase, deConcelho, emConcelho, preposicaoEm, substituirCidade } from './pt-artigos'
 
 export const MARCA = 'VITFIX'
 export const SUFIXO_MARCA = ` | ${MARCA}`
@@ -73,8 +78,6 @@ export function descricao(partes: Array<string | string[]>, max = DESCRICAO_MAX)
   }
   return resultado
 }
-
-export const numero = (n: number) => n.toLocaleString('pt-PT')
 
 /** « do Porto » (toponyme avec article), « de Braga », « de Aveiro » : le nom officiel est « Distrito do Porto ». */
 export function nomeDistrito(distrito: string): string {
@@ -143,29 +146,34 @@ export function tituloComCidade(nome: string, complemento: string, cidade: strin
   return `${curto}${fim}`
 }
 
-/** Qualificatif court par métier, tiré des libellés existants (metaTitle / features). */
+/**
+ * Qualificatif court par métier, tiré des libellés existants (metaTitle, metaDesc, heroSubtitle, features de
+ * lib/data/seo-pages-data.ts), pour le titre et la description : jamais un mot du nom du métier, au singulier ou au pluriel
+ * (« Poda e Abate de Árvores no Porto: remoção de cepos, 24h » et non « …: poda e abate, 24h »). Avant l'audit SEO de décembre
+ * 2026, 38 titres répétaient ainsi le métier ; la description avait déjà sa propre table, fondue ici.
+ */
 export const QUALIFICATIVO_SERVICO: Record<string, string> = {
   eletricista: 'avarias, quadros e tomadas',
   canalizador: 'fugas e entupimentos',
   pintor: 'interior e exterior',
-  pladur: 'tetos falsos e divisórias',
+  pladur: 'divisórias e isolamento',
   'obras-remodelacao': 'casas e apartamentos',
-  'isolamento-termico': 'capoto e ETICS',
+  'isolamento-termico': 'sistema ETICS',
   impermeabilizacao: 'telhados, terraços e caves',
   desentupimento: 'canos e esgotos',
   'faz-tudo': 'pequenas reparações',
   serralheiro: 'portas e fechaduras',
-  telhador: 'reparação de telhados',
+  telhador: 'reparação de telhas',
   vidraceiro: 'vidros e janelas',
   azulejador: 'azulejos e ladrilhos',
-  pedreiro: 'alvenaria e muros',
+  pedreiro: 'muros e fachadas',
   'ar-condicionado': 'instalação e manutenção',
   carpinteiro: 'móveis, portas e janelas',
   jardineiro: 'jardins e relva',
-  'limpeza-espacos': 'despejos e entulho',
-  'poda-arvores': 'poda e abate',
+  'limpeza-espacos': 'despejo de casas',
+  'poda-arvores': 'remoção de cepos',
   'limpeza-condominio': 'partes comuns',
-  'estores-portoes': 'estores e portões',
+  'estores-portoes': 'reparação e instalação',
 }
 
 // Lot 1 SEO PT (14/10/2026) : urgências dans les balises de toutes les spécialités. Service SOS 24 h / 7 j
@@ -213,11 +221,10 @@ const urgencias = (metier: string) => (METIERS_URGENCIA.has(metier) ? URGENCIAS_
 
 // Phrase de contact, de la plus longue à la plus courte : la première qui tient est retenue. Sans variante
 // courte, 52 descriptions perdaient tout appel à l'action. Les métiers d'urgence (tous, depuis le 14/10) ont une
-// variante de plus, à numéro seul, parce que « Urgências 24/7. » prend la place du site : le numéro reste dans
-// 500 descriptions sur 527 (467 avant le lot 1, 479 sur 505 avant Ponte de Lima ; sans numéro : les 23 pages ville,
-// qui n'en ont jamais eu, et 4 pages de Ponte de Lima aux noms de métier trop longs : isolamento-termico, azulejador,
-// limpeza-espacos, estores-portoes ; les 21 hubs le portent, voir descricaoPertoDeMim). Un métier retiré de
-// METIERS_URGENCIA retrouverait exactement ses variantes d'avant.
+// variante de plus, à numéro seul, parce que « Urgências 24/7. » prend la place du site : le numéro est dans les
+// 549 descriptions (513 avant l'audit SEO de décembre 2026), pages ville et hubs compris ; le distrito saute quand il en
+// prendrait la place (descricaoServico) ; compte exact dans tests/seo/pt-phase-1-hygiene.
+// Un métier retiré de METIERS_URGENCIA retrouverait exactement ses variantes d'avant.
 const CONTACTO = [
   `Orçamento grátis pelo site, WhatsApp ou telefone ${TELEFONE_PT_TEXTE}.`,
   'Orçamento grátis pelo site ou WhatsApp.',
@@ -231,26 +238,57 @@ function freguesiasTexto(city: CityData): string {
   return lista ? `Freguesias: ${lista}.` : ''
 }
 
-// Faits réels des descriptions : population et distrito (lib/data/seo-pages-data.ts) ; trois noms de
-// freguesias seulement si la place reste après la phrase de contact (aujourd'hui jamais : la variante la
-// plus courte occupe le reste). Jamais « N freguesias » : `city.freguesias` est une liste de localités,
-// pas le décompte officiel des freguesias du concelho.
+// Faits réels des descriptions de la grille : le service rendu (QUALIFICATIVO_SERVICO) et le distrito
+// (lib/data/seo-pages-data.ts) ; trois noms de freguesias seulement si la place reste après la phrase de contact.
+// Jamais « N freguesias » : `city.freguesias` est une liste de localités, pas le décompte officiel des freguesias
+// du concelho. Jusqu'à l'audit SEO de décembre 2026, la description donnait la population (« 231 800
+// habitantes ») : un chiffre qui n'aide pas la personne qui cherche un profissional, remplacé par ce qu'il fait.
+
+/**
+ * Distritos du Nord où « picheleiro » se dit pour canalizador, comme l'écrit la FAQ des pages canalizador (« No Norte de
+ * Portugal (e especialmente no Tâmega e Sousa), "picheleiro" é… ») ; l'audit SEO de décembre 2026 relevait que le mot
+ * manquait au titre, au H1 et à la description. Ceux des pages canalizador de ces distritos disent les deux mots ; le
+ * distrito de Aveiro (région Centro) garde « Canalizador ».
+ */
+export const DISTRITOS_PICHELEIRO: readonly string[] = ['Porto', 'Braga', 'Viana do Castelo']
+
+/** « Canalizador e picheleiro » dans les distritos de DISTRITOS_PICHELEIRO, sinon le nom du métier. */
+export function nomeServicoNaCidade(service: Pick<ServiceData, 'slug' | 'name'>, city: Pick<CityData, 'distrito'>): string {
+  return service.slug === 'canalizador' && DISTRITOS_PICHELEIRO.includes(city.distrito) ? `${service.name} e picheleiro` : service.name
+}
 
 export function tituloServico(service: ServiceData, city: CityData): string {
-  // Lot 1 : « Canalizador em Penafiel: fugas e entupimentos, 24h » pour les métiers d'urgence (requêtes
-  // « canalizador 24h », « urgente ») ; si la place manque, « urgências 24h » seul, puis le qualificatif seul.
+  // Lot 1 : « Eletricista em Penafiel: avarias, quadros e tomadas, 24h » pour les métiers d'urgence (requêtes
+  // « eletricista 24h », « urgente ») ; si la place manque, « urgências 24h » seul, puis « , 24h » sans qualificatif
+  // (« Canalizador e picheleiro em Marco de Canaveses, 24h » : depuis l'audit SEO de décembre 2026, où « picheleiro » faisait
+  // perdre « urgências 24h » à cinq titres canalizador), puis le qualificatif seul.
+  // Préposition du concelho (« no Porto », « na Maia », « em Penafiel ») et « Canalizador e picheleiro » dans le Nord.
   const q = QUALIFICATIVO_SERVICO[service.slug]
-  const qualificativos = METIERS_URGENCIA.has(service.slug) ? [q ? `${q}, 24h` : 'urgências 24h', 'urgências 24h', q ?? ''] : q
-  return tituloComCidade(service.name, 'em', city.name, qualificativos)
+  const comCidade = (qualificativos?: string | string[]) =>
+    tituloComCidade(nomeServicoNaCidade(service, city), preposicaoEm(city.name), city.name, qualificativos)
+  if (!METIERS_URGENCIA.has(service.slug)) return comCidade(q)
+  const com24h = comCidade([q ? `${q}, 24h` : 'urgências 24h', 'urgências 24h'])
+  if (com24h.includes('24h')) return com24h
+  const so24h = `${comCidade()}, 24h`
+  return so24h.length + SUFIXO_MARCA.length <= TITULO_MAX ? so24h : comCidade(q)
 }
 
 export function descricaoServico(service: ServiceData, city: CityData): string {
-  return descricao([
-    `${service.name} em ${city.name} (distrito ${nomeDistrito(city.distrito)}): ${numero(city.population)} habitantes.`,
-    urgencias(service.slug),
-    contacto(service.slug),
-    freguesiasTexto(city),
-  ])
+  // « Canalizador e picheleiro no Porto: fugas e entupimentos. », « Pintor em Ovar (distrito de Aveiro): interior e
+  // exterior. » : le distrito seulement quand il ne porte pas le nom de la ville, et seulement s'il laisse la place au
+  // numéro de téléphone (sans cette règle, dix pages le perdaient : six de Ponte de Lima, au distrito long, et quatre pages
+  // estores-portoes de villes au nom long ; audit SEO de décembre 2026).
+  const servico = QUALIFICATIVO_SERVICO[service.slug]
+  const distritos = city.distrito === city.name ? [''] : [` (distrito ${nomeDistrito(city.distrito)})`, '']
+  const opcoes = distritos.map((distrito) =>
+    descricao([
+      `${nomeServicoNaCidade(service, city)} ${emConcelho(city.name)}${distrito}${servico ? `: ${servico}` : ''}.`,
+      urgencias(service.slug),
+      contacto(service.slug),
+      freguesiasTexto(city),
+    ]),
+  )
+  return opcoes.find((d) => d.includes(TELEFONE_PT_TEXTE)) ?? opcoes[0]
 }
 
 // Pages de district (lib/data/pt-servicos-distrito.ts, gel A0 levé le 20/10/2026 pour trois services) : titre
@@ -263,28 +301,6 @@ export function tituloServicoDistrito(servico: { titulo: string }): string {
 
 export function descricaoServicoDistrito(servico: { resumo: string }): string {
   return descricao([servico.resumo, [`Orçamento grátis: ${TELEFONE_PT_TEXTE}.`, ...CONTACTO.slice(1)]])
-}
-
-/**
- * Concelhos du distrito do Porto qui prennent l'article en pt-PT (« no Porto », « na Maia », « na Trofa », « na Póvoa
- * de Varzim »). Utilisé par les pages concelho des services de district ; la grille métier x ville écrit encore « em »
- * partout (à trancher par le propriétaire avant d'y toucher : 462 titres).
- */
-const ARTIGO_CONCELHO: Record<string, 'o' | 'a'> = { Porto: 'o', Maia: 'a', Trofa: 'a', 'Póvoa de Varzim': 'a' }
-
-/** « no » / « na » / « em » devant le nom d'un concelho. */
-export function preposicaoEm(nome: string): string {
-  const artigo = ARTIGO_CONCELHO[nome]
-  return artigo === 'o' ? 'no' : artigo === 'a' ? 'na' : 'em'
-}
-
-/** « no Porto », « na Maia », « em Baião ». */
-export const emConcelho = (nome: string) => `${preposicaoEm(nome)} ${nome}`
-
-/** « do Porto », « da Maia », « de Baião ». */
-export function deConcelho(nome: string): string {
-  const artigo = ARTIGO_CONCELHO[nome]
-  return `${artigo === 'o' ? 'do' : artigo === 'a' ? 'da' : 'de'} ${nome}`
 }
 
 /** Page concelho d'un service de district : le nom du concelho n'est jamais coupé, le fait réel est le nombre de chantiers. */
@@ -316,7 +332,13 @@ export function tituloPertoDeMim(nome: string, metier = ''): string {
   // la Região Centro) : pas de « Norte ». Titres indexés : ni Ponte de Lima (06/12/2026) ni le distrito de Viana do Castelo
   // (15/12/2026) n'y entrent, ils dépasseraient 65 caractères ; la description dit la zone complète.
   const zona = 'Porto, Braga e Aveiro'
-  return titulo(`${nome} perto de mim`, METIERS_URGENCIA.has(metier) ? [`${zona}, 24h`, 'urgências 24h', zona] : zona)
+  if (!METIERS_URGENCIA.has(metier)) return titulo(`${nome} perto de mim`, zona)
+  const comZona = titulo(`${nome} perto de mim`, [`${zona}, 24h`, 'urgências 24h', zona])
+  // Palier « , 24h » des titres de la grille quand aucun qualificatif avec « 24h » ne tient (il passe avant la zone seule) :
+  // « Estores e Portões Automáticos perto de mim, 24h », seul hub sans « 24h » jusqu'aux décisions de l'audit SEO de
+  // décembre 2026.
+  const so24h = `${semMarca(`${nome} perto de mim`)}, 24h`
+  return comZona.includes('24h') || so24h.length + SUFIXO_MARCA.length > TITULO_MAX ? comZona : so24h
 }
 
 export function descricaoPertoDeMim(nome: string, metier = ''): string {
@@ -332,13 +354,15 @@ export function descricaoPertoDeMim(nome: string, metier = ''): string {
 }
 
 export function tituloCidade(city: CityData): string {
-  return titulo(`Serviços para casa em ${city.name}`, 'eletricista, canalizador, pintor')
+  return titulo(`Serviços para casa ${emConcelho(city.name)}`, 'eletricista, canalizador, pintor')
 }
 
 export function descricaoCidade(city: CityData, numeroServicos: number): string {
+  // Depuis l'audit SEO de décembre 2026 : les services et le numéro de téléphone (variantes de contact des métiers d'urgence,
+  // comme la grille) au lieu de la population, qui n'aide pas la personne qui cherche un profissional.
   return descricao([
-    `Profissionais em ${city.name} (distrito ${nomeDistrito(city.distrito)}): ${numero(city.population)} habitantes.`,
-    `${numeroServicos} serviços, de eletricista a telhador, com orçamento grátis.`,
+    `Profissionais ${emConcelho(city.name)} (distrito ${nomeDistrito(city.distrito)}): ${numeroServicos} serviços, de eletricista a telhador.`,
+    CONTACTO_URGENCIA,
     freguesiasTexto(city),
   ])
 }
