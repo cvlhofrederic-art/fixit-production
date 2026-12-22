@@ -2,34 +2,36 @@
 
 import { useState } from 'react'
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
-import { passerEnModeReel, restaurerDemonstration } from '@/lib/administrateur-judiciaire/db/reset'
+import { passerEnModeReel, revenirALaDemonstration } from '@/lib/administrateur-judiciaire/db/reset'
 import { DATE_DEMO_ISO, MODE_ACTIF } from '@/lib/administrateur-judiciaire/mode'
 
 /**
  * Bandeau de mode en haut de page (MAQUETTE ou DONNÉES RÉELLES) avec un bouton de bascule à confirmation en deux
- * clics : le premier demande confirmation, le second vide la base locale et recharge la page dans l'autre mode.
- * Quitter le bouton (blur) annule la confirmation.
+ * clics : le premier demande confirmation, le second recharge la page dans l'autre mode. Quitter le bouton (blur) annule
+ * la confirmation. Décision du 16/12/2026 du responsable du projet : chaque mode a sa base, la bascule n'efface plus
+ * rien, et le bandeau ne porte aucun bouton d'effacement (la remise à zéro de la démonstration est dans l'écran
+ * « Sauvegarde », en démonstration seulement). Une seule ligne, de hauteur fixe : un texte et un bouton.
  */
 export function DemoBanner() {
   const [confirmation, setConfirmation] = useState(false)
 
-  const basculerMode = async () => {
+  const basculerMode = () => {
     if (!confirmation) {
       setConfirmation(true)
       return
     }
-    if (MODE_ACTIF === 'demo') await passerEnModeReel()
-    else await restaurerDemonstration()
+    if (MODE_ACTIF === 'demo') passerEnModeReel()
+    else revenirALaDemonstration()
   }
 
   const libelleBouton =
     MODE_ACTIF === 'demo'
       ? confirmation
-        ? 'Confirmer : vider la démonstration et passer à la date réelle'
+        ? 'Confirmer : passer aux données réelles (la démonstration est conservée)'
         : 'Passer aux données réelles'
       : confirmation
-        ? 'Confirmer : effacer les données de ce navigateur et restaurer la démonstration'
-        : 'Restaurer la démonstration'
+        ? 'Confirmer : ouvrir la démonstration (les données réelles sont conservées)'
+        : 'Revenir à la démonstration'
 
   return (
     <div
@@ -62,7 +64,7 @@ export function DemoBanner() {
       ) : (
         <span>
           <b>DONNÉES RÉELLES</b>
-          {' · date du jour, base locale de ce navigateur, sans donnée de démonstration'}
+          {' · date du jour, base locale de votre compte sur ce navigateur, sans donnée de démonstration'}
         </span>
       )}
       <button

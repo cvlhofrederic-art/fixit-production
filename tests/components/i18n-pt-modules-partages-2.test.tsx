@@ -42,6 +42,7 @@ vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.f
 
 import { toast } from 'sonner'
 import { LanguageProvider } from '@/lib/i18n/context'
+import { titre } from '../helpers/titre-emoji'
 import type { Artisan, Service } from '@/lib/types'
 import type { EstimationResult } from '@/lib/estimation-materiaux'
 import { getCleanDescription, getPriceRangeLabel, getPricingUnit } from '@/lib/service-utils'
@@ -215,8 +216,8 @@ describe('Serviços (MotifsSection, ServiceEtapesEditor)', () => {
     expect(screen.getByText('Configure os seus serviços, preços e durações')).toBeInTheDocument()
     expect(bouton('+ Novo serviço')).toBeInTheDocument()
     expect(texteDePage()).toContain('Crie um serviço por tipo de trabalho (canalização, eletricidade, pintura…) com preço e duração.')
-    for (const titre of ['Serviço', 'Duração', 'Faixa de preços', 'Unidade', 'Validação', 'Estado', 'Ações']) {
-      expect(screen.getByRole('columnheader', { name: titre }), titre).toBeInTheDocument()
+    for (const entete of ['Serviço', 'Duração', 'Faixa de preços', 'Unidade', 'Validação', 'Estado', 'Ações']) {
+      expect(screen.getByRole('columnheader', { name: entete }), entete).toBeInTheDocument()
     }
     // Prix et unités calculés par lib/service-utils : affichés en portugais, rien d'enregistré ne change.
     for (const texte of ['50 a 100 €/m²', '80 €', 'Sob orçamento', '/m²', 'valor global', '/lote', '1h30']) {
@@ -240,7 +241,7 @@ describe('Serviços (MotifsSection, ServiceEtapesEditor)', () => {
 
   it('artisan : formulaire d’un nouveau serviço (étapes, unités, délais) en portugais', async () => {
     await afficher(<MotifsSection {...proprietesMotifs({ showMotifModal: true })} />)
-    expect(screen.getByText('🛠️ Novo serviço')).toBeInTheDocument()
+    expect(titre('🛠️ Novo serviço')).toBeInTheDocument()
     expect(screen.getByText('ETAPAS')).toBeInTheDocument()
     expect(screen.getByText('Nenhuma etapa. Clique em + Adicionar.')).toBeInTheDocument()
     expect(texteDePage()).toContain('Faixa de preços (€/lote)')
@@ -256,7 +257,7 @@ describe('Serviços (MotifsSection, ServiceEtapesEditor)', () => {
 
   it('artisan : formulaire d’un material, IVA en portugais (art. 53.º du CIVA, sans tiret)', async () => {
     await afficher(<MotifsSection {...proprietesMotifs({ showMotifModal: true, motifForm: { ...FORMULAIRE, scope: 'mat', cost_ht: 10, margin_pct: 50 } })} />)
-    expect(screen.getByText('🧱 Novo material')).toBeInTheDocument()
+    expect(titre('🧱 Novo material')).toBeInTheDocument()
     expect(screen.queryByText('ETAPAS')).toBeNull()
     expect(screen.getByText('Isento ao abrigo do art. 53.º do CIVA (regime especial de isenção)')).toBeInTheDocument()
     expect(screen.getByText('IVA não aplicável, artigo 53.º do CIVA (regime especial de isenção)')).toBeInTheDocument()
@@ -272,7 +273,7 @@ describe('Serviços (MotifsSection, ServiceEtapesEditor)', () => {
   it('artisan : modification d’un serviço, étapes enregistrées (ServiceEtapesEditor) en portugais', async () => {
     routes.push(url => url.startsWith('/api/service-etapes') ? { corps: { etapes: [{ id: 'e1', service_id: 's1', ordre: 1, designation: 'Fechar a água', created_at: '' }] } } : undefined)
     await afficher(<MotifsSection {...proprietesMotifs({ showMotifModal: true, editingMotif: SERVICES[0] })} />)
-    expect(screen.getByText('✏️ Editar o serviço')).toBeInTheDocument()
+    expect(titre('✏️ Editar o serviço')).toBeInTheDocument()
     expect(screen.getByText('Etapas predefinidas', { exact: false })).toBeInTheDocument()
     expect(screen.getByText('Estas etapas serão copiadas para cada orçamento que utilize este serviço')).toBeInTheDocument()
     expect(screen.getByText('Fechar a água')).toBeInTheDocument()
@@ -366,12 +367,12 @@ describe('Materiais (MateriauxSection)', () => {
       verifierReserveAuBtp(orgRole, [/aprovisionamento/i, /Trabalhos de obra frequentes/, /Betão estrutural/], 'accueil')
 
       await cliquer(bouton('💡 Ajuda'))
-      expect(screen.getByText('🏪 Lojas cobertas')).toBeInTheDocument()
+      expect(titre('🏪 Lojas cobertas')).toBeInTheDocument()
       verifierPortugais('ajuda')
     })
   }
 
-  it('artisan : résultats et marge en portugais, sans statut ni taux d’IVA affirmé ; export vers l’orçamento inchangé', async () => {
+  it('artisan : résultats et marge en portugais, sans statut ni taux d’IVA affirmé ; export au prix payé par le client', async () => {
     routes.push(url => url === '/api/materiaux-ai'
       ? { corps: { materials: MATERIAIS, totalEstimate: { min: 120, max: 340 }, response: 'Lista de materiais para a substituição.' } }
       : undefined)
@@ -381,33 +382,77 @@ describe('Materiais (MateriauxSection)', () => {
 
     expect(screen.getByText('Substituição de termoacumulador termodinâmico 200 L')).toBeInTheDocument()
     expect(screen.getByText('Preços não encontrados: verifique manualmente')).toBeInTheDocument()
-    expect(screen.getByText('📊 Comparativo por loja')).toBeInTheDocument()
-    expect(screen.getByText('💰 Integrar no orçamento', { exact: false })).toBeInTheDocument()
+    expect(titre('📊 Comparativo por loja')).toBeInTheDocument()
+    expect(titre('💰 Integrar no orçamento', { exact: false })).toBeInTheDocument()
     for (const texte of [
-      'Margem insuficiente.', 'Mínimo recomendado: 25%.', 'Custo de compra dos materiais (preço de loja c/ IVA)', 'Custo real s/ IVA do profissional',
-      'Margem de revenda 15%', 'Montante s/ IVA a faturar',
+      'Margem insuficiente.', 'Mínimo recomendado: 25%.', 'Custo de compra dos materiais (preço de loja c/ IVA)', 'Custo real do profissional (c/ IVA)',
+      'Margem de revenda 15%', 'Preço ao cliente (c/ IVA)',
       'Taxas em Portugal continental: 23% normal, 13% intermédia, 6% reduzida.',
-      'Preços s/ IVA calculados com margem de 15%',
+      'Preços c/ IVA, com margem de 15%',
     ]) {
       expect(texteDePage(), texte).toContain(texte)
     }
+    // Les montants du panneau sont ce que paie le client, IVA comprise, comme les lignes exportées (09/12/2026) : aucun
+    // n'est annoncé s/ IVA (l'orçamento d'un document avec IVA en tire 280,49 € s/ IVA pour 345 €).
+    expect(texteDePage()).not.toContain('s/ IVA')
     // La détection du statut ne connaît que des formes juridiques françaises et 10 % est le taux français de la
     // rénovation : rien de tout cela n'est affirmé en portugais.
     for (const faux of ['Isento de IVA', 'ENI', 'IVA 10%', 'Total c/ IVA', 'sujeita a IVA', 'IVA não aplicável']) {
       expect(texteDePage(), faux).not.toContain(faux)
     }
-    expect(bouton('📄 Exportar para orçamento (362 € s/ IVA)')).toBeInTheDocument()
+    expect(bouton('📄 Exportar para orçamento (380 € c/ IVA)')).toBeInTheDocument()
     verifierPortugais('résultats')
 
-    await cliquer(bouton('📄 Exportar para orçamento (362 € s/ IVA)'))
-    // Ligne de devis : la même qu'avant (le devis est un sujet à part).
-    expect(exporter.mock.calls[0][0][0]).toMatchObject({ description: 'Termoacumulador 200 L — Sanitário (NP EN 12897)', qty: 1, tvaRate: 0 })
+    await cliquer(bouton('📄 Exportar para orçamento (380 € c/ IVA)'))
+    // Ligne de devis : ce que paie le client, IVA comprise (repère prixTtc), et non plus 345 € à 0 % (décision du
+    // 09/12/2026) ; le formulaire en tire le prix s/ IVA ou le garde à 0 %.
+    expect(exporter.mock.calls[0][0][0]).toMatchObject({ description: 'Termoacumulador 200 L — Sanitário (NP EN 12897)', qty: 1, priceHT: 280.49, tvaRate: 23, prixTtc: 345 })
 
     await cliquer(bouton('📋 Histórico (1)'))
     expect(screen.getByText('2 materiais')).toBeInTheDocument()
     expect(screen.getByText('~120 a 340 €')).toBeInTheDocument()
     expect(bouton('📂 Carregar')).toBeInTheDocument()
     verifierPortugais('histórico')
+  })
+
+  // Export vers l'orçamento sur /pt (décision du 09/12/2026, revue après relecture) : le régime d'IVA ne se déduit pas
+  // de la forme juridique (une Lda peut relever de l'isenção de l'artigo 53.º do CIVA). Chaque ligne porte ce que paie le
+  // client, IVA comprise au taux normal (repère prixTtc, lib/devis-prerempli.ts) : le formulaire en tire le prix s/ IVA si
+  // le document a l'IVA, ou le garde à 0 % s'il part sans. L'export partait à 0 % même au regime normal.
+  const materiaisRecebidos = () => routes.push(url => url === '/api/materiaux-ai'
+    ? { corps: { materials: MATERIAIS, totalEstimate: { min: 120, max: 340 }, response: 'Lista de materiais.' } }
+    : undefined)
+  const exportar = () => bouton(/^📄 Exportar para orçamento/)
+
+  it.each<[string, Role, Record<string, unknown>, string]>([
+    ['société BTP aux documents portugais', 'pro_societe', {}, '🏗️ Betão estrutural'],
+    ['société BTP aux documents français', 'pro_societe', { language: 'fr' }, '🏗️ Betão estrutural'],
+    ['artisan en « Sociedade por Quotas (Lda.) »', 'artisan', { legal_form: 'Sociedade por Quotas (Lda.)' }, '🚿 Termoacumulador'],
+    ['artisan ENI', 'artisan', { legal_form: 'Empresário em Nome Individual (ENI)' }, '🚿 Termoacumulador'],
+    // Forme juridique française, que la détection du statut prend pour assujettie : le panneau en retirait la TVA
+    // française de 10 % (329 € annoncés), que l'export, parti du prix payé en loja, ne retire pas.
+    ['artisan en « SARL »', 'artisan', { legal_form: 'SARL' }, '🚿 Termoacumulador'],
+  ])('%s : régime non déduit, lignes au prix payé par le client', async (_cas, orgRole, fiche, raccourci) => {
+    materiaisRecebidos()
+    const exporter = vi.fn()
+    await afficher(<MateriauxSection artisan={{ ...ARTISAN, ...fiche } as unknown as Artisan} onExportDevis={exporter} orgRole={orgRole} />)
+    await cliquer(bouton(raccourci))
+    expect(texteDePage()).toContain('o regime (normal ou isenção do artigo 53.º do CIVA) depende da sua situação e não é deduzido aqui.')
+    verifierPortugais('regime')
+    // Le bouton annonce le prix payé par le client, calculé comme les lignes exportées : 345 € + 2 × 17,25 € (quantités
+    // comprises depuis le 18/12/2026). Les lignes du panneau partent du même prix de loja, IVA comprise.
+    expect(exportar()).toHaveTextContent('📄 Exportar para orçamento (380 € c/ IVA)')
+    const linhaDoPainel = (rotulo: string) => screen.getByText(rotulo).closest('tr')
+    expect(linhaDoPainel('Custo real do profissional (c/ IVA)')).toHaveTextContent('330 €')
+    expect(linhaDoPainel('Margem de revenda 15%')).toHaveTextContent('+50 €')
+    expect(linhaDoPainel('Preço ao cliente (c/ IVA)')).toHaveTextContent('380 €')
+
+    await cliquer(exportar())
+    // 300 € c/ IVA en loja + 15 % de margem = 345 € (280,49 € s/ IVA à 23 %) ; 15 € + 15 % = 17,25 € l'unité.
+    expect(exporter.mock.calls[0][0]).toEqual([
+      expect.objectContaining({ description: 'Termoacumulador 200 L — Sanitário (NP EN 12897)', qty: 1, priceHT: 280.49, tvaRate: 23, totalHT: 280.49, prixTtc: 345 }),
+      expect.objectContaining({ description: 'Válvula de segurança — Sanitário', qty: 2, priceHT: 14.02, tvaRate: 23, totalHT: 28.04, prixTtc: 17.25 }),
+    ])
   })
 
   it('artisan : pesquisa de produto en portugais', async () => {
@@ -428,6 +473,200 @@ describe('Materiais (MateriauxSection)', () => {
     expect(screen.getByText('Nenhuma oferta recondicionada / outlet encontrada para este produto.')).toBeInTheDocument()
     verifierPortugais('produto, recondicionado')
   })
+})
+
+// ─── Materiais : totaux du panneau et lignes exportées, quantités comprises ──────────────────────────────────────────
+// bestPrice et avgPrice sont des prix d'une unité (consigne de /api/materiaux-ai) : l'écran les affiche « prix x qté =
+// total » et l'export les pose comme prix unitaires, la quantité à côté. Les totaux du panneau les additionnaient sans
+// les quantités : 161 € annoncés au bouton pour un orçamento ou un devis de 437 € (18/12/2026).
+
+const MATERIAIS_QUANTIDADES = [
+  {
+    name: 'Radiador de alumínio 10 elementos', qty: 3, unit: 'un', category: 'Aquecimento', norms: ['NP EN 442-1'], normDetails: '',
+    prices: [{ store: 'Leroy Merlin PT', price: 100, url: null }, { store: 'AKI', price: 120, url: null }],
+    bestPrice: { store: 'Leroy Merlin PT', price: 100 }, avgPrice: 110,
+  },
+  // Sans meilleur prix : le prix moyen, multiplié lui aussi par la quantité.
+  { name: 'Válvula termostática', qty: 2, unit: 'un', category: 'Aquecimento', norms: [], normDetails: '', prices: [], bestPrice: null, avgPrice: 40 },
+]
+
+describe('Materiais : totaux du panneau = lignes exportées, quantités comprises', () => {
+  const recevoir = (materials: unknown[] = MATERIAIS_QUANTIDADES) => routes.push(url => url === '/api/materiaux-ai'
+    ? { corps: { materials, totalEstimate: null, response: 'Lista de materiais.' } }
+    : undefined)
+  const ligneDuPanneau = (libelle: string) => screen.getByText(libelle).closest('tr')
+  type LigneExportee = { qty: number; priceHT: number; totalHT: number; prixTtc?: number }
+  const lignesExportees = (exporter: ReturnType<typeof vi.fn>) => exporter.mock.calls[0][0] as LigneExportee[]
+
+  for (const orgRole of ROLES) {
+    it(`/pt, ${orgRole} : 3 × 115 € + 2 × 46 € = 437 € c/ IVA au bouton, comme sur l'orçamento`, async () => {
+      recevoir()
+      const exporter = vi.fn()
+      await afficher(<MateriauxSection artisan={ARTISAN} onExportDevis={exporter} orgRole={orgRole} />)
+      await cliquer(bouton(orgRole === 'pro_societe' ? '🏗️ Betão estrutural' : '🚿 Termoacumulador'))
+      // Preço de loja : 3 × 100 € + 2 × 40 € (prix moyen) = 380 € ; 15 % de margem = 57 €.
+      expect(ligneDuPanneau('Custo de compra dos materiais (preço de loja c/ IVA)')).toHaveTextContent('380 €')
+      expect(ligneDuPanneau('Custo real do profissional (c/ IVA)')).toHaveTextContent('380 €')
+      expect(ligneDuPanneau('Margem de revenda 15%')).toHaveTextContent('+57 €')
+      expect(ligneDuPanneau('Preço ao cliente (c/ IVA)')).toHaveTextContent('437 €')
+
+      await cliquer(bouton('📄 Exportar para orçamento (437 € c/ IVA)'))
+      const linhas = lignesExportees(exporter)
+      expect(linhas).toEqual([
+        expect.objectContaining({ qty: 3, prixTtc: 115, priceHT: 93.5, totalHT: 280.5 }),
+        expect.objectContaining({ qty: 2, prixTtc: 46, priceHT: 37.4, totalHT: 74.8 }),
+      ])
+      // Ce que paie le client sur l'orçamento : chaque prix c/ IVA multiplié par sa quantité.
+      expect(linhas.reduce((soma, linha) => soma + linha.qty * (linha.prixTtc ?? 0), 0)).toBe(437)
+    })
+  }
+
+  it('/fr, artisan en franchise : 437 € HT au bouton, comme sur le devis', async () => {
+    recevoir()
+    const exporter = vi.fn()
+    await afficher(<MateriauxSection artisan={ARTISAN} onExportDevis={exporter} orgRole="artisan" />, 'fr')
+    await cliquer(bouton('🏗️ Béton structure'))
+    expect(ligneDuPanneau('Coût achat matériaux (prix magasin TTC)')).toHaveTextContent('380 €')
+    expect(ligneDuPanneau('Coût réel HT artisan')).toHaveTextContent('380 €')
+    expect(ligneDuPanneau('Marge revente 15%')).toHaveTextContent('+57 €')
+    expect(ligneDuPanneau('Montant HT à facturer')).toHaveTextContent('437 €')
+    expect(ligneDuPanneau('Total TTC client')).toHaveTextContent('437 €')
+
+    await cliquer(bouton('📄 Exporter vers un devis (437 € HT — TVA non applicable)'))
+    const lignes = lignesExportees(exporter)
+    expect(lignes).toEqual([
+      expect.objectContaining({ qty: 3, priceHT: 115, tvaRate: 0, totalHT: 345 }),
+      expect.objectContaining({ qty: 2, priceHT: 46, tvaRate: 0, totalHT: 92 }),
+    ])
+    expect(lignes.reduce((somme, ligne) => somme + ligne.totalHT, 0)).toBe(437)
+  })
+
+  it('/fr, société en SARL : 397 € HT + TVA 10 % = 437 € TTC au bouton, comme sur le devis', async () => {
+    recevoir()
+    const exporter = vi.fn()
+    await afficher(<MateriauxSection artisan={{ ...ARTISAN, legal_form: 'SARL' } as unknown as Artisan} onExportDevis={exporter} orgRole="pro_societe" />, 'fr')
+    await cliquer(bouton('🏗️ Béton structure'))
+    // TVA d'achat de 10 % récupérée : 380 € TTC en magasin, 345,45 € HT ; 15 % de marge sur ce coût.
+    expect(ligneDuPanneau('Coût achat matériaux (prix magasin TTC)')).toHaveTextContent('380 €')
+    expect(ligneDuPanneau('→ TVA achat récupérée (10%) — crédit de TVA')).toHaveTextContent('−35 €')
+    expect(ligneDuPanneau('Coût réel HT artisan')).toHaveTextContent('345 €')
+    expect(ligneDuPanneau('Marge revente 15%')).toHaveTextContent('+52 €')
+    expect(ligneDuPanneau('Montant HT à facturer')).toHaveTextContent('397 €')
+    expect(ligneDuPanneau('+ TVA 10% collectée (art. 279-0 bis CGI — rénovation)')).toHaveTextContent('40 €')
+    expect(ligneDuPanneau('Total TTC client')).toHaveTextContent('437 €')
+
+    await cliquer(bouton('📄 Exporter vers un devis (397 € HT + TVA 10% = 437 € TTC)'))
+    const lignes = lignesExportees(exporter)
+    expect(lignes).toEqual([
+      expect.objectContaining({ qty: 3, priceHT: 104.55, tvaRate: 10, totalHT: 313.65 }),
+      expect.objectContaining({ qty: 2, priceHT: 41.82, tvaRate: 10, totalHT: 83.64 }),
+    ])
+    expect(Math.round(lignes.reduce((somme, ligne) => somme + ligne.totalHT, 0))).toBe(397)
+  })
+
+  // Prix de revente d'une unité arrondi au centime avant d'être multiplié, comme sur la ligne exportée : sans cela,
+  // 2 000 blocs à 1 € annonçaient 2 091 € HT pour un devis de 2 100 € (relecture du 18/12/2026).
+  const blocos = (preco: number) => [{
+    name: 'Bloco de betão 20x20x50', qty: 2000, unit: 'un', category: 'Alvenaria', norms: [], normDetails: '', prices: [],
+    bestPrice: null, avgPrice: preco,
+  }]
+
+  it('/fr, SARL, 2 000 blocs à 1 € : 2 100 € HT au bouton, comme sur le devis', async () => {
+    recevoir(blocos(1))
+    const exporter = vi.fn()
+    await afficher(<MateriauxSection artisan={{ ...ARTISAN, legal_form: 'SARL' } as unknown as Artisan} onExportDevis={exporter} orgRole="artisan" />, 'fr')
+    await cliquer(bouton('🏗️ Béton structure'))
+    // 1 € TTC, soit 0,909 € HT, + 15 % = 1,045… € : 1,05 € HT l'unité sur le devis.
+    expect(ligneDuPanneau('Montant HT à facturer')).toHaveTextContent('2100 €')
+    await cliquer(bouton('📄 Exporter vers un devis (2100 € HT + TVA 10% = 2310 € TTC)'))
+    expect(lignesExportees(exporter)).toEqual([expect.objectContaining({ qty: 2000, priceHT: 1.05, totalHT: 2100 })])
+  })
+
+  it('/pt, 2 000 blocos a 1,45 € : 3340 € c/ IVA au bouton, soit 2 000 × 1,67 € des lignes exportées', async () => {
+    recevoir(blocos(1.45))
+    const exporter = vi.fn()
+    await afficher(<MateriauxSection artisan={ARTISAN} onExportDevis={exporter} orgRole="artisan" />)
+    await cliquer(bouton('🚿 Termoacumulador'))
+    // 1,45 € + 15 % = 1,6675 € : 1,67 € c/ IVA l'unité, ce que paie le client d'un orçamento sans IVA (isenção). Avec
+    // l'IVA (toujours pour la société), le formulaire repart du prix s/ IVA arrondi (1,36 €) : 3 345,60 €, écart que
+    // le panneau ne peut pas prévoir, puisqu'il ne déduit pas le régime.
+    expect(ligneDuPanneau('Preço ao cliente (c/ IVA)')).toHaveTextContent('3340 €')
+    await cliquer(bouton('📄 Exportar para orçamento (3340 € c/ IVA)'))
+    expect(lignesExportees(exporter)).toEqual([expect.objectContaining({ qty: 2000, prixTtc: 1.67 })])
+  })
+
+  // Quantité absente ou nulle dans la réponse de l'IA : 1, comme sur une ligne préremplie (lignePreremplie, export de
+  // /pt). Le panneau reste affiché (un total NaN le masquerait) et le devis ne reçoit ni quantité 0 ni total NaN.
+  it('/fr : quantité absente ou nulle comptée 1, au panneau comme sur le devis', async () => {
+    recevoir([{ ...MATERIAIS_QUANTIDADES[0], qty: 0 }, { ...MATERIAIS_QUANTIDADES[1], qty: undefined }])
+    const exporter = vi.fn()
+    await afficher(<MateriauxSection artisan={ARTISAN} onExportDevis={exporter} orgRole="artisan" />, 'fr')
+    await cliquer(bouton('🏗️ Béton structure'))
+    expect(ligneDuPanneau('Coût achat matériaux (prix magasin TTC)')).toHaveTextContent('140 €')
+    await cliquer(bouton('📄 Exporter vers un devis (161 € HT — TVA non applicable)'))
+    expect(lignesExportees(exporter)).toEqual([
+      expect.objectContaining({ qty: 1, priceHT: 115, totalHT: 115 }),
+      expect.objectContaining({ qty: 1, priceHT: 46, totalHT: 46 }),
+    ])
+  })
+
+  // La même réponse vue par l'écran : les cartes et le comparatif par enseigne lisaient la quantité brute de l'IA, d'où
+  // « 0 un » et un total à 0 pour une quantité nulle, rien devant l'unité et « NaN € » pour une quantité absente. Ils
+  // montrent et comptent celle du panneau et du devis, réponse de l'API comme recherche relue de l'historique.
+  const QUANTIDADES_EM_FALTA = [
+    { ...MATERIAIS_QUANTIDADES[0], qty: 0 },
+    // Chiffrée cette fois dans les deux lojas, avec un meilleur prix : la colonne « Meilleur » ne lit pas le prix moyen.
+    {
+      ...MATERIAIS_QUANTIDADES[1], qty: undefined, bestPrice: { store: 'Leroy Merlin PT', price: 40 },
+      prices: [{ store: 'Leroy Merlin PT', price: 40, url: null }, { store: 'AKI', price: 45, url: null }],
+    },
+  ]
+  const cellules = (ligne: Element | null | undefined) =>
+    Array.from(ligne?.querySelectorAll('td') ?? [], cellule => (cellule.textContent ?? '').replace(/\s+/g, ' ').trim())
+  const ligneDuComparatif = (materiau: string) =>
+    screen.getAllByText(materiau).find(element => element.tagName === 'TD')?.closest('tr')
+  const historique = () => localStorage.getItem(`fixit_materiaux_${ARTISAN.id}`)
+  const quantitesEnregistrees = () => (JSON.parse(historique() ?? '[]') as Array<{ materials: Array<{ qty?: number }> }>)
+    .map(recherche => recherche.materials.map(materiau => materiau.qty))
+
+  for (const locale of ['fr', 'pt'] as const) {
+    for (const orgRole of ROLES) {
+      it(`/${locale}, ${orgRole} : quantité nulle ou absente affichée 1, comparatif sans NaN et d'accord avec le panneau`, async () => {
+        const pt = locale === 'pt'
+        const raccourci = !pt ? '🏗️ Béton structure' : orgRole === 'pro_societe' ? '🏗️ Betão estrutural' : '🚿 Termoacumulador'
+        recevoir(QUANTIDADES_EM_FALTA)
+        await afficher(<MateriauxSection artisan={ARTISAN} onExportDevis={vi.fn()} orgRole={orgRole} />, locale)
+        await cliquer(bouton(raccourci))
+
+        const verifierEcran = (moment: string) => {
+          expect(texteDePage(), moment).not.toContain('NaN')
+          // Quantité 1 sur chaque carte et au comparatif (colonnes : matériau, quantité, AKI, Leroy Merlin PT, meilleur).
+          expect(screen.getAllByText('1 un · Aquecimento'), moment).toHaveLength(2)
+          expect(cellules(ligneDuComparatif('Radiador de alumínio 10 elementos')), moment)
+            .toEqual(['Radiador de alumínio 10 elementos', '1 un', '120 € +20%', '100 €', '100 €'])
+          expect(cellules(ligneDuComparatif('Válvula termostática')), moment)
+            .toEqual(['Válvula termostática', '1 un', '45 € +13%', '40 €', '40 €'])
+          // Totaux : 120 + 45 = 165 € chez AKI, 100 + 40 = 140 € chez Leroy Merlin PT et au meilleur prix, soit le coût
+          // d'achat annoncé au panneau.
+          expect(cellules(screen.getByText('TOTAL').closest('tr')), moment).toEqual(['TOTAL', '165 € +18%', '140 €', '140 €'])
+          const coutAchat = pt ? 'Custo de compra dos materiais (preço de loja c/ IVA)' : 'Coût achat matériaux (prix magasin TTC)'
+          expect(ligneDuPanneau(coutAchat), moment).toHaveTextContent('140 €')
+        }
+        verifierEcran('réponse de l’API')
+
+        // L'historique garde la réponse de l'IA telle quelle : la recherche relue passe par la même règle sans le réécrire,
+        // ni au rechargement, ni quand la recherche suivante enregistre de nouveau tout l'historique.
+        expect(quantitesEnregistrees()).toEqual([[0, undefined]])
+        const avantRechargement = historique()
+        await cliquer(bouton(pt ? '📋 Histórico (1)' : '📋 Historique (1)'))
+        await cliquer(bouton(pt ? '📂 Carregar' : '📂 Recharger'))
+        verifierEcran('recherche relue de l’historique')
+        expect(historique()).toBe(avantRechargement)
+        await cliquer(bouton(raccourci))
+        expect(quantitesEnregistrees()).toEqual([[0, undefined], [0, undefined]])
+      })
+    }
+  }
 })
 
 // ─── Estimativa de materiais (EstimationMateriauxSection) ────────────────────────────────────────────────────────────
@@ -642,7 +881,7 @@ describe('Canal Pro (CanalProSection)', () => {
     verifierPortugais('vide')
 
     await cliquer(bouton('+ Contacto'))
-    expect(screen.getByText('📡 Adicionar um contacto')).toBeInTheDocument()
+    expect(titre('📡 Adicionar um contacto')).toBeInTheDocument()
     for (const texte of ['Nome / Empresa *', 'Função', 'Identificador do utilizador (opcional)']) expect(screen.getByText(texte), texte).toBeInTheDocument()
     expect(screen.getByRole('option', { name: 'Técnico' })).toHaveValue('Technicien')
     expect(screen.getByRole('option', { name: 'Administração de condomínio' })).toHaveValue('Syndic')
@@ -866,8 +1105,15 @@ describe('en français, rien ne change', () => {
     ]) {
       expect(texteDePage(), texte).toContain(texte)
     }
-    await cliquer(bouton('📄 Exporter vers un devis (362 € HT — TVA non applicable)'))
+    await cliquer(bouton('📄 Exporter vers un devis (380 € HT — TVA non applicable)'))
     expect(exporter.mock.calls[0][0][0]).toMatchObject({ description: 'Termoacumulador 200 L — Sanitário (NP EN 12897)', qty: 1, tvaRate: 0 })
+    cleanup()
+
+    // SARL : en français, la TVA d'achat récupérée (10 %) reste déduite du panneau et de l'export.
+    await afficher(<MateriauxSection artisan={{ ...ARTISAN, legal_form: 'SARL' } as unknown as Artisan} onExportDevis={exporter} orgRole="artisan" />, 'fr')
+    await cliquer(bouton('🏗️ Béton structure'))
+    await cliquer(bouton('📄 Exporter vers un devis (345 € HT + TVA 10% = 380 € TTC)'))
+    expect(exporter.mock.calls[1][0][0]).toMatchObject({ description: 'Termoacumulador 200 L — Sanitário (NP EN 12897)', qty: 1, priceHT: 313.64, tvaRate: 10 })
   })
 
   it('O meu perfil, Canal Pro et Bolsa : textes français d’origine', async () => {
@@ -875,9 +1121,11 @@ describe('en français, rien ne change', () => {
     await afficher(<SettingsSection {...proprietesPerfil('pro_societe')} />, 'fr')
     await laisserPasser(60)
     for (const texte of ['Mon profil', 'Informations légales (Kbis)', 'RCS / RM', 'Mention obligatoire BTP : RC Pro / Décennale (Loi Pinel 2014) + médiateur de la consommation.',
-      '📍 Zones d\'intervention', 'Titulaire', 'À l\'ordre de', 'MODE DE RÈGLEMENT', 'Virement : PT50 0002 0123 1234 5678 9015 4 — Ana Costa']) {
+      'Zones d\'intervention', 'Titulaire', 'À l\'ordre de', 'MODE DE RÈGLEMENT', 'Virement : PT50 0002 0123 1234 5678 9015 4 — Ana Costa']) {
       expect(screen.getAllByText(texte).length, texte).toBeGreaterThan(0)
     }
+    // L'émoji du titre est dans son propre élément, que le nouveau design masque (17/12/2026) : le titre lu en entier.
+    expect(screen.getAllByText((_, el) => el?.textContent === '📍 Zones d\'intervention' && el.querySelector(':scope > .emoji-retro') !== null).length).toBeGreaterThan(0)
     expect(screen.getAllByText('Espèces')).toHaveLength(2)
     expect(screen.getByPlaceholderText('France métropolitaine')).toBeInTheDocument()
     cleanup()

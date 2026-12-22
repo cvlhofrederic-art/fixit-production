@@ -9,12 +9,12 @@ import PaginaConcelhoServicoDistrito from '@/components/seo/PaginaConcelhoServic
 import { BotoesContacto } from '@/components/seo/servico-distrito-partilhado'
 import { servicosConcelhoLigados } from '@/lib/data/pt-servicos-concelho'
 import { PHONE_PT } from '@/lib/constants'
-import { tituloServico, descricaoServico, fraseUrgenciasEncabecado, tituloConcelhoDistrito, descricaoConcelhoDistrito, emConcelho } from '@/lib/seo/pt-meta'
+import { tituloServico, descricaoServico, fraseUrgenciasEncabecado, tituloConcelhoDistrito, descricaoConcelhoDistrito, emConcelho, deConcelho, nomeServicoNaCidade, substituirCidade } from '@/lib/seo/pt-meta'
 import { grafo, noFilAriane, noServicoLocal } from '@/lib/seo/pt-schemas'
 import { serialiserJsonLd } from '@/lib/seo/json-ld'
 import { avisPara, chantiersPara, cleChantier, mesPorExtenso, metodoPara, prazoPara, precoPara } from '@/lib/seo/pt-provas-locais'
 
-import { pluralizarServico as pluralizar } from '@/lib/seo/pt-pluralize'
+import { pluralizarServico as pluralizar, umProfissional } from '@/lib/seo/pt-pluralize'
 import { imagemPartilhaChantiers, imagemPrincipalChantiers } from '@/lib/seo/fotos-obras'
 import FotoObra from '@/components/seo/FotoObra'
 import ServiceFeaturesGrid from '@/components/seo/ServiceFeaturesGrid'
@@ -27,7 +27,7 @@ export function generateStaticParams() {
 }
 
 // ── Métadonnées (phase 1 SEO PT) : marque une fois (template du layout), description propre
-// à la page (freguesias, population), pas d'alternate hreflang : aucune page FR équivalente.
+// à la page (service rendu, distrito), pas d'alternate hreflang : aucune page FR équivalente.
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params
   const combo = getPageCombo(slug)
@@ -75,8 +75,10 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
   }
 
   const { service, city, nearbyCities } = combo
-  const replaceCity = (text: string) => text.replace(/\{city\}/g, city.name)
-  const heroTitle = replaceCity(service.heroTitle)
+  // « no Porto », « na Maia », « em Penafiel » (lib/seo/pt-meta.ts).
+  const replaceCity = (text: string) => substituirCidade(text, city.name)
+  // « Canalizador e picheleiro no Porto » dans les distritos où le mot est courant (lib/seo/pt-meta.ts).
+  const heroTitle = replaceCity(service.heroTitle).replace(service.name, nomeServicoNaCidade(service, city))
   const overrideIntro = city.serviceCityOverrides?.[service.slug]?.intro
   const heroSubtitle = overrideIntro ?? replaceCity(service.heroSubtitle)
   // Lot 1 SEO PT (14/10/2026) : urgências sous le titre pour les métiers d'urgence (METIERS_URGENCIA), sauf si
@@ -106,7 +108,7 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
   // Page présentée comme le travail de l'équipe VITFIX (décision du propriétaire, poda-arvores-agueda) : « Equipa VITFIX »
   // et boutons WhatsApp / téléphone communs aux pages de district, au lieu de « profissionais verificados » et /pt/pesquisar/.
   const equipa = Boolean(localOverride?.equipaPropria)
-  const waEquipa = `https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(`Olá! Preciso de ${service.name.toLowerCase()} em ${city.name}. Podem ajudar?`)}`
+  const waEquipa = `https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(`Olá! Preciso de ${service.name.toLowerCase()} ${emConcelho(city.name)}. Podem ajudar?`)}`
   const relatedArticles = BLOG_ARTICLES.filter(a => a.relatedServices.includes(service.slug)).slice(0, 3)
 
   // JSON-LD (phase 1 SEO PT) : un `Service` fourni par l'entité unique (#business, components/common/CoquilleRacine.tsx)
@@ -116,7 +118,7 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
   const jsonLd = grafo(
     noServicoLocal({
       url: urlPagina,
-      nome: `${service.name} em ${city.name}`,
+      nome: `${nomeServicoNaCidade(service, city)} ${emConcelho(city.name)}`,
       serviceType: service.name,
       descricao: descricaoServico(service, city),
       city,
@@ -125,7 +127,7 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
     noFilAriane([
       { name: 'VITFIX', url: 'https://vitfix.io/pt/' },
       { name: 'Serviços', url: 'https://vitfix.io/pt/servicos/' },
-      { name: `${service.name} em ${city.name}`, url: urlPagina },
+      { name: `${nomeServicoNaCidade(service, city)} ${emConcelho(city.name)}`, url: urlPagina },
     ]),
   )
 
@@ -138,12 +140,12 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
       <section className="relative overflow-hidden pt-16 pb-14 md:pt-20 md:pb-18" style={{ background: 'linear-gradient(135deg, rgba(255,214,0,0.08) 0%, #fff 40%, #F5F3EF 100%)' }}>
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
           {/* Breadcrumb */}
-          <nav aria-label="Breadcrumb" className="mb-6 text-sm text-text-muted">
+          <nav aria-label="Trilho de navegação" className="mb-6 text-sm text-text-muted">
             <Link href="/pt/" className="hover:text-yellow transition">VITFIX</Link>
             <span className="mx-2">/</span>
             <Link href="/pt/servicos/" className="hover:text-yellow transition">Serviços</Link>
             <span className="mx-2">/</span>
-            <span className="text-dark font-medium">{service.name} em {city.name}</span>
+            <span className="text-dark font-medium">{nomeServicoNaCidade(service, city)} {emConcelho(city.name)}</span>
           </nav>
 
           {/* Badge */}
@@ -170,7 +172,7 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
               <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
             </Link>
             <a
-              href={`https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(`Olá! Preciso de um ${service.name.toLowerCase()} em ${city.name}. Podem ajudar?`)}`}
+              href={`https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(`Olá! Preciso de ${umProfissional(service.name)} ${emConcelho(city.name)}. Podem ajudar?`)}`}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 bg-[#25D366] text-white font-medium rounded-full px-7 py-3 text-[0.95rem] hover:bg-[#20ba59] hover:-translate-y-0.5 transition-all shadow-[0_6px_20px_rgba(37,211,102,0.3)]"
@@ -200,15 +202,15 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
 
       {/* ── FEATURES ── */}
       <ServiceFeaturesGrid
-        title={`Os nossos serviços de ${service.name.toLowerCase()} em ${city.name}`}
+        title={`Os nossos serviços de ${service.name.toLowerCase()} ${emConcelho(city.name)}`}
         features={localOverride?.features ?? service.features}
       />
 
       {/* ── PROBLEMS WE SOLVE ── */}
       <ProblemsGrid
-        title={`Problemas que resolvemos em ${city.name}`}
+        title={`Problemas que resolvemos ${emConcelho(city.name)}`}
         intro={equipa
-          ? `A equipa VITFIX trata destes problemas de ${service.name.toLowerCase()} em todo o concelho de ${city.name}.`
+          ? `A equipa VITFIX trata destes problemas de ${service.name.toLowerCase()} em todo o concelho ${deConcelho(city.name)}.`
           : `Os nossos profissionais têm experiência em resolver os problemas mais comuns de ${service.name.toLowerCase()} na região.`}
         problems={service.problemsWeSolve}
         serviceIcon={service.icon}
@@ -249,7 +251,7 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
         <section id="chantiers" className="py-12 md:py-16">
           <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
             <h2 className="font-display text-[clamp(1.4rem,2.6vw,1.9rem)] font-bold tracking-tight text-dark mb-2">
-              Trabalhos de {service.name.toLowerCase()} realizados em {city.name}
+              Trabalhos de {service.name.toLowerCase()} realizados {emConcelho(city.name)}
             </h2>
             <p className="text-text-muted text-sm mb-6 max-w-2xl">Intervenções reais dos últimos meses no concelho.</p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -275,7 +277,7 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
           <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 md:grid-cols-2 gap-6">
             {prazo && (
               <div id="prazos" className="p-6 rounded-2xl bg-warm-gray border border-border/40">
-                <h2 className="font-display text-lg font-bold text-dark mb-2">Prazos constatados em {city.name}</h2>
+                <h2 className="font-display text-lg font-bold text-dark mb-2">Prazos constatados {emConcelho(city.name)}</h2>
                 <p className="text-sm text-dark/85">Primeira visita em {prazo.visita_dias} dia{prazo.visita_dias > 1 ? 's' : ''}{prazo.intervencao_dias ? `, intervenção em ${prazo.intervencao_dias} dia${prazo.intervencao_dias > 1 ? 's' : ''}` : ''}.</p>
                 <p className="text-xs text-text-muted mt-2">Fonte: {prazo.fonte}.</p>
               </div>
@@ -312,7 +314,7 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
         <section id="avaliacoes" className="py-12 md:py-16 bg-white">
           <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
             <h2 className="font-display text-[clamp(1.4rem,2.6vw,1.9rem)] font-bold tracking-tight text-dark mb-6">
-              Avaliações de clientes em {city.name}
+              Avaliações de clientes {emConcelho(city.name)}
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {avis.map((a, i) => (
@@ -340,10 +342,10 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
               <div>
                 <div className="flex items-center gap-2 mb-2">
                   <span className="text-2xl">⚠️</span>
-                  <span className="text-yellow font-bold text-sm uppercase tracking-wider">Urgência em {city.name}</span>
+                  <span className="text-yellow font-bold text-sm uppercase tracking-wider">Urgência {emConcelho(city.name)}</span>
                 </div>
                 <h3 className="font-display text-xl md:text-2xl font-bold text-white mb-2">
-                  Precisa de {service.name.toLowerCase()} urgente em {city.name}?
+                  Precisa de {service.name.toLowerCase()} urgente {emConcelho(city.name)}?
                 </h3>
                 <p className="text-white/70 max-w-lg leading-relaxed text-[0.93rem]">{replaceCity(service.urgencyText)}</p>
                 <p className="mt-2 text-[0.85rem]"><Link href="/pt/urgencia/" className="text-yellow hover:underline">Todos os serviços de urgência</Link></p>
@@ -372,7 +374,7 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
               </div>
               <div className="flex flex-col sm:flex-row md:flex-col gap-3 flex-shrink-0">
                 <a
-                  href={`https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(`URGÊNCIA! Preciso de ${service.name.toLowerCase()} urgente em ${city.name}. Podem vir rapidamente?`)}`}
+                  href={`https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(`URGÊNCIA! Preciso de ${service.name.toLowerCase()} urgente ${emConcelho(city.name)}. Podem vir rapidamente?`)}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center justify-center gap-2 bg-[#25D366] text-white font-display font-bold rounded-full px-7 py-3.5 text-[0.95rem] hover:bg-[#20ba59] hover:-translate-y-0.5 transition-all shadow-[0_6px_24px_rgba(37,211,102,0.4)] whitespace-nowrap"
@@ -402,7 +404,7 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
           {/* Phase 3 SEO PT : freguesias en prose (plus de liste en bloc, interdit 3.2 du plan) ; phase 4 : liens vers la page
               ville et le hub métier (gabarit 3.2 « Liens »). */}
           <p className="text-text-muted mb-6">
-            {equipa ? 'A equipa VITFIX trabalha' : `Os nossos ${pluralizar(service.name)} atuam`} em {city.name} ({city.population.toLocaleString('pt-PT')} habitantes), nas freguesias de {city.freguesias.slice(0, 5).join(', ')}{city.freguesias.length > 5 ? ', entre outras' : ''}.
+            {equipa ? 'A equipa VITFIX trabalha' : `Os nossos ${pluralizar(service.name)} atuam`} {emConcelho(city.name)} ({city.population.toLocaleString('pt-PT')} habitantes), nas freguesias de {city.freguesias.slice(0, 5).join(', ')}{city.freguesias.length > 5 ? ', entre outras' : ''}.
           </p>
           <div className="flex flex-wrap gap-3 mb-12">
             <Link
@@ -410,7 +412,7 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
               className="inline-flex items-center gap-2 p-4 rounded-xl border border-border/50 hover:border-yellow hover:bg-yellow/5 transition-all group"
             >
               <span className="text-xl">📍</span>
-              <span className="font-semibold text-dark group-hover:text-yellow transition-colors">Todos os serviços em {city.name}</span>
+              <span className="font-semibold text-dark group-hover:text-yellow transition-colors">Todos os serviços {emConcelho(city.name)}</span>
             </Link>
             <Link
               href={`/pt/perto-de-mim/${service.slug}/`}
@@ -444,7 +446,7 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
                   >
                     <span className="text-xl">{service.icon}</span>
                     <div>
-                      <span className="font-semibold text-dark group-hover:text-yellow transition-colors">{service.name} em {nc.name}</span>
+                      <span className="font-semibold text-dark group-hover:text-yellow transition-colors">{nomeServicoNaCidade(service, nc)} {emConcelho(nc.name)}</span>
                       <span className="block text-xs text-text-muted">{nc.population.toLocaleString('pt-PT')} hab.</span>
                     </div>
                   </Link>
@@ -460,7 +462,7 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
           {/* Phase 4 SEO PT : 2 à 4 métiers réellement liés (lib/data/pt-metiers-ligados.ts), pas les 20 autres. */}
           <h2 className="font-display text-[clamp(1.5rem,3vw,2rem)] font-bold tracking-tight mb-6">
-            Serviços relacionados em {city.name}
+            Serviços relacionados {emConcelho(city.name)}
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             {otherServices.map(os => (
@@ -470,8 +472,8 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
                 className="p-6 bg-white rounded-2xl border border-border/50 hover:border-yellow hover:shadow-md transition-all group text-center"
               >
                 <span className="text-3xl block mb-3">{os.icon}</span>
-                <span className="font-display font-bold text-dark group-hover:text-yellow transition-colors">{os.name}</span>
-                <span className="block text-sm text-text-muted mt-1">em {city.name}</span>
+                <span className="font-display font-bold text-dark group-hover:text-yellow transition-colors">{nomeServicoNaCidade(os, city)}</span>
+                <span className="block text-sm text-text-muted mt-1">{emConcelho(city.name)}</span>
               </Link>
             ))}
             {paginasConcelho.map(pc => (
@@ -482,7 +484,7 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
               >
                 <span className="text-3xl block mb-3">{pc.icon}</span>
                 <span className="font-display font-bold text-dark group-hover:text-yellow transition-colors">{pc.nome}</span>
-                <span className="block text-sm text-text-muted mt-1">em {city.name}</span>
+                <span className="block text-sm text-text-muted mt-1">{emConcelho(city.name)}</span>
               </Link>
             ))}
             {/* Page de district : même carte, lieu au nom du distrito (page concelho si des chantiers l'ont ouverte). */}
@@ -535,7 +537,7 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
       <section className="py-14 md:py-18 bg-white">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
           <h2 className="font-display text-[clamp(1.5rem,3vw,2rem)] font-bold tracking-tight mb-3">
-            Perguntas frequentes, {service.name} em {city.name}
+            Perguntas frequentes, {nomeServicoNaCidade(service, city)} {emConcelho(city.name)}
           </h2>
           <p className="text-text-muted mb-8">
             Respostas às dúvidas mais comuns sobre os nossos serviços de {service.name.toLowerCase()}.
@@ -560,7 +562,7 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
       <section className="py-16 md:py-20">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <h2 className="font-display text-[clamp(1.5rem,3vw,2.2rem)] font-extrabold tracking-tight mb-4">
-            Precisa de {equipa ? '' : 'um '}{service.name.toLowerCase()} em {city.name}?
+            Precisa de {equipa ? service.name.toLowerCase() : umProfissional(service.name)} {emConcelho(city.name)}?
           </h2>
           <p className="text-text-muted mb-8 max-w-md mx-auto">
             {equipa

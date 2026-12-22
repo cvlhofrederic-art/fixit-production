@@ -394,7 +394,8 @@ describe('la gestion (Complet) : toute la société', () => {
     expect(conta).toMatchObject({ paye_par: 'employe', rembourse_le: '2026-12-03' })
     // Refusée avant toute écriture.
     expect(requetes(etat.base, 'contas_btp', 'update')).toHaveLength(0)
-    // La gestion corrige encore une conta remboursée (montant, catégorie) tant qu'elle reste avancée par l'employé.
+    // La gestion reclasse encore une conta remboursée tant qu'elle reste avancée par l'employé (montant, date et personne
+    // inchangés : voir « conta remboursée : montant, date et personne figés »).
     expect((await corriger({ id: conta.id, action: 'modifier', conta: { ...societe, payePar: 'employe' } })).corps.conta).toMatchObject({ rembourseLe: '2026-12-03' })
     await corriger({ id: conta.id, action: 'annuler_remboursement' })
     expect((await corriger({ id: conta.id, action: 'modifier', conta: societe })).corps.conta).toMatchObject({ payePar: 'societe', rembourseLe: null })
@@ -451,6 +452,71 @@ describe('la gestion (Complet) : toute la société', () => {
     const decembre = await mois()
     expect(decembre.corps.contas).toHaveLength(1000)
     expect(decembre.corps.plafondAtteint).toBe(true)
+  })
+})
+
+describe('conta remboursée : montant, date et personne figés, le reste se reclasse (décision du 06/12/2026)', () => {
+  const avancee = { date: '2026-12-02', categorie: 'carburant', valeur: '60,00', payePar: 'employe', membreId: FICHE_JOAO }
+
+  it('montant, date ou personne changés : 409 rembourse_montant_fige, rien d’écrit', async () => {
+    gerant()
+    const conta = contaEnBase({ paye_par: 'employe', membre_id: FICHE_JOAO, nom_employe: 'João Silva', rembourse_le: '2026-12-03' })
+    for (const change of [{ valeur: '60,01' }, { date: '2026-12-01' }, { membreId: FICHE_RUI }]) {
+      expect(await corriger({ id: conta.id, action: 'modifier', conta: { ...avancee, ...change } }))
+        .toMatchObject({ status: 409, corps: { error: 'rembourse_montant_fige' } })
+    }
+    expect(requetes(etat.base, 'contas_btp', 'update')).toHaveLength(0)
+    expect(conta).toMatchObject({ valeur: 60, date_depense: '2026-12-02', membre_id: FICHE_JOAO, rembourse_le: '2026-12-03' })
+  })
+
+  it('reclassée (catégorie, obra, fournisseur, note) : enregistrée, le remboursement reste', async () => {
+    gerant()
+    const conta = contaEnBase({ paye_par: 'employe', membre_id: FICHE_JOAO, nom_employe: 'João Silva', rembourse_le: '2026-12-03' })
+    const reclassee = { ...avancee, categorie: 'materiaux', chantierId: OBRA, fournisseur: 'Leroy Merlin', description: 'Parafusos' }
+    const { status, corps } = await corriger({ id: conta.id, action: 'modifier', conta: reclassee })
+    expect(status).toBe(200)
+    expect(corps.conta).toMatchObject({ categorie: 'materiaux', chantierId: OBRA, valeur: 60, membreId: FICHE_JOAO, rembourseLe: '2026-12-03' })
+    expect(conta).toMatchObject({ categorie: 'materiaux', fournisseur: 'Leroy Merlin', valeur: 60, rembourse_le: '2026-12-03' })
+    // Ni montant ni personne réécrits autrement : la personne n'est même pas relue.
+    expect(requetes(etat.base, 'contas_btp', 'update')[0].valeur).not.toHaveProperty('membre_id')
+  })
+
+  it('remboursée depuis un autre poste pendant un changement de montant : 409, le montant remboursé reste', async () => {
+    gerant()
+    const conta = contaEnBase({ paye_par: 'employe', membre_id: FICHE_JOAO, nom_employe: 'João Silva' })
+    changerAvantEcriture(2, () => { conta.rembourse_le = '2026-12-04' })
+    expect(await corriger({ id: conta.id, action: 'modifier', conta: { ...avancee, valeur: '75' } }))
+      .toMatchObject({ status: 409, corps: { error: 'rembourse_montant_fige' } })
+    expect(requetes(etat.base, 'contas_btp', 'update')[0]).toMatchObject({ estNul: { rembourse_le: null } })
+    expect(conta).toMatchObject({ valeur: 60, rembourse_le: '2026-12-04' })
+  })
+
+  it('remboursée pendant un simple reclassement : la condition n’est pas posée, le reclassement passe', async () => {
+    gerant()
+    const conta = contaEnBase({ paye_par: 'employe', membre_id: FICHE_JOAO, nom_employe: 'João Silva' })
+    changerAvantEcriture(2, () => { conta.rembourse_le = '2026-12-04' })
+    expect((await corriger({ id: conta.id, action: 'modifier', conta: { ...avancee, categorie: 'outillage' } })).status).toBe(200)
+    expect(requetes(etat.base, 'contas_btp', 'update')[0].estNul).toEqual({})
+    expect(conta).toMatchObject({ categorie: 'outillage', valeur: 60, rembourse_le: '2026-12-04' })
+  })
+
+  it('rouverte sans rien changer par une gestion qui a sa propre fiche : pas de faux refus, même sans employé nommé', async () => {
+    // Comptable relié à la fiche de João par l'e-mail : la personne n'est recalculée que si elle change.
+    employe('COMPTABLE', 'joao@exemple.test')
+    const deRui = contaEnBase({ paye_par: 'employe', membre_id: FICHE_RUI, nom_employe: 'Rui Costa', rembourse_le: '2026-12-03' })
+    const sansFiche = contaEnBase({ paye_par: 'employe', membre_id: null, nom_employe: 'Ana (sem ficha)', rembourse_le: '2026-12-03' })
+    expect((await corriger({ id: deRui.id, action: 'modifier', conta: { ...avancee, membreId: FICHE_RUI, categorie: 'outillage' } })).status).toBe(200)
+    // L'écran envoie '' pour une conta sans fiche.
+    expect((await corriger({ id: sansFiche.id, action: 'modifier', conta: { ...avancee, membreId: '', categorie: 'outillage' } })).status).toBe(200)
+    expect(deRui).toMatchObject({ membre_id: FICHE_RUI, nom_employe: 'Rui Costa', categorie: 'outillage', rembourse_le: '2026-12-03' })
+    expect(sansFiche).toMatchObject({ membre_id: null, nom_employe: 'Ana (sem ficha)', categorie: 'outillage', rembourse_le: '2026-12-03' })
+  })
+
+  it('non remboursée : la gestion change toujours montant, date et personne', async () => {
+    gerant()
+    const conta = contaEnBase({ paye_par: 'employe', membre_id: FICHE_JOAO, nom_employe: 'João Silva' })
+    const { corps } = await corriger({ id: conta.id, action: 'modifier', conta: { ...avancee, valeur: '75', date: '2026-12-01', membreId: FICHE_RUI } })
+    expect(corps.conta).toMatchObject({ valeur: 75, date: '2026-12-01', membreId: FICHE_RUI, rembourseLe: null })
   })
 })
 

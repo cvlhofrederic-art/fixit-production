@@ -102,12 +102,19 @@ import { STATUT_MANDAT, type StatutMandat } from '@/lib/data/referentiels-gestea
  *   à traiter, le rouge d'une date passée alerterait à tort (teinteEcheance, ui/IndicateursMandat.tsx). Dans
  *   Ordonnances & missions, un mandat « Archivé » est terminé, l'écran ne pousse plus à agir dessus : il sort du filtre
  *   « Échéance / prorogation » et de son nombre, des chiffres « Échéance la plus proche » et « Mission expirée », et de
- *   l'alerte des missions expirées ; ses boutons « Demander la prorogation » et « Convoquer l'AG » ne s'affichent plus.
- *   Il reste dans « Toutes », dans le filtre de son article et dans le nombre de mandats par article. De même,
+ *   l'alerte des missions expirées ; son bouton « Convoquer l'AG » ne s'affiche plus (« Demander la prorogation » est
+ *   retiré de l'écran pour tous les mandats : réponses du référent métier du 14/12/2026, #986 · d1 A). Il reste dans
+ *   « Toutes », dans le filtre de son article et dans le nombre de mandats par article. De même,
  *   l'automatisation « Notifier les ordonnances en attente » ne le compte plus, comme le filtre (indicateursDeLaVue).
  *   Seule la valeur « Archivé » compte (estStatutArchive) : un mandat « Prospect » garde ses pastilles, la couleur de son
  *   échéance et sa place dans le filtre, les chiffres et l'alerte (un « Prospect » dont l'ordonnance est datée est
  *   suivi, F32).
+ * - Réponses du référent métier du 14/12/2026 (#998 · c1 A, #999 · c1 B) : un mandat « Archivé » n'a plus de compte à
+ *   rebours. En haut de page, le rappel de fin de mission disparaît, le code et le fondement restent
+ *   (shell/SelecteurCoproGlobal.tsx) ; dans le radar du tableau de bord, la carte reste, avec « Archivé » sans couleur à
+ *   la place du compte à rebours (EtatGeneralMandats.tsx). La pastille du statut « Archivé » est sans couleur, sur fond
+ *   crème, partout où elle s'affiche : carte, fiche « Détails », Ordonnances & missions, fiche 360, tableau de bord
+ *   (teinteStatutMandat, ui/IndicateursMandat.tsx). Un autre statut, « Prospect » compris, ne change pas.
  * - Décision du 30/11/2026 (questions produit, F34) : avant le passage à « Archivé », VitFix liste ce qui reste ouvert
  *   sur le mandat : contentieux, sinistres, demandes en cours, échéances légales non soldées, fonds ou archives non remis
  *   (controlerDossiersOuvertsAvantArchivage ; les listes sont fournies par l'appelant). S'il reste quelque chose,
@@ -503,7 +510,8 @@ export function etatEcheanceMission(echeanceLe: string | null, aujourdhui: strin
 /**
  * Le statut enregistré est-il « Archivé » (valeur du référentiel, aux espaces près) ? Une valeur mal saisie (« archivé »,
  * « Archivée ») ne l'est pas. Borne les indicateurs (indicateursMandat), la couleur de l'échéance et le suivi des
- * missions d'Ordonnances & missions (décisions du 03/12/2026 et du 07/12/2026).
+ * missions d'Ordonnances & missions (décisions du 03/12/2026 et du 07/12/2026), les rappels de fin de mission et la
+ * couleur du statut (réponses du référent métier du 14/12/2026).
  */
 export const estStatutArchive = (statut: string | null | undefined): boolean => {
   const lecture = lireStatutMandat(statut)

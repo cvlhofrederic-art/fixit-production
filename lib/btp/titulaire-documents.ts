@@ -103,9 +103,11 @@ export function famillesLisibles(perimetre: PerimetreBtp): FamilleDocument[] {
  * Colonnes de `profiles_artisan` qu'un sous-compte ne reçoit jamais : contrôle d'identité du gérant et pièces
  * justificatives (Kbis, certidão, pièce d'identité), identifiants chiffrés, références de paiement.
  *
- * Défense en profondeur, et rien de plus : la policy `profiles_artisan_public_read` (migration 041) rend toutes les
- * colonnes d'une fiche `active = true` à n'importe quel visiteur, donc ce filtre ne scelle rien — il évite seulement
- * qu'une route authentifiée serve ces champs de sa propre initiative.
+ * Défense en profondeur : depuis les migrations 20261115 (visiteurs sans compte) et 20261219 (comptes connectés), ces
+ * colonnes ne se lisent plus avec une clé du navigateur ; ce filtre évite qu'une route authentifiée, qui lit la fiche
+ * avec la clé service, les serve de sa propre initiative. Il ne retire que celles-ci : d'autres colonnes que la
+ * migration 20261219 ferme au navigateur (parrainage, abonnement, réglages fiscaux, dernière connexion…) passent encore
+ * par cette voie.
  *
  * L'en-tête portugais prend le NIPC dans `siret`, comme le formulaire BTP le valide (9 ou 14 chiffres) : aucun champ
  * retiré ici n'entre dans un devis.
@@ -241,7 +243,8 @@ export async function proprietairePourEcriture(
     return { ok: false, status: refusPerimetre.status, message: messageRefusFr(refusPerimetre.code), code: refusPerimetre.code }
   }
   if (!peutEcrireDocuments(perimetre, famille)) {
-    return { ok: false, status: 403, message: "Votre rôle dans l'entreprise ne permet pas de modifier ce document." }
+    // Codé ici pour toutes les routes appelantes : l'écran l'affiche dans sa langue (19/12/2026).
+    return { ok: false, status: 403, message: messageRefusFr('aucun_droit_modification'), code: 'aucun_droit_modification' }
   }
   return { ok: true, proprietaire: perimetre.societeId }
 }

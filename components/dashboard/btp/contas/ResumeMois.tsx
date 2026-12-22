@@ -35,13 +35,13 @@ export function ResumeMois({ resume, isPt, gestion, filtres, onFiltres }: Readon
         <button type="button" className="v5-kpi" aria-pressed={filtres.aRembourserSeulement} style={{ textAlign: 'left', cursor: 'pointer', font: 'inherit' }}
           onClick={() => onFiltres({ ...filtres, aRembourserSeulement: !filtres.aRembourserSeulement })}>
           <div className="v5-kpi-l">{T.aRembourser}</div>
-          <div className="v5-kpi-v" style={{ fontSize: 24, color: resume.aRembourser > 0 ? '#C2410C' : undefined }}>{euros(resume.aRembourser, isPt)}</div>
+          <div className="v5-kpi-v" style={{ fontSize: 24, color: resume.aRembourser > 0 ? 'var(--tv-warn, #C2410C)' : undefined }}>{euros(resume.aRembourser, isPt)}</div>
           <div className="v5-kpi-s">{filtres.aRembourserSeulement ? '✓ ' : ''}{T.filtreARembourser}</div>
         </button>
         <button type="button" className="v5-kpi" aria-pressed={filtres.sansJustificatifSeulement} style={{ textAlign: 'left', cursor: 'pointer', font: 'inherit' }}
           onClick={() => onFiltres({ ...filtres, sansJustificatifSeulement: !filtres.sansJustificatifSeulement })}>
           <div className="v5-kpi-l">{T.sansJustificatif}</div>
-          <div className="v5-kpi-v" style={{ fontSize: 24, color: resume.sansJustificatif > 0 ? '#DC2626' : undefined }}>{resume.sansJustificatif}</div>
+          <div className="v5-kpi-v" style={{ fontSize: 24, color: resume.sansJustificatif > 0 ? 'var(--tv-red, #DC2626)' : undefined }}>{resume.sansJustificatif}</div>
           <div className="v5-kpi-s">{filtres.sansJustificatifSeulement ? '✓ ' : ''}{T.filtreSansJustificatif}</div>
         </button>
         {/* Talões sans le NIF de la société : seulement s'il y en a (ou si le filtre est posé). */}
@@ -49,7 +49,7 @@ export function ResumeMois({ resume, isPt, gestion, filtres, onFiltres }: Readon
           <button type="button" className="v5-kpi" aria-pressed={filtres.sansNifSeulement} style={{ textAlign: 'left', cursor: 'pointer', font: 'inherit' }}
             onClick={() => onFiltres({ ...filtres, sansNifSeulement: !filtres.sansNifSeulement })}>
             <div className="v5-kpi-l">{T.sansNif}</div>
-            <div className="v5-kpi-v" style={{ fontSize: 24, color: resume.sansNif > 0 ? '#C2410C' : undefined }}>{resume.sansNif}</div>
+            <div className="v5-kpi-v" style={{ fontSize: 24, color: resume.sansNif > 0 ? 'var(--tv-warn, #C2410C)' : undefined }}>{resume.sansNif}</div>
             <div className="v5-kpi-s">{filtres.sansNifSeulement ? '✓ ' : ''}{T.filtreSansNif}</div>
           </button>
         )}
@@ -95,7 +95,7 @@ export function ResumeMois({ resume, isPt, gestion, filtres, onFiltres }: Readon
                     </button>
                   </td>
                   <td style={{ padding: '4px 6px', textAlign: 'right', fontWeight: 600 }}>{euros(p.total, isPt)}</td>
-                  <td style={{ padding: '4px 6px', textAlign: 'right', color: p.aRembourser > 0 ? '#C2410C' : '#999' }}>{euros(p.aRembourser, isPt)}</td>
+                  <td style={{ padding: '4px 6px', textAlign: 'right', color: p.aRembourser > 0 ? 'var(--tv-warn, #C2410C)' : 'var(--tv-text-mid, #999)' }}>{euros(p.aRembourser, isPt)}</td>
                 </tr>
               ))}
             </tbody>
@@ -124,7 +124,7 @@ export function BandeauAnnee({ annee, totaux, moisActif, isPt, onMois }: Readonl
           const mois = `${annee}-${String(i + 1).padStart(2, '0')}`
           const nom = new Date(Date.UTC(annee, i, 15)).toLocaleDateString(isPt ? 'pt-PT' : 'fr-FR', { month: 'short', timeZone: 'UTC' })
           const actif = mois === moisActif
-          let couleur = total > 0 ? 'var(--tv-primary-fill, #FCD34D)' : '#E5E7EB'
+          let couleur = total > 0 ? 'var(--tv-primary-fill, #FCD34D)' : 'var(--tv-border, #E5E7EB)'
           if (actif) couleur = 'var(--tv-primary, #F59E0B)'
           return (
             <button key={mois} type="button" onClick={() => onMois(mois)} aria-current={actif ? 'date' : undefined}
@@ -132,7 +132,7 @@ export function BandeauAnnee({ annee, totaux, moisActif, isPt, onMois }: Readonl
               style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, border: 'none', background: 'none', cursor: 'pointer', padding: 0, font: 'inherit' }}>
               <span aria-hidden="true" style={{ width: '70%', minWidth: 6, height: Math.max(2, max > 0 ? Math.round((total / max) * 48) : 0), borderRadius: 3,
                 background: couleur }} />
-              <span style={{ fontSize: 10, color: actif ? '#1a1a1a' : '#888', fontWeight: actif ? 700 : 400, textTransform: 'capitalize' }}>{nom.replace('.', '')}</span>
+              <span className="ndf-mois" style={{ fontSize: 10, color: actif ? '#1a1a1a' : 'var(--tv-text-mid, #888)', fontWeight: actif ? 700 : 400, textTransform: 'capitalize' }}>{nom.replace('.', '')}</span>
             </button>
           )
         })}

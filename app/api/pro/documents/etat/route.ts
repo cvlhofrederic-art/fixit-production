@@ -80,20 +80,25 @@ async function supprimerBrouillon(
   table: 'devis' | 'factures',
   id: string,
   proprietaire: string,
-  statut: string | null,
+  ligne: { statut: string | null; supprimee: boolean },
 ): Promise<NextResponse> {
-  if (statut !== 'draft') {
-    return NextResponse.json({ error: 'Ce document est émis : il doit être annulé, pas supprimé.' }, { status: 409 })
-  }
-  const { error } = await supabaseAdmin
+  // Déjà supprimé (autre onglet, corbeille d'avant le 18/12/2026) : rien à faire, et rien à remettre à l'écran.
+  if (ligne.supprimee) return NextResponse.json({ ok: true })
+  if (ligne.statut !== 'draft') return refusCode('brouillon_deja_emis', 409)
+  // Bornée à une ligne encore brouillon au moment d'écrire : émise entre la lecture et l'écriture, elle perdrait sinon
+  // un numéro légal et sortirait de la vérification de la chaîne (vues *_chain_check, migration 081).
+  const { data, error } = await supabaseAdmin
     .from(table)
     .update({ deleted_at: new Date().toISOString() })
     .eq('id', id)
     .eq('artisan_user_id', proprietaire)
+    .eq('status', 'draft')
+    .select('id')
   if (error) {
     logger.error('[pro/documents/etat] suppression impossible', { table, error: error.message })
-    return NextResponse.json({ error: 'La suppression a échoué. Réessayez.' }, { status: 500 })
+    return refusCode('suppression_impossible', 500)
   }
+  if (!data?.length) return refusCode('brouillon_deja_emis', 409)
   return NextResponse.json({ ok: true })
 }
 
@@ -217,7 +222,7 @@ async function lireStatut(
   table: 'devis' | 'factures',
   id: string,
   proprietaire: string,
-): Promise<{ ok: true; statut: string | null } | { ok: false; reponse: NextResponse }> {
+): Promise<{ ok: true; statut: string | null; supprimee: boolean } | { ok: false; reponse: NextResponse }> {
   const { data: existante, error } = await supabaseAdmin
     .from(table)
     .select('id, status, deleted_at')
@@ -229,7 +234,8 @@ async function lireStatut(
     return { ok: false, reponse: NextResponse.json({ error: 'Document illisible. Réessayez dans un instant.' }, { status: 500 }) }
   }
   if (!existante) return { ok: false, reponse: refusCode('document_introuvable', 404) }
-  return { ok: true, statut: (existante as { status?: string | null }).status ?? null }
+  const lue = existante as { status?: string | null; deleted_at?: string | null }
+  return { ok: true, statut: lue.status ?? null, supprimee: !!lue.deleted_at }
 }
 
 export async function POST(request: NextRequest) {
@@ -248,14 +254,12 @@ export async function POST(request: NextRequest) {
   const datePaiement = action === 'marquer_payee' ? demande.datePaiement : undefined
 
   const acces = await proprietairePourEcriture(user, supabaseAdmin, table)
-  // Rôle sans droit d'écriture (403 sans code) : codé ici, pour que l'écran l'affiche dans sa langue au lieu d'un
-  // « réessayez » qui ne changerait rien. Même texte français qu'avant.
-  if (!acces.ok) return reponseRefusTitulaire(acces.code || acces.status !== 403 ? acces : { ...acces, code: 'aucun_droit_modification' })
+  if (!acces.ok) return reponseRefusTitulaire(acces)
 
   const ligne = await lireStatut(table, id, acces.proprietaire)
   if (!ligne.ok) return ligne.reponse
 
-  if (action === 'supprimer_brouillon') return supprimerBrouillon(table, id, acces.proprietaire, ligne.statut)
+  if (action === 'supprimer_brouillon') return supprimerBrouillon(table, id, acces.proprietaire, ligne)
   // Annulée, remboursée, brouillon : le déclencheur de la base refuserait le passage (migration 079) avec une erreur
   // 500 muette ; le motif est dit ici. Sans jour de paiement (appel d'avant le 01/12/2026), rien ne change.
   if (datePaiement && !STATUTS_PAYABLES.has(ligne.statut ?? '')) return refusCode('facture_non_payable', 409)

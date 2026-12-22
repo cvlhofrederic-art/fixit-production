@@ -13,6 +13,7 @@ import { buildAlfredoSystemPromptFR } from '@/lib/syndic/prompts/alfredo/system-
 import { buildAlfredoSystemPromptPT } from '@/lib/syndic/prompts/alfredo/system-prompt-pt'
 import { sanitizeContextForLLM, resolveSanitizedToken } from '@/lib/ai/sanitize-context'
 import { searchEmails, regenerateDraft, bulkAction, summarizeInbox } from '@/lib/syndic/alfredo-chat-tools'
+import { sousRoleSyndic } from '@/lib/syndic/sous-role'
 import type { SyndicRole, Locale } from '@/lib/syndic/agent-types'
 import type { AlfredoChatContext } from '@/lib/syndic/prompts/alfredo/system-prompt-fr'
 import { fournisseurDeLigne } from '@/lib/email-agent/fournisseurs'
@@ -23,23 +24,26 @@ const BodySchema = z.object({
   // Renommé `history` → `conversation_history` pour aligner avec le hook frontend
   // `useAgentStream` (cf. components/syndic-dashboard/agents-ia/hooks/useAgentStream.ts).
   // Un alias `history` reste accepté pour ne pas casser d'éventuels clients existants.
+  // Rôles user et assistant seulement, 30 messages de 10 000 caractères au plus, comme comptable-ai et copro-ai : un
+  // rôle system venu du client pouvait rejoindre le prompt système (versMessagesClaude, lib/claude.ts), et un
+  // historique sans borne gonflait le coût du modèle (test d'intrusion du 18/12/2026, F15).
   conversation_history: z
     .array(
       z.object({
-        role: z.enum(['user', 'assistant', 'system', 'tool']),
-        content: z.string(),
+        role: z.enum(['user', 'assistant']),
+        content: z.string().max(10000),
       }),
     )
-    .max(60)
+    .max(30)
     .optional(),
   history: z
     .array(
       z.object({
-        role: z.enum(['user', 'assistant', 'system', 'tool']),
-        content: z.string(),
+        role: z.enum(['user', 'assistant']),
+        content: z.string().max(10000),
       }),
     )
-    .max(60)
+    .max(30)
     .optional(),
   locale: z.enum(['fr', 'pt']).optional(),
   syndic_context: z.record(z.string(), z.unknown()).optional(),
@@ -140,7 +144,9 @@ export async function POST(req: NextRequest) {
     .eq('syndic_id', cabinetId)
     .maybeSingle()
 
-  const userRole = (user.user_metadata?.role as SyndicRole) ?? 'syndic'
+  // Sous-rôle tiré d'app_metadata, que seul le serveur écrit (lib/syndic/sous-role.ts) : il décide des actions de masse
+  // et des sources financières. user_metadata, que chaque compte réécrit lui-même, n'y entre plus (F4).
+  const userRole = sousRoleSyndic(user)
 
   const promptCtx: AlfredoChatContext = {
     role: userRole,
@@ -159,7 +165,8 @@ export async function POST(req: NextRequest) {
 
   const messages = [
     { role: 'system' as const, content: systemPrompt },
-    ...(parsed.data.conversation_history ?? parsed.data.history ?? []),
+    // 20 derniers messages au plus, comme copro-ai (F15).
+    ...(parsed.data.conversation_history ?? parsed.data.history ?? []).slice(-20),
     { role: 'user' as const, content: parsed.data.message },
   ]
 

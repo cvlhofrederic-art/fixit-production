@@ -4,7 +4,7 @@ import { imagemPrincipalChantiers } from '@/lib/seo/fotos-obras'
 import { SERVICES } from '@/lib/data/seo-pages-data'
 import { dosZonaServico, type PaginaConcelhoDistrito } from '@/lib/data/pt-servicos-distrito'
 import { PHONE_PT } from '@/lib/constants'
-import { deConcelho, descricaoConcelhoDistrito, emConcelho } from '@/lib/seo/pt-meta'
+import { deConcelho, descricaoConcelhoDistrito, emConcelho, substituirCidade } from '@/lib/seo/pt-meta'
 import { noServicoLocal } from '@/lib/seo/pt-schemas'
 import { avisPara, cleChantier, mesPorExtenso, notasConcelhoPara, prazoDistritoPara, precosPara } from '@/lib/seo/pt-provas-locais'
 import { BotoesContacto, CabecalhoServico, SeccaoPreco, TITULO_SECCAO, detalhesChantier, fraseChantier, migalhasServicos } from './servico-distrito-partilhado'
@@ -158,7 +158,7 @@ export default function PaginaConcelhoServicoDistrito({ pagina }: Readonly<{ pag
                 className={`p-5 ${cartao('relacionados')} rounded-2xl border border-border/50 hover:border-yellow hover:shadow-md transition-all group`}
               >
                 <span className="font-display font-bold text-dark group-hover:text-yellow transition-colors">{m.name} {noConcelho}</span>
-                <span className="block text-sm text-text-muted mt-1">{m.heroSubtitle.replace(/\{city\}/g, city.name)}</span>
+                <span className="block text-sm text-text-muted mt-1">{substituirCidade(m.heroSubtitle, city.name)}</span>
               </Link>
             ))}
           </div>

@@ -96,7 +96,10 @@ export function suiteMissionExpiree(situation: SituationProrogation): string {
   }
 }
 
-/** Étiquette de la tuile « Missions expirées » pour une mission ; sans requête datée, l'étiquette d'avant. */
+/**
+ * Étiquette de la tuile « Missions expirées » pour une mission. Sans requête datée : les mots du début de l'alerte,
+ * « aucune requête datée », au lieu de « prorogation à demander » (réponses du référent métier du 14/12/2026, #986 · d1 A).
+ */
 function etiquetteMissionExpiree(situation: SituationProrogation): string {
   switch (situation.cas) {
     case 'requete_avant_terme':
@@ -104,7 +107,7 @@ function etiquetteMissionExpiree(situation: SituationProrogation): string {
     case 'requete_apres_terme':
       return 'requête déposée après le terme : prorogation contestable'
     case 'sans_requete':
-      return 'prorogation à demander'
+      return 'aucune requête datée'
   }
 }
 
