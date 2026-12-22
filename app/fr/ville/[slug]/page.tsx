@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { FR_CITIES, FR_SERVICES, getFrCityBySlug } from '@/lib/data/fr-seo-pages-data'
 import { PHONE_FR } from '@/lib/constants'
 import { buildBreadcrumbSchema } from '@/lib/schemas'
+import { avecDe } from '@/lib/seo/fr-nom-du-metier'
 
 export function generateStaticParams() {
   return FR_CITIES.map(city => ({ slug: city.slug }))
@@ -145,7 +146,7 @@ export default async function FrVillePage({ params }: { params: Promise<{ slug: 
             Quartiers couverts à {city.name}
           </h2>
           <p className="text-text-muted mb-6">
-            Nos artisans interviennent dans tous les quartiers de {city.name} et ses environs.
+            Nos artisans interviennent dans tous les quartiers {avecDe(city.name)} et ses environs.
           </p>
           <div className="flex flex-wrap gap-2">
             {city.quartiers.map(q => (
