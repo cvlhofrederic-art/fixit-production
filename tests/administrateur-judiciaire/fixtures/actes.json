@@ -7496,7 +7496,7 @@
     "obligationsSuivi": [
      {
       "coproprieteId": "C1",
-      "objet": "État de frais et honoraires (taxation)",
+      "objet": "État de frais et honoraires (fixation par le juge)",
       "base": "art. 704-718 CPC",
       "date": {
        "$date": [
@@ -7876,7 +7876,7 @@
      },
      {
       "date": "2026-06-30",
-      "libelle": "État de frais et honoraires (taxation)",
+      "libelle": "État de frais et honoraires (fixation par le juge)",
       "source": "suivi",
       "situation": "a_venir",
       "detail": "art. 704-718 CPC · À préparer"
@@ -8042,7 +8042,7 @@
     "obligationsSuivi": [
      {
       "coproprieteId": "C1",
-      "objet": "État de frais et honoraires (taxation)",
+      "objet": "État de frais et honoraires (fixation par le juge)",
       "base": "art. 704-718 CPC",
       "date": {
        "$date": [
@@ -8422,7 +8422,7 @@
      },
      {
       "date": "2026-06-30",
-      "libelle": "État de frais et honoraires (taxation)",
+      "libelle": "État de frais et honoraires (fixation par le juge)",
       "source": "suivi",
       "situation": "a_venir",
       "detail": "art. 704-718 CPC · À préparer"
@@ -15601,7 +15601,7 @@
     "obligationsSuivi": [
      {
       "coproprieteId": "C1",
-      "objet": "État de frais et honoraires (taxation)",
+      "objet": "État de frais et honoraires (fixation par le juge)",
       "base": "art. 704-718 CPC",
       "date": {
        "$date": [
@@ -15771,7 +15771,7 @@
      },
      {
       "date": "2026-06-30",
-      "libelle": "État de frais et honoraires (taxation)",
+      "libelle": "État de frais et honoraires (fixation par le juge)",
       "source": "suivi",
       "situation": "a_venir",
       "detail": "art. 704-718 CPC · À préparer"
@@ -15948,7 +15948,7 @@
     "obligationsSuivi": [
      {
       "coproprieteId": "C1",
-      "objet": "État de frais et honoraires (taxation)",
+      "objet": "État de frais et honoraires (fixation par le juge)",
       "base": "art. 704-718 CPC",
       "date": {
        "$date": [
@@ -16118,7 +16118,7 @@
      },
      {
       "date": "2026-06-30",
-      "libelle": "État de frais et honoraires (taxation)",
+      "libelle": "État de frais et honoraires (fixation par le juge)",
       "source": "suivi",
       "situation": "a_venir",
       "detail": "art. 704-718 CPC · À préparer"
@@ -19589,7 +19589,7 @@
     "obligationsSuivi": [
      {
       "coproprieteId": "C1",
-      "objet": "État de frais et honoraires (taxation)",
+      "objet": "État de frais et honoraires (fixation par le juge)",
       "base": "art. 704-718 CPC",
       "date": {
        "$date": [
@@ -20010,7 +20010,7 @@
      },
      {
       "date": "2026-06-30",
-      "libelle": "État de frais et honoraires (taxation)",
+      "libelle": "État de frais et honoraires (fixation par le juge)",
       "source": "suivi",
       "situation": "a_venir",
       "detail": "art. 704-718 CPC · À préparer"
@@ -20529,7 +20529,7 @@
     "obligationsSuivi": [
      {
       "coproprieteId": "C1",
-      "objet": "État de frais et honoraires (taxation)",
+      "objet": "État de frais et honoraires (fixation par le juge)",
       "base": "art. 704-718 CPC",
       "date": {
        "$date": [
@@ -20950,7 +20950,7 @@
      },
      {
       "date": "2026-06-30",
-      "libelle": "État de frais et honoraires (taxation)",
+      "libelle": "État de frais et honoraires (fixation par le juge)",
       "source": "suivi",
       "situation": "a_venir",
       "detail": "art. 704-718 CPC · À préparer"
@@ -36162,7 +36162,7 @@
     "obligationsSuivi": [
      {
       "coproprieteId": "C1",
-      "objet": "État de frais et honoraires (taxation)",
+      "objet": "État de frais et honoraires (fixation par le juge)",
       "base": "art. 704-718 CPC",
       "date": {
        "$date": [
@@ -36583,7 +36583,7 @@
      },
      {
       "date": "2026-06-30",
-      "libelle": "État de frais et honoraires (taxation)",
+      "libelle": "État de frais et honoraires (fixation par le juge)",
       "source": "suivi",
       "situation": "a_venir",
       "detail": "art. 704-718 CPC · À préparer"
@@ -37113,7 +37113,7 @@
     "obligationsSuivi": [
      {
       "coproprieteId": "C1",
-      "objet": "État de frais et honoraires (taxation)",
+      "objet": "État de frais et honoraires (fixation par le juge)",
       "base": "art. 704-718 CPC",
       "date": {
        "$date": [
@@ -37534,7 +37534,7 @@
      },
      {
       "date": "2026-06-30",
-      "libelle": "État de frais et honoraires (taxation)",
+      "libelle": "État de frais et honoraires (fixation par le juge)",
       "source": "suivi",
       "situation": "a_venir",
       "detail": "art. 704-718 CPC · À préparer"
@@ -38058,7 +38058,7 @@
     "obligationsSuivi": [
      {
       "coproprieteId": "C1",
-      "objet": "État de frais et honoraires (taxation)",
+      "objet": "État de frais et honoraires (fixation par le juge)",
       "base": "art. 704-718 CPC",
       "date": {
        "$date": [
@@ -38479,7 +38479,7 @@
      },
      {
       "date": "2026-06-30",
-      "libelle": "État de frais et honoraires (taxation)",
+      "libelle": "État de frais et honoraires (fixation par le juge)",
       "source": "suivi",
       "situation": "a_venir",
       "detail": "art. 704-718 CPC · À préparer"
@@ -41577,7 +41577,7 @@
     "obligationsSuivi": [
      {
       "coproprieteId": "C1",
-      "objet": "État de frais et honoraires (taxation)",
+      "objet": "État de frais et honoraires (fixation par le juge)",
       "base": "art. 704-718 CPC",
       "date": {
        "$date": [
@@ -41747,7 +41747,7 @@
      },
      {
       "date": "2026-06-30",
-      "libelle": "État de frais et honoraires (taxation)",
+      "libelle": "État de frais et honoraires (fixation par le juge)",
       "source": "suivi",
       "situation": "a_venir",
       "detail": "art. 704-718 CPC · À préparer"
@@ -45460,7 +45460,7 @@
     "obligationsSuivi": [
      {
       "coproprieteId": "C1",
-      "objet": "État de frais et honoraires (taxation)",
+      "objet": "État de frais et honoraires (fixation par le juge)",
       "base": "art. 704-718 CPC",
       "date": {
        "$date": [
@@ -45840,7 +45840,7 @@
      },
      {
       "date": "2026-06-30",
-      "libelle": "État de frais et honoraires (taxation)",
+      "libelle": "État de frais et honoraires (fixation par le juge)",
       "source": "suivi",
       "situation": "a_venir",
       "detail": "art. 704-718 CPC · À préparer"
@@ -46017,7 +46017,7 @@
     "obligationsSuivi": [
      {
       "coproprieteId": "C1",
-      "objet": "État de frais et honoraires (taxation)",
+      "objet": "État de frais et honoraires (fixation par le juge)",
       "base": "art. 704-718 CPC",
       "date": {
        "$date": [
@@ -46397,7 +46397,7 @@
      },
      {
       "date": "2026-06-30",
-      "libelle": "État de frais et honoraires (taxation)",
+      "libelle": "État de frais et honoraires (fixation par le juge)",
       "source": "suivi",
       "situation": "a_venir",
       "detail": "art. 704-718 CPC · À préparer"
@@ -46567,7 +46567,7 @@
     "obligationsSuivi": [
      {
       "coproprieteId": "C1",
-      "objet": "État de frais et honoraires (taxation)",
+      "objet": "État de frais et honoraires (fixation par le juge)",
       "base": "art. 704-718 CPC",
       "date": {
        "$date": [
@@ -46947,7 +46947,7 @@
      },
      {
       "date": "2026-06-30",
-      "libelle": "État de frais et honoraires (taxation)",
+      "libelle": "État de frais et honoraires (fixation par le juge)",
       "source": "suivi",
       "situation": "a_venir",
       "detail": "art. 704-718 CPC · À préparer"
@@ -53027,7 +53027,7 @@
     "obligationsSuivi": [
      {
       "coproprieteId": "C1",
-      "objet": "État de frais et honoraires (taxation)",
+      "objet": "État de frais et honoraires (fixation par le juge)",
       "base": "art. 704-718 CPC",
       "date": {
        "$date": [
@@ -53197,7 +53197,7 @@
      },
      {
       "date": "2026-06-30",
-      "libelle": "État de frais et honoraires (taxation)",
+      "libelle": "État de frais et honoraires (fixation par le juge)",
       "source": "suivi",
       "situation": "a_venir",
       "detail": "art. 704-718 CPC · À préparer"
@@ -53372,7 +53372,7 @@
     "obligationsSuivi": [
      {
       "coproprieteId": "C1",
-      "objet": "État de frais et honoraires (taxation)",
+      "objet": "État de frais et honoraires (fixation par le juge)",
       "base": "art. 704-718 CPC",
       "date": {
        "$date": [
@@ -53542,7 +53542,7 @@
      },
      {
       "date": "2026-06-30",
-      "libelle": "État de frais et honoraires (taxation)",
+      "libelle": "État de frais et honoraires (fixation par le juge)",
       "source": "suivi",
       "situation": "a_venir",
       "detail": "art. 704-718 CPC · À préparer"
@@ -56740,7 +56740,7 @@
     "obligationsSuivi": [
      {
       "coproprieteId": "C1",
-      "objet": "État de frais et honoraires (taxation)",
+      "objet": "État de frais et honoraires (fixation par le juge)",
       "base": "art. 704-718 CPC",
       "date": {
        "$date": [
@@ -57161,7 +57161,7 @@
      },
      {
       "date": "2026-06-30",
-      "libelle": "État de frais et honoraires (taxation)",
+      "libelle": "État de frais et honoraires (fixation par le juge)",
       "source": "suivi",
       "situation": "a_venir",
       "detail": "art. 704-718 CPC · À préparer"
@@ -57677,7 +57677,7 @@
     "obligationsSuivi": [
      {
       "coproprieteId": "C1",
-      "objet": "État de frais et honoraires (taxation)",
+      "objet": "État de frais et honoraires (fixation par le juge)",
       "base": "art. 704-718 CPC",
       "date": {
        "$date": [
@@ -58098,7 +58098,7 @@
      },
      {
       "date": "2026-06-30",
-      "libelle": "État de frais et honoraires (taxation)",
+      "libelle": "État de frais et honoraires (fixation par le juge)",
       "source": "suivi",
       "situation": "a_venir",
       "detail": "art. 704-718 CPC · À préparer"
@@ -66741,7 +66741,7 @@
     "obligationsSuivi": [
      {
       "coproprieteId": "C1",
-      "objet": "État de frais et honoraires (taxation)",
+      "objet": "État de frais et honoraires (fixation par le juge)",
       "base": "art. 704-718 CPC",
       "date": {
        "$date": [
@@ -67162,7 +67162,7 @@
      },
      {
       "date": "2026-06-30",
-      "libelle": "État de frais et honoraires (taxation)",
+      "libelle": "État de frais et honoraires (fixation par le juge)",
       "source": "suivi",
       "situation": "a_venir",
       "detail": "art. 704-718 CPC · À préparer"
@@ -67339,7 +67339,7 @@
     "obligationsSuivi": [
      {
       "coproprieteId": "C1",
-      "objet": "État de frais et honoraires (taxation)",
+      "objet": "État de frais et honoraires (fixation par le juge)",
       "base": "art. 704-718 CPC",
       "date": {
        "$date": [
@@ -67719,7 +67719,7 @@
      },
      {
       "date": "2026-06-30",
-      "libelle": "État de frais et honoraires (taxation)",
+      "libelle": "État de frais et honoraires (fixation par le juge)",
       "source": "suivi",
       "situation": "a_venir",
       "detail": "art. 704-718 CPC · À préparer"
@@ -70471,7 +70471,7 @@
     "obligationsSuivi": [
      {
       "coproprieteId": "C1",
-      "objet": "État de frais et honoraires (taxation)",
+      "objet": "État de frais et honoraires (fixation par le juge)",
       "base": "art. 704-718 CPC",
       "date": {
        "$date": [
@@ -70851,7 +70851,7 @@
      },
      {
       "date": "2026-06-30",
-      "libelle": "État de frais et honoraires (taxation)",
+      "libelle": "État de frais et honoraires (fixation par le juge)",
       "source": "suivi",
       "situation": "a_venir",
       "detail": "art. 704-718 CPC · À préparer"
@@ -70978,7 +70978,7 @@
     "li": "15/06/2026 · Vérifier le compte bancaire séparé"
    },
    {
-    "li": "30/06/2026 · État de frais et honoraires (taxation)"
+    "li": "30/06/2026 · État de frais et honoraires (fixation par le juge)"
    },
    {
     "li": "30/06/2026 · Établir l'état de frais et honoraires"
@@ -75125,7 +75125,7 @@
     "obligationsSuivi": [
      {
       "coproprieteId": "C1",
-      "objet": "État de frais et honoraires (taxation)",
+      "objet": "État de frais et honoraires (fixation par le juge)",
       "base": "art. 704-718 CPC",
       "date": {
        "$date": [
@@ -75295,7 +75295,7 @@
      },
      {
       "date": "2026-06-30",
-      "libelle": "État de frais et honoraires (taxation)",
+      "libelle": "État de frais et honoraires (fixation par le juge)",
       "source": "suivi",
       "situation": "a_venir",
       "detail": "art. 704-718 CPC · À préparer"
@@ -75393,7 +75393,7 @@
     "li": "15/06/2026 · Vérifier le compte bancaire séparé"
    },
    {
-    "li": "30/06/2026 · État de frais et honoraires (taxation)"
+    "li": "30/06/2026 · État de frais et honoraires (fixation par le juge)"
    },
    {
     "li": "30/06/2026 · Établir l'état de frais et honoraires"
@@ -77568,7 +77568,7 @@
     "obligationsSuivi": [
      {
       "coproprieteId": "C1",
-      "objet": "État de frais et honoraires (taxation)",
+      "objet": "État de frais et honoraires (fixation par le juge)",
       "base": "art. 704-718 CPC",
       "date": {
        "$date": [
@@ -77989,7 +77989,7 @@
      },
      {
       "date": "2026-06-30",
-      "libelle": "État de frais et honoraires (taxation)",
+      "libelle": "État de frais et honoraires (fixation par le juge)",
       "source": "suivi",
       "situation": "a_venir",
       "detail": "art. 704-718 CPC · À préparer"
@@ -78119,7 +78119,7 @@
     "li": "15/06/2026 · Vérifier le compte bancaire séparé"
    },
    {
-    "li": "30/06/2026 · État de frais et honoraires (taxation)"
+    "li": "30/06/2026 · État de frais et honoraires (fixation par le juge)"
    },
    {
     "li": "30/06/2026 · Établir l'état de frais et honoraires"
@@ -81553,7 +81553,7 @@
     "obligationsSuivi": [
      {
       "coproprieteId": "C1",
-      "objet": "État de frais et honoraires (taxation)",
+      "objet": "État de frais et honoraires (fixation par le juge)",
       "base": "art. 704-718 CPC",
       "date": {
        "$date": [
@@ -81933,7 +81933,7 @@
      },
      {
       "date": "2026-06-30",
-      "libelle": "État de frais et honoraires (taxation)",
+      "libelle": "État de frais et honoraires (fixation par le juge)",
       "source": "suivi",
       "situation": "a_venir",
       "detail": "art. 704-718 CPC · À préparer"
@@ -82063,7 +82063,7 @@
     "li": "15/06/2026 · Vérifier le compte bancaire séparé"
    },
    {
-    "li": "30/06/2026 · État de frais et honoraires (taxation)"
+    "li": "30/06/2026 · État de frais et honoraires (fixation par le juge)"
    },
    {
     "li": "30/06/2026 · Établir l'état de frais et honoraires"
@@ -82489,7 +82489,7 @@
     "obligationsSuivi": [
      {
       "coproprieteId": "C1",
-      "objet": "État de frais et honoraires (taxation)",
+      "objet": "État de frais et honoraires (fixation par le juge)",
       "base": "art. 704-718 CPC",
       "date": {
        "$date": [
@@ -82910,7 +82910,7 @@
      },
      {
       "date": "2026-06-30",
-      "libelle": "État de frais et honoraires (taxation)",
+      "libelle": "État de frais et honoraires (fixation par le juge)",
       "source": "suivi",
       "situation": "a_venir",
       "detail": "art. 704-718 CPC · À préparer"
@@ -83040,7 +83040,7 @@
     "li": "15/06/2026 · Vérifier le compte bancaire séparé"
    },
    {
-    "li": "30/06/2026 · État de frais et honoraires (taxation)"
+    "li": "30/06/2026 · État de frais et honoraires (fixation par le juge)"
    },
    {
     "li": "30/06/2026 · Établir l'état de frais et honoraires"
@@ -85130,7 +85130,7 @@
     "obligationsSuivi": [
      {
       "coproprieteId": "C1",
-      "objet": "État de frais et honoraires (taxation)",
+      "objet": "État de frais et honoraires (fixation par le juge)",
       "base": "art. 704-718 CPC",
       "date": {
        "$date": [
@@ -85510,7 +85510,7 @@
      },
      {
       "date": "2026-06-30",
-      "libelle": "État de frais et honoraires (taxation)",
+      "libelle": "État de frais et honoraires (fixation par le juge)",
       "source": "suivi",
       "situation": "a_venir",
       "detail": "art. 704-718 CPC · À préparer"
@@ -89287,7 +89287,7 @@
     "obligationsSuivi": [
      {
       "coproprieteId": "C1",
-      "objet": "État de frais et honoraires (taxation)",
+      "objet": "État de frais et honoraires (fixation par le juge)",
       "base": "art. 704-718 CPC",
       "date": {
        "$date": [
@@ -89457,7 +89457,7 @@
      },
      {
       "date": "2026-06-30",
-      "libelle": "État de frais et honoraires (taxation)",
+      "libelle": "État de frais et honoraires (fixation par le juge)",
       "source": "suivi",
       "situation": "a_venir",
       "detail": "art. 704-718 CPC · À préparer"
@@ -91450,7 +91450,7 @@
     "obligationsSuivi": [
      {
       "coproprieteId": "C1",
-      "objet": "État de frais et honoraires (taxation)",
+      "objet": "État de frais et honoraires (fixation par le juge)",
       "base": "art. 704-718 CPC",
       "date": {
        "$date": [
@@ -91871,7 +91871,7 @@
      },
      {
       "date": "2026-06-30",
-      "libelle": "État de frais et honoraires (taxation)",
+      "libelle": "État de frais et honoraires (fixation par le juge)",
       "source": "suivi",
       "situation": "a_venir",
       "detail": "art. 704-718 CPC · À préparer"
@@ -94992,7 +94992,7 @@
     "obligationsSuivi": [
      {
       "coproprieteId": "C1",
-      "objet": "État de frais et honoraires (taxation)",
+      "objet": "État de frais et honoraires (fixation par le juge)",
       "base": "art. 704-718 CPC",
       "date": {
        "$date": [
@@ -95372,7 +95372,7 @@
      },
      {
       "date": "2026-06-30",
-      "libelle": "État de frais et honoraires (taxation)",
+      "libelle": "État de frais et honoraires (fixation par le juge)",
       "source": "suivi",
       "situation": "a_venir",
       "detail": "art. 704-718 CPC · À préparer"
@@ -95852,7 +95852,7 @@
     "obligationsSuivi": [
      {
       "coproprieteId": "C1",
-      "objet": "État de frais et honoraires (taxation)",
+      "objet": "État de frais et honoraires (fixation par le juge)",
       "base": "art. 704-718 CPC",
       "date": {
        "$date": [
@@ -96273,7 +96273,7 @@
      },
      {
       "date": "2026-06-30",
-      "libelle": "État de frais et honoraires (taxation)",
+      "libelle": "État de frais et honoraires (fixation par le juge)",
       "source": "suivi",
       "situation": "a_venir",
       "detail": "art. 704-718 CPC · À préparer"
