@@ -3,17 +3,21 @@
 // domaine vitfix.io vérifié chez Resend, comme lib/email.ts (RESEND_FROM_EMAIL, sinon noreply@vitfix.io), et non plus
 // de onboarding@resend.dev, adresse de test de Resend non alignée SPF/DKIM/DMARC (constat I2 du test d'intrusion
 // simulé du 18/12/2026). Seul le SDK resend est simulé ; destinataire, réponse au visiteur et objet inchangés.
+// Un message refusé par Resend n'est pas annoncé comme envoyé : le SDK ne lève pas d'exception, il rend { error }.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
-const resend = vi.hoisted(() => ({ envois: [] as Array<Record<string, unknown>> }))
+const resend = vi.hoisted(() => ({
+  envois: [] as Array<Record<string, unknown>>,
+  refus: null as { name: string; message: string; statusCode: number } | null,
+}))
 
 vi.mock('resend', () => ({
   Resend: class {
     emails = {
       send: async (message: Record<string, unknown>) => {
         resend.envois.push(message)
-        return { data: { id: 'envoi-1' }, error: null }
+        return resend.refus ? { data: null, error: resend.refus } : { data: { id: 'envoi-1' }, error: null }
       },
     }
   },
@@ -31,6 +35,7 @@ const envoyer = (corps: unknown) => POST(new Request('http://localhost/api/conta
 
 beforeEach(() => {
   resend.envois.length = 0
+  resend.refus = null
   vi.stubEnv('RESEND_API_KEY', 'cle-de-test')
 })
 
@@ -56,6 +61,16 @@ describe('POST /api/contact — expéditeur du domaine vitfix.io', () => {
     const res = await envoyer(CORPS)
     expect(res.status).toBe(200)
     expect(resend.envois[0].from).toBe('VITFIX <envoi@exemple.test>')
+  })
+
+  it('refus de Resend : 500, jamais { ok: true } (la page de contact annonçait « Message envoyé avec succès »)', async () => {
+    const journal = vi.spyOn(console, 'error').mockImplementation(() => {})
+    resend.refus = { name: 'validation_error', message: 'The vitfix.io domain is not verified.', statusCode: 403 }
+    const res = await envoyer(CORPS)
+    expect(res.status).toBe(500)
+    expect(await res.json()).toEqual({ error: 'Erreur d\'envoi' })
+    expect(String(journal.mock.calls[0]?.[1])).toContain('validation_error')
+    journal.mockRestore()
   })
 
   it('formulaire invalide : 400, aucun envoi', async () => {
