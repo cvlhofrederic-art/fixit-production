@@ -200,6 +200,7 @@ export const SECTIONS_NAVIGATION: SectionNavigation[] = [
     title: 'Compte',
     items: [
       ['modules', 'Mes modules', 'puzzle'],
+      ['sauvegarde', 'Sauvegarde', 'download'],
       ['parametres', 'Paramètres', 'cog'],
       ['logout', 'Déconnexion', 'logout'],
     ],
@@ -207,7 +208,7 @@ export const SECTIONS_NAVIGATION: SectionNavigation[] = [
 ]
 
 /**
- * Route → libellé de navigation (fil d'Ariane), sous-titres exclus : 76 routes, « logout » compris.
+ * Route → libellé de navigation (fil d'Ariane), sous-titres exclus : 77 routes, « logout » compris.
  * En cas de doublon, la dernière occurrence l'emporterait (il n'y en a aucun).
  */
 export const LIBELLES_ROUTES: Record<string, string> = Object.fromEntries(
