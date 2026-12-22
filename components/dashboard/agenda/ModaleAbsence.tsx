@@ -59,7 +59,7 @@ export default function ModaleAbsence({ isV5, isPt, tv, newAbsence, setNewAbsenc
             </div>
           </div>
           {newAbsence.start_date && newAbsence.end_date && (
-            <div style={{ fontSize: 12, color: tv.textMuted, background: tv.bg, padding: 10, borderRadius: 4, textAlign: 'center' }}>
+            <div className="encadre-doux" style={{ fontSize: 12, color: tv.textMuted, background: tv.bg, padding: 10, borderRadius: 4, textAlign: 'center' }}>
               {(() => {
                 const start = new Date(newAbsence.start_date)
                 const end = new Date(newAbsence.end_date)

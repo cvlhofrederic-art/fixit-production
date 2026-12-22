@@ -40,3 +40,19 @@ export const COLONNES_PROFILES_ARTISAN_PRIVEES: readonly string[] = [
 // la colonne passe dans COLONNES_PROFILES_ARTISAN_PRODUCTION et sort d'ici.
 // Aucune pour l'instant (conditions_intervention, migration 20261128q, appliquée le 29/11/2026).
 export const COLONNES_PROFILES_ARTISAN_EN_ATTENTE: readonly string[] = []
+
+// Les 57 colonnes que la migration 20261219_profiles_artisan_lecture_comptes.sql laisse lire aux comptes connectés (rôle
+// authenticated), figées : une fois exécutée en production, cette migration ne se modifie plus. Une colonne lue par le
+// navigateur hors de cette liste exige une nouvelle migration (« grant select (colonne) on public.profiles_artisan to
+// authenticated ») ; ne jamais l'ajouter ici ni dans la migration du 19/12.
+export const COLONNES_COMPTES_20261219: readonly string[] = [
+  'active', 'ape_code', 'auto_accept', 'auto_block_duration_minutes', 'auto_reply_message', 'bio', 'categories',
+  'company_address', 'company_city', 'company_name', 'company_postal_code', 'conditions_intervention', 'created_at',
+  'decennale_valid', 'email', 'hourly_rate', 'id', 'insurance_coverage', 'insurance_expiry', 'insurance_name',
+  'insurance_number', 'insurance_type', 'insurance_verified', 'intervention_zones', 'language', 'latitude', 'legal_form',
+  'logo_url', 'longitude', 'marches_categories', 'marches_description', 'marches_opt_in', 'marches_tarif_horaire',
+  'marches_tarif_journalier', 'marches_work_mode', 'mediator_name', 'mediator_url', 'naf_code', 'naf_label', 'phone',
+  'profile_photo_url', 'qualibat_valid', 'rating_avg', 'rating_count', 'rc_pro_valid', 'rcs_number', 'rge_valid',
+  'share_capital', 'siren', 'siret', 'slug', 'tva_intra', 'type_activite', 'updated_at', 'user_id', 'verified',
+  'zone_radius_km',
+]

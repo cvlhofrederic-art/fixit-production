@@ -249,6 +249,86 @@ describe('« Payée » avec son jour de paiement', () => {
     expect(requetes(h.base, 'factures')).toHaveLength(0)
   })
 
+  // Corbeille d'un salarié invité sur un document que la base garde émis (liste périmée, devis « envoyé » sans numéro
+  // écrit « sent ») : le refus porte son code, que l'écran traduit ; le texte français partait seul, même sur /pt.
+  it('document émis : suppression refusée, 409 brouillon_deja_emis, rien d’écrit', async () => {
+    const res = await POST(new NextRequest('https://vitfix.io/api/pro/documents/etat', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer jeton', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'supprimer_brouillon', docType: 'facture', id: ACOMPTE }),
+    }))
+    expect(res.status).toBe(409)
+    expect((await res.json() as Record<string, unknown>).code).toBe('brouillon_deja_emis')
+    expect(requetes(h.base, 'factures', 'update')).toHaveLength(0)
+    expect(ligne(ACOMPTE).deleted_at).toBeUndefined()
+  })
+
+  // Suppression d'un brouillon (corbeille d'un salarié invité, relecture du 19/12/2026) : bornée aux lignes encore
+  // brouillon au moment d'écrire ; un échec porte son code, que l'écran traduit.
+  const BROUILLON = '3d1a7e42-0000-4000-8000-0000000000a5'
+  const supprimer = async (id: string) => {
+    const res = await POST(new NextRequest('https://vitfix.io/api/pro/documents/etat', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer jeton', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'supprimer_brouillon', docType: 'facture', id }),
+    }))
+    return { status: res.status, json: await res.json() as Record<string, unknown> }
+  }
+  const ajouterBrouillon = (champs: Record<string, unknown> = {}) =>
+    h.base.lignes.factures.push({ id: BROUILLON, artisan_user_id: SOCIETE, numero: null, status: 'draft', raw_data: {}, ...champs })
+
+  it('brouillon : supprimé, écriture bornée au propriétaire et aux brouillons', async () => {
+    ajouterBrouillon()
+    const { status, json } = await supprimer(BROUILLON)
+
+    expect(status).toBe(200)
+    expect(json).toEqual({ ok: true })
+    expect(ligne(BROUILLON).deleted_at).toEqual(expect.any(String))
+    expect(requetes(h.base, 'factures', 'update')[0].filtres).toEqual({ id: BROUILLON, artisan_user_id: SOCIETE, status: 'draft' })
+    // Lignes écrites demandées : PostgREST ne les rend qu'avec select (la fausse base les rend toujours). Sans elles,
+    // toute suppression répondrait 409 « déjà émis », et l'écran remettrait un document pourtant supprimé.
+    expect(requetes(h.base, 'factures', 'update')[0].colonnes).toBe('id')
+  })
+
+  it('brouillon émis entre la lecture et l’écriture (autre onglet) : rien d’effacé, 409 brouillon_deja_emis', async () => {
+    ajouterBrouillon()
+    // Deuxième requête de la route sur la table, après la lecture du statut : l'écriture. Le document est émis juste avant.
+    const journal = h.base.journal
+    vi.spyOn(journal, 'push').mockImplementation((...entrees) => {
+      const n = Array.prototype.push.apply(journal, entrees)
+      if (journal.filter(e => e.table === 'factures').length === 2) Object.assign(ligne(BROUILLON), { status: 'pending', numero: 'FT-2026-012' })
+      return n
+    })
+    const { status, json } = await supprimer(BROUILLON)
+
+    expect(requetes(h.base, 'factures', 'update')).toHaveLength(1)
+    expect(status).toBe(409)
+    expect(json.code).toBe('brouillon_deja_emis')
+    expect(ligne(BROUILLON).deleted_at).toBeUndefined()
+  })
+
+  it.each([
+    ['brouillon', { deleted_at: '2026-12-01T10:00:00.000Z' }],
+    ['émise', { status: 'pending', numero: 'FT-2026-012', deleted_at: '2026-12-01T10:00:00.000Z' }],
+  ])('ligne %s déjà supprimée (autre onglet, ancienne corbeille) : rien à faire, ni refus ni écriture', async (_cas, champs) => {
+    ajouterBrouillon(champs)
+    const { status, json } = await supprimer(BROUILLON)
+
+    expect(status).toBe(200)
+    expect(json).toEqual({ ok: true })
+    expect(requetes(h.base, 'factures', 'update')).toHaveLength(0)
+  })
+
+  it('écriture refusée par la base : 500 suppression_impossible, que l’écran traduit', async () => {
+    ajouterBrouillon()
+    h.base.erreurs.push({ table: 'factures', operation: 'update', erreur: { code: 'XX000', message: 'panne' } })
+    const { status, json } = await supprimer(BROUILLON)
+
+    expect(status).toBe(500)
+    expect(json).toEqual({ error: 'La suppression a échoué. Réessayez.', code: 'suppression_impossible' })
+    expect(ligne(BROUILLON).deleted_at).toBeUndefined()
+  })
+
   it('salariée invitée (secrétaire, factures en écriture) : même écriture, sous la société', async () => {
     const id = '00000000-0000-4000-9300-000000000001'
     h.user = { id, app_metadata: { role: 'pro_societe', pro_team_role: 'SECRETAIRE', company_id: SOCIETE } }

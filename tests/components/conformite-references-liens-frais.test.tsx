@@ -146,3 +146,29 @@ describe('Références chantiers — société BTP', () => {
     expect(appelsLiens()).toHaveLength(0)
   })
 })
+
+// « profil entreprise » mène à la fiche publique. Compte invité (secrétaire, co-gérant) : celle de sa société, par son
+// adresse publique ou, sans adresse, par l'identifiant de la fiche ; jamais par le compte de l'invité, qui n'a pas de
+// fiche (page morte). Artisan : sa propre fiche, comme avant (le bloc V5 est le même pour les deux).
+describe('Références chantiers — lien « profil entreprise »', () => {
+  const INVITE = { id: 'compte-invite', fiche_societe_id: FICHE_ID, company_name: 'BATIMENT SUD EXEMPLE', categories: [] }
+  beforeEach(() => {
+    const references = JSON.stringify([
+      { id: '1', url: ancienLien(REFERENCE), title: 'Immeuble R+3', category: 'Neuf', uploadedAt: '2026-11-01T10:00:00.000Z' },
+    ])
+    // Le lien ne s'affiche qu'avec au moins une référence, rangée sous l'identifiant du compte affiché.
+    localStorage.setItem('fixit_portfolio_compte-invite', references)
+    localStorage.setItem(`fixit_portfolio_${FICHE_ID}`, references)
+  })
+  afterEach(() => localStorage.removeItem('fixit_portfolio_compte-invite'))
+
+  it.each([
+    { cas: 'invité, société sans adresse publique', orgRole: 'pro_societe' as const, fiche: { ...INVITE, slug: null }, lien: `/fr/artisan/${FICHE_ID}` },
+    { cas: 'invité, société avec son adresse', orgRole: 'pro_societe' as const, fiche: { ...INVITE, slug: 'batiment-sud-exemple' }, lien: '/fr/artisan/batiment-sud-exemple' },
+    { cas: 'artisan sans adresse publique, comme avant', orgRole: 'artisan' as const, fiche: { ...artisan, slug: null }, lien: `/fr/artisan/${FICHE_ID}` },
+  ])('$cas : $lien', async ({ orgRole, fiche, lien }) => {
+    render(<CarnetDeVisiteSection artisan={fiche as unknown as Artisan} orgRole={orgRole} />)
+    await laisserAboutirLesDemandes()
+    expect(screen.getByRole('link', { name: 'profil entreprise' })).toHaveAttribute('href', lien)
+  })
+})

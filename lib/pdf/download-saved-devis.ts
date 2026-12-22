@@ -14,6 +14,7 @@
 import type { Locale } from '@/lib/i18n/config'
 import type { ProductLine, DevisAcompte, CustomTable, FraisAnnexeItem } from '@/lib/devis-types'
 import { supabase } from '@/lib/supabase'
+import { chargerRibProfil, type RibProfil } from '@/lib/rib-profil'
 import { generateDevisPdfV3 } from '@/lib/pdf/devis-pdf-v3'
 import { getDecennaleEligibility } from '@/lib/decennale-eligibility'
 import { buildV2Input, type BuildV2InputParams } from '@/lib/pdf/build-v2-input'
@@ -433,6 +434,19 @@ async function downloadWithV2(doc: SavedDevis, ctx: DownloadContext): Promise<vo
 // ─── V3 path — design BTP (inchangé, utilisé uniquement par pro_societe) ───
 // `action` : 'download' (bouton de la liste) ou 'fichier' (téléchargement groupé : rien n'est téléchargé ici,
 // le fichier final — Factur-X compris — est rendu à l'appelant).
+// RIB du profil lu une fois par téléchargement : chaque écran crée son contexte au clic, et les PDF d'un même lot
+// (téléchargement groupé) partagent le leur. Un lot d'anciens documents ne relit donc pas le RIB à chaque PDF.
+const ribParTelechargement = new WeakMap<DownloadContext, Promise<RibProfil | null>>()
+
+function ribDuProfil(ctx: DownloadContext): Promise<RibProfil | null> {
+  let rib = ribParTelechargement.get(ctx)
+  if (!rib) {
+    rib = chargerRibProfil()
+    ribParTelechargement.set(ctx, rib)
+  }
+  return rib
+}
+
 async function genererAvecV3(
   doc: SavedDevis,
   ctx: DownloadContext,
@@ -460,20 +474,21 @@ async function genererAvecV3(
     try {
       const { data } = await supabase
         .from('profiles_artisan')
-        .select('paiement_modes, categories, type_activite, siret, company_address, rcs_number, share_capital, tva_intra, ape_code, legal_form, insurance_name, insurance_number, insurance_type, insurance_coverage, mediator_name, mediator_url, language')
+        .select('categories, type_activite, siret, company_address, rcs_number, share_capital, tva_intra, ape_code, legal_form, insurance_name, insurance_number, insurance_type, insurance_coverage, mediator_name, mediator_url, language')
         .eq('id', artisan.id)
         .single()
       if (data) {
         fiche = data as typeof fiche
         ficheLue = true
       }
-      const modes = (data?.paiement_modes as Array<{ type?: string; iban?: string; bic?: string; actif?: boolean }>) || []
-      const virement = modes.find(
-        (m) => m.type === 'virement' && m.actif !== false && (m.iban || '').trim().length > 0,
-      )
-      if (virement && !resolvedIban) {
-        resolvedIban = (virement.iban || '').trim()
-        resolvedBic = (virement.bic || '').trim()
+      // RIB : jamais lu dans la fiche, dont les moyens de paiement sont refusés aux comptes connectés. Même source que
+      // le formulaire BTP (/api/artisan-payment-info), qui contrôle le droit d'un salarié sur ceux de sa société.
+      if (!resolvedIban) {
+        const rib = await ribDuProfil(ctx)
+        if (rib) {
+          resolvedIban = rib.iban
+          resolvedBic = rib.bic
+        }
       }
       if (Array.isArray(data?.categories)) artisanCategories = data.categories as string[]
       if (typeof data?.type_activite === 'string') artisanTypeActivite = data.type_activite as string

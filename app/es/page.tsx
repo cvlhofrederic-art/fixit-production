@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { ES_INVESTOR_PAGES } from '@/lib/data/investor-pages-data'
 import EmergencyBlock from '@/components/en/EmergencyBlock'
 import { PHONE_PT } from '@/lib/constants'
+import { serialiserJsonLd } from '@/lib/seo/json-ld'
 
 export const metadata: Metadata = {
   title: 'Servicios para Viviendas en Oporto | Para Inversores Espa\u00f1oles | VITFIX',
@@ -13,7 +14,7 @@ export const metadata: Metadata = {
     type: 'website',
     siteName: 'VITFIX',
     locale: 'es_ES',
-    images: [{ url: 'https://vitfix.io/api/og/?locale=en', width: 1200, height: 630 }],
+    images: [{ url: 'https://vitfix.io/api/og/?locale=es', width: 1200, height: 630 }],
   },
   twitter: {
     card: 'summary_large_image',
@@ -62,14 +63,14 @@ export default function EsHubPage() {
 
   return (
     <div className="min-h-screen bg-warm-gray">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serialiserJsonLd(jsonLd) }} />
 
       {/* Hero */}
       <section className="pt-16 pb-12 md:pt-20 md:pb-16" style={{ background: 'linear-gradient(135deg, rgba(255,214,0,0.08) 0%, #fff 40%, #F5F3EF 100%)' }}>
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-yellow/10 border border-yellow/25 text-sm font-semibold mb-4">
             <span>{'\ud83c\uddea\ud83c\uddf8'}</span>
-            <span className="text-dark">Servicio en Espa\u00f1ol</span>
+            <span className="text-dark">{'Servicio en Espa\u00f1ol'}</span>
           </div>
 
           <h1 className="font-display text-[clamp(2rem,4.5vw,3.2rem)] font-extrabold tracking-tight leading-[1.1] text-dark mb-4">
@@ -79,13 +80,8 @@ export default function EsHubPage() {
             Profesionales verificados para reformas, fontaner&iacute;a, electricidad y mantenimiento de su propiedad en Oporto. Servicio adaptado para inversores espa&ntilde;oles.
           </p>
 
-          {/* Trust signals */}
+          {/* Trust signals (audit SEO de décembre 2026, règle 0.2 : plus de note « 4.9/5 (127 valoraciones) », inventée ; le délai, confirmé par le propriétaire le 13/10/2026, reste) */}
           <div className="flex flex-wrap gap-4 text-sm">
-            <div className="flex items-center gap-1.5">
-              <span className="text-yellow">&#9733;</span>
-              <span className="font-semibold text-dark">4.9/5</span>
-              <span className="text-text-muted">(127 valoraciones)</span>
-            </div>
             <div className="flex items-center gap-1.5">
               <span>&#9989;</span>
               <span className="text-text-muted">Profesionales verificados</span>
@@ -135,7 +131,7 @@ export default function EsHubPage() {
       {/* Emergency Block */}
       <section className="py-14 md:py-18 bg-white">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          <EmergencyBlock serviceType="home repair" locale="es" />
+          <EmergencyBlock serviceType="reparación" locale="es" />
         </div>
       </section>
 

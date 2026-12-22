@@ -52,7 +52,7 @@ export default function ServicosHubPage() {
       {/* ── HERO ── */}
       <section className="pt-16 pb-12 md:pt-20 md:pb-16" style={{ background: 'linear-gradient(135deg, rgba(255,214,0,0.08) 0%, #fff 40%, #F5F3EF 100%)' }}>
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          <nav aria-label="Breadcrumb" className="mb-6 text-sm text-text-muted">
+          <nav aria-label="Trilho de navegação" className="mb-6 text-sm text-text-muted">
             <Link href="/pt/" className="hover:text-yellow transition">VITFIX</Link>
             <span className="mx-2">/</span>
             <span className="text-dark font-medium">Serviços</span>
@@ -103,7 +103,7 @@ export default function ServicosHubPage() {
                   {service.name}
                 </h2>
               </div>
-              <p className="text-text-muted mb-8 max-w-2xl">{service.heroSubtitle.replace(/\{city\}/g, 'a sua zona')}</p>
+              <p className="text-text-muted mb-8 max-w-2xl">{service.heroSubtitle.replace(/\bem \{city\}/g, 'na sua zona').replace(/\{city\}/g, 'a sua zona')}</p>
 
               {/* Phase 4 SEO PT (plan 3.5) : le hub de section lie les 21 hubs métier, pas les 462 pages métier x ville. */}
               <Link
@@ -226,7 +226,7 @@ export default function ServicosHubPage() {
             </Link>
             <Link href="/pt/precos/" className="bg-white rounded-xl p-4 text-center hover:shadow-md transition no-underline">
               <span className="text-2xl">💰</span>
-              <p className="text-sm font-semibold text-dark mt-2">Tabela de preços</p>
+              <p className="text-sm font-semibold text-dark mt-2">Guias de preços</p>
             </Link>
           </div>
         </div>

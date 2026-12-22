@@ -26,6 +26,9 @@
 // - requêtes 1 et 2 et vérification d'un fichier à vérifier (alerte 8), sur les 90 colonnes de la production : un compte
 //   et sa fiche, un salarié et sa société, un fichier que désigne id_document_verso_url ; chaque requête de la procédure
 //   qui nomme public.profiles_artisan s'exécute sur ce schéma ;
+// - requête 1 confrontée à dossiersDuCompte (lib/suppression-compte-fichiers.ts) : exactement les fichiers des dossiers
+//   que la route efface, dans chaque seau (documents des salariés et justificatifs des contas compris, constat du
+//   19/12/2026), pour un titulaire et pour un salarié, avec et sans fiche, jamais ceux d'un autre compte ;
 // - relevé unique : la seconde requête relève les fichiers sous le dossier d'un compte ou d'une fiche disparus, et rien
 //   d'autre (jamais ceux des cabinets de syndic, ni les sous-dossiers d'un compte présent) ; la troisième, les fichiers
 //   posés à la racine des seaux de dépôt que plus rien ne désigne ;
@@ -43,6 +46,7 @@ import { CLES_APRES_MIGRATION_20261128B, CLE_FICHE_VERS_COMPTE, nomCle } from '.
 import {
   PROCEDURE, blocSql, blocsSqlDeLaSection, colonnesDuSchema, pour, schemaReduit, tablesDuSchema,
 } from '../helpers/schema-suppression-compte'
+import { dossiersDuCompte } from '@/lib/suppression-compte-fichiers'
 
 /** Migration 20261128b, chargée telle quelle : la clé y est déjà en set null, elle pose son déclencheur. */
 const MIGRATION_20261128B = lireMigrationQr('20261128b_profiles_artisan_user_id_set_null.sql')
@@ -441,6 +445,49 @@ describe('procédure du support, exécutée (PGlite) : requêtes 1, 2, 3, 3 bis,
     expect(rows.map((r) => `${r.seau}/${r.chemin}`).sort()).toEqual([
       `artisan-documents/${salarie}/wallet/attestation.pdf`, `artisan-documents/misc/${salarie}/document.pdf`,
     ].sort())
+  })
+
+  it('requête 1 : les documents d’obra pour l’équipe (migration 20261218) avec le compte de la société, jamais avec celui d’un salarié', async () => {
+    const societe = await poser('auth.users', {})
+    const salarie = await poser('auth.users', {})
+    const autre = await poser('auth.users', {})
+    // Un dossier au nom du salarié (ancienne société à lui, par exemple) : jamais relevé avec son compte de salarié.
+    for (const nom of [societe, autre, salarie].map((dossier) => `${dossier}/${randomUUID()}_${randomUUID()}.pdf`)) {
+      await poser('storage.objects', { bucket_id: 'documents-obra', name: nom })
+    }
+    const titulaire = await db.query<{ seau: string; chemin: string }>(pour(REQUETE_1, { compte: societe, fiche: '', societe: '' }))
+    expect(titulaire.rows.map((r) => `${r.seau}/${r.chemin.split('/')[0]}`)).toEqual([`documents-obra/${societe}`])
+    const employe = await db.query<{ seau: string; chemin: string }>(pour(REQUETE_1, { compte: salarie, fiche: '', societe }))
+    expect(employe.rows).toEqual([])
+  })
+
+  // Constat du 19/12/2026 : la requête 1 oubliait les dossiers de la société dans les seaux documents-salaries et
+  // contas-btp, que la route efface en production depuis le 04/12/2026 et le 06/12/2026 (#943, #944). Confrontée ici à
+  // dossiersDuCompte, dossier par dossier : un seau que la route efface et que la requête 1 oublie fait échouer ce test.
+  it('requête 1 : exactement les fichiers des dossiers que la route efface (dossiersDuCompte), dans chaque seau, pour un titulaire et pour un salarié, avec et sans fiche', async () => {
+    const compte = randomUUID()
+    const fiche = randomUUID()
+    const societe = randomUUID()
+    const sortes = [
+      { sorte: 'titulaire avec fiche', fiche, societe: '' },
+      { sorte: 'titulaire sans fiche', fiche: '', societe: '' },
+      { sorte: 'salarié sans fiche', fiche: '', societe },
+      { sorte: 'salarié avec sa fiche', fiche, societe },
+    ]
+    /** `seau/chemin` de deux fichiers sous chaque dossier que la route efface pour ce compte, le second dans un sous-dossier. */
+    const fichiersDe = (userId: string, ficheId: string, sousCompteSociete: boolean) =>
+      dossiersDuCompte({ userId, ficheId: ficheId || null, sousCompteSociete })
+        .flatMap(({ seau, dossier }) => [`${seau}/${dossier}/fichier.pdf`, `${seau}/${dossier}/sous-dossier/fichier.pdf`])
+    // Ceux de chaque sorte de ce compte, et ceux d'un autre compte et de sa fiche, qu'aucune ne relève.
+    const poses = new Set([...sortes.flatMap((s) => fichiersDe(compte, s.fiche, s.societe !== '')), ...fichiersDe(randomUUID(), randomUUID(), false)])
+    for (const objet of poses) {
+      const [seau] = objet.split('/', 1)
+      await poser('storage.objects', { bucket_id: seau, name: objet.slice(seau.length + 1) })
+    }
+    for (const s of sortes) {
+      const { rows } = await db.query<{ seau: string; chemin: string }>(pour(REQUETE_1, { compte, fiche: s.fiche, societe: s.societe }))
+      expect(rows.map((r) => `${r.seau}/${r.chemin}`).sort(), s.sorte).toEqual(fichiersDe(compte, s.fiche, s.societe !== '').sort())
+    }
   })
 
   it('vérification d’un fichier à vérifier (alerte 8), sur les 90 colonnes de la production : un fichier que désigne id_document_verso_url est trouvé, un autre non', async () => {
