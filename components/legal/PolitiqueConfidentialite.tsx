@@ -1,8 +1,8 @@
-// Politique de confidentialité, commune à /fr/confidentialite/ (app/(commun)/confidentialite) et à /pt/privacidade/ :
-// textes de locales/*.json dans la langue de la requête (getServerTranslation lit le cookie locale). Les deux pages
-// listent les mêmes sous-traitants, dont ceux des agents d'IA (Groq, Tavily, OpenRouter).
+// Politique de confidentialité, commune à /fr/confidentialite/ (app/(commun)/confidentialite), à /pt/privacidade/ et à
+// /en/privacy/ : textes de locales/*.json dans la langue du chemin (getServerTranslation). Les trois pages listent les
+// mêmes sous-traitants, dont ceux des agents d'IA (Groq, Tavily, OpenRouter).
 import { getServerTranslation } from '@/lib/i18n/server'
-import { CHEMIN_PAGE_SUPPRESSION, langueSuppression } from '@/lib/suppression-compte'
+import { CHEMIN_PAGE_SUPPRESSION } from '@/lib/suppression-compte'
 
 export default async function PolitiqueConfidentialite() {
   const { t, locale } = await getServerTranslation()
@@ -87,10 +87,11 @@ export default async function PolitiqueConfidentialite() {
               {t('privacy.retention.p1')}
             </p>
             {/* Ce qui est conservé après la suppression du compte, et combien de temps (Google Play, answer/13327111) : le
-                détail est sur la page publique de suppression du compte, dans la langue de la page. */}
+                détail est sur la page publique de suppression du compte, dans la langue de la page. Elle n'existe pas en
+                anglais : /en/privacy/, qui vise le Portugal, mène à la page portugaise. */}
             <p className="text-gray-600 leading-relaxed mt-3">
               {t('privacy.retention.exceptions')}{' '}
-              <a href={CHEMIN_PAGE_SUPPRESSION[langueSuppression(locale)]} className="font-semibold text-gray-900 underline">
+              <a href={CHEMIN_PAGE_SUPPRESSION[locale === 'fr' ? 'fr' : 'pt']} className="font-semibold text-gray-900 underline">
                 {t('privacy.retention.lienSuppression')}
               </a>
               .
