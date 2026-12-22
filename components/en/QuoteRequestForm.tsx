@@ -13,6 +13,9 @@ function safeBlobUrl(url: string): string {
   return url.startsWith('blob:') || url.startsWith('https:') ? url : ''
 }
 
+/** encodeURIComponent lève une erreur sur une moitié d'emoji (texte collé, coupé par une autre application) : on la retire. */
+const encode = (text: string) => encodeURIComponent(text.replace(/\p{Cs}/gu, ''))
+
 export default function QuoteRequestForm({ serviceType, serviceName, isEmergency = false }: QuoteRequestFormProps) {
   const [step, setStep] = useState(1)
   const [form, setForm] = useState({
@@ -25,14 +28,37 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
   const [photos, setPhotos] = useState<File[]>([])
   const [photoPreviewUrls, setPhotoPreviewUrls] = useState<string[]>([])
   const [submitted, setSubmitted] = useState(false)
+  const stepChangedAt = useRef(0)
+  const descriptionRef = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const finalTitleRef = useRef<HTMLHeadingElement>(null)
+
+  // Texte déjà dans le champ quand la page devient active (remis par « Précédent », ou saisi pendant le chargement) : sans
+  // cette lecture, le visiteur le voit mais le bouton « Next » reste grisé.
+  useEffect(() => {
+    const description = descriptionRef.current?.value
+    if (description) setForm(f => ({ ...f, description }))
+  }, [])
 
   // L'écran final demande encore une action : le titre prend le focus, pour qu'un lecteur d'écran l'annonce, et défile à
   // l'écran (scroll-mt-24 : sous l'en-tête fixe des pages de service).
   useEffect(() => {
     if (submitted) finalTitleRef.current?.focus()
   }, [submitted])
+
+  // Deuxième clic d'un double clic sur « Next » ou « Back » : il tombe sur ce qui vient de s'afficher au même endroit (autre
+  // étape, choix des photos, envoi), on l'ignore. Jugé à la durée : en tactile, WebKit peut compter deux clics simples
+  // (e.detail à 1). Au clavier, e.detail vaut 0.
+  const goTo = (e: React.MouseEvent, next: number) => {
+    stepChangedAt.current = e.timeStamp
+    setStep(next)
+  }
+  const ignoreSecondClick = (e: React.MouseEvent) => {
+    if (e.detail > 0 && e.timeStamp - stepChangedAt.current < 500) {
+      e.preventDefault()
+      e.stopPropagation()
+    }
+  }
 
   const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || [])
@@ -41,6 +67,7 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
     // Create preview URLs
     const urls = newPhotos.map(f => URL.createObjectURL(f))
     setPhotoPreviewUrls(urls)
+    e.target.value = '' // sinon le navigateur ne signale pas une photo retirée puis choisie à nouveau
   }
 
   const removePhoto = (index: number) => {
@@ -59,10 +86,10 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
     `Address: ${form.address}\n\n` +
     `Description:\n${form.description}` +
     (photos.length > 0 ? '\n\nPhotos: please attach your photos to this message before sending.' : '')
-  const subject = encodeURIComponent(`${isEmergency ? 'URGENT: ' : ''}Quote Request - ${serviceName} in Porto`)
-  const body = encodeURIComponent(`${request}\n\n---\nSent from VITFIX EN landing page`)
+  const subject = encode(`${isEmergency ? 'URGENT: ' : ''}Quote Request - ${serviceName} in Porto`)
+  const body = encode(`${request}\n\n---\nSent from VITFIX EN landing page`)
   const emailUrl = `mailto:contact@vitfix.io?subject=${subject}&body=${body}`
-  const message = encodeURIComponent(`Hi VITFIX, I need help in Porto. ${request}`)
+  const message = encode(`Hi VITFIX, I need help in Porto. ${request}`)
   const whatsappUrl = `https://wa.me/${PHONE_PT.replace('+', '')}?text=${message}`
 
   const handleSubmit = (e: FormEvent) => {
@@ -114,7 +141,7 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
         ))}
       </div>
 
-      <form onSubmit={handleSubmit} className="p-6 md:p-8">
+      <form onSubmit={handleSubmit} onClickCapture={ignoreSecondClick} className="p-6 md:p-8">
         {/* Step 1: Describe the issue */}
         {step === 1 && (
           <div className="space-y-4">
@@ -125,8 +152,10 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
               </div>
             </div>
             <div>
-              <label className="block text-sm font-medium text-dark/70 mb-1">Describe the issue or work needed</label>
+              <label htmlFor="quote-description" className="block text-sm font-medium text-dark/70 mb-1">Describe the issue or work needed</label>
               <textarea
+                id="quote-description"
+                ref={descriptionRef}
                 required
                 rows={4}
                 value={form.description}
@@ -137,7 +166,7 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
             </div>
             <button
               type="button"
-              onClick={() => setStep(2)}
+              onClick={e => goTo(e, 2)}
               disabled={!form.description.trim()}
               className="w-full bg-yellow hover:bg-yellow-light text-dark font-display font-bold rounded-full px-6 py-3.5 transition-all hover:-translate-y-0.5 shadow-[0_6px_20px_rgba(255,214,0,0.3)] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0"
             >
@@ -197,14 +226,14 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
             <div className="flex gap-3">
               <button
                 type="button"
-                onClick={() => setStep(1)}
+                onClick={e => goTo(e, 1)}
                 className="flex-1 border-2 border-border text-dark font-semibold rounded-full px-6 py-3 transition-all hover:bg-border/10"
               >
                 Back
               </button>
               <button
                 type="button"
-                onClick={() => setStep(3)}
+                onClick={e => goTo(e, 3)}
                 className="flex-1 bg-yellow hover:bg-yellow-light text-dark font-display font-bold rounded-full px-6 py-3 transition-all hover:-translate-y-0.5 shadow-[0_6px_20px_rgba(255,214,0,0.3)]"
               >
                 Next: Your Details
@@ -217,8 +246,9 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
         {step === 3 && (
           <div className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-dark/70 mb-1">Full name *</label>
+              <label htmlFor="quote-name" className="block text-sm font-medium text-dark/70 mb-1">Full name *</label>
               <input
+                id="quote-name"
                 type="text"
                 required
                 value={form.name}
@@ -228,8 +258,9 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-dark/70 mb-1">Phone number *</label>
+              <label htmlFor="quote-phone" className="block text-sm font-medium text-dark/70 mb-1">Phone number *</label>
               <input
+                id="quote-phone"
                 type="tel"
                 required
                 value={form.phone}
@@ -239,8 +270,9 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-dark/70 mb-1">Email</label>
+              <label htmlFor="quote-email" className="block text-sm font-medium text-dark/70 mb-1">Email</label>
               <input
+                id="quote-email"
                 type="email"
                 value={form.email}
                 onChange={e => setForm({ ...form, email: e.target.value })}
@@ -249,8 +281,9 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-dark/70 mb-1">Address / Area in Porto</label>
+              <label htmlFor="quote-address" className="block text-sm font-medium text-dark/70 mb-1">Address / Area in Porto</label>
               <input
+                id="quote-address"
                 type="text"
                 value={form.address}
                 onChange={e => setForm({ ...form, address: e.target.value })}
@@ -262,7 +295,7 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
             <div className="flex gap-3">
               <button
                 type="button"
-                onClick={() => setStep(2)}
+                onClick={e => goTo(e, 2)}
                 className="flex-1 border-2 border-border text-dark font-semibold rounded-full px-6 py-3 transition-all hover:bg-border/10"
               >
                 Back
