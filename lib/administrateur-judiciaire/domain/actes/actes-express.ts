@@ -56,16 +56,21 @@ ${signatureCabinet(mandat)}`,
 
 /**
  * Notification de l'ordonnance de désignation : art. 62-5 (référé dans les deux mois de la publication) pour
- * le régime art. 29-1, art. 59 (quinze jours de la notification) sinon.
+ * le régime art. 29-1, art. 59 (quinze jours de la notification) pour les régimes des art. 46 et 47. Régime non reconnu
+ * (fondement vide, mandat ad hoc, dont celui des art. 29-1 A à 29-1 C, administrateur ad hoc de l'art. 49) : D. 1967
+ * art. 59 ne vise que « les cas prévus aux articles 46 à 48 » (vérification de droit du 08/12/2026) ; ni son délai ni
+ * son recours ne sont cités, deux marqueurs à compléter les remplacent (réponses du référent métier du 14/12/2026,
+ * #918 · d4 A).
  */
 export const acteExpressNotificationOrdonnance = (mandat: MandatActeExpress): ActeRedige => {
-  const regimeAp291 = regimeDepuisFondement(mandat.fondement) === 'ap291'
+  const regime = regimeDepuisFondement(mandat.fondement)
+  const regimeAp291 = regime === 'ap291'
   return {
     title: `Notification d'ordonnance — ${mandat.nom}`,
     body: `${enteteActe(mandat)}
 
 NOTIFICATION DE L'ORDONNANCE DE DÉSIGNATION
-(art. ${regimeAp291 ? '62-5' : '59'} du décret du 17 mars 1967, dans le mois du prononcé)
+(${regime === null ? '[À COMPLÉTER : texte et délai de la notification, selon le fondement du mandat]' : `art. ${regimeAp291 ? '62-5' : '59'} du décret du 17 mars 1967, dans le mois du prononcé`})
 
 Madame, Monsieur,
 
@@ -74,7 +79,7 @@ Nous vous notifions l'ordonnance rendue le ${mandat.ordonnance} par le ${mandat.
 Durée de la mission : ${mandat.dureeMois} mois, échéance au ${mandat.echeance}.
 Motif de la désignation : ${mandat.motif}.
 
-${regimeAp291 ? "Conformément à l'article 62-5 du décret du 17 mars 1967, s'agissant d'une ordonnance sur requête, tout intéressé peut en référer au juge qui l'a rendue dans le délai de deux mois à compter de sa publication." : "Conformément à l'article 59 du décret du 17 mars 1967, vous pouvez en référer au président du tribunal judiciaire dans les quinze jours de la présente notification."} Vous pouvez consulter l'ordonnance auprès de notre cabinet.
+${regime === null ? '[À COMPLÉTER : voie et délai de recours, selon le fondement du mandat].' : regimeAp291 ? "Conformément à l'article 62-5 du décret du 17 mars 1967, s'agissant d'une ordonnance sur requête, tout intéressé peut en référer au juge qui l'a rendue dans le délai de deux mois à compter de sa publication." : "Conformément à l'article 59 du décret du 17 mars 1967, vous pouvez en référer au président du tribunal judiciaire dans les quinze jours de la présente notification."} Vous pouvez consulter l'ordonnance auprès de notre cabinet.
 
 ${signatureCabinet(mandat)}`,
   }
