@@ -1,4 +1,5 @@
 import type { CityData } from '@/lib/data/seo-pages-data'
+import { emConcelho } from '@/lib/seo/pt-meta'
 
 interface Props {
   city: CityData
@@ -17,7 +18,7 @@ export function CityChallengesSection({ city }: Props) {
             </div>
             <div>
               <h2 className="font-display text-[clamp(1.4rem,2.6vw,1.9rem)] font-bold tracking-tight text-dark">
-                Desafios de construção em {city.name}
+                Desafios de construção {emConcelho(city.name)}
               </h2>
               <p className="text-text-muted text-sm mt-1">
                 Os profissionais VITFIX conhecem as especificidades locais e adaptam as soluções.

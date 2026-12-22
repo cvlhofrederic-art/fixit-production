@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import { toast } from 'sonner'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
 import ServiceEtapesEditor from '@/components/dashboard/ServiceEtapesEditor'
 import { useThemeVars } from './useThemeVars'
@@ -31,6 +32,13 @@ interface MotifsSectionProps {
   getPricingUnit: (service: Service) => string
   getCleanDescription: (service: Service) => string
   orgRole?: OrgRole
+}
+
+/** Titre à émoji de tête (« ✏️ Modifier la prestation ») : l'émoji à part, masqué par le nouveau design (emoji-retro) et
+ *  à sa place en Rétro (emoji-titre). Le texte affiché ne change pas ; un titre sans émoji de tête reste tel quel. */
+function titreEmojiAPart(titre: string) {
+  const fin = (titre.codePointAt(0) ?? 0) >= 0x2190 ? Math.max(titre.indexOf(' '), 0) : 0
+  return <>{fin > 0 && <span className="emoji-retro emoji-titre">{titre.slice(0, fin)}</span>}{titre.slice(fin)}</>
 }
 
 export default function MotifsSection({
@@ -75,11 +83,13 @@ export default function MotifsSection({
 
   // Libellés côté artisan : "Prestations" (FR) / "Serviços" (PT, nom du menu fixé le 17/11/2026)
   const L = {
+    // Emoji du titre à part : masqué dans le nouveau design (emoji-retro), gardé en Rétro.
+    titleEmoji: isBtpSociete ? '🏗️' : isArtisan ? '🛠️' : '🔧',
     title: isBtpSociete
-      ? '🏗️ Lots & Prestations BTP'
+      ? 'Lots & Prestations BTP'
       : isArtisan
-        ? (isPt ? '🛠️ Serviços' : '🛠️ Prestations')
-        : `🔧 ${t('proDash.motifs.title')}`,
+        ? (isPt ? 'Serviços' : 'Prestations')
+        : t('proDash.motifs.title'),
     subtitle: isBtpSociete
       ? 'Définissez vos lots de travaux, postes de devis et prix unitaires'
       : isArtisan
@@ -172,7 +182,7 @@ export default function MotifsSection({
       {/* Page header */}
       <div className={isV5 ? 'v5-pg-t' : 'v22-page-header'} style={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
         <div>
-          <h1 className={isV5 ? '' : 'v22-page-title'}>{L.title}</h1>
+          <h1 className={isV5 ? '' : 'v22-page-title'}><span className="emoji-retro emoji-titre">{L.titleEmoji}</span> {L.title}</h1>
           <p className={isV5 ? '' : 'v22-page-sub'}>{L.subtitle}</p>
         </div>
         <button onClick={() => { setLocalEtapes([]); openNewMotif(isArtisan ? activeScope : undefined) }} className={isV5 ? 'v5-btn v5-btn-p' : 'v22-btn v22-btn-primary'}>
@@ -190,11 +200,12 @@ export default function MotifsSection({
       {/* Toggle Main d'œuvre / Matériaux / Frais divers — artisan uniquement */}
       {isArtisan && (
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 12, marginBottom: 14, flexWrap: 'wrap' }}>
-          <div style={{ display: 'inline-flex', gap: 4, padding: 4, background: '#f3f4f6', border: '1px solid #e5e7eb', borderRadius: 8 }}>
+          <div className="seg-portee" style={{ display: 'inline-flex', gap: 4, padding: 4, background: '#f3f4f6', border: '1px solid #e5e7eb', borderRadius: 8 }}>
             {(['mo', 'mat', 'frais'] as ServiceScope[]).map((s) => (
               <button
                 key={s}
                 type="button"
+                aria-pressed={activeScope === s}
                 onClick={() => setActiveScope(s)}
                 style={{
                   padding: '6px 12px', fontWeight: 600, fontSize: 12, border: 'none',
@@ -282,9 +293,9 @@ export default function MotifsSection({
             ))}
             {filteredServices.length === 0 && (
               <tr>
-                <td colSpan={7} style={{ textAlign: 'center', padding: '40px 14px' }}>
-                  <div style={{ fontSize: 28, marginBottom: 8 }}>{isArtisan && activeScope === 'mat' ? '🧱' : L.emptyIcon}</div>
-                  <div style={{ fontWeight: 600, marginBottom: 4 }}>{effectiveEmptyTitle}</div>
+                <td colSpan={7} className="etat-vide" style={{ textAlign: 'center', padding: '40px 14px' }}>
+                  <div className="etat-vide-ic" style={{ fontSize: 28, marginBottom: 8 }}>{isArtisan && activeScope === 'mat' ? '🧱' : L.emptyIcon}</div>
+                  <div className="etat-vide-t" style={{ fontWeight: 600, marginBottom: 4 }}>{effectiveEmptyTitle}</div>
                   <div className="v22-ref" style={{ marginBottom: 12 }}>{effectiveEmptyBody}</div>
                   <button onClick={() => { setLocalEtapes([]); openNewMotif(isArtisan ? activeScope : undefined) }} className={isV5 ? 'v5-btn v5-btn-p' : 'v22-btn v22-btn-primary'}>
                     {effectiveCreateBtn}
@@ -301,8 +312,8 @@ export default function MotifsSection({
         <div className={isV5 ? 'v5-modal-ov show' : 'v22-modal-overlay'} onClick={() => setShowMotifModal(false)}>
           <div className={isV5 ? 'v5-modal' : 'v22-modal'} style={{ width: 520 }} onClick={(e) => e.stopPropagation()}>
             <div className={isV5 ? 'v5-modal-h' : 'v22-modal-head'}>
-              <span className={isV5 ? 'v5-modal-t' : ''} style={{ fontWeight: 600, fontSize: 14 }}>
-                {editingMotif
+              <span className={isV5 ? 'v5-modal-t fen-rapide-titre' : ''} style={{ fontWeight: 600, fontSize: 14 }}>
+                {titreEmojiAPart(editingMotif
                   ? `✏️ ${
                       isArtisan && motifForm.scope === 'mat'
                         ? (isPt ? 'Editar o material' : 'Modifier le matériau')
@@ -316,7 +327,7 @@ export default function MotifsSection({
                         : isArtisan && motifForm.scope === 'frais'
                           ? (isPt ? '💰 Nova despesa' : '💰 Nouveau frais')
                           : L.modalNew
-                    )}
+                    ))}
               </span>
               <button onClick={() => setShowMotifModal(false)} className={isV5 ? 'v5-btn v5-btn-sm' : 'v22-btn v22-btn-sm'}>✕</button>
             </div>
@@ -354,16 +365,16 @@ export default function MotifsSection({
 
                 {/* Étapes — uniquement pour Main d'œuvre (matériaux et frais ne sont pas des process à étapes) */}
                 {motifForm.scope === 'mo' && (
-                  <div style={{
+                  <div className="encadre-doux" style={{
                     marginTop: 8, padding: '6px 10px',
-                    background: '#f3f4f6', border: '1px solid #e5e7eb',
+                    background: 'var(--tv-bg, #f3f4f6)', border: '1px solid #e5e7eb',
                     borderRadius: 6,
                   }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                      <span style={{ fontSize: 11, fontWeight: 600, color: '#888', letterSpacing: 0.3 }}>{isPt ? 'ETAPAS' : 'ÉTAPES'}</span>
+                      <span className="libelle-champ" style={{ fontSize: 11, fontWeight: 600, color: 'var(--tv-text-mid, #888)', letterSpacing: 0.3 }}>{isPt ? 'ETAPAS' : 'ÉTAPES'}</span>
                       {editingMotif?.id ? null : (
-                        <button onClick={() => setLocalEtapes(prev => [...prev, ''])}
-                          style={{ fontSize: 10, color: '#3B82F6', background: 'none', border: 'none', cursor: 'pointer' }}>{isPt ? '+ Adicionar' : '+ Ajouter'}</button>
+                        <button onClick={() => setLocalEtapes(prev => [...prev, ''])} className="motifs-etape-txt"
+                          style={{ fontSize: 10, color: 'var(--tv-info, #3B82F6)', background: 'none', border: 'none', cursor: 'pointer' }}>{isPt ? '+ Adicionar' : '+ Ajouter'}</button>
                       )}
                     </div>
                     {editingMotif?.id ? (
@@ -371,17 +382,17 @@ export default function MotifsSection({
                     ) : (
                       <>
                         {localEtapes.length === 0 && (
-                          <div style={{ fontSize: 11, color: '#aaa', fontStyle: 'italic' }}>{isPt ? 'Nenhuma etapa. Clique em + Adicionar.' : 'Aucune étape. Cliquez + Ajouter.'}</div>
+                          <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #aaa)', fontStyle: 'italic' }}>{isPt ? 'Nenhuma etapa. Clique em + Adicionar.' : 'Aucune étape. Cliquez + Ajouter.'}</div>
                         )}
                         {localEtapes.map((et, i) => (
                           <div key={i} style={{ display: 'flex', gap: 4, alignItems: 'center', lineHeight: 1.6 }}>
-                            <span style={{ color: '#999', fontSize: 11, minWidth: 16 }}>{i + 1}.</span>
+                            <span className="motifs-etape-txt" style={{ color: 'var(--tv-text-mid, #999)', fontSize: 11, minWidth: 16 }}>{i + 1}.</span>
                             <input className="dn-champ-souligne" type="text" value={et} placeholder={isPt ? 'Ex.: Diagnóstico visual' : 'Ex: Diagnostic visuel'}
                               onChange={(e) => setLocalEtapes(prev => prev.map((x, j) => j === i ? e.target.value : x))}
                               style={{ flex: 1, fontSize: 12, color: '#555', background: 'transparent', border: 'none', borderBottom: '1px solid #e5e7eb', outline: 'none', padding: '2px 0' }}
                             />
-                            <button onClick={() => setLocalEtapes(prev => prev.filter((_, j) => j !== i))}
-                              style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 10, color: '#ccc' }}>✕</button>
+                            <button onClick={() => setLocalEtapes(prev => prev.filter((_, j) => j !== i))} className="motifs-etape-txt"
+                              style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 10, color: 'var(--tv-text-mid, #ccc)' }}>✕</button>
                           </div>
                         ))}
                       </>
@@ -481,10 +492,10 @@ export default function MotifsSection({
                   return (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                       {/* Toggle TVA applicable — override pour AE qui dépasse le seuil */}
-                      <div style={{
+                      <div className="encadre-doux" style={{
                         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                        padding: '8px 12px', background: tvaApplicable ? '#FEF3C7' : 'var(--tv-primary-bg, #FFF8E1)',
-                        border: `1px solid ${tvaApplicable ? '#FCD34D' : 'var(--tv-primary-border, #FFE082)'}`,
+                        padding: '8px 12px', background: tvaApplicable ? 'var(--tv-pending-bg, #FEF3C7)' : 'var(--tv-primary-bg, #FFF8E1)',
+                        border: `1px solid ${tvaApplicable ? 'var(--tv-primary-border, #FCD34D)' : 'var(--tv-primary-border, #FFE082)'}`,
                         borderRadius: 6,
                       }}>
                         <div style={{ flex: 1, minWidth: 0 }}>
@@ -530,10 +541,10 @@ export default function MotifsSection({
                         </div>
                       </div>
 
-                      <div style={{
+                      <div className="encadre-doux" style={{
                         display: 'flex', flexDirection: 'column', gap: 6,
                         padding: '10px 14px',
-                        background: '#f3f4f6', border: '1px solid #e5e7eb',
+                        background: 'var(--tv-bg, #f3f4f6)', border: '1px solid #e5e7eb',
                         borderRadius: 6,
                       }}>
                         {tvaApplicable ? (
@@ -643,10 +654,16 @@ export default function MotifsSection({
                   if (etapesToSave.length > 0 && saved && 'id' in saved && saved.id) {
                     try {
                       for (let i = 0; i < etapesToSave.length; i++) {
-                        await fetch('/api/service-etapes', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                        const res = await fetch('/api/service-etapes', { method: 'POST', headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({ service_id: saved.id, designation: etapesToSave[i], ordre: i + 1 }) })
+                        if (!res.ok) throw new Error(`service-etapes ${res.status}`)
                       }
-                    } catch { /* non-bloquant */ }
+                    } catch {
+                      // Non bloquant (le motif est enregistré), mais dit : ses étapes se rajoutent en le modifiant.
+                      toast.error(isPt
+                        ? 'Serviço guardado, mas as etapas não: adicione-as ao editá-lo.'
+                        : 'Motif enregistré, mais pas ses étapes : ajoutez-les en le modifiant.')
+                    }
                     setLocalEtapes([])
                   }
                 } finally {

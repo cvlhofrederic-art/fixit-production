@@ -420,6 +420,7 @@ relancer en `draft`.
     `Authorization: Bearer` aux appels `/api/tracking/*` (aujourd'hui sans jeton, ils reçoivent 401 et rien n'est écrit)
     ne doit pas précéder cette branche : sans l'index `tracking/proprietaires/{compte}/{jeton}` qu'elle écrit avant
     chaque session, les sessions enregistrées ne seraient rattachées à aucun compte et ne partiraient jamais avec lui.
+    Le jeton du lien porte 128 bits d'aléa depuis le 19/12/2026 (`lib/security/tracking-token.ts`).
 - App Store : classification d'âge, statut de commerçant par appli, et — pour une publication publique — un compte
   artisan de démonstration pour la revue Apple.
 - Inviter les testeurs : **Test interne** côté Play, **TestFlight → testeurs internes** côté Apple.

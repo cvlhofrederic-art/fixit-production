@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef, type FormEvent } from 'react'
+import { useState, useRef, useEffect, type FormEvent } from 'react'
 import { PHONE_PT } from '@/lib/constants'
 
 interface QuoteRequestFormProps {
@@ -25,8 +25,14 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
   const [photos, setPhotos] = useState<File[]>([])
   const [photoPreviewUrls, setPhotoPreviewUrls] = useState<string[]>([])
   const [submitted, setSubmitted] = useState(false)
-  const [submitting, setSubmitting] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const finalTitleRef = useRef<HTMLHeadingElement>(null)
+
+  // L'écran final demande encore une action : le titre prend le focus, pour qu'un lecteur d'écran l'annonce, et défile à
+  // l'écran (scroll-mt-24 : sous l'en-tête fixe des pages de service).
+  useEffect(() => {
+    if (submitted) finalTitleRef.current?.focus()
+  }, [submitted])
 
   const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || [])
@@ -43,65 +49,44 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
     setPhotoPreviewUrls(newPhotos.map(f => URL.createObjectURL(f)))
   }
 
-  const handleSubmit = async (e: FormEvent) => {
+  // Le site n'envoie pas la demande : il la prépare, et le visiteur l'envoie de sa messagerie ou de WhatsApp. Les photos
+  // ne peuvent pas y être jointes : la demande le rappelle, car la messagerie s'ouvre avant que l'écran final soit lu.
+  const request =
+    `Service: ${serviceName}\n` +
+    `Name: ${form.name}\n` +
+    `Email: ${form.email}\n` +
+    `Phone: ${form.phone}\n` +
+    `Address: ${form.address}\n\n` +
+    `Description:\n${form.description}` +
+    (photos.length > 0 ? '\n\nPhotos: please attach your photos to this message before sending.' : '')
+  const subject = encodeURIComponent(`${isEmergency ? 'URGENT: ' : ''}Quote Request - ${serviceName} in Porto`)
+  const body = encodeURIComponent(`${request}\n\n---\nSent from VITFIX EN landing page`)
+  const emailUrl = `mailto:contact@vitfix.io?subject=${subject}&body=${body}`
+  const message = encodeURIComponent(`Hi VITFIX, I need help in Porto. ${request}`)
+  const whatsappUrl = `https://wa.me/${PHONE_PT.replace('+', '')}?text=${message}`
+
+  const handleSubmit = (e: FormEvent) => {
     e.preventDefault()
-    setSubmitting(true)
-
-    try {
-      // Upload photos first if any
-      const photoUrls: string[] = []
-      for (const photo of photos) {
-        const formData = new FormData()
-        formData.append('file', photo)
-        formData.append('bucket', 'quote-photos')
-        formData.append('folder', 'en-quotes')
-        try {
-          const res = await fetch('/api/upload', { method: 'POST', body: formData })
-          if (res.ok) {
-            const data = await res.json()
-            if (data.url) photoUrls.push(data.url)
-          }
-        } catch {
-          // Continue even if photo upload fails
-        }
-      }
-
-      // Build mailto with all form data
-      const subject = encodeURIComponent(`${isEmergency ? 'URGENT: ' : ''}Quote Request - ${serviceName} in Porto`)
-      const body = encodeURIComponent(
-        `Service: ${serviceName}\n` +
-        `Name: ${form.name}\n` +
-        `Email: ${form.email}\n` +
-        `Phone: ${form.phone}\n` +
-        `Address: ${form.address}\n\n` +
-        `Description:\n${form.description}\n\n` +
-        (photoUrls.length > 0 ? `Photos:\n${photoUrls.join('\n')}\n\n` : '') +
-        `---\nSent from VITFIX EN landing page`
-      )
-      window.location.href = `mailto:contact@vitfix.io?subject=${subject}&body=${body}`
-      setSubmitted(true)
-    } catch {
-      // Fallback: just open mailto without photos
-      const subject = encodeURIComponent(`Quote Request - ${serviceName}`)
-      const body = encodeURIComponent(`Name: ${form.name}\nPhone: ${form.phone}\n\n${form.description}`)
-      window.location.href = `mailto:contact@vitfix.io?subject=${subject}&body=${body}`
-      setSubmitted(true)
-    } finally {
-      setSubmitting(false)
-    }
+    window.location.href = emailUrl
+    setSubmitted(true)
   }
 
   if (submitted) {
     return (
       <div className="bg-white rounded-2xl shadow-sm p-8 text-center border border-border/50">
-        <div className="text-5xl mb-4">{'\u2705'}</div>
-        <h3 className="text-xl font-display font-bold text-dark mb-2">Quote Request Sent!</h3>
-        <p className="text-text-muted">Your email client has opened with your request. We will get back to you within 24 hours.</p>
+        <div className="text-5xl mb-4">{'\u2709\ufe0f'}</div>
+        <h3 ref={finalTitleRef} tabIndex={-1} className="text-xl font-display font-bold text-dark mb-2 outline-none scroll-mt-24">One last step: send your request</h3>
+        <p className="text-text-muted">Your email app should have opened with your request. Press Send there, and we will get back to you {isEmergency ? 'as soon as we can' : 'within 24 hours'}.</p>
+        {photos.length > 0 && (
+          <p className="text-text-muted mt-2">Your photos are not attached: please add them to your email or WhatsApp message.</p>
+        )}
         <p className="text-sm text-text-muted mt-4">
-          Prefer WhatsApp?{' '}
-          <a href={`https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(`Hi, I need ${serviceName} in Porto`)}`} target="_blank" rel="noopener noreferrer" className="text-[#25D366] font-semibold hover:underline">
-            Message us directly
+          No email app opened?{' '}
+          <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="text-[#25D366] font-semibold hover:underline">
+            Send your request on WhatsApp
           </a>
+          {' '}or write to{' '}
+          <a href={emailUrl} className="font-semibold hover:underline">contact@vitfix.io</a>.
         </p>
       </div>
     )
@@ -166,7 +151,7 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
           <div className="space-y-4">
             <div>
               <label className="block text-sm font-medium text-dark/70 mb-1">Add photos of the issue (optional, max 5)</label>
-              <p className="text-xs text-text-muted mb-3">Photos help our professionals give you a more accurate quote.</p>
+              <p className="text-xs text-text-muted mb-3">Photos help our professionals give you a more accurate quote. You will attach them yourself when you send your request.</p>
 
               {/* Photo previews */}
               {photoPreviewUrls.length > 0 && (
@@ -284,10 +269,10 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
               </button>
               <button
                 type="submit"
-                disabled={submitting || !form.name.trim() || !form.phone.trim()}
+                disabled={!form.name.trim() || !form.phone.trim()}
                 className="flex-1 bg-yellow hover:bg-yellow-light text-dark font-display font-bold rounded-full px-6 py-3 transition-all hover:-translate-y-0.5 shadow-[0_6px_20px_rgba(255,214,0,0.3)] disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {submitting ? 'Sending...' : isEmergency ? 'Send Urgent Request' : 'Get Free Quote'}
+                {isEmergency ? 'Send Urgent Request' : 'Get Free Quote'}
               </button>
             </div>
 

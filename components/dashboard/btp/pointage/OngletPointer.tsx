@@ -231,9 +231,9 @@ export function OngletPointer({ contexte, isPt, envoyer, recharger }: Props) {
       <div className="v5-card">
         {enCours ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-            <span aria-hidden="true" style={{ width: 12, height: 12, borderRadius: '50%', background: '#4CAF50', boxShadow: '0 0 0 4px rgba(76,175,80,.2)' }} />
+            <span aria-hidden="true" style={{ width: 12, height: 12, borderRadius: '50%', background: 'var(--tv-green, #4CAF50)', boxShadow: '0 0 0 4px var(--tv-green-light, rgba(76,175,80,.2))' }} />
             <div style={{ flex: 1, minWidth: 180 }}>
-              <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.06em', color: '#2E7D32' }}>
+              <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.06em', color: 'var(--tv-green, #2E7D32)' }}>
                 {isPt ? 'Registo em curso' : 'Pointage en cours'}
               </div>
               <div style={{ fontWeight: 600, fontSize: 15 }}>{enCours.chantierNom || '—'}</div>
@@ -341,7 +341,7 @@ export function OngletPointer({ contexte, isPt, envoyer, recharger }: Props) {
               const detail = pointable ? `${isPt ? 'raio' : 'rayon'} ${chantier.rayonM} m` : sansGps
               const libelle = libelleBoutonChantier(actif, isPt)
               return (
-                <div key={chantier.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', border: `1px solid ${surPlace ? '#4CAF50' : '#E8E8E8'}`, borderRadius: 8, flexWrap: 'wrap' }}>
+                <div key={chantier.id} className="encadre-doux" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', border: `1px solid ${surPlace ? 'var(--tv-green, #4CAF50)' : '#E8E8E8'}`, borderRadius: 8, flexWrap: 'wrap' }}>
                   <div style={{ flex: 1, minWidth: 180 }}>
                     <div style={{ fontWeight: 600, fontSize: 13 }}>
                       {chantier.titre}{' '}
@@ -350,7 +350,7 @@ export function OngletPointer({ contexte, isPt, envoyer, recharger }: Props) {
                     <div style={{ fontSize: 12, color: GRIS }}>{chantier.adresse || '—'} · {detail}</div>
                   </div>
                   {distance !== null && (
-                    <span style={{ fontWeight: 700, fontSize: 13, color: surPlace ? '#2E7D32' : GRIS }}>{formatDistance(distance, isPt)}</span>
+                    <span style={{ fontWeight: 700, fontSize: 13, color: surPlace ? 'var(--tv-green, #2E7D32)' : GRIS }}>{formatDistance(distance, isPt)}</span>
                   )}
                   <button
                     type="button"

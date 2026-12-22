@@ -48,8 +48,10 @@ export default function ConfirmDraftDeleteDialog({
     ? `Eliminar rascunho`
     : `Supprimer le brouillon`
 
+  // Démonstratif accordé au document : esta fatura, este orçamento.
+  const demonstratifPt = docType === 'facture' ? 'esta' : 'este'
   const body = isPt
-    ? `Tem a certeza de que pretende eliminar este ${docNoun} em rascunho ?`
+    ? `Tem a certeza de que pretende eliminar ${demonstratifPt} ${docNoun} em rascunho?`
     : `Êtes-vous sûr de vouloir supprimer ${docType === 'facture' ? 'cette' : 'ce'} ${docNoun} en brouillon ?`
 
   return (

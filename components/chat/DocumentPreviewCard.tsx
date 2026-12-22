@@ -100,13 +100,18 @@ export default function DocumentPreviewCard({
                   ))
                   addMessage('assistant', `✅ **Rapport sauvegardé !** Client : ${preview.clientName || 'N/A'}. Retrouvez-le dans vos rapports.`)
                 } else {
-                  // Devis/Facture: passer à l'étape "envoyer ou garder ?"
+                  // Devis/Facture : le formulaire prérempli s'ouvre. Rien n'est enregistré ni envoyé avant que l'artisan
+                  // l'ait vérifié et enregistré : l'étape « envoyer ou garder ? » annonçait un envoi par la messagerie
+                  // et un ajout aux devis qui n'avaient jamais lieu (décision du 09/12/2026).
+                  onCreateDevis(preview.data)
                   setMessages(prev => prev.map(m =>
                     m.id === msg.id && m.documentPreview
-                      ? { ...m, documentPreview: { ...m.documentPreview!, status: 'Confirmé' } }
+                      ? { ...m, documentPreview: { ...m.documentPreview!, status: 'Ouvert' } }
                       : m
                   ))
-                  addMessage('assistant', `Voulez-vous envoyer ce ${preview.type} au client maintenant ?`)
+                  addMessage('assistant', preview.type === 'facture'
+                    ? "📝 **Facture ouverte, pré-remplie.** Vérifiez-la puis enregistrez-la : vous pourrez ensuite l'envoyer au client."
+                    : "📝 **Devis ouvert, pré-rempli.** Vérifiez-le puis enregistrez-le : vous pourrez ensuite l'envoyer au client.")
                 }
               }}
               className="flex-1 py-2 text-[11px] font-semibold text-green-700 bg-green-50 hover:bg-green-100 transition text-center"
@@ -238,17 +243,20 @@ export default function DocumentPreviewCard({
             {preview.status === 'Sélection devis…' ? '📋 Sélection en cours…' : '🧾 Sélection en cours…'}
           </div>
         )}
-        {(preview.status === 'Confirmé' && preview.type !== 'rapport') || preview.status === 'Envoi?' ? (
+        {/* Rapport déjà enregistré (« Confirmer ») : l'envoyer depuis la liste des rapports, ou l'y garder. Ces deux
+            boutons ouvraient un formulaire de DEVIS sur les données du rapport et annonçaient un envoi qui n'avait pas
+            lieu (décision du 09/12/2026). */}
+        {preview.status === 'Envoi?' ? (
           <div className="flex">
             <button
               onClick={() => {
-                onCreateDevis({ ...preview.data, autoSendToClient: true })
+                onNavigate('rapports')
                 setMessages(prev => prev.map(m =>
                   m.id === msg.id && m.documentPreview
-                    ? { ...m, documentPreview: { ...m.documentPreview!, status: 'Envoyé' } }
+                    ? { ...m, documentPreview: { ...m.documentPreview!, status: 'Ouvert' } }
                     : m
                 ))
-                addMessage('assistant', `✅ **${preview.type === 'devis' ? 'Devis' : preview.type === 'facture' ? 'Facture' : 'Rapport'} envoyé à ${preview.clientName || 'votre client'} via la messagerie !**`)
+                addMessage('assistant', '📄 **Rapport ouvert dans vos rapports.** Envoyez-le au client depuis sa ligne.')
               }}
               className="flex-1 py-2 text-[11px] font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 transition text-center"
               style={{ borderRight: '1px solid #f0f0f0' }}
@@ -257,14 +265,12 @@ export default function DocumentPreviewCard({
             </button>
             <button
               onClick={() => {
-                onCreateDevis(preview.data)
                 setMessages(prev => prev.map(m =>
                   m.id === msg.id && m.documentPreview
                     ? { ...m, documentPreview: { ...m.documentPreview!, status: 'Sauvegardé' } }
                     : m
                 ))
-                const docLabel = preview.type === 'devis' ? 'devis' : preview.type === 'facture' ? 'factures' : 'rapports'
-                addMessage('assistant', `📁 **Ajouté à vos ${docLabel}.** Vous pourrez l'envoyer quand vous le souhaitez.`)
+                addMessage('assistant', "📁 **Rapport gardé dans vos rapports.** Vous pourrez l'envoyer quand vous le souhaitez.")
               }}
               className="flex-1 py-2 text-[11px] font-semibold text-gray-600 bg-gray-50 hover:bg-gray-100 transition text-center"
             >
@@ -272,9 +278,11 @@ export default function DocumentPreviewCard({
             </button>
           </div>
         ) : null}
-        {(preview.status === 'Envoyé' || preview.status === 'Sauvegardé' || preview.status === 'En modification') && (
+        {(preview.status === 'Ouvert' || preview.status === 'Sauvegardé' || preview.status === 'En modification') && (
           <div className="py-2 text-center text-[10px] text-gray-400">
-            {preview.status === 'Envoyé' ? '📤 Envoyé' : preview.status === 'Sauvegardé' ? '📁 Sauvegardé' : '✏️ En modification'}
+            {preview.status === 'Ouvert' && (preview.type === 'rapport' ? '📄 Ouvert dans vos rapports' : '📝 Formulaire ouvert')}
+            {preview.status === 'Sauvegardé' && '📁 Sauvegardé'}
+            {preview.status === 'En modification' && '✏️ En modification'}
           </div>
         )}
       </div>
