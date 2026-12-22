@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import { logger } from '@/lib/logger'
 import { scanDepartment } from '@/lib/tenders/scanner'
-import { getAuthUser } from '@/lib/auth-helpers'
+import { getAuthUser, isSuperAdmin } from '@/lib/auth-helpers'
 import { isKnownDepartment } from '@/lib/tenders/config'
 import { secretBrutValide } from '@/lib/cron/secret-brut'
 import { secretCronValide } from '@/lib/cron/autorisation'
@@ -32,12 +32,16 @@ function isAuthorized(request: NextRequest): boolean {
 }
 
 export async function POST(request: NextRequest) {
-  // Auth: cron secret, service role key, or logged-in user
+  // Auth: cron secret, service role key, or super_admin account
   if (!isAuthorized(request)) {
-    // Fallback: check if it's an authenticated user (super admin manual trigger)
+    // Fallback: manual trigger by a super_admin only (isSuperAdmin: app_metadata role + ADMIN_EMAIL / ADMIN_EMAIL_2
+    // allowlist). Any other logged-in account gets 403 and no scan is started.
     const user = await getAuthUser(request)
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+    if (!isSuperAdmin(user)) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
   }
 
