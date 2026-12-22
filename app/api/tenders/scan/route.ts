@@ -2,8 +2,10 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import { logger } from '@/lib/logger'
 import { scanDepartment } from '@/lib/tenders/scanner'
-import { getAuthUser } from '@/lib/auth-helpers'
+import { getAuthUser, isSuperAdmin } from '@/lib/auth-helpers'
 import { isKnownDepartment } from '@/lib/tenders/config'
+import { secretBrutValide } from '@/lib/cron/secret-brut'
+import { secretCronValide } from '@/lib/cron/autorisation'
 
 const scanBodySchema = z.object({
   department: z
@@ -20,23 +22,26 @@ export const maxDuration = 300 // 5 min for full scan
 function isAuthorized(request: NextRequest): boolean {
   // 1. Cron secret header (Cloudflare cron triggers via wrangler.toml)
   const cronSecret = request.headers.get('x-cron-secret')
-  if (cronSecret && cronSecret === process.env.CRON_SECRET) return true
+  if (secretBrutValide(cronSecret, process.env.CRON_SECRET)) return true
 
-  // 2. Service role key in Authorization header
+  // 2. Service role key: exactly « Authorization: Bearer <key> » (a header merely containing the key is refused)
   const authHeader = request.headers.get('authorization')
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (serviceKey && authHeader?.includes(serviceKey)) return true
+  if (secretCronValide(authHeader, process.env.SUPABASE_SERVICE_ROLE_KEY)) return true
 
   return false
 }
 
 export async function POST(request: NextRequest) {
-  // Auth: cron secret, service role key, or logged-in user
+  // Auth: cron secret, service role key, or super_admin account
   if (!isAuthorized(request)) {
-    // Fallback: check if it's an authenticated user (super admin manual trigger)
+    // Fallback: manual trigger by a super_admin only (isSuperAdmin: app_metadata role + ADMIN_EMAIL / ADMIN_EMAIL_2
+    // allowlist). Any other logged-in account gets 403 and no scan is started.
     const user = await getAuthUser(request)
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+    if (!isSuperAdmin(user)) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
   }
 

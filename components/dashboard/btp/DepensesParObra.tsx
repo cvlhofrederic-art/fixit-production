@@ -135,7 +135,7 @@ export function DepensesParObra({ isPt, periode, onOuvrirObras }: Readonly<Props
   return (
     <div className="v5-card" style={{ marginBottom: '1rem' }}>
       <div className="v5-st" id="depenses-par-obra-titre">{isPt ? 'Despesas por obra (s/ IVA)' : 'Dépenses par chantier (HT)'}</div>
-      <div style={{ fontSize: 11, color: '#666', marginBottom: 8 }}>
+      <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #666)', marginBottom: 8 }}>
         {isPt
           ? 'Registadas na ficha de cada obra (Obras), com as contas da equipa ligadas a uma obra, sem o IVA dedutível. Não entram nos totais desta página.'
           : 'Saisies dans la fiche de chaque chantier (Obras), avec les notes de frais de l’équipe rattachées à un chantier, hors TVA récupérable. Elles ne comptent pas dans les totaux de cette page.'}
@@ -148,12 +148,12 @@ export function DepensesParObra({ isPt, periode, onOuvrirObras }: Readonly<Props
       </div>
       {etat.phase === 'chargement' && <div style={{ fontSize: 12, color: '#999' }}>{isPt ? 'A carregar…' : 'Chargement…'}</div>}
       {etat.phase === 'echec' && (
-        <div style={{ fontSize: 12, color: '#C62828' }}>
+        <div style={{ fontSize: 12, color: 'var(--tv-red, #C62828)' }}>
           {isPt ? 'Não foi possível carregar as despesas das obras. Tente novamente dentro de momentos.' : 'Les dépenses des chantiers n’ont pas pu être chargées. Réessayez dans un instant.'}
         </div>
       )}
       {etat.phase === 'pret' && lignes.length === 0 && (
-        <div style={{ fontSize: 12, color: '#999' }}>{isPt ? 'Nenhuma despesa de obra neste período.' : 'Aucune dépense de chantier sur cette période.'}</div>
+        <div className="vide-court" style={{ fontSize: 12, color: 'var(--tv-text-mid, #999)' }}>{isPt ? 'Nenhuma despesa de obra neste período.' : 'Aucune dépense de chantier sur cette période.'}</div>
       )}
       {lignes.length > 0 && (
         <div style={{ overflowX: 'auto' }}>

@@ -10,6 +10,16 @@ import { embedFacturX } from '@/lib/facturx'
 import { getAuthUser } from '@/lib/auth-helpers'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
+import { TAILLE_MAX_PDF_EMAIL_OCTETS } from '@/lib/validation'
+
+/**
+ * PDF transmis (constat F21 du test d'intrusion du 18/12/2026) : même plafond et même contrôle que
+ * /api/devis/send-email. 10 Mo de PDF (la limite des dépôts de fichiers du site), soit sa longueur en base64, et taille
+ * du corps qui le porte (marge de 64 Kio pour la facture), lue dans l'en-tête Content-Length avant toute lecture.
+ */
+const LONGUEUR_MAX_PDF_BASE64 = Math.ceil(TAILLE_MAX_PDF_EMAIL_OCTETS / 3) * 4
+const TAILLE_MAX_CORPS = LONGUEUR_MAX_PDF_BASE64 + 64 * 1024
+const MESSAGE_PDF_TROP_GROS = 'Le PDF dépasse 10 Mo.'
 
 // ── Validation Zod (facture FR uniquement) ──
 const facturxRequestSchema = z.object({
@@ -87,6 +97,10 @@ export async function POST(req: NextRequest) {
   const ip = getClientIP(req)
   if (!(await checkRateLimit(`facturx_${ip}`, 10, 60_000))) return rateLimitResponse()
 
+  if (Number(req.headers.get('content-length') ?? 0) > TAILLE_MAX_CORPS) {
+    return NextResponse.json({ error: MESSAGE_PDF_TROP_GROS }, { status: 413 })
+  }
+
   try {
     const body = await req.json()
     const parsed = facturxRequestSchema.safeParse(body)
@@ -99,6 +113,9 @@ export async function POST(req: NextRequest) {
     }
 
     const { data, pdfBase64 } = parsed.data
+    if (pdfBase64 && pdfBase64.length > LONGUEUR_MAX_PDF_BASE64) {
+      return NextResponse.json({ error: MESSAGE_PDF_TROP_GROS }, { status: 413 })
+    }
 
     // ── 1. Générer le XML CII ──
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

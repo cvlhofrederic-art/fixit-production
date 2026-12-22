@@ -40,6 +40,16 @@ describe('motifDeLaReponse', () => {
   })
 })
 
+describe('portugais européen', () => {
+  // « acessar » est la forme brésilienne : un gérant portugais lit « aceder a » (19/12/2026).
+  it('fiche_societe_absente : « aceder aos documentos », et aucun « acessar » dans les textes PT', () => {
+    expect(MESSAGES_REFUS_DOCUMENTS.fiche_societe_absente.pt).toContain('aceder aos documentos')
+    for (const [code, { pt }] of Object.entries(MESSAGES_REFUS_DOCUMENTS)) {
+      expect(pt, code).not.toMatch(/\bacessar\b/i)
+    }
+  })
+})
+
 describe('droits_equipe_illisibles', () => {
   it('écran Comptes utilisateurs du gérant : texte FR et PT, traduit par son code', () => {
     expect(MESSAGES_REFUS_DOCUMENTS.droits_equipe_illisibles.fr).toMatch(/droits de l'équipe.*réessayez/i)

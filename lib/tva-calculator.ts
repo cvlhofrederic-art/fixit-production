@@ -58,14 +58,6 @@ export function tauxTvaParDefaut(locale: TvaLocale): number {
 }
 
 /**
- * Montant hors taxe d'un prix saisi toutes taxes comprises, au taux normal du pays (montant dicté à Fixy, motif saisi
- * TTC dans l'appli) : ÷ 1,23 au Portugal ; en France ÷ 1,2, au résultat identique à l'ancien calcul.
- */
-export function htDepuisTtcTauxNormal(ttc: number, locale: TvaLocale): number {
-  return ttc / (1 + tauxTvaParDefaut(locale) / 100)
-}
-
-/**
  * Taux du sélecteur d'une ligne : ceux du pays, plus le taux que porte déjà la ligne s'il n'en fait pas partie
  * (document enregistré avant, ligne importée). Sans lui, le sélecteur afficherait le premier taux de la liste
  * alors que les totaux gardent celui de la ligne. Ordre décroissant, comme la liste du pays.

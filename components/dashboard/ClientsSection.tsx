@@ -94,7 +94,8 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
   bookings: Booking[]
   services: Service[]
   onNewRdv: (clientName: string) => void
-  onNewDevis: (clientName: string) => void
+  // Fiche entière : le devis reprend coordonnées, SIRET, type et adresse (lib/devis-prerempli.ts).
+  onNewDevis: (client: ClientRecord) => void
   orgRole?: OrgRole
 }) {
   const isSociete = orgRole === 'pro_societe' || orgRole === 'artisan'
@@ -277,7 +278,16 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
     const cityLine = [form.postalCode?.trim(), form.city?.trim()].filter(Boolean).join(' ')
     if (cityLine) addrParts.push(cityLine)
     if (form.country?.trim() && form.country.trim() !== 'France') addrParts.push(form.country.trim())
-    const composedAddr = addrParts.join(', ') || form.mainAddress
+    // Le pays seul n'est pas une adresse : sans rue, étage, appartement, code postal ni ville, l'adresse sur une ligne
+    // de la fiche reste telle quelle (elle devenait « Portugal » à l'enregistrement, constaté le 09/12/2026). Seule
+    // exception : une fiche enregistrée avec des champs détaillés, tous vidés ici, perd l'adresse qui en avait été
+    // composée (elle restait, invisible dans cette fenêtre).
+    const adresseDetaillee = Boolean(form.street?.trim() || floorApp || cityLine)
+    const fiche = manualClients.find(c => c.id === editingId)
+    const ficheDetaillee = [fiche?.street, fiche?.floor, fiche?.apartmentNumber, fiche?.postalCode, fiche?.city].some(v => v?.trim())
+    let composedAddr = form.mainAddress
+    if (adresseDetaillee) composedAddr = addrParts.join(', ')
+    else if (ficheDetaillee) composedAddr = ''
     return { ...form, name: composedName, mainAddress: composedAddr }
   }
 
@@ -479,7 +489,7 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
                     </button>
                   </div>
                   {clientForm.interventionAddresses.length === 0 ? (
-                    <p style={{ fontSize: 11, color: '#999', fontStyle: 'italic' }}>
+                    <p className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)', fontStyle: 'italic' }}>
                       {clientForm.type === 'professionnel' ? t('proDash.clients.exempleProLieux') : t('proDash.clients.exemplePartLieux')}
                     </p>
                   ) : (
@@ -550,8 +560,8 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
 
         {/* Empty */}
         {!loading && filtered.length === 0 && (
-          <div style={{ textAlign: 'center', padding: '48px 0' }}>
-            <div style={{ fontSize: 13, color: '#666', marginBottom: 8 }}>
+          <div className="etat-vide" style={{ textAlign: 'center', padding: '48px 0' }}>
+            <div className="etat-vide-t" style={{ fontSize: 13, color: '#666', marginBottom: 8 }}>
               {search ? t('proDash.clients.aucunResultat') : t('proDash.clients.pasEncoreClients')}
             </div>
             {!search && (
@@ -588,7 +598,7 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
                       <td>{ca > 0 ? `${ca.toLocaleString('fr-FR')} \u20AC` : '\u2014'}</td>
                       <td>
                         <div style={{ display: 'flex', gap: 4 }}>
-                          <button className="v5-btn v5-btn-sm" onClick={e => { e.stopPropagation(); onNewDevis(c.name) }}>{t('proDash.devis.title')}</button>
+                          <button className="v5-btn v5-btn-sm" onClick={e => { e.stopPropagation(); onNewDevis(c) }}>{t('proDash.devis.title')}</button>
                           {isManual && (
                             <>
                               <button className="v5-btn v5-btn-sm" onClick={e => { e.stopPropagation(); openEdit(c) }}>{t('proDash.motifs.modifier')}</button>
@@ -615,7 +625,7 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
           const isManual = c.source === 'manual'
 
           return (
-            <div className="v5-card" style={{ marginTop: 12 }}>
+            <div className="v5-card clients-fiche" style={{ marginTop: 12 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 16px', borderBottom: '1px solid #E8E8E8' }}>
                 <span style={{ fontWeight: 600, fontSize: 13, flex: 1 }}>{c.name}</span>
                 <span className={typeBadgeClass(c)}>{typeLabel(c)}</span>
@@ -628,11 +638,11 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
                 <div>
                   <div className="v5-st">{t('proDash.clients.coordonnees')}</div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12 }}>
-                    {c.phone && <div style={{ display: 'flex', gap: 8 }}><span style={{ color: '#999', width: 70, flexShrink: 0 }}>{t('proDash.clients.telephone')}</span><a href={`tel:${c.phone}`} style={{ color: '#1a1a1a' }}>{c.phone}</a></div>}
-                    {c.email && <div style={{ display: 'flex', gap: 8 }}><span style={{ color: '#999', width: 70, flexShrink: 0 }}>{t('proDash.clients.email')}</span><a href={`mailto:${c.email}`} style={{ color: '#1a1a1a' }}>{c.email}</a></div>}
-                    {(c.mainAddress || c.address) && <div style={{ display: 'flex', gap: 8 }}><span style={{ color: '#999', width: 70, flexShrink: 0 }}>{c.mainAddressLabel || t('proDash.clients.adresse')}</span><span>{c.mainAddress || c.address}</span></div>}
-                    {c.siret && <div style={{ display: 'flex', gap: 8 }}><span style={{ color: '#999', width: 70, flexShrink: 0 }}>{t('proDash.clients.siret')}</span><span>{c.siret}</span></div>}
-                    {c.notes && <div style={{ display: 'flex', gap: 8 }}><span style={{ color: '#999', width: 70, flexShrink: 0 }}>{t('proDash.clients.notes')}</span><span style={{ color: '#666', fontStyle: 'italic', fontSize: 11 }}>{c.notes}</span></div>}
+                    {c.phone && <div style={{ display: 'flex', gap: 8 }}><span style={{ color: 'var(--tv-text-mid, #999)', width: 70, flexShrink: 0 }}>{t('proDash.clients.telephone')}</span><a href={`tel:${c.phone}`} style={{ color: '#1a1a1a' }}>{c.phone}</a></div>}
+                    {c.email && <div style={{ display: 'flex', gap: 8 }}><span style={{ color: 'var(--tv-text-mid, #999)', width: 70, flexShrink: 0 }}>{t('proDash.clients.email')}</span><a href={`mailto:${c.email}`} style={{ color: '#1a1a1a' }}>{c.email}</a></div>}
+                    {(c.mainAddress || c.address) && <div style={{ display: 'flex', gap: 8 }}><span style={{ color: 'var(--tv-text-mid, #999)', width: 70, flexShrink: 0 }}>{c.mainAddressLabel || t('proDash.clients.adresse')}</span><span>{c.mainAddress || c.address}</span></div>}
+                    {c.siret && <div style={{ display: 'flex', gap: 8 }}><span style={{ color: 'var(--tv-text-mid, #999)', width: 70, flexShrink: 0 }}>{t('proDash.clients.siret')}</span><span>{c.siret}</span></div>}
+                    {c.notes && <div style={{ display: 'flex', gap: 8 }}><span style={{ color: 'var(--tv-text-mid, #999)', width: 70, flexShrink: 0 }}>{t('proDash.clients.notes')}</span><span style={{ color: 'var(--tv-text-secondary, #666)', fontStyle: 'italic', fontSize: 11 }}>{c.notes}</span></div>}
                   </div>
                   {/* Intervention addresses */}
                   {c.interventionAddresses && c.interventionAddresses.length > 0 && (
@@ -640,9 +650,9 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
                       <div className="v5-st">{t('proDash.clients.lieuxIntervention')}</div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                         {c.interventionAddresses.map((addr: InterventionAddress) => (
-                          <div key={addr.id} style={{ display: 'flex', gap: 8, fontSize: 12, padding: '4px 8px', background: '#FAFAFA', borderRadius: 4, border: '1px solid #E8E8E8' }}>
+                          <div key={addr.id} style={{ display: 'flex', gap: 8, fontSize: 12, padding: '4px 8px', background: 'var(--tv-bg, #FAFAFA)', borderRadius: 4, border: '1px solid #E8E8E8' }}>
                             <span style={{ fontWeight: 500, color: 'var(--tv-primary, #F57C00)', flexShrink: 0, minWidth: 70 }}>{addr.label || t('proDash.clients.lieu')}</span>
-                            <span style={{ color: '#666' }}>{addr.address}</span>
+                            <span style={{ color: 'var(--tv-text-secondary, #666)' }}>{addr.address}</span>
                           </div>
                         ))}
                       </div>
@@ -651,7 +661,7 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
                   {/* Actions */}
                   <div style={{ display: 'flex', gap: 6, marginTop: 14 }}>
                     <button onClick={() => onNewRdv(c.name)} className="v5-btn v5-btn-p">{t('proDash.clients.rdv')}</button>
-                    <button onClick={() => onNewDevis(c.name)} className="v5-btn">{t('proDash.devis.title')}</button>
+                    <button onClick={() => onNewDevis(c)} className="v5-btn">{t('proDash.devis.title')}</button>
                     {isManual && (
                       <>
                         <button onClick={() => openEdit(c)} className="v5-btn v5-btn-sm">{t('proDash.motifs.modifier') || 'Modifier'}</button>
@@ -664,15 +674,15 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
                 <div>
                   <div className="v5-st">{t('proDash.clients.historique')} ({bks.length})</div>
                   {bks.length === 0 ? (
-                    <p style={{ fontSize: 12, color: '#999', fontStyle: 'italic' }}>{t('proDash.clients.aucuneIntervention')}</p>
+                    <p style={{ fontSize: 12, color: 'var(--tv-text-mid, #999)', fontStyle: 'italic' }}>{t('proDash.clients.aucuneIntervention')}</p>
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 200, overflowY: 'auto' }}>
                       {[...bks].sort((a: ClientBooking, b: ClientBooking) => b.date.localeCompare(a.date)).map((bk: ClientBooking) => (
-                        <div key={bk.id} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12, padding: '6px 8px', background: '#FAFAFA', border: '1px solid #E8E8E8', borderRadius: 4 }}>
-                          <span style={{ width: 6, height: 6, borderRadius: '50%', flexShrink: 0, background: bk.status === 'completed' ? '#4CAF50' : bk.status === 'confirmed' ? '#42A5F5' : bk.status === 'cancelled' ? '#E53935' : '#FFA726' }} />
+                        <div key={bk.id} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12, padding: '6px 8px', background: 'var(--tv-bg, #FAFAFA)', border: '1px solid #E8E8E8', borderRadius: 4 }}>
+                          <span style={{ width: 6, height: 6, borderRadius: '50%', flexShrink: 0, background: bk.status === 'completed' ? 'var(--tv-av-g, #4CAF50)' : bk.status === 'confirmed' ? 'var(--tv-av-b, #42A5F5)' : bk.status === 'cancelled' ? 'var(--tv-red, #E53935)' : 'var(--tv-av-o, #FFA726)' }} />
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{bk.service || 'Intervention'}</div>
-                            <div style={{ fontSize: 10, color: '#999' }}>{new Date(bk.date).toLocaleDateString(dateLocale, { day: 'numeric', month: 'short', year: 'numeric' })}</div>
+                            <div style={{ fontSize: 10, color: 'var(--tv-text-mid, #999)' }}>{new Date(bk.date).toLocaleDateString(dateLocale, { day: 'numeric', month: 'short', year: 'numeric' })}</div>
                           </div>
                           <span className={`v5-badge ${bk.status === 'completed' ? 'v5-badge-green' : bk.status === 'confirmed' ? 'v5-badge-blue' : bk.status === 'cancelled' ? 'v5-badge-red' : 'v5-badge-orange'}`}>
                             {bk.status === 'completed' ? t('proDash.clients.termine') : bk.status === 'confirmed' ? t('proDash.clients.confirme') : bk.status === 'cancelled' ? t('proDash.clients.annuleStat') : t('proDash.clients.enAttente')}
@@ -684,11 +694,11 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
                   <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid #E8E8E8', display: 'flex', gap: 24, fontSize: 12 }}>
                     <div>
                       <div style={{ fontWeight: 600, fontSize: 16 }}>{ca > 0 ? `${ca.toLocaleString('fr-FR')} \u20AC` : '\u2014'}</div>
-                      <div style={{ color: '#999', fontSize: 11 }}>{t('proDash.clients.caTotal')}</div>
+                      <div style={{ color: 'var(--tv-text-mid, #999)', fontSize: 11 }}>{t('proDash.clients.caTotal')}</div>
                     </div>
                     <div>
                       <div style={{ fontWeight: 600, fontSize: 16 }}>{bks.length}</div>
-                      <div style={{ color: '#999', fontSize: 11 }}>{bks.length > 1 ? t('proDash.clients.interventions') : t('proDash.clients.intervention')}</div>
+                      <div style={{ color: 'var(--tv-text-mid, #999)', fontSize: 11 }}>{bks.length > 1 ? t('proDash.clients.interventions') : t('proDash.clients.intervention')}</div>
                     </div>
                   </div>
                 </div>
@@ -1107,7 +1117,7 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
                   <button onClick={() => onNewRdv(c.name)} className="v22-btn v22-btn-primary">
                     {t('proDash.clients.rdv')}
                   </button>
-                  <button onClick={() => onNewDevis(c.name)} className="v22-btn">
+                  <button onClick={() => onNewDevis(c)} className="v22-btn">
                     {t('proDash.devis.title')}
                   </button>
                   {isManual && (
