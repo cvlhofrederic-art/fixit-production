@@ -14,7 +14,7 @@ import { grafo, noFilAriane, noServicoLocal } from '@/lib/seo/pt-schemas'
 import { serialiserJsonLd } from '@/lib/seo/json-ld'
 import { avisPara, chantiersPara, cleChantier, mesPorExtenso, metodoPara, prazoPara, precoPara } from '@/lib/seo/pt-provas-locais'
 
-import { pluralizarServico as pluralizar } from '@/lib/seo/pt-pluralize'
+import { pluralizarServico as pluralizar, umProfissional } from '@/lib/seo/pt-pluralize'
 import { imagemPartilhaChantiers, imagemPrincipalChantiers } from '@/lib/seo/fotos-obras'
 import FotoObra from '@/components/seo/FotoObra'
 import ServiceFeaturesGrid from '@/components/seo/ServiceFeaturesGrid'
@@ -172,7 +172,7 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
               <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
             </Link>
             <a
-              href={`https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(`Olá! Preciso de um ${service.name.toLowerCase()} ${emConcelho(city.name)}. Podem ajudar?`)}`}
+              href={`https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(`Olá! Preciso de ${umProfissional(service.name)} ${emConcelho(city.name)}. Podem ajudar?`)}`}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 bg-[#25D366] text-white font-medium rounded-full px-7 py-3 text-[0.95rem] hover:bg-[#20ba59] hover:-translate-y-0.5 transition-all shadow-[0_6px_20px_rgba(37,211,102,0.3)]"
@@ -562,7 +562,7 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
       <section className="py-16 md:py-20">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <h2 className="font-display text-[clamp(1.5rem,3vw,2.2rem)] font-extrabold tracking-tight mb-4">
-            Precisa de {equipa ? '' : 'um '}{service.name.toLowerCase()} {emConcelho(city.name)}?
+            Precisa de {equipa ? service.name.toLowerCase() : umProfissional(service.name)} {emConcelho(city.name)}?
           </h2>
           <p className="text-text-muted mb-8 max-w-md mx-auto">
             {equipa
