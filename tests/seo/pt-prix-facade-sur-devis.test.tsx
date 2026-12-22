@@ -27,7 +27,7 @@ import PrecosServicePage, { generateMetadata as metadataPrecos, generateStaticPa
 import PrecosHubPage from '@/app/pt/precos/page'
 import BlogArticlePage from '@/app/pt/blog/[slug]/page'
 import { BLOG_ARTICLES } from '@/lib/data/seo-pages-data'
-import { DATA_PRECOS_SEM_FONTE } from '@/lib/seo/pt-datas'
+import { DATA_FONTES_BLOG } from '@/lib/seo/pt-datas'
 
 interface PageRendue {
   /** Conteneur rendu, sans les scripts JSON-LD. */
@@ -136,7 +136,7 @@ describe('décision du 23/10/2026 : façade sur devis', () => {
     expect(texte).toContain('Isolamento térmico pelo exterior (capoto): nos distritos do Porto, Braga e Aveiro, a equipa VITFIX aplica-o por 53 a 58 € por m², sem IVA, com material e mão de obra')
     expect(texte).toContain('(página Renovação de fachadas da VITFIX, nos distritos do Porto, Braga e Aveiro)')
     expect(texte).toContain('Na fachada, a reparação de fissuras e de infiltrações, a impermeabilização e a pintura não têm preço de tabela')
-    expect(jsonLd).toContain(`"dateModified":"${DATA_PRECOS_SEM_FONTE}"`)
+    expect(jsonLd).toContain(`"dateModified":"${DATA_FONTES_BLOG}"`)
   })
 
   it('article obras-sem-licenca-portugal : couleur de façade = obra de alteração, coimas du RJUE en vigueur', async () => {
@@ -164,8 +164,8 @@ describe('décision du 23/10/2026 : façade sur devis', () => {
     expect(jsonLd).toContain('"dateModified":"2026-10-23"')
   })
 
-  it('dateModified des deux articles modifiés : 23/10/2026 (humidade : prix réel du capoto et zone le 28/10/2026, puis prix sans source retirés)', () => {
+  it('dateModified des deux articles modifiés : 23/10/2026 (humidade : prix réel du capoto et zone le 28/10/2026, puis prix sans source retirés, puis introduction sourcée)', () => {
     expect(BLOG_ARTICLES.find((a) => a.slug === 'obras-sem-licenca-portugal')?.dateModified).toBe('2026-10-23')
-    expect(BLOG_ARTICLES.find((a) => a.slug === 'humidade-parede-causas-reparacao')?.dateModified).toBe(DATA_PRECOS_SEM_FONTE)
+    expect(BLOG_ARTICLES.find((a) => a.slug === 'humidade-parede-causas-reparacao')?.dateModified).toBe(DATA_FONTES_BLOG)
   })
 })

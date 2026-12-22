@@ -217,13 +217,14 @@ describe('bloc d’urgence des pages Porto du sitemap 3 : dans la langue de chaq
     expect(lus.map(([slug, messages]) => [slug, messages.filter((message) => message.includes('Service:'))])).toEqual(
       EN_SERVICE_PAGES.map((page) => [page.slug, [`Hi VITFIX, I need help in Porto. Service: ${page.serviceType}`]]),
     )
-    // Formulaire de devis (pages de service et page d'urgence) : son lien WhatsApp s'affiche une fois la demande envoyée.
-    // L'envoi ouvre un lien mailto:, navigation que jsdom signale sans l'exécuter.
+    // Formulaire de devis (pages de service et page d'urgence) : son lien WhatsApp s'affiche une fois la demande préparée,
+    // et la porte entière ; sa première ligne est lue ici. La validation ouvre un lien mailto:, navigation que jsdom
+    // signale sans l'exécuter.
     const { container, unmount } = render(<QuoteRequestForm serviceType="Home Repair" serviceName="Emergency Home Repair" isEmergency />)
     fireEvent.submit(container.querySelector('form') as HTMLFormElement)
-    await screen.findByText('Quote Request Sent!')
+    await screen.findByText('One last step: send your request')
     const formulaire = [...container.querySelectorAll('a[href^="https://wa.me/"]')].map(
-      (a) => new URL(a.getAttribute('href') ?? '').searchParams.get('text') ?? '',
+      (a) => (new URL(a.getAttribute('href') ?? '').searchParams.get('text') ?? '').split('\n')[0],
     )
     unmount()
     expect(formulaire).toEqual(['Hi VITFIX, I need help in Porto. Service: Emergency Home Repair'])

@@ -243,12 +243,12 @@ export const NL_INVESTOR_PAGES: InvestorPage[] = [
     metaDescription: 'Appartement renoveren in Porto? VITFIX regelt het. Betrouwbare vakmensen, gratis offerte, begeleiding op afstand. Ideaal voor Nederlandse investeerders in Portugal.',
     canonicalPath: '/nl/appartement-renovatie-porto/',
     heroTitle: 'Appartement Renovatie in Porto voor Nederlandse Investeerders',
-    heroSubtitle: 'Uw appartement in Porto laten renoveren? Wij regelen alles: betrouwbare vakmensen, gratis offerte en begeleiding op afstand vanuit Nederland of België.',
+    heroSubtitle: 'Uw appartement in Porto laten renoveren? Wij regelen alles: betrouwbare vakmensen, gratis offerte en begeleiding op afstand als u in Nederland of België woont.',
     introText: `Bezit u een appartement in Porto, of staat u op het punt er een te kopen, terwijl u in Nederland of België woont? Een appartement kopen is één ding, het renoveren op afstand is een andere uitdaging.
 
 VITFIX is uw lokale partner voor alle renovatiewerkzaamheden in Porto. Ons netwerk van geverifieerde vakmensen dekt de hele metropoolregio: Porto centrum, Vila Nova de Gaia, Matosinhos, Maia, Gondomar en Valongo. Wij coördineren uw verbouwing van A tot Z, ook wanneer u in Nederland of België bent.
 
-Onze service is speciaal ontworpen voor buitenlandse eigenaren: gedetailleerde offertes per email, regelmatige foto-updates via WhatsApp, facturatie conform de Portugese wetgeving (IVA inbegrepen). Of het nu gaat om een complete renovatie voor Airbnb-verhuur, het moderniseren van een badkamer, of het upgraden van de elektrische installatie, onze vakmensen leveren kwaliteitswerk.
+Onze service is speciaal ontworpen voor buitenlandse eigenaren: gedetailleerde offertes per e-mail, regelmatige foto-updates via WhatsApp, facturatie conform de Portugese wetgeving (IVA inbegrepen). Of het nu gaat om een complete renovatie voor Airbnb-verhuur, het moderniseren van een badkamer, of het upgraden van de elektrische installatie, onze vakmensen leveren kwaliteitswerk.
 
 De meest voorkomende werkzaamheden zijn: badkamer- en keukenrenovatie, binnenschilderwerk, vervanging van oude leidingen, vernieuwing van de meterkast, airco-installatie en thermische isolatie.`,
     features: [
@@ -266,7 +266,7 @@ De meest voorkomende werkzaamheden zijn: badkamer- en keukenrenovatie, binnensch
     ],
     faqs: [
       { question: 'Wat kost een appartement renovatie in Porto?', answer: 'De prijs hangt af van de omvang van de werkzaamheden: oppervlakte en staat van de woning, de betrokken vakmensen en de gekozen afwerking. Die prijs staat in een gratis, gedetailleerde offerte die u ontvangt voordat er werk begint.' },
-      { question: 'Kan ik de verbouwing vanuit Nederland beheren?', answer: 'Absoluut. Wij sturen foto- en videorapporten via WhatsApp bij elke fase en u keurt materialen per email goed.' },
+      { question: 'Kan ik de verbouwing vanuit Nederland beheren?', answer: 'Absoluut. Wij sturen foto- en videorapporten via WhatsApp bij elke fase en u keurt materialen per e-mail goed.' },
       { question: 'Hoe lang duurt een complete renovatie?', answer: 'Dat hangt af van de omvang van de werkzaamheden en de staat van de woning. U ontvangt een gedetailleerde planning samen met de offerte, vóór aanvang.' },
     ],
     ctaTitle: 'Vraag een Gratis Offerte Aan',
@@ -388,7 +388,7 @@ Voor Nederlandse investeerders die een woning renoveren in Porto bieden wij een 
     heroSubtitle: 'U bent in Nederland, uw appartement staat in Porto? Wij zorgen op aanvraag voor het onderhoud, de reparaties en het technisch beheer van uw vastgoed.',
     introText: `Een appartement bezitten in Porto vanuit Nederland of België vereist een betrouwbare partner ter plaatse. Of uw woning nu wordt verhuurd op lange termijn, via Airbnb of simpelweg uw tweede huis is, regelmatig onderhoud is essentieel om de waarde te behouden en onaangename verrassingen te voorkomen.
 
-VITFIX biedt een technische onderhouds- en beheerdienst voor Nederlandse en Belgische vastgoedeigenaren in Porto. Op aanvraag voeren wij controlebezoeken en kleine reparaties uit en zorgen wij voor de coördinatie met uw huurders en het afhandelen van noodgevallen. Alles wordt in het Engels gerapporteerd via WhatsApp en email.
+VITFIX biedt een technische onderhouds- en beheerdienst voor Nederlandse en Belgische vastgoedeigenaren in Porto. Op aanvraag voeren wij controlebezoeken en kleine reparaties uit en zorgen wij voor de coördinatie met uw huurders en het afhandelen van noodgevallen. Wij houden u in het Engels op de hoogte via WhatsApp en e-mail.
 
 Voor Airbnb-eigenaren zijn snelle interventies tussen boekingen mogelijk op aanvraag: controle van sanitair en elektra, kleine reparaties, vervanging van lampen en accessoires, technische reiniging van airconditioningfilters. Voor langetermijnverhuur kunnen op aanvraag controles voor de winter en voor de zomer worden georganiseerd om kostbare schade te voorkomen.
 
@@ -396,7 +396,7 @@ U hoeft niet te reizen voor een vakman: meld het probleem via WhatsApp met foto'
     features: [
       { icon: '🏠', title: 'Onderhoudsbezoeken', description: 'Bezoeken op aanvraag: sanitair, elektra, vocht en apparatuur, met foto\'s.' },
       { icon: '🔑', title: 'Gecoördineerde Toegang', description: 'Coördinatie van de toegang voor vakmensen met uw huurder of uw contactpersoon ter plaatse.' },
-      { icon: '📱', title: 'WhatsApp Updates', description: 'Foto- en videorapporten en directe communicatie in het Engels.' },
+      { icon: '📱', title: 'WhatsApp Updates', description: 'Foto\'s en video\'s, en direct contact met ons team in het Engels.' },
       { icon: '🛠️', title: 'Kleine Reparaties', description: 'Kleine klussen, vervanging van apparatuur, snelle reparaties.' },
       { icon: '⚠️', title: 'Spoed 7/7', description: 'Prioritaire interventie bij lekkage, storing of huurdersnoodgeval.' },
       { icon: '📊', title: 'Fotorapporten', description: 'Foto\'s via WhatsApp na elk bezoek of elke reparatie, zodat u altijd weet hoe uw woning erbij staat.' },
@@ -410,7 +410,7 @@ U hoeft niet te reizen voor een vakman: meld het probleem via WhatsApp met foto'
       { question: 'Wat kost het onderhoud van mijn appartement?', answer: 'De prijs hangt af van uw woning en de gevraagde interventies: controlebezoek, kleine reparaties, noodgeval. Die prijs staat in een gratis, gedetailleerde offerte die u ontvangt voordat er werk begint.' },
       { question: 'Mijn huurder belt over een probleem. Kunnen jullie dat voor mij afhandelen?', answer: 'Dat is precies onze rol. Uw huurder kan ons rechtstreeks contacteren. Wij stellen de diagnose, sturen indien nodig een vakman, en houden u bij elke stap op de hoogte. U keurt offertes goed vanuit Nederland.' },
       { question: 'Bieden jullie een service voor Airbnb-eigenaren?', answer: 'Ja, op aanvraag: technische controle tussen boekingen, snelle reparaties, vervanging van kapotte apparatuur en onderhoud van airco en sanitair. Meld het via WhatsApp met foto\'s en wij voeren het werk uit.' },
-      { question: 'Ik heb net een appartement in Porto gekocht. Waar begin ik?', answer: 'Begin met een controlebezoek van uw woning (sanitair, elektra, schrijnwerk, dak). Zo worden de prioritaire werkzaamheden duidelijk, die vervolgens in een gratis offerte worden beschreven.' },
+      { question: 'Ik heb net een appartement in Porto gekocht. Waar begin ik?', answer: 'Begin met een controlebezoek aan uw woning (sanitair, elektra, schrijnwerk, dak). Zo worden de prioritaire werkzaamheden duidelijk, die vervolgens in een gratis offerte worden beschreven.' },
     ],
     ctaTitle: 'Vraag een Onderhoudsofferte Aan',
     ctaText: 'Beschrijf uw woning en behoeften. Persoonlijke offerte binnen 48 uur.',

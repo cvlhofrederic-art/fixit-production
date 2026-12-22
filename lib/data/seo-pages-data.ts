@@ -3,7 +3,7 @@
 // Cities × Services = Landing Pages
 // ============================================================
 
-import { DATA_LIGACOES_AGUEDA_TELHADOS, DATA_PONTE_DE_LIMA, DATA_PRECOS_SEM_FONTE, DATA_VIANA_DO_CASTELO } from '@/lib/seo/pt-datas'
+import { DATA_FONTES_BLOG, DATA_LIGACOES_AGUEDA_TELHADOS, DATA_PONTE_DE_LIMA, DATA_PRECOS_SEM_FONTE, DATA_VIANA_DO_CASTELO } from '@/lib/seo/pt-datas'
 
 export interface NotableFreguesia {
   name: string
@@ -2710,9 +2710,9 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     // Prix de façade retirés (décision du propriétaire du 23/10/2026, « Pas de prix, devis ») ; prix réel du capoto à la place
     // de la fourchette 40-80 € (27/10/2026) ; zone du capoto et de la page renovação de fachadas étendue aux distritos do Porto,
     // Braga e Aveiro (DATA_ZONA_DISTRITOS, à aligner sur le jour de la mise en production, docs/seo/journal-pt.md). Puis coûts
-    // sans source retirés (décision du propriétaire du 19/12/2026) : DATA_PRECOS_SEM_FONTE.
-    dateModified: DATA_PRECOS_SEM_FONTE,
-    intro: 'A humidade nas paredes é um dos problemas mais comuns nas casas portuguesas, especialmente durante o outono e inverno no Norte do país. Além de ser antiestética, pode causar problemas sérios de saúde e danificar a estrutura do edifício. Saiba como identificar a causa, escolher a solução adequada e prevenir que o problema regresse.',
+    // sans source retirés (décision du propriétaire du 19/12/2026) : DATA_PRECOS_SEM_FONTE. Puis introduction sourcée (INE).
+    dateModified: DATA_FONTES_BLOG,
+    intro: 'A humidade é um problema frequente nas casas portuguesas: segundo o INE, infiltrações no teto, humidade nas paredes ou apodrecimento das janelas ou do soalho afetavam, em 2026, as casas de 34,9% da população. Além de ser antiestética, a humidade pode causar problemas sérios de saúde e danificar a estrutura do edifício. Saiba como identificar a causa, escolher a solução adequada e prevenir que o problema regresse.',
     sections: [
       {
         heading: 'Tipos de humidade nas paredes',
@@ -2807,8 +2807,8 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     category: 'canalizacao',
     icon: '🚿',
     datePublished: '2026-03-18',
-    dateModified: DATA_PRECOS_SEM_FONTE,
-    intro: 'Uma fuga de água pode causar danos significativos em poucas horas se não for tratada rapidamente. Saber como agir nos primeiros minutos pode poupar-lhe centenas ou milhares de euros em reparações. Este guia explica os passos imediatos, como identificar a origem, o que fazer com o seguro e como prevenir futuros problemas.',
+    dateModified: DATA_FONTES_BLOG,
+    intro: 'Uma fuga de água pode causar danos significativos em poucas horas se não for tratada rapidamente. Saber como agir nos primeiros minutos ajuda a limitar os estragos e o custo das reparações. Este guia explica os passos imediatos, como identificar a origem, o que fazer com o seguro e como prevenir futuros problemas.',
     sections: [
       {
         heading: 'Ação imediata: os primeiros 5 minutos',
@@ -2947,8 +2947,8 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     category: 'obras',
     icon: '💰',
     datePublished: '2026-03-18',
-    dateModified: DATA_PRECOS_SEM_FONTE,
-    intro: 'Está a pensar remodelar a sua casa mas não sabe quanto vai custar? É a pergunta mais frequente que recebemos. Os custos de remodelação variam muito conforme o tipo de obra, a qualidade dos materiais e a região. Este guia explica o que faz variar o custo de uma remodelação, com foco na região do Porto e do Tâmega e Sousa, e como pedir um orçamento gratuito e detalhado.',
+    dateModified: DATA_FONTES_BLOG,
+    intro: 'Está a pensar remodelar a sua casa mas não sabe quanto vai custar? Os custos de remodelação variam muito conforme o tipo de obra, a qualidade dos materiais e a região. Este guia explica o que faz variar o custo de uma remodelação, com foco na região do Porto e do Tâmega e Sousa, e como pedir um orçamento gratuito e detalhado.',
     sections: [
       {
         heading: 'O que conta no preço de cada divisão',
@@ -3130,8 +3130,8 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     category: 'obras',
     icon: '🚿',
     datePublished: '2026-03-18',
-    dateModified: DATA_PRECOS_SEM_FONTE,
-    intro: 'A casa de banho é, depois da cozinha, a divisão que mais se remodela em Portugal. As razões são várias: louças datadas, problemas de humidade, vontade de substituir a banheira por base de duche, ou simplesmente modernizar o espaço. Este guia explica o que faz variar o custo da remodelação e como pedir um orçamento gratuito e detalhado.',
+    dateModified: DATA_FONTES_BLOG,
+    intro: 'Há várias razões para remodelar uma casa de banho: louças datadas, problemas de humidade, vontade de substituir a banheira por base de duche, ou simplesmente modernizar o espaço. Este guia explica o que faz variar o custo da remodelação e como pedir um orçamento gratuito e detalhado.',
     sections: [
       {
         heading: 'Tipos de remodelação',
@@ -3139,7 +3139,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Substituir banheira por base de duche',
-        content: 'É a remodelação mais pedida em casas de banho em Portugal. A substituição simples consiste em remover a banheira, colocar a base de duche e o resguardo e revestir a parede exposta. Esta opção é ideal quando não se quer fazer uma remodelação completa. Os benefícios são significativos: maior acessibilidade (especialmente para idosos), mais espaço útil na casa de banho, menor consumo de água, e aspeto mais moderno. A base de duche pode ser em acrílico (mais económica), em resina (mais durável e estética), ou embutida no pavimento com sistema de calha (mais cara mas visualmente limpa).',
+        content: 'A substituição simples consiste em remover a banheira, colocar a base de duche e o resguardo e revestir a parede exposta. Esta opção é ideal quando não se quer fazer uma remodelação completa. Os benefícios são significativos: maior acessibilidade (especialmente para idosos), mais espaço útil na casa de banho, menor consumo de água, e aspeto mais moderno. A base de duche pode ser em acrílico (mais económica), em resina (mais durável e estética), ou embutida no pavimento com sistema de calha (mais cara mas visualmente limpa).',
       },
       {
         heading: 'Decomposição dos custos',
@@ -3172,9 +3172,9 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     // de l'équipe (distritos do Porto, Braga e Aveiro, tous leurs concelhos, confirmés par le propriétaire le 28/10/2026), avec
     // IVA dès la première phrase. DATA_ZONA_DISTRITOS : à aligner sur le jour de la mise en production (docs/seo/journal-pt.md).
     // Puis poupança et écarts de prix sans source (EPS, lã mineral) retirés (décision du propriétaire du 19/12/2026) :
-    // DATA_PRECOS_SEM_FONTE.
-    dateModified: DATA_PRECOS_SEM_FONTE,
-    intro: 'O capoto, tecnicamente conhecido como sistema ETICS (External Thermal Insulation Composite System), é uma das soluções mais eficazes para melhorar a eficiência energética de uma casa. Com os custos de energia em alta e incentivos fiscais disponíveis, o isolamento térmico pelo exterior tornou-se um dos investimentos mais inteligentes para proprietários em Portugal.',
+    // DATA_PRECOS_SEM_FONTE. Puis introduction sans affirmation non sourcée.
+    dateModified: DATA_FONTES_BLOG,
+    intro: 'O capoto, tecnicamente conhecido como sistema ETICS (External Thermal Insulation Composite System), melhora a eficiência energética de uma casa: o isolamento, aplicado pelo exterior das paredes, reduz as perdas de calor no inverno e a entrada de calor no verão. Este guia explica como funciona, quanto custa e como é aplicado.',
     sections: [
       {
         heading: 'O que é o capoto e como funciona',
@@ -3252,8 +3252,8 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     category: 'canalizacao',
     icon: '🛁',
     datePublished: '2026-03-18',
-    dateModified: DATA_PRECOS_SEM_FONTE,
-    intro: 'A substituição da banheira por uma base de duche é a remodelação de casa de banho mais pedida em Portugal. As razões são claras: mais espaço, maior acessibilidade, menos consumo de água e um aspeto mais moderno. Mas quanto custa? Este guia explica o que faz variar o preço e como pedir um orçamento gratuito e detalhado.',
+    dateModified: DATA_FONTES_BLOG,
+    intro: 'Substituir a banheira por uma base de duche tem várias vantagens: mais espaço, maior acessibilidade, menos consumo de água e um aspeto mais moderno. Mas quanto custa? Este guia explica o que faz variar o preço e como pedir um orçamento gratuito e detalhado.',
     sections: [
       {
         heading: 'Tipos de substituição',
@@ -3292,8 +3292,8 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     category: 'obras',
     icon: '🪟',
     datePublished: '2026-03-18',
-    dateModified: DATA_PRECOS_SEM_FONTE,
-    intro: 'As janelas são um dos pontos mais críticos para o conforto térmico e acústico de uma casa. Janelas antigas de vidro simples e caixilho de alumínio sem corte térmico podem ser responsáveis por até 30% das perdas de calor no inverno. Trocar a caixilharia é um investimento que se paga em conforto e poupança energética. Mas quanto custa e qual o material certo para si?',
+    dateModified: DATA_FONTES_BLOG,
+    intro: 'As janelas são um dos pontos mais críticos para o conforto térmico e acústico de uma casa. Segundo a ADENE (Agência para a Energia), as perdas de calor pelas janelas explicam cerca de 25% a 30% das necessidades de aquecimento (Guia da Eficiência Energética, 2013). Trocar a caixilharia é um investimento que se paga em conforto e poupança energética. Mas quanto custa e qual o material certo para si?',
     sections: [
       {
         heading: 'Caixilharia por material',
@@ -3404,8 +3404,8 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     category: 'obras',
     icon: '✨',
     datePublished: '2026-03-18',
-    dateModified: DATA_PRECOS_SEM_FONTE,
-    intro: 'O microcimento tornou-se uma das tendências mais populares em remodelação de casas de banho em Portugal. Este revestimento contínuo, sem juntas, oferece um visual moderno e minimalista que transforma completamente o espaço. Mas será que é a escolha certa para a sua casa de banho? E quanto custa?',
+    dateModified: DATA_FONTES_BLOG,
+    intro: 'O microcimento é um revestimento contínuo, sem juntas, com um visual moderno e minimalista que transforma completamente o espaço. Mas será que é a escolha certa para a sua casa de banho? E quanto custa?',
     sections: [
       {
         heading: 'O que faz variar o preço do microcimento',
@@ -3425,7 +3425,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'É adequado para todas as casas de banho?',
-        content: 'O microcimento é versátil mas não é ideal para todas as situações. É uma excelente escolha para casas de banho modernas onde se pretende um visual contínuo e minimalista, para remodelações onde se quer evitar demolição de azulejos (pode ser aplicado por cima), e para quem valoriza a estética acima de tudo. Pode não ser a melhor escolha para casas de banho muito húmidas sem ventilação adequada (a manutenção será mais frequente), para quem não quer preocupar-se com manutenção periódica (o azulejo é mais prático), para orçamentos reduzidos (o azulejo oferece melhor relação custo-durabilidade), e para zonas com muito uso e desgaste (chão de duche walk-in, por exemplo). Na região do Tâmega e Sousa, o microcimento está a tornar-se cada vez mais popular em remodelações, com vários aplicadores locais especializados.',
+        content: 'O microcimento é versátil mas não é ideal para todas as situações. É uma excelente escolha para casas de banho modernas onde se pretende um visual contínuo e minimalista, para remodelações onde se quer evitar demolição de azulejos (pode ser aplicado por cima), e para quem valoriza a estética acima de tudo. Pode não ser a melhor escolha para casas de banho muito húmidas sem ventilação adequada (a manutenção será mais frequente), para quem não quer preocupar-se com manutenção periódica (o azulejo é mais prático), para orçamentos reduzidos (o azulejo oferece melhor relação custo-durabilidade), e para zonas com muito uso e desgaste (chão de duche walk-in, por exemplo).',
       },
     ],
     ctaText: 'Quer aplicar microcimento na sua casa de banho? Peça orçamento gratuito na VITFIX.',
@@ -3443,8 +3443,8 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     category: 'canalizacao',
     icon: '💧',
     datePublished: '2026-03-18',
-    dateModified: DATA_PRECOS_SEM_FONTE,
-    intro: 'Uma torneira a pingar é um dos problemas domésticos mais comuns, e mais ignorados. Para além do ruído irritante, uma torneira a pingar desperdiça em média 15 a 20 litros de água por dia, o que representa mais de 5 000 litros por ano e um acréscimo significativo na conta de água. Neste guia, explicamos as causas mais frequentes, como diagnosticar o problema e quando vale a pena reparar ou substituir.',
+    dateModified: DATA_FONTES_BLOG,
+    intro: 'Uma torneira a pingar é um dos problemas domésticos mais comuns, e mais ignorados. E não é só o ruído irritante: segundo a Agência Portuguesa do Ambiente (APA), uma torneira a pingar pode desperdiçar 30 litros de água por dia, ou seja, mais de 10 000 litros por ano, que se pagam na conta de água. Neste guia, explicamos as causas mais frequentes, como diagnosticar o problema e quando vale a pena reparar ou substituir.',
     sections: [
       {
         heading: 'Porque é que a torneira pinga?',
@@ -3464,7 +3464,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Quanto desperdiça uma torneira a pingar?',
-        content: 'O desperdício é maior do que parece. Uma torneira que pinga uma gota por segundo desperdiça cerca de 20 litros por dia, ou seja, mais de 7 000 litros por ano. Esta água paga-se na fatura e, se tiver várias torneiras a pingar, o desperdício multiplica-se rapidamente. Para além do desperdício financeiro, há o impacto ambiental. Em Portugal, onde a escassez de água é uma preocupação crescente, cada litro conta. Reparar uma torneira a pingar é um gesto simples com impacto real na sustentabilidade.'
+        content: 'O desperdício é maior do que parece. Segundo a Agência Portuguesa do Ambiente (APA), uma torneira a pingar pode desperdiçar 30 litros de água por dia, ou seja, mais de 10 000 litros por ano. Esta água paga-se na fatura e, se tiver várias torneiras a pingar, o desperdício multiplica-se rapidamente. Para além do desperdício financeiro, há o impacto ambiental. Em Portugal, onde a escassez de água é uma preocupação crescente, cada litro conta. Reparar uma torneira a pingar é um gesto simples com impacto real na sustentabilidade.'
       },
       {
         heading: 'Prevenção: como evitar que as torneiras pinguem',
@@ -3695,7 +3695,8 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     category: 'obras',
     icon: '✅',
     datePublished: '2026-03-18',
-    intro: 'Contrataste um empreiteiro para fazer obras no apartamento. Trabalha bem, o preço é bom. Mas uma semana depois, há um problema na eletricidade instalada. O responsável desaparece. Descobres que não tem alvará de construção civil registado. Este cenário acontece demasiado em Portugal. Este guia foi criado para particulares que querem contratar empreiteiro de forma segura.',
+    dateModified: DATA_FONTES_BLOG,
+    intro: 'Contrataste um empreiteiro para fazer obras no apartamento. Trabalha bem, o preço é bom. Mas uma semana depois, há um problema na eletricidade instalada. O responsável desaparece. Descobres que não tem alvará de construção civil registado. Este guia foi criado para particulares que querem contratar empreiteiro de forma segura.',
     sections: [
       {
         heading: 'O Que é um Alvará de Construção Civil em Portugal?',
@@ -3730,8 +3731,8 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     category: 'obras',
     icon: '📋',
     datePublished: '2026-03-18',
-    dateModified: DATA_PRECOS_SEM_FONTE,
-    intro: 'Tens 5 obras em curso. Três clientes ligam perguntando pelo estado. Uma fatura ficou perdida num email. O orçamento que enviaste há 2 meses sumiu. Sem sistema de gestão, a administração come metade do tempo que deveria estar a cobrar. Este guia compara as principais opções disponíveis em 2026.',
+    dateModified: DATA_FONTES_BLOG,
+    intro: 'Tens 5 obras em curso. Três clientes ligam perguntando pelo estado. Uma fatura ficou perdida num email. O orçamento que enviaste há 2 meses sumiu. Sem um sistema de gestão, a administração rouba tempo à obra. Este guia compara as principais opções disponíveis em 2026.',
     sections: [
       {
         heading: 'O Problema: Por Que Precisas de Um Programa de Gestão',
