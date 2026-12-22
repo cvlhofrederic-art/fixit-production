@@ -436,7 +436,8 @@ describe('décision du 07/12/2026 (réponses du référent métier, #960 · c2 C
 
   it('Ordonnances & missions : une mission expirée archivée sort de « Mission expirée » et de l’alerte, sans « Demander la prorogation »', async () => {
     // Les Tilleuls (RG 24/04521, art. 29-1) : fin de mission passée (05/05/2026). Sa demande de prorogation datée est
-    // retirée : le bouton s'affiche alors tant que le mandat n'est pas archivé (témoin « En gestion »).
+    // retirée (témoin « En gestion »). Le bouton ne s'affiche plus, archivé ou non : il est retiré de l'écran (réponses
+    // du référent métier du 14/12/2026, #986 · d1 A ; avant, il s'affichait tant que le mandat n'était pas archivé).
     for (const statut of ['En gestion', 'Archivé']) {
       const archive = statut === 'Archivé'
       await modifierMandat('C3', { statut, prorogationDemandeeLe: null })
@@ -448,7 +449,7 @@ describe('décision du 07/12/2026 (réponses du référent métier, #960 · c2 C
       expect(expirees.trend === '', statut).toBe(archive)
       const alertes = Array.from(document.querySelectorAll('.alert')).filter((a) => /Missions? expirées? :/.test(a.textContent ?? ''))
       expect(alertes, statut).toHaveLength(archive ? 0 : 1)
-      expect(within(ligneMission('24/04521')).queryByRole('button', { name: 'Demander la prorogation' }) === null, statut).toBe(archive)
+      expect(within(ligneMission('24/04521')).queryByRole('button', { name: 'Demander la prorogation' }), statut).toBeNull()
       // Il reste dans « Toutes », dans le filtre de son article et dans le nombre de mandats par article.
       expect(rgAffiches(), statut).toEqual(['26/00892', '25/03517', '24/04521', '26/01044'])
       expect(puceFiltre(/^Toutes/).textContent, statut).toMatch(/4$/)
@@ -475,7 +476,8 @@ describe('décision du 07/12/2026 (réponses du référent métier, #960 · c2 C
       expect(expirees.num, statut).toBe(archive ? '1' : '2')
       if (archive) {
         expect(expirees.sub).toBe('Résidence Le Méridien')
-        expect(expirees.trend).toBe('prorogation à demander')
+        // Sans requête datée : « aucune requête datée » (#986 · d1 A, réponses du référent métier du 14/12/2026).
+        expect(expirees.trend).toBe('aucune requête datée')
       } else {
         expect(expirees.sub).toContain('Les Tilleuls')
         expect(expirees.sub).toContain('dont 1 avec requête déposée avant le terme')
@@ -485,9 +487,10 @@ describe('décision du 07/12/2026 (réponses du référent métier, #960 · c2 C
       expect(alertes[0].textContent?.includes('Les Tilleuls'), statut).toBe(!archive)
       expect(alertes[0].textContent?.includes('Résidence Le Méridien'), statut).toBe(true)
       expect(alertes[0].textContent?.includes('ordonnance attendue'), statut).toBe(!archive)
-      // Requête datée : pas de « Demander la prorogation » sur Les Tilleuls, archivé ou non ; Le Méridien l'a.
+      // Pas de « Demander la prorogation » sur Les Tilleuls (requête datée), archivé ou non, ni sur Le Méridien (sans
+      // requête) : le bouton est retiré de l'écran (#986 · d1 A, réponses du référent métier du 14/12/2026).
       expect(within(ligneMission('24/04521')).queryByRole('button', { name: 'Demander la prorogation' }), statut).toBeNull()
-      expect(within(ligneMission('26/00892')).getByRole('button', { name: 'Demander la prorogation' }), statut).toBeTruthy()
+      expect(within(ligneMission('26/00892')).queryByRole('button', { name: 'Demander la prorogation' }), statut).toBeNull()
       expect(puceFiltre(/Échéance \/ prorogation/).textContent, statut).toMatch(archive ? /2$/ : /3$/)
       cleanup()
     }

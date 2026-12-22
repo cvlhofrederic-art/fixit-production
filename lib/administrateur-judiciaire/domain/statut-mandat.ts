@@ -102,8 +102,9 @@ import { STATUT_MANDAT, type StatutMandat } from '@/lib/data/referentiels-gestea
  *   à traiter, le rouge d'une date passée alerterait à tort (teinteEcheance, ui/IndicateursMandat.tsx). Dans
  *   Ordonnances & missions, un mandat « Archivé » est terminé, l'écran ne pousse plus à agir dessus : il sort du filtre
  *   « Échéance / prorogation » et de son nombre, des chiffres « Échéance la plus proche » et « Mission expirée », et de
- *   l'alerte des missions expirées ; ses boutons « Demander la prorogation » et « Convoquer l'AG » ne s'affichent plus.
- *   Il reste dans « Toutes », dans le filtre de son article et dans le nombre de mandats par article. De même,
+ *   l'alerte des missions expirées ; son bouton « Convoquer l'AG » ne s'affiche plus (« Demander la prorogation » est
+ *   retiré de l'écran pour tous les mandats : réponses du référent métier du 14/12/2026, #986 · d1 A). Il reste dans
+ *   « Toutes », dans le filtre de son article et dans le nombre de mandats par article. De même,
  *   l'automatisation « Notifier les ordonnances en attente » ne le compte plus, comme le filtre (indicateursDeLaVue).
  *   Seule la valeur « Archivé » compte (estStatutArchive) : un mandat « Prospect » garde ses pastilles, la couleur de son
  *   échéance et sa place dans le filtre, les chiffres et l'alerte (un « Prospect » dont l'ordonnance est datée est
