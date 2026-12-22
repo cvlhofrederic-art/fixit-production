@@ -731,11 +731,12 @@ export default function BourseAuxMarchesSection({ artisan, orgRole = 'artisan', 
       </div>
 
       {/* Tabs row */}
-      <div style={{ display: 'flex', gap: 0, borderBottom: '1px solid var(--v22-border)', marginBottom: 14 }}>
+      <div className="puces-choix" style={{ display: 'flex', gap: 0, borderBottom: '1px solid var(--v22-border)', marginBottom: 14 }}>
         {tabs.map(tab => (
           <button
             key={tab.key}
             onClick={() => setActiveTab(tab.key)}
+            aria-pressed={activeTab === tab.key}
             style={{
               padding: '8px 16px',
               fontSize: 12,

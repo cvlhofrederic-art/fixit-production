@@ -219,8 +219,9 @@ describe('création de devis en portugais', () => {
     expect(couvertureAffichee('France métropolitaine')).toBe(couvertureAttendue)
   })
 
-  // Relecture adverse du 17/11/2026 : l'adresse se recompose à l'ouverture et part dans la sauvegarde automatique ;
-  // sa règle ne doit pas dépendre de la langue (« , Portugal » retiré, « Belgique » traduite…).
+  // Relecture adverse du 17/11/2026 : l'adresse se recompose à l'ouverture et part dans la sauvegarde automatique.
+  // Depuis le 18/12/2026, le pays s'imprime dans la langue du document : un brouillon déjà enregistré garde l'adresse
+  // qu'il porte (« Belgique », « Autre ») tant que ses champs d'adresse ne changent pas (formulaire-btp-pays.test.tsx).
   it.each([
     ['Portugal', 'Rua de Santa Catarina 14, 4000-447 Porto, Portugal'],
     ['Belgique', 'Rue Haute 1, 1000 Bruxelles, Belgique'],

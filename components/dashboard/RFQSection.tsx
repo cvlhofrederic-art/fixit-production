@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '@/lib/supabase'
 import { fetchAuthentifie } from '@/lib/fetch-authentifie'
 import { useLocale } from '@/lib/i18n/context'
+import { useFermetureParEchap } from '@/hooks/useFermetureParEchap'
 import { messageRefusDocuments } from '@/lib/documents/messages-refus'
 import type { RFQ, RFQItem, Offer, CreateRFQPayload } from '@/lib/rfq-types'
 
@@ -98,6 +99,7 @@ export default function RFQSection({ artisan, orgRole }: Props) {
   const [loading, setLoading] = useState(true)
   const [selectedRFQ, setSelectedRFQ] = useState<RFQ | null>(null)
   const [showCreate, setShowCreate] = useState(false)
+  useFermetureParEchap(showCreate, () => setShowCreate(false))
   const [submitting, setSubmitting] = useState(false)
   const [actionLoading, setActionLoading] = useState<string | null>(null)
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null)
@@ -276,10 +278,10 @@ export default function RFQSection({ artisan, orgRole }: Props) {
   const formatPrice = (n?: number | null) => n != null ? `${n.toLocaleString(isPt ? 'pt-PT' : 'fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €` : '—'
 
   return (
-    <div className={isV5 ? 'v5-fade' : ''}>
-      {/* Toast */}
-      {toast && (
-        <div style={{
+    <div className={isV5 ? 'v5-fade rfq-cadre' : ''}>
+      {/* Toast, dans une zone d'annonce toujours présente : les lecteurs d'écran lisent le message qui y apparaît */}
+      <div role="status">{toast && (
+        <div className={toast.ok ? 'bandeau-ecran' : 'bandeau-ecran err'} style={{
           position: 'fixed', top: 20, right: 20, zIndex: 9999,
           background: toast.ok ? '#1a1a1a' : '#C62828',
           color: '#fff', padding: '10px 20px', borderRadius: 6, fontSize: 12, fontWeight: 600,
@@ -287,7 +289,7 @@ export default function RFQSection({ artisan, orgRole }: Props) {
         }}>
           {toast.msg}
         </div>
-      )}
+      )}</div>
 
       {/* Page Header */}
       <div style={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
@@ -316,9 +318,9 @@ export default function RFQSection({ artisan, orgRole }: Props) {
               <span className={statusBadgeClass(selectedRFQ.status)}>{statusLabel(selectedRFQ.status)}</span>
             </div>
             {selectedRFQ.message && (
-              <p style={{ margin: '0 0 12px', fontSize: 12, color: '#999' }}>{selectedRFQ.message}</p>
+              <p className="rfq-message" style={{ margin: '0 0 12px', fontSize: 12, color: 'var(--tv-text, #999)' }}>{selectedRFQ.message}</p>
             )}
-            <p style={{ margin: 0, fontSize: 11, color: '#999' }}>
+            <p className="aide-champ" style={{ margin: 0, fontSize: 11, color: 'var(--tv-text-mid, #999)' }}>
               {isPt ? 'Criado em' : 'Créé le'} {formatDate(selectedRFQ.created_at)}
             </p>
           </div>
@@ -341,12 +343,12 @@ export default function RFQSection({ artisan, orgRole }: Props) {
                   {selectedRFQ.rfq_items.map((item: RFQItem) => (
                     <tr key={item.id}>
                       <td style={{ fontWeight: 600 }}>{item.product_name}</td>
-                      <td style={{ color: '#999', fontSize: 11 }}>{item.product_ref || '—'}</td>
+                      <td style={{ color: 'var(--tv-text, #999)', fontSize: 11 }}>{item.product_ref || '—'}</td>
                       <td style={{ textAlign: 'center' }}>{item.quantity} {libelleUnite(item.unit)}</td>
-                      <td style={{ color: '#999', fontSize: 11 }}>
+                      <td style={{ color: 'var(--tv-text, #999)', fontSize: 11 }}>
                         {libelleCategorieDe(item.category) || item.category || '—'}
                       </td>
-                      <td style={{ color: '#999', fontSize: 11 }}>{item.notes || '—'}</td>
+                      <td style={{ color: 'var(--tv-text, #999)', fontSize: 11 }}>{item.notes || '—'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -363,7 +365,7 @@ export default function RFQSection({ artisan, orgRole }: Props) {
               )}
             </div>
             {!selectedRFQ.offers || selectedRFQ.offers.length === 0 ? (
-              <p style={{ fontSize: 12, color: '#999' }}>
+              <p className="vide-court" style={{ fontSize: 12, color: '#999' }}>
                 {isPt ? 'Ainda não recebeu nenhuma proposta. Os fornecedores receberam o seu pedido por e-mail.' : 'Aucune offre reçue pour le moment. Les fournisseurs ont reçu votre demande par email.'}
               </p>
             ) : (
@@ -381,12 +383,12 @@ export default function RFQSection({ artisan, orgRole }: Props) {
                   </thead>
                   <tbody>
                     {(selectedRFQ.offers as Offer[]).map(offer => (
-                      <tr key={offer.id} style={{ background: offer.status === 'accepted' ? 'rgba(232,245,233,0.3)' : 'transparent' }}>
+                      <tr key={offer.id} style={{ background: offer.status === 'accepted' ? 'var(--tv-green-light, rgba(232,245,233,0.3))' : 'transparent' }}>
                         <td style={{ fontWeight: 600 }}>{offer.supplier_name}</td>
                         <td style={{ textAlign: 'right', fontWeight: 600 }}>{formatPrice(offer.total_price)}</td>
-                        <td style={{ textAlign: 'center', color: '#999' }}>{offer.delivery_days ?? '—'}</td>
+                        <td style={{ textAlign: 'center', color: 'var(--tv-text, #999)' }}>{offer.delivery_days ?? '—'}</td>
                         <td><span className={offerBadgeClass(offer.status)}>{offerLabel(offer.status)}</span></td>
-                        <td style={{ color: '#999', fontSize: 11 }}>{formatDate(offer.created_at)}</td>
+                        <td style={{ color: 'var(--tv-text, #999)', fontSize: 11 }}>{formatDate(offer.created_at)}</td>
                         {selectedRFQ.status !== 'closed' && (
                           <td>
                             {offer.status === 'pending' && offer.total_price != null && (
@@ -408,7 +410,7 @@ export default function RFQSection({ artisan, orgRole }: Props) {
                               </div>
                             )}
                             {offer.status === 'pending' && offer.total_price == null && (
-                              <span style={{ fontSize: 11, color: '#999' }}>
+                              <span className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)' }}>
                                 {isPt ? 'A aguardar resposta' : 'En attente de réponse'}
                               </span>
                             )}
@@ -432,9 +434,9 @@ export default function RFQSection({ artisan, orgRole }: Props) {
               {isPt ? 'A carregar...' : 'Chargement...'}
             </div>
           ) : rfqs.length === 0 ? (
-            <div className={isV5 ? 'v5-card' : 'v22-card'} style={{ textAlign: 'center', padding: 48 }}>
-              <div style={{ fontSize: 32, marginBottom: 12, color: '#BBB' }}>📋</div>
-              <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 4 }}>
+            <div className={isV5 ? 'v5-card etat-vide' : 'v22-card'} style={{ textAlign: 'center', padding: 48 }}>
+              <div className="etat-vide-ic" style={{ fontSize: 32, marginBottom: 12, color: '#BBB' }}>📋</div>
+              <div className="etat-vide-t" style={{ fontWeight: 600, fontSize: 14, marginBottom: 4 }}>
                 {isPt ? 'Nenhum pedido de cotação' : 'Aucune demande de devis'}
               </div>
               <p style={{ color: '#999', fontSize: 12, marginBottom: 16 }}>
@@ -465,21 +467,21 @@ export default function RFQSection({ artisan, orgRole }: Props) {
                       <td style={{ fontWeight: 600 }}>
                         {rfq.title}
                         {rfq.message && (
-                          <div style={{ fontSize: 10, color: '#999', marginTop: 2, fontWeight: 400 }}>
+                          <div className="rfq-extrait" style={{ fontSize: 10, color: 'var(--tv-text-mid, #999)', marginTop: 2, fontWeight: 400 }}>
                             {rfq.message.length > 60 ? rfq.message.slice(0, 60) + '...' : rfq.message}
                           </div>
                         )}
                       </td>
-                      <td style={{ textAlign: 'center', color: '#999' }}>{rfq.rfq_items?.length ?? 0}</td>
+                      <td style={{ textAlign: 'center', color: 'var(--tv-text, #999)' }}>{rfq.rfq_items?.length ?? 0}</td>
                       <td style={{ textAlign: 'center' }}>
                         {rfq.offers && rfq.offers.length > 0 ? (
                           <span className={isV5 ? 'v5-badge v5-badge-yellow' : 'v22-tag v22-tag-yellow'}>{rfq.offers.length}</span>
                         ) : (
-                          <span style={{ color: '#999', fontSize: 11 }}>0</span>
+                          <span className="rfq-nb" style={{ color: 'var(--tv-text, #999)', fontSize: 11 }}>0</span>
                         )}
                       </td>
                       <td><span className={statusBadgeClass(rfq.status)}>{statusLabel(rfq.status)}</span></td>
-                      <td style={{ color: '#999', fontSize: 11 }}>{formatDate(rfq.created_at)}</td>
+                      <td style={{ color: 'var(--tv-text, #999)', fontSize: 11 }}>{formatDate(rfq.created_at)}</td>
                       <td>
                         <span style={{ fontSize: 11, color: 'var(--v5-primary-yellow-dark)', fontWeight: 600, cursor: 'pointer' }}>
                           {isPt ? 'Ver →' : 'Voir →'}
@@ -497,13 +499,15 @@ export default function RFQSection({ artisan, orgRole }: Props) {
       {/* Create RFQ Modal */}
       {showCreate && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.3)', zIndex: 100, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+          role="dialog" aria-modal="true" aria-label={isPt ? 'Novo pedido de cotação' : 'Nouvelle demande de devis pro'}
           onClick={e => { if (e.target === e.currentTarget) setShowCreate(false) }}>
-          <div className={isV5 ? 'v5-card v5-fade' : 'v22-card'} style={{ width: '90%', maxWidth: 600, maxHeight: '85vh', overflow: 'auto' }}>
+          <div className={isV5 ? 'v5-card v5-fade fen-carte' : 'v22-card'} style={{ width: '90%', maxWidth: 600, maxHeight: '85vh', overflow: 'auto' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <div className={isV5 ? 'v5-st' : 'v22-section-title'} style={{ margin: 0 }}>
+              <div className={isV5 ? 'v5-st fen-rapide-titre' : 'v22-section-title'} style={{ margin: 0 }}>
                 {isPt ? 'Novo pedido de cotação' : 'Nouvelle demande de devis pro'}
               </div>
               <button
+                className="fermer-fenetre"
                 onClick={() => setShowCreate(false)}
                 style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 18, color: '#999' }}
               >
@@ -544,14 +548,14 @@ export default function RFQSection({ artisan, orgRole }: Props) {
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   {items.map((item, idx) => (
-                    <div key={idx} style={{ border: '1px solid #E8E8E8', borderRadius: 6, padding: 12, background: '#FAFAFA' }}>
+                    <div key={idx} className="fen-rapide-bloc" style={{ border: '1px solid #E8E8E8', borderRadius: 6, padding: 12, background: 'var(--tv-bg, #FAFAFA)' }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
                         <span className={isV5 ? 'v5-fl' : 'v22-form-label'} style={{ margin: 0 }}>
                           {isPt ? `Produto ${idx + 1}` : `Produit ${idx + 1}`}
                         </span>
                         {items.length > 1 && (
-                          <button type="button" onClick={() => removeItem(idx)}
-                            style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 16, color: '#999' }}>
+                          <button type="button" onClick={() => removeItem(idx)} className="rfq-retirer"
+                            style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 16, color: 'var(--tv-text-secondary, #999)' }}>
                             &times;
                           </button>
                         )}
