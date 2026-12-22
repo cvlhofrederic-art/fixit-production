@@ -1,7 +1,9 @@
 /**
- * Chemins qu'aucune page de Vitfix ne sert, refusés (404) par le Worker avant son cache et avant OpenNext :
+ * Requêtes qu'aucune page de Vitfix ne sert, refusées (404) par le Worker avant son cache et avant OpenNext :
  * - `/_next/data/…` : requêtes de données du Pages Router. Le dépôt n'a pas de dossier `pages/` (App Router seulement),
  *   dont le routeur n'en émet jamais ;
+ * - paramètre `__nextDataReq` (nom décodé, toute valeur) : OpenNext le pose lui-même sur les requêtes de données, après
+ *   le Worker ; aucun client ne l'envoie ;
  * - `/cdn-cgi/image/…` venu de la bordure Cloudflare (en-tête `cf-ray`) : en production, la bordure traite elle-même ces
  *   adresses avant le Worker, et le gestionnaire d'OpenNext qui y répond ne sert qu'en local (sans `cf-ray`, inchangé).
  * Le chemin comparé est celui de l'URL analysée (segments `.` et `..` résolus), échappements `%XX` décodés une fois,
@@ -11,6 +13,7 @@
 import type { Gestionnaire } from './cache-pages-publiques'
 
 const PREFIXE_DONNEES_PAGES = '/_next/data'
+const PARAMETRE_DONNEES_PAGES = '__nextDataReq'
 const PREFIXE_IMAGES_BORDURE = '/cdn-cgi/image/'
 
 /** Chemin de l'URL, échappements `%XX` décodés une fois (un `%` qui n'ouvre pas d'échappement reste tel quel), en minuscules. */
@@ -22,7 +25,9 @@ function cheminCompare(url: URL): string {
 
 /** Vrai si le Worker répond 404 sans passer la requête à son cache ni à OpenNext. */
 export function cheminRefuse(request: Request): boolean {
-  const chemin = cheminCompare(new URL(request.url))
+  const url = new URL(request.url)
+  if (url.searchParams.has(PARAMETRE_DONNEES_PAGES)) return true
+  const chemin = cheminCompare(url)
   if (chemin.startsWith(PREFIXE_DONNEES_PAGES)) return true
   return chemin.startsWith(PREFIXE_IMAGES_BORDURE) && request.headers.has('cf-ray')
 }

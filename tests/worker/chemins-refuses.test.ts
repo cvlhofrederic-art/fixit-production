@@ -1,7 +1,8 @@
 // @vitest-environment node
-// tests/worker/chemins-refuses.test.ts — chemins refusés (404) par le Worker avant son cache et OpenNext
-// (worker/chemins-refuses.ts) : requêtes de données du Pages Router sous toutes leurs écritures, /cdn-cgi/image/ venu de
-// la bordure Cloudflare ; tout autre chemin passe, inchangé ; et le branchement dans le point d'entrée worker/index.ts.
+// tests/worker/chemins-refuses.test.ts — requêtes refusées (404) par le Worker avant son cache et OpenNext
+// (worker/chemins-refuses.ts) : requêtes de données du Pages Router sous toutes leurs écritures, paramètre __nextDataReq,
+// /cdn-cgi/image/ venu de la bordure Cloudflare ; tout autre chemin passe, inchangé ; et le branchement dans le point
+// d'entrée worker/index.ts.
 
 import { readFileSync } from 'fs'
 import { join } from 'path'
@@ -15,13 +16,13 @@ const requete = (chemin: string, init: RequestInit = {}) => new Request(`https:/
 
 describe('cheminRefuse : requêtes de données du Pages Router (aucun dossier pages/)', () => {
   it.each([
-    '/_next/data/b1d2c3/fr/pro/dashboard.json',
-    '/_next/data/b1d2c3/api/user-storage.json',
-    '/_next/data/b1d2c3fr/pro/dashboard.json',
-    '/_next/data/b1d2c3/fr/pro/dashboard/x/..json',
+    '/_next/data/b1d2c3/fr/page.json',
+    '/_next/data/b1d2c3/fr/rubrique/page.json',
+    '/_next/data/b1d2c3fr/page.json',
+    '/_next/data/b1d2c3/fr/page/x/..json',
     '/_next/data',
     '/_next/data/',
-    '/_next/%64ata/b1d2c3/fr/pro/dashboard.json',
+    '/_next/%64ata/b1d2c3/fr/page.json',
     '/_next/%64%61%74%61/b1d2c3/fr.json',
     '/%5Fnext/data/b1d2c3/fr.json',
     '/_next%2Fdata/b1d2c3/fr.json',
@@ -33,6 +34,28 @@ describe('cheminRefuse : requêtes de données du Pages Router (aucun dossier pa
     expect(cheminRefuse(requete(chemin, { method: 'POST', body: '{}', headers: { 'next-action': 'a1b2' } }))).toBe(true)
     expect(cheminRefuse(requete(chemin, { headers: BORDURE }))).toBe(true)
   })
+})
+
+describe('cheminRefuse : paramètre __nextDataReq (posé par OpenNext après le Worker, jamais par un client)', () => {
+  it.each([
+    '/pt/servicos/canalizador-porto?__nextDataReq=1',
+    '/pt/servicos/canalizador-porto/?__nextDataReq=1',
+    '/fr?%5F%5FnextDataReq=1',
+    '/fr/?%5F%5FnextDataReq=1',
+    '/pt?a=1&__nextDataReq=0',
+    '/pt/?a=1&__nextDataReq=0',
+    '/api/health?__nextDataReq=',
+  ])('refuse %s, avec ou sans cf-ray', (chemin) => {
+    expect(cheminRefuse(requete(chemin))).toBe(true)
+    expect(cheminRefuse(requete(chemin, { headers: BORDURE }))).toBe(true)
+  })
+
+  it.each(['/pt/?nextDataReq=1', '/pt/?a=__nextDataReq', '/pt/?utm_source=__nextDataReq%3D1'])(
+    'laisse passer %s (autre nom, ou valeur seulement)',
+    (chemin) => {
+      expect(cheminRefuse(requete(chemin))).toBe(false)
+    },
+  )
 })
 
 describe('cheminRefuse : /cdn-cgi/image/ (traité par la bordure en production)', () => {
@@ -74,7 +97,7 @@ describe('cheminRefuse : chemins servis par Vitfix, laissés passer', () => {
 describe('avecCheminsRefuses', () => {
   it('répond 404 sans appeler le gestionnaire enveloppé', async () => {
     const fetch = vi.fn(async () => new Response('page', { status: 200 }))
-    const reponse = await avecCheminsRefuses({ fetch }).fetch(requete('/_next/data/b1d2c3/fr/pro/dashboard.json'), {}, ctx)
+    const reponse = await avecCheminsRefuses({ fetch }).fetch(requete('/_next/data/b1d2c3/fr/page.json'), {}, ctx)
     expect(reponse.status).toBe(404)
     expect(fetch).not.toHaveBeenCalled()
   })
