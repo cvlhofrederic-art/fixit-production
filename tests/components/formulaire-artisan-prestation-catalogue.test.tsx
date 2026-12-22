@@ -5,7 +5,7 @@
 // montre ce prix, sinon la fourchette, sinon « Sur devis ». Avant : le minimum était pris comme prix HT avec la TVA, le
 // maximum comme prix sans TVA, et le menu montrait le minimum (« 0 € » pour une prestation sur devis).
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, within } from '@testing-library/react'
 import type { ArtisanBasic, ServiceBasic } from '@/lib/devis-types'
 import { formulaireIsoleParTest } from '../helpers/mocks-formulaires-devis'
 import { formatPrice } from '@/lib/utils'
@@ -66,6 +66,34 @@ describe('formulaire artisan — prestation choisie dans le catalogue', () => {
       monter(tvaEnabled)
       expect(await choisir(serviceId)).toBe(prix)
     })
+  })
+
+  // La fiche publique enregistre 0 quand le client ne donne pas la quantité (22/12/2026) : le prix d'une unité partait.
+  const demande = (price_ht: number, price_ttc: number) => ({ client_id: 'client-1', price_ht, price_ttc })
+  it.each([
+    ['demande sans montant, prix unique au catalogue : ce prix', 's-au-metre', demande(0, 0), '25', 'm² — Mètre carré', false],
+    ['demande sans montant, prix unique au catalogue, avec TVA : ce prix, hors taxe', 's-au-metre', demande(0, 0), '25', 'm² — Mètre carré', true],
+    ['demande sans montant, fourchette au catalogue : à chiffrer', 's-fourchette', demande(0, 0), '', 'f — Forfait', false],
+    ['demande au total de 10 m² : son maximum, au forfait', 's-facade', demande(250, 400), '400', 'f — Forfait', false],
+    ['demande au total de 50 m², avec TVA : ce total sans elle, au forfait', 's-au-metre', demande(1200, 1200), '1000', 'f — Forfait', true],
+    ['demande au prix de la prestation : son maximum, à l’unité', 's-facade', demande(25, 40), '40', 'm² — Mètre carré', false],
+    ['rendez-vous saisi par le pro, tarif changé depuis : son prix, à l’unité', 's-au-metre', { price_ht: 20, price_ttc: 20 }, '20', 'm² — Mètre carré', false],
+  ])('« Importer une intervention », %s', async (_cas, service_id, rendezVous, prix, unite, tvaEnabled) => {
+    const catalogue = [...CATALOGUE,
+      { ...prestation('s-au-metre', 'Peinture', 25, 25), description: '[unit:m2|min:25|max:25]' },
+      { ...prestation('s-facade', 'Façade', 25, 40), description: '[unit:m2|min:25|max:40]' }]
+    const { name } = catalogue.find(s => s.id === service_id) as ServiceBasic
+    render(<DevisFactureForm artisan={ARTISAN} services={catalogue} onBack={vi.fn()} initialData={{ docType: 'devis', tvaEnabled } as never}
+      bookings={[{ id: 'b1', status: 'confirmed', service_id, services: { name }, ...rendezVous }]} />)
+    const menu = screen.getByDisplayValue('devis.quickImportPlaceholder') as HTMLSelectElement
+    // Le menu ne montre un montant que s'il y en a un.
+    expect(menu.options[1].textContent?.includes('€')).toBe(rendezVous.price_ttc > 0)
+    fireEvent.change(menu, { target: { value: 'b1' } })
+    // L'intitulé va aussi dans le titre du document.
+    await screen.findAllByDisplayValue((valeur) => valeur.startsWith(name))
+    expect((screen.getByTitle(PRIX_LIGNE) as HTMLInputElement).value).toBe(prix)
+    const rangee = screen.getByTitle(PRIX_LIGNE).closest('tr') as HTMLElement
+    expect(within(rangee).getByDisplayValue(unite)).toBeInTheDocument()
   })
 
   it('menu : le prix repris par la ligne, sinon la fourchette, sinon « Sur devis »', () => {

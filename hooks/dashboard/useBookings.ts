@@ -2,6 +2,8 @@
 
 import { useState, useCallback, useMemo } from 'react'
 import { supabase } from '@/lib/supabase'
+import { coordonneesDeLaNote } from '@/lib/coordonnees-client'
+import { prixUniqueDuCatalogue } from '@/lib/devis-prerempli'
 import { parseServiceRange } from '@/lib/service-utils'
 import { devisLinkFields } from '@/lib/devis-utils'
 import { formaterDateCourte } from '@/lib/dates/date-courte'
@@ -45,9 +47,8 @@ export function useBookings(
     try { existing = JSON.parse(localStorage.getItem(storageKey) || '[]') } catch {}
 
     const notes = booking.notes || ''
-    const clientName = notes.match(/Client:\s*([^|.\n]+)/i)?.[1]?.trim() || booking.client_name || ''
-    const clientPhone = notes.match(/T[ée]l(?:[ée]phone)?:\s*([^|.\n]+)/i)?.[1]?.trim() || ''
-    const clientEmail = notes.match(/Email:\s*([^|.\n]+)/i)?.[1]?.trim() || ''
+    const { nom, telephone: clientPhone, email: clientEmail } = coordonneesDeLaNote(notes)
+    const clientName = nom || booking.client_name || ''
     const clientSiret = notes.match(/SIRET:\s*([^|.\n]+)/i)?.[1]?.trim() || ''
     const clientType = notes.match(/Type:\s*([^|.\n]+)/i)?.[1]?.trim() || ''
 
@@ -166,23 +167,25 @@ export function useBookings(
   ) => {
     const langue = options.langueDocument ?? (isPt ? 'pt' : 'fr')
     const serviceName = booking.services?.name || (langue === 'pt' ? 'Serviço' : 'Prestation')
-    const priceHT = booking.price_ht || 0
-    const notesStr = booking.notes || ''
-    const clientName = notesStr.match(/Client:\s*([^|.\n]+)/i)?.[1]?.trim() || ''
-    const clientPhone = notesStr.match(/T[ée]l(?:[ée]phone)?:\s*([^|.\n]+)/i)?.[1]?.trim() || ''
-    const clientEmail = notesStr.match(/Email:\s*([^|.\n]+)/i)?.[1]?.trim() || ''
-    const cleanNotes = notesStr.replace(/Client:\s*[^|.\n]+/i, '').replace(/T[ée]l(?:[ée]phone)?:\s*[^|.\n]+/i, '').replace(/Email:\s*[^|.\n]+/i, '').replace(/\|/g, '').trim()
+    const { nom: clientName, telephone: clientPhone, email: clientEmail, reste } = coordonneesDeLaNote(booking.notes)
 
     const linkedService = services.find(s => s.id === booking.service_id)
+    // Montant de la demande : son minimum, ou son maximum si la prestation n'a que lui. Sans montant (quantité non
+    // donnée) : prix unique du catalogue, sinon 0, à chiffrer.
+    const montant = booking.price_ht || booking.price_ttc
+    const priceHT = montant || prixUniqueDuCatalogue(linkedService)
     let lineUnit = 'u'
     if (linkedService) {
       const { unit: svcUnit } = parseServiceRange(linkedService)
+      // Unités du catalogue (artisan et société BTP) écrites comme dans les formulaires de devis ; les autres le sont déjà.
       const unitMap: Record<string, string> = {
-        'm2': 'm²', 'ml': 'ml', 'm3': 'm³', 'heure': 'h',
-        'forfait': 'forfait', 'unite': 'u', 'arbre': 'u',
-        'tonne': 'kg', 'kg': 'kg', 'lot': 'lot',
+        'm²': 'm2', 'm³': 'm3', 'heure': 'h', 'jour': 'j', 'semaine': 'sem',
+        'forfait': 'f', 'unite': 'u', 'arbre': 'u', 'tonne': 't',
       }
-      lineUnit = unitMap[svcUnit] || 'u'
+      // Demande d'un client à un autre montant que le prix de la prestation : un total (surface, panier), pas le prix
+      // d'une unité. Un rendez-vous du pro, sans compte client, garde l'unité : son tarif a pu changer depuis.
+      const estUnTotal = booking.client_id && montant && montant !== (linkedService.price_ht || linkedService.price_ttc)
+      lineUnit = estUnTotal ? 'f' : unitMap[svcUnit] ?? svcUnit
     }
 
     const defaultTvaRate = langue === 'pt' ? 23 : 10
@@ -205,7 +208,7 @@ export function useBookings(
       lines,
       notes: [
         noteDuRendezVous(booking, langue),
-        cleanNotes || '',
+        reste,
       ].filter(Boolean).join(' — '),
     }
     setConvertingDevis(devisData)

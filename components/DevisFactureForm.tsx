@@ -1083,14 +1083,18 @@ export default function DevisFactureForm({
       const serviceName = booking.services?.name || 'Prestation'
       const bookingPrice = booking.price_ttc || booking.price_ht || 0
       const mainTaxRate = locale === 'pt' ? 1.23 : 1.2
-      const linePrice = tvaEnabled ? Math.round((bookingPrice / mainTaxRate) * 100) / 100 : bookingPrice
+      const bookingPriceHT = tvaEnabled ? Math.round((bookingPrice / mainTaxRate) * 100) / 100 : bookingPrice
       const lineTva = tvaEnabled ? (locale === 'pt' ? 23 : 20) : 0
-      // Récupérer l'unité du service lié au booking
       const linkedService = services.find(s => s.id === booking.service_id)
-      const serviceUnit = parseServiceUnit(linkedService ?? null)
-      const serviceDesc = linkedService?.description?.trim()
-        ? `${serviceName}\n${linkedService.description.trim()}`
-        : serviceName
+      // Demande sans montant (quantité non donnée) : prix unique du catalogue, repris tel quel comme pour une prestation
+      // choisie (selectMotif), sinon 0, à chiffrer.
+      const linePrice = bookingPriceHT || prixUniqueDuCatalogue(linkedService)
+      // Unité de la prestation, sauf pour la demande d'un client à un autre montant : un total (surface, panier).
+      const estUnTotal = booking.client_id && booking.price_ttc && linkedService && booking.price_ttc !== linkedService.price_ttc
+      const serviceUnit = estUnTotal ? 'f' : parseServiceUnit(linkedService ?? null)
+      // Sans les étiquettes du catalogue, comme selectMotif : « [scope:mo] » s'imprimait sur le PDF remis au client.
+      const cleanDesc = linkedService?.description?.replace(/\s*\[[^\]]*\]/g, '').trim()
+      const serviceDesc = cleanDesc ? `${serviceName}\n${cleanDesc}` : serviceName
       setLines([{
         id: Date.now(),
         description: serviceDesc,
@@ -2280,7 +2284,7 @@ export default function DevisFactureForm({
                         <option value="">{t('devis.quickImportPlaceholder')}</option>
                         {recentBookings.map((b) => (
                           <option key={b.id} value={b.id}>
-                            {b.booking_date} {b.booking_time?.substring(0, 5)} – {b.services?.name || 'Prestation'} – {formatPrice(b.price_ttc ?? 0)}
+                            {b.booking_date} {b.booking_time?.substring(0, 5)} – {b.services?.name || 'Prestation'}{b.price_ttc ? ` – ${formatPrice(b.price_ttc)}` : ''}
                           </option>
                         ))}
                       </select>

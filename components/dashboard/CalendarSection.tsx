@@ -5,6 +5,7 @@ import { useTranslation, useLocale } from '@/lib/i18n/context'
 import { useThemeVars } from './useThemeVars'
 import ModaleAbsence, { type AbsenceForm } from './agenda/ModaleAbsence'
 import { cleDate } from '@/lib/agenda/dates'
+import { coordonneesDeLaNote } from '@/lib/coordonnees-client'
 import type { Artisan, Service, Booking } from '@/lib/types'
 
 interface NewRdvForm {
@@ -247,7 +248,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
                                 <div>{b.booking_time?.substring(0, 5)}</div>
                                 {b.duration_minutes && <div>{b.duration_minutes} min</div>}
                               </div>
-                              {b.price_ttc && <span className="v22-amount" style={{ flexShrink: 0 }}>{formatPrice(b.price_ttc)}</span>}
+                              {!!b.price_ttc && <span className="v22-amount" style={{ flexShrink: 0 }}>{formatPrice(b.price_ttc)}</span>}
                             </div>
                           )
                         })}
@@ -575,11 +576,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
 
                 {/* Infos client structurées */}
                 {(() => {
-                  const notes = selectedBooking.notes || ''
-                  const clientName = notes.match(/Client:\s*([^|.\n]+)/i)?.[1]?.trim() || ''
-                  const clientPhone = notes.match(/T[ée]l(?:[ée]phone)?:\s*([^|.\n]+)/i)?.[1]?.trim() || ''
-                  const clientEmail = notes.match(/Email:\s*([^|.\n]+)/i)?.[1]?.trim() || ''
-                  const cleanNotes = notes.replace(/Client:\s*[^|.\n]+/i, '').replace(/T[ée]l(?:[ée]phone)?:\s*[^|.\n]+/i, '').replace(/Email:\s*[^|.\n]+/i, '').replace(/\|/g, '').trim()
+                  const { nom: clientName, telephone: clientPhone, email: clientEmail, reste: cleanNotes } = coordonneesDeLaNote(selectedBooking.notes)
                   return (
                     <>
                       {/* Tableau client */}
@@ -608,7 +605,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
                           </>}
                           <div style={{ padding: '6px 10px', background: tv.bg, fontWeight: 500, borderBottom: `1px solid ${tv.border}` }}>{isPt ? 'Morada' : 'Adresse'}</div>
                           <div style={{ padding: '6px 10px', borderBottom: `1px solid ${tv.border}` }}>{selectedBooking.address || (isPt ? 'Não indicado' : 'Non renseignée')}</div>
-                          {selectedBooking.price_ttc && <>
+                          {!!selectedBooking.price_ttc && <>
                             <div style={{ padding: '6px 10px', background: tv.bg, fontWeight: 500 }}>{isPt ? 'Valor' : 'Montant'}</div>
                             <div style={{ padding: '6px 10px', fontWeight: 700, color: tv.green }}>{formatPrice(selectedBooking.price_ttc)}</div>
                           </>}
