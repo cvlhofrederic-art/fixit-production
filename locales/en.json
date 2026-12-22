@@ -1396,7 +1396,20 @@
     },
     "protection": {
       "title": "Data protection",
-      "p1": "Vitfix implements appropriate technical and organisational measures to protect your personal data against any unauthorised access, alteration, disclosure or destruction. Our servers are hosted by Cloudflare (SOC 2 certified) and our databases by Supabase with encryption at rest."
+      "p1": "Vitfix implements appropriate technical and organisational measures to protect your personal data against any unauthorised access, alteration, disclosure or destruction. Our servers are hosted by Cloudflare (SOC 2 certified) and our databases by Supabase with encryption at rest.",
+      "subProcessorsTitle": "Processors and third-party services",
+      "subProcessorsIntro": "Your data may be processed by the following processors, as part of the operation of the platform:",
+      "subProcessorCloudflare": "Cloudflare (website hosting and delivery, United States)",
+      "subProcessorSupabase": "Supabase (database and authentication, Frankfurt, European Union; its support team may access it from the United States and Singapore)",
+      "subProcessorStripe": "Stripe (payment processing, Ireland)",
+      "subProcessorSentry": "Sentry (error monitoring, United States)",
+      "subProcessorResend": "Resend (sending of transactional emails, United States)",
+      "subProcessorUpstash": "Upstash (rate limiting and caching, United States)",
+      "subProcessorLangfuse": "Langfuse (AI quality monitoring, Germany)",
+      "subProcessorDocuseal": "Docuseal (electronic signature of documents, United States)",
+      "subProcessorGroq": "Groq (AI inference infrastructure for the conversational agents, United States)",
+      "subProcessorTavily": "Tavily (web search for the AI materials agent, United States)",
+      "subProcessorOpenrouter": "OpenRouter (backup LLM provider for the AI agents, United States)"
     },
     "rights": {
       "title": "Your rights",
@@ -1429,7 +1442,9 @@
     },
     "retention": {
       "title": "Retention period",
-      "p1": "Your personal data is kept for as long as necessary for the purposes for which it was collected. Account data is kept for the entire duration of your registration and deleted within 30 days after the deletion of your account."
+      "p1": "Your personal data is kept for as long as necessary for the purposes for which it was collected. Account data is kept for the entire duration of your registration and deleted within 30 days after the deletion of your account.",
+      "exceptions": "The exceptions include quotes, invoices and other accounting documents, which are kept for 10 years as required by law, and the security log (date and IP address of sensitive account operations), which is kept for 1 year. What is deleted and what is kept is described in detail on the page",
+      "lienSuppression": "Delete your Vitfix Pro account (in Portuguese)"
     },
     "contact": {
       "title": "Contact",
