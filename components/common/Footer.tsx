@@ -2,7 +2,7 @@
 
 import { useTranslation, useLocale } from '@/lib/i18n/context'
 import { LOCALE_FLAGS, LOCALE_NAMES } from '@/lib/i18n/config'
-import { cheminEntetePied } from '@/lib/i18n/liens-entete-pied'
+import { cheminEntetePied, mentionPagePt, type LienEntetePied } from '@/lib/i18n/liens-entete-pied'
 import LocaleLink from '@/components/common/LocaleLink'
 
 // Liens rendus seulement en FR et PT : plan du site ; hub des villes (phase 1 SEO PT, point 1.8) et hubs de section
@@ -19,6 +19,14 @@ export default function Footer() {
   const { t } = useTranslation()
   const locale = useLocale()
   const lp = (key: keyof typeof localePaths) => localePaths[key][locale as keyof (typeof localePaths)[typeof key]] || localePaths[key]['fr']
+  // Lien rendu dans toutes les langues, suivi de « (PT) » s'il mène à une page en portugais.
+  const lien = (cle: LienEntetePied, libelle: string) => (
+    <li>
+      <LocaleLink href={cheminEntetePied(cle, locale)} className="text-white/50 no-underline text-[0.88rem] hover:text-white transition-colors">
+        {t(libelle)}{mentionPagePt(cle, locale)}
+      </LocaleLink>
+    </li>
+  )
 
   return (
     <footer className="bg-dark pt-14 pb-8 px-[5%] text-white/50">
@@ -41,26 +49,14 @@ export default function Footer() {
               {t('footer.forIndividuals')}
             </h2>
             <ul className="list-none flex flex-col gap-2.5">
-              <li>
-                <LocaleLink href={cheminEntetePied('recherche', locale)} className="text-white/50 no-underline text-[0.88rem] hover:text-white transition-colors">
-                  {t('footer.findArtisan')}
-                </LocaleLink>
-              </li>
+              {lien('recherche', 'footer.findArtisan')}
               <li>
                 <LocaleLink href="/#how" className="text-white/50 no-underline text-[0.88rem] hover:text-white transition-colors">
                   {t('footer.howItWorks')}
                 </LocaleLink>
               </li>
-              <li>
-                <LocaleLink href={cheminEntetePied('tarifs', locale)} className="text-white/50 no-underline text-[0.88rem] hover:text-white transition-colors">
-                  {t('footer.pricing')}
-                </LocaleLink>
-              </li>
-              <li>
-                <LocaleLink href={cheminEntetePied('avis', locale)} className="text-white/50 no-underline text-[0.88rem] hover:text-white transition-colors">
-                  {t('footer.reviews')}
-                </LocaleLink>
-              </li>
+              {lien('tarifs', 'footer.pricing')}
+              {lien('avis', 'footer.reviews')}
               {locale === 'pt' && (
                 <>
                   <li>
@@ -94,26 +90,10 @@ export default function Footer() {
               {t('footer.forArtisans')}
             </h2>
             <ul className="list-none flex flex-col gap-2.5">
-              <li>
-                <LocaleLink href={cheminEntetePied('devenirPartenaire', locale)} className="text-white/50 no-underline text-[0.88rem] hover:text-white transition-colors">
-                  {t('footer.becomePartner')}
-                </LocaleLink>
-              </li>
-              <li>
-                <LocaleLink href={cheminEntetePied('offresPro', locale)} className="text-white/50 no-underline text-[0.88rem] hover:text-white transition-colors">
-                  {t('footer.offers')}
-                </LocaleLink>
-              </li>
-              <li>
-                <LocaleLink href={cheminEntetePied('connexion', locale)} className="text-white/50 no-underline text-[0.88rem] hover:text-white transition-colors">
-                  {t('footer.login')}
-                </LocaleLink>
-              </li>
-              <li>
-                <LocaleLink href={cheminEntetePied('faqPro', locale)} className="text-white/50 no-underline text-[0.88rem] hover:text-white transition-colors">
-                  {t('footer.faq')}
-                </LocaleLink>
-              </li>
+              {lien('devenirPartenaire', 'footer.becomePartner')}
+              {lien('offresPro', 'footer.offers')}
+              {lien('connexion', 'footer.login')}
+              {lien('faqPro', 'footer.faq')}
             </ul>
           </div>
 
@@ -123,31 +103,11 @@ export default function Footer() {
               {t('footer.legal')}
             </h2>
             <ul className="list-none flex flex-col gap-2.5">
-              <li>
-                <LocaleLink href={cheminEntetePied('mentionsLegales', locale)} className="text-white/50 no-underline text-[0.88rem] hover:text-white transition-colors">
-                  {t('footer.legalNotice')}
-                </LocaleLink>
-              </li>
-              <li>
-                <LocaleLink href={cheminEntetePied('cgu', locale)} className="text-white/50 no-underline text-[0.88rem] hover:text-white transition-colors">
-                  {t('footer.terms')}
-                </LocaleLink>
-              </li>
-              <li>
-                <LocaleLink href={cheminEntetePied('confidentialite', locale)} className="text-white/50 no-underline text-[0.88rem] hover:text-white transition-colors">
-                  {t('footer.privacy')}
-                </LocaleLink>
-              </li>
-              <li>
-                <LocaleLink href={cheminEntetePied('cookies', locale)} className="text-white/50 no-underline text-[0.88rem] hover:text-white transition-colors">
-                  {t('footer.cookies')}
-                </LocaleLink>
-              </li>
-              <li>
-                <LocaleLink href={cheminEntetePied('contact', locale)} className="text-white/50 no-underline text-[0.88rem] hover:text-white transition-colors">
-                  {t('footer.contact')}
-                </LocaleLink>
-              </li>
+              {lien('mentionsLegales', 'footer.legalNotice')}
+              {lien('cgu', 'footer.terms')}
+              {lien('confidentialite', 'footer.privacy')}
+              {lien('cookies', 'footer.cookies')}
+              {lien('contact', 'footer.contact')}
               {(locale === 'fr' || locale === 'pt') && (
                 <li>
                   <LocaleLink href={lp('sitemap')} className="text-white/50 no-underline text-[0.88rem] hover:text-white transition-colors">

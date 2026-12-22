@@ -55,3 +55,8 @@ export function cheminEntetePied(lien: LienEntetePied, locale: string): string {
   const chemins: CheminsParLangue = LIENS_ENTETE_PIED[lien]
   return isValidLocale(locale) ? chemins[locale] : `/fr${chemins.fr}`
 }
+
+/** « (PT) » après le libellé d'un lien qui mène d'une page EN, NL ou ES à une page en portugais ; vide sinon. */
+export function mentionPagePt(lien: LienEntetePied, locale: string): string {
+  return cheminEntetePied(lien, locale).startsWith('/pt/') ? ' (PT)' : ''
+}
