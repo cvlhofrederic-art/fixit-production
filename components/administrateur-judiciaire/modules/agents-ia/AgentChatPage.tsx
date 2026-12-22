@@ -10,6 +10,7 @@ import { optionsAvecNom, useNomCoproSuivi } from '@/components/administrateur-ju
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
 import { useToast } from '@/components/administrateur-judiciaire/ui/toast'
 import { useAgentIA } from '@/components/administrateur-judiciaire/modules/agents-ia/useAgentIA'
+import { precisionEnvoiRefuse } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
 import { AGENT_PAR_DOMAINE } from '@/lib/administrateur-judiciaire/ia/contexte-agent'
 import { MODE_ACTIF } from '@/lib/administrateur-judiciaire/mode'
 
@@ -168,13 +169,15 @@ export function AgentChatPage({
         donneesEcran,
         signal,
       })
-    } catch {
+    } catch (erreur) {
       if (signal.aborted) return null
-      if (MODE_ACTIF === 'reel') return `_${prenom} (IA) est momentanément indisponible. Réessayez dans un instant._`
+      // Envoi refusé par le contrôle final : le message existant, suivi des mots en cause (texte à valider).
+      const precision = precisionEnvoiRefuse(erreur)
+      if (MODE_ACTIF === 'reel') return `_${prenom} (IA) est momentanément indisponible.${precision || ' Réessayez dans un instant.'}_`
       push({
         kind: 'info',
         title: 'Réponse de démonstration',
-        desc: `${prenom} (IA) est momentanément indisponible : réponse type affichée.`,
+        desc: `${prenom} (IA) est momentanément indisponible : réponse type affichée.${precision}`,
       })
       return repondreAgentSimule(domain, texte, prenom)
     }

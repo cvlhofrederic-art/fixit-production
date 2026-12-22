@@ -3,37 +3,36 @@
  * module qui appelle ces deux routes (garde de sources : tests/administrateur-judiciaire/garde-envoi-ia.test.ts).
  *
  * Décision du 18/12/2026 : les pseudonymes sont posés ici, dans le navigateur, avec tous les noms de la base locale ;
- * le serveur ne doit plus voir les noms. Dans l'ordre, avant tout `fetch` :
+ * le serveur ne doit plus voir les noms. Décision du 19/12/2026 : « bloquer si doute ». Dans l'ordre, avant tout `fetch` :
  * 1. lecture des noms connus (db/noms-connus.ts, gardés en mémoire), plus les noms de l'écran et les champs de nom du
  *    contexte ;
- * 2. masquage des adresses e-mail (une adresse porte souvent le nom), lettres accentuées comprises dans la partie
+ * 2. nom du fichier d'une pièce (facture, devis) : jamais celui que l'utilisateur a choisi ; il part sous un nom
+ *    neutre, « Pièce 1 » suivi de son extension si elle est d'un format accepté ;
+ * 3. masquage des adresses e-mail (une adresse porte souvent le nom), lettres accentuées comprises dans la partie
  *    locale comme dans le domaine, à chaque endroit du corps (un objet référencé deux fois est lu deux fois) ;
  *    téléphones, IBAN et adresses postales restent masqués par le serveur ;
- * 3. nom du fichier d'une facture, adresses déjà masquées : « - », « _ » et « . » lus comme des espaces (un nom de
- *    fichier colle les mots : « 2026-12-Duffour.pdf »), sauf les traits d'union du mot composé d'un nom protégé
- *    (« Roc-sur-Mer » d'une copropriété, « Saint-Jean » d'une ville) ; pseudonymes sur toutes les chaînes des champs
- *    traités ; un nom de fichier où rien n'a été reconnu une fois décollé part tel qu'il a été choisi, lu lui aussi ;
- * 4. contrôle final : aucun nom complet connu ne reste dans ces champs, ses mots séparés par n'importe quels signes
- *    (hors fin de phrase), même collé à un chiffre, et aucune clé d'objet ne porte un nom que le remplacement aurait
- *    changé (un nom collé à une lettre, un nom d'un seul mot relié par un trait d'union ne sont pas vus) ;
- * 5. marqueur de protocole `pseudonymes: 1`, puis envoi.
- * Un échec à l'une de ces étapes : RIEN ne part (ErreurPreparationLocale, sans aucun nom dans son message).
+ * 4. pseudonymes sur toutes les chaînes des champs traités : seules les formes sûres d'un nom sont remplacées
+ *    (ia/pseudonymes.ts) ;
+ * 5. contrôle final qui bloque (ia/controle-envoi.ts) : si ce qui partirait porte encore un mot distinctif d'un nom
+ *    connu, deux mots voisins d'un même nom ou un nom dans une clé d'objet, RIEN ne part ;
+ * 6. marqueur de protocole `pseudonymes: 1`, puis envoi.
+ * Un échec à l'une de ces étapes : RIEN ne part (ErreurPreparationLocale, sans aucun nom dans son message ; les mots
+ * qui ont fait refuser l'envoi sont rendus à part, pour l'écran seulement).
  *
  * `retablir`, rendu avec la réponse, remet les vrais noms puis les adresses e-mail. La table de correspondance ne vit
  * que dans cette fermeture, le temps de l'appel : rien n'est écrit dans le stockage du navigateur, la base locale, le
  * journal ou une trace, et ce fichier n'écrit rien dans la console.
  *
  * Ce qui part encore en clair, par choix (limites écrites dans docs/administrateur-judiciaire/README.md) : la pièce
- * entière d'une facture (`fichier`), les noms et adresses des copropriétés, un nom écrit seul en minuscules, un nom
- * collé à une lettre, un nom d'un seul mot relié par un trait d'union, un nom absent de la base et cité sans
- * civilité.
+ * entière d'une facture (`fichier`), les noms et adresses des copropriétés, un prénom courant cité seul, un nom collé
+ * en minuscules à un mot étranger, un nom absent de la base et cité sans civilité.
  */
+import { bloque, motsEnCause } from '@/lib/administrateur-judiciaire/ia/controle-envoi'
 import { lireNomsConnus } from '@/lib/administrateur-judiciaire/db/noms-connus'
 import {
   completerRepertoire,
   contientNomComplet,
   creerRepertoireNoms,
-  estComposeProtege,
   pseudonymiserAvecRepertoire,
   type NomsConnus,
   type RepertoireNoms,
@@ -68,12 +67,40 @@ export interface ReponseIA {
   retablir: (texte: string) => string
 }
 
-/** Étape locale en échec : rien n'a été envoyé. Le message est fixe et ne porte aucun nom. */
+/**
+ * Étape locale en échec : rien n'a été envoyé. Le message est fixe et ne porte aucun nom (il peut atteindre un journal).
+ * Les mots qui ont fait refuser l'envoi ne sont lisibles que par `motsEnCause`, champ privé : ni `JSON.stringify` ni
+ * une trace ne les voient. Ils sont destinés à l'écran, qui les montre à la personne qui vient de les écrire.
+ */
 export class ErreurPreparationLocale extends Error {
-  constructor(readonly etape: 'noms' | 'remplacement' | 'controle') {
+  readonly #mots: readonly string[]
+
+  constructor(
+    readonly etape: 'noms' | 'remplacement' | 'controle',
+    mots: readonly string[] = [],
+  ) {
     super(`Préparation locale de l'envoi à l'IA impossible (${etape}) : rien n'a été envoyé`)
     this.name = 'ErreurPreparationLocale'
+    this.#mots = mots
   }
+
+  /** Mots restés lisibles après le remplacement (« Kervaliec », « Anne Le ») ; vide pour un autre échec. */
+  get motsEnCause(): readonly string[] {
+    return this.#mots
+  }
+}
+
+/** Nombre de mots cités dans le message d'un envoi refusé. */
+const MOTS_CITES_MAX = 3
+
+/**
+ * Précision à ajouter au message existant d'un envoi qui n'est pas parti, quand le contrôle final l'a refusé ; chaîne
+ * vide pour tout autre échec. TEXTE À VALIDER par le référent métier (décision du 19/12/2026).
+ */
+export function precisionEnvoiRefuse(erreur: unknown): string {
+  if (!(erreur instanceof ErreurPreparationLocale) || erreur.motsEnCause.length === 0) return ''
+  const cites = erreur.motsEnCause.slice(0, MOTS_CITES_MAX).map((mot) => `« ${mot} »`).join(', ')
+  return ` Rien n’a été envoyé, à cause d’un nom de la base resté lisible : ${cites}. Écrivez le nom complet, ou la civilité devant le nom.`
 }
 
 /** Répertoire de l'état courant de la base : reconstruit seulement quand la lecture rend une nouvelle liste. */
@@ -140,53 +167,14 @@ function masquerAdresses(aTraiter: Record<string, unknown>): { masque: Record<st
   return { masque: masque as Record<string, unknown>, jetons }
 }
 
-/** Extension d'un nom de fichier (« .pdf »), gardée telle quelle. */
-const EXTENSION = /\.[\p{L}\p{N}]{1,5}$/u
-/** « - », « _ » ou « . » collés à un mot ; entourés d'espaces (« A - B »), ils restent. */
-const LIAISON_DE_FICHIER = /(?<=[\p{L}\p{N}])[-_.\u2010\u2011]+|[-_.\u2010\u2011]+(?=[\p{L}\p{N}])/gu
-/** Mots reliés par des traits d'union (« Facture-Roc-sur-Mer »). */
-const MOTS_RELIES = /\p{L}+(?:[-\u2010\u2011]\p{L}+)+/gu
+/** Extension d'un format de pièce accepté par la route des outils : gardée, en minuscules. Toute autre fin de nom est retirée. */
+const EXTENSION = /\.(?:pdf|png|jpe?g|webp)$/i
 
 /**
- * Étendues, dans le radical, des mots composés qui s'écrivent tels quels dans un nom protégé (« Roc-sur-Mer » d'une
- * copropriété, « Saint-Jean » d'une ville) : la plus longue suite de mots d'abord.
+ * Nom neutre d'une pièce (décision du 19/12/2026) : le nom choisi par l'utilisateur porte souvent celui d'une personne
+ * (« Facture_Duffour.pdf »), collé à d'autres mots ; il ne part jamais. Un nom vide reste vide.
  */
-function composesProteges(radical: string, repertoire: RepertoireNoms): Array<readonly [number, number]> {
-  const etendues: Array<readonly [number, number]> = []
-  for (const relies of radical.matchAll(MOTS_RELIES)) {
-    const mots = [...relies[0].matchAll(/\p{L}+/gu)]
-    for (let i = 0; i < mots.length - 1; i++) {
-      for (let j = mots.length - 1; j > i; j--) {
-        const debut = relies.index + mots[i].index
-        const fin = relies.index + mots[j].index + mots[j][0].length
-        if (!estComposeProtege(repertoire, radical.slice(debut, fin))) continue
-        etendues.push([debut, fin])
-        i = j
-        break
-      }
-    }
-  }
-  return etendues
-}
-
-/**
- * Nom d'un fichier tel qu'il sera lu : ses mots décollés, pour qu'un nom d'un seul mot y soit reconnu comme dans une
- * phrase (« 2026-12-Duffour.pdf »). Le mot composé d'un nom protégé garde ses traits d'union (« PV_AG_Roc-sur-Mer.pdf » :
- * « Roc » n'y est pas le nom d'une personne). L'extension ne change pas. Se lit sur le nom dont les adresses e-mail sont
- * déjà masquées : un jeton « <email:…> » n'a ni « - », ni « _ », ni « . », il reste entier.
- */
-function nomDeFichierLisible(nom: string, repertoire: RepertoireNoms): string {
-  const extension = EXTENSION.exec(nom)?.[0] ?? ''
-  const radical = nom.slice(0, nom.length - extension.length)
-  const proteges = composesProteges(radical, repertoire)
-  const decolle = radical.replaceAll(LIAISON_DE_FICHIER, (liaison: string, position: number) =>
-    proteges.some(([debut, fin]) => position > debut && position < fin) ? liaison : ' ',
-  )
-  return decolle.trim() + extension
-}
-
-/** Champ provisoire : le nom du fichier tel qu'il a été choisi, lu lui aussi ; il ne part jamais. */
-const NOM_FICHIER_CHOISI = 'nomFichierChoisi'
+const nomNeutre = (nomFichier: string): string => (nomFichier.trim() === '' ? '' : `Pièce 1${(EXTENSION.exec(nomFichier.trim())?.[0] ?? '').toLowerCase()}`)
 
 interface Preparation {
   corps: Record<string, unknown>
@@ -195,23 +183,22 @@ interface Preparation {
 
 function preparer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms, nomsEcran: readonly string[]): Preparation {
   const telsQuels = Object.fromEntries(Object.entries(corps).filter(([champ]) => CHAMPS_ENVOYES_TELS_QUELS.has(champ)))
-  const aTraiter = Object.fromEntries(Object.entries(corps).filter(([champ]) => !CHAMPS_ENVOYES_TELS_QUELS.has(champ)))
+  const aTraiter = Object.fromEntries(
+    Object.entries(corps)
+      .filter(([champ]) => !CHAMPS_ENVOYES_TELS_QUELS.has(champ))
+      .map(([champ, valeur]) => [champ, champ === 'nomFichier' && typeof valeur === 'string' ? nomNeutre(valeur) : valeur]),
+  )
   let traite: Record<string, unknown>
   let retablirNoms: (texte: string) => string
   let jetons: Map<string, string>
   let repertoire: RepertoireNoms
   try {
-    // Adresses e-mail d'abord, sur le nom du fichier tel qu'il a été choisi : décollée, une adresse ne se lit plus.
+    // Adresses e-mail d'abord : une adresse porte souvent le nom.
     const { masque: sanitized, jetons: tokenMap } = masquerAdresses(aTraiter)
     const options = { contexte: estObjet(sanitized.contexte) ? sanitized.contexte : undefined, nomsEcran }
     repertoire = completerRepertoire(repertoireBase, options)
-    const nomFichier = typeof sanitized.nomFichier === 'string' ? sanitized.nomFichier : null
-    const nomLisible = nomFichier === null ? null : nomDeFichierLisible(nomFichier, repertoire)
-    const aLire = nomFichier === null ? sanitized : { ...sanitized, nomFichier: nomLisible, [NOM_FICHIER_CHOISI]: nomFichier }
-    const resultat = pseudonymiserAvecRepertoire(aLire, repertoire, options)
-    const { [NOM_FICHIER_CHOISI]: nomChoisiLu, ...lu } = resultat.donnees as Record<string, unknown>
-    // Rien n'a été reconnu dans le nom décollé : le nom choisi part, lu lui aussi (sans nom reconnu, il est intact).
-    traite = nomFichier !== null && lu.nomFichier === nomLisible ? { ...lu, nomFichier: nomChoisiLu } : lu
+    const resultat = pseudonymiserAvecRepertoire(sanitized, repertoire, options)
+    traite = resultat.donnees
     retablirNoms = resultat.retablir
     jetons = tokenMap
   } catch {
@@ -219,13 +206,15 @@ function preparer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms
     throw new ErreurPreparationLocale('remplacement')
   }
   let resteUnNom: boolean
+  let refuses: string[]
   try {
     resteUnNom = contientNomComplet(repertoire, traite)
+    refuses = motsEnCause(repertoire, traite).filter(bloque).map(({ mot }) => mot)
   } catch {
     // Contrôle impossible : même règle, rien ne part.
     throw new ErreurPreparationLocale('controle')
   }
-  if (resteUnNom) throw new ErreurPreparationLocale('controle')
+  if (resteUnNom || refuses.length > 0) throw new ErreurPreparationLocale('controle', refuses)
   return {
     corps: { ...telsQuels, ...traite, pseudonymes: 1 },
     retablir: (texte) => {

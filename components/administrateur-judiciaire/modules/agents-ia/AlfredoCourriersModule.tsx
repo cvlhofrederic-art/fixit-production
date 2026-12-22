@@ -16,6 +16,7 @@ import { useToast } from '@/components/administrateur-judiciaire/ui/toast'
 import { useAgentIA } from '@/components/administrateur-judiciaire/modules/agents-ia/useAgentIA'
 import { useCoproprietesAffichees } from '@/lib/administrateur-judiciaire/db/hooks'
 import { codeDeNomCopro, filtrerParCopro } from '@/lib/administrateur-judiciaire/domain/selection-copropriete'
+import { precisionEnvoiRefuse } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
 import { useCodeCoproCourant } from '@/lib/administrateur-judiciaire/selection'
 
 /**
@@ -56,8 +57,9 @@ export function AlfredoCourriersModule() {
       )
       setCourriels((liste) => liste.map((element) => (element.id === cible.id ? { ...element, draft: brouillon } : element)))
       push({ kind: 'success', title: 'Brouillon régénéré', desc: 'Proposition d’Alfredo à relire avant envoi' })
-    } catch {
-      push({ kind: 'info', title: 'Brouillon inchangé', desc: 'Alfredo (IA) est momentanément indisponible.' })
+    } catch (erreur) {
+      // Envoi refusé par le contrôle final : le message existant, suivi des mots en cause (texte à valider).
+      push({ kind: 'info', title: 'Brouillon inchangé', desc: `Alfredo (IA) est momentanément indisponible.${precisionEnvoiRefuse(erreur)}` })
     } finally {
       setRegeneration(false)
     }

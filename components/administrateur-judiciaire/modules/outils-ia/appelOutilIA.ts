@@ -7,7 +7,7 @@ import {
   type FactureExtraite,
   type TypeFichierFacture,
 } from '@/lib/administrateur-judiciaire/ia/outils'
-import { ErreurPreparationLocale, posterIA } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
+import { ErreurPreparationLocale, posterIA, precisionEnvoiRefuse } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
 
 /**
  * Appels des outils IA de la succursale (Claude, par la couche d'envoi ia/envoi-ia.ts) depuis les écrans :
@@ -45,15 +45,25 @@ export interface DemandeSaisieFacture {
 
 /**
  * Échec d'un outil IA : statut HTTP (0 : rien n'est revenu du serveur) et code d'erreur renvoyé par la route, ou
- * « reseau » (injoignable), « preparation_locale » (pseudonymes impossibles à poser : rien n'a été envoyé).
+ * « reseau » (injoignable), « preparation_locale » (pseudonymes impossibles à poser, ou envoi refusé par le contrôle
+ * final : rien n'a été envoyé). La précision d'un envoi refusé cite les mots en cause : champ privé, hors du message.
  */
 export class ErreurOutilIA extends Error {
+  readonly #precision: string
+
   constructor(
     readonly statut: number,
     readonly code: string | null,
+    precision = '',
   ) {
     super(`Outil IA indisponible (HTTP ${statut}${code ? `, ${code}` : ''})`)
     this.name = 'ErreurOutilIA'
+    this.#precision = precision
+  }
+
+  /** Suite du message d'échec quand le contrôle final a refusé l'envoi (« Rien n'a été envoyé… ») ; vide sinon. */
+  get precision(): string {
+    return this.#precision
   }
 }
 
@@ -67,7 +77,7 @@ async function appeler(
   } catch (erreur) {
     if (signal?.aborted) throw erreur
     // L'erreur locale ne porte aucun nom (message fixe) ; elle n'est pas une panne de réseau.
-    throw new ErreurOutilIA(0, erreur instanceof ErreurPreparationLocale ? 'preparation_locale' : 'reseau')
+    throw new ErreurOutilIA(0, erreur instanceof ErreurPreparationLocale ? 'preparation_locale' : 'reseau', precisionEnvoiRefuse(erreur))
   }
   const { statut, donnees, retablir } = reponse
   if (statut < 200 || statut > 299 || !donnees) {
@@ -110,6 +120,7 @@ export function messageErreurOutilIA(erreur: unknown): string {
     if (erreur.code === 'reponse_invalide') return 'La facture n’a pas pu être lue : vérifiez la qualité du fichier, puis réessayez.'
     if (erreur.code === 'fichier_illisible') return 'Fichier illisible ou corrompu : exportez-le à nouveau (PDF, PNG, JPEG ou WebP).'
     if (erreur.statut === 413) return 'Document trop volumineux pour l’assistant IA.'
+    if (erreur.precision) return `L’assistant IA est momentanément indisponible.${erreur.precision}`
   }
   return 'L’assistant IA est momentanément indisponible. Réessayez dans un instant.'
 }
