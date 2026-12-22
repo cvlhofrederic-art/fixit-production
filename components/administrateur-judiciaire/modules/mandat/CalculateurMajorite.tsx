@@ -115,10 +115,11 @@ function pastilleResultat({ adopte, aVerifier }: ResultatMajorite): { kind: stri
  * pour, « À vérifier » dès les deux tiers, et le résultat n'affiche plus le nombre de fiches comme un nombre de membres.
  *
  * Suite de #987 (réponse du référent métier du 09/12/2026, c3 B et c5 B ; réponses du 14/12/2026, d1 A, d2 A et d3 A) :
- * le champ du total s'appelle « Membres du syndicat (copropriétaires) », avec une aide dessous (ce champ et celui des
- * présents alignés par le haut) ; le sous-titre ne dit plus « N copropriétaires », le nombre de fiches n'est donné qu'une
- * fois, par la source ; une ligne orange signale un total saisi plus petit que les fiches enregistrées ; un nombre de
- * copropriétaires pour non entier est refusé, même sans total (message rouge, pas de résultat).
+ * le champ du total s'appelle « Membres du syndicat (copropriétaires) », avec une aide dessous (tous les champs de la
+ * rangée alignés par le haut : réponse du 18/12/2026, #1024 · c2 A) ; le sous-titre ne dit plus « N copropriétaires », le
+ * nombre de fiches n'est donné qu'une fois, par la source ; une ligne orange signale un total saisi plus petit que les
+ * fiches enregistrées ; un nombre de copropriétaires pour non entier est refusé, même sans total (message rouge, pas de
+ * résultat).
  */
 export function CalculateurMajorite({ voixTotales = 10000, membresTotaux = 0, source }: CalculateurMajoriteProps) {
   const [majorite, setMajorite] = useState<TypeMajorite>('art25'),
@@ -164,8 +165,6 @@ export function CalculateurMajorite({ voixTotales = 10000, membresTotaux = 0, so
           display: 'grid',
           gap: 4,
           fontSize: 12,
-          // Total et présents alignés par le haut : l'aide du total ne décale pas le champ des présents (#987 · d1 A).
-          ...(champ === 'membresSyndicat' || champ === 'membresVotants' ? { alignSelf: 'start' } : {}),
         }}
       >
         {libelle}
@@ -216,12 +215,14 @@ export function CalculateurMajorite({ voixTotales = 10000, membresTotaux = 0, so
       }
       icon="scale"
     >
+      {/* Tous les champs de la rangée alignés par le haut : l'aide du total ne fait descendre aucun champ placé sur la même
+          rangée (#987 · d1 A ; réponse du référent métier du 18/12/2026, #1024 · c2 A). */}
       <div
         style={{
           display: 'flex',
           gap: 14,
           flexWrap: 'wrap',
-          alignItems: 'end',
+          alignItems: 'start',
         }}
       >
         <label

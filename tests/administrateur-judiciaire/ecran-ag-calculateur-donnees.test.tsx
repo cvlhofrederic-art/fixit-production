@@ -254,7 +254,7 @@ describe('#987 · c5 B et d1 A — libellé et aide du champ du total', () => {
     expect(document.body.textContent).not.toContain(ANCIEN_TOTAL)
   })
 
-  it('aide sous le champ du total, texte exact, en gris 12 px, reliée au champ ; total et présents alignés par le haut', async () => {
+  it('aide sous le champ du total, texte exact, en gris 12 px, reliée au champ ; tous les champs de la rangée alignés par le haut', async () => {
     await rendre(<CalculateurMajorite voixTotales={10000} membresTotaux={10} />)
     expect(aideTotal()).toBeNull()
     choisir('art26')
@@ -267,10 +267,13 @@ describe('#987 · c5 B et d1 A — libellé et aide du champ du total', () => {
     expect(aide.style.fontSize).toBe('12px')
     expect(aide.style.color).toBe('var(--navy-500)')
     expect(aide.style.maxWidth).toBe('360px')
-    expect(labelDe(TOTAL).style.alignSelf).toBe('start')
-    expect(labelDe(VOTANTS).style.alignSelf).toBe('start')
-    // Les autres champs de la rangée restent alignés par le bas, comme avant.
-    for (const libelle of ['Voix pour', 'Voix contre', 'Abstentions', POUR]) expect(labelDe(libelle).style.alignSelf, libelle).toBe('')
+    // Réponse du référent métier du 18/12/2026 (#1024 · c2 A) : la rangée aligne tous ses champs par le haut, pour que
+    // l'aide du total ne fasse plus descendre un champ placé sur la même rangée (largeurs moyennes, 900 à 1 270 px).
+    const rangee = labelDe(TOTAL).parentElement as HTMLElement
+    expect(rangee.style.alignItems).toBe('start')
+    const champsDeLaRangee = ['Majorité', 'Voix pour', 'Voix contre', 'Abstentions', POUR, TOTAL, VOTANTS]
+    expect(Array.from(rangee.children)).toEqual(champsDeLaRangee.map(labelDe))
+    for (const libelle of champsDeLaRangee) expect(labelDe(libelle).style.alignSelf, libelle).toBe('')
     // Une seule aide : pas sur les autres champs.
     expect(screen.getAllByText(/^Membres du syndicat, présents ou non/)).toHaveLength(1)
   })
