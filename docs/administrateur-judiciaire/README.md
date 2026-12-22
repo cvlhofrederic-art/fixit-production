@@ -170,65 +170,92 @@ Ils changent un comportement visible ; ils ne seront corrigés qu'avec l'accord 
 Décision du 18/12/2026 : le serveur VitFix ne doit plus voir les noms des personnes. Avant tout envoi aux routes d'IA
 du module (`/api/administrateur-judiciaire/agent` et `/outils`), le navigateur remplace les noms par des pseudonymes
 (« Copropriétaire 1 », « Prestataire 2 », « Personne 3 ») et les remet dans la réponse affichée. Seul changement à
-l'écran : la phrase ajoutée au message d'indisponibilité quand un envoi est refusé (texte à valider).
+l'écran : la phrase ajoutée au message d'indisponibilité quand un envoi est refusé (texte à valider). Dans la page d'un
+agent, un tour refusé reste affiché mais n'est pas renvoyé avec les questions suivantes.
 
 | Étape | Fichier |
 |---|---|
 | Lecture de tous les noms de la base locale (copropriétaires, identités, prestataires et leurs contacts, magistrat et administrateurs du mandat, parties d'un sinistre, payeurs des relevés…), gardée en mémoire tant qu'aucune table lue n'a changé | `lib/administrateur-judiciaire/db/noms-connus.ts` |
 | Remplacement des formes sûres d'un nom, et rétablissement (fonctions pures) | `lib/administrateur-judiciaire/ia/pseudonymes.ts` |
 | Contrôle final : relit tout ce qui partirait et signale ce qui ressemble encore à un nom connu (fonction pure, écrite sans rien partager avec le remplacement) | `lib/administrateur-judiciaire/ia/controle-envoi.ts` |
-| Seul point d'envoi : nom neutre pour le fichier d'une pièce, adresses e-mail masquées, pseudonymes, contrôle final qui refuse l'envoi, marqueur `pseudonymes: 1` | `lib/administrateur-judiciaire/ia/envoi-ia.ts` |
+| Listes de mots qui ne désignent personne à eux seuls (185 prénoms courants, 122 mots de métier, 68 mots-outils) | `lib/administrateur-judiciaire/ia/mots-courants.ts` |
+| Seul point d'envoi : nom neutre pour le fichier d'une pièce, adresses e-mail masquées, pseudonymes, corps écrit une seule fois, contrôle final de ce corps qui refuse l'envoi, marqueur `pseudonymes: 1` | `lib/administrateur-judiciaire/ia/envoi-ia.ts` |
 | Contrôle du serveur : marqueur obligatoire, champs de nom du contexte au format d'un pseudonyme ; sinon 400, sans appel au modèle | `lib/administrateur-judiciaire/ia/format-pseudonymes.ts` |
 
 ### Conception : « bloquer si doute » (décision du 19/12/2026)
 
 Trois tours de correction n'avaient pas convergé : chaque règle qui rattrapait une forme de nom (mot seul avec une
 majuscule, nom sans sa forme juridique, mots reliés par une virgule) abîmait du texte ordinaire ailleurs. Le
-remplacement ne touche donc plus qu'aux formes qui ne peuvent pas être un texte ordinaire, et un contrôle final refuse
-l'envoi dès qu'il reste un doute. Un texte n'est plus jamais altéré à tort : au pire, il ne part pas.
+remplacement ne touche donc plus qu'aux formes qui ne peuvent presque jamais être un texte ordinaire, et un contrôle
+final refuse l'envoi dès qu'il reste un doute. Dans le doute, un texte ne part pas plutôt que d'être réécrit. Il reste
+des faux remplacements, rares et écrits en L15 : deux mots courants qui forment à eux deux le nom complet d'une fiche.
 
 **Ce qui est remplacé (formes sûres).** Dans toute casse, accents, ligatures et caractères invisibles normalisés :
 
-- le nom complet d'une fiche, dans l'ordre enregistré ou dans un autre ordre de ses mots, ses mots reliés par une
-  espace, un trait d'union, un tiret bas, une apostrophe ou un point collé (« Ondine Kervaliec », « KERVALIEC Ondine »,
-  « ondine_kervaliec », « ondine.kervaliec ») ; une initiale intercalée peut manquer (« Jean Duffour » pour « Jean P.
-  Duffour ») ; un sigle se lit avec ou sans ses points (« A.B.C. Plomberie », « ABC Plomberie »). Plusieurs mots à la
-  suite, tous du même nom : ce n'est pas un texte ordinaire ;
+- le nom complet d'une fiche, s'il a au moins deux mots, dans l'ordre enregistré ou dans un autre ordre de ses mots,
+  ses mots reliés par une espace, un trait d'union, un tiret bas, une apostrophe ou un point collé (« Ondine
+  Kervaliec », « KERVALIEC Ondine », « ondine_kervaliec », « ondine.kervaliec ») ; une initiale intercalée peut manquer
+  (« Jean Duffour » pour « Jean P. Duffour ») ; un sigle se lit avec ou sans ses points (« A.B.C. Plomberie », « ABC
+  Plomberie ») ;
 - une civilité suivie d'un nom (« Mme Kervaliec », « M. Le ») : la civilité désigne une personne, que le nom soit dans
-  la base ou non ;
+  la base ou non. Jamais une fonction (« M. Le Président », « Mme la Maire »), ni un repère après la lettre « M »
+  (« Bâtiment M Escalier B ») ;
 - la raison sociale d'un prestataire, avec sa forme juridique, ou sans elle s'il lui reste au moins deux mots hors
-  particules (« Atelier Brumaire », « Kerdraon et Fils », « Kerdraon & Fils ») ;
+  particules dont un qui n'est pas un mot de métier (« Atelier Brumaire », « Kerdraon et Fils ») ;
 - le libellé entier d'une source secondaire (payeur d'un relevé, libellé de couple « M. OU MME FALHUN CORENTIN », SCI
   avec sa forme juridique), et ses deux mots dans l'un ou l'autre ordre ;
 - un champ de nom du contexte, en entier, et un nom affiché par l'écran (`nomsEcran`) ;
 - une adresse e-mail, masquée par un jeton (elle porte souvent le nom).
 
-Ne sont plus remplacés, par choix : un mot seul du nom (nom de famille, prénom), même avec sa majuscule ; un ordre
-inverse qui s'ouvre par une particule (« Le Minh » pour « Minh Le » se lit aussi « le … ») ; un prestataire sans sa
-forme juridique quand il ne lui reste qu'un mot hors particules (« Le Goffic ») ; une personne morale qui n'est pas un
-prestataire sans sa forme juridique ; les mots d'un nom reliés par une virgule, une barre, « & », « + » ou un retour à
-la ligne. Toutes ces formes font refuser l'envoi (ci-dessous).
+Ne sont pas remplacés dans un texte, par choix : un mot seul du nom (nom de famille, prénom), même avec sa majuscule ;
+un nom enregistré d'un seul mot (prestataire « Horizon », « EDF » : ce peut être un mot ordinaire, « TOTAL HT ») ; une
+raison sociale faite de mots de métier, citée sans sa forme juridique (« sécurité incendie » pour « Sécurité Incendie
+SAS ») ; un libellé sans aucun mot propre (contact « Service dépannage ») ; un ordre inverse qui s'ouvre par une
+particule (« Le Minh » pour « Minh Le ») ; un prestataire sans sa forme juridique quand il ne lui reste qu'un mot hors
+particules (« Le Goffic ») ; une personne morale qui n'est pas un prestataire sans sa forme juridique ; les mots d'un
+nom reliés par une virgule, une barre, « & », « + » ou un retour à la ligne. Selon le cas, ces formes font refuser
+l'envoi ou partent comme du texte ordinaire (ci-dessous et L7).
 
-**Ce qui bloque (contrôle final).** Après le remplacement, toutes les chaînes et toutes les clés d'objet de ce qui
-partirait sont relues : question, historique, contexte, courriel, devis collé, résolutions et contexte du projet de PV.
-Le texte est décodé deux fois (octets « %20 », entités HTML, « \n » écrit en clair), ses balises sont retirées en toute
-casse, puis il est réduit à une suite de mots repliés ; tout ce qui n'est pas une lettre sépare deux mots, et un mot
-collé est coupé à sa majuscule (« FactureKervaliec »). L'envoi est refusé, avant tout appel réseau, s'il reste :
+Un nom protégé de plusieurs mots (copropriété, tribunal) est mis à l'abri avant tout remplacement : « Résidence Armel
+Moulin » reste entière quand « Armel Moulin » est aussi un copropriétaire.
 
-- un mot distinctif d'un nom connu : tout mot propre du nom d'une personne (nom de famille, prénom rare), le seul mot
-  propre d'une raison sociale (« Brumaire » d'« Atelier Brumaire SARL ») ;
+**Ce qui bloque (contrôle final).** Le corps de l'envoi est écrit une seule fois (`JSON.stringify`), et c'est ce texte,
+relu, qui est contrôlé puis posté. Toutes les chaînes et toutes les clés d'objet sont lues : question, historique,
+contexte, courriel, devis collé, résolutions et contexte du projet de PV, nom des copropriétés (`copropriete`,
+`coproprietes[].nom`). `agent`, `tache` et `dateDuJour` doivent avoir la forme d'un identifiant ou d'une date, sinon
+rien ne part. Ne sont pas lus : la pièce d'une facture (`fichier`) et l'adresse des copropriétés (L3, L5).
+
+Chaque texte est lu sous plusieurs lectures, et un nom vu dans une seule suffit à refuser : texte brut et texte décodé
+jusqu'au bout (octets « %20 », entités HTML, « \n » écrit en clair, texte de courriel « =C3=A9 », cinq passes au
+plus) ; balises retirées, remplacées par une espace, ou gardées ; points entre deux lettres gardés ou retirés ; mot
+coupé en fin de ligne recollé. Chaque lecture est réduite à une suite de mots repliés (minuscules, sans accents), une
+fois en coupant un mot collé à sa majuscule (« FactureKervaliec »), une fois sans le couper (« KErvaliec »,
+« McDonald »), et les morceaux voisins d'un mot collé sont recollés (« FactureMcDonald »). L'envoi est refusé, avant
+tout appel réseau, s'il reste :
+
+- un mot qui désigne à lui seul quelqu'un de la base. Pour une personne (copropriétaire, contact, artisan enregistré
+  sans forme juridique) : tout mot de son nom qui n'est ni un prénom courant ni un mot neutre, même si c'est un mot de
+  métier (« Charpentier », « Conseil », « Jardin ») ; son nom de famille même s'il est un prénom courant, quand la fiche
+  le montre par ses capitales (« MARTIN Paul ») ou par sa place (dernier mot) ; les deux mots quand la fiche n'est faite
+  que de prénoms courants sans indice (« Michel Simon »). Pour une société (forme juridique, ou prestataire dont le
+  nom porte un mot de métier) : son seul mot propre (« Brumaire » d'« Atelier Brumaire SARL »), ou son nom s'il n'a
+  qu'un mot (« EDF »). Le mot est aussi reconnu au pluriel (« les Kervaliecs ») et précédé d'une lettre collée
+  (« okervaliec ») ;
 - deux mots voisins d'un même nom, dans n'importe quel ordre, même si aucun ne bloque seul (« Anne Le », « net hall ») ;
 - plusieurs mots d'un même nom collés (« ondinekervaliec ») ;
 - le nom entier d'une fiche, mot à mot.
 
-Ne bloquent pas seuls : les particules et articles, les formes juridiques, les civilités, les mots-outils, une liste de
-mots de métier (« plomberie », « atelier »), une liste de prénoms courants (L7), et un nom protégé cité en entier
-(copropriété avec ou sans « Résidence », ville, tribunal). Un nom de famille qui est lui-même un mot neutre (« Le »,
-« Du ») ne bloque que par la règle des deux mots.
+Ne bloquent pas seuls : les particules et articles, les formes juridiques, les civilités, les mots-outils, un mot de
+métier dans le nom d'une société, un prénom courant qui n'est pas le nom de famille de sa fiche (L7), et un nom protégé
+cité en entier (copropriété avec ou sans « Résidence », ville, tribunal). Un nom de famille qui est lui-même un mot
+neutre (« Le », « Du ») ne bloque que par la règle des deux mots. Le prénom courant d'un payeur de relevé rattaché à un
+copropriétaire (« M MORLAIX PIERRE ») ne fait pas bloquer « pierre ».
 
 L'écran affiche alors le message d'indisponibilité qui existait déjà, complété d'une phrase qui cite jusqu'à trois
-mots en cause (texte à valider par le référent métier). Ces mots ne figurent ni dans le message de l'erreur, ni dans sa
-sérialisation, ni dans la console.
+mots en cause et dit où ils ont été lus : dans ce qui vient d'être écrit, plus haut dans la conversation, ou dans un
+texte de la base joint à la question (texte à valider par le référent métier). Ces mots ne figurent ni dans le message
+de l'erreur, ni dans sa sérialisation, ni dans la console. Dans la page d'un agent, la question refusée et la réponse
+affichée à sa place ne sont pas renvoyées avec les questions suivantes : la même question, récrite, part.
 
 **Nom du fichier d'une pièce** (facture, devis). Il ne part jamais : « Pièce 1 » suivi de l'extension si elle est d'un
 format accepté (`.pdf`, `.png`, `.jpg`, `.jpeg`, `.webp`).
@@ -254,12 +281,13 @@ Règles à tenir :
   civilité, casse, jointure par n'importe quel signe, chiffre collé, ligature, césure, adresse e-mail, nom de fichier,
   clé d'objet, mot seul), à chaque place d'une phrase et dans chaque canal. Chaque forme porte son issue attendue :
   - I1 : aucun fragment d'un nom ne part — il est remplacé, ou l'envoi est refusé avant `fetch` ;
-  - I2 : la réponse se rétablit exactement ;
+  - I2 : la réponse se rétablit exactement (la phrase entière est comparée, pas seulement le nom) ;
   - I3 : le nom exact d'une fiche l'emporte, deux personnes n'ont jamais le même pseudonyme ;
   - I4 : une forme sûre est remplacée et l'envoi part ; un texte sans nom connu part intact ;
   - I5 : un nom protégé (copropriété, ville, tribunal) n'est jamais altéré — au pire, l'envoi est refusé.
-  Soixante phrases ordinaires (procès-verbal, courriel, devis), choisies pour porter des homonymes de noms de la base,
-  mesurent les faux refus. Ce que les deux étapes ne voient pas y est écrit comme limite attendue, avec son numéro
+  Soixante-huit phrases ordinaires (procès-verbal, courriel, devis), choisies pour porter des homonymes de noms de la
+  base, mesurent les faux refus ; trente-six autres sont lues avec une base « réaliste » (les quarante noms de famille
+  les plus portés en France). Les deux mesures sont figées par un test (L14). Ce que les deux étapes ne voient pas y est écrit comme limite attendue, avec son numéro
   ci-dessous : une limite levée ou une fuite nouvelle fait échouer le corpus. Le corpus ne prouve rien sur une forme
   qu'il n'engendre pas.
 - Sabotage (`ia-envoi-sabotage.test.tsx`) : le contrôle final est rendu muet, tout le reste est réel ; plus de la
@@ -275,20 +303,21 @@ personne par recoupement. Ce n'est pas un avis juridique.
 
 | N° | Ce qui part encore en clair, ou ce qui peut surprendre |
 |---|---|
-| L1 | Formes qu'aucune des deux étapes ne voit ; elles partent. Un nom collé en minuscules à un mot étranger au nom (« facturekervaliec ») ; un nom épelé lettre à lettre (« K e r v a l i e c ») ; un nom écrit avec une lettre d'un autre alphabet qui lui ressemble. |
+| L1 | Formes qu'aucune des deux étapes ne voit ; elles partent. Un nom collé en minuscules à un mot étranger au nom (« facturekervaliec ») ; un nom épelé lettre à lettre, avec des espaces ou des tirets bas (« K e r v a l i e c », « K_e_r_v… ») ; un nom coupé par une espace (« Ker valiec ») ; un nom écrit avec une lettre d'un autre alphabet qui lui ressemble ; un texte encodé plus de cinq fois, ou par un autre codage que ceux lus (base64…). |
 | L2 | Dans un devis collé, un entrepreneur absent de la base et cité sans civilité n'est pas reconnu. |
 | L3 | La pièce entière d'une facture (image ou PDF) part telle quelle, avec les noms qu'elle porte. Son nom de fichier ne part jamais (« Pièce 1.pdf ») : le modèle ne peut plus s'en servir pour lire la facture, et la consigne qui lui parle de pseudonymes dans le nom du fichier est devenue sans objet (`prompts-outils.ts`, non modifiée ici). Aucun pseudonyme n'étant posé dans cet envoi, les champs que le modèle lit dans la pièce (fournisseur, libellé) reviennent avec les vrais noms. |
 | L4 | Un nom absent de la base et cité sans civilité, dans un texte libre ou dans la question, n'est pas reconnu. |
-| L5 | Les identifiants indirects restent en clair : copropriété, tribunal, numéro RG, lot, solde, dates. Les noms et adresses des copropriétés partent tels quels. |
+| L5 | Les identifiants indirects restent en clair : copropriété, tribunal, numéro RG, lot, solde, dates. Les noms et adresses des copropriétés partent tels quels. Le nom d'une copropriété est relu par le contrôle final ; son adresse ne l'est pas (une rue peut porter le nom d'une personne de la base). |
 | L6 | Un nom effacé de la base n'est plus reconnu, sauf avec sa civilité (le journal d'activité n'est pas lu). |
-| L7 | Mots d'un nom connu qui ne bloquent pas seuls ; cités seuls, ils partent. Un prénom courant, d'une liste de 185 (« Jean a rappelé hier ») : voir le point à valider sur le prénom seul. Un nom de famille qui est aussi un nom protégé (copropriétaire « Pierre Morlaix », ville « Morlaix » : « Morlaix a écrit hier » part ; « M. Morlaix » et « Pierre Morlaix » sont remplacés). Un nom de famille qui est un mot neutre (« Le » de « Minh Le »). Un mot d'une raison sociale qui a plusieurs mots propres (« Hall » de « Net Hall Propreté », « Vue » de « SCI Belle Vue »). Un mot de métier d'une raison sociale (« Atelier », « Plomberie »). Un mot d'une source « nom complet seulement » sans forme juridique ni mention de tête : payeur ou bénéficiaire d'un relevé, contact saisi sans civilité (« Trevoux » seul pour le payeur « TREVOUX YANNIG », « Lesneven » seul pour le contact « Gurvan Lesneven »). Rien ne distingue ces libellés d'un libellé ordinaire (« TOTAL », « Accueil ») ; précédé d'une civilité, le mot est remplacé, et deux mots voisins du libellé bloquent. |
+| L7 | Mots d'un nom connu qui ne bloquent pas seuls ; cités seuls, ils partent. Un prénom courant, d'une liste de 185 (« Jean a rappelé hier »), quand il n'est pas le nom de famille de sa fiche : voir le point à valider sur le prénom seul. Un nom de famille qui est aussi un nom protégé (copropriétaire « Pierre Morlaix », ville « Morlaix » : « Morlaix a écrit hier » part ; « M. Morlaix » et « Pierre Morlaix » sont remplacés), ou le nom d'un prestataire d'un seul mot qui est aussi une copropriété citée sans « Résidence » (« Horizon »). Un nom de famille qui est un mot neutre (« Le » de « Minh Le »). Un mot d'une raison sociale qui a plusieurs mots propres (« Hall » de « Net Hall Propreté », « Vue » de « SCI Belle Vue »). Un mot de métier d'une raison sociale (« Atelier », « Plomberie ») ; une raison sociale faite de mots de métier, citée sans sa forme juridique (« sécurité incendie »). Un artisan enregistré avec un mot de métier dans son nom (« Jean Lozach Couvreur ») est lu comme une société : son seul mot propre bloque (« Lozach »), pas son prénom. Un mot d'une source « nom complet seulement » sans forme juridique ni mention de tête : payeur ou bénéficiaire d'un relevé, contact saisi sans civilité (« Trevoux » seul pour le payeur « TREVOUX YANNIG », « Lesneven » seul pour le contact « Gurvan Lesneven »). Rien ne distingue ces libellés d'un libellé ordinaire (« TOTAL », « Accueil ») ; précédé d'une civilité, le mot est remplacé, et deux mots voisins du libellé bloquent. |
 | L8 | Téléphones, IBAN et adresses postales sont encore vus par le serveur, qui les masque avant le modèle. Les adresses e-mail sont masquées dans le navigateur, lettres accentuées comprises, dans la partie locale comme dans le domaine ; chaque adresse a son jeton, rétabli dans la réponse. Une adresse en clé d'objet n'est pas masquée : la clé fait refuser l'envoi si un nom s'y lit. |
 | L9 | Le serveur voit encore les pseudonymes, les soldes, les textes et, pour une facture, la pièce entière. |
 | L10 | Une page ouverte avant la mise en ligne est refusée par le serveur (400) : l'écran affiche le message d'indisponibilité existant jusqu'au rechargement. |
-| L11 | Le remplacement, le contrôle final et la lecture des noms se font dans le fil principal du navigateur (pas de Web Worker). Pire cas du remplacement tenu par un test : base de 1 000 noms et envoi d'environ 180 000 caractères, moins de 5 s exigées ; le contrôle final n'a pas de borne de temps propre. Les mesures hors Vitest du 19/12/2026 (environ 1,1 s à la première lecture) datent d'avant le contrôle final et n'ont pas été refaites. Lecture des noms : onze tables entières, dont toutes les écritures comptables, relues à la première question qui suit une écriture dans l'une de ces tables. Non mesuré dans un navigateur réel, ni en mémoire consommée. |
+| L11 | Le remplacement, le contrôle final et la lecture des noms se font dans le fil principal du navigateur (pas de Web Worker). Pire cas du remplacement tenu par un test : base de 1 000 noms et envoi d'environ 180 000 caractères, moins de 5 s exigées. Le contrôle final lit chaque texte sous plusieurs lectures (jusqu'à une vingtaine pour un texte qui porte des balises, des points entre lettres et des octets encodés) ; la recherche d'un nom collé est linéaire, et un test tient sous 200 ms un mot de 200 lettres répétées, avec un prestataire « A.A. Plomberie » (24 lettres prenaient 79 s avant la reprise du 22/12/2026). Il n'a pas d'autre borne de temps propre. Les mesures hors Vitest du 19/12/2026 (environ 1,1 s à la première lecture) datent d'avant le contrôle final et n'ont pas été refaites. Lecture des noms : onze tables entières, dont toutes les écritures comptables, relues à la première question qui suit une écriture dans l'une de ces tables. Non mesuré dans un navigateur réel, ni en mémoire consommée. |
 | L12 | Sources secondaires. Une source secondaire au nom d'une personne déjà connue, écrit dans l'autre ordre (copropriétaire « Jean Duffour », payeur « M DUFFOUR JEAN »), rejoint sa fiche : un seul pseudonyme, et le paiement est attribué à cette personne sans preuve qu'il s'agit d'elle. Deux fiches principales aux noms inversés restent deux personnes. Une personne citée par sa civilité et un nom qui n'est pas celui d'une fiche reconnue par ses parties (« Mme Le », « M. Lesneven » pour un contact saisi sans civilité) reçoit un autre pseudonyme que sa fiche ; la réponse rétablit ce qui a été écrit. |
 | L13 | Texte collé depuis un PDF : les ligatures (« ﬀ », « ﬁ ») et les césures invisibles sont traitées, dans le texte comme dans un nom enregistré. Un nom coupé par un trait d'union en fin de ligne (« Ker- » puis « valiec ») n'est pas remplacé : le contrôle final le recolle et refuse l'envoi. |
-| L14 | Faux refus : envois refusés alors qu'ils ne citent personne, ou qu'ils citent quelqu'un sous une forme qui n'est pas sûre. Mesure sur les soixante phrases ordinaires du corpus, choisies pour leurs homonymes (ce n'est pas un taux d'usage réel) : 13 refusées (22 %) ; 18 (30 %) si un prénom courant seul bloquait ; 23 (38 %) si tout mot propre d'une raison sociale bloquait seul. Cas connus : un mot courant qui est aussi un nom de famille de la base ou le seul mot propre d'un prestataire (« un roc » pour « Basile Roc », « un petit dégât » pour « Rose Petit », « couverture en zinc » pour « L'Atelier du Zinc », « le portail du parc » pour « SARL du Parc ») ; deux mots voisins qui sont ceux d'un même nom (« belle vue » pour « SCI Belle Vue », « rue Saint-Michel », « le Mont-Blanc », « Jean & Pierre » ou « Jean-Pierre » seul pour « Jean-Pierre Duffour ») ; un nom complet relié par une virgule ou une barre (« KERVALIEC, Ondine ») ; un prénom courant enregistré en dernier mot d'une fiche (« Roy Martin », « DUFFOUR Jean ») bloque seul, parce qu'il y tient la place du nom de famille. Dans tous ces cas, rien ne part et le texte n'est pas altéré ; il faut écrire le nom complet, ou la civilité devant le nom, ou reformuler. Conséquence la plus lourde : le contexte de la base part avec chaque question d'un agent. Un texte libre de la base (notification, motif du mandat, note) qui cite un nom de famille seul fait donc refuser toutes les questions tant qu'il n'est pas corrigé ; le message cite le mot, pas l'endroit où il se trouve. Une clé d'objet qui porte un nom bloque de la même façon (les écrans n'envoient que des noms de champ). |
+| L14 | Faux refus : envois refusés alors qu'ils ne citent personne, ou qu'ils citent quelqu'un sous une forme qui n'est pas sûre. Rien ne part et le texte n'est pas altéré ; il faut reformuler, ou écrire le nom complet ou la civilité devant le nom. Deux mesures, figées par un test ; aucune n'est un taux d'usage réel. (a) Soixante-huit phrases ordinaires choisies pour porter des homonymes de la base du corpus : 15 refusées (22 %) ; 20 (29 %) si un prénom courant seul bloquait ; 25 (37 %) si tout mot propre d'une raison sociale bloquait seul. (b) Trente-six phrases ordinaires écrites sans regarder la base, lues avec une base « réaliste » de quarante copropriétaires qui portent les quarante noms de famille les plus répandus en France : 10 refusées (28 %), à cause de cinq noms qui sont aussi des mots courants (« petit » 4 fois, « blanc » 3 fois, « fontaine », « roux », « bonnet »). Dans une copropriété où habite un « Petit » ou un « Blanc », toute phrase qui porte ce mot est refusée. Cas connus : un mot courant qui est aussi un nom de famille de la base ou le seul mot propre d'un prestataire (« un roc » pour « Basile Roc », « un petit dégât » pour « Rose Petit », « le moulin », « le charpentier », « couverture en zinc » pour « L'Atelier du Zinc », « le portail du parc » pour « SARL du Parc ») ; deux mots voisins qui sont ceux d'un même nom (« belle vue » pour « SCI Belle Vue », « rue Saint-Michel », « le Mont-Blanc », « Jean & Pierre » ou « Jean-Pierre » seul pour « Jean-Pierre Duffour ») ; un nom complet relié par une virgule ou une barre (« KERVALIEC, Ondine ») ; un prénom courant qui tient la place du nom de famille dans sa fiche (« Roy Martin », « DUFFOUR Jean », « MARTIN Paul ») ; les deux mots d'une fiche faite de deux prénoms courants (« Michel Simon » : « Michel » et « Simon » bloquent) ; un prestataire d'un seul mot cité dans un texte (« EDF relance ») : il n'a aucune forme remplacée dans un texte, il faut le citer autrement. Conséquence la plus lourde : le contexte de la base part avec chaque question d'un agent. Un texte libre de la base (notification, motif du mandat, note) qui porte un tel mot (« Fuite dans le petit local vélos ») fait donc refuser toutes les questions, même « Bonjour », tant qu'il n'est pas corrigé ; le message dit que le mot vient d'un texte de la base, sans nommer la fiche. Une clé d'objet qui porte un nom bloque de la même façon (les écrans n'envoient que des noms de champ). |
+| L15 | Faux remplacements : texte ordinaire réécrit à tort. Deux mots courants qui se suivent et forment, dans un ordre ou dans l'autre, le nom complet d'une fiche : « mosaïque rose petit format » et « le petit rosé du buffet » avec une copropriétaire « Rose Petit » partent sous la forme « Copropriétaire 1 » et reviennent avec le nom de la fiche. Une rue qui porte le nom complet d'une personne de la base (« 3 rue Armel Moulin ») part sous la forme « 3 rue Copropriétaire 1 » ; la réponse la rétablit telle quelle si elle était écrite dans l'ordre de la fiche, dans l'ordre de la fiche sinon. Rien ne fuit, mais le modèle lit une phrase fausse. Le corpus fige ces cas. |
 
 ## Suite prévue
 
