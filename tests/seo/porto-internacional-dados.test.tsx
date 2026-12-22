@@ -151,7 +151,7 @@ const INTERDITS: Array<[string, RegExp]> = [
   ['Golden Visa ou NHR', /golden[- ]?visa|\bNHR\b|non[- ]habitual|non habituel|residente (n[ãa]o|no) habitual|niet[- ]gewoon/i],
   ['marché affirmé', /retour sur investissement|terugverdientijd|amortizaci[óo]n|rental yields?|rendements? locatifs?|huurrendement|rentabilidad|excellent returns|most attractive|tourism demand|demande touristique|toerisme|demanda tur[íi]stica|destinos favoritos|fiscalit[ée]|fiscalidad/i],
   ['réseau ou popularité affirmés', /many of our|most of our|popular with|populairste|thousands|hundreds of|des milliers|milliers d.investisseurs|duizenden|honderden|miles de|cientos de|\bpopulaires?\b|\bpopular\b/i],
-  ['offre ou engagement non documentés', /key holding|spare key|\bkeys\b|\bclés\b(?! en main)|sleutelbeheer|reservesleutel|\bsleutels?\b|\bllaves\b|maintenance coordinator|recurring maintenance|rental management|gestion locative|verhuurbeheer|gesti[óo]n de alquiler|property management|gestion (de )?propri[ée]t[ée]|vastgoedbeheer|gesti[óo]n de (la )?propiedad|\bpay (only )?after\b|\bpackages?\b|\bformul(e|es|a|as)\b|f[óo]rmulas?\b|monthly or quarterly|mensuelles ou trimestrielles|maandelijkse of driemaandelijkse|mensuales o trimestrales|rapport annuel|jaarlijks rapport|informe anual/i],
+  ['offre ou engagement non documentés', /key holding|spare key|\bkeys\b|\bclés\b(?! en main)|sleutelbeheer|reservesleutel|\bsleutels?\b|\bllaves\b|maintenance coordinator|recurring maintenance|regular (?:upkeep|maintenance)|rental management|gestion locative|verhuurbeheer|gesti[óo]n de alquiler|property management|gestion (de )?propri[ée]t[ée]|vastgoedbeheer|gesti[óo]n de (la )?propiedad|\bpay (only )?after\b|\bpackages?\b|\bformul(e|es|a|as)\b|f[óo]rmulas?\b|monthly or quarterly|mensuelles ou trimestrielles|maandelijkse of driemaandelijkse|mensuales o trimestrales|rapport annuel|jaarlijks rapport|informe anual/i],
   ['documents promis en anglais (« English invoices »)', new RegExp(String.raw`\b(?:English(?:[- ]language)?(?: (?:and|or) Portuguese)?|bilingual|translated) ${DOCUMENT}\b|\bEnglish (?:version|copy) of (?:[\w'-]+ ){0,2}${DOCUMENT}\b`, 'i')],
   ['documents promis en anglais (« invoices in English »)', new RegExp(String.raw`(?:(?<!\b${EXPLICATION} (?:(?!(?:and|or|then|but|with|to(?! you\b))\b)[\w'-]+ |${DOCUMENT} (?:and|or) (?=(?:${DETERMINANT} (?:[\w'-]+ )?)?${DOCUMENT}\b)){0,6})\b${DOCUMENT}[,:]? |\b${DOCUMENT}[,:]? (?:is|are|(?:will|can)(?: (?:also|always))? (?:be|come)|comes?) )(?:(?:also|always|all|only|both|fully|entirely) )?in (?:both )?(?:Portuguese(?:,| and| or) (?:in )?)?(?:plain )?English\b`, 'i')],
   ['documents promis en anglais (« provided in English »)', new RegExp(String.raw`\b${DOCUMENT}\b(?:(?! (?:and|&) )[^.?!\n,;:]){0,40}\b(?:\w+ (?:and|&) )?(?:provided|issued|delivered|written|drafted|translated|sent|prepared|supplied|available|emailed) (?:(?:to|for) you )?(?:(?:only|entirely|fully) )?(?:in|into|to) (?:both )?(?:Portuguese (?:and|or) )?(?:plain )?English\b(?![- ]speak(?:ing|er))|\btranslat\w* (?:of )?(?:${DETERMINANT} )?(?:[\w'-]+ )?${DOCUMENT}\b[^.?!\n,;:]{0,30}\b(?:in|into|to) English\b`, 'i')],
@@ -267,7 +267,7 @@ describe('pages Porto du sitemap 3 : ni prix, ni certification, ni marché inven
       'Nosotros gestionamos los trámites', 'the Golden Visa programme', 'Met het Golden-Visa-programma', 'el régimen de residente no habitual',
       'strong rental yields (5-8% for Airbnb)', 'Many of our handymen specialize', 'Thousands of investors already trust us',
       'Des milliers de propriétaires', 'Key Holding Service', 'We hold a spare key for you', 'Pay only after the job is done',
-      'gestión de alquileres', 'Property Management', 'Entretien & Gestion de Propriété à Porto', 'Appartement Onderhoud & Vastgoedbeheer in Porto',
+      'Preventing expensive damage with regular upkeep', 'Regular maintenance visits', 'gestión de alquileres', 'Property Management', 'Entretien & Gestion de Propriété à Porto', 'Appartement Onderhoud & Vastgoedbeheer in Porto',
       'Mantenimiento y Gestión de Propiedad en Oporto',
       'Renovation takes 10-15 days', 'Erkend installateur', 'Electricistas acreditados', 'Travaux exigés par la loi',
       'exigidas por la ley', 'Een wettelijke controle', 'Fiscalité avantageuse', 'Le quartier le plus populaire', 'Un barrio muy popular',
@@ -330,7 +330,7 @@ describe('pages Porto du sitemap 3 : ni prix, ni certification, ni marché inven
     expect(permises.filter((formule) => interdits(formule).length > 0)).toEqual([])
     // Explication ou communication en anglais, sans document remis en anglais : ces tournures restent permises.
     const explications = [
-      'Prices explained in English before work begins.', 'Every job ends with a detailed invoice of the work carried out.',
+      'Prices explained in English before work begins.', 'Every job ends with a detailed invoice for the work carried out.',
       'Your quote, the work done and any inspection findings explained to you in English.',
       'From booking to follow-up, our team communicates with you in English.',
       'No. Our team speaks English and handles your request in English, from booking to completion.',
@@ -445,6 +445,30 @@ describe('pages Porto du sitemap 3 : ni prix, ni certification, ni marché inven
       manquants: lus.filter(([, texte, attendu]) => !texte.includes(attendu)).map(([ou, , attendu]) => `${ou} : ${attendu}`),
       organisateur: [...new Set(lus.filter(([, texte]) => ORGANISATEUR.test(texte)).map(([ou]) => ou))],
     }).toEqual({ manquants: [], organisateur: [] })
+  })
+
+  it('« RC Pro », abréviation française : précédée de son nom en clair sur les pages anglaises, néerlandaises et espagnoles', () => {
+    const EN_CLAIR = /(?:professional liability insurance|beroepsaansprakelijkheidsverzekering|responsabilidad civil profesional) \(RC Pro\)/g
+    const seules = PAGES.filter((page) => !page.canonicalPath.startsWith('/fr/')).flatMap((page) =>
+      textes(page)
+        .filter(([, texte]) => texte.replace(EN_CLAIR, '').includes('RC Pro'))
+        .map(([champ]) => `${page.canonicalPath} ${champ}`),
+    )
+    expect(seules).toEqual([])
+  })
+
+  it('pages néerlandaises : aucun rapport annoncé en anglais', () => {
+    const RAPPORT_EN_ANGLAIS =
+      /(?:rapport(?:en)?|verslag(?:en)?|gerapporteerd)\b[^.\n]*\bin het Engels\b|\bin het Engels gerapporteerd\b|\bEngels(?:e|talige) (?:foto)?(?:rapport|verslag)/i
+    for (const formule of ['fotorapporten via WhatsApp, in het Engels', 'Alles wordt in het Engels gerapporteerd', 'een kort verslag in het Engels', 'Engelstalige fotorapporten']) {
+      expect(formule).toMatch(RAPPORT_EN_ANGLAIS)
+    }
+    const trouves = NL_INVESTOR_PAGES.flatMap((page) =>
+      textes(page)
+        .filter(([, texte]) => RAPPORT_EN_ANGLAIS.test(texte))
+        .map(([champ]) => `${page.canonicalPath} ${champ}`),
+    )
+    expect(trouves).toEqual([])
   })
 
   it('pages d’entretien : autant de blocs qu’avant, aux contenus vrais (visites et réparations sur demande, WhatsApp)', () => {
