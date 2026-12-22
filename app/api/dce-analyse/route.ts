@@ -1,78 +1,66 @@
 import { NextResponse, type NextRequest } from 'next/server'
-import { getAuthUser } from '@/lib/auth-helpers'
+import { z } from 'zod'
+import { getAuthUser, isProSocieteRole } from '@/lib/auth-helpers'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { appelerIA, iaTexteDisponible } from '@/lib/ai/relais'
 import { logger } from '@/lib/logger'
 
 export const maxDuration = 30
 
-// ── Types ────────────────────────────────────────────────────────────────────
-
-interface Lot {
-  numero: string
-  intitule: string
-  montantEstime?: number
-  description?: string
-}
-
-interface CompanyData {
-  raisonSociale?: string
-  siret?: string
-  nif?: string
-  qualifications?: string[]
-  effectif?: number
-  caAnnuel?: number
-  references?: string[]
-  assuranceDecennale?: boolean
-  alvaraClasse?: string
-}
-
-interface DCERequest {
-  country: 'FR' | 'PT'
-  projectType: string
-  projectDescription: string
-  lots: Lot[]
-  budget: number
-  deadline: string
-  companyData?: CompanyData
-  documents?: string[]
-}
-
 // ── Validation ───────────────────────────────────────────────────────────────
+// Schéma borné (constat F16 du test d'intrusion du 18/12/2026) : chaque texte reçu part dans le prompt d'une
+// génération de 8 000 jetons ; lots, références et qualifications n'avaient aucune borne. Les bornes laissent passer
+// toute demande de l'écran Sous-traitance DC4 (components/dashboard/btp/SousTraitanceDC4Section.tsx). Les champs
+// inconnus (« designation » des lots envoyés par l'écran) sont écartés, comme avant ils étaient ignorés.
+
+const lotSchema = z.object({
+  numero: z.string().max(20),
+  intitule: z.string().max(300).optional(),
+  montantEstime: z.number().optional(),
+  description: z.string().max(500).optional(),
+})
+
+const companyDataSchema = z.object({
+  raisonSociale: z.string().max(200).optional(),
+  siret: z.string().max(20).optional(),
+  nif: z.string().max(20).optional(),
+  qualifications: z.array(z.string().max(200)).max(20).optional(),
+  effectif: z.number().optional(),
+  caAnnuel: z.number().optional(),
+  references: z.array(z.string().max(300)).max(20).optional(),
+  assuranceDecennale: z.boolean().optional(),
+  alvaraClasse: z.string().max(20).optional(),
+})
+
+const dceRequestSchema = z.object({
+  country: z.enum(['FR', 'PT']),
+  projectType: z.string().min(1).max(200),
+  projectDescription: z.string().min(1).max(5000),
+  lots: z.array(lotSchema).min(1).max(50),
+  budget: z.number().positive(),
+  deadline: z.string().min(1).max(50),
+  companyData: companyDataSchema.optional(),
+  documents: z.array(z.string().max(200)).max(30).optional(),
+})
+
+type DCERequest = z.infer<typeof dceRequestSchema>
+
+/** Message rendu pour le premier champ refusé par le schéma (sans détail interne). */
+const MESSAGES_CHAMP: Record<string, string> = {
+  country: 'country requis (FR ou PT)',
+  projectType: 'projectType requis (200 caractères au plus)',
+  projectDescription: 'projectDescription requis (max 5000 caractères)',
+  lots: 'lots requis (de 1 à 50 lots, textes bornés)',
+  budget: 'budget requis (nombre positif)',
+  deadline: 'deadline requis (date string)',
+  companyData: 'companyData invalide (textes trop longs ou listes de plus de 20 éléments)',
+  documents: 'documents invalide (30 noms de 200 caractères au plus)',
+}
 
 function validateDCERequest(body: unknown): { success: true; data: DCERequest } | { success: false; error: string } {
-  if (!body || typeof body !== 'object') {
-    return { success: false, error: 'Corps de requête invalide' }
-  }
-
-  const b = body as Record<string, unknown>
-
-  if (!b.country || !['FR', 'PT'].includes(b.country as string)) {
-    return { success: false, error: 'country requis (FR ou PT)' }
-  }
-  if (!b.projectType || typeof b.projectType !== 'string') {
-    return { success: false, error: 'projectType requis' }
-  }
-  if (!b.projectDescription || typeof b.projectDescription !== 'string') {
-    return { success: false, error: 'projectDescription requis' }
-  }
-  if ((b.projectDescription as string).length > 5000) {
-    return { success: false, error: 'projectDescription trop long (max 5000 caractères)' }
-  }
-  if (!Array.isArray(b.lots) || b.lots.length === 0) {
-    return { success: false, error: 'lots requis (tableau non vide)' }
-  }
-  if (b.lots.length > 50) {
-    return { success: false, error: 'Trop de lots (max 50)' }
-  }
-  if (typeof b.budget !== 'number' || b.budget <= 0) {
-    return { success: false, error: 'budget requis (nombre positif)' }
-  }
-  if (!b.deadline || typeof b.deadline !== 'string') {
-    return { success: false, error: 'deadline requis (date string)' }
-  }
-
-  return { success: true, data: b as unknown as DCERequest }
+  const lu = dceRequestSchema.safeParse(body)
+  if (lu.success) return { success: true, data: lu.data }
+  return { success: false, error: MESSAGES_CHAMP[String(lu.error.issues[0]?.path[0] ?? '')] ?? 'Corps de requête invalide' }
 }
 
 // ── System prompt ────────────────────────────────────────────────────────────
@@ -232,6 +220,8 @@ export async function POST(request: NextRequest) {
     // Auth
     const user = await getAuthUser(request)
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    // Réservé aux sociétés BTP, seules à avoir l'écran Sous-traitance DC4 (constat F16 : tout compte, client compris).
+    if (!isProSocieteRole(user)) return NextResponse.json({ error: 'Réservé aux comptes de société' }, { status: 403 })
 
     const rawBody = await request.json()
     const v = validateDCERequest(rawBody)

@@ -5,12 +5,8 @@
 import { cookies, headers } from 'next/headers'
 import type { Locale } from './config'
 import { DEFAULT_LOCALE, LOCALE_COOKIE, premiereLangueValide } from './config'
-import fr from '@/locales/fr.json'
-import pt from '@/locales/pt.json'
-import en from '@/locales/en.json'
-
-// NL and ES don't have full translations — they fall back to EN for UI
-const dictionaries: Record<Locale, Record<string, unknown>> = { fr, pt, en, nl: en, es: en }
+// Dictionnaires : NL et ES ne traduisent que l'interface commune, le reste reprend l'anglais.
+import { dictionaries } from './dictionnaires'
 
 // Langue d'un rendu serveur : celle du chemin d'abord (en-tête x-locale, posé par middleware.ts sur toute requête de
 // page, document comme fetch RSC d'une navigation côté client), puis le cookie. Le middleware ne pose le cookie que sur

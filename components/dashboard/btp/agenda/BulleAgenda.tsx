@@ -20,7 +20,7 @@ import {
   type ElementAgenda,
   type JalonChantier,
 } from '@/lib/btp/agenda-regles'
-import { cleDate } from '@/lib/agenda/dates'
+import { cleDate, dateLisible } from '@/lib/agenda/dates'
 import { semaineParDefaut } from '@/lib/btp/calendrier-obra'
 
 export interface ActionsBulle {
@@ -56,7 +56,7 @@ const STATUTS_CHANTIER_PT: Record<string, string> = {
 function Ligne({ libelle, children }: { libelle: string; children: React.ReactNode }) {
   return (
     <div style={{ display: 'grid', gridTemplateColumns: '96px 1fr', gap: 8, fontSize: 12, padding: '5px 0', borderBottom: '1px solid #F0F0F0' }}>
-      <div style={{ color: '#666', fontWeight: 500 }}>{libelle}</div>
+      <div style={{ color: 'var(--tv-text-secondary, #666)', fontWeight: 500 }}>{libelle}</div>
       <div style={{ color: '#1a1a1a', overflowWrap: 'anywhere' }}>{children}</div>
     </div>
   )
@@ -100,7 +100,7 @@ export default function BulleAgenda({ element, x, y, isPt, dateLocale, chantiers
     }
   }, [element.cle])
 
-  const dateLongue = (cle: string) => new Date(`${cle}T12:00:00`).toLocaleDateString(dateLocale, { weekday: 'long', day: 'numeric', month: 'long' })
+  const dateLongue = (cle: string) => dateLisible(cle, dateLocale)
 
   let icone = '🗓️'
   let entete = ''
@@ -126,18 +126,18 @@ export default function BulleAgenda({ element, x, y, isPt, dateLocale, chantiers
         {e.interlocuteur && <Ligne libelle={isPt ? 'Com' : 'Avec'}>{e.interlocuteur}</Ligne>}
         {e.telephone && (
           <Ligne libelle={e.type === 'rdv_telephone' ? (isPt ? 'Ligar para' : 'Appeler le') : (isPt ? 'Telefone' : 'Téléphone')}>
-            <a href={lienTelephone(e.telephone)} style={{ color: '#2563EB', fontWeight: 600 }}>{e.telephone}</a>
+            <a href={lienTelephone(e.telephone)} style={{ color: 'var(--tv-info, #2563EB)', fontWeight: 600 }}>{e.telephone}</a>
           </Ligne>
         )}
         {e.adresse && e.type !== 'rdv_telephone' && (
           <Ligne libelle={isPt ? 'Local' : 'Lieu'}>
-            <a href={lienCarte(e.adresse)} target="_blank" rel="noopener noreferrer" style={{ color: '#2563EB' }}>{e.adresse}</a>
+            <a href={lienCarte(e.adresse)} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--tv-info, #2563EB)' }}>{e.adresse}</a>
           </Ligne>
         )}
         {chantier && <Ligne libelle={isPt ? 'Obra' : 'Chantier'}>{chantier.titre}{chantier.client ? ` · ${chantier.client}` : ''}</Ligne>}
         <Ligne libelle={isPt ? 'Lembrete' : 'Rappel'}>{libelleRappel(e.rappelMinutes, isPt)}</Ligne>
         {e.statut !== 'prevu' && <Ligne libelle={isPt ? 'Estado' : 'Statut'}>{e.statut === 'fait' ? (isPt ? 'Feito' : 'Fait') : (isPt ? 'Cancelado' : 'Annulé')}</Ligne>}
-        {e.notes && <div style={{ fontSize: 12, color: '#444', background: '#FAFAFA', borderRadius: 4, padding: 8, marginTop: 8, whiteSpace: 'pre-wrap' }}>{e.notes}</div>}
+        {e.notes && <div className="encadre-doux" style={{ fontSize: 12, color: '#444', background: 'var(--tv-bg, #FAFAFA)', borderRadius: 4, padding: 8, marginTop: 8, whiteSpace: 'pre-wrap' }}>{e.notes}</div>}
       </>
     )
     if (actions.ecriture) {
@@ -147,7 +147,7 @@ export default function BulleAgenda({ element, x, y, isPt, dateLocale, chantiers
           {e.statut === 'prevu' && <button type="button" className="v5-btn v5-btn-sm" onClick={() => actions.onStatut(e.id, 'fait')}>{isPt ? 'Feito' : 'Fait'}</button>}
           {e.statut === 'prevu' && <button type="button" className="v5-btn v5-btn-sm" onClick={() => actions.onStatut(e.id, 'annule')}>{isPt ? 'Cancelar' : 'Annuler'}</button>}
           {e.statut !== 'prevu' && <button type="button" className="v5-btn v5-btn-sm" onClick={() => actions.onStatut(e.id, 'prevu')}>{isPt ? 'Voltar a previsto' : 'Remettre prévu'}</button>}
-          <button type="button" className="v5-btn v5-btn-sm" style={{ color: '#DC2626' }} onClick={() => actions.onSupprimer(e.id)}>{isPt ? 'Apagar' : 'Supprimer'}</button>
+          <button type="button" className="v5-btn v5-btn-sm" style={{ color: 'var(--tv-red, #DC2626)' }} onClick={() => actions.onSupprimer(e.id)}>{isPt ? 'Apagar' : 'Supprimer'}</button>
         </>
       )
     }
@@ -163,9 +163,9 @@ export default function BulleAgenda({ element, x, y, isPt, dateLocale, chantiers
       <>
         <Ligne libelle={isPt ? 'Quando' : 'Quand'}>{r.booking_date ? dateLongue(r.booking_date) : '—'} · {r.booking_time?.slice(0, 5) ?? '—'}{r.duration_minutes ? ` (${r.duration_minutes} min)` : ''}</Ligne>
         {client && <Ligne libelle={isPt ? 'Cliente' : 'Client'}>{client}</Ligne>}
-        {telephone && <Ligne libelle={isPt ? 'Telefone' : 'Téléphone'}><a href={lienTelephone(telephone)} style={{ color: '#2563EB', fontWeight: 600 }}>{telephone}</a></Ligne>}
+        {telephone && <Ligne libelle={isPt ? 'Telefone' : 'Téléphone'}><a href={lienTelephone(telephone)} style={{ color: 'var(--tv-info, #2563EB)', fontWeight: 600 }}>{telephone}</a></Ligne>}
         {r.address && r.address !== 'A definir' && (
-          <Ligne libelle={isPt ? 'Morada' : 'Adresse'}><a href={lienCarte(r.address)} target="_blank" rel="noopener noreferrer" style={{ color: '#2563EB' }}>{r.address}</a></Ligne>
+          <Ligne libelle={isPt ? 'Morada' : 'Adresse'}><a href={lienCarte(r.address)} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--tv-info, #2563EB)' }}>{r.address}</a></Ligne>
         )}
         <Ligne libelle={isPt ? 'Estado' : 'Statut'}>
           {r.status === 'pending' ? (isPt ? 'Por confirmar' : 'À confirmer') : r.status === 'completed' ? (isPt ? 'Terminada' : 'Terminée') : (isPt ? 'Confirmada' : 'Confirmée')}
@@ -180,7 +180,7 @@ export default function BulleAgenda({ element, x, y, isPt, dateLocale, chantiers
           <button type="button" className="v5-btn v5-btn-sm" onClick={() => actions.onDevisReservation(r.id)}>{isPt ? 'Fazer orçamento' : 'Faire un devis'}</button>
         )}
         {r.status === 'pending' && <button type="button" className="v5-btn v5-btn-sm v5-btn-p" onClick={() => actions.onStatutReservation(r.id, 'confirmed')}>{isPt ? 'Aceitar' : 'Accepter'}</button>}
-        {r.status === 'pending' && <button type="button" className="v5-btn v5-btn-sm" style={{ color: '#DC2626' }} onClick={() => actions.onStatutReservation(r.id, 'cancelled')}>{isPt ? 'Recusar' : 'Refuser'}</button>}
+        {r.status === 'pending' && <button type="button" className="v5-btn v5-btn-sm" style={{ color: 'var(--tv-red, #DC2626)' }} onClick={() => actions.onStatutReservation(r.id, 'cancelled')}>{isPt ? 'Recusar' : 'Refuser'}</button>}
         {r.status === 'confirmed' && <button type="button" className="v5-btn v5-btn-sm v5-btn-p" onClick={() => actions.onStatutReservation(r.id, 'completed')}>{isPt ? 'Terminada' : 'Terminé'}</button>}
       </>
     )
@@ -200,7 +200,7 @@ export default function BulleAgenda({ element, x, y, isPt, dateLocale, chantiers
     corps = (
       <>
         {c.client && <Ligne libelle={isPt ? 'Cliente' : 'Client'}>{c.client}</Ligne>}
-        {c.adresse && <Ligne libelle={isPt ? 'Morada' : 'Adresse'}><a href={lienCarte(c.adresse)} target="_blank" rel="noopener noreferrer" style={{ color: '#2563EB' }}>{c.adresse}</a></Ligne>}
+        {c.adresse && <Ligne libelle={isPt ? 'Morada' : 'Adresse'}><a href={lienCarte(c.adresse)} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--tv-info, #2563EB)' }}>{c.adresse}</a></Ligne>}
         <Ligne libelle={isPt ? 'Início' : 'Début'}>{c.dateDebut ? dateLongue(c.dateDebut) : '—'}</Ligne>
         <Ligne libelle={isPt ? 'Fim prevista' : 'Fin prévue'}>{c.dateFin ? dateLongue(c.dateFin) : '—'}</Ligne>
         {c.statut && <Ligne libelle={isPt ? 'Estado' : 'Statut'}>{isPt ? (STATUTS_CHANTIER_PT[c.statut] ?? c.statut) : c.statut}</Ligne>}
@@ -218,6 +218,7 @@ export default function BulleAgenda({ element, x, y, isPt, dateLocale, chantiers
       role="dialog"
       aria-label={`${entete} : ${titre}`}
       tabIndex={-1}
+      className="bulle-agenda"
       style={{
         position: 'fixed', left: x, top: y, zIndex: 1200, width: LARGEUR, maxWidth: 'calc(100vw - 16px)',
         background: '#fff', borderRadius: 8, boxShadow: '0 10px 30px rgba(0,0,0,0.18)', border: '1px solid #E5E7EB',
@@ -233,7 +234,7 @@ export default function BulleAgenda({ element, x, y, isPt, dateLocale, chantiers
         <button type="button" onClick={onFermer} aria-label={isPt ? 'Fechar' : 'Fermer'} className="v5-modal-x" style={{ position: 'static' }}>&times;</button>
       </div>
       <div style={{ padding: '0 14px 10px' }}>{corps}</div>
-      {pied && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, padding: '10px 14px', borderTop: '1px solid #F0F0F0' }}>{pied}</div>}
+      {pied && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, padding: '10px 14px', borderTop: '1px solid var(--tv-border, #F0F0F0)' }}>{pied}</div>}
     </div>
   )
 }

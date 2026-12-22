@@ -178,6 +178,7 @@ export default function ServiceEtapesEditor({ serviceId }: Props) {
               {etapes.map((etape, index) => (
                 <div
                   key={etape.id}
+                  className="encadre-doux"
                   draggable
                   onDragStart={() => handleDragStart(index)}
                   onDragOver={(e) => handleDragOver(e, index)}

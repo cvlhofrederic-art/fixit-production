@@ -1,7 +1,12 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-server'
+import { logger } from '@/lib/logger'
 
 const startedAt = Date.now()
+
+// Route publique : en cas de panne, la réponse ne porte qu'un message générique ; le détail de la base (message,
+// code) va au journal du serveur.
+const ERREUR_BASE = 'database check failed'
 
 // GET /api/health — Health check endpoint pour monitoring
 export async function GET() {
@@ -13,13 +18,15 @@ export async function GET() {
     const { error } = await supabaseAdmin.from('profiles_artisan').select('id').limit(1)
     const latency = Date.now() - start
 
+    if (error) logger.error('[health] base de données en échec', { message: error.message, code: error.code })
     checks.database = {
       status: error ? 'unhealthy' : 'healthy',
       latency_ms: latency,
-      error: error?.message || null,
+      error: error ? ERREUR_BASE : null,
     }
   } catch (err: unknown) {
-    checks.database = { status: 'unhealthy', error: err instanceof Error ? err.message : String(err) }
+    logger.error('[health] base de données injoignable', undefined, err)
+    checks.database = { status: 'unhealthy', error: ERREUR_BASE }
   }
 
   // Check env vars critiques (ne pas exposer les noms)
