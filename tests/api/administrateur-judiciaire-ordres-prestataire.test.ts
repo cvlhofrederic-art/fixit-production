@@ -7,7 +7,9 @@
 //   - GET : seulement les ordres de l'Administrateur judiciaire du cabinet, statut lu dans l'ordre de mission,
 //     fil limité à l'ordre (documents du prestataire compris), réponse non mise en cache ;
 //   - POST repondre : mission et conversation du cabinet seulement, message côté donneur d'ordre.
-// Authentification par cookie (rôle syndic ou super admin, auth-helpers réel) ; Supabase en mémoire.
+// Accès réservé au cabinet par cookie (contrôle de lib/administrateur-judiciaire/acces-cabinet-serveur.ts : super admin
+// vérifié, titulaire d'un cabinet de la liste AJ_CABINETS_AUTORISES, collaborateur actif ; auth-helpers réel) ; le cabinet
+// des requêtes est celui que rend ce contrôle. Supabase en mémoire. Données fictives seulement.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { NextRequest } from 'next/server'
@@ -15,6 +17,7 @@ import { appelsDe, clientMemoire, nouvelleBase, type BaseMemoire } from './syndi
 
 const CAB = '389c1c99-49f3-41d9-8bb3-e19ecbfb3dd4'
 const AUTRE_CAB = '11111111-2222-4333-8444-555555555555'
+const MEMBRE = '00000000-0000-4000-8000-0000000000c1'
 const ART = 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff'
 const ART_SANS_COMPTE = 'bbbbbbbb-cccc-4ddd-8eee-000000000000'
 const ART_AUTRE_CAB = 'bbbbbbbb-cccc-4ddd-8eee-111111111111'
@@ -27,6 +30,7 @@ const CONV = 'eeeeeeee-0000-4000-8000-000000000001'
 const h = vi.hoisted(() => ({
   base: null as unknown as BaseMemoire,
   utilisateur: null as Record<string, unknown> | null,
+  cabinets: '',
   livrer: vi.fn(),
 }))
 
@@ -40,10 +44,19 @@ vi.mock('@/lib/supabase-server-component', () => ({
   createServerSupabaseClient: vi.fn(async () => ({ auth: { getUser: async () => ({ data: { user: h.utilisateur } }) } })),
 }))
 vi.mock('@/lib/supabase-server', () => ({ supabaseAdmin: { from: (t: string) => clientMemoire(h.base).from(t) } }))
+vi.mock('@/lib/env', () => ({
+  getSecret: vi.fn(async (cle: string) => (cle === 'AJ_CABINETS_AUTORISES' ? h.cabinets : '')),
+  getCfEnv: vi.fn(async () => ({})),
+  validateEnv: vi.fn(),
+}))
 vi.mock('@/lib/syndic/livraison-mission', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/syndic/livraison-mission')>()),
   livrerMission: h.livrer,
 }))
+
+// isSuperAdmin lit la liste ADMIN_EMAIL au chargement de lib/auth-helpers : posée avant l'import de la route.
+vi.stubEnv('ADMIN_EMAIL', 'admin@exemple.test')
+vi.stubEnv('ADMIN_EMAIL_2', '')
 
 const { GET, POST } = await import('@/app/api/administrateur-judiciaire/ordres-prestataire/route')
 
@@ -52,7 +65,8 @@ const poster = (body: unknown) =>
   POST(new NextRequest(URL_ROUTE, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }))
 const lire = () => GET(new NextRequest(URL_ROUTE))
 
-const superAdmin = () => ({ id: CAB, email: 'frederic@example.fr', app_metadata: { role: 'super_admin' }, user_metadata: { full_name: 'Frédéric' } })
+const superAdmin = () => ({ id: CAB, email: 'admin@exemple.test', app_metadata: { role: 'super_admin' }, user_metadata: { full_name: 'Administrateur de test' } })
+const membre = () => ({ id: MEMBRE, email: 'collaborateur@exemple.test', app_metadata: { role: 'syndic_gestionnaire', cabinet_id: CAB }, user_metadata: {} })
 
 const ENVOI = {
   action: 'envoyer',
@@ -69,14 +83,16 @@ const ENVOI = {
 beforeEach(() => {
   h.base = nouvelleBase()
   h.utilisateur = superAdmin()
+  h.cabinets = CAB
   h.livrer.mockReset()
   h.livrer.mockResolvedValue({ bookingId: null, conversationId: CONV, messageId: 'msg-1', ordreEnvoye: true, notificationEnvoyee: true })
   h.base.lignes.syndic_artisans = [
-    { id: ART, cabinet_id: CAB, artisan_user_id: CAB, nom: 'Frédéric Multiservice', metier: 'Multiservice' },
+    { id: ART, cabinet_id: CAB, artisan_user_id: CAB, nom: 'Multiservice Exemple', metier: 'Multiservice' },
     { id: ART_SANS_COMPTE, cabinet_id: CAB, artisan_user_id: null, nom: 'Atelier Ménard', metier: 'Peintre' },
     { id: ART_AUTRE_CAB, cabinet_id: AUTRE_CAB, artisan_user_id: 'cccccccc-0000-4000-8000-000000000000', nom: 'Autre artisan' },
   ]
   h.base.lignes.syndic_cabinets = [{ id: CAB, nom: 'Cabinet VitFix' }]
+  h.base.lignes.syndic_team_members = [{ cabinet_id: CAB, user_id: MEMBRE, is_active: true }]
 })
 
 afterEach(() => {
@@ -110,6 +126,39 @@ describe('authentification et validation', () => {
   })
 })
 
+describe('accès réservé au cabinet', () => {
+  it.each([
+    ['titulaire d’un cabinet hors liste', () => { h.utilisateur = { id: AUTRE_CAB, app_metadata: { role: 'syndic' } } }],
+    ['collaborateur retiré de l’équipe', () => { h.base.lignes.syndic_team_members = []; h.utilisateur = membre() }],
+    ['collaborateur désactivé', () => { h.base.lignes.syndic_team_members[0].is_active = false; h.utilisateur = membre() }],
+    ['super admin hors de la liste ADMIN_EMAIL', () => { h.utilisateur = { ...superAdmin(), email: 'autre@exemple.test' } }],
+  ])('403 en lecture et en envoi, sans autre lecture ni livraison : %s', async (_cas, poser) => {
+    poser()
+    for (const res of [await lire(), await poster(ENVOI)]) {
+      expect(res.status).toBe(403)
+      expect(await res.json()).toEqual({ error: 'acces_refuse' })
+    }
+    expect(h.base.appels.filter((a) => a.table !== 'syndic_team_members')).toHaveLength(0)
+    expect(h.livrer).not.toHaveBeenCalled()
+  })
+
+  it('collaborateur actif : le cabinet est celui de sa ligne d’équipe, jamais son identifiant', async () => {
+    h.utilisateur = membre()
+    expect((await lire()).status).toBe(200)
+    expect(appelsDe(h.base, 'syndic_missions', 'select')[0].eq).toContainEqual(['cabinet_id', CAB])
+    expect((await poster(ENVOI)).status).toBe(200)
+    expect(appelsDe(h.base, 'syndic_missions', 'insert')[0].donnees).toMatchObject({ cabinet_id: CAB })
+    expect(h.livrer.mock.calls[0][1]).toMatchObject({ cabinetId: CAB, senderId: MEMBRE })
+  })
+
+  it('titulaire d’un cabinet de la liste : son identifiant est le cabinet', async () => {
+    h.cabinets = `${CAB},${AUTRE_CAB}`
+    h.utilisateur = { id: AUTRE_CAB, app_metadata: { role: 'syndic' } }
+    expect((await lire()).status).toBe(200)
+    expect(appelsDe(h.base, 'syndic_artisans', 'select')[0].eq).toContainEqual(['cabinet_id', AUTRE_CAB])
+  })
+})
+
 describe('POST envoyer', () => {
   it("404 pour un prestataire d'un autre cabinet (lecture filtrée sur le cabinet), jamais livré", async () => {
     const res = await poster({ ...ENVOI, syndic_artisan_id: ART_AUTRE_CAB })
@@ -138,14 +187,14 @@ describe('POST envoyer', () => {
       cabinet_id: CAB,
       signalement_id: null,
       immeuble: 'Le Clos des Vignes',
-      artisan: 'Frédéric Multiservice',
+      artisan: 'Multiservice Exemple',
       type: ENVOI.objet,
       description: ENVOI.objet,
       priorite: 'urgente',
       statut: 'en_attente',
       date_intervention: '2026-10-13',
       demandeur_role: 'administrateur_judiciaire',
-      demandeur_nom: 'Frédéric',
+      demandeur_nom: 'Administrateur de test',
       zone_signalee: 'Lot 27',
     })
 
@@ -199,9 +248,9 @@ describe('POST envoyer', () => {
 /** Conversation partagée (Syndic v54 + Administrateur judiciaire) entre le cabinet et son prestataire (même compte). */
 function poserConversation() {
   h.base.lignes.syndic_missions = [
-    { id: MISSION_AJ, cabinet_id: CAB, demandeur_role: 'administrateur_judiciaire', immeuble: 'Le Clos des Vignes', artisan: 'Frédéric Multiservice', type: 'Fuite', statut: 'acceptee', zone_signalee: 'Lot 27', date_intervention: '2026-10-13', created_at: '2026-10-12T09:00:00Z' },
-    { id: MISSION_AJ_2, cabinet_id: CAB, demandeur_role: 'administrateur_judiciaire', immeuble: 'Villa Montaigne', artisan: 'Frédéric Multiservice', type: 'Élagage', statut: 'annulee', created_at: '2026-10-12T11:00:00Z' },
-    { id: MISSION_V54, cabinet_id: CAB, demandeur_role: 'coproprio', immeuble: 'Le Prado', artisan: 'Frédéric Multiservice', type: 'Plomberie', statut: 'en_attente', created_at: '2026-10-12T10:00:00Z' },
+    { id: MISSION_AJ, cabinet_id: CAB, demandeur_role: 'administrateur_judiciaire', immeuble: 'Le Clos des Vignes', artisan: 'Multiservice Exemple', type: 'Fuite', statut: 'acceptee', zone_signalee: 'Lot 27', date_intervention: '2026-10-13', created_at: '2026-10-12T09:00:00Z' },
+    { id: MISSION_AJ_2, cabinet_id: CAB, demandeur_role: 'administrateur_judiciaire', immeuble: 'Villa Montaigne', artisan: 'Multiservice Exemple', type: 'Élagage', statut: 'annulee', created_at: '2026-10-12T11:00:00Z' },
+    { id: MISSION_V54, cabinet_id: CAB, demandeur_role: 'coproprio', immeuble: 'Le Prado', artisan: 'Multiservice Exemple', type: 'Plomberie', statut: 'en_attente', created_at: '2026-10-12T10:00:00Z' },
     { id: MISSION_AUTRE_CAB, cabinet_id: AUTRE_CAB, demandeur_role: 'administrateur_judiciaire', immeuble: 'Ailleurs', created_at: '2026-10-12T09:00:00Z' },
   ]
   h.base.lignes.conversations = [
@@ -238,7 +287,7 @@ describe('GET — suivi des ordres de l’Administrateur judiciaire', () => {
     const corps = await res.json()
 
     expect(corps.prestataires).toEqual([
-      { id: ART, nom: 'Frédéric Multiservice', metier: 'Multiservice', compte: true },
+      { id: ART, nom: 'Multiservice Exemple', metier: 'Multiservice', compte: true },
       { id: ART_SANS_COMPTE, nom: 'Atelier Ménard', metier: 'Peintre', compte: false },
     ])
     const lectureMissions = appelsDe(h.base, 'syndic_missions', 'select')[0]
@@ -259,7 +308,7 @@ describe('GET — suivi des ordres de l’Administrateur judiciaire', () => {
       titre: 'Fuite sur colonne EU',
       copropriete: 'Le Clos des Vignes',
       localisation: 'Lot 27',
-      prestataire: { nom: 'Frédéric Multiservice', metier: 'Multiservice' },
+      prestataire: { nom: 'Multiservice Exemple', metier: 'Multiservice' },
       urgence: 'urgente',
       dateIntervention: '2026-10-13',
       statut: 'en_cours',

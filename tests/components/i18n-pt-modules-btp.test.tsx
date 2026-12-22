@@ -574,6 +574,8 @@ describe('les mêmes modules en français : textes inchangés', () => {
     await pause()
     expect(texte(c)).toContain('Sous-traitance & Appels d\'offres')
     expect(texte(c)).toContain('+ Nouveau DC4')
+    // Sous-traitant en attente d'agrément : « En attente », comme le compteur ; « Brouillon » jusqu'au 18/12/2026.
+    expect([...c.querySelectorAll('tbody span.v5-badge')].map(b => texte(b).trim())).toEqual(['En attente', 'Accepté'])
     cliquer(c.querySelector('tbody button.v5-btn-p.v5-btn-sm'))
     await pause()
     const [fiche] = await lireFichiers()

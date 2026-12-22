@@ -38,7 +38,7 @@ async function lire<T>(reponse: Response): Promise<Resultat<T>> {
   return { ok: true, ...(corps ?? {}) } as Resultat<T>
 }
 
-async function appeler<T>(url: string, init: RequestInit = {}): Promise<Resultat<T>> {
+export async function appeler<T>(url: string, init: RequestInit = {}): Promise<Resultat<T>> {
   try {
     const reponse = await fetch(url, { ...init, cache: 'no-store', headers: { ...(init.headers ?? {}), ...(await enTetes()) } })
     return await lire<T>(reponse)
@@ -91,9 +91,12 @@ export async function retirerDocument(id: string): Promise<Resultat<object>> {
   return appeler(`${URL_DOCUMENTS}?id=${encodeURIComponent(id)}`, { method: 'DELETE' })
 }
 
-/** Adresse signée d'un document, acceptée seulement si elle vient du stockage Supabase. */
-async function adresseSignee(id: string, telecharger: boolean): Promise<Resultat<{ url: URL; nom: string }>> {
-  const resultat = await appeler<{ url?: unknown; nom?: unknown }>(`${URL_DOCUMENTS}/${encodeURIComponent(id)}${telecharger ? '?telecharger=1' : ''}`)
+/**
+ * Adresse signée d'un document, acceptée seulement si elle vient du stockage Supabase. `base` : la route des documents
+ * (celle des salariés par défaut ; celle des documents d'obra pour l'équipe, 18/12/2026, rend la même réponse).
+ */
+async function adresseSignee(id: string, telecharger: boolean, base = URL_DOCUMENTS): Promise<Resultat<{ url: URL; nom: string }>> {
+  const resultat = await appeler<{ url?: unknown; nom?: unknown }>(`${base}/${encodeURIComponent(id)}${telecharger ? '?telecharger=1' : ''}`)
   if (!resultat.ok) return resultat
   const url = toSafeUrl(resultat.url, { allowedOrigins: originesSupabase() })
   if (!url) {
@@ -127,8 +130,8 @@ function enregistrer(fichier: Blob, nom: string): void {
 interface PluginNavigateur { open: (options: { url: string }) => Promise<void> }
 
 /** Appli Vitfix Pro : le document s'ouvre dans le navigateur du téléphone, qui l'affiche et l'enregistre ou le partage. */
-async function ouvrirDansLAppli(id: string): Promise<Resultat<object>> {
-  const adresse = await adresseSignee(id, false)
+async function ouvrirDansLAppli(id: string, base = URL_DOCUMENTS): Promise<Resultat<object>> {
+  const adresse = await adresseSignee(id, false, base)
   if (!adresse.ok) return adresse
   try {
     const { Browser } = (await import('@capacitor/browser')) as unknown as { Browser: PluginNavigateur }
@@ -147,9 +150,9 @@ export const toutTelechargerDisponible = (): boolean => !estAppMobile()
  * Télécharge un document en un clic. Le fichier est lu puis enregistré sous son nom ; si sa lecture échoue, le lien
  * signé lui-même est cliqué (le stockage l'envoie alors en pièce jointe, sous le même nom).
  */
-export async function telechargerDocument(id: string): Promise<Resultat<object>> {
-  if (estAppMobile()) return ouvrirDansLAppli(id)
-  const adresse = await adresseSignee(id, true)
+export async function telechargerDocument(id: string, base = URL_DOCUMENTS): Promise<Resultat<object>> {
+  if (estAppMobile()) return ouvrirDansLAppli(id, base)
+  const adresse = await adresseSignee(id, true, base)
   if (!adresse.ok) return adresse
   const fichier = await lireFichier(adresse.url.toString())
   if (fichier) enregistrer(fichier, adresse.nom)
@@ -161,20 +164,20 @@ export async function telechargerDocument(id: string): Promise<Resultat<object>>
  * Ouvre un document dans un nouvel onglet. L'onglet est réservé dès le clic (avant l'attente réseau, sinon Safari et
  * les bloqueurs le refusent), puis reçoit l'adresse signée ; onglet refusé : le document est téléchargé à la place.
  */
-export async function ouvrirDocument(id: string): Promise<Resultat<object>> {
-  if (estAppMobile()) return ouvrirDansLAppli(id)
+export async function ouvrirDocument(id: string, base = URL_DOCUMENTS): Promise<Resultat<object>> {
+  if (estAppMobile()) return ouvrirDansLAppli(id, base)
   let onglet: Window | null = null
   try {
     onglet = window.open('', '_blank')
   } catch (err) {
     console.warn('[btp/documents-salaries] onglet refusé :', err instanceof Error ? err.message : err)
   }
-  const adresse = await adresseSignee(id, false)
+  const adresse = await adresseSignee(id, false, base)
   if (!adresse.ok) {
     onglet?.close()
     return adresse
   }
-  if (!onglet || onglet.closed) return telechargerDocument(id)
+  if (!onglet || onglet.closed) return telechargerDocument(id, base)
   // L'onglet ne garde aucun lien vers le tableau de bord (comme noopener).
   onglet.opener = null
   onglet.location.replace(adresse.url.toString())

@@ -14,6 +14,7 @@ import { traceAgent } from '@/lib/langfuse'
 import { assertStoragePath } from '@/lib/security/storage-path'
 import { prefixesStorageCabinet } from '@/lib/syndic/dossiers-storage'
 import * as Sentry from '@sentry/nextjs'
+import { secretBrutValide } from '@/lib/cron/secret-brut'
 
 export const maxDuration = 60
 
@@ -30,7 +31,7 @@ interface PendingDoc {
 
 async function authorize(request: NextRequest): Promise<{ ok: true; restrictToCabinetId?: string } | { ok: false; response: NextResponse }> {
   const cronKey = request.headers.get('x-cron-key')
-  if (cronKey && cronKey === process.env.CRON_SECRET) {
+  if (secretBrutValide(cronKey, process.env.CRON_SECRET)) {
     return { ok: true }
   }
   const user = await getAuthUser(request)

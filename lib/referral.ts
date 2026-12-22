@@ -7,6 +7,7 @@
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { getStripe } from '@/lib/stripe'
 import { getUserSubscription } from '@/lib/subscription'
+import { logger } from '@/lib/logger'
 
 // ── Constantes ──────────────────────────────────────────────────────────────
 
@@ -319,7 +320,8 @@ export async function checkAutoParrainage(parrainId: string, filleulId: string):
  * 1. Statut = 'paiement_valide' ou 'periode_verification'
  * 2. Filleul toujours abonné
  * 3. Score de risque final < seuils
- * 4. Crédite les deux parties via Stripe balance + credits_log
+ * 4. Réserve le parrainage (statut final posé par une mise à jour conditionnée au statut lu), puis crédite les
+ *    deux parties via Stripe balance (clé d'idempotence par parrainage) + credits_log
  *
  * @returns 'distributed' | 'blocked' | 'review' | 'canceled' | 'error'
  */
@@ -390,9 +392,30 @@ export async function distributeReferralReward(
 
   if (!parrain) return 'error'
 
-  // ── Crédit Stripe balance (si customer existant) ──
+  // Client Stripe obtenu avant la réservation : sans clé configurée il lève, et le parrainage reste à distribuer.
   const stripe = getStripe()
 
+  // ── Réservation atomique du parrainage, AVANT tout crédit ──
+  // Le statut final n'est posé que si le parrainage a encore le statut lu au début (mise à jour conditionnelle) :
+  // une exécution rejouée (cron relancé après une interruption) ou concurrente ne modifie aucune ligne et s'arrête
+  // sans créditer. Une exécution interrompue après la réservation laisse au pire un crédit à reprendre à la main,
+  // jamais un double crédit.
+  const { data: reserve, error: reservationError } = await supabaseAdmin.from('referrals').update({
+    statut: 'recompense_distribuee',
+    date_recompense: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  }).eq('id', referralId).eq('statut', ref.statut).select('id')
+
+  if (reservationError || !reserve?.length) {
+    logger.warn('[referral] distributeReward — parrainage non réservé (déjà traité ou écriture refusée)', {
+      referralId,
+      error: reservationError?.message,
+    })
+    return 'error'
+  }
+
+  // ── Crédit Stripe balance (si customer existant) ──
+  // Clé d'idempotence par parrainage et par partie : Stripe ne crée pas deux fois le même crédit (24 h).
   // Créditer le parrain
   const parrainSub = await getUserSubscription(parrain.user_id)
   if (parrainSub?.stripe_customer_id) {
@@ -401,7 +424,7 @@ export async function distributeReferralReward(
         amount: -REWARD_CREDIT_CENTS, // Négatif = crédit
         currency: 'eur',
         description: `Parrainage validé — 1 mois offert (ref: ${ref.code})`,
-      })
+      }, { idempotencyKey: `parrainage-${referralId}-parrain` })
     } catch (err) {
       console.error('[referral] Stripe credit parrain failed:', err)
     }
@@ -414,7 +437,7 @@ export async function distributeReferralReward(
         amount: -REWARD_CREDIT_CENTS,
         currency: 'eur',
         description: `Bonus filleul — 1 mois offert (parrain: ${ref.code})`,
-      })
+      }, { idempotencyKey: `parrainage-${referralId}-filleul` })
     } catch (err) {
       console.error('[referral] Stripe credit filleul failed:', err)
     }
@@ -457,12 +480,7 @@ export async function distributeReferralReward(
     },
   ])
 
-  // ── Mise à jour referral : statut final ──
-  await supabaseAdmin.from('referrals').update({
-    statut: 'recompense_distribuee',
-    date_recompense: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  }).eq('id', referralId)
+  // Statut final déjà posé par la réservation, avant les crédits.
 
   // Logger le succès
   await logRiskEvent(referralId, ref.parrain_id, 'recompense_distribuee', null)

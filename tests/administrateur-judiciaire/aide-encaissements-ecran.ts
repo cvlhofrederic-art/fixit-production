@@ -3,6 +3,7 @@ import { createElement, type ComponentType, type ReactNode } from 'react'
 import { expect, vi } from 'vitest'
 import type { ModeTenueComptes } from '@/lib/administrateur-judiciaire/domain/comptes-bancaires'
 import type { JournalEncaissement } from '@/lib/administrateur-judiciaire/domain/encaissements-pieces'
+import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
 
 /**
  * Aide des essais de l'écran « Encaissements » en données réelles (encaissements-ecran-reel.test.tsx) : chargement des
@@ -13,7 +14,7 @@ import type { JournalEncaissement } from '@/lib/administrateur-judiciaire/domain
  * provisions, 50,00 € de fonds de travaux) écrits : mise en place de encaissements-db.test.ts, recopiée sans le modifier.
  */
 
-export const CLE_STOCKAGE_MODE = 'vitfix.aj.mode'
+export { CLE_STOCKAGE_MODE }
 export const AUJOURDHUI = '2027-01-20'
 export const IBAN_COURANT = 'FR1420041010050500013M02606'
 const IBAN_SOUS_COMPTE = 'DE89370400440532013000'

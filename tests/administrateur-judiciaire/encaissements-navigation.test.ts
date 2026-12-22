@@ -16,9 +16,9 @@ describe('Encaissements — menu, registre et Fixy', () => {
     expect(section?.items[1]).toEqual(['encaissements', 'Encaissements', 'download'])
   })
 
-  it('libellé de la route ; 77 routes', () => {
+  it('libellé de la route ; 78 routes', () => {
     expect(LIBELLES_ROUTES.encaissements).toBe('Encaissements')
-    expect(Object.keys(LIBELLES_ROUTES)).toHaveLength(77)
+    expect(Object.keys(LIBELLES_ROUTES)).toHaveLength(78)
   })
 
   it('écran au registre : données réelles en mode réel, démonstration expliquée en mode démonstration', () => {

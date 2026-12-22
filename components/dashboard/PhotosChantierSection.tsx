@@ -249,11 +249,11 @@ export default function PhotosChantierSection({ artisan, bookings, orgRole }: { 
   const activeBookings = bookings.filter(b => b.status === 'confirmed' || b.status === 'pending' || b.status === 'completed')
 
   return (
-    <div>
+    <div className="photos-chantier">
       {/* Page header */}
       <div className="v5-pg-t" style={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 16 }}>
         <div style={{ flex: 1 }}>
-          <h1>{'📸'} {t('proDash.photos.title')}</h1>
+          <h1><span className="emoji-retro emoji-titre">{'📸'}</span> {t('proDash.photos.title')}</h1>
           <p>{photos.length} photos · {activeBookings.length} {t('proDash.photos.chantier')}</p>
         </div>
         <button className="v5-btn v5-btn-p" onClick={() => fileInputRef.current?.click()} disabled={uploading}>
@@ -319,8 +319,8 @@ export default function PhotosChantierSection({ artisan, bookings, orgRole }: { 
 
         {/* Info alert */}
         <div className="v5-al warn" style={{ marginBottom: 16 }}>
-          <span style={{ fontSize: 14 }}>{'ℹ️'}</span>
-          <div style={{ fontSize: 11 }}>
+          <span className="emoji-retro emoji-titre"><span style={{ fontSize: 14 }}>{'ℹ️'}</span></span>
+          <div className="aide-texte" style={{ fontSize: 11 }}>
             <strong style={{ display: 'block', marginBottom: 4 }}>{t('proDash.photos.commentCaMarche')}</strong>
             <span>1. {t('proDash.photos.etape1')}</span><br/>
             <span>2. {t('proDash.photos.etape2')}</span><br/>
@@ -335,9 +335,9 @@ export default function PhotosChantierSection({ artisan, bookings, orgRole }: { 
             {t('proDash.photos.chargement')}
           </div>
         ) : photos.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '48px 24px' }}>
-            <div style={{ fontSize: 44, marginBottom: 12, opacity: 0.4 }}>{'📸'}</div>
-            <div style={{ fontWeight: 600, fontSize: 15, marginBottom: 6, color: 'var(--v5-text-primary, #1a1a1a)' }}>{t('proDash.photos.aucunePhoto')}</div>
+          <div className="etat-vide" style={{ textAlign: 'center', padding: '48px 24px' }}>
+            <div className="etat-vide-ic" style={{ fontSize: 44, marginBottom: 12, opacity: 0.4 }}>{'📸'}</div>
+            <div className="etat-vide-t" style={{ fontWeight: 600, fontSize: 15, marginBottom: 6, color: 'var(--v5-text-primary, #1a1a1a)' }}>{t('proDash.photos.aucunePhoto')}</div>
             <div style={{ color: '#999', fontSize: 12, marginBottom: 20 }}>{t('proDash.photos.prendrePhotos')}</div>
           </div>
         ) : (
@@ -360,7 +360,7 @@ export default function PhotosChantierSection({ artisan, bookings, orgRole }: { 
                     />
                     {/* GPS badge */}
                     {photo.lat && photo.lng && (
-                      <span className={"v5-gal-dt"} style={{
+                      <span className={"v5-gal-dt pastille-ronde pastille-bloc"} style={{
                         position: 'absolute', top: 6, left: 6,
                         background: 'rgba(0,0,0,0.6)', color: '#fff',
                         padding: '2px 6px', borderRadius: 3, fontSize: 10
@@ -369,7 +369,7 @@ export default function PhotosChantierSection({ artisan, bookings, orgRole }: { 
                       </span>
                     )}
                     {/* Source badge */}
-                    <span className={"v5-badge v5-badge-green"} style={{
+                    <span className={"v5-badge v5-badge-green pastille-bloc"} style={{
                       position: 'absolute', top: 6, right: 6, fontSize: 10
                     }}>
                       {'📱'} {photo.source || 'mobile'}
@@ -385,12 +385,12 @@ export default function PhotosChantierSection({ artisan, bookings, orgRole }: { 
 
                     {/* Booking association tag */}
                     {booking ? (
-                      <div className={"v5-badge v5-badge-green"} style={{ display: 'block', marginBottom: 4, fontSize: 10 }}>
-                        {'🔗'} {booking.services?.name || 'RDV'} — {booking.booking_date}
+                      <div className={"v5-badge v5-badge-green pastille-bloc"} style={{ display: 'block', marginBottom: 4, fontSize: 10 }}>
+                        <span className="emoji-retro emoji-titre">{'🔗'} </span>{booking.services?.name || 'RDV'} — {booking.booking_date}
                       </div>
                     ) : (
-                      <div className={"v5-badge v5-badge-yellow"} style={{ display: 'block', marginBottom: 4, fontSize: 10 }}>
-                        {'📌'} {t('proDash.photos.nonAssociee')}
+                      <div className={"v5-badge v5-badge-yellow pastille-bloc"} style={{ display: 'block', marginBottom: 4, fontSize: 10 }}>
+                        <span className="emoji-retro emoji-titre">{'📌'} </span>{t('proDash.photos.nonAssociee')}
                       </div>
                     )}
 
@@ -398,12 +398,12 @@ export default function PhotosChantierSection({ artisan, bookings, orgRole }: { 
                     {(() => {
                       const linkedRapport = getPhotoRapport(photo.id)
                       return linkedRapport ? (
-                        <div className={"v5-badge v5-badge-green"} style={{ display: 'block', marginBottom: 8, fontSize: 10 }}>
-                          {'📋'} {linkedRapport.rapportNumber} — {linkedRapport.clientName || t('proDash.photos.rapport')}
+                        <div className={"v5-badge v5-badge-green pastille-bloc"} style={{ display: 'block', marginBottom: 8, fontSize: 10 }}>
+                          <span className="emoji-retro emoji-titre">{'📋'} </span>{linkedRapport.rapportNumber} — {linkedRapport.clientName || t('proDash.photos.rapport')}
                         </div>
                       ) : (
-                        <div className={"v5-badge v5-badge-gray"} style={{ display: 'block', marginBottom: 8, fontSize: 10, fontStyle: 'italic' }}>
-                          {'📋'} {t('proDash.photos.aucunRapportLie')}
+                        <div className={"v5-badge v5-badge-gray pastille-bloc"} style={{ display: 'block', marginBottom: 8, fontSize: 10, fontStyle: 'italic' }}>
+                          <span className="emoji-retro emoji-titre">{'📋'} </span>{t('proDash.photos.aucunRapportLie')}
                         </div>
                       )
                     })()}

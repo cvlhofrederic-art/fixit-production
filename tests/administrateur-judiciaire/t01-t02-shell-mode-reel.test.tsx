@@ -17,7 +17,7 @@ vi.mock('next/dynamic', () => ({
     },
 }))
 
-const CLE_STOCKAGE_MODE = 'vitfix.aj.mode'
+const CLE_STOCKAGE_MODE = 'vitfix.aj.mode.v2'
 
 let Shell: ComponentType
 let ToastProvider: ComponentType<{ children?: React.ReactNode }>

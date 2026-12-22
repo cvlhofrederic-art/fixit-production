@@ -519,7 +519,7 @@ function ParamPanel({ recipe, editing, isPt, onCancel, onSave }: ParamPanelProps
       )}
 
       {error && (
-        <div className="param-summary" style={{ borderColor: '#FFB74D', background: '#FFF3E0', color: '#E65100' }}>
+        <div className="param-summary" style={{ borderColor: 'var(--tv-warn-bg, #FFB74D)', background: 'var(--tv-warn-bg, #FFF3E0)', color: 'var(--tv-warn-ink, #E65100)' }}>
           <span>⚠️</span>
           <div>{error}</div>
         </div>
@@ -752,7 +752,7 @@ function ResultsPanel({ result, isPt, copied, onCopy, onSoon, onOrder }: Results
     <div className="results-section show">
       <div className="v5-card">
         <div className="result-headline">
-          <h2>📦 {isPt ? 'Materiais necessários' : 'Matériaux nécessaires'}</h2>
+          <h2><span className="emoji-retro emoji-titre">📦</span> {isPt ? 'Materiais necessários' : 'Matériaux nécessaires'}</h2>
           <div className="res-label">
             {result.aggregated.length} {isPt ? (result.aggregated.length === 1 ? 'material calculado para' : 'materiais calculados para') : 'matériaux calculés pour'}{' '}
             {result.items.length} {isPt ? (result.items.length === 1 ? 'trabalho' : 'trabalhos') : 'ouvrages'}
@@ -1330,7 +1330,7 @@ export default function EstimationMateriauxSection({
         )}
 
         {error && (
-          <div className="ia-questions" style={{ marginTop: '.75rem', background: '#FFEBEE', borderColor: '#E53935', color: '#C62828' }}>
+          <div className="ia-questions" style={{ marginTop: '.75rem', background: 'var(--tv-red-bg, #FFEBEE)', borderColor: '#E53935', color: 'var(--tv-red, #C62828)' }}>
             <strong>⚠️ {isPt ? 'Erro' : 'Erreur'}</strong>
             <div>{error}</div>
           </div>

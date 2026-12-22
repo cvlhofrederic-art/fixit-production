@@ -416,9 +416,10 @@
 
 /* ─── GLOBAL INLINE STYLE OVERRIDES — highest impact fixes ─── */
 /* Force border-radius on all cards/containers with inline rounded corners */
-#artisan-dashboard-v5 [style*="border-radius: 10px"],
-#artisan-dashboard-v5 [style*="borderRadius: 10"],
-#artisan-dashboard-v5 [style*="border-radius:10px"] {
+/* Rétro seulement (17/12/2026) : :where garde la même précision ; le nouveau design garde les arrondis des écrans. */
+#artisan-dashboard-v5:where(:not(.dn-app)) [style*="border-radius: 10px"],
+#artisan-dashboard-v5:where(:not(.dn-app)) [style*="borderRadius: 10"],
+#artisan-dashboard-v5:where(:not(.dn-app)) [style*="border-radius:10px"] {
   border-radius: 6px !important;
 }
 /* Force v5 border color on inline-styled borders */
@@ -435,8 +436,9 @@
   color: #1a1a1a !important;
 }
 /* Override v22 yellow to v5 yellow */
-#artisan-dashboard-v5 [style*="background: var(--v22-yellow)"],
-#artisan-dashboard-v5 [style*="background:var(--v22-yellow)"] {
+/* Rétro seulement (17/12/2026) : le jaune ambre #FFC107 n'est pas celui du nouveau design. */
+#artisan-dashboard-v5:where(:not(.dn-app)) [style*="background: var(--v22-yellow)"],
+#artisan-dashboard-v5:where(:not(.dn-app)) [style*="background:var(--v22-yellow)"] {
   background: #FFC107 !important;
 }
 
@@ -648,12 +650,13 @@
   background: #fff !important;
 }
 /* Force all inline border-radius to 6px (V5 standard) */
-#artisan-dashboard-v5 [style*="border-radius: 12px"],
-#artisan-dashboard-v5 [style*="borderRadius: 12"],
-#artisan-dashboard-v5 [style*="border-radius: 16px"],
-#artisan-dashboard-v5 [style*="borderRadius: 16"],
-#artisan-dashboard-v5 [style*="border-radius: 8px"],
-#artisan-dashboard-v5 [style*="borderRadius: 8"] {
+/* Rétro seulement (17/12/2026), même précision par :where ; le nouveau design garde les arrondis des écrans. */
+#artisan-dashboard-v5:where(:not(.dn-app)) [style*="border-radius: 12px"],
+#artisan-dashboard-v5:where(:not(.dn-app)) [style*="borderRadius: 12"],
+#artisan-dashboard-v5:where(:not(.dn-app)) [style*="border-radius: 16px"],
+#artisan-dashboard-v5:where(:not(.dn-app)) [style*="borderRadius: 16"],
+#artisan-dashboard-v5:where(:not(.dn-app)) [style*="border-radius: 8px"],
+#artisan-dashboard-v5:where(:not(.dn-app)) [style*="borderRadius: 8"] {
   border-radius: 6px !important;
 }
 /* Colored tab pills — normalize to V5 tab style */
@@ -670,10 +673,17 @@
 
 /* ─── TAILWIND OVERRIDES ─── */
 #artisan-dashboard-v5 .space-y-6 > * + * { margin-top: .75rem; }
-#artisan-dashboard-v5 .rounded-xl { border-radius: 6px; }
-#artisan-dashboard-v5 .rounded-lg { border-radius: 6px; }
+/* Rétro seulement (17/12/2026), même précision par :where. */
+#artisan-dashboard-v5:where(:not(.dn-app)) .rounded-xl { border-radius: 6px; }
+#artisan-dashboard-v5:where(:not(.dn-app)) .rounded-lg { border-radius: 6px; }
 #artisan-dashboard-v5 .shadow-sm { box-shadow: 0 2px 8px rgba(0,0,0,.06); }
 #artisan-dashboard-v5 .bg-white { background: #fff; }
 #artisan-dashboard-v5 .bg-gray-50 { background: #F5F5F5; }
 #artisan-dashboard-v5 .border-gray-100 { border-color: #E8E8E8; }
 #artisan-dashboard-v5 .border-gray-200 { border-color: #E8E8E8; }
+
+/* Émoji d'un titre mis à part pour le nouveau design (.emoji-retro, masqué là-bas) : en Rétro (17/12/2026), le titre
+   se lit et se place comme sans cet élément. Sinon l'élément prend la hauteur de ligne des span (globals.css) et devient
+   un élément de plus dans les titres en flex (1 à 3 px de décalage). Une seule classe de spécificité : la règle du
+   nouveau design (.v5-app.dn-app .emoji-retro { display: none }) passe devant. */
+.emoji-titre { display: contents; line-height: inherit; }

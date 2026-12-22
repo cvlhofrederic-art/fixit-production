@@ -72,6 +72,8 @@ const AD = 'artisan-documents'
 const PP = 'profile-photos'
 const AP = 'artisan-photos'
 const SUIVI = 'tracking'
+/** Jeton de suivi au format émis (lib/security/tracking-token.ts) : « TRK- » puis 32 caractères hexadécimaux. */
+const jetonSuivi = (n: number) => `TRK-${String(n).padStart(32, '0')}`
 const MESSAGE_ALERTE = 'Compte supprimé, données restantes non effacées'
 const octets = (valeur: unknown) => new TextEncoder().encode(JSON.stringify(valeur)).length
 
@@ -143,8 +145,8 @@ describe('alerte de suppression incomplète : ce que Sentry garde', () => {
     for (const photo of ['chantier-1.jpg', 'chantier-2.jpg']) poserObjetQr(AP, `${FICHE}/${photo}`)
     poserObjetQr(AP, `${FICHE}/../${FICHE_AUTRE}/photo.jpg`)
     poserObjetQr(AP, `${FICHE}/n0/n1/n2/n3/n4/n5/photo.jpg`)
-    poserObjetQr(SUIVI, 'TRK-MIH2K3L4-AB12.json', { contenu: '{pas du json' })
-    poserObjetQr(SUIVI, `proprietaires/${ARTISAN.id}/TRK-MIH2K3L4-AB12`, { contenu: '{}' })
+    poserObjetQr(SUIVI, `${jetonSuivi(1)}.json`, { contenu: '{pas du json' })
+    poserObjetQr(SUIVI, `proprietaires/${ARTISAN.id}/${jetonSuivi(1)}`, { contenu: '{}' })
     stockageQr.echecs.push({ op: 'remove', seau: AP })
 
     const res = await supprimer()
@@ -171,7 +173,7 @@ describe('alerte de suppression incomplète : ce que Sentry garde', () => {
       fichiersDossiersNonParcourus: [`${AP}/${FICHE}/n0/n1/n2/n3/n4/n5/`],
       fichiersNomsRefusesNombre: 1,
       fichiersNomsRefusesDossiers: [`${AP}/${FICHE}/`],
-      fichiersSessionsSuiviNonVerifiees: [`${SUIVI}/TRK-MIH2K3L4-AB12.json`],
+      fichiersSessionsSuiviNonVerifiees: [`${SUIVI}/${jetonSuivi(1)}.json`],
     })
     const envoye = enveloppes.map((corps) => (typeof corps === 'string' ? corps : new TextDecoder().decode(corps))).join('\n')
     expect(envoye).not.toMatch(/\[Object\]|\[Array\]/)
@@ -183,7 +185,7 @@ describe('alerte de suppression incomplète : ce que Sentry garde', () => {
     // 150 photos de chantier dont l'effacement est refusé, 330 sessions de suivi (le plafond d'appels en laisse).
     for (let i = 0; i < 150; i += 1) poserObjetQr(AP, `${FICHE}/photo-${String(i).padStart(3, '0')}.jpg`)
     for (let i = 0; i < 330; i += 1) {
-      const jeton = `TRK-${String(i).padStart(8, '0')}-AB12`
+      const jeton = jetonSuivi(i)
       poserObjetQr(SUIVI, `${jeton}.json`, { contenu: JSON.stringify({ artisan_user_id: ARTISAN.id, artisan_nom: NOM }) })
       poserObjetQr(SUIVI, `proprietaires/${ARTISAN.id}/${jeton}`, { contenu: '{}' })
     }
@@ -202,7 +204,7 @@ describe('alerte de suppression incomplète : ce que Sentry garde', () => {
     const sessions = extra.fichiersSessionsSuiviNonVerifiees as string[]
     expect(sessions).toHaveLength(101)
     expect(sessions[100]).toMatch(/^… et \d+ de plus, non listés$/)
-    expect(sessions.slice(0, 100).every((s) => /^tracking\/TRK-\d{8}-AB12\.json$/.test(s))).toBe(true)
+    expect(sessions.slice(0, 100).every((s) => /^tracking\/TRK-\d{32}\.json$/.test(s))).toBe(true)
     const envoye = enveloppes.map((corps) => (typeof corps === 'string' ? corps : new TextDecoder().decode(corps))).join('\n')
     expect(envoye).not.toMatch(/\[Object\]|\[Array\]/)
     expect(envoye).not.toContain(NOM)

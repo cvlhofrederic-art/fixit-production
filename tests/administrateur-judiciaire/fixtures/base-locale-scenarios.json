@@ -990,7 +990,7 @@
      },
      {
       "coproprieteId": "C1",
-      "objet": "État de frais et honoraires (taxation)",
+      "objet": "État de frais et honoraires (fixation par le juge)",
       "base": "C. com. R. 814-27 · recours : CPC art. 714 à 718",
       "date": "2026-06-29T22:00:00.000Z",
       "statut": "À préparer",
@@ -2040,7 +2040,7 @@
       "avant": null,
       "apres": {
        "coproprieteId": "C1",
-       "objet": "État de frais et honoraires (taxation)",
+       "objet": "État de frais et honoraires (fixation par le juge)",
        "base": "C. com. R. 814-27 · recours : CPC art. 714 à 718",
        "date": "2026-06-29T22:00:00.000Z",
        "statut": "À préparer",
@@ -4744,7 +4744,7 @@
      },
      {
       "coproprieteId": "C1",
-      "objet": "État de frais et honoraires (taxation)",
+      "objet": "État de frais et honoraires (fixation par le juge)",
       "base": "C. com. R. 814-27 · recours : CPC art. 714 à 718",
       "date": "2026-06-29T22:00:00.000Z",
       "statut": "À préparer",
@@ -9491,7 +9491,7 @@
      },
      {
       "coproprieteId": "C1",
-      "objet": "État de frais et honoraires (taxation)",
+      "objet": "État de frais et honoraires (fixation par le juge)",
       "base": "C. com. R. 814-27 · recours : CPC art. 714 à 718",
       "date": "2026-06-29T22:00:00.000Z",
       "statut": "À préparer",
@@ -13209,7 +13209,7 @@
        "obligationsSuivi": [
         {
          "coproprieteId": "C1",
-         "objet": "État de frais et honoraires (taxation)",
+         "objet": "État de frais et honoraires (fixation par le juge)",
          "base": "C. com. R. 814-27 · recours : CPC art. 714 à 718",
          "date": "2026-06-29T22:00:00.000Z",
          "statut": "À préparer",
@@ -13563,7 +13563,7 @@
         },
         {
          "date": "2026-06-30",
-         "libelle": "État de frais et honoraires (taxation)",
+         "libelle": "État de frais et honoraires (fixation par le juge)",
          "source": "suivi",
          "situation": "a_venir",
          "detail": "C. com. R. 814-27 · recours : CPC art. 714 à 718 · À préparer"
@@ -19087,7 +19087,7 @@
       },
       {
        "coproprieteId": "C1",
-       "objet": "État de frais et honoraires (taxation)",
+       "objet": "État de frais et honoraires (fixation par le juge)",
        "base": "C. com. R. 814-27 · recours : CPC art. 714 à 718",
        "date": "2026-06-29T22:00:00.000Z",
        "statut": "À préparer",

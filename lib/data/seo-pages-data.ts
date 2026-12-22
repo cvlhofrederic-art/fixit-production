@@ -3,7 +3,7 @@
 // Cities × Services = Landing Pages
 // ============================================================
 
-import { DATA_LIGACOES_AGUEDA_TELHADOS, DATA_PONTE_DE_LIMA, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
+import { DATA_FONTES_BLOG, DATA_LIGACOES_AGUEDA_TELHADOS, DATA_PONTE_DE_LIMA, DATA_PRECOS_SEM_FONTE, DATA_VIANA_DO_CASTELO } from '@/lib/seo/pt-datas'
 
 export interface NotableFreguesia {
   name: string
@@ -123,7 +123,7 @@ export const CITIES: CityData[] = [
     lng: -8.1503,
     freguesias: ['Marco', 'Alpendorada', 'Várzea', 'Soalhães', 'Tabuado', 'Vila Boa do Bispo', 'Penha Longa', 'Constance', 'Fornos', 'Paredes de Viadores', 'Sande', 'Manhuncelos', 'Rio de Galinhas', 'Bem Viver', 'Avessadas', 'Banho e Carvalhosa', 'Freixo', 'Toutosa', 'Rosém'],
     nearby: ['baiao', 'amarante', 'penafiel'],
-    specialty: 'Capital do concelho do Marco de Canaveses, integrado na sub-região do Tâmega e Sousa, com cerca de 53 mil habitantes. Conhecido pelos seus monumentos românicos da Rota do Românico (Igreja do Salvador de Tabuado, Igreja de Santa Maria de Sobretâmega) e pela Igreja paroquial de Santa Maria do Marco, projetada por Álvaro Siza Vieira (1990–1996) — um marco internacional da arquitetura sacra contemporânea. Atravessado pelo rio Tâmega e pelos vales encaixados que descem do Marão.',
+    specialty: 'Capital do concelho de Marco de Canaveses, integrado na sub-região do Tâmega e Sousa, com cerca de 53 mil habitantes. Conhecido pelos seus monumentos românicos da Rota do Românico (Igreja do Salvador de Tabuado, Igreja de Santa Maria de Sobretâmega) e pela Igreja paroquial de Santa Maria do Marco, projetada por Álvaro Siza Vieira (1990–1996) — um marco internacional da arquitetura sacra contemporânea. Atravessado pelo rio Tâmega e pelos vales encaixados que descem do Marão.',
     climateChallenges: [
       'Humidade dos vales do Tâmega que retém condensação em moradias antigas de granito, sobretudo orientadas a norte e nordeste',
       'Inverno frio e prolongado (temperaturas médias 4–9 °C em janeiro) com riscos de gelo nas tubagens exteriores não isoladas em zonas altas (Soalhães, Tabuado)',
@@ -150,13 +150,13 @@ export const CITIES: CityData[] = [
     contentUpdatedAt: '2026-05-11',
     serviceCityOverrides: {
       'eletricista': {
-        intro: 'Eletricistas no Marco de Canaveses com conhecimento profundo das particularidades das instalações rurais (poços, anexos agrícolas, portões automatizados), modernização de instalações em moradias centenárias de granito e ligações industriais para fábricas de mobiliário da zona de Constance. Certificação RECE e cumprimento das exigências da DGEG e da Câmara Municipal para obras junto a património classificado.',
+        intro: 'Eletricistas em Marco de Canaveses com conhecimento profundo das particularidades das instalações rurais (poços, anexos agrícolas, portões automatizados), modernização de instalações em moradias centenárias de granito e ligações industriais para fábricas de mobiliário da zona de Constance. Cumprimento das exigências da DGEG e da Câmara Municipal para obras junto a património classificado.',
       },
       'canalizador': {
-        intro: 'Canalizadores no Marco de Canaveses disponíveis 7 dias por semana, com experiência em sistemas de rega para quintas e adegas das freguesias ribeirinhas, canalizações antigas em chumbo de casas centenárias, e captações próprias (poços, furos) em freguesias rurais sem rede pública completa.',
+        intro: 'Canalizadores em Marco de Canaveses disponíveis 7 dias por semana, com experiência em sistemas de rega para quintas e adegas das freguesias ribeirinhas, canalizações antigas em chumbo de casas centenárias, e captações próprias (poços, furos) em freguesias rurais sem rede pública completa.',
       },
       'pintor': {
-        intro: 'Pintores no Marco de Canaveses especializados em fachadas de moradias antigas em granito, restauro de pintura tradicional em zonas de património românico (Tabuado, Soalhães, Vila Boa do Bispo), e pintura interior anti-bolor em casas com humidade ascensional típica dos vales do Tâmega.',
+        intro: 'Pintores em Marco de Canaveses especializados em fachadas de moradias antigas em granito, restauro de pintura tradicional em zonas de património românico (Tabuado, Soalhães, Vila Boa do Bispo), e pintura interior anti-bolor em casas com humidade ascensional típica dos vales do Tâmega.',
       },
     },
   },
@@ -241,7 +241,7 @@ export const CITIES: CityData[] = [
     contentUpdatedAt: '2026-05-11',
     serviceCityOverrides: {
       'eletricista': {
-        intro: 'Eletricistas em Amarante com experiência em instalações de alojamentos locais turísticos do centro histórico, modernização de moradias antigas em granito (Mancelos, Padronelo), e instalações em zonas altas (Vila Chã do Marão) com proteção contra picos de tensão e geadas. Certificação RECE e cumprimento das exigências da Câmara para obras junto à Ponte de São Gonçalo.',
+        intro: 'Eletricistas em Amarante com experiência em instalações de alojamentos locais turísticos do centro histórico, modernização de moradias antigas em granito (Mancelos, Padronelo), e instalações em zonas altas (Vila Chã do Marão) com proteção contra picos de tensão e geadas. Cumprimento das exigências da Câmara para obras junto à Ponte de São Gonçalo.',
       },
       'canalizador': {
         intro: 'Canalizadores em Amarante disponíveis para urgências em moradias do centro histórico, quintas com captação própria (Fridão, Telões), alojamentos locais turísticos e instalações afetadas por geadas em zonas altas do Marão.',
@@ -329,7 +329,7 @@ export const CITIES: CityData[] = [
     contentUpdatedAt: '2026-05-11',
     serviceCityOverrides: {
       'eletricista': {
-        intro: 'Eletricistas em Felgueiras para instalações industriais de fábricas de calçado (Lixa, Vila Cova da Lixa, Borba de Godim) — quadros trifásicos, ventilação industrial, sistemas de extração de COV — e modernização de moradias residenciais. Certificação RECE e cumprimento das normas técnicas para ambientes industriais.',
+        intro: 'Eletricistas em Felgueiras para instalações industriais de fábricas de calçado (Lixa, Vila Cova da Lixa, Borba de Godim) — quadros trifásicos, ventilação industrial, sistemas de extração de COV — e modernização de moradias residenciais. Cumprimento das normas técnicas para ambientes industriais.',
       },
       'canalizador': {
         intro: 'Canalizadores em Felgueiras com experiência em instalações industriais (fábricas de calçado, sistemas de tratamento de águas residuais) e em moradias residenciais com aquecimento central a gasóleo típico dos anos 1970–1990.',
@@ -458,7 +458,7 @@ export const CITIES: CityData[] = [
     contentUpdatedAt: '2026-05-11',
     serviceCityOverrides: {
       'eletricista': {
-        intro: 'Eletricistas em Paredes para instalações industriais de fábricas de mobiliário (Rebordosa, Gandra) — quadros trifásicos, sistemas de aspiração ATEX, iluminação técnica — e modernização de habitações residenciais (Lordelo, Vilela). Certificação RECE e cumprimento das normas para ambientes com poeiras inflamáveis.',
+        intro: 'Eletricistas em Paredes para instalações industriais de fábricas de mobiliário (Rebordosa, Gandra) — quadros trifásicos, sistemas de aspiração ATEX, iluminação técnica — e modernização de habitações residenciais (Lordelo, Vilela). Cumprimento das normas para ambientes com poeiras inflamáveis.',
       },
       'canalizador': {
         intro: 'Canalizadores em Paredes disponíveis para instalações industriais (fábricas de mobiliário, sistemas de pintura), apartamentos urbanos do centro, moradias residenciais e adegas familiares nas zonas rurais.',
@@ -505,7 +505,7 @@ export const CITIES: CityData[] = [
     contentUpdatedAt: '2026-05-11',
     serviceCityOverrides: {
       'eletricista': {
-        intro: 'Eletricistas no Porto para quadros elétricos de edifícios pombalinos do centro histórico UNESCO, instalações em moradias da Foz expostas à maresia e ligações trifásicas em alojamentos locais. Cumprimento das exigências da DGEG para certificação RECE e da Câmara Municipal do Porto para obras em zona protegida.',
+        intro: 'Eletricistas no Porto para quadros elétricos de edifícios pombalinos do centro histórico UNESCO, instalações em moradias da Foz expostas à maresia e ligações trifásicas em alojamentos locais. Cumprimento das exigências da DGEG e da Câmara Municipal do Porto para obras em zona protegida.',
       },
       'canalizador': {
         intro: 'Canalizadores no Porto disponíveis 7 dias por semana, com conhecimento detalhado das particularidades das canalizações em chumbo e ferro fundido de edifícios pombalinos, das pressões variáveis em zonas de encosta como Miragaia e Ribeira, e do saneamento antigo do centro histórico.',
@@ -550,7 +550,7 @@ export const CITIES: CityData[] = [
     contentUpdatedAt: '2026-05-11',
     serviceCityOverrides: {
       'eletricista': {
-        intro: 'Eletricistas em Vila Nova de Gaia com experiência em instalações de moradias balneares (Canidelo, Madalena, Valadares), em edifícios históricos da Ribeira de Gaia e em alojamentos locais turísticos junto às caves. Certificação RECE e conhecimento das normas técnicas adequadas a ambientes salinos.',
+        intro: 'Eletricistas em Vila Nova de Gaia com experiência em instalações de moradias balneares (Canidelo, Madalena, Valadares), em edifícios históricos da Ribeira de Gaia e em alojamentos locais turísticos junto às caves. Conhecimento das normas técnicas adequadas a ambientes salinos.',
       },
       'canalizador': {
         intro: 'Canalizadores em Vila Nova de Gaia disponíveis para urgências em moradias balneares (Valadares, Madalena, Aguda), apartamentos do centro de Mafamude e alojamentos locais da Ribeira. Experiência com canalizações de zonas turísticas com alta rotatividade de utilização.',
@@ -596,7 +596,7 @@ export const CITIES: CityData[] = [
     contentUpdatedAt: '2026-05-11',
     serviceCityOverrides: {
       'eletricista': {
-        intro: 'Eletricistas em Braga com experiência em instalações de alojamentos estudantis universitários (Gualtar, Real), modernização de quadros elétricos em edifícios barrocos do centro histórico UNESCO, e instalações tecnológicas (carregadores VE, domótica) em moradias modernas das freguesias residenciais. Cumprimento das normas para zonas históricas e certificação RECE da DGEG.',
+        intro: 'Eletricistas em Braga com experiência em instalações de alojamentos estudantis universitários (Gualtar, Real), modernização de quadros elétricos em edifícios barrocos do centro histórico UNESCO, e instalações tecnológicas (carregadores VE, domótica) em moradias modernas das freguesias residenciais. Cumprimento das normas para zonas históricas.',
       },
       'canalizador': {
         intro: 'Canalizadores em Braga disponíveis 7 dias por semana, com conhecimento das particularidades das canalizações em chumbo de edifícios históricos do centro, alta rotatividade de instalações em alojamento estudantil (Gualtar) e necessidades técnicas modernas em zonas residenciais novas.',
@@ -641,7 +641,7 @@ export const CITIES: CityData[] = [
     contentUpdatedAt: '2026-05-11',
     serviceCityOverrides: {
       'eletricista': {
-        intro: 'Eletricistas na Maia para instalações industriais e logísticas (Maia BusinessPark, polo aeronáutico), modernização de apartamentos dos anos 1970–1990 (Águas Santas, Castêlo da Maia), e instalações em zonas aeroportuárias com normas técnicas específicas. Certificação RECE e cumprimento das normas para ambientes industriais e logísticos.',
+        intro: 'Eletricistas na Maia para instalações industriais e logísticas (Maia BusinessPark, polo aeronáutico), modernização de apartamentos dos anos 1970–1990 (Águas Santas, Castêlo da Maia), e instalações em zonas aeroportuárias com normas técnicas específicas. Cumprimento das normas para ambientes industriais e logísticos.',
       },
       'canalizador': {
         intro: 'Canalizadores na Maia disponíveis para urgências em apartamentos densos do centro, instalações industriais do BusinessPark e moradias residenciais. Conhecimento das particularidades das redes de saneamento antigas do centro urbano.',
@@ -689,7 +689,7 @@ export const CITIES: CityData[] = [
     contentUpdatedAt: '2026-05-07',
     serviceCityOverrides: {
       'eletricista': {
-        intro: 'Eletricistas certificados em Aveiro, com experiência em instalações de habitações junto aos canais e de edifícios históricos no centro. Diagnóstico e reparação de quadros elétricos com proteção reforçada contra humidade e maresia.',
+        intro: 'Eletricistas em Aveiro com experiência em instalações de habitações junto aos canais e de edifícios históricos no centro. Diagnóstico e reparação de quadros elétricos com proteção reforçada contra humidade e maresia.',
       },
       'canalizador': {
         intro: 'Canalizadores em Aveiro disponíveis para urgências em casas particulares, alojamentos locais junto aos canais e estabelecimentos do centro histórico. Conhecimento das particularidades das tubagens em zonas com lençol freático elevado.',
@@ -897,7 +897,7 @@ export const CITIES: CityData[] = [
     contentUpdatedAt: '2026-05-09',
     serviceCityOverrides: {
       'eletricista': {
-        intro: 'Eletricistas certificados em Matosinhos com experiência em instalações expostas ao ambiente atlântico salino. Utilização de material com proteção IP65 ou superior em zonas costeiras como Leça da Palmeira e Perafita.',
+        intro: 'Eletricistas em Matosinhos com experiência em instalações expostas ao ambiente atlântico salino. Utilização de material com proteção IP65 ou superior em zonas costeiras como Leça da Palmeira e Perafita.',
       },
       'canalizador': {
         intro: 'Canalizadores em Matosinhos disponíveis para urgências em moradias costeiras, alojamentos turísticos e estabelecimentos da frente portuária. Conhecimento das particularidades das tubagens em zonas próximas do mar.',
@@ -1331,7 +1331,7 @@ export const SERVICES: ServiceData[] = [
       'Curto-circuito em casa',
     ],
     faqs: [
-      { question: 'Quanto custa um eletricista em média?', answer: 'O custo de um eletricista varia entre 30€ e 60€ por hora, dependendo do tipo de serviço. Pequenas reparações (trocar tomadas, interruptores) custam entre 40€ e 80€. Serviços mais complexos como substituição de quadro elétrico podem custar entre 200€ e 500€. Na VITFIX, o orçamento é sempre gratuito.' },
+      { question: 'Quanto custa um eletricista em média?', answer: 'O preço depende do tipo de trabalho: uma pequena reparação (trocar uma tomada ou um interruptor) não se compara com a substituição de um quadro elétrico. Contam também o material, o acesso e a urgência. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
       { question: 'O eletricista trabalha ao fim de semana?', answer: 'Sim, os eletricistas VITFIX estão disponíveis 7 dias por semana, incluindo feriados. Para urgências elétricas (curto-circuitos, falhas de eletricidade), temos profissionais de serviço permanente.' },
       { question: 'Quanto tempo demora uma intervenção elétrica?', answer: 'Uma reparação simples (trocar tomada, interruptor) demora 30 a 60 minutos. Diagnósticos de avarias mais complexas podem levar 1 a 2 horas. A substituição completa de um quadro elétrico pode demorar meio dia a um dia completo.' },
       { question: 'Como sei se a minha instalação elétrica precisa de ser atualizada?', answer: 'Se a sua casa tem mais de 20 anos e nunca foi revista, se ainda tem fusíveis em vez de disjuntores, se os disjuntores disparam frequentemente, ou se tem tomadas de modelo antigo sem terra, é recomendável uma atualização.' },
@@ -1390,7 +1390,7 @@ export const SERVICES: ServiceData[] = [
       'Cano rebentado',
     ],
     faqs: [
-      { question: 'Quanto custa chamar um canalizador?', answer: 'Uma deslocação com diagnóstico custa entre 30€ e 50€. Reparações simples (trocar torneira, reparar autoclismo) custam entre 50€ e 100€. Desentupimentos entre 60€ e 150€ conforme a complexidade. Reparação de esquentador entre 80€ e 200€.' },
+      { question: 'Quanto custa chamar um canalizador?', answer: 'O preço depende do tipo de intervenção (trocar uma torneira, reparar um autoclismo, desentupir, reparar um esquentador), do tempo de trabalho, das peças e da urgência. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
       { question: 'Fazem desentupimentos de urgência?', answer: 'Sim, os canalizadores VITFIX fazem desentupimentos de urgência em {city} e toda a região. Temos equipamento profissional para desobstruir qualquer tipo de canalização.' },
       { question: 'De quanto em quanto tempo devo fazer manutenção ao esquentador?', answer: 'Recomenda-se uma revisão anual do esquentador, idealmente antes do inverno. A manutenção inclui limpeza do queimador, verificação de segurança do gás, e limpeza de calcário. Isto prolonga a vida do aparelho e evita avarias inesperadas.' },
       { question: 'Como sei se tenho uma fuga de água oculta?', answer: 'Os sinais incluem: aumento inexplicável na conta de água, manchas de humidade que crescem nas paredes, som de água a correr com tudo fechado, pavimento que incha, e bolhas na pintura. Um canalizador pode confirmar com equipamento de deteção.' },
@@ -1449,7 +1449,7 @@ export const SERVICES: ServiceData[] = [
       'Necessidade de renovação do espaço',
     ],
     faqs: [
-      { question: 'Quanto custa pintar uma divisão?', answer: 'Pintar uma divisão de tamanho médio (12-15m²) custa entre 150€ e 300€, incluindo material. O preço varia conforme o estado das paredes, o tipo de tinta escolhido, e se é necessária preparação prévia (massa, lixagem). Pedidos de orçamento são gratuitos.' },
+      { question: 'Quanto custa pintar uma divisão?', answer: 'O preço varia conforme a área, o estado das paredes, o tipo de tinta escolhido e a preparação necessária (massa, lixagem). Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
       { question: 'Quanto tempo demora a pintar uma casa?', answer: 'Um apartamento T2 completo demora entre 3 e 5 dias, incluindo preparação das paredes, aplicação de primário e duas demãos de tinta. Divisões individuais podem ser pintadas em 1 a 2 dias.' },
       { question: 'Que tipo de tinta usar para paredes com humidade?', answer: 'Para paredes com histórico de humidade, recomendamos tintas anti-mofo e anti-humidade. É essencial tratar primeiro a causa da humidade antes de pintar, caso contrário o problema reaparece. Usamos tintas profissionais específicas para cada situação.' },
       { question: 'Preciso de sair de casa durante a pintura?', answer: 'Não é necessário. Usamos tintas de baixo odor e base aquosa. Recomendamos apenas manter boa ventilação durante e após a pintura. As divisões podem ser utilizadas 24 horas após a última demão.' },
@@ -1507,7 +1507,7 @@ export const SERVICES: ServiceData[] = [
       'Esconder tubagens ou instalações',
     ],
     faqs: [
-      { question: 'Quanto custa instalar pladur?', answer: 'O preço do pladur varia entre 20€ e 35€ por m², incluindo material e mão de obra. Um teto falso num quarto custa entre 300€ e 600€. Uma divisória completa entre 400€ e 800€. O preço final depende da complexidade e dos acabamentos.' },
+      { question: 'Quanto custa instalar pladur?', answer: 'O preço depende da área, do tipo de trabalho (teto falso, divisória, revestimento de parede), da complexidade e dos acabamentos. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
       { question: 'O pladur é resistente?', answer: 'Sim, o pladur moderno é bastante resistente. Existem diferentes tipos: standard (para divisórias normais), hidrófugo (para casas de banho e cozinhas), e corta-fogo. Pode suportar peso nas paredes usando buchas específicas para pladur.' },
       { question: 'Quanto tempo demora a montar uma divisória em pladur?', answer: 'Uma divisória simples pode ser montada em 1 a 2 dias. Um teto falso de uma divisão demora 1 dia. Projetos maiores (divisão completa de um espaço, isolamento acústico) podem demorar 3 a 5 dias.' },
       { question: 'O pladur isola do barulho?', answer: 'Sim, especialmente se combinado com lã mineral no interior da estrutura. Uma divisória em pladur com isolamento acústico pode reduzir o ruído em 35-45 dB, o equivalente a tornar uma conversa alta praticamente inaudível do outro lado.' },
@@ -1565,7 +1565,7 @@ export const SERVICES: ServiceData[] = [
       'Preparação de imóvel para venda ou arrendamento',
     ],
     faqs: [
-      { question: 'Quanto custam obras de remodelação em média?', answer: 'O custo de uma remodelação depende da dimensão e complexidade. Uma casa de banho completa custa entre 3 000€ e 8 000€. Uma cozinha entre 5 000€ e 15 000€. A remodelação completa de um apartamento T2 varia entre 15 000€ e 40 000€. Na VITFIX, o orçamento é sempre gratuito e detalhado.' },
+      { question: 'Quanto custam obras de remodelação em média?', answer: 'O custo de uma remodelação depende da dimensão e da complexidade da obra: das divisões a remodelar (casa de banho, cozinha, apartamento completo), do estado atual, dos materiais e dos acabamentos escolhidos. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
       { question: 'Quanto tempo demoram obras de remodelação?', answer: 'Uma casa de banho demora entre 2 a 4 semanas. Uma cozinha entre 3 a 6 semanas. A remodelação completa de um apartamento pode levar de 2 a 4 meses, dependendo da complexidade e das licenças necessárias.' },
       { question: 'Preciso de licença para fazer obras em casa?', answer: 'Obras no interior do imóvel que não alterem a estrutura geralmente não precisam de licença. No entanto, obras que modifiquem a fachada, a estrutura ou aumentem a área construída necessitam de licença camarária. A VITFIX ajuda-o com todo o processo.' },
       { question: 'Posso continuar a viver em casa durante as obras?', answer: 'Na maioria dos casos sim, especialmente em remodelações parciais (uma divisão de cada vez). Em remodelações completas, pode ser necessário arranjar alojamento temporário durante 1 a 2 semanas na fase mais intensa. Planeamos as obras para minimizar o transtorno.' },
@@ -1691,7 +1691,7 @@ export const SERVICES: ServiceData[] = [
       'Caleiras e rufos danificados ou entupidos',
     ],
     faqs: [
-      { question: 'Quanto custa impermeabilizar um telhado?', answer: 'O custo de impermeabilização de um telhado depende do tipo e estado atual. Reparação pontual de telhas e rufos: 200€ a 500€. Aplicação de membrana impermeabilizante sobre telhado existente: 15€ a 30€ por m². Substituição completa da sub-telha e impermeabilização: 30€ a 60€ por m². Para um telhado médio de 100m², a impermeabilização completa custa entre 3 000€ e 6 000€.' },
+      { question: 'Quanto custa impermeabilizar um telhado?', answer: 'O custo depende do tipo e do estado atual do telhado, da área e da solução necessária: reparação pontual de telhas e rufos, membrana impermeabilizante sobre o telhado existente ou substituição da sub-telha. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
       { question: 'Quanto tempo dura uma impermeabilização?', answer: 'Uma impermeabilização profissional bem executada dura entre 10 e 20 anos, dependendo do tipo de material e da exposição. Membranas betuminosas duram 15-20 anos. Membranas líquidas (poliuretano, acrílicas) duram 10-15 anos. Telha cerâmica bem mantida pode durar 30-50 anos. A manutenção regular (limpeza de caleiras, verificação anual) prolonga significativamente a vida útil.' },
       { question: 'Posso impermeabilizar um terraço sem levantar o pavimento?', answer: 'Sim, existem sistemas de impermeabilização que podem ser aplicados sobre o pavimento existente. As membranas líquidas (poliuretano ou resinas acrílicas) são aplicadas como uma tinta e criam uma barreira impermeável sem necessidade de demolição. No entanto, se o pavimento está muito danificado ou se a impermeabilização existente falhou estruturalmente, pode ser necessário levantar para garantir uma solução duradoura.' },
       { question: 'A impermeabilização resolve problemas de humidade nas paredes?', answer: 'Depende da causa da humidade. Se a humidade vem de infiltrações exteriores (telhado, fachada), a impermeabilização resolve o problema. Se é condensação (falta de ventilação e isolamento), a solução passa por melhorar a ventilação e o isolamento térmico. Se é capilaridade (humidade que sobe do solo), é necessário um tratamento específico com barreiras químicas. Um diagnóstico profissional identifica a causa correta.' },
@@ -1749,7 +1749,7 @@ export const SERVICES: ServiceData[] = [
       'Fossa séptica cheia ou entupida',
     ],
     faqs: [
-      { question: 'Quanto custa um desentupimento?', answer: 'Um desentupimento simples (sanita, lavatório) custa entre 60€ e 120€. Desentupimento de esgoto com máquina de alta pressão custa entre 120€ e 250€. Limpeza de fossa séptica entre 150€ e 350€. O preço depende da complexidade e do tipo de obstrução.' },
+      { question: 'Quanto custa um desentupimento?', answer: 'O preço depende do tipo de obstrução e do local (sanita, lavatório, esgoto, fossa séptica), do acesso e do equipamento necessário, como a máquina de alta pressão. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
       { question: 'Posso usar produtos químicos para desentupir?', answer: 'Desaconselhamos fortemente os produtos químicos de desentupimento. Podem danificar as tubagens (especialmente as mais antigas), são perigosos para a saúde e ambiente, e geralmente não resolvem obstruções graves. Um desentupimento profissional com equipamento mecânico ou de alta pressão é mais eficaz e seguro.' },
       { question: 'Quanto tempo demora um desentupimento?', answer: 'Um desentupimento simples (sanita, lavatório) demora 30 a 60 minutos. Desentupimento de esgoto exterior ou coluna pode demorar 1 a 3 horas. A inspeção por vídeo adiciona cerca de 30 minutos mas permite identificar a causa exata do problema.' },
       { question: 'Como prevenir entupimentos?', answer: 'Para prevenir entupimentos: não deite gorduras ou óleos pelo ralo da cozinha, use um ralo com filtro para apanhar cabelos na banheira, não deite toalhitas húmidas pela sanita (mesmo as "biodegradáveis"), faça uma limpeza preventiva dos ralos mensalmente com água a ferver, e considere uma manutenção profissional anual dos esgotos.' },
@@ -1808,8 +1808,8 @@ export const SERVICES: ServiceData[] = [
     ],
     faqs: [
       { question: 'O que faz um faz-tudo?', answer: 'Um faz-tudo (ou marido de aluguer) resolve pequenas reparações e tarefas de manutenção doméstica que não exigem um especialista certificado. Inclui montagem de móveis, reparação de portas e estores, fixação de prateleiras, substituição de fechaduras, vedação de juntas, e muitas outras pequenas intervenções.' },
-      { question: 'Quanto custa o serviço de faz-tudo?', answer: 'O serviço de faz-tudo cobra geralmente por hora: entre 20€ e 35€/hora na região do Tâmega e Sousa. Muitos profissionais cobram um mínimo de 1 a 2 horas. Para tarefas específicas como montagem de um armário IKEA, o preço é geralmente fixo (50€-100€ dependendo da complexidade).' },
-      { question: 'Qual a diferença entre faz-tudo e canalizador/eletricista?', answer: 'O faz-tudo resolve pequenas tarefas gerais (montar móveis, reparar portas, fixar prateleiras). Para trabalhos especializados que envolvam eletricidade (quadros elétricos, instalações) ou canalização complexa (fugas, desentupimentos graves), é necessário um profissional certificado. Na VITFIX temos os dois tipos de profissionais.' },
+      { question: 'Quanto custa o serviço de faz-tudo?', answer: 'O preço depende da tarefa (montagem de móveis, reparação de portas e estores, fixação de prateleiras), do tempo necessário e do material. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
+      { question: 'Qual a diferença entre faz-tudo e canalizador/eletricista?', answer: 'O faz-tudo resolve pequenas tarefas gerais (montar móveis, reparar portas, fixar prateleiras). Para trabalhos especializados que envolvam eletricidade (quadros elétricos, instalações) ou canalização complexa (fugas, desentupimentos graves), é necessário um profissional da especialidade. Na VITFIX temos os dois tipos de profissionais.' },
       { question: 'O faz-tudo traz as ferramentas?', answer: 'Sim, os profissionais faz-tudo da VITFIX trazem o seu próprio equipamento e ferramentas. Para tarefas que necessitem de materiais específicos (fechaduras, parafusos, silicone), o profissional pode comprá-los antecipadamente ou inclui-los no orçamento.' },
     ],
     urgency: {
@@ -1865,7 +1865,7 @@ export const SERVICES: ServiceData[] = [
       'Portão automático avariado',
     ],
     faqs: [
-      { question: 'Quanto custa chamar um serralheiro?', answer: 'A abertura de uma porta custa entre 60€ e 120€ dependendo do tipo de fechadura e da hora de intervenção. Substituição de fechadura entre 80€ e 200€ incluindo peça e mão de obra. Para urgências noturnas ou fins de semana pode haver uma majoração de 30% a 50%. Na VITFIX, o orçamento é sempre informado antes da intervenção.' },
+      { question: 'Quanto custa chamar um serralheiro?', answer: 'O preço depende do trabalho (abertura de uma porta, substituição de uma fechadura), do tipo de fechadura, das peças e da hora da intervenção: à noite e ao fim de semana pode ser mais alto. Na VITFIX, o orçamento é gratuito e comunicado antes da intervenção.' },
       { question: 'Quanto tempo demora a abrir uma porta?', answer: 'Uma porta standard com fechadura normal pode ser aberta em 5 a 15 minutos sem danos. Portas com fechaduras de alta segurança (Mul-T-Lock, Yale, EVVA) podem demorar mais. O nosso serralheiro avalia no local e informa sempre o tempo estimado e o custo antes de avançar.' },
       { question: 'O serralheiro abre a porta sem a danificar?', answer: 'Sim, os serralheiros profissionais VITFIX utilizam técnicas não destrutivas (picking, bump key, decodificação) para abrir a maioria das fechaduras sem danos. Só em casos extremos (fechaduras muito danificadas ou bloqueadas) é necessário destruir a fechadura, sendo sempre comunicado previamente.' },
       { question: 'Posso mudar a fechadura da minha porta?', answer: 'Sim. Recomendamos mudar a fechadura sempre que: se mudou de casa, após um assalto ou tentativa, perdeu a chave, ou simplesmente por segurança. Os nossos serralheiros instalam fechaduras certificadas de classe 3 e 4, com certificação europeia, em qualquer tipo de porta.' },
@@ -1923,7 +1923,7 @@ export const SERVICES: ServiceData[] = [
       'Telhado plano com bolhas ou fissuras',
     ],
     faqs: [
-      { question: 'Quanto custa reparar um telhado?', answer: 'A reparação de algumas telhas partidas custa entre 150€ e 400€. A substituição de uma cobertura completa de uma moradia varia entre 3 000€ e 12 000€ dependendo do tamanho, tipo de telha e estado estrutural. A impermeabilização de um telhado plano custa entre 20€ e 40€ por m². Na VITFIX, o orçamento é gratuito e detalhado.' },
+      { question: 'Quanto custa reparar um telhado?', answer: 'O preço depende do tamanho do telhado, do tipo de telha, do estado da estrutura e do trabalho necessário: substituir algumas telhas partidas, impermeabilizar um telhado plano ou substituir a cobertura. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
       { question: 'Com que frequência devo fazer manutenção ao telhado?', answer: 'Recomendamos uma inspeção anual do telhado, preferencialmente no outono antes das chuvas. Após tempestades fortes é sempre boa ideia verificar o estado das telhas. A limpeza de caleiras deve ser feita pelo menos uma vez por ano para evitar entupimentos e infiltrações.' },
       { question: 'O que fazer quando o telhado começa a infiltrar?', answer: 'Coloque imediatamente recipientes para recolher a água e proteja os móveis e o pavimento. Localize a zona de infiltração no interior (mancha no teto) e faça uma marcação. Evite subir ao telhado sem equipamento de segurança. Contacte um telhador profissional VITFIX o mais rapidamente possível para evitar danos estruturais.' },
       { question: 'Qual é o tipo de telha mais durável?', answer: 'As telhas cerâmicas (barro) e as telhas de betão têm uma durabilidade de 40 a 80 anos se bem mantidas. As telhas de ardósia podem durar mais de 100 anos. Para telhados planos, as membranas de PVC e betuminosas de alta qualidade têm garantias de 20 a 25 anos. O nosso telhador recomenda a melhor solução para cada situação.' },
@@ -1981,7 +1981,7 @@ export const SERVICES: ServiceData[] = [
       'Necessidade de substituir vidros simples por vidro duplo',
     ],
     faqs: [
-      { question: 'Quanto custa substituir um vidro?', answer: 'A substituição de um vidro simples de janela custa entre 40€ e 80€, dependendo do tamanho. Um vidro duplo (caixilho standard) custa entre 80€ e 200€. Vidros especiais (laminado, temperado, acústico) têm custos entre 150€ e 500€. A deslocação e mão de obra estão normalmente incluídas no orçamento final.' },
+      { question: 'Quanto custa substituir um vidro?', answer: 'O preço depende do tamanho e do tipo de vidro (simples, duplo, laminado, temperado, acústico) e do caixilho. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
       { question: 'Vale a pena trocar vidro simples por vidro duplo?', answer: 'Sim, o vidro duplo (janela com duas folhas de vidro separadas por câmara de ar) reduz as perdas de calor em 50% e melhora significativamente o isolamento acústico. Em Portugal, os gastos de aquecimento e arrefecimento podem reduzir-se em 20 a 30%. O investimento recupera-se tipicamente em 5 a 8 anos através da poupança energética.' },
       { question: 'Por que há condensação entre os vidros do duplo vidro?', answer: 'A condensação entre os vidros do duplo vidro significa que a câmara de argon/ar ficou comprometida, o vedante periférico falhou e a humidade entrou. Neste caso, o duplo vidro tem de ser substituído; não é possível reparar. O nosso vidraceiro substitui apenas o painel de vidro, mantendo o caixilho existente se estiver em boas condições.' },
       { question: 'Fazem substituição de vidros ao fim de semana?', answer: 'Sim, especialmente em situações de urgência (vidro partido com risco de segurança). Para substituições programadas, trabalhamos de segunda a sábado. Em caso de vandalismo ou acidente, podemos colocar um painel temporário de proteção imediatamente e agendar a substituição definitiva para o dia seguinte.' },
@@ -2039,7 +2039,7 @@ export const SERVICES: ServiceData[] = [
       'Infiltrações através de juntas danificadas',
     ],
     faqs: [
-      { question: 'Quanto custa colocar azulejos por m²?', answer: 'O custo de colocação de azulejos (só mão de obra) varia entre 15€ e 35€ por m², dependendo do formato, complexidade do padrão e tipo de azulejo. A remoção de revestimento antigo acrescenta 5€ a 10€/m². O azulejo em si varia de 10€ a 60€/m² conforme a qualidade. Pedido de orçamento gratuito.' },
+      { question: 'Quanto custa colocar azulejos por m²?', answer: 'O preço por m² depende do formato e do tipo de azulejo, da complexidade do padrão, da preparação da superfície e da remoção do revestimento antigo; o próprio azulejo varia muito conforme a qualidade. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
       { question: 'Quanto tempo demora a azulejar uma casa de banho?', answer: 'Uma casa de banho pequena a média (5 a 10 m²) demora entre 3 e 5 dias para paredes e pavimento completos, incluindo o tempo de cura da cola e do rejunte. Casas de banho maiores ou com azulejos especiais (grandes formatos, mármore) podem demorar 1 a 2 semanas.' },
       { question: 'Que azulejo escolher para o exterior?', answer: 'Para terraços e varandas use sempre azulejos com classe R10 ou superior (antiderrapante) e adequados a uso exterior (resistentes ao gelo se necessário). Os grês porcelânico (porcelain stoneware) são a melhor opção: muito resistentes, impermeáveis e disponíveis em grandes formatos que imitam madeira ou pedra natural.' },
       { question: 'Posso colocar azulejos novos por cima dos antigos?', answer: 'Em alguns casos sim, se o revestimento antigo estiver firme, nivelado e em boas condições. No entanto, aumenta a espessura da parede/pavimento e pode causar problemas com portas e rodapés. O nosso azulejador avalia sempre no local e recomenda a melhor opção para o seu caso.' },
@@ -2097,10 +2097,10 @@ export const SERVICES: ServiceData[] = [
       'Pavimento danificado que precisa de betonagem',
     ],
     faqs: [
-      { question: 'Quanto custa reparar uma fissura na parede?', answer: 'Uma fissura simples (superficial, sem causa estrutural) custa entre 80€ e 200€ para reparar, incluindo fechamento, rede de fibra de vidro e reboco. Fissuras estruturais requerem diagnóstico prévio (150€ a 300€) e o custo de reparação varia muito conforme a causa. A VITFIX oferece orçamento gratuito com avaliação no local.' },
+      { question: 'Quanto custa reparar uma fissura na parede?', answer: 'Depende da fissura. Uma fissura superficial, sem causa estrutural, repara-se com fechamento, rede de fibra de vidro e reboco. Uma fissura estrutural exige primeiro um diagnóstico, e o custo da reparação varia muito conforme a causa. A VITFIX oferece orçamento gratuito com avaliação no local.' },
       { question: 'Posso abrir uma parede sem licença?', answer: 'A abertura de paredes não estruturais (divisórias) em obras de remodelação interior normalmente não requer licença. A demolição de paredes estruturais requer sempre projeto de engenharia e licença camarária. A remoção de paredes exteriores também requer licença. O nosso pedreiro orienta-o sobre os requisitos legais antes de avançar.' },
       { question: 'Como sei se uma fissura é estrutural?', answer: 'Fissuras superficiais são geralmente em zig-zag ou diagonais de 45° nas paredes de reboco, sem profundidade. Fissuras estruturais são verticais ou diagonais extensas, atravessam a parede de lado a lado, aumentam de tamanho ao longo do tempo, ou estão acompanhadas de outros sinais como portas que emperram ou pavimentos a ceder. Em caso de dúvida, chame um profissional.' },
-      { question: 'Quanto custa rebocar uma parede?', answer: 'O reboco de uma parede custa entre 12€ e 25€ por m², incluindo preparação e aplicação de argamassa. Para uma divisão completa (40 m² de parede), o custo situa-se entre 500€ e 1 000€. Revestimentos decorativos (estanhado, marmorite) têm custos superiores, entre 20€ e 40€/m².' },
+      { question: 'Quanto custa rebocar uma parede?', answer: 'O preço depende da área, do estado da parede, da preparação necessária e do acabamento: os revestimentos decorativos (estanhado, marmorite) custam mais do que um reboco simples. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
     ],
     urgency: {
       metaTitle: 'Pedreiro Urgente em {city} : Reparação Estrutural Rápida | VITFIX',
@@ -2132,9 +2132,9 @@ export const SERVICES: ServiceData[] = [
     name: 'Ar Condicionado',
     icon: '❄️',
     metaTitle: 'Ar Condicionado em {city} : Instalação e Manutenção | VITFIX',
-    metaDesc: 'Instalação e manutenção de ar condicionado em {city}. Split, multi-split, bomba de calor. Técnicos certificados. Orçamento grátis. Serviço 7 dias.',
+    metaDesc: 'Instalação e manutenção de ar condicionado em {city}. Split, multi-split, bomba de calor. Técnicos verificados. Orçamento grátis. Serviço 7 dias.',
     heroTitle: 'Ar Condicionado em {city}',
-    heroSubtitle: 'Instalação, manutenção e reparação de sistemas de ar condicionado em {city}. Split, multi-split e bomba de calor. Técnicos certificados F-Gás.',
+    heroSubtitle: 'Instalação, manutenção e reparação de sistemas de ar condicionado em {city}. Split, multi-split e bomba de calor.',
     features: [
       'Instalação de ar condicionado split e multi-split',
       'Instalação de bomba de calor ar-ar e ar-água',
@@ -2155,16 +2155,16 @@ export const SERVICES: ServiceData[] = [
       'Filtros entupidos e perda de eficiência',
     ],
     faqs: [
-      { question: 'Quanto custa instalar ar condicionado?', answer: 'Um split mono de 9000 BTU (adequado para uma divisão até 25m²) custa entre 600€ e 1 200€ instalado, incluindo equipamento e mão de obra. Multi-splits para 2-3 divisões situam-se entre 1 500€ e 3 000€. A bomba de calor ar-água (aquecimento central) pode custar entre 4 000€ e 10 000€ instalada. Orçamento gratuito para qualquer configuração.' },
+      { question: 'Quanto custa instalar ar condicionado?', answer: 'O preço depende do equipamento, da potência e da configuração: um split para uma divisão, um multi-split para várias divisões ou uma bomba de calor ar-água para o aquecimento central. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
       { question: 'Com que frequência fazer manutenção ao ar condicionado?', answer: 'A manutenção anual é essencial para garantir o bom funcionamento, eficiência energética e qualidade do ar. Inclui limpeza dos filtros e evaporador, verificação do gás refrigerante, controlo elétrico e limpeza do condensador exterior. Um equipamento bem mantido tem uma vida útil de 15 a 20 anos e consome 20 a 30% menos energia.' },
       { question: 'O ar condicionado pode ser usado para aquecer?', answer: 'Sim, os ar condicionados modernos tipo bomba de calor (inverter) funcionam tanto em modo frio como em modo calor, com eficiências (COP) de 3 a 5, ou seja, produzem 3 a 5 vezes mais energia do que consomem. São muito mais eficientes que radiadores elétricos e mais práticos que sistemas de gás para o aquecimento de divisões individuais.' },
-      { question: 'Quais as marcas de ar condicionado mais fiáveis?', answer: 'As marcas com melhor relação qualidade-preço são Daikin, Mitsubishi Electric, Fujitsu e Panasonic. Para uma gama mais económica, LG e Samsung oferecem bom desempenho. O nosso técnico é certificado para instalar e reparar todas as principais marcas. Recomendamos sempre equipamentos com inverter e classe energética A++.' },
+      { question: 'Quais as marcas de ar condicionado mais fiáveis?', answer: 'As marcas com melhor relação qualidade-preço são Daikin, Mitsubishi Electric, Fujitsu e Panasonic. Para uma gama mais económica, LG e Samsung oferecem bom desempenho. Instalamos e reparamos equipamentos de todas estas marcas. Recomendamos sempre equipamentos com inverter e classe energética A++.' },
     ],
     urgency: {
       metaTitle: 'Ar Condicionado Urgente em {city} : Reparação Rápida | VITFIX',
-      metaDesc: 'Ar condicionado avariado em {city}? Verão com calor intenso, inverno sem aquecimento? Técnico F-Gás disponível rapidamente para reparação urgente.',
+      metaDesc: 'Ar condicionado avariado em {city}? Verão com calor intenso, inverno sem aquecimento? Técnico disponível rapidamente para reparação urgente.',
       heroTitle: 'Ar Condicionado Urgente em {city}',
-      heroSubtitle: 'Ar condicionado avariado no pico do verão ou do inverno em {city}? Os nossos técnicos certificados F-Gás intervêm rapidamente para repor o conforto.',
+      heroSubtitle: 'Ar condicionado avariado no pico do verão ou do inverno em {city}? Os nossos técnicos intervêm rapidamente para repor o conforto.',
       immediateSteps: [
         'Desligue o equipamento do quadro elétrico se houver cheiro a queimado',
         'Se houver fuga de água, coloque um balde para recolher o líquido',
@@ -2190,7 +2190,7 @@ export const SERVICES: ServiceData[] = [
     name: 'Carpinteiro',
     icon: '🪵',
     metaTitle: 'Carpinteiro em {city} : Marcenaria e Carpintaria | VITFIX',
-    metaDesc: 'Carpinteiro em {city}. Móveis, portas, janelas, armários, assoalhos de madeira. Profissionais de marcenaria certificados. Orçamento grátis.',
+    metaDesc: 'Carpinteiro em {city}. Móveis, portas, janelas, armários, assoalhos de madeira. Profissionais de marcenaria verificados. Orçamento grátis.',
     heroTitle: 'Carpinteiro em {city}',
     heroSubtitle: 'Carpinteiro profissional em {city}. Móveis personalizados, armários, portas de madeira, assoalhos, reparações estruturais, trabalho de qualidade em madeira.',
     features: [
@@ -2213,11 +2213,11 @@ export const SERVICES: ServiceData[] = [
       'Reparação de estruturas de madeira em edifícios históricos',
     ],
     faqs: [
-      { question: 'Quanto custa um armário personalizável ou marcenaria sob medida?', answer: 'Armários de cozinha personalizados custam entre €500 e €3.000 por metro linear, conforme materiais e complexidade. Closets ou armários embutidos situam-se entre €1.000 e €5.000. Móveis de madeira maciça ou marcenaria de qualidade superior podem custar mais. O carpinteiro, também chamado marceneiro para trabalhos de acabamento, oferece orçamento gratuito com medições no local.' },
-      { question: 'Quanto custa instalar uma porta de madeira?', answer: 'Uma porta simples com dobradiças e fechadura custa entre €150 e €400, incluindo mão de obra. Portas de madeira maciça ou com acabamentos especiais custam entre €300 e €800. Incluir bancada ou reforço em edifício pode adicionar €100 a €300 ao custo final.' },
+      { question: 'Quanto custa um armário ou móvel por medida?', answer: 'O preço depende das medidas, dos materiais e da complexidade: armários de cozinha por medida, closets e armários embutidos ou móveis de madeira maciça. O carpinteiro, também chamado marceneiro para trabalhos de acabamento, oferece orçamento gratuito com medições no local.' },
+      { question: 'Quanto custa instalar uma porta de madeira?', answer: 'O preço depende do tipo de porta (simples ou de madeira maciça), dos acabamentos, das ferragens (dobradiças, fechadura) e do trabalho no vão, como um reforço. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
       { question: 'Qual é a diferença entre carpinteiro e marceneiro?', answer: 'O carpinteiro trabalha estruturas maiores (telhados, assoalhos, varandas, estruturas de madeira). O marceneiro especializa-se em mobiliário fino e acabamentos (móveis, armários, portas, caixilhos). Muitos profissionais em Portugal dominam ambas as técnicas e chamam-se carpinteiros. Consulte sobre a especialidade específica quando contactar.' },
-      { question: 'Quanto custa reparar um assoalho de madeira?', answer: 'Reparação pontual de uma tábua: €100-250. Lixagem completa de uma divisão (50m²): €800-1.500. Substituição de seção com infiltração: €300-800 por m². Revestimento de nova madeira num piso: €2.000-5.000 para 50m². Preços variam com o tipo de madeira e estado estrutural.' },
-      { question: 'É possível reparar uma porta de madeira empenada?', answer: 'Portas ligeiramente empenadas podem ser ajustadas com cintas ou reforços internos (€100-200). Se o empenamento é severo, a porta pode ser substituída (€150-500). Portas históricas valiosas podem ser restauradas por um marceneiro especializado (€300-1.000+).' },
+      { question: 'Quanto custa reparar um assoalho de madeira?', answer: 'O preço depende da área, do tipo de madeira, do estado estrutural e do trabalho: reparação pontual de uma tábua, lixagem de uma divisão, substituição de uma secção com infiltração ou revestimento de madeira nova. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
+      { question: 'É possível reparar uma porta de madeira empenada?', answer: 'Portas ligeiramente empenadas podem ser ajustadas com cintas ou reforços internos. Se o empenamento é severo, a porta pode ser substituída. Portas históricas valiosas podem ser restauradas por um marceneiro especializado. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
     ],
     urgency: {
       metaTitle: 'Carpinteiro Urgente em {city} : Reparação Rápida | VITFIX',
@@ -2274,7 +2274,7 @@ export const SERVICES: ServiceData[] = [
       'Criação de jardim do zero',
     ],
     faqs: [
-      { question: 'Quanto custa um jardineiro em {city}?', answer: 'O preço médio de um jardineiro em {city} varia entre 15€ e 35€ por hora, dependendo do tipo de trabalho. Manutenção mensal de jardim pequeno: 80–150€/mês.' },
+      { question: 'Quanto custa um jardineiro em {city}?', answer: 'O preço de um jardineiro em {city} depende do tipo de trabalho, da área do jardim e da frequência, de uma intervenção pontual a uma manutenção mensal. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
       { question: 'Fazem contratos de manutenção?', answer: 'Sim, muitos jardineiros VITFIX oferecem contratos mensais ou quinzenais para manutenção regular do jardim, com preço fixo.' },
       { question: 'Quando é a melhor época para podar sebes?', answer: 'A poda de sebes em Portugal faz-se idealmente no final do inverno (fevereiro-março) e no verão (julho-agosto). Evitar podar durante a nidificação de aves (abril-junho).' },
       { question: 'Instalam rega automática?', answer: 'Sim, os nossos jardineiros instalam sistemas de rega automática (gota-a-gota, aspersores, programadores) adaptados ao seu jardim.' },
@@ -2334,7 +2334,7 @@ export const SERVICES: ServiceData[] = [
       'Limpeza após inquilino',
     ],
     faqs: [
-      { question: 'Quanto custa um despejo de casa em {city}?', answer: 'O despejo de uma casa em {city} custa entre 300€ e 1.500€ dependendo do volume, acessibilidade e tipo de resíduos. Orçamento grátis após visita.' },
+      { question: 'Quanto custa um despejo de casa em {city}?', answer: 'O preço de um despejo em {city} depende do volume, da acessibilidade e do tipo de resíduos. Orçamento grátis após visita.' },
       { question: 'Fazem separação e reciclagem?', answer: 'Sim, todos os nossos profissionais fazem separação de resíduos e transporte a centros de reciclagem autorizados, conforme a legislação portuguesa.' },
       { question: 'Quanto tempo demora um despejo?', answer: 'Um despejo de apartamento T2 demora em média 4-6 horas. Casas maiores ou com muito conteúdo podem necessitar de 1-2 dias.' },
       { question: 'Removem entulho de obra?', answer: 'Sim, removemos todo o tipo de entulho de obra: caliça, azulejo partido, madeira, ferro, gesso. Transporte a aterro autorizado incluído.' },
@@ -2368,10 +2368,10 @@ export const SERVICES: ServiceData[] = [
     slug: 'poda-arvores',
     name: 'Poda e Abate de Árvores',
     icon: '🌲',
-    metaTitle: 'Poda e Abate de Árvores em {city} : Serviço Certificado | VITFIX',
-    metaDesc: 'Poda, abate e remoção de árvores em {city}. Profissionais certificados com equipamento adequado. Remoção de cepos, limpeza de terrenos.',
+    metaTitle: 'Poda e Abate de Árvores em {city} : Remoção de Cepos | VITFIX',
+    metaDesc: 'Poda, abate e remoção de árvores em {city}. Profissionais verificados, com equipamento adequado. Remoção de cepos, limpeza de terrenos.',
     heroTitle: 'Poda e abate de árvores em {city}',
-    heroSubtitle: 'Profissionais certificados para poda controlada, abate seguro e remoção de cepos em {city}.',
+    heroSubtitle: 'Poda controlada, abate seguro e remoção de cepos em {city}.',
     features: [
       'Poda de formação e manutenção',
       'Abate controlado de árvores',
@@ -2397,7 +2397,7 @@ export const SERVICES: ServiceData[] = [
       // Corrigé le 21/10/2026 : il n'existe pas d'autorisation municipale générale pour abattre un arbre privé (DL 169/2001,
       // DL 123/2015, Lei 53/2012, Lei 59/2021) ; « os nossos profissionais tratam da burocracia » n'était pas confirmé.
       { question: 'Preciso de autorização para cortar uma árvore?', answer: 'Depende da árvore e do local. Sobreiros e azinheiras precisam de autorização do ICNF. Para abater, desramar ou transportar pinheiros e outras coníferas hospedeiras do nemátodo da madeira do pinheiro é obrigatório o manifesto de abate (MADC) na plataforma do ICNF. Árvores classificadas de interesse público, árvores do domínio municipal e espécies protegidas também precisam de autorização, e algumas câmaras têm regras próprias. Derrubar árvores de alto porte ou em maciço para construir, ou para dar ao terreno um uso que não seja só agrícola, pecuário, florestal ou mineiro, precisa de licença da câmara (ou de comunicação prévia num loteamento ou plano de pormenor que já o preveja). Fora destes casos, numa árvore comum de um terreno privado não há em regra autorização a pedir: na dúvida, confirme com a câmara do concelho.' },
-      { question: 'Quanto custa podar uma árvore?', answer: 'A poda de uma árvore de porte médio custa entre 80€ e 300€. O abate completo com remoção de cepo varia entre 200€ e 1.500€ dependendo do tamanho e acessibilidade.' },
+      { question: 'Quanto custa podar uma árvore?', answer: 'O preço depende do porte da árvore, do acesso e do trabalho: uma poda não custa o mesmo que um abate completo com remoção do cepo. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
       { question: 'Fazem poda em altura?', answer: 'Sim, os nossos profissionais fazem poda em altura com equipamento adequado: plataforma elevatória, trepadeira e arnês de segurança.' },
       { question: 'Removem o cepo da árvore?', answer: 'Sim, fazemos remoção de cepos com fresadora de cepos ou escavação manual. O terreno fica pronto para nova plantação ou pavimentação.' },
     ],
@@ -2456,7 +2456,7 @@ export const SERVICES: ServiceData[] = [
       'Espaços verdes por manter',
     ],
     faqs: [
-      { question: 'Quanto custa a limpeza de um condomínio?', answer: 'O preço depende da dimensão: prédio com 6-10 frações, limpeza semanal de escadas: 120–250€/mês. Com garagem e espaços exteriores: 200–400€/mês.' },
+      { question: 'Quanto custa a limpeza de um condomínio?', answer: 'O preço depende da dimensão do prédio e do número de frações, da frequência (por exemplo, limpeza semanal das escadas) e dos espaços incluídos, como a garagem e os espaços exteriores. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
       { question: 'Fazem contratos com faturação ao administrador?', answer: 'Sim, emitimos fatura mensal ao condomínio ou ao administrador. Relatório de limpeza disponível.' },
       { question: 'Com que frequência devem ser limpas as escadas?', answer: 'Recomendamos limpeza semanal para condomínios residenciais e 2-3 vezes por semana para edifícios com muito movimento.' },
       { question: 'Limpam também as garagens?', answer: 'Sim, fazemos limpeza e lavagem de garagens, incluindo remoção de óleo, varrimento e lavagem com pressão.' },
@@ -2516,7 +2516,7 @@ export const SERVICES: ServiceData[] = [
       'Grades de segurança a instalar',
     ],
     faqs: [
-      { question: 'Quanto custa reparar um estore?', answer: 'A reparação de um estore em {city} custa entre 50€ e 150€ para problemas simples (fita, mola, lâminas). A motorização de um estore existente custa 200€ a 400€.' },
+      { question: 'Quanto custa reparar um estore?', answer: 'O preço da reparação de um estore em {city} depende do problema (fita, mola, lâminas) e do tipo de estore; a motorização de um estore existente orça-se à parte. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
       { question: 'Fazem motorização de estores antigos?', answer: 'Sim, é possível motorizar a maioria dos estores de caixa existentes. O técnico avalia a viabilidade e instala motor tubular com comando.' },
       { question: 'Reparam portões automáticos de garagem?', answer: 'Sim, reparamos todos os tipos: basculantes, seccionais, de correr. Incluindo motor, calhas, molas, comandos e automatismos.' },
       { question: 'Quanto tempo demora uma reparação?', answer: 'Reparação simples de estore: 30min a 1h. Substituição de motor ou portão: meio dia a 1 dia dependendo do tipo.' },
@@ -2611,6 +2611,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     category: 'eletricidade',
     icon: '⚡',
     datePublished: '2026-03-18',
+    dateModified: DATA_PRECOS_SEM_FONTE,
     intro: 'Um curto-circuito é uma das avarias elétricas mais comuns e potencialmente perigosas em casa. Pode causar o disparo dos disjuntores, deixar divisões sem eletricidade, ou até provocar um incêndio. Saiba como reagir de forma segura, identificar as causas e prevenir futuros incidentes.',
     sections: [
       {
@@ -2635,7 +2636,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Quanto custa reparar um curto-circuito?',
-        content: 'O custo de reparação depende da causa e da complexidade. Um diagnóstico elétrico profissional custa entre 40€ e 80€. Substituir uma tomada ou interruptor danificado custa entre 30€ e 60€ por unidade, incluindo material e mão de obra. Reparar ou substituir um troço de cablagem danificada pode custar entre 100€ e 300€, dependendo do comprimento e da acessibilidade. Se o problema exige substituição do quadro elétrico, o custo pode atingir 300€ a 600€ para um quadro moderno com todas as proteções. Na VITFIX, o orçamento é sempre gratuito e sem compromisso.',
+        content: 'O custo de reparação depende da causa e da complexidade: um diagnóstico elétrico, a substituição de uma tomada ou de um interruptor danificado, a reparação ou substituição de um troço de cablagem (conforme o comprimento e a acessibilidade) ou, nos casos mais graves, a substituição do quadro elétrico por um quadro moderno com todas as proteções. Na VITFIX, o orçamento é sempre gratuito e sem compromisso.',
       },
       {
         heading: 'Prevenção: como evitar curto-circuitos',
@@ -2658,6 +2659,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     category: 'eletricidade',
     icon: '🔌',
     datePublished: '2026-03-18',
+    dateModified: DATA_PRECOS_SEM_FONTE,
     intro: 'O quadro elétrico é o coração da instalação elétrica da sua casa. Quando há um problema no quadro, toda a casa é afetada. Saiba identificar os sinais de alerta, entender cada componente e quando é necessário intervir para garantir a segurança da sua família.',
     sections: [
       {
@@ -2682,7 +2684,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Quadro elétrico antigo: quando substituir?',
-        content: 'Se o seu quadro ainda tem fusíveis em vez de disjuntores, a substituição é fortemente recomendada. Os fusíveis oferecem proteção limitada e não podem ser reutilizados após atuarem. Se a casa tem mais de 30 anos e o quadro nunca foi atualizado, provavelmente não cumpre as normas atuais de segurança. Os quadros modernos oferecem proteções muito mais eficazes, incluindo disjuntores diferenciais de alta sensibilidade que protegem contra choques elétricos, descarregadores de sobretensão que protegem os seus equipamentos eletrónicos contra picos de tensão, e disjuntores dimensionados para as necessidades reais de cada circuito. O custo de substituição de um quadro completo situa-se entre 300€ e 600€, um investimento modesto considerando que protege a sua casa e família durante as próximas décadas.',
+        content: 'Se o seu quadro ainda tem fusíveis em vez de disjuntores, a substituição é fortemente recomendada. Os fusíveis oferecem proteção limitada e não podem ser reutilizados após atuarem. Se a casa tem mais de 30 anos e o quadro nunca foi atualizado, provavelmente não cumpre as normas atuais de segurança. Os quadros modernos oferecem proteções muito mais eficazes, incluindo disjuntores diferenciais de alta sensibilidade que protegem contra choques elétricos, descarregadores de sobretensão que protegem os seus equipamentos eletrónicos contra picos de tensão, e disjuntores dimensionados para as necessidades reais de cada circuito. O custo de substituição de um quadro completo depende do número de circuitos e das proteções necessárias, e o orçamento é gratuito: é um investimento que protege a sua casa e a sua família durante as próximas décadas.',
       },
       {
         heading: 'Potência contratada: está adequada?',
@@ -2707,9 +2709,10 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     datePublished: '2026-03-18',
     // Prix de façade retirés (décision du propriétaire du 23/10/2026, « Pas de prix, devis ») ; prix réel du capoto à la place
     // de la fourchette 40-80 € (27/10/2026) ; zone du capoto et de la page renovação de fachadas étendue aux distritos do Porto,
-    // Braga e Aveiro (DATA_ZONA_DISTRITOS, à aligner sur le jour de la mise en production, docs/seo/journal-pt.md).
-    dateModified: DATA_ZONA_DISTRITOS,
-    intro: 'A humidade nas paredes é um dos problemas mais comuns nas casas portuguesas, especialmente durante o outono e inverno no Norte do país. Além de ser antiestética, pode causar problemas sérios de saúde e danificar a estrutura do edifício. Saiba como identificar a causa, escolher a solução adequada e prevenir que o problema regresse.',
+    // Braga e Aveiro (DATA_ZONA_DISTRITOS, à aligner sur le jour de la mise en production, docs/seo/journal-pt.md). Puis coûts
+    // sans source retirés (décision du propriétaire du 19/12/2026) : DATA_PRECOS_SEM_FONTE. Puis introduction sourcée (INE).
+    dateModified: DATA_FONTES_BLOG,
+    intro: 'A humidade é um problema frequente nas casas portuguesas: segundo o INE, infiltrações no teto, humidade nas paredes ou apodrecimento das janelas ou do soalho afetavam, em 2026, as casas de 34,9% da população. Além de ser antiestética, a humidade pode causar problemas sérios de saúde e danificar a estrutura do edifício. Saiba como identificar a causa, escolher a solução adequada e prevenir que o problema regresse.',
     sections: [
       {
         heading: 'Tipos de humidade nas paredes',
@@ -2741,7 +2744,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Custos de tratamento da humidade',
-        content: 'Os custos variam conforme o tipo e a extensão do problema. Tratamento de condensação (ventilação, extratores): entre 200€ e 800€. Injeção contra capilaridade: entre 50€ e 100€ por metro linear. Isolamento térmico pelo exterior (capoto): nos distritos do Porto, Braga e Aveiro, a equipa VITFIX aplica-o por 53 a 58 € por m², sem IVA, com material e mão de obra, a que acresce o IVA aplicável à obra: 23%, 6% em certas obras, ou 6% sobre a mão de obra e 23% sobre os materiais (com IVA, entre 56,18 € e 71,34 € por m²); o preço final depende da espessura do isolamento, do estado e do acesso da fachada. Na fachada, a reparação de fissuras e de infiltrações, a impermeabilização e a pintura não têm preço de tabela: o valor depende da área, do acesso (andaime ou acesso por corda), do estado do reboco e das infiltrações a tratar, e o orçamento é gratuito, feito depois de uma visita (página Renovação de fachadas da VITFIX, nos distritos do Porto, Braga e Aveiro). Na VITFIX, fazemos diagnóstico gratuito e apresentamos orçamento detalhado com as diferentes opções de tratamento, para que possa tomar uma decisão informada.',
+        content: 'Os custos variam conforme o tipo e a extensão do problema. O tratamento de condensação (ventilação, extratores) e a injeção contra capilaridade não têm preço de tabela: dependem da causa, da área a tratar e do acesso. Isolamento térmico pelo exterior (capoto): nos distritos do Porto, Braga e Aveiro, a equipa VITFIX aplica-o por 53 a 58 € por m², sem IVA, com material e mão de obra, a que acresce o IVA aplicável à obra: 23%, 6% em certas obras, ou 6% sobre a mão de obra e 23% sobre os materiais (com IVA, entre 56,18 € e 71,34 € por m²); o preço final depende da espessura do isolamento, do estado e do acesso da fachada. Na fachada, a reparação de fissuras e de infiltrações, a impermeabilização e a pintura não têm preço de tabela: o valor depende da área, do acesso (andaime ou acesso por corda), do estado do reboco e das infiltrações a tratar, e o orçamento é gratuito, feito depois de uma visita (página Renovação de fachadas da VITFIX, nos distritos do Porto, Braga e Aveiro). Na VITFIX, fazemos diagnóstico gratuito e apresentamos orçamento detalhado com as diferentes opções de tratamento, para que possa tomar uma decisão informada.',
       },
     ],
     ctaText: 'Problemas de humidade em casa? Os profissionais VITFIX fazem diagnóstico e reparação completa.',
@@ -2756,6 +2759,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     category: 'canalizacao',
     icon: '🔥',
     datePublished: '2026-03-18',
+    dateModified: DATA_PRECOS_SEM_FONTE,
     intro: 'Ficar sem água quente é um dos problemas domésticos mais incómodos, especialmente durante os invernos frios do Norte de Portugal. Se o seu esquentador não liga, não aquece a água suficientemente, ou faz ruídos estranhos, este guia completo ajuda-o a identificar possíveis causas e a tomar a decisão certa entre reparar ou substituir.',
     sections: [
       {
@@ -2768,7 +2772,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Causas comuns de avaria',
-        content: 'As causas mais frequentes de um esquentador que não liga ou funciona mal incluem vários componentes. A membrana do corpo de água é uma peça de borracha que, ao desgastar-se, impede o esquentador de detetar o fluxo de água e acender. É uma das avarias mais comuns e tem reparação relativamente económica (30€ a 60€). O sensor de chama (termopar ou elétrodo de ionização) pode ficar sujo com resíduos de combustão, impedindo o esquentador de detetar que a chama está acesa e cortando o gás por segurança. A válvula de gás pode desenvolver defeitos que impedem a passagem de gás ao queimador. A calcificação interna é especialmente problemática em zonas com água dura como acontece em partes do distrito do Porto, o calcário acumula-se no permutador de calor, reduzindo a eficiência e eventualmente bloqueando o fluxo de água. Problemas no sistema de exaustão, como obstruções ou mau funcionamento do ventilador em modelos ventilados, ativam os sensores de segurança que impedem o esquentador de funcionar.',
+        content: 'As causas mais frequentes de um esquentador que não liga ou funciona mal incluem vários componentes. A membrana do corpo de água é uma peça de borracha que, ao desgastar-se, impede o esquentador de detetar o fluxo de água e acender. É uma das avarias mais comuns e tem reparação relativamente económica. O sensor de chama (termopar ou elétrodo de ionização) pode ficar sujo com resíduos de combustão, impedindo o esquentador de detetar que a chama está acesa e cortando o gás por segurança. A válvula de gás pode desenvolver defeitos que impedem a passagem de gás ao queimador. A calcificação interna é especialmente problemática em zonas com água dura como acontece em partes do distrito do Porto, o calcário acumula-se no permutador de calor, reduzindo a eficiência e eventualmente bloqueando o fluxo de água. Problemas no sistema de exaustão, como obstruções ou mau funcionamento do ventilador em modelos ventilados, ativam os sensores de segurança que impedem o esquentador de funcionar.',
       },
       {
         heading: 'Esquentador liga mas a água não aquece o suficiente',
@@ -2776,19 +2780,19 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Manutenção preventiva',
-        content: 'A manutenção regular do esquentador é essencial para garantir o seu bom funcionamento e prolongar a sua vida útil. Recomenda-se uma revisão anual, idealmente antes do início do inverno. A manutenção profissional inclui limpeza completa do queimador e remoção de resíduos de combustão, verificação e eventual substituição da membrana do corpo de água, teste de segurança do circuito de gás e deteção de fugas, limpeza de calcário do permutador de calor, verificação do sistema de exaustão, e teste do termopar e outros sensores de segurança. O custo de uma revisão anual situa-se entre 50€ e 80€, um investimento que evita avarias dispendiosas e garante que o esquentador funciona com segurança e eficiência máxima.',
+        content: 'A manutenção regular do esquentador é essencial para garantir o seu bom funcionamento e prolongar a sua vida útil. Recomenda-se uma revisão anual, idealmente antes do início do inverno. A manutenção profissional inclui limpeza completa do queimador e remoção de resíduos de combustão, verificação e eventual substituição da membrana do corpo de água, teste de segurança do circuito de gás e deteção de fugas, limpeza de calcário do permutador de calor, verificação do sistema de exaustão, e teste do termopar e outros sensores de segurança. Uma revisão anual é um investimento que evita avarias dispendiosas e garante que o esquentador funciona com segurança e eficiência máxima.',
       },
       {
         heading: 'Reparar ou substituir?',
-        content: 'A decisão entre reparar ou substituir depende de vários fatores. Se o esquentador tem menos de 8 anos e a avaria é pontual, a reparação é geralmente a melhor opção. Se tem mais de 10-12 anos e precisa de reparações frequentes (duas ou mais por ano), é provavelmente mais económico substituí-lo. Os esquentadores modernos são significativamente mais eficientes, um modelo novo de classe A pode reduzir o consumo de gás em 20-30% face a um modelo antigo, o que representa uma poupança considerável ao longo dos anos. Além disso, os modelos novos têm sistemas de segurança mais avançados, incluindo corte automático por falta de chama, proteção contra congelamento e controlo eletrónico de temperatura. Um esquentador novo de boa qualidade custa entre 250€ e 500€, mais 100€ a 150€ de instalação.',
+        content: 'A decisão entre reparar ou substituir depende de vários fatores. Se o esquentador tem menos de 8 anos e a avaria é pontual, a reparação é geralmente a melhor opção. Se tem mais de 10-12 anos e precisa de reparações frequentes (duas ou mais por ano), é provavelmente mais económico substituí-lo. Os esquentadores modernos são significativamente mais eficientes, um modelo novo de classe A pode reduzir o consumo de gás em 20-30% face a um modelo antigo, o que representa uma poupança considerável ao longo dos anos. Além disso, os modelos novos têm sistemas de segurança mais avançados, incluindo corte automático por falta de chama, proteção contra congelamento e controlo eletrónico de temperatura. Peça um orçamento gratuito para comparar o custo da reparação com o de um esquentador novo, com a instalação.',
       },
       {
         heading: 'Segurança: quando há perigo real',
         content: 'Algumas situações relacionadas com o esquentador exigem ação imediata. Se sentir cheiro a gás, feche imediatamente a torneira de gás, abra janelas para ventilar, não acenda qualquer tipo de chama ou interruptor elétrico, saia de casa e ligue para o 112. Se notar manchas pretas ou fuligem à volta do esquentador, pode indicar uma combustão incompleta com produção de monóxido de carbono, um gás inodoro e potencialmente mortal. Se o esquentador está instalado numa divisão sem ventilação adequada, o risco de intoxicação por monóxido de carbono é real. Em Portugal, é obrigatório que os esquentadores a gás sejam instalados em locais ventilados ou sejam do tipo estanque com exaustão forçada. Se o seu esquentador não cumpre estas condições, consulte um profissional urgentemente.',
       },
       {
-        heading: 'Custos de reparação de referência',
-        content: 'Para que possa ter uma ideia dos custos envolvidos, eis os preços médios praticados na região do Tâmega e Sousa. Deslocação e diagnóstico: 30€ a 50€. Substituição de membrana: 40€ a 70€ (peça + mão de obra). Limpeza de queimador e sensores: 50€ a 80€. Limpeza de calcário do permutador: 60€ a 100€. Substituição de válvula de gás: 80€ a 150€. Substituição de corpo de água completo: 100€ a 200€. Revisão anual completa: 50€ a 80€. Na VITFIX, os canalizadores apresentam sempre o orçamento antes de iniciar qualquer reparação, sem surpresas.',
+        heading: 'O que conta no custo da reparação',
+        content: 'O custo depende da peça a substituir e do tempo de trabalho. As intervenções mais comuns são a deslocação e o diagnóstico, a substituição da membrana, a limpeza do queimador e dos sensores, a limpeza de calcário do permutador, a substituição da válvula de gás, a substituição do corpo de água completo e a revisão anual. Na VITFIX, os canalizadores apresentam sempre o orçamento antes de iniciar qualquer reparação, sem surpresas.',
       },
     ],
     ctaText: 'Esquentador avariado? Os canalizadores VITFIX fazem diagnóstico e reparação no próprio dia.',
@@ -2803,8 +2807,8 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     category: 'canalizacao',
     icon: '🚿',
     datePublished: '2026-03-18',
-    dateModified: '2026-10-13', // meta description raccourcie (phase 1 SEO PT)
-    intro: 'Uma fuga de água pode causar danos significativos em poucas horas se não for tratada rapidamente. Saber como agir nos primeiros minutos pode poupar-lhe centenas ou milhares de euros em reparações. Este guia explica os passos imediatos, como identificar a origem, o que fazer com o seguro e como prevenir futuros problemas.',
+    dateModified: DATA_FONTES_BLOG,
+    intro: 'Uma fuga de água pode causar danos significativos em poucas horas se não for tratada rapidamente. Saber como agir nos primeiros minutos ajuda a limitar os estragos e o custo das reparações. Este guia explica os passos imediatos, como identificar a origem, o que fazer com o seguro e como prevenir futuros problemas.',
     sections: [
       {
         heading: 'Ação imediata: os primeiros 5 minutos',
@@ -2828,7 +2832,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Custos de reparação de fugas',
-        content: 'Os custos variam conforme a gravidade e a localização da fuga. Uma reparação simples (substituir vedante de torneira, reparar ligação) custa entre 40€ e 80€. Substituição de torneira completa: entre 60€ e 120€ (mais o custo da torneira). Reparação de autoclismo: entre 30€ e 80€. Reparação de cano rebentado acessível: entre 80€ e 150€. Pesquisa de fuga oculta com equipamento especializado: entre 100€ e 250€. Reparação de fuga embutida (inclui abertura e reposição de parede): entre 200€ e 500€. Deslocação de urgência fora de horas: acréscimo de 30% a 50% sobre os valores normais. Na VITFIX, o diagnóstico inclui-se no preço da reparação, não cobra duas vezes.',
+        content: 'Os custos variam conforme a gravidade e a localização da fuga: uma reparação simples (substituir o vedante de uma torneira, reparar uma ligação), a substituição de uma torneira, a reparação de um autoclismo, de um cano rebentado acessível ou de uma fuga embutida (com abertura e reposição da parede), ou a pesquisa de uma fuga oculta com equipamento especializado. Uma deslocação de urgência fora de horas custa mais. Na VITFIX, o orçamento é gratuito e o diagnóstico inclui-se no preço da reparação, não cobra duas vezes.',
       },
       {
         heading: 'Prevenção de fugas de água',
@@ -2847,6 +2851,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     category: 'eletricidade',
     icon: '🔋',
     datePublished: '2026-03-18',
+    dateModified: DATA_PRECOS_SEM_FONTE,
     intro: 'Quando o disjuntor dispara, está a cumprir a sua função: proteger-nos de uma situação perigosa. Mas se dispara repetidamente, há um problema subjacente que precisa de ser resolvido. Este guia completo explica todas as causas possíveis, como diagnosticar o problema e quando precisa de um eletricista.',
     sections: [
       {
@@ -2875,11 +2880,11 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Disjuntor antigo ou defeituoso',
-        content: 'Os disjuntores não duram para sempre. Após 15-20 anos de serviço, os mecanismos internos podem degradar-se, tornando o disjuntor mais sensível e causando disparos sem motivo aparente. Outros sinais de um disjuntor defeituoso incluem dificuldade em religar (a alavanca não fica na posição ligado), aquecimento excessivo do corpo do disjuntor, marcas de descoloração ou queimadura, e disparo intermitente sem padrão identificável. A substituição de um disjuntor individual custa entre 30€ e 60€ incluindo material e mão de obra. Se o quadro completo está desatualizado, pode ser mais vantajoso substituir o quadro inteiro por um modelo moderno com disjuntores e diferenciais de última geração.',
+        content: 'Os disjuntores não duram para sempre. Após 15-20 anos de serviço, os mecanismos internos podem degradar-se, tornando o disjuntor mais sensível e causando disparos sem motivo aparente. Outros sinais de um disjuntor defeituoso incluem dificuldade em religar (a alavanca não fica na posição ligado), aquecimento excessivo do corpo do disjuntor, marcas de descoloração ou queimadura, e disparo intermitente sem padrão identificável. Um disjuntor defeituoso pode ser substituído individualmente. Se o quadro completo está desatualizado, pode ser mais vantajoso substituir o quadro inteiro por um modelo moderno com disjuntores e diferenciais de última geração.',
       },
       {
         heading: 'Custos de diagnóstico e reparação',
-        content: 'Os custos de resolução de problemas com disjuntores dependem da causa. Um diagnóstico elétrico profissional custa entre 40€ e 80€. A substituição de um disjuntor individual custa entre 30€ e 60€. A redistribuição de circuitos sobrecarregados pode custar entre 100€ e 300€ dependendo da complexidade. Reparação de cablagem danificada: entre 80€ e 250€ por troço. Substituição completa do quadro elétrico: entre 300€ e 600€. Aumento de potência contratada (parte elétrica): entre 100€ e 200€. Na VITFIX, o diagnóstico é gratuito quando seguido de reparação, não paga duas vezes pelo mesmo serviço.',
+        content: 'Os custos de resolução de problemas com disjuntores dependem da causa: um diagnóstico elétrico, a substituição de um disjuntor, a redistribuição de circuitos sobrecarregados, a reparação de cablagem danificada, a substituição completa do quadro elétrico ou a parte elétrica de um aumento de potência contratada. O orçamento é gratuito e, na VITFIX, o diagnóstico é gratuito quando seguido de reparação, não paga duas vezes pelo mesmo serviço.',
       },
     ],
     ctaText: 'Disjuntor que dispara sem parar? Os eletricistas VITFIX diagnosticam e resolvem o problema.',
@@ -2894,6 +2899,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     category: 'canalizacao',
     icon: '🆘',
     datePublished: '2026-03-18',
+    dateModified: DATA_PRECOS_SEM_FONTE,
     intro: 'Nem todos os problemas de canalização são urgências que justifiquem chamar um canalizador a meio da noite. Mas algumas situações exigem ação imediata para evitar danos graves e dispendiosos. Este guia completo ajuda-o a distinguir uma verdadeira urgência de uma situação que pode esperar, e explica como escolher o profissional certo.',
     sections: [
       {
@@ -2913,8 +2919,8 @@ export const BLOG_ARTICLES: BlogArticle[] = [
         content: 'Escolher o canalizador certo, especialmente numa urgência quando não há tempo para pesquisar, pode ser difícil. Eis os critérios a considerar. Verifique se o profissional tem alvará ou está inscrito na atividade, em Portugal, os canalizadores devem ter formação e certificação adequada. Peça sempre um orçamento antes da intervenção, mesmo que seja uma estimativa verbal. Desconfie de preços demasiado baixos, podem significar trabalho de má qualidade ou materiais baratos. Pergunte se dá garantia sobre o trabalho realizado, um profissional de confiança garante o seu trabalho. Verifique se tem seguro de responsabilidade civil, que o protege em caso de danos adicionais durante a reparação. Peça referências ou consulte avaliações online. Na VITFIX, todos os canalizadores são verificados, dão garantia sobre o trabalho e apresentam orçamento antes de iniciar.',
       },
       {
-        heading: 'Custos de referência: urgência vs. horário normal',
-        content: 'Conhecer os preços de referência ajuda-o a avaliar se está a receber um orçamento justo. Em horário normal (dias úteis, 8h-18h), os preços médios na região de Marco de Canaveses são: deslocação e diagnóstico entre 30€ e 50€, reparação de torneira entre 40€ e 80€, desentupimento simples entre 60€ e 120€, reparação de autoclismo entre 30€ e 70€, e reparação de cano rebentado entre 80€ e 200€. Para chamadas de urgência fora de horas (noites, fins de semana e feriados), aplica-se geralmente um acréscimo de 30% a 50% sobre estes valores. Ao fim de semana durante o dia, o acréscimo é tipicamente de 25-30%. Em feriados e durante a noite (22h-8h), o acréscimo pode atingir os 50%. Avalie se a situação justifica este custo adicional ou se pode esperar pelo horário normal. Se tiver dúvidas, ligue para a VITFIX, ajudamos a avaliar a urgência gratuitamente por telefone.',
+        heading: 'Urgência ou horário normal: o que muda no preço',
+        content: 'O preço de uma intervenção depende do trabalho (deslocação e diagnóstico, reparação de torneira ou de autoclismo, desentupimento, reparação de cano rebentado) e do momento em que é feita: fora de horas (noites, fins de semana e feriados), uma chamada de urgência custa mais do que em horário normal, nos dias úteis. Peça sempre o orçamento antes da intervenção e avalie se a situação justifica este custo adicional ou se pode esperar pelo horário normal. Se tiver dúvidas, ligue para a VITFIX, ajudamos a avaliar a urgência gratuitamente por telefone.',
       },
       {
         heading: 'Entupimentos: o que funciona e o que não funciona',
@@ -2936,24 +2942,25 @@ export const BLOG_ARTICLES: BlogArticle[] = [
   {
     slug: 'quanto-custa-remodelar-casa-portugal',
     title: 'Quanto Custa Remodelar uma Casa em Portugal? Guia Completo 2026',
-    metaTitle: 'Quanto Custa Remodelar uma Casa em Portugal? Preços 2026 | VITFIX',
-    metaDesc: 'Guia completo de preços de remodelação em Portugal em 2026. Cozinha, casa de banho, apartamento completo, todos os custos detalhados por m².',
+    metaTitle: 'Quanto Custa Remodelar uma Casa em Portugal? Guia 2026 | VITFIX',
+    metaDesc: 'O que faz variar o preço de uma remodelação em Portugal: cozinha, casa de banho, apartamento completo e acabamentos. Orçamento gratuito e detalhado.',
     category: 'obras',
     icon: '💰',
     datePublished: '2026-03-18',
-    intro: 'Está a pensar remodelar a sua casa mas não sabe quanto vai custar? É a pergunta mais frequente que recebemos. Os custos de remodelação variam muito conforme o tipo de obra, a qualidade dos materiais e a região. Este guia completo apresenta os preços reais praticados em 2026, com foco na região do Porto e Tâmega e Sousa.',
+    dateModified: DATA_FONTES_BLOG,
+    intro: 'Está a pensar remodelar a sua casa mas não sabe quanto vai custar? Os custos de remodelação variam muito conforme o tipo de obra, a qualidade dos materiais e a região. Este guia explica o que faz variar o custo de uma remodelação, com foco na região do Porto e do Tâmega e Sousa, e como pedir um orçamento gratuito e detalhado.',
     sections: [
       {
-        heading: 'Preços médios de remodelação por divisão',
-        content: 'Os custos de remodelação em Portugal dependem do tipo de divisão e do nível de acabamento. Para uma casa de banho completa (demolição, impermeabilização, canalização, revestimentos, louças e acessórios), os preços variam entre 3 000€ e 8 000€. Uma cozinha completa com móveis, eletrodomésticos, canalização e eletricidade situa-se entre 5 000€ e 15 000€. A remodelação de um quarto (pintura, pavimento, eletricidade) custa entre 1 500€ e 4 000€. Uma sala de estar completa entre 2 000€ e 6 000€. Estes valores incluem materiais e mão de obra para acabamentos de qualidade média-alta.',
+        heading: 'O que conta no preço de cada divisão',
+        content: 'Os custos de remodelação dependem do tipo de divisão e do nível de acabamento. Numa casa de banho completa entram a demolição, a impermeabilização, a canalização, os revestimentos, as louças e os acessórios; numa cozinha completa, os móveis, os eletrodomésticos, a canalização e a eletricidade; num quarto ou numa sala, sobretudo a pintura, o pavimento e a eletricidade. Os materiais e a mão de obra pesam conforme a gama de acabamentos escolhida.',
       },
       {
-        heading: 'Custo por m² em 2026',
-        content: 'O custo médio de remodelação por m² em Portugal em 2026 situa-se entre 250€ e 600€ por m² para uma remodelação completa de qualidade média. Para acabamentos de gama alta, pode atingir 800€ a 1 200€ por m². Na região do Tâmega e Sousa (Marco de Canaveses, Penafiel, Amarante), os preços são geralmente 10% a 20% inferiores aos praticados no centro do Porto, devido a custos operacionais mais baixos. Uma remodelação básica (pintura, pavimento, eletricidade) custa entre 150€ e 300€ por m². Uma remodelação intermédia (incluindo cozinha e casa de banho) entre 300€ e 500€ por m². Uma remodelação premium (tudo novo, materiais topo de gama) entre 500€ e 800€ por m².',
+        heading: 'Custo por m²: o que o faz variar',
+        content: 'O custo por m² depende do tipo de remodelação: uma remodelação básica (pintura, pavimento, eletricidade) custa menos por m² do que uma remodelação intermédia, com cozinha e casa de banho, ou do que uma remodelação premium, com tudo novo e materiais topo de gama. Contam também o estado da casa, o acesso e a localização da obra. Peça um orçamento gratuito e detalhado para saber o custo da sua obra.',
       },
       {
         heading: 'Remodelação completa de apartamento',
-        content: 'Para ter uma ideia realista, eis os custos típicos por tipo de apartamento na região do Porto em 2026. Um T1 (40-50m²) com remodelação completa custa entre 12 000€ e 25 000€. Um T2 (60-80m²) entre 18 000€ e 40 000€. Um T3 (90-120m²) entre 25 000€ e 60 000€. Uma moradia (150-250m²) entre 40 000€ e 120 000€. Estes valores incluem demolições, canalização nova, eletricidade nova, reboco, pavimentos, revestimentos, cozinha e casas de banho completas, pintura e limpeza final. Não incluem eletrodomésticos, mobiliário nem eventuais reforços estruturais.',
+        content: 'O custo de uma remodelação completa depende da tipologia e da área (T1, T2, T3 ou moradia), do estado de origem e das escolhas de acabamento. Inclui, em regra, demolições, canalização nova, eletricidade nova, reboco, pavimentos, revestimentos, cozinha e casas de banho completas, pintura e limpeza final; os eletrodomésticos, o mobiliário e eventuais reforços estruturais ficam à parte. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.',
       },
       {
         heading: 'O que encarece e o que poupa numa remodelação',
@@ -2972,8 +2979,8 @@ export const BLOG_ARTICLES: BlogArticle[] = [
         content: 'Para obter orçamentos realistas e comparáveis, siga estas recomendações. Peça pelo menos 3 orçamentos a empresas diferentes. Defina claramente o que pretende antes de pedir orçamento, quanto mais detalhado for o seu pedido, mais preciso será o orçamento. Peça orçamentos itemizados (com detalhe de cada trabalho e material) em vez de um valor global. Verifique se o orçamento inclui tudo: demolições, remoção de entulho, materiais, mão de obra, IVA, e se há custos extra previsíveis. Pergunte sobre o prazo de execução e as condições de pagamento. Verifique se a empresa tem seguro e alvará adequado. Desconfie de orçamentos demasiado baixos, podem significar materiais de qualidade inferior ou trabalho apressado. Na VITFIX, todos os orçamentos são detalhados, gratuitos e sem compromisso.',
       },
       {
-        heading: 'Preços na região de Marco de Canaveses vs. Porto',
-        content: 'A região do Tâmega e Sousa oferece geralmente preços mais competitivos do que o centro do Porto. A mão de obra é tipicamente 10% a 20% mais económica. Os custos operacionais (deslocação, estacionamento, logística) são inferiores. A disponibilidade de profissionais é frequentemente melhor, com prazos mais curtos. No entanto, para materiais especializados ou de gama alta, os preços são semelhantes em toda a região. Marco de Canaveses, Penafiel e Amarante beneficiam de uma boa rede de fornecedores de materiais de construção e de profissionais experientes em remodelação de casas tradicionais do Norte de Portugal, incluindo casas em granito que exigem conhecimentos específicos.',
+        heading: 'Remodelar no Tâmega e Sousa e no Porto',
+        content: 'O preço de uma remodelação depende da obra, dos materiais, do acesso e da localização. Na região do Tâmega e Sousa, como no Porto, a VITFIX apresenta um orçamento gratuito e detalhado, antes de qualquer trabalho. Marco de Canaveses, Penafiel e Amarante beneficiam de uma boa rede de fornecedores de materiais de construção e de profissionais experientes em remodelação de casas tradicionais do Norte de Portugal, incluindo casas em granito que exigem conhecimentos específicos.',
       },
     ],
     ctaText: 'Precisa de um orçamento para a sua remodelação? Na VITFIX, o orçamento é gratuito, detalhado e sem compromisso.',
@@ -3082,24 +3089,25 @@ export const BLOG_ARTICLES: BlogArticle[] = [
   {
     slug: 'quanto-custa-remodelar-cozinha',
     title: 'Quanto Custa Remodelar uma Cozinha em Portugal?',
-    metaTitle: 'Quanto Custa Remodelar uma Cozinha? Preços 2026 Portugal | VITFIX',
-    metaDesc: 'Preços reais de remodelação de cozinha em Portugal em 2026. Desde renovação simples a cozinha completa, todos os custos detalhados.',
+    metaTitle: 'Quanto Custa Remodelar uma Cozinha em Portugal? | VITFIX',
+    metaDesc: 'O que faz variar o preço de uma cozinha em Portugal: renovação ligeira, intermédia ou completa, móveis, bancada e eletrodomésticos. Orçamento gratuito.',
     category: 'obras',
     icon: '🍳',
     datePublished: '2026-03-18',
-    intro: 'A cozinha é uma das divisões mais importantes da casa e também uma das mais caras de remodelar. Os custos variam enormemente conforme o que se pretende, desde uma simples renovação de portas e bancada até uma remodelação completa com alteração de layout. Este guia apresenta os preços reais praticados em 2026.',
+    dateModified: DATA_PRECOS_SEM_FONTE,
+    intro: 'A cozinha é uma das divisões mais importantes da casa e também uma das mais caras de remodelar. Os custos variam enormemente conforme o que se pretende, desde uma simples renovação de portas e bancada até uma remodelação completa com alteração de layout. Este guia explica o que faz variar o custo e como pedir um orçamento gratuito e detalhado.',
     sections: [
       {
-        heading: 'Níveis de remodelação e custos',
-        content: 'A remodelação de uma cozinha pode ser dividida em três níveis. A renovação ligeira (pintura, substituição de portas de armários, nova bancada, troca de torneira) custa entre 1 500€ e 4 000€ e demora 1 a 2 semanas. A remodelação intermédia (móveis novos, eletrodomésticos, revestimentos, iluminação, mantendo a disposição) custa entre 5 000€ e 10 000€ e demora 3 a 4 semanas. A remodelação completa (demolição total, alteração de layout, canalização nova, eletricidade nova, tudo novo) custa entre 10 000€ e 20 000€ e pode demorar 4 a 8 semanas.',
+        heading: 'Níveis de remodelação',
+        content: 'A remodelação de uma cozinha pode ser dividida em três níveis, e o custo e a duração crescem de um para o outro. A renovação ligeira inclui pintura, substituição de portas de armários, nova bancada e troca de torneira. A remodelação intermédia traz móveis novos, eletrodomésticos, revestimentos e iluminação, mantendo a disposição. A remodelação completa inclui demolição total, alteração de layout, canalização nova e eletricidade nova: tudo novo.',
       },
       {
         heading: 'Decomposição dos custos',
-        content: 'Para uma remodelação completa, eis como os custos se distribuem tipicamente. Demolição e remoção de entulho: 500€ a 1 000€. Canalização (água e esgotos): 800€ a 1 500€. Eletricidade (pontos de luz, tomadas, quadro): 600€ a 1 200€. Revestimento de paredes e chão (azulejos ou outro): 1 000€ a 3 000€. Móveis de cozinha: 2 000€ a 8 000€ (a maior variação de custo). Bancada: 500€ a 3 000€ (conforme material, laminado, granito, quartzo, Silestone). Eletrodomésticos de encastre: 1 500€ a 5 000€. Torneira e lava-loiça: 200€ a 800€. Iluminação: 200€ a 600€. Pintura e acabamentos finais: 300€ a 600€.',
+        content: 'Numa remodelação completa, os custos distribuem-se por vários postos: demolição e remoção de entulho; canalização (água e esgotos); eletricidade (pontos de luz, tomadas, quadro); revestimento de paredes e chão (azulejos ou outro); móveis de cozinha, o posto que mais varia; bancada, conforme o material (laminado, granito, quartzo, Silestone); eletrodomésticos de encastre; torneira e lava-loiça; iluminação; pintura e acabamentos finais. Peça um orçamento gratuito e detalhado.',
       },
       {
         heading: 'Bancadas: comparação de materiais',
-        content: 'A bancada é um dos elementos mais visíveis e utilizados da cozinha, e os preços variam enormemente conforme o material. O laminado (tipo Formica) é a opção mais económica, custando entre 80€ e 150€ por metro linear, resistente ao uso diário mas vulnerável a cortes e calor intenso. O granito é uma opção clássica e durável, entre 150€ e 300€ por metro linear, resiste ao calor e riscos. O quartzo compacto (Silestone, Caesarstone) é a escolha mais popular em remodelações modernas, entre 200€ e 400€ por metro linear, muito resistente, higiénico e disponível em muitas cores. O Dekton é uma opção premium ultraresistente, entre 300€ e 500€ por metro linear. A madeira maciça oferece um visual quente e natural, entre 150€ e 350€ por metro linear, mas requer manutenção regular.',
+        content: 'A bancada é um dos elementos mais visíveis e utilizados da cozinha, e o preço varia muito conforme o material. O laminado (tipo Formica) é a opção mais económica, resistente ao uso diário mas vulnerável a cortes e calor intenso. O granito é uma opção clássica e durável, que resiste ao calor e aos riscos. O quartzo compacto (Silestone, Caesarstone) é a escolha mais popular em remodelações modernas, muito resistente, higiénico e disponível em muitas cores. O Dekton é uma opção premium ultrarresistente. A madeira maciça oferece um visual quente e natural, mas requer manutenção regular.',
       },
       {
         heading: 'Dicas para poupar na remodelação da cozinha',
@@ -3117,28 +3125,29 @@ export const BLOG_ARTICLES: BlogArticle[] = [
   {
     slug: 'quanto-custa-remodelar-casa-de-banho',
     title: 'Quanto Custa Remodelar uma Casa de Banho em Portugal?',
-    metaTitle: 'Quanto Custa Remodelar uma Casa de Banho? Preços 2026 | VITFIX',
-    metaDesc: 'Preços reais de remodelação de casa de banho em Portugal 2026. Base de duche, banheira, revestimentos, custos detalhados por componente.',
+    metaTitle: 'Quanto Custa Remodelar uma Casa de Banho em Portugal? | VITFIX',
+    metaDesc: 'O que faz variar o preço de uma casa de banho em Portugal: base de duche, banheira, impermeabilização e revestimentos. Orçamento gratuito e detalhado.',
     category: 'obras',
     icon: '🚿',
     datePublished: '2026-03-18',
-    intro: 'A casa de banho é, depois da cozinha, a divisão que mais se remodela em Portugal. As razões são várias: louças datadas, problemas de humidade, vontade de substituir a banheira por base de duche, ou simplesmente modernizar o espaço. Este guia apresenta os custos reais de remodelação em 2026.',
+    dateModified: DATA_FONTES_BLOG,
+    intro: 'Há várias razões para remodelar uma casa de banho: louças datadas, problemas de humidade, vontade de substituir a banheira por base de duche, ou simplesmente modernizar o espaço. Este guia explica o que faz variar o custo da remodelação e como pedir um orçamento gratuito e detalhado.',
     sections: [
       {
-        heading: 'Custos por tipo de remodelação',
-        content: 'Os preços variam conforme a extensão da remodelação. Uma renovação simples (substituição de louças, torneiras e acessórios, mantendo revestimentos) custa entre 1 500€ e 3 000€ e demora 3 a 5 dias. Uma remodelação intermédia (louças novas, novos revestimentos de parede e chão, nova torneira) custa entre 3 000€ e 5 000€ e demora 1 a 2 semanas. Uma remodelação completa (demolição total, impermeabilização, canalização, eletricidade, tudo novo) custa entre 5 000€ e 8 000€ e demora 2 a 4 semanas. Para uma casa de banho premium com materiais topo de gama, o custo pode atingir 10 000€ a 15 000€.',
+        heading: 'Tipos de remodelação',
+        content: 'O preço e a duração variam conforme a extensão da remodelação. Uma renovação simples substitui as louças, as torneiras e os acessórios, mantendo os revestimentos. Uma remodelação intermédia acrescenta novos revestimentos de parede e chão e uma torneira nova. Uma remodelação completa inclui demolição total, impermeabilização, canalização e eletricidade: tudo novo. Os materiais topo de gama encarecem qualquer uma delas.',
       },
       {
         heading: 'Substituir banheira por base de duche',
-        content: 'É a remodelação mais pedida em casas de banho em Portugal. A substituição simples (remover banheira, colocar base de duche e resguardo, revestir a parede exposta) custa entre 1 200€ e 2 500€ e demora 2 a 3 dias. Esta opção é ideal quando não se quer fazer uma remodelação completa. Os benefícios são significativos: maior acessibilidade (especialmente para idosos), mais espaço útil na casa de banho, menor consumo de água, e aspeto mais moderno. A base de duche pode ser em acrílico (mais económica, 150€-300€), em resina (mais durável e estética, 300€-600€), ou embutida no pavimento com sistema de calha (mais cara mas visualmente limpa, 500€-1 000€ incluindo instalação).',
+        content: 'A substituição simples consiste em remover a banheira, colocar a base de duche e o resguardo e revestir a parede exposta. Esta opção é ideal quando não se quer fazer uma remodelação completa. Os benefícios são significativos: maior acessibilidade (especialmente para idosos), mais espaço útil na casa de banho, menor consumo de água, e aspeto mais moderno. A base de duche pode ser em acrílico (mais económica), em resina (mais durável e estética), ou embutida no pavimento com sistema de calha (mais cara mas visualmente limpa).',
       },
       {
         heading: 'Decomposição dos custos',
-        content: 'Para uma remodelação completa típica de uma casa de banho de 5-6m², os custos distribuem-se da seguinte forma. Demolição e remoção de entulho: 300€ a 600€. Impermeabilização (essencial para evitar infiltrações): 200€ a 400€. Canalização: 400€ a 800€. Eletricidade: 200€ a 400€. Revestimentos cerâmicos de parede e chão: 800€ a 2 000€ (depende muito do tipo de cerâmica). Louças sanitárias (sanita, lavatório, base de duche ou banheira): 500€ a 2 000€. Torneiras e acessórios: 200€ a 800€. Móvel de casa de banho: 200€ a 1 000€. Resguardo de duche: 200€ a 600€. Espelho e iluminação: 100€ a 400€. Mão de obra total: 1 500€ a 2 500€.',
+        content: 'Numa remodelação completa de uma casa de banho, os custos distribuem-se por vários postos: demolição e remoção de entulho; impermeabilização (essencial para evitar infiltrações); canalização; eletricidade; revestimentos cerâmicos de parede e chão, que dependem muito do tipo de cerâmica; louças sanitárias (sanita, lavatório, base de duche ou banheira); torneiras e acessórios; móvel de casa de banho; resguardo de duche; espelho e iluminação; e a mão de obra. Peça um orçamento gratuito e detalhado.',
       },
       {
         heading: 'Impermeabilização: o passo que não pode falhar',
-        content: 'A impermeabilização é o passo mais importante na remodelação de uma casa de banho, mas infelizmente é muitas vezes negligenciado para poupar tempo ou dinheiro. Uma impermeabilização mal feita resulta em infiltrações que danificam o andar de baixo, bolor nas paredes, e eventualmente a necessidade de refazer toda a obra. A impermeabilização deve ser aplicada em todas as paredes da zona de banho (até pelo menos 1,80m de altura), em todo o pavimento, e nas junções parede-pavimento. Os materiais mais utilizados são membranas líquidas (aplicadas como tinta) e bandas impermeabilizantes nas junções. O custo é relativamente baixo (200€-400€) comparado com o custo de reparar infiltrações depois (que pode facilmente ultrapassar os 2 000€).',
+        content: 'A impermeabilização é o passo mais importante na remodelação de uma casa de banho, mas infelizmente é muitas vezes negligenciado para poupar tempo ou dinheiro. Uma impermeabilização mal feita resulta em infiltrações que danificam o andar de baixo, bolor nas paredes, e eventualmente a necessidade de refazer toda a obra. A impermeabilização deve ser aplicada em todas as paredes da zona de banho (até pelo menos 1,80m de altura), em todo o pavimento, e nas junções parede-pavimento. Os materiais mais utilizados são membranas líquidas (aplicadas como tinta) e bandas impermeabilizantes nas junções. O custo é relativamente baixo comparado com o de reparar infiltrações depois.',
       },
       {
         heading: 'Tendências de design 2026',
@@ -3162,8 +3171,10 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     // phrase d'IVA des incentivos alignée sur la Lista I du CIVA, taux du continent (art. 18.º n.º 1 et 3). Prix rattaché à la zone
     // de l'équipe (distritos do Porto, Braga e Aveiro, tous leurs concelhos, confirmés par le propriétaire le 28/10/2026), avec
     // IVA dès la première phrase. DATA_ZONA_DISTRITOS : à aligner sur le jour de la mise en production (docs/seo/journal-pt.md).
-    dateModified: DATA_ZONA_DISTRITOS,
-    intro: 'O capoto, tecnicamente conhecido como sistema ETICS (External Thermal Insulation Composite System), é uma das soluções mais eficazes para melhorar a eficiência energética de uma casa. Com os custos de energia em alta e incentivos fiscais disponíveis, o isolamento térmico pelo exterior tornou-se um dos investimentos mais inteligentes para proprietários em Portugal.',
+    // Puis poupança et écarts de prix sans source (EPS, lã mineral) retirés (décision du propriétaire du 19/12/2026) :
+    // DATA_PRECOS_SEM_FONTE. Puis introduction sans affirmation non sourcée.
+    dateModified: DATA_FONTES_BLOG,
+    intro: 'O capoto, tecnicamente conhecido como sistema ETICS (External Thermal Insulation Composite System), melhora a eficiência energética de uma casa: o isolamento, aplicado pelo exterior das paredes, reduz as perdas de calor no inverno e a entrada de calor no verão. Este guia explica como funciona, quanto custa e como é aplicado.',
     sections: [
       {
         heading: 'O que é o capoto e como funciona',
@@ -3174,12 +3185,12 @@ export const BLOG_ARTICLES: BlogArticle[] = [
         content: 'Nos distritos do Porto, Braga e Aveiro, a equipa VITFIX aplica capoto (sistema ETICS) por 53 a 58 € por m², sem IVA, com material e mão de obra, ou seja, entre 56,18 € e 71,34 € por m² com IVA, conforme a taxa aplicável à obra (preços de outubro de 2026). A taxa é de 23% (taxa normal) ou de 6% em certas obras da Lista I do Código do IVA, como as da verba 2.27 (empreitadas de beneficiação, remodelação, renovação, restauro, reparação ou conservação de imóveis ou partes autónomas destes afetos à habitação; os materiais incorporados pagam 23% quando excedem 20% do valor global da prestação de serviços) ou as da verba 2.23 (reabilitação de edifícios em área de reabilitação urbana). Para uma moradia com 150 m² de fachada, a simples multiplicação dá 7 950 a 8 700 €, sem IVA (8 427 a 10 701 € com IVA); é uma conta, não um orçamento. O preço final depende da espessura do isolamento, do estado e do acesso da fachada, e o orçamento é gratuito.',
       },
       {
-        heading: 'Poupança energética real',
-        content: 'A poupança energética com capoto é significativa e documentada. Em casas sem isolamento no Norte de Portugal (onde se incluem Marco de Canaveses, Penafiel e Amarante), o capoto pode reduzir os custos de aquecimento entre 25% e 40%. Para uma família que gasta 1 200€ por ano em aquecimento (gás, eletricidade, pellets), isto representa uma poupança de 300€ a 480€ anuais. Considerando também a poupança em arrefecimento no verão, a poupança total pode atingir 500€ a 800€ por ano. Além da poupança direta, o isolamento valoriza o imóvel ao melhorar a classe energética, um fator cada vez mais importante na compra e venda de casas.',
+        heading: 'Poupança energética',
+        content: 'O capoto reduz as perdas de calor pelas paredes e, com elas, os custos de aquecimento no inverno e de arrefecimento no verão. A poupança depende do isolamento atual da casa, da espessura do isolamento, da exposição e dos hábitos de consumo da família. Além da poupança direta, o isolamento valoriza o imóvel ao melhorar a classe energética, um fator cada vez mais importante na compra e venda de casas.',
       },
       {
         heading: 'EPS vs. lã mineral: qual escolher',
-        content: 'Os dois materiais isolantes mais utilizados em sistemas ETICS são o EPS (poliestireno expandido) e a lã mineral. O EPS é mais económico (custo 15-20% inferior), mais leve e mais fácil de trabalhar. Tem excelente desempenho térmico e é a escolha mais comum para moradias e edifícios baixos. A sua principal limitação é o comportamento ao fogo (classe E) e o facto de não oferecer isolamento acústico significativo. A lã mineral é incombustível (classe A1 ao fogo), o que a torna obrigatória em edifícios com mais de 28 metros de altura e recomendada para zonas com requisitos específicos de proteção contra incêndio. Oferece também melhor isolamento acústico. O seu custo é 15-25% superior ao EPS. Para a maioria das moradias e edifícios baixos na região de Marco de Canaveses, o EPS é a escolha mais adequada e económica.',
+        content: 'Os dois materiais isolantes mais utilizados em sistemas ETICS são o EPS (poliestireno expandido) e a lã mineral. O EPS é mais económico, mais leve e mais fácil de trabalhar. Tem excelente desempenho térmico e é a escolha mais comum para moradias e edifícios baixos. A sua principal limitação é o comportamento ao fogo (classe E) e o facto de não oferecer isolamento acústico significativo. A lã mineral é incombustível (classe A1 ao fogo), o que a torna obrigatória em edifícios com mais de 28 metros de altura e recomendada para zonas com requisitos específicos de proteção contra incêndio. Oferece também melhor isolamento acústico. O seu custo é superior ao do EPS. Para a maioria das moradias e edifícios baixos na região de Marco de Canaveses, o EPS é a escolha mais adequada e económica.',
       },
       {
         heading: 'Incentivos fiscais e apoios',
@@ -3235,37 +3246,38 @@ export const BLOG_ARTICLES: BlogArticle[] = [
   },
   {
     slug: 'substituir-banheira-base-duche-preco',
-    title: 'Substituir Banheira por Base de Duche: Preços e Guia Completo',
-    metaTitle: 'Substituir Banheira por Base de Duche: Preço 2026 Portugal | VITFIX',
-    metaDesc: 'Quanto custa substituir a banheira por base de duche em Portugal? Preços por tipo, materiais, vantagens e processo completo. Guia atualizado 2026.',
+    title: 'Substituir Banheira por Base de Duche: Guia Completo',
+    metaTitle: 'Substituir Banheira por Base de Duche em Portugal | VITFIX',
+    metaDesc: 'Quanto custa substituir a banheira por base de duche em Portugal? O que faz variar o preço, materiais, vantagens e processo completo.',
     category: 'canalizacao',
     icon: '🛁',
     datePublished: '2026-03-18',
-    intro: 'A substituição da banheira por uma base de duche é a remodelação de casa de banho mais pedida em Portugal. As razões são claras: mais espaço, maior acessibilidade, menos consumo de água e um aspeto mais moderno. Mas quanto custa realmente? Este guia apresenta os preços detalhados para 2026.',
+    dateModified: DATA_FONTES_BLOG,
+    intro: 'Substituir a banheira por uma base de duche tem várias vantagens: mais espaço, maior acessibilidade, menos consumo de água e um aspeto mais moderno. Mas quanto custa? Este guia explica o que faz variar o preço e como pedir um orçamento gratuito e detalhado.',
     sections: [
       {
-        heading: 'Preços por tipo de substituição',
-        content: 'O custo varia conforme a complexidade da intervenção. A substituição simples, remover a banheira, colocar uma base de duche standard em acrílico, resguardo de vidro simples e revestir a parede exposta, custa entre 800€ e 1 500€ e demora 1 a 2 dias. A substituição intermédia, base de duche em resina, resguardo de vidro temperado fixo, revestimento cerâmico novo na zona do duche e nova torneira, custa entre 1 500€ e 2 500€ e demora 2 a 3 dias. A substituição premium, base de duche encastrada no pavimento (walk-in), painel de vidro à medida, revestimento cerâmico em toda a casa de banho, nicho embutido e nova torneira termostática, custa entre 2 500€ e 4 500€ e demora 3 a 5 dias.',
+        heading: 'Tipos de substituição',
+        content: 'O custo varia conforme a complexidade da intervenção. A substituição simples consiste em remover a banheira, colocar uma base de duche standard em acrílico e um resguardo de vidro simples e revestir a parede exposta. A substituição intermédia junta uma base de duche em resina, um resguardo de vidro temperado fixo, revestimento cerâmico novo na zona do duche e uma torneira nova. A substituição premium inclui uma base de duche encastrada no pavimento (walk-in), um painel de vidro à medida, revestimento cerâmico em toda a casa de banho, um nicho embutido e uma torneira termostática nova. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.',
       },
       {
-        heading: 'Tipos de bases de duche e preços',
-        content: 'A escolha da base de duche influencia significativamente o preço final. A base em acrílico é a mais económica, custando entre 80€ e 200€. É leve, fácil de instalar e disponível em muitas dimensões. A sua principal desvantagem é que pode amarelecer com o tempo e risca com relativa facilidade. A base em resina (tipo Stonex ou equivalente) custa entre 200€ e 500€. É mais resistente, disponível em cores e texturas variadas e tem uma aparência premium. A base em cerâmica custa entre 150€ e 350€. É durável e fácil de limpar, mas mais pesada e frágil a impactos. A base embutida no pavimento (walk-in) custa entre 400€ e 800€ incluindo o trabalho de encastramento. Oferece o visual mais moderno e elimina a necessidade de entrada elevada, sendo ideal para acessibilidade.',
+        heading: 'Tipos de bases de duche',
+        content: 'A escolha da base de duche influencia significativamente o preço final. A base em acrílico é a mais económica. É leve, fácil de instalar e disponível em muitas dimensões. A sua principal desvantagem é que pode amarelecer com o tempo e risca com relativa facilidade. A base em resina (tipo Stonex ou equivalente) é mais resistente, disponível em cores e texturas variadas e tem uma aparência premium. A base em cerâmica é durável e fácil de limpar, mas mais pesada e frágil a impactos. A base embutida no pavimento (walk-in) exige um trabalho de encastramento. Oferece o visual mais moderno e elimina a necessidade de entrada elevada, sendo ideal para acessibilidade.',
       },
       {
-        heading: 'Resguardos de duche: opções e preços',
-        content: 'O resguardo é o segundo componente mais importante (e visível) da substituição. A cortina de duche é a opção mais económica (20€-50€) mas menos estética e durável. O resguardo em acrílico custa entre 100€ e 200€, leve e económico mas pode tornar-se opaco com o tempo. O painel fixo de vidro temperado custa entre 150€ e 350€, a opção mais popular em remodelações modernas, com visual limpo e manutenção fácil. A porta de vidro de correr custa entre 250€ e 500€, ideal para espaços reduzidos. A porta de vidro pivotante custa entre 300€ e 600€, oferece maior abertura mas necessita de espaço para abrir. O vidro temperado com tratamento anti-calcário facilita a limpeza e mantém a transparência.',
+        heading: 'Resguardos de duche: opções',
+        content: 'O resguardo é o segundo componente mais importante (e visível) da substituição. A cortina de duche é a opção mais económica, mas menos estética e durável. O resguardo em acrílico é leve e económico, mas pode tornar-se opaco com o tempo. O painel fixo de vidro temperado é a opção mais popular em remodelações modernas, com visual limpo e manutenção fácil. A porta de vidro de correr é ideal para espaços reduzidos. A porta de vidro pivotante oferece maior abertura, mas necessita de espaço para abrir. O vidro temperado com tratamento anti-calcário facilita a limpeza e mantém a transparência.',
       },
       {
         heading: 'Vantagens da base de duche vs. banheira',
-        content: 'A substituição oferece múltiplas vantagens. Em termos de espaço, uma base de duche ocupa geralmente menos área do que uma banheira, libertando espaço na casa de banho. A acessibilidade melhora significativamente, especialmente para idosos ou pessoas com mobilidade reduzida, entrar e sair de um duche é muito mais fácil e seguro do que de uma banheira. O consumo de água reduz-se drasticamente: um duche de 5 minutos consome cerca de 50 litros, enquanto encher uma banheira requer 150 a 200 litros. Com as tarifas de água em Portugal, isto pode representar uma poupança de 200€ a 400€ por ano para uma família. A limpeza é mais fácil e rápida. E o aspeto da casa de banho moderniza-se instantaneamente.',
+        content: 'A substituição oferece múltiplas vantagens. Em termos de espaço, uma base de duche ocupa geralmente menos área do que uma banheira, libertando espaço na casa de banho. A acessibilidade melhora significativamente, especialmente para idosos ou pessoas com mobilidade reduzida, entrar e sair de um duche é muito mais fácil e seguro do que de uma banheira. O consumo de água reduz-se drasticamente: um duche de 5 minutos consome cerca de 50 litros, enquanto encher uma banheira requer 150 a 200 litros. A limpeza é mais fácil e rápida. E o aspeto da casa de banho moderniza-se instantaneamente.',
       },
       {
         heading: 'O processo passo a passo',
         content: 'O processo típico de substituição segue estas etapas. No primeiro dia, o profissional remove a banheira (cortando-a se necessário para facilitar a remoção), desliga e ajusta a canalização para a nova posição da base de duche, e prepara o pavimento (nivelamento, impermeabilização). No segundo dia, instala a base de duche com o ralo e a ligação ao esgoto, reveste a parede exposta (onde antes estava a banheira) com azulejo ou outro material impermeável, e instala a torneira do duche. No terceiro dia (se aplicável), monta o resguardo de vidro, faz os acabamentos finais (silicone, perfis, acessórios), e limpa o espaço. O processo pode ser mais rápido (1 dia) para substituições simples ou mais longo (4-5 dias) se incluir remodelação completa da casa de banho.',
       },
       {
-        heading: 'Preços na região do Tâmega e Sousa',
-        content: 'Na região de Marco de Canaveses, Penafiel e Amarante, os preços de substituição de banheira são geralmente 10% a 15% inferiores aos praticados no centro do Porto. Isto deve-se a custos operacionais mais baixos e menor pressão de procura. Uma substituição simples pode custar a partir de 700€ na região, enquanto no Porto raramente desce abaixo dos 900€. A disponibilidade de profissionais é geralmente boa, com prazos de espera de 1 a 2 semanas para agendamento. Na VITFIX, todos os canalizadores são verificados, dão garantia de 2 anos sobre o trabalho e apresentam orçamento detalhado antes de iniciar, sem surpresas no final.',
+        heading: 'Orçamento e garantia',
+        content: 'O preço de uma substituição de banheira depende da base de duche, do resguardo, dos revestimentos e do estado da canalização. Na VITFIX, todos os canalizadores são verificados, dão garantia de 2 anos sobre o trabalho e apresentam orçamento detalhado antes de iniciar, sem surpresas no final.',
       },
     ],
     ctaText: 'Quer substituir a banheira por base de duche? Orçamento gratuito na VITFIX.',
@@ -3274,21 +3286,22 @@ export const BLOG_ARTICLES: BlogArticle[] = [
   },
   {
     slug: 'trocar-caixilharia-preco-portugal',
-    title: 'Trocar Caixilharia: Preços PVC vs Alumínio em 2026',
-    metaTitle: 'Trocar Caixilharia: Preços PVC vs Alumínio Portugal 2026 | VITFIX',
-    metaDesc: 'Quanto custa trocar a caixilharia em Portugal? Comparação PVC vs alumínio, preços por janela, poupança energética e quando vale a pena. Guia 2026.',
+    title: 'Trocar Caixilharia: PVC vs Alumínio em 2026',
+    metaTitle: 'Trocar Caixilharia: PVC vs Alumínio em Portugal | VITFIX',
+    metaDesc: 'Quanto custa trocar a caixilharia em Portugal? Comparação PVC vs alumínio, o que faz variar o preço, poupança energética e quando vale a pena.',
     category: 'obras',
     icon: '🪟',
     datePublished: '2026-03-18',
-    intro: 'As janelas são um dos pontos mais críticos para o conforto térmico e acústico de uma casa. Janelas antigas de vidro simples e caixilho de alumínio sem corte térmico podem ser responsáveis por até 30% das perdas de calor no inverno. Trocar a caixilharia é um investimento que se paga em conforto e poupança energética. Mas quanto custa e qual o material certo para si?',
+    dateModified: DATA_FONTES_BLOG,
+    intro: 'As janelas são um dos pontos mais críticos para o conforto térmico e acústico de uma casa. Segundo a ADENE (Agência para a Energia), as perdas de calor pelas janelas explicam cerca de 25% a 30% das necessidades de aquecimento (Guia da Eficiência Energética, 2013). Trocar a caixilharia é um investimento que se paga em conforto e poupança energética. Mas quanto custa e qual o material certo para si?',
     sections: [
       {
-        heading: 'Preços de caixilharia por material em 2026',
-        content: 'Os preços variam significativamente conforme o material e as dimensões da janela. O alumínio com corte térmico custa entre 250€ e 500€ por janela standard (120×120cm), incluindo vidro duplo e instalação. É o material mais popular em Portugal, resistente à corrosão e disponível em muitas cores. O PVC custa entre 200€ e 450€ por janela standard. Oferece excelente isolamento térmico e acústico, baixa manutenção e boa relação qualidade-preço. A madeira custa entre 350€ e 700€ por janela. Oferece o melhor aspeto estético e isolamento natural, mas exige manutenção periódica (envernizamento a cada 3-5 anos). O alumínio-madeira (exterior em alumínio, interior em madeira) custa entre 500€ e 900€, combina a resistência do alumínio com a estética da madeira.',
+        heading: 'Caixilharia por material',
+        content: 'O preço varia significativamente conforme o material e as dimensões da janela. O alumínio com corte térmico é o material mais popular em Portugal, resistente à corrosão e disponível em muitas cores. O PVC oferece excelente isolamento térmico e acústico, baixa manutenção e boa relação qualidade-preço. A madeira oferece o melhor aspeto estético e isolamento natural, mas exige manutenção periódica (envernizamento a cada 3-5 anos). O alumínio-madeira (exterior em alumínio, interior em madeira) combina a resistência do alumínio com a estética da madeira. O vidro duplo e a instalação entram no orçamento, que na VITFIX é gratuito e detalhado.',
       },
       {
         heading: 'PVC vs Alumínio: comparação detalhada',
-        content: 'A escolha entre PVC e alumínio depende das suas prioridades. Em isolamento térmico, o PVC é superior, o material é naturalmente isolante, enquanto o alumínio conduz calor e necessita de corte térmico para ser eficaz. Em resistência e durabilidade, o alumínio é mais resistente a impactos e deformação, especialmente em janelas de grandes dimensões. Em manutenção, ambos são de baixa manutenção, mas o PVC pode amarelecer com exposição solar intensa ao longo de muitos anos. Em estética, o alumínio oferece perfis mais finos e elegantes, permitindo mais entrada de luz. O PVC tem perfis mais grossos. Em preço, o PVC é geralmente 10-20% mais económico. Em reciclabilidade, ambos são recicláveis. Para a região do Tâmega e Sousa, onde os invernos são frios e húmidos, ambos os materiais com corte térmico e vidro duplo oferecem excelente desempenho.',
+        content: 'A escolha entre PVC e alumínio depende das suas prioridades. Em isolamento térmico, o PVC é superior, o material é naturalmente isolante, enquanto o alumínio conduz calor e necessita de corte térmico para ser eficaz. Em resistência e durabilidade, o alumínio é mais resistente a impactos e deformação, especialmente em janelas de grandes dimensões. Em manutenção, ambos são de baixa manutenção, mas o PVC pode amarelecer com exposição solar intensa ao longo de muitos anos. Em estética, o alumínio oferece perfis mais finos e elegantes, permitindo mais entrada de luz. O PVC tem perfis mais grossos. Em preço, o PVC é geralmente mais económico. Em reciclabilidade, ambos são recicláveis. Para a região do Tâmega e Sousa, onde os invernos são frios e húmidos, ambos os materiais com corte térmico e vidro duplo oferecem excelente desempenho.',
       },
       {
         heading: 'Vidros: simples, duplo ou triplo?',
@@ -3296,7 +3309,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Quanto se poupa com caixilharia nova?',
-        content: 'A substituição de caixilharia antiga por moderna com vidro duplo pode gerar poupanças significativas. Em aquecimento, a redução pode atingir 20-30% da fatura, o que para uma família que gasta 800€ por ano em aquecimento representa 160€ a 240€ de poupança anual. Em arrefecimento, vidros com controlo solar podem reduzir a necessidade de ar condicionado em 15-25%. Em conforto acústico, a redução de ruído exterior pode atingir 30-40 dB, transformando completamente a qualidade de vida em casas junto a estradas. A eliminação de correntes de ar frio junto às janelas melhora imediatamente o conforto térmico, mesmo sem alterar o sistema de aquecimento. O retorno do investimento situa-se tipicamente entre 8 e 15 anos apenas em poupança energética, sem contar a valorização do imóvel.',
+        content: 'A substituição de caixilharia antiga por moderna com vidro duplo reduz as perdas de calor e, com elas, a fatura de aquecimento; a poupança depende do estado das janelas antigas, da orientação da casa e do aquecimento utilizado. Em arrefecimento, vidros com controlo solar podem reduzir a necessidade de ar condicionado em 15-25%. Em conforto acústico, a redução de ruído exterior pode atingir 30-40 dB, transformando completamente a qualidade de vida em casas junto a estradas. A eliminação de correntes de ar frio junto às janelas melhora imediatamente o conforto térmico, mesmo sem alterar o sistema de aquecimento. Além da poupança energética, a caixilharia nova valoriza o imóvel.',
       },
       {
         heading: 'Processo de substituição e prazos',
@@ -3313,17 +3326,18 @@ export const BLOG_ARTICLES: BlogArticle[] = [
   },
   {
     slug: 'desentupir-canos-preco',
-    title: 'Desentupir Canos: Preços, Métodos e Quando Chamar um Profissional',
-    metaTitle: 'Desentupir Canos: Preço em Portugal 2026, Métodos e Dicas | VITFIX',
-    metaDesc: 'Quanto custa desentupir canos em Portugal? Preços por tipo de entupimento, métodos profissionais vs. caseiros e quando chamar um canalizador.',
+    title: 'Desentupir Canos: Métodos e Quando Chamar um Profissional',
+    metaTitle: 'Desentupir Canos em Portugal: Métodos e Dicas | VITFIX',
+    metaDesc: 'Quanto custa desentupir canos em Portugal? O que faz variar o preço, métodos profissionais vs. caseiros e quando chamar um canalizador.',
     category: 'canalizacao',
     icon: '🔧',
     datePublished: '2026-03-18',
+    dateModified: DATA_PRECOS_SEM_FONTE,
     intro: 'Os entupimentos são um dos problemas de canalização mais comuns e incómodos. Podem afetar lavatórios, sanitas, banheiras, ralos de chuveiro e até a canalização principal do edifício. Saber quando pode resolver sozinho e quando precisa de um profissional pode poupar-lhe tempo e dinheiro.',
     sections: [
       {
-        heading: 'Preços de desentupimento em 2026',
-        content: 'Os custos variam conforme o tipo e a localização do entupimento. O desentupimento simples de lavatório ou lava-loiça (com ventosa ou mola manual) custa entre 40€ e 80€. O desentupimento de sanita custa entre 50€ e 100€. O desentupimento de banheira ou base de duche entre 40€ e 90€. O desentupimento com mola elétrica profissional (para obstruções mais profundas) custa entre 80€ e 150€. O desentupimento com hidropressão (jato de água a alta pressão, para esgotos e canalizações principais) custa entre 120€ e 300€. A inspeção com câmara de vídeo (para localizar obstruções ou danos na canalização) custa entre 80€ e 200€. Estes valores incluem deslocação e mão de obra na região do Tâmega e Sousa.',
+        heading: 'O que faz variar o preço de um desentupimento',
+        content: 'O preço depende do tipo e da localização do entupimento e do método necessário: desentupimento simples de lavatório ou lava-loiça (com ventosa ou mola manual), de sanita, de banheira ou base de duche, com mola elétrica profissional (para obstruções mais profundas) ou com hidropressão (jato de água a alta pressão, para esgotos e canalizações principais), e uma eventual inspeção com câmara de vídeo para localizar obstruções ou danos na canalização. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.',
       },
       {
         heading: 'Métodos caseiros que funcionam',
@@ -3348,21 +3362,22 @@ export const BLOG_ARTICLES: BlogArticle[] = [
   },
   {
     slug: 'reparar-telhado-preco-portugal',
-    title: 'Reparar Telhado: Quanto Custa em Portugal? Guia de Preços 2026',
-    metaTitle: 'Reparar Telhado: Preços Portugal 2026, Tipos de Reparação | VITFIX',
-    metaDesc: 'Quanto custa reparar um telhado em Portugal em 2026? Preços por tipo de reparação, materiais e quando substituir. Guia completo com custos detalhados.',
+    title: 'Reparar Telhado: Quanto Custa em Portugal? Guia 2026',
+    metaTitle: 'Reparar Telhado em Portugal: Tipos de Reparação | VITFIX',
+    metaDesc: 'Quanto custa reparar um telhado em Portugal? O que faz variar o preço, tipos de reparação, materiais e quando substituir. Orçamento gratuito.',
     category: 'impermeabilizacao',
     icon: '🏠',
     datePublished: '2026-03-18',
-    intro: 'O telhado é a primeira linha de defesa da sua casa contra as intempéries. Quando começa a falhar, goteiras, telhas partidas, caleiras entupidas, os danos podem escalar rapidamente se não forem tratados a tempo. Mas quanto custa reparar um telhado em Portugal? Este guia apresenta os preços reais praticados em 2026.',
+    dateModified: DATA_PRECOS_SEM_FONTE,
+    intro: 'O telhado é a primeira linha de defesa da sua casa contra as intempéries. Quando começa a falhar, goteiras, telhas partidas, caleiras entupidas, os danos podem escalar rapidamente se não forem tratados a tempo. Mas quanto custa reparar um telhado em Portugal? Este guia explica o que faz variar o preço e como pedir um orçamento gratuito e detalhado.',
     sections: [
       {
-        heading: 'Preços de reparação de telhado por tipo',
-        content: 'O custo depende do tipo e extensão da reparação necessária. Substituição pontual de telhas partidas ou deslocadas: 150€ a 400€ (incluindo material, mão de obra e andaime para áreas pequenas). Reparação de rufos (peças metálicas nas junções): 100€ a 300€ por rufo. Limpeza e desentupimento de caleiras: 100€ a 250€ para uma casa completa. Substituição de caleiras: 15€ a 30€ por metro linear. Reparação de sub-telha danificada: 20€ a 40€ por m². Retelhamento completo (substituir todas as telhas mantendo a estrutura): 30€ a 50€ por m². Substituição completa de telhado (estrutura + sub-telha + telhas + isolamento): 80€ a 150€ por m². Para um telhado médio de 100m², uma reparação completa pode custar entre 8 000€ e 15 000€.',
+        heading: 'Tipos de reparação de telhado',
+        content: 'O custo depende do tipo e da extensão da reparação necessária: substituição pontual de telhas partidas ou deslocadas, reparação de rufos (peças metálicas nas junções), limpeza e desentupimento de caleiras, substituição de caleiras, reparação de sub-telha danificada, retelhamento completo (substituir todas as telhas mantendo a estrutura) ou substituição completa do telhado (estrutura, sub-telha, telhas e isolamento). Contam também a área, o acesso e a necessidade de andaime. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.',
       },
       {
-        heading: 'Tipos de telha e custos',
-        content: 'Em Portugal, existem vários tipos de telha utilizados. A telha cerâmica (Lusa, Marselha, canudo) é a mais tradicional e comum. Custa entre 0,50€ e 1,50€ por unidade conforme o modelo. É durável (30-50 anos), disponível em várias cores e com excelente relação qualidade-preço. A telha de betão é mais pesada mas mais resistente a impactos. Custa entre 0,40€ e 1€ por unidade. A sua principal desvantagem é o peso, que pode exigir uma estrutura mais robusta. A telha metálica (painel sandwich) custa entre 15€ e 30€ por m² e é ideal para coberturas de garagens, armazéns e anexos, instalação rápida e boa impermeabilização. A telha fotovoltaica é a novidade, integra painéis solares no próprio telhado, mas o custo é significativamente mais alto (150€-300€ por m²). Para a maioria das casas na região do Tâmega e Sousa, a telha cerâmica continua a ser a melhor escolha.',
+        heading: 'Tipos de telha',
+        content: 'Em Portugal, existem vários tipos de telha utilizados. A telha cerâmica (Lusa, Marselha, canudo) é a mais tradicional e comum. É durável (30-50 anos), disponível em várias cores e com excelente relação qualidade-preço. A telha de betão é mais pesada mas mais resistente a impactos. A sua principal desvantagem é o peso, que pode exigir uma estrutura mais robusta. A telha metálica (painel sandwich) é ideal para coberturas de garagens, armazéns e anexos, com instalação rápida e boa impermeabilização. A telha fotovoltaica é a novidade: integra painéis solares no próprio telhado, mas o custo é significativamente mais alto. Para a maioria das casas na região do Tâmega e Sousa, a telha cerâmica continua a ser a melhor escolha.',
       },
       {
         heading: 'Sinais de que o telhado precisa de reparação',
@@ -3374,7 +3389,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Manutenção preventiva do telhado',
-        content: 'A manutenção regular é a melhor forma de prolongar a vida do telhado e evitar reparações caras. Limpe as caleiras e ralos pelo menos duas vezes por ano, no outono (após a queda das folhas) e na primavera. Inspecione visualmente o telhado após tempestades ou ventos fortes, procurando telhas deslocadas ou partidas. Corte ramos de árvores que toquem ou se aproximem do telhado, podem deslocar telhas e acumular folhas. Verifique os rufos e vedações à volta de chaminés, claraboias e ventilações. No sótão (se acessível), verifique a estrutura de madeira à procura de sinais de humidade, bolor ou insetos xilófagos (caruncho). Considere uma inspeção profissional a cada 5 anos, especialmente em telhados com mais de 20 anos. O custo de uma inspeção (100€-200€) é insignificante comparado com o custo de danos de infiltração não detetados a tempo.',
+        content: 'A manutenção regular é a melhor forma de prolongar a vida do telhado e evitar reparações caras. Limpe as caleiras e ralos pelo menos duas vezes por ano, no outono (após a queda das folhas) e na primavera. Inspecione visualmente o telhado após tempestades ou ventos fortes, procurando telhas deslocadas ou partidas. Corte ramos de árvores que toquem ou se aproximem do telhado, podem deslocar telhas e acumular folhas. Verifique os rufos e vedações à volta de chaminés, claraboias e ventilações. No sótão (se acessível), verifique a estrutura de madeira à procura de sinais de humidade, bolor ou insetos xilófagos (caruncho). Considere uma inspeção profissional a cada 5 anos, especialmente em telhados com mais de 20 anos. O custo de uma inspeção é pequeno comparado com o custo de danos de infiltração não detetados a tempo.',
       },
     ],
     ctaText: 'Precisa de reparar o telhado? Na VITFIX, fazemos diagnóstico gratuito e orçamento sem compromisso.',
@@ -3383,21 +3398,22 @@ export const BLOG_ARTICLES: BlogArticle[] = [
   },
   {
     slug: 'microcimento-casa-de-banho-preco',
-    title: 'Microcimento na Casa de Banho: Preço, Vantagens e Aplicação',
-    metaTitle: 'Microcimento na Casa de Banho: Preço Portugal 2026 e Guia | VITFIX',
-    metaDesc: 'Quanto custa aplicar microcimento na casa de banho? Preços por m², vantagens vs. azulejo, manutenção e processo de aplicação. Guia completo 2026.',
+    title: 'Microcimento na Casa de Banho: Vantagens e Aplicação',
+    metaTitle: 'Microcimento na Casa de Banho: Vantagens e Guia | VITFIX',
+    metaDesc: 'Quanto custa aplicar microcimento na casa de banho? O que faz variar o preço, vantagens vs. azulejo, manutenção e processo de aplicação.',
     category: 'obras',
     icon: '✨',
     datePublished: '2026-03-18',
-    intro: 'O microcimento tornou-se uma das tendências mais populares em remodelação de casas de banho em Portugal. Este revestimento contínuo, sem juntas, oferece um visual moderno e minimalista que transforma completamente o espaço. Mas será que é a escolha certa para a sua casa de banho? E quanto custa realmente?',
+    dateModified: DATA_FONTES_BLOG,
+    intro: 'O microcimento é um revestimento contínuo, sem juntas, com um visual moderno e minimalista que transforma completamente o espaço. Mas será que é a escolha certa para a sua casa de banho? E quanto custa?',
     sections: [
       {
-        heading: 'Preços de microcimento em 2026',
-        content: 'O custo de aplicação de microcimento em casa de banho varia conforme a área, a marca e a complexidade. O preço médio de aplicação situa-se entre 60€ e 120€ por m², incluindo material e mão de obra. Para uma casa de banho típica de 5-6m² (paredes e chão), o custo total varia entre 1 500€ e 3 500€. A aplicação apenas no chão custa menos (800€-1 500€ para a mesma área). A aplicação sobre azulejos existentes (sem demolição) é possível e poupa significativamente no custo de preparação. As marcas premium como Topciment, Luxury Concrete ou Sika podem custar até 150€ por m², mas oferecem melhor durabilidade e acabamento.',
+        heading: 'O que faz variar o preço do microcimento',
+        content: 'O custo de aplicação de microcimento em casa de banho varia conforme a área, a marca e a complexidade: paredes e chão ou apenas o chão, estado da superfície e acabamento. A aplicação sobre azulejos existentes (sem demolição) é possível e poupa significativamente no custo de preparação. As marcas premium, como Topciment, Luxury Concrete ou Sika, custam mais, mas oferecem melhor durabilidade e acabamento. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.',
       },
       {
         heading: 'Microcimento vs. azulejo: comparação',
-        content: 'A decisão entre microcimento e azulejo depende das suas prioridades. Em estética, o microcimento oferece um visual contínuo sem juntas, moderno e minimalista. O azulejo oferece maior variedade de padrões e cores, incluindo opções decorativas tradicionais. Em durabilidade, o azulejo de boa qualidade dura décadas sem manutenção. O microcimento dura 15-20 anos com manutenção adequada. Em impermeabilidade, o azulejo é naturalmente impermeável. O microcimento necessita de selante protetor que deve ser reaplicado a cada 2-3 anos para manter a impermeabilidade. Em preço, o azulejo de qualidade média custa entre 30€ e 60€/m² instalado. O microcimento custa entre 60€ e 120€/m², significativamente mais caro. Em manutenção, o azulejo exige limpeza das juntas. O microcimento exige reaplicação periódica de selante.',
+        content: 'A decisão entre microcimento e azulejo depende das suas prioridades. Em estética, o microcimento oferece um visual contínuo sem juntas, moderno e minimalista. O azulejo oferece maior variedade de padrões e cores, incluindo opções decorativas tradicionais. Em durabilidade, o azulejo de boa qualidade dura décadas sem manutenção. O microcimento dura 15-20 anos com manutenção adequada. Em impermeabilidade, o azulejo é naturalmente impermeável. O microcimento necessita de selante protetor que deve ser reaplicado a cada 2-3 anos para manter a impermeabilidade. Em preço, o microcimento é geralmente mais caro do que um azulejo de qualidade média. Em manutenção, o azulejo exige limpeza das juntas. O microcimento exige reaplicação periódica de selante.',
       },
       {
         heading: 'Processo de aplicação',
@@ -3405,11 +3421,11 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Manutenção e cuidados',
-        content: 'O microcimento requer cuidados específicos para manter o seu aspeto e impermeabilidade. A limpeza diária deve ser feita com produtos neutros, evite produtos abrasivos, lixívia concentrada ou ácidos. O selante protetor deve ser reaplicado a cada 2 a 3 anos (custo de manutenção: 10€-20€ por m²). Evite deixar água parada sobre o microcimento durante longos períodos. Limpe imediatamente manchas de produtos corados (vinho, café, tinta de cabelo). Não arraste objetos pesados sobre o pavimento em microcimento. Com manutenção adequada, o microcimento mantém o seu aspeto durante 15 a 20 anos. Sem manutenção, pode começar a apresentar manchas e perda de impermeabilidade após 3 a 5 anos.',
+        content: 'O microcimento requer cuidados específicos para manter o seu aspeto e impermeabilidade. A limpeza diária deve ser feita com produtos neutros, evite produtos abrasivos, lixívia concentrada ou ácidos. O selante protetor deve ser reaplicado a cada 2 a 3 anos. Evite deixar água parada sobre o microcimento durante longos períodos. Limpe imediatamente manchas de produtos corados (vinho, café, tinta de cabelo). Não arraste objetos pesados sobre o pavimento em microcimento. Com manutenção adequada, o microcimento mantém o seu aspeto durante 15 a 20 anos. Sem manutenção, pode começar a apresentar manchas e perda de impermeabilidade após 3 a 5 anos.',
       },
       {
         heading: 'É adequado para todas as casas de banho?',
-        content: 'O microcimento é versátil mas não é ideal para todas as situações. É uma excelente escolha para casas de banho modernas onde se pretende um visual contínuo e minimalista, para remodelações onde se quer evitar demolição de azulejos (pode ser aplicado por cima), e para quem valoriza a estética acima de tudo. Pode não ser a melhor escolha para casas de banho muito húmidas sem ventilação adequada (a manutenção será mais frequente), para quem não quer preocupar-se com manutenção periódica (o azulejo é mais prático), para orçamentos reduzidos (o azulejo oferece melhor relação custo-durabilidade), e para zonas com muito uso e desgaste (chão de duche walk-in, por exemplo). Na região do Tâmega e Sousa, o microcimento está a tornar-se cada vez mais popular em remodelações, com vários aplicadores locais especializados.',
+        content: 'O microcimento é versátil mas não é ideal para todas as situações. É uma excelente escolha para casas de banho modernas onde se pretende um visual contínuo e minimalista, para remodelações onde se quer evitar demolição de azulejos (pode ser aplicado por cima), e para quem valoriza a estética acima de tudo. Pode não ser a melhor escolha para casas de banho muito húmidas sem ventilação adequada (a manutenção será mais frequente), para quem não quer preocupar-se com manutenção periódica (o azulejo é mais prático), para orçamentos reduzidos (o azulejo oferece melhor relação custo-durabilidade), e para zonas com muito uso e desgaste (chão de duche walk-in, por exemplo).',
       },
     ],
     ctaText: 'Quer aplicar microcimento na sua casa de banho? Peça orçamento gratuito na VITFIX.',
@@ -3427,7 +3443,8 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     category: 'canalizacao',
     icon: '💧',
     datePublished: '2026-03-18',
-    intro: 'Uma torneira a pingar é um dos problemas domésticos mais comuns, e mais ignorados. Para além do ruído irritante, uma torneira a pingar desperdiça em média 15 a 20 litros de água por dia, o que representa mais de 5 000 litros por ano e um acréscimo significativo na conta de água. Neste guia, explicamos as causas mais frequentes, como diagnosticar o problema e quando vale a pena reparar ou substituir.',
+    dateModified: DATA_FONTES_BLOG,
+    intro: 'Uma torneira a pingar é um dos problemas domésticos mais comuns, e mais ignorados. E não é só o ruído irritante: segundo a Agência Portuguesa do Ambiente (APA), uma torneira a pingar pode desperdiçar 30 litros de água por dia, ou seja, mais de 10 000 litros por ano, que se pagam na conta de água. Neste guia, explicamos as causas mais frequentes, como diagnosticar o problema e quando vale a pena reparar ou substituir.',
     sections: [
       {
         heading: 'Porque é que a torneira pinga?',
@@ -3439,15 +3456,15 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Reparar ou substituir?',
-        content: 'A regra geral é: se a torneira tem menos de 8-10 anos e é de qualidade razoável, vale a pena reparar. A substituição do vedante ou cartucho custa entre 5€ e 30€ em peças, mais a mão de obra do canalizador (40€ a 80€ pela intervenção). Se a torneira tem mais de 10-12 anos, é de gama baixa, ou se o problema requer peças difíceis de encontrar, geralmente compensa substituir a torneira completa. Uma torneira monocomando de qualidade média custa entre 40€ e 100€ para lavatório e 80€ a 200€ para cozinha. A instalação por um canalizador acrescenta 40€ a 80€ ao custo. Portanto, o custo total de substituição ronda 80€ a 280€ dependendo do modelo escolhido.'
+        content: 'A regra geral é: se a torneira tem menos de 8-10 anos e é de qualidade razoável, vale a pena reparar, substituindo o vedante ou o cartucho. Se a torneira tem mais de 10-12 anos, é de gama baixa, ou se o problema requer peças difíceis de encontrar, geralmente compensa substituir a torneira completa; o preço depende então do modelo escolhido e da instalação. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.'
       },
       {
         heading: 'Posso reparar a torneira sozinho?',
-        content: 'Algumas reparações simples podem ser feitas sem chamar um profissional, se tiver alguma habilidade manual. Para trocar um vedante de torneira clássica (de cruzeta): feche a água, desmonte o manípulo, retire o vedante antigo e substitua por um novo do mesmo tamanho (encontram-se em qualquer loja de bricolage por 1€ a 3€). Para trocar o cartucho de uma torneira monocomando: feche a água, retire a tampa decorativa do manípulo, desaperte o parafuso de fixação, retire o manípulo e desaperte o cartucho com uma chave adequada. Leve o cartucho antigo à loja para garantir que compra o modelo correto (custam entre 10€ e 30€). Atenção: se não conseguir identificar o problema, se a torneira tem ligações complexas, ou se ao desmontar verificar corrosão na sede da válvula, é melhor chamar um canalizador profissional para evitar danos maiores.'
+        content: 'Algumas reparações simples podem ser feitas sem chamar um profissional, se tiver alguma habilidade manual. Para trocar um vedante de torneira clássica (de cruzeta): feche a água, desmonte o manípulo, retire o vedante antigo e substitua por um novo do mesmo tamanho (encontram-se em qualquer loja de bricolage). Para trocar o cartucho de uma torneira monocomando: feche a água, retire a tampa decorativa do manípulo, desaperte o parafuso de fixação, retire o manípulo e desaperte o cartucho com uma chave adequada. Leve o cartucho antigo à loja para garantir que compra o modelo correto. Atenção: se não conseguir identificar o problema, se a torneira tem ligações complexas, ou se ao desmontar verificar corrosão na sede da válvula, é melhor chamar um canalizador profissional para evitar danos maiores.'
       },
       {
         heading: 'Quanto desperdiça uma torneira a pingar?',
-        content: 'O desperdício é maior do que parece. Uma torneira que pinga uma gota por segundo desperdiça cerca de 20 litros por dia, ou seja, mais de 7 000 litros por ano. Em termos de custo, com o preço médio da água em Portugal (cerca de 2€ por m³), isto representa um desperdício de 14€ a 20€ por ano, apenas para uma torneira. Se tiver várias torneiras a pingar, o custo multiplica-se rapidamente. Para além do desperdício financeiro, há o impacto ambiental. Em Portugal, onde a escassez de água é uma preocupação crescente, cada litro conta. Reparar uma torneira a pingar é um gesto simples com impacto real na sustentabilidade.'
+        content: 'O desperdício é maior do que parece. Segundo a Agência Portuguesa do Ambiente (APA), uma torneira a pingar pode desperdiçar 30 litros de água por dia, ou seja, mais de 10 000 litros por ano. Esta água paga-se na fatura e, se tiver várias torneiras a pingar, o desperdício multiplica-se rapidamente. Para além do desperdício financeiro, há o impacto ambiental. Em Portugal, onde a escassez de água é uma preocupação crescente, cada litro conta. Reparar uma torneira a pingar é um gesto simples com impacto real na sustentabilidade.'
       },
       {
         heading: 'Prevenção: como evitar que as torneiras pinguem',
@@ -3466,10 +3483,11 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     slug: 'autoclismo-nao-enche-causas',
     title: 'Autoclismo Não Enche, Causas, Diagnóstico e Soluções',
     metaTitle: 'Autoclismo Não Enche : Causas e Soluções | VITFIX',
-    metaDesc: 'O autoclismo não enche ou enche muito devagar? Descubra as causas mais comuns (boia, válvula, pressão) e como resolver. Guia prático com preços.',
+    metaDesc: 'O autoclismo não enche ou enche muito devagar? Descubra as causas mais comuns (boia, válvula, pressão), como resolver e quando chamar um canalizador.',
     category: 'canalizacao',
     icon: '🚽',
     datePublished: '2026-03-18',
+    dateModified: DATA_PRECOS_SEM_FONTE,
     intro: 'Um autoclismo que não enche é um problema frustrante que afeta o conforto diário de toda a família. Pode manifestar-se de várias formas: o autoclismo não enche de todo, enche muito devagar, ou enche mas perde água constantemente. Neste guia, explicamos as causas mais comuns, como diagnosticar o problema e quando vale a pena reparar ou substituir o mecanismo.',
     sections: [
       {
@@ -3478,7 +3496,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Autoclismo que perde água',
-        content: 'Se o autoclismo enche mas perde água constantemente (ouve-se a água a correr), as causas mais comuns são: válvula de descarga (flapper) deteriorada, a borracha que sela o fundo do autoclismo desgasta-se com o tempo e começa a deixar passar água. É a reparação mais comum e mais simples, a peça custa 5€ a 15€. Boia ajustada demasiado alta, se a boia estiver regulada para um nível de água acima do tubo de ladrão (overflow), a água escorre constantemente pelo ladrão para a sanita. Mecanismo de descarga partido, nos autoclismos mais modernos com botão duplo, o mecanismo central pode partir-se ou desalinhar-se. Calcário acumulado, depósitos de calcário na sede da válvula impedem uma vedação correta. Um autoclismo a perder água pode desperdiçar 100 a 400 litros por dia, muito mais do que uma torneira a pingar.'
+        content: 'Se o autoclismo enche mas perde água constantemente (ouve-se a água a correr), as causas mais comuns são: válvula de descarga (flapper) deteriorada, a borracha que sela o fundo do autoclismo desgasta-se com o tempo e começa a deixar passar água. É a reparação mais comum e mais simples. Boia ajustada demasiado alta, se a boia estiver regulada para um nível de água acima do tubo de ladrão (overflow), a água escorre constantemente pelo ladrão para a sanita. Mecanismo de descarga partido, nos autoclismos mais modernos com botão duplo, o mecanismo central pode partir-se ou desalinhar-se. Calcário acumulado, depósitos de calcário na sede da válvula impedem uma vedação correta. Um autoclismo a perder água pode desperdiçar 100 a 400 litros por dia, muito mais do que uma torneira a pingar.'
       },
       {
         heading: 'Diagnóstico rápido em casa',
@@ -3486,7 +3504,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Reparação vs. substituição do mecanismo',
-        content: 'A boa notícia é que a maioria dos problemas de autoclismo são reparáveis a baixo custo. Substituir a válvula de descarga (flapper): peça custa 5€-15€, pode ser feito sem canalizador em muitos casos. Substituir a boia ou válvula de entrada: peça custa 10€-25€, requer alguma habilidade manual. Substituir o mecanismo completo: o kit completo (entrada + descarga) custa 25€-60€, a instalação por um canalizador custa 30€-70€ de mão de obra. Substituir o autoclismo inteiro: se o autoclismo estiver fissurado ou for muito antigo, a substituição completa custa entre 80€ e 200€ (peça + instalação). Os autoclismos embutidos (de parede) são mais caros de reparar, o acesso ao mecanismo requer abertura do painel, e os mecanismos de marcas como Geberit custam entre 30€ e 80€.'
+        content: 'A boa notícia é que a maioria dos problemas de autoclismo são reparáveis a baixo custo. Substituir a válvula de descarga (flapper): pode ser feito sem canalizador em muitos casos. Substituir a boia ou a válvula de entrada: requer alguma habilidade manual. Substituir o mecanismo completo: o kit completo (entrada + descarga) pode ser instalado por um canalizador. Substituir o autoclismo inteiro: justifica-se se estiver fissurado ou for muito antigo. Os autoclismos embutidos (de parede) são mais caros de reparar: o acesso ao mecanismo requer a abertura do painel.'
       },
       {
         heading: 'Autoclismos embutidos vs. exteriores',
@@ -3498,7 +3516,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Quando chamar um canalizador',
-        content: 'Chame um canalizador profissional quando: não consegue identificar a causa do problema após o diagnóstico básico. O autoclismo é embutido (de parede) e não tem painel de inspeção fácil. O problema persiste após substituir a válvula de descarga. Há sinais de fuga de água na parede ou no chão à volta da sanita. Precisa de substituir o autoclismo completo. Na VITFIX, os nossos canalizadores na região do Tâmega e Sousa reparam autoclismos de todas as marcas e modelos. A deslocação e diagnóstico custam entre 30€ e 50€, valor que é geralmente incluído no orçamento final se aceitar a reparação.'
+        content: 'Chame um canalizador profissional quando: não consegue identificar a causa do problema após o diagnóstico básico. O autoclismo é embutido (de parede) e não tem painel de inspeção fácil. O problema persiste após substituir a válvula de descarga. Há sinais de fuga de água na parede ou no chão à volta da sanita. Precisa de substituir o autoclismo completo. Na VITFIX, os nossos canalizadores na região do Tâmega e Sousa reparam autoclismos de todas as marcas e modelos. O orçamento é gratuito e detalhado, antes de qualquer reparação.'
       },
     ],
     ctaText: 'Autoclismo avariado? Peça orçamento gratuito a um canalizador VITFIX.',
@@ -3513,6 +3531,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     category: 'canalizacao',
     icon: '🏠',
     datePublished: '2026-03-18',
+    dateModified: DATA_PRECOS_SEM_FONTE,
     intro: 'Um teto a pingar é uma situação urgente que exige ação imediata. Quanto mais tempo se espera, maiores são os danos, a água pode danificar a estrutura, mobiliário, equipamentos elétricos e favorecer o aparecimento de bolores prejudiciais à saúde. Neste guia urgente, explicamos o que fazer nos primeiros minutos, como identificar a causa e como resolver definitivamente o problema.',
     sections: [
       {
@@ -3533,7 +3552,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Custos de reparação',
-        content: 'O custo depende da causa e da extensão do dano. Reparação de fuga na canalização: 80€ a 250€ (diagnóstico + reparação do cano ou junta). Reparação de telhas partidas: 100€ a 300€ (inclui acesso ao telhado e substituição de telhas). Impermeabilização de terraço (por m²): 15€ a 35€/m². Reparação de caleiras entupidas: 50€ a 120€. Reparação do teto danificado pela água (após resolver a causa): pintura anti-humidade 15€-25€/m², substituição de pladur danificado 20€-40€/m². Importante: resolva SEMPRE a causa antes de reparar os danos estéticos. Pintar sobre manchas de humidade sem resolver a origem é deitar dinheiro fora, o problema reaparece sempre.'
+        content: 'O custo depende da causa e da extensão do dano: reparação de uma fuga na canalização (diagnóstico e reparação do cano ou da junta), substituição de telhas partidas (com acesso ao telhado), impermeabilização de um terraço, reparação de caleiras entupidas e, depois de resolvida a causa, reparação do teto danificado pela água (pintura anti-humidade ou substituição do pladur danificado). Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho. Importante: resolva SEMPRE a causa antes de reparar os danos estéticos. Pintar sobre manchas de humidade sem resolver a origem é deitar dinheiro fora, o problema reaparece sempre.'
       },
       {
         heading: 'Seguro cobre danos de água?',
@@ -3552,10 +3571,11 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     slug: 'cano-entupido-como-resolver',
     title: 'Cano Entupido, Como Resolver e Quando Chamar Profissional',
     metaTitle: 'Cano Entupido : Como Resolver e Quando Chamar | VITFIX',
-    metaDesc: 'Cano entupido? Descubra métodos caseiros seguros, o que NÃO fazer, e quando chamar um profissional de desentupimento. Preços e dicas.',
+    metaDesc: 'Cano entupido? Descubra métodos caseiros seguros, o que NÃO fazer e quando chamar um profissional de desentupimento. Dicas práticas.',
     category: 'desentupimento',
     icon: '🔧',
     datePublished: '2026-03-18',
+    dateModified: DATA_PRECOS_SEM_FONTE,
     intro: 'Um cano entupido é um dos problemas domésticos mais frequentes e desagradáveis. Pode manifestar-se como água que escorre devagar, água estagnada no lavatório ou banheira, ou no pior dos casos, esgoto a transbordar. Neste guia, explicamos os métodos caseiros que realmente funcionam, os que deve evitar, e quando é necessário chamar um profissional de desentupimento.',
     sections: [
       {
@@ -3564,7 +3584,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Métodos caseiros que funcionam',
-        content: 'Antes de chamar um profissional, pode tentar resolver o entupimento com métodos simples. Água a ferver: eficaz para entupimentos parciais causados por gordura (apenas na cozinha). Ferva um litro de água e despeje diretamente pelo ralo. Repita 2-3 vezes com intervalos de 30 segundos. Não use em tubos de PVC se a água estiver a mais de 80°C. Desentupidor de borracha (ventosa): o método mecânico mais simples e eficaz. Tape o orifício de transbordo com um pano húmido, encha o lavatório com 5cm de água, coloque o desentupidor sobre o ralo e faça movimentos vigorosos de cima a baixo durante 30 segundos. Repita 3-4 vezes. Bicarbonato + vinagre: despeje meio copo de bicarbonato de sódio pelo ralo, seguido de meio copo de vinagre branco. Tape o ralo e espere 30 minutos. Depois despeje água quente. Funciona para obstruções parciais e como manutenção preventiva. Mola de desentupimento manual: uma mola flexível de 3-5 metros que se introduz pelo ralo e desobstrui mecanicamente. Custa 10€-20€ e é útil para ter em casa.'
+        content: 'Antes de chamar um profissional, pode tentar resolver o entupimento com métodos simples. Água a ferver: eficaz para entupimentos parciais causados por gordura (apenas na cozinha). Ferva um litro de água e despeje diretamente pelo ralo. Repita 2-3 vezes com intervalos de 30 segundos. Não use em tubos de PVC se a água estiver a mais de 80°C. Desentupidor de borracha (ventosa): o método mecânico mais simples e eficaz. Tape o orifício de transbordo com um pano húmido, encha o lavatório com 5cm de água, coloque o desentupidor sobre o ralo e faça movimentos vigorosos de cima a baixo durante 30 segundos. Repita 3-4 vezes. Bicarbonato + vinagre: despeje meio copo de bicarbonato de sódio pelo ralo, seguido de meio copo de vinagre branco. Tape o ralo e espere 30 minutos. Depois despeje água quente. Funciona para obstruções parciais e como manutenção preventiva. Mola de desentupimento manual: uma mola flexível de 3-5 metros que se introduz pelo ralo e desobstrui mecanicamente. É útil para ter em casa.'
       },
       {
         heading: 'O que NÃO fazer',
@@ -3575,12 +3595,12 @@ export const BLOG_ARTICLES: BlogArticle[] = [
         content: 'Chame um profissional de desentupimento quando: os métodos caseiros não funcionaram após 2-3 tentativas. A água está completamente estagnada (não escorre de todo). Vários pontos de água da casa estão com escoamento lento ao mesmo tempo, indica um entupimento na coluna de esgoto ou no coletor. Há cheiro forte a esgoto na casa, pode indicar obstrução no tubo de ventilação ou na fossa séptica. A sanita transborda ao dar descarga. Há água a sair por ralos de chão ou de outros pontos inesperados. O profissional de desentupimento dispõe de equipamento que os métodos caseiros não podem substituir: máquinas de alta pressão (hidrojato) que desobstruem qualquer tipo de entupimento, molas elétricas profissionais que alcançam obstruções a dezenas de metros, e câmaras de inspeção vídeo que permitem ver o interior dos canos e identificar a causa exata.'
       },
       {
-        heading: 'Preços de desentupimento profissional',
-        content: 'Na região do Tâmega e Sousa, os preços de referência para desentupimento são: desentupimento de lavatório ou banheira: 60€ a 100€. Desentupimento de sanita: 60€ a 120€. Desentupimento de esgoto de cozinha (com gordura): 80€ a 150€. Desentupimento de coluna de esgoto: 120€ a 250€. Desentupimento com hidrojato (alta pressão): 150€ a 300€. Inspeção vídeo da canalização: 100€ a 200€. Limpeza de fossa séptica: 150€ a 350€. Os preços incluem deslocação e mão de obra. O material (jatos, molas) está incluído. Se for necessário substituir tubos ou reparar a canalização, o custo adicional é orçamentado separadamente.'
+        heading: 'Desentupimento profissional: o que conta no preço',
+        content: 'O preço depende do local e do método: desentupimento de lavatório ou banheira, de sanita, de esgoto de cozinha (com gordura), de coluna de esgoto, com hidrojato (alta pressão), inspeção vídeo da canalização ou limpeza de fossa séptica. Se for necessário substituir tubos ou reparar a canalização, o custo adicional é orçamentado separadamente. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.'
       },
       {
         heading: 'Prevenção de entupimentos',
-        content: 'A prevenção é sempre mais barata do que a reparação. Na cozinha: nunca deite gordura ou óleo pelo ralo, guarde num frasco e deposite no oleão. Use um filtro de ralo para apanhar restos de comida. Despeje água quente pelo ralo uma vez por semana para dissolver acumulações de gordura. Na casa de banho: instale um filtro de cabelos no ralo do duche e do lavatório (custam 2€-5€ e evitam a maioria dos entupimentos). Não deite toalhitas húmidas pela sanita, mesmo as que dizem ser "biodegradáveis" não se dissolvem na canalização. Na sanita: ensine as crianças que a sanita não é caixote do lixo, apenas papel higiénico e necessidades fisiológicas. No exterior: limpe as sarjetas e caleiras duas vezes por ano. Se tem árvores perto da canalização, faça uma inspeção a cada 2-3 anos para detetar intrusão de raízes.'
+        content: 'A prevenção é sempre mais barata do que a reparação. Na cozinha: nunca deite gordura ou óleo pelo ralo, guarde num frasco e deposite no oleão. Use um filtro de ralo para apanhar restos de comida. Despeje água quente pelo ralo uma vez por semana para dissolver acumulações de gordura. Na casa de banho: instale um filtro de cabelos no ralo do duche e do lavatório (evitam a maioria dos entupimentos). Não deite toalhitas húmidas pela sanita, mesmo as que dizem ser "biodegradáveis" não se dissolvem na canalização. Na sanita: ensine as crianças que a sanita não é caixote do lixo, apenas papel higiénico e necessidades fisiológicas. No exterior: limpe as sarjetas e caleiras duas vezes por ano. Se tem árvores perto da canalização, faça uma inspeção a cada 2-3 anos para detetar intrusão de raízes.'
       },
     ],
     ctaText: 'Cano entupido que não consegue resolver? Peça desentupimento profissional VITFIX.',
@@ -3595,6 +3615,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     category: 'desentupimento',
     icon: '🏠',
     datePublished: '2026-03-18',
+    dateModified: DATA_PRECOS_SEM_FONTE,
     intro: 'Um cheiro a esgoto em casa é mais do que desagradável, pode indicar um problema na canalização que afeta a saúde e o conforto da família. Os gases de esgoto contêm metano, sulfeto de hidrogénio e outros compostos que, em concentrações elevadas, podem causar dores de cabeça, náuseas e irritação das vias respiratórias. Neste guia, explicamos as causas mais comuns e como resolver cada uma.',
     sections: [
       {
@@ -3607,11 +3628,11 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Soluções para cada causa',
-        content: 'Sifão seco: simplesmente abra a torneira e deixe correr água durante 30 segundos. Em pontos de água raramente usados (casa de banho de hóspedes, por exemplo), despeje meio copo de óleo mineral pelo ralo, o óleo flutua sobre a água e retarda a evaporação. Sifão sujo: desmonte o sifão (a maioria desenrosca-se à mão), limpe-o bem e volte a montar. Em ralos de chão, retire a grelha e limpe o sifão com uma escova. Tampa de ralo: substitua tampas danificadas ou ausentes. As tampas com vedação são as mais eficazes, encontram-se em lojas de bricolage por 5€-15€. Ventilação: a desobstrução do tubo de ventilação requer acesso ao telhado, chame um profissional. Fuga ou fissura: a reparação exige um canalizador profissional. Dependendo da localização e gravidade, pode ser necessário abrir paredes ou pavimentos. Custo: 100€-400€ dependendo da complexidade. Fossa séptica: necessita de limpeza profissional (150€-350€) e deve ser esvaziada periodicamente (cada 2-4 anos dependendo do uso).'
+        content: 'Sifão seco: simplesmente abra a torneira e deixe correr água durante 30 segundos. Em pontos de água raramente usados (casa de banho de hóspedes, por exemplo), despeje meio copo de óleo mineral pelo ralo, o óleo flutua sobre a água e retarda a evaporação. Sifão sujo: desmonte o sifão (a maioria desenrosca-se à mão), limpe-o bem e volte a montar. Em ralos de chão, retire a grelha e limpe o sifão com uma escova. Tampa de ralo: substitua tampas danificadas ou ausentes. As tampas com vedação são as mais eficazes, encontram-se em lojas de bricolage. Ventilação: a desobstrução do tubo de ventilação requer acesso ao telhado, chame um profissional. Fuga ou fissura: a reparação exige um canalizador profissional. Dependendo da localização e gravidade, pode ser necessário abrir paredes ou pavimentos. O orçamento é gratuito. Fossa séptica: necessita de limpeza profissional e deve ser esvaziada periodicamente (cada 2-4 anos dependendo do uso).'
       },
       {
         heading: 'Cheiro a esgoto na casa de banho',
-        content: 'A casa de banho é o local mais frequente para cheiro a esgoto. As causas específicas incluem: base do duche ou banheira com sifão inadequado, muitos ralos de duche modernos têm sifões muito rasos que secam rapidamente. Considere substituir por um modelo com sifão mais profundo. Ligação da sanita à coluna de esgoto com fuga, se o cheiro vem da base da sanita, o anel de vedação (anel de cera ou borracha) pode estar deteriorado. A substituição custa 30€-80€ por um canalizador. Silicone degradado à volta da base da sanita ou duche, o silicone antigo pode criar espaços por onde passam os odores. A reaplicação de silicone é simples e económica (5€-10€ de material). Ventilação insuficiente, uma casa de banho sem janela e sem extrator gera condensação e potencia odores. Instalar um extrator custa entre 80€ e 200€.'
+        content: 'A casa de banho é o local mais frequente para cheiro a esgoto. As causas específicas incluem: base do duche ou banheira com sifão inadequado, muitos ralos de duche modernos têm sifões muito rasos que secam rapidamente. Considere substituir por um modelo com sifão mais profundo. Ligação da sanita à coluna de esgoto com fuga, se o cheiro vem da base da sanita, o anel de vedação (anel de cera ou borracha) pode estar deteriorado. A substituição deve ser feita por um canalizador. Silicone degradado à volta da base da sanita ou duche, o silicone antigo pode criar espaços por onde passam os odores. A reaplicação de silicone é simples e económica. Ventilação insuficiente, uma casa de banho sem janela e sem extrator gera condensação e potencia odores. A solução é instalar um extrator.'
       },
       {
         heading: 'Cheiro a esgoto na cozinha',
@@ -3638,15 +3659,16 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     category: 'manutencao',
     icon: '🏘️',
     datePublished: '2026-03-18',
+    dateModified: DATA_PRECOS_SEM_FONTE, // audit SEO de décembre 2026 (avaliações, chiffres de marché), puis prix sans source retirés
     intro: 'Tens um Airbnb no Porto e acordaste com uma fuga de água na cozinha às 3 da manhã. A manutenção de alojamento local é um desafio constante em Portugal, especialmente numa cidade como o Porto com tanta rotação de hóspedes. Este guia foi criado especificamente para proprietários de alojamentos locais em Portugal que gerem a manutenção dos seus imóveis.',
     sections: [
       {
-        heading: 'O Boom do Alojamento Local no Porto em 2026',
-        content: 'O mercado de alojamento local em Portugal cresceu 33% entre 2024 e 2025. O Porto lidera com mais de 15.000 imóveis registados. A média de ocupação é 65-75% por ano, com preço médio por noite entre €65-€120. Mas cada reservação significa contactos de hóspedes, reviews a gerir, limpezas entre stays, e reparações urgentes. A qualidade da manutenção diferencia um imóvel com 4,8 estrelas de um com 3,5 estrelas no Airbnb.'
+        heading: 'Porque a Manutenção Pesa Tanto num Alojamento Local',
+        content: 'No Porto, a rotação de hóspedes é elevada: cada reserva traz contactos com hóspedes, limpezas entre estadias e, por vezes, reparações urgentes. Uma torneira a pingar ou um esquentador avariado durante uma estadia podem acabar mencionados na avaliação do hóspede. A qualidade da manutenção pesa, por isso, na classificação do anúncio e nas reservas seguintes.'
       },
       {
         heading: 'Os 10 Problemas de Manutenção Mais Comuns em Alojamentos Locais',
-        content: 'Canalização sofre 3-5 vezes mais uso: fugas (€100-250), torneiras (€40-80), autoclismos (€30-60). Eletricidade: tomadas (€25-50), interruptores (€20-40), disjuntores (€80-150). Pintura desgasta em 18-24 meses: quarto (€200-400), sala (€300-600). Eletrodomésticos usados intensamente: máquina lavar (€120-300), esquentador (€150-400), frigorífico (€100-250). Fechaduras sofrem com rotação: cilindro (€30-70), smart lock (€80-200). Humidade é problema em Porto: infiltração (€200-500), mofo (€150-300). Ar condicionado crítico: limpeza (€60-120), recarga (€100-200). Mobiliário: colchão (€200-500), limpeza sofá (€80-150). Limpeza profunda (€150-300). Renovações para competir.'
+        content: 'Canalização, que sofre um uso mais intenso: fugas, torneiras, autoclismos. Eletricidade: tomadas, interruptores, disjuntores. Pintura, que se desgasta mais depressa: quartos, sala. Eletrodomésticos usados intensamente: máquina de lavar, esquentador, frigorífico. Fechaduras, que sofrem com a rotação de hóspedes: cilindro, fechadura inteligente. Humidade, um problema no Porto: infiltrações, bolor. Ar condicionado, crítico: limpeza, recarga. Mobiliário: colchões, limpeza de sofás. Limpeza profunda. Renovações para competir. O custo de cada reparação depende do problema e do imóvel: na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.'
       },
       {
         heading: 'Como Garantir Manutenção Rápida Entre Hóspedes',
@@ -3654,11 +3676,11 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Quanto Custa a Manutenção de um Alojamento Local no Porto?',
-        content: 'Manutenção custa 15-25% da receita mensal bruta. Para imóvel que gera €2.200/mês, espera gastar €300-500. Anualmente: limpeza profunda (€1.200), reparações urgentes (€1.500), preventiva (€800), eletrodomésticos (€600), pintura/renovação (€800) = €4.900/ano (18,6% de €26.400 receita anual). Boa gestão evita reparações de emergência que custam 3-5x mais.'
+        content: 'O custo depende do imóvel, da idade das instalações e da rotação de hóspedes. A manutenção preventiva entre temporadas (filtros do ar condicionado, vedantes, tomadas, pintura) evita parte das reparações de urgência, mais caras. Com a VITFIX, cada intervenção tem orçamento grátis antes de começar.'
       },
       {
         heading: 'Como a Vitfix.io Resolve a Manutenção do Teu Airbnb',
-        content: 'Profissionais verificados 24h com alvará atualizado, seguro RC, histórico comprovado, avaliações reais. Resposta rápida para urgências: menos de 2 horas no Porto e arredores. Gestão de múltiplos imóveis num dashboard: histórico reparações, custos comparados, contactos. Orçamentos rápidos por telemóvel. Mensalidade previsível sem comissão por obra.'
+        content: 'Profissionais verificados (identidade, qualificações e seguro RC) e atendimento 24 horas por dia, 7 dias por semana. Resposta rápida para urgências: menos de 2 horas no Porto e arredores. Orçamento grátis por WhatsApp ou telefone antes de cada intervenção.'
       },
     ],
     ctaText: 'Gerir Airbnb no Porto? A Vitfix.io simplifica toda a manutenção. Contacta-nos para saber como.',
@@ -3673,7 +3695,8 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     category: 'obras',
     icon: '✅',
     datePublished: '2026-03-18',
-    intro: 'Contrataste um empreiteiro para fazer obras no apartamento. Trabalha bem, o preço é bom. Mas uma semana depois, há um problema na eletricidade instalada. O responsável desaparece. Descobres que não tem alvará de construção civil registado. Este cenário acontece demasiado em Portugal. Este guia foi criado para particulares que querem contratar empreiteiro de forma segura.',
+    dateModified: DATA_FONTES_BLOG,
+    intro: 'Contrataste um empreiteiro para fazer obras no apartamento. Trabalha bem, o preço é bom. Mas uma semana depois, há um problema na eletricidade instalada. O responsável desaparece. Descobres que não tem alvará de construção civil registado. Este guia foi criado para particulares que querem contratar empreiteiro de forma segura.',
     sections: [
       {
         heading: 'O Que é um Alvará de Construção Civil em Portugal?',
@@ -3708,7 +3731,8 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     category: 'obras',
     icon: '📋',
     datePublished: '2026-03-18',
-    intro: 'Tens 5 obras em curso. Três clientes ligam perguntando pelo estado. Uma fatura ficou perdida num email. O orçamento que enviaste há 2 meses sumiu. Sem sistema de gestão, a administração come metade do tempo que deveria estar a cobrar. Este guia compara as principais opções disponíveis em 2026.',
+    dateModified: DATA_FONTES_BLOG,
+    intro: 'Tens 5 obras em curso. Três clientes ligam perguntando pelo estado. Uma fatura ficou perdida num email. O orçamento que enviaste há 2 meses sumiu. Sem um sistema de gestão, a administração rouba tempo à obra. Este guia compara as principais opções disponíveis em 2026.',
     sections: [
       {
         heading: 'O Problema: Por Que Precisas de Um Programa de Gestão',
@@ -3719,20 +3743,16 @@ export const BLOG_ARTICLES: BlogArticle[] = [
         content: 'Vantagens: grátis, simples, controlo total. Desvantagens: sem acesso telemóvel real, sem avisos, sem integração pagamentos, fácil perder dados, sem histórico seguro, não gere múltiplas obras com eficiência, cliente não vê estado. Recomendação: OK se tens 1-2 obras/mês. Se mais que 5, falha rapidamente.'
       },
       {
-        heading: 'Opção 2: Software Genérico Faturação (€30-80/mês)',
+        heading: 'Opção 2: Software Genérico Faturação',
         content: 'Vantagens: fácil usar, cumpre obrigações fiscais, integra com Finanças. Desvantagens: não foi desenhado para construção, sem gestão equipas canteiro, sem rastreamento materiais, sem avaliação progresso, sem integração subcontratados. Recomendação: bom contabilidade, insuficiente para gestão obras. Usas isto + Excel (pior dos dois mundos).'
       },
       {
-        heading: 'Opção 3: Software Especializado Construção (€80-250/mês)',
+        heading: 'Opção 3: Software Especializado Construção',
         content: 'Vantagens: desenhado para construção, gestão equipas, rastreamento materiais, fotos integradas, comunicação cliente, relatórios profissionais, integração subcontratados. Desvantagens: caro, complexo (leva tempo), overkill para pequenas obras, suporte PT fraco, muitas funcionalidades não usadas, contrato longo. Recomendação: bom para grandes obras com múltiplas equipas. Para individual/pequena empresa, exagero.'
       },
       {
         heading: 'Opção 4: Vitfix.io, Plataforma de Ligação + Gestão Integrada',
         content: 'Receber encomendas: clientes publicam "preciso empreiteiro", tu recebas notificação real-time, respondes com orçamento em minutos. Gerir orçamentos: criar em 5 minutos, cliente vê online, aceita confirmado. Gestão obras: data confirmada, contacto direto cliente, fotos integradas, alertas automáticas. Faturação: gera automaticamente quando termina. Histórico: todas obras registadas, avaliações públicas. Vantagens: completo, simples (desenhado para quem não é tech), mensalidade previsível, telemóvel funciona bem, suporte PT, integrado Portugal, sem comissão obra. Desvantagens: novo em PT mas crescendo, precisas estar plataforma.'
-      },
-      {
-        heading: 'ROI de um Programa de Gestão',
-        content: 'Cenário: 5 obras/mês. Sem programa: 2h de gestão/obra = 10h/mês = 25% tempo. Valor: €500/mês. Obras perdidas (comunicação): 10% = €2.000 perdidos. Sem programa custa €2.500/mês. Com Vitfix.io: 20min/obra = 1,5h/mês = €425 poupado. Obras não perdidas: €1.500. Pagamentos rápidos: €300-500. Custo: €30/mês. ROI: €2.225/mês vs €30 = 74x retorno.'
       },
     ],
     ctaText: 'Gere melhor as tuas obras com um programa dedicado. Vitfix.io foi construído para o mercado português.',

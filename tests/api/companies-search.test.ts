@@ -7,7 +7,8 @@
 //   - seuls les champs publics sortent (réponse publique et mise en cache) : ni e-mail, ni téléphone, ni identité
 //     du gérant, ni statut KYC (décision de Frédéric du 28/11/2026) ;
 //   - KYC approuvé et fiche active seulement, verified_source lu dans profile_specialties, filtres
-//     verified_source et city, limite entre 1 et 50 (20 par défaut).
+//     verified_source et city, limite entre 1 et 50 (20 par défaut) ;
+//   - city cherchée à la lettre : % et _ ne sont plus des jokers, * retirée (test d'intrusion du 18/12/2026, I3).
 // Supabase en mémoire ; colonnes de production : tests/helpers/colonnes-profiles-artisan.ts.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -147,6 +148,22 @@ describe('GET /api/companies/search', () => {
     expect(parSource.results.map((r: { id: string }) => r.id)).toEqual(['art-2'])
     const parVille = await (await chercher('?specialty=plomberie&city=aix')).json()
     expect(parVille.results.map((r: { id: string }) => r.id)).toEqual(['art-2'])
+  })
+
+  // Constat I3 du test d'intrusion simulé du 18/12/2026 : % et _ de la saisie élargissaient la recherche publique. Ils
+  // sont échappés (barre oblique inverse comprise) ; * est retirée, PostgREST la lit comme % et elle ne s'échappe pas.
+  // Filtre ilike simple, pas .or() : PostgREST en lit la valeur d'un seul tenant, virgules et parenthèses comprises.
+  it.each([
+    ['Marseille', '%Marseille%'],
+    ['50%', '%50\\%%'],
+    ['saint_remy', '%saint\\_remy%'],
+    ['a\\b', '%a\\\\b%'],
+    ['Aix*', '%Aix%'],
+    ['Aix, (13)', '%Aix, (13)%'],
+  ])('ville « %s » : motif ilike %s, cherchée à la lettre', async (ville, motif) => {
+    const res = await chercher(`?specialty=plomberie&city=${encodeURIComponent(ville)}`)
+    expect(res.status).toBe(200)
+    expect(appelsDe(h.base, 'profiles_artisan', 'select')[0].ilike).toEqual([['company_city', motif]])
   })
 
   it('500 « Search failed » si la lecture des profils échoue', async () => {

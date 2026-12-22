@@ -5,7 +5,11 @@ import { naviguerVers } from '@/components/administrateur-judiciaire/shell/navig
 import { Alert } from '@/components/administrateur-judiciaire/ui/Alert'
 import { DataTable } from '@/components/administrateur-judiciaire/ui/DataTable'
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
-import { IndicateursMandat, StatutEtIndicateurs } from '@/components/administrateur-judiciaire/ui/IndicateursMandat'
+import {
+  IndicateursMandat,
+  StatutEtIndicateurs,
+  teinteStatutMandat,
+} from '@/components/administrateur-judiciaire/ui/IndicateursMandat'
 import { Kpis } from '@/components/administrateur-judiciaire/ui/Kpis'
 import { LigneCleValeur } from '@/components/administrateur-judiciaire/ui/LigneCleValeur'
 import { ListeEcheancesLegales } from '@/components/administrateur-judiciaire/ui/ListeEcheancesLegales'
@@ -259,7 +263,7 @@ export function Fiche360CoproprieteModule() {
             k="Statut"
             v={
               <StatutEtIndicateurs>
-                <Pill kind={vue.pill || 'navy'} noDot>
+                <Pill kind={teinteStatutMandat({ statut: vue.statut, pill: vue.pill || 'navy' })} noDot>
                   {vue.statut || '·'}
                 </Pill>
                 <IndicateursMandat copro={vue} />

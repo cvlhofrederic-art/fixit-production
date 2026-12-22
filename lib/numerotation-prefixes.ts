@@ -31,7 +31,7 @@ export function prefixesSerie(type: TypeSerie, portugais: boolean): string[] {
 }
 
 /**
- * Critère du serveur appliqué à la fiche chargée par le tableau de bord (profiles_artisan, lue en entier) : sa langue
+ * Critère du serveur appliqué à la fiche chargée par le tableau de bord (profiles_artisan, SELECT_PROPRE_FICHE) : sa langue
  * est le portugais. Une fiche absente ou sans langue donne false, comme le serveur.
  */
 export function fichePortugaise(fiche: unknown): boolean {

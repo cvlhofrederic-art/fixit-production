@@ -95,6 +95,7 @@ export const ECRANS_PAR_ROUTE: Record<string, ComponentType> = {
   saisieFactures: dynamic(() => import('@/components/administrateur-judiciaire/modules/outils-ia/SaisieFacturesModule').then((mod) => mod.SaisieFacturesModule)),
   remboursements: dynamic(() => import('@/components/administrateur-judiciaire/modules/extranet/RemboursementsModule').then((mod) => mod.RemboursementsModule)),
   modules: dynamic(() => import('@/components/administrateur-judiciaire/modules/compte/MesModulesModule').then((mod) => mod.MesModulesModule)),
+  sauvegarde: dynamic(() => import('@/components/administrateur-judiciaire/modules/compte/SauvegardeModule').then((mod) => mod.SauvegardeModule)),
   parametres: dynamic(() => import('@/components/administrateur-judiciaire/modules/compte/ParametresModule').then((mod) => mod.ParametresModule)),
   compta: dynamic(() => import('@/components/administrateur-judiciaire/modules/finances/ComptabiliteModule').then((mod) => mod.ComptabiliteModule)),
 }
@@ -136,6 +137,9 @@ export const STATUTS_ECRANS = {
     // banque, annulation pour erreur de saisie, avec un aperçu avant chaque écriture. En démonstration, un écran expliqué
     // où rien ne s'écrit (simulesEnDemonstration).
     'encaissements',
+    // Sauvegarde chiffrée de la base locale et état du stockage persistant (décision du 16/12/2026) ; en démonstration,
+    // l'écran n'exporte ni n'importe rien (simulesEnDemonstration) : il ne porte que la remise à zéro de la démonstration.
+    'sauvegarde',
   ],
   partiel: [
     'cockpit',
@@ -158,7 +162,7 @@ export const STATUTS_ECRANS = {
    * les écrans marqués « Données réelles » enregistrent »). Les autres écrans « reel » écrivent aussi dans la base
    * locale de démonstration.
    */
-  simulesEnDemonstration: ['sinistres', 'appels', 'encaissements'],
+  simulesEnDemonstration: ['sinistres', 'appels', 'encaissements', 'sauvegarde'],
 } as const
 
 export type StatutEcran = 'reel' | 'partiel' | 'demo'

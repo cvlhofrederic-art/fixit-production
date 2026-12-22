@@ -39,6 +39,7 @@ vi.mock('@/lib/rapport-pdf', () => ({ generateRapportPDF: vi.fn() }))
 
 import { toast } from 'sonner'
 import { LanguageProvider } from '@/lib/i18n/context'
+import { titre } from '../helpers/titre-emoji'
 import type { Artisan, Booking } from '@/lib/types'
 import RapportsSection from '@/components/dashboard/RapportsSection'
 import RapportPDFPreview from '@/components/dashboard/rapports/RapportPDFPreview'
@@ -329,7 +330,7 @@ describe('Referências de obra (CarnetDeVisiteSection)', () => {
       const { container } = render(<LanguageProvider initialLocale="pt"><CarnetDeVisiteSection artisan={ARTISAN} orgRole={orgRole} /></LanguageProvider>)
       await laisserPasser()
       expect(screen.getByText('2025 • Estrutura / Alvenaria • 850 000 € s/ IVA')).toBeInTheDocument()
-      expect(container.querySelector('.v5-al')).toHaveTextContent('💡 Estas referências são visíveis no seu perfil de empresa e valorizam as suas candidaturas a concursos.')
+      expect(container.querySelector('.v5-al')).toHaveTextContent('💡 Estas referências ficam no seu espaço profissional: não aparecem no seu perfil de empresa.')
       verifierPortugais('galerie')
 
       // L'onglet affiché en portugais filtre toujours sur la catégorie enregistrée (« Façade / ITE »).
@@ -352,7 +353,7 @@ describe('Referências de obra (CarnetDeVisiteSection)', () => {
       } finally {
         urlObjet.createObjectURL = creerUrlOrigine
       }
-      expect(screen.getByText('🏗️ Nova obra de referência')).toBeInTheDocument()
+      expect(titre('🏗️ Nova obra de referência')).toBeInTheDocument()
       for (const texte of ['Designação da obra', 'Categoria', 'Dono de obra', 'Valor s/ IVA (€)', 'Especialidade', 'Cancelar', '✅ Adicionar esta obra']) {
         expect(screen.getByText(texte), texte).toBeInTheDocument()
       }
