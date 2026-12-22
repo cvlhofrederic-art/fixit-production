@@ -344,10 +344,8 @@ export function genererActeJuge(
     demandes.push(
       `proroger la mission pour une durée de ${dureeProrogation} mois${nouvelleFin ? `, soit jusqu'au ${dateIsoVersFr(nouvelleFin)}` : ''}, aux fins de ${marqueurACompleter("achever le redressement, tenir l'assemblée de désignation, mener les procédures de recouvrement")}`,
     )
-    if (regime === 'ap291' && dureeProrogation < 12)
-      signalements.push(
-        'Art. 29-1 : la durée de la mission ne peut être inférieure à douze mois ; vérifier la durée de prorogation demandée.',
-      )
+    // Décision du 16/12/2026, vérification de droit : pas de signalement pour une prorogation de moins de douze mois en
+    // régime art. 29-1 ; ce minimum vaut pour la décision de désignation (L. 1965 art. 29-1, I, al. 3).
   }
   if (params.objectifs.includes('autorisation_travaux'))
     demandes.push(
