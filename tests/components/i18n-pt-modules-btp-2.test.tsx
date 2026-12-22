@@ -13,7 +13,7 @@
 
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 
 const etat = vi.hoisted(() => ({
   tables: {} as Record<string, unknown[]>,
@@ -638,7 +638,11 @@ const SCENARIOS: Record<string, Scenario> = {
     etat.supa = { ref_taux: TAUX }
     etat.routeur = routeurRentabilidade
     const c = monter(langue, <RentabiliteChantierSection artisan={ARTISAN} orgRole="pro_societe" />)
-    await pause(120)
+    // Écran prêt quand le moteur a chiffré les obras (taux, obras et encargos fixos lus). Au montage, deux lectures font
+    // chacune import('@/lib/supabase') en même temps : Vitest prend la seconde pour une auto-importation du mock et
+    // charge le vrai module par le processus principal, plus de 120 ms sur un poste chargé (état vide « Crie as suas
+    // obras… » lu le 19/12/2026). On attend l'état chargé, pas une durée.
+    await waitFor(() => expect(c.querySelector('.rn-niveau')).not.toBeNull(), { timeout: 5000 })
     etape('visao-geral', c)
     cliquer(c.querySelector('button.v5-btn')); await pause()
     etape('custos-hora', c)
