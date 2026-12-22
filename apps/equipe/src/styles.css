@@ -108,6 +108,9 @@ body {
   /* 17 px : la maquette descend à 14, mais elle est faite pour un écran d'ordinateur tenu à 60 cm. */
   font-size: 17px;
   line-height: 1.45;
+  /* Un document sans titre porte le nom de son fichier, souvent d'un seul tenant : plus large que sa carte, il passe à
+     la ligne au lieu d'en sortir. Hérité partout. `break-word` et pas `anywhere`, arrivé avec Safari 15.4. */
+  overflow-wrap: break-word;
   -webkit-font-smoothing: antialiased;
   /* Pas de sélection ni de loupe sur un écran que l'on touche avec des gants. */
   -webkit-user-select: none;
@@ -467,6 +470,7 @@ input {
   color: var(--encre-tres-douce);
 }
 
+.carte-bouton:disabled,
 .document:disabled {
   opacity: 0.6;
 }

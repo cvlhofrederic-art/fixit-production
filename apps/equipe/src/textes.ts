@@ -85,6 +85,8 @@ const TEXTES = {
 
   // Fiche d'une obra (version 1.1) : {n}, {debut}, {fin} et {nom} sont remplacés par obra.ts.
   retourObras: { pt: '‹ Obras', fr: '‹ Chantiers' },
+  // Nom du même bouton pour un lecteur d'écran, qui lirait « ‹ » comme un signe.
+  retourObrasNom: { pt: 'Voltar às obras', fr: 'Retour aux chantiers' },
   ouvrirCarte: { pt: 'Abrir no mapa', fr: 'Ouvrir dans Plans' },
   periode: { pt: 'De {debut} a {fin}', fr: 'Du {debut} au {fin}' },
   periodeDebut: { pt: 'Início: {debut}', fr: 'Début : {debut}' },

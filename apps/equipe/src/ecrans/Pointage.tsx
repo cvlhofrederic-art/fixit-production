@@ -51,7 +51,8 @@ export function Pointage({ langue }: Props) {
   const [envoi, setEnvoi] = useState(false)
   const [position, setPosition] = useState<EtatPosition>({ etat: 'inconnue' })
   const [onglet, setOnglet] = useState<Onglet>('heures')
-  // Obra touchée dans l'onglet Obras : sa fiche remplace l'écran jusqu'au retour.
+  // Obra touchée dans l'onglet Obras : sa fiche remplace l'écran jusqu'au retour. Aucune ne s'ouvre pendant l'envoi
+  // d'une entrée ou d'une sortie : elle en cacherait le refus.
   const [obraOuverte, setObraOuverte] = useState<ChantierDuTelephone | null>(null)
 
   const charger = useCallback(async () => {
@@ -172,11 +173,14 @@ export function Pointage({ langue }: Props) {
     )
   }
 
-  // Fiche d'une obra : elle reste affichée pendant une relecture de l'écran (Atualizar, retour au premier plan).
+  // Fiche d'une obra : elle reste affichée pendant une relecture de l'écran (Atualizar, retour au premier plan). Au
+  // retour, la liste est relue : l'obra a pu être retirée au salarié, ou le réseau revenir, pendant qu'il la lisait.
   if (obraOuverte !== null) {
-    return (
-      <Obra langue={langue} chantier={obraOuverte} surRetour={() => setObraOuverte(null)} seDeconnecter={seDeconnecter} />
-    )
+    const surRetour = () => {
+      setObraOuverte(null)
+      void charger()
+    }
+    return <Obra langue={langue} chantier={obraOuverte} surRetour={surRetour} seDeconnecter={seDeconnecter} />
   }
 
   const enCours = contexte.pointageEnCours
@@ -279,7 +283,13 @@ export function Pointage({ langue }: Props) {
             <p className="message message-info">{texte('aucunChantier', langue)}</p>
           ) : (
             chantiersSitues.map(({ chantier, distanceM, surPlace }) => (
-              <button key={chantier.id} type="button" className="carte carte-bouton" onClick={() => setObraOuverte(chantier)}>
+              <button
+                key={chantier.id}
+                type="button"
+                className="carte carte-bouton"
+                disabled={envoi}
+                onClick={() => setObraOuverte(chantier)}
+              >
                 <span className="carte-titre">{chantier.titre}</span>
                 {chantier.adresse !== '' && <span className="carte-detail">{chantier.adresse}</span>}
                 {distanceM !== null && (

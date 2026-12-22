@@ -319,6 +319,16 @@ describe('apps/equipe — défauts relevés avant la première soumission (26/11
     expect(herite.length).toBeGreaterThan(0)
   })
 
+  it('un mot plus large que la carte passe à la ligne, sans valeur arrivée après iOS 15.0', () => {
+    // Sans titre saisi, un document porte le nom de son fichier : « FichaTecnicaCimentoColaWeberFlex » sortait de sa
+    // carte sur un iPhone de 393 points de large ou moins (mesuré le 22/12/2026). La propriété s'hérite ; `anywhere`
+    // n'existe que depuis Safari 15.4.
+    const styles = cssSansCommentaires('apps/equipe/src/styles.css')
+    const page = blocsCss(styles).filter(([selecteur]) => /(^|,)\s*body\s*(,|$)/.test(selecteur))
+    expect(page.some(([, corps]) => /overflow-wrap:\s*break-word/.test(corps))).toBe(true)
+    expect(styles).not.toMatch(/overflow-wrap:\s*anywhere/)
+  })
+
   it('les licences des polices partent dans le binaire', () => {
     // L'OFL 1.1 veut que la licence accompagne la police partout où elle est redistribuée. Vite ne recopie que
     // public/ dans dist/ : laissées à côté des .woff2 dans src/, elles resteraient sur GitHub seulement.

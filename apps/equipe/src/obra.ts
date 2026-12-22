@@ -92,13 +92,13 @@ export function planningVide(horizonJours: number, langue: Langue): string {
 
 /**
  * Lien « Abrir no mapa » vers Plans d'Apple : sur la position de l'obra si elle est valable (l'adresse en légende),
- * sinon sur l'adresse ; null sans l'une ni l'autre. Jamais le titre de l'obra, qui porte souvent le nom du client.
+ * sinon sur l'adresse ; null sans l'une ni l'autre. Sans adresse, la position va dans `q`, qui pose un repère : `ll`
+ * seul ne fait que centrer la carte. Jamais le titre de l'obra, qui porte souvent le nom du client.
  */
 export function lienCarte(obra: Pick<ObraEquipa, 'adresse' | 'latitude' | 'longitude'>): string | null {
   const adresse = obra.adresse.trim()
-  const legende = adresse === '' ? '' : `q=${encodeURIComponent(adresse)}`
-  if (coordonneesValides(obra.latitude, obra.longitude)) {
-    return `https://maps.apple.com/?ll=${String(obra.latitude)},${String(obra.longitude)}${legende === '' ? '' : `&${legende}`}`
-  }
-  return legende === '' ? null : `https://maps.apple.com/?${legende}`
+  const position = coordonneesValides(obra.latitude, obra.longitude) ? `${String(obra.latitude)},${String(obra.longitude)}` : null
+  if (adresse === '') return position === null ? null : `https://maps.apple.com/?q=${position}`
+  const legende = `q=${encodeURIComponent(adresse)}`
+  return position === null ? `https://maps.apple.com/?${legende}` : `https://maps.apple.com/?ll=${position}&${legende}`
 }

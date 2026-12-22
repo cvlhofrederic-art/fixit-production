@@ -12,11 +12,12 @@
 // navigation hors de l'appli, et iOS ouvre Plans pour une adresse maps.apple.com (la feuille Safari l'afficherait
 // comme une page web).
 //
-// Un échec se dit là où le salarié regarde : sous le document touché (à sa place s'il vient d'être retiré), au-dessus
-// du pied pour « Atualizar », en haut sinon (premier chargement, retour au premier plan ou du réseau, fiche retirée).
-// Deux lectures qui se croisent (« Atualizar », retour du réseau…) : la fiche affichée n'est jamais remplacée par celle
-// d'une lecture lancée avant elle, et seule la dernière lancée dit l'échec (ou l'efface). L'échec d'un document n'est
-// effacé que par une lecture lancée après lui : le document ne s'est pas ouvert pour autant.
+// Un échec se dit là où le salarié regarde, et chacun a sa place : aucun n'efface l'autre.
+//   - Lecture de la fiche : au-dessus du pied pour « Atualizar », en haut sinon (premier chargement, retour au premier
+//     plan ou du réseau, fiche retirée). Deux lectures qui se croisent : la fiche affichée n'est jamais remplacée par
+//     celle d'une lecture lancée avant elle, et seule la dernière lancée dit son échec, ou l'efface.
+//   - Document : sous le document touché. Le geste suivant l'efface ; une lecture lancée après lui aussi, en
+//     réussissant, sauf s'il nomme un document retiré : la fiche relue ne le fait pas revenir.
 // Un refus qui ne passera pas en relisant (obra plus affectée, compte sans accès) retire la fiche gardée ; une coupure
 // de réseau, une session expirée, un 429 ou un 5xx la gardent, encore utile hors ligne.
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
@@ -66,31 +67,27 @@ function adresseDuStockage(url: unknown): url is string {
   }
 }
 
+/** Où dire l'échec d'une lecture : en haut, ou au-dessus du pied pour « Atualizar », là où le salarié a touché. */
+type LieuLecture = 'haut' | 'pied'
+
 /**
- * Ce qui a causé un échec, pour le dire au bon endroit : la lecture de la fiche (en haut), « Atualizar » (au-dessus du
- * pied) ou l'ouverture d'un document (`documents` : le document touché, puis ceux affichés avant lui, du plus proche
- * au premier).
+ * Échec du document touché. `documents` : ce document, puis ceux affichés avant lui, du plus proche au premier ;
+ * `retire` : la direction l'a retiré, et le message le nomme ; `apres` : la dernière lecture lancée quand il s'est dit.
  */
-interface PlaceEchec {
-  lieu: 'fiche' | 'pied' | 'documents'
-  documents?: string[]
+interface EchecDocument extends EchecLisible {
+  documents: string[]
+  retire: boolean
+  apres: number
 }
 
-/** `nomme` : le message nomme le document touché (document retiré) ; lui seul peut prendre sa place dans la liste. */
-type EchecFiche = EchecLisible & PlaceEchec & { nomme?: boolean }
-
 /**
- * Où dire l'échec : 'haut', 'pied', ou `document:{id}` sous le document touché. Ce document disparu de la fiche, le
- * message qui le nomme prend sa place (sous le document affiché juste avant lui) ; un autre, qui ne le nomme pas,
- * semblerait parler du document au-dessus de lui : il se dit en tête de la section ('documents'), comme quand le
- * document touché était le premier. Sans fiche affichée, toujours en haut.
+ * Le document sous lequel dire l'échec : celui touché. Disparu de la fiche, le message qui le nomme prend sa place (sous
+ * le document affiché juste avant lui) ; un autre semblerait parler du document au-dessus de lui. null : en tête de la
+ * section.
  */
-function placeDeLEchec(echec: EchecFiche, fiche: FicheObraEquipa | null): string {
-  if (fiche === null || echec.lieu === 'fiche') return 'haut'
-  if (echec.lieu === 'pied') return 'pied'
-  const candidats = echec.nomme === true ? echec.documents : echec.documents?.slice(0, 1)
-  const ici = candidats?.find(id => fiche.documents.some(d => d.id === id))
-  return ici === undefined ? 'documents' : `document:${ici}`
+function documentDeLEchec(echec: EchecDocument, fiche: FicheObraEquipa): string | null {
+  const candidats = echec.retire ? echec.documents : echec.documents.slice(0, 1)
+  return candidats.find(id => fiche.documents.some(d => d.id === id)) ?? null
 }
 
 /** Refus qui ne passera pas en relisant (obra plus affectée, compte sans accès…) : ni une session expirée, ni un 429. */
@@ -103,23 +100,20 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
   const [fiche, setFiche] = useState<FicheObraEquipa | null>(null)
   const [chargement, setChargement] = useState(true)
   const [rafraichissement, setRafraichissement] = useState(false)
-  const [echec, setEchec] = useState<EchecFiche | null>(null)
+  const [echecLecture, setEchecLecture] = useState<(EchecLisible & { lieu: LieuLecture }) | null>(null)
+  const [echecDocument, setEchecDocument] = useState<EchecDocument | null>(null)
   // Document dont l'adresse est demandée ou dont la feuille s'ouvre : un seul à la fois.
   const [ouverture, setOuverture] = useState<string | null>(null)
   // Faux une fois la fiche quittée (« ‹ Obras ») : une adresse arrivée ensuite n'ouvre rien par-dessus la liste.
   const montee = useRef(true)
-  // Lectures de la fiche, numérotées : la dernière lancée, celle dont la fiche est affichée, et la dernière lancée
-  // quand l'échec d'un document s'est dit (une lecture lancée avant cet échec ne l'efface pas en réussissant).
+  // Lectures de la fiche, numérotées : la dernière lancée, et celle dont la fiche est affichée.
   const lancee = useRef(0)
   const affichee = useRef(0)
-  const lanceeAvantEchec = useRef(0)
 
-  // Lit la fiche. `place` : où dire un échec (au-dessus du pied pour « Atualizar », là où le salarié a touché) ;
-  // `siAJour` : le message qui nomme un document retiré entre-temps, à dire même si la fiche relue est à jour. Deux
-  // lectures qui se croisent : la fiche reçue (ou retirée par un refus définitif) s'applique si aucune lecture lancée
-  // après elle ne l'a déjà fait ; seule la dernière lancée dit l'échec (ou l'efface, sauf celui d'un document dit
-  // après son lancement) et termine l'attente.
-  const charger = useCallback(async (place: PlaceEchec = { lieu: 'fiche' }, siAJour: EchecLisible | null = null) => {
+  // Lit la fiche. Deux lectures qui se croisent : la fiche reçue (ou retirée par un refus définitif, qui dit toujours
+  // pourquoi) s'applique si aucune lecture lancée après elle ne l'a déjà fait ; sinon, seule la dernière lancée dit son
+  // échec, ou l'efface, et termine l'attente.
+  const charger = useCallback(async (lieu: LieuLecture = 'haut') => {
     const numero = ++lancee.current
     const derniere = () => numero === lancee.current
     const plusRecente = () => {
@@ -136,14 +130,18 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
       if (plusRecente()) {
         setFiche(recue)
         setChargement(false)
+        // Lue après l'échec d'un document, la fiche l'efface ; un document retiré reste dit tant qu'il y manque.
+        const manque = (id: string) => !recue.documents.some(d => d.id === id)
+        setEchecDocument(dit => (dit === null || numero <= dit.apres || (dit.retire && manque(dit.documents[0])) ? dit : null))
       }
-      if (derniere()) {
-        if (siAJour !== null) setEchec({ ...siAJour, ...place, nomme: true })
-        else if (numero > lanceeAvantEchec.current) setEchec(null)
-      }
+      if (derniere()) setEchecLecture(null)
     } catch (cause) {
-      if (refusDefinitif(cause) && plusRecente()) setFiche(null)
-      if (derniere()) setEchec({ ...echecApi(cause, 'obra', langue), ...place })
+      const retiree = refusDefinitif(cause) && plusRecente()
+      if (retiree) {
+        setFiche(null)
+        setEchecDocument(null)
+      }
+      if (retiree || derniere()) setEchecLecture({ ...echecApi(cause, 'obra', langue), lieu })
     } finally {
       if (derniere()) {
         setChargement(false)
@@ -185,16 +183,12 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
   const ouvrirDocument = async (choisi: DocumentObraEcran) => {
     if (ouverture !== null) return
     setOuverture(choisi.id)
-    setEchec(null)
-    // L'échec se dit sous ce document, là où le salarié vient de toucher. Disparu de la fiche relue, seul le message
-    // qui le nomme (document retiré) prend sa place, sous le document affiché avant lui ; un autre se dit en tête des
-    // documents.
+    setEchecLecture(null)
+    setEchecDocument(null)
     const ordre = documentsParCategorie(fiche?.documents ?? []).flatMap(groupe => groupe.documents.map(d => d.id))
-    const place: PlaceEchec = { lieu: 'documents', documents: ordre.slice(0, ordre.indexOf(choisi.id) + 1).reverse() }
-    const signaler = (lisible: EchecLisible) => {
-      lanceeAvantEchec.current = lancee.current
-      setEchec({ ...lisible, ...place })
-    }
+    const documents = ordre.slice(0, ordre.indexOf(choisi.id) + 1).reverse()
+    const signaler = (lisible: EchecLisible, retire = false) =>
+      setEchecDocument({ ...lisible, documents, retire, apres: lancee.current })
     try {
       let adresse: string
       try {
@@ -207,11 +201,14 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
         }
         adresse = lien.url
       } catch (cause) {
-        // Document retiré ou obra plus affectée : la fiche affichée est périmée, on la relit. À jour, elle dit que ce
-        // document n'est plus là, en le nommant (le message prend sa place, sous le document d'avant) ; sinon, c'est
-        // la cause de l'échec de la relecture qu'on dit (obra plus affectée, réseau…).
-        if (cause instanceof ErreurApi && cause.statut === 404) await charger(place, documentRetire(choisi.titre, langue))
-        else signaler(echecApi(cause, 'obra', langue))
+        // Document retiré, ou obra plus affectée : la fiche affichée est périmée, on la relit. Une obra plus affectée
+        // la retire, avec le message du document, et dit pourquoi.
+        if (cause instanceof ErreurApi && cause.statut === 404) {
+          signaler(documentRetire(choisi.titre, langue), true)
+          void charger()
+        } else {
+          signaler(echecApi(cause, 'obra', langue))
+        }
         return
       }
       // Fiche quittée pendant la demande : rien ne s'ouvre par-dessus la liste des obras.
@@ -227,6 +224,11 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
     }
   }
 
+  const actualiser = () => {
+    setEchecDocument(null)
+    void charger('pied')
+  }
+
   const obra = fiche?.obra
   const adresse = obra?.adresse ?? chantier.adresse
   const periode = obra === undefined ? null : periodeObra(obra, langue)
@@ -234,10 +236,12 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
   // « Hoje » et « Amanhã » seulement si la fiche est du jour du téléphone : gardée d'un autre jour (relecture
   // impossible hors réseau), elle montre ses dates.
   const reference = fiche !== null && fiche.aujourdhui === jourDuTelephone() ? fiche.aujourdhui : null
-  const place = echec === null ? null : placeDeLEchec(echec, fiche)
-  const alerte = (ici: string) =>
-    echec !== null &&
-    place === ici && (
+  // Sans fiche affichée, l'échec de la lecture se dit toujours en haut.
+  const lieuLecture = fiche === null ? 'haut' : echecLecture?.lieu
+  const documentEnEchec = echecDocument === null || fiche === null ? null : documentDeLEchec(echecDocument, fiche)
+  const reconnexion = echecLecture?.reconnexion === true || (fiche !== null && echecDocument?.reconnexion === true)
+  const alerte = (echec: EchecLisible | null) =>
+    echec !== null && (
       <p className="message message-erreur" role="alert">
         {echec.message}
       </p>
@@ -245,7 +249,7 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
 
   return (
     <main className="ecran">
-      <button type="button" className="lien lien-retour" onClick={surRetour}>
+      <button type="button" className="lien lien-retour" onClick={surRetour} aria-label={texte('retourObrasNom', langue)}>
         {texte('retourObras', langue)}
       </button>
       <header className="entete">
@@ -253,7 +257,7 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
         <h1>{obra?.titre ?? chantier.titre}</h1>
       </header>
 
-      {alerte('haut')}
+      {lieuLecture === 'haut' && alerte(echecLecture)}
 
       {(adresse !== '' || periode !== null || carte !== null) && (
         <section className="carte obra-infos">
@@ -304,7 +308,7 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
 
           <section className="bloc">
             <h2 className="bloc-titre">{texte('titreDocuments', langue)}</h2>
-            {alerte('documents')}
+            {documentEnEchec === null && alerte(echecDocument)}
             {fiche.documents.length === 0 ? (
               <p className="message message-info">{texte('aucunDocument', langue)}</p>
             ) : (
@@ -327,7 +331,7 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
                             : `${choisi.typeMime === 'application/pdf' ? 'PDF' : texte('image', langue)} · ${tailleDocumentObra(choisi.taille, langue === 'pt')}`}
                         </span>
                       </button>
-                      {alerte(`document:${choisi.id}`)}
+                      {documentEnEchec === choisi.id && alerte(echecDocument)}
                     </Fragment>
                   ))}
                 </div>
@@ -337,14 +341,14 @@ export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
         </>
       )}
 
-      {alerte('pied')}
+      {lieuLecture === 'pied' && alerte(echecLecture)}
       <footer className="pied">
-        {echec?.reconnexion === true ? (
+        {reconnexion ? (
           <button type="button" className="lien" onClick={seDeconnecter}>
             {texte('reconnexion', langue)}
           </button>
         ) : (
-          <button type="button" className="lien" onClick={() => void charger({ lieu: 'pied' })} disabled={rafraichissement}>
+          <button type="button" className="lien" onClick={actualiser} disabled={rafraichissement}>
             {rafraichissement ? texte('rafraichissement', langue) : texte('rafraichir', langue)}
           </button>
         )}

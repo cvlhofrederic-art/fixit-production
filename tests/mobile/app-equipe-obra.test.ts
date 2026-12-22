@@ -91,10 +91,12 @@ describe('étapes et planning', () => {
 })
 
 describe('« Abrir no mapa » — Plans d’Apple', () => {
-  it('position valable : ll avec une virgule littérale, l’adresse encodée en légende', () => {
+  it('position valable : ll avec une virgule littérale, l’adresse encodée en légende ; sans adresse, la position dans q', () => {
     expect(lienCarte({ adresse: 'Rua X 1, Porto', latitude: 41.15, longitude: -8.61 }))
       .toBe('https://maps.apple.com/?ll=41.15,-8.61&q=Rua%20X%201%2C%20Porto')
-    expect(lienCarte({ adresse: '', latitude: 41.15, longitude: -8.61 })).toBe('https://maps.apple.com/?ll=41.15,-8.61')
+    // ll seul ne fait que cadrer la carte, sans repère à toucher pour l'itinéraire : maps.apple.com l'envoie sur /frame,
+    // et q sur /place (relevé le 22/12/2026).
+    expect(lienCarte({ adresse: '', latitude: 41.15, longitude: -8.61 })).toBe('https://maps.apple.com/?q=41.15,-8.61')
   })
 
   it('position absente ou invalide : l’adresse seule ; ni l’une ni l’autre : aucun lien', () => {

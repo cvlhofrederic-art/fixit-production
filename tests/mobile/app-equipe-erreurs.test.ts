@@ -85,12 +85,13 @@ describe('echecApi — refus du serveur traduits, jamais affichés bruts', () =>
   it('fiche Obra (1.1) : un document retiré se dit en le nommant, son titre tel quel ; les refus de la fiche', () => {
     // GET /api/btp/documents-obra/{id} rend 404 « introuvable » ; la fiche relue n'a plus ce document. Le message prend
     // sa place dans la liste, sous le document d'avant : il le nomme, et ne demande pas d'actualiser (c'est fait).
+    // Espaces insécables : sans elles, un guillemet restait seul en bout de ligne sur un iPhone de 414 points.
     expect(documentRetire('Ficha 9', 'pt')).toEqual({
-      message: 'O documento “Ficha 9” já não está disponível.',
+      message: 'O documento «\u00a0Ficha 9\u00a0» já não está disponível.',
       reconnexion: false,
     })
-    expect(documentRetire('Ficha 9', 'fr').message).toBe('Le document “Ficha 9” n’est plus disponible.')
-    expect(documentRetire('Corte $& $$ $`', 'pt').message).toBe('O documento “Corte $& $$ $`” já não está disponível.')
+    expect(documentRetire('Ficha 9', 'fr').message).toBe('Le document «\u00a0Ficha 9\u00a0» n’est plus disponible.')
+    expect(documentRetire('Corte $& $$ $`', 'pt').message).toBe('O documento «\u00a0Corte $& $$ $`\u00a0» já não está disponível.')
     portugaisPropre(documentRetire('Ficha 9', 'pt').message)
     // GET /api/btp/equipa/obra : obra plus affectée, la traduction du pointage.
     expect(echecApi(new ErreurApi(404, 'chantier_non_affecte'), 'obra', 'pt').message).toBe(
