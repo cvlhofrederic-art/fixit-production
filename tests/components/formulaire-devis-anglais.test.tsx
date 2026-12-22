@@ -39,10 +39,10 @@ afterEach(() => {
 /** Saisit un champ désigné par son libellé, comme le fait un lecteur d'écran. */
 const saisir = (libelle: string, value: string) => fireEvent.change(screen.getByLabelText(libelle), { target: { value } })
 
-/** Clic de souris ou appui du doigt à un instant donné, en millisecondes. */
-const cliquer = (texte: string, instant: number) => {
+/** Clic de souris ou appui du doigt à un instant donné, en millisecondes. `detail` : 2 pour le deuxième clic d'un double clic. */
+const cliquer = (texte: string, instant: number, detail = 1) => {
   const bouton = screen.getByText(texte)
-  const clic = createEvent.click(bouton, { detail: 1 })
+  const clic = createEvent.click(bouton, { detail })
   Object.defineProperty(clic, 'timeStamp', { value: instant })
   fireEvent(bouton, clic)
 }
@@ -142,6 +142,29 @@ describe('formulaire de devis des pages anglaises : la saisie du visiteur compte
     expect(window.location.href).toBe('')
     cliquer('Get Free Quote', 11_200)
     expect(window.location.href).toMatch(/^mailto:/)
+  })
+
+  it('double clic sur « Back », et double clic lent : le deuxième clic est ignoré aussi', () => {
+    render(<QuoteRequestForm serviceType="Plumber" serviceName="Plumber" />)
+    saisir('Describe the issue or work needed', SAISIE.description)
+    cliquer('Next: Add Photos (Optional)', 10_000)
+    cliquer('Back', 12_000)
+    cliquer('Next: Add Photos (Optional)', 12_200, 2)
+    expect(screen.queryByText('Describe the issue or work needed')).not.toBeNull()
+
+    cliquer('Next: Add Photos (Optional)', 14_000)
+    cliquer('Next: Your Details', 16_000)
+    cliquer('Back', 18_000)
+    cliquer('Back', 18_200, 2)
+    expect(screen.queryByText('Click to add photos')).not.toBeNull()
+
+    cliquer('Next: Your Details', 20_000)
+    cliquer('Back', 20_700, 2) // double clic lent : plus d'une demi-seconde entre les deux
+    expect(screen.queryByText('Full name *')).not.toBeNull()
+    cliquer('Back', 20_700) // au même instant, un clic simple est voulu
+    expect(screen.queryByText('Click to add photos')).not.toBeNull()
+    cliquer('Back', 21_800, 2) // passé une seconde, plus rien n'est ignoré
+    expect(screen.queryByText('Describe the issue or work needed')).not.toBeNull()
   })
 
   it('photo retirée par erreur : le champ est vidé après chaque choix, sinon le navigateur ignore la même photo', () => {

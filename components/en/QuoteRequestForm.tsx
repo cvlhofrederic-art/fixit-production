@@ -48,13 +48,13 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
 
   // Deuxième clic d'un double clic sur « Next » ou « Back » : il tombe sur ce qui vient de s'afficher au même endroit (autre
   // étape, choix des photos, envoi), on l'ignore. Jugé à la durée : en tactile, WebKit peut compter deux clics simples
-  // (e.detail à 1). Au clavier, e.detail vaut 0.
+  // (e.detail à 1). Quand le navigateur en compte un double (2 et plus), on attend plus longtemps. Au clavier, e.detail vaut 0.
   const goTo = (e: React.MouseEvent, next: number) => {
     stepChangedAt.current = e.timeStamp
     setStep(next)
   }
   const ignoreSecondClick = (e: React.MouseEvent) => {
-    if (e.detail > 0 && e.timeStamp - stepChangedAt.current < 500) {
+    if (e.detail > 0 && e.timeStamp - stepChangedAt.current < (e.detail > 1 ? 1000 : 500)) {
       e.preventDefault()
       e.stopPropagation()
     }
