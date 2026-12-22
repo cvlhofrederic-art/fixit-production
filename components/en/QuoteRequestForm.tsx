@@ -99,7 +99,7 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
         <p className="text-text-muted">Your email client has opened with your request. We will get back to you within 24 hours.</p>
         <p className="text-sm text-text-muted mt-4">
           Prefer WhatsApp?{' '}
-          <a href={`https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(`Hi, I need ${serviceName} in Porto`)}`} target="_blank" rel="noopener noreferrer" className="text-[#25D366] font-semibold hover:underline">
+          <a href={`https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(`Hi VITFIX, I need help in Porto. Service: ${serviceName}`)}`} target="_blank" rel="noopener noreferrer" className="text-[#25D366] font-semibold hover:underline">
             Message us directly
           </a>
         </p>

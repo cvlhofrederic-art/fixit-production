@@ -11,7 +11,8 @@ import { BUCKET_SUIVI, CHAMP_PROPRIETAIRE_SUIVI, cheminIndexSuivi, proprietaireS
 // émis : toute lecture répondait 400. Le nom d'objet passe ensuite par buildStoragePath.
 //
 // Le GET est public (lien envoyé au client, sans compte) : il redevient fonctionnel avec le motif réel,
-// d'où la limitation par IP, le jeton n'ayant qu'une vingtaine de bits d'aléa une fois l'heure connue.
+// d'où la limitation par IP. Depuis le 19/12/2026, le jeton porte 128 bits d'aléa (avant : une vingtaine de bits
+// une fois l'heure connue) ; l'ancien format est refusé.
 
 export async function GET(
   request: NextRequest,

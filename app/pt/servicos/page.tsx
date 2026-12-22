@@ -103,7 +103,7 @@ export default function ServicosHubPage() {
                   {service.name}
                 </h2>
               </div>
-              <p className="text-text-muted mb-8 max-w-2xl">{service.heroSubtitle.replace(/\{city\}/g, 'a sua zona')}</p>
+              <p className="text-text-muted mb-8 max-w-2xl">{service.heroSubtitle.replace(/\bem \{city\}/g, 'na sua zona').replace(/\{city\}/g, 'a sua zona')}</p>
 
               {/* Phase 4 SEO PT (plan 3.5) : le hub de section lie les 21 hubs métier, pas les 462 pages métier x ville. */}
               <Link
@@ -226,7 +226,7 @@ export default function ServicosHubPage() {
             </Link>
             <Link href="/pt/precos/" className="bg-white rounded-xl p-4 text-center hover:shadow-md transition no-underline">
               <span className="text-2xl">💰</span>
-              <p className="text-sm font-semibold text-dark mt-2">Tabela de preços</p>
+              <p className="text-sm font-semibold text-dark mt-2">Guias de preços</p>
             </Link>
           </div>
         </div>

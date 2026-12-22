@@ -6,7 +6,7 @@ import { CITIES, SERVICES, BLOG_ARTICLES } from '@/lib/data/seo-pages-data'
 import { SERVICOS_DISTRITO, cobreLocal, lugarServicoNaCidade, resumoNaCidade, urlServicoDistrito } from '@/lib/data/pt-servicos-distrito'
 import { SERVICOS_CONCELHO } from '@/lib/data/pt-servicos-concelho'
 import { PHONE_PT } from '@/lib/constants'
-import { tituloCidade, descricaoCidade, nomeDistrito, emConcelho } from '@/lib/seo/pt-meta'
+import { tituloCidade, descricaoCidade, nomeDistrito, emConcelho, deConcelho, concelhoComArtigo, concelhoInicioFrase, substituirCidade, nomeServicoNaCidade } from '@/lib/seo/pt-meta'
 import { grafo, noFilAriane, noWebPage } from '@/lib/seo/pt-schemas'
 import { CitySpecialtySection } from '@/components/seo/CitySpecialtySection'
 import { CityChallengesSection } from '@/components/seo/CityChallengesSection'
@@ -66,7 +66,7 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
   // (aucun établissement dans la ville) : l'entité unique est le nœud #business du layout.
   const urlPagina = `https://vitfix.io/pt/cidade/${slug}/`
   const jsonLd = grafo(
-    noWebPage({ url: urlPagina, nome: `Serviços para casa em ${city.name}`, descricao: descricaoCidade(city, SERVICES.length) }),
+    noWebPage({ url: urlPagina, nome: `Serviços para casa ${emConcelho(city.name)}`, descricao: descricaoCidade(city, SERVICES.length) }),
     noFilAriane([
       { name: 'VITFIX', url: 'https://vitfix.io/pt/' },
       { name: 'Cidades', url: 'https://vitfix.io/pt/cidade/' },
@@ -95,10 +95,10 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
           </div>
 
           <h1 className="font-display text-[clamp(2rem,4.5vw,3.2rem)] font-extrabold tracking-tight leading-[1.1] text-dark mb-4">
-            Serviços para Casa em {city.name}
+            Serviços para Casa {emConcelho(city.name)}
           </h1>
           <p className="text-lg text-text-muted max-w-2xl mb-8 leading-relaxed">
-            Encontre profissionais verificados para todas as necessidades da sua casa em {city.name} ({city.population.toLocaleString('pt-PT')} habitantes). Orçamento grátis e intervenção rápida.
+            Encontre profissionais verificados para todas as necessidades da sua casa {emConcelho(city.name)} ({city.population.toLocaleString('pt-PT')} habitantes). Orçamento grátis e intervenção rápida.
           </p>
 
           <div className="flex flex-wrap gap-3 mb-10">
@@ -106,7 +106,7 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
               href="/pt/pesquisar/"
               className="inline-flex items-center gap-2 bg-yellow text-dark font-display font-bold rounded-full px-7 py-3 text-[0.95rem] hover:bg-yellow-light hover:-translate-y-0.5 transition-all shadow-[0_6px_20px_rgba(255,214,0,0.3)]"
             >
-              Encontrar profissional em {city.name}
+              Encontrar profissional {emConcelho(city.name)}
               <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
             </Link>
             <a
@@ -116,7 +116,7 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
               📞 Ligar +351 912 014 971
             </a>
             <a
-              href={`https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(`Olá VITFIX, preciso de um profissional em ${city.name}.`)}`}
+              href={`https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(`Olá VITFIX, preciso de um profissional ${emConcelho(city.name)}.`)}`}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 bg-[#25D366] text-white font-display font-bold rounded-full px-7 py-3 text-[0.95rem] hover:bg-[#20ba59] transition-all"
@@ -138,10 +138,10 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
       <section className="py-14 md:py-18">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
           <h2 className="font-display text-[clamp(1.5rem,3vw,2rem)] font-bold tracking-tight mb-3">
-            Serviços disponíveis em {city.name}
+            Serviços disponíveis {emConcelho(city.name)}
           </h2>
           <p className="text-text-muted mb-8 max-w-2xl">
-            A VITFIX oferece profissionais qualificados em {city.name} para as seguintes especialidades:
+            A VITFIX oferece profissionais qualificados {emConcelho(city.name)} para as seguintes especialidades:
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {/* Services de district (lib/data/pt-servicos-distrito.ts), dans les villes de leurs distritos (Porto, Braga, Aveiro
@@ -186,10 +186,10 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
                 <div className="flex items-center gap-3 mb-3">
                   <span className="text-3xl">{service.icon}</span>
                   <h3 className="font-display font-bold text-lg text-dark group-hover:text-yellow transition-colors">
-                    {service.name} em {city.name}
+                    {nomeServicoNaCidade(service, city)} {emConcelho(city.name)}
                   </h3>
                 </div>
-                <p className="text-text-muted text-sm leading-relaxed mb-4">{service.heroSubtitle.replace(/\{city\}/g, city.name)}</p>
+                <p className="text-text-muted text-sm leading-relaxed mb-4">{substituirCidade(service.heroSubtitle, city.name)}</p>
                 <div className="flex flex-wrap gap-2">
                   {service.features.slice(0, 3).map((f, i) => (
                     <span key={i} className="text-xs px-2.5 py-1 rounded-full bg-yellow/10 border border-yellow/25 text-dark">
@@ -211,10 +211,10 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
         <section className="pb-14 md:pb-18">
           <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
             <h2 className="font-display text-[clamp(1.5rem,3vw,2rem)] font-bold tracking-tight mb-3">
-              Limpeza e preparação de terrenos em {city.name}
+              Limpeza e preparação de terrenos {emConcelho(city.name)}
             </h2>
             <p className="text-text-muted mb-8 max-w-2xl">
-              Trabalhos feitos pela equipa VITFIX em todo o concelho de {city.name}.
+              Trabalhos feitos pela equipa VITFIX em todo o concelho {deConcelho(city.name)}.
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {servicosConcelho.map(s => (
@@ -241,11 +241,11 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
           <div className="flex items-center gap-3 mb-3">
             <span className="text-2xl">🚨</span>
             <h2 className="font-display text-[clamp(1.5rem,3vw,2rem)] font-bold tracking-tight text-dark">
-              Urgências em {city.name}
+              Urgências {emConcelho(city.name)}
             </h2>
           </div>
           <p className="text-text-muted mb-6 max-w-2xl">
-            Precisa de um profissional urgente em {city.name}? Os nossos técnicos estão disponíveis para intervenções de emergência.
+            Precisa de um profissional urgente {emConcelho(city.name)}? Os nossos técnicos estão disponíveis para intervenções de emergência.
           </p>
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
             {SERVICES.slice(0, 6).map(service => (
@@ -255,7 +255,7 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
                 className="p-4 rounded-xl border border-red-200 bg-red-50/50 hover:border-red-400 hover:shadow-sm transition-all group text-center"
               >
                 <span className="text-2xl block mb-2">{service.icon}</span>
-                <span className="font-display font-bold text-sm text-dark group-hover:text-red-600 transition-colors">{service.name}</span>
+                <span className="font-display font-bold text-sm text-dark group-hover:text-red-600 transition-colors">{nomeServicoNaCidade(service, city)}</span>
                 <span className="block text-xs text-red-500 font-semibold mt-1">Urgente →</span>
               </Link>
             ))}
@@ -269,17 +269,17 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
           <div className="flex items-center gap-3 mb-3">
             <span className="text-2xl">💰</span>
             <h2 className="font-display text-[clamp(1.5rem,3vw,2rem)] font-bold tracking-tight text-dark">
-              Tabela de preços em {city.name}
+              Preços e orçamentos {emConcelho(city.name)}
             </h2>
           </div>
           <p className="text-text-muted mb-6 max-w-2xl">
-            Consulte os preços de referência para os principais serviços na região.
+            Veja o que conta no preço dos principais serviços e peça um orçamento grátis.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             {[
-              { slug: 'canalizador', name: 'Canalizador', icon: '🚿', range: '30 - 2500€' },
-              { slug: 'eletricista', name: 'Eletricista', icon: '⚡', range: '30 - 1200€' },
-              { slug: 'pintor', name: 'Pintor', icon: '🎨', range: '5 - 1500€' },
+              { slug: 'canalizador', name: 'Canalizador', icon: '🚿' },
+              { slug: 'eletricista', name: 'Eletricista', icon: '⚡' },
+              { slug: 'pintor', name: 'Pintor', icon: '🎨' },
             ].map(guide => (
               <Link
                 key={guide.slug}
@@ -288,8 +288,7 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
               >
                 <span className="text-3xl block mb-3">{guide.icon}</span>
                 <h3 className="font-display font-bold text-dark group-hover:text-yellow transition-colors mb-1">Preços {guide.name}</h3>
-                <span className="text-sm text-text-muted block mb-2">Faixa: {guide.range}</span>
-                <span className="text-yellow font-semibold text-sm">Ver tabela →</span>
+                <span className="text-yellow font-semibold text-sm">Ver o guia →</span>
               </Link>
             ))}
           </div>
@@ -313,9 +312,9 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
         <section className="py-12 md:py-16 bg-white">
           <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="rounded-2xl p-6 md:p-8" style={{ background: 'linear-gradient(135deg, rgba(255,214,0,0.06) 0%, rgba(255,214,0,0.12) 100%)' }}>
-              <h3 className="font-display font-bold text-dark mb-2">Sobre {city.name}</h3>
+              <h3 className="font-display font-bold text-dark mb-2">Sobre {concelhoComArtigo(city.name)}</h3>
               <p className="text-text-muted text-sm leading-relaxed">
-                {city.name} é um concelho do distrito {nomeDistrito(city.distrito)} com uma população de {city.population.toLocaleString('pt-PT')} habitantes.
+                {concelhoInicioFrase(city.name)} é um concelho do distrito {nomeDistrito(city.distrito)} com uma população de {city.population.toLocaleString('pt-PT')} habitantes.
                 A VITFIX oferece serviços de eletricidade, canalização, pintura e pladur em todo o concelho,
                 incluindo todas as freguesias. Todos os nossos profissionais são verificados e oferecem orçamento gratuito.
               </p>
@@ -329,7 +328,7 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
         <section className="py-14 md:py-18">
           <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
             <h2 className="font-display text-[clamp(1.5rem,3vw,2rem)] font-bold tracking-tight mb-6">
-              Cidades próximas de {city.name}
+              Cidades próximas {deConcelho(city.name)}
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
               {nearbyCities.map(nc => (
@@ -384,14 +383,14 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
       <section className="py-16 md:py-20">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <h2 className="font-display text-[clamp(1.5rem,3vw,2.2rem)] font-extrabold tracking-tight mb-4">
-            Precisa de um profissional em {city.name}?
+            Precisa de um profissional {emConcelho(city.name)}?
           </h2>
           <p className="text-text-muted mb-8 max-w-md mx-auto">
             Contacte-nos diretamente. Resposta rápida, orçamento gratuito, sem compromisso.
           </p>
           <div className="flex flex-wrap justify-center gap-3">
             <a
-              href={`https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(`Olá VITFIX, preciso de um profissional em ${city.name}.`)}`}
+              href={`https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(`Olá VITFIX, preciso de um profissional ${emConcelho(city.name)}.`)}`}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 bg-[#25D366] text-white font-display font-bold rounded-full px-7 py-4 text-base hover:bg-[#20ba59] hover:-translate-y-0.5 transition-all shadow-[0_6px_20px_rgba(37,211,102,0.3)]"

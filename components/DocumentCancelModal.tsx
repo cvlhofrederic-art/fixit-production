@@ -5,11 +5,18 @@ import { toast } from 'sonner'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
 import { supabase } from '@/lib/supabase'
 import { messageRefusDocuments } from '@/lib/documents/messages-refus'
+import { isLegacyDocId, isStableDocId } from '@/lib/devis-utils'
 
 interface DocumentCancelModalProps {
   open: boolean
   docType: 'devis' | 'facture'
   docNumber: string
+  /**
+   * Identifiant du document dans la liste. Envoyé avec le numéro s'il est stable (UUID) ou historique (horodatage d'une
+   * facture tirée d'un devis ou d'un duplicata jusqu'au 19/12/2026) : le serveur vérifie que la ligne trouvée par
+   * numéro est bien ce document (un autre peut porter le même numéro) avant de l'annuler.
+   */
+  docId?: string
   /** Appelé après succès API. Le caller doit retirer le doc des listes locales. */
   onCancelled: () => void
   onClose: () => void
@@ -21,7 +28,7 @@ interface DocumentCancelModalProps {
  * (raison, auteur, timestamp). FR-V1.
  */
 export default function DocumentCancelModal({
-  open, docType, docNumber, onCancelled, onClose,
+  open, docType, docNumber, docId, onCancelled, onClose,
 }: DocumentCancelModalProps) {
   const { t } = useTranslation()
   const locale = useLocale()
@@ -44,6 +51,12 @@ export default function DocumentCancelModal({
   const docLabel = docType === 'facture'
     ? (isPt ? 'fatura' : 'facture')
     : (isPt ? 'orçamento' : 'devis')
+  // Identifiant joint s'il désigne un seul document (UUID, ou horodatage historique) : le serveur vérifie la ligne
+  // trouvée par numéro.
+  const champIdentifiant = isStableDocId(docId) || isLegacyDocId(docId) ? { id: docId } : {}
+  // Accord du participe : fatura anulada, orçamento anulado ; facture annulée, devis annulé.
+  const accordPt = docType === 'facture' ? 'a' : 'o'
+  const accordFr = docType === 'facture' ? 'e' : ''
 
   async function handleSubmit() {
     if (reason.trim().length < 5) {
@@ -64,18 +77,20 @@ export default function DocumentCancelModal({
       const res = await fetch('/api/document-cancel', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeader },
-        body: JSON.stringify({ docType, numero: docNumber, reason: reason.trim() }),
+        body: JSON.stringify({ docType, numero: docNumber, reason: reason.trim(), ...champIdentifiant }),
       })
       const data = await res.json()
       if (!res.ok) {
-        // Refus d'un compte invité (code stable, texte français) : traduit dans la langue de l'écran.
-        toast.error(messageRefusDocuments({ message: data?.error || (isPt ? 'Erro ao anular' : 'Erreur lors de l\'annulation'), code: data?.code }, isPt))
+        // Refus du serveur (code stable, texte français) : traduit dans la langue de l'écran. La limite de débit
+        // (429) répond sans code, en anglais.
+        const code = data?.code ?? (res.status === 429 ? 'trop_de_requetes' : undefined)
+        toast.error(messageRefusDocuments({ message: data?.error || (isPt ? 'Erro ao anular' : 'Erreur lors de l\'annulation'), code }, isPt))
         setSubmitting(false)
         return
       }
       toast.success(isPt
-        ? `${docLabel} ${docNumber} anulada`
-        : `${docLabel} ${docNumber} annulé${docType === 'facture' ? 'e' : ''}`)
+        ? `${docLabel} ${docNumber} anulad${accordPt}`
+        : `${docLabel} ${docNumber} annulé${accordFr}`)
       onCancelled()
       onClose()
     } catch (e) {
@@ -139,7 +154,7 @@ export default function DocumentCancelModal({
         <textarea
           value={reason}
           onChange={e => setReason(e.target.value.slice(0, 500))}
-          placeholder={isPt ? 'Ex: erro de cliente, anulação por avenant...' : 'Ex: erreur de client, annulation suite à avenant...'}
+          placeholder={isPt ? 'Ex: erro de cliente, anulação por aditamento...' : 'Ex: erreur de client, annulation suite à avenant...'}
           rows={4}
           maxLength={500}
           autoFocus

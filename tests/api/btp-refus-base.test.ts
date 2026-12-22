@@ -32,10 +32,17 @@ const SOCIETE = '550e8400-e29b-41d4-a716-446655440000'
 const CHANTIER = 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d'
 const MEMBRE = 'd4d4d4d4-0000-4000-8000-000000000001'
 
-const poster = async (corps: Record<string, unknown>) => {
+/**
+ * `locale` : cookie de langue posé par le middleware (absent : comme avant ce lot) ; `page` : adresse de la page qui
+ * écrit, envoyée par le navigateur dans l'en-tête Referer.
+ */
+const poster = async (corps: Record<string, unknown>, locale?: string, page?: string) => {
   const res = await POST(new NextRequest('https://vitfix.io/api/btp', {
     method: 'POST',
-    headers: { Authorization: 'Bearer tok', 'Content-Type': 'application/json' },
+    headers: {
+      Authorization: 'Bearer tok', 'Content-Type': 'application/json',
+      ...(locale ? { Cookie: `locale=${locale}` } : {}), ...(page ? { Referer: page } : {}),
+    },
     body: JSON.stringify(corps),
   }))
   const texte = await res.text()
@@ -265,5 +272,91 @@ describe('POST /api/btp — autres refus de la base', () => {
     const res = await poster({ table: 'chantiers_btp', action: 'insert', data: { titre: 'Toiture' } })
     expect(res.status).toBe(500)
     expect(res.json).toEqual({ error: 'Erreur serveur' })
+  })
+})
+
+// Langue de l'écran (19/12/2026) : celle du chemin de la page qui écrit (Referer), sinon le cookie locale posé par le
+// middleware à l'ouverture d'une page /fr ou /pt, dit la langue des refus renvoyés. Avant, une société portugaise
+// lisait sur /pt « Ce chantier ne peut pas être supprimé… ». Sans Referer, sauf dans le cas qui le teste : le cookie
+// décide. Chaque cas compare les deux écrans : /pt en portugais, /fr (ou une autre langue, ou aucun cookie) en français.
+describe('POST /api/btp — refus dans la langue de l’écran (cookie locale)', () => {
+  const FICHE_DISPARUE = 'f0f0f0f0-0000-4000-8000-000000000009'
+  const EQUIPE = 'e1e1e1e1-0000-4000-8000-000000000001'
+
+  it('suppression d’une obra retenue par une facture : 409 en portugais sur /pt, en français ailleurs', async () => {
+    h.base.erreurs.push({ table: 'chantiers_btp', operation: 'delete', erreur: refusCleEtrangere('chantiers_btp', 'factures') })
+
+    const pt = await poster({ table: 'chantiers_btp', action: 'delete', id: CHANTIER }, 'pt')
+    expect(pt.status).toBe(409)
+    expect(pt.json).toEqual({ error: 'Esta obra não pode ser eliminada: tem uma fatura associada.' })
+    for (const locale of ['fr', 'en', undefined]) {
+      const autre = await poster({ table: 'chantiers_btp', action: 'delete', id: CHANTIER }, locale)
+      expect(autre.json).toEqual({ error: 'Ce chantier ne peut pas être supprimé : une facture y est rattachée.' })
+    }
+    expect(h.base.lignes.chantiers_btp).toHaveLength(1)
+  })
+
+  // Relecture adverse du 19/12/2026 : le cookie vaut la dernière langue ouverte dans le navigateur (un onglet /pt ouvert
+  // après l'écran /fr le passe à « pt ») ; la page qui écrit, lue dans le Referer, décide d'abord, comme le layout.
+  it('la page qui écrit (Referer) passe avant le cookie ; page sans langue ou adresse illisible : le cookie', async () => {
+    h.base.erreurs.push({ table: 'chantiers_btp', operation: 'delete', erreur: refusCleEtrangere('chantiers_btp', 'factures') })
+    const supprimerDepuis = async (page: string, locale: string) =>
+      (await poster({ table: 'chantiers_btp', action: 'delete', id: CHANTIER }, locale, page)).json
+
+    const FR = { error: 'Ce chantier ne peut pas être supprimé : une facture y est rattachée.' }
+    const PT = { error: 'Esta obra não pode ser eliminada: tem uma fatura associada.' }
+    expect(await supprimerDepuis('https://vitfix.io/fr/pro/dashboard?p=chantiers', 'pt')).toEqual(FR)
+    expect(await supprimerDepuis('https://vitfix.io/pt/pro/dashboard?p=chantiers', 'fr')).toEqual(PT)
+    expect(await supprimerDepuis('https://vitfix.io/pro/dashboard', 'pt')).toEqual(PT)
+    expect(await supprimerDepuis('pas une adresse', 'pt')).toEqual(PT)
+  })
+
+  it('modification d’une fiche disparue (la base ne renvoie aucune ligne) : 404 dans la langue de l’écran', async () => {
+    const pt = await poster({ table: 'chantiers_btp', action: 'update', id: FICHE_DISPARUE, data: { statut: 'Terminé' } }, 'pt')
+    const fr = await poster({ table: 'chantiers_btp', action: 'update', id: FICHE_DISPARUE, data: { statut: 'Terminé' } }, 'fr')
+    expect([pt.status, fr.status]).toEqual([404, 404])
+    expect(pt.json).toEqual({ error: 'Ficha não encontrada: pode ter sido eliminada entretanto.' })
+    expect(fr.json).toEqual({ error: 'Fiche introuvable : elle a peut-être été supprimée entre-temps.' })
+  })
+
+  it('valeur hors bornes sur une fiche disparue (relue avant d’écrire) : 404 dans la langue de l’écran', async () => {
+    const pt = await poster({ table: 'chantiers_btp', action: 'update', id: FICHE_DISPARUE, data: { budget: -5 } }, 'pt')
+    const fr = await poster({ table: 'chantiers_btp', action: 'update', id: FICHE_DISPARUE, data: { budget: -5 } }, 'fr')
+    expect([pt.status, fr.status]).toEqual([404, 404])
+    expect(pt.json).toEqual({ error: 'Ficha não encontrada: pode ter sido eliminada entretanto.' })
+    expect(fr.json).toEqual({ error: 'Fiche introuvable : elle a peut-être été supprimée entre-temps.' })
+  })
+
+  it('panne quelconque : « Erro do servidor » sur /pt, « Erreur serveur » sur /fr, sans détail interne', async () => {
+    h.base.erreurs.push({ table: 'chantiers_btp', operation: 'insert', erreur: { code: '57014', message: 'canceling statement due to statement timeout' } })
+    const pt = await poster({ table: 'chantiers_btp', action: 'insert', data: { titre: 'Telhado' } }, 'pt')
+    const fr = await poster({ table: 'chantiers_btp', action: 'insert', data: { titre: 'Toiture' } }, 'fr')
+    expect([pt.status, fr.status]).toEqual([500, 500])
+    expect(pt.json).toEqual({ error: 'Erro do servidor' })
+    expect(fr.json).toEqual({ error: 'Erreur serveur' })
+  })
+
+  it('membres d’une équipe non mis à jour (liens illisibles) : 500 dans la langue de l’écran', async () => {
+    h.base.lignes.equipes_btp = [{ id: EQUIPE, owner_id: SOCIETE, nom: 'Equipa A' }]
+    h.base.erreurs.push({ table: 'equipe_membres_btp', operation: 'select', erreur: { code: '57014', message: 'canceling statement due to statement timeout' } })
+
+    const pt = await poster({ table: 'equipes_btp', action: 'update', id: EQUIPE, data: { membreIds: [MEMBRE] } }, 'pt')
+    const fr = await poster({ table: 'equipes_btp', action: 'update', id: EQUIPE, data: { membreIds: [MEMBRE] } }, 'fr')
+
+    expect([pt.status, fr.status]).toEqual([500, 500])
+    expect(pt.json).toEqual({ error: 'A equipa foi guardada, mas não foi possível atualizar a lista dos seus membros. Tente novamente dentro de instantes.' })
+    expect(fr.json).toEqual({ error: 'L\'équipe est enregistrée, mais la liste de ses membres n\'a pas pu être mise à jour. Réessayez dans un instant.' })
+  })
+
+  it('nouvelle équipe dont les membres ne s’enregistrent pas : retirée, 500 dans la langue de l’écran', async () => {
+    h.base.erreurs.push({ table: 'equipe_membres_btp', operation: 'insert', erreur: { code: '57014', message: 'canceling statement due to statement timeout' } })
+
+    const pt = await poster({ table: 'equipes_btp', action: 'insert', data: { nom: 'Equipa B', membreIds: [MEMBRE] } }, 'pt')
+    const fr = await poster({ table: 'equipes_btp', action: 'insert', data: { nom: 'Équipe B', membreIds: [MEMBRE] } }, 'fr')
+
+    expect([pt.status, fr.status]).toEqual([500, 500])
+    expect(pt.json).toEqual({ error: 'A equipa não foi criada: não foi possível guardar os seus membros. Tente novamente dentro de instantes.' })
+    expect(fr.json).toEqual({ error: 'L\'équipe n\'a pas été créée : ses membres n\'ont pas pu être enregistrés. Réessayez dans un instant.' })
+    expect(h.base.lignes.equipes_btp ?? []).toEqual([])
   })
 })

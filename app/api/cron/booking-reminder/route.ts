@@ -10,16 +10,15 @@ import { supabaseAdmin } from '@/lib/supabase-server'
 import { sendEmail, templateBookingReminder } from '@/lib/email'
 import { logger } from '@/lib/logger'
 import { estBookingMissionSyndic } from '@/lib/syndic/livraison-mission'
+import { secretCronValide } from '@/lib/cron/autorisation'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 export async function GET(request: NextRequest) {
-  // Guard explicite : sans CRON_SECRET défini côté Worker, un appel
-  // « Authorization: Bearer undefined » passerait la comparaison brute.
-  const cronSecret = process.env.CRON_SECRET
-  const authHeader = request.headers.get('authorization')
-  if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
+  // « Authorization: Bearer CRON_SECRET » comparé à temps constant ; sans CRON_SECRET défini côté Worker, tout
+  // appel est refusé (lib/cron/autorisation.ts).
+  if (!secretCronValide(request.headers.get('authorization'), process.env.CRON_SECRET)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 

@@ -1468,7 +1468,7 @@ export default function DevisFactureForm({
     if (existingIdx >= 0) drafts[existingIdx] = draftEntry
     else drafts.push(draftEntry)
     localStorage.setItem(`fixit_drafts_${artisan?.id}`, JSON.stringify(drafts))
-    // Brouillon à identifiant horodaté et sans numéro (duplicata, ancienne conversion devis → facture) :
+    // Brouillon à identifiant horodaté et sans numéro (duplicata ou conversion devis → facture, jusqu'au 19/12/2026) :
     // la synchronisation exige un UUID ou un numéro et répond 400, avec une erreur Sentry à chaque
     // sauvegarde (désormais automatique à chaque saisie). Il reste local jusqu'à sa validation, qui lui
     // attribue un numéro — comme dans le formulaire BTP.

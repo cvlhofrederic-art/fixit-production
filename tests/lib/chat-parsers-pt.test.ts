@@ -6,6 +6,7 @@
 // sont écrites en clair : le test donne le même résultat quel que soit le fuseau horaire de la machine.
 // 18/12/2026, dans les deux langues : montant à séparateur de milliers lu en entier (parseAmount), prestation choisie
 // par la règle de l'ordre de mission (parseServiceMatch) ; en portugais, la morada s'arrête avant le montant.
+// 19/12/2026 : en français aussi, l'adresse s'arrête avant le montant (parseAddress).
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { detectIntent, parseAddress, parseAmount, parseClientName, parseDate, parseServiceMatch, parseTime } from '@/lib/chat-parsers'
@@ -164,8 +165,73 @@ describe('parseAddress', () => {
     expect(parseAddress('Marcação na Rua do Euro 2004 7 sexta 10h', 'pt')).toBe('Rua do Euro 2004 7')
   })
 
-  it('français inchangé', () => {
+  // 19/12/2026 : l'adresse française gardait le montant qui la suit (« 12 rue des Lilas 250 € »), repris tel quel dans
+  // l'adresse du devis prérempli et du rendez-vous.
+  it('français : l’adresse s’arrête avant le montant', () => {
+    expect(parseAddress('Devis au 12 rue des Lilas 250 €')).toBe('12 rue des Lilas')
+    expect(parseAddress('Devis au 12 rue des Lilas 1 250 €')).toBe('12 rue des Lilas')
+    expect(parseAddress('Facture au 12 rue des Lilas 180 euros')).toBe('12 rue des Lilas')
+    expect(parseAddress('Devis Mme Dupont au 12 rue des Lilas 250€ pour la haie')).toBe('12 rue des Lilas')
+    expect(parseAddress('Devis au 12 rue des Lilas 1\u00A0250 €')).toBe('12 rue des Lilas')
+    // La virgule des décimales ne laisse pas le début du montant dans l'adresse (« 12 rue des Lilas 250 »).
+    expect(parseAddress('Facture au 12 rue des Lilas 250,50 €')).toBe('12 rue des Lilas')
+    // Un montant seul n'est pas une adresse.
+    expect(parseAddress('Devis au 250 €')).toBeNull()
+  })
+
+  // Relecture du 19/12/2026 : il restait l'intitulé ou le début du montant (« 12 rue des Lilas prix », « … (1 »), et
+  // l'adresse se perdait quand le montant venait avant elle.
+  it('français : ni l’intitulé ni la parenthèse du montant ne restent dans l’adresse', () => {
+    expect(parseAddress('Devis au 12 rue des Lilas prix 250 €')).toBe('12 rue des Lilas')
+    expect(parseAddress('Devis au 12 rue des Lilas montant total : 1 250 €')).toBe('12 rue des Lilas')
+    expect(parseAddress('Devis au 12 rue des Lilas (1 250 €)')).toBe('12 rue des Lilas')
+    expect(parseAddress('Devis au 12 rue des Lilas ~250 €')).toBe('12 rue des Lilas')
+    expect(parseAddress('Devis au 12 rue des Lilas ≈250 €')).toBe('12 rue des Lilas')
+    expect(parseAddress('Devis au 12 rue des Lilas d’un montant de 250 €')).toBe('12 rue des Lilas')
+    expect(parseAddress('Devis au 12 rue des Lilas (prix TTC 250 €)')).toBe('12 rue des Lilas')
+    // Intitulé collé au montant, que parseAmount lit aussi (« env.250 € » : 250).
+    expect(parseAddress('Devis au 12 rue des Lilas env.250 €')).toBe('12 rue des Lilas')
+    expect(parseAddress('Devis au 12 rue des Lilas prix:250€')).toBe('12 rue des Lilas')
+    // Un « de » ou une ponctuation au milieu de l'adresse restent.
+    expect(parseAddress('Devis au 12 rue de la Paix - Paris 250 €')).toBe('12 rue de la Paix - Paris')
+  })
+
+  it('français : un intitulé collé au montant ne reste pas dans l’adresse, même entre parenthèses', () => {
+    // Intitulés de la liste ou ponctuation collés au montant (point, deux-points, « = », parenthèses) : parseAmount lit
+    // 250 dans chacun de ces messages, l'adresse s'arrête avant.
+    for (const montant of ['(env.250 €)', '(prix:250€)', '(total:250 €)', '~env.250€', '(~250 €)', 'TTC:250€',
+      'HT:250€', 'forfait:250€', 'soit:250€', 'prix=250€', 'coût:250 €']) {
+      const message = `Devis au 12 rue des Lilas ${montant}`
+      expect(parseAddress(message), message).toBe('12 rue des Lilas')
+      expect(parseAmount(message), message).toBe(250)
+    }
+    // Montant à groupes de milliers après « ~ », un guillemet ou un intitulé suivi d'un point : l'adresse s'arrête
+    // avant, comme après une parenthèse.
+    expect(parseAddress('Devis au 12 rue des Lilas ~1 250 €')).toBe('12 rue des Lilas')
+    expect(parseAddress('Devis au 12 rue des Lilas «1 250 €»')).toBe('12 rue des Lilas')
+    expect(parseAddress('Devis au 12 rue des Lilas env.1 250 €')).toBe('12 rue des Lilas')
+    // Un mot hors de la liste collé à un chiffre, ou un complément d'adresse après une autre ponctuation, reste dans
+    // l'adresse (« #3 » : parseAmount lit 250, pas 3 250).
+    expect(parseAddress('Devis au 12 rue des Lilas bât.3 250 €')).toBe('12 rue des Lilas bât.3')
+    expect(parseAddress('Devis au 12 rue des Lilas apt #3 250 €')).toBe('12 rue des Lilas apt #3')
+    expect(parseAmount('Devis au 12 rue des Lilas apt #3 250 €')).toBe(250)
+  })
+
+  it('français : un montant avant l’adresse ne la fait pas perdre', () => {
+    expect(parseAddress('Fais un devis à 250 € au 12 rue des Lilas')).toBe('12 rue des Lilas')
+    expect(parseAddress('Devis à 1 250 € pour Mme Dupont au 12 rue des Lilas 80 €')).toBe('12 rue des Lilas')
+  })
+
+  it('français : le code postal, la ville et une rue qui porte une date restent dans l’adresse', () => {
+    expect(parseAddress('Devis au 12 rue des Lilas 75011 Paris 250 €')).toBe('12 rue des Lilas 75011 Paris')
+    expect(parseAddress('Devis au 3 rue du 8 Mai 1945 250 €')).toBe('3 rue du 8 Mai 1945')
+  })
+
+  it('français inchangé sans montant après l’adresse', () => {
     expect(parseAddress('RDV au 12 rue Victor Hugo, demain')).toBe('12 rue Victor Hugo')
+    expect(parseAddress('RDV mardi 15h Mme Dupont au 5 avenue Foch')).toBe('5 avenue Foch')
+    expect(parseAddress('Devis au 12 rue des Lilas bât 3')).toBe('12 rue des Lilas bât 3')
+    expect(parseAddress('Devis 250 € au 12 rue des Lilas')).toBe('12 rue des Lilas')
     expect(parseAddress('Visita amanhã na Rua das Flores 12 às 10h')).toBeNull()
   })
 })
@@ -302,6 +368,57 @@ describe('parseAmount', () => {
     expect(parseAmount('Orçamento Sr. Silva na Rua das Flores 12, 1 250 €', 'pt')).toBe(1250)
     expect(parseAmount('Orçamento Sr. Silva na Rua das Flores 12 1 250 €', 'pt')).toBe(1250)
     expect(parseAmount('Orçamento Sr. Silva na Rua das Flores 12 12 500 euros', 'pt')).toBe(12500)
+  })
+
+  // Relecture du 19/12/2026 : depuis #1046 (en production le 19/12/2026), la morada se coupait dans le téléphone
+  // qui la suit, dont les derniers chiffres entraient dans le montant : « 12 912 345 678 250 € » donnait
+  // 345 678 250 €, et 250 € avant #1046.
+  it('portugais : un téléphone suivi du montant n’y entre pas', () => {
+    expect(parseAmount('Orçamento na Rua das Flores 12 912 345 678 250 €', 'pt')).toBe(250)
+    expect(parseAmount('Orçamento Sr. Silva na Rua das Flores 12 912 345 678 250€', 'pt')).toBe(250)
+    expect(parseAmount('Orçamento na Rua das Flores 12 912 34 56 78 250 €', 'pt')).toBe(250)
+    expect(parseAmount('Orçamento na Rua das Flores 12 91 234 56 78 180 euros', 'pt')).toBe(180)
+    expect(parseAmount('Orçamento na Rua das Flores 12 telefone 912 345 678 250 €', 'pt')).toBe(250)
+    // Un fixe aussi.
+    expect(parseAmount('Orçamento na Rua das Flores 12 253 123 456 250 €', 'pt')).toBe(250)
+    expect(parseAmount('Orçamento na Rua das Flores 12 22 123 45 67 250 €', 'pt')).toBe(250)
+    // Hors de la morada aussi : le montant à milliers qui suit le téléphone est lu en entier, et un téléphone collé à
+    // un signe n'entre plus dans le montant.
+    expect(parseAmount('Orçamento na Rua das Flores 12, 912 345 678 1 250 €', 'pt')).toBe(1250)
+    expect(parseAmount('Orçamento tlm 912 345 678 1 250 €', 'pt')).toBe(1250)
+    expect(parseAmount('Orçamento tel:912 345 678 250€', 'pt')).toBe(250)
+  })
+
+  // Relecture du 19/12/2026 : quand l'adresse n'est pas reconnue comme morada, le numéro de porte et le début du
+  // téléphone forment un second téléphone possible, lui aussi suivi d'un montant (« 250 912 345 », puis « 678 250 € »).
+  // Les deux se chevauchent : aucun ne change le texte, et le montant reste bien lu, comme avant.
+  it('portugais : deux téléphones possibles qui se chevauchent laissent le texte tel quel', () => {
+    expect(parseAmount('Orçamento Sr. Silva Rua das Flores 250 912 345 678 250 €', 'pt')).toBe(250)
+    expect(parseAmount('Orçamento Sr. Silva na R. das Flores 21 912 34 56 78 250 €', 'pt')).toBe(250)
+    expect(parseAmount('Orçamento Sr. Silva Rua das Flores 210 223 456 789 250 €', 'pt')).toBe(250)
+    // Ni le portable ni la fenêtre de droite ne l'emportent.
+    expect(parseAmount('Orçamento Sr. Silva Rua das Flores 912 223 456 789 250 €', 'pt')).toBe(250)
+    expect(parseAmount('Orçamento Sr. Silva na Rua das Flores 12 91 234 56 78 12 500 euros', 'pt')).toBe(12500)
+  })
+
+  // Relecture du 19/12/2026 : garde-fous, déjà lus juste avant ce correctif. Un téléphone que ne suit pas le montant
+  // laisse le texte tel quel ; suivi d'un montant à milliers, il devient une virgule et le montant reste entier.
+  it('portugais : un téléphone ou ce qui y ressemble ne fausse pas un montant déjà bien lu', () => {
+    expect(parseAmount('Fatura Sra. Santos na Rua das Flores 12 912 345 678 NIF 234567891 1 250 €', 'pt')).toBe(1250)
+    expect(parseAmount('Orçamento na Rua das Flores 12 912 345 678 lote 7 1 250 €', 'pt')).toBe(1250)
+    expect(parseAmount('Orçamento na Rua das Flores 12 912 345 678 Bloco 2 12 500 euros', 'pt')).toBe(12500)
+    expect(parseAmount('Orçamento na Avenida da Boavista 100 912 345 678 1 250 €', 'pt')).toBe(1250)
+    expect(parseAmount('Orçamento na Rua das Flores 12 912345678 12 500 euros', 'pt')).toBe(12500)
+    expect(parseAmount('Orçamento na Rua das Flores 12 3º Esq 912 345 678 1 250 €', 'pt')).toBe(1250)
+    // Numéro de porte devant le téléphone.
+    expect(parseAmount('Orçamento na Rua das Flores 93 912 34 56 78 1 250 €', 'pt')).toBe(1250)
+    expect(parseAmount('Orçamento na Rua das Flores 912 912 345 678 1 250 €', 'pt')).toBe(1250)
+    expect(parseAmount('Orçamento na Rua das Flores 250 912 345 678 1 250 €', 'pt')).toBe(1250)
+    // Neuf chiffres suivis de « € » ou de décimales ne deviennent pas une virgule.
+    expect(parseAmount('Orçamento obra 925 000 000 €', 'pt')).toBe(925000000)
+    expect(parseAmount('Orçamento obra na Avenida da República 925 133 247,25 €', 'pt')).toBe(133247.25)
+    // Garde de #1046 : rue, numéro et montant, sans rien qui ressemble à un téléphone.
+    expect(parseAmount('Orçamento na Rua do Euro 2004 1250 2 350 €', 'pt')).toBe(2350)
   })
 
   it('le premier montant du message, lu en entier', () => {
