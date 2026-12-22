@@ -92,7 +92,8 @@ describe('solde d’ouverture enregistré sur le compte', () => {
   })
 
   it('saisie refusée par le domaine (date future, montant sans date, montant illisible) : rien n’est écrit', async () => {
-    await expect(enregistrerCompteBancaire('C2', saisie(ouverture('100', '2026-06-05')))).rejects.toThrow(/après aujourd'hui/)
+    // Apostrophe courbe dans tout le refus (réponses du référent métier du 14/12/2026, #997 · c1, choix B).
+    await expect(enregistrerCompteBancaire('C2', saisie(ouverture('100', '2026-06-05')))).rejects.toThrow(/après aujourd’hui/)
     await expect(enregistrerCompteBancaire('C2', saisie(ouverture('100', '2026-06-05')), { aujourdhui: '2026-06-05' })).resolves.toBeTruthy()
     await expect(enregistrerCompteBancaire('C2', saisie(ouverture('100', '')))).rejects.toThrow(/date à saisir/)
     await expect(enregistrerCompteBancaire('C2', saisie(ouverture('cent', '2026-05-01')))).rejects.toThrow(/Solde d’ouverture illisible/)

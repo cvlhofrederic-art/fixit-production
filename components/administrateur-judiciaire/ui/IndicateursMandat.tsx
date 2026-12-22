@@ -56,6 +56,15 @@ export function teinteEcheance(copro: VueIndicateursMandat & { pill: string }, a
   return etat ? TEINTES_ECHEANCE[etat] : copro.pill
 }
 
+/**
+ * Teinte de la pastille du statut du mandat : celle du mandat (copro.pill). Mandat « Archivé » : sans couleur (fond
+ * crème), comme son échéance, sur tous les écrans qui affichent le statut : carte du portefeuille, fiche « Détails »,
+ * Ordonnances & missions, fiche 360, tableau de bord (réponses du référent métier du 14/12/2026, #999 · c1 B).
+ */
+export function teinteStatutMandat(copro: { statut?: string | null; pill: string }): string {
+  return estStatutArchive(copro.statut) ? SANS_TEINTE : copro.pill
+}
+
 /** Une pastille par indicateur, à placer juste après la pastille du statut. */
 export function IndicateursMandat({ copro, aujourdhui = DATE_DU_JOUR_ISO }: IndicateursMandatProps) {
   return (
