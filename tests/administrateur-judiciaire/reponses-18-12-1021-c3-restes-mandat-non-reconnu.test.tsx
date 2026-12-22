@@ -1,20 +1,18 @@
 import './fuseau-paris'
 import 'fake-indexeddb/auto'
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import type { ReactElement } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, screen, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { OrdonnancesMissionsModule } from '@/components/administrateur-judiciaire/modules/mandat/OrdonnancesMissions'
 import { EtenduePouvoirsModule } from '@/components/administrateur-judiciaire/modules/pilotage/EtenduePouvoirsModule'
 import { PriseFonctionModule } from '@/components/administrateur-judiciaire/modules/pilotage/PriseFonction'
 import { RedressementModule } from '@/components/administrateur-judiciaire/modules/pilotage/Redressement'
-import { ToastContext } from '@/components/administrateur-judiciaire/ui/toast'
 import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-store'
-import { repoMandats } from '@/lib/administrateur-judiciaire/db/repositories'
 import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
 import { FICHES_REGIMES } from '@/lib/administrateur-judiciaire/domain/fondements'
 import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
 import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
+import { fonderVillaMontaigne, push, rendre } from './aide-villa-montaigne'
 
 /**
  * Réponses du référent métier du 18/12/2026 (#1021 · c3, option A) : « Une PR de suite, avec captures, pour les quatre
@@ -34,23 +32,6 @@ const NON_RECONNUS = ['', 'Mandat ad hoc', 'Mandataire ad hoc (art. 29-1 A)', 'a
 const ART_46 = 'art. 46 — carence'
 const ART_47 = 'Administrateur provisoire (art. 47)'
 const ART_291 = 'art. 29-1 — difficulté'
-
-const push = vi.fn()
-
-async function rendre(element: ReactElement): Promise<void> {
-  await act(async () => {
-    render(<ToastContext.Provider value={{ push, dismiss: vi.fn() }}>{element}</ToastContext.Provider>)
-  })
-}
-
-/** Le mandat de démonstration de Villa Montaigne (C4) reçoit le fondement donné ; le store relit la base. */
-async function fonderVillaMontaigne(fondement: string): Promise<void> {
-  const mandat = (await repoMandats.list()).find((m) => m.coproprieteId === 'C4')
-  if (!mandat) throw new Error('Mandat de démonstration de Villa Montaigne introuvable.')
-  await repoMandats.update(mandat.id, { fondement })
-  useDonneesStore.setState({ loaded: false, loading: false })
-  await useDonneesStore.getState().loadAll()
-}
 
 beforeEach(async () => {
   localStorage.removeItem(CLE_STOCKAGE_MODE)

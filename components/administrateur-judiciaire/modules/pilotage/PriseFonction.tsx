@@ -102,6 +102,8 @@ export function PriseFonctionModule() {
   const regimeNonReconnu = regime === null
   /** Texte cité par l'indicateur de la notification quand le moteur ne rend aucune échéance (chargement, base indisponible). */
   const fondementNotificationSansEcheance = regime === 'ap291' ? 'D. 1967 art. 62-5' : 'D. 1967 art. 59'
+  /** Ligne du dessous de l'indicateur de la notification d'un régime reconnu : texte cité, puis statut de l'échéance. */
+  const sousTitreNotification = `${notification ? notification.fondements[0] : fondementNotificationSansEcheance} · ${statutNotification ? statutNotification.label : '1 mois après le prononcé'}`
   const referenceCourte = regimeNonReconnu
     ? (copro.fondement || '').trim() || 'fondement à compléter'
     : (copro.fondement || '').includes('29-1')
@@ -203,7 +205,7 @@ export function PriseFonctionModule() {
             lbl: "Notification de l'ordonnance",
             sub: regimeNonReconnu
               ? 'à compléter selon le fondement du mandat'
-              : `${notification ? notification.fondements[0] : fondementNotificationSansEcheance} · ${statutNotification ? statutNotification.label : '1 mois après le prononcé'}`,
+              : sousTitreNotification,
             accent: statutNotification ? ACCENT_KPI_PAR_TON[statutNotification.kind] : 'gold',
           },
         ]}
