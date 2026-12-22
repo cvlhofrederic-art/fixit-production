@@ -528,6 +528,7 @@
       "noHistory": "Sem histórico",
       "noUpcomingDesc": "Encontre um profissional e faça a sua primeira marcação!",
       "noHistoryDesc": "As suas reservas anteriores aparecerão aqui",
+      "seeAll": "Ver tudo",
       "findArtisan": "Encontrar um profissional",
       "service": "Serviço",
       "artisan": "Profissional",
@@ -543,7 +544,6 @@
       "cancel": "Cancelar",
       "leaveReview": "Deixar uma avaliação",
       "yourReview": "A sua avaliação",
-      "reviewLockedAfterBilling": "Avaliação disponível após faturação",
       "rebook": "Reservar novamente"
     },
     "cancelModal": {

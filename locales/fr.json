@@ -531,6 +531,7 @@
       "noHistory": "Aucun historique",
       "noUpcomingDesc": "Trouvez un artisan et réservez votre premier rendez-vous !",
       "noHistoryDesc": "Vos réservations passées apparaîtront ici",
+      "seeAll": "Voir tout",
       "findArtisan": "Trouver un artisan",
       "service": "Service",
       "artisan": "Artisan",
@@ -546,7 +547,6 @@
       "cancel": "Annuler",
       "leaveReview": "Laisser un avis",
       "yourReview": "Votre avis",
-      "reviewLockedAfterBilling": "Avis disponible après facturation",
       "rebook": "Re-réserver"
     },
     "cancelModal": {
