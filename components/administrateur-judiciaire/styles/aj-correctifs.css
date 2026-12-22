@@ -427,14 +427,23 @@
  * libellé (une grille lui aussi) prend la même colonne, pour que la liste se réduise à la largeur du panneau au lieu de
  * garder ses 480 px. Les deux tiennent en entier ; le panneau s'allonge d'environ 75 px (375 et 414 px), de 93 px à
  * 320 px ; aucune page ne défile de côté (mesures de la simulation).
- * Limite connue, hors du choix A (téléphone seulement), non traitée ici : à partir de 769 px, chaque libellé garde sa
- * colonne implicite, que la liste ne laisse pas descendre sous ses 480 px. Quand la colonne de la grille est plus étroite
- * (de 769 à environ 1 340 px d'écran, environ 460 px à 1 024 px : calcul fait sur les marges des feuilles, non mesuré),
- * la liste passe sous le champ du signataire, qui peut cacher sa flèche. Signalé au référent métier pour information,
- * capture à 1 024 px à l'appui (PR #1000).
+ * Au-dessus du téléphone (réponses du référent métier du 14/12/2026, #1000 · c1, option A) : la liste « Document » se
+ * fait aussi étroite que sa colonne. Chaque libellé gardait sa colonne implicite, que la liste ne laissait pas descendre
+ * sous ses 480 px : de 769 à 1 342 px d'écran, elle passait sous le champ du signataire, qui cachait souvent sa flèche
+ * (de 769 à environ 1 005 px, puis d'environ 1 025 à 1 290 px ; mesuré dans Chrome le 10/12/2026). La colonne des
+ * libellés vaut donc à toutes les largeurs, comme dans la simulation montrée au référent métier (capture 1000-4,
+ * option A) : flèche visible de 769 à 1 440 px, champ du signataire inchangé (largeur et place). La fin d'un nom de
+ * document très long peut passer sous la flèche (à 1 024 px, la requête en prorogation finit par « art. 2 »). La phrase
+ * d'aide sous la liste passe à la ligne à la largeur de la colonne, et non plus à 480 px : une ligne de plus, donc un
+ * panneau plus long d'environ 18,6 px, pour la requête en prorogation (3 lignes au lieu de 2, de 769 à environ 1 011 px
+ * et d'environ 1 025 à 1 299 px) et pour le rapport intermédiaire (2 lignes au lieu d'une, de 769 à environ 846 px et
+ * d'environ 1 025 à 1 118 px) ; rien ne change pour le rapport d'étape ni pour le rapport de fin de mission. Lignes
+ * comptées dans Chrome le 16/12/2026, avec la police du module, aux largeurs de colonne mesurées le 10/12/2026 : la
+ * simulation, faite avec l'ancienne phrase d'aide de la requête et sans le rapport intermédiaire, ne le montrait pas.
  */
 #aj-root .vfx-grille-document-signataire{display:grid;gap:10px;grid-template-columns:minmax(220px,1fr) minmax(220px,1fr)}
-@media (max-width: 768px){#aj-root .vfx-grille-document-signataire,#aj-root .vfx-grille-document-signataire>label{grid-template-columns:minmax(0,1fr)}}
+#aj-root .vfx-grille-document-signataire>label{grid-template-columns:minmax(0,1fr)}
+@media (max-width: 768px){#aj-root .vfx-grille-document-signataire{grid-template-columns:minmax(0,1fr)}}
 
 /*
  * Valeur « Sens » (D 512, C 512) de « Lignes de relevé » et valeurs de cellule du même aspect (notes sous l'imputation
@@ -518,3 +527,21 @@
  * Quand la croix avait déjà ses 32 px (ordinateur, tablette, titre court), rien ne change.
  */
 #aj-root .modal-close{flex-shrink:0}
+
+/*
+ * Fenêtre « Dossier — <nom> » (écran « Suivi des dossiers », bouton « Ouvrir dossier ») sur un petit téléphone (réponses
+ * du référent métier du 14/12/2026, #996 · c1, option A : la fenêtre tient dans l'écran dès 320 px) ; test :
+ * fenetre-dossier-telephone.test.tsx. De 320 à 374 px d'écran, la fenêtre gardait 326,5 px de large : elle sortait de
+ * l'écran à droite de 30,5 px à 320 px (croix et boutons du pied coupés), de 0,5 px à 350 px, et tenait à partir de
+ * 351 px (mesuré dans Chrome le 16/12/2026, quatre dossiers de la démonstration). Cause : elle ne se fait pas plus étroite
+ * que son contenu, et le champ « Ajouter une diligence » gardait sa largeur propre (194 px) à côté du bouton « Ajouter ».
+ * Sous 351 px seulement : le champ ne compte plus sa largeur propre (width: 0 ; flex: 1, écrit en ligne, lui fait prendre
+ * la place libre de sa ligne) ; la grille « Données de la copropriété » / « Prochaine échéance » passe sur une colonne
+ * (ses deux colonnes demandaient de 232 à 272 px, le corps de la fenêtre n'en a que 234 à 320 px) ; les lignes de la
+ * checklist passent à la ligne quand leurs boutons ne tiennent pas (« Envoyer » était déjà caché en partie, jusqu'à 36 px
+ * de ses 90 px ; sans passage à la ligne, il l'aurait été en entier dans la fenêtre plus étroite). La fenêtre prend alors
+ * la largeur de l'écran moins ses marges (272 px à 320 px). La grille était écrite en ligne dans DossierSuiviModal.tsx :
+ * elle passe ici, identique à partir de 351 px (chaque élément de la fenêtre garde sa place, mesuré). Aucun texte ne change.
+ */
+#aj-root .vfx-grille-dossier-donnees{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width: 350px){#aj-root .vfx-grille-dossier-donnees{grid-template-columns:minmax(0,1fr)}#aj-root .vfx-ligne-etape-dossier{flex-wrap:wrap}#aj-root .vfx-saisie-diligence{width:0}}
