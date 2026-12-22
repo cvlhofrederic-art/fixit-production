@@ -7,7 +7,7 @@ import { naviguerVers } from '@/components/administrateur-judiciaire/shell/navig
 import { Alert } from '@/components/administrateur-judiciaire/ui/Alert'
 import { DetailModal, type ChampDetail } from '@/components/administrateur-judiciaire/ui/DetailModal'
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
-import { IndicateursMandat } from '@/components/administrateur-judiciaire/ui/IndicateursMandat'
+import { IndicateursMandat, teinteStatutMandat } from '@/components/administrateur-judiciaire/ui/IndicateursMandat'
 import { Kpis } from '@/components/administrateur-judiciaire/ui/Kpis'
 import { PageHead } from '@/components/administrateur-judiciaire/ui/PageHead'
 import { Panel } from '@/components/administrateur-judiciaire/ui/Panel'
@@ -320,7 +320,7 @@ export function OrdonnancesMissionsModule() {
                 }}
               >
                 <Pill noDot>{copro.fondement}</Pill>
-                <Pill kind={copro.pill} noDot>
+                <Pill kind={teinteStatutMandat(copro)} noDot>
                   {copro.statut}
                 </Pill>
                 <IndicateursMandat copro={copro} />
