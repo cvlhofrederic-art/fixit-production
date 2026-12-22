@@ -32,10 +32,16 @@ const CIBLES = [
   'lib/btp/accueil.ts',
   'lib/btp/fiche-chantier.ts',
   'lib/btp/pointage-regles.ts',
+  // Documents d'obra pour l'équipe (18/12/2026) : libellés des catégories, vus sur le site et dans l'appli Vitfix Equipa.
+  'lib/btp/documents-obra.ts',
   'app/(commun)/pro/dashboard/page.tsx',
   // Conditions d'intervention (délai de visite, début des travaux) : textes PT vus par le client et par le pro.
   'lib/conditions-intervention.ts',
   'components/common/ConditionsInterventionAffichage.tsx',
+  // Messages d'échec des écrans BTP (19/12/2026) : refus de /api/btp et messages du hook des données BTP.
+  'lib/btp/erreurs-base-btp.ts',
+  'lib/hooks/use-btp-data.ts',
+  'app/api/btp/route.ts',
 ]
 
 // Hors sujet ou sujets exclus par Frédéric (devis, factures, PDF) : relus à part.
@@ -217,6 +223,28 @@ describe('portugais du tableau de bord pro : branches PT du code', () => {
     const releves = fichiers.flatMap(relever)
     expect(releves.map(r => `${r.fichier}:${r.ligne} [${r.defaut}] ${r.texte}`)).toEqual([])
   })
+})
+
+// Messages d'échec des écrans BTP (19/12/2026) : chaque texte a sa version portugaise (paire `fr: '…', pt: '…'`),
+// non vide et distincte du français. Avant, une société portugaise lisait sur /pt « Ce chantier ne peut pas être
+// supprimé… » ; ces fichiers n'avaient alors aucune paire. Le nombre de paires relevé le 19/12/2026 sert de minimum :
+// ce test échoue si des messages repassent au français seul ; à ajuster quand un message est retiré ou déplacé exprès.
+// Les constantes typées `Traductions` (tables du module, messages du hook) ne compilent pas sans portugais ; un nouveau
+// `refus('…')` ou `new ErreurEcriture(e, '…')` de la route en français seul n'est vu par aucun garde. La qualité du
+// portugais (typographie, brésilianismes, mots français) est contrôlée plus haut, ces fichiers étant dans CIBLES.
+describe('portugais du tableau de bord pro : messages d’échec des écrans BTP', () => {
+  const PAIRE = new RegExp(String.raw`(?<![\w.$])fr\s*:\s*(` + LITTERAL + String.raw`)\s*,\s*pt\s*:\s*(` + LITTERAL + ')', 'g')
+  /** Texte d'un littéral, sans ses guillemets : `'Erro'` et `"Erro"` sont le même texte. */
+  const texte = (litteral: string) => litteral.slice(1, -1)
+  const MINIMUM: Record<string, number> = { 'lib/btp/erreurs-base-btp.ts': 28, 'lib/hooks/use-btp-data.ts': 7, 'app/api/btp/route.ts': 2 }
+
+  for (const [fichier, minimum] of Object.entries(MINIMUM)) {
+    it(`${fichier} : au moins ${minimum} messages en paires français-portugais, portugais non vide et distinct`, () => {
+      const paires = [...readFileSync(join(RACINE, fichier), 'utf8').matchAll(PAIRE)].map(m => ({ fr: texte(m[1]), pt: texte(m[2]) }))
+      expect(paires.length).toBeGreaterThanOrEqual(minimum)
+      expect(paires.filter(p => p.pt.trim() === '' || p.pt === p.fr)).toEqual([])
+    })
+  }
 })
 
 describe('portugais du tableau de bord pro : locales/pt.json', () => {

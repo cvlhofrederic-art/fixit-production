@@ -4,6 +4,7 @@ import { EN_SERVICE_PAGES } from '@/lib/data/en-services-data'
 import TrustSignals from '@/components/en/TrustSignals'
 import EmergencyBlock from '@/components/en/EmergencyBlock'
 import { PHONE_PT } from '@/lib/constants'
+import { serialiserJsonLd } from '@/lib/seo/json-ld'
 
 export const metadata: Metadata = {
   title: 'Home Services in Porto | English Speaking Professionals | VITFIX',
@@ -67,7 +68,7 @@ export default function EnHubPage() {
 
   return (
     <div className="min-h-screen bg-warm-gray">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serialiserJsonLd(jsonLd) }} />
 
       {/* Hero */}
       <section className="pt-16 pb-12 md:pt-20 md:pb-16" style={{ background: 'linear-gradient(135deg, rgba(255,214,0,0.08) 0%, #fff 40%, #F5F3EF 100%)' }}>

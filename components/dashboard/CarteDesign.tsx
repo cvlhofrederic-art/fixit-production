@@ -57,7 +57,7 @@ export default function CarteDesign({ isPt }: Readonly<{ isPt: boolean }>) {
   return (
     <div className="v5-card">
       <div>
-        <div className="v5-st">🎨 Design</div>
+        <div className="v5-st"><span className="emoji-retro emoji-titre">🎨</span> Design</div>
       </div>
       <div>
         <fieldset className="choix-design">

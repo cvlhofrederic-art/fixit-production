@@ -12,8 +12,8 @@ import { isValidLocale, type Locale } from './config'
 // - versAccueil : l'accueil de la section, où mènent déjà /en/search/, /en/reviews/ et /en/contact/ (redirections de
 //   next.config.ts) et le lien de recherche de la page 404 EN ;
 // - versPagePt : la page PT, ces sections visant Porto ; en EN, la page de la section quand elle existe (pages
-//   légales). Pas les pages légales EN pour NL et ES : leur texte s'affiche en clés brutes (cgu.art1…, absentes de
-//   locales/en.json), alors que les pages PT sont complètes.
+//   légales). NL et ES vont aux pages légales PT : le 31/10/2026, date de ce choix, les pages EN affichaient des clés
+//   brutes à la place de leur texte. Elles l'ont depuis décembre 2026 ; y mener NL et ES reste à décider.
 // Jamais de chemin sans langue : le middleware le préfixerait par la langue du cookie (/en/…), soit une 404.
 // Test : tests/seo/liens-entete-pied-langues.test.tsx.
 
@@ -54,4 +54,9 @@ export type LienEntetePied = keyof typeof LIENS_ENTETE_PIED
 export function cheminEntetePied(lien: LienEntetePied, locale: string): string {
   const chemins: CheminsParLangue = LIENS_ENTETE_PIED[lien]
   return isValidLocale(locale) ? chemins[locale] : `/fr${chemins.fr}`
+}
+
+/** « (PT) » après le libellé d'un lien qui mène d'une page EN, NL ou ES à une page en portugais ; vide sinon. */
+export function mentionPagePt(lien: LienEntetePied, locale: string): string {
+  return cheminEntetePied(lien, locale).startsWith('/pt/') ? ' (PT)' : ''
 }

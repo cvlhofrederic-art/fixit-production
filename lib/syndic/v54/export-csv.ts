@@ -3,12 +3,17 @@
 // Séparateur « ; » (défaut Excel FR/PT) + BOM UTF-8 pour que les accents (ã ç õ) s'affichent
 // correctement à l'ouverture dans Excel. Aucune dépendance externe, génération côté navigateur.
 
+import { neutraliserCelluleCsv } from '@/lib/securite/cellule-csv'
+
 export type CsvCell = string | number | null | undefined
 
-/** Sérialise en CSV (délimiteur « ; », CRLF). Échappe guillemets/délimiteurs/sauts de ligne. */
+/**
+ * Sérialise en CSV (délimiteur « ; », CRLF). Neutralise d'abord les formules (noms et libellés saisis ou importés ;
+ * les nombres restent des nombres), puis échappe guillemets/délimiteurs/sauts de ligne.
+ */
 export function toCsv(headers: string[], rows: CsvCell[][]): string {
   const esc = (v: CsvCell) => {
-    const s = String(v ?? '')
+    const s = neutraliserCelluleCsv(v)
     return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
   }
   return [headers, ...rows].map((r) => r.map(esc).join(';')).join('\r\n')

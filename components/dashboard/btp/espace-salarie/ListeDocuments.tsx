@@ -34,7 +34,7 @@ interface Props {
 export function ListeDocuments({ documents, isPt, vue, peutRetirer, onRetirer, onOuvert, vide }: Props) {
   const [enCours, setEnCours] = useState<string | null>(null)
 
-  if (documents.length === 0) return <p style={{ fontSize: 13, color: '#888', margin: '.25rem 0' }}>{vide}</p>
+  if (documents.length === 0) return <p style={{ fontSize: 13, color: 'var(--tv-text-mid, #888)', margin: '.25rem 0' }}>{vide}</p>
 
   const ouvrir = async (document: DocumentSalarieEcran, telecharger: boolean) => {
     setEnCours(document.id)
@@ -67,7 +67,7 @@ export function ListeDocuments({ documents, isPt, vue, peutRetirer, onRetirer, o
         const occupe = enCours === document.id
         return (
           <li key={document.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '.6rem 0', borderBottom: '1px solid #EEE', flexWrap: 'wrap' }}>
-            <span aria-hidden="true" style={{ color: '#888', display: 'flex' }}>
+            <span aria-hidden="true" style={{ color: 'var(--tv-text-mid, #888)', display: 'flex' }}>
               {document.typeMime === 'application/pdf' ? <FileText size={18} /> : <IconeImage size={18} />}
             </span>
             <div style={{ flex: '1 1 220px', minWidth: 0 }}>
@@ -75,8 +75,8 @@ export function ListeDocuments({ documents, isPt, vue, peutRetirer, onRetirer, o
                 <span style={{ wordBreak: 'break-word' }}>{document.titre}</span>
                 {nouveau && <span className="v5-badge v5-badge-yellow">{isPt ? 'Novo' : 'Nouveau'}</span>}
               </div>
-              <div style={{ fontSize: 11, color: '#888' }}>{details}</div>
-              {suivi && <div style={{ fontSize: 11, color: deLEntreprise || document.consulteLe || document.deposeParSalarie ? '#2E7D32' : '#999' }}>{suivi}</div>}
+              <div style={{ fontSize: 11, color: 'var(--tv-text-mid, #888)' }}>{details}</div>
+              {suivi && <div style={{ fontSize: 11, color: deLEntreprise || document.consulteLe || document.deposeParSalarie ? 'var(--tv-green, #2E7D32)' : 'var(--tv-text-mid, #999)' }}>{suivi}</div>}
             </div>
             <div style={{ display: 'flex', gap: 6 }}>
               <button type="button" className="v5-btn v5-btn-sm v5-btn-p" disabled={occupe} aria-busy={occupe} onClick={() => { void ouvrir(document, true) }}

@@ -23,6 +23,7 @@ import { decodeCorpusMd } from '@/lib/syndic/legal-corpus-pt-md'
 import { parseLegalMarkdown, type ParsedChunk } from '@/lib/syndic/max-parser'
 import { getCloudflareContext } from '@opennextjs/cloudflare'
 import { logger } from '@/lib/logger'
+import { secretBrutValide } from '@/lib/cron/secret-brut'
 
 // Auth triple-path (super_admin = isSuperAdmin : rôle app_metadata + liste ADMIN_EMAIL / ADMIN_EMAIL_2) :
 //  1. Bearer Supabase JWT (script avec access_token super_admin)
@@ -44,9 +45,8 @@ async function authenticateSuperAdmin(request: NextRequest): Promise<boolean> {
   }
   // Path 3 : shared secret pour automation CI (pattern x-cron-secret existant).
   // Même niveau de privilège que les workflows cron — l'endpoint est idempotent
-  // et seul super_admin peut déclencher la rotation du secret.
-  const cronSecret = request.headers.get('x-cron-secret')
-  if (cronSecret && process.env.INTERNAL_API_SECRET && cronSecret === process.env.INTERNAL_API_SECRET) {
+  // et seul super_admin peut déclencher la rotation du secret. Comparaison à temps constant (lib/cron/secret-brut.ts).
+  if (secretBrutValide(request.headers.get('x-cron-secret'), process.env.INTERNAL_API_SECRET)) {
     return true
   }
   return false

@@ -330,7 +330,7 @@ export function OngletAffectations({
       )}
 
       {chantiers.length === 0 ? (
-        <div className="v5-card" style={{ fontSize: 13, color: GRIS }}>
+        <div className="v5-card etat-vide etat-vide-t" style={{ fontSize: 13, color: GRIS }}>
           {isPt ? 'Nenhuma obra em curso. Passe uma obra para « Em curso » no módulo Obras.' : 'Aucun chantier en cours. Passez un chantier « En cours » dans le module Chantiers.'}
         </div>
       ) : chantiers.map(c => {
@@ -404,7 +404,7 @@ export function OngletAffectations({
               ) : (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                   {membres.map(m => (
-                    <label key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '4px 8px', border: '1px solid #E0E0E0', borderRadius: 6 }}>
+                    <label key={m.id} className="pastille-ronde" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '4px 8px', border: '1px solid var(--tv-border, #E0E0E0)', borderRadius: 6 }}>
                       <input
                         type="checkbox"
                         disabled={!affectationIndividuelle}
@@ -427,7 +427,7 @@ export function OngletAffectations({
                   {equipes.map(e => {
                     const ailleurs = e.chantierId && e.chantierId !== c.id && !b.equipes.includes(e.id)
                     return (
-                      <label key={e.id} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '4px 8px', border: '1px solid #E0E0E0', borderRadius: 6 }}>
+                      <label key={e.id} className="pastille-ronde" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '4px 8px', border: '1px solid var(--tv-border, #E0E0E0)', borderRadius: 6 }}>
                         <input
                           type="checkbox"
                           checked={b.equipes.includes(e.id)}

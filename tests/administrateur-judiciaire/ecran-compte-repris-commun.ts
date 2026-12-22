@@ -4,6 +4,7 @@ import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
 import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
 import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
+import { millisecondeSuivante } from './milliseconde-suivante'
 
 /**
  * Montage commun des tests de comptes repris de l'écran « Banque et recouvrement » (cloture-compte-repris-ecran et
@@ -15,8 +16,11 @@ import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
 export const IBAN_A = 'FR76 3000 6000 0112 3456 7890 189'
 export const IBAN_B = 'FR14 2004 1010 0505 0001 3M02 606'
 
-export const ajouter = (saisie: Partial<SaisieCompteBancaire> = {}) =>
-  enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', intitule: null, iban: IBAN_A, bic: null, etablissement: null, ...saisie })
+/** Compte créé dans une milliseconde à lui : le tableau des comptes suit l'ordre de création (milliseconde-suivante.ts). */
+export const ajouter = async (saisie: Partial<SaisieCompteBancaire> = {}) => {
+  await millisecondeSuivante()
+  return enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', intitule: null, iban: IBAN_A, bic: null, etablissement: null, ...saisie })
+}
 export const ajouterRepris = (montant: string | null, saisie: Partial<SaisieCompteBancaire> = {}) =>
   ajouter({
     nature: 'repris_ancien_gestionnaire',

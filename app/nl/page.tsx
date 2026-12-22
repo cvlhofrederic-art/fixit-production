@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { NL_INVESTOR_PAGES } from '@/lib/data/investor-pages-data'
 import EmergencyBlock from '@/components/en/EmergencyBlock'
 import { PHONE_PT } from '@/lib/constants'
+import { serialiserJsonLd } from '@/lib/seo/json-ld'
 
 export const metadata: Metadata = {
   title: 'Vastgoeddiensten Porto | Voor Nederlandse Investeerders | VITFIX',
@@ -13,7 +14,7 @@ export const metadata: Metadata = {
     type: 'website',
     siteName: 'VITFIX',
     locale: 'nl_NL',
-    images: [{ url: 'https://vitfix.io/api/og/?locale=en', width: 1200, height: 630 }],
+    images: [{ url: 'https://vitfix.io/api/og/?locale=nl', width: 1200, height: 630 }],
   },
   twitter: {
     card: 'summary_large_image',
@@ -62,14 +63,14 @@ export default function NlHubPage() {
 
   return (
     <div className="min-h-screen bg-warm-gray">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serialiserJsonLd(jsonLd) }} />
 
       {/* Hero */}
       <section className="pt-16 pb-12 md:pt-20 md:pb-16" style={{ background: 'linear-gradient(135deg, rgba(255,214,0,0.08) 0%, #fff 40%, #F5F3EF 100%)' }}>
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-yellow/10 border border-yellow/25 text-sm font-semibold mb-4">
             <span>{'\ud83c\uddf3\ud83c\uddf1'}</span>
-            <span className="text-dark">Nederlandse Service</span>
+            <span className="text-dark">Communicatie in het Engels</span>
           </div>
 
           <h1 className="font-display text-[clamp(2rem,4.5vw,3.2rem)] font-extrabold tracking-tight leading-[1.1] text-dark mb-4">
@@ -79,13 +80,8 @@ export default function NlHubPage() {
             Betrouwbare vakmensen voor renovatie, loodgieterwerk, elektra en onderhoud van uw vastgoed in Porto. Speciaal voor Nederlandse en Belgische investeerders.
           </p>
 
-          {/* Trust signals */}
+          {/* Trust signals (audit SEO de décembre 2026, règle 0.2 : plus de note « 4.9/5 (127 beoordelingen) », inventée ; le délai, confirmé par le propriétaire le 13/10/2026, reste) */}
           <div className="flex flex-wrap gap-4 text-sm">
-            <div className="flex items-center gap-1.5">
-              <span className="text-yellow">&#9733;</span>
-              <span className="font-semibold text-dark">4.9/5</span>
-              <span className="text-text-muted">(127 beoordelingen)</span>
-            </div>
             <div className="flex items-center gap-1.5">
               <span>&#9989;</span>
               <span className="text-text-muted">Geverifieerde vakmensen</span>
@@ -135,7 +131,7 @@ export default function NlHubPage() {
       {/* Emergency Block */}
       <section className="py-14 md:py-18 bg-white">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          <EmergencyBlock serviceType="home repair" locale="nl" />
+          <EmergencyBlock serviceType="reparatie" locale="nl" />
         </div>
       </section>
 
@@ -180,7 +176,7 @@ export default function NlHubPage() {
               <svg width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
             </Link>
             <a
-              href={`https://wa.me/${PHONE_PT.replace('+', '')}?text=Hallo%20VITFIX%2C%20ik%20heb%20hulp%20nodig%20met%20mijn%20vastgoed%20in%20Porto`}
+              href={`https://wa.me/${PHONE_PT.replace('+', '')}?text=Hello%20VITFIX%2C%20I%20need%20help%20with%20my%20property%20in%20Porto`}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center justify-center gap-2 bg-[#25D366] text-white font-display font-bold rounded-full px-8 py-4 text-base hover:bg-[#20BD5A] hover:-translate-y-0.5 transition-all shadow-lg"

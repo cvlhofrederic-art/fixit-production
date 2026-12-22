@@ -214,7 +214,7 @@ export default function CoquilleRacine({
       <body suppressHydrationWarning className="police-dm-sans police-syne police-montserrat police-outfit font-sans antialiased">
         <Providers locale={locale}>
           <a href="#main-content" className="skip-to-content">
-            {locale === 'en' || locale === 'nl' ? 'Skip to main content' : locale === 'pt' ? 'Ir para o conteúdo principal' : locale === 'es' ? 'Ir al contenido principal' : 'Aller au contenu principal'}
+            {locale === 'en' ? 'Skip to main content' : locale === 'nl' ? 'Ga naar de hoofdinhoud' : locale === 'pt' ? 'Ir para o conteúdo principal' : locale === 'es' ? 'Ir al contenido principal' : 'Aller au contenu principal'}
           </a>
           <ConditionalLayout>
             <main id="main-content">

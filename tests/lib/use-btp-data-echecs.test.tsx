@@ -166,3 +166,73 @@ describe('useBTPSettings — réglages', () => {
     expect(messagesErreur()).toEqual(['Valeur refusée pour le taux d\'impôt sur les sociétés (150) : elle doit être comprise entre 0 et 100.'])
   })
 })
+
+// Écran /pt (19/12/2026) : la langue de l'écran donne ces messages en portugais, comme les refus de /api/btp ; le
+// chemin de la page n'a pas de langue ici, le cookie locale (posé par le middleware) décide. Avant, une société
+// portugaise les lisait en français. Après les tests des réglages en français : le cookie pt donne aussi les réglages
+// du Portugal, gardés en cache à part.
+describe('écran /pt : échecs annoncés en portugais', () => {
+  beforeEach(() => { document.cookie = 'locale=pt;path=/' })
+  afterEach(() => { document.cookie = 'locale=;path=/;max-age=0' })
+
+  it('enregistrement coupé par le réseau : un message en portugais par opération', async () => {
+    const hook = await monter()
+    ecriture = coupureReseau
+    await act(async () => { await hook.current.add({ titre: 'Telhado' }) })
+    await act(async () => { await hook.current.update('c-1', { statut: 'Terminé' }) })
+    await act(async () => { await hook.current.remove('c-1') })
+    expect(messagesErreur()).toEqual([
+      'Não foi possível guardar. Tente novamente dentro de instantes.',
+      'A alteração não foi guardada. Tente novamente dentro de instantes.',
+      'Não foi possível eliminar. Tente novamente dentro de instantes.',
+    ])
+  })
+
+  it('chargement en échec : la liste peut être vide ou incomplète, dit en portugais', async () => {
+    lecture = async () => json({ error: 'Les données n\'ont pas pu être chargées. Réessayez dans un instant.' }, 500)
+    await monter('pro_societe')
+    expect(messagesErreur()).toEqual(['Não foi possível carregar os dados: a lista apresentada pode estar vazia ou incompleta. Tente novamente dentro de instantes.'])
+  })
+
+  it('réglages non chargés, puis non enregistrés (coupure réseau) : messages en portugais', async () => {
+    lecture = async () => json({ error: 'Les données n\'ont pas pu être chargées. Réessayez dans un instant.' }, 500)
+    const { result } = renderHook(() => useBTPSettings())
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    ecriture = coupureReseau
+
+    await act(async () => { await result.current.save({ taux_is: 21 }) })
+
+    expect(messagesErreur()).toEqual([
+      'Não foi possível carregar as suas definições: são apresentados os valores por defeito. Tente novamente dentro de instantes.',
+      'As suas definições não foram guardadas. Tente novamente dentro de instantes.',
+    ])
+  })
+})
+
+// Relecture adverse du 19/12/2026 : le cookie vaut la dernière langue ouverte dans le navigateur (un onglet /pt ouvert
+// après l'écran /fr le passe à « pt ») ; le chemin de la page décide d'abord, comme le layout et /api/btp.
+describe('langue de l’écran : le chemin de la page passe avant le cookie', () => {
+  let adresseAvant: string
+  beforeEach(() => { adresseAvant = window.location.href })
+  afterEach(() => {
+    window.history.replaceState(null, '', adresseAvant)
+    document.cookie = 'locale=;path=/;max-age=0'
+  })
+
+  it('écran /fr, cookie pt laissé par un autre onglet : français ; écran /pt, cookie fr : portugais', async () => {
+    const hook = await monter()
+    ecriture = coupureReseau
+
+    window.history.replaceState(null, '', '/fr/pro/dashboard?p=chantiers')
+    document.cookie = 'locale=pt;path=/'
+    await act(async () => { await hook.current.remove('c-1') })
+    window.history.replaceState(null, '', '/pt/pro/dashboard?p=chantiers')
+    document.cookie = 'locale=fr;path=/'
+    await act(async () => { await hook.current.remove('c-1') })
+
+    expect(messagesErreur()).toEqual([
+      'La suppression n\'a pas abouti. Réessayez dans un instant.',
+      'Não foi possível eliminar. Tente novamente dentro de instantes.',
+    ])
+  })
+})
