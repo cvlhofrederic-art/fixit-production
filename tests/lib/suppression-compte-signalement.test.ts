@@ -5,7 +5,7 @@
 // adverses du 28/11/2026 : l'alerte Sentry de la réponse 207 ne part pas du Worker, et la page publique promet pourtant
 // que l'équipe efface à la main, dans les 30 jours, ce qui reste. Vérifié ici :
 // - le canal marche avec le Worker tel que wrangler.toml le configure : node:https et node:http sont ceux que wrangler
-//   4.149 y met (unenv defineEnv et preset Cloudflare, avec la date et les drapeaux de compatibilité lus dans
+//   4.160 y met (unenv defineEnv et preset Cloudflare, avec la date et les drapeaux de compatibilité lus dans
 //   wrangler.toml : aujourd'hui le module de remplacement d'unenv, dont request lève) ; le VRAI lib/email.ts et le VRAI
 //   client Resend envoient alors le signalement par fetch (simulé, aucune requête réseau) ; ce Worker est bien celui du
 //   déploiement : unenv et @cloudflare/unenv-preset aux versions que déclare wrangler, et le wrangler de l'étape de
@@ -43,7 +43,7 @@ const compatibilite = {
 }
 const { defineEnv } = await import('unenv')
 const { getCloudflarePreset } = await import('@cloudflare/unenv-preset')
-// Même composition que wrangler 4.149 (plugin hybrid-nodejs_compat) : le module que le Worker reçoit pour chaque nom.
+// Même composition que wrangler 4.160 (plugin hybrid-nodejs_compat) : le module que le Worker reçoit pour chaque nom.
 const { alias } = defineEnv({ presets: [getCloudflarePreset(compatibilite)], npmShims: true }).env
 type ModuleHttp = Pick<typeof https, 'request' | 'get'>
 const charger = async (nom: string): Promise<ModuleHttp> => {
