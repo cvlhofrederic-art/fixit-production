@@ -8,17 +8,20 @@
  * - Date figée par page.clock.setFixedTime, et non install : les minuteries de la base locale continuent de tourner.
  *   04/06/2026 en démonstration (date de la maquette), 01/12/2026 en données réelles (comme
  *   tests/administrateur-judiciaire/appels-de-fonds-ecran-reel.test.tsx). Langue fr-FR et fuseau Europe/Paris : config.
- * - Avant la page : cookies refusés (choix le plus protecteur) ; mode « reel » posé (vitfix.aj.mode), rien en démonstration.
- * - Filet réseau : toute requête hors de 127.0.0.1:3100 est interrompue et notée. /api/user-storage et /api/devis/sync,
- *   appelés par l'amorçage de la synchronisation monté sur tout le site, reçoivent 401 ; tout autre appel /api/** est
- *   interrompu et noté (les écrans parcourus n'en font aucun). Les appels du client Supabase du navigateur vers
- *   127.0.0.1:54399 sont bloqués par la CSP (connect-src) avant le réseau : ce sont les seules erreurs de console admises,
- *   avec les 401 ci-dessus.
+ * - Avant la page : cookies refusés (choix le plus protecteur) ; mode « reel » posé sous CLE_STOCKAGE_MODE, la clé que lit
+ *   l'application (lib/administrateur-judiciaire/mode.ts, importée : elle ne peut plus dériver), rien en démonstration.
+ * - CSP du site levée dans ces parcours seulement (bypassCSP de playwright.judiciaire.config.ts, décision du 22/12/2026) :
+ *   le navigateur joint donc le faux serveur. Filet réseau : vers le faux serveur, seule la vérification du compte par
+ *   ChargeurApplication (GET /auth/v1/user, getUser) passe ; son pré-vol CORS est rendu par Playwright. Toute autre
+ *   requête hors de 127.0.0.1:3100 est interrompue et notée. /api/user-storage et /api/devis/sync, appelés par l'amorçage
+ *   de la synchronisation monté sur tout le site, reçoivent 401 ; tout autre appel /api/** est interrompu et noté (les
+ *   écrans parcourus n'en font aucun). Seules erreurs de console admises : ces 401.
  * - Après chaque test : aucune requête tierce, aucun appel d'API imprévu, aucune erreur de page ni de console non admise,
  *   et le relevé du faux serveur vide (une requête qu'il n'attendait pas fait échouer le test).
  * - Aucune donnée semée par script : tout se saisit à l'écran, comme le ferait le gestionnaire.
  */
 import { test as base, expect, type APIRequestContext, type Locator, type Page } from '@playwright/test'
+import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
 import { jetonFictif, NOM_COOKIE_SESSION, valeurCookieSession, type Role } from './session-fictive'
 
 export { expect }
@@ -26,7 +29,11 @@ export { enTeteCookieSession, JETON_INCONNU, jetonFictif, type Role } from './se
 
 export const ORIGINE = 'http://127.0.0.1:3100'
 export const CHEMIN_MODULE = '/fr/administrateur-judiciaire/'
+const ORIGINE_FAUX_SERVEUR = 'http://127.0.0.1:54399'
 const JOURNAL_FAUX_SERVEUR = 'http://127.0.0.1:54399/__journal'
+
+/** Seul appel du navigateur admis vers le faux serveur : la vérification du compte par ChargeurApplication (getUser). */
+const REQUETES_NAVIGATEUR_FAUX_SERVEUR: ReadonlySet<string> = new Set(['GET /auth/v1/user'])
 
 const DATE_DEMONSTRATION = new Date('2026-06-04T09:00:00+02:00')
 const DATE_REELLE = new Date('2026-12-01T09:00:00+01:00')
@@ -39,8 +46,6 @@ const CHEMINS_AMORCAGE = new Set(['/api/user-storage', '/api/devis/sync'])
 const ERREURS_CONSOLE_ADMISES: readonly RegExp[] = [
   // Réponses 401 de l'amorçage, données ci-dessus.
   /^Failed to load resource: the server responded with a status of 401\b/,
-  // Client Supabase du navigateur : connect-src n'admet pas 127.0.0.1:54399, l'appel est refusé avant le réseau.
-  /Content Security Policy[\s\S]*127\.0\.0\.1:54399|127\.0\.0\.1:54399[\s\S]*Content Security Policy/,
 ]
 
 /** Chemin sans ses barres obliques finales (« /api/devis/sync/ » → « /api/devis/sync »), sans expression régulière. */
@@ -74,6 +79,7 @@ export const test = base.extend<Options & { releveFauxServeur: void }>({
       const requete = route.request()
       const url = new URL(requete.url())
       if (url.origin === ORIGINE) return route.continue()
+      if (url.origin === ORIGINE_FAUX_SERVEUR && REQUETES_NAVIGATEUR_FAUX_SERVEUR.has(`${requete.method()} ${url.pathname}`)) return route.continue()
       notes.tierces.push(`${requete.method()} ${url.origin}${url.pathname}`)
       return route.abort()
     })
@@ -88,13 +94,17 @@ export const test = base.extend<Options & { releveFauxServeur: void }>({
       return route.abort()
     })
 
-    await page.addInitScript((modeReel: boolean) => {
-      window.localStorage.setItem(
-        'vitfix_cookie_consent',
-        JSON.stringify({ performance: false, personalization: false, advertising: false, date: new Date().toISOString() }),
-      )
-      if (modeReel) window.localStorage.setItem('vitfix.aj.mode', 'reel')
-    }, mode === 'reel')
+    // La clé est passée en argument : le script tourne dans la page, où les imports des fixtures n'existent pas.
+    await page.addInitScript(
+      ({ modeReel, cleMode }: { modeReel: boolean; cleMode: string }) => {
+        window.localStorage.setItem(
+          'vitfix_cookie_consent',
+          JSON.stringify({ performance: false, personalization: false, advertising: false, date: new Date().toISOString() }),
+        )
+        if (modeReel) window.localStorage.setItem(cleMode, 'reel')
+      },
+      { modeReel: mode === 'reel', cleMode: CLE_STOCKAGE_MODE },
+    )
     await page.clock.setFixedTime(mode === 'reel' ? DATE_REELLE : DATE_DEMONSTRATION)
     if (session) {
       await context.addCookies([{ name: NOM_COOKIE_SESSION, value: valeurCookieSession(jetonFictif(session)), url: ORIGINE, sameSite: 'Lax' }])

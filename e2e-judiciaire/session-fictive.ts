@@ -13,6 +13,12 @@ export type Role = 'syndic' | 'artisan'
 /** Cookie lu par le client Supabase du middleware pour l'adresse http://127.0.0.1:54399 (« sb-<1er label>-auth-token »). */
 export const NOM_COOKIE_SESSION = 'sb-127-auth-token'
 
+/**
+ * Identifiant FICTIF du compte des parcours (même valeur dans la réponse du faux serveur, faux-serveur-auth.mjs). C'est
+ * aussi le seul cabinet de AJ_CABINETS_AUTORISES dans le job e2e-judiciaire de tests.yml (accès réservé au cabinet, #1026).
+ */
+export const ID_COMPTE_FICTIF = '00000000-0000-4000-8000-0000000000e2'
+
 /** Jeton d'accès opaque (sans forme JWT) que le faux serveur reconnaît pour ce rôle. */
 export const jetonFictif = (role: Role): string => `jeton-fictif-e2e-${role}`
 
@@ -31,7 +37,7 @@ export function valeurCookieSession(jeton: string, roleEcritDansLeCookie?: strin
     expires_in: 3600,
     expires_at: 4102444800,
     user: {
-      id: '00000000-0000-4000-8000-0000000000e2',
+      id: ID_COMPTE_FICTIF,
       aud: 'authenticated',
       email: 'gestionnaire@exemple.test',
       app_metadata: roleEcritDansLeCookie ? { role: roleEcritDansLeCookie } : {},

@@ -160,6 +160,10 @@ jobs:
       NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54399
       NEXT_PUBLIC_SUPABASE_ANON_KEY: fictive-a
       SUPABASE_SERVICE_ROLE_KEY: fictive-s
+      # Accès réservé au cabinet (lib/administrateur-judiciaire/acces-cabinet.ts) : liste fermée réduite au compte FICTIF
+      # titulaire des parcours (ID_COMPTE_FICTIF de e2e-judiciaire/session-fictive.ts, rendu aussi par le faux serveur),
+      # lue par `next start` à l'exécution. Aucun compte réel, aucun secret.
+      AJ_CABINETS_AUTORISES: '00000000-0000-4000-8000-0000000000e2'
 
     steps:
       - name: Checkout du code

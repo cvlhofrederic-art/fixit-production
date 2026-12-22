@@ -9,8 +9,9 @@ import { defineConfig, devices } from '@playwright/test'
  *   (e2e-judiciaire/faux-serveur-auth.mjs), jamais auprès d'une vraie base. Aucune porte dérobée, aucun changement du
  *   code de production. Garde-fous : tests/securite/e2e-judiciaire-garde-fous.test.ts.
  * - Jamais le serveur de développement (.claude/rules/testing.md : il n'hydrate pas React de façon fiable sous
- *   Playwright). En local : `npm run build` avec les variables du job, puis cette config ; un .next construit sans le
- *   faux serveur est refusé avant le lancement du serveur (e2e-judiciaire/verifier-build.mjs).
+ *   Playwright). En local : `npm run build` avec les variables du job, puis cette config avec les mêmes variables
+ *   (AJ_CABINETS_AUTORISES, accès réservé au cabinet, est lue par `next start` à l'exécution) ; un .next construit sans
+ *   le faux serveur est refusé avant le lancement du serveur (e2e-judiciaire/verifier-build.mjs).
  * - Les deux serveurs sont toujours lancés par Playwright, jamais réutilisés : un serveur déjà présent sur ces ports,
  *   construit avec d'autres variables, ne doit jamais servir ces tests.
  * - Chromium seul. Données fictives saisies à l'écran : traces au premier nouvel essai et captures en cas d'échec, dans
@@ -40,6 +41,10 @@ export default defineConfig({
     video: 'off',
     locale: 'fr-FR',
     timezoneId: 'Europe/Paris',
+    // CSP du site levée dans ces parcours SEULEMENT (décision du 22/12/2026 du responsable du projet) : son connect-src
+    // n'admet pas le faux serveur, que le navigateur joint pour vérifier le compte (ChargeurApplication, getUser). La CSP
+    // de production (lib/securite/csp.ts) est inchangée et reste vérifiée par acces.spec.ts (en-tête de la page).
+    bypassCSP: true,
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: [

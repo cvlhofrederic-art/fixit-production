@@ -1,9 +1,10 @@
 // Coquille du module administrateur judiciaire : bandeau de mode et date du haut (date de la maquette en démonstration,
-// horloge figée du navigateur en données réelles), navigation par le menu et par l'ancre, bascule de la démonstration
-// vers les données réelles (vraie suppression de la base locale dans un vrai navigateur), menu sur téléphone. La bascule
-// inverse n'est pas vérifiée : son bouton est appelé à disparaître en données réelles.
+// horloge figée du navigateur en données réelles), navigation par le menu et par l'ancre, bascule par le bandeau entre
+// démonstration et données réelles, menu sur téléphone. Bascule : une base locale par compte et par mode, changer de mode
+// n'efface plus rien (décision du 16/12/2026, #1030) ; vérifié dans un vrai navigateur par un aller et retour. La remise à
+// zéro de la démonstration (écran « Sauvegarde ») n'est pas vérifiée ici.
 
-import { test, expect, bandeauMode, CHEMIN_MODULE, ouvrirEcran } from './fixtures'
+import { test, expect, attendreToast, bandeauMode, CHEMIN_MODULE, choisirCopro, ouvrirEcran, panneau } from './fixtures'
 
 test.describe('coquille, démonstration', () => {
   // Date de la maquette (constante de l'application, DATE_DEMO_ISO), pas l'horloge : voir « coquille, données réelles ».
@@ -24,16 +25,38 @@ test.describe('coquille, démonstration', () => {
     await ouvrirEcran(page, 'appels', 'Appels de fonds')
   })
 
-  test('« Passer aux données réelles » : confirmation, base de démonstration vidée, bandeau DONNÉES RÉELLES', async ({ page }) => {
+  test('bascule par le bandeau : données réelles dans leur propre base (vide), puis retour à la démonstration conservée', async ({ page }) => {
+    // Une écriture en démonstration : relevé « Exemple » importé sur le compte fictif (comme tresorerie.spec.ts).
+    await ouvrirEcran(page, 'tresorerie', 'Banque et recouvrement')
+    await choisirCopro(page, 'Le Clos des Vignes')
+    const importer = panneau(page, 'Importer un relevé')
+    const boutonImporter = importer.getByRole('button', { name: /^Importer \d+ ligne/ })
+    await importer.getByRole('button', { name: 'Exemple', exact: true }).click()
+    await importer.getByRole('button', { name: 'Analyser' }).click()
+    await expect(boutonImporter).toHaveText('Importer 2 lignes')
+    await boutonImporter.click()
+    await attendreToast(page, 'Relevé importé')
+
+    // Démonstration → données réelles : confirmation, puis la page se recharge sur la base des données réelles du compte,
+    // distincte et vide (aucune copropriété, la démonstration en a plusieurs).
     await page.goto(CHEMIN_MODULE)
     const bandeau = bandeauMode(page)
     await expect(bandeau).toContainText('MAQUETTE')
     await bandeau.getByRole('button', { name: 'Passer aux données réelles' }).click()
-    await bandeau.getByRole('button', { name: 'Confirmer : vider la démonstration et passer à la date réelle' }).click()
-
-    // La page se recharge dans l'autre mode : aucune copropriété (la démonstration en avait plusieurs).
-    await expect(bandeauMode(page)).toContainText('DONNÉES RÉELLES')
+    await bandeau.getByRole('button', { name: 'Confirmer : passer aux données réelles (la démonstration est conservée)' }).click()
+    await expect(bandeau).toContainText('DONNÉES RÉELLES')
     await expect(page.getByRole('status').filter({ hasText: 'Aucune copropriété dans la base' }).first()).toBeVisible()
+
+    // Données réelles → démonstration : le relevé importé avant la bascule y est toujours (ses lignes sont des doublons).
+    await bandeau.getByRole('button', { name: 'Revenir à la démonstration' }).click()
+    await bandeau.getByRole('button', { name: 'Confirmer : ouvrir la démonstration (les données réelles sont conservées)' }).click()
+    await expect(bandeau).toContainText('MAQUETTE')
+    await ouvrirEcran(page, 'tresorerie', 'Banque et recouvrement')
+    await choisirCopro(page, 'Le Clos des Vignes')
+    await importer.getByRole('button', { name: 'Exemple', exact: true }).click()
+    await importer.getByRole('button', { name: 'Analyser' }).click()
+    await expect(importer.getByText('2 doublons déjà importés, écartés', { exact: true })).toBeVisible()
+    await expect(boutonImporter).toHaveText('Importer 0 ligne')
   })
 })
 
