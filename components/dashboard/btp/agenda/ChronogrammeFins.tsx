@@ -9,6 +9,7 @@
 
 import { chronogrammeFins, libelleEcheance, type JalonChantier } from '@/lib/btp/agenda-regles'
 import { semaineParDefaut } from '@/lib/btp/calendrier-obra'
+import { dateLisible } from '@/lib/agenda/dates'
 
 interface ChronogrammeFinsProps {
   chantiers: readonly JalonChantier[]
@@ -29,7 +30,7 @@ function couleurEcheance(jours: number): { fond: string; texte: string; barre: s
 export default function ChronogrammeFins({ chantiers, aujourdhui, isPt, dateLocale, onOuvrir }: ChronogrammeFinsProps) {
   // Retard et avancement en jours de travail de chaque obra (fériés de son pays, sinon de la langue de l'écran).
   const lignes = chronogrammeFins(chantiers, aujourdhui, isPt ? 'PT' : 'FR')
-  const court = (cle: string) => new Date(`${cle}T12:00:00`).toLocaleDateString(dateLocale, { day: 'numeric', month: 'short' })
+  const court = (cle: string) => dateLisible(cle, dateLocale, { day: 'numeric', month: 'short' })
   return (
     <div className="v5-card" style={{ marginBottom: 16 }}>
       <div className="carte-entete" style={{ padding: '16px 20px', borderBottom: '1px solid #E5E7EB', display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>

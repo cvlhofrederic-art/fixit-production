@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import { toast } from 'sonner'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
 import ServiceEtapesEditor from '@/components/dashboard/ServiceEtapesEditor'
 import { useThemeVars } from './useThemeVars'
@@ -653,10 +654,16 @@ export default function MotifsSection({
                   if (etapesToSave.length > 0 && saved && 'id' in saved && saved.id) {
                     try {
                       for (let i = 0; i < etapesToSave.length; i++) {
-                        await fetch('/api/service-etapes', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                        const res = await fetch('/api/service-etapes', { method: 'POST', headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({ service_id: saved.id, designation: etapesToSave[i], ordre: i + 1 }) })
+                        if (!res.ok) throw new Error(`service-etapes ${res.status}`)
                       }
-                    } catch { /* non-bloquant */ }
+                    } catch {
+                      // Non bloquant (le motif est enregistré), mais dit : ses étapes se rajoutent en le modifiant.
+                      toast.error(isPt
+                        ? 'Serviço guardado, mas as etapas não: adicione-as ao editá-lo.'
+                        : 'Motif enregistré, mais pas ses étapes : ajoutez-les en le modifiant.')
+                    }
                     setLocalEtapes([])
                   }
                 } finally {

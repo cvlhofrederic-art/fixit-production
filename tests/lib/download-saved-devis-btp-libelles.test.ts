@@ -7,6 +7,14 @@ const recu = vi.hoisted(() => ({
   entrees: [] as Array<Record<string, unknown>>,
   fiche: {} as Record<string, unknown>,
   echec: false,
+  selections: [] as string[],
+  // RIB du profil rendu par /api/artisan-payment-info (lib/rib-profil.ts) ; null : illisible ou aucun virement.
+  rib: null as { iban: string; bic: string } | null,
+  lecturesRib: 0,
+}))
+
+vi.mock('@/lib/rib-profil', () => ({
+  chargerRibProfil: vi.fn(async () => { recu.lecturesRib++; return recu.rib }),
 }))
 
 vi.mock('@/lib/supabase', async () => {
@@ -16,7 +24,7 @@ vi.mock('@/lib/supabase', async () => {
   let colonnes: string[] = []
   // Comme PostgREST : seules les colonnes demandées par le select reviennent, et une colonne absente de la production
   // fait échouer tout le select (42703) : la fiche reste vide (IBAN, identité légale et assurance perdus)
-  chaine.select = (liste: string) => { colonnes = liste.split(',').map((c) => c.trim()); return chaine }
+  chaine.select = (liste: string) => { recu.selections.push(liste); colonnes = liste.split(',').map((c) => c.trim()); return chaine }
   chaine.eq = () => chaine
   chaine.single = async () => {
     if (recu.echec) return { data: null, error: { code: 'PGRST000', message: 'réseau' } }
@@ -60,7 +68,55 @@ async function telecharger(doc: Record<string, unknown>, locale: 'fr' | 'pt' = '
   return recu.entrees[recu.entrees.length - 1]
 }
 
-beforeEach(() => { recu.entrees.length = 0; recu.fiche = {}; recu.echec = false })
+beforeEach(() => {
+  recu.entrees.length = 0; recu.fiche = {}; recu.echec = false
+  recu.selections.length = 0; recu.rib = null; recu.lecturesRib = 0
+})
+
+// Constat F1 du 18/12/2026 : les moyens de paiement de la fiche ne se lisent plus avec la session du navigateur
+// (migration 20261219_profiles_artisan_lecture_comptes.sql) ; le RIB d'un ancien document vient du profil, par la même
+// route que le formulaire BTP, qui contrôle le droit d'un salarié sur ceux de sa société.
+describe('downloadSavedDevis (BTP) — RIB d’un ancien document', () => {
+  it('document sans RIB : celui du profil, jamais les moyens de paiement de la fiche', async () => {
+    recu.rib = { iban: 'IBAN-EXEMPLE-PROFIL', bic: 'BIC-EXEMPLE' }
+    const e = await telecharger(document())
+    expect(e).toMatchObject({ iban: 'IBAN-EXEMPLE-PROFIL', bic: 'BIC-EXEMPLE' })
+    expect(recu.lecturesRib).toBe(1)
+    expect(recu.selections.length).toBeGreaterThan(0)
+    expect(recu.selections.filter((s) => s.includes('paiement_modes'))).toEqual([])
+  })
+
+  it('document avec son RIB : gardé, aucune lecture du profil', async () => {
+    recu.rib = { iban: 'IBAN-EXEMPLE-PROFIL', bic: 'BIC-EXEMPLE' }
+    const e = await telecharger(document({ iban: 'IBAN-EXEMPLE-DOCUMENT', bic: 'BIC-DOCUMENT' }))
+    expect(e).toMatchObject({ iban: 'IBAN-EXEMPLE-DOCUMENT', bic: 'BIC-DOCUMENT' })
+    expect(recu.lecturesRib).toBe(0)
+  })
+
+  it('RIB du profil illisible (hors ligne, salarié sans droit) : PDF sans RIB, identité de la fiche gardée', async () => {
+    recu.fiche = { siret: SIRET_VALIDE }
+    const e = await telecharger(document())
+    expect(e).toMatchObject({ iban: '', bic: '', companySiret: SIRET_VALIDE })
+    expect(recu.lecturesRib).toBe(1)
+  })
+
+  it('lot d’anciens documents (téléchargement groupé, un seul contexte) : le RIB du profil est lu une fois', async () => {
+    recu.rib = { iban: 'IBAN-EXEMPLE-PROFIL', bic: 'BIC-EXEMPLE' }
+    const { produireFichierDocument } = await import('@/lib/pdf/download-saved-devis')
+    const ctx = { locale: 'fr' as const, t: (k: string) => k, artisan: { id: '11111111-2222-3333-4444-555555555555' }, useBtpDesign: true }
+    for (const numero of ['DEV-2026-030', 'DEV-2026-031', 'DEV-2026-032']) await produireFichierDocument(document({ docNumber: numero }) as never, ctx)
+    expect(recu.entrees.map((e) => e.iban)).toEqual(['IBAN-EXEMPLE-PROFIL', 'IBAN-EXEMPLE-PROFIL', 'IBAN-EXEMPLE-PROFIL'])
+    expect(recu.lecturesRib).toBe(1)
+  })
+
+  it('deux téléchargements séparés (un contexte par clic) : le RIB est relu, jamais celui d’un clic précédent', async () => {
+    recu.rib = { iban: 'IBAN-EXEMPLE-ANCIEN', bic: 'BIC-EXEMPLE' }
+    await telecharger(document())
+    recu.rib = { iban: 'IBAN-EXEMPLE-NOUVEAU', bic: 'BIC-EXEMPLE' }
+    expect(await telecharger(document())).toMatchObject({ iban: 'IBAN-EXEMPLE-NOUVEAU' })
+    expect(recu.lecturesRib).toBe(2)
+  })
+})
 
 describe('downloadSavedDevis (BTP) — libellés alignés sur le formulaire', () => {
   it("délai en semaines ou en mois : l'unité est gardée", async () => {

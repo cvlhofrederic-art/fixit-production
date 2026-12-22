@@ -4,7 +4,7 @@ import SimuladorOrcamentoClient from './SimuladorOrcamentoClient'
 // Phase 1 SEO PT : marque une fois (template du layout), x-default sur la page FR (comme elle le déclare).
 export const metadata: Metadata = {
   title: 'Simulador de orçamento grátis para as suas obras',
-  description: 'Simule o orçamento das suas obras em 2 minutos: canalização, eletricidade, pintura, serralharia, telhado, jardinagem e mais. Grátis e sem compromisso.',
+  description: 'Descreva as suas obras e peça um orçamento grátis: canalização, eletricidade, pintura, serralharia, telhado, jardinagem e mais. Sem compromisso.',
   alternates: {
     canonical: 'https://vitfix.io/pt/simulador-orcamento/',
     languages: {
@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: 'Simulador de Orçamento Grátis : VITFIX',
-    description: 'Simule o orçamento das suas obras em 2 minutos. Grátis e sem compromisso.',
+    description: 'Descreva as suas obras e peça um orçamento grátis, sem compromisso.',
     url: 'https://vitfix.io/pt/simulador-orcamento/',
     siteName: 'VITFIX',
     locale: 'pt_PT',
@@ -24,18 +24,19 @@ export const metadata: Metadata = {
   },
 }
 
+// Réponses de prix sans fourchette (décision du propriétaire du 19/12/2026 : aucun prix sans source).
 const FAQ_SIMULADOR = [
   {
     question: 'Quanto custa um canalizador em Portugal?',
-    answer: 'Um canalizador em Portugal cobra entre 40€ e 120€ por intervenção simples (fuga, torneira). Trabalhos maiores (instalação completa, remodelação WC) custam 200€ a 2.000€. Urgências têm suplemento de 30-50%.',
+    answer: 'O preço depende do tipo de intervenção (fuga, torneira, instalação completa, remodelação da casa de banho), do tempo de trabalho e da urgência. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.',
   },
   {
     question: 'Quanto custa remodelar uma casa de banho?',
-    answer: 'A remodelação completa de uma casa de banho em Portugal custa entre 2.500€ e 10.000€ (250€ a 600€/m²), dependendo dos materiais e acabamentos escolhidos.',
+    answer: 'O custo depende da área, do estado atual e dos materiais e acabamentos escolhidos. O profissional avalia a obra e apresenta um orçamento detalhado e gratuito.',
   },
   {
     question: 'Como encontrar um profissional barato e fiável?',
-    answer: 'Na VITFIX, todos os profissionais são verificados (NIF, seguro RC, qualificações). Compare perfis, avaliações e tarifas antes de reservar. O orçamento é sempre grátis.',
+    answer: 'Na VITFIX, todos os profissionais são verificados (NIF, seguro RC, qualificações). Compare perfis e tarifas antes de reservar. O orçamento é sempre grátis.',
   },
   {
     question: 'Existem apoios do Estado para obras em casa?',
@@ -55,7 +56,7 @@ export default function SimuladorOrcamentoPage() {
         '@type': 'WebPage',
         name: 'Simulador de Orçamento : VITFIX Portugal',
         url: 'https://vitfix.io/pt/simulador-orcamento/',
-        description: 'Simule o orçamento das suas obras em Portugal. Gratuito e sem compromisso.',
+        description: 'Descreva as suas obras e peça um orçamento grátis em Portugal, sem compromisso.',
         inLanguage: 'pt-PT',
       },
       {

@@ -7,6 +7,7 @@ import DevisFactureForm from '@/components/DevisFactureForm'
 import DevisFactureFormBTP from '@/components/DevisFactureFormBTP'
 import DocumentCancelModal from '@/components/DocumentCancelModal'
 import ConfirmDraftDeleteDialog from '@/components/ConfirmDraftDeleteDialog'
+import { useFermetureParEchap } from '@/hooks/useFermetureParEchap'
 import { Artisan, Service, Booking } from '@/lib/types'
 import { DevisFactureData, DevisAcompte } from '@/lib/devis-types'
 import { downloadSavedDevis } from '@/lib/pdf/download-saved-devis'
@@ -89,13 +90,13 @@ interface PersistedDocument extends Omit<Partial<DevisFactureData>, 'docType' | 
 }
 
 /**
- * Brouillon supprimable ? Côté BTP, une facture émise en un clic garde le statut local 'envoye'
- * jusqu'au rechargement du tableau de bord : elle porte un numéro définitif, elle s'annule
+ * Brouillon supprimable ? Une facture émise (BTP : en un clic ; artisan : par le formulaire ou en acompte) garde
+ * le statut local 'envoye' jusqu'au rechargement du tableau de bord : elle porte un numéro définitif, elle s'annule
  * (fenêtre d'annulation) et ne se supprime pas. Un brouillon passé à « envoyé » sans numéro
- * définitif (aucun, ou provisoire « BR- ») reste supprimable. Côté artisan : règle historique.
+ * définitif (aucun, ou provisoire « BR- ») reste supprimable. Autres rôles : règle historique.
  */
 function estFactureBrouillon(doc: { status?: string; docNumber?: string }, orgRole: OrgRole | undefined): boolean {
-  if (orgRole === 'pro_societe' && doc.status === 'envoye' && aNumeroDefinitif(doc)) return false
+  if ((orgRole === 'pro_societe' || orgRole === 'artisan') && doc.status === 'envoye' && aNumeroDefinitif(doc)) return false
   return isDocDraftStatus(doc.status, 'facture')
 }
 
@@ -206,7 +207,7 @@ export default function FacturesSection({
       toast.error(messageAnnulationNumeroEnDouble(doc.docNumber, traducteurListe(locale)))
       return
     }
-    // BTP : facture émise au statut local 'envoye' — le hook la supprimerait comme un brouillon.
+    // Facture émise au statut local 'envoye' (BTP, artisan) — le hook la supprimerait comme un brouillon.
     if (isDocDraftStatus(doc.status, 'facture')) {
       setCancellingDoc(doc)
       return
@@ -273,7 +274,8 @@ export default function FacturesSection({
 
   const getStatusTag = (doc: PersistedDocument, isOverdue: boolean) => {
     if (isOverdue && doc.status !== 'envoye') return { cls: 'v22-tag v22-tag-red', label: t('proDash.factures.echue') }
-    if (doc.status === 'envoye') return { cls: 'v22-tag v22-tag-green', label: t('proDash.factures.envoyee') }
+    // « pending » : facture émise relue de la base (la base prime au chargement), même état que « envoye ».
+    if (doc.status === 'envoye' || doc.status === 'pending') return { cls: 'v22-tag v22-tag-green', label: t('proDash.factures.envoyee') }
     return { cls: 'v22-tag v22-tag-amber', label: t('proDash.factures.nonEnvoyee') }
   }
 
@@ -302,6 +304,7 @@ export default function FacturesSection({
             open={!!cancellingDoc}
             docType="facture"
             docNumber={cancellingDoc.docNumber}
+            docId={cancellingDoc.id}
             onCancelled={handleCancelled}
             onClose={() => setCancellingDoc(null)}
           />
@@ -352,7 +355,7 @@ export default function FacturesSection({
           </div>
           <div className="v22-stat">
             <div className="v22-stat-label">{t('proDash.factures.envoyees')}</div>
-            <div className="v22-stat-val">{factureDocs.filter(d => d.status === 'envoye').length}</div>
+            <div className="v22-stat-val">{factureDocs.filter(d => d.status === 'envoye' || d.status === 'pending').length}</div>
           </div>
         </div>
       )}
@@ -392,7 +395,7 @@ export default function FacturesSection({
                       <td><span className={status.cls}>{status.label}</span></td>
                       <td style={{ textAlign: 'right' }}>
                         <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
-                          {doc.status !== 'envoye' && (
+                          {doc.status !== 'envoye' && doc.status !== 'pending' && !STATUTS_APRES_ENVOI.has(doc.status ?? '') && (
                             <button className="v22-btn v22-btn-sm" onClick={(e) => {
                               e.stopPropagation()
                               const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
@@ -437,6 +440,8 @@ export default function FacturesSection({
                               const subject = encodeURIComponent(`${t('proDash.factures.title')} ${doc.docNumber} — ${artisan?.company_name || 'Fixit'}`)
                               const body = encodeURIComponent(`${t('proDash.factures.emailSalutation')} ${doc.clientName || ''},\n\n${t('proDash.factures.emailCorps').replace('{docNumber}', doc.docNumber).replace('{montant}', totalHT.toFixed(2))}\n\n${t('proDash.factures.emailFormule')},\n${artisan?.company_name || ''}${artisan?.phone ? '\n' + artisan.phone : ''}`)
                               window.open(`mailto:${encodeURIComponent(doc.clientEmail ?? '')}?subject=${subject}&body=${body}`)
+                              // Payée, remboursée, en retard : l'e-mail part, le statut ne recule pas (comme la liste V5).
+                              if (STATUTS_APRES_ENVOI.has(doc.status ?? '')) return
                               const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
                               const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
                               const now = new Date().toISOString()
@@ -482,6 +487,7 @@ export default function FacturesSection({
           open={!!cancellingDoc}
           docType="facture"
           docNumber={cancellingDoc.docNumber}
+          docId={cancellingDoc.id}
           onCancelled={handleCancelled}
           onClose={() => setCancellingDoc(null)}
         />
@@ -1222,6 +1228,7 @@ export function AcompteQuickModal({
   onClose: () => void
   onConfirm: (p: { percentage: number; ordre: number; total: number; declencheur: string }) => void
 }) {
+  useFermetureParEchap(true, onClose)
   const { orgRole } = useOrgRoleContext()
   const locale = useLocale()
   const langue = langueEcran ?? (orgRole === 'pro_societe' && locale === 'pt' ? 'pt' : 'fr')
@@ -1431,6 +1438,7 @@ function AvoirQuickModal({
   onClose: () => void
   onConfirm: (p: { motif: string; type: 'totale' | 'partielle' }) => void
 }) {
+  useFermetureParEchap(true, onClose)
   // Textes : portugais pour une société BTP sur /pt (seule à avoir « → Avoir »), français tel quel sinon.
   const locale = useLocale()
   const isPt = locale === 'pt'

@@ -12,6 +12,10 @@
 // l'article humidade passait inaperçu) ; l'articleBody du JSON-LD des articles est coupé à 5 000 caractères
 // (app/pt/blog/[slug]/page.tsx) et s'arrête avant la section des coûts de l'article humidade, d'où un contrôle sur les
 // données de l'article ; la carte pintor du hub /pt/precos/ suit le nombre de lignes du guide.
+//
+// Décision du propriétaire du 19/12/2026 (prix sans source retirés, tests/seo/pt-precos-sem-fonte.test.tsx) : les guides
+// /pt/precos/ n'ont plus de tableau de prix, ni les cartes du hub de nombre de services ; l'article humidade ne garde que
+// le prix réel du capoto.
 
 import { describe, it, expect, vi } from 'vitest'
 import type { ReactElement } from 'react'
@@ -23,6 +27,7 @@ import PrecosServicePage, { generateMetadata as metadataPrecos, generateStaticPa
 import PrecosHubPage from '@/app/pt/precos/page'
 import BlogArticlePage from '@/app/pt/blog/[slug]/page'
 import { BLOG_ARTICLES } from '@/lib/data/seo-pages-data'
+import { DATA_PRECOS_SEM_FONTE } from '@/lib/seo/pt-datas'
 
 interface PageRendue {
   /** Conteneur rendu, sans les scripts JSON-LD. */
@@ -81,50 +86,37 @@ describe('décision du 23/10/2026 : façade sur devis', () => {
       .toEqual(['Impermeabilização de fachada completa: entre 15€ e 30€ por m².', 'Pintura de fachada: entre 10€ e 20€ por m².'])
   })
 
-  it('/pt/precos/pintor/ : plus de ligne ni de fourchette de façade, prix intérieurs inchangés', async () => {
+  it('/pt/precos/pintor/ : plus de ligne ni de fourchette de façade, ni, depuis le 19/12/2026, de prix intérieurs', async () => {
     const { texte, frases } = await renderPage(PrecosServicePage({ params: Promise.resolve({ slug: 'pintor' }) }))
     expect(prixDeFachada(frases)).toEqual([])
     expect(texte).not.toContain('Pintura exterior fachada')
     expect(texte).not.toContain('8-15€')
     expect(texte).not.toContain('8 - 15€')
-    for (const [servico, preco] of [
-      ['Pintura interior por m²', '5 - 10€/m²'],
-      ['Pintura de divisão (12-15m²)', '150 - 300€'],
-      ['Pintura apartamento T2 completo', '800 - 1500€'],
-      ['Tratamento anti-humidade + pintura', '15 - 25€/m²'],
-      ['Lacagem de portas (unidade)', '40 - 80€'],
-      ['Aplicação de massa corrida', '5 - 8€/m²'],
-      ['Aplicação de estuque', '10 - 18€/m²'],
-      ['Pintura de teto', '6 - 12€/m²'],
-    ]) {
-      expect(texte).toContain(servico)
-      expect(texte).toContain(preco)
+    for (const preco of ['5 - 10€/m²', '150 - 300€', '800 - 1500€', '15 - 25€/m²', '40 - 80€', '5 - 8€/m²', '10 - 18€/m²', '6 - 12€/m²']) {
+      expect(texte, preco).not.toContain(preco)
     }
     expect(texte).toContain('A pintura de fachadas exteriores não tem preço de tabela')
     // Zone de la page renovação de fachadas étendue aux trois distritos le 28/10/2026.
     expect(texte).toContain('orçamento gratuito (página Renovação de fachadas, nos distritos do Porto, Braga e Aveiro)')
     expect(texte).not.toMatch(/distrito do Porto/)
     const metadata = await metadataPrecos({ params: Promise.resolve({ slug: 'pintor' }) })
-    expect(metadata.description).toContain('8 serviços')
+    expect(metadata.description).not.toMatch(/serviços|\d/)
   })
 
-  it('/pt/precos/ : chaque carte annonce autant de services que le tableau de son guide (pintor : 8), aucun prix de façade', async () => {
+  it('/pt/precos/ : une carte par guide, aucun prix de façade ; plus de nombre de services ni de fourchette depuis le 19/12/2026', async () => {
     const { container, frases } = await renderPage(Promise.resolve(PrecosHubPage()))
     expect(prixDeFachada(frases)).toEqual([])
-    const servicos: Record<string, number> = {}
     for (const { slug } of guidesPrecos()) {
       const carte = container.querySelector(`a[href="/pt/precos/${slug}/"]`)
       expect(carte, slug).not.toBeNull()
-      const rotulo = Array.from(carte?.querySelectorAll('span') ?? []).find((s) => s.textContent === 'Serviços')
-      servicos[slug] = Number(rotulo?.nextElementSibling?.textContent)
-      // La description du guide compte les lignes de son tableau (`${guide.prices.length} serviços`).
+      // Les tableaux des guides sont retirés : la carte ne compte plus leurs lignes, ni leur description.
+      expect(Array.from(carte?.querySelectorAll('span') ?? []).map((s) => s.textContent), slug).not.toContain('Serviços')
       const metadata = await metadataPrecos({ params: Promise.resolve({ slug }) })
-      expect(metadata.description, slug).toContain(`: ${servicos[slug]} serviços`)
+      expect(metadata.description, slug).not.toMatch(/serviços:|\d/)
     }
-    expect(servicos.pintor).toBe(8)
   })
 
-  it('article humidade-parede-causas-reparacao : plus de fourchette de façade, condensação, capilaridade et capoto gardés', async () => {
+  it('article humidade-parede-causas-reparacao : plus de fourchette de façade ; condensação et capilaridade sans prix depuis le 19/12/2026, capoto gardé', async () => {
     const slug = 'humidade-parede-causas-reparacao'
     const { texte, frases, jsonLd } = await renderPage(BlogArticlePage({ params: Promise.resolve({ slug }) }))
     expect(prixDeFachada(frases)).toEqual([])
@@ -136,14 +128,15 @@ describe('décision du 23/10/2026 : façade sur devis', () => {
       expect(corpus).not.toContain('Reparação de infiltrações pontuais')
       expect(corpus).not.toContain('Reparação e pintura de paredes danificadas')
     }
-    expect(texte).toContain('Tratamento de condensação (ventilação, extratores): entre 200€ e 800€.')
-    expect(texte).toContain('Injeção contra capilaridade: entre 50€ e 100€ por metro linear.')
+    expect(texte).not.toContain('entre 200€ e 800€')
+    expect(texte).not.toContain('entre 50€ e 100€')
+    expect(texte).toContain('O tratamento de condensação (ventilação, extratores) e a injeção contra capilaridade não têm preço de tabela')
     // Capoto : prix réel de l'équipe VITFIX depuis le 27/10/2026 (tests/seo/pt-preco-capoto.test.tsx), plus de fourchette 40-80 €.
     expect(texte).not.toContain('entre 40€ e 80€')
     expect(texte).toContain('Isolamento térmico pelo exterior (capoto): nos distritos do Porto, Braga e Aveiro, a equipa VITFIX aplica-o por 53 a 58 € por m², sem IVA, com material e mão de obra')
     expect(texte).toContain('(página Renovação de fachadas da VITFIX, nos distritos do Porto, Braga e Aveiro)')
     expect(texte).toContain('Na fachada, a reparação de fissuras e de infiltrações, a impermeabilização e a pintura não têm preço de tabela')
-    expect(jsonLd).toContain('"dateModified":"2026-10-28"')
+    expect(jsonLd).toContain(`"dateModified":"${DATA_PRECOS_SEM_FONTE}"`)
   })
 
   it('article obras-sem-licenca-portugal : couleur de façade = obra de alteração, coimas du RJUE en vigueur', async () => {
@@ -171,8 +164,8 @@ describe('décision du 23/10/2026 : façade sur devis', () => {
     expect(jsonLd).toContain('"dateModified":"2026-10-23"')
   })
 
-  it('dateModified des deux articles modifiés : 23/10/2026 (humidade : 28/10/2026, prix réel du capoto et zone des trois distritos)', () => {
+  it('dateModified des deux articles modifiés : 23/10/2026 (humidade : prix réel du capoto et zone le 28/10/2026, puis prix sans source retirés)', () => {
     expect(BLOG_ARTICLES.find((a) => a.slug === 'obras-sem-licenca-portugal')?.dateModified).toBe('2026-10-23')
-    expect(BLOG_ARTICLES.find((a) => a.slug === 'humidade-parede-causas-reparacao')?.dateModified).toBe('2026-10-28')
+    expect(BLOG_ARTICLES.find((a) => a.slug === 'humidade-parede-causas-reparacao')?.dateModified).toBe(DATA_PRECOS_SEM_FONTE)
   })
 })
