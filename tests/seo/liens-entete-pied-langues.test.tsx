@@ -249,8 +249,8 @@ describe('destinations retenues', () => {
       espaceArtisan: '/pt/artisan/dashboard',
       espacePro: '/pt/pro/dashboard',
       espaceClient: '/pt/client/dashboard',
-      // Pages légales : celles de la section EN (préfixées par LocaleLink), les pages PT en NL et ES (les pages légales
-      // EN affichent des clés brutes, absentes de locales/en.json).
+      // Pages légales : celles de la section EN (préfixées par LocaleLink), les pages PT en NL et ES (choix du
+      // 31/10/2026, quand les pages légales EN affichaient des clés brutes à la place de leur texte).
       mentionsLegales: locale === 'en' ? '/legal-notices' : '/pt/avisos-legais',
       cgu: locale === 'en' ? '/terms' : '/pt/termos',
       confidentialite: locale === 'en' ? '/privacy' : '/pt/privacidade',
