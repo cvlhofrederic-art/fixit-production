@@ -36,7 +36,7 @@ import { DESCRICAO_MAX, SUFIXO_MARCA, TITULO_MAX, dosDistritos, enumerar, nosDis
 import { TELEFONE_PT_TEXTE } from '@/lib/seo/entite-pt'
 import { prazoDistritoPara, prazoPara } from '@/lib/seo/pt-provas-locais'
 import { comAuditoriaSeo, comChantiersGrelha, comFotosEquipa, comPrecosSemFonte, getAllPtSitemapUrls } from '@/lib/sitemap-pt-pages'
-import { DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_LIGACOES_AGUEDA_TELHADOS, DATA_LIGACOES_DISTRITO, DATA_LIGACOES_FACHADAS_TV, DATA_PONTE_DE_LIMA, DATA_PRECOS_SEM_FONTE, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
+import { DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_FONTES_BLOG, DATA_LIGACOES_AGUEDA_TELHADOS, DATA_LIGACOES_DISTRITO, DATA_LIGACOES_FACHADAS_TV, DATA_PONTE_DE_LIMA, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
 import provas from '@/data/seo/local-proof.json'
 
 const BASE = 'https://vitfix.io'
@@ -294,8 +294,8 @@ describe('dates : DATA_ZONA_DISTRITOS sur les seules pages dont le texte ou les 
       // Page ville d'Águeda réécrite avec la base géographique du concelho (date propre plus récente).
       // Puis, comme les autres pages ville, le bloc des guides de prix sans fourchette (comPrecosSemFonte).
       if (chemin === '/pt/cidade/agueda/') return comPrecosSemFonte(chemin, [DATA_ZONA_DISTRITOS, DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_VIANA_DO_CASTELO].sort((a, b) => a.localeCompare(b)).at(-1)!)
-      // Articles capoto et humidade : réécrits depuis sans prix sans source (leur dateModified).
-      if (chemin.startsWith('/pt/blog/')) return DATA_PRECOS_SEM_FONTE
+      // Articles capoto et humidade : réécrits depuis sans prix sans source, puis introductions sourcées (leur dateModified).
+      if (chemin.startsWith('/pt/blog/')) return DATA_FONTES_BLOG
       const grelha = /^\/pt\/servicos\/(.+)\/$/.exec(chemin)
       const combo = grelha ? getAllPageCombos().find((c) => c.slug === grelha[1]) : undefined
       const data = comFotosEquipa(chemin, DATA_ZONA_DISTRITOS)
@@ -312,9 +312,9 @@ describe('dates : DATA_ZONA_DISTRITOS sur les seules pages dont le texte ou les 
     const memeJour = DATA_LIGACOES_AGUEDA_TELHADOS === DATA_ZONA_DISTRITOS ? agueda.filter((c) => comPrecosSemFonte(c, comAuditoriaSeo(c, DATA_ZONA_DISTRITOS)) === DATA_ZONA_DISTRITOS) : []
     const datadas = urls.filter((u) => u.lastModified === DATA_ZONA_DISTRITOS).map((u) => u.url.replace(BASE, '')).sort((a, b) => a.localeCompare(b))
     expect(datadas).toEqual([...aindaNoDia, ...memeJour].sort((a, b) => a.localeCompare(b)))
-    // Les deux articles ont été réécrits depuis sans prix sans source (DATA_PRECOS_SEM_FONTE).
+    // Les deux articles ont été réécrits depuis sans prix sans source, puis leurs introductions sourcées (DATA_FONTES_BLOG).
     for (const slug of ['capoto-isolamento-termico-quanto-custa', 'humidade-parede-causas-reparacao']) {
-      expect(BLOG_ARTICLES.find((a) => a.slug === slug)?.dateModified, slug).toBe(DATA_PRECOS_SEM_FONTE)
+      expect(BLOG_ARTICLES.find((a) => a.slug === slug)?.dateModified, slug).toBe(DATA_FONTES_BLOG)
     }
   })
 

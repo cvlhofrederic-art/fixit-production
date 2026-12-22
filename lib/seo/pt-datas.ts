@@ -239,6 +239,17 @@ export const DATA_AUDITORIA_SEO = '2026-12-19'
  */
 export const DATA_PRECOS_SEM_FONTE = '2026-12-20'
 
+/**
+ * Introductions du blog sans chiffre ni classement sans source (règle 0.2 : aucune donnée inventée ; réponse du propriétaire
+ * du 22/12/2026, « Source ou retire-les ») : jour de la mise en production de
+ * - onze articles dont une affirmation est sourcée (APA, ADENE, INE) ou retirée, par leur `dateModified`
+ *   (lib/data/seo-pages-data.ts) ; sources et textes exacts : tests/seo/pt-blog-fontes.test.ts ;
+ * - l'index /pt/blog/, qui affiche ces introductions (lib/sitemap-pt-pages.ts).
+ * Jamais antérieure à DATA_PRECOS_SEM_FONTE (test) ; à reporter au jour réel de la fusion, avec la ligne correspondante de
+ * docs/seo/journal-pt.md.
+ */
+export const DATA_FONTES_BLOG = '2026-12-22'
+
 // Les articles de blog portent leur propre date (dateModified, sinon datePublished,
 // lib/data/seo-pages-data.ts) ; `blog` ne vaut que pour l'index /pt/blog/. `paginas` est la date
 // par défaut des pages statiques, surchargée par page dans lib/sitemap-pt-pages.ts.
