@@ -9,7 +9,7 @@ import { PageHead } from '@/components/administrateur-judiciaire/ui/PageHead'
 import { Panel } from '@/components/administrateur-judiciaire/ui/Panel'
 import { Pill } from '@/components/administrateur-judiciaire/ui/Pill'
 import { useToast } from '@/components/administrateur-judiciaire/ui/toast'
-import { ficheRegimeCopro } from '@/lib/administrateur-judiciaire/domain/fondements'
+import { regimeDepuisFondement } from '@/lib/administrateur-judiciaire/domain/fondements'
 import { formatEuros } from '@/lib/administrateur-judiciaire/domain/format'
 import { codeLigneDemo } from '@/lib/administrateur-judiciaire/domain/selection-copropriete'
 import { useCoproCourante } from '@/lib/administrateur-judiciaire/selection'
@@ -82,7 +82,9 @@ const LEDE =
 export function RedressementModule() {
   const { push } = useToast()
   const copro = useCoproCourante('TL')
-  if (ficheRegimeCopro(copro).code !== 'ap291')
+  // Régime lu par regimeDepuisFondement : un mandat ad hoc des art. 29-1 A à 29-1 C n'ouvre plus l'écran de
+  // l'administration provisoire (réponses du référent métier du 18/12/2026, #1021 · c3 A)
+  if (regimeDepuisFondement(copro.fondement) !== 'ap291')
     return (
       <>
         <PageHead eyebrow={EYEBROW} title={TITRE} lede={LEDE} />
