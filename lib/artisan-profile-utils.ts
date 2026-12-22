@@ -30,7 +30,8 @@ export function getMonthName(monthIndex: number, localeCode: string): string {
 // Smart price helper — returns meaningful price info based on service
 // ------------------------------------------------------------------
 export function getSmartPrice(serviceName: string, priceTTC: number): PriceInfo {
-  const n = (serviceName || '').toLowerCase()
+  // « 10 à 20 m » se lit comme « 10 à 20m »
+  const n = (serviceName || '').toLowerCase().replace(/(\d)\s+m\b/g, '$1m')
 
   // ── PT: parseServiceTag a priorité — si [unit:x|min:y|max:z] présent, géré ailleurs ──
 
@@ -234,24 +235,14 @@ export function getSmartPrice(serviceName: string, priceTTC: number): PriceInfo 
   return { type: 'devis', label: 'Sur devis' }
 }
 
-// Calcule une estimation de prix selon la quantité saisie, dans la langue de la fiche (loc)
-export function calculateEstimatedPrice(priceInfo: PriceInfo, qty: number, loc: string): string {
-  if (!qty || qty <= 0) return ''
-  const match = priceInfo.label.match(/([\d,]+)\s*[–\-]\s*([\d,]+)/)
-  if (!match) return priceInfo.label
-  const low  = parseFloat(match[1].replace(',', '.'))
-  const high = parseFloat(match[2].replace(',', '.'))
-  const totalLow  = Math.round(low  * qty)
-  const totalHigh = Math.round(high * qty)
-  const unit = priceInfo.type === 'per_ml' ? 'ml' : 'm²'
-  return `${totalLow} – ${totalHigh}€ ${loc === 'pt' ? 'para' : 'pour'} ${qty} ${unit}`
-}
-
 // ── Multi-service helpers ──────────────────────────────────────────
+// Unités de l'écran des prestations BTP, ramenées à celles de la fiche.
+const UNITES_BTP: Record<string, string> = { 'm²': 'm2', 'm³': 'm3', u: 'unite', t: 'tonne', h: 'heure' }
+
 export function parseServiceTag(service: any): { unit: string; min: number; max: number } | null {
   const match = (service.description || '').match(/\[unit:([^|]+)\|min:([\d.]+)\|max:([\d.]+)\]/)
   if (match) {
-    return { unit: match[1], min: parseFloat(match[2]), max: parseFloat(match[3]) }
+    return { unit: UNITES_BTP[match[1]] ?? match[1], min: parseFloat(match[2]), max: parseFloat(match[3]) }
   }
   return null
 }
@@ -272,25 +263,110 @@ export const UNIT_LABELS_PT: Record<string, string> = {
   pce: 'pç', ens: 'cj', sac: 'saco', rl: 'rolo', palette: 'palete', benne: 'contentor', camion: 'camião', jour: 'dia', semaine: 'semana',
 }
 
+/** « 25 – 40€ », ou « 40€ » pour un prix unique. */
+export const fourchette = (min: number, max: number) => (min === max ? `${min}€` : `${min} – ${max}€`)
+
+/** Prix du catalogue avec son unité, dans la langue de la fiche (loc) : « 25 – 40€/m² », « 120€ ». */
+export function prixCatalogue({ unit, min, max }: { unit: string; min: number; max: number }, loc: string): string {
+  const libelles = loc === 'pt' ? UNIT_LABELS_PT : UNIT_LABELS
+  const unite = unit === 'unite' || unit === 'arbre' ? 'u' : libelles[unit] ?? unit
+  return unite ? `${fourchette(min, max)}/${unite}` : fourchette(min, max)
+}
+
+type PrestationCatalogue = { name: string; description?: string | null; price_ttc?: number | null }
+
+/** Une haie se mesure ; un arbre, non. */
+const seMesure = (service: PrestationCatalogue) => ['m2', 'ml'].includes(parseServiceTag(service)?.unit ?? '')
+
+/** Hauteurs d'arbre à proposer pour une prestation dont le nom ne dit pas la taille ; aucune si elle se mesure (une haie). */
+export function hauteursProposees(service: PrestationCatalogue): PriceTier[] | undefined {
+  return seMesure(service) ? undefined : getSmartPrice(service.name, 0).tiers
+}
+
+const TYPES_DE_PRIX: Record<string, PriceInfo['type']> = { m2: 'per_sqm', ml: 'per_ml', heure: 'hourly' }
+
+/** Prix montré à l'étape du motif : celui du catalogue ; sans étiquette de prix, le barème tiré du nom. */
+export function prixDuMotif(service: PrestationCatalogue, loc: string): PriceInfo {
+  const tag = parseServiceTag(service)
+  const bareme = getSmartPrice(service.name, service.price_ttc ?? 0)
+  if (!tag) return bareme
+  if (tag.max > 0) return { type: TYPES_DE_PRIX[tag.unit] ?? 'fixed', label: prixCatalogue(tag, loc) }
+  return hauteursProposees(service) ? bareme : { type: 'devis', label: 'Sur devis' }
+}
+
+/** Prestations d'élagage : l'étape du motif les réunit en une seule carte. */
+export const estElagage = (nom: string) => ['élagage', 'elagage', 'elaguage'].some((mot) => nom.toLowerCase().includes(mot))
+
+/**
+ * Prestation pour une hauteur d'arbre, parmi celles de la carte choisie : celle de cette hauteur, à défaut une qui les
+ * vaut toutes (la prestation choisie d'abord).
+ */
+export function prestationDeHauteur<T extends PrestationCatalogue & { id: string }>(catalogue: T[], idChoisi: string | undefined, hauteur: PriceTier): T | undefined {
+  const choisie = catalogue.filter((prestation) => prestation.id === idChoisi)
+  const carte = choisie.some((prestation) => estElagage(prestation.name)) ? [...choisie, ...catalogue.filter((prestation) => estElagage(prestation.name))] : choisie
+  const arbres = carte.filter((prestation) => !seMesure(prestation))
+  return arbres.find((prestation) => getSmartPrice(prestation.name, 0).label === `${hauteur.price}/u`)
+    ?? arbres.find((prestation) => hauteursProposees(prestation))
+}
+
+// Un forfait ou un temps passé se chiffre sans quantité ; la fiche la demande pour toute autre unité.
+const SANS_QUANTITE = ['forfait', 'heure', 'jour', 'semaine']
+
 export function getServiceEstimate(service: any, qty: string): { minVal: number; maxVal: number; needsQty: boolean; unit: string } {
   const tag = parseServiceTag(service)
   if (tag) {
-    const needsQty = ['m2', 'ml', 'arbre', 'tonne', 'unite', 'm3', 'kg', 'lot'].includes(tag.unit)
+    const needsQty = !SANS_QUANTITE.includes(tag.unit)
     const q = parseFloat(qty) || 0
     if (needsQty && q > 0) return { minVal: Math.round(tag.min * q * 100) / 100, maxVal: Math.round(tag.max * q * 100) / 100, needsQty, unit: tag.unit }
     return { minVal: tag.min, maxVal: tag.max, needsQty, unit: tag.unit }
   }
-  // Fallback: getSmartPrice label
+  // Sans étiquette, le barème du nom : « 1 600 – 3 000€/u », « 0,80 – 1,80€/m² »
   const info = getSmartPrice(service.name, service.price_ttc)
-  const rm = info.label.match(/([\d,]+)\s*[–\-]\s*([\d,]+)/)
-  if (rm) {
-    const mn = parseFloat(rm[1].replace(',', '.')), mx = parseFloat(rm[2].replace(',', '.'))
+  const [mn, mx] = info.label.split('€')[0].split('–').map((borne) => parseFloat(borne.replace(/\s/g, '').replace(',', '.')))
+  if (mx) {
     const needsQty = info.type === 'per_sqm' || info.type === 'per_ml'
     const q = parseFloat(qty) || 0
     if (needsQty && q > 0) return { minVal: Math.round(mn * q), maxVal: Math.round(mx * q), needsQty, unit: info.type === 'per_ml' ? 'ml' : 'm2' }
     return { minVal: mn, maxVal: mx, needsQty, unit: info.type === 'per_ml' ? 'ml' : 'm2' }
   }
   return { minVal: service.price_ttc || 0, maxVal: service.price_ttc || 0, needsQty: false, unit: 'forfait' }
+}
+
+/** Unité à compter pour chiffrer une prestation (« m2 », « sac ») ; null pour un forfait ou un temps passé. */
+export function uniteDemandee(service: PrestationCatalogue): string | null {
+  const { needsQty, unit } = getServiceEstimate(service, '')
+  return needsQty ? unit : null
+}
+
+/** « 50 m² », « 10 sac » ; vide si la prestation ne se compte pas ou si sa quantité manque. */
+export function quantiteAvecUnite(service: PrestationCatalogue, quantite: string, loc: string): string {
+  const unite = uniteDemandee(service)
+  if (!unite || !(parseFloat(quantite) > 0)) return ''
+  return `${quantite} ${(loc === 'pt' ? UNIT_LABELS_PT : UNIT_LABELS)[unite] ?? unite}`
+}
+
+/**
+ * Estimation d'une demande, la même à l'écran et à l'envoi : une prestation « Sur devis », ou dont la quantité n'est pas
+ * donnée, n'y compte pas (estimation partielle).
+ */
+export function estimationDemande<T>(prestations: T[], quantiteDe: (prestation: T) => string): { min: number; max: number; partielle: boolean } {
+  let min = 0, max = 0, partielle = false
+  for (const prestation of prestations) {
+    const quantite = quantiteDe(prestation)
+    const { minVal, maxVal, needsQty } = getServiceEstimate(prestation, quantite)
+    if (maxVal === 0 || (needsQty && !(parseFloat(quantite) > 0))) {
+      partielle = true
+      continue
+    }
+    min += minVal
+    max += maxVal
+  }
+  return { min, max, partielle }
+}
+
+/** Prestation qui porte la demande d'un panier : une seule à valider par le pro suffit à soumettre le tout à son accord. */
+export function prestationPorteuse<T extends { validation_auto?: boolean | null }>(panier: T[]): T | undefined {
+  return panier.find((prestation) => prestation.validation_auto === false) ?? panier[0]
 }
 
 // ── Service categories ──────────────────────────────────────────────

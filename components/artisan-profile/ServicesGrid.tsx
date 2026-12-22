@@ -6,8 +6,13 @@ import {
   getSmartPrice,
   parseServiceTag,
   cleanServiceDesc,
+  fourchette,
+  prixCatalogue,
+  uniteDemandee,
   getServiceEstimate,
+  estimationDemande,
   getServiceEmoji,
+  prestationPorteuse,
   UNIT_LABELS,
   UNIT_LABELS_PT,
 } from '@/lib/artisan-profile-utils'
@@ -131,19 +136,10 @@ export function ServicesGrid({
                           <p className="text-gray-600 text-sm mb-3">{cleanServiceDesc(service)}</p>
                           <div className="flex items-center justify-between">
                             {tag ? (
-                              tag.min === 0 && tag.max === 0 ? (
+                              tag.max === 0 ? (
                                 <span className="inline-flex items-center gap-1 text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 px-2 py-1 rounded-full">{isPt ? 'Sob orçamento' : 'Sur devis'}</span>
-                              ) : tag.unit === 'm2' ? (
-                                <span className="text-sm font-semibold text-yellow">{tag.min} – {tag.max}€/m²</span>
-                              ) : tag.unit === 'ml' ? (
-                                <span className="text-sm font-semibold text-yellow">{tag.min} – {tag.max}€/ml</span>
-                              ) : tag.unit === 'heure' ? (
-                                <span className="text-sm font-semibold text-yellow">{tag.min} – {tag.max}€/h</span>
                               ) : (
-                                <span className="text-sm font-bold text-yellow">
-                                  {tag.min === tag.max ? `${tag.min}€` : `${tag.min} – ${tag.max}€`}
-                                  {tag.unit === 'arbre' ? '/u' : tag.unit === 'tonne' ? '/t' : ''}
-                                </span>
+                                <span className={`text-sm ${['m2', 'ml', 'heure'].includes(tag.unit) ? 'font-semibold' : 'font-bold'} text-yellow`}>{prixCatalogue(tag, locale)}</span>
                               )
                             ) : (
                               <>
@@ -186,21 +182,24 @@ export function ServicesGrid({
               <div className="space-y-3 mb-5">
                 {selectedServices.map(svc => {
                   const tag = parseServiceTag(svc)
-                  const needsQty = tag ? ['m2', 'ml', 'arbre', 'tonne', 'unite', 'm3', 'kg', 'lot'].includes(tag.unit) : false
+                  const unite = uniteDemandee(svc)
                   const qty = serviceQuantities[svc.id] || ''
                   const { minVal, maxVal } = getServiceEstimate(svc, qty)
-                  const unitLbl = tag ? (libellesUnites[tag.unit] || tag.unit) : ''
-                  const isDevis = tag ? (tag.min === 0 && tag.max === 0) : false
+                  const unitLbl = unite ? (libellesUnites[unite] || unite) : ''
+                  const isDevis = maxVal === 0
                   return (
                     <div key={svc.id} className="bg-gray-50 rounded-xl p-4">
                       <div className="flex justify-between items-start mb-2">
                         <span className="font-semibold text-sm">{getServiceEmoji(svc.name)} {svc.name}</span>
                         <button
-                          onClick={() => setSelectedServices(prev => prev.filter(s => s.id !== svc.id))}
+                          onClick={() => {
+                            setSelectedServices(prev => prev.filter(s => s.id !== svc.id))
+                            setServiceQuantities(q => ({ ...q, [svc.id]: '' }))
+                          }}
                           className="text-red-400 hover:text-red-600 text-xs ml-2 flex-shrink-0"
                         >{t('Retirer', 'Remover')}</button>
                       </div>
-                      {needsQty && (
+                      {unite && (
                         <div className="mt-2">
                           <div className="flex items-center gap-2">
                             <span className="text-xs text-gray-500">{t(`Quantité (${unitLbl}) :`, `Quantidade (${unitLbl}):`)}</span>
@@ -208,7 +207,7 @@ export function ServicesGrid({
                               type="number"
                               value={qty}
                               onChange={e => setServiceQuantities(q => ({ ...q, [svc.id]: e.target.value }))}
-                              placeholder={`ex: ${tag?.unit === 'arbre' ? '3' : tag?.unit === 'tonne' ? '2' : '50'}`}
+                              placeholder={`ex: ${unite === 'arbre' ? '3' : unite === 'tonne' ? '2' : '50'}`}
                               min="1" step="1"
                               className="w-24 border-2 border-gray-200 rounded-lg px-2 py-1 text-sm focus:border-yellow focus:outline-none"
                             />
@@ -220,12 +219,12 @@ export function ServicesGrid({
                       <div className="text-right mt-2">
                         {isDevis ? (
                           <span className="text-blue-600 text-sm font-semibold">{isPt ? 'Sob orçamento' : 'Sur devis'}</span>
-                        ) : needsQty && !qty ? (
+                        ) : unite && !(parseFloat(qty) > 0) ? (
                           <span className="text-gray-400 text-xs">{t('Renseignez la quantité pour une estimation', 'Indique a quantidade para obter uma estimativa')}</span>
                         ) : (
                           <span className="text-yellow font-bold text-sm">
-                            {tag && tag.min === tag.max ? `${tag.min}€` : `${minVal} – ${maxVal}€`}
-                            {tag && tag.unit !== 'forfait' && !needsQty ? `/${tag.unit === 'arbre' ? 'u' : tag.unit === 'tonne' ? 't' : uniteDuPrix(tag.unit)}` : ''}
+                            {fourchette(minVal, maxVal)}
+                            {tag && tag.unit !== 'forfait' && !unite ? `/${uniteDuPrix(tag.unit)}` : ''}
                           </span>
                         )}
                       </div>
@@ -236,24 +235,14 @@ export function ServicesGrid({
 
               {/* Total */}
               {(() => {
-                let totalMin = 0, totalMax = 0, hasDevis = false, hasUnknown = false
-                for (const svc of selectedServices) {
-                  const tag = parseServiceTag(svc)
-                  if (tag && tag.min === 0 && tag.max === 0) { hasDevis = true; continue }
-                  const needsQty = tag ? ['m2', 'ml', 'arbre', 'tonne', 'unite', 'm3', 'kg', 'lot'].includes(tag.unit) : false
-                  const qty = serviceQuantities[svc.id] || ''
-                  if (needsQty && !qty) { hasUnknown = true; continue }
-                  const { minVal, maxVal } = getServiceEstimate(svc, qty)
-                  totalMin += minVal
-                  totalMax += maxVal
-                }
+                const { min: totalMin, max: totalMax, partielle } = estimationDemande(selectedServices, (svc) => serviceQuantities[svc.id] || '')
                 const hasTotal = totalMin > 0 || totalMax > 0
                 return (
                   <div className="bg-amber-50 border-2 border-yellow rounded-xl p-4 mb-5">
                     {hasTotal ? (
                       <>
                         <p className="text-gray-700 text-sm mb-1">
-                          {hasUnknown || hasDevis
+                          {partielle
                             ? t('Estimation partielle (sans les éléments non renseignés) :', 'Estimativa parcial (sem os elementos não indicados):')
                             : t('Votre intervention est estimée entre :', 'A sua intervenção está estimada entre:')}
                         </p>
@@ -261,7 +250,7 @@ export function ServicesGrid({
                           {totalMin.toLocaleString(dateFmtLocale)} € – {totalMax.toLocaleString(dateFmtLocale)} €
                           <span className="text-sm font-normal text-gray-500 ml-2">{t('TTC', 'c/ IVA')}</span>
                         </p>
-                        {(hasUnknown || hasDevis) && <p className="text-xs text-gray-500 mt-1">{t('+ montants non estimés', '+ valores não estimados')}</p>}
+                        {partielle && <p className="text-xs text-gray-500 mt-1">{t('+ montants non estimés', '+ valores não estimados')}</p>}
                         <p className="text-xs text-gray-500 mt-3 leading-relaxed">
                           {t(
                             '* Ceci est une estimation indicative. Le montant final dépendra des conditions d\'accès au chantier, de la complexité des travaux et d\'autres détails à clarifier avec l\'artisan. Des frais supplémentaires peuvent être appliqués.',
@@ -279,7 +268,7 @@ export function ServicesGrid({
               <button
                 onClick={() => {
                   setShowEstimateModal(false)
-                  setSelectedService(selectedServices[0] || null)
+                  setSelectedService(prestationPorteuse(selectedServices) || null)
                   setSelectedDate(null)
                   setSelectedSlot(null)
                   // Pre-fill form with connected user data
@@ -298,7 +287,8 @@ export function ServicesGrid({
                   setStep('calendar')
                   window.scrollTo({ top: 0, behavior: 'smooth' })
                 }}
-                className="w-full bg-yellow hover:bg-yellow-light text-gray-900 py-3.5 rounded-xl font-bold text-lg transition"
+                disabled={selectedServices.length === 0}
+                className="w-full bg-yellow hover:bg-yellow-light text-gray-900 py-3.5 rounded-xl font-bold text-lg transition disabled:opacity-50"
               >
                 ✅ {t('Oui, je prends rendez-vous', 'Sim, quero marcar')}
               </button>

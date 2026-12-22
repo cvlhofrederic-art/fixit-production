@@ -34,8 +34,9 @@ export const createBookingSchema = z.object({
   duration_minutes: z.number().int().min(15).max(480).default(60),
   address: z.string().max(500).optional(),
   notes: z.string().max(2000).optional(),
-  price_ht: z.number().min(0).max(100000).optional(),
-  price_ttc: z.number().min(0).max(100000).optional(),
+  // Estimation calculée par la fiche : une grande surface dépasse vite 100 000 €.
+  price_ht: z.number().min(0).max(10_000_000).optional(),
+  price_ttc: z.number().min(0).max(10_000_000).optional(),
   status: z.enum(['pending', 'confirmed', 'cancelled', 'completed']).default('pending'),
 })
 
