@@ -178,6 +178,11 @@ couverte, Frédéric le traite à part.
 - avec une fiche : `artisan-photos/<fiche>/…`, `profile-photos/profiles/<fiche>/…` et `profile-photos/logos/<fiche>/…` ;
 - suivi GPS (seau `tracking`) : les entrées `proprietaires/<compte>/<jeton>` et chaque session `<jeton>.json` qu'elles
   désignent, effacée seulement si son champ `artisan_user_id` vaut `<compte>` ;
+- compte d'une société BTP (pas un salarié) : `documents-salaries/<compte>/…` (documents des salariés, migration
+  20261204 : `{société}/{fiche employé}/{document}.{ext}`, ou `{société}/entreprise/…` pour ceux de l'entreprise) et
+  `contas-btp/<compte>/…` (justificatifs des contas, migration 20261204c : `{société}/{conta}_{fichier}.{ext}`) ;
+- compte d'une société BTP (pas un salarié) : `documents-obra/<compte>/…` (documents d'obra pour l'équipe, migration
+  20261218 : `{société}/{obra}_{document}.{ext}`) ;
 - jamais `syndic-ged/`, `syndic-interventions/` ni `syndic-logos/` (données des cabinets), ni un autre seau.
 
 Salarié d'une société (`app_metadata.company_id` : le compte du gérant, `<societe>`, différent de `<compte>`) :
@@ -397,6 +402,9 @@ delete from public.conversations where artisan_id = '<compte>' or contact_id = '
 update public.conversation_messages set sender_id = null where sender_id = '<compte>';
 delete from public.pointages_btp where owner_id = '<compte>';
 delete from public.dc4_btp where owner_id = '<compte>';
+-- documents d'obra pour l'équipe (migration 20261218) : ils retiennent leur obra ; leurs fichiers (seau
+-- documents-obra, dossier <compte>/) sont relevés par la requête 1 et effacés à l'étape 5
+delete from public.documents_obra_btp where owner_id = '<compte>';
 delete from public.chantiers_btp where owner_id = '<compte>'
   and not exists (select 1 from public.devis d where d.chantier_id = chantiers_btp.id)
   and not exists (select 1 from public.factures f where f.chantier_id = chantiers_btp.id)
@@ -607,6 +615,11 @@ where (
         and split_part(o.name, '/', 2) = p.fiche)
     or (o.bucket_id = 'tracking' and (o.name like 'proprietaires/' || p.compte || '/%'
         or o.name in (select jeton || '.json' from index_suivi)))
+    -- documents des salariés (migration 20261204) et justificatifs des contas (migration 20261204c) : ceux de la
+    -- société, jamais avec le compte d'un salarié
+    or (o.bucket_id in ('documents-salaries', 'contas-btp') and p.societe = '' and split_part(o.name, '/', 1) = p.compte)
+    -- documents d'obra pour l'équipe (migration 20261218) : ceux de la société, jamais avec le compte d'un salarié
+    or (o.bucket_id = 'documents-obra' and p.societe = '' and split_part(o.name, '/', 1) = p.compte)
   )
   and not exists (select 1 from proteges where position(o.name in proteges.valeurs) > 0)
 order by o.bucket_id, o.name;

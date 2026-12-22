@@ -5,26 +5,82 @@ Logiciel du syndic judiciaire / administrateur provisoire de copropriété (loi 
 **« VitFix Syndic Judiciaire » v0.13.1** (application React autonome de 76 écrans).
 
 - Route : `/administrateur-judiciaire` (et `/fr/…`, `/pt/…` par réécriture). Navigation interne par ancre (`#cockpit`, `#mandats`…).
-- Accès : réservé aux comptes **syndic** (`role` = `syndic` ou `syndic_*` dans `app_metadata`) et au `super_admin`
-  (`middleware.ts`). Non connecté → connexion syndic (`/syndic/login`, qui ramène ensuite au tableau de bord syndic :
-  rouvrir l'adresse de la succursale) ; autre rôle → `/auth/login`, qui renvoie vers son propre espace.
-  Tests : `tests/administrateur-judiciaire/acces-middleware.test.ts`.
+- Accès : **réservé aux cabinets autorisés** (voir « Accès réservé au cabinet » ci-dessous). Premier barrage par le rôle
+  dans `middleware.ts` (comptes `syndic`, `syndic_*` et `super_admin`) : non connecté → connexion syndic
+  (`/syndic/login`, qui ramène ensuite au tableau de bord syndic : rouvrir l'adresse de la succursale) ; autre rôle →
+  `/auth/login`, qui renvoie vers son propre espace. Tests : `tests/administrateur-judiciaire/acces-middleware.test.ts`.
 - Activation : `lib/administrateur-judiciaire/flag.ts` — `ADMINISTRATEUR_JUDICIAIRE_LIVE = true` : la route est
   servie en production (derrière la connexion ci-dessus). Le repasser à `false` la retire (404 en production,
   accessible en développement) sans supprimer de code.
 - Jamais indexée (`robots` noindex + en-tête `X-Robots-Tag`).
-- Données : base locale du navigateur (IndexedDB via Dexie, base `vitfix-administrateur-judiciaire`), mode
-  **démonstration** (date figée au 04/06/2026, jeu de données de démo) ou **données réelles** (date du jour, base vide).
+- Données : base locale du navigateur (IndexedDB via Dexie), mode **démonstration** (date figée au 04/06/2026, jeu de
+  données de démo) ou **données réelles** (date du jour, base vide).
+  - Une base **par compte et par mode** (décision du 16/12/2026) : `vitfix-aj-reel-<empreinte>` et
+    `vitfix-aj-demo-<empreinte>`, l'empreinte étant un SHA-256 tronqué de l'identifiant du compte, vérifié par le serveur
+    (`supabase.auth.getUser()`) à chaque montage de `ChargeurApplication`. Sans compte vérifié, aucune base n'est ouverte.
+    `lib/administrateur-judiciaire/db/base-active.ts` fixe le nom avant le chargement de `db/schema.ts`.
+  - L'ancienne base commune `vitfix-administrateur-judiciaire` n'est ni ouverte, ni copiée, ni supprimée : elle reste sur
+    le poste (retour arrière : l'ancien code la rouvre). Le mode est enregistré sous la clé `vitfix.aj.mode.v2` ; la clé
+    `vitfix.aj.mode` de l'ancien code n'est ni lue ni écrite, pour qu'il retrouve son mode avec sa base.
+  - Changer de mode n'efface rien. Aucune fonction ne vide une base de données réelles (`db/reset.ts`). « Restaurer la
+    démonstration » (écran Compte › Sauvegarde, en démonstration) ne vide que la base de démonstration du compte.
+  - Sauvegarde (écran Compte › Sauvegarde, mode réel) : export de toutes les tables dans un fichier chiffré (AES-GCM 256,
+    clé PBKDF2-SHA-256 à 600 000 itérations, phrase de passe de 12 caractères au minimum, sans récupération), import
+    seulement dans une base vide, de même version, du même compte et du même mode, en une transaction
+    (`db/sauvegarde.ts`, `domain/sauvegarde/`). Le test `sauvegarde-base.test.ts` porte la liste FIGÉE des tables : la
+    mettre à jour à chaque nouvelle version de la base, et refaire un export après chaque montée de version.
+  - Stockage persistant (`navigator.storage.persist()`) demandé en mode réel, sans attendre la réponse du navigateur
+    pour afficher le module ; état affiché dans l'écran Sauvegarde.
   Aucune donnée n'est envoyée au serveur à ce stade, sauf la boucle prestataire ci-dessous.
 - Boucle prestataire (écran « Ordres de service ») : « Envoyer au prestataire » transmet une intervention à un
   prestataire Vitfix du cabinet (fiche `syndic_artisans` avec compte), **réellement, même en mode démonstration** :
   mission `syndic_missions` sans signalement (`demandeur_role = 'administrateur_judiciaire'`), ordre de mission dans
   Messagerie > Pro du prestataire (`metadata.origine`, numéro `reference_aj`), comme une mission du Syndic v54. Le
   statut, les échanges et les documents du prestataire reviennent dans « Suivi prestataire » (rafraîchi toutes les
-  15 s). Route `app/api/administrateur-judiciaire/ordres-prestataire` (cookie, rôle syndic ou super admin), règles
+  15 s). Route `app/api/administrateur-judiciaire/ordres-prestataire` (cookie, accès réservé au cabinet), règles
   dans `lib/administrateur-judiciaire/ordres-prestataire.ts` ; côté client, seuls des types sont importés de
   `lib/syndic/`. Tests : `tests/api/administrateur-judiciaire-ordres-prestataire.test.ts`,
   `tests/administrateur-judiciaire/ordres-service-vitfix.test.tsx`.
+
+## Accès réservé au cabinet
+
+Contrôle serveur unique (`lib/administrateur-judiciaire/acces-cabinet-serveur.ts`, règle pure dans
+`acces-cabinet.ts`), appliqué dans le layout de la page et dans les trois routes d'API (`agent`, `outils`,
+`ordres-prestataire`). Relu à chaque appel, sans cache. Entrent :
+
+- le super administrateur de la plateforme **vérifié** par `isSuperAdmin` (rôle `super_admin` ET e-mail de la liste
+  `ADMIN_EMAIL` / `ADMIN_EMAIL_2`), jamais en « vue en tant que » : même règle que Vitfix Signal (décision du
+  11/11/2026, `lib/vitfixsignal/acces-espace.ts`) ;
+- le titulaire d'un cabinet (rôle `syndic`) : son identifiant est le cabinet, qui doit figurer dans la liste ;
+- un collaborateur (rôle `syndic_*`) : ligne **active** de `syndic_team_members` ET `app_metadata.cabinet_id` égal au
+  cabinet de cette ligne (aucun repli sur la ligne seule ni sur l'identifiant du compte), cabinet dans la liste.
+
+Refus : la page renvoie vers `/fr/auth/login/` (qui renvoie un compte connecté vers son espace, aucune page neuve) ;
+une route répond 401 sans session ou pour un rôle hors syndic (comme avant), 403 `acces_refuse` pour un compte refusé.
+Chaque refus est journalisé avec son motif (`logger`, sans donnée personnelle), dont `membre_sans_cabinet` pour un
+compte `syndic_*` sans `cabinet_id`. Le garde de la page n'est pas une frontière de sécurité (application cliente,
+données dans le navigateur) : seules les routes protègent des données.
+
+**Liste fermée** : variable `AJ_CABINETS_AUTORISES`, identifiants (UUID) des comptes titulaires séparés par des
+virgules. Aucune valeur dans le dépôt (ni `wrangler.toml`, ni constante). Absente ou vide : le module n'est ouvert à
+aucun cabinet, seul le super administrateur vérifié entre. Pour la poser ou la modifier (personne ayant l'accès
+Cloudflare, valeur saisie à l'invite, jamais dans un fichier suivi) :
+
+```bash
+npx wrangler secret put AJ_CABINETS_AUTORISES
+```
+
+Ne jamais déclarer ce nom aussi dans `[vars]` (un secret et une variable de même nom se heurtent au déploiement,
+cf. `wrangler.toml`). Vérifier avant que le nom n'apparaît ni dans `[vars]` de `wrangler.toml` ni dans les `vars:` de
+`.github/workflows/deploy-cloudflare.yml` ; `npx wrangler secret list` montre seulement s'il existe déjà comme secret.
+
+En local, un compte syndic de développement n'ouvre plus le module par son seul rôle : poser l'UUID du compte titulaire
+de test dans `AJ_CABINETS_AUTORISES` de `.env.local` (`next dev`) ou de `.dev.vars` (`wrangler dev` / OpenNext), ou se
+connecter en super administrateur dont l'e-mail figure dans `ADMIN_EMAIL`. Sinon, le compte est renvoyé vers son
+espace.
+
+Tests : `tests/administrateur-judiciaire/acces-cabinet.test.ts`, `acces-cabinet-serveur.test.ts`, `acces-page.test.tsx`,
+`tests/api/administrateur-judiciaire-{agent,outils,ordres-prestataire}.test.ts`.
 
 ## Isolement (« ne pas mélanger »)
 

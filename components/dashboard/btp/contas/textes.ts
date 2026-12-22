@@ -73,7 +73,7 @@ const DEFINITIONS = {
   nifAPresenter: { pt: (nif: string) => `NIF a indicar na caixa: ${nif}`, fr: (nif: string) => `NIF à donner en caisse : ${nif}` },
   aideSansNif: {
     pt: 'Sem o NIF da empresa, o IVA não se recupera e a despesa pode não ser aceite pelo contabilista. Peça sempre a fatura com o NIF. Cartão de frota ou Via Verde: a fatura mensal traz o NIF, deixe a opção assinalada.',
-    fr: 'Sans facture au nom de la société, la TVA ne se récupère pas. Demandez toujours une facture au nom de la société. Carte carburant ou télépéage : la facture mensuelle est au nom de la société, laissez la case cochée.',
+    fr: 'Sans facture au nom de la société, la TVA ne se récupère pas : demandez-la toujours. Laissez la case cochée pour une carte carburant ou un télépéage (facture mensuelle au nom de la société), et pour un ticket de péage ou de parking où vous avez inscrit le nom et l’adresse de la société dans la case prévue.',
   },
   aideRepas: {
     pt: 'Refeição paga, com fatura. O subsídio de refeição diário está na ficha do colaborador (Equipas): não o registe aqui.',
@@ -90,6 +90,15 @@ const DEFINITIONS = {
   // Carte
   rembourseLe: { pt: (d: string) => `Reembolsado a ${d}`, fr: (d: string) => `Remboursé le ${d}` },
   marquerRembourse: { pt: 'Marcar como reembolsado', fr: 'Marquer comme remboursé' },
+  rembourseFige: {
+    pt: 'Conta reembolsada: o valor, a data, quem pagou e o colaborador ficam bloqueados. Para os alterar, anule primeiro o reembolso.',
+    fr: 'Dépense remboursée : montant, date, payeur et employé sont bloqués. Pour les changer, annulez d’abord le remboursement.',
+  },
+  confirmerRemboursementSansJustificatif: {
+    pt: 'Esta conta não tem comprovativo: a despesa pode não ser aceite pelo contabilista e o reembolso pode ser considerado rendimento do colaborador. Reembolsar mesmo assim?',
+    fr: 'Cette dépense n’a pas de justificatif : sa déduction peut être refusée et l’URSSAF peut réintégrer son remboursement dans l’assiette des cotisations. Rembourser quand même ?',
+  },
+  rembourserQuandMeme: { pt: 'Reembolsar mesmo assim', fr: 'Rembourser quand même' },
   annulerRemboursement: { pt: 'Anular reembolso', fr: 'Annuler le remboursement' },
   modifier: { pt: 'Editar', fr: 'Modifier' },
   supprimer: { pt: 'Apagar', fr: 'Supprimer' },
@@ -149,6 +158,10 @@ const MESSAGES: Record<string, { pt: string; fr: string }> = {
   rembourse_annuler_avant: {
     pt: 'Conta já reembolsada: anule primeiro o reembolso para a apagar ou retirar um comprovativo.',
     fr: 'Dépense déjà remboursée : annulez d’abord le remboursement pour la supprimer ou retirer un justificatif.',
+  },
+  rembourse_montant_fige: {
+    pt: 'Conta já reembolsada: o valor, a data e o colaborador já não mudam. Anule primeiro o reembolso.',
+    fr: 'Dépense déjà remboursée : montant, date et employé ne changent plus. Annulez d’abord le remboursement.',
   },
   rembourse_paye_societe: {
     pt: 'Conta já reembolsada ao colaborador: anule primeiro o reembolso para indicar que foi paga pela empresa.',

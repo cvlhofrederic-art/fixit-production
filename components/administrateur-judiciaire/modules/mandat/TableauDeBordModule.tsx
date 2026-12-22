@@ -24,7 +24,11 @@ import { naviguerVers } from '@/components/administrateur-judiciaire/shell/navig
 import { useRoleCabinet } from '@/components/administrateur-judiciaire/shell/RoleCabinetContext'
 import { surActivationClavier } from '@/components/administrateur-judiciaire/ui/clavier'
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
-import { IndicateursMandat, StatutEtIndicateurs } from '@/components/administrateur-judiciaire/ui/IndicateursMandat'
+import {
+  IndicateursMandat,
+  StatutEtIndicateurs,
+  teinteStatutMandat,
+} from '@/components/administrateur-judiciaire/ui/IndicateursMandat'
 import { Kpis } from '@/components/administrateur-judiciaire/ui/Kpis'
 import { Panel } from '@/components/administrateur-judiciaire/ui/Panel'
 import { Pill } from '@/components/administrateur-judiciaire/ui/Pill'
@@ -562,7 +566,7 @@ export function TableauDeBordModule() {
               </div>
               <div />
               <StatutEtIndicateurs>
-                <Pill kind={copro.pill}>{copro.statut}</Pill>
+                <Pill kind={teinteStatutMandat(copro)}>{copro.statut}</Pill>
                 <IndicateursMandat copro={copro} />
               </StatutEtIndicateurs>
             </div>

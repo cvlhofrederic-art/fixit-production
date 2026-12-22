@@ -393,11 +393,10 @@ export function DossierSuiviModal({ dossier, onClose, onSave }: DossierSuiviModa
             </div>
           )}
         </div>
+        {/* Grille dans aj-correctifs.css : une colonne sur petit téléphone (#996 · c1). */}
         <div
+          className="vfx-grille-dossier-donnees"
           style={{
-            display: 'grid',
-            gridTemplateColumns: '1fr 1fr',
-            gap: 16,
             marginBottom: 16,
           }}
         >
@@ -493,6 +492,7 @@ export function DossierSuiviModal({ dossier, onClose, onSave }: DossierSuiviModa
                 key={index}
               >
                 <div
+                  className="vfx-ligne-etape-dossier"
                   style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -612,6 +612,7 @@ export function DossierSuiviModal({ dossier, onClose, onSave }: DossierSuiviModa
             }}
           >
             <input
+              className="vfx-saisie-diligence"
               value={nouvelleDiligence}
               onChange={(evenement) => setNouvelleDiligence(evenement.target.value)}
               onKeyDown={(evenement) => {

@@ -225,7 +225,7 @@ describe('Dossier du juge', () => {
   })
 })
 
-describe('Honoraires & taxation', () => {
+describe('Honoraires & rémunération', () => {
   it('cycle de la copropriété choisie, formulaire prérempli sans toucher au champ partagé', () => {
     useSelectionDossier.setState({ code: 'CV' })
     const { push } = rendre(<HonorairesTaxationModule />)

@@ -177,10 +177,10 @@ export function OngletRepertoire({ contexte, isPt, envoyer, recharger }: Readonl
       )}
 
       {affiches.length > 0 && (
-        <div className="v5-card" style={{ overflowX: 'auto', padding: 0 }}>
+        <div className="v5-card carte-tableau" style={{ overflowX: 'auto', padding: 0 }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead>
-              <tr style={{ textAlign: 'left', borderBottom: '1px solid #eee' }}>
+              <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--tv-border, #eee)' }}>
                 <th style={{ padding: 8, width: 28 }}>
                   <input
                     type="checkbox" checked={tousCoches} aria-label={isPt ? 'Selecionar todas as ferramentas mostradas' : 'Sélectionner tous les outils affichés'}
@@ -196,14 +196,14 @@ export function OngletRepertoire({ contexte, isPt, envoyer, recharger }: Readonl
             </thead>
             {groupes.map(g => (
               <tbody key={g.groupe}>
-                <tr style={{ background: '#fafafa', borderBottom: '1px solid #eee' }}>
+                <tr style={{ background: 'var(--tv-bg, #fafafa)', borderBottom: '1px solid var(--tv-border, #eee)' }}>
                   <th colSpan={6} scope="rowgroup" style={{ padding: '6px 8px', textAlign: 'left', fontSize: 12 }}>
                     <span aria-hidden="true">{iconeGroupe(g.groupe)} </span>{libelleGroupe(g.groupe, isPt)}
                     <span style={{ color: GRIS, fontWeight: 400 }}>{` (${g.outils.length})`}</span>
                   </th>
                 </tr>
                 {g.outils.map(o => (
-                  <tr key={o.id} style={{ borderBottom: '1px solid #f3f3f3', background: selection.has(o.id) ? '#eff6ff' : undefined }}>
+                  <tr key={o.id} style={{ borderBottom: '1px solid #f3f3f3', background: selection.has(o.id) ? 'var(--tv-primary-bg, #eff6ff)' : undefined }}>
                     <td style={{ padding: 8 }}>
                       <input type="checkbox" checked={selection.has(o.id)} onChange={() => basculer(o.id)} aria-label={isPt ? `Selecionar ${o.nom}` : `Sélectionner ${o.nom}`} />
                     </td>
