@@ -101,7 +101,7 @@ function buildContent(): string {
     lines.push(`- Categoria : ${article.category}`)
     lines.push(`- Publicado : ${fmtDate(article.datePublished)}`)
     if (article.dateModified) lines.push(`- Modificado : ${fmtDate(article.dateModified)}`)
-    lines.push(`- Resumo : ${article.intro.slice(0, 200)}`)
+    lines.push(`- Resumo : ${article.intro}`)
     lines.push('')
   }
 
@@ -141,7 +141,7 @@ function buildContent(): string {
     if (article.category) lines.push(`- Categorie : ${article.category}`)
     lines.push(`- Publie : ${fmtDate(article.datePublished)}`)
     if (article.dateModified) lines.push(`- Modifie : ${fmtDate(article.dateModified)}`)
-    if (article.intro) lines.push(`- Resume : ${article.intro.slice(0, 200)}`)
+    if (article.intro) lines.push(`- Resume : ${article.intro}`)
     lines.push('')
   }
 

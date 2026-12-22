@@ -12,7 +12,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import ArtisanProfilePage from '@/app/fr/artisan/[id]/page'
 
 type Locale = 'pt' | 'fr'
@@ -96,6 +96,7 @@ const json = (corps: unknown) => Promise.resolve({ ok: true, json: async () => c
 const DISPONIBILITES = [0, 1, 2, 3, 4, 5, 6].flatMap((jour) => ['rdv', 'visite'].map((slot_type) => ({
   day_of_week: jour, is_available: true, start_time: '09:00:00', end_time: '12:00:00', slot_type,
 })))
+let disponibilites = DISPONIBILITES
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
@@ -107,7 +108,7 @@ beforeEach(() => {
       return etat.reponseReservation()
     }
     if (url.startsWith('/api/availability-services')) return json({ data: { 1: ['s-poda'] } })
-    if (url.startsWith('/api/availability')) return json({ data: DISPONIBILITES })
+    if (url.startsWith('/api/availability')) return json({ data: disponibilites })
     if (url.startsWith('/api/bookings')) return json({ data: etat.reservations })
     if (url.startsWith('/api/reviews')) return json({ reviews: [] })
     if (url.startsWith('/api/favorites')) return json({ favorites: [] })
@@ -123,6 +124,7 @@ afterEach(() => {
   etat.reponseReservation = () => new Promise(() => {})
   etat.reservations = []
   etat.envois = []
+  disponibilites = DISPONIBILITES
 })
 
 // Mots propres au français (absents du portugais) et lettres que le portugais n'emploie pas : un seul signale un texte
@@ -231,16 +233,16 @@ async function ouvrirFiche(locale: Locale) {
   await screen.findByText(LIBELLES[locale].avisVide)
 }
 
-/** Fiche → panier (une prestation au m²) → calendrier. */
-function allerAuCalendrier(locale: Locale) {
-  choisirPrestation('Pintura de fachada')
+/** Fiche → panier (une prestation, au m² sauf autre choix) → calendrier. */
+function allerAuCalendrier(locale: Locale, prestation = 'Pintura de fachada') {
+  choisirPrestation(prestation)
   cliquer(LIBELLES[locale].rdv)
   cliquer(LIBELLES[locale].ouiRdv)
 }
 
-function envoyerReservation(locale: Locale) {
+function envoyerReservation(locale: Locale, heure = '10:00') {
   choisirJour('22')
-  fireEvent.click(screen.getByRole('button', { name: '10:00' }))
+  fireEvent.click(screen.getByRole('button', { name: heure }))
   saisir(screen.getByPlaceholderText(LIBELLES[locale].nom), 'Maria Silva')
   saisir(screen.getByPlaceholderText(LIBELLES[locale].tel), '912345678')
   fireEvent.click(screen.getByRole('checkbox'))
@@ -438,5 +440,59 @@ describe('fiche publique, jour de la réservation dans un fuseau en avance sur U
     expect(screen.getByRole('button', { name: '10:00' })).toBeDisabled()
     expect(screen.getByRole('button', { name: '11:00' })).toBeEnabled()
     expect(screen.getByRole('button', { name: '09:00' })).toBeEnabled()
+  })
+})
+
+// Une prestation est créée en validation manuelle, et le tableau de bord crée les plages « visite » fermées : tant que le
+// pro n'en ouvrait aucune, tous les jours du calendrier étaient barrés (relevé le 22/12/2026, présent depuis avril 2026).
+// Ses plages RDV sont alors proposées ; dès qu'il ouvre une plage « visite », c'est elle qui compte.
+describe('fiche publique, prestation en validation manuelle (« Pintura interior », 8 h)', () => {
+  /** Semaine du pro : RDV du lundi au vendredi, plage « visite » ouverte les seuls jours donnés (8 h y tiennent). */
+  const semaine = (joursVisite: number[]) => [0, 1, 2, 3, 4, 5, 6].flatMap((jour) => [
+    { day_of_week: jour, is_available: jour >= 1 && jour <= 5, start_time: '08:00:00', end_time: '17:30:00', slot_type: 'rdv' },
+    { day_of_week: jour, is_available: joursVisite.includes(jour), start_time: '09:00:00', end_time: '17:30:00', slot_type: 'visite' },
+  ])
+  /** Pastille d'un jour sur la carte d'une prestation, à l'étape du motif. */
+  const pastille = (prestation: string, jour: string) =>
+    within(screen.getByRole('heading', { name: prestation }).closest<HTMLElement>('.cursor-pointer')!).getByText(jour)
+
+  it('aucune plage « visite » ouverte : le client réserve sur les plages RDV du pro', async () => {
+    disponibilites = semaine([])
+    etat.session = { access_token: 'jeton', user: { id: 'client-1', user_metadata: { full_name: 'Marie Dupont' } } }
+    await ouvrirFiche('fr')
+    allerAuCalendrier('fr', 'Pintura interior')
+    expect(document.body.textContent).toContain('Visite & devis')
+    envoyerReservation('fr', '08:00')
+    await waitFor(() => expect(etat.envois).toHaveLength(1))
+    expect(etat.envois[0]).toMatchObject({ service_id: 's-pintura', booking_date: '2026-12-22', booking_time: '08:00' })
+  })
+
+  it('aucune plage « visite » ouverte : la carte du motif montre les jours RDV', async () => {
+    disponibilites = semaine([])
+    await ouvrirFiche('fr')
+    allerAuCalendrier('fr', 'Pintura interior')
+    cliquer(LIBELLES.fr.retourMotif)
+    expect(pastille('Pintura interior', 'Mar')).toHaveClass('bg-green-100')
+    expect(pastille('Pintura interior', 'Sam')).not.toHaveClass('bg-green-100')
+  })
+
+  it('une plage « visite » ouverte le samedi : jours, heures et pastilles viennent d’elle, les autres prestations gardent les RDV', async () => {
+    disponibilites = semaine([6])
+    await ouvrirFiche('fr')
+    allerAuCalendrier('fr', 'Pintura interior')
+    expect(screen.queryByRole('button', { name: '22' })).toBeNull()
+    choisirJour('26')
+    expect(screen.getByRole('button', { name: '09:00' })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: '08:00' })).toBeNull()
+
+    cliquer(LIBELLES.fr.retourMotif)
+    expect(pastille('Pintura interior', 'Sam')).toHaveClass('bg-green-100')
+    expect(pastille('Pintura interior', 'Mar')).not.toHaveClass('bg-green-100')
+    expect(pastille('Reparação de canalização', 'Mar')).toHaveClass('bg-green-100')
+    expect(pastille('Reparação de canalização', 'Sam')).not.toHaveClass('bg-green-100')
+
+    choisirPrestation('Reparação de canalização')
+    cliquer(LIBELLES.fr.continuer)
+    expect(screen.getByRole('button', { name: '22' })).toBeEnabled()
   })
 })

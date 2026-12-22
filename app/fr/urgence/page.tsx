@@ -52,7 +52,7 @@ export default function FrUrgenceHubPage() {
         <div className="absolute top-0 right-0 w-80 h-80 bg-yellow/6 rounded-full -translate-y-1/3 translate-x-1/3 pointer-events-none" />
         <div className="absolute bottom-0 left-0 w-48 h-48 bg-yellow/4 rounded-full translate-y-1/2 -translate-x-1/3 pointer-events-none" />
         <div className="relative max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          <nav aria-label="Breadcrumb" className="mb-6 text-sm text-white/50">
+          <nav aria-label="Fil d'Ariane" className="mb-6 text-sm text-white/50">
             <Link href="/fr/" className="hover:text-yellow transition">VITFIX</Link>
             <span className="mx-2">/</span>
             <span className="text-white/80">Urgence</span>

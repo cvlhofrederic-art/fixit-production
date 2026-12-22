@@ -112,7 +112,7 @@ export default async function FrUrgenceCityPage({ params }: { params: Promise<{ 
       <section className="relative overflow-hidden py-16 md:py-20" style={{ background: 'linear-gradient(135deg, #1a1a1a 0%, #2d2d2d 100%)' }}>
         <div className="absolute top-0 right-0 w-72 h-72 bg-yellow/6 rounded-full -translate-y-1/3 translate-x-1/3 pointer-events-none" />
         <div className="relative max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          <nav aria-label="Breadcrumb" className="mb-6 text-sm text-white/50">
+          <nav aria-label="Fil d'Ariane" className="mb-6 text-sm text-white/50">
             <Link href="/fr/" className="hover:text-yellow transition">VITFIX</Link>
             <span className="mx-2">/</span>
             <Link href="/fr/urgence/" className="hover:text-yellow transition">Urgence</Link>
