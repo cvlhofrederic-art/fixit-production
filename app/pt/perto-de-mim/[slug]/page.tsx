@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { SERVICES, CITIES } from '@/lib/data/seo-pages-data'
 import { PHONE_PT } from '@/lib/constants'
-import { pluralizarServico as pluralizar } from '@/lib/seo/pt-pluralize'
+import { pluralizarServico as pluralizar, umProfissional } from '@/lib/seo/pt-pluralize'
 import { ogImageMeta } from '@/lib/og'
 import { tituloPertoDeMim, descricaoPertoDeMim, nomeDistrito, concelhosDaGrelha, METIERS_URGENCIA, URGENCIAS_FRASE, emConcelho, nomeServicoNaCidade } from '@/lib/seo/pt-meta'
 import { grafo, noFilAriane, noServicoRegional } from '@/lib/seo/pt-schemas'
@@ -81,6 +81,9 @@ export default async function HubMetierPage({ params }: { params: Promise<{ slug
   if (!service) notFound()
 
   const displayName = service.name
+  const profissional = umProfissional(displayName)
+  // Question de prix du métier, affichée avec sa réponse (pas sa première question : poda-arvores et faz-tudo n'ouvrent pas sur le prix).
+  const faqPreco = service.faqs.find(f => /quanto custa/i.test(f.question))
   const otherServices = SERVICES.filter(s => s.slug !== service.slug)
   const metodo = metodoPara(service.slug)
   const fotosEquipa = fotosEquipaPara(caminhoHub(service.slug))
@@ -244,7 +247,7 @@ export default async function HubMetierPage({ params }: { params: Promise<{ slug
       <section className="py-14 md:py-18">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
           <h2 className="font-display text-[clamp(1.5rem,3vw,2rem)] font-bold tracking-tight mb-8">
-            O que faz um {displayName.toLowerCase()} perto de si?
+            O que faz {profissional} perto de si?
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {service.features.map((feature, i) => (
@@ -342,7 +345,7 @@ export default async function HubMetierPage({ params }: { params: Promise<{ slug
           <div className="space-y-4">
             <details className="group rounded-2xl border border-border/50 bg-white overflow-hidden">
               <summary className="flex items-center justify-between gap-4 p-5 cursor-pointer list-none font-display font-bold text-dark hover:text-yellow transition select-none">
-                <span className="text-[0.95rem]">Como encontrar um {displayName.toLowerCase()} perto de mim?</span>
+                <span className="text-[0.95rem]">Como encontrar {profissional} perto de mim?</span>
                 <span className="flex-shrink-0 w-6 h-6 rounded-full bg-yellow/15 flex items-center justify-center text-yellow text-sm font-bold group-open:rotate-45 transition-transform">+</span>
               </summary>
               <div className="px-5 pb-5 text-[0.93rem] text-dark/80 leading-relaxed">
@@ -360,15 +363,14 @@ export default async function HubMetierPage({ params }: { params: Promise<{ slug
                   &ldquo;Picheleiro&rdquo; é o nome regional no Norte de Portugal para o que no resto do país se chama &ldquo;canalizador&rdquo;. É exatamente o mesmo profissional: fugas de água, desentupimentos, reparação de esquentadores e caldeiras, instalações de canalização.
                 </div>
               </details>
-            ) : (
+            ) : faqPreco && (
               <details className="group rounded-2xl border border-border/50 bg-white overflow-hidden">
                 <summary className="flex items-center justify-between gap-4 p-5 cursor-pointer list-none font-display font-bold text-dark hover:text-yellow transition select-none">
-                  <span className="text-[0.95rem]">Quanto custa um {displayName.toLowerCase()} perto de mim?</span>
+                  <span className="text-[0.95rem]">{faqPreco.question.replace(' em {city}', '')}</span>
                   <span className="flex-shrink-0 w-6 h-6 rounded-full bg-yellow/15 flex items-center justify-center text-yellow text-sm font-bold group-open:rotate-45 transition-transform">+</span>
                 </summary>
                 <div className="px-5 pb-5 text-[0.93rem] text-dark/80 leading-relaxed">
-                  {/* La question de prix du métier, pas sa première question (poda-arvores et faz-tudo n'ouvrent pas sur le prix). */}
-                  {(service.faqs.find(f => /quanto custa/i.test(f.question))?.answer || 'O custo varia conforme o tipo de serviço e a complexidade do trabalho. Na VITFIX, o orçamento é sempre gratuito e sem compromisso.').replace(/\{city\}/g, 'Portugal')}
+                  {faqPreco.answer.replace(/\{city\}/g, 'Portugal')}
                 </div>
               </details>
             )}
@@ -380,7 +382,7 @@ export default async function HubMetierPage({ params }: { params: Promise<{ slug
       <section className="py-16 md:py-20 bg-white">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <h2 className="font-display text-[clamp(1.5rem,3vw,2.2rem)] font-extrabold tracking-tight mb-4">
-            Precisa de um {displayName.toLowerCase()} perto de si?
+            Precisa de {profissional} perto de si?
           </h2>
           <p className="text-text-muted mb-8 max-w-md mx-auto">
             Contacte-nos diretamente. Orçamento gratuito, sem compromisso.
