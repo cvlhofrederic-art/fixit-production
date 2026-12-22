@@ -118,11 +118,13 @@ export const FICHES: readonly FicheCorpus[] = [
     parties: [{ mot: 'Martin' }, { mot: 'Paul', part: true }],
   },
   {
-    // Deux prénoms courants, aucun indice : les deux mots bloquent seuls.
+    // Deux prénoms courants, aucun indice : le dernier mot tient la place du nom de famille et bloque seul. Reprise n° 2
+    // du 22/12/2026 : « Michel », cité seul, part comme tout prénom courant (il bloquait ; « Cordialement, Nathalie »
+    // était refusé pour une fiche « Nathalie Martin »). Essai assoupli en connaissance de cause : point P1-e.
     nom: 'Michel Simon', source: 'copropriétaire', role: 'Copropriétaire',
     graphies: [['Michel', 'Simon'], ['Simon', 'Michel']],
-    civilites: ['', 'M.'], secrets: ['simon', 'michel'],
-    parties: [{ mot: 'Simon' }, { mot: 'Michel' }],
+    civilites: ['', 'M.'], secrets: ['simon'],
+    parties: [{ mot: 'Simon' }, { mot: 'Michel', part: true }],
   },
   {
     // Nom de famille qui est un mot de métier : pour une personne, il bloque seul.
@@ -269,11 +271,14 @@ export const FICHES: readonly FicheCorpus[] = [
  *   d'un copropriétaire au prénom courant (« Pierre Morlaix ») ;
  * - reprise du 22/12/2026 : une copropriété protégée qui porte le nom entier d'un copropriétaire (« Armel Moulin »), un
  *   prestataire d'un seul mot qui est aussi une copropriété (« Horizon »), une raison sociale faite de mots de métier,
- *   un contact sans civilité au libellé sans mot propre (« Service dépannage »).
+ *   un contact sans civilité au libellé sans mot propre (« Service dépannage ») ;
+ * - reprise n° 2 du 22/12/2026 : un prénom composé devant un nom de famille neutre (« Rémi-Loïc Le »), deux noms de
+ *   famille enregistrés en un mot qui s'écrivent aussi en deux (« Legoff », « Lhostis »), une société à deux mots propres
+ *   et un mot de métier (« Iroise Glaz Nettoyage »).
  */
 export const FIGURANTS = {
-  coproprietaires: ['Basile Roc', 'Yves-Marie Trémeur', 'Marie Trémeur', 'Yves Kerlouan', 'Rose Petit', 'Armel Moulin'],
-  prestataires: ['Goélette Marine SARL', 'Horizon', 'Sécurité Incendie SAS'],
+  coproprietaires: ['Basile Roc', 'Yves-Marie Trémeur', 'Marie Trémeur', 'Yves Kerlouan', 'Rose Petit', 'Armel Moulin', 'Rémi-Loïc Le', 'Erwan Legoff', 'Soizic Lhostis'],
+  prestataires: ['Goélette Marine SARL', 'Horizon', 'Sécurité Incendie SAS', 'Iroise Glaz Nettoyage'],
   identitesMorales: ['SCI Belle Vue', 'SCI Saint Michel'],
   contactsSansCivilite: ['Service dépannage'],
   payeurs: ['MR & MME GOURVES ELOUAN', 'M.OU MME PENNEC TUGDUAL', 'M ET MME. RIOU KLERVI', 'SARL Mont Blanc', 'Succession Tréguidel', 'M MORLAIX PIERRE'],
@@ -526,7 +531,8 @@ export const AU_MILIEU = PLACES[1][1]
  */
 export const FIXES: ReadonlyArray<{ quoi: string; texte: string; envoye: string | null; retabli?: string }> = [
   { quoi: 'jeton d’une adresse masquée qui porte les lettres d’un prestataire : il n’est pas lu', texte: 'Écrire à <email:3edf9a01> avant jeudi', envoye: 'Écrire à <email:3edf9a01> avant jeudi' },
-  { quoi: 'prestataire d’un seul mot cité dans un texte : jamais remplacé, l’envoi est refusé', texte: 'Écrire à <email:3edf9a01> ; EDF relance', envoye: null },
+  { quoi: 'prestataire d’un seul mot écrit comme dans sa fiche : remplacé (reprise n° 2 du 22/12/2026)', texte: 'Écrire à <email:3edf9a01> ; EDF relance', envoye: 'Écrire à <email:3edf9a01> ; Prestataire 1 relance' },
+  { quoi: 'prestataire d’un seul mot sous une autre casse : pas remplacé, l’envoi est refusé', texte: 'edf relance, Edf aussi', envoye: null },
   { quoi: 'copropriété protégée qui porte le nom entier d’un copropriétaire : intacte (I5)', texte: 'AG de la Résidence Armel Moulin le 12', envoye: 'AG de la Résidence Armel Moulin le 12' },
   { quoi: 'le copropriétaire et la copropriété qui porte son nom, dans la même phrase', texte: 'Armel Moulin habite la Résidence Armel Moulin', envoye: 'Copropriétaire 1 habite la Résidence Armel Moulin' },
   { quoi: 'copropriété protégée au nom d’un prestataire d’un seul mot, et ce mot en nom commun : intacts (I5)', texte: 'AG de la Résidence Horizon ; vue jusqu’à l’horizon.', envoye: 'AG de la Résidence Horizon ; vue jusqu’à l’horizon.' },
@@ -577,6 +583,26 @@ export const FIXES: ReadonlyArray<{ quoi: string; texte: string; envoye: string 
   { quoi: 'contact sans civilité ou payeur d’un relevé cité par deux mots de son nom, dans l’autre ordre et en minuscules', texte: 'lesneven gurvan rappelle ; virement yannig, trevoux', envoye: null },
   { quoi: 'nom coupé par un trait d’union en fin de ligne', texte: 'Relance de Ker-\nvaliec envoyée', envoye: null },
   { quoi: 'nom de famille qui est une particule, dans l’ordre inverse', texte: 'Le Minh a payé', envoye: null },
+  // Reprise n° 2 du 22/12/2026.
+  { quoi: 'nom de famille neutre d’un prénom composé, avec un seul des deux prénoms', texte: 'Rémi Le a payé', envoye: null },
+  { quoi: 'le même, dans l’autre ordre', texte: 'Le, Loïc', envoye: null },
+  { quoi: 'mot propre et mot de métier d’une société à plusieurs mots propres', texte: 'Glaz Nettoyage a écrit', envoye: null },
+  { quoi: 'nom de famille enregistré en un mot, écrit avec sa particule détachée', texte: 'Le Goff a payé', envoye: null },
+  { quoi: 'le même, en minuscules, puis avec un trait d’union', texte: 'le goff doit combien ; Le-Goff aussi', envoye: null },
+  { quoi: 'nom de famille enregistré en un mot, écrit avec une apostrophe', texte: 'L’Hostis a payé', envoye: null },
+  { quoi: 'nom coupé par une barre, une espace insécable ou un retour à la ligne', texte: 'Ker/valiec ; Ker\u00A0valiec ; Kerva\nliec', envoye: null },
+  { quoi: 'nom épelé lettre à lettre (espaces, puis traits d’union)', texte: 'K e r v a l i e c doit 120 €', envoye: null },
+  { quoi: 'le même, avec des traits d’union', texte: 'K-e-r-v-a-l-i-e-c doit 120 €', envoye: null },
+  { quoi: 'octet Latin-1 d’un courriel brut ou d’une adresse web', texte: 'Tr=E9guidel doit 300 euros', envoye: null },
+  { quoi: 'le même, dans une adresse web', texte: 'Tr%E9guidel doit 300 euros', envoye: null },
+  { quoi: 'texte de courriel brut en minuscules', texte: 'Tr=c3=a9guidel doit', envoye: null },
+  { quoi: 'texte mal décodé', texte: 'TrÃ©guidel doit', envoye: null },
+  { quoi: 'accent posé à côté de sa lettre (PDF)', texte: 'Tre´guidel doit ; Tr´eguidel aussi', envoye: null },
+  { quoi: 'entité sans point-virgule, échappement « \\x », commentaire HTML dans le nom', texte: String.raw`&#75ervaliec ; \x4Bervaliec ; Ker<!-- -->valiec`, envoye: null },
+  { quoi: 'nom entre chevrons (balise gardée)', texte: 'Relance <Kervaliec> envoyée', envoye: null },
+  { quoi: 'encodage à trois niveaux', texte: 'Relance %25254Bervaliec envoyée', envoye: null },
+  { quoi: 'initiale collée au nom', texte: 'okervaliec a payé', envoye: null },
+  { quoi: 'nom au pluriel', texte: 'les Kervaliecs ont payé', envoye: null },
 ]
 
 /**
@@ -586,7 +612,8 @@ export const FIXES: ReadonlyArray<{ quoi: string; texte: string; envoye: string 
  */
 export const LIMITES: ReadonlyArray<{ limite: string; quoi: string; texte: string; envoye: string }> = [
   { limite: 'L1', quoi: 'nom collé en minuscules à un mot étranger au nom', texte: 'Pièce facturekervaliec jointe', envoye: 'Pièce facturekervaliec jointe' },
-  { limite: 'L1', quoi: 'nom épelé lettre à lettre', texte: 'K e r v a l i e c doit 120 €', envoye: 'K e r v a l i e c doit 120 €' },
+  { limite: 'L1', quoi: 'nom écrit avec une lettre en trop', texte: 'Relance Kervaliecc', envoye: 'Relance Kervaliecc' },
+  { limite: 'L7', quoi: 'initiale et nom de famille qui est une particule', texte: 'R. Le a payé', envoye: 'R. Le a payé' },
   { limite: 'L1', quoi: 'nom écrit avec une lettre d’un autre alphabet (« К » cyrillique)', texte: 'Relance \u041Aervaliec', envoye: 'Relance \u041Aervaliec' },
   { limite: 'L2', quoi: 'entrepreneur absent de la base, sans civilité, dans un devis', texte: 'Devis Couverture Velasque Frères — 1 200 €', envoye: 'Devis Couverture Velasque Frères — 1 200 €' },
   { limite: 'L4', quoi: 'nom absent de la base, sans civilité', texte: 'Appeler Ystarion Velasque demain', envoye: 'Appeler Ystarion Velasque demain' },
@@ -656,7 +683,7 @@ export const ORDINAIRES: ReadonlyArray<{ genre: 'PV' | 'courriel' | 'devis'; tex
   { genre: 'courriel', texte: 'Couvreur à prévenir avant le 12', refus: null },
   { genre: 'courriel', texte: 'Assureur M.A.I.F. prévenu', refus: null },
   { genre: 'courriel', texte: 'Appartement avec belle vue sur la mer', refus: ['Belle Vue'] },
-  { genre: 'courriel', texte: 'Rendez-vous rue Saint-Michel, puis place Saint Michel', refus: ['Saint Michel', 'Michel'] },
+  { genre: 'courriel', texte: 'Rendez-vous rue Saint-Michel, puis place Saint Michel', refus: ['Saint Michel'] },
   { genre: 'courriel', texte: 'Vue sur le Mont-Blanc depuis le lot 12', refus: ['Mont Blanc'] },
   { genre: 'courriel', texte: 'Merci de me rappeler au sujet de la fuite dans la cave.', refus: null },
   { genre: 'courriel', texte: 'Le mur blanc de l’escalier est à repeindre.', refus: null },
@@ -699,6 +726,16 @@ export const ORDINAIRES: ReadonlyArray<{ genre: 'PV' | 'courriel' | 'devis'; tex
   { genre: 'courriel', texte: 'Le charpentier passera jeudi pour la toiture.', refus: ['Charpentier'] },
   { genre: 'devis', texte: 'Contrôle annuel de la sécurité incendie des parties communes.', refus: null },
   { genre: 'devis', texte: 'Répartition : 25%Bâtiment A, 75%Bâtiment B.', refus: null },
+  // Reprise n° 2 du 22/12/2026 : fonctions citées après une civilité et un article (elles devenaient « Personne N »).
+  { genre: 'PV', texte: 'Monsieur Le Liquidateur a répondu ; Madame La Gestionnaire du syndic aussi.', refus: null },
+  { genre: 'PV', texte: 'M. Le Conseil Syndical se réunit ; Monsieur L’Huissier passe jeudi.', refus: null },
+  { genre: 'PV', texte: 'Madame La Comptable, Monsieur Le Vice-Président et Monsieur Le Responsable Technique sont présents.', refus: null },
+  { genre: 'PV', texte: 'Madame La Rapporteure donne lecture du rapport.', refus: null },
+  // Signatures et salutations par un prénom, voies au nom d'un saint, marque d'un ascensoriste.
+  { genre: 'courriel', texte: 'Cordialement, Marie', refus: null },
+  { genre: 'courriel', texte: 'Bonne journée, Yves', refus: null },
+  { genre: 'courriel', texte: 'Si mon voisin est d’accord, je signerai le devis.', refus: null },
+  { genre: 'devis', texte: 'Traitement du bois de la charpente, 2 couches.', refus: null },
 ]
 
 /** I3 : deux fiches dont l'une a pour variante le nom exact de l'autre ; chacune garde son pseudonyme, dans les deux ordres. */
@@ -779,6 +816,22 @@ export const PHRASES_REALISTES: readonly string[] = [
   'Fourniture d’un bonnet de cheminée en inox.',
   'Main-d’œuvre : 2 compagnons, 3 jours.',
   'Garantie décennale en cours de validité.',
+  // Reprise n° 2 du 22/12/2026 : signatures et salutations par un prénom, voies au nom d'un saint ou d'une personne,
+  // marque d'un ascensoriste, article ou mot-outil suivi d'un mot courant (« du bois », « le grand », « si mon »).
+  'Cordialement, Nathalie',
+  'Bonne journée, Sylvie',
+  'Bien à vous, Philippe',
+  'Bonjour Catherine, merci pour votre retour.',
+  'Isabelle, du conseil syndical, vous rappellera demain.',
+  'Livraison rue Saint-Martin, puis boulevard Saint-Michel.',
+  'Rendez-vous place Saint-Laurent à 9 h.',
+  'Le cabinet est situé rue Claude Bernard.',
+  'Contrat Otis à renégocier avant la fin de l’année.',
+  'Si mon voisin est d’accord, je signerai le devis.',
+  'Traitement du bois de la charpente, 2 couches.',
+  'Le grand hall sera repeint en mai.',
+  'Réfection du pont de la terrasse.',
+  'La porte du garage a été forcée dimanche.',
 ]
 
 /** Repère posé à la place du nom pour bâtir la phrase attendue au rétablissement (I2) : aucune phrase du corpus ne le porte. */

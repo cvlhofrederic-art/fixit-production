@@ -20,7 +20,9 @@ import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
 import { oublierNomsConnus } from '@/lib/administrateur-judiciaire/db/noms-connus'
 import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { ajDb } from '@/lib/administrateur-judiciaire/db/schema'
-import { ErreurPreparationLocale, posterIA, precisionEnvoiRefuse } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
+import { construireContexteAgent } from '@/lib/administrateur-judiciaire/ia/contexte-agent'
+import { construireContextePv } from '@/lib/administrateur-judiciaire/ia/outils'
+import { CLES_DU_CODE, ErreurPreparationLocale, posterIA, precisionEnvoiRefuse } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
 import * as pseudonymes from '@/lib/administrateur-judiciaire/ia/pseudonymes'
 import { CLE_LIAISON_COPRO_AJ } from '@/lib/liaison-copro-aj/stockage'
 
@@ -700,5 +702,112 @@ describe('outils IA — devis, procès-verbal et facture passent par la couche d
     const annule = await demanderTexteOutilIA({ tache: 'analyse-devis', texte: 'Devis', dateDuJour: '2026-06-04' }, annulation.signal).catch((e: unknown) => e)
     expect(annule).not.toBeInstanceOf(ErreurOutilIA)
     expect(espion).not.toHaveBeenCalled()
+  })
+})
+
+/** Reprise n° 2 du 22/12/2026 : défauts relevés par les deux contrôles indépendants de la première reprise. */
+describe('posterIA — reprise n° 2 : clés du code, champs envoyés tels quels, prestataire d’un seul mot', () => {
+  beforeEach(async () => {
+    localStorage.removeItem(CLE_LIAISON_COPRO_AJ)
+    await viderBaseLocale()
+    await remplirBase()
+    const poser = (table: string, ligne: Record<string, unknown>) => ajDb.table(table).put({ ...SUIVI, ...ligne })
+    for (const [i, nom] of ['Wei Lu', 'Jeanne Mode', 'Paul Jour', 'Luc Note', 'Anne Statut'].entries()) {
+      await poser('coproprietaires', { id: `cle${i}`, lotId: `lc${i}`, nom, tel: '', mail: '', solde: 0, statut: 'À jour' })
+    }
+    for (const [i, nom] of ['Veolia', 'Kone', 'Otis SAS'].entries()) await poser('prestataires', { id: `seul${i}`, nom, metier: 'Ascensoriste', ville: 'Rocheville', siret: '', fiche: { contacts: [] } })
+    oublierNomsConnus()
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('nom de famille qui s’écrit comme un nom de champ (« Lu », « Mode », « Jour », « Note », « Statut ») : le contexte du code ne fait pas refuser « Bonjour »', async () => {
+    const { appels } = espionnerFetch()
+    const contexte = construireContexteAgent({
+      aujourdhui: '2026-06-04', mode: 'reel', coproprieteSelectionnee: '', copros: [], lots: [], coproprietaires: [], echeances: [], taches: [], contrats: [], impayes: [],
+      prestataires: [{ id: 'p', nom: 'Otis SAS', metier: 'Ascensoriste', ville: 'Rocheville', decennale: '', note: 4, statut: 'Actif' }] as never,
+      notifications: [{ id: 'n', titre: 'Rappel', description: 'Relevé des compteurs', date: new Date(2026, 5, 1), lu: true, coproprieteId: null }] as never,
+    })
+    await posterIA('agent', { agent: 'fixy', message: 'Bonjour', historique: [{ role: 'user', content: 'Bonjour' }], contexte, dateDuJour: '2026-06-04' })
+    expect(appels).toHaveLength(1)
+    // Le mot reste lu dans un texte, et dans une clé que le code n'écrit pas.
+    for (const corps of [{ agent: 'fixy', message: 'Lu a payé' }, { agent: 'fixy', message: 'Bonjour', contexte: { Lu: 1 } }, { agent: 'fixy', message: 'Bonjour', contexte: { 'relance Lu': 1 } }]) {
+      await expect(posterIA('agent', corps), JSON.stringify(corps)).rejects.toBeInstanceOf(ErreurPreparationLocale)
+    }
+    expect(appels).toHaveLength(1)
+  })
+
+  it('toutes les clés du contexte d’un agent et du procès-verbal sont des clés du code (garde : un champ nouveau s’y ajoute)', () => {
+    const cles = new Set<string>()
+    const relever = (valeur: unknown): void => {
+      if (Array.isArray(valeur)) valeur.forEach(relever)
+      else if (typeof valeur === 'object' && valeur !== null) {
+        for (const [cle, element] of Object.entries(valeur)) {
+          cles.add(cle)
+          relever(element)
+        }
+      }
+    }
+    const copro = {
+      id: 'c1', mandatId: 'm1', code: 'CV', nom: 'Le Clos des Vignes', adresse: '', lots: 48, budget: 1, depense: 0, impayes: 0, fondsTravaux: 1, fondement: '', motif: '', tribunal: '', rg: '',
+      ordonnance: new Date(2026, 2, 12), dureeMois: 12, echeance: new Date(2026, 6, 22), statut: '', pill: '', notifOrdonnance: '', prorogationDemandeeLe: new Date(2026, 5, 1),
+    }
+    relever(construireContexteAgent({
+      aujourdhui: '2026-06-04', mode: 'demo', coproprieteSelectionnee: '', copros: [copro] as never,
+      lots: [{ id: 'l1', coproprieteId: 'c1', numero: '1' }] as never,
+      coproprietaires: [{ id: 'cp', nom: 'x', lotId: 'l1', solde: -1, statut: '' }] as never,
+      prestataires: [{ id: 'p', nom: 'x', metier: '', ville: '', decennale: '', note: 4, statut: '' }] as never,
+      echeances: [{ id: 'e', coproprieteId: 'c1', objet: '', base: '', date: new Date(2026, 5, 5), statut: '' }] as never,
+      taches: [{ libelle: '', due: null }] as never,
+      notifications: [{ titre: '', description: '', date: new Date(2026, 5, 1), lu: true, coproprieteId: null }] as never,
+      contrats: [{ coproprieteId: 'c1', prestataireId: 'p' }] as never,
+      impayes: [{ coproprietaireId: 'cp', montant: 1, statut: '' }] as never,
+      ecransDemo: {},
+    }))
+    relever(construireContextePv({ aujourdhui: '2026-06-04', mode: 'demo', copropriete: 'Le Clos des Vignes', copros: [copro] as never }))
+    expect([...cles].filter((cle) => !CLES_DU_CODE.has(cle))).toEqual([])
+  })
+
+  it('champs envoyés tels quels : agent et tâche d’une liste connue, pièce de la forme d’une adresse de données, tout champ d’une copropriété relu sauf son adresse', async () => {
+    const { espion, appels } = espionnerFetch()
+    const pdf = 'data:application/pdf;base64,JVBERi0xLjQK'
+    const refuses: ReadonlyArray<Record<string, unknown>> = [
+      { agent: 'kervaliec', message: 'Bonjour' },
+      { tache: 'ondine-kervaliec', texte: 'Devis' },
+      { tache: 'saisie-facture', fichier: 'data:application/pdf;name=Facture_Kervaliec.pdf;base64,AAAA', coproprietes: [] },
+      { tache: 'saisie-facture', fichier: { nom: 'Kervaliec.pdf' }, coproprietes: [] },
+      { tache: 'saisie-facture', fichier: pdf, coproprietes: [{ nom: "Les Jardins d'Ondine", syndic: 'Kervaliec' }] },
+      { tache: 'saisie-facture', fichier: pdf, coproprietes: [{ nom: "Les Jardins d'Ondine", Kervaliec: 1 }] },
+    ]
+    for (const envoi of refuses) {
+      const erreur = await posterIA('agent' in envoi ? 'agent' : 'outils', envoi).then(() => null, (err: unknown) => err)
+      expect(erreur, JSON.stringify(envoi)).toBeInstanceOf(ErreurPreparationLocale)
+    }
+    expect(espion).not.toHaveBeenCalled()
+    for (const agent of ['fixy', 'max', 'lea', 'tempo', 'alfredo']) await posterIA('agent', { agent, message: 'Bonjour' })
+    await posterIA('outils', { tache: 'saisie-facture', fichier: pdf, nomFichier: 'x.pdf', coproprietes: [{ nom: "Les Jardins d'Ondine", adresse: '3 rue des Ajoncs' }] })
+    await posterIA('outils', { tache: 'saisie-facture', fichier: 'data:image/jpeg;base64,/9j/4AAQ', coproprietes: [] })
+    expect(appels).toHaveLength(7)
+  })
+
+  it('prestataire enregistré sous un seul mot : écrit comme dans sa fiche, il est remplacé ; la conversation continue au tour suivant', async () => {
+    const reponse = 'L’ascenseur est entretenu par Prestataire 2 (ou Prestataire 3) et l’eau par Prestataire 1.'
+    const { appels } = espionnerFetch(() => ({ text: reponse }))
+    const contexte = { prestataires: [{ nom: 'Veolia' }, { nom: 'Kone' }, { nom: 'Otis SAS' }] }
+    const premier = await posterIA('agent', { agent: 'fixy', message: 'Qui entretient l’ascenseur ?', contexte })
+    const retablie = premier.retablir(String(premier.donnees?.text))
+    expect(retablie).toBe('L’ascenseur est entretenu par Kone (ou Otis SAS) et l’eau par Veolia.')
+    const historique = [{ role: 'user', content: 'Qui entretient l’ascenseur ?' }, { role: 'assistant', content: retablie }]
+    const second = await posterIA('agent', { agent: 'fixy', message: 'Et le contrat Kone finit quand ?', historique, contexte })
+    expect(appels).toHaveLength(2)
+    expect(appels[1].corps.message).toBe('Et le contrat Prestataire 2 finit quand ?')
+    expect((appels[1].corps.historique as Array<{ content: string }>)[1].content).toBe(reponse)
+    expect(replier(JSON.stringify(appels[1].corps))).not.toMatch(/kone|veolia|otis/)
+    expect(second.retablir('Prestataire 2')).toBe('Kone')
+    // Sous une autre casse, ce peut être un mot ordinaire : pas de remplacement, l'envoi est refusé.
+    await expect(posterIA('agent', { agent: 'fixy', message: 'contrat KONE', contexte })).rejects.toBeInstanceOf(ErreurPreparationLocale)
+    expect(appels).toHaveLength(2)
   })
 })

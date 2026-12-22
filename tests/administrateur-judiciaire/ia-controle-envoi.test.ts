@@ -96,10 +96,10 @@ describe('contrôle final — casse, noms de famille qui sont des mots courants,
     for (const texte of ['McDonald a payé', 'Relance McDonald', 'mcdonald', 'MCDONALD', 'LeGoff a payé', 'Legoff a payé', 'FactureMcDonald.pdf', 'DevisLeGoffSigné']) expect(refuseAvec(noms, texte), texte).toBe(true)
   })
 
-  it('fiche « NOM Prénom » : le mot en capitales est le nom de famille, même s’il est un prénom courant ; sans indice, les deux bloquent', () => {
+  it('fiche « NOM Prénom » : le mot en capitales est le nom de famille, même s’il est un prénom courant ; sans indice, c’est le dernier mot (reprise n° 2 : « Michel » de « Michel Simon » ne bloque plus seul)', () => {
     const noms = { coproprietaires: ['MARTIN Paul', 'THOMAS Bernard', 'Michel Simon'] }
-    for (const texte of ['Martin a payé 300 euros', 'MARTIN doit 300 euros', 'Thomas conteste sa dette', 'Michel a écrit', 'Simon a écrit']) expect(refuseAvec(noms, texte), texte).toBe(true)
-    for (const texte of ['Paul a appelé', 'Bernard conteste']) expect(refuseAvec(noms, texte), texte).toBe(false)
+    for (const texte of ['Martin a payé 300 euros', 'MARTIN doit 300 euros', 'Thomas conteste sa dette', 'Simon a écrit', 'michel simon']) expect(refuseAvec(noms, texte), texte).toBe(true)
+    for (const texte of ['Paul a appelé', 'Bernard conteste', 'Michel a écrit']) expect(refuseAvec(noms, texte), texte).toBe(false)
   })
 
   it('le payeur d’un relevé « NOM PRÉNOM » ne fait pas bloquer le prénom d’une fiche', () => {
@@ -149,5 +149,83 @@ describe('contrôle final — casse, noms de famille qui sont des mots courants,
     const debut = performance.now()
     motsEnCause(repertoireSigle, { message: `${'a'.repeat(60)}b ${'a'.repeat(200)}b` })
     expect(performance.now() - debut).toBeLessThan(200)
+  })
+})
+
+/** Reprise n° 2 du 22/12/2026 : défauts relevés par les deux contrôles indépendants de la première reprise. */
+describe('contrôle final — reprise n° 2 : deux mots, nom écrit en morceaux, codages, clés du code', () => {
+  const base = (noms: Partial<NomsConnus>) => creerRepertoireNoms({ coproprietaires: [], prestataires: [], personnes: [], complets: [], proteges: [], ...noms })
+  const refuseAvec = (noms: Partial<NomsConnus>, message: string) => motsEnCause(base(noms), { message }).some(bloque)
+
+  it('règle des deux mots : un nom de famille neutre en bout de nom bloque avec chaque prénom, quel que soit le nombre de prénoms', () => {
+    const noms = { coproprietaires: ['Jean-Pierre Le', 'LE Thi Hoa', 'Pierre de Kerlan'] }
+    for (const texte of ['Pierre Le a payé', 'Jean Le a payé', 'Le, Pierre', 'le jean-pierre', 'Hoa Le a payé', 'LE Thi']) expect(refuseAvec(noms, texte), texte).toBe(true)
+    // Une particule au milieu du nom n'est pas un nom de famille : « pierre de » reste du texte ordinaire.
+    for (const texte of ['une pierre de taille', 'le lot de la cave', 'vu Jean puis le lot']) expect(refuseAvec(noms, texte), texte).toBe(false)
+  })
+
+  it('règle des deux mots : un mot propre d’une société et un de ses mots de métier, en tout ordre', () => {
+    const noms = { prestataires: ['Net Hall Propreté', 'Atlantic Plomberie SARL'] }
+    for (const texte of ['Hall Propreté a écrit', 'propreté, hall', 'Net Propreté passe jeudi', 'plomberie atlantic']) expect(refuseAvec(noms, texte), texte).toBe(true)
+    for (const texte of ['propreté du hall', 'prix net', 'devis de plomberie']) expect(refuseAvec(noms, texte), texte).toBe(false)
+  })
+
+  it('nom de famille enregistré en un mot, écrit en morceaux (particule détachée, apostrophe, trait d’union, retour à la ligne, épelé)', () => {
+    const noms = { coproprietaires: ['Erwan Legoff', 'Soizic Lhostis', 'Maël Lozach', 'Nolwenn McDonald', 'DELAFONTAINE Katell', 'Ondine Kervaliec'] }
+    const formes = [
+      'Le Goff a payé', 'LE GOFF doit', 'le goff doit combien', 'Le-Goff doit', 'L\'Hostis a payé', 'L’Hostis a payé', 'Lozac\'h a payé', 'Lozac’h a payé',
+      'De La Fontaine a payé', 'De Lafontaine a payé', 'Mc Donald a payé', 'MC DONALD', 'Ker-valiec doit', 'Ker/valiec', 'Ker\u00A0valiec', 'Ker\u2011valiec', 'Kerva\nliec',
+      'K-e-r-v-a-l-i-e-c doit', 'K e r v a l i e c doit', 'K.E.R.V.A.L.I.E.C',
+    ]
+    for (const texte of formes) expect(refuseAvec(noms, texte), texte).toBe(true)
+    // Le mot en cause est rendu tel qu'il est enregistré.
+    expect(motsEnCause(base(noms), { message: 'Le Goff a payé' }).filter(bloque)).toEqual([{ mot: 'Legoff', regle: 'collé' }])
+  })
+
+  it('morceaux qui ne sont que des mots-outils (« si mon ») : pas un nom écrit en morceaux', () => {
+    const noms = { coproprietaires: ['Paul Simon', 'Luc Dubois'] }
+    expect(refuseAvec(noms, 'si mon voisin est d’accord')).toBe(false)
+    // Faux refus connu, mesuré et soumis au référent métier : article et mot courant qui, collés, font un nom de la base.
+    expect(refuseAvec(noms, 'traitement du bois')).toBe(true)
+  })
+
+  it('octets qui ne sont pas de l’UTF-8 : lus en Latin-1 ; hexadécimal en minuscules ; texte mal décodé ; accent posé à côté de la lettre', () => {
+    const noms = { coproprietaires: ['Yves Tréguidel', 'Ondine Kervaliec', 'Émile Évenou'] }
+    const formes = [
+      'Tr=E9guidel doit 300 euros', 'Tr%E9guidel doit 300 euros', 'Tr=c3=a9guidel doit', '=4bervaliec doit', 'TrÃ©guidel doit', 'Ã‰venou doit', 'Tre´guidel doit', 'Tr´eguidel doit',
+      '&#75ervaliec doit', 'Tr&eacuteguidel doit', String.raw`\x4Bervaliec doit`, '%u004Bervaliec doit', 'Ker<!-- -->valiec doit', 'Ker<!--x-->valiec', 'Kervalıec doit',
+    ]
+    for (const texte of formes) expect(refuseAvec(noms, texte), texte).toBe(true)
+    for (const texte of ['total=de la somme', 'remise de 100% accordée', 'a = b + c']) expect(refuseAvec(noms, texte), texte).toBe(false)
+  })
+
+  it('prénom d’une fiche faite de prénoms courants : seul le dernier mot tient la place du nom de famille', () => {
+    const noms = { coproprietaires: ['Nathalie Martin', 'Michel Simon'] }
+    for (const texte of ['Bonne journée, Nathalie', 'Cordialement, Nathalie', 'Michel a écrit']) expect(refuseAvec(noms, texte), texte).toBe(false)
+    for (const texte of ['Martin a payé', 'Simon a écrit', 'simon michel', 'Nathalie Martin']) expect(refuseAvec(noms, texte), texte).toBe(true)
+  })
+
+  it('clés produites par le code : non lues ; toute autre clé reste lue', () => {
+    const repertoireCles = base({ coproprietaires: ['Wei Lu', 'Jeanne Mode', 'Paul Jour', 'Luc Note'] })
+    const corps = { dateDuJour: '2026-12-22', contexte: { mode: 'réel', notificationsRecentes: [{ titre: 'x', lu: true }], prestataires: [{ note: 4 }] } }
+    const clesDuCode = new Set(['dateDuJour', 'contexte', 'mode', 'notificationsRecentes', 'titre', 'lu', 'prestataires', 'note'])
+    expect(motsEnCause(repertoireCles, corps).some(bloque)).toBe(true)
+    expect(motsEnCause(repertoireCles, corps, { clesDuCode })).toEqual([])
+    expect(motsEnCause(repertoireCles, { contexte: { Lu: 1 } }, { clesDuCode }).some(bloque)).toBe(true)
+    expect(motsEnCause(repertoireCles, { contexte: { titre: 'Lu a payé' } }, { clesDuCode }).some(bloque)).toBe(true)
+  })
+
+  it('durée : un historique de courriels en HTML (liens encodés, entités, césures) se lit vite', () => {
+    const noms = { coproprietaires: Array.from({ length: 1000 }, (_v, i) => `Prenom${i} Nomdefamille${String.fromCodePoint(97 + (i % 26))}${String.fromCodePoint(97 + ((i * 7) % 26))}x${i % 10 === 0 ? 'y' : 'z'}`) }
+    const paragraphe = '<p>Bonjour,&nbsp;la fuite du 3<sup>e</sup> &eacute;tage persiste&nbsp;; voir <a href="https://exemple.fr/doc%20sign%C3%A9.pdf?x=1&amp;y=2">le devis sign&eacute;</a> de l’entre-\nprise S.A.R.L. du b&acirc;timent.</p>\n'
+    const historique = Array.from({ length: 20 }, (_v, i) => ({ role: i % 2 ? 'assistant' : 'user', content: paragraphe.repeat(30) }))
+    const repertoireGrand = base(noms)
+    motsEnCause(repertoireGrand, { message: 'x' })
+    const debut = performance.now()
+    expect(motsEnCause(repertoireGrand, { historique }).some(bloque)).toBe(false)
+    const duree = performance.now() - debut
+    console.info(`[contrôle final, historique HTML] ${JSON.stringify(historique).length} caractères lus en ${Math.round(duree)} ms`)
+    // Mesuré seul : voir la ligne ci-dessus. Borne large : la suite entière tourne en parallèle sur une machine chargée.
+    expect(duree).toBeLessThan(4000)
   })
 })

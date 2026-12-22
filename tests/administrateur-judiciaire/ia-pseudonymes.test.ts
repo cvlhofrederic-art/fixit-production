@@ -1108,8 +1108,10 @@ describe('pseudonymiserAvecRepertoire — corrections du tour 2 du 19/12/2026 (f
 
   it('jeton d’une adresse masquée (« <email:3edf9a01> ») : jamais relu, ni par le remplacement ni par le contrôle final', () => {
     const { repertoire, lire, aller } = lireAvec({ prestataires: ['EDF', 'Plomberie 2000'] })
-    // Reprise du 22/12/2026 : « EDF », prestataire d'un seul mot, n'est plus remplacé ; cité hors du jeton, il fait refuser l'envoi.
-    expect(lire('Écrire à <email:3edf9a01> ; EDF relance')).toBe(REFUS)
+    // Reprise n° 2 du 22/12/2026 : « EDF », prestataire d'un seul mot, est remplacé écrit comme dans sa fiche ; sous une autre
+    // casse ou collé à autre chose, il ne l'est pas, et l'envoi est refusé.
+    expect(lire('Écrire à <email:3edf9a01> ; EDF relance')).toBe('Écrire à <email:3edf9a01> ; Prestataire 1 relance')
+    for (const texte of ['edf relance', 'Edf relance', '2026-12-EDF', 'EDF2026', 'EDF_2026']) expect(lire(texte), texte).toBe(REFUS)
     expect(lire('Écrire à <email:3edf9a01> demain')).toBe('Écrire à <email:3edf9a01> demain')
     expect(lire('<phone:0edf0000><iban:edf00000><address:1edf2edf>')).toBe('<phone:0edf0000><iban:edf00000><address:1edf2edf>')
     expect(refuse(repertoire, { texte: 'Écrire à <email:3edf9a01>' })).toBe(false)
@@ -1474,10 +1476,11 @@ describe('pseudonymes — reprise du tour « bloquer si doute » : un texte ordi
     expect(lire('jean, moulin')).toBe(REFUS)
   })
 
-  it('prestataire d’un seul mot : jamais remplacé dans un texte (ce peut être un mot ordinaire) ; cité, il fait refuser l’envoi', () => {
+  it('prestataire d’un seul mot : remplacé seulement écrit comme dans sa fiche (reprise n° 2 du 22/12/2026) ; sous une autre graphie, il fait refuser l’envoi', () => {
     const { lire, aller } = avec({ prestataires: ['Horizon', 'EDF', 'A.B.C.'], proteges: ['Résidence Horizon'] })
     expect(lire('AG de la Résidence Horizon ; vue jusqu’à l’horizon.')).toBe('AG de la Résidence Horizon ; vue jusqu’à l’horizon.')
-    for (const texte of ['EDF relance', 'devis edf', 'Devis ABC reçu', 'Devis A.B.C. reçu']) expect(lire(texte), texte).toBe(REFUS)
+    expect(lire('EDF relance ; contrat EDF.')).toBe('Prestataire 1 relance ; contrat Prestataire 1.')
+    for (const texte of ['devis edf', 'devis Edf', 'Devis ABC reçu', 'Devis A.B.C. reçu', 'FactureEDF', 'EDF-2026']) expect(lire(texte), texte).toBe(REFUS)
     // « Horizon » seul est aussi la copropriété citée sans « Résidence » : il part (limite L7).
     expect(lire('Horizon a livré')).toBe('Horizon a livré')
     // Son champ de nom, lui, est remplacé en entier (étape 0).
@@ -1489,6 +1492,9 @@ describe('pseudonymes — reprise du tour « bloquer si doute » : un texte ordi
     const { donnees, retablir } = aller('Mme Moulin a payé.')
     expect(donnees.message).toBe('Copropriétaire 1 a payé.')
     expect(retablir(donnees.message)).toBe('Jean Moulin a payé.')
+    // Sans civilité, écrit comme dans la fiche du prestataire : l'entreprise. Après une civilité sans personne de ce nom : une personne citée.
+    expect(aller('Moulin a livré ; M. Moulin a payé.').donnees.message).toBe('Prestataire 1 a livré ; Copropriétaire 1 a payé.')
+    expect(avec({ prestataires: ['Kone'] }).aller('Mme Kone a appelé').donnees.message).toBe('Personne 1 a appelé')
   })
 
   it('raison sociale faite de mots de métier : remplacée avec sa forme juridique seulement', () => {

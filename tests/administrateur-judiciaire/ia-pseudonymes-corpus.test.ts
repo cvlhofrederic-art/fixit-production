@@ -158,24 +158,32 @@ describe('corpus des pseudonymes — module pur', () => {
         `si tout mot propre d'une raison sociale bloquait seul : ${taux(toutMotSecondaire)}`,
     )
     // Chiffres figés : les changer, c'est changer la règle (README, points à valider).
-    expect({ total, refusees, avecPrenoms, toutMotSecondaire }).toEqual({ total: 68, refusees: 15, avecPrenoms: 20, toutMotSecondaire: 25 })
+    expect({ total, refusees, avecPrenoms, toutMotSecondaire }).toEqual({ total: 76, refusees: 15, avecPrenoms: 22, toutMotSecondaire: 25 })
   })
 
   it('faux refus, base réaliste (les 40 noms de famille les plus portés) : mesure rapportée au référent métier', () => {
     const realiste = creerRepertoireNoms(NOMS_REALISTES)
     const refus = new Map<string, number>()
     let refusees = 0
+    let parMorceauxSeulement = 0
     for (const texte of PHRASES_REALISTES) {
       const { donnees } = pseudonymiserAvecRepertoire({ message: texte }, realiste)
       // Jamais altérée : au pire, refusée.
       expect(donnees.message).toBe(texte)
-      const mots = motsEnCause(realiste, donnees).filter(bloque).map(({ mot }) => mot)
+      const bloquants = motsEnCause(realiste, donnees).filter(bloque)
+      const mots = bloquants.map(({ mot }) => mot)
       if (mots.length > 0) refusees += 1
+      // Refus dû à la seule lecture d'un nom écrit en morceaux (« du bois » pour « Dubois ») : coût de cette règle (point P1-j).
+      if (mots.length > 0 && bloquants.every(({ regle }) => regle === 'collé')) parMorceauxSeulement += 1
       for (const mot of mots) refus.set(mot, (refus.get(mot) ?? 0) + 1)
     }
-    console.info(`[faux refus, base réaliste] ${refusees}/${PHRASES_REALISTES.length} (${Math.round((100 * refusees) / PHRASES_REALISTES.length)} %) : ${JSON.stringify(Object.fromEntries(refus))}`)
-    // Chiffres figés : ce sont ceux du point P1-g (README, corps de la PR).
-    expect({ refusees, mots: Object.fromEntries(refus) }).toEqual({ refusees: 10, mots: { Petit: 4, Blanc: 3, Fontaine: 1, Roux: 1, Bonnet: 1 } })
+    console.info(`[faux refus, base réaliste] ${refusees}/${PHRASES_REALISTES.length} (${Math.round((100 * refusees) / PHRASES_REALISTES.length)} %), dont ${parMorceauxSeulement} par la seule lecture d'un nom écrit en morceaux : ${JSON.stringify(Object.fromEntries(refus))}`)
+    // Chiffres figés : ce sont ceux des points P1-g et P1-j (README, corps de la PR). Reprise n° 2 du 22/12/2026 : 14 phrases
+    // ajoutées (signatures par un prénom, voies au nom d'un saint, marque, « du bois »…) ; aucune signature n'est refusée.
+    expect({ total: PHRASES_REALISTES.length, refusees, parMorceauxSeulement, mots: Object.fromEntries(refus) }).toEqual({
+      total: 50, refusees: 17, parMorceauxSeulement: 3,
+      mots: { Petit: 4, Blanc: 3, Fontaine: 1, Roux: 1, Bonnet: 1, Martin: 1, Michel: 1, Laurent: 1, Bernard: 1, Otis: 1, Dubois: 1, Legrand: 1, Dupont: 1 },
+    })
     // Un texte libre de la base qui porte un tel mot fait refuser toute question, même « Bonjour ».
     expect(motsEnCause(realiste, { message: 'Bonjour', contexte: { notificationsRecentes: [{ description: 'Fuite dans le petit local vélos' }] } }).filter(bloque)).toEqual([{ mot: 'Petit', regle: 'mot' }])
   })
