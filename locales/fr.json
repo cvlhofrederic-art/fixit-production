@@ -4909,8 +4909,12 @@
       "estimateNote": "Le montant final sera confirmé après le diagnostic sur place par l'artisan."
     },
     "pending": {
+      "title": "Réservation envoyée !",
       "deadline": "En attente de confirmation.",
       "expiresOn": "L'artisan doit répondre avant le"
+    },
+    "cancelled": {
+      "title": "Réservation annulée"
     },
     "confirmed": {
       "message": "L'artisan a confirmé votre rendez-vous !"

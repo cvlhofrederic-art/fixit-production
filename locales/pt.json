@@ -4915,8 +4915,12 @@
       "estimateNote": "O valor final será confirmado após o diagnóstico no local pelo profissional."
     },
     "pending": {
+      "title": "Reserva enviada!",
       "deadline": "A aguardar confirmação.",
       "expiresOn": "O profissional deve responder até"
+    },
+    "cancelled": {
+      "title": "Reserva cancelada"
     },
     "confirmed": {
       "message": "O profissional confirmou a sua marcação!"
