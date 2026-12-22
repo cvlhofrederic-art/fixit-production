@@ -407,8 +407,8 @@ export function GanttSection({ userId, authUserId, orgRole, devisParLeServeur = 
     gantt: { overflowX: 'auto' as const, border: '1px solid #E8E8E8', borderRadius: 6, background: '#fff' },
     grid: { display: 'grid' as const, gridTemplateColumns: `180px repeat(${months.length}, 1fr)`, minWidth: 900 },
     hdr: { display: 'contents' as const },
-    hdrCell: { padding: '6px 8px', fontSize: 10, fontWeight: 700 as const, textTransform: 'uppercase' as const, color: '#999', background: '#FAFAFA', borderBottom: '2px solid #E8E8E8', textAlign: 'center' as const },
-    hdrFirst: { padding: '6px 8px', paddingLeft: 12, fontSize: 10, fontWeight: 700 as const, textTransform: 'uppercase' as const, color: '#999', background: '#FAFAFA', borderBottom: '2px solid #E8E8E8', textAlign: 'left' as const },
+    hdrCell: { padding: '6px 8px', fontSize: 10, fontWeight: 700 as const, textTransform: 'uppercase' as const, color: 'var(--tv-text-secondary, #999)', background: 'var(--tv-card-bg, #FAFAFA)', borderBottom: '2px solid #E8E8E8', textAlign: 'center' as const },
+    hdrFirst: { padding: '6px 8px', paddingLeft: 12, fontSize: 10, fontWeight: 700 as const, textTransform: 'uppercase' as const, color: 'var(--tv-text-mid, #999)', background: 'var(--tv-card-bg, #FAFAFA)', borderBottom: '2px solid #E8E8E8', textAlign: 'left' as const },
     row: { display: 'contents' as const },
     cell: { padding: '6px 4px', borderBottom: '1px solid #F0F0F0', fontSize: 11, position: 'relative' as const, height: 36 },
     nameCell: { padding: '6px 8px', paddingLeft: 12, borderBottom: '1px solid #F0F0F0', fontSize: 11, fontWeight: 600 as const, display: 'flex' as const, alignItems: 'center' as const, lineHeight: 1.3, overflow: 'hidden' as const, whiteSpace: 'nowrap' as const, textOverflow: 'ellipsis' as const },
@@ -437,14 +437,14 @@ export function GanttSection({ userId, authUserId, orgRole, devisParLeServeur = 
           <div className="v5-st">{isPt ? 'Nova tarefa' : 'Nouvelle sous-tâche'}</div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginBottom: '.75rem' }}>
             <div>
-              <label htmlFor={`${idForm}-obra`} style={S_LABEL}>{isPt ? 'Obra' : 'Chantier'}</label>
+              <label htmlFor={`${idForm}-obra`} className="libelle-champ" style={S_LABEL}>{isPt ? 'Obra' : 'Chantier'}</label>
               <select id={`${idForm}-obra`} className="v5-fi" value={form.chantierId} onChange={e => choisirObra(e.target.value)}>
                 <option value="">{isPt ? 'Selecionar...' : 'Sélectionner...'}</option>
                 {active.map(c => <option key={c.id} value={c.id}>{c.titre}</option>)}
               </select>
             </div>
             <div style={{ gridColumn: 'span 2', minWidth: 0 }}>
-              <label htmlFor={`${idForm}-ligne`} style={S_LABEL}>{isPt ? 'Linha do orçamento' : 'Ligne du devis'}</label>
+              <label htmlFor={`${idForm}-ligne`} className="libelle-champ" style={S_LABEL}>{isPt ? 'Linha do orçamento' : 'Ligne du devis'}</label>
               <select
                 id={`${idForm}-ligne`} className="v5-fi" style={{ width: '100%' }} value={form.ligne}
                 disabled={lignesObra.length === 0} onChange={e => setForm({ ...form, ligne: e.target.value })}
@@ -457,11 +457,11 @@ export function GanttSection({ userId, authUserId, orgRole, devisParLeServeur = 
                 ))}
               </select>
               {messageLignes && (
-                <div role="status" style={{ fontSize: 11, color: devisObra?.etat === 'erreur' ? '#C62828' : '#666', marginTop: 4 }}>
+                <div role="status" className="aide-champ" style={{ fontSize: 11, color: devisObra?.etat === 'erreur' ? 'var(--tv-red, #C62828)' : 'var(--tv-text-mid, #666)', marginTop: 4 }}>
                   {messageLignes}
                   {devisObra?.etat === 'erreur' && (
                     <button type="button" onClick={() => { void chargerDevisObra(form.chantierId, true) }}
-                      style={{ marginLeft: 6, background: 'none', border: 'none', padding: 0, color: '#1565C0', textDecoration: 'underline', cursor: 'pointer', fontSize: 11 }}>
+                      className="gantt-reessayer" style={{ marginLeft: 6, background: 'none', border: 'none', padding: 0, color: 'var(--tv-text, #1565C0)', textDecoration: 'underline', cursor: 'pointer', fontSize: 11 }}>
                       {isPt ? 'Tentar de novo' : 'Réessayer'}
                     </button>
                   )}
@@ -469,34 +469,34 @@ export function GanttSection({ userId, authUserId, orgRole, devisParLeServeur = 
               )}
             </div>
             <div>
-              <label htmlFor={`${idForm}-debut`} style={S_LABEL}>{isPt ? 'Dia de início' : 'Jour de début'}</label>
+              <label htmlFor={`${idForm}-debut`} className="libelle-champ" style={S_LABEL}>{isPt ? 'Dia de início' : 'Jour de début'}</label>
               <input id={`${idForm}-debut`} type="date" className="v5-fi" value={form.debut} onChange={e => setForm({ ...form, debut: e.target.value })} />
             </div>
             <div>
-              <label htmlFor={`${idForm}-fin`} style={S_LABEL}>{isPt ? 'Dia de fim' : 'Jour de fin'}</label>
+              <label htmlFor={`${idForm}-fin`} className="libelle-champ" style={S_LABEL}>{isPt ? 'Dia de fim' : 'Jour de fin'}</label>
               <input id={`${idForm}-fin`} type="date" className="v5-fi" min={form.debut || undefined} value={form.fin} onChange={e => setForm({ ...form, fin: e.target.value })} />
             </div>
             <div>
-              <label htmlFor={`${idForm}-responsable`} style={S_LABEL}>{isPt ? 'Responsável' : 'Responsable'}</label>
+              <label htmlFor={`${idForm}-responsable`} className="libelle-champ" style={S_LABEL}>{isPt ? 'Responsável' : 'Responsable'}</label>
               <input id={`${idForm}-responsable`} className="v5-fi" value={form.responsable} onChange={e => setForm({ ...form, responsable: e.target.value })} />
             </div>
             <div>
-              <label htmlFor={`${idForm}-heure-debut`} style={S_LABEL}>{isPt ? 'Hora de início' : 'Heure de début'}</label>
+              <label htmlFor={`${idForm}-heure-debut`} className="libelle-champ" style={S_LABEL}>{isPt ? 'Hora de início' : 'Heure de début'}</label>
               <input id={`${idForm}-heure-debut`} type="time" className="v5-fi" value={form.heureDebut} onChange={e => setForm({ ...form, heureDebut: e.target.value })} />
             </div>
             <div>
-              <label htmlFor={`${idForm}-heure-fin`} style={S_LABEL}>{isPt ? 'Hora de fim' : 'Heure de fin'}</label>
+              <label htmlFor={`${idForm}-heure-fin`} className="libelle-champ" style={S_LABEL}>{isPt ? 'Hora de fim' : 'Heure de fin'}</label>
               <input id={`${idForm}-heure-fin`} type="time" className="v5-fi" value={form.heureFin} onChange={e => setForm({ ...form, heureFin: e.target.value })} />
             </div>
             <div>
-              <label htmlFor={`${idForm}-couleur`} style={S_LABEL}>{isPt ? 'Cor' : 'Couleur'}</label>
+              <label htmlFor={`${idForm}-couleur`} className="libelle-champ" style={S_LABEL}>{isPt ? 'Cor' : 'Couleur'}</label>
               <input id={`${idForm}-couleur`} type="color" className="v5-fi" style={{ height: 34, padding: '2px 4px' }} value={form.couleur} onChange={e => setForm({ ...form, couleur: e.target.value })} />
             </div>
           </div>
-          <div style={{ fontSize: 11, color: '#666', marginBottom: '.5rem' }}>
+          <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #666)', marginBottom: '.5rem' }}>
             {isPt ? 'As horas aplicam-se a cada dia, do dia de início ao dia de fim.' : 'Les heures valent pour chaque jour, du jour de début au jour de fin.'}
           </div>
-          {messagePeriode && <div role="alert" style={{ fontSize: 11, color: '#C62828', marginBottom: '.5rem' }}>{messagePeriode}</div>}
+          {messagePeriode && <div role="alert" className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-red, #C62828)', marginBottom: '.5rem' }}>{messagePeriode}</div>}
           <div style={{ display: 'flex', gap: 8 }}>
             <button className="v5-btn v5-btn-p" onClick={addSousTache} disabled={!peutAjouter}>{isPt ? 'Adicionar' : 'Ajouter'}</button>
             <button className="v5-btn" style={{ background: 'none', border: '1px solid #E8E8E8' }} onClick={fermerFormulaire}>{isPt ? 'Cancelar' : 'Annuler'}</button>
@@ -510,19 +510,19 @@ export function GanttSection({ userId, authUserId, orgRole, devisParLeServeur = 
           <div style={{ fontSize: 12, color: '#999' }}>{isPt ? 'A carregar...' : 'Chargement...'}</div>
         </div>
       ) : rows.length === 0 ? (
-        <div style={{ ...S.gantt, padding: '48px 24px', textAlign: 'center' }}>
-          <div style={{ fontSize: 40, marginBottom: 12, opacity: 0.4 }}>📊</div>
-          <div style={{ fontWeight: 600, fontSize: 15, marginBottom: 6 }}>{isPt ? 'Nenhuma obra com datas' : 'Aucun chantier avec des dates'}</div>
+        <div className="etat-vide gantt-cadre" style={{ ...S.gantt, padding: '48px 24px', textAlign: 'center' }}>
+          <div className="etat-vide-ic" style={{ fontSize: 40, marginBottom: 12, opacity: 0.4 }}>📊</div>
+          <div className="etat-vide-t" style={{ fontWeight: 600, fontSize: 15, marginBottom: 6 }}>{isPt ? 'Nenhuma obra com datas' : 'Aucun chantier avec des dates'}</div>
           <p style={{ fontSize: 12, color: '#999' }}>{isPt ? 'Crie obras com datas no módulo Obras' : 'Créez des chantiers avec dates dans l\'onglet Chantiers'}</p>
         </div>
       ) : (
         <>
-          <div style={S.gantt}>
+          <div className="gantt-cadre" style={S.gantt}>
             <div style={S.grid}>
               {/* ── Header ── */}
               <div style={S.hdr}>
-                <div style={S.hdrFirst}>{isPt ? 'Obra' : 'Chantier'}</div>
-                {months.map((m, i) => <div key={i} style={S.hdrCell}>{m.label}</div>)}
+                <div className="gantt-col-titre" style={S.hdrFirst}>{isPt ? 'Obra' : 'Chantier'}</div>
+                {months.map((m, i) => <div key={i} className="gantt-mois" style={S.hdrCell}>{m.label}</div>)}
               </div>
 
               {/* ── Rows ── */}
@@ -546,8 +546,8 @@ export function GanttSection({ userId, authUserId, orgRole, devisParLeServeur = 
                     {/* Name */}
                     <div title={row.isChantier ? undefined : infoTache(row)} style={{
                       ...S.nameCell,
-                      ...(isTermine ? { color: '#999', textDecoration: 'line-through' } : {}),
-                      ...(isRetard ? { color: '#C62828' } : {}),
+                      ...(isTermine ? { color: 'var(--tv-text-mid, #999)', textDecoration: 'line-through' } : {}),
+                      ...(isRetard ? { color: 'var(--tv-red, #C62828)' } : {}),
                       ...(!row.isChantier ? { paddingLeft: 24, fontWeight: 400 as const } : {}),
                     }}>
                       {row.nom}
@@ -574,7 +574,7 @@ export function GanttSection({ userId, authUserId, orgRole, devisParLeServeur = 
                               opacity: isPlanifie ? 0.5 : 1,
                             }}>
                               {mi === labelIdx && (
-                                <span style={{ ...S.barLabel, color: color === '#FFCA28' ? '#333' : '#fff' }}>
+                                <span className="gantt-etiquette" style={{ ...S.barLabel, color: color === '#FFCA28' ? '#333' : '#fff' }}>
                                   {row.avancement}%
                                 </span>
                               )}
@@ -600,21 +600,21 @@ export function GanttSection({ userId, authUserId, orgRole, devisParLeServeur = 
           </div>
 
           {/* Legend */}
-          <div style={{ marginTop: 8, fontSize: 10, color: '#999' }}>
+          <div className="gantt-pied" style={{ marginTop: 8, fontSize: 10, color: 'var(--tv-text-mid, #999)' }}>
             🔴 {isPt ? 'Linha vermelha = avanço real da obra' : 'Ligne rouge = avancement réel du chantier'} &nbsp;&bull;&nbsp; 🔶 {isPt ? 'Losango = marco principal' : 'Losange = jalon clé'}
           </div>
 
           {/* Sub-task table */}
           {subTasks.length > 0 && (
-            <div style={{ ...S.gantt, marginTop: 12 }}>
-              <div style={{ padding: '8px 12px', fontWeight: 700, fontSize: 11, color: '#333', borderBottom: '1px solid #E8E8E8', background: '#FAFAFA' }}>
+            <div className="gantt-cadre" style={{ ...S.gantt, marginTop: 12 }}>
+              <div className="gantt-titre" style={{ padding: '8px 12px', fontWeight: 700, fontSize: 11, color: '#333', borderBottom: '1px solid #E8E8E8', background: 'var(--tv-card-bg, #FAFAFA)' }}>
                 {isPt ? 'Avanço das tarefas' : 'Avancement des tâches'}
               </div>
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead>
                   <tr>
                     {[isPt ? 'Tarefa' : 'Tâche', isPt ? 'Obra' : 'Chantier', isPt ? 'Dias e horário' : 'Jours et horaire', isPt ? 'Estado' : 'Statut', isPt ? 'Avanço' : 'Avancement'].map((h, i) => (
-                      <th key={i} style={{ textAlign: 'left', padding: '6px 12px', fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#999', background: '#FAFAFA', borderBottom: '2px solid #E8E8E8' }}>{h}</th>
+                      <th key={i} style={{ textAlign: 'left', padding: '6px 12px', fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: 'var(--tv-text-mid, #999)', background: 'var(--tv-card-bg, #FAFAFA)', borderBottom: '2px solid #E8E8E8' }}>{h}</th>
                     ))}
                   </tr>
                 </thead>
@@ -625,27 +625,27 @@ export function GanttSection({ userId, authUserId, orgRole, devisParLeServeur = 
                       <tr key={row.id}>
                         <td style={{ padding: '8px 12px', borderBottom: '1px solid #F0F0F0', fontSize: 11, fontWeight: 600 }}>
                           {row.nom}
-                          {row.devisNumero && <div style={{ fontSize: 10, color: '#999', fontWeight: 400 }}>{refDevis(row)}</div>}
-                          {row.responsable && <div style={{ fontSize: 10, color: '#999', fontWeight: 400 }}>{row.responsable}</div>}
+                          {row.devisNumero && <div className="gantt-sous-info" style={{ fontSize: 10, color: 'var(--tv-text-mid, #999)', fontWeight: 400 }}>{refDevis(row)}</div>}
+                          {row.responsable && <div className="gantt-sous-info" style={{ fontSize: 10, color: 'var(--tv-text-mid, #999)', fontWeight: 400 }}>{row.responsable}</div>}
                         </td>
                         <td style={{ padding: 8, borderBottom: '1px solid #F0F0F0', fontSize: 11 }}>{ch?.titre || '—'}</td>
                         <td style={{ padding: 8, borderBottom: '1px solid #F0F0F0', fontSize: 11, whiteSpace: 'nowrap' }}>
                           {joursAffiches(row.debut, row.fin) || '—'}
-                          {horaireTache(row) && <div style={{ fontSize: 10, color: '#666' }}>{horaireTache(row)}</div>}
+                          {horaireTache(row) && <div className="gantt-sous-info" style={{ fontSize: 10, color: 'var(--tv-text-mid, #666)' }}>{horaireTache(row)}</div>}
                         </td>
                         <td style={{ padding: 8, borderBottom: '1px solid #F0F0F0', fontSize: 11 }}>
-                          <span style={{
+                          <span className="gantt-statut" style={{
                             display: 'inline-block', padding: '2px 8px', borderRadius: 3, fontSize: 10, fontWeight: 600,
-                            background: row.statut === 'en_cours' ? '#E3F2FD' : row.statut === 'terminé' ? '#F5F5F5' : row.statut === 'en_retard' ? '#FFEBEE' : '#F3E5F5',
-                            color: row.statut === 'en_cours' ? '#1565C0' : row.statut === 'terminé' ? '#757575' : row.statut === 'en_retard' ? '#C62828' : '#7B1FA2',
+                            background: row.statut === 'en_cours' ? 'var(--tv-info-bg, #E3F2FD)' : row.statut === 'terminé' ? 'var(--tv-green-light, #F5F5F5)' : row.statut === 'en_retard' ? 'var(--tv-red-bg, #FFEBEE)' : 'var(--tv-vio-bg, #F3E5F5)',
+                            color: row.statut === 'en_cours' ? 'var(--tv-info, #1565C0)' : row.statut === 'terminé' ? 'var(--tv-green, #757575)' : row.statut === 'en_retard' ? 'var(--tv-red, #C62828)' : 'var(--tv-vio, #7B1FA2)',
                           }}>{statLabels[row.statut] || row.statut}</span>
                         </td>
                         <td style={{ padding: 8, borderBottom: '1px solid #F0F0F0', fontSize: 11, minWidth: 160 }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <div style={{ flex: 1, height: 6, borderRadius: 3, background: '#E8E8E8' }}>
+                            <div className="gantt-piste" style={{ flex: 1, height: 6, borderRadius: 3, background: '#E8E8E8' }}>
                               <div style={{ width: `${row.avancement}%`, height: '100%', borderRadius: 3, background: statusColor(row.statut) }} />
                             </div>
-                            <span style={{ fontSize: 10, fontWeight: 600, minWidth: 28 }}>{row.avancement}%</span>
+                            <span className="gantt-pct" style={{ fontSize: 10, fontWeight: 600, minWidth: 28 }}>{row.avancement}%</span>
                           </div>
                           <input type="range" min="0" max="100" value={row.avancement}
                             onChange={e => updateAvancement(row.id, Number(e.target.value))}
@@ -662,8 +662,8 @@ export function GanttSection({ userId, authUserId, orgRole, devisParLeServeur = 
           {/* KPI cards */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10, marginTop: 12 }}>
             {(['planifié', 'en_cours', 'terminé', 'en_retard'] as const).map(s => (
-              <div key={s} style={{ border: '1px solid #E8E8E8', borderRadius: 6, background: '#fff', padding: 12, textAlign: 'center' }}>
-                <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#999', marginBottom: 4 }}>{statLabels[s]}</div>
+              <div key={s} className="gantt-compteur" style={{ border: '1px solid #E8E8E8', borderRadius: 6, background: '#fff', padding: 12, textAlign: 'center' }}>
+                <div className="gantt-intitule" style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: 'var(--tv-text-mid, #999)', marginBottom: 4 }}>{statLabels[s]}</div>
                 <div style={{ fontSize: 20, fontWeight: 700, color: statusColor(s) }}>{rows.filter(r => r.statut === s).length}</div>
               </div>
             ))}

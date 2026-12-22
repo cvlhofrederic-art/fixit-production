@@ -499,7 +499,7 @@ export default function HomeSection({
             </div>
             {isSociete ? (
               chantiersActifs.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Sem obras em curso' : 'Aucun chantier en cours'}</div>
+                <div className="vide-court" style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Sem obras em curso' : 'Aucun chantier en cours'}</div>
               ) : (
                 <table className="v5-dt">
                   <thead><tr><th>{locale === 'pt' ? 'Obra' : 'Chantier'}</th><th>{locale === 'pt' ? 'Encarregado' : 'Chef'}</th><th>{locale === 'pt' ? 'Progresso' : 'Avancement'}</th><th>{locale === 'pt' ? 'Prazo' : 'Deadline'}</th></tr></thead>
@@ -513,16 +513,16 @@ export default function HomeSection({
                       const deadlineLabel = c.dateFin ? new Date(c.dateFin).toLocaleDateString(dateLocale, { day: '2-digit', month: 'short' }) : '—'
                       return (
                         <tr key={c.id} style={{ cursor: 'pointer' }} onClick={() => navigateTo('chantiers')}>
-                          <td style={{ fontWeight: 600, maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: isRetard ? '#C62828' : undefined }}>
+                          <td style={{ fontWeight: 600, maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: isRetard ? 'var(--tv-red, #C62828)' : undefined }}>
                             {c.titre}{isRetard ? ' ⚠️' : ''}
                           </td>
                           <td style={{ fontSize: 11 }}>{c.equipe || '—'}</td>
                           <td>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                              <div style={{ flex: 1, height: 6, borderRadius: 3, background: '#EEE', minWidth: 60 }}>
+                              <div className="tdb-piste" style={{ flex: 1, height: 6, borderRadius: 3, background: '#EEE', minWidth: 60 }}>
                                 <div style={{ width: `${avc}%`, height: '100%', borderRadius: 3, background: color }} />
                               </div>
-                              <span style={{ fontSize: 10, fontWeight: 600, minWidth: 28 }}>{avc}%</span>
+                              <span className="tdb-pct" style={{ fontSize: 10, fontWeight: 600, minWidth: 28 }}>{avc}%</span>
                             </div>
                           </td>
                           <td style={{ fontSize: 11 }}>{deadlineLabel}</td>
@@ -534,7 +534,7 @@ export default function HomeSection({
               )
             ) : (
               pendingBookings.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Nenhum pedido pendente' : 'Aucune demande en attente'}</div>
+                <div className="vide-court" style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Nenhum pedido pendente' : 'Aucune demande en attente'}</div>
               ) : (
                 <table className="v5-dt">
                   <thead><tr><th>{locale === 'pt' ? 'Cliente' : 'Client'}</th><th>{locale === 'pt' ? 'Serviço' : 'Service'}</th><th>{locale === 'pt' ? 'Estado' : 'Statut'}</th></tr></thead>
@@ -593,14 +593,14 @@ export default function HomeSection({
                 }
               })
               items.sort((a, b) => a.date.getTime() - b.date.getTime())
-              if (items.length === 0) return <div style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Nada previsto esta semana' : 'Rien de prévu cette semaine'}</div>
+              if (items.length === 0) return <div className="vide-court" style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Nada previsto esta semana' : 'Rien de prévu cette semaine'}</div>
               return (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
                   {items.slice(0, 6).map((it, i) => {
                     const c = DAY_COLORS[it.day]
                     return (
                       <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }} onClick={() => navigateTo('gantt')}>
-                        <div style={{ background: c.bg, color: c.fg, padding: '3px 7px', borderRadius: 4, fontSize: 10, fontWeight: 600 }}>{it.label}</div>
+                        <div className="accueil-jour" style={{ background: c.bg, color: c.fg, padding: '3px 7px', borderRadius: 4, fontSize: 10, fontWeight: 600 }}>{it.label}</div>
                         <div style={{ fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.text}</div>
                       </div>
                     )
@@ -609,7 +609,7 @@ export default function HomeSection({
               )
             })() : (
               todayBookings.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Nada agendado para hoje' : "Rien de prévu aujourd'hui"}</div>
+                <div className="vide-court" style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Nada agendado para hoje' : "Rien de prévu aujourd'hui"}</div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {todayBookings.slice(0, 5).map(b => {
@@ -617,7 +617,7 @@ export default function HomeSection({
                     const dayName = new Date(b.booking_date || '').toLocaleDateString(dateLocale, { weekday: 'short' })
                     return (
                       <div key={b.id} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }} onClick={() => navigateTo('calendar')}>
-                        <div style={{ background: '#E3F2FD', color: '#1565C0', padding: '3px 7px', borderRadius: 4, fontSize: 10, fontWeight: 600, textTransform: 'capitalize' as const }}>{dayName}</div>
+                        <div className="accueil-jour" style={{ background: '#E3F2FD', color: '#1565C0', padding: '3px 7px', borderRadius: 4, fontSize: 10, fontWeight: 600, textTransform: 'capitalize' as const }}>{dayName}</div>
                         <div style={{ fontSize: 11 }}>{locale === 'pt' ? `${b.services?.name || 'Marcação'} · ${clientName}` : <>{b.services?.name || 'RDV'} — {clientName}</>}</div>
                       </div>
                     )
@@ -632,7 +632,7 @@ export default function HomeSection({
             <div className="v5-st">{isSociete ? (locale === 'pt' ? 'Alertas de obra' : 'Alertes BTP') : (locale === 'pt' ? 'Alertas' : 'Alertes')}</div>
             {isSociete ? (
               btpAlerts.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Nenhum alerta' : 'Aucune alerte'}</div>
+                <div className="vide-court" style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Nenhum alerta' : 'Aucune alerte'}</div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
                   {btpAlerts.slice(0, 6).map((a, i) => (
@@ -649,7 +649,7 @@ export default function HomeSection({
               )
             ) : (
               alerts.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Nenhum alerta' : 'Aucune alerte'}</div>
+                <div className="vide-court" style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Nenhum alerta' : 'Aucune alerte'}</div>
               ) : (
                 alerts.map((a, i) => (
                   <div key={i} className={`v5-al ${a.type === 'red' ? 'err' : 'warn'}`}>{a.title}</div>
@@ -660,7 +660,7 @@ export default function HomeSection({
         </div>
 
         {/* Bottom: 3 summary cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5 accueil-synthese">
           {isSociete ? (<>
             <div className="v5-card" style={{ textAlign: 'center', padding: '.85rem', cursor: 'pointer' }} onClick={() => navigateTo('situations')}>
               <div className="v5-st">{locale === 'pt' ? 'Autos de medição' : 'Situations de travaux'}</div>

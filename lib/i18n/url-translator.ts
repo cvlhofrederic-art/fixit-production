@@ -74,8 +74,10 @@ const ROUTE_EQUIVALENTS: RouteEquivalent[] = [
   { en: '/en/handyman-porto' },
   { en: '/en/home-repair-porto' },
   { en: '/en/emergency-plumber-porto' },
-  { en: '/en/english-speaking-plumber-porto' },
-  { en: '/en/english-speaking-electrician-porto' },
+  // Pages pour anglophones : le drapeau PT mène où mène leur lien « português » (ptEquivalentSlug de
+  // lib/data/en-services-data.ts). Depuis la page PT, le drapeau EN reste celui du groupe plus haut (premier trouvé).
+  { en: '/en/english-speaking-plumber-porto', pt: '/pt/servicos/canalizador-porto' },
+  { en: '/en/english-speaking-electrician-porto', pt: '/pt/servicos/eletricista-porto' },
 ]
 
 function normalize(path: string): string {
