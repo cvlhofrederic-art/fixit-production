@@ -125,7 +125,7 @@ function Formulaire({ chantier, outils, nomViatura, isPt, envoyer, onFini }: Rea
               const r = reponse(o.id)
               const incomplet = r.presents !== null && r.presents < o.quantite
               return (
-                <li key={o.id} style={{ border: '1px solid #e5e5e5', borderRadius: 8, padding: 8, background: incomplet || r.enPanne ? '#fff7ed' : '#fff' }}>
+                <li key={o.id} className="encadre-doux" style={{ border: '1px solid var(--tv-border, #e5e5e5)', borderRadius: 8, padding: 8, background: incomplet || r.enPanne ? 'var(--tv-warn-bg, #fff7ed)' : '#fff' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                     <div style={{ minWidth: 160 }}>
                       <div style={{ fontWeight: 600, fontSize: 14 }}>
@@ -246,7 +246,7 @@ export function OngletVerification({ contexte, isPt, envoyer, recharger }: Reado
       </div>
 
       {contexte.chantiers.length === 0 && (
-        <div className="v5-card" style={{ fontSize: 13, color: GRIS }}>
+        <div className="v5-card etat-vide etat-vide-t" style={{ fontSize: 13, color: GRIS }}>
           {contexte.gestion
             ? (isPt ? 'Nenhuma obra em curso.' : 'Aucun chantier en cours.')
             : (isPt ? 'Não lhe está atribuída nenhuma obra em curso. Se pensa que é um erro, avise o seu responsável.' : 'Aucun chantier en cours ne vous est affecté. Si vous pensez que c’est une erreur, prévenez votre responsable.')}
@@ -273,7 +273,7 @@ export function OngletVerification({ contexte, isPt, envoyer, recharger }: Reado
                 {isPt
                   ? `Verificada por ${c.derniere.par || '—'}, ${dateEtHeure(c.derniere.le, true)}: `
                   : `Vérifiée par ${c.derniere.par || '—'}, le ${dateEtHeure(c.derniere.le, false)} : `}
-                <strong style={{ color: c.derniere.manquants > 0 || c.derniere.enPanne > 0 ? '#b91c1c' : '#15803d' }}>
+                <strong style={{ color: c.derniere.manquants > 0 || c.derniere.enPanne > 0 ? 'var(--tv-red, #b91c1c)' : 'var(--tv-green, #15803d)' }}>
                   {resumeVerification(c.derniere.manquants, c.derniere.enPanne, isPt)}
                 </strong>
               </div>

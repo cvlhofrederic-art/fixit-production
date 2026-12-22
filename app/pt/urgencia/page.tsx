@@ -87,7 +87,7 @@ export default function UrgenciaHubPage() {
 
         <div className="relative max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
           {/* Breadcrumb */}
-          <nav aria-label="Breadcrumb" className="mb-6 text-sm text-dark/60">
+          <nav aria-label="Trilho de navegação" className="mb-6 text-sm text-dark/60">
             <Link href="/pt/" className="hover:text-yellow transition">VITFIX</Link>
             <span className="mx-2">/</span>
             <span className="text-dark font-medium">Urgência</span>

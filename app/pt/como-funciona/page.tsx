@@ -41,7 +41,7 @@ const steps = [
     number: '02',
     icon: '📋',
     title: 'Compare os profissionais',
-    description: 'Consulte os perfis verificados, as avaliações de outros clientes e os preços. Todos os nossos profissionais têm seguro de responsabilidade civil e identidade verificada.',
+    description: 'Consulte os perfis verificados e os preços. Todos os nossos profissionais têm seguro de responsabilidade civil e identidade verificada.',
   },
   {
     number: '03',
@@ -109,7 +109,9 @@ const faqs = [
   },
   {
     question: 'Qual é a zona de cobertura do VITFIX em Portugal?',
-    answer: 'Atualmente cobrimos a região do Entre Douro e Sousa: Marco de Canaveses, Penafiel, Amarante, Baião, Felgueiras, Lousada, Paços de Ferreira e Paredes. A cobertura está a expandir-se.',
+    // La réponse reprend la phrase de la carte « Cobertura regional » (une réponse de FAQ doit se lire seule) et ajoute la
+    // zone des pages de district (lib/data/pt-servicos-distrito.ts : « em todos os concelhos destes quatro distritos »).
+    answer: `Atuamos em ${concelhosDaGrelha()}. Para a limpeza de telhados, a renovação de fachadas e os trabalhos verticais, a equipa VITFIX desloca-se a todos os concelhos destes distritos.`,
   },
   {
     question: 'Quanto tempo leva a encontrar um profissional?',
@@ -147,7 +149,7 @@ export default function ComoFuncionaPage() {
       {/* HERO */}
       <section className="pt-16 pb-14 md:pt-20 md:pb-18" style={{ background: 'linear-gradient(135deg, rgba(255,214,0,0.08) 0%, #fff 40%, #F5F3EF 100%)' }}>
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          <nav aria-label="Breadcrumb" className="mb-6 text-sm text-text-muted">
+          <nav aria-label="Trilho de navegação" className="mb-6 text-sm text-text-muted">
             <Link href="/pt/" className="hover:text-yellow transition">VITFIX Portugal</Link>
             <span className="mx-2">/</span>
             <span className="text-dark font-medium">Como funciona</span>
