@@ -106,11 +106,20 @@ vi.mock('@/lib/documents/societe-client', () => ({
   lierDevisAuChantierSociete: etat.lierDevisAuChantierSociete,
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() } }))
+// Fenêtre « Documents pour l'équipe » (18/12/2026) : ses appels réseau sont simulés.
+vi.mock('@/components/dashboard/btp/documents-obra/api-documents-obra', () => ({
+  listerDocumentsObra: vi.fn(async () => ({ ok: true, disponible: true, documents: [] })),
+  deposerDocumentObra: vi.fn(),
+  retirerDocumentObra: vi.fn(),
+  telechargerDocumentObra: vi.fn(),
+  ouvrirDocumentObra: vi.fn(),
+}))
 
 import { toast } from 'sonner'
 import { geocoderAdresse } from '@/lib/btp/geocodage'
 import { MeteoChantierSection } from '@/components/dashboard/btp/MeteoChantierSection'
 import { ChantiersBTPV2 } from '@/components/dashboard/ChantiersBTPV2'
+import * as documentsObra from '@/components/dashboard/btp/documents-obra/api-documents-obra'
 
 const DEVIS_LILAS = {
   id: 'd-lilas', numero: 'DEV-2026-001', client_name: 'Mme Durand', client_address: null, created_at: '2026-11-20T10:00:00Z',
@@ -563,6 +572,37 @@ describe('« Lier un devis » à un chantier', () => {
   })
 })
 
+// ═══ Documents pour l'équipe (18/12/2026) ═══
+// Demande de Frédéric du 18/12/2026 : la direction dépose, par obra, les documents de l'équipe (matériaux à acheter,
+// planning, fiches techniques), que les salariés affectés lisent dans l'appli Vitfix Equipa. Le bouton est réservé
+// aux comptes qui modifient les obras (comme « Lier un devis ») ; la fenêtre n'est montée qu'une fois ouverte.
+describe('« Documents pour l’équipe » d’une obra', () => {
+  it('gestion : le bouton est à côté de « Lier un devis » et ouvre la fenêtre de cette obra', async () => {
+    vi.mocked(documentsObra.listerDocumentsObra).mockClear()
+    etat.chantiers = [VILLA]
+    render(<ChantiersBTPV2 artisan={artisan} orgRole="pro_societe" />)
+    const bouton = await screen.findByRole('button', { name: 'Documents pour l’équipe' })
+    expect(bouton.getAttribute('type')).toBe('button')
+    expect(bouton.parentElement?.contains(screen.getByRole('button', { name: /Lier un devis/ }))).toBe(true)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(documentsObra.listerDocumentsObra).not.toHaveBeenCalled()
+    await act(async () => { fireEvent.click(bouton) })
+    expect(await screen.findByRole('dialog', { name: 'Documents pour l’équipe : Villa' })).toBeTruthy()
+    expect(documentsObra.listerDocumentsObra).toHaveBeenCalledWith('c-villa')
+    fireEvent.click(screen.getByRole('button', { name: 'Fermer' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('lecture seule (salarié de terrain) : aucun bouton', async () => {
+    etat.chantiers = [VILLA]
+    render(<ChantiersBTPV2 artisan={INVITE} orgRole="pro_societe" lectureSeule />)
+    await waitFor(() => expect(etat.lireDocumentsDesChantiers).toHaveBeenCalled())
+    expect((await screen.findAllByText(/Villa/)).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: 'Documents pour l’équipe' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Lier un devis/ })).toBeNull()
+  })
+})
+
 // ═══ Salarié de terrain : consultation seulement (25/11/2026) ═══
 // « Les salariés doivent uniquement recevoir les alertes météo, le chantier qui les concerne, et surtout le
 // pointage » : la page passe importDevis={false} à la Météo et lectureSeule à l'écran des chantiers.
@@ -790,6 +830,15 @@ describe('salarié de terrain — la météo de ses chantiers, sans import de de
 })
 
 describe('salarié de terrain — ses chantiers en consultation', () => {
+  // Date figée dans la période de VILLA (01/11 → 15/12/2026) : une fois la fin passée, la liste affiche à juste titre
+  // « Villa ⚠️ » (chantier en retard), et ces cas décrivent un chantier en cours, pas un chantier en retard.
+  // Seule la date est simulée : les attentes de l'affichage gardent leurs vraies minuteries.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-01T12:00:00'))
+  })
+  afterEach(() => { vi.useRealTimers() })
+
   it('ni création, ni modification, ni suppression, ni statut modifiable, ni client, ni montant, ni devis liés', async () => {
     etat.chantiers = [VILLA]
     render(<ChantiersBTPV2 artisan={artisan} orgRole="pro_societe" lectureSeule />)

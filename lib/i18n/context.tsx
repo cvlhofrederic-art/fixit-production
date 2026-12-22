@@ -4,13 +4,8 @@ import { createContext, useContext, useCallback, useMemo, useState, type ReactNo
 import type { Locale } from './config'
 import { DEFAULT_LOCALE, LOCALE_COOKIE, LOCALE_LS_KEY } from './config'
 import { translateUrl } from './url-translator'
-import fr from '@/locales/fr.json'
-import pt from '@/locales/pt.json'
-import en from '@/locales/en.json'
-
-// ─── Translation dictionaries ───
-// NL and ES don't have full translations — they fall back to EN for UI
-const dictionaries: Record<Locale, Record<string, unknown>> = { fr, pt, en, nl: en, es: en }
+// Dictionnaires : NL et ES ne traduisent que l'interface commune, le reste reprend l'anglais.
+import { dictionaries } from './dictionnaires'
 
 // ─── Key resolver (shared between default context and provider) ───
 function resolveKey(dict: Record<string, unknown>, key: string, fallback?: string): string {

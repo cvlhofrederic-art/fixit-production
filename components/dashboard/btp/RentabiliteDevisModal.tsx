@@ -426,7 +426,7 @@ export default function RentabiliteDevisModal({ items, totalHT: _totalHT, totalT
             </details>
 
             {!result && !loading && (
-              <div style={{ padding: 16, textAlign: 'center', color: '#888', fontSize: 12, marginTop: 8 }}>
+              <div style={{ padding: 16, textAlign: 'center', color: 'var(--tv-text-mid, #888)', fontSize: 12, marginTop: 8 }}>
                 {tx('Configure les paramètres ci-dessus puis lance l\'analyse pour comparer ce devis aux prix marché 2026 et calculer la rentabilité réelle.')}
               </div>
             )}
@@ -487,7 +487,7 @@ export default function RentabiliteDevisModal({ items, totalHT: _totalHT, totalT
                         <td>
                           <div style={{ fontWeight: 600 }}>{l.description}</div>
                           {l.refPrestation && (
-                            <div style={{ fontSize: 10, color: '#888', marginTop: 2 }}>≈ {l.refPrestation}</div>
+                            <div style={{ fontSize: 10, color: 'var(--tv-text-mid, #888)', marginTop: 2 }}>≈ {l.refPrestation}</div>
                           )}
                         </td>
                         <td>{fmt(l.priceHT)}/{l.unit}</td>
@@ -500,7 +500,7 @@ export default function RentabiliteDevisModal({ items, totalHT: _totalHT, totalT
                               color: verdictStyles[l.verdict!].color,
                             }}>{tx(verdictStyles[l.verdict!].label)}</span>
                           ) : (
-                            <span style={{ fontSize: 10, color: '#999' }}>{tx('Non analysé')}</span>
+                            <span style={{ fontSize: 10, color: 'var(--tv-text-mid, #999)' }}>{tx('Non analysé')}</span>
                           )}
                         </td>
                       </tr>
