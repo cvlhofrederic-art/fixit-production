@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useMemo, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import Image from 'next/image'
 import { useParams, useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
@@ -351,11 +351,13 @@ export default function ArtisanProfilePage() {
   // Détermine la plage à utiliser pour un service :
   //   • validation_auto !== false → 'rdv' (réservation directe)
   //   • validation_auto === false → 'visite' (inspection sur place avant devis)
+  // Les plages 'visite' sont créées fermées : tant que le pro n'en a ouvert aucune, ses plages 'rdv' servent aussi
+  // aux visites, sinon aucun jour ne serait réservable. La demande reste à valider par lui.
   // Sans service sélectionné, default 'rdv' (créneaux directs sont la norme).
-  const slotTypeForService = (service: any): 'rdv' | 'visite' => {
-    if (!service) return 'rdv'
-    return service.validation_auto === false ? 'visite' : 'rdv'
-  }
+  const slotTypeForService = useCallback((service: any): 'rdv' | 'visite' => {
+    if (service?.validation_auto !== false) return 'rdv'
+    return availability.some((a) => a.is_available && a.slot_type === 'visite') ? 'visite' : 'rdv'
+  }, [availability])
 
   const matchesSlot = (a: any, slotType: 'rdv' | 'visite') => (a.slot_type || 'rdv') === slotType
 
@@ -434,7 +436,7 @@ export default function ArtisanProfilePage() {
       availability.some(a => a.day_of_week === dow && a.is_available && (a.slot_type || 'rdv') === slotType)
     )
     return active.length > 0 ? active : displayOrder // fallback if none active
-  }, [availability, selectedService])
+  }, [availability, selectedService, slotTypeForService])
 
   const dayHeaders = useMemo(() => {
     const labels: Record<number, string> = isPt
@@ -1100,8 +1102,7 @@ export default function ArtisanProfilePage() {
                           {(isPt ? ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'] : ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']).map((dayName, i) => {
                             const dayNum = i === 6 ? 0 : i + 1
                             // Filtrer la dispo par la plage qui correspond au mode du service
-                            const slotTypeForCard = service.validation_auto === false ? 'visite' : 'rdv'
-                            const avail = availability.find(a => a.day_of_week === dayNum && a.is_available && (a.slot_type || 'rdv') === slotTypeForCard)
+                            const avail = availability.find(a => a.day_of_week === dayNum && a.is_available && matchesSlot(a, slotTypeForService(service)))
                             const serviceOk = isServiceAvailableOnDay(service.id, dayNum)
                             return (
                               <span key={dayNum} className={`text-[10px] px-1.5 py-0.5 rounded ${avail && serviceOk ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
