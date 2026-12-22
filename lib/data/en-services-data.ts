@@ -176,7 +176,7 @@ export const EN_SERVICE_PAGES: EnServicePage[] = [
       'Furniture assembly needed',
       'TV or shelf wall mounting',
       'General wear and tear in rental property',
-      'Pre-checkout repairs for Airbnb',
+      'Airbnb repairs between guest stays',
     ],
     coverageAreas: ['Porto', 'Vila Nova de Gaia', 'Matosinhos', 'Maia', 'Gondomar', 'Valongo', 'Marco de Canaveses', 'Penafiel'],
     faqs: [
@@ -219,7 +219,7 @@ export const EN_SERVICE_PAGES: EnServicePage[] = [
     coverageAreas: ['Porto', 'Vila Nova de Gaia', 'Matosinhos', 'Maia', 'Gondomar', 'Valongo', 'Marco de Canaveses', 'Penafiel'],
     faqs: [
       { question: 'Can one professional handle multiple types of repairs?', answer: 'For smaller mixed tasks, our handymen can handle multiple repair types. For specialized work (plumbing, electrical), we connect you with the right verified professional for each trade.' },
-      { question: 'How do I get a quote for home repairs?', answer: 'Simply fill out our free quote form describing the work needed. You can attach photos to help our professionals give you an accurate estimate. Most quotes are provided within 24 hours.' },
+      { question: 'How do I get a quote for home repairs?', answer: 'Simply fill out our free quote form describing the work needed. You can add photos to your email or WhatsApp message to help our professionals give you an accurate estimate. Most quotes are provided within 24 hours.' },
       { question: 'Do you offer renovation services for entire apartments?', answer: 'Yes, we can connect you with professionals who handle full apartment renovations, from design planning to final finishing. If you live abroad, you can follow progress through photos sent on WhatsApp.' },
     ],
     schemaServiceType: 'HomeRepair',
@@ -249,7 +249,7 @@ export const EN_SERVICE_PAGES: EnServicePage[] = [
     problemsWeSolve: [
       'Living abroad and need someone to manage repairs',
       'Airbnb property needs between-guest maintenance',
-      'Preventing expensive damage with regular upkeep',
+      'Small problems that turn into expensive damage if left unchecked',
       'Urgent repair needed while you are away',
       'Coordinating multiple trades for a renovation',
     ],
@@ -277,10 +277,10 @@ export const EN_SERVICE_PAGES: EnServicePage[] = [
     heroSubtitle: 'No Portuguese needed. Our verified plumbers communicate clearly in English, making your plumbing repair experience stress-free as an expat or visitor.',
     features: [
       { icon: '\ud83c\uddec\ud83c\udde7', title: 'Full English Communication', description: 'Every step in English \u2014 from booking to job completion.' },
-      { icon: '\u2705', title: 'Verified Professionals', description: 'Every plumber has their identity, qualifications and RC Pro insurance verified.' },
+      { icon: '\u2705', title: 'Verified Professionals', description: 'Every plumber has their identity, qualifications and professional liability insurance verified.' },
       { icon: '\ud83d\udcb0', title: 'Transparent Pricing', description: 'Clear quotes with no hidden costs. Prices explained in English before work begins.' },
       { icon: '\ud83d\udcf1', title: 'WhatsApp Support', description: 'Message us in English on WhatsApp for quick queries and booking updates.' },
-      { icon: '\ud83d\udcc4', title: 'Detailed Invoices', description: 'Every job ends with a detailed invoice of the work carried out.' },
+      { icon: '\ud83d\udcc4', title: 'Detailed Invoices', description: 'Every job ends with a detailed invoice for the work carried out.' },
       { icon: '\ud83d\udcdd', title: 'Free Quotes', description: 'Free, no-obligation quote for every request.' },
     ],
     problemsWeSolve: [
@@ -316,7 +316,7 @@ export const EN_SERVICE_PAGES: EnServicePage[] = [
       { icon: '\ud83d\udcf1', title: 'Remote Management', description: 'WhatsApp photo and video updates at every stage. Manage your renovation from anywhere in the world.' },
       { icon: '\ud83c\uddec\ud83c\udde7', title: 'Full English Communication', description: 'Every step in English with our team, from the first visit to the final handover.' },
       { icon: '\ud83d\udcb0', title: 'Free Detailed Quote', description: 'Clear, itemised quotation with no commitment. Transparent pricing with no hidden costs.' },
-      { icon: '\u2705', title: 'Verified Professionals', description: 'Every tradesperson has their identity, qualifications and RC Pro insurance verified.' },
+      { icon: '\u2705', title: 'Verified Professionals', description: 'Every tradesperson has their identity, qualifications and professional liability insurance verified.' },
       { icon: '\ud83d\udccb', title: 'Turnkey Project Management', description: 'We handle everything: multi-trade coordination, materials sourcing and final clean.' },
     ],
     problemsWeSolve: [
@@ -350,7 +350,7 @@ export const EN_SERVICE_PAGES: EnServicePage[] = [
     heroSubtitle: 'Verified electricians who communicate in English. Perfect for expats, property investors and Airbnb hosts needing electrical work in Porto.',
     features: [
       { icon: '\ud83c\uddec\ud83c\udde7', title: 'Full English Communication', description: 'From booking to follow-up, our team communicates with you in English.' },
-      { icon: '\ud83d\udcdc', title: 'Verified Professionals', description: 'Every electrician has their identity, qualifications and RC Pro insurance verified.' },
+      { icon: '\ud83d\udcdc', title: 'Verified Professionals', description: 'Every electrician has their identity, qualifications and professional liability insurance verified.' },
       { icon: '\u26a1', title: 'All Electrical Work', description: 'From simple outlet repairs to complete rewiring and solar panel installation.' },
       { icon: '\ud83c\udfe0', title: 'Safety Inspection', description: 'Inspection and safety check of the electrical installation in your property.' },
       { icon: '\ud83d\udcf1', title: 'WhatsApp Support', description: 'Quick communication via WhatsApp in English for scheduling and updates.' },
