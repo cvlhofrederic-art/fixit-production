@@ -44,7 +44,7 @@ import { SERVICOS_CONCELHO } from '@/lib/data/pt-servicos-concelho'
 import { METODOS_METIER } from '@/lib/data/pt-metodos'
 import provas from '@/data/seo/local-proof.json'
 import { comAuditoriaSeo, comChantiersGrelha, comFotosEquipa, comPrecoCapoto, sitemapsPt } from '@/lib/sitemap-pt-pages'
-import { DATA_PONTE_DE_LIMA, DATA_PRECO_CAPOTO, DATA_PRECOS_SEM_FONTE, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
+import { DATA_FONTES_BLOG, DATA_PONTE_DE_LIMA, DATA_PRECO_CAPOTO, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
 import { precoPara } from '@/lib/seo/pt-provas-locais'
 
 const BASE = 'https://vitfix.io'
@@ -249,8 +249,8 @@ describe('prix réel du capoto (27/10/2026, mêmes prix à Braga, Aveiro et Ovar
     // articleBody (5 000 premiers caractères) : la section des prix y tient, au même prix que la page.
     expect(jsonLd).toContain(PRECO)
     expect(jsonLd).toContain(COM_IVA)
-    // Article réécrit sans prix sans source le 19/12/2026 (DATA_PRECOS_SEM_FONTE), prix du capoto gardé.
-    expect(jsonLd).toContain(`"dateModified":"${DATA_PRECOS_SEM_FONTE}"`)
+    // Article réécrit sans prix sans source le 19/12/2026, prix du capoto gardé, puis introduction (DATA_FONTES_BLOG).
+    expect(jsonLd).toContain(`"dateModified":"${DATA_FONTES_BLOG}"`)
   })
 
   it(`article ${ARTIGO_HUMIDADE} : capoto au prix réel avec la zone et les trois cas d’IVA, autres prix de la section retirés le 19/12/2026`, async () => {
@@ -260,7 +260,7 @@ describe('prix réel du capoto (27/10/2026, mêmes prix à Braga, Aveiro et Ovar
     expect(texte).not.toContain('40€ e 80€')
     expect(texte).toContain('O tratamento de condensação (ventilação, extratores) e a injeção contra capilaridade não têm preço de tabela')
     expect(texte).not.toContain('entre 200€ e 800€')
-    expect(jsonLd).toContain(`"dateModified":"${DATA_PRECOS_SEM_FONTE}"`)
+    expect(jsonLd).toContain(`"dateModified":"${DATA_FONTES_BLOG}"`)
   })
 
   it('dates : la plus récente du prix (DATA_PRECO_CAPOTO) et de la zone (DATA_ZONA_DISTRITOS) sur les 22 pages et le hub ; articles réécrits le 19/12/2026', () => {
@@ -268,8 +268,9 @@ describe('prix réel du capoto (27/10/2026, mêmes prix à Braga, Aveiro et Ovar
     // des URL datées du jour de la zone : tests/seo/pt-zona-tres-distritos.test.tsx.
     expect(DATA_PRECO_CAPOTO).toBe('2026-10-28')
     const attendue = [DATA_PRECO_CAPOTO, DATA_ZONA_DISTRITOS].sort((a, b) => a.localeCompare(b)).at(-1)
-    // Les deux articles ont perdu ensuite leurs prix sans source (DATA_PRECOS_SEM_FONTE) ; pages et hub isolamento-termico, non.
-    for (const slug of [ARTIGO_CAPOTO, ARTIGO_HUMIDADE]) expect(BLOG_ARTICLES.find((a) => a.slug === slug)?.dateModified, slug).toBe(DATA_PRECOS_SEM_FONTE)
+    // Les deux articles ont perdu ensuite leurs prix sans source, puis changé d’introduction (DATA_FONTES_BLOG) ; pages et hub
+    // isolamento-termico, non.
+    for (const slug of [ARTIGO_CAPOTO, ARTIGO_HUMIDADE]) expect(BLOG_ARTICLES.find((a) => a.slug === slug)?.dateModified, slug).toBe(DATA_FONTES_BLOG)
     const urls = Object.values(sitemapsPt(BASE)).flat()
     const date = (chemin: string) => urls.find((u) => u.url === `${BASE}${chemin}`)?.lastModified
     // Chantiers réels publiés sur une page métier x ville, photos des travaux de l'équipe sur le hub : leur date de mise en
@@ -284,7 +285,7 @@ describe('prix réel du capoto (27/10/2026, mêmes prix à Braga, Aveiro et Ovar
       expect(date(`/pt/servicos/${c.slug}/`), c.slug).toBe(comAuditoriaSeo(`/pt/servicos/${c.slug}/`, comChantiersGrelha('isolamento-termico', c.city.slug, base)))
     }
     expect(date('/pt/perto-de-mim/isolamento-termico/')).toBe(comFotosEquipa('/pt/perto-de-mim/isolamento-termico/', maisRecente(attendue ?? '', DATA_VIANA_DO_CASTELO)))
-    for (const slug of [ARTIGO_CAPOTO, ARTIGO_HUMIDADE]) expect(date(`/pt/blog/${slug}/`), slug).toBe(DATA_PRECOS_SEM_FONTE)
+    for (const slug of [ARTIGO_CAPOTO, ARTIGO_HUMIDADE]) expect(date(`/pt/blog/${slug}/`), slug).toBe(DATA_FONTES_BLOG)
     // La date la plus récente l'emporte, pour isolamento-termico seulement.
     expect(comPrecoCapoto('isolamento-termico', '2026-10-14')).toBe(attendue)
     expect(comPrecoCapoto('isolamento-termico', '2099-01-01')).toBe('2099-01-01')
