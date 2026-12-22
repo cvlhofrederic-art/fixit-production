@@ -7,8 +7,9 @@
 // que rien ne le dise.
 
 import React from 'react'
+import { renderToString } from 'react-dom/server'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup } from '@testing-library/react'
+import { render, screen, fireEvent, createEvent, cleanup } from '@testing-library/react'
 import QuoteRequestForm from '@/components/en/QuoteRequestForm'
 
 const SAISIE = {
@@ -35,18 +36,28 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+/** Saisit un champ désigné par son libellé, comme le fait un lecteur d'écran. */
+const saisir = (libelle: string, value: string) => fireEvent.change(screen.getByLabelText(libelle), { target: { value } })
+
+/** Clic de souris ou appui du doigt à un instant donné, en millisecondes. */
+const cliquer = (texte: string, instant: number) => {
+  const bouton = screen.getByText(texte)
+  const clic = createEvent.click(bouton, { detail: 1 })
+  Object.defineProperty(clic, 'timeStamp', { value: instant })
+  fireEvent(bouton, clic)
+}
+
 /** Remplit les trois étapes comme un visiteur, valide, puis rend le conteneur. */
-async function demander({ photos = [], urgence = false }: { photos?: File[]; urgence?: boolean } = {}) {
+async function demander({ photos = [], urgence = false, description = SAISIE.description }: { photos?: File[]; urgence?: boolean; description?: string } = {}) {
   const { container } = render(<QuoteRequestForm serviceType="Plumber" serviceName="Plumber" isEmergency={urgence} />)
-  const saisir = (repere: string | RegExp, value: string) => fireEvent.change(screen.getByPlaceholderText(repere), { target: { value } })
-  saisir(/leaking pipe/, SAISIE.description)
+  saisir('Describe the issue or work needed', description)
   fireEvent.click(screen.getByText('Next: Add Photos (Optional)'))
   if (photos.length > 0) fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: photos } })
   fireEvent.click(screen.getByText('Next: Your Details'))
-  saisir('John Smith', SAISIE.name)
-  saisir('+351 912 345 678', SAISIE.phone)
-  saisir('john@example.com', SAISIE.email)
-  saisir(/Foz do Douro/, SAISIE.address)
+  saisir('Full name *', SAISIE.name)
+  saisir('Phone number *', SAISIE.phone)
+  saisir('Email', SAISIE.email)
+  saisir('Address / Area in Porto', SAISIE.address)
   fireEvent.click(screen.getByText(urgence ? 'Send Urgent Request' : 'Get Free Quote'))
   await screen.findByRole('heading')
   return container
@@ -93,5 +104,55 @@ describe('formulaire de devis des pages anglaises : rien n’est annoncé comme 
     const container = await demander({ urgence: true })
     expect(parametres(container, 'mailto:contact@vitfix.io?').get('subject')).toBe('URGENT: Quote Request - Plumber in Porto')
     expect(container.textContent).not.toContain('24 hours')
+  })
+})
+
+// Trouvé sur les pages publiées le 22/12/2026, après #1074.
+describe('formulaire de devis des pages anglaises : la saisie du visiteur compte et n’est pas perdue', () => {
+  it('texte déjà dans le champ quand la page devient active (« Précédent », chargement lent) : on peut continuer', () => {
+    const formulaire = <QuoteRequestForm serviceType="Plumber" serviceName="Plumber" />
+    const container = document.body.appendChild(document.createElement('div'))
+    container.innerHTML = renderToString(formulaire)
+    ;(container.querySelector('textarea') as HTMLTextAreaElement).value = SAISIE.description
+    render(formulaire, { container, hydrate: true })
+    fireEvent.click(screen.getByText('Next: Add Photos (Optional)'))
+    fireEvent.click(screen.getByText('Back'))
+    expect((screen.getByLabelText('Describe the issue or work needed') as HTMLTextAreaElement).value).toBe(SAISIE.description)
+  })
+
+  it('moitiés d’emoji dans un texte collé : la page tient, et la demande part sans elles, emojis entiers gardés', async () => {
+    const container = await demander({ description: `\udebf ${SAISIE.description} \ud83d\udebf \ud83d Thanks` })
+    for (const texte of [parametres(container, 'mailto:contact@vitfix.io?').get('body'), parametres(container, 'https://wa.me/').get('text')]) {
+      expect(texte).toContain(`${SAISIE.description} \ud83d\udebf  Thanks`)
+    }
+  })
+
+  it('double clic sur « Next » : le deuxième clic, tombé sur l’étape qui vient de s’afficher, est ignoré', () => {
+    render(<QuoteRequestForm serviceType="Plumber" serviceName="Plumber" />)
+    saisir('Describe the issue or work needed', SAISIE.description)
+    cliquer('Next: Add Photos (Optional)', 10_000)
+    for (const bouton of ['Back', 'Next: Your Details']) {
+      cliquer(bouton, 10_300)
+      expect(screen.queryByText('Click to add photos')).not.toBeNull()
+    }
+    cliquer('Next: Your Details', 10_600)
+    saisir('Full name *', SAISIE.name)
+    saisir('Phone number *', SAISIE.phone)
+    cliquer('Get Free Quote', 10_900)
+    expect(window.location.href).toBe('')
+    cliquer('Get Free Quote', 11_200)
+    expect(window.location.href).toMatch(/^mailto:/)
+  })
+
+  it('photo retirée par erreur : le champ est vidé après chaque choix, sinon le navigateur ignore la même photo', () => {
+    const { container } = render(<QuoteRequestForm serviceType="Plumber" serviceName="Plumber" />)
+    saisir('Describe the issue or work needed', SAISIE.description)
+    fireEvent.click(screen.getByText('Next: Add Photos (Optional)'))
+    const champ = container.querySelector('input[type="file"]') as HTMLInputElement
+    // Comme un navigateur, vider le champ vide aussi sa liste de fichiers : elle doit être lue avant.
+    const vider = vi.spyOn(champ, 'value', 'set').mockImplementation(() => { Object.defineProperty(champ, 'files', { configurable: true, value: [] }) })
+    fireEvent.change(champ, { target: { files: [new File(['x'], 'leak.jpg', { type: 'image/jpeg' })] } })
+    expect(vider).toHaveBeenCalledWith('')
+    expect(screen.getByAltText('Photo 1')).toBeTruthy()
   })
 })
