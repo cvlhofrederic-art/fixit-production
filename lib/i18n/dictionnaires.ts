@@ -10,7 +10,7 @@ type Dictionnaire = Record<string, unknown>
 const estObjet = (valeur: unknown): valeur is Dictionnaire =>
   typeof valeur === 'object' && valeur !== null && !Array.isArray(valeur)
 
-// nl.json et es.json ne traduisent que l'interface commune des pages /nl/ et /es/ (en-tête, pied, libellés communs) :
+// nl.json et es.json ne traduisent que l'interface commune des pages /nl/ et /es/ (en-tête, pied, bandeau des cookies…) :
 // toute clé absente ou vide y reprend la valeur anglaise.
 function completer(partiel: Dictionnaire, base: Dictionnaire): Dictionnaire {
   const resultat: Dictionnaire = { ...base }

@@ -112,7 +112,7 @@ export default function HtmlSitemap(props: HtmlSitemapProps) {
   return (
     <div className="min-h-screen bg-warm-gray py-12">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-        <nav aria-label="Breadcrumb" className="mb-6 text-sm text-text-muted">
+        <nav aria-label={props.locale === 'pt' ? 'Trilho de navegação' : "Fil d'Ariane"} className="mb-6 text-sm text-text-muted">
           <Link href={props.homeHref} className="hover:text-yellow transition">{props.breadcrumbHomeLabel}</Link>
           <span className="mx-2">/</span>
           <span className="text-dark font-medium">{props.breadcrumbCurrentLabel}</span>
