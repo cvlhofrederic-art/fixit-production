@@ -46,6 +46,7 @@ npm run test:e2e:judiciaire  # E2E du module administrateur judiciaire (build de
 4. Commande vocale → analyse → action confirmée
 5. Paiement Stripe et échéancier
 6. Simulateur Devis V2 (Phase 1 — prix 2026 Tier 1)
+7. Module administrateur judiciaire en données réelles : Banque et recouvrement, Appels de fonds, Sinistres (`e2e-judiciaire/tresorerie.spec.ts`, `appels.spec.ts`, `sinistres.spec.ts`)
 
 ## CI
 - Playwright tourne sur 3 navigateurs sur les PR (chromium/firefox/webkit), sur chromium seul après chaque fusion sur `main` et la nuit (`tests.yml`, avec Vitest)
