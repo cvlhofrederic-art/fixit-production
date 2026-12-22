@@ -26,14 +26,6 @@ import { dateLisible } from '@/apps/equipe/src/format'
 import { Obra } from '@/apps/equipe/src/ecrans/Obra'
 import { Pointage } from '@/apps/equipe/src/ecrans/Pointage'
 
-// Constantes du build de l'appli (apps/equipe/src/globals.d.ts), que le tsc de la racine ne lit pas : Obra.tsx lit
-// __SUPABASE_URL__ (simulée plus bas), api.ts, liens.ts et supabase.ts les autres.
-declare global {
-  const __SUPABASE_URL__: string
-  const __SUPABASE_ANON_KEY__: string
-  const __BASE_API__: string
-}
-
 const m = vi.hoisted(() => ({
   appelApi: vi.fn(),
   ouvrir: vi.fn(),

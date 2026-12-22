@@ -206,8 +206,9 @@ describe('apps/equipe — le GPS sert le pointage sans jamais le bloquer (règle
   })
 
   it('le bouton de pointage ne dépend pas de l’état de la position', () => {
-    // Le bouton n'est désactivé que pendant l'envoi : aucune condition sur `position`.
-    expect(pointage).toContain('disabled={envoi}')
+    // Le bouton n'est désactivé que pendant un envoi ou la déconnexion : aucune condition sur `position`.
+    expect(pointage).toMatch(/const occupe = envoi \|\| deconnexion\r?\n/)
+    expect(pointage).toContain('disabled={occupe}')
     expect(pointage).not.toContain("disabled={position.etat !== 'connue'}")
   })
 })
@@ -215,7 +216,8 @@ describe('apps/equipe — le GPS sert le pointage sans jamais le bloquer (règle
 describe('apps/equipe — défauts relevés avant la première soumission (26/11/2026)', () => {
   const pointage = lireCode('apps/equipe/src/ecrans/Pointage.tsx')
 
-  it('« Sair » déconnecte ce téléphone seulement, et marche hors réseau (scope local)', () => {
+  // Sans réseau : app-equipe-reseau.test.tsx.
+  it('« Sair » déconnecte ce téléphone seulement (scope local)', () => {
     expect(pointage).toContain("signOut({ scope: 'local' })")
     expect(pointage).not.toContain('signOut()')
   })

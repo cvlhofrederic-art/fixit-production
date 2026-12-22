@@ -15,16 +15,23 @@
 //
 // Version 1.1 (18/12/2026) : une obra de l'onglet Obras se touche et ouvre sa fiche (Obra.tsx : adresse, planning
 // et documents préparés par la direction).
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Browser } from '@capacitor/browser'
-import type { ChantierDuTelephone, ContextePointage, PointageEcran } from '@/lib/btp/pointage-regles'
+import {
+  fuseauValide,
+  heureLocale,
+  type ChantierDuTelephone,
+  type ContextePointage,
+  type PointageEcran,
+} from '@/lib/btp/pointage-regles'
 import { appelApi, fuseauDuTelephone } from '../api'
 import { echecApi, type EchecLisible } from '../erreurs'
 import { Marque } from '../Marque'
 import { Obra } from './Obra'
 import { dateLisible, dureeLisible, heureCourte } from '../format'
 import { lienConfidentialite } from '../liens'
-import { supabase } from '../supabase'
+import { limiter } from '../reseau'
+import { CLE_SESSION, supabase } from '../supabase'
 import { distanceLisible, situerChantiers, suivrePosition, type EtatPosition } from '../position'
 import { texte, type Langue } from '../textes'
 
@@ -36,35 +43,91 @@ interface Props {
 
 /**
  * Déconnexion de CE téléphone seulement (scope « local ») : sans cette option, Supabase ferme les sessions du
- * salarié partout (site, appli Vitfix Pro), et sur une erreur réseau n'efface même pas la session locale — le
- * bouton « Sair » ne faisait alors rien.
+ * salarié partout (site, appli Vitfix Pro).
+ *
+ * Supabase attend la réponse du serveur pour oublier la session : sans réseau, « Sair » ne faisait rien. Elle est alors
+ * effacée ici, et l'appli rechargée : elle repart sur la connexion, et un rafraîchissement du jeton encore en attente ne
+ * peut plus remettre la session.
  */
 function seDeconnecter(): void {
-  void supabase.auth.signOut({ scope: 'local' })
+  const oublier = () => {
+    localStorage.removeItem(CLE_SESSION)
+    location.reload()
+  }
+  limiter(supabase.auth.signOut({ scope: 'local' })).then(({ error }) => {
+    if (error !== null) oublier()
+  }, oublier)
+}
+
+/** Entrée ou sortie que le serveur n'a pas confirmée. */
+interface NonConfirmee {
+  /** L'obra d'une entrée, le pointage d'une sortie. */
+  cible: string
+  /** Heure du premier essai : une demande restée sans réponse a pu arriver au serveur ensuite. */
+  appui: number
+  /** Ce que l'écran en dit, jusqu'à « Atualizar ». */
+  echec: EchecLisible | null
+}
+
+/** Avance admise de l'horloge du téléphone sur celle du serveur, qui date les sorties. */
+const AVANCE_HORLOGE_MS = 2 * 60_000
+
+/**
+ * L'écran reçu montre-t-il cette entrée ou cette sortie ? Un pointage fermé avant l'appui (par le gérant, ou sans heures
+ * une fois minuit passé) n'est pas la sortie du salarié.
+ */
+function estEnregistree({ pointageEnCours, historique }: ContextePointage, { cible, appui }: NonConfirmee): boolean {
+  if (pointageEnCours?.chantierId === cible) return true
+  const { date, heure } = heureLocale(appui - AVANCE_HORLOGE_MS, fuseauValide(fuseauDuTelephone()))
+  return historique.some(
+    ligne => ligne.id === cible && ligne.heureDepart !== null && `${ligne.date} ${ligne.heureDepart}` >= `${date} ${heure}`,
+  )
+}
+
+/** L'écran une fois ce pointage enregistré par le serveur, avant même d'être relu. */
+function avecPointage(contexte: ContextePointage, pointage: PointageEcran): ContextePointage {
+  return {
+    ...contexte,
+    pointageEnCours: pointage.heureDepart === null ? pointage : null,
+    historique: [pointage, ...contexte.historique.filter(ligne => ligne.id !== pointage.id)],
+  }
 }
 
 export function Pointage({ langue }: Props) {
   const [contexte, setContexte] = useState<ContextePointage | null>(null)
   const [chargement, setChargement] = useState(true)
   const [rafraichissement, setRafraichissement] = useState(false)
-  const [echec, setEchec] = useState<EchecLisible | null>(null)
+  const [echecLecture, setEchecLecture] = useState<EchecLisible | null>(null)
+  const [nonConfirmee, setNonConfirmee] = useState<NonConfirmee | null>(null)
   const [envoi, setEnvoi] = useState(false)
+  const [deconnexion, setDeconnexion] = useState(false)
   const [position, setPosition] = useState<EtatPosition>({ etat: 'inconnue' })
   const [onglet, setOnglet] = useState<Onglet>('heures')
   // Obra touchée dans l'onglet Obras : sa fiche remplace l'écran jusqu'au retour. Aucune ne s'ouvre pendant l'envoi
   // d'une entrée ou d'une sortie : elle en cacherait le refus.
   const [obraOuverte, setObraOuverte] = useState<ChantierDuTelephone | null>(null)
 
-  const charger = useCallback(async () => {
+  // Lectures de l'écran, numérotées comme dans Obra.tsx : la dernière lancée, et celle qui est affichée.
+  const lancee = useRef(0)
+  const affichee = useRef(0)
+
+  // Relit l'écran. Une lecture plus ancienne que ce qu'il montre n'y change rien, qu'elle aboutisse ou qu'elle échoue.
+  // `dire` : faux après une entrée ou une sortie, qui a son propre message.
+  const charger = useCallback(async (dire = true) => {
+    const numero = ++lancee.current
     setRafraichissement(true)
     try {
       const recu = await appelApi<ContextePointage>('/api/btp/pointage', {
         requete: { fuseau: fuseauDuTelephone() },
       })
+      if (numero < affichee.current) return
+      affichee.current = numero
       setContexte(recu)
-      setEchec(null)
+      setEchecLecture(null)
+      // La session est donc valable : un envoi refusé faute de session (401) reste à refaire, sans entrer de nouveau.
+      setNonConfirmee(essai => (essai?.echec?.reconnexion ? { ...essai, echec: echecApi(null, 'pointage', langue) } : essai))
     } catch (cause) {
-      setEchec(echecApi(cause, 'chargement', langue))
+      if (numero > affichee.current) setEchecLecture(dire ? echecApi(cause, 'chargement', langue) : null)
     } finally {
       setChargement(false)
       setRafraichissement(false)
@@ -96,35 +159,74 @@ export function Pointage({ langue }: Props) {
     [contexte, position],
   )
 
-  const pointer = async (action: 'arrivee' | 'depart', chantierId?: string) => {
-    if (envoi) return
+  // Enregistrée malgré tout : son échec est oublié pour de bon, même si ce pointage se ferme plus tard.
+  if (contexte !== null && nonConfirmee !== null && estEnregistree(contexte, nonConfirmee)) setNonConfirmee(null)
+
+  // L'échec d'une entrée ou d'une sortie reste dit jusqu'au prochain geste, même si l'écran est relu tout seul.
+  const echec = nonConfirmee?.echec ?? echecLecture
+
+  // Une seule action à la fois : l'écran de connexion cacherait l'échec d'une entrée ou d'une sortie en cours d'envoi.
+  const occupe = envoi || deconnexion
+
+  const pointer = async (action: 'arrivee' | 'depart', cible: string, chantierId: string | null) => {
+    if (occupe) return
+    // Demande recommencée : la première a pu arriver au serveur entre-temps, c'est son heure qui compte.
+    const appui = nonConfirmee?.cible === cible ? nonConfirmee.appui : Date.now()
     setEnvoi(true)
-    setEchec(null)
+    setNonConfirmee(null)
+    setEchecLecture(null)
     try {
-      await appelApi('/api/btp/pointage', {
+      const { pointage } = await appelApi<{ pointage: PointageEcran }>('/api/btp/pointage', {
         methode: 'POST',
         corps: {
           action,
           // Le mode reste « manuel » : c'est le salarié qui appuie. Le mode « geo_auto » est réservé à la
           // détection automatique, que le gérant doit activer pour la société.
           mode: 'manuel',
-          ...(chantierId === undefined ? {} : { chantierId }),
+          ...(chantierId === null ? {} : { chantierId }),
           fuseau: fuseauDuTelephone(),
         },
       })
-      await charger()
+      // Enregistrée : l'écran la montre tout de suite, même si sa relecture n'aboutit pas.
+      affichee.current = ++lancee.current
+      setContexte(avant => avant && avecPointage(avant, pointage))
+      setEchecLecture(null)
+      await charger(false)
     } catch (cause) {
       // Refus (chantier retiré, pointage déjà fermé ailleurs…) : l'écran affichait un état périmé, on le relit,
-      // puis on dit pourquoi le pointage n'est pas passé.
+      // puis on dit pourquoi le pointage n'est pas passé. Sans réponse, il a pu être enregistré : l'écran relu le montre.
       const lisible = echecApi(cause, 'pointage', langue)
-      if (!lisible.reconnexion) await charger()
-      setEchec(lisible)
+      if (!lisible.reconnexion) await charger(false)
+      setNonConfirmee({ cible, appui, echec: lisible })
     } finally {
       setEnvoi(false)
     }
   }
 
-  const signalerErreur = (message: string) => setEchec({ message, reconnexion: false })
+  // Le message part, pas l'essai : si le salarié recommence, l'heure du premier compte toujours.
+  const actualiser = () => {
+    setNonConfirmee(essai => essai && { ...essai, echec: null })
+    return charger()
+  }
+
+  const sortir = () => {
+    setDeconnexion(true)
+    seDeconnecter()
+  }
+
+  const signalerErreur = (message: string) => setEchecLecture({ message, reconnexion: false })
+
+  const pied = (reconnexion: boolean) => (
+    <PiedDePage
+      langue={langue}
+      surRafraichir={actualiser}
+      rafraichissement={rafraichissement}
+      reconnexion={reconnexion}
+      seDeconnecter={sortir}
+      occupe={occupe}
+      surErreur={signalerErreur}
+    />
+  )
 
   if (chargement) {
     return (
@@ -143,13 +245,7 @@ export function Pointage({ langue }: Props) {
         <p className="message message-erreur" role="alert">
           {echec?.message ?? texte('chargement', langue)}
         </p>
-        <PiedDePage
-          langue={langue}
-          surRafraichir={charger}
-          rafraichissement={rafraichissement}
-          reconnexion={echec?.reconnexion === true}
-          surErreur={signalerErreur}
-        />
+        {pied(echec?.reconnexion === true)}
       </main>
     )
   }
@@ -162,13 +258,7 @@ export function Pointage({ langue }: Props) {
         <p className="message message-attention">
           {texte(contexte.rattachement === 'ambigu' ? 'rattachementAmbigu' : 'pasRelie', langue)}
         </p>
-        <PiedDePage
-          langue={langue}
-          surRafraichir={charger}
-          rafraichissement={rafraichissement}
-          reconnexion={false}
-          surErreur={signalerErreur}
-        />
+        {pied(false)}
       </main>
     )
   }
@@ -180,7 +270,7 @@ export function Pointage({ langue }: Props) {
       setObraOuverte(null)
       void charger()
     }
-    return <Obra langue={langue} chantier={obraOuverte} surRetour={surRetour} seDeconnecter={seDeconnecter} />
+    return <Obra langue={langue} chantier={obraOuverte} surRetour={surRetour} seDeconnecter={sortir} />
   }
 
   const enCours = contexte.pointageEnCours
@@ -230,8 +320,8 @@ export function Pointage({ langue }: Props) {
               <button
                 type="button"
                 className="bouton bouton-principal bouton-depart"
-                onClick={() => void pointer('depart', enCours.chantierId ?? undefined)}
-                disabled={envoi}
+                onClick={() => void pointer('depart', enCours.id, enCours.chantierId)}
+                disabled={occupe}
               >
                 {envoi ? texte('envoiEnCours', langue) : texte('boutonDepart', langue)}
               </button>
@@ -252,8 +342,8 @@ export function Pointage({ langue }: Props) {
                   <button
                     type="button"
                     className="bouton bouton-principal"
-                    onClick={() => void pointer('arrivee', chantier.id)}
-                    disabled={envoi}
+                    onClick={() => void pointer('arrivee', chantier.id, chantier.id)}
+                    disabled={occupe}
                   >
                     {envoi ? texte('envoiEnCours', langue) : texte('boutonArrivee', langue)}
                   </button>
@@ -287,7 +377,7 @@ export function Pointage({ langue }: Props) {
                 key={chantier.id}
                 type="button"
                 className="carte carte-bouton"
-                disabled={envoi}
+                disabled={occupe}
                 onClick={() => setObraOuverte(chantier)}
               >
                 <span className="carte-titre">{chantier.titre}</span>
@@ -304,13 +394,7 @@ export function Pointage({ langue }: Props) {
         </section>
       )}
 
-      <PiedDePage
-        langue={langue}
-        surRafraichir={charger}
-        rafraichissement={rafraichissement}
-        reconnexion={echec?.reconnexion === true}
-        surErreur={signalerErreur}
-      />
+      {pied(echec?.reconnexion === true)}
     </main>
   )
 }
@@ -330,11 +414,22 @@ interface PropsPied {
   rafraichissement: boolean
   /** Session expirée : « Entrer de novo » ramène à la connexion. */
   reconnexion: boolean
+  seDeconnecter: () => void
+  /** Une entrée, une sortie ou la déconnexion est en cours. */
+  occupe: boolean
   /** Affiche un message d'échec (navigateur du système indisponible). */
   surErreur: (message: string) => void
 }
 
-function PiedDePage({ langue, surRafraichir, rafraichissement, reconnexion, surErreur }: PropsPied) {
+function PiedDePage({
+  langue,
+  surRafraichir,
+  rafraichissement,
+  reconnexion,
+  seDeconnecter,
+  occupe,
+  surErreur,
+}: PropsPied) {
   // Politique de confidentialité atteignable une fois connecté (règle 5.1.1(i)), dans le navigateur du système.
   const ouvrirConfidentialite = () => {
     void Browser.open({ url: lienConfidentialite(langue) }).catch(() => surErreur(texte('navigateurIndisponible', langue)))
@@ -349,7 +444,7 @@ function PiedDePage({ langue, surRafraichir, rafraichissement, reconnexion, surE
       <button type="button" className="lien" onClick={ouvrirConfidentialite}>
         {texte('confidentialite', langue)}
       </button>
-      <button type="button" className="lien" onClick={seDeconnecter}>
+      <button type="button" className="lien" onClick={seDeconnecter} disabled={occupe}>
         {reconnexion ? texte('reconnexion', langue) : texte('deconnexion', langue)}
       </button>
     </footer>
