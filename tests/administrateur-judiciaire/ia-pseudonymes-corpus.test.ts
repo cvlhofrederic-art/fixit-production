@@ -1,30 +1,33 @@
 import { describe, expect, it } from 'vitest'
 import {
-  ATTENDUS,
   AU_MILIEU,
   FICHES,
+  FIXES,
   HOMONYMES,
   HORS_BASE,
-  INTACTS,
   LIMITES,
   LISTES,
   MEMES_PERSONNES,
   NOMS_CORPUS,
+  ORDINAIRES,
   PLACES,
   formesDe,
   pseudonymesDans,
   secretsDans,
   serrer,
 } from './corpus-pseudonymes'
+import { bloque, motsEnCause, type MotEnCause } from '@/lib/administrateur-judiciaire/ia/controle-envoi'
 import { contientNomComplet, creerRepertoireNoms, pseudonymiserAvecRepertoire } from '@/lib/administrateur-judiciaire/ia/pseudonymes'
 
 /**
- * Corpus d'invariants, module pur (cf. corpus-pseudonymes.ts). Les adresses e-mail sont masquées par la couche d'envoi :
- * elles sont lues par ia-envoi-corpus.test.tsx.
+ * Corpus d'invariants, module pur (cf. corpus-pseudonymes.ts) : remplacement des formes sûres, puis contrôle final qui
+ * bloque. Les adresses e-mail sont masquées par la couche d'envoi : elles sont lues par ia-envoi-corpus.test.tsx.
  */
 
 const repertoire = creerRepertoireNoms(NOMS_CORPUS)
 const lire = (message: string) => pseudonymiserAvecRepertoire({ message }, repertoire)
+/** Vrai si la couche d'envoi refuserait ces données : nom complet resté lisible, ou signalement du contrôle final. */
+const refuse = (donnees: unknown) => contientNomComplet(repertoire, donnees) || motsEnCause(repertoire, donnees).some(bloque)
 
 describe('corpus des pseudonymes — module pur', () => {
   const debut = performance.now()
@@ -38,19 +41,18 @@ describe('corpus des pseudonymes — module pur', () => {
         const texte = phrase(forme.texte)
         const { donnees, retablir } = lire(texte)
         const fuite = secretsDans(forme.secrets, donnees.message).length > 0
-        const vu = contientNomComplet(repertoire, donnees)
-        const enCle = contientNomComplet(repertoire, { [texte]: 1 })
+        const refusee = refuse(donnees)
         const ou = `${forme.libelle}, ${place} : « ${texte} » → « ${donnees.message} »`
-        if (forme.limite) {
-          // Limite attendue : la forme part en clair, sans blocage. Une limite levée doit sortir de la table.
-          if (!fuite || vu || enCle) echecs.push(`limite ${forme.limite} qui n'en est plus une — ${ou}`)
+        if (forme.issue === 'part') {
+          if (refusee || donnees.message !== texte) echecs.push(`I4, ${refusee ? 'refusé' : 'altéré'} — ${ou}`)
           continue
         }
-        if (fuite) echecs.push(`I1, ni remplacé${vu ? '' : ' ni bloqué'} — ${ou}`)
-        if (vu) echecs.push(`I4, bloqué après remplacement — ${ou}`)
-        if (!enCle) echecs.push(`I1, clé d'objet non vue par le contrôle final — ${ou}`)
-        // Filet du remplacement : le contrôle final voit le nom complet dans une valeur qui n'aurait pas été remplacée.
-        if (forme.complet && !contientNomComplet(repertoire, { texte })) echecs.push(`I1, nom complet non vu par le contrôle final dans une valeur — ${ou}`)
+        if (fuite && !refusee) echecs.push(`I1, ni remplacé ni refusé — ${ou}`)
+        // Une clé d'objet n'est jamais réécrite : la forme y fait refuser l'envoi.
+        if (!refuse({ [texte]: 1 })) echecs.push(`I1, clé d'objet non vue par le contrôle final — ${ou}`)
+        if (forme.issue !== 'remplacé') continue
+        if (fuite) echecs.push(`I1, forme sûre non remplacée — ${ou}`)
+        if (refusee) echecs.push(`I4, forme sûre refusée après remplacement — ${ou}`)
         if (!serrer(retablir(donnees.message)).includes(forme.rend)) echecs.push(`I2, « ${retablir(donnees.message)} » — ${ou}`)
       }
     }
@@ -68,6 +70,7 @@ describe('corpus des pseudonymes — module pur', () => {
         expect(pseudonymes.map((liste) => liste.length), donnees.message).toEqual(FICHES.map(() => 1))
         expect(new Set(pseudonymes.flat()).size).toBe(FICHES.length)
         expect(pseudonymes.map(([pseudonyme]) => retablir(pseudonyme))).toEqual(FICHES.map(({ nom }) => nom))
+        expect(refuse(donnees)).toBe(false)
       }
     }
   })
@@ -100,6 +103,7 @@ describe('corpus des pseudonymes — module pur', () => {
     expect(pseudonymes.map((pseudonyme) => retablir(pseudonyme)), donnees.message).toEqual(noms)
     expect(new Set(pseudonymes).size).toBe(new Set(noms).size)
     expect(secretsDans(noms.flatMap((nom) => nom.split(/[ -]/u).map(serrer)), donnees.message)).toEqual([])
+    expect(refuse(donnees)).toBe(false)
   })
 
   it('I1, noms absents de la base : nom de l’écran, champ de nom du contexte, champ de nom entier (étape 0)', () => {
@@ -123,23 +127,47 @@ describe('corpus des pseudonymes — module pur', () => {
     expect(duChamp.donnees.contexte.dossiersImpayes[0].debiteur).toBe('Copropriétaire 1')
   })
 
-  it('I5 : noms protégés et mots courants intacts', () => {
-    for (const texte of INTACTS) {
-      expect(lire(texte).donnees.message).toBe(texte)
-      expect(contientNomComplet(repertoire, { texte })).toBe(false)
+  it('I4, I5 et faux refus : une phrase ordinaire part intacte ou fait refuser l’envoi, jamais altérée ; taux mesuré', () => {
+    const constats: string[] = []
+    const signalements = new Map<string, MotEnCause[]>()
+    for (const { texte, refus } of ORDINAIRES) {
+      const { donnees } = lire(texte)
+      // I5 : le remplacement ne touche à aucune de ces phrases.
+      expect(donnees.message).toBe(texte)
+      const lus = motsEnCause(repertoire, donnees)
+      signalements.set(texte, lus)
+      const mots = lus.filter(bloque).map(({ mot }) => mot)
+      if (JSON.stringify(mots.length ? mots : null) !== JSON.stringify(refus)) constats.push(`{ texte: ${JSON.stringify(texte)}, refus: ${JSON.stringify(mots.length ? mots : null)} }`)
     }
+    expect(constats).toEqual([])
+    const total = ORDINAIRES.length
+    const compter = (garde: (lus: MotEnCause[]) => boolean) => ORDINAIRES.filter(({ texte }) => garde(signalements.get(texte) ?? [])).length
+    const refusees = compter((lus) => lus.some(bloque))
+    const avecPrenoms = compter((lus) => lus.some((lu) => bloque(lu) || lu.regle === 'prénom'))
+    const toutMotSecondaire = compter((lus) => lus.some((lu) => lu.regle !== 'prénom'))
+    const taux = (n: number) => `${n}/${total} (${Math.round((100 * n) / total)} %)`
+    console.info(
+      `[faux refus, phrases ordinaires] règle retenue : ${taux(refusees)} ; si un prénom courant seul bloquait : ${taux(avecPrenoms)} ; ` +
+        `si tout mot propre d'une raison sociale bloquait seul : ${taux(toutMotSecondaire)}`,
+    )
+    // Chiffres figés : les changer, c'est changer la règle (README, points à valider).
+    expect({ refusees, avecPrenoms, toutMotSecondaire }).toEqual({ refusees: 13, avecPrenoms: 18, toutMotSecondaire: 23 })
   })
 
   it.each(LIMITES.map((limite) => [limite.limite, limite.quoi, limite] as const))('limite attendue %s — %s', (_numero, _quoi, { texte, envoye }) => {
     const { donnees } = lire(texte)
     expect(donnees.message).toBe(envoye)
-    expect(contientNomComplet(repertoire, donnees)).toBe(false)
+    expect(refuse(donnees)).toBe(false)
   })
 
-  it.each(ATTENDUS.map((attendu) => [attendu.quoi, attendu] as const))('forme fixée — %s', (_quoi, { texte, envoye, retabli }) => {
+  it.each(FIXES.map((fixe) => [fixe.quoi, fixe] as const))('forme fixée — %s', (_quoi, { texte, envoye, retabli }) => {
     const { donnees, retablir } = lire(texte)
+    if (envoye === null) {
+      expect(refuse(donnees), donnees.message).toBe(true)
+      return
+    }
     expect(donnees.message).toBe(envoye)
-    expect(contientNomComplet(repertoire, donnees)).toBe(false)
+    expect(refuse(donnees)).toBe(false)
     expect(serrer(retablir(donnees.message))).toBe(serrer(retabli ?? texte))
   })
 
@@ -147,7 +175,6 @@ describe('corpus des pseudonymes — module pur', () => {
     const duree = performance.now() - debut
     console.info(`[corpus des pseudonymes, module pur] ${cas} cas en ${Math.round(duree)} ms`)
     expect(cas).toBeGreaterThan(25_000)
-    // Seul : environ 5,3 s (mesure du 19/12/2026, tour 3). Borne large : la suite entière du module charge la machine.
-    expect(duree).toBeLessThan(20_000)
+    expect(duree).toBeLessThan(30_000)
   })
 })

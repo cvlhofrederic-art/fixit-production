@@ -1,19 +1,29 @@
 import type { NomsConnus, RolePseudonyme } from '@/lib/administrateur-judiciaire/ia/pseudonymes'
 
 /**
- * Corpus d'invariants des pseudonymes (19/12/2026), piloté par table. Un jeu fictif de fiches ; chaque nom est engendré
- * sous toutes ses formes (graphie, civilité, casse, jointure des mots, décor) ; deux essais le lisent : le module pur
- * (ia-pseudonymes-corpus.test.ts) et l'envoi réel avec `fetch` espionné (ia-envoi-corpus.test.tsx).
+ * Corpus d'invariants des pseudonymes, piloté par table (décision du 19/12/2026, « bloquer si doute »). Un jeu fictif de
+ * fiches ; chaque nom est engendré sous toutes ses formes (graphie, civilité, casse, jointure des mots, décor) ; deux
+ * essais le lisent : le module pur (ia-pseudonymes-corpus.test.ts) et l'envoi réel avec `fetch` espionné
+ * (ia-envoi-corpus.test.tsx).
  *
  * Invariants :
- * - I1 : aucune forme reconnaissable du nom ne part, ou l'envoi est bloqué avant `fetch` — jamais « ni remplacé ni bloqué » ;
- * - I2 : le rétablissement rend le nom enregistré (l'adresse, pour une adresse e-mail) ;
- * - I3 : deux personnes distinctes ne reçoivent jamais le même pseudonyme ;
- * - I4 : un envoi qui partait part encore (une forme remplacée n'est pas bloquée) ;
- * - I5 : un nom protégé qui n'est pas un nom de la base reste intact.
- * Ce que le module ne sait pas traiter est écrit ici comme LIMITE ATTENDUE, avec son numéro (README du module et corps
- * de la PR) : une limite levée ou une fuite nouvelle fait échouer le corpus. Tous les noms sont inventés.
+ * - I1 : aucun fragment d'un nom ne part — il est remplacé, ou l'envoi est refusé avant `fetch` ;
+ * - I2 : le rétablissement rend exactement le nom enregistré (l'adresse, pour une adresse e-mail) ;
+ * - I3 : le nom exact d'une fiche l'emporte ; deux personnes distinctes ne reçoivent jamais le même pseudonyme ;
+ * - I4 : une forme sûre est remplacée et l'envoi part ; un texte sans nom connu part INTACT ;
+ * - I5 : un nom protégé (copropriété, ville, tribunal) n'est jamais altéré — au pire, l'envoi est refusé (faux refus).
+ * Chaque forme porte son issue attendue (`Issue`). Les faux refus sont mesurés sur des phrases ordinaires
+ * (`ORDINAIRES`). Ce que le module ne sait pas voir est écrit comme LIMITE (`LIMITES`), avec son numéro (README du
+ * module et corps de la PR) : une limite levée ou une fuite nouvelle fait échouer le corpus. Tous les noms sont inventés.
  */
+
+/**
+ * Issue attendue d'une forme :
+ * - « remplacé » : forme sûre ; l'envoi part, le nom n'y est plus, la réponse se rétablit (I1, I2, I4) ;
+ * - « jamais en clair » : forme qui n'est pas sûre ; le nom est remplacé ou l'envoi est refusé, jamais « ni l'un ni l'autre » (I1) ;
+ * - « part » : mot qui ne désigne personne à lui seul (prénom courant, nom protégé) ; l'envoi part, texte intact (I4, I5).
+ */
+export type Issue = 'remplacé' | 'jamais en clair' | 'part'
 
 export interface FicheCorpus {
   /** Nom tel qu'il est enregistré dans la base. */
@@ -21,13 +31,13 @@ export interface FicheCorpus {
   /** Famille de sources de la base (db/noms-connus.ts). */
   source: 'copropriétaire' | 'identité morale' | 'prestataire' | 'contact avec civilité' | 'contact sans civilité' | 'payeur de relevé'
   role: RolePseudonyme
-  /** Graphies du nom complet : ordre des mots, initiale, points du sigle, forme juridique. */
+  /** Graphies SÛRES du nom complet : ordre des mots, initiale, points du sigle, forme juridique. Remplacées. */
   graphies: ReadonlyArray<readonly string[]>
   /**
-   * Graphies lues en « mots propres » : raison sociale d'un prestataire sans sa forme juridique, quand il ne lui reste
-   * qu'un mot hors particules (« Le Goffic »). Remplacées avec leur majuscule ; en minuscules, limite attendue L1.
+   * Graphies du nom complet qui ne sont pas sûres : nom inversé qui s'ouvre par une particule (« Le Minh »), raison
+   * sociale sans sa forme juridique quand il ne lui reste qu'un mot hors particules (« Le Goffic »). Jamais en clair.
    */
-  graphiesNomPropre?: ReadonlyArray<readonly string[]>
+  graphiesDouteuses?: ReadonlyArray<readonly string[]>
   /** Civilités essayées devant le nom (« » : sans civilité). */
   civilites: readonly string[]
   /** Fragments repliés et serrés (sans séparateur) qui ne doivent jamais partir. */
@@ -35,12 +45,12 @@ export interface FicheCorpus {
   /** Autres graphies du nom complet, écrites telles quelles : signe du nom remplacé ou retiré (« & », apostrophe), libellé entier. */
   autresGraphies?: readonly string[]
   /**
-   * Mots du nom cités seuls. `seul` : limite attendue quand le mot est écrit sans civilité avec une majuscule (null :
-   * il est remplacé). Avec une civilité, il est toujours remplacé : par le pseudonyme de la fiche pour une personne
-   * reconnue par ses parties (copropriétaire, contact avec civilité), comme une personne citée (« Personne N », rétabli
-   * tel qu'il a été écrit) pour une source secondaire ou un prestataire.
+   * Mots du nom cités seuls. Sans civilité : jamais en clair (l'envoi est refusé), sauf `part` — prénom courant ou
+   * nom protégé, qui part tel quel. Avec une civilité, le mot est remplacé : par le pseudonyme de la fiche pour une
+   * personne reconnue par ses parties (copropriétaire, contact avec civilité), comme une personne citée (« Personne N »,
+   * rétabli tel qu'il a été écrit) pour une source secondaire ou un prestataire.
    */
-  parties?: ReadonlyArray<{ mot: string; seul: string | null; civilites?: readonly string[] }>
+  parties?: ReadonlyArray<{ mot: string; part?: true; civilites?: readonly string[] }>
 }
 
 export const FICHES: readonly FicheCorpus[] = [
@@ -48,58 +58,59 @@ export const FICHES: readonly FicheCorpus[] = [
     nom: 'Ondine Kervaliec', source: 'copropriétaire', role: 'Copropriétaire',
     graphies: [['Ondine', 'Kervaliec'], ['Kervaliec', 'Ondine']],
     civilites: ['', 'Mme', 'Madame'], secrets: ['kervaliec', 'ondine'],
-    parties: [{ mot: 'Kervaliec', seul: null }, { mot: 'Ondine', seul: null }],
+    parties: [{ mot: 'Kervaliec' }, { mot: 'Ondine' }],
   },
   {
     // Initiale intercalée.
     nom: 'Jean P. Duffour', source: 'copropriétaire', role: 'Copropriétaire',
     graphies: [['Jean', 'P.', 'Duffour'], ['Jean', 'P', 'Duffour'], ['Jean', 'Duffour'], ['Duffour', 'Jean', 'P.'], ['Duffour', 'Jean']],
     civilites: ['', 'M.'], secrets: ['duffour', 'jean'],
-    parties: [{ mot: 'Duffour', seul: null }, { mot: 'Jean', seul: null }],
+    parties: [{ mot: 'Duffour' }, { mot: 'Jean', part: true }],
   },
   {
     // Nom à ligature possible (« ﬃ », « ﬀ »).
     nom: 'Gaëlle Loffic', source: 'copropriétaire', role: 'Copropriétaire',
     graphies: [['Gaëlle', 'Loffic'], ['Loffic', 'Gaëlle'], ['Gaelle', 'Loffic']],
     civilites: ['', 'Mlle'], secrets: ['loffic', 'gaelle'],
-    parties: [{ mot: 'Loffic', seul: null }, { mot: 'Gaëlle', seul: null }],
+    parties: [{ mot: 'Loffic' }, { mot: 'Gaëlle' }],
   },
   {
     // Prénom qui est un mot courant, nom de famille qui est une ville protégée : seul le nom complet est un secret.
     nom: 'Pierre Morlaix', source: 'copropriétaire', role: 'Copropriétaire',
     graphies: [['Pierre', 'Morlaix'], ['Morlaix', 'Pierre']],
     civilites: ['', 'M.'], secrets: ['pierremorlaix', 'morlaixpierre'],
-    // « Morlaix » seul est protégé (ville, tribunal) : limite L7 ; « Pierre » seul est remplacé (faux remplacement possible, L7).
-    parties: [{ mot: 'Morlaix', seul: 'L7' }, { mot: 'Pierre', seul: null }],
+    // « Morlaix » seul est un nom protégé (ville, tribunal) et « Pierre » un prénom courant : ils partent tels quels (L7).
+    parties: [{ mot: 'Morlaix', part: true }, { mot: 'Pierre', part: true }],
   },
   {
     // Prénom de trois lettres : « Léa. Stanguen » reste deux phrases (ATTENDUS).
     nom: 'Léa Stanguen', source: 'copropriétaire', role: 'Copropriétaire',
     graphies: [['Léa', 'Stanguen'], ['Stanguen', 'Léa']],
     civilites: ['', 'Mme'], secrets: ['stanguen'],
-    parties: [{ mot: 'Stanguen', seul: null }, { mot: 'Léa', seul: null }],
+    parties: [{ mot: 'Stanguen' }, { mot: 'Léa', part: true }],
   },
   {
     // Nom qui finit par une lettre accentuée : la lettre qui précède « @ » dans son adresse e-mail l'est aussi.
     nom: 'Maëlle Kerbellé', source: 'copropriétaire', role: 'Copropriétaire',
     graphies: [['Maëlle', 'Kerbellé'], ['Kerbellé', 'Maëlle']],
     civilites: ['', 'Mme'], secrets: ['kerbelle'],
-    parties: [{ mot: 'Kerbellé', seul: null }],
+    parties: [{ mot: 'Kerbellé' }],
   },
   {
-    // Nom de famille qui est aussi une particule (« Le », « Lê ») : l'ordre inverse s'ouvre par elle.
+    // Nom de famille qui est aussi une particule (« Le », « Lê ») : l'ordre inverse s'ouvre par elle, il n'est pas sûr.
     nom: 'Minh Le', source: 'copropriétaire', role: 'Copropriétaire',
-    graphies: [['Minh', 'Le'], ['Le', 'Minh']],
+    graphies: [['Minh', 'Le']], graphiesDouteuses: [['Le', 'Minh']],
     civilites: ['', 'M.'], secrets: ['minhle', 'leminh'],
-    parties: [{ mot: 'Minh', seul: null }],
+    parties: [{ mot: 'Minh' }],
   },
   {
     // Personne morale à forme juridique pointée (identité D2 qui tient une position). Sans sa forme juridique, elle
-    // n'est pas reconnue (LIMITES, L12) : la variante est réservée aux prestataires.
+    // n'est pas remplacée : l'envoi est refusé.
     nom: 'S.C.I. Pradigou Lanvern', source: 'identité morale', role: 'Copropriétaire',
     graphies: [['S.C.I.', 'Pradigou', 'Lanvern'], ['S.C.I', 'Pradigou', 'Lanvern'], ['SCI', 'Pradigou', 'Lanvern']],
     civilites: [''], secrets: ['pradigou', 'lanvern'],
-    parties: [{ mot: 'Pradigou', seul: 'L12', civilites: ['M.'] }],
+    // Deux mots propres : un seul, cité sans civilité, ne fait pas refuser l'envoi (L12).
+    parties: [{ mot: 'Pradigou', part: true, civilites: ['M.'] }],
   },
   {
     // Personne morale au nom courant, qui est aussi celui d'une copropriété protégée : seul son nom entier la désigne.
@@ -111,7 +122,7 @@ export const FICHES: readonly FicheCorpus[] = [
     nom: 'Atelier Brumaire SARL', source: 'prestataire', role: 'Prestataire',
     graphies: [['Atelier', 'Brumaire', 'SARL'], ['Atelier', 'Brumaire', 'S.A.R.L.'], ['Atelier', 'Brumaire']],
     civilites: [''], secrets: ['brumaire'],
-    parties: [{ mot: 'Brumaire', seul: 'L1', civilites: ['M.', 'Mme'] }],
+    parties: [{ mot: 'Brumaire', civilites: ['M.', 'Mme'] }],
   },
   {
     // « X et Fils SARL » : cité sans sa forme juridique, avec « et », « & » ou sans rien.
@@ -120,9 +131,9 @@ export const FICHES: readonly FicheCorpus[] = [
     civilites: [''], secrets: ['kerdraon'], autresGraphies: ['Kerdraon & Fils'],
   },
   {
-    // « Le X SARL » : sans sa forme juridique, il ne reste qu'un mot hors particules, lu avec sa majuscule.
+    // « Le X SARL » : sans sa forme juridique, il ne reste qu'un mot hors particules ; la forme n'est pas sûre.
     nom: 'Le Goffic SARL', source: 'prestataire', role: 'Prestataire',
-    graphies: [['Le', 'Goffic', 'SARL']], graphiesNomPropre: [['Le', 'Goffic']],
+    graphies: [['Le', 'Goffic', 'SARL']], graphiesDouteuses: [['Le', 'Goffic']],
     civilites: [''], secrets: ['goffic'],
   },
   {
@@ -130,7 +141,7 @@ export const FICHES: readonly FicheCorpus[] = [
     nom: 'Ets. Lostanvec', source: 'prestataire', role: 'Prestataire',
     graphies: [['Ets.', 'Lostanvec'], ['Ets', 'Lostanvec'], ['E.T.S.', 'Lostanvec']],
     civilites: [''], secrets: ['lostanvec'],
-    parties: [{ mot: 'Lostanvec', seul: 'L1', civilites: ['Mme'] }],
+    parties: [{ mot: 'Lostanvec', civilites: ['Mme'] }],
   },
   {
     // Abréviation enregistrée sans son point, citée avec lui.
@@ -155,7 +166,7 @@ export const FICHES: readonly FicheCorpus[] = [
     nom: 'Kerbrat & Fils', source: 'prestataire', role: 'Prestataire',
     graphies: [['Kerbrat', 'et', 'Fils'], ['Kerbrat', 'Fils']],
     civilites: [''], secrets: ['kerbrat'], autresGraphies: ['Kerbrat & Fils', 'Kerbrat&Fils', 'Kerbrat &Fils'],
-    parties: [{ mot: 'Kerbrat', seul: 'L1', civilites: ['M.'] }],
+    parties: [{ mot: 'Kerbrat', civilites: ['M.'] }],
   },
   {
     // Apostrophe dans le nom : typographique, droite, remplacée par une espace ou un tiret bas.
@@ -173,19 +184,20 @@ export const FICHES: readonly FicheCorpus[] = [
     nom: 'Solène Arzhuraz', source: 'contact avec civilité', role: 'Personne',
     graphies: [['Solène', 'Arzhuraz'], ['Arzhuraz', 'Solène']],
     civilites: ['', 'Mme'], secrets: ['arzhuraz', 'solene'],
-    parties: [{ mot: 'Arzhuraz', seul: null }, { mot: 'Solène', seul: null }],
+    parties: [{ mot: 'Arzhuraz' }, { mot: 'Solène' }],
   },
   {
     nom: 'Gurvan Lesneven', source: 'contact sans civilité', role: 'Personne',
     graphies: [['Gurvan', 'Lesneven'], ['Lesneven', 'Gurvan']],
     civilites: ['', 'M.'], secrets: ['gurvanlesneven', 'lesnevengurvan'],
-    parties: [{ mot: 'Lesneven', seul: 'L12' }, { mot: 'Gurvan', seul: 'L12' }],
+    // Source « nom complet seulement » : un mot seul, sans civilité, ne fait pas refuser l'envoi (L12).
+    parties: [{ mot: 'Lesneven', part: true }, { mot: 'Gurvan', part: true }],
   },
   {
     nom: 'TREVOUX YANNIG', source: 'payeur de relevé', role: 'Personne',
     graphies: [['TREVOUX', 'YANNIG'], ['Yannig', 'Trevoux']],
     civilites: ['', 'M.'], secrets: ['trevouxyannig', 'yannigtrevoux'],
-    parties: [{ mot: 'Trevoux', seul: 'L12', civilites: ['M.', 'Mme'] }],
+    parties: [{ mot: 'Trevoux', part: true, civilites: ['M.', 'Mme'] }],
   },
   {
     // Libellé de couple d'un relevé bancaire : le prénom et le nom se citent sans lui.
@@ -193,26 +205,27 @@ export const FICHES: readonly FicheCorpus[] = [
     graphies: [['FALHUN', 'CORENTIN'], ['Corentin', 'Falhun']],
     civilites: ['', 'M.', 'Mme'], secrets: ['falhuncorentin', 'corentinfalhun'],
     autresGraphies: ['M. OU MME FALHUN CORENTIN', 'M. ou Mme Falhun Corentin', 'M. et Mme Falhun Corentin'],
-    parties: [{ mot: 'Falhun', seul: 'L12', civilites: ['M.', 'Mme'] }],
+    parties: [{ mot: 'Falhun', part: true, civilites: ['M.', 'Mme'] }],
   },
   {
     // Nom à particule et prénom composé, deux mots chacun : cités dans l'un ou l'autre ordre.
     nom: 'MME LE GALLOUDEC ANNE SOPHIE', source: 'payeur de relevé', role: 'Personne',
     graphies: [['LE', 'GALLOUDEC', 'ANNE', 'SOPHIE'], ['Anne', 'Sophie', 'Le', 'Galloudec']],
     civilites: ['', 'Mme'], secrets: ['galloudec'], autresGraphies: ['Anne-Sophie Le Galloudec', 'Le Galloudec Anne-Sophie'],
+    parties: [{ mot: 'Galloudec', part: true, civilites: ['Mme'] }],
   },
 ]
 
 /**
  * Figurants de la base, hors gabarit : lus par les tables fixes (ATTENDUS, INTACTS, LISTES, LIMITES).
- * - « Basile Roc » : son nom de famille est un mot courant, lu dans « Roc-sur-Mer » ;
+ * - « Basile Roc » et « Rose Petit » : leur nom de famille est un mot courant (« Roc » se lit dans « Roc-sur-Mer ») ;
  * - une famille à prénom composé (« Yves-Marie Trémeur », « Marie Trémeur ») et un voisin de liste (« Yves Kerlouan ») ;
  * - un prestataire dont le nom sans forme juridique est celui d'une copropriété protégée ;
  * - deux SCI copropriétaires et une SARL payeuse au nom fait de mots courants ;
  * - trois libellés de couple d'un relevé, et une source secondaire à un seul mot distinctif.
  */
 export const FIGURANTS = {
-  coproprietaires: ['Basile Roc', 'Yves-Marie Trémeur', 'Marie Trémeur', 'Yves Kerlouan'],
+  coproprietaires: ['Basile Roc', 'Yves-Marie Trémeur', 'Marie Trémeur', 'Yves Kerlouan', 'Rose Petit'],
   prestataires: ['Goélette Marine SARL'],
   identitesMorales: ['SCI Belle Vue', 'SCI Saint Michel'],
   payeurs: ['MR & MME GOURVES ELOUAN', 'M.OU MME PENNEC TUGDUAL', 'M ET MME. RIOU KLERVI', 'SARL Mont Blanc', 'Succession Tréguidel'],
@@ -265,24 +278,27 @@ const CASSES: ReadonlyArray<readonly [string, (texte: string) => string]> = [
 ]
 
 /**
- * Jointure des mots du nom. « collé » : aucun séparateur (limite L1). `reduite` : tout autre signe qu'une espace, un
- * trait d'union, un tiret bas ou un point collé ; lue avec chaque casse, sans civilité, décors « nu » et « nom de
- * fichier » seulement (la classe est la même : aucune lettre ni aucun chiffre entre les mots).
+ * Jointure des mots du nom. Sûres : espace, trait d'union, tiret bas, point collé. Les autres (`douteuse`) ne font pas
+ * une forme sûre : mots collés, virgule, barre, tiret long, séparateur encodé… Elles sont lues avec chaque casse, sans
+ * civilité, décors « nu » et « nom de fichier » seulement.
  */
-const JOINTURES: ReadonlyArray<{ libelle: string; texte: string; reduite?: boolean }> = [
+const JOINTURES: ReadonlyArray<{ libelle: string; texte: string; douteuse?: boolean }> = [
   { libelle: 'espace', texte: ' ' },
   { libelle: 'trait d’union', texte: '-' },
   { libelle: 'tiret bas', texte: '_' },
   { libelle: 'point', texte: '.' },
-  { libelle: 'collé', texte: '' },
-  { libelle: 'virgule', texte: ', ', reduite: true },
-  { libelle: 'barre oblique', texte: '/', reduite: true },
-  { libelle: 'tiret demi-cadratin', texte: '–', reduite: true },
-  { libelle: 'tiret cadratin entouré d’espaces', texte: ' — ', reduite: true },
-  { libelle: 'point-virgule', texte: ';', reduite: true },
-  { libelle: 'plus', texte: '+', reduite: true },
-  { libelle: 'espace d’une adresse web', texte: '%20', reduite: true },
-  { libelle: 'crochets', texte: '][', reduite: true },
+  { libelle: 'collé', texte: '', douteuse: true },
+  { libelle: 'virgule', texte: ', ', douteuse: true },
+  { libelle: 'barre oblique', texte: '/', douteuse: true },
+  { libelle: 'tiret demi-cadratin', texte: '–', douteuse: true },
+  { libelle: 'tiret cadratin entouré d’espaces', texte: ' — ', douteuse: true },
+  { libelle: 'point-virgule', texte: ';', douteuse: true },
+  { libelle: 'plus', texte: '+', douteuse: true },
+  { libelle: 'retour à la ligne', texte: '\n', douteuse: true },
+  { libelle: 'espace d’une adresse web', texte: '%20', douteuse: true },
+  { libelle: 'entité HTML', texte: '&nbsp;', douteuse: true },
+  { libelle: 'balise en capitales', texte: '<BR/>', douteuse: true },
+  { libelle: 'crochets', texte: '][', douteuse: true },
 ]
 
 /** Ligatures d'un texte collé depuis un PDF. */
@@ -300,10 +316,8 @@ interface Decor {
   poser: (nom: string) => string
   /** N'a pas de sens après une civilité. */
   sansCivilite?: boolean
-  /** Garde les jointures réduites. */
+  /** Garde les jointures douteuses. */
   reduit?: boolean
-  /** Le nom suit un trait d'union : un mot seul n'y est pas lu dans un texte (L1) ; il l'est dans un nom de fichier. */
-  relie?: boolean
 }
 
 /** Décor du nom. */
@@ -319,8 +333,9 @@ const DECORS: readonly Decor[] = [
 /** Décors d'un mot du nom cité seul : en plus, le mot relié à ce qui le précède par un trait d'union (« 2026-12-Nom.pdf »). */
 const DECORS_DE_PARTIE: readonly Decor[] = [
   ...DECORS,
-  { libelle: 'relié par un trait d’union', poser: (nom) => `2026-12-${nom}`, sansCivilite: true, relie: true },
-  { libelle: 'nom de fichier relié par un trait d’union', poser: (nom) => `2026-12-${nom}.pdf`, sansCivilite: true, relie: true },
+  { libelle: 'relié par un trait d’union', poser: (nom) => `2026-12-${nom}`, sansCivilite: true },
+  { libelle: 'nom de fichier relié par un trait d’union', poser: (nom) => `2026-12-${nom}.pdf`, sansCivilite: true },
+  { libelle: 'collé à un mot par sa majuscule', poser: (nom) => `Facture${nom[0].toUpperCase()}${nom.slice(1)}`, sansCivilite: true },
 ]
 
 export interface Forme {
@@ -330,18 +345,11 @@ export interface Forme {
   libelle: string
   /** Adresse e-mail : masquée par la couche d'envoi (jeton), pas par le module pur. */
   email: boolean
-  /** La forme porte le nom complet : le contrôle final la voit aussi dans une valeur (filet du remplacement). */
-  complet: boolean
+  issue: Issue
   /** Fragments serrés qui ne doivent pas partir (I1) : ceux de la fiche, ou le mot cité seul. */
   secrets: readonly string[]
   /** Texte serré que le rétablissement doit rendre (I2) : le nom de la fiche, ou la forme elle-même pour une personne citée. */
   rend: string
-  /** Limite attendue (numéro du README) : la forme part en clair et le contrôle final ne la voit pas. */
-  limite: string | null
-  /** Limite attendue quand la forme est une clé d'objet (les adresses e-mail n'y sont pas masquées). */
-  limiteEnCle: string | null
-  /** Limite attendue dans le nom du fichier d'une facture (ses mots y sont décollés). */
-  limiteEnFichier: string | null
 }
 
 const sansPointFinal = (mot: string) => mot.replace(/\.$/u, '')
@@ -351,77 +359,71 @@ const estPrincipale = (fiche: FicheCorpus) => fiche.source === 'copropriétaire'
 /**
  * Toutes les formes d'une fiche.
  * - Nom complet : graphie × jointure × casse × décor × civilité (aussi collée à un chiffre), autres graphies, adresses
- *   e-mail (avec et sans accents). Seule limite attendue : les mots collés sans aucun séparateur (L1) ; dans une adresse
- *   e-mail, ils sont masqués avec elle, sauf quand l'adresse est une clé d'objet.
- * - Mot du nom cité seul (`parties`) : casse × décor × civilité. Limites attendues : sans civilité, en minuscules (L1),
- *   relié par un trait d'union dans un texte (L1), ou selon la fiche (`seul` : L7, L12, L1) ; après une civilité en
- *   minuscules, pour une source secondaire ou un prestataire (L1).
+ *   e-mail (avec et sans accents). Remplacé sous une graphie sûre avec une jointure sûre ; jamais en clair sinon.
+ * - Mot du nom cité seul (`parties`) : casse × décor × civilité. Sans civilité : jamais en clair, ou « part » pour un
+ *   prénom courant ou un nom protégé. Après une civilité : remplacé ; pour une source secondaire ou un prestataire
+ *   (personne citée, étape 3), seulement si la civilité et le nom portent leur majuscule.
  */
 export function formesDe(fiche: FicheCorpus): Forme[] {
   const formes = new Map<string, Forme>()
-  const ajouter = (texte: string, libelle: string, options: Partial<Forme> = {}) => {
+  const ajouter = (texte: string, libelle: string, issue: Issue, options: Partial<Forme> = {}) => {
     if (formes.has(texte)) return
-    formes.set(texte, { fiche, texte, libelle, email: false, complet: false, secrets: fiche.secrets, rend: serrer(fiche.nom), limite: null, limiteEnCle: null, limiteEnFichier: null, ...options })
+    formes.set(texte, { fiche, texte, libelle, email: false, issue, secrets: fiche.secrets, rend: serrer(fiche.nom), ...options })
   }
-  const partout = (limite: string | null) => ({ limite, limiteEnCle: limite, limiteEnFichier: limite, complet: limite === null })
   const graphies = [
-    ...fiche.graphies.map((mots) => ({ graphie: mots, enMinuscules: null as string | null })),
-    ...(fiche.graphiesNomPropre ?? []).map((mots) => ({ graphie: mots, enMinuscules: 'L1' as string | null })),
+    ...fiche.graphies.map((mots) => ({ graphie: mots, sure: true })),
+    ...(fiche.graphiesDouteuses ?? []).map((mots) => ({ graphie: mots, sure: false })),
   ]
-  for (const { graphie, enMinuscules } of graphies) {
+  for (const { graphie, sure } of graphies) {
     for (const jointure of JOINTURES) {
+      if (jointure.douteuse && graphie.length < 2) continue
       const joint = (jointure.texte === ' ' ? graphie : graphie.map(sansPointFinal)).join(jointure.texte)
-      const colle = jointure.texte === '' ? 'L1' : null
+      const issue: Issue = sure && !jointure.douteuse ? 'remplacé' : 'jamais en clair'
       for (const [nomCasse, casse] of CASSES) {
-        const limite = colle ?? (nomCasse === 'minuscules' ? enMinuscules : null)
-        for (const decor of DECORS.filter(({ reduit }) => reduit || !jointure.reduite)) {
+        for (const decor of DECORS.filter(({ reduit }) => reduit || !jointure.douteuse)) {
           const nom = decor.poser(casse(joint))
-          // Un décor sans effet (pas de ligature possible) donne la forme nue : une seule fois.
-          for (const civilite of jointure.reduite ? [''] : fiche.civilites) {
-            // Les mots collés après une civilité se lisent « civilité + nom cité » : hors gabarit.
-            if (civilite && (decor.sansCivilite || jointure.texte === '')) continue
+          for (const civilite of jointure.douteuse ? [''] : fiche.civilites) {
+            if (civilite && decor.sansCivilite) continue
             const libelle = `« ${graphie.join(' ')} », ${nomCasse}, ${jointure.libelle}, ${decor.libelle}${civilite ? `, après « ${civilite} »` : ''}`
-            ajouter(civilite ? `${casse(civilite)} ${nom}` : nom, libelle, partout(limite))
-            if (civilite && decor.libelle === 'nu') ajouter(`12${casse(civilite)} ${nom}`, `${libelle}, chiffre collé avant la civilité`, partout(limite))
+            ajouter(civilite ? `${casse(civilite)} ${nom}` : nom, libelle, issue)
+            if (civilite && decor.libelle === 'nu') ajouter(`12${casse(civilite)} ${nom}`, `${libelle}, chiffre collé avant la civilité`, issue)
           }
         }
       }
-      // Adresse e-mail : mots reliés par « . », « - », « _ » ou collés ; sans accents, puis avec.
-      if (!jointure.reduite && jointure.texte !== ' ') {
+      // Adresse e-mail : mots reliés par « . », « - », « _ » ou collés ; sans accents, puis avec. Masquée avec l'adresse.
+      if (['.', '-', '_', ''].includes(jointure.texte)) {
         const sansPoints = graphie.map((mot) => mot.replaceAll('.', ''))
         const locale = sansPoints.map(sansAccents).join(jointure.texte)
-        // En clé d'objet, l'adresse n'est pas masquée : elle est lue comme un texte (mots collés, minuscules d'une graphie « mots propres »).
-        const enEmail = (enCle: string | null) => ({ email: true, limite: null, limiteEnCle: enCle, limiteEnFichier: null })
-        ajouter(`${locale.toLowerCase()}@exemple.fr`, `« ${graphie.join(' ')} », adresse e-mail, ${jointure.libelle}`, enEmail(colle ?? enMinuscules))
-        ajouter(`${locale}@Exemple.fr`, `« ${graphie.join(' ')} », adresse e-mail à majuscules, ${jointure.libelle}`, enEmail(colle))
-        ajouter(`${sansPoints.join(jointure.texte).toLowerCase()}@exemple.fr`, `« ${graphie.join(' ')} », adresse e-mail à lettres accentuées, ${jointure.libelle}`, enEmail(colle ?? enMinuscules))
+        ajouter(`${locale.toLowerCase()}@exemple.fr`, `« ${graphie.join(' ')} », adresse e-mail, ${jointure.libelle}`, 'remplacé', { email: true })
+        ajouter(`${locale}@Exemple.fr`, `« ${graphie.join(' ')} », adresse e-mail à majuscules, ${jointure.libelle}`, 'remplacé', { email: true })
+        ajouter(`${sansPoints.join(jointure.texte).toLowerCase()}@exemple.fr`, `« ${graphie.join(' ')} », adresse e-mail à lettres accentuées, ${jointure.libelle}`, 'remplacé', { email: true })
       }
     }
   }
   for (const graphie of fiche.autresGraphies ?? []) {
     for (const [nomCasse, casse] of CASSES) {
-      for (const decor of DECORS.filter(({ reduit }) => reduit)) ajouter(decor.poser(casse(graphie)), `autre graphie « ${graphie} », ${nomCasse}, ${decor.libelle}`, { complet: true })
+      for (const decor of DECORS.filter(({ reduit }) => reduit)) ajouter(decor.poser(casse(graphie)), `autre graphie « ${graphie} », ${nomCasse}, ${decor.libelle}`, 'remplacé')
     }
   }
-  for (const { mot, seul, civilites = fiche.civilites } of fiche.parties ?? []) {
+  for (const { mot, part, civilites = fiche.civilites } of fiche.parties ?? []) {
     const secrets = [serrer(mot)]
     for (const [nomCasse, casse] of CASSES) {
       for (const decor of DECORS_DE_PARTIE) {
         const nom = decor.poser(casse(mot))
         const libelle = `mot « ${mot} » cité seul, ${nomCasse}, ${decor.libelle}`
-        // Sans civilité : un nom propre (majuscule initiale), hors des limites de la fiche.
-        const sansCivilite = nomCasse === 'minuscules' ? 'L1' : seul
-        const enTexte = sansCivilite ?? (decor.relie ? 'L1' : null)
-        ajouter(nom, libelle, { secrets, limite: enTexte, limiteEnCle: enTexte, limiteEnFichier: sansCivilite })
+        // Un mot qui « part » n'est suivi que nu : collé à un chiffre ou à un autre mot, il n'est plus du texte ordinaire.
+        if (!part) ajouter(nom, libelle, 'jamais en clair', { secrets })
+        else if (decor.libelle === 'nu') ajouter(nom, libelle, 'part', { secrets: [] })
         if (decor.sansCivilite) continue
         for (const civilite of civilites.filter(Boolean)) {
           // Personne reconnue par ses parties : civilité lue quelle que soit la casse. Sinon, personne citée (étape 3) :
-          // la civilité s'écrit avec sa majuscule.
-          const limite = estPrincipale(fiche) || nomCasse !== 'minuscules' ? null : 'L1'
+          // la civilité et le nom s'écrivent avec leur majuscule.
+          const issue: Issue = estPrincipale(fiche) || nomCasse !== 'minuscules' ? 'remplacé' : 'jamais en clair'
           const texte = `${casse(civilite)} ${nom}`
           const rend = estPrincipale(fiche) ? serrer(fiche.nom) : serrer(texte)
-          ajouter(texte, `${libelle}, après « ${civilite} »`, { secrets, rend, ...partout(limite), complet: false })
-          if (decor.libelle === 'nu') ajouter(`12${texte}`, `${libelle}, après « ${civilite} » collée à un chiffre`, { secrets, rend, ...partout(limite), complet: false })
+          // Après une civilité, même un prénom courant ou un nom protégé désigne la personne : il ne doit pas partir.
+          ajouter(texte, `${libelle}, après « ${civilite} »`, issue, { secrets, rend })
+          if (decor.libelle === 'nu') ajouter(`12${texte}`, `${libelle}, après « ${civilite} » collée à un chiffre`, issue, { secrets, rend })
         }
       }
     }
@@ -439,80 +441,66 @@ export const PLACES: ReadonlyArray<readonly [string, (nom: string) => string]> =
 export const AU_MILIEU = PLACES[1][1]
 
 /**
- * LIMITES ATTENDUES hors gabarit : texte envoyé tel quel (ou sous la forme écrite ici), sans blocage. Chaque numéro
- * renvoie au tableau « Limites connues » de docs/administrateur-judiciaire/README.md et au corps de la PR. Les numéros
- * de pseudonyme sont ceux d'un envoi qui ne porte que ce texte.
+ * Formes fixées, hors gabarit. `envoye` : texte envoyé attendu, mot pour mot (un envoi par texte) ; null : l'envoi est
+ * REFUSÉ avant `fetch`. `retabli` : texte rendu par le rétablissement, s'il n'est pas le texte d'origine.
  */
-export const LIMITES: ReadonlyArray<{ limite: string; quoi: string; texte: string; envoye: string }> = [
-  { limite: 'L1', quoi: 'nom seul en minuscules', texte: 'kervaliec doit combien ?', envoye: 'kervaliec doit combien ?' },
-  { limite: 'L1', quoi: 'nom collé à une lettre', texte: 'Pièce FactureKervaliec jointe', envoye: 'Pièce FactureKervaliec jointe' },
-  { limite: 'L1', quoi: 'nom d’un seul mot relié par un trait d’union', texte: 'Pièce 2026-12-Kervaliec jointe', envoye: 'Pièce 2026-12-Kervaliec jointe' },
-  { limite: 'L1', quoi: 'prestataire d’un seul mot relié par un trait d’union', texte: 'Pièce 2026-12-EDF jointe', envoye: 'Pièce 2026-12-EDF jointe' },
-  { limite: 'L1', quoi: 'deux mots du nom en minuscules séparés par un point suivi d’une espace (fin de phrase)', texte: 'vu ondine. kervaliec ensuite', envoye: 'vu ondine. kervaliec ensuite' },
-  { limite: 'L1', quoi: 'deux mots du nom en minuscules séparés par une autre fin de phrase (« ! », « ? », « … »)', texte: 'vu ondine ! kervaliec ? ondine… kervaliec', envoye: 'vu ondine ! kervaliec ? ondine… kervaliec' },
-  { limite: 'L1', quoi: 'source secondaire : ses deux mots séparés par une fin de phrase, même avec des majuscules', texte: 'Virement Trevoux. Yannig a payé', envoye: 'Virement Trevoux. Yannig a payé' },
-  { limite: 'L1', quoi: 'prestataire cité par un seul mot de sa raison sociale', texte: 'Voir Lostanvec demain, puis Brumaire', envoye: 'Voir Lostanvec demain, puis Brumaire' },
-  { limite: 'L1', quoi: 'abréviation enregistrée sans point, citée épelée', texte: 'Devis S.T.E. Pradivel reçu', envoye: 'Devis S.T.E. Pradivel reçu' },
-  { limite: 'L1', quoi: 'civilité d’une ou deux lettres sans point collée à un chiffre, devant un nom lu par sa seule civilité', texte: 'Pièce 2026M Lesneven jointe', envoye: 'Pièce 2026M Lesneven jointe' },
-  { limite: 'L1', quoi: 'prestataire sans sa forme juridique, un seul mot hors particules, en minuscules', texte: 'le goffic a livré', envoye: 'le goffic a livré' },
-  { limite: 'L1', quoi: 'retour à la ligne écrit en clair entre les deux mots (« \\n » : sa lettre colle au mot)', texte: String.raw`vu ondine\nkervaliec`, envoye: String.raw`vu ondine\nkervaliec` },
-  { limite: 'L1', quoi: 'lettre d’une autre écriture entre les deux mots (ils sont collés)', texte: 'vu ondine\u4E2Dkervaliec', envoye: 'vu ondine\u4E2Dkervaliec' },
-  { limite: 'L1', quoi: 'marque combinante entre les deux mots (elle tient à la lettre qui la précède)', texte: 'vu ondine\u20DDkervaliec', envoye: 'vu ondine\u20DDkervaliec' },
-  { limite: 'L1', quoi: 'chiffre entre les deux mots en minuscules', texte: 'vu ondine5kervaliec', envoye: 'vu ondine5kervaliec' },
-  { limite: 'L1', quoi: 'tabulation écrite en clair entre les deux mots', texte: String.raw`vu ondine\tkervaliec`, envoye: String.raw`vu ondine\tkervaliec` },
-  { limite: 'L1', quoi: 'balise ou entité quelconque entre les deux mots', texte: 'vu ondine<x>kervaliec puis ondine&eacute;kervaliec', envoye: 'vu ondine<x>kervaliec puis ondine&eacute;kervaliec' },
-  { limite: 'L2', quoi: 'entrepreneur absent de la base, sans civilité, dans un devis', texte: 'Devis Couverture Velasque Frères — 1 200 €', envoye: 'Devis Couverture Velasque Frères — 1 200 €' },
-  { limite: 'L4', quoi: 'nom absent de la base, sans civilité', texte: 'Appeler Ystarion Velasque demain', envoye: 'Appeler Ystarion Velasque demain' },
-  { limite: 'L6', quoi: 'nom effacé de la base : reconnu seulement avec sa civilité', texte: 'Tugdual Penhoadic a vendu ; M. Penhoadic a vendu', envoye: 'Tugdual Penhoadic a vendu ; Personne 1 a vendu' },
-  { limite: 'L7', quoi: 'nom de famille qui est aussi un nom protégé (ville), cité sans civilité', texte: 'Morlaix a écrit hier', envoye: 'Morlaix a écrit hier' },
-  { limite: 'L7', quoi: 'mot courant qui est aussi un prénom de la base, avec une majuscule : remplacé à tort', texte: 'Pierre tombée du mur', envoye: 'Copropriétaire 1 tombée du mur' },
-  { limite: 'L7', quoi: 'unité « m » séparée du chiffre par une espace, devant un mot courant qui est aussi un prénom : lue comme une civilité', texte: 'mur de 3 m pierre apparente', envoye: 'mur de 3 Copropriétaire 1 apparente' },
-  { limite: 'L7', quoi: 'prénom et nom de deux propositions séparées par une virgule : lus comme un seul nom', texte: 'Rendez-vous avec Léa, Stanguen viendra aussi', envoye: 'Rendez-vous avec Copropriétaire 1 viendra aussi' },
-  { limite: 'L7', quoi: 'prénom et nom d’une même fiche reliés par « & » : lus comme son nom complet', texte: 'Léa & Stanguen ont signé', envoye: 'Copropriétaire 1 ont signé' },
-  { limite: 'L12', quoi: 'personne morale qui n’est pas un prestataire, citée sans sa forme juridique', texte: 'Pradigou Lanvern a payé ; Belle Vue aussi', envoye: 'Pradigou Lanvern a payé ; Belle Vue aussi' },
-  { limite: 'L12', quoi: 'nom de famille qui est une particule, cité seul avec sa civilité : un autre pseudonyme que la fiche', texte: 'Mme Le est venue', envoye: 'Personne 1 est venue' },
-  { limite: 'L12', quoi: 'source secondaire à un seul mot distinctif, en minuscules', texte: 'virement tréguidel reçu', envoye: 'virement tréguidel reçu' },
-  { limite: 'L12', quoi: 'contact sans civilité cité par son seul nom de famille', texte: 'Lesneven rappelle jeudi', envoye: 'Lesneven rappelle jeudi' },
-  { limite: 'L12', quoi: 'payeur d’un relevé cité par un seul de ses deux mots', texte: 'Virement Trevoux reçu, puis Falhun', envoye: 'Virement Trevoux reçu, puis Falhun' },
-  { limite: 'L13', quoi: 'nom coupé par un trait d’union en fin de ligne', texte: 'Relance de Ker-\nvaliec envoyée', envoye: 'Relance de Ker-\nvaliec envoyée' },
-]
-
-/**
- * Formes fixées, hors gabarit, qui ne sont pas des limites : texte envoyé attendu, mot pour mot (un envoi par texte).
- * `retabli` : texte rendu par le rétablissement, s'il n'est pas le texte d'origine (un mot du nom rend le nom entier).
- */
-export const ATTENDUS: ReadonlyArray<{ quoi: string; texte: string; envoye: string; retabli?: string }> = [
-  {
-    quoi: 'prénom court, point, espace, nom : deux phrases, deux pseudonymes',
-    texte: 'Rendez-vous avec Léa. Stanguen viendra aussi.',
-    envoye: 'Rendez-vous avec Copropriétaire 1. Copropriétaire 1 viendra aussi.',
-    retabli: 'Rendez-vous avec Léa Stanguen. Léa Stanguen viendra aussi.',
-  },
+export const FIXES: ReadonlyArray<{ quoi: string; texte: string; envoye: string | null; retabli?: string }> = [
   { quoi: 'jeton d’une adresse masquée qui porte les lettres d’un prestataire', texte: 'Écrire à <email:3edf9a01> ; EDF relance', envoye: 'Écrire à <email:3edf9a01> ; Prestataire 1 relance' },
   { quoi: 'civilité collée à un chiffre devant un nom absent de la base', texte: 'Pièce 20261203Mme Velasque jointe', envoye: 'Pièce 20261203 Personne 1 jointe' },
   { quoi: 'civilité collée au nom par son point', texte: 'Voir M.Velasque puis M.Lesneven', envoye: 'Voir Personne 1 puis Personne 2' },
-  { quoi: 'personne morale au nom courant : son nom entier seulement', texte: 'SCI Les Tilleuls doit 300 € ; élaguer les tilleuls', envoye: 'Copropriétaire 1 doit 300 € ; élaguer les tilleuls' },
-  { quoi: 'SCI au nom fait de mots courants : avec sa forme juridique seulement', texte: 'SCI Belle Vue doit 300 € ; belle vue sur la mer', envoye: 'Copropriétaire 1 doit 300 € ; belle vue sur la mer' },
+  { quoi: 'personne morale au nom d’une copropriété : son nom entier seulement, le nom protégé part', texte: 'SCI Les Tilleuls doit 300 € ; élaguer les tilleuls', envoye: 'Copropriétaire 1 doit 300 € ; élaguer les tilleuls' },
   { quoi: 'libellé de couple relié par « & » : prénom et nom cités sans lui', texte: 'Gourves Elouan a payé', envoye: 'Personne 1 a payé', retabli: 'MR & MME GOURVES ELOUAN a payé' },
   { quoi: 'libellé de couple, civilité à point collée à « OU »', texte: 'Tugdual Pennec a payé', envoye: 'Personne 1 a payé', retabli: 'M.OU MME PENNEC TUGDUAL a payé' },
   { quoi: 'libellé de couple, « MME. » avec un point', texte: 'Virement RIOU KLERVI', envoye: 'Virement Personne 1', retabli: 'Virement M ET MME. RIOU KLERVI' },
   { quoi: 'libellé de couple cité en entier', texte: 'VIR MR & MME GOURVES ELOUAN', envoye: 'VIR Personne 1' },
-  { quoi: 'source secondaire à un seul mot distinctif : lu comme une partie de nom', texte: 'Tréguidel a payé ; M. Tréguidel aussi', envoye: 'Personne 1 a payé ; Personne 1 aussi', retabli: 'Succession Tréguidel a payé ; Succession Tréguidel aussi' },
-  { quoi: 'deux mots d’un nom de trois, en minuscules : partie de plusieurs mots', texte: 'yves-marie doit 10 €', envoye: 'Copropriétaire 1 doit 10 €', retabli: 'Yves-Marie Trémeur doit 10 €' },
-  {
-    quoi: 'deux prénoms reliés par « & » : deux personnes, jamais le prénom composé d’une troisième',
-    texte: 'Yves & Marie sont passés',
-    envoye: 'Copropriétaire 1 ou Copropriétaire 2 & Copropriétaire 1 ou Copropriétaire 3 sont passés',
-    retabli: 'Yves-Marie Trémeur ou Yves Kerlouan & Yves-Marie Trémeur ou Marie Trémeur sont passés',
-  },
+  { quoi: 'source secondaire à un seul mot distinctif, après une civilité', texte: 'M. Tréguidel a payé', envoye: 'Personne 1 a payé', retabli: 'Succession Tréguidel a payé' },
   { quoi: 'prestataire dont le nom sans forme juridique est celui d’une copropriété : avec sa forme seulement', texte: 'Goélette Marine SARL a livré à la Résidence Goélette Marine', envoye: 'Prestataire 1 a livré à la Résidence Goélette Marine' },
-  { quoi: 'caractère de contrôle ou exposant entre les deux mots', texte: 'VIR TREVOUX\u0001YANNIG ; ondine\u00B2kervaliec', envoye: 'VIR Personne 1 ; Copropriétaire 1' , retabli: 'VIR TREVOUX YANNIG ; Ondine Kervaliec' },
-  { quoi: 'signe d’une autre écriture, entité ou balise courante entre les deux mots', texte: 'ondine\u0700kervaliec ; TREVOUX&nbsp;YANNIG ; Atelier<br>Brumaire', envoye: 'Copropriétaire 1 ; Personne 1 ; Prestataire 1', retabli: 'Ondine Kervaliec ; TREVOUX YANNIG ; Atelier Brumaire SARL' },
+  { quoi: 'mot courant qui est aussi un prénom de la base : intact', texte: 'Pierre tombée du mur ; mur de 3 m pierre apparente', envoye: 'Pierre tombée du mur ; mur de 3 m pierre apparente' },
+  { quoi: 'prénom court, point, espace, nom : le nom de famille resté seul fait refuser', texte: 'Rendez-vous avec Léa. Stanguen viendra aussi.', envoye: null },
+  { quoi: 'prénom et nom de deux propositions séparées par une virgule', texte: 'Rendez-vous avec Léa, Stanguen viendra aussi', envoye: null },
+  { quoi: 'prénom et nom d’une même fiche reliés par « & »', texte: 'Léa & Stanguen ont signé', envoye: null },
+  { quoi: 'SCI au nom fait de mots courants, citée sans sa forme juridique', texte: 'SCI Belle Vue doit 300 € ; belle vue sur la mer', envoye: null },
+  { quoi: 'source secondaire à un seul mot distinctif, sans civilité', texte: 'Tréguidel a payé', envoye: null },
+  { quoi: 'deux mots d’un nom de trois, en minuscules', texte: 'yves-marie doit 10 €', envoye: null },
+  { quoi: 'deux prénoms d’un même nom reliés par « & »', texte: 'Yves & Marie sont passés', envoye: null },
+  { quoi: 'caractère de contrôle ou exposant entre les deux mots', texte: 'VIR TREVOUX\u0001YANNIG ; ondine\u00B2kervaliec', envoye: null },
+  { quoi: 'signe d’une autre écriture, entité ou balise entre les deux mots', texte: 'ondine\u0700kervaliec ; TREVOUX&nbsp;YANNIG ; Atelier<br>Brumaire', envoye: null },
+  { quoi: 'nom seul en minuscules', texte: 'kervaliec doit combien ?', envoye: null },
+  { quoi: 'nom collé à un mot par sa majuscule', texte: 'Pièce FactureKervaliec jointe', envoye: null },
+  { quoi: 'nom d’un seul mot relié par un trait d’union', texte: 'Pièce 2026-12-Kervaliec jointe', envoye: null },
+  { quoi: 'prestataire d’un seul mot relié par un trait d’union', texte: 'Pièce 2026-12-EDF jointe', envoye: null },
+  { quoi: 'deux mots du nom séparés par une fin de phrase', texte: 'vu ondine. kervaliec ensuite', envoye: null },
+  { quoi: 'prestataire cité par un seul mot de sa raison sociale', texte: 'Voir Lostanvec demain, puis Brumaire', envoye: null },
+  { quoi: 'abréviation enregistrée sans point, citée épelée', texte: 'Devis S.T.E. Pradivel reçu', envoye: null },
+  { quoi: 'prestataire sans sa forme juridique, un seul mot hors particules', texte: 'Le Goffic a livré', envoye: null },
+  { quoi: 'retour à la ligne ou tabulation écrits en clair entre les deux mots', texte: String.raw`vu ondine\nkervaliec puis ondine\tkervaliec`, envoye: null },
+  { quoi: 'lettre d’une autre écriture, marque combinante ou chiffre entre les deux mots', texte: 'vu ondine\u4E2Dkervaliec, ondine\u20DDkervaliec, ondine5kervaliec', envoye: null },
+  { quoi: 'personne morale qui n’est pas un prestataire, citée sans sa forme juridique', texte: 'Pradigou Lanvern a payé', envoye: null },
+  { quoi: 'contact sans civilité ou payeur d’un relevé cité par deux mots de son nom, dans l’autre ordre et en minuscules', texte: 'lesneven gurvan rappelle ; virement yannig, trevoux', envoye: null },
+  { quoi: 'nom coupé par un trait d’union en fin de ligne', texte: 'Relance de Ker-\nvaliec envoyée', envoye: null },
+  { quoi: 'nom de famille qui est une particule, dans l’ordre inverse', texte: 'Le Minh a payé', envoye: null },
 ]
 
 /**
- * I3, listes : chaque nom d'une liste garde son pseudonyme, quel que soit le signe qui le sépare du suivant. La
- * rotation d'un prénom composé (« Marie Trémeur Yves » pour « Yves-Marie Trémeur ») n'avale pas la fiche « Marie
+ * LIMITES ATTENDUES : texte envoyé tel quel (ou sous la forme écrite ici), sans refus. Chaque numéro renvoie au tableau
+ * « Limites connues » de docs/administrateur-judiciaire/README.md et au corps de la PR. Les numéros de pseudonyme sont
+ * ceux d'un envoi qui ne porte que ce texte.
+ */
+export const LIMITES: ReadonlyArray<{ limite: string; quoi: string; texte: string; envoye: string }> = [
+  { limite: 'L1', quoi: 'nom collé en minuscules à un mot étranger au nom', texte: 'Pièce facturekervaliec jointe', envoye: 'Pièce facturekervaliec jointe' },
+  { limite: 'L1', quoi: 'nom épelé lettre à lettre', texte: 'K e r v a l i e c doit 120 €', envoye: 'K e r v a l i e c doit 120 €' },
+  { limite: 'L1', quoi: 'nom écrit avec une lettre d’un autre alphabet (« К » cyrillique)', texte: 'Relance \u041Aervaliec', envoye: 'Relance \u041Aervaliec' },
+  { limite: 'L2', quoi: 'entrepreneur absent de la base, sans civilité, dans un devis', texte: 'Devis Couverture Velasque Frères — 1 200 €', envoye: 'Devis Couverture Velasque Frères — 1 200 €' },
+  { limite: 'L4', quoi: 'nom absent de la base, sans civilité', texte: 'Appeler Ystarion Velasque demain', envoye: 'Appeler Ystarion Velasque demain' },
+  { limite: 'L6', quoi: 'nom effacé de la base : reconnu seulement avec sa civilité', texte: 'Erwann Penhoadic a vendu ; M. Penhoadic a vendu', envoye: 'Erwann Penhoadic a vendu ; Personne 1 a vendu' },
+  { limite: 'L7', quoi: 'nom de famille qui est aussi un nom protégé (ville), cité seul', texte: 'Morlaix a écrit hier', envoye: 'Morlaix a écrit hier' },
+  { limite: 'L7', quoi: 'prénom courant d’une personne de la base, cité seul', texte: 'Jean a rappelé hier', envoye: 'Jean a rappelé hier' },
+  { limite: 'L12', quoi: 'nom de famille qui est une particule, cité seul avec sa civilité : un autre pseudonyme que la fiche', texte: 'Mme Le est venue', envoye: 'Personne 1 est venue' },
+]
+
+/**
+ * I3, listes : chaque nom d'une liste garde son pseudonyme, quel que soit le signe qui le sépare du suivant. Le nom
+ * inversé d'un prénom composé (« Marie Trémeur Yves » pour « Yves-Marie Trémeur ») n'avale pas la fiche « Marie
  * Trémeur » et le prénom de la personne suivante.
  */
 export const LISTES: ReadonlyArray<{ quoi: string; texte: string; noms: readonly string[] }> = [
@@ -529,58 +517,77 @@ export const LISTES: ReadonlyArray<{ quoi: string; texte: string; noms: readonly
  * nom du contexte, et champ de nom réduit à un mot en minuscules (seule l'étape 0, « le champ entier », le remplace).
  */
 export const HORS_BASE = {
-  ecran: { nom: 'Nolwenn Ploumarec', message: 'Courriel de Nolwenn Ploumarec : rappeler Ploumarec, puis PLOUMAREC NOLWENN', secrets: ['ploumarec'] },
-  contexte: { nom: 'Riwal Kermabon', message: 'Kermabon doit combien ? Et riwal kermabon ?', secrets: ['kermabon'] },
+  ecran: { nom: 'Nolwenn Ploumarec', message: 'Courriel de Nolwenn Ploumarec : rappeler Mme Ploumarec, puis PLOUMAREC NOLWENN', secrets: ['ploumarec'] },
+  contexte: { nom: 'Riwal Kermabon', message: 'M. Kermabon doit combien ? Et riwal kermabon ?', secrets: ['kermabon'] },
   champEntier: { nom: 'guivinec', message: 'Et ensuite ?', secrets: ['guivinec'] },
 } as const
 
-/** I5 : noms protégés qui ne sont pas un nom de la base, et mots courants en minuscules : intacts. */
-export const INTACTS: readonly string[] = [
-  'Résidence Roc-sur-Mer : la toiture fuit',
-  'Livraison à Roc-sur-Mer jeudi',
-  'Le couvreur passe à Morlaix lundi',
-  'Audience au tribunal judiciaire de Morlaix',
-  'une pierre est tombée ; un roc aussi',
-  'Couvreur à prévenir avant le 12',
-  'Où en est la Résidence Les Tilleuls ?',
-  'Réparer la roue du moulin ; élaguer les tilleuls',
-  'Ravalement de la Résidence Les Tilleuls voté',
-  'mur de 2m pierre apparente, 150m roc',
-  'Assureur M.A.I.F. prévenu',
-  // Nom protégé à traits d'union écrit sans eux : « Roc » n'y est pas la personne.
-  'Résidence Roc sur Mer : fuite',
-  'DEVIS ROC SUR MER',
-  // Mots courants d'une SCI ou d'une SARL qui n'est pas un prestataire.
-  'Appartement avec belle vue sur la mer',
-  'Rendez-vous rue Saint-Michel, puis place Saint Michel',
-  'Vue sur le Mont-Blanc depuis le lot 12',
-  // Copropriété au nom d'un prestataire sans sa forme juridique.
-  'Ravalement de la Résidence Goélette Marine voté',
-]
-
-/** I4 et I5 : noms de fichier sans aucun nom connu, ou au nom composé protégé, qui partent tels qu'ils ont été choisis. */
-export const FICHIERS_INTACTS: readonly string[] = [
-  '2026-12_facture.v2.pdf',
-  'facture-plomberie.png',
-  'Scan_0042.PDF',
-  'releve.couvreur-Morlaix_2026.pdf',
-  'PV_AG_Roc-sur-Mer_2026.pdf',
-  'Facture Résidence Roc-sur-Mer.pdf',
-  'DEVIS-ROC-SUR-MER.pdf',
-  'Facture élagage Les Tilleuls.pdf',
-  'Facture-elagage-Les-Tilleuls.pdf',
-  'Facture Roc sur Mer.pdf',
-  'Devis_Roc_sur_Mer.pdf',
-]
-
-/** Limites attendues dans le nom du fichier d'une facture : envoyé tel quel (ou sous la forme écrite ici), sans blocage. */
-export const FICHIERS_LIMITES: ReadonlyArray<{ limite: string; quoi: string; nomFichier: string; envoye?: string }> = [
-  { limite: 'L3', quoi: 'nom seul en minuscules (L1)', nomFichier: 'facture-kervaliec.pdf' },
-  { limite: 'L3', quoi: 'nom collé à d’autres lettres (L1)', nomFichier: 'FactureKervaliec.pdf' },
-  { limite: 'L3', quoi: 'mots du nom collés (L1)', nomFichier: 'ondinekervaliec-2026.pdf' },
-  { limite: 'L3', quoi: 'nom absent de la base (L4)', nomFichier: 'Facture-Ystarion-Velasque.pdf' },
-  { limite: 'L3', quoi: 'civilité d’une ou deux lettres sans point collée à un chiffre (L1)', nomFichier: '2026M_Lesneven.pdf' },
-  { limite: 'L7', quoi: 'nom composé que la base ne protège pas : décollé, son mot qui est aussi un prénom de la base est remplacé', nomFichier: 'Devis_Saint-Jean-de-Luz.pdf', envoye: 'Devis Saint Copropriétaire 1 de Luz.pdf' },
+/**
+ * Phrases ordinaires (procès-verbal, courriel, devis) qui ne citent personne de la base, dont beaucoup portent un
+ * homonyme d'un nom connu (ville, rue, mot courant). `refus` : null, la phrase part INTACTE (I4, I5) ; sinon, les mots
+ * qui font refuser l'envoi — un FAUX REFUS, mesuré ici et rapporté au référent métier. Jamais altérée.
+ */
+export const ORDINAIRES: ReadonlyArray<{ genre: 'PV' | 'courriel' | 'devis'; texte: string; refus: readonly string[] | null }> = [
+  { genre: 'PV', texte: 'Le président ouvre la séance à 18 h 30 et constate que le quorum est atteint.', refus: null },
+  { genre: 'PV', texte: 'Résolution n° 4 : ravalement de la façade nord, budget de 48 000 € TTC.', refus: null },
+  { genre: 'PV', texte: 'L’assemblée approuve les comptes de l’exercice clos le 31/12/2025.', refus: null },
+  { genre: 'PV', texte: 'Résidence Roc-sur-Mer : la toiture fuit', refus: null },
+  { genre: 'PV', texte: 'Résidence Roc sur Mer : fuite', refus: null },
+  { genre: 'PV', texte: 'Où en est la Résidence Les Tilleuls ?', refus: null },
+  { genre: 'PV', texte: 'Ravalement de la Résidence Les Tilleuls voté', refus: null },
+  { genre: 'PV', texte: 'Ravalement de la Résidence Goélette Marine voté', refus: null },
+  { genre: 'PV', texte: 'Audience au tribunal judiciaire de Morlaix', refus: null },
+  { genre: 'PV', texte: 'Réparer la roue du moulin ; élaguer les tilleuls', refus: null },
+  { genre: 'PV', texte: 'Élagage des tilleuls de la cour voté à la majorité de l’article 24.', refus: null },
+  { genre: 'PV', texte: 'Travaux de toiture : remplacement du zinc des chéneaux.', refus: ['du Zinc', 'Zinc'] },
+  { genre: 'PV', texte: 'Une pierre est tombée du mur ; un roc aussi.', refus: ['Roc'] },
+  { genre: 'PV', texte: 'Le petit local du rez-de-chaussée est affecté aux vélos.', refus: ['Petit'] },
+  { genre: 'PV', texte: 'En vue de la prochaine assemblée, le conseil syndical se réunit le 12.', refus: null },
+  { genre: 'PV', texte: 'Le règlement interdit de masquer la belle vue sur la mer par des stores.', refus: ['Belle Vue'] },
+  { genre: 'PV', texte: 'Pose d’un rosier et d’une rose trémière dans le massif de l’entrée.', refus: null },
+  { genre: 'PV', texte: 'Désignation du scrutateur et du secrétaire de séance.', refus: null },
+  { genre: 'PV', texte: 'Fonds travaux : cotisation portée à 5 % du budget prévisionnel.', refus: null },
+  { genre: 'PV', texte: 'Mur de 2m pierre apparente, 150m roc.', refus: ['Roc'] },
+  { genre: 'courriel', texte: 'Bonjour, la porte du garage ne ferme plus depuis mardi.', refus: null },
+  { genre: 'courriel', texte: 'Livraison à Roc-sur-Mer jeudi', refus: null },
+  { genre: 'courriel', texte: 'Le couvreur passe à Morlaix lundi', refus: null },
+  { genre: 'courriel', texte: 'Couvreur à prévenir avant le 12', refus: null },
+  { genre: 'courriel', texte: 'Assureur M.A.I.F. prévenu', refus: null },
+  { genre: 'courriel', texte: 'Appartement avec belle vue sur la mer', refus: ['Belle Vue'] },
+  { genre: 'courriel', texte: 'Rendez-vous rue Saint-Michel, puis place Saint Michel', refus: ['Saint Michel'] },
+  { genre: 'courriel', texte: 'Vue sur le Mont-Blanc depuis le lot 12', refus: ['Mont Blanc'] },
+  { genre: 'courriel', texte: 'Merci de me rappeler au sujet de la fuite dans la cave.', refus: null },
+  { genre: 'courriel', texte: 'Le mur blanc de l’escalier est à repeindre.', refus: null },
+  { genre: 'courriel', texte: 'Un petit dégât des eaux est apparu au plafond du palier.', refus: ['Petit'] },
+  { genre: 'courriel', texte: 'Je vous écris de Saint-Brieuc, où je réside l’hiver.', refus: null },
+  { genre: 'courriel', texte: 'La marine nationale occupe l’immeuble voisin.', refus: null },
+  { genre: 'courriel', texte: 'Le jean et la marie-louise du cadre sont restés dans le hall.', refus: null },
+  { genre: 'courriel', texte: 'Pouvez-vous m’envoyer le dernier appel de fonds ?', refus: null },
+  { genre: 'courriel', texte: 'Le syndic précédent n’a pas transmis les archives.', refus: null },
+  { genre: 'courriel', texte: 'Rendez-vous au pied du mont, près de la goélette amarrée au port.', refus: null },
+  { genre: 'courriel', texte: 'L’interphone du bâtiment B est en panne depuis lundi.', refus: null },
+  { genre: 'courriel', texte: 'Yves Rocher livre le colis à la loge.', refus: null },
+  { genre: 'courriel', texte: 'La fête de la Sainte-Anne et de la Sainte-Sophie aura lieu dans la cour.', refus: null },
+  { genre: 'devis', texte: 'Devis de plomberie : remplacement de la colonne d’eaux usées, 3 400 € HT.', refus: null },
+  { genre: 'devis', texte: 'DEVIS ROC SUR MER', refus: null },
+  { genre: 'devis', texte: 'Couverture en zinc à joint debout, 85 m².', refus: ['Zinc'] },
+  { genre: 'devis', texte: 'Fourniture et pose de pierre de taille, finition brumaire.', refus: ['Brumaire'] },
+  { genre: 'devis', texte: 'Peinture blanc cassé sur les murs de la cage d’escalier.', refus: null },
+  { genre: 'devis', texte: 'Atelier de menuiserie : reprise de la porte d’entrée, 1 250 € HT.', refus: null },
+  { genre: 'devis', texte: 'Toiture : dépose des ardoises, pose d’un écran sous toiture.', refus: null },
+  { genre: 'devis', texte: 'Remplacement du petit bois des fenêtres du 2e étage.', refus: ['Petit'] },
+  { genre: 'devis', texte: 'Échafaudage côté belle façade, vue dégagée exigée par le voisin.', refus: null },
+  { genre: 'devis', texte: 'Travaux à Morlaix, déplacement compris.', refus: null },
+  { genre: 'devis', texte: 'Entreprise générale du bâtiment, garantie décennale en cours.', refus: null },
+  { genre: 'devis', texte: 'Curage du réseau, passage caméra, rapport sous 8 jours.', refus: null },
+  { genre: 'devis', texte: 'Marbre rose du hall : ponçage et cristallisation.', refus: null },
+  { genre: 'devis', texte: 'Acompte de 30 % à la commande, solde à la réception.', refus: null },
+  { genre: 'devis', texte: 'Fourniture d’un roc décoratif pour le jardin, 240 € HT.', refus: ['Roc'] },
+  { genre: 'devis', texte: 'Étanchéité de la terrasse du mont-de-piété voisin, hors lot.', refus: null },
+  { genre: 'devis', texte: 'Mise en sécurité électrique des parties communes, 2 100 € HT.', refus: null },
+  { genre: 'devis', texte: 'Remplacement de la goélette décorative du hall (maquette), 90 €.', refus: null },
+  { genre: 'devis', texte: 'Nettoyage des chéneaux et des descentes d’eaux pluviales.', refus: null },
+  { genre: 'devis', texte: 'Validité du devis : 3 mois. TVA à 10 %.', refus: null },
 ]
 
 /** I3 : deux fiches dont l'une a pour variante le nom exact de l'autre ; chacune garde son pseudonyme, dans les deux ordres. */

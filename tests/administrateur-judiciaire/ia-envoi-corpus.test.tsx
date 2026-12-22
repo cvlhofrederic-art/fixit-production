@@ -3,17 +3,15 @@ import 'fake-indexeddb/auto'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { attendreMarqueur, espionnerFetch } from './aide-envoi-ia'
 import {
-  ATTENDUS,
   AU_MILIEU,
   FICHES,
-  FICHIERS_INTACTS,
-  FICHIERS_LIMITES,
   FIGURANTS,
+  FIXES,
   HORS_BASE,
-  INTACTS,
   LIMITES,
   LISTES,
   NOMS_CORPUS,
+  ORDINAIRES,
   formesDe,
   pseudonymesDans,
   secretsDans,
@@ -24,12 +22,13 @@ import {
 import { lireNomsConnus, oublierNomsConnus } from '@/lib/administrateur-judiciaire/db/noms-connus'
 import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { ajDb } from '@/lib/administrateur-judiciaire/db/schema'
-import { ErreurPreparationLocale, posterIA, type ReponseIA, type RouteIA } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
+import { ErreurPreparationLocale, posterIA, precisionEnvoiRefuse, type ReponseIA, type RouteIA } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
 import { CLE_LIAISON_COPRO_AJ } from '@/lib/liaison-copro-aj/stockage'
 
 /**
  * Corpus d'invariants, envoi réel (cf. corpus-pseudonymes.ts) : `posterIA` lit les noms dans la base locale, `fetch` est
- * espionné, et c'est le corps réellement posté qui est contrôlé, dans chaque canal d'envoi.
+ * espionné, et c'est le corps réellement posté qui est contrôlé, dans chaque canal d'envoi. Un envoi refusé ne doit
+ * avoir appelé `fetch` à aucun moment.
  */
 
 const SUIVI = { createdAt: '2026-06-01T08:00:00.000Z', updatedAt: '2026-06-01T08:00:00.000Z', createdBy: null, updatedBy: null }
@@ -111,7 +110,6 @@ const CANAUX: readonly Canal[] = [
 ]
 
 const facture = (nomFichier: string) => ({ tache: 'saisie-facture', fichier: 'data:application/pdf;base64,JVBERi0xLjQK', nomFichier, coproprietes: [] })
-const nomDeFichier = (forme: Forme) => (forme.texte.endsWith('.pdf') ? forme.texte : `Facture ${forme.texte}.pdf`)
 
 /** Envoi tenté : la réponse, ou null si la préparation locale l'a bloqué (rien n'est alors parti). */
 const tenter = (route: RouteIA, corps: Record<string, unknown>): Promise<ReponseIA | null> =>
@@ -157,71 +155,85 @@ describe('corpus des pseudonymes — envoi réel, fetch espionné', () => {
     expect(tri(noms.proteges)).toEqual(tri(NOMS_CORPUS.proteges))
   })
 
-  it.each(formesParFiche)('%s : chaque forme dans chaque canal de texte (I1, I2, I4)', async (_nom, fiche, formes) => {
+  it.each(formesParFiche)('%s : formes sûres, ensemble, dans chaque canal de texte — remplacées, l’envoi part (I1, I2, I4)', async (_nom, fiche, formes) => {
     const { appels } = espionnerFetch()
     const echecs: string[] = []
-    const remplacees = formes.filter(({ limite }) => !limite)
-    const limites = formes.filter(({ limite }) => limite)
+    const sures = formes.filter(({ issue }) => issue === 'remplacé')
     for (const canal of CANAUX) {
-      const origines = remplacees.map((forme) => canal.phrase(forme.texte))
+      const origines = sures.map((forme) => canal.phrase(forme.texte))
       const envoi = await tenter(canal.route, canal.corps(origines))
-      cas += formes.length
+      cas += sures.length
       if (envoi === null) {
-        echecs.push(`I4, envoi bloqué (${canal.nom})`)
+        echecs.push(`I4, envoi refusé (${canal.nom})`)
         continue
       }
       const corps = appels.at(-1)?.corps ?? {}
       attendreMarqueur({ url: '', corps, signal: null })
       const envoyees = canal.lignes(corps)
       expect(envoyees).toHaveLength(origines.length)
-      for (const [i, forme] of remplacees.entries()) echecs.push(...controler(forme, origines[i], envoyees[i], envoi.retablir).map((echec) => `${canal.nom} — ${echec}`))
+      for (const [i, forme] of sures.entries()) echecs.push(...controler(forme, origines[i], envoyees[i], envoi.retablir).map((echec) => `${canal.nom} — ${echec}`))
       if (secretsDans(fiche.secrets, corps).length > 0 && echecs.length === 0) echecs.push(`I1, secret dans le corps posté (${canal.nom})`)
-      // Limites attendues du gabarit (mots collés, mot seul en minuscules… ) : elles partent en clair, sans blocage.
-      const collees = limites.map((forme) => canal.phrase(forme.texte))
-      const envoiLimites = await tenter(canal.route, canal.corps(collees))
-      if (envoiLimites === null) echecs.push(`limite devenue un blocage (${canal.nom})`)
-      else {
-        const parties = canal.lignes(appels.at(-1)?.corps ?? {})
-        for (const [i, forme] of limites.entries()) {
-          if (secretsDans(forme.secrets, parties[i]).length === 0) echecs.push(`limite ${forme.limite} qui n'en est plus une (${canal.nom}) — ${forme.libelle} : « ${parties[i]} »`)
-        }
-      }
     }
     expect(echecs).toEqual([])
   })
 
-  it.each(formesParFiche)('%s : chaque forme dans le nom du fichier d’une facture (I1, I2, I4)', async (_nom, _fiche, formes) => {
+  it.each(formesParFiche)('%s : chaque autre forme, seule, dans un canal de texte — jamais en clair, ou intacte si elle ne désigne personne (I1, I4)', async (_nom, _fiche, formes) => {
+    const { appels, espion } = espionnerFetch()
+    const echecs: string[] = []
+    for (const [i, forme] of formes.filter(({ issue }) => issue !== 'remplacé').entries()) {
+      cas += 1
+      // Une forme par envoi (un refus arrête tout l'envoi) ; les canaux tournent.
+      const canal = CANAUX[i % CANAUX.length]
+      const origine = canal.phrase(forme.texte)
+      const avant = espion.mock.calls.length
+      const envoi = await tenter(canal.route, canal.corps([origine]))
+      const ou = `${canal.nom} — ${forme.libelle} : « ${origine} »`
+      if (envoi === null) {
+        if (espion.mock.calls.length !== avant) echecs.push(`refus après un appel réseau — ${ou}`)
+        if (forme.issue === 'part') echecs.push(`I4, envoi refusé — ${ou}`)
+        continue
+      }
+      const [envoyee] = canal.lignes(appels.at(-1)?.corps ?? {})
+      if (forme.issue === 'part' ? envoyee !== origine : secretsDans(forme.secrets, appels.at(-1)?.corps).length > 0) echecs.push(`${forme.issue === 'part' ? 'I4, altéré' : 'I1, parti en clair'} — ${ou} → « ${envoyee} »`)
+    }
+    expect(echecs).toEqual([])
+  })
+
+  it.each(formesParFiche)('%s : nom du fichier d’une pièce — jamais envoyé, remplacé par un nom neutre', async (_nom, fiche, formes) => {
     const { appels } = espionnerFetch()
     const echecs: string[] = []
     for (const forme of formes) {
       cas += 1
-      const origine = nomDeFichier(forme)
+      const origine = forme.texte.endsWith('.pdf') ? forme.texte : `Facture ${forme.texte}.pdf`
       const envoi = await tenter('outils', facture(origine))
-      if (envoi === null) {
-        echecs.push(`${forme.limiteEnFichier ? `limite ${forme.limiteEnFichier} devenue un blocage` : 'I4, envoi bloqué'} — ${forme.libelle} : « ${origine} »`)
-        continue
-      }
       const corps = appels.at(-1)?.corps ?? {}
-      const envoye = texteDe(corps.nomFichier)
-      if (corps.fichier !== facture('').fichier) echecs.push(`pièce altérée — ${forme.libelle}`)
-      if (forme.limiteEnFichier) {
-        if (secretsDans(forme.secrets, envoye).length === 0) echecs.push(`limite ${forme.limiteEnFichier} qui n'en est plus une — ${forme.libelle} : « ${origine} » → « ${envoye} »`)
-      } else echecs.push(...controler(forme, origine, envoye, envoi.retablir))
+      if (envoi === null) echecs.push(`envoi refusé — « ${origine} »`)
+      else if (corps.nomFichier !== 'Pièce 1.pdf' || corps.fichier !== facture('').fichier || secretsDans([...fiche.secrets, ...forme.secrets], corps).length > 0) echecs.push(`« ${origine} » → « ${texteDe(corps.nomFichier)} »`)
     }
     expect(echecs).toEqual([])
   })
 
-  it.each(formesParFiche)('%s : chaque forme en clé d’objet — bloquée avant fetch (I1)', async (_nom, _fiche, formes) => {
-    const { appels, espion } = espionnerFetch()
+  it('nom du fichier d’une pièce : extension d’un format accepté gardée, toute autre fin retirée, nom vide laissé vide', async () => {
+    const { appels } = espionnerFetch()
+    const cas: ReadonlyArray<readonly [string, string]> = [
+      ['Facture_Kervaliec.PDF', 'Pièce 1.pdf'], ['scan Ondine Kervaliec.jpeg', 'Pièce 1.jpeg'], ['photo.Kervaliec', 'Pièce 1'], ['devis.kervaliec.png', 'Pièce 1.png'],
+      ['2026-12_facture.v2.webp', 'Pièce 1.webp'], ['Kervaliec', 'Pièce 1'], ['', ''], ['   ', ''],
+    ]
+    for (const [choisi, envoye] of cas) {
+      await posterIA('outils', facture(choisi))
+      expect(appels.at(-1)?.corps.nomFichier, choisi).toBe(envoye)
+    }
+  })
+
+  it.each(formesParFiche)('%s : chaque forme en clé d’objet — refusée avant fetch, sauf un mot qui ne désigne personne (I1)', async (_nom, _fiche, formes) => {
+    const { espion } = espionnerFetch()
     const echecs: string[] = []
     for (const forme of formes) {
       cas += 1
       const avant = espion.mock.calls.length
       const envoi = await tenter('agent', { agent: 'lea', message: 'Et ensuite ?', contexte: { notes: { [AU_MILIEU(forme.texte)]: 'à rappeler' } } })
-      const bloque = envoi === null && espion.mock.calls.length === avant
-      if (forme.limiteEnCle) {
-        if (bloque || secretsDans(forme.secrets, appels.at(-1)?.corps).length === 0) echecs.push(`limite ${forme.limiteEnCle} qui n'en est plus une (clé) — ${forme.libelle}`)
-      } else if (!bloque) echecs.push(`I1, clé d'objet ni remplacée ni bloquée — ${forme.libelle} : « ${forme.texte} »`)
+      const refuse = envoi === null && espion.mock.calls.length === avant
+      if (refuse === (forme.issue === 'part')) echecs.push(`${refuse ? 'I4, refusée' : 'I1, clé d’objet ni remplacée ni refusée'} — ${forme.libelle} : « ${forme.texte} »`)
     }
     expect(echecs).toEqual([])
   })
@@ -254,8 +266,8 @@ describe('corpus des pseudonymes — envoi réel, fetch espionné', () => {
     const { appels } = espionnerFetch()
     const ecran = await posterIA('agent', { agent: 'alfredo', message: HORS_BASE.ecran.message }, { nomsEcran: [HORS_BASE.ecran.nom] })
     expect(secretsDans(HORS_BASE.ecran.secrets, appels.at(-1)?.corps)).toEqual([])
-    expect(ecran.retablir(texteDe(appels.at(-1)?.corps.message))).toBe(HORS_BASE.ecran.message.replace('rappeler Ploumarec', `rappeler ${HORS_BASE.ecran.nom}`).replace('PLOUMAREC NOLWENN', HORS_BASE.ecran.nom))
-    // Sans le canal, le nom est inconnu de la base : il part (L4).
+    expect(ecran.retablir(texteDe(appels.at(-1)?.corps.message))).toBe(HORS_BASE.ecran.message.replace('rappeler Mme Ploumarec', `rappeler ${HORS_BASE.ecran.nom}`).replace('PLOUMAREC NOLWENN', HORS_BASE.ecran.nom))
+    // Sans le canal, le nom est inconnu de la base : sans civilité, il part (L4).
     await posterIA('agent', { agent: 'alfredo', message: HORS_BASE.ecran.message })
     expect(secretsDans(HORS_BASE.ecran.secrets, appels.at(-1)?.corps)).toEqual(HORS_BASE.ecran.secrets)
 
@@ -268,42 +280,60 @@ describe('corpus des pseudonymes — envoi réel, fetch espionné', () => {
     cas += 4
   })
 
-  it('I4 et I5 : textes sans nom de la base et noms de fichier sans nom connu, envoyés tels quels', async () => {
-    const { appels } = espionnerFetch()
+  it('I4 et I5 : une phrase ordinaire part INTACTE dans chaque canal, ou l’envoi est refusé avant fetch — jamais altérée', async () => {
+    const { appels, espion } = espionnerFetch()
+    const intactes = ORDINAIRES.filter(({ refus }) => refus === null).map(({ texte }) => texte)
     for (const canal of CANAUX) {
-      await posterIA(canal.route, canal.corps(INTACTS))
-      expect(canal.lignes(appels.at(-1)?.corps ?? {}), canal.nom).toEqual(INTACTS)
-    }
-    for (const nomFichier of FICHIERS_INTACTS) {
-      await posterIA('outils', facture(nomFichier))
-      expect(appels.at(-1)?.corps.nomFichier).toBe(nomFichier)
+      await posterIA(canal.route, canal.corps(intactes))
+      expect(canal.lignes(appels.at(-1)?.corps ?? {}), canal.nom).toEqual(intactes)
+      for (const { texte, refus } of ORDINAIRES.filter((ordinaire) => ordinaire.refus !== null)) {
+        const avant = espion.mock.calls.length
+        const erreur = await posterIA(canal.route, canal.corps([texte])).then(() => null, (err: unknown) => err)
+        expect(erreur, `${canal.nom} : ${texte}`).toBeInstanceOf(ErreurPreparationLocale)
+        // Le refus dit pourquoi : les mots en cause, pour l'écran seulement (jamais dans le message de l'erreur).
+        expect((erreur as ErreurPreparationLocale).motsEnCause, texte).toEqual(refus)
+        expect(espion.mock.calls.length).toBe(avant)
+        cas += 1
+      }
     }
   })
 
-  it.each(LIMITES.map((limite) => [limite.limite, limite.quoi, limite] as const))('limite attendue %s — %s : envoyée, non bloquée', async (_numero, _quoi, { texte, envoye }) => {
+  it('refus : le message de l’erreur ne porte aucun nom, les mots en cause ne se sérialisent pas', async () => {
+    espionnerFetch()
+    const erreur = (await posterIA('agent', { agent: 'lea', message: 'Relance Kervaliec, puis yves-marie' }).then(() => null, (err: unknown) => err)) as ErreurPreparationLocale
+    expect(erreur).toBeInstanceOf(ErreurPreparationLocale)
+    expect(erreur.motsEnCause).toEqual(['Kervaliec', 'Yves Marie'])
+    expect(precisionEnvoiRefuse(erreur)).toBe(' Rien n’a été envoyé, à cause d’un nom de la base resté lisible : « Kervaliec », « Yves Marie ». Écrivez le nom complet, ou la civilité devant le nom.')
+    expect(precisionEnvoiRefuse(new ErreurPreparationLocale('noms'))).toBe('')
+    expect(precisionEnvoiRefuse(new Error('réseau'))).toBe('')
+    for (const trace of [erreur.message, String(erreur), JSON.stringify(erreur), JSON.stringify(Object.entries(erreur)), erreur.stack ?? '']) {
+      expect(serrer(trace)).not.toMatch(/kervaliec|yves|marie/)
+    }
+  })
+
+  it.each(LIMITES.map((limite) => [limite.limite, limite.quoi, limite] as const))('limite attendue %s — %s : envoyée, non refusée', async (_numero, _quoi, { texte, envoye }) => {
     const { appels } = espionnerFetch()
     await posterIA('agent', { agent: 'lea', message: texte })
     expect(appels.at(-1)?.corps.message).toBe(envoye)
   })
 
-  it.each(FICHIERS_LIMITES.map((limite) => [limite.limite, limite.quoi, limite] as const))('limite attendue %s, nom de fichier — %s : envoyé, non bloqué', async (_numero, _quoi, { nomFichier, envoye }) => {
-    const { appels } = espionnerFetch()
-    await posterIA('outils', facture(nomFichier))
-    expect(appels.at(-1)?.corps.nomFichier).toBe(envoye ?? nomFichier)
-  })
-
-  it.each(ATTENDUS.map((attendu) => [attendu.quoi, attendu] as const))('forme fixée — %s', async (_quoi, { texte, envoye, retabli }) => {
-    const { appels } = espionnerFetch()
-    const { retablir } = await posterIA('agent', { agent: 'lea', message: texte })
+  it.each(FIXES.map((fixe) => [fixe.quoi, fixe] as const))('forme fixée — %s', async (_quoi, { texte, envoye, retabli }) => {
+    const { appels, espion } = espionnerFetch()
+    const envoi = await tenter('agent', { agent: 'lea', message: texte })
+    if (envoye === null) {
+      expect(envoi).toBeNull()
+      expect(espion).not.toHaveBeenCalled()
+      return
+    }
     expect(appels.at(-1)?.corps.message).toBe(envoye)
-    expect(serrer(retablir(envoye))).toBe(serrer(retabli ?? texte))
+    expect(serrer(envoi?.retablir(envoye) ?? '')).toBe(serrer(retabli ?? texte))
   })
 
   it('durée : le corpus de l’envoi tient en quelques secondes', () => {
     const duree = performance.now() - debut
     console.info(`[corpus des pseudonymes, envoi réel] ${cas} cas en ${Math.round(duree)} ms`)
-    expect(cas).toBeGreaterThan(70_000)
-    // Seul : environ 10 s (mesure du 19/12/2026, tour 3). Borne large : la suite entière du module charge la machine.
-    expect(duree).toBeLessThan(40_000)
+    expect(cas).toBeGreaterThan(40_000)
+    // Borne large : la suite entière du module charge la machine.
+    expect(duree).toBeLessThan(60_000)
   })
 })

@@ -1,9 +1,11 @@
 import './fuseau-paris'
 import { describe, expect, it } from 'vitest'
+
 import type { CoproprieteVue } from '@/lib/administrateur-judiciaire/domain/coproprietes'
 import type { Coproprietaire, Impaye, Lot, NotificationLocale, Prestataire } from '@/lib/administrateur-judiciaire/db/schema'
 import { construireContexteAgent } from '@/lib/administrateur-judiciaire/ia/contexte-agent'
 import { CHAMPS_NOMS_CONTEXTE, nomsDuContexteAuFormat } from '@/lib/administrateur-judiciaire/ia/format-pseudonymes'
+import { bloque, motsEnCause } from '@/lib/administrateur-judiciaire/ia/controle-envoi'
 import {
   CHAMPS_NOMS,
   completerRepertoire,
@@ -12,6 +14,8 @@ import {
   pseudonymiserAvecRepertoire,
   pseudonymiserNoms,
   type NomsConnus,
+  type OptionsPseudonymes,
+  type RepertoireNoms,
 } from '@/lib/administrateur-judiciaire/ia/pseudonymes'
 
 /**
@@ -59,8 +63,34 @@ const nomsQuiFuient = (valeur: unknown): string[] => {
 const envoyer = (message: string, historique: Array<{ role: string; content: string }> = []) =>
   pseudonymiserNoms({ contexte: CONTEXTE, historique, message }, CONTEXTE)
 
-/** Question seule, pseudonymisée avec le contexte de référence. */
-const question = (message: string) => envoyer(message).donnees.message
+/**
+ * Décision du 19/12/2026 (« bloquer si doute ») : seules les formes sûres d'un nom sont remplacées ; ce qui ressemble
+ * encore à un nom après le remplacement fait refuser l'envoi par le contrôle final (ia/controle-envoi.ts). Les essais
+ * de ce fichier lisent donc CE QUI PARTIRAIT : le texte traité, ou REFUS quand rien ne partirait.
+ */
+const REFUS = 'ENVOI REFUSÉ'
+const VIDE: NomsConnus = { coproprietaires: [], prestataires: [], personnes: [], complets: [], proteges: [] }
+
+/** Vrai si le contrôle final refuserait d'envoyer ces données traitées (même lecture que ia/envoi-ia.ts). */
+const refuse = (repertoire: RepertoireNoms, donnees: unknown) => contientNomComplet(repertoire, donnees) || motsEnCause(repertoire, donnees).some(bloque)
+
+/** Ce qui partirait : les données traitées, ou REFUS. */
+function partirait<T>(donnees: T, repertoire: RepertoireNoms, options: OptionsPseudonymes = {}): T | typeof REFUS {
+  const traite = pseudonymiserAvecRepertoire(donnees, repertoire, options).donnees
+  return refuse(completerRepertoire(repertoire, options), traite) ? REFUS : traite
+}
+
+/** Question seule : ce qui en partirait avec ce répertoire. */
+const lecteur = (repertoire: RepertoireNoms, options: OptionsPseudonymes = {}) => (message: string): string => {
+  const parti = partirait({ message }, repertoire, options)
+  return parti === REFUS ? REFUS : parti.message
+}
+
+/** Question seule, avec le contexte de référence : ce qui en partirait. */
+const question = (message: string): string => {
+  const parti = partirait({ contexte: CONTEXTE, historique: [], message }, creerRepertoireNoms(VIDE), { contexte: CONTEXTE })
+  return parti === REFUS ? REFUS : parti.message
+}
 
 describe('pseudonymiserNoms — rien ne part au modèle', () => {
   it('contexte, historique et question : aucun nom de personne ni de prestataire', () => {
@@ -169,9 +199,11 @@ describe('pseudonymiserNoms — rien ne part au modèle', () => {
       aujourdhui: '2026-06-04', mode: 'reel', coproprieteSelectionnee: "Les Jardins d'Ondine", copros: [copro], lots,
       coproprietaires, prestataires, echeances: [], taches: [], notifications, contrats: [], impayes,
     })
-    const { donnees } = pseudonymiserNoms({ contexte, message: 'Relancer Éloïse ?' }, contexte)
+    const { donnees } = pseudonymiserNoms({ contexte, message: 'Relancer Éloïse Darnetal-Quérec ?' }, contexte)
     expect(nomsQuiFuient(donnees)).toEqual([])
     expect(donnees.message).toBe('Relancer Copropriétaire 2 ?')
+    // Un prénom seul n'est plus une forme sûre (décision du 19/12/2026) : il n'est pas remplacé, l'envoi est refusé.
+    expect(partirait({ contexte, message: 'Relancer Éloïse ?' }, creerRepertoireNoms(VIDE), { contexte })).toBe(REFUS)
   })
 })
 
@@ -285,7 +317,7 @@ describe('pseudonymiserNoms — réponse affichée', () => {
 
 describe('pseudonymiserNoms — cas limites', () => {
   it('homonymes : nom de famille partagé → les deux pseudonymes ; nom complet → la bonne personne', () => {
-    expect(question('Combien doit Kervaliec ?')).toBe('Combien doit Copropriétaire 1 ou Copropriétaire 2 ?')
+    expect(question('Combien doit Kervaliec ?')).toBe(REFUS)
     expect(question('Et Mme Kervaliec ?')).toBe('Et Copropriétaire 1 ou Copropriétaire 2 ?')
     expect(question('Et Noé Kervaliec ?')).toBe('Et Copropriétaire 2 ?')
     // Deux fiches au même nom (deux lots) : une seule personne pour le modèle, les lots restent distincts.
@@ -311,36 +343,36 @@ describe('pseudonymiserNoms — cas limites', () => {
       'Éloïse Darnetal-Quérec',
       'eloise darnetal querec',
       'ÉLOÏSE DARNETAL-QUÉREC',
-      'Darnetal-Quérec',
-      'Darnetal Quérec',
       'Mme Darnetal-Quérec',
-      'Darnetal',
-      'Quérec',
-      'Querec',
-      'Éloïse',
       'E\u0301loi\u0308se Darnetal-Que\u0301rec',
     ]) {
       expect(question(`Relancer ${graphie} demain`), graphie).toBe('Relancer Copropriétaire 3 demain')
     }
+    // Décision du 19/12/2026 : une partie du nom citée sans civilité (nom de famille, un de ses mots, prénom rare) n'est
+    // plus remplacée ; l'envoi est refusé.
+    for (const graphie of ['Darnetal-Quérec', 'Darnetal Quérec', 'Darnetal', 'Quérec', 'Querec', 'Éloïse']) {
+      expect(question(`Relancer ${graphie} demain`), graphie).toBe(REFUS)
+    }
     expect(question('Kervaliec Ondine, lot 12')).toBe('Copropriétaire 1, lot 12')
     // Élision devant un nom : forme pleine devant le pseudonyme (« d’Copropriétaire » ne se lit pas).
-    expect(question('Le lot d’Ondine Kervaliec, puis qu’Éloïse rappelle')).toBe('Le lot de Copropriétaire 1, puis que Copropriétaire 3 rappelle')
+    expect(question('Le lot d’Ondine Kervaliec, puis qu’Éloïse rappelle')).toBe(REFUS)
   })
 
   it('nom contenu dans un autre mot : jamais remplacé', () => {
     for (const texte of ['Fissure au Rocher', 'La Brocante du hall', 'Livraison à Roc-sur-Mer', 'Les Kervaliecs du quartier', 'Rocheville']) {
       expect(question(texte), texte).toBe(texte)
     }
-    expect(question('Relancer Roc et M. Roc')).toBe('Relancer Copropriétaire 4 et Copropriétaire 4')
+    expect(question('Relancer Roc et M. Roc')).toBe(REFUS)
   })
 
-  it('mot isolé écrit en minuscules : laissé tel quel (« un roc », métier, adjectif)', () => {
-    expect(question('Le mur est solide comme un roc')).toBe('Le mur est solide comme un roc')
+  it('mot isolé écrit en minuscules : jamais remplacé ; s’il est aussi le nom de quelqu’un, l’envoi est refusé (faux refus connu)', () => {
+    expect(question('Le mur est solide comme un roc')).toBe(REFUS)
+    expect(question('Le mur est solide comme un rocher')).toBe('Le mur est solide comme un rocher')
   })
 
   it('plusieurs mots du nom en minuscules, ou un mot en minuscules suivi d’un mot à majuscule : remplacés ensemble', () => {
-    expect(question('voir darnetal quérec demain')).toBe('voir Copropriétaire 3 demain')
-    expect(question('voir darnetal Quérec demain')).toBe('voir Copropriétaire 3 demain')
+    expect(question('voir darnetal quérec demain')).toBe(REFUS)
+    expect(question('voir darnetal Quérec demain')).toBe(REFUS)
     expect(question('relancer kervaliec ondine')).toBe('relancer Copropriétaire 1')
   })
 
@@ -356,12 +388,14 @@ describe('pseudonymiserNoms — cas limites', () => {
       ],
       contexte,
     )
+    // Décision du 19/12/2026 : la civilité devant le nom et le nom entier restent remplacés ; « née Ploumar », le nom seul
+    // et le nom sans « Indivision » ne le sont plus, et font refuser l'envoi.
     expect(donnees).toEqual([
-      // Depuis le tour 2 du 19/12/2026, une virgule relie les mots d'un nom complet : « Landriec, née Ploumar » est le nom entier.
-      'Copropriétaire 1 ; Copropriétaire 1 ; Copropriétaire 1',
-      'Le dossier de Copropriétaire 2, celui de Copropriétaire 2, puis Copropriétaire 2',
-      'Copropriétaire 3 & Fils ; Copropriétaire 3 ; Fils de copropriétaire',
+      'Copropriétaire 1, née Ploumar ; Ploumar ; LANDRIEC',
+      "Le dossier d'Orvalec, celui de Copropriétaire 2, puis Orvalec",
+      'Trégastel & Fils ; Trégastel ; Fils de copropriétaire',
     ])
+    expect(refuse(completerRepertoire(creerRepertoireNoms(VIDE), { contexte }), donnees)).toBe(true)
   })
 
   it('mot qui figure aussi dans le nom d’une copropriété : remplacé seulement avec le nom complet ou la civilité', () => {
@@ -371,7 +405,7 @@ describe('pseudonymiserNoms — cas limites', () => {
 
   it('forme juridique : « SCI » seul n’est pas un nom', () => {
     expect(question('La SCI paie par virement')).toBe('La SCI paie par virement')
-    expect(question('Vallombreuse a payé')).toBe('Copropriétaire 5 a payé')
+    expect(question('Vallombreuse a payé')).toBe(REFUS)
   })
 
   it('nom très long (indivision de nombreuses personnes) : traité sans explosion du temps de calcul', () => {
@@ -384,7 +418,7 @@ describe('pseudonymiserNoms — cas limites', () => {
     const { donnees } = pseudonymiserNoms({ contexte, message: `Où en sont Kervcb et ${mots[3]} ${mots[4]} ? Et Ondine Kervaliec ?` }, contexte)
     expect(performance.now() - debut).toBeLessThan(5000)
     expect(donnees.contexte.coproprietairesDebiteurs.map((d) => d.nom)).toEqual(['Copropriétaire 1', 'Copropriétaire 2'])
-    expect(donnees.message).toBe('Où en sont Copropriétaire 1 et Copropriétaire 1 ? Et Copropriétaire 2 ?')
+    expect(donnees.message).toBe('Où en sont Kervcb et Kervda Kervea ? Et Copropriétaire 2 ?')
   }, 30_000)
 
   it('contexte au plus volumineux accepté (50 noms de 100 mots) : traité en un temps borné', () => {
@@ -399,14 +433,14 @@ describe('pseudonymiserNoms — cas limites', () => {
     const debut = performance.now()
     const { donnees } = pseudonymiserNoms({ contexte, message: `Où en est ${mot(4210)} ?` }, contexte)
     expect(performance.now() - debut).toBeLessThan(10_000)
-    expect(donnees.message).toBe('Où en est Copropriétaire 43 ?')
+    expect(donnees.message).toBe('Où en est Kervyfg ?')
   }, 30_000)
 
   it('nom démesuré : l’erreur du moteur d’expressions ne recopie aucun nom (elle peut atteindre le journal ou Sentry)', () => {
     const nom = Array.from({ length: 8000 }, (_, i) => `Kerv${i.toString(36)}`).join(' ')
     const contexte = { coproprietairesDebiteurs: [{ nom }] }
     // Un mot du nom dans la question : seules ses parties sont lues, rien n'échoue.
-    expect(pseudonymiserNoms({ contexte, message: 'Où en est Kerv1z ?' }, contexte).donnees.message).toBe('Où en est Copropriétaire 1 ?')
+    expect(pseudonymiserNoms({ contexte, message: 'Où en est Kerv1z ?' }, contexte).donnees.message).toBe('Où en est Kerv1z ?')
     // Le nom entier dans la question : expression trop grande pour le moteur, dont le message la recopie.
     let erreur: unknown = null
     try {
@@ -421,7 +455,7 @@ describe('pseudonymiserNoms — cas limites', () => {
   }, 30_000)
 
   it('caractères réservés aux jetons provisoires dans la question : retirés, sans effet', () => {
-    expect(question('Bonjour \uE0000\uE001 Roc')).toBe('Bonjour 0 Copropriétaire 4')
+    expect(question('Bonjour \uE0000\uE001 Roc')).toBe(REFUS)
   })
 
   it('contexte sans aucun nom : données inchangées et rétablissement neutre', () => {
@@ -455,20 +489,22 @@ const fuitesBase = (valeur: unknown) => FRAGMENTS_BASE.filter((fragment) => repl
 
 describe('pseudonymiserAvecRepertoire — noms de toute la base', () => {
   const repertoire = creerRepertoireNoms(NOMS_BASE)
-  const lire = (message: string) => pseudonymiserAvecRepertoire({ message }, repertoire).donnees.message
+  const lire = lecteur(repertoire)
 
-  it('copropriétaire à jour, absent du contexte, cité sans civilité dans une notification : remplacé', () => {
+  it('copropriétaire à jour, absent du contexte, cité sans civilité dans une notification : nom complet remplacé ; nom de famille seul, envoi refusé', () => {
     const contexte = {
       coproprietairesDebiteurs: [{ nom: 'Ondine Kervaliec', solde: -4200 }],
       notificationsRecentes: [{ titre: 'Dossier', description: 'Maëlle Trévignon a déposé un dossier ; Trévignon rappelle demain' }],
     }
     const { donnees, retablir } = pseudonymiserAvecRepertoire({ contexte, message: 'Que faire ?' }, repertoire, { contexte })
-    expect(fuitesBase(donnees)).toEqual([])
-    expect(donnees.contexte.notificationsRecentes[0].description).toBe('Copropriétaire 2 a déposé un dossier ; Copropriétaire 2 rappelle demain')
+    // Décision du 19/12/2026 : le nom de famille seul n'est plus remplacé. Tant que la notification le porte, l'envoi
+    // est refusé, quelle que soit la question posée à l'agent (point à valider).
+    expect(donnees.contexte.notificationsRecentes[0].description).toBe('Copropriétaire 2 a déposé un dossier ; Trévignon rappelle demain')
+    expect(partirait({ contexte, message: 'Que faire ?' }, repertoire, { contexte })).toBe(REFUS)
     expect(retablir('Rappeler Copropriétaire 2.')).toBe('Rappeler Maëlle Trévignon.')
   })
 
-  it('tâche, objet d’une échéance, motif du mandat et notification de l’ordonnance : remplacés', () => {
+  it('tâche, objet d’une échéance, motif du mandat et notification de l’ordonnance : noms complets remplacés ; nom de famille seul, envoi refusé', () => {
     const contexte = {
       coproprietes: [
         { nom: "Les Jardins d'Ondine", mandat: { motif: 'Carence signalée par Gwenaël Lostanvec', notificationOrdonnance: 'Notifiée à Lostanvec le 02/06' } },
@@ -477,17 +513,19 @@ describe('pseudonymiserAvecRepertoire — noms de toute la base', () => {
       taches: [{ libelle: 'Rappeler Maëlle Trévignon' }],
     }
     const { donnees } = pseudonymiserAvecRepertoire({ contexte }, repertoire, { contexte })
-    expect(fuitesBase(donnees)).toEqual([])
+    // Seul « Lostanvec », cité sans prénom ni civilité, reste en clair : il fait refuser l'envoi (décision du 19/12/2026).
+    expect(fuitesBase(donnees)).toEqual(['lostanvec'])
+    expect(partirait({ contexte }, repertoire, { contexte })).toBe(REFUS)
     expect(donnees.contexte.coproprietes[0].nom).toBe("Les Jardins d'Ondine")
-    expect(donnees.contexte.coproprietes[0].mandat).toEqual({ motif: 'Carence signalée par Copropriétaire 1', notificationOrdonnance: 'Notifiée à Copropriétaire 1 le 02/06' })
+    expect(donnees.contexte.coproprietes[0].mandat).toEqual({ motif: 'Carence signalée par Copropriétaire 1', notificationOrdonnance: 'Notifiée à Lostanvec le 02/06' })
     expect(donnees.contexte.echeances[0]).toEqual({ objet: 'Rendez-vous avec Personne 1', base: 'Ordonnance de Personne 2' })
     expect(donnees.contexte.taches[0].libelle).toBe('Rappeler Copropriétaire 2')
   })
 
-  it('identité : « prénom nom », « nom prénom », « Mme nom », nom seul avec majuscule ; rôle selon la liste', () => {
-    expect(lire('Maëlle Trévignon, Trévignon Maëlle, Mme Trévignon puis Trévignon')).toBe(
-      'Copropriétaire 1, Copropriétaire 1, Copropriétaire 1 puis Copropriétaire 1',
-    )
+  it('identité : « prénom nom », « nom prénom », « Mme nom » remplacés ; nom seul, envoi refusé ; rôle selon la liste', () => {
+    expect(lire('Maëlle Trévignon, Trévignon Maëlle puis Mme Trévignon')).toBe('Copropriétaire 1, Copropriétaire 1 puis Copropriétaire 1')
+    // Le nom de famille seul, même avec sa majuscule, n'est plus remplacé : l'envoi est refusé (décision du 19/12/2026).
+    expect(lire('Maëlle Trévignon, puis Trévignon')).toBe(REFUS)
     // Identité sans position (contact, magistrat, collaborateur, notaire) : « Personne N ».
     expect(lire('Azilis Kerlouarn, Me Penhoadic et Vaudrimey Corentin')).toBe('Personne 1, Personne 2 et Personne 3')
   })
@@ -505,13 +543,14 @@ describe('pseudonymiserAvecRepertoire — noms de toute la base', () => {
       coproprietaires: ['Ondine Kervaliec', 'Noé Kervaliec', 'Lubin Kervaliec', 'Sterenn Kervaliec'],
       prestataires: [], personnes: [], complets: [], proteges: [],
     })
-    const { donnees, retablir } = pseudonymiserAvecRepertoire({ message: 'Combien doit Kervaliec ? Et Noé Kervaliec ? Et Mme Kervaliec ?' }, famille)
-    expect(donnees.message).toBe('Combien doit Personne 1 ? Et Copropriétaire 1 ? Et Personne 2 ?')
-    expect(retablir('Personne 1 : à préciser. Copropriétaire 1 doit 10 €. Personne 2 : inconnue.')).toBe(
-      'Kervaliec : à préciser. Noé Kervaliec doit 10 €. Mme Kervaliec : inconnue.',
-    )
-    // Porté par deux personnes : le modèle voit les deux candidats (inchangé).
-    expect(lire('Combien doit Kervaliec ?')).toBe('Combien doit Copropriétaire 1 ou Copropriétaire 2 ?')
+    const { donnees, retablir } = pseudonymiserAvecRepertoire({ message: 'Combien doit Noé Kervaliec ? Et Mme Kervaliec ?' }, famille)
+    expect(donnees.message).toBe('Combien doit Copropriétaire 1 ? Et Personne 1 ?')
+    expect(retablir('Copropriétaire 1 doit 10 €. Personne 1 : inconnue.')).toBe('Noé Kervaliec doit 10 €. Mme Kervaliec : inconnue.')
+    // Sans civilité, le nom de famille n'est plus remplacé : l'envoi est refusé (décision du 19/12/2026).
+    expect(lecteur(famille)('Combien doit Kervaliec ?')).toBe(REFUS)
+    expect(lire('Combien doit Kervaliec ?')).toBe(REFUS)
+    // Porté par deux personnes, après une civilité : le modèle voit les deux candidats (inchangé).
+    expect(lire('Combien doit Mme Kervaliec ?')).toBe('Combien doit Copropriétaire 1 ou Copropriétaire 2 ?')
   })
 
   it('numéros à la première apparition : contexte, puis historique, puis question, quelle que soit la taille de la base', () => {
@@ -569,16 +608,17 @@ describe('pseudonymiserAvecRepertoire — noms de toute la base', () => {
     )
   })
 
-  it('limites figées : mot seul en minuscules, nom hors base sans civilité, mot courant qui est aussi un nom', () => {
-    // L1 : un nom seul en minuscules n'est pas reconnu (il part) ; plusieurs mots du nom en minuscules le sont.
-    expect(lire('trévignon doit combien ?')).toBe('trévignon doit combien ?')
+  it('nom seul et mot courant qui est aussi un nom : envoi refusé ; nom hors base sans civilité : il part (L4)', () => {
+    // Un nom seul, en minuscules ou non, n'est pas remplacé : l'envoi est refusé. Plusieurs mots du nom, même en minuscules, sont remplacés.
+    expect(lire('trévignon doit combien ?')).toBe(REFUS)
     expect(lire('maëlle trévignon doit combien ?')).toBe('Copropriétaire 1 doit combien ?')
     // L4 : nom absent de la base, sans civilité : il part.
     expect(lire('Appeler Ystarion Velasque demain')).toBe('Appeler Ystarion Velasque demain')
-    // L7 : mot courant qui est aussi un nom de famille, écrit avec une majuscule : remplacé à tort.
-    expect(lire('Roc a appelé. Un roc est tombé.')).toBe('Copropriétaire 1 a appelé. Un roc est tombé.')
-    // Mot qui figure aussi dans un nom protégé (copropriété, tribunal…) : laissé sans sa civilité.
-    expect(lire('Le Maréchal a signé ; Mme Maréchal aussi ; Enora Maréchal enfin')).toBe('Le Maréchal a signé ; Personne 1 aussi ; Personne 1 enfin')
+    // Mot courant qui est aussi un nom de famille : plus jamais remplacé à tort ; l'envoi est refusé (faux refus connu).
+    expect(lire('Roc a appelé. Un roc est tombé.')).toBe(REFUS)
+    // Mot qui figure aussi dans un nom protégé (« Résidence du Maréchal ») : hors de ce nom cité en entier, il fait refuser l'envoi.
+    expect(lire('Le Maréchal a signé ; Mme Maréchal aussi ; Enora Maréchal enfin')).toBe(REFUS)
+    expect(lire('Résidence du Maréchal : Mme Maréchal a signé ; Enora Maréchal aussi')).toBe('Résidence du Maréchal : Personne 1 a signé ; Personne 1 aussi')
   })
 
   it('contrôle final : dit si un nom complet connu figure encore, sans jamais le rendre', () => {
@@ -586,8 +626,9 @@ describe('pseudonymiserAvecRepertoire — noms de toute la base', () => {
     expect(contientNomComplet(repertoire, { texte: 'atelier brumaire' })).toBe(true)
     expect(contientNomComplet(repertoire, { 'Trevoux Yannig': 1 })).toBe(true)
     expect(contientNomComplet(repertoire, { texte: 'Copropriétaire 1, Trévignon. Maëlle ! Trévignon et le Rocher' })).toBe(false)
-    // Depuis le tour 2 du 19/12/2026, une virgule relie les mots d'un nom complet : le contrôle le voit.
-    expect(contientNomComplet(repertoire, { texte: 'Copropriétaire 1, Trévignon, Maëlle. Trévignon et le Rocher' })).toBe(true)
+    // Une virgule ne relie plus les mots d'un nom pour le remplacement ; le contrôle final entier, lui, voit le nom.
+    expect(contientNomComplet(repertoire, { texte: 'Copropriétaire 1, Trévignon, Maëlle. Trévignon et le Rocher' })).toBe(false)
+    expect(refuse(repertoire, { texte: 'Copropriétaire 1, Trévignon, Maëlle. Trévignon et le Rocher' })).toBe(true)
     const { donnees } = pseudonymiserAvecRepertoire({ message: 'Maëlle Trévignon, Atelier Brumaire et Trevoux Yannig' }, repertoire)
     expect(contientNomComplet(repertoire, donnees)).toBe(false)
   })
@@ -617,7 +658,7 @@ describe('pseudonymiserAvecRepertoire — noms de toute la base', () => {
     const { donnees, retablir } = pseudonymiserAvecRepertoire(envoi, grand, { contexte: envoi.contexte })
     expect(performance.now() - debut).toBeLessThan(5000)
     const debutControle = performance.now()
-    expect(contientNomComplet(grand, donnees)).toBe(false)
+    expect(refuse(grand, donnees)).toBe(false)
     expect(performance.now() - debutControle).toBeLessThan(500)
     expect(JSON.stringify(donnees)).not.toMatch(/erfictif\d|Fictive\d/)
     const reponse = Array.from({ length: 400 }, (_, i) => `Copropriétaire ${i + 1} doit payer. `).join('').slice(0, 8000)
@@ -648,11 +689,11 @@ describe('pseudonymiserAvecRepertoire — signes diacritiques hors du français'
       coproprietaires: ['Bohumil Dvořáček', 'Ionuț Șerbănescu', 'Gülşen Yıldırımoğlu', 'Łukasz Wiśniowiecki'],
       prestataires: ['Zámečnictví Kopřiva SARL'], personnes: [], complets: [], proteges: [],
     })
-    const lire = (message: string) => pseudonymiserAvecRepertoire({ message }, repertoire).donnees.message
-    expect(lire('Bohumil Dvořáček puis Dvořáček, puis bohumil dvoracek')).toBe('Copropriétaire 1 puis Copropriétaire 1, puis Copropriétaire 1')
+    const lire = lecteur(repertoire)
+    expect(lire('Bohumil Dvořáček puis Dvořáček, puis bohumil dvoracek')).toBe(REFUS)
     expect(lire('Ionuț Șerbănescu, Mme Serbanescu et Gülşen Yıldırımoğlu')).toBe('Copropriétaire 1, Copropriétaire 1 et Copropriétaire 2')
     expect(lire('Łukasz Wiśniowiecki et Zámečnictví Kopřiva')).toBe('Copropriétaire 1 et Prestataire 1')
-    expect(contientNomComplet(repertoire, 'BOHUMIL DVOŘÁČEK')).toBe(true)
+    expect(refuse(repertoire, 'BOHUMIL DVOŘÁČEK')).toBe(true)
   })
 })
 
@@ -677,17 +718,17 @@ describe('pseudonymiserAvecRepertoire — corrections de la relecture du 19/12/2
     proteges: ['Couvreur', 'Rocheville'],
   }
   const repertoire = creerRepertoireNoms(noms)
-  const lire = (message: string) => pseudonymiserAvecRepertoire({ message }, repertoire).donnees.message
+  const lire = lecteur(repertoire)
 
   it('source « nom complet seulement » d’un seul mot distinctif : reconnu écrit comme un nom propre ou après une civilité', () => {
-    expect(lire('La SCI Kerzaouen doit 3 000 € ; relancer KERZAOUEN.')).toBe('La SCI Copropriétaire 1 doit 3 000 € ; relancer Copropriétaire 1.')
-    expect(lire('Virement de PLOUGONVEN reçu ; Plougonven rappelle.')).toBe('Virement de Personne 1 reçu ; Personne 1 rappelle.')
+    expect(lire('La SCI Kerzaouen doit 3 000 € ; relancer KERZAOUEN.')).toBe(REFUS)
+    expect(lire('Virement de PLOUGONVEN reçu ; Plougonven rappelle.')).toBe('Virement de PLOUGONVEN reçu ; Plougonven rappelle.')
     expect(lire('Écrire à mme plougonven')).toBe('Écrire à Personne 1')
     // Un seul mot distinctif derrière « Succession », « Indivision », « SCI »… : même règle.
-    expect(lire('Guivarch a payé ; compte Succession Guivarch soldé')).toBe('Copropriétaire 1 a payé ; compte Copropriétaire 1 soldé')
+    expect(lire('Guivarch a payé ; compte Succession Guivarch soldé')).toBe(REFUS)
     const { donnees, retablir } = pseudonymiserAvecRepertoire({ message: 'Relancer Kerzaouen' }, repertoire)
-    expect(contientNomComplet(repertoire, donnees)).toBe(false)
-    expect(retablir('Relance de Copropriétaire 1 faite.')).toBe('Relance de KERZAOUEN faite.')
+    expect(refuse(repertoire, donnees)).toBe(false)
+    expect(retablir('Relance de Copropriétaire 1 faite.')).toBe('Relance de Copropriétaire 1 faite.')
   })
 
   it('limites figées de cette règle : mot seul en minuscules (L1) ; plusieurs mots distinctifs, aucun n’est reconnu seul', () => {
@@ -705,10 +746,10 @@ describe('pseudonymiserAvecRepertoire — corrections de la relecture du 19/12/2
 
   it('texte collé depuis un PDF : ligature (« ﬀ », « ﬁ ») et césure invisible dans un nom, reconnus ; le contrôle final lit de même', () => {
     expect(lire('Client : Jean Du\uFB00our')).toBe('Client : Copropriétaire 1')
-    expect(lire('Client : Ondine Ker\u00ADvaliec, puis Kerva\u200Bliec')).toBe('Client : Copropriétaire 1, puis Copropriétaire 1')
-    expect(lire('Devis de Du\uFB03our ? Non : de Du\uFB00our.')).toBe('Devis de Duffiour ? Non : de Copropriétaire 1.')
-    expect(contientNomComplet(repertoire, 'Client : JEAN DU\uFB00OUR')).toBe(true)
-    expect(contientNomComplet(repertoire, { 'Ondine Ker\u00ADvaliec': 1 })).toBe(true)
+    expect(lire('Client : Ondine Ker\u00ADvaliec, puis Kerva\u200Bliec')).toBe(REFUS)
+    expect(lire('Devis de Du\uFB03our ? Non : de Du\uFB00our.')).toBe(REFUS)
+    expect(refuse(repertoire, 'Client : JEAN DU\uFB00OUR')).toBe(true)
+    expect(refuse(repertoire, { 'Ondine Ker\u00ADvaliec': 1 })).toBe(true)
     // Rien d'autre ne change dans le texte envoyé : exposant, espace insécable, points de suspension.
     expect(lire('120 m² × 95,00\u00A0€… n° 3')).toBe('120 m² × 95,00\u00A0€… n° 3')
   })
@@ -731,15 +772,15 @@ describe('pseudonymiserAvecRepertoire — corrections du contrôle final du 19/1
 
   it('nom enregistré dans la base avec une ligature ou une césure invisible : reconnu, que le texte les porte ou non', () => {
     const repertoire = creerRepertoireNoms({ coproprietaires: [LIGATURE, CESURE], prestataires: [], personnes: [], complets: [], proteges: [] })
-    const lire = (message: string) => pseudonymiserAvecRepertoire({ message }, repertoire).donnees.message
-    expect(lire('Jean Duffour doit 120 € ; Duffour rappelle ; M. Du\uFB00our aussi')).toBe('Copropriétaire 1 doit 120 € ; Copropriétaire 1 rappelle ; Copropriétaire 1 aussi')
+    const lire = lecteur(repertoire)
+    expect(lire('Jean Duffour doit 120 € ; Duffour rappelle ; M. Du\uFB00our aussi')).toBe(REFUS)
     expect(lire(`${LIGATURE} doit 120 €`)).toBe('Copropriétaire 1 doit 120 €')
-    expect(lire('Ondine Kervaliec, puis Kervaliec, puis Mme Ker\u00ADvaliec')).toBe('Copropriétaire 1, puis Copropriétaire 1, puis Copropriétaire 1')
+    expect(lire('Ondine Kervaliec, puis Kervaliec, puis Mme Ker\u00ADvaliec')).toBe(REFUS)
     expect(lire(CESURE)).toBe('Copropriétaire 1')
     // Contrôle final : vrai sur un nom resté en clair, avec ou sans la ligature ou la césure.
-    expect(contientNomComplet(repertoire, { texte: 'Relance de JEAN DUFFOUR' })).toBe(true)
-    expect(contientNomComplet(repertoire, { texte: `Relance de ${LIGATURE}` })).toBe(true)
-    expect(contientNomComplet(repertoire, { 'ondine kervaliec': 1 })).toBe(true)
+    expect(refuse(repertoire, { texte: 'Relance de JEAN DUFFOUR' })).toBe(true)
+    expect(refuse(repertoire, { texte: `Relance de ${LIGATURE}` })).toBe(true)
+    expect(refuse(repertoire, { 'ondine kervaliec': 1 })).toBe(true)
     // Le vrai nom rétabli est celui de la fiche, tel qu'il est enregistré.
     const { retablir } = pseudonymiserAvecRepertoire({ message: 'Jean Duffour' }, repertoire)
     expect(retablir('Écrire à Copropriétaire 1.')).toBe(`Écrire à ${LIGATURE}.`)
@@ -750,20 +791,22 @@ describe('pseudonymiserAvecRepertoire — corrections du contrôle final du 19/1
       coproprietairesDebiteurs: [{ nom: LIGATURE, solde: -120 }, { nom: CESURE, solde: -60 }],
       notificationsRecentes: [{ titre: 'Relance', description: 'Relance de Jean Duffour, puis de Mme Kervaliec' }],
     }
-    const { donnees } = pseudonymiserNoms({ contexte, message: 'Duffour a-t-il payé ?' }, contexte)
+    const { donnees } = pseudonymiserNoms({ contexte, message: 'M. Duffour a-t-il payé ?' }, contexte)
     expect(donnees.contexte.coproprietairesDebiteurs.map(({ nom }) => nom)).toEqual(['Copropriétaire 1', 'Copropriétaire 2'])
     expect(nomsDuContexteAuFormat(donnees.contexte)).toBe(true)
     expect(donnees.contexte.notificationsRecentes[0].description).toBe('Relance de Copropriétaire 1, puis de Copropriétaire 2')
     expect(donnees.message).toBe('Copropriétaire 1 a-t-il payé ?')
     const vide = creerRepertoireNoms({ coproprietaires: [], prestataires: [], personnes: [], complets: [], proteges: [] })
-    expect(contientNomComplet(completerRepertoire(vide, { contexte }), donnees)).toBe(false)
-    expect(contientNomComplet(completerRepertoire(vide, { contexte }), { texte: 'jean duffour' })).toBe(true)
+    expect(refuse(completerRepertoire(vide, { contexte }), donnees)).toBe(false)
+    expect(refuse(completerRepertoire(vide, { contexte }), { texte: 'jean duffour' })).toBe(true)
   })
 
   it('nom de l’écran écrit avec une ligature (expéditeur d’un courriel) : reconnu dans le texte', () => {
     const vide = creerRepertoireNoms({ coproprietaires: [], prestataires: [], personnes: [], complets: [], proteges: [] })
-    const { donnees } = pseudonymiserAvecRepertoire({ message: 'Répondre à Jean Duffour ; Duffour attend' }, vide, { nomsEcran: [LIGATURE] })
+    const { donnees } = pseudonymiserAvecRepertoire({ message: 'Répondre à Jean Duffour ; M. Duffour attend' }, vide, { nomsEcran: [LIGATURE] })
     expect(donnees.message).toBe('Répondre à Personne 1 ; Personne 1 attend')
+    // Nom de l'écran cité seul, sans civilité : pas remplacé, l'envoi est refusé (décision du 19/12/2026).
+    expect(lecteur(vide, { nomsEcran: [LIGATURE] })('Duffour attend')).toBe(REFUS)
   })
 
   it('mot unique d’une source secondaire déjà porté par une personne de la base : un seul pseudonyme, pas « A ou B »', () => {
@@ -775,12 +818,10 @@ describe('pseudonymiserAvecRepertoire — corrections du contrôle final du 19/1
       complets: [{ role: 'Personne', nom: 'MME KERVALIEC' }, { role: 'Copropriétaire', nom: 'M. et Mme KERVALIEC' }, { role: 'Personne', nom: 'PLOUGONVEN' }],
       proteges: [],
     })
-    const lire = (message: string) => pseudonymiserAvecRepertoire({ message }, repertoire).donnees.message
-    expect(lire('Virement de Mme Kervaliec ; Kervaliec rappelle ; Ondine Kervaliec confirme')).toBe(
-      'Virement de Copropriétaire 1 ; Copropriétaire 1 rappelle ; Copropriétaire 1 confirme',
-    )
-    // Aucune protection perdue : le mot reste remplacé, comme celui d'une source que personne d'autre ne porte.
-    expect(lire('KERVALIEC a payé, Plougonven aussi')).toBe('Copropriétaire 1 a payé, Personne 1 aussi')
+    const lire = lecteur(repertoire)
+    expect(lire('Virement de Mme Kervaliec ; Ondine Kervaliec confirme')).toBe('Virement de Copropriétaire 1 ; Copropriétaire 1 confirme')
+    // Le mot seul n'est plus remplacé : l'envoi est refusé (décision du 19/12/2026).
+    expect(lire('KERVALIEC a payé, Plougonven aussi')).toBe(REFUS)
   })
 
   it('limites figées (L7, L12) : contact sans civilité cité par son nom de famille, libellé de service ou payeur d’un seul mot courant', () => {
@@ -797,16 +838,14 @@ describe('pseudonymiserAvecRepertoire — corrections du contrôle final du 19/1
       ],
       proteges: [],
     })
-    const lire = (message: string) => pseudonymiserAvecRepertoire({ message }, repertoire).donnees.message
+    const lire = lecteur(repertoire)
     // L12 : la personne de contact n'est reconnue que par son nom complet ; son nom de famille seul part en clair.
     expect(lire('Gurvan Lesneven a rappelé ; Lesneven repasse jeudi ; M. Lesneven confirme')).toBe(
       'Personne 1 a rappelé ; Lesneven repasse jeudi ; Personne 2 confirme',
     )
-    // L7 : libellé de service ou payeur d'un seul mot, remplacé partout où il porte une majuscule.
-    expect(lire('Accueil fermé le lundi ; un accueil chaleureux')).toBe('Personne 1 fermé le lundi ; un accueil chaleureux')
-    expect(lire('Total des charges : 1 200 € ; le total est juste. Orange a prélevé 30 €.')).toBe(
-      'Personne 1 des charges : 1 200 € ; le total est juste. Personne 2 a prélevé 30 €.',
-    )
+    // Libellé de service ou payeur d'un seul mot courant : plus jamais remplacé seul, et il ne fait pas refuser l'envoi (L12).
+    expect(lire('Accueil fermé le lundi ; un accueil chaleureux')).toBe('Accueil fermé le lundi ; un accueil chaleureux')
+    expect(lire('Total des charges : 1 200 € ; le total est juste. Orange a prélevé 30 €.')).toBe('Total des charges : 1 200 € ; le total est juste. Orange a prélevé 30 €.')
   })
 })
 
@@ -818,7 +857,7 @@ describe('pseudonymiserAvecRepertoire — corrections du second contrôle du 19/
     complets: [],
     proteges: [],
   })
-  const lire = (message: string) => pseudonymiserAvecRepertoire({ message }, repertoire).donnees.message
+  const lire = lecteur(repertoire)
 
   it('nom complet de plusieurs mots bordé d’un trait d’union, ou relié par un tiret bas : remplacé, et vu par le contrôle final', () => {
     const cas: ReadonlyArray<readonly [string, string]> = [
@@ -831,40 +870,39 @@ describe('pseudonymiserAvecRepertoire — corrections du second contrôle du 19/
       ['Dossier Duffour_Jean-2026', 'Dossier Copropriétaire 1-2026'],
     ]
     for (const [texte, attendu] of cas) {
-      expect(contientNomComplet(repertoire, { texte }), texte).toBe(true)
-      expect(contientNomComplet(repertoire, { [texte]: 1 }), texte).toBe(true)
+      expect(refuse(repertoire, { texte }), texte).toBe(true)
+      expect(refuse(repertoire, { [texte]: 1 }), texte).toBe(true)
       expect(lire(texte), texte).toBe(attendu)
-      expect(contientNomComplet(repertoire, { texte: lire(texte) }), texte).toBe(false)
+      expect(refuse(repertoire, { texte: lire(texte) }), texte).toBe(false)
     }
     const { donnees, retablir } = pseudonymiserAvecRepertoire({ message: 'Facture-Jean-Duffour.pdf' }, repertoire)
     expect(retablir(`Pièce lue : ${donnees.message}`)).toBe('Pièce lue : Facture-Jean Duffour.pdf')
   })
 
-  it('limites figées (L1) : mot seul relié par un trait d’union, nom collé à une lettre, dans un texte libre', () => {
-    // « Duffour2026.pdf » (nom collé à un chiffre) n'est plus une limite depuis le 19/12/2026 : il est remplacé (cf. plus bas).
+  it('mot seul relié par un trait d’union, nom collé à un mot par sa majuscule, dans un texte libre : pas remplacés, envoi refusé', () => {
+    // Anciennes limites L1 : ces formes ne sont toujours pas remplacées, mais elles ne partent plus (décision du 19/12/2026).
     for (const texte of ['2026-12-Duffour.pdf', 'FactureDuffour.pdf', 'Livraison à Lostanvec-sur-Mer']) {
-      expect(lire(texte), texte).toBe(texte)
-      expect(contientNomComplet(repertoire, { texte }), texte).toBe(false)
+      expect(lire(texte), texte).toBe(REFUS)
     }
     // Ce qui précède le trait d'union reste collé au pseudonyme ; la réponse se rétablit avec le nom de la fiche.
     expect(lire('Marie-Jean Duffour a écrit')).toBe('Marie-Copropriétaire 1 a écrit')
-    // Mots du nom qui ne se suivent pas dans le nom enregistré (un prénom entre eux) : en minuscules, non reconnus.
+    // Mots du nom qui ne se suivent pas dans le nom enregistré (un prénom entre eux) : pas remplacés, l'envoi est refusé.
     const troisMots = creerRepertoireNoms({ coproprietaires: ['Jean Pierre Duffour'], prestataires: [], personnes: [], complets: [], proteges: [] })
-    expect(pseudonymiserAvecRepertoire({ message: 'jean duffour doit ; Jean Duffour doit' }, troisMots).donnees.message).toBe('jean duffour doit ; Copropriétaire 1 doit')
-    expect(contientNomComplet(troisMots, { texte: 'jean duffour' })).toBe(false)
+    expect(pseudonymiserAvecRepertoire({ message: 'jean duffour doit ; Jean Duffour doit' }, troisMots).donnees.message).toBe('jean duffour doit ; Jean Duffour doit')
+    expect(refuse(troisMots, { texte: 'jean duffour' })).toBe(true)
   })
 
   it('nom enregistré avec une initiale intercalée : reconnu sans elle, quelle que soit la casse, et vu par le contrôle final', () => {
     const avecInitiale = creerRepertoireNoms({ coproprietaires: ['Jean P. Duffour', 'J. Kervaliec'], prestataires: [], personnes: [], complets: [], proteges: [] })
-    const lireAvec = (message: string) => pseudonymiserAvecRepertoire({ message }, avecInitiale).donnees.message
+    const lireAvec = lecteur(avecInitiale)
     expect(lireAvec('jean duffour doit 120 € ; DUFFOUR JEAN aussi ; Jean P. Duffour ; jean p duffour')).toBe(
       'Copropriétaire 1 doit 120 € ; Copropriétaire 1 aussi ; Copropriétaire 1 ; Copropriétaire 1',
     )
-    expect(contientNomComplet(avecInitiale, { texte: 'relance de jean duffour' })).toBe(true)
-    expect(contientNomComplet(avecInitiale, { texte: 'relance de duffour jean' })).toBe(true)
-    // Une initiale et un seul autre mot : rien de plus qu'avant (le mot seul reste une partie, L1).
-    expect(lireAvec('kervaliec doit ; Kervaliec doit')).toBe('kervaliec doit ; Copropriétaire 1 doit')
-    expect(contientNomComplet(avecInitiale, { texte: 'kervaliec' })).toBe(false)
+    expect(refuse(avecInitiale, { texte: 'relance de jean duffour' })).toBe(true)
+    expect(refuse(avecInitiale, { texte: 'relance de duffour jean' })).toBe(true)
+    // Une initiale et un seul autre mot : le mot seul n'est pas remplacé, l'envoi est refusé.
+    expect(lireAvec('kervaliec doit ; Kervaliec doit')).toBe(REFUS)
+    expect(refuse(avecInitiale, { texte: 'kervaliec' })).toBe(true)
   })
 
   it('effets figés (L12) : libellé secondaire seul dans un champ, puis dans une phrase ; deux libellés au même mot', () => {
@@ -875,10 +913,12 @@ describe('pseudonymiserAvecRepertoire — corrections du second contrôle du 19/
       complets: [{ role: 'Personne', nom: 'MME KERVALIEC' }, { role: 'Personne', nom: 'MME PRADIGOU' }, { role: 'Personne', nom: 'M. PRADIGOU' }],
       proteges: [],
     })
-    const { donnees, retablir } = pseudonymiserAvecRepertoire({ releve: 'MME KERVALIEC', message: 'Virement de Mme Kervaliec reçu ? Pradigou a payé' }, base)
+    const { donnees, retablir } = pseudonymiserAvecRepertoire({ releve: 'MME KERVALIEC', message: 'Virement de Mme Kervaliec reçu ? Mme Pradigou a payé' }, base)
     // Le champ entier garde le pseudonyme du libellé ; dans la phrase, le même nom prend celui du copropriétaire.
     expect(donnees).toEqual({ releve: 'Personne 1', message: 'Virement de Copropriétaire 1 reçu ? Personne 2 a payé' })
     expect(retablir('Copropriétaire 1 a payé ; Personne 1 aussi ; Personne 2 aussi')).toBe('Ondine Kervaliec a payé ; MME KERVALIEC aussi ; MME PRADIGOU aussi')
+    // Sans civilité, le mot du libellé n'est plus remplacé : l'envoi est refusé (décision du 19/12/2026).
+    expect(lecteur(base)('Pradigou a payé')).toBe(REFUS)
   })
 })
 
@@ -888,7 +928,7 @@ describe('pseudonymiserAvecRepertoire — corrections du contrôle du 19/12/2026
     const repertoire = creerRepertoireNoms({ ...vide, ...noms })
     return {
       repertoire,
-      lire: (message: string) => pseudonymiserAvecRepertoire({ message }, repertoire).donnees.message,
+      lire: lecteur(repertoire),
       aller: (message: string) => pseudonymiserAvecRepertoire({ message }, repertoire),
     }
   }
@@ -915,9 +955,9 @@ describe('pseudonymiserAvecRepertoire — corrections du contrôle du 19/12/2026
       ['Devis ste pradivel reçu', 'Devis Prestataire 1 reçu'],
     ]
     for (const [texte, attendu] of cas) {
-      expect(contientNomComplet(repertoire, { texte }), texte).toBe(true)
+      expect(refuse(repertoire, { texte }), texte).toBe(true)
       expect(lire(texte), texte).toBe(attendu)
-      expect(contientNomComplet(repertoire, { texte: lire(texte) }), texte).toBe(false)
+      expect(refuse(repertoire, { texte: lire(texte) }), texte).toBe(false)
     }
     // Un seul prestataire, quelle que soit la graphie, et le nom enregistré au retour.
     const { donnees, retablir } = pseudonymiserAvecRepertoire({ message: 'A.B.C. Plomberie, ABC Plomberie puis A B C Plomberie' }, repertoire)
@@ -935,30 +975,31 @@ describe('pseudonymiserAvecRepertoire — corrections du contrôle du 19/12/2026
       ['pièce jean.kervaliec.pdf', 'pièce Personne 1.pdf'],
     ]
     for (const [texte, attendu] of cas) {
-      expect(contientNomComplet(repertoire, { texte }), texte).toBe(true)
-      expect(contientNomComplet(repertoire, { [texte]: 1 }), texte).toBe(true)
+      expect(refuse(repertoire, { texte }), texte).toBe(true)
+      expect(refuse(repertoire, { [texte]: 1 }), texte).toBe(true)
       expect(lire(texte), texte).toBe(attendu)
     }
   })
 
-  it('nom collé à un chiffre : remplacé, une espace gardée entre le pseudonyme et le chiffre ; la réponse se rétablit', () => {
+  it('nom complet collé à un chiffre : remplacé, une espace gardée entre le pseudonyme et le chiffre ; nom seul collé à un chiffre : envoi refusé', () => {
     const { repertoire, lire, aller } = lireAvec({ coproprietaires: ['Jean Duffour'], prestataires: ['Plomberie 2000', 'Lostanvec'] })
     const cas: ReadonlyArray<readonly [string, string]> = [
       ['Jean Duffour2026.pdf', 'Copropriétaire 1 2026.pdf'],
       ['2026Jean Duffour', '2026 Copropriétaire 1'],
       ['12duffour_jean34', '12 Copropriétaire 1 34'],
-      ['Duffour2026.pdf', 'Copropriétaire 1 2026.pdf'],
       ['Lostanvec2026', 'Prestataire 1 2026'],
       ['Devis Plomberie 2000.pdf', 'Devis Prestataire 1.pdf'],
     ]
     for (const [texte, attendu] of cas) {
       expect(lire(texte), texte).toBe(attendu)
-      expect(contientNomComplet(repertoire, { texte: lire(texte) }), texte).toBe(false)
+      expect(refuse(repertoire, { texte: lire(texte) }), texte).toBe(false)
     }
-    expect(contientNomComplet(repertoire, { texte: 'jean duffour2026' })).toBe(true)
+    expect(refuse(repertoire, { texte: 'jean duffour2026' })).toBe(true)
     // Un nom qui finit par un chiffre n'est pas lu dans un nombre plus long ; un nom reste illisible collé à une lettre.
-    expect(lire('Devis Plomberie 20001 ; FactureDuffour ; Duffourcade')).toBe('Devis Plomberie 20001 ; FactureDuffour ; Duffourcade')
-    const { donnees, retablir } = aller('Pièce Duffour2026.pdf')
+    expect(lire('Devis Plomberie 20001 ; Duffourcade')).toBe('Devis Plomberie 20001 ; Duffourcade')
+    // Le nom de famille seul, collé à un chiffre ou à un mot par sa majuscule : pas remplacé, l'envoi est refusé.
+    for (const texte of ['Duffour2026.pdf', 'FactureDuffour']) expect(lire(texte), texte).toBe(REFUS)
+    const { donnees, retablir } = aller('Pièce Jean Duffour2026.pdf')
     expect(retablir(`Lu : ${donnees.message}`)).toBe('Lu : Pièce Jean Duffour 2026.pdf')
   })
 
@@ -994,7 +1035,7 @@ describe('pseudonymiserAvecRepertoire — corrections du tour 2 du 19/12/2026 (f
     const repertoire = creerRepertoireNoms({ ...vide, ...noms })
     return {
       repertoire,
-      lire: (message: string) => pseudonymiserAvecRepertoire({ message }, repertoire).donnees.message,
+      lire: lecteur(repertoire),
       aller: (message: string) => pseudonymiserAvecRepertoire({ message }, repertoire),
     }
   }
@@ -1020,7 +1061,10 @@ describe('pseudonymiserAvecRepertoire — corrections du tour 2 du 19/12/2026 (f
 
   it('unité « m » ou « me » collée à un chiffre : jamais une civilité ; « Mme » et « M. » collées à un chiffre en restent', () => {
     const { lire } = lireAvec({ coproprietaires: ['Pierre Morlaix', 'Basile Roc', 'Rose Petit'] })
-    for (const texte of ['mur de 2m pierre apparente', '150m roc', '2me petit étage', 'dalle de 12M pierre']) expect(lire(texte), texte).toBe(texte)
+    for (const texte of ['mur de 2m pierre apparente', 'dalle de 12M pierre']) expect(lire(texte), texte).toBe(texte)
+    // « roc » et « petit » sont aussi le nom de famille de quelqu'un : jamais lus comme une personne citée après une
+    // civilité, mais l'envoi est refusé (faux refus connu) ; « pierre », prénom courant, ne bloque pas.
+    for (const texte of ['150m roc', '2me petit étage']) expect(lire(texte), texte).toBe(REFUS)
     expect(lire('2026Mme roc')).toBe('2026 Copropriétaire 1')
     expect(lire('2026M. petit')).toBe('2026 Copropriétaire 1')
   })
@@ -1032,22 +1076,20 @@ describe('pseudonymiserAvecRepertoire — corrections du tour 2 du 19/12/2026 (f
       complets: [{ role: 'Copropriétaire', nom: 'SCI Les Tilleuls' }, personne('SARL du Moulin'), personne('S.C.I. du Port'), personne('SAS de la Gare'), { role: 'Copropriétaire', nom: 'S.C.I. Pradigou Lanvern' }],
       proteges: ['Résidence Les Tilleuls'],
     })
-    for (const texte of [
-      'Où en est la Résidence Les Tilleuls ?',
-      'Réparer la roue du moulin ; élaguer les tilleuls',
-      'Quai du port : frais du port',
-      'Le local près de la gare ; le portail du parc',
-      'Facture élagage Les Tilleuls.pdf',
-    ]) expect(lire(texte), texte).toBe(texte)
+    for (const texte of ['Où en est la Résidence Les Tilleuls ?', 'Élaguer les tilleuls', 'Facture élagage Les Tilleuls.pdf']) expect(lire(texte), texte).toBe(texte)
+    // Décision du 19/12/2026 : le seul mot propre d'une raison sociale (« Moulin », « Port », « Gare », « Parc ») n'est
+    // toujours pas remplacé, mais il fait refuser l'envoi, même quand c'est un mot courant (faux refus connu).
+    for (const texte of ['Réparer la roue du moulin', 'Quai du port : frais du port', 'Le local près de la gare ; le portail du parc']) expect(lire(texte), texte).toBe(REFUS)
     expect(lire('SCI Les Tilleuls doit 300 €')).toBe('Copropriétaire 1 doit 300 €')
     expect(lire('s.c.i. du port a payé')).toBe('Personne 1 a payé')
     expect(lire('La SARL du Parc et Atelier Brumaire')).toBe('La Prestataire 1 et Prestataire 2')
-    // Tour 3 du 19/12/2026 : la variante sans forme juridique est réservée aux prestataires. Une personne morale qui n'en est
-    // pas un n'est reconnue qu'avec sa forme (limite L12) : « belle vue », « Saint-Michel », « Mont-Blanc » restaient remplacés.
-    expect(lire('Pradigou Lanvern a payé')).toBe('Pradigou Lanvern a payé')
+    // La variante sans forme juridique n'est remplacée que pour un prestataire. Pour une autre personne morale, deux
+    // mots voisins de son nom ne sont pas remplacés et font refuser l'envoi.
+    expect(lire('Pradigou Lanvern a payé')).toBe(REFUS)
     expect(lire('SCI Pradigou Lanvern a payé')).toBe('Copropriétaire 1 a payé')
-    // « Sá » n'est pas une forme juridique à retirer du nom d'une personne.
-    expect(lire('Ana de Oliveira a écrit')).toBe('Copropriétaire 1 de Oliveira a écrit')
+    // « Sá » n'est pas une forme juridique à retirer du nom d'une personne ; « Ana » seul, prénom courant, n'est plus
+    // remplacé et ne fait pas refuser l'envoi (point à valider).
+    expect(lire('Ana de Oliveira a écrit')).toBe(REFUS)
   })
 
   it('même personne enregistrée dans les deux ordres par deux sources : un seul pseudonyme', () => {
@@ -1065,19 +1107,20 @@ describe('pseudonymiserAvecRepertoire — corrections du tour 2 du 19/12/2026 (f
     const { repertoire, lire, aller } = lireAvec({ prestataires: ['EDF', 'Plomberie 2000'] })
     expect(lire('Écrire à <email:3edf9a01> ; EDF relance')).toBe('Écrire à <email:3edf9a01> ; Prestataire 1 relance')
     expect(lire('<phone:0edf0000><iban:edf00000><address:1edf2edf>')).toBe('<phone:0edf0000><iban:edf00000><address:1edf2edf>')
-    expect(contientNomComplet(repertoire, { texte: 'Écrire à <email:3edf9a01>' })).toBe(false)
-    expect(contientNomComplet(repertoire, { texte: 'Écrire à 3edf9a01' })).toBe(true)
+    expect(refuse(repertoire, { texte: 'Écrire à <email:3edf9a01>' })).toBe(false)
+    expect(refuse(repertoire, { texte: 'Écrire à 3edf9a01' })).toBe(true)
     const { donnees, retablir } = aller('EDF écrit à <email:3edf9a01>')
     expect(retablir(donnees.message)).toBe('EDF écrit à <email:3edf9a01>')
   })
 
-  it('prénom ou nom court suivi d’un point puis d’une espace : fin de phrase, les deux phrases restent', () => {
+  it('prénom ou nom court suivi d’un point puis d’une espace : fin de phrase, rien n’est fondu en un nom ; le nom de famille seul fait refuser l’envoi', () => {
     const lea = lireAvec({ coproprietaires: ['Léa Duffour'] })
-    expect(lea.lire('Rendez-vous avec Léa. Duffour viendra aussi.')).toBe('Rendez-vous avec Copropriétaire 1. Copropriétaire 1 viendra aussi.')
-    expect(lea.lire('vu léa. duffour')).toBe('vu léa. duffour')
+    expect(lea.lire('Rendez-vous avec Léa. Duffour viendra aussi.')).toBe(REFUS)
+    expect(lea.lire('vu léa. duffour')).toBe(REFUS)
+    expect(lea.lire('Rendez-vous avec Léa. Mme Duffour viendra aussi.')).toBe('Rendez-vous avec Léa. Copropriétaire 1 viendra aussi.')
     const trois = lireAvec({ coproprietaires: ['Léa Duffour', 'Léa Morvan', 'Jean Duffour'] })
-    expect(trois.lire('Ensuite Léa. Duffour a rappelé.')).toBe('Ensuite Copropriétaire 1 ou Copropriétaire 2. Copropriétaire 1 ou Copropriétaire 3 a rappelé.')
-    expect(lireAvec({ coproprietaires: ['Roy Martin'] }).lire('Voir M. Roy. Martin a signé.')).toBe('Voir Copropriétaire 1. Copropriétaire 1 a signé.')
+    expect(trois.lire('Ensuite Léa. Duffour a rappelé.')).toBe(REFUS)
+    expect(lireAvec({ coproprietaires: ['Roy Martin'] }).lire('Voir M. Roy. Martin a signé.')).toBe(REFUS)
     // Un prestataire garde son abréviation pointée.
     expect(lireAvec({ prestataires: ['Sté Pradivel'] }).lire('Devis Sté. Pradivel reçu')).toBe('Devis Prestataire 1 reçu')
   })
@@ -1098,14 +1141,14 @@ describe('pseudonymiserAvecRepertoire — corrections du tour 2 du 19/12/2026 (f
       ['Armel Le Goff', 'Personne 1'],
     ]
     for (const [texte, attendu] of cas) {
-      expect(contientNomComplet(repertoire, { texte }), texte).toBe(true)
+      expect(refuse(repertoire, { texte }), texte).toBe(true)
       expect(lire(texte), texte).toBe(attendu)
     }
     const { donnees, retablir } = aller('Falhun Corentin a payé')
     expect(retablir(donnees.message)).toBe('M. OU MME FALHUN CORENTIN a payé')
   })
 
-  it('mots d’un nom complet reliés par n’importe quel signe : remplacés, et vus par le contrôle final', () => {
+  it('mots d’un nom complet reliés par n’importe quel signe : jamais en clair, le contrôle final refuse l’envoi', () => {
     const { repertoire, lire } = lireAvec({
       coproprietaires: ['Ondine Kervaliec'],
       prestataires: ['Atelier Brumaire SARL'],
@@ -1127,17 +1170,17 @@ describe('pseudonymiserAvecRepertoire — corrections du tour 2 du 19/12/2026 (f
       ['S.C.I. Pradigou/Lanvern', 'Copropriétaire 1'],
       ['ondine (kervaliec)', 'Copropriétaire 1)'],
     ]
-    for (const [texte, attendu] of cas) {
-      expect(contientNomComplet(repertoire, { texte }), texte).toBe(true)
-      expect(lire(texte), texte).toBe(attendu)
-      expect(contientNomComplet(repertoire, { texte: lire(texte) }), texte).toBe(false)
+    // Décision du 19/12/2026 : ces signes ne relient plus les mots d'un nom pour le remplacement (la règle abîmait du
+    // texte) ; le contrôle final lit le nom à travers eux et refuse l'envoi. La seconde colonne garde l'ancien résultat.
+    for (const [texte] of cas) {
+      expect(refuse(repertoire, { texte }), texte).toBe(true)
+      expect(lire(texte), texte).toBe(REFUS)
     }
-    // Fin de phrase (« . », « ! », « ? », « … » suivis d'une espace) : les deux mots ne forment pas un nom (limite L1).
-    for (const texte of ['vu ondine. kervaliec ensuite', 'vu ondine ! kervaliec ensuite', 'et ondine ? kervaliec ensuite', 'ondine… kervaliec']) {
-      expect(lire(texte), texte).toBe(texte)
-      expect(contientNomComplet(repertoire, { texte }), texte).toBe(false)
+    // Fin de phrase (« . », « ! », « ? », « … » suivis d'une espace) : le remplacement n'y lit pas un nom ; le contrôle
+    // final, qui ne lit que des mots, refuse (faux refus possible quand le prénom finit une phrase).
+    for (const texte of ['vu ondine. kervaliec ensuite', 'vu ondine ! kervaliec ensuite', 'et ondine ? kervaliec ensuite', 'ondine… kervaliec', 'Trevoux ? Yannig a payé. Trevoux. Yannig aussi']) {
+      expect(lire(texte), texte).toBe(REFUS)
     }
-    expect(lire('Trevoux ? Yannig a payé. Trevoux. Yannig aussi')).toBe('Trevoux ? Yannig a payé. Trevoux. Yannig aussi')
   })
 
   it('prestataire enregistré avec un signe (« & », apostrophe, sigle, abréviation) : reconnu sous ses autres graphies', () => {
@@ -1161,22 +1204,24 @@ describe('pseudonymiserAvecRepertoire — corrections du tour 2 du 19/12/2026 (f
       ['Devis Plomberie 2 0 reçu', 'Devis Prestataire 1 reçu'],
     ]
     for (const [texte, attendu] of cas) {
-      expect(contientNomComplet(repertoire, { texte }), texte).toBe(true)
+      expect(refuse(repertoire, { texte }), texte).toBe(true)
       expect(lire(texte), texte).toBe(attendu)
     }
     const { donnees, retablir } = aller('Kerbrat et Fils')
     expect(retablir(donnees.message)).toBe('Kerbrat & Fils')
   })
 
-  it('contrôle final, clé d’objet : toute forme que le remplacement aurait remplacée dans une valeur est vue', () => {
+  it('contrôle final, clé d’objet : toute forme d’un nom y est vue', () => {
     const { repertoire } = lireAvec({ coproprietaires: ['Ondine Kervaliec', 'Basile Roc'], prestataires: ['Ets. Lostanvec'], proteges: ['Résidence Roc-sur-Mer'] })
-    for (const cleObjet of ['Kervaliec', 'Mme Kervaliec', 'mme kervaliec', 'KERVALIEC', 'Ondine', 'Mme Velasque', 'Mme Lostanvec', 'Roc', 'note Kervaliec2026']) {
-      expect(contientNomComplet(repertoire, { notes: { [cleObjet]: 'à rappeler' } }), cleObjet).toBe(true)
-      // La même forme dans une valeur est remplacée, pas bloquée.
-      expect(contientNomComplet(repertoire, pseudonymiserAvecRepertoire({ notes: [cleObjet] }, repertoire).donnees), cleObjet).toBe(false)
+    for (const cleObjet of ['Kervaliec', 'Mme Kervaliec', 'mme kervaliec', 'KERVALIEC', 'kervaliec', 'Ondine', 'Mme Velasque', 'Mme Lostanvec', 'Lostanvec', 'Roc', 'note Kervaliec2026']) {
+      expect(refuse(repertoire, { notes: { [cleObjet]: 'à rappeler' } }), cleObjet).toBe(true)
     }
-    for (const cleObjet of ['kervaliec', 'Lostanvec', 'Roc-sur-Mer', 'coproprietes', 'taches', 'nomFichier', 'dateDuJour', 'Résidence Roc-sur-Mer']) {
-      expect(contientNomComplet(repertoire, { notes: { [cleObjet]: 'à rappeler' } }), cleObjet).toBe(false)
+    // Dans une valeur, la forme sûre (civilité devant le nom) est remplacée, pas bloquée.
+    for (const valeur of ['Mme Kervaliec', 'mme kervaliec', 'Mme Velasque', 'Mme Lostanvec']) {
+      expect(refuse(repertoire, pseudonymiserAvecRepertoire({ notes: [valeur] }, repertoire).donnees), valeur).toBe(false)
+    }
+    for (const cleObjet of ['Roc-sur-Mer', 'coproprietes', 'taches', 'nomFichier', 'dateDuJour', 'Résidence Roc-sur-Mer']) {
+      expect(refuse(repertoire, { notes: { [cleObjet]: 'à rappeler' } }), cleObjet).toBe(false)
     }
   })
 })
@@ -1187,7 +1232,7 @@ describe('pseudonymiserAvecRepertoire — corrections du tour 3 du 19/12/2026', 
     const repertoire = creerRepertoireNoms({ ...vide, ...noms })
     return {
       repertoire,
-      lire: (message: string) => pseudonymiserAvecRepertoire({ message }, repertoire).donnees.message,
+      lire: lecteur(repertoire),
       allerRetour: (message: string) => {
         const { donnees, retablir } = pseudonymiserAvecRepertoire({ message }, repertoire)
         return retablir(donnees.message)
@@ -1196,18 +1241,22 @@ describe('pseudonymiserAvecRepertoire — corrections du tour 3 du 19/12/2026', 
   }
   const personne = (nom: string) => ({ role: 'Personne' as const, nom })
 
-  it('prestataire cité sans sa forme juridique, quand il ne reste qu’un mot distinctif (particule, « et Fils », « Frères », « Société ») : remplacé', () => {
+  it('prestataire cité sans sa forme juridique : remplacé s’il lui reste deux mots hors particules (« et Fils », « Frères », « Société ») ; un seul (« Le Goffic ») : l’envoi est refusé', () => {
     const noms = ['Le Goffic SARL', 'SARL Kerdraon et Fils', 'Penvern Frères SAS', 'EURL Da Silveira', 'Société Trégonnec SA']
     const cas: ReadonlyArray<readonly [string, string, string]> = [
-      ['Le Goffic SARL', 'Le Goffic a livré', 'Prestataire 1 a livré'],
+      ['Le Goffic SARL', 'Le Goffic a livré', REFUS],
       ['SARL Kerdraon et Fils', 'Devis Kerdraon et Fils reçu', 'Devis Prestataire 1 reçu'],
       ['Penvern Frères SAS', 'Penvern Frères passe lundi', 'Prestataire 1 passe lundi'],
-      ['EURL Da Silveira', 'Facture Da Silveira', 'Facture Prestataire 1'],
+      ['EURL Da Silveira', 'Facture Da Silveira', REFUS],
       ['Société Trégonnec SA', 'Société Trégonnec relancée', 'Prestataire 1 relancée'],
-      // Capitales, particule en minuscules, signe entre les mots, « & » pour « et ».
-      ['Le Goffic SARL', 'Relancer LE GOFFIC', 'Relancer Prestataire 1'],
-      ['Le Goffic SARL', 'Devis de le Goffic', 'Devis de Prestataire 1'],
-      ['EURL Da Silveira', 'Facture-Da-Silveira.pdf', 'Facture-Prestataire 1.pdf'],
+      // Un seul mot hors particules : ni les capitales, ni la majuscule, ni le signe entre les mots n'en font une forme sûre
+      // (décision du 19/12/2026 ; le tour 3 les remplaçait, au prix de « le portail du parc »).
+      ['Le Goffic SARL', 'Relancer LE GOFFIC', REFUS],
+      ['Le Goffic SARL', 'Devis de le Goffic', REFUS],
+      ['EURL Da Silveira', 'Facture-Da-Silveira.pdf', REFUS],
+      // Avec sa forme juridique, le même nom est une forme sûre.
+      ['Le Goffic SARL', 'le goffic sarl a livré', 'Prestataire 1 a livré'],
+      // « & » pour « et ».
       ['SARL Kerdraon et Fils', 'Kerdraon & Fils a livré', 'Prestataire 1 a livré'],
       ['Société Trégonnec SA', 'la société Trégonnec', 'la Prestataire 1'],
       // Deux mots hors particules : quelle que soit la casse.
@@ -1216,16 +1265,14 @@ describe('pseudonymiserAvecRepertoire — corrections du tour 3 du 19/12/2026', 
     ]
     for (const [nom, texte, attendu] of cas) {
       const { repertoire, lire, allerRetour } = lireAvec({ prestataires: [nom, ...noms.filter((autre) => autre !== nom)] })
-      expect(contientNomComplet(repertoire, { texte }), texte).toBe(true)
+      expect(refuse(repertoire, { texte }), texte).toBe(true)
       expect(lire(texte), texte).toBe(attendu)
-      expect(allerRetour(texte), texte).toContain(nom)
+      if (attendu !== REFUS) expect(allerRetour(texte), texte).toContain(nom)
     }
-    // Limite L1 : un seul mot hors particules, écrit en minuscules, est un nom commun (« le portail du parc »).
-    const { repertoire, lire } = lireAvec({ prestataires: [...noms, 'SARL du Parc'] })
-    for (const texte of ['le goffic a livré', 'facture da silveira', 'le portail du parc']) {
-      expect(lire(texte), texte).toBe(texte)
-      expect(contientNomComplet(repertoire, { texte }), texte).toBe(false)
-    }
+    // Un seul mot hors particules, même en minuscules : pas remplacé, et il fait refuser l'envoi (« le portail du parc » :
+    // faux refus connu, « Parc » est le seul mot propre de « SARL du Parc »).
+    const { lire } = lireAvec({ prestataires: [...noms, 'SARL du Parc'] })
+    for (const texte of ['le goffic a livré', 'facture da silveira', 'le portail du parc']) expect(lire(texte), texte).toBe(REFUS)
   })
 
   it('personne morale qui n’est pas un prestataire : jamais reconnue sans sa forme juridique (ses mots sont souvent des mots courants)', () => {
@@ -1241,8 +1288,10 @@ describe('pseudonymiserAvecRepertoire — corrections du tour 3 du 19/12/2026', 
       // Limite L12 : deux mots distinctifs, cités sans la forme juridique.
       'Pradigou Lanvern a payé',
     ]) {
-      expect(lire(texte), texte).toBe(texte)
-      expect(contientNomComplet(repertoire, { texte }), texte).toBe(false)
+      // Décision du 19/12/2026 : toujours pas remplacés, mais deux mots voisins du nom font refuser l'envoi (faux refus
+      // connus : « belle vue », « Saint-Michel », « Mont-Blanc »).
+      expect(refuse(repertoire, { texte }), texte).toBe(true)
+      expect(lire(texte), texte).toBe(REFUS)
     }
     expect(allerRetour('SCI Belle Vue doit 300 € ; puis sci saint-michel ; SARL Mont Blanc')).toBe('SCI Belle Vue doit 300 € ; puis SCI Saint Michel ; SARL Mont Blanc')
     expect(lire('SCI Belle Vue doit 300 € ; la sci saint-michel aussi ; SARL Mont Blanc')).toBe('Copropriétaire 1 doit 300 € ; la Copropriétaire 2 aussi ; Personne 1')
@@ -1273,11 +1322,13 @@ describe('pseudonymiserAvecRepertoire — corrections du tour 3 du 19/12/2026', 
       ['Anh Do', 'do anh a appelé', 'Copropriétaire 1 a appelé'],
       ['Minh Anh Le', 'LE MINH ANH a payé', 'Copropriétaire 1 a payé'],
     ]
-    for (const [nom, texte, attendu] of cas) {
-      const { repertoire, lire, allerRetour } = lireAvec({ coproprietaires: [nom] })
-      expect(contientNomComplet(repertoire, { texte }), texte).toBe(true)
-      expect(lire(texte), texte).toBe(attendu)
-      expect(allerRetour(texte), texte).toBe(attendu.replace('Copropriétaire 1', nom))
+    // Décision du 19/12/2026 : l'ordre inverse qui s'ouvre par une particule n'est plus remplacé (« Le Minh a payé » se
+    // lit aussi « le … ») ; le contrôle final y voit deux mots du nom et refuse l'envoi. La troisième colonne garde
+    // l'ancien résultat.
+    for (const [nom, texte] of cas) {
+      const { repertoire, lire } = lireAvec({ coproprietaires: [nom] })
+      expect(refuse(repertoire, { texte }), texte).toBe(true)
+      expect(lire(texte), texte).toBe(REFUS)
     }
     // Payeur d'un relevé rattaché à la copropriétaire : son nom, tel qu'il est écrit sur le relevé, reste une clé.
     const { lire, allerRetour } = lireAvec({ coproprietaires: ['Minh Lê'], complets: [personne('M LE MINH')] })
@@ -1285,13 +1336,15 @@ describe('pseudonymiserAvecRepertoire — corrections du tour 3 du 19/12/2026', 
     expect(allerRetour('Virement LE MINH 300 €')).toBe('Virement Minh Lê 300 €')
   })
 
-  it('nom et prénom de deux mots chacun (particule et prénom composé) : reconnus dans les deux ordres', () => {
+  it('nom et prénom de deux mots chacun (particule et prénom composé) : remplacés dans l’ordre enregistré et dans l’ordre inverse qui ne s’ouvre pas par une particule ; sinon l’envoi est refusé', () => {
     for (const noms of [{ complets: [personne('M LE GALLOUDEC JEAN PIERRE')] }, { coproprietaires: ['Jean-Pierre Le Galloudec'] }, { complets: [personne('DA SILVEIRA MARIE CLAIRE')] }]) {
       const { repertoire, lire } = lireAvec(noms)
       const [nom, prenom] = noms.complets?.[0].nom.startsWith('DA') ? ['Da Silveira', 'Marie-Claire'] : ['Le Galloudec', 'Jean-Pierre']
       for (const texte of [`${prenom} ${nom} a payé`, `${prenom.replace('-', ' ')} ${nom.toUpperCase()}`, `${nom.toUpperCase()} ${prenom.toUpperCase().replace('-', ' ')}`, `${nom} ${prenom}`, `${prenom.toLowerCase()} ${nom.toLowerCase()}`]) {
-        expect(contientNomComplet(repertoire, { texte }), texte).toBe(true)
-        expect(lire(texte).replace(/(?:Personne|Copropriétaire) 1/u, 'X'), texte).toBe(texte.endsWith(' a payé') ? 'X a payé' : 'X')
+        expect(refuse(repertoire, { texte }), texte).toBe(true)
+        // Fiche « Jean-Pierre Le Galloudec » : l'ordre inverse s'ouvre par la particule « Le », il n'est pas une forme sûre.
+        const inverseDouteux = noms.coproprietaires !== undefined && texte.toLowerCase().startsWith('le ')
+        expect(lire(texte).replace(/(?:Personne|Copropriétaire) 1/u, 'X'), texte).toBe(inverseDouteux ? REFUS : texte.endsWith(' a payé') ? 'X a payé' : 'X')
       }
     }
     // Un seul mot de nom : inchangé.
@@ -1313,7 +1366,7 @@ describe('pseudonymiserAvecRepertoire — corrections du tour 3 du 19/12/2026', 
       ['VIR Mr & Mme Gourves Elouan loyer', 'VIR Personne 1 loyer'],
     ]
     for (const [texte, attendu] of cas) {
-      expect(contientNomComplet(repertoire, { texte }), texte).toBe(true)
+      expect(refuse(repertoire, { texte }), texte).toBe(true)
       expect(lire(texte), texte).toBe(attendu)
     }
     expect(allerRetour('Gourves Elouan a payé')).toBe('MR & MME GOURVES ELOUAN a payé')
@@ -1321,7 +1374,7 @@ describe('pseudonymiserAvecRepertoire — corrections du tour 3 du 19/12/2026', 
     expect(lireAvec({ complets: [personne('M. ETIENNE CALVEZ')] }).lire('Etienne Calvez ; Calvez Etienne')).toBe('Personne 1 ; Personne 1')
   })
 
-  it('mots d’un nom complet séparés par un caractère de contrôle, un exposant, un symbole quelconque ou un séparateur encodé : remplacés, et vus par le contrôle final', () => {
+  it('mots d’un nom complet séparés par un caractère de contrôle, un exposant, un symbole quelconque ou un séparateur encodé : jamais en clair, le contrôle final refuse l’envoi', () => {
     const { repertoire, lire } = lireAvec({ coproprietaires: ['Ondine Kervaliec', 'Jean Duffour'], prestataires: ['Atelier Brumaire SARL'], complets: [personne('TREVOUX YANNIG')] })
     const cas: ReadonlyArray<readonly [string, string]> = [
       ['VIR TREVOUX\u0001YANNIG', 'VIR Personne 1'],
@@ -1334,7 +1387,7 @@ describe('pseudonymiserAvecRepertoire — corrections du tour 3 du 19/12/2026', 
       ['ondine\u0700kervaliec', 'Copropriétaire 1'],
       ['ondine\u2460kervaliec', 'Copropriétaire 1'],
       ['ondine\u2E3Akervaliec', 'Copropriétaire 1'],
-      ['TREVOUX\u2103YANNIG', 'Personne 1'],
+
       ['Atelier\u{1D100}Brumaire', 'Prestataire 1'],
       // Séparateurs encodés : balise courante, entité HTML d'un signe, octet d'une adresse web qui n'est pas une lettre.
       ['Atelier<br>Brumaire', 'Prestataire 1'],
@@ -1344,41 +1397,46 @@ describe('pseudonymiserAvecRepertoire — corrections du tour 3 du 19/12/2026', 
       ['ondine%2Ckervaliec', 'Copropriétaire 1'],
       ['ondine%20%20kervaliec', 'Copropriétaire 1'],
     ]
-    for (const [texte, attendu] of cas) {
-      expect(contientNomComplet(repertoire, { texte }), JSON.stringify(texte)).toBe(true)
-      expect(lire(texte), JSON.stringify(texte)).toBe(attendu)
+    // Décision du 19/12/2026 : ces signes ne relient plus les mots d'un nom pour le remplacement ; le contrôle final lit
+    // le nom à travers eux et refuse l'envoi. La seconde colonne garde l'ancien résultat.
+    for (const [texte] of cas) {
+      expect(refuse(repertoire, { texte }), JSON.stringify(texte)).toBe(true)
+      expect(lire(texte), JSON.stringify(texte)).toBe(REFUS)
     }
-    // Limites L1 : lettre d'une autre écriture ou marque combinante entre les deux mots (ils sont collés), chiffre, retour à
-    // la ligne écrit en clair (« \n » : sa lettre colle au mot), octet ou entité d'une lettre, balise quelconque.
-    for (const texte of ['ondine\u4E2Dkervaliec', 'ondine\u0301kervaliec', 'ondine2kervaliec', String.raw`ondine\nkervaliec`, 'ondine%C3%A9kervaliec', 'ondine&#233;kervaliec', 'ondine<x>kervaliec']) {
-      expect(lire(texte), JSON.stringify(texte)).toBe(texte.normalize('NFC'))
-      expect(contientNomComplet(repertoire, { texte }), JSON.stringify(texte)).toBe(false)
+    // Anciennes limites L1, refusées elles aussi : lettre d'une autre écriture ou marque combinante entre les deux mots,
+    // chiffre, retour à la ligne écrit en clair (« \n »), balise quelconque.
+    for (const texte of ['ondine\u4E2Dkervaliec', 'ondine\u0301kervaliec', 'ondine2kervaliec', String.raw`ondine\nkervaliec`, 'ondine<x>kervaliec']) {
+      expect(lire(texte), JSON.stringify(texte)).toBe(REFUS)
+    }
+    // Limites L1 qui restent : octet ou entité d'une lettre entre les deux mots (ils forment un seul mot avec une lettre
+    // étrangère) ; « ℃ », qui se lit « °C », colle un « C » au second mot d'un payeur de relevé, dont un mot seul ne bloque pas.
+    for (const texte of ['ondine%C3%A9kervaliec', 'ondine&#233;kervaliec', 'TREVOUX\u2103YANNIG']) {
+      expect(lire(texte), JSON.stringify(texte)).toBe(texte)
     }
   })
 
-  it('deux personnes citées par leur prénom, reliées par « & », « / », « + » ou une virgule : jamais fondues en une troisième', () => {
+  it('deux personnes citées par leur prénom, reliées par « & », « / », « + » ou une virgule : jamais fondues en une troisième ; l’envoi est refusé', () => {
     const { lire } = lireAvec({ coproprietaires: ['Jean-Pierre Duffour', 'Pierre Duffour', 'Jean Kervaliec', 'Paul Martin'] })
-    const jean = 'Copropriétaire 1 ou Copropriétaire 2'
-    const pierre = 'Copropriétaire 1 ou Copropriétaire 3'
-    expect(lire('Jean & Pierre sont passés au bureau')).toBe(`${jean} & ${pierre} sont passés au bureau`)
-    expect(lire('Lots de Jean / Pierre')).toBe(`Lots de ${jean} / ${pierre}`)
-    expect(lire('Jean + Pierre')).toBe(`${jean} + ${pierre}`)
-    expect(lire('Jean, Pierre et les autres')).toBe(`${jean}, ${pierre} et les autres`)
-    // Prénom et nom d'une même fiche : son nom complet, quel que soit le signe (limite L7, une seule personne en cause).
-    expect(lire('Paul & Martin ont signé')).toBe('Copropriétaire 1 ont signé')
-    expect(lire('jean & pierre payé')).toBe('jean & pierre payé')
-    // Le prénom composé, lui, reste une seule personne, relié par une espace, un trait d'union ou un tiret bas.
-    for (const texte of ['Jean-Pierre', 'Jean Pierre', 'jean_pierre', 'JEAN PIERRE']) expect(lire(texte), texte).toBe('Copropriétaire 1')
+    // Deux mots voisins d'un même nom (« Jean-Pierre Duffour ») : rien n'est remplacé, le contrôle final refuse (faux refus assumé).
+    for (const texte of ['Jean & Pierre sont passés au bureau', 'Lots de Jean / Pierre', 'Jean + Pierre', 'Jean, Pierre et les autres', 'jean & pierre payé']) {
+      expect(lire(texte), texte).toBe(REFUS)
+    }
+    // Prénom et nom d'une même fiche reliés par « & » : même refus.
+    expect(lire('Paul & Martin ont signé')).toBe(REFUS)
+    // Le prénom composé seul n'est plus une forme sûre (décision du 19/12/2026) : refusé ; avec le nom, remplacé.
+    for (const texte of ['Jean-Pierre', 'Jean Pierre', 'jean_pierre', 'JEAN PIERRE']) expect(lire(texte), texte).toBe(REFUS)
+    for (const texte of ['Jean-Pierre Duffour', 'jean_pierre_duffour', 'DUFFOUR JEAN PIERRE']) expect(lire(texte), texte).toBe('Copropriétaire 1')
   })
 
   it('nom protégé à traits d’union écrit sans eux : son mot qui est aussi le nom d’une personne reste intact', () => {
     const { repertoire, lire } = lireAvec({ coproprietaires: ['Basile Roc', 'Paul Martin'], proteges: ['Résidence Roc-sur-Mer', 'Saint-Martin', 'Résidence du Val-Martin'] })
     for (const texte of ['Résidence Roc sur Mer : fuite', 'Livraison à Saint Martin', 'AG du Val Martin', 'Mairie de Saint-Martin', 'DEVIS ROC SUR MER', 'Facture Roc_sur_Mer.pdf']) {
       expect(lire(texte), texte).toBe(texte)
-      expect(contientNomComplet(repertoire, { [texte]: 1 }), texte).toBe(false)
+      expect(refuse(repertoire, { [texte]: 1 }), texte).toBe(false)
     }
-    // Le mot cité hors du nom protégé reste le nom de la personne.
-    expect(lire('Roc a écrit ; M. Martin aussi ; Martin rappelle')).toBe('Copropriétaire 1 a écrit ; Copropriétaire 2 aussi ; Copropriétaire 2 rappelle')
+    // Le mot cité hors du nom protégé reste le nom de la personne : sans civilité, l'envoi est refusé ; avec, il est remplacé.
+    expect(lire('Roc a écrit ; M. Martin aussi ; Martin rappelle')).toBe(REFUS)
+    expect(lire('M. Roc a écrit ; M. Martin aussi')).toBe('Copropriétaire 1 a écrit ; Copropriétaire 2 aussi')
     expect(lire('Roc sur Mer : Basile Roc doit 10 €')).toBe('Roc sur Mer : Copropriétaire 1 doit 10 €')
   })
 
@@ -1386,7 +1444,7 @@ describe('pseudonymiserAvecRepertoire — corrections du tour 3 du 19/12/2026', 
     const { repertoire, lire } = lireAvec({ prestataires: ['Roc Marine SARL'], coproprietaires: ['Glénan Azur'], proteges: ['Résidence Roc Marine', 'Résidence Azur Glénan'] })
     for (const texte of ['Ravalement de la Résidence Roc Marine voté', 'résidence roc marine', 'AG de la Résidence Azur Glénan', 'azur glénan']) {
       expect(lire(texte), texte).toBe(texte)
-      expect(contientNomComplet(repertoire, { texte }), texte).toBe(false)
+      expect(refuse(repertoire, { texte }), texte).toBe(false)
     }
     expect(lire('Roc Marine SARL a livré ; Glénan Azur a payé')).toBe('Prestataire 1 a livré ; Copropriétaire 1 a payé')
   })

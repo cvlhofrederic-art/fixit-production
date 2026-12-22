@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { attendreMarqueur, espionnerFetch, nomsDeLaBaseDans, replier } from './aide-envoi-ia'
 import { DEMO_COURRIELS_ALFREDO } from '@/components/administrateur-judiciaire/data/courriels-alfredo'
 import { AlfredoCourriersModule } from '@/components/administrateur-judiciaire/modules/agents-ia/AlfredoCourriersModule'
+import { FixyModule } from '@/components/administrateur-judiciaire/modules/agents-ia/FixyModule'
 import { useAgentIA } from '@/components/administrateur-judiciaire/modules/agents-ia/useAgentIA'
 import {
   ErreurOutilIA,
@@ -25,8 +26,10 @@ import { CLE_LIAISON_COPRO_AJ } from '@/lib/liaison-copro-aj/stockage'
 
 /**
  * Envoi à l'IA depuis le navigateur (décision du 18/12/2026) : les pseudonymes sont posés avant tout `fetch`, avec les
- * noms de toute la base locale ; le serveur ne voit plus les noms. Un échec local : rien ne part. Tous les noms sont
- * inventés pour ce test.
+ * noms de toute la base locale ; le serveur ne voit plus les noms. Un échec local : rien ne part. Décision du
+ * 19/12/2026 (« bloquer si doute ») : seules les formes sûres d'un nom sont remplacées (nom complet, civilité et nom) ;
+ * un nom de famille cité seul fait refuser l'envoi, et le nom du fichier d'une pièce part sous un nom neutre. Tous les
+ * noms sont inventés pour ce test.
  */
 
 vi.mock('@/lib/administrateur-judiciaire/ia/pseudonymes', async (importerOriginal) => {
@@ -55,7 +58,7 @@ async function remplirBase(): Promise<void> {
 }
 
 const QUESTION =
-  'Maëlle Trévignon a écrit (maelle.trevignon@exemple.fr) ; Vaudrimey a signé ; virement de Trevoux Yannig ; rappeler Mme Ystarion et Atelier Brumaire.'
+  'Maëlle Trévignon a écrit (maelle.trevignon@exemple.fr) ; M. Vaudrimey a signé ; virement de Trevoux Yannig ; rappeler Mme Ystarion et Atelier Brumaire.'
 
 describe('posterIA — pseudonymes posés dans le navigateur', () => {
   beforeEach(async () => {
@@ -101,12 +104,12 @@ describe('posterIA — pseudonymes posés dans le navigateur', () => {
     expect(donnees).toEqual({ text: 'Copropriétaire 1 a écrit depuis <email:00000000>.' })
   })
 
-  it('outils : texte, contexte, résolutions et nom de fichier traités ; fichier, copropriétés et tâche intacts', async () => {
+  it('outils : texte, contexte et résolutions traités, nom de fichier neutre ; fichier, copropriétés et tâche intacts', async () => {
     const { appels } = espionnerFetch()
     await posterIA('outils', { tache: 'analyse-devis', texte: 'Client : Maëlle Trévignon — devis Atelier Brumaire', dateDuJour: '2026-06-04' })
     await posterIA('outils', {
       tache: 'redaction-pv', copropriete: "Les Jardins d'Ondine", dateDuJour: '2026-06-04',
-      resolutions: ['Désignation de Tugdual Penhoadic comme scrutateur'], contexte: { mandat: { motif: 'Requête de Kervaliec' } },
+      resolutions: ['Désignation de Tugdual Penhoadic comme scrutateur'], contexte: { mandat: { motif: 'Requête de Mme Kervaliec' } },
     })
     const fichier = 'data:application/pdf;base64,JVBERi0xLjQK'
     const coproprietes = [{ nom: "Les Jardins d'Ondine", adresse: '3 rue des Ajoncs' }]
@@ -122,115 +125,38 @@ describe('posterIA — pseudonymes posés dans le navigateur', () => {
       resolutions: ['Désignation de Personne 1 comme scrutateur'],
       contexte: { mandat: { motif: 'Requête de Copropriétaire 1' } },
     })
-    expect(appels[2].corps).toEqual({ tache: 'saisie-facture', fichier, nomFichier: 'facture Copropriétaire 1.pdf', coproprietes, pseudonymes: 1 })
+    expect(appels[2].corps).toEqual({ tache: 'saisie-facture', fichier, nomFichier: 'Pièce 1.pdf', coproprietes, pseudonymes: 1 })
   })
 
-  it('nom de fichier d’une facture : « - », « _ » et « . » lus comme des espaces, chiffres décollés ; aucun nom de la base ne part', async () => {
-    const { appels } = espionnerFetch()
-    const fichier = 'data:application/pdf;base64,JVBERi0xLjQK'
-    const cas: ReadonlyArray<readonly [string, string]> = [
-      ['Facture-Ondine-Kervaliec.pdf', 'Facture Copropriétaire 1.pdf'],
-      ['2026-12-Kervaliec.pdf', '2026 12 Copropriétaire 1.pdf'],
-      ['Kervaliec-Ondine-releve.pdf', 'Copropriétaire 1 releve.pdf'],
-      ['Devis_Atelier_Brumaire.pdf', 'Devis Prestataire 1.pdf'],
-      ['Devis-Atelier-Brumaire.SARL.pdf', 'Devis Prestataire 1.pdf'],
-      ['Kervaliec2026.pdf', 'Copropriétaire 1 2026.pdf'],
-      ['12Trévignon_Maëlle', '12 Copropriétaire 1'],
-      // Rien de reconnu : le nom part tel qu'il a été choisi.
-      ['2026-12_facture.v2.pdf', '2026-12_facture.v2.pdf'],
-      // Séparateur entouré d'espaces : inchangé.
-      ['Atelier Brumaire - fuite Ondine Kervaliec.pdf', 'Prestataire 1 - fuite Copropriétaire 1.pdf'],
-    ]
-    for (const [nomFichier] of cas) await posterIA('outils', { tache: 'saisie-facture', fichier, nomFichier, coproprietes: [] })
-    expect(appels.map((appel) => appel.corps.nomFichier)).toEqual(cas.map(([, attendu]) => attendu))
-    for (const appel of appels) {
-      attendreMarqueur(appel)
-      expect(await nomsDeLaBaseDans(appel.corps)).toEqual([])
-      expect(appel.corps.fichier).toBe(fichier)
-    }
-  })
-
-  it('nom de fichier, limites figées (L1, L3) : nom seul en minuscules ou collé à d’autres lettres, envoyé tel quel', async () => {
-    const { appels } = espionnerFetch()
-    for (const nomFichier of ['facture-kervaliec.pdf', 'FactureKervaliec.pdf']) await posterIA('outils', { tache: 'saisie-facture', fichier: '', nomFichier, coproprietes: [] })
-    expect(appels.map((appel) => appel.corps.nomFichier)).toEqual(['facture-kervaliec.pdf', 'FactureKervaliec.pdf'])
-  })
-
-  it('nom de fichier qui porte une adresse e-mail : l’adresse est masquée avant que les mots soient décollés ; elle revient dans la réponse', async () => {
+  it('nom de fichier d’une pièce : jamais le nom choisi ; « Pièce 1 » et son extension, quel que soit ce qu’il porte (décision du 19/12/2026)', async () => {
     const { appels } = espionnerFetch((corps) => ({ text: `Pièce lue : ${String(corps.nomFichier)}` }))
-    const cas = ['o.kervaliec@gmail.com.pdf', 'Facture o.kervaliec@gmail.com 2026-12.pdf', 'releve_maelle.trevignon@exemple.fr_2026.pdf']
-    for (const nomFichier of cas) {
-      const { donnees, retablir } = await posterIA('outils', { tache: 'saisie-facture', fichier: '', nomFichier, coproprietes: [] })
-      const corps = appels.at(-1)?.corps
-      expect(replier(JSON.stringify(corps)), nomFichier).not.toMatch(/kervaliec|trevignon|gmail|exemple/)
-      expect(String(corps?.nomFichier), nomFichier).toMatch(/<email:[a-f0-9]{8}>/)
-      expect(retablir(String(donnees?.text)), nomFichier).toBe(`Pièce lue : ${nomFichier}`)
+    const fichier = 'data:application/pdf;base64,JVBERi0xLjQK'
+    // Formes que les tours précédents lisaient comme un texte : nom relié par un signe, collé, en minuscules, adresse
+    // e-mail, prestataire à points, civilité collée à un chiffre, nom composé d'une copropriété, rien de reconnu.
+    const cas: ReadonlyArray<readonly [string, string]> = [
+      ['Facture-Ondine-Kervaliec.pdf', 'Pièce 1.pdf'],
+      ['FactureKervaliec.pdf', 'Pièce 1.pdf'],
+      ['facture-kervaliec.PDF', 'Pièce 1.pdf'],
+      ['o.kervaliec@gmail.com.pdf', 'Pièce 1.pdf'],
+      ['Devis-Atelier-Brumaire.SARL.png', 'Pièce 1.png'],
+      ['20261203Mme_Trevoux.jpeg', 'Pièce 1.jpeg'],
+      ['PV_AG_Roc-sur-Mer_2026.webp', 'Pièce 1.webp'],
+      ['2026-12_facture.v2.pdf', 'Pièce 1.pdf'],
+      // Fin de nom qui n'est pas un format accepté : retirée elle aussi.
+      ['12Trévignon_Maëlle', 'Pièce 1'],
+      ['scan.Kervaliec', 'Pièce 1'],
+    ]
+    for (const [nomFichier, attendu] of cas) {
+      const { donnees, retablir } = await posterIA('outils', { tache: 'saisie-facture', fichier, nomFichier, coproprietes: [] })
+      const appel = appels.at(-1)
+      expect(appel?.corps.nomFichier, nomFichier).toBe(attendu)
+      expect(appel?.corps.fichier).toBe(fichier)
+      expect(replier(JSON.stringify(appel?.corps)), nomFichier).not.toMatch(/kervaliec|trevignon|trevoux|brumaire|gmail|roc-sur/)
+      // Le nom choisi ne revient pas dans la réponse : le modèle ne l'a jamais vu.
+      expect(retablir(String(donnees?.text)), nomFichier).toBe(`Pièce lue : ${attendu}`)
     }
     expect(appels).toHaveLength(cas.length)
-  })
-
-  it('nom de fichier qui porte un prestataire enregistré avec des points : il part, pseudonyme posé (plus de blocage)', async () => {
-    await ajDb.table('prestataires').bulkPut([
-      { ...SUIVI, id: 'pr2', nom: 'Ets. Lostanvec', metier: 'Plombier', ville: 'Rocheville', siret: '' },
-      { ...SUIVI, id: 'pr3', nom: 'A.B.C. Plomberie', metier: 'Plombier', ville: 'Rocheville', siret: '' },
-    ])
-    oublierNomsConnus()
-    const { appels } = espionnerFetch()
-    const cas: ReadonlyArray<readonly [string, string]> = [
-      ['Facture Ets. Lostanvec.pdf', 'Facture Prestataire 1.pdf'],
-      ['Facture A.B.C. Plomberie.pdf', 'Facture Prestataire 1.pdf'],
-      ['Facture_Ets.Lostanvec_2026.pdf', 'Facture Prestataire 1 2026.pdf'],
-      ['facture-abc-plomberie.pdf', 'facture Prestataire 1.pdf'],
-    ]
-    for (const [nomFichier] of cas) await posterIA('outils', { tache: 'saisie-facture', fichier: '', nomFichier, coproprietes: [] })
-    expect(appels.map((appel) => appel.corps.nomFichier)).toEqual(cas.map(([, attendu]) => attendu))
-  })
-
-  it('nom de fichier : civilité collée à un chiffre, le nom qui la suit ne part pas (tour 2)', async () => {
-    const { appels } = espionnerFetch()
-    const cas: ReadonlyArray<readonly [string, string]> = [
-      ['20261203Mme_Trevoux.pdf', '20261203 Personne 1.pdf'],
-      ['2026M.Brumaire.pdf', '2026 Personne 1.pdf'],
-      ['2026Mme-Brumaire.pdf', '2026 Personne 1.pdf'],
-      ['Facture2026Mme-Velasque.pdf', 'Facture2026 Personne 1.pdf'],
-    ]
-    for (const [nomFichier] of cas) await posterIA('outils', { tache: 'saisie-facture', fichier: '', nomFichier, coproprietes: [] })
-    expect(appels.map((appel) => appel.corps.nomFichier)).toEqual(cas.map(([, attendu]) => attendu))
-  })
-
-  it('nom de fichier où rien n’est reconnu une fois décollé : le nom choisi part LU, jamais brut (tour 2)', async () => {
-    const { appels } = espionnerFetch((corps) => ({ text: `Pièce lue : ${String(corps.nomFichier)}` }))
-    // Décollé, « 2026M Brumaire.pdf » ne porte plus de civilité (« M » collé à un chiffre) ; tel qu'il a été choisi, « M.Brumaire » en porte une.
-    const { donnees, retablir } = await posterIA('outils', { tache: 'saisie-facture', fichier: '', nomFichier: '2026M.Brumaire.pdf', coproprietes: [] })
-    expect(replier(String(appels[0].corps.nomFichier))).not.toContain('brumaire')
-    expect(retablir(String(donnees?.text))).toBe('Pièce lue : 2026 M.Brumaire.pdf')
-  })
-
-  it('nom de fichier : le nom composé d’une copropriété ou d’une ville protégée reste intact (tour 2)', async () => {
-    await ajDb.table('coproprietaires').bulkPut([
-      { ...SUIVI, id: 'cp3', lotId: 'l3', nom: 'Basile Roc', tel: '', mail: '', solde: 0, statut: 'À jour' },
-      { ...SUIVI, id: 'cp4', lotId: 'l4', nom: 'Jean Duffour', tel: '', mail: '', solde: 0, statut: 'À jour' },
-      { ...SUIVI, id: 'cp5', lotId: 'l5', nom: 'Paul Martin', tel: '', mail: '', solde: 0, statut: 'À jour' },
-    ])
-    await ajDb.table('coproprietes').bulkPut([
-      { ...SUIVI, id: 'c2', code: 'RM', nom: 'Résidence Roc-sur-Mer', adresse: '', nbLots: 12 },
-      { ...SUIVI, id: 'c3', code: 'SJ', nom: 'Résidence Saint-Jean', adresse: '', nbLots: 12 },
-      { ...SUIVI, id: 'c4', code: 'SM', nom: 'Saint-Martin-d’Hères', adresse: '', nbLots: 12 },
-    ])
-    oublierNomsConnus()
-    const { appels } = espionnerFetch()
-    const cas: ReadonlyArray<readonly [string, string]> = [
-      ['PV_AG_Roc-sur-Mer_2026.pdf', 'PV_AG_Roc-sur-Mer_2026.pdf'],
-      ['Facture Résidence Roc-sur-Mer.pdf', 'Facture Résidence Roc-sur-Mer.pdf'],
-      ['Facture_Residence_Saint-Jean_2026.pdf', 'Facture_Residence_Saint-Jean_2026.pdf'],
-      ['Facture-Saint-Martin-d’Hères.pdf', 'Facture-Saint-Martin-d’Hères.pdf'],
-      ['DEVIS-ROC-SUR-MER.pdf', 'DEVIS-ROC-SUR-MER.pdf'],
-      // Le nom d'une personne, relié de la même façon, reste remplacé ; le nom composé à côté de lui reste entier.
-      ['Facture-Roc-2026.pdf', 'Facture Copropriétaire 1 2026.pdf'],
-      ['Roc-sur-Mer-Jean-Duffour.pdf', 'Roc-sur-Mer Copropriétaire 1.pdf'],
-    ]
-    for (const [nomFichier] of cas) await posterIA('outils', { tache: 'saisie-facture', fichier: '', nomFichier, coproprietes: [] })
-    expect(appels.map((appel) => appel.corps.nomFichier)).toEqual(cas.map(([, attendu]) => attendu))
+    for (const appel of appels) attendreMarqueur(appel)
   })
 
   it('adresse e-mail dont la partie locale porte une lettre accentuée : masquée en entier, rétablie (tour 2)', async () => {
@@ -276,10 +202,33 @@ describe('posterIA — pseudonymes posés dans le navigateur', () => {
     expect(espion).not.toHaveBeenCalled()
   })
 
-  it('noms de l’écran : remplacés même absents de la base', async () => {
-    const { appels } = espionnerFetch()
-    await posterIA('agent', { agent: 'alfredo', message: 'Courriel de Nolwenn Ploumarec : « Bonjour, Ploumarec. »' }, { nomsEcran: ['Nolwenn Ploumarec'] })
+  it('nom de famille cité seul, sans civilité, dans la question, l’historique ou le contexte : rien ne part ; le mot en cause n’est lisible que par l’écran', async () => {
+    const { espion } = espionnerFetch()
+    const corps: ReadonlyArray<Record<string, unknown>> = [
+      { agent: 'lea', message: 'Vaudrimey a signé' },
+      { agent: 'lea', message: 'Et ensuite ?', historique: [{ role: 'assistant', content: 'vaudrimey a signé hier.' }] },
+      { agent: 'lea', message: 'Et ensuite ?', contexte: { mandat: { motif: 'Requête de VAUDRIMEY' } } },
+      { tache: 'analyse-devis', texte: 'Devis visé par Vaudrimey', dateDuJour: '2026-06-04' },
+      { tache: 'redaction-pv', copropriete: "Les Jardins d'Ondine", resolutions: ['Désignation de Vaudrimey'], dateDuJour: '2026-06-04' },
+    ]
+    for (const envoi of corps) {
+      const erreur = await posterIA('agent' in envoi ? 'agent' : 'outils', envoi).then(() => null, (err: unknown) => err)
+      expect(erreur, JSON.stringify(envoi)).toBeInstanceOf(ErreurPreparationLocale)
+      expect((erreur as ErreurPreparationLocale).etape).toBe('controle')
+      expect((erreur as ErreurPreparationLocale).motsEnCause).toEqual(['Vaudrimey'])
+      // Ni le message, ni la pile, ni la sérialisation de l'erreur ne portent le mot.
+      expect(`${(erreur as Error).message} ${(erreur as Error).stack} ${JSON.stringify(erreur)}`).not.toMatch(/vaudrimey/i)
+    }
+    expect(espion).not.toHaveBeenCalled()
+  })
+
+  it('noms de l’écran : remplacés même absents de la base, sous leurs formes sûres ; le nom de famille seul fait refuser l’envoi', async () => {
+    const { appels, espion } = espionnerFetch()
+    await posterIA('agent', { agent: 'alfredo', message: 'Courriel de Nolwenn Ploumarec : « Bonjour, Mme Ploumarec. »' }, { nomsEcran: ['Nolwenn Ploumarec'] })
     expect(appels[0].corps.message).toBe('Courriel de Personne 1 : « Bonjour, Personne 1. »')
+    const erreur = await posterIA('agent', { agent: 'alfredo', message: 'Courriel de Nolwenn Ploumarec : « Bonjour, Ploumarec. »' }, { nomsEcran: ['Nolwenn Ploumarec'] }).then(() => null, (err: unknown) => err)
+    expect((erreur as ErreurPreparationLocale).motsEnCause).toEqual(['Ploumarec'])
+    expect(espion).toHaveBeenCalledTimes(1)
   })
 
   it('lecture des noms en échec : rien ne part', async () => {
@@ -350,7 +299,7 @@ async function preparerDemonstration(): Promise<void> {
   await poser('coproprietaires', { id: 'cp-a-jour', lotId: lot.id, nom: 'Maëlle Trévignon', tel: '', mail: '', solde: 0, statut: 'À jour' })
   await poser('identites', { id: 'i1', nature: 'physique', civilite: 'Monsieur', nom: 'Penhoadic', prenom: 'Tugdual', telecoms: [], adresses: [], groupes: [], representants: [] })
   await poser('notifications', {
-    id: 'n-critique', kind: 'info', titre: 'Dossier déposé', description: 'Maëlle Trévignon a déposé un dossier ; Trévignon rappelle demain',
+    id: 'n-critique', kind: 'info', titre: 'Dossier déposé', description: 'Maëlle Trévignon a déposé un dossier ; Mme Trévignon rappelle demain',
     date: new Date(2031, 0, 1), lu: false, coproprieteId: copropriete.id,
   })
   await ajDb.prestataires.toCollection().modify((prestataire) => {
@@ -382,7 +331,7 @@ describe('useAgentIA — rien de nominatif ne part, la réponse rendue porte les
     const { result } = renderHook(() => useAgentIA())
     const historique = [
       { role: 'user' as const, content: 'Qui est Sophie Garnier ?' },
-      { role: 'assistant' as const, content: 'Sophie Garnier est copropriétaire ; Mercier aussi.' },
+      { role: 'assistant' as const, content: 'Sophie Garnier est copropriétaire ; M. Mercier aussi.' },
     ]
     const reponse = await result.current('lea', QUESTION_AGENT, { historique })
     expect(appels).toHaveLength(1)
@@ -410,6 +359,22 @@ describe('useAgentIA — rien de nominatif ne part, la réponse rendue porte les
     expect(critique?.description).toMatch(/^Copropriétaire (\d+) a déposé un dossier ; Copropriétaire \1 rappelle demain$/)
     expect(replier(JSON.stringify(appels[0].corps))).not.toContain('trevignon')
     expect(await nomsDeLaBaseDans(appels[0].corps)).toEqual([])
+  })
+
+  it('texte libre de la base qui cite un nom de famille seul (notification) : toute question est refusée tant qu’il y figure, rien ne part', async () => {
+    await ajDb.table('notifications').put({
+      ...SUIVI, id: 'n-nom-seul', kind: 'info', titre: 'Rappel', description: 'Trévignon rappelle demain', date: new Date(2031, 0, 2), lu: false,
+      coproprieteId: (await ajDb.coproprietes.toArray())[0].id,
+    })
+    await useDonneesStore.getState().loadAll()
+    const { espion } = espionnerFetch(echo)
+    const { result } = renderHook(() => useAgentIA())
+    for (const question of ['Bonjour', 'Quoi de neuf ?']) {
+      const erreur = await result.current('fixy', question).then(() => null, (err: unknown) => err)
+      expect(erreur, question).toBeInstanceOf(ErreurPreparationLocale)
+      expect((erreur as ErreurPreparationLocale).motsEnCause).toEqual(['Trévignon'])
+    }
+    expect(espion).not.toHaveBeenCalled()
   })
 
   it('deux tours : l’historique du second, rempli par la réponse rétablie du premier, repart sans aucun nom', async () => {
@@ -487,6 +452,42 @@ describe('Alfredo — expéditeur et fil du courriel', () => {
     expect(JSON.stringify(appels[0].corps)).not.toMatch(/Personne \d+ syndical|du Personne \d+|le Personne \d+/)
   })
 
+  it('envoi refusé par le contrôle final : toast existant « Brouillon inchangé », complété du mot en cause (texte à valider) ; rien ne part', async () => {
+    await ajDb.table('notifications').put({
+      ...SUIVI, id: 'n-nom-seul', kind: 'info', titre: 'Rappel', description: 'Trévignon rappelle demain', date: new Date(2031, 0, 2), lu: false,
+      coproprieteId: (await ajDb.coproprietes.toArray())[0].id,
+    })
+    await useDonneesStore.getState().loadAll()
+    const { espion } = espionnerFetch()
+    await act(async () => {
+      render(<ToastProvider><AlfredoCourriersModule /></ToastProvider>)
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Régénérer' }))
+    })
+    expect(await screen.findByText('Brouillon inchangé')).toBeInTheDocument()
+    expect(
+      screen.getByText('Alfredo (IA) est momentanément indisponible. Rien n’a été envoyé, à cause d’un nom de la base resté lisible : « Trévignon ». Écrivez le nom complet, ou la civilité devant le nom.'),
+    ).toBeInTheDocument()
+    expect(espion).not.toHaveBeenCalled()
+  })
+
+  it('page d’un agent (Fixy), question qui cite un nom de famille seul : toast existant de la démonstration, complété du mot en cause (texte à valider) ; rien ne part', async () => {
+    const { espion } = espionnerFetch()
+    await act(async () => {
+      render(<ToastProvider><FixyModule /></ToastProvider>)
+    })
+    const question = screen.getByRole('textbox', { name: 'Question à Fixy — Assistant du mandat' }) as HTMLInputElement
+    fireEvent.change(question, { target: { value: 'Où en est Mercier ?' } })
+    await act(async () => {
+      fireEvent.submit(question.closest('form') as HTMLFormElement)
+    })
+    expect(
+      await screen.findByText('Fixy (IA) est momentanément indisponible : réponse type affichée. Rien n’a été envoyé, à cause d’un nom de la base resté lisible : « Mercier ». Écrivez le nom complet, ou la civilité devant le nom.'),
+    ).toBeInTheDocument()
+    expect(espion).not.toHaveBeenCalled()
+  })
+
   it('expéditeur absent de la base (nom de l’écran) : remplacé lui aussi', async () => {
     await ajDb.coproprietaires.clear()
     oublierNomsConnus()
@@ -556,15 +557,17 @@ describe('outils IA — devis, procès-verbal et facture passent par la couche d
     expect(projet).toBe('Scrutateur : Tugdual Penhoadic. Mandat sur requête d’Ondine Kervaliec.')
   })
 
-  it('facture : nom du fichier remplacé, pièce et copropriétés identiques à l’entrée, champs lus rétablis', async () => {
+  it('facture : nom du fichier neutre, pièce et copropriétés identiques à l’entrée ; les champs lus dans la pièce reviennent tels quels', async () => {
+    // Aucun pseudonyme n'est posé dans cet envoi (le nom du fichier est neutre, la pièce part entière, limite L3) : le
+    // modèle rend les noms qu'il lit dans la pièce, affichés tels quels.
     const { appels } = espionnerFetch(() => ({
-      facture: { fournisseur: 'Prestataire 1', numero: 'FAC-2026-077', montant_ttc: 1100, libelle: 'Fuite chez Copropriétaire 1', copropriete_probable: "Les Jardins d'Ondine" },
+      facture: { fournisseur: 'Atelier Brumaire SARL', numero: 'FAC-2026-077', montant_ttc: 1100, libelle: 'Fuite chez Ondine Kervaliec', copropriete_probable: "Les Jardins d'Ondine" },
     }))
     const fichier = 'data:application/pdf;base64,JVBERi0xLjQK'
     const coproprietes = [{ nom: "Les Jardins d'Ondine", adresse: '3 rue des Ajoncs' }]
     const facture = await lireFactureIA({ tache: 'saisie-facture', fichier, nomFichier: 'Atelier Brumaire - fuite Ondine Kervaliec.pdf', coproprietes })
     attendreMarqueur(appels[0])
-    expect(appels[0].corps).toEqual({ tache: 'saisie-facture', fichier, nomFichier: 'Prestataire 1 - fuite Copropriétaire 1.pdf', coproprietes, pseudonymes: 1 })
+    expect(appels[0].corps).toEqual({ tache: 'saisie-facture', fichier, nomFichier: 'Pièce 1.pdf', coproprietes, pseudonymes: 1 })
     expect(facture).toMatchObject({
       fournisseur: 'Atelier Brumaire SARL',
       numero: 'FAC-2026-077',
@@ -576,13 +579,26 @@ describe('outils IA — devis, procès-verbal et facture passent par la couche d
 
   it('préparation locale en échec : rien ne part ; code « preparation_locale », message générique et non « Connexion impossible »', async () => {
     const { espion } = espionnerFetch()
-    vi.mocked(pseudonymes.pseudonymiserAvecRepertoire).mockImplementationOnce((donnees) => ({ donnees, retablir: (texte: string) => texte }))
+    vi.mocked(pseudonymes.pseudonymiserAvecRepertoire).mockImplementationOnce(() => {
+      throw new Error('remplacement impossible')
+    })
     const erreur = await demanderTexteOutilIA({ tache: 'analyse-devis', texte: DEVIS, dateDuJour: '2026-06-04' }).catch((e: unknown) => e)
     expect(espion).not.toHaveBeenCalled()
     expect(erreur).toBeInstanceOf(ErreurOutilIA)
     expect(erreur).toMatchObject({ statut: 0, code: 'preparation_locale' })
     expect((erreur as Error).message).not.toMatch(/kervaliec|trevignon|brumaire/i)
     expect(messageErreurOutilIA(erreur)).toBe('L’assistant IA est momentanément indisponible. Réessayez dans un instant.')
+  })
+
+  it('envoi refusé par le contrôle final : même code, message existant complété du mot en cause (texte à valider) ; le message de l’erreur n’en porte aucun', async () => {
+    const { espion } = espionnerFetch()
+    const erreur = await demanderTexteOutilIA({ tache: 'analyse-devis', texte: 'Devis Brumaire, client Kervaliec', dateDuJour: '2026-06-04' }).catch((e: unknown) => e)
+    expect(espion).not.toHaveBeenCalled()
+    expect(erreur).toMatchObject({ statut: 0, code: 'preparation_locale' })
+    expect(`${(erreur as Error).message} ${JSON.stringify(erreur)}`).not.toMatch(/kervaliec|brumaire/i)
+    expect(messageErreurOutilIA(erreur)).toBe(
+      'L’assistant IA est momentanément indisponible. Rien n’a été envoyé, à cause d’un nom de la base resté lisible : « Brumaire », « Kervaliec ». Écrivez le nom complet, ou la civilité devant le nom.',
+    )
   })
 
   it('réseau injoignable, refus du serveur, annulation : comme avant', async () => {

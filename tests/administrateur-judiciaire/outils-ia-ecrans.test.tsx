@@ -217,7 +217,8 @@ describe('Écrans IA — Claude', () => {
       await waitFor(() => expect(appel).toHaveBeenCalled())
       const corps = corpsDe(appel.mock.calls[0])
       expect(corps.tache).toBe('saisie-facture')
-      expect(corps.nomFichier).toBe('facture-plomberie.png')
+      // Décision du 19/12/2026 : le nom choisi ne part jamais, la pièce part sous un nom neutre (extension gardée).
+      expect(corps.nomFichier).toBe('Pièce 1.png')
       expect(corps.fichier).toBe(`data:image/png;base64,${btoa('contenu-png')}`)
       expect(corps.coproprietes.map((copro: { nom: string }) => copro.nom)).toContain('Le Clos des Vignes')
 
