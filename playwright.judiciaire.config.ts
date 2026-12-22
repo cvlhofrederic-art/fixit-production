@@ -43,7 +43,9 @@ export default defineConfig({
     timezoneId: 'Europe/Paris',
     // CSP du site levée dans ces parcours SEULEMENT (décision du 22/12/2026 du responsable du projet) : son connect-src
     // n'admet pas le faux serveur, que le navigateur joint pour vérifier le compte (ChargeurApplication, getUser). La CSP
-    // de production (lib/securite/csp.ts) est inchangée et reste vérifiée par acces.spec.ts (en-tête de la page).
+    // de production (lib/securite/csp.ts) est inchangée ; acces.spec.ts vérifie seulement que la page envoie son en-tête.
+    // Contrepartie : Chromium n'applique plus la CSP et n'en signale aucune violation, donc ces parcours
+    // ne détectent plus les violations de CSP d'un écran (script en ligne, worker blob, nouvel hôte d'API).
     bypassCSP: true,
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],

@@ -27,7 +27,9 @@
  *   écrite en clair), et la bascule de coquille.spec.ts reprend les libellés de DemoBanner.tsx ;
  * - CSP levée dans les tests seulement (décision du 22/12/2026 du responsable du projet) : bypassCSP dans la seule config
  *   du module, CSP de production inchangée ; vers le faux serveur, seul l'appel getUser du navigateur passe le filet, avec
- *   CORS pour l'origine des parcours seulement, et aucune erreur de CSP n'est plus admise.
+ *   CORS pour l'origine des parcours seulement. Contrepartie, écrite dans la config et dans testing.md : Chromium n'applique
+ *   plus la CSP et n'en signale aucune violation, ces parcours ne les détectent donc plus. Plus aucun motif de CSP n'est
+ *   admis en console (sans effet tant que l'option reste posée).
  */
 import { createServerClient } from '@supabase/ssr'
 import { spawnSync } from 'child_process'
@@ -395,12 +397,18 @@ describe('configurations Playwright', () => {
     expect(lire('.gitignore').split('\n')).toContain('/playwright-report-judiciaire/')
   })
 
-  it('CSP levée dans ces parcours seulement (décision du 22/12/2026) : bypassCSP dans le « use » de cette config, nulle part ailleurs', () => {
+  it('CSP levée dans ces parcours seulement (décision du 22/12/2026) : bypassCSP dans le « use » de cette config, ni dans la config générale, ni dans les specs et fixtures ; perte de détection écrite', () => {
     expect(configModule).toMatch(/\n {2}use: \{\n(?: {4}.*\n)*? {4}bypassCSP: true,\n/)
     expect(configModule.match(/bypassCSP\s*:/g)).toHaveLength(1)
     expect(generale).not.toContain('bypassCSP')
     // Les specs et fixtures peuvent nommer l'option dans un commentaire, jamais la poser (test.use, newContext…).
     for (const fichier of fichiersE2e) expect(texteE2e(fichier), fichier).not.toMatch(/bypassCSP\s*:/)
+    // Hors des tests, les outils scripts/administrateur-judiciaire/verification/ (capture, explore, scenario) posent aussi
+    // bypassCSP depuis le 30/09/2026 (serveur de développement) : ce contrôle ne les couvre pas.
+    // Avec bypassCSP, Chromium n'applique plus la CSP et n'en signale aucune violation : cette perte est écrite à côté de
+    // l'option et dans les règles de test.
+    expect(configModule).toContain('ne détectent plus les violations de CSP')
+    expect(lire('.claude/rules/testing.md')).toContain('ne détectent plus les violations de CSP')
   })
 
   it('un test qui ne passe qu’au nouvel essai fait échouer le job (les nouveaux essais ne servent qu’aux traces)', () => {
@@ -524,7 +532,7 @@ describe('fixtures communes (e2e-judiciaire/fixtures.ts)', () => {
     )
   })
 
-  it('aucune erreur de CSP admise en console : la CSP est levée (bypassCSP), une violation ferait échouer le parcours', () => {
+  it('plus aucun motif de CSP admis en console (sans effet tant que bypassCSP est posé : Chromium ne signale alors aucune violation)', () => {
     expect(source).toContain('const ERREURS_CONSOLE_ADMISES')
     expect(source).not.toMatch(/Content Security Policy/i)
   })
