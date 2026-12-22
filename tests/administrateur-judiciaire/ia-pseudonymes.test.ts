@@ -359,9 +359,11 @@ describe('pseudonymiserNoms — cas limites', () => {
   })
 
   it('nom contenu dans un autre mot : jamais remplacé', () => {
-    for (const texte of ['Fissure au Rocher', 'La Brocante du hall', 'Livraison à Roc-sur-Mer', 'Les Kervaliecs du quartier', 'Rocheville']) {
+    for (const texte of ['Fissure au Rocher', 'La Brocante du hall', 'Livraison à Roc-sur-Mer', 'Rocheville']) {
       expect(question(texte), texte).toBe(texte)
     }
+    // Reprise du 22/12/2026 : le pluriel d'un nom de famille est lu par le contrôle final, l'envoi est refusé.
+    expect(question('Les Kervaliecs du quartier')).toBe(REFUS)
     expect(question('Relancer Roc et M. Roc')).toBe(REFUS)
   })
 
@@ -740,8 +742,8 @@ describe('pseudonymiserAvecRepertoire — corrections de la relecture du 19/12/2
     expect(lire('Dépannage ascenseur. Service de nettoyage. Centre de tri, relation suivie, clients absents.')).toBe(
       'Dépannage ascenseur. Service de nettoyage. Centre de tri, relation suivie, clients absents.',
     )
-    // Limite écrite (L7) : le libellé entier reste remplacé.
-    expect(lire('Appeler le service dépannage')).toBe('Appeler le Personne 1')
+    // Reprise du 22/12/2026 : un libellé sans mot propre n'est plus remplacé dans un texte (il abîmait une phrase ordinaire).
+    expect(lire('Appeler le service dépannage')).toBe('Appeler le service dépannage')
   })
 
   it('texte collé depuis un PDF : ligature (« ﬀ », « ﬁ ») et césure invisible dans un nom, reconnus ; le contrôle final lit de même', () => {
@@ -987,9 +989,10 @@ describe('pseudonymiserAvecRepertoire — corrections du contrôle du 19/12/2026
       ['Jean Duffour2026.pdf', 'Copropriétaire 1 2026.pdf'],
       ['2026Jean Duffour', '2026 Copropriétaire 1'],
       ['12duffour_jean34', '12 Copropriétaire 1 34'],
-      ['Lostanvec2026', 'Prestataire 1 2026'],
       ['Devis Plomberie 2000.pdf', 'Devis Prestataire 1.pdf'],
     ]
+    // Reprise du 22/12/2026 : un prestataire d'un seul mot n'est plus remplacé dans un texte ; cité, il fait refuser l'envoi.
+    expect(lire('Lostanvec2026')).toBe(REFUS)
     for (const [texte, attendu] of cas) {
       expect(lire(texte), texte).toBe(attendu)
       expect(refuse(repertoire, { texte: lire(texte) }), texte).toBe(false)
@@ -1105,7 +1108,9 @@ describe('pseudonymiserAvecRepertoire — corrections du tour 2 du 19/12/2026 (f
 
   it('jeton d’une adresse masquée (« <email:3edf9a01> ») : jamais relu, ni par le remplacement ni par le contrôle final', () => {
     const { repertoire, lire, aller } = lireAvec({ prestataires: ['EDF', 'Plomberie 2000'] })
-    expect(lire('Écrire à <email:3edf9a01> ; EDF relance')).toBe('Écrire à <email:3edf9a01> ; Prestataire 1 relance')
+    // Reprise du 22/12/2026 : « EDF », prestataire d'un seul mot, n'est plus remplacé ; cité hors du jeton, il fait refuser l'envoi.
+    expect(lire('Écrire à <email:3edf9a01> ; EDF relance')).toBe(REFUS)
+    expect(lire('Écrire à <email:3edf9a01> demain')).toBe('Écrire à <email:3edf9a01> demain')
     expect(lire('<phone:0edf0000><iban:edf00000><address:1edf2edf>')).toBe('<phone:0edf0000><iban:edf00000><address:1edf2edf>')
     expect(refuse(repertoire, { texte: 'Écrire à <email:3edf9a01>' })).toBe(false)
     expect(refuse(repertoire, { texte: 'Écrire à 3edf9a01' })).toBe(true)
@@ -1410,9 +1415,11 @@ describe('pseudonymiserAvecRepertoire — corrections du tour 3 du 19/12/2026', 
     }
     // Limites L1 qui restent : octet ou entité d'une lettre entre les deux mots (ils forment un seul mot avec une lettre
     // étrangère) ; « ℃ », qui se lit « °C », colle un « C » au second mot d'un payeur de relevé, dont un mot seul ne bloque pas.
-    for (const texte of ['ondine%C3%A9kervaliec', 'ondine&#233;kervaliec', 'TREVOUX\u2103YANNIG']) {
+    for (const texte of ['TREVOUX\u2103YANNIG']) {
       expect(lire(texte), JSON.stringify(texte)).toBe(texte)
     }
+    // Reprise du 22/12/2026 : le texte brut est lu aussi ; l'octet ou l'entité y sépare les deux mots, le nom de famille bloque.
+    for (const texte of ['ondine%C3%A9kervaliec', 'ondine&#233;kervaliec']) expect(lire(texte), JSON.stringify(texte)).toBe(REFUS)
   })
 
   it('deux personnes citées par leur prénom, reliées par « & », « / », « + » ou une virgule : jamais fondues en une troisième ; l’envoi est refusé', () => {
@@ -1447,5 +1454,63 @@ describe('pseudonymiserAvecRepertoire — corrections du tour 3 du 19/12/2026', 
       expect(refuse(repertoire, { texte }), texte).toBe(false)
     }
     expect(lire('Roc Marine SARL a livré ; Glénan Azur a payé')).toBe('Prestataire 1 a livré ; Copropriétaire 1 a payé')
+  })
+})
+
+/** Reprise du 22/12/2026 : formes retirées du remplacement parce qu'elles abîmaient du texte ordinaire ou un nom protégé. */
+describe('pseudonymes — reprise du tour « bloquer si doute » : un texte ordinaire n’est pas réécrit', () => {
+  const avec = (noms: Partial<NomsConnus>) => {
+    const repertoire = creerRepertoireNoms({ ...VIDE, ...noms })
+    return { repertoire, lire: lecteur(repertoire), aller: (message: string) => pseudonymiserAvecRepertoire({ message }, repertoire) }
+  }
+
+  it('nom protégé cité tel qu’il est enregistré : mis à l’abri, même s’il porte le nom entier d’une fiche (I5)', () => {
+    const { lire, aller } = avec({ coproprietaires: ['Jean Moulin'], prestataires: ['Roc Marine SARL'], proteges: ['Résidence Jean Moulin', 'Résidence Roc Marine SARL'] })
+    for (const texte of ['AG de la Résidence Jean Moulin', 'résidence jean moulin : fuite', 'Devis pour la Résidence Roc Marine SARL']) expect(lire(texte), texte).toBe(texte)
+    expect(lire('Jean Moulin habite la Résidence Jean Moulin')).toBe('Copropriétaire 1 habite la Résidence Jean Moulin')
+    const { donnees, retablir } = aller('Jean Moulin habite la Résidence Jean Moulin')
+    expect(retablir(donnees.message)).toBe('Jean Moulin habite la Résidence Jean Moulin')
+    // Hors du nom protégé, le nom cité en deux mots séparés par une virgule n'est pas une forme sûre : refus.
+    expect(lire('jean, moulin')).toBe(REFUS)
+  })
+
+  it('prestataire d’un seul mot : jamais remplacé dans un texte (ce peut être un mot ordinaire) ; cité, il fait refuser l’envoi', () => {
+    const { lire, aller } = avec({ prestataires: ['Horizon', 'EDF', 'A.B.C.'], proteges: ['Résidence Horizon'] })
+    expect(lire('AG de la Résidence Horizon ; vue jusqu’à l’horizon.')).toBe('AG de la Résidence Horizon ; vue jusqu’à l’horizon.')
+    for (const texte of ['EDF relance', 'devis edf', 'Devis ABC reçu', 'Devis A.B.C. reçu']) expect(lire(texte), texte).toBe(REFUS)
+    // « Horizon » seul est aussi la copropriété citée sans « Résidence » : il part (limite L7).
+    expect(lire('Horizon a livré')).toBe('Horizon a livré')
+    // Son champ de nom, lui, est remplacé en entier (étape 0).
+    expect(aller('EDF').donnees.message).toBe('Prestataire 1')
+  })
+
+  it('civilité devant le nom de famille d’un copropriétaire qui est aussi un prestataire d’un seul mot : la personne, pas l’entreprise', () => {
+    const { aller } = avec({ coproprietaires: ['Jean Moulin'], prestataires: ['Moulin'] })
+    const { donnees, retablir } = aller('Mme Moulin a payé.')
+    expect(donnees.message).toBe('Copropriétaire 1 a payé.')
+    expect(retablir(donnees.message)).toBe('Jean Moulin a payé.')
+  })
+
+  it('raison sociale faite de mots de métier : remplacée avec sa forme juridique seulement', () => {
+    const { lire } = avec({ prestataires: ['Sécurité Incendie SAS', 'Atelier Brumaire SARL'] })
+    expect(lire('Contrôle annuel de la sécurité incendie')).toBe('Contrôle annuel de la sécurité incendie')
+    expect(lire('Sécurité Incendie SAS passe jeudi ; Atelier Brumaire aussi')).toBe('Prestataire 1 passe jeudi ; Prestataire 2 aussi')
+  })
+
+  it('source secondaire dont le libellé n’a aucun mot propre (« Service dépannage ») : remplacée dans son champ seulement', () => {
+    const { lire, aller } = avec({ complets: [{ role: 'Personne', nom: 'Service dépannage' }, { role: 'Personne', nom: 'Accueil travaux' }] })
+    for (const texte of ['Appeler le Service dépannage', 'le service dépannage est fermé', 'accueil des travaux']) expect(lire(texte), texte).toBe(texte)
+    expect(aller('Service dépannage').donnees.message).toBe('Personne 1')
+  })
+
+  it('civilité suivie d’une fonction ou d’un repère de l’immeuble : ce n’est pas une personne', () => {
+    const { lire } = avec({})
+    const intacts = [
+      'Bâtiment M Escalier B', 'M. Le Président ouvre la séance', 'Mme La Présidente lève la séance', 'M. le Maire a répondu', 'Me Le Notaire a signé',
+      'Cage M Porte 3', 'Lot M Cave 12', 'M. LE PRÉSIDENT OUVRE LA SÉANCE',
+    ]
+    for (const texte of intacts) expect(lire(texte), texte).toBe(texte)
+    // Un nom à particule reste lu, comme un nom de famille qui est aussi un repère après une civilité à point.
+    expect(lire('M. Le Goffic a écrit ; M Velasque aussi ; Mme Porte a appelé')).toBe('Personne 1 a écrit ; Personne 2 aussi ; Personne 3 a appelé')
   })
 })

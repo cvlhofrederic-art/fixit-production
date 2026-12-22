@@ -9,10 +9,13 @@ import {
   LISTES,
   MEMES_PERSONNES,
   NOMS_CORPUS,
+  NOMS_REALISTES,
   ORDINAIRES,
+  PHRASES_REALISTES,
   PLACES,
   formesDe,
   pseudonymesDans,
+  retabliAttendu,
   secretsDans,
   serrer,
 } from './corpus-pseudonymes'
@@ -24,6 +27,7 @@ import { contientNomComplet, creerRepertoireNoms, pseudonymiserAvecRepertoire } 
  * bloque. Les adresses e-mail sont masquées par la couche d'envoi : elles sont lues par ia-envoi-corpus.test.tsx.
  */
 
+const TOUTES = FICHES
 const repertoire = creerRepertoireNoms(NOMS_CORPUS)
 const lire = (message: string) => pseudonymiserAvecRepertoire({ message }, repertoire)
 /** Vrai si la couche d'envoi refuserait ces données : nom complet resté lisible, ou signalement du contrôle final. */
@@ -53,7 +57,8 @@ describe('corpus des pseudonymes — module pur', () => {
         if (forme.issue !== 'remplacé') continue
         if (fuite) echecs.push(`I1, forme sûre non remplacée — ${ou}`)
         if (refusee) echecs.push(`I4, forme sûre refusée après remplacement — ${ou}`)
-        if (!serrer(retablir(donnees.message)).includes(forme.rend)) echecs.push(`I2, « ${retablir(donnees.message)} » — ${ou}`)
+        // I2 : la phrase rétablie entière, pas seulement le nom (un mot ajouté ou perdu autour du nom serait vu).
+        if (serrer(retablir(donnees.message)) !== retabliAttendu(phrase, forme)) echecs.push(`I2, « ${retablir(donnees.message)} » — ${ou}`)
       }
     }
     expect(echecs).toEqual([])
@@ -62,6 +67,8 @@ describe('corpus des pseudonymes — module pur', () => {
   it('I3 : chaque fiche a son pseudonyme, quelles que soient la casse et la jointure ; il rend son nom', () => {
     const jointures = [' ', '-', '_', '.']
     const casses = [(t: string) => t, (t: string) => t.toUpperCase(), (t: string) => t.toLowerCase()]
+    // Une fiche sans forme sûre (prestataire d'un seul mot) n'est jamais remplacée dans un texte.
+    const FICHES = TOUTES.filter(({ graphies }) => graphies.length > 0)
     for (const jointure of jointures) {
       for (const casse of casses) {
         const segments = FICHES.map((fiche) => AU_MILIEU(casse(fiche.graphies[0].join(jointure))))
@@ -151,7 +158,26 @@ describe('corpus des pseudonymes — module pur', () => {
         `si tout mot propre d'une raison sociale bloquait seul : ${taux(toutMotSecondaire)}`,
     )
     // Chiffres figés : les changer, c'est changer la règle (README, points à valider).
-    expect({ refusees, avecPrenoms, toutMotSecondaire }).toEqual({ refusees: 13, avecPrenoms: 18, toutMotSecondaire: 23 })
+    expect({ total, refusees, avecPrenoms, toutMotSecondaire }).toEqual({ total: 68, refusees: 15, avecPrenoms: 20, toutMotSecondaire: 25 })
+  })
+
+  it('faux refus, base réaliste (les 40 noms de famille les plus portés) : mesure rapportée au référent métier', () => {
+    const realiste = creerRepertoireNoms(NOMS_REALISTES)
+    const refus = new Map<string, number>()
+    let refusees = 0
+    for (const texte of PHRASES_REALISTES) {
+      const { donnees } = pseudonymiserAvecRepertoire({ message: texte }, realiste)
+      // Jamais altérée : au pire, refusée.
+      expect(donnees.message).toBe(texte)
+      const mots = motsEnCause(realiste, donnees).filter(bloque).map(({ mot }) => mot)
+      if (mots.length > 0) refusees += 1
+      for (const mot of mots) refus.set(mot, (refus.get(mot) ?? 0) + 1)
+    }
+    console.info(`[faux refus, base réaliste] ${refusees}/${PHRASES_REALISTES.length} (${Math.round((100 * refusees) / PHRASES_REALISTES.length)} %) : ${JSON.stringify(Object.fromEntries(refus))}`)
+    // Chiffres figés : ce sont ceux du point P1-g (README, corps de la PR).
+    expect({ refusees, mots: Object.fromEntries(refus) }).toEqual({ refusees: 10, mots: { Petit: 4, Blanc: 3, Fontaine: 1, Roux: 1, Bonnet: 1 } })
+    // Un texte libre de la base qui porte un tel mot fait refuser toute question, même « Bonjour ».
+    expect(motsEnCause(realiste, { message: 'Bonjour', contexte: { notificationsRecentes: [{ description: 'Fuite dans le petit local vélos' }] } }).filter(bloque)).toEqual([{ mot: 'Petit', regle: 'mot' }])
   })
 
   it.each(LIMITES.map((limite) => [limite.limite, limite.quoi, limite] as const))('limite attendue %s — %s', (_numero, _quoi, { texte, envoye }) => {
@@ -174,7 +200,8 @@ describe('corpus des pseudonymes — module pur', () => {
   it('durée : le corpus du module tient en quelques secondes', () => {
     const duree = performance.now() - debut
     console.info(`[corpus des pseudonymes, module pur] ${cas} cas en ${Math.round(duree)} ms`)
-    expect(cas).toBeGreaterThan(25_000)
-    expect(duree).toBeLessThan(30_000)
+    expect(cas).toBeGreaterThan(50_000)
+    // Mesuré seul : 15 s pour 53 000 cas (chaque texte est lu sous plusieurs lectures). Borne large pour la suite entière.
+    expect(duree).toBeLessThan(40_000)
   })
 })

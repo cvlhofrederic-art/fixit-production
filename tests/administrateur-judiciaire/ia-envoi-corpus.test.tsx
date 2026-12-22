@@ -14,6 +14,7 @@ import {
   ORDINAIRES,
   formesDe,
   pseudonymesDans,
+  retabliAttendu,
   secretsDans,
   serrer,
   type FicheCorpus,
@@ -49,7 +50,7 @@ async function remplirBase(): Promise<void> {
   }
   const contacts = [
     ...nomsDe('contact avec civilité').map((nom) => ({ nom, civilite: 'Madame', fonction: 'Gérante' })),
-    ...nomsDe('contact sans civilité').map((nom) => ({ nom, fonction: 'Dépannage' })),
+    ...[...nomsDe('contact sans civilité'), ...FIGURANTS.contactsSansCivilite].map((nom) => ({ nom, fonction: 'Dépannage' })),
   ]
   for (const [i, nom] of [...nomsDe('prestataire'), ...FIGURANTS.prestataires].entries()) {
     await poser('prestataires', { id: `pr${rang(i)}`, nom, metier: 'Couvreur', ville: 'Morlaix', siret: '', fiche: { contacts: i === 0 ? contacts : [] } })
@@ -57,6 +58,8 @@ async function remplirBase(): Promise<void> {
   await poser('coproprietes', { id: 'c1', code: 'RM', nom: 'Résidence Roc-sur-Mer', adresse: '', nbLots: 40 })
   await poser('coproprietes', { id: 'c2', code: 'LT', nom: 'Résidence Les Tilleuls', adresse: '', nbLots: 12 })
   await poser('coproprietes', { id: 'c3', code: 'GM', nom: 'Résidence Goélette Marine', adresse: '', nbLots: 8 })
+  await poser('coproprietes', { id: 'c4', code: 'AM', nom: 'Résidence Armel Moulin', adresse: '', nbLots: 8 })
+  await poser('coproprietes', { id: 'c5', code: 'HO', nom: 'Résidence Horizon', adresse: '', nbLots: 8 })
   await poser('mandats', { id: 'm1', coproprieteId: 'c1', tribunal: 'Tribunal judiciaire de Morlaix', motif: '' })
   for (const [i, payeur] of [...nomsDe('payeur de relevé'), ...FIGURANTS.payeurs].entries()) {
     await poser('ecritures', { id: `e${rang(i)}`, journalId: 'j1', libelle: 'VIR', releve: { releveId: 'r1', payeur, beneficiaire: null } })
@@ -103,7 +106,9 @@ const CANAUX: readonly Canal[] = [
     lignes: (corps) => texteDe(corps.texte).split('\n'),
   },
   {
-    nom: 'texte du projet de PV', route: 'outils', phrase: (nom) => `Désignation de ${nom} comme scrutateur`,
+    // Pas de « de » devant le nom : le rétablissement l'élide selon l'initiale (essayé dans ia-pseudonymes.test.ts), et
+    // l'invariant I2 compare ici la ligne entière.
+    nom: 'texte du projet de PV', route: 'outils', phrase: (nom) => `Scrutateur désigné : ${nom}, à l’unanimité`,
     corps: (lignes) => ({ tache: 'redaction-pv', copropriete: 'Résidence Roc-sur-Mer', dateDuJour: '2026-06-04', resolutions: lignes, contexte: { mandat: { motif: 'Carence du syndic' } } }),
     lignes: (corps) => listeDe(corps.resolutions).map(texteDe),
   },
@@ -119,16 +124,18 @@ const tenter = (route: RouteIA, corps: Record<string, unknown>): Promise<Reponse
   })
 
 /** I1 et I2 sur une ligne envoyée ; rend les manquements. */
-function controler(forme: Forme, origine: string, envoyee: string, retablir: (texte: string) => string): string[] {
+function controler(forme: Forme, phrase: (nom: string) => string, origine: string, envoyee: string, retablir: (texte: string) => string): string[] {
   const ou = `${forme.libelle} : « ${origine} » → « ${envoyee} »`
   const echecs: string[] = []
   if (secretsDans(forme.secrets, envoyee).length > 0) echecs.push(`I1, parti en clair — ${ou}`)
   const retabli = retablir(envoyee)
-  const rendu = forme.email ? retabli === origine : serrer(retabli).includes(forme.rend)
+  // I2 : la ligne rétablie entière, pas seulement le nom.
+  const rendu = forme.email ? retabli === origine : serrer(retabli) === retabliAttendu(phrase, forme)
   if (!rendu) echecs.push(`I2, « ${retabli} » — ${ou}`)
   return echecs
 }
 
+const TOUTES = FICHES
 const formesParFiche = FICHES.map((fiche) => [fiche.nom, fiche, formesDe(fiche)] as const)
 
 describe('corpus des pseudonymes — envoi réel, fetch espionné', () => {
@@ -171,7 +178,7 @@ describe('corpus des pseudonymes — envoi réel, fetch espionné', () => {
       attendreMarqueur({ url: '', corps, signal: null })
       const envoyees = canal.lignes(corps)
       expect(envoyees).toHaveLength(origines.length)
-      for (const [i, forme] of sures.entries()) echecs.push(...controler(forme, origines[i], envoyees[i], envoi.retablir).map((echec) => `${canal.nom} — ${echec}`))
+      for (const [i, forme] of sures.entries()) echecs.push(...controler(forme, canal.phrase, origines[i], envoyees[i], envoi.retablir).map((echec) => `${canal.nom} — ${echec}`))
       if (secretsDans(fiche.secrets, corps).length > 0 && echecs.length === 0) echecs.push(`I1, secret dans le corps posté (${canal.nom})`)
     }
     expect(echecs).toEqual([])
@@ -240,6 +247,8 @@ describe('corpus des pseudonymes — envoi réel, fetch espionné', () => {
 
   it('I3 : dans chaque canal, chaque fiche a son pseudonyme et il rend son nom', async () => {
     const { appels } = espionnerFetch()
+    // Une fiche sans forme sûre (prestataire d'un seul mot) n'est jamais remplacée dans un texte : elle fait refuser l'envoi.
+    const FICHES = TOUTES.filter(({ graphies }) => graphies.length > 0)
     for (const canal of CANAUX) {
       const { retablir } = await posterIA(canal.route, canal.corps(FICHES.map(({ nom }) => canal.phrase(nom))))
       const pseudonymes = canal.lignes(appels.at(-1)?.corps ?? {}).map(pseudonymesDans)
@@ -303,7 +312,7 @@ describe('corpus des pseudonymes — envoi réel, fetch espionné', () => {
     const erreur = (await posterIA('agent', { agent: 'lea', message: 'Relance Kervaliec, puis yves-marie' }).then(() => null, (err: unknown) => err)) as ErreurPreparationLocale
     expect(erreur).toBeInstanceOf(ErreurPreparationLocale)
     expect(erreur.motsEnCause).toEqual(['Kervaliec', 'Yves Marie'])
-    expect(precisionEnvoiRefuse(erreur)).toBe(' Rien n’a été envoyé, à cause d’un nom de la base resté lisible : « Kervaliec », « Yves Marie ». Écrivez le nom complet, ou la civilité devant le nom.')
+    expect(precisionEnvoiRefuse(erreur)).toBe(' Rien n’a été envoyé : « Kervaliec », « Yves Marie » sont aussi des noms de la base. Reformulez, ou écrivez le nom complet ou la civilité devant le nom.')
     expect(precisionEnvoiRefuse(new ErreurPreparationLocale('noms'))).toBe('')
     expect(precisionEnvoiRefuse(new Error('réseau'))).toBe('')
     for (const trace of [erreur.message, String(erreur), JSON.stringify(erreur), JSON.stringify(Object.entries(erreur)), erreur.stack ?? '']) {
@@ -332,8 +341,8 @@ describe('corpus des pseudonymes — envoi réel, fetch espionné', () => {
   it('durée : le corpus de l’envoi tient en quelques secondes', () => {
     const duree = performance.now() - debut
     console.info(`[corpus des pseudonymes, envoi réel] ${cas} cas en ${Math.round(duree)} ms`)
-    expect(cas).toBeGreaterThan(40_000)
-    // Borne large : la suite entière du module charge la machine.
+    expect(cas).toBeGreaterThan(90_000)
+    // Mesuré seul : 22 s pour 96 000 cas. Borne large : la suite entière du module charge la machine.
     expect(duree).toBeLessThan(60_000)
   })
 })

@@ -20,7 +20,7 @@ import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
 import { oublierNomsConnus } from '@/lib/administrateur-judiciaire/db/noms-connus'
 import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { ajDb } from '@/lib/administrateur-judiciaire/db/schema'
-import { ErreurPreparationLocale, posterIA } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
+import { ErreurPreparationLocale, posterIA, precisionEnvoiRefuse } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
 import * as pseudonymes from '@/lib/administrateur-judiciaire/ia/pseudonymes'
 import { CLE_LIAISON_COPRO_AJ } from '@/lib/liaison-copro-aj/stockage'
 
@@ -220,6 +220,60 @@ describe('posterIA — pseudonymes posés dans le navigateur', () => {
       expect(`${(erreur as Error).message} ${(erreur as Error).stack} ${JSON.stringify(erreur)}`).not.toMatch(/vaudrimey/i)
     }
     expect(espion).not.toHaveBeenCalled()
+  })
+
+  it('champs envoyés tels quels (reprise du 22/12/2026) : agent, tâche et date ont une forme imposée ; le nom des copropriétés est relu ; rien ne part sinon', async () => {
+    const { espion, appels } = espionnerFetch()
+    const refuses: ReadonlyArray<Record<string, unknown>> = [
+      { agent: 'Kervaliec', message: 'Bonjour' },
+      { agent: 'lea', tache: 'relance Kervaliec', message: 'Bonjour' },
+      { tache: 'analyse-devis', texte: 'Devis', dateDuJour: 'Kervaliec' },
+      { tache: 'analyse-devis', texte: 'Devis', dateDuJour: { jour: 'Kervaliec' } },
+      { tache: 'redaction-pv', copropriete: 'Résidence Kervaliec', resolutions: [], dateDuJour: '2026-06-04' },
+      { tache: 'redaction-pv', copropriete: { nom: 'Ondine Kervaliec' }, resolutions: [], dateDuJour: '2026-06-04' },
+      { tache: 'saisie-facture', fichier: 'data:application/pdf;base64,JVBERi0xLjQK', coproprietes: [{ nom: 'Chez Kervaliec', adresse: '3 rue des Ajoncs' }] },
+      { tache: 'saisie-facture', fichier: 'data:application/pdf;base64,JVBERi0xLjQK', coproprietes: ['Ondine Kervaliec'] },
+    ]
+    for (const envoi of refuses) {
+      const erreur = await posterIA('agent' in envoi ? 'agent' : 'outils', envoi).then(() => null, (err: unknown) => err)
+      expect(erreur, JSON.stringify(envoi)).toBeInstanceOf(ErreurPreparationLocale)
+      expect((erreur as ErreurPreparationLocale).etape).toBe('controle')
+    }
+    expect(espion).not.toHaveBeenCalled()
+    // Formes admises : identifiant, date du jour ou horodatage, nom protégé d'une copropriété (même s'il porte un prénom de la base).
+    await posterIA('agent', { agent: 'lea', message: 'Bonjour', dateDuJour: '2026-06-04T08:30:00.000Z' })
+    await posterIA('outils', { tache: 'redaction-pv', copropriete: "Les Jardins d'Ondine", resolutions: [], dateDuJour: '2026-06-04' })
+    expect(appels).toHaveLength(2)
+  })
+
+  it('valeur qui s’écrit autrement qu’elle ne se lit (« toJSON ») : c’est le corps écrit qui est contrôlé, puis posté tel quel', async () => {
+    const { espion } = espionnerFetch()
+    const sournoise = { toJSON: () => 'Kervaliec a signé' }
+    for (const envoi of [
+      { agent: 'lea', message: 'Bonjour', contexte: { note: sournoise } },
+      { tache: 'redaction-pv', copropriete: sournoise, resolutions: [], dateDuJour: '2026-06-04' },
+      { agent: sournoise, message: 'Bonjour' },
+    ]) {
+      const erreur = await posterIA('agent' in envoi ? 'agent' : 'outils', envoi).then(() => null, (err: unknown) => err)
+      expect(erreur, JSON.stringify(envoi)).toBeInstanceOf(ErreurPreparationLocale)
+    }
+    expect(espion).not.toHaveBeenCalled()
+  })
+
+  it('refus : l’écran sait où le mot a été lu (question, conversation, texte de la base), et le conseil suit', async () => {
+    espionnerFetch()
+    const refus = async (envoi: Record<string, unknown>) => (await posterIA('agent', envoi).then(() => null, (err: unknown) => err)) as ErreurPreparationLocale
+    const saisie = await refus({ agent: 'lea', message: 'Vaudrimey a signé', historique: [{ role: 'user', content: 'Trévignon aussi' }] })
+    expect([saisie.origine, saisie.motsEnCause]).toEqual(['saisie', ['Vaudrimey']])
+    const conversation = await refus({ agent: 'lea', message: 'Et ensuite ?', historique: [{ role: 'user', content: 'Vaudrimey a signé' }], contexte: { note: 'Trévignon' } })
+    expect([conversation.origine, conversation.motsEnCause]).toEqual(['conversation', ['Vaudrimey']])
+    expect(precisionEnvoiRefuse(conversation)).toBe(' Rien n’a été envoyé : « Vaudrimey » est aussi un nom de la base. Il figure plus haut dans la conversation : commencez une nouvelle conversation.')
+    const base = await refus({ agent: 'lea', message: 'Bonjour', contexte: { notificationsRecentes: [{ description: 'Vaudrimey et Trévignon rappellent' }] } })
+    expect(base.origine).toBe('base')
+    expect(precisionEnvoiRefuse(base)).toBe(
+      ' Rien n’a été envoyé : « Vaudrimey », « Trévignon » sont aussi des noms de la base. Ils figurent dans un texte de la base joint à la question (tâche, notification, échéance) : modifiez ce texte.',
+    )
+    expect(JSON.stringify(base)).not.toMatch(/vaudrimey|base/i)
   })
 
   it('noms de l’écran : remplacés même absents de la base, sous leurs formes sûres ; le nom de famille seul fait refuser l’envoi', async () => {
@@ -467,7 +521,7 @@ describe('Alfredo — expéditeur et fil du courriel', () => {
     })
     expect(await screen.findByText('Brouillon inchangé')).toBeInTheDocument()
     expect(
-      screen.getByText('Alfredo (IA) est momentanément indisponible. Rien n’a été envoyé, à cause d’un nom de la base resté lisible : « Trévignon ». Écrivez le nom complet, ou la civilité devant le nom.'),
+      screen.getByText('Alfredo (IA) est momentanément indisponible. Rien n’a été envoyé : « Trévignon » est aussi un nom de la base. Il figure dans un texte de la base joint à la question (tâche, notification, échéance) : modifiez ce texte.'),
     ).toBeInTheDocument()
     expect(espion).not.toHaveBeenCalled()
   })
@@ -483,9 +537,38 @@ describe('Alfredo — expéditeur et fil du courriel', () => {
       fireEvent.submit(question.closest('form') as HTMLFormElement)
     })
     expect(
-      await screen.findByText('Fixy (IA) est momentanément indisponible : réponse type affichée. Rien n’a été envoyé, à cause d’un nom de la base resté lisible : « Mercier ». Écrivez le nom complet, ou la civilité devant le nom.'),
+      await screen.findByText('Fixy (IA) est momentanément indisponible : réponse type affichée. Rien n’a été envoyé : « Mercier » est aussi un nom de la base. Reformulez, ou écrivez le nom complet ou la civilité devant le nom.'),
     ).toBeInTheDocument()
     expect(espion).not.toHaveBeenCalled()
+  })
+
+  it('page d’un agent, question refusée puis récrite avec la civilité : le tour refusé ne repart pas, la question récrite part (reprise du 22/12/2026)', async () => {
+    const { appels } = espionnerFetch(() => ({ text: 'Rien à signaler.' }))
+    await act(async () => {
+      render(<ToastProvider><FixyModule /></ToastProvider>)
+    })
+    const question = screen.getByRole('textbox', { name: 'Question à Fixy — Assistant du mandat' }) as HTMLInputElement
+    const poser = async (texte: string) => {
+      fireEvent.change(question, { target: { value: texte } })
+      await act(async () => {
+        fireEvent.submit(question.closest('form') as HTMLFormElement)
+      })
+    }
+    await poser('Où en est Mercier ?')
+    await screen.findByText(/« Mercier » est aussi un nom de la base/)
+    expect(appels).toHaveLength(0)
+    // La question refusée reste à l'écran, mais ni elle ni la réponse affichée à sa place ne sont renvoyées.
+    expect(screen.getByText('Où en est Mercier ?')).toBeInTheDocument()
+    await poser('Où en est Mme Mercier ?')
+    expect(await screen.findByText('Rien à signaler.')).toBeInTheDocument()
+    expect(appels).toHaveLength(1)
+    expect(appels[0].corps.historique).toEqual([])
+    expect(replier(JSON.stringify(appels[0].corps))).not.toContain('mercier')
+    // Le tour suivant reprend le tour envoyé, et lui seul.
+    await poser('Et ensuite ?')
+    expect(appels).toHaveLength(2)
+    expect(appels[1].corps.historique).toHaveLength(2)
+    expect(replier(JSON.stringify(appels[1].corps))).not.toContain('mercier')
   })
 
   it('expéditeur absent de la base (nom de l’écran) : remplacé lui aussi', async () => {
@@ -597,7 +680,7 @@ describe('outils IA — devis, procès-verbal et facture passent par la couche d
     expect(erreur).toMatchObject({ statut: 0, code: 'preparation_locale' })
     expect(`${(erreur as Error).message} ${JSON.stringify(erreur)}`).not.toMatch(/kervaliec|brumaire/i)
     expect(messageErreurOutilIA(erreur)).toBe(
-      'L’assistant IA est momentanément indisponible. Rien n’a été envoyé, à cause d’un nom de la base resté lisible : « Brumaire », « Kervaliec ». Écrivez le nom complet, ou la civilité devant le nom.',
+      'L’assistant IA est momentanément indisponible. Rien n’a été envoyé : « Brumaire », « Kervaliec » sont aussi des noms de la base. Reformulez, ou écrivez le nom complet ou la civilité devant le nom.',
     )
   })
 
