@@ -24,7 +24,7 @@ function Ligne({ ligne, isPt }: Readonly<{ ligne: LigneVerifiee; isPt: boolean }
   if (ligne.enPanne) etats.push(isPt ? 'avariada' : 'en panne')
   if (etats.length === 0) etats.push(isPt ? 'presente' : 'présent')
   return (
-    <li style={{ fontSize: 13, color: aSignaler(ligne) ? '#b91c1c' : GRIS }}>
+    <li style={{ fontSize: 13, color: aSignaler(ligne) ? 'var(--tv-red, #b91c1c)' : GRIS }}>
       <span aria-hidden="true">{iconeType(ligne.type)} </span>
       {ligne.nom}{ligne.reference ? ` (${ligne.reference})` : ''}: {etats.join(', ')}
       {ligne.remarque && <span style={{ color: GRIS }}> · « {ligne.remarque} »</span>}

@@ -324,7 +324,12 @@ describe('en-tête de statut-mandat.ts — décision F30', () => {
     expect(decision).toMatch(
       /sort du filtre « Échéance \/ prorogation » et de son nombre, des chiffres « Échéance la plus proche » et « Mission expirée », et de l'alerte/,
     )
-    expect(decision).toMatch(/ses boutons « Demander la prorogation » et « Convoquer l'AG » ne s'affichent plus/)
+    // Réponses du référent métier du 14/12/2026 (#986 · d1 A) : « Demander la prorogation » est retiré de l'écran pour
+    // tous les mandats ; seul « Convoquer l'AG » reste masqué sur un mandat archivé (même phrase qu'estMissionSuivie).
+    expect(decision).toMatch(
+      /son bouton « Convoquer l'AG » ne s'affiche plus \(« Demander la prorogation » est retiré de l'écran pour tous les mandats : réponses du référent métier du 14\/12\/2026, #986 · d1 A\)/,
+    )
+    expect(decision).not.toMatch(/ses boutons « Demander la prorogation » et « Convoquer l'AG »/)
     expect(decision).toMatch(/Il reste dans « Toutes », dans le filtre de son article et dans le nombre de mandats par article/)
     expect(decision).toMatch(/l'automatisation « Notifier les ordonnances en attente » ne le compte plus, comme le filtre/)
     expect(decision).toMatch(/un mandat « Prospect » garde ses pastilles/)

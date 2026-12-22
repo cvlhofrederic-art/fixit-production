@@ -68,6 +68,8 @@ import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
  * sur « Enregistrer », dans la fenêtre d'un compte.
  * Décision du 28/11/2026, #858 · 8, choix A : « Modifier » propose le solde d'ouverture depuis l'ancien solde du premier
  * relevé importé du compte (solde-ouverture-propose.ts) ; le panneau reçoit pour cela les relevés importés de l'écran.
+ * Réponses du référent métier du 14/12/2026, #997 · c1, choix B : apostrophes courbes dans tous les textes du panneau, de
+ * ses fenêtres et de ses toasts, nom de la nature compris (domain/comptes-bancaires.ts) ; un nom saisi s'affiche tel quel.
  */
 
 const MODES = Object.entries(MODES_TENUE_COMPTES) as [ModeTenueComptes, (typeof MODES_TENUE_COMPTES)[ModeTenueComptes]][]
@@ -209,7 +211,7 @@ function TableauComptes({ comptes, ouvrir }: Readonly<{ comptes: readonly Compte
  * (comptes-bancaires-vue.ts), et le bandeau de l'obligation du fonds de travaux le dit (décision du 19/11, #758,
  * point 6). La saisie viendra dans une PR à part.
  */
-const SAISIE_IMMEUBLE_ABSENTE = "La saisie de la destination de l'immeuble n'existe pas encore."
+const SAISIE_IMMEUBLE_ABSENTE = 'La saisie de la destination de l’immeuble n’existe pas encore.'
 
 /**
  * Avertissement d'un compte dont des lignes de relevé sont datées du jour de son solde d'ouverture ou d'avant (décision
@@ -315,7 +317,7 @@ function AlertesComptes({ vue }: Readonly<{ vue: VueComptesBancaires }>) {
       ))}
       {vue.obligationFonds.obligatoire === null && (
         <Alert kind="" icon="info" title="Obligation du fonds de travaux non établie">
-          {`${vue.obligationFonds.motif} ${SAISIE_IMMEUBLE_ABSENTE} Le contrôle « fonds de travaux à ouvrir » n'est donc pas lancé.`}
+          {`${vue.obligationFonds.motif} ${SAISIE_IMMEUBLE_ABSENTE} Le contrôle « fonds de travaux à ouvrir » n’est donc pas lancé.`}
         </Alert>
       )}
       {vue.comptes.map(
@@ -472,7 +474,7 @@ function useEcrituresComptes(copro: CoproprieteVue | undefined, relire: () => vo
         push({
           kind: 'success',
           title: 'Réglage du cabinet enregistré',
-          desc: `${MODES_TENUE_COMPTES[mode].libelle} : s'applique aux mandats sans choix propre.`,
+          desc: `${MODES_TENUE_COMPTES[mode].libelle} : s’applique aux mandats sans choix propre.`,
         })
         relire()
       } catch (erreur) {

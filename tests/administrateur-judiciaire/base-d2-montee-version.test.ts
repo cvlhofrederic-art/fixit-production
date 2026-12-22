@@ -2,7 +2,7 @@ import './fuseau-paris'
 import 'fake-indexeddb/auto'
 import Dexie from 'dexie'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ajDb, NOM_BASE_LOCALE } from '@/lib/administrateur-judiciaire/db/schema'
+import { ajDb } from '@/lib/administrateur-judiciaire/db/schema'
 
 /**
  * Montée de version de la base locale (plan des écrans, § 5.7 et § 5.10 : « à tester sur une base déjà remplie ») : une
@@ -25,7 +25,7 @@ import { ajDb, NOM_BASE_LOCALE } from '@/lib/administrateur-judiciaire/db/schema
 
 /** Ancien code : les blocs version(1) et version(2) de db/schema.ts, recopiés tels quels (fixture). */
 function baseV2(): Dexie {
-  const db = new Dexie(NOM_BASE_LOCALE)
+  const db = new Dexie(ajDb.name)
   db.version(1).stores({
     cabinets: 'id',
     societes: 'id, cabinetId',
@@ -146,7 +146,7 @@ async function contenu(db: Dexie, noms: string[]): Promise<Record<string, unknow
 afterEach(async () => {
   vi.restoreAllMocks()
   ajDb.close()
-  await Dexie.delete(NOM_BASE_LOCALE)
+  await Dexie.delete(ajDb.name)
 })
 
 describe('montée de version 2 → 6 (par les versions 3, 4 et 5) sur une base déjà remplie', () => {

@@ -244,7 +244,8 @@ describe('accueil BTP (pro_societe) — alertes', () => {
     expect(lilas?.style.color).toBe('')
     expect(alertesAffichees(container).some(a => a.includes('Immeuble Lilas'))).toBe(false)
     expect(texte(martin)).not.toBe('Toiture Martin') // suivi du signe d'avertissement
-    expect(martin?.style.color).toBe('rgb(198, 40, 40)')
+    // Rouge du nouveau design par le jeton --tv-red ; le rouge d'avant (#C62828) en repli, donc inchangé en Rétro.
+    expect(martin?.style.color).toBe('var(--tv-red, #C62828)')
   })
 
   it('samedi chômé après une fin le vendredi : ni alerte ni ligne en retard (le retard commence lundi)', async () => {

@@ -26,11 +26,11 @@ import { BLOG_ARTICLES, CITIES, SERVICES, getAllPageCombos } from '@/lib/data/se
 import { DESCRICAO_MAX, SUFIXO_MARCA, TITULO_MAX } from '@/lib/seo/pt-meta'
 import { ENTITE_PT, TELEFONE_PT_TEXTE } from '@/lib/seo/entite-pt'
 import { sitemapsPt, getAllPtSitemapUrls } from '@/lib/sitemap-pt-pages'
-import { DATA_LIGACOES_DISTRITO, DATA_LIGACOES_FACHADAS_TV, DATA_PAGINAS_AGUEDA, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
+import { DATA_AUDITORIA_SEO, DATA_LIGACOES_DISTRITO, DATA_LIGACOES_FACHADAS_TV, DATA_PAGINAS_AGUEDA, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
 import { precosPara, prazoDistritoPara, dataIsoValida } from '@/lib/seo/pt-provas-locais'
 import { chantiersExibidosDistrito, dataModificacaoDistrito, paginasConcelhoDistrito } from '@/lib/data/pt-servicos-distrito'
 import { SERVICOS_CONCELHO } from '@/lib/data/pt-servicos-concelho'
-import { comChantiersGrelha, comFotosEquipa, dataLigacoesGrelhaConcelho } from '@/lib/sitemap-pt-pages'
+import { comAuditoriaSeo, comChantiersGrelha, comFotosEquipa, comPrecosSemFonte, dataLigacoesGrelhaConcelho } from '@/lib/sitemap-pt-pages'
 import provas from '@/data/seo/local-proof.json'
 import { classer, SERVICOS_DISTRITO_SLUGS } from '../../scripts/seo/pt-audit/lib/classer.mjs'
 import { verificarZonaSemListaDeConcelhos } from '../helpers/grelha-cidade-pt'
@@ -269,20 +269,25 @@ describe('sitemap et maillage', () => {
     // /pt/servicos/ : lien et zone de Ponte de Lima (DATA_PONTE_DE_LIMA), puis lien vers Viana do Castelo et résumé des pages
     // de district à quatre distritos (DATA_VIANA_DO_CASTELO), plus récents que la zone.
     for (const chemin of ['/pt/perto-de-mim/telhador/', '/pt/servicos/', '/pt/perto-de-mim/impermeabilizacao/', '/pt/perto-de-mim/pintor/']) {
-      expect(date(chemin), chemin).toBe(comFotosEquipa(chemin, DATA_VIANA_DO_CASTELO))
+      // Hubs : puis la réponse « Quanto custa… » sans prix sans source (comPrecosSemFonte) ; /pt/servicos/ : inchangée.
+      expect(date(chemin), chemin).toBe(comPrecosSemFonte(chemin, comFotosEquipa(chemin, DATA_VIANA_DO_CASTELO)))
     }
     // Le plan du site lie aussi les pages de service d'Águeda : la plus récente des dates, jamais une date antérieure.
     expect(date('/pt/mapa-do-site/')! >= DATA_ZONA_DISTRITOS).toBe(true)
     expect(date('/pt/mapa-do-site/')! >= DATA_PAGINAS_AGUEDA).toBe(true)
-    // Grille du distrito do Porto : lien et ancre inchangés le 28/10/2026, date d'ajout du lien gardée.
-    // Un chantier réel publié sur une page de la grille en avance la date (comChantiersGrelha).
-    expect(date('/pt/servicos/telhador-porto/')).toBe(comChantiersGrelha('telhador', 'porto', dataLigacoesGrelhaConcelho('porto', ['limpeza-de-telhados'])))
-    expect(date('/pt/servicos/telhador-porto/')).toBe(comChantiersGrelha('telhador', 'porto', DATA_LIGACOES_DISTRITO))
-    expect(date('/pt/servicos/impermeabilizacao-baiao/')).toBe(comChantiersGrelha('impermeabilizacao', 'baiao', dataLigacoesGrelhaConcelho('baiao', ['limpeza-de-telhados', 'renovacao-de-fachadas', 'trabalhos-verticais'])))
-    expect(date('/pt/servicos/impermeabilizacao-baiao/')).toBe(comChantiersGrelha('impermeabilizacao', 'baiao', DATA_LIGACOES_FACHADAS_TV))
-    // Grille des distritos de Braga et de Aveiro : liens ajoutés le 28/10/2026.
+    // Grille du distrito do Porto : lien et ancre inchangés le 28/10/2026, date d'ajout du lien gardée (Matosinhos ; la page
+    // telhador du Porto prend la date de l'audit SEO de décembre 2026, qui a changé son titre et son H1).
+    // Un chantier réel publié sur une page de la grille en avance la date (comChantiersGrelha). Puis la réponse « Quanto
+    // custa… » sans prix sans source (comPrecosSemFonte).
+    expect(date('/pt/servicos/telhador-matosinhos/')).toBe(comPrecosSemFonte('/pt/servicos/telhador-matosinhos/', comChantiersGrelha('telhador', 'matosinhos', dataLigacoesGrelhaConcelho('matosinhos', ['limpeza-de-telhados']))))
+    expect(date('/pt/servicos/telhador-matosinhos/')).toBe(comPrecosSemFonte('/pt/servicos/telhador-matosinhos/', comChantiersGrelha('telhador', 'matosinhos', DATA_LIGACOES_DISTRITO)))
+    expect(date('/pt/servicos/telhador-porto/')).toBe(comPrecosSemFonte('/pt/servicos/telhador-porto/', DATA_AUDITORIA_SEO))
+    expect(date('/pt/servicos/impermeabilizacao-baiao/')).toBe(comPrecosSemFonte('/pt/servicos/impermeabilizacao-baiao/', comChantiersGrelha('impermeabilizacao', 'baiao', dataLigacoesGrelhaConcelho('baiao', ['limpeza-de-telhados', 'renovacao-de-fachadas', 'trabalhos-verticais']))))
+    expect(date('/pt/servicos/impermeabilizacao-baiao/')).toBe(comPrecosSemFonte('/pt/servicos/impermeabilizacao-baiao/', comChantiersGrelha('impermeabilizacao', 'baiao', DATA_LIGACOES_FACHADAS_TV)))
+    // Grille des distritos de Braga et de Aveiro : liens ajoutés le 28/10/2026 ; puis l'audit SEO de décembre 2026 sur les pages
+    // dont il a changé le titre (telhador et pedreiro : nouveau qualificatif).
     for (const [metier, cidade] of [['telhador', 'braga'], ['pintor', 'braga'], ['telhador', 'aveiro'], ['pedreiro', 'ovar']]) {
-      expect(date(`/pt/servicos/${metier}-${cidade}/`), `${metier}-${cidade}`).toBe(comChantiersGrelha(metier, cidade, DATA_ZONA_DISTRITOS))
+      expect(date(`/pt/servicos/${metier}-${cidade}/`), `${metier}-${cidade}`).toBe(comPrecosSemFonte(`/pt/servicos/${metier}-${cidade}/`, comAuditoriaSeo(`/pt/servicos/${metier}-${cidade}/`, comChantiersGrelha(metier, cidade, DATA_ZONA_DISTRITOS))))
     }
     for (const chemin of ['/pt/perto-de-mim/eletricista/', '/pt/servicos/canalizador-porto/', '/pt/servicos/canalizador-braga/']) {
       for (const d of [DATA_LIGACOES_DISTRITO, DATA_LIGACOES_FACHADAS_TV, DATA_ZONA_DISTRITOS]) expect(date(chemin), chemin).not.toBe(d)

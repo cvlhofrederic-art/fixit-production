@@ -1,17 +1,21 @@
 // tests/api/administrateur-judiciaire-outils.test.ts
 //
 // Route des outils IA de la succursale Administrateur judiciaire (analyse de devis, projet de PV, lecture de facture) :
-// authentification (rôle syndic ou super admin), validation du corps, contrôle du fichier (type, taille), prompts
-// construits, données personnelles masquées puis rétablies, JSON de saisie normalisé. Claude, Supabase et l'auth
-// sont simulés ; aucun appel réseau.
+// accès réservé au cabinet (super admin vérifié, titulaire d'un cabinet de la liste AJ_CABINETS_AUTORISES, collaborateur
+// actif ; contrôle de lib/administrateur-judiciaire/acces-cabinet-serveur.ts), validation du corps, contrôle du fichier
+// (type, taille), prompts construits, données personnelles masquées puis rétablies, JSON de saisie normalisé. Claude,
+// Supabase et l'auth sont simulés ; aucun appel réseau.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
+import { clientMemoire, nouvelleBase, type BaseMemoire } from './syndic-supabase-memoire'
+import { CAB, MEMBRE, casRefusAccesAJ, comptesAutorises, secretsParDefaut } from './acces-aj-cas'
 
 type Message = { role: string; content: string | Array<{ type: string; text?: string; image_url?: { url: string } }> }
 type ReponseIA = { choices: Array<{ message: { content: string }; finish_reason?: string }>; model: string }
 
 const h = vi.hoisted(() => ({
+  base: null as unknown as BaseMemoire,
   utilisateur: { id: 'u-aj', email: 'admin@exemple.fr', app_metadata: { role: 'super_admin' } } as Record<string, unknown> | null,
   getSecret: vi.fn(async (cle: string): Promise<string> => (cle === 'ANTHROPIC_API_KEY' ? 'cle-factice' : '')),
   claude: vi.fn(
@@ -40,6 +44,11 @@ vi.mock('@/lib/claude', async (orig) => ({
   hasAnthropicKey: vi.fn(async () => !!(await h.getSecret('ANTHROPIC_API_KEY'))),
 }))
 vi.mock('@/lib/langfuse', () => ({ traceAgent: h.traceAgent }))
+vi.mock('@/lib/supabase-server', () => ({ supabaseAdmin: { from: (t: string) => clientMemoire(h.base).from(t) } }))
+
+// isSuperAdmin lit la liste ADMIN_EMAIL au chargement de lib/auth-helpers : posée avant l'import de la route.
+vi.stubEnv('ADMIN_EMAIL', 'admin@exemple.fr')
+vi.stubEnv('ADMIN_EMAIL_2', '')
 
 const { POST } = await import('@/app/api/administrateur-judiciaire/outils/route')
 
@@ -87,7 +96,9 @@ describe('/api/administrateur-judiciaire/outils', () => {
     h.claude.mockClear()
     h.limite.mockClear()
     h.traceAgent.mockClear()
-    h.getSecret.mockImplementation(async (cle: string) => (cle === 'ANTHROPIC_API_KEY' ? 'cle-factice' : ''))
+    h.getSecret.mockImplementation(secretsParDefaut)
+    h.base = nouvelleBase()
+    h.base.lignes.syndic_team_members = [{ cabinet_id: CAB, user_id: MEMBRE, is_active: true }]
   })
 
   describe('trace Langfuse sans contenu (seulement des métadonnées)', () => {
@@ -151,6 +162,22 @@ describe('/api/administrateur-judiciaire/outils', () => {
       expect((await POST(requete({ tache: 'analyse-devis', texte: DEVIS }))).status).toBe(401)
       h.utilisateur = { id: 'u-x', email: 'client@exemple.fr', app_metadata: { role: 'client' } }
       expect((await POST(requete({ tache: 'analyse-devis', texte: DEVIS }))).status).toBe(401)
+      expect(h.claude).not.toHaveBeenCalled()
+    })
+
+    it('accès réservé au cabinet : titulaire d’un cabinet de la liste et collaborateur actif servis', async () => {
+      for (const utilisateur of comptesAutorises) {
+        h.utilisateur = utilisateur
+        expect((await POST(requete({ tache: 'analyse-devis', texte: DEVIS }))).status).toBe(200)
+      }
+      expect(h.claude).toHaveBeenCalledTimes(2)
+    })
+
+    it.each(casRefusAccesAJ(h))('403 sans appel à l’IA : %s', async (_cas, poser) => {
+      poser()
+      const res = await POST(requete({ tache: 'analyse-devis', texte: DEVIS }))
+      expect(res.status).toBe(403)
+      expect(await res.json()).toEqual({ error: 'acces_refuse' })
       expect(h.claude).not.toHaveBeenCalled()
     })
 

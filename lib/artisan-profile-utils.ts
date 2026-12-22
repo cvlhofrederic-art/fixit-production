@@ -234,8 +234,8 @@ export function getSmartPrice(serviceName: string, priceTTC: number): PriceInfo 
   return { type: 'devis', label: 'Sur devis' }
 }
 
-// Calcule une estimation de prix selon la quantité saisie
-export function calculateEstimatedPrice(priceInfo: PriceInfo, qty: number): string {
+// Calcule une estimation de prix selon la quantité saisie, dans la langue de la fiche (loc)
+export function calculateEstimatedPrice(priceInfo: PriceInfo, qty: number, loc: string): string {
   if (!qty || qty <= 0) return ''
   const match = priceInfo.label.match(/([\d,]+)\s*[–\-]\s*([\d,]+)/)
   if (!match) return priceInfo.label
@@ -244,7 +244,7 @@ export function calculateEstimatedPrice(priceInfo: PriceInfo, qty: number): stri
   const totalLow  = Math.round(low  * qty)
   const totalHigh = Math.round(high * qty)
   const unit = priceInfo.type === 'per_ml' ? 'ml' : 'm²'
-  return `${totalLow} – ${totalHigh}€ pour ${qty} ${unit}`
+  return `${totalLow} – ${totalHigh}€ ${loc === 'pt' ? 'para' : 'pour'} ${qty} ${unit}`
 }
 
 // ── Multi-service helpers ──────────────────────────────────────────
@@ -265,6 +265,12 @@ export function cleanServiceDesc(service: any): string {
 }
 
 export const UNIT_LABELS: Record<string, string> = { m2: 'm²', ml: 'ml', m3: 'm³', heure: 'h', forfait: '', unite: 'unité(s)', arbre: 'unité(s)', kg: 'kg', tonne: 't', lot: 'lot' }
+// Mêmes unités affichées sous /pt (fiches /pt/empresa/ et /pt/profissional/), avec celles des prestations BTP,
+// enregistrées en abréviations françaises (mêmes libellés que UNITES_PT de PrestationsBTPSection)
+export const UNIT_LABELS_PT: Record<string, string> = {
+  ...UNIT_LABELS, unite: 'unidade(s)', arbre: 'unidade(s)', lot: 'lote',
+  pce: 'pç', ens: 'cj', sac: 'saco', rl: 'rolo', palette: 'palete', benne: 'contentor', camion: 'camião', jour: 'dia', semaine: 'semana',
+}
 
 export function getServiceEstimate(service: any, qty: string): { minVal: number; maxVal: number; needsQty: boolean; unit: string } {
   const tag = parseServiceTag(service)

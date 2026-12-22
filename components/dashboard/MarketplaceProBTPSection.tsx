@@ -66,9 +66,9 @@ const ETAT_OPTIONS: EtatMateriel[] = ['neuf', 'bon', 'correct', 'use']
 function EmptyState({ text, sub, isV5 }: { text: string; sub?: string; isV5?: boolean }) {
   const tv = useThemeVars(isV5 ?? false)
   return (
-    <div style={{ textAlign: 'center', padding: '48px 24px', color: tv.textMuted }}>
-      <div style={{ fontSize: 40, marginBottom: 12 }}><Package size={40} strokeWidth={1.5} /></div>
-      <div style={{ fontSize: 14, fontWeight: 600, color: tv.text, marginBottom: 4 }}>{text}</div>
+    <div className="etat-vide" style={{ textAlign: 'center', padding: '48px 24px', color: tv.textMuted }}>
+      <div style={{ fontSize: 40, marginBottom: 12 }}><Package className="etat-vide-ic" size={40} strokeWidth={1.5} /></div>
+      <div className="etat-vide-t" style={{ fontSize: 14, fontWeight: 600, color: tv.text, marginBottom: 4 }}>{text}</div>
       {sub && <div style={{ fontSize: 12 }}>{sub}</div>}
     </div>
   )
@@ -111,13 +111,13 @@ function ListingCard({ listing, isPt, onContact, isOwn, isV5 }: {
           {!listing.prix_vente && !listing.prix_location_jour && <span style={{ color: tv.textMuted, fontWeight: 400 }}>{isPt ? 'Preço a negociar' : 'Prix à négocier'}</span>}
         </div>
         {/* Localisation + marque */}
-        <div style={{ fontSize: 11, color: tv.textMuted }}>
+        <div className="mkt-ligne" style={{ fontSize: 11, color: tv.textMuted }}>
           {listing.localisation && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}><MapPin size={11} /> {listing.localisation}</span>}
           {listing.marque && <span> · {listing.marque}{listing.modele ? ` ${listing.modele}` : ''}</span>}
           {listing.annee && <span> · {listing.annee}</span>}
         </div>
         {/* Date + vues */}
-        <div style={{ fontSize: 10, color: tv.textMuted, display: 'flex', justifyContent: 'space-between', marginTop: 'auto', paddingTop: 6, borderTop: `1px solid ${tv.border}` }}>
+        <div className="mkt-ligne" style={{ fontSize: 10, color: tv.textMuted, display: 'flex', justifyContent: 'space-between', marginTop: 'auto', paddingTop: 6, borderTop: `1px solid ${tv.border}` }}>
           <span>{daysAgo(listing.created_at, isPt)}</span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}><Eye size={11} /> {listing.vues}</span>
         </div>
@@ -453,7 +453,7 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
     // « aucune annonce ». Côté artisan, la réponse est lue comme avant (règle artisan / BTP).
     const direLeRefus = () => {
       setMyListings([])
-      setToast('Impossible de charger vos annonces')
+      setToast(isPt ? 'Não foi possível carregar os seus anúncios' : 'Impossible de charger vos annonces')
       setTimeout(() => setToast(null), 3500)
     }
     try {
@@ -472,7 +472,7 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
       // Artisan : aucun message à l'écran, comme avant ; l'échec reste visible dans la console.
       else console.warn('[marketplace-btp] Mes annonces non chargées', err)
     }
-  }, [artisan, orgRole])
+  }, [artisan, orgRole, isPt])
 
   const loadDemandes = useCallback(async () => {
     // Charger les demandes reçues sur mes annonces
@@ -603,13 +603,13 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
   }
 
   return (
-    <div className={isV5 ? 'v5-fade' : 'animate-fadeIn'}>
-      {/* Toast */}
-      {toast && (
-        <div style={{ position: 'fixed', top: 80, right: 24, zIndex: 9999, background: isV5 ? '#fff' : tv.surface, border: `1px solid ${isV5 ? '#E8E8E8' : tv.border}`, borderRadius: isV5 ? 6 : 8, padding: '10px 16px', fontSize: 13, fontWeight: 600, boxShadow: '0 4px 20px rgba(0,0,0,0.15)' }}>
+    <div className={isV5 ? 'v5-fade mkt-ecran' : 'animate-fadeIn'}>
+      {/* Toast, dans une zone d'annonce toujours présente : les lecteurs d'écran lisent le message qui y apparaît */}
+      <div role="status">{toast && (
+        <div className="bandeau-ecran" style={{ position: 'fixed', top: 80, right: 24, zIndex: 9999, background: isV5 ? '#fff' : tv.surface, border: `1px solid ${isV5 ? '#E8E8E8' : tv.border}`, borderRadius: isV5 ? 6 : 8, padding: '10px 16px', fontSize: 13, fontWeight: 600, boxShadow: '0 4px 20px rgba(0,0,0,0.15)' }}>
           {toast}
         </div>
-      )}
+      )}</div>
 
       {/* Header */}
       {isV5 ? (
@@ -660,7 +660,7 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
           <button key={t.key} onClick={() => setTab(t.key)} className={isV5 ? `v5-tab-b${tab === t.key ? ' active' : ''}` : `v22-tab${tab === t.key ? ' active' : ''}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
             {t.icon} {t.label}
             {t.count != null && t.count > 0 && (
-              <span style={{ marginLeft: 6, background: isV5 ? 'var(--v5-primary-yellow)' : tv.primary, color: isV5 ? '#333' : '#111', borderRadius: 10, padding: '1px 6px', fontSize: 10, fontWeight: 700 }}>
+              <span className="mkt-compteur" style={{ marginLeft: 6, background: isV5 ? 'var(--v5-primary-yellow)' : tv.primary, color: isV5 ? '#333' : '#111', borderRadius: 10, padding: '1px 6px', fontSize: 10, fontWeight: 700 }}>
                 {t.count}
               </span>
             )}
@@ -718,7 +718,7 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
               {mesAnnoncesAffichees.map(l => (
                 <div key={l.id} className={cardCls}>
                   <div style={{ padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                    <div style={{ width: 48, height: 48, borderRadius: 6, background: l.photos?.[0] ? `url(${l.photos[0]}) center/cover` : tv.bg, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22, border: `1px solid ${tv.border}` }}>
+                    <div className="encadre-doux" style={{ width: 48, height: 48, borderRadius: 6, background: l.photos?.[0] ? `url(${l.photos[0]}) center/cover` : tv.bg, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22, border: `1px solid ${tv.border}` }}>
                       {!l.photos?.[0] && (MARKETPLACE_CATEGORIES.find(c => c.id === l.categorie)?.emoji ?? <Package size={22} />)}
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
@@ -795,7 +795,7 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
                         {libelleStatutDemande(d.status, isPt)}
                       </span>
                     </div>
-                    <div style={{ fontSize: 10, color: tv.textMuted, marginBottom: d.status === 'pending' ? 10 : 0 }}>
+                    <div className="mkt-date" style={{ fontSize: 10, color: tv.textMuted, marginBottom: d.status === 'pending' ? 10 : 0 }}>
                       {daysAgo(d.created_at, isPt)}
                     </div>
                     {d.status === 'pending' && (
@@ -803,7 +803,7 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
                         <button className={btnPrimaryCls} style={{ fontSize: 11, padding: '5px 14px' }} onClick={() => handleRespond(d, 'accepted', isPt ? 'Pedido aceite. Entraremos em contacto.' : 'Demande acceptée. Nous vous contacterons.')}>
                           <Check size={12} /> {isPt ? 'Aceitar' : 'Accepter'}
                         </button>
-                        <button className={btnCls} style={{ fontSize: 11, padding: '5px 14px', color: isV5 ? '#E53935' : tv.red }} onClick={() => handleRespond(d, 'rejected', isPt ? 'Lamentamos, não está disponível.' : 'Désolé, non disponible.')}>
+                        <button className={btnCls} style={{ fontSize: 11, padding: '5px 14px', color: isV5 ? 'var(--tv-text, #E53935)' : tv.red }} onClick={() => handleRespond(d, 'rejected', isPt ? 'Lamentamos, não está disponível.' : 'Désolé, non disponible.')}>
                           <X size={12} /> {isPt ? 'Recusar' : 'Refuser'}
                         </button>
                       </div>
@@ -827,15 +827,15 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
               </div>
               <div className="v5-kpi">
                 <div className="v5-kpi-l">{isPt ? 'Anúncios ativos' : 'Annonces actives'}</div>
-                <div className="v5-kpi-v" style={{ color: '#2E7D32' }}>{statsActive}</div>
+                <div className="v5-kpi-v" style={{ color: 'var(--tv-text, #2E7D32)' }}>{statsActive}</div>
               </div>
               <div className="v5-kpi">
                 <div className="v5-kpi-l">{isPt ? 'Total de visualizações' : 'Vues totales'}</div>
-                <div className="v5-kpi-v" style={{ color: '#1565C0' }}>{statsVues}</div>
+                <div className="v5-kpi-v" style={{ color: 'var(--tv-text, #1565C0)' }}>{statsVues}</div>
               </div>
               <div className="v5-kpi">
                 <div className="v5-kpi-l">{isPt ? 'Pedidos pendentes' : 'Demandes en attente'}</div>
-                <div className="v5-kpi-v" style={{ color: '#EF6C00' }}>{statsDemandesPending}</div>
+                <div className="v5-kpi-v" style={{ color: 'var(--tv-text, #EF6C00)' }}>{statsDemandesPending}</div>
               </div>
             </div>
           ) : (
@@ -862,7 +862,7 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
           {/* Répartition par catégorie */}
           <div className={cardCls}>
             {!isV5 && <div className="v22-card-head"><div className="v22-card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}><BarChart3 size={14} /> {isPt ? 'Anúncios por categoria' : 'Annonces par catégorie'}</div></div>}
-            {isV5 && <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#1a1a1a', marginBottom: 10, letterSpacing: '.3px', display: 'flex', alignItems: 'center', gap: 6 }}><BarChart3 size={12} /> {isPt ? 'Anúncios por categoria' : 'Annonces par catégorie'}</div>}
+            {isV5 && <div className="petit-titre" style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#1a1a1a', marginBottom: 10, letterSpacing: '.3px', display: 'flex', alignItems: 'center', gap: 6 }}><BarChart3 size={12} /> {isPt ? 'Anúncios por categoria' : 'Annonces par catégorie'}</div>}
             <div className={isV5 ? '' : 'v22-card-body'} style={{ padding: isV5 ? 0 : 16 }}>
               {MARKETPLACE_CATEGORIES.filter(c => myListings.some(l => l.categorie === c.id)).map(c => {
                 const count = myListings.filter(l => l.categorie === c.id).length
@@ -873,7 +873,7 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
                       <span>{c.emoji} {isPt ? c.labelPt : c.labelFr}</span>
                       <span style={{ fontWeight: 600 }}>{count} ({pct}%)</span>
                     </div>
-                    <div style={{ height: 6, borderRadius: 3, background: tv.border, overflow: 'hidden' }}>
+                    <div className="mp-barre" style={{ height: 6, borderRadius: 3, background: tv.border, overflow: 'hidden' }}>
                       <div style={{ height: '100%', width: `${pct}%`, background: tv.primary, borderRadius: 3 }} />
                     </div>
                   </div>
@@ -909,7 +909,7 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
             </div>
             <div className={isV5 ? '' : 'v22-modal-foot'} style={isV5 ? { display: 'flex', justifyContent: 'flex-end', gap: 8, padding: '0 1rem 1rem' } : undefined}>
               <button className={btnCls} onClick={() => setConfirmDeleteId(null)}>{isPt ? 'Cancelar' : 'Annuler'}</button>
-              <button className={`${btnCls} ${isV5 ? 'v5-btn-d' : ''}`} style={{ background: isV5 ? '#FFEBEE' : tv.red, color: isV5 ? '#E53935' : '#fff', border: isV5 ? '1px solid #E53935' : 'none' }} onClick={() => handleDelete(confirmDeleteId)}>
+              <button className={`mkt-suppr ${btnCls} ${isV5 ? 'v5-btn-d' : ''}`} style={{ background: isV5 ? '#FFEBEE' : tv.red, color: isV5 ? '#E53935' : '#fff', border: isV5 ? '1px solid #E53935' : 'none' }} onClick={() => handleDelete(confirmDeleteId)}>
                 <Trash2 size={12} /> {isPt ? 'Eliminar' : 'Supprimer'}
               </button>
             </div>
