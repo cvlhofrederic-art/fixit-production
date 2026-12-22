@@ -16,7 +16,7 @@
 // de build ; pas de changefreq ni de priority (ignorés par Google).
 
 import { type SitemapUrl } from './sitemap-helpers'
-import { DATAS_PT, DATA_AUDITORIA_SEO, DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_CORRECOES_FAQ, DATA_FASE_2, DATA_FASE_3, DATA_FASE_3_LOT_1, DATA_PAGINAS_AGUEDA, DATA_PONTE_DE_LIMA, DATA_PRECO_CAPOTO, DATA_PRECOS_PINTOR, DATA_PRECOS_SEM_FONTE, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS } from './seo/pt-datas'
+import { DATAS_PT, DATA_AUDITORIA_SEO, DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_CORRECOES_FAQ, DATA_FASE_2, DATA_FASE_3, DATA_FASE_3_LOT_1, DATA_FONTES_BLOG, DATA_PAGINAS_AGUEDA, DATA_PONTE_DE_LIMA, DATA_PRECO_CAPOTO, DATA_PRECOS_PINTOR, DATA_PRECOS_SEM_FONTE, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS } from './seo/pt-datas'
 import { METIERS_URGENCIA, QUALIFICATIVO_SERVICO, nomeServicoNaCidade, preposicaoEm, tituloServico } from './seo/pt-meta'
 import { getAllPageCombos, BLOG_ARTICLES, CITIES, SERVICES, type CityData, type ServiceData } from './data/seo-pages-data'
 import { SERVICOS_DISTRITO, cobreLocal, servicosDistritoLigados, servicosDistritoRelacionados, paginasConcelhoDistrito, dataModificacaoDistrito, dataLigacoesGrelha, dataLigacoesServicos, dataChantier } from './data/pt-servicos-distrito'
@@ -408,9 +408,9 @@ export function sitemapsPt(baseUrl: string): Record<GroupeSitemapPt, SitemapUrl[
   const cidades = [url('/pt/cidade/', maisRecente([DATAS_PT.cidades, DATA_ZONA_GRELHA])), ...CITIES.map(city => url(`/pt/cidade/${city.slug}/`, comPrecosSemFonte(`/pt/cidade/${city.slug}/`, comAuditoriaSeo(`/pt/cidade/${city.slug}/`, dataCidade(city)))))]
 
   // Articles : date propre à chaque article (dateModified, sinon datePublished) ; l'index /pt/blog/ porte
-  // la date de la phase 1 (title et description changés), puis celle des titres d'articles sans prix (comPrecosSemFonte).
-  // Jamais une date unique pour tout le blog.
-  const blog = [url('/pt/blog/', comPrecosSemFonte('/pt/blog/', DATAS_PT.blog)), ...BLOG_ARTICLES.map(article => url(`/pt/blog/${article.slug}/`, article.dateModified ?? article.datePublished))]
+  // la date de la phase 1 (title et description changés), puis celle des titres d'articles sans prix (comPrecosSemFonte),
+  // puis celle des introductions sourcées (DATA_FONTES_BLOG). Jamais une date unique pour tout le blog.
+  const blog = [url('/pt/blog/', maisRecente([comPrecosSemFonte('/pt/blog/', DATAS_PT.blog), DATA_FONTES_BLOG])), ...BLOG_ARTICLES.map(article => url(`/pt/blog/${article.slug}/`, article.dateModified ?? article.datePublished))]
 
   const paginas = PAGINAS_ESTATICAS_PT.map(path => url(path, comPrecosSemFonte(path, comAuditoriaSeo(path, dataPaginaEstatica(path)))))
 

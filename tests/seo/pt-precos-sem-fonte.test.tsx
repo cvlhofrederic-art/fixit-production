@@ -26,7 +26,7 @@ import HubMetierPage from '@/app/pt/perto-de-mim/[slug]/page'
 import { BLOG_ARTICLES, CITIES, SERVICES, getAllPageCombos, type BlogArticle } from '@/lib/data/seo-pages-data'
 import { emConcelho } from '@/lib/seo/pt-artigos'
 import { comAuditoriaSeo, comPrecosSemFonte, sitemapsPt } from '@/lib/sitemap-pt-pages'
-import { DATA_AUDITORIA_SEO, DATA_PRECOS_SEM_FONTE } from '@/lib/seo/pt-datas'
+import { DATA_AUDITORIA_SEO, DATA_FONTES_BLOG, DATA_PRECOS_SEM_FONTE } from '@/lib/seo/pt-datas'
 
 const BASE = 'https://vitfix.io'
 const params = (slug: string) => ({ params: Promise.resolve({ slug }) })
@@ -308,7 +308,7 @@ describe('guides /pt/precos/ et bloc des pages ville', () => {
 })
 
 describe('lastmod', () => {
-  it('DATA_PRECOS_SEM_FONTE sur les 480 pages de la grille et les 19 hubs qui affichent une réponse de prix changée, les 24 pages ville, /pt/precos/ et ses guides, le simulateur, le plan du site, l’index du blog et les 23 articles changés, et seulement elles', () => {
+  it('DATA_PRECOS_SEM_FONTE sur les 480 pages de la grille et les 19 hubs qui affichent une réponse de prix changée, les 24 pages ville, /pt/precos/ et ses guides, le simulateur, le plan du site et 13 des 23 articles changés, et seulement elles ; l’index du blog et les dix autres, changés depuis, portent DATA_FONTES_BLOG', () => {
     const g = sitemapsPt(BASE)
     const chemin = (u: { url: string }) => u.url.replace(BASE, '')
     const alteradas = (liste: Array<{ url: string }>) => liste.map(chemin).filter((c) => comPrecosSemFonte(c, '') === DATA_PRECOS_SEM_FONTE).sort((a, b) => a.localeCompare(b))
@@ -323,12 +323,14 @@ describe('lastmod', () => {
     expect(alteradas(g.cidades)).toEqual(CITIES.map((c) => `/pt/cidade/${c.slug}/`).sort((a, b) => a.localeCompare(b)))
     expect(alteradas(g.paginas)).toEqual(['/pt/mapa-do-site/', '/pt/precos/', '/pt/precos/canalizador/', '/pt/precos/eletricista/', '/pt/precos/pintor/', '/pt/simulador-orcamento/'])
     expect(alteradas(g.blog)).toEqual(['/pt/blog/'])
-    // Le sitemap donne à chacune cette date, la plus récente de toutes.
+    // Le sitemap donne à chacune cette date, sauf à l’index du blog, dont les introductions ont changé depuis (DATA_FONTES_BLOG).
     const todas = Object.values(g).flat()
-    for (const u of todas.filter((x) => comPrecosSemFonte(chemin(x), '') === DATA_PRECOS_SEM_FONTE)) expect(u.lastModified, chemin(u)).toBe(DATA_PRECOS_SEM_FONTE)
-    // Articles : par leur dateModified.
-    expect(BLOG_ARTICLES.filter((a) => a.dateModified === DATA_PRECOS_SEM_FONTE).map((a) => a.slug).sort((a, b) => a.localeCompare(b))).toEqual([...ARTIGOS_ALTERADOS].sort((a, b) => a.localeCompare(b)))
-    for (const slug of ARTIGOS_ALTERADOS) expect(g.blog.find((u) => u.url === `${BASE}/pt/blog/${slug}/`)?.lastModified, slug).toBe(DATA_PRECOS_SEM_FONTE)
+    for (const u of todas.filter((x) => comPrecosSemFonte(chemin(x), '') === DATA_PRECOS_SEM_FONTE)) expect(u.lastModified, chemin(u)).toBe(chemin(u) === '/pt/blog/' ? DATA_FONTES_BLOG : DATA_PRECOS_SEM_FONTE)
+    // Articles : par leur dateModified. Dix des 23 ont ensuite changé d’introduction (DATA_FONTES_BLOG, pt-blog-fontes.test.ts).
+    const redatados = ARTIGOS_ALTERADOS.filter((slug) => BLOG_ARTICLES.find((a) => a.slug === slug)?.dateModified === DATA_FONTES_BLOG)
+    expect(redatados).toHaveLength(10)
+    expect(BLOG_ARTICLES.filter((a) => a.dateModified === DATA_PRECOS_SEM_FONTE).map((a) => a.slug).sort((a, b) => a.localeCompare(b))).toEqual(ARTIGOS_ALTERADOS.filter((s) => !redatados.includes(s)).sort((a, b) => a.localeCompare(b)))
+    for (const slug of ARTIGOS_ALTERADOS) expect(g.blog.find((u) => u.url === `${BASE}/pt/blog/${slug}/`)?.lastModified, slug).toBe(redatados.includes(slug) ? DATA_FONTES_BLOG : DATA_PRECOS_SEM_FONTE)
     // Ailleurs, aucune URL ne prend cette date, sauf une page de l'audit SEO de décembre 2026 mise en production le même jour.
     const memeJourAuditoria = (c: string) => (DATA_PRECOS_SEM_FONTE as string) === DATA_AUDITORIA_SEO && comAuditoriaSeo(c, '') === DATA_AUDITORIA_SEO
     const autres = todas.map(chemin).filter((c, i) => todas[i].lastModified === DATA_PRECOS_SEM_FONTE
