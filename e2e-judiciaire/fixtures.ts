@@ -43,6 +43,13 @@ const ERREURS_CONSOLE_ADMISES: readonly RegExp[] = [
   /Content Security Policy[\s\S]*127\.0\.0\.1:54399|127\.0\.0\.1:54399[\s\S]*Content Security Policy/,
 ]
 
+/** Chemin sans ses barres obliques finales (« /api/devis/sync/ » → « /api/devis/sync »), sans expression régulière. */
+const sansBarresFinales = (chemin: string): string => {
+  let fin = chemin.length
+  while (fin > 0 && chemin[fin - 1] === '/') fin--
+  return chemin.slice(0, fin)
+}
+
 interface Options {
   mode: Mode
   session: Role | null
@@ -63,17 +70,17 @@ export const test = base.extend<Options & { releveFauxServeur: void }>({
     })
 
     // Filet, enregistré AVANT la route des API : Playwright essaie les routes de la dernière enregistrée à la première.
-    await page.route('**/*', async (route) => {
+    await page.route('**/*', (route) => {
       const requete = route.request()
       const url = new URL(requete.url())
       if (url.origin === ORIGINE) return route.continue()
       notes.tierces.push(`${requete.method()} ${url.origin}${url.pathname}`)
       return route.abort()
     })
-    await page.route('**/api/**', async (route) => {
+    await page.route('**/api/**', (route) => {
       const requete = route.request()
       const url = new URL(requete.url())
-      const chemin = url.pathname.replace(/\/+$/, '')
+      const chemin = sansBarresFinales(url.pathname)
       if (url.origin === ORIGINE && CHEMINS_AMORCAGE.has(chemin)) {
         return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'Parcours E2E sans base' }) })
       }
@@ -126,14 +133,14 @@ export async function ouvrirEcran(page: Page, ancre: string, titre: string): Pro
   await expect(page.getByRole('heading', { level: 1, name: titre, exact: true })).toBeVisible()
 }
 
-const echapperRegex = (texte: string): string => texte.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const echapperRegex = (texte: string): string => texte.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)
 
 /**
  * Champ nommé par son libellé exact. Le libellé d'un champ obligatoire porte un astérisque masqué aux lecteurs d'écran,
  * mais lu par getByLabel : il est toléré, sans quoi « Nom » trouverait aussi « Nombre de lots ».
  */
 export const champ = (conteneur: Page | Locator, libelle: string): Locator =>
-  conteneur.getByLabel(new RegExp(`^\\s*${echapperRegex(libelle)}\\s*\\*?\\s*$`))
+  conteneur.getByLabel(new RegExp(String.raw`^\s*${echapperRegex(libelle)}\s*\*?\s*$`))
 
 /** Panneau du module (div.panel) nommé par son titre (h3). */
 export const panneau = (page: Page, titre: string | RegExp): Locator =>

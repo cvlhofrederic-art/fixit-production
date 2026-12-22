@@ -21,7 +21,7 @@ function contientAdresse(dossier) {
   return readdirSync(dossier, { withFileTypes: true }).some((entree) => {
     const chemin = join(dossier, entree.name)
     if (entree.isDirectory()) return contientAdresse(chemin)
-    return /\.(c|m)?js$/.test(entree.name) && readFileSync(chemin, 'utf8').includes(ADRESSE_FAUX_SERVEUR)
+    return /\.[cm]?js$/.test(entree.name) && readFileSync(chemin, 'utf8').includes(ADRESSE_FAUX_SERVEUR)
   })
 }
 
