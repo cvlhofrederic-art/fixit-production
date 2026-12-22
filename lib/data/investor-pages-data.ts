@@ -61,7 +61,7 @@ Les travaux les plus courants à Porto incluent la rénovation de salles de bain
       { icon: '🇫🇷', title: 'Communication Française', description: 'Échangez en français avec notre équipe pendant tout le chantier.' },
       { icon: '💰', title: 'Devis Gratuit Détaillé', description: 'Estimation claire et détaillée sans engagement. Prix transparents, sans surprise.' },
       { icon: '✅', title: 'Artisans Vérifiés', description: 'Identité, qualifications et assurance RC Pro vérifiées.' },
-      { icon: '📋', title: 'Clé en Main', description: 'Nous coordonnons tout le chantier : corps de métier, suivi des travaux, nettoyage final.' },
+      { icon: '📋', title: 'Clé en Main', description: 'On gère tout : coordination des corps de métier, nettoyage final.' },
     ],
     whyChooseUs: [
       { title: 'Spécialiste Investisseurs Étrangers', text: 'Nous connaissons les besoins spécifiques des propriétaires français à Porto : normes locales, suivi à distance, devis clairs.' },
@@ -192,11 +192,11 @@ Pour les investisseurs français qui rénovent un bien à Porto, nous proposons 
     heroSubtitle: 'Vous êtes en France, votre appartement est à Porto ? Nous assurons sur demande l\'entretien, les réparations et la maintenance de votre bien immobilier.',
     introText: `Posséder un appartement à Porto depuis la France exige un partenaire de confiance sur place. Que votre bien soit en location longue durée, en Airbnb ou simplement votre résidence secondaire, l'entretien régulier est essentiel pour préserver sa valeur et éviter les mauvaises surprises.
 
-VITFIX propose un service d'entretien et de gestion technique pour les propriétaires français à Porto. Sur demande, nous organisons des visites de contrôle et les petites réparations courantes, et nous assurons la coordination avec vos locataires et la gestion des urgences. Tout est rapporté en français via WhatsApp et email.
+VITFIX propose un service d'entretien et de gestion technique pour les propriétaires français à Porto. Sur demande, nous effectuons des visites de contrôle et les petites réparations courantes, et nous assurons la coordination avec vos locataires et la gestion des urgences. Tout est rapporté en français via WhatsApp et email.
 
 Pour les propriétaires Airbnb, des interventions rapides entre les séjours sont possibles sur demande : vérification de la plomberie et de l'électricité, petites réparations, remplacement d'ampoules et d'accessoires, nettoyage technique des filtres de climatisation. Pour les biens en location longue durée, des contrôles avant l'hiver et avant l'été peuvent être organisés sur demande pour prévenir les dommages coûteux.
 
-Vous n'avez pas à vous déplacer pour un artisan : signalez le problème par WhatsApp avec des photos, nous coordonnons la réparation et l'accès avec votre locataire ou votre contact sur place, puis vous recevez les photos du travail terminé. Chaque intervention fait l'objet d'un devis gratuit que vous validez au préalable.`,
+Vous n'avez pas à vous déplacer pour un artisan : signalez le problème par WhatsApp avec des photos, nous coordonnons l'accès avec votre locataire ou votre contact sur place et nous intervenons, puis vous recevez les photos du travail terminé. Chaque intervention fait l'objet d'un devis gratuit que vous validez au préalable.`,
     features: [
       { icon: '🏠', title: 'Visites d\'Entretien', description: 'Visites sur demande : plomberie, électricité, humidité et équipements, avec photos.' },
       { icon: '🔑', title: 'Accès Coordonné', description: 'Coordination de l\'accès des artisans avec votre locataire ou votre contact sur place.' },
@@ -213,7 +213,7 @@ Vous n'avez pas à vous déplacer pour un artisan : signalez le problème par Wh
     faqs: [
       { question: 'Combien coûte l\'entretien de mon appartement ?', answer: 'Le prix dépend de votre bien et des interventions demandées : visite de contrôle, petites réparations, urgence. Il figure dans un devis gratuit et détaillé, remis avant tout travail.' },
       { question: 'Mon locataire m\'appelle pour un problème. Pouvez-vous gérer à ma place ?', answer: 'C\'est exactement notre rôle. Votre locataire peut nous contacter directement. Nous diagnostiquons le problème, envoyons un artisan si nécessaire, et vous tenons informé à chaque étape. Vous validez les devis depuis la France.' },
-      { question: 'Proposez-vous un service pour les propriétaires Airbnb ?', answer: 'Oui, sur demande : vérification technique entre deux séjours, réparations rapides, remplacement d\'équipements cassés et entretien de la climatisation et de la plomberie. Signalez le besoin par WhatsApp avec des photos, nous coordonnons l\'intervention.' },
+      { question: 'Proposez-vous un service pour les propriétaires Airbnb ?', answer: 'Oui, sur demande : vérification technique entre deux séjours, réparations rapides, remplacement d\'équipements cassés et entretien de la climatisation et de la plomberie. Signalez le besoin par WhatsApp avec des photos, nous intervenons.' },
       { question: 'Je viens d\'acheter un appartement à Porto. Par quoi commencer ?', answer: 'Commencez par une visite de vérification de votre bien (plomberie, électricité, menuiserie, toiture). Elle permet d\'identifier les travaux prioritaires, détaillés ensuite dans un devis gratuit.' },
     ],
     ctaTitle: 'Demander un Devis Entretien',
@@ -257,7 +257,7 @@ De meest voorkomende werkzaamheden zijn: badkamer- en keukenrenovatie, binnensch
       { icon: '🇬🇧', title: 'Engelse Communicatie', description: 'Alle communicatie met ons team verloopt in het Engels.' },
       { icon: '💰', title: 'Gratis Offerte', description: 'Duidelijke, gedetailleerde offerte zonder verplichtingen. Transparante prijzen.' },
       { icon: '✅', title: 'Geverifieerde Vakmensen', description: 'Identiteit, kwalificaties en beroepsaansprakelijkheidsverzekering (RC Pro) geverifieerd.' },
-      { icon: '📋', title: 'Turnkey Project', description: 'Wij coördineren het hele project: de vakmensen, de voortgang en de eindschoonmaak.' },
+      { icon: '📋', title: 'Turnkey Project', description: 'Wij regelen alles: coördinatie vakmensen, eindschoonmaak.' },
     ],
     whyChooseUs: [
       { title: 'Specialist Buitenlandse Eigenaren', text: 'Wij kennen de specifieke behoeften van Nederlandse en Belgische vastgoedeigenaren in Porto.' },
@@ -388,11 +388,11 @@ Voor Nederlandse investeerders die een woning renoveren in Porto bieden wij een 
     heroSubtitle: 'U bent in Nederland, uw appartement staat in Porto? Wij zorgen op aanvraag voor het onderhoud, de reparaties en het technisch beheer van uw vastgoed.',
     introText: `Een appartement bezitten in Porto vanuit Nederland of België vereist een betrouwbare partner ter plaatse. Of uw woning nu wordt verhuurd op lange termijn, via Airbnb of simpelweg uw tweede huis is, regelmatig onderhoud is essentieel om de waarde te behouden en onaangename verrassingen te voorkomen.
 
-VITFIX biedt een technische onderhouds- en beheerdienst voor Nederlandse en Belgische vastgoedeigenaren in Porto. Op aanvraag organiseren wij controlebezoeken, kleine reparaties, coördinatie met uw huurders en het afhandelen van noodgevallen. Alles wordt in het Engels gerapporteerd via WhatsApp en email.
+VITFIX biedt een technische onderhouds- en beheerdienst voor Nederlandse en Belgische vastgoedeigenaren in Porto. Op aanvraag voeren wij controlebezoeken en kleine reparaties uit en zorgen wij voor de coördinatie met uw huurders en het afhandelen van noodgevallen. Alles wordt in het Engels gerapporteerd via WhatsApp en email.
 
 Voor Airbnb-eigenaren zijn snelle interventies tussen boekingen mogelijk op aanvraag: controle van sanitair en elektra, kleine reparaties, vervanging van lampen en accessoires, technische reiniging van airconditioningfilters. Voor langetermijnverhuur kunnen op aanvraag controles voor de winter en voor de zomer worden georganiseerd om kostbare schade te voorkomen.
 
-U hoeft niet te reizen voor een vakman: meld het probleem via WhatsApp met foto's, wij coördineren de reparatie en de toegang met uw huurder of uw contactpersoon ter plaatse, en u ontvangt foto's van het afgeronde werk. Voor elke interventie krijgt u eerst een gratis offerte ter goedkeuring.`,
+U hoeft niet te reizen voor een vakman: meld het probleem via WhatsApp met foto's, wij coördineren de toegang met uw huurder of uw contactpersoon ter plaatse en voeren de reparatie uit, waarna u foto's van het afgeronde werk ontvangt. Voor elke interventie krijgt u eerst een gratis offerte ter goedkeuring.`,
     features: [
       { icon: '🏠', title: 'Onderhoudsbezoeken', description: 'Bezoeken op aanvraag: sanitair, elektra, vocht en apparatuur, met foto\'s.' },
       { icon: '🔑', title: 'Gecoördineerde Toegang', description: 'Coördinatie van de toegang voor vakmensen met uw huurder of uw contactpersoon ter plaatse.' },
@@ -409,7 +409,7 @@ U hoeft niet te reizen voor een vakman: meld het probleem via WhatsApp met foto'
     faqs: [
       { question: 'Wat kost het onderhoud van mijn appartement?', answer: 'De prijs hangt af van uw woning en de gevraagde interventies: controlebezoek, kleine reparaties, noodgeval. Die prijs staat in een gratis, gedetailleerde offerte die u ontvangt voordat er werk begint.' },
       { question: 'Mijn huurder belt over een probleem. Kunnen jullie dat voor mij afhandelen?', answer: 'Dat is precies onze rol. Uw huurder kan ons rechtstreeks contacteren. Wij stellen de diagnose, sturen indien nodig een vakman, en houden u bij elke stap op de hoogte. U keurt offertes goed vanuit Nederland.' },
-      { question: 'Bieden jullie een service voor Airbnb-eigenaren?', answer: 'Ja, op aanvraag: technische controle tussen boekingen, snelle reparaties, vervanging van kapotte apparatuur en onderhoud van airco en sanitair. Meld het via WhatsApp met foto\'s, wij coördineren de interventie.' },
+      { question: 'Bieden jullie een service voor Airbnb-eigenaren?', answer: 'Ja, op aanvraag: technische controle tussen boekingen, snelle reparaties, vervanging van kapotte apparatuur en onderhoud van airco en sanitair. Meld het via WhatsApp met foto\'s en wij voeren het werk uit.' },
       { question: 'Ik heb net een appartement in Porto gekocht. Waar begin ik?', answer: 'Begin met een controlebezoek van uw woning (sanitair, elektra, schrijnwerk, dak). Zo worden de prioritaire werkzaamheden duidelijk, die vervolgens in een gratis offerte worden beschreven.' },
     ],
     ctaTitle: 'Vraag een Onderhoudsofferte Aan',
@@ -453,7 +453,7 @@ Las obras más habituales incluyen: reforma de baños y cocinas, pintura interio
       { icon: '🇪🇸', title: 'Comunicación en Español', description: 'Hable en español con nuestro equipo durante toda la obra.' },
       { icon: '💰', title: 'Presupuesto Gratis', description: 'Estimación clara y detallada sin compromiso. Precios transparentes.' },
       { icon: '✅', title: 'Profesionales Verificados', description: 'Identidad, cualificaciones y seguro de responsabilidad civil profesional (RC Pro) verificados.' },
-      { icon: '📋', title: 'Llave en Mano', description: 'Coordinamos toda la obra: los gremios, el seguimiento de los trabajos y la limpieza final.' },
+      { icon: '📋', title: 'Llave en Mano', description: 'Lo gestionamos todo: coordinación de gremios, limpieza final.' },
     ],
     whyChooseUs: [
       { title: 'Especialistas en Inversores Extranjeros', text: 'Conocemos las necesidades de los propietarios españoles en Oporto: normativa local, seguimiento a distancia, presupuestos claros.' },
@@ -584,11 +584,11 @@ Para los inversores españoles que reforman una vivienda en Oporto, ofrecemos un
     heroSubtitle: '¿Está en España y su apartamento está en Oporto? Bajo petición, nos encargamos del mantenimiento, las reparaciones y la gestión técnica de su inmueble.',
     introText: `Ser propietario de un apartamento en Oporto desde España requiere un socio de confianza in situ. Ya sea que su vivienda esté en alquiler de larga duración, en Airbnb o sea simplemente su segunda residencia, el mantenimiento regular es esencial para conservar su valor y evitar sorpresas desagradables.
 
-VITFIX ofrece un servicio de mantenimiento y gestión técnica para propietarios españoles en Oporto. Bajo petición, organizamos visitas de revisión, pequeñas reparaciones habituales, coordinación con sus inquilinos y gestión de emergencias. Le informamos de todo en español por WhatsApp y email.
+VITFIX ofrece un servicio de mantenimiento y gestión técnica para propietarios españoles en Oporto. Bajo petición, realizamos visitas de revisión y pequeñas reparaciones habituales, y nos encargamos de la coordinación con sus inquilinos y de la gestión de emergencias. Le informamos de todo en español por WhatsApp y email.
 
 Para propietarios de Airbnb, las intervenciones rápidas entre estancias son posibles bajo petición: revisión de fontanería y electricidad, pequeñas reparaciones, sustitución de bombillas y accesorios, limpieza técnica de filtros de aire acondicionado. Para alquileres de larga duración, se pueden organizar bajo petición revisiones antes del invierno y antes del verano para prevenir daños costosos.
 
-No tiene que desplazarse para recibir a un técnico: avísenos por WhatsApp con fotos, coordinamos la reparación y el acceso con su inquilino o su contacto local, y recibe las fotos del trabajo terminado. Cada intervención va precedida de un presupuesto gratuito que usted aprueba.`,
+No tiene que desplazarse para recibir a un técnico: avísenos por WhatsApp con fotos, coordinamos el acceso con su inquilino o su contacto local, realizamos la reparación y usted recibe las fotos del trabajo terminado. Cada intervención va precedida de un presupuesto gratuito que usted aprueba.`,
     features: [
       { icon: '🏠', title: 'Visitas de Mantenimiento', description: 'Visitas bajo petición: fontanería, electricidad, humedad y equipos, con fotos.' },
       { icon: '🔑', title: 'Acceso Coordinado', description: 'Coordinación del acceso de los profesionales con su inquilino o su contacto local.' },
@@ -605,7 +605,7 @@ No tiene que desplazarse para recibir a un técnico: avísenos por WhatsApp con 
     faqs: [
       { question: '¿Cuánto cuesta el mantenimiento de mi apartamento?', answer: 'El precio depende de su vivienda y de las intervenciones solicitadas: visita de revisión, pequeñas reparaciones, urgencia. Figura en un presupuesto gratuito y detallado, entregado antes de empezar cualquier trabajo.' },
       { question: 'Mi inquilino llama por un problema. ¿Pueden gestionarlo por mí?', answer: 'Exactamente ese es nuestro papel. Su inquilino puede contactarnos directamente. Diagnosticamos el problema, enviamos un profesional si es necesario, y le mantenemos informado en cada paso. Usted aprueba los presupuestos desde España.' },
-      { question: '¿Tienen servicio para propietarios de Airbnb?', answer: 'Sí, bajo petición: revisión técnica entre reservas, reparaciones rápidas, sustitución de equipos dañados y mantenimiento del aire acondicionado y la fontanería. Avísenos por WhatsApp con fotos y coordinamos la intervención.' },
+      { question: '¿Tienen servicio para propietarios de Airbnb?', answer: 'Sí, bajo petición: revisión técnica entre reservas, reparaciones rápidas, sustitución de equipos dañados y mantenimiento del aire acondicionado y la fontanería. Avísenos por WhatsApp con fotos y realizamos el trabajo.' },
       { question: 'Acabo de comprar un apartamento en Oporto. ¿Por dónde empiezo?', answer: 'Empiece por una visita de revisión de su vivienda (fontanería, electricidad, carpintería, cubierta). Permite identificar los trabajos prioritarios, que luego se detallan en un presupuesto gratuito.' },
     ],
     ctaTitle: 'Solicite un Presupuesto de Mantenimiento',
