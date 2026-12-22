@@ -1186,7 +1186,7 @@
     },
     "liability": {
       "title": "Limitation of liability",
-      "p1": "VITFIX cannot be held liable for direct and indirect damage caused to the user's equipment when accessing the site. VITFIX accepts no liability for any use that may be made of the information and content on the site.",
+      "p1": "VITFIX cannot be held liable for direct or indirect damage caused to the user's equipment when accessing the site. VITFIX accepts no liability for any use that may be made of the information and content on the site.",
       "p2": "VITFIX undertakes to secure the site as well as possible; however, it cannot be held liable if unwanted data is imported and installed on its site without its knowledge."
     },
     "links": {
@@ -1221,7 +1221,7 @@
       "title": "Article 1 — Definitions",
       "platform": {
         "label": "“Platform”:",
-        "desc": "means the Vitfix website and its associated applications."
+        "desc": "the Vitfix website and its associated applications."
       },
       "user": {
         "label": "“User”:",
