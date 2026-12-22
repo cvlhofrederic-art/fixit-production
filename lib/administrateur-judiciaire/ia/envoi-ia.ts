@@ -17,8 +17,10 @@
  * 6. contrôle final qui bloque (ia/controle-envoi.ts) : si ce qui partirait porte encore un mot d'un nom connu qui
  *    bloque seul, deux mots voisins d'un même nom ou un nom dans une clé d'objet, RIEN ne part. Sont lus : tous les
  *    champs traités, et le nom des copropriétés envoyé tel quel (`copropriete`, `coproprietes[].nom` : un nom protégé
- *    cité en entier ne bloque pas). `agent`, `tache` et `dateDuJour` doivent avoir la forme d'un identifiant ou d'une
- *    date. NE SONT PAS LUS : la pièce (`fichier`) et l'adresse des copropriétés (`coproprietes[].adresse`) ;
+ *    cité en entier ne bloque pas), avec tout autre champ d'une copropriété sauf son adresse. Les noms de champ écrits
+ *    par le code (`CLES_DU_CODE`) ne sont pas lus comme des textes. `agent` et `tache` sont ceux des deux routes,
+ *    `dateDuJour` une date, `fichier` une adresse de données sans paramètre. NE SONT PAS LUS : le contenu de la pièce
+ *    (`fichier`) et l'adresse des copropriétés (`coproprietes[].adresse`) ;
  * 7. marqueur de protocole `pseudonymes: 1`, puis envoi.
  * Un échec à l'une de ces étapes : RIEN ne part (ErreurPreparationLocale, sans aucun nom dans son message ; les mots
  * qui ont fait refuser l'envoi sont rendus à part, pour l'écran seulement).
@@ -29,8 +31,8 @@
  *
  * Ce qui part encore en clair, par choix (limites écrites dans docs/administrateur-judiciaire/README.md) : la pièce
  * entière d'une facture (`fichier`), les noms et adresses des copropriétés (l'adresse n'est pas relue par le contrôle
- * final), un prénom courant cité seul, un nom collé en minuscules à un mot étranger, un nom absent de la base et cité
- * sans civilité.
+ * final, même si elle est saisie « chez Mme X »), un prénom courant cité seul, un nom collé en minuscules à un mot
+ * étranger, un nom absent de la base et cité sans civilité.
  */
 import { bloque, motsEnCause } from '@/lib/administrateur-judiciaire/ia/controle-envoi'
 import { lireNomsConnus } from '@/lib/administrateur-judiciaire/db/noms-connus'
@@ -58,15 +60,34 @@ const ROUTES: Record<RouteIA, string> = {
  */
 const CHAMPS_ENVOYES_TELS_QUELS: ReadonlySet<string> = new Set(['agent', 'tache', 'dateDuJour', 'copropriete', 'coproprietes', 'fichier'])
 
-/** Champs envoyés tels quels qui ne portent jamais de texte libre : leur forme est vérifiée, un texte y fait refuser l'envoi. */
+/**
+ * Champs envoyés tels quels qui ne portent jamais de texte libre : leur forme est vérifiée, un texte y fait refuser
+ * l'envoi. Agent et tâche : ceux des deux routes, rien d'autre (un identifiant libre pourrait être un nom). Pièce :
+ * une adresse de données d'un format accepté, sans paramètre (un paramètre « name= » porterait le nom du fichier).
+ */
 const FORMES_EXIGEES: Readonly<Record<string, RegExp>> = {
-  agent: /^[a-z][a-z0-9-]{0,39}$/,
-  tache: /^[a-z][a-z0-9-]{0,39}$/,
+  agent: /^(?:fixy|max|lea|tempo|alfredo)$/,
+  tache: /^(?:analyse-devis|redaction-pv|saisie-facture)$/,
   dateDuJour: /^\d{4}-\d{2}-\d{2}(?:T[0-9:.]{5,12}(?:Z|[+-]\d{2}:\d{2})?)?$/,
+  fichier: /^data:(?:application\/pdf|image\/(?:png|jpeg|webp));base64,[A-Za-z0-9+/]*={0,2}$/,
 }
 
-/** Champs que le contrôle final ne lit pas : la pièce (base64), le marqueur, et ceux dont la forme est vérifiée. */
-const CHAMPS_NON_LUS: ReadonlySet<string> = new Set(['fichier', 'pseudonymes', ...Object.keys(FORMES_EXIGEES)])
+/**
+ * Noms de champ écrits par le code dans le corps d'un envoi (routes des agents et des outils, contexte d'un agent et
+ * du procès-verbal : ia/contexte-agent.ts, ia/outils.ts). Le contrôle final ne les lit pas comme des textes : un
+ * copropriétaire nommé « Lu », « Mode », « Jour » ou « Note » ne fait pas refuser toute question. Toute autre clé est
+ * lue. Un champ nouveau du contexte s'ajoute ici (garde : tests/administrateur-judiciaire/ia-envoi-navigateur.test.tsx).
+ */
+export const CLES_DU_CODE: ReadonlySet<string> = new Set(
+  `agent tache dateDuJour copropriete coproprietes fichier nomFichier message historique contexte pseudonymes texte resolutions role content nom adresse
+  mode coproprieteSelectionnee code lots budgetAnnuel depensesExercice impayes fondsTravaux mandat fondement motif tribunal rg ordonnance dureeMois finDeMission
+  statut indicateurs prorogationDemandeeLe notificationOrdonnance coproprietairesDebiteurs lot solde nombreCoproprietaires dossiersImpayes debiteur montant
+  echeances objet base date taches libelle echeance notificationsRecentes titre description lu prestataires metier ville decennale note contrats prestataire
+  type reconductionAu ecransDemonstration`.split(/\s+/),
+)
+
+/** Champs que le contrôle final ne lit pas : le marqueur, et ceux dont la forme est vérifiée (la pièce en est). */
+const CHAMPS_NON_LUS: ReadonlySet<string> = new Set(['pseudonymes', ...Object.keys(FORMES_EXIGEES)])
 
 /** Où se trouve le mot qui a fait refuser l'envoi : ce que l'utilisateur vient d'écrire, la conversation, ou un texte de la base. */
 export type OrigineRefus = 'saisie' | 'conversation' | 'base'
@@ -224,8 +245,9 @@ interface Preparation {
   retablir: (texte: string) => string
 }
 
-/** Nom de chaque copropriété de la liste envoyée telle quelle (l'adresse n'est pas lue : limite écrite). */
-const nomsDesCoproprietes = (liste: unknown): unknown => (Array.isArray(liste) ? liste.map((copropriete: unknown) => (estObjet(copropriete) ? copropriete.nom : copropriete)) : liste)
+/** Copropriétés de la liste envoyée telle quelle, sans leur adresse (elle n'est pas lue : limite écrite) ; tout autre champ est lu. */
+const sansAdresse = (liste: unknown): unknown =>
+  Array.isArray(liste) ? liste.map((copropriete: unknown) => (estObjet(copropriete) ? Object.fromEntries(Object.entries(copropriete).filter(([champ]) => champ !== 'adresse')) : copropriete)) : liste
 
 /**
  * Contrôle final du corps tel qu'il est écrit : forme des champs sans texte libre, puis mots restés lisibles, champ par
@@ -242,9 +264,9 @@ function controler(repertoire: RepertoireNoms, ecrit: string): { resteUnNom: boo
   let resteUnNom = false
   for (const [champ, valeur] of Object.entries(lu)) {
     if (CHAMPS_NON_LUS.has(champ)) continue
-    const partie = { [champ]: champ === 'coproprietes' ? nomsDesCoproprietes(valeur) : valeur }
+    const partie = { [champ]: champ === 'coproprietes' ? sansAdresse(valeur) : valeur }
     resteUnNom ||= contientNomComplet(repertoire, partie)
-    parOrigine[ORIGINE_DU_CHAMP[champ] ?? 'saisie'].push(...motsEnCause(repertoire, partie).filter(bloque).map(({ mot }) => mot))
+    parOrigine[ORIGINE_DU_CHAMP[champ] ?? 'saisie'].push(...motsEnCause(repertoire, partie, { clesDuCode: CLES_DU_CODE }).filter(bloque).map(({ mot }) => mot))
   }
   const origine = ORDRE_DES_ORIGINES.find((candidate) => parOrigine[candidate].length > 0) ?? 'saisie'
   return { resteUnNom, refuses: [...new Set(parOrigine[origine])], origine }

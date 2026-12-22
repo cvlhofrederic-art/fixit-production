@@ -7,25 +7,31 @@
  *
  * Lecture volontairement indépendante du remplacement (aucune expression partagée ; seules les listes de mots le sont).
  * Chaque texte est lu plusieurs fois (`textesLus`) : brut, et décodé jusqu'à ce qu'il ne change plus (octets d'une
- * adresse web, entités HTML, échappements écrits en clair, texte de courriel « quoted-printable ») ; balises remplacées
- * par une espace, retirées sans espace (« Ker<b>valiec</b> »), ou gardées (« <Kervaliec> ») ; avec et sans les points
+ * adresse web ou d'un texte de courriel « quoted-printable », en UTF-8 ou à défaut en Latin-1, hexadécimal en toute
+ * casse ; entités HTML, avec ou sans point-virgule ; échappements écrits en clair ; texte UTF-8 mal décodé, « TrÃ©… » ;
+ * accent posé à côté de sa lettre par un PDF) ; balises et commentaires HTML remplacés par une espace, retirés sans
+ * espace (« Ker<b>valiec</b> »), ou gardés (« <Kervaliec> ») ; avec et sans les points
  * collés entre deux lettres ; avec et sans la césure d'une fin de ligne. Chaque lecture est réduite à une suite de mots
  * repliés (minuscules, sans accents, ligatures dépliées, caractères invisibles retirés), une fois coupée à la majuscule
  * d'un mot collé (« FactureKervaliec ») et une fois sans coupe (« KErvaliec », « McDonald »). Tout ce qui n'est pas une
  * lettre sépare deux mots. Sur chaque suite :
  * - « mot » : un mot d'un nom connu qui bloque seul (cf. ci-dessous) ; aussi au pluriel (« les Kervaliecs ») ;
- * - « suite » : deux mots voisins d'un même nom, dans n'importe quel ordre, même si aucun ne bloque seul ; le nom
+ * - « suite » : deux mots voisins d'un même nom, dans n'importe quel ordre, même si aucun ne bloque seul : deux mots
+ *   pleins ; un mot plein et, pour une personne, le mot neutre qui peut être son nom de famille (« Pierre Le » de
+ *   « Jean-Pierre Le ») ; un mot plein et, pour une société, un de ses mots de métier (« Hall Propreté ») ; le nom
  *   entier d'une fiche, mot à mot, sauf dans un nom protégé cité tel qu'il est enregistré ;
  * - « collé » : un mot fait de plusieurs mots d'un même nom collés (« ondinekervaliec », « leminh »), ou de l'initiale
- *   d'un mot du nom collée à un autre de ses mots (« okervaliec ») ;
+ *   d'un mot du nom collée à un autre de ses mots (« okervaliec ») ; à l'inverse, un mot qui bloque seul écrit en deux
+ *   à quatre morceaux voisins (« Le Goff » pour « Legoff », « L'Hostis », « Lozac'h », « De La Fontaine », « Ker-valiec »,
+ *   « Kerva⏎liec ») ou épelé (« K-e-r-v… ») — sauf si tous les morceaux sont des mots-outils (« si mon ») ;
  * - « prénom » : un prénom courant d'un nom connu, seul. Signalé pour la mesure, il NE bloque PAS (point à valider).
  *
  * Mots qui bloquent seuls, par nom (`construire`) :
  * - fiche d'une PERSONNE (copropriétaire, contact avec civilité, nom de l'écran ou du contexte ; aussi un prestataire
  *   enregistré sans forme juridique ni mot de métier, « Yann Trevoux ») : tout mot propre, y compris un mot de métier
  *   (« Charpentier », « Jardin », « France ») ; un prénom courant seulement s'il est désigné comme nom de famille — écrit
- *   en capitales à côté d'un mot qui ne l'est pas (« MARTIN Paul »), dernier mot du nom (« Roy Martin »), ou, faute
- *   d'indice, tous les mots quand le nom n'est fait que de prénoms courants (« Michel Simon ») ;
+ *   en capitales à côté d'un mot qui ne l'est pas (« MARTIN Paul »), ou, à défaut, dernier mot du nom (« Roy Martin »,
+ *   « Nathalie Martin », « Michel Simon » : « Nathalie » et « Michel » restent des prénoms) ;
  * - fiche d'une SOCIÉTÉ (forme juridique, ou prestataire dont le nom porte un mot de métier) : son mot propre quand elle
  *   n'en a qu'un, prénoms courants et mots de métier non comptés (« Brumaire » d'« Atelier Brumaire SARL », « Lozach » de
  *   « Jean Lozach Couvreur ») ; si elle n'a aucun mot propre, son dernier prénom (« Martin » de « Paul Martin SARL ») ;
@@ -39,8 +45,9 @@
  * Un nom protégé cité en entier (copropriété avec ou sans « Résidence », son mot composé, ville, tribunal) n'est pas lu.
  *
  * Ce que ce contrôle ne voit pas (limites écrites dans docs/administrateur-judiciaire/README.md) : un nom collé en
- * minuscules à un mot étranger au nom (« facturekervaliec »), un nom épelé lettre à lettre, un nom écrit avec des
- * lettres d'un autre alphabet, un nom absent de la base, et la pièce jointe elle-même.
+ * minuscules à un mot étranger au nom (« facturekervaliec »), un nom écrit avec une lettre en trop, en moins ou d'un
+ * autre alphabet, une initiale devant un nom de famille neutre (« J.-P. Le »), un nom absent de la base, et la pièce
+ * jointe elle-même. Les noms de champ écrits par le code (`clesDuCode`) ne sont pas lus comme des textes.
  */
 import { MOTS_DE_METIER, MOTS_OUTILS, PRENOMS_COURANTS } from '@/lib/administrateur-judiciaire/ia/mots-courants'
 import { FORMES_JURIDIQUES, MOTS_NEUTRES, type RepertoireNoms } from '@/lib/administrateur-judiciaire/ia/pseudonymes'
@@ -68,17 +75,48 @@ const MARQUES_DE_SOCIETE: ReadonlySet<string> = new Set(['societe', 'ste', 'cie'
 const PROFONDEUR_MAX = 50
 /** Jeton d'une donnée déjà masquée (« <email:3edf9a01> ») : ses chiffres hexadécimaux ne sont pas des mots. */
 const JETON_MASQUE = /<(?:email|phone|iban|address):[a-f0-9]{8}>/g
-const BALISE = /<\/?[a-zA-Z][^<>]{0,200}>/g
+/** Balise, ou commentaire HTML (« Ker<!-- -->valiec »). */
+const BALISE = /<!--[^>]{0,500}>|<\/?[a-zA-Z][^<>]{0,200}>/g
 
 const pointDeCode = (code: number): string => (code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : ' ')
 
-/** Suite d'octets écrits « %C3%A8 » ou « =C3=A8 », lue en UTF-8 ; une suite qui n'en est pas vaut un séparateur. */
-function octets(suite: string, signe: string): string {
+const UTF8 = new TextDecoder('utf-8', { fatal: true })
+
+/**
+ * Caractères Windows-1252 des octets 0x80 à 0x9F (« € », « ‰ », « ’ », « ™ »…), écrits ici : selon le moteur, le
+ * décodeur « windows-1252 » les rend ou non. Les autres octets valent le caractère de même numéro (Latin-1).
+ */
+const WINDOWS_1252: ReadonlyMap<number, string> = new Map([
+  [0x80, '\u20AC'], [0x82, '\u201A'], [0x83, '\u0192'], [0x84, '\u201E'], [0x85, '\u2026'], [0x86, '\u2020'], [0x87, '\u2021'], [0x88, '\u02C6'], [0x89, '\u2030'],
+  [0x8a, '\u0160'], [0x8b, '\u2039'], [0x8c, '\u0152'], [0x8e, '\u017D'], [0x91, '\u2018'], [0x92, '\u2019'], [0x93, '\u201C'], [0x94, '\u201D'], [0x95, '\u2022'],
+  [0x96, '\u2013'], [0x97, '\u2014'], [0x98, '\u02DC'], [0x99, '\u2122'], [0x9a, '\u0161'], [0x9b, '\u203A'], [0x9c, '\u0153'], [0x9e, '\u017E'], [0x9f, '\u0178'],
+])
+const OCTET_WINDOWS_1252: ReadonlyMap<string, number> = new Map([...WINDOWS_1252].map(([octet, caractere]) => [caractere, octet] as const))
+
+/** Octets lus en UTF-8 ; s'ils n'en sont pas, en Windows-1252 (Latin-1), codage courant d'un courriel français (« =E9 »). */
+function lireOctets(valeurs: Uint8Array): string {
   try {
-    return decodeURIComponent(signe === '%' ? suite : suite.replaceAll('=', '%'))
+    return UTF8.decode(valeurs)
   } catch {
-    // Suite d'octets qui n'est pas de l'UTF-8 : un séparateur.
-    return ' '
+    // Pas de l'UTF-8 : un octet, un caractère.
+    return Array.from(valeurs, (octet) => WINDOWS_1252.get(octet) ?? String.fromCodePoint(octet)).join('')
+  }
+}
+
+/** Suite d'octets écrits « %C3%A8 », « =C3=A8 » ou « =E8 ». */
+const octets = (suite: string, signe: string): string => lireOctets(Uint8Array.from(suite.split(signe).slice(1), (hexa) => Number.parseInt(hexa, 16)))
+
+/** Texte UTF-8 relu par erreur en Latin-1 (« TrÃ©guidel », « Ã‰venou », « lâ€™immeuble ») : un octet de tête, un ou deux octets de suite. */
+const MAL_DECODE = new RegExp(String.raw`[\u00C2-\u00EF][\u0080-\u00BF${[...WINDOWS_1252.values()].join('')}]{1,2}`, 'g')
+
+/** Texte mal décodé rétabli (« Ã© » → « é ») ; une suite qui n'est pas de l'UTF-8 reste telle quelle. */
+function redecoder(suite: string): string {
+  const valeurs = Uint8Array.from(suite, (caractere) => OCTET_WINDOWS_1252.get(caractere) ?? (caractere.codePointAt(0) ?? 0) & 0xff)
+  try {
+    return UTF8.decode(valeurs)
+  } catch {
+    // Ce n'était pas un texte mal décodé.
+    return suite
   }
 }
 
@@ -90,18 +128,25 @@ function octets(suite: string, signe: string): string {
 function decoder(texte: string): string {
   return texte
     .replaceAll(/\\u\{?([0-9a-fA-F]{4,6})\}?/g, (_brut, hexa: string) => pointDeCode(Number.parseInt(hexa, 16)))
+    .replaceAll(/\\x([0-9a-fA-F]{2})/g, (_brut, hexa: string) => pointDeCode(Number.parseInt(hexa, 16)))
+    .replaceAll(/%u([0-9a-fA-F]{4})/g, (_brut, hexa: string) => pointDeCode(Number.parseInt(hexa, 16)))
     .replaceAll(/\\[nrt]/g, ' ')
     .replaceAll(/=\r?\n/g, '')
-    .replaceAll(/(?:=[0-9A-F]{2})+/g, (suite) => octets(suite, '='))
+    .replaceAll(/(?:=[0-9A-Fa-f]{2})+/g, (suite) => octets(suite, '='))
     .replaceAll(/(?:%[0-9a-fA-F]{2})+/g, (suite) => octets(suite, '%'))
+    .replaceAll(MAL_DECODE, redecoder)
     .replaceAll(/&amp;/gi, '&')
-    .replaceAll(/&#(\d{1,7});/g, (_brut, decimal: string) => pointDeCode(Number(decimal)))
-    .replaceAll(/&#[xX]([0-9a-fA-F]{1,6});/g, (_brut, hexa: string) => pointDeCode(Number.parseInt(hexa, 16)))
+    .replaceAll(/&#(\d{1,7});?/g, (_brut, decimal: string) => pointDeCode(Number(decimal)))
+    .replaceAll(/&#[xX]([0-9a-fA-F]{1,6});?/g, (_brut, hexa: string) => pointDeCode(Number.parseInt(hexa, 16)))
     .replaceAll(/&(?:shy|zwnj|zwj|lrm|rlm);/gi, '')
-    .replaceAll(/&([a-zA-Z])(?:acute|grave|circ|uml|cedil|tilde|ring|slash|caron);/g, '$1')
+    .replaceAll(/&([a-zA-Z])(?:acute|grave|circ|uml|cedil|tilde|ring|slash|caron);?/g, '$1')
+    .replaceAll(ACCENT_A_COTE, '')
     .replaceAll(/&(oe|ae|sz)lig;/gi, (_brut, lettres: string) => (lettres.toLowerCase() === 'sz' ? 'ss' : lettres))
     .replaceAll(/&[a-zA-Z][a-zA-Z0-9]{1,30};/g, ' ')
 }
+
+/** Accent posé à côté de sa lettre par un PDF (« Tre´guidel », « Tr´eguidel ») : retiré entre deux lettres. */
+const ACCENT_A_COTE = /(?<=\p{L})[\u00B4\u0060\u00A8\u005E\u02C6\u02DC\u00B8](?=\p{L})/gu
 
 /** Passages de décodage au plus : « %252520 » est un encodage de trois niveaux ; au-delà, le texte brut reste lu. */
 const DECODAGES_MAX = 5
@@ -125,6 +170,7 @@ const replier = (mot: string): string =>
     .replaceAll('œ', 'oe')
     .replaceAll('æ', 'ae')
     .replaceAll('ß', 'ss')
+    .replaceAll('ı', 'i')
 
 /** Mot écrit : suite de lettres latines (avec leurs marques), ou suite de lettres d'une autre écriture. */
 const MOT_ECRIT = /(?:\p{Script=Latin}\p{M}*)+|(?:[^\P{L}\p{Script=Latin}]\p{M}*)+/gu
@@ -142,12 +188,23 @@ interface Decoupe {
   recolles: string[]
 }
 
-function decouper(texte: string): Decoupe {
+/** Mot écrit → sa forme repliée et ses morceaux : un même mot revient sans cesse d'une lecture à l'autre, il n'est replié qu'une fois par contrôle. */
+type MotsReplies = Map<string, { entier: string; morceaux: string[] }>
+
+function replierMot(ecrit: string, replies: MotsReplies): { entier: string; morceaux: string[] } {
+  const connu = replies.get(ecrit)
+  if (connu) return connu
+  const entier = replier(ecrit)
+  const neuf = { entier, morceaux: entier ? ecrit.replaceAll(MAJUSCULE_INTERIEURE, '$1$2 ').split(' ').map(replier).filter(Boolean) : [] }
+  replies.set(ecrit, neuf)
+  return neuf
+}
+
+function decouper(texte: string, replies: MotsReplies = new Map()): Decoupe {
   const decoupe: Decoupe = { coupes: [], entiers: [], recolles: [] }
   for (const ecrit of texte.replaceAll(/\p{Cf}/gu, '').normalize('NFKC').match(MOT_ECRIT) ?? []) {
-    const entier = replier(ecrit)
+    const { entier, morceaux } = replierMot(ecrit, replies)
     if (!entier) continue
-    const morceaux = ecrit.replaceAll(MAJUSCULE_INTERIEURE, '$1$2 ').split(' ').map(replier).filter(Boolean)
     decoupe.entiers.push(entier)
     decoupe.coupes.push(...morceaux)
     if (morceaux.length < 3 || morceaux.length > MORCEAUX_MAX) continue
@@ -187,14 +244,22 @@ function textesLus(texte: string): Set<string> {
  * Suites de mots d'un texte : chaque lecture, coupée à la majuscule puis sans coupe (si elle diffère) ; chaque morceau
  * recollé d'un mot collé forme une suite d'un seul mot.
  */
-function lectures(texte: string): string[][] {
+function lectures(texte: string, replies: MotsReplies = new Map()): string[][] {
   const suites: string[][] = []
+  // Plusieurs lectures donnent souvent la même suite de mots : elle n'est lue qu'une fois.
+  const vues = new Set<string>()
+  const ajouter = (mots: string[]) => {
+    const cle = mots.join(' ')
+    if (vues.has(cle)) return
+    vues.add(cle)
+    suites.push(mots)
+  }
   for (const lu of textesLus(texte)) {
-    const { coupes, entiers, recolles } = decouper(lu)
-    suites.push(coupes)
+    const { coupes, entiers, recolles } = decouper(lu, replies)
+    ajouter(coupes)
     // La coupe n'ajoute que des frontières : même nombre de mots, mêmes mots.
-    if (entiers.length !== coupes.length) suites.push(entiers)
-    for (const recolle of recolles) suites.push([recolle])
+    if (entiers.length !== coupes.length) ajouter(entiers)
+    for (const recolle of recolles) ajouter([recolle])
   }
   return suites
 }
@@ -282,19 +347,32 @@ const enCapitales = (ecrit: string) => ecrit.length >= 2 && ecrit === ecrit.toUp
 
 /**
  * Prénoms courants d'une fiche de personne à tenir pour son nom de famille : celui qui est écrit en capitales à côté
- * d'un mot qui ne l'est pas (« MARTIN Paul ») ; à défaut, tous si le nom n'est fait que de prénoms courants (« Michel
- * Simon » : rien ne dit lequel est le nom de famille) ; sinon celui qui est le dernier mot du nom (« Roy Martin »).
+ * d'un mot qui ne l'est pas (« MARTIN Paul ») ; à défaut, celui qui est le dernier mot du nom (« Roy Martin »,
+ * « Nathalie Martin », « Michel Simon » : un nom s'enregistre « Prénom Nom »). L'autre prénom reste un prénom : il ne
+ * bloque que par la règle des deux mots (reprise n° 2 du 22/12/2026 : « Cordialement, Nathalie » était refusé).
  */
 function prenomsNomsDeFamille(mots: readonly MotEcrit[], prenoms: readonly MotEcrit[], propres: readonly MotEcrit[]): Set<string> {
   const pleins = [...prenoms, ...propres]
   const capitales = pleins.filter(({ affiche }) => enCapitales(affiche))
   if (capitales.length > 0 && capitales.length < pleins.length) return new Set(prenoms.filter(({ affiche }) => enCapitales(affiche)).map(({ mot }) => mot))
-  // Un mot neutre qui n'est ni une civilité ni une mention de tête peut être le nom de famille (« Anne Le », « Paul Du ») :
-  // la règle des deux mots le couvre, et le prénom reste un prénom.
-  const particule = mots.some(({ mot }) => mot.length >= 2 && poidsDe(mot) === 'neutre' && !TITRES_LUS.has(mot))
-  if (propres.length === 0 && !particule) return new Set(prenoms.map(({ mot }) => mot))
   const dernier = mots.at(-1)?.mot
   return new Set(prenoms.filter(({ mot }) => mot === dernier).map(({ mot }) => mot))
+}
+
+/**
+ * Mot neutre qui peut être le nom de famille d'une personne (« Jean-Pierre Le », « LE Jean-Pierre ») : le dernier mot
+ * du nom, ou le premier s'il n'est pas la particule d'un mot propre (« De Kerlan Pierre »). Jamais une particule au
+ * milieu du nom (« Pierre de Kerlan » : « une pierre de taille » reste du texte ordinaire).
+ */
+function nomsDeFamilleNeutres(ecrits: readonly MotEcrit[], poids: (mot: string) => Poids): MotEcrit[] {
+  const mots = ecrits.filter(({ mot }) => mot.length >= 2 && !TITRES_LUS.has(mot))
+  const neutre = (ecrit: MotEcrit | undefined): ecrit is MotEcrit => ecrit !== undefined && poids(ecrit.mot) === 'neutre'
+  const candidats: MotEcrit[] = []
+  const [premier, second] = mots
+  const dernier = mots.at(-1)
+  if (mots.length >= 2 && neutre(dernier)) candidats.push(dernier)
+  if (mots.length >= 2 && neutre(premier) && second && poids(second.mot) !== 'propre') candidats.push(premier)
+  return candidats
 }
 
 function construire(repertoire: RepertoireNoms): Index {
@@ -339,7 +417,12 @@ function construire(repertoire: RepertoireNoms): Index {
       index.mots.set(mot, connu)
     }
     // Suites : deux mots pleins du nom ; si le nom n'en a qu'un, ce mot et chacun de ses autres mots (« Anne Le »).
-    const voisins = pleins.length === 1 ? mots.filter(({ mot }) => mot.length >= 2) : pleins
+    // S'il en a plusieurs : pour une personne, chacun avec le mot neutre qui peut être son nom de famille (« Pierre Le »
+    // de « Jean-Pierre Le ») ; pour une société ou un libellé, chacun avec ses mots de métier (« Hall Propreté »).
+    let voisins: MotEcrit[]
+    if (pleins.length === 1) voisins = mots.filter(({ mot }) => mot.length >= 2)
+    else if (personne) voisins = [...pleins, ...nomsDeFamilleNeutres(ecrits, poids)]
+    else voisins = [...pleins, ...mots.filter(({ mot }) => poids(mot) === 'métier')]
     for (const a of pleins) {
       for (const b of voisins) {
         if (a.mot === b.mot) continue
@@ -438,6 +521,31 @@ function colle(mot: string, index: Index): string | null {
   return null
 }
 
+/** Morceaux voisins recollés au plus pour y lire un nom écrit en morceaux (« De La Fontaine ») ; lettres seules : un nom épelé. */
+const MORCEAUX_ECRITS_MAX = 4
+const LETTRES_EPELEES_MAX = 30
+
+/**
+ * Nom de famille enregistré en un mot et écrit en morceaux à partir de `debut` (« Le Goff », « L'Hostis », « Lozac'h »,
+ * « Mc Donald », « Ker-⏎valiec », « K-e-r-v… ») : les morceaux recollés égalent un mot qui bloque seul. Des morceaux qui
+ * sont tous des mots-outils (« si mon ») ne sont pas un nom ; un morceau à l'abri d'un nom protégé arrête la lecture.
+ */
+function enMorceaux(mots: readonly string[], debut: number, abri: readonly number[], index: Index): string | null {
+  let recolle = mots[debut]
+  let epele = recolle.length === 1
+  let plein = poidsDe(recolle) !== 'neutre'
+  for (let k = 1; debut + k < mots.length && k < (epele ? LETTRES_EPELEES_MAX : MORCEAUX_ECRITS_MAX); k++) {
+    const morceau = mots[debut + k]
+    if (abri[debut + k]) return null
+    recolle += morceau
+    epele &&= morceau.length === 1
+    plein ||= poidsDe(morceau) !== 'neutre'
+    const connu = index.mots.get(recolle)
+    if (connu?.seul && (plein || epele)) return connu.affiche
+  }
+  return null
+}
+
 function lire(mots: readonly string[], index: Index, trouves: Map<string, MotEnCause>): void {
   const abri = abrites(mots, index)
   const signaler = (mot: string, regle: MotEnCause['regle'], secondaire = false) => {
@@ -452,6 +560,8 @@ function lire(mots: readonly string[], index: Index, trouves: Map<string, MotEnC
     const suite = i > 0 && !(abri[i] && abri[i - 1]) ? index.suites.get(`${mots[i - 1]} ${mot}`) : undefined
     if (suite) signaler(suite, 'suite')
     if (abri[i]) continue
+    const morcele = enMorceaux(mots, i, abri, index)
+    if (morcele) signaler(morcele, 'collé')
     if (connu?.seul) signaler(connu.affiche, 'mot')
     // Après une civilité ou une forme juridique, le mot désigne quelqu'un : il bloque, d'où qu'il vienne.
     else if (connu?.propre) signaler(connu.affiche, 'mot', !(i > 0 && TITRES_LUS.has(mots[i - 1])))
@@ -467,26 +577,38 @@ function lire(mots: readonly string[], index: Index, trouves: Map<string, MotEnC
   }
 }
 
-/** Chaînes et clés d'objet d'une valeur JSON, jusqu'à la profondeur maximale. */
-function* textes(valeur: unknown, profondeur = 0): Generator<string> {
+/** Chaînes et clés d'objet d'une valeur JSON, jusqu'à la profondeur maximale ; une clé écrite par le code n'est pas lue. */
+function* textes(valeur: unknown, clesDuCode: ReadonlySet<string>, profondeur = 0): Generator<string> {
   if (typeof valeur === 'string') yield valeur
   else if (typeof valeur === 'object' && valeur !== null && profondeur < PROFONDEUR_MAX) {
     for (const [cle, element] of Object.entries(valeur)) {
-      if (!Array.isArray(valeur)) yield cle
-      yield* textes(element, profondeur + 1)
+      if (!Array.isArray(valeur) && !clesDuCode.has(cle)) yield cle
+      yield* textes(element, clesDuCode, profondeur + 1)
     }
   }
 }
+
+export interface OptionsControle {
+  /**
+   * Noms de champ écrits par le code (« lu », « mode », « note », « dateDuJour ») : ce ne sont pas des textes, ils ne
+   * sont pas lus, même quand un nom de famille de la base s'écrit comme eux (« Lu », « Mode »). Comparaison exacte,
+   * casse comprise ; toute autre clé reste lue comme un texte.
+   */
+  clesDuCode?: ReadonlySet<string>
+}
+
+const AUCUNE_CLE: ReadonlySet<string> = new Set()
 
 /**
  * Ce qui, dans `valeur` (corps prêt à partir), ressemble encore à un nom du répertoire : dans l'ordre de lecture, sans
  * doublon. Vide : rien à signaler. L'appelant refuse l'envoi dès qu'un signalement bloque (`bloque`).
  */
-export function motsEnCause(repertoire: RepertoireNoms, valeur: unknown): MotEnCause[] {
+export function motsEnCause(repertoire: RepertoireNoms, valeur: unknown, { clesDuCode = AUCUNE_CLE }: OptionsControle = {}): MotEnCause[] {
   const index = indexDe(repertoire)
   const trouves = new Map<string, MotEnCause>()
-  for (const texte of textes(valeur)) {
-    for (const mots of lectures(texte)) lire(mots, index, trouves)
+  const replies: MotsReplies = new Map()
+  for (const texte of textes(valeur, clesDuCode)) {
+    for (const mots of lectures(texte, replies)) lire(mots, index, trouves)
   }
   return [...trouves.values()]
 }

@@ -30,16 +30,18 @@
  *    personne dans un autre ordre (sauf un ordre qui s'ouvre par une particule), nom sans ses initiales, sigle collé
  *    ou épelé, abréviation pointée, et, pour un prestataire, nom sans sa forme juridique s'il lui reste au moins deux
  *    mots hors particules dont un qui n'est pas un mot de métier (« Atelier Brumaire » ; jamais « sécurité incendie »
- *    pour « Sécurité Incendie SAS »). Ne sont JAMAIS remplacés dans un texte : un nom d'un seul mot (prestataire
- *    « Horizon », « EDF » : ce peut être un mot ordinaire) et un libellé sans aucun mot propre (contact « Service
- *    dépannage »). Entre les mots : une espace, un trait d'union, un tiret bas, une apostrophe ou un point collé. Le
+ *    pour « Sécurité Incendie SAS »). N'est JAMAIS remplacé dans un texte : un libellé sans aucun mot propre (contact
+ *    « Service dépannage »). Un prestataire d'un seul mot (« EDF », « Kone ») n'est remplacé qu'écrit exactement comme
+ *    dans sa fiche, collé à rien (étape 1 bis) ; sous une autre casse (« edf », « KONE »), ou s'il est aussi un mot d'un
+ *    nom protégé (« Horizon »), il ne l'est pas. Entre les mots : une espace, un trait d'union, un tiret bas, une apostrophe ou un point collé. Le
  *    nom exact d'une fiche l'emporte sur la variante d'une autre. Une source secondaire au nom d'une personne déjà
  *    connue, dans un autre ordre (payeur « M DUFFOUR JEAN »), rejoint sa fiche : un seul pseudonyme ;
  * 2. civilité suivie d'un mot d'un nom connu (« Mme Kervaliec ») : le pseudonyme de la fiche ; porté par deux ou trois
  *    personnes, « Copropriétaire 1 ou Copropriétaire 2 » ; par quatre ou plus, un seul « Personne N » ;
- * 3. civilité suivie d'un nom absent des listes, sur la même ligne, avec ses particules : « Personne N ». Jamais une
- *    fonction (« M. Le Président », « Mme la Maire ») ni un repère de bâtiment après la lettre « M » (« Bâtiment M
- *    Escalier B »).
+ * 3. civilité suivie d'un nom absent des listes, sur la même ligne, avec ses particules : « Personne N ». Pas une
+ *    fonction de la liste `FONCTIONS` citée après un article (« M. Le Président », « Mme la Maire », « Monsieur
+ *    L'Huissier ») ni un repère de bâtiment après la lettre « M » (« Bâtiment M Escalier B »). Une fonction absente de
+ *    cette liste, écrite avec une majuscule après une civilité, est remplacée comme un nom (limite L15).
  * Civilité : jamais collée à une lettre ; collée à un chiffre, elle se lit (« 2026M.X »), sauf une civilité d'une ou
  * deux lettres sans point, qui est alors une unité (« 2m », « 150M »). Deux civilités d'un couple (« M. OU MME X »)
  * précèdent un seul nom.
@@ -170,9 +172,11 @@ const NOM_CITE = String.raw`${PARTICULE_TETE}?${MOT_NOM}(?:${ESPACE_LIGNE}${PART
 const troisCasses = (mots: string) => mots.split(' ').flatMap((mot) => [mot, mot[0].toUpperCase() + mot.slice(1), mot.toUpperCase()]).join('|')
 /** Fonctions citées après une civilité et un article (« M. Le Président », « Mme La Présidente ») : ce n'est pas un nom. */
 const FONCTIONS = troisCasses(
-  'président présidente maire juge syndic directeur directrice gérant gérante secrétaire trésorier trésorière notaire greffier greffière administrateur administratrice mandataire commissaire expert experte bâtonnier procureur préfet propriétaire copropriétaire locataire gardien gardienne concierge',
+  'président présidente maire juge syndic directeur directrice gérant gérante secrétaire trésorier trésorière notaire greffier greffière administrateur administratrice mandataire commissaire expert experte bâtonnier procureur préfet propriétaire copropriétaire locataire gardien gardienne concierge ' +
+    'liquidateur liquidatrice gestionnaire conseil conseiller conseillère huissier comptable vice responsable rapporteur rapporteure rapporteuse avocat avocate magistrat magistrate médiateur médiatrice conciliateur conciliatrice architecte assureur bailleur bailleresse débiteur débitrice créancier créancière vendeur vendeuse acquéreur occupant occupante représentant représentante délégué déléguée adjoint adjointe chef agent assistant assistante employé employée',
 )
-const FONCTION_CITEE = String.raw`(?:${troisCasses('le la les')})${ESPACE_LIGNE}(?:${FONCTIONS})(?!\p{L})`
+/** Article devant la fonction : « le », « la », « les », ou « l’ » (« Monsieur L’Huissier »). */
+const FONCTION_CITEE = String.raw`(?:(?:${troisCasses('le la les')})${ESPACE_LIGNE}|[lL]${APOSTROPHE})(?:${FONCTIONS})(?!\p{L})`
 /** Repères d'un immeuble : après un « M » sans point, c'est une lettre de bâtiment (« Bâtiment M Escalier B »), pas une civilité. */
 const REPERES = troisCasses('escalier étage porte bâtiment lot cage entrée niveau appartement cave parking hall aile tour bloc allée')
 const REPERE_APRES_M = String.raw`(?<=(?<![\p{L}.])M${ESPACE_LIGNE})(?:${REPERES})(?!\p{L})`
@@ -372,6 +376,11 @@ export interface RepertoireNoms {
   /** Étape 1 : noms complets (formes sûres), civilité facultative, casse indifférente. */
   complets: Famille
   ficheDuNom: ReadonlyMap<string, number>
+  /**
+   * Étape 1 bis : prestataire enregistré sous un seul mot (« EDF », « Kone »), écrit exactement comme dans sa fiche
+   * (casse et accents) → fiche. Sous une autre graphie, ce peut être un mot ordinaire : le contrôle final refuse.
+   */
+  motsExacts: ReadonlyMap<string, number>
   /** Étape 2 : parties d'un nom (un mot ou plusieurs), reconnues seulement après une civilité (casse indifférente). */
   partiesAvecCivilite: Famille
   /** Partie d'un nom → fiches des personnes qui la portent. */
@@ -799,7 +808,7 @@ const ouvreUnNom = (morceau: string) => distinctif(morceau.replaceAll('.', ''))
  * mot (son nom entier), et ne s'inverse pas.
  */
 function variantesCompletes(exact: string, mots: readonly string[], role: Role, sigles: ReadonlySet<string>): Variante[] {
-  // Un nom d'un seul mot (prestataire « Horizon », « EDF ») peut être un mot ordinaire : aucune forme sûre dans un texte.
+  // Un nom d'un seul mot (prestataire « Horizon », « EDF ») : aucune variante ; seule sa graphie exacte est remplacée (étape 1 bis).
   if (mots.length < 2) return []
   const personne = role !== 'Prestataire'
   const variantes: Variante[] = []
@@ -973,6 +982,16 @@ function construire(source: NomsConnus, imposes: readonly NomImpose[]): Repertoi
       if (chantier.fiches[variante.fiche].role === 'Prestataire') modes.set(variante.cle, 'raison sociale')
     }
   }
+  // Prestataire d'un seul mot : sa raison sociale entière, écrite comme dans sa fiche, est une forme sûre ; pas un mot de
+  // métier (« Plomberie »), ni un mot d'un nom protégé (« Horizon » de « Résidence Horizon » : la copropriété garde son nom).
+  const motsExacts = new Map<string, number>()
+  const prestatairesConnus = [...imposes.filter(({ role }) => role === 'Prestataire').map(({ nom }) => nom), ...source.prestataires.filter(libre)]
+  for (const nom of prestatairesConnus) {
+    const ecrit = normaliser(nom).trim()
+    const fiche = chantier.valeurs.get(cle(nom))
+    if (fiche === undefined || !MOT_EXACT_ENTIER.test(ecrit) || !distinctif(cle(ecrit)) || MOTS_DE_METIER.has(cle(ecrit))) continue
+    if (!texteProtege.includes(` ${cle(ecrit)} `) && !motsExacts.has(ecrit)) motsExacts.set(ecrit, fiche)
+  }
   const { parties } = chantier
   // Une partie de nom (« Kervaliec », « Le Galloudec », « Yves-Marie ») n'est une forme sûre qu'après une civilité :
   // seule, elle peut être du texte ordinaire (« un roc », « marie claire »). Le contrôle final refuse ce qui reste.
@@ -984,6 +1003,7 @@ function construire(source: NomsConnus, imposes: readonly NomImpose[]): Repertoi
     valeurs: chantier.valeurs,
     complets: famille(complets.keys(), 'civilité facultative', modes),
     ficheDuNom: complets,
+    motsExacts,
     partiesAvecCivilite: famille(partiesSeules, 'civilité exigée'),
     porteurs: parties,
     protegees,
@@ -1049,6 +1069,31 @@ function remplacerNomsComplets(texte: string, reco: Reconnaissance, etat: Etat):
   })
 }
 
+/** Mot fait de lettres et de chiffres, qui commence par une lettre (un jeton provisoire ne porte que des chiffres). */
+const MOT_EXACT = /\p{L}[\p{L}\p{N}]+/gu
+const MOT_EXACT_ENTIER = /^\p{L}[\p{L}\p{N}]+$/u
+/** Ce qui colle à un mot seul : lettre, chiffre, trait d'union, tiret bas (« 2026-12-EDF », « EDF2026 » ne sont pas la raison sociale citée). */
+const COLLE_AU_MOT = /[\p{L}\p{N}\-_\u2010\u2011]/u
+
+/**
+ * Étape 1 bis : prestataire enregistré sous un seul mot, écrit exactement comme dans sa fiche et collé à rien. C'est sa
+ * raison sociale entière (reprise n° 2 du 22/12/2026 : sans cela, la réponse rétablie qui le cite faisait refuser tout
+ * le reste de la conversation).
+ */
+function remplacerMotsExacts(texte: string, reco: Reconnaissance, etat: Etat): string {
+  if (reco.motsExacts.size === 0) return texte
+  return texte.replaceAll(MOT_EXACT, (mot: string, position: number) => {
+    const fiche = reco.motsExacts.get(mot)
+    if (fiche === undefined) return mot
+    const avant = position > 0 ? texte[position - 1] : ''
+    const apres = texte[position + mot.length] ?? ''
+    if (COLLE_AU_MOT.test(avant) || COLLE_AU_MOT.test(apres)) return mot
+    // Après une civilité, c'est une personne (« Mme Moulin ») : les étapes 2 et 3 la lisent.
+    if (civiliteAvant(texte, position, 0)) return mot
+    return jetonDe(reco, etat, fiche)
+  })
+}
+
 /** Étape 2 : partie d'un nom précédée d'une civilité. */
 const remplacerParties = (texte: string, reco: Reconnaissance, etat: Etat): string =>
   remplacerFamille(reco.partiesAvecCivilite, texte, (passage) => jetonDeLaPartie(reco, etat, cleDuPassage(passage), passage))
@@ -1071,7 +1116,7 @@ const remplacerListesCitees = (texte: string, etat: Etat): string =>
 
 /** Étapes 1 à 3. */
 const remplacerEtapes = (texte: string, reco: Reconnaissance, etat: Etat): string =>
-  remplacerPersonnesCitees(remplacerListesCitees(remplacerParties(remplacerNomsComplets(texte, reco, etat), reco, etat), etat), etat)
+  remplacerPersonnesCitees(remplacerListesCitees(remplacerParties(remplacerMotsExacts(remplacerNomsComplets(texte, reco, etat), reco, etat), reco, etat), etat), etat)
 
 /** Texte normalisé, caractères réservés retirés, jetons d'une donnée déjà masquée mis à l'abri de la lecture. */
 const abriter = (texte: string, abri: (jeton: string) => string): string =>
