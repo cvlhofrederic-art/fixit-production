@@ -186,8 +186,10 @@ export default function MobileHomeSection({
                 : `${now.getFullYear()}-${String(now.getMonth()).padStart(2, '0')}`
               const completedThisMonth = bookings.filter(b => b.status === 'completed' && b.booking_date?.startsWith(thisMonth))
               const completedLastMonth = bookings.filter(b => b.status === 'completed' && b.booking_date?.startsWith(lastMonth))
-              const revThisMonth = completedThisMonth.reduce((s: number, b) => s + (b.services?.price_ttc || 0), 0)
-              const revLastMonth = completedLastMonth.reduce((s: number, b) => s + (b.services?.price_ttc || 0), 0)
+              // Prix enregistré sur la réservation, comme « Encaissements du mois » du tableau de bord : la prestation
+              // jointe aux réservations n'est chargée qu'avec son nom (`services(name)`), sans prix.
+              const revThisMonth = completedThisMonth.reduce((s: number, b) => s + (b.price_ttc || 0), 0)
+              const revLastMonth = completedLastMonth.reduce((s: number, b) => s + (b.price_ttc || 0), 0)
               const diff = revLastMonth > 0 ? Math.round(((revThisMonth - revLastMonth) / revLastMonth) * 100) : 0
               const topServices = services
                 .map(s => ({ ...s, count: bookings.filter(b => b.service_id === s.id && b.status === 'completed').length }))

@@ -39,8 +39,8 @@ const ESPECIALIDADES_PT = [
     icon: '📋',
     name: 'Obras com Alvará e Licenciamento',
     slug: 'obras-alvara-licenciamento',
-    description: 'Obras que necessitam alvará de construção ou licença de obras. Empreiteiros certificados com alvará válido. Acompanhamento do processo camarário.',
-    keywords: ['alvará construção', 'licença obras Portugal', 'empreiteiro certificado'],
+    description: 'Obras que necessitam alvará de construção ou licença de obras. Acompanhamento do processo camarário.',
+    keywords: ['alvará construção', 'licença obras Portugal', 'processo camarário'],
   },
   {
     icon: '🏠',

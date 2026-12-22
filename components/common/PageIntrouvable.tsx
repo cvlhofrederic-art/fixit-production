@@ -28,6 +28,22 @@ const TEXTES = {
     homeHref: '/en/',
     searchHref: '/en/',
   },
+  nl: {
+    title: 'Pagina niet gevonden',
+    desc: 'Sorry, de pagina die u zoekt, bestaat niet of is verplaatst.',
+    home: 'Terug naar de startpagina',
+    search: 'Vind een vakman',
+    homeHref: '/nl/',
+    searchHref: '/nl/',
+  },
+  es: {
+    title: 'Página no encontrada',
+    desc: 'Lo sentimos, la página que busca no existe o ha cambiado de dirección.',
+    home: 'Volver al inicio',
+    search: 'Encontrar un profesional',
+    homeHref: '/es/',
+    searchHref: '/es/',
+  },
 }
 
 export default function PageIntrouvable({ locale }: { locale: string }) {
