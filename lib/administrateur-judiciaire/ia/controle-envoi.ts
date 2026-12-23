@@ -78,6 +78,14 @@ export interface MotEnCause {
   secondaire?: true
   /** Règle « collé » seulement : le passage tel qu'il est écrit (« Le Goff », « ondinekervaliec »), pour l'écran. */
   lu?: string
+  /**
+   * Passage signalé tel qu'il est écrit dans le texte lu, casse et accents compris (« petit », « PETIT », « la porte »,
+   * « KERVALIEC, Ondine ») : c'est la graphie que la personne tranche (décision du 23/12/2026). Texte lu : caractères
+   * invisibles retirés, espace insécable lue comme un retour à la ligne, forme NFKC ; pour un texte encodé, sa lecture décodée.
+   */
+  ecrit: string
+  /** Le passage et au plus quatre mots de part et d'autre, tels qu'ils sont écrits, espaces repliées : pour l'écran seulement. */
+  extrait: string
 }
 
 /** Vrai si ce signalement refuse l'envoi : tout, sauf un prénom courant ou un mot « secondaire », cités seuls. */
@@ -818,38 +826,61 @@ function enMorceaux({ mots, traits }: Suite, debut: number, abri: readonly numbe
 /** Passage cité à l'écran : assez pour un nom épelé, jamais un paragraphe. */
 const PASSAGE_MAX = 80
 
+/** Mots montrés de part et d'autre d'un passage signalé (`extrait`). */
+const MOTS_AUTOUR = 4
+/** Caractères lus de part et d'autre pour les trouver : un mot démesuré n'allonge pas l'extrait sans fin. */
+const FENETRE_AUTOUR = 120
+const MOTS_AVANT = new RegExp(String.raw`(?:\S+\s+){0,${MOTS_AUTOUR}}\S*$`, 'u')
+const MOTS_APRES = new RegExp(String.raw`^\S*(?:\s+\S+){0,${MOTS_AUTOUR}}`, 'u')
+
+/**
+ * Extrait d'un passage (`texte`, de `debut` à `fin`) : lui, le reste des mots auxquels il est collé, et au plus quatre
+ * mots de part et d'autre (ce que des espaces séparent), tels qu'ils sont écrits, espaces repliées.
+ */
+export function extraitAutour(texte: string, debut: number, fin: number): string {
+  const avant = MOTS_AVANT.exec(texte.slice(Math.max(0, debut - FENETRE_AUTOUR), debut))?.[0] ?? ''
+  const apres = MOTS_APRES.exec(texte.slice(fin, fin + FENETRE_AUTOUR))?.[0] ?? ''
+  return `${avant}${texte.slice(debut, fin)}${apres}`.replaceAll(/\s+/g, ' ').trim()
+}
+
 function lire(suite: Suite, index: Index, trouves: Map<string, MotEnCause>): void {
   const { mots, traits } = suite
   const abri = abrites(mots, index)
-  const signaler = (mot: string, regle: MotEnCause['regle'], secondaire = false, lu?: string) => {
-    if (trouves.has(`${regle} ${mot}`) && (secondaire || !trouves.get(`${regle} ${mot}`)?.secondaire)) return
-    trouves.set(`${regle} ${mot}`, { mot, regle, ...(secondaire ? { secondaire } : {}), ...(lu === undefined ? {} : { lu }) })
+  /** Signalement des mots `premier` à `dernier` de la suite. Doublon : même règle, même mot, même graphie écrite. */
+  const signaler = (mot: string, regle: MotEnCause['regle'], premier: number, dernier: number, secondaire = false, lu?: string) => {
+    const debut = suite.debuts[premier]
+    const fin = suite.fins[dernier]
+    const ecrit = suite.source.slice(debut, fin)
+    const cle = `${regle}\u0000${mot}\u0000${ecrit}`
+    const connu = trouves.get(cle)
+    if (connu && (secondaire || !connu.secondaire)) return
+    trouves.set(cle, { mot, regle, ...(secondaire ? { secondaire } : {}), ...(lu === undefined ? {} : { lu }), ecrit, extrait: extraitAutour(suite.source, debut, fin) })
   }
   const passage = (premier: number, dernier: number) => suite.source.slice(suite.debuts[premier], suite.fins[dernier]).replaceAll(/\s+/g, ' ').slice(0, PASSAGE_MAX)
   for (const [i, mot] of mots.entries()) {
     // Nom entier d'une fiche : lu même dans une forme dérivée d'un nom protégé (« jean, moulin »), pas dans le nom protégé
     // cité tel qu'il est enregistré (« Résidence Jean Moulin »).
     const entier = index.entiers.get(mot)?.find((nom) => nom.mots.every((m, j) => mots[i + j] === m) && !nom.mots.every((_m, j) => abri[i + j] === 2))
-    if (entier) signaler(entier.affiche, 'suite')
+    if (entier) signaler(entier.affiche, 'suite', i, i + entier.mots.length - 1)
     const connu = index.mots.get(mot)
     const voisins = i > 0 && !(abri[i] && abri[i - 1]) ? index.suites.get(`${mots[i - 1]} ${mot}`) : undefined
-    if (voisins) signaler(voisins, 'suite')
+    if (voisins) signaler(voisins, 'suite', i - 1, i)
     if (abri[i]) continue
     // Nom de famille fait de mots neutres : sa suite ne bloque que si le second mot porte une majuscule (« Le Dû »).
     const neutres = i > 0 && index.suitesNeutres.size > 0 && (traits[i] & MAJUSCULE) !== 0 ? index.suitesNeutres.get(`${mots[i - 1]} ${mot}`) : undefined
-    if (neutres) signaler(neutres, 'suite')
+    if (neutres) signaler(neutres, 'suite', i - 1, i)
     const morcele = enMorceaux(suite, i, abri, index)
-    if (morcele) signaler(morcele.connu.affiche, 'collé', !morcele.admis, passage(i, morcele.dernier))
-    if (connu?.seul) signaler(connu.affiche, 'mot')
+    if (morcele) signaler(morcele.connu.affiche, 'collé', i, morcele.dernier, !morcele.admis, passage(i, morcele.dernier))
+    if (connu?.seul) signaler(connu.affiche, 'mot', i, i)
     // Après une civilité ou une forme juridique, le mot désigne quelqu'un : il bloque, d'où qu'il vienne.
-    else if (connu?.propre) signaler(connu.affiche, 'mot', !(i > 0 && TITRES_LUS.has(mots[i - 1])))
-    else if (connu?.prenom) signaler(connu.affiche, 'prénom')
+    else if (connu?.propre) signaler(connu.affiche, 'mot', i, i, !(i > 0 && TITRES_LUS.has(mots[i - 1])))
+    else if (connu?.prenom) signaler(connu.affiche, 'prénom', i, i)
     else if (!connu && mot.length >= 4) {
       const singulier = mot.endsWith('s') ? index.mots.get(mot.slice(0, -1)) : undefined
-      if (singulier?.seul) signaler(singulier.affiche, 'mot')
+      if (singulier?.seul) signaler(singulier.affiche, 'mot', i, i)
       else {
         const tete = colle(mot, index)
-        if (tete) signaler(tete, 'collé', false, passage(i, i))
+        if (tete) signaler(tete, 'collé', i, i, false, passage(i, i))
       }
     }
   }
@@ -884,16 +915,23 @@ export interface OptionsControle {
    * « Mme Tr », le nom bloque (reprise n° 4 du 23/12/2026). Rien n'est remplacé de plus : dans le doute, l'envoi est refusé.
    */
   citees?: (texte: string, admis: (ecrit: string) => boolean) => string
+  /**
+   * Graphies exactes (`MotEnCause.ecrit`) que la personne a tranchées « mot ordinaire » (décision du 23/12/2026) : un
+   * signalement dont la graphie y figure n'est pas rendu. Jamais une suite de deux mots d'un même nom (règle « suite ») :
+   * un nom complet lisible n'est pas un doute, elle reste rendue.
+   */
+  admis?: ReadonlySet<string>
 }
 
 const AUCUNE_CLE: ReadonlySet<string> = new Set()
 
 /**
  * Ce qui, dans `valeur` (corps prêt à partir), ressemble encore à un nom du répertoire : dans l'ordre de lecture, sans
- * doublon. Vide : rien à signaler. L'appelant refuse l'envoi dès qu'un signalement bloque (`bloque`). Lève une erreur
- * (sans aucun nom) si `valeur` est plus profonde que ce que le contrôle lit : l'appelant refuse aussi l'envoi.
+ * doublon (même règle, même mot, même graphie écrite : « petit » et « PETIT » sont deux signalements). Vide : rien à
+ * signaler. L'appelant ne laisse pas partir l'envoi tant qu'un signalement bloque (`bloque`).
+ * Lève une erreur (sans aucun nom) si `valeur` est plus profonde que ce que le contrôle lit : l'appelant refuse l'envoi.
  */
-export function motsEnCause(repertoire: RepertoireNoms, valeur: unknown, { clesDuCode = AUCUNE_CLE, citees }: OptionsControle = {}): MotEnCause[] {
+export function motsEnCause(repertoire: RepertoireNoms, valeur: unknown, { clesDuCode = AUCUNE_CLE, citees, admis: graphiesAdmises = AUCUNE_CLE }: OptionsControle = {}): MotEnCause[] {
   const index = indexDe(repertoire)
   const trouves = new Map<string, MotEnCause>()
   const replies: MotsReplies = new Map()
@@ -915,5 +953,5 @@ export function motsEnCause(repertoire: RepertoireNoms, valeur: unknown, { clesD
     if (relu === texte) continue
     for (const suite of lectures(relu, replies)) lire(suite, index, trouves)
   }
-  return [...trouves.values()]
+  return [...trouves.values()].filter(({ regle, ecrit }) => regle === 'suite' || !graphiesAdmises.has(ecrit))
 }

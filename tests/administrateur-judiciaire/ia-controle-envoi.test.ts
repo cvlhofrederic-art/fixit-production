@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { bloque, motsEnCause } from '@/lib/administrateur-judiciaire/ia/controle-envoi'
-import { creerRepertoireNoms, pseudonymiserAvecRepertoire, type NomsConnus } from '@/lib/administrateur-judiciaire/ia/pseudonymes'
+import { bloque, motsEnCause, type OptionsControle } from '@/lib/administrateur-judiciaire/ia/controle-envoi'
+import { creerRepertoireNoms, pseudonymiserAvecRepertoire, type NomsConnus, type RepertoireNoms } from '@/lib/administrateur-judiciaire/ia/pseudonymes'
 
 /**
  * Contrôle final qui bloque (décision du 19/12/2026, « bloquer si doute ») : lecture indépendante du remplacement.
@@ -52,7 +52,7 @@ describe('contrôle final de l’envoi à l’IA', () => {
       expect(refuse({ message: texte }), texte).toBe(false)
     }
     // Le prénom courant est signalé à part, pour la mesure (point à valider) : il ne bloque pas.
-    expect(lus({ message: 'Jean a appelé' })).toEqual([{ mot: 'Jean', regle: 'prénom' }])
+    expect(lus({ message: 'Jean a appelé' })).toEqual([{ mot: 'Jean', regle: 'prénom', ecrit: 'Jean', extrait: 'Jean a appelé' }])
   })
 
   it('raison sociale : son seul mot propre bloque ; si elle en a plusieurs, il en faut deux voisins ; deux mots de métier sont du texte ordinaire', () => {
@@ -62,7 +62,7 @@ describe('contrôle final de l’envoi à l’IA', () => {
     for (const texte of ['virement trevoux', 'Total des charges : 1 200 €', 'TOTAL HT']) expect(refuse({ message: texte }), texte).toBe(false)
     for (const texte of ['virement yannig trevoux', 'TREVOUX-YANNIG']) expect(refuse({ message: texte }), texte).toBe(true)
     // Signalé pour la mesure, sans bloquer.
-    expect(lus({ message: 'Hall d’entrée' })).toEqual([{ mot: 'Hall', regle: 'mot', secondaire: true }])
+    expect(lus({ message: 'Hall d’entrée' })).toEqual([{ mot: 'Hall', regle: 'mot', secondaire: true, ecrit: 'Hall', extrait: 'Hall d’entrée' }])
   })
 
   it('nom protégé cité en entier (copropriété avec ou sans « Résidence », mot composé, ville, tribunal) : ne bloque pas', () => {
@@ -179,7 +179,7 @@ describe('contrôle final — reprise n° 2 : deux mots, nom écrit en morceaux,
     ]
     for (const texte of formes) expect(refuseAvec(noms, texte), texte).toBe(true)
     // Le mot en cause est rendu tel qu'il est enregistré.
-    expect(motsEnCause(base(noms), { message: 'Le Goff a payé' }).filter(bloque)).toEqual([{ mot: 'Legoff', regle: 'collé', lu: 'Le Goff' }])
+    expect(motsEnCause(base(noms), { message: 'Le Goff a payé' }).filter(bloque)).toEqual([{ mot: 'Legoff', regle: 'collé', lu: 'Le Goff', ecrit: 'Le Goff', extrait: 'Le Goff a payé' }])
   })
 
   it('morceaux qui ne sont que des mots-outils (« si mon ») : pas un nom écrit en morceaux', () => {
@@ -299,9 +299,9 @@ describe('contrôle final — reprise n° 3 : fiche sans indice sûr, échappeme
     // par des virgules ne sont pas une épellation.
     for (const texte of ['le goff doit combien', 'kerva liec doit', 'K, e, r, v, a, l, i, e, c']) expect(refuseAvec(noms, texte), texte).toBe(false)
     // L'ancienne règle (tout recoller) reste signalée pour la mesure, sans bloquer (point P1-j) ; le passage lu est rendu.
-    expect(motsEnCause(base(noms), { message: 'la porte du garage' })).toEqual([{ mot: 'Laporte', regle: 'collé', secondaire: true, lu: 'la porte' }])
-    expect(motsEnCause(base(noms), { message: 'voir La Porte' }).filter(bloque)).toEqual([{ mot: 'Laporte', regle: 'collé', lu: 'La Porte' }])
-    expect(motsEnCause(base(noms), { message: 'pièce ondinekervaliec' }).filter(bloque)).toEqual([{ mot: 'Ondine', regle: 'collé', lu: 'ondinekervaliec' }])
+    expect(motsEnCause(base(noms), { message: 'la porte du garage' })).toEqual([{ mot: 'Laporte', regle: 'collé', secondaire: true, lu: 'la porte', ecrit: 'la porte', extrait: 'la porte du garage' }])
+    expect(motsEnCause(base(noms), { message: 'voir La Porte' }).filter(bloque)).toEqual([{ mot: 'Laporte', regle: 'collé', lu: 'La Porte', ecrit: 'La Porte', extrait: 'voir La Porte' }])
+    expect(motsEnCause(base(noms), { message: 'pièce ondinekervaliec' }).filter(bloque)).toEqual([{ mot: 'Ondine', regle: 'collé', lu: 'ondinekervaliec', ecrit: 'ondinekervaliec', extrait: 'pièce ondinekervaliec' }])
   })
 
   it('nom de famille fait de mots neutres seulement (« Le Dû », « Le Bien ») : sa suite bloque quand le second mot porte une majuscule', () => {
@@ -502,5 +502,41 @@ describe('contrôle final — tour 6 (décision du 23/12/2026) : fiches qui ne m
     for (const [fiche, prenom] of [['Nathalie Martin', 'Nathalie'], ['Nathalie J.P. Martin', 'Nathalie'], ['MARTIN Paul', 'Paul'], ['Anne Le', 'Anne']] as const) {
       expect(signale(fiche, { message: `Cordialement, ${prenom}` }, prenom), fiche).toBe(false)
     }
+  })
+})
+
+/**
+ * Décision du 23/12/2026 : quand il ne reste que des mots douteux, la personne est consultée (ia/envoi-ia.ts). Le choix
+ * porte sur la graphie EXACTE écrite (casse et accents compris) : le contrôle la rend pour chaque signalement, avec un
+ * extrait à montrer, et laisse passer les graphies tranchées « mot ordinaire » (`admis`).
+ */
+describe('contrôle final — graphie écrite, extrait et graphies admises (décision du 23/12/2026)', () => {
+  const base = (noms: Partial<NomsConnus>) => creerRepertoireNoms({ coproprietaires: [], prestataires: [], personnes: [], complets: [], proteges: [], ...noms })
+  const petit = base({ coproprietaires: ['Rose Petit'] })
+  const kervaliec = base({ coproprietaires: ['Ondine Kervaliec'] })
+  const bloquants = (repertoireLu: RepertoireNoms, message: string, options?: OptionsControle) => motsEnCause(repertoireLu, { message }, options).filter(bloque)
+
+  it('graphie écrite rendue pour chaque règle', () => {
+    expect(bloquants(petit, 'Reprendre le petit mur du jardin.')).toEqual([{ mot: 'Petit', regle: 'mot', ecrit: 'petit', extrait: 'Reprendre le petit mur du jardin.' }])
+    expect(bloquants(petit, 'PETIT')).toEqual([{ mot: 'Petit', regle: 'mot', ecrit: 'PETIT', extrait: 'PETIT' }])
+    expect(motsEnCause(base({ coproprietaires: ['Sylvie Laporte'] }), { message: 'la porte du garage' })).toMatchObject([{ mot: 'Laporte', regle: 'collé', ecrit: 'la porte' }])
+    expect(bloquants(kervaliec, 'Relance KERVALIEC, Ondine demain')).toContainEqual(expect.objectContaining({ regle: 'suite', ecrit: 'KERVALIEC, Ondine' }))
+    // Même mot sous deux graphies : deux signalements ; la même graphie deux fois : un seul.
+    expect(bloquants(petit, 'Petit a appelé pour le petit mur ; le petit mur attendra.').map(({ mot, ecrit }) => [mot, ecrit])).toEqual([['Petit', 'Petit'], ['Petit', 'petit']])
+  })
+
+  it('extrait : le passage et au plus quatre mots de part et d’autre, tels qu’ils sont écrits, espaces repliées', () => {
+    const [signale] = bloquants(petit, 'un deux trois quatre cinq six le petit mur du jardin a été refait hier\nsoir.')
+    expect(signale.extrait).toBe('quatre cinq six le petit mur du jardin a')
+    const [suite] = bloquants(kervaliec, 'Relance\nKERVALIEC,\u00A0Ondine').filter(({ regle }) => regle === 'suite')
+    expect(suite.extrait).toBe('Relance KERVALIEC, Ondine')
+  })
+
+  it('admis : la graphie tranchée « mot ordinaire » n’est plus rendue, une autre graphie du même mot si ; jamais une suite de deux mots d’un nom', () => {
+    expect(motsEnCause(petit, { message: 'le petit mur, M. PETIT' }, { admis: new Set(['petit']) })).toEqual([{ mot: 'Petit', regle: 'mot', ecrit: 'PETIT', extrait: 'le petit mur, M. PETIT' }])
+    expect(motsEnCause(petit, { message: 'le petit mur' }, { admis: new Set(['petit']) })).toEqual([])
+    // Une suite reste rendue même si sa graphie est admise : un nom complet lisible n'est pas un doute.
+    const admis = new Set(['KERVALIEC, Ondine', 'KERVALIEC', 'Ondine'])
+    expect(bloquants(kervaliec, 'Relance KERVALIEC, Ondine demain', { admis }).map(({ regle, ecrit }) => [regle, ecrit])).toEqual([['suite', 'KERVALIEC, Ondine']])
   })
 })

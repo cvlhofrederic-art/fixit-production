@@ -173,7 +173,8 @@ describe('corpus des pseudonymes — module pur', () => {
       expect(donnees.message).toBe(texte)
       const lus = motsEnCause(repertoire, donnees)
       signalements.set(texte, lus)
-      const mots = lus.filter(bloque).map(({ mot }) => mot)
+      // Mots distincts : un même mot sous deux graphies (« Saint-Michel », « Saint Michel ») fait deux signalements.
+      const mots = [...new Set(lus.filter(bloque).map(({ mot }) => mot))]
       if (JSON.stringify(mots.length ? mots : null) !== JSON.stringify(refus)) constats.push(`{ texte: ${JSON.stringify(texte)}, refus: ${JSON.stringify(mots.length ? mots : null)} }`)
     }
     expect(constats).toEqual([])
@@ -219,7 +220,7 @@ describe('corpus des pseudonymes — module pur', () => {
       mots: { Petit: 4, Blanc: 3, Fontaine: 1, Roux: 1, Bonnet: 1, Martin: 1, Michel: 2, Laurent: 2, Bernard: 1, Otis: 1, Thomas: 1, François: 1, Vincent: 1, David: 1 },
     })
     // Un texte libre de la base qui porte un tel mot fait refuser toute question, même « Bonjour ».
-    expect(motsEnCause(realiste, { message: 'Bonjour', contexte: { notificationsRecentes: [{ description: 'Fuite dans le petit local vélos' }] } }).filter(bloque)).toEqual([{ mot: 'Petit', regle: 'mot' }])
+    expect(motsEnCause(realiste, { message: 'Bonjour', contexte: { notificationsRecentes: [{ description: 'Fuite dans le petit local vélos' }] } }).filter(bloque)).toEqual([{ mot: 'Petit', regle: 'mot', ecrit: 'petit', extrait: 'Fuite dans le petit local vélos' }])
   })
 
   it('faux refus, nom écrit en morceaux : ancienne et nouvelle règle sur une base « article + mot courant » (point P1-j)', () => {
