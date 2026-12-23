@@ -521,9 +521,11 @@ function essayer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms,
   const essai = passer(corps, repertoireBase, nomsEcran, [], admis)
   const formesChoisies = essai.signales.filter(({ ecrit }) => choix.get(ecrit) === 'nom').map(({ ecrit, mot, noms }) => ({ ecrit, mot, ...(noms ? { noms } : {}) }))
   const final = formesChoisies.length > 0 ? passer(corps, repertoireBase, nomsEcran, formesChoisies, admis) : essai
-  const tranchees = (regles: ReadonlyArray<MotEnCause['regle']>) =>
-    new Set(essai.signales.filter(({ regle, ecrit }) => regles.includes(regle) && choix.get(ecrit) === 'nom').map(({ ecrit }) => ecrit))
-  const signales = [...motsRestes(essai, final, { suites: tranchees(['suite']), mots: tranchees(['mot', 'collé']) }), ...final.signales]
+  // Un mot resté lisible que le contrôle final signale déjà à cet endroit n'est pas rendu deux fois : il fait déjà poser la
+  // question ou refuser l'envoi.
+  const dejaSignales = new Set(final.signales.map(({ ecrit }) => ecrit))
+  const restes = motsRestes(essai, final, new Set(formesChoisies.map(({ ecrit }) => ecrit))).filter(({ ecrit }) => !dejaSignales.has(ecrit))
+  const signales = [...restes, ...final.signales]
   const refuser = (): Refus => ({ refus: refusDe(signales), signalees: new Set(final.signales.map(({ ecrit }) => ecrit)) })
   if (final.resteUnNom || signales.length > final.signales.length || final.signales.some(({ ecrit }) => choix.has(ecrit))) return refuser()
   if (signales.length === 0) return { corps: final.corps, retablir: final.retablir }
@@ -580,32 +582,23 @@ interface Passage {
 }
 
 /**
- * Reprise du contrôle adverse du 23/12/2026 (M-A) : mots d'un nom dont une suite est tranchée « C'est un nom »
- * (`suites`), restés lisibles après le remplacement dans la chaîne postée où la suite était écrite ; reprise n° 3 (R2) :
- * de même le nom de famille neutre d'un mot seul ou collé tranché « C'est un nom » (`mots`). Les chaînes du corps avant
- * (`avant`) et après le remplacement (`apres`) se suivent dans le même ordre ; un champ dont elles ne se correspondent
- * pas est lu en entier. Rendus comme des mots qui bloquent.
+ * Reprise du contrôle adverse du 23/12/2026 (M-A) : mots d'un nom dont une graphie est tranchée « C'est un nom »
+ * (`tranchees`), restés lisibles après le remplacement. Reprise n° 3 du contrôle adverse : la graphie d'un mot seul ou
+ * collé compte comme celle d'une suite (R2, R3) ; ces mots sont cherchés dans toutes les chaînes du corps posté, pas
+ * seulement dans celle où la graphie était écrite (R3 : « Présente : Personne 1 », puis « Le Galloudec vote contre »).
+ * Rendus comme des mots qui bloquent.
  */
-function motsRestes(avant: Passage, apres: Passage, tranchees: { suites: ReadonlySet<string>; mots: ReadonlySet<string> }): Signale[] {
-  if (tranchees.suites.size === 0 && tranchees.mots.size === 0) return []
-  const corpsAvant = JSON.parse(avant.corps) as Record<string, unknown>
-  const corpsApres = JSON.parse(apres.corps) as Record<string, unknown>
-  const restes: Signale[] = []
-  for (const [champ, valeur] of Object.entries(corpsApres)) {
-    if (CHAMPS_NON_LUS.has(champ)) continue
-    const origine = ORIGINE_DU_CHAMP[champ] ?? 'saisie'
-    const partieAvant = partieLue(champ, corpsAvant[champ])
-    const partieApres = partieLue(champ, valeur)
-    const chainesAvant = [...textesLus(partieAvant)]
-    const chainesApres = [...textesLus(partieApres)]
-    const paires: Array<readonly [unknown, unknown]> = chainesAvant.length === chainesApres.length ? chainesAvant.map((chaine, i) => [chaine, chainesApres[i]] as const) : [[partieAvant, partieApres]]
-    for (const [ecritAvant, ecritApres] of paires) {
-      if (ecritAvant === ecritApres) continue
-      const mots = motsDesSuites(avant.repertoire, ecritAvant, tranchees, { clesDuCode: CLES_DU_CODE, citees: avant.citees })
-      for (const lu of motsLisibles(apres.repertoire, ecritApres, mots, { clesDuCode: CLES_DU_CODE })) restes.push({ mot: lu, regle: 'mot', ecrit: lu, extrait: lu, origine })
-    }
-  }
-  return restes
+function motsRestes(avant: Passage, apres: Passage, tranchees: ReadonlySet<string>): Signale[] {
+  if (tranchees.size === 0) return []
+  /** Champs lus du corps posté, réduits à la partie que le contrôle final lit. */
+  const champsLus = (corps: string) =>
+    Object.entries(JSON.parse(corps) as Record<string, unknown>)
+      .filter(([champ]) => !CHAMPS_NON_LUS.has(champ))
+      .map(([champ, valeur]) => [champ, partieLue(champ, valeur)] as const)
+  const mots = motsDesSuites(avant.repertoire, champsLus(avant.corps).map(([, partie]) => partie), tranchees, { clesDuCode: CLES_DU_CODE, citees: avant.citees })
+  return champsLus(apres.corps).flatMap(([champ, partie]) =>
+    motsLisibles(apres.repertoire, partie, mots, { clesDuCode: CLES_DU_CODE }).map((lu): Signale => ({ mot: lu, regle: 'mot', ecrit: lu, extrait: lu, origine: ORIGINE_DU_CHAMP[champ] ?? 'saisie' })),
+  )
 }
 
 /** Étapes 2 à 6 : corps écrit, rétablissement et contrôle final, avec les graphies tranchées. */

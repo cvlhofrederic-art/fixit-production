@@ -1478,6 +1478,43 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
     expect(partis).toEqual([])
   })
 
+  // Reprise n° 3 du contrôle adverse (R3) : après « C'est un nom », les mots du nom n'étaient cherchés que dans la chaîne
+  // de la ligne tranchée, et sans les lectures du contrôle final qui recollent un nom écrit en morceaux ; un caractère
+  // invisible entre deux mots du nom ne montrait qu'un mot collé (« SOPHIELE ») et laissait les autres en clair.
+  it('reprise n° 3 du contrôle adverse (R3) : mot du nom épelé, coupé, en lettres barrées ou petites capitales, dans une autre chaîne du corps, ou de part et d’autre d’un invisible — rien ne part, fenêtre ou mémoire', async () => {
+    await poser('ecritures', { id: 'e2', journalId: 'j1', libelle: 'VIR', releve: { releveId: 'r1', payeur: 'MME LE GALLOUDEC ANNE SOPHIE', beneficiaire: null } })
+    oublierNomsConnus()
+    const { appels } = espionnerFetch()
+    const virement = (epouse: string) => ['agent', { agent: 'lea', message: `Virement reçu de Anne Sophie, épouse ${epouse}.` }] as const
+    const ceMatin = { agent: 'lea', message: 'Virement reçu de Anne Sophie ce matin.' }
+    const envois: ReadonlyArray<readonly [string, readonly ['agent' | 'outils', Record<string, unknown>], readonly string[]]> = [
+      ...['G a l l o u d e c', 'Gal-loudec', 'Gal loudec', 'Ǥalloudec', 'ɢᴀʟʟᴏᴜᴅᴇᴄ'].map((epouse) => [epouse, virement(epouse), [epouse]] as const),
+      ['question précédente', ['agent', { ...ceMatin, historique: [{ role: 'user', content: 'Le Galloudec a-t-il payé ?' }] }], ['Galloudec']],
+      ['question précédente épelée', ['agent', { ...ceMatin, historique: [{ role: 'user', content: 'Le G a l l o u d e c a-t-il payé ?' }] }], ['G a l l o u d e c']],
+      ['tâche', ['agent', { ...ceMatin, contexte: { taches: [{ libelle: 'Relancer Le Galloudec' }] } }], ['Galloudec']],
+      [
+        'résolution voisine',
+        ['outils', { tache: 'redaction-pv', copropriete: 'Résidence X', dateDuJour: '2026-06-04', resolutions: ['Présente : Anne Sophie', 'Le Galloudec vote contre'], contexte: { mandat: { motif: 'Carence' } } }],
+        ['Galloudec'],
+      ],
+      ['espace sans chasse', ['agent', { agent: 'lea', message: 'Virement reçu de ANNE SOPHIE\u200BLE GALLOUDEC ce matin.' }], ['ANNE', 'GALLOUDEC']],
+      ['césure invisible', ['agent', { agent: 'lea', message: 'Virement reçu de ANNE SOPHIE\u00ADLE GALLOUDEC ce matin.' }], ['ANNE', 'GALLOUDEC']],
+    ]
+    const partis: string[] = []
+    for (const [cas, [route, corps], ecrits] of envois) {
+      for (const [mode, options] of [
+        ['fenêtre', { confirmer: trancher('nom') }],
+        ['mémoire', { confirmer: trancher('nom'), memoire: new Map<string, ChoixNom>([['Anne Sophie', 'nom'], ['SOPHIELE', 'nom']]) }],
+      ] as const) {
+        const avant = appels.length
+        await echec(posterIA(route, corps, options))
+        const parti = appels.length > avant ? JSON.stringify(appels.at(-1)?.corps) : ''
+        if (ecrits.some((ecrit) => parti.includes(ecrit))) partis.push(`${cas}, ${mode} → ${parti}`)
+      }
+    }
+    expect(partis).toEqual([])
+  })
+
   // Texte ordinaire voisin du pseudonyme : l'article « le » en minuscules, après une simple espace ou un mot de plus,
   // n'est pas lu comme le nom de famille neutre.
   it('reprise n° 2 du contrôle adverse (M1 b) : l’article « le » en minuscules près du pseudonyme d’une suite — l’envoi part', async () => {
