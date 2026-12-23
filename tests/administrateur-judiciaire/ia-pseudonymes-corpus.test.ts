@@ -8,9 +8,11 @@ import {
   LIMITES,
   LISTES,
   MEMES_PERSONNES,
+  NOMS_ARTICLES,
   NOMS_CORPUS,
   NOMS_REALISTES,
   ORDINAIRES,
+  PHRASES_ARTICLES,
   PHRASES_REALISTES,
   PLACES,
   formesDe,
@@ -32,6 +34,11 @@ const repertoire = creerRepertoireNoms(NOMS_CORPUS)
 const lire = (message: string) => pseudonymiserAvecRepertoire({ message }, repertoire)
 /** Vrai si la couche d'envoi refuserait ces données : nom complet resté lisible, ou signalement du contrôle final. */
 const refuse = (donnees: unknown) => contientNomComplet(repertoire, donnees) || motsEnCause(repertoire, donnees).some(bloque)
+/**
+ * Signalement de l'ancienne règle du nom écrit en morceaux (tout recoller, même « du bois » en minuscules) : gardé pour
+ * la mesure, il ne bloque plus depuis la reprise n° 3 du 23/12/2026 (point P1-j).
+ */
+const ancienneRegleDesMorceaux = (lu: MotEnCause) => lu.regle === 'collé' && lu.secondaire === true
 
 describe('corpus des pseudonymes — module pur', () => {
   const debut = performance.now()
@@ -67,7 +74,7 @@ describe('corpus des pseudonymes — module pur', () => {
   it('I3 : chaque fiche a son pseudonyme, quelles que soient la casse et la jointure ; il rend son nom', () => {
     const jointures = [' ', '-', '_', '.']
     const casses = [(t: string) => t, (t: string) => t.toUpperCase(), (t: string) => t.toLowerCase()]
-    // Une fiche sans forme sûre (prestataire d'un seul mot) n'est jamais remplacée dans un texte.
+    // Un prestataire d'un seul mot n'est remplacé que sous la graphie exacte de sa fiche : il n'a pas de graphie sûre dans toutes les casses.
     const FICHES = TOUTES.filter(({ graphies }) => graphies.length > 0)
     for (const jointure of jointures) {
       for (const casse of casses) {
@@ -151,41 +158,65 @@ describe('corpus des pseudonymes — module pur', () => {
     const compter = (garde: (lus: MotEnCause[]) => boolean) => ORDINAIRES.filter(({ texte }) => garde(signalements.get(texte) ?? [])).length
     const refusees = compter((lus) => lus.some(bloque))
     const avecPrenoms = compter((lus) => lus.some((lu) => bloque(lu) || lu.regle === 'prénom'))
-    const toutMotSecondaire = compter((lus) => lus.some((lu) => lu.regle !== 'prénom'))
+    const toutMotSecondaire = compter((lus) => lus.some((lu) => lu.regle !== 'prénom' && !ancienneRegleDesMorceaux(lu)))
+    const avecAncienneRegle = compter((lus) => lus.some((lu) => bloque(lu) || ancienneRegleDesMorceaux(lu)))
     const taux = (n: number) => `${n}/${total} (${Math.round((100 * n) / total)} %)`
     console.info(
       `[faux refus, phrases ordinaires] règle retenue : ${taux(refusees)} ; si un prénom courant seul bloquait : ${taux(avecPrenoms)} ; ` +
-        `si tout mot propre d'une raison sociale bloquait seul : ${taux(toutMotSecondaire)}`,
+        `si tout mot propre d'une raison sociale bloquait seul : ${taux(toutMotSecondaire)} ; avec l'ancienne règle du nom écrit en morceaux : ${taux(avecAncienneRegle)}`,
     )
-    // Chiffres figés : les changer, c'est changer la règle (README, points à valider).
-    expect({ total, refusees, avecPrenoms, toutMotSecondaire }).toEqual({ total: 76, refusees: 15, avecPrenoms: 22, toutMotSecondaire: 25 })
+    // Chiffres figés : les changer, c'est changer la règle (README, points à valider). Reprise n° 3 du 23/12/2026 : cinq
+    // phrases ajoutées, dont trois refusées (signature « Sylvie », salutation « Laurent », couleur « orange »).
+    expect({ total, refusees, avecPrenoms, toutMotSecondaire, avecAncienneRegle }).toEqual({ total: 81, refusees: 18, avecPrenoms: 25, toutMotSecondaire: 28, avecAncienneRegle: 19 })
   })
 
   it('faux refus, base réaliste (les 40 noms de famille les plus portés) : mesure rapportée au référent métier', () => {
     const realiste = creerRepertoireNoms(NOMS_REALISTES)
     const refus = new Map<string, number>()
     let refusees = 0
-    let parMorceauxSeulement = 0
+    let avecAncienneRegle = 0
     for (const texte of PHRASES_REALISTES) {
       const { donnees } = pseudonymiserAvecRepertoire({ message: texte }, realiste)
       // Jamais altérée : au pire, refusée.
       expect(donnees.message).toBe(texte)
-      const bloquants = motsEnCause(realiste, donnees).filter(bloque)
-      const mots = bloquants.map(({ mot }) => mot)
+      const lus = motsEnCause(realiste, donnees)
+      const mots = lus.filter(bloque).map(({ mot }) => mot)
       if (mots.length > 0) refusees += 1
-      // Refus dû à la seule lecture d'un nom écrit en morceaux (« du bois » pour « Dubois ») : coût de cette règle (point P1-j).
-      if (mots.length > 0 && bloquants.every(({ regle }) => regle === 'collé')) parMorceauxSeulement += 1
+      // Ce que l'ancienne règle du nom écrit en morceaux refusait en plus (« du bois », « le grand livre ») : point P1-j.
+      if (lus.some((lu) => bloque(lu) || ancienneRegleDesMorceaux(lu))) avecAncienneRegle += 1
       for (const mot of mots) refus.set(mot, (refus.get(mot) ?? 0) + 1)
     }
-    console.info(`[faux refus, base réaliste] ${refusees}/${PHRASES_REALISTES.length} (${Math.round((100 * refusees) / PHRASES_REALISTES.length)} %), dont ${parMorceauxSeulement} par la seule lecture d'un nom écrit en morceaux : ${JSON.stringify(Object.fromEntries(refus))}`)
-    // Chiffres figés : ce sont ceux des points P1-g et P1-j (README, corps de la PR). Reprise n° 2 du 22/12/2026 : 14 phrases
-    // ajoutées (signatures par un prénom, voies au nom d'un saint, marque, « du bois »…) ; aucune signature n'est refusée.
-    expect({ total: PHRASES_REALISTES.length, refusees, parMorceauxSeulement, mots: Object.fromEntries(refus) }).toEqual({
-      total: 50, refusees: 17, parMorceauxSeulement: 3,
-      mots: { Petit: 4, Blanc: 3, Fontaine: 1, Roux: 1, Bonnet: 1, Martin: 1, Michel: 1, Laurent: 1, Bernard: 1, Otis: 1, Dubois: 1, Legrand: 1, Dupont: 1 },
+    const taux = (n: number) => `${n}/${PHRASES_REALISTES.length} (${Math.round((100 * n) / PHRASES_REALISTES.length)} %)`
+    console.info(`[faux refus, base réaliste] ${taux(refusees)} ; avec l'ancienne règle du nom écrit en morceaux : ${taux(avecAncienneRegle)} : ${JSON.stringify(Object.fromEntries(refus))}`)
+    // Chiffres figés : ce sont ceux des points P1-g et P1-j (README, corps de la PR). Reprise n° 3 du 23/12/2026 : huit
+    // phrases ajoutées — six signatures ou salutations par un prénom qui est aussi un nom de famille de la base, toutes
+    // refusées, et deux phrases sur le grand livre, qui partent ; « du bois », « le grand hall » et « du pont » partent aussi.
+    expect({ total: PHRASES_REALISTES.length, refusees, avecAncienneRegle, mots: Object.fromEntries(refus) }).toEqual({
+      total: 58, refusees: 20, avecAncienneRegle: 25,
+      mots: { Petit: 4, Blanc: 3, Fontaine: 1, Roux: 1, Bonnet: 1, Martin: 1, Michel: 2, Laurent: 2, Bernard: 1, Otis: 1, Thomas: 1, François: 1, Vincent: 1, David: 1 },
     })
     // Un texte libre de la base qui porte un tel mot fait refuser toute question, même « Bonjour ».
     expect(motsEnCause(realiste, { message: 'Bonjour', contexte: { notificationsRecentes: [{ description: 'Fuite dans le petit local vélos' }] } }).filter(bloque)).toEqual([{ mot: 'Petit', regle: 'mot' }])
+  })
+
+  it('faux refus, nom écrit en morceaux : ancienne et nouvelle règle sur une base « article + mot courant » (point P1-j)', () => {
+    const articles = creerRepertoireNoms(NOMS_ARTICLES)
+    const refusees: string[] = []
+    let avecAncienneRegle = 0
+    for (const texte of PHRASES_ARTICLES) {
+      const { donnees } = pseudonymiserAvecRepertoire({ message: texte }, articles)
+      expect(donnees.message).toBe(texte)
+      const lus = motsEnCause(articles, donnees)
+      if (lus.some(bloque)) refusees.push(texte)
+      if (lus.some((lu) => bloque(lu) || ancienneRegleDesMorceaux(lu))) avecAncienneRegle += 1
+    }
+    console.info(`[faux refus, base « article + mot courant »] nouvelle règle : ${refusees.length}/${PHRASES_ARTICLES.length} ; ancienne règle : ${avecAncienneRegle}/${PHRASES_ARTICLES.length}`)
+    // Chiffres figés (point P1-j) : l'ancienne règle refusait presque tout ; la nouvelle ne refuse que les deux tournures
+    // écrites en capitales.
+    expect({ total: PHRASES_ARTICLES.length, avecAncienneRegle, refusees }).toEqual({
+      total: 20, avecAncienneRegle: 20,
+      refusees: ['Escaliers A B C D : peinture des contremarches.', 'DEVIS — REMPLACEMENT DE LA PORTE DU GARAGE'],
+    })
   })
 
   it.each(LIMITES.map((limite) => [limite.limite, limite.quoi, limite] as const))('limite attendue %s — %s', (_numero, _quoi, { texte, envoye }) => {

@@ -173,20 +173,22 @@ describe('contrôle final — reprise n° 2 : deux mots, nom écrit en morceaux,
   it('nom de famille enregistré en un mot, écrit en morceaux (particule détachée, apostrophe, trait d’union, retour à la ligne, épelé)', () => {
     const noms = { coproprietaires: ['Erwan Legoff', 'Soizic Lhostis', 'Maël Lozach', 'Nolwenn McDonald', 'DELAFONTAINE Katell', 'Ondine Kervaliec'] }
     const formes = [
-      'Le Goff a payé', 'LE GOFF doit', 'le goff doit combien', 'Le-Goff doit', 'L\'Hostis a payé', 'L’Hostis a payé', 'Lozac\'h a payé', 'Lozac’h a payé',
+      'Le Goff a payé', 'LE GOFF doit', 'le-goff doit combien', 'Le-Goff doit', 'L\'Hostis a payé', 'L’Hostis a payé', 'Lozac\'h a payé', 'Lozac’h a payé',
       'De La Fontaine a payé', 'De Lafontaine a payé', 'Mc Donald a payé', 'MC DONALD', 'Ker-valiec doit', 'Ker/valiec', 'Ker\u00A0valiec', 'Ker\u2011valiec', 'Kerva\nliec',
       'K-e-r-v-a-l-i-e-c doit', 'K e r v a l i e c doit', 'K.E.R.V.A.L.I.E.C',
     ]
     for (const texte of formes) expect(refuseAvec(noms, texte), texte).toBe(true)
     // Le mot en cause est rendu tel qu'il est enregistré.
-    expect(motsEnCause(base(noms), { message: 'Le Goff a payé' }).filter(bloque)).toEqual([{ mot: 'Legoff', regle: 'collé' }])
+    expect(motsEnCause(base(noms), { message: 'Le Goff a payé' }).filter(bloque)).toEqual([{ mot: 'Legoff', regle: 'collé', lu: 'Le Goff' }])
   })
 
   it('morceaux qui ne sont que des mots-outils (« si mon ») : pas un nom écrit en morceaux', () => {
     const noms = { coproprietaires: ['Paul Simon', 'Luc Dubois'] }
     expect(refuseAvec(noms, 'si mon voisin est d’accord')).toBe(false)
-    // Faux refus connu, mesuré et soumis au référent métier : article et mot courant qui, collés, font un nom de la base.
-    expect(refuseAvec(noms, 'traitement du bois')).toBe(true)
+    // Reprise n° 3 du 23/12/2026 : article et mot courant en minuscules, séparés par une espace : plus un refus (essai
+    // inversé en connaissance de cause, point P1-j). Avec une majuscule hors début de phrase, le doute reste.
+    expect(refuseAvec(noms, 'traitement du bois')).toBe(false)
+    expect(refuseAvec(noms, 'Relance : voir Du Bois demain')).toBe(true)
   })
 
   it('octets qui ne sont pas de l’UTF-8 : lus en Latin-1 ; hexadécimal en minuscules ; texte mal décodé ; accent posé à côté de la lettre', () => {
@@ -227,5 +229,99 @@ describe('contrôle final — reprise n° 2 : deux mots, nom écrit en morceaux,
     console.info(`[contrôle final, historique HTML] ${JSON.stringify(historique).length} caractères lus en ${Math.round(duree)} ms`)
     // Mesuré seul : voir la ligne ci-dessus. Borne large : la suite entière tourne en parallèle sur une machine chargée.
     expect(duree).toBeLessThan(4000)
+  })
+})
+
+/** Reprise n° 3 du 23/12/2026 : défauts relevés par les deux contrôles indépendants de la reprise n° 2. */
+describe('contrôle final — reprise n° 3 : fiche sans indice sûr, échappements, nom en morceaux, profondeur', () => {
+  const base = (noms: Partial<NomsConnus>) => creerRepertoireNoms({ coproprietaires: [], prestataires: [], personnes: [], complets: [], proteges: [], ...noms })
+  const refuseAvec = (noms: Partial<NomsConnus>, message: string) => motsEnCause(base(noms), { message }).some(bloque)
+
+  it('fiche sans indice sûr du nom de famille (capitales partout, virgule, mention, mot après le nom, plus de deux mots) : tous ses prénoms courants bloquent', () => {
+    const fiches = [
+      'MARTIN NATHALIE', 'M. MARTIN NATHALIE', 'Nathalie Martin (indivision)', 'Nathalie Martin et son épouse', 'Nathalie Martin - lot 12', 'M. et Mme Martin Nathalie et Gilles',
+      'Indivision Martin Bernard', 'Martin, Nathalie', 'Martin Nathalie Gilles', 'Nathalie Martin épouse Bernard',
+    ]
+    for (const fiche of fiches) {
+      for (const texte of ['Martin n’a pas réglé ses charges du trimestre.', 'Relance à faire : MARTIN doit 3 000 €.']) expect(refuseAvec({ coproprietaires: [fiche] }, texte), `${fiche} : ${texte}`).toBe(true)
+    }
+    // Un prestataire enregistré comme une personne, tout en capitales.
+    expect(refuseAvec({ prestataires: ['MARTIN PAUL'] }, 'Martin doit passer jeudi.')).toBe(true)
+    // Le prix : dans ces fiches, le prénom bloque aussi.
+    expect(refuseAvec({ coproprietaires: ['MARTIN NATHALIE'] }, 'Cordialement, Nathalie')).toBe(true)
+  })
+
+  it('fiche « Prénom Nom » nue (civilité, initiale, particule et prénom composé admis) : seul le dernier mot plein tient la place du nom de famille', () => {
+    for (const fiche of ['Nathalie Martin', 'Mme Nathalie Martin', 'Nathalie P. Martin', 'Nathalie de Martin', 'Anne-Nathalie Martin']) {
+      expect(refuseAvec({ coproprietaires: [fiche] }, 'Martin a payé'), fiche).toBe(true)
+      expect(refuseAvec({ coproprietaires: [fiche] }, 'Cordialement, Nathalie'), fiche).toBe(false)
+    }
+    // Prénom composé relié par un trait d'union : un seul prénom, le nom de famille reste le dernier mot.
+    const noms = { coproprietaires: ['Yves-Marie Trémeur', 'Jean-Pierre Le', 'Anne Le'] }
+    for (const texte of ['Bonne journée, Yves', 'Cordialement, Marie', 'Jean a appelé', 'une pierre de taille', 'vu Anne puis le lot']) expect(refuseAvec(noms, texte), texte).toBe(false)
+  })
+
+  it('échappement « \\uXXXX » : quatre chiffres exactement, la lettre a à f qui suit reste une lettre du nom ; forme à accolades', () => {
+    const noms = { coproprietaires: ['Ondine Kervaliec', 'Luc Médard', 'Enora Lefèbvre', 'Soazig Créach'] }
+    const formes = [
+      String.raw`Relance \u004bervaliec envoyée.`, String.raw`\u004Bervaliec`, String.raw`M\u00e9dard doit 3 000 €.`, String.raw`{"debiteur":"Lef\u00e8bvre","solde":1200}`,
+      String.raw`Cr\u00e9ach doit 3 000 €.`, String.raw`\u{4B}ervaliec doit`, String.raw`M\u{e9}dard doit`, String.raw`M\u{0000e9}dard doit`,
+    ]
+    for (const texte of formes) expect(refuseAvec(noms, texte), texte).toBe(true)
+  })
+
+  it('entité numérique à zéros de tête, « &shy » sans point-virgule, balise écrite en entités, lettres que la décomposition ne replie pas', () => {
+    const noms = { coproprietaires: ['Ondine Kervaliec', 'Jan Wałęsa', 'Søren Østergård', 'Milan Đorđević', 'Yves Lebœuf', 'Paul Besançon', 'Gwenn Cloâtre', 'Tugdual Hénaff'] }
+    const formes = [
+      '&#0000000075;ervaliec doit', '&#x000000004B;ervaliec doit', 'Ker&shyvaliec doit', 'Ker&lt;b&gt;valiec&lt;/b&gt; doit', 'Ker&LT;b&GT;valiec doit',
+      'Walesa a payé', 'WALESA', 'Ostergard a payé', 'Dordevic a payé', 'Leboeuf a payé', 'Lebœuf a payé', 'LEBŒUF',
+      'Besan=E7on doit', 'Clo%E2tre doit', 'H=EAnaff doit',
+    ]
+    for (const texte of formes) expect(refuseAvec(noms, texte), texte).toBe(true)
+    // Le jeton d'une donnée masquée, écrit en entités, n'est pas lu non plus.
+    expect(motsEnCause(base({ prestataires: ['EDF'] }), { message: 'Écrire à &lt;email:3edf9a01&gt;' })).toEqual([])
+  })
+
+  it('nom écrit en morceaux : recollé seulement si un morceau porte une majuscule hors début de phrase ou si le séparateur n’est pas une espace', () => {
+    const noms = { coproprietaires: ['Erwan Legoff', 'Sylvie Laporte', 'Jean Lemaire', 'Luc Dubois', 'Paul Legrand', 'Ondine Kervaliec', 'Yves Delacour'], prestataires: ['A.B.C. Plomberie'] }
+    const partent = [
+      'La porte du garage ne ferme plus depuis mardi.', 'Remplacement de la serrure de la porte d’entrée.', 'Le maire a pris un arrêté de péril.', 'Traitement du bois de la charpente.',
+      'Peux-tu vérifier le grand livre de l’exercice 2025 ?', 'Le grand livre est à jour.', 'le grand-livre', 'Objet : La porte du local', 'Accès par le portillon de la cour.',
+      'Ravalement des bâtiments A, B, C voté.', 'Lots a, b, c', 'lots a b c',
+    ]
+    for (const texte of partent) expect(refuseAvec(noms, texte), texte).toBe(false)
+    const refuses = [
+      'Le Goff a payé', 'LE GOFF doit', 'VIR SEPA LE GOFF', 'Relance : voir Le goff demain', 'Le-Goff doit', 'le-goff doit', 'le/goff', 'le\ngoff', 'La Porte a payé', 'relance Du Bois',
+      'De La Cour a payé', 'Kerva liec'.replace(' ', '\u00A0'), 'Ker valiec'.replace(' ', '/'), 'Escaliers A B C D : peinture', 'devis A-B-C', 'K e r v a l i e c doit', 'k e r v a l i e c doit', 'K-e-r-v-a-l-i-e-c',
+    ]
+    for (const texte of refuses) expect(refuseAvec(noms, texte), texte).toBe(true)
+    // Limites écrites (L1) : en minuscules et séparés par une espace, les morceaux d'un nom partent ; des lettres séparées
+    // par des virgules ne sont pas une épellation.
+    for (const texte of ['le goff doit combien', 'kerva liec doit', 'K, e, r, v, a, l, i, e, c']) expect(refuseAvec(noms, texte), texte).toBe(false)
+    // L'ancienne règle (tout recoller) reste signalée pour la mesure, sans bloquer (point P1-j) ; le passage lu est rendu.
+    expect(motsEnCause(base(noms), { message: 'la porte du garage' })).toEqual([{ mot: 'Laporte', regle: 'collé', secondaire: true, lu: 'la porte' }])
+    expect(motsEnCause(base(noms), { message: 'voir La Porte' }).filter(bloque)).toEqual([{ mot: 'Laporte', regle: 'collé', lu: 'La Porte' }])
+    expect(motsEnCause(base(noms), { message: 'pièce ondinekervaliec' }).filter(bloque)).toEqual([{ mot: 'Ondine', regle: 'collé', lu: 'ondinekervaliec' }])
+  })
+
+  it('nom de famille fait de mots neutres seulement (« Le Dû », « Le Bien ») : sa suite bloque quand le second mot porte une majuscule', () => {
+    const noms = { coproprietaires: ['Paul Le Dû', 'Erwan Le Bien'] }
+    for (const texte of ['Le Dû conteste sa quote-part.', 'Relance LE DU envoyée.', 'voir Le Dû', 'Le Bien conteste']) expect(refuseAvec(noms, texte), texte).toBe(true)
+    for (const texte of ['Il reste à réclamer le dû.', 'Le dû est de 300 €.', 'le bien immobilier', 'Le bien est vendu.', 'ni le ni la']) expect(refuseAvec(noms, texte), texte).toBe(false)
+  })
+
+  it('« sa », « ei » : une forme juridique seulement en capitales, ou en tête ou en fin de nom', () => {
+    // « sa » au milieu d'une fiche de personne n'en fait pas une société : son nom de famille bloque seul.
+    expect(refuseAvec({ coproprietaires: ['M. Kervaliec Yann et sa fille'] }, 'Kervaliec doit 3 000 €.')).toBe(true)
+    // Témoins : société à deux mots propres, forme juridique en capitales ou en fin de nom — un seul mot ne bloque pas.
+    for (const fiche of ['Pradigou Lanvern SA', 'SA Pradigou Lanvern', 'Pradigou SA Lanvern', 'Pradigou Lanvern sa']) expect(refuseAvec({ prestataires: [fiche] }, 'Lanvern a écrit'), fiche).toBe(false)
+  })
+
+  it('au-delà de la profondeur maximale : le contrôle échoue (l’envoi est refusé) au lieu d’ignorer ce qu’il ne lit pas', () => {
+    const imbriquer = (niveaux: number, valeur: unknown): unknown => (niveaux === 0 ? valeur : { n: imbriquer(niveaux - 1, valeur) })
+    const repertoireProfond = base({ coproprietaires: ['Ondine Kervaliec'] })
+    expect(motsEnCause(repertoireProfond, imbriquer(40, 'kervaliec doit 300')).some(bloque)).toBe(true)
+    expect(() => motsEnCause(repertoireProfond, imbriquer(60, 'kervaliec doit 300'))).toThrow(RangeError)
+    expect(() => motsEnCause(repertoireProfond, imbriquer(60, ['rien']))).toThrow(RangeError)
   })
 })

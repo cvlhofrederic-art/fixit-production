@@ -127,6 +127,14 @@ export const FICHES: readonly FicheCorpus[] = [
     parties: [{ mot: 'Simon' }, { mot: 'Michel', part: true }],
   },
   {
+    // Fiche tout en capitales faite de deux prénoms courants (export d'un logiciel de syndic) : rien ne dit lequel est le
+    // nom de famille, les deux bloquent seuls (reprise n° 3 du 23/12/2026).
+    nom: 'ROBERT SYLVIE', source: 'copropriétaire', role: 'Copropriétaire',
+    graphies: [['ROBERT', 'SYLVIE'], ['Sylvie', 'Robert']],
+    civilites: ['', 'Mme'], secrets: ['robert', 'sylvie'],
+    parties: [{ mot: 'Robert' }, { mot: 'Sylvie' }],
+  },
+  {
     // Nom de famille qui est un mot de métier : pour une personne, il bloque seul.
     nom: 'Erwan Charpentier', source: 'copropriétaire', role: 'Copropriétaire',
     graphies: [['Erwan', 'Charpentier'], ['Charpentier', 'Erwan']],
@@ -205,8 +213,9 @@ export const FICHES: readonly FicheCorpus[] = [
     civilites: [''], secrets: ['atelierduzinc'], autresGraphies: ['L’Atelier du Zinc', "L'Atelier du Zinc", "L'Atelier_du_Zinc"],
   },
   {
-    // Prestataire d'un seul mot, fait de lettres qu'un jeton hexadécimal peut porter (« <email:3edf9a01> ») : un mot
-    // seul peut être un mot ordinaire, il n'a aucune forme sûre dans un texte ; cité, il fait refuser l'envoi.
+    // Prestataire d'un seul mot, fait de lettres qu'un jeton hexadécimal peut porter (« <email:3edf9a01> ») : il n'est
+    // remplacé qu'écrit exactement comme dans sa fiche et collé à rien (FIXES) ; sous toute autre forme, il fait refuser
+    // l'envoi. Le gabarit ne lui connaît donc aucune graphie « remplacée » dans toutes les casses.
     nom: 'EDF', source: 'prestataire', role: 'Prestataire',
     graphies: [], graphiesDouteuses: [['EDF']],
     civilites: [''], secrets: ['edf'],
@@ -274,11 +283,17 @@ export const FICHES: readonly FicheCorpus[] = [
  *   un contact sans civilité au libellé sans mot propre (« Service dépannage ») ;
  * - reprise n° 2 du 22/12/2026 : un prénom composé devant un nom de famille neutre (« Rémi-Loïc Le »), deux noms de
  *   famille enregistrés en un mot qui s'écrivent aussi en deux (« Legoff », « Lhostis »), une société à deux mots propres
- *   et un mot de métier (« Iroise Glaz Nettoyage »).
+ *   et un mot de métier (« Iroise Glaz Nettoyage ») ;
+ * - reprise n° 3 du 23/12/2026 : trois fiches faites de prénoms courants sans indice sûr du nom de famille (mention entre
+ *   parenthèses, « et son épouse », virgule) ; cinq noms à lettre accentuée ou à ligature, pour les échappements et les
+ *   octets Latin-1 ; un nom de famille fait de deux mots neutres (« Le Dû ») ; un prestataire d'un seul mot qui est un
+ *   mot courant (« Orange ») et un autre qui est le nom de famille d'une copropriétaire (« Petit »).
  */
 export const FIGURANTS = {
-  coproprietaires: ['Basile Roc', 'Yves-Marie Trémeur', 'Marie Trémeur', 'Yves Kerlouan', 'Rose Petit', 'Armel Moulin', 'Rémi-Loïc Le', 'Erwan Legoff', 'Soizic Lhostis'],
-  prestataires: ['Goélette Marine SARL', 'Horizon', 'Sécurité Incendie SAS', 'Iroise Glaz Nettoyage'],
+  coproprietaires: ['Basile Roc', 'Yves-Marie Trémeur', 'Marie Trémeur', 'Yves Kerlouan', 'Rose Petit', 'Armel Moulin', 'Rémi-Loïc Le', 'Erwan Legoff', 'Soizic Lhostis',
+    'Denis Laurent (indivision)', 'Lucas Vincent et son épouse', 'Thomas, Gilles', 'Maël Médard', 'Enora Lefèbvre', 'Katell Lebœuf', 'Ronan Besançon', 'Gwenn Cloâtre', 'Awen Le Dû',
+  ],
+  prestataires: ['Goélette Marine SARL', 'Horizon', 'Sécurité Incendie SAS', 'Iroise Glaz Nettoyage', 'Orange', 'Petit'],
   identitesMorales: ['SCI Belle Vue', 'SCI Saint Michel'],
   contactsSansCivilite: ['Service dépannage'],
   payeurs: ['MR & MME GOURVES ELOUAN', 'M.OU MME PENNEC TUGDUAL', 'M ET MME. RIOU KLERVI', 'SARL Mont Blanc', 'Succession Tréguidel', 'M MORLAIX PIERRE'],
@@ -588,7 +603,8 @@ export const FIXES: ReadonlyArray<{ quoi: string; texte: string; envoye: string 
   { quoi: 'le même, dans l’autre ordre', texte: 'Le, Loïc', envoye: null },
   { quoi: 'mot propre et mot de métier d’une société à plusieurs mots propres', texte: 'Glaz Nettoyage a écrit', envoye: null },
   { quoi: 'nom de famille enregistré en un mot, écrit avec sa particule détachée', texte: 'Le Goff a payé', envoye: null },
-  { quoi: 'le même, en minuscules, puis avec un trait d’union', texte: 'le goff doit combien ; Le-Goff aussi', envoye: null },
+  { quoi: 'le même, avec un trait d’union, en minuscules', texte: 'le-goff doit combien', envoye: null },
+  { quoi: 'le même, dans un libellé de relevé tout en capitales', texte: 'VIR SEPA LE GOFF ERWAN', envoye: null },
   { quoi: 'nom de famille enregistré en un mot, écrit avec une apostrophe', texte: 'L’Hostis a payé', envoye: null },
   { quoi: 'nom coupé par une barre, une espace insécable ou un retour à la ligne', texte: 'Ker/valiec ; Ker\u00A0valiec ; Kerva\nliec', envoye: null },
   { quoi: 'nom épelé lettre à lettre (espaces, puis traits d’union)', texte: 'K e r v a l i e c doit 120 €', envoye: null },
@@ -603,6 +619,22 @@ export const FIXES: ReadonlyArray<{ quoi: string; texte: string; envoye: string 
   { quoi: 'encodage à trois niveaux', texte: 'Relance %25254Bervaliec envoyée', envoye: null },
   { quoi: 'initiale collée au nom', texte: 'okervaliec a payé', envoye: null },
   { quoi: 'nom au pluriel', texte: 'les Kervaliecs ont payé', envoye: null },
+  // Reprise n° 3 du 23/12/2026.
+  { quoi: 'fiche suivie d’une mention entre parenthèses : le nom de famille, prénom courant, bloque seul', texte: 'Laurent doit 3 000 €', envoye: null },
+  { quoi: 'fiche suivie de « et son épouse »', texte: 'Vincent conteste la résolution 4', envoye: null },
+  { quoi: 'fiche « Nom, Prénom »', texte: 'Relance à faire : THOMAS doit 3 000 €', envoye: null },
+  { quoi: 'échappement « \\u » de quatre chiffres suivi d’une lettre de a à f', texte: String.raw`Relance \u004bervaliec envoyée`, envoye: null },
+  { quoi: 'le même, sur une lettre accentuée', texte: String.raw`M\u00e9dard doit 3 000 €`, envoye: null },
+  { quoi: 'le même, dans un texte JSON collé', texte: String.raw`{"debiteur":"Lef\u00e8bvre","solde":1200}`, envoye: null },
+  { quoi: 'octet Latin-1 d’une autre lettre que « é », courriel brut', texte: 'Besan=E7on doit 300 euros', envoye: null },
+  { quoi: 'le même, dans une adresse web', texte: 'Clo%E2tre doit 300 euros', envoye: null },
+  { quoi: 'ligature écrite en deux lettres', texte: 'Leboeuf a payé', envoye: null },
+  { quoi: 'entité numérique à zéros de tête, balise écrite en entités', texte: '&#0000000075;ervaliec ; Ker&lt;b&gt;valiec&lt;/b&gt;', envoye: null },
+  { quoi: 'prénom coupé en fin de ligne devant un nom de famille neutre (règle des deux mots)', texte: 'Ré-\nmi Le a payé', envoye: null },
+  { quoi: 'le même, coupé par une balise', texte: 'Ré<b>mi</b> Le a payé', envoye: null },
+  { quoi: 'nom de famille fait de deux mots neutres, écrit avec ses majuscules', texte: 'Relance : Le Dû conteste sa quote-part', envoye: null },
+  { quoi: 'prestataire d’un seul mot qui est aussi le nom de famille d’une copropriétaire : pas remplacé, refus', texte: 'Petit a payé ses charges du 2e trimestre', envoye: null },
+  { quoi: 'prestataire d’un seul mot, écrit comme dans sa fiche au milieu d’une phrase', texte: 'Le contrat Orange est à renégocier', envoye: 'Le contrat Prestataire 1 est à renégocier' },
 ]
 
 /**
@@ -613,6 +645,9 @@ export const FIXES: ReadonlyArray<{ quoi: string; texte: string; envoye: string 
 export const LIMITES: ReadonlyArray<{ limite: string; quoi: string; texte: string; envoye: string }> = [
   { limite: 'L1', quoi: 'nom collé en minuscules à un mot étranger au nom', texte: 'Pièce facturekervaliec jointe', envoye: 'Pièce facturekervaliec jointe' },
   { limite: 'L1', quoi: 'nom écrit avec une lettre en trop', texte: 'Relance Kervaliecc', envoye: 'Relance Kervaliecc' },
+  { limite: 'L1', quoi: 'nom de famille enregistré en un mot, écrit en deux mots en minuscules séparés par une espace (reprise n° 3)', texte: 'le goff doit combien', envoye: 'le goff doit combien' },
+  { limite: 'L1', quoi: 'nom épelé, lettres séparées par des virgules (reprise n° 3)', texte: 'K, e, r, v, a, l, i, e, c doit 120 €', envoye: 'K, e, r, v, a, l, i, e, c doit 120 €' },
+  { limite: 'L7', quoi: 'nom de famille fait de deux mots neutres, en minuscules', texte: 'le dû conteste', envoye: 'le dû conteste' },
   { limite: 'L7', quoi: 'initiale et nom de famille qui est une particule', texte: 'R. Le a payé', envoye: 'R. Le a payé' },
   { limite: 'L1', quoi: 'nom écrit avec une lettre d’un autre alphabet (« К » cyrillique)', texte: 'Relance \u041Aervaliec', envoye: 'Relance \u041Aervaliec' },
   { limite: 'L2', quoi: 'entrepreneur absent de la base, sans civilité, dans un devis', texte: 'Devis Couverture Velasque Frères — 1 200 €', envoye: 'Devis Couverture Velasque Frères — 1 200 €' },
@@ -625,6 +660,7 @@ export const LIMITES: ReadonlyArray<{ limite: string; quoi: string; texte: strin
   { limite: 'L15', quoi: 'FAUX REMPLACEMENT : deux mots courants qui se suivent et forment le nom complet d’une fiche (« Rose Petit »)', texte: 'Mosaïque rose petit format', envoye: 'Mosaïque Copropriétaire 1 format' },
   { limite: 'L15', quoi: 'FAUX REMPLACEMENT : les mêmes dans l’autre ordre, à un accent près', texte: 'Le petit rosé du buffet', envoye: 'Le Copropriétaire 1 du buffet' },
   { limite: 'L15', quoi: 'FAUX REMPLACEMENT : une rue qui porte le nom complet d’une fiche (rétablie telle quelle dans la réponse)', texte: 'Livraison au 3 rue Armel Moulin', envoye: 'Livraison au 3 rue Copropriétaire 1' },
+  { limite: 'L15', quoi: 'FAUX REMPLACEMENT : prestataire d’un seul mot qui est un mot ordinaire absent des listes, écrit avec sa majuscule en début de phrase', texte: 'Orange vif pour la porte du hall', envoye: 'Prestataire 1 vif pour la porte du hall' },
 ]
 
 /**
@@ -736,6 +772,13 @@ export const ORDINAIRES: ReadonlyArray<{ genre: 'PV' | 'courriel' | 'devis'; tex
   { genre: 'courriel', texte: 'Bonne journée, Yves', refus: null },
   { genre: 'courriel', texte: 'Si mon voisin est d’accord, je signerai le devis.', refus: null },
   { genre: 'devis', texte: 'Traitement du bois de la charpente, 2 couches.', refus: null },
+  // Reprise n° 3 du 23/12/2026 : signature et salutation par un prénom qui bloque (fiche sans indice sûr), vocabulaire de
+  // recouvrement, couleur qui est aussi une marque, lettres de bâtiments.
+  { genre: 'courriel', texte: 'Cordialement, Sylvie', refus: ['SYLVIE'] },
+  { genre: 'courriel', texte: 'Bonjour Laurent, merci pour votre retour.', refus: ['Laurent'] },
+  { genre: 'PV', texte: 'Il reste à réclamer le dû aux copropriétaires débiteurs.', refus: null },
+  { genre: 'devis', texte: 'Peinture orange vif pour la porte du local vélos.', refus: ['Orange'] },
+  { genre: 'PV', texte: 'Ravalement des bâtiments A, B, C voté à l’unanimité.', refus: null },
 ]
 
 /** I3 : deux fiches dont l'une a pour variante le nom exact de l'autre ; chacune garde son pseudonyme, dans les deux ordres. */
@@ -832,6 +875,59 @@ export const PHRASES_REALISTES: readonly string[] = [
   'Le grand hall sera repeint en mai.',
   'Réfection du pont de la terrasse.',
   'La porte du garage a été forcée dimanche.',
+  // Reprise n° 3 du 23/12/2026 : signatures et salutations par un prénom qui est aussi un nom de famille de la base (douze
+  // des quarante noms les plus portés sont des prénoms courants), et le grand livre de la comptabilité.
+  'Cordialement, Michel',
+  'Bonjour Thomas, merci pour votre retour.',
+  'Bien à vous, François',
+  'Vincent passera demain relever les compteurs.',
+  'Bonne journée, David',
+  'Cordialement, Laurent',
+  'Peux-tu vérifier le grand livre de l’exercice 2025 ?',
+  'Le grand livre est à jour.',
+]
+
+/**
+ * Base « article + mot courant » (reprise n° 3 du 23/12/2026) : onze noms de famille répandus qui se lisent aussi comme
+ * un article suivi d'un mot courant (« Laporte », « Lemaire », « Delacour »…), trois de la base réaliste (« Legrand »,
+ * « Dubois », « Dupont ») et un prestataire à sigle. Elle sert à mesurer la règle du nom écrit en morceaux, l'ancienne
+ * (tout recoller) et la nouvelle (majuscule hors début de phrase, ou séparateur qui n'est pas une espace) : point P1-j.
+ * Aucune de ces personnes n'existe.
+ */
+export const NOMS_ARTICLES: NomsConnus = {
+  coproprietaires: [
+    'Sylvie Laporte', 'Alain Lemaire', 'Christine Lacour', 'Pascal Larue', 'Patrick Lebon', 'Philippe Legros', 'Isabelle Laplace', 'Catherine Lasalle', 'Christophe Delacour',
+    'Nathalie Lebas', 'Alain Leblanc', 'Sylvie Legrand', 'Pascal Dubois', 'Patrick Dupont',
+  ],
+  prestataires: ['A.B.C. Plomberie'],
+  personnes: [],
+  complets: [],
+  proteges: [],
+}
+
+/** Phrases ordinaires (procès-verbal, courriel, devis, comptabilité) lues avec la base « article + mot courant ». */
+export const PHRASES_ARTICLES: readonly string[] = [
+  'La porte du local vélos ne ferme plus depuis mardi.',
+  'Remplacement de la serrure de la porte du garage.',
+  'Le maire de la commune a pris un arrêté de péril.',
+  'La cour intérieure est encombrée de vélos.',
+  'Les poubelles sont sorties dans la rue le lundi.',
+  'Merci de joindre le bon de commande signé.',
+  'Fissures dans le gros œuvre du bâtiment B.',
+  'Un véhicule stationne sur la place réservée aux pompiers.',
+  'La salle de bains du 2e étage est inondée.',
+  'Peinture de la cage d’escalier : le blanc a jauni.',
+  'Le bas de la façade est taché par l’humidité.',
+  'Accès par le portillon de la cour, côté jardin.',
+  'Peux-tu vérifier le grand livre de l’exercice 2025 ?',
+  'Traitement du bois de la charpente, 2 couches.',
+  'Réfection du pont de la terrasse.',
+  'Le gros des travaux sera terminé en juin.',
+  'Ravalement des bâtiments A, B, C voté à l’unanimité.',
+  'Lots a, b, c : appel de fonds du 2e trimestre.',
+  // Deux tournures qui restent refusées avec la nouvelle règle : lettres en capitales séparées par des espaces, titre tout en capitales.
+  'Escaliers A B C D : peinture des contremarches.',
+  'DEVIS — REMPLACEMENT DE LA PORTE DU GARAGE',
 ]
 
 /** Repère posé à la place du nom pour bâtir la phrase attendue au rétablissement (I2) : aucune phrase du corpus ne le porte. */

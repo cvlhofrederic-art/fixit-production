@@ -278,6 +278,42 @@ describe('posterIA — pseudonymes posés dans le navigateur', () => {
     expect(JSON.stringify(base)).not.toMatch(/vaudrimey|base/i)
   })
 
+  it('refus pour un nom écrit en morceaux : le message cite le passage lu, puis le nom auquel il ressemble (texte à valider)', async () => {
+    espionnerFetch()
+    const erreur = (await posterIA('agent', { agent: 'lea', message: 'Voir Ker-valiec demain' }).then(() => null, (err: unknown) => err)) as ErreurPreparationLocale
+    expect([erreur.origine, erreur.motsEnCause]).toEqual(['saisie', ['Kervaliec']])
+    expect(precisionEnvoiRefuse(erreur)).toBe(
+      ' Rien n’a été envoyé : « Ker-valiec » (lu comme « Kervaliec ») est aussi un nom de la base. Reformulez, ou écrivez le nom complet ou la civilité devant le nom.',
+    )
+    // Un mot en cause sans passage et un autre avec : chacun est cité à sa façon.
+    const deux = (await posterIA('agent', { agent: 'lea', message: 'Trévignon, puis Kerva/liec' }).then(() => null, (err: unknown) => err)) as ErreurPreparationLocale
+    expect(precisionEnvoiRefuse(deux)).toBe(
+      ' Rien n’a été envoyé : « Trévignon », « Kerva/liec » (lu comme « Kervaliec ») sont aussi des noms de la base. Reformulez, ou écrivez le nom complet ou la civilité devant le nom.',
+    )
+    for (const trace of [erreur.message, String(erreur), JSON.stringify(erreur), JSON.stringify(Object.entries(erreur))]) expect(replier(trace)).not.toMatch(/ker|valiec/)
+  })
+
+  it('nom de fichier qui n’est pas un texte, valeur plus profonde que le contrôle ne lit : rien ne part', async () => {
+    const { appels, espion } = espionnerFetch()
+    const fichier = 'data:application/pdf;base64,JVBERi0xLjQK'
+    const imbriquer = (niveaux: number, valeur: unknown): unknown => (niveaux === 0 ? valeur : { n: imbriquer(niveaux - 1, valeur) })
+    const refuses: Array<Record<string, unknown>> = [
+      { tache: 'saisie-facture', fichier, nomFichier: ['facturekervaliec.pdf'], coproprietes: [] },
+      { tache: 'saisie-facture', fichier, nomFichier: { nom: 'facturekervaliec.pdf' }, coproprietes: [] },
+      { tache: 'saisie-facture', fichier, nomFichier: null, coproprietes: [] },
+      { tache: 'saisie-facture', fichier, nomFichier: 'Facture.pdf', coproprietes: [imbriquer(60, 'kervaliec doit 300')] },
+    ]
+    for (const envoi of refuses) {
+      const erreur = await posterIA('outils', envoi).then(() => null, (err: unknown) => err)
+      expect(erreur, JSON.stringify(envoi).slice(0, 120)).toBeInstanceOf(ErreurPreparationLocale)
+      expect((erreur as ErreurPreparationLocale).etape).toBe('controle')
+    }
+    expect(espion).not.toHaveBeenCalled()
+    // Témoin : un nom de fichier écrit comme un texte part sous son nom neutre.
+    await posterIA('outils', { tache: 'saisie-facture', fichier, nomFichier: 'Facture_Kervaliec.PDF', coproprietes: [] })
+    expect(appels.at(-1)?.corps.nomFichier).toBe('Pièce 1.pdf')
+  })
+
   it('noms de l’écran : remplacés même absents de la base, sous leurs formes sûres ; le nom de famille seul fait refuser l’envoi', async () => {
     const { appels, espion } = espionnerFetch()
     await posterIA('agent', { agent: 'alfredo', message: 'Courriel de Nolwenn Ploumarec : « Bonjour, Mme Ploumarec. »' }, { nomsEcran: ['Nolwenn Ploumarec'] })

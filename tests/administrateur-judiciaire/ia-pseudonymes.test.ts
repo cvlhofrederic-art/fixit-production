@@ -1492,9 +1492,27 @@ describe('pseudonymes — reprise du tour « bloquer si doute » : un texte ordi
     const { donnees, retablir } = aller('Mme Moulin a payé.')
     expect(donnees.message).toBe('Copropriétaire 1 a payé.')
     expect(retablir(donnees.message)).toBe('Jean Moulin a payé.')
-    // Sans civilité, écrit comme dans la fiche du prestataire : l'entreprise. Après une civilité sans personne de ce nom : une personne citée.
-    expect(aller('Moulin a livré ; M. Moulin a payé.').donnees.message).toBe('Prestataire 1 a livré ; Copropriétaire 1 a payé.')
+    // Sans civilité, le mot est aussi le nom de famille d'une personne de la base : doute, il n'est plus remplacé (reprise
+    // n° 3 du 23/12/2026, essai inversé : il devenait « Prestataire 1 ») ; le contrôle final refuse l'envoi.
+    expect(aller('Moulin a livré ; M. Moulin a payé.').donnees.message).toBe('Moulin a livré ; Copropriétaire 1 a payé.')
+    // Après une civilité sans personne de ce nom : une personne citée.
     expect(avec({ prestataires: ['Kone'] }).aller('Mme Kone a appelé').donnees.message).toBe('Personne 1 a appelé')
+  })
+
+  it('prestataire d’un seul mot qui est aussi un mot d’une personne de la base ou un mot courant : pas remplacé, le contrôle final refuse (reprise n° 3)', () => {
+    const homonyme = avec({ coproprietaires: ['Nathalie Martin', 'Armel Moulin'], prestataires: ['Martin', 'Moulin', 'Kone'] })
+    for (const texte of ['Martin a payé ses charges du 2e trimestre.', 'Livraison rue Saint Martin.', 'Moulin conteste son appel de fonds.']) {
+      expect(homonyme.aller(texte).donnees.message, texte).toBe(texte)
+      expect(homonyme.lire(texte), texte).toBe(REFUS)
+    }
+    // Témoin : un prestataire d'un seul mot que personne d'autre ne porte reste remplacé.
+    expect(homonyme.lire('Kone passe jeudi ; contrat Kone.')).toBe('Prestataire 1 passe jeudi ; contrat Prestataire 1.')
+    // Mot des listes de mots courants (prénom, mot-outil) : pas une forme sûre non plus.
+    const courant = avec({ prestataires: ['Martin', 'Plus'] })
+    for (const texte of ['Livraison rue Saint Martin.', 'Plus de détails demain.']) expect(courant.aller(texte).donnees.message, texte).toBe(texte)
+    expect(courant.lire('Livraison rue Saint Martin.')).toBe(REFUS)
+    // Payeur d'un relevé qui porte le même mot : doute.
+    expect(avec({ prestataires: ['Total'], complets: [{ role: 'Personne', nom: 'TOTAL ENERGIES' }] }).aller('Total des charges : 1 200 €').donnees.message).toBe('Total des charges : 1 200 €')
   })
 
   it('raison sociale faite de mots de métier : remplacée avec sa forme juridique seulement', () => {
