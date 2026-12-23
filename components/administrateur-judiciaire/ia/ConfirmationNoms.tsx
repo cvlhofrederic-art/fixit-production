@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { FenetreNomsDouteux } from '@/components/administrateur-judiciaire/ia/FenetreNomsDouteux'
 import type { ChoixNoms, Confirmer, Doute } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
 
@@ -23,6 +23,9 @@ export function ConfirmationNomsProvider({ children }: { children?: ReactNode })
   const [demande, setDemande] = useState<Demande | null>(null)
   const enCours = useRef<Demande | null>(null)
   const numeros = useRef(0)
+  // Coquille démontée pendant une demande : elle rend null (rien ne part), elle n'attend pas sans fin (contrôle adverse
+  // du 23/12/2026).
+  useEffect(() => () => enCours.current?.terminer(null), [])
 
   const confirmer = useCallback<Confirmer>((doutes, signal) => {
     if (enCours.current !== null || signal?.aborted) return Promise.resolve(null)

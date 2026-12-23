@@ -255,6 +255,16 @@ describe('Fenêtre des noms douteux (décision du 23/12/2026)', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('fenêtre retirée de la page pendant une demande (coquille démontée) : la demande rend null, rien n’attend sans fin', async () => {
+    monter()
+    const reponse = demander([doute('petit')])
+    await screen.findByRole('dialog')
+    // Contrôle adverse du 23/12/2026.
+    cleanup()
+    const delai = new Promise((resoudre) => setTimeout(() => resoudre('toujours en attente'), 50))
+    await expect(Promise.race([reponse, delai])).resolves.toBeNull()
+  })
+
   it('une seconde demande pendant que la fenêtre est ouverte est refusée (null), jamais empilée', async () => {
     monter()
     const premiere = demander([doute('petit')])

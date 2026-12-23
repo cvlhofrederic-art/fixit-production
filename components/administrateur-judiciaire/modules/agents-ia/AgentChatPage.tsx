@@ -2,7 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element -- fidélité DOM : mascottes en <img> simples, comme dans la maquette */
 
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import MarkdownIA from '@/components/common/MarkdownIA'
 import { useConfirmerNoms } from '@/components/administrateur-judiciaire/ia/ConfirmationNoms'
 import { Alert } from '@/components/administrateur-judiciaire/ui/Alert'
@@ -168,6 +168,9 @@ export function AgentChatPage({
    * seulement, oubliés à la nouvelle conversation ; un autre agent ou une page rechargée repart d'une discussion neuve.
    */
   const memoireNoms = useRef(new Map<string, ChoixNom>())
+  // Écran quitté (autre écran de la coquille) : la requête en cours est annulée ; la fenêtre des mots douteux se ferme,
+  // rien ne part (contrôle adverse du 23/12/2026).
+  useEffect(() => () => requeteEnCours.current?.abort(), [])
 
   /**
    * Question envoyée à l'agent IA. En cas d'échec : réponse simulée de la maquette en démonstration (toast

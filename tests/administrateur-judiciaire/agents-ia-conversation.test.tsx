@@ -223,6 +223,28 @@ describe('Agents IA — mots douteux : la fenêtre demande au lieu de refuser (d
     expect(screen.queryByText('Réponse de démonstration')).toBeNull()
   })
 
+  it('page quittée pendant que la fenêtre est ouverte (autre écran de la coquille) : la fenêtre se ferme, rien n’est posté', async () => {
+    const { espion } = routeQuiRepond()
+    const coquille = (ecran: ReactElement | null) => (
+      <ToastProvider>
+        <ConfirmationNomsProvider>{ecran}</ConfirmationNomsProvider>
+      </ToastProvider>
+    )
+    let rendu: ReturnType<typeof render> | undefined
+    await act(async () => {
+      rendu = render(coquille(<MaxJuridiqueModule />))
+    })
+    await poser(MUR)
+    await fenetre()
+    // Contrôle adverse du 23/12/2026 : la coquille (et sa fenêtre) reste, l'écran qui a posé la question est retiré.
+    await act(async () => {
+      rendu?.rerender(coquille(null))
+    })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await new Promise((attente) => setTimeout(attente, 30))
+    expect(espion).not.toHaveBeenCalled()
+  })
+
   it('double envoi pendant la fenêtre (double Entrée, bouton cliqué deux fois) : une seule fenêtre, un seul envoi', async () => {
     const { appels } = routeQuiRepond()
     await monterAvecFenetre(<MaxJuridiqueModule />)
