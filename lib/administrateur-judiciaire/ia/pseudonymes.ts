@@ -42,7 +42,11 @@
  * 3. civilité suivie d'un nom absent des listes, sur la même ligne, avec ses particules : « Personne N ». Pas une
  *    fonction de la liste `FONCTIONS` citée après un article (« M. Le Président », « Mme la Maire », « Monsieur
  *    L'Huissier ») ni un repère de bâtiment après la lettre « M » (« Bâtiment M Escalier B »). Une fonction absente de
- *    cette liste, écrite avec une majuscule après une civilité, est remplacée comme un nom (limite L15).
+ *    cette liste, écrite avec une majuscule après une civilité, est remplacée comme un nom (limite L15) ;
+ * 4. graphie que la personne a tranchée « C'est un nom » (décision du 23/12/2026, option `formesChoisies`), écrite
+ *    exactement ainsi (casse et accents compris), collée à aucune lettre : remplacée comme le mot après une civilité
+ *    (étapes 1 et 2), sinon « Personne N » rétabli tel qu'il a été écrit. Pas dans une clé d'objet : le contrôle final
+ *    la voit encore et refuse l'envoi.
  * Civilité : jamais collée à une lettre ; collée à un chiffre, elle se lit (« 2026M.X »), sauf une civilité d'une ou
  * deux lettres sans point, qui est alors une unité (« 2m », « 150M »). Deux civilités d'un couple (« M. OU MME X »)
  * précèdent un seul nom.
@@ -398,6 +402,15 @@ export interface RepertoireNoms {
   protegees: ReadonlySet<string>
   /** Noms protégés de plusieurs mots, tels qu'ils sont enregistrés : mis à l'abri avant toute lecture (« Résidence Jean Moulin »). */
   abris: Famille
+  /** Étape 4 : graphies tranchées « C'est un nom » pour cet appel, les plus longues d'abord. Absent hors d'un appel. */
+  choisies?: readonly FormeChoisie[]
+}
+
+/** Graphie tranchée « C'est un nom » : telle qu'elle est écrite, avec la clé du mot du nom qu'elle désigne. */
+interface FormeChoisie {
+  ecrit: string
+  partie: string
+  expression: RegExp
 }
 
 type Reconnaissance = RepertoireNoms
@@ -407,6 +420,11 @@ export interface OptionsPseudonymes {
   contexte?: Record<string, unknown>
   /** Noms affichés par l'écran hors de la base (expéditeur d'un courriel) : reconnus comme des personnes. */
   nomsEcran?: readonly string[]
+  /**
+   * Graphies que la personne a tranchées « C'est un nom » (décision du 23/12/2026) : `ecrit`, la graphie exacte lue par
+   * le contrôle final (`MotEnCause.ecrit`) ; `mot`, le mot du nom qu'il y a lu (`MotEnCause.mot`). Étape 4.
+   */
+  formesChoisies?: ReadonlyArray<{ ecrit: string; mot: string }>
 }
 
 export interface Pseudonymisation<T> {
@@ -1055,10 +1073,14 @@ export function creerRepertoireNoms(noms: NomsConnus): RepertoireNoms {
 
 /**
  * Répertoire de l'appel : celui de la base, ou une copie augmentée quand le contexte ou l'écran apportent un nom ou un
- * mot protégé que la base ne connaît pas (ordres de service de démonstration, expéditeur d'un courriel). La copie ne
- * vit que le temps de l'appel.
+ * mot protégé que la base ne connaît pas (ordres de service de démonstration, expéditeur d'un courriel), ou des graphies
+ * tranchées « C'est un nom ». La copie ne vit que le temps de l'appel. Rendu tel quel s'il les porte déjà.
  */
-function repertoireDeLAppel(repertoire: RepertoireNoms, { contexte = {}, nomsEcran = [] }: OptionsPseudonymes): RepertoireNoms {
+function repertoireDeLAppel(repertoire: RepertoireNoms, { contexte = {}, nomsEcran = [], formesChoisies = [] }: OptionsPseudonymes): RepertoireNoms {
+  return avecFormesChoisies(repertoireComplete(repertoire, contexte, nomsEcran), formesChoisies)
+}
+
+function repertoireComplete(repertoire: RepertoireNoms, contexte: Record<string, unknown>, nomsEcran: readonly string[]): RepertoireNoms {
   const duContexte: NomImpose[] = CHAMPS_NOMS.flatMap((source) => valeurs(contexte, source).map((nom) => ({ role: source.role, nom })))
   const deLEcran: NomImpose[] = nomsEcran.map((nom) => ({ role: 'Personne', nom }))
   const nouveaux = [...duContexte, ...deLEcran].filter(({ nom }) => /\p{L}/u.test(nom) && !repertoire.valeurs.has(cle(nom)))
@@ -1072,6 +1094,27 @@ function repertoireDeLAppel(repertoire: RepertoireNoms, { contexte = {}, nomsEcr
     { ...repertoire.source, proteges: [...repertoire.source.proteges, ...proteges] },
     [...repertoire.imposes, ...nouveaux],
   )
+}
+
+/**
+ * Retour à la ligne d'une graphie lue par le contrôle final : il y lit aussi une espace insécable (ia/controle-envoi.ts),
+ * que le texte remplacé garde.
+ */
+const RETOUR_LU = String.raw`[\n\u00A0\u2007\u202F]`
+
+/** Répertoire qui porte exactement ces graphies tranchées (étape 4) ; le même s'il les porte déjà. */
+function avecFormesChoisies(repertoire: RepertoireNoms, formes: NonNullable<OptionsPseudonymes['formesChoisies']>): RepertoireNoms {
+  const parGraphie = new Map<string, string>()
+  for (const { ecrit, mot } of formes) if (ecrit !== '' && !parGraphie.has(ecrit)) parGraphie.set(ecrit, cle(mot))
+  const graphies = plusLonguesDabord(parGraphie.keys())
+  const actuelles = repertoire.choisies ?? []
+  if (actuelles.length === graphies.length && actuelles.every(({ ecrit, partie }, i) => ecrit === graphies[i] && partie === parGraphie.get(ecrit))) return repertoire
+  const choisies = graphies.map((ecrit) => ({
+    ecrit,
+    partie: parGraphie.get(ecrit) ?? '',
+    expression: new RegExp(String.raw`(?<![\p{L}\p{M}])${echapper(ecrit).replaceAll('\n', RETOUR_LU)}(?![\p{L}\p{M}])`, 'gu'),
+  }))
+  return { ...repertoire, choisies }
 }
 
 /**
@@ -1185,9 +1228,28 @@ const remplacerListesCitees = (texte: string, etat: Etat): string =>
     return `${civilite}${espace}${morceaux.join('')}`
   })
 
-/** Étapes 1 à 3. */
+/**
+ * Étape 4 : graphie tranchée « C'est un nom » (C2 de la décision du 23/12/2026) — comme le mot après une civilité :
+ * nom complet d'une fiche (étape 1), sinon partie d'un nom (étape 2 : une fiche, « A ou B », ou « Personne N »).
+ */
+function remplacerFormesChoisies(texte: string, reco: Reconnaissance, etat: Etat): string {
+  let resultat = texte
+  for (const { ecrit, partie, expression } of reco.choisies ?? []) {
+    const fiche = reco.ficheDuNom.get(partie)
+    resultat = resultat.replaceAll(expression, () =>
+      fiche === undefined ? jetonDeLaPartie(reco, etat, partie, { brut: ecrit, civilite: undefined, nom: ecrit }) : jetonDe(reco, etat, fiche),
+    )
+  }
+  return resultat
+}
+
+/** Étapes 1 à 4. */
 const remplacerEtapes = (texte: string, reco: Reconnaissance, etat: Etat): string =>
-  remplacerPersonnesCitees(remplacerListesCitees(remplacerParties(remplacerMotsExacts(remplacerNomsComplets(texte, reco, etat), reco, etat), reco, etat), etat), etat)
+  remplacerFormesChoisies(
+    remplacerPersonnesCitees(remplacerListesCitees(remplacerParties(remplacerMotsExacts(remplacerNomsComplets(texte, reco, etat), reco, etat), reco, etat), etat), etat),
+    reco,
+    etat,
+  )
 
 /** Texte normalisé, caractères réservés retirés, jetons d'une donnée déjà masquée mis à l'abri de la lecture. */
 const abriter = (texte: string, abri: (jeton: string) => string): string =>
@@ -1200,7 +1262,7 @@ const abriter = (texte: string, abri: (jeton: string) => string): string =>
 const abriterProteges = (texte: string, reco: Reconnaissance, abri: (passage: string) => string): string =>
   remplacerFamille(reco.abris, texte, ({ brut, nom }) => brut.slice(0, brut.length - nom.length) + abri(nom))
 
-/** Remplacement d'un texte : étape 0 (texte entier) ou étapes 1 à 3, puis élisions et jetons provisoires → pseudonymes. */
+/** Remplacement d'un texte : étape 0 (texte entier) ou étapes 1 à 4, puis élisions et jetons provisoires → pseudonymes. */
 function remplaceur(reco: Reconnaissance, etat: Etat): (texte: string) => string {
   return (texte) => {
     const abris: string[] = []
@@ -1341,7 +1403,7 @@ export function pseudonymiserAvecRepertoire<T>(donnees: T, repertoire: Repertoir
   }
 }
 
-/** Répertoire d'un appel (celui de la base, complété par le contexte et l'écran), pour `contientNomComplet`. */
+/** Répertoire d'un appel (celui de la base, complété par le contexte, l'écran et les graphies tranchées), pour `contientNomComplet`. */
 export function completerRepertoire(repertoire: RepertoireNoms, options: OptionsPseudonymes): RepertoireNoms {
   return repertoireDeLAppel(repertoire, options)
 }

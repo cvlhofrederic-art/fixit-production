@@ -22,7 +22,13 @@
  *    par le code (`CLES_DU_CODE`) ne sont pas lus comme des textes. `agent` et `tache` sont ceux des deux routes,
  *    `dateDuJour` une date, `fichier` une adresse de données sans paramètre, `nomFichier` le nom neutre. NE SONT PAS
  *    LUS : le contenu de la pièce (`fichier`) et l'adresse des copropriétés (`coproprietes[].adresse`). Une valeur plus
- *    profonde que ce que le contrôle lit fait refuser l'envoi ;
+ *    profonde que ce que le contrôle lit fait refuser l'envoi. Décision du 23/12/2026 : quand il ne reste que des mots
+ *    douteux (ni nom complet lisible, ni échec technique) et que l'écran fournit une fenêtre (`confirmer`), la
+ *    personne tranche chaque graphie au lieu d'un refus : « C'est un nom » la remplace (étape 4 de ia/pseudonymes.ts),
+ *    « Mot ordinaire » la laisse partir telle quelle ; les étapes 3 à 6 sont refaites avec ces choix et le contrôle relit
+ *    le corps qui partira. Rien ne part avant la réponse, ni après « Revenir au message » ou une annulation. Une graphie
+ *    tranchée encore lisible (clé d'objet, texte encodé) ou deux mots d'un même nom tranchés « ordinaire » : refus. Les
+ *    choix ne vivent qu'en mémoire (`memoire`, le temps d'une discussion) : jamais dans le corps, ni ailleurs ;
  * 7. marqueur de protocole `pseudonymes: 1`, puis envoi.
  * Un échec à l'une de ces étapes : RIEN ne part (ErreurPreparationLocale, sans aucun nom dans son message ; les mots
  * qui ont fait refuser l'envoi sont rendus à part, pour l'écran seulement).
@@ -37,7 +43,7 @@
  * de famille (fiche « Prénom Nom » ; sinon il bloque), un nom collé en minuscules à un mot étranger, un nom absent de la
  * base et cité sans civilité.
  */
-import { bloque, motsEnCause, type MotEnCause, type OptionsControle } from '@/lib/administrateur-judiciaire/ia/controle-envoi'
+import { bloque, extraitAutour, motsEnCause, type MotEnCause, type OptionsControle } from '@/lib/administrateur-judiciaire/ia/controle-envoi'
 import { lireNomsConnus } from '@/lib/administrateur-judiciaire/db/noms-connus'
 import {
   completerRepertoire,
@@ -101,10 +107,50 @@ export type OrigineRefus = 'saisie' | 'conversation' | 'base'
 const ORIGINE_DU_CHAMP: Readonly<Record<string, OrigineRefus>> = { historique: 'conversation', contexte: 'base' }
 const ORDRE_DES_ORIGINES: readonly OrigineRefus[] = ['saisie', 'conversation', 'base']
 
+/** Choix de la personne pour une graphie douteuse (décision du 23/12/2026). */
+export type ChoixNom = 'nom' | 'ordinaire'
+
+/** Graphie exacte (`MotEnCause.ecrit`) → choix. */
+export type ChoixNoms = ReadonlyMap<string, ChoixNom>
+
+/** Graphie douteuse à faire trancher, pour l'écran seulement. */
+export interface Doute {
+  /** Graphie exacte, clé du choix. */
+  ecrit: string
+  /** Au plus trois passages où elle figure, tels qu'ils partiraient (pseudonymes déjà posés). */
+  extraits: readonly string[]
+  /** Endroits en plus des extraits montrés. */
+  autres: number
+  /** Premier endroit où elle figure, dans l'ordre : saisie, conversation, base. */
+  origine: OrigineRefus
+  /** Règle « collé » : le nom lu (« Laporte » pour « la porte »). */
+  lu?: string
+  /** Règle « suite » (deux mots d'un même nom) : seul « C'est un nom » est accepté (C3). */
+  nomSeulement: boolean
+}
+
+/** Fenêtre qui fait trancher les doutes : rend les choix, ou null quand la personne revient au message. */
+export type Confirmer = (doutes: readonly Doute[], signal?: AbortSignal) => Promise<ChoixNoms | null>
+
+/** La personne est revenue au message sans trancher : rien n'est parti. Message fixe, sans aucun nom. */
+export class EnvoiAnnule extends Error {
+  constructor() {
+    super("Envoi à l'IA annulé : rien n'a été envoyé")
+    this.name = 'EnvoiAnnule'
+  }
+}
+
 export interface OptionsEnvoiIA {
   signal?: AbortSignal
   /** Noms affichés par l'écran hors de la base (expéditeur d'un courriel de démonstration). */
   nomsEcran?: readonly string[]
+  /** Fenêtre de confirmation des mots douteux. Absente : un mot douteux fait refuser l'envoi, comme avant (S7). */
+  confirmer?: Confirmer
+  /**
+   * Choix déjà faits dans la discussion (avec `confirmer` seulement) : lus pour ne pas redemander une graphie, puis
+   * complétés des choix de la fenêtre quand l'envoi part. En mémoire seulement.
+   */
+  memoire?: Map<string, ChoixNom>
 }
 
 export interface ReponseIA {
@@ -261,48 +307,152 @@ const EXTENSION = /\.(?:pdf|png|jpe?g|webp)$/i
  */
 const nomNeutre = (nomFichier: string): string => (nomFichier.trim() === '' ? '' : `Pièce 1${(EXTENSION.exec(nomFichier.trim())?.[0] ?? '').toLowerCase()}`)
 
-interface Preparation {
-  /** Corps écrit une fois : le texte contrôlé est celui qui est posté. */
-  corps: string
-  retablir: (texte: string) => string
-}
+/** Corps prêt à partir, ou graphies douteuses à faire trancher (avec le refus à lever si personne ne les tranche). */
+type Preparation =
+  | {
+      /** Corps écrit une fois : le texte contrôlé est celui qui est posté. */
+      corps: string
+      retablir: (texte: string) => string
+    }
+  | { doutes: readonly Doute[]; refus: ErreurPreparationLocale }
+
+/** Mot qui bloque, avec l'endroit où il a été lu. */
+type Signale = MotEnCause & { origine: OrigineRefus }
 
 /** Copropriétés de la liste envoyée telle quelle, sans leur adresse (elle n'est pas lue : limite écrite) ; tout autre champ est lu. */
 const sansAdresse = (liste: unknown): unknown =>
   Array.isArray(liste) ? liste.map((copropriete: unknown) => (estObjet(copropriete) ? Object.fromEntries(Object.entries(copropriete).filter(([champ]) => champ !== 'adresse')) : copropriete)) : liste
 
+/** Ce que le contrôle final lit d'un champ du corps. */
+const partieLue = (champ: string, valeur: unknown): Record<string, unknown> => ({ [champ]: champ === 'coproprietes' ? sansAdresse(valeur) : valeur })
+
 /**
  * Contrôle final du corps tel qu'il est écrit : forme des champs sans texte libre, puis mots restés lisibles, champ par
- * champ. Rend les mots qui bloquent au premier endroit où il y en a (saisie, puis conversation, puis base).
+ * champ, hors des graphies tranchées « mot ordinaire » (`admis`). Rend les mots qui bloquent, avec l'endroit où ils ont été lus.
  */
-function controler(repertoire: RepertoireNoms, ecrit: string, citees: OptionsControle['citees']): { resteUnNom: boolean; refuses: string[]; origine: OrigineRefus; passages: Map<string, string> } {
+function controler(repertoire: RepertoireNoms, ecrit: string, citees: OptionsControle['citees'], admis: ReadonlySet<string>): { resteUnNom: boolean; signales: Signale[] } {
   const lu: unknown = JSON.parse(ecrit)
   if (!estObjet(lu)) throw new TypeError('corps illisible')
   for (const [champ, forme] of Object.entries(FORMES_EXIGEES)) {
     const valeur = lu[champ]
     if (valeur !== undefined && !(typeof valeur === 'string' && forme.test(valeur))) throw new TypeError('champ sans texte libre mal formé')
   }
-  const parOrigine: Record<OrigineRefus, MotEnCause[]> = { saisie: [], conversation: [], base: [] }
+  const signales: Signale[] = []
   let resteUnNom = false
   for (const [champ, valeur] of Object.entries(lu)) {
     if (CHAMPS_NON_LUS.has(champ)) continue
-    const partie = { [champ]: champ === 'coproprietes' ? sansAdresse(valeur) : valeur }
+    const partie = partieLue(champ, valeur)
+    const origine = ORIGINE_DU_CHAMP[champ] ?? 'saisie'
     resteUnNom ||= contientNomComplet(repertoire, partie)
-    parOrigine[ORIGINE_DU_CHAMP[champ] ?? 'saisie'].push(...motsEnCause(repertoire, partie, { clesDuCode: CLES_DU_CODE, citees }).filter(bloque))
+    signales.push(...motsEnCause(repertoire, partie, { clesDuCode: CLES_DU_CODE, citees, admis }).filter(bloque).map((signale) => ({ ...signale, origine })))
   }
-  const origine = ORDRE_DES_ORIGINES.find((candidate) => parOrigine[candidate].length > 0) ?? 'saisie'
-  const refuses = [...new Set(parOrigine[origine].map(({ mot }) => mot))]
+  return { resteUnNom, signales }
+}
+
+/** Refus du contrôle final : les mots qui bloquent au premier endroit où il y en a (saisie, puis conversation, puis base). */
+function refusDe(signales: readonly Signale[]): ErreurPreparationLocale {
+  const origine = ORDRE_DES_ORIGINES.find((candidate) => signales.some((signale) => signale.origine === candidate)) ?? 'saisie'
+  const ici = signales.filter((signale) => signale.origine === origine)
+  const refuses = [...new Set(ici.map(({ mot }) => mot))]
   // Passage cité à la place du mot : seulement si ce mot n'a été lu, à cet endroit, qu'en recollant des morceaux.
   const passages = new Map<string, string>()
   for (const mot of refuses) {
-    const lus = parOrigine[origine].filter((signale) => signale.mot === mot)
+    const lus = ici.filter((signale) => signale.mot === mot)
     const [premier] = lus
     if (premier?.lu !== undefined && lus.every((signale) => signale.lu !== undefined)) passages.set(mot, premier.lu)
   }
-  return { resteUnNom, refuses, origine, passages }
+  return new ErreurPreparationLocale('controle', refuses, origine, passages)
 }
 
-function preparer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms, nomsEcran: readonly string[]): Preparation {
+/** Extraits montrés pour une graphie douteuse. */
+const EXTRAITS_MAX = 3
+
+const LETTRE = /[\p{L}\p{M}]/u
+
+/** Texte comme le contrôle final le lit (ia/controle-envoi.ts) : invisibles retirés, espaces insécables en retours à la ligne, NFKC. */
+const commeLu = (texte: string): string =>
+  texte
+    .replaceAll(/\p{Cf}/gu, '')
+    .replaceAll(/[\u00A0\u2007\u202F]/g, '\n')
+    .normalize('NFKC')
+
+/** Chaînes et clés lues (hors noms de champ du code) d'une valeur JSON déjà contrôlée (donc de profondeur bornée). */
+function* textesLus(valeur: unknown): Generator<string> {
+  if (typeof valeur === 'string') yield valeur
+  else if (Array.isArray(valeur)) for (const element of valeur) yield* textesLus(element)
+  else if (estObjet(valeur)) {
+    for (const [cle, element] of Object.entries(valeur)) {
+      if (!CLES_DU_CODE.has(cle)) yield cle
+      yield* textesLus(element)
+    }
+  }
+}
+
+/** Extrait de chaque endroit où `ecrit` figure tel quel dans `texte`, collé à aucune lettre. */
+function endroits(texte: string, ecrit: string): string[] {
+  const trouves: string[] = []
+  for (let debut = texte.indexOf(ecrit); debut !== -1; debut = texte.indexOf(ecrit, debut + ecrit.length)) {
+    const fin = debut + ecrit.length
+    if (!LETTRE.test(texte[debut - 1] ?? '') && !LETTRE.test(texte[fin] ?? '')) trouves.push(extraitAutour(texte, debut, fin))
+  }
+  return trouves
+}
+
+/**
+ * Doutes regroupés par graphie, dans l'ordre : saisie, conversation, base. Extraits lus dans le corps qui partirait ; une
+ * graphie qui n'y figure pas telle quelle (texte encodé) est montrée par l'extrait du contrôle.
+ */
+function doutesDe(ecrit: string, signales: readonly Signale[]): Doute[] {
+  const lu = JSON.parse(ecrit) as Record<string, unknown>
+  const champs = Object.entries(lu).filter(([champ]) => !CHAMPS_NON_LUS.has(champ))
+  const textes = ORDRE_DES_ORIGINES.flatMap((origine) =>
+    champs.filter(([champ]) => (ORIGINE_DU_CHAMP[champ] ?? 'saisie') === origine).flatMap(([champ, valeur]) => [...textesLus(partieLue(champ, valeur))].map(commeLu)),
+  )
+  const parGraphie = new Map<string, Signale[]>()
+  for (const origine of ORDRE_DES_ORIGINES) {
+    for (const signale of signales) if (signale.origine === origine) parGraphie.set(signale.ecrit, [...(parGraphie.get(signale.ecrit) ?? []), signale])
+  }
+  return [...parGraphie].map(([graphie, lus]) => {
+    const trouves = textes.flatMap((texte) => endroits(texte, graphie))
+    const vus = trouves.length > 0 ? trouves : lus.map(({ extrait }) => extrait)
+    const extraits = [...new Set(vus)].slice(0, EXTRAITS_MAX)
+    const colle = lus.find(({ regle }) => regle === 'collé')
+    return {
+      ecrit: graphie,
+      extraits,
+      autres: vus.length - extraits.length,
+      origine: lus[0].origine,
+      ...(colle ? { lu: colle.mot } : {}),
+      nomSeulement: lus.some(({ regle }) => regle === 'suite'),
+    }
+  })
+}
+
+/**
+ * Corps prêt à partir, ou doutes à faire trancher. Les graphies tranchées « mot ordinaire » ne sont plus signalées ;
+ * celles tranchées « C'est un nom » et lues dans ce corps sont remplacées (second passage), puis le corps qui partirait
+ * est contrôlé de nouveau. Refus : un nom complet lisible, ou une graphie déjà tranchée encore signalée (« C'est un nom »
+ * impossible à récrire à sa place, C5 ; deux mots d'un même nom tranchés « mot ordinaire », C3).
+ */
+function preparer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms, nomsEcran: readonly string[], choix: ChoixNoms): Preparation {
+  const admis = new Set([...choix].filter(([, choisi]) => choisi === 'ordinaire').map(([ecrit]) => ecrit))
+  let essai = passer(corps, repertoireBase, nomsEcran, [], admis)
+  const formesChoisies = essai.signales.filter(({ ecrit }) => choix.get(ecrit) === 'nom').map(({ ecrit, mot }) => ({ ecrit, mot }))
+  if (formesChoisies.length > 0) essai = passer(corps, repertoireBase, nomsEcran, formesChoisies, admis)
+  const { signales } = essai
+  if (essai.resteUnNom || signales.some(({ ecrit }) => choix.has(ecrit))) throw refusDe(signales)
+  if (signales.length === 0) return { corps: essai.corps, retablir: essai.retablir }
+  return { doutes: doutesDe(essai.corps, signales), refus: refusDe(signales) }
+}
+
+/** Étapes 2 à 6 : corps écrit, rétablissement et contrôle final, avec les graphies tranchées. */
+function passer(
+  corps: Record<string, unknown>,
+  repertoireBase: RepertoireNoms,
+  nomsEcran: readonly string[],
+  formesChoisies: ReadonlyArray<{ ecrit: string; mot: string }>,
+  admis: ReadonlySet<string>,
+): { corps: string; retablir: (texte: string) => string; resteUnNom: boolean; signales: Signale[] } {
   const telsQuels = Object.fromEntries(Object.entries(corps).filter(([champ]) => CHAMPS_ENVOYES_TELS_QUELS.has(champ)))
   const aTraiter = Object.fromEntries(
     Object.entries(corps)
@@ -317,7 +467,7 @@ function preparer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms
   try {
     // Adresses e-mail d'abord : une adresse porte souvent le nom.
     const { masque: sanitized, jetons: tokenMap } = masquerAdresses(aTraiter)
-    const options = { contexte: estObjet(sanitized.contexte) ? sanitized.contexte : undefined, nomsEcran }
+    const options = { contexte: estObjet(sanitized.contexte) ? sanitized.contexte : undefined, nomsEcran, formesChoisies }
     repertoire = completerRepertoire(repertoireBase, options)
     const resultat = pseudonymiserAvecRepertoire(sanitized, repertoire, options)
     traite = resultat.donnees
@@ -333,33 +483,70 @@ function preparer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms
   try {
     // Écrit une seule fois : le contrôle lit ce qui sera posté, pas l'objet (une valeur peut s'écrire autrement qu'elle ne se lit).
     ecrit = JSON.stringify({ ...telsQuels, ...traite, pseudonymes: 1 })
-    controle = controler(repertoire, ecrit, citees)
+    controle = controler(repertoire, ecrit, citees, admis)
   } catch {
     // Contrôle impossible : même règle, rien ne part.
     throw new ErreurPreparationLocale('controle')
   }
-  if (controle.resteUnNom || controle.refuses.length > 0) throw new ErreurPreparationLocale('controle', controle.refuses, controle.origine, controle.passages)
   return {
     corps: ecrit,
     retablir: (texte) => {
       const avecNoms = retablirNoms(texte)
       return resolveSanitizedToken(avecNoms, jetons) ?? avecNoms
     },
+    ...controle,
   }
 }
 
+const annulation = (signal: AbortSignal): unknown => signal.reason ?? new DOMException('Envoi annulé', 'AbortError')
+
+/** Réponse de la fenêtre ; rejet dès que `signal` est annulé, même si la fenêtre répond ensuite. */
+function attendre<T>(reponse: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (!signal) return reponse
+  return new Promise<T>((resoudre, rejeter) => {
+    const annuler = () => rejeter(annulation(signal))
+    signal.addEventListener('abort', annuler, { once: true })
+    void reponse.then(resoudre, rejeter).finally(() => signal.removeEventListener('abort', annuler))
+  })
+}
+
 /**
- * Poste `corps` à la route, pseudonymes posés. Rejette sans rien envoyer si la préparation locale échoue
- * (ErreurPreparationLocale) ou si `signal` est déjà annulé ; rejette comme `fetch` si le réseau est injoignable.
+ * Poste `corps` à la route, pseudonymes posés. Mots douteux et fenêtre fournie (`confirmer`) : la personne tranche, rien
+ * ne part avant sa réponse ; null rejette par EnvoiAnnule. Rejette sans rien envoyer si la préparation locale échoue
+ * (ErreurPreparationLocale) ou si `signal` est annulé ; rejette comme `fetch` si le réseau est injoignable.
  */
 export async function posterIA(route: RouteIA, corps: Record<string, unknown>, options: OptionsEnvoiIA = {}): Promise<ReponseIA> {
+  const { signal, confirmer, memoire } = options
+  const nomsEcran = options.nomsEcran ?? []
   const repertoire = await repertoireDeLaBase()
-  const { corps: envoi, retablir } = preparer(corps, repertoire, options.nomsEcran ?? [])
-  if (options.signal?.aborted) throw options.signal.reason ?? new DOMException('Envoi annulé', 'AbortError')
+  // Sans fenêtre, le refus d'avant (S7) : les choix gardés ne servent pas.
+  const choix = new Map<string, ChoixNom>(confirmer ? (memoire ?? []) : [])
+  const tranches = new Map<string, ChoixNom>()
+  let preparation = preparer(corps, repertoire, nomsEcran, choix)
+  if ('doutes' in preparation) {
+    if (!confirmer) throw preparation.refus
+    if (signal?.aborted) throw annulation(signal)
+    const fenetre = await attendre(confirmer(preparation.doutes, signal), signal)
+    if (fenetre === null) throw new EnvoiAnnule()
+    for (const { ecrit, nomSeulement } of preparation.doutes) {
+      const choisi = fenetre.get(ecrit)
+      if (choisi !== 'nom' && choisi !== 'ordinaire') continue
+      // C3 : deux mots d'un même nom ne partent jamais en clair.
+      if (nomSeulement && choisi !== 'nom') throw preparation.refus
+      tranches.set(ecrit, choisi)
+      choix.set(ecrit, choisi)
+    }
+    preparation = preparer(corps, repertoire, nomsEcran, choix)
+    // Un doute resté sans choix : rien ne part.
+    if ('doutes' in preparation) throw preparation.refus
+  }
+  const { corps: envoi, retablir } = preparation
+  if (signal?.aborted) throw annulation(signal)
+  for (const [ecrit, choisi] of tranches) memoire?.set(ecrit, choisi)
   const reponse = await fetch(ROUTES[route], {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    signal: options.signal,
+    signal,
     body: envoi,
   })
   const donnees = (await reponse.json().catch(() => null)) as unknown

@@ -22,7 +22,16 @@ import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { ajDb } from '@/lib/administrateur-judiciaire/db/schema'
 import { construireContexteAgent } from '@/lib/administrateur-judiciaire/ia/contexte-agent'
 import { construireContextePv } from '@/lib/administrateur-judiciaire/ia/outils'
-import { CLES_DU_CODE, ErreurPreparationLocale, posterIA, precisionEnvoiRefuse } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
+import {
+  CLES_DU_CODE,
+  EnvoiAnnule,
+  ErreurPreparationLocale,
+  posterIA,
+  precisionEnvoiRefuse,
+  type ChoixNom,
+  type ChoixNoms,
+  type Confirmer,
+} from '@/lib/administrateur-judiciaire/ia/envoi-ia'
 import * as pseudonymes from '@/lib/administrateur-judiciaire/ia/pseudonymes'
 import { CLE_LIAISON_COPRO_AJ } from '@/lib/liaison-copro-aj/stockage'
 
@@ -845,5 +854,248 @@ describe('posterIA — reprise n° 2 : clés du code, champs envoyés tels quels
     // Sous une autre casse, ce peut être un mot ordinaire : pas de remplacement, l'envoi est refusé.
     await expect(posterIA('agent', { agent: 'fixy', message: 'contrat KONE', contexte })).rejects.toBeInstanceOf(ErreurPreparationLocale)
     expect(appels).toHaveLength(2)
+  })
+})
+
+/**
+ * Décision du 23/12/2026 : quand le contrôle final ne trouve que des mots douteux, `posterIA` demande à la personne
+ * (« C'est un nom » / « Mot ordinaire ») au lieu de refuser. Le choix porte sur la graphie exacte écrite ; il ne vit
+ * qu'en mémoire. Rien ne part avant la réponse ; le contrôle final est rejoué sur le corps réellement posté.
+ */
+describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (décision du 23/12/2026)', () => {
+  const poser = (table: string, ligne: Record<string, unknown>) => ajDb.table(table).put({ ...SUIVI, ...ligne })
+  const coproprietaire = (id: string, nom: string) => poser('coproprietaires', { id, lotId: `l-${id}`, nom, tel: '', mail: '', solde: 0, statut: 'À jour' })
+  /** Fenêtre qui tranche chaque doute de la même façon. */
+  const trancher = (choix: ChoixNom) => vi.fn<Confirmer>(async (doutes) => new Map(doutes.map(({ ecrit }) => [ecrit, choix])))
+  const echec = (envoi: Promise<unknown>) => envoi.then(() => null, (err: unknown) => err)
+  const MUR = 'Reprendre le petit mur du jardin.'
+
+  beforeEach(async () => {
+    localStorage.removeItem(CLE_LIAISON_COPRO_AJ)
+    await viderBaseLocale()
+    await remplirBase()
+    await coproprietaire('cp3', 'Rose Petit')
+    oublierNomsConnus()
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('doute seul : la personne est consultée, rien n’est posté avant sa réponse', async () => {
+    const { appels, espion } = espionnerFetch()
+    let repondre: (choix: ChoixNoms | null) => void = () => undefined
+    const confirmer = vi.fn<Confirmer>(() => new Promise((resoudre) => (repondre = resoudre)))
+    const envoi = posterIA('agent', { agent: 'lea', message: MUR }, { confirmer })
+    await vi.waitFor(() => expect(confirmer).toHaveBeenCalledTimes(1))
+    expect(confirmer.mock.calls[0][0]).toEqual([{ ecrit: 'petit', extraits: [MUR], autres: 0, origine: 'saisie', nomSeulement: false }])
+    await new Promise((attente) => setTimeout(attente, 20))
+    expect(espion).not.toHaveBeenCalled()
+    repondre(new Map([['petit', 'ordinaire']]))
+    await envoi
+    expect(appels).toHaveLength(1)
+  })
+
+  it('doutes regroupés par graphie : au plus trois extraits, dans l’ordre saisie, conversation, base, puis le nombre d’autres endroits ; nom lu d’une graphie en morceaux', async () => {
+    espionnerFetch()
+    const confirmer = trancher('ordinaire')
+    await posterIA(
+      'agent',
+      {
+        agent: 'lea',
+        message: 'Et le petit portail ?',
+        historique: [{ role: 'user', content: 'Le petit mur est fissuré.' }, { role: 'assistant', content: 'Un petit devis suffira.' }],
+        contexte: { taches: [{ libelle: 'Petit entretien' }, { libelle: 'petit nettoyage du hall' }, { libelle: 'un petit rappel' }] },
+      },
+      { confirmer },
+    )
+    const doutes = confirmer.mock.calls[0][0]
+    expect(doutes.map(({ ecrit, origine }) => [ecrit, origine])).toEqual([['petit', 'saisie'], ['Petit', 'base']])
+    expect(doutes[0]).toMatchObject({ extraits: ['Et le petit portail ?', 'Le petit mur est fissuré.', 'Un petit devis suffira.'], autres: 2 })
+    expect(doutes[1]).toMatchObject({ extraits: ['Petit entretien'], autres: 0 })
+    const morceaux = trancher('nom')
+    const { appels } = espionnerFetch()
+    await posterIA('agent', { agent: 'lea', message: 'Voir Ker-valiec demain' }, { confirmer: morceaux })
+    expect(morceaux.mock.calls[0][0]).toEqual([{ ecrit: 'Ker-valiec', extraits: ['Voir Ker-valiec demain'], autres: 0, origine: 'saisie', lu: 'Kervaliec', nomSeulement: false }])
+    expect(appels[0].corps.message).toBe('Voir Copropriétaire 1 demain')
+  })
+
+  it('« Revenir au message » (null) : EnvoiAnnule, rien ne part, aucun choix gardé', async () => {
+    const { espion } = espionnerFetch()
+    const memoire = new Map<string, ChoixNom>()
+    const erreur = await echec(posterIA('agent', { agent: 'lea', message: MUR }, { confirmer: async () => null, memoire }))
+    expect(erreur).toBeInstanceOf(EnvoiAnnule)
+    expect(erreur).not.toBeInstanceOf(ErreurPreparationLocale)
+    expect(espion).not.toHaveBeenCalled()
+    expect(memoire.size).toBe(0)
+  })
+
+  it('« Mot ordinaire » : le texte part au caractère près', async () => {
+    const { appels } = espionnerFetch()
+    await posterIA('agent', { agent: 'lea', message: MUR }, { confirmer: trancher('ordinaire') })
+    expect(appels[0].corps.message).toBe(MUR)
+  })
+
+  it('« C’est un nom » pour un mot d’une seule fiche : la graphie ne part plus, la réponse rétablit le nom', async () => {
+    const { appels } = espionnerFetch()
+    const { retablir } = await posterIA('agent', { agent: 'lea', message: `${MUR} Le petit mur, oui.` }, { confirmer: trancher('nom') })
+    expect(appels[0].corps.message).toBe('Reprendre le Copropriétaire 1 mur du jardin. Le Copropriétaire 1 mur, oui.')
+    expect(replier(JSON.stringify(appels[0].corps))).not.toMatch(/petit/)
+    expect(await nomsDeLaBaseDans(appels[0].corps)).toEqual([])
+    expect(retablir('Copropriétaire 1')).toBe('Rose Petit')
+  })
+
+  it('« C’est un nom » pour un mot porté par deux fiches : les deux pseudonymes, comme pour « M. Petit » (C2)', async () => {
+    await coproprietaire('cp4', 'Paul Petit')
+    oublierNomsConnus()
+    const { appels } = espionnerFetch()
+    const { retablir } = await posterIA('agent', { agent: 'lea', message: 'Petit a rappelé.' }, { confirmer: trancher('nom') })
+    expect(appels[0].corps.message).toBe('Copropriétaire 1 ou Copropriétaire 2 a rappelé.')
+    expect(retablir('Copropriétaire 1 ou Copropriétaire 2')).toBe('Rose Petit ou Paul Petit')
+  })
+
+  it('choix gardés en mémoire : une graphie déjà tranchée n’est plus demandée, une graphie nouvelle l’est (« PETIT »)', async () => {
+    const { appels } = espionnerFetch()
+    const memoire = new Map<string, ChoixNom>()
+    const confirmer = trancher('nom')
+    await posterIA('agent', { agent: 'lea', message: 'le petit mur' }, { confirmer, memoire })
+    expect(confirmer).toHaveBeenCalledTimes(1)
+    expect([...memoire]).toEqual([['petit', 'nom']])
+    const historique = [{ role: 'user', content: 'le petit mur' }]
+    await posterIA('agent', { agent: 'lea', message: 'Et le petit portail ?', historique }, { confirmer, memoire })
+    expect(confirmer).toHaveBeenCalledTimes(1)
+    expect(appels[1].corps.message).toBe('Et le Copropriétaire 1 portail ?')
+    await posterIA('agent', { agent: 'lea', message: 'PETIT a rappelé', historique }, { confirmer, memoire })
+    expect(confirmer).toHaveBeenCalledTimes(2)
+    expect(confirmer.mock.calls[1][0].map(({ ecrit }) => ecrit)).toEqual(['PETIT'])
+    expect(appels).toHaveLength(3)
+    expect(replier(JSON.stringify(appels.map(({ corps }) => corps)))).not.toMatch(/petit/)
+  })
+
+  it('deux mots d’un même nom (règle « suite ») : seul « C’est un nom » est accepté ; « Mot ordinaire » fait refuser l’envoi (C3)', async () => {
+    const { appels, espion } = espionnerFetch()
+    const message = 'Relance KERVALIEC, Ondine demain'
+    const memoire = new Map<string, ChoixNom>()
+    const ordinaire = trancher('ordinaire')
+    const erreur = await echec(posterIA('agent', { agent: 'lea', message }, { confirmer: ordinaire, memoire }))
+    expect(ordinaire.mock.calls[0][0].map(({ ecrit, nomSeulement }) => [ecrit, nomSeulement])).toEqual([['KERVALIEC', false], ['KERVALIEC, Ondine', true], ['Ondine', false]])
+    expect(erreur).toBeInstanceOf(ErreurPreparationLocale)
+    expect((erreur as ErreurPreparationLocale).etape).toBe('controle')
+    expect(espion).not.toHaveBeenCalled()
+    expect(memoire.size).toBe(0)
+    // Même une suite seule tranchée « ordinaire » (gardée en mémoire par erreur) ne part pas.
+    const seule = await echec(posterIA('agent', { agent: 'lea', message }, { confirmer: trancher('nom'), memoire: new Map([['KERVALIEC, Ondine', 'ordinaire']]) }))
+    expect(seule).toBeInstanceOf(ErreurPreparationLocale)
+    expect(espion).not.toHaveBeenCalled()
+    await posterIA('agent', { agent: 'lea', message }, { confirmer: trancher('nom') })
+    expect(appels[0].corps.message).toBe('Relance Copropriétaire 1 demain')
+  })
+
+  it('sans fenêtre (pas de confirmer) : le refus actuel, avec son message, même avec des choix en mémoire (S7)', async () => {
+    const { espion } = espionnerFetch()
+    for (const options of [{}, { memoire: new Map<string, ChoixNom>([['petit', 'ordinaire']]) }]) {
+      const erreur = (await echec(posterIA('agent', { agent: 'lea', message: MUR }, options))) as ErreurPreparationLocale
+      expect(erreur).toBeInstanceOf(ErreurPreparationLocale)
+      expect([erreur.etape, erreur.origine, erreur.motsEnCause]).toEqual(['controle', 'saisie', ['Petit']])
+      expect(precisionEnvoiRefuse(erreur)).toBe(' Rien n’a été envoyé : « Petit » est aussi un nom de la base. Reformulez, ou écrivez le nom complet ou la civilité devant le nom.')
+    }
+    expect(espion).not.toHaveBeenCalled()
+  })
+
+  it('nom complet resté lisible : refus, la personne n’est pas consultée', async () => {
+    const { espion } = espionnerFetch()
+    vi.mocked(pseudonymes.pseudonymiserAvecRepertoire).mockImplementationOnce((donnees) => ({ donnees, retablir: (texte: string) => texte, citees: (texte: string) => texte }))
+    const confirmer = trancher('ordinaire')
+    const erreur = await echec(posterIA('agent', { agent: 'lea', message: `Où en est maëlle trévignon ? ${MUR}` }, { confirmer }))
+    expect(erreur).toBeInstanceOf(ErreurPreparationLocale)
+    expect(confirmer).not.toHaveBeenCalled()
+    expect(espion).not.toHaveBeenCalled()
+  })
+
+  it('refus technique (nom de fichier en liste, valeur trop profonde) : refus, la personne n’est pas consultée', async () => {
+    const { espion } = espionnerFetch()
+    const fichier = 'data:application/pdf;base64,JVBERi0xLjQK'
+    const imbriquer = (niveaux: number, valeur: unknown): unknown => (niveaux === 0 ? valeur : { n: imbriquer(niveaux - 1, valeur) })
+    const confirmer = trancher('ordinaire')
+    for (const envoi of [
+      { tache: 'saisie-facture', fichier, nomFichier: ['le petit mur.pdf'], texte: MUR, coproprietes: [] },
+      { tache: 'saisie-facture', fichier, nomFichier: 'Facture.pdf', texte: MUR, coproprietes: [imbriquer(60, MUR)] },
+    ]) {
+      const erreur = await echec(posterIA('outils', envoi, { confirmer }))
+      expect(erreur).toBeInstanceOf(ErreurPreparationLocale)
+      expect((erreur as ErreurPreparationLocale).etape).toBe('controle')
+    }
+    expect(confirmer).not.toHaveBeenCalled()
+    expect(espion).not.toHaveBeenCalled()
+  })
+
+  it('signal annulé pendant que la fenêtre attend : rejet AbortError, rien ne part', async () => {
+    const { espion } = espionnerFetch()
+    const controleur = new AbortController()
+    const confirmer = vi.fn<Confirmer>(() => new Promise<ChoixNoms | null>(() => undefined))
+    const envoi = echec(posterIA('agent', { agent: 'lea', message: MUR }, { confirmer, signal: controleur.signal }))
+    await vi.waitFor(() => expect(confirmer).toHaveBeenCalledTimes(1))
+    expect(confirmer.mock.calls[0][1]).toBe(controleur.signal)
+    controleur.abort()
+    expect(((await envoi) as Error).name).toBe('AbortError')
+    // Une fenêtre qui répond quand même après l'annulation n'envoie rien.
+    const tardive = new AbortController()
+    const reponseTardive = vi.fn<Confirmer>(async () => {
+      tardive.abort()
+      return new Map([['petit', 'ordinaire']])
+    })
+    expect(((await echec(posterIA('agent', { agent: 'lea', message: MUR }, { confirmer: reponseTardive, signal: tardive.signal }))) as Error).name).toBe('AbortError')
+    expect(espion).not.toHaveBeenCalled()
+  })
+
+  it('aucun choix dans le corps posté, dans l’erreur ni dans le stockage du navigateur', async () => {
+    const { appels } = espionnerFetch()
+    const ecrituresStockage = vi.spyOn(Storage.prototype, 'setItem')
+    const ecrituresBase = (['put', 'add'] as const).map((methode) => vi.spyOn(IDBObjectStore.prototype, methode))
+    const memoire = new Map<string, ChoixNom>()
+    await posterIA('agent', { agent: 'lea', message: MUR }, { confirmer: trancher('ordinaire'), memoire })
+    expect(Object.keys(appels[0].corps).sort((a, b) => a.localeCompare(b))).toEqual(['agent', 'message', 'pseudonymes'])
+    expect(JSON.stringify(appels[0].corps)).not.toMatch(/ordinaire|choix|doute/i)
+    expect(ecrituresStockage).not.toHaveBeenCalled()
+    for (const espion of ecrituresBase) expect(espion).not.toHaveBeenCalled()
+    for (const erreur of [
+      await echec(posterIA('agent', { agent: 'lea', message: 'Relance KERVALIEC, Ondine demain' }, { confirmer: trancher('ordinaire') })),
+      await echec(posterIA('agent', { agent: 'lea', message: MUR }, { confirmer: async () => null })),
+    ]) {
+      expect(erreur).toBeInstanceOf(Error)
+      expect(JSON.stringify(erreur)).not.toMatch(/petit|kervaliec|ondine|ordinaire|mur/i)
+      expect(`${(erreur as Error).message} ${(erreur as Error).stack}`).not.toMatch(/petit|kervaliec|ondine|ordinaire/i)
+    }
+  })
+
+  it('graphie lue sur une espace insécable : chaque endroit compté, remplacée à sa place', async () => {
+    const { appels } = espionnerFetch()
+    const confirmer = vi.fn<Confirmer>(async (doutes) => new Map(doutes.map(({ ecrit, nomSeulement }): [string, ChoixNom] => [ecrit, nomSeulement ? 'nom' : 'ordinaire'])))
+    await posterIA('agent', { agent: 'lea', message: 'KERVALIEC,\u00A0Ondine puis encore KERVALIEC,\u00A0Ondine' }, { confirmer })
+    expect(confirmer.mock.calls[0][0].find(({ nomSeulement }) => nomSeulement)).toMatchObject({
+      ecrit: 'KERVALIEC,\nOndine',
+      extraits: ['KERVALIEC, Ondine puis encore KERVALIEC, Ondine'],
+      autres: 1,
+    })
+    expect(appels[0].corps.message).toBe('Copropriétaire 1 puis encore Copropriétaire 1')
+  })
+
+  it('graphie lue seulement dans un texte encodé : montrée par sa lecture ; « C’est un nom » ne peut pas la récrire, refus (C5)', async () => {
+    const { espion } = espionnerFetch()
+    const confirmer = trancher('nom')
+    const erreur = await echec(posterIA('agent', { agent: 'lea', message: 'Voir &#80;etit demain' }, { confirmer }))
+    expect(confirmer.mock.calls[0][0]).toEqual([{ ecrit: 'Petit', extraits: ['Voir Petit demain'], autres: 0, origine: 'saisie', nomSeulement: false }])
+    expect(erreur).toBeInstanceOf(ErreurPreparationLocale)
+    expect(espion).not.toHaveBeenCalled()
+  })
+
+  it('graphie tranchée « C’est un nom » qui ne peut pas être récrite à sa place (clé d’objet) : refus avec le message actuel (C5)', async () => {
+    const { espion } = espionnerFetch()
+    const confirmer = trancher('nom')
+    const erreur = (await echec(posterIA('agent', { agent: 'lea', message: 'Et ensuite ?', contexte: { notes: { 'le petit mur': 'à refaire' } } }, { confirmer }))) as ErreurPreparationLocale
+    expect(confirmer).toHaveBeenCalledTimes(1)
+    expect(erreur).toBeInstanceOf(ErreurPreparationLocale)
+    expect([erreur.etape, erreur.origine, erreur.motsEnCause]).toEqual(['controle', 'base', ['Petit']])
+    expect(espion).not.toHaveBeenCalled()
   })
 })
