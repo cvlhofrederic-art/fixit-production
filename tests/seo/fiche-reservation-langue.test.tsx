@@ -1054,7 +1054,7 @@ describe('fiche publique, la demande part pour ce que le client a choisi', () =>
       expect(await demandeEnvoyee()).toMatchObject(attendue)
     })
 
-    it.each(['arbre', 'u'])('trois arbres au panier (unité « %s »), puis une hauteur absente du catalogue : leur nombre reste dans la note', async (unite) => {
+    it.each(['arbre', 'u', 'pce'])('trois arbres au panier (unité « %s »), puis une hauteur absente du catalogue : leur nombre reste dans la note', async (unite) => {
       etat.prestations = etat.prestations.filter((p) => p.id !== 's-grand')
         .map((p) => (p.id === 's-petit' ? { ...p, description: `[unit:${unite}|min:150|max:300]` } : p))
       await ouvrirFiche('fr')

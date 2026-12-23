@@ -276,7 +276,7 @@ export function prixCatalogue({ unit, min, max }: { unit: string; min: number; m
 type PrestationCatalogue = { name: string; description?: string | null; price_ttc?: number | null }
 
 /** Une haie se mesure ; un arbre, non. */
-const seMesure = (service: PrestationCatalogue) => ['m2', 'ml'].includes(parseServiceTag(service)?.unit ?? '')
+const seMesure = (service: PrestationCatalogue) => ['m2', 'ml', 'm'].includes(parseServiceTag(service)?.unit ?? '')
 
 /** Hauteurs d'arbre à proposer pour une prestation dont le nom ne dit pas la taille ; aucune si elle se mesure (une haie). */
 export function hauteursProposees(service: PrestationCatalogue): PriceTier[] | undefined {

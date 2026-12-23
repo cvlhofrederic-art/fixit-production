@@ -86,8 +86,8 @@ describe('hauteur d’un arbre', () => {
   })
 
   it('une haie se mesure : ni hauteur à choisir, ni prestation d’une hauteur', () => {
-    const haies = [arbre('haie', 'Élagage de haie', 'ml'), arbre('sebes', 'Poda de sebes', 'ml'), arbre('topos', 'Poda de topos', 'm²')]
-    expect(haies.map(hauteursProposees)).toEqual([undefined, undefined, undefined])
+    const haies = [arbre('haie', 'Élagage de haie', 'ml'), arbre('sebes', 'Poda de sebes', 'ml'), arbre('topos', 'Poda de topos', 'm²'), arbre('muro', 'Poda de sebes', 'm')]
+    expect(haies.map(hauteursProposees)).toEqual([undefined, undefined, undefined, undefined])
     expect(prestationPour('< 5 m', 'haie', [haies[0], arbre('defaut', 'Élagage arbre')])).toBe('defaut')
     expect(prestationPour('< 5 m', 'petite', [arbre('petite', 'Élagage de haie < 5 m', 'ml'), arbre('defaut', 'Élagage arbre')])).toBe('defaut')
   })

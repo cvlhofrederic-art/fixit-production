@@ -392,7 +392,7 @@ export default function ArtisanProfilePage() {
   // Le nombre d'arbres donné pour la carte choisie suit la prestation que désigne la hauteur, sauf si elle a déjà le
   // sien ; les mètres d'une haie, non.
   const carteChoisie = services.find((s) => s.id === selectedService?.id)
-  const compteDesArbres = !!carteChoisie && ['arbre', 'unite'].includes(uniteDemandee(carteChoisie) ?? '')
+  const compteDesArbres = !!carteChoisie && ['arbre', 'unite', 'pce'].includes(uniteDemandee(carteChoisie) ?? '')
   const quantiteDe = (p: { id?: string }): string => {
     const quantite = serviceQuantities[p.id ?? ''] || ''
     if (p !== motifDemande) return quantite
