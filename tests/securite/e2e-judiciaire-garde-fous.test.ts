@@ -24,7 +24,8 @@
  * - accès réservé au cabinet (#1026) : le job liste le seul compte FICTIF des parcours dans AJ_CABINETS_AUTORISES, et la
  *   vraie règle du module (acces-cabinet.ts) ouvre la page au compte syndic que rend le faux serveur ;
  * - stockage local renforcé (#1030) : le mode « reel » est posé sous CLE_STOCKAGE_MODE, importée de mode.ts (aucune clé
- *   écrite en clair), et la bascule de coquille.spec.ts reprend les libellés de DemoBanner.tsx ;
+ *   écrite en clair), et la bascule de coquille.spec.ts reprend les libellés de DemoBanner.tsx et fait l'aller et retour
+ *   complet (relevé de la démonstration et copropriété des données réelles retrouvés) ;
  * - CSP levée dans les tests seulement (décision du 22/12/2026 du responsable du projet) : bypassCSP dans la seule config
  *   du module, CSP de production inchangée ; vers le faux serveur, seul l'appel getUser du navigateur passe le filet, avec
  *   CORS pour l'origine des parcours seulement. Contrepartie, écrite dans la config et dans testing.md : Chromium n'applique
@@ -645,5 +646,19 @@ describe('texte des specs et fixtures (dépôt public, rapport publié)', () => 
     }
     // Ancien comportement (base vidée à la bascule), retiré par #1030 : plus aucune trace dans la spec.
     expect(coquille).not.toMatch(/vider la démonstration|base de démonstration vidée/)
+  })
+
+  it('coquille.spec.ts : aller et retour complet, les données réelles sont conservées (copropriété créée, retrouvée au retour)', () => {
+    const coquille = texteE2e('coquille.spec.ts')
+    const versReel = "'Confirmer : passer aux données réelles (la démonstration est conservée)'"
+    const versDemo = "'Confirmer : ouvrir la démonstration (les données réelles sont conservées)'"
+    // Démonstration → réel, copropriété créée en réel, → démonstration, → réel, copropriété retrouvée dans le sélecteur.
+    const etapes = [versReel, 'await creerCopropriete(page)', versDemo, versReel, 'await choisirCopro(page, COPRO_FICTIVE.nom)']
+    let position = -1
+    for (const etape of etapes) {
+      const suivante = coquille.indexOf(etape, position + 1)
+      expect(suivante, etape).toBeGreaterThan(position)
+      position = suivante
+    }
   })
 })

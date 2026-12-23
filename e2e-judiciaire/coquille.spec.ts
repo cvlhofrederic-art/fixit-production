@@ -1,10 +1,22 @@
 // Coquille du module administrateur judiciaire : bandeau de mode et date du haut (date de la maquette en démonstration,
 // horloge figée du navigateur en données réelles), navigation par le menu et par l'ancre, bascule par le bandeau entre
 // démonstration et données réelles, menu sur téléphone. Bascule : une base locale par compte et par mode, changer de mode
-// n'efface plus rien (décision du 16/12/2026, #1030) ; vérifié dans un vrai navigateur par un aller et retour. La remise à
-// zéro de la démonstration (écran « Sauvegarde ») n'est pas vérifiée ici.
+// n'efface plus rien (décision du 16/12/2026, #1030) ; vérifié dans un vrai navigateur par un aller et retour complet, où
+// chaque mode retrouve ce qui y a été saisi. La remise à zéro de la démonstration (écran « Sauvegarde ») n'est pas
+// vérifiée ici.
 
-import { test, expect, attendreToast, bandeauMode, CHEMIN_MODULE, choisirCopro, ouvrirEcran, panneau } from './fixtures'
+import {
+  test,
+  expect,
+  attendreToast,
+  bandeauMode,
+  CHEMIN_MODULE,
+  choisirCopro,
+  COPRO_FICTIVE,
+  creerCopropriete,
+  ouvrirEcran,
+  panneau,
+} from './fixtures'
 
 test.describe('coquille, démonstration', () => {
   // Date de la maquette (constante de l'application, DATE_DEMO_ISO), pas l'horloge : voir « coquille, données réelles ».
@@ -25,7 +37,7 @@ test.describe('coquille, démonstration', () => {
     await ouvrirEcran(page, 'appels', 'Appels de fonds')
   })
 
-  test('bascule par le bandeau : données réelles dans leur propre base (vide), puis retour à la démonstration conservée', async ({ page }) => {
+  test('bascule par le bandeau, aller et retour : chaque mode a sa base et retrouve ses données (démonstration, puis données réelles)', async ({ page }) => {
     // Une écriture en démonstration : relevé « Exemple » importé sur le compte fictif (comme tresorerie.spec.ts).
     await ouvrirEcran(page, 'tresorerie', 'Banque et recouvrement')
     await choisirCopro(page, 'Le Clos des Vignes')
@@ -46,6 +58,8 @@ test.describe('coquille, démonstration', () => {
     await bandeau.getByRole('button', { name: 'Confirmer : passer aux données réelles (la démonstration est conservée)' }).click()
     await expect(bandeau).toContainText('DONNÉES RÉELLES')
     await expect(page.getByRole('status').filter({ hasText: 'Aucune copropriété dans la base' }).first()).toBeVisible()
+    // Une écriture en données réelles : copropriété fictive créée à l'écran « Copropriétés ».
+    await creerCopropriete(page)
 
     // Données réelles → démonstration : le relevé importé avant la bascule y est toujours (ses lignes sont des doublons).
     await bandeau.getByRole('button', { name: 'Revenir à la démonstration' }).click()
@@ -57,6 +71,14 @@ test.describe('coquille, démonstration', () => {
     await importer.getByRole('button', { name: 'Analyser' }).click()
     await expect(importer.getByText('2 doublons déjà importés, écartés', { exact: true })).toBeVisible()
     await expect(boutonImporter).toHaveText('Importer 0 ligne')
+
+    // Démonstration → données réelles, de nouveau : la page se recharge sur l'écran quitté (ancre gardée), et la
+    // copropriété créée avant le retour y est toujours.
+    await bandeau.getByRole('button', { name: 'Passer aux données réelles' }).click()
+    await bandeau.getByRole('button', { name: 'Confirmer : passer aux données réelles (la démonstration est conservée)' }).click()
+    await expect(bandeau).toContainText('DONNÉES RÉELLES')
+    await expect(page.getByRole('heading', { level: 1, name: 'Banque et recouvrement', exact: true })).toBeVisible()
+    await choisirCopro(page, COPRO_FICTIVE.nom)
   })
 })
 
