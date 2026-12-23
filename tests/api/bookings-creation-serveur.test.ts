@@ -135,6 +135,12 @@ describe('POST /api/bookings — ce que le serveur décide seul', () => {
 })
 
 describe('POST /api/bookings — parcours de réservation inchangé', () => {
+  it('longue note : les coordonnées du client, écrites à la fin, sont gardées', async () => {
+    const notes = `Motif: ${'fuite '.repeat(250)}. Client: Marie Exemple | Tel: 0600000000 | Email: - | `
+    await poster(demandeDeLaFiche({ notes }))
+    expect(reservationCreee()).toMatchObject({ notes })
+  })
+
   it('fiche du professionnel : prestation de la fiche, estimation basse et haute, « pending » — enregistrée telle quelle', async () => {
     const res = await poster(demandeDeLaFiche())
     expect(res.status).toBe(200)

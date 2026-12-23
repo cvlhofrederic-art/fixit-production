@@ -107,6 +107,14 @@ describe('PDF V2 — document au rendu complet', () => {
     expect(ancien).not.toContain('PRIX U. HT')
   })
 
+  // Les devis tirés d'une intervention avant le 22/12/2026 gardent ces étiquettes dans leur ligne.
+  it('étiquettes du catalogue restées dans une ligne : jamais imprimées', async () => {
+    const lignes = [{ ...PRESTATION, description: 'Pose carrelage\nSur chape [unit:m2|min:30|max:40] [scope:mo]' }]
+    const contenu = texte((await generateDevisPdfV2(buildV2Input(parametres({ lines: lignes })))).output('arraybuffer'))
+    expect(contenu).toContain('(Sur chape)')
+    expect(contenu).not.toContain('scope')
+  })
+
   it('franchise en base : en-têtes « PRIX U. / TOTAL » inchangés', async () => {
     const contenu = texte((await generateDevisPdfV2(buildV2Input(parametres({ versionRendu: 2, tvaEnabled: false })))).output('arraybuffer'))
     expect(contenu).toContain('(PRIX U.)')

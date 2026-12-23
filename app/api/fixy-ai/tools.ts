@@ -78,6 +78,30 @@ function prestationModifiee(description: string | null, texte: unknown, fourchet
   return { description: descriptionAvecFourchette(nouvelle, { unit, ...fourchette }), price_ht: fourchette.min, price_ttc: fourchette.max }
 }
 
+// ── Horaires ────────────────────────────────────────────────────────────────
+
+/**
+ * Écrit la plage RDV directe d'un jour (la plage « visite » n'est pas pilotée par Fixy) et rend l'erreur de la base, ou
+ * null. Un jour peut en avoir plusieurs : la base ne l'empêche pas, et Fixy en ajoutait jusqu'au 22/12/2026. Toutes sont
+ * écrites. S'il n'en a pas, elle est créée, fermée le week-end comme par l'agenda, sauf si `valeurs` l'ouvre.
+ */
+async function ecrirePlageRdv(artisanId: string, jour: number, valeurs: { is_available?: boolean; start_time?: string; end_time?: string }) {
+  const { data, error } = await supabaseAdmin.from('availability').update(valeurs)
+    .eq('artisan_id', artisanId).eq('day_of_week', jour).or('slot_type.eq.rdv,slot_type.is.null').select('id')
+  if (error || data.length > 0) return error
+  const creation = await supabaseAdmin.from('availability').insert({
+    artisan_id: artisanId, day_of_week: jour, slot_type: 'rdv', is_available: jour >= 1 && jour <= 5,
+    start_time: '08:00', end_time: '17:00', ...valeurs,
+  })
+  return creation.error
+}
+
+/** Jours demandés à Fixy : 0 à 6, ou « all » ; aucun si le modèle envoie autre chose (« samedi », une liste). */
+function joursDemandes(jour: unknown): number[] {
+  if (jour === 'all') return [0, 1, 2, 3, 4, 5, 6]
+  return /^[0-6]$/.test(String(jour)) ? [Number(jour)] : []
+}
+
 // ── Tool Registry ────────────────────────────────────────────────────────────
 
 export const TOOLS: Record<string, ToolDef> = {
@@ -106,35 +130,16 @@ export const TOOLS: Record<string, ToolDef> = {
     params: '{ day_of_week: number|"all", is_available: boolean }',
     requiresConfirmation: false,
     execute: async (p, artisanId) => {
-      const days: number[] = p.day_of_week === 'all' ? [0, 1, 2, 3, 4, 5, 6] : [Number(p.day_of_week)]
+      const days = joursDemandes(p.day_of_week)
+      if (days.length === 0) return { success: false, detail: 'Jour non reconnu.' }
       const isAvail = Boolean(p.is_available)
-      const validDays = days.filter(d => d >= 0 && d <= 6)
 
-      // Pas d'unique constraint sur (artisan, day, slot) → faire find+update/insert pour chaque jour
-      // sur la plage 'rdv' uniquement (la plage 'visite' n'est pas pilotée par l'AI).
-      for (const day of validDays) {
-        const { data: existing } = await supabaseAdmin
-          .from('availability')
-          .select('id')
-          .eq('artisan_id', artisanId)
-          .eq('day_of_week', day)
-          .or('slot_type.eq.rdv,slot_type.is.null')
-          .maybeSingle()
-        if (existing) {
-          await supabaseAdmin.from('availability').update({ is_available: isAvail }).eq('id', existing.id)
-        } else {
-          await supabaseAdmin.from('availability').insert({
-            artisan_id: artisanId,
-            day_of_week: day,
-            slot_type: 'rdv',
-            is_available: isAvail,
-            start_time: '08:00',
-            end_time: '17:00',
-          })
-        }
+      for (const day of days) {
+        const erreur = await ecrirePlageRdv(artisanId, day, { is_available: isAvail })
+        if (erreur) return { success: false, detail: `Erreur : ${erreur.message}` }
       }
 
-      const names = validDays.map(d => DAY_NAMES[d])
+      const names = days.map(d => DAY_NAMES[d])
       return {
         success: true,
         detail: `${names.length} jour(s) ${isAvail ? 'activé(s)' : 'désactivé(s)'} : ${names.join(', ')}`,
@@ -143,11 +148,12 @@ export const TOOLS: Record<string, ToolDef> = {
   },
 
   update_availability_hours: {
-    description: 'Modifier les horaires d\'un jour. day_of_week: 0-6 ou "all"',
+    description: 'Modifier les horaires d\'un jour, qui s\'ouvre s\'il était fermé. day_of_week: 0-6 ou "all" (les jours fermés le restent)',
     params: '{ day_of_week: number|"all", start_time?: "HH:MM", end_time?: "HH:MM" }',
     requiresConfirmation: false,
     execute: async (p, artisanId) => {
-      const days: number[] = p.day_of_week === 'all' ? [0, 1, 2, 3, 4, 5, 6] : [Number(p.day_of_week)]
+      const days = joursDemandes(p.day_of_week)
+      if (days.length === 0) return { success: false, detail: 'Jour non reconnu.' }
       const updates: Record<string, string> = {}
       if (p.start_time) {
         const t = validateTime(p.start_time)
@@ -163,21 +169,10 @@ export const TOOLS: Record<string, ToolDef> = {
 
       const results: string[] = []
       for (const day of days) {
-        if (day < 0 || day > 6) continue
-        const { data: existing } = await supabaseAdmin
-          .from('availability').select('id, is_available').eq('artisan_id', artisanId).eq('day_of_week', day).single()
-
-        if (existing) {
-          await supabaseAdmin.from('availability').update(updates).eq('id', existing.id)
-          results.push(DAY_NAMES[day])
-        } else {
-          // Create the day with given hours
-          await supabaseAdmin.from('availability').insert({
-            artisan_id: artisanId, day_of_week: day, is_available: true,
-            start_time: String(p.start_time || '08:00'), end_time: String(p.end_time || '17:00'),
-          })
-          results.push(DAY_NAMES[day])
-        }
+        // « Samedi de 9 h à 12 h » ouvre le samedi ; « tous les jours à 9 h » n'ouvre pas le week-end.
+        const erreur = await ecrirePlageRdv(artisanId, day, p.day_of_week === 'all' ? updates : { ...updates, is_available: true })
+        if (erreur) return { success: false, detail: `Erreur : ${erreur.message}` }
+        results.push(DAY_NAMES[day])
       }
       const timeDesc = [p.start_time && `début ${p.start_time}`, p.end_time && `fin ${p.end_time}`].filter(Boolean).join(', ')
       return { success: true, detail: `Horaires mis à jour (${timeDesc}) pour : ${results.join(', ')}` }

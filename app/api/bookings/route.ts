@@ -122,7 +122,8 @@ export async function POST(request: NextRequest) {
       booking_time,
       duration_minutes: dur,
       address: address ? String(address).substring(0, 500) : 'A definir',
-      notes: notes ? String(notes).substring(0, 1000) : '',
+      // Longueur admise par le schéma : une coupe perdait la fin du message du client, ou ses coordonnées après un long motif.
+      notes: notes ? String(notes).substring(0, 2000) : '',
       // Avec une prestation : estimation calculée par l'écran de réservation (quantités saisies par le client).
       // Sans prestation (motif libre), l'écran n'envoie aucun prix : aucun n'est enregistré.
       price_ht: service_id ? (price_ht || 0) : 0,
