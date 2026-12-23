@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { EN_SERVICE_PAGES } from '@/lib/data/en-services-data'
 import TrustSignals from '@/components/en/TrustSignals'
 import EmergencyBlock from '@/components/en/EmergencyBlock'
+import LiensLegauxAccueil from '@/components/common/LiensLegauxAccueil'
 import { PHONE_PT } from '@/lib/constants'
 import { serialiserJsonLd } from '@/lib/seo/json-ld'
 
@@ -244,6 +245,7 @@ export default function EnHubPage() {
           </div>
         </div>
       </section>
+      <LiensLegauxAccueil />
     </div>
   )
 }
