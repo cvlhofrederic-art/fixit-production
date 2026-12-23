@@ -36,11 +36,12 @@
  * Mots qui bloquent seuls, par nom (`construire`) :
  * - fiche d'une PERSONNE (copropriétaire, contact avec civilité, nom de l'écran ou du contexte ; aussi un prestataire
  *   enregistré sans forme juridique ni mot de métier, « Yann Trevoux ») : tout mot propre, y compris un mot de métier
- *   (« Charpentier », « Jardin », « France ») ; un prénom courant s'il peut être le nom de famille — écrit en capitales
- *   à côté d'un mot qui ne l'est pas (« MARTIN Paul ») ; ou dernier mot plein d'une fiche « Prénom Nom » nue (« Roy
- *   Martin », « Nathalie Martin », « Michel Simon » : « Nathalie » et « Michel » restent des prénoms) ; ou, quand rien de
- *   sûr ne désigne le nom de famille (fiche tout en capitales, virgule, parenthèse, chiffre, mention ou mot après le
- *   nom, plus de deux mots pleins), TOUS les prénoms courants de la fiche (`prenomsNomsDeFamille`) ;
+ *   (« Charpentier », « Jardin », « France ») et le mot d'un lot (« LOT 12 », tour 6) ; un prénom courant s'il peut être
+ *   le nom de famille — écrit en capitales à côté d'un mot qui ne l'est pas (« MARTIN Paul ») ; ou dernier mot plein
+ *   d'une fiche « Prénom Nom » nue (« Roy Martin », « Nathalie Martin », « Michel Simon » : « Nathalie » et « Michel »
+ *   restent des prénoms) ; ou, quand rien de sûr ne désigne le nom de famille (fiche tout en capitales, virgule,
+ *   parenthèse, chiffre, mention ou mot après le nom, plus de deux mots pleins, sigle de deux lettres en capitales
+ *   « JP Martin », initiale ou particule en fin de fiche), TOUS les prénoms courants de la fiche (`prenomsNomsDeFamille`) ;
  * - fiche d'une SOCIÉTÉ (forme juridique, ou prestataire dont le nom porte un mot de métier) : son mot propre quand elle
  *   n'en a qu'un, prénoms courants et mots de métier non comptés (« Brumaire » d'« Atelier Brumaire SARL », « Lozach » de
  *   « Jean Lozach Couvreur ») ; si elle n'a aucun mot propre, son dernier prénom (« Martin » de « Paul Martin SARL ») ;
@@ -63,7 +64,7 @@
  * lue : le contrôle lève une erreur, l'envoi est refusé.
  */
 import { MOTS_DE_METIER, MOTS_OUTILS, PRENOMS_COURANTS } from '@/lib/administrateur-judiciaire/ia/mots-courants'
-import { FORMES_JURIDIQUES, MOTS_NEUTRES, type RepertoireNoms } from '@/lib/administrateur-judiciaire/ia/pseudonymes'
+import { FORMES_JURIDIQUES, MOTS_DE_FONCTION, MOTS_NEUTRES, type RepertoireNoms } from '@/lib/administrateur-judiciaire/ia/pseudonymes'
 
 export interface MotEnCause {
   /** Mot tel qu'il est enregistré dans la base (« Kervaliec »), ou les deux mots d'une suite (« Anne Le »). */
@@ -521,6 +522,11 @@ function sansTeteDeFiche(nom: string): string[] {
  *   « Succession (de) » sont retirées avant de juger (« M. et Mme Nathalie Martin » se lit « Nathalie Martin ») ; une
  *   fiche qui finit par une initiale ou une autre particule (« MARTIN P. », « Thomas de ») ne montre pas son nom de
  *   famille : son prénom courant bloque (« Martin doit 3 000 € » partait en clair).
+ * - Tour 6 (décision du 23/12/2026) : ne comptent que les mots écrits tels quels dans la fiche, pas le sigle que
+ *   `motsDuNom` fabrique avec des lettres seules (« JP » de « J.P.Martin », « MP » de « M. P.Martin ») ; une mention ou
+ *   une fonction (`MENTIONS_DE_FICHE` : « BAT », « SYNDIC », « USUFRUITIER ») n'est jamais le nom de famille ; un mot de
+ *   deux lettres en capitales à côté d'un prénom courant (« JP Martin », « Martin JP ») n'est pas un nom de famille sûr ;
+ *   l'initiale ou la particule en fin de fiche (« MARTIN Paul P. ») est jugée avant la règle des capitales.
  * - Sinon, rien de sûr ne désigne le nom de famille — fiche tout en capitales (« MARTIN NATHALIE »), virgule, parenthèse
  *   ou chiffre, mention ou mot après le nom (« et son épouse », « (indivision) », « - lot 12 »), plus de deux mots pleins
  *   (« Martin Paul et Marie ») : TOUS les prénoms courants de la fiche bloquent (« bloquer si doute », reprise n° 3 du
@@ -530,52 +536,41 @@ function prenomsNomsDeFamille(nom: string, prenoms: readonly MotEcrit[], propres
   const tous = new Set(prenoms.map(({ mot }) => mot))
   if (tous.size === 0) return tous
   const corps = sansTeteDeFiche(nom)
-  // Des initiales pointées (« J.-P. ») se lisent comme un sigle en capitales (« JP ») : elles ne disent rien de l'ordre du nom.
-  const sigles = new Set(corps.filter((unite) => INITIALES.test(unite)).flatMap((unite) => motsDuNom(unite).map(({ mot }) => mot)))
-  const pleins = [...prenoms, ...propres].filter(({ mot }) => !sigles.has(mot))
-  const capitales = pleins.filter(({ affiche }) => enCapitales(affiche))
   if (HORS_NOM.test(corps.join(' '))) return tous
-  const estPlein = (mot: string) => poids(mot) === 'prénom' || poids(mot) === 'propre'
-  // Unités du nom : ce que des espaces séparent (« Jean-Pierre », « L'Hostis » et « P. » en sont une chacun).
+  const estPlein = (mot: string) => !MENTIONS_DE_FICHE.has(mot) && (poids(mot) === 'prénom' || poids(mot) === 'propre')
+  // Unités du nom : ce que des espaces séparent (« Jean-Pierre », « L'Hostis » et « P. » en sont une chacun). Des
+  // initiales pointées (« J.-P. ») comptent pour leur première lettre : elles ne disent rien de l'ordre du nom.
   const unites = corps.map((unite) => (INITIALES.test(unite) ? [unite[0].toLowerCase()] : motsDe(unite)))
+  const ecrits = new Set(unites.flat().filter(estPlein))
+  const pleins = [...prenoms, ...propres].filter(({ mot }) => ecrits.has(mot))
+  const capitales = pleins.filter(({ affiche }) => enCapitales(affiche))
   const pleines = unites.filter((unite) => unite.some(estPlein))
   const accessoire = (unite: readonly string[]) => unite.length > 0 && unite.every((mot) => mot.length === 1 || PARTICULES_LUES.has(mot))
   if (unites.some((unite) => !unite.some(estPlein) && !accessoire(unite))) return tous
   if (pleines.length > 2) return tous
+  if (pleins.some(({ mot, affiche }) => mot.length === 2 && enCapitales(affiche))) return tous
+  const derniere = unites.at(-1) ?? []
+  // Nom de famille neutre en fin de fiche (« Anne Le », « Jean-Pierre Le ») : la règle des deux mots le garde.
+  const neutreEnFin = pleines.length <= 2 && derniere.length === 1 && NOMS_DE_FAMILLE_NEUTRES.has(derniere[0])
+  if (!neutreEnFin && !derniere.some(estPlein)) return tous
   // Reprise n° 5 du 23/12/2026 : les capitales ne sont un indice sûr qu'ici, une fois le doute écarté (« Paul Martin -
   // LOT 12 », « Paul MARTIN et Marie Thomas » : la majuscule d'une mention ou d'un mot voisin ne dit rien du nom).
   if (capitales.length > 0 && capitales.length < pleins.length) return new Set(prenoms.filter(({ affiche }) => enCapitales(affiche)).map(({ mot }) => mot))
-  const derniere = unites.at(-1) ?? []
   if (pleines.length >= 2 && capitales.length === pleins.length) return tous
-  // Nom de famille neutre en fin de fiche (« Anne Le », « Jean-Pierre Le ») : la règle des deux mots le garde.
-  if (pleines.length <= 2 && derniere.length === 1 && NOMS_DE_FAMILLE_NEUTRES.has(derniere[0])) return new Set()
-  if (!derniere.some(estPlein)) return tous
+  if (neutreEnFin) return new Set()
   return new Set(derniere.filter((mot) => tous.has(mot)))
 }
 
 /** Mots d'un lot que le cabinet écrit dans une fiche (« LOT 12 », « Bât. A », « APPT 3 »), repliés. */
 const MOTS_DE_LOT: ReadonlySet<string> = new Set('lot lots bat bt batiment appt apt appart appartement esc escalier etage'.split(' '))
 
-/** Ce qui suit le mot d'un lot : un numéro ou une lettre seule, après un point, « n° » ou « no » (« LOT 12 », « bât. A »). */
-const SUITE_DE_LOT = /^\.?\s*(?:n\s*°|no\.?|°)?\s*(?:\d|\p{L}(?!\p{L}))/u
-
 /**
- * Mots d'un lot d'une fiche de personne qui ne bloquent pas seuls (reprise n° 5 du 23/12/2026) : chaque fois que la fiche
- * l'écrit, le mot est suivi d'un numéro ou d'une lettre seule, et la fiche a au moins deux autres mots pleins (« Paul
- * Martin - LOT 12 »). Sinon il peut être un nom (« Paul Lot », « Paul Lot - lot 12 », « Paul Lot 12 ») et il bloque. Il
- * reste un mot de la fiche pour le reste du contrôle (doute, suites de deux mots).
+ * Mentions et fonctions qu'une fiche de personne écrit à côté du nom (« Mme Martin BAT A », « M. Martin SYNDIC »,
+ * « Martin USUFRUITIER »), repliées : jamais le nom de famille (tour 6, décision du 23/12/2026). Elles restent des mots
+ * de la fiche : un mot propre bloque seul (l'exception du mot d'un lot de la reprise n° 5 est retirée : elle laissait
+ * partir « Lot » porté comme nom, « Jean Paul Lot 3 »).
  */
-function motsDeLot(nom: string, pleins: readonly MotEcrit[]): Set<string> {
-  const ecrit = nom.normalize('NFKC')
-  const vus = new Map<string, boolean>()
-  for (const { 0: mot, index } of ecrit.matchAll(/\p{L}+/gu)) {
-    const [replie] = motsDe(mot)
-    if (!replie || !MOTS_DE_LOT.has(replie)) continue
-    vus.set(replie, (vus.get(replie) ?? true) && SUITE_DE_LOT.test(ecrit.slice(index + mot.length)))
-  }
-  const lots = new Set([...vus].filter(([, toujours]) => toujours).map(([mot]) => mot))
-  return pleins.filter(({ mot }) => !lots.has(mot)).length >= 2 ? lots : new Set()
-}
+const MENTIONS_DE_FICHE: ReadonlySet<string> = new Set([...MOTS_DE_LOT, ...MOTS_DE_FONCTION.flatMap(motsDe), 'usufruitier', 'usufruitiere', 'decede', 'decedee', 'tutelle'])
 
 /** Mentions et conjonctions d'une fiche (« et son épouse », « née », « & Fils ») : jamais un mot d'un nom de famille. */
 const MENTIONS_LUES: ReadonlySet<string> = new Set('et ou epouse epoux ep nee cts heritiers famille cie fils freres associes'.split(' '))
@@ -647,8 +642,7 @@ function construire(repertoire: RepertoireNoms): Index {
     // Mots qui bloquent seuls pour ce nom (cf. en-tête).
     let seuls: Set<string>
     if (personne) {
-      const lots = motsDeLot(nom, pleins)
-      seuls = new Set([...propres.map(({ mot }) => mot).filter((mot) => !lots.has(mot)), ...prenomsNomsDeFamille(nom, prenoms, propres, poids)])
+      seuls = new Set([...propres.map(({ mot }) => mot), ...prenomsNomsDeFamille(nom, prenoms, propres, poids)])
     } else if (fiche) {
       const designes = propres.length > 0 ? propres : prenoms.slice(-1)
       seuls = new Set(designes.length === 1 ? [designes[0].mot] : [])

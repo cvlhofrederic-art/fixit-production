@@ -32,8 +32,9 @@
  *    mots hors particules dont un qui n'est pas un mot de métier (« Atelier Brumaire » ; jamais « sécurité incendie »
  *    pour « Sécurité Incendie SAS »). N'est JAMAIS remplacé dans un texte : un libellé sans aucun mot propre (contact
  *    « Service dépannage »). Un prestataire d'un seul mot (« EDF », « Kone ») n'est remplacé qu'écrit exactement comme
- *    dans sa fiche, collé à rien (étape 1 bis) ; sous une autre casse (« edf », « KONE »), ou s'il est aussi un mot d'un
- *    nom protégé (« Horizon »), il ne l'est pas. Entre les mots : une espace, un trait d'union, un tiret bas, une apostrophe ou un point collé. Le
+ *    dans sa fiche, collé à rien, hors d'une tête de phrase ou de ligne et d'une suite de mots en capitales (étape 1 bis,
+ *    tour 6) ; sous une autre casse (« edf », « KONE »), ou s'il est aussi un mot d'un nom protégé (« Horizon »), il ne
+ *    l'est pas. Entre les mots : une espace, un trait d'union, un tiret bas, une apostrophe ou un point collé. Le
  *    nom exact d'une fiche l'emporte sur la variante d'une autre. Une source secondaire au nom d'une personne déjà
  *    connue, dans un autre ordre (payeur « M DUFFOUR JEAN »), rejoint sa fiche : un seul pseudonyme ;
  * 2. civilité suivie d'un mot d'un nom connu (« Mme Kervaliec ») : le pseudonyme de la fiche ; porté par deux ou trois
@@ -170,11 +171,16 @@ const PARTICULE_INTERNE = String.raw`(?:(?:van|von|der|den|da|das|do|dos|di|del|
 const NOM_CITE = String.raw`${PARTICULE_TETE}?${MOT_NOM}(?:${ESPACE_LIGNE}${PARTICULE_INTERNE}${MOT_NOM}){0,2}`
 /** Un mot sous ses trois casses (« président », « Président », « PRÉSIDENT ») : les expressions de l'étape 3 distinguent la casse. */
 const troisCasses = (mots: string) => mots.split(' ').flatMap((mot) => [mot, mot[0].toUpperCase() + mot.slice(1), mot.toUpperCase()]).join('|')
-/** Fonctions citées après une civilité et un article (« M. Le Président », « Mme La Présidente ») : ce n'est pas un nom. */
-const FONCTIONS = troisCasses(
+/**
+ * Fonctions citées après une civilité et un article (« M. Le Président », « Mme La Présidente ») : ce n'est pas un nom.
+ * Le contrôle final lit la même liste dans une fiche (« M. Martin SYNDIC ») : une fonction n'y est jamais le nom de
+ * famille (tour 6, décision du 23/12/2026).
+ */
+export const MOTS_DE_FONCTION: readonly string[] = (
   'président présidente maire juge syndic directeur directrice gérant gérante secrétaire trésorier trésorière notaire greffier greffière administrateur administratrice mandataire commissaire expert experte bâtonnier procureur préfet propriétaire copropriétaire locataire gardien gardienne concierge ' +
-    'liquidateur liquidatrice gestionnaire conseil conseiller conseillère huissier comptable vice responsable rapporteur rapporteure rapporteuse avocat avocate magistrat magistrate médiateur médiatrice conciliateur conciliatrice architecte assureur bailleur bailleresse débiteur débitrice créancier créancière vendeur vendeuse acquéreur occupant occupante représentant représentante délégué déléguée adjoint adjointe chef agent assistant assistante employé employée',
-)
+  'liquidateur liquidatrice gestionnaire conseil conseiller conseillère huissier comptable vice responsable rapporteur rapporteure rapporteuse avocat avocate magistrat magistrate médiateur médiatrice conciliateur conciliatrice architecte assureur bailleur bailleresse débiteur débitrice créancier créancière vendeur vendeuse acquéreur occupant occupante représentant représentante délégué déléguée adjoint adjointe chef agent assistant assistante employé employée'
+).split(' ')
+const FONCTIONS = troisCasses(MOTS_DE_FONCTION.join(' '))
 /** Article devant la fonction : « le », « la », « les », ou « l’ » (« Monsieur L’Huissier »). */
 const FONCTION_CITEE = String.raw`(?:(?:${troisCasses('le la les')})${ESPACE_LIGNE}|[lL]${APOSTROPHE})(?:${FONCTIONS})(?!\p{L})`
 /** Repères d'un immeuble : après un « M » sans point, c'est une lettre de bâtiment (« Bâtiment M Escalier B »), pas une civilité. */
@@ -1106,10 +1112,43 @@ const MOT_EXACT_ENTIER = /^\p{L}[\p{L}\p{N}]+$/u
 /** Ce qui colle à un mot seul : lettre, chiffre, trait d'union, tiret bas (« 2026-12-EDF », « EDF2026 » ne sont pas la raison sociale citée). */
 const COLLE_AU_MOT = /[\p{L}\p{N}\-_\u2010\u2011]/u
 
+/** Ce qui ouvre une phrase, une ligne ou un membre de phrase : retour à la ligne, point final, deux-points, tiret long. */
+const OUVRE_UNE_PHRASE = /[\r\n.!?…:\u2013\u2014]/u
+const LETTRE_OU_CHIFFRE = /[\p{L}\p{N}]/u
+/** Mot écrit en capitales, au moins deux lettres (« TOTAL », « TTC »). */
+const MOT_EN_CAPITALES = /^\p{Lu}{2,}$/u
+/** Mot voisin sur la même ligne, au-delà des espaces : celui d'avant, celui d'après. */
+const MOT_AVANT = /(\p{L}+)[^\S\r\n]+$/u
+const MOT_APRES = /^[^\S\r\n]+(\p{L}+)/u
+
+/**
+ * Tête du texte, d'une ligne ou d'une phrase, après « : » ou un tiret (« — Total TTC », « - Orange ») : seuls des signes
+ * et des espaces séparent le mot de ce qui ouvre la phrase. Une lettre ou un chiffre avant lui : il est dans la phrase.
+ */
+function enTeteDePhrase(texte: string, position: number): boolean {
+  for (let i = position - 1; i >= 0; i--) {
+    const signe = texte[i]
+    if (LETTRE_OU_CHIFFRE.test(signe)) return false
+    if (OUVRE_UNE_PHRASE.test(signe) || (signe === '-' && /\s/u.test(texte[i + 1] ?? ''))) return true
+  }
+  return true
+}
+
+/** Mot en capitales dont le voisin d'avant ou d'après, sur la même ligne, est aussi en capitales (« TOTAL TTC », « DEVIS EDF »). */
+function dansUneSuiteDeCapitales(texte: string, position: number, mot: string): boolean {
+  if (!MOT_EN_CAPITALES.test(mot)) return false
+  const avant = MOT_AVANT.exec(texte.slice(Math.max(0, position - 60), position))?.[1]
+  const apres = MOT_APRES.exec(texte.slice(position + mot.length, position + mot.length + 60))?.[1]
+  return [avant, apres].some((voisin) => voisin !== undefined && MOT_EN_CAPITALES.test(voisin))
+}
+
 /**
  * Étape 1 bis : prestataire enregistré sous un seul mot, écrit exactement comme dans sa fiche et collé à rien. C'est sa
  * raison sociale entière (reprise n° 2 du 22/12/2026 : sans cela, la réponse rétablie qui le cite faisait refuser tout
  * le reste de la conversation).
+ * Tour 6 (décision du 23/12/2026) : pas en tête de phrase ou de ligne, après « : » ou un tiret, ni dans une suite d'au
+ * moins deux mots en capitales — un mot ordinaire y prend aussi sa majuscule (« Total HT : 3 330,00 € », « Orange vif
+ * pour la porte du hall. », « TOTAL TTC ») : ce n'est pas une forme sûre, rien n'est réécrit, le contrôle final le signale.
  */
 function remplacerMotsExacts(texte: string, reco: Reconnaissance, etat: Etat): string {
   if (reco.motsExacts.size === 0) return texte
@@ -1121,6 +1160,7 @@ function remplacerMotsExacts(texte: string, reco: Reconnaissance, etat: Etat): s
     if (COLLE_AU_MOT.test(avant) || COLLE_AU_MOT.test(apres)) return mot
     // Après une civilité, c'est une personne (« Mme Moulin ») : les étapes 2 et 3 la lisent.
     if (civiliteAvant(texte, position, 0)) return mot
+    if (enTeteDePhrase(texte, position) || dansUneSuiteDeCapitales(texte, position, mot)) return mot
     return jetonDe(reco, etat, fiche)
   })
 }

@@ -452,13 +452,55 @@ describe('contrôle final — reprise n° 5 : initiale collée au nom, capitales
     }
   })
 
-  it('mot d’un lot suivi d’un numéro ou d’une lettre (« LOT 12 », « BAT A », « APPT 3 ») : il ne bloque pas seul', () => {
+  // Tour 6 (décision du 23/12/2026) : essai inversé. L'exception de la reprise n° 5 (le mot d'un lot suivi d'un numéro ou
+  // d'une lettre ne bloquait pas seul) est retirée : elle laissait partir « Lot » porté comme nom (« Jean Paul Lot 3 »).
+  it('mot d’un lot suivi d’un numéro ou d’une lettre (« LOT 12 », « BAT A », « APPT 3 ») : il bloque seul, comme tout mot propre de la fiche (tour 6)', () => {
     for (const [fiche, texte] of [['Paul Bernard - LOT 12', 'Relancer le lot 4 avant jeudi.'], ['Paul Martin BAT A', 'Accès au bat A par la cour.'], ['Paul Martin APPT 3', 'L’appt 3 est vide.'], ['Erwan Kerbrat (Bât. B, lot n° 4)', 'Le bât. C est en travaux.']] as const) {
-      expect(refuseAvec({ coproprietaires: [fiche] }, { message: texte }), `${fiche} : ${texte}`).toBe(false)
+      expect(refuseAvec({ coproprietaires: [fiche] }, { message: texte }), `${fiche} : ${texte}`).toBe(true)
     }
     // Témoins : écrit aussi comme un nom, ou avec moins de deux autres mots pleins, il reste un mot du nom ; une autre
     // fiche qui le porte comme nom le fait bloquer.
     for (const fiche of ['Paul Lot', 'Paul Lot - lot 12', 'Paul Lot 12']) expect(refuseAvec({ coproprietaires: [fiche] }, { message: 'Lot a payé ses charges.' }), fiche).toBe(true)
     expect(refuseAvec({ coproprietaires: ['Paul Bernard - LOT 12', 'Yann Lot'] }, { message: 'Relancer le lot 4 avant jeudi.' })).toBe(true)
+  })
+})
+
+describe('contrôle final — tour 6 (décision du 23/12/2026) : fiches qui ne montrent pas sûrement leur nom de famille', () => {
+  const base = (noms: Partial<NomsConnus>) => creerRepertoireNoms({ coproprietaires: [], prestataires: [], personnes: [], complets: [], proteges: [], ...noms })
+  const textes = (nom: string) => [`${nom} n’a pas réglé ses charges.`, `relancer ${nom.toLowerCase()} demain`, `Relance : ${nom.toUpperCase()} doit 3 000 €.`]
+  /** Le mot cité seul est signalé par une règle qui bloque (le mot rendu est la graphie de la fiche, comparée sans la casse). */
+  const signale = (fiche: string, valeur: unknown, nom: string) =>
+    motsEnCause(base({ coproprietaires: [fiche] }), valeur).some((lu) => bloque(lu) && lu.mot.toLowerCase() === nom.toLowerCase())
+
+  it('initiales collées ou séparées, deux lettres en capitales, mention ou fonction après le nom, initiale finale, mot d’un lot porté comme nom : le mot cité seul bloque, à chaque place et en clé d’objet', () => {
+    const fiches = [
+      // Le sigle que la lecture fabrique avec les lettres seules (« JP » de « J.P.Martin ») n'est pas un mot écrit.
+      ['J.P.Martin', 'Martin'], ['J.-P.Martin', 'Martin'], ['A.B.Thomas', 'Thomas'], ['M. P.Martin', 'Martin'], ['J. P. Martin', 'Martin'],
+      // Un mot de deux lettres en capitales à côté d'un prénom courant n'est pas un nom de famille sûr.
+      ['JP Martin', 'Martin'], ['Martin JP', 'Martin'],
+      // Une mention ou une fonction n'est jamais le nom de famille.
+      ['Mme Martin BAT A', 'Martin'], ['M. Martin SYNDIC', 'Martin'], ['Martin USUFRUITIER', 'Martin'], ['Thomas LOCATAIRE', 'Thomas'],
+      // Initiale en fin de fiche : jugée avant la règle des capitales.
+      ['MARTIN Paul P.', 'Martin'], ['MARTIN Paul P.', 'Paul'],
+      // Mot d'un lot porté comme nom de famille.
+      ['Jean Paul Lot 3', 'Lot'], ['Yann Kervaliec et Marie Lot A.', 'Lot'],
+    ] as const
+    const echecs: string[] = []
+    for (const [fiche, nom] of fiches) {
+      for (const texte of textes(nom)) {
+        if (!signale(fiche, { message: texte }, nom)) echecs.push(`${fiche} : ${texte}`)
+        if (!signale(fiche, { contexte: { notes: { [texte]: 1 } } }, nom)) echecs.push(`${fiche}, clé d'objet : ${texte}`)
+      }
+    }
+    expect(echecs).toEqual([])
+  })
+
+  it('témoins : fiche « Prénom Nom » sûre, initiales pointées devant le nom, nom de famille neutre — le prénom courant part', () => {
+    for (const fiche of ['Nathalie Martin', 'Nathalie J.P. Martin', 'M. et Mme Nathalie Martin', 'MARTIN Paul']) {
+      expect(signale(fiche, { message: 'Martin a payé' }, 'Martin'), fiche).toBe(true)
+    }
+    for (const [fiche, prenom] of [['Nathalie Martin', 'Nathalie'], ['Nathalie J.P. Martin', 'Nathalie'], ['MARTIN Paul', 'Paul'], ['Anne Le', 'Anne']] as const) {
+      expect(signale(fiche, { message: `Cordialement, ${prenom}` }, prenom), fiche).toBe(false)
+    }
   })
 })

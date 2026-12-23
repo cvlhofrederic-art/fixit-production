@@ -647,6 +647,9 @@ export const FIXES: ReadonlyArray<{ quoi: string; texte: string; envoye: string 
   { quoi: 'nom de famille fait de deux mots neutres, écrit avec ses majuscules', texte: 'Relance : Le Dû conteste sa quote-part', envoye: null },
   { quoi: 'prestataire d’un seul mot qui est aussi le nom de famille d’une copropriétaire : pas remplacé, refus', texte: 'Petit a payé ses charges du 2e trimestre', envoye: null },
   { quoi: 'prestataire d’un seul mot, écrit comme dans sa fiche au milieu d’une phrase', texte: 'Le contrat Orange est à renégocier', envoye: 'Le contrat Prestataire 1 est à renégocier' },
+  // Tour 6 (décision du 23/12/2026) : ancienne limite L15 fermée. En tête de phrase, le mot d'un prestataire d'un seul mot
+  // peut être un mot ordinaire avec sa majuscule : pas une forme sûre, rien n'est réécrit, l'envoi est refusé.
+  { quoi: 'prestataire d’un seul mot écrit comme dans sa fiche en tête de phrase : pas une forme sûre, refus (tour 6)', texte: 'Orange vif pour la porte du hall', envoye: null },
   // Reprise n° 4 du 23/12/2026. Une règle par texte : une règle retirée fait échouer le sien.
   // Reprise n° 5 du 23/12/2026 : attente remise à celle d'avant la reprise n° 4 (refus). Le payeur « KONE SA » porte le mot
   // du prestataire : doute. Le lever ferait réécrire un mot ordinaire (« Total HT » avec un payeur « TOTAL SA »).
@@ -693,7 +696,6 @@ export const LIMITES: ReadonlyArray<{ limite: string; quoi: string; texte: strin
   { limite: 'L15', quoi: 'FAUX REMPLACEMENT : deux mots courants qui se suivent et forment le nom complet d’une fiche (« Rose Petit »)', texte: 'Mosaïque rose petit format', envoye: 'Mosaïque Copropriétaire 1 format' },
   { limite: 'L15', quoi: 'FAUX REMPLACEMENT : les mêmes dans l’autre ordre, à un accent près', texte: 'Le petit rosé du buffet', envoye: 'Le Copropriétaire 1 du buffet' },
   { limite: 'L15', quoi: 'FAUX REMPLACEMENT : une rue qui porte le nom complet d’une fiche (rétablie telle quelle dans la réponse)', texte: 'Livraison au 3 rue Armel Moulin', envoye: 'Livraison au 3 rue Copropriétaire 1' },
-  { limite: 'L15', quoi: 'FAUX REMPLACEMENT : prestataire d’un seul mot qui est un mot ordinaire absent des listes, écrit avec sa majuscule en début de phrase', texte: 'Orange vif pour la porte du hall', envoye: 'Prestataire 1 vif pour la porte du hall' },
 ]
 
 /**
@@ -1049,7 +1051,8 @@ export const retabliAttendu = (phrase: (nom: string) => string, forme: Forme): s
  * lisait comme sûres. Une civilité ou une initiale collée au nom sans point ni espace (« M.MARTIN PAUL ») n'est pas une
  * initiale ; une mention ou un mot voisin écrit en capitales (« LOT 12 », « (USUFRUITIER) », « née KERVALIEC ») ne dit
  * pas quel mot est le nom de famille. Chaque fiche est essayée seule dans sa base : le mot cité seul (`mot`, un prénom
- * courant qui peut être le nom de famille) fait refuser l'envoi, à chaque place et en clé d'objet.
+ * courant qui peut être le nom de famille, ou depuis le tour 6 le mot d'un lot porté comme nom) fait refuser l'envoi, à
+ * chaque place et en clé d'objet.
  */
 export const FICHES_SANS_INDICE: ReadonlyArray<{ fiche: string; mot: string; quoi: string }> = [
   { fiche: 'M.MARTIN PAUL', mot: 'Martin', quoi: 'civilité collée au nom, tout en capitales' },
@@ -1064,20 +1067,39 @@ export const FICHES_SANS_INDICE: ReadonlyArray<{ fiche: string; mot: string; quo
   { fiche: 'Nathalie Martin née KERVALIEC', mot: 'Martin', quoi: 'nom de naissance en capitales' },
   { fiche: 'Paul MARTIN et Marie Thomas', mot: 'Thomas', quoi: 'deux personnes, la première avec son nom en capitales' },
   { fiche: 'M. MARTIN née Thomas', mot: 'Thomas', quoi: 'nom de naissance en minuscules après un nom en capitales' },
+  // Tour 6 (décision du 23/12/2026) : initiales collées au nom en casse mêlée ou séparées par une espace (le sigle que la
+  // lecture fabrique avec les lettres seules, « JP », n'est pas un mot écrit), mot de deux lettres en capitales à côté
+  // d'un prénom courant, nom suivi d'une mention ou d'une fonction, initiale en fin de fiche, mot d'un lot porté comme nom.
+  { fiche: 'J.P.Martin', mot: 'Martin', quoi: 'initiales collées au nom, casse mêlée' },
+  { fiche: 'J.-P.Martin', mot: 'Martin', quoi: 'initiales reliées collées au nom, casse mêlée' },
+  { fiche: 'A.B.Thomas', mot: 'Thomas', quoi: 'initiales collées à un prénom courant' },
+  { fiche: 'M. P.Martin', mot: 'Martin', quoi: 'civilité, puis initiale collée au nom' },
+  { fiche: 'J. P. Martin', mot: 'Martin', quoi: 'initiales séparées par une espace' },
+  { fiche: 'JP Martin', mot: 'Martin', quoi: 'deux lettres en capitales devant un prénom courant' },
+  { fiche: 'Martin JP', mot: 'Martin', quoi: 'deux lettres en capitales après un prénom courant' },
+  { fiche: 'Mme Martin BAT A', mot: 'Martin', quoi: 'nom seul suivi du bâtiment' },
+  { fiche: 'M. Martin SYNDIC', mot: 'Martin', quoi: 'nom seul suivi d’une fonction' },
+  { fiche: 'Martin USUFRUITIER', mot: 'Martin', quoi: 'nom seul suivi d’une qualité' },
+  { fiche: 'Thomas LOCATAIRE', mot: 'Thomas', quoi: 'nom seul suivi d’une fonction' },
+  { fiche: 'MARTIN Paul P.', mot: 'Martin', quoi: 'nom en capitales, initiale en fin de fiche' },
+  { fiche: 'MARTIN Paul P.', mot: 'Paul', quoi: 'initiale en fin de fiche, jugée avant la règle des capitales' },
+  { fiche: 'Jean Paul Lot 3', mot: 'Lot', quoi: 'mot d’un lot porté comme nom de famille' },
+  { fiche: 'Yann Kervaliec et Marie Lot A.', mot: 'Lot', quoi: 'mot d’un lot porté comme nom de famille, deux personnes' },
 ]
 
 /**
- * Reprise n° 5 : mot d'un lot écrit dans une fiche (« LOT 12 », « BAT A », « APPT 3 ») ; il ne bloque plus seul quand
- * il est suivi d'un numéro ou d'une lettre seule partout où la fiche l'écrit et que la fiche a deux autres mots pleins.
- * `refus` : null si le texte part intact, sinon les mots en cause.
+ * Mot d'un lot écrit dans une fiche (« LOT 12 », « BAT A », « APPT 3 »). Tour 6 (décision du 23/12/2026) : l'exception
+ * de la reprise n° 5 est retirée — elle laissait partir « Lot », « Bat », « Etage » portés comme nom (« Jean Paul Lot
+ * 3 ») ; le mot d'un lot bloque seul comme tout mot propre de la fiche, le texte qui le cite est signalé et jamais
+ * altéré. `refus` : null si le texte part intact, sinon les mots en cause.
  */
 export const MENTIONS_DE_LOT: ReadonlyArray<{ fiche: string; texte: string; refus: readonly string[] | null }> = [
-  { fiche: 'Paul Bernard - LOT 12', texte: 'Relancer le lot 4 avant jeudi.', refus: null },
-  { fiche: 'Paul Bernard - LOT 12', texte: 'Charges du LOT 7 : 1 200 €.', refus: null },
-  { fiche: 'Paul Martin BAT A', texte: 'Accès au bat A par la cour.', refus: null },
-  { fiche: 'Paul Martin APPT 3', texte: 'L’appt 3 est vide.', refus: null },
-  { fiche: 'Erwan Kerbrat (Bât. B, lot n° 4)', texte: 'Le bât. C est en travaux.', refus: null },
-  // Témoins : le mot qui est aussi écrit comme un nom, ou à qui il manque deux autres mots pleins, reste un mot du nom.
+  { fiche: 'Paul Bernard - LOT 12', texte: 'Relancer le lot 4 avant jeudi.', refus: ['LOT'] },
+  { fiche: 'Paul Bernard - LOT 12', texte: 'Charges du LOT 7 : 1 200 €.', refus: ['LOT'] },
+  { fiche: 'Paul Martin BAT A', texte: 'Accès au bat A par la cour.', refus: ['BAT'] },
+  { fiche: 'Paul Martin APPT 3', texte: 'L’appt 3 est vide.', refus: ['APPT'] },
+  { fiche: 'Erwan Kerbrat (Bât. B, lot n° 4)', texte: 'Le bât. C est en travaux.', refus: ['Bât'] },
+  // Le mot écrit aussi comme un nom, ou dans une fiche qui n'a pas deux autres mots pleins : déjà refusé avant le tour 6.
   { fiche: 'Paul Lot', texte: 'Lot a payé ses charges.', refus: ['Lot'] },
   { fiche: 'Paul Lot - lot 12', texte: 'Lot a payé ses charges.', refus: ['Lot'] },
   { fiche: 'Paul Lot 12', texte: 'Lot a payé ses charges.', refus: ['Lot'] },
@@ -1105,6 +1127,26 @@ export const PRESTATAIRES_PAYES: ReadonlyArray<{ prestataire: string; payeur: st
 ]
 
 /**
+ * Tour 6 (décision du 23/12/2026) : prestataire d'un seul mot, seul dans la base, écrit comme dans sa fiche là où un mot
+ * ordinaire prend aussi sa majuscule — en tête de phrase ou de ligne, après « : » ou un tiret, dans une suite d'au moins
+ * deux mots en capitales. Ce n'est pas une forme sûre : le texte n'est jamais réécrit, le mot est signalé (`envoye`
+ * null ; ferme l'écart à I4 « Total HT » réécrit en « Prestataire 1 HT »). Témoin : écrit au milieu d'une phrase, le
+ * prestataire reste remplacé (`envoye` : le texte envoyé).
+ */
+export const PRESTATAIRES_MOT_ORDINAIRE: ReadonlyArray<{ prestataire: string; texte: string; envoye: string | null }> = [
+  { prestataire: 'Total', texte: 'Total HT : 3 330,00 €', envoye: null },
+  { prestataire: 'Total', texte: 'TOTAL TTC 3 663,00 €', envoye: null },
+  { prestataire: 'Total', texte: 'Total des charges : 1 200 €', envoye: null },
+  { prestataire: 'Total', texte: 'Total HT : 3 330,00 € — TVA 10 % : 333,00 € — Total TTC : 3 663,00 €', envoye: null },
+  { prestataire: 'TOTAL', texte: 'Total HT : 3 330,00 €', envoye: null },
+  { prestataire: 'TOTAL', texte: 'TOTAL TTC 3 663,00 €', envoye: null },
+  { prestataire: 'TOTAL', texte: 'Montant : TOTAL', envoye: null },
+  { prestataire: 'Orange', texte: 'Orange vif pour la porte du hall.', envoye: null },
+  { prestataire: 'Orange', texte: 'Peinture du hall.\nOrange vif pour la porte.', envoye: null },
+  { prestataire: 'Kone', texte: 'Appeler Kone demain', envoye: 'Appeler Prestataire 1 demain' },
+]
+
+/**
  * Reprise n° 5 (point P1-g, L14) : `lireNomsConnus` lit TOUTE la base du cabinet, sans filtre par copropriété —
  * copropriétaires, payeurs, contacts et équipe de toutes les copropriétés font un seul répertoire. Base « cabinet » : les
  * deux cents noms de famille les plus portés en France, chacun avec un prénom courant, en fiches « Prénom Nom » ; dix
@@ -1122,7 +1164,7 @@ Cousin Germain Breton Besson Langlois Rémy Le~Goff Pelletier Lévêque Perrier 
 Rodriguez Guichard Gillet Étienne Grondin Poulain Tessier Chevallier Collin Chauvin Da~Silva Bouchet Gay Lemaître Bénard Maréchal Humbert Reynaud Antoine
 Hoarau Perret Barthélemy Cordier Pichon Lejeune Gilbert Lamy Delaunay Pasquier Carlier Laporte`.split(/\s+/).map((famille) => famille.replace('~', ' '))
 const PRENOMS_CABINET_F = 'Nathalie Isabelle Sylvie Catherine Martine Christine Françoise Valérie Sandrine Stéphanie Véronique Sophie Céline Chantal Patricia Anne Brigitte Julie Monique Aurélie Nicole Laurence Annie Émilie Dominique Virginie Corinne Élodie Christiane Caroline'.split(' ')
-const PRENOMS_CABINET_H = 'Jean Philippe Michel Alain Patrick Nicolas Christophe Pierre Christian Éric Frédéric Laurent Stéphane David Pascal Daniel Sébastien Julien Thierry Olivier Bernard Thomas Alexandre Gérard Didier Dominique Vincent François Bruno Guillaume'.split(' ')
+const PRENOMS_CABINET_H = 'Jean Philippe Michel Alain Patrick Nicolas Christophe Pierre Christian Éric Jacques Laurent Stéphane David Pascal Daniel Sébastien Julien Thierry Olivier Bernard Thomas Alexandre Gérard Didier Dominique Vincent François Bruno Guillaume'.split(' ')
 
 export const NOMS_CABINET: NomsConnus = {
   coproprietaires: FAMILLES_CABINET.map((famille, i) => `${(i % 2 ? PRENOMS_CABINET_F : PRENOMS_CABINET_H)[i % PRENOMS_CABINET_F.length]} ${famille}`),

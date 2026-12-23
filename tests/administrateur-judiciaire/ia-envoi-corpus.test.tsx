@@ -14,6 +14,7 @@ import {
   MENTIONS_DE_LOT,
   NOMS_CORPUS,
   ORDINAIRES,
+  PRESTATAIRES_MOT_ORDINAIRE,
   PRESTATAIRES_PAYES,
   formesDe,
   pseudonymesDans,
@@ -348,8 +349,10 @@ describe('corpus des pseudonymes — envoi réel, fetch espionné', () => {
     expect(espion).toHaveBeenCalledTimes(1)
     // Témoin : avec un prestataire d'un seul mot qui n'est le mot d'aucun autre nom de la base (« Orange »), la
     // conversation continue. Reprise n° 5 du 23/12/2026 : « Kone » ne l'est plus, un payeur de la base est « KONE SA ».
+    // Tour 6 (décision du 23/12/2026) : texte du témoin changé (« Orange passe jeudi. » → « Le technicien Orange passe
+    // jeudi. ») — en tête de phrase, le mot n'est plus une forme sûre (essai « tour 6, prestataire d'un seul mot »).
     const autre = { prestataires: [{ nom: 'Orange', metier: 'Opérateur', ville: 'Morlaix' }] }
-    await posterIA('agent', { agent: 'lea', message: 'Et ensuite ?', contexte: autre, historique: [{ role: 'assistant', content: 'Orange passe jeudi.' }] })
+    await posterIA('agent', { agent: 'lea', message: 'Et ensuite ?', contexte: autre, historique: [{ role: 'assistant', content: 'Le technicien Orange passe jeudi.' }] })
     expect(espion).toHaveBeenCalledTimes(2)
     expect(JSON.stringify(appels.at(-1)?.corps)).not.toMatch(/orange/i)
   })
@@ -432,6 +435,7 @@ describe('corpus des pseudonymes — reprise n° 5, chaque fiche seule dans sa b
     expect(espion).not.toHaveBeenCalled()
   })
 
+  // Tour 6 (décision du 23/12/2026) : attentes inversées dans MENTIONS_DE_LOT, l'exception du mot d'un lot est retirée.
   it.each(MENTIONS_DE_LOT.map((cas) => [`${cas.fiche} : ${cas.texte}`, cas] as const))('mot d’un lot — %s', async (_quoi, { fiche, texte, refus }) => {
     await seulesDansLaBase({ coproprietaire: fiche })
     const { appels } = espionnerFetch()
@@ -441,5 +445,23 @@ describe('corpus des pseudonymes — reprise n° 5, chaque fiche seule dans sa b
       if (refus === null) expect(canal.lignes(appels.at(-1)?.corps ?? {}), `${canal.nom} : ${origine}`).toEqual([origine])
       else expect(envoi, `${canal.nom} : ${origine}`).toBeNull()
     }
+  })
+
+  it.each(PRESTATAIRES_MOT_ORDINAIRE.map((cas) => [`${cas.prestataire} : ${JSON.stringify(cas.texte)}`, cas] as const))('tour 6, prestataire d’un seul mot — %s : jamais réécrit, refusé avant fetch dans chaque canal ; témoin remplacé (I4)', async (_quoi, { prestataire, texte, envoye }) => {
+    await seulesDansLaBase({ prestataire })
+    const { appels, espion } = espionnerFetch()
+    const echecs: string[] = []
+    for (const canal of CANAUX) {
+      // Le texte tel quel, sans la phrase du canal : la place du mot (tête de phrase, de ligne) est celle du cas.
+      const envoi = await tenter(canal.route, canal.corps([texte]))
+      if (envoye === null) {
+        if (envoi !== null) echecs.push(`${canal.nom} : parti — ${JSON.stringify(canal.lignes(appels.at(-1)?.corps ?? {}))}`)
+        continue
+      }
+      const envoyees = canal.lignes(appels.at(-1)?.corps ?? {})
+      if (envoi === null || JSON.stringify(envoyees) !== JSON.stringify([envoye]) || envoi.retablir(envoye) !== texte) echecs.push(`${canal.nom} : témoin — ${JSON.stringify(envoyees)}`)
+    }
+    expect(echecs).toEqual([])
+    if (envoye === null) expect(espion).not.toHaveBeenCalled()
   })
 })

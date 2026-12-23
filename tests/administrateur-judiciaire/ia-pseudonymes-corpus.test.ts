@@ -26,6 +26,7 @@ import {
   PHRASES_REALISTES,
   PLACES,
   PRENOMS_HORS_LISTE,
+  PRESTATAIRES_MOT_ORDINAIRE,
   PRESTATAIRES_PAYES,
   SIGNATURES_CABINET,
   TOURNURES_JUDICIAIRES,
@@ -333,7 +334,8 @@ describe('corpus des pseudonymes — module pur', () => {
     }
   })
 
-  it('reprise n° 5 : mot d’un lot écrit dans une fiche (« LOT 12 ») — il ne bloque plus seul, le reste de la fiche si', () => {
+  // Tour 6 (décision du 23/12/2026) : essai inversé, l'exception du mot d'un lot est retirée (cf. MENTIONS_DE_LOT).
+  it('tour 6 : mot d’un lot écrit dans une fiche (« LOT 12 ») — il bloque seul comme tout mot propre de la fiche, le texte reste intact', () => {
     const constats = MENTIONS_DE_LOT.map(({ fiche, texte }) => {
       const base = creerRepertoireNoms({ ...VIDE, coproprietaires: [fiche] })
       const { donnees } = pseudonymiserAvecRepertoire({ message: texte }, base)
@@ -352,6 +354,19 @@ describe('corpus des pseudonymes — module pur', () => {
       expect(donnees.message, `${prestataire} + ${payeur}`).toBe(texte)
       expect(motsEnCause(base, donnees, { citees }).some(bloque), `${prestataire} + ${payeur} : ${texte}`).toBe(true)
     }
+  })
+
+  it('tour 6 : prestataire d’un seul mot en tête de phrase, de ligne, après « : » ou dans une suite de capitales — jamais réécrit, signalé (I4) ; au milieu d’une phrase, remplacé', () => {
+    const echecs: string[] = []
+    for (const { prestataire, texte, envoye } of PRESTATAIRES_MOT_ORDINAIRE) {
+      const base = creerRepertoireNoms({ ...VIDE, prestataires: [prestataire] })
+      const { donnees, citees, retablir } = pseudonymiserAvecRepertoire({ message: texte }, base)
+      const signale = motsEnCause(base, donnees, { citees }).some(bloque)
+      const ou = `${prestataire} : « ${texte} » → « ${donnees.message} »`
+      if (envoye === null && (donnees.message !== texte || !signale)) echecs.push(`${donnees.message === texte ? 'non signalé' : 'réécrit'} — ${ou}`)
+      if (envoye !== null && (donnees.message !== envoye || signale || retablir(donnees.message) !== texte)) echecs.push(`témoin — ${ou}`)
+    }
+    expect(echecs).toEqual([])
   })
 
   it('faux refus, base du cabinet (200 noms de famille, toute la base lue sans filtre par copropriété) : mesure (points P1-g, L14)', () => {
@@ -393,11 +408,13 @@ describe('corpus des pseudonymes — module pur', () => {
     const signatures = PRENOMS_HORS_LISTE.map((prenom) => issueDe({ personnes: [`${prenom} Durand`], coproprietaires: ['Jean Kerbrat', 'Anne Le Floch'] }, `Bonjour,\nVoici le projet de réponse.\nCordialement,\n${prenom}`))
     expect({ total: signatures.length, refusees: signatures.filter((issue) => issue === 'refus').length }).toEqual({ total: 63, refusees: 63 })
     // P1-h : prestataire « Total Energies » (deux mots propres, aucune forme juridique) : « Total » bloque seul, toute
-    // ligne de devis qui porte « total » est refusée ; prestataire « Total » seul : deux lignes réécrites (L15).
+    // ligne de devis qui porte « total » est refusée. Prestataire « Total » seul : tour 6 (décision du 23/12/2026), plus
+    // aucune ligne réécrite — « Total » en tête de ligne ou après un tiret n'est pas une forme sûre (L15 fermée : deux
+    // lignes devenaient « Prestataire 1 HT … », « Prestataire 1 des charges … »).
     expect(Object.fromEntries(['Total Energies', 'TOTAL ENERGIES', 'Total'].map((prestataire) => [prestataire, LIGNES_TOTAL.map((ligne) => issueDe({ prestataires: [prestataire] }, ligne))]))).toEqual({
       'Total Energies': ['refus', 'refus', 'refus', 'refus', 'refus', 'refus'],
       'TOTAL ENERGIES': ['refus', 'refus', 'refus', 'refus', 'refus', 'refus'],
-      Total: ['Prestataire 1 HT : 3 330,00 € — TVA 10 % : 333,00 € — Prestataire 1 TTC : 3 663,00 €', 'refus', 'refus', 'Prestataire 1 des charges : 1 200 €', 'refus', 'refus'],
+      Total: ['refus', 'refus', 'refus', 'refus', 'refus', 'refus'],
     })
     // P1-e : fiche « Prénom + initiale » (« Pierre D. ») : le prénom courant tient la place du nom de famille, il bloque
     // seul, même en minuscules (« en pierre de taille », « marbre rose », « un jean »).

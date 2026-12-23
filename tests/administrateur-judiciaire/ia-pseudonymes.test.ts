@@ -1482,7 +1482,10 @@ describe('pseudonymes — reprise du tour « bloquer si doute » : un texte ordi
   it('prestataire d’un seul mot : remplacé seulement écrit comme dans sa fiche (reprise n° 2 du 22/12/2026) ; sous une autre graphie, il fait refuser l’envoi', () => {
     const { lire, aller } = avec({ prestataires: ['Horizon', 'EDF', 'A.B.C.'], proteges: ['Résidence Horizon'] })
     expect(lire('AG de la Résidence Horizon ; vue jusqu’à l’horizon.')).toBe('AG de la Résidence Horizon ; vue jusqu’à l’horizon.')
-    expect(lire('EDF relance ; contrat EDF.')).toBe('Prestataire 1 relance ; contrat Prestataire 1.')
+    // Tour 6 (décision du 23/12/2026) : texte changé (« EDF relance ; contrat EDF. » → « Relance EDF ; contrat EDF. ») — en
+    // tête de phrase, de ligne, après « : » ou dans une suite de capitales, le mot n'est plus une forme sûre : refus.
+    expect(lire('Relance EDF ; contrat EDF.')).toBe('Relance Prestataire 1 ; contrat Prestataire 1.')
+    for (const texte of ['EDF relance ; contrat EDF.', 'Contrat :\nEDF relance', 'Fournisseur : EDF', 'DEVIS EDF RECU']) expect(lire(texte), texte).toBe(REFUS)
     for (const texte of ['devis edf', 'devis Edf', 'Devis ABC reçu', 'Devis A.B.C. reçu', 'FactureEDF', 'EDF-2026']) expect(lire(texte), texte).toBe(REFUS)
     // « Horizon » seul est aussi la copropriété citée sans « Résidence » : il part (limite L7).
     expect(lire('Horizon a livré')).toBe('Horizon a livré')
@@ -1508,8 +1511,10 @@ describe('pseudonymes — reprise du tour « bloquer si doute » : un texte ordi
       expect(homonyme.aller(texte).donnees.message, texte).toBe(texte)
       expect(homonyme.lire(texte), texte).toBe(REFUS)
     }
-    // Témoin : un prestataire d'un seul mot que personne d'autre ne porte reste remplacé.
-    expect(homonyme.lire('Kone passe jeudi ; contrat Kone.')).toBe('Prestataire 1 passe jeudi ; contrat Prestataire 1.')
+    // Témoin : un prestataire d'un seul mot que personne d'autre ne porte reste remplacé. Tour 6 (décision du 23/12/2026) :
+    // texte changé (« Kone passe jeudi… » → « Le technicien Kone passe jeudi… ») — en tête de phrase, refus.
+    expect(homonyme.lire('Le technicien Kone passe jeudi ; contrat Kone.')).toBe('Le technicien Prestataire 1 passe jeudi ; contrat Prestataire 1.')
+    expect(homonyme.lire('Kone passe jeudi ; contrat Kone.')).toBe(REFUS)
     // Mot des listes de mots courants (prénom, mot-outil) : pas une forme sûre non plus.
     const courant = avec({ prestataires: ['Martin', 'Plus'] })
     for (const texte of ['Livraison rue Saint Martin.', 'Plus de détails demain.']) expect(courant.aller(texte).donnees.message, texte).toBe(texte)
