@@ -58,6 +58,22 @@ export function tituloBlog(metaTitle: string, tituloVisivel: string): string | {
   return { absolute: cortar(candidatos[0], TITULO_MAX) }
 }
 
+/** Rubrique d'un article en toutes lettres (« canalizacao » → « Canalização ») : index du blog et cartes des pages métier x ville. */
+export const categoryLabelPT = (cat: string) => {
+  switch (cat) {
+    case 'eletricidade': return 'Eletricidade'
+    case 'canalizacao': return 'Canalização'
+    case 'pintura': return 'Pintura'
+    case 'pladur': return 'Pladur'
+    case 'obras': return 'Obras'
+    case 'isolamento': return 'Isolamento'
+    case 'impermeabilizacao': return 'Impermeabilização'
+    case 'desentupimento': return 'Desentupimento'
+    case 'manutencao': return 'Manutenção'
+    default: return cat
+  }
+}
+
 /**
  * Assemble des parties par priorité décroissante sans dépasser 155 caractères. Une partie
  * donnée sous forme de tableau est une liste de variantes, de la plus longue à la plus

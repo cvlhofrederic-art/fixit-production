@@ -150,13 +150,13 @@ export const CITIES: CityData[] = [
     contentUpdatedAt: '2026-05-11',
     serviceCityOverrides: {
       'eletricista': {
-        intro: 'Eletricistas em Marco de Canaveses com conhecimento profundo das particularidades das instalações rurais (poços, anexos agrícolas, portões automatizados), modernização de instalações em moradias centenárias de granito e ligações industriais para fábricas de mobiliário da zona de Constance. Cumprimento das exigências da DGEG e da Câmara Municipal para obras junto a património classificado.',
+        intro: 'Eletricistas em Marco de Canaveses com conhecimento profundo das particularidades das instalações rurais (poços, anexos agrícolas, portões automatizados), da modernização de instalações em moradias centenárias de granito e das ligações industriais para fábricas de mobiliário da zona de Constance. Cumprimento das exigências da DGEG e da Câmara Municipal para obras junto a património classificado.',
       },
       'canalizador': {
-        intro: 'Canalizadores em Marco de Canaveses disponíveis 7 dias por semana, com experiência em sistemas de rega para quintas e adegas das freguesias ribeirinhas, canalizações antigas em chumbo de casas centenárias, e captações próprias (poços, furos) em freguesias rurais sem rede pública completa.',
+        intro: 'Canalizadores em Marco de Canaveses disponíveis 7 dias por semana, com experiência em sistemas de rega para quintas e adegas das freguesias ribeirinhas, canalizações antigas em chumbo de casas centenárias e captações próprias (poços, furos) em freguesias rurais sem rede pública completa.',
       },
       'pintor': {
-        intro: 'Pintores em Marco de Canaveses especializados em fachadas de moradias antigas em granito, restauro de pintura tradicional em zonas de património românico (Tabuado, Soalhães, Vila Boa do Bispo), e pintura interior anti-bolor em casas com humidade ascensional típica dos vales do Tâmega.',
+        intro: 'Pintores em Marco de Canaveses especializados em fachadas de moradias antigas em granito, restauro de pintura tradicional em zonas de património românico (Tabuado, Soalhães, Vila Boa do Bispo) e pintura interior antibolor em casas com humidade ascensional típica dos vales do Tâmega.',
       },
     },
   },
@@ -175,7 +175,7 @@ export const CITIES: CityData[] = [
       'Inverno frio com temperaturas médias 5–9 °C em janeiro e nevoeiros densos que aceleram a deterioração de fachadas pintadas com tintas inadequadas',
       'Casas antigas em granito da Rota do Românico em Paço de Sousa que exigem técnicas tradicionais de impermeabilização e tratamento da pedra',
       'Captações próprias (furos e poços) frequentes nas freguesias rurais que obrigam a manutenção especializada de bombas e sistemas de filtragem distintos da rede pública',
-      'Quintas vinhateiras com adegas tradicionais que necessitam manutenção sazonal pré-vindima (setembro–outubro) para canalizações, depósitos e sistemas de climatização',
+      'Quintas vinhateiras com adegas tradicionais que necessitam de manutenção sazonal pré-vindima (setembro–outubro) para canalizações, depósitos e sistemas de climatização',
     ],
     notableFreguesias: [
       { name: 'Penafiel (sede)', context: 'Centro urbano com edifícios de habitação coletiva recentes, comércio e serviços. Procura típica de manutenção urbana e modernização de apartamentos.' },
@@ -195,13 +195,13 @@ export const CITIES: CityData[] = [
     contentUpdatedAt: '2026-05-11',
     serviceCityOverrides: {
       'eletricista': {
-        intro: 'Eletricistas em Penafiel com experiência em instalações rurais (poços, quintas vinhateiras, adegas), modernização de moradias antigas em granito e instalações de hotéis/alojamentos das Termas de São Vicente. Cumprimento das exigências de instalações húmidas em ambiente termal.',
+        intro: 'Eletricistas em Penafiel com experiência em instalações rurais (poços, quintas vinhateiras, adegas), modernização de moradias antigas em granito e instalações de hotéis/alojamentos das Termas de São Vicente. Cumprimento das exigências para instalações em ambiente termal húmido.',
       },
       'canalizador': {
-        intro: 'Canalizadores em Penafiel disponíveis para urgências em moradias rurais (captação por furo + rede pública), apartamentos urbanos, adegas vinhateiras e instalações termais com águas sulfúreas que exigem tubagens resistentes a corrosão química.',
+        intro: 'Canalizadores em Penafiel disponíveis para urgências em moradias rurais (captação por furo + rede pública), apartamentos urbanos, adegas vinhateiras e instalações termais com águas sulfúreas que exigem tubagens resistentes à corrosão química.',
       },
       'pintor': {
-        intro: 'Pintores em Penafiel especializados em fachadas de moradias em granito (vales do Sousa), restauro de pintura tradicional em zonas de património românico (Paço de Sousa), e pintura interior anti-bolor em casas com humidade ascensional típica dos vales.',
+        intro: 'Pintores em Penafiel especializados em fachadas de moradias em granito (vales do Sousa), restauro de pintura tradicional em zonas de património românico (Paço de Sousa) e pintura interior antibolor em casas com humidade ascensional típica dos vales.',
       },
     },
   },
@@ -241,13 +241,13 @@ export const CITIES: CityData[] = [
     contentUpdatedAt: '2026-05-11',
     serviceCityOverrides: {
       'eletricista': {
-        intro: 'Eletricistas em Amarante com experiência em instalações de alojamentos locais turísticos do centro histórico, modernização de moradias antigas em granito (Mancelos, Padronelo), e instalações em zonas altas (Vila Chã do Marão) com proteção contra picos de tensão e geadas. Cumprimento das exigências da Câmara para obras junto à Ponte de São Gonçalo.',
+        intro: 'Eletricistas em Amarante com experiência em instalações de alojamentos locais turísticos do centro histórico, modernização de moradias antigas em granito (Mancelos, Padronelo) e instalações em zonas altas (Vila Chã do Marão) com proteção contra picos de tensão e geadas. Cumprimento das exigências da Câmara para obras junto à Ponte de São Gonçalo.',
       },
       'canalizador': {
         intro: 'Canalizadores em Amarante disponíveis para urgências em moradias do centro histórico, quintas com captação própria (Fridão, Telões), alojamentos locais turísticos e instalações afetadas por geadas em zonas altas do Marão.',
       },
       'pintor': {
-        intro: 'Pintores em Amarante especializados em fachadas em granito do centro histórico, restauro de pintura tradicional em zonas de património românico (Mancelos), e pintura interior anti-bolor em casas afetadas pela humidade dos vales do Tâmega.',
+        intro: 'Pintores em Amarante especializados em fachadas em granito do centro histórico, restauro de pintura tradicional em zonas de património românico (Mancelos) e pintura interior antibolor em casas afetadas pela humidade dos vales do Tâmega.',
       },
     },
   },
@@ -264,7 +264,7 @@ export const CITIES: CityData[] = [
     climateChallenges: [
       'Microclima variável entre as zonas ribeirinhas do Douro (Mediterrânico, verão quente) e as freguesias altas do Marão (continental, inverno rigoroso) — soluções técnicas distintas por freguesia',
       'Inverno frio com nevoeiros densos nos vales que aceleram a oxidação de portões e gradeamentos exteriores',
-      'Vinhas em socalcos com sistemas de rega gravitacional que exigem canalizadores especializados para captações de cota alta e baixa',
+      'Vinhas em socalcos com sistemas de rega por gravidade que exigem canalizadores especializados para captações de cota alta e baixa',
       'Casas vinhateiras antigas em xisto e granito que exigem técnicas tradicionais de restauro de fachadas, distintas das soluções para construção moderna',
       'Adegas tradicionais com necessidades de climatização sazonal e canalizações para vinificação, manutenção pré-vindima (setembro) essencial',
     ],
@@ -288,10 +288,10 @@ export const CITIES: CityData[] = [
         intro: 'Eletricistas em Baião com experiência em instalações rurais (adegas, vinhas com sistemas de rega), modernização de moradias em xisto e granito, e proteção contra picos de tensão em zonas altas (Teixeira, Mesquinhata) afastadas da rede principal.',
       },
       'canalizador': {
-        intro: 'Canalizadores em Baião disponíveis para urgências em moradias rurais (captação por poço/furo), adegas vinhateiras com tubagens dedicadas à vinificação e sistemas de rega gravitacional em vinhas de socalcos.',
+        intro: 'Canalizadores em Baião disponíveis para urgências em moradias rurais (captação por poço/furo), adegas vinhateiras com tubagens dedicadas à vinificação e sistemas de rega por gravidade em vinhas de socalcos.',
       },
       'pintor': {
-        intro: 'Pintores em Baião especializados em fachadas em xisto e granito de casas vinhateiras tradicionais, restauro de pintura em zonas de património românico (Ancede), e pintura interior anti-humidade em casas afetadas pelos nevoeiros dos vales.',
+        intro: 'Pintores em Baião especializados em fachadas em xisto e granito de casas vinhateiras tradicionais, restauro de pintura em zonas de património românico (Ancede) e pintura interior anti-humidade em casas afetadas pelos nevoeiros dos vales.',
       },
     },
   },
@@ -306,7 +306,7 @@ export const CITIES: CityData[] = [
     nearby: ['lousada', 'amarante', 'pacos-de-ferreira'],
     specialty: 'Cidade do distrito do Porto na sub-região do Tâmega e Sousa, com cerca de 58 mil habitantes. Reconhecida internacionalmente como capital portuguesa do calçado de qualidade (mais de 250 fábricas concentradas no concelho) e pelo seu património românico (Mosteiro de Pombeiro, Igreja de Sousa). Atravessada pelo rio Sousa, com vinhas verdes DOC.',
     climateChallenges: [
-      'Humidade dos vales do Sousa que provoca condensação em armazéns industriais e instalações fabris mal ventiladas — pintura industrial com tratamento anti-bolor essencial',
+      'Humidade dos vales do Sousa que provoca condensação em armazéns industriais e instalações fabris mal ventiladas — pintura industrial com tratamento antibolor essencial',
       'Inverno frio (médias 5–9 °C em janeiro) com nevoeiros que aceleram a oxidação de portões e equipamentos exteriores em zonas industriais',
       'Fábricas de calçado com necessidades técnicas específicas (instalações trifásicas para máquinas, ventilação industrial, exaustão de COV) distintas das habitações',
       'Casas antigas em granito do centro histórico e Rota do Românico que exigem técnicas tradicionais de restauro',
@@ -329,13 +329,13 @@ export const CITIES: CityData[] = [
     contentUpdatedAt: '2026-05-11',
     serviceCityOverrides: {
       'eletricista': {
-        intro: 'Eletricistas em Felgueiras para instalações industriais de fábricas de calçado (Lixa, Vila Cova da Lixa, Borba de Godim) — quadros trifásicos, ventilação industrial, sistemas de extração de COV — e modernização de moradias residenciais. Cumprimento das normas técnicas para ambientes industriais.',
+        intro: 'Eletricistas em Felgueiras para instalações industriais de fábricas de calçado (Lixa, Vila Cova da Lixa, Borba de Godim) — quadros trifásicos, ventilação industrial, sistemas de extração de COV — e modernização de moradias. Cumprimento das normas técnicas para ambientes industriais.',
       },
       'canalizador': {
-        intro: 'Canalizadores em Felgueiras com experiência em instalações industriais (fábricas de calçado, sistemas de tratamento de águas residuais) e em moradias residenciais com aquecimento central a gasóleo típico dos anos 1970–1990.',
+        intro: 'Canalizadores em Felgueiras com experiência em instalações industriais (fábricas de calçado, sistemas de tratamento de águas residuais) e em moradias com aquecimento central a gasóleo típico dos anos 1970–1990.',
       },
       'pintor': {
-        intro: 'Pintores em Felgueiras especializados em pintura industrial para fábricas de calçado (tintas resistentes a COV, sinalização de segurança), fachadas residenciais e restauro de pintura tradicional em zonas de Rota do Românico (Pombeiro).',
+        intro: 'Pintores em Felgueiras especializados em pintura industrial para fábricas de calçado (tintas resistentes a COV, sinalização de segurança), fachadas residenciais e restauro de pintura tradicional em zonas da Rota do Românico (Pombeiro).',
       },
     },
   },
@@ -358,10 +358,10 @@ export const CITIES: CityData[] = [
     notableFreguesias: [
       { name: 'Lousada (sede)', context: 'Centro urbano administrativo e comercial, com edifícios de habitação coletiva recentes e maior concentração de serviços. Procura típica de manutenção urbana em apartamentos e estabelecimentos comerciais.' },
       { name: 'Aveleda', context: 'Freguesia rural com Solar dos Meneses e património românico — moradias antigas em granito que exigem técnicas de restauro especializadas, sobretudo para fachadas e canalizações originais.' },
-      { name: 'Cristelos, Boim e Ordem', context: 'União de freguesias da zona industrial — fábricas de mobiliário e calçado, com necessidades técnicas distintas das habitações residenciais (instalações trifásicas, ventilação industrial).' },
+      { name: 'Cristelos, Boim e Ordem', context: 'União de freguesias da zona industrial — fábricas de mobiliário e calçado, com necessidades técnicas distintas das habitações (instalações trifásicas, ventilação industrial).' },
       { name: 'Lustosa e Lodares', context: 'Zona rural de vinhas e produção de vinho verde, com adegas tradicionais que necessitam de manutenção sazonal antes da vindima (setembro–outubro).' },
     ],
-    localEconomy: 'Indústria do mobiliário (Lousada faz parte do triângulo Paredes–Paços de Ferreira–Lousada, capital portuguesa do móvel), calçado, têxtil, e vinho verde DOC do Sousa. A1 Porto–Lisboa e A11 Braga–Penafiel atravessam o concelho, facilitando o transporte de mercadorias.',
+    localEconomy: 'Indústria do mobiliário (Lousada faz parte do triângulo Paredes–Paços de Ferreira–Lousada, capital portuguesa do móvel), calçado, têxtil e vinho verde DOC do Sousa. A1 Porto–Lisboa e A11 Braga–Penafiel atravessam o concelho, facilitando o transporte de mercadorias.',
     landmarks: [
       'Igreja Românica de Cristelos (Rota do Românico)',
       'Solar dos Meneses (Aveleda) — Monumento Nacional',
@@ -372,13 +372,13 @@ export const CITIES: CityData[] = [
     contentUpdatedAt: '2026-05-11',
     serviceCityOverrides: {
       'eletricista': {
-        intro: 'Eletricistas em Lousada com conhecimento das particularidades das instalações rurais (captações próprias, sistemas trifásicos para portões e bombas), restauro de instalações em moradias antigas de granito, e ligações industriais para fábricas de mobiliário das freguesias de Cristelos e Boim.',
+        intro: 'Eletricistas em Lousada com conhecimento das particularidades das instalações rurais (captações próprias, sistemas trifásicos para portões e bombas), do restauro de instalações em moradias antigas de granito e das ligações industriais para fábricas de mobiliário das freguesias de Cristelos e Boim.',
       },
       'canalizador': {
         intro: 'Canalizadores em Lousada disponíveis para urgências em moradias rurais (captação por furo + rede pública), apartamentos do centro urbano e adegas de vinho verde com sistemas de água específicos.',
       },
       'pintor': {
-        intro: 'Pintores em Lousada com experiência em fachadas de moradias rurais em granito, restauro de pintura tradicional em zonas de património românico (Aveleda, Cristelos), e pintura interior anti-bolor em casas com humidade ascensional típica do clima continental húmido da região.',
+        intro: 'Pintores em Lousada com experiência em fachadas de moradias rurais em granito, restauro de pintura tradicional em zonas de património românico (Aveleda, Cristelos) e pintura interior antibolor em casas com humidade ascensional típica do clima continental húmido da região.',
       },
     },
   },
@@ -415,13 +415,13 @@ export const CITIES: CityData[] = [
     contentUpdatedAt: '2026-05-11',
     serviceCityOverrides: {
       'eletricista': {
-        intro: 'Eletricistas em Paços de Ferreira com experiência em instalações industriais de fábricas de mobiliário (Frazão, Modelos) — quadros trifásicos, sistemas de aspiração centralizada de pó, iluminação de showrooms — e modernização de habitações residenciais. Cumprimento das normas de segurança industrial para ambientes com poeiras inflamáveis (madeira).',
+        intro: 'Eletricistas em Paços de Ferreira com experiência em instalações industriais de fábricas de mobiliário (Frazão, Modelos) — quadros trifásicos, sistemas de aspiração centralizada de pó, iluminação de showrooms — e modernização de habitações. Cumprimento das normas de segurança industrial para ambientes com poeiras inflamáveis (madeira).',
       },
       'canalizador': {
         intro: 'Canalizadores em Paços de Ferreira disponíveis para instalações industriais (fábricas de mobiliário, sistemas de pintura industrial), apartamentos urbanos e moradias rurais com captações próprias.',
       },
       'pintor': {
-        intro: 'Pintores em Paços de Ferreira especializados em pintura industrial de fábricas e armazéns de mobiliário (tintas resistentes a desgaste, sinalização de segurança), restauro de fachadas em zonas históricas, e pintura de showrooms com acabamentos premium.',
+        intro: 'Pintores em Paços de Ferreira especializados em pintura industrial de fábricas e armazéns de mobiliário (tintas resistentes ao desgaste, sinalização de segurança), restauro de fachadas em zonas históricas e pintura de showrooms com acabamentos premium.',
       },
     },
   },
@@ -458,13 +458,13 @@ export const CITIES: CityData[] = [
     contentUpdatedAt: '2026-05-11',
     serviceCityOverrides: {
       'eletricista': {
-        intro: 'Eletricistas em Paredes para instalações industriais de fábricas de mobiliário (Rebordosa, Gandra) — quadros trifásicos, sistemas de aspiração ATEX, iluminação técnica — e modernização de habitações residenciais (Lordelo, Vilela). Cumprimento das normas para ambientes com poeiras inflamáveis.',
+        intro: 'Eletricistas em Paredes para instalações industriais de fábricas de mobiliário (Rebordosa, Gandra) — quadros trifásicos, sistemas de aspiração ATEX, iluminação técnica — e modernização de habitações (Lordelo, Vilela). Cumprimento das normas para ambientes com poeiras inflamáveis.',
       },
       'canalizador': {
-        intro: 'Canalizadores em Paredes disponíveis para instalações industriais (fábricas de mobiliário, sistemas de pintura), apartamentos urbanos do centro, moradias residenciais e adegas familiares nas zonas rurais.',
+        intro: 'Canalizadores em Paredes disponíveis para instalações industriais (fábricas de mobiliário, sistemas de pintura), apartamentos urbanos do centro, moradias e adegas familiares nas zonas rurais.',
       },
       'pintor': {
-        intro: 'Pintores em Paredes especializados em pintura industrial de fábricas e armazéns de mobiliário, fachadas residenciais e restauro de pintura tradicional em zonas de Rota do Românico (Cete, Vilela).',
+        intro: 'Pintores em Paredes especializados em pintura industrial de fábricas e armazéns de mobiliário, fachadas residenciais e restauro de pintura tradicional em zonas da Rota do Românico (Cete, Vilela).',
       },
     },
   },
@@ -511,7 +511,7 @@ export const CITIES: CityData[] = [
         intro: 'Canalizadores no Porto disponíveis 7 dias por semana, com conhecimento detalhado das particularidades das canalizações em chumbo e ferro fundido de edifícios pombalinos, das pressões variáveis em zonas de encosta como Miragaia e Ribeira, e do saneamento antigo do centro histórico.',
       },
       'pintor': {
-        intro: 'Pintores no Porto especializados em fachadas atlânticas com humidade salina (Foz, Nevogilde, Aldoar), restauro de fachadas pombalinas e Arte Nova em zona UNESCO, e pintura interior anti-bolor em apartamentos antigos do Bonfim e Cedofeita. Aplicação de tintas microporosas e técnicas de pintura tradicionais autorizadas pela Câmara Municipal.',
+        intro: 'Pintores no Porto especializados em fachadas atlânticas com humidade salina (Foz, Nevogilde, Aldoar), restauro de fachadas pombalinas e Arte Nova em zona UNESCO, e pintura interior antibolor em apartamentos antigos do Bonfim e de Cedofeita. Aplicação de tintas microporosas e técnicas de pintura tradicionais autorizadas pela Câmara Municipal.',
       },
     },
   },
@@ -550,13 +550,13 @@ export const CITIES: CityData[] = [
     contentUpdatedAt: '2026-05-11',
     serviceCityOverrides: {
       'eletricista': {
-        intro: 'Eletricistas em Vila Nova de Gaia com experiência em instalações de moradias balneares (Canidelo, Madalena, Valadares), em edifícios históricos da Ribeira de Gaia e em alojamentos locais turísticos junto às caves. Conhecimento das normas técnicas adequadas a ambientes salinos.',
+        intro: 'Eletricistas em Vila Nova de Gaia com experiência em instalações de moradias de zonas balneares (Canidelo, Madalena, Valadares), em edifícios históricos da Ribeira de Gaia e em alojamentos locais turísticos junto às caves. Conhecimento das normas técnicas adequadas a ambientes salinos.',
       },
       'canalizador': {
-        intro: 'Canalizadores em Vila Nova de Gaia disponíveis para urgências em moradias balneares (Valadares, Madalena, Aguda), apartamentos do centro de Mafamude e alojamentos locais da Ribeira. Experiência com canalizações de zonas turísticas com alta rotatividade de utilização.',
+        intro: 'Canalizadores em Vila Nova de Gaia disponíveis para urgências em moradias de zonas balneares (Valadares, Madalena, Aguda), apartamentos do centro de Mafamude e alojamentos locais da Ribeira. Experiência com canalizações de zonas turísticas com alta rotatividade de utilização.',
       },
       'pintor': {
-        intro: 'Pintores em Vila Nova de Gaia especializados em fachadas costeiras com proteção anti-maresia (Madalena, Valadares, Canidelo), restauro de fachadas históricas da Ribeira de Gaia em granito e tijoleira, e pintura interior anti-bolor em apartamentos da zona central. Tintas microporosas resistentes ao clima atlântico.',
+        intro: 'Pintores em Vila Nova de Gaia especializados em fachadas costeiras com proteção antimaresia (Madalena, Valadares, Canidelo), restauro de fachadas históricas da Ribeira de Gaia em granito e tijoleira, e pintura interior antibolor em apartamentos da zona central. Tintas microporosas resistentes ao clima atlântico.',
       },
     },
   },
@@ -596,10 +596,10 @@ export const CITIES: CityData[] = [
     contentUpdatedAt: '2026-05-11',
     serviceCityOverrides: {
       'eletricista': {
-        intro: 'Eletricistas em Braga com experiência em instalações de alojamentos estudantis universitários (Gualtar, Real), modernização de quadros elétricos em edifícios barrocos do centro histórico UNESCO, e instalações tecnológicas (carregadores VE, domótica) em moradias modernas das freguesias residenciais. Cumprimento das normas para zonas históricas.',
+        intro: 'Eletricistas em Braga com experiência em instalações de alojamentos estudantis universitários (Gualtar, Real), modernização de quadros elétricos em edifícios barrocos do centro histórico UNESCO e instalações tecnológicas (carregadores VE, domótica) em moradias modernas das freguesias residenciais. Cumprimento das normas para zonas históricas.',
       },
       'canalizador': {
-        intro: 'Canalizadores em Braga disponíveis 7 dias por semana, com conhecimento das particularidades das canalizações em chumbo de edifícios históricos do centro, alta rotatividade de instalações em alojamento estudantil (Gualtar) e necessidades técnicas modernas em zonas residenciais novas.',
+        intro: 'Canalizadores em Braga disponíveis 7 dias por semana, com conhecimento das particularidades das canalizações em chumbo de edifícios históricos do centro, da alta rotatividade do alojamento estudantil (Gualtar) e das necessidades técnicas modernas das zonas residenciais novas.',
       },
       'pintor': {
         intro: 'Pintores em Braga especializados em fachadas em granito do centro histórico UNESCO, restauro de pintura tradicional em edifícios barrocos (Sé, São Vicente), pintura de alojamento estudantil universitário (manutenção rápida entre arrendamentos) e pintura interior anti-humidade em apartamentos do Vale do Cávado.',
@@ -620,13 +620,13 @@ export const CITIES: CityData[] = [
       'Maresia atlântica indirecta (a 8 km do oceano) que ainda afeta portões metálicos e gradeamentos em moradias das freguesias oeste (Vermoim, Vila Nova da Telha)',
       'Edifícios de habitação coletiva dos anos 1970–1990 com instalações elétricas e canalizações que necessitam de modernização — quadros sem diferencial, tubagens em chumbo, sistemas de aquecimento central a gasóleo',
       'Zonas industriais (Maia BusinessPark, polos logísticos junto ao aeroporto) com necessidades técnicas pesadas — quadros trifásicos, sistemas de exaustão industrial, iluminação de armazéns',
-      'Ruído aeroportuário em Moreira e Vila Nova da Telha que requer pintura técnica anti-ruído e isolamento acústico cuidado em moradias próximas',
+      'Ruído aeroportuário em Moreira e Vila Nova da Telha que requer pintura técnica antirruído e isolamento acústico cuidado em moradias próximas',
       'Forte densidade habitacional no centro da Maia que cria pressão sobre redes de saneamento antigas — desentupimentos frequentes em apartamentos',
     ],
     notableFreguesias: [
       { name: 'Maia (sede) e Castêlo da Maia', context: 'Centro urbano administrativo e comercial, com forte densidade de habitação coletiva. Procura constante de manutenção de apartamentos.' },
       { name: 'Águas Santas', context: 'Freguesia residencial densa em forte transformação, com edifícios antigos em reabilitação. Procura de modernização de instalações pré-1980.' },
-      { name: 'Moreira e Vila Nova da Telha', context: 'Zona aeroportuária com hotéis, residências de pessoal de cabine e instalações logísticas. Pintura anti-ruído e isolamento acústico essenciais.' },
+      { name: 'Moreira e Vila Nova da Telha', context: 'Zona aeroportuária com hotéis, residências de pessoal de cabine e instalações logísticas. Pintura antirruído e isolamento acústico essenciais.' },
       { name: 'Vermoim', context: 'Polo industrial Maia BusinessPark com fábricas e armazéns logísticos — instalações trifásicas, ventilação industrial.' },
       { name: 'Folgosa e Silva Escura', context: 'Zonas mais rurais do concelho com moradias unifamiliares e algumas quintas — necessidades mistas.' },
     ],
@@ -641,13 +641,13 @@ export const CITIES: CityData[] = [
     contentUpdatedAt: '2026-05-11',
     serviceCityOverrides: {
       'eletricista': {
-        intro: 'Eletricistas na Maia para instalações industriais e logísticas (Maia BusinessPark, polo aeronáutico), modernização de apartamentos dos anos 1970–1990 (Águas Santas, Castêlo da Maia), e instalações em zonas aeroportuárias com normas técnicas específicas. Cumprimento das normas para ambientes industriais e logísticos.',
+        intro: 'Eletricistas na Maia para instalações industriais e logísticas (Maia BusinessPark, polo aeronáutico), modernização de apartamentos dos anos 1970–1990 (Águas Santas, Castêlo da Maia) e instalações em zonas aeroportuárias com normas técnicas específicas. Cumprimento das normas para ambientes industriais e logísticos.',
       },
       'canalizador': {
-        intro: 'Canalizadores na Maia disponíveis para urgências em apartamentos densos do centro, instalações industriais do BusinessPark e moradias residenciais. Conhecimento das particularidades das redes de saneamento antigas do centro urbano.',
+        intro: 'Canalizadores na Maia disponíveis para urgências em apartamentos do centro, instalações industriais do BusinessPark e moradias. Conhecimento das particularidades das redes de saneamento antigas do centro urbano.',
       },
       'pintor': {
-        intro: 'Pintores na Maia especializados em pintura industrial de armazéns logísticos do BusinessPark, pintura anti-ruído em moradias da zona aeroportuária (Moreira, Vila Nova da Telha), e modernização de apartamentos residenciais do centro urbano.',
+        intro: 'Pintores na Maia especializados em pintura industrial de armazéns logísticos do BusinessPark, pintura antirruído em moradias da zona aeroportuária (Moreira, Vila Nova da Telha) e modernização de apartamentos residenciais do centro urbano.',
       },
     },
   },
@@ -695,7 +695,7 @@ export const CITIES: CityData[] = [
         intro: 'Canalizadores em Aveiro disponíveis para urgências em casas particulares, alojamentos locais junto aos canais e estabelecimentos do centro histórico. Conhecimento das particularidades das tubagens em zonas com lençol freático elevado.',
       },
       'pintor': {
-        intro: 'Pintores em Aveiro especializados em fachadas com humidade salina, restauro de azulejaria de revestimento e pintura interior anti-bolor. Aplicação de tintas técnicas adequadas ao clima costeiro.',
+        intro: 'Pintores em Aveiro especializados em fachadas com humidade salina, restauro de azulejaria de revestimento e pintura interior antibolor. Aplicação de tintas técnicas adequadas ao clima costeiro.',
       },
     },
   },
@@ -861,7 +861,7 @@ export const CITIES: CityData[] = [
         intro: 'Canalizadores em Ovar disponíveis para urgências em casas de praia, residências e estabelecimentos comerciais. Tubagens e materiais resistentes à corrosão salina prolongada.',
       },
       'pintor': {
-        intro: 'Pintores em Ovar com formação em restauro de azulejaria, aplicação de tintas anti-salinidade e pintura exterior de moradias costeiras. Trabalho compatível com a estética da Cidade-Museu do Azulejo.',
+        intro: 'Pintores em Ovar com formação em restauro de azulejaria, aplicação de tintas contra a salinidade e pintura exterior de moradias costeiras. Trabalho compatível com a estética da Cidade-Museu do Azulejo.',
       },
     },
   },
@@ -903,7 +903,7 @@ export const CITIES: CityData[] = [
         intro: 'Canalizadores em Matosinhos disponíveis para urgências em moradias costeiras, alojamentos turísticos e estabelecimentos da frente portuária. Conhecimento das particularidades das tubagens em zonas próximas do mar.',
       },
       'pintor': {
-        intro: 'Pintores em Matosinhos especializados em fachadas expostas ao Atlântico, com aplicação de tintas anti-salinas e tratamentos anti-bolor para paredes orientadas a oeste.',
+        intro: 'Pintores em Matosinhos especializados em fachadas expostas ao Atlântico, com aplicação de tintas resistentes à salinidade e tratamentos antibolor para paredes orientadas a oeste.',
       },
     },
   },
@@ -939,13 +939,13 @@ export const CITIES: CityData[] = [
     contentUpdatedAt: '2026-05-09',
     serviceCityOverrides: {
       'eletricista': {
-        intro: 'Eletricistas em Gondomar com experiência em oficinas de ourivesaria, edifícios residenciais coletivos e moradias junto ao Douro. Diagnóstico técnico em instalações antigas frequentes em São Cosme e Valbom.',
+        intro: 'Eletricistas em Gondomar com experiência em oficinas de ourivesaria, edifícios residenciais coletivos e moradias junto ao Douro. Diagnóstico técnico em instalações antigas, frequentes em São Cosme e Valbom.',
       },
       'canalizador': {
         intro: 'Canalizadores em Gondomar disponíveis para urgências em apartamentos urbanos de Rio Tinto, moradias junto ao Douro e oficinas de ourives. Atenção especial às tubagens em zonas com lençol freático elevado nas margens fluviais.',
       },
       'pintor': {
-        intro: 'Pintores em Gondomar especializados em interiores residenciais densos, fachadas de edifícios coletivos e restauro pontual de oficinas tradicionais no centro histórico.',
+        intro: 'Pintores em Gondomar especializados em interiores residenciais, fachadas de edifícios coletivos e restauro pontual de oficinas tradicionais no centro histórico.',
       },
     },
   },
@@ -984,10 +984,10 @@ export const CITIES: CityData[] = [
         intro: 'Eletricistas em Valongo com experiência em edifícios antigos com paredes em pedra, em pavilhões industriais de Alfena e em habitação coletiva densa em Ermesinde.',
       },
       'canalizador': {
-        intro: 'Canalizadores em Valongo disponíveis para urgências em apartamentos densos de Ermesinde, em moradias antigas em pedra do centro e em estabelecimentos comerciais. Conhecimento das particularidades das tubagens em zona com solos rochosos.',
+        intro: 'Canalizadores em Valongo disponíveis para urgências em apartamentos de Ermesinde, em moradias antigas em pedra do centro e em estabelecimentos comerciais. Conhecimento das particularidades das tubagens em zona com solos rochosos.',
       },
       'pintor': {
-        intro: 'Pintores em Valongo especializados em interiores de edifícios em pedra, fachadas com humidade ascendente e pavilhões industriais. Tratamento anti-bolor adaptado ao clima da serra de Santa Justa.',
+        intro: 'Pintores em Valongo especializados em interiores de edifícios em pedra, fachadas com humidade ascendente e pavilhões industriais. Tratamento antibolor adaptado ao clima da serra de Santa Justa.',
       },
     },
   },
@@ -1002,14 +1002,14 @@ export const CITIES: CityData[] = [
     nearby: ['povoa-de-varzim', 'trofa', 'maia'],
     specialty: 'Cidade costeira histórica do norte do Porto, com porto pesqueiro ativo, foral concedido em 1516 por D. Manuel I. Reconhecida internacionalmente pela tradição da renda de bilros e pela festa de São João em junho.',
     climateChallenges: [
-      'Salinidade atlântica que ataca portões metálicos, varandas e tubagens exteriores em zonas frente-mar',
+      'Salinidade atlântica que ataca portões metálicos, varandas e tubagens exteriores em zonas da frente marítima',
       'Ventos costeiros fortes que aceleram a degradação de tintas e revestimentos exteriores',
       'Humidade salina que provoca infiltrações em coberturas mal estanques',
       'Edifícios históricos do centro com fachadas que exigem restauro especializado e não pintura corrente',
     ],
     notableFreguesias: [
       { name: 'Vila do Conde', context: 'Centro histórico com Mosteiro de Santa Clara e edifícios manuelinos, alvo regular de restauro patrimonial.' },
-      { name: 'Mindelo', context: 'Zona residencial costeira com forte procura de manutenção exterior anti-salinidade.' },
+      { name: 'Mindelo', context: 'Zona residencial costeira com forte procura de manutenção exterior contra a salinidade.' },
       { name: 'Vila Chã', context: 'Aldeia piscatória tradicional com pequenos edifícios em pedra e madeira que requerem cuidados específicos.' },
     ],
     localEconomy: 'Pesca tradicional, indústria têxtil, fábrica de canoas, turismo costeiro e comércio local.',
@@ -1023,13 +1023,13 @@ export const CITIES: CityData[] = [
     contentUpdatedAt: '2026-05-09',
     serviceCityOverrides: {
       'eletricista': {
-        intro: 'Eletricistas em Vila do Conde com experiência em edifícios históricos do centro, moradias costeiras de Mindelo e Vila Chã, e instalações de unidades de turismo. Material com proteção IP65 obrigatória em zonas frente-mar.',
+        intro: 'Eletricistas em Vila do Conde com experiência em edifícios históricos do centro, moradias costeiras de Mindelo e Vila Chã, e instalações de unidades de turismo. Material com proteção IP65 obrigatória em zonas da frente marítima.',
       },
       'canalizador': {
         intro: 'Canalizadores em Vila do Conde disponíveis para urgências em moradias costeiras, alojamentos turísticos e estabelecimentos de restauração junto ao porto pesqueiro. Conhecimento das tubagens em ambiente salino.',
       },
       'pintor': {
-        intro: 'Pintores em Vila do Conde especializados em fachadas costeiras, restauro de edifícios manuelinos e pintura de moradias com exposição salina. Tintas anti-maresia e tratamento prévio das paredes orientadas a oeste.',
+        intro: 'Pintores em Vila do Conde especializados em fachadas costeiras, restauro de edifícios manuelinos e pintura de moradias com exposição salina. Tintas antimaresia e tratamento prévio das paredes orientadas a oeste.',
       },
     },
   },
@@ -1065,7 +1065,7 @@ export const CITIES: CityData[] = [
     contentUpdatedAt: '2026-05-09',
     serviceCityOverrides: {
       'eletricista': {
-        intro: 'Eletricistas em Santo Tirso especializados em instalações de pavilhões têxteis modernizados, fábricas em reconversão e edifícios habitacionais antigos. Diagnóstico técnico em instalações de elevada potência industrial.',
+        intro: 'Eletricistas em Santo Tirso especializados em instalações de pavilhões têxteis modernizados, fábricas em reconversão e edifícios habitacionais antigos. Diagnóstico técnico em instalações industriais de elevada potência.',
       },
       'canalizador': {
         intro: 'Canalizadores em Santo Tirso disponíveis para urgências em pavilhões industriais, habitação coletiva em reabilitação e moradias rurais nas freguesias periféricas.',
@@ -1086,14 +1086,14 @@ export const CITIES: CityData[] = [
     nearby: ['vila-do-conde', 'trofa', 'maia'],
     specialty: 'Estância balnear do norte de Portugal há três séculos, com Casino histórico desde 1934 e o principal porto de pesca do norte do país no século XVII. Concelho costeiro com forte identidade piscatória e turística.',
     climateChallenges: [
-      'Salinidade atlântica intensa em zonas frente-mar como Aver-o-Mar e Aguçadoura',
+      'Salinidade atlântica intensa em zonas da frente marítima como Aver-o-Mar e Aguçadoura',
       'Ventos marítimos fortes que afetam fachadas, telhados e estruturas exteriores',
       'Humidade salina que provoca corrosão de portões, gradeamentos e portas exteriores',
       'Alojamento local e segundas habitações que ficam vazias parte do ano e requerem manutenção sazonal',
     ],
     notableFreguesias: [
       { name: 'Póvoa de Varzim, Beiriz e Argivai', context: 'Centro urbano e turístico com Casino, Praça do Almada e habitação coletiva densa, alvo regular de remodelação interior.' },
-      { name: 'Aver-o-Mar, Amorim e Terroso', context: 'Zona residencial costeira com tradição piscatória, manutenção exterior anti-maresia constante.' },
+      { name: 'Aver-o-Mar, Amorim e Terroso', context: 'Zona residencial costeira com tradição piscatória, manutenção exterior antimaresia constante.' },
       { name: 'Estela', context: 'Freguesia turística com campo de golfe e moradias de segunda habitação que exigem inspeção sazonal.' },
     ],
     localEconomy: 'Turismo balnear, gaming (Casino da Póvoa), pesca (porto histórico), comércio e hotelaria.',
@@ -1107,13 +1107,13 @@ export const CITIES: CityData[] = [
     contentUpdatedAt: '2026-05-09',
     serviceCityOverrides: {
       'eletricista': {
-        intro: 'Eletricistas na Póvoa de Varzim especializados em alojamentos locais, hotéis costeiros e moradias de segunda habitação. Material com proteção IP65 nas zonas frente-mar e diagnóstico de instalações sazonais.',
+        intro: 'Eletricistas na Póvoa de Varzim especializados em alojamentos locais, hotéis costeiros e moradias de segunda habitação. Material com proteção IP65 nas zonas da frente marítima e diagnóstico de instalações sazonais.',
       },
       'canalizador': {
         intro: 'Canalizadores na Póvoa de Varzim disponíveis para urgências em alojamentos turísticos, hotéis e moradias costeiras. Conhecimento das tubagens em ambiente salino e gestão de fugas em propriedades sazonais.',
       },
       'pintor': {
-        intro: 'Pintores na Póvoa de Varzim especializados em fachadas costeiras, restauro de edifícios históricos do centro e pintura de moradias sazonais. Aplicação de tintas anti-maresia adaptadas ao clima atlântico.',
+        intro: 'Pintores na Póvoa de Varzim especializados em fachadas costeiras, restauro de edifícios históricos do centro e pintura de moradias sazonais. Aplicação de tintas antimaresia adaptadas ao clima atlântico.',
       },
     },
   },
@@ -1210,10 +1210,10 @@ export const CITIES: CityData[] = [
         intro: 'Canalizadores em Ponte de Lima para fugas de água, esquentadores, autoclismos e esgotos entupidos, na vila e nas freguesias do concelho. Com 15,5 dias de geada por ano e uma mínima de −6,1 °C na normal IPMA 1991-2020 da estação de Ponte de Lima, os tubos exteriores sem isolamento e os contadores expostos são os primeiros a sofrer no inverno.',
       },
       'pintor': {
-        intro: 'Pintores em Ponte de Lima para fachadas, muros e interiores, das casas da vila às moradias das freguesias rurais. Com 1 592,5 mm de chuva por ano em média na estação do IPMA de Ponte de Lima (normal 1991-2020), as fachadas pedem primários e tintas adequados à humidade, e os interiores mal ventilados tintas antibolor.',
+        intro: 'Pintores em Ponte de Lima para fachadas, muros e interiores, das casas da vila às moradias das freguesias rurais. Com 1 592,5 mm de chuva por ano em média na estação do IPMA de Ponte de Lima (normal 1991-2020), as fachadas pedem primários e tintas adequados à humidade, e os interiores mal ventilados, tintas antibolor.',
       },
       'telhador': {
-        intro: 'Telhadores em Ponte de Lima para telhas partidas, infiltrações, caleiras e rufos. Na estação do IPMA de Ponte de Lima chovem em média mais de 200 mm por mês de outubro a janeiro, e o ano conta 26,6 dias com 20 mm ou mais (normal 1991-2020): caleiras e tubos de queda entupidos transbordam para as paredes. A limpeza e impermeabilização de telhados é feita pela própria equipa VITFIX.',
+        intro: 'Telhadores em Ponte de Lima para telhas partidas, infiltrações, caleiras e rufos. Na estação do IPMA de Ponte de Lima chovem em média mais de 200 mm por mês de outubro a janeiro, e o ano conta 26,6 dias com 20 mm ou mais (normal 1991-2020): caleiras e tubos de queda entupidos transbordam para as paredes. A limpeza e a impermeabilização de telhados são feitas pela própria equipa VITFIX.',
       },
       'impermeabilizacao': {
         intro: 'Impermeabilização de terraços, coberturas planas, caves e paredes enterradas em Ponte de Lima. A normal 1991-2020 do IPMA para Ponte de Lima (Escola Agrícola) dá 1 592,5 mm de chuva por ano, em 117 dias, com outubro, novembro, dezembro e janeiro acima de 200 mm cada: fissuras e telas gastas tratam-se antes do outono.',
@@ -1221,7 +1221,7 @@ export const CITIES: CityData[] = [
       'isolamento-termico': {
         intro: 'Isolamento térmico em Ponte de Lima: capoto (ETICS) aplicado pela própria equipa VITFIX, isolamento de coberturas e correção de pontes térmicas. Na estação do IPMA de Ponte de Lima, a normal 1991-2020 dá 15,5 dias de geada e 38,8 dias com 30 °C ou mais por ano: isolar as paredes pelo exterior corta o frio do inverno e o calor do verão.',
         respostas: {
-          'Quanto custa aplicar capoto por m²?': 'No concelho de Ponte de Lima, como nos distritos do Porto, Braga e Aveiro, a equipa VITFIX aplica capoto (sistema ETICS) por 53 a 58 € por m², sem IVA, com material e mão de obra, ou seja, entre 56,18 € e 71,34 € por m² com IVA, conforme a taxa aplicável à obra (preços de outubro de 2026). A taxa é de 23% (taxa normal) ou de 6% em certas obras da Lista I do Código do IVA, como as da verba 2.27 (empreitadas de beneficiação, remodelação, renovação, restauro, reparação ou conservação de imóveis ou partes autónomas destes afetos à habitação; os materiais incorporados pagam 23% quando excedem 20% do valor global da prestação de serviços) ou as da verba 2.23 (reabilitação de edifícios em área de reabilitação urbana). Para 150 m² de fachada, a simples multiplicação dá 7 950 a 8 700 €, sem IVA (8 427 a 10 701 € com IVA); é uma conta, não um orçamento. O preço final depende da espessura do isolamento, do estado e do acesso da fachada, e o orçamento é gratuito.',
+          'Quanto custa aplicar capoto por m²?': 'No concelho de Ponte de Lima, como nos distritos do Porto, Braga e Aveiro, a equipa VITFIX aplica capoto (sistema ETICS) por 53 a 58 € por m², sem IVA, com material e mão de obra, ou seja, entre 56,18 € e 71,34 € por m² com IVA, conforme a taxa aplicável à obra (preços de outubro de 2026). A taxa é de 23% (taxa normal) ou de 6% em certas obras da Lista I do Código do IVA, como as da verba 2.27 (empreitadas de beneficiação, remodelação, renovação, restauro, reparação ou conservação de imóveis ou partes autónomas destes afetos à habitação; os materiais incorporados pagam 23% quando excedem 20% do valor global da prestação de serviços) ou as da verba 2.23 (reabilitação de edifícios em área de reabilitação urbana). Para 150 m² de fachada, a simples multiplicação dá 7 950 a 8 700 €, sem IVA (8 427 a 10 701 € com IVA); é uma conta, não um orçamento. O preço final depende da espessura do isolamento, do estado da fachada e das condições de acesso, e o orçamento é gratuito.',
         },
       },
     },
@@ -1280,18 +1280,18 @@ export const CITIES: CityData[] = [
         intro: 'Canalizadores em Viana do Castelo para fugas de água, esquentadores, autoclismos e esgotos entupidos, na cidade e nas freguesias do concelho. Junto ao mar a geada é rara (7,9 dias por ano na normal 1981-2010 do IPMA para Viana do Castelo), mas as chuvadas não: 22,2 dias por ano com 20 mm ou mais, em que ralos exteriores e esgotos pluviais entupidos fazem a água voltar para dentro de casa.',
       },
       'pintor': {
-        intro: 'Pintores em Viana do Castelo para fachadas, muros e interiores, dos prédios da cidade às moradias das freguesias. Na normal 1981-2010 do IPMA para Viana do Castelo (Meadela), julho dá 29,1 mm de chuva e dezembro 213,3 mm: a pintura exterior faz-se de preferência no verão, com a fachada seca. No centro histórico, área de reabilitação urbana, a Câmara Municipal criou para as operações urbanísticas de reabilitação um regime de incentivos nas taxas: redução em 50% do valor final das taxas de urbanização e edificação e de 100% nas taxas de ocupação de domínio público.',
+        intro: 'Pintores em Viana do Castelo para fachadas, muros e interiores, dos prédios da cidade às moradias das freguesias. Na normal 1981-2010 do IPMA para Viana do Castelo (Meadela), julho dá 29,1 mm de chuva e dezembro dá 213,3 mm: a pintura exterior faz-se de preferência no verão, com a fachada seca. No centro histórico, área de reabilitação urbana, a Câmara Municipal criou para as operações urbanísticas de reabilitação um regime de incentivos nas taxas: redução em 50% do valor final das taxas de urbanização e edificação e de 100% nas taxas de ocupação de domínio público.',
       },
       'telhador': {
-        intro: 'Telhadores em Viana do Castelo para telhas partidas, infiltrações, caleiras e rufos. A normal 1981-2010 do IPMA para Viana do Castelo (Meadela) dá 10 dias por ano com 30 mm de chuva ou mais e um máximo diário de 176,7 mm: caleiras e tubos de queda subdimensionados ou entupidos transbordam para as paredes. A limpeza e impermeabilização de telhados é feita pela própria equipa VITFIX.',
+        intro: 'Telhadores em Viana do Castelo para telhas partidas, infiltrações, caleiras e rufos. A normal 1981-2010 do IPMA para Viana do Castelo (Meadela) dá 10 dias por ano com 30 mm de chuva ou mais e um máximo diário de 176,7 mm: caleiras e tubos de queda subdimensionados ou entupidos transbordam para as paredes. A limpeza e a impermeabilização de telhados são feitas pela própria equipa VITFIX.',
       },
       'impermeabilizacao': {
         intro: 'Impermeabilização de terraços, coberturas planas, caves e paredes enterradas em Viana do Castelo. Com 1 466,3 mm de chuva por ano na normal 1981-2010 do IPMA, e zonas inundáveis junto ao Lima e ao mar com regime próprio no PDM desde 2025 (Aviso n.º 8101/2025/2), caves e rés-do-chão destas zonas pedem uma impermeabilização feita antes das chuvas de outono.',
       },
       'isolamento-termico': {
-        intro: 'Isolamento térmico em Viana do Castelo: capoto (ETICS) aplicado pela própria equipa VITFIX, isolamento de coberturas e correção de pontes térmicas. Junto ao mar a geada é rara e o calor moderado (7,9 dias de geada e 72,7 dias com 25 °C ou mais por ano na normal 1981-2010 do IPMA para Viana do Castelo): o capoto serve sobretudo para guardar o calor no inverno húmido e evitar a condensação nas paredes frias.',
+        intro: 'Isolamento térmico em Viana do Castelo: capoto (ETICS) aplicado pela própria equipa VITFIX, isolamento de coberturas e correção de pontes térmicas. Junto ao mar a geada é rara e o calor é moderado (7,9 dias de geada e 72,7 dias com 25 °C ou mais por ano na normal 1981-2010 do IPMA para Viana do Castelo): o capoto serve sobretudo para guardar o calor no inverno húmido e evitar a condensação nas paredes frias.',
         respostas: {
-          'Quanto custa aplicar capoto por m²?': 'Nos distritos do Porto, Braga, Aveiro e Viana do Castelo, a equipa VITFIX aplica capoto (sistema ETICS) por 53 a 58 € por m², sem IVA, com material e mão de obra, ou seja, entre 56,18 € e 71,34 € por m² com IVA, conforme a taxa aplicável à obra (preços de outubro de 2026). A taxa é de 23% (taxa normal) ou de 6% em certas obras da Lista I do Código do IVA, como as da verba 2.27 (empreitadas de beneficiação, remodelação, renovação, restauro, reparação ou conservação de imóveis ou partes autónomas destes afetos à habitação; os materiais incorporados pagam 23% quando excedem 20% do valor global da prestação de serviços) ou as da verba 2.23 (reabilitação de edifícios em área de reabilitação urbana, como o centro histórico de Viana do Castelo). Para 150 m² de fachada, a simples multiplicação dá 7 950 a 8 700 €, sem IVA (8 427 a 10 701 € com IVA); é uma conta, não um orçamento. O preço final depende da espessura do isolamento, do estado e do acesso da fachada, e o orçamento é gratuito.',
+          'Quanto custa aplicar capoto por m²?': 'Nos distritos do Porto, Braga, Aveiro e Viana do Castelo, a equipa VITFIX aplica capoto (sistema ETICS) por 53 a 58 € por m², sem IVA, com material e mão de obra, ou seja, entre 56,18 € e 71,34 € por m² com IVA, conforme a taxa aplicável à obra (preços de outubro de 2026). A taxa é de 23% (taxa normal) ou de 6% em certas obras da Lista I do Código do IVA, como as da verba 2.27 (empreitadas de beneficiação, remodelação, renovação, restauro, reparação ou conservação de imóveis ou partes autónomas destes afetos à habitação; os materiais incorporados pagam 23% quando excedem 20% do valor global da prestação de serviços) ou as da verba 2.23 (reabilitação de edifícios em área de reabilitação urbana, como o centro histórico de Viana do Castelo). Para 150 m² de fachada, a simples multiplicação dá 7 950 a 8 700 €, sem IVA (8 427 a 10 701 € com IVA); é uma conta, não um orçamento. O preço final depende da espessura do isolamento, do estado da fachada e das condições de acesso, e o orçamento é gratuito.',
         },
       },
     },
@@ -1308,11 +1308,11 @@ export const SERVICES: ServiceData[] = [
     name: 'Eletricista',
     icon: '⚡',
     metaTitle: 'Eletricista em {city} : Urgências e Reparações Elétricas | VITFIX',
-    metaDesc: 'Precisa de um eletricista em {city}? Intervenção rápida para curto-circuitos, quadros elétricos, avarias elétricas. Orçamento grátis. Serviço 7/7.',
+    metaDesc: 'Precisa de um eletricista em {city}? Intervenção rápida para curtos-circuitos, quadros elétricos, avarias elétricas. Orçamento grátis. Serviço todos os dias.',
     heroTitle: 'Eletricista em {city}',
     heroSubtitle: 'Intervenção rápida para todas as suas urgências elétricas. Profissionais verificados, orçamento gratuito.',
     features: [
-      'Curto-circuitos e avarias elétricas',
+      'Curtos-circuitos e avarias elétricas',
       'Instalação e reparação de quadros elétricos',
       'Substituição de tomadas e interruptores',
       'Instalação de iluminação interior e exterior',
@@ -1332,13 +1332,13 @@ export const SERVICES: ServiceData[] = [
     ],
     faqs: [
       { question: 'Quanto custa um eletricista em média?', answer: 'O preço depende do tipo de trabalho: uma pequena reparação (trocar uma tomada ou um interruptor) não se compara com a substituição de um quadro elétrico. Contam também o material, o acesso e a urgência. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
-      { question: 'O eletricista trabalha ao fim de semana?', answer: 'Sim, os eletricistas VITFIX estão disponíveis 7 dias por semana, incluindo feriados. Para urgências elétricas (curto-circuitos, falhas de eletricidade), temos profissionais de serviço permanente.' },
-      { question: 'Quanto tempo demora uma intervenção elétrica?', answer: 'Uma reparação simples (trocar tomada, interruptor) demora 30 a 60 minutos. Diagnósticos de avarias mais complexas podem levar 1 a 2 horas. A substituição completa de um quadro elétrico pode demorar meio dia a um dia completo.' },
-      { question: 'Como sei se a minha instalação elétrica precisa de ser atualizada?', answer: 'Se a sua casa tem mais de 20 anos e nunca foi revista, se ainda tem fusíveis em vez de disjuntores, se os disjuntores disparam frequentemente, ou se tem tomadas de modelo antigo sem terra, é recomendável uma atualização.' },
+      { question: 'O eletricista trabalha ao fim de semana?', answer: 'Sim, os eletricistas VITFIX estão disponíveis 7 dias por semana, incluindo feriados. Para urgências elétricas (curtos-circuitos, falhas de eletricidade), temos profissionais de serviço permanente.' },
+      { question: 'Quanto tempo demora uma intervenção elétrica?', answer: 'Uma reparação simples (trocar uma tomada ou um interruptor) demora 30 a 60 minutos. O diagnóstico de uma avaria mais complexa pode levar 1 a 2 horas. A substituição completa de um quadro elétrico pode demorar meio dia a um dia completo.' },
+      { question: 'Como sei se a minha instalação elétrica precisa de ser atualizada?', answer: 'Se a sua casa tem mais de 20 anos e a instalação nunca foi revista, se ainda tem fusíveis em vez de disjuntores, se os disjuntores disparam frequentemente, ou se tem tomadas de modelo antigo sem terra, é recomendável uma atualização.' },
     ],
     urgency: {
       metaTitle: 'Eletricista Urgente em {city} : Disponível 24h | VITFIX',
-      metaDesc: 'Precisa de um eletricista urgente em {city}? Curto-circuito, falha elétrica, disjuntor que dispara? Intervenção rápida 7/7. Ligue agora!',
+      metaDesc: 'Precisa de um eletricista urgente em {city}? Curto-circuito, falha elétrica, disjuntor que dispara? Intervenção rápida 7 dias por semana. Ligue agora!',
       heroTitle: 'Eletricista Urgente em {city}',
       heroSubtitle: 'Tem uma urgência elétrica? Não toque na instalação! Os nossos eletricistas intervêm rapidamente em {city} e arredores para resolver qualquer emergência elétrica em segurança.',
       immediateSteps: [
@@ -1350,10 +1350,10 @@ export const SERVICES: ServiceData[] = [
         'Contacte um eletricista profissional VITFIX',
       ],
       whenToCall: [
-        'Curto-circuito, disjuntor geral disparou e não religa',
+        'Curto-circuito: o disjuntor geral disparou e não religa',
         'Cheiro a queimado na instalação elétrica',
-        'Faíscas ou fumo numa tomada ou interruptor',
-        'Toda a casa sem eletricidade (e vizinhos têm luz)',
+        'Faíscas ou fumo numa tomada ou num interruptor',
+        'Toda a casa sem eletricidade (e os vizinhos têm luz)',
         'Quadro elétrico faz ruídos ou está quente ao toque',
         'Fio elétrico exposto ou danificado',
       ],
@@ -1366,7 +1366,7 @@ export const SERVICES: ServiceData[] = [
     name: 'Canalizador',
     icon: '🔧',
     metaTitle: 'Canalizador / Picheleiro em {city} : Urgências e Reparações | VITFIX',
-    metaDesc: 'Canalizador e picheleiro profissional em {city}. Fugas de água, entupimentos, reparação de esquentadores e caldeiras. Disponível 7/7. Orçamento grátis.',
+    metaDesc: 'Canalizador e picheleiro profissional em {city}. Fugas de água, entupimentos, reparação de esquentadores e caldeiras. Serviço todos os dias. Orçamento grátis.',
     heroTitle: 'Canalizador em {city}',
     heroSubtitle: 'Canalizador (picheleiro) profissional em {city}, resolução rápida de fugas, entupimentos e avarias de canalização. Profissionais de confiança, disponíveis 7 dias por semana.',
     features: [
@@ -1391,14 +1391,14 @@ export const SERVICES: ServiceData[] = [
     ],
     faqs: [
       { question: 'Quanto custa chamar um canalizador?', answer: 'O preço depende do tipo de intervenção (trocar uma torneira, reparar um autoclismo, desentupir, reparar um esquentador), do tempo de trabalho, das peças e da urgência. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
-      { question: 'Fazem desentupimentos de urgência?', answer: 'Sim, os canalizadores VITFIX fazem desentupimentos de urgência em {city} e toda a região. Temos equipamento profissional para desobstruir qualquer tipo de canalização.' },
-      { question: 'De quanto em quanto tempo devo fazer manutenção ao esquentador?', answer: 'Recomenda-se uma revisão anual do esquentador, idealmente antes do inverno. A manutenção inclui limpeza do queimador, verificação de segurança do gás, e limpeza de calcário. Isto prolonga a vida do aparelho e evita avarias inesperadas.' },
-      { question: 'Como sei se tenho uma fuga de água oculta?', answer: 'Os sinais incluem: aumento inexplicável na conta de água, manchas de humidade que crescem nas paredes, som de água a correr com tudo fechado, pavimento que incha, e bolhas na pintura. Um canalizador pode confirmar com equipamento de deteção.' },
-      { question: 'O que é um picheleiro? É diferente de um canalizador?', answer: 'No Norte de Portugal (e especialmente no Tâmega e Sousa), "picheleiro" é o nome regional para canalizador. Referem-se ao mesmo profissional que faz reparações de canalização, fugas, entupimentos e instalações de água. Na VITFIX, os nossos canalizadores/picheleiros trabalham em {city} e em toda a região.' },
+      { question: 'Fazem desentupimentos de urgência?', answer: 'Sim, os canalizadores VITFIX fazem desentupimentos de urgência em {city} e em toda a região. Temos equipamento profissional para desobstruir qualquer tipo de canalização.' },
+      { question: 'De quanto em quanto tempo devo fazer manutenção ao esquentador?', answer: 'Recomenda-se uma revisão anual do esquentador, idealmente antes do inverno. A manutenção inclui limpeza do queimador, verificação de segurança do gás e limpeza de calcário. Isto prolonga a vida do aparelho e evita avarias inesperadas.' },
+      { question: 'Como sei se tenho uma fuga de água oculta?', answer: 'Os sinais incluem: aumento inexplicável na conta de água, manchas de humidade que crescem nas paredes, som de água a correr com tudo fechado, pavimento que incha e bolhas na pintura. Um canalizador pode confirmar com equipamento de deteção.' },
+      { question: 'O que é um picheleiro? É diferente de um canalizador?', answer: 'No Norte de Portugal (e especialmente no Tâmega e Sousa), "picheleiro" é o nome regional para canalizador. Os dois nomes referem-se ao mesmo profissional, que trata de reparações de canalização, fugas, entupimentos e instalações de água. Na VITFIX, os nossos canalizadores/picheleiros trabalham em {city} e em toda a região.' },
     ],
     urgency: {
       metaTitle: 'Canalizador Urgente em {city} : Picheleiro 24h | VITFIX',
-      metaDesc: 'Fuga de água urgente em {city}? Cano rebentado, inundação, esquentador avariado? Canalizador / picheleiro disponível 24h, 7/7. Intervenção rápida!',
+      metaDesc: 'Fuga de água urgente em {city}? Cano rebentado, inundação, esquentador avariado? Canalizador / picheleiro disponível 24h, 7 dias por semana. Intervenção rápida!',
       heroTitle: 'Canalizador Urgente em {city}',
       heroSubtitle: 'Fuga de água? Cano rebentado? Não espere que os danos aumentem! Os nossos canalizadores (picheleiros) intervêm rapidamente em {city} e arredores, 24 horas por dia.',
       immediateSteps: [
@@ -1412,9 +1412,9 @@ export const SERVICES: ServiceData[] = [
       whenToCall: [
         'Cano rebentado, água a jorrar',
         'Inundação ativa que não consegue parar',
-        'Fuga de gás (cheiro a gás), ligue 112 primeiro',
+        'Fuga de gás (cheiro a gás): ligue 112 primeiro',
         'Esgoto a transbordar dentro de casa',
-        'Fuga de água no teto ou paredes',
+        'Fuga de água no teto ou nas paredes',
         'Esquentador com fuga de água ou gás',
       ],
       avgResponseTime: '20 a 45 minutos',
@@ -1433,7 +1433,7 @@ export const SERVICES: ServiceData[] = [
       'Pintura interior de paredes e tetos',
       'Pintura exterior de fachadas',
       'Tratamento de humidade e bolores',
-      'Aplicação de estuque e massa corrida',
+      'Aplicação de estuque e massa de acabamento',
       'Pintura decorativa e efeitos especiais',
       'Lacagem de portas e janelas',
       'Impermeabilização de paredes',
@@ -1443,22 +1443,22 @@ export const SERVICES: ServiceData[] = [
     problemsWeSolve: [
       'Paredes com manchas de humidade',
       'Pintura descascada ou a estalar',
-      'Bolor no teto ou paredes',
+      'Bolor no teto ou nas paredes',
       'Fachada degradada',
       'Paredes amareladas ou sujas',
       'Necessidade de renovação do espaço',
     ],
     faqs: [
       { question: 'Quanto custa pintar uma divisão?', answer: 'O preço varia conforme a área, o estado das paredes, o tipo de tinta escolhido e a preparação necessária (massa, lixagem). Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
-      { question: 'Quanto tempo demora a pintar uma casa?', answer: 'Um apartamento T2 completo demora entre 3 e 5 dias, incluindo preparação das paredes, aplicação de primário e duas demãos de tinta. Divisões individuais podem ser pintadas em 1 a 2 dias.' },
-      { question: 'Que tipo de tinta usar para paredes com humidade?', answer: 'Para paredes com histórico de humidade, recomendamos tintas anti-mofo e anti-humidade. É essencial tratar primeiro a causa da humidade antes de pintar, caso contrário o problema reaparece. Usamos tintas profissionais específicas para cada situação.' },
+      { question: 'Quanto tempo demora a pintar uma casa?', answer: 'Um apartamento T2 completo demora entre 3 e 5 dias, incluindo preparação das paredes, aplicação de primário e duas demãos de tinta. Uma só divisão pode ser pintada em 1 a 2 dias.' },
+      { question: 'Que tipo de tinta usar para paredes com humidade?', answer: 'Para paredes com histórico de humidade, recomendamos tintas antimofo e anti-humidade. É essencial tratar primeiro a causa da humidade antes de pintar, caso contrário o problema reaparece. Usamos tintas profissionais específicas para cada situação.' },
       { question: 'Preciso de sair de casa durante a pintura?', answer: 'Não é necessário. Usamos tintas de baixo odor e base aquosa. Recomendamos apenas manter boa ventilação durante e após a pintura. As divisões podem ser utilizadas 24 horas após a última demão.' },
     ],
     urgency: {
       metaTitle: 'Pintor Urgente em {city} : Reparação Rápida | VITFIX',
-      metaDesc: 'Precisa de um pintor urgente em {city}? Danos de água, manchas de humidade, pintura descascada? Intervenção rápida e trabalho de qualidade.',
+      metaDesc: 'Precisa de um pintor urgente em {city}? Danos causados pela água, manchas de humidade, pintura descascada? Intervenção rápida e trabalho de qualidade.',
       heroTitle: 'Pintor Urgente em {city}',
-      heroSubtitle: 'Danos de água nas paredes? Manchas de humidade que se espalham? Os nossos pintores intervêm rapidamente em {city} para reparar e proteger as suas paredes.',
+      heroSubtitle: 'Danos causados pela água nas paredes? Manchas de humidade que se espalham? Os nossos pintores intervêm rapidamente em {city} para reparar e proteger as suas paredes.',
       immediateSteps: [
         'Identifique a causa da mancha (fuga, condensação, infiltração)',
         'Ventile bem a divisão afetada',
@@ -1470,9 +1470,9 @@ export const SERVICES: ServiceData[] = [
       whenToCall: [
         'Manchas de humidade que crescem rapidamente',
         'Pintura a descascar em grandes áreas após fuga de água',
-        'Bolor extenso no teto ou paredes',
+        'Bolor extenso no teto ou nas paredes',
         'Preparação urgente para venda ou arrendamento',
-        'Danos de água após inundação',
+        'Danos causados pela água após inundação',
         'Fachada danificada que precisa de reparação imediata',
       ],
       avgResponseTime: '24 a 48 horas',
@@ -1493,7 +1493,7 @@ export const SERVICES: ServiceData[] = [
       'Isolamento acústico e térmico',
       'Reparação de tetos e paredes em pladur',
       'Criação de nichos e prateleiras',
-      'Forração de paredes e pilares',
+      'Revestimento de paredes e pilares',
       'Instalação de sancas para iluminação',
       'Acabamento e pintura de pladur',
     ],
@@ -1508,8 +1508,8 @@ export const SERVICES: ServiceData[] = [
     ],
     faqs: [
       { question: 'Quanto custa instalar pladur?', answer: 'O preço depende da área, do tipo de trabalho (teto falso, divisória, revestimento de parede), da complexidade e dos acabamentos. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
-      { question: 'O pladur é resistente?', answer: 'Sim, o pladur moderno é bastante resistente. Existem diferentes tipos: standard (para divisórias normais), hidrófugo (para casas de banho e cozinhas), e corta-fogo. Pode suportar peso nas paredes usando buchas específicas para pladur.' },
-      { question: 'Quanto tempo demora a montar uma divisória em pladur?', answer: 'Uma divisória simples pode ser montada em 1 a 2 dias. Um teto falso de uma divisão demora 1 dia. Projetos maiores (divisão completa de um espaço, isolamento acústico) podem demorar 3 a 5 dias.' },
+      { question: 'O pladur é resistente?', answer: 'Sim, o pladur moderno é bastante resistente. Existem diferentes tipos: standard (para divisórias normais), hidrófugo (para casas de banho e cozinhas) e corta-fogo. Pode suportar peso nas paredes usando buchas específicas para pladur.' },
+      { question: 'Quanto tempo demora a montar uma divisória em pladur?', answer: 'Uma divisória simples pode ser montada em 1 a 2 dias. Um teto falso de uma divisão demora 1 dia. Os projetos maiores (divisão completa de um espaço, isolamento acústico) podem demorar 3 a 5 dias.' },
       { question: 'O pladur isola do barulho?', answer: 'Sim, especialmente se combinado com lã mineral no interior da estrutura. Uma divisória em pladur com isolamento acústico pode reduzir o ruído em 35-45 dB, o equivalente a tornar uma conversa alta praticamente inaudível do outro lado.' },
     ],
     urgency: {
@@ -1519,7 +1519,7 @@ export const SERVICES: ServiceData[] = [
       heroSubtitle: 'Teto em pladur danificado? Infiltração que afetou as placas? Os nossos profissionais de pladur intervêm rapidamente em {city} para reparar e substituir painéis danificados.',
       immediateSteps: [
         'Se o teto está inchado ou a ceder, saia da divisão',
-        'Coloque um balde sob qualquer ponto de goteira',
+        'Coloque um balde debaixo de cada goteira',
         'Não toque em pladur molhado, pode ceder sem aviso',
         'Desligue a eletricidade se houver focos de luz no teto afetado',
         'Ventile a divisão para secar o mais rápido possível',
@@ -1555,7 +1555,7 @@ export const SERVICES: ServiceData[] = [
       'Impermeabilização de terraços e varandas',
       'Gestão integral de obras, chave na mão',
     ],
-    urgencyText: 'Danos de água extensos, fissuras ou obras de emergência após uma tempestade? Avaliação urgente em {city} e orçamento em 24 horas.',
+    urgencyText: 'Danos extensos causados pela água? Fissuras? Obras de emergência após uma tempestade? Avaliação urgente em {city} e orçamento em 24 horas.',
     problemsWeSolve: [
       'Casa antiga que precisa de renovação total',
       'Cozinha ou casa de banho desatualizada',
@@ -1565,26 +1565,26 @@ export const SERVICES: ServiceData[] = [
       'Preparação de imóvel para venda ou arrendamento',
     ],
     faqs: [
-      { question: 'Quanto custam obras de remodelação em média?', answer: 'O custo de uma remodelação depende da dimensão e da complexidade da obra: das divisões a remodelar (casa de banho, cozinha, apartamento completo), do estado atual, dos materiais e dos acabamentos escolhidos. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
-      { question: 'Quanto tempo demoram obras de remodelação?', answer: 'Uma casa de banho demora entre 2 a 4 semanas. Uma cozinha entre 3 a 6 semanas. A remodelação completa de um apartamento pode levar de 2 a 4 meses, dependendo da complexidade e das licenças necessárias.' },
-      { question: 'Preciso de licença para fazer obras em casa?', answer: 'Obras no interior do imóvel que não alterem a estrutura geralmente não precisam de licença. No entanto, obras que modifiquem a fachada, a estrutura ou aumentem a área construída necessitam de licença camarária. A VITFIX ajuda-o com todo o processo.' },
+      { question: 'Quanto custam as obras de remodelação em média?', answer: 'O custo de uma remodelação depende da dimensão e da complexidade da obra: das divisões a remodelar (casa de banho, cozinha, apartamento completo), do estado atual, dos materiais e dos acabamentos escolhidos. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
+      { question: 'Quanto tempo demoram as obras de remodelação?', answer: 'Uma casa de banho demora entre 2 e 4 semanas. Uma cozinha, entre 3 e 6 semanas. A remodelação completa de um apartamento pode levar de 2 a 4 meses, dependendo da complexidade e das licenças necessárias.' },
+      { question: 'Preciso de licença para fazer obras em casa?', answer: 'As obras no interior do imóvel que não alterem a estrutura geralmente não precisam de licença. No entanto, as obras que modifiquem a fachada ou a estrutura, ou que aumentem a área construída, necessitam de licença camarária. A VITFIX ajuda-o com todo o processo.' },
       { question: 'Posso continuar a viver em casa durante as obras?', answer: 'Na maioria dos casos sim, especialmente em remodelações parciais (uma divisão de cada vez). Em remodelações completas, pode ser necessário arranjar alojamento temporário durante 1 a 2 semanas na fase mais intensa. Planeamos as obras para minimizar o transtorno.' },
     ],
     urgency: {
       metaTitle: 'Obras Urgentes em {city} : Reparação e Remodelação Rápida | VITFIX',
-      metaDesc: 'Precisa de obras urgentes em {city}? Danos de água, reparações estruturais, preparação urgente de imóvel? Intervenção rápida com profissionais verificados.',
+      metaDesc: 'Precisa de obras urgentes em {city}? Danos causados pela água, reparações estruturais, preparação urgente de imóvel? Intervenção rápida com profissionais verificados.',
       heroTitle: 'Obras Urgentes em {city}',
-      heroSubtitle: 'Danos de água? Problemas estruturais? Precisa de preparar um imóvel rapidamente? Os nossos profissionais intervêm com urgência em {city} e arredores para obras de reparação e remodelação.',
+      heroSubtitle: 'Danos causados pela água? Problemas estruturais? Precisa de preparar um imóvel rapidamente? Os nossos profissionais intervêm com urgência em {city} e arredores para obras de reparação e remodelação.',
       immediateSteps: [
         'Documente todos os danos com fotos e vídeos',
-        'Se houver danos de água, feche a torneira geral',
+        'Se houver danos causados pela água, feche a torneira geral',
         'Se houver problemas elétricos, desligue o quadro',
         'Não faça reparações provisórias que possam piorar a situação',
         'Contacte o seguro se os danos forem cobertos',
         'Ligue para a VITFIX para avaliação e orçamento urgente',
       ],
       whenToCall: [
-        'Danos de água extensos (inundação, cano rebentado)',
+        'Danos extensos causados pela água (inundação, cano rebentado)',
         'Problemas estruturais visíveis (fissuras, cedências)',
         'Preparação urgente de imóvel para venda ou arrendamento',
         'Obras de emergência após tempestade ou intempéries',
@@ -1631,12 +1631,12 @@ export const SERVICES: ServiceData[] = [
       // partout confirmés par le propriétaire le 28/10/2026 ; plus de réponse sans prix à Braga, Aveiro et Ovar).
       // Verba 2.27 citée d'après le texte de la Lista I (informação vinculativa AT 29260 du 29/01/2026). Journal du 27/10/2026
       // (prix) et du 28/10/2026 (zone).
-      { question: 'Quanto custa aplicar capoto por m²?', answer: 'Nos distritos do Porto, Braga e Aveiro, a equipa VITFIX aplica capoto (sistema ETICS) por 53 a 58 € por m², sem IVA, com material e mão de obra, ou seja, entre 56,18 € e 71,34 € por m² com IVA, conforme a taxa aplicável à obra (preços de outubro de 2026). A taxa é de 23% (taxa normal) ou de 6% em certas obras da Lista I do Código do IVA, como as da verba 2.27 (empreitadas de beneficiação, remodelação, renovação, restauro, reparação ou conservação de imóveis ou partes autónomas destes afetos à habitação; os materiais incorporados pagam 23% quando excedem 20% do valor global da prestação de serviços) ou as da verba 2.23 (reabilitação de edifícios em área de reabilitação urbana). Para 150 m² de fachada, a simples multiplicação dá 7 950 a 8 700 €, sem IVA (8 427 a 10 701 € com IVA); é uma conta, não um orçamento. O preço final depende da espessura do isolamento, do estado e do acesso da fachada, e o orçamento é gratuito.' },
+      { question: 'Quanto custa aplicar capoto por m²?', answer: 'Nos distritos do Porto, Braga e Aveiro, a equipa VITFIX aplica capoto (sistema ETICS) por 53 a 58 € por m², sem IVA, com material e mão de obra, ou seja, entre 56,18 € e 71,34 € por m² com IVA, conforme a taxa aplicável à obra (preços de outubro de 2026). A taxa é de 23% (taxa normal) ou de 6% em certas obras da Lista I do Código do IVA, como as da verba 2.27 (empreitadas de beneficiação, remodelação, renovação, restauro, reparação ou conservação de imóveis ou partes autónomas destes afetos à habitação; os materiais incorporados pagam 23% quando excedem 20% do valor global da prestação de serviços) ou as da verba 2.23 (reabilitação de edifícios em área de reabilitação urbana). Para 150 m² de fachada, a simples multiplicação dá 7 950 a 8 700 €, sem IVA (8 427 a 10 701 € com IVA); é uma conta, não um orçamento. O preço final depende da espessura do isolamento, do estado da fachada e das condições de acesso, e o orçamento é gratuito.' },
       // Délai de retour (« 6 a 10 anos », calculé sur l'ancienne fourchette 40-80 €/m²) retiré le 27/10/2026 : il contredisait le
       // prix réel affiché juste au-dessus, comme la phrase équivalente retirée de l'article capoto.
       { question: 'O isolamento térmico paga-se a si próprio?', answer: 'Sim, o isolamento térmico pode reduzir a fatura energética entre 25% e 40%. Além disso, valoriza o imóvel ao melhorar a sua classe energética, o que é cada vez mais importante na compra e venda de casas em Portugal.' },
       { question: 'Posso aplicar capoto sem licença da câmara?', answer: 'A aplicação de capoto altera o aspeto exterior do edifício, pelo que em muitos municípios é necessária uma comunicação prévia à Câmara Municipal. No entanto, o processo é geralmente simples e rápido. Em edifícios de apartamentos, é necessária a aprovação do condomínio. A VITFIX ajuda com todo o processo burocrático.' },
-      { question: 'Qual a diferença entre EPS e lã mineral no capoto?', answer: 'O EPS (poliestireno expandido) é mais económico, leve e fácil de aplicar, é a escolha mais comum. A lã mineral oferece melhor isolamento acústico e é incombustível (classificação A1 ao fogo), sendo recomendada para edifícios altos ou zonas com requisitos especiais de proteção contra incêndio. Ambos oferecem excelente desempenho térmico.' },
+      { question: 'Qual a diferença entre EPS e lã mineral no capoto?', answer: 'O EPS (poliestireno expandido) é mais económico, leve e fácil de aplicar, e é a escolha mais comum. A lã mineral oferece melhor isolamento acústico e é incombustível (classe A1 de reação ao fogo), sendo recomendada para edifícios altos ou zonas com requisitos especiais de proteção contra incêndio. Ambos oferecem excelente desempenho térmico.' },
     ],
     urgency: {
       metaTitle: 'Isolamento Térmico Urgente em {city} : Capoto e ETICS Rápido | VITFIX',
@@ -1645,7 +1645,7 @@ export const SERVICES: ServiceData[] = [
       heroSubtitle: 'Problemas graves de condensação ou bolor? Fachada degradada que precisa de intervenção imediata? Os nossos especialistas em isolamento térmico intervêm rapidamente em {city} para proteger a sua casa.',
       immediateSteps: [
         'Ventile bem as divisões afetadas por condensação',
-        'Limpe o bolor com produto anti-fúngico adequado',
+        'Limpe o bolor com produto antifúngico adequado',
         'Afaste móveis das paredes afetadas para melhorar a circulação de ar',
         'Não tape as grelhas de ventilação existentes',
         'Documente os danos com fotos para o seguro ou condomínio',
@@ -1668,7 +1668,7 @@ export const SERVICES: ServiceData[] = [
     name: 'Impermeabilização',
     icon: '🛡️',
     metaTitle: 'Impermeabilização em {city} : Telhados, Terraços e Caves | VITFIX',
-    metaDesc: 'Impermeabilização profissional em {city}. Telhados, terraços, varandas, caves e fachadas. Acabar com infiltrações definitivamente. Orçamento grátis.',
+    metaDesc: 'Impermeabilização profissional em {city}. Telhados, terraços, varandas, caves e fachadas. Acabe definitivamente com as infiltrações. Orçamento grátis.',
     heroTitle: 'Impermeabilização em {city}',
     heroSubtitle: 'Soluções definitivas contra infiltrações e humidade. Impermeabilização de telhados, terraços, varandas, caves e fachadas com garantia.',
     features: [
@@ -1684,16 +1684,16 @@ export const SERVICES: ServiceData[] = [
     urgencyText: 'Infiltrações ativas? Cada dia que passa aumenta os danos. Não espere, a impermeabilização de urgência evita reparações muito mais caras.',
     problemsWeSolve: [
       'Infiltrações pelo telhado durante a chuva',
-      'Terraço ou varanda que infiltra para o andar de baixo',
+      'Terraço ou varanda com infiltrações para o andar de baixo',
       'Cave ou garagem com humidade e água',
       'Fachada que deixa passar água',
       'Manchas de humidade no teto do último andar',
       'Caleiras e rufos danificados ou entupidos',
     ],
     faqs: [
-      { question: 'Quanto custa impermeabilizar um telhado?', answer: 'O custo depende do tipo e do estado atual do telhado, da área e da solução necessária: reparação pontual de telhas e rufos, membrana impermeabilizante sobre o telhado existente ou substituição da sub-telha. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
-      { question: 'Quanto tempo dura uma impermeabilização?', answer: 'Uma impermeabilização profissional bem executada dura entre 10 e 20 anos, dependendo do tipo de material e da exposição. Membranas betuminosas duram 15-20 anos. Membranas líquidas (poliuretano, acrílicas) duram 10-15 anos. Telha cerâmica bem mantida pode durar 30-50 anos. A manutenção regular (limpeza de caleiras, verificação anual) prolonga significativamente a vida útil.' },
-      { question: 'Posso impermeabilizar um terraço sem levantar o pavimento?', answer: 'Sim, existem sistemas de impermeabilização que podem ser aplicados sobre o pavimento existente. As membranas líquidas (poliuretano ou resinas acrílicas) são aplicadas como uma tinta e criam uma barreira impermeável sem necessidade de demolição. No entanto, se o pavimento está muito danificado ou se a impermeabilização existente falhou estruturalmente, pode ser necessário levantar para garantir uma solução duradoura.' },
+      { question: 'Quanto custa impermeabilizar um telhado?', answer: 'O custo depende do tipo e do estado atual do telhado, da área e da solução necessária: reparação pontual de telhas e rufos, membrana impermeabilizante sobre o telhado existente ou substituição da subtelha. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
+      { question: 'Quanto tempo dura uma impermeabilização?', answer: 'Uma impermeabilização profissional bem executada dura entre 10 e 20 anos, dependendo do tipo de material e da exposição. As membranas betuminosas duram 15-20 anos. As membranas líquidas (de poliuretano ou acrílicas) duram 10-15 anos. A telha cerâmica bem mantida pode durar 30-50 anos. A manutenção regular (limpeza de caleiras, verificação anual) prolonga significativamente a vida útil.' },
+      { question: 'Posso impermeabilizar um terraço sem levantar o pavimento?', answer: 'Sim, existem sistemas de impermeabilização que podem ser aplicados sobre o pavimento existente. As membranas líquidas (poliuretano ou resinas acrílicas) são aplicadas como uma tinta e criam uma barreira impermeável sem necessidade de demolição. No entanto, se o pavimento está muito danificado ou se a impermeabilização existente falhou estruturalmente, pode ser necessário levantá-lo para garantir uma solução duradoura.' },
       { question: 'A impermeabilização resolve problemas de humidade nas paredes?', answer: 'Depende da causa da humidade. Se a humidade vem de infiltrações exteriores (telhado, fachada), a impermeabilização resolve o problema. Se é condensação (falta de ventilação e isolamento), a solução passa por melhorar a ventilação e o isolamento térmico. Se é capilaridade (humidade que sobe do solo), é necessário um tratamento específico com barreiras químicas. Um diagnóstico profissional identifica a causa correta.' },
     ],
     urgency: {
@@ -1712,7 +1712,7 @@ export const SERVICES: ServiceData[] = [
       whenToCall: [
         'Infiltração ativa com água a entrar durante a chuva',
         'Telhado danificado por tempestade ou vento forte',
-        'Terraço inundado que infiltra para o andar inferior',
+        'Terraço inundado com infiltrações para o andar inferior',
         'Cave ou garagem alagada após chuvas intensas',
         'Caleira rebentada ou entupida a causar infiltrações',
         'Necessidade de impermeabilização antes da estação das chuvas',
@@ -1741,17 +1741,17 @@ export const SERVICES: ServiceData[] = [
     ],
     urgencyText: 'Esgoto entupido ou a transbordar? Não use produtos químicos! Contacte-nos para uma intervenção imediata com equipamento profissional.',
     problemsWeSolve: [
-      'Sanita entupida que não desobstrui',
-      'Água estagnada no lavatório ou banheira',
+      'Sanita entupida que não se consegue desentupir',
+      'Água estagnada no lavatório ou na banheira',
       'Esgoto a transbordar dentro de casa',
-      'Cheiro a esgoto forte na casa de banho ou cozinha',
+      'Cheiro forte a esgoto na casa de banho ou na cozinha',
       'Sarjeta exterior bloqueada',
       'Fossa séptica cheia ou entupida',
     ],
     faqs: [
       { question: 'Quanto custa um desentupimento?', answer: 'O preço depende do tipo de obstrução e do local (sanita, lavatório, esgoto, fossa séptica), do acesso e do equipamento necessário, como a máquina de alta pressão. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
-      { question: 'Posso usar produtos químicos para desentupir?', answer: 'Desaconselhamos fortemente os produtos químicos de desentupimento. Podem danificar as tubagens (especialmente as mais antigas), são perigosos para a saúde e ambiente, e geralmente não resolvem obstruções graves. Um desentupimento profissional com equipamento mecânico ou de alta pressão é mais eficaz e seguro.' },
-      { question: 'Quanto tempo demora um desentupimento?', answer: 'Um desentupimento simples (sanita, lavatório) demora 30 a 60 minutos. Desentupimento de esgoto exterior ou coluna pode demorar 1 a 3 horas. A inspeção por vídeo adiciona cerca de 30 minutos mas permite identificar a causa exata do problema.' },
+      { question: 'Posso usar produtos químicos para desentupir?', answer: 'Desaconselhamos fortemente os produtos químicos de desentupimento. Podem danificar as tubagens (especialmente as mais antigas), são perigosos para a saúde e para o ambiente, e geralmente não resolvem obstruções graves. Um desentupimento profissional com equipamento mecânico ou de alta pressão é mais eficaz e seguro.' },
+      { question: 'Quanto tempo demora um desentupimento?', answer: 'Um desentupimento simples (sanita, lavatório) demora 30 a 60 minutos. O desentupimento de um esgoto exterior ou de uma coluna pode demorar 1 a 3 horas. A inspeção por vídeo adiciona cerca de 30 minutos, mas permite identificar a causa exata do problema.' },
       { question: 'Como prevenir entupimentos?', answer: 'Para prevenir entupimentos: não deite gorduras ou óleos pelo ralo da cozinha, use um ralo com filtro para apanhar cabelos na banheira, não deite toalhitas húmidas pela sanita (mesmo as "biodegradáveis"), faça uma limpeza preventiva dos ralos mensalmente com água a ferver, e considere uma manutenção profissional anual dos esgotos.' },
     ],
     urgency: {
@@ -1760,7 +1760,7 @@ export const SERVICES: ServiceData[] = [
       heroTitle: 'Desentupimento Urgente em {city}',
       heroSubtitle: 'Esgoto a transbordar? Sanita bloqueada? Não espere que a situação piore! Os nossos técnicos intervêm rapidamente em {city} com equipamento profissional de desentupimento.',
       immediateSteps: [
-        'Não deite mais água no ralo ou sanita entupida',
+        'Não deite mais água no ralo ou na sanita entupida',
         'Não use produtos químicos de desentupimento',
         'Se o esgoto transborda, feche a torneira geral de água',
         'Ventile a divisão se houver cheiro forte a esgoto',
@@ -1768,7 +1768,7 @@ export const SERVICES: ServiceData[] = [
         'Contacte a VITFIX para desentupimento profissional urgente',
       ],
       whenToCall: [
-        'Esgoto a transbordar pela sanita ou ralo',
+        'Esgoto a transbordar pela sanita ou pelo ralo',
         'Água estagnada em vários pontos da casa',
         'Cheiro forte a esgoto que não passa',
         'Sanita completamente bloqueada',
@@ -1784,9 +1784,9 @@ export const SERVICES: ServiceData[] = [
     name: 'Faz Tudo',
     icon: '🔨',
     metaTitle: 'Faz Tudo em {city} : Pequenas Reparações e Manutenção | VITFIX',
-    metaDesc: 'Faz tudo em {city}. Pequenas reparações, montagem de móveis, bricolage, manutenção doméstica. Profissional de confiança. Orçamento grátis.',
+    metaDesc: 'Faz-tudo em {city}. Pequenas reparações, montagem de móveis, bricolage, manutenção doméstica. Profissional de confiança. Orçamento grátis.',
     heroTitle: 'Faz Tudo em {city}',
-    heroSubtitle: 'Um profissional para todas as pequenas reparações e manutenção da sua casa. Prático, rápido e de confiança.',
+    heroSubtitle: 'Um profissional para todas as pequenas reparações e para a manutenção da sua casa. Prático, rápido e de confiança.',
     features: [
       'Montagem e desmontagem de móveis',
       'Reparação de portas e janelas',
@@ -1794,7 +1794,7 @@ export const SERVICES: ServiceData[] = [
       'Pequenas reparações de canalização',
       'Substituição de fechaduras e puxadores',
       'Reparação de estores e persianas',
-      'Vedação de juntas e silicones',
+      'Vedação de juntas com silicone',
       'Manutenção geral da habitação',
     ],
     urgencyText: 'Precisa de uma reparação rápida em casa? O nosso faz-tudo resolve pequenos problemas no próprio dia.',
@@ -1804,13 +1804,13 @@ export const SERVICES: ServiceData[] = [
       'Torneira que pinga (reparação simples)',
       'Prateleira solta ou a cair',
       'Fechadura avariada',
-      'Silicone da banheira ou duche degradado',
+      'Silicone degradado na banheira ou no duche',
     ],
     faqs: [
-      { question: 'O que faz um faz-tudo?', answer: 'Um faz-tudo (ou marido de aluguer) resolve pequenas reparações e tarefas de manutenção doméstica que não exigem um especialista certificado. Inclui montagem de móveis, reparação de portas e estores, fixação de prateleiras, substituição de fechaduras, vedação de juntas, e muitas outras pequenas intervenções.' },
+      { question: 'O que faz um faz-tudo?', answer: 'Um faz-tudo (ou marido de aluguer) resolve pequenas reparações e tarefas de manutenção doméstica que não exigem um especialista certificado. Inclui montagem de móveis, reparação de portas e estores, fixação de prateleiras, substituição de fechaduras, vedação de juntas e muitas outras pequenas intervenções.' },
       { question: 'Quanto custa o serviço de faz-tudo?', answer: 'O preço depende da tarefa (montagem de móveis, reparação de portas e estores, fixação de prateleiras), do tempo necessário e do material. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
-      { question: 'Qual a diferença entre faz-tudo e canalizador/eletricista?', answer: 'O faz-tudo resolve pequenas tarefas gerais (montar móveis, reparar portas, fixar prateleiras). Para trabalhos especializados que envolvam eletricidade (quadros elétricos, instalações) ou canalização complexa (fugas, desentupimentos graves), é necessário um profissional da especialidade. Na VITFIX temos os dois tipos de profissionais.' },
-      { question: 'O faz-tudo traz as ferramentas?', answer: 'Sim, os profissionais faz-tudo da VITFIX trazem o seu próprio equipamento e ferramentas. Para tarefas que necessitem de materiais específicos (fechaduras, parafusos, silicone), o profissional pode comprá-los antecipadamente ou inclui-los no orçamento.' },
+      { question: 'Qual a diferença entre faz-tudo e canalizador/eletricista?', answer: 'O faz-tudo resolve pequenas tarefas gerais (montar móveis, reparar portas, fixar prateleiras). Para trabalhos especializados que envolvam eletricidade (quadros elétricos, instalações) ou canalização complexa (fugas, entupimentos graves), é necessário um profissional da especialidade. Na VITFIX temos os dois tipos de profissionais.' },
+      { question: 'O faz-tudo traz as ferramentas?', answer: 'Sim, os profissionais faz-tudo da VITFIX trazem o seu próprio equipamento e as suas ferramentas. Para tarefas que necessitem de materiais específicos (fechaduras, parafusos, silicone), o profissional pode comprá-los antecipadamente ou incluí-los no orçamento.' },
     ],
     urgency: {
       metaTitle: 'Faz Tudo Urgente em {city} : Reparações Rápidas | VITFIX',
@@ -1818,7 +1818,7 @@ export const SERVICES: ServiceData[] = [
       heroTitle: 'Faz Tudo Urgente em {city}',
       heroSubtitle: 'Uma reparação urgente em casa? Porta que não fecha, estore partido, fechadura avariada? O nosso faz-tudo intervém rapidamente em {city} para resolver o problema no próprio dia.',
       immediateSteps: [
-        'Se é uma porta exterior que não fecha, improvise uma segurança temporária',
+        'Se é uma porta exterior que não fecha, improvise um fecho provisório',
         'Se o estore está encravado, não force, pode piorar',
         'Se a fechadura bloqueou, não tente forçar com objetos',
         'Tire fotos do problema para facilitar o diagnóstico',
@@ -1826,9 +1826,9 @@ export const SERVICES: ServiceData[] = [
         'Descreva o problema com o máximo de detalhe possível',
       ],
       whenToCall: [
-        'Porta de entrada que não fecha ou tranca',
+        'Porta de entrada que não fecha ou não tranca',
         'Estore completamente partido ou encravado',
-        'Fechadura avariada, não consegue entrar ou sair',
+        'Fechadura avariada: não consegue entrar ou sair',
         'Vidro partido que precisa de proteção imediata',
         'Fuga de água simples (torneira, autoclismo)',
         'Necessidade urgente de montagem (ex: berço, cama)',
@@ -1855,7 +1855,7 @@ export const SERVICES: ServiceData[] = [
       'Duplicação de chaves',
       'Portões e automatismos',
     ],
-    urgencyText: 'Fechado fora de casa? Fechadura partida? Ligue agora, serralheiro disponível 24h em {city}.',
+    urgencyText: 'Fechado fora de casa? Fechadura partida? Ligue agora: serralheiro disponível 24h em {city}.',
     problemsWeSolve: [
       'Fechado fora de casa ou do carro',
       'Chave partida na fechadura',
@@ -1866,9 +1866,9 @@ export const SERVICES: ServiceData[] = [
     ],
     faqs: [
       { question: 'Quanto custa chamar um serralheiro?', answer: 'O preço depende do trabalho (abertura de uma porta, substituição de uma fechadura), do tipo de fechadura, das peças e da hora da intervenção: à noite e ao fim de semana pode ser mais alto. Na VITFIX, o orçamento é gratuito e comunicado antes da intervenção.' },
-      { question: 'Quanto tempo demora a abrir uma porta?', answer: 'Uma porta standard com fechadura normal pode ser aberta em 5 a 15 minutos sem danos. Portas com fechaduras de alta segurança (Mul-T-Lock, Yale, EVVA) podem demorar mais. O nosso serralheiro avalia no local e informa sempre o tempo estimado e o custo antes de avançar.' },
-      { question: 'O serralheiro abre a porta sem a danificar?', answer: 'Sim, os serralheiros profissionais VITFIX utilizam técnicas não destrutivas (picking, bump key, decodificação) para abrir a maioria das fechaduras sem danos. Só em casos extremos (fechaduras muito danificadas ou bloqueadas) é necessário destruir a fechadura, sendo sempre comunicado previamente.' },
-      { question: 'Posso mudar a fechadura da minha porta?', answer: 'Sim. Recomendamos mudar a fechadura sempre que: se mudou de casa, após um assalto ou tentativa, perdeu a chave, ou simplesmente por segurança. Os nossos serralheiros instalam fechaduras certificadas de classe 3 e 4, com certificação europeia, em qualquer tipo de porta.' },
+      { question: 'Quanto tempo demora a abrir uma porta?', answer: 'Uma porta standard com fechadura normal pode ser aberta em 5 a 15 minutos sem danos. Portas com fechaduras de alta segurança (Mul-T-Lock, Yale, EVVA) podem demorar mais. O nosso serralheiro avalia no local e indica sempre o tempo estimado e o custo antes de avançar.' },
+      { question: 'O serralheiro abre a porta sem a danificar?', answer: 'Sim, os serralheiros profissionais VITFIX utilizam técnicas não destrutivas (picking, bump key, descodificação) para abrir a maioria das fechaduras sem danos. Só em casos extremos (fechaduras muito danificadas ou bloqueadas) é necessário destruir a fechadura, o que é sempre comunicado previamente.' },
+      { question: 'Posso mudar a fechadura da minha porta?', answer: 'Sim. Recomendamos mudar a fechadura quando muda de casa, após um assalto ou uma tentativa de assalto, quando perde a chave ou simplesmente por segurança. Os nossos serralheiros instalam fechaduras certificadas de classe 3 e 4, com certificação europeia, em qualquer tipo de porta.' },
     ],
     urgency: {
       metaTitle: 'Serralheiro Urgente em {city} : Abertura de Portas 24h | VITFIX',
@@ -1878,7 +1878,7 @@ export const SERVICES: ServiceData[] = [
       immediateSteps: [
         'Mantenha a calma, não force a porta ou a fechadura',
         'Verifique se há outra entrada disponível (janela, porta traseira)',
-        'Reúna o seu documento de identificação para mostrar ao serralheiro',
+        'Tenha à mão o seu documento de identificação para mostrar ao serralheiro',
         'Avise um vizinho se necessário',
         'Não tente abrir a porta com objetos improvisados (pode danificar a fechadura)',
         'Ligue para a VITFIX, estamos disponíveis 24h',
@@ -1902,7 +1902,7 @@ export const SERVICES: ServiceData[] = [
     metaTitle: 'Telhador em {city} : Reparação e Impermeabilização de Telhados | VITFIX',
     metaDesc: 'Telhador profissional em {city}. Reparação de telhas, impermeabilização, limpeza e manutenção de coberturas. Orçamento grátis. Profissionais verificados.',
     heroTitle: 'Telhador em {city}',
-    heroSubtitle: 'Especialistas em reparação e manutenção de telhados em {city}. Telhas partidas, infiltrações, impermeabilização, resolução rápida e duradoura.',
+    heroSubtitle: 'Especialistas em reparação e manutenção de telhados em {city}. Telhas partidas, infiltrações, impermeabilização: resolução rápida e duradoura.',
     features: [
       'Reparação e substituição de telhas',
       'Impermeabilização de coberturas',
@@ -1913,7 +1913,7 @@ export const SERVICES: ServiceData[] = [
       'Tratamento e pintura de telhados',
       'Isolamento térmico de coberturas',
     ],
-    urgencyText: 'Infiltração no telhado? Não espere, a água pode danificar toda a estrutura. Chamada urgente disponível.',
+    urgencyText: 'Infiltração no telhado? Não espere, a água pode danificar toda a estrutura. Intervenção urgente disponível.',
     problemsWeSolve: [
       'Infiltração de água pelo teto',
       'Telhas partidas ou deslocadas após tempestade',
@@ -1925,7 +1925,7 @@ export const SERVICES: ServiceData[] = [
     faqs: [
       { question: 'Quanto custa reparar um telhado?', answer: 'O preço depende do tamanho do telhado, do tipo de telha, do estado da estrutura e do trabalho necessário: substituir algumas telhas partidas, impermeabilizar um telhado plano ou substituir a cobertura. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
       { question: 'Com que frequência devo fazer manutenção ao telhado?', answer: 'Recomendamos uma inspeção anual do telhado, preferencialmente no outono antes das chuvas. Após tempestades fortes é sempre boa ideia verificar o estado das telhas. A limpeza de caleiras deve ser feita pelo menos uma vez por ano para evitar entupimentos e infiltrações.' },
-      { question: 'O que fazer quando o telhado começa a infiltrar?', answer: 'Coloque imediatamente recipientes para recolher a água e proteja os móveis e o pavimento. Localize a zona de infiltração no interior (mancha no teto) e faça uma marcação. Evite subir ao telhado sem equipamento de segurança. Contacte um telhador profissional VITFIX o mais rapidamente possível para evitar danos estruturais.' },
+      { question: 'O que fazer quando a água começa a infiltrar-se pelo telhado?', answer: 'Coloque imediatamente recipientes para recolher a água e proteja os móveis e o pavimento. Localize a zona de infiltração no interior (mancha no teto) e assinale-a. Evite subir ao telhado sem equipamento de segurança. Contacte um telhador profissional VITFIX o mais rapidamente possível para evitar danos estruturais.' },
       { question: 'Qual é o tipo de telha mais durável?', answer: 'As telhas cerâmicas (barro) e as telhas de betão têm uma durabilidade de 40 a 80 anos se bem mantidas. As telhas de ardósia podem durar mais de 100 anos. Para telhados planos, as membranas de PVC e betuminosas de alta qualidade têm garantias de 20 a 25 anos. O nosso telhador recomenda a melhor solução para cada situação.' },
     ],
     urgency: {
@@ -1971,19 +1971,19 @@ export const SERVICES: ServiceData[] = [
       'Corte e instalação de vidros à medida',
       'Substituição de perfis e vedantes de janelas',
     ],
-    urgencyText: 'Vidro partido? Situação de segurança ou frio? Chamamos um vidraceiro com urgência em {city}.',
+    urgencyText: 'Vidro partido? Frio em casa ou falta de segurança? Chamamos um vidraceiro com urgência em {city}.',
     problemsWeSolve: [
       'Vidro partido por acidente ou vandalismo',
-      'Condensação entre os vidros (duplo vidro danificado)',
+      'Condensação entre os vidros (vidro duplo danificado)',
       'Janela que não isola (frio e ruído)',
       'Espelho partido ou deslocado',
-      'Claraboia com fuga ou vidro rachado',
+      'Claraboia com infiltração ou vidro rachado',
       'Necessidade de substituir vidros simples por vidro duplo',
     ],
     faqs: [
       { question: 'Quanto custa substituir um vidro?', answer: 'O preço depende do tamanho e do tipo de vidro (simples, duplo, laminado, temperado, acústico) e do caixilho. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
       { question: 'Vale a pena trocar vidro simples por vidro duplo?', answer: 'Sim, o vidro duplo (janela com duas folhas de vidro separadas por câmara de ar) reduz as perdas de calor em 50% e melhora significativamente o isolamento acústico. Em Portugal, os gastos de aquecimento e arrefecimento podem reduzir-se em 20 a 30%. O investimento recupera-se tipicamente em 5 a 8 anos através da poupança energética.' },
-      { question: 'Por que há condensação entre os vidros do duplo vidro?', answer: 'A condensação entre os vidros do duplo vidro significa que a câmara de argon/ar ficou comprometida, o vedante periférico falhou e a humidade entrou. Neste caso, o duplo vidro tem de ser substituído; não é possível reparar. O nosso vidraceiro substitui apenas o painel de vidro, mantendo o caixilho existente se estiver em boas condições.' },
+      { question: 'Porque há condensação entre os vidros de uma janela de vidro duplo?', answer: 'A condensação entre os vidros significa que a câmara de árgon ou de ar ficou comprometida: o vedante periférico falhou e a humidade entrou. Neste caso, o vidro duplo tem de ser substituído; não é possível reparar. O nosso vidraceiro substitui apenas o painel de vidro, mantendo o caixilho existente se estiver em boas condições.' },
       { question: 'Fazem substituição de vidros ao fim de semana?', answer: 'Sim, especialmente em situações de urgência (vidro partido com risco de segurança). Para substituições programadas, trabalhamos de segunda a sábado. Em caso de vandalismo ou acidente, podemos colocar um painel temporário de proteção imediatamente e agendar a substituição definitiva para o dia seguinte.' },
     ],
     urgency: {
@@ -1992,8 +1992,8 @@ export const SERVICES: ServiceData[] = [
       heroTitle: 'Vidraceiro Urgente em {city}',
       heroSubtitle: 'Vidro partido em {city}? Os nossos vidraceiros intervêm com urgência para proteger a sua propriedade com um painel provisório e proceder à substituição definitiva.',
       immediateSteps: [
-        'Afaste-se dos vidros partidos, os cacos cortam gravemente',
-        'Use luvas e calçado fechado antes de limpar os cacos',
+        'Afaste-se dos vidros partidos: os cacos podem causar cortes graves',
+        'Use luvas e calçado fechado para apanhar os cacos',
         'Proteja a abertura com cartão ou plástico resistente',
         'Se foi vandalismo, apresente queixa na PSP antes da intervenção',
         'Tire fotos dos danos para o seguro',
@@ -2002,7 +2002,7 @@ export const SERVICES: ServiceData[] = [
       whenToCall: [
         'Vidro partido que expõe o interior ao tempo ou a intrusos',
         'Janela partida após tempestade ou granizo',
-        'Vandalismos, vidro da montra ou entrada',
+        'Vandalismo: vidro da montra ou da entrada partido',
         'Claraboia com vidro rachado ou partido',
         'Espelho de grande dimensão a ceder da parede',
         'Porta de vidro partida',
@@ -2018,31 +2018,31 @@ export const SERVICES: ServiceData[] = [
     metaTitle: 'Azulejador em {city} : Colocação de Azulejos e Ladrilhos | VITFIX',
     metaDesc: 'Azulejador profissional em {city}. Colocação de azulejos, ladrilhos, mosaicos para casas de banho, cozinhas e terraços. Orçamento grátis.',
     heroTitle: 'Azulejador em {city}',
-    heroSubtitle: 'Especialistas em colocação de azulejos e ladrilhos em {city}. Casas de banho, cozinhas, terraços e pavimentos, acabamento cuidado.',
+    heroSubtitle: 'Especialistas em colocação de azulejos e ladrilhos em {city}. Casas de banho, cozinhas, terraços e pavimentos, com acabamento cuidado.',
     features: [
       'Colocação de azulejos para paredes de casa de banho',
-      'Ladrilhamento de pavimentos interiores e exteriores',
+      'Assentamento de ladrilhos em pavimentos interiores e exteriores',
       'Colocação de mosaicos e pedra natural',
       'Reparação de azulejos partidos ou descolados',
       'Revestimento de terraços e varandas',
       'Colocação de bases de duche e banheiras',
-      'Rejuntamento e impermeabilização de juntas',
+      'Preenchimento e impermeabilização de juntas',
       'Remoção de revestimentos antigos',
     ],
     urgencyText: 'Azulejos a cair, ladrilhos soltos ou base de duche com fuga? Reparação urgente em {city} para evitar infiltrações e quedas.',
     problemsWeSolve: [
       'Azulejos partidos ou fissurados',
       'Azulejos descolados (a cair)',
-      'Rejunte escuro e difícil de limpar',
+      'Juntas escuras e difíceis de limpar',
       'Casa de banho ou cozinha a precisar de renovação',
       'Pavimento exterior com ladrilhos partidos',
       'Infiltrações através de juntas danificadas',
     ],
     faqs: [
       { question: 'Quanto custa colocar azulejos por m²?', answer: 'O preço por m² depende do formato e do tipo de azulejo, da complexidade do padrão, da preparação da superfície e da remoção do revestimento antigo; o próprio azulejo varia muito conforme a qualidade. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
-      { question: 'Quanto tempo demora a azulejar uma casa de banho?', answer: 'Uma casa de banho pequena a média (5 a 10 m²) demora entre 3 e 5 dias para paredes e pavimento completos, incluindo o tempo de cura da cola e do rejunte. Casas de banho maiores ou com azulejos especiais (grandes formatos, mármore) podem demorar 1 a 2 semanas.' },
-      { question: 'Que azulejo escolher para o exterior?', answer: 'Para terraços e varandas use sempre azulejos com classe R10 ou superior (antiderrapante) e adequados a uso exterior (resistentes ao gelo se necessário). Os grês porcelânico (porcelain stoneware) são a melhor opção: muito resistentes, impermeáveis e disponíveis em grandes formatos que imitam madeira ou pedra natural.' },
-      { question: 'Posso colocar azulejos novos por cima dos antigos?', answer: 'Em alguns casos sim, se o revestimento antigo estiver firme, nivelado e em boas condições. No entanto, aumenta a espessura da parede/pavimento e pode causar problemas com portas e rodapés. O nosso azulejador avalia sempre no local e recomenda a melhor opção para o seu caso.' },
+      { question: 'Quanto tempo demora a azulejar uma casa de banho?', answer: 'Uma casa de banho pequena a média (5 a 10 m²) demora entre 3 e 5 dias para paredes e pavimento completos, incluindo o tempo de cura da cola e do betume das juntas. Casas de banho maiores ou com azulejos especiais (grandes formatos, mármore) podem demorar 1 a 2 semanas.' },
+      { question: 'Que azulejo escolher para o exterior?', answer: 'Para terraços e varandas use sempre azulejos com classe R10 ou superior (antiderrapante) e adequados a uso exterior (resistentes ao gelo se necessário). O grés porcelânico é a melhor opção: muito resistente, impermeável e disponível em grandes formatos que imitam madeira ou pedra natural.' },
+      { question: 'Posso colocar azulejos novos por cima dos antigos?', answer: 'Em alguns casos sim, se o revestimento antigo estiver firme, nivelado e em boas condições. No entanto, isso aumenta a espessura da parede ou do pavimento e pode causar problemas com portas e rodapés. O nosso azulejador avalia sempre no local e recomenda a melhor opção para o seu caso.' },
     ],
     urgency: {
       metaTitle: 'Azulejador Urgente em {city} : Reparação de Azulejos | VITFIX',
@@ -2058,7 +2058,7 @@ export const SERVICES: ServiceData[] = [
         'Contacte a VITFIX para avaliação e reparação urgente em {city}',
       ],
       whenToCall: [
-        'Azulejos de parede ou pavimento a cair',
+        'Azulejos a cair da parede ou ladrilhos soltos no pavimento',
         'Infiltração ativa através de juntas partidas',
         'Azulejo partido em zona de passagem (risco de corte)',
         'Terraço com ladrilhos soltos (risco de queda)',
@@ -2074,9 +2074,9 @@ export const SERVICES: ServiceData[] = [
     name: 'Pedreiro e Alvenaria',
     icon: '🧱',
     metaTitle: 'Pedreiro em {city} : Obras de Alvenaria e Construção | VITFIX',
-    metaDesc: 'Pedreiro em {city}. Construção de muros, paredes, reparação de fachadas, betonagem, demolições interiores. Profissionais verificados. Orçamento grátis.',
+    metaDesc: 'Pedreiro em {city}. Construção de muros e paredes, reparação de fachadas, betonagem, demolições interiores. Profissionais verificados. Orçamento grátis.',
     heroTitle: 'Pedreiro em {city}',
-    heroSubtitle: 'Obras de alvenaria e construção em {city}. Muros, paredes, fachadas, betonagem, trabalho sólido, materiais de qualidade, profissionais experientes.',
+    heroSubtitle: 'Obras de alvenaria e construção em {city}. Muros, paredes, fachadas e betonagem: trabalho sólido, materiais de qualidade e profissionais experientes.',
     features: [
       'Construção e reparação de muros e paredes',
       'Reboco e estuque de paredes',
@@ -2087,9 +2087,9 @@ export const SERVICES: ServiceData[] = [
       'Reparação de fissuras estruturais',
       'Trabalhos de betão armado',
     ],
-    urgencyText: 'Fissuras na parede? Muro ameaçando cair? Intervimos com urgência para garantir a segurança da sua propriedade.',
+    urgencyText: 'Fissuras na parede? Muro a ameaçar cair? Intervimos com urgência para garantir a segurança da sua propriedade.',
     problemsWeSolve: [
-      'Fissuras nas paredes ou fachada',
+      'Fissuras nas paredes ou na fachada',
       'Muro com risco de colapso',
       'Rebocos a cair ou com bolhas',
       'Humidade estrutural nas paredes',
@@ -2097,9 +2097,9 @@ export const SERVICES: ServiceData[] = [
       'Pavimento danificado que precisa de betonagem',
     ],
     faqs: [
-      { question: 'Quanto custa reparar uma fissura na parede?', answer: 'Depende da fissura. Uma fissura superficial, sem causa estrutural, repara-se com fechamento, rede de fibra de vidro e reboco. Uma fissura estrutural exige primeiro um diagnóstico, e o custo da reparação varia muito conforme a causa. A VITFIX oferece orçamento gratuito com avaliação no local.' },
+      { question: 'Quanto custa reparar uma fissura na parede?', answer: 'Depende da fissura. Uma fissura superficial, sem causa estrutural, repara-se com preenchimento, rede de fibra de vidro e reboco. Uma fissura estrutural exige primeiro um diagnóstico, e o custo da reparação varia muito conforme a causa. A VITFIX oferece orçamento gratuito com avaliação no local.' },
       { question: 'Posso abrir uma parede sem licença?', answer: 'A abertura de paredes não estruturais (divisórias) em obras de remodelação interior normalmente não requer licença. A demolição de paredes estruturais requer sempre projeto de engenharia e licença camarária. A remoção de paredes exteriores também requer licença. O nosso pedreiro orienta-o sobre os requisitos legais antes de avançar.' },
-      { question: 'Como sei se uma fissura é estrutural?', answer: 'Fissuras superficiais são geralmente em zig-zag ou diagonais de 45° nas paredes de reboco, sem profundidade. Fissuras estruturais são verticais ou diagonais extensas, atravessam a parede de lado a lado, aumentam de tamanho ao longo do tempo, ou estão acompanhadas de outros sinais como portas que emperram ou pavimentos a ceder. Em caso de dúvida, chame um profissional.' },
+      { question: 'Como sei se uma fissura é estrutural?', answer: 'As fissuras superficiais são geralmente em ziguezague ou diagonais de 45° nas paredes de reboco, sem profundidade. As fissuras estruturais são verticais ou diagonais extensas, atravessam a parede de lado a lado, aumentam de tamanho ao longo do tempo, ou estão acompanhadas de outros sinais como portas que emperram ou pavimentos a ceder. Em caso de dúvida, chame um profissional.' },
       { question: 'Quanto custa rebocar uma parede?', answer: 'O preço depende da área, do estado da parede, da preparação necessária e do acabamento: os revestimentos decorativos (estanhado, marmorite) custam mais do que um reboco simples. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
     ],
     urgency: {
@@ -2132,7 +2132,7 @@ export const SERVICES: ServiceData[] = [
     name: 'Ar Condicionado',
     icon: '❄️',
     metaTitle: 'Ar Condicionado em {city} : Instalação e Manutenção | VITFIX',
-    metaDesc: 'Instalação e manutenção de ar condicionado em {city}. Split, multi-split, bomba de calor. Técnicos verificados. Orçamento grátis. Serviço 7 dias.',
+    metaDesc: 'Instalação e manutenção de ar condicionado em {city}. Split, multi-split, bomba de calor. Técnicos verificados. Orçamento grátis. Serviço 7 dias por semana.',
     heroTitle: 'Ar Condicionado em {city}',
     heroSubtitle: 'Instalação, manutenção e reparação de sistemas de ar condicionado em {city}. Split, multi-split e bomba de calor.',
     features: [
@@ -2141,7 +2141,7 @@ export const SERVICES: ServiceData[] = [
       'Manutenção anual preventiva',
       'Reparação de avarias de ar condicionado',
       'Limpeza e desinfeção de unidades interiores',
-      'Carga de gás refrigerante (F-Gás)',
+      'Carga de gás refrigerante (gases fluorados)',
       'Instalação de climatização em escritórios',
       'Substituição de equipamentos antigos',
     ],
@@ -2150,14 +2150,14 @@ export const SERVICES: ServiceData[] = [
       'Ar condicionado que não arrefece ou não aquece',
       'Unidade interior a verter água',
       'Ar condicionado com barulho estranho',
-      'Equipamento que não liga ou desliga sozinho',
+      'Equipamento que não liga ou que se desliga sozinho',
       'Cheiro a queimado ou a mofo no ar condicionado',
       'Filtros entupidos e perda de eficiência',
     ],
     faqs: [
       { question: 'Quanto custa instalar ar condicionado?', answer: 'O preço depende do equipamento, da potência e da configuração: um split para uma divisão, um multi-split para várias divisões ou uma bomba de calor ar-água para o aquecimento central. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
-      { question: 'Com que frequência fazer manutenção ao ar condicionado?', answer: 'A manutenção anual é essencial para garantir o bom funcionamento, eficiência energética e qualidade do ar. Inclui limpeza dos filtros e evaporador, verificação do gás refrigerante, controlo elétrico e limpeza do condensador exterior. Um equipamento bem mantido tem uma vida útil de 15 a 20 anos e consome 20 a 30% menos energia.' },
-      { question: 'O ar condicionado pode ser usado para aquecer?', answer: 'Sim, os ar condicionados modernos tipo bomba de calor (inverter) funcionam tanto em modo frio como em modo calor, com eficiências (COP) de 3 a 5, ou seja, produzem 3 a 5 vezes mais energia do que consomem. São muito mais eficientes que radiadores elétricos e mais práticos que sistemas de gás para o aquecimento de divisões individuais.' },
+      { question: 'Com que frequência fazer manutenção ao ar condicionado?', answer: 'A manutenção anual é essencial para garantir o bom funcionamento, a eficiência energética e a qualidade do ar. Inclui limpeza dos filtros e do evaporador, verificação do gás refrigerante, controlo elétrico e limpeza do condensador exterior. Um equipamento bem mantido tem uma vida útil de 15 a 20 anos e consome 20 a 30% menos energia.' },
+      { question: 'O ar condicionado pode ser usado para aquecer?', answer: 'Sim, os aparelhos de ar condicionado modernos do tipo bomba de calor (inverter) funcionam tanto em modo frio como em modo calor, com eficiências (COP) de 3 a 5, ou seja, produzem 3 a 5 vezes mais energia do que consomem. São muito mais eficientes que radiadores elétricos e mais práticos que sistemas de gás para o aquecimento de divisões individuais.' },
       { question: 'Quais as marcas de ar condicionado mais fiáveis?', answer: 'As marcas com melhor relação qualidade-preço são Daikin, Mitsubishi Electric, Fujitsu e Panasonic. Para uma gama mais económica, LG e Samsung oferecem bom desempenho. Instalamos e reparamos equipamentos de todas estas marcas. Recomendamos sempre equipamentos com inverter e classe energética A++.' },
     ],
     urgency: {
@@ -2166,9 +2166,9 @@ export const SERVICES: ServiceData[] = [
       heroTitle: 'Ar Condicionado Urgente em {city}',
       heroSubtitle: 'Ar condicionado avariado no pico do verão ou do inverno em {city}? Os nossos técnicos intervêm rapidamente para repor o conforto.',
       immediateSteps: [
-        'Desligue o equipamento do quadro elétrico se houver cheiro a queimado',
+        'Desligue o equipamento no quadro elétrico se houver cheiro a queimado',
         'Se houver fuga de água, coloque um balde para recolher o líquido',
-        'Verifique se o filtro não está completamente entupido (pode resolver o problema)',
+        'Verifique se o filtro está entupido (limpá-lo pode resolver o problema)',
         'Verifique se o termostato está na temperatura correta',
         'Reinicie o equipamento após 5 minutos desligado (pode resolver erros simples)',
         'Se nada resultar, contacte a VITFIX para intervenção urgente em {city}',
@@ -2190,52 +2190,52 @@ export const SERVICES: ServiceData[] = [
     name: 'Carpinteiro',
     icon: '🪵',
     metaTitle: 'Carpinteiro em {city} : Marcenaria e Carpintaria | VITFIX',
-    metaDesc: 'Carpinteiro em {city}. Móveis, portas, janelas, armários, assoalhos de madeira. Profissionais de marcenaria verificados. Orçamento grátis.',
+    metaDesc: 'Carpinteiro em {city}. Móveis, portas, janelas, armários, soalhos de madeira. Profissionais de marcenaria verificados. Orçamento grátis.',
     heroTitle: 'Carpinteiro em {city}',
-    heroSubtitle: 'Carpinteiro profissional em {city}. Móveis personalizados, armários, portas de madeira, assoalhos, reparações estruturais, trabalho de qualidade em madeira.',
+    heroSubtitle: 'Carpinteiro profissional em {city}. Móveis personalizados, armários, portas de madeira, soalhos e reparações estruturais: trabalho de qualidade em madeira.',
     features: [
       'Móveis personalizados e armários de madeira',
       'Instalação e reparação de portas de madeira',
       'Reparação e instalação de janelas de madeira',
-      'Armários de cozinha e closets sob medida',
-      'Assoalhos de madeira, instalação e reparação',
+      'Armários de cozinha e closets por medida',
+      'Soalhos de madeira: instalação e reparação',
       'Estruturas de madeira para pergolados e telheiros',
       'Reparação de móveis danificados',
       'Prateleiras e móveis fixos personalizados',
     ],
-    urgencyText: 'Porta partida? Móvel danificado urgentemente? Contacte um carpinteiro para reparação rápida.',
+    urgencyText: 'Porta partida? Móvel a reparar com urgência? Contacte um carpinteiro para reparação rápida.',
     problemsWeSolve: [
-      'Móvel ou armário danificado que precisa reparação',
+      'Móvel ou armário danificado que precisa de reparação',
       'Portas de madeira que não fecham bem ou estão empenadas',
       'Janelas de madeira com vidro partido ou caixilho apodrecido',
-      'Assoalho com tábuas levantadas ou rangendo',
+      'Soalho com tábuas levantadas ou a ranger',
       'Necessidade de armários ou móveis personalizados',
       'Reparação de estruturas de madeira em edifícios históricos',
     ],
     faqs: [
       { question: 'Quanto custa um armário ou móvel por medida?', answer: 'O preço depende das medidas, dos materiais e da complexidade: armários de cozinha por medida, closets e armários embutidos ou móveis de madeira maciça. O carpinteiro, também chamado marceneiro para trabalhos de acabamento, oferece orçamento gratuito com medições no local.' },
       { question: 'Quanto custa instalar uma porta de madeira?', answer: 'O preço depende do tipo de porta (simples ou de madeira maciça), dos acabamentos, das ferragens (dobradiças, fechadura) e do trabalho no vão, como um reforço. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
-      { question: 'Qual é a diferença entre carpinteiro e marceneiro?', answer: 'O carpinteiro trabalha estruturas maiores (telhados, assoalhos, varandas, estruturas de madeira). O marceneiro especializa-se em mobiliário fino e acabamentos (móveis, armários, portas, caixilhos). Muitos profissionais em Portugal dominam ambas as técnicas e chamam-se carpinteiros. Consulte sobre a especialidade específica quando contactar.' },
-      { question: 'Quanto custa reparar um assoalho de madeira?', answer: 'O preço depende da área, do tipo de madeira, do estado estrutural e do trabalho: reparação pontual de uma tábua, lixagem de uma divisão, substituição de uma secção com infiltração ou revestimento de madeira nova. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
+      { question: 'Qual é a diferença entre carpinteiro e marceneiro?', answer: 'O carpinteiro trabalha em estruturas maiores (telhados, soalhos, varandas, estruturas de madeira). O marceneiro especializa-se em mobiliário fino e acabamentos (móveis, armários, portas, caixilhos). Muitos profissionais em Portugal dominam ambas as técnicas e chamam-se carpinteiros. Quando nos contactar, pergunte pela especialidade do profissional.' },
+      { question: 'Quanto custa reparar um soalho de madeira?', answer: 'O preço depende da área, do tipo de madeira, do estado estrutural e do trabalho: reparação pontual de uma tábua, lixagem de uma divisão, substituição de uma secção com infiltração ou revestimento de madeira nova. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
       { question: 'É possível reparar uma porta de madeira empenada?', answer: 'Portas ligeiramente empenadas podem ser ajustadas com cintas ou reforços internos. Se o empenamento é severo, a porta pode ser substituída. Portas históricas valiosas podem ser restauradas por um marceneiro especializado. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
     ],
     urgency: {
       metaTitle: 'Carpinteiro Urgente em {city} : Reparação Rápida | VITFIX',
-      metaDesc: 'Porta partida, assoalho danificado ou móvel urgente em {city}? Carpinteiro profissional para reparação rápida. Orçamento grátis.',
+      metaDesc: 'Porta partida, soalho danificado ou móvel a reparar com urgência em {city}? Carpinteiro profissional para reparação rápida. Orçamento grátis.',
       heroTitle: 'Carpinteiro Urgente em {city}',
-      heroSubtitle: 'Porta partida? Assoalho com tábua levantada? Móvel danificado? Os nossos carpinteiros intervêm rapidamente em {city}.',
+      heroSubtitle: 'Porta partida? Soalho com tábua levantada? Móvel danificado? Os nossos carpinteiros intervêm rapidamente em {city}.',
       immediateSteps: [
-        'Se é uma porta danificada, feche-a se possível ou coloque fita de segurança',
+        'Se a porta estiver danificada, feche-a, se possível, ou coloque fita de segurança',
         'Documente o dano com fotos para o orçamento',
-        'Se há astillas ou bordos perigosos, evite contacto direto',
+        'Se houver lascas ou bordos perigosos, evite o contacto direto',
         'Se uma janela tem vidro partido, não tente remover os fragmentos',
         'Verifique se há risco de infiltração se a estrutura está aberta',
         'Contacte a VITFIX para diagnóstico e reparação em {city}',
       ],
       whenToCall: [
         'Porta ou janela de madeira danificada',
-        'Assoalho com tábuas levantadas ou rangendo',
-        'Móvel ou armário que precisa reparação urgente',
+        'Soalho com tábuas levantadas ou a ranger',
+        'Móvel ou armário que precisa de reparação urgente',
         'Estrutura de madeira danificada após tempestade',
         'Caixilho de janela apodrecido ou infiltrações de água',
         'Trabalho de marcenaria ou personalização urgente',
@@ -2277,7 +2277,7 @@ export const SERVICES: ServiceData[] = [
       { question: 'Quanto custa um jardineiro em {city}?', answer: 'O preço de um jardineiro em {city} depende do tipo de trabalho, da área do jardim e da frequência, de uma intervenção pontual a uma manutenção mensal. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
       { question: 'Fazem contratos de manutenção?', answer: 'Sim, muitos jardineiros VITFIX oferecem contratos mensais ou quinzenais para manutenção regular do jardim, com preço fixo.' },
       { question: 'Quando é a melhor época para podar sebes?', answer: 'A poda de sebes em Portugal faz-se idealmente no final do inverno (fevereiro-março) e no verão (julho-agosto). Evitar podar durante a nidificação de aves (abril-junho).' },
-      { question: 'Instalam rega automática?', answer: 'Sim, os nossos jardineiros instalam sistemas de rega automática (gota-a-gota, aspersores, programadores) adaptados ao seu jardim.' },
+      { question: 'Instalam rega automática?', answer: 'Sim, os nossos jardineiros instalam sistemas de rega automática (gota a gota, aspersores, programadores) adaptados ao seu jardim.' },
     ],
     urgency: {
       metaTitle: 'Jardineiro Urgente em {city} : Limpeza de Terrenos | VITFIX',
@@ -2331,7 +2331,7 @@ export const SERVICES: ServiceData[] = [
       'Mudança com resíduos a eliminar',
       'Terreno com lixo acumulado',
       'Eletrodomésticos velhos a descartar',
-      'Limpeza após inquilino',
+      'Limpeza após a saída do inquilino',
     ],
     faqs: [
       { question: 'Quanto custa um despejo de casa em {city}?', answer: 'O preço de um despejo em {city} depende do volume, da acessibilidade e do tipo de resíduos. Orçamento grátis após visita.' },
@@ -2348,7 +2348,7 @@ export const SERVICES: ServiceData[] = [
         'Identificar o volume de resíduos',
         'Verificar acessibilidade para camião',
         'Separar objetos de valor a manter',
-        'Contactar VITFIX para orçamento rápido',
+        'Contactar a VITFIX para orçamento rápido',
         'Verificar regulamento do condomínio',
         'Fotografar o espaço antes do despejo',
       ],
@@ -2380,16 +2380,16 @@ export const SERVICES: ServiceData[] = [
       'Poda em altura com plataforma',
       'Tratamento fitossanitário',
       'Desramação e destronca',
-      'Relatório técnico para câmara',
+      'Relatório técnico para a câmara municipal',
     ],
-    urgencyText: 'Intervenção urgente para árvores em risco',
+    urgencyText: 'Intervenção urgente para árvores em risco de queda',
     problemsWeSolve: [
       'Árvore a ameaçar estrutura',
       'Ramos sobre telhado ou viaturas',
       'Árvore doente ou morta',
       'Raízes a danificar pavimento',
       'Copa a impedir passagem de luz',
-      'Árvore após tempestade',
+      'Árvore danificada após tempestade',
       'Terreno com vegetação densa',
       'Limpeza florestal',
     ],
@@ -2398,7 +2398,7 @@ export const SERVICES: ServiceData[] = [
       // DL 123/2015, Lei 53/2012, Lei 59/2021) ; « os nossos profissionais tratam da burocracia » n'était pas confirmé.
       { question: 'Preciso de autorização para cortar uma árvore?', answer: 'Depende da árvore e do local. Sobreiros e azinheiras precisam de autorização do ICNF. Para abater, desramar ou transportar pinheiros e outras coníferas hospedeiras do nemátodo da madeira do pinheiro é obrigatório o manifesto de abate (MADC) na plataforma do ICNF. Árvores classificadas de interesse público, árvores do domínio municipal e espécies protegidas também precisam de autorização, e algumas câmaras têm regras próprias. Derrubar árvores de alto porte ou em maciço para construir, ou para dar ao terreno um uso que não seja só agrícola, pecuário, florestal ou mineiro, precisa de licença da câmara (ou de comunicação prévia num loteamento ou plano de pormenor que já o preveja). Fora destes casos, numa árvore comum de um terreno privado não há em regra autorização a pedir: na dúvida, confirme com a câmara do concelho.' },
       { question: 'Quanto custa podar uma árvore?', answer: 'O preço depende do porte da árvore, do acesso e do trabalho: uma poda não custa o mesmo que um abate completo com remoção do cepo. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
-      { question: 'Fazem poda em altura?', answer: 'Sim, os nossos profissionais fazem poda em altura com equipamento adequado: plataforma elevatória, trepadeira e arnês de segurança.' },
+      { question: 'Fazem poda em altura?', answer: 'Sim, os nossos profissionais fazem poda em altura com equipamento adequado: plataforma elevatória, equipamento de escalada e arnês de segurança.' },
       { question: 'Removem o cepo da árvore?', answer: 'Sim, fazemos remoção de cepos com fresadora de cepos ou escavação manual. O terreno fica pronto para nova plantação ou pavimentação.' },
     ],
     urgency: {
@@ -2408,9 +2408,9 @@ export const SERVICES: ServiceData[] = [
       heroSubtitle: 'Remoção rápida de árvores caídas ou em risco após tempestade.',
       immediateSteps: [
         'Afastar-se da zona de perigo',
-        'Contactar bombeiros se houver risco imediato (112)',
+        'Contactar os bombeiros se houver risco imediato (112)',
         'Fotografar e documentar os danos',
-        'Contactar VITFIX para remoção',
+        'Contactar a VITFIX para remoção',
         'Avisar vizinhos se necessário',
         'Contactar seguro se houver danos materiais',
       ],
@@ -2423,7 +2423,7 @@ export const SERVICES: ServiceData[] = [
         'Perigo para peões ou trânsito',
       ],
       avgResponseTime: '4-12h',
-      availableSchedule: '24h/7j (urgências)',
+      availableSchedule: '24h, 7 dias por semana (urgências)',
     },
   },
   {
@@ -2453,13 +2453,13 @@ export const SERVICES: ServiceData[] = [
       'Mudança de empresa de limpeza',
       'Limpeza após obra no condomínio',
       'Desinfeção sanitária urgente',
-      'Espaços verdes por manter',
+      'Espaços verdes sem manutenção',
     ],
     faqs: [
       { question: 'Quanto custa a limpeza de um condomínio?', answer: 'O preço depende da dimensão do prédio e do número de frações, da frequência (por exemplo, limpeza semanal das escadas) e dos espaços incluídos, como a garagem e os espaços exteriores. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
       { question: 'Fazem contratos com faturação ao administrador?', answer: 'Sim, emitimos fatura mensal ao condomínio ou ao administrador. Relatório de limpeza disponível.' },
       { question: 'Com que frequência devem ser limpas as escadas?', answer: 'Recomendamos limpeza semanal para condomínios residenciais e 2-3 vezes por semana para edifícios com muito movimento.' },
-      { question: 'Limpam também as garagens?', answer: 'Sim, fazemos limpeza e lavagem de garagens, incluindo remoção de óleo, varrimento e lavagem com pressão.' },
+      { question: 'Limpam também as garagens?', answer: 'Sim, fazemos limpeza e lavagem de garagens, incluindo remoção de óleo, varrimento e lavagem à pressão.' },
     ],
     urgency: {
       metaTitle: 'Limpeza Urgente Condomínio em {city} | VITFIX',
@@ -2468,17 +2468,17 @@ export const SERVICES: ServiceData[] = [
       heroSubtitle: 'Intervenção rápida para situações de limpeza urgente em condomínio.',
       immediateSteps: [
         'Contactar o administrador do condomínio',
-        'Identificar a área que necessita limpeza urgente',
+        'Identificar a área que necessita de limpeza urgente',
         'Documentar com fotografias',
-        'Contactar VITFIX para orçamento rápido',
+        'Contactar a VITFIX para orçamento rápido',
         'Isolar a área se necessário',
         'Informar os condóminos',
       ],
       whenToCall: [
         'Inundação nas partes comuns',
         'Desinfeção urgente (praga, contaminação)',
-        'Limpeza pós-obra ou sinistro',
-        'Empresa anterior abandonou contrato',
+        'Limpeza após obra ou sinistro',
+        'Empresa anterior que abandonou o contrato',
         'Acumulação de lixo nas áreas comuns',
         'Preparação para assembleia ou vistoria',
       ],
@@ -2517,9 +2517,9 @@ export const SERVICES: ServiceData[] = [
     ],
     faqs: [
       { question: 'Quanto custa reparar um estore?', answer: 'O preço da reparação de um estore em {city} depende do problema (fita, mola, lâminas) e do tipo de estore; a motorização de um estore existente orça-se à parte. Na VITFIX, o orçamento é gratuito e detalhado, antes de qualquer trabalho.' },
-      { question: 'Fazem motorização de estores antigos?', answer: 'Sim, é possível motorizar a maioria dos estores de caixa existentes. O técnico avalia a viabilidade e instala motor tubular com comando.' },
-      { question: 'Reparam portões automáticos de garagem?', answer: 'Sim, reparamos todos os tipos: basculantes, seccionais, de correr. Incluindo motor, calhas, molas, comandos e automatismos.' },
-      { question: 'Quanto tempo demora uma reparação?', answer: 'Reparação simples de estore: 30min a 1h. Substituição de motor ou portão: meio dia a 1 dia dependendo do tipo.' },
+      { question: 'Fazem motorização de estores antigos?', answer: 'Sim, é possível motorizar a maioria dos estores de caixa existentes. O técnico avalia a viabilidade e instala um motor tubular com comando.' },
+      { question: 'Reparam portões automáticos de garagem?', answer: 'Sim, reparamos todos os tipos (basculantes, seccionados, de correr), incluindo motor, calhas, molas, comandos e automatismos.' },
+      { question: 'Quanto tempo demora uma reparação?', answer: 'Reparação simples de estore: 30 minutos a 1 hora. Substituição de motor ou portão: meio dia a 1 dia, dependendo do tipo.' },
     ],
     urgency: {
       metaTitle: 'Estore Partido Urgente em {city} : Reparação Rápida | VITFIX',
@@ -2529,8 +2529,8 @@ export const SERVICES: ServiceData[] = [
       immediateSteps: [
         'Não forçar o mecanismo',
         'Verificar se o problema é elétrico (disjuntor)',
-        'Se portão bloqueado aberto, proteger o acesso',
-        'Contactar VITFIX para reparação urgente',
+        'Se o portão estiver bloqueado na posição aberta, proteger o acesso',
+        'Contactar a VITFIX para reparação urgente',
         'Se estore exterior, verificar condições meteorológicas',
         'Documentar o problema com foto',
       ],
@@ -2744,7 +2744,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Custos de tratamento da humidade',
-        content: 'Os custos variam conforme o tipo e a extensão do problema. O tratamento de condensação (ventilação, extratores) e a injeção contra capilaridade não têm preço de tabela: dependem da causa, da área a tratar e do acesso. Isolamento térmico pelo exterior (capoto): nos distritos do Porto, Braga e Aveiro, a equipa VITFIX aplica-o por 53 a 58 € por m², sem IVA, com material e mão de obra, a que acresce o IVA aplicável à obra: 23%, 6% em certas obras, ou 6% sobre a mão de obra e 23% sobre os materiais (com IVA, entre 56,18 € e 71,34 € por m²); o preço final depende da espessura do isolamento, do estado e do acesso da fachada. Na fachada, a reparação de fissuras e de infiltrações, a impermeabilização e a pintura não têm preço de tabela: o valor depende da área, do acesso (andaime ou acesso por corda), do estado do reboco e das infiltrações a tratar, e o orçamento é gratuito, feito depois de uma visita (página Renovação de fachadas da VITFIX, nos distritos do Porto, Braga e Aveiro). Na VITFIX, fazemos diagnóstico gratuito e apresentamos orçamento detalhado com as diferentes opções de tratamento, para que possa tomar uma decisão informada.',
+        content: 'Os custos variam conforme o tipo e a extensão do problema. O tratamento de condensação (ventilação, extratores) e a injeção contra capilaridade não têm preço de tabela: dependem da causa, da área a tratar e do acesso. Isolamento térmico pelo exterior (capoto): nos distritos do Porto, Braga e Aveiro, a equipa VITFIX aplica-o por 53 a 58 € por m², sem IVA, com material e mão de obra, a que acresce o IVA aplicável à obra: 23%, 6% em certas obras, ou 6% sobre a mão de obra e 23% sobre os materiais (com IVA, entre 56,18 € e 71,34 € por m²); o preço final depende da espessura do isolamento, do estado da fachada e das condições de acesso. Na fachada, a reparação de fissuras e de infiltrações, a impermeabilização e a pintura não têm preço de tabela: o valor depende da área, do acesso (andaime ou acesso por corda), do estado do reboco e das infiltrações a tratar, e o orçamento é gratuito, feito depois de uma visita (página Renovação de fachadas da VITFIX, nos distritos do Porto, Braga e Aveiro). Na VITFIX, fazemos diagnóstico gratuito e apresentamos orçamento detalhado com as diferentes opções de tratamento, para que possa tomar uma decisão informada.',
       },
     ],
     ctaText: 'Problemas de humidade em casa? Os profissionais VITFIX fazem diagnóstico e reparação completa.',
@@ -3183,7 +3183,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Preços do capoto em 2026',
-        content: 'Nos distritos do Porto, Braga e Aveiro, a equipa VITFIX aplica capoto (sistema ETICS) por 53 a 58 € por m², sem IVA, com material e mão de obra, ou seja, entre 56,18 € e 71,34 € por m² com IVA, conforme a taxa aplicável à obra (preços de outubro de 2026). A taxa é de 23% (taxa normal) ou de 6% em certas obras da Lista I do Código do IVA, como as da verba 2.27 (empreitadas de beneficiação, remodelação, renovação, restauro, reparação ou conservação de imóveis ou partes autónomas destes afetos à habitação; os materiais incorporados pagam 23% quando excedem 20% do valor global da prestação de serviços) ou as da verba 2.23 (reabilitação de edifícios em área de reabilitação urbana). Para uma moradia com 150 m² de fachada, a simples multiplicação dá 7 950 a 8 700 €, sem IVA (8 427 a 10 701 € com IVA); é uma conta, não um orçamento. O preço final depende da espessura do isolamento, do estado e do acesso da fachada, e o orçamento é gratuito.',
+        content: 'Nos distritos do Porto, Braga e Aveiro, a equipa VITFIX aplica capoto (sistema ETICS) por 53 a 58 € por m², sem IVA, com material e mão de obra, ou seja, entre 56,18 € e 71,34 € por m² com IVA, conforme a taxa aplicável à obra (preços de outubro de 2026). A taxa é de 23% (taxa normal) ou de 6% em certas obras da Lista I do Código do IVA, como as da verba 2.27 (empreitadas de beneficiação, remodelação, renovação, restauro, reparação ou conservação de imóveis ou partes autónomas destes afetos à habitação; os materiais incorporados pagam 23% quando excedem 20% do valor global da prestação de serviços) ou as da verba 2.23 (reabilitação de edifícios em área de reabilitação urbana). Para uma moradia com 150 m² de fachada, a simples multiplicação dá 7 950 a 8 700 €, sem IVA (8 427 a 10 701 € com IVA); é uma conta, não um orçamento. O preço final depende da espessura do isolamento, do estado da fachada e das condições de acesso, e o orçamento é gratuito.',
       },
       {
         heading: 'Poupança energética',
