@@ -479,8 +479,11 @@ const PARTICULES_LUES: ReadonlySet<string> = new Set('de du des d la le les l va
 /** Signe qui n'a pas sa place dans un nom écrit « Prénom Nom » : virgule, parenthèse, chiffre, barre, « & »… */
 const HORS_NOM = /[^\p{L}\p{M}\s.'’\-\u2010\u2011]/u
 
-/** Initiales pointées, seules ou reliées (« P. », « J.-P. », « J.P. »). */
-const INITIALES = /^\p{L}\.(?:[-\u2010\u2011]?\p{L}\.?)*$/u
+/**
+ * Initiales pointées, seules ou reliées (« P. », « J.-P. », « J.P. », « J.P ») : un point après chaque lettre, sauf la
+ * dernière. Une civilité ou une initiale collée au nom (« M.MARTIN », « J.P.MARTIN ») n'en est pas une (reprise n° 5).
+ */
+const INITIALES = /^\p{L}\.(?:[-\u2010\u2011]?\p{L}\.)*(?:[-\u2010\u2011]?\p{L})?$/u
 
 /** Mots neutres qui sont aussi des noms de famille répandus (« Le », « Lê », « La », « Do », « Da », « Du », « Di »). */
 const NOMS_DE_FAMILLE_NEUTRES: ReadonlySet<string> = new Set('le la do da du di'.split(' '))
@@ -507,7 +510,8 @@ function sansTeteDeFiche(nom: string): string[] {
 
 /**
  * Prénoms courants d'une fiche de personne qui bloquent seuls, parce qu'ils peuvent être son nom de famille.
- * - Capitales : le prénom écrit en capitales à côté d'un mot qui ne l'est pas (« MARTIN Paul »).
+ * - Capitales : le prénom écrit en capitales à côté d'un mot qui ne l'est pas (« MARTIN Paul »), jugé seulement quand
+ *   rien d'autre ne fait douter (reprise n° 5 du 23/12/2026 : avant, une mention en capitales levait le doute).
  * - Fiche « Prénom Nom » nue : deux mots pleins au plus, le dernier en fin de nom ; devant, une civilité ; entre eux, une
  *   initiale ou une particule ; un prénom composé relié par un trait d'union compte pour un mot (« Jean-Pierre Martin »).
  *   Le dernier mot plein tient la place du nom de famille (« Nathalie Martin », « Michel Simon » : « Nathalie » et
@@ -530,7 +534,6 @@ function prenomsNomsDeFamille(nom: string, prenoms: readonly MotEcrit[], propres
   const sigles = new Set(corps.filter((unite) => INITIALES.test(unite)).flatMap((unite) => motsDuNom(unite).map(({ mot }) => mot)))
   const pleins = [...prenoms, ...propres].filter(({ mot }) => !sigles.has(mot))
   const capitales = pleins.filter(({ affiche }) => enCapitales(affiche))
-  if (capitales.length > 0 && capitales.length < pleins.length) return new Set(prenoms.filter(({ affiche }) => enCapitales(affiche)).map(({ mot }) => mot))
   if (HORS_NOM.test(corps.join(' '))) return tous
   const estPlein = (mot: string) => poids(mot) === 'prénom' || poids(mot) === 'propre'
   // Unités du nom : ce que des espaces séparent (« Jean-Pierre », « L'Hostis » et « P. » en sont une chacun).
@@ -538,12 +541,40 @@ function prenomsNomsDeFamille(nom: string, prenoms: readonly MotEcrit[], propres
   const pleines = unites.filter((unite) => unite.some(estPlein))
   const accessoire = (unite: readonly string[]) => unite.length > 0 && unite.every((mot) => mot.length === 1 || PARTICULES_LUES.has(mot))
   if (unites.some((unite) => !unite.some(estPlein) && !accessoire(unite))) return tous
+  if (pleines.length > 2) return tous
+  // Reprise n° 5 du 23/12/2026 : les capitales ne sont un indice sûr qu'ici, une fois le doute écarté (« Paul Martin -
+  // LOT 12 », « Paul MARTIN et Marie Thomas » : la majuscule d'une mention ou d'un mot voisin ne dit rien du nom).
+  if (capitales.length > 0 && capitales.length < pleins.length) return new Set(prenoms.filter(({ affiche }) => enCapitales(affiche)).map(({ mot }) => mot))
   const derniere = unites.at(-1) ?? []
   if (pleines.length >= 2 && capitales.length === pleins.length) return tous
   // Nom de famille neutre en fin de fiche (« Anne Le », « Jean-Pierre Le ») : la règle des deux mots le garde.
   if (pleines.length <= 2 && derniere.length === 1 && NOMS_DE_FAMILLE_NEUTRES.has(derniere[0])) return new Set()
-  if (pleines.length > 2 || !derniere.some(estPlein)) return tous
+  if (!derniere.some(estPlein)) return tous
   return new Set(derniere.filter((mot) => tous.has(mot)))
+}
+
+/** Mots d'un lot que le cabinet écrit dans une fiche (« LOT 12 », « Bât. A », « APPT 3 »), repliés. */
+const MOTS_DE_LOT: ReadonlySet<string> = new Set('lot lots bat bt batiment appt apt appart appartement esc escalier etage'.split(' '))
+
+/** Ce qui suit le mot d'un lot : un numéro ou une lettre seule, après un point, « n° » ou « no » (« LOT 12 », « bât. A »). */
+const SUITE_DE_LOT = /^\.?\s*(?:n\s*°|no\.?|°)?\s*(?:\d|\p{L}(?!\p{L}))/u
+
+/**
+ * Mots d'un lot d'une fiche de personne qui ne bloquent pas seuls (reprise n° 5 du 23/12/2026) : chaque fois que la fiche
+ * l'écrit, le mot est suivi d'un numéro ou d'une lettre seule, et la fiche a au moins deux autres mots pleins (« Paul
+ * Martin - LOT 12 »). Sinon il peut être un nom (« Paul Lot », « Paul Lot - lot 12 », « Paul Lot 12 ») et il bloque. Il
+ * reste un mot de la fiche pour le reste du contrôle (doute, suites de deux mots).
+ */
+function motsDeLot(nom: string, pleins: readonly MotEcrit[]): Set<string> {
+  const ecrit = nom.normalize('NFKC')
+  const vus = new Map<string, boolean>()
+  for (const { 0: mot, index } of ecrit.matchAll(/\p{L}+/gu)) {
+    const [replie] = motsDe(mot)
+    if (!replie || !MOTS_DE_LOT.has(replie)) continue
+    vus.set(replie, (vus.get(replie) ?? true) && SUITE_DE_LOT.test(ecrit.slice(index + mot.length)))
+  }
+  const lots = new Set([...vus].filter(([, toujours]) => toujours).map(([mot]) => mot))
+  return pleins.filter(({ mot }) => !lots.has(mot)).length >= 2 ? lots : new Set()
 }
 
 /** Mentions et conjonctions d'une fiche (« et son épouse », « née », « & Fils ») : jamais un mot d'un nom de famille. */
@@ -615,8 +646,10 @@ function construire(repertoire: RepertoireNoms): Index {
     if (entier.length >= 2 && pleins.length > 0) index.entiers.set(entier[0], [...(index.entiers.get(entier[0]) ?? []), { mots: entier, affiche: nom.trim() }])
     // Mots qui bloquent seuls pour ce nom (cf. en-tête).
     let seuls: Set<string>
-    if (personne) seuls = new Set([...propres.map(({ mot }) => mot), ...prenomsNomsDeFamille(nom, prenoms, propres, poids)])
-    else if (fiche) {
+    if (personne) {
+      const lots = motsDeLot(nom, pleins)
+      seuls = new Set([...propres.map(({ mot }) => mot).filter((mot) => !lots.has(mot)), ...prenomsNomsDeFamille(nom, prenoms, propres, poids)])
+    } else if (fiche) {
       const designes = propres.length > 0 ? propres : prenoms.slice(-1)
       seuls = new Set(designes.length === 1 ? [designes[0].mot] : [])
     } else {

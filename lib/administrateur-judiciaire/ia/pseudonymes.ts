@@ -1007,20 +1007,13 @@ function construire(source: NomsConnus, imposes: readonly NomImpose[]): Repertoi
   // Reprise n° 3 du 23/12/2026 : pas non plus un mot que porte une personne de la base (copropriétaire « Nathalie Martin »
   // et prestataire « Martin » : « Martin a payé » devenait « Prestataire 1 a payé »), ni un prénom courant ou un mot-outil.
   // Dans ces cas de doute, rien n'est remplacé : le contrôle final refuse l'envoi.
-  // Reprise n° 4 du 23/12/2026 : le bénéficiaire d'un relevé ou la partie d'un sinistre qui est la même entreprise avec
-  // sa forme juridique ou son métier (« KONE SA », « Veolia Eau ») n'est pas une personne : le prestataire « Kone » reste
-  // remplacé. Le libellé compte pour une personne dès qu'il porte une civilité ou un autre mot (« Succession Kone »,
-  // « Kone Pierre »).
+  // Reprise n° 5 du 23/12/2026 : le mot que porte aussi un payeur, un bénéficiaire ou la partie d'un sinistre (« KONE
+  // SA », « TOTAL ENERGIES », « ORANGE ») reste un doute, même quand ce libellé est sans doute la même entreprise : rien ne
+  // distingue « Kone » de « Total » ou « Orange », qui sont aussi des mots ordinaires (« Total HT » était réécrit en
+  // « Prestataire 1 HT » par la reprise n° 4). Le contrôle final refuse l'envoi.
   const motsExacts = new Map<string, number>()
   const prestatairesConnus = [...imposes.filter(({ role }) => role === 'Prestataire').map(({ nom }) => nom), ...source.prestataires.filter(libre)]
-  const accessoireDeSociete = (mot: string) => /^\d+$/.test(mot) || FORMES_JURIDIQUES.has(mot) || MOTS_DE_METIER.has(mot) || PARTICULES.has(mot) || (mot.length === 1 && !CIVILITES.has(mot))
-  const unePersonne = (nom: string) => motsDe(nom).filter((mot) => !accessoireDeSociete(mot)).length !== 1
-  const nomsDesPersonnes = [
-    ...source.coproprietaires,
-    ...source.personnes,
-    ...source.complets.filter(({ role, nom }) => role !== 'Prestataire' && unePersonne(nom)).map(({ nom }) => nom),
-    ...imposes.filter(({ role }) => role !== 'Prestataire').map(({ nom }) => nom),
-  ]
+  const nomsDesPersonnes = [...source.coproprietaires, ...source.personnes, ...source.complets.map(({ nom }) => nom), ...imposes.filter(({ role }) => role !== 'Prestataire').map(({ nom }) => nom)]
   const motsDesPersonnes = new Set(nomsDesPersonnes.flatMap(motsDe))
   const motCourant = (mot: string) => MOTS_DE_METIER.has(mot) || PRENOMS_COURANTS.has(mot) || MOTS_OUTILS.has(mot)
   for (const nom of prestatairesConnus) {
