@@ -6,7 +6,7 @@
 // renvoyés qu'au propriétaire de la fiche, avec sa session : son tableau de bord les affiche dans l'agenda.
 // Le faux Supabase applique la liste de colonnes demandée, comme la base. Aucune donnée réelle.
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
 
 type Ligne = Record<string, unknown>
@@ -24,15 +24,21 @@ const h = vi.hoisted(() => {
   const from = (table: string) => {
     let colonnes: string[] = []
     const filtres: Array<[string, unknown]> = []
+    const minimums: Array<[string, string]> = []
+    let tri = ''
+    let maximum = Infinity
     const source = (): Ligne[] => (table === 'profiles_artisan' ? etat.fiches : table === 'artisan_absences' ? etat.absences : [])
     const lignes = () => source()
-      .filter((l) => filtres.every(([c, v]) => l[c] === v))
+      .filter((l) => filtres.every(([c, v]) => l[c] === v) && minimums.every(([c, v]) => String(l[c]) >= v))
+      .sort((a, b) => (tri ? String(a[tri]).localeCompare(String(b[tri])) : 0))
+      .slice(0, maximum)
       .map((l) => Object.fromEntries(colonnes.map((c) => [c, l[c] ?? null])))
     const q: Record<string, unknown> = {}
     q.select = (liste: string) => { colonnes = liste.split(',').map((c) => c.trim()); return q }
     q.eq = (c: string, v: unknown) => { filtres.push([c, v]); return q }
-    q.order = () => q
-    q.limit = () => q
+    q.gte = (c: string, v: string) => { minimums.push([c, v]); return q }
+    q.order = (c: string) => { tri = c; return q }
+    q.limit = (n: number) => { maximum = n; return q }
     q.single = async () => ({ data: lignes()[0] ?? null, error: null })
     q.then = (ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) => Promise.resolve({ data: lignes(), error: null }).then(ok, ko)
     return q
@@ -66,12 +72,18 @@ const DATES_SEULES = [
 ]
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-01T09:00:00Z'))
   h.etat.user = null
   h.etat.fiches = [{ id: FICHE, user_id: PROPRIETAIRE }]
   h.etat.absences = [
     { id: 'abs-1', artisan_id: FICHE, start_date: '2026-12-01', end_date: '2026-12-05', reason: 'Maladie', label: '', created_at: '2026-11-10T08:00:00Z' },
     { id: 'abs-2', artisan_id: FICHE, start_date: '2026-12-20', end_date: '2026-12-22', reason: 'Intervention devis', label: 'Marie Exemple - Rénovation salle de bain', created_at: '2026-11-12T08:00:00Z' },
   ]
+})
+
+afterEach(() => {
+  vi.useRealTimers()
 })
 
 describe('GET /api/artisan-absences — le public ne reçoit que les dates', () => {
@@ -100,13 +112,41 @@ describe('GET /api/artisan-absences — le public ne reçoit que les dates', () 
     expect(res.entetes.get('Cache-Control')).toBe(JAMAIS_EN_CACHE)
   })
 
+  it('cent absences passées ne cachent pas les prochaines : la fiche laissait réserver ces jours', async () => {
+    const passee = { artisan_id: FICHE, start_date: '2026-01-05', end_date: '2026-01-06' }
+    h.etat.absences.unshift(...Array.from({ length: 100 }, (_, i) => ({ ...passee, id: `passee-${i}` })))
+    expect((await lire()).json.data).toEqual(DATES_SEULES)
+  })
+
+  it('plus de cent absences à venir : les plus proches sont rendues', async () => {
+    const lointaine = { artisan_id: FICHE, start_date: '2027-06-01', end_date: '2027-06-02' }
+    h.etat.absences.unshift(...Array.from({ length: 100 }, (_, i) => ({ ...lointaine, id: `lointaine-${i}` })))
+    expect((await lire()).json.data?.slice(0, 2)).toEqual(DATES_SEULES)
+  })
+
+  // Une session expirée ne doit pas recevoir la liste filtrée : vide, elle effacerait l'agenda de son propriétaire.
+  it('jeton d’un autre compte, ou non reconnu : absences passées comprises', async () => {
+    vi.setSystemTime(new Date('2027-02-01T09:00:00Z'))
+    expect((await lire({ avecJeton: true })).json.data).toEqual(DATES_SEULES)
+    h.etat.user = { id: AUTRE_COMPTE }
+    expect((await lire({ avecJeton: true })).json.data).toEqual(DATES_SEULES)
+  })
+
+  it('une absence finie la veille en UTC est encore rendue : la journée n’est pas finie partout', async () => {
+    vi.setSystemTime(new Date('2026-12-06T00:30:00Z'))
+    expect((await lire()).json.data).toEqual(DATES_SEULES)
+    vi.setSystemTime(new Date('2026-12-07T00:30:00Z'))
+    expect((await lire()).json.data).toEqual([DATES_SEULES[1]])
+  })
+
   it('400 sans artisan_id', async () => {
     expect((await lire({ requete: '' })).status).toBe(400)
   })
 })
 
 describe('GET /api/artisan-absences — le propriétaire garde le détail de son agenda', () => {
-  it('avec sa session : motif et libellé renvoyés, réponse jamais mise en cache', async () => {
+  it('avec sa session : motif et libellé renvoyés, absences passées comprises, réponse jamais mise en cache', async () => {
+    vi.setSystemTime(new Date('2027-02-01T09:00:00Z'))
     h.etat.user = { id: PROPRIETAIRE }
     const res = await lire({ avecJeton: true })
     expect(res.status).toBe(200)

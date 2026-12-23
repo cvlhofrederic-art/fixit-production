@@ -620,6 +620,20 @@ describe('tableau de bord BTP — ce qu’un salarié ouvre par l’adresse', ()
     expect(proprietesRecues(mocks.etat, 'AiChatBot')?.avatarFixy).toBeUndefined()
   })
 
+  // Le navigateur gardait la réponse 40 s : l'écran et Fixy restaient sur les horaires d'avant (22/12/2026).
+  it('Fixy vient de changer les horaires : la page les relit sans le cache du navigateur', async () => {
+    await ouvrir(utilisateur('artisan'), { adresse: 'p=facture' })
+    await waitFor(() => expect(proprietesRecues(mocks.etat, 'AiChatBot')).toBeDefined())
+    const lectures = vi.fn(async () => Response.json({ data: [] }))
+    vi.stubGlobal('fetch', lectures)
+    try {
+      await act(async () => { await (proprietesRecues(mocks.etat, 'AiChatBot')?.onDataRefresh as () => Promise<void>)() })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    expect(lectures).toHaveBeenCalledWith(expect.stringMatching(/^\/api\/availability\?artisan_id=/), { cache: 'no-store' })
+  })
+
   it.each(DESIGNS)('design %s, compte de la société : chantiers modifiables, météo complète', async (design) => {
     choisirDesign(design)
     await ouvrir(utilisateur('pro_societe'), { adresse: 'p=chantiers' })

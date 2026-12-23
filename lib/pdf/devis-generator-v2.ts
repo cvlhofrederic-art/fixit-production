@@ -223,7 +223,7 @@ function formatUnitForPdf(unit: string, locale: 'fr' | 'pt' = 'fr'): string {
 }
 
 function cleanDescription(desc: string): string {
-  return desc.replace(/\[unit:[^\]]*\]/gi, '').replace(/\[min:[^\]]*\]/gi, '').replace(/\[max:[^\]]*\]/gi, '').replace(/\s{2,}/g, ' ').trim()
+  return desc.replace(/\[(?:unit|scope):[^\]]*\]/gi, '').replace(/\[min:[^\]]*\]/gi, '').replace(/\[max:[^\]]*\]/gi, '').replace(/\s{2,}/g, ' ').trim()
 }
 
 /** Normalise une adresse ALL CAPS venant de l'API BAN en Title Case lisible */

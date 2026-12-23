@@ -599,7 +599,7 @@ function BookingCard({ booking, onProof, onStatusChange, onMessages, trackingTok
           <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${getStatusColor(booking.status)}`}>
             {getStatusLabel(booking.status, t)}
           </span>
-          {booking.price_ttc && <span className="text-xs font-bold text-green-600">{formatPrice(booking.price_ttc)}</span>}
+          {!!booking.price_ttc && <span className="text-xs font-bold text-green-600">{formatPrice(booking.price_ttc)}</span>}
           <span className="text-gray-500 text-sm">{expanded ? '▲' : '▼'}</span>
         </div>
       </div>

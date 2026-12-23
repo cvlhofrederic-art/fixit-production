@@ -92,6 +92,26 @@ describe('encadré des rendez-vous en attente de validation : date lisible', () 
     cleanup()
   })
 
+  it('fiche d’une demande sans montant (« Sur devis », 0 en base) : ni ligne « Montant » ni « 0 » isolé (22/12/2026)', () => {
+    h.locale = 'fr'
+    monter(EN_ATTENTE, { ...EN_ATTENTE, id: 'f4', price_ttc: 80 })
+    expect(screen.getByText('Montant')).toBeInTheDocument()
+    const compteurs = screen.queryAllByText('0').length // chiffres clés de l'agenda à zéro
+    cleanup()
+    monter(EN_ATTENTE, { ...EN_ATTENTE, id: 'f5', price_ttc: 0 })
+    expect(screen.queryByText('Montant')).toBeNull()
+    expect(screen.queryAllByText('0')).toHaveLength(compteurs)
+    cleanup()
+  })
+
+  it('fiche d’une demande venue de la fiche publique : e-mail et téléphone du client entiers (22/12/2026)', () => {
+    h.locale = 'fr'
+    const notes = 'Client: Marie Exemple | Tel: 06.00.00.00.00 | Email: marie.exemple@exemple.test | Portail vert'
+    monter(EN_ATTENTE, { ...EN_ATTENTE, id: 'f6', notes })
+    for (const texte of ['Marie Exemple', '06.00.00.00.00', 'marie.exemple@exemple.test', 'Portail vert']) expect(screen.getByText(texte)).toBeInTheDocument()
+    cleanup()
+  })
+
   it('premier du mois : « 1er » en français, dans l’encadré et sur la fiche ; « 1 » en portugais', () => {
     const PREMIER = { ...EN_ATTENTE, id: 'p3', booking_date: '2027-01-01' }
     h.locale = 'fr'

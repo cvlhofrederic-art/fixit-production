@@ -1945,7 +1945,8 @@ function DashboardPage() {
             // Refresh all data after Fixy executes server-side actions
             const [availRes, svcRes, bkRes, dsRes, absRes] = await Promise.all([
               // Créneaux, prestations par jour et absences : ceux de la fiche affichée (la société pour un compte invité).
-              fetch(`/api/availability?artisan_id=${ficheAgenda ?? artisan.id}`),
+              // Sans cache : le navigateur rendait les horaires d'avant le changement que Fixy vient de faire.
+              fetch(`/api/availability?artisan_id=${ficheAgenda ?? artisan.id}`, { cache: 'no-store' }),
               supabase.from('services').select('*').eq('artisan_id', artisan.id).order('created_at'),
               // Historique complet (paginé, borné) — parité avec le chargement
               // initial, sinon le refresh Fixy re-tronquerait CA/compteurs.
