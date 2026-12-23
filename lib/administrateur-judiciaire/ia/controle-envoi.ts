@@ -612,13 +612,13 @@ function prenomsNomsDeFamille(nom: string, prenoms: readonly MotEcrit[], propres
 }
 
 /**
- * Reprise n° 2 du contrôle adverse (M2) : prénoms courants (`PRENOMS_COURANTS`) qui sont aussi des noms de famille
- * répandus en France, repliés : ceux des cent premiers noms de famille (« Martin », « Denis », « Marie », « Lucas »,
- * « Gérard », « Roger », « Philippe », « Guillaume »), et, ajoutés à la reprise n° 3 (R5), d'autres prénoms courants
- * portés aussi comme noms de famille (« Louis », « Charles », « Adam », « Hervé », « Julien », « Daniel », « Rémy »,
- * « Antoine »). « Henri » : le nom de famille répandu s'écrit « Henry », qui n'est pas un prénom de la liste et bloque
- * seul comme tout mot propre ; « Henri » reste, porté aussi comme nom de famille. Ni « Pierre », ni « Jean », ni
- * « Clément », ni « Olivier » : ce sont aussi des mots ordinaires (« une pierre », « un jean », « un hiver clément »).
+ * Prénoms courants (`PRENOMS_COURANTS`) qui sont aussi parmi les deux cents noms de famille les plus répandus en France
+ * (rang dans la liste de la base « cabinet » du corpus de tests), repliés. Reprise n° 2 du contrôle adverse (M2) :
+ * quinze, de « Martin » (1er) à « Mathieu » (48e). Reprise n° 3 (R5) : de « Denis » (53e) à « Guillaume » (99e), puis de
+ * « Louis » (111e) à « Antoine » (188e). « Henri » : le nom de famille répandu s'écrit « Henry » (46e), qui n'est pas un
+ * prénom de la liste et bloque seul comme tout mot propre ; « Henri » reste, porté aussi comme nom de famille. Ni
+ * « Pierre », ni « Jean », ni « Clément », ni « Olivier » : ce sont aussi des mots ordinaires (« une pierre », « un
+ * jean », « un hiver clément », « un olivier »).
  */
 const PRENOMS_NOMS_DE_FAMILLE: ReadonlySet<string> = new Set(
   `martin bernard thomas robert richard laurent simon michel david vincent andre francois nicolas henri mathieu denis marie lucas gerard roger
