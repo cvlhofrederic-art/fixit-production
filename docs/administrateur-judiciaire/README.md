@@ -516,9 +516,11 @@ Règles à tenir :
   phrases avec une base de cabinet de deux cents noms (reprise n° 5). Ces mesures sont figées par des tests (L14). Ce que les deux étapes ne voient pas y est écrit comme limite attendue, avec son numéro
   ci-dessous : une limite levée ou une fuite nouvelle fait échouer le corpus. Le corpus ne prouve rien sur une forme
   qu'il n'engendre pas. Durées : un essai tient le corpus d'envoi sans fenêtre sous 60 s et le corpus du module sous
-  40 s ; ces bornes ont été dépassées sur le poste de développement chargé (le 23/12/2026, 72 s pour la première, au-delà
-  de 40 s pour la seconde ; de 29 à 52 s mesurées pour le corpus d'envoi, même code, selon la charge), et l'écart n'est pas tranché (suite
-  entière du module non relancée sur `3325928e2`). Le passage avec la fenêtre n'a pas de borne de durée (environ 85 s).
+  40 s ; ces bornes ont été dépassées sur le poste de développement chargé (le 23/12/2026, 72 s pour la première ; 53 s
+  dans un lot de treize fichiers et 58 à 64 s lancé seul pour la seconde). Ce n'est pas un effet du contrôle adverse :
+  en alternant le contrôle final d'avant (`a3780c2dc`) et celui d'après sur le même poste, le corpus du module prend
+  58 s dans les deux cas. Les bornes ne sont pas élargies ; la suite entière du module n'est pas relancée sur
+  `3325928e2`. Le passage avec la fenêtre n'a pas de borne de durée (environ 85 s).
 - Sabotage (`ia-envoi-sabotage.test.tsx`) : le contrôle final est rendu muet, tout le reste est réel ; plus de la
   moitié des formes « jamais en clair » partent alors en clair. Si cet essai échoue, le corpus ne garde plus le contrôle
   final.
