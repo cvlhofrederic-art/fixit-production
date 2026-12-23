@@ -26,7 +26,7 @@ import {
 import { grafo, noFilAriane, noServicoLocal, noServicoRegional, noWebPage, areaServidaPt } from '@/lib/seo/pt-schemas'
 import { ENTITE_PT, ADRESSE_PT_TEXTE, TELEFONE_PT_TEXTE } from '@/lib/seo/entite-pt'
 import { FICHIERS_SITEMAP_PT, comAuditoriaSeo, comPrecosSemFonte, sitemapsPt, urlsFichiersSitemapPt, dataLote1, dataLigacoesConcelho, dataLigacoesGrelhaConcelho, comChantiersGrelha, comFotosEquipa, type GroupeSitemapPt } from '@/lib/sitemap-pt-pages'
-import { DATA_AUDITORIA_SEO, DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_CORRECOES_FAQ, DATA_FASE_1, DATA_FASE_2, DATA_FASE_3, DATA_FASE_3_LOT_1, DATA_FONTES_BLOG, DATA_LIGACOES_DISTRITO, DATA_PAGINAS_AGUEDA, DATA_PONTE_DE_LIMA, DATA_PRECO_CAPOTO, DATA_PRECOS_PINTOR, DATA_PRECOS_SEM_FONTE, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS, DATAS_PT } from '@/lib/seo/pt-datas'
+import { DATA_AUDITORIA_SEO, DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_CORRECOES_FAQ, DATA_FASE_1, DATA_FASE_2, DATA_FASE_3, DATA_FASE_3_LOT_1, DATA_FONTES_BLOG, DATA_LIGACOES_DISTRITO, DATA_PAGINAS_AGUEDA, DATA_PONTE_DE_LIMA, DATA_PRECO_CAPOTO, DATA_PRECOS_PINTOR, DATA_PRECOS_SEM_FONTE, DATA_REGRAS_DIREITO, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS, DATAS_PT } from '@/lib/seo/pt-datas'
 import { SERVICOS_DISTRITO, cobreDistrito, dataLigacoesServicos, servicosDistritoLigados, servicosDistritoRelacionados } from '@/lib/data/pt-servicos-distrito'
 import { SERVICOS_CONCELHO } from '@/lib/data/pt-servicos-concelho'
 
@@ -667,11 +667,13 @@ describe('1.1 sitemaps PT', () => {
     // (titre au nouveau qualificatif).
     // Prix sans source retirés ensuite (DATA_PRECOS_SEM_FONTE, plus récente ou égale) : une page de l'audit qui a aussi
     // perdu des prix porte cette date-là. Les pages de l'audit se lisent donc dans comAuditoriaSeo (date vide : la date de
-    // l'audit si la page a changé ce jour-là), et leur date dans le sitemap se vérifie à part, page par page.
+    // l'audit si la page a changé ce jour-là), et leur date dans le sitemap se vérifie à part, page par page. Le simulateur a
+    // changé encore après (avantages fiscaux de sa FAQ, DATA_REGRAS_DIREITO).
     const g = sitemapsPt(BASE)
+    const dateFinale = (c: string) => c === '/pt/simulador-orcamento/' ? DATA_REGRAS_DIREITO : comPrecosSemFonte(c, DATA_AUDITORIA_SEO)
     const datees = (liste: ReturnType<typeof sitemapsPt>['servicos']) => {
       const chemins = liste.map((u) => u.url.replace(BASE, '')).filter((c) => comAuditoriaSeo(c, '') === DATA_AUDITORIA_SEO)
-      for (const c of chemins) expect(liste.find((u) => u.url === `${BASE}${c}`)?.lastModified, c).toBe(comPrecosSemFonte(c, DATA_AUDITORIA_SEO))
+      for (const c of chemins) expect(liste.find((u) => u.url === `${BASE}${c}`)?.lastModified, c).toBe(dateFinale(c))
       return chemins.sort((a, b) => a.localeCompare(b))
     }
     expect(datees(g.servicos)).toHaveLength(211)
@@ -725,13 +727,13 @@ describe('1.1 sitemaps PT', () => {
     for (const path of ['/pt/', '/pt/como-funciona/', '/pt/condominio/', '/pt/mercados/publicar/']) {
       expect(dateDe(path), path).toBe(DATA_AUDITORIA_SEO)
     }
-    for (const path of ['/pt/mapa-do-site/', '/pt/simulador-orcamento/']) expect(dateDe(path), path).toBe(DATA_PRECOS_SEM_FONTE)
+    expect(dateDe('/pt/mapa-do-site/')).toBe(DATA_PRECOS_SEM_FONTE)
     expect(dateDe('/pt/servicos/')).not.toBe(DATA_AUDITORIA_SEO)
     // Le libellé « Guias de preços » de /pt/servicos/ (lien vers /pt/precos/) ne la date pas.
     expect(dateDe('/pt/servicos/')).not.toBe(DATA_PRECOS_SEM_FONTE)
-    for (const path of ['/pt/profissionais-verificados/', '/pt/especialidades/']) {
-      expect(dateDe(path), path).toBe(DATA_FASE_3)
-    }
+    expect(dateDe('/pt/profissionais-verificados/')).toBe(DATA_FASE_3)
+    // TVA à 6 % et exonération d’IMI dites sous condition (pt-regras-direito.test.ts).
+    for (const path of ['/pt/especialidades/', '/pt/simulador-orcamento/']) expect(dateDe(path), path).toBe(DATA_REGRAS_DIREITO)
     // Guides canalizador et eletricista réécrits en phase 3 ; /pt/precos/pintor/ : prix de façade retirés (décision du
     // propriétaire du 23/10/2026), puis phrase qui situe la page renovação de fachadas dans les trois distritos (28/10/2026) ;
     // /pt/precos/ : carte pintor passée de 9 à 8 services le 23/10/2026. Puis tous les tableaux de prix retirés (décision du
