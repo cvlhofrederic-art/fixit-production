@@ -868,7 +868,7 @@ const ETENDUE_MAX = 6
  * en entier, aucun mot du nom ne reste à côté du pseudonyme. Un mot à l'abri arrête l'extension ; un mot qui n'est pas
  * plein (« le », une initiale) n'est gardé que devant un mot plein du même nom (« Le Galloudec », pas « le matin »).
  */
-function etendue(mots: readonly string[], abri: readonly number[], premier: number, dernier: number, index: Index): [number, number] {
+function etendue(mots: readonly string[], abri: readonly number[], premier: number, dernier: number, index: Index): { bornes: [number, number]; retenus: number[] } {
   const nomsDe = (j: number) => index.mots.get(mots[j])?.noms
   let retenus: number[] = [...(nomsDe(premier) ?? [])]
   for (let j = premier + 1; j <= dernier; j++) retenus = retenus.filter((nom) => nomsDe(j)?.has(nom))
@@ -885,18 +885,24 @@ function etendue(mots: readonly string[], abri: readonly number[], premier: numb
       }
     }
   }
-  return bornes
+  return { bornes, retenus }
 }
 
-function lire(suite: Suite, index: Index, trouves: Map<string, MotEnCause>): void {
+/**
+ * Lit une suite. `nomsDesSuites`, s'il est fourni : graphie écrite de chaque suite signalée → numéros des noms qui
+ * portent tous ses mots.
+ */
+function lire(suite: Suite, index: Index, trouves: Map<string, MotEnCause>, nomsDesSuites?: Map<string, Set<number>>): void {
   const { mots, traits } = suite
   const abri = abrites(mots, index)
   /** Signalement des mots `premier` à `dernier` de la suite. Doublon : même règle, même mot, même graphie écrite. */
   const signaler = (mot: string, regle: MotEnCause['regle'], premiers: number, derniers: number, secondaire = false, lu?: string) => {
-    const [premier, dernier] = regle === 'suite' ? etendue(mots, abri, premiers, derniers, index) : [premiers, derniers]
+    const { bornes, retenus } = regle === 'suite' ? etendue(mots, abri, premiers, derniers, index) : { bornes: [premiers, derniers], retenus: [] }
+    const [premier, dernier] = bornes
     const debut = suite.debuts[premier]
     const fin = suite.fins[dernier]
     const ecrit = suite.source.slice(debut, fin)
+    if (nomsDesSuites && regle === 'suite') nomsDesSuites.set(ecrit, new Set([...(nomsDesSuites.get(ecrit) ?? []), ...retenus]))
     const cle = `${regle}\u0000${mot}\u0000${ecrit}`
     const connu = trouves.get(cle)
     if (connu && (secondaire || !connu.secondaire)) return
@@ -977,7 +983,13 @@ const AUCUNE_CLE: ReadonlySet<string> = new Set()
  * signaler. L'appelant ne laisse pas partir l'envoi tant qu'un signalement bloque (`bloque`).
  * Lève une erreur (sans aucun nom) si `valeur` est plus profonde que ce que le contrôle lit : l'appelant refuse l'envoi.
  */
-export function motsEnCause(repertoire: RepertoireNoms, valeur: unknown, { clesDuCode = AUCUNE_CLE, citees, admis: graphiesAdmises = AUCUNE_CLE }: OptionsControle = {}): MotEnCause[] {
+export function motsEnCause(repertoire: RepertoireNoms, valeur: unknown, options: OptionsControle = {}): MotEnCause[] {
+  const graphiesAdmises = options.admis ?? AUCUNE_CLE
+  return [...parcourir(repertoire, valeur, options).values()].filter(({ regle, ecrit }) => regle === 'suite' || !graphiesAdmises.has(ecrit))
+}
+
+/** Lecture de `motsEnCause` : signalements par clé ; `nomsDesSuites` rempli comme par `lire`. */
+function parcourir(repertoire: RepertoireNoms, valeur: unknown, { clesDuCode = AUCUNE_CLE, citees }: OptionsControle, nomsDesSuites?: Map<string, Set<number>>): Map<string, MotEnCause> {
   const index = indexDe(repertoire)
   const trouves = new Map<string, MotEnCause>()
   const replies: MotsReplies = new Map()
@@ -994,10 +1006,48 @@ export function motsEnCause(repertoire: RepertoireNoms, valeur: unknown, { clesD
     return juge
   }
   for (const texte of textes(valeur, clesDuCode)) {
-    for (const suite of lectures(texte, replies)) lire(suite, index, trouves)
+    for (const suite of lectures(texte, replies)) lire(suite, index, trouves, nomsDesSuites)
     const relu = citees?.(texte, admis) ?? texte
     if (relu === texte) continue
-    for (const suite of lectures(relu, replies)) lire(suite, index, trouves)
+    for (const suite of lectures(relu, replies)) lire(suite, index, trouves, nomsDesSuites)
   }
-  return [...trouves.values()].filter(({ regle, ecrit }) => regle === 'suite' || !graphiesAdmises.has(ecrit))
+  return trouves
+}
+
+/**
+ * Reprise du contrôle adverse du 23/12/2026 (M-A) : mots pleins (repliés) des noms qui portent une suite signalée dans
+ * `valeur` sous l'une des graphies `ecrits` (« Duffour, Jean » → « jean », « duffour » ; « Anne Sophie » d'un payeur →
+ * « anne », « sophie », « galloudec »). Ni les mentions ni les fonctions d'une fiche (« lot », « syndic ») : elles ne
+ * désignent personne. L'envoi les cherche ensuite dans le texte remplacé (`motsLisibles`).
+ */
+export function motsDesSuites(repertoire: RepertoireNoms, valeur: unknown, ecrits: ReadonlySet<string>, options: OptionsControle = {}): Set<string> {
+  const index = indexDe(repertoire)
+  const nomsDesSuites = new Map<string, Set<number>>()
+  parcourir(repertoire, valeur, options, nomsDesSuites)
+  const mots = new Set<string>()
+  for (const [ecrit, noms] of nomsDesSuites) {
+    if (!ecrits.has(ecrit)) continue
+    for (const numero of noms) for (const { mot, plein } of index.motsDuNom[numero]) if (plein && !MENTIONS_DE_FICHE.has(mot)) mots.add(mot)
+  }
+  return mots
+}
+
+/**
+ * Mots de `mots` (repliés, au singulier ou au pluriel) qui se lisent encore dans `valeur`, sous chacune des lectures du
+ * contrôle final (invisibles retirés, NFKC — ponctuation pleine chasse comprise —, espace insécable, entités, balises,
+ * octets d'une adresse web, mots collés coupés à leur majuscule), hors d'un nom protégé ; rendus tels qu'ils sont écrits.
+ */
+export function motsLisibles(repertoire: RepertoireNoms, valeur: unknown, mots: ReadonlySet<string>, { clesDuCode = AUCUNE_CLE }: OptionsControle = {}): string[] {
+  if (mots.size === 0) return []
+  const index = indexDe(repertoire)
+  const lus = new Set<string>()
+  for (const texte of textes(valeur, clesDuCode)) {
+    for (const { mots: lesMots, source, debuts, fins } of lectures(texte)) {
+      const abri = abrites(lesMots, index)
+      for (const [i, mot] of lesMots.entries()) {
+        if (!abri[i] && (mots.has(mot) || (mot.endsWith('s') && mots.has(mot.slice(0, -1))))) lus.add(source.slice(debuts[i], fins[i]))
+      }
+    }
+  }
+  return [...lus]
 }

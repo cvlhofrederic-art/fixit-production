@@ -1172,14 +1172,115 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
     expect(retablir('Personne 1')).toBe('Anne, Sophie, Le, Galloudec')
   })
 
-  it('contrôle adverse : une suite qui ne peut pas être récrite à sa place (texte encodé, balise) est refusée sans ouvrir la fenêtre', async () => {
-    const { espion } = espionnerFetch()
-    for (const message of ['Ondine%20Kervaliec doit 300 €', 'Ondine&#32;Kervaliec doit 300 €', 'Ondine&nbsp;Kervaliec doit 300 €', 'Ondine<br>Kervaliec doit 300 €']) {
+  // Reprise du contrôle adverse (M-A) : le refus d'une suite absente « telle quelle » du corps est retiré ; seul compte ce
+  // qui partirait. Un nom que le remplacement récrit en entier part (deux pseudonymes quand le séparateur est une entité
+  // ou une balise, limite écrite) ; sinon l'envoi est refusé, sans fenêtre quand aucune réponse ne le laisserait partir.
+  it('contrôle adverse : une suite écrite avec un séparateur encodé ou une balise part récrite en entier, ou l’envoi est refusé sans ouvrir la fenêtre — jamais un mot du nom en clair', async () => {
+    const { appels } = espionnerFetch()
+    const issues: Record<string, string | null> = {}
+    for (const message of ['Ondine%20Kervaliec doit 300 €', 'Ondine&#32;Kervaliec doit 300 €', 'Ondine&nbsp;Kervaliec doit 300 €', 'Ondine<br>Kervaliec doit 300 €', 'Ondine%0AKervaliec doit 300 €']) {
       const confirmer = trancher('nom')
+      const avant = appels.length
       const erreur = await echec(posterIA('agent', { agent: 'lea', message }, { confirmer }))
-      expect(erreur, message).toBeInstanceOf(ErreurPreparationLocale)
-      expect(confirmer, message).not.toHaveBeenCalled()
+      issues[message] = appels.length > avant ? String(appels.at(-1)?.corps.message) : null
+      if (issues[message] === null) {
+        expect(erreur, message).toBeInstanceOf(ErreurPreparationLocale)
+        expect(confirmer, message).not.toHaveBeenCalled()
+      }
     }
-    expect(espion).not.toHaveBeenCalled()
+    expect(issues).toEqual({
+      'Ondine%20Kervaliec doit 300 €': 'Copropriétaire 1 doit 300 €',
+      'Ondine&#32;Kervaliec doit 300 €': 'Copropriétaire 1 doit 300 €',
+      'Ondine&nbsp;Kervaliec doit 300 €': 'Copropriétaire 1&nbsp;Copropriétaire 1 doit 300 €',
+      'Ondine<br>Kervaliec doit 300 €': 'Copropriétaire 1<br>Copropriétaire 1 doit 300 €',
+      'Ondine%0AKervaliec doit 300 €': null,
+    })
+  })
+
+  /** Canaux de texte d'un envoi : question, tâche de la base, conversation, fil d'un courriel (Alfredo), devis collé. */
+  const CANAUX_DE_TEXTE: ReadonlyArray<readonly [string, (texte: string) => readonly ['agent' | 'outils', Record<string, unknown>]]> = [
+    ['question', (texte) => ['agent', { agent: 'lea', message: texte }]],
+    ['tâche', (texte) => ['agent', { agent: 'lea', message: 'Et ensuite ?', contexte: { taches: [{ libelle: texte }] } }]],
+    ['conversation', (texte) => ['agent', { agent: 'lea', message: 'Et ensuite ?', historique: [{ role: 'assistant', content: texte }] }]],
+    ['courriel', (texte) => ['agent', { agent: 'alfredo', message: `Rédige une réponse.\n\nFil :\n${texte}` }]],
+    ['devis', (texte) => ['outils', { tache: 'analyse-devis', dateDuJour: '2026-06-04', texte: `Client : ${texte}` }]],
+  ]
+
+  it('reprise du contrôle adverse (M-A) : ponctuation de compatibilité entre deux mots d’un nom (« ， », « ／ ») — aucun mot du nom ne part, ni fenêtre sans issue, dans chaque canal, fenêtre ou mémoire (C5)', async () => {
+    await coproprietaire('cp6', 'Jean Duffour')
+    await coproprietaire('cp7', 'Claire Moreau')
+    oublierNomsConnus()
+    const { appels } = espionnerFetch()
+    const constats: string[] = []
+    for (const [texte, secrets] of [
+      ['Duffour， Jean a appelé.', ['duffour', 'jean']],
+      ['Claire／Moreau a écrit.', ['claire', 'moreau']],
+      ['PETIT， Rose doit 300 €.', ['petit', 'rose']],
+    ] as const) {
+      for (const [canal, envoi] of CANAUX_DE_TEXTE) {
+        const [route, corps] = envoi(texte)
+        // Graphies que la fenêtre montrerait, gardées « C'est un nom » plus tôt dans la discussion.
+        let vues: string[] = []
+        await echec(posterIA(route, corps, { confirmer: async (doutes) => ((vues = doutes.map(({ ecrit }) => ecrit)), null) }))
+        for (const [mode, options] of [
+          ['fenêtre', { confirmer: trancher('nom') }],
+          ['mémoire', { confirmer: trancher('nom'), memoire: new Map<string, ChoixNom>(vues.map((ecrit) => [ecrit, 'nom'])) }],
+        ] as const) {
+          const avant = appels.length
+          const erreur = await echec(posterIA(route, corps, options))
+          for (const secret of partisEnClair(appels, avant, secrets)) constats.push(`${canal}, ${mode} : « ${secret} » parti — ${JSON.stringify(appels.at(-1)?.corps)}`)
+          if (appels.length === avant && !(erreur instanceof ErreurPreparationLocale)) constats.push(`${canal}, ${mode} : rejet inattendu`)
+          // Jamais une fenêtre dont toute réponse fait refuser l'envoi : le refus est décidé avant.
+          if (appels.length === avant && options.confirmer.mock.calls.length > 0) constats.push(`${canal}, ${mode} : fenêtre sans issue pour « ${texte} »`)
+        }
+      }
+    }
+    expect(constats).toEqual([])
+  })
+
+  it('reprise du contrôle adverse (M-A) : mot de liaison entre le prénom et le nom (« épouse », « née », « (née », « et », « ou », « dit », « veuve », « ép. », initiale) — aucun mot du nom ne part, procès-verbal compris', async () => {
+    await poser('ecritures', { id: 'e2', journalId: 'j1', libelle: 'VIR', releve: { releveId: 'r1', payeur: 'MME LE GALLOUDEC ANNE SOPHIE', beneficiaire: null } })
+    oublierNomsConnus()
+    const { appels } = espionnerFetch()
+    const secrets = ['anne', 'sophie', 'galloudec']
+    const constats: string[] = []
+    const envois: Array<readonly ['agent' | 'outils', Record<string, unknown>]> = [
+      ...['épouse', 'née', '(née', 'et', 'ou', 'dit', 'veuve', 'ép.'].map((liaison) => ['agent', { agent: 'lea', message: `Virement reçu de Anne Sophie, ${liaison} Le Galloudec.` }] as const),
+      ['agent', { agent: 'lea', message: 'Virement reçu de Anne Sophie, épouse Le Galloudec.' }],
+      ['agent', { agent: 'lea', message: 'Virement reçu de Anne Sophie née Le Galloudec ce matin.' }],
+      ['agent', { agent: 'lea', message: 'Virement reçu de Anne Sophie, L. Galloudec.' }],
+      ['outils', { tache: 'redaction-pv', copropriete: 'Résidence X', dateDuJour: '2026-06-04', resolutions: ['Présente : Anne Sophie née Le Galloudec'], contexte: { mandat: { motif: 'Carence' } } }],
+    ]
+    for (const [route, corps] of envois) {
+      for (const options of [{ confirmer: trancher('nom') }, { confirmer: trancher('nom'), memoire: new Map<string, ChoixNom>([['Anne Sophie', 'nom']]) }]) {
+        const avant = appels.length
+        await echec(posterIA(route, corps, options))
+        for (const secret of partisEnClair(appels, avant, secrets)) constats.push(`« ${secret} » parti — ${JSON.stringify(appels.at(-1)?.corps)}`)
+      }
+    }
+    expect(constats).toEqual([])
+  })
+
+  it('reprise du contrôle adverse (M-A) : nom collé à un mot ou suivi d’un signe (« OndineKervaliec », « Kervaliec™ », « Le.Goﬃc », « Le_Minh2026 ») — « C’est un nom » le récrit en entier, l’envoi part (plus de fenêtre sans issue)', async () => {
+    await coproprietaire('cp8', 'Sylvie Robert')
+    await coproprietaire('cp9', 'Minh Lê')
+    await poser('prestataires', { id: 'pr2', nom: 'Le Goffic SARL', metier: 'Maçon', ville: 'Rocheville', siret: '' })
+    oublierNomsConnus()
+    const { appels } = espionnerFetch()
+    const constats: string[] = []
+    for (const [message, secrets] of [
+      ['Relance vers OndineKervaliec envoyée hier.', ['ondine', 'kervaliec']],
+      ['Facture OndineKervaliec.pdf', ['ondine', 'kervaliec']],
+      ['Facture SylvieRobert.pdf', ['sylvie', 'robert']],
+      ['Relance vers Kervaliec™ envoyée hier.', ['kervaliec']],
+      ['Relance vers Le.Goﬃc envoyée hier.', ['goffic', 'goﬃc']],
+      ['Relance vers M. Le_Minh2026 envoyée hier.', ['minh']],
+    ] as const) {
+      const avant = appels.length
+      const erreur = await echec(posterIA('agent', { agent: 'lea', message }, { confirmer: trancher('nom') }))
+      if (appels.length === avant) constats.push(`refusé : ${message} (${String(erreur)})`)
+      for (const secret of partisEnClair(appels, avant, secrets)) constats.push(`« ${secret} » parti — ${String(appels.at(-1)?.corps.message)}`)
+    }
+    expect(constats).toEqual([])
   })
 })

@@ -43,7 +43,7 @@
  * de famille (fiche « Prénom Nom » ; sinon il bloque), un nom collé en minuscules à un mot étranger, un nom absent de la
  * base et cité sans civilité.
  */
-import { bloque, extraitAutour, motsDe, motsEnCause, type MotEnCause, type OptionsControle } from '@/lib/administrateur-judiciaire/ia/controle-envoi'
+import { bloque, extraitAutour, motsDe, motsDesSuites, motsEnCause, motsLisibles, type MotEnCause, type OptionsControle } from '@/lib/administrateur-judiciaire/ia/controle-envoi'
 import { lireNomsConnus } from '@/lib/administrateur-judiciaire/db/noms-connus'
 import {
   completerRepertoire,
@@ -433,41 +433,125 @@ function doutesDe(ecrit: string, signales: readonly Signale[]): Doute[] {
   })
 }
 
+/** Refus d'une préparation, avec les graphies encore signalées dans le corps qui partirait. */
+interface Refus {
+  refus: ErreurPreparationLocale
+  signalees: ReadonlySet<string>
+}
+
 /**
- * Corps prêt à partir, ou doutes à faire trancher. Les graphies tranchées « mot ordinaire » ne sont plus signalées ;
- * celles tranchées « C'est un nom » et lues dans ce corps sont remplacées (second passage), puis le corps qui partirait
- * est contrôlé de nouveau. Refus : un nom complet lisible, ou une graphie déjà tranchée encore signalée (« C'est un nom »
- * impossible à récrire à sa place, C5 ; deux mots d'un même nom tranchés « mot ordinaire », C3).
+ * Corps prêt à partir, doutes à faire trancher, ou refus. Les graphies tranchées « mot ordinaire » ne sont plus
+ * signalées ; celles tranchées « C'est un nom » et lues dans ce corps sont remplacées à leur place (second passage),
+ * puis le corps qui partirait est contrôlé de nouveau. Refus : un nom complet lisible, ou une graphie déjà tranchée
+ * encore signalée (« C'est un nom » impossible à récrire à sa place, C5 ; deux mots d'un même nom tranchés « mot
+ * ordinaire », C3).
  * Contrôle adverse du 23/12/2026 :
  * - une graphie tranchée « mot ordinaire » faite des mots d'une suite signalée (deux mots d'un même nom) que la personne
  *   a tranchée « C'est un nom » n'est plus admise pour cet envoi : elle est remplacée avec la suite, partout où elle est
- *   écrite telle quelle (sinon elle partirait à côté du pseudonyme) ; la mémoire garde le choix de la personne ;
- * - une graphie à remplacer (« C'est un nom », ou suite, qui n'admet que cette réponse) qui ne figure pas telle quelle
- *   dans le corps (lue après décodage, balises ou points retirés) ne peut pas être récrite à sa place : refus (C5), avant
- *   la fenêtre pour une suite.
+ *   écrite telle quelle (sinon elle partirait à côté du pseudonyme) ; la mémoire garde le choix de la personne.
+ * Reprise du contrôle adverse (M-A) : après le second passage, dans chaque chaîne RÉELLEMENT postée où une suite tranchée
+ * « C'est un nom » (dans la fenêtre ou plus tôt) était écrite, aucun mot plein de ce nom ne doit rester lisible, près du
+ * pseudonyme ou ailleurs dans la chaîne (« Copropriétaire 1， Jean », « Personne 1, épouse Le Galloudec ») : sinon refus
+ * (C5), sans fenêtre de plus. Ce contrôle remplace celui de la graphie écrite « telle quelle » avant le remplacement,
+ * qui refusait aussi un nom que le remplacement récrit en entier (« OndineKervaliec », « Kervaliec™ »).
  */
-function preparer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms, nomsEcran: readonly string[], choix: ChoixNoms): Preparation {
+function essayer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms, nomsEcran: readonly string[], choix: ChoixNoms): Preparation | Refus {
   let admis = new Set([...choix].filter(([, choisi]) => choisi === 'ordinaire').map(([ecrit]) => ecrit))
   let essai = passer(corps, repertoireBase, nomsEcran, [], admis)
   const suites = essai.signales.filter(({ regle }) => regle === 'suite')
-  const motsDesSuites = new Set(suites.filter(({ ecrit }) => choix.get(ecrit) === 'nom').flatMap(({ ecrit }) => motsDe(ecrit)))
+  const motsDesSuitesTranchees = new Set(suites.filter(({ ecrit }) => choix.get(ecrit) === 'nom').flatMap(({ ecrit }) => motsDe(ecrit)))
   const forcees = [...admis].filter((ecrit) => {
     const mots = motsDe(ecrit)
-    return mots.length > 0 && mots.every((mot) => motsDesSuites.has(mot)) && !suites.some((suite) => suite.ecrit === ecrit)
+    return mots.length > 0 && mots.every((mot) => motsDesSuitesTranchees.has(mot)) && !suites.some((suite) => suite.ecrit === ecrit)
   })
   if (forcees.length > 0) {
     admis = new Set([...admis].filter((ecrit) => !forcees.includes(ecrit)))
     essai = passer(corps, repertoireBase, nomsEcran, [], admis)
   }
-  const aRecrire = essai.signales.filter(({ regle, ecrit }) => regle === 'suite' || choix.get(ecrit) === 'nom' || forcees.includes(ecrit))
-  const textes = aRecrire.length > 0 ? textesDuCorps(essai.corps) : []
-  if (aRecrire.some(({ ecrit }) => !textes.some((texte) => endroits(texte, ecrit).length > 0))) throw refusDe(essai.signales)
-  const formesChoisies = aRecrire.filter(({ ecrit }) => choix.get(ecrit) === 'nom' || forcees.includes(ecrit)).map(({ ecrit, mot }) => ({ ecrit, mot }))
-  if (formesChoisies.length > 0) essai = passer(corps, repertoireBase, nomsEcran, formesChoisies, admis)
-  const { signales } = essai
-  if (essai.resteUnNom || signales.some(({ ecrit }) => choix.has(ecrit))) throw refusDe(signales)
-  if (signales.length === 0) return { corps: essai.corps, retablir: essai.retablir }
-  return { doutes: doutesDe(essai.corps, signales), refus: refusDe(signales) }
+  const formesChoisies = essai.signales.filter(({ ecrit }) => choix.get(ecrit) === 'nom' || forcees.includes(ecrit)).map(({ ecrit, mot }) => ({ ecrit, mot }))
+  const final = formesChoisies.length > 0 ? passer(corps, repertoireBase, nomsEcran, formesChoisies, admis) : essai
+  const suitesTranchees = new Set(essai.signales.filter(({ regle, ecrit }) => regle === 'suite' && choix.get(ecrit) === 'nom').map(({ ecrit }) => ecrit))
+  const signales = [...motsRestes(essai, final, suitesTranchees), ...final.signales]
+  const refuser = (): Refus => ({ refus: refusDe(signales), signalees: new Set(final.signales.map(({ ecrit }) => ecrit)) })
+  if (final.resteUnNom || signales.length > final.signales.length || final.signales.some(({ ecrit }) => choix.has(ecrit))) return refuser()
+  if (signales.length === 0) return { corps: final.corps, retablir: final.retablir }
+  return { doutes: doutesDe(final.corps, signales), refus: refusDe(signales) }
+}
+
+/** Préparation d'un même corps selon les choix : `essayer`, gardé par jeu de choix le temps d'un envoi. */
+type Essai = (choix: ChoixNoms) => Preparation | Refus
+
+function essaisDe(corps: Record<string, unknown>, repertoire: RepertoireNoms, nomsEcran: readonly string[]): Essai {
+  const faits = new Map<string, Preparation | Refus>()
+  return (choix) => {
+    const cle = JSON.stringify([...choix].sort(([a], [b]) => (a < b ? -1 : Number(a > b))))
+    const connu = faits.get(cle)
+    if (connu) return connu
+    const issue = essayer(corps, repertoire, nomsEcran, choix)
+    faits.set(cle, issue)
+    return issue
+  }
+}
+
+/** L'essai, le refus levé. */
+function preparer(essai: Essai, choix: ChoixNoms): Preparation {
+  const issue = essai(choix)
+  if ('signalees' in issue) throw issue.refus
+  return issue
+}
+
+/**
+ * Reprise du contrôle adverse du 23/12/2026 : vrai si une réponse au moins à la fenêtre laisse partir l'envoi. Une
+ * suite (deux mots d'un même nom) n'admet que « C'est un nom » : quand ce choix fait refuser l'envoi quoi qu'on
+ * réponde ailleurs (« Copropriétaire 1， Jean »), la fenêtre ne s'ouvre pas, le refus est décidé avant. Essais : tout
+ * « C'est un nom » ; puis « Mot ordinaire » pour les mots seuls restés lisibles (clé d'objet, texte encodé).
+ */
+function issuePossible(essai: Essai, choix: ChoixNoms, doutes: readonly Doute[]): boolean {
+  if (!doutes.some(({ nomSeulement }) => nomSeulement)) return true
+  const avec = (ordinaires: ReadonlySet<string>) =>
+    new Map<string, ChoixNom>([...choix, ...doutes.map(({ ecrit }): [string, ChoixNom] => [ecrit, ordinaires.has(ecrit) ? 'ordinaire' : 'nom'])])
+  const premier = essai(avec(new Set()))
+  if (!('signalees' in premier)) return 'corps' in premier
+  const restees = new Set(doutes.filter(({ ecrit, nomSeulement }) => !nomSeulement && premier.signalees.has(ecrit)).map(({ ecrit }) => ecrit))
+  return restees.size > 0 && 'corps' in essai(avec(restees))
+}
+
+/** Passage complet : corps écrit, rétablissement, contrôle final, et ce qui a servi à le contrôler. */
+interface Passage {
+  corps: string
+  retablir: (texte: string) => string
+  resteUnNom: boolean
+  signales: Signale[]
+  repertoire: RepertoireNoms
+  citees: OptionsControle['citees']
+}
+
+/**
+ * Reprise du contrôle adverse du 23/12/2026 (M-A) : mots d'un nom dont une suite est tranchée « C'est un nom »
+ * (`suites`), restés lisibles après le remplacement dans la chaîne postée où la suite était écrite. Les chaînes du
+ * corps avant (`avant`) et après le remplacement (`apres`) se suivent dans le même ordre ; un champ dont elles ne se
+ * correspondent pas est lu en entier. Rendus comme des mots qui bloquent.
+ */
+function motsRestes(avant: Passage, apres: Passage, suites: ReadonlySet<string>): Signale[] {
+  if (suites.size === 0) return []
+  const corpsAvant = JSON.parse(avant.corps) as Record<string, unknown>
+  const corpsApres = JSON.parse(apres.corps) as Record<string, unknown>
+  const restes: Signale[] = []
+  for (const [champ, valeur] of Object.entries(corpsApres)) {
+    if (CHAMPS_NON_LUS.has(champ)) continue
+    const origine = ORIGINE_DU_CHAMP[champ] ?? 'saisie'
+    const partieAvant = partieLue(champ, corpsAvant[champ])
+    const partieApres = partieLue(champ, valeur)
+    const chainesAvant = [...textesLus(partieAvant)]
+    const chainesApres = [...textesLus(partieApres)]
+    const paires: Array<readonly [unknown, unknown]> = chainesAvant.length === chainesApres.length ? chainesAvant.map((chaine, i) => [chaine, chainesApres[i]] as const) : [[partieAvant, partieApres]]
+    for (const [ecritAvant, ecritApres] of paires) {
+      if (ecritAvant === ecritApres) continue
+      const mots = motsDesSuites(avant.repertoire, ecritAvant, suites, { clesDuCode: CLES_DU_CODE, citees: avant.citees })
+      for (const lu of motsLisibles(apres.repertoire, ecritApres, mots, { clesDuCode: CLES_DU_CODE })) restes.push({ mot: lu, regle: 'mot', ecrit: lu, extrait: lu, origine })
+    }
+  }
+  return restes
 }
 
 /** Étapes 2 à 6 : corps écrit, rétablissement et contrôle final, avec les graphies tranchées. */
@@ -477,7 +561,7 @@ function passer(
   nomsEcran: readonly string[],
   formesChoisies: ReadonlyArray<{ ecrit: string; mot: string }>,
   admis: ReadonlySet<string>,
-): { corps: string; retablir: (texte: string) => string; resteUnNom: boolean; signales: Signale[] } {
+): Passage {
   const telsQuels = Object.fromEntries(Object.entries(corps).filter(([champ]) => CHAMPS_ENVOYES_TELS_QUELS.has(champ)))
   const aTraiter = Object.fromEntries(
     Object.entries(corps)
@@ -520,6 +604,8 @@ function passer(
       return resolveSanitizedToken(avecNoms, jetons) ?? avecNoms
     },
     ...controle,
+    repertoire,
+    citees,
   }
 }
 
@@ -547,9 +633,12 @@ export async function posterIA(route: RouteIA, corps: Record<string, unknown>, o
   // Sans fenêtre, le refus d'avant (S7) : les choix gardés ne servent pas.
   const choix = new Map<string, ChoixNom>(confirmer ? (memoire ?? []) : [])
   const tranches = new Map<string, ChoixNom>()
-  let preparation = preparer(corps, repertoire, nomsEcran, choix)
+  const essai = essaisDe(corps, repertoire, nomsEcran)
+  let preparation = preparer(essai, choix)
   if ('doutes' in preparation) {
     if (!confirmer) throw preparation.refus
+    // Jamais une fenêtre dont toute réponse fait refuser l'envoi : le refus est décidé avant (reprise du contrôle adverse).
+    if (!issuePossible(essai, choix, preparation.doutes)) throw preparation.refus
     if (signal?.aborted) throw annulation(signal)
     const fenetre = await attendre(confirmer(preparation.doutes, signal), signal)
     if (fenetre === null) throw new EnvoiAnnule()
@@ -561,7 +650,7 @@ export async function posterIA(route: RouteIA, corps: Record<string, unknown>, o
       tranches.set(ecrit, choisi)
       choix.set(ecrit, choisi)
     }
-    preparation = preparer(corps, repertoire, nomsEcran, choix)
+    preparation = preparer(essai, choix)
     // Un doute resté sans choix : rien ne part.
     if ('doutes' in preparation) throw preparation.refus
   }
