@@ -53,7 +53,7 @@ const t = (cle: string) => cle
 
 function monter(profil: Profil, role?: string) {
   const setArtisan = vi.fn()
-  const rendu = renderHook(() => useSettings(profil, setArtisan, {}, false, t))
+  const rendu = renderHook(() => useSettings(profil, setArtisan, false, t))
   act(() => {
     // Troisième argument : rôle du compte (absent avant le correctif, ignoré alors)
     ;(rendu.result.current.initSettingsForm as (p: Profil, e: string, r?: string) => void)(profil, 'connexion@exemple.fr', role)
@@ -150,7 +150,7 @@ describe('Mon profil d’un compte invité : la fiche de la société n’est ja
 
   it('formulaire jamais chargé depuis la fiche : rien n’est envoyé (les 18 champs vides l’auraient effacée)', async () => {
     const setArtisan = vi.fn()
-    const rendu = renderHook(() => useSettings(INVITE, setArtisan, {}, false, t))
+    const rendu = renderHook(() => useSettings(INVITE, setArtisan, false, t))
     await act(async () => { await rendu.result.current.saveSettings() })
 
     expect(corpsEnvoyes()).toEqual([])
@@ -160,7 +160,7 @@ describe('Mon profil d’un compte invité : la fiche de la société n’est ja
 
   it('chargé depuis la fiche, sans adresse de connexion : seul le champ changé part, jamais l’e-mail du salarié', async () => {
     const setArtisan = vi.fn()
-    const rendu = renderHook(() => useSettings({ ...INVITE, email: null }, setArtisan, {}, false, t))
+    const rendu = renderHook(() => useSettings({ ...INVITE, email: null }, setArtisan, false, t))
     act(() => { rendu.result.current.initSettingsForm({ ...INVITE, email: null }, '', 'pro_societe') })
     act(() => { rendu.result.current.setSettingsForm({ ...rendu.result.current.settingsForm, phone: '09 08 07 06 05' }) })
     await act(async () => { await rendu.result.current.saveSettings() })

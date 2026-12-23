@@ -86,9 +86,8 @@ function marqueurDesServices(bioEnBase: unknown): string | undefined {
 }
 
 /**
- * Compte invité : la bio reçue n'a jamais le marqueur des services par jour (le formulaire le retire de l'écran, et le
- * tableau de bord d'un invité ne le réécrit pas après l'enregistrement, comme il le fait pour le gérant). Il est repris
- * de la fiche : sinon le réglage de la société disparaîtrait à la première bio modifiée.
+ * La bio reçue n'a jamais le marqueur des services par jour (le formulaire le retire de l'écran). Il est repris de la
+ * fiche : sinon le réglage du pro disparaîtrait à l'enregistrement de Mon profil.
  */
 function bioAvecMarqueur(bio: string | undefined, bioEnBase: unknown): string | undefined {
   if (typeof bio !== 'string' || bio.includes(DEBUT_MARQUEUR)) return bio
@@ -147,18 +146,21 @@ export async function POST(request: NextRequest) {
     const allowed = await checkRateLimit(`artisan_settings_${user.id}`, 15, 60_000)
     if (!allowed) return rateLimitResponse()
 
-    // Verify artisan ownership. Société BTP : la fiche entière (adresse publique, nom, ville) ; artisan : inchangé.
+    // Déterminer quelles colonnes existent en base. Avant de lire la fiche : ce relevé prend du temps, et une prestation
+    // cochée entre la lecture et l'écriture serait perdue.
+    const existingCols = await getExistingColumns(supabaseAdmin)
+
+    // Verify artisan ownership. La fiche entière : présentation, et pour une société BTP adresse publique, nom, ville.
     const estSocieteBtp = getUserRole(user) === 'pro_societe'
     // Compte invité dans une société BTP (co-gérant, secrétaire…) : il n'a pas de fiche à lui, « Mon profil » est
     // celle de sa société, et seul le module settings en FULL l'écrit. Tout autre compte : null, chemin d'origine.
     const ficheSociete = await ficheSocieteOuRefus(user, supabaseAdmin, peutModifierFicheSociete, '*')
     if (ficheSociete instanceof NextResponse) return ficheSociete
-    const colonnesFiche = estSocieteBtp ? '*' : 'id'
     const { data: artisan, error: fetchError } = ficheSociete
-      ? { data: ficheSociete.fiche as { id: string }, error: null }
+      ? { data: ficheSociete.fiche as { id: string; bio?: unknown }, error: null }
       : await supabaseAdmin
         .from('profiles_artisan')
-        .select(colonnesFiche)
+        .select('*')
         .eq('user_id', user.id)
         .single()
 
@@ -181,9 +183,6 @@ export async function POST(request: NextRequest) {
       conditions_intervention,
     } = settingsValidation.data
 
-    // Déterminer quelles colonnes existent en base
-    const existingCols = await getExistingColumns(supabaseAdmin)
-
     // Construire le payload avec uniquement les colonnes existantes
     const updatePayload: Record<string, any> = {}
     const skippedFields: string[] = []
@@ -205,7 +204,7 @@ export async function POST(request: NextRequest) {
     }
 
     const fields: Record<string, any> = {
-      company_name, bio: ficheSociete ? bioAvecMarqueur(bio, ficheSociete.fiche.bio) : bio, phone, email, slug,
+      company_name, bio: bioAvecMarqueur(bio, artisan.bio), phone, email, slug,
       auto_reply_message, auto_block_duration_minutes, zone_radius_km,
       intervention_zones, language,
       rcs_number, ape_code, share_capital, tva_intra,

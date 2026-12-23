@@ -32,7 +32,7 @@ const t = (cle: string) => cle
 /** Monte le hook, initialise le formulaire avec `profil`, enregistre, puis rend le corps envoyé à l'API. */
 async function initialiserPuisEnregistrer(profil: Profil) {
   const setArtisan = vi.fn()
-  const { result } = renderHook(() => useSettings(profil, setArtisan, {}, false, t))
+  const { result } = renderHook(() => useSettings(profil, setArtisan, false, t))
   act(() => { result.current.initSettingsForm(profil, ADRESSE_CONNEXION) })
   const champEmail = result.current.settingsForm.email
   await act(async () => { await result.current.saveSettings() })

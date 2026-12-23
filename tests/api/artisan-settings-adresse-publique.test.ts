@@ -29,6 +29,8 @@ const h = vi.hoisted(() => {
     // Adresses prises par une fiche créée entre la lecture et l'écriture (invisibles à la lecture)
     prisesEntreTemps: new Set<string>(),
     majs: [] as Ligne[],
+    // Autre écriture passée pendant que la route relève les colonnes de la table
+    pendantLesColonnes: null as null | (() => void),
   }
   const correspond = (valeur: unknown, motif: string) => {
     const regex = new RegExp(`^${motif.split('%').map((m) => m.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`)
@@ -61,7 +63,7 @@ const h = vi.hoisted(() => {
     b.select = (c = '*') => { colonnes = c; return b }
     b.eq = (col: string, val: unknown) => { filtres.push(['eq', col, val]); return b }
     b.like = (col: string, motif: string) => { filtres.push(['like', col, motif]); return b }
-    b.limit = () => b
+    b.limit = () => { etat.pendantLesColonnes?.(); return b }
     b.update = (v: Ligne) => { valeurs = v; return b }
     b.single = async () => {
       const [ligne] = lignes()
@@ -103,8 +105,36 @@ function preparer(role: string, fiche: Ligne, autres: Ligne[] = []) {
 }
 
 beforeEach(() => {
+  vi.useRealTimers()
   h.etat.majs = []
   h.etat.prisesEntreTemps = new Set()
+  h.etat.pendantLesColonnes = null
+})
+
+// Relevé du 23/12/2026 : le formulaire n'a pas ce réglage, rangé à la fin de la présentation. Le tableau de bord le
+// renvoyait ensuite, s'il l'avait lu : sinon l'enregistrement l'effaçait, ou remettait une ancienne copie du navigateur.
+describe('« Mon profil » enregistré : les prestations par jour de la fiche restent', () => {
+  const REGLAGE = '<!--DS:{"2":["toiture"]}-->'
+
+  it.each(['artisan', 'pro_societe'])('%s : présentation changée, puis effacée', async (role) => {
+    preparer(role, { company_name: 'Bâtiment Exemple', slug: 'batiment-exemple', bio: `Rénovation. ${REGLAGE}` })
+
+    expect((await enregistrer({ bio: 'Rénovation et peinture.' })).status).toBe(200)
+    expect(ficheDuCompte().bio).toBe(`Rénovation et peinture. ${REGLAGE}`)
+
+    expect((await enregistrer({ bio: '' })).status).toBe(200)
+    expect(ficheDuCompte().bio).toBe(REGLAGE)
+  })
+
+  it('prestation cochée pendant que la route relève les colonnes (toutes les 5 minutes) : gardée', async () => {
+    preparer('artisan', { company_name: 'Bâtiment Exemple', slug: 'batiment-exemple', bio: 'Rénovation.' })
+    vi.setSystemTime(Date.now() + 6 * 60_000)
+    h.etat.pendantLesColonnes = () => { ficheDuCompte().bio = `Rénovation. ${REGLAGE}` }
+
+    await enregistrer({ bio: 'Rénovation et peinture.' })
+
+    expect(ficheDuCompte().bio).toBe(`Rénovation et peinture. ${REGLAGE}`)
+  })
 })
 
 describe('Société BTP : l’adresse publique de la fiche ne change plus une fois posée', () => {

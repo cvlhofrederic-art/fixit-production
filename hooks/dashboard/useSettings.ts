@@ -50,7 +50,6 @@ function champsModifies(champs: SettingsForm, reference: SettingsForm): Partial<
 export function useSettings(
   artisan: any,
   setArtisan: (a: any) => void,
-  dayServices: Record<string, string[]>,
   isPt: boolean,
   t: (key: string) => string,
 ) {
@@ -124,18 +123,6 @@ export function useSettings(
         ...aEnregistrer,
         ...(json.slug ? { slug: json.slug } : {}),
       })
-      // Re-save dayServices marker after bio update (pas pour un compte invité : `artisan.id` est son compte, pas une fiche)
-      if (!estSousCompteSociete(artisan) && Object.values(dayServices).some(arr => arr.length > 0)) {
-        try {
-          const token2 = (await supabase.auth.getSession()).data.session?.access_token
-          if (token2) {
-            await authFetch('/api/availability-services', token2, {
-              method: 'POST',
-              body: JSON.stringify({ artisan_id: artisan.id, dayServices }),
-            })
-          }
-        } catch {}
-      }
       // Toast Sonner (UX pro) au lieu de window.alert() natif (look 90s, bloquant,
       // non automatable). Pattern SaaS pro 2026 (Stripe, Vercel, Linear).
       if (json.partial && json.warning) {
@@ -148,7 +135,7 @@ export function useSettings(
     } finally {
       setSavingSettings(false)
     }
-  }, [artisan, settingsForm, dayServices, setArtisan, t, isPt])
+  }, [artisan, settingsForm, setArtisan, t, isPt])
 
   const uploadDocument = useCallback(async (
     file: File,
