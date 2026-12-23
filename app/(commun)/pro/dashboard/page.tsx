@@ -4,6 +4,10 @@ import './dashboard-v5.css'
 import './dashboard-v5-overrides.css'
 // Nouveau design (maquette « Vitfix Pro Painel », 06/12/2026) : n'agit que sous la classe dn-app de la racine.
 import './design-nouveau.css'
+// Design final (maquette du 23/12/2026) : n'agit que dans .vfx, un conteneur que seuls ses écrans posent. Feuille reprise
+// telle quelle de la maquette, puis les réglages du logiciel ; l'ordre compte.
+import './vitfix-pro.css'
+import './vitfix-pro-reglages.css'
 import { useState, useEffect, useMemo, useCallback, useRef, Suspense } from 'react'
 import { flushSync } from 'react-dom'
 import { useRouter, useSearchParams } from 'next/navigation'

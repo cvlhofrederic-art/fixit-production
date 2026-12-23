@@ -1,0 +1,6 @@
+/* Réglages du logiciel par-dessus la feuille du design final (vitfix-pro.css), chargés juste après elle.
+   Seul écart de couleur voulu avec la maquette : les petits textes gris prennent le gris déjà en ligne
+   (design-nouveau.css, --dn-ink-3), assez contrasté pour être lu (5,6 pour 1 au lieu de 3,5). */
+.vfx {
+  --ink-3: #686863;
+}
