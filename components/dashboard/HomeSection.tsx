@@ -6,6 +6,7 @@ import { useTranslation, useLocale } from '@/lib/i18n/context'
 import type { Artisan, Booking, Service, SavedDocument } from '@/lib/types'
 import { useThemeVars } from './useThemeVars'
 import { useBTPData } from '@/lib/hooks/use-btp-data'
+import { lireDateLocale } from '@/lib/agenda/dates'
 import { avancementSelonStatut, calendrierDeLaFiche } from '@/lib/btp/calendrier-obra'
 import { surActivationClavier } from '@/lib/a11y/activation-clavier'
 import {
@@ -510,7 +511,7 @@ export default function HomeSection({
                       // Même règle que l'alerte de retard : un jour de travail perdu après la fin (ni le dernier jour, ni un
                       // week-end chômé).
                       const isRetard = chantierEnRetard(c, now, paysEcran)
-                      const deadlineLabel = c.dateFin ? new Date(c.dateFin).toLocaleDateString(dateLocale, { day: '2-digit', month: 'short' }) : '—'
+                      const deadlineLabel = c.dateFin ? lireDateLocale(c.dateFin).toLocaleDateString(dateLocale, { day: '2-digit', month: 'short' }) : '—'
                       return (
                         <tr key={c.id} style={{ cursor: 'pointer' }} onClick={() => navigateTo('chantiers')}>
                           <td style={{ fontWeight: 600, maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: isRetard ? 'var(--tv-red, #C62828)' : undefined }}>
@@ -577,17 +578,17 @@ export default function HomeSection({
               const items: Milestone[] = []
               btpChantiers.forEach(c => {
                 if (c.dateDebut) {
-                  const d = new Date(c.dateDebut); d.setHours(0, 0, 0, 0)
+                  const d = lireDateLocale(c.dateDebut); d.setHours(0, 0, 0, 0)
                   if (d >= today && d < weekEnd) items.push({ date: d, day: d.getDay(), label: DAY_LABELS[d.getDay()], text: locale === 'pt' ? `Arranque: ${c.titre}` : `Démarrage — ${c.titre}` })
                 }
                 if (c.dateFin) {
-                  const d = new Date(c.dateFin); d.setHours(0, 0, 0, 0)
+                  const d = lireDateLocale(c.dateFin); d.setHours(0, 0, 0, 0)
                   if (d >= today && d < weekEnd) items.push({ date: d, day: d.getDay(), label: DAY_LABELS[d.getDay()], text: locale === 'pt' ? `Entrega: ${c.titre}` : `Livraison — ${c.titre}` })
                 }
               })
               bookings.forEach(b => {
                 if (!b.booking_date) return
-                const d = new Date(b.booking_date); d.setHours(0, 0, 0, 0)
+                const d = lireDateLocale(b.booking_date); d.setHours(0, 0, 0, 0)
                 if (d >= today && d < weekEnd) {
                   items.push({ date: d, day: d.getDay(), label: DAY_LABELS[d.getDay()], text: locale === 'pt' ? `${b.services?.name || 'Marcação'} · ${extractClientName(b)}` : `${b.services?.name || 'RDV'} — ${extractClientName(b)}` })
                 }
@@ -614,7 +615,7 @@ export default function HomeSection({
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {todayBookings.slice(0, 5).map(b => {
                     const clientName = extractClientName(b)
-                    const dayName = new Date(b.booking_date || '').toLocaleDateString(dateLocale, { weekday: 'short' })
+                    const dayName = lireDateLocale(b.booking_date || '').toLocaleDateString(dateLocale, { weekday: 'short' })
                     return (
                       <div key={b.id} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }} onClick={() => navigateTo('calendar')}>
                         <div className="accueil-jour" style={{ background: '#E3F2FD', color: '#1565C0', padding: '3px 7px', borderRadius: 4, fontSize: 10, fontWeight: 600, textTransform: 'capitalize' as const }}>{dayName}</div>

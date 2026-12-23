@@ -61,6 +61,7 @@ import {
 } from '@/lib/remise-commerciale'
 import { buildV2Input } from '@/lib/pdf/build-v2-input'
 import { computeEcheanceDate, dateIsoLocale, parsePaymentDelayDays } from '@/lib/pdf/payment-due'
+import { lireDateLocale } from '@/lib/agenda/dates'
 import { generateDevisPdfV3 } from '@/lib/pdf/devis-pdf-v3'
 import type { PdfV3PtFiscalData } from '@/lib/pdf/devis-pdf-v3'
 import { getDecennaleEligibility } from '@/lib/decennale-eligibility'
@@ -420,13 +421,13 @@ export default function DevisFactureForm({
     const lower = (paymentCondition || '').toLowerCase()
     const isImmediate = /comptant|r[ée]ception|pronto|imm[ée]diat/i.test(lower)
     if (days == null && !isImmediate) return
-    const emission = new Date(docDate)
+    const emission = lireDateLocale(docDate)
     if (isNaN(emission.getTime())) return
-    const newDue = computeEcheanceDate(emission, paymentCondition, { fallbackDays: 30 })
+    const echeance = (depart: Date) => computeEcheanceDate(depart, paymentCondition, { fallbackDays: 30 })
     // Date du calendrier local. En France, l'ancien passage par l'heure UTC avançait d'un jour une échéance
     // « fin de mois » (30/12 au lieu du 31/12) : une facture émise ainsi garde l'échéance imprimée.
-    if (emiseAvantCorrection && paymentDue === newDue.toISOString().split('T')[0]) return
-    const newDueIso = dateIsoLocale(newDue)
+    if (emiseAvantCorrection && paymentDue === echeance(new Date(docDate)).toISOString().split('T')[0]) return
+    const newDueIso = dateIsoLocale(echeance(emission))
     if (newDueIso !== paymentDue) setPaymentDue(newDueIso)
   }, [paymentCondition, docDate, docType, paymentDue, emiseAvantCorrection])
 

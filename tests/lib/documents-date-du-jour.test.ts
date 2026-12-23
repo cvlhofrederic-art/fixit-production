@@ -24,6 +24,7 @@ vi.mock('@/lib/pdf/devis-pdf-v3', () => ({
 }))
 
 import { buildAcomptePrefill } from '@/lib/acompte-prefill'
+import { cleDate } from '@/lib/agenda/dates'
 import { generateFacturXML } from '@/lib/facturx-mapper'
 import { produireFichierDocument } from '@/lib/pdf/download-saved-devis'
 
@@ -40,8 +41,7 @@ async function dateImprimee(document: Record<string, unknown>, societeBtp: boole
     locale: 'fr', t: (cle: string) => cle, artisan: { id: 'art-1', company_name: 'Entreprise Exemple' }, useBtpDesign: societeBtp,
   })
   if (societeBtp) return pdfBtp.entrees.at(-1)?.docDate
-  // Le générateur de l'artisan reçoit new Date(« AAAA-MM-JJ »), minuit UTC : relue en UTC, c'est la date transmise.
-  return (entreesPdfV2.at(-1)?.devis as { date_emission: Date }).date_emission.toISOString().slice(0, 10)
+  return cleDate((entreesPdfV2.at(-1)?.devis as { date_emission: Date }).date_emission)
 }
 
 beforeEach(() => {

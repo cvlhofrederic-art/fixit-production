@@ -108,4 +108,17 @@ describe('artisan : échéance d’une facture tirée d’un ancien devis, en Fr
   ])('%s', (_cas, facture, paymentDue, attendue) => {
     expect(champsDate(FORMULAIRES[0][1]({ ...facture, paymentCondition: '30 jours fin de mois', paymentDue }))).toContain(attendue)
   })
+
+  it('acompte émis le lendemain de sa facture, dont il recopie l’échéance : la sienne est recalculée', () => {
+    expect(champsDate(FORMULAIRES[0][1]({ ...EMISE, factureSubType: 'acompte', paymentCondition: '30 jours', paymentDue: '2027-01-21' }))).toContain('2027-01-22')
+  })
+})
+
+describe('artisan : échéance à l’heure de la Martinique', () => {
+  dansLeFuseau('America/Martinique')
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-01T15:00:00Z') }) })
+
+  it('trente jours après le 1er janvier : le 31', () => {
+    expect(champsDate(FORMULAIRES[0][1]({ ...FACTURE_A_EMETTRE, versionRendu: 2, paymentCondition: '30 jours' }))).toContain('2027-01-31')
+  })
 })

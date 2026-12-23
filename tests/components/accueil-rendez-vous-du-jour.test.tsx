@@ -1,15 +1,18 @@
 /**
  * Accueil du tableau de bord pro (components/dashboard/HomeSection.tsx) : les rendez-vous du jour sont ceux du jour du
  * poste (23/12/2026). Le jour passait par l'heure UTC : en France, entre minuit et 1 h (2 h l'été), l'écran affichait
- * « Aujourd'hui » avec les rendez-vous de la veille. La société BTP a un planning des sept jours, déjà en heure locale.
+ * « Aujourd'hui » avec les rendez-vous de la veille. À l'ouest de Greenwich, une date relue en heure UTC reculait d'un jour,
+ * planning de la société BTP compris.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { dansLeFuseau } from '../helpers/fuseau'
 
-const donnees = vi.hoisted(() => ({ aucune: [] as unknown[] }))
-vi.mock('@/lib/hooks/use-btp-data', () => ({ useBTPData: () => ({ items: donnees.aucune }) }))
+const donnees = vi.hoisted(() => ({ aucune: [] as unknown[], chantiers: [] as unknown[] }))
+vi.mock('@/lib/hooks/use-btp-data', () => ({
+  useBTPData: ({ table }: { table: string }) => ({ items: table === 'chantiers' ? donnees.chantiers : donnees.aucune }),
+}))
 vi.mock('@/components/dashboard/btp/seguros/useSegurosAccueil', () => ({ useSegurosAccueil: () => null }))
 vi.mock('@/lib/i18n/context', async () => (await import('../helpers/mocks-formulaires-devis')).traductions())
 
@@ -26,14 +29,15 @@ const RENDEZ_VOUS = [
   rendezVous('b3', '2027-07-16', 'Pose du lendemain'),
 ]
 
-const accueil = (orgRole: Proprietes['orgRole']) => render(
+const afficher = (orgRole: Proprietes['orgRole'], donneesEcran: Partial<Proprietes> = {}) => render(
   <HomeSection {...({
     artisan: { id: 'art-1', user_id: 'usr-1', company_name: 'Entreprise Exemple' }, orgRole, bookings: RENDEZ_VOUS, services: [],
     pendingBookings: [], completedBookings: [], totalRevenue: 0, firstName: 'Essai', navigateTo: vi.fn(), setActivePage: vi.fn(),
     setShowNewRdv: vi.fn(), setShowDevisForm: vi.fn(), setShowFactureForm: vi.fn(), openDevisForm: vi.fn(), openFactureForm: vi.fn(),
-    setSidebarOpen: vi.fn(), openNewMotif: vi.fn(),
+    setSidebarOpen: vi.fn(), openNewMotif: vi.fn(), ...donneesEcran,
   } as unknown as Proprietes)} />,
-).container.textContent ?? ''
+).container
+const accueil = (...ecran: Parameters<typeof afficher>) => afficher(...ecran).textContent ?? ''
 
 afterEach(() => {
   cleanup()
@@ -62,5 +66,30 @@ describe('rendez-vous du jour sur l’accueil, en France à 1 h 30 l’été', (
     expect(ecran).toContain('Dépannage du jour')
     expect(ecran).toContain('Pose du lendemain')
     expect(ecran).not.toContain('Peinture de la veille')
+  })
+})
+
+describe('planning de l’accueil aux Açores l’hiver, une heure de retard sur l’heure UTC, le mercredi 23 décembre 2026', () => {
+  dansLeFuseau('Atlantic/Azores')
+  const bookings = [rendezVous('b1', '2026-12-22', 'Peinture de la veille'), rendezVous('b2', '2026-12-23', 'Dépannage du jour'), rendezVous('b3', '2026-12-24', 'Pose du lendemain')] as unknown as Proprietes['bookings']
+  beforeEach(() => {
+    localStorage.clear()
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-23T12:00:00Z') })
+    donnees.chantiers = [{ id: 'c1', titre: 'Villa Exemple', client: 'Mme Exemple', statut: 'En cours', budget: '', dateDebut: '2026-12-23', dateFin: '2026-12-29', equipe: 'A' }]
+  })
+  afterEach(() => { donnees.chantiers = [] })
+
+  it('société BTP : rendez-vous et chantiers au bon jour de la semaine', () => {
+    const ecran = accueil('pro_societe', { bookings })
+    expect(ecran).toContain('MerDépannage du jour')
+    expect(ecran).toContain('JeuPose du lendemain')
+    expect(ecran).not.toContain('Peinture de la veille')
+    expect(ecran).toContain('MerDémarrage — Villa Exemple')
+    expect(ecran).toContain('MarLivraison — Villa Exemple')
+    expect(ecran).toContain('29 déc.')
+  })
+
+  it('artisan : le rendez-vous du jour porte le bon jour de la semaine', () => {
+    expect(accueil('artisan', { bookings })).toContain('mer.Dépannage du jour')
   })
 })

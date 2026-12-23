@@ -14,6 +14,7 @@ import { computeFrTvaIntra } from '@/lib/tva-intra'
 import { computeAcomptesAmounts, mulMoney } from '@/lib/money'
 import { aUneRemiseDeLigne, texteRemiseLigne } from '@/lib/remise-commerciale'
 import { formatPaymentDueDate as sharedFormatPaymentDueDate } from '@/lib/pdf/payment-due'
+import { lireDateLocale } from '@/lib/agenda/dates'
 import { DELAI_REVOCATION_TELECHARGEMENT_MS, ouvrirApercuOuTelecharger, telechargerParLien } from '@/lib/pdf/apercu-pdf'
 import { COMPRESSION_PNG, fondBlancAvantJpeg } from '@/lib/pdf/images-pdf'
 import type { ModeleDocument } from '@/lib/pdf/modeles-societes'
@@ -991,17 +992,17 @@ export async function generateDevisPdfV3(
 
   const dateCols = docType === 'devis'
     ? [
-        { label: locale === 'pt' ? 'DATA DE EMISSÃO' : 'DATE D\'ÉMISSION', value: docDate ? new Date(docDate).toLocaleDateString(dateLocaleStr) : '---' },
+        { label: locale === 'pt' ? 'DATA DE EMISSÃO' : 'DATE D\'ÉMISSION', value: docDate ? lireDateLocale(docDate).toLocaleDateString(dateLocaleStr) : '---' },
         { label: locale === 'pt' ? 'VALIDADE' : 'VALIDITÉ', value: docValidity ? `${docValidity} ${locale === 'pt' ? 'dias' : 'jours'}` : '---' },
         // Délai d'exécution + début du chantier : « À convenir » si vide
         // (cohérent : tant que rien n'est saisi, le devis ne fixe pas de date).
         // Sur un devis, prestationDate est la date de début du chantier saisie dans le formulaire (01/12/2026).
         { label: locale === 'pt' ? 'PRAZO DE EXECUÇÃO' : 'DÉLAI D\'EXÉCUTION', value: executionDelay || (locale === 'pt' ? 'A combinar' : 'À convenir') },
-        { label: locale === 'pt' ? 'INÍCIO DA OBRA' : 'DÉBUT DES TRAVAUX', value: prestationDate ? new Date(prestationDate).toLocaleDateString(dateLocaleStr) : (locale === 'pt' ? 'A combinar' : 'À convenir') },
+        { label: locale === 'pt' ? 'INÍCIO DA OBRA' : 'DÉBUT DES TRAVAUX', value: prestationDate ? lireDateLocale(prestationDate).toLocaleDateString(dateLocaleStr) : (locale === 'pt' ? 'A combinar' : 'À convenir') },
       ]
     : [
-        { label: locale === 'pt' ? 'DATA DE EMISSÃO' : 'DATE D\'ÉMISSION', value: docDate ? new Date(docDate).toLocaleDateString(dateLocaleStr) : '---' },
-        { label: locale === 'pt' ? 'DATA PRESTAÇÃO' : 'DATE PRESTATION', value: prestationDate ? new Date(prestationDate).toLocaleDateString(dateLocaleStr) : (locale === 'pt' ? 'A combinar' : 'À convenir') },
+        { label: locale === 'pt' ? 'DATA DE EMISSÃO' : 'DATE D\'ÉMISSION', value: docDate ? lireDateLocale(docDate).toLocaleDateString(dateLocaleStr) : '---' },
+        { label: locale === 'pt' ? 'DATA PRESTAÇÃO' : 'DATE PRESTATION', value: prestationDate ? lireDateLocale(prestationDate).toLocaleDateString(dateLocaleStr) : (locale === 'pt' ? 'A combinar' : 'À convenir') },
         { label: locale === 'pt' ? 'VENCIMENTO' : 'ÉCHÉANCE', value: formatPaymentDueDate(paymentDue) },
         { label: locale === 'pt' ? 'MODO PAGAMENTO' : 'MODE RÈGLEMENT', value: paymentMode || '---' },
       ]
@@ -1752,7 +1753,7 @@ export async function generateDevisPdfV3(
     if (discount) payLines.push(t('devis.pdf.earlyDiscountYes').replace('{discount}', discount))
     else if (escompteListe !== 'accorde') payLines.push(t('devis.pdf.earlyDiscountNo'))
     if (sourceDevisRef) {
-      const datePart = prestationDate ? ` ${locale === 'pt' ? 'com data de' : 'en date du'} ${new Date(prestationDate).toLocaleDateString(dateLocaleStr)}` : ''
+      const datePart = prestationDate ? ` ${locale === 'pt' ? 'com data de' : 'en date du'} ${lireDateLocale(prestationDate).toLocaleDateString(dateLocaleStr)}` : ''
       payLines.push(t('devis.pdf.invoiceFromDevis').replace('{ref}', sourceDevisRef).replace('{date}', datePart))
     } else if (notes && (notes.includes('Réf. devis') || notes.includes('Ref. orçamento'))) {
       const devisRef = notes.match(/(?:Réf\. devis|Ref\. orçamento)\s*:\s*([^\n]+)/)?.[1]?.trim()
@@ -1801,7 +1802,7 @@ export async function generateDevisPdfV3(
     pdf.setFillColor(COLOR_BG_GRAY); pdf.setDrawColor(COLOR_BORDER); pdf.setLineWidth(0.18)
     const rapportTextLines: string[] = []
     rapportTextLines.push(t('devis.pdf.attachedReport').replace('{number}', attachedRapport.rapportNumber))
-    if (attachedRapport.interventionDate) rapportTextLines.push(t('devis.pdf.reportDate').replace('{date}', new Date(attachedRapport.interventionDate).toLocaleDateString(dateLocaleStr)) + (attachedRapport.startTime ? ` ${locale === 'pt' ? 'das' : 'de'} ${attachedRapport.startTime}` : '') + (attachedRapport.endTime ? ` ${locale === 'pt' ? 'às' : 'à'} ${attachedRapport.endTime}` : ''))
+    if (attachedRapport.interventionDate) rapportTextLines.push(t('devis.pdf.reportDate').replace('{date}', lireDateLocale(attachedRapport.interventionDate).toLocaleDateString(dateLocaleStr)) + (attachedRapport.startTime ? ` ${locale === 'pt' ? 'das' : 'de'} ${attachedRapport.startTime}` : '') + (attachedRapport.endTime ? ` ${locale === 'pt' ? 'às' : 'à'} ${attachedRapport.endTime}` : ''))
     if (attachedRapport.motif) rapportTextLines.push(t('devis.pdf.reportMotif').replace('{motif}', attachedRapport.motif))
     if (attachedRapport.siteAddress) rapportTextLines.push(t('devis.pdf.reportLocation').replace('{location}', attachedRapport.siteAddress))
     const rapH = rapportTextLines.length * 4 + 4
