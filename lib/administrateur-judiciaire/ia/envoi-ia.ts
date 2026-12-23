@@ -117,13 +117,18 @@ export type ChoixNoms = ReadonlyMap<string, ChoixNom>
 export interface Doute {
   /** Graphie exacte, clé du choix. */
   ecrit: string
+  /**
+   * Reprise du contrôle adverse du 23/12/2026 (m-3) : le passage tel qu'il est écrit dans le texte qui partirait, quand il
+   * diffère de la graphie lue (nom collé d'une page web, « Anne-Sophie<br>Le Galloudec ») : montré en gras, `lu` en second.
+   */
+  affiche?: string
   /** Au plus trois passages où elle figure, tels qu'ils partiraient (pseudonymes déjà posés). */
   extraits: readonly string[]
   /** Endroits en plus des extraits montrés. */
   autres: number
   /** Premier endroit où elle figure, dans l'ordre : saisie, conversation, base. */
   origine: OrigineRefus
-  /** Règle « collé » : le nom lu (« Laporte » pour « la porte »). */
+  /** Règle « collé » : le nom lu (« Laporte » pour « la porte ») ; passage écrit autrement (`affiche`) : sa lecture. */
   lu?: string
   /** Règle « suite » (deux mots d'un même nom) : seul « C'est un nom » est accepté (C3). */
   nomSeulement: boolean
@@ -314,7 +319,12 @@ type Preparation =
       corps: string
       retablir: (texte: string) => string
     }
-  | { doutes: readonly Doute[]; refus: ErreurPreparationLocale }
+  | {
+      doutes: readonly Doute[]
+      /** Graphie d'une ligne → graphies que cette ligne couvre (m-3) : le choix de la ligne vaut pour elles. */
+      rattachees: ReadonlyMap<string, readonly string[]>
+      refus: ErreurPreparationLocale
+    }
 
 /** Mot qui bloque, avec l'endroit où il a été lu. */
 type Signale = MotEnCause & { origine: OrigineRefus }
@@ -388,15 +398,44 @@ function* textesLus(valeur: unknown): Generator<string> {
   }
 }
 
-/** Extrait de chaque endroit où `ecrit` figure tel quel dans `texte`, collé à aucune lettre. */
-function endroits(texte: string, ecrit: string): string[] {
-  const trouves: string[] = []
-  for (let debut = texte.indexOf(ecrit); debut !== -1; debut = texte.indexOf(ecrit, debut + ecrit.length)) {
-    const fin = debut + ecrit.length
-    if (!LETTRE.test(texte[debut - 1] ?? '') && !LETTRE.test(texte[fin] ?? '')) trouves.push(extraitAutour(texte, debut, fin))
+/** Endroit d'un passage dans les textes du corps : rang du texte, début, fin. */
+type Endroit = readonly [texte: number, debut: number, fin: number]
+
+/** Ce qu'une lecture du contrôle retire ou remplace entre deux caractères : balise, entité, octet encodé, échappement. */
+const ENTRE_DEUX = String.raw`(?:<[^<>]{0,40}>|&#?[0-9A-Za-z]{1,8};|%[0-9A-Fa-f]{2}|\\u[0-9A-Fa-f]{4}|\\[nrt])`
+
+/** Formes écrites d'une graphie lue : une espace peut être des espaces et des séparateurs ci-dessus, un séparateur peut s'insérer entre deux caractères. */
+function formeEcrite(graphie: string): RegExp {
+  const caracteres = [...graphie.replaceAll(/\s+/g, ' ')]
+  let source = ''
+  for (const [i, caractere] of caracteres.entries()) {
+    if (caractere === ' ') source += String.raw`(?:\s|${ENTRE_DEUX})+`
+    else source += `${i > 0 && caracteres[i - 1] !== ' ' ? `${ENTRE_DEUX}*` : ''}${caractere.replaceAll(/[.*+?^${}()|[\]\\/-]/g, String.raw`\$&`)}`
+  }
+  return new RegExp(source, 'g')
+}
+
+/**
+ * Endroits où `graphie` figure telle quelle dans les textes, collée à aucune lettre ; à défaut, écrite autrement (m-3 :
+ * « Anne-Sophie<br>Le Galloudec » pour « Anne-Sophie Le Galloudec »).
+ */
+function endroits(textes: readonly string[], graphie: string): Endroit[] {
+  const libre = (texte: string, debut: number, fin: number) => !LETTRE.test(texte[debut - 1] ?? '') && !LETTRE.test(texte[fin] ?? '')
+  const trouves: Endroit[] = []
+  for (const [rang, texte] of textes.entries()) {
+    for (let debut = texte.indexOf(graphie); debut !== -1; debut = texte.indexOf(graphie, debut + graphie.length)) {
+      if (libre(texte, debut, debut + graphie.length)) trouves.push([rang, debut, debut + graphie.length])
+    }
+  }
+  if (trouves.length > 0) return trouves
+  for (const [rang, texte] of textes.entries()) {
+    for (const { index, 0: forme } of texte.matchAll(formeEcrite(graphie))) if (libre(texte, index, index + forme.length)) trouves.push([rang, index, index + forme.length])
   }
   return trouves
 }
+
+const chevauche = ([texte, debut, fin]: Endroit, [autreTexte, autreDebut, autreFin]: Endroit) => texte === autreTexte && debut < autreFin && autreDebut < fin
+const etendueDe = (ici: readonly Endroit[]) => Math.max(0, ...ici.map(([, debut, fin]) => fin - debut))
 
 /** Textes lus du corps écrit, comme le contrôle final les lit, dans l'ordre : saisie, conversation, base. */
 function textesDuCorps(ecrit: string): string[] {
@@ -409,28 +448,48 @@ function textesDuCorps(ecrit: string): string[] {
 
 /**
  * Doutes regroupés par graphie, dans l'ordre : saisie, conversation, base. Extraits lus dans le corps qui partirait ; une
- * graphie qui n'y figure pas telle quelle (texte encodé) est montrée par l'extrait du contrôle.
+ * graphie qui n'y figure pas, même écrite autrement (texte encodé), est montrée par l'extrait du contrôle. Reprise du
+ * contrôle adverse du 23/12/2026 (m-3) : une graphie dont chaque endroit chevauche un endroit d'une graphie plus longue
+ * n'a pas sa ligne, celle de la plus longue la couvre (`rattachees`) : un nom collé d'une page web, « Anne-Sophie<br>Le
+ * Galloudec », faisait cinq lignes (« Anne-Sophie Le Galloudec », « Anne-SophieLe Galloudec », « SophieLe »,
+ * « Anne-Sophie », « Galloudec ») ; il en fait une, écrite telle qu'elle partirait. Une graphie citée aussi ailleurs garde la sienne.
  */
-function doutesDe(ecrit: string, signales: readonly Signale[]): Doute[] {
+function doutesDe(ecrit: string, signales: readonly Signale[]): { doutes: Doute[]; rattachees: Map<string, string[]> } {
   const textes = textesDuCorps(ecrit)
   const parGraphie = new Map<string, Signale[]>()
   for (const origine of ORDRE_DES_ORIGINES) {
     for (const signale of signales) if (signale.origine === origine) parGraphie.set(signale.ecrit, [...(parGraphie.get(signale.ecrit) ?? []), signale])
   }
-  return [...parGraphie].map(([graphie, lus]) => {
-    const trouves = textes.flatMap((texte) => endroits(texte, graphie))
-    const vus = trouves.length > 0 ? trouves : lus.map(({ extrait }) => extrait)
-    const extraits = [...new Set(vus)].slice(0, EXTRAITS_MAX)
-    const colle = lus.find(({ regle }) => regle === 'collé')
-    return {
-      ecrit: graphie,
-      extraits,
-      autres: vus.length - extraits.length,
-      origine: lus[0].origine,
-      ...(colle ? { lu: colle.mot } : {}),
-      nomSeulement: lus.some(({ regle }) => regle === 'suite'),
+  const lignes = [...parGraphie].map(([graphie, lus], rang) => ({ graphie, lus, rang, ici: endroits(textes, graphie), suite: lus.some(({ regle }) => regle === 'suite') }))
+  const gardees: typeof lignes = []
+  const rattachees = new Map<string, string[]>()
+  for (const ligne of [...lignes].sort((a, b) => etendueDe(b.ici) - etendueDe(a.ici) || Number(b.suite) - Number(a.suite))) {
+    const hote = ligne.ici.length > 0 ? gardees.find(({ ici }) => ligne.ici.every((endroit) => ici.some((autre) => chevauche(endroit, autre)))) : undefined
+    if (!hote) gardees.push(ligne)
+    else {
+      rattachees.set(hote.graphie, [...(rattachees.get(hote.graphie) ?? []), ligne.graphie])
+      hote.suite ||= ligne.suite
     }
-  })
+  }
+  const doutes = gardees
+    .sort((a, b) => a.rang - b.rang)
+    .map(({ graphie, lus, ici, suite }): Doute => {
+      const vus = ici.length > 0 ? ici.map(([rang, debut, fin]) => extraitAutour(textes[rang], debut, fin)) : lus.map(({ extrait }) => extrait)
+      const extraits = [...new Set(vus)].slice(0, EXTRAITS_MAX)
+      const [rang, debut, fin] = ici[0] ?? [0, 0, 0]
+      const affiche = ici.length > 0 && textes[rang].slice(debut, fin) !== graphie ? textes[rang].slice(debut, fin) : undefined
+      const lu = lus.find(({ regle }) => regle === 'collé')?.mot ?? (affiche === undefined ? undefined : graphie)
+      return {
+        ecrit: graphie,
+        ...(affiche === undefined ? {} : { affiche }),
+        extraits,
+        autres: vus.length - extraits.length,
+        origine: lus[0].origine,
+        ...(lu === undefined ? {} : { lu }),
+        nomSeulement: suite,
+      }
+    })
+  return { doutes, rattachees }
 }
 
 /** Refus d'une préparation, avec les graphies encore signalées dans le corps qui partirait. */
@@ -462,7 +521,7 @@ function essayer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms,
   const refuser = (): Refus => ({ refus: refusDe(signales), signalees: new Set(final.signales.map(({ ecrit }) => ecrit)) })
   if (final.resteUnNom || signales.length > final.signales.length || final.signales.some(({ ecrit }) => choix.has(ecrit))) return refuser()
   if (signales.length === 0) return { corps: final.corps, retablir: final.retablir }
-  return { doutes: doutesDe(final.corps, signales), refus: refusDe(signales) }
+  return { ...doutesDe(final.corps, signales), refus: refusDe(signales) }
 }
 
 /** Préparation d'un même corps selon les choix : `essayer`, gardé par jeu de choix le temps d'un envoi. */
@@ -493,13 +552,14 @@ function preparer(essai: Essai, choix: ChoixNoms): Preparation {
  * réponde ailleurs (« Copropriétaire 1， Jean »), la fenêtre ne s'ouvre pas, le refus est décidé avant. Essais : tout
  * « C'est un nom » ; puis « Mot ordinaire » pour les mots seuls restés lisibles (clé d'objet, texte encodé).
  */
-function issuePossible(essai: Essai, choix: ChoixNoms, doutes: readonly Doute[]): boolean {
+function issuePossible(essai: Essai, choix: ChoixNoms, { doutes, rattachees }: Extract<Preparation, { doutes: unknown }>): boolean {
   if (!doutes.some(({ nomSeulement }) => nomSeulement)) return true
+  const graphies = (ecrit: string) => [ecrit, ...(rattachees.get(ecrit) ?? [])]
   const avec = (ordinaires: ReadonlySet<string>) =>
-    new Map<string, ChoixNom>([...choix, ...doutes.map(({ ecrit }): [string, ChoixNom] => [ecrit, ordinaires.has(ecrit) ? 'ordinaire' : 'nom'])])
+    new Map<string, ChoixNom>([...choix, ...doutes.flatMap(({ ecrit }) => graphies(ecrit).map((graphie): [string, ChoixNom] => [graphie, ordinaires.has(ecrit) ? 'ordinaire' : 'nom']))])
   const premier = essai(avec(new Set()))
   if (!('signalees' in premier)) return 'corps' in premier
-  const restees = new Set(doutes.filter(({ ecrit, nomSeulement }) => !nomSeulement && premier.signalees.has(ecrit)).map(({ ecrit }) => ecrit))
+  const restees = new Set(doutes.filter(({ ecrit, nomSeulement }) => !nomSeulement && graphies(ecrit).some((graphie) => premier.signalees.has(graphie))).map(({ ecrit }) => ecrit))
   return restees.size > 0 && 'corps' in essai(avec(restees))
 }
 
@@ -625,7 +685,7 @@ export async function posterIA(route: RouteIA, corps: Record<string, unknown>, o
   if ('doutes' in preparation) {
     if (!confirmer) throw preparation.refus
     // Jamais une fenêtre dont toute réponse fait refuser l'envoi : le refus est décidé avant (reprise du contrôle adverse).
-    if (!issuePossible(essai, choix, preparation.doutes)) throw preparation.refus
+    if (!issuePossible(essai, choix, preparation)) throw preparation.refus
     if (signal?.aborted) throw annulation(signal)
     const fenetre = await attendre(confirmer(preparation.doutes, signal), signal)
     if (fenetre === null) throw new EnvoiAnnule()
@@ -634,8 +694,11 @@ export async function posterIA(route: RouteIA, corps: Record<string, unknown>, o
       if (choisi !== 'nom' && choisi !== 'ordinaire') continue
       // C3 : deux mots d'un même nom ne partent jamais en clair.
       if (nomSeulement && choisi !== 'nom') throw preparation.refus
-      tranches.set(ecrit, choisi)
-      choix.set(ecrit, choisi)
+      // Le choix d'une ligne vaut pour les graphies qu'elle couvre (m-3).
+      for (const graphie of [ecrit, ...(preparation.rattachees.get(ecrit) ?? [])]) {
+        tranches.set(graphie, choisi)
+        choix.set(graphie, choisi)
+      }
     }
     preparation = preparer(essai, choix)
     // Un doute resté sans choix : rien ne part.

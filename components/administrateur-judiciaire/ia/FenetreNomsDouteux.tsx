@@ -59,14 +59,14 @@ export function FenetreNomsDouteux({ doutes, onTerminer }: FenetreNomsDouteuxPro
         <p id={`${id}-consigne`} className="form-lede">Ces mots ressemblent à des noms de la base. Lesquels sont des noms ?</p>
         <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
           {doutes.map((doute, rang) => {
-            const { ecrit, extraits, autres, origine, lu, nomSeulement } = doute
+            const { ecrit, affiche, extraits, autres, origine, lu, nomSeulement } = doute
             const idGraphie = `${id}-graphie-${rang}`
             const choisi = choix.get(ecrit)
             return (
               <li key={ecrit} style={{ padding: '12px 0', borderTop: rang > 0 ? '1px solid var(--line)' : undefined }}>
                 {/* TEXTES À VALIDER par le référent métier : « (lu comme « … ») » et l'endroit d'où vient la graphie. */}
                 <p style={{ margin: 0 }}>
-                  <b id={idGraphie}>« {ecrit} »</b>
+                  <b id={idGraphie}>« {affiche ?? ecrit} »</b>
                   {lu !== undefined && ` (lu comme « ${lu} »)`}
                   {ORIGINES[origine] && ` (${ORIGINES[origine]})`}
                 </p>

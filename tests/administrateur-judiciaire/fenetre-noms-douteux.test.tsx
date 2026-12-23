@@ -98,6 +98,16 @@ describe('Fenêtre des noms douteux (décision du 23/12/2026)', () => {
     expect(lignes[2]).toHaveTextContent('« Garnier a rappelé hier »')
   })
 
+  it('reprise du contrôle adverse du 23/12/2026 (m-3) : passage écrit autrement que sa lecture — la forme écrite en gras, la lecture en second', async () => {
+    monter()
+    void demander([doute('Anne-Sophie Le Galloudec', { affiche: 'Anne-Sophie<br>Le Galloudec', lu: 'Anne-Sophie Le Galloudec', nomSeulement: true })])
+    await screen.findByRole('dialog')
+    const [seule] = within(fenetre()).getAllByRole('listitem')
+    expect(within(seule).getByText('« Anne-Sophie<br>Le Galloudec »').tagName).toBe('B')
+    expect(seule).toHaveTextContent('« Anne-Sophie<br>Le Galloudec » (lu comme « Anne-Sophie Le Galloudec »)')
+    expect(ligne('Anne-Sophie<br>Le Galloudec')).toBeInTheDocument()
+  })
+
   it('règle « collé » : « la porte » (lu comme « Laporte »)', async () => {
     monter()
     void demander([doute('la porte', { lu: 'Laporte', extraits: ['Fermer la porte du local vélos'] })])

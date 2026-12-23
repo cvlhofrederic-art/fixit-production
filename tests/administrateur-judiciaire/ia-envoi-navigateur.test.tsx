@@ -978,7 +978,8 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
     const memoire = new Map<string, ChoixNom>()
     const ordinaire = trancher('ordinaire')
     const erreur = await echec(posterIA('agent', { agent: 'lea', message }, { confirmer: ordinaire, memoire }))
-    expect(ordinaire.mock.calls[0][0].map(({ ecrit, nomSeulement }) => [ecrit, nomSeulement])).toEqual([['KERVALIEC', false], ['KERVALIEC, Ondine', true], ['Ondine', false]])
+    // Une seule ligne : « KERVALIEC » et « Ondine », cités seulement dans la suite, n'ont plus la leur (m-3).
+    expect(ordinaire.mock.calls[0][0].map(({ ecrit, nomSeulement }) => [ecrit, nomSeulement])).toEqual([['KERVALIEC, Ondine', true]])
     expect(erreur).toBeInstanceOf(ErreurPreparationLocale)
     expect((erreur as ErreurPreparationLocale).etape).toBe('controle')
     expect(espion).not.toHaveBeenCalled()
@@ -1268,6 +1269,32 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       }
     }
     expect(constats).toEqual([])
+  })
+
+  it('reprise du contrôle adverse (m-3) : un nom collé d’une page web fait une seule ligne — la plus longue, écrite telle qu’elle partirait, la lecture en second ; le choix vaut pour les graphies qu’elle couvre', async () => {
+    await coproprietaire('cp11', 'Anne-Sophie Le Galloudec')
+    oublierNomsConnus()
+    const { appels } = espionnerFetch()
+    const confirmer = trancher('nom')
+    await posterIA('agent', { agent: 'lea', message: 'Signé : Anne-Sophie<br>Le Galloudec' }, { confirmer })
+    await posterIA('agent', { agent: 'lea', message: 'Ondine<br>Kervaliec doit 300 €' }, { confirmer })
+    await posterIA('agent', { agent: 'lea', message: 'Ondine<br>Kervaliec, puis Ondine a appelé' }, { confirmer })
+    const lignes = confirmer.mock.calls.map(([doutes]) => doutes.map(({ ecrit, affiche, lu, extraits, nomSeulement }) => ({ ecrit, affiche, lu, extraits, nomSeulement })))
+    expect(lignes).toEqual([
+      [{ ecrit: 'Anne-Sophie Le Galloudec', affiche: 'Anne-Sophie<br>Le Galloudec', lu: 'Anne-Sophie Le Galloudec', extraits: ['Signé : Anne-Sophie<br>Le Galloudec'], nomSeulement: true }],
+      [{ ecrit: 'Ondine Kervaliec', affiche: 'Ondine<br>Kervaliec', lu: 'Ondine Kervaliec', extraits: ['Ondine<br>Kervaliec doit 300 €'], nomSeulement: true }],
+      [
+        { ecrit: 'Ondine Kervaliec', affiche: 'Ondine<br>Kervaliec', lu: 'Ondine Kervaliec', extraits: ['Ondine<br>Kervaliec, puis Ondine a appelé'], nomSeulement: true },
+        // « Ondine » cité aussi hors du nom collé : sa propre ligne (ses deux endroits donnent le même extrait).
+        { ecrit: 'Ondine', affiche: undefined, lu: undefined, extraits: ['Ondine<br>Kervaliec, puis Ondine a appelé'], nomSeulement: false },
+      ],
+    ])
+    expect(appels.map(({ corps }) => corps.message)).toEqual([
+      // Limite écrite : la particule « Le », mot qui n'est pas plein, reste entre les deux pseudonymes.
+      'Signé : Copropriétaire 1<br>Le Copropriétaire 1',
+      'Copropriétaire 1<br>Copropriétaire 1 doit 300 €',
+      'Copropriétaire 1<br>Copropriétaire 1, puis Copropriétaire 1 a appelé',
+    ])
   })
 
   it('reprise du contrôle adverse (m-4) : un extrait ne commence ni ne finit par un signe isolé que la coupe a laissé ; celui qui finit le texte reste', async () => {
