@@ -1130,7 +1130,7 @@ export default function MobileDashboard() {
       if (typeInfo && typeInfo.renewYears > 0) {
         const suggestedDate = new Date()
         suggestedDate.setFullYear(suggestedDate.getFullYear() + typeInfo.renewYears)
-        result.suggestedExpiration = suggestedDate.toISOString().split('T')[0]
+        result.suggestedExpiration = cleDate(suggestedDate)
       }
 
       setOcrResult(result)
