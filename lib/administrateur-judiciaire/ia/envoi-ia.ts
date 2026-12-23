@@ -155,7 +155,9 @@ export interface OptionsEnvoiIA {
   confirmer?: Confirmer
   /**
    * Choix déjà faits dans la discussion (avec `confirmer` seulement) : lus pour ne pas redemander une graphie, puis
-   * complétés des choix de la fenêtre quand l'envoi part. En mémoire seulement.
+   * complétés, quand l'envoi part, du choix de chaque ligne montrée dont le passage est écrit tel qu'il est lu (reprise
+   * n° 2 du contrôle adverse du 23/12/2026, m-1 : ni les graphies que la ligne couvre, ni une forme décodée). En mémoire
+   * seulement.
    */
   memoire?: Map<string, ChoixNom>
 }
