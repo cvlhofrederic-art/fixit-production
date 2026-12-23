@@ -6,7 +6,7 @@ import { useTranslation, useLocale } from '@/lib/i18n/context'
 import type { Artisan, Booking, Service, SavedDocument } from '@/lib/types'
 import { useThemeVars } from './useThemeVars'
 import { useBTPData } from '@/lib/hooks/use-btp-data'
-import { lireDateLocale } from '@/lib/agenda/dates'
+import { cleDate, joursEntre, lireDateLocale } from '@/lib/agenda/dates'
 import { avancementSelonStatut, calendrierDeLaFiche } from '@/lib/btp/calendrier-obra'
 import { surActivationClavier } from '@/lib/a11y/activation-clavier'
 import {
@@ -68,13 +68,12 @@ function getWeekNumber(d: Date): number {
 
 function formatRelativeTime(dateStr: string, locale: string): string {
   if (!dateStr) return ''
-  const now = new Date()
-  const date = new Date(dateStr)
-  const diffMs = now.getTime() - date.getTime()
-  const diffDays = Math.floor(diffMs / 86400000)
-  // Un écart NÉGATIF arrive pour de bon : la date d'un document est saisie à la main (elle peut être à venir),
-  // et `new Date('2026-11-26')` vaut minuit UTC, donc un document du jour consulté avant 1 h du matin en France
-  // donne un écart négatif. Sans cette garde, l'alerte affichait « il y a -1j ».
+  const date = lireDateLocale(dateStr)
+  // Jours du calendrier local, pas tranches de 24 h : en France avant 1 h (2 h l'été), un document de la veille se disait
+  // d'« Aujourd'hui ».
+  const diffDays = joursEntre(cleDate(date), cleDate(new Date()))
+  // Un écart NÉGATIF arrive pour de bon : la date d'un document est saisie à la main (elle peut être à venir).
+  // Sans cette garde, l'alerte affichait « il y a -1j ».
   if (diffDays < 0) return date.toLocaleDateString(locale === 'pt' ? 'pt-PT' : 'fr-FR', { day: '2-digit', month: '2-digit' })
   if (diffDays === 0) return locale === 'pt' ? 'Hoje' : "Aujourd'hui"
   if (diffDays === 1) return locale === 'pt' ? 'Ontem' : 'Hier'

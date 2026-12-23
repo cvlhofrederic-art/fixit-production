@@ -38,6 +38,12 @@ const afficher = (orgRole: Proprietes['orgRole'], donneesEcran: Partial<Propriet
   } as unknown as Proprietes)} />,
 ).container
 const accueil = (...ecran: Parameters<typeof afficher>) => afficher(...ecran).textContent ?? ''
+/** Moment écrit au bout de l'alerte de chaque facture (« Aujourd'hui », « Hier »…), deux au plus. */
+const momentsDesAlertes = (...factures: Array<{ docDate?: string; savedAt?: string }>) => {
+  const documentsEnregistres = factures.map((facture, i) => ({ id: `f${i}`, docType: 'facture', docNumber: `F-${i}`, status: 'envoye', clientName: 'M. Exemple', lines: [], ...facture }))
+  const ecran = afficher('pro_conciergerie', { documentsEnregistres } as unknown as Partial<Proprietes>)
+  return [...ecran.querySelectorAll('.v22-alert')].map((alerte) => /(?:Aujourd'hui|Hier|il y a \d+j|\d\d\/\d\d)$/.exec(alerte.textContent ?? '')?.[0])
+}
 
 afterEach(() => {
   cleanup()
@@ -67,6 +73,14 @@ describe('rendez-vous du jour sur l’accueil, en France à 1 h 30 l’été', (
     expect(ecran).toContain('Pose du lendemain')
     expect(ecran).not.toContain('Peinture de la veille')
   })
+
+  it('alertes de la conciergerie : une facture du 15 est d’« Aujourd’hui », une du 14 d’« Hier »', () => {
+    expect(momentsDesAlertes({ docDate: '2027-07-15' }, { docDate: '2027-07-14' })).toEqual(["Aujourd'hui", 'Hier'])
+  })
+
+  it('alertes : enregistrée la veille à 22 h, une facture sans date est d’« Hier »', () => {
+    expect(momentsDesAlertes({ savedAt: '2027-07-14T20:00:00Z' })).toEqual(['Hier'])
+  })
 })
 
 describe('planning de l’accueil aux Açores l’hiver, une heure de retard sur l’heure UTC, le mercredi 23 décembre 2026', () => {
@@ -91,5 +105,9 @@ describe('planning de l’accueil aux Açores l’hiver, une heure de retard sur
 
   it('artisan : le rendez-vous du jour porte le bon jour de la semaine', () => {
     expect(accueil('artisan', { bookings })).toContain('mer.Dépannage du jour')
+  })
+
+  it('alertes : une facture du jour est d’« Aujourd’hui »', () => {
+    expect(momentsDesAlertes({ docDate: '2026-12-23' }, { docDate: '2026-12-22' })).toEqual(["Aujourd'hui", 'Hier'])
   })
 })
