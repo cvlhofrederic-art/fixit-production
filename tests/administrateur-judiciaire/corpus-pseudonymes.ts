@@ -135,6 +135,14 @@ export const FICHES: readonly FicheCorpus[] = [
     parties: [{ mot: 'Robert' }, { mot: 'Sylvie' }],
   },
   {
+    // Fiche « Nom + initiale » (reprise n° 4 du 23/12/2026) : rien ne dit si le mot plein est le prénom ou le nom de
+    // famille ; prénom courant, il bloque seul (« Fabrice doit 3 000 € » partait en clair).
+    nom: 'Fabrice K.', source: 'copropriétaire', role: 'Copropriétaire',
+    graphies: [['Fabrice', 'K.']],
+    civilites: ['', 'M.'], secrets: ['fabrice'],
+    parties: [{ mot: 'Fabrice' }],
+  },
+  {
     // Nom de famille qui est un mot de métier : pour une personne, il bloque seul.
     nom: 'Erwan Charpentier', source: 'copropriétaire', role: 'Copropriétaire',
     graphies: [['Erwan', 'Charpentier'], ['Charpentier', 'Erwan']],
@@ -287,16 +295,20 @@ export const FICHES: readonly FicheCorpus[] = [
  * - reprise n° 3 du 23/12/2026 : trois fiches faites de prénoms courants sans indice sûr du nom de famille (mention entre
  *   parenthèses, « et son épouse », virgule) ; cinq noms à lettre accentuée ou à ligature, pour les échappements et les
  *   octets Latin-1 ; un nom de famille fait de deux mots neutres (« Le Dû ») ; un prestataire d'un seul mot qui est un
- *   mot courant (« Orange ») et un autre qui est le nom de famille d'une copropriétaire (« Petit »).
+ *   mot courant (« Orange ») et un autre qui est le nom de famille d'une copropriétaire (« Petit ») ;
+ * - reprise n° 4 du 23/12/2026 : une fiche de trois prénoms courants, un nom à lettres barrées, une fiche tout en
+ *   capitales avec « SA » au milieu (« … ET SA FILLE ») ; un prestataire d'un seul mot (« Kone ») et le bénéficiaire d'un
+ *   relevé qui est la même entreprise avec sa forme juridique (« KONE SA »).
  */
 export const FIGURANTS = {
   coproprietaires: ['Basile Roc', 'Yves-Marie Trémeur', 'Marie Trémeur', 'Yves Kerlouan', 'Rose Petit', 'Armel Moulin', 'Rémi-Loïc Le', 'Erwan Legoff', 'Soizic Lhostis',
     'Denis Laurent (indivision)', 'Lucas Vincent et son épouse', 'Thomas, Gilles', 'Maël Médard', 'Enora Lefèbvre', 'Katell Lebœuf', 'Ronan Besançon', 'Gwenn Cloâtre', 'Awen Le Dû',
+    'Florian Quentin Jérémy', 'Søren Østergård', 'LANVAUX GWENDAL ET SA FILLE',
   ],
-  prestataires: ['Goélette Marine SARL', 'Horizon', 'Sécurité Incendie SAS', 'Iroise Glaz Nettoyage', 'Orange', 'Petit'],
+  prestataires: ['Goélette Marine SARL', 'Horizon', 'Sécurité Incendie SAS', 'Iroise Glaz Nettoyage', 'Orange', 'Petit', 'Kone'],
   identitesMorales: ['SCI Belle Vue', 'SCI Saint Michel'],
   contactsSansCivilite: ['Service dépannage'],
-  payeurs: ['MR & MME GOURVES ELOUAN', 'M.OU MME PENNEC TUGDUAL', 'M ET MME. RIOU KLERVI', 'SARL Mont Blanc', 'Succession Tréguidel', 'M MORLAIX PIERRE'],
+  payeurs: ['MR & MME GOURVES ELOUAN', 'M.OU MME PENNEC TUGDUAL', 'M ET MME. RIOU KLERVI', 'SARL Mont Blanc', 'Succession Tréguidel', 'M MORLAIX PIERRE', 'KONE SA'],
 } as const
 
 /** Noms protégés de la base : copropriété, métier, ville, tribunal. */
@@ -635,6 +647,24 @@ export const FIXES: ReadonlyArray<{ quoi: string; texte: string; envoye: string 
   { quoi: 'nom de famille fait de deux mots neutres, écrit avec ses majuscules', texte: 'Relance : Le Dû conteste sa quote-part', envoye: null },
   { quoi: 'prestataire d’un seul mot qui est aussi le nom de famille d’une copropriétaire : pas remplacé, refus', texte: 'Petit a payé ses charges du 2e trimestre', envoye: null },
   { quoi: 'prestataire d’un seul mot, écrit comme dans sa fiche au milieu d’une phrase', texte: 'Le contrat Orange est à renégocier', envoye: 'Le contrat Prestataire 1 est à renégocier' },
+  // Reprise n° 4 du 23/12/2026. Une règle par texte : une règle retirée fait échouer le sien.
+  { quoi: 'prestataire d’un seul mot payé par virement sous sa raison sociale (« KONE SA ») : la même entreprise, il reste remplacé', texte: 'Le contrat Kone arrive à échéance ; KONE SA a été payé.', envoye: 'Le contrat Prestataire 1 arrive à échéance ; Personne 1 a été payé.' },
+  { quoi: 'civilité devant un nom écrit avec une entité : la personne citée ne cache pas le début du nom', texte: 'Relance de Mme Tr&eacute;guidel reçue', envoye: null },
+  { quoi: 'civilité devant un nom écrit avec un échappement', texte: String.raw`M. M\u00e9dard doit 3 000 €`, envoye: null },
+  { quoi: 'civilité devant un nom coupé par une balise', texte: 'Mme Ker<b>valiec</b> a écrit', envoye: null },
+  { quoi: 'civilité devant un nom coupé en fin de ligne', texte: 'Relance de Mme Tré-\nguidel reçue', envoye: null },
+  { quoi: 'civilité devant un nom en deux morceaux, le second en minuscules', texte: 'Mme Ker valiec a écrit', envoye: null },
+  { quoi: 'fiche de plus de deux mots pleins, tous prénoms courants', texte: 'Quentin doit 3 000 €', envoye: null },
+  { quoi: 'fiche tout en capitales avec « SA » au milieu : pas une société', texte: 'Lanvaux doit 3 000 €', envoye: null },
+  { quoi: 'retour à la ligne écrit en clair dans le nom, en minuscules : pas une simple espace', texte: String.raw`relance kerva\nliec envoyée`, envoye: null },
+  { quoi: 'espace insécable dans le nom, en minuscules', texte: 'relance kerva\u00A0liec envoyée', envoye: null },
+  { quoi: 'accent posé à côté de sa lettre dans un prénom gardé par la règle des deux mots', texte: 'Re´mi Le a payé', envoye: null },
+  { quoi: 'échappement à accolades', texte: String.raw`Relance \u{4B}ervaliec envoyée`, envoye: null },
+  { quoi: 'entité numérique à zéros de tête, seule', texte: 'Relance &#0000000075;ervaliec envoyée', envoye: null },
+  { quoi: 'balise écrite en entités, seule', texte: 'Relance Ker&lt;b&gt;valiec&lt;/b&gt; envoyée', envoye: null },
+  { quoi: '« &shy » sans point-virgule', texte: 'Relance Ker&shyvaliec envoyée', envoye: null },
+  { quoi: 'entité encodée deux fois', texte: 'Tr&amp;amp;#233;guidel doit 300 euros', envoye: null },
+  { quoi: 'lettres barrées écrites sans leur barre', texte: 'Ostergard a payé', envoye: null },
 ]
 
 /**
@@ -647,6 +677,7 @@ export const LIMITES: ReadonlyArray<{ limite: string; quoi: string; texte: strin
   { limite: 'L1', quoi: 'nom écrit avec une lettre en trop', texte: 'Relance Kervaliecc', envoye: 'Relance Kervaliecc' },
   { limite: 'L1', quoi: 'nom de famille enregistré en un mot, écrit en deux mots en minuscules séparés par une espace (reprise n° 3)', texte: 'le goff doit combien', envoye: 'le goff doit combien' },
   { limite: 'L1', quoi: 'nom épelé, lettres séparées par des virgules (reprise n° 3)', texte: 'K, e, r, v, a, l, i, e, c doit 120 €', envoye: 'K, e, r, v, a, l, i, e, c doit 120 €' },
+  { limite: 'L1', quoi: 'nom écrit en morceaux, la majuscule juste après un deux-points (comme un début de phrase)', texte: 'Débiteur : Kerva liec', envoye: 'Débiteur : Kerva liec' },
   { limite: 'L7', quoi: 'nom de famille fait de deux mots neutres, en minuscules', texte: 'le dû conteste', envoye: 'le dû conteste' },
   { limite: 'L7', quoi: 'initiale et nom de famille qui est une particule', texte: 'R. Le a payé', envoye: 'R. Le a payé' },
   { limite: 'L1', quoi: 'nom écrit avec une lettre d’un autre alphabet (« К » cyrillique)', texte: 'Relance \u041Aervaliec', envoye: 'Relance \u041Aervaliec' },
@@ -929,6 +960,81 @@ export const PHRASES_ARTICLES: readonly string[] = [
   'Escaliers A B C D : peinture des contremarches.',
   'DEVIS — REMPLACEMENT DE LA PORTE DU GARAGE',
 ]
+
+/**
+ * Mesures de la reprise n° 4 du 23/12/2026 (point P1-m) : ce que les trois premières ne voyaient pas.
+ *
+ * Tournures judiciaires lues avec la base « article + mot courant » : « le Maire », « la Cour » s'écrivent avec une
+ * majuscule, qui est l'indice d'un nom écrit en morceaux (« Lemaire », « Lacour »).
+ */
+export const TOURNURES_JUDICIAIRES: readonly string[] = [
+  'Monsieur le Maire a pris un arrêté de péril.',
+  'La Cour d’appel de Rennes a confirmé le jugement.',
+  'Un pourvoi est formé devant la Cour de cassation.',
+  'Le Tribunal a désigné un administrateur provisoire.',
+  'Ordonnance du Président du tribunal judiciaire du 3 mars.',
+  'Le Maire et le Préfet ont été informés de la situation.',
+]
+
+/** Devis collé tel qu'il est écrit, une ligne par poste. */
+export const DEVIS_COLLE = [
+  'Devis n° 2026-114 — remplacement de la porte du local vélos',
+  'Dépose de l’ancienne porte et évacuation en déchetterie',
+  'Fourniture et pose d’un bloc-porte métallique, serrure trois points',
+  'Reprise du seuil et du bas de la cloison, traitement du bois de l’huisserie',
+  'Peinture des tableaux : le blanc d’origine, deux couches',
+  'Nettoyage de la cour et de la rue après travaux',
+  'Total HT : 2 480 € — TVA 10 % — acompte de 30 % à la commande',
+].join('\n')
+
+/**
+ * Paragraphes d'un courriel et d'un procès-verbal. Collés depuis un PDF ou un courriel, ils arrivent coupés en lignes :
+ * un retour à la ligne entre un article et le mot qui le suit (« de la⏎porte ») est un indice de nom écrit en morceaux.
+ */
+export const PARAGRAPHES_COLLES: readonly string[] = [
+  'Bonjour, je vous signale que la porte du garage ne ferme plus depuis mardi et que le bas de la façade côté cour est taché par l’humidité. Le gros des travaux de la rue doit commencer en juin ; pouvez-vous demander au maire de la commune si la place réservée aux pompiers sera maintenue ? Le bon de commande signé est joint. Merci de vérifier aussi le grand livre de l’exercice, car le pont de la terrasse et la salle commune n’y figurent pas.',
+  'Résolution n° 6 : l’assemblée décide le remplacement de la porte du hall et la réfection de la salle de réunion. Le maire a pris un arrêté de péril sur le mur de la cour ; le syndic saisira le tribunal si le gros œuvre n’est pas repris. Le bon état de la place de stationnement et du bas de la rampe sera vérifié. Traitement du bois de la charpente voté à la majorité de l’article 24.',
+]
+
+/** Largeurs de ligne essayées (colonnes). */
+export const LARGEURS_DE_LIGNE: readonly number[] = [50, 60, 70, 80, 90]
+
+/** Texte coupé en lignes d'au plus `largeur` caractères, aux espaces, comme un PDF ou un courriel en texte brut. */
+export function couperEnLignes(texte: string, largeur: number): string {
+  const lignes: string[] = []
+  let ligne = ''
+  for (const mot of texte.split(' ')) {
+    if (ligne && ligne.length + 1 + mot.length > largeur) {
+      lignes.push(ligne)
+      ligne = mot
+    } else ligne = ligne ? `${ligne} ${mot}` : mot
+  }
+  return [...lignes, ligne].join('\n')
+}
+
+/**
+ * Formats de fiche d'un copropriétaire, pour mesurer ce que coûte une signature ou une salutation par le prénom
+ * (« Cordialement, Nathalie ») selon la façon dont la fiche est saisie. Dix fiches par format : un prénom courant et un
+ * nom de famille répandu qui n'est pas un prénom ; le format à trois mots ajoute le prénom suivant de la liste.
+ */
+export const FORMATS_DE_FICHE: ReadonlyArray<readonly [string, (prenom: string, nom: string, second: string) => string]> = [
+  ['Prénom Nom', (prenom, nom) => `${prenom} ${nom}`],
+  ['M. et Mme Prénom Nom', (prenom, nom) => `M. et Mme ${prenom} ${nom}`],
+  ['Succession Prénom Nom', (prenom, nom) => `Succession ${prenom} ${nom}`],
+  ['M. et Mme NOM Prénom', (prenom, nom) => `M. et Mme ${nom.toUpperCase()} ${prenom}`],
+  ['NOM PRÉNOM', (prenom, nom) => `${nom} ${prenom}`.toUpperCase()],
+  ['Prénom Nom (indivision)', (prenom, nom) => `${prenom} ${nom} (indivision)`],
+  ['Indivision Prénom Nom', (prenom, nom) => `Indivision ${prenom} ${nom}`],
+  ['Prénom Prénom Nom', (prenom, nom, second) => `${prenom} ${second} ${nom}`],
+  ['Prénom Nom et son épouse', (prenom, nom) => `${prenom} ${nom} et son épouse`],
+]
+const FAMILLES_SANS_PRENOM = 'Durand Dubois Moreau Lefebvre Leroy Roux Morel Fournier Girard Bonnet'.split(' ')
+
+/** Base de dix fiches saisies dans un format, et les dix signatures par le prénom de ces fiches. */
+export function baseAuFormat(format: (prenom: string, nom: string, second: string) => string): { noms: NomsConnus; signatures: string[] } {
+  const fiches = PRENOMS_REPANDUS.map((prenom, i) => format(prenom, FAMILLES_SANS_PRENOM[i], PRENOMS_REPANDUS[(i + 1) % PRENOMS_REPANDUS.length]))
+  return { noms: { coproprietaires: fiches, prestataires: [], personnes: [], complets: [], proteges: [] }, signatures: PRENOMS_REPANDUS.map((prenom, i) => (i % 2 ? `Bonjour ${prenom},` : `Cordialement, ${prenom}`)) }
+}
 
 /** Repère posé à la place du nom pour bâtir la phrase attendue au rétablissement (I2) : aucune phrase du corpus ne le porte. */
 const REPERE = 'zqzqz'

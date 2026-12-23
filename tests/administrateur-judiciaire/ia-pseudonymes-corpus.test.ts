@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
   AU_MILIEU,
+  DEVIS_COLLE,
   FICHES,
   FIXES,
+  FORMATS_DE_FICHE,
   HOMONYMES,
   HORS_BASE,
+  LARGEURS_DE_LIGNE,
   LIMITES,
   LISTES,
   MEMES_PERSONNES,
@@ -12,9 +15,13 @@ import {
   NOMS_CORPUS,
   NOMS_REALISTES,
   ORDINAIRES,
+  PARAGRAPHES_COLLES,
   PHRASES_ARTICLES,
   PHRASES_REALISTES,
   PLACES,
+  TOURNURES_JUDICIAIRES,
+  baseAuFormat,
+  couperEnLignes,
   formesDe,
   pseudonymesDans,
   retabliAttendu,
@@ -22,7 +29,7 @@ import {
   serrer,
 } from './corpus-pseudonymes'
 import { bloque, motsEnCause, type MotEnCause } from '@/lib/administrateur-judiciaire/ia/controle-envoi'
-import { contientNomComplet, creerRepertoireNoms, pseudonymiserAvecRepertoire } from '@/lib/administrateur-judiciaire/ia/pseudonymes'
+import { contientNomComplet, creerRepertoireNoms, pseudonymiserAvecRepertoire, type Pseudonymisation } from '@/lib/administrateur-judiciaire/ia/pseudonymes'
 
 /**
  * Corpus d'invariants, module pur (cf. corpus-pseudonymes.ts) : remplacement des formes sûres, puis contrôle final qui
@@ -32,8 +39,12 @@ import { contientNomComplet, creerRepertoireNoms, pseudonymiserAvecRepertoire } 
 const TOUTES = FICHES
 const repertoire = creerRepertoireNoms(NOMS_CORPUS)
 const lire = (message: string) => pseudonymiserAvecRepertoire({ message }, repertoire)
-/** Vrai si la couche d'envoi refuserait ces données : nom complet resté lisible, ou signalement du contrôle final. */
-const refuse = (donnees: unknown) => contientNomComplet(repertoire, donnees) || motsEnCause(repertoire, donnees).some(bloque)
+/**
+ * Vrai si la couche d'envoi refuserait ces données : nom complet resté lisible, ou signalement du contrôle final.
+ * `citees` (reprise n° 4) : ce que le remplacement a écrit à la place des personnes citées, comme la couche d'envoi le
+ * donne au contrôle.
+ */
+const refuse = (donnees: unknown, citees?: Pseudonymisation<unknown>['citees']) => contientNomComplet(repertoire, donnees) || motsEnCause(repertoire, donnees, { citees }).some(bloque)
 /**
  * Signalement de l'ancienne règle du nom écrit en morceaux (tout recoller, même « du bois » en minuscules) : gardé pour
  * la mesure, il ne bloque plus depuis la reprise n° 3 du 23/12/2026 (point P1-j).
@@ -50,9 +61,9 @@ describe('corpus des pseudonymes — module pur', () => {
       for (const [place, phrase] of PLACES) {
         cas += 1
         const texte = phrase(forme.texte)
-        const { donnees, retablir } = lire(texte)
+        const { donnees, retablir, citees } = lire(texte)
         const fuite = secretsDans(forme.secrets, donnees.message).length > 0
-        const refusee = refuse(donnees)
+        const refusee = refuse(donnees, citees)
         const ou = `${forme.libelle}, ${place} : « ${texte} » → « ${donnees.message} »`
         if (forme.issue === 'part') {
           if (refusee || donnees.message !== texte) echecs.push(`I4, ${refusee ? 'refusé' : 'altéré'} — ${ou}`)
@@ -225,14 +236,66 @@ describe('corpus des pseudonymes — module pur', () => {
     expect(refuse(donnees)).toBe(false)
   })
 
+  it('faux refus, tournures judiciaires et texte collé ligne à ligne (base « article + mot courant », point P1-m)', () => {
+    const articles = creerRepertoireNoms(NOMS_ARTICLES)
+    const refuses = (texte: string) => {
+      const { donnees, citees } = pseudonymiserAvecRepertoire({ message: texte }, articles)
+      expect(donnees.message).toBe(texte)
+      return motsEnCause(articles, donnees, { citees }).filter(bloque).map(({ lu, mot }) => lu ?? mot)
+    }
+    const judiciaires = TOURNURES_JUDICIAIRES.filter((texte) => refuses(texte).length > 0)
+    // Le devis, une ligne par poste, tel qu'il est collé ; chaque paragraphe sur une seule ligne, puis coupé en lignes.
+    const devis = refuses(DEVIS_COLLE)
+    const surUneLigne = PARAGRAPHES_COLLES.map((texte) => refuses(texte).length)
+    const coupes = PARAGRAPHES_COLLES.map((texte) => LARGEURS_DE_LIGNE.map((largeur) => refuses(couperEnLignes(texte, largeur)).join(', ')))
+    const nombre = coupes.flat().filter(Boolean).length
+    console.info(`[faux refus, tournures judiciaires] ${judiciaires.length}/${TOURNURES_JUDICIAIRES.length} ; [texte collé] devis : ${devis.length ? 'refusé' : 'part'} ; paragraphes coupés en lignes : ${nombre}/${coupes.flat().length} refusés`)
+    // Chiffres figés (point P1-m), faux refus mesurés et non corrigés : les corriger ferait partir un nom en clair.
+    // - « le Maire », « la Cour » : la majuscule sur le second mot est l'indice d'un nom écrit en deux mots (« M. Le
+    //   Maire » est une graphie de « Lemaire ») ; 4 tournures sur 6 avec « Lemaire » et « Lacour » dans la base.
+    // - Un article et le mot qui le suit, séparés par un retour à la ligne, bloquent comme un nom coupé en deux
+    //   (« Kerva⏎liec », « Le⏎Goff ») : rien ne les distingue. 7 collages sur 10 ; le devis, une ligne par poste, part.
+    expect({ judiciaires, devis, surUneLigne, coupes }).toEqual({
+      judiciaires: [
+        'Monsieur le Maire a pris un arrêté de péril.',
+        'La Cour d’appel de Rennes a confirmé le jugement.',
+        'Un pourvoi est formé devant la Cour de cassation.',
+        'Le Maire et le Préfet ont été informés de la situation.',
+      ],
+      devis: [],
+      surUneLigne: [0, 0],
+      coupes: [
+        ['la place, Le bon', '', 'la salle', '', 'le grand'],
+        ['Le bon', 'la porte, Le maire', 'le gros', 'Le bon', ''],
+      ],
+    })
+  })
+
+  it('faux refus, signature par le prénom selon le format de la fiche (point P1-e)', () => {
+    const mesure = Object.fromEntries(
+      FORMATS_DE_FICHE.map(([format, ecrire]) => {
+        const { noms, signatures } = baseAuFormat(ecrire)
+        const base = creerRepertoireNoms(noms)
+        return [format, signatures.filter((texte) => motsEnCause(base, { message: texte }).some(bloque)).length]
+      }),
+    )
+    console.info(`[faux refus, signature par le prénom, sur 10] ${JSON.stringify(mesure)}`)
+    // Chiffres figés (point P1-e) : une civilité de couple ou « Succession » en tête ne change rien (reprise n° 4) ; une
+    // fiche qui ne montre pas sûrement son nom de famille fait refuser toutes les signatures par son prénom.
+    expect(mesure).toEqual({
+      'Prénom Nom': 0, 'M. et Mme Prénom Nom': 0, 'Succession Prénom Nom': 0, 'M. et Mme NOM Prénom': 0,
+      'NOM PRÉNOM': 10, 'Prénom Nom (indivision)': 10, 'Indivision Prénom Nom': 10, 'Prénom Prénom Nom': 10, 'Prénom Nom et son épouse': 10,
+    })
+  })
+
   it.each(FIXES.map((fixe) => [fixe.quoi, fixe] as const))('forme fixée — %s', (_quoi, { texte, envoye, retabli }) => {
-    const { donnees, retablir } = lire(texte)
+    const { donnees, retablir, citees } = lire(texte)
     if (envoye === null) {
-      expect(refuse(donnees), donnees.message).toBe(true)
+      expect(refuse(donnees, citees), donnees.message).toBe(true)
       return
     }
     expect(donnees.message).toBe(envoye)
-    expect(refuse(donnees)).toBe(false)
+    expect(refuse(donnees, citees)).toBe(false)
     expect(serrer(retablir(donnees.message))).toBe(serrer(retabli ?? texte))
   })
 

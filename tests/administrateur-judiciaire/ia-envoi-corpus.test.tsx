@@ -307,6 +307,49 @@ describe('corpus des pseudonymes — envoi réel, fetch espionné', () => {
     }
   })
 
+  it('civilité devant un nom encodé ou coupé, dans chaque canal : refusé avant fetch (reprise n° 4)', async () => {
+    const { espion } = espionnerFetch()
+    const formes = [
+      'Mme Tr&eacute;guidel', 'M. Tr=E9guidel', String.raw`M. M\u00e9dard`, 'Mme TrÃ©guidel', 'Mme Tre´guidel', 'Mme Ker<b>valiec</b>', 'Mme Tré-\nguidel', 'Madame Lef&egrave;bvre',
+      'Maître Besan&ccedil;on', 'Mme Ker&shy;valiec', 'Mme Tr=C3=A9guidel', 'Mme Tr&#233;guidel', 'Mme Ker valiec',
+    ]
+    const echecs: string[] = []
+    for (const canal of CANAUX) {
+      for (const forme of formes) {
+        const envoi = await tenter(canal.route, canal.corps([canal.phrase(forme)]))
+        if (envoi !== null) echecs.push(`${canal.nom} — « ${forme} »`)
+        cas += 1
+      }
+      // Témoin : une personne citée absente de la base part sous un pseudonyme, dans le même canal.
+      expect(await tenter(canal.route, canal.corps([canal.phrase('Mme Velasque')])), canal.nom).not.toBeNull()
+    }
+    expect(echecs).toEqual([])
+    expect(espion).toHaveBeenCalledTimes(CANAUX.length)
+  })
+
+  it('COMPORTEMENT FIGÉ (points P1-h, L14) : un prestataire d’un seul mot qui est aussi le nom d’une personne bloque la conversation dès qu’une réponse le cite', async () => {
+    const { appels, espion } = espionnerFetch()
+    const contexte = { prestataires: [{ nom: 'Petit', metier: 'Couvreur', ville: 'Morlaix' }] }
+    const premier = await posterIA('agent', { agent: 'lea', message: 'Qui entretient la toiture ?', contexte })
+    // Dans le contexte, le champ entier est remplacé : le modèle répond avec le pseudonyme, l'écran affiche le nom.
+    expect(JSON.stringify(appels.at(-1)?.corps)).toContain('"nom":"Prestataire 1"')
+    const reponse = premier.retablir('Prestataire 1 passe jeudi.')
+    expect(reponse).toBe('Petit passe jeudi.')
+    // La réponse revient dans l'historique : « Petit » y est aussi le nom d'une copropriétaire (« Rose Petit »), il n'est
+    // pas remplacé (doute), et la question suivante est refusée — comme toutes celles de cette conversation.
+    const suite = { agent: 'lea', message: 'Et ensuite ?', contexte, historique: [{ role: 'user', content: 'Qui entretient la toiture ?' }, { role: 'assistant', content: reponse }] }
+    const erreur = (await posterIA('agent', suite).then(() => null, (err: unknown) => err)) as ErreurPreparationLocale
+    expect(erreur).toBeInstanceOf(ErreurPreparationLocale)
+    expect(erreur.origine).toBe('conversation')
+    expect(erreur.motsEnCause).toEqual(['Petit'])
+    expect(espion).toHaveBeenCalledTimes(1)
+    // Témoin : avec un prestataire d'un seul mot qui n'est le mot de personne (« Kone »), la conversation continue.
+    const autre = { prestataires: [{ nom: 'Kone', metier: 'Ascensoriste', ville: 'Morlaix' }] }
+    await posterIA('agent', { agent: 'lea', message: 'Et ensuite ?', contexte: autre, historique: [{ role: 'assistant', content: 'Kone passe jeudi.' }] })
+    expect(espion).toHaveBeenCalledTimes(2)
+    expect(JSON.stringify(appels.at(-1)?.corps)).not.toMatch(/kone/i)
+  })
+
   it('refus : le message de l’erreur ne porte aucun nom, les mots en cause ne se sérialisent pas', async () => {
     espionnerFetch()
     const erreur = (await posterIA('agent', { agent: 'lea', message: 'Relance Kervaliec, puis yves-marie' }).then(() => null, (err: unknown) => err)) as ErreurPreparationLocale

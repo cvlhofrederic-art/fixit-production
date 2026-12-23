@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { bloque, motsEnCause } from '@/lib/administrateur-judiciaire/ia/controle-envoi'
-import { creerRepertoireNoms, type NomsConnus } from '@/lib/administrateur-judiciaire/ia/pseudonymes'
+import { creerRepertoireNoms, pseudonymiserAvecRepertoire, type NomsConnus } from '@/lib/administrateur-judiciaire/ia/pseudonymes'
 
 /**
  * Contrôle final qui bloque (décision du 19/12/2026, « bloquer si doute ») : lecture indépendante du remplacement.
@@ -323,5 +323,96 @@ describe('contrôle final — reprise n° 3 : fiche sans indice sûr, échappeme
     expect(motsEnCause(repertoireProfond, imbriquer(40, 'kervaliec doit 300')).some(bloque)).toBe(true)
     expect(() => motsEnCause(repertoireProfond, imbriquer(60, 'kervaliec doit 300'))).toThrow(RangeError)
     expect(() => motsEnCause(repertoireProfond, imbriquer(60, ['rien']))).toThrow(RangeError)
+  })
+})
+
+/** Reprise n° 4 du 23/12/2026 : défauts relevés par les deux contrôles indépendants de la reprise n° 3. */
+describe('contrôle final — reprise n° 4 : fiche « Nom + initiale », couples, civilité devant un nom encodé, décodages', () => {
+  const base = (noms: Partial<NomsConnus>) => creerRepertoireNoms({ coproprietaires: [], prestataires: [], personnes: [], complets: [], proteges: [], ...noms })
+  const refuseAvec = (noms: Partial<NomsConnus>, message: string) => motsEnCause(base(noms), { message }).some(bloque)
+
+  it('fiche « Nom + initiale » ou « Nom + particule » : rien ne montre le nom de famille, le prénom courant bloque', () => {
+    const fiches: ReadonlyArray<readonly [string, string]> = [
+      ['MARTIN P.', 'Martin'], ['Martin P.', 'Martin'], ['M. MARTIN P.', 'Martin'], ['Mme Martin N', 'Martin'], ['Martin J.-P.', 'Martin'], ['BERNARD A', 'Bernard'], ['Thomas de', 'Thomas'],
+    ]
+    for (const [fiche, nom] of fiches) {
+      for (const texte of [`${nom} doit 3 000 €.`, `Relance : ${nom.toUpperCase()} doit 3 000 €.`]) expect(refuseAvec({ coproprietaires: [fiche] }, texte), `${fiche} : ${texte}`).toBe(true)
+    }
+    // Témoins : un nom de famille qui est une particule courante (« Le », « Lê ») reste gardé par la règle des deux mots.
+    for (const fiche of ['Anne Le', 'Jean-Pierre Le', 'Paul Do']) {
+      for (const texte of ['vu Anne puis le lot', 'Jean a appelé', 'Paul a écrit']) expect(refuseAvec({ coproprietaires: [fiche] }, texte), `${fiche} : ${texte}`).toBe(false)
+    }
+    expect(refuseAvec({ coproprietaires: ['Anne Le'] }, 'Anne Le a payé')).toBe(true)
+  })
+
+  it('« SA » dans une fiche tout en capitales : une forme juridique seulement en tête ou en fin de nom', () => {
+    for (const fiche of ['KERVALIEC YANN ET SA FILLE', 'M. KERVALIEC YANN OU SA FEMME']) expect(refuseAvec({ coproprietaires: [fiche] }, 'Kervaliec doit 3 000 €.'), fiche).toBe(true)
+    // Témoins : société à deux mots propres, tout en capitales, forme juridique en tête ou en fin de nom.
+    for (const fiche of ['PRADIGOU LANVERN SA', 'SA PRADIGOU LANVERN']) expect(refuseAvec({ prestataires: [fiche] }, 'Lanvern a écrit'), fiche).toBe(false)
+  })
+
+  it('civilités de tête d’un couple et « Succession » : la fiche reste une fiche « Prénom Nom », son prénom ne bloque pas', () => {
+    const fiches = [
+      'M. et Mme Nathalie Martin', 'Monsieur et Madame Nathalie Martin', 'Mme et M. Nathalie Martin', 'M et Mme Nathalie Martin', 'MR ET MME Nathalie Martin', 'M. ou Mme Nathalie Martin',
+      'M. & Mme Nathalie Martin', 'M./Mme Nathalie Martin', 'Succession Nathalie Martin', 'Succession de Mme Nathalie Martin',
+    ]
+    for (const fiche of fiches) {
+      for (const texte of ['Cordialement, Nathalie', 'Bonjour Nathalie,']) expect(refuseAvec({ coproprietaires: [fiche] }, texte), `${fiche} : ${texte}`).toBe(false)
+      expect(refuseAvec({ coproprietaires: [fiche] }, 'Martin a payé'), fiche).toBe(true)
+    }
+    // Le format d'un logiciel de syndic, nom de famille en capitales : inchangé.
+    expect(refuseAvec({ coproprietaires: ['M. et Mme KERVALIEC Jean'] }, 'Bonjour Jean,')).toBe(false)
+    // Doute gardé (point P1-e) : une indivision ou des consorts peuvent réunir plusieurs familles, tous les prénoms bloquent.
+    for (const fiche of ['Indivision Nathalie Martin', 'Consorts Martin Nathalie', 'M. et Mme Martin Nathalie et Gilles']) {
+      for (const texte of ['Cordialement, Nathalie', 'Martin a payé']) expect(refuseAvec({ coproprietaires: [fiche] }, texte), `${fiche} : ${texte}`).toBe(true)
+    }
+  })
+
+  it('LIMITE écrite (L7) : un prestataire d’un seul mot qui est un mot de métier ou un mot-outil ne bloque pas', () => {
+    for (const [fiche, texte] of [['Confort', 'Confort doit passer jeudi.'], ['Atlantique', 'Atlantique doit passer jeudi.'], ['Plus', 'Plus doit passer jeudi.']] as const) {
+      expect(refuseAvec({ prestataires: [fiche] }, texte), fiche).toBe(false)
+    }
+    // Témoins : un prénom courant, ou le mot d'une personne de la base, bloque.
+    expect(refuseAvec({ prestataires: ['Martin'] }, 'Martin doit passer jeudi.')).toBe(true)
+    expect(refuseAvec({ prestataires: ['Petit'], coproprietaires: ['Rose Petit'] }, 'Petit doit passer jeudi.')).toBe(true)
+  })
+
+  it('entité encodée deux fois, entités et lettres barrées de plus, « \\U » et octal, autres balises', () => {
+    const noms = { coproprietaires: ['Yves Tréguidel', 'Ondine Kervaliec', 'Jan Wałęsa', 'Gudrun Sigurðsson', 'Luc Médard'] }
+    const formes = [
+      'Tr&amp;amp;#233;guidel doit', 'Tr&amp;amp;amp;eacute;guidel doit', 'Wa&lstrok;&eogon;sa a payé', 'Sigur&eth;sson a payé', 'Sigurdsson a payé', 'SIGURÐSSON',
+      String.raw`\U0000004Bervaliec doit`, String.raw`M\303\251dard doit`, String.raw`\113ervaliec doit`, String.raw`M\351dard doit`,
+      'Ker<?x y?>valiec doit', 'Ker<![CDATA[valiec]]> doit', 'Ker<b>va< /b>liec doit',
+    ]
+    for (const texte of formes) expect(refuseAvec(noms, texte), texte).toBe(true)
+    for (const texte of [String.raw`chemin C:\100\200 du dossier`, 'R&D et S&P', 'si a < b alors c > d']) expect(refuseAvec(noms, texte), texte).toBe(false)
+  })
+
+  it('morceaux recollés d’un mot collé : le pluriel d’un nom à majuscule intérieure se lit dans un mot plus long', () => {
+    // Seule la lecture des morceaux recollés le voit : « mc » et « donalds » ne font pas un nom écrit en morceaux.
+    expect(refuseAvec({ coproprietaires: ['Yann McDonald'] }, 'ListeDesMcDonalds.pdf')).toBe(true)
+  })
+
+  it('civilité devant un nom encodé ou coupé : le remplacement de la personne citée ne cache pas le début du nom', () => {
+    const noms = { coproprietaires: ['Maël Tréguidel', 'Luc Médard', 'Anne Lefèbvre', 'Hervé Hénaff', 'Paul Besançon', 'Ondine Kervaliec'], complets: [{ role: 'Personne' as const, nom: 'TREVOUX YANNIG' }] }
+    const repertoireCite = base(noms)
+    const refuseApresRemplacement = (message: string) => {
+      const { donnees, citees } = pseudonymiserAvecRepertoire({ message }, repertoireCite)
+      return { envoye: donnees.message, refuse: motsEnCause(repertoireCite, donnees, { citees }).some(bloque) }
+    }
+    const formes = [
+      'Relance de Mme Tr&eacute;guidel reçue.', 'Mme Tr=E9guidel a écrit', 'Mme Tr=C3=A9guidel a écrit', 'Mme Tr&#233;guidel a écrit', String.raw`{"debiteur":"M. M\u00e9dard"}`, 'Mme TrÃ©guidel a écrit',
+      'Mme Tre´guidel a écrit', 'Monsieur H&eacute;naff a écrit', 'Madame Lef&egrave;bvre a écrit', 'Maître Besan&ccedil;on a écrit', 'Mme Ker<b>valiec</b> a écrit', 'Mme Ker&shy;valiec a écrit',
+      'Relance de Mme Tré-\nguidel reçue.', 'Mme Ker valiec a écrit', 'Mme Ker\nvaliec a écrit', 'Client : M. Tr=E9guidel',
+    ]
+    for (const texte of formes) expect(refuseApresRemplacement(texte), texte).toMatchObject({ refuse: true })
+    // Témoins : une personne citée absente de la base, ou connue par une source secondaire, part sous son pseudonyme.
+    const partent: ReadonlyArray<readonly [string, string]> = [
+      ['Mme Velasque a payé.', 'Personne 1 a payé.'], ['<b>Mme Velasque</b> a payé', '<b>Personne 1</b> a payé'], ['Mme Velasque&nbsp;a payé', 'Personne 1&nbsp;a payé'],
+      ['M. Trevoux a payé.', 'Personne 1 a payé.'], ['MM. Velasque et Ystarion sont venus', 'MM. Personne 1 et Personne 2 sont venus'],
+    ]
+    for (const [texte, envoye] of partent) expect(refuseApresRemplacement(texte), texte).toEqual({ envoye, refuse: false })
+    // Un numéro de pseudonyme déjà écrit dans les données n'est celui de personne : rien n'y est rétabli.
+    expect(refuseApresRemplacement('La personne 1 du lot 9, puis Mme Velasque')).toEqual({ envoye: 'La personne 1 du lot 9, puis Personne 2', refuse: false })
   })
 })
