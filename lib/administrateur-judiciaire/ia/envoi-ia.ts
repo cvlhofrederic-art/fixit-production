@@ -7,7 +7,8 @@
  * 1. lecture des noms connus (db/noms-connus.ts, gardés en mémoire), plus les noms de l'écran et les champs de nom du
  *    contexte ;
  * 2. nom du fichier d'une pièce (facture, devis) : jamais celui que l'utilisateur a choisi ; il part sous un nom
- *    neutre, « Pièce 1 » suivi de son extension si elle est d'un format accepté ;
+ *    neutre, « Pièce 1 » suivi de son extension si elle est d'un format accepté. Un nom de fichier qui n'est pas un
+ *    texte (liste, objet) fait refuser l'envoi ;
  * 3. masquage des adresses e-mail (une adresse porte souvent le nom), lettres accentuées comprises dans la partie
  *    locale comme dans le domaine, à chaque endroit du corps (un objet référencé deux fois est lu deux fois) ;
  *    téléphones, IBAN et adresses postales restent masqués par le serveur ;
@@ -19,8 +20,9 @@
  *    champs traités, et le nom des copropriétés envoyé tel quel (`copropriete`, `coproprietes[].nom` : un nom protégé
  *    cité en entier ne bloque pas), avec tout autre champ d'une copropriété sauf son adresse. Les noms de champ écrits
  *    par le code (`CLES_DU_CODE`) ne sont pas lus comme des textes. `agent` et `tache` sont ceux des deux routes,
- *    `dateDuJour` une date, `fichier` une adresse de données sans paramètre. NE SONT PAS LUS : le contenu de la pièce
- *    (`fichier`) et l'adresse des copropriétés (`coproprietes[].adresse`) ;
+ *    `dateDuJour` une date, `fichier` une adresse de données sans paramètre, `nomFichier` le nom neutre. NE SONT PAS
+ *    LUS : le contenu de la pièce (`fichier`) et l'adresse des copropriétés (`coproprietes[].adresse`). Une valeur plus
+ *    profonde que ce que le contrôle lit fait refuser l'envoi ;
  * 7. marqueur de protocole `pseudonymes: 1`, puis envoi.
  * Un échec à l'une de ces étapes : RIEN ne part (ErreurPreparationLocale, sans aucun nom dans son message ; les mots
  * qui ont fait refuser l'envoi sont rendus à part, pour l'écran seulement).
@@ -34,7 +36,7 @@
  * final, même si elle est saisie « chez Mme X »), un prénom courant cité seul, un nom collé en minuscules à un mot
  * étranger, un nom absent de la base et cité sans civilité.
  */
-import { bloque, motsEnCause } from '@/lib/administrateur-judiciaire/ia/controle-envoi'
+import { bloque, motsEnCause, type MotEnCause } from '@/lib/administrateur-judiciaire/ia/controle-envoi'
 import { lireNomsConnus } from '@/lib/administrateur-judiciaire/db/noms-connus'
 import {
   completerRepertoire,
@@ -64,12 +66,15 @@ const CHAMPS_ENVOYES_TELS_QUELS: ReadonlySet<string> = new Set(['agent', 'tache'
  * Champs envoyés tels quels qui ne portent jamais de texte libre : leur forme est vérifiée, un texte y fait refuser
  * l'envoi. Agent et tâche : ceux des deux routes, rien d'autre (un identifiant libre pourrait être un nom). Pièce :
  * une adresse de données d'un format accepté, sans paramètre (un paramètre « name= » porterait le nom du fichier).
+ * Nom du fichier : vide, ou le nom neutre posé par `nomNeutre` — une liste ou un objet n'est pas rendu neutre, il ne
+ * part pas.
  */
 const FORMES_EXIGEES: Readonly<Record<string, RegExp>> = {
   agent: /^(?:fixy|max|lea|tempo|alfredo)$/,
   tache: /^(?:analyse-devis|redaction-pv|saisie-facture)$/,
   dateDuJour: /^\d{4}-\d{2}-\d{2}(?:T[0-9:.]{5,12}(?:Z|[+-]\d{2}:\d{2})?)?$/,
   fichier: /^data:(?:application\/pdf|image\/(?:png|jpeg|webp));base64,[A-Za-z0-9+/]*={0,2}$/,
+  nomFichier: /^(?:Pièce 1(?:\.(?:pdf|png|jpe?g|webp))?)?$/,
 }
 
 /**
@@ -117,16 +122,27 @@ export interface ReponseIA {
 export class ErreurPreparationLocale extends Error {
   readonly #mots: readonly string[]
   readonly #origine: OrigineRefus
+  readonly #passages: ReadonlyMap<string, string>
 
   constructor(
     readonly etape: 'noms' | 'remplacement' | 'controle',
     mots: readonly string[] = [],
     origine: OrigineRefus = 'saisie',
+    passages: ReadonlyMap<string, string> = new Map(),
   ) {
     super(`Préparation locale de l'envoi à l'IA impossible (${etape}) : rien n'a été envoyé`)
     this.name = 'ErreurPreparationLocale'
     this.#mots = mots
     this.#origine = origine
+    this.#passages = passages
+  }
+
+  /**
+   * Mot en cause → passage tel qu'il est écrit, quand le nom n'a été lu qu'en recollant des morceaux (« Le Goff » ou
+   * « la-porte », lus comme « Legoff », « Laporte ») : le mot cité seul ne figurerait nulle part dans ce qui a été écrit.
+   */
+  get passagesLus(): ReadonlyMap<string, string> {
+    return this.#passages
   }
 
   /** Où les mots en cause ont été lus (le premier endroit, dans l'ordre : saisie, conversation, base). */
@@ -155,14 +171,19 @@ const CONSEILS: Readonly<Record<OrigineRefus, (pluriel: boolean) => string>> = {
 
 /**
  * Précision à ajouter au message existant d'un envoi qui n'est pas parti, quand le contrôle final l'a refusé ; chaîne
- * vide pour tout autre échec. Le mot cité peut être un simple homonyme (« petit », « blanc ») : le texte le dit.
- * TEXTE À VALIDER par le référent métier (décision du 19/12/2026, reprise du 22/12/2026).
+ * vide pour tout autre échec. Le mot cité peut être un simple homonyme (« petit », « blanc ») : le texte le dit. Un nom
+ * lu en recollant des morceaux est cité par le passage écrit, suivi du nom lu : « Le Goff » (lu comme « Legoff »).
+ * TEXTE À VALIDER par le référent métier (décision du 19/12/2026, reprises du 22/12/2026 et du 23/12/2026).
  */
 export function precisionEnvoiRefuse(erreur: unknown): string {
   if (!envoiRefuse(erreur)) return ''
   const mots = erreur.motsEnCause.slice(0, MOTS_CITES_MAX)
   const pluriel = mots.length > 1
-  const cites = mots.map((mot) => `« ${mot} »`).join(', ')
+  const citer = (mot: string) => {
+    const passage = erreur.passagesLus.get(mot)
+    return passage === undefined ? `« ${mot} »` : `« ${passage} » (lu comme « ${mot} »)`
+  }
+  const cites = mots.map(citer).join(', ')
   return ` Rien n’a été envoyé : ${cites} ${pluriel ? 'sont aussi des noms' : 'est aussi un nom'} de la base.${CONSEILS[erreur.origine](pluriel)}`
 }
 
@@ -253,23 +274,31 @@ const sansAdresse = (liste: unknown): unknown =>
  * Contrôle final du corps tel qu'il est écrit : forme des champs sans texte libre, puis mots restés lisibles, champ par
  * champ. Rend les mots qui bloquent au premier endroit où il y en a (saisie, puis conversation, puis base).
  */
-function controler(repertoire: RepertoireNoms, ecrit: string): { resteUnNom: boolean; refuses: string[]; origine: OrigineRefus } {
+function controler(repertoire: RepertoireNoms, ecrit: string): { resteUnNom: boolean; refuses: string[]; origine: OrigineRefus; passages: Map<string, string> } {
   const lu: unknown = JSON.parse(ecrit)
   if (!estObjet(lu)) throw new TypeError('corps illisible')
   for (const [champ, forme] of Object.entries(FORMES_EXIGEES)) {
     const valeur = lu[champ]
     if (valeur !== undefined && !(typeof valeur === 'string' && forme.test(valeur))) throw new TypeError('champ sans texte libre mal formé')
   }
-  const parOrigine: Record<OrigineRefus, string[]> = { saisie: [], conversation: [], base: [] }
+  const parOrigine: Record<OrigineRefus, MotEnCause[]> = { saisie: [], conversation: [], base: [] }
   let resteUnNom = false
   for (const [champ, valeur] of Object.entries(lu)) {
     if (CHAMPS_NON_LUS.has(champ)) continue
     const partie = { [champ]: champ === 'coproprietes' ? sansAdresse(valeur) : valeur }
     resteUnNom ||= contientNomComplet(repertoire, partie)
-    parOrigine[ORIGINE_DU_CHAMP[champ] ?? 'saisie'].push(...motsEnCause(repertoire, partie, { clesDuCode: CLES_DU_CODE }).filter(bloque).map(({ mot }) => mot))
+    parOrigine[ORIGINE_DU_CHAMP[champ] ?? 'saisie'].push(...motsEnCause(repertoire, partie, { clesDuCode: CLES_DU_CODE }).filter(bloque))
   }
   const origine = ORDRE_DES_ORIGINES.find((candidate) => parOrigine[candidate].length > 0) ?? 'saisie'
-  return { resteUnNom, refuses: [...new Set(parOrigine[origine])], origine }
+  const refuses = [...new Set(parOrigine[origine].map(({ mot }) => mot))]
+  // Passage cité à la place du mot : seulement si ce mot n'a été lu, à cet endroit, qu'en recollant des morceaux.
+  const passages = new Map<string, string>()
+  for (const mot of refuses) {
+    const lus = parOrigine[origine].filter((signale) => signale.mot === mot)
+    const [premier] = lus
+    if (premier?.lu !== undefined && lus.every((signale) => signale.lu !== undefined)) passages.set(mot, premier.lu)
+  }
+  return { resteUnNom, refuses, origine, passages }
 }
 
 function preparer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms, nomsEcran: readonly string[]): Preparation {
@@ -306,7 +335,7 @@ function preparer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms
     // Contrôle impossible : même règle, rien ne part.
     throw new ErreurPreparationLocale('controle')
   }
-  if (controle.resteUnNom || controle.refuses.length > 0) throw new ErreurPreparationLocale('controle', controle.refuses, controle.origine)
+  if (controle.resteUnNom || controle.refuses.length > 0) throw new ErreurPreparationLocale('controle', controle.refuses, controle.origine, controle.passages)
   return {
     corps: ecrit,
     retablir: (texte) => {

@@ -60,7 +60,7 @@
  * le rétablissement la refait selon l'initiale du vrai nom.
  */
 
-import { MOTS_DE_METIER } from '@/lib/administrateur-judiciaire/ia/mots-courants'
+import { MOTS_DE_METIER, MOTS_OUTILS, PRENOMS_COURANTS } from '@/lib/administrateur-judiciaire/ia/mots-courants'
 
 export type RolePseudonyme = 'Copropriétaire' | 'Prestataire' | 'Personne'
 type Role = RolePseudonyme
@@ -378,7 +378,8 @@ export interface RepertoireNoms {
   ficheDuNom: ReadonlyMap<string, number>
   /**
    * Étape 1 bis : prestataire enregistré sous un seul mot (« EDF », « Kone »), écrit exactement comme dans sa fiche
-   * (casse et accents) → fiche. Sous une autre graphie, ce peut être un mot ordinaire : le contrôle final refuse.
+   * (casse et accents) → fiche. Sous une autre graphie, ce peut être un mot ordinaire : le contrôle final refuse. N'y
+   * figure pas un mot qui est aussi celui d'une personne de la base ou un mot des listes de mots courants.
    */
   motsExacts: ReadonlyMap<string, number>
   /** Étape 2 : parties d'un nom (un mot ou plusieurs), reconnues seulement après une civilité (casse indifférente). */
@@ -984,13 +985,20 @@ function construire(source: NomsConnus, imposes: readonly NomImpose[]): Repertoi
   }
   // Prestataire d'un seul mot : sa raison sociale entière, écrite comme dans sa fiche, est une forme sûre ; pas un mot de
   // métier (« Plomberie »), ni un mot d'un nom protégé (« Horizon » de « Résidence Horizon » : la copropriété garde son nom).
+  // Reprise n° 3 du 23/12/2026 : pas non plus un mot que porte une personne de la base (copropriétaire « Nathalie Martin »
+  // et prestataire « Martin » : « Martin a payé » devenait « Prestataire 1 a payé »), ni un prénom courant ou un mot-outil.
+  // Dans ces cas de doute, rien n'est remplacé : le contrôle final refuse l'envoi.
   const motsExacts = new Map<string, number>()
   const prestatairesConnus = [...imposes.filter(({ role }) => role === 'Prestataire').map(({ nom }) => nom), ...source.prestataires.filter(libre)]
+  const nomsDesPersonnes = [...source.coproprietaires, ...source.personnes, ...source.complets.map(({ nom }) => nom), ...imposes.filter(({ role }) => role !== 'Prestataire').map(({ nom }) => nom)]
+  const motsDesPersonnes = new Set(nomsDesPersonnes.flatMap(motsDe))
+  const motCourant = (mot: string) => MOTS_DE_METIER.has(mot) || PRENOMS_COURANTS.has(mot) || MOTS_OUTILS.has(mot)
   for (const nom of prestatairesConnus) {
     const ecrit = normaliser(nom).trim()
     const fiche = chantier.valeurs.get(cle(nom))
-    if (fiche === undefined || !MOT_EXACT_ENTIER.test(ecrit) || !distinctif(cle(ecrit)) || MOTS_DE_METIER.has(cle(ecrit))) continue
-    if (!texteProtege.includes(` ${cle(ecrit)} `) && !motsExacts.has(ecrit)) motsExacts.set(ecrit, fiche)
+    const mot = cle(ecrit)
+    if (fiche === undefined || !MOT_EXACT_ENTIER.test(ecrit) || !distinctif(mot) || motCourant(mot) || motsDesPersonnes.has(mot)) continue
+    if (!texteProtege.includes(` ${mot} `) && !motsExacts.has(ecrit)) motsExacts.set(ecrit, fiche)
   }
   const { parties } = chantier
   // Une partie de nom (« Kervaliec », « Le Galloudec », « Yves-Marie ») n'est une forme sûre qu'après une civilité :

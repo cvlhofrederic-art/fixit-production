@@ -875,7 +875,7 @@ export const PHRASES_REALISTES: readonly string[] = [
   'Le grand hall sera repeint en mai.',
   'Réfection du pont de la terrasse.',
   'La porte du garage a été forcée dimanche.',
-  // Reprise n° 3 du 23/12/2026 : signatures et salutations par un prénom qui est aussi un nom de famille de la base (douze
+  // Reprise n° 3 du 23/12/2026 : signatures et salutations par un prénom qui est aussi un nom de famille de la base (onze
   // des quarante noms les plus portés sont des prénoms courants), et le grand livre de la comptabilité.
   'Cordialement, Michel',
   'Bonjour Thomas, merci pour votre retour.',
