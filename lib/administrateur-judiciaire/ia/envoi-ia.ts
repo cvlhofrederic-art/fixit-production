@@ -521,8 +521,9 @@ function essayer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms,
   const essai = passer(corps, repertoireBase, nomsEcran, [], admis)
   const formesChoisies = essai.signales.filter(({ ecrit }) => choix.get(ecrit) === 'nom').map(({ ecrit, mot, noms }) => ({ ecrit, mot, ...(noms ? { noms } : {}) }))
   const final = formesChoisies.length > 0 ? passer(corps, repertoireBase, nomsEcran, formesChoisies, admis) : essai
-  const suitesTranchees = new Set(essai.signales.filter(({ regle, ecrit }) => regle === 'suite' && choix.get(ecrit) === 'nom').map(({ ecrit }) => ecrit))
-  const signales = [...motsRestes(essai, final, suitesTranchees), ...final.signales]
+  const tranchees = (regles: ReadonlyArray<MotEnCause['regle']>) =>
+    new Set(essai.signales.filter(({ regle, ecrit }) => regles.includes(regle) && choix.get(ecrit) === 'nom').map(({ ecrit }) => ecrit))
+  const signales = [...motsRestes(essai, final, { suites: tranchees(['suite']), mots: tranchees(['mot', 'collé']) }), ...final.signales]
   const refuser = (): Refus => ({ refus: refusDe(signales), signalees: new Set(final.signales.map(({ ecrit }) => ecrit)) })
   if (final.resteUnNom || signales.length > final.signales.length || final.signales.some(({ ecrit }) => choix.has(ecrit))) return refuser()
   if (signales.length === 0) return { corps: final.corps, retablir: final.retablir }
@@ -580,12 +581,13 @@ interface Passage {
 
 /**
  * Reprise du contrôle adverse du 23/12/2026 (M-A) : mots d'un nom dont une suite est tranchée « C'est un nom »
- * (`suites`), restés lisibles après le remplacement dans la chaîne postée où la suite était écrite. Les chaînes du
- * corps avant (`avant`) et après le remplacement (`apres`) se suivent dans le même ordre ; un champ dont elles ne se
- * correspondent pas est lu en entier. Rendus comme des mots qui bloquent.
+ * (`suites`), restés lisibles après le remplacement dans la chaîne postée où la suite était écrite ; reprise n° 3 (R2) :
+ * de même le nom de famille neutre d'un mot seul ou collé tranché « C'est un nom » (`mots`). Les chaînes du corps avant
+ * (`avant`) et après le remplacement (`apres`) se suivent dans le même ordre ; un champ dont elles ne se correspondent
+ * pas est lu en entier. Rendus comme des mots qui bloquent.
  */
-function motsRestes(avant: Passage, apres: Passage, suites: ReadonlySet<string>): Signale[] {
-  if (suites.size === 0) return []
+function motsRestes(avant: Passage, apres: Passage, tranchees: { suites: ReadonlySet<string>; mots: ReadonlySet<string> }): Signale[] {
+  if (tranchees.suites.size === 0 && tranchees.mots.size === 0) return []
   const corpsAvant = JSON.parse(avant.corps) as Record<string, unknown>
   const corpsApres = JSON.parse(apres.corps) as Record<string, unknown>
   const restes: Signale[] = []
@@ -599,7 +601,7 @@ function motsRestes(avant: Passage, apres: Passage, suites: ReadonlySet<string>)
     const paires: Array<readonly [unknown, unknown]> = chainesAvant.length === chainesApres.length ? chainesAvant.map((chaine, i) => [chaine, chainesApres[i]] as const) : [[partieAvant, partieApres]]
     for (const [ecritAvant, ecritApres] of paires) {
       if (ecritAvant === ecritApres) continue
-      const mots = motsDesSuites(avant.repertoire, ecritAvant, suites, { clesDuCode: CLES_DU_CODE, citees: avant.citees })
+      const mots = motsDesSuites(avant.repertoire, ecritAvant, tranchees, { clesDuCode: CLES_DU_CODE, citees: avant.citees })
       for (const lu of motsLisibles(apres.repertoire, ecritApres, mots, { clesDuCode: CLES_DU_CODE })) restes.push({ mot: lu, regle: 'mot', ecrit: lu, extrait: lu, origine })
     }
   }

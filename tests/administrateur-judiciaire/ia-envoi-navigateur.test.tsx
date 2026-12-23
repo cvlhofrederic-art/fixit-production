@@ -1444,6 +1444,40 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
     expect(partis).toEqual([])
   })
 
+  // Reprise n° 3 du contrôle adverse (R2) : la règle du nom de famille neutre ne valait que pour une suite ; tranché
+  // « C'est un nom » sur une ligne d'un seul mot (« Minh ») ou d'un mot collé (« MINH&shy;LÊ »), « Lê » restait lisible à
+  // côté du pseudonyme (« Copropriétaire 1, épouse Lê, a appelé »).
+  it('reprise n° 3 du contrôle adverse (R2) : nom de famille neutre près du pseudonyme d’un mot seul ou collé tranché « C’est un nom » — il ne part pas, fenêtre ou mémoire', async () => {
+    await coproprietaire('cp9', 'Minh Lê')
+    await coproprietaire('cp10', 'Thi Do')
+    await coproprietaire('cp11', 'Awen Le Dû')
+    oublierNomsConnus()
+    const { appels } = espionnerFetch()
+    const partis: string[] = []
+    const minh = ['Minh, épouse Lê, a appelé.', 'Minh née Lê a appelé.', 'Minh épouse Lê a appelé.', 'Minh et Lê ont appelé.', 'Minh ou Lê a appelé.', 'Minh dit Lê a appelé.', 'Minh c/ Lê : audience.', 'Lê née Minh a appelé.', 'MINH&shy;LÊ a appelé.', 'MINH&zwnj;LÊ a appelé.']
+    const thi = ['Thi, épouse Do, a appelé.', 'Thi née Do a appelé.', 'Do née Thi a appelé.', 'THI&shy;DO a appelé.']
+    for (const [message, nom, memoire] of [
+      ...minh.map((texte) => [texte, /minh|lê/iu, 'Minh'] as const),
+      ...thi.map((texte) => [texte, /\bthi\b|\bdo\b/iu, 'Thi'] as const),
+      // Nom de famille de deux mots neutres dont un mot collé ne couvre que le premier : « Copropriétaire 1 DÛ » partait.
+      ...['AWEN\u200BLE DÛ a appelé.', 'AWEN&shy;LE DÛ a appelé.'].map((texte) => [texte, /awen|dû/iu, 'AWENLE'] as const),
+    ]) {
+      for (const [canal, envoi] of [...CANAUX_DE_TEXTE, ['procès-verbal', dansUnPv] as const]) {
+        const [route, corps] = envoi(message)
+        for (const [mode, options] of [
+          ['fenêtre', { confirmer: trancher('nom') }],
+          ['mémoire', { confirmer: trancher('nom'), memoire: new Map<string, ChoixNom>([[memoire, 'nom']]) }],
+        ] as const) {
+          const avant = appels.length
+          await echec(posterIA(route, corps, options))
+          const parti = appels.length > avant ? JSON.stringify(appels.at(-1)?.corps) : ''
+          if (nom.test(parti)) partis.push(`${canal}, ${mode} : ${message} → ${parti}`)
+        }
+      }
+    }
+    expect(partis).toEqual([])
+  })
+
   // Texte ordinaire voisin du pseudonyme : l'article « le » en minuscules, après une simple espace ou un mot de plus,
   // n'est pas lu comme le nom de famille neutre.
   it('reprise n° 2 du contrôle adverse (M1 b) : l’article « le » en minuscules près du pseudonyme d’une suite — l’envoi part', async () => {
