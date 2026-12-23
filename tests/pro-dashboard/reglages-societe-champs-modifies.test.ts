@@ -111,6 +111,21 @@ describe('Mon profil, société BTP ou artisan : seuls les champs changés sont 
     expect(corpsEnvoyes()).toEqual([{ phone: '09 08 07 06 05' }])
   })
 
+  // Relevé du 23/12/2026 : le formulaire en restait au chargement. Il montrait encore la présentation d'avant, et la
+  // remettre après Fixy n'envoyait rien (« Profil mis à jour »).
+  it('fiche relue après Fixy : ses changements s’affichent, la saisie en cours reste', async () => {
+    const rendu = monter({ ...FICHE_SOCIETE, email: null, zone_radius_km: 20 })
+    modifier(rendu, { phone: '09 08 07 06 05' })
+    act(() => { rendu.result.current.initSettingsForm({ ...FICHE_SOCIETE, email: null, zone_radius_km: 50, bio: 'Peinture' }, '') })
+    expect(rendu.result.current.settingsForm).toMatchObject({
+      bio: 'Peinture', zone_radius_km: 50, phone: '09 08 07 06 05', email: 'connexion@exemple.fr',
+    })
+
+    modifier(rendu, { bio: 'Gros œuvre et rénovation' })
+    await enregistrer(rendu)
+    expect(corpsEnvoyes()).toEqual([{ bio: 'Gros œuvre et rénovation', phone: '09 08 07 06 05', email: 'connexion@exemple.fr' }])
+  })
+
   it('un champ enregistré n’est pas renvoyé au clic suivant ; sans changement, aucun envoi et le profil est dit à jour', async () => {
     const rendu = monter(FICHE_SOCIETE)
     modifier(rendu, { insurance_name: 'Assureur Exemple' })

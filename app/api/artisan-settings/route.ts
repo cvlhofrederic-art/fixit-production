@@ -54,8 +54,9 @@ async function getExistingColumns(supabaseAdmin: typeof import('@/lib/supabase-s
  * champs s'enregistrent.
  */
 async function adressePubliqueLibre(nom: string, ville: string, idFiche: string): Promise<string | undefined> {
+  // Sans nom, l'adresse serait celle de la ville seule.
+  if (!generateSlug(nom)) return undefined
   const base = generateSlug(nom, ville)
-  if (!base) return undefined
   // generateSlug ne garde que [a-z0-9-] : aucun joker de LIKE dans la base
   const { data, error } = await supabaseAdmin
     .from('profiles_artisan')

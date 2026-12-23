@@ -159,6 +159,17 @@ it('base en panne pendant le relevé des colonnes : le nom s’enregistre, cette
   expect(h.etat.panneDuReleve).toBe(false)
 })
 
+// Relevé du 23/12/2026 : la première fiche sans nom prenait pour adresse publique le nom de sa ville.
+it.each(['artisan', 'pro_societe'])('%s, fiche sans nom : enregistrée sans adresse publique, reçue avec le nom', async (role) => {
+  preparer(role, { company_name: null, company_city: 'Exempleville', slug: null })
+
+  expect((await enregistrer({ bio: 'Dépannage' })).json.slug).toBeUndefined()
+  expect(ficheDuCompte()).toMatchObject({ bio: 'Dépannage', slug: null })
+
+  await enregistrer({ company_name: 'Plomberie Exemple' })
+  expect(ficheDuCompte().slug).toBe('plomberie-exemple-exempleville')
+})
+
 describe('Société BTP : l’adresse publique de la fiche ne change plus une fois posée', () => {
   const FICHE_AVEC_ADRESSE = { company_name: 'Bâtiment Exemple', company_city: 'Exempleville', slug: 'batiment-exemple-exempleville' }
 

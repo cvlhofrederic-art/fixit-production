@@ -1944,7 +1944,7 @@ function DashboardPage() {
           onDataRefresh={async () => {
             // Refresh all data after Fixy executes server-side actions
             horairesARelire()
-            const [availRes, svcRes, bkRes, dsRes, absRes] = await Promise.all([
+            const [availRes, svcRes, bkRes, dsRes, absRes, ficheRes] = await Promise.all([
               // Créneaux, prestations par jour et absences : ceux de la fiche affichée (la société pour un compte invité).
               // Sans cache : le navigateur rendait les horaires d'avant le changement que Fixy vient de faire.
               fetch(`/api/availability?artisan_id=${ficheAgenda ?? artisan.id}`, { cache: 'no-store' }),
@@ -1955,11 +1955,14 @@ function DashboardPage() {
               fetch(`/api/availability-services?artisan_id=${ficheAgenda ?? artisan.id}`),
               // Avec la session : le motif et le libellé des absences ne sont rendus qu'au propriétaire de la fiche.
               lireAbsencesArtisan(ficheAgenda ?? artisan.id),
+              supabase.from('profiles_artisan').select(SELECT_PROPRE_FICHE).eq('id', artisan.id).single(),
             ])
             const availJson = await availRes.json()
             if (availJson.data) setAvailability(availJson.data)
             if (svcRes.data) setServices(svcRes.data)
             if (bkRes.data) setBookings(bkRes.data)
+            // Présentation, nom ou rayon changés par Fixy : « Mon profil » les montre, au lieu de ceux de l'ouverture.
+            if (ficheRes.data) initSettingsForm(ficheRes.data, '')
             try {
               const dsJson = await dsRes.json()
               // La route rend { data } : `dayServices` n'y a jamais figuré, les prestations par jour n'étaient pas relues.

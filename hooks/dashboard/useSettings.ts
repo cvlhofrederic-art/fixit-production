@@ -168,7 +168,7 @@ export function useSettings(
     }
   }, [artisan, setArtisan, isPt])
 
-  /** Initialize settings form from artisan data (called once on load) */
+  /** Formulaire rempli depuis la fiche : à l'ouverture, puis quand Fixy l'a changée ; la saisie en cours reste. */
   const initSettingsForm = useCallback((artisanData: any, userEmail: string) => {
     const cleanBio = (artisanData.bio || '').replace(/\s*<!--DS:[\s\S]*?-->/, '').trim()
     const formulaire: SettingsForm = {
@@ -199,8 +199,9 @@ export function useSettings(
     }
     // La référence garde l'e-mail de la fiche, celui des devis et factures. Une fiche sans e-mail affiche celui de
     // connexion, qui est alors enregistré au premier clic, comme avant (la référence garde l'e-mail vide de la fiche).
+    const avant = valeursEnregistrees.current
     valeursEnregistrees.current = { ...formulaire, email: artisanData.email || '' }
-    setSettingsForm(formulaire)
+    setSettingsForm(saisi => (avant ? { ...formulaire, ...champsModifies(saisi, avant) } : formulaire))
   }, [])
 
   return {
