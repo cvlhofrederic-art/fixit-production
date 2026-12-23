@@ -63,10 +63,13 @@ describe('nouveau rendez-vous : le prix que paie le client', () => {
     expect(banc.ecritures[0]).toMatchObject({ table: 'bookings', valeur: { service_id: 's1', price_ht, price_ttc } })
   })
 
-  it('fourchette gardée sur l’appareil : au prix du client aussi', async () => {
-    localStorage.setItem('fixit_service_ranges_fiche-artisan', JSON.stringify({ s1: FOURCHETTE }))
-    await ouvrir('fr', SOCIETE, 'Nouveau rendez-vous')
-    expect(await screen.findByRole('option', { name: 'Pose de prise — 120€ - 180€ TTC' })).toBeInTheDocument()
+  it.each([
+    ['société en France', 'fr', SOCIETE, FOURCHETTE, 'Pose de prise — 120€ - 180€ TTC'],
+    ['société au Portugal, TVA qui tombe sur un demi-centime', 'pt', SOCIETE_PT, { priceMin: 29.5, priceMax: 57.5 }, 'Pose de prise — 36,29€ - 70,73€ c/ IVA'],
+  ])('fourchette gardée sur l’appareil, %s : au prix du client aussi', async (_cas, langue, forme, fourchette, choix) => {
+    localStorage.setItem('fixit_service_ranges_fiche-artisan', JSON.stringify({ s1: fourchette }))
+    await ouvrir(langue, forme, 'Nouveau rendez-vous')
+    expect(await screen.findByRole('option', { name: choix })).toBeInTheDocument()
   })
 })
 

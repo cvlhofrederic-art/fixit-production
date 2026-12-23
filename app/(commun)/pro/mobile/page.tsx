@@ -13,7 +13,7 @@ import { estAppMobile } from '@/lib/app-mobile'
 import { enregistrerValidationAuto } from '@/lib/agenda/validation-automatique'
 import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
 import { SELECT_PROPRE_FICHE } from '@/lib/fiche-publique'
-import { mentionTaxe, notePrixSaisi, prestationAuPrixClient, tauxTvaCatalogue } from '@/lib/prix-client'
+import { mentionTaxe, notePrixSaisi, prestationAuPrixClient } from '@/lib/prix-client'
 import { genererJetonSuivi } from '@/lib/security/tracking-token'
 import dynamic from 'next/dynamic'
 import type { User } from '@supabase/supabase-js'
@@ -1298,8 +1298,8 @@ export default function MobileDashboard() {
   const prixAuClient = (s: Service) => {
     const plage = serviceRanges[s.id]
     if (!plage) return formatPrice(prestationAuPrixClient(s, artisan).price_ttc ?? 0)
-    const [min, max] = [plage.priceMin, plage.priceMax].map(prix => montantLisible(prix * (100 + tauxTvaCatalogue(artisan)) / 100, dateFmtLocale))
-    return `${min}€ - ${max}€`
+    const { price_ht: min, price_ttc: max } = prestationAuPrixClient({ price_ht: plage.priceMin, price_ttc: plage.priceMax }, artisan)
+    return `${montantLisible(min, dateFmtLocale)}€ - ${montantLisible(max, dateFmtLocale)}€`
   }
 
   const createRdv = async () => {
