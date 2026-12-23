@@ -34,6 +34,8 @@ vi.mock('@/lib/supabase-server', () => {
       return requete
     }
   }
+  // Fiche du professionnel, que les outils de chiffre lisent pour sa TVA (lib/prix-client.ts).
+  requete.single = async () => ({ data: { legal_form: 'EI', language: 'fr' }, error: null })
   requete.then = (suite: (v: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(suite)
   return { supabaseAdmin: { from: () => requete } }
 })
@@ -49,6 +51,8 @@ vi.mock('@/lib/pending-confirmations', () => ({ storePendingConfirmation: vi.fn(
 const { POST: fixyPro } = await import('@/app/api/fixy-ai/route')
 const { POST: fixyClient } = await import('@/app/api/fixy-chat/route')
 
+let actionsRendues: Array<{ tool: string; result: string }> = []
+
 const requete = (chemin: string, corps: Record<string, unknown>) => new NextRequest(`https://vitfix.io${chemin}`, {
   method: 'POST',
   headers: { Authorization: 'Bearer jeton', 'Content-Type': 'application/json' },
@@ -60,6 +64,7 @@ const ASSISTANTS = [
   ['artisan', async (context: Record<string, unknown>) => {
     const reponse = await fixyPro(requete('/api/fixy-ai', { artisan_id: '7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e02', context, locale: 'fr' }))
     expect(reponse.status).toBe(200)
+    actionsRendues = (await reponse.json()).actions_executed
     return h.consigne
   }],
   ['client', async (context: Record<string, unknown>) => {
@@ -125,6 +130,7 @@ describe('Fixy : date du jour de l’utilisateur', () => {
       h.actions = [{ tool: outil, params }]
       await consigneArtisan({ aujourdhui: '2027-01-01' })
       expect(h.filtres).toEqual(expect.arrayContaining(['gte(booking_date, 2027-01-01)', `lt(booking_date, ${fin})`]))
+      expect(actionsRendues).toMatchObject([{ tool: outil, result: 'success' }])
     }
   })
 })

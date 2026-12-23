@@ -2,7 +2,7 @@
 
 import React from 'react'
 import { formatPrice } from '@/lib/utils'
-import { mentionTaxe } from '@/lib/prix-client'
+import { mentionTaxe, recetteHorsTaxe } from '@/lib/prix-client'
 import { Artisan, Service, Booking, Notification } from '@/lib/types'
 import { dateDeCle } from '@/lib/agenda/dates'
 
@@ -190,8 +190,8 @@ export default function MobileHomeSection({
               const completedLastMonth = bookings.filter(b => b.status === 'completed' && b.booking_date?.startsWith(lastMonth))
               // Prix enregistré sur la réservation, comme « Encaissements du mois » du tableau de bord : la prestation
               // jointe aux réservations n'est chargée qu'avec son nom (`services(name)`), sans prix.
-              const revThisMonth = completedThisMonth.reduce((s: number, b) => s + (b.price_ttc || 0), 0)
-              const revLastMonth = completedLastMonth.reduce((s: number, b) => s + (b.price_ttc || 0), 0)
+              const revThisMonth = completedThisMonth.reduce((s: number, b) => s + recetteHorsTaxe(b, artisan), 0)
+              const revLastMonth = completedLastMonth.reduce((s: number, b) => s + recetteHorsTaxe(b, artisan), 0)
               const diff = revLastMonth > 0 ? Math.round(((revThisMonth - revLastMonth) / revLastMonth) * 100) : 0
               const topServices = services
                 .map(s => ({ ...s, count: bookings.filter(b => b.service_id === s.id && b.status === 'completed').length }))

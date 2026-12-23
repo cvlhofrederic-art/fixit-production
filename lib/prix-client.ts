@@ -43,6 +43,10 @@ export function prestationAuPrixClient<T extends Montants & { description?: stri
 /** Montant annoncé au client par une demande, dont repart le devis : le bas de son estimation, à défaut son seul montant. */
 export const montantAnnonce = (demande: Montants): number => demande.price_ht || demande.price_ttc || 0
 
+/** Recette hors taxe d'une demande, pour un chiffre d'affaires : le montant compté (price_ttc), sans la TVA que le client y lit. */
+export const recetteHorsTaxe = (demande: Montants, fiche: Fiche): number =>
+  auCentime((demande.price_ttc || 0) / (1 + tauxTvaCatalogue(fiche) / 100))
+
 /** Part hors taxe d'une demande en comptabilité : la TVA se retire du montant compté en recette (price_ttc). */
 export function montantHorsTaxe(demande: Montants, fiche: Fiche): number {
   const taux = tauxTvaCatalogue(fiche)

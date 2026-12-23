@@ -4,7 +4,7 @@ import { useState, useCallback, useMemo } from 'react'
 import { supabase } from '@/lib/supabase'
 import { coordonneesDeLaNote } from '@/lib/coordonnees-client'
 import { lignePreremplie, montantEstUnTotal, preremplissageSociete, uniteDuCatalogue } from '@/lib/devis-prerempli'
-import { montantAnnonce, prestationAuPrixClient } from '@/lib/prix-client'
+import { montantAnnonce, prestationAuPrixClient, recetteHorsTaxe } from '@/lib/prix-client'
 import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
 import { devisLinkFields } from '@/lib/devis-utils'
 import { formaterDateCourte } from '@/lib/dates/date-courte'
@@ -40,7 +40,7 @@ export function useBookings(
 
   const completedBookings = useMemo(() => bookings.filter((b) => b.status === 'completed'), [bookings])
   const pendingBookings = useMemo(() => bookings.filter((b) => b.status === 'pending'), [bookings])
-  const totalRevenue = useMemo(() => completedBookings.reduce((sum, b) => sum + (b.price_ttc || 0), 0), [completedBookings])
+  const totalRevenue = useMemo(() => completedBookings.reduce((sum, b) => sum + recetteHorsTaxe(b, artisan), 0), [completedBookings, artisan])
 
   const autoAddClientFromBooking = useCallback((booking: any) => {
     if (!artisan?.id || !booking) return

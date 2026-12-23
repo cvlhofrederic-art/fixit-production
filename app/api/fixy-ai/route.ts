@@ -12,6 +12,7 @@ import { fixyAiSchema, validateBody } from '@/lib/validation'
 import { logger } from '@/lib/logger'
 import { agendaPourFixy } from '@/lib/btp/agenda-serveur'
 import { cleDate, dateValide } from '@/lib/btp/agenda-regles'
+import { IVA_OBRAS_PT, TITULO_EMPREITEIRO_PT } from '@/lib/droit-travaux-pt'
 
 export const maxDuration = 30
 
@@ -373,9 +374,9 @@ REGRAS PROFISSIONAIS PORTUGAL:
 - Horários obras com ruído: dias úteis, 8h00-20h00 (DL 9/2007)
 - Fins de semana: trabalhos ruidosos proibidos em condomínios
 - Eletricistas: certificação DGEG obrigatória
-- Empreiteiros: alvará IMPIC obrigatório
+- Empreiteiros: ${TITULO_EMPREITEIRO_PT}
 - Seguro RC obrigatório para profissionais
-- IVA: 23% standard, 6% reabilitação urbana
+- IVA nas obras: ${IVA_OBRAS_PT}
 
 EMAILS em PT:
 - Abertura: "Exmo(a) Sr(a) [Nome]," ou "Caro(a) [Nome],"
