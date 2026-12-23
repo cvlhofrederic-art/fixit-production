@@ -470,9 +470,9 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
 
       // Save assistant response in conversation history
       if (response) {
-        // La phrase d'échec ne dit pas ce qui a abouti : sans ce bilan, « réessaie » referait tout.
+        // Une phrase d'échec ou une question ne dit pas ce qui a abouti : sans ce bilan, « réessaie » referait tout.
         const faites: Array<{ tool: string; result: string }> = actions_executed ?? []
-        const bilan = faites.some(a => a.result === 'error')
+        const bilan = faites.length > 0 && (pending_confirmation || faites.some(a => a.result === 'error'))
           ? ` (${faites.map(a => `${a.result === 'success' ? '✓' : '✗'} ${a.tool}`).join(', ')})`
           : ''
         conversationHistoryRef.current.push({ role: 'assistant', content: `${response}${bilan}` })
@@ -760,6 +760,8 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
           onDataRefresh?.()
         } else {
           addMessage('assistant', `❌ ${result.detail || (locale === 'pt' ? 'Erro na execução.' : 'Erreur lors de l\'exécution.')}`)
+          // Supprimé ailleurs entre-temps : la page le montre encore.
+          if (result.detail?.endsWith('introuvable.')) onDataRefresh?.()
         }
       } catch (error) {
         console.error('[AiChatBot] Confirmation request failed:', error instanceof Error ? error.message : error)

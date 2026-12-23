@@ -261,9 +261,10 @@ export const TOOLS: Record<string, ToolDef> = {
       if (Object.keys(updates).length === 0) return { success: false, detail: 'Aucun champ à modifier.' }
 
       const { data, error } = await supabaseAdmin
-        .from('services').update(updates).eq('id', String(p.service_id)).eq('artisan_id', artisanId).select('name').single()
+        .from('services').update(updates).eq('id', String(p.service_id)).eq('artisan_id', artisanId).select('name')
       if (error) return { success: false, detail: `Erreur : ${error.message}` }
-      return { success: true, detail: `Service "${data?.name}" mis à jour (${Object.keys(updates).join(', ')})` }
+      if (!data?.length) return { success: false, detail: 'Service introuvable.' }
+      return { success: true, detail: `Service "${data[0].name}" mis à jour (${Object.keys(updates).join(', ')})` }
     },
   },
 

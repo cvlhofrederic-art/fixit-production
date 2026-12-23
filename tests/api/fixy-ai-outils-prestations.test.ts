@@ -367,6 +367,7 @@ describe('prestation, rendez-vous ou absence : écrit sur sa fiche, refusé si l
   })
   const CAS: Array<[outil: string, table: keyof ReturnType<typeof lignesDe>, cle: string, params: Record<string, unknown>, apres: Ligne | null, introuvable: string]> = [
     ['toggle_service_active', 'services', 'service_id', { active: false }, { active: false }, 'Service introuvable.'],
+    ['update_service', 'services', 'service_id', { name: 'Tonte fine' }, { name: 'Tonte fine' }, 'Service introuvable.'],
     ['delete_service', 'services', 'service_id', {}, null, 'Service introuvable.'],
     ['confirm_booking', 'bookings', 'booking_id', {}, { status: 'confirmed' }, 'RDV introuvable.'],
     ['cancel_booking', 'bookings', 'booking_id', {}, { status: 'cancelled' }, 'RDV introuvable.'],
@@ -382,10 +383,21 @@ describe('prestation, rendez-vous ou absence : écrit sur sa fiche, refusé si l
       expect(await TOOLS[outil].execute({ ...params, [cle]: id }, FICHE)).toMatchObject({ success: false })
     }
     expect(await TOOLS[outil].execute({ ...params, [cle]: 'autre' }, FICHE)).toEqual({ success: false, detail: introuvable })
+    // Sur cette fin de message, la route et la fenêtre de Fixy font relire l'écran, qui montre encore la cible.
+    expect(introuvable).toMatch(/ introuvable\.$/)
     expect(etat.tables[table]).toEqual([lignesDe(FICHE, 'sienne')[table], autre])
 
     expect(await TOOLS[outil].execute({ ...params, [cle]: 'sienne' }, FICHE)).toMatchObject({ success: true })
     expect(etat.tables[table]).toEqual(apres ? [expect.objectContaining({ id: 'sienne', ...apres }), autre] : [autre])
+  })
+
+  // Restée à l'écran, la cible faisait échouer chaque nouvel essai jusqu'au rechargement de la page.
+  it.each(CAS.filter(([outil]) => !TOOLS[outil].requiresConfirmation))('%s, cible supprimée ailleurs entre-temps : l’échec est dit, l’écran se met à jour', async (outil, table, cle, params) => {
+    etat.tables[table] = []
+    ia.reponse = { response: 'C’est fait ✅', actions: [{ tool: outil, params: { ...params, [cle]: 'supprimee' } }] }
+    const { response, client_actions } = await demander('fais-le')
+    expect(response).toMatch(/^❌ Ce qui est marqué ✗/)
+    expect(client_actions).toEqual([{ type: 'refresh_data' }])
   })
 
   it('« désactive tous mes motifs », base en panne : l’échec est rendu', async () => {
@@ -419,6 +431,25 @@ describe('action à confirmer : la question nomme ce qui sera supprimé ou annul
       expect(pending_confirmation?.description).toBe(question)
       expect(response).toBe(`⚠️ ${question}`)
     }
+  })
+
+  it.each([
+    ['une autre action', 'cancel_booking', { booking_id: 'x-1' }],
+    ['la même action, sur une autre prestation', 'delete_service', { service_id: 'x-0' }],
+  ])('%s attend déjà sa réponse : la suppression rangée parmi les actions faites n’est pas annoncée', async (_cas, tool, params) => {
+    ia.reponse = {
+      response: 'Débouchage supprimé ✅ Tu confirmes la suite ?',
+      actions: [{ tool: 'delete_service', params: { service_id: 'x-1' } }],
+      pending_confirmation: { tool, params, description: 'La suite' },
+    }
+    expect((await demander('supprime le débouchage, puis la suite', CONTEXTE)).response).toBe('⚠️ La suite')
+  })
+
+  it('la même suppression, rangée aussi parmi les actions faites : la phrase du modèle reste', async () => {
+    const suppression = { tool: 'delete_service', params: { service_id: 'x-1' } }
+    const response = 'Tu confirmes la suppression ? Et pour le RDV, quel jour ?'
+    ia.reponse = { response, actions: [suppression], pending_confirmation: { ...suppression, description: 'Supprimer le débouchage' } }
+    expect((await demander('supprime le débouchage et déplace le RDV', CONTEXTE)).response).toBe(response)
   })
 
   it('tous les outils à confirmer ont leur question', () => {

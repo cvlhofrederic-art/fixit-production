@@ -523,6 +523,9 @@ export async function POST(request: NextRequest) {
             confirm_token: token,
           }
           crueFaite = true
+        } else if (pendingConf.tool !== toolName || JSON.stringify(pendingConf.params) !== JSON.stringify(action.params || {})) {
+          // Une autre question attend déjà sa réponse : celle-ci n'est ni posée, ni faite.
+          crueFaite = true
         }
         continue
       }
@@ -575,7 +578,8 @@ export async function POST(request: NextRequest) {
     }
 
     // If any actions were executed, ask client to refresh data
-    if (actionsExecuted.some(a => a.result === 'success')) {
+    // (« introuvable » aussi : supprimé ailleurs, l'écran le montre encore)
+    if (actionsExecuted.some(a => a.result === 'success' || a.detail.endsWith('introuvable.'))) {
       clientActions.push({ type: 'refresh_data' })
     }
 
