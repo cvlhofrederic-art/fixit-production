@@ -676,7 +676,7 @@ export default function ClientDashboardPage() {
       lines.push(`   ${t('clientDash.export.category')} : ${catInfo.label}`)
       lines.push(`   ${t('clientDash.export.artisan')} : ${e.artisanName}`)
       lines.push(`   ${t('clientDash.export.address')} : ${e.address || t('clientDash.export.notProvided')}`)
-      lines.push(`   ${t('clientDash.export.amountTTC')} : ${formatPrice(e.priceTTC, locale)}`)
+      lines.push(`   ${t('clientDash.export.amountTTC')} : ${e.priceTTC > 0 ? formatPrice(e.priceTTC, locale) : t('proDash.onQuote')}`)
       lines.push(`   ${t('clientDash.export.proofOfWork')} : ${e.hasProof ? t('clientDash.export.proofYes') : t('clientDash.export.proofNo')} | ${t('clientDash.export.proofPhotos')} : ${e.proofPhotosCount} | ${t('clientDash.export.proofSignature')} : ${e.hasSignature ? t('clientDash.export.proofYes') : t('clientDash.export.proofNo')} | ${t('clientDash.export.proofGPS')} : ${e.hasGPS ? t('clientDash.export.proofYes') : t('clientDash.export.proofNo')}`)
       if (e.warranty) lines.push(`   ${t('clientDash.export.warranty')} : ${e.warranty.type} (${t('clientDash.export.warrantyUntil')} ${new Date(e.warranty.endDate).toLocaleDateString(intlLocale)})`)
       if (e.nextMaintenance) lines.push(`   ${t('clientDash.export.nextMaintenance')} : ${new Date(e.nextMaintenance).toLocaleDateString(intlLocale)}`)
@@ -688,8 +688,10 @@ export default function ClientDashboardPage() {
   }
 
   const today = new Date().toISOString().split('T')[0]
-  const upcomingBookings = bookings.filter(b => b.booking_date >= today && b.status !== 'cancelled')
-  const pastBookings = bookings.filter(b => b.booking_date < today || b.status === 'cancelled')
+  // Une intervention terminée passe dans l'historique le jour même : c'est là que le client laisse son avis.
+  const estPassee = (b: Booking) => b.booking_date < today || b.status === 'cancelled' || b.status === 'completed'
+  const upcomingBookings = bookings.filter(b => !estPassee(b))
+  const pastBookings = bookings.filter(estPassee)
 
   // ── Score de ponctualité — extracted to lib/cil-utils.ts ──
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- local Booking type compatible with lib/types.Booking
@@ -1051,6 +1053,8 @@ export default function ClientDashboardPage() {
               loadTracking={loadTracking}
               setCancelConfirm={setCancelConfirm}
               setRatingModal={setRatingModal}
+              setRatingVal={setRatingVal}
+              setRatingComment={setRatingComment}
               getStatusBadge={getStatusBadge}
               formatPrice={formatPrice}
               formatDateLocal={formatDateLocal}
@@ -1081,7 +1085,7 @@ export default function ClientDashboardPage() {
             >
               {item.icon}
               <span style={{ fontSize: 10, fontWeight: isActive ? 600 : 400 }}>{item.label}</span>
-              {item.badge && item.badge > 0 && (
+              {(item.badge ?? 0) > 0 && (
                 <span className="absolute flex items-center justify-center" style={{ top: 2, right: '50%', marginRight: -16, width: 16, height: 16, borderRadius: '50%', background: '#EF4444', color: 'white', fontSize: 9, fontWeight: 700 }}>
                   {item.badge}
                 </span>

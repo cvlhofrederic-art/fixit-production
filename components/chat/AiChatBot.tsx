@@ -423,7 +423,8 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
           id: s.id, name: s.name, active: s.active !== false,
           price_ht: s.price_ht, price_ttc: s.price_ttc, duration_minutes: s.duration_minutes, description: s.description,
         })),
-        availability: (availability || []).map((a: AvailabilitySlot) => ({
+        // Plage RDV directe seulement : c'est celle que Fixy lit et modifie (app/api/fixy-ai/tools.ts).
+        availability: (availability || []).filter((a) => (a.slot_type || 'rdv') === 'rdv').map((a: AvailabilitySlot) => ({
           id: a.id, day_of_week: a.day_of_week, is_available: a.is_available,
           start_time: a.start_time, end_time: a.end_time,
         })),

@@ -37,6 +37,7 @@ export function fromSimule(etat: EtatTableauDeBordSimule) {
     select: () => ({
       eq: () => Object.assign(Promise.resolve({ data: [], error: null }), {
         single: async () => (table === 'profiles_artisan' ? etat.fiche : { data: null, error: null }),
+        order: async () => ({ data: [], error: null }),
       }),
     }),
     // La page lance la mise à jour de last_seen_at par un `.then()` sans argument.
@@ -109,7 +110,7 @@ export function moduleNavigationSimule(etat: EtatTableauDeBordSimule, push: (url
 export function moduleHooksDashboardSimule() {
   const services = { services: [], setServices: vi.fn() }
   const absences = { absences: [], setAbsences: vi.fn() }
-  const disponibilites = { setDayServices: vi.fn(), setAutoAccept: vi.fn(), loadCalendarData: vi.fn(async () => []) }
+  const disponibilites = { setAvailability: vi.fn(), setDayServices: vi.fn(), setAutoAccept: vi.fn(), loadCalendarData: vi.fn(async () => []) }
   const calendrier = {}
   const reglages = { initSettingsForm: vi.fn() }
   const reservations = {

@@ -216,3 +216,88 @@ describe('consigne de Fixy : prix des prestations et montant dicté', () => {
     expect(prompt).not.toMatch(/price_ht|price_ttc/)
   })
 })
+
+// Chaque jour a deux plages depuis le 30/04/2026, « rdv » et « visite » : la lecture du jour en trouvait deux, échouait sans
+// le dire, et Fixy ajoutait une plage ouverte (week-end compris) au lieu de changer l'heure demandée (relevé du 22/12/2026).
+describe('horaires : seule la plage RDV du jour change', () => {
+  const plage = (jour: number, slot_type: string, is_available: boolean): Ligne => ({
+    id: `${slot_type}-${jour}`, artisan_id: FICHE, day_of_week: jour, slot_type, is_available, start_time: '08:00', end_time: '17:30',
+  })
+
+  it('« commence à 9 h tous les jours » : heures RDV changées, rien d’ajouté, le week-end reste fermé', async () => {
+    const semaine = [0, 1, 2, 3, 4, 5, 6].flatMap(jour => [plage(jour, 'rdv', jour >= 1 && jour <= 5), plage(jour, 'visite', false)])
+    etat.tables.availability = semaine.map(p => ({ ...p }))
+    const { success } = await TOOLS.update_availability_hours.execute({ day_of_week: 'all', start_time: '09:00' }, FICHE)
+    expect(success).toBe(true)
+    expect(etat.tables.availability).toEqual(semaine.map(p => (p.slot_type === 'rdv' ? { ...p, start_time: '09:00' } : p)))
+  })
+
+  it('« samedi de 9 h à 12 h », samedi fermé : sa plage RDV s’ouvre à ces heures, la plage « visite » ne bouge pas', async () => {
+    etat.tables.availability = [plage(6, 'rdv', false), plage(6, 'visite', false)]
+    await TOOLS.update_availability_hours.execute({ day_of_week: 6, start_time: '09:00', end_time: '12:00' }, FICHE)
+    expect(etat.tables.availability).toEqual([
+      { ...plage(6, 'rdv', true), start_time: '09:00', end_time: '12:00' },
+      plage(6, 'visite', false),
+    ])
+  })
+
+  it('jour sans plage RDV : elle est créée, la plage « visite » ne bouge pas', async () => {
+    etat.tables.availability = [plage(1, 'visite', false)]
+    await TOOLS.update_availability_hours.execute({ day_of_week: 1, start_time: '09:00' }, FICHE)
+    expect(etat.tables.availability).toEqual([
+      plage(1, 'visite', false),
+      expect.objectContaining({ artisan_id: FICHE, day_of_week: 1, slot_type: 'rdv', is_available: true, start_time: '09:00' }),
+    ])
+  })
+
+  // Les plages déjà ajoutées par ce défaut : aucune contrainte de la base n'empêche deux plages RDV le même jour.
+  it.each<[string, () => ReturnType<typeof TOOLS.list_availability.execute>, Ligne]>([
+    ['« ferme le samedi »', () => TOOLS.set_day_availability.execute({ day_of_week: 6, is_available: false }, FICHE), { is_available: false }],
+    ['« samedi à 9 h »', () => TOOLS.update_availability_hours.execute({ day_of_week: 6, start_time: '09:00' }, FICHE), { start_time: '09:00' }],
+  ])('%s, jour aux plages RDV en double : toutes changent, aucune ne s’ajoute', async (_cas, demander, change) => {
+    const samedi = [plage(6, 'rdv', true), { ...plage(6, 'rdv', true), id: 'rdv-6-bis' }]
+    etat.tables.availability = [...samedi.map(p => ({ ...p })), plage(6, 'visite', false)]
+    expect((await demander()).success).toBe(true)
+    expect(etat.tables.availability).toEqual([...samedi.map(p => ({ ...p, ...change })), plage(6, 'visite', false)])
+  })
+
+  it('« ouvre le lundi », jour sans plage RDV : elle est créée de 8 h à 17 h', async () => {
+    etat.tables.availability = [plage(1, 'visite', false)]
+    await TOOLS.set_day_availability.execute({ day_of_week: 1, is_available: true }, FICHE)
+    expect(etat.tables.availability).toEqual([
+      plage(1, 'visite', false),
+      expect.objectContaining({ artisan_id: FICHE, day_of_week: 1, slot_type: 'rdv', is_available: true, start_time: '08:00', end_time: '17:00' }),
+    ])
+  })
+
+  it('« commence à 9 h tous les jours », aucune plage : la semaine est créée, week-end fermé, comme par l’agenda', async () => {
+    etat.tables.availability = []
+    await TOOLS.update_availability_hours.execute({ day_of_week: 'all', start_time: '09:00' }, FICHE)
+    expect(etat.tables.availability).toEqual([0, 1, 2, 3, 4, 5, 6].map(jour => expect.objectContaining({
+      day_of_week: jour, slot_type: 'rdv', is_available: jour >= 1 && jour <= 5, start_time: '09:00', end_time: '17:00',
+    })))
+  })
+
+  // « Du lundi au vendredi » ou « samedi » envoyés tels quels : une réussite était annoncée sans rien écrire ; sans jour,
+  // le dimanche s'ouvrait.
+  it.each([[[1, 2, 3, 4, 5]], ['samedi'], [7], [null], ['']])('jour non reconnu (%j) : refusé, rien n’est écrit', async (jour) => {
+    etat.tables.availability = [plage(0, 'rdv', false)]
+    for (const outil of [TOOLS.set_day_availability, TOOLS.update_availability_hours]) {
+      const { success, detail } = await outil.execute({ day_of_week: jour, is_available: true, start_time: '09:00' }, FICHE)
+      expect({ success, detail }).toEqual({ success: false, detail: 'Jour non reconnu.' })
+    }
+    expect(etat.ecritures).toEqual([])
+  })
+
+  it.each([
+    ['ouvrir un jour', () => TOOLS.set_day_availability.execute({ day_of_week: 6, is_available: true }, FICHE)],
+    ['changer ses heures', () => TOOLS.update_availability_hours.execute({ day_of_week: 6, start_time: '09:00' }, FICHE)],
+  ])('%s, base en échec : l’erreur est rendue, rien n’est écrit', async (_cas, demander) => {
+    etat.tables.availability = [plage(6, 'rdv', false)]
+    etat.pannes.set('availability', 1)
+    const { success, detail } = await demander()
+    expect(success).toBe(false)
+    expect(detail).toContain('statement timeout')
+    expect(etat.tables.availability).toEqual([plage(6, 'rdv', false)])
+  })
+})

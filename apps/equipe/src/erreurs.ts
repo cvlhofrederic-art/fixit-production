@@ -74,6 +74,11 @@ const MESSAGES = {
     pt: 'Demasiadas tentativas. Aguarde alguns minutos antes de tentar de novo.',
     fr: 'Trop de tentatives. Patientez quelques minutes avant de réessayer.',
   },
+  // {titre} : remplacé par documentRetire. Espaces insécables : un guillemet ne reste pas seul en bout de ligne.
+  documentRetire: {
+    pt: 'O documento «\u00a0{titre}\u00a0» já não está disponível.',
+    fr: 'Le document «\u00a0{titre}\u00a0» n’est plus disponible.',
+  },
 } as const satisfies Record<string, Record<Langue, string>>
 
 /** Ce que l'écran doit faire de l'échec : l'afficher, ou renvoyer le salarié à la connexion. */
@@ -84,10 +89,11 @@ export interface EchecLisible {
 }
 
 /**
- * Message pour un échec de /api/btp/pointage. `action` : « chargement » (lecture de l'écran) ou « pointage »
- * (enregistrement d'une entrée ou d'une sortie), dont le message par défaut diffère.
+ * Message pour un échec de /api/btp/pointage. `action` : « chargement » (lecture de l'écran), « pointage »
+ * (enregistrement d'une entrée ou d'une sortie), dont le message par défaut diffère, ou « obra » (fiche d'une obra
+ * et ouverture de ses documents, /api/btp/equipa/obra et /api/btp/documents-obra/{id}).
  */
-export function echecApi(cause: unknown, action: 'chargement' | 'pointage', langue: Langue): EchecLisible {
+export function echecApi(cause: unknown, action: 'chargement' | 'pointage' | 'obra', langue: Langue): EchecLisible {
   const isPt = langue === 'pt'
   if (cause instanceof ErreurReseau) return { message: MESSAGES.sansReseau[langue], reconnexion: false }
   if (cause instanceof ErreurApi) {
@@ -102,6 +108,15 @@ export function echecApi(cause: unknown, action: 'chargement' | 'pointage', lang
     message: action === 'pointage' ? messageErreurPointage('', isPt) : MESSAGES.chargementImpossible[langue],
     reconnexion: false,
   }
+}
+
+/**
+ * Fiche Obra : document retiré par la direction (GET /api/btp/documents-obra/{id} en 404 « introuvable »). Le message se
+ * dit sous ce document, puis prend sa place dans la fiche relue sans lui, sous le document d'avant : il le nomme donc,
+ * son titre (texte libre de la direction) repris tel quel, sans motif « $ » interprété.
+ */
+export function documentRetire(titre: string, langue: Langue): EchecLisible {
+  return { message: MESSAGES.documentRetire[langue].replace('{titre}', () => titre), reconnexion: false }
 }
 
 /**
