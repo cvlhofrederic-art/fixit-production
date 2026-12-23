@@ -10,7 +10,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 
-import { AUTOLIQUIDACAO_IVA_PT, IVA_OBRAS_PT, REGRAS_IVA_OBRAS_PT } from '@/lib/droit-travaux-pt'
+import { AUTOLIQUIDACAO_IVA_PT, IVA_OBRAS_PT, REGRAS_IVA_OBRAS_PT, TITULO_EMPREITEIRO_PT } from '@/lib/droit-travaux-pt'
 import { installerFetchIA, poserCles, reponseOpenAI, retirerWorkersAI, versGroq } from '../helpers/faux-fournisseurs-ia'
 import { regrasFalsasEm } from '../helpers/regras-falsas-obras-pt'
 
@@ -275,6 +275,9 @@ describe('Léa : Segurança Social de l’ENI et du titulaire d’EIRL à 25,2 %
 // « >30 anos ») en résidence principale, sous la verba 2.23, l'étendait aux équipements d'énergie, et limitait
 // l'autoliquidação aux sous-traitances, avec une mention de facture fausse. Règles et textes : lib/droit-travaux-pt.ts.
 describe('Léa en portugais : IVA des travaux et autoliquidação', () => {
+  // Essai réel du 23/12/2026 : sans la règle, elle inventait un seuil de 5 000 € et supposait l'entreprise sans titre.
+  const SEM_SUPOR_TITULO = 'Se não souberes se o profissional tem este título, não suponhas: responde para os dois casos.'
+
   it('prompt de l’écran (/pt) : verbas 2.27, 2.23 et 2.42, fin de la 2.37, facture et déclaration périodique', async () => {
     const prompt = await promptEnvoye({ message: 'Que taxa de IVA aplico nesta obra?', locale: 'pt', financialContext: INDEPENDENTE_PT })
 
@@ -282,6 +285,7 @@ describe('Léa en portugais : IVA des travaux et autoliquidação', () => {
     expect(prompt).toContain('«Taxa reduzida ao abrigo da verba 2.27 da Lista I anexa ao CIVA»')
     expect(prompt).toContain('a verba 2.37 terminou a 30 de junho de 2025')
     expect(prompt).toContain(`**Autoliquidação IVA (art.º 2.º n.º 1 alínea j) CIVA):** ${AUTOLIQUIDACAO_IVA_PT}.`)
+    expect(prompt).toContain(`- **Título de empreiteiro:** ${TITULO_EMPREITEIRO_PT}. ${SEM_SUPOR_TITULO}\n`)
     expect(prompt).toContain('o prestador indica só a base, no campo 8 do quadro 6; o cliente indica a base no campo 1 ou 3 e o imposto no campo 2 ou 4, deduz nos campos 20 a 24 se tiver direito e repete a base no campo 102 do quadro 6-A.')
     expect(prompt).toContain('na habitação com preço limitado (verba 2.42), nas condições do ponto 2️⃣; 23% nas outras, salvo outra verba da Lista I\n')
     expect(regrasFalsasEm(prompt)).toEqual([])
@@ -294,6 +298,7 @@ describe('Léa en portugais : IVA des travaux et autoliquidação', () => {
     const prompt = await envoyer()
     expect(prompt).toContain(IVA_OBRAS_PT)
     expect(prompt).toContain(AUTOLIQUIDACAO_IVA_PT)
+    expect(prompt).toContain(`**Título de empreiteiro:** ${TITULO_EMPREITEIRO_PT}. ${SEM_SUPOR_TITULO}`)
     expect(regrasFalsasEm(prompt)).toEqual([])
   })
 
