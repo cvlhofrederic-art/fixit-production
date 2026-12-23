@@ -1487,4 +1487,39 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
     expect(envoyes).toEqual(['Relance vers Copropriétaire 1%20P envoyée hier.', 'Relance SCI%20Copropriétaire 1 hier.'])
     expect(retablis).toEqual(['Relance vers Ondine Kervaliec%20P envoyée hier.', 'Relance SCI%20Ondine Kervaliec hier.'])
   })
+
+  // Reprise n° 3 du contrôle adverse (R1) : un mot collé était lu comme le premier nom de la base dont les mots le font,
+  // même quand il n'en couvrait qu'une partie (« MARIETREMEUR » lu « Yves-Marie Trémeur », enregistrée avant « Marie
+  // Trémeur ») : « C'est un nom » posait le pseudonyme d'une autre personne, et le rétablissement rendait son nom.
+  it('reprise n° 3 du contrôle adverse (R1) : mot collé tranché « C’est un nom » — le nom fait exactement de ses morceaux ; aucun ou plusieurs : « A ou B » (C2)', async () => {
+    const { appels } = espionnerFetch()
+    const rendus: string[] = []
+    for (const [noms, textes] of [
+      [['Yves-Marie Trémeur', 'Marie Trémeur'], ['MARIETREMEUR', 'marietremeur.pdf', 'TREMEURMARIE', 'YVESMARIETREMEUR']],
+      [['Jean-Pierre Morvan', 'Pierre Morvan'], ['PIERREMORVAN', 'MORVANPIERRE', 'JEANPIERREMORVAN']],
+      [['Jean P. Duffour', 'Jean Duffour'], ['JEANDUFFOUR', 'JEANPDUFFOUR']],
+      [['Marie-Anne Kervella', 'Anne-Marie Kervella'], ['MARIEKERVELLA', 'MARIEANNEKERVELLA']],
+    ] as const) {
+      await viderBaseLocale()
+      for (const [i, nom] of noms.entries()) await coproprietaire(`cq${i}`, nom)
+      oublierNomsConnus()
+      for (const texte of textes) {
+        const { retablir } = await posterIA('agent', { agent: 'lea', message: `Relance vers ${texte} envoyée hier.` }, { confirmer: trancher('nom') })
+        rendus.push(`${texte} → ${retablir(String(appels.at(-1)?.corps.message))}`)
+      }
+    }
+    expect(rendus).toEqual([
+      'MARIETREMEUR → Relance vers Marie Trémeur envoyée hier.',
+      'marietremeur.pdf → Relance vers Marie Trémeur.pdf envoyée hier.',
+      'TREMEURMARIE → Relance vers Marie Trémeur envoyée hier.',
+      'YVESMARIETREMEUR → Relance vers Yves-Marie Trémeur envoyée hier.',
+      'PIERREMORVAN → Relance vers Pierre Morvan envoyée hier.',
+      'MORVANPIERRE → Relance vers Pierre Morvan envoyée hier.',
+      'JEANPIERREMORVAN → Relance vers Jean-Pierre Morvan envoyée hier.',
+      'JEANDUFFOUR → Relance vers Jean Duffour envoyée hier.',
+      'JEANPDUFFOUR → Relance vers Jean P. Duffour envoyée hier.',
+      'MARIEKERVELLA → Relance vers Marie-Anne Kervella ou Anne-Marie Kervella envoyée hier.',
+      'MARIEANNEKERVELLA → Relance vers Marie-Anne Kervella ou Anne-Marie Kervella envoyée hier.',
+    ])
+  })
 })

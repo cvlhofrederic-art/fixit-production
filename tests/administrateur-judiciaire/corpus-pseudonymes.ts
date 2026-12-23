@@ -151,6 +151,14 @@ export const FICHES: readonly FicheCorpus[] = [
     parties: [{ mot: 'Charpentier' }],
   },
   {
+    // Reprise n° 3 du contrôle adverse (R1) : prénom et nom de famille que porte aussi une autre fiche, au prénom composé
+    // (« Yves-Marie Trémeur », figurant). Collés (« MarieTrémeur »), ils désignent cette fiche-ci. Le nom de famille cité
+    // seul est porté par les deux : pas de partie (après une civilité, « Copropriétaire 1 ou Copropriétaire 2 »).
+    nom: 'Marie Trémeur', source: 'copropriétaire', role: 'Copropriétaire',
+    graphies: [['Marie', 'Trémeur'], ['Trémeur', 'Marie']],
+    civilites: ['', 'Mme'], secrets: ['tremeur'],
+  },
+  {
     // Personne morale à forme juridique pointée (identité D2 qui tient une position). Sans sa forme juridique, elle
     // n'est pas remplacée : l'envoi est refusé.
     nom: 'S.C.I. Pradigou Lanvern', source: 'identité morale', role: 'Copropriétaire',
@@ -282,7 +290,8 @@ export const FICHES: readonly FicheCorpus[] = [
 /**
  * Figurants de la base, hors gabarit : lus par les tables fixes (ATTENDUS, INTACTS, LISTES, LIMITES).
  * - « Basile Roc » et « Rose Petit » : leur nom de famille est un mot courant (« Roc » se lit dans « Roc-sur-Mer ») ;
- * - une famille à prénom composé (« Yves-Marie Trémeur », « Marie Trémeur ») et un voisin de liste (« Yves Kerlouan ») ;
+ * - une famille à prénom composé (« Yves-Marie Trémeur » ; « Marie Trémeur » est une fiche du gabarit depuis la reprise
+ *   n° 3 du contrôle adverse) et un voisin de liste (« Yves Kerlouan ») ;
  * - un prestataire dont le nom sans forme juridique est celui d'une copropriété protégée ;
  * - deux SCI copropriétaires et une SARL payeuse au nom fait de mots courants ;
  * - trois libellés de couple d'un relevé, une source secondaire à un seul mot distinctif, et le virement « NOM PRÉNOM »
@@ -302,7 +311,7 @@ export const FICHES: readonly FicheCorpus[] = [
  *   relevé qui est la même entreprise avec sa forme juridique (« KONE SA »).
  */
 export const FIGURANTS = {
-  coproprietaires: ['Basile Roc', 'Yves-Marie Trémeur', 'Marie Trémeur', 'Yves Kerlouan', 'Rose Petit', 'Armel Moulin', 'Rémi-Loïc Le', 'Erwan Legoff', 'Soizic Lhostis',
+  coproprietaires: ['Basile Roc', 'Yves-Marie Trémeur', 'Yves Kerlouan', 'Rose Petit', 'Armel Moulin', 'Rémi-Loïc Le', 'Erwan Legoff', 'Soizic Lhostis',
     'Denis Laurent (indivision)', 'Lucas Vincent et son épouse', 'Thomas, Gilles', 'Maël Médard', 'Enora Lefèbvre', 'Katell Lebœuf', 'Ronan Besançon', 'Gwenn Cloâtre', 'Awen Le Dû',
     'Florian Quentin Jérémy', 'Søren Østergård', 'LANVAUX GWENDAL ET SA FILLE',
   ],

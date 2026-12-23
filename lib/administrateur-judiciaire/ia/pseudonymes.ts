@@ -421,6 +421,8 @@ export interface RepertoireNoms {
 interface FormeChoisie {
   ecrit: string
   partie: string
+  /** Noms entre lesquels le contrôle final n'a pas choisi (mot collé, R1), tels qu'ils sont enregistrés. */
+  noms?: readonly string[]
   expression: RegExp
 }
 
@@ -433,9 +435,10 @@ export interface OptionsPseudonymes {
   nomsEcran?: readonly string[]
   /**
    * Graphies que la personne a tranchées « C'est un nom » (décision du 23/12/2026) : `ecrit`, la graphie exacte lue par
-   * le contrôle final (`MotEnCause.ecrit`) ; `mot`, le mot du nom qu'il y a lu (`MotEnCause.mot`). Étape 4.
+   * le contrôle final (`MotEnCause.ecrit`) ; `mot`, le mot du nom qu'il y a lu (`MotEnCause.mot`) ; `noms`, les noms
+   * entre lesquels il n'a pas choisi (`MotEnCause.noms`). Étape 4.
    */
-  formesChoisies?: ReadonlyArray<{ ecrit: string; mot: string }>
+  formesChoisies?: ReadonlyArray<{ ecrit: string; mot: string; noms?: readonly string[] }>
 }
 
 export interface Pseudonymisation<T> {
@@ -1144,14 +1147,16 @@ const RETOUR_LU = String.raw`[\n\u00A0\u2007\u202F]`
 
 /** Répertoire qui porte exactement ces graphies tranchées (étape 4) ; le même s'il les porte déjà. */
 function avecFormesChoisies(repertoire: RepertoireNoms, formes: NonNullable<OptionsPseudonymes['formesChoisies']>): RepertoireNoms {
-  const parGraphie = new Map<string, string>()
-  for (const { ecrit, mot } of formes) if (ecrit !== '' && !parGraphie.has(ecrit)) parGraphie.set(ecrit, cle(mot))
+  const parGraphie = new Map<string, { partie: string; noms?: readonly string[] }>()
+  for (const { ecrit, mot, noms } of formes) if (ecrit !== '' && !parGraphie.has(ecrit)) parGraphie.set(ecrit, { partie: cle(mot), ...(noms ? { noms } : {}) })
   const graphies = plusLonguesDabord(parGraphie.keys())
   const actuelles = repertoire.choisies ?? []
-  if (actuelles.length === graphies.length && actuelles.every(({ ecrit, partie }, i) => ecrit === graphies[i] && partie === parGraphie.get(ecrit))) return repertoire
+  const memesNoms = (a: readonly string[] = [], b: readonly string[] = []) => a.join('\u0000') === b.join('\u0000')
+  const meme = ({ ecrit, partie, noms }: FormeChoisie, i: number) => ecrit === graphies[i] && partie === parGraphie.get(ecrit)?.partie && memesNoms(noms, parGraphie.get(ecrit)?.noms)
+  if (actuelles.length === graphies.length && actuelles.every(meme)) return repertoire
   const choisies = graphies.map((ecrit) => ({
     ecrit,
-    partie: parGraphie.get(ecrit) ?? '',
+    ...(parGraphie.get(ecrit) ?? { partie: '' }),
     expression: new RegExp(String.raw`(?<![\p{L}\p{M}])${echapper(ecrit).replaceAll('\n', RETOUR_LU)}(?![\p{L}\p{M}])`, 'gu'),
   }))
   return { ...repertoire, choisies }
@@ -1277,9 +1282,11 @@ const remplacerListesCitees = (texte: string, etat: Etat): string =>
  */
 function remplacerFormesChoisies(texte: string, reco: Reconnaissance, etat: Etat): string {
   let resultat = texte
-  for (const { ecrit, partie, expression } of reco.choisies ?? []) {
-    const fiche = reco.ficheDuNom.get(partie)
-    const porteurs = [...new Set([...(reco.porteurs.get(partie) ?? []), ...porteursDesMots(reco, partie)])]
+  for (const { ecrit, partie, noms, expression } of reco.choisies ?? []) {
+    // Mot collé de plusieurs noms (R1) : les fiches de ces noms seulement.
+    const desNoms = [...new Set((noms ?? []).flatMap((nom) => reco.valeurs.get(cle(nom)) ?? []))]
+    const fiche = desNoms.length > 0 ? undefined : reco.ficheDuNom.get(partie)
+    const porteurs = desNoms.length > 0 ? desNoms : [...new Set([...(reco.porteurs.get(partie) ?? []), ...porteursDesMots(reco, partie)])]
     resultat = resultat.replaceAll(expression, () =>
       fiche === undefined ? jetonDeLaPartie(reco, etat, partie, { brut: ecrit, civilite: undefined, nom: ecrit }, porteurs) : jetonDe(reco, etat, fiche),
     )

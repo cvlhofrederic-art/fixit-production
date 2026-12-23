@@ -53,6 +53,7 @@ import {
   creerRepertoireNoms,
   pseudonymiserAvecRepertoire,
   type NomsConnus,
+  type OptionsPseudonymes,
   type RepertoireNoms,
 } from '@/lib/administrateur-judiciaire/ia/pseudonymes'
 import { resolveSanitizedToken } from '@/lib/ai/sanitize-context'
@@ -518,7 +519,7 @@ interface Refus {
 function essayer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms, nomsEcran: readonly string[], choix: ChoixNoms): Preparation | Refus {
   const admis = new Set([...choix].filter(([, choisi]) => choisi === 'ordinaire').map(([ecrit]) => ecrit))
   const essai = passer(corps, repertoireBase, nomsEcran, [], admis)
-  const formesChoisies = essai.signales.filter(({ ecrit }) => choix.get(ecrit) === 'nom').map(({ ecrit, mot }) => ({ ecrit, mot }))
+  const formesChoisies = essai.signales.filter(({ ecrit }) => choix.get(ecrit) === 'nom').map(({ ecrit, mot, noms }) => ({ ecrit, mot, ...(noms ? { noms } : {}) }))
   const final = formesChoisies.length > 0 ? passer(corps, repertoireBase, nomsEcran, formesChoisies, admis) : essai
   const suitesTranchees = new Set(essai.signales.filter(({ regle, ecrit }) => regle === 'suite' && choix.get(ecrit) === 'nom').map(({ ecrit }) => ecrit))
   const signales = [...motsRestes(essai, final, suitesTranchees), ...final.signales]
@@ -610,7 +611,7 @@ function passer(
   corps: Record<string, unknown>,
   repertoireBase: RepertoireNoms,
   nomsEcran: readonly string[],
-  formesChoisies: ReadonlyArray<{ ecrit: string; mot: string }>,
+  formesChoisies: NonNullable<OptionsPseudonymes['formesChoisies']>,
   admis: ReadonlySet<string>,
 ): Passage {
   const telsQuels = Object.fromEntries(Object.entries(corps).filter(([champ]) => CHAMPS_ENVOYES_TELS_QUELS.has(champ)))

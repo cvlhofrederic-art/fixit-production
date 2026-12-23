@@ -79,6 +79,12 @@ export interface MotEnCause {
   /** Règle « collé » seulement : le passage tel qu'il est écrit (« Le Goff », « ondinekervaliec »), pour l'écran. */
   lu?: string
   /**
+   * Règle « collé » seulement, mots de plusieurs noms collés (reprise n° 3 du contrôle adverse, R1) : les noms, tels
+   * qu'ils sont enregistrés, entre lesquels rien ne choisit (« MARIEKERVELLA » : « Marie-Anne Kervella », « Anne-Marie
+   * Kervella ») ; `mot` les cite alors reliés par « ou ». Absent si un seul nom est retenu (`mot`).
+   */
+  noms?: readonly string[]
+  /**
    * Passage signalé tel qu'il est écrit dans le texte lu, casse et accents compris (« petit », « PETIT », « la porte »,
    * « KERVALIEC, Ondine ») : c'est la graphie que la personne tranche (décision du 23/12/2026). Texte lu : caractères
    * invisibles retirés, espace insécable lue comme un retour à la ligne, forme NFKC ; pour un texte encodé, sa lecture décodée.
@@ -430,6 +436,8 @@ interface Index {
   neutresDuNom: string[][][]
   /** Chaque nom tel qu'il est enregistré : graphie à citer d'un mot collé fait de ses mots (`colle`). */
   nomsEnregistres: string[]
+  /** Mots distincts de chaque nom tels qu'il les écrit, sans le sigle ni le « et » que `motsDuNom` ajoute (`exactement`). */
+  ecritsDuNom: string[][]
   /** Premier mot d'un nom → ce nom en entier, mot à mot (deux mots au moins). */
   entiers: Map<string, Array<{ mots: string[]; affiche: string }>>
   /** Premier mot d'un nom protégé → suites de mots protégées qui commencent par lui, les plus longues d'abord. */
@@ -683,7 +691,7 @@ function construire(repertoire: RepertoireNoms): Index {
   const fiches = [...source.coproprietaires, ...source.prestataires, ...source.personnes, ...imposes.map(({ nom }) => nom)]
   const noms = [...fiches, ...source.complets.map(({ nom }) => nom)]
   const prestataires = new Set([...source.prestataires, ...imposes.filter(({ role }) => role === 'Prestataire').map(({ nom }) => nom)])
-  const index: Index = { mots: new Map(), suites: new Map(), suitesNeutres: new Map(), motsDuNom: [], neutresDuNom: [], nomsEnregistres: [], entiers: new Map(), proteges: new Map() }
+  const index: Index = { mots: new Map(), suites: new Map(), suitesNeutres: new Map(), motsDuNom: [], neutresDuNom: [], nomsEnregistres: [], ecritsDuNom: [], entiers: new Map(), proteges: new Map() }
   for (const [rang, nom] of noms.entries()) {
     const ecrits = motsDuNom(nom)
     const mots = ecrits.filter(({ mot }, i) => ecrits.findIndex((autre) => autre.mot === mot) === i)
@@ -701,6 +709,7 @@ function construire(repertoire: RepertoireNoms): Index {
     const candidatsNeutres = societe ? [] : nomsDeFamilleNeutres(ecrits, poids)
     index.neutresDuNom[numero] = faitDeNeutres.length > 0 ? [faitDeNeutres.map(({ mot }) => mot)] : candidatsNeutres.map(({ mot }) => [mot])
     index.nomsEnregistres[numero] = nom.trim()
+    index.ecritsDuNom[numero] = [...new Set((nom.normalize('NFKC').match(/\p{L}+/gu) ?? []).flatMap((ecrit) => motsDe(ecrit).slice(0, 1)))]
     const entier = lectures(nom)[0].mots
     if (entier.length >= 2 && pleins.length > 0) index.entiers.set(entier[0], [...(index.entiers.get(entier[0]) ?? []), { mots: entier, affiche: nom.trim() }])
     // Mots qui bloquent seuls pour ce nom (cf. en-tête).
@@ -810,28 +819,66 @@ function faitDeMots(mot: string, motsNom: ReadonlyArray<{ mot: string; plein: bo
 /** Longueur minimale d'un mot lu derrière une initiale collée (« okervaliec ») : « broc » n'est pas « B. Roc ». */
 const LONGUEUR_MIN_APRES_INITIALE = 5
 
+/** Au-delà, un mot collé n'est pas dit fait exactement des mots d'un nom (`exactement`) : coût borné. */
+const ECRITS_MAX_EXACT = 8
+const LONGUEUR_MAX_EXACT = 120
+
+/**
+ * Vrai si `mot` est fait, bout à bout, de mots de ce nom dont chacun de ses mots écrits (`ecrits`) est l'un des morceaux
+ * (« marietremeur », « tremeurmarie » pour « Marie Trémeur », pas pour « Yves-Marie Trémeur ») ; le sigle que
+ * `motsDuNom` fabrique vaut pour ses lettres (« jpmartin » pour « J.P. Martin »), le « et » d'un « & » pour rien.
+ */
+function exactement(mot: string, motsNom: ReadonlyArray<{ mot: string }>, ecrits: readonly string[]): boolean {
+  if (ecrits.length > ECRITS_MAX_EXACT || mot.length > LONGUEUR_MAX_EXACT) return false
+  const rang = (piece: string) => ecrits.indexOf(piece)
+  const couvre = motsNom.map(({ mot: piece }) => {
+    if (rang(piece) >= 0) return 1 << rang(piece)
+    const lettres = [...piece].map(rang)
+    return piece.length >= 2 && lettres.every((r) => r >= 0) ? lettres.reduce((masque, r) => masque | (1 << r), 0) : 0
+  })
+  const tous = (1 << ecrits.length) - 1
+  const vus = new Uint8Array((mot.length + 1) << ecrits.length)
+  const chercher = (i: number, masque: number): boolean => {
+    if (i === mot.length) return masque === tous
+    const etat = (i << ecrits.length) | masque
+    if (vus[etat]) return false
+    vus[etat] = 1
+    return motsNom.some(({ mot: piece }, k) => mot.startsWith(piece, i) && chercher(i + piece.length, masque | couvre[k]))
+  }
+  return chercher(0, 0)
+}
+
 /**
  * Mot inconnu fait de mots d'un même nom collés, ou de l'initiale d'un mot du nom collée à un autre ; rend la graphie à
  * citer. Reprise n° 2 du contrôle adverse (M3) : pour des mots collés, le nom entier qu'ils font, tel qu'il est
  * enregistré (« PIERRESTERVINOU » → « Pierre Stervinou ») ; la tête seule (« Pierre ») faisait poser le pseudonyme d'une
- * autre fiche de ce prénom (« Pierre Morlaix ») quand la personne tranchait « C'est un nom ».
+ * autre fiche de ce prénom (« Pierre Morlaix ») quand la personne tranchait « C'est un nom ». Reprise n° 3 (R1) : parmi
+ * tous les noms dont les mots font le mot collé, celui qui en est fait exactement (« MARIETREMEUR » : « Marie Trémeur »,
+ * pas « Yves-Marie Trémeur », enregistrée avant elle) ; s'il n'y en a aucun ou plusieurs, aucun choix : tous ces noms
+ * (`noms`), dont le remplacement pose les pseudonymes reliés par « ou » (C2).
  */
-function colle(mot: string, index: Index): string | null {
+function colle(mot: string, index: Index): { affiche: string; noms?: readonly string[] } | null {
   const essayes = new Set<number>()
+  const candidats: number[] = []
   for (let coupe = 1; coupe <= mot.length - 1; coupe++) {
     const tete = index.mots.get(mot.slice(0, coupe))
     if (!tete) continue
     for (const numero of tete.noms) {
       if (essayes.has(numero)) continue
       essayes.add(numero)
-      if (faitDeMots(mot, index.motsDuNom[numero])) return index.nomsEnregistres[numero]
+      if (faitDeMots(mot, index.motsDuNom[numero])) candidats.push(numero)
     }
+  }
+  if (candidats.length > 0) {
+    const exacts = candidats.filter((numero) => exactement(mot, index.motsDuNom[numero], index.ecritsDuNom[numero]))
+    const noms = [...new Set((exacts.length > 0 ? exacts : candidats).map((numero) => index.nomsEnregistres[numero]))]
+    return noms.length === 1 ? { affiche: noms[0] } : { affiche: noms.join(' ou '), noms }
   }
   const suite = mot.slice(1)
   const reste = suite.length >= LONGUEUR_MIN_APRES_INITIALE ? index.mots.get(suite) : undefined
   if (reste && (reste.seul || reste.propre)) {
     const initiale = [...reste.noms].some((numero) => index.motsDuNom[numero].some((autre) => autre.mot !== suite && autre.mot.startsWith(mot[0])))
-    if (initiale) return reste.affiche
+    if (initiale) return { affiche: reste.affiche }
   }
   return null
 }
@@ -963,7 +1010,7 @@ function lire(suite: Suite, index: Index, trouves: Map<string, MotEnCause>, noms
   const { mots, traits } = suite
   const abri = abrites(mots, index)
   /** Signalement des mots `premier` à `dernier` de la suite. Doublon : même règle, même mot, même graphie écrite. */
-  const signaler = (mot: string, regle: MotEnCause['regle'], premiers: number, derniers: number, secondaire = false, lu?: string) => {
+  const signaler = (mot: string, regle: MotEnCause['regle'], premiers: number, derniers: number, secondaire = false, lu?: string, noms?: readonly string[]) => {
     const { bornes, retenus } = regle === 'suite' ? etendue(suite, abri, premiers, derniers, index) : { bornes: [premiers, derniers], retenus: [] }
     const [premier, dernier] = bornes
     const debut = suite.debuts[premier]
@@ -973,7 +1020,7 @@ function lire(suite: Suite, index: Index, trouves: Map<string, MotEnCause>, noms
     const cle = `${regle}\u0000${mot}\u0000${ecrit}`
     const connu = trouves.get(cle)
     if (connu && (secondaire || !connu.secondaire)) return
-    trouves.set(cle, { mot, regle, ...(secondaire ? { secondaire } : {}), ...(lu === undefined ? {} : { lu }), ecrit, extrait: extraitAutour(suite.source, debut, fin) })
+    trouves.set(cle, { mot, regle, ...(secondaire ? { secondaire } : {}), ...(lu === undefined ? {} : { lu }), ...(noms ? { noms } : {}), ecrit, extrait: extraitAutour(suite.source, debut, fin) })
   }
   const passage = (premier: number, dernier: number) => suite.source.slice(suite.debuts[premier], suite.fins[dernier]).replaceAll(/\s+/g, ' ').slice(0, PASSAGE_MAX)
   for (const [i, mot] of mots.entries()) {
@@ -999,7 +1046,7 @@ function lire(suite: Suite, index: Index, trouves: Map<string, MotEnCause>, noms
       if (singulier?.seul) signaler(singulier.affiche, 'mot', i, i)
       else {
         const tete = colle(mot, index)
-        if (tete) signaler(tete, 'collé', i, i, false, passage(i, i))
+        if (tete) signaler(tete.affiche, 'collé', i, i, false, passage(i, i), tete.noms)
       }
     }
   }

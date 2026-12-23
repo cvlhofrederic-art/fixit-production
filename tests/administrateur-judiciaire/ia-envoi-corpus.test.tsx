@@ -146,16 +146,20 @@ const NOMS_SERRES = [...NOMS_CORPUS.coproprietaires, ...NOMS_CORPUS.prestataires
 
 /**
  * Reprise n° 2 du contrôle adverse (M3) : noms d'autres fiches que le texte rétabli porte à la place de celui de la
- * fiche, absents du texte d'origine. Les noms qu'il contient ou qui le contiennent (« Jean Duffour », « Atelier
- * Brumaire ») n'en sont pas ; ni ceux d'une liste de porteurs qui porte aussi le sien (C2 : « Copropriétaire 1 ou
- * Copropriétaire 2 » pour un prénom partagé, rétabli « Erwan Charpentier ou Erwan Legoff »).
+ * fiche, absents du texte d'origine. Les noms qu'il contient (« Jean Duffour », « Atelier Brumaire ») n'en sont pas ;
+ * ni ceux d'une liste de porteurs qui porte aussi le sien (C2 : « Copropriétaire 1 ou Copropriétaire 2 » pour un prénom
+ * partagé, rétabli « Erwan Charpentier ou Erwan Legoff »). Reprise n° 3 du contrôle adverse (R1) : un nom qui contient
+ * celui de la fiche (« Yves-Marie Trémeur » pour « Marie Trémeur ») en est un, si le texte d'origine ne le porte pas ;
+ * avant, il cachait le nom de la fiche absent du texte rétabli.
  */
-const autresNoms = (fiche: FicheCorpus, origine: string, retabli: string): string[] => {
-  const siens = serrer(fiche.nom)
+const autresNoms = (nomDeLaFiche: string, origine: string, retabli: string): string[] => {
+  const siens = serrer(nomDeLaFiche)
   const avant = serrer(origine)
   const apres = serrer(retabli)
-  if (apres.includes(siens)) return []
-  return NOMS_SERRES.filter((nom) => apres.includes(nom) && !avant.includes(nom) && !nom.includes(siens))
+  const autres = NOMS_SERRES.filter((nom) => nom !== siens && apres.includes(nom) && !avant.includes(nom))
+  const sansLesEnglobants = autres.filter((nom) => nom.includes(siens)).reduce((reste, nom) => reste.replaceAll(nom, '\u0000'), apres)
+  if (sansLesEnglobants.includes(siens)) return []
+  return autres
 }
 const formesParFiche = FICHES.map((fiche) => [fiche.nom, fiche, formesDe(fiche)] as const)
 
@@ -528,7 +532,7 @@ describe('corpus des pseudonymes — fenêtre de confirmation, envoi réel', () 
         }
         const partis = secretsDans(forme.secrets, appels.at(-1)?.corps)
         if (partis.length > 0) echecs.push(`${horsSuite ? 'suite seule' : 'tout'} « C’est un nom », ${canal.nom} — ${forme.libelle} : « ${origine} » → ${JSON.stringify(canal.lignes(appels.at(-1)?.corps ?? {}))}`)
-        for (const autre of autresNoms(fiche, origine, canal.lignes(appels.at(-1)?.corps ?? {}).map(envoi.retablir).join('\n'))) {
+        for (const autre of autresNoms(fiche.nom, origine, canal.lignes(appels.at(-1)?.corps ?? {}).map(envoi.retablir).join('\n'))) {
           echecs.push(`rétabli sous le nom d’une autre fiche (${autre}), ${canal.nom} — ${forme.libelle} : « ${origine} » → ${JSON.stringify(canal.lignes(appels.at(-1)?.corps ?? {}))}`)
         }
       }
@@ -543,17 +547,22 @@ describe('corpus des pseudonymes — fenêtre de confirmation, envoi réel', () 
   }, 120_000)
 
   // Reprise n° 2 du contrôle adverse (M3) : un mot collé lu par sa tête (« PIERRESTERVINOU » lu « Pierre ») désignait la
-  // première fiche de ce prénom, et le rétablissement rendait le nom d’une autre personne.
+  // première fiche de ce prénom, et le rétablissement rendait le nom d’une autre personne. Reprise n° 3 (R1) : le nom
+  // retenu est celui dont les mots sont exactement les morceaux du mot collé (« MARIETREMEUR » était lu « Yves-Marie
+  // Trémeur », enregistrée avant « Marie Trémeur ») ; un refus dans un canal est un manquement (l'essai passait à vide).
   it.each([
-    ['PIERRESTERVINOU', 'Pierre Stervinou'],
-    ['pierrestervinou', 'Pierre Stervinou'],
-    ['Facture_PIERRESTERVINOU.pdf', 'Pierre Stervinou'],
-    ['JEANLOZACH', 'Jean Lozach Couvreur'],
-    ['ERWANCHARPENTIER', 'Erwan Charpentier'],
-    ['ATELIERBRUMAIRESARL', 'Atelier Brumaire SARL'],
-  ])('reprise n° 2 du contrôle adverse (M3) : « %s » tranché « C’est un nom » — un seul pseudonyme, rétabli « %s » et sous aucun autre nom', async (ecrit, nom) => {
-    const fiche = FICHES.find((candidate) => candidate.nom === nom)
-    expect(fiche).toBeDefined()
+    ['PIERRESTERVINOU', 'Pierre Stervinou', 'Pierre Stervinou'],
+    ['pierrestervinou', 'Pierre Stervinou', 'Pierre Stervinou'],
+    ['Facture_PIERRESTERVINOU.pdf', 'Pierre Stervinou', 'Facture_Pierre Stervinou.pdf'],
+    ['JEANLOZACH', 'Jean Lozach Couvreur', 'Jean Lozach Couvreur'],
+    ['ERWANCHARPENTIER', 'Erwan Charpentier', 'Erwan Charpentier'],
+    ['ATELIERBRUMAIRESARL', 'Atelier Brumaire SARL', 'Atelier Brumaire SARL'],
+    ['MARIETREMEUR', 'Marie Trémeur', 'Marie Trémeur'],
+    ['marietremeur.pdf', 'Marie Trémeur', 'Marie Trémeur.pdf'],
+    ['TREMEURMARIE', 'Marie Trémeur', 'Marie Trémeur'],
+    ['YVESMARIETREMEUR', 'Yves-Marie Trémeur', 'Yves-Marie Trémeur'],
+    ['MORLAIXPIERRE', 'Pierre Morlaix', 'Pierre Morlaix'],
+  ])('reprise n° 2 du contrôle adverse (M3) : « %s » tranché « C’est un nom » — un seul pseudonyme, rétabli « %s » et sous aucun autre nom', async (ecrit, nom, rendu) => {
     const { appels } = espionnerFetch()
     const constats: string[] = []
     for (const canal of CANAUX) {
@@ -562,11 +571,14 @@ describe('corpus des pseudonymes — fenêtre de confirmation, envoi réel', () 
         if (err instanceof ErreurPreparationLocale) return null
         throw err
       })
-      if (envoi === null) continue
+      if (envoi === null) {
+        constats.push(`${canal.nom} : refusé — « ${origine} »`)
+        continue
+      }
       const [envoyee] = canal.lignes(appels.at(-1)?.corps ?? {})
       const retabli = envoi.retablir(envoyee)
-      if (pseudonymesDans(envoyee).length !== 1 || !serrer(retabli).includes(serrer(nom))) constats.push(`${canal.nom} : « ${envoyee} » → « ${retabli} »`)
-      for (const autre of autresNoms(fiche as FicheCorpus, origine, retabli)) constats.push(`${canal.nom} : rétabli sous « ${autre} » — « ${envoyee} » → « ${retabli} »`)
+      if (pseudonymesDans(envoyee).length !== 1 || retabli !== canal.phrase(rendu)) constats.push(`${canal.nom} : « ${envoyee} » → « ${retabli} »`)
+      for (const autre of autresNoms(nom, origine, retabli)) constats.push(`${canal.nom} : rétabli sous « ${autre} » — « ${envoyee} » → « ${retabli} »`)
     }
     expect(constats).toEqual([])
   })
