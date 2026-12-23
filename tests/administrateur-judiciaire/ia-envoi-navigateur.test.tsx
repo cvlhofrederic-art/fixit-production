@@ -1130,15 +1130,24 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
     expect(partis).toEqual([])
   })
 
-  it('contrôle adverse : un mot d’un nom signalé en suite n’est plus admis pour cet envoi, même tranché « Mot ordinaire » ; la mémoire garde le choix', async () => {
-    const { appels } = espionnerFetch()
+  // Reprise du contrôle adverse (m-2) : « Mot ordinaire » ne change jamais le texte (S4, C1). Avant, la graphie tranchée
+  // « Mot ordinaire » était remplacée avec la suite ; elle suit désormais son propre choix, et M-A refuse l'envoi.
+  it('contrôle adverse : un mot d’un nom tranché « Mot ordinaire » à côté d’une suite tranchée « C’est un nom » n’est jamais récrit — l’envoi est refusé (M-A) ; la mémoire garde le choix', async () => {
+    const { appels, espion } = espionnerFetch()
     const message = 'Relance KERVALIEC, Ondine, puis Ondine a rappelé.'
     const memoire = new Map<string, ChoixNom>([['Ondine', 'ordinaire']])
-    await posterIA('agent', { agent: 'lea', message }, { confirmer: trancher('nom'), memoire })
+    // Choix gardé plus tôt : aucune réponse ne laisserait partir l'envoi, la fenêtre ne s'ouvre pas.
+    const gardee = trancher('nom')
+    expect(await echec(posterIA('agent', { agent: 'lea', message }, { confirmer: gardee, memoire }))).toBeInstanceOf(ErreurPreparationLocale)
+    expect(gardee).not.toHaveBeenCalled()
     const dansLaFenetre = vi.fn<Confirmer>(async (doutes) => new Map(doutes.map(({ ecrit, nomSeulement }): [string, ChoixNom] => [ecrit, nomSeulement ? 'nom' : 'ordinaire'])))
-    await posterIA('agent', { agent: 'lea', message }, { confirmer: dansLaFenetre })
-    expect(appels.map(({ corps }) => corps.message)).toEqual(['Relance Copropriétaire 1, puis Copropriétaire 1 a rappelé.', 'Relance Copropriétaire 1, puis Copropriétaire 1 a rappelé.'])
+    expect(await echec(posterIA('agent', { agent: 'lea', message }, { confirmer: dansLaFenetre }))).toBeInstanceOf(ErreurPreparationLocale)
+    expect(dansLaFenetre).toHaveBeenCalledTimes(1)
+    expect(espion).not.toHaveBeenCalled()
     expect(memoire.get('Ondine')).toBe('ordinaire')
+    // Tout « C'est un nom » : la suite et l'autre graphie partent sous le même pseudonyme.
+    await posterIA('agent', { agent: 'lea', message }, { confirmer: trancher('nom') })
+    expect(appels.at(-1)?.corps.message).toBe('Relance Copropriétaire 1, puis Copropriétaire 1 a rappelé.')
     // Sans suite dans le texte, le choix gardé vaut de nouveau.
     await posterIA('agent', { agent: 'lea', message: 'Ondine a rappelé.' }, { confirmer: trancher('nom'), memoire })
     expect(appels.at(-1)?.corps.message).toBe('Ondine a rappelé.')

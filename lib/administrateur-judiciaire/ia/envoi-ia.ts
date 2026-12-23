@@ -43,7 +43,7 @@
  * de famille (fiche « Prénom Nom » ; sinon il bloque), un nom collé en minuscules à un mot étranger, un nom absent de la
  * base et cité sans civilité.
  */
-import { bloque, extraitAutour, motsDe, motsDesSuites, motsEnCause, motsLisibles, type MotEnCause, type OptionsControle } from '@/lib/administrateur-judiciaire/ia/controle-envoi'
+import { bloque, extraitAutour, motsDesSuites, motsEnCause, motsLisibles, type MotEnCause, type OptionsControle } from '@/lib/administrateur-judiciaire/ia/controle-envoi'
 import { lireNomsConnus } from '@/lib/administrateur-judiciaire/db/noms-connus'
 import {
   completerRepertoire,
@@ -444,11 +444,8 @@ interface Refus {
  * signalées ; celles tranchées « C'est un nom » et lues dans ce corps sont remplacées à leur place (second passage),
  * puis le corps qui partirait est contrôlé de nouveau. Refus : un nom complet lisible, ou une graphie déjà tranchée
  * encore signalée (« C'est un nom » impossible à récrire à sa place, C5 ; deux mots d'un même nom tranchés « mot
- * ordinaire », C3).
- * Contrôle adverse du 23/12/2026 :
- * - une graphie tranchée « mot ordinaire » faite des mots d'une suite signalée (deux mots d'un même nom) que la personne
- *   a tranchée « C'est un nom » n'est plus admise pour cet envoi : elle est remplacée avec la suite, partout où elle est
- *   écrite telle quelle (sinon elle partirait à côté du pseudonyme) ; la mémoire garde le choix de la personne.
+ * ordinaire », C3). « Mot ordinaire » ne change jamais le texte (S4, C1) : une autre graphie d'un mot de la suite suit
+ * son propre choix (reprise du contrôle adverse du 23/12/2026, m-2 : elle était remplacée avec la suite).
  * Reprise du contrôle adverse (M-A) : après le second passage, dans chaque chaîne RÉELLEMENT postée où une suite tranchée
  * « C'est un nom » (dans la fenêtre ou plus tôt) était écrite, aucun mot plein de ce nom ne doit rester lisible, près du
  * pseudonyme ou ailleurs dans la chaîne (« Copropriétaire 1， Jean », « Personne 1, épouse Le Galloudec ») : sinon refus
@@ -456,19 +453,9 @@ interface Refus {
  * qui refusait aussi un nom que le remplacement récrit en entier (« OndineKervaliec », « Kervaliec™ »).
  */
 function essayer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms, nomsEcran: readonly string[], choix: ChoixNoms): Preparation | Refus {
-  let admis = new Set([...choix].filter(([, choisi]) => choisi === 'ordinaire').map(([ecrit]) => ecrit))
-  let essai = passer(corps, repertoireBase, nomsEcran, [], admis)
-  const suites = essai.signales.filter(({ regle }) => regle === 'suite')
-  const motsDesSuitesTranchees = new Set(suites.filter(({ ecrit }) => choix.get(ecrit) === 'nom').flatMap(({ ecrit }) => motsDe(ecrit)))
-  const forcees = [...admis].filter((ecrit) => {
-    const mots = motsDe(ecrit)
-    return mots.length > 0 && mots.every((mot) => motsDesSuitesTranchees.has(mot)) && !suites.some((suite) => suite.ecrit === ecrit)
-  })
-  if (forcees.length > 0) {
-    admis = new Set([...admis].filter((ecrit) => !forcees.includes(ecrit)))
-    essai = passer(corps, repertoireBase, nomsEcran, [], admis)
-  }
-  const formesChoisies = essai.signales.filter(({ ecrit }) => choix.get(ecrit) === 'nom' || forcees.includes(ecrit)).map(({ ecrit, mot }) => ({ ecrit, mot }))
+  const admis = new Set([...choix].filter(([, choisi]) => choisi === 'ordinaire').map(([ecrit]) => ecrit))
+  const essai = passer(corps, repertoireBase, nomsEcran, [], admis)
+  const formesChoisies = essai.signales.filter(({ ecrit }) => choix.get(ecrit) === 'nom').map(({ ecrit, mot }) => ({ ecrit, mot }))
   const final = formesChoisies.length > 0 ? passer(corps, repertoireBase, nomsEcran, formesChoisies, admis) : essai
   const suitesTranchees = new Set(essai.signales.filter(({ regle, ecrit }) => regle === 'suite' && choix.get(ecrit) === 'nom').map(({ ecrit }) => ecrit))
   const signales = [...motsRestes(essai, final, suitesTranchees), ...final.signales]
