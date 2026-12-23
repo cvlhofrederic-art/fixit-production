@@ -55,6 +55,16 @@ function enBase(creneaux: Array<Record<string, unknown>> = []) {
   }
   return creneaux
 }
+/** Prestations par jour : de même. */
+function reglageEnBase(reglage: Record<string, string[]> = {}) {
+  const base = { reglage }
+  prestations = () => Response.json({ data: base.reglage })
+  ecriture = ({ dayServices }) => {
+    base.reglage = dayServices as Record<string, string[]>
+    return Response.json({ success: true })
+  }
+  return base
+}
 const joursOuverts = (creneaux: Array<Record<string, unknown>>) => creneaux.filter((c) => c.is_available).map((c) => c.day_of_week).sort()
 const parId = (creneaux: Array<Record<string, unknown>>) => creneaux.toSorted((a, b) => String(a.id).localeCompare(String(b.id)))
 
@@ -235,6 +245,48 @@ describe('ouverture de l’agenda : créneaux par défaut', () => {
     expect(rendu.result.current.availability).toEqual(creneaux)
   })
 
+  // Relevé du 23/12/2026 : le lundi refusé restait affiché ouvert, sans créneau en base ; les clients ne pouvaient pas le
+  // réserver, et rien ne le recréait avant le rechargement de la page.
+  it.each([
+    ['base en panne', panne],
+    ['trop de requêtes', () => Response.json({ error: 'Too many requests' }, { status: 429 })],
+    ['réseau coupé', () => { throw new TypeError('Failed to fetch') }],
+  ])('créneau du lundi non créé (%s) : la semaine est complétée à la prochaine ouverture', async (_cas, echec) => {
+    const creneaux = enBase()
+    const ecrire = ecriture
+    ecriture = (corps) => (corps.day_of_week === 1 && corps.slot_type === 'rdv' ? echec() : ecrire(corps))
+    const rendu = monter(ARTISAN)
+    await act(async () => { await rendu.result.current.loadCalendarData(ARTISAN.id) })
+    expect(joursOuverts(creneaux)).toEqual([2, 3, 4, 5])
+
+    ecriture = ecrire
+    await act(async () => { await rendu.result.current.loadCalendarData(ARTISAN.id) })
+    expect(joursOuverts(creneaux)).toEqual([1, 2, 3, 4, 5])
+    expect(parId(rendu.result.current.availability)).toEqual(parId(creneaux))
+  })
+
+  it('créneaux créés, puis semaine illisible : la prochaine ouverture la montre', async () => {
+    const creneaux = enBase()
+    const lire = lecture
+    let lectures = 0
+    lecture = () => (++lectures === 2 ? panne() : lire())
+    const rendu = monter(ARTISAN)
+    await act(async () => { await rendu.result.current.loadCalendarData(ARTISAN.id) })
+    expect(creneaux).toHaveLength(14)
+
+    await act(async () => { await rendu.result.current.loadCalendarData(ARTISAN.id) })
+    expect(parId(rendu.result.current.availability)).toEqual(parId(creneaux))
+  })
+
+  it('créneaux refusés au compte (403) : ils ne repartent pas à chaque ouverture', async () => {
+    ecriture = () => Response.json({ error: 'refus' }, { status: 403 })
+    const rendu = monter(ARTISAN)
+    for (let ouverture = 0; ouverture < 2; ouverture++) {
+      await act(async () => { await rendu.result.current.loadCalendarData(ARTISAN.id) })
+    }
+    expect(ecrituresVers('/api/availability')).toHaveLength(13)
+  })
+
   it('session illisible au moment de créer les créneaux : la semaine lue s’affiche, les changements suivants passent', async () => {
     m.session.mockRejectedValue(new Error('verrou de session'))
     const rendu = monter(ARTISAN)
@@ -285,7 +337,7 @@ describe('écrire sans avoir lu : relu d’abord, et rien ne part si la lecture 
     expect(m.toastError.mock.calls).toEqual([[NON_LUS], [NON_LUS], [NON_LUS]])
 
     // « Peinture » s'affichait décochée le mardi : la cocher ne la retire pas, même si la base l'avait déjà.
-    prestations = () => Response.json({ data: { '1': ['peinture'], '2': ['carrelage', 'peinture'] } })
+    reglageEnBase({ '1': ['peinture'], '2': ['carrelage', 'peinture'] })
     await act(async () => { await rendu.result.current.toggleDayService(2, 'peinture') })
     await act(async () => { await rendu.result.current.toggleDayService(3, 'peinture') })
     await act(async () => { await rendu.result.current.toggleDayService(1, 'peinture') })
@@ -294,6 +346,33 @@ describe('écrire sans avoir lu : relu d’abord, et rien ne part si la lecture 
       { '1': ['peinture'], '2': ['carrelage', 'peinture'], '3': ['peinture'] },
       { '1': [], '2': ['carrelage', 'peinture'], '3': ['peinture'] },
     ])
+  })
+
+  // Relevé du 23/12/2026 : le réglage s'écrit d'un bloc. Lu une seule fois par page, il effaçait sans un mot ce qu'un
+  // autre appareil, un autre compte de la société ou Fixy y avait mis depuis.
+  it('réglage changé ailleurs depuis l’ouverture : la case suivante et « Sauvegarder » le gardent', async () => {
+    const base = reglageEnBase({ '2': ['toiture'] })
+    const rendu = monter(ARTISAN)
+    await act(async () => { await rendu.result.current.loadCalendarData(ARTISAN.id, false) })
+    base.reglage = { '2': ['toiture'], '3': ['peinture'] }
+    await act(async () => { await rendu.result.current.toggleDayService(4, 'carrelage') })
+    expect(base.reglage).toEqual({ '2': ['toiture'], '3': ['peinture'], '4': ['carrelage'] })
+
+    base.reglage = { '5': ['toiture'] }
+    await act(async () => { await rendu.result.current.saveAllDayServices() })
+    expect(base.reglage).toEqual({ '5': ['toiture'] })
+    expect(rendu.result.current.dayServices).toEqual({ '5': ['toiture'] })
+  })
+
+  it('relecture en échec juste avant d’écrire : rien ne part, c’est dit, la case revient', async () => {
+    reglageEnBase({ '2': ['toiture'] })
+    const rendu = monter(ARTISAN)
+    await act(async () => { await rendu.result.current.loadCalendarData(ARTISAN.id, false) })
+    prestations = panne
+    await act(async () => { await rendu.result.current.toggleDayService(4, 'carrelage') })
+    expect(ecrituresVers('/api/availability-services')).toHaveLength(0)
+    expect(m.toastError).toHaveBeenCalledExactlyOnceWith(NON_LUS)
+    expect(rendu.result.current.dayServices).toEqual({ '2': ['toiture'] })
   })
 
   it('« Sauvegarder » après une lecture en échec : le réglage de la base est relu, et renvoyé tel quel', async () => {
@@ -363,25 +442,25 @@ describe('écrire sans avoir lu : relu d’abord, et rien ne part si la lecture 
     ['lente', false],
     ['refusée', true],
   ])('prestation cochée pendant l’écriture %s d’une autre : la base et l’écran disent la même chose', async (_cas, refusee) => {
+    const base = reglageEnBase()
+    const ecrire = ecriture
     const rendu = monter(ARTISAN)
-    let enregistre: unknown
     let seconde: Promise<void> | undefined
-    ecriture = async ({ dayServices }) => {
+    ecriture = async (corps) => {
       if (!seconde) {
         seconde = rendu.result.current.toggleDayService(1, 'carrelage')
         await attendre(1_000)
         if (refusee) return panne()
       }
-      enregistre = dayServices
-      return Response.json({ success: true })
+      return ecrire(corps)
     }
     await act(async () => {
       await rendu.result.current.toggleDayService(1, 'peinture')
       await seconde
     })
-    expect(enregistre).toEqual({ '1': refusee ? ['carrelage'] : ['peinture', 'carrelage'] })
-    expect(rendu.result.current.dayServices).toEqual(enregistre)
-    expect(localStorage.getItem(`fixit_availability_services_${ARTISAN.id}`)).toBe(JSON.stringify(enregistre))
+    expect(base.reglage).toEqual({ '1': refusee ? ['carrelage'] : ['peinture', 'carrelage'] })
+    expect(rendu.result.current.dayServices).toEqual(base.reglage)
+    expect(localStorage.getItem(`fixit_availability_services_${ARTISAN.id}`)).toBe(JSON.stringify(base.reglage))
   })
 
   it('Fixy a changé le réglage en base : le clic suivant en repart, pas de l’ancien', async () => {
@@ -401,6 +480,24 @@ describe('écrire sans avoir lu : relu d’abord, et rien ne part si la lecture 
 // ou la laissait à l'écran sans qu'elle soit créée (un client ne pouvait réserver que le jour cliqué).
 describe('horaires changés avant la fin du chargement : la semaine d’abord, le changement ensuite', () => {
   const SAMEDI = { ...CRENEAU, id: 'creneau-samedi', day_of_week: 6 }
+
+  it('heure enregistrée pendant une relecture lente de la semaine : elle reste à l’écran', async () => {
+    const creneaux = enBase([{ ...CRENEAU }, { ...CRENEAU, id: 'creneau-mardi-soir', start_time: '18:00', end_time: '20:00' }])
+    const [lire, ecrire] = [lecture, ecriture]
+    const rendu = monter(INVITE)
+    await act(async () => { await rendu.result.current.loadCalendarData(FICHE_SOCIETE, false) })
+
+    ecriture = async (corps) => { await attendre(1_000); return ecrire(corps) }
+    lecture = async () => { const datee = lire(); await attendre(5_000); return datee }
+    await act(async () => {
+      const heure = rendu.result.current.updateAvailabilityTime(2, 'start_time', '09:00')
+      await attendre(700) // frappe finie, l'heure est en route
+      rendu.result.current.horairesARelire()
+      await Promise.all([heure, rendu.result.current.toggleDayAvailability(6)])
+    })
+    expect(creneaux).toHaveLength(3)
+    expect(parId(rendu.result.current.availability)).toEqual(parId(creneaux))
+  })
 
   it('jour basculé, relecture en échec : l’état enregistré est affiché, la prochaine ouverture relit', async () => {
     const rendu = monter(ARTISAN)
@@ -713,6 +810,9 @@ describe('requête sans réponse : l’échec est dit, le changement suivant pas
     ['session', () => { m.session.mockReturnValue(new Promise(() => {})) }, RESEAU],
     ['lecture', () => { lecture = () => new Promise(() => {}) }, NON_LUS],
     ['écriture', () => { ecriture = () => new Promise(() => {}) }, RESEAU],
+    // La connexion se fige après les en-têtes : la réponse est là, son contenu n'arrive jamais.
+    ['contenu de la lecture', () => { lecture = () => new Response(new ReadableStream()) }, NON_LUS],
+    ['contenu de la réponse', () => { ecriture = () => new Response(new ReadableStream()) }, RESEAU],
   ])('%s', async (_cas, bloquer, message) => {
     bloquer()
     const rendu = monter(INVITE)
@@ -724,6 +824,62 @@ describe('requête sans réponse : l’échec est dit, le changement suivant pas
     const creneaux = enBase([{ ...CRENEAU }])
     await act(async () => { await rendu.result.current.toggleDayAvailability(6) })
     expect(joursOuverts(creneaux)).toEqual([2, 6])
+  })
+
+  // Relevé du 23/12/2026 : la base peut avoir pris un changement dont la réponse arrive après le délai. L'écran revenait
+  // à l'ancien et n'en bougeait plus avant le rechargement de la page.
+  it.each<[string, (h: ReturnType<typeof useAvailability>) => Promise<void>]>([
+    ['heure changée', (h) => h.updateAvailabilityTime(2, 'start_time', '09:00')],
+    ['jour fermé', (h) => h.toggleDayAvailability(2)],
+  ])('%s, enregistrée mais dite trop tard : la prochaine ouverture montre la base', async (_cas, changer) => {
+    const creneaux = enBase([{ ...CRENEAU }])
+    const ecrire = ecriture
+    ecriture = async (corps) => {
+      const reponse = ecrire(corps)
+      await attendre(18_000)
+      return reponse
+    }
+    const rendu = monter(INVITE)
+    await act(async () => { await rendu.result.current.loadCalendarData(FICHE_SOCIETE, false) })
+    await act(async () => { await changer(rendu.result.current) })
+    expect(m.toastError).toHaveBeenCalledExactlyOnceWith(RESEAU)
+    expect(creneaux).not.toEqual([CRENEAU])
+
+    await act(async () => { await rendu.result.current.loadCalendarData(FICHE_SOCIETE, false) })
+    expect(rendu.result.current.availability).toEqual(creneaux)
+  })
+
+  it('prestation cochée, enregistrée mais dite trop tard : la prochaine ouverture la montre cochée', async () => {
+    const base = reglageEnBase()
+    const ecrire = ecriture
+    ecriture = async (corps) => {
+      const reponse = ecrire(corps)
+      await attendre(18_000)
+      return reponse
+    }
+    const rendu = monter(ARTISAN)
+    await act(async () => { await rendu.result.current.loadCalendarData(ARTISAN.id, false) })
+    await act(async () => { await rendu.result.current.toggleDayService(1, 'peinture') })
+    expect(m.toastError).toHaveBeenCalledExactlyOnceWith(RESEAU)
+    expect(base.reglage).toEqual({ '1': ['peinture'] })
+
+    await act(async () => { await rendu.result.current.loadCalendarData(ARTISAN.id, false) })
+    expect(rendu.result.current.dayServices).toEqual({ '1': ['peinture'] })
+  })
+
+  it('réponse coupée après l’enregistrement : l’heure reste affichée, sans message', async () => {
+    const creneaux = enBase([{ ...CRENEAU }])
+    const ecrire = ecriture
+    ecriture = (corps) => {
+      void ecrire(corps)
+      return new Response('{"data":{"id"')
+    }
+    const rendu = monter(INVITE)
+    await act(async () => { await rendu.result.current.loadCalendarData(FICHE_SOCIETE, false) })
+    await act(async () => { await rendu.result.current.updateAvailabilityTime(2, 'start_time', '09:00') })
+    expect(creneaux).toEqual([{ ...CRENEAU, start_time: '09:00' }])
+    expect(rendu.result.current.availability).toEqual(creneaux)
+    expect(m.toastError).not.toHaveBeenCalled()
   })
 })
 
