@@ -1270,6 +1270,26 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
     expect(constats).toEqual([])
   })
 
+  it('reprise du contrôle adverse (m-1) : une suite ne s’étend ni au-delà d’un retour à la ligne ou d’une fin de phrase, ni à un mot qu’elle porte déjà — jamais récrite de travers, l’envoi est refusé', async () => {
+    await coproprietaire('cp6', 'Jean Duffour')
+    await coproprietaire('cp10', 'Marie Anne Martin')
+    await poser('ecritures', { id: 'e2', journalId: 'j1', libelle: 'VIR', releve: { releveId: 'r1', payeur: 'MME LE GALLOUDEC ANNE SOPHIE', beneficiaire: null } })
+    oublierNomsConnus()
+    const { appels } = espionnerFetch()
+    const issues: Record<string, string | null> = {}
+    for (const message of ['DUFFOUR, Jean\nJean Moulin a appelé', 'PETIT, Rose\nRose des vents', 'Virement de Anne Sophie. Sophie a confirmé le montant.', 'Relance MARTIN, Marie ; Anne Sophie a rappelé.']) {
+      const avant = appels.length
+      await echec(posterIA('agent', { agent: 'lea', message }, { confirmer: trancher('nom') }))
+      issues[message] = appels.length > avant ? String(appels.at(-1)?.corps.message) : null
+    }
+    expect(issues).toEqual({
+      'DUFFOUR, Jean\nJean Moulin a appelé': null,
+      'PETIT, Rose\nRose des vents': null,
+      'Virement de Anne Sophie. Sophie a confirmé le montant.': null,
+      'Relance MARTIN, Marie ; Anne Sophie a rappelé.': null,
+    })
+  })
+
   it('reprise du contrôle adverse (M-A) : nom collé à un mot ou suivi d’un signe (« OndineKervaliec », « Kervaliec™ », « Le.Goﬃc », « Le_Minh2026 ») — « C’est un nom » le récrit en entier, l’envoi part (plus de fenêtre sans issue)', async () => {
     await coproprietaire('cp8', 'Sylvie Robert')
     await coproprietaire('cp9', 'Minh Lê')
