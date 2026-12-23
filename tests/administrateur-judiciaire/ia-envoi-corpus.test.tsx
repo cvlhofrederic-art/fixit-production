@@ -382,8 +382,9 @@ describe('corpus des pseudonymes — envoi réel, fetch espionné', () => {
     espionnerFetch()
     const erreur = (await posterIA('agent', { agent: 'lea', message: 'Relance Kervaliec, puis yves-marie' }).then(() => null, (err: unknown) => err)) as ErreurPreparationLocale
     expect(erreur).toBeInstanceOf(ErreurPreparationLocale)
-    expect(erreur.motsEnCause).toEqual(['Kervaliec', 'Yves Marie'])
-    expect(precisionEnvoiRefuse(erreur)).toBe(' Rien n’a été envoyé : « Kervaliec », « Yves Marie » sont aussi des noms de la base. Reformulez, ou écrivez le nom complet ou la civilité devant le nom.')
+    // Reprise n° 3 du contrôle adverse (R5) : « Marie », aussi nom de famille répandu, bloque seul (fiche « Marie Trémeur »).
+    expect(erreur.motsEnCause).toEqual(['Kervaliec', 'Yves Marie', 'Marie'])
+    expect(precisionEnvoiRefuse(erreur)).toBe(' Rien n’a été envoyé : « Kervaliec », « Yves Marie », « Marie » sont aussi des noms de la base. Reformulez, ou écrivez le nom complet ou la civilité devant le nom.')
     expect(precisionEnvoiRefuse(new ErreurPreparationLocale('noms'))).toBe('')
     expect(precisionEnvoiRefuse(new Error('réseau'))).toBe('')
     for (const trace of [erreur.message, String(erreur), JSON.stringify(erreur), JSON.stringify(Object.entries(erreur)), erreur.stack ?? '']) {

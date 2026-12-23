@@ -190,8 +190,10 @@ describe('corpus des pseudonymes — module pur', () => {
         `si tout mot propre d'une raison sociale bloquait seul : ${taux(toutMotSecondaire)} ; avec l'ancienne règle du nom écrit en morceaux : ${taux(avecAncienneRegle)}`,
     )
     // Chiffres figés : les changer, c'est changer la règle (README, points à valider). Reprise n° 3 du 23/12/2026 : cinq
-    // phrases ajoutées, dont trois refusées (signature « Sylvie », salutation « Laurent », couleur « orange »).
-    expect({ total, refusees, avecPrenoms, toutMotSecondaire, avecAncienneRegle }).toEqual({ total: 81, refusees: 18, avecPrenoms: 25, toutMotSecondaire: 28, avecAncienneRegle: 19 })
+    // phrases ajoutées, dont trois refusées (signature « Sylvie », salutation « Laurent », couleur « orange »). Reprise n° 3
+    // du contrôle adverse (R5), coût mesuré : « Marie », aussi nom de famille répandu, bloque seul (fiche « Marie
+    // Trémeur ») — « Cordialement, Marie » et « la marie-louise du cadre » font refuser (18 → 20 sur 81).
+    expect({ total, refusees, avecPrenoms, toutMotSecondaire, avecAncienneRegle }).toEqual({ total: 81, refusees: 20, avecPrenoms: 25, toutMotSecondaire: 30, avecAncienneRegle: 21 })
   })
 
   it('faux refus, base réaliste (les 40 noms de famille les plus portés) : mesure rapportée au référent métier', () => {
@@ -215,9 +217,10 @@ describe('corpus des pseudonymes — module pur', () => {
     // Chiffres figés : ce sont ceux des points P1-g et P1-j (README, corps de la PR). Reprise n° 3 du 23/12/2026 : huit
     // phrases ajoutées — six signatures ou salutations par un prénom qui est aussi un nom de famille de la base, toutes
     // refusées, et deux phrases sur le grand livre, qui partent ; « du bois », « le grand hall » et « du pont » partent aussi.
+    // Reprise n° 3 du contrôle adverse (R5), coût mesuré : « Philippe », aussi nom de famille répandu, bloque seul (20 → 21).
     expect({ total: PHRASES_REALISTES.length, refusees, avecAncienneRegle, mots: Object.fromEntries(refus) }).toEqual({
-      total: 58, refusees: 20, avecAncienneRegle: 25,
-      mots: { Petit: 4, Blanc: 3, Fontaine: 1, Roux: 1, Bonnet: 1, Martin: 1, Michel: 2, Laurent: 2, Bernard: 1, Otis: 1, Thomas: 1, François: 1, Vincent: 1, David: 1 },
+      total: 58, refusees: 21, avecAncienneRegle: 26,
+      mots: { Petit: 4, Blanc: 3, Fontaine: 1, Roux: 1, Bonnet: 1, Philippe: 1, Martin: 1, Michel: 2, Laurent: 2, Bernard: 1, Otis: 1, Thomas: 1, François: 1, Vincent: 1, David: 1 },
     })
     // Un texte libre de la base qui porte un tel mot fait refuser toute question, même « Bonjour ».
     expect(motsEnCause(realiste, { message: 'Bonjour', contexte: { notificationsRecentes: [{ description: 'Fuite dans le petit local vélos' }] } }).filter(bloque)).toEqual([{ mot: 'Petit', regle: 'mot', ecrit: 'petit', extrait: 'Fuite dans le petit local vélos' }])
@@ -297,8 +300,10 @@ describe('corpus des pseudonymes — module pur', () => {
     // fiche qui ne montre pas sûrement son nom de famille fait refuser toutes les signatures par son prénom. Reprise du
     // contrôle adverse du 23/12/2026 (M-B), coût mesuré : « M. et Mme ROUX Jean » — un nom de famille de quatre lettres
     // en capitales à côté d'un prénom courant peut être un sigle (« NPAI », « DCD ») : le prénom bloque (0 → 1 sur 10).
+    // Reprise n° 3 du contrôle adverse (R5), coût mesuré : « Bonjour Philippe, » — « Philippe », aussi nom de famille
+    // répandu, bloque seul dans une fiche de deux mots (0 → 1 sur 10 dans les trois formats « Prénom Nom »).
     expect(mesure).toEqual({
-      'Prénom Nom': 0, 'M. et Mme Prénom Nom': 0, 'Succession Prénom Nom': 0, 'M. et Mme NOM Prénom': 1,
+      'Prénom Nom': 1, 'M. et Mme Prénom Nom': 1, 'Succession Prénom Nom': 1, 'M. et Mme NOM Prénom': 1,
       'NOM PRÉNOM': 10, 'Prénom Nom (indivision)': 10, 'Indivision Prénom Nom': 10, 'Prénom Prénom Nom': 10, 'Prénom Nom et son épouse': 10,
     })
   })

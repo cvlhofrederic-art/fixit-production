@@ -270,7 +270,10 @@ describe('contrôle final — reprise n° 3 : fiche sans indice sûr, échappeme
     }
     // Prénom composé relié par un trait d'union : un seul prénom, le nom de famille reste le dernier mot.
     const noms = { coproprietaires: ['Yves-Marie Trémeur', 'Jean-Pierre Le', 'Anne Le'] }
-    for (const texte of ['Bonne journée, Yves', 'Cordialement, Marie', 'Jean a appelé', 'une pierre de taille', 'vu Anne puis le lot']) expect(refuseAvec(noms, texte), texte).toBe(false)
+    for (const texte of ['Bonne journée, Yves', 'Jean a appelé', 'une pierre de taille', 'vu Anne puis le lot']) expect(refuseAvec(noms, texte), texte).toBe(false)
+    // Reprise n° 3 du contrôle adverse (R5) : « Marie » est aussi un nom de famille répandu ; comme « Martin » de
+    // « Jean-Martin Trémeur » depuis M2, il bloque seul dans une fiche de deux unités, prénom composé compris.
+    expect(refuseAvec(noms, 'Cordialement, Marie')).toBe(true)
   })
 
   it('échappement « \\uXXXX » : quatre chiffres exactement, la lettre a à f qui suit reste une lettre du nom ; forme à accolades', () => {

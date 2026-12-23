@@ -612,12 +612,17 @@ function prenomsNomsDeFamille(nom: string, prenoms: readonly MotEcrit[], propres
 }
 
 /**
- * Reprise n° 2 du contrôle adverse (M2) : prénoms courants (`PRENOMS_COURANTS`) qui sont aussi parmi les noms de famille
- * les plus répandus en France (ordre de grandeur : les cinquante premiers), repliés. Ni « Pierre », ni « Jean », ni
+ * Reprise n° 2 du contrôle adverse (M2) : prénoms courants (`PRENOMS_COURANTS`) qui sont aussi des noms de famille
+ * répandus en France, repliés : ceux des cent premiers noms de famille (« Martin », « Denis », « Marie », « Lucas »,
+ * « Gérard », « Roger », « Philippe », « Guillaume »), et, ajoutés à la reprise n° 3 (R5), d'autres prénoms courants
+ * portés aussi comme noms de famille (« Louis », « Charles », « Adam », « Hervé », « Julien », « Daniel », « Rémy »,
+ * « Antoine »). « Henri » : le nom de famille répandu s'écrit « Henry », qui n'est pas un prénom de la liste et bloque
+ * seul comme tout mot propre ; « Henri » reste, porté aussi comme nom de famille. Ni « Pierre », ni « Jean », ni
  * « Clément », ni « Olivier » : ce sont aussi des mots ordinaires (« une pierre », « un jean », « un hiver clément »).
  */
 const PRENOMS_NOMS_DE_FAMILLE: ReadonlySet<string> = new Set(
-  'martin bernard thomas robert richard laurent simon michel david vincent andre francois nicolas henri mathieu'.split(' '),
+  `martin bernard thomas robert richard laurent simon michel david vincent andre francois nicolas henri mathieu denis marie lucas gerard roger
+  philippe guillaume louis charles adam herve julien daniel remy antoine`.split(/\s+/),
 )
 
 /** Mots d'un lot que le cabinet écrit dans une fiche (« LOT 12 », « Bât. A », « APPT 3 »), repliés. */

@@ -772,7 +772,9 @@ export const ORDINAIRES: ReadonlyArray<{ genre: 'PV' | 'courriel' | 'devis'; tex
   { genre: 'courriel', texte: 'Un petit dégât des eaux est apparu au plafond du palier.', refus: ['Petit'] },
   { genre: 'courriel', texte: 'Je vous écris de Saint-Brieuc, où je réside l’hiver.', refus: null },
   { genre: 'courriel', texte: 'La marine nationale occupe l’immeuble voisin.', refus: null },
-  { genre: 'courriel', texte: 'Le jean et la marie-louise du cadre sont restés dans le hall.', refus: null },
+  // Reprise n° 3 du contrôle adverse (R5) : « Marie » est aussi un nom de famille répandu ; la fiche « Marie Trémeur » le
+  // fait bloquer seul, comme « Martin » ou « Thomas » (M2). Coût mesuré : ces deux phrases posent la question.
+  { genre: 'courriel', texte: 'Le jean et la marie-louise du cadre sont restés dans le hall.', refus: ['Marie'] },
   { genre: 'courriel', texte: 'Pouvez-vous m’envoyer le dernier appel de fonds ?', refus: null },
   { genre: 'courriel', texte: 'Le syndic précédent n’a pas transmis les archives.', refus: null },
   { genre: 'courriel', texte: 'Rendez-vous au pied du mont, près de la goélette amarrée au port.', refus: null },
@@ -814,7 +816,7 @@ export const ORDINAIRES: ReadonlyArray<{ genre: 'PV' | 'courriel' | 'devis'; tex
   { genre: 'PV', texte: 'Madame La Comptable, Monsieur Le Vice-Président et Monsieur Le Responsable Technique sont présents.', refus: null },
   { genre: 'PV', texte: 'Madame La Rapporteure donne lecture du rapport.', refus: null },
   // Signatures et salutations par un prénom, voies au nom d'un saint, marque d'un ascensoriste.
-  { genre: 'courriel', texte: 'Cordialement, Marie', refus: null },
+  { genre: 'courriel', texte: 'Cordialement, Marie', refus: ['Marie'] },
   { genre: 'courriel', texte: 'Bonne journée, Yves', refus: null },
   { genre: 'courriel', texte: 'Si mon voisin est d’accord, je signerai le devis.', refus: null },
   { genre: 'devis', texte: 'Traitement du bois de la charpente, 2 couches.', refus: null },
@@ -1152,6 +1154,11 @@ export const FICHES_SANS_INDICE: ReadonlyArray<{ fiche: string; mot: string; quo
   { fiche: 'Martin Durandal', mot: 'Martin', quoi: 'mot inconnu après le prénom (ancienne limite L7)' },
   { fiche: 'Thomas Kerbrat', mot: 'Thomas', quoi: 'nom de famille breton après un prénom qui est aussi un nom de famille répandu' },
   { fiche: 'Kerbrat Bernard', mot: 'Bernard', quoi: 'prénom qui est aussi un nom de famille répandu, en fin de fiche' },
+  // Reprise n° 3 du contrôle adverse (R5) : la règle ne valait que pour quinze prénoms ; « Denis », « Marie », « Roger »,
+  // aussi répandus comme noms de famille, partaient en clair avec une mention hors de la liste.
+  { fiche: 'Denis DÉCÈS', mot: 'Denis', quoi: 'mention hors de la liste après un prénom qui est aussi un nom de famille répandu' },
+  { fiche: 'Marie LIQUIDATION', mot: 'Marie', quoi: 'mention hors de la liste après un prénom qui est aussi un nom de famille répandu' },
+  { fiche: 'Roger Succ', mot: 'Roger', quoi: 'abréviation hors de la liste après un prénom qui est aussi un nom de famille répandu' },
 ]
 
 /**
