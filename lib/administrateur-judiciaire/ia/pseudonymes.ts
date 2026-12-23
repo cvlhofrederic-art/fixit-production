@@ -398,6 +398,11 @@ export interface RepertoireNoms {
   partiesAvecCivilite: Famille
   /** Partie d'un nom → fiches des personnes qui la portent. */
   porteurs: ReadonlyMap<string, readonly number[]>
+  /**
+   * Mot replié (lettres seules ; les lettres seules qui se suivent forment aussi un sigle : « jp » de « J.P.Thomas ») →
+   * fiches des copropriétaires, prestataires et identités qui le portent. Sert à l'étape 4 seulement (m-5).
+   */
+  motsDesFiches: ReadonlyMap<string, readonly number[]>
   /** Clés des noms protégés. */
   protegees: ReadonlySet<string>
   /** Noms protégés de plusieurs mots, tels qu'ils sont enregistrés : mis à l'abri avant toute lecture (« Résidence Jean Moulin »). */
@@ -936,6 +941,8 @@ interface Chantier {
   parties: Map<string, number[]>
   /** Clé du nom tel qu'il est écrit dans son champ → fiche (le champ entier est remplacé, quelle que soit sa graphie). */
   valeurs: Map<string, number>
+  /** Fiches des copropriétaires, prestataires et identités (ni source « nom complet seulement », ni nom imposé seul). */
+  principales: Set<number>
 }
 
 type Portee = 'parties' | 'complet' | 'impose'
@@ -955,6 +962,7 @@ function enregistrerNom(chantier: Chantier, nom: string, role: Role, portee: Por
   const memeNom = chantier.parCle.get(cleNom)
   const connue = memeNom ?? dejaInverse
   const fiche = connue ?? chantier.fiches.push({ role, nom: nom.trim() }) - 1
+  if (portee === 'parties') chantier.principales.add(fiche)
   if (!chantier.valeurs.has(cle(nom))) chantier.valeurs.set(cle(nom), fiche)
   if (connue !== undefined) {
     // Rattachée par son nom dans l'autre ordre : ses propres graphies (« LE MINH » d'un relevé pour « Minh Lê ») restent
@@ -991,7 +999,7 @@ const clesProtegees = (valeursProtegees: readonly string[]) => new Set(valeursPr
  * ceux qui sont aussi un nom protégé (copropriété saisie comme identité : elle garde son nom).
  */
 function construire(source: NomsConnus, imposes: readonly NomImpose[]): RepertoireNoms {
-  const chantier: Chantier = { fiches: [], parCle: new Map(), variantes: [], parties: new Map(), valeurs: new Map() }
+  const chantier: Chantier = { fiches: [], parCle: new Map(), variantes: [], parties: new Map(), valeurs: new Map(), principales: new Set() }
   const protegees = clesProtegees(source.proteges)
   const libre = (nom: string) => !protegees.has(cle(nom))
   for (const { role, nom } of imposes) enregistrerNom(chantier, nom, role, 'impose')
@@ -1061,9 +1069,34 @@ function construire(source: NomsConnus, imposes: readonly NomImpose[]): Repertoi
     motsExacts,
     partiesAvecCivilite: famille(partiesSeules, 'civilité exigée'),
     porteurs: parties,
+    motsDesFiches: motsDesFiches(chantier),
     protegees,
     abris: famille([...protegees].filter((protegee) => protegee.includes(' ')), 'civilité facultative'),
   }
+}
+
+/** Mots repliés d'un nom ou d'une graphie (lettres seules), et le sigle de ses lettres seules qui se suivent. */
+function motsEtSigles(texte: string): string[] {
+  const mots = replier(normaliser(texte)).split(/[^\p{L}]+/u).filter(Boolean)
+  const sigles = mots.join(' ').match(/(?<!\p{L})\p{L}(?: \p{L}(?!\p{L}))+/gu) ?? []
+  return [...mots, ...sigles.map((sigle) => sigle.replaceAll(' ', ''))]
+}
+
+function motsDesFiches({ fiches, principales }: Chantier): Map<string, number[]> {
+  const parMot = new Map<string, number[]>()
+  for (const fiche of principales) for (const mot of new Set(motsEtSigles(fiches[fiche].nom))) parMot.set(mot, [...(parMot.get(mot) ?? []), fiche])
+  return parMot
+}
+
+/**
+ * Reprise du contrôle adverse du 23/12/2026 (m-5) : fiches principales qui portent tous les mots d'une graphie tranchée
+ * « C'est un nom » qu'aucune partie de nom ne couvre (prestataire d'un seul mot, « Kone » ; initiales, « JP Thomas » de
+ * « J.P.Thomas ») : son pseudonyme si une seule la porte (C2). Une graphie portée seulement par une source « nom complet
+ * seulement » ou un nom de l'écran n'en a aucune : « Personne N ».
+ */
+function porteursDesMots(reco: Reconnaissance, partie: string): number[] {
+  const [premier, ...autres] = motsEtSigles(partie).map((mot) => reco.motsDesFiches.get(mot) ?? [])
+  return (premier ?? []).filter((fiche) => autres.every((liste) => liste.includes(fiche)))
 }
 
 /** Répertoire des noms de la base, à construire une fois par état de la base : aucun numéro, aucune expression compilée d'avance. */
@@ -1128,8 +1161,7 @@ const avecPluriel = (civilite: string | undefined, jeton: string) =>
  * Jeton d'une partie de nom. Une personne : son pseudonyme. Deux ou trois : « A ou B », le modèle voit les candidats et
  * peut demander laquelle. `SEUIL_NOM_REPANDU` ou plus : un seul « Personne N », rétabli tel qu'il a été écrit.
  */
-function jetonDeLaPartie(reco: Reconnaissance, etat: Etat, partie: string, { brut, civilite, nom }: Passage): string {
-  const porteurs = reco.porteurs.get(partie) ?? []
+function jetonDeLaPartie(reco: Reconnaissance, etat: Etat, partie: string, { brut, civilite, nom }: Passage, porteurs = reco.porteurs.get(partie) ?? []): string {
   if (porteurs.length === 0) return personneCitee(etat, brut)
   if (porteurs.length >= SEUIL_NOM_REPANDU) {
     return civilite && PLURIEL.has(replier(civilite)) ? `${civilite} ${personneCitee(etat, nom)}` : personneCitee(etat, brut)
@@ -1236,8 +1268,9 @@ function remplacerFormesChoisies(texte: string, reco: Reconnaissance, etat: Etat
   let resultat = texte
   for (const { ecrit, partie, expression } of reco.choisies ?? []) {
     const fiche = reco.ficheDuNom.get(partie)
+    const porteurs = reco.porteurs.get(partie) ?? porteursDesMots(reco, partie)
     resultat = resultat.replaceAll(expression, () =>
-      fiche === undefined ? jetonDeLaPartie(reco, etat, partie, { brut: ecrit, civilite: undefined, nom: ecrit }) : jetonDe(reco, etat, fiche),
+      fiche === undefined ? jetonDeLaPartie(reco, etat, partie, { brut: ecrit, civilite: undefined, nom: ecrit }, porteurs) : jetonDe(reco, etat, fiche),
     )
   }
   return resultat

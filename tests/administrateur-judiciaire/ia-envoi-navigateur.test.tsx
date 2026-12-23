@@ -1270,6 +1270,25 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
     expect(constats).toEqual([])
   })
 
+  it('reprise du contrôle adverse (m-5) : « C’est un nom » pour une graphie que porte une seule fiche — prestataire d’un seul mot, initiales — donne le pseudonyme de cette fiche (C2)', async () => {
+    await poser('prestataires', { id: 'pr3', nom: 'Kone', metier: 'Ascensoriste', ville: 'Rocheville', siret: '' })
+    await coproprietaire('cp5', 'J.P.Thomas')
+    oublierNomsConnus()
+    const { appels } = espionnerFetch()
+    const issues: Array<[string, string]> = []
+    for (const message of ['Kone passe jeudi. Appeler Kone demain.', 'JP Thomas doit 300 €.', 'J.P. Thomas doit 300 €.']) {
+      const avant = appels.length
+      const reponse = await posterIA('agent', { agent: 'lea', message }, { confirmer: trancher('nom') }).catch(() => null)
+      const envoye = appels.length > avant ? String(appels.at(-1)?.corps.message) : 'refusé'
+      issues.push([envoye, reponse ? reponse.retablir(envoye) : ''])
+    }
+    expect(issues).toEqual([
+      ['Prestataire 1 passe jeudi. Appeler Prestataire 1 demain.', 'Kone passe jeudi. Appeler Kone demain.'],
+      ['Copropriétaire 1 doit 300 €.', 'J.P.Thomas doit 300 €.'],
+      ['Copropriétaire 1 doit 300 €.', 'J.P.Thomas doit 300 €.'],
+    ])
+  })
+
   it('reprise du contrôle adverse (m-1) : une suite ne s’étend ni au-delà d’un retour à la ligne ou d’une fin de phrase, ni à un mot qu’elle porte déjà — jamais récrite de travers, l’envoi est refusé', async () => {
     await coproprietaire('cp6', 'Jean Duffour')
     await coproprietaire('cp10', 'Marie Anne Martin')
