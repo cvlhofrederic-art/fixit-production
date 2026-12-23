@@ -26,6 +26,7 @@ vi.mock('@/components/chat/FixyChatGeneric', () => ({ default: () => null }))
 
 import ClientDashboardPage from '@/app/(commun)/client/dashboard/page'
 import { LanguageProvider } from '@/lib/i18n/context'
+import { dansLeFuseau } from '../helpers/fuseau'
 
 const intervention = (id: string, prestation: string, montant: number) => ({
   id, booking_date: '2026-09-01', booking_time: '10:00:00', status: 'completed', address: '1 rue du Test', notes: '', duration_minutes: 60,
@@ -86,6 +87,18 @@ describe('intervention terminée sans montant', () => {
     expect(await ligne('Pose de parquet')).toHaveTextContent(/250 €$/)
     fireEvent.click(screen.getByRole('button', { name: 'Exporter le CIL' }))
     expect(copier.mock.calls[0][0].match(/Montant TTC : .*/g)?.map((l) => l.replaceAll(/\s/g, ' '))).toEqual(['Montant TTC : Sur devis', 'Montant TTC : 250 €'])
+  })
+})
+
+// La date du jour, lue en UTC, était encore celle de la veille en France entre 0 h et 1 h (2 h l'été) : un rendez-vous de la
+// veille restait « À venir » (relevé du 19/12/2026).
+describe('à 0 h 30, heure de Paris', () => {
+  dansLeFuseau('Europe/Paris')
+
+  it('le rendez-vous de la veille est dans l’historique, sans « Annuler »', async () => {
+    vi.setSystemTime(new Date(`${HIER}T23:30:00Z`))
+    const [carte] = await ouvrirHistorique({ ...intervention('r1', 'Peinture murs', 0), booking_date: HIER, status: 'confirmed' })
+    expect(within(carte).queryByRole('button', { name: 'Annuler' })).toBeNull()
   })
 })
 
