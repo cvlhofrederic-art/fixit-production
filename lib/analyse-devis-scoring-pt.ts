@@ -9,6 +9,7 @@ import type {
   ScorePrix,
   AnalyseScores,
 } from '@/lib/analyse-devis-scoring'
+import { LIMITE_CERTIFICADO_PT } from '@/lib/droit-travaux-pt'
 
 // ── Normalisation texte ─────────────────────────────────────────────────────
 export function normalize(text: string): string {
@@ -251,6 +252,14 @@ function calculatePrixScorePt(
 }
 
 // ── Critères de conformité PT ───────────────────────────────────────────────
+
+// Titre de l'IMPIC suivi de son numéro, dans le texte normalisé : « alvara de construcao n 12345 par ». Le texte d'un PDF
+// arrive sur une seule ligne : seuls les mots du titre peuvent séparer les deux, sinon un NIF ou une quantité qui suit
+// passerait pour le numéro.
+const PALAVRAS_DO_TITULO = 'de|do|e|o|com|sob|pelo|emitido|construcao|civil|empreiteiro|obras|publicas|particulares|impic|inci'
+const TITULO_COM_NUMERO = new RegExp(
+  String.raw`\b(alvara|certificado de empreiteiro|impic)(?: (?:${PALAVRAS_DO_TITULO})){0,15} (?:(?:n ?[or]?|numero) \d{1,6}|\d{4,6})\b`, 'g')
+
 function calculateConformiteScorePt(
   extracted: Record<string, unknown>,
   rawText: string,
@@ -401,19 +410,22 @@ function calculateConformiteScorePt(
     })
   }
 
-  // Alvará — applicable seulement si montant ≥ 16 750 € (Lei 41/2015)
-  // When montant qualifies, we override LLM's "não aplicável" judgment in mm
-  // so rawText presence of "alvara" correctly yields 'ok' (not 'partial').
-  const alvaraMm = montantHt >= 16750 ? [] : mm
-  const alvaraStatus: ConformiteCritere['status'] =
-    montantHt < 16750
-      ? 'na'
-      : has(['alvara', 'lei 41 2015', 'alvara de construcao'], mp, alvaraMm, rawText)
+  // Titre de l'IMPIC (Lei 41/2015, lib/droit-travaux-pt.ts) : exigé pour toute obra, quel que soit son prix ; le certificado
+  // suffit jusqu'à 40 000 € sans IVA, l'alvará est nécessaire au-delà. Son numéro doit figurer sur le document (art. 17.º
+  // n.º 3) : le mot seul ne prouve rien (« sem alvará »). Sans objet tant que l'extraction ne dit pas qu'il y a une obra
+  // (nettoyage, entretien des ascenseurs, extraction en échec).
+  const temObras = String(extracted.travaux_batiment) === 'true'
+  const soAlvara = montantHt > LIMITE_CERTIFICADO_PT
+  // Prix, date, loi (« 41/2015 ») et permis de la câmara (« n.º 12/2019 ») restent un seul mot, jamais un numéro de titre.
+  const texto = normalize(rawText.replace(/(\d)[.,/](?=\d)/g, '$1x'))
+  const titulo = [...texto.matchAll(TITULO_COM_NUMERO)].some(([, nome]) => !soAlvara || nome === 'alvara') ? 'ok' : 'missing'
   criteres.push({
     id: 'alvara',
-    label: 'Alvará de construção (Lei 41/2015, obras ≥ 16 750 €)',
+    label: soAlvara
+      ? 'Número do alvará de empreiteiro (IMPIC, Lei 41/2015, obras acima de 40 000 € sem IVA)'
+      : 'Número do alvará ou do certificado de empreiteiro (IMPIC, Lei 41/2015)',
     poids: 8,
-    status: alvaraStatus,
+    status: temObras ? titulo : 'na',
   })
 
   // Seguro RC — adaptatif au statut juridique (ENI = recommandé, sociedade = exigible)
