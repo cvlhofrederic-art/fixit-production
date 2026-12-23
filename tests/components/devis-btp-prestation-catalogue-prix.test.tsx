@@ -110,6 +110,23 @@ describe('formulaire BTP — prix repris du catalogue', () => {
     expect(rangee.querySelector('select')!.value).toBe('m2')
   })
 
+  // Même règle que « Faire un devis » dans l'agenda (montantEstUnTotal) : le devis promettait « 1 forfait à 45 € » pour un
+  // travail que le client avait lu à 45 € l'heure (relecture du 23/12/2026).
+  it.each([
+    ['au prix d’une heure', 'h', 54, 'h', '45'],
+    ['au prix d’une heure, unité écrite en entier', 'heure', 54, 'h', '45'],
+    ['au prix d’un m²', 'm²', 54, 'm2', '45'],
+    ['au total de 50 m²', 'm²', 2700, 'f', '2250'],
+  ])('intervention importée %s : unité du catalogue, forfait pour un total', (_cas, unite, montant, unit, prix) => {
+    const prestation = { id: 's-unite', name: 'Main d’œuvre', description: `[unit:${unite}|min:45|max:45]`, price_ht: 45, price_ttc: 45 }
+    const { container } = render(<DevisFactureFormBTP artisan={{ ...ARTISAN, legal_form: 'SAS' } as ArtisanBasic} services={[prestation]} onBack={vi.fn()}
+      bookings={[{ id: 'b1', status: 'confirmed', client_id: 'client-1', service_id: 's-unite', services: { name: 'Main d’œuvre' }, price_ht: montant, price_ttc: montant }]} />)
+    fireEvent.change(container.querySelector('option[value="b1"]')!.closest('select')!, { target: { value: 'b1' } })
+    const rangee = screen.getByDisplayValue('Main d’œuvre').closest('tr')!
+    expect(rangee.querySelector('select')!.value).toBe(unit)
+    expect((rangee.querySelector(`input[title="${PRIX_LIGNE}"]`) as HTMLInputElement).value).toBe(prix)
+  })
+
   it('listes : le prix repris par la ligne, sinon la fourchette ; rien pour une prestation sur devis', () => {
     localStorage.setItem(CLE_MODULE, JSON.stringify(MODULE))
     monter(PUBLIEES)
