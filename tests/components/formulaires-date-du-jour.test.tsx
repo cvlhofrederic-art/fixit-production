@@ -1,7 +1,7 @@
 /**
  * Date d'émission proposée par les deux formulaires de devis et factures (artisan et société BTP) et par le bouton
  * « → Avoir » (23/12/2026) : le jour du poste, pas le jour UTC, qui est la veille en France entre minuit et 1 h (2 h
- * l'été). Un document déjà émis garde sa date.
+ * l'été). Un document déjà émis garde sa date. Échéance de la facture artisan : le bon jour, à toute heure.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
@@ -88,5 +88,24 @@ describe('date d’émission proposée, en France le 1er janvier à 0 h 30', () 
     fireEvent.change(screen.getByPlaceholderText(/erreur de facturation/i), { target: { value: 'Annulation de la commande' } })
     fireEvent.click(screen.getByText("Préparer l'avoir"))
     expect(openFactureForm.mock.calls[0][0]).toMatchObject({ factureSubType: 'avoir', docDate: '2027-01-01' })
+  })
+})
+
+/**
+ * Une facture sans marque de rendu (lib/version-rendu.ts) vient d'un devis d'avant le 13/11/2026. Son échéance « fin de mois »
+ * tombait la veille du dernier jour du mois, à toute heure, alors que le PDF téléchargé depuis la liste donnait le bon jour.
+ */
+describe('artisan : échéance d’une facture tirée d’un ancien devis, en France en plein jour', () => {
+  dansLeFuseau('Europe/Paris')
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-23T10:00:00Z') }) })
+  const EMISE = { ...FACTURE_EMISE, docDate: '2026-12-23', sentAt: '2026-12-23T09:00:00.000Z' }
+
+  it.each([
+    ['jamais émise : dernier jour du mois', FACTURE_A_EMETTRE, '2027-01-30', '2027-01-31'],
+    ['émise avec cette échéance, puis rouverte : elle ne bouge pas', EMISE, '2027-01-31', '2027-01-31'],
+    ['émise avec l’ancien calcul : l’échéance imprimée reste', EMISE, '2027-01-30', '2027-01-30'],
+    ['au rendu complet : toujours le dernier jour du mois', { ...EMISE, versionRendu: 2 }, '2027-01-30', '2027-01-31'],
+  ])('%s', (_cas, facture, paymentDue, attendue) => {
+    expect(champsDate(FORMULAIRES[0][1]({ ...facture, paymentCondition: '30 jours fin de mois', paymentDue }))).toContain(attendue)
   })
 })

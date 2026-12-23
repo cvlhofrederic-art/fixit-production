@@ -120,7 +120,7 @@ describe('écrans du pro : aucune date « AAAA-MM-JJ » tirée de l’heure UTC'
     })
     expect(fichiers.length).toBeGreaterThan(150)
     const trouves = fichiers.flatMap(f => (readFileSync(join(process.cwd(), f), 'utf8').match(DATE_UTC) ?? []).map(() => f))
-    // Seule exception : l'échéance des factures enregistrées avant le rendu complet garde le calcul qui les a imprimées.
+    // Seule exception : l'échéance d'une facture émise avant le rendu complet, comparée à l'ancien calcul pour rester telle quelle.
     expect(trouves).toEqual(['components/DevisFactureForm.tsx'])
   })
 })
