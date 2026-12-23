@@ -12,7 +12,10 @@ import { NextRequest } from 'next/server'
 import { etat, type Ligne } from '../helpers/base-memoire-pointage'
 import { libellePrixCatalogue, prixUniqueDuCatalogue } from '@/lib/devis-prerempli'
 
-const ia = vi.hoisted(() => ({ messages: [] as Array<{ role: string; content: string }> }))
+const ia = vi.hoisted(() => ({
+  messages: [] as Array<{ role: string; content: string }>,
+  reponse: { response: 'ok', actions: [] } as Record<string, unknown>,
+}))
 
 vi.mock('@/lib/supabase-server', async () => ({ supabaseAdmin: (await import('../helpers/base-memoire-pointage')).supabaseMemoire }))
 vi.mock('@/lib/logger', async () => (await import('../helpers/mocks-routes-api')).loggerSilencieux())
@@ -25,7 +28,7 @@ vi.mock('@/lib/ai/relais', () => ({
   iaTexteDisponible: vi.fn(async () => true),
   appelerIA: vi.fn(async (params: { messages: Array<{ role: string; content: string }> }) => {
     ia.messages = params.messages
-    return { choices: [{ message: { content: JSON.stringify({ response: 'ok', actions: [] }) } }] }
+    return { choices: [{ message: { content: JSON.stringify(ia.reponse) } }] }
   }),
 }))
 vi.mock('@/lib/pending-confirmations', () => ({ storePendingConfirmation: vi.fn(), consumePendingConfirmation: vi.fn() }))
@@ -43,14 +46,20 @@ const prestation = (id: string, name: string, description: string, prixHt: numbe
 const ligne = (id: string) => etat.tables.services.find(s => s.id === id) as Ligne
 const euros = (montant: number) => `${montant} €`
 
-/** Consigne reçue par le modèle quand le navigateur envoie ce contexte. */
-async function consigne(context: Record<string, unknown>): Promise<string> {
+/** Message envoyé à Fixy ; rend ce que la route répond au navigateur. */
+async function demander(message: string, context: Record<string, unknown> = {}, locale = 'fr') {
   const res = await POST(new NextRequest('https://vitfix.io/api/fixy-ai', {
     method: 'POST',
     headers: { Authorization: 'Bearer tok', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message: 'Quels sont mes prix ?', artisan_id: FICHE, context, locale: 'fr' }),
+    body: JSON.stringify({ message, artisan_id: FICHE, context, locale }),
   }))
   expect(res.status).toBe(200)
+  return await res.json() as { response: string; actions_executed: Array<{ result: string }>; client_actions: Array<{ type: string }> }
+}
+
+/** Consigne reçue par le modèle quand le navigateur envoie ce contexte. */
+async function consigne(context: Record<string, unknown>): Promise<string> {
+  await demander('Quels sont mes prix ?', context)
   return ia.messages[0]?.content ?? ''
 }
 
@@ -74,6 +83,7 @@ beforeEach(() => {
   etat.colonnesAbsentes.clear()
   etat.pannes.clear()
   ia.messages = []
+  ia.reponse = { response: 'ok', actions: [] }
 })
 
 describe('list_services : le prix que la ligne reprend, sinon la fourchette à chiffrer', () => {
@@ -340,5 +350,53 @@ describe('link_services_to_days : rien d’effacé, rien d’annoncé à tort', 
     etat.tables.availability = []
     expect(await lier({ day_of_week: jour })).toEqual({ success: false, detail: motif })
     expect(etat.ecritures).toEqual([])
+  })
+})
+
+// Le modèle rédige sa phrase avant l'exécution des actions : « C'est fait » restait affiché quand l'une d'elles échouait,
+// et seule une petite pastille ✗ le démentait (relevé du 23/12/2026).
+describe('réponse de Fixy : un échec est dit, jamais « C’est fait »', () => {
+  const FERMER_SAMEDI = { tool: 'set_day_availability', params: { day_of_week: 6, is_available: false } }
+  const PRIX_INCONNU = { tool: 'update_service', params: { service_id: 's-autre', price_min: 80, price_max: 80 } }
+
+  beforeEach(() => {
+    etat.tables.availability = [{ id: 'rdv-6', artisan_id: FICHE, day_of_week: 6, slot_type: 'rdv', is_available: true }]
+  })
+
+  it('actions réussies : la phrase du modèle, telle quelle', async () => {
+    ia.reponse = { response: 'C’est fait, le samedi est fermé ✅', actions: [FERMER_SAMEDI] }
+    const { response, client_actions } = await demander('ferme le samedi')
+    expect(response).toBe('C’est fait, le samedi est fermé ✅')
+    expect(client_actions).toEqual([{ type: 'refresh_data' }])
+  })
+
+  it.each([
+    ['fr', '❌ Ce qui est marqué ✗ n’a pas abouti. Réessaie, ou reformule ta demande.'],
+    ['pt', '❌ O que está marcado com ✗ não foi concluído. Tente novamente ou reformule o pedido.'],
+  ])('base en panne (%s) : l’échec est dit, sans le texte de la base', async (locale, phrase) => {
+    etat.pannes.set('availability', 1)
+    ia.reponse = { response: 'C’est fait, le samedi est fermé ✅', actions: [FERMER_SAMEDI] }
+    const { response, actions_executed, client_actions } = await demander('ferme le samedi', {}, locale)
+    expect(response).toBe(phrase)
+    expect(actions_executed.map(a => a.result)).toEqual(['error'])
+    expect(client_actions).toEqual([])
+  })
+
+  it('une action réussie sur deux : l’échec est dit, et l’écran se met à jour', async () => {
+    ia.reponse = { response: 'Samedi fermé et prix changé ✅', actions: [FERMER_SAMEDI, PRIX_INCONNU] }
+    const { response, actions_executed, client_actions } = await demander('ferme le samedi et mets la plomberie à 80 €')
+    expect(response).toMatch(/^❌ Ce qui est marqué ✗/)
+    expect(actions_executed.map(a => a.result)).toEqual(['success', 'error'])
+    expect(client_actions).toEqual([{ type: 'refresh_data' }])
+  })
+
+  it('un échec et une suppression à confirmer : l’échec, puis la question qui attend une réponse', async () => {
+    ia.reponse = {
+      response: 'Prix changé ✅ Tu veux vraiment supprimer le débouchage ?',
+      actions: [PRIX_INCONNU],
+      pending_confirmation: { tool: 'delete_service', params: { service_id: 's-unique' }, description: 'Supprimer la prestation « Débouchage »' },
+    }
+    const { response } = await demander('mets la plomberie à 80 € et supprime le débouchage')
+    expect(response).toMatch(/^❌ Ce qui est marqué ✗[^\n]+\n\n⚠️ Supprimer la prestation « Débouchage »$/)
   })
 })

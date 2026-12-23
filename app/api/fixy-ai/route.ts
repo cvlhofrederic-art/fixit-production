@@ -546,9 +546,19 @@ export async function POST(request: NextRequest) {
       clientActions.push({ type: 'refresh_data' })
     }
 
+    // Le modèle rédige sa phrase avant l'exécution : après un échec, son « C'est fait » serait faux. L'écran marque ✗ ce
+    // qui a échoué ; le motif (parfois le texte de la base) reste dans actions_executed.
+    let response: string = parsed.response || 'Action effectuée.'
+    if (actionsExecuted.some(a => a.result === 'error')) {
+      response = locale === 'pt'
+        ? '❌ O que está marcado com ✗ não foi concluído. Tente novamente ou reformule o pedido.'
+        : '❌ Ce qui est marqué ✗ n’a pas abouti. Réessaie, ou reformule ta demande.'
+      if (pendingConf) response += `\n\n⚠️ ${pendingConf.description}`
+    }
+
     return NextResponse.json({
       success: true,
-      response: parsed.response || 'Action effectuée.',
+      response,
       actions_executed: actionsExecuted,
       pending_confirmation: pendingConf,
       client_actions: clientActions,
