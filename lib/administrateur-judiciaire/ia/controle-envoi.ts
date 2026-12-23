@@ -559,6 +559,11 @@ function prenomsNomsDeFamille(nom: string, prenoms: readonly MotEcrit[], propres
   if (unites.some((unite) => !unite.some(estPlein) && !accessoire(unite))) return tous
   if (pleines.length > 2) return tous
   if (pleins.some(({ mot, affiche }) => mot.length === 2 && enCapitales(affiche))) return tous
+  // Reprise du contrôle adverse du 23/12/2026 (M-B) : deux mots pleins, un prénom courant et un mot qui n'est ni un
+  // prénom ni un nom de famille sûr — mot de métier (« Martin Jardin »), sigle de trois ou quatre lettres en capitales
+  // dans une fiche qui ne l'est pas toute (« Martin XKZ ») : les deux bloquent.
+  const pasUnNomSur = ({ mot, affiche }: MotEcrit) => MOTS_DE_METIER.has(mot) || (mot.length <= 4 && enCapitales(affiche) && nom !== nom.toUpperCase())
+  if (pleins.length === 2 && pleins.some(({ mot }) => poids(mot) === 'prénom') && pleins.some((plein) => poids(plein.mot) === 'propre' && pasUnNomSur(plein))) return tous
   const derniere = unites.at(-1) ?? []
   // Nom de famille neutre en fin de fiche (« Anne Le », « Jean-Pierre Le ») : la règle des deux mots le garde.
   const neutreEnFin = pleines.length <= 2 && derniere.length === 1 && NOMS_DE_FAMILLE_NEUTRES.has(derniere[0])
@@ -577,12 +582,17 @@ const MOTS_DE_LOT: ReadonlySet<string> = new Set('lot lots bat bt batiment appt 
 /**
  * Mentions d'une fiche hors des mots d'un lot et des fonctions, repliées : mesures de protection, qualités d'une
  * succession, d'une indivision ou d'une famille, locaux (contrôle adverse du 23/12/2026 : la liste close laissait partir
- * « Martin » de « Martin CURATELLE », « Martin HERITIER », « Martin PARKING »).
+ * « Martin » de « Martin CURATELLE », « Martin HERITIER », « Martin PARKING ») ; reprise du contrôle adverse (M-B) : plis
+ * revenus, décès, ventes, impayés, situation et rang dans la famille, côté d'un local (« Martin NPAI », « Martin DCD »,
+ * « Martin indivis », « Martin aîné », « Martin RUE »).
  */
 const AUTRES_MENTIONS = `usufruitier usufruitiere usufruit decede decedee defunt defunte veuf tutelle curatelle sauvegarde tuteur tutrice curateur
   curatrice protege protegee mineur mineure majeur majeure heritier heritiere legataire donataire ayant droit indivisaire coindivisaire beneficiaire
   colocataire conjoint conjointe enfant fille pere mere frere soeur parking cave garage box commerce local locaux boutique magasin cellier grenier comble
-  terrasse studio duplex bureau entrepot remise emplacement place logement maison pavillon chambre niveau porte aile bloc entree cage rdc`.split(/\s+/)
+  terrasse studio duplex bureau entrepot remise emplacement place logement maison pavillon chambre niveau porte aile bloc entree cage rdc
+  npai pnd dcd indivis hoirie feu vendu vendue ancien ancienne nouveau nouvelle impaye contentieux divorce divorcee separe separee associe associee
+  aine ainee cadet cadette junior senior bis ter absent absente parti partie represente representee copro acheteur acheteuse membre villa procedure
+  reserve gauche droite face fond cour rue`.split(/\s+/)
 
 /** Un mot et son pluriel (« usufruitiers », « bureaux ») : une fiche écrit aussi la mention d'un couple ou d'une indivision. */
 const auPluriel = (mot: string): string[] => [mot, /[sxz]$/.test(mot) ? mot : `${mot}${/eau$/.test(mot) ? 'x' : 's'}`]

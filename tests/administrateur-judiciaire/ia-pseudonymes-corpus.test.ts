@@ -294,9 +294,11 @@ describe('corpus des pseudonymes — module pur', () => {
     )
     console.info(`[faux refus, signature par le prénom, sur 10] ${JSON.stringify(mesure)}`)
     // Chiffres figés (point P1-e) : une civilité de couple ou « Succession » en tête ne change rien (reprise n° 4) ; une
-    // fiche qui ne montre pas sûrement son nom de famille fait refuser toutes les signatures par son prénom.
+    // fiche qui ne montre pas sûrement son nom de famille fait refuser toutes les signatures par son prénom. Reprise du
+    // contrôle adverse du 23/12/2026 (M-B), coût mesuré : « M. et Mme ROUX Jean » — un nom de famille de quatre lettres
+    // en capitales à côté d'un prénom courant peut être un sigle (« NPAI », « DCD ») : le prénom bloque (0 → 1 sur 10).
     expect(mesure).toEqual({
-      'Prénom Nom': 0, 'M. et Mme Prénom Nom': 0, 'Succession Prénom Nom': 0, 'M. et Mme NOM Prénom': 0,
+      'Prénom Nom': 0, 'M. et Mme Prénom Nom': 0, 'Succession Prénom Nom': 0, 'M. et Mme NOM Prénom': 1,
       'NOM PRÉNOM': 10, 'Prénom Nom (indivision)': 10, 'Indivision Prénom Nom': 10, 'Prénom Prénom Nom': 10, 'Prénom Nom et son épouse': 10,
     })
   })

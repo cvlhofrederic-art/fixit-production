@@ -1103,6 +1103,28 @@ export const FICHES_SANS_INDICE: ReadonlyArray<{ fiche: string; mot: string; quo
   { fiche: 'Martin PARKING', mot: 'Martin', quoi: 'local après le nom' },
   { fiche: 'Martin CAVE', mot: 'Martin', quoi: 'local après le nom' },
   { fiche: 'Martin Garage', mot: 'Martin', quoi: 'local après le nom, avec sa majuscule' },
+  // Reprise du contrôle adverse du 23/12/2026 (M-B) : 38 mentions sur 117 laissaient encore partir le prénom courant
+  // qui tient la place du nom de famille. Mentions ajoutées à la liste, et règle générale : à côté d'un prénom courant,
+  // un mot de métier ou un sigle de trois ou quatre lettres en capitales n'est pas un nom de famille sûr.
+  { fiche: 'Mme Martin NPAI', mot: 'Martin', quoi: 'pli revenu (« n’habite pas à l’adresse indiquée ») après le nom' },
+  { fiche: 'M. Martin DCD', mot: 'Martin', quoi: 'abréviation de « décédé » après le nom' },
+  { fiche: 'Martin PND', mot: 'Martin', quoi: 'pli non distribué après le nom' },
+  { fiche: 'Bernard NPAI', mot: 'Bernard', quoi: 'pli revenu après un prénom courant qui est aussi un nom de famille' },
+  { fiche: 'Thomas DCD', mot: 'Thomas', quoi: 'abréviation de « décédé » après un prénom courant' },
+  { fiche: 'Martin indivis', mot: 'Martin', quoi: 'qualité d’une indivision en minuscules' },
+  { fiche: 'Martin hoirie', mot: 'Martin', quoi: 'succession non partagée' },
+  { fiche: 'Martin Feu', mot: 'Martin', quoi: 'mention d’une personne décédée' },
+  { fiche: 'Martin VENDU', mot: 'Martin', quoi: 'lot vendu' },
+  { fiche: 'Martin ancien', mot: 'Martin', quoi: 'ancien propriétaire' },
+  { fiche: 'Martin IMPAYÉS', mot: 'Martin', quoi: 'dossier d’impayés' },
+  { fiche: 'Martin divorcée', mot: 'Martin', quoi: 'situation de famille' },
+  { fiche: 'Martin associé', mot: 'Martin', quoi: 'qualité d’associé' },
+  { fiche: 'Martin aîné', mot: 'Martin', quoi: 'rang dans la famille' },
+  { fiche: 'Martin JUNIOR', mot: 'Martin', quoi: 'rang dans la famille, en capitales' },
+  { fiche: 'Martin COPRO', mot: 'Martin', quoi: 'abréviation de copropriétaire' },
+  { fiche: 'Martin RUE', mot: 'Martin', quoi: 'local côté rue' },
+  { fiche: 'Martin Jardin', mot: 'Martin', quoi: 'mot de métier (un local) après un prénom courant' },
+  { fiche: 'Martin XKZ', mot: 'Martin', quoi: 'sigle inconnu de trois lettres en capitales' },
 ]
 
 /**
