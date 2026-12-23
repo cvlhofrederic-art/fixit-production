@@ -429,9 +429,12 @@ export function useAvailability(
   /** Fixy vient de changer la base : ce qui est affiché en est relu ; la prochaine ouverture et le prochain clic la relisent. */
   const rafraichirHoraires = useCallback(async (fiche: string) => {
     horairesARelire()
-    // Lues à leur tour dans la file des écritures ; en échec, « Sauvegarder », qui les relit, n'a rien perdu.
-    if (await lireSemaine(fiche, false)) await aLaSuite('prestations', () => relirePrestations(fiche, ECHEC_LECTURE).then(() => true))
-    else signaler(ECHEC_LECTURE)
+    if (await lireSemaine(fiche, false)) {
+      // Dans la file des écritures, une fois celle en cours finie : son refus, déjà dit, aurait arrêté le « Sauvegarder »
+      // suivant. Prestations illisibles : il les relit, rien n'est perdu.
+      await ecrituresRef.current.get('prestations')
+      await aLaSuite('prestations', () => relirePrestations(fiche, ECHEC_LECTURE).then(() => true))
+    } else signaler(ECHEC_LECTURE)
   }, [lireSemaine, aLaSuite, relirePrestations, horairesARelire])
 
   const getCalendarHours = useCallback((): string[] => {

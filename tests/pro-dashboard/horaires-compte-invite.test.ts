@@ -569,6 +569,34 @@ describe('Fixy vient d’agir : la semaine relue par le même chemin que l’age
     expect(m.toastError).toHaveBeenCalledExactlyOnceWith(NON_LUS)
   })
 
+  it('« Sauvegarder » refusé juste avant la relecture des prestations, recliqué pendant elle : enregistré, et rendu vrai', async () => {
+    const lire = prestations
+    const { reponse, repondre } = lectureEnAttente()
+    const rendu = monter(ARTISAN)
+    await act(async () => { await rendu.result.current.loadCalendarData(ARTISAN.id, false) })
+    const conclusions: boolean[] = []
+    await act(async () => {
+      let relues: Promise<void> | undefined
+      ecriture = async () => {
+        relues = rendu.result.current.rafraichirHoraires(ARTISAN.id)
+        prestations = () => reponse
+        await attendre(1_000)
+        return panne()
+      }
+      conclusions.push(await rendu.result.current.saveAllDayServices())
+      await attendre(1_000)
+      ecriture = () => Response.json({ success: true })
+      prestations = lire
+      const recliquee = rendu.result.current.saveAllDayServices()
+      repondre({})
+      conclusions.push(await recliquee)
+      await relues
+    })
+    expect(conclusions).toEqual([false, true])
+    expect(ecrituresVers('/api/availability-services')).toHaveLength(2)
+    expect(m.toastError).toHaveBeenCalledExactlyOnceWith(NON_ENREGISTRES)
+  })
+
   it.each(['serveur', 'prestations'])('%s en panne : dit une fois, la semaine reste ; l’ouverture suivante relit', async (enPanne) => {
     const rendu = monter(ARTISAN)
     await act(async () => { await rendu.result.current.loadCalendarData(ARTISAN.id, false) })
