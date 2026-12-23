@@ -243,12 +243,25 @@ export const DATA_PRECOS_SEM_FONTE = '2026-12-20'
  * Introductions du blog sans chiffre ni classement sans source (règle 0.2 : aucune donnée inventée ; réponse du propriétaire
  * du 22/12/2026, « Source ou retire-les ») : jour de la mise en production de
  * - onze articles dont une affirmation est sourcée (APA, ADENE, INE) ou retirée, par leur `dateModified`
- *   (lib/data/seo-pages-data.ts) ; sources et textes exacts : tests/seo/pt-blog-fontes.test.ts ;
+ *   (lib/data/seo-pages-data.ts), sauf trois, changés depuis (DATA_REGRAS_DIREITO) ; sources et textes exacts :
+ *   tests/seo/pt-blog-fontes.test.ts ;
  * - l'index /pt/blog/, qui affiche ces introductions (lib/sitemap-pt-pages.ts).
  * Jamais antérieure à DATA_PRECOS_SEM_FONTE (test) ; à reporter au jour réel de la fusion, avec la ligne correspondante de
  * docs/seo/journal-pt.md.
  */
 export const DATA_FONTES_BLOG = '2026-12-22'
+
+/**
+ * Règles de droit corrigées sur les textes officiels en vigueur (alvará et certificado de l'IMPIC, Lei n.º 41/2015 et
+ * Portaria n.º 212/2022 ; TVA à 6 %, verba 2.27 de la Lista I du Código do IVA) : jour de la mise en production de
+ * - six articles de blog, par leur `dateModified` (lib/data/seo-pages-data.ts) ; titres et introductions ne changent pas :
+ *   l'index /pt/blog/ garde DATA_FONTES_BLOG ;
+ * - /pt/especialidades/ et /pt/simulador-orcamento/ (FAQ), qui annonçaient la TVA à 6 % et l'exonération d'IMI sans leurs
+ *   conditions (lib/sitemap-pt-pages.ts).
+ * Règles, sources et liste des pages : tests/seo/pt-regras-direito.test.ts. Jamais antérieure à DATA_FONTES_BLOG (test) ; à
+ * reporter au jour réel de la fusion, avec la ligne correspondante de docs/seo/journal-pt.md.
+ */
+export const DATA_REGRAS_DIREITO = '2026-12-23'
 
 // Les articles de blog portent leur propre date (dateModified, sinon datePublished,
 // lib/data/seo-pages-data.ts) ; `blog` ne vaut que pour l'index /pt/blog/. `paginas` est la date

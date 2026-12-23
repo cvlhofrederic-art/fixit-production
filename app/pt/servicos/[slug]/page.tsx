@@ -14,7 +14,7 @@ import { grafo, noFilAriane, noServicoLocal } from '@/lib/seo/pt-schemas'
 import { serialiserJsonLd } from '@/lib/seo/json-ld'
 import { avisPara, chantiersPara, cleChantier, mesPorExtenso, metodoPara, prazoPara, precoPara } from '@/lib/seo/pt-provas-locais'
 
-import { pluralizarServico as pluralizar, umProfissional } from '@/lib/seo/pt-pluralize'
+import { pluralizarServico as pluralizar, servicoUrgente, umProfissional } from '@/lib/seo/pt-pluralize'
 import { imagemPartilhaChantiers, imagemPrincipalChantiers } from '@/lib/seo/fotos-obras'
 import FotoObra from '@/components/seo/FotoObra'
 import ServiceFeaturesGrid from '@/components/seo/ServiceFeaturesGrid'
@@ -345,7 +345,7 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
                   <span className="text-yellow font-bold text-sm uppercase tracking-wider">Urgência {emConcelho(city.name)}</span>
                 </div>
                 <h3 className="font-display text-xl md:text-2xl font-bold text-white mb-2">
-                  Precisa de {service.name.toLowerCase()} urgente {emConcelho(city.name)}?
+                  Precisa de {servicoUrgente(service.name)} {emConcelho(city.name)}?
                 </h3>
                 <p className="text-white/70 max-w-lg leading-relaxed text-[0.93rem]">{replaceCity(service.urgencyText)}</p>
                 <p className="mt-2 text-[0.85rem]"><Link href="/pt/urgencia/" className="text-yellow hover:underline">Todos os serviços de urgência</Link></p>
@@ -374,7 +374,7 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
               </div>
               <div className="flex flex-col sm:flex-row md:flex-col gap-3 flex-shrink-0">
                 <a
-                  href={`https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(`URGÊNCIA! Preciso de ${service.name.toLowerCase()} urgente ${emConcelho(city.name)}. Podem vir rapidamente?`)}`}
+                  href={`https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(`URGÊNCIA! Preciso de ${servicoUrgente(service.name)} ${emConcelho(city.name)}. Podem vir rapidamente?`)}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center justify-center gap-2 bg-[#25D366] text-white font-display font-bold rounded-full px-7 py-3.5 text-[0.95rem] hover:bg-[#20ba59] hover:-translate-y-0.5 transition-all shadow-[0_6px_24px_rgba(37,211,102,0.4)] whitespace-nowrap"

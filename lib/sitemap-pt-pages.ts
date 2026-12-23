@@ -16,7 +16,7 @@
 // de build ; pas de changefreq ni de priority (ignorés par Google).
 
 import { type SitemapUrl } from './sitemap-helpers'
-import { DATAS_PT, DATA_AUDITORIA_SEO, DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_CORRECOES_FAQ, DATA_FASE_2, DATA_FASE_3, DATA_FASE_3_LOT_1, DATA_FONTES_BLOG, DATA_PAGINAS_AGUEDA, DATA_PONTE_DE_LIMA, DATA_PRECO_CAPOTO, DATA_PRECOS_PINTOR, DATA_PRECOS_SEM_FONTE, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS } from './seo/pt-datas'
+import { DATAS_PT, DATA_AUDITORIA_SEO, DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_CORRECOES_FAQ, DATA_FASE_2, DATA_FASE_3, DATA_FASE_3_LOT_1, DATA_FONTES_BLOG, DATA_PAGINAS_AGUEDA, DATA_PONTE_DE_LIMA, DATA_PRECO_CAPOTO, DATA_PRECOS_PINTOR, DATA_PRECOS_SEM_FONTE, DATA_REGRAS_DIREITO, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS } from './seo/pt-datas'
 import { METIERS_URGENCIA, QUALIFICATIVO_SERVICO, nomeServicoNaCidade, preposicaoEm, tituloServico } from './seo/pt-meta'
 import { getAllPageCombos, BLOG_ARTICLES, CITIES, SERVICES, type CityData, type ServiceData } from './data/seo-pages-data'
 import { SERVICOS_DISTRITO, cobreLocal, servicosDistritoLigados, servicosDistritoRelacionados, paginasConcelhoDistrito, dataModificacaoDistrito, dataLigacoesGrelha, dataLigacoesServicos, dataChantier } from './data/pt-servicos-distrito'
@@ -76,10 +76,14 @@ const PAGINAS_FASE_3 = new Set<string>([
  * /pt/precos/pintor/, prix de façade retirés (décision du propriétaire du 23/10/2026), puis phrase qui situe la page
  * renovação de fachadas dans les trois distritos (DATA_ZONA_DISTRITOS) ; /pt/precos/, dont la carte pintor suivait le
  * nombre de lignes du guide (9 → 8 services). Toutes deux prennent ensuite DATA_PRECOS_SEM_FONTE (comPrecosSemFonte).
+ * /pt/especialidades/ et FAQ de /pt/simulador-orcamento/ : TVA à 6 % et exonération d'IMI dites sous condition
+ * (DATA_REGRAS_DIREITO).
  */
 const PAGINAS_DATA_PROPRIA: Readonly<Record<string, string>> = {
   '/pt/precos/pintor/': DATA_ZONA_DISTRITOS,
   '/pt/precos/': DATA_PRECOS_PINTOR,
+  '/pt/especialidades/': DATA_REGRAS_DIREITO,
+  '/pt/simulador-orcamento/': DATA_REGRAS_DIREITO,
 }
 
 /**
