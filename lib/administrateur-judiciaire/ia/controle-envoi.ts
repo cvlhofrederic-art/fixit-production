@@ -859,14 +859,23 @@ const FENETRE_AUTOUR = 120
 const MOTS_AVANT = new RegExp(String.raw`(?:\S+\s+){0,${MOTS_AUTOUR}}\S*$`, 'u')
 const MOTS_APRES = new RegExp(String.raw`^\S*(?:\s+\S+){0,${MOTS_AUTOUR}}`, 'u')
 
+/** Ce que des espaces séparent, sans lettre ni chiffre (« : », « — », « ? »). */
+const SIGNE_ISOLE = /^[^\p{L}\p{N}]+$/u
+
 /**
  * Extrait d'un passage (`texte`, de `debut` à `fin`) : lui, le reste des mots auxquels il est collé, et au plus quatre
- * mots de part et d'autre (ce que des espaces séparent), tels qu'ils sont écrits, espaces repliées.
+ * mots de part et d'autre (ce que des espaces séparent), tels qu'ils sont écrits, espaces repliées. Reprise du contrôle
+ * adverse du 23/12/2026 (m-4) : il ne commence ni ne finit par un signe isolé que la coupe a laissé (« : peut-on… ») ;
+ * le signe qui finit le texte reste (« le petit portail ? »).
  */
 export function extraitAutour(texte: string, debut: number, fin: number): string {
   const avant = MOTS_AVANT.exec(texte.slice(Math.max(0, debut - FENETRE_AUTOUR), debut))?.[0] ?? ''
   const apres = MOTS_APRES.exec(texte.slice(fin, fin + FENETRE_AUTOUR))?.[0] ?? ''
-  return `${avant}${texte.slice(debut, fin)}${apres}`.replaceAll(/\s+/g, ' ').trim()
+  const morceaux = `${avant}${texte.slice(debut, fin)}${apres}`.split(/\s+/).filter(Boolean)
+  while (morceaux.length > 1 && SIGNE_ISOLE.test(morceaux[0])) morceaux.shift()
+  const finDuTexte = texte.slice(fin + apres.length).trim() === ''
+  while (!finDuTexte && morceaux.length > 1 && SIGNE_ISOLE.test(morceaux.at(-1) ?? '')) morceaux.pop()
+  return morceaux.join(' ')
 }
 
 /** Mots ajoutés au plus, de chaque côté, à une suite de mots d'un nom. */

@@ -1270,6 +1270,17 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
     expect(constats).toEqual([])
   })
 
+  it('reprise du contrôle adverse (m-4) : un extrait ne commence ni ne finit par un signe isolé que la coupe a laissé ; celui qui finit le texte reste', async () => {
+    espionnerFetch()
+    const confirmer = trancher('ordinaire')
+    await posterIA('agent', { agent: 'lea', message: 'Bonjour : peut-on reprendre le petit mur du jardin ?' }, { confirmer })
+    await posterIA('agent', { agent: 'lea', message: 'Vu le petit mur du jardin ? Oui, et ensuite — le petit portail.' }, { confirmer })
+    expect(confirmer.mock.calls.map(([doutes]) => doutes[0].extraits)).toEqual([
+      ['peut-on reprendre le petit mur du jardin ?'],
+      ['Vu le petit mur du jardin', 'et ensuite — le petit portail.'],
+    ])
+  })
+
   it('reprise du contrôle adverse (m-5) : « C’est un nom » pour une graphie que porte une seule fiche — prestataire d’un seul mot, initiales — donne le pseudonyme de cette fiche (C2)', async () => {
     await poser('prestataires', { id: 'pr3', nom: 'Kone', metier: 'Ascensoriste', ville: 'Rocheville', siret: '' })
     await coproprietaire('cp5', 'J.P.Thomas')
