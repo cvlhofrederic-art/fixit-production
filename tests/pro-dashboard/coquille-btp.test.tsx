@@ -341,7 +341,7 @@ describe('tableau de bord BTP — fiche société au chargement', () => {
     await waitFor(() => expect(container.querySelector('#artisan-dashboard-v5')).not.toBeNull())
     // Sans cet appel, le formulaire restait vide et sans référence : son premier enregistrement aurait effacé nom,
     // coordonnées et mentions légales de la fiche de la société.
-    expect(initSettingsForm).toHaveBeenCalledWith(TITULAIRE_SOCIETE.valeur.fiche, '', 'pro_societe')
+    expect(initSettingsForm).toHaveBeenCalledWith(TITULAIRE_SOCIETE.valeur.fiche, '')
   })
 
   it('compte invité : « Validation automatique » part de la fiche de la société', async () => {

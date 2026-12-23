@@ -37,6 +37,8 @@ async function getExistingColumns(supabaseAdmin: typeof import('@/lib/supabase-s
       .from('profiles_artisan')
       .select(col)
       .limit(1)
+    // Lecture en panne (42703 : colonne absente) : rien n'est gardé, sinon « Mon profil » serait refusé pendant 5 minutes.
+    if (error && error.code !== '42703') return new Set(SETTINGS_FIELDS)
     if (!error) existing.add(col)
   }
 
@@ -47,7 +49,7 @@ async function getExistingColumns(supabaseAdmin: typeof import('@/lib/supabase-s
 }
 
 /**
- * Adresse publique (slug) libre pour la fiche d'une société BTP : nom et ville de la fiche, puis -2, -3… si une autre
+ * Adresse publique (slug) libre pour une fiche qui n'en a pas : nom et ville de la fiche, puis -2, -3… si une autre
  * fiche l'a déjà. Indisponible (nom vide, lecture en échec) : undefined, la fiche reste sans adresse et les autres
  * champs s'enregistrent.
  */
@@ -86,9 +88,8 @@ function marqueurDesServices(bioEnBase: unknown): string | undefined {
 }
 
 /**
- * Compte invité : la bio reçue n'a jamais le marqueur des services par jour (le formulaire le retire de l'écran, et le
- * tableau de bord d'un invité ne le réécrit pas après l'enregistrement, comme il le fait pour le gérant). Il est repris
- * de la fiche : sinon le réglage de la société disparaîtrait à la première bio modifiée.
+ * La bio reçue n'a jamais le marqueur des services par jour (le formulaire le retire de l'écran). Il est repris de la
+ * fiche : sinon le réglage du pro disparaîtrait à l'enregistrement de Mon profil.
  */
 function bioAvecMarqueur(bio: string | undefined, bioEnBase: unknown): string | undefined {
   if (typeof bio !== 'string' || bio.includes(DEBUT_MARQUEUR)) return bio
@@ -147,18 +148,21 @@ export async function POST(request: NextRequest) {
     const allowed = await checkRateLimit(`artisan_settings_${user.id}`, 15, 60_000)
     if (!allowed) return rateLimitResponse()
 
-    // Verify artisan ownership. Société BTP : la fiche entière (adresse publique, nom, ville) ; artisan : inchangé.
+    // Déterminer quelles colonnes existent en base. Avant de lire la fiche : ce relevé prend du temps, et une prestation
+    // cochée entre la lecture et l'écriture serait perdue.
+    const existingCols = await getExistingColumns(supabaseAdmin)
+
+    // Verify artisan ownership. La fiche entière : présentation, et pour une société BTP adresse publique, nom, ville.
     const estSocieteBtp = getUserRole(user) === 'pro_societe'
     // Compte invité dans une société BTP (co-gérant, secrétaire…) : il n'a pas de fiche à lui, « Mon profil » est
     // celle de sa société, et seul le module settings en FULL l'écrit. Tout autre compte : null, chemin d'origine.
     const ficheSociete = await ficheSocieteOuRefus(user, supabaseAdmin, peutModifierFicheSociete, '*')
     if (ficheSociete instanceof NextResponse) return ficheSociete
-    const colonnesFiche = estSocieteBtp ? '*' : 'id'
     const { data: artisan, error: fetchError } = ficheSociete
-      ? { data: ficheSociete.fiche as { id: string }, error: null }
+      ? { data: ficheSociete.fiche as { id: string; bio?: unknown }, error: null }
       : await supabaseAdmin
         .from('profiles_artisan')
-        .select(colonnesFiche)
+        .select('*')
         .eq('user_id', user.id)
         .single()
 
@@ -181,31 +185,25 @@ export async function POST(request: NextRequest) {
       conditions_intervention,
     } = settingsValidation.data
 
-    // Déterminer quelles colonnes existent en base
-    const existingCols = await getExistingColumns(supabaseAdmin)
-
     // Construire le payload avec uniquement les colonnes existantes
     const updatePayload: Record<string, any> = {}
     const skippedFields: string[] = []
 
     let slug: string | undefined = undefined
-    if (estSocieteBtp) {
-      // Société BTP, française ou portugaise (fiche en portugais : /pt/empresa/<adresse>, getProfilePath) : l'adresse
-      // publique de la fiche est posée une seule fois (adresse indexée, liens partagés) et ne change plus, même avec le
-      // nom. Une fiche qui n'en a pas la reçoit au premier enregistrement venu, quel que soit l'écran (« Mon profil »
+    const fiche = artisan as Record<string, unknown>
+    if (!fiche.slug) {
+      // Une fiche sans adresse publique la reçoit au premier enregistrement venu, quel que soit l'écran (« Mon profil »
       // n'envoie plus le nom s'il n'a pas changé), à partir du nom et de la ville de la fiche.
-      const fiche = artisan as Record<string, unknown>
-      if (!fiche.slug) {
-        slug = await adressePubliqueLibre(String(company_name || fiche.company_name || ''), String(fiche.company_city || ''), String(fiche.id))
-      }
-    } else if (company_name) {
-      // Auto-générer le slug quand company_name ou city change
+      slug = await adressePubliqueLibre(String(company_name || fiche.company_name || ''), String(fiche.company_city || ''), String(fiche.id))
+    } else if (company_name && !estSocieteBtp) {
+      // Artisan : l'adresse suit le nom envoyé. Celle d'une société BTP, française ou portugaise (fiche en portugais :
+      // /pt/empresa/<adresse>, getProfilePath), ne change plus une fois posée (adresse indexée, liens partagés).
       const city = body.company_city || body.city || ''
       slug = generateSlug(company_name, city)
     }
 
     const fields: Record<string, any> = {
-      company_name, bio: ficheSociete ? bioAvecMarqueur(bio, ficheSociete.fiche.bio) : bio, phone, email, slug,
+      company_name, bio: bioAvecMarqueur(bio, artisan.bio), phone, email, slug,
       auto_reply_message, auto_block_duration_minutes, zone_radius_km,
       intervention_zones, language,
       rcs_number, ape_code, share_capital, tva_intra,
@@ -246,9 +244,9 @@ export async function POST(request: NextRequest) {
       .update(updatePayload)
       .eq('id', artisan.id)
 
-    if (updateError && estSocieteBtp && 'slug' in updatePayload && updateError.code === '23505') {
-      // Société BTP : adresse publique prise entre-temps par une autre fiche. Les autres champs s'enregistrent sans
-      // elle ; la fiche la recevra à un prochain enregistrement.
+    if (updateError && 'slug' in updatePayload && updateError.code === '23505') {
+      // Adresse publique déjà prise par une autre fiche. Les autres champs s'enregistrent sans elle ; une fiche qui n'en a
+      // pas la recevra à un prochain enregistrement.
       logger.warn('[artisan-settings] adresse publique déjà prise, enregistrement sans elle', { ficheId: artisan.id })
       delete updatePayload.slug
       slug = undefined

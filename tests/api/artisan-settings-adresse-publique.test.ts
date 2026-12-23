@@ -12,7 +12,7 @@
 // Une fiche sans adresse la reçoit au premier enregistrement venu, quel que soit l'écran (Mon profil, Zones
 // d'intervention) : « Mon profil » n'envoie plus le nom s'il n'a pas changé.
 // La société inscrite au Portugal (fiche en portugais, adresse /pt/empresa/<slug>) suit les mêmes règles depuis le
-// 22/11/2026. L'artisan garde le calcul d'avant (témoin).
+// 22/11/2026. L'artisan aussi depuis le 23/12/2026, à une différence près : l'adresse suit son nom quand il le change.
 //
 // Faux client Supabase : `profiles_artisan` avec contrainte d'unicité sur `slug`, comme la colonne `slug TEXT UNIQUE`
 // des migrations (supabase/migrations/052_baseline_missing_tables.sql).
@@ -29,6 +29,10 @@ const h = vi.hoisted(() => {
     // Adresses prises par une fiche créée entre la lecture et l'écriture (invisibles à la lecture)
     prisesEntreTemps: new Set<string>(),
     majs: [] as Ligne[],
+    // Autre écriture passée pendant que la route relève les colonnes de la table
+    pendantLesColonnes: null as null | (() => void),
+    // La base ne répond pas à la première lecture de ce relevé
+    panneDuReleve: false,
   }
   const correspond = (valeur: unknown, motif: string) => {
     const regex = new RegExp(`^${motif.split('%').map((m) => m.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`)
@@ -39,12 +43,17 @@ const h = vi.hoisted(() => {
     const filtres: Array<[string, string, unknown]> = []
     let colonnes = '*'
     let valeurs: Ligne | null = null
+    let releve = false
     const lignes = () => etat.fiches.filter((l) => filtres.every(([op, col, val]) =>
       op === 'eq' ? l[col] === val : correspond(l[col], String(val))))
     const projeter = (l: Ligne) => (colonnes === '*'
       ? { ...l }
       : Object.fromEntries(colonnes.split(',').map((c) => c.trim()).map((c) => [c, l[c] ?? null])))
     const executer = () => {
+      if (releve && etat.panneDuReleve) {
+        etat.panneDuReleve = false
+        return { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } }
+      }
       if (!valeurs) return { data: lignes().map(projeter), error: null }
       const cibles = lignes()
       const slug = valeurs.slug
@@ -61,7 +70,7 @@ const h = vi.hoisted(() => {
     b.select = (c = '*') => { colonnes = c; return b }
     b.eq = (col: string, val: unknown) => { filtres.push(['eq', col, val]); return b }
     b.like = (col: string, motif: string) => { filtres.push(['like', col, motif]); return b }
-    b.limit = () => b
+    b.limit = () => { releve = true; etat.pendantLesColonnes?.(); return b }
     b.update = (v: Ligne) => { valeurs = v; return b }
     b.single = async () => {
       const [ligne] = lignes()
@@ -103,8 +112,51 @@ function preparer(role: string, fiche: Ligne, autres: Ligne[] = []) {
 }
 
 beforeEach(() => {
+  vi.useRealTimers()
   h.etat.majs = []
   h.etat.prisesEntreTemps = new Set()
+  h.etat.pendantLesColonnes = null
+  h.etat.panneDuReleve = false
+})
+
+// Relevé du 23/12/2026 : le formulaire n'a pas ce réglage, rangé à la fin de la présentation. Le tableau de bord le
+// renvoyait ensuite, s'il l'avait lu : sinon l'enregistrement l'effaçait, ou remettait une ancienne copie du navigateur.
+describe('« Mon profil » enregistré : les prestations par jour de la fiche restent', () => {
+  const REGLAGE = '<!--DS:{"2":["toiture"]}-->'
+
+  it.each(['artisan', 'pro_societe'])('%s : présentation changée, puis effacée', async (role) => {
+    preparer(role, { company_name: 'Bâtiment Exemple', slug: 'batiment-exemple', bio: `Rénovation. ${REGLAGE}` })
+
+    expect((await enregistrer({ bio: 'Rénovation et peinture.' })).status).toBe(200)
+    expect(ficheDuCompte().bio).toBe(`Rénovation et peinture. ${REGLAGE}`)
+
+    expect((await enregistrer({ bio: '' })).status).toBe(200)
+    expect(ficheDuCompte().bio).toBe(REGLAGE)
+  })
+
+  it('prestation cochée pendant que la route relève les colonnes (toutes les 5 minutes) : gardée', async () => {
+    preparer('artisan', { company_name: 'Bâtiment Exemple', slug: 'batiment-exemple', bio: 'Rénovation.' })
+    vi.setSystemTime(Date.now() + 6 * 60_000)
+    h.etat.pendantLesColonnes = () => { ficheDuCompte().bio = `Rénovation. ${REGLAGE}` }
+
+    await enregistrer({ bio: 'Rénovation et peinture.' })
+
+    expect(ficheDuCompte().bio).toBe(`Rénovation et peinture. ${REGLAGE}`)
+  })
+})
+
+// Le relevé des colonnes est gardé 5 minutes. Une lecture en panne y passait pour une colonne absente : « Mon profil »
+// était refusé, ou enregistré sans ce champ, jusqu'au relevé suivant (relevé du 23/12/2026).
+it('base en panne pendant le relevé des colonnes : le nom s’enregistre, cette fois et les suivantes', async () => {
+  preparer('artisan', { company_name: 'Bâtiment Exemple', slug: 'batiment-exemple' })
+  vi.setSystemTime(Date.now() + 12 * 60_000)
+  h.etat.panneDuReleve = true
+
+  for (const company_name of ['Bâtiment Modèle', 'Bâtiment Témoin']) {
+    expect((await enregistrer({ company_name })).json.partial).toBeUndefined()
+    expect(ficheDuCompte().company_name).toBe(company_name)
+  }
+  expect(h.etat.panneDuReleve).toBe(false)
 })
 
 describe('Société BTP : l’adresse publique de la fiche ne change plus une fois posée', () => {
@@ -180,7 +232,35 @@ describe('Société BTP : l’adresse publique de la fiche ne change plus une fo
   })
 })
 
-describe('Artisan : calcul de l’adresse inchangé (témoin)', () => {
+describe('Artisan : l’adresse arrive au premier enregistrement, puis suit le nom envoyé', () => {
+  // « Mon profil » n'envoie plus le nom que s'il a changé.
+  it('fiche sans adresse, nom pas envoyé : elle la reçoit, avec un suffixe si une autre fiche l’a déjà', async () => {
+    preparer('artisan', { company_name: 'Plomberie Exemple', company_city: 'Exempleville', slug: null }, [
+      { id: 'autre-1', user_id: 'autre-compte', slug: 'plomberie-exemple-exempleville' },
+    ])
+
+    const { status, json } = await enregistrer({ bio: 'Dépannage' })
+
+    expect(status).toBe(200)
+    expect(ficheDuCompte()).toMatchObject({ bio: 'Dépannage', slug: 'plomberie-exemple-exempleville-2' })
+    expect(json.slug).toBe('plomberie-exemple-exempleville-2')
+
+    await enregistrer({ bio: 'Dépannage et rénovation' })
+    expect(h.etat.majs[1]).toEqual({ bio: 'Dépannage et rénovation' })
+  })
+
+  it('nom déjà porté par une autre fiche : il est enregistré, l’adresse reste (tout était refusé)', async () => {
+    preparer('artisan', { company_name: 'Plomberie Exemple', slug: 'plomberie-exemple' }, [
+      { id: 'autre-1', user_id: 'autre-compte', slug: 'plomberie-modele' },
+    ])
+
+    const { status, json } = await enregistrer({ company_name: 'Plomberie Modèle' })
+
+    expect(status).toBe(200)
+    expect(ficheDuCompte()).toMatchObject({ company_name: 'Plomberie Modèle', slug: 'plomberie-exemple' })
+    expect(json.slug).toBeUndefined()
+  })
+
   it('le nom envoyé recalcule l’adresse comme avant, même quand la fiche en a une', async () => {
     preparer('artisan', { company_name: 'Plomberie Exemple', company_city: 'Exempleville', slug: 'plomberie-exemple-exempleville' })
 
