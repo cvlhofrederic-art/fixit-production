@@ -6,7 +6,7 @@
  * avec profiles_artisan.email. Tout enregistrement d'un réglage (profil, réponse automatique) renvoyait donc
  * l'adresse de connexion à POST /api/artisan-settings, qui l'écrivait dans le profil : l'e-mail professionnel
  * choisi par le pro disparaissait des devis, des factures et de la fiche publique. Contrat vérifié ici :
- * - profil avec un e-mail professionnel → le champ le reprend et l'enregistrement le renvoie tel quel ;
+ * - profil avec un e-mail professionnel → le champ le reprend et l'enregistrement n'y touche pas ;
  * - profil sans e-mail (null, absent ou vide) → l'adresse de connexion sert de valeur de départ.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -29,12 +29,13 @@ const ADRESSE_CONNEXION = 'connexion@exemple.fr'
 const EMAIL_PROFESSIONNEL = 'contact@entreprise-exemple.fr'
 const t = (cle: string) => cle
 
-/** Monte le hook, initialise le formulaire avec `profil`, enregistre, puis rend le corps envoyé à l'API. */
+/** Monte le hook, initialise le formulaire avec `profil`, change la présentation, enregistre, puis rend le corps envoyé. */
 async function initialiserPuisEnregistrer(profil: Profil) {
   const setArtisan = vi.fn()
   const { result } = renderHook(() => useSettings(profil, setArtisan, false, t))
   act(() => { result.current.initSettingsForm(profil, ADRESSE_CONNEXION) })
   const champEmail = result.current.settingsForm.email
+  act(() => { result.current.setSettingsForm({ ...result.current.settingsForm, bio: 'Plomberie' }) })
   await act(async () => { await result.current.saveSettings() })
 
   const appelsReglages = mocks.authFetch.mock.calls.filter(([url]) => url === '/api/artisan-settings')
@@ -60,11 +61,11 @@ describe('useSettings : e-mail professionnel de « Mon profil »', () => {
     auto_reply_message: 'Je vous rappelle dans la journée.',
   }
 
-  it('e-mail professionnel enregistré : repris dans le champ et renvoyé tel quel, jamais remplacé par l’adresse de connexion', async () => {
+  it('e-mail professionnel enregistré : repris dans le champ, jamais remplacé par l’adresse de connexion', async () => {
     const { champEmail, corps, setArtisan } = await initialiserPuisEnregistrer({ ...profilBase, email: EMAIL_PROFESSIONNEL })
 
     expect(champEmail).toBe(EMAIL_PROFESSIONNEL)
-    expect(corps.email).toBe(EMAIL_PROFESSIONNEL)
+    expect(corps).toEqual({ bio: 'Plomberie' })
     expect(setArtisan).toHaveBeenCalledWith(expect.objectContaining({ email: EMAIL_PROFESSIONNEL }))
   })
 

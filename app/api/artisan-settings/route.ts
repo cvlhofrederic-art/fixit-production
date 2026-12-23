@@ -37,6 +37,8 @@ async function getExistingColumns(supabaseAdmin: typeof import('@/lib/supabase-s
       .from('profiles_artisan')
       .select(col)
       .limit(1)
+    // Lecture en panne (42703 : colonne absente) : rien n'est gardé, sinon « Mon profil » serait refusé pendant 5 minutes.
+    if (error && error.code !== '42703') return new Set(SETTINGS_FIELDS)
     if (!error) existing.add(col)
   }
 
@@ -47,7 +49,7 @@ async function getExistingColumns(supabaseAdmin: typeof import('@/lib/supabase-s
 }
 
 /**
- * Adresse publique (slug) libre pour la fiche d'une société BTP : nom et ville de la fiche, puis -2, -3… si une autre
+ * Adresse publique (slug) libre pour une fiche qui n'en a pas : nom et ville de la fiche, puis -2, -3… si une autre
  * fiche l'a déjà. Indisponible (nom vide, lecture en échec) : undefined, la fiche reste sans adresse et les autres
  * champs s'enregistrent.
  */
@@ -188,17 +190,14 @@ export async function POST(request: NextRequest) {
     const skippedFields: string[] = []
 
     let slug: string | undefined = undefined
-    if (estSocieteBtp) {
-      // Société BTP, française ou portugaise (fiche en portugais : /pt/empresa/<adresse>, getProfilePath) : l'adresse
-      // publique de la fiche est posée une seule fois (adresse indexée, liens partagés) et ne change plus, même avec le
-      // nom. Une fiche qui n'en a pas la reçoit au premier enregistrement venu, quel que soit l'écran (« Mon profil »
+    const fiche = artisan as Record<string, unknown>
+    if (!fiche.slug) {
+      // Une fiche sans adresse publique la reçoit au premier enregistrement venu, quel que soit l'écran (« Mon profil »
       // n'envoie plus le nom s'il n'a pas changé), à partir du nom et de la ville de la fiche.
-      const fiche = artisan as Record<string, unknown>
-      if (!fiche.slug) {
-        slug = await adressePubliqueLibre(String(company_name || fiche.company_name || ''), String(fiche.company_city || ''), String(fiche.id))
-      }
-    } else if (company_name) {
-      // Auto-générer le slug quand company_name ou city change
+      slug = await adressePubliqueLibre(String(company_name || fiche.company_name || ''), String(fiche.company_city || ''), String(fiche.id))
+    } else if (company_name && !estSocieteBtp) {
+      // Artisan : l'adresse suit le nom envoyé. Celle d'une société BTP, française ou portugaise (fiche en portugais :
+      // /pt/empresa/<adresse>, getProfilePath), ne change plus une fois posée (adresse indexée, liens partagés).
       const city = body.company_city || body.city || ''
       slug = generateSlug(company_name, city)
     }
@@ -245,9 +244,9 @@ export async function POST(request: NextRequest) {
       .update(updatePayload)
       .eq('id', artisan.id)
 
-    if (updateError && estSocieteBtp && 'slug' in updatePayload && updateError.code === '23505') {
-      // Société BTP : adresse publique prise entre-temps par une autre fiche. Les autres champs s'enregistrent sans
-      // elle ; la fiche la recevra à un prochain enregistrement.
+    if (updateError && 'slug' in updatePayload && updateError.code === '23505') {
+      // Adresse publique déjà prise par une autre fiche. Les autres champs s'enregistrent sans elle ; une fiche qui n'en a
+      // pas la recevra à un prochain enregistrement.
       logger.warn('[artisan-settings] adresse publique déjà prise, enregistrement sans elle', { ficheId: artisan.id })
       delete updatePayload.slug
       slug = undefined
