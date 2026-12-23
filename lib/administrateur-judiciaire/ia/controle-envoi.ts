@@ -651,6 +651,32 @@ const auPluriel = (mot: string): string[] => [mot, /[sxz]$/.test(mot) ? mot : `$
  */
 const MENTIONS_DE_FICHE: ReadonlySet<string> = new Set([...MOTS_DE_LOT, ...MOTS_DE_FONCTION.flatMap(motsDe), ...AUTRES_MENTIONS].flatMap(auPluriel))
 
+/**
+ * Mentions d'une fiche qui ne sont jamais un nom de famille, repliées, au singulier et au pluriel : mots d'un lot,
+ * fonctions et qualités, liens de famille, locaux, états d'un dossier (reprise n° 3 du contrôle adverse, R4). Elles ne
+ * comptent pas parmi les mots d'un nom tranché « C'est un nom » (`motsDesSuites`) : depuis M1 a, « Mot ordinaire » sur
+ * « lot » de « MARTIN, Paul a appelé pour le lot 12 » (fiche « Paul Martin - LOT 12 ») faisait refuser l'envoi, et seul
+ * « C'est un nom » le laissait partir, la mention récrite (« le Copropriétaire 1 12 »). Les mentions qui sont aussi des
+ * noms de famille (« Grenier », « Bureau », « Maison », « Place », « Cadet », « Juge », « Maire », « Gardien », « Frère »,
+ * « Héritier », « Villa »…) y comptent toujours (M1 a).
+ */
+const MENTIONS_SANS_NOM: ReadonlySet<string> = new Set(
+  [
+    ...MOTS_DE_LOT,
+    ...`syndic locataire colocataire usufruitier usufruitiere usufruit nu nue proprietaire coproprietaire gerant gerante president presidente directeur
+    directrice secretaire tresorier tresoriere notaire administrateur administratrice mandataire commissaire batonnier procureur concierge liquidateur
+    liquidatrice gestionnaire comptable responsable rapporteur rapporteure rapporteuse magistrat magistrate mediateur mediatrice conciliateur conciliatrice
+    architecte assureur debiteur debitrice creancier creanciere acquereur vendeur vendeuse bailleur bailleresse occupant occupante representant
+    representante delegue deleguee adjoint adjointe assistant assistante employe employee expert experte vice fille fils epouse epoux veuve veuf pere mere
+    soeur enfant conjoint conjointe heritiere legataire donataire ayant droit indivisaire coindivisaire beneficiaire decede decedee defunt defunte feu
+    tutelle curatelle sauvegarde tuteur tutrice curateur curatrice protege protegee mineur mineure majeur majeure parking garage box commerce local
+    locaux boutique magasin comble studio duplex entrepot remise emplacement logement niveau aile entree rdc npai pnd dcd indivis hoirie vendu vendue
+    ancien ancienne nouvelle impaye contentieux divorce divorcee separe separee associe associee aine ainee cadette junior senior bis ter absent absente
+    parti partie represente representee copro acheteur acheteuse membre procedure reserve gauche droite face fond resident residente exploitant
+    exploitante preneur preneuse`.split(/\s+/),
+  ].flatMap(auPluriel),
+)
+
 /** Mentions et conjonctions d'une fiche (« et son épouse », « née », « & Fils ») : jamais un mot d'un nom de famille. */
 const MENTIONS_LUES: ReadonlySet<string> = new Set('et ou epouse epoux ep nee cts heritiers famille cie fils freres associes'.split(' '))
 
@@ -1189,7 +1215,7 @@ export function motsDesSuites(repertoire: RepertoireNoms, valeur: unknown, ecrit
   for (const [ecrit, noms] of nomsLus) {
     if (!ecrits.has(ecrit)) continue
     for (const numero of noms) {
-      for (const { mot, plein } of index.motsDuNom[numero]) if (plein) pleins.add(mot)
+      for (const { mot, plein } of index.motsDuNom[numero]) if (plein && !MENTIONS_SANS_NOM.has(mot)) pleins.add(mot)
       for (const suite of index.neutresDuNom[numero]) {
         neutres.set(suite.join(' '), suite)
         for (const mot of suite.slice(1)) restesNeutres.add(mot)

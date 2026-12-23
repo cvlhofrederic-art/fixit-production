@@ -1515,6 +1515,49 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
     expect(partis).toEqual([])
   })
 
+  // Reprise n° 3 du contrôle adverse (R4) : depuis M1 a, toutes les mentions d'une fiche comptaient parmi les mots à ne
+  // plus lire après une suite tranchée ; « Mot ordinaire » sur « lot », « fille », « gérant »… faisait refuser l'envoi, et
+  // seul « C'est un nom » le laissait partir, la mention récrite en pseudonyme (« le Copropriétaire 1 12 »).
+  it('reprise n° 3 du contrôle adverse (R4) : mention d’une fiche qui n’est jamais un nom de famille (« lot », « fille », « gérant », « bat »…) — « Mot ordinaire » la laisse partir en clair, le nom sous pseudonyme', async () => {
+    for (const [id, nom] of [
+      ['cr1', 'LANVAUX GWENDAL ET SA FILLE'],
+      ['cr2', 'Paul Martin - LOT 12'],
+      ['cr3', 'M. Thomas SYNDIC'],
+      ['cr4', 'Mme Kervaliec Ondine BAT A'],
+      ['cr5', 'Yann Kerbrat, gérant'],
+      ['cr6', 'Soizic Lhostis (locataire)'],
+      ['cr7', 'Erwan Legoff usufruitier'],
+    ]) {
+      await coproprietaire(id, nom)
+    }
+    oublierNomsConnus()
+    const { appels } = espionnerFetch()
+    const confirmer = vi.fn<Confirmer>(async (doutes) => new Map(doutes.map(({ ecrit, nomSeulement }) => [ecrit, nomSeulement ? 'nom' : 'ordinaire'])))
+    const issues: Record<string, string> = {}
+    for (const message of [
+      'MARTIN, Paul a appelé pour le lot 12.',
+      'LANVAUX, Gwendal viendra avec sa fille.',
+      'KERBRAT, Yann a vu le gérant du commerce.',
+      'LHOSTIS, Soizic : son locataire est parti.',
+      'LEGOFF, Erwan est usufruitier du lot.',
+      'Martin, Paul : relancer aussi le syndic pour le lot 3.',
+      'KERVALIEC, Ondine signale une fuite côté bat B.',
+    ]) {
+      const avant = appels.length
+      const erreur = await echec(posterIA('agent', { agent: 'lea', message }, { confirmer }))
+      issues[message] = appels.length > avant ? String(appels.at(-1)?.corps.message) : `refusé (${String(erreur)})`
+    }
+    expect(issues).toEqual({
+      'MARTIN, Paul a appelé pour le lot 12.': 'Copropriétaire 1 a appelé pour le lot 12.',
+      'LANVAUX, Gwendal viendra avec sa fille.': 'Copropriétaire 1 viendra avec sa fille.',
+      'KERBRAT, Yann a vu le gérant du commerce.': 'Copropriétaire 1 a vu le gérant du commerce.',
+      'LHOSTIS, Soizic : son locataire est parti.': 'Copropriétaire 1 : son locataire est parti.',
+      'LEGOFF, Erwan est usufruitier du lot.': 'Copropriétaire 1 est usufruitier du lot.',
+      'Martin, Paul : relancer aussi le syndic pour le lot 3.': 'Copropriétaire 1 : relancer aussi le syndic pour le lot 3.',
+      'KERVALIEC, Ondine signale une fuite côté bat B.': 'Copropriétaire 1 signale une fuite côté bat B.',
+    })
+  })
+
   // Texte ordinaire voisin du pseudonyme : l'article « le » en minuscules, après une simple espace ou un mot de plus,
   // n'est pas lu comme le nom de famille neutre.
   it('reprise n° 2 du contrôle adverse (M1 b) : l’article « le » en minuscules près du pseudonyme d’une suite — l’envoi part', async () => {
