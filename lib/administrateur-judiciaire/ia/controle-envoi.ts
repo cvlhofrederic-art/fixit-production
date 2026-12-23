@@ -93,8 +93,11 @@ const PROFONDEUR_MAX = 50
 const JETON_MASQUE = /<(?:email|phone|iban|address):[a-f0-9]{8}>/g
 /** Le même jeton, chevrons écrits en entités (texte passé par une page web) : pas lu non plus. */
 const JETON_EN_ENTITES = /&lt;(?:email|phone|iban|address):[a-f0-9]{8}&gt;/g
-/** Balise, ou commentaire HTML (« Ker<!-- -->valiec »). */
-const BALISE = /<!--[^>]{0,500}>|<\/?[a-zA-Z][^<>]{0,200}>/g
+/**
+ * Balise, ou commentaire HTML (« Ker<!-- -->valiec ») ; aussi une instruction « <?…?> », les bornes d'une section
+ * « <![CDATA[…]]> » (son texte reste lu) et une balise fermante écrite avec des espaces (« < /b> »).
+ */
+const BALISE = /<!--[^>]{0,500}>|<\/?[a-zA-Z][^<>]{0,200}>|<\?[^<>]{0,200}\?>|<!\[CDATA\[|\]\]>|<\s+\/\s*[a-zA-Z][^<>]{0,200}>/g
 
 const pointDeCode = (code: number): string => (code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : ' ')
 
@@ -149,7 +152,10 @@ function decoder(texte: string): string {
     // qui suit est une lettre du nom : « \u004bervaliec », « M\u00e9dard »).
     .replaceAll(/\\u\{([0-9a-fA-F]{1,6})\}/g, (_brut, hexa: string) => pointDeCode(Number.parseInt(hexa, 16)))
     .replaceAll(/\\u([0-9a-fA-F]{4})/g, (_brut, hexa: string) => pointDeCode(Number.parseInt(hexa, 16)))
+    .replaceAll(/\\U([0-9a-fA-F]{8})/g, (_brut, hexa: string) => pointDeCode(Number.parseInt(hexa, 16)))
     .replaceAll(/\\x([0-9a-fA-F]{2})/g, (_brut, hexa: string) => pointDeCode(Number.parseInt(hexa, 16)))
+    // Octets écrits en octal (« M\303\251dard », « \113ervaliec ») : trois chiffres chacun.
+    .replaceAll(/(?:\\[0-3][0-7]{2})+/g, (suite) => lireOctets(Uint8Array.from(suite.split('\\').slice(1), (octal) => Number.parseInt(octal, 8))))
     .replaceAll(/%u([0-9a-fA-F]{4})/g, (_brut, hexa: string) => pointDeCode(Number.parseInt(hexa, 16)))
     // Un retour à la ligne écrit en clair reste un retour à la ligne : il n'est pas une simple espace entre deux morceaux.
     .replaceAll(/\\[nr]/g, '\n')
@@ -158,16 +164,19 @@ function decoder(texte: string): string {
     .replaceAll(/(?:=[0-9A-Fa-f]{2})+/g, (suite) => octets(suite, '='))
     .replaceAll(/(?:%[0-9a-fA-F]{2})+/g, (suite) => octets(suite, '%'))
     .replaceAll(MAL_DECODE, redecoder)
-    .replaceAll(/&amp;/gi, '&')
+    // « &amp;amp;#233; » : tous les niveaux d'un coup, sans quoi le « &amp; » restant serait lu comme une entité inconnue.
+    .replaceAll(/&(?:amp;)+/gi, '&')
     .replaceAll(/&#0*(\d{1,7});?/g, (_brut, decimal: string) => pointDeCode(Number(decimal)))
     .replaceAll(/&#[xX]0*([0-9a-fA-F]{1,6});?/g, (_brut, hexa: string) => pointDeCode(Number.parseInt(hexa, 16)))
     .replaceAll(/&shy;?|&(?:zwnj|zwj|lrm|rlm);/gi, '')
     // Chevrons écrits en entités : la balise qu'ils forment est lue comme une balise (« Ker&lt;b&gt;valiec »).
     .replaceAll(/&lt;?/gi, '<')
     .replaceAll(/&gt;?/gi, '>')
-    .replaceAll(/&([a-zA-Z])(?:acute|grave|circ|uml|cedil|tilde|ring|slash|caron);?/g, '$1')
+    .replaceAll(/&([a-zA-Z])(?:acute|grave|circ|uml|cedil|tilde|ring|slash|caron|strok|ogon);?/g, '$1')
     .replaceAll(ACCENT_A_COTE, '')
     .replaceAll(/&(oe|ae|sz)lig;/gi, (_brut, lettres: string) => (lettres.toLowerCase() === 'sz' ? 'ss' : lettres))
+    .replaceAll(/&eth;/gi, 'd')
+    .replaceAll(/&thorn;/gi, 'th')
     .replaceAll(/&[a-zA-Z][a-zA-Z0-9]{1,30};/g, ' ')
 }
 
@@ -187,7 +196,7 @@ function decoderAFond(texte: string): string {
   return courant
 }
 
-/** Mot replié : minuscules, sans accents, ligatures dépliées, lettres barrées que la décomposition ne replie pas (« ł », « ø », « đ »). */
+/** Mot replié : minuscules, sans accents, ligatures dépliées, lettres que la décomposition ne replie pas (« ł », « ø », « đ », « ð », « þ »). */
 const replier = (mot: string): string =>
   mot
     .normalize('NFD')
@@ -200,6 +209,8 @@ const replier = (mot: string): string =>
     .replaceAll('ł', 'l')
     .replaceAll('ø', 'o')
     .replaceAll('đ', 'd')
+    .replaceAll('ð', 'd')
+    .replaceAll('þ', 'th')
 
 /** Mot écrit : suite de lettres latines (avec leurs marques), ou suite de lettres d'une autre écriture. */
 const MOT_ECRIT = /(?:\p{Script=Latin}\p{M}*)+|(?:[^\P{L}\p{Script=Latin}]\p{M}*)+/gu
@@ -468,14 +479,44 @@ const PARTICULES_LUES: ReadonlySet<string> = new Set('de du des d la le les l va
 /** Signe qui n'a pas sa place dans un nom écrit « Prénom Nom » : virgule, parenthèse, chiffre, barre, « & »… */
 const HORS_NOM = /[^\p{L}\p{M}\s.'’\-\u2010\u2011]/u
 
+/** Initiales pointées, seules ou reliées (« P. », « J.-P. », « J.P. »). */
+const INITIALES = /^\p{L}\.(?:[-\u2010\u2011]?\p{L}\.?)*$/u
+
+/** Mots neutres qui sont aussi des noms de famille répandus (« Le », « Lê », « La », « Do », « Da », « Du », « Di »). */
+const NOMS_DE_FAMILLE_NEUTRES: ReadonlySet<string> = new Set('le la do da du di'.split(' '))
+
+/**
+ * Unités d'une fiche (ce que des espaces séparent) sans sa tête : civilités, reliées ou non (« M. et Mme », « M./Mme »,
+ * « Mme & M. », « MR ET MME »), et « Succession (de) ». « Indivision » et « Consorts » restent : plusieurs familles
+ * peuvent s'y trouver, la fiche garde son doute.
+ */
+function sansTeteDeFiche(nom: string): string[] {
+  const unites = nom.trim().split(/\s+|(?<=[&+/])|(?=[&+/])/u).filter(Boolean)
+  let debut = 0
+  let civilite = false
+  let succession = false
+  for (; debut < unites.length - 1; debut++) {
+    const mots = motsDe(unites[debut])
+    const seul = mots.length === 1 ? mots[0] : ''
+    if (mots.length > 0 && mots.every((mot) => CIVILITES_LUES.has(mot))) civilite = true
+    else if (debut === 0 && seul === 'succession') succession = true
+    else if (!(succession && !civilite && seul === 'de') && !(civilite && (/^[&+/]$/.test(unites[debut]) || seul === 'et' || seul === 'ou'))) break
+  }
+  return unites.slice(debut)
+}
+
 /**
  * Prénoms courants d'une fiche de personne qui bloquent seuls, parce qu'ils peuvent être son nom de famille.
  * - Capitales : le prénom écrit en capitales à côté d'un mot qui ne l'est pas (« MARTIN Paul »).
  * - Fiche « Prénom Nom » nue : deux mots pleins au plus, le dernier en fin de nom ; devant, une civilité ; entre eux, une
  *   initiale ou une particule ; un prénom composé relié par un trait d'union compte pour un mot (« Jean-Pierre Martin »).
  *   Le dernier mot plein tient la place du nom de famille (« Nathalie Martin », « Michel Simon » : « Nathalie » et
- *   « Michel » restent des prénoms, « Cordialement, Nathalie » part). Si la fiche finit par une particule, c'est elle le
- *   nom de famille (« Anne Le ») : aucun prénom ne bloque seul.
+ *   « Michel » restent des prénoms, « Cordialement, Nathalie » part). Si la fiche finit par un mot neutre qui est un nom
+ *   de famille répandu (« Anne Le », « Paul Do »), c'est lui le nom de famille : aucun prénom ne bloque seul.
+ * - Reprise n° 4 du 23/12/2026 : les civilités de tête d'un couple (« M. et Mme », « M./Mme », « Mme & M. ») et
+ *   « Succession (de) » sont retirées avant de juger (« M. et Mme Nathalie Martin » se lit « Nathalie Martin ») ; une
+ *   fiche qui finit par une initiale ou une autre particule (« MARTIN P. », « Thomas de ») ne montre pas son nom de
+ *   famille : son prénom courant bloque (« Martin doit 3 000 € » partait en clair).
  * - Sinon, rien de sûr ne désigne le nom de famille — fiche tout en capitales (« MARTIN NATHALIE »), virgule, parenthèse
  *   ou chiffre, mention ou mot après le nom (« et son épouse », « (indivision) », « - lot 12 »), plus de deux mots pleins
  *   (« Martin Paul et Marie ») : TOUS les prénoms courants de la fiche bloquent (« bloquer si doute », reprise n° 3 du
@@ -484,21 +525,23 @@ const HORS_NOM = /[^\p{L}\p{M}\s.'’\-\u2010\u2011]/u
 function prenomsNomsDeFamille(nom: string, prenoms: readonly MotEcrit[], propres: readonly MotEcrit[], poids: (mot: string) => Poids): Set<string> {
   const tous = new Set(prenoms.map(({ mot }) => mot))
   if (tous.size === 0) return tous
-  const pleins = [...prenoms, ...propres]
+  const corps = sansTeteDeFiche(nom)
+  // Des initiales pointées (« J.-P. ») se lisent comme un sigle en capitales (« JP ») : elles ne disent rien de l'ordre du nom.
+  const sigles = new Set(corps.filter((unite) => INITIALES.test(unite)).flatMap((unite) => motsDuNom(unite).map(({ mot }) => mot)))
+  const pleins = [...prenoms, ...propres].filter(({ mot }) => !sigles.has(mot))
   const capitales = pleins.filter(({ affiche }) => enCapitales(affiche))
   if (capitales.length > 0 && capitales.length < pleins.length) return new Set(prenoms.filter(({ affiche }) => enCapitales(affiche)).map(({ mot }) => mot))
-  if (HORS_NOM.test(nom)) return tous
+  if (HORS_NOM.test(corps.join(' '))) return tous
   const estPlein = (mot: string) => poids(mot) === 'prénom' || poids(mot) === 'propre'
   // Unités du nom : ce que des espaces séparent (« Jean-Pierre », « L'Hostis » et « P. » en sont une chacun).
-  const unites = nom.trim().split(/\s+/u).map(motsDe)
-  while (unites.length > 0 && unites[0].length > 0 && unites[0].every((mot) => CIVILITES_LUES.has(mot))) unites.shift()
+  const unites = corps.map((unite) => (INITIALES.test(unite) ? [unite[0].toLowerCase()] : motsDe(unite)))
   const pleines = unites.filter((unite) => unite.some(estPlein))
   const accessoire = (unite: readonly string[]) => unite.length > 0 && unite.every((mot) => mot.length === 1 || PARTICULES_LUES.has(mot))
   if (unites.some((unite) => !unite.some(estPlein) && !accessoire(unite))) return tous
   const derniere = unites.at(-1) ?? []
   if (pleines.length >= 2 && capitales.length === pleins.length) return tous
   // Nom de famille neutre en fin de fiche (« Anne Le », « Jean-Pierre Le ») : la règle des deux mots le garde.
-  if (pleines.length <= 2 && !derniere.some(estPlein)) return new Set()
+  if (pleines.length <= 2 && derniere.length === 1 && NOMS_DE_FAMILLE_NEUTRES.has(derniere[0])) return new Set()
   if (pleines.length > 2 || !derniere.some(estPlein)) return tous
   return new Set(derniere.filter((mot) => tous.has(mot)))
 }
@@ -522,9 +565,15 @@ function nomDeFamilleFaitDeNeutres(ecrits: readonly MotEcrit[], poids: (mot: str
   return fin >= 2 && fin < mots.length && poids(mots[fin].mot) === 'prénom' ? mots.slice(0, fin) : []
 }
 
-/** Forme juridique de deux lettres (« sa », « ei ») : lue seulement en capitales, ou en tête ou en fin de nom (« et sa fille » n'est pas une SA). */
-const estFormeJuridique = ({ mot, affiche }: MotEcrit, rang: number, mots: readonly MotEcrit[]): boolean =>
-  FORMES_JURIDIQUES.has(mot) && (mot.length > 2 || enCapitales(affiche) || rang === 0 || rang === mots.length - 1)
+/**
+ * Forme juridique de deux lettres (« sa », « ei ») : lue seulement en capitales, ou en tête ou en fin de nom (« et sa
+ * fille » n'est pas une SA). Dans une fiche tout en capitales, les capitales ne disent rien : en tête ou en fin de nom
+ * seulement (« KERVALIEC YANN ET SA FILLE », reprise n° 4 du 23/12/2026).
+ */
+const formeJuridiqueDans =
+  (nom: string) =>
+  ({ mot, affiche }: MotEcrit, rang: number, mots: readonly MotEcrit[]): boolean =>
+    FORMES_JURIDIQUES.has(mot) && (mot.length > 2 || (enCapitales(affiche) && nom !== nom.toUpperCase()) || rang === 0 || rang === mots.length - 1)
 
 /**
  * Mot neutre qui peut être le nom de famille d'une personne (« Jean-Pierre Le », « LE Jean-Pierre ») : le dernier mot
@@ -554,7 +603,7 @@ function construire(repertoire: RepertoireNoms): Index {
     const ecrits = motsDuNom(nom)
     const mots = ecrits.filter(({ mot }, i) => ecrits.findIndex((autre) => autre.mot === mot) === i)
     const fiche = rang < fiches.length
-    const societe = mots.some(estFormeJuridique) || (prestataires.has(nom) && mots.some(({ mot }) => MOTS_DE_METIER.has(mot) || MARQUES_DE_SOCIETE.has(mot)))
+    const societe = mots.some(formeJuridiqueDans(nom)) || (prestataires.has(nom) && mots.some(({ mot }) => MOTS_DE_METIER.has(mot) || MARQUES_DE_SOCIETE.has(mot)))
     const personne = fiche && !societe
     // Pour une personne, un mot de métier est un nom de famille comme un autre (« Charpentier », « Jardin », « France »).
     const poids = (mot: string): Poids => (personne && poidsDe(mot) === 'métier' ? 'propre' : poidsDe(mot))
@@ -801,6 +850,13 @@ export interface OptionsControle {
    * casse comprise ; toute autre clé reste lue comme un texte.
    */
   clesDuCode?: ReadonlySet<string>
+  /**
+   * Rendu par le remplacement (`Pseudonymisation.citees`) : le texte, avec ce qui était écrit à la place de chaque
+   * « Personne N » posé sur une personne citée avec sa civilité, si cet écrit, seul, ne bloque pas. Le contrôle lit
+   * aussi ce texte : « Mme Tr&eacute;guidel » devient « Personne 1&eacute;guidel », où plus rien ne se lit ; relu avec
+   * « Mme Tr », le nom bloque (reprise n° 4 du 23/12/2026). Rien n'est remplacé de plus : dans le doute, l'envoi est refusé.
+   */
+  citees?: (texte: string, admis: (ecrit: string) => boolean) => string
 }
 
 const AUCUNE_CLE: ReadonlySet<string> = new Set()
@@ -810,12 +866,27 @@ const AUCUNE_CLE: ReadonlySet<string> = new Set()
  * doublon. Vide : rien à signaler. L'appelant refuse l'envoi dès qu'un signalement bloque (`bloque`). Lève une erreur
  * (sans aucun nom) si `valeur` est plus profonde que ce que le contrôle lit : l'appelant refuse aussi l'envoi.
  */
-export function motsEnCause(repertoire: RepertoireNoms, valeur: unknown, { clesDuCode = AUCUNE_CLE }: OptionsControle = {}): MotEnCause[] {
+export function motsEnCause(repertoire: RepertoireNoms, valeur: unknown, { clesDuCode = AUCUNE_CLE, citees }: OptionsControle = {}): MotEnCause[] {
   const index = indexDe(repertoire)
   const trouves = new Map<string, MotEnCause>()
   const replies: MotsReplies = new Map()
+  // Écrit d'une personne citée → vrai s'il ne bloque pas seul (« Mme Velasque », « Mme Tr ») : lui seul est relu en clair.
+  const juges = new Map<string, boolean>()
+  const admis = (ecrit: string): boolean => {
+    let juge = juges.get(ecrit)
+    if (juge === undefined) {
+      const seul = new Map<string, MotEnCause>()
+      for (const suite of lectures(ecrit, replies)) lire(suite, index, seul)
+      juge = ![...seul.values()].some(bloque)
+      juges.set(ecrit, juge)
+    }
+    return juge
+  }
   for (const texte of textes(valeur, clesDuCode)) {
     for (const suite of lectures(texte, replies)) lire(suite, index, trouves)
+    const relu = citees?.(texte, admis) ?? texte
+    if (relu === texte) continue
+    for (const suite of lectures(relu, replies)) lire(suite, index, trouves)
   }
   return [...trouves.values()]
 }

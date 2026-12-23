@@ -310,6 +310,8 @@ interface Etat {
   jetons: Array<() => string>
   /** Personnes citées avec leur civilité : clé → jeton. */
   citees: Map<string, string>
+  /** Pseudonyme d'une personne citée (« Personne 1 ») → ce qui était écrit (« Mme Velasque »), pour le contrôle final. */
+  ecrits: Map<string, string>
   /** Nom du répertoire (indice de sa fiche) → son jeton. */
   jetonsDesFiches: Map<number, string>
   /** Nom du répertoire (indice de sa fiche) → pseudonyme, numéroté à sa première apparition dans le texte envoyé. */
@@ -406,7 +408,18 @@ export interface Pseudonymisation<T> {
   donnees: T
   /** Texte du modèle → vrais noms rétablis ; un pseudonyme absent de la table reste tel quel. */
   retablir: (texte: string) => string
+  /**
+   * Pour le contrôle final seulement (`motsEnCause`, option `citees`) : `texte` (une chaîne des données rendues) avec,
+   * à la place de chaque « Personne N » posé sur une personne citée avec sa civilité, ce qui était écrit, si `admis`
+   * l'accepte. Une civilité devant un nom encodé ou coupé (« Mme Tr&eacute;guidel ») ne laisse au remplacement que le
+   * début du nom : relu ainsi, le reste n'est plus caché derrière le pseudonyme. Comme `retablir`, la table ne vit que
+   * dans cette fermeture.
+   */
+  citees: (texte: string, admis: (ecrit: string) => boolean) => string
 }
+
+/** Pseudonyme d'une personne citée, tel que le remplacement l'écrit. */
+const PSEUDONYME_DE_PERSONNE = /Personne \d+(?!\d)/g
 
 /** Lettre de compatibilité hors des blocs latins courants (ligatures « ﬀ », « ﬁ », « ﬂ », lettres pleine chasse…), et « ſ ». */
 const LETTRE_DE_COMPATIBILITE = /[\u017F]|(?![\u0020-\u024F\u1E00-\u1EFF])[\p{Lu}\p{Ll}]/gu
@@ -871,7 +884,13 @@ function personneCitee(etat: Etat, texte: string, civilite?: string, nom?: strin
   const existant = etat.citees.get(cleCitee)
   if (existant) return existant
   let pseudonyme: string | undefined
-  const jeton = nouveauJeton(etat, () => (pseudonyme ??= numeroter(etat, 'Personne', texte)))
+  const jeton = nouveauJeton(etat, () => {
+    if (pseudonyme === undefined) {
+      pseudonyme = numeroter(etat, 'Personne', texte)
+      etat.ecrits.set(pseudonyme, texte)
+    }
+    return pseudonyme
+  })
   etat.citees.set(cleCitee, jeton)
   return jeton
 }
@@ -988,9 +1007,20 @@ function construire(source: NomsConnus, imposes: readonly NomImpose[]): Repertoi
   // Reprise n° 3 du 23/12/2026 : pas non plus un mot que porte une personne de la base (copropriétaire « Nathalie Martin »
   // et prestataire « Martin » : « Martin a payé » devenait « Prestataire 1 a payé »), ni un prénom courant ou un mot-outil.
   // Dans ces cas de doute, rien n'est remplacé : le contrôle final refuse l'envoi.
+  // Reprise n° 4 du 23/12/2026 : le bénéficiaire d'un relevé ou la partie d'un sinistre qui est la même entreprise avec
+  // sa forme juridique ou son métier (« KONE SA », « Veolia Eau ») n'est pas une personne : le prestataire « Kone » reste
+  // remplacé. Le libellé compte pour une personne dès qu'il porte une civilité ou un autre mot (« Succession Kone »,
+  // « Kone Pierre »).
   const motsExacts = new Map<string, number>()
   const prestatairesConnus = [...imposes.filter(({ role }) => role === 'Prestataire').map(({ nom }) => nom), ...source.prestataires.filter(libre)]
-  const nomsDesPersonnes = [...source.coproprietaires, ...source.personnes, ...source.complets.map(({ nom }) => nom), ...imposes.filter(({ role }) => role !== 'Prestataire').map(({ nom }) => nom)]
+  const accessoireDeSociete = (mot: string) => /^\d+$/.test(mot) || FORMES_JURIDIQUES.has(mot) || MOTS_DE_METIER.has(mot) || PARTICULES.has(mot) || (mot.length === 1 && !CIVILITES.has(mot))
+  const unePersonne = (nom: string) => motsDe(nom).filter((mot) => !accessoireDeSociete(mot)).length !== 1
+  const nomsDesPersonnes = [
+    ...source.coproprietaires,
+    ...source.personnes,
+    ...source.complets.filter(({ role, nom }) => role !== 'Prestataire' && unePersonne(nom)).map(({ nom }) => nom),
+    ...imposes.filter(({ role }) => role !== 'Prestataire').map(({ nom }) => nom),
+  ]
   const motsDesPersonnes = new Set(nomsDesPersonnes.flatMap(motsDe))
   const motCourant = (mot: string) => MOTS_DE_METIER.has(mot) || PRENOMS_COURANTS.has(mot) || MOTS_OUTILS.has(mot)
   for (const nom of prestatairesConnus) {
@@ -1299,6 +1329,7 @@ const etatNeuf = (reserves: Etat['reserves']): Etat => ({
   noms: new Map(),
   jetons: [],
   citees: new Map(),
+  ecrits: new Map(),
   jetonsDesFiches: new Map(),
   pseudonymes: new Map(),
   partagees: new Map(),
@@ -1307,8 +1338,18 @@ const etatNeuf = (reserves: Etat['reserves']): Etat => ({
 function pseudonymiser<T>(donnees: T, reco: Reconnaissance, contexte: Record<string, unknown>): Pseudonymisation<T> {
   const etat = etatNeuf(numerosReserves([donnees, contexte]))
   const donneesPseudonymisees = transformerEnvoi(donnees, remplaceur(reco, etat)) as T
-  const { noms } = etat
-  return { donnees: donneesPseudonymisees, retablir: (texte) => retablirNoms(texte, noms) }
+  const { noms, ecrits } = etat
+  return {
+    donnees: donneesPseudonymisees,
+    retablir: (texte) => retablirNoms(texte, noms),
+    citees: (texte, admis) =>
+      ecrits.size === 0
+        ? texte
+        : texte.replaceAll(PSEUDONYME_DE_PERSONNE, (pseudonyme) => {
+            const ecrit = ecrits.get(pseudonyme)
+            return ecrit !== undefined && admis(ecrit) ? ecrit : pseudonyme
+          }),
+  }
 }
 
 /** Chaînes et clés d'une valeur JSON, jusqu'à la profondeur maximale. */

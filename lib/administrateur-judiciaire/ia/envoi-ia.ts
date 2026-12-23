@@ -33,10 +33,11 @@
  *
  * Ce qui part encore en clair, par choix (limites écrites dans docs/administrateur-judiciaire/README.md) : la pièce
  * entière d'une facture (`fichier`), les noms et adresses des copropriétés (l'adresse n'est pas relue par le contrôle
- * final, même si elle est saisie « chez Mme X »), un prénom courant cité seul, un nom collé en minuscules à un mot
- * étranger, un nom absent de la base et cité sans civilité.
+ * final, même si elle est saisie « chez Mme X »), un prénom courant cité seul quand la fiche qui le porte montre son nom
+ * de famille (fiche « Prénom Nom » ; sinon il bloque), un nom collé en minuscules à un mot étranger, un nom absent de la
+ * base et cité sans civilité.
  */
-import { bloque, motsEnCause, type MotEnCause } from '@/lib/administrateur-judiciaire/ia/controle-envoi'
+import { bloque, motsEnCause, type MotEnCause, type OptionsControle } from '@/lib/administrateur-judiciaire/ia/controle-envoi'
 import { lireNomsConnus } from '@/lib/administrateur-judiciaire/db/noms-connus'
 import {
   completerRepertoire,
@@ -274,7 +275,7 @@ const sansAdresse = (liste: unknown): unknown =>
  * Contrôle final du corps tel qu'il est écrit : forme des champs sans texte libre, puis mots restés lisibles, champ par
  * champ. Rend les mots qui bloquent au premier endroit où il y en a (saisie, puis conversation, puis base).
  */
-function controler(repertoire: RepertoireNoms, ecrit: string): { resteUnNom: boolean; refuses: string[]; origine: OrigineRefus; passages: Map<string, string> } {
+function controler(repertoire: RepertoireNoms, ecrit: string, citees: OptionsControle['citees']): { resteUnNom: boolean; refuses: string[]; origine: OrigineRefus; passages: Map<string, string> } {
   const lu: unknown = JSON.parse(ecrit)
   if (!estObjet(lu)) throw new TypeError('corps illisible')
   for (const [champ, forme] of Object.entries(FORMES_EXIGEES)) {
@@ -287,7 +288,7 @@ function controler(repertoire: RepertoireNoms, ecrit: string): { resteUnNom: boo
     if (CHAMPS_NON_LUS.has(champ)) continue
     const partie = { [champ]: champ === 'coproprietes' ? sansAdresse(valeur) : valeur }
     resteUnNom ||= contientNomComplet(repertoire, partie)
-    parOrigine[ORIGINE_DU_CHAMP[champ] ?? 'saisie'].push(...motsEnCause(repertoire, partie, { clesDuCode: CLES_DU_CODE }).filter(bloque))
+    parOrigine[ORIGINE_DU_CHAMP[champ] ?? 'saisie'].push(...motsEnCause(repertoire, partie, { clesDuCode: CLES_DU_CODE, citees }).filter(bloque))
   }
   const origine = ORDRE_DES_ORIGINES.find((candidate) => parOrigine[candidate].length > 0) ?? 'saisie'
   const refuses = [...new Set(parOrigine[origine].map(({ mot }) => mot))]
@@ -310,6 +311,7 @@ function preparer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms
   )
   let traite: Record<string, unknown>
   let retablirNoms: (texte: string) => string
+  let citees: OptionsControle['citees']
   let jetons: Map<string, string>
   let repertoire: RepertoireNoms
   try {
@@ -320,6 +322,7 @@ function preparer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms
     const resultat = pseudonymiserAvecRepertoire(sanitized, repertoire, options)
     traite = resultat.donnees
     retablirNoms = resultat.retablir
+    citees = resultat.citees
     jetons = tokenMap
   } catch {
     // Le message du moteur d'expressions peut épeler un nom : il n'est ni relayé ni écrit.
@@ -330,7 +333,7 @@ function preparer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms
   try {
     // Écrit une seule fois : le contrôle lit ce qui sera posté, pas l'objet (une valeur peut s'écrire autrement qu'elle ne se lit).
     ecrit = JSON.stringify({ ...telsQuels, ...traite, pseudonymes: 1 })
-    controle = controler(repertoire, ecrit)
+    controle = controler(repertoire, ecrit, citees)
   } catch {
     // Contrôle impossible : même règle, rien ne part.
     throw new ErreurPreparationLocale('controle')
