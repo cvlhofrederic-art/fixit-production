@@ -31,8 +31,9 @@ import { titleCaseAddress, stableDocId, isStableDocId } from '@/lib/devis-utils'
 import { ID_TABLE_ACOMPTES_DEDUITS } from '@/lib/facture-depuis-devis'
 import { codeStatutJuridiqueBtp, couvertureAssuranceBtp, documentExistant, mentionIdentificationBtp, statutAvecCapitalSocial, statutJuridiqueInitialBtp, statutPortugais } from '@/lib/statut-juridique-btp'
 import { estClientProfessionnel, formaterImmatriculationRcs, ligneTvaHorsClassique } from '@/lib/devis-btp-affichage'
-import { decouperAdresse, libellePrixCatalogue, prixUniqueDuCatalogue } from '@/lib/devis-prerempli'
-import { descriptionAvecFourchette } from '@/lib/service-utils'
+import { decouperAdresse, libellePrixCatalogue, lignePreremplie, prixUniqueDuCatalogue } from '@/lib/devis-prerempli'
+import { montantAnnonce } from '@/lib/prix-client'
+import { descriptionAvecFourchette, parseServiceRange } from '@/lib/service-utils'
 import { fmtQty, fmtN, fmtN4 } from '@/lib/devis-format'
 import { svgToImageDataUrl } from '@/lib/signature-canvas'
 import {
@@ -48,6 +49,7 @@ import { buildDocumentLines } from '@/lib/devis-totals'
 import { generateDevisPdfV3 } from '@/lib/pdf/devis-pdf-v3'
 import type { PdfV3Photo } from '@/lib/pdf/devis-pdf-v3'
 import { modeleDocumentSociete } from '@/lib/pdf/modeles-societes'
+import { dateDuJourLocale } from '@/lib/documents/date-paiement'
 import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
 import { getDecennaleEligibility } from '@/lib/decennale-eligibility'
 import {
@@ -254,7 +256,7 @@ export default function DevisFactureFormBTP({
   onBack,
   onSave,
 }: DevisFactureFormProps) {
-  const today = new Date().toISOString().split('T')[0]
+  const today = dateDuJourLocale()
   const { t } = useTranslation()
   const locale = useLocale()
   // Textes de l'écran en portugais sur /pt (lib/devis-btp-traduction.ts) ; en français, rendu identique à avant.
@@ -1457,14 +1459,19 @@ export default function DevisFactureFormBTP({
       setLines(prev => {
         const filtered = prev.filter((l) => l.description.trim().length > 0)
         const nextId = Math.max(0, ...prev.map((l) => Number(l.id) || 0)) + 1
+        // Part hors taxe du montant annoncé au client (lib/prix-client.ts) : le devis retombe dessus. Sans montant (quantité
+        // non donnée) : l'unité du catalogue et son prix unique, sinon 0, à chiffrer, comme « Transformer en devis ».
+        const montantTtc = montantAnnonce(b)
+        const prestation = services.find((s) => s.id === b.service_id)
+        const { priceHT, totalHT } = lignePreremplie({ id: nextId, description: b.services!.name, tauxTva: tauxTvaDefaut, montantTtc, prestation })
         const newLine: ProductLine = {
           id: nextId,
           description: b.services!.name,
           qty: 1,
-          unit: 'f',
-          priceHT: b.price_ht || 0,
+          unit: montantTtc || !prestation ? 'f' : mapCatalogueUnit(parseServiceRange(prestation).unit),
+          priceHT,
           tvaRate: tauxTvaDefaut,
-          totalHT: b.price_ht || 0,
+          totalHT,
         }
         return [...filtered, newLine]
       })

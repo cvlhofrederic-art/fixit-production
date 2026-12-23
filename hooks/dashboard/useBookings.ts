@@ -3,10 +3,12 @@
 import { useState, useCallback, useMemo } from 'react'
 import { supabase } from '@/lib/supabase'
 import { coordonneesDeLaNote } from '@/lib/coordonnees-client'
-import { montantEstUnTotal, prixUniqueDuCatalogue } from '@/lib/devis-prerempli'
-import { parseServiceRange } from '@/lib/service-utils'
+import { lignePreremplie, montantEstUnTotal, preremplissageSociete, uniteDuCatalogue } from '@/lib/devis-prerempli'
+import { montantAnnonce, prestationAuPrixClient } from '@/lib/prix-client'
+import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
 import { devisLinkFields } from '@/lib/devis-utils'
 import { formaterDateCourte } from '@/lib/dates/date-courte'
+import { cleDate } from '@/lib/agenda/dates'
 import type { Booking, Service } from '@/lib/types'
 
 /**
@@ -85,7 +87,7 @@ export function useBookings(
       mainAddress: booking.address || undefined,
       mainAddressLabel: clientSiret ? 'Siège social' : 'Domicile',
       interventionAddresses: booking.address ? [{ id: `addr_${Date.now()}`, label: booking.services?.name || 'Intervention', address: booking.address }] : [],
-      notes: `Ajouté automatiquement depuis réservation du ${booking.booking_date || new Date().toISOString().split('T')[0]}`,
+      notes: `Ajouté automatiquement depuis réservation du ${booking.booking_date || cleDate(new Date())}`,
       source: 'auto' as const,
     }
     const updated = [newClient, ...existing]
@@ -95,6 +97,7 @@ export function useBookings(
   const createRdvManual = useCallback(async () => {
     if (!artisan || !newRdv.date || !newRdv.time || !newRdv.service_id) return
     const service = services.find((s) => s.id === newRdv.service_id)
+    const prixClient = service && prestationAuPrixClient(service, artisan)
     const status = 'confirmed'
     const durationMap: Record<string, number> = {
       '30': 30, '45': 45, '60': 60, '90': 90, '120': 120, '180': 180, '240': 240, '480': 480,
@@ -115,8 +118,8 @@ export function useBookings(
       duration_minutes: durationMinutes,
       address: newRdv.address || 'A definir',
       notes: notesStr,
-      price_ht: service?.price_ht,
-      price_ttc: service?.price_ttc,
+      price_ht: prixClient?.price_ht,
+      price_ttc: prixClient?.price_ttc,
     }).select('*, services(name)').single()
     if (!error && data) {
       setBookings(prev => [data, ...prev])
@@ -144,7 +147,7 @@ export function useBookings(
   }, [autoAddClientFromBooking])
 
   const handleEmptyCellClick = useCallback((date: Date, hour: string) => {
-    const dateStr = date.toISOString().split('T')[0]
+    const dateStr = cleDate(date)
     setNewRdv({ client_name: '', service_id: '', date: dateStr, time: hour, address: '', notes: '', phone: '', duration: '' })
     setShowNewRdv(true)
   }, [])
@@ -159,7 +162,7 @@ export function useBookings(
    * rendez-vous comme date de prestation / début du chantier. `langueDocument` : langue du devis (société BTP : celle de
    * ses documents ; artisan : celle de l'écran, comme son formulaire et ses taux ; son PDF V2 reste en français au
    * 03/12/2026, faute de langue transmise) ; elle commande la note du rendez-vous, l'intitulé par défaut de la ligne et le
-   * taux par défaut (TVA 10 % en France, IVA 23 % au Portugal). Absente : l'écran.
+   * taux normal du pays, celui des prix que lit le client (lib/prix-client.ts). Absente : l'écran.
    */
   const transformBookingToDevis = useCallback((
     booking: Booking,
@@ -170,27 +173,19 @@ export function useBookings(
     const { nom: clientName, tel: clientPhone, email: clientEmail, reste } = coordonneesDeLaNote(booking.notes)
 
     const linkedService = services.find(s => s.id === booking.service_id)
-    // Montant de la demande : son minimum, ou son maximum si la prestation n'a que lui. Sans montant (quantité non
-    // donnée) : prix unique du catalogue, sinon 0, à chiffrer.
-    const montant = booking.price_ht || booking.price_ttc
-    const priceHT = montant || prixUniqueDuCatalogue(linkedService)
     let lineUnit = 'u'
     if (linkedService) {
-      const { unit: svcUnit } = parseServiceRange(linkedService)
-      // Unités du catalogue (artisan et société BTP) écrites comme dans les formulaires de devis ; les autres le sont déjà.
-      const unitMap: Record<string, string> = {
-        'm²': 'm2', 'm³': 'm3', 'heure': 'h', 'jour': 'j', 'semaine': 'sem',
-        'forfait': 'f', 'unite': 'u', 'arbre': 'u', 'tonne': 't',
-      }
-      lineUnit = montantEstUnTotal(booking, linkedService) ? 'f' : unitMap[svcUnit] ?? svcUnit
+      lineUnit = montantEstUnTotal(booking, prestationAuPrixClient(linkedService, artisan)) ? 'f' : uniteDuCatalogue(linkedService)
     }
 
-    const defaultTvaRate = langue === 'pt' ? 23 : 10
-    const lines = priceHT > 0
-      ? [{ id: 1, description: serviceName, qty: 1, unit: lineUnit, priceHT, tvaRate: defaultTvaRate, totalHT: priceHT }]
-      : [{ id: 1, description: serviceName, qty: 1, unit: lineUnit, priceHT: 0, tvaRate: defaultTvaRate, totalHT: 0 }]
+    // Part hors taxe du montant annoncé au client : le devis retombe dessus. Sans montant (quantité non donnée) : prix
+    // unique du catalogue, sinon 0, à chiffrer.
+    const tauxTva = tauxTvaParDefaut(localeTva(langue))
+    const lines = [lignePreremplie({
+      id: 1, description: serviceName, unite: lineUnit, tauxTva, montantTtc: montantAnnonce(booking), prestation: linkedService,
+    })]
 
-    const devisData = {
+    const donnees = {
       docType: 'devis' as const,
       docTitle: serviceName,
       clientName,
@@ -208,10 +203,12 @@ export function useBookings(
         reste,
       ].filter(Boolean).join(' — '),
     }
+    // Société BTP (options.langueDocument) : son formulaire applique toujours la TVA, la ligne lui arrive sans repère.
+    const devisData = options.langueDocument ? preremplissageSociete(donnees, tauxTva) : donnees
     setConvertingDevis(devisData)
     setShowDevisForm(true)
     return devisData
-  }, [services, isPt])
+  }, [artisan, services, isPt])
 
   const convertDevisToFacture = useCallback((
     devis: Record<string, unknown>,
@@ -238,7 +235,7 @@ export function useBookings(
     // facture ne peut hériter du docDate du devis. La date d'émission est la
     // date de génération (today), conformément à l'art. 289 CGI et à la
     // pratique pro (Henrri, EBP, Pennylane, Sage).
-    const factureDocDate = new Date().toISOString().split('T')[0]
+    const factureDocDate = cleDate(new Date())
     setConvertingDevis({
       ...rest,
       id: overrideId,
