@@ -542,6 +542,9 @@ function sansTeteDeFiche(nom: string): string[] {
  *   une fonction (`MENTIONS_DE_FICHE` : « BAT », « SYNDIC », « USUFRUITIER ») n'est jamais le nom de famille ; un mot de
  *   deux lettres en capitales à côté d'un prénom courant (« JP Martin », « Martin JP ») n'est pas un nom de famille sûr ;
  *   l'initiale ou la particule en fin de fiche (« MARTIN Paul P. ») est jugée avant la règle des capitales.
+ * - Reprise n° 2 du contrôle adverse (M2) : dans une fiche de deux mots pleins, un prénom courant qui est aussi un nom
+ *   de famille répandu (`PRENOMS_NOMS_DE_FAMILLE` : « Martin », « Thomas », « Michel ») bloque toujours, quel que soit
+ *   l'autre mot (« Martin DÉCÈS », « Martin Durandal », « Michel Simon ») ; « Nathalie » de « Nathalie Martin » part.
  * - Sinon, rien de sûr ne désigne le nom de famille — fiche tout en capitales (« MARTIN NATHALIE »), virgule, parenthèse
  *   ou chiffre, mention ou mot après le nom (« et son épouse », « (indivision) », « - lot 12 »), plus de deux mots pleins
  *   (« Martin Paul et Marie ») : TOUS les prénoms courants de la fiche bloquent (« bloquer si doute », reprise n° 3 du
@@ -571,17 +574,31 @@ function prenomsNomsDeFamille(nom: string, prenoms: readonly MotEcrit[], propres
   // dans une fiche qui ne l'est pas toute (« Martin XKZ ») : les deux bloquent.
   const pasUnNomSur = ({ mot, affiche }: MotEcrit) => MOTS_DE_METIER.has(mot) || (mot.length <= 4 && enCapitales(affiche) && nom !== nom.toUpperCase())
   if (pleins.length === 2 && pleins.some(({ mot }) => poids(mot) === 'prénom') && pleins.some((plein) => poids(plein.mot) === 'propre' && pasUnNomSur(plein))) return tous
+  // Reprise n° 2 du contrôle adverse (M2) : une règle à la place de la liste des mentions, qui restait close (« Martin
+  // DÉCÈS », « Martin LIQUIDATION », « Martin Succ », « Martin EHPAD » laissaient partir « Martin ») : dans une fiche de
+  // deux mots pleins, un prénom courant qui est aussi un nom de famille répandu bloque seul, quel que soit l'autre mot.
+  const repandus = pleines.length === 2 ? prenoms.filter(({ mot }) => ecrits.has(mot) && PRENOMS_NOMS_DE_FAMILLE.has(mot)).map(({ mot }) => mot) : []
+  const avecRepandus = (choisis: Iterable<string>) => new Set([...choisis, ...repandus])
   const derniere = unites.at(-1) ?? []
   // Nom de famille neutre en fin de fiche (« Anne Le », « Jean-Pierre Le ») : la règle des deux mots le garde.
   const neutreEnFin = pleines.length <= 2 && derniere.length === 1 && NOMS_DE_FAMILLE_NEUTRES.has(derniere[0])
   if (!neutreEnFin && !derniere.some(estPlein)) return tous
   // Reprise n° 5 du 23/12/2026 : les capitales ne sont un indice sûr qu'ici, une fois le doute écarté (« Paul Martin -
   // LOT 12 », « Paul MARTIN et Marie Thomas » : la majuscule d'une mention ou d'un mot voisin ne dit rien du nom).
-  if (capitales.length > 0 && capitales.length < pleins.length) return new Set(prenoms.filter(({ affiche }) => enCapitales(affiche)).map(({ mot }) => mot))
+  if (capitales.length > 0 && capitales.length < pleins.length) return avecRepandus(prenoms.filter(({ affiche }) => enCapitales(affiche)).map(({ mot }) => mot))
   if (pleines.length >= 2 && capitales.length === pleins.length) return tous
-  if (neutreEnFin) return new Set()
-  return new Set(derniere.filter((mot) => tous.has(mot)))
+  if (neutreEnFin) return avecRepandus([])
+  return avecRepandus(derniere.filter((mot) => tous.has(mot)))
 }
+
+/**
+ * Reprise n° 2 du contrôle adverse (M2) : prénoms courants (`PRENOMS_COURANTS`) qui sont aussi parmi les noms de famille
+ * les plus répandus en France (ordre de grandeur : les cinquante premiers), repliés. Ni « Pierre », ni « Jean », ni
+ * « Clément », ni « Olivier » : ce sont aussi des mots ordinaires (« une pierre », « un jean », « un hiver clément »).
+ */
+const PRENOMS_NOMS_DE_FAMILLE: ReadonlySet<string> = new Set(
+  'martin bernard thomas robert richard laurent simon michel david vincent andre francois nicolas henri mathieu'.split(' '),
+)
 
 /** Mots d'un lot que le cabinet écrit dans une fiche (« LOT 12 », « Bât. A », « APPT 3 »), repliés. */
 const MOTS_DE_LOT: ReadonlySet<string> = new Set('lot lots bat bt batiment appt apt appart appartement esc escalier etage'.split(' '))

@@ -119,12 +119,13 @@ export const FICHES: readonly FicheCorpus[] = [
   },
   {
     // Deux prénoms courants, aucun indice : le dernier mot tient la place du nom de famille et bloque seul. Reprise n° 2
-    // du 22/12/2026 : « Michel », cité seul, part comme tout prénom courant (il bloquait ; « Cordialement, Nathalie »
-    // était refusé pour une fiche « Nathalie Martin »). Essai assoupli en connaissance de cause : point P1-e.
+    // du 22/12/2026 : « Michel », cité seul, partait comme tout prénom courant (point P1-e). Reprise n° 2 du contrôle
+    // adverse (M2) : « Michel » est aussi un nom de famille répandu ; dans une fiche de deux mots pleins, il bloque de
+    // nouveau (« Cordialement, Nathalie » part toujours pour une fiche « Nathalie Martin »).
     nom: 'Michel Simon', source: 'copropriétaire', role: 'Copropriétaire',
     graphies: [['Michel', 'Simon'], ['Simon', 'Michel']],
-    civilites: ['', 'M.'], secrets: ['simon'],
-    parties: [{ mot: 'Simon' }, { mot: 'Michel', part: true }],
+    civilites: ['', 'M.'], secrets: ['simon', 'michel'],
+    parties: [{ mot: 'Simon' }, { mot: 'Michel' }],
   },
   {
     // Fiche tout en capitales faite de deux prénoms courants (export d'un logiciel de syndic) : rien ne dit lequel est le
@@ -754,7 +755,8 @@ export const ORDINAIRES: ReadonlyArray<{ genre: 'PV' | 'courriel' | 'devis'; tex
   { genre: 'courriel', texte: 'Couvreur à prévenir avant le 12', refus: null },
   { genre: 'courriel', texte: 'Assureur M.A.I.F. prévenu', refus: null },
   { genre: 'courriel', texte: 'Appartement avec belle vue sur la mer', refus: ['Belle Vue'] },
-  { genre: 'courriel', texte: 'Rendez-vous rue Saint-Michel, puis place Saint Michel', refus: ['Saint Michel'] },
+  // Reprise n° 2 du contrôle adverse (M2) : « Michel » de la fiche « Michel Simon » bloque de nouveau (déjà refusée).
+  { genre: 'courriel', texte: 'Rendez-vous rue Saint-Michel, puis place Saint Michel', refus: ['Saint Michel', 'Michel'] },
   { genre: 'courriel', texte: 'Vue sur le Mont-Blanc depuis le lot 12', refus: ['Mont Blanc'] },
   { genre: 'courriel', texte: 'Merci de me rappeler au sujet de la fuite dans la cave.', refus: null },
   { genre: 'courriel', texte: 'Le mur blanc de l’escalier est à repeindre.', refus: null },
@@ -1129,6 +1131,18 @@ export const FICHES_SANS_INDICE: ReadonlyArray<{ fiche: string; mot: string; quo
   { fiche: 'Martin RESIDENT', mot: 'Martin', quoi: 'occupant résident' },
   { fiche: 'Martin EXPLOITANT', mot: 'Martin', quoi: 'exploitant d’un local commercial' },
   { fiche: 'Martin preneur', mot: 'Martin', quoi: 'preneur d’un bail' },
+  // Reprise n° 2 du contrôle adverse (M2) : une mention hors de la liste close laissait partir le prénom (121 à 151 des
+  // 214 mentions essayées). Règle à la place d'une liste : dans une fiche de deux mots pleins, un prénom courant qui est
+  // aussi un nom de famille répandu bloque seul, quel que soit l'autre mot.
+  { fiche: 'Martin DÉCÈS', mot: 'Martin', quoi: 'mention hors de la liste : décès' },
+  { fiche: 'M. Martin DÉCÈS', mot: 'Martin', quoi: 'civilité, puis mention hors de la liste' },
+  { fiche: 'Martin Décès', mot: 'Martin', quoi: 'mention hors de la liste, avec sa majuscule' },
+  { fiche: 'Martin LIQUIDATION', mot: 'Martin', quoi: 'mention hors de la liste : liquidation' },
+  { fiche: 'Martin Succ', mot: 'Martin', quoi: 'abréviation de « succession » hors de la liste' },
+  { fiche: 'Martin EHPAD', mot: 'Martin', quoi: 'sigle de cinq lettres hors de la liste' },
+  { fiche: 'Martin Durandal', mot: 'Martin', quoi: 'mot inconnu après le prénom (ancienne limite L7)' },
+  { fiche: 'Thomas Kerbrat', mot: 'Thomas', quoi: 'nom de famille breton après un prénom qui est aussi un nom de famille répandu' },
+  { fiche: 'Kerbrat Bernard', mot: 'Bernard', quoi: 'prénom qui est aussi un nom de famille répandu, en fin de fiche' },
 ]
 
 /**

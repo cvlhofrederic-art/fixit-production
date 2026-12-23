@@ -427,12 +427,15 @@ describe('corpus des pseudonymes — module pur', () => {
       'Rose K.': ['part', 'part', 'refus', 'part', 'part', 'part'],
       'Jean M.': ['part', 'part', 'part', 'refus', 'part', 'part'],
     })
-    // LIMITE écrite (L7, « Ce qui bloque ») : une fiche de couple ou de succession saisie « Nom Prénom » sans capitales se
-    // lit « Prénom Nom » : son vrai nom de famille, cité seul, part en clair.
+    // Ancienne LIMITE (L7, « Ce qui bloque ») : une fiche de couple ou de succession saisie « Nom Prénom » sans capitales
+    // se lit « Prénom Nom » : son vrai nom de famille, cité seul, partait en clair. Reprise n° 2 du contrôle adverse (M2) :
+    // fermée quand ce nom est un prénom courant qui est aussi un nom de famille répandu (« Martin ») ; elle reste pour les
+    // autres (« Pascal Paul » : « Pascal » part).
     for (const fiche of ['M. et Mme Martin Paul', 'Monsieur et Madame Martin Paul', 'M./Mme Martin Paul', 'Succession Martin Paul', 'Martin Paul']) {
-      expect(issueDe({ coproprietaires: [fiche] }, 'Martin doit 3 000 €.'), fiche).toBe('part')
+      expect(issueDe({ coproprietaires: [fiche] }, 'Martin doit 3 000 €.'), fiche).toBe('refus')
       expect(issueDe({ coproprietaires: [fiche] }, 'Paul doit 3 000 €.'), fiche).toBe('refus')
     }
+    expect(issueDe({ coproprietaires: ['M. et Mme Pascal Paul'] }, 'Pascal doit 3 000 €.')).toBe('part')
   })
 
   it('durée : le corpus du module tient en quelques secondes', () => {

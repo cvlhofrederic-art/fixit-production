@@ -96,10 +96,12 @@ describe('contrôle final — casse, noms de famille qui sont des mots courants,
     for (const texte of ['McDonald a payé', 'Relance McDonald', 'mcdonald', 'MCDONALD', 'LeGoff a payé', 'Legoff a payé', 'FactureMcDonald.pdf', 'DevisLeGoffSigné']) expect(refuseAvec(noms, texte), texte).toBe(true)
   })
 
-  it('fiche « NOM Prénom » : le mot en capitales est le nom de famille, même s’il est un prénom courant ; sans indice, c’est le dernier mot (reprise n° 2 : « Michel » de « Michel Simon » ne bloque plus seul)', () => {
+  // Reprise n° 2 du contrôle adverse (M2) : « Bernard » et « Michel », qui sont aussi des noms de famille répandus,
+  // bloquent de nouveau dans une fiche de deux mots pleins (ils partaient depuis la reprise n° 2 du 22/12/2026).
+  it('fiche « NOM Prénom » : le mot en capitales est le nom de famille, même s’il est un prénom courant ; sans indice, c’est le dernier mot ; un prénom qui est aussi un nom de famille répandu bloque toujours (M2)', () => {
     const noms = { coproprietaires: ['MARTIN Paul', 'THOMAS Bernard', 'Michel Simon'] }
-    for (const texte of ['Martin a payé 300 euros', 'MARTIN doit 300 euros', 'Thomas conteste sa dette', 'Simon a écrit', 'michel simon']) expect(refuseAvec(noms, texte), texte).toBe(true)
-    for (const texte of ['Paul a appelé', 'Bernard conteste', 'Michel a écrit']) expect(refuseAvec(noms, texte), texte).toBe(false)
+    for (const texte of ['Martin a payé 300 euros', 'MARTIN doit 300 euros', 'Thomas conteste sa dette', 'Simon a écrit', 'michel simon', 'Bernard conteste', 'Michel a écrit']) expect(refuseAvec(noms, texte), texte).toBe(true)
+    for (const texte of ['Paul a appelé']) expect(refuseAvec(noms, texte), texte).toBe(false)
   })
 
   it('le payeur d’un relevé « NOM PRÉNOM » ne fait pas bloquer le prénom d’une fiche', () => {
@@ -201,10 +203,11 @@ describe('contrôle final — reprise n° 2 : deux mots, nom écrit en morceaux,
     for (const texte of ['total=de la somme', 'remise de 100% accordée', 'a = b + c']) expect(refuseAvec(noms, texte), texte).toBe(false)
   })
 
-  it('prénom d’une fiche faite de prénoms courants : seul le dernier mot tient la place du nom de famille', () => {
+  // Reprise n° 2 du contrôle adverse (M2) : « Michel » est aussi un nom de famille répandu, il bloque de nouveau.
+  it('prénom d’une fiche faite de prénoms courants : le dernier mot tient la place du nom de famille ; un prénom qui est aussi un nom de famille répandu bloque aussi (M2)', () => {
     const noms = { coproprietaires: ['Nathalie Martin', 'Michel Simon'] }
-    for (const texte of ['Bonne journée, Nathalie', 'Cordialement, Nathalie', 'Michel a écrit']) expect(refuseAvec(noms, texte), texte).toBe(false)
-    for (const texte of ['Martin a payé', 'Simon a écrit', 'simon michel', 'Nathalie Martin']) expect(refuseAvec(noms, texte), texte).toBe(true)
+    for (const texte of ['Bonne journée, Nathalie', 'Cordialement, Nathalie']) expect(refuseAvec(noms, texte), texte).toBe(false)
+    for (const texte of ['Martin a payé', 'Simon a écrit', 'simon michel', 'Nathalie Martin', 'Michel a écrit']) expect(refuseAvec(noms, texte), texte).toBe(true)
   })
 
   it('clés produites par le code : non lues ; toute autre clé reste lue', () => {
