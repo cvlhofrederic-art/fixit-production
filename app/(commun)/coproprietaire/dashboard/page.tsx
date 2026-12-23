@@ -107,8 +107,7 @@ function PageAcces({ etat, t, langue }: { etat: Exclude<EtatEspace, { statut: 'c
     <PagePleine>
       <h1 className="text-2xl font-bold text-[#0D1B2E]">{t.shell.espaceNonActiveTitre}</h1>
       <p className="mt-3 text-base text-[#4A5E78]">{remplir(t.shell.espaceNonActive, { email: etat.email })}</p>
-      <div className="mt-6 space-y-3">
-        <Bouton variante="principal" href="/coproprietaire/portail" icone="demandes" pleineLargeur>{t.commun.signalerProbleme}</Bouton>
+      <div className="mt-6">
         <Bouton variante="danger" icone="deconnexion" pleineLargeur onClick={() => { void seDeconnecter() }}>{t.menu.deconnexion}</Bouton>
       </div>
     </PagePleine>
