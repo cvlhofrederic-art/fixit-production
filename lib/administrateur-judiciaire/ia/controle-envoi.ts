@@ -423,6 +423,11 @@ interface Index {
   suitesNeutres: Map<string, string>
   /** Mots distincts de chaque nom, initiales comprises, pour lire un mot collé ; `plein` : ni neutre ni lettre seule. */
   motsDuNom: Array<Array<{ mot: string; plein: boolean }>>
+  /**
+   * Nom de famille neutre de chaque nom d'une personne ou d'un libellé (« Lê » de « Minh Lê », « Le Du » de « M LE DU
+   * YVES MARIE »), mots repliés à la suite ; plusieurs candidats possibles, aucun pour une société.
+   */
+  neutresDuNom: string[][][]
   /** Premier mot d'un nom → ce nom en entier, mot à mot (deux mots au moins). */
   entiers: Map<string, Array<{ mots: string[]; affiche: string }>>
   /** Premier mot d'un nom protégé → suites de mots protégées qui commencent par lui, les plus longues d'abord. */
@@ -659,7 +664,7 @@ function construire(repertoire: RepertoireNoms): Index {
   const fiches = [...source.coproprietaires, ...source.prestataires, ...source.personnes, ...imposes.map(({ nom }) => nom)]
   const noms = [...fiches, ...source.complets.map(({ nom }) => nom)]
   const prestataires = new Set([...source.prestataires, ...imposes.filter(({ role }) => role === 'Prestataire').map(({ nom }) => nom)])
-  const index: Index = { mots: new Map(), suites: new Map(), suitesNeutres: new Map(), motsDuNom: [], entiers: new Map(), proteges: new Map() }
+  const index: Index = { mots: new Map(), suites: new Map(), suitesNeutres: new Map(), motsDuNom: [], neutresDuNom: [], entiers: new Map(), proteges: new Map() }
   for (const [rang, nom] of noms.entries()) {
     const ecrits = motsDuNom(nom)
     const mots = ecrits.filter(({ mot }, i) => ecrits.findIndex((autre) => autre.mot === mot) === i)
@@ -672,6 +677,10 @@ function construire(repertoire: RepertoireNoms): Index {
     const prenoms = mots.filter(({ mot }) => poids(mot) === 'prénom')
     const pleins = [...propres, ...prenoms]
     const numero = index.motsDuNom.push(mots.map(({ mot }) => ({ mot, plein: pleins.some((plein) => plein.mot === mot) }))) - 1
+    // Nom de famille neutre : la suite de mots neutres qui le fait (« Le Du »), sinon chaque candidat seul (« Lê »).
+    const faitDeNeutres = societe ? [] : nomDeFamilleFaitDeNeutres(ecrits, poids)
+    const candidatsNeutres = societe ? [] : nomsDeFamilleNeutres(ecrits, poids)
+    index.neutresDuNom[numero] = faitDeNeutres.length > 0 ? [faitDeNeutres.map(({ mot }) => mot)] : candidatsNeutres.map(({ mot }) => [mot])
     const entier = lectures(nom)[0].mots
     if (entier.length >= 2 && pleins.length > 0) index.entiers.set(entier[0], [...(index.entiers.get(entier[0]) ?? []), { mots: entier, affiche: nom.trim() }])
     // Mots qui bloquent seuls pour ce nom (cf. en-tête).
@@ -1047,38 +1056,101 @@ function parcourir(repertoire: RepertoireNoms, valeur: unknown, { clesDuCode = A
   return trouves
 }
 
-/**
- * Reprise du contrôle adverse du 23/12/2026 (M-A) : mots pleins (repliés) des noms qui portent une suite signalée dans
- * `valeur` sous l'une des graphies `ecrits` (« Duffour, Jean » → « jean », « duffour » ; « Anne Sophie » d'un payeur →
- * « anne », « sophie », « galloudec »). Ni les mentions ni les fonctions d'une fiche (« lot », « syndic ») : elles ne
- * désignent personne. L'envoi les cherche ensuite dans le texte remplacé (`motsLisibles`).
- */
-export function motsDesSuites(repertoire: RepertoireNoms, valeur: unknown, ecrits: ReadonlySet<string>, options: OptionsControle = {}): Set<string> {
-  const index = indexDe(repertoire)
-  const nomsDesSuites = new Map<string, Set<number>>()
-  parcourir(repertoire, valeur, options, nomsDesSuites)
-  const mots = new Set<string>()
-  for (const [ecrit, noms] of nomsDesSuites) {
-    if (!ecrits.has(ecrit)) continue
-    for (const numero of noms) for (const { mot, plein } of index.motsDuNom[numero]) if (plein && !MENTIONS_DE_FICHE.has(mot)) mots.add(mot)
-  }
-  return mots
+/** Mots d'un nom à ne plus lire après le remplacement d'une suite tranchée « C'est un nom » (`motsDesSuites`). */
+export interface MotsDUnNom {
+  /** Mots pleins repliés, mentions et fonctions comprises (« grenier », « bureau ») : lus partout. */
+  pleins: ReadonlySet<string>
+  /** Nom de famille neutre, mots repliés à la suite (« le », « le du ») : lu seulement près d'un pseudonyme. */
+  neutres: ReadonlyArray<readonly string[]>
 }
 
 /**
- * Mots de `mots` (repliés, au singulier ou au pluriel) qui se lisent encore dans `valeur`, sous chacune des lectures du
- * contrôle final (invisibles retirés, NFKC — ponctuation pleine chasse comprise —, espace insécable, entités, balises,
- * octets d'une adresse web, mots collés coupés à leur majuscule), hors d'un nom protégé ; rendus tels qu'ils sont écrits.
+ * Reprise du contrôle adverse du 23/12/2026 (M-A) : mots des noms qui portent une suite signalée dans `valeur` sous
+ * l'une des graphies `ecrits` (« Duffour, Jean » → « jean », « duffour » ; « Anne Sophie » d'un payeur → « anne »,
+ * « sophie », « galloudec »). L'envoi les cherche ensuite dans le texte remplacé (`motsLisibles`). Reprise n° 2 du
+ * contrôle adverse (M1) : les mentions et fonctions d'une fiche en sont (« Grenier », « Bureau », « Juge » sont aussi des
+ * noms de famille ; « lot », « syndic » alors cités ailleurs font refuser l'envoi) ; le nom de famille neutre aussi
+ * (« Lê » de « Minh Lê », « Le Du »).
  */
-export function motsLisibles(repertoire: RepertoireNoms, valeur: unknown, mots: ReadonlySet<string>, { clesDuCode = AUCUNE_CLE }: OptionsControle = {}): string[] {
-  if (mots.size === 0) return []
+export function motsDesSuites(repertoire: RepertoireNoms, valeur: unknown, ecrits: ReadonlySet<string>, options: OptionsControle = {}): MotsDUnNom {
+  const index = indexDe(repertoire)
+  const nomsDesSuites = new Map<string, Set<number>>()
+  parcourir(repertoire, valeur, options, nomsDesSuites)
+  const pleins = new Set<string>()
+  const neutres = new Map<string, readonly string[]>()
+  for (const [ecrit, noms] of nomsDesSuites) {
+    if (!ecrits.has(ecrit)) continue
+    for (const numero of noms) {
+      for (const { mot, plein } of index.motsDuNom[numero]) if (plein) pleins.add(mot)
+      for (const suite of index.neutresDuNom[numero]) neutres.set(suite.join(' '), suite)
+    }
+  }
+  return { pleins, neutres: [...neutres.values()] }
+}
+
+/** Rôle d'un pseudonyme posé par le remplacement (« Copropriétaire 1 »), tel que le contrôle le lit, suivi de son numéro. */
+const ROLES_DE_PSEUDONYME: ReadonlySet<string> = new Set(['coproprietaire', 'prestataire', 'personne'])
+const NUMERO_DE_PSEUDONYME = /^ \d+/
+/** Mots au plus entre un pseudonyme et le nom de famille neutre cherché près de lui (« Personne 1, époux Le Du »). */
+const MOTS_ENTRE_MAX = 2
+
+/**
+ * Vrai si le nom de famille neutre écrit aux mots `debut` à `fin` de la suite se lit près d'un pseudonyme (`roles`) :
+ * collé à lui par autre chose qu'une simple espace (« Copropriétaire 1／Lê », « Lê／Copropriétaire 1 »,
+ * « Copropriétaire 1&nbsp;le ») ; ou, écrit avec une majuscule ou un accent, juste à côté ou à deux mots au plus, dans
+ * la même phrase et sur la même ligne (« Copropriétaire 1 Lê », « Personne 1, époux Le Du »). L'article en minuscules
+ * (« Copropriétaire 1 le 12 juin », « Personne 1, vu le relevé ») n'est pas lu comme un nom.
+ */
+function neutreProche({ mots, source, debuts, fins }: Suite, debut: number, fin: number, roles: readonly number[]): boolean {
+  const ecrit = source.slice(debuts[debut], fins[fin])
+  const marque = ecrit !== ecrit.toLowerCase() || /\p{M}/u.test(ecrit.normalize('NFD'))
+  /** Fin de ligne ou de phrase entre le mot `a` et le mot `a + 1`. */
+  const coupure = (a: number) => {
+    const entre = source.slice(fins[a], debuts[a + 1])
+    return FIN_DE_LIGNE_OU_DE_PHRASE.test(entre) || (entre.includes('.') && mots[a].length > 2)
+  }
+  /** Nom d'une entité écrite en clair (« nbsp » de « &nbsp; ») : un séparateur, pas un mot. */
+  const entite = (j: number) => source[debuts[j] - 1] === '&' && source[fins[j]] === ';'
+  return roles.some((role) => {
+    if (role >= debut && role <= fin) return false
+    const [gauche, droite] = role < debut ? [role, debut] : [fin, role]
+    let entre = 0
+    for (let j = gauche + 1; j < droite; j++) if (!entite(j)) entre++
+    if (entre > MOTS_ENTRE_MAX) return false
+    // Entre le pseudonyme et le mot suivant, son numéro.
+    const separateur = source.slice(fins[gauche], debuts[droite])
+    if (entre === 0) return marque || !/^[ \t]+$/.test(role < debut ? separateur.replace(NUMERO_DE_PSEUDONYME, '') : separateur)
+    if (!marque) return false
+    for (let a = gauche; a < droite; a++) if (coupure(a)) return false
+    return true
+  })
+}
+
+/**
+ * Mots d'un nom (`motsDesSuites`) qui se lisent encore dans `valeur`, sous chacune des lectures du contrôle final
+ * (invisibles retirés, NFKC — ponctuation pleine chasse comprise —, espace insécable, entités, balises, octets d'une
+ * adresse web, mots collés coupés à leur majuscule), hors d'un nom protégé ; rendus tels qu'ils sont écrits. Un mot
+ * plein, au singulier ou au pluriel, où qu'il soit ; le nom de famille neutre, près d'un pseudonyme (`neutreProche`).
+ */
+export function motsLisibles(repertoire: RepertoireNoms, valeur: unknown, { pleins, neutres }: MotsDUnNom, { clesDuCode = AUCUNE_CLE }: OptionsControle = {}): string[] {
+  if (pleins.size === 0 && neutres.length === 0) return []
   const index = indexDe(repertoire)
   const lus = new Set<string>()
   for (const texte of textes(valeur, clesDuCode)) {
-    for (const { mots: lesMots, source, debuts, fins } of lectures(texte)) {
+    for (const suite of lectures(texte)) {
+      const { mots: lesMots, source, debuts, fins } = suite
       const abri = abrites(lesMots, index)
       for (const [i, mot] of lesMots.entries()) {
-        if (!abri[i] && (mots.has(mot) || (mot.endsWith('s') && mots.has(mot.slice(0, -1))))) lus.add(source.slice(debuts[i], fins[i]))
+        if (!abri[i] && (pleins.has(mot) || (mot.endsWith('s') && pleins.has(mot.slice(0, -1))))) lus.add(source.slice(debuts[i], fins[i]))
+      }
+      if (neutres.length === 0) continue
+      const roles = lesMots.flatMap((mot, i) => (ROLES_DE_PSEUDONYME.has(mot) && NUMERO_DE_PSEUDONYME.test(source.slice(fins[i], fins[i] + 6)) ? [i] : []))
+      if (roles.length === 0) continue
+      for (const neutre of neutres) {
+        for (let i = 0; i + neutre.length <= lesMots.length; i++) {
+          const fin = i + neutre.length - 1
+          if (neutre.every((mot, j) => lesMots[i + j] === mot && !abri[i + j]) && neutreProche(suite, i, fin, roles)) lus.add(source.slice(debuts[i], fins[fin]))
+        }
       }
     }
   }

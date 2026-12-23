@@ -1369,4 +1369,88 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
     }
     expect(constats).toEqual([])
   })
+
+  /** Une résolution du projet de procès-verbal. */
+  const dansUnPv = (texte: string) =>
+    ['outils', { tache: 'redaction-pv', copropriete: 'Résidence X', dateDuJour: '2026-06-04', resolutions: [texte], contexte: { mandat: { motif: 'Carence' } } }] as const
+
+  // Reprise n° 2 du contrôle adverse (M1 a) : `motsDesSuites` écartait les mentions de fiche ; un nom de famille qui en est
+  // une (« Grenier », « Bureau », « Place », « Juge »…) restait lisible à côté du pseudonyme posé sur la suite.
+  it('reprise n° 2 du contrôle adverse (M1 a) : nom de famille qui est aussi une mention de fiche (« Grenier ») — il ne part pas à côté du pseudonyme de la suite, dans chaque canal et au procès-verbal', async () => {
+    await poser('ecritures', { id: 'e3', journalId: 'j1', libelle: 'VIR', releve: { releveId: 'r1', payeur: 'MME GRENIER ANNE SOPHIE', beneficiaire: null } })
+    oublierNomsConnus()
+    const { appels } = espionnerFetch()
+    const constats: string[] = []
+    for (const texte of ['Virement reçu de Anne Sophie, épouse Grenier.', 'Virement reçu de Anne Sophie, née Grenier.']) {
+      for (const [canal, envoi] of [...CANAUX_DE_TEXTE, ['procès-verbal', dansUnPv] as const]) {
+        const [route, corps] = envoi(texte)
+        for (const [mode, options] of [
+          ['fenêtre', { confirmer: trancher('nom') }],
+          ['mémoire', { confirmer: trancher('nom'), memoire: new Map<string, ChoixNom>([['Anne Sophie', 'nom']]) }],
+        ] as const) {
+          const avant = appels.length
+          await echec(posterIA(route, corps, options))
+          for (const secret of partisEnClair(appels, avant, ['grenier', 'anne', 'sophie'])) constats.push(`${canal}, ${mode} : « ${secret} » parti — ${JSON.stringify(appels.at(-1)?.corps)}`)
+        }
+      }
+    }
+    expect(constats).toEqual([])
+  })
+
+  it('reprise n° 2 du contrôle adverse (M1 a) : « BUREAU, Ondine » tranché « C’est un nom » et « Bureau » gardé « Mot ordinaire » — refusé comme avec « Kervaliec », dans la fenêtre ou la mémoire', async () => {
+    await coproprietaire('cp11', 'Ondine Bureau')
+    oublierNomsConnus()
+    const { espion } = espionnerFetch()
+    const issues: string[] = []
+    for (const nom of ['Kervaliec', 'Bureau']) {
+      const message = `${nom.toUpperCase()}, Ondine a appelé. ${nom} doit 300 €.`
+      for (const [mode, options] of [
+        ['fenêtre', { confirmer: vi.fn<Confirmer>(async (doutes) => new Map(doutes.map(({ ecrit }): [string, ChoixNom] => [ecrit, ecrit === nom ? 'ordinaire' : 'nom']))) }],
+        ['mémoire', { confirmer: trancher('nom'), memoire: new Map<string, ChoixNom>([[nom, 'ordinaire']]) }],
+      ] as const) {
+        const erreur = await echec(posterIA('agent', { agent: 'lea', message }, options))
+        issues.push(`${nom}, ${mode} : ${erreur instanceof ErreurPreparationLocale ? 'refusé' : 'parti'}`)
+      }
+    }
+    expect(issues).toEqual(['Kervaliec, fenêtre : refusé', 'Kervaliec, mémoire : refusé', 'Bureau, fenêtre : refusé', 'Bureau, mémoire : refusé'])
+    expect(espion).not.toHaveBeenCalled()
+  })
+
+  // Reprise n° 2 du contrôle adverse (M1 b) : un nom de famille fait de mots neutres (« Lê », « Le Du ») n'était pas
+  // cherché ; il restait collé au pseudonyme quand le séparateur ne pouvait pas être récrit avec la suite.
+  it('reprise n° 2 du contrôle adverse (M1 b) : nom de famille neutre (« Lê », « Le Du ») — il ne part pas à côté du pseudonyme de la suite', async () => {
+    await coproprietaire('cp9', 'Minh Lê')
+    await poser('ecritures', { id: 'e4', journalId: 'j1', libelle: 'VIR', releve: { releveId: 'r1', payeur: 'M LE DU YVES MARIE', beneficiaire: null } })
+    oublierNomsConnus()
+    const { appels } = espionnerFetch()
+    const partis: string[] = []
+    for (const [message, nom] of [
+      ['Minh／Lê a appelé.', /minh|lê/iu],
+      ['Minh， Lê doit 300 €.', /minh|lê/iu],
+      ['Lê／Minh a appelé.', /minh|lê/iu],
+      ['Minh<br>Lê a appelé.', /minh|lê/iu],
+      ['Minh&nbsp;Lê a appelé.', /minh|lê/iu],
+      ['minh&nbsp;le a appelé.', /minh|&nbsp;le/iu],
+      ['Virement de Yves Marie, époux Le Du', /yves|marie|le du/iu],
+    ] as const) {
+      for (const [canal, envoi] of [...CANAUX_DE_TEXTE, ['procès-verbal', dansUnPv] as const]) {
+        const [route, corps] = envoi(message)
+        const avant = appels.length
+        await echec(posterIA(route, corps, { confirmer: trancher('nom') }))
+        const parti = appels.length > avant ? JSON.stringify(appels.at(-1)?.corps) : ''
+        if (nom.test(parti)) partis.push(`${canal} : ${message} → ${parti}`)
+      }
+    }
+    expect(partis).toEqual([])
+  })
+
+  // Texte ordinaire voisin du pseudonyme : l'article « le » en minuscules, après une simple espace ou un mot de plus,
+  // n'est pas lu comme le nom de famille neutre.
+  it('reprise n° 2 du contrôle adverse (M1 b) : l’article « le » en minuscules près du pseudonyme d’une suite — l’envoi part', async () => {
+    await coproprietaire('cp9', 'Minh Lê')
+    oublierNomsConnus()
+    const { appels } = espionnerFetch()
+    for (const message of ['Virement de MINH, Lê le 12 juin.', 'Virement de MINH, Lê, vu le relevé.']) await posterIA('agent', { agent: 'lea', message }, { confirmer: trancher('nom') })
+    expect(appels.map(({ corps }) => corps.message)).toEqual(['Virement de Copropriétaire 1 le 12 juin.', 'Virement de Copropriétaire 1, vu le relevé.'])
+  })
 })
