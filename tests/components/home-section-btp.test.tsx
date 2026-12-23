@@ -203,6 +203,15 @@ describe('accueil BTP (pro_societe) — tuiles', () => {
   })
 })
 
+describe('numéro de semaine', () => {
+  // Le 1er janvier 2027 est un vendredi : la semaine 1 commence le lundi 4. L'ancien calcul donnait une semaine de trop.
+  it('société : semaine du calendrier ; artisan : calcul d’origine, inchangé (règle n° 1)', async () => {
+    vi.setSystemTime(new Date(2027, 0, 4, 12, 0, 0))
+    expect(texte((await afficher(proprietes('pro_societe'))).container)).toContain('Semaine 1, janvier 2027')
+    expect(texte((await afficher(proprietes('artisan'))).container)).toContain('Semaine 2, janvier 2027')
+  })
+})
+
 describe('accueil BTP (pro_societe) — alertes', () => {
   it('brouillon sans numéro nommé sans référence ; facture en brouillon : chantier terminé toujours signalé', async () => {
     const { container } = await afficher(proprietes('pro_societe', documents))

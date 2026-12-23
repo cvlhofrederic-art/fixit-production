@@ -114,6 +114,16 @@ export function jourLocal(date: Date): string {
 }
 
 /**
+ * Numéro de semaine (ISO 8601) : elle commence le lundi, et la première de l'année est celle du premier jeudi. L'ancien
+ * calcul de l'accueil comptait depuis le 1er janvier : il annonçait une semaine de trop toute l'année 2027.
+ */
+export function semaineIso(date: Date): number {
+  const jeudi = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 3 - ((date.getDay() + 6) % 7))
+  const premierJanvier = new Date(jeudi.getFullYear(), 0, 1)
+  return 1 + Math.floor(Math.round((jeudi.getTime() - premierJanvier.getTime()) / 86_400_000) / 7)
+}
+
+/**
  * Date de fin dépassée : strictement antérieure au jour local, le dernier jour d'un chantier n'étant pas dépassé.
  * Ce n'est plus la règle du retard de l'accueil (chantierEnRetard, en jours de travail depuis le 30/11/2026), qui
  * attend qu'un jour de travail soit perdu. Une date absente ou qui n'est pas au format AAAA-MM-JJ n'est jamais dépassée.

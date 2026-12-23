@@ -10,7 +10,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   alertesChantiers, chantierEnRetard, chiffresChantiers, clientDeLaDemande, clientsAvecDevis, demandesSansDevis, documentsAExpirer,
-  finDepassee, jourLocal, joursDeRetard, libelleDevisBrouillon, messagesNonLus, nombreOuNul, type DocumentAccueil,
+  finDepassee, jourLocal, joursDeRetard, libelleDevisBrouillon, messagesNonLus, nombreOuNul, semaineIso, type DocumentAccueil,
 } from '@/lib/btp/accueil'
 
 describe('nombreOuNul', () => {
@@ -298,5 +298,19 @@ describe('documentsAExpirer', () => {
       { cle: 'assurance', echeance: '2027-01-12', jours: 20, expire: false },
       { cle: 'dernier', echeance: '2027-02-20', jours: 59, expire: false },
     ])
+  })
+})
+
+describe('semaineIso', () => {
+  it('semaine du lundi au dimanche, la première est celle du premier jeudi', () => {
+    // Calendrier 2026 : 53 semaines. En 2027, le 1er janvier est un vendredi : il appartient encore à la semaine 53.
+    const semaines: Array<[number, number, number, number]> = [
+      [2026, 1, 1, 1], [2026, 1, 4, 1], [2026, 1, 5, 2], [2026, 12, 23, 52], [2026, 12, 27, 52], [2026, 12, 28, 53],
+      [2027, 1, 1, 53], [2027, 1, 3, 53], [2027, 1, 4, 1], [2027, 3, 28, 12], [2027, 3, 29, 13], [2027, 12, 31, 52],
+      [2028, 1, 2, 52], [2028, 1, 3, 1], [2029, 1, 1, 1], [2029, 12, 31, 1], [2030, 12, 30, 1],
+    ]
+    for (const [annee, mois, jour, semaine] of semaines) {
+      expect(semaineIso(new Date(annee, mois - 1, jour, 23, 59)), `${jour}/${mois}/${annee}`).toBe(semaine)
+    }
   })
 })

@@ -7,7 +7,9 @@ import type { Artisan, Booking, Service, SavedDocument } from '@/lib/types'
 import { useThemeVars } from './useThemeVars'
 import { cleDate, joursEntre, lireDateLocale } from '@/lib/agenda/dates'
 import { surActivationClavier } from '@/lib/a11y/activation-clavier'
-import { chiffresChantiers, clientDeLaDemande, jourLocal, libelleDevisBrouillon, type DocumentAccueil } from '@/lib/btp/accueil'
+import {
+  chiffresChantiers, clientDeLaDemande, jourLocal, libelleDevisBrouillon, semaineIso, type DocumentAccueil,
+} from '@/lib/btp/accueil'
 import { usePainelBtp, type AlertesPainel } from '@/hooks/dashboard/usePainelBtp'
 import type { ContexteSeguros } from '@/lib/btp/seguros-regles'
 import { nomDocumentPt } from '@/lib/wallet-conformite-pt'
@@ -176,7 +178,8 @@ export default function HomeSection({
   const tv = useThemeVars(true)
 
   const now = new Date()
-  const weekNum = getWeekNumber(now)
+  // Société : semaine du calendrier (ISO). L'espace artisan garde son calcul d'origine.
+  const weekNum = orgRole === 'pro_societe' ? semaineIso(now) : getWeekNumber(now)
   const monthYear = now.toLocaleDateString(dateLocale, { month: 'long', year: 'numeric' })
 
   // Today's bookings for agenda
