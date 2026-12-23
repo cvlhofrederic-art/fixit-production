@@ -265,6 +265,15 @@ describe('accueil BTP (pro_societe) — alertes', () => {
     expect(alertesAffichees(sansListe.container)).toContain('Villa Dupré — chantier terminé, facture non envoyée (Mme Dupré)')
   })
 
+  it('restes de l’ancien bouton Démo dans le navigateur : effacés avant le calcul, jamais montrés', () => {
+    localStorage.setItem('fixit_messagerie_convs_art-1', JSON.stringify([{ id: 'demo-conv-1', unread_count: 2, other_user_name: 'Client de démonstration' }]))
+    localStorage.setItem('fixit_wallet_art-1', JSON.stringify({ rc_pro: { name: 'RC Pro', expiryDate: '2026-11-20' } }))
+    // Dès le premier affichage : l'accueil n'est pas recalculé tant qu'aucune donnée ne change.
+    const { container } = render(<HomeSection {...proprietes('pro_societe', [])} />)
+    expect(alertesAffichees(container).join(' ')).not.toMatch(/démonstration|rc pro/)
+    expect(localStorage.getItem('fixit_wallet_art-1')).toBeNull()
+  })
+
   it('erreur pendant le calcul : journalisée, les alertes déjà calculées et celles de conformité restent affichées', async () => {
     const erreurs = vi.spyOn(console, 'error').mockImplementation(() => {})
     localStorage.setItem('fixit_wallet_art-1', JSON.stringify({ attestation_urssaf: { name: 'Attestation URSSAF', expiryDate: '2026-11-20' } }))

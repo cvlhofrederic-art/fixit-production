@@ -9,8 +9,8 @@
 
 import { describe, it, expect } from 'vitest'
 import {
-  alertesChantiers, chantierEnRetard, chiffresChantiers, clientsAvecDevis, finDepassee, jourLocal, libelleDevisBrouillon, nombreOuNul,
-  type DocumentAccueil,
+  alertesChantiers, chantierEnRetard, chiffresChantiers, clientDeLaDemande, clientsAvecDevis, demandesSansDevis, documentsAExpirer,
+  finDepassee, jourLocal, joursDeRetard, libelleDevisBrouillon, messagesNonLus, nombreOuNul, type DocumentAccueil,
 } from '@/lib/btp/accueil'
 
 describe('nombreOuNul', () => {
@@ -239,5 +239,64 @@ describe('libelleDevisBrouillon — texte de l’alerte « devis en brouillon »
     expect(libelleDevisBrouillon({ docType: 'devis' }, true)).toBe('Orçamento em rascunho, por enviar (cliente)')
     const ancien = { id: 1779539827817, docType: 'devis', status: 'brouillon' } as unknown as DocumentAccueil
     expect(libelleDevisBrouillon(ancien, false)).toBe('Devis en brouillon — à envoyer (client)')
+  })
+})
+
+describe('joursDeRetard', () => {
+  const lundi = new Date(2026, 11, 14, 9, 0) // lundi 14 décembre 2026
+
+  it('jours de travail perdus depuis la fin, aujourd’hui compris', () => {
+    expect(joursDeRetard({ id: 'a', dateFin: '2026-12-11' }, lundi, 'FR')).toBe(1) // fini vendredi : le week-end ne compte pas
+    expect(joursDeRetard({ id: 'b', dateFin: '2026-12-04' }, lundi, 'FR')).toBe(6)
+    expect(joursDeRetard({ id: 'b', dateFin: '2026-12-04' }, lundi, 'PT')).toBe(5) // 8 décembre férié au Portugal
+  })
+
+  it('pas en retard, ou sans date lisible : 0', () => {
+    for (const dateFin of ['2026-12-14', '2027-01-08', '', null, 'bientôt']) {
+      expect(joursDeRetard({ id: 'a', dateFin }, lundi, 'FR')).toBe(0)
+    }
+  })
+})
+
+describe('clientDeLaDemande et demandesSansDevis', () => {
+  it('nom des notes, sinon du client, sinon de la prestation', () => {
+    expect(clientDeLaDemande({ notes: 'Client: Ana Dias | Tél: 0600000000', client_name: 'Autre' })).toBe('Ana Dias')
+    expect(clientDeLaDemande({ notes: 'à rappeler', client_name: 'Rui' })).toBe('Rui')
+    expect(clientDeLaDemande({ notes: null, services: { name: 'Pintura' } })).toBe('Pintura')
+    expect(clientDeLaDemande({})).toBe('Client')
+  })
+
+  it('demandes d’un client connu qui n’a encore aucun devis', () => {
+    const demandes = [{ client_name: 'Ana Dias' }, { client_name: ' RUI ' }, { client_name: 'Eva' }, {}, { notes: 'Client: ' }]
+    const documents: DocumentAccueil[] = [{ docType: 'devis', status: 'brouillon', clientName: 'Rui' }, { docType: 'devis', status: 'annule', clientName: 'Eva' }]
+    expect(demandesSansDevis(demandes, documents)).toEqual([{ client_name: 'Ana Dias' }, { client_name: 'Eva' }])
+  })
+})
+
+describe('messagesNonLus', () => {
+  it('total des conversations et nom de la première non lue', () => {
+    expect(messagesNonLus([{ client_name: 'Ana' }, { unread_count: 2, participant_name: 'Rui' }, { unread_count: 1, client_name: 'Eva' }]))
+      .toEqual({ nombre: 3, de: 'Rui' })
+    expect(messagesNonLus([{ unread_count: 1 }])).toEqual({ nombre: 1, de: null })
+  })
+
+  it('tout est lu : null', () => {
+    expect(messagesNonLus([])).toBeNull()
+    expect(messagesNonLus([{ unread_count: 0, client_name: 'Ana' }])).toBeNull()
+  })
+})
+
+describe('documentsAExpirer', () => {
+  const maintenant = new Date('2026-12-23T00:00:00Z')
+
+  it('expirés et à renouveler sous 60 jours, le plus urgent d’abord', () => {
+    expect(documentsAExpirer({
+      assurance: { expiryDate: '2027-01-12' }, kbis: { expiryDate: '2026-12-13' }, lointain: { expiryDate: '2027-02-21' },
+      dernier: { expiryDate: '2027-02-20' }, sansDate: {}, vide: null,
+    }, maintenant)).toEqual([
+      { cle: 'kbis', echeance: '2026-12-13', jours: -10, expire: true },
+      { cle: 'assurance', echeance: '2027-01-12', jours: 20, expire: false },
+      { cle: 'dernier', echeance: '2027-02-20', jours: 59, expire: false },
+    ])
   })
 })

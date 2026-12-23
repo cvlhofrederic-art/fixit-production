@@ -71,6 +71,43 @@ export interface CaParChantier {
 
 const nomNormalise = (valeur: string | null | undefined): string => (valeur || '').toLowerCase().trim()
 
+/** Où va un document : l'identifiant de son chantier, ou null ; et le client qui en a plusieurs, quand c'est la raison. */
+export interface Rattachement {
+  chantierId: string | null
+  clientAmbigu: string | null
+}
+
+/**
+ * Règle de rattachement d'un document à UN chantier (choix 2 en tête de ce module), pour une liste de chantiers donnée :
+ * son `chantierId` s'il en porte un, sinon le chantier de son client quand ce client n'en a qu'un.
+ */
+export function rattachementAuxChantiers(
+  chantiers: readonly ChantierCible[],
+): (doc: Pick<DocumentDeChantier, 'chantierId' | 'clientName'>) => Rattachement {
+  const identifiants = new Set(chantiers.map((ch) => ch.id))
+  // Chantiers par client : c'est ce décompte qui interdit d'imputer deux fois le même document.
+  const chantiersDuClient = new Map<string, string[]>()
+  for (const ch of chantiers) {
+    const client = nomNormalise(ch.client)
+    if (client === '') continue
+    const deja = chantiersDuClient.get(client)
+    if (deja) deja.push(ch.id)
+    else chantiersDuClient.set(client, [ch.id])
+  }
+  return (doc) => {
+    const rattachement = typeof doc.chantierId === 'string' ? doc.chantierId.trim() : ''
+    // Rattaché explicitement : à ce chantier et à aucun autre, même si le client en a d'autres. Un rattachement
+    // vers un chantier absent de la liste (chargée depuis une autre source) n'est imputé nulle part.
+    if (rattachement !== '') return { chantierId: identifiants.has(rattachement) ? rattachement : null, clientAmbigu: null }
+    const client = nomNormalise(doc.clientName)
+    const candidats = (client === '' ? undefined : chantiersDuClient.get(client)) ?? []
+    return {
+      chantierId: candidats.length === 1 ? candidats[0] : null,
+      clientAmbigu: candidats.length > 1 ? client : null,
+    }
+  }
+}
+
 /**
  * CA facturé de chaque chantier.
  *
@@ -92,39 +129,16 @@ export function caParChantier(
   const listeChantiers = chantiers || []
   if (listeChantiers.length === 0) return { parChantier, clientsAmbigus }
 
-  const identifiants = new Set(listeChantiers.map((ch) => ch.id))
-  // Chantiers par client : c'est ce décompte qui interdit d'imputer deux fois le même document.
-  const chantiersDuClient = new Map<string, string[]>()
-  for (const ch of listeChantiers) {
-    const client = nomNormalise(ch.client)
-    if (client === '') continue
-    const deja = chantiersDuClient.get(client)
-    if (deja) deja.push(ch.id)
-    else chantiersDuClient.set(client, [ch.id])
-  }
-
+  const rattacher = rattachementAuxChantiers(listeChantiers)
   // `facturesDuChiffreAffaires` écarte les annulées ET les avoirs qu'elles laissaient orphelins : sans cela,
   // une facture annulée que son avoir avait soldée laissait ici la seule ligne négative, et le CA du chantier
   // pouvait devenir négatif. Elle écarte aussi les acomptes émis sur une facture (« → Acompte ») : ils recopient le
   // rattachement de leur facture, qui porte déjà le montant entier — le chantier recevait la facture deux fois.
   for (const doc of facturesDuChiffreAffaires(documents)) {
     if (!estDocumentEmis(doc)) continue
-
-    const rattachement = typeof doc.chantierId === 'string' ? doc.chantierId.trim() : ''
-    let cible: string | null = null
-    if (rattachement !== '') {
-      // Rattaché explicitement : à ce chantier et à aucun autre, même si le client en a d'autres. Un rattachement
-      // vers un chantier absent de la liste (chargée depuis une autre source) n'est imputé nulle part.
-      cible = identifiants.has(rattachement) ? rattachement : null
-    } else {
-      const client = nomNormalise(doc.clientName)
-      const candidats = client === '' ? undefined : chantiersDuClient.get(client)
-      if (candidats && candidats.length === 1) cible = candidats[0]
-      else if (candidats && candidats.length > 1) clientsAmbigus.add(client)
-    }
-    if (cible === null) continue
-
-    parChantier.set(cible, (parChantier.get(cible) || 0) + docRevenueHT(doc))
+    const { chantierId, clientAmbigu } = rattacher(doc)
+    if (clientAmbigu !== null) clientsAmbigus.add(clientAmbigu)
+    if (chantierId !== null) parChantier.set(chantierId, (parChantier.get(chantierId) || 0) + docRevenueHT(doc))
   }
 
   return { parChantier, clientsAmbigus }
