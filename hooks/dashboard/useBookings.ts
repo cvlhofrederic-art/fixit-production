@@ -3,7 +3,7 @@
 import { useState, useCallback, useMemo } from 'react'
 import { supabase } from '@/lib/supabase'
 import { coordonneesDeLaNote } from '@/lib/coordonnees-client'
-import { prixUniqueDuCatalogue } from '@/lib/devis-prerempli'
+import { montantEstUnTotal, prixUniqueDuCatalogue } from '@/lib/devis-prerempli'
 import { parseServiceRange } from '@/lib/service-utils'
 import { devisLinkFields } from '@/lib/devis-utils'
 import { formaterDateCourte } from '@/lib/dates/date-courte'
@@ -47,7 +47,7 @@ export function useBookings(
     try { existing = JSON.parse(localStorage.getItem(storageKey) || '[]') } catch {}
 
     const notes = booking.notes || ''
-    const { nom, telephone: clientPhone, email: clientEmail } = coordonneesDeLaNote(notes)
+    const { nom, tel: clientPhone, email: clientEmail } = coordonneesDeLaNote(notes)
     const clientName = nom || booking.client_name || ''
     const clientSiret = notes.match(/SIRET:\s*([^|.\n]+)/i)?.[1]?.trim() || ''
     const clientType = notes.match(/Type:\s*([^|.\n]+)/i)?.[1]?.trim() || ''
@@ -167,7 +167,7 @@ export function useBookings(
   ) => {
     const langue = options.langueDocument ?? (isPt ? 'pt' : 'fr')
     const serviceName = booking.services?.name || (langue === 'pt' ? 'Serviço' : 'Prestation')
-    const { nom: clientName, telephone: clientPhone, email: clientEmail, reste } = coordonneesDeLaNote(booking.notes)
+    const { nom: clientName, tel: clientPhone, email: clientEmail, reste } = coordonneesDeLaNote(booking.notes)
 
     const linkedService = services.find(s => s.id === booking.service_id)
     // Montant de la demande : son minimum, ou son maximum si la prestation n'a que lui. Sans montant (quantité non
@@ -182,10 +182,7 @@ export function useBookings(
         'm²': 'm2', 'm³': 'm3', 'heure': 'h', 'jour': 'j', 'semaine': 'sem',
         'forfait': 'f', 'unite': 'u', 'arbre': 'u', 'tonne': 't',
       }
-      // Demande d'un client à un autre montant que le prix de la prestation : un total (surface, panier), pas le prix
-      // d'une unité. Un rendez-vous du pro, sans compte client, garde l'unité : son tarif a pu changer depuis.
-      const estUnTotal = booking.client_id && montant && montant !== (linkedService.price_ht || linkedService.price_ttc)
-      lineUnit = estUnTotal ? 'f' : unitMap[svcUnit] ?? svcUnit
+      lineUnit = montantEstUnTotal(booking, linkedService) ? 'f' : unitMap[svcUnit] ?? svcUnit
     }
 
     const defaultTvaRate = langue === 'pt' ? 23 : 10

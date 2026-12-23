@@ -576,7 +576,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
 
                 {/* Infos client structurées */}
                 {(() => {
-                  const { nom: clientName, telephone: clientPhone, email: clientEmail, reste: cleanNotes } = coordonneesDeLaNote(selectedBooking.notes)
+                  const { nom: clientName, tel: clientPhone, email: clientEmail, reste: cleanNotes } = coordonneesDeLaNote(selectedBooking.notes)
                   return (
                     <>
                       {/* Tableau client */}

@@ -16,7 +16,7 @@ export function coordonneesDeLaNote(note: string | null | undefined) {
   }
   return {
     nom: lire(nom),
-    telephone: lire(TELEPHONE),
+    tel: lire(TELEPHONE),
     email: lire(EMAIL),
     reste: texte.replace(nom, '').replace(TELEPHONE, '').replace(EMAIL, '').replaceAll('|', '').trim(),
   }

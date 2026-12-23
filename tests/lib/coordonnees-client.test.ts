@@ -6,7 +6,7 @@ describe('coordonneesDeLaNote', () => {
   it('note de la fiche publique : numéro et adresse entiers, points compris', () => {
     const note = 'Services: Tonte (50 m²). Estimation: 40–75€. Client: Marie Exemple | Tel: 06.00.00.00.00 | Email: marie.exemple@exemple.test | Portail vert. Merci.'
     const { reste, ...client } = coordonneesDeLaNote(note)
-    expect(client).toEqual({ nom: 'Marie Exemple', telephone: '06.00.00.00.00', email: 'marie.exemple@exemple.test' })
+    expect(client).toEqual({ nom: 'Marie Exemple', tel: '06.00.00.00.00', email: 'marie.exemple@exemple.test' })
     expect(reste).toMatch(/^Services: Tonte \(50 m²\)\. Estimation: 40–75€\.\s+Portail vert\. Merci\.$/)
   })
 
@@ -21,7 +21,7 @@ describe('coordonneesDeLaNote', () => {
       ['Jean Exemple', '0600000000', 'jean@exemple.test', 'Rappeler lundi.']],
     ['sans coordonnées', 'Clé chez la voisine', ['', '', '', 'Clé chez la voisine']],
     ['aucune note', null, ['', '', '', '']],
-  ])('%s', (_cas, note, [nom, telephone, email, reste]) => {
-    expect(coordonneesDeLaNote(note)).toEqual({ nom, telephone, email, reste })
+  ])('%s', (_cas, note, [nom, tel, email, reste]) => {
+    expect(coordonneesDeLaNote(note)).toEqual({ nom, tel, email, reste })
   })
 })

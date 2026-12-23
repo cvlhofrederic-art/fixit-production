@@ -77,11 +77,13 @@ describe('formulaire artisan — prestation choisie dans le catalogue', () => {
     ['demande au total de 10 m² : son maximum, au forfait', 's-facade', demande(250, 400), '400', 'f — Forfait', false],
     ['demande au total de 50 m², avec TVA : ce total sans elle, au forfait', 's-au-metre', demande(1200, 1200), '1000', 'f — Forfait', true],
     ['demande au prix de la prestation : son maximum, à l’unité', 's-facade', demande(25, 40), '40', 'm² — Mètre carré', false],
+    ['demande à l’heure, tarif changé depuis : son prix, à l’heure', 's-a-l-heure', demande(60, 60), '60', 'h — Heure', false],
     ['rendez-vous saisi par le pro, tarif changé depuis : son prix, à l’unité', 's-au-metre', { price_ht: 20, price_ttc: 20 }, '20', 'm² — Mètre carré', false],
   ])('« Importer une intervention », %s', async (_cas, service_id, rendezVous, prix, unite, tvaEnabled) => {
     const catalogue = [...CATALOGUE,
       { ...prestation('s-au-metre', 'Peinture', 25, 25), description: '[unit:m2|min:25|max:25]' },
-      { ...prestation('s-facade', 'Façade', 25, 40), description: '[unit:m2|min:25|max:40]' }]
+      { ...prestation('s-facade', 'Façade', 25, 40), description: '[unit:m2|min:25|max:40]' },
+      { ...prestation('s-a-l-heure', 'Dépannage', 65, 65), description: '[unit:heure|min:65|max:65]' }]
     const { name } = catalogue.find(s => s.id === service_id) as ServiceBasic
     render(<DevisFactureForm artisan={ARTISAN} services={catalogue} onBack={vi.fn()} initialData={{ docType: 'devis', tvaEnabled } as never}
       bookings={[{ id: 'b1', status: 'confirmed', service_id, services: { name }, ...rendezVous }]} />)

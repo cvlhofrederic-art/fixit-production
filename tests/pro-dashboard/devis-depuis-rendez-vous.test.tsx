@@ -42,6 +42,14 @@ describe('devis prérempli depuis un rendez-vous', () => {
     expect(ligneDuDevis('m2', fourchette, rendezVous)).toMatchObject({ qty: 1, unit, priceHT: prix, totalHT: prix })
   })
 
+  // Le devis annonçait un forfait pour un travail vendu à l'heure dès que le tarif avait changé (relecture du 23/12/2026).
+  it.each([
+    ['à l\'heure, tarif changé depuis', 'Services: Dépannage. Estimation: 60–60€. Client: Marie Exemple | Fuite, urgent', 60, 'h'],
+    ['à l\'heure, au panier avec une autre', 'Services: Dépannage, Tonte (12.5 m²). Estimation: 160–160€. Client: Marie Exemple |', 160, 'f'],
+  ])('demande %s : son montant, en « %s »', (_cas, notes, prix, unit) => {
+    expect(ligneDuDevis('heure', [65, 65], { ...demande(prix, prix), notes })).toMatchObject({ qty: 1, unit, priceHT: prix, totalHT: prix })
+  })
+
   // « m² » et « forfait » ne sont pas des choix du devis BTP : sa liste montrait la première unité à leur place.
   it.each([
     ['m²', 'm2'], ['m³', 'm3'], ['m3', 'm3'], ['ml', 'ml'], ['h', 'h'], ['heure', 'h'], ['jour', 'j'], ['semaine', 'sem'], ['t', 't'], ['tonne', 't'],

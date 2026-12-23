@@ -9,6 +9,7 @@ import {
   libellePrixCatalogue,
   lignesInitialesArtisan,
   ligneSansTva,
+  montantEstUnTotal,
   montantPositif,
   prerempliDepuisClient,
   preremplissageSociete,
@@ -50,6 +51,29 @@ describe('prixUniqueDuCatalogue (le catalogue enregistre une fourchette, pas un 
 
 // Règle étendue le 18/12/2026 (« fait au mieux » de Frédéric) aux menus des deux formulaires et à Fixy : ils montrent
 // le prix que la ligne reprend, sinon la fourchette à chiffrer (le minimum était montré comme le prix).
+describe('montantEstUnTotal (demande d’un client reprise en devis : forfait, ou unité de la prestation)', () => {
+  const prestation = (unite: string, colonnes = { price_ht: 25, price_ttc: 40 }) => ({ description: `[unit:${unite}|min:25|max:40]`, ...colonnes })
+  const demande = (price_ttc: number, notes = '') => ({ client_id: 'client-1', price_ttc, notes })
+
+  it.each([
+    ['surface : dix fois le prix', 'm2', demande(400), true],
+    ['prix d’une unité', 'm2', demande(40), false],
+    ['sans montant', 'm2', demande(0), false],
+    ['rendez-vous du pro, sans compte client', 'm2', { price_ttc: 400 }, false],
+    ['temps passé, tarif changé depuis', 'heure', demande(60, 'Services: Dépannage. Client: Marie Exemple | Fuite, urgent'), false],
+    ['temps passé d’une société BTP, tarif changé depuis', 'jour', demande(60, 'Serviços: Demolição. Client: Marie Exemple |'), false],
+    ['temps passé, panier de plusieurs prestations', 'heure', demande(160, 'Services: Dépannage, Tonte. Client: Marie Exemple |'), true],
+    ['temps passé, panier de plusieurs prestations sous /pt', 'h', demande(160, 'Serviços: Relva (12.5 m²), Canalização. Client: Marie Exemple |'), true],
+  ])('%s', (_cas, unite, rendezVous, total) => {
+    expect(montantEstUnTotal(rendezVous, prestation(unite))).toBe(total)
+  })
+
+  // Fixy changeait les colonnes de prix sans l'étiquette, que la fiche publique affiche (avant le 18/12/2026).
+  it('le prix montré au client est celui de l’étiquette, pas des colonnes', () => {
+    expect(montantEstUnTotal(demande(40), prestation('unite', { price_ht: 20, price_ttc: 30 }))).toBe(false)
+  })
+})
+
 describe('libellePrixCatalogue (prix montré par les menus des formulaires et par Fixy)', () => {
   const euros = (montant: number) => `${montant} €`
   it.each<[string, Record<string, unknown> | null, string | null]>([

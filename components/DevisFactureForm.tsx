@@ -54,7 +54,7 @@ import { escompteImprimeAuDepart } from '@/lib/escompte-pdf'
 import { champVersionRendu, versionRenduAuDepart, VERSION_RENDU_COMPLET } from '@/lib/version-rendu'
 import { lignesRemisablesArtisan, ventilationTvaArtisan } from '@/lib/totaux-artisan'
 import { localeTva, tauxTvaSelecteur } from '@/lib/tva-calculator'
-import { libellePrixCatalogue, lignesInitialesArtisan, ligneSansTva, prixUniqueDuCatalogue } from '@/lib/devis-prerempli'
+import { libellePrixCatalogue, lignesInitialesArtisan, ligneSansTva, montantEstUnTotal, prixUniqueDuCatalogue } from '@/lib/devis-prerempli'
 import {
   appliquerRemiseGlobale, libelleRemiseGlobale, lignesApresRemiseGlobale, lireRemise, montantNetLigne, aUneRemiseDeLigne,
   type LigneRemisable, type Remise,
@@ -1089,9 +1089,7 @@ export default function DevisFactureForm({
       // Demande sans montant (quantité non donnée) : prix unique du catalogue, repris tel quel comme pour une prestation
       // choisie (selectMotif), sinon 0, à chiffrer.
       const linePrice = bookingPriceHT || prixUniqueDuCatalogue(linkedService)
-      // Unité de la prestation, sauf pour la demande d'un client à un autre montant : un total (surface, panier).
-      const estUnTotal = booking.client_id && booking.price_ttc && linkedService && booking.price_ttc !== linkedService.price_ttc
-      const serviceUnit = estUnTotal ? 'f' : parseServiceUnit(linkedService ?? null)
+      const serviceUnit = linkedService && montantEstUnTotal(booking, linkedService) ? 'f' : parseServiceUnit(linkedService ?? null)
       // Sans les étiquettes du catalogue, comme selectMotif : « [scope:mo] » s'imprimait sur le PDF remis au client.
       const cleanDesc = linkedService?.description?.replace(/\s*\[[^\]]*\]/g, '').trim()
       const serviceDesc = cleanDesc ? `${serviceName}\n${cleanDesc}` : serviceName
