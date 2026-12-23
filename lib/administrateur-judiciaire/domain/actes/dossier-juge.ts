@@ -30,7 +30,10 @@ export interface PropositionDocumentJuge {
   type: TypeDocumentJuge
   /** Dans l'ordre où les règles les ont retenus. */
   objectifs: ObjectifDemandeJuge[]
-  /** 12 mois en régime art. 29-1, 6 sinon ; null si aucune prorogation n'est proposée. */
+  /**
+   * 12 mois en régime art. 29-1, 6 sinon ; null si aucune prorogation n'est proposée. Durées proposées, sans minimum
+   * légal : le minimum de douze mois de l'art. 29-1 vaut pour la décision de désignation (décision du 16/12/2026).
+   */
   dureeProrogation: number | null
   /** Raisons de la proposition, affichées dans l'encadré « Analyse du dossier ». */
   motifs: string[]
@@ -100,10 +103,9 @@ export function proposerDocumentJuge(
   }
 
   const dureeProrogation = objectifs.has('prorogation') ? (regime === 'ap291' ? 12 : 6) : null
-  if (dureeProrogation)
-    motifs.push(
-      `Durée proposée : ${dureeProrogation} mois${regime === 'ap291' ? " (minimum légal pour l'art. 29-1)" : ''}.`,
-    )
+  // Décision du 16/12/2026, vérification de droit : le minimum de douze mois de l'art. 29-1 vaut pour la décision de
+  // désignation ; aucun texte ne fixe de durée minimale à une prorogation (« la prolonger », même alinéa).
+  if (dureeProrogation) motifs.push(`Durée proposée : ${dureeProrogation} mois.`)
 
   const convocationAg = echeances.find((echeance) => echeance.regleId === 'convocation-ag-sj')
   if (

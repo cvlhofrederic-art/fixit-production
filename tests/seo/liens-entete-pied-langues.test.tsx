@@ -56,6 +56,9 @@ vi.mock('@supabase/ssr', () => ({
 
 import Header from '@/components/common/Header'
 import Footer from '@/components/common/Footer'
+import AccueilEn from '@/app/en/page'
+import AccueilNl from '@/app/nl/page'
+import AccueilEs from '@/app/es/page'
 import { LanguageProvider } from '@/lib/i18n/context'
 import { LIENS_ENTETE_PIED } from '@/lib/i18n/liens-entete-pied'
 import { middleware } from '@/middleware'
@@ -179,12 +182,14 @@ describe('en-tête et pied de page : chaque lien mène à une page, sans redirec
   // Simulateur, connexion, espaces, tarifs et offres pro n’existent qu’en français et en portugais, et les pages légales en
   // néerlandais et en espagnol non plus : le visiteur EN, NL ou ES doit savoir que le lien change de langue.
   it.each(SUPPORTED_LOCALES.flatMap((locale) => [undefined, ...Object.keys(UTILISATEURS)].map((role) => [locale, role ?? 'non connecté'] as const)))(
-    '%s, %s : tout lien vers une page en portugais l’annonce par « (PT) », et lui seul',
+    '%s, %s : tout lien vers une page dans une autre langue l’annonce par « (PT) » ou « (EN) », et lui seul',
     async (locale, compte) => {
       const ancres = await ancresRendues(locale, compte === 'non connecté' ? undefined : compte)
-      const versPt = locale === 'pt' ? [] : ancres.filter(({ href }) => href.startsWith('/pt/'))
-      expect(versPt.length > 0).toBe(['en', 'nl', 'es'].includes(locale))
-      expect(ancres.filter(({ libelle }) => libelle.includes('(PT)'))).toEqual(versPt)
+      const avecLangue = ancres.map((ancre) => ({ ...ancre, langue: ancre.href.split('/')[1] }))
+      const autreLangue = avecLangue.filter(({ langue }) => langue !== locale)
+      expect(autreLangue.length > 0).toBe(['en', 'nl', 'es'].includes(locale))
+      expect(avecLangue.filter(({ libelle }) => /\([A-Z]{2}\)/.test(libelle))).toEqual(autreLangue)
+      expect(autreLangue.filter(({ libelle, langue }) => !libelle.includes(` (${langue.toUpperCase()})`))).toEqual([])
     },
   )
 
@@ -259,7 +264,7 @@ describe('destinations retenues', () => {
     ])
   })
 
-  it.each(['en', 'nl', 'es'] as const)('%s : accueil de la section ou page PT', (locale) => {
+  it.each(['en', 'nl', 'es'] as const)('%s : accueil de la section, page PT ou page légale', (locale) => {
     expect(Object.fromEntries(Object.entries(LIENS_ENTETE_PIED).map(([cle, chemins]) => [cle, chemins[locale]]))).toEqual({
       // Où mènent déjà /en/search/, /en/reviews/ et /en/contact/ (redirections de next.config.ts).
       recherche: `/${locale}/`,
@@ -275,12 +280,11 @@ describe('destinations retenues', () => {
       espaceArtisan: '/pt/artisan/dashboard',
       espacePro: '/pt/pro/dashboard',
       espaceClient: '/pt/client/dashboard',
-      // Pages légales : celles de la section EN (préfixées par LocaleLink), les pages PT en NL et ES (choix du
-      // 31/10/2026, quand les pages légales EN affichaient des clés brutes à la place de leur texte).
-      mentionsLegales: locale === 'en' ? '/legal-notices' : '/pt/avisos-legais',
-      cgu: locale === 'en' ? '/terms' : '/pt/termos',
-      confidentialite: locale === 'en' ? '/privacy' : '/pt/privacidade',
-      cookies: locale === 'en' ? '/cookie-policy' : '/pt/politica-cookies',
+      // Pages légales : celles de la section EN en EN (préfixées par LocaleLink) et en NL, les pages PT en ES.
+      mentionsLegales: { en: '/legal-notices', nl: '/en/legal-notices', es: '/pt/avisos-legais' }[locale],
+      cgu: { en: '/terms', nl: '/en/terms', es: '/pt/termos' }[locale],
+      confidentialite: { en: '/privacy', nl: '/en/privacy', es: '/pt/privacidade' }[locale],
+      cookies: { en: '/cookie-policy', nl: '/en/cookie-policy', es: '/pt/politica-cookies' }[locale],
     })
   })
 
@@ -292,5 +296,28 @@ describe('destinations retenues', () => {
     const hrefs = await liensRendus('en', role)
     expect(hrefs).not.toContain(avant)
     expect(hrefs).toContain(apres)
+  })
+})
+
+// ConditionalLayout ne met ni en-tête ni pied de page sur un accueil : rien n’y menait aux pages légales en EN, NL et ES.
+describe('accueils EN, NL et ES : liens légaux en bas de page', () => {
+  it.each([
+    ['en', AccueilEn, [
+      ['Legal notices', '/en/legal-notices/'], ['Terms & conditions', '/en/terms/'],
+      ['Privacy policy', '/en/privacy/'], ['Cookie settings', '/en/cookie-policy/'],
+    ]],
+    ['nl', AccueilNl, [
+      ['Juridische kennisgeving (EN)', '/en/legal-notices/'], ['Algemene voorwaarden (EN)', '/en/terms/'],
+      ['Privacybeleid (EN)', '/en/privacy/'], ['Cookiebeheer (EN)', '/en/cookie-policy/'],
+    ]],
+    ['es', AccueilEs, [
+      ['Aviso legal (PT)', '/pt/avisos-legais/'], ['Términos y condiciones (PT)', '/pt/termos/'],
+      ['Política de privacidad (PT)', '/pt/privacidade/'], ['Gestión de cookies (PT)', '/pt/politica-cookies/'],
+    ]],
+  ] as const)('%s', async (locale, Accueil, attendus) => {
+    const { container } = render(<LanguageProvider initialLocale={locale}><Accueil /></LanguageProvider>)
+    const liens = Array.from(container.querySelectorAll('footer a'), (lien) => [lien.textContent, lien.getAttribute('href')])
+    expect(liens).toEqual(attendus)
+    for (const [, href] of attendus) expect(await defautDuLien(href), href).toBeNull()
   })
 })

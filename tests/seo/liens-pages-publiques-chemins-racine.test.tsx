@@ -138,7 +138,7 @@ describe('liens légaux et de recherche vers les URL finales', () => {
         }],
       }),
     }) as Response))
-    render(<ArtisansCatalogueSection city="Aix-en-Provence" service="plombier" waPhone="33600000000" />)
+    render(<ArtisansCatalogueSection city="Aix-en-Provence" service="plombier" metier="plombier" waPhone="33600000000" />)
     const lien = (await screen.findByText(/Voir tous les artisans/)).closest('a')
     expect(lien?.getAttribute('href')).toBe('/fr/recherche/?cat=plombier&loc=Aix-en-Provence')
   })

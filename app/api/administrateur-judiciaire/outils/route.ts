@@ -4,14 +4,14 @@
 // - « analyse-devis » : contrôle d'un devis ou d'une facture collé(e) en texte (Technique & travaux) ;
 // - « redaction-pv » : projet de procès-verbal d'assemblée générale (Outils IA › Rédaction de PV) ;
 // - « saisie-facture » : lecture d'une facture fournisseur, image ou PDF de 4 Mo au plus (Outils IA › Saisie de factures).
-// Même garde que la route des agents (app/api/administrateur-judiciaire/agent) : session Supabase avec rôle syndic,
-// limite de débit, données personnelles masquées avant le modèle et rétablies dans la réponse. Le fichier de la
-// facture n'est pas masqué (le base64 serait altéré) ; il ne part ni dans les journaux ni dans Langfuse, qui ne
-// reçoit, pour chaque outil, que des métadonnées (tâche, longueurs, nombres, jetons, statut, latence).
+// Même garde que la route des agents (app/api/administrateur-judiciaire/agent) : accès réservé au cabinet
+// (lib/administrateur-judiciaire/acces-cabinet-serveur.ts), limite de débit, données personnelles masquées avant le
+// modèle et rétablies dans la réponse. Le fichier de la facture n'est pas masqué (le base64 serait altéré) ; il ne part
+// ni dans les journaux ni dans Langfuse, qui ne reçoit, pour chaque outil, que des métadonnées (tâche, longueurs,
+// nombres, jetons, statut, latence).
 import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
-import { createServerSupabaseClient } from '@/lib/supabase-server-component'
-import { isSyndicRole } from '@/lib/auth-helpers'
+import { controlerAccesRouteAJ } from '@/lib/administrateur-judiciaire/acces-cabinet-serveur'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
 import { getSecret } from '@/lib/env'
@@ -97,11 +97,10 @@ export async function POST(req: NextRequest) {
   const ip = getClientIP(req)
   if (!(await checkRateLimit(`aj-outils:${ip}`, 20, 60_000))) return rateLimitResponse()
 
-  const supabase = await createServerSupabaseClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user || !isSyndicRole(user)) return erreur('non_autorise', 401)
+  // Accès réservé au cabinet : 401 sans session ou hors syndic, 403 pour un compte refusé.
+  const acces = await controlerAccesRouteAJ('outils')
+  if (!acces.ok) return acces.reponse
+  const { user } = acces
 
   if (Number(req.headers.get('content-length') ?? 0) > TAILLE_MAX_CORPS) return erreur('fichier_trop_volumineux', 413)
   const brut = await req.text().catch(() => '')

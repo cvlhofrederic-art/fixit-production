@@ -269,7 +269,7 @@ describe('hubs métier : la question « Quanto custa… » affiche la réponse d
       expect(prix, slug).toBeDefined()
       expect(metier?.faqs[0].question, slug).not.toMatch(/quanto custa/i)
       const { container } = render(await HubMetierPage({ params: Promise.resolve({ slug }) }))
-      const bloc = Array.from(container.querySelectorAll('details')).find((d) => /Quanto custa um/.test(d.querySelector('summary')?.textContent ?? ''))
+      const bloc = Array.from(container.querySelectorAll('details')).find((d) => /Quanto custa/.test(d.querySelector('summary')?.textContent ?? ''))
       expect(bloc?.textContent, slug).toContain((prix?.answer ?? '').replace(/\{city\}/g, 'Portugal'))
       expect(bloc?.textContent, slug).not.toContain(metier?.faqs[0].answer.slice(0, 60))
     }

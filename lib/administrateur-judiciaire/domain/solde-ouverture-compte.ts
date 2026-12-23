@@ -131,7 +131,10 @@ export function lireSaisieSoldeOuverture(saisie: SaisieSoldeOuverture | null, au
     throw new Error('Solde d’ouverture illisible : montant en euros attendu (ex. 1\u00A0234,56 ; négatif pour un découvert).')
   if (!estDateIsoValide(au)) throw new Error('Date du solde d’ouverture invalide : JJ/MM/AAAA attendu.')
   const anomalie = plausibiliteDate(au, aujourdhui, { futurAdmis: false })
-  if (anomalie) throw new Error(messagePlausibilite('Solde d’ouverture daté', au, anomalie))
+  // Refus affiché par la fenêtre d'un compte du panneau « Comptes bancaires du mandat » : apostrophes courbes (« après
+  // aujourd’hui » ; réponses du référent métier du 14/12/2026, #997 · c1, choix B). messagePlausibilite, commun au module,
+  // reste inchangé pour les autres écrans.
+  if (anomalie) throw new Error(messagePlausibilite('Solde d’ouverture daté', au, anomalie).replaceAll("'", '’'))
   return { centimes, au }
 }
 
