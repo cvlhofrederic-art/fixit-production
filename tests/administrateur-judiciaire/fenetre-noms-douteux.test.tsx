@@ -83,6 +83,8 @@ describe('Fenêtre des noms douteux (décision du 23/12/2026)', () => {
     ])
     const dialogue = await screen.findByRole('dialog', { name: "Avant d'envoyer à l'IA" })
     expect(within(dialogue).getByText('Ces mots ressemblent à des noms de la base. Lesquels sont des noms ?')).toBeInTheDocument()
+    // Contrôle adverse du 23/12/2026 : la consigne décrit la fenêtre (aria-describedby), lue avec son titre.
+    expect(dialogue).toHaveAccessibleDescription('Ces mots ressemblent à des noms de la base. Lesquels sont des noms ?')
     const lignes = within(dialogue).getAllByRole('listitem')
     expect(lignes).toHaveLength(3)
     expect(within(dialogue).getAllByRole('group')).toHaveLength(3)

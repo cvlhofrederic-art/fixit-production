@@ -51,12 +51,12 @@ export function FenetreNomsDouteux({ doutes, onTerminer }: FenetreNomsDouteuxPro
   }
 
   return (
-    <Modal open onClose={revenir} labelledBy={`${id}-titre`}>
+    <Modal open onClose={revenir} labelledBy={`${id}-titre`} describedBy={`${id}-consigne`}>
       {/* TEXTE À VALIDER par le référent métier (titre). */}
       <ModalHeader id={`${id}-titre`} title="Avant d'envoyer à l'IA" onClose={revenir} />
       <ModalBody>
         {/* TEXTE À VALIDER par le référent métier. */}
-        <p className="form-lede">Ces mots ressemblent à des noms de la base. Lesquels sont des noms ?</p>
+        <p id={`${id}-consigne`} className="form-lede">Ces mots ressemblent à des noms de la base. Lesquels sont des noms ?</p>
         <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
           {doutes.map((doute, rang) => {
             const { ecrit, extraits, autres, origine, lu, nomSeulement } = doute
