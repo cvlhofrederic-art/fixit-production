@@ -217,6 +217,55 @@ describe('consigne de Fixy : prix des prestations et montant dicté', () => {
   })
 })
 
+// Un rendez-vous porte les montants que lit le client, TVA comprise chez un professionnel qui la facture (23/12/2026,
+// lib/prix-client.ts). Fixy y recopiait le catalogue, saisi hors taxe, et comptait le bas de l'estimation comme son
+// montant hors taxe.
+describe('TVA du professionnel : rendez-vous créé et chiffre d’affaires', () => {
+  const RDV = { client_name: 'Marie Exemple', date: '2026-12-16', time: '09:30', service_id: 's-fourchette' }
+  const terminee = (price_ht: number, price_ttc: number): Ligne => ({
+    id: 'b1', artisan_id: FICHE, status: 'completed', booking_date: '2026-12-16', price_ht, price_ttc,
+  })
+  const ANNEE = { period: 'year', year: 2026 }
+
+  it.each([
+    ['sans TVA', { legal_form: 'EI', language: 'fr' }, 150, 600],
+    ['société en France', { legal_form: 'SARL', language: 'fr' }, 180, 720],
+    ['société au Portugal', { legal_form: 'Sociedade por Quotas (Lda.)', language: 'pt' }, 184.5, 738],
+  ])('create_rdv, %s : le prix que lit le client', async (_cas, forme, price_ht, price_ttc) => {
+    Object.assign(etat.tables.profiles_artisan[0], forme)
+    const { success } = await TOOLS.create_rdv.execute(RDV, FICHE)
+    expect(success).toBe(true)
+    expect(etat.tables.bookings).toEqual([expect.objectContaining({ service_id: 's-fourchette', price_ht, price_ttc })])
+  })
+
+  it.each([
+    ['sans TVA, prestation au seul maximum', { legal_form: 'EI', language: 'fr' }, 0, 180, 180],
+    ['société en France', { legal_form: 'SARL', language: 'fr' }, 120, 180, 150],
+    ['société au Portugal', { legal_form: 'Sociedade por Quotas (Lda.)', language: 'pt' }, 123, 184.5, 150],
+  ])('chiffre d’affaires hors taxe, %s', async (_cas, forme, price_ht, price_ttc, horsTaxe) => {
+    Object.assign(etat.tables.profiles_artisan[0], forme)
+    etat.tables.bookings = [terminee(price_ht, price_ttc)]
+    const annee = await TOOLS.get_revenue_summary.execute(ANNEE, FICHE)
+    expect(annee.data).toEqual({ ca_ttc: price_ttc, ca_ht: horsTaxe, tva: price_ttc - horsTaxe, count: 1 })
+    const trimestres = await TOOLS.get_quarterly_data.execute(ANNEE, FICHE)
+    expect((trimestres.data as { annualHT: number }).annualHT).toBeCloseTo(horsTaxe, 10)
+  })
+
+  // Sans la fiche, le régime est inconnu : un montant faux serait enregistré ou annoncé.
+  it.each([
+    ['create_rdv', RDV],
+    ['get_revenue_summary', ANNEE],
+    ['get_quarterly_data', ANNEE],
+  ])('%s, fiche illisible : l’erreur est rendue, rien n’est écrit', async (outil, params) => {
+    etat.tables.bookings = [terminee(120, 180)]
+    etat.pannes.set('profiles_artisan', 1)
+    const { success, detail } = await TOOLS[outil].execute(params, FICHE)
+    expect(success).toBe(false)
+    expect(detail).toContain('statement timeout')
+    expect(etat.ecritures).toEqual([])
+  })
+})
+
 // Chaque jour a deux plages depuis le 30/04/2026, « rdv » et « visite » : la lecture du jour en trouvait deux, échouait sans
 // le dire, et Fixy ajoutait une plage ouverte (week-end compris) au lieu de changer l'heure demandée (relevé du 22/12/2026).
 describe('horaires : seule la plage RDV du jour change', () => {
@@ -299,54 +348,5 @@ describe('horaires : seule la plage RDV du jour change', () => {
     expect(success).toBe(false)
     expect(detail).toContain('statement timeout')
     expect(etat.tables.availability).toEqual([plage(6, 'rdv', false)])
-  })
-})
-
-// Un rendez-vous porte les montants que lit le client, TVA comprise chez un professionnel qui la facture (23/12/2026,
-// lib/prix-client.ts). Fixy y recopiait le catalogue, saisi hors taxe, et comptait le bas de l'estimation comme son
-// montant hors taxe.
-describe('TVA du professionnel : rendez-vous créé et chiffre d’affaires', () => {
-  const RDV = { client_name: 'Marie Exemple', date: '2026-12-16', time: '09:30', service_id: 's-fourchette' }
-  const terminee = (price_ht: number, price_ttc: number): Ligne => ({
-    id: 'b1', artisan_id: FICHE, status: 'completed', booking_date: '2026-12-16', price_ht, price_ttc,
-  })
-  const ANNEE = { period: 'year', year: 2026 }
-
-  it.each([
-    ['sans TVA', { legal_form: 'EI', language: 'fr' }, 150, 600],
-    ['société en France', { legal_form: 'SARL', language: 'fr' }, 180, 720],
-    ['société au Portugal', { legal_form: 'Sociedade por Quotas (Lda.)', language: 'pt' }, 184.5, 738],
-  ])('create_rdv, %s : le prix que lit le client', async (_cas, forme, price_ht, price_ttc) => {
-    Object.assign(etat.tables.profiles_artisan[0], forme)
-    const { success } = await TOOLS.create_rdv.execute(RDV, FICHE)
-    expect(success).toBe(true)
-    expect(etat.tables.bookings).toEqual([expect.objectContaining({ service_id: 's-fourchette', price_ht, price_ttc })])
-  })
-
-  it.each([
-    ['sans TVA, prestation au seul maximum', { legal_form: 'EI', language: 'fr' }, 0, 180, 180],
-    ['société en France', { legal_form: 'SARL', language: 'fr' }, 120, 180, 150],
-    ['société au Portugal', { legal_form: 'Sociedade por Quotas (Lda.)', language: 'pt' }, 123, 184.5, 150],
-  ])('chiffre d’affaires hors taxe, %s', async (_cas, forme, price_ht, price_ttc, horsTaxe) => {
-    Object.assign(etat.tables.profiles_artisan[0], forme)
-    etat.tables.bookings = [terminee(price_ht, price_ttc)]
-    const annee = await TOOLS.get_revenue_summary.execute(ANNEE, FICHE)
-    expect(annee.data).toEqual({ ca_ttc: price_ttc, ca_ht: horsTaxe, tva: price_ttc - horsTaxe, count: 1 })
-    const trimestres = await TOOLS.get_quarterly_data.execute(ANNEE, FICHE)
-    expect((trimestres.data as { annualHT: number }).annualHT).toBeCloseTo(horsTaxe, 10)
-  })
-
-  // Sans la fiche, le régime est inconnu : un montant faux serait enregistré ou annoncé.
-  it.each([
-    ['create_rdv', RDV],
-    ['get_revenue_summary', ANNEE],
-    ['get_quarterly_data', ANNEE],
-  ])('%s, fiche illisible : l’erreur est rendue, rien n’est écrit', async (outil, params) => {
-    etat.tables.bookings = [terminee(120, 180)]
-    etat.pannes.set('profiles_artisan', 1)
-    const { success, detail } = await TOOLS[outil].execute(params, FICHE)
-    expect(success).toBe(false)
-    expect(detail).toContain('statement timeout')
-    expect(etat.ecritures).toEqual([])
   })
 })

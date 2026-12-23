@@ -80,6 +80,18 @@ describe('prix du professionnel : hors taxe s’il facture la TVA', () => {
     expect(document.body.textContent).toContain(note)
   })
 
+  // L'enregistrement fait un prix unique d'une seule borne et remet les bornes dans l'ordre : la note disait « 0 – 120€ ».
+  it.each([
+    ['maximum seul', '', '100', '120€'],
+    ['minimum seul', '100', '', '120€'],
+    ['bornes inversées', '150', '100', '120 – 180€'],
+  ])('nouvelle prestation, %s : la note dit le prix que liront ses clients', async (_cas, min, max, lu) => {
+    await ouvrir('fr', SOCIETE, 'Nouveau motif')
+    fireEvent.change(await screen.findByPlaceholderText('Min'), { target: { value: min } })
+    fireEvent.change(screen.getByPlaceholderText('Max'), { target: { value: max } })
+    expect(document.body.textContent).toContain(`vos clients lisent ${lu} TTC`)
+  })
+
   it.each([
     ['société en France', 'fr', SOCIETE, '150 € HT', '100€ - 150€ HT'],
     ['société au Portugal', 'pt', SOCIETE_PT, '150 € s/ IVA', '100€ - 150€ s/ IVA'],

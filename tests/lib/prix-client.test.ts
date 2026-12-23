@@ -4,10 +4,12 @@
  * normal du pays. La fiche publique écrivait « TTC » à côté du prix hors taxe.
  */
 import { describe, expect, it } from 'vitest'
-import { montantAnnonce, montantHorsTaxe, prestationAuPrixClient, tauxTvaCatalogue } from '@/lib/prix-client'
+import { montantAnnonce, montantHorsTaxe, notePrixSaisi, prestationAuPrixClient, tauxTvaCatalogue } from '@/lib/prix-client'
 import { estimationDemande, fourchette, getSmartPrice, parseServiceTag, prixCatalogue } from '@/lib/artisan-profile-utils'
 import { lignePreremplie, montantEstUnTotal } from '@/lib/devis-prerempli'
 import { montantLisible } from '@/lib/utils'
+import { COMPANY_TYPES } from '@/lib/config/companyTypes'
+import { totauxDocumentComplet } from '@/lib/totaux-artisan'
 
 const SARL = { legal_form: 'SARL', language: 'fr' }
 const LDA = { legal_form: 'Sociedade por Quotas (Lda.)', language: 'pt' }
@@ -27,6 +29,15 @@ describe('tauxTvaCatalogue : TVA que le professionnel ajoute à ses prix', () =>
     ['fiche absente', null, 0],
   ])('%s', (_cas, fiche, taux) => {
     expect(tauxTvaCatalogue(fiche)).toBe(taux)
+  })
+
+  // Une forme de société oubliée ferait lire au client le prix hors taxe : la coopérative l'était.
+  it('formes proposées à l’inscription : toutes facturent la TVA, sauf celles d’une personne seule', () => {
+    const libelles = Object.values(COMPANY_TYPES).flatMap((forme) => [forme.label_fr, forme.label_pt])
+    expect(libelles.filter((legal_form) => tauxTvaCatalogue({ legal_form }) === 0)).toEqual([
+      'ENI (Empresário em Nome Individual)', 'Empresário em Nome Individual (ENI)',
+      'EIRL (Portugal)', 'Estabelecimento Individual de Responsabilidade Limitada',
+    ])
   })
 })
 
@@ -57,7 +68,7 @@ describe('prestationAuPrixClient', () => {
   // pas un prix saisi : la TVA ne s'y ajoute pas.
   it('sans étiquette de prix : le prix saisi prend la TVA, pas le barème tiré du nom', () => {
     const ancienne = { name: 'Dépannage', description: null, price_ht: 80, price_ttc: 80 }
-    expect(prestationAuPrixClient(ancienne, SARL)).toEqual({ ...ancienne, price_ht: 96, price_ttc: 96 })
+    expect(prestationAuPrixClient(ancienne, SARL)).toMatchObject({ name: 'Dépannage', price_ht: 96, price_ttc: 96 })
     const tonte = prestationAuPrixClient({ name: 'Tonte pelouse', price_ttc: 90 }, SARL)
     expect(estimationDemande([tonte], () => '100')).toEqual({ min: 80, max: 180, partielle: false })
   })
@@ -71,6 +82,22 @@ describe('prestationAuPrixClient', () => {
     expect(lignePreremplie({ id: 1, description: '', tauxTva: 20, montantTtc: min }).priceHT).toBe(333.3)
     // La demande enregistre 40 € : c'est bien le prix d'une unité, pas un total.
     expect(montantEstUnTotal({ client_id: 'client-1', price_ttc: 40 }, lue)).toBe(false)
+  })
+
+  // 29,50 € font 36,285 € : la demande annonçait 36,28 € et le devis, dont la TVA s'arrondit à part, 36,29 €. Au Portugal
+  // seulement, sur les prix en ,50 ; à 20 %, aucun prix ne tombe sur un demi-centime.
+  it('prix dont la TVA tombe sur un demi-centime : carte, note du professionnel, demande et devis au même centime', () => {
+    expect(prixCatalogue(parseServiceTag(prestationAuPrixClient(prestation('min:29.5|max:29.5'), LDA))!, 'pt')).toBe('36,29€/m²')
+    const ecarts: number[] = []
+    for (let prix = 0.5; prix < 2000; prix++) {
+      const lue = prestationAuPrixClient(prestation(`min:${prix}|max:${prix}`, prix, prix), LDA)
+      const { min } = estimationDemande([lue], () => '1')
+      const ligne = lignePreremplie({ id: 1, description: 'Pose', tauxTva: 23, montantTtc: min })
+      const memeCentime = lue.price_ttc === min && ligne.priceHT === prix && totauxDocumentComplet({ lines: [ligne] }).totalTTC === min
+      const memeTexte = notePrixSaisi(LDA, { unit: 'm²', min: prix, max: prix }, 'fr').includes(` ${prixCatalogue(parseServiceTag(lue)!, 'fr')} `)
+      if (!memeCentime || !memeTexte || montantEstUnTotal({ client_id: 'client-1', price_ttc: min }, lue)) ecarts.push(prix)
+    }
+    expect(ecarts).toEqual([])
   })
 })
 

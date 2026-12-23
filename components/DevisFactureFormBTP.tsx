@@ -33,7 +33,7 @@ import { codeStatutJuridiqueBtp, couvertureAssuranceBtp, documentExistant, menti
 import { estClientProfessionnel, formaterImmatriculationRcs, ligneTvaHorsClassique } from '@/lib/devis-btp-affichage'
 import { decouperAdresse, libellePrixCatalogue, lignePreremplie, prixUniqueDuCatalogue } from '@/lib/devis-prerempli'
 import { montantAnnonce } from '@/lib/prix-client'
-import { descriptionAvecFourchette } from '@/lib/service-utils'
+import { descriptionAvecFourchette, parseServiceRange } from '@/lib/service-utils'
 import { fmtQty, fmtN, fmtN4 } from '@/lib/devis-format'
 import { svgToImageDataUrl } from '@/lib/signature-canvas'
 import {
@@ -1458,13 +1458,16 @@ export default function DevisFactureFormBTP({
       setLines(prev => {
         const filtered = prev.filter((l) => l.description.trim().length > 0)
         const nextId = Math.max(0, ...prev.map((l) => Number(l.id) || 0)) + 1
-        // Part hors taxe du montant annoncé au client (lib/prix-client.ts) : le devis retombe dessus.
-        const { priceHT, totalHT } = lignePreremplie({ id: nextId, description: b.services!.name, tauxTva: tauxTvaDefaut, montantTtc: montantAnnonce(b) })
+        // Part hors taxe du montant annoncé au client (lib/prix-client.ts) : le devis retombe dessus. Sans montant (quantité
+        // non donnée) : l'unité du catalogue et son prix unique, sinon 0, à chiffrer, comme « Transformer en devis ».
+        const montantTtc = montantAnnonce(b)
+        const prestation = services.find((s) => s.id === b.service_id)
+        const { priceHT, totalHT } = lignePreremplie({ id: nextId, description: b.services!.name, tauxTva: tauxTvaDefaut, montantTtc, prestation })
         const newLine: ProductLine = {
           id: nextId,
           description: b.services!.name,
           qty: 1,
-          unit: 'f',
+          unit: montantTtc || !prestation ? 'f' : mapCatalogueUnit(parseServiceRange(prestation).unit),
           priceHT,
           tvaRate: tauxTvaDefaut,
           totalHT,

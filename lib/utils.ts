@@ -45,14 +45,14 @@ const SIGLES_SOCIETE = new Set([
   'sarl', 'sas', 'sasu', 'eurl', 'sa', 'snc', 'sci', 'scp', 'scs', 'sca', 'scop',
   'sel', 'selarl', 'selas', 'selafa', 'selca', 'selurl', 'lda', 'unipessoal',
 ])
-const FORMES_SOCIETE = ['societe', 'sociedade', 'limitada', 'anonym', 'anonima', 'responsabilite limitee', 'nom collectif']
+const FORMES_SOCIETE = ['societe', 'sociedade', 'limitada', 'anonym', 'anonima', 'responsabilite limitee', 'nom collectif', 'cooperativ']
 // Catégorie juridique INSEE sans libellé connu (app/api/artisan-company) : 5xxx sociétés commerciales, 6xxx sociétés civiles.
 const CATEGORIE_INSEE_SOCIETE = /^forme juridique [56]\d{3}$/
 
 /**
  * Société ou artisan individuel, d'après profiles_artisan.legal_form (rôle de la colonne, migration 059). Choisit la
- * fiche PT : /pt/empresa/ ou /pt/profissional/ (getProfilePath).
- * Société : SARL, SAS, SASU, EURL, SA, SNC, SCI, SCP, SEL… ; au Portugal Lda, Unipessoal Lda, SA (sociedade).
+ * fiche PT : /pt/empresa/ ou /pt/profissional/ (getProfilePath), et la TVA ajoutée aux prix saisis (lib/prix-client.ts).
+ * Société : SARL, SAS, SASU, EURL, SA, SNC, SCI, SCP, SEL… ; au Portugal Lda, Unipessoal Lda, SA (sociedade), cooperativa.
  * Artisan individuel : entrepreneur individuel, EI, EIRL (française ou portugaise), micro ou auto-entrepreneur, ENI
  * (empresário em nome individual), trabalhador independente, association, forme inconnue ou non renseignée.
  */

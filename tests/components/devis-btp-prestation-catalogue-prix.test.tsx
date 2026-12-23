@@ -95,6 +95,21 @@ describe('formulaire BTP — prix repris du catalogue', () => {
     expect(container.querySelector('.dv-resume-row.total')!.textContent).toContain(total)
   })
 
+  // Quantité non donnée par le client : aucun montant annoncé. « Transformer en devis » reprenait le prix d'une unité,
+  // « Import rapide » mettait un forfait à 0 €.
+  it.each([
+    ['prix unique : celui d’une unité', 40, 40, '40'],
+    ['fourchette : prix à chiffrer', 40, 55, ''],
+  ])('intervention importée sans montant, %s', (_cas, min, max, prix) => {
+    const enduit = { id: 's-enduit', name: 'Enduit', description: `[unit:m²|min:${min}|max:${max}]`, price_ht: min, price_ttc: max }
+    const { container } = render(<DevisFactureFormBTP artisan={ARTISAN} services={[enduit]} onBack={vi.fn()}
+      bookings={[{ id: 'b1', status: 'confirmed', service_id: 's-enduit', services: { name: 'Enduit' }, price_ht: 0, price_ttc: 0 }]} />)
+    fireEvent.change(container.querySelector('option[value="b1"]')!.closest('select')!, { target: { value: 'b1' } })
+    const rangee = screen.getByDisplayValue('Enduit').closest('tr')!
+    expect((rangee.querySelector(`input[title="${PRIX_LIGNE}"]`) as HTMLInputElement).value).toBe(prix)
+    expect(rangee.querySelector('select')!.value).toBe('m2')
+  })
+
   it('listes : le prix repris par la ligne, sinon la fourchette ; rien pour une prestation sur devis', () => {
     localStorage.setItem(CLE_MODULE, JSON.stringify(MODULE))
     monter(PUBLIEES)

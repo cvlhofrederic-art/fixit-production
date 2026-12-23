@@ -30,8 +30,8 @@ const TEXTES = {
   },
 }
 
-async function titreAffiche(locale: 'fr' | 'pt', status: string, montants: { price_ht?: number; price_ttc?: number } = {}) {
-  const reservation = { id: 'reservation-1', status, booking_date: '2026-12-23', booking_time: '10:00:00', duration_minutes: 60, ...montants }
+async function titreAffiche(locale: 'fr' | 'pt', status: string) {
+  const reservation = { id: 'reservation-1', status, booking_date: '2026-12-23', booking_time: '10:00:00', duration_minutes: 60 }
   vi.stubGlobal('fetch', vi.fn(async (url: string) => ({
     json: async () => ({ data: url.startsWith('/api/booking-detail') ? reservation : [] }),
   })))
@@ -73,6 +73,9 @@ it.each([
   ['fr', { price_ht: 120, price_ttc: 180.5 }, '120 € – 180,50 €TTC'],
   ['pt', { price_ht: 61.5, price_ttc: 123 }, '61,50 € – 123 €c/ IVA'],
 ] as const)('montant de la demande sous la locale %s : %o se lit « %s »', async (locale, montants, lu) => {
-  await titreAffiche(locale, 'pending', montants)
+  const reservation = { id: 'reservation-1', status: 'pending', booking_date: '2026-12-23', booking_time: '10:00:00', ...montants }
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ json: async () => ({ data: url.startsWith('/api/booking-detail') ? reservation : [] }) })))
+  render(<LanguageProvider initialLocale={locale}><PageConfirmation /></LanguageProvider>)
+  await screen.findByRole('heading', { level: 1 })
   expect(document.body.textContent).toContain(lu)
 })

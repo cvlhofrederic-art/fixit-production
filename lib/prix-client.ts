@@ -6,7 +6,7 @@
  * que le client a lus (price_ht : le bas de l'estimation, price_ttc : le haut), et le devis en repart.
  */
 import { prixCatalogue } from '@/lib/artisan-profile-utils'
-import { round2 } from '@/lib/money'
+import { auCentime } from '@/lib/money'
 import { fichePortugaise } from '@/lib/numerotation-prefixes'
 import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
 import { estFormeSociete } from '@/lib/utils'
@@ -19,6 +19,9 @@ export function tauxTvaCatalogue(fiche: Fiche): number {
   return estFormeSociete(fiche?.legal_form) ? tauxTvaParDefaut(localeTva(fichePortugaise(fiche) ? 'pt' : 'fr')) : 0
 }
 
+/** Prix saisi, TVA ajoutée, non arrondi : `auCentime` (lib/money.ts) l'arrondit une fois multiplié par la quantité. */
+export const avecTva = (prix: number, taux: number): number => prix * (100 + taux) / 100
+
 /**
  * Prestation du catalogue aux prix que lit le client. L'étiquette [unit:…|min:…|max:…] garde toute sa précision : une
  * surface se multiplie avant l'arrondi, et le devis retrouve le prix saisi.
@@ -26,15 +29,14 @@ export function tauxTvaCatalogue(fiche: Fiche): number {
 export function prestationAuPrixClient<T extends Montants & { description?: string | null }>(prestation: T, fiche: Fiche): T {
   const taux = tauxTvaCatalogue(fiche)
   if (taux === 0) return prestation
-  const avecTva = (prix: number) => prix * (100 + taux) / 100
   return {
     ...prestation,
-    description: prestation.description && prestation.description.replace(
+    description: prestation.description?.replace(
       /\|min:([\d.]+)\|max:([\d.]+)\]/,
-      (_etiquette, min, max) => `|min:${avecTva(Number(min))}|max:${avecTva(Number(max))}]`,
+      (_etiquette, min, max) => `|min:${avecTva(Number(min), taux)}|max:${avecTva(Number(max), taux)}]`,
     ),
-    price_ht: prestation.price_ht && round2(avecTva(prestation.price_ht)),
-    price_ttc: prestation.price_ttc && round2(avecTva(prestation.price_ttc)),
+    price_ht: prestation.price_ht && auCentime(avecTva(prestation.price_ht, taux)),
+    price_ttc: prestation.price_ttc && auCentime(avecTva(prestation.price_ttc, taux)),
   }
 }
 
@@ -63,8 +65,7 @@ export function notePrixSaisi(fiche: Fiche, { unit, min, max }: { unit: string; 
       ? 'Preço final: é o que o cliente paga, sem IVA a acrescentar.'
       : 'Prix final : c\'est ce que votre client paie, sans TVA ajoutée.'
   }
-  const coefficient = 1 + taux / 100
-  const lu = max > 0 ? prixCatalogue({ unit, min: min * coefficient, max: max * coefficient }, langue) : ''
+  const lu = max > 0 ? prixCatalogue({ unit, min: avecTva(min, taux), max: avecTva(max, taux) }, langue) : ''
   return isPt
     ? `Preço sem IVA: os seus clientes veem ${lu.replace(' – ', ' a ').replace('€', ' €') || 'o preço'} com IVA incluído (${taux}%).`
     : `Prix hors taxe : vos clients lisent ${lu || 'le prix'} TTC (TVA de ${taux} % comprise).`

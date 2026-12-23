@@ -1,5 +1,6 @@
 // Utility functions for artisan profile pages
 // Extracted from app/fr/artisan/[id]/page.tsx
+import { auCentime } from '@/lib/money'
 
 // ------------------------------------------------------------------
 // Types
@@ -265,8 +266,8 @@ export const UNIT_LABELS_PT: Record<string, string> = {
 
 /** Prix d'une carte, sans son signe € : « 120 », « 184,50 » (mêmes centimes et virgule en français et en portugais). */
 function prixEcrit(montant: number): string {
-  const centimes = Math.round(montant * 100)
-  return centimes % 100 === 0 ? `${centimes / 100}` : (centimes / 100).toFixed(2).replace('.', ',')
+  const prix = auCentime(montant)
+  return prix % 1 === 0 ? `${prix}` : prix.toFixed(2).replace('.', ',')
 }
 
 /** « 25 – 40€ », ou « 40€ » pour un prix unique. */
@@ -367,7 +368,7 @@ export function estimationDemande<T>(prestations: T[], quantiteDe: (prestation: 
     min += minVal
     max += maxVal
   }
-  return { min: Math.round(min * 100) / 100, max: Math.round(max * 100) / 100, partielle }
+  return { min: auCentime(min), max: auCentime(max), partielle }
 }
 
 /** Prestation qui porte la demande d'un panier : une seule à valider par le pro suffit à soumettre le tout à son accord. */

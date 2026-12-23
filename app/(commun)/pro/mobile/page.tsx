@@ -1356,15 +1356,17 @@ export default function MobileDashboard() {
     setSavingSettings(false)
   }
 
+  // Prix de la nouvelle prestation, enregistrés et dits sous leur saisie. Un seul prix saisi (zéro et négatif ne comptent
+  // pas) : prix unique, minimum = maximum ; aucun : « sur devis » (0 et 0) ; bornes inversées remises dans l'ordre.
+  const prixSaisis = [motifForm.price_min, motifForm.price_max].map(prix => Number.parseFloat(prix)).filter(prix => prix > 0)
+  const pMin = prixSaisis.length ? Math.min(...prixSaisis) : 0
+  const pMax = prixSaisis.length ? Math.max(...prixSaisis) : 0
+
   const saveMotif = async () => {
     if (!artisan || !motifForm.name) return
     setSavingMotif(true)
     // Format du tableau de bord (hooks/dashboard/useServices.ts), lu par lib/service-utils.ts : étiquette dans la
-    // description, minimum dans price_ht, maximum dans price_ttc. Un seul prix saisi (zéro et négatif ne comptent pas) :
-    // prix unique, minimum = maximum ; aucun : « sur devis » (0 et 0) ; bornes inversées remises dans l'ordre.
-    const prixSaisis = [motifForm.price_min, motifForm.price_max].map(prix => Number.parseFloat(prix)).filter(prix => prix > 0)
-    const pMin = prixSaisis.length ? Math.min(...prixSaisis) : 0
-    const pMax = prixSaisis.length ? Math.max(...prixSaisis) : 0
+    // description, minimum dans price_ht, maximum dans price_ttc.
     const { data } = await supabase.from('services').insert({
       artisan_id: artisan.id,
       name: motifForm.name,
@@ -1691,7 +1693,7 @@ export default function MobileDashboard() {
                   <span className="text-xs text-gray-500 flex-shrink-0">€</span>
                 </div>
                 <p className="text-[10px] text-gray-500 mt-1">Fourchette tarifaire. Le prix exact sera ajusté selon le devis.</p>
-                <p className="text-[10px] text-gray-500 mt-1">{notePrixSaisi(artisan, { unit: motifForm.pricing_unit, min: Number(motifForm.price_min), max: Number(motifForm.price_max) }, 'fr')}</p>
+                <p className="text-[10px] text-gray-500 mt-1">{notePrixSaisi(artisan, { unit: motifForm.pricing_unit, min: pMin, max: pMax }, 'fr')}</p>
               </div>
               <div>
                 <label className="text-xs font-semibold text-gray-600 block mb-1">Unité de facturation</label>

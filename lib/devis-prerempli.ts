@@ -6,16 +6,17 @@
  */
 import type { ProductLine } from '@/lib/devis-types'
 import { estClientProfessionnel } from '@/lib/devis-btp-affichage'
+import { auCentime } from '@/lib/money'
 import { montantNetLigne } from '@/lib/remise-commerciale'
 import { parseServiceRange } from '@/lib/service-utils'
 
 /**
  * Ligne préremplie, avec l'un de ses deux repères de passage (aucun formulaire ne les enregistre : preremplissageSociete
  * et lignesInitialesArtisan les retirent) :
- * - `prixTtc` : montant donné TVA comprise, ce que paie le client pour une unité (montant dicté à Fixy, prix de revente
- *   de Matériaux sur /pt) ; `priceHT` en est la part hors taxe au taux de la ligne. Document sans TVA (franchise de
- *   l'artisan) : la ligne prend ce montant à 0 %. Autre taux (société BTP dont les documents ne sont pas dans la langue
- *   de l'écran) : elle est recalculée depuis lui.
+ * - `prixTtc` : montant donné TVA comprise, ce que paie le client pour une unité (montant annoncé par sa demande, dicté à
+ *   Fixy, prix de revente de Matériaux sur /pt) ; `priceHT` en est la part hors taxe au taux de la ligne. Document sans
+ *   TVA (franchise de l'artisan) : la ligne prend ce montant à 0 %. Autre taux (société BTP dont les documents ne sont
+ *   pas dans la langue de l'écran) : elle est recalculée depuis lui.
  * - `memePrixSansTva` : prix unique d'une prestation du catalogue, ou aucun prix (0). `priceHT` est le prix de la ligne
  *   avec ou sans TVA, comme quand la prestation est choisie dans le formulaire : seul le taux change.
  */
@@ -92,7 +93,7 @@ export function montantEstUnTotal(
   prestation: PrestationCatalogue,
 ): boolean {
   const { unit, max } = parseServiceRange(prestation)
-  if (!demande.client_id || !demande.price_ttc || demande.price_ttc === arrondiCentimes(max)) return false
+  if (!demande.client_id || !demande.price_ttc || demande.price_ttc === auCentime(max)) return false
   // La fiche écrit le panier en tête de la note : « Services: Dépannage, Tonte (50 m²). Estimation: … »
   const [panier] = (demande.notes ?? '').split('. ')
   return !AU_TEMPS.has(unit) || /^(?:Services|Serviços): .*, /.test(panier)

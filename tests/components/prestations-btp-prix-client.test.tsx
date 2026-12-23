@@ -23,6 +23,11 @@ describe('prestations de la société BTP : prix hors taxe saisi, prix lu par le
     ['société portugaise', 'pt', { legal_form: 'Lda', language: 'pt' }, [100, 150], '100 € a 150 € / m²', '123 € a 184,50 € / m²'],
     ['société portugaise, écran en français', 'fr', { legal_form: 'Lda', language: 'pt' }, [100, 150], '100 € – 150 € / m²', '123 € – 184,50 € / m²'],
     ['prix saisi avec des centimes', 'fr', { legal_form: 'SAS', language: 'fr' }, [12.5, 12.5], '12,50 € / m²', '15 € / m²'],
+    ['TVA qui tombe sur un demi-centime', 'pt', { legal_form: 'Lda', language: 'pt' }, [29.5, 57.5], '29,50 € a 57,50 € / m²', '36,29 € a 70,73 € / m²'],
+    ['coopérative portugaise', 'pt', { legal_form: 'Cooperativa', language: 'pt' }, [100, 100], '100 € / m²', '123 € / m²'],
+    // Limite connue : sans forme juridique, la fiche publique ne sait pas que la société facture la TVA. La colonne dit ce que
+    // le client y lit. L'inscription écrit la forme (lib/profil-societe-inscription.ts).
+    ['sans forme juridique : le prix de sa fiche publique', 'fr', { legal_form: '', language: 'fr' }, [100, 100], '100 € / m²', '100 € / m²'],
   ])('%s', (_cas, locale, forme, [min, max], horsTaxe, client) => {
     h.locale = locale
     localStorage.setItem('fixit_prestations_btp_v5_fiche-btp', JSON.stringify([

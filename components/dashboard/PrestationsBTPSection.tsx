@@ -26,8 +26,8 @@ import { useLocale } from '@/lib/i18n/context'
 import { surActivationClavier } from '@/lib/a11y/activation-clavier'
 import { supabase } from '@/lib/supabase'
 import type { Artisan } from '@/lib/types'
-import { round2 } from '@/lib/money'
-import { tauxTvaCatalogue } from '@/lib/prix-client'
+import { auCentime } from '@/lib/money'
+import { avecTva, tauxTvaCatalogue } from '@/lib/prix-client'
 import {
   lireCatalogueAuServeur, lireCatalogueLocal, prendreServicePublie, rangerServicesParNom, reporterLiensServices,
   appliquerLiensServices, cleCatalogueBTPAncienne, type LienService, type LigneServicePublie, type ServicesParNom,
@@ -183,7 +183,7 @@ async function deletePrestationFromSupabase(supabaseId: string): Promise<boolean
 /* ─────────────────────────── HELPERS ─────────────────────────── */
 // Centimes gardés : un prix de 12,50 € se lisait « 13 € », et le client en lit la valeur exacte.
 function formatPrice(v: number): string {
-  const montant = round2(v)
+  const montant = auCentime(v)
   return (montant % 1 === 0 ? String(montant) : montant.toFixed(2).replace('.', ',')) + ' €'
 }
 
@@ -204,8 +204,8 @@ function unitSuffix(unit: string, isPt = false): string {
 // Prix que lit le client sur la fiche publique (lib/prix-client.ts) : `tva`, taux normal du pays de la société.
 function rangeTTC(range: PriceRange | null | undefined, isPt: boolean, tva: number): string {
   if (!range) return '—'
-  const minTTC = range.min * (1 + tva / 100)
-  const maxTTC = range.max * (1 + tva / 100)
+  const minTTC = avecTva(range.min, tva)
+  const maxTTC = avecTva(range.max, tva)
   if (range.min === range.max) return formatPrice(minTTC)
   return `${formatPrice(minTTC)}${separateurFourchette(isPt)}${formatPrice(maxTTC)}`
 }
