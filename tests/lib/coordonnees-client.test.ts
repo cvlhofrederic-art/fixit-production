@@ -23,6 +23,9 @@ describe('coordonneesDeLaNote', () => {
     ['civilité seule avec un point, rendez-vous créé par Fixy', 'Client: M. Exemple', ['M. Exemple', '', '', '']],
     ['phrases saisies à la main', 'Client: Jean Exemple. Téléphone: 0600000000. Email: jean@exemple.test. Rappeler lundi.',
       ['Jean Exemple', '0600000000', 'jean@exemple.test', 'Rappeler lundi.']],
+    ['« client: » dans le motif libre, avant le nom', 'Motif: digicode du client: 12A4. Client: Marie Exemple | Tel: 0600000000 | Email: -',
+      ['Marie Exemple', '0600000000', '', 'Motif: digicode du client: 12A4.']],
+    ['« client: » dans une phrase, sans nom', 'Demande du client: passer avant 9 h', ['', '', '', 'Demande du client: passer avant 9 h']],
     ['sans coordonnées', 'Clé chez la voisine', ['', '', '', 'Clé chez la voisine']],
     ['aucune note', null, ['', '', '', '']],
   ])('%s', (_cas, note, [nom, tel, email, reste]) => {
