@@ -210,6 +210,15 @@ describe('contrôle final — reprise n° 2 : deux mots, nom écrit en morceaux,
     for (const texte of ['Martin a payé', 'Simon a écrit', 'simon michel', 'Nathalie Martin', 'Michel a écrit']) expect(refuseAvec(noms, texte), texte).toBe(true)
   })
 
+  // Reprise n° 2 du contrôle adverse (m-3), choix figé : la règle du sigle (M-B) vaut aussi pour un nom de famille de
+  // trois ou quatre lettres écrit en capitales dans une fiche « Prénom NOM » ; rien ne distingue « BRUN » de « NPAI ».
+  it('reprise n° 2 du contrôle adverse (m-3) : nom de famille de trois ou quatre lettres en capitales dans une fiche « Prénom NOM » — le prénom bloque aussi (choix figé)', () => {
+    const noms = { coproprietaires: ['Pierre BRUN', 'Marie ROY'] }
+    for (const texte of ['Pierre a appelé', 'Cordialement, Marie', 'BRUN a payé', 'Roy a payé']) expect(refuseAvec(noms, texte), texte).toBe(true)
+    // Cinq lettres ou plus : c'est le nom de famille, le prénom part.
+    expect(refuseAvec({ coproprietaires: ['Pierre BRUNET'] }, 'Pierre a appelé')).toBe(false)
+  })
+
   it('clés produites par le code : non lues ; toute autre clé reste lue', () => {
     const repertoireCles = base({ coproprietaires: ['Wei Lu', 'Jeanne Mode', 'Paul Jour', 'Luc Note'] })
     const corps = { dateDuJour: '2026-12-22', contexte: { mode: 'réel', notificationsRecentes: [{ titre: 'x', lu: true }], prestataires: [{ note: 4 }] } }
