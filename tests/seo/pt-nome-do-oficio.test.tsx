@@ -5,7 +5,8 @@
 // « Quanto custa um limpeza e remoção de entulho perto de mim? », « Precisa de um obras e remodelação em Braga? ».
 // `umProfissional` dit « um eletricista » ou « um profissional de pladur ». La question de prix du hub devient celle du métier,
 // dont la réponse s'affiche dessous (pedreiro : « Depende da fissura… »). « jardineiros » remplace aussi « profissionais de
-// jardineiro e paisagismo ».
+// jardineiro e paisagismo ». Dans le bloc « urgence », « urgente » suit le nom du service : « Precisa de pladur e tetos falsos
+// urgente? » était une faute d'accord pour les deux services au pluriel.
 
 import { describe, it, expect, vi } from 'vitest'
 import type { ReactElement } from 'react'
@@ -15,6 +16,7 @@ vi.stubEnv('__NEXT_TRAILING_SLASH', 'true')
 
 import HubMetierPage from '@/app/pt/perto-de-mim/[slug]/page'
 import ServiceCityPage from '@/app/pt/servicos/[slug]/page'
+import UrgenciaPage from '@/app/pt/urgencia/page'
 import { SERVICES } from '@/lib/data/seo-pages-data'
 import { umProfissional } from '@/lib/seo/pt-pluralize'
 
@@ -47,7 +49,7 @@ const METIERS: ReadonlyArray<[slug: string, forma: string, pergunta: string]> = 
 
 const limpo = (texto: string | null | undefined) => (texto ?? '').replace(/\s+/g, ' ').trim()
 
-/** Rendu d'une page : texte visible (sans le JSON-LD), titres h2, questions et réponses des <details>, messages WhatsApp préremplis. */
+/** Rendu d'une page : texte visible (sans le JSON-LD), titres h2, titre du bloc « urgence », questions et réponses des <details>, messages WhatsApp préremplis. */
 async function rendre(page: Promise<ReactElement>) {
   const { container, unmount } = render(await page)
   const visivel = container.cloneNode(true) as HTMLElement
@@ -55,6 +57,7 @@ async function rendre(page: Promise<ReactElement>) {
   const resultado = {
     texto: limpo(visivel.textContent),
     titulos: Array.from(container.querySelectorAll('h2')).map((h) => limpo(h.textContent)),
+    urgencia: limpo(container.querySelector('#urgencia h3')?.textContent),
     faqs: Array.from(container.querySelectorAll('details')).map((d) => ({
       pergunta: limpo(d.querySelector('summary span')?.textContent),
       resposta: limpo(d.querySelector('summary + div')?.textContent),
@@ -105,5 +108,33 @@ describe('grille /pt/servicos/{metier}-{cidade}/', () => {
   it('jardineiro : « Os nossos jardineiros atuam »', async () => {
     const { texto } = await rendre(ServiceCityPage(params('jardineiro-braga')))
     expect(texto).toContain('Os nossos jardineiros atuam em Braga')
+  })
+})
+
+describe('bloc « urgence » : accord de « urgente »', () => {
+  /** Les deux services au pluriel : « urgente » n'y suit jamais un pluriel. Les autres gardent leur nom. */
+  const NO_PLURAL: Record<string, string> = {
+    pladur: 'um profissional de pladur urgente',
+    'estores-portoes': 'um profissional de estores e portões automáticos com urgência',
+  }
+
+  it('noms finissant par « s » : ces deux pluriels et « Poda e Abate de Árvores », où « urgente » s’accorde avec « abate »', () => {
+    expect(SERVICES.filter((s) => s.name.endsWith('s')).map((s) => s.slug)).toEqual(['pladur', 'poda-arvores', 'estores-portoes'])
+  })
+
+  it.each(SERVICES.map((s) => [s.slug, NO_PLURAL[s.slug] ?? `${s.name.toLowerCase()} urgente`]))('%s : « Precisa de %s », hub et page par ville', async (slug, pedido) => {
+    const hub = await rendre(HubMetierPage(params(slug)))
+    expect(hub.urgencia).toBe(`Precisa de ${pedido}?`)
+    expect(hub.mensagens).toContain(`URGÊNCIA! Preciso de ${pedido} perto de mim. Podem vir rapidamente?`)
+    const cidade = await rendre(ServiceCityPage(params(`${slug}-porto`)))
+    expect(cidade.urgencia).toBe(`Precisa de ${pedido} no Porto?`)
+    expect(cidade.mensagens).toContain(`URGÊNCIA! Preciso de ${pedido} no Porto. Podem vir rapidamente?`)
+  })
+
+  it('/pt/urgencia/ : « urgentes » après un nom au pluriel, « urgente » après les autres', () => {
+    const { container, unmount } = render(UrgenciaPage())
+    const etiquetas = Array.from(container.querySelectorAll('a[href$="#urgencia"] span')).map((e) => limpo(e.textContent)).filter((t) => t.includes('urgente'))
+    unmount()
+    expect(etiquetas).toEqual(SERVICES.map((s) => `${s.name} ${s.slug in NO_PLURAL ? 'urgentes' : 'urgente'}`))
   })
 })
