@@ -27,7 +27,7 @@ import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
 import { jetonFictif, NOM_COOKIE_SESSION, valeurCookieSession, type Role } from './session-fictive'
 
 export { expect }
-export { enTeteCookieSession, JETON_INCONNU, jetonFictif, type Role } from './session-fictive'
+export { enTeteCookieSession, JETON_INCONNU, JETON_SYNDIC_HORS_LISTE, jetonFictif, type Role } from './session-fictive'
 
 export const ORIGINE = 'http://127.0.0.1:3100'
 export const CHEMIN_MODULE = '/fr/administrateur-judiciaire/'

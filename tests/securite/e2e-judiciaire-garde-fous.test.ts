@@ -5,7 +5,7 @@
  *
  * Ce dépôt est PUBLIC et le rapport Playwright est publié en artefact. Le job e2e-judiciaire de tests.yml construit donc
  * un build de production À PART, sans aucun secret : NEXT_PUBLIC_SUPABASE_URL vise un faux serveur d'authentification
- * (e2e-judiciaire/faux-serveur-auth.mjs) qui n'écoute que sur 127.0.0.1 et ne reconnaît que deux jetons fictifs. Aucune
+ * (e2e-judiciaire/faux-serveur-auth.mjs) qui n'écoute que sur 127.0.0.1 et ne reconnaît que trois jetons fictifs. Aucune
  * porte dérobée, aucun changement du code de production. Ce test vérifie :
  * - le job : aucun « secrets. », variables Supabase factices, permissions au niveau du job, persist-credentials: false,
  *   actions épinglées par SHA, Chromium seul ;
@@ -22,7 +22,9 @@
  *   sur « Restaurer la démonstration » (bouton appelé à disparaître en données réelles).
  * Suites des PR fusionnées le 22/12/2026 :
  * - accès réservé au cabinet (#1026) : le job liste le seul compte FICTIF des parcours dans AJ_CABINETS_AUTORISES, et la
- *   vraie règle du module (acces-cabinet.ts) ouvre la page au compte syndic que rend le faux serveur ;
+ *   vraie règle du module (acces-cabinet.ts) ouvre la page au compte syndic que rend le faux serveur ; un troisième jeton
+ *   donne un compte syndic d'un autre identifiant fictif, hors liste : le middleware le laisse passer, la règle le refuse,
+ *   et acces.spec.ts vérifie que le layout le renvoie à son adresse exacte ;
  * - stockage local renforcé (#1030) : le mode « reel » est posé sous CLE_STOCKAGE_MODE, importée de mode.ts (aucune clé
  *   écrite en clair), et la bascule de coquille.spec.ts reprend les libellés de DemoBanner.tsx et fait l'aller et retour
  *   complet (relevé de la démonstration et copropriété des données réelles retrouvés) ;
@@ -48,7 +50,9 @@ import { POLITIQUE_CSP } from '@/lib/securite/csp'
 import {
   enTeteCookieSession,
   ID_COMPTE_FICTIF,
+  ID_COMPTE_HORS_LISTE,
   JETON_INCONNU,
+  JETON_SYNDIC_HORS_LISTE,
   jetonFictif,
   NOM_COOKIE_SESSION,
   valeurCookieSession,
@@ -157,6 +161,8 @@ describe('job e2e-judiciaire de tests.yml', () => {
     expect(valeursCabinetsDuJob(job)).toEqual([ID_COMPTE_FICTIF])
     // Lue par la vraie règle du module (identifiants séparés par des virgules, UUID valables seulement) : un seul cabinet.
     expect([...lireCabinetsAutorisesAJ(valeursCabinetsDuJob(job)[0])]).toEqual([ID_COMPTE_FICTIF])
+    // Le compte syndic hors liste (troisième jeton) n'y figure jamais.
+    expect(job).not.toContain(ID_COMPTE_HORS_LISTE)
   })
 
   it('Chromium seul, build de production à part, config du module, rapport à part', () => {
@@ -217,6 +223,25 @@ describe('faux serveur d’authentification (e2e-judiciaire/faux-serveur-auth.mj
       expect(await journal()).toEqual([])
     })
 
+    it('troisième jeton (syndic hors liste) : compte syndic d’un AUTRE identifiant fictif valable ; les deux autres gardent le compte des parcours', async () => {
+      const compte = async (jeton: string) => {
+        const reponse = await get('/auth/v1/user', jeton)
+        expect(reponse.status, jeton).toBe(200)
+        return (await reponse.json()) as { id: string; email: string; app_metadata: { role: string } }
+      }
+      const horsListe = await compte(JETON_SYNDIC_HORS_LISTE)
+      expect(JETON_SYNDIC_HORS_LISTE).toBe('jeton-fictif-e2e-syndic-hors-liste')
+      expect(horsListe.id).toBe(ID_COMPTE_HORS_LISTE)
+      expect(horsListe.app_metadata.role).toBe('syndic')
+      expect(horsListe.email).toMatch(/@exemple\.test$/)
+      // Identifiant fictif de la forme du dépôt, UUID valable (lu par la règle du module), distinct du compte des parcours.
+      expect(ID_COMPTE_HORS_LISTE).toMatch(/^00000000-0000-4000-8000-0000000000[0-9a-f]{2}$/)
+      expect([...lireCabinetsAutorisesAJ(ID_COMPTE_HORS_LISTE)]).toEqual([ID_COMPTE_HORS_LISTE])
+      expect(ID_COMPTE_HORS_LISTE).not.toBe(ID_COMPTE_FICTIF)
+      for (const role of ['syndic', 'artisan'] as const) expect((await compte(jetonFictif(role))).id, role).toBe(ID_COMPTE_FICTIF)
+      expect(await journal()).toEqual([])
+    })
+
     it('jeton absent ou inconnu : 401, noté ; toute autre route : 404, notée sans sa requête ; relevé vidé à la lecture', async () => {
       expect((await get('/auth/v1/user')).status).toBe(401)
       expect((await get('/auth/v1/user', 'autre-jeton')).status).toBe(401)
@@ -234,16 +259,18 @@ describe('faux serveur d’authentification (e2e-judiciaire/faux-serveur-auth.mj
 
     it('accès réservé (#1026) : le compte syndic du faux serveur est le titulaire du seul cabinet listé par le job', async () => {
       const cabinets = lireCabinetsAutorisesAJ(valeursCabinetsDuJob(blocJob(lire('.github/workflows/tests.yml'), 'e2e-judiciaire'))[0])
-      const decision = async (role: 'syndic' | 'artisan') =>
+      const decision = async (jeton: string) =>
         decisionAccesAJ({
-          compte: (await (await get('/auth/v1/user', jetonFictif(role))).json()) as { id: string; app_metadata: Record<string, unknown> },
+          compte: (await (await get('/auth/v1/user', jeton)).json()) as { id: string; app_metadata: Record<string, unknown> },
           superAdminVerifie: false,
           cabinetsAutorises: cabinets,
           lignesActives: [],
         })
       // Le layout du module tient le compte de getUser (réponse du faux serveur), jamais du cookie.
-      expect(await decision('syndic')).toEqual({ acces: 'autorise', cabinetId: ID_COMPTE_FICTIF, profil: 'titulaire' })
-      expect(await decision('artisan')).toEqual({ acces: 'refuse', motif: 'role_non_admis' })
+      expect(await decision(jetonFictif('syndic'))).toEqual({ acces: 'autorise', cabinetId: ID_COMPTE_FICTIF, profil: 'titulaire' })
+      expect(await decision(jetonFictif('artisan'))).toEqual({ acces: 'refuse', motif: 'role_non_admis' })
+      // Compte syndic hors liste : refusé par la règle (le layout le renvoie vers la connexion générale, acces.spec.ts).
+      expect(await decision(JETON_SYNDIC_HORS_LISTE)).toEqual({ acces: 'refuse', motif: 'cabinet_non_autorise' })
       expect(await journal()).toEqual([])
     })
 
@@ -359,6 +386,11 @@ describe('session fictive (e2e-judiciaire/session-fictive.ts) : le rôle vient d
       expect(await releve()).toEqual([])
     })
 
+    it('jeton syndic hors liste : page laissée au layout (le middleware ne filtre que le rôle, #1026 ne le modifie pas)', async () => {
+      expect(await visiter(enTeteCookieSession(JETON_SYNDIC_HORS_LISTE))).toEqual({ statut: 200, vers: null })
+      expect(await releve()).toEqual([])
+    })
+
     it('jeton artisan, rôle syndic écrit dans le cookie : renvoyé vers /fr/auth/login', async () => {
       expect(await visiter(enTeteCookieSession(jetonFictif('artisan'), 'syndic'))).toEqual({ statut: 307, vers: '/fr/auth/login' })
       expect(await releve()).toEqual([])
@@ -368,6 +400,22 @@ describe('session fictive (e2e-judiciaire/session-fictive.ts) : le rôle vient d
       expect(await visiter(enTeteCookieSession(JETON_INCONNU, 'syndic'))).toEqual({ statut: 307, vers: '/fr/syndic/login' })
       expect(await releve()).toEqual(['GET /auth/v1/user (jeton absent ou inconnu)'])
     })
+  })
+})
+
+describe('acces.spec.ts : compte syndic hors liste (#1026)', () => {
+  it('renvoyé à l’adresse exacte du layout pour un compte refusé (/fr/auth/login/), relevé du faux serveur lu et vide', () => {
+    expect(lire('app/(commun)/administrateur-judiciaire/layout.tsx')).toContain("if (controle.acces === 'refuse') redirect('/fr/auth/login/')")
+    const acces = texteE2e('acces.spec.ts')
+    const debut = acces.indexOf('enTeteCookieSession(JETON_SYNDIC_HORS_LISTE)')
+    expect(debut).toBeGreaterThanOrEqual(0)
+    const bloc = acces.slice(debut, acces.indexOf('\n  })', debut))
+    expect(bloc).toContain('maxRedirects: 0')
+    expect(bloc).toContain('expect(reponse.status()).toBe(307)')
+    expect(bloc).toContain("toBe('/fr/auth/login/')")
+    expect(bloc).toContain('expect(await lireReleveFauxServeur(request)).toEqual({ imprevues: [] })')
+    // Les règles de test décrivent le faux serveur avec ses trois jetons.
+    expect(lire('.claude/rules/testing.md')).toContain('ne reconnaît que trois jetons fictifs')
   })
 })
 

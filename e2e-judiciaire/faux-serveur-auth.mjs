@@ -7,7 +7,9 @@
  *
  * - N'écoute que sur 127.0.0.1.
  * - GET /sante : 200 (Playwright attend le serveur par cette adresse : un 404 n'est jamais tenu pour prêt).
- * - GET /auth/v1/user avec « Bearer jeton-fictif-e2e-syndic » ou « …-artisan » : utilisateur fictif de ce rôle.
+ * - GET /auth/v1/user avec « Bearer jeton-fictif-e2e-syndic », « …-artisan » ou « …-syndic-hors-liste » : compte fictif
+ *   de ce jeton (rôle et identifiant). Le dernier est un syndic d'un autre identifiant, absent de AJ_CABINETS_AUTORISES
+ *   du job : le middleware le laisse passer, le layout du module le refuse (acces.spec.ts).
  *   Appelée par le serveur Next (middleware, layout du module : accès réservé au cabinet, #1026), sans en-tête Origin, et
  *   par le navigateur (ChargeurApplication, getUser, #1030) depuis l'origine des parcours : CORS pour cette seule origine,
  *   jamais « * », avec son pré-vol OPTIONS (Playwright le rend lui-même quand la page a des routes, mais il est servi si
@@ -29,17 +31,22 @@ const ORIGINE_PARCOURS = 'http://127.0.0.1:3100'
 /** En-têtes que le client Supabase du navigateur joint à getUser (pré-vol CORS). */
 const EN_TETES_CLIENT_SUPABASE = 'authorization, apikey, x-client-info, x-supabase-api-version'
 
-/** Jetons d'accès fictifs, opaques (sans forme JWT), et rôle du compte fictif de chacun. */
-const ROLES_PAR_JETON = new Map([
-  ['jeton-fictif-e2e-syndic', 'syndic'],
-  ['jeton-fictif-e2e-artisan', 'artisan'],
+/** Compte FICTIF des parcours, seul cabinet de AJ_CABINETS_AUTORISES du job (ID_COMPTE_FICTIF de session-fictive.ts). */
+const ID_COMPTE_PARCOURS = '00000000-0000-4000-8000-0000000000e2'
+
+/** Jetons d'accès fictifs, opaques (sans forme JWT), et compte fictif de chacun. */
+const COMPTES_PAR_JETON = new Map([
+  ['jeton-fictif-e2e-syndic', { id: ID_COMPTE_PARCOURS, role: 'syndic', email: 'gestionnaire@exemple.test' }],
+  ['jeton-fictif-e2e-artisan', { id: ID_COMPTE_PARCOURS, role: 'artisan', email: 'gestionnaire@exemple.test' }],
+  // Syndic d'un autre cabinet, hors liste (ID_COMPTE_HORS_LISTE de session-fictive.ts).
+  ['jeton-fictif-e2e-syndic-hors-liste', { id: '00000000-0000-4000-8000-0000000000e3', role: 'syndic', email: 'autre-cabinet@exemple.test' }],
 ])
 
-const utilisateurFictif = (role) => ({
-  id: '00000000-0000-4000-8000-0000000000e2',
+const utilisateurFictif = ({ id, role, email }) => ({
+  id,
   aud: 'authenticated',
   role: 'authenticated',
-  email: 'gestionnaire@exemple.test',
+  email,
   app_metadata: { provider: 'email', role },
   user_metadata: {},
   created_at: '2026-01-01T00:00:00.000Z',
@@ -67,8 +74,8 @@ function repondre(reponse, statut, corps, enTetes = {}) {
 /** Utilisateur de GET /auth/v1/user (en-têtes CORS donnés pour un appel du navigateur). */
 function repondreUtilisateur(requete, reponse, imprevues, cors) {
   const jeton = (requete.headers.authorization ?? '').replace(/^Bearer /, '')
-  const role = ROLES_PAR_JETON.get(jeton)
-  if (role) return repondre(reponse, 200, utilisateurFictif(role), cors)
+  const compte = COMPTES_PAR_JETON.get(jeton)
+  if (compte) return repondre(reponse, 200, utilisateurFictif(compte), cors)
   imprevues.push('GET /auth/v1/user (jeton absent ou inconnu)')
   return repondre(reponse, 401, { code: 401, msg: 'Jeton absent ou inconnu du faux serveur' }, cors)
 }

@@ -19,8 +19,17 @@ export const NOM_COOKIE_SESSION = 'sb-127-auth-token'
  */
 export const ID_COMPTE_FICTIF = '00000000-0000-4000-8000-0000000000e2'
 
-/** Jeton d'accès opaque (sans forme JWT) que le faux serveur reconnaît pour ce rôle. */
+/** Jeton d'accès opaque (sans forme JWT) que le faux serveur reconnaît pour ce rôle (compte ID_COMPTE_FICTIF). */
 export const jetonFictif = (role: Role): string => `jeton-fictif-e2e-${role}`
+
+/**
+ * Compte syndic FICTIF d'un autre cabinet : UUID valable, absent de AJ_CABINETS_AUTORISES du job e2e-judiciaire. Le faux
+ * serveur le rend pour JETON_SYNDIC_HORS_LISTE ; acces.spec.ts s'en sert pour prouver le refus du layout du module (#1026).
+ */
+export const ID_COMPTE_HORS_LISTE = '00000000-0000-4000-8000-0000000000e3'
+
+/** Jeton d'accès opaque du compte syndic hors liste. */
+export const JETON_SYNDIC_HORS_LISTE = 'jeton-fictif-e2e-syndic-hors-liste'
 
 /** Jeton que le faux serveur ne reconnaît pas : 401, noté à son relevé. */
 export const JETON_INCONNU = 'jeton-inconnu-e2e'
