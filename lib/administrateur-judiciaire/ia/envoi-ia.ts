@@ -681,7 +681,10 @@ export async function posterIA(route: RouteIA, corps: Record<string, unknown>, o
   const repertoire = await repertoireDeLaBase()
   // Sans fenêtre, le refus d'avant (S7) : les choix gardés ne servent pas.
   const choix = new Map<string, ChoixNom>(confirmer ? (memoire ?? []) : [])
-  const tranches = new Map<string, ChoixNom>()
+  // Reprise n° 2 du contrôle adverse (m-1) : la mémoire ne garde que la graphie d'une ligne montrée, écrite telle quelle
+  // (sans `affiche`) ; les graphies qu'elle couvre et une forme décodée (« Pe&shy;tit » montré « Petit ») valaient
+  // ensuite pour un autre nom (« Marche » sous « La Marche ») ou pour le mot écrit en clair.
+  const montrees = new Map<string, ChoixNom>()
   const essai = essaisDe(corps, repertoire, nomsEcran)
   let preparation = preparer(essai, choix)
   if ('doutes' in preparation) {
@@ -691,16 +694,14 @@ export async function posterIA(route: RouteIA, corps: Record<string, unknown>, o
     if (signal?.aborted) throw annulation(signal)
     const fenetre = await attendre(confirmer(preparation.doutes, signal), signal)
     if (fenetre === null) throw new EnvoiAnnule()
-    for (const { ecrit, nomSeulement } of preparation.doutes) {
+    for (const { ecrit, affiche, nomSeulement } of preparation.doutes) {
       const choisi = fenetre.get(ecrit)
       if (choisi !== 'nom' && choisi !== 'ordinaire') continue
       // C3 : deux mots d'un même nom ne partent jamais en clair.
       if (nomSeulement && choisi !== 'nom') throw preparation.refus
-      // Le choix d'une ligne vaut pour les graphies qu'elle couvre (m-3).
-      for (const graphie of [ecrit, ...(preparation.rattachees.get(ecrit) ?? [])]) {
-        tranches.set(graphie, choisi)
-        choix.set(graphie, choisi)
-      }
+      if (affiche === undefined) montrees.set(ecrit, choisi)
+      // Le choix d'une ligne vaut, dans cet envoi, pour les graphies qu'elle couvre (m-3).
+      for (const graphie of [ecrit, ...(preparation.rattachees.get(ecrit) ?? [])]) choix.set(graphie, choisi)
     }
     preparation = preparer(essai, choix)
     // Un doute resté sans choix : rien ne part.
@@ -708,7 +709,7 @@ export async function posterIA(route: RouteIA, corps: Record<string, unknown>, o
   }
   const { corps: envoi, retablir } = preparation
   if (signal?.aborted) throw annulation(signal)
-  for (const [ecrit, choisi] of tranches) memoire?.set(ecrit, choisi)
+  for (const [ecrit, choisi] of montrees) memoire?.set(ecrit, choisi)
   const reponse = await fetch(ROUTES[route], {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

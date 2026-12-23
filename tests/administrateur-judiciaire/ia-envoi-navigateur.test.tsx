@@ -1454,6 +1454,24 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
     expect(appels.map(({ corps }) => corps.message)).toEqual(['Virement de Copropriétaire 1 le 12 juin.', 'Virement de Copropriétaire 1, vu le relevé.'])
   })
 
+  // Reprise n° 2 du contrôle adverse (m-1) : le choix d'une ligne vaut, dans l'envoi, pour les graphies qu'elle couvre ;
+  // la mémoire de la discussion les gardait aussi (« Marche » d'un autre nom, sous la ligne « La Marche »), et une graphie
+  // lue sous une forme encodée (« Pe&shy;tit » montré « Petit ») valait ensuite pour « Petit » écrit en clair.
+  it('reprise n° 2 du contrôle adverse (m-1) : la mémoire ne garde que la graphie montrée, écrite telle quelle — ni les graphies couvertes, ni une forme décodée', async () => {
+    await coproprietaire('cp11', 'Ondine Lamarche')
+    await coproprietaire('cp12', 'Yves Marche')
+    oublierNomsConnus()
+    espionnerFetch()
+    const memoire = new Map<string, ChoixNom>()
+    const confirmer = trancher('ordinaire')
+    await posterIA('agent', { agent: 'lea', message: 'Rappeler La Marche demain.' }, { confirmer, memoire })
+    await posterIA('agent', { agent: 'lea', message: 'Pe&shy;tit a appelé.' }, { confirmer, memoire })
+    expect([...memoire]).toEqual([['La Marche', 'ordinaire']])
+    await posterIA('agent', { agent: 'lea', message: 'Marche a appelé.' }, { confirmer, memoire })
+    await posterIA('agent', { agent: 'lea', message: 'Petit a appelé.' }, { confirmer, memoire })
+    expect(confirmer.mock.calls.map(([doutes]) => doutes.map(({ ecrit }) => ecrit))).toEqual([['La Marche'], ['Petit'], ['Marche'], ['Petit']])
+  })
+
   // Reprise n° 2 du contrôle adverse (m-5) : l'octet « %20 » d'une adresse web après le pseudonyme était lu comme « 1 % »
   // (« Copropriétaire 1%20P » n'était pas rétabli) ; avant lui, une espace était ajoutée (« SCI%20 Copropriétaire 1 »).
   it('reprise n° 2 du contrôle adverse (m-5) : suite écrite avec « %20 » — pseudonyme collé à l’octet, sans espace ajoutée, et rétabli', async () => {
