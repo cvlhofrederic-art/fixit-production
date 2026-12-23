@@ -73,6 +73,34 @@ function repondreUtilisateur(requete, reponse, imprevues, cors) {
   return repondre(reponse, 401, { code: 401, msg: 'Jeton absent ou inconnu du faux serveur' }, cors)
 }
 
+/**
+ * GET /auth/v1/user et son pré-vol OPTIONS. Rend false quand la requête n'est pas servie ici (pré-vol sans origine ou
+ * sans « Access-Control-Request-Method: GET ») : elle reçoit alors 404 et elle est notée, comme toute route inconnue.
+ */
+function servirUtilisateur(requete, reponse, methode, imprevues) {
+  // Sans en-tête Origin : appel du serveur Next. Avec : appel du navigateur, admis de l'origine des parcours seule.
+  const origine = requete.headers.origin
+  if (origine !== undefined && origine !== ORIGINE_PARCOURS) {
+    imprevues.push(`${methode} /auth/v1/user (origine inattendue)`)
+    repondre(reponse, 403, { code: 403, msg: 'Origine inconnue du faux serveur' })
+    return true
+  }
+  const cors = origine ? { 'Access-Control-Allow-Origin': ORIGINE_PARCOURS, Vary: 'Origin' } : {}
+  if (methode === 'GET') {
+    repondreUtilisateur(requete, reponse, imprevues, cors)
+    return true
+  }
+  if (!origine || requete.headers['access-control-request-method'] !== 'GET') return false
+  reponse.writeHead(204, {
+    ...cors,
+    'Access-Control-Allow-Methods': 'GET',
+    'Access-Control-Allow-Headers': EN_TETES_CLIENT_SUPABASE,
+    'Access-Control-Max-Age': '600',
+  })
+  reponse.end()
+  return true
+}
+
 export function creerFauxServeurAuth() {
   let imprevues = []
   return createServer((requete, reponse) => {
@@ -84,25 +112,8 @@ export function creerFauxServeurAuth() {
       imprevues = []
       return repondre(reponse, 200, { imprevues: releve })
     }
-    if ((methode === 'GET' || methode === 'OPTIONS') && chemin === '/auth/v1/user') {
-      // Sans en-tête Origin : appel du serveur Next. Avec : appel du navigateur, admis de l'origine des parcours seule.
-      const origine = requete.headers.origin
-      if (origine !== undefined && origine !== ORIGINE_PARCOURS) {
-        imprevues.push(`${methode} /auth/v1/user (origine inattendue)`)
-        return repondre(reponse, 403, { code: 403, msg: 'Origine inconnue du faux serveur' })
-      }
-      const cors = origine ? { 'Access-Control-Allow-Origin': ORIGINE_PARCOURS, Vary: 'Origin' } : {}
-      if (methode === 'GET') return repondreUtilisateur(requete, reponse, imprevues, cors)
-      if (origine && requete.headers['access-control-request-method'] === 'GET') {
-        reponse.writeHead(204, {
-          ...cors,
-          'Access-Control-Allow-Methods': 'GET',
-          'Access-Control-Allow-Headers': EN_TETES_CLIENT_SUPABASE,
-          'Access-Control-Max-Age': '600',
-        })
-        return reponse.end()
-      }
-    }
+    const routeUtilisateur = (methode === 'GET' || methode === 'OPTIONS') && chemin === '/auth/v1/user'
+    if (routeUtilisateur && servirUtilisateur(requete, reponse, methode, imprevues)) return
     imprevues.push(`${methode} ${chemin}`)
     return repondre(reponse, 404, { code: 404, msg: 'Route inconnue du faux serveur' })
   })
