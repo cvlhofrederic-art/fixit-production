@@ -534,7 +534,13 @@ describe('corpus des pseudonymes — fenêtre de confirmation, envoi réel', () 
       }
     }
     expect(echecs).toEqual([])
-  })
+    // Reprise n° 2 du contrôle adverse (m-6) : chaque forme refait jusqu'à deux envois réels avec la fenêtre. Mesuré seul
+    // le 23/12/2026, machine chargée : 6,0 à 7,2 s pour « A.B.C. Plomberie », 14,8 s au plus (« Ondine Kervaliec ») ;
+    // 35,3 s pour « A.B.C. Plomberie » quand une autre suite tournait en même temps, au-delà des 30 s par défaut. Garder
+    // le premier passage d'un envoi d'un essai à l'autre (`essaisDe`) n'y change rien (7,2 s contre 7,2 s) : délai
+    // relevé plutôt que travail réduit. Ce délai n'est pas une borne de durée : ce bloc n'en a pas (celle de l'essai
+    // « durée » ne compte que le bloc d'avant).
+  }, 120_000)
 
   // Reprise n° 2 du contrôle adverse (M3) : un mot collé lu par sa tête (« PIERRESTERVINOU » lu « Pierre ») désignait la
   // première fiche de ce prénom, et le rétablissement rendait le nom d’une autre personne.
