@@ -35,7 +35,8 @@ import type { ActionRapide, GroupeMenuNouveau } from '@/components/dashboard/nou
 import type { ModuleCherchable } from '@/lib/btp/recherche-modules'
 import type { Notification } from '@/lib/types'
 import {
-  abonnerDesignPro, cleDesignPro, definirCompteDesignPro, enregistrerDesignPro, lireDesignPro, oublierChoixDeLaPage,
+  abonnerDesignPro, cleDesignPro, definirCompteDesignPro, designAffiche, designFinalPermis, enregistrerDesignPro,
+  lireDesignPro, oublierChoixDeLaPage,
 } from '@/lib/design-pro/preference'
 import { EVENEMENT_STOCKAGE_RESTAURE } from '@/lib/storage-sync-evenement'
 
@@ -92,6 +93,28 @@ describe('préférence de design', () => {
     expect(lireDesignPro()).toBe('retro')
     localStorage.setItem(cleDesignPro(COMPTE_A), 'violet')
     expect(lireDesignPro()).toBe('nouveau')
+  })
+
+  it('design final (23/12/2026) : un choix du compte comme les autres, enregistré et relu', () => {
+    definirCompteDesignPro(COMPTE_A)
+    expect(enregistrerDesignPro('final')).toBe(true)
+    expect(localStorage.getItem(cleDesignPro(COMPTE_A))).toBe('final')
+    expect(lireDesignPro()).toBe('final')
+  })
+
+  it('design final affiché au seul super admin, dans l’espace société ; ailleurs, il vaut le nouveau design', () => {
+    expect(designFinalPermis('pro_societe', true)).toBe(true)
+    expect(designFinalPermis('pro_societe', false)).toBe(false)
+    // Règle n° 1 : l'espace artisan ne bouge pas, même pour le super admin.
+    expect(designFinalPermis('artisan', true)).toBe(false)
+    expect(designFinalPermis(undefined, true)).toBe(false)
+
+    expect(designAffiche('final', true)).toBe('final')
+    expect(designAffiche('final', false)).toBe('nouveau')
+    for (const permis of [true, false]) {
+      expect(designAffiche('nouveau', permis)).toBe('nouveau')
+      expect(designAffiche('retro', permis)).toBe('retro')
+    }
   })
 
   it('clé du compte suivie par le miroir user_storage (préfixe fixit_, identifiant du compte)', () => {
@@ -238,6 +261,35 @@ describe('carte « Design » de Mon profil', () => {
     fireEvent.click(screen.getByRole('radio', { name: /Rétro/ }))
     expect(screen.getByRole('radio', { name: /Rétro/ })).toBeChecked()
     expect(mocks.toastInfo).toHaveBeenCalledWith(expect.stringContaining('cette page seulement'))
+  })
+
+  it.each([
+    ['compte ordinaire de la société', 'pro_societe', null],
+    ['super admin dans l’espace artisan', 'artisan', '/admin/dashboard'],
+  ])('%s : le design final n’est pas proposé ; s’il est enregistré, c’est Nouveau qui est en vigueur et coché', (_cas, orgRole, lien) => {
+    mocks.lienAdmin = lien
+    localStorage.setItem(cleDesignPro(COMPTE_A), 'final')
+    render(<CarteDesign isPt={false} orgRole={orgRole} />)
+    expect(screen.getAllByRole('radio')).toHaveLength(2)
+    expect(screen.queryByRole('radio', { name: /Final/ })).toBeNull()
+    expect(screen.getByRole('radio', { name: /Nouveau/ })).toBeChecked()
+  })
+
+  it.each([
+    ['français', false, 'Visible de vous seul. Les écrans pas encore refaits gardent le design Nouveau.', /^Nouveau/],
+    ['portugais', true, 'Visível só para si. Os ecrãs ainda por refazer mantêm o design Novo.', /^Novo/],
+  ])('super admin dans l’espace société, %s : le design final se choisit et se quitte', (_langue, isPt, description, nouveau) => {
+    mocks.lienAdmin = '/admin/exit'
+    render(<CarteDesign isPt={isPt} orgRole="pro_societe" />)
+    const final = screen.getByRole('radio', { name: /^Final/ })
+    expect(screen.getByText(description)).toBeInTheDocument()
+    expect(final).not.toBeChecked()
+    fireEvent.click(final)
+    expect(localStorage.getItem(cleDesignPro(COMPTE_A))).toBe('final')
+    expect(final).toBeChecked()
+    fireEvent.click(screen.getByRole('radio', { name: nouveau }))
+    expect(localStorage.getItem(cleDesignPro(COMPTE_A))).toBe('nouveau')
+    expect(final).not.toBeChecked()
   })
 })
 

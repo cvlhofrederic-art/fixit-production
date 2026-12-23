@@ -23,7 +23,8 @@ import { useDashboardMessaging } from '@/hooks/useDashboardMessaging'
 import { useModulesConfig } from '@/hooks/useModulesConfig'
 import { useModuleCategories } from '@/hooks/useModuleCategories'
 import { useDesignPro } from '@/hooks/useDesignPro'
-import { definirCompteDesignPro } from '@/lib/design-pro/preference'
+import { definirCompteDesignPro, designAffiche, designFinalPermis } from '@/lib/design-pro/preference'
+import { lienPanneauAdmin } from '@/lib/auth/panneau-admin'
 import { executerActionRapide, libelleDuRole, sectionDuModuleSelonLeRole, useMenuNouveau } from '@/components/dashboard/nouveau/useMenuNouveau'
 import type { CreationDemandee, IdActionRapide } from '@/components/dashboard/nouveau/menu-nouveau'
 // Chargée avec la page, pas au premier clic : après un déploiement, un onglet ancien ne trouverait plus son code et
@@ -229,6 +230,8 @@ function DashboardPage() {
   /** Refus du serveur sur l'identité de la société d'un salarié invité : son message, à afficher en plein écran. */
   const [societeIndisponible, setSocieteIndisponible] = useState<string | null>(null)
   const [showAdminBtn, setShowAdminBtn] = useState(false)
+  // Super admin, sur son compte ou en « vue en tant que » (lib/auth/panneau-admin) : lui seul voit le design final.
+  const [superAdmin, setSuperAdmin] = useState(false)
   const [adminLoading, setAdminLoading] = useState(false)
   const [notifLoading, setNotifLoading] = useState(false)
   const [activePage, setActivePage] = useState(() => searchParams?.get('p') || 'home')
@@ -440,6 +443,7 @@ function DashboardPage() {
     if (!user) { router.push(`/${locale}/auth/login`); return }
     // Design choisi par ce compte (Mon profil) : connu avant que la coquille s'affiche (écran de chargement neutre).
     definirCompteDesignPro(user.id)
+    setSuperAdmin(lienPanneauAdmin(user.app_metadata) !== null)
 
     const role = user.app_metadata?.role || 'artisan'
     if (['pro_societe', 'pro_conciergerie', 'pro_gestionnaire'].includes(role)) {
@@ -909,13 +913,17 @@ function DashboardPage() {
   }, [convertDevisToFacture, navigateTo, artisan?.id, setSavedDocuments])
 
   // ── Design du tableau de bord : « nouveau » par défaut, « retro » = coquille V5 (choix dans Mon profil, 06/12/2026) ──
-  const [designPro] = useDesignPro()
+  const [choixDesign] = useDesignPro()
+  const designPro = designAffiche(choixDesign, designFinalPermis(orgRole, superAdmin))
+  // Design final (23/12/2026) : la coquille du nouveau design, avec les écrans déjà refaits d'après la maquette. Les
+  // autres écrans gardent le nouveau design.
+  const designFinal = designPro === 'final'
   const roleMenu = orgRole === 'pro_societe' ? 'pro_societe' : 'artisan'
   // Mêmes entrées, mêmes droits que le menu Rétro (menu-pro/menu-btp et menu-pro/menu-artisan).
   const menuNouveau = useMenuNouveau({
     orgRole: roleMenu, isPt, isModuleEnabled, enAttente: pendingBookings.length, nonLus: unreadMsgCount,
     isProGerant, proCanAccess, proCanWrite, categories: moduleCategories, salarieDeTerrain, espaceSalarie,
-    nouveauxDocuments: nouveauxDocumentsSalarie, definitionsModules: ALL_MODULES,
+    nouveauxDocuments: nouveauxDocumentsSalarie, definitionsModules: ALL_MODULES, designFinal,
   })
   const sectionDuModuleNouveau = useCallback((id: string) => sectionDuModuleSelonLeRole(roleMenu, id), [roleMenu])
   const lancerActionRapide = useCallback((id: IdActionRapide) => {
@@ -947,7 +955,7 @@ function DashboardPage() {
   // V5 layout applies to pro_societe AND artisan
   const isV5 = orgRole === 'pro_societe' || orgRole === 'artisan'
   // Nouveau design : menu noir, barre du haut et écrans repeints (design-nouveau.css). Rétro : la coquille V5 inchangée.
-  const nouveauDesign = isV5 && designPro === 'nouveau'
+  const nouveauDesign = isV5 && designPro !== 'retro'
   let classeRacine = 'h-screen flex flex-col overflow-hidden'
   if (isV5) classeRacine = nouveauDesign ? 'v5-app dn-app' : 'v5-app'
   // Voile du menu ouvert, seulement là où le menu s'ouvre par un ☰ : tiroir du nouveau design jusqu'à 900 px

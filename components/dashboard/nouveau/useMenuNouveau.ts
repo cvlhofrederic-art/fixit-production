@@ -4,6 +4,7 @@ import { useMemo } from 'react'
 import type { ModCategory } from '@/hooks/useModuleCategories'
 import { ROLE_LABELS, type ProTeamRole } from '@/lib/permissions'
 import { sectionDuModule } from '@/components/dashboard/menu-pro/menu-btp'
+import { nomsDuDesignFinal } from '@/components/dashboard/final/noms-menu'
 import { actionsRapides, menuDuNouveauDesign, type CreationDemandee, type IdActionRapide, type RoleMenu } from './menu-nouveau'
 
 interface ParametresMenuNouveau {
@@ -21,6 +22,8 @@ interface ParametresMenuNouveau {
   espaceSalarie: boolean
   nouveauxDocuments: number
   definitionsModules: ReadonlyArray<{ id: string; description: string }>
+  /** Design final de la société BTP : mêmes entrées, avec les noms français de sa maquette. */
+  designFinal?: boolean
 }
 
 /**
@@ -30,19 +33,20 @@ interface ParametresMenuNouveau {
 export function useMenuNouveau(p: ParametresMenuNouveau) {
   const {
     orgRole, isPt, isModuleEnabled, enAttente, nonLus, isProGerant, proCanAccess, proCanWrite, categories,
-    salarieDeTerrain, espaceSalarie, nouveauxDocuments, definitionsModules,
+    salarieDeTerrain, espaceSalarie, nouveauxDocuments, definitionsModules, designFinal = false,
   } = p
   return useMemo(() => {
-    const menu = menuDuNouveauDesign({
+    const menuActuel = menuDuNouveauDesign({
       orgRole, isPt, isModuleEnabled, enAttente, nonLus, isProGerant, proCanAccess, categories, salarieDeTerrain,
       espaceSalarie, nouveauxDocuments, definitionsModules,
     })
+    const menu = designFinal ? nomsDuDesignFinal(menuActuel, isPt) : menuActuel
     // Un artisan et un gérant créent librement ; un salarié, seulement là où la matrice lui donne l'écriture.
     const peutModifier = (module: string) => orgRole !== 'pro_societe' || isProGerant || proCanWrite(module)
     return { ...menu, actions: actionsRapides(orgRole, isPt, menu.groupes, peutModifier) }
   }, [
     orgRole, isPt, isModuleEnabled, enAttente, nonLus, isProGerant, proCanAccess, proCanWrite, categories,
-    salarieDeTerrain, espaceSalarie, nouveauxDocuments, definitionsModules,
+    salarieDeTerrain, espaceSalarie, nouveauxDocuments, definitionsModules, designFinal,
   ])
 }
 

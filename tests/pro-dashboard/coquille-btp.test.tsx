@@ -993,6 +993,25 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
     expect(retro.querySelector('[data-dynamique*="EnTeteNouveau"]')).toBeNull()
   })
 
+  // Design final (23/12/2026) : la coquille du nouveau design, avec les noms de la maquette dans le menu.
+  const nomsDuMenu = () => ((proprietesRecues(mocks.etat, 'MenuNouveau')?.groupes ?? []) as GroupeMenuNouveau[])
+    .flatMap((groupe) => [groupe.nom, ...groupe.entrees.map((entree) => entree.libelle)])
+
+  it.each([
+    ['super admin en vue BTP', 'pro_societe', DEMONSTRATION, true],
+    ['compte ordinaire de la société', 'pro_societe', {}, false],
+    // Règle n° 1 : l'espace artisan garde son menu, même pour le super admin.
+    ['super admin en vue artisan', 'artisan', DEMONSTRATION, false],
+  ] as const)('design final enregistré, %s : coquille du nouveau design, noms de la maquette au seul super admin de l’espace société', async (_cas, role, metadonnees, final) => {
+    mocks.useModuleCategories.mockReturnValue({ categories: [{ ...rubrique('cat-pilotage', ['home', 'revenus']), name: 'Pilotage' }], setCategories: () => {} })
+    choisirDesign('final')
+    const { container } = await ouvrir(utilisateur(role, metadonnees))
+    expect(container.querySelector('#artisan-dashboard-v5')?.className).toBe('v5-app dn-app')
+    expect(container.querySelector('[data-dynamique*="V5Sidebar"]')).toBeNull()
+    expect(nomsDuMenu().includes('Gestion')).toBe(final)
+    expect(nomsDuMenu().includes('Recettes')).toBe(final)
+  })
+
   it('le choix fait dans Mon profil s’applique tout de suite, sans recharger la page', async () => {
     const { container } = await ouvrir(utilisateur('pro_societe'))
     act(() => { enregistrerDesignPro('retro') })
