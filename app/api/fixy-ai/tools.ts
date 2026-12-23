@@ -285,8 +285,10 @@ export const TOOLS: Record<string, ToolDef> = {
     requiresConfirmation: false,
     execute: async (p, artisanId) => {
       // 1. Read current dayServices from bio marker
-      const { data: artisan } = await supabaseAdmin
+      const { data: artisan, error: ficheIllisible } = await supabaseAdmin
         .from('profiles_artisan').select('bio').eq('id', artisanId).single()
+      // Sans elle, l'écriture (5) effacerait la présentation et les prestations des autres jours.
+      if (ficheIllisible) return { success: false, detail: `Erreur : ${ficheIllisible.message}` }
 
       let dayServices: Record<string, string[]> = {}
       if (artisan?.bio) {
@@ -305,8 +307,9 @@ export const TOOLS: Record<string, ToolDef> = {
       // 2. Resolve "all" for service_ids
       let serviceIds: string[]
       if (p.service_ids === 'all') {
-        const { data: allSvc } = await supabaseAdmin
+        const { data: allSvc, error } = await supabaseAdmin
           .from('services').select('id').eq('artisan_id', artisanId).eq('active', true)
+        if (error) return { success: false, detail: `Erreur : ${error.message}` }
         serviceIds = (allSvc || []).map(s => s.id)
       } else {
         serviceIds = Array.isArray(p.service_ids) ? p.service_ids.map(String) : [String(p.service_ids)]
@@ -315,12 +318,14 @@ export const TOOLS: Record<string, ToolDef> = {
       // 3. Resolve "all" for days
       let days: number[]
       if (p.day_of_week === 'all') {
-        const { data: avail } = await supabaseAdmin
+        const { data: avail, error } = await supabaseAdmin
           .from('availability').select('day_of_week').eq('artisan_id', artisanId).eq('is_available', true)
+        if (error) return { success: false, detail: `Erreur : ${error.message}` }
         days = (avail || []).map(a => a.day_of_week)
       } else {
-        days = [Number(p.day_of_week)]
+        days = joursDemandes(p.day_of_week)
       }
+      if (days.length === 0) return { success: false, detail: p.day_of_week === 'all' ? 'Aucun jour ouvert.' : 'Jour non reconnu.' }
 
       // 4. Apply mode
       const mode = String(p.mode || 'set')
@@ -340,7 +345,8 @@ export const TOOLS: Record<string, ToolDef> = {
       const cleanBio = (artisan?.bio || '').replace(/\s*<!--DS:[\s\S]*?-->/, '').trim()
       const hasConfig = Object.values(dayServices).some(arr => arr.length > 0)
       const marker = hasConfig ? ` <!--DS:${JSON.stringify(dayServices)}-->` : ''
-      await supabaseAdmin.from('profiles_artisan').update({ bio: `${cleanBio}${marker}` }).eq('id', artisanId)
+      const { error } = await supabaseAdmin.from('profiles_artisan').update({ bio: `${cleanBio}${marker}` }).eq('id', artisanId)
+      if (error) return { success: false, detail: `Erreur : ${error.message}` }
 
       return {
         success: true,

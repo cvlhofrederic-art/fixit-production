@@ -301,3 +301,44 @@ describe('horaires : seule la plage RDV du jour change', () => {
     expect(etat.tables.availability).toEqual([plage(6, 'rdv', false)])
   })
 })
+
+// Les prestations d'un jour sont rangées à la fin de la présentation. L'échec de la lecture n'était pas regardé : Fixy
+// réécrivait une présentation vide et le seul jour demandé, puis annonçait une réussite (relevé du 23/12/2026).
+describe('link_services_to_days : rien d’effacé, rien d’annoncé à tort', () => {
+  const presentation = () => etat.tables.profiles_artisan[0].bio
+  const lier = (params: Record<string, unknown> = {}) =>
+    TOOLS.link_services_to_days.execute({ day_of_week: 3, service_ids: ['s-fourchette'], mode: 'set', ...params }, FICHE)
+
+  beforeEach(() => {
+    etat.tables.profiles_artisan = [{ id: FICHE, user_id: ARTISAN.id, bio: 'Élagage et jardins. <!--DS:{"2":["s-unique"]}-->' }]
+    etat.tables.availability = [{ id: 'rdv-1', artisan_id: FICHE, day_of_week: 1, slot_type: 'rdv', is_available: true }]
+  })
+
+  it('« le mercredi, seulement l’élagage » : la présentation et les autres jours restent', async () => {
+    expect((await lier()).success).toBe(true)
+    expect(presentation()).toBe('Élagage et jardins. <!--DS:{"2":["s-unique"],"3":["s-fourchette"]}-->')
+  })
+
+  it.each<[string, Record<string, unknown>]>([
+    ['profiles_artisan', {}],
+    ['services', { service_ids: 'all' }],
+    ['availability', { day_of_week: 'all' }],
+  ])('%s illisible : l’erreur est rendue, rien n’est écrit', async (table, params) => {
+    etat.pannes.set(table, 1)
+    const { success, detail } = await lier(params)
+    expect(success).toBe(false)
+    expect(detail).toContain('statement timeout')
+    expect(etat.ecritures).toEqual([])
+  })
+
+  it('écriture refusée : l’erreur est rendue', async () => {
+    etat.colonnesAbsentes.add('profiles_artisan.bio')
+    expect((await lier()).success).toBe(false)
+  })
+
+  it.each([['samedi', 'Jour non reconnu.'], [null, 'Jour non reconnu.'], ['all', 'Aucun jour ouvert.']])('jour « %s », aucun jour ouvert : refusé, rien n’est écrit', async (jour, motif) => {
+    etat.tables.availability = []
+    expect(await lier({ day_of_week: jour })).toEqual({ success: false, detail: motif })
+    expect(etat.ecritures).toEqual([])
+  })
+})
