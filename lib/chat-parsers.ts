@@ -334,7 +334,7 @@ const HEURE_ECRITE = /\d{1,2}(?:\s?h\s?|:)\d{2}(?!\d|\s{0,3}(?:€|euro))/gi
 // (« T3 1 250 € », « 12/11 1 250 € »). Sinon, seul le dernier groupe compte, comme avant le 18/12/2026 : après un
 // nombre seul (« 06 12 34 56 78 250 € »), une lettre collée au premier groupe (« T2 180 € ») ou une autre ponctuation
 // (« [1 250 €] »). Limite connue, en français : un téléphone collé à un signe (« tel:912 345 678 250€ ») se lit
-// 345 678 250 (en portugais, telephoneEnVirgule l'écarte).
+// 345 678 250 (en portugais, numeroEnVirgule l'écarte).
 const MONTANT_GROUPE = /(?:^|[(:=«"']|\D[\s,]|[^\s\d]\d{1,4}\s)(\d{1,3}(?:[ \u00A0\u202F\u2009]\d{3}){1,2}(?:[.,]\d{1,2})?)\s{0,3}(?:€|euro)/i
 // Nombre sans espace (« 150 », « 12,50 », « 12.50 », « 1.250,50 », « 1.250.000 ») suivi de « € » ou d'un mot qui
 // commence par « euro » (comme avant : « 12 Europa Park 250 € » donne 12). Il ne commence pas juste après un chiffre,
@@ -348,13 +348,13 @@ const MONTANT_SIMPLE = /(?:^|[^\d.,/-]|\D[,.])(\d{1,9}(?:[.,]\d{1,3}){0,3})\s{0,
  * Montant dicté (« 150 € », « 150,50€ », « 1 250 euros », « 1.250,50 € »), lu par montantPositif
  * (lib/devis-prerempli.ts) ; aucun sinon. Le premier du message ; pour un même « € », la lecture à groupes de milliers
  * (« 1 250 € » : 1 250 et non 250). En portugais, un téléphone suivi du montant devient d'abord une virgule
- * (telephoneEnVirgule), puis la morada est retirée : son numéro ne s'ajoute pas au montant
+ * (numeroEnVirgule), puis la morada est retirée : son numéro ne s'ajoute pas au montant
  * (« na Rua das Flores 12 250€ »), et un montant collé qui n'est pas celui du message part avec elle (montantDouteux).
  * Avant le 18/12/2026, le séparateur de milliers coupait le nombre : « 1.250 € » et
  * « 1 250 € » donnaient 250 €.
  */
 export function parseAmount(text: string, langue: LangueMessage = 'fr'): number | null {
-  const texte = langue === 'pt' ? telephoneEnVirgule(text, langue) : text
+  const texte = langue === 'pt' ? numeroEnVirgule(text, langue) : text
   const morada = langue === 'pt' ? moradaPtTrecho(texte) : null
   const sansMorada = morada ? `${texte.slice(0, morada.inicio)} ${texte.slice(morada.fim)}` : texte
   const reste = sansMorada.replaceAll(HEURE_ECRITE, ' ').trim()
@@ -378,7 +378,7 @@ const FIN_MORADA_PT = new Set([
 const DIA_SEMANA_PT = /^(?:(?:segunda|ter[çc]a|quarta|quinta|sexta)(?:-feira)?|s[áa]bado|domingo)$/
 // Montant qui commence au mot lu : « € », ou un nombre suivi de « € » ou de « euro(s) » (« 250€ », « 1.250 euros ») ;
 // « Euro » seul n'en est pas un (« Rua do Euro 2004 »). À groupes de milliers (« 1 250 € »), il est lu après un téléphone
-// (telephoneEnVirgule), dès le premier mot de l'adresse française (adresseFr) et, dans la morada, s'il est annoncé
+// (numeroEnVirgule), dès le premier mot de l'adresse française (adresseFr) et, dans la morada, s'il est annoncé
 // (avantMontant : « Rua das Flores 12 1 250 € », numéro 12, montant 1 250).
 const DEBUT_MONTANT = /^(?:€|\d[\d.,]{0,12}\s{0,3}(?:€|euros?(?![a-zà-ÿ])))/i
 const DEBUT_MONTANT_GROUPE = /^\d{1,3}(?:[ \u00A0\u202F\u2009]\d{3}){1,2}(?:[.,]\d{1,2})?\s{0,3}(?:€|euros?(?![a-zà-ÿ]))/i
@@ -430,7 +430,7 @@ const AVANT_NIF = /(?:nif|contribuinte)\D{0,5}$/i
  * et rien ne dit lequel est le bon. Limite : la lecture reste alors celle qu'on aurait sans ce traitement, parfois fausse
  * (« na Rua das Flores 250 912 345 678 250 € » se lit 345 678 250 €).
  */
-function telephoneEnVirgule(texte: string, langue: LangueMessage): string {
+function numeroEnVirgule(texte: string, langue: LangueMessage): string {
   const fenetres: { debut: number; fin: number; ambigue: boolean }[] = []
   const recherche = new RegExp(TELEPHONE[langue])
   for (let m = recherche.exec(texte); m; m = recherche.exec(texte)) {
@@ -576,7 +576,7 @@ function montantEn(texte: string, i: number, intitules: ReadonlySet<string>): bo
 
 /**
  * Un montant suit la position i, séparé d'elle par des intitulés et de la ponctuation au plus. En portugais, où la virgule
- * de telephoneEnVirgule change aussi le montant lu, il ne doit pas être douteux.
+ * de numeroEnVirgule change aussi le montant lu, il ne doit pas être douteux.
  */
 function montantSuit(texte: string, i: number, langue: LangueMessage): boolean {
   const intitules = langue === 'pt' ? INTITULES_MONTANT_PT : INTITULES_MONTANT_FR
@@ -622,9 +622,9 @@ function adresseFr(text: string): string | null {
   return null
 }
 
-/** Adresse dictée ; un téléphone suivi du montant n'y entre pas (telephoneEnVirgule). */
+/** Adresse dictée ; un téléphone suivi du montant n'y entre pas (numeroEnVirgule). */
 export function parseAddress(text: string, langue: LangueMessage = 'fr'): string | null {
-  const texte = telephoneEnVirgule(text, langue)
+  const texte = numeroEnVirgule(text, langue)
   if (langue === 'pt') return moradaPtTrecho(texte)?.valor ?? null
   return adresseFr(texte)
 }
