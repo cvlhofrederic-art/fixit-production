@@ -648,7 +648,9 @@ export const FIXES: ReadonlyArray<{ quoi: string; texte: string; envoye: string 
   { quoi: 'prestataire d’un seul mot qui est aussi le nom de famille d’une copropriétaire : pas remplacé, refus', texte: 'Petit a payé ses charges du 2e trimestre', envoye: null },
   { quoi: 'prestataire d’un seul mot, écrit comme dans sa fiche au milieu d’une phrase', texte: 'Le contrat Orange est à renégocier', envoye: 'Le contrat Prestataire 1 est à renégocier' },
   // Reprise n° 4 du 23/12/2026. Une règle par texte : une règle retirée fait échouer le sien.
-  { quoi: 'prestataire d’un seul mot payé par virement sous sa raison sociale (« KONE SA ») : la même entreprise, il reste remplacé', texte: 'Le contrat Kone arrive à échéance ; KONE SA a été payé.', envoye: 'Le contrat Prestataire 1 arrive à échéance ; Personne 1 a été payé.' },
+  // Reprise n° 5 du 23/12/2026 : attente remise à celle d'avant la reprise n° 4 (refus). Le payeur « KONE SA » porte le mot
+  // du prestataire : doute. Le lever ferait réécrire un mot ordinaire (« Total HT » avec un payeur « TOTAL SA »).
+  { quoi: 'prestataire d’un seul mot payé par virement sous sa raison sociale (« KONE SA ») : le mot est aussi celui d’un payeur, doute, refus', texte: 'Le contrat Kone arrive à échéance ; KONE SA a été payé.', envoye: null },
   { quoi: 'civilité devant un nom écrit avec une entité : la personne citée ne cache pas le début du nom', texte: 'Relance de Mme Tr&eacute;guidel reçue', envoye: null },
   { quoi: 'civilité devant un nom écrit avec un échappement', texte: String.raw`M. M\u00e9dard doit 3 000 €`, envoye: null },
   { quoi: 'civilité devant un nom coupé par une balise', texte: 'Mme Ker<b>valiec</b> a écrit', envoye: null },
@@ -1041,3 +1043,161 @@ const REPERE = 'zqzqz'
 
 /** Phrase entière, serrée, que le rétablissement doit rendre pour cette forme posée par `phrase` (I2 : égalité, pas inclusion). */
 export const retabliAttendu = (phrase: (nom: string) => string, forme: Forme): string => serrer(phrase(REPERE)).replace(REPERE, forme.rend)
+
+/**
+ * Reprise n° 5 du 23/12/2026 : fiches de personne qui ne montrent pas sûrement leur nom de famille, que la reprise n° 4
+ * lisait comme sûres. Une civilité ou une initiale collée au nom sans point ni espace (« M.MARTIN PAUL ») n'est pas une
+ * initiale ; une mention ou un mot voisin écrit en capitales (« LOT 12 », « (USUFRUITIER) », « née KERVALIEC ») ne dit
+ * pas quel mot est le nom de famille. Chaque fiche est essayée seule dans sa base : le mot cité seul (`mot`, un prénom
+ * courant qui peut être le nom de famille) fait refuser l'envoi, à chaque place et en clé d'objet.
+ */
+export const FICHES_SANS_INDICE: ReadonlyArray<{ fiche: string; mot: string; quoi: string }> = [
+  { fiche: 'M.MARTIN PAUL', mot: 'Martin', quoi: 'civilité collée au nom, tout en capitales' },
+  { fiche: 'M.MARTIN Paul', mot: 'Martin', quoi: 'civilité collée au nom en capitales, prénom en minuscules' },
+  { fiche: 'A.MARTIN PAUL', mot: 'Martin', quoi: 'initiale collée au nom, tout en capitales' },
+  { fiche: 'J.P.MARTIN Paul', mot: 'Martin', quoi: 'deux initiales collées au nom' },
+  { fiche: 'M.BERNARD THOMAS', mot: 'Bernard', quoi: 'civilité collée au nom, deux prénoms courants' },
+  { fiche: 'Paul Martin - LOT 12', mot: 'Martin', quoi: 'mention de lot en capitales après un tiret' },
+  { fiche: 'Martin Paul (LOT 12)', mot: 'Martin', quoi: 'mention de lot en capitales entre parenthèses' },
+  { fiche: 'Paul Martin (USUFRUITIER)', mot: 'Martin', quoi: 'qualité en capitales entre parenthèses' },
+  { fiche: 'Paul Martin BAT A', mot: 'Martin', quoi: 'bâtiment en capitales après le nom' },
+  { fiche: 'Nathalie Martin née KERVALIEC', mot: 'Martin', quoi: 'nom de naissance en capitales' },
+  { fiche: 'Paul MARTIN et Marie Thomas', mot: 'Thomas', quoi: 'deux personnes, la première avec son nom en capitales' },
+  { fiche: 'M. MARTIN née Thomas', mot: 'Thomas', quoi: 'nom de naissance en minuscules après un nom en capitales' },
+]
+
+/**
+ * Reprise n° 5 : mot d'un lot écrit dans une fiche (« LOT 12 », « BAT A », « APPT 3 ») ; il ne bloque plus seul quand
+ * il est suivi d'un numéro ou d'une lettre seule partout où la fiche l'écrit et que la fiche a deux autres mots pleins.
+ * `refus` : null si le texte part intact, sinon les mots en cause.
+ */
+export const MENTIONS_DE_LOT: ReadonlyArray<{ fiche: string; texte: string; refus: readonly string[] | null }> = [
+  { fiche: 'Paul Bernard - LOT 12', texte: 'Relancer le lot 4 avant jeudi.', refus: null },
+  { fiche: 'Paul Bernard - LOT 12', texte: 'Charges du LOT 7 : 1 200 €.', refus: null },
+  { fiche: 'Paul Martin BAT A', texte: 'Accès au bat A par la cour.', refus: null },
+  { fiche: 'Paul Martin APPT 3', texte: 'L’appt 3 est vide.', refus: null },
+  { fiche: 'Erwan Kerbrat (Bât. B, lot n° 4)', texte: 'Le bât. C est en travaux.', refus: null },
+  // Témoins : le mot qui est aussi écrit comme un nom, ou à qui il manque deux autres mots pleins, reste un mot du nom.
+  { fiche: 'Paul Lot', texte: 'Lot a payé ses charges.', refus: ['Lot'] },
+  { fiche: 'Paul Lot - lot 12', texte: 'Lot a payé ses charges.', refus: ['Lot'] },
+  { fiche: 'Paul Lot 12', texte: 'Lot a payé ses charges.', refus: ['Lot'] },
+  { fiche: 'Paul Bernard - LOT 12', texte: 'Bernard a payé ses charges.', refus: ['Bernard'] },
+]
+
+/**
+ * Reprise n° 5 : prestataire d'un seul mot et payeur d'un relevé qui porte le même mot (même entreprise avec sa forme
+ * juridique, ou personne). Le mot est aussi celui d'un nom de la base qui n'est pas ce prestataire : doute, il n'est pas
+ * remplacé et l'envoi est refusé — jamais « Prestataire 1 HT ». La reprise n° 4 le remplaçait quand le payeur n'avait
+ * qu'un mot hors forme juridique et métier : un mot ordinaire (« Total », « Orange ») était réécrit.
+ */
+export const PRESTATAIRES_PAYES: ReadonlyArray<{ prestataire: string; payeur: string; texte: string }> = [
+  { prestataire: 'Total', payeur: 'TOTAL SA', texte: 'Total HT : 3 330,00 €' },
+  { prestataire: 'Total', payeur: 'TOTAL ENERGIES', texte: 'Total HT : 3 330,00 €' },
+  { prestataire: 'Total', payeur: 'TOTAL', texte: 'Total HT : 3 330,00 €' },
+  { prestataire: 'Total', payeur: 'TOTAL SA', texte: 'Total des charges : 1 200 €' },
+  { prestataire: 'Total', payeur: 'TOTAL ENERGIES', texte: 'Total des charges : 1 200 €' },
+  { prestataire: 'Total', payeur: 'TOTAL', texte: 'Total des charges : 1 200 €' },
+  { prestataire: 'Orange', payeur: 'ORANGE SA', texte: 'Orange vif pour la porte du hall.' },
+  { prestataire: 'Orange', payeur: 'ORANGE', texte: 'Orange vif pour la porte du hall.' },
+  { prestataire: 'Petit', payeur: 'PETIT J', texte: 'Petit a payé ses charges.' },
+  { prestataire: 'Durand', payeur: 'DURAND', texte: 'Durand a payé ses charges.' },
+  { prestataire: 'Kone', payeur: 'KONE SA', texte: 'Le contrat Kone arrive à échéance.' },
+]
+
+/**
+ * Reprise n° 5 (point P1-g, L14) : `lireNomsConnus` lit TOUTE la base du cabinet, sans filtre par copropriété —
+ * copropriétaires, payeurs, contacts et équipe de toutes les copropriétés font un seul répertoire. Base « cabinet » : les
+ * deux cents noms de famille les plus portés en France, chacun avec un prénom courant, en fiches « Prénom Nom » ; dix
+ * prestataires et trois personnes de l'équipe. Aucune de ces personnes n'existe : noms et prénoms sont tirés de listes de
+ * fréquence, appariés dans l'ordre (« ~ » relie les deux mots d'un nom).
+ */
+const FAMILLES_CABINET = `Martin Bernard Thomas Petit Robert Richard Durand Dubois Moreau Laurent Simon Michel Lefebvre Leroy Roux David Bertrand Morel Fournier Girard
+Bonnet Dupont Lambert Fontaine Rousseau Vincent Muller Lefèvre Faure André Mercier Blanc Guérin Boyer Garnier Chevalier François Legrand Gauthier Garcia
+Perrin Robin Clément Morin Nicolas Henry Roussel Mathieu Gautier Masson Marchand Duval Denis Dumont Marie Lemaire Noël Meyer Dufour Meunier Brun Blanchard
+Giraud Joly Rivière Lucas Brunet Gaillard Barbier Arnaud Martinez Gérard Roche Renard Schmitt Roy Leroux Colin Vidal Caron Picard Roger Fabre Aubert Lemoine
+Renaud Dumas Lacroix Olivier Philippe Bourgeois Pierre Benoît Rey Leclerc Payet Rolland Leclercq Guillaume Lecomte Lopez Jean Dupuy Guillot Hubert Berger
+Carpentier Sanchez Dupuis Moulin Louis Deschamps Huet Vasseur Perez Boucher Fleury Royer Klein Jacquet Adam Paris Poirier Marty Aubry Guyot Carré Charles
+Renault Charpentier Ménard Maillard Baron Bertin Bailly Hervé Schneider Fernandez Le~Gall Collet Léger Bouvier Julien Prévost Millet Perrot Daniel Le~Roux
+Cousin Germain Breton Besson Langlois Rémy Le~Goff Pelletier Lévêque Perrier Leblanc Barré Lebrun Marchal Weber Mallet Hamon Boulanger Jacob Monnier Michaud
+Rodriguez Guichard Gillet Étienne Grondin Poulain Tessier Chevallier Collin Chauvin Da~Silva Bouchet Gay Lemaître Bénard Maréchal Humbert Reynaud Antoine
+Hoarau Perret Barthélemy Cordier Pichon Lejeune Gilbert Lamy Delaunay Pasquier Carlier Laporte`.split(/\s+/).map((famille) => famille.replace('~', ' '))
+const PRENOMS_CABINET_F = 'Nathalie Isabelle Sylvie Catherine Martine Christine Françoise Valérie Sandrine Stéphanie Véronique Sophie Céline Chantal Patricia Anne Brigitte Julie Monique Aurélie Nicole Laurence Annie Émilie Dominique Virginie Corinne Élodie Christiane Caroline'.split(' ')
+const PRENOMS_CABINET_H = 'Jean Philippe Michel Alain Patrick Nicolas Christophe Pierre Christian Éric Frédéric Laurent Stéphane David Pascal Daniel Sébastien Julien Thierry Olivier Bernard Thomas Alexandre Gérard Didier Dominique Vincent François Bruno Guillaume'.split(' ')
+
+export const NOMS_CABINET: NomsConnus = {
+  coproprietaires: FAMILLES_CABINET.map((famille, i) => `${(i % 2 ? PRENOMS_CABINET_F : PRENOMS_CABINET_H)[i % PRENOMS_CABINET_F.length]} ${famille}`),
+  prestataires: ['Otis SAS', 'Kone', 'EDF', 'Veolia', 'Atlantic Plomberie SARL', 'Net Hall Propreté', 'Dalkia', 'Ista', 'Proxiserve', 'Serrurerie Express 92'],
+  personnes: ['Claire Moreau', 'Marc Delorme', 'Julien Perrot'],
+  complets: [],
+  proteges: ['Résidence Les Tilleuls', 'Résidence du Parc', 'Nantes', 'Tribunal judiciaire de Nantes'],
+}
+
+/** Textes courants d'un administrateur provisoire (procès-verbal, courriel, devis) : aucun ne cite une personne. */
+export const PHRASES_CABINET: readonly string[] = [
+  'Procès-verbal de l’assemblée générale du 12 mars 2026. Les copropriétaires présents ou représentés totalisent 6 240 tantièmes sur 10 000.', 'L’assemblée décide de faire réaliser les travaux de ravalement de la façade sur rue, pour un budget de 84 000 € TTC.',
+  'Le conseil syndical est autorisé à choisir l’entreprise dans la limite de ce budget.', 'La porte du hall sera remplacée par une porte vitrée avec contrôle d’accès.',
+  'Le grand portail côté cour reste à la charge du bâtiment B.', 'Résolution adoptée à la majorité de l’article 25.',
+  'Monsieur le Maire a été informé de l’arrêté de péril.', 'Le président de séance clôt la séance à 20 h 45.',
+  'Le bon de commande sera signé par l’administrateur provisoire.', 'La salle de réunion a été mise à disposition par la mairie.',
+  'Les petits travaux d’entretien courant seront confiés au gardien.', 'Le blanc des menuiseries sera conservé.',
+  'Le tribunal judiciaire de Nantes a désigné l’administrateur provisoire par ordonnance du 2 février 2026.', 'La Cour d’appel de Rennes a confirmé l’ordonnance.',
+  'Les copropriétaires débiteurs seront relancés par lettre recommandée avec accusé de réception.', 'Le fonds de travaux est fixé à 5 % du budget prévisionnel.',
+  'Questions diverses : stationnement des vélos dans la cour, bruit des pompes à chaleur.', 'Le budget prévisionnel 2027 est adopté à l’unanimité des voix exprimées.',
+  'La toiture terrasse du bâtiment A présente des infiltrations au droit des relevés d’étanchéité.', 'Le gros œuvre n’est pas concerné par ces désordres.',
+  'La place de parking n° 14 est attribuée au lot 32.', 'Le local poubelles sera repeint en blanc.',
+  'Bonjour,\nSuite à notre échange téléphonique, je vous adresse le devis de remplacement de la porte du garage.\nCordialement', 'Monsieur,\nVotre compte présente un solde débiteur de 1 230,50 €. Je vous remercie de bien vouloir régulariser.\nVeuillez agréer, Monsieur, mes salutations distinguées.',
+  'Merci pour votre retour. Je reste à votre disposition pour tout complément. Bonne journée.', 'La fuite provient du petit local technique au sous-sol.',
+  'Le plombier passera mardi matin entre 8 h et 10 h.', 'Pouvez-vous me transmettre l’attestation d’assurance de votre locataire ?',
+  'Je vous informe que la coupure d’eau est prévue le 14 janvier de 9 h à 12 h.', 'Le chauffage collectif sera remis en route le 15 octobre.',
+  'Les charges du deuxième trimestre sont appelées pour le 1er avril.', 'Je vous prie de trouver ci-joint la convocation à l’assemblée générale.',
+  'Le Maire de Nantes a répondu à notre courrier.', 'Bonjour,\nLa porte du parking reste bloquée en position ouverte.\nMerci d’intervenir rapidement.',
+  'Objet : Relance – charges impayées du lot 12', 'Le gardien signale une odeur de gaz dans la cage d’escalier B.',
+  'Nous avons bien reçu le jugement du tribunal de commerce.', 'Le blanc de la façade est noirci par la pollution.',
+  'Je suis absent du 23 au 27 décembre ; en cas d’urgence, appelez le standard.', 'Pouvez-vous vérifier le grand livre de l’exercice 2025 ?',
+  'Le bon de livraison n’a pas été signé.', 'La cour est inondée après les orages de la nuit.',
+  'Merci de faire le nécessaire auprès de l’assureur de l’immeuble.', 'Devis n° D-2026-0412 — Remplacement de la porte d’entrée de l’immeuble',
+  'Fourniture et pose d’une porte en acier laqué blanc, serrure 3 points : 2 350,00 € HT', 'Main-d’œuvre : 2 techniciens, 1 journée : 980,00 € HT',
+  'Total HT : 3 330,00 € — TVA 10 % : 333,00 € — Total TTC : 3 663,00 €', 'Conditions : acompte de 30 % à la commande, solde à la réception des travaux.',
+  'Validité du devis : 3 mois.', 'Reprise des enduits en pied de façade, côté cour.',
+  'Le grand escalier sera protégé pendant la durée des travaux.', 'Remplacement du groupe de ventilation (VMC) en toiture terrasse.',
+  'Nettoyage du chantier et évacuation des gravats.', 'Fourniture d’un petit ballon d’eau chaude de 50 litres.',
+  'Peinture des portes palières, finition satinée blanc cassé.', 'Option : remplacement de la porte du local poubelles.',
+  'Déplacement et mise en sécurité : 120,00 € HT.', 'Recherche de fuite par caméra thermique.',
+  'Remise en état de la cour : dépose des pavés descellés et repose sur lit de sable.', 'Garantie décennale : contrat n° 1234567.',
+]
+
+/** Phrases de devis et de procès-verbal qui portent un mot courant qui est aussi un nom de famille répandu. */
+export const MOTS_COURANTS_CABINET: readonly string[] = [
+  'Pose de carrelage : 15 mètres carrés à 45 € le m².', 'Un léger affaissement du plancher est constaté au 2e étage.',
+  'Boucher les fissures avec un mortier de réparation.', 'Enduit de finition brun clair, deux couches.',
+  'Le marchand de biens a acquis le lot 14.', 'Le tribunal judiciaire de Paris est saisi.',
+  'Accès au parking barré pendant les travaux.', 'Le berger allemand du 3e aboie la nuit.',
+  'Le compteur divisionnaire est posé sous la fontaine de la cour.', 'Fourniture de joints et de bonnets de cheminée.',
+  'Mise en place d’un léger échafaudage côté jardin.', 'Le cousin de l’occupant a signé la décharge.',
+  'Le syndic précédent était installé à Paris.', 'Les poutres seront traitées contre les insectes ; le charpentier passera lundi.',
+  'Le mur est en roche calcaire.', 'Les volets roulants de couleur brun foncé.',
+  'Réfection de l’enduit au mortier bâtard.', 'Un carré de pelouse sera réservé aux enfants.',
+  'Le ravalement est prévu au printemps.', 'Le boulanger du rez-de-chaussée demande une extension.',
+]
+
+/** Signatures et salutations par un prénom, sans nom de famille. */
+export const SIGNATURES_CABINET: readonly string[] = [
+  'Cordialement,\nMichel', 'Bien à vous,\nNathalie', 'Bonne soirée,\nSimon', 'Bonjour Thomas,', 'Bonjour Martin, merci pour le document.',
+  'Bonjour Bernard,', 'Cordialement,\nJulie', 'Merci Pierre, à demain.', 'Cordialement,\nCatherine', 'Bonjour Anne,',
+  'Bien cordialement,\nOdile', 'Cordialement,\nJean-Luc', 'À bientôt,\nHenri',
+]
+
+/**
+ * Reprise n° 5 (point P1-a) : prénoms usuels absents de la liste des 185 prénoms courants. Cité seul, un tel prénom est
+ * un mot propre : il bloque dès qu'une fiche le porte, même la fiche « Prénom Nom » de la personne qui écrit.
+ */
+export const PRENOMS_HORS_LISTE: readonly string[] = `Florence Delphine Christelle Vanessa Magali Marine Bernadette Danielle Évelyne Jocelyne Mireille Josiane Gisèle Liliane Nadine Annick
+Joëlle Sabrina Régis Benoît Arnaud Sylvain Ludovic Grégory Cyril Fabien Damien Mickaël Jonathan Joël Gilbert Luc Patrice Odile Hubert Yannick Gaël Erwan Karim
+Nadia Fatima Mehdi Amandine Morgane Anaïs Justine Adrien Aurélien Bastien Florent Jérémie Mathias Alexis Baptiste Claudine Ginette Huguette Solange Yvette
+Ghislaine Viviane Murielle Agathe`.split(/\s+/)
+
+/** Lignes de devis qui portent « total » (point P1-h). */
+export const LIGNES_TOTAL: readonly string[] = [
+  'Total HT : 3 330,00 € — TVA 10 % : 333,00 € — Total TTC : 3 663,00 €', 'TOTAL TTC 3 663,00 €', 'Montant total des travaux : 12 000 €', 'Total des charges : 1 200 €',
+  'Le total est de 1 200 €.', 'Sous-total : 450 €',
+]

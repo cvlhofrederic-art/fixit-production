@@ -1518,11 +1518,22 @@ describe('pseudonymes — reprise du tour « bloquer si doute » : un texte ordi
     for (const nom of ['TOTAL YANNIG', 'Succession Total', 'M TOTAL']) {
       expect(avec({ prestataires: ['Total'], complets: [{ role: 'Personne', nom }] }).aller('Total des charges : 1 200 €').donnees.message, nom).toBe('Total des charges : 1 200 €')
     }
-    // Reprise n° 4 du 23/12/2026 : le payeur qui est la même entreprise avec son métier ou sa forme juridique n'est plus
-    // un doute (« TOTAL ENERGIES » était attendu comme tel : toute conversation qui citait « Kone », payé sous « KONE
-    // SA », était refusée). Le prestataire reste remplacé, comme sans ce payeur (faux remplacement connu, L15).
-    for (const nom of ['TOTAL ENERGIES', 'TOTAL SA', 'SAS Total']) {
-      expect(avec({ prestataires: ['Total'], complets: [{ role: 'Personne', nom }] }).aller('Le contrat Total est signé').donnees.message, nom).toBe('Le contrat Prestataire 1 est signé')
+    // Reprise n° 5 du 23/12/2026 : attente remise à celle d'avant la reprise n° 4. Le payeur qui porte le même mot avec
+    // une forme juridique ou un autre mot (« TOTAL ENERGIES », « TOTAL SA », « TOTAL ») reste un doute : le mot n'est pas
+    // remplacé, l'envoi est refusé. La reprise n° 4 réécrivait « Total HT » en « Prestataire 1 HT » (I4).
+    for (const nom of ['TOTAL ENERGIES', 'TOTAL SA', 'SAS Total', 'TOTAL']) {
+      const doute = avec({ prestataires: ['Total'], complets: [{ role: 'Personne', nom }] })
+      for (const texte of ['Total des charges : 1 200 €', 'Total HT : 3 330,00 €', 'Le contrat Total est signé']) {
+        expect(doute.aller(texte).donnees.message, `${nom} : ${texte}`).toBe(texte)
+        expect(doute.lire(texte), `${nom} : ${texte}`).toBe(REFUS)
+      }
+    }
+    for (const [prestataire, payeurs, texte] of [['Orange', ['ORANGE SA', 'ORANGE'], 'Orange vif pour la porte du hall.'], ['Petit', ['PETIT J'], 'Petit a payé ses charges.'], ['Durand', ['DURAND'], 'Durand a payé ses charges.'], ['Kone', ['KONE SA'], 'Le contrat Kone arrive à échéance.']] as const) {
+      for (const nom of payeurs) {
+        const doute = avec({ prestataires: [prestataire], complets: [{ role: 'Personne', nom }] })
+        expect(doute.aller(texte).donnees.message, nom).toBe(texte)
+        expect(doute.lire(texte), nom).toBe(REFUS)
+      }
     }
   })
 

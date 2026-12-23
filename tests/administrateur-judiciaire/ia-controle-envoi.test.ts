@@ -416,3 +416,49 @@ describe('contrôle final — reprise n° 4 : fiche « Nom + initiale », couple
     expect(refuseApresRemplacement('La personne 1 du lot 9, puis Mme Velasque')).toEqual({ envoye: 'La personne 1 du lot 9, puis Personne 2', refuse: false })
   })
 })
+
+describe('contrôle final — reprise n° 5 : initiale collée au nom, capitales jugées après le doute, mot d’un lot', () => {
+  const base = (noms: Partial<NomsConnus>) => creerRepertoireNoms({ coproprietaires: [], prestataires: [], personnes: [], complets: [], proteges: [], ...noms })
+  const refuseAvec = (noms: Partial<NomsConnus>, valeur: unknown) => motsEnCause(base(noms), valeur).some(bloque)
+  const textes = (nom: string) => [`${nom} n’a pas réglé ses charges.`, `relancer ${nom.toLowerCase()} demain`, `Relance : ${nom.toUpperCase()} doit 3 000 €.`]
+
+  it('civilité ou initiale collée au nom sans point (« M.MARTIN PAUL ») : ce n’est pas une initiale, le prénom courant bloque', () => {
+    for (const [fiche, nom] of [['M.MARTIN PAUL', 'Martin'], ['M.MARTIN Paul', 'Martin'], ['A.MARTIN PAUL', 'Martin'], ['J.P.MARTIN Paul', 'Martin'], ['M.BERNARD THOMAS', 'Bernard']] as const) {
+      for (const texte of textes(nom)) expect(refuseAvec({ coproprietaires: [fiche] }, { message: texte }), `${fiche} : ${texte}`).toBe(true)
+    }
+    // Témoins : des initiales pointées, la dernière avec ou sans point, restent des initiales (fiche « Prénom Nom »).
+    for (const fiche of ['Nathalie J.P Martin', 'Nathalie J.-P. Martin', 'Nathalie J.P. Martin', 'Nathalie P. Martin']) {
+      expect(refuseAvec({ coproprietaires: [fiche] }, { message: 'Martin a payé' }), fiche).toBe(true)
+      expect(refuseAvec({ coproprietaires: [fiche] }, { message: 'Cordialement, Nathalie' }), fiche).toBe(false)
+    }
+  })
+
+  it('mention ou mot voisin en capitales à côté d’un nom en minuscules : le doute est jugé d’abord, tous les prénoms courants bloquent', () => {
+    const fiches = [
+      ['Paul Martin - LOT 12', 'Martin'], ['Martin Paul (LOT 12)', 'Martin'], ['Paul Martin (USUFRUITIER)', 'Martin'], ['Paul Martin BAT A', 'Martin'],
+      ['Nathalie Martin née KERVALIEC', 'Martin'], ['Paul MARTIN et Marie Thomas', 'Thomas'], ['M. MARTIN née Thomas', 'Thomas'],
+    ] as const
+    for (const [fiche, nom] of fiches) {
+      for (const texte of textes(nom)) {
+        expect(refuseAvec({ coproprietaires: [fiche] }, { message: texte }), `${fiche} : ${texte}`).toBe(true)
+        expect(refuseAvec({ coproprietaires: [fiche] }, { contexte: { notes: { [texte]: 1 } } }), `${fiche}, clé d'objet : ${texte}`).toBe(true)
+      }
+    }
+    // Témoins : sans doute, les capitales restent un indice sûr (« MARTIN Paul », « Paul MARTIN ») ; le prénom écrit en
+    // minuscules part.
+    for (const fiche of ['MARTIN Paul', 'Paul MARTIN', 'M. et Mme MARTIN Paul']) {
+      expect(refuseAvec({ coproprietaires: [fiche] }, { message: 'Martin a payé' }), fiche).toBe(true)
+      expect(refuseAvec({ coproprietaires: [fiche] }, { message: 'Cordialement, Paul' }), fiche).toBe(false)
+    }
+  })
+
+  it('mot d’un lot suivi d’un numéro ou d’une lettre (« LOT 12 », « BAT A », « APPT 3 ») : il ne bloque pas seul', () => {
+    for (const [fiche, texte] of [['Paul Bernard - LOT 12', 'Relancer le lot 4 avant jeudi.'], ['Paul Martin BAT A', 'Accès au bat A par la cour.'], ['Paul Martin APPT 3', 'L’appt 3 est vide.'], ['Erwan Kerbrat (Bât. B, lot n° 4)', 'Le bât. C est en travaux.']] as const) {
+      expect(refuseAvec({ coproprietaires: [fiche] }, { message: texte }), `${fiche} : ${texte}`).toBe(false)
+    }
+    // Témoins : écrit aussi comme un nom, ou avec moins de deux autres mots pleins, il reste un mot du nom ; une autre
+    // fiche qui le porte comme nom le fait bloquer.
+    for (const fiche of ['Paul Lot', 'Paul Lot - lot 12', 'Paul Lot 12']) expect(refuseAvec({ coproprietaires: [fiche] }, { message: 'Lot a payé ses charges.' }), fiche).toBe(true)
+    expect(refuseAvec({ coproprietaires: ['Paul Bernard - LOT 12', 'Yann Lot'] }, { message: 'Relancer le lot 4 avant jeudi.' })).toBe(true)
+  })
+})

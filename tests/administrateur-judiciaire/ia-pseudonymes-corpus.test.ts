@@ -3,22 +3,31 @@ import {
   AU_MILIEU,
   DEVIS_COLLE,
   FICHES,
+  FICHES_SANS_INDICE,
   FIXES,
   FORMATS_DE_FICHE,
   HOMONYMES,
   HORS_BASE,
   LARGEURS_DE_LIGNE,
+  LIGNES_TOTAL,
   LIMITES,
   LISTES,
   MEMES_PERSONNES,
+  MENTIONS_DE_LOT,
+  MOTS_COURANTS_CABINET,
   NOMS_ARTICLES,
+  NOMS_CABINET,
   NOMS_CORPUS,
   NOMS_REALISTES,
   ORDINAIRES,
   PARAGRAPHES_COLLES,
   PHRASES_ARTICLES,
+  PHRASES_CABINET,
   PHRASES_REALISTES,
   PLACES,
+  PRENOMS_HORS_LISTE,
+  PRESTATAIRES_PAYES,
+  SIGNATURES_CABINET,
   TOURNURES_JUDICIAIRES,
   baseAuFormat,
   couperEnLignes,
@@ -29,7 +38,8 @@ import {
   serrer,
 } from './corpus-pseudonymes'
 import { bloque, motsEnCause, type MotEnCause } from '@/lib/administrateur-judiciaire/ia/controle-envoi'
-import { contientNomComplet, creerRepertoireNoms, pseudonymiserAvecRepertoire, type Pseudonymisation } from '@/lib/administrateur-judiciaire/ia/pseudonymes'
+import { PRENOMS_COURANTS } from '@/lib/administrateur-judiciaire/ia/mots-courants'
+import { contientNomComplet, creerRepertoireNoms, pseudonymiserAvecRepertoire, type NomsConnus, type Pseudonymisation } from '@/lib/administrateur-judiciaire/ia/pseudonymes'
 
 /**
  * Corpus d'invariants, module pur (cf. corpus-pseudonymes.ts) : remplacement des formes sûres, puis contrôle final qui
@@ -37,6 +47,7 @@ import { contientNomComplet, creerRepertoireNoms, pseudonymiserAvecRepertoire, t
  */
 
 const TOUTES = FICHES
+const VIDE: NomsConnus = { coproprietaires: [], prestataires: [], personnes: [], complets: [], proteges: [] }
 const repertoire = creerRepertoireNoms(NOMS_CORPUS)
 const lire = (message: string) => pseudonymiserAvecRepertoire({ message }, repertoire)
 /**
@@ -297,6 +308,111 @@ describe('corpus des pseudonymes — module pur', () => {
     expect(donnees.message).toBe(envoye)
     expect(refuse(donnees, citees)).toBe(false)
     expect(serrer(retablir(donnees.message))).toBe(serrer(retabli ?? texte))
+  })
+
+  it('reprise n° 5 : fiche sans indice sûr de son nom de famille, seule dans sa base — le mot cité seul fait refuser, à chaque place et en clé d’objet (I1)', () => {
+    const echecs: string[] = []
+    for (const { fiche, mot } of FICHES_SANS_INDICE) {
+      const base = creerRepertoireNoms({ ...VIDE, coproprietaires: [fiche] })
+      for (const ecrit of [mot, mot.toLowerCase(), mot.toUpperCase()]) {
+        for (const [place, phrase] of PLACES) {
+          cas += 1
+          const texte = phrase(ecrit)
+          const { donnees, citees } = pseudonymiserAvecRepertoire({ message: texte }, base)
+          if (!(contientNomComplet(base, donnees) || motsEnCause(base, donnees, { citees }).some(bloque))) echecs.push(`${fiche}, ${place} : « ${texte} » → « ${donnees.message} »`)
+        }
+        if (!motsEnCause(base, { [AU_MILIEU(ecrit)]: 1 }).some(bloque)) echecs.push(`${fiche}, clé d'objet : « ${ecrit} »`)
+      }
+    }
+    expect(echecs).toEqual([])
+    // Témoins : des initiales pointées (« J.P », « J.-P. ») restent des initiales ; la fiche se lit « Prénom Nom ».
+    for (const fiche of ['Nathalie J.P Martin', 'Nathalie J.-P. Martin', 'Nathalie J.P. Martin', 'Nathalie P. Martin']) {
+      const base = creerRepertoireNoms({ ...VIDE, coproprietaires: [fiche] })
+      expect(motsEnCause(base, { message: 'Martin a payé' }).some(bloque), fiche).toBe(true)
+      expect(motsEnCause(base, { message: 'Cordialement, Nathalie' }).some(bloque), fiche).toBe(false)
+    }
+  })
+
+  it('reprise n° 5 : mot d’un lot écrit dans une fiche (« LOT 12 ») — il ne bloque plus seul, le reste de la fiche si', () => {
+    const constats = MENTIONS_DE_LOT.map(({ fiche, texte }) => {
+      const base = creerRepertoireNoms({ ...VIDE, coproprietaires: [fiche] })
+      const { donnees } = pseudonymiserAvecRepertoire({ message: texte }, base)
+      // I4 : jamais altéré.
+      expect(donnees.message, texte).toBe(texte)
+      const mots = motsEnCause(base, donnees).filter(bloque).map(({ mot }) => mot)
+      return { fiche, texte, refus: mots.length > 0 ? mots : null }
+    })
+    expect(constats).toEqual(MENTIONS_DE_LOT)
+  })
+
+  it('reprise n° 5 : prestataire d’un seul mot payé sous le même mot — jamais réécrit, l’envoi est refusé (I4, retour sur B1 de la reprise n° 4)', () => {
+    for (const { prestataire, payeur, texte } of PRESTATAIRES_PAYES) {
+      const base = creerRepertoireNoms({ ...VIDE, prestataires: [prestataire], complets: [{ role: 'Personne', nom: payeur }] })
+      const { donnees, citees } = pseudonymiserAvecRepertoire({ message: texte }, base)
+      expect(donnees.message, `${prestataire} + ${payeur}`).toBe(texte)
+      expect(motsEnCause(base, donnees, { citees }).some(bloque), `${prestataire} + ${payeur} : ${texte}`).toBe(true)
+    }
+  })
+
+  it('faux refus, base du cabinet (200 noms de famille, toute la base lue sans filtre par copropriété) : mesure (points P1-g, L14)', () => {
+    const cabinet = creerRepertoireNoms(NOMS_CABINET)
+    const mesurer = (textes: readonly string[]) => {
+      const mots = new Map<string, number>()
+      let refusees = 0
+      for (const texte of textes) {
+        const { donnees, citees } = pseudonymiserAvecRepertoire({ message: texte }, cabinet)
+        expect(donnees.message, texte).toBe(texte)
+        const lus = motsEnCause(cabinet, donnees, { citees }).filter(bloque)
+        if (lus.length > 0) refusees += 1
+        for (const { mot } of lus) mots.set(mot, (mots.get(mot) ?? 0) + 1)
+      }
+      return { total: textes.length, refusees, mots: Object.fromEntries(mots) }
+    }
+    const mesure = { courants: mesurer(PHRASES_CABINET), motsCourants: mesurer(MOTS_COURANTS_CABINET), signatures: mesurer(SIGNATURES_CABINET), realistes: mesurer(PHRASES_REALISTES) }
+    console.info(`[faux refus, base du cabinet] ${JSON.stringify(mesure)}`)
+    expect(NOMS_CABINET.coproprietaires).toHaveLength(200)
+    // Chiffres figés : ceux des points P1-g et L14 (README, corps de la PR).
+    expect(mesure).toEqual({
+      courants: { total: 60, refusees: 10, mots: { Lemaire: 2, Petit: 3, Blanc: 5 } },
+      motsCourants: { total: 20, refusees: 18, mots: { Carré: 2, Léger: 2, Boucher: 1, Brun: 2, Marchand: 1, Paris: 2, Barré: 1, Berger: 1, Fontaine: 1, Bonnet: 1, Cousin: 1, Charpentier: 1, Roche: 1, Boulanger: 1 } },
+      signatures: { total: 13, refusees: 7, mots: { Michel: 1, Simon: 1, Thomas: 1, Martin: 1, Bernard: 1, Pierre: 1, Jean: 1 } },
+      realistes: { total: 58, refusees: 21, mots: { Petit: 4, Blanc: 3, Fontaine: 1, Roux: 1, Bonnet: 1, Philippe: 1, Martin: 1, Michel: 2, Laurent: 2, Bernard: 1, Otis: 1, Thomas: 1, François: 1, Vincent: 1, David: 1 } },
+    })
+  })
+
+  it('COMPORTEMENT FIGÉ (points P1-a, P1-e, P1-h, L7, L14), à trancher, non changé par la reprise n° 5', () => {
+    const issueDe = (noms: Partial<NomsConnus>, message: string) => {
+      const base = creerRepertoireNoms({ ...VIDE, ...noms })
+      const { donnees, citees } = pseudonymiserAvecRepertoire({ message }, base)
+      if (contientNomComplet(base, donnees) || motsEnCause(base, donnees, { citees }).some(bloque)) return 'refus'
+      return donnees.message === message ? 'part' : donnees.message
+    }
+    // P1-a : un prénom usuel absent des 185 prénoms courants est un mot propre ; la signature par ce prénom est refusée
+    // dès que la personne qui écrit est dans la base (fiche « Prénom Nom » de l'équipe), 63 prénoms sur 63.
+    expect(PRENOMS_HORS_LISTE.filter((prenom) => PRENOMS_COURANTS.has(serrer(prenom)))).toEqual([])
+    const signatures = PRENOMS_HORS_LISTE.map((prenom) => issueDe({ personnes: [`${prenom} Durand`], coproprietaires: ['Jean Kerbrat', 'Anne Le Floch'] }, `Bonjour,\nVoici le projet de réponse.\nCordialement,\n${prenom}`))
+    expect({ total: signatures.length, refusees: signatures.filter((issue) => issue === 'refus').length }).toEqual({ total: 63, refusees: 63 })
+    // P1-h : prestataire « Total Energies » (deux mots propres, aucune forme juridique) : « Total » bloque seul, toute
+    // ligne de devis qui porte « total » est refusée ; prestataire « Total » seul : deux lignes réécrites (L15).
+    expect(Object.fromEntries(['Total Energies', 'TOTAL ENERGIES', 'Total'].map((prestataire) => [prestataire, LIGNES_TOTAL.map((ligne) => issueDe({ prestataires: [prestataire] }, ligne))]))).toEqual({
+      'Total Energies': ['refus', 'refus', 'refus', 'refus', 'refus', 'refus'],
+      'TOTAL ENERGIES': ['refus', 'refus', 'refus', 'refus', 'refus', 'refus'],
+      Total: ['Prestataire 1 HT : 3 330,00 € — TVA 10 % : 333,00 € — Prestataire 1 TTC : 3 663,00 €', 'refus', 'refus', 'Prestataire 1 des charges : 1 200 €', 'refus', 'refus'],
+    })
+    // P1-e : fiche « Prénom + initiale » (« Pierre D. ») : le prénom courant tient la place du nom de famille, il bloque
+    // seul, même en minuscules (« en pierre de taille », « marbre rose », « un jean »).
+    const textes = ['Mur de clôture en pierre de taille.', 'Escalier en pierre à reprendre.', 'Carrelage en marbre rose.', 'Le gardien porte un jean.', 'Cordialement, Pierre', 'Rendez-vous rue Saint-Pierre.']
+    expect(Object.fromEntries(['Pierre D.', 'Rose K.', 'Jean M.'].map((fiche) => [fiche, textes.map((texte) => issueDe({ personnes: [fiche] }, texte))]))).toEqual({
+      'Pierre D.': ['refus', 'refus', 'part', 'part', 'refus', 'refus'],
+      'Rose K.': ['part', 'part', 'refus', 'part', 'part', 'part'],
+      'Jean M.': ['part', 'part', 'part', 'refus', 'part', 'part'],
+    })
+    // LIMITE écrite (L7, « Ce qui bloque ») : une fiche de couple ou de succession saisie « Nom Prénom » sans capitales se
+    // lit « Prénom Nom » : son vrai nom de famille, cité seul, part en clair.
+    for (const fiche of ['M. et Mme Martin Paul', 'Monsieur et Madame Martin Paul', 'M./Mme Martin Paul', 'Succession Martin Paul', 'Martin Paul']) {
+      expect(issueDe({ coproprietaires: [fiche] }, 'Martin doit 3 000 €.'), fiche).toBe('part')
+      expect(issueDe({ coproprietaires: [fiche] }, 'Paul doit 3 000 €.'), fiche).toBe('refus')
+    }
   })
 
   it('durée : le corpus du module tient en quelques secondes', () => {

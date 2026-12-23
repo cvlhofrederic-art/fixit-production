@@ -5,13 +5,16 @@ import { attendreMarqueur, espionnerFetch } from './aide-envoi-ia'
 import {
   AU_MILIEU,
   FICHES,
+  FICHES_SANS_INDICE,
   FIGURANTS,
   FIXES,
   HORS_BASE,
   LIMITES,
   LISTES,
+  MENTIONS_DE_LOT,
   NOMS_CORPUS,
   ORDINAIRES,
+  PRESTATAIRES_PAYES,
   formesDe,
   pseudonymesDans,
   retabliAttendu,
@@ -343,11 +346,12 @@ describe('corpus des pseudonymes — envoi réel, fetch espionné', () => {
     expect(erreur.origine).toBe('conversation')
     expect(erreur.motsEnCause).toEqual(['Petit'])
     expect(espion).toHaveBeenCalledTimes(1)
-    // Témoin : avec un prestataire d'un seul mot qui n'est le mot de personne (« Kone »), la conversation continue.
-    const autre = { prestataires: [{ nom: 'Kone', metier: 'Ascensoriste', ville: 'Morlaix' }] }
-    await posterIA('agent', { agent: 'lea', message: 'Et ensuite ?', contexte: autre, historique: [{ role: 'assistant', content: 'Kone passe jeudi.' }] })
+    // Témoin : avec un prestataire d'un seul mot qui n'est le mot d'aucun autre nom de la base (« Orange »), la
+    // conversation continue. Reprise n° 5 du 23/12/2026 : « Kone » ne l'est plus, un payeur de la base est « KONE SA ».
+    const autre = { prestataires: [{ nom: 'Orange', metier: 'Opérateur', ville: 'Morlaix' }] }
+    await posterIA('agent', { agent: 'lea', message: 'Et ensuite ?', contexte: autre, historique: [{ role: 'assistant', content: 'Orange passe jeudi.' }] })
     expect(espion).toHaveBeenCalledTimes(2)
-    expect(JSON.stringify(appels.at(-1)?.corps)).not.toMatch(/kone/i)
+    expect(JSON.stringify(appels.at(-1)?.corps)).not.toMatch(/orange/i)
   })
 
   it('refus : le message de l’erreur ne porte aucun nom, les mots en cause ne se sérialisent pas', async () => {
@@ -387,5 +391,55 @@ describe('corpus des pseudonymes — envoi réel, fetch espionné', () => {
     expect(cas).toBeGreaterThan(90_000)
     // Mesuré seul : 22 s pour 96 000 cas. Borne large : la suite entière du module charge la machine.
     expect(duree).toBeLessThan(60_000)
+  })
+})
+
+describe('corpus des pseudonymes — reprise n° 5, chaque fiche seule dans sa base, envoi réel', () => {
+  /** Base de l'essai réduite à ces lignes ; la lecture des noms est refaite. */
+  async function seulesDansLaBase(lignes: { coproprietaire?: string; prestataire?: string; payeur?: string }): Promise<void> {
+    await viderBaseLocale()
+    if (lignes.coproprietaire) await ajDb.table('coproprietaires').put({ ...SUIVI, id: 'cp00', lotId: 'l00', nom: lignes.coproprietaire, tel: '', mail: '', solde: 0, statut: 'À jour' })
+    if (lignes.prestataire) await ajDb.table('prestataires').put({ ...SUIVI, id: 'pr00', nom: lignes.prestataire, metier: 'Couvreur', ville: 'Morlaix', siret: '', fiche: { contacts: [] } })
+    if (lignes.payeur) await ajDb.table('ecritures').put({ ...SUIVI, id: 'e00', journalId: 'j1', libelle: 'VIR', releve: { releveId: 'r1', payeur: lignes.payeur, beneficiaire: null } })
+    oublierNomsConnus()
+  }
+
+  beforeAll(() => {
+    localStorage.removeItem(CLE_LIAISON_COPRO_AJ)
+  })
+  afterAll(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it.each(FICHES_SANS_INDICE.map((cas) => [cas.fiche, cas] as const))('%s : le mot cité seul est refusé avant fetch dans chaque canal et en clé d’objet (I1)', async (_fiche, { fiche, mot }) => {
+    await seulesDansLaBase({ coproprietaire: fiche })
+    const { espion } = espionnerFetch()
+    const echecs: string[] = []
+    for (const ecrit of [mot, mot.toLowerCase()]) {
+      for (const canal of CANAUX) if ((await tenter(canal.route, canal.corps([canal.phrase(ecrit)]))) !== null) echecs.push(`${canal.nom} : « ${canal.phrase(ecrit)} »`)
+      if ((await tenter('agent', { agent: 'lea', message: 'Et ensuite ?', contexte: { notes: { [AU_MILIEU(ecrit)]: 'à rappeler' } } })) !== null) echecs.push(`clé d’objet : « ${ecrit} »`)
+    }
+    expect(echecs).toEqual([])
+    expect(espion).not.toHaveBeenCalled()
+  })
+
+  it.each(PRESTATAIRES_PAYES.map((cas) => [`${cas.prestataire} + ${cas.payeur} : ${cas.texte}`, cas] as const))('%s — jamais réécrit : refusé avant fetch dans chaque canal (I4)', async (_quoi, { prestataire, payeur, texte }) => {
+    await seulesDansLaBase({ prestataire, payeur })
+    const { espion } = espionnerFetch()
+    const partis: string[] = []
+    for (const canal of CANAUX) if ((await tenter(canal.route, canal.corps([canal.phrase(texte)]))) !== null) partis.push(canal.nom)
+    expect(partis).toEqual([])
+    expect(espion).not.toHaveBeenCalled()
+  })
+
+  it.each(MENTIONS_DE_LOT.map((cas) => [`${cas.fiche} : ${cas.texte}`, cas] as const))('mot d’un lot — %s', async (_quoi, { fiche, texte, refus }) => {
+    await seulesDansLaBase({ coproprietaire: fiche })
+    const { appels } = espionnerFetch()
+    for (const canal of CANAUX) {
+      const origine = canal.phrase(texte)
+      const envoi = await tenter(canal.route, canal.corps([origine]))
+      if (refus === null) expect(canal.lignes(appels.at(-1)?.corps ?? {}), `${canal.nom} : ${origine}`).toEqual([origine])
+      else expect(envoi, `${canal.nom} : ${origine}`).toBeNull()
+    }
   })
 })
