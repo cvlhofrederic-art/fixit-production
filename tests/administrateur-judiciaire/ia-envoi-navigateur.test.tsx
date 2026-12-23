@@ -1453,4 +1453,20 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
     for (const message of ['Virement de MINH, Lê le 12 juin.', 'Virement de MINH, Lê, vu le relevé.']) await posterIA('agent', { agent: 'lea', message }, { confirmer: trancher('nom') })
     expect(appels.map(({ corps }) => corps.message)).toEqual(['Virement de Copropriétaire 1 le 12 juin.', 'Virement de Copropriétaire 1, vu le relevé.'])
   })
+
+  // Reprise n° 2 du contrôle adverse (m-5) : l'octet « %20 » d'une adresse web après le pseudonyme était lu comme « 1 % »
+  // (« Copropriétaire 1%20P » n'était pas rétabli) ; avant lui, une espace était ajoutée (« SCI%20 Copropriétaire 1 »).
+  it('reprise n° 2 du contrôle adverse (m-5) : suite écrite avec « %20 » — pseudonyme collé à l’octet, sans espace ajoutée, et rétabli', async () => {
+    const { appels } = espionnerFetch()
+    const envoyes: string[] = []
+    const retablis: string[] = []
+    for (const message of ['Relance vers Kervaliec%20Ondine%20P envoyée hier.', 'Relance SCI%20Ondine%20Kervaliec hier.']) {
+      const { retablir } = await posterIA('agent', { agent: 'lea', message }, { confirmer: trancher('nom') })
+      const envoye = String(appels.at(-1)?.corps.message)
+      envoyes.push(envoye)
+      retablis.push(retablir(envoye))
+    }
+    expect(envoyes).toEqual(['Relance vers Copropriétaire 1%20P envoyée hier.', 'Relance SCI%20Copropriétaire 1 hier.'])
+    expect(retablis).toEqual(['Relance vers Ondine Kervaliec%20P envoyée hier.', 'Relance SCI%20Ondine Kervaliec hier.'])
+  })
 })

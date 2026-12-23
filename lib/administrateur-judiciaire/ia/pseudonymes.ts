@@ -226,9 +226,10 @@ const ABRI = /\uE002(\d+)\uE003/g
 const RESERVES = /[\uE000-\uE003]/g
 /**
  * Jeton collé à un chiffre (« Duffour2026 », « Mme Dupont2 », « S.A.R.L.2026 ») : une espace les sépare, sans quoi le
- * chiffre se lirait dans le numéro du pseudonyme, ou comme sa décimale.
+ * chiffre se lirait dans le numéro du pseudonyme, ou comme sa décimale. Pas après l'octet d'une adresse web (« SCI%20 »,
+ * reprise n° 2 du contrôle adverse, m-5) : le rétablissement le lit devant un pseudonyme (`APRES_OCTET`).
  */
-const CHIFFRE_AVANT_JETON = /(?<=\p{N})\uE000/gu
+const CHIFFRE_AVANT_JETON = /(?<=\p{N})(?<!%[\dA-Fa-f]{2})\uE000/gu
 const CHIFFRE_APRES_JETON = /\uE001(?=[.,]?\p{N})/gu
 /** Parties d'un même nom remplacées une à une (« Prénom Nom-composé ») : un seul pseudonyme. */
 const JETONS_REPETES = new RegExp(String.raw`(\uE000(\d+)\uE001)(?:${SEPARATEUR_DE_PARTIES}\uE000\2\uE001)+`, 'gu')
@@ -249,13 +250,18 @@ const NUMERO = String.raw`\s+(?:(?:n[°º]|num[ée]ro|#)\s*)?`
 const LISTE_NUMEROS = String.raw`\d{1,4}(?:(?:\s*,\s*|\s+(?:et|ou)\s+)\d{1,4})`
 const DETERMINANT = String.raw`(le|la|les|du|des|au|aux|un|une|ce|cet|cette|ces|chaque|ledit|ladite|dudit|audit)\s+`
 const ELIDABLE = String.raw`(d|qu|jusqu|lorsqu|puisqu|quoiqu)(?:e\s+|${APOSTROPHE}\s*)`
-/** Unités qui font d'un nombre une quantité (« relancer le copropriétaire 8 jours après », « 1 fois par an », « 4 % »). */
-const UNITE = String.raw`(?:fois|jours?|semaines?|mois|ans?|ann[ée]es?|heures?|minutes?|euros?|€|%)`
+/**
+ * Unités qui font d'un nombre une quantité (« relancer le copropriétaire 8 jours après », « 1 fois par an », « 4 % »).
+ * L'octet d'une adresse web (« Copropriétaire 1%20P ») n'en est pas une (reprise n° 2 du contrôle adverse, m-5).
+ */
+const UNITE = String.raw`(?:fois|jours?|semaines?|mois|ans?|ann[ée]es?|heures?|minutes?|euros?|€|%(?![\dA-Fa-f]{2}))`
+/** Début d'un pseudonyme : ni lettre ni chiffre devant, sauf l'octet d'une adresse web (« SCI%20Copropriétaire 1 », m-5). */
+const APRES_OCTET = String.raw`(?:(?<![\p{L}\p{N}])|(?<=%[\dA-Fa-f]{2}))`
 /** Fin d'un numéro de pseudonyme : ni chiffre, ni lettre collée (« 2e »), ni décimale (« 1,5 »), ni unité. */
 const FIN_NUMERO = String.raw`(?![\p{L}\p{N}]|[.,]\d|\s*${UNITE}(?!\p{L}))`
 /** Civilité écrite par le modèle devant le pseudonyme (« Madame Personne 1 ») : capturée pour ne pas la doubler. */
 const PSEUDONYME = new RegExp(
-  String.raw`(?<![\p{L}\p{N}])(?:${DETERMINANT}|${ELIDABLE}|(${CIVILITE})\s+)?${ROLE}${NUMERO}(\d{1,4})${FIN_NUMERO}`,
+  String.raw`${APRES_OCTET}(?:${DETERMINANT}|${ELIDABLE}|(${CIVILITE})\s+)?${ROLE}${NUMERO}(\d{1,4})${FIN_NUMERO}`,
   'giu',
 )
 /** Liste entière ou rien : pas de retour en arrière vers une liste plus courte (« 1, 2 et 3 semaines »). */
