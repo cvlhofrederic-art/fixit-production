@@ -176,11 +176,14 @@ describe('pseudonymiserNoms — rien ne part au modèle', () => {
     expect(question(texte)).toBe(texte)
   })
 
-  it('le résultat ne porte que les données et la fonction de rétablissement (table jamais sérialisable)', () => {
-    const resultat = envoyer('Où en est Ondine Kervaliec ?')
-    expect(Object.keys(resultat).sort()).toEqual(['donnees', 'retablir'])
+  it('le résultat ne porte que les données et deux fermetures, rétablissement et relecture des personnes citées (table jamais sérialisable)', () => {
+    const resultat = envoyer('Où en est Ondine Kervaliec ? Mme Velasque a écrit.')
+    // Reprise n° 4 du 23/12/2026 : `citees`, fermeture lue par le contrôle final, s'ajoute à `retablir`.
+    expect(Object.keys(resultat).sort()).toEqual(['citees', 'donnees', 'retablir'])
     expect(nomsQuiFuient(resultat)).toEqual([])
     expect(nomsQuiFuient(String(resultat.retablir))).toEqual([])
+    expect(nomsQuiFuient(String(resultat.citees))).toEqual([])
+    expect(JSON.stringify(resultat)).not.toMatch(/velasque/i)
   })
 
   it('contexte réel construit par construireContexteAgent : aucun nom ne part', () => {
@@ -1511,8 +1514,16 @@ describe('pseudonymes — reprise du tour « bloquer si doute » : un texte ordi
     const courant = avec({ prestataires: ['Martin', 'Plus'] })
     for (const texte of ['Livraison rue Saint Martin.', 'Plus de détails demain.']) expect(courant.aller(texte).donnees.message, texte).toBe(texte)
     expect(courant.lire('Livraison rue Saint Martin.')).toBe(REFUS)
-    // Payeur d'un relevé qui porte le même mot : doute.
-    expect(avec({ prestataires: ['Total'], complets: [{ role: 'Personne', nom: 'TOTAL ENERGIES' }] }).aller('Total des charges : 1 200 €').donnees.message).toBe('Total des charges : 1 200 €')
+    // Payeur d'un relevé qui porte le même mot et un autre mot propre, une mention ou une civilité : doute.
+    for (const nom of ['TOTAL YANNIG', 'Succession Total', 'M TOTAL']) {
+      expect(avec({ prestataires: ['Total'], complets: [{ role: 'Personne', nom }] }).aller('Total des charges : 1 200 €').donnees.message, nom).toBe('Total des charges : 1 200 €')
+    }
+    // Reprise n° 4 du 23/12/2026 : le payeur qui est la même entreprise avec son métier ou sa forme juridique n'est plus
+    // un doute (« TOTAL ENERGIES » était attendu comme tel : toute conversation qui citait « Kone », payé sous « KONE
+    // SA », était refusée). Le prestataire reste remplacé, comme sans ce payeur (faux remplacement connu, L15).
+    for (const nom of ['TOTAL ENERGIES', 'TOTAL SA', 'SAS Total']) {
+      expect(avec({ prestataires: ['Total'], complets: [{ role: 'Personne', nom }] }).aller('Le contrat Total est signé').donnees.message, nom).toBe('Le contrat Prestataire 1 est signé')
+    }
   })
 
   it('raison sociale faite de mots de métier : remplacée avec sa forme juridique seulement', () => {

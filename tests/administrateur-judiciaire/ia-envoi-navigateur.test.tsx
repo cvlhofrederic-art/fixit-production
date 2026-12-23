@@ -345,7 +345,7 @@ describe('posterIA — pseudonymes posés dans le navigateur', () => {
   it('contrôle final : un nom complet resté dans le corps bloque l’envoi', async () => {
     const { espion } = espionnerFetch()
     // Double de test : le remplacement ne fait rien, les noms restent dans le corps.
-    vi.mocked(pseudonymes.pseudonymiserAvecRepertoire).mockImplementationOnce((donnees) => ({ donnees, retablir: (texte: string) => texte }))
+    vi.mocked(pseudonymes.pseudonymiserAvecRepertoire).mockImplementationOnce((donnees) => ({ donnees, retablir: (texte: string) => texte, citees: (texte: string) => texte }))
     const erreur = await posterIA('agent', { agent: 'lea', message: 'Où en est maëlle trévignon ?' }).then(() => null, (err: unknown) => err)
     expect(erreur).toBeInstanceOf(ErreurPreparationLocale)
     expect((erreur as Error).message).not.toMatch(/trévignon/i)
@@ -487,7 +487,7 @@ describe('useAgentIA — rien de nominatif ne part, la réponse rendue porte les
   it('préparation locale en échec : l’agent rejette comme pour une panne, rien ne part', async () => {
     const { espion } = espionnerFetch(echo)
     const { result } = renderHook(() => useAgentIA())
-    vi.mocked(pseudonymes.pseudonymiserAvecRepertoire).mockImplementationOnce((donnees) => ({ donnees, retablir: (texte: string) => texte }))
+    vi.mocked(pseudonymes.pseudonymiserAvecRepertoire).mockImplementationOnce((donnees) => ({ donnees, retablir: (texte: string) => texte, citees: (texte: string) => texte }))
     await expect(result.current('lea', 'Où en est Maëlle Trévignon ?')).rejects.toBeInstanceOf(ErreurPreparationLocale)
     expect(espion).not.toHaveBeenCalled()
   })
