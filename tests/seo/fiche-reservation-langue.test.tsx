@@ -32,7 +32,9 @@ const etat = vi.hoisted(() => {
       id: ficheId,
       slug: 'construcoes-ribeiro',
       company_name: 'Construções Ribeiro',
-      legal_form: 'Lda',
+      // Sans IVA : le client lit le prix saisi. Une société, qui la facture, a ses propres tests en fin de fichier.
+      legal_form: 'Empresário em Nome Individual' as string,
+      language: 'pt',
       siret: '509 123 456',
       company_address: 'Rua de Santa Catarina 100',
       company_postal_code: '4000-447',
@@ -97,6 +99,7 @@ const DISPONIBILITES = [0, 1, 2, 3, 4, 5, 6].flatMap((jour) => ['rdv', 'visite']
   day_of_week: jour, is_available: true, start_time: '09:00:00', end_time: '12:00:00', slot_type,
 })))
 const CATALOGUE = etat.prestations
+const FICHE = etat.fiche
 let disponibilites = DISPONIBILITES
 let conges: { start_date: string; end_date: string }[] = []
 let arriveeDesConges: Promise<void> = Promise.resolve()
@@ -133,6 +136,7 @@ afterEach(() => {
   etat.reservations = []
   etat.envois = []
   etat.prestations = CATALOGUE
+  etat.fiche = FICHE
   disponibilites = DISPONIBILITES
   conges = []
   arriveeDesConges = Promise.resolve()
@@ -1268,5 +1272,50 @@ describe('fiche publique, la demande part pour ce que le client a choisi', () =>
     cliquer(l.rdv)
     if (quantite) saisir(screen.getByPlaceholderText('ex: 50'), quantite)
     expect(screen.getByText(ligne, { selector: '.text-right > span' })).toBeInTheDocument()
+  })
+})
+
+// Décision de Frédéric du 23/12/2026 (lib/prix-client.ts) : un professionnel qui facture la TVA saisit hors taxe, et le
+// client lit partout ce qu'il paiera, au taux normal du pays. La fiche écrivait « TTC » à côté du prix hors taxe.
+describe.each([
+  ['fr' as const, { legal_form: 'SARL', language: 'fr' }, {
+    cartes: ['12 – 24€/m²', '48 – 72€/u', '96€', '42 – 60€/h'],
+    ligne: '606 – 1212€', total: '606 € – 1\u202f212 €TTC', recapitulatif: 'Total TTC606 – 1\u202f212 €',
+    note: /^Services: Pintura de fachada \(50\.5 m²\)\. Estimation: 606–1\u202f212€\. Client: /, price_ht: 606, price_ttc: 1212,
+  }],
+  ['pt' as const, { legal_form: 'Lda', language: 'pt' }, {
+    cartes: ['12,30 – 24,60€/m²', '49,20 – 73,80€/u', '98,40€', '43,05 – 61,50€/h'],
+    ligne: '621,15 – 1242,30€', total: '621,15 € – 1242,30 €c/ IVA', recapitulatif: 'Total c/ IVA621,15 – 1242,30 €',
+    note: /^Serviços: Pintura de fachada \(50\.5 m²\)\. Estimativa: 621,15–1242,30€\. Client: /, price_ht: 621.15, price_ttc: 1242.3,
+  }],
+])('fiche d’une société, qui facture la TVA, sous la locale %s', (locale, forme, lu) => {
+  const l = LIBELLES[locale]
+
+  beforeEach(() => {
+    etat.fiche = { ...FICHE, ...forme }
+    etat.session = { access_token: 'jeton', user: { id: 'client-1', user_metadata: { full_name: 'Marie Dupont' } } }
+  })
+
+  it('le prix TVA comprise se lit de la carte au récapitulatif, et part avec la demande', async () => {
+    await ouvrirFiche(locale)
+    for (const prix of lu.cartes) expect(document.body.textContent).toContain(prix)
+    choisirPrestation('Pintura de fachada')
+    cliquer(l.rdv)
+    saisir(screen.getByPlaceholderText('ex: 50'), '50.5')
+    expect(screen.getByText(lu.ligne, { selector: '.text-right > span' })).toBeInTheDocument()
+    expect(document.body.textContent).toContain(lu.total)
+    cliquer(l.ouiRdv)
+    expect(document.body.textContent).toContain(lu.recapitulatif)
+    envoyerReservation(locale)
+    await waitFor(() => expect(etat.envois).toHaveLength(1))
+    expect(etat.envois[0]).toMatchObject({ price_ht: lu.price_ht, price_ttc: lu.price_ttc })
+    expect(etat.envois[0].notes).toMatch(lu.note)
+  })
+
+  it('à l’étape du motif aussi ; le barème tiré du nom, qui n’est pas un prix saisi, reste tel quel', async () => {
+    await ouvrirFiche(locale)
+    allerAuCalendrier(locale)
+    cliquer(l.retourMotif)
+    for (const prix of [...lu.cartes, '0,80 – 1,80€/m²']) expect(document.body.textContent).toContain(prix)
   })
 })
