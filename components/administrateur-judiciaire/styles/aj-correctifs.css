@@ -72,6 +72,17 @@
 @media (min-width: 334px) and (max-width: 480px){#aj-root .kpi .num{font-size:21px}}
 
 /*
+ * Icône des tuiles d'« Ordonnances & missions » écrasée par une mention longue (réponses du référent métier du 14/12/2026,
+ * #986 · d4 A) : dans la ligne du haut de la tuile (flex), la mention (« prorogation demandée le 20/04/2026, ordonnance
+ * attendue », « requête déposée après le terme : prorogation contestable ») poussait l'icône, qui rétrécissait (20 px de
+ * large au lieu de 32 à 1 440 px, 12 px à 375 px, mesuré dans Chrome). L'icône garde ses 32 px, la mention passe à la
+ * ligne à côté (à 375 px : 5 lignes au lieu de 4, tuile plus haute de 16 px). Réservé aux tuiles de cet écran (conteneur
+ * .vfx-tuiles-missions, OrdonnancesMissions.tsx), comme la correction simulée : la règle d'aj.css vaut pour toutes les
+ * tuiles du module, les autres écrans n'ont pas été vérifiés. Là où la mention est courte, rien ne bouge.
+ */
+#aj-root .vfx-tuiles-missions .kpi .ico{flex-shrink:0}
+
+/*
  * Ombre d'environ 10 px au bord gauche sur téléphone et tablette : en mise en page tiroir, la barre latérale fermée est
  * poussée hors de l'écran mais garde son ombre portée vers la droite, qui déborde sur la page. L'ombre ne reste qu'au menu
  * ouvert ; à la fermeture, elle n'est retirée qu'une fois le menu sorti de l'écran (fin du glissement, --dur-slow), tout de

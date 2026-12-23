@@ -64,8 +64,10 @@ export const DILIGENCES_TAXATION_DEMO: DiligenceTaxation[] = [
 ]
 
 /**
- * Honoraires & taxation (rémunération fixée par le président du TJ : D. 1967 art. 61-1-5 et 61-1-4 et arrêté du 8 octobre 2015 pour l'art. 29-1 et le mandat ad hoc, C. com. R. 814-27 sinon ; recours : CPC art. 714 à 718) : cycle de taxation de la copropriété choisie (« LM » à défaut),
+ * Honoraires & rémunération (rémunération fixée par le président du TJ : D. 1967 art. 61-1-5 et 61-1-4 et arrêté du 8 octobre 2015 pour l'art. 29-1 et le mandat ad hoc, C. com. R. 814-27 sinon ; recours : CPC art. 714 à 718) : cycle de la rémunération de la copropriété choisie (« LM » à défaut),
  * relevé des diligences (HT = Σ heures × taux, TVA 20 % arrondie, TTC) et documents simulés.
+ * Titre, cycle, boutons et tuile du recours sans « taxation » ni « taxe » : réponses du référent métier du 14/12/2026
+ * (#1001 · c1 B et c3 B).
  */
 export function HonorairesTaxationModule() {
   const { push } = useToast(),
@@ -81,7 +83,7 @@ export function HonorairesTaxationModule() {
     <>
       <PageHead
         eyebrow="Mandat judiciaire"
-        title="Honoraires & taxation"
+        title="Honoraires & rémunération"
         lede="Rémunération fixée par le président du tribunal judiciaire qui a désigné le cabinet : décret de 1967 et barème de l'arrêté du 8 octobre 2015 pour l'art. 29-1 et le mandat ad hoc (sous 500 lots), sinon sur justification de la mission (C. com. art. R. 814-27). Recours d'un mois devant le premier président de la cour d'appel (CPC art. 714 à 718)."
         actions={
           <>
@@ -126,7 +128,7 @@ export function HonorairesTaxationModule() {
           </>
         }
       />
-      <Panel title="Cycle de taxation" sub={`${copro.nom} · ${copro.tribunal}`} icon="scale">
+      <Panel title="Cycle de la rémunération" sub={`${copro.nom} · ${copro.tribunal}`} icon="scale">
         <div
           style={{
             display: 'flex',
@@ -206,7 +208,7 @@ export function HonorairesTaxationModule() {
           {
             icon: 'clock',
             num: '1 mois',
-            lbl: 'Recours en taxe',
+            lbl: 'Recours (premier président)',
             sub: 'à compter de la notification',
             accent: 'gold',
           },
@@ -365,7 +367,7 @@ export function HonorairesTaxationModule() {
           }
         >
           <Icon name="scale" />
-          Déposer la requête en taxation
+          Déposer la demande au président
         </button>
         <button
           className="btn"
@@ -378,7 +380,7 @@ export function HonorairesTaxationModule() {
           }
         >
           <Icon name="coin" />
-          Recouvrer après taxation
+          {"Recouvrer après l'ordonnance"}
         </button>
       </div>
     </>

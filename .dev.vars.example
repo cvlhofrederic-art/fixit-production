@@ -9,3 +9,7 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=
 
 # Clé IndexNow (32 caractères hexadécimaux) : lib/seo/indexnow.ts, servie à /indexnow-key.txt.
 INDEXNOW_KEY=
+
+# Administrateur judiciaire : identifiants (UUID) des comptes titulaires des cabinets autorisés, séparés par des
+# virgules (lib/administrateur-judiciaire/acces-cabinet.ts). Vide = module fermé à tous les cabinets (super admin vérifié seul).
+AJ_CABINETS_AUTORISES=
