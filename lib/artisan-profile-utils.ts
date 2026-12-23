@@ -230,7 +230,7 @@ export function getSmartPrice(serviceName: string, priceTTC: number): PriceInfo 
   }
 
   // ── Prix fixe renseigné ───────────────────────────────────────────
-  if (priceTTC > 0) return { type: 'fixed', label: `${priceTTC}€` }
+  if (priceTTC > 0) return { type: 'fixed', label: `${prixEcrit(priceTTC)}€` }
 
   return { type: 'devis', label: 'Sur devis' }
 }
@@ -263,8 +263,14 @@ export const UNIT_LABELS_PT: Record<string, string> = {
   pce: 'pç', ens: 'cj', sac: 'saco', rl: 'rolo', palette: 'palete', benne: 'contentor', camion: 'camião', jour: 'dia', semaine: 'semana',
 }
 
+/** Prix d'une carte, sans son signe € : « 120 », « 184,50 » (mêmes centimes et virgule en français et en portugais). */
+function prixEcrit(montant: number): string {
+  const centimes = Math.round(montant * 100)
+  return centimes % 100 === 0 ? `${centimes / 100}` : (centimes / 100).toFixed(2).replace('.', ',')
+}
+
 /** « 25 – 40€ », ou « 40€ » pour un prix unique. */
-export const fourchette = (min: number, max: number) => (min === max ? `${min}€` : `${min} – ${max}€`)
+export const fourchette = (min: number, max: number) => (min === max ? `${prixEcrit(min)}€` : `${prixEcrit(min)} – ${prixEcrit(max)}€`)
 
 /** Prix du catalogue avec son unité, dans la langue de la fiche (loc) : « 25 – 40€/m² », « 120€ ». */
 export function prixCatalogue({ unit, min, max }: { unit: string; min: number; max: number }, loc: string): string {
@@ -317,7 +323,7 @@ export function getServiceEstimate(service: any, qty: string): { minVal: number;
   if (tag) {
     const needsQty = !SANS_QUANTITE.includes(tag.unit)
     const q = parseFloat(qty) || 0
-    if (needsQty && q > 0) return { minVal: Math.round(tag.min * q * 100) / 100, maxVal: Math.round(tag.max * q * 100) / 100, needsQty, unit: tag.unit }
+    if (needsQty && q > 0) return { minVal: tag.min * q, maxVal: tag.max * q, needsQty, unit: tag.unit }
     return { minVal: tag.min, maxVal: tag.max, needsQty, unit: tag.unit }
   }
   // Sans étiquette, le barème du nom : « 1 600 – 3 000€/u », « 0,80 – 1,80€/m² »
@@ -347,7 +353,7 @@ export function quantiteAvecUnite(service: PrestationCatalogue, quantite: string
 
 /**
  * Estimation d'une demande, la même à l'écran et à l'envoi : une prestation « Sur devis », ou dont la quantité n'est pas
- * donnée, n'y compte pas (estimation partielle).
+ * donnée, n'y compte pas (estimation partielle). Arrondie une seule fois, au total.
  */
 export function estimationDemande<T>(prestations: T[], quantiteDe: (prestation: T) => string): { min: number; max: number; partielle: boolean } {
   let min = 0, max = 0, partielle = false
@@ -361,7 +367,7 @@ export function estimationDemande<T>(prestations: T[], quantiteDe: (prestation: 
     min += minVal
     max += maxVal
   }
-  return { min, max, partielle }
+  return { min: Math.round(min * 100) / 100, max: Math.round(max * 100) / 100, partielle }
 }
 
 /** Prestation qui porte la demande d'un panier : une seule à valider par le pro suffit à soumettre le tout à son accord. */

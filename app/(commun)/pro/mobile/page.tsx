@@ -7,12 +7,13 @@ import { toast } from 'sonner'
 import { supabase } from '@/lib/supabase'
 import { fetchAllBookings } from '@/lib/bookings-fetch'
 import { subscribeWithReconnect } from '@/lib/realtime-reconnect'
-import { formatPrice } from '@/lib/utils'
+import { formatPrice, montantLisible } from '@/lib/utils'
 import { useTranslation } from '@/lib/i18n/context'
 import { estAppMobile } from '@/lib/app-mobile'
 import { enregistrerValidationAuto } from '@/lib/agenda/validation-automatique'
 import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
 import { SELECT_PROPRE_FICHE } from '@/lib/fiche-publique'
+import { mentionTaxe, notePrixSaisi, prestationAuPrixClient, tauxTvaCatalogue } from '@/lib/prix-client'
 import { genererJetonSuivi } from '@/lib/security/tracking-token'
 import dynamic from 'next/dynamic'
 import type { User } from '@supabase/supabase-js'
@@ -1293,10 +1294,19 @@ export default function MobileDashboard() {
     })
   }
 
+  // Prix d'une prestation au menu d'un nouveau rendez-vous : celui que paie le client, comme le rendez-vous l'enregistre.
+  const prixAuClient = (s: Service) => {
+    const plage = serviceRanges[s.id]
+    if (!plage) return formatPrice(prestationAuPrixClient(s, artisan).price_ttc ?? 0)
+    const [min, max] = [plage.priceMin, plage.priceMax].map(prix => montantLisible(prix * (100 + tauxTvaCatalogue(artisan)) / 100, dateFmtLocale))
+    return `${min}€ - ${max}€`
+  }
+
   const createRdv = async () => {
     if (!artisan || !newRdv.date || !newRdv.time || !newRdv.service_id) return
     setSavingRdv(true)
     const service = services.find(s => s.id === newRdv.service_id)
+    const prixClient = service && prestationAuPrixClient(service, artisan)
     const status = autoAccept ? 'confirmed' : 'pending'
     const { data, error } = await supabase.from('bookings').insert({
       artisan_id: artisan.id,
@@ -1307,8 +1317,8 @@ export default function MobileDashboard() {
       duration_minutes: service?.duration_minutes || 60,
       address: newRdv.address || 'À définir',
       notes: newRdv.client_name ? `Client: ${newRdv.client_name}. ${newRdv.notes || ''}` : newRdv.notes,
-      price_ht: service?.price_ht,
-      price_ttc: service?.price_ttc,
+      price_ht: prixClient?.price_ht,
+      price_ttc: prixClient?.price_ttc,
     }).select('*, services(name)').single()
     setSavingRdv(false)
     if (!error && data) {
@@ -1615,7 +1625,7 @@ export default function MobileDashboard() {
                   className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]">
                   <option value="">{t('mob.chooseMotif')}</option>
                   {services.filter(s => s.active).map(s => (
-                    <option key={s.id} value={s.id}>{s.name} — {serviceRanges[s.id] ? `${serviceRanges[s.id].priceMin}€ - ${serviceRanges[s.id].priceMax}€` : formatPrice(s.price_ttc ?? 0)}</option>
+                    <option key={s.id} value={s.id}>{s.name} — {prixAuClient(s)}{mentionTaxe(artisan, 'ttc', locale)}</option>
                   ))}
                 </select>
               </div>
@@ -1671,7 +1681,7 @@ export default function MobileDashboard() {
                 <p className="text-[10px] text-gray-500 mt-1">Libre — visible par le client uniquement si rempli.</p>
               </div>
               <div>
-                <label className="text-xs font-semibold text-gray-600 block mb-1">Fourchette de prix (€)</label>
+                <label className="text-xs font-semibold text-gray-600 block mb-1">Fourchette de prix{mentionTaxe(artisan, 'ht', 'fr')} (€)</label>
                 <div className="flex items-center gap-2">
                   <input type="number" value={motifForm.price_min} onChange={e => setMotifForm(p => ({ ...p, price_min: e.target.value }))}
                     placeholder="Min" className="flex-1 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]" />
@@ -1681,6 +1691,7 @@ export default function MobileDashboard() {
                   <span className="text-xs text-gray-500 flex-shrink-0">€</span>
                 </div>
                 <p className="text-[10px] text-gray-500 mt-1">Fourchette tarifaire. Le prix exact sera ajusté selon le devis.</p>
+                <p className="text-[10px] text-gray-500 mt-1">{notePrixSaisi(artisan, { unit: motifForm.pricing_unit, min: Number(motifForm.price_min), max: Number(motifForm.price_max) }, 'fr')}</p>
               </div>
               <div>
                 <label className="text-xs font-semibold text-gray-600 block mb-1">Unité de facturation</label>

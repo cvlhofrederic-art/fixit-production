@@ -1,7 +1,7 @@
 // tests/helpers/base-memoire-pointage.ts — base Supabase simulée en mémoire et données fictives du pointage BTP,
 // communes aux tests des routes /api/btp/pointage et /api/btp/pointage/evenement.
 //
-// Filtres eq / is / gte, tri, limite, insertion, upsert, modification, index « un pointage ouvert par employé » de la
+// Filtres eq / is / gte / lt, tri, limite, insertion, upsert, modification, index « un pointage ouvert par employé » de la
 // migration 20261116, table absente, colonne absente à l'écriture ou dans un filtre (`etat.colonnesAbsentes`), panne passagère d'une
 // table (`etat.pannes`). Usage dans un test :
 //   vi.mock('@/lib/supabase-server', async () => ({ supabaseAdmin: (await import('../helpers/base-memoire-pointage')).supabaseMemoire }))
@@ -143,6 +143,7 @@ export function requete(table: string) {
   b.in = (c: string, v: unknown[]) => { filtres.push({ texte: `${c} in (${v.map(String).join(',')})`, test: l => v.includes(l[c]), colonne: c }); return b }
   b.is = (c: string, v: unknown) => { filtres.push({ texte: `${c} is ${String(v)}`, test: l => (l[c] ?? null) === v, colonne: c }); return b }
   b.gte = (c: string, v: unknown) => { filtres.push({ texte: `${c}>=${String(v)}`, test: l => String(l[c]) >= String(v) }); return b }
+  b.lt = (c: string, v: unknown) => { filtres.push({ texte: `${c}<${String(v)}`, test: l => String(l[c]) < String(v) }); return b }
   b.lte = (c: string, v: unknown) => { filtres.push({ texte: `${c}<=${String(v)}`, test: l => String(l[c]) <= String(v) }); return b }
   // Formes employées par les routes testées : « colonne.eq.valeur » et « colonne.is.null », séparées par une virgule.
   b.or = (texte: string) => {

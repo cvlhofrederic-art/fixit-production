@@ -26,6 +26,8 @@ import { useLocale } from '@/lib/i18n/context'
 import { surActivationClavier } from '@/lib/a11y/activation-clavier'
 import { supabase } from '@/lib/supabase'
 import type { Artisan } from '@/lib/types'
+import { round2 } from '@/lib/money'
+import { tauxTvaCatalogue } from '@/lib/prix-client'
 import {
   lireCatalogueAuServeur, lireCatalogueLocal, prendreServicePublie, rangerServicesParNom, reporterLiensServices,
   appliquerLiensServices, cleCatalogueBTPAncienne, type LienService, type LigneServicePublie, type ServicesParNom,
@@ -179,9 +181,10 @@ async function deletePrestationFromSupabase(supabaseId: string): Promise<boolean
 }
 
 /* ─────────────────────────── HELPERS ─────────────────────────── */
+// Centimes gardés : un prix de 12,50 € se lisait « 13 € », et le client en lit la valeur exacte.
 function formatPrice(v: number): string {
-  const fixed = v < 10 && v % 1 !== 0 ? v.toFixed(2) : Math.round(v).toString()
-  return fixed.replace('.', ',') + ' €'
+  const montant = round2(v)
+  return (montant % 1 === 0 ? String(montant) : montant.toFixed(2).replace('.', ',')) + ' €'
 }
 
 /** Séparateur d'une fourchette : demi-cadratin en français, « a » en portugais (« 55 € a 75 € »). */
@@ -198,8 +201,8 @@ function unitSuffix(unit: string, isPt = false): string {
   return ` / ${uniteAffichee(unit, isPt)}`
 }
 
-// Prix TTC affiché : taux normal du pays de la langue (20 % en France, 23 % d'IVA au Portugal continental).
-function rangeTTC(range: PriceRange | null | undefined, isPt = false, tva = isPt ? 23 : 20): string {
+// Prix que lit le client sur la fiche publique (lib/prix-client.ts) : `tva`, taux normal du pays de la société.
+function rangeTTC(range: PriceRange | null | undefined, isPt: boolean, tva: number): string {
   if (!range) return '—'
   const minTTC = range.min * (1 + tva / 100)
   const maxTTC = range.max * (1 + tva / 100)
@@ -229,6 +232,7 @@ function detectLotsFromArtisan(artisan: Artisan): LotDef[] {
 export default function PrestationsBTPSection({ artisan }: PrestationsBTPSectionProps) {
   const locale = useLocale()
   const isPt = locale === 'pt'
+  const tauxTva = tauxTvaCatalogue(artisan)
   // Clé v5 : celle sous laquelle les sociétés ont déjà leur catalogue ; ne pas la changer.
   const storageKey = `fixit_prestations_btp_v5_${artisan?.id || 'guest'}`
 
@@ -731,7 +735,7 @@ export default function PrestationsBTPSection({ artisan }: PrestationsBTPSection
                     <td>{p.name}</td>
                     <td><span className="prest-unit">{uniteAffichee(p.unit, isPt)}</span></td>
                     <td className="prix">{renderRange(p.price, isPt)}{unitSuffix(p.unit, isPt)}</td>
-                    <td style={{ color: 'var(--tv-text-mid, #888)', fontSize: 11 }}>{rangeTTC(p.price, isPt)}{unitSuffix(p.unit, isPt)}</td>
+                    <td style={{ color: 'var(--tv-text-mid, #888)', fontSize: 11 }}>{rangeTTC(p.price, isPt, tauxTva)}{unitSuffix(p.unit, isPt)}</td>
                     <td style={{ textAlign: 'right' }}>
                       <button className="v5-btn v5-btn-sm" onClick={() => openEdit(p)}>{isPt ? 'Editar' : 'Modifier'}</button>
                       <button className="v5-btn v5-btn-sm v5-btn-d" style={{ marginLeft: 4 }} onClick={() => handleDelete(p.id)}>✕</button>
@@ -816,7 +820,7 @@ export default function PrestationsBTPSection({ artisan }: PrestationsBTPSection
                     <td>{p.name}</td>
                     <td><span className="prest-unit">{uniteAffichee(p.unit, isPt)}</span></td>
                     <td className="prix">{renderRange(p.price, isPt)}{unitSuffix(p.unit, isPt)}</td>
-                    <td style={{ color: 'var(--tv-text-mid, #888)', fontSize: 11 }}>{rangeTTC(p.price, isPt)}{unitSuffix(p.unit, isPt)}</td>
+                    <td style={{ color: 'var(--tv-text-mid, #888)', fontSize: 11 }}>{rangeTTC(p.price, isPt, tauxTva)}{unitSuffix(p.unit, isPt)}</td>
                     <td style={{ textAlign: 'right' }}>
                       <button className="v5-btn v5-btn-sm" onClick={() => openEdit(p)}>{isPt ? 'Editar' : 'Modifier'}</button>
                       <button className="v5-btn v5-btn-sm v5-btn-d" style={{ marginLeft: 4 }} onClick={() => handleDelete(p.id)}>✕</button>

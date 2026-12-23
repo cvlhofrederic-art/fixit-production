@@ -17,6 +17,12 @@ export function formatPrice(price: number, locale: string = 'fr') {
   }).format(price)
 }
 
+/** Montant sans son signe €, pour une fourchette : centimes seulement s'il y en a (« 1 200 », « 61,50 »). */
+export function montantLisible(montant: number, langue: string): string {
+  const centimes = Math.round(montant * 100)
+  return (centimes / 100).toLocaleString(langue, { minimumFractionDigits: centimes % 100 === 0 ? 0 : 2 })
+}
+
 export function formatDate(date: string, locale: string = 'fr') {
   const intlLocale = locale === 'pt' ? 'pt-PT' : 'fr-FR'
   return new Intl.DateTimeFormat(intlLocale, {

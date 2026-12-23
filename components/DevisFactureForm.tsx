@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import NextImage from 'next/image'
 import { supabase } from '@/lib/supabase'
 import { syncDocumentSafe } from '@/lib/document-sync'
-import { formatPrice } from '@/lib/utils'
+import { estFormeSociete, formatPrice } from '@/lib/utils'
 import {
   mulMoney,
   sumMoney,
@@ -53,8 +53,9 @@ import { ChampRemiseGlobale, ChampRemiseLigne } from '@/components/devis/RemiseC
 import { escompteImprimeAuDepart } from '@/lib/escompte-pdf'
 import { champVersionRendu, versionRenduAuDepart, VERSION_RENDU_COMPLET } from '@/lib/version-rendu'
 import { lignesRemisablesArtisan, ventilationTvaArtisan } from '@/lib/totaux-artisan'
-import { localeTva, tauxTvaSelecteur } from '@/lib/tva-calculator'
-import { libellePrixCatalogue, lignesInitialesArtisan, ligneSansTva, montantEstUnTotal, prixUniqueDuCatalogue } from '@/lib/devis-prerempli'
+import { localeTva, tauxTvaParDefaut, tauxTvaSelecteur } from '@/lib/tva-calculator'
+import { libellePrixCatalogue, ligneAuTaux, lignePreremplie, lignesInitialesArtisan, montantEstUnTotal, prixUniqueDuCatalogue } from '@/lib/devis-prerempli'
+import { montantAnnonce, prestationAuPrixClient, tauxTvaCatalogue } from '@/lib/prix-client'
 import {
   appliquerRemiseGlobale, libelleRemiseGlobale, lignesApresRemiseGlobale, lireRemise, montantNetLigne, aUneRemiseDeLigne,
   type LigneRemisable, type Remise,
@@ -180,7 +181,8 @@ export default function DevisFactureForm({
   const [companyNafLabel, setCompanyNafLabel] = useState('')
   const [officialLegalForm, setOfficialLegalForm] = useState('')
 
-  const [tvaEnabled, setTvaEnabled] = useState(initialData?.tvaEnabled ?? tpl('tvaEnabled') ?? false)
+  // Document neuf d'une société, sans réglage gardé : avec TVA, comme les prix que lisent ses clients (lib/prix-client.ts).
+  const [tvaEnabled, setTvaEnabled] = useState(initialData?.tvaEnabled ?? tpl('tvaEnabled') ?? (reprendLeModele && tauxTvaCatalogue(artisan) > 0))
   const [tvaNumber, setTvaNumber] = useState(initialData?.tvaNumber || tpl('tvaNumber') || '')
 
   const [clientName, setClientName] = useState(initialData?.clientName || '')
@@ -302,8 +304,8 @@ export default function DevisFactureForm({
   const [bic, setBic] = useState(initialData?.bic || tpl('bic') || '')
   const [paymentCondition, setPaymentCondition] = useState(initialData?.paymentCondition || t('devis.paymentCondValues.immediate'))
 
-  // Lignes préremplies à prix TTC (Fixy, ordre de mission ; lib/devis-prerempli.ts) : prix HT avec la TVA, prix TTC à
-  // 0 % sans. Leur prix TTC reste à part pour le passage en franchise à la lecture de la fiche (ligneSansTva).
+  // Lignes préremplies à prix TTC (Fixy, ordre de mission, demande d'un client ; lib/devis-prerempli.ts) : prix HT avec la
+  // TVA, prix TTC à 0 % sans. Leurs deux prix restent à part, pour le cas où la TVA du document change (ligneAuTaux).
   const [lignesOuvertes] = useState(() => lignesInitialesArtisan(initialData?.lines, tvaEnabled))
   const prixTtcPreremplis = useRef(lignesOuvertes.prixTtc)
   const [lines, setLines] = useState<ProductLine[]>(lignesOuvertes.lignes || [])
@@ -735,10 +737,11 @@ export default function DevisFactureForm({
           // Sauf si initialData force explicitement tvaEnabled=true (seuil dépassé)
           // Décision prise sur la forme lue comme avant (mapLegalFormToCode) : la reconnaissance des formes
           // portugaises ne change pas le régime d'IVA par défaut (un ENI portugais n'est pas exonéré d'office).
-          if (isSmallBusinessStatus(mapLegalFormToCode(c.legalForm), locale) && !initialData?.tvaEnabled) {
+          // Une société n'est jamais en franchise d'office : mapLegalFormToCode lit « Sociedade por Quotas » en 'ei'.
+          if (!estFormeSociete(c.legalForm) && isSmallBusinessStatus(mapLegalFormToCode(c.legalForm), locale) && !initialData?.tvaEnabled) {
             setTvaEnabled(false)
             // Mettre les taux TVA des lignes existantes à 0% ; une ligne préremplie intacte reprend son prix TTC
-            setLines(prev => prev.map(l => ligneSansTva(l, prixTtcPreremplis.current)))
+            setLines(prev => prev.map(l => ligneAuTaux(l, 0, prixTtcPreremplis.current)))
           }
         }
 
@@ -1077,31 +1080,25 @@ export default function DevisFactureForm({
       setClientAddress(booking.address || '')
       setPrestationDate(booking.booking_date || '')
 
-      // Service line — utiliser price_ttc (prix affiché au client) comme base
-      // Pour un auto-entrepreneur sans TVA, price_ttc = prix réel facturé (pas de TVA)
-      // Pour un artisan avec TVA, price_ttc est le montant TTC → on calcule le HT
       const serviceName = booking.services?.name || 'Prestation'
-      const bookingPrice = booking.price_ttc || booking.price_ht || 0
-      const mainTaxRate = locale === 'pt' ? 1.23 : 1.2
-      const bookingPriceHT = tvaEnabled ? Math.round((bookingPrice / mainTaxRate) * 100) / 100 : bookingPrice
-      const lineTva = tvaEnabled ? (locale === 'pt' ? 23 : 20) : 0
       const linkedService = services.find(s => s.id === booking.service_id)
-      // Demande sans montant (quantité non donnée) : prix unique du catalogue, repris tel quel comme pour une prestation
-      // choisie (selectMotif), sinon 0, à chiffrer.
-      const linePrice = bookingPriceHT || prixUniqueDuCatalogue(linkedService)
-      const serviceUnit = linkedService && montantEstUnTotal(booking, linkedService) ? 'f' : parseServiceUnit(linkedService ?? null)
+      const serviceUnit = linkedService && montantEstUnTotal(booking, prestationAuPrixClient(linkedService, artisan)) ? 'f' : parseServiceUnit(linkedService ?? null)
       // Sans les étiquettes du catalogue, comme selectMotif : « [scope:mo] » s'imprimait sur le PDF remis au client.
       const cleanDesc = linkedService?.description?.replace(/\s*\[[^\]]*\]/g, '').trim()
       const serviceDesc = cleanDesc ? `${serviceName}\n${cleanDesc}` : serviceName
-      setLines([{
+      // Montant annoncé au client, comme « Transformer en devis » (hooks/dashboard/useBookings.ts) : le devis retombe dessus,
+      // avec ou sans TVA. Demande sans montant (quantité non donnée) : prix unique du catalogue, repris tel quel comme pour
+      // une prestation choisie (selectMotif), sinon 0, à chiffrer.
+      const { lignes, prixTtc } = lignesInitialesArtisan([lignePreremplie({
         id: Date.now(),
         description: serviceDesc,
-        qty: 1,
-        unit: serviceUnit,
-        priceHT: linePrice,
-        tvaRate: lineTva,
-        totalHT: linePrice,
-      }])
+        unite: serviceUnit,
+        tauxTva: tauxTvaParDefaut(localeTva(locale)),
+        montantTtc: montantAnnonce(booking),
+        prestation: linkedService,
+      })], tvaEnabled)
+      prixTtcPreremplis.current = prixTtc
+      setLines(lignes || [])
 
       // ── Step 2: parse client info from notes ──
       // Two formats exist:
@@ -2282,7 +2279,7 @@ export default function DevisFactureForm({
                         <option value="">{t('devis.quickImportPlaceholder')}</option>
                         {recentBookings.map((b) => (
                           <option key={b.id} value={b.id}>
-                            {b.booking_date} {b.booking_time?.substring(0, 5)} – {b.services?.name || 'Prestation'}{b.price_ttc ? ` – ${formatPrice(b.price_ttc)}` : ''}
+                            {b.booking_date} {b.booking_time?.substring(0, 5)} – {b.services?.name || 'Prestation'}{montantAnnonce(b) ? ` – ${formatPrice(montantAnnonce(b))}` : ''}
                           </option>
                         ))}
                       </select>
@@ -2529,8 +2526,8 @@ export default function DevisFactureForm({
                     onClick={() => {
                       const next = !tvaEnabled
                       setTvaEnabled(next)
-                      const rate = locale === 'pt' ? 23 : 20
-                      setLines(prev => prev.map(l => ({ ...l, tvaRate: next ? rate : 0 })))
+                      const rate = next ? tauxTvaParDefaut(localeTva(locale)) : 0
+                      setLines(prev => prev.map(l => ligneAuTaux(l, rate, prixTtcPreremplis.current)))
                     }}
                     className={`v22-toggle ${tvaEnabled ? 'v22-toggle-on' : 'v22-toggle-off'}`}
                   >

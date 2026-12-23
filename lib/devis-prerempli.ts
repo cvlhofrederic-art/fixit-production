@@ -92,7 +92,7 @@ export function montantEstUnTotal(
   prestation: PrestationCatalogue,
 ): boolean {
   const { unit, max } = parseServiceRange(prestation)
-  if (!demande.client_id || !demande.price_ttc || demande.price_ttc === max) return false
+  if (!demande.client_id || !demande.price_ttc || demande.price_ttc === arrondiCentimes(max)) return false
   // La fiche écrit le panier en tête de la note : « Services: Dépannage, Tonte (50 m²). Estimation: … »
   const [panier] = (demande.notes ?? '').split('. ')
   return !AU_TEMPS.has(unit) || /^(?:Services|Serviços): .*, /.test(panier)
@@ -202,14 +202,14 @@ export function preremplissageSociete<T extends Record<string, unknown>>(donnees
   return { ...donnees, lines: lignesDeLaSociete }
 }
 
-/** Prix d'une ligne préremplie de l'artisan, gardé à l'ouverture : TTC payé par le client, HT affiché (ligne intacte). */
+/** Prix d'une ligne préremplie de l'artisan, gardés à l'ouverture : TTC payé par le client, et sa part HT. */
 export type PrixTtcPreremplis = Map<number, { ttc: number; ht: number }>
 
 /**
  * Formulaire de l'artisan, à l'ouverture : lignes préremplies sans leur repère. Document sans TVA (franchise) : une
  * ligne à prix TTC prend ce prix à 0 %, une ligne au prix du catalogue garde le sien à 0 % (comme une prestation
- * choisie, ou un rendez-vous importé). Avec TVA : elle garde son prix HT, et le prix TTC d'une ligne qui en a un est
- * rendu à part, pour le cas où la fiche de l'entreprise passe ensuite le document en franchise (ligneSansTva).
+ * choisie). Avec TVA : elle garde son prix HT. Les deux prix d'une ligne à prix TTC sont rendus à part, pour le cas où la
+ * TVA du document change ensuite (ligneAuTaux).
  */
 export function lignesInitialesArtisan(lignes: unknown, tvaActive: boolean): { lignes: ProductLine[] | undefined; prixTtc: PrixTtcPreremplis } {
   const prixTtc: PrixTtcPreremplis = new Map()
@@ -219,21 +219,22 @@ export function lignesInitialesArtisan(lignes: unknown, tvaActive: boolean): { l
     const reste = sansRepere(ligne)
     const ttc = ligne.prixTtc
     if (typeof ttc !== 'number') return tvaActive ? reste : { ...reste, tvaRate: 0 }
-    if (!tvaActive) return { ...reste, priceHT: ttc, tvaRate: 0, totalHT: montantNetLigne(reste.qty || 0, ttc, reste.remise) }
     prixTtc.set(reste.id, { ttc, ht: reste.priceHT })
-    return reste
+    return tvaActive ? reste : { ...reste, priceHT: ttc, tvaRate: 0, totalHT: montantNetLigne(reste.qty || 0, ttc, reste.remise) }
   })
   return { lignes: resultat, prixTtc }
 }
 
 /**
- * Passage du document de l'artisan en franchise à la lecture de sa fiche (EI, auto-entrepreneur) : taux à 0 %, et la
- * ligne préremplie restée telle qu'ouverte (prix HT inchangé) reprend son prix TTC, ce que paie le client.
+ * Ligne du document de l'artisan quand sa TVA est retirée (`tauxTva` 0 : lecture d'une fiche en franchise, bouton TVA) ou
+ * remise. Une ligne préremplie restée telle qu'ouverte laisse au client le montant annoncé : son prix TTC sans TVA, la
+ * part HT avec. Toute autre ligne garde son prix ; seul le taux change.
  */
-export function ligneSansTva(ligne: ProductLine, prixTtc: PrixTtcPreremplis): ProductLine {
+export function ligneAuTaux(ligne: ProductLine, tauxTva: number, prixTtc: PrixTtcPreremplis): ProductLine {
   const prix = prixTtc.get(ligne.id)
-  if (!prix || ligne.priceHT !== prix.ht) return { ...ligne, tvaRate: 0 }
-  return { ...ligne, priceHT: prix.ttc, tvaRate: 0, totalHT: montantNetLigne(ligne.qty || 0, prix.ttc, ligne.remise) }
+  if (!prix || ligne.priceHT !== (ligne.tvaRate ? prix.ht : prix.ttc)) return { ...ligne, tvaRate: tauxTva }
+  const priceHT = tauxTva ? prix.ht : prix.ttc
+  return { ...ligne, priceHT, tvaRate: tauxTva, totalHT: montantNetLigne(ligne.qty || 0, priceHT, ligne.remise) }
 }
 
 // Mots trop courants pour désigner une prestation (4 lettres et plus ; les plus courts sont déjà écartés).

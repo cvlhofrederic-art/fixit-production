@@ -30,8 +30,8 @@ const TEXTES = {
   },
 }
 
-async function titreAffiche(locale: 'fr' | 'pt', status: string) {
-  const reservation = { id: 'reservation-1', status, booking_date: '2026-12-23', booking_time: '10:00:00', duration_minutes: 60 }
+async function titreAffiche(locale: 'fr' | 'pt', status: string, montants: { price_ht?: number; price_ttc?: number } = {}) {
+  const reservation = { id: 'reservation-1', status, booking_date: '2026-12-23', booking_time: '10:00:00', duration_minutes: 60, ...montants }
   vi.stubGlobal('fetch', vi.fn(async (url: string) => ({
     json: async () => ({ data: url.startsWith('/api/booking-detail') ? reservation : [] }),
   })))
@@ -65,4 +65,14 @@ describe.each(['fr', 'pt'] as const)('page de confirmation sous la locale %s', (
     expect(screen.queryByText(textes.envoi)).toBeNull()
     expect(screen.queryByText(textes.rappel)).toBeNull()
   })
+})
+
+// La confirmation portugaise écrivait « TTC », et un montant décimal perdait ses centimes (« 61,5 € »).
+it.each([
+  ['fr', { price_ht: 1200, price_ttc: 1200 }, '1\u202f200 €TTC'],
+  ['fr', { price_ht: 120, price_ttc: 180.5 }, '120 € – 180,50 €TTC'],
+  ['pt', { price_ht: 61.5, price_ttc: 123 }, '61,50 € – 123 €c/ IVA'],
+] as const)('montant de la demande sous la locale %s : %o se lit « %s »', async (locale, montants, lu) => {
+  await titreAffiche(locale, 'pending', montants)
+  expect(document.body.textContent).toContain(lu)
 })

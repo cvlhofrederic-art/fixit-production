@@ -80,6 +80,21 @@ describe('formulaire BTP — prix repris du catalogue', () => {
     expect(await choisir(champ, nom)).toBe(prix)
   })
 
+  // Le montant d'une demande est celui que le client a lu, TVA comprise (23/12/2026, lib/prix-client.ts) : « Import rapide »
+  // en faisait le prix hors taxe, et 120 € annoncés donnaient 144 € de devis.
+  it.each([
+    ['société française', {}, { price_ht: 120, price_ttc: 180 }, '120,00'],
+    ['société portugaise', { language: 'pt' }, { price_ht: 123, price_ttc: 184.5 }, '123,00'],
+    ['prestation au seul maximum', {}, { price_ht: 0, price_ttc: 120 }, '120,00'],
+  ])('intervention importée, %s : 100 € HT, et le total annoncé au client', (_cas, forme, montants, total) => {
+    const { container } = render(<DevisFactureFormBTP artisan={{ ...ARTISAN, ...forme } as ArtisanBasic} services={PUBLIEES} onBack={vi.fn()}
+      bookings={[{ id: 'b1', status: 'confirmed', services: { name: 'Ravalement' }, ...montants }]} />)
+    fireEvent.change(container.querySelector('option[value="b1"]')!.closest('select')!, { target: { value: 'b1' } })
+    const rangee = screen.getByDisplayValue('Ravalement').closest('tr')!
+    expect((rangee.querySelector(`input[title="${PRIX_LIGNE}"]`) as HTMLInputElement).value).toBe('100')
+    expect(container.querySelector('.dv-resume-row.total')!.textContent).toContain(total)
+  })
+
   it('listes : le prix repris par la ligne, sinon la fourchette ; rien pour une prestation sur devis', () => {
     localStorage.setItem(CLE_MODULE, JSON.stringify(MODULE))
     monter(PUBLIEES)

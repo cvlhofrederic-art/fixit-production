@@ -5,6 +5,7 @@ import { useSearchParams, useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import { formatPrice } from '@/lib/utils'
 import { SELECT_RESERVATION_PUBLIQUE } from '@/lib/fiche-publique'
+import { prestationAuPrixClient } from '@/lib/prix-client'
 import { Calendar, Clock, MapPin, ArrowLeft, User, Phone, Mail } from 'lucide-react'
 import { useLocale } from '@/lib/i18n/context'
 
@@ -55,7 +56,7 @@ function ReserverContent() {
       ])
 
       setArtisan(artisanRes.data)
-      setService(serviceRes.data)
+      setService(serviceRes.data && prestationAuPrixClient(serviceRes.data, artisanRes.data))
 
       // Auto-fill client info from authenticated user
       const { data: { user } } = await supabase.auth.getUser()

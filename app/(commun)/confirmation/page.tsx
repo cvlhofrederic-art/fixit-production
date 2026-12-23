@@ -7,6 +7,7 @@ import Link from 'next/link'
 import { toast } from 'sonner'
 import { supabase } from '@/lib/supabase'
 import { SELECT_CONFIRMATION_PUBLIQUE } from '@/lib/fiche-publique'
+import { montantLisible } from '@/lib/utils'
 import { subscribeWithReconnect } from '@/lib/realtime-reconnect'
 import { Star, Check, X, Home, Send, MessageSquare } from 'lucide-react'
 import { useTranslation } from '@/lib/i18n/context'
@@ -341,10 +342,10 @@ function ConfirmationContent() {
                     </span>
                     <span className="font-bold text-yellow text-sm">
                       {booking.price_ht === booking.price_ttc
-                        ? `${Number(booking.price_ttc).toLocaleString(dateFmtLocale)} \u20AC`
-                        : `${Number(booking.price_ht).toLocaleString(dateFmtLocale)} \u20AC \u2013 ${Number(booking.price_ttc).toLocaleString(dateFmtLocale)} \u20AC`
+                        ? `${montantLisible(Number(booking.price_ttc), dateFmtLocale)} \u20AC`
+                        : `${montantLisible(Number(booking.price_ht), dateFmtLocale)} \u20AC \u2013 ${montantLisible(Number(booking.price_ttc), dateFmtLocale)} \u20AC`
                       }
-                      <span className="text-xs font-normal text-gray-500 ml-1">TTC</span>
+                      <span className="text-xs font-normal text-gray-500 ml-1">{locale === 'pt' ? 'c/ IVA' : 'TTC'}</span>
                     </span>
                   </div>
                   <p className="text-xs text-gray-500 mt-2 leading-relaxed">

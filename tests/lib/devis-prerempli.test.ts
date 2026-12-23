@@ -8,7 +8,7 @@ import {
   lignesDemandeesAFixy,
   libellePrixCatalogue,
   lignesInitialesArtisan,
-  ligneSansTva,
+  ligneAuTaux,
   montantEstUnTotal,
   montantPositif,
   prerempliDepuisClient,
@@ -188,7 +188,7 @@ describe('preremplissageSociete (société BTP : TVA toujours appliquée, au tau
   })
 })
 
-describe('lignesInitialesArtisan et ligneSansTva (formulaire de l’artisan)', () => {
+describe('lignesInitialesArtisan et ligneAuTaux (formulaire de l’artisan)', () => {
   const LIGNE_FIXY = lignePreremplie({ id: 3, description: 'Élagage', tauxTva: 20, montantTtc: 850 })
   const LIGNE_CATALOGUE = lignePreremplie({ id: 5, description: 'Débouchage', tauxTva: 20, prestation: PRIX_UNIQUE })
   const LIGNE_SAISIE = { id: 4, description: 'Déplacement', qty: 1, unit: 'u', priceHT: 50, tvaRate: 20, totalHT: 50 }
@@ -210,7 +210,8 @@ describe('lignesInitialesArtisan et ligneSansTva (formulaire de l’artisan)', (
       { id: 5, description: 'Débouchage', qty: 1, unit: 'u', priceHT: 120, tvaRate: 0, totalHT: 120 },
       LIGNE_SAISIE,
     ])
-    expect(prixTtc.size).toBe(0)
+    // Prix gardés aussi, pour la TVA activée ensuite.
+    expect([...prixTtc]).toEqual([[3, { ttc: 850, ht: 708.33 }]])
   })
 
   it('export de Matériaux sur /pt, document sans IVA : ce que paie le client, pour chaque unité', () => {
@@ -226,7 +227,7 @@ describe('lignesInitialesArtisan et ligneSansTva (formulaire de l’artisan)', (
 
   it('passage en franchise après la lecture de la fiche : prix TTC repris sur la ligne intacte, 0 % partout', () => {
     const { lignes, prixTtc } = lignesInitialesArtisan([LIGNE_FIXY, LIGNE_CATALOGUE, LIGNE_SAISIE], true)
-    expect(lignes!.map((ligne) => ligneSansTva(ligne, prixTtc))).toEqual([
+    expect(lignes!.map((ligne) => ligneAuTaux(ligne, 0, prixTtc))).toEqual([
       { id: 3, description: 'Élagage', qty: 1, unit: 'u', priceHT: 850, tvaRate: 0, totalHT: 850 },
       { id: 5, description: 'Débouchage', qty: 1, unit: 'u', priceHT: 120, tvaRate: 0, totalHT: 120 },
       { ...LIGNE_SAISIE, tvaRate: 0 },
@@ -236,7 +237,20 @@ describe('lignesInitialesArtisan et ligneSansTva (formulaire de l’artisan)', (
   it('ligne déjà retouchée par l’artisan : son prix reste le sien', () => {
     const { lignes, prixTtc } = lignesInitialesArtisan([LIGNE_FIXY], true)
     const retouchee = { ...lignes![0], priceHT: 600, totalHT: 600 }
-    expect(ligneSansTva(retouchee, prixTtc)).toEqual({ ...retouchee, tvaRate: 0 })
+    expect(ligneAuTaux(retouchee, 0, prixTtc)).toEqual({ ...retouchee, tvaRate: 0 })
+  })
+
+  // TVA activée sur une demande à 850 € TTC : 850 € devenaient le prix hors taxe, 1 020 € pour le client (23/12/2026).
+  it('TVA activée ensuite : le prix HT qui laisse au client le montant annoncé ; une ligne retouchée garde le sien', () => {
+    const { lignes, prixTtc } = lignesInitialesArtisan([LIGNE_FIXY, LIGNE_CATALOGUE], false)
+    expect(lignes!.map((ligne) => ligneAuTaux(ligne, 20, prixTtc))).toEqual([
+      { id: 3, description: 'Élagage', qty: 1, unit: 'u', priceHT: 708.33, tvaRate: 20, totalHT: 708.33 },
+      { id: 5, description: 'Débouchage', qty: 1, unit: 'u', priceHT: 120, tvaRate: 20, totalHT: 120 },
+    ])
+    const retouchee = { ...lignes![0], priceHT: 900, totalHT: 900 }
+    expect(ligneAuTaux(retouchee, 20, prixTtc)).toEqual({ ...retouchee, tvaRate: 20 })
+    // Et retour : le client paie toujours 850 €.
+    expect(ligneAuTaux(ligneAuTaux(lignes![0], 20, prixTtc), 0, prixTtc)).toEqual(lignes![0])
   })
 })
 
