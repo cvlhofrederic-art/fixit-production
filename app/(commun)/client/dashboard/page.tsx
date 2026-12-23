@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { supabase } from '@/lib/supabase'
 import { verifierSessionNavigateur } from '@/lib/auth/session-navigateur'
 import { jetonAcces } from '@/lib/auth/jeton-acces'
+import { messageEchecEnregistrement } from '@/lib/agenda/echec-enregistrement'
 import { formatPrice } from '@/lib/utils'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
 import LocaleLink from '@/components/common/LocaleLink'
@@ -235,6 +236,8 @@ export default function ClientDashboardPage() {
   // ── Soumettre une notation via API ──
   const submitRating = async () => {
     if (!ratingModal || !user) return
+    const isPt = locale === 'pt'
+    const echec = { fr: 'Impossible d\'envoyer la notation. Veuillez réessayer.', pt: 'Não foi possível enviar a avaliação. Tente novamente.' }
     setRatingSubmitting(true)
     try {
       const { data: { session } } = await supabase.auth.getSession()
@@ -255,15 +258,19 @@ export default function ClientDashboardPage() {
         const newRatings = { ...ratings, [ratingModal.id]: { stars: ratingVal, comment: ratingComment } }
         setRatings(newRatings)
         try { localStorage.setItem(`fixit_client_ratings_${user.id}`, JSON.stringify(newRatings)) } catch (e) { console.warn('[client/dashboard] ratings localStorage write failed:', e) }
+        // Un autre avis a pu s'ouvrir pendant l'envoi : sa fenêtre et son texte restent.
+        setRatingModal((ouverte) => (ouverte?.id === ratingModal.id ? null : ouverte))
+      } else if (res.status === 409) {
+        toast.error(isPt ? 'Já deixou a sua avaliação sobre este serviço.' : 'Vous avez déjà donné votre avis sur cette intervention.')
+      } else {
+        // La fenêtre et le texte restent : un refus passait pour un avis envoyé.
+        toast.error(messageEchecEnregistrement(res.status, await res.json().catch(() => ({})), isPt, echec))
       }
     } catch (e) {
       console.warn('[client/dashboard] submitRating failed:', e)
-      toast.error('Impossible d\'envoyer la notation. Veuillez réessayer.')
+      toast.error(messageEchecEnregistrement(null, {}, isPt, echec))
     }
     setRatingSubmitting(false)
-    setRatingModal(null)
-    setRatingComment('')
-    setRatingVal(5)
   }
 
   // ── Télécharger devis en PDF ──
@@ -1149,6 +1156,7 @@ export default function ClientDashboardPage() {
                   value={ratingComment}
                   onChange={e => setRatingComment(e.target.value)}
                   rows={3}
+                  maxLength={2000}
                   placeholder={t('clientDash.rating.commentPlaceholder')}
                   className="w-full border border-[#E0E0E0] rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107] resize-none"
                 />

@@ -236,10 +236,12 @@ function RechercheContent() {
       }
 
       let registeredList: Artisan[] = (artisanData || []).map((a) => {
+        // Présentation sans les prestations par jour, rangées à sa fin (<!--DS:{…}-->) : ni un lieu, ni un texte à chercher
+        const bio = a.bio?.split('<!--DS:')[0] ?? null
         // Extract city from bio or use company_city
         const extractedCity = a.company_city || (() => {
           const addrMatch = (a.bio || '').match(/—\s*(.+?)(?:\.\s+[A-ZÀ-Ü]|<!--)/)
-          const simpleMatch = !addrMatch ? (a.bio || '').match(/bas[ée]e?\s+[àa]\s+([^(.\n]+?)(?:\s*\((\d{5})\))?(?:\s*[.,]|\s*$)/i) : null
+          const simpleMatch = !addrMatch ? (bio || '').match(/bas[ée]e?\s+[àa]\s+([^\s(.,][^(.,\n]*)(?:\n\s*)?(?:\((\d{5})\)\s*)?(?=[.,]|$)/i) : null
           return addrMatch
             ? addrMatch[1].trim()
             : simpleMatch
@@ -259,6 +261,7 @@ function RechercheContent() {
         }
         return {
           ...a,
+          bio,
           city: extractedCity,
           distance_km: dist,
           // Only real subscribers (user_id != null) get the booking button

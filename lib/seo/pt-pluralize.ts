@@ -53,6 +53,17 @@ export function umProfissional(nome: string): string {
   return plural.startsWith('profissionais') ? `um ${plural.replace('profissionais', 'profissional')}` : `um ${nome.split(' ')[0].toLowerCase()}`
 }
 
+/** « Pladur e Tetos Falsos », « Estores e Portões Automáticos ». « os » et non « s » : dans « Poda e Abate de Árvores », « urgente » s'accorde avec « abate ». */
+export function terminaNoPlural(texto: string): boolean {
+  return texto.endsWith('os')
+}
+
+/** « eletricista urgente », « um profissional de pladur urgente ». Si le tour finit encore au pluriel : « um profissional de estores e portões automáticos com urgência ». */
+export function servicoUrgente(nome: string): string {
+  const servico = terminaNoPlural(nome) ? umProfissional(nome) : nome.toLowerCase()
+  return `${servico} ${terminaNoPlural(servico) ? 'com urgência' : 'urgente'}`
+}
+
 /**
  * Retourne true si le service est un nom de métier (singulier de personne),
  * pour adapter les phrases comme "Encontre um {servico}" vs
