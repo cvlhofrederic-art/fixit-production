@@ -61,7 +61,9 @@ describe('montantEstUnTotal (demande d’un client reprise en devis : forfait, o
     ['sans montant', 'm2', demande(0), false],
     ['rendez-vous du pro, sans compte client', 'm2', { price_ttc: 400 }, false],
     ['temps passé, tarif changé depuis', 'heure', demande(60, 'Services: Dépannage. Client: Marie Exemple | Fuite, urgent'), false],
-    ['temps passé d’une société BTP, tarif changé depuis', 'jour', demande(60, 'Serviços: Demolição. Client: Marie Exemple |'), false],
+    ['temps passé d’une société BTP (« h »), tarif changé depuis', 'h', demande(60, 'Serviços: Demolição. Client: Marie Exemple |'), false],
+    ['temps passé d’une société BTP (« jour »), tarif changé depuis', 'jour', demande(60, 'Serviços: Demolição. Client: Marie Exemple |'), false],
+    ['temps passé d’une société BTP (« semaine »), tarif changé depuis', 'semaine', demande(60, 'Serviços: Demolição. Client: Marie Exemple |'), false],
     ['temps passé, panier de plusieurs prestations', 'heure', demande(160, 'Services: Dépannage, Tonte. Client: Marie Exemple |'), true],
     ['temps passé, panier de plusieurs prestations sous /pt', 'h', demande(160, 'Serviços: Relva (12.5 m²), Canalização. Client: Marie Exemple |'), true],
   ])('%s', (_cas, unite, rendezVous, total) => {
