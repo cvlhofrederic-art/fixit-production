@@ -86,7 +86,7 @@ export function useBookings(
       mainAddress: booking.address || undefined,
       mainAddressLabel: clientSiret ? 'Siège social' : 'Domicile',
       interventionAddresses: booking.address ? [{ id: `addr_${Date.now()}`, label: booking.services?.name || 'Intervention', address: booking.address }] : [],
-      notes: `Ajouté automatiquement depuis réservation du ${booking.booking_date || new Date().toISOString().split('T')[0]}`,
+      notes: `Ajouté automatiquement depuis réservation du ${booking.booking_date || cleDate(new Date())}`,
       source: 'auto' as const,
     }
     const updated = [newClient, ...existing]
@@ -239,7 +239,7 @@ export function useBookings(
     // facture ne peut hériter du docDate du devis. La date d'émission est la
     // date de génération (today), conformément à l'art. 289 CGI et à la
     // pratique pro (Henrri, EBP, Pennylane, Sage).
-    const factureDocDate = new Date().toISOString().split('T')[0]
+    const factureDocDate = cleDate(new Date())
     setConvertingDevis({
       ...rest,
       id: overrideId,

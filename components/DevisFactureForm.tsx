@@ -110,10 +110,10 @@ export default function DevisFactureForm({
   const locale = useLocale()
   const localeFormats = useMemo(() => getLocaleFormats(locale), [locale])
 
-  const today = new Date().toISOString().split('T')[0]
+  const today = dateIsoLocale(new Date())
   const dueDate = new Date()
   dueDate.setDate(dueDate.getDate() + 30)
-  const dueDateStr = dueDate.toISOString().split('T')[0]
+  const dueDateStr = dateIsoLocale(dueDate)
 
   // ─── Template settings (persisted across new devis) ───
   // Champs récurrents sauvegardés une fois et auto-remplis sur chaque nouveau devis

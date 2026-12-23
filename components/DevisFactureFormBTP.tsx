@@ -48,6 +48,7 @@ import { buildDocumentLines } from '@/lib/devis-totals'
 import { generateDevisPdfV3 } from '@/lib/pdf/devis-pdf-v3'
 import type { PdfV3Photo } from '@/lib/pdf/devis-pdf-v3'
 import { modeleDocumentSociete } from '@/lib/pdf/modeles-societes'
+import { dateDuJourLocale } from '@/lib/documents/date-paiement'
 import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
 import { getDecennaleEligibility } from '@/lib/decennale-eligibility'
 import {
@@ -254,7 +255,7 @@ export default function DevisFactureFormBTP({
   onBack,
   onSave,
 }: DevisFactureFormProps) {
-  const today = new Date().toISOString().split('T')[0]
+  const today = dateDuJourLocale()
   const { t } = useTranslation()
   const locale = useLocale()
   // Textes de l'écran en portugais sur /pt (lib/devis-btp-traduction.ts) ; en français, rendu identique à avant.
