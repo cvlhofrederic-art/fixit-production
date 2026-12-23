@@ -61,6 +61,40 @@ describe('ModExtranet', () => {
     cleanup()
   })
 
+  // Une fiche créée n'a encore ni compte ni invitation : l'annoncer « activée » grisait le bouton, seul à inviter.
+  it('ajout : la fiche part sans accès, « Ativar acesso » reste proposé et les accès actifs ne la comptent pas', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 200 }))
+    const cabinet = (coproprios: Coprop[]): SyndicData => ({
+      authenticated: true, loading: false, missions: [], immeubles: [], artisans: [], team: [], coproprios, token: 'tok-123', refresh: vi.fn(),
+    })
+    const ecran = (donnees: SyndicData) => <SyndicDataContext.Provider value={donnees}><ModExtranet /></SyndicDataContext.Provider>
+    const { rerender } = render(ecran(cabinet([])))
+    fireEvent.click(screen.getAllByRole('button', { name: /Condómino/ })[0])
+    fireEvent.change(screen.getByPlaceholderText('Nome completo'), { target: { value: 'Rita Exemplo' } })
+    fireEvent.change(screen.getByPlaceholderText('condomino@exemplo.pt'), { target: { value: 'rita@exemplo.pt' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar' }))
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1))
+    const { coproprio } = JSON.parse(String(fetchSpy.mock.calls[0][1]?.body)) as { coproprio: Record<string, unknown> }
+    vi.restoreAllMocks()
+    expect(coproprio).toMatchObject({ nomProprietaire: 'Rita Exemplo', emailProprietaire: 'rita@exemplo.pt' })
+    expect(Object.keys(coproprio).filter((cle) => /acces/i.test(cle))).toEqual([])
+
+    // Fiche telle que l'API la rend ensuite.
+    rerender(ecran(cabinet([{ id: 'c9', immeuble: '', batiment: '', etage: 0, numeroPorte: '', proprietario: 'Rita Exemplo', email: 'rita@exemplo.pt', telefone: '', ocupado: false, acessoPortal: false, solde: 0 } as Coprop])))
+    expect(screen.getByRole('button', { name: 'Ativar acesso' })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'Acesso ativado' })).toBeNull()
+  })
+
+  it('aperçu sans compte : une fiche ajoutée est « Inativo », comme chez un syndic connecté', () => {
+    render(<ModExtranet />)
+    fireEvent.click(screen.getAllByRole('button', { name: /Condómino/ })[0])
+    fireEvent.change(screen.getByPlaceholderText('Nome completo'), { target: { value: 'Rita Exemplo' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar' }))
+    expect(screen.getByText('Rita Exemplo', { selector: 'td' })).toBeInTheDocument()
+    expect(screen.getByText('Inativo')).toBeInTheDocument()
+    expect(screen.queryByText('Ativo')).toBeNull()
+  })
+
   it('Phase 2 : bouton « Adicionar » désactivé pendant le POST (anti double-soumission)', async () => {
     // fetch jamais résolu → la requête reste en cours → busy reste vrai.
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockReturnValue(new Promise<Response>(() => {}))

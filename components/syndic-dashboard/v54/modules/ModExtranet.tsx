@@ -94,7 +94,7 @@ export default function ModExtranet() {
       fetch('/api/syndic/coproprios', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.token}` },
-        body: JSON.stringify({ coproprio: { nomProprietaire: form.nome, emailProprietaire: form.email, telephoneProprietaire: form.telefone, numeroPorte: form.fracao, immeuble: form.edificio, notes: form.notas, accesPortail: true } }),
+        body: JSON.stringify({ coproprio: { nomProprietaire: form.nome, emailProprietaire: form.email, telephoneProprietaire: form.telefone, numeroPorte: form.fracao, immeuble: form.edificio, notes: form.notas } }),
       })
         .then((res) => { if (!res.ok) throw new Error('POST failed') })
         .then(() => { data.refresh?.(); setOpen(false); push({ kind: 'success', title: t.toasts.ajoute, desc: form.nome }) })
@@ -102,7 +102,7 @@ export default function ModExtranet() {
         .finally(() => setBusy(false))
       return
     }
-    setItems(prev => [...prev, { ...form, id: String(Date.now()), coproId: null, acessoAtivo: true, saldo: 0 }])
+    setItems(prev => [...prev, { ...form, id: String(Date.now()), coproId: null, acessoAtivo: false, saldo: 0 }])
     setOpen(false)
     push({ kind: 'success', title: t.toasts.ajoute, desc: form.nome })
   }

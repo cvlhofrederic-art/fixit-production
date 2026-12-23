@@ -128,6 +128,31 @@ describe('/api/syndic/team — écritures du super_admin sur son cabinet', () =>
   })
 })
 
+// L'accès au portail ne s'ouvre que par /api/syndic/coproprios/[id]/acces, pour une personne rattachée : « + Copropriétaire »
+// le demandait dès la création, sans compte ni invitation (23/12/2026).
+describe('/api/syndic/coproprios — acces_portail', () => {
+  it('POST : une fiche naît sans accès, même si la demande le réclame', async () => {
+    h.etat.resultats = [{ data: [{ id: 'c1' }, { id: 'c2' }], error: null }]
+    const res = await copros.POST(requete('https://vitfix.io/api/syndic/coproprios', {
+      method: 'POST', body: { coproprios: [{ nomProprietaire: 'Martin', accesPortail: true }, { nomProprietaire: 'Durand', acces_portail: true }] },
+    }))
+    expect(res.status).toBe(200)
+    expect((h.etat.inserts[0] as Array<Record<string, unknown>>).map((ligne) => ligne.acces_portail)).toEqual([false, false])
+  })
+
+  it('PATCH : ferme un accès, n’en ouvre jamais un', async () => {
+    const modifier = (corps: Record<string, unknown>) => {
+      vi.mocked(h.requete.update as ReturnType<typeof vi.fn>).mockClear()
+      h.etat.resultats = [{ data: { id: 'c1' }, error: null }, { data: { id: 'c1' }, error: null }]
+      return copros.PATCH(requete('https://vitfix.io/api/syndic/coproprios', { method: 'PATCH', body: { id: 'c1', ...corps } }))
+    }
+    expect((await modifier({ notes: 'Digicode changé', accesPortail: true })).status).toBe(200)
+    expect(h.requete.update).toHaveBeenCalledWith({ notes: 'Digicode changé' })
+    expect((await modifier({ accesPortail: false })).status).toBe(200)
+    expect(h.requete.update).toHaveBeenCalledWith({ acces_portail: false })
+  })
+})
+
 describe('/api/syndic/coproprios — écritures du super_admin sur son cabinet', () => {
   it('POST : création acceptée dans le cabinet du super_admin', async () => {
     h.etat.resultats = [{ data: [{ id: 'c1' }], error: null }]
