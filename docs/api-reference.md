@@ -160,8 +160,8 @@
 | Method | Endpoint | Description | Guards |
 |--------|----------|-------------|--------|
 | `POST` | `/api/copro-ai` | — | `AUTH` `RL` `ZOD` |
-| `GET` | `/api/coproprietaire/invitation` | Invitation d'un résident, d'après le lien signé reçu par e-mail ; refus : 404 `invalide`, 409 `deja_utilisee` ou `autre_espace`, 410 `expiree` | `RL` |
-| `POST` | `/api/coproprietaire/invitation` | Le résident l'accepte avec son mot de passe : compte créé ou vérifié, rôle posé, accès ouvert, session rendue | `RL` `ZOD` |
+| `GET` | `/api/coproprietaire/invite` | Invitation d'un résident, d'après le lien signé reçu par e-mail ; refus : 404 `invalide`, 409 `deja_utilisee` ou `autre_espace`, 410 `expiree` | `RL` |
+| `POST` | `/api/coproprietaire/invite` | Le résident l'accepte avec son mot de passe : compte créé ou vérifié, rôle posé, accès ouvert, session rendue | `RL` `ZOD` |
 | `GET` | `/api/coproprietaire/signalement` | Requiert email exact (pas de wildcard) + rate limiting | `RL` `ZOD` |
 | `POST` | `/api/coproprietaire/signalement` | Rate-limité pour éviter le spam (pas d'auth car copropriétaires non-inscrits) ; sans compte, `cabinetId` obligatoire et immeuble géré par ce cabinet, sinon 404 `immeuble_inconnu` ; jeton refusé : 401 `non_authentifie` | `RL` `ZOD` |
 

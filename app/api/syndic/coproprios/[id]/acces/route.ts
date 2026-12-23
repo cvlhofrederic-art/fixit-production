@@ -2,7 +2,7 @@
 //
 // POST — le syndic invite l'occupant d'un lot (propriétaire ou locataire) à ouvrir son espace : e-mail Vitfix avec un lien
 // personnel de 7 jours, en français ou en portugais selon son écran. Ni compte, ni rôle, ni accès ici : ils sont donnés
-// quand le résident accepte (/api/coproprietaire/invitation, lib/coproprietaire/invitation.ts).
+// quand le résident accepte (/api/coproprietaire/invite, lib/coproprietaire/invitation.ts).
 // Un compte d'un autre espace (syndic, artisan, super_admin, client confirmé…) n'est jamais réécrit : 409, aucun envoi.
 import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'

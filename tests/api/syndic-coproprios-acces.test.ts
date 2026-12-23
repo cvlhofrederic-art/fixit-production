@@ -4,7 +4,7 @@
 // Accès d'un résident à son espace, de bout en bout, sur les vraies routes :
 //   - POST /api/syndic/coproprios/[id]/acces : le syndic invite l'occupant d'un lot ; l'e-mail Vitfix part, et rien d'autre
 //     ne change (ni compte, ni rôle, ni « Accès activé ») ;
-//   - GET et POST /api/coproprietaire/invitation : le résident suit le lien reçu, choisit son mot de passe (ou tape celui
+//   - GET et POST /api/coproprietaire/invite : le résident suit le lien reçu, choisit son mot de passe (ou tape celui
 //     du compte qu'il a déjà), et c'est alors seulement que son accès est ouvert : son espace trouve son lot
 //     (resoudreCoproprietaire, lib/coproprietaire/acces.ts, non simulé).
 // Le lien suivi par les tests est celui de l'e-mail capté. Simulés : le jeton du syndic, l'envoi de l'e-mail, la base et les
@@ -116,7 +116,7 @@ vi.mock('@/lib/equipe/session-invite', () => {
 })
 
 const { POST: inviter } = await import('@/app/api/syndic/coproprios/[id]/acces/route')
-const { GET: lire, POST: accepter } = await import('@/app/api/coproprietaire/invitation/route')
+const { GET: lire, POST: accepter } = await import('@/app/api/coproprietaire/invite/route')
 const { resoudreCoproprietaire } = await import('@/lib/coproprietaire/acces')
 const { logger } = await import('@/lib/logger')
 
@@ -144,16 +144,16 @@ async function envoyerInvitation(corps: unknown = { occupant: 'proprietaire', la
 }
 
 /** Adresse du bouton du dernier e-mail parti. */
-const lienRecu = () => /href="([^"]+\/coproprietaire\/invitation\/[^"]+)"/.exec(h.etat.emails.at(-1)?.html ?? '')?.[1] ?? ''
+const lienRecu = () => /href="([^"]+\/coproprietaire\/invite\/[^"]+)"/.exec(h.etat.emails.at(-1)?.html ?? '')?.[1] ?? ''
 const jetonRecu = () => new URL(lienRecu()).searchParams.get('token') ?? ''
 
 async function ouvrirLien(token = jetonRecu()) {
-  const res = await lire(new NextRequest(`https://vitfix.io/api/coproprietaire/invitation?token=${encodeURIComponent(token)}`))
+  const res = await lire(new NextRequest(`https://vitfix.io/api/coproprietaire/invite?token=${encodeURIComponent(token)}`))
   return { statut: res.status, corps: await res.json() as Ligne }
 }
 
 async function choisirMotDePasse(password = MOT_DE_PASSE, token = jetonRecu()) {
-  const res = await accepter(new NextRequest('https://vitfix.io/api/coproprietaire/invitation', { method: 'POST', body: JSON.stringify({ token, password }) }))
+  const res = await accepter(new NextRequest('https://vitfix.io/api/coproprietaire/invite', { method: 'POST', body: JSON.stringify({ token, password }) }))
   return { statut: res.status, corps: await res.json() as Ligne }
 }
 
@@ -184,7 +184,7 @@ describe('le syndic invite', () => {
     expect(await envoyerInvitation()).toEqual({ statut: 200, corps: { ok: true, email: SOPHIE } })
     expect(h.etat.emails).toHaveLength(1)
     expect(h.etat.emails[0]).toMatchObject({ to: SOPHIE, subject: 'Cabinet Durand vous donne accès à votre espace en ligne' })
-    expect(lienRecu()).toMatch(/^https:\/\/vitfix\.io\/fr\/coproprietaire\/invitation\/\?token=/)
+    expect(lienRecu()).toMatch(/^https:\/\/vitfix\.io\/fr\/coproprietaire\/invite\/\?token=/)
     // Rien de personnel dans l'adresse.
     expect(decodeURIComponent(lienRecu()).toLowerCase()).not.toMatch(/sophie|martin|@/)
     expect(h.etat.comptes).toHaveLength(0)
@@ -198,7 +198,7 @@ describe('le syndic invite', () => {
   it('écran en portugais : e-mail et page en portugais', async () => {
     await envoyerInvitation({ occupant: 'proprietaire', langue: 'pt' })
     expect(h.etat.emails[0].subject).toBe('Cabinet Durand dá-lhe acesso ao seu espaço online')
-    expect(lienRecu()).toMatch(/^https:\/\/vitfix\.io\/pt\/coproprietaire\/invitation\//)
+    expect(lienRecu()).toMatch(/^https:\/\/vitfix\.io\/pt\/coproprietaire\/invite\//)
   })
 
   it('cabinet sans fiche, ou illisible (journalisé) : le nom de son compte ; sans aucun nom : « Votre syndic »', async () => {

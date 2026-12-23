@@ -253,14 +253,14 @@ const ORDINAIRES: Array<{ nom: string; rendre: (locale: string) => Rendu; objet:
     nom: 'templateInvitationResident',
     rendre: (locale) => gabarits.templateInvitationResident({
       residentName: 'Claire Martin', cabinetName: 'Cabinet Durand', buildingName: 'Résidence du Parc',
-      inviteUrl: 'https://vitfix.io/fr/coproprietaire/invitation/?token=a1b2c3.d4e5f6', locale, // gitleaks:allow — jeton factice (fixture de test, pas un secret)
+      inviteUrl: 'https://vitfix.io/fr/coproprietaire/invite/?token=a1b2c3.d4e5f6', locale, // gitleaks:allow — jeton factice (fixture de test, pas un secret)
     }),
     objet: { fr: 'Cabinet Durand vous donne accès à votre espace en ligne', pt: 'Cabinet Durand dá-lhe acesso ao seu espaço online' },
     phrases: {
       fr: [
         'Bonjour <strong>Claire Martin</strong>,',
         'Votre syndic, <strong>Cabinet Durand</strong>, vous donne accès à votre espace en ligne sur VITFIX, pour l\'immeuble <strong>Résidence du Parc</strong>.',
-        '<a href="https://vitfix.io/fr/coproprietaire/invitation/?token=a1b2c3.d4e5f6" style=', // gitleaks:allow — jeton factice (fixture de test, pas un secret)
+        '<a href="https://vitfix.io/fr/coproprietaire/invite/?token=a1b2c3.d4e5f6" style=', // gitleaks:allow — jeton factice (fixture de test, pas un secret)
         'Ce lien est personnel et valable 7 jours.',
       ],
       pt: [

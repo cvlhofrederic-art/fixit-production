@@ -2,7 +2,7 @@
 //
 // Invitation d'un résident (propriétaire ou locataire d'un lot) à ouvrir son espace, côté serveur (23/12/2026).
 // Le syndic l'envoie depuis son écran Extranet (POST /api/syndic/coproprios/[id]/acces) ; le résident l'accepte sur
-// /{fr|pt}/coproprietaire/invitation/ (/api/coproprietaire/invitation) : il choisit son mot de passe, ou tape celui du
+// /{fr|pt}/coproprietaire/invite/ (/api/coproprietaire/invite) : il choisit son mot de passe, ou tape celui du
 // compte qu'il a déjà, et entre aussitôt. L'accès et le rôle ne sont donnés qu'à ce moment-là.
 //
 // Avant, c'était l'invitation de Supabase Auth (inviteUserByEmail), sans issue : son lien rend la session dans l'ancre de
@@ -190,7 +190,7 @@ export async function inviterResident(fiche: FicheCoproprio, occupant: RoleOccup
     residentName: nom,
     cabinetName: await nomDuCabinet(fiche.cabinet_id),
     buildingName: fiche.immeuble ?? '',
-    inviteUrl: `${process.env.NEXT_PUBLIC_APP_URL || 'https://vitfix.io'}/${langue}/coproprietaire/invitation/?token=${jeton}`,
+    inviteUrl: `${process.env.NEXT_PUBLIC_APP_URL || 'https://vitfix.io'}/${langue}/coproprietaire/invite/?token=${jeton}`,
     locale: langue,
   })
 

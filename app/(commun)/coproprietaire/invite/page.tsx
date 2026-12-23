@@ -22,7 +22,7 @@ type Vue =
   | { etape: 'formulaire'; invitation: Invitation }
   | { etape: 'message'; cle: CleMessage }
 
-const API = '/api/coproprietaire/invitation'
+const API = '/api/coproprietaire/invite'
 /** Refus du serveur qui remplacent le formulaire ; les autres s'affichent dessous. */
 const REFUS: readonly unknown[] = ['invalide', 'expiree', 'deja_utilisee', 'autre_espace'] satisfies CleMessage[]
 const estRefus = (code: unknown): code is CleMessage => REFUS.includes(code)
@@ -44,7 +44,7 @@ export default function InvitationResident() {
         if (res.ok) suite = { etape: 'formulaire', invitation: corps }
         else if (estRefus(corps.error)) suite = { etape: 'message', cle: corps.error }
       } catch (err) {
-        console.warn('[coproprietaire/invitation] invitation illisible', err)
+        console.warn('[coproprietaire/invite] invitation illisible', err)
       }
       setVue(suite)
     }
@@ -91,7 +91,7 @@ export default function InvitationResident() {
         setErreurs([corps.error in ERREURS ? corps.error : 'erreur'])
       }
     } catch (err) {
-      console.warn('[coproprietaire/invitation] envoi interrompu', err)
+      console.warn('[coproprietaire/invite] envoi interrompu', err)
       setErreurs(['reseau'])
     } finally {
       setEnvoi(false)

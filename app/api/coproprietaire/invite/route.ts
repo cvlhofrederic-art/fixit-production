@@ -6,8 +6,8 @@ import { accepterInvitation, compteDuResident, lireInvitation, nomDuCabinet } fr
 import { masquerEmail } from '@/lib/equipe/invitation-serveur'
 import { ouvrirSessionInvite } from '@/lib/equipe/session-invite'
 
-// ── /api/coproprietaire/invitation ───────────────────────────────────────────
-// Un résident invité par son syndic ouvre son espace (page /{fr|pt}/coproprietaire/invitation/). Sans session : c'est le
+// ── /api/coproprietaire/invite ───────────────────────────────────────────
+// Un résident invité par son syndic ouvre son espace (page /{fr|pt}/coproprietaire/invite/). Sans session : c'est le
 // lien signé, remis à sa seule boîte mail, qui désigne sa fiche (lib/coproprietaire/invitation.ts). Les refus sont des
 // codes, que la page écrit dans sa langue.
 

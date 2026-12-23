@@ -1,6 +1,6 @@
 // tests/components/coproprietaire/invitation.test.tsx
 //
-// Page où un résident invité par son syndic ouvre son espace (app/(commun)/coproprietaire/invitation) :
+// Page où un résident invité par son syndic ouvre son espace (app/(commun)/coproprietaire/invite) :
 //   - adresse sans compte : il choisit un mot de passe, vérifié avant l'envoi ; adresse qui a déjà un compte : un seul champ ;
 //   - invitation acceptée : la session du serveur est posée et il entre dans son espace, dans sa langue ;
 //   - lien refusé, connexion coupée, session non rendue : l'écran dit quoi faire, jamais « ouvert » à tort.
@@ -16,7 +16,7 @@ vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams('
 vi.mock('@/lib/supabase', () => ({ supabase: { auth: { setSession: h.setSession } } }))
 vi.mock('@/lib/i18n/context', () => ({ useLocale: () => h.langue }))
 
-const { default: InvitationResident } = await import('@/app/(commun)/coproprietaire/invitation/page')
+const { default: InvitationResident } = await import('@/app/(commun)/coproprietaire/invite/page')
 
 const SESSION = { access_token: 'jeton-acces', refresh_token: 'jeton-renouvellement', expires_in: 3600 }
 const INVITATION = { email: 'so***@example.fr', nom: 'Sophie Martin', cabinet: 'Cabinet Durand', immeuble: 'Résidence Le Prado', compteExistant: false }
@@ -28,7 +28,7 @@ function simulerServeur(lecture: Reponse, envoi: Reponse = { statut: 200, corps:
   const envois: unknown[] = []
   vi.stubGlobal('fetch', vi.fn(async (adresse: string, init?: RequestInit) => {
     if (init) envois.push(JSON.parse(String(init.body)))
-    else expect(adresse).toBe('/api/coproprietaire/invitation?token=lien-signe')
+    else expect(adresse).toBe('/api/coproprietaire/invite?token=lien-signe')
     const reponse = init ? envoi : lecture
     if (reponse === 'coupure') throw new TypeError('Failed to fetch')
     return Response.json(reponse.corps, { status: reponse.statut })

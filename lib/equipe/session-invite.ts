@@ -1,7 +1,7 @@
 // lib/equipe/session-invite.ts
 //
 // Connexion de l'invité d'une équipe pro (/api/pro/invite) ou d'un résident invité par son syndic
-// (/api/coproprietaire/invitation) au moment où il accepte son invitation, comme dans les grands logiciels : il n'a pas
+// (/api/coproprietaire/invite) au moment où il accepte son invitation, comme dans les grands logiciels : il n'a pas
 // à se reconnecter ensuite, et un compte existant n'est rattaché qu'après la preuve qu'il est le sien (son mot de passe
 // actuel).
 //

@@ -1,5 +1,5 @@
 // Textes de la page d'invitation d'un résident, en français et en portugais du Portugal, côte à côte : TEXTES.titre[langue].
-// Les clés de MESSAGES et d'ERREURS sont les codes de /api/coproprietaire/invitation, plus ceux que la page constate
+// Les clés de MESSAGES et d'ERREURS sont les codes de /api/coproprietaire/invite, plus ceux que la page constate
 // elle-même.
 
 import type { LangueCopro } from '@/lib/coproprietaire/textes'
