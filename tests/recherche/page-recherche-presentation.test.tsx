@@ -59,6 +59,16 @@ it('la carte montre le lieu seul, jamais le réglage des prestations par jour', 
   expect(container.textContent).not.toContain('DS:')
 })
 
+// Relevé du 23/12/2026 : une seule présentation de ce genre figeait la page plus de huit secondes, pour tout visiteur.
+it('longue suite d’espaces après « basé à » : la page s’affiche sans attendre', async () => {
+  etat.fiches.push(fiche('3', 'Plomberie Espacée', `Plombier basé à ${' '.repeat(2_000)}(Exempleville)`))
+  const debut = performance.now()
+  render(<RecherchePage />)
+
+  expect(await screen.findByText('Plomberie Espacée')).toBeInTheDocument()
+  expect(performance.now() - debut).toBeLessThan(3_000)
+})
+
 it('« 13 » ne trouve pas un professionnel de Lille par les identifiants de ce réglage', async () => {
   etat.recherche = 'loc=13'
   render(<RecherchePage />)

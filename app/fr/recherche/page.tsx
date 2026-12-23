@@ -241,7 +241,7 @@ function RechercheContent() {
         // Extract city from bio or use company_city
         const extractedCity = a.company_city || (() => {
           const addrMatch = (a.bio || '').match(/—\s*(.+?)(?:\.\s+[A-ZÀ-Ü]|<!--)/)
-          const simpleMatch = !addrMatch ? (bio || '').match(/bas[ée]e?\s+[àa]\s+([^(.\n]+?)(?:\s*\((\d{5})\))?(?:\s*[.,]|\s*$)/i) : null
+          const simpleMatch = !addrMatch ? (bio || '').match(/bas[ée]e?\s+[àa]\s+([^\s(.,][^(.,\n]*)(?:\n\s*)?(?:\((\d{5})\)\s*)?(?=[.,]|$)/i) : null
           return addrMatch
             ? addrMatch[1].trim()
             : simpleMatch
