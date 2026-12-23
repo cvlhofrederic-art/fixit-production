@@ -77,6 +77,8 @@ export const availabilityToggleSchema = z.object({
   is_available: z.boolean().optional(),
   start_time: z.string().regex(/^\d{2}:\d{2}$/, 'Heure de début invalide (HH:MM)').optional(),
   end_time: z.string().regex(/^\d{2}:\d{2}$/, 'Heure de fin invalide (HH:MM)').optional(),
+  // Créneau par défaut : à créer seulement si le pro n'en a pas pour ce jour, jamais par-dessus le sien
+  si_absent: z.boolean().optional(),
 })
 
 export const availabilityUpdateSchema = z.object({

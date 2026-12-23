@@ -316,6 +316,26 @@ describe('créneaux — jour déjà enregistré', () => {
     expect(appelsDe(h.base, 'availability', 'insert')).toHaveLength(0)
   })
 
+  // À la première ouverture, l'écran demande les créneaux par défaut qui manquaient à sa lecture. Ceux que Fixy avait
+  // écrits entre-temps étaient remplacés.
+  it('créneau par défaut demandé pour un jour déjà réglé : il reste tel quel', async () => {
+    const res = await lireReponse(await creneaux.POST(avecJeton('https://vitfix.io/api/availability', {
+      method: 'POST', body: { artisan_id: FICHE, day_of_week: 2, slot_type: 'rdv', is_available: true, start_time: '08:00', end_time: '17:30', si_absent: true },
+    })))
+    expect(res.status).toBe(200)
+    expect((res.json.data as { id: string }).id).toBe(SECONDE)
+    expect(appelsDe(h.base, 'availability').filter((a) => a.op !== 'select')).toHaveLength(0)
+  })
+
+  it('créneau par défaut demandé pour un jour sans créneau : créé, sans la consigne dans la ligne', async () => {
+    const res = await lireReponse(await creneaux.POST(avecJeton('https://vitfix.io/api/availability', {
+      method: 'POST', body: { artisan_id: FICHE, day_of_week: 6, slot_type: 'visite', is_available: false, start_time: '14:00', end_time: '17:30', si_absent: true },
+    })))
+    expect(res.status).toBe(200)
+    const [ajout] = appelsDe(h.base, 'availability', 'insert')
+    expect(ajout.donnees).toEqual({ artisan_id: FICHE, day_of_week: 6, slot_type: 'visite', is_available: false, start_time: '14:00', end_time: '17:30' })
+  })
+
   it('lecture en échec : 500, rien n’est écrit', async () => {
     h.base.erreurs['availability.select'] = { message: 'délai dépassé' }
     expect((await basculerMardi(false)).status).toBe(500)

@@ -92,6 +92,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Failed to read availability' }, { status: 500 })
     }
 
+    // Créneau par défaut demandé par l'écran : le pro en a déjà un ce jour-là, il reste tel quel.
+    if (existantes.length > 0 && v.data.si_absent) return NextResponse.json({ data: existantes[0], action: 'kept' })
+
     if (existantes.length > 0) {
       // Si is_available fourni → idempotent (état explicite). Sinon → toggle (rétrocompat).
       const updates: Record<string, unknown> = {

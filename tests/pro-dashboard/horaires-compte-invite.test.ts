@@ -28,11 +28,13 @@ const CRENEAU = { id: 'creneau-mardi', artisan_id: FICHE_SOCIETE, day_of_week: 2
 
 type Requete = { adresse: string; methode: string; corps: Record<string, unknown> | undefined }
 let requetes: Requete[] = []
-let ecriture: (corps: Record<string, unknown>) => Response = () => Response.json({ data: { id: 'creneau-nouveau' } })
+let ecriture: (corps: Record<string, unknown>) => Response | Promise<Response> = () => Response.json({ data: { id: 'creneau-nouveau' } })
 let lecture: () => Response | Promise<Response> = () => Response.json({ data: [CRENEAU] })
 let prestations: () => Response | Promise<Response> = () => Response.json({ data: {} })
 const panne = () => Response.json({ error: 'panne' }, { status: 500 })
 const NON_LUS = "Les horaires n'ont pas pu être chargés. Rechargez la page."
+const RESEAU = 'Connexion au serveur impossible. Vérifiez votre réseau et réessayez.'
+const attendre = (ms: number) => new Promise((suite) => setTimeout(suite, ms))
 
 /** Lecture qui ne répond qu'à la demande, pour agir pendant qu'elle est en route. */
 function lectureEnAttente() {
@@ -44,8 +46,9 @@ function lectureEnAttente() {
 /** Table des créneaux : ce qui s'y écrit est ce qui s'y relit ensuite, comme derrière la vraie route. */
 function enBase(creneaux: Array<Record<string, unknown>> = []) {
   lecture = () => Response.json({ data: creneaux })
-  ecriture = ({ availability_id, field, value, ...creneau }) => {
+  ecriture = ({ availability_id, field, value, si_absent, ...creneau }) => {
     let ligne = creneaux.find((c) => c.id === availability_id || (c.day_of_week === creneau.day_of_week && c.slot_type === creneau.slot_type))
+    if (ligne && si_absent) return Response.json({ data: ligne })
     if (!ligne) creneaux.push(ligne = { id: `${creneau.slot_type}-${creneau.day_of_week}` })
     Object.assign(ligne, field ? { [String(field)]: value } : creneau)
     return Response.json({ data: ligne })
@@ -67,6 +70,9 @@ beforeEach(() => {
   localStorage.clear()
   document.documentElement.lang = 'fr'
   vi.spyOn(console, 'error').mockImplementation(() => {})
+  // Attentes cent fois plus courtes : la fin d'une frappe (500 ms), une requête sans réponse (15 s).
+  const minuterie = globalThis.setTimeout
+  vi.spyOn(globalThis, 'setTimeout').mockImplementation(((suite: () => void, ms = 0) => minuterie(suite, ms / 100)) as typeof setTimeout)
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
     const methode = init?.method ?? 'GET'
     const corps = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
@@ -78,6 +84,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -137,6 +144,22 @@ describe('horaires : un refus se dit et l’écran revient à ce qui est en base
     expect(m.toastError).toHaveBeenCalledWith('A sua função na empresa não permite alterar os horários da empresa.')
   })
 
+  it('session expirée : rien ne part, le motif est dit', async () => {
+    m.session.mockResolvedValue({ data: { session: null } })
+    const rendu = monter(ARTISAN)
+    await act(async () => { await rendu.result.current.toggleDayAvailability(2) })
+    expect(requetes).toHaveLength(0)
+    expect(m.toastError).toHaveBeenCalledExactlyOnceWith('Session expirée. Reconnectez-vous.')
+  })
+
+  it('réponse sans le créneau : l’heure n’est pas donnée pour enregistrée', async () => {
+    ecriture = () => new Response('')
+    const rendu = monter(INVITE)
+    await act(async () => { await rendu.result.current.updateAvailabilityTime(3, 'start_time', '09:00') })
+    expect(rendu.result.current.availability).toEqual([CRENEAU])
+    expect(m.toastError).toHaveBeenCalledTimes(1)
+  })
+
   it('prestations par jour en échec : retour à l’état d’avant, dans l’écran et dans le cache ; repli traduit', async () => {
     ecriture = () => Response.json({ error: 'Failed to fetch artisan data' }, { status: 500 })
     const rendu = monter(INVITE)
@@ -168,6 +191,8 @@ describe('ouverture de l’agenda : créneaux par défaut', () => {
     await act(async () => { await rendu.result.current.loadCalendarData(ARTISAN.id) })
     // Une semaine de deux plages moins le créneau déjà en base.
     expect(ecrituresVers('/api/availability')).toHaveLength(13)
+    expect(ecrituresVers('/api/availability').map((e) => e.corps)).toContainEqual(
+      { artisan_id: ARTISAN.id, day_of_week: 2, slot_type: 'visite', is_available: false, start_time: '14:00', end_time: '17:30', si_absent: true })
     // La relecture d'après création a échoué : l'écran garde la semaine lue.
     expect(rendu.result.current.availability).toEqual([CRENEAU])
     // À la première ouverture, le cache du navigateur gardait la liste vide : page rechargée, les créneaux repartaient.
@@ -193,6 +218,21 @@ describe('ouverture de l’agenda : créneaux par défaut', () => {
     await act(async () => { await rendu.result.current.loadCalendarData(ARTISAN.id) })
     expect(rendu.result.current.availability).toEqual([CRENEAU])
     expect(ecrituresVers('/api/availability')).toHaveLength(13)
+  })
+
+  it('horaires écrits par Fixy pendant la création des créneaux par défaut : gardés', async () => {
+    const creneaux = enBase()
+    const deFixy = { id: 'lundi-de-fixy', day_of_week: 1, slot_type: 'rdv', is_available: true, start_time: '09:00', end_time: '18:00' }
+    const ecrire = ecriture
+    ecriture = (corps) => {
+      if (creneaux.length === 0) creneaux.push({ ...deFixy })
+      return ecrire(corps)
+    }
+    const rendu = monter(ARTISAN)
+    await act(async () => { await rendu.result.current.loadCalendarData(ARTISAN.id) })
+    expect(creneaux).toHaveLength(14)
+    expect(creneaux[0]).toEqual(deFixy)
+    expect(rendu.result.current.availability).toEqual(creneaux)
   })
 
   it('session illisible au moment de créer les créneaux : la semaine lue s’affiche, les changements suivants passent', async () => {
@@ -310,6 +350,40 @@ describe('écrire sans avoir lu : relu d’abord, et rien ne part si la lecture 
     expect(rendu.result.current.dayServices).toEqual(attendu)
   })
 
+  it('deux prestations cochées coup sur coup : montrées aussitôt, enregistrées en une fois', async () => {
+    const rendu = monter(ARTISAN)
+    let envois: Array<Promise<void>> = []
+    act(() => { envois = ['peinture', 'carrelage'].map((lot) => rendu.result.current.toggleDayService(1, lot)) })
+    expect(rendu.result.current.dayServices).toEqual({ '1': ['peinture', 'carrelage'] })
+    await act(async () => { await Promise.all(envois) })
+    expect(ecrituresVers('/api/availability-services').map((e) => e.corps?.dayServices)).toEqual([{ '1': ['peinture', 'carrelage'] }])
+  })
+
+  it.each([
+    ['lente', false],
+    ['refusée', true],
+  ])('prestation cochée pendant l’écriture %s d’une autre : la base et l’écran disent la même chose', async (_cas, refusee) => {
+    const rendu = monter(ARTISAN)
+    let enregistre: unknown
+    let seconde: Promise<void> | undefined
+    ecriture = async ({ dayServices }) => {
+      if (!seconde) {
+        seconde = rendu.result.current.toggleDayService(1, 'carrelage')
+        await attendre(1_000)
+        if (refusee) return panne()
+      }
+      enregistre = dayServices
+      return Response.json({ success: true })
+    }
+    await act(async () => {
+      await rendu.result.current.toggleDayService(1, 'peinture')
+      await seconde
+    })
+    expect(enregistre).toEqual({ '1': refusee ? ['carrelage'] : ['peinture', 'carrelage'] })
+    expect(rendu.result.current.dayServices).toEqual(enregistre)
+    expect(localStorage.getItem(`fixit_availability_services_${ARTISAN.id}`)).toBe(JSON.stringify(enregistre))
+  })
+
   it('Fixy a changé le réglage en base : le clic suivant en repart, pas de l’ancien', async () => {
     const rendu = monter(ARTISAN)
     await act(async () => { await rendu.result.current.loadCalendarData(ARTISAN.id, false) })
@@ -418,8 +492,26 @@ describe('horaires changés avant la fin du chargement : la semaine d’abord, l
       repondre([])
       await ouverture
     })
-    // Créés une seconde fois, les créneaux par défaut refermaient le samedi que le pro venait d'ouvrir.
+    // Les quatorze créneaux par défaut, puis le samedi.
+    expect(ecrituresVers('/api/availability')).toHaveLength(15)
     expect(joursOuverts(creneaux)).toEqual([1, 2, 3, 4, 5, 6])
+  })
+
+  it('compte invité, jour réglé ailleurs depuis l’ouverture : relu, seule l’heure change', async () => {
+    const creneaux = enBase()
+    const lireLaBase = lecture
+    const rendu = monter(INVITE)
+    await act(async () => { await rendu.result.current.loadCalendarData(FICHE_SOCIETE, false) })
+    creneaux.push({ ...CRENEAU, is_available: false, end_time: '12:00' })
+    lecture = panne
+    await act(async () => { await rendu.result.current.updateAvailabilityTime(2, 'start_time', '09:00') })
+    expect(ecrituresVers('/api/availability')).toHaveLength(0)
+    expect(m.toastError).toHaveBeenCalledExactlyOnceWith(NON_LUS)
+
+    lecture = lireLaBase
+    await act(async () => { await rendu.result.current.updateAvailabilityTime(2, 'start_time', '09:00') })
+    expect(creneaux).toEqual([{ ...CRENEAU, is_available: false, start_time: '09:00', end_time: '12:00' }])
+    expect(rendu.result.current.availability).toEqual(creneaux)
   })
 
   it('compte invité, heure d’un jour sans créneau changée juste après celle d’un autre : les deux restent affichées', async () => {
@@ -438,7 +530,10 @@ describe('horaires changés avant la fin du chargement : la semaine d’abord, l
     expect(rendu.result.current.availability.map((c) => [c.day_of_week, c.start_time])).toEqual([[2, '09:00'], [4, '07:00']])
   })
 
-  it('heure changée pendant la relecture qui suit la bascule d’un autre jour : elle reste affichée', async () => {
+  it.each([
+    ['d’un autre jour', 6, [2, 6]],
+    ['du même jour', 2, []],
+  ])('heure changée pendant la relecture qui suit la bascule %s : elle reste affichée', async (_cas, bascule, ouverts) => {
     const creneaux = enBase([{ ...CRENEAU }])
     const rendu = monter(INVITE)
     await act(async () => { await rendu.result.current.loadCalendarData(FICHE_SOCIETE, false) })
@@ -446,14 +541,15 @@ describe('horaires changés avant la fin du chargement : la semaine d’abord, l
     lecture = async () => {
       const reponse = Response.json({ data: creneaux })
       changement ??= rendu.result.current.updateAvailabilityTime(2, 'start_time', '07:00')
-      await new Promise((suite) => setTimeout(suite, 10))
+      await attendre(2_000)
       return reponse
     }
     await act(async () => {
-      await rendu.result.current.toggleDayAvailability(6)
+      await rendu.result.current.toggleDayAvailability(bascule)
       await changement
     })
-    expect(creneaux).toEqual([{ ...CRENEAU, start_time: '07:00' }, expect.objectContaining({ day_of_week: 6, is_available: true })])
+    expect(creneaux[0]).toMatchObject({ day_of_week: 2, start_time: '07:00' })
+    expect(joursOuverts(creneaux)).toEqual(ouverts)
     expect(rendu.result.current.availability).toEqual(creneaux)
   })
 
@@ -481,6 +577,153 @@ describe('horaires changés avant la fin du chargement : la semaine d’abord, l
     expect(ecrituresVers('/api/availability').map((e) => e.corps?.value)).toEqual(['07:00', '16:00'])
     expect(creneaux).toEqual([{ ...CRENEAU, start_time: '07:00', end_time: '16:00' }])
     expect(rendu.result.current.availability).toEqual(creneaux)
+  })
+})
+
+// Relevé du 23/12/2026, dans un vrai navigateur : « 14 » tapé au clavier s'enregistrait 04:00. Chaque chiffre est un
+// changement ; montrée seulement après une attente, l'heure laissait l'ancienne revenir entre deux touches.
+describe('heure changée : montrée tout de suite, enregistrée une fois la frappe finie', () => {
+  it.each([
+    ['semaine chargée', true],
+    ['premier chargement en cours', false],
+  ])('%s : chaque chiffre reste à l’écran, seule la dernière heure part', async (_cas, chargee) => {
+    vi.mocked(setTimeout).mockRestore()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const creneaux = enBase([{ ...CRENEAU }])
+    const lireLaBase = lecture
+    lecture = async () => {
+      const reponse = lireLaBase()
+      lecture = lireLaBase
+      await attendre(900)
+      return reponse
+    }
+    const rendu = monter(INVITE)
+    void rendu.result.current.loadCalendarData(FICHE_SOCIETE, false)
+    if (chargee) await act(() => vi.advanceTimersByTimeAsync(900))
+    for (const heure of ['01:00', '14:00']) {
+      await act(async () => {
+        void rendu.result.current.updateAvailabilityTime(2, 'start_time', heure)
+        await vi.advanceTimersByTimeAsync(300)
+      })
+      expect(rendu.result.current.availability).toEqual([expect.objectContaining({ day_of_week: 2, is_available: true, start_time: heure, end_time: '17:30' })])
+    }
+    await act(() => vi.advanceTimersByTimeAsync(2_000))
+    expect(ecrituresVers('/api/availability').map((e) => e.corps?.value)).toEqual(['14:00'])
+    expect(creneaux).toEqual([{ ...CRENEAU, start_time: '14:00' }])
+    expect(rendu.result.current.availability).toEqual(creneaux)
+  })
+
+  it('heure effacée : rien ne part, celle de la base reste', async () => {
+    const rendu = monter(INVITE)
+    await act(async () => { await rendu.result.current.loadCalendarData(FICHE_SOCIETE, false) })
+    await act(async () => { await rendu.result.current.updateAvailabilityTime(2, 'start_time', '') })
+    expect(ecrituresVers('/api/availability')).toHaveLength(0)
+    expect(rendu.result.current.availability).toEqual([CRENEAU])
+    expect(m.toastError).not.toHaveBeenCalled()
+  })
+
+  it('second changement pendant que le premier s’enregistre lentement : il arrive après lui', async () => {
+    const creneaux = enBase([{ ...CRENEAU }])
+    const rendu = monter(INVITE)
+    const ecrire = ecriture
+    let second: Promise<void> | undefined
+    ecriture = async (corps) => {
+      if (!second) {
+        second = rendu.result.current.updateAvailabilityTime(2, 'start_time', '10:00')
+        await attendre(2_000)
+      }
+      return ecrire(corps)
+    }
+    await act(async () => {
+      await rendu.result.current.updateAvailabilityTime(2, 'start_time', '09:00')
+      await second
+    })
+    expect(creneaux).toEqual([{ ...CRENEAU, start_time: '10:00' }])
+    expect(rendu.result.current.availability).toEqual(creneaux)
+  })
+
+  it('deux changements refusés de suite : l’heure de la base revient, pas la saisie précédente', async () => {
+    ecriture = async () => {
+      await attendre(2_000)
+      return panne()
+    }
+    const rendu = monter(INVITE)
+    await act(async () => { await rendu.result.current.loadCalendarData(FICHE_SOCIETE, false) })
+    const changements: Array<Promise<void>> = []
+    for (const heure of ['09:00', '10:00']) {
+      await act(async () => {
+        changements.push(rendu.result.current.updateAvailabilityTime(2, 'start_time', heure))
+        await attendre(1_000)
+      })
+    }
+    await act(async () => { await Promise.all(changements) })
+    expect(ecrituresVers('/api/availability').map((e) => e.corps?.value)).toEqual(['09:00', '10:00'])
+    expect(rendu.result.current.availability).toEqual([CRENEAU])
+  })
+
+  it('compte invité, jour sans créneau : début, fin et visites changés de suite, tout est en base', async () => {
+    const creneaux = enBase()
+    const rendu = monter(INVITE)
+    const { updateAvailabilityTime } = rendu.result.current
+    await act(async () => {
+      await Promise.all([
+        updateAvailabilityTime(4, 'start_time', '07:00'),
+        updateAvailabilityTime(4, 'end_time', '19:00'),
+        updateAvailabilityTime(4, 'start_time', '15:00', 'visite'),
+      ])
+    })
+    expect(parId(creneaux)).toEqual([
+      expect.objectContaining({ day_of_week: 4, slot_type: 'rdv', is_available: true, start_time: '07:00', end_time: '19:00' }),
+      expect.objectContaining({ day_of_week: 4, slot_type: 'visite', is_available: false, start_time: '15:00', end_time: '17:30' }),
+    ])
+    expect(parId(rendu.result.current.availability)).toEqual(parId(creneaux))
+  })
+
+  it.each([
+    ['enregistrée', true],
+    ['refusée', false],
+  ])('« Sauvegarder » pendant que la fin s’enregistre, après une heure de début %s : attend avant de conclure', async (_cas, acceptee) => {
+    const creneaux = enBase([{ ...CRENEAU }])
+    const ecrire = ecriture
+    ecriture = async (corps) => {
+      if ('dayServices' in corps) return Response.json({ success: true })
+      if (corps.field === 'start_time') return acceptee ? ecrire(corps) : panne()
+      await attendre(3_000)
+      return ecrire(corps)
+    }
+    const rendu = monter(ARTISAN)
+    await act(async () => { await rendu.result.current.loadCalendarData(ARTISAN.id, false) })
+    const conclusions: Array<boolean | undefined> = []
+    await act(async () => {
+      const debut = rendu.result.current.updateAvailabilityTime(2, 'start_time', '09:00')
+      void rendu.result.current.updateAvailabilityTime(2, 'end_time', '16:00')
+      await debut
+      conclusions.push(await rendu.result.current.saveAllDayServices())
+    })
+    expect(creneaux).toEqual([{ ...CRENEAU, start_time: acceptee ? '09:00' : '08:00', end_time: '16:00' }])
+    expect(rendu.result.current.savingAvail).toBe(false)
+    // Le refus est dit et l'heure revenue : le clic suivant n'a plus rien à attendre.
+    await act(async () => { conclusions.push(await rendu.result.current.saveAllDayServices()) })
+    expect(conclusions).toEqual([acceptee, true])
+  })
+})
+
+describe('requête sans réponse : l’échec est dit, le changement suivant passe', () => {
+  it.each([
+    ['session', () => { m.session.mockReturnValue(new Promise(() => {})) }, RESEAU],
+    ['lecture', () => { lecture = () => new Promise(() => {}) }, NON_LUS],
+    ['écriture', () => { ecriture = () => new Promise(() => {}) }, RESEAU],
+  ])('%s', async (_cas, bloquer, message) => {
+    bloquer()
+    const rendu = monter(INVITE)
+    await act(async () => { await rendu.result.current.toggleDayAvailability(6) })
+    expect(m.toastError).toHaveBeenCalledExactlyOnceWith(message)
+    expect(rendu.result.current.savingAvail).toBe(false)
+
+    m.session.mockResolvedValue({ data: { session: { access_token: 'jeton-de-test' } } })
+    const creneaux = enBase([{ ...CRENEAU }])
+    await act(async () => { await rendu.result.current.toggleDayAvailability(6) })
+    expect(joursOuverts(creneaux)).toEqual([2, 6])
   })
 })
 

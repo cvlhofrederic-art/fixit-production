@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useCallback, useRef } from 'react'
+import { useState, useCallback, useMemo, useRef } from 'react'
 import { supabase } from '@/lib/supabase'
 import { authFetch } from '@/lib/api-client'
 import { toast } from 'sonner'
@@ -9,6 +9,7 @@ import { messageRefusDocuments } from '@/lib/documents/messages-refus'
 import { absencesDetaillees, lireAbsencesArtisan } from '@/lib/absences-artisan'
 import { ecranEnPortugais, messageEchecEnregistrement, type TexteDeRepli } from '@/lib/agenda/echec-enregistrement'
 import { ECHEC_VALIDATION_AUTO, enregistrerValidationAuto } from '@/lib/agenda/validation-automatique'
+import { avecDelai, lireSessionSure } from '@/lib/auth/session-navigateur'
 
 type SlotType = 'rdv' | 'visite'
 
@@ -29,6 +30,11 @@ const ECHEC_LECTURE: TexteDeRepli = {
   pt: 'Não foi possível carregar os horários. Atualize a página.',
 }
 
+/** Au-delà, une requête sans réponse vaut un échec : les changements suivants, qui l'attendent, ne partiraient jamais. */
+const DELAI_REPONSE_MS = 15_000
+/** Une heure part une fois la frappe finie : au clavier, chaque chiffre est déjà un changement (« 14 » passe par 01:00). */
+const DELAI_FRAPPE_MS = 500
+
 /** Signale un enregistrement qui n'a pas eu lieu (`statut` null : le serveur n'a pas répondu). */
 function signalerEchec(statut: number | null, corps: unknown = {}, repli: TexteDeRepli = ECHEC_HORAIRES): void {
   toast.error(messageEchecEnregistrement(statut, corps, ecranEnPortugais(), repli))
@@ -44,7 +50,7 @@ interface ResultatEcriture {
 /** Écriture des horaires avec la session : la réponse lue, jamais d'exception (une panne rend `statut: null`). */
 async function ecrireHoraires(chemin: string, token: string, methode: 'POST' | 'PUT', corps: Record<string, unknown>): Promise<ResultatEcriture> {
   try {
-    const res = await authFetch(chemin, token, { method: methode, body: JSON.stringify(corps) })
+    const res = await avecDelai(authFetch(chemin, token, { method: methode, body: JSON.stringify(corps) }), DELAI_REPONSE_MS)
     const lu = await res.json().catch(() => ({})) as Record<string, unknown>
     return { ok: res.ok && !lu.error, statut: res.status, corps: lu }
   } catch (e) {
@@ -59,7 +65,7 @@ async function ecrireHoraires(chemin: string, token: string, methode: 'POST' | '
  */
 async function lireHoraires<T>(chemin: string): Promise<T | null> {
   try {
-    const { data } = await (await fetch(chemin, { cache: 'no-store' })).json() as { data?: T }
+    const { data } = await (await avecDelai(fetch(chemin, { cache: 'no-store' }), DELAI_REPONSE_MS)).json() as { data?: T }
     return data ?? null
   } catch (e) {
     console.error('[horaires] lecture impossible :', chemin, e)
@@ -73,48 +79,92 @@ function signalerLectureEnEchec(): void {
 
 /** Jeton de la session ; sans session lisible, l'échec est dit et null est rendu. */
 async function jetonHoraires(): Promise<string | null> {
-  try {
-    const token = (await supabase.auth.getSession()).data.session?.access_token
-    if (!token) signalerEchec(401)
-    return token ?? null
-  } catch (e) {
-    console.error('[horaires] session illisible :', e)
-    signalerEchec(null)
-    return null
-  }
+  const { session, indisponible } = await lireSessionSure(supabase.auth)
+  if (!session) signalerEchec(indisponible ? null : 401)
+  return session?.access_token ?? null
 }
 
 /** Plages de ce jour et de ce type ; une ligne sans type date d'avant les deux plages par jour (« rdv »). */
 const plageDu = (jour: number, type: SlotType) => (a: { day_of_week: number; slot_type?: string }) =>
   a.day_of_week === jour && (a.slot_type || 'rdv') === type
 
-// Default Mon-Fri actif uniquement pour 'rdv' (la plage Visite démarre tout off)
-function defaultIsActive(slotType: SlotType, dayOfWeek: number): boolean {
-  if (slotType === 'visite') return false
-  return dayOfWeek >= 1 && dayOfWeek <= 5
+/** Créneau par défaut : rendez-vous du lundi au vendredi ; la plage des visites démarre fermée, le pro l'ouvre. */
+const creneauParDefaut = (jour: number, type: SlotType) => ({
+  day_of_week: jour,
+  slot_type: type,
+  is_available: type === 'rdv' && jour >= 1 && jour <= 5,
+  start_time: type === 'visite' ? '14:00' : '08:00',
+  end_time: '17:30',
+})
+
+/** Heure changée par le pro, pas encore enregistrée. */
+interface Saisie { jour: number; type: SlotType; champ: 'start_time' | 'end_time'; heure: string }
+/** Prestation cochée ou décochée ce jour-là, pas encore enregistrée. */
+interface Coche { jour: string; prestation: string; cochee: boolean }
+
+function avecSaisies<T extends { day_of_week: number; slot_type?: string }>(creneaux: T[], saisies: Saisie[]) {
+  return saisies.reduce<Array<T | ReturnType<typeof creneauParDefaut>>>((semaine, { jour, type, champ, heure }) => {
+    const creneau = semaine.find(plageDu(jour, type))
+    return creneau
+      ? semaine.map(a => a === creneau ? { ...a, [champ]: heure } : a)
+      : [...semaine, { ...creneauParDefaut(jour, type), [champ]: heure }]
+  }, creneaux)
+}
+
+function avecCoches(reglage: Record<string, string[]>, coches: Coche[]) {
+  return coches.reduce((jours, { jour, prestation, cochee }) => {
+    const autres = (jours[jour] || []).filter(id => id !== prestation)
+    return { ...jours, [jour]: cochee ? [...autres, prestation] : autres }
+  }, reglage)
+}
+
+/** État lisible dès qu'il est posé, même après une attente : un geste repart du dernier, pas de celui de son affichage. */
+function useEtatCourant<T>(initial: T) {
+  const [affiche, afficher] = useState(initial)
+  const courant = useRef(initial)
+  const poser = useCallback((valeur: T) => {
+    courant.current = valeur
+    afficher(valeur)
+  }, [])
+  return [affiche, poser, courant] as const
 }
 
 export function useAvailability(
   artisan: any,
   setArtisan: (a: any) => void,
 ) {
-  const [availability, setAvailability] = useState<any[]>([])
-  const [dayServices, afficherPrestations] = useState<Record<string, string[]>>({})
+  // D'un côté ce que la base garde, de l'autre ce qui est en route : l'écran montre le second par-dessus le premier. Un
+  // refus n'a donc rien à remettre, et une lecture qui arrive tard n'efface pas un geste.
+  const [creneaux, setAvailability, creneauxRef] = useEtatCourant<any[]>([])
+  const [saisies, poserSaisies, saisiesRef] = useEtatCourant<Saisie[]>([])
+  const availability = useMemo(() => avecSaisies(creneaux, saisies), [creneaux, saisies])
+  const [reglage, setDayServices, reglageRef] = useEtatCourant<Record<string, string[]>>({})
+  const [coches, poserCoches, cochesRef] = useEtatCourant<Coche[]>([])
+  const dayServices = useMemo(() => avecCoches(reglage, coches), [reglage, coches])
   const [autoAccept, setAutoAccept] = useState(false)
   const [savingAvail, setSavingAvail] = useState(false)
   const calendarDataLoadedRef = useRef(false)
   // Semaine lue, et complétée à la première ouverture, ou en train de l'être ; null : à lire. Un changement d'horaire
   // l'attend : parti avant elle, il se faisait écraser, ou la laissait à l'écran sans qu'elle soit créée.
   const semaineRef = useRef<Promise<boolean> | null>(null)
-  // Dernière heure saisie dans chaque champ : de celles qui ont attendu la semaine, seule la dernière part.
-  const saisiesRef = useRef<Record<string, string>>({})
   const prestationsLuesRef = useRef(false)
-  // Dernier réglage posé : un clic qui a attendu une lecture en repart, pas de ce que l'écran montrait avant elle.
-  const prestationsRef = useRef<Record<string, string[]>>({})
-  const setDayServices = useCallback((reglage: Record<string, string[]>) => {
-    prestationsRef.current = reglage
-    afficherPrestations(reglage)
+
+  const ecrituresRef = useRef(new Map<string, Promise<boolean>>())
+  /**
+   * Une écriture à la fois sur un même objet (un créneau, les prestations) : la dernière demandée arrive en dernier.
+   * Rend faux si elle, ou une de celles qu'elle attendait, n'a rien enregistré (dit).
+   */
+  const aLaSuite = useCallback((objet: string, ecrire: () => Promise<boolean>) => {
+    const envoi = (ecrituresRef.current.get(objet) ?? Promise.resolve(true)).then(async avant => (await ecrire()) && avant)
+    ecrituresRef.current.set(objet, envoi)
+    void envoi.then(() => { if (ecrituresRef.current.get(objet) === envoi) ecrituresRef.current.delete(objet) })
+    return envoi
   }, [])
+
+  /** Pose les plages d'un jour, sans toucher aux autres : une relecture peut dater d'avant leur dernier changement. */
+  const poserJour = useCallback((duJour: ReturnType<typeof plageDu>, plages: unknown[]) => {
+    setAvailability([...creneauxRef.current.filter(a => !duJour(a)), ...plages])
+  }, [setAvailability, creneauxRef])
 
   /** La base a changé sans passer par cet écran (Fixy) : la prochaine ouverture et le prochain clic la relisent. */
   const horairesARelire = useCallback(() => {
@@ -160,48 +210,21 @@ export function useAvailability(
     }
     let availData = lus
 
-    // Seed BDD pour les slot_type manquants. Idempotent : on n'insère que ce qui manque.
-    //   • RDV   → Mon-Fri actifs 08:00-17:30, Sam-Dim inactifs (rétrocompat seed précédent)
-    //   • Visite → tous inactifs au départ (l'artisan active explicitement quand il veut)
-    const presentRdv = new Set(availData.filter((a: any) => (a.slot_type || 'rdv') === 'rdv').map((a: any) => a.day_of_week))
-    const presentVisite = new Set(availData.filter((a: any) => a.slot_type === 'visite').map((a: any) => a.day_of_week))
-    const missingRdv = [0, 1, 2, 3, 4, 5, 6].filter(d => !presentRdv.has(d))
-    const missingVisite = [0, 1, 2, 3, 4, 5, 6].filter(d => !presentVisite.has(d))
-
-    if (amorcer && (missingRdv.length > 0 || missingVisite.length > 0)) {
-      const token = (await supabase.auth.getSession().catch(() => null))?.data.session?.access_token
+    const manquants = (['rdv', 'visite'] as const).flatMap(type =>
+      [0, 1, 2, 3, 4, 5, 6].filter(jour => !lus.some(plageDu(jour, type))).map(jour => creneauParDefaut(jour, type)))
+    if (amorcer && manquants.length > 0) {
+      const token = (await lireSessionSure(supabase.auth)).session?.access_token
       if (token) {
-        const seedOps = [
-          ...missingRdv.map(dow => ({
-            artisan_id: aid,
-            day_of_week: dow,
-            slot_type: 'rdv' as const,
-            is_available: dow >= 1 && dow <= 5,
-            start_time: '08:00',
-            end_time: '17:30',
-          })),
-          ...missingVisite.map(dow => ({
-            artisan_id: aid,
-            day_of_week: dow,
-            slot_type: 'visite' as const,
-            is_available: false,
-            start_time: '14:00',
-            end_time: '17:30',
-          })),
-        ]
-        await Promise.all(seedOps.map(body =>
-          authFetch('/api/availability', token, {
-            method: 'POST',
-            body: JSON.stringify(body),
-          }).catch(() => null)
-        ))
+        // `si_absent` : un créneau écrit depuis la lecture (par Fixy, dans un autre onglet) n'est pas remplacé.
+        await Promise.all(manquants.map(creneau =>
+          ecrireHoraires('/api/availability', token, 'POST', { artisan_id: aid, ...creneau, si_absent: true })))
         availData = await lireHoraires<typeof availability>(`/api/availability?artisan_id=${aid}`) ?? availData
       }
     }
 
     setAvailability(availData)
     return true
-  }, [])
+  }, [setAvailability])
 
   /** Vrai une fois la semaine lue, un seul chargement à la fois ; faux si la lecture échoue (dit). */
   const semaineLue = useCallback((fiche: string, amorcer: boolean) => {
@@ -216,90 +239,82 @@ export function useAvailability(
     // Calcul de l'état courant pour CE slotType (BDD ou défaut) → on envoie l'inverse
     const duJour = plageDu(dayOfWeek, slotType)
     const existing = availability.find(duJour)
-    const currentlyActive = existing ? existing.is_available : defaultIsActive(slotType, dayOfWeek)
-    const token = await jetonHoraires()
-    if (!token || !(await semaineLue(fiche, !estSousCompteSociete(artisan)))) {
-      setSavingAvail(false)
-      return
-    }
-    const ecrit = await ecrireHoraires('/api/availability', token, 'POST', {
-      artisan_id: fiche, day_of_week: dayOfWeek, slot_type: slotType, is_available: !currentlyActive,
+    const currentlyActive = existing ? existing.is_available : creneauParDefaut(dayOfWeek, slotType).is_available
+    await aLaSuite(`${dayOfWeek}-${slotType}`, async () => {
+      const token = await jetonHoraires()
+      if (!token || !(await semaineLue(fiche, !estSousCompteSociete(artisan)))) return false
+      const ecrit = await ecrireHoraires('/api/availability', token, 'POST', {
+        artisan_id: fiche, day_of_week: dayOfWeek, slot_type: slotType, is_available: !currentlyActive,
+      })
+      if (!ecrit.ok) {
+        console.error('Toggle error:', ecrit.statut, ecrit.corps.error)
+        signalerEchec(ecrit.statut, ecrit.corps)
+        return false
+      }
+      const relus = await lireHoraires<typeof availability>(`/api/availability?artisan_id=${fiche}`)
+      if (relus) {
+        poserJour(duJour, relus.filter(duJour))
+      } else {
+        // Enregistré, seule la relecture a échoué : la plage rendue par la route suffit, la prochaine ouverture relit.
+        calendarDataLoadedRef.current = false
+        semaineRef.current = null
+        if (ecrit.corps.data) poserJour(duJour, [ecrit.corps.data])
+      }
+      return true
     })
-    if (!ecrit.ok) {
-      console.error('Toggle error:', ecrit.statut, ecrit.corps.error)
-      signalerEchec(ecrit.statut, ecrit.corps)
-      setSavingAvail(false)
-      return
-    }
-    const relus = await lireHoraires<typeof availability>(`/api/availability?artisan_id=${fiche}`)
-    if (relus) {
-      // Ce jour seulement : une heure changée un autre jour pendant la relecture reste à l'écran.
-      setAvailability(prev => [...prev.filter(a => !duJour(a)), ...relus.filter(duJour)])
-    } else {
-      // Enregistré, seule la relecture a échoué : la plage rendue par la route suffit, la prochaine ouverture relit.
-      calendarDataLoadedRef.current = false
-      semaineRef.current = null
-      if (ecrit.corps.data) setAvailability(prev => [...prev.filter(a => !duJour(a)), ecrit.corps.data])
-    }
     setSavingAvail(false)
-  }, [artisan, availability, semaineLue])
+  }, [artisan, availability, semaineLue, aLaSuite, poserJour])
 
-  const updateAvailabilityTime = useCallback(async (dayOfWeek: number, field: 'start_time' | 'end_time', value: string, slotType: SlotType = 'rdv') => {
-    const fiche = idFicheDocuments(artisan)
-    if (!fiche) return
-    const champ = `${dayOfWeek}-${slotType}-${field}`
-    saisiesRef.current[champ] = value
+  /** Écrit l'heure sur le créneau de ce jour, créé s'il n'existe pas ; faux si rien n'est enregistré (dit). */
+  const enregistrerHeure = useCallback(async (fiche: string, { jour, type, champ, heure }: Saisie) => {
     const token = await jetonHoraires()
-    if (!token || !(await semaineLue(fiche, !estSousCompteSociete(artisan)))) return
-    const duJour = plageDu(dayOfWeek, slotType)
-    let creneaux = availability
-    if (!creneaux.some(duJour)) {
-      // Aucun créneau de ce jour à l'écran quand le pro l'a changé : il n'existe pas, ou la semaine se chargeait. Sans
-      // cette relecture, l'heure partait avec l'autre borne et l'ouverture par défaut, par-dessus celles du pro.
+    if (!token || !(await semaineLue(fiche, !estSousCompteSociete(artisan)))) return false
+    const duJour = plageDu(jour, type)
+    if (!creneauxRef.current.some(duJour)) {
+      // Pas de créneau connu ce jour-là : relu avant d'en créer un. S'il existe depuis, l'heure partirait avec l'autre
+      // borne et l'ouverture par défaut, par-dessus celles du pro.
       const lus = await lireHoraires<typeof availability>(`/api/availability?artisan_id=${fiche}`)
       if (!lus) {
         signalerLectureEnEchec()
-        return
+        return false
       }
-      // Ce jour seulement, et sauf s'il est arrivé à l'écran entre-temps (début et fin changés de suite).
-      setAvailability(prev => prev.some(duJour) ? prev : [...prev, ...lus.filter(duJour)])
-      creneaux = lus
+      poserJour(duJour, lus.filter(duJour))
     }
-    if (saisiesRef.current[champ] !== value) return
-    const existing = creneaux.find(duJour)
-    if (existing) {
-      setAvailability(prev => prev.map(a => a.id === existing.id ? { ...a, [field]: value } : a))
-      const ecrit = await ecrireHoraires('/api/availability', token, 'PUT', { availability_id: existing.id, field, value })
-      if (ecrit.ok) return
-      // Rien n'est enregistré : l'heure affichée revient à celle de la base, sauf si une saisie plus récente l'a déjà
-      // remplacée (chaque changement du champ part aussitôt).
-      setAvailability(prev => prev.map(a => (a.id === existing.id && a[field] === value) ? { ...a, [field]: existing[field] } : a))
-      signalerEchec(ecrit.statut, ecrit.corps)
-      return
-    }
-    // Pas de ligne en BDD : la créer via POST avec l'heure modifiée + is_available basé sur défaut
-    const ecrit = await ecrireHoraires('/api/availability', token, 'POST', {
-      artisan_id: fiche,
-      day_of_week: dayOfWeek,
-      slot_type: slotType,
-      is_available: defaultIsActive(slotType, dayOfWeek),
-      start_time: field === 'start_time' ? value : (slotType === 'visite' ? '14:00' : '08:00'),
-      end_time: field === 'end_time' ? value : (slotType === 'visite' ? '17:30' : '17:30'),
-    })
+    const existing = creneauxRef.current.find(duJour)
+    const ecrit = existing
+      ? await ecrireHoraires('/api/availability', token, 'PUT', { availability_id: existing.id, field: champ, value: heure })
+      : await ecrireHoraires('/api/availability', token, 'POST', { artisan_id: fiche, ...creneauParDefaut(jour, type), [champ]: heure })
     if (!ecrit.ok || !ecrit.corps.data) {
-      console.error('Time create error:', ecrit.statut, ecrit.corps.error)
+      console.error('Time error:', ecrit.statut, ecrit.corps.error)
       signalerEchec(ecrit.statut, ecrit.corps)
-      return
+      return false
     }
-    setAvailability(prev => [...prev.filter(a => !duJour(a)), ecrit.corps.data])
-  }, [artisan, availability, semaineLue])
+    if (existing) setAvailability(creneauxRef.current.map(a => a.id === existing.id ? { ...a, [champ]: heure } : a))
+    else poserJour(duJour, [ecrit.corps.data])
+    return true
+  }, [artisan, semaineLue, poserJour, setAvailability, creneauxRef])
+
+  const updateAvailabilityTime = useCallback(async (jour: number, champ: 'start_time' | 'end_time', heure: string, type: SlotType = 'rdv') => {
+    const fiche = idFicheDocuments(artisan)
+    if (!fiche || !heure) return
+    const saisie: Saisie = { jour, type, champ, heure }
+    // Montrée avant toute attente : sinon le champ reprend l'ancienne heure entre deux touches (« 14 » donnait 04:00).
+    poserSaisies([...saisiesRef.current.filter(s => s.jour !== jour || s.type !== type || s.champ !== champ), saisie])
+    const finDeFrappe = new Promise(suite => setTimeout(suite, DELAI_FRAPPE_MS))
+    await aLaSuite(`${jour}-${type}`, async () => {
+      await finDeFrappe
+      if (!saisiesRef.current.includes(saisie)) return true // une autre l'a remplacée dans ce champ
+      const enregistree = await enregistrerHeure(fiche, saisie)
+      poserSaisies(saisiesRef.current.filter(s => s !== saisie))
+      return enregistree
+    })
+  }, [artisan, aLaSuite, enregistrerHeure, poserSaisies, saisiesRef])
 
   /** Les prestations par jour s'écrivent d'un bloc : vrai une fois celles de la base lues, faux si la lecture échoue. */
   const prestationsLues = useCallback(async (fiche: string) => {
     if (prestationsLuesRef.current) return true
     const lues = await lireHoraires<Record<string, string[]>>(`/api/availability-services?artisan_id=${fiche}`)
-    // Lues entre-temps par un autre clic ou par le chargement : ce qui a été posé depuis est plus récent.
-    if (lues && !prestationsLuesRef.current) {
+    if (lues) {
       prestationsLuesRef.current = true
       setDayServices(lues)
     }
@@ -307,57 +322,48 @@ export function useAvailability(
     return prestationsLuesRef.current
   }, [setDayServices])
 
+  /** Écrit le réglage d'un bloc, avec tout ce qui est coché et pas encore parti ; faux si rien n'est enregistré (dit). */
+  const ecrirePrestations = useCallback((fiche: string, coche?: Coche) => aLaSuite('prestations', async () => {
+    const enRoute = cochesRef.current
+    if (coche && !enRoute.includes(coche)) return true // partie avec la précédente
+    const token = (await prestationsLues(fiche)) ? await jetonHoraires() : null
+    const nouveau = avecCoches(reglageRef.current, enRoute)
+    const ecrit = token
+      ? await ecrireHoraires('/api/availability-services', token, 'POST', { artisan_id: fiche, dayServices: nouveau })
+      : null
+    if (ecrit?.ok) {
+      setDayServices(nouveau)
+      if (typeof ecrit.corps.bio === 'string' && ecrit.corps.bio) setArtisan({ ...artisan, bio: ecrit.corps.bio })
+    } else if (ecrit) {
+      console.error('DayService save failed:', ecrit.statut, ecrit.corps.error)
+      signalerEchec(ecrit.statut, ecrit.corps)
+    }
+    poserCoches(cochesRef.current.filter(c => !enRoute.includes(c)))
+    return Boolean(ecrit?.ok)
+  }), [artisan, setArtisan, aLaSuite, prestationsLues, setDayServices, reglageRef, poserCoches, cochesRef])
+
   const toggleDayService = useCallback(async (dayOfWeek: number, serviceId: string) => {
     const fiche = idFicheDocuments(artisan)
     if (!artisan || !fiche) return
-    if (!(await prestationsLues(fiche))) return
-    const enBase = prestationsRef.current
-    const key = String(dayOfWeek)
     // Cocher ou décocher se lit sur l'écran que le pro avait devant lui ; le reste du réglage vient de la base.
-    const cocher = !(dayServices[key] || []).includes(serviceId)
-    const autres = (enBase[key] || []).filter(id => id !== serviceId)
-    const newDayServices = { ...enBase, [key]: cocher ? [...autres, serviceId] : autres }
-    setDayServices(newDayServices)
-    localStorage.setItem(`fixit_availability_services_${artisan.id}`, JSON.stringify(newDayServices))
-    const token = await jetonHoraires()
-    const ecrit = token
-      ? await ecrireHoraires('/api/availability-services', token, 'POST', { artisan_id: fiche, dayServices: newDayServices })
-      : null
-    if (ecrit?.ok) {
-      if (typeof ecrit.corps.bio === 'string' && ecrit.corps.bio) setArtisan({ ...artisan, bio: ecrit.corps.bio })
-      return
-    }
-    // Rollback du state local — la BDD ne reflète pas notre changement (sans session, l'échec est déjà dit).
-    console.error('DayService save failed:', ecrit?.statut, ecrit?.corps.error)
-    setDayServices(enBase)
-    localStorage.setItem(`fixit_availability_services_${artisan.id}`, JSON.stringify(enBase))
-    if (ecrit) signalerEchec(ecrit.statut, ecrit.corps)
-  }, [artisan, dayServices, prestationsLues, setArtisan, setDayServices])
+    const jour = String(dayOfWeek)
+    const coche: Coche = { jour, prestation: serviceId, cochee: !(dayServices[jour] || []).includes(serviceId) }
+    poserCoches([...cochesRef.current, coche])
+    await ecrirePrestations(fiche, coche)
+    localStorage.setItem(`fixit_availability_services_${artisan.id}`, JSON.stringify(reglageRef.current))
+  }, [artisan, dayServices, ecrirePrestations, reglageRef, poserCoches, cochesRef])
 
   // Force-save de l'état dayServices courant (utilisé par bouton "Sauvegarder")
   const saveAllDayServices = useCallback(async () => {
     const fiche = idFicheDocuments(artisan)
     if (!artisan || !fiche) return false
     setSavingAvail(true)
-    const token = await jetonHoraires()
-    if (!token) {
-      setSavingAvail(false)
-      return false
-    }
-    if (!(await prestationsLues(fiche))) {
-      setSavingAvail(false)
-      return false
-    }
-    const ecrit = await ecrireHoraires('/api/availability-services', token, 'POST', { artisan_id: fiche, dayServices: prestationsRef.current })
+    // Ce qui est encore en route d'abord : « Sauvegardé » ne s'affiche qu'une fois tout enregistré. Un échec est déjà dit.
+    const enRoute = await Promise.all(ecrituresRef.current.values())
+    const sauvegarde = !enRoute.includes(false) && await ecrirePrestations(fiche)
     setSavingAvail(false)
-    if (!ecrit.ok) {
-      console.error('SaveAll error:', ecrit.statut, ecrit.corps.error)
-      signalerEchec(ecrit.statut, ecrit.corps)
-      return false
-    }
-    if (typeof ecrit.corps.bio === 'string' && ecrit.corps.bio) setArtisan({ ...artisan, bio: ecrit.corps.bio })
-    return true
-  }, [artisan, prestationsLues, setArtisan])
+    return sauvegarde
+  }, [artisan, ecrirePrestations])
 
   const loadCalendarData = useCallback(async (aid: string, amorcer = true) => {
     if (calendarDataLoadedRef.current) return
