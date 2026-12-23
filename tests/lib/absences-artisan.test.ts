@@ -131,12 +131,9 @@ describe('tableau de bord pro : les absences se lisent avec la session', () => {
     expect(source, 'réponse des absences reportée sans contrôle').not.toMatch(/setAbsences\(absJson\.data\)/)
   })
 
-  it('rafraîchissement après Fixy (28/11/2026) : même fusion qu’à l’ouverture, fiche affichée, prestations par jour relues', () => {
+  it('rafraîchissement après Fixy (28/11/2026) : même fusion qu’à l’ouverture, fiche affichée', () => {
     const source = lire('app/(commun)/pro/dashboard/page.tsx')
     expect(source).toMatch(/setAbsences\(prev => fusionnerAbsences\(absencesLues, prev\)\)/)
     expect(source).toMatch(/lireAbsencesArtisan\(ficheAgenda \?\? artisan\.id\)/)
-    // La route rend { data } : l'ancienne lecture de `dayServices` ne relisait jamais rien.
-    expect(source).toMatch(/setDayServices\(dsJson\.data\)/)
-    expect(source).not.toMatch(/dsJson\.dayServices/)
   })
 })

@@ -4,6 +4,8 @@ export type Page = 'accueil' | 'immeubles' | 'artisans' | 'missions' | 'canal' |
 
 export interface Immeuble {
   id: string
+  /** Cabinet qui le gère (données réelles) : repris dans l'adresse donnée aux résidents (écran Extranet). */
+  cabinetId?: string
   nom: string
   adresse: string
   ville: string

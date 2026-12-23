@@ -10,9 +10,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 
 import { etat, type Ligne } from '../helpers/base-memoire-pointage'
+import { coordonneesDeLaNote } from '@/lib/coordonnees-client'
 import { libellePrixCatalogue, prixUniqueDuCatalogue } from '@/lib/devis-prerempli'
 
-const ia = vi.hoisted(() => ({ messages: [] as Array<{ role: string; content: string }> }))
+const ia = vi.hoisted(() => ({
+  messages: [] as Array<{ role: string; content: string }>,
+  reponse: { response: 'ok', actions: [] } as Record<string, unknown>,
+}))
 
 vi.mock('@/lib/supabase-server', async () => ({ supabaseAdmin: (await import('../helpers/base-memoire-pointage')).supabaseMemoire }))
 vi.mock('@/lib/logger', async () => (await import('../helpers/mocks-routes-api')).loggerSilencieux())
@@ -25,7 +29,7 @@ vi.mock('@/lib/ai/relais', () => ({
   iaTexteDisponible: vi.fn(async () => true),
   appelerIA: vi.fn(async (params: { messages: Array<{ role: string; content: string }> }) => {
     ia.messages = params.messages
-    return { choices: [{ message: { content: JSON.stringify({ response: 'ok', actions: [] }) } }] }
+    return { choices: [{ message: { content: JSON.stringify(ia.reponse) } }] }
   }),
 }))
 vi.mock('@/lib/pending-confirmations', () => ({ storePendingConfirmation: vi.fn(), consumePendingConfirmation: vi.fn() }))
@@ -43,14 +47,25 @@ const prestation = (id: string, name: string, description: string, prixHt: numbe
 const ligne = (id: string) => etat.tables.services.find(s => s.id === id) as Ligne
 const euros = (montant: number) => `${montant} €`
 
-/** Consigne reçue par le modèle quand le navigateur envoie ce contexte. */
-async function consigne(context: Record<string, unknown>): Promise<string> {
+/** Message envoyé à Fixy ; rend ce que la route répond au navigateur. */
+async function demander(message: string, context: Record<string, unknown> = {}, locale = 'fr') {
   const res = await POST(new NextRequest('https://vitfix.io/api/fixy-ai', {
     method: 'POST',
     headers: { Authorization: 'Bearer tok', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message: 'Quels sont mes prix ?', artisan_id: FICHE, context, locale: 'fr' }),
+    body: JSON.stringify({ message, artisan_id: FICHE, context, locale }),
   }))
   expect(res.status).toBe(200)
+  return await res.json() as {
+    response: string
+    actions_executed: Array<{ result: string }>
+    client_actions: Array<{ type: string }>
+    pending_confirmation: { description: string } | null
+  }
+}
+
+/** Consigne reçue par le modèle quand le navigateur envoie ce contexte. */
+async function consigne(context: Record<string, unknown>): Promise<string> {
+  await demander('Quels sont mes prix ?', context)
   return ia.messages[0]?.content ?? ''
 }
 
@@ -74,6 +89,7 @@ beforeEach(() => {
   etat.colonnesAbsentes.clear()
   etat.pannes.clear()
   ia.messages = []
+  ia.reponse = { response: 'ok', actions: [] }
 })
 
 describe('list_services : le prix que la ligne reprend, sinon la fourchette à chiffrer', () => {
@@ -299,5 +315,231 @@ describe('horaires : seule la plage RDV du jour change', () => {
     expect(success).toBe(false)
     expect(detail).toContain('statement timeout')
     expect(etat.tables.availability).toEqual([plage(6, 'rdv', false)])
+  })
+})
+
+// Les prestations d'un jour sont rangées à la fin de la présentation. L'échec de la lecture n'était pas regardé : Fixy
+// réécrivait une présentation vide et le seul jour demandé, puis annonçait une réussite (relevé du 23/12/2026).
+describe('link_services_to_days : rien d’effacé, rien d’annoncé à tort', () => {
+  const presentation = () => etat.tables.profiles_artisan[0].bio
+  const lier = (params: Record<string, unknown> = {}) =>
+    TOOLS.link_services_to_days.execute({ day_of_week: 3, service_ids: ['s-fourchette'], mode: 'set', ...params }, FICHE)
+
+  beforeEach(() => {
+    etat.tables.profiles_artisan = [{ id: FICHE, user_id: ARTISAN.id, bio: 'Élagage et jardins. <!--DS:{"2":["s-unique"]}-->' }]
+    etat.tables.availability = [{ id: 'rdv-1', artisan_id: FICHE, day_of_week: 1, slot_type: 'rdv', is_available: true }]
+  })
+
+  it('« le mercredi, seulement l’élagage » : la présentation et les autres jours restent', async () => {
+    expect((await lier()).success).toBe(true)
+    expect(presentation()).toBe('Élagage et jardins. <!--DS:{"2":["s-unique"],"3":["s-fourchette"]}-->')
+  })
+
+  it.each<[string, Record<string, unknown>]>([
+    ['profiles_artisan', {}],
+    ['services', { service_ids: 'all' }],
+    ['availability', { day_of_week: 'all' }],
+  ])('%s illisible : l’erreur est rendue, rien n’est écrit', async (table, params) => {
+    etat.pannes.set(table, 1)
+    const { success, detail } = await lier(params)
+    expect(success).toBe(false)
+    expect(detail).toContain('statement timeout')
+    expect(etat.ecritures).toEqual([])
+  })
+
+  it('écriture refusée : l’erreur est rendue', async () => {
+    etat.colonnesAbsentes.add('profiles_artisan.bio')
+    expect((await lier()).success).toBe(false)
+  })
+
+  it.each([['samedi', 'Jour non reconnu.'], [null, 'Jour non reconnu.'], ['all', 'Aucun jour ouvert.']])('jour « %s », aucun jour ouvert : refusé, rien n’est écrit', async (jour, motif) => {
+    etat.tables.availability = []
+    expect(await lier({ day_of_week: jour })).toEqual({ success: false, detail: motif })
+    expect(etat.ecritures).toEqual([])
+  })
+})
+
+// Relevé du 23/12/2026 : un identifiant recopié de travers ne touchait aucune ligne, et Fixy annonçait « C'est fait ».
+describe('prestation, rendez-vous ou absence : écrit sur sa fiche, refusé si l’identifiant est inconnu', () => {
+  const lignesDe = (artisanId: string, id: string) => ({
+    services: prestation(id, 'Tonte', '', 40, 40, artisanId),
+    bookings: { id, artisan_id: artisanId, status: 'pending', booking_date: '2027-01-05', booking_time: '10:00' },
+    artisan_absences: { id, artisan_id: artisanId, start_date: '2027-01-05', end_date: '2027-01-06' },
+  })
+  const CAS: Array<[outil: string, table: keyof ReturnType<typeof lignesDe>, cle: string, params: Record<string, unknown>, apres: Ligne | null, introuvable: string]> = [
+    ['toggle_service_active', 'services', 'service_id', { active: false }, { active: false }, 'Service introuvable.'],
+    ['update_service', 'services', 'service_id', { name: 'Tonte fine' }, { name: 'Tonte fine' }, 'Service introuvable.'],
+    ['delete_service', 'services', 'service_id', {}, null, 'Service introuvable.'],
+    ['confirm_booking', 'bookings', 'booking_id', {}, { status: 'confirmed' }, 'RDV introuvable.'],
+    ['cancel_booking', 'bookings', 'booking_id', {}, { status: 'cancelled' }, 'RDV introuvable.'],
+    ['reschedule_booking', 'bookings', 'booking_id', { new_time: '14:00' }, { booking_time: '14:00' }, 'RDV introuvable.'],
+    ['delete_absence', 'artisan_absences', 'absence_id', {}, null, 'Absence introuvable.'],
+  ]
+
+  it.each(CAS)('%s', async (outil, table, cle, params, apres, introuvable) => {
+    const autre = lignesDe(AUTRE_FICHE, 'autre')[table]
+    etat.tables[table] = [lignesDe(FICHE, 'sienne')[table], { ...autre }]
+
+    for (const id of ['autre', 'inconnu', undefined]) {
+      expect(await TOOLS[outil].execute({ ...params, [cle]: id }, FICHE)).toMatchObject({ success: false })
+    }
+    expect(await TOOLS[outil].execute({ ...params, [cle]: 'autre' }, FICHE)).toEqual({ success: false, detail: introuvable })
+    // Sur cette fin de message, la route et la fenêtre de Fixy font relire l'écran, qui montre encore la cible.
+    expect(introuvable).toMatch(/ introuvable\.$/)
+    expect(etat.tables[table]).toEqual([lignesDe(FICHE, 'sienne')[table], autre])
+
+    expect(await TOOLS[outil].execute({ ...params, [cle]: 'sienne' }, FICHE)).toMatchObject({ success: true })
+    expect(etat.tables[table]).toEqual(apres ? [expect.objectContaining({ id: 'sienne', ...apres }), autre] : [autre])
+  })
+
+  // Restée à l'écran, la cible faisait échouer chaque nouvel essai jusqu'au rechargement de la page.
+  it.each(CAS.filter(([outil]) => !TOOLS[outil].requiresConfirmation))('%s, cible supprimée ailleurs entre-temps : l’échec est dit, l’écran se met à jour', async (outil, table, cle, params) => {
+    etat.tables[table] = []
+    ia.reponse = { response: 'C’est fait ✅', actions: [{ tool: outil, params: { ...params, [cle]: 'supprimee' } }] }
+    const { response, client_actions } = await demander('fais-le')
+    expect(response).toMatch(/^❌ Ce qui est marqué ✗/)
+    expect(client_actions).toEqual([{ type: 'refresh_data' }])
+  })
+
+  it('« désactive tous mes motifs », base en panne : l’échec est rendu', async () => {
+    etat.pannes.set('services', 1)
+    expect(await TOOLS.toggle_service_active.execute({ service_id: 'all', active: false }, FICHE)).toMatchObject({ success: false })
+    expect(etat.tables.services.every(s => s.active)).toBe(true)
+  })
+})
+
+// « M. Exemple » était rendu « M » : le nom s'arrêtait au premier point.
+it.each([
+  ['fiche publique', 'Client: M. Exemple | Tel: 0600000000 | Email: - | Portail vert', 'M. Exemple'],
+  ['créé par Fixy', 'Client: M. Exemple', 'M. Exemple'],
+  ['sans note', null, 'Client inconnu'],
+])('rendez-vous lu par Fixy, %s : le nom entier du client', async (_cas, notes, nom) => {
+  etat.tables.bookings = [{ id: 'rdv', artisan_id: FICHE, status: 'confirmed', booking_date: '2099-01-05', booking_time: '10:00:00', notes }]
+  expect((await TOOLS.list_bookings.execute({}, FICHE)).detail).toBe(`2099-01-05 à 10:00 — Intervention — ${nom} (confirmed)`)
+  expect((await TOOLS.get_booking_detail.execute({ booking_id: 'rdv' }, FICHE)).detail).toContain(`\nClient : ${nom}\n`)
+})
+
+it.each([
+  ['Mme A. Exemple', ''],
+  ['Exemple S.A.', 'Portail vert'],
+])('rendez-vous créé par Fixy pour « %s », note « %s » : le nom relu en entier', async (client_name, notes) => {
+  etat.tables.bookings = []
+  await TOOLS.create_rdv.execute({ client_name, notes, date: '2099-01-05', time: '10:00' }, FICHE)
+  expect((await TOOLS.list_bookings.execute({}, FICHE)).detail).toBe(`2099-01-05 à 10:00 — Intervention — ${client_name} (confirmed)`)
+  expect(coordonneesDeLaNote(etat.tables.bookings[0].notes as string).reste).toBe(notes)
+})
+
+// Relevé du 23/12/2026 : sans phrase du modèle, la question citait l'outil (« Exécuter delete_service »), sans dire quoi.
+describe('action à confirmer : la question nomme ce qui sera supprimé ou annulé', () => {
+  const CONTEXTE = {
+    services: [{ id: 'x-0', name: 'Tonte' }, { id: 'x-1', name: 'Débouchage' }],
+    bookings: [{ id: 'x-1', booking_date: '2026-12-24', booking_time: '10:00:00', service_name: 'Débouchage', client_name: 'Exemple', status: 'confirmed' }],
+    absences: [{ id: 'x-1', start_date: '2026-12-28', end_date: '2027-01-02' }],
+  }
+  const QUESTIONS: Array<[locale: string, outil: string, cle: string, connue: string, inconnue: string]> = [
+    ['fr', 'delete_service', 'service_id', 'Supprimer le motif « Débouchage »', 'Supprimer un motif que je ne retrouve pas dans ta liste'],
+    ['fr', 'cancel_booking', 'booking_id', 'Annuler le RDV du 24 décembre à 10:00 (Débouchage, Exemple)', 'Annuler un RDV que je ne retrouve pas dans ton agenda'],
+    ['fr', 'delete_absence', 'absence_id', 'Supprimer l’absence du 28 décembre au 2 janvier', 'Supprimer une absence que je ne retrouve pas dans ton agenda'],
+    ['pt', 'delete_service', 'service_id', 'Eliminar o serviço «Débouchage»', 'Eliminar um serviço que não encontro na sua lista'],
+    ['pt', 'cancel_booking', 'booking_id', 'Cancelar a marcação de 24 de dezembro às 10:00 (Débouchage, Exemple)', 'Cancelar uma marcação que não encontro na sua agenda'],
+    ['pt', 'delete_absence', 'absence_id', 'Eliminar a ausência de 28 de dezembro a 2 de janeiro', 'Eliminar uma ausência que não encontro na sua agenda'],
+  ]
+
+  // Rangée parmi les actions faites, la suppression passait pour faite dans la phrase du modèle.
+  it.each(QUESTIONS)('%s, %s', async (locale, outil, cle, connue, inconnue) => {
+    for (const [id, question] of [['x-1', connue], ['x-9', inconnue], [undefined, inconnue]]) {
+      ia.reponse = { response: 'C’est fait ✅', actions: [{ tool: outil, params: { [cle]: id } }] }
+      const { response, pending_confirmation } = await demander('supprime-le', CONTEXTE, locale)
+      expect(pending_confirmation?.description).toBe(question)
+      expect(response).toBe(`⚠️ ${question}`)
+    }
+  })
+
+  it.each([
+    ['une autre action', 'cancel_booking', { booking_id: 'x-1' }],
+    ['la même action, sur une autre prestation', 'delete_service', { service_id: 'x-0' }],
+  ])('%s attend déjà sa réponse : la suppression rangée parmi les actions faites n’est pas annoncée', async (_cas, tool, params) => {
+    ia.reponse = {
+      response: 'Débouchage supprimé ✅ Tu confirmes la suite ?',
+      actions: [{ tool: 'delete_service', params: { service_id: 'x-1' } }],
+      pending_confirmation: { tool, params, description: 'La suite' },
+    }
+    expect((await demander('supprime le débouchage, puis la suite', CONTEXTE)).response).toBe('⚠️ La suite')
+  })
+
+  it('la même suppression, rangée aussi parmi les actions faites : la phrase du modèle reste', async () => {
+    const suppression = { tool: 'delete_service', params: { service_id: 'x-1' } }
+    const response = 'Tu confirmes la suppression ? Et pour le RDV, quel jour ?'
+    ia.reponse = { response, actions: [suppression], pending_confirmation: { ...suppression, description: 'Supprimer le débouchage' } }
+    expect((await demander('supprime le débouchage et déplace le RDV', CONTEXTE)).response).toBe(response)
+  })
+
+  it('tous les outils à confirmer ont leur question', () => {
+    const outils = Object.entries(TOOLS).filter(([, outil]) => outil.requiresConfirmation).map(([nom]) => nom)
+    expect(outils.sort()).toEqual([...new Set(QUESTIONS.map(([, outil]) => outil))].sort())
+  })
+
+  it('le modèle ne dit rien : la question, pas « Action effectuée »', async () => {
+    ia.reponse = { pending_confirmation: { tool: 'delete_service', params: { service_id: 'x-1' } } }
+    expect((await demander('supprime le débouchage', CONTEXTE)).response).toBe('⚠️ Supprimer le motif « Débouchage »')
+    expect((await demander('elimina o serviço', CONTEXTE, 'pt')).response).toBe('⚠️ Eliminar o serviço «Débouchage»')
+  })
+
+  it('le modèle pose la question : sa phrase, telle quelle', async () => {
+    ia.reponse = {
+      response: 'Tu veux vraiment supprimer le débouchage ?',
+      pending_confirmation: { tool: 'delete_service', params: { service_id: 'x-1' }, description: 'Supprimer le débouchage' },
+    }
+    const { response, pending_confirmation } = await demander('supprime le débouchage', CONTEXTE)
+    expect(response).toBe('Tu veux vraiment supprimer le débouchage ?')
+    expect(pending_confirmation?.description).toBe('Supprimer le débouchage')
+  })
+})
+
+// Le modèle rédige sa phrase avant l'exécution des actions : « C'est fait » restait affiché quand l'une d'elles échouait,
+// et seule une petite pastille ✗ le démentait (relevé du 23/12/2026).
+describe('réponse de Fixy : un échec est dit, jamais « C’est fait »', () => {
+  const FERMER_SAMEDI = { tool: 'set_day_availability', params: { day_of_week: 6, is_available: false } }
+  const PRIX_INCONNU = { tool: 'update_service', params: { service_id: 's-autre', price_min: 80, price_max: 80 } }
+
+  beforeEach(() => {
+    etat.tables.availability = [{ id: 'rdv-6', artisan_id: FICHE, day_of_week: 6, slot_type: 'rdv', is_available: true }]
+  })
+
+  it('actions réussies : la phrase du modèle, telle quelle', async () => {
+    ia.reponse = { response: 'C’est fait, le samedi est fermé ✅', actions: [FERMER_SAMEDI] }
+    const { response, client_actions } = await demander('ferme le samedi')
+    expect(response).toBe('C’est fait, le samedi est fermé ✅')
+    expect(client_actions).toEqual([{ type: 'refresh_data' }])
+  })
+
+  it.each([
+    ['fr', '❌ Ce qui est marqué ✗ n’a pas abouti. Réessaie, ou reformule ta demande.'],
+    ['pt', '❌ O que está marcado com ✗ não foi concluído. Tente novamente ou reformule o pedido.'],
+  ])('base en panne (%s) : l’échec est dit, sans le texte de la base', async (locale, phrase) => {
+    etat.pannes.set('availability', 1)
+    ia.reponse = { response: 'C’est fait, le samedi est fermé ✅', actions: [FERMER_SAMEDI] }
+    const { response, actions_executed, client_actions } = await demander('ferme le samedi', {}, locale)
+    expect(response).toBe(phrase)
+    expect(actions_executed.map(a => a.result)).toEqual(['error'])
+    expect(client_actions).toEqual([])
+  })
+
+  it('une action réussie sur deux : l’échec est dit, et l’écran se met à jour', async () => {
+    ia.reponse = { response: 'Samedi fermé et prix changé ✅', actions: [FERMER_SAMEDI, PRIX_INCONNU] }
+    const { response, actions_executed, client_actions } = await demander('ferme le samedi et mets la plomberie à 80 €')
+    expect(response).toMatch(/^❌ Ce qui est marqué ✗/)
+    expect(actions_executed.map(a => a.result)).toEqual(['success', 'error'])
+    expect(client_actions).toEqual([{ type: 'refresh_data' }])
+  })
+
+  it('un échec et une suppression à confirmer : l’échec, puis la question qui attend une réponse', async () => {
+    ia.reponse = {
+      response: 'Prix changé ✅ Tu veux vraiment supprimer le débouchage ?',
+      actions: [PRIX_INCONNU],
+      pending_confirmation: { tool: 'delete_service', params: { service_id: 's-unique' }, description: 'Supprimer la prestation « Débouchage »' },
+    }
+    const { response } = await demander('mets la plomberie à 80 € et supprime le débouchage')
+    expect(response).toMatch(/^❌ Ce qui est marqué ✗[^\n]+\n\n⚠️ Supprimer la prestation « Débouchage »$/)
   })
 })

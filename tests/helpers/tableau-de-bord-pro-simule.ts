@@ -110,7 +110,7 @@ export function moduleNavigationSimule(etat: EtatTableauDeBordSimule, push: (url
 export function moduleHooksDashboardSimule() {
   const services = { services: [], setServices: vi.fn() }
   const absences = { absences: [], setAbsences: vi.fn() }
-  const disponibilites = { setAvailability: vi.fn(), setDayServices: vi.fn(), setAutoAccept: vi.fn(), loadCalendarData: vi.fn(async () => []) }
+  const disponibilites = { setDayServices: vi.fn(), setAutoAccept: vi.fn(), loadCalendarData: vi.fn(async () => []), rafraichirHoraires: vi.fn(async () => {}) }
   const calendrier = {}
   const reglages = { initSettingsForm: vi.fn() }
   const reservations = {

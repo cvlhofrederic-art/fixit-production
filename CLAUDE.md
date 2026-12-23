@@ -109,7 +109,12 @@ Lire le fichier concerné AVANT toute modification de son domaine. Non optionnel
   « Vitfix Signal » du panneau admin (`/admin/dashboard`) ; le portail copropriétaire (pied de la barre latérale, menu « Plus »
   sur téléphone) et l’AJ (pied de la barre latérale) n’en gardent qu’un lien, réservé au super admin : ne pas y recréer
   d’écran de signalements.
-- `app/(commun)/coproprietaire/portail` (portail léger sans compte) et `app/(commun)/syndic/` (hors v54) → code conservé, ne pas y toucher
+- `app/(commun)/coproprietaire/portail` → « Signaler un problème », sans compte (23/12/2026) : adresse que le syndic donne aux
+  résidents (écran Extranet, `?cabinet=` obligatoire). Envoi réel par `POST /api/coproprietaire/signalement`, qui n’accepte
+  qu’un immeuble géré par ce cabinet (sinon 404 `immeuble_inconnu`) : jamais de recherche par le seul nom, un homonyme
+  enverrait la demande à un autre syndic.
+- `app/(commun)/syndic/register` → « Demander un accès » (23/12/2026) : e-mail à l’équipe par `/api/contact`, aucun compte créé
+  (les comptes syndic s’ouvrent sur invitation) ; le reste de `app/(commun)/syndic/` (hors v54) → code conservé, ne pas y toucher
 - `components/dashboard/` → composants `*Section.tsx`
 - `lib/dictionnaire-materiaux/` + `components/dashboard/DictionnaireMateriauxSection.tsx` → Dictionnaire matériaux
   (14/11/2026) : les matériaux à utiliser par situation de chantier, par mot-clé ou en décrivant la situation à l'IA
