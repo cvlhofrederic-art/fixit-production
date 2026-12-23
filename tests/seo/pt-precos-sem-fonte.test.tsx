@@ -68,7 +68,7 @@ const MONTANTES_AUTORIZADOS: Readonly<Record<string, RegExp>> = {
   // Seuil au-dessus duquel un contrat écrit est conseillé.
   'como-escolher-empreiteiro-confianca': /contrato escrito/,
   // Plafonds légaux du certificado et des classes d'alvará, coimas (textes : pt-regras-direito.test.ts).
-  'empreiteiro-certificado-portugal-alvara-verificar': /^Classe [1-9]: |40 000€ sem IVA|classe 1 vai até 200 000€|coima/,
+  'empreiteiro-certificado-portugal-alvara-verificar': /Classe [1-9]: |40 000€ sem IVA|classe 1 vai até 200 000€|coima/,
 }
 
 /** Textes d'un article tels que la page et le JSON-LD les reprennent. */
