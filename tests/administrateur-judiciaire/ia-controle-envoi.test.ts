@@ -301,7 +301,8 @@ describe('contrôle final — reprise n° 3 : fiche sans indice sûr, échappeme
     // L'ancienne règle (tout recoller) reste signalée pour la mesure, sans bloquer (point P1-j) ; le passage lu est rendu.
     expect(motsEnCause(base(noms), { message: 'la porte du garage' })).toEqual([{ mot: 'Laporte', regle: 'collé', secondaire: true, lu: 'la porte', ecrit: 'la porte', extrait: 'la porte du garage' }])
     expect(motsEnCause(base(noms), { message: 'voir La Porte' }).filter(bloque)).toEqual([{ mot: 'Laporte', regle: 'collé', lu: 'La Porte', ecrit: 'La Porte', extrait: 'voir La Porte' }])
-    expect(motsEnCause(base(noms), { message: 'pièce ondinekervaliec' }).filter(bloque)).toEqual([{ mot: 'Ondine', regle: 'collé', lu: 'ondinekervaliec', ecrit: 'ondinekervaliec', extrait: 'pièce ondinekervaliec' }])
+    // Reprise n° 2 du contrôle adverse (M3) : le mot collé désigne le nom entier qu'il fait, plus seulement sa tête.
+    expect(motsEnCause(base(noms), { message: 'pièce ondinekervaliec' }).filter(bloque)).toEqual([{ mot: 'Ondine Kervaliec', regle: 'collé', lu: 'ondinekervaliec', ecrit: 'ondinekervaliec', extrait: 'pièce ondinekervaliec' }])
   })
 
   it('nom de famille fait de mots neutres seulement (« Le Dû », « Le Bien ») : sa suite bloque quand le second mot porte une majuscule', () => {

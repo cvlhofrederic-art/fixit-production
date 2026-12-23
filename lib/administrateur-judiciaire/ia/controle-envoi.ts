@@ -428,6 +428,8 @@ interface Index {
    * YVES MARIE »), mots repliés à la suite ; plusieurs candidats possibles, aucun pour une société.
    */
   neutresDuNom: string[][][]
+  /** Chaque nom tel qu'il est enregistré : graphie à citer d'un mot collé fait de ses mots (`colle`). */
+  nomsEnregistres: string[]
   /** Premier mot d'un nom → ce nom en entier, mot à mot (deux mots au moins). */
   entiers: Map<string, Array<{ mots: string[]; affiche: string }>>
   /** Premier mot d'un nom protégé → suites de mots protégées qui commencent par lui, les plus longues d'abord. */
@@ -664,7 +666,7 @@ function construire(repertoire: RepertoireNoms): Index {
   const fiches = [...source.coproprietaires, ...source.prestataires, ...source.personnes, ...imposes.map(({ nom }) => nom)]
   const noms = [...fiches, ...source.complets.map(({ nom }) => nom)]
   const prestataires = new Set([...source.prestataires, ...imposes.filter(({ role }) => role === 'Prestataire').map(({ nom }) => nom)])
-  const index: Index = { mots: new Map(), suites: new Map(), suitesNeutres: new Map(), motsDuNom: [], neutresDuNom: [], entiers: new Map(), proteges: new Map() }
+  const index: Index = { mots: new Map(), suites: new Map(), suitesNeutres: new Map(), motsDuNom: [], neutresDuNom: [], nomsEnregistres: [], entiers: new Map(), proteges: new Map() }
   for (const [rang, nom] of noms.entries()) {
     const ecrits = motsDuNom(nom)
     const mots = ecrits.filter(({ mot }, i) => ecrits.findIndex((autre) => autre.mot === mot) === i)
@@ -681,6 +683,7 @@ function construire(repertoire: RepertoireNoms): Index {
     const faitDeNeutres = societe ? [] : nomDeFamilleFaitDeNeutres(ecrits, poids)
     const candidatsNeutres = societe ? [] : nomsDeFamilleNeutres(ecrits, poids)
     index.neutresDuNom[numero] = faitDeNeutres.length > 0 ? [faitDeNeutres.map(({ mot }) => mot)] : candidatsNeutres.map(({ mot }) => [mot])
+    index.nomsEnregistres[numero] = nom.trim()
     const entier = lectures(nom)[0].mots
     if (entier.length >= 2 && pleins.length > 0) index.entiers.set(entier[0], [...(index.entiers.get(entier[0]) ?? []), { mots: entier, affiche: nom.trim() }])
     // Mots qui bloquent seuls pour ce nom (cf. en-tête).
@@ -790,7 +793,12 @@ function faitDeMots(mot: string, motsNom: ReadonlyArray<{ mot: string; plein: bo
 /** Longueur minimale d'un mot lu derrière une initiale collée (« okervaliec ») : « broc » n'est pas « B. Roc ». */
 const LONGUEUR_MIN_APRES_INITIALE = 5
 
-/** Mot inconnu fait de mots d'un même nom collés, ou de l'initiale d'un mot du nom collée à un autre ; rend la graphie à citer. */
+/**
+ * Mot inconnu fait de mots d'un même nom collés, ou de l'initiale d'un mot du nom collée à un autre ; rend la graphie à
+ * citer. Reprise n° 2 du contrôle adverse (M3) : pour des mots collés, le nom entier qu'ils font, tel qu'il est
+ * enregistré (« PIERRESTERVINOU » → « Pierre Stervinou ») ; la tête seule (« Pierre ») faisait poser le pseudonyme d'une
+ * autre fiche de ce prénom (« Pierre Morlaix ») quand la personne tranchait « C'est un nom ».
+ */
 function colle(mot: string, index: Index): string | null {
   const essayes = new Set<number>()
   for (let coupe = 1; coupe <= mot.length - 1; coupe++) {
@@ -799,7 +807,7 @@ function colle(mot: string, index: Index): string | null {
     for (const numero of tete.noms) {
       if (essayes.has(numero)) continue
       essayes.add(numero)
-      if (faitDeMots(mot, index.motsDuNom[numero])) return tete.affiche
+      if (faitDeMots(mot, index.motsDuNom[numero])) return index.nomsEnregistres[numero]
     }
   }
   const suite = mot.slice(1)

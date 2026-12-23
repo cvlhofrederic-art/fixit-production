@@ -1090,9 +1090,10 @@ function motsDesFiches({ fiches, principales }: Chantier): Map<string, number[]>
 
 /**
  * Reprise du contrôle adverse du 23/12/2026 (m-5) : fiches principales qui portent tous les mots d'une graphie tranchée
- * « C'est un nom » qu'aucune partie de nom ne couvre (prestataire d'un seul mot, « Kone » ; initiales, « JP Thomas » de
- * « J.P.Thomas ») : son pseudonyme si une seule la porte (C2). Une graphie portée seulement par une source « nom complet
- * seulement » ou un nom de l'écran n'en a aucune : « Personne N ».
+ * « C'est un nom », prestataires compris (prestataire d'un seul mot, « Kone » ; initiales, « JP Thomas » de
+ * « J.P.Thomas ») ; jointes aux porteurs d'une partie de nom (reprise n° 2, M3) : son pseudonyme si une seule fiche la
+ * porte, « A ou B » sinon (C2). Une graphie portée seulement par une source « nom complet seulement » ou un nom de
+ * l'écran n'en a aucune : « Personne N ».
  */
 function porteursDesMots(reco: Reconnaissance, partie: string): number[] {
   const [premier, ...autres] = motsEtSigles(partie).map((mot) => reco.motsDesFiches.get(mot) ?? [])
@@ -1263,12 +1264,16 @@ const remplacerListesCitees = (texte: string, etat: Etat): string =>
 /**
  * Étape 4 : graphie tranchée « C'est un nom » (C2 de la décision du 23/12/2026) — comme le mot après une civilité :
  * nom complet d'une fiche (étape 1), sinon partie d'un nom (étape 2 : une fiche, « A ou B », ou « Personne N »).
+ * Reprise n° 2 du contrôle adverse (M3) : les porteurs sont tous ceux du mot, ceux d'une partie de nom et les fiches
+ * principales qui portent tous ses mots, prestataires compris (« Pierre » : « Copropriétaire 1 ou Prestataire 1 » pour
+ * « Pierre Morlaix » et « Pierre Stervinou » ; « Kone » : le prestataire et le payeur « KONE SA ») ; avant, une partie
+ * de nom écartait les autres porteurs et le pseudonyme d'une autre personne était posé.
  */
 function remplacerFormesChoisies(texte: string, reco: Reconnaissance, etat: Etat): string {
   let resultat = texte
   for (const { ecrit, partie, expression } of reco.choisies ?? []) {
     const fiche = reco.ficheDuNom.get(partie)
-    const porteurs = reco.porteurs.get(partie) ?? porteursDesMots(reco, partie)
+    const porteurs = [...new Set([...(reco.porteurs.get(partie) ?? []), ...porteursDesMots(reco, partie)])]
     resultat = resultat.replaceAll(expression, () =>
       fiche === undefined ? jetonDeLaPartie(reco, etat, partie, { brut: ecrit, civilite: undefined, nom: ecrit }, porteurs) : jetonDe(reco, etat, fiche),
     )

@@ -140,6 +140,23 @@ function controler(forme: Forme, phrase: (nom: string) => string, origine: strin
 }
 
 const TOUTES = FICHES
+
+/** Noms de la base de l'essai, serrés (fiches et figurants). */
+const NOMS_SERRES = [...NOMS_CORPUS.coproprietaires, ...NOMS_CORPUS.prestataires, ...NOMS_CORPUS.personnes, ...NOMS_CORPUS.complets.map(({ nom }) => nom)].map(serrer)
+
+/**
+ * Reprise n° 2 du contrôle adverse (M3) : noms d'autres fiches que le texte rétabli porte à la place de celui de la
+ * fiche, absents du texte d'origine. Les noms qu'il contient ou qui le contiennent (« Jean Duffour », « Atelier
+ * Brumaire ») n'en sont pas ; ni ceux d'une liste de porteurs qui porte aussi le sien (C2 : « Copropriétaire 1 ou
+ * Copropriétaire 2 » pour un prénom partagé, rétabli « Erwan Charpentier ou Erwan Legoff »).
+ */
+const autresNoms = (fiche: FicheCorpus, origine: string, retabli: string): string[] => {
+  const siens = serrer(fiche.nom)
+  const avant = serrer(origine)
+  const apres = serrer(retabli)
+  if (apres.includes(siens)) return []
+  return NOMS_SERRES.filter((nom) => apres.includes(nom) && !avant.includes(nom) && !nom.includes(siens))
+}
 const formesParFiche = FICHES.map((fiche) => [fiche.nom, fiche, formesDe(fiche)] as const)
 
 describe('corpus des pseudonymes — envoi réel, fetch espionné', () => {
@@ -471,7 +488,8 @@ describe('corpus des pseudonymes — reprise n° 5, chaque fiche seule dans sa b
  * tournent). « C'est un nom » sur chaque ligne : l'envoi est refusé, ou aucun fragment du nom ne part (I1). Si la fenêtre
  * a montré deux mots d'un même nom (ligne « suite »), de nouveau, la suite tranchée « C'est un nom » et chacun de ses
  * mots « Mot ordinaire » : de même — le mot seul ne doit pas rester en clair à côté du pseudonyme. Un refus avant la
- * fenêtre ne dépend pas des choix : il n'est pas rejoué.
+ * fenêtre ne dépend pas des choix : il n'est pas rejoué. Reprise n° 2 du contrôle adverse (M3) : le rétablissement ne
+ * porte le nom d'aucune autre fiche de la base (« PIERRESTERVINOU » rendu « Pierre Morlaix »).
  */
 describe('corpus des pseudonymes — fenêtre de confirmation, envoi réel', () => {
   beforeAll(async () => {
@@ -488,7 +506,7 @@ describe('corpus des pseudonymes — fenêtre de confirmation, envoi réel', () 
   const fenetre = (ordinaireHorsSuite: boolean) =>
     vi.fn<Confirmer>(async (doutes) => new Map(doutes.map(({ ecrit, nomSeulement }): [string, ChoixNom] => [ecrit, ordinaireHorsSuite && !nomSeulement ? 'ordinaire' : 'nom'])))
 
-  it.each(formesParFiche)('%s : « C’est un nom » sur chaque ligne, ou sur la seule suite — refus, ou aucun fragment du nom ne part (I1)', async (_nom, _fiche, formes) => {
+  it.each(formesParFiche)('%s : « C’est un nom » sur chaque ligne, ou sur la seule suite — refus, ou aucun fragment du nom ne part (I1), ni ne revient sous un autre nom', async (_nom, fiche, formes) => {
     const { appels, espion } = espionnerFetch()
     const echecs: string[] = []
     for (const [i, forme] of formes.filter(({ issue }) => issue === 'jamais en clair').entries()) {
@@ -510,8 +528,40 @@ describe('corpus des pseudonymes — fenêtre de confirmation, envoi réel', () 
         }
         const partis = secretsDans(forme.secrets, appels.at(-1)?.corps)
         if (partis.length > 0) echecs.push(`${horsSuite ? 'suite seule' : 'tout'} « C’est un nom », ${canal.nom} — ${forme.libelle} : « ${origine} » → ${JSON.stringify(canal.lignes(appels.at(-1)?.corps ?? {}))}`)
+        for (const autre of autresNoms(fiche, origine, canal.lignes(appels.at(-1)?.corps ?? {}).map(envoi.retablir).join('\n'))) {
+          echecs.push(`rétabli sous le nom d’une autre fiche (${autre}), ${canal.nom} — ${forme.libelle} : « ${origine} » → ${JSON.stringify(canal.lignes(appels.at(-1)?.corps ?? {}))}`)
+        }
       }
     }
     expect(echecs).toEqual([])
+  })
+
+  // Reprise n° 2 du contrôle adverse (M3) : un mot collé lu par sa tête (« PIERRESTERVINOU » lu « Pierre ») désignait la
+  // première fiche de ce prénom, et le rétablissement rendait le nom d’une autre personne.
+  it.each([
+    ['PIERRESTERVINOU', 'Pierre Stervinou'],
+    ['pierrestervinou', 'Pierre Stervinou'],
+    ['Facture_PIERRESTERVINOU.pdf', 'Pierre Stervinou'],
+    ['JEANLOZACH', 'Jean Lozach Couvreur'],
+    ['ERWANCHARPENTIER', 'Erwan Charpentier'],
+    ['ATELIERBRUMAIRESARL', 'Atelier Brumaire SARL'],
+  ])('reprise n° 2 du contrôle adverse (M3) : « %s » tranché « C’est un nom » — un seul pseudonyme, rétabli « %s » et sous aucun autre nom', async (ecrit, nom) => {
+    const fiche = FICHES.find((candidate) => candidate.nom === nom)
+    expect(fiche).toBeDefined()
+    const { appels } = espionnerFetch()
+    const constats: string[] = []
+    for (const canal of CANAUX) {
+      const origine = canal.phrase(ecrit)
+      const envoi = await posterIA(canal.route, canal.corps([origine]), { confirmer: fenetre(false) }).catch((err: unknown) => {
+        if (err instanceof ErreurPreparationLocale) return null
+        throw err
+      })
+      if (envoi === null) continue
+      const [envoyee] = canal.lignes(appels.at(-1)?.corps ?? {})
+      const retabli = envoi.retablir(envoyee)
+      if (pseudonymesDans(envoyee).length !== 1 || !serrer(retabli).includes(serrer(nom))) constats.push(`${canal.nom} : « ${envoyee} » → « ${retabli} »`)
+      for (const autre of autresNoms(fiche as FicheCorpus, origine, retabli)) constats.push(`${canal.nom} : rétabli sous « ${autre} » — « ${envoyee} » → « ${retabli} »`)
+    }
+    expect(constats).toEqual([])
   })
 })
