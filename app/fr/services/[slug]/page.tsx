@@ -8,7 +8,7 @@ import LocalPricingSection from '@/components/seo/LocalPricingSection'
 import ProblemsGrid from '@/components/seo/ProblemsGrid'
 import { getLocalPricesForService, buildPriceSpecificationsSchema } from '@/lib/seo/service-prices'
 import { PHONE_FR } from '@/lib/constants'
-import { nomDuMetier, nomDuMetierAuPluriel } from '@/lib/seo/fr-nom-du-metier'
+import { avecDe, avecVille, nomDuMetier, nomDuMetierAuPluriel } from '@/lib/seo/fr-nom-du-metier'
 
 // ── Generate all 32 static pages (4 services × 8 cities) ──
 export function generateStaticParams() {
@@ -120,8 +120,8 @@ export default async function FrServiceCityPage({ params }: { params: Promise<{ 
         '@type': 'FAQPage',
         mainEntity: service.faqs.map(faq => ({
           '@type': 'Question',
-          name: faq.question.replace(/{city}/g, city.name),
-          acceptedAnswer: { '@type': 'Answer', text: faq.answer.replace(/{city}/g, city.name) },
+          name: avecVille(faq.question, city.name),
+          acceptedAnswer: { '@type': 'Answer', text: avecVille(faq.answer, city.name) },
         })),
       },
       // OfferCatalog : expose les fourchettes de prix propriétaires aux
@@ -207,13 +207,13 @@ export default async function FrServiceCityPage({ params }: { params: Promise<{ 
       <section className="py-14 md:py-18">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
           <h2 className="font-display text-[clamp(1.5rem,3vw,2rem)] font-bold tracking-tight mb-8">
-            Nos prestations de {service.name.toLowerCase()} à {city.name}
+            Nos prestations {avecDe(service.name.toLowerCase())} à {city.name}
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {service.features.map((feature, i) => (
               <div key={i} className="flex items-start gap-3 p-4 bg-white rounded-xl border border-border/50">
                 <span className="flex-shrink-0 w-6 h-6 rounded-full bg-yellow/15 flex items-center justify-center text-yellow text-sm font-bold mt-0.5">✓</span>
-                <span className="text-[0.93rem] text-dark leading-relaxed">{feature}</span>
+                <span className="text-[0.93rem] text-dark leading-relaxed">{avecVille(feature, city.name)}</span>
               </div>
             ))}
           </div>
@@ -223,7 +223,7 @@ export default async function FrServiceCityPage({ params }: { params: Promise<{ 
       {/* ── PROBLEMS WE SOLVE ── */}
       <ProblemsGrid
         title={`Problèmes résolus à ${city.name}`}
-        intro={`Nos artisans règlent les problèmes les plus courants de ${service.name.toLowerCase()} dans la région.`}
+        intro={`Nos artisans règlent les problèmes les plus courants ${avecDe(service.name.toLowerCase())} dans la région.`}
         problems={service.problemsWeSolve}
         serviceIcon={service.icon}
       />
@@ -366,17 +366,17 @@ export default async function FrServiceCityPage({ params }: { params: Promise<{ 
             Questions fréquentes, {service.name} à {city.name}
           </h2>
           <p className="text-text-muted mb-8">
-            Réponses aux questions les plus posées sur nos services de {service.name.toLowerCase()}.
+            Réponses aux questions les plus posées sur nos services {avecDe(service.name.toLowerCase())}.
           </p>
           <div className="space-y-4">
             {service.faqs.map((faq, i) => (
               <details key={i} className="group rounded-2xl border border-border/50 bg-warm-gray overflow-hidden">
                 <summary className="flex items-center justify-between gap-4 p-5 cursor-pointer list-none font-display font-bold text-dark hover:text-yellow transition select-none">
-                  <span className="text-[0.95rem]">{faq.question.replace(/{city}/g, city.name)}</span>
+                  <span className="text-[0.95rem]">{avecVille(faq.question, city.name)}</span>
                   <span className="flex-shrink-0 w-6 h-6 rounded-full bg-yellow/15 flex items-center justify-center text-yellow text-sm font-bold group-open:rotate-45 transition-transform">+</span>
                 </summary>
                 <div className="px-5 pb-5 text-[0.93rem] text-dark/80 leading-relaxed">
-                  {faq.answer.replace(/{city}/g, city.name)}
+                  {avecVille(faq.answer, city.name)}
                 </div>
               </details>
             ))}

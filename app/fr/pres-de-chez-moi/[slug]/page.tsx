@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { FR_SERVICES, FR_CITIES, getFrServiceBySlug, getFrCityBySlug, type FrServiceData, type FrCityData } from '@/lib/data/fr-seo-pages-data'
 import { PHONE_FR } from '@/lib/constants'
-import { nomDuMetier, nomDuMetierAuPluriel } from '@/lib/seo/fr-nom-du-metier'
+import { avecDe, avecVille, nomDuMetier, nomDuMetierAuPluriel } from '@/lib/seo/fr-nom-du-metier'
 
 // ──────────────────────────────────────────────────────────────────────────────
 // Slug resolver
@@ -89,6 +89,8 @@ export default async function FrPresDeChezMoiPage({ params }: { params: Promise<
   const metiers = nomDuMetierAuPluriel(service)
   const cityLabel = city ? ` à ${city.name}` : ' près de chez vous'
   const cityName = city?.name ?? 'Marseille et alentours'
+  // Les textes des données sont écrits pour une ville : avec cityName, « à {city} et alentours » dirait deux fois « et alentours ».
+  const villeDesTextes = city?.name ?? 'Marseille'
   const waText = encodeURIComponent(`Bonjour VITFIX, je cherche un ${metier}${city ? ` à ${city.name}` : ' près de chez moi'}. Pouvez-vous m'aider ?`)
 
   const nearbyCities = city
@@ -157,7 +159,11 @@ export default async function FrPresDeChezMoiPage({ params }: { params: Promise<
               text: `Le délai d'intervention varie selon la disponibilité et votre localisation. En urgence, nos ${metiers} peuvent intervenir en 30 à 60 minutes. Pour un devis ou une intervention planifiée, nous répondons dans la journée.`,
             },
           },
-          ...service.faqs.slice(0, 2),
+          ...service.faqs.slice(0, 2).map(faq => ({
+            '@type': 'Question',
+            name: avecVille(faq.question, villeDesTextes),
+            acceptedAnswer: { '@type': 'Answer', text: avecVille(faq.answer, villeDesTextes) },
+          })),
         ],
       },
     ],
@@ -230,7 +236,7 @@ export default async function FrPresDeChezMoiPage({ params }: { params: Promise<
               {service.name} dans votre quartier à {city.name}
             </h2>
             <p className="text-text-muted mb-6">
-              Nos artisans couvrent l&apos;ensemble de {city.name} ({city.population.toLocaleString('fr-FR')} habitants), tous les quartiers sont couverts :
+              Nos artisans couvrent l&apos;ensemble {avecDe(city.name)} ({city.population.toLocaleString('fr-FR')} habitants), tous les quartiers sont couverts :
             </p>
             <div className="flex flex-wrap gap-2 mb-8">
               {city.quartiers.map(q => (
@@ -258,7 +264,7 @@ export default async function FrPresDeChezMoiPage({ params }: { params: Promise<
             {service.features.map((feature, i) => (
               <div key={i} className="flex items-start gap-3 p-4 bg-white rounded-xl border border-border/50">
                 <span className="flex-shrink-0 w-6 h-6 rounded-full bg-yellow/15 flex items-center justify-center text-yellow text-sm font-bold mt-0.5">✓</span>
-                <span className="text-[0.93rem] text-dark leading-relaxed">{feature}</span>
+                <span className="text-[0.93rem] text-dark leading-relaxed">{avecVille(feature, villeDesTextes)}</span>
               </div>
             ))}
           </div>
@@ -330,11 +336,11 @@ export default async function FrPresDeChezMoiPage({ params }: { params: Promise<
             {service.faqs.map((faq, i) => (
               <details key={i} className="group rounded-2xl border border-border/50 bg-warm-gray overflow-hidden">
                 <summary className="flex items-center justify-between gap-4 p-5 cursor-pointer list-none font-display font-bold text-dark hover:text-yellow transition select-none">
-                  <span className="text-[0.95rem]">{faq.question.replace(/\{city\}/g, cityName)}</span>
+                  <span className="text-[0.95rem]">{avecVille(faq.question, villeDesTextes)}</span>
                   <span className="flex-shrink-0 w-6 h-6 rounded-full bg-yellow/15 flex items-center justify-center text-yellow text-sm font-bold group-open:rotate-45 transition-transform">+</span>
                 </summary>
                 <div className="px-5 pb-5 text-[0.93rem] text-dark/80 leading-relaxed">
-                  {faq.answer.replace(/\{city\}/g, cityName)}
+                  {avecVille(faq.answer, villeDesTextes)}
                 </div>
               </details>
             ))}
