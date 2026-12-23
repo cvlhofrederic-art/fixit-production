@@ -3,6 +3,7 @@ import { logger } from '@/lib/logger'
 import { coordonneesDeLaNote } from '@/lib/coordonnees-client'
 import { libellePrixCatalogue, prixUniqueDuCatalogue, type PrestationCatalogue } from '@/lib/devis-prerempli'
 import { descriptionAvecFourchette, descriptionAvecTexte, parseServiceRange } from '@/lib/service-utils'
+import { cleDate, dateDeCle } from '@/lib/agenda/dates'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 export type ToolResult = {
@@ -11,7 +12,8 @@ export type ToolResult = {
   data?: unknown
 }
 
-type ToolExecutor = (params: Record<string, unknown>, artisanId: string) => Promise<ToolResult>
+/** `aujourdhui` : jour de l'utilisateur, « AAAA-MM-JJ » ; sans lui, celui du serveur. */
+type ToolExecutor = (params: Record<string, unknown>, artisanId: string, aujourdhui?: string) => Promise<ToolResult>
 
 type ToolDef = {
   description: string
@@ -367,8 +369,7 @@ export const TOOLS: Record<string, ToolDef> = {
     description: 'Lister les RDV. status: "pending"|"confirmed"|"cancelled"|"completed"|"all". period: "upcoming"|"past"|"today"|"this_week"',
     params: '{ status?: string, period?: string, limit?: number }',
     requiresConfirmation: false,
-    execute: async (p, artisanId) => {
-      const today = new Date().toISOString().split('T')[0]
+    execute: async (p, artisanId, today = cleDate(new Date())) => {
       let query = supabaseAdmin
         .from('bookings').select('id, artisan_id, client_id, service_id, booking_date, booking_time, duration_minutes, status, notes, address, price_ht, price_ttc, confirmed_at, created_at, services(name)').eq('artisan_id', artisanId)
 
@@ -748,8 +749,9 @@ export const TOOLS: Record<string, ToolDef> = {
     description: 'Obtenir le resume du chiffre d\'affaires (CA HT, TTC, TVA, nombre de RDV termines) pour une periode donnee',
     params: '{ period?: "month"|"quarter"|"year", year?: number, month?: number, quarter?: number }',
     requiresConfirmation: false,
-    execute: async (p, artisanId) => {
-      const year = Number(p.year) || new Date().getFullYear()
+    execute: async (p, artisanId, aujourdhui = cleDate(new Date())) => {
+      const jour = dateDeCle(aujourdhui)
+      const year = Number(p.year) || jour.getFullYear()
       const period = String(p.period || 'month')
 
       let query = supabaseAdmin
@@ -759,14 +761,14 @@ export const TOOLS: Record<string, ToolDef> = {
         .eq('status', 'completed')
 
       if (period === 'month') {
-        const month = p.month !== undefined ? Number(p.month) : new Date().getMonth()
+        const month = p.month !== undefined ? Number(p.month) : jour.getMonth()
         const startDate = `${year}-${String(month + 1).padStart(2, '0')}-01`
         const endMonth = month === 11 ? 0 : month + 1
         const endYear = month === 11 ? year + 1 : year
         const endDate = `${endYear}-${String(endMonth + 1).padStart(2, '0')}-01`
         query = query.gte('booking_date', startDate).lt('booking_date', endDate)
       } else if (period === 'quarter') {
-        const quarter = p.quarter !== undefined ? Number(p.quarter) : Math.floor(new Date().getMonth() / 3)
+        const quarter = p.quarter !== undefined ? Number(p.quarter) : Math.floor(jour.getMonth() / 3)
         const startMonth = quarter * 3
         const endMonth = startMonth + 3
         const startDate = `${year}-${String(startMonth + 1).padStart(2, '0')}-01`
@@ -807,8 +809,8 @@ export const TOOLS: Record<string, ToolDef> = {
     description: 'Obtenir les donnees trimestrielles pour la declaration URSSAF (CA HT par trimestre, cotisations sociales)',
     params: '{ year?: number }',
     requiresConfirmation: false,
-    execute: async (p, artisanId) => {
-      const year = Number(p.year) || new Date().getFullYear()
+    execute: async (p, artisanId, aujourdhui = cleDate(new Date())) => {
+      const year = Number(p.year) || dateDeCle(aujourdhui).getFullYear()
 
       const { data } = await supabaseAdmin
         .from('bookings')

@@ -3,10 +3,11 @@
 import React from 'react'
 import { formatPrice } from '@/lib/utils'
 import { Artisan, Service, Booking, Notification } from '@/lib/types'
+import { dateDeCle } from '@/lib/agenda/dates'
 
 const formatDateLocale = (dateStr: string, locale: string) => {
   if (!dateStr) return ''
-  const d = new Date(dateStr)
+  const d = dateDeCle(dateStr)
   const loc = locale === 'pt' ? 'pt-PT' : 'fr-FR'
   return d.toLocaleDateString(loc, { weekday: 'short', day: 'numeric', month: 'short' })
 }

@@ -31,6 +31,7 @@ import { OrgRoleProvider } from '@/lib/hooks/useOrgRoleContext'
 import { avoirsEmisHorsBase, fetchDocumentsFromSupabase, fusionnerDocumentsDeLaBase, renvoyerAvoirsHorsBase } from '@/lib/document-sync'
 import { lireDocumentsSociete, lireTitulaireSociete } from '@/lib/documents/societe-client'
 import { messageRefusDocuments } from '@/lib/documents/messages-refus'
+import { dateDuJourLocale } from '@/lib/documents/date-paiement'
 import { estFicheEnTeteSeulement, estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
 import { dedupeDocsByIdentity, optionsFusionPourRole, stableDocId } from '@/lib/devis-utils'
 import { seedDemoLocalStorage } from '@/lib/seed-demo-localStorage'
@@ -794,7 +795,7 @@ function DashboardPage() {
     // (art. 289 CGI + BOFIP-TVA-DECLA-30-20-10-40). Avant prestation, le bon
     // type est facture d'acompte (versement reçu) ou facture de situation
     // (BTP, avancement). On suggère le type adapté.
-    const todayStr = new Date().toISOString().split('T')[0]
+    const todayStr = dateDuJourLocale()
     const prestationStr = String((devis as { prestationDate?: string }).prestationDate || '').slice(0, 10)
     if (prestationStr && prestationStr > todayStr) {
       const fmtDate = (s: string) => new Date(s).toLocaleDateString(locale === 'pt' ? 'pt-PT' : 'fr-FR')
@@ -861,7 +862,7 @@ function DashboardPage() {
         // la date de génération (today), conformément à l'art. 289 CGI et à la
         // pratique des SaaS comptables (Henrri, EBP, Pennylane, Sage). Le cas
         // prestation > today est intercepté en amont par handleConvertDevisToFacture.
-        const factureDocDate = new Date().toISOString().split('T')[0]
+        const factureDocDate = dateDuJourLocale()
         // Sous-type pré-sélectionné par le garde-fou (acompte si prestation
         // future, standard sinon). Le form garde la possibilité de changer.
         const suggestedSubType = pendingFactureSubTypeRef.current || 'standard'

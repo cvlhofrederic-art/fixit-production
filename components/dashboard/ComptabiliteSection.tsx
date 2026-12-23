@@ -11,6 +11,7 @@ import { supabase } from '@/lib/supabase'
 // DeclarationSocialeSection removed — IS estimation is now inline in Declaration tab
 import { motifDeLaReponse } from '@/lib/documents/messages-refus'
 import { getTvaStatus, type TvaCountry, type TvaStatusResult } from '@/lib/tva-thresholds'
+import { cleDate } from '@/lib/agenda/dates'
 import { calendrierFiscalPt, estimerIrc, libelleTauxIrc, prochaineDeclarationIvaPt, tauxIrc } from '@/lib/fiscalite-pt'
 import { DepensesParObra } from '@/components/dashboard/btp/DepensesParObra'
 
@@ -425,7 +426,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
     try { return JSON.parse(localStorage.getItem(`fixit_expenses_${artisan?.id}`) || '[]') } catch { return [] }
   })
   const [showAddExpense, setShowAddExpense] = useState(false)
-  const [expenseForm, setExpenseForm] = useState({ label: '', amount: '', category: 'materiel', date: new Date().toISOString().split('T')[0], notes: '' })
+  const [expenseForm, setExpenseForm] = useState({ label: '', amount: '', category: 'materiel', date: cleDate(new Date()), notes: '' })
   const [activeComptaTab, setActiveComptaTab] = useState<'dashboard' | 'revenus' | 'depenses' | 'declaration' | 'assistant'>('dashboard')
   // ── TVA / IVA ───────────────────────────────────────────────────────────────
   const [tvaAutoActivate, setTvaAutoActivate] = useState(false)
@@ -528,7 +529,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
     setExpenses(updated)
     try { localStorage.setItem(`fixit_expenses_${artisan?.id}`, JSON.stringify(updated)) } catch (e) { console.warn('[storage] saveExpense', e) }
     setShowAddExpense(false)
-    setExpenseForm({ label: '', amount: '', category: 'materiel', date: new Date().toISOString().split('T')[0], notes: '' })
+    setExpenseForm({ label: '', amount: '', category: 'materiel', date: cleDate(new Date()), notes: '' })
   }
 
   const deleteExpense = (id: string) => {

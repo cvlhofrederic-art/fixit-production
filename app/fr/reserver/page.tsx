@@ -7,6 +7,7 @@ import { formatPrice } from '@/lib/utils'
 import { SELECT_RESERVATION_PUBLIQUE } from '@/lib/fiche-publique'
 import { Calendar, Clock, MapPin, ArrowLeft, User, Phone, Mail } from 'lucide-react'
 import { useLocale } from '@/lib/i18n/context'
+import { cleDate } from '@/lib/agenda/dates'
 
 function ReserverContent() {
   const searchParams = useSearchParams()
@@ -281,7 +282,7 @@ function ReserverContent() {
                   {(() => {
                     const delai = service?.delai_minimum_heures || 0
                     const minDate = new Date(Date.now() + delai * 60 * 60 * 1000)
-                    const minDateStr = minDate.toISOString().split('T')[0]
+                    const minDateStr = cleDate(minDate)
                     return (
                       <>
                         <input

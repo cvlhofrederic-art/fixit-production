@@ -10,6 +10,7 @@ import { subscribeWithReconnect } from '@/lib/realtime-reconnect'
 import { formatPrice } from '@/lib/utils'
 import { useTranslation } from '@/lib/i18n/context'
 import { estAppMobile } from '@/lib/app-mobile'
+import { cleDate, dateDeCle } from '@/lib/agenda/dates'
 import { enregistrerValidationAuto } from '@/lib/agenda/validation-automatique'
 import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
 import { SELECT_PROPRE_FICHE } from '@/lib/fiche-publique'
@@ -67,7 +68,7 @@ const getStatusLabel = (status: string, t: (k: string) => string) => {
 
 const formatDateLocale = (dateStr: string, locale: string) => {
   if (!dateStr) return ''
-  const d = new Date(dateStr)
+  const d = dateDeCle(dateStr)
   const loc = locale === 'pt' ? 'pt-PT' : 'fr-FR'
   return d.toLocaleDateString(loc, { weekday: 'short', day: 'numeric', month: 'short' })
 }
@@ -830,7 +831,7 @@ export default function MobileDashboard() {
   const [msgList, setMsgList] = useState<ChatMessage[]>([])
   const [msgText, setMsgText] = useState('')
   const [msgSending, setMsgSending] = useState(false)
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().split('T')[0])
+  const [selectedDate, setSelectedDate] = useState(() => cleDate(new Date()))
   const [motifModal, setMotifModal] = useState(false)
   const [motifForm, setMotifForm] = useState({ name: '', duration_estimate: '', price_min: '', price_max: '', pricing_unit: 'forfait' })
   const [savingMotif, setSavingMotif] = useState(false)
@@ -1003,8 +1004,8 @@ export default function MobileDashboard() {
   const completedBookings = bookings.filter(b => b.status === 'completed')
   const totalRevenue = completedBookings.reduce((s, b) => s + (b.price_ttc || 0), 0)
 
-  const todayBookings = bookings.filter(b => b.booking_date === new Date().toISOString().split('T')[0])
-  const tomorrowStr = (() => { const d = new Date(); d.setDate(d.getDate() + 1); return d.toISOString().split('T')[0] })()
+  const todayBookings = bookings.filter(b => b.booking_date === cleDate(new Date()))
+  const tomorrowStr = (() => { const d = new Date(); d.setDate(d.getDate() + 1); return cleDate(d) })()
   const tomorrowBookings = bookings.filter(b => b.booking_date === tomorrowStr)
   const selectedDateBookings = bookings.filter(b => b.booking_date === selectedDate)
 
@@ -1129,7 +1130,7 @@ export default function MobileDashboard() {
       if (typeInfo && typeInfo.renewYears > 0) {
         const suggestedDate = new Date()
         suggestedDate.setFullYear(suggestedDate.getFullYear() + typeInfo.renewYears)
-        result.suggestedExpiration = suggestedDate.toISOString().split('T')[0]
+        result.suggestedExpiration = cleDate(suggestedDate)
       }
 
       setOcrResult(result)
@@ -1746,15 +1747,15 @@ export default function MobileDashboard() {
             <div className="rounded-2xl overflow-hidden border border-gray-100">
               <div className="flex items-center justify-between bg-gray-50 px-4 py-2">
                 <button onClick={() => {
-                  const d = new Date(selectedDate); d.setMonth(d.getMonth() - 1)
-                  setSelectedDate(d.toISOString().split('T')[0])
+                  const d = dateDeCle(selectedDate); d.setMonth(d.getMonth() - 1)
+                  setSelectedDate(cleDate(d))
                 }} className="text-gray-500 text-lg p-1">◀</button>
                 <span className="text-sm font-semibold text-gray-700 capitalize">
-                  {new Date(selectedDate).toLocaleDateString(dateFmtLocale, { month: 'long', year: 'numeric' })}
+                  {dateDeCle(selectedDate).toLocaleDateString(dateFmtLocale, { month: 'long', year: 'numeric' })}
                 </span>
                 <button onClick={() => {
-                  const d = new Date(selectedDate); d.setMonth(d.getMonth() + 1)
-                  setSelectedDate(d.toISOString().split('T')[0])
+                  const d = dateDeCle(selectedDate); d.setMonth(d.getMonth() + 1)
+                  setSelectedDate(cleDate(d))
                 }} className="text-gray-500 text-lg p-1">▶</button>
               </div>
 
@@ -1766,8 +1767,8 @@ export default function MobileDashboard() {
 
               <div className="grid grid-cols-7 bg-white p-1">
                 {getMonthDays().days.map((day, i) => {
-                  const ds = day.toISOString().split('T')[0]
-                  const isToday = ds === new Date().toISOString().split('T')[0]
+                  const ds = cleDate(day)
+                  const isToday = ds === cleDate(new Date())
                   const isSelected = ds === selectedDate
                   const isCurrentMonth = ds.substring(0, 7) === selectedDate.substring(0, 7)
                   const hasBookings = bookings.filter(b => b.booking_date === ds).length > 0
@@ -1793,7 +1794,7 @@ export default function MobileDashboard() {
           <div className="p-4">
             <div className="flex items-center justify-between mb-3">
               <div className="text-sm font-bold text-gray-700 capitalize">
-                {new Date(selectedDate).toLocaleDateString(dateFmtLocale, { weekday: 'long', day: 'numeric', month: 'long' })}
+                {dateDeCle(selectedDate).toLocaleDateString(dateFmtLocale, { weekday: 'long', day: 'numeric', month: 'long' })}
               </div>
               <button onClick={() => setShowNewRdv(true)} className="bg-[#FFC107] text-gray-900 text-xs font-bold px-3 py-1.5 rounded-xl">
                 + RDV

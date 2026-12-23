@@ -7,6 +7,7 @@ import { montantEstUnTotal, prixUniqueDuCatalogue } from '@/lib/devis-prerempli'
 import { parseServiceRange } from '@/lib/service-utils'
 import { devisLinkFields } from '@/lib/devis-utils'
 import { formaterDateCourte } from '@/lib/dates/date-courte'
+import { cleDate } from '@/lib/agenda/dates'
 import type { Booking, Service } from '@/lib/types'
 
 /**
@@ -85,7 +86,7 @@ export function useBookings(
       mainAddress: booking.address || undefined,
       mainAddressLabel: clientSiret ? 'Siège social' : 'Domicile',
       interventionAddresses: booking.address ? [{ id: `addr_${Date.now()}`, label: booking.services?.name || 'Intervention', address: booking.address }] : [],
-      notes: `Ajouté automatiquement depuis réservation du ${booking.booking_date || new Date().toISOString().split('T')[0]}`,
+      notes: `Ajouté automatiquement depuis réservation du ${booking.booking_date || cleDate(new Date())}`,
       source: 'auto' as const,
     }
     const updated = [newClient, ...existing]
@@ -144,7 +145,7 @@ export function useBookings(
   }, [autoAddClientFromBooking])
 
   const handleEmptyCellClick = useCallback((date: Date, hour: string) => {
-    const dateStr = date.toISOString().split('T')[0]
+    const dateStr = cleDate(date)
     setNewRdv({ client_name: '', service_id: '', date: dateStr, time: hour, address: '', notes: '', phone: '', duration: '' })
     setShowNewRdv(true)
   }, [])
@@ -238,7 +239,7 @@ export function useBookings(
     // facture ne peut hériter du docDate du devis. La date d'émission est la
     // date de génération (today), conformément à l'art. 289 CGI et à la
     // pratique pro (Henrri, EBP, Pennylane, Sage).
-    const factureDocDate = new Date().toISOString().split('T')[0]
+    const factureDocDate = cleDate(new Date())
     setConvertingDevis({
       ...rest,
       id: overrideId,

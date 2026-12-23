@@ -7,6 +7,7 @@ import { verifierSessionNavigateur } from '@/lib/auth/session-navigateur'
 import { jetonAcces } from '@/lib/auth/jeton-acces'
 import { messageEchecEnregistrement } from '@/lib/agenda/echec-enregistrement'
 import { formatPrice } from '@/lib/utils'
+import { cleDate } from '@/lib/agenda/dates'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
 import LocaleLink from '@/components/common/LocaleLink'
 import Image from 'next/image'
@@ -694,7 +695,7 @@ export default function ClientDashboardPage() {
     alert(t('clientDash.export.copiedToClipboard'))
   }
 
-  const today = new Date().toISOString().split('T')[0]
+  const today = cleDate(new Date())
   // Une intervention terminée passe dans l'historique le jour même : c'est là que le client laisse son avis.
   const estPassee = (b: Booking) => b.booking_date < today || b.status === 'cancelled' || b.status === 'completed'
   const upcomingBookings = bookings.filter(b => !estPassee(b))

@@ -25,6 +25,14 @@ export function dateDeCle(cle: string): Date {
 }
 
 /**
+ * Date enregistrée, relue en heure LOCALE. `new Date('2026-12-31')` vaut minuit UTC : la veille aux Antilles, en Guyane et,
+ * l'hiver, aux Açores. Un horodatage complet se lit tel quel.
+ */
+export function lireDateLocale(valeur: string): Date {
+  return DATE.test(valeur) ? dateDeCle(valeur) : new Date(valeur)
+}
+
+/**
  * Date « AAAA-MM-JJ » écrite pour l'écran, selon la règle retenue par Frédéric le 18/12/2026 pour l'agenda (PR #1035) :
  * l'année seulement si la date n'est pas de l'année en cours, et « 1er » en français pour le premier du mois
  * (« vendredi 1er janvier 2027 » ; le portugais garde « 1 de janeiro »). Lue en UTC : le même jour quel que soit le

@@ -61,6 +61,7 @@ import {
 } from '@/lib/remise-commerciale'
 import { buildV2Input } from '@/lib/pdf/build-v2-input'
 import { computeEcheanceDate, dateIsoLocale, parsePaymentDelayDays } from '@/lib/pdf/payment-due'
+import { lireDateLocale } from '@/lib/agenda/dates'
 import { generateDevisPdfV3 } from '@/lib/pdf/devis-pdf-v3'
 import type { PdfV3PtFiscalData } from '@/lib/pdf/devis-pdf-v3'
 import { getDecennaleEligibility } from '@/lib/decennale-eligibility'
@@ -110,10 +111,10 @@ export default function DevisFactureForm({
   const locale = useLocale()
   const localeFormats = useMemo(() => getLocaleFormats(locale), [locale])
 
-  const today = new Date().toISOString().split('T')[0]
+  const today = dateIsoLocale(new Date())
   const dueDate = new Date()
   dueDate.setDate(dueDate.getDate() + 30)
-  const dueDateStr = dueDate.toISOString().split('T')[0]
+  const dueDateStr = dateIsoLocale(dueDate)
 
   // ─── Template settings (persisted across new devis) ───
   // Champs récurrents sauvegardés une fois et auto-remplis sur chaque nouveau devis
@@ -295,6 +296,8 @@ export default function DevisFactureForm({
   // en portugais (#938) ; sans la marque, un orçamento imprimait son IVA avec les matériaux mais son
   // sous-total sans eux, et ses acomptes sur le HT sous un total c/ IVA.
   const [versionRendu] = useState<number>(() => versionRenduAuDepart(initialData))
+  /** Facture déjà émise avec le rendu d'avant : son échéance imprimée ne bouge pas à la réouverture. */
+  const [emiseAvantCorrection] = useState(() => versionRendu < VERSION_RENDU_COMPLET && !!(initialData as { sentAt?: string } | undefined)?.sentAt)
   // Remise commerciale sur le total (lib/remise-commerciale.ts) — France seulement (le
   // Portugal relève d'un autre droit, hors de ce lot).
   const [remiseGlobale, setRemiseGlobale] = useState<Remise | undefined>(() => lireRemise(initialData?.remiseGlobale) ?? undefined)
@@ -418,15 +421,15 @@ export default function DevisFactureForm({
     const lower = (paymentCondition || '').toLowerCase()
     const isImmediate = /comptant|r[ée]ception|pronto|imm[ée]diat/i.test(lower)
     if (days == null && !isImmediate) return
-    const emission = new Date(docDate)
+    const emission = lireDateLocale(docDate)
     if (isNaN(emission.getTime())) return
-    const newDue = computeEcheanceDate(emission, paymentCondition, { fallbackDays: 30 })
-    // Document au rendu complet (lib/version-rendu.ts) : date du calendrier local. En France, l'ancien
-    // passage par l'heure UTC avançait d'un jour une échéance « fin de mois » (30/12 au lieu du 31/12).
-    // Document d'avant la correction : calcul d'origine, échéance inchangée.
-    const newDueIso = versionRendu >= VERSION_RENDU_COMPLET ? dateIsoLocale(newDue) : newDue.toISOString().split('T')[0]
+    const echeance = (depart: Date) => computeEcheanceDate(depart, paymentCondition, { fallbackDays: 30 })
+    // Date du calendrier local. En France, l'ancien passage par l'heure UTC avançait d'un jour une échéance
+    // « fin de mois » (30/12 au lieu du 31/12) : une facture émise ainsi garde l'échéance imprimée.
+    if (emiseAvantCorrection && paymentDue === echeance(new Date(docDate)).toISOString().split('T')[0]) return
+    const newDueIso = dateIsoLocale(echeance(emission))
     if (newDueIso !== paymentDue) setPaymentDue(newDueIso)
-  }, [paymentCondition, docDate, docType, paymentDue, versionRendu])
+  }, [paymentCondition, docDate, docType, paymentDue, emiseAvantCorrection])
 
   // Load available photos from API
   useEffect(() => {
