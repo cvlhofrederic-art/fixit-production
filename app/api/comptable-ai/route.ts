@@ -64,7 +64,7 @@ function segSocialPt(legalForm: unknown): { taxa: number; estatuto: string; rotu
 const REGRA_SS_PT = `${percentPt(TAXA_SS_INDEPENDENTE_PT)} para o trabalhador independente (art.º 168.º n.º 1 CRCSPSS); ${percentPt(TAXA_SS_ENI_EIRL_PT)} para o empresário em nome individual (ENI) e o titular de EIRL (art.º 168.º n.º 4)`
 
 /** Titre de l'IMPIC : sans cette règle, Léa inventait un seuil et supposait l'entreprise sans titre (essai réel du 23/12/2026). */
-const REGRA_TITULO_PT = `${TITULO_EMPREITEIRO_PT}. Se não souberes se o profissional tem este título, não suponhas: responde para os dois casos.`
+const REGRA_TITULO_PT = `${TITULO_EMPREITEIRO_PT}. Se a resposta depender deste título e não souberes se o profissional o tem, não suponhas: responde para os dois casos, com e sem título.`
 
 
 /**
@@ -534,7 +534,7 @@ ${isLabel} estimado                : ${fmt(isTotal)}
 Resultado líquido         : ${fmt(resultatNet)}
 Gerente                   : ${labelDirigeant}
 ${chargesPatronales > 0 ? `Massa salarial bruta      : ${fmt(ctx.masseSalariale)}\nContribuições patronais (${Math.round(tauxChargesSalaries * 100)}%) : ${fmt(chargesPatronales)}` : ''}
-IVA : liquidado em todas as faturas` : `
+IVA : liquidado em todas as faturas, salvo autoliquidação ou isenção` : `
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 📊 DONNÉES FINANCIÈRES — ${formeLabel.toUpperCase()} (${currentYear})
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

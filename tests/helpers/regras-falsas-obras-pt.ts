@@ -32,6 +32,7 @@ export const REGRAS_FALSAS_OBRAS_PT: ReadonlyArray<readonly [nom: string, regle:
   ['classes d’alvará d’avant 2022', /166 ?k€|332 ?k€|664 ?k€|1[.,]328 ?M€/, ['Classes: 1 (≤166k€)', '4 (≤1.328M€)']],
   ['autoliquidação réservée aux sous-traitances', /subempreitadas (?:de construção )?B2B|autoliquidação.*(?:só|apenas) (?:n?as|em|para) subempreitadas/i,
     ['Autoliquidação IVA: subempreitadas B2B', 'nas subempreitadas de construção B2B', 'autoliquidação só nas subempreitadas']],
+  ['IVA sur toutes les factures, autoliquidação oubliée', /liquidado em todas as faturas(?!, salvo)/i, ['IVA : liquidado em todas as faturas']],
   ['mention de facture fausse', /menção "IVA autoliquidado pelo adquirente"/i, ['sem IVA com a menção "IVA autoliquidado pelo adquirente"']],
   ['case de la déclaration périodique fausse', /campo 13 \(dedutível\)/i, ['no campo 3 (entregue) e campo 13 (dedutível)']],
 ]

@@ -98,7 +98,7 @@ describe('IVA des travaux (Lista I du Código do IVA)', () => {
 describe('autoliquidação et titre de l’entrepreneur', () => {
   it('autoliquidação : tout service de construction, prestataire titré, mention légale, règle élargie au 1er janvier 2027', () => {
     expect(AUTOLIQUIDACAO_IVA_PT).toMatch(/^nos serviços de construção civil em imóveis .*, mesmo fora de uma empreitada ou subempreitada, /)
-    expect(AUTOLIQUIDACAO_IVA_PT).toContain('o prestador com alvará ou certificado do IMPIC fatura sem IVA (é obrigatório, não uma opção), com a menção «IVA - autoliquidação»')
+    expect(AUTOLIQUIDACAO_IVA_PT).toContain('o prestador com alvará ou certificado do IMPIC fatura sem IVA (é uma obrigação, não uma opção), com a menção «IVA - autoliquidação»')
     expect(AUTOLIQUIDACAO_IVA_PT).toContain('O cliente tem de ser sujeito passivo de IVA em Portugal com direito à dedução, total ou parcial (nas empreitadas da verba 2.42, qualquer sujeito passivo)')
     expect(AUTOLIQUIDACAO_IVA_PT).toContain('exigível a partir de 1 de janeiro de 2027, basta ser sujeito passivo, mesmo sem direito à dedução (Lei n.º 65/2026)')
   })
@@ -120,7 +120,7 @@ describe('autoliquidação et titre de l’entrepreneur', () => {
 
   // Essai réel du 23/12/2026 : Léa envoyait demander l'alvará à la câmara municipal, chantier par chantier.
   it('titre : celui de l’entrepreneur, délivré par l’IMPIC', () => {
-    expect(TITULO_EMPREITEIRO_PT).toContain('É do empreiteiro, não de cada obra, e pede-se ao IMPIC, não à câmara municipal.')
+    expect(TITULO_EMPREITEIRO_PT).toContain('É do empreiteiro, não de cada obra, e é ele que o pede ao IMPIC, não à câmara municipal.')
   })
 })
 

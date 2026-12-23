@@ -276,7 +276,7 @@ describe('Léa : Segurança Social de l’ENI et du titulaire d’EIRL à 25,2 %
 // l'autoliquidação aux sous-traitances, avec une mention de facture fausse. Règles et textes : lib/droit-travaux-pt.ts.
 describe('Léa en portugais : IVA des travaux et autoliquidação', () => {
   // Essai réel du 23/12/2026 : sans la règle, elle inventait un seuil de 5 000 € et supposait l'entreprise sans titre.
-  const SEM_SUPOR_TITULO = 'Se não souberes se o profissional tem este título, não suponhas: responde para os dois casos.'
+  const SEM_SUPOR_TITULO = 'Se a resposta depender deste título e não souberes se o profissional o tem, não suponhas: responde para os dois casos, com e sem título.'
 
   it('prompt de l’écran (/pt) : verbas 2.27, 2.23 et 2.42, fin de la 2.37, facture et déclaration périodique', async () => {
     const prompt = await promptEnvoye({ message: 'Que taxa de IVA aplico nesta obra?', locale: 'pt', financialContext: INDEPENDENTE_PT })
