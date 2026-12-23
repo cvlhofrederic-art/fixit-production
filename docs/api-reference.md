@@ -160,6 +160,8 @@
 | Method | Endpoint | Description | Guards |
 |--------|----------|-------------|--------|
 | `POST` | `/api/copro-ai` | — | `AUTH` `RL` `ZOD` |
+| `GET` | `/api/coproprietaire/invitation` | Invitation d'un résident, d'après le lien signé reçu par e-mail ; refus : 404 `invalide`, 409 `deja_utilisee` ou `autre_espace`, 410 `expiree` | `RL` |
+| `POST` | `/api/coproprietaire/invitation` | Le résident l'accepte avec son mot de passe : compte créé ou vérifié, rôle posé, accès ouvert, session rendue | `RL` `ZOD` |
 | `GET` | `/api/coproprietaire/signalement` | Requiert email exact (pas de wildcard) + rate limiting | `RL` `ZOD` |
 | `POST` | `/api/coproprietaire/signalement` | Rate-limité pour éviter le spam (pas d'auth car copropriétaires non-inscrits) ; sans compte, `cabinetId` obligatoire et immeuble géré par ce cabinet, sinon 404 `immeuble_inconnu` ; jeton refusé : 401 `non_authentifie` | `RL` `ZOD` |
 
@@ -258,6 +260,7 @@
 | `POST` | `/api/syndic/coproprios` | Créer un ou plusieurs copropriétaires (supporte batch pour migration) | `AUTH` `RL` `ZOD` |
 | `PATCH` | `/api/syndic/coproprios` | Modifier un copropriétaire | `AUTH` `RL` `ZOD` |
 | `DELETE` | `/api/syndic/coproprios` | Supprimer un copropriétaire | `AUTH` `RL` `ZOD` |
+| `POST` | `/api/syndic/coproprios/[id]/acces` | Inviter l'occupant d'un lot par e-mail (lien de 7 jours) ; son accès ne s'ouvre qu'à l'acceptation | `AUTH` `RL` `ZOD` |
 | `POST` | `/api/syndic/extract-pdf` | Retourne le texte extrait — utilise unpdf (Vercel/Node.js compatible, sans binaires natifs) | `AUTH` `RL` |
 | `POST` | `/api/syndic/fixy-syndic` | ── Route principale ────────────────────────────────────────────────────────── | `AUTH` `RL` |
 | `GET` | `/api/syndic/immeubles` | GET /api/syndic/immeubles — récupérer les immeubles du cabinet | `AUTH` `RL` `ZOD` |

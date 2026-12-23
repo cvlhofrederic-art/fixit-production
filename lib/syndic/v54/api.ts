@@ -69,6 +69,8 @@ export interface Coprop {
   solde?: number
   /** Accès au portail condómino activé. */
   acessoPortal?: boolean
+  /** Invitation envoyée et encore valable (colonne facultative : migration 20261223). */
+  convitePendente?: boolean
 }
 
 function rowToCoprop(r: Record<string, unknown>): Coprop {
@@ -87,6 +89,7 @@ function rowToCoprop(r: Record<string, unknown>): Coprop {
     tantieme: n('tantieme'),
     solde: n('solde'),
     acessoPortal: r['acces_portail'] === true,
+    convitePendente: Date.parse(s('invitation_portail_expire_le')) > Date.now(),
   }
 }
 

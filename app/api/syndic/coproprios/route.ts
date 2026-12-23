@@ -126,7 +126,7 @@ export async function POST(request: NextRequest) {
       notes: item.notes || null,
       tantieme: item.tantieme || 0,
       solde: item.solde || 0,
-      // Jamais lu de la demande : l'accès ne s'ouvre que par [id]/acces, pour une personne rattachée.
+      // Jamais lu de la demande : l'accès s'ouvre quand le résident accepte son invitation (lib/coproprietaire/invitation.ts).
       acces_portail: false,
     }))
 
@@ -201,7 +201,7 @@ export async function PATCH(request: NextRequest) {
     if (fields.notes !== undefined) updates.notes = fields.notes || null
     if (fields.tantieme !== undefined) updates.tantieme = fields.tantieme
     if (fields.solde !== undefined) updates.solde = fields.solde
-    // Fermer l'accès seulement ; il s'ouvre par [id]/acces.
+    // Fermer l'accès seulement ; il s'ouvre quand le résident accepte son invitation.
     if (fields.accesPortail === false) updates.acces_portail = false
 
     if (Object.keys(updates).length === 0) {
