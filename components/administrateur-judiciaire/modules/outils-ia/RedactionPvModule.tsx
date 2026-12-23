@@ -6,6 +6,7 @@ import { DEMO_NOMS_COPROPRIETES } from '@/components/administrateur-judiciaire/d
 import { RESOLUTIONS_PROJET_PV } from '@/components/administrateur-judiciaire/data/redaction-pv'
 import { ChampCoproprieteDemo } from '@/components/administrateur-judiciaire/modules/ChampCoproprieteDemo'
 import { useNomCoproSuivi } from '@/components/administrateur-judiciaire/ui/copro-choisie'
+import { useConfirmerNoms } from '@/components/administrateur-judiciaire/ia/ConfirmationNoms'
 import {
   STYLE_BOUTON_ATTENTE,
   demanderTexteOutilIA,
@@ -17,6 +18,7 @@ import { PageHead } from '@/components/administrateur-judiciaire/ui/PageHead'
 import { Panel } from '@/components/administrateur-judiciaire/ui/Panel'
 import { useToast } from '@/components/administrateur-judiciaire/ui/toast'
 import { useDonneesLocales } from '@/lib/administrateur-judiciaire/db/hooks'
+import { EnvoiAnnule } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
 import { construireContextePv, markdownVersTexteBrut } from '@/lib/administrateur-judiciaire/ia/outils'
 import { AUJOURDHUI_ISO, MODE_ACTIF } from '@/lib/administrateur-judiciaire/mode'
 
@@ -52,6 +54,7 @@ function texteProjetPv(copropriete: string, resolutionsSelectionnees: readonly n
  */
 export function RedactionPvModule() {
   const { push } = useToast()
+  const confirmer = useConfirmerNoms()
   const { copros } = useDonneesLocales()
   const [copropriete, setCopropriete] = useNomCoproSuivi(DEMO_NOMS_COPROPRIETES[0])
   const [resolutionsSelectionnees, setResolutionsSelectionnees] = useState<number[]>([0, 2])
@@ -84,13 +87,17 @@ export function RedactionPvModule() {
     const selectionDemandee = selection
     setEnCours(true)
     try {
-      const texte = await demanderTexteOutilIA({
-        tache: 'redaction-pv',
-        copropriete,
-        resolutions,
-        dateDuJour: AUJOURDHUI_ISO,
-        contexte: construireContextePv({ aujourdhui: AUJOURDHUI_ISO, mode: MODE_ACTIF, copropriete, copros }),
-      })
+      const texte = await demanderTexteOutilIA(
+        {
+          tache: 'redaction-pv',
+          copropriete,
+          resolutions,
+          dateDuJour: AUJOURDHUI_ISO,
+          contexte: construireContextePv({ aujourdhui: AUJOURDHUI_ISO, mode: MODE_ACTIF, copropriete, copros }),
+        },
+        undefined,
+        confirmer,
+      )
       setPvGenere({ selection: selectionDemandee, texte })
       if (selectionCourante.current !== selectionDemandee) {
         push({ kind: 'info', title: 'Sélection modifiée', desc: 'Relancez « Générer le PV » pour la nouvelle sélection.' })
@@ -102,6 +109,8 @@ export function RedactionPvModule() {
         })
       }
     } catch (erreur) {
+      // « Revenir au message » dans la fenêtre des mots douteux : rien n'est parti, aucun message d'échec.
+      if (erreur instanceof EnvoiAnnule) return
       push({ kind: 'error', title: 'Rédaction impossible', desc: messageErreurOutilIA(erreur) })
     } finally {
       setEnCours(false)

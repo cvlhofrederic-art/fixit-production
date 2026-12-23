@@ -4,13 +4,14 @@
 
 import { useRef, useState, type FormEvent } from 'react'
 import MarkdownIA from '@/components/common/MarkdownIA'
+import { useConfirmerNoms } from '@/components/administrateur-judiciaire/ia/ConfirmationNoms'
 import { Alert } from '@/components/administrateur-judiciaire/ui/Alert'
 import { AVATARS_AGENTS, type IdAgentAvatar } from '@/components/administrateur-judiciaire/ui/avatars'
 import { optionsAvecNom, useNomCoproSuivi } from '@/components/administrateur-judiciaire/ui/copro-choisie'
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
 import { useToast } from '@/components/administrateur-judiciaire/ui/toast'
 import { useAgentIA } from '@/components/administrateur-judiciaire/modules/agents-ia/useAgentIA'
-import { envoiRefuse, precisionEnvoiRefuse } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
+import { EnvoiAnnule, envoiRefuse, precisionEnvoiRefuse, type ChoixNom, type Confirmer } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
 import { AGENT_PAR_DOMAINE } from '@/lib/administrateur-judiciaire/ia/contexte-agent'
 import { MODE_ACTIF } from '@/lib/administrateur-judiciaire/mode'
 
@@ -161,23 +162,49 @@ export function AgentChatPage({
   const enAttente = messages.some((message) => message.enAttente)
   /** Requête en cours : annulée par « Nouvelle conversation », pour qu'une réponse n'arrive pas dans la suivante. */
   const requeteEnCours = useRef<AbortController | null>(null)
+  const confirmerCoquille = useConfirmerNoms()
+  /**
+   * Choix « C'est un nom » / « Mot ordinaire » de la discussion en cours (décision du 23/12/2026) : en mémoire
+   * seulement, oubliés à la nouvelle conversation ; un autre agent ou une page rechargée repart d'une discussion neuve.
+   */
+  const memoireNoms = useRef(new Map<string, ChoixNom>())
 
   /**
    * Question envoyée à l'agent IA. En cas d'échec : réponse simulée de la maquette en démonstration (toast
    * d'information), simple message d'indisponibilité en mode réel (pas de chiffres fictifs). Annulation : null.
    * `refuse` : la question n'est pas partie (contrôle final des noms), le tour ne sera pas renvoyé.
+   * « Revenir au message » dans la fenêtre des mots douteux : null, rien n'est parti ; la question quitte la
+   * conversation et revient dans le champ.
    */
   const demanderAgent = async (texte: string, historique: MessageAgent[], signal: AbortSignal): Promise<{ text: string; refuse: boolean } | null> => {
+    // Tant que la fenêtre est ouverte, la question est de nouveau dans le champ ; elle n'en part que si l'envoi est
+    // confirmé. Sans fenêtre (hors de la coquille), le refus d'avant reste.
+    const confirmer: Confirmer | undefined =
+      confirmerCoquille &&
+      (async (doutes, signalFenetre) => {
+        setQuestion(texte)
+        const choix = await confirmerCoquille(doutes, signalFenetre)
+        if (choix !== null) setQuestion('')
+        return choix
+      })
     try {
       const text = await appelerAgent(AGENT_PAR_DOMAINE[domain], texte, {
         historique: historique.map((message) => ({ role: message.role === 'me' ? 'user' : 'assistant', content: message.text })),
         copropriete: contexte || contextSelector?.options?.[0] || '',
         donneesEcran,
         signal,
+        confirmer,
+        memoire: memoireNoms.current,
       })
       return { text, refuse: false }
     } catch (erreur) {
       if (signal.aborted) return null
+      if (erreur instanceof EnvoiAnnule) {
+        setMessages((precedents) => precedents.filter((message, rang) => !message.enAttente && !precedents[rang + 1]?.enAttente))
+        setQuestion(texte)
+        champRef.current?.focus()
+        return null
+      }
       // Envoi refusé par le contrôle final : le message existant, suivi des mots en cause (texte à valider).
       const precision = precisionEnvoiRefuse(erreur)
       const refuse = envoiRefuse(erreur)
@@ -227,6 +254,7 @@ export function AgentChatPage({
   const nouvelleConversation = () => {
     requeteEnCours.current?.abort()
     requeteEnCours.current = null
+    memoireNoms.current = new Map()
     setMessages([])
     push({
       kind: 'success',

@@ -7,14 +7,21 @@ import {
   type FactureExtraite,
   type TypeFichierFacture,
 } from '@/lib/administrateur-judiciaire/ia/outils'
-import { ErreurPreparationLocale, posterIA, precisionEnvoiRefuse } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
+import {
+  EnvoiAnnule,
+  ErreurPreparationLocale,
+  posterIA,
+  precisionEnvoiRefuse,
+  type Confirmer,
+} from '@/lib/administrateur-judiciaire/ia/envoi-ia'
 
 /**
  * Appels des outils IA de la succursale (Claude, par la couche d'envoi ia/envoi-ia.ts) depuis les écrans :
  * Analyse de devis & factures, Rédaction de PV, Saisie de factures. Les noms connus de la base locale sont remplacés
  * par des pseudonymes dans le navigateur avant l'envoi (décision du 18/12/2026) et rétablis dans le résultat rendu ; la
  * pièce entière d'une facture part telle quelle. Les fonctions rejettent en cas d'échec (ErreurOutilIA) : l'écran
- * affiche un toast et aucun résultat fictif.
+ * affiche un toast et aucun résultat fictif. Mots douteux (décision du 23/12/2026) : `confirmer` (fenêtre de la
+ * coquille) demande à chaque envoi, sans mémoire ; « Revenir au message » rejette EnvoiAnnule, sans toast d'échec.
  */
 
 /** Bouton désactivé pendant l'appel (la feuille de style n'a pas de règle .btn:disabled). */
@@ -70,12 +77,13 @@ export class ErreurOutilIA extends Error {
 async function appeler(
   demande: DemandeAnalyseDevis | DemandeRedactionPv | DemandeSaisieFacture,
   signal?: AbortSignal,
+  confirmer?: Confirmer,
 ): Promise<{ donnees: Record<string, unknown>; retablir: (texte: string) => string }> {
   let reponse: Awaited<ReturnType<typeof posterIA>>
   try {
-    reponse = await posterIA('outils', { ...demande }, { signal })
+    reponse = await posterIA('outils', { ...demande }, { signal, confirmer })
   } catch (erreur) {
-    if (signal?.aborted) throw erreur
+    if (signal?.aborted || erreur instanceof EnvoiAnnule) throw erreur
     // L'erreur locale ne porte aucun nom (message fixe) ; elle n'est pas une panne de réseau.
     throw new ErreurOutilIA(0, erreur instanceof ErreurPreparationLocale ? 'preparation_locale' : 'reseau', precisionEnvoiRefuse(erreur))
   }
@@ -90,15 +98,16 @@ async function appeler(
 export async function demanderTexteOutilIA(
   demande: DemandeAnalyseDevis | DemandeRedactionPv,
   signal?: AbortSignal,
+  confirmer?: Confirmer,
 ): Promise<string> {
-  const { donnees, retablir } = await appeler(demande, signal)
+  const { donnees, retablir } = await appeler(demande, signal, confirmer)
   if (typeof donnees.text !== 'string' || !donnees.text.trim()) throw new ErreurOutilIA(502, 'reponse_vide')
   return retablir(donnees.text)
 }
 
 /** Facture fournisseur lue par l'IA (vision). */
-export async function lireFactureIA(demande: DemandeSaisieFacture, signal?: AbortSignal): Promise<FactureExtraite> {
-  const { donnees, retablir } = await appeler(demande, signal)
+export async function lireFactureIA(demande: DemandeSaisieFacture, signal?: AbortSignal, confirmer?: Confirmer): Promise<FactureExtraite> {
+  const { donnees, retablir } = await appeler(demande, signal, confirmer)
   const facture = normaliserFactureExtraite(donnees.facture)
   if (!facture) throw new ErreurOutilIA(502, 'reponse_invalide')
   // Vrais noms rétablis dans chaque texte lu (le nom du fichier a pu donner un pseudonyme au modèle).

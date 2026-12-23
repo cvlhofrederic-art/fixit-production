@@ -8,9 +8,10 @@ import {
   DEMO_EXERCICES_COMPTABLES,
 } from '@/components/administrateur-judiciaire/data/comptabilite'
 import { DEMO_ORDRES_DE_SERVICE } from '@/components/administrateur-judiciaire/data/ordres-de-service'
+import { useConfirmerNoms } from '@/components/administrateur-judiciaire/ia/ConfirmationNoms'
 import { useDonneesLocales } from '@/lib/administrateur-judiciaire/db/hooks'
 import { construireContexteAgent, type AgentAJ } from '@/lib/administrateur-judiciaire/ia/contexte-agent'
-import { posterIA } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
+import { posterIA, type ChoixNom, type Confirmer } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
 import { AUJOURDHUI_ISO, MODE_ACTIF } from '@/lib/administrateur-judiciaire/mode'
 
 export interface TourConversationIA {
@@ -28,6 +29,13 @@ export interface OptionsAgentIA {
   signal?: AbortSignal
   /** Noms affichés par l'écran hors de la base (expéditeur d'un courriel) : remplacés eux aussi avant l'envoi. */
   nomsEcran?: readonly string[]
+  /**
+   * Fenêtre des mots douteux propre à l'écran (ex. la discussion, qui remet la question dans le champ) ; à défaut,
+   * celle de la coquille (décision du 23/12/2026).
+   */
+  confirmer?: Confirmer
+  /** Choix déjà faits dans la discussion en cours, gardés en mémoire jusqu'à la fin de la discussion. */
+  memoire?: Map<string, ChoixNom>
 }
 
 /**
@@ -39,6 +47,7 @@ export interface OptionsAgentIA {
  */
 export function useAgentIA() {
   const donnees = useDonneesLocales()
+  const confirmerCoquille = useConfirmerNoms()
   return useCallback(
     async (agent: AgentAJ, message: string, options: OptionsAgentIA = {}) => {
       const coproprieteConnue = donnees.copros.some((copro) => copro.nom === options.copropriete)
@@ -74,13 +83,13 @@ export function useAgentIA() {
             },
           }),
         },
-        { signal: options.signal, nomsEcran: options.nomsEcran },
+        { signal: options.signal, nomsEcran: options.nomsEcran, confirmer: options.confirmer ?? confirmerCoquille, memoire: options.memoire },
       )
       if (statut < 200 || statut > 299 || typeof corps?.text !== 'string' || !corps.text.trim()) {
         throw new Error(`Agent IA indisponible (HTTP ${statut})`)
       }
       return retablir(corps.text)
     },
-    [donnees],
+    [donnees, confirmerCoquille],
   )
 }
