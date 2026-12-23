@@ -347,7 +347,7 @@ function decouper(texte: string, replies: MotsReplies = new Map()): Decoupe {
 }
 
 /** Mots repliés d'un texte, sans coupe à la majuscule. */
-const motsDe = (texte: string): string[] => decouper(texte).entiers.mots
+export const motsDe = (texte: string): string[] => decouper(texte).entiers.mots
 
 /** Point entre deux lettres (« S.C.I », « jean.duffour »), hors extension d'un fichier : retiré dans une lecture de plus, où un sigle pointé se lit collé. */
 const POINT_ENTRE_LETTRES = /(?<=\p{L})\.(?=\p{L})(?!(?:pdf|png|jpe?g|webp)(?!\p{L}))/giu
@@ -859,11 +859,41 @@ export function extraitAutour(texte: string, debut: number, fin: number): string
   return `${avant}${texte.slice(debut, fin)}${apres}`.replaceAll(/\s+/g, ' ').trim()
 }
 
+/** Mots ajoutés au plus, de chaque côté, à une suite de mots d'un nom. */
+const ETENDUE_MAX = 6
+
+/**
+ * Suite de mots d'un nom (`premier` à `dernier`) étendue aux mots voisins de ce même nom, de part et d'autre de tout
+ * séparateur (contrôle adverse du 23/12/2026) : « Anne Sophie⏎Le Galloudec », « Anne/Sophie/Le/Galloudec » se récrivent
+ * en entier, aucun mot du nom ne reste à côté du pseudonyme. Un mot à l'abri arrête l'extension ; un mot qui n'est pas
+ * plein (« le », une initiale) n'est gardé que devant un mot plein du même nom (« Le Galloudec », pas « le matin »).
+ */
+function etendue(mots: readonly string[], abri: readonly number[], premier: number, dernier: number, index: Index): [number, number] {
+  const nomsDe = (j: number) => index.mots.get(mots[j])?.noms
+  let retenus: number[] = [...(nomsDe(premier) ?? [])]
+  for (let j = premier + 1; j <= dernier; j++) retenus = retenus.filter((nom) => nomsDe(j)?.has(nom))
+  const plein = (nom: number, mot: string) => index.motsDuNom[nom].some((connu) => connu.mot === mot && connu.plein)
+  const bornes: [number, number] = [premier, dernier]
+  for (const [cote, pas] of [[1, 1], [0, -1]] as const) {
+    let essais = retenus
+    for (let j = bornes[cote] + pas, n = 1; j >= 0 && j < mots.length && n <= ETENDUE_MAX && !abri[j]; j += pas, n++) {
+      essais = essais.filter((nom) => nomsDe(j)?.has(nom))
+      if (essais.length === 0) break
+      if (essais.some((nom) => plein(nom, mots[j]))) {
+        bornes[cote] = j
+        retenus = essais
+      }
+    }
+  }
+  return bornes
+}
+
 function lire(suite: Suite, index: Index, trouves: Map<string, MotEnCause>): void {
   const { mots, traits } = suite
   const abri = abrites(mots, index)
   /** Signalement des mots `premier` à `dernier` de la suite. Doublon : même règle, même mot, même graphie écrite. */
-  const signaler = (mot: string, regle: MotEnCause['regle'], premier: number, dernier: number, secondaire = false, lu?: string) => {
+  const signaler = (mot: string, regle: MotEnCause['regle'], premiers: number, derniers: number, secondaire = false, lu?: string) => {
+    const [premier, dernier] = regle === 'suite' ? etendue(mots, abri, premiers, derniers, index) : [premiers, derniers]
     const debut = suite.debuts[premier]
     const fin = suite.fins[dernier]
     const ecrit = suite.source.slice(debut, fin)

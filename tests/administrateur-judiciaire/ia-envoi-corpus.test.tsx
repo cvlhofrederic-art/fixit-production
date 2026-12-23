@@ -27,7 +27,7 @@ import {
 import { lireNomsConnus, oublierNomsConnus } from '@/lib/administrateur-judiciaire/db/noms-connus'
 import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { ajDb } from '@/lib/administrateur-judiciaire/db/schema'
-import { ErreurPreparationLocale, posterIA, precisionEnvoiRefuse, type ReponseIA, type RouteIA } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
+import { ErreurPreparationLocale, posterIA, precisionEnvoiRefuse, type ChoixNom, type Confirmer, type ReponseIA, type RouteIA } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
 import { CLE_LIAISON_COPRO_AJ } from '@/lib/liaison-copro-aj/stockage'
 
 /**
@@ -463,5 +463,55 @@ describe('corpus des pseudonymes — reprise n° 5, chaque fiche seule dans sa b
     }
     expect(echecs).toEqual([])
     if (envoye === null) expect(espion).not.toHaveBeenCalled()
+  })
+})
+
+/**
+ * Contrôle adverse du 23/12/2026 : avec la fenêtre, chaque forme « jamais en clair » du corpus (un canal par forme, ils
+ * tournent). « C'est un nom » sur chaque ligne : l'envoi est refusé, ou aucun fragment du nom ne part (I1). Si la fenêtre
+ * a montré deux mots d'un même nom (ligne « suite »), de nouveau, la suite tranchée « C'est un nom » et chacun de ses
+ * mots « Mot ordinaire » : de même — le mot seul ne doit pas rester en clair à côté du pseudonyme. Un refus avant la
+ * fenêtre ne dépend pas des choix : il n'est pas rejoué.
+ */
+describe('corpus des pseudonymes — fenêtre de confirmation, envoi réel', () => {
+  beforeAll(async () => {
+    localStorage.removeItem(CLE_LIAISON_COPRO_AJ)
+    await viderBaseLocale()
+    await remplirBase()
+    oublierNomsConnus()
+  })
+  afterAll(() => {
+    vi.unstubAllGlobals()
+  })
+
+  /** Fenêtre qui tranche chaque ligne « C'est un nom », ou seulement les lignes « suite » (« Mot ordinaire » pour les autres). */
+  const fenetre = (ordinaireHorsSuite: boolean) =>
+    vi.fn<Confirmer>(async (doutes) => new Map(doutes.map(({ ecrit, nomSeulement }): [string, ChoixNom] => [ecrit, ordinaireHorsSuite && !nomSeulement ? 'ordinaire' : 'nom'])))
+
+  it.each(formesParFiche)('%s : « C’est un nom » sur chaque ligne, ou sur la seule suite — refus, ou aucun fragment du nom ne part (I1)', async (_nom, _fiche, formes) => {
+    const { appels, espion } = espionnerFetch()
+    const echecs: string[] = []
+    for (const [i, forme] of formes.filter(({ issue }) => issue === 'jamais en clair').entries()) {
+      const canal = CANAUX[i % CANAUX.length]
+      const origine = canal.phrase(forme.texte)
+      let suiteMontree = false
+      for (const horsSuite of [false, true]) {
+        if (horsSuite && !suiteMontree) break
+        const confirmer = fenetre(horsSuite)
+        const avant = espion.mock.calls.length
+        const envoi = await posterIA(canal.route, canal.corps([origine]), { confirmer }).catch((err: unknown) => {
+          if (err instanceof ErreurPreparationLocale) return null
+          throw err
+        })
+        suiteMontree = confirmer.mock.calls.some(([doutes]) => doutes.some(({ nomSeulement }) => nomSeulement))
+        if (envoi === null) {
+          if (espion.mock.calls.length !== avant) echecs.push(`refus après un appel réseau — ${canal.nom} — ${forme.libelle}`)
+          continue
+        }
+        const partis = secretsDans(forme.secrets, appels.at(-1)?.corps)
+        if (partis.length > 0) echecs.push(`${horsSuite ? 'suite seule' : 'tout'} « C’est un nom », ${canal.nom} — ${forme.libelle} : « ${origine} » → ${JSON.stringify(canal.lignes(appels.at(-1)?.corps ?? {}))}`)
+      }
+    }
+    expect(echecs).toEqual([])
   })
 })

@@ -43,7 +43,7 @@
  * de famille (fiche « Prénom Nom » ; sinon il bloque), un nom collé en minuscules à un mot étranger, un nom absent de la
  * base et cité sans civilité.
  */
-import { bloque, extraitAutour, motsEnCause, type MotEnCause, type OptionsControle } from '@/lib/administrateur-judiciaire/ia/controle-envoi'
+import { bloque, extraitAutour, motsDe, motsEnCause, type MotEnCause, type OptionsControle } from '@/lib/administrateur-judiciaire/ia/controle-envoi'
 import { lireNomsConnus } from '@/lib/administrateur-judiciaire/db/noms-connus'
 import {
   completerRepertoire,
@@ -398,16 +398,21 @@ function endroits(texte: string, ecrit: string): string[] {
   return trouves
 }
 
+/** Textes lus du corps écrit, comme le contrôle final les lit, dans l'ordre : saisie, conversation, base. */
+function textesDuCorps(ecrit: string): string[] {
+  const lu = JSON.parse(ecrit) as Record<string, unknown>
+  const champs = Object.entries(lu).filter(([champ]) => !CHAMPS_NON_LUS.has(champ))
+  return ORDRE_DES_ORIGINES.flatMap((origine) =>
+    champs.filter(([champ]) => (ORIGINE_DU_CHAMP[champ] ?? 'saisie') === origine).flatMap(([champ, valeur]) => [...textesLus(partieLue(champ, valeur))].map(commeLu)),
+  )
+}
+
 /**
  * Doutes regroupés par graphie, dans l'ordre : saisie, conversation, base. Extraits lus dans le corps qui partirait ; une
  * graphie qui n'y figure pas telle quelle (texte encodé) est montrée par l'extrait du contrôle.
  */
 function doutesDe(ecrit: string, signales: readonly Signale[]): Doute[] {
-  const lu = JSON.parse(ecrit) as Record<string, unknown>
-  const champs = Object.entries(lu).filter(([champ]) => !CHAMPS_NON_LUS.has(champ))
-  const textes = ORDRE_DES_ORIGINES.flatMap((origine) =>
-    champs.filter(([champ]) => (ORIGINE_DU_CHAMP[champ] ?? 'saisie') === origine).flatMap(([champ, valeur]) => [...textesLus(partieLue(champ, valeur))].map(commeLu)),
-  )
+  const textes = textesDuCorps(ecrit)
   const parGraphie = new Map<string, Signale[]>()
   for (const origine of ORDRE_DES_ORIGINES) {
     for (const signale of signales) if (signale.origine === origine) parGraphie.set(signale.ecrit, [...(parGraphie.get(signale.ecrit) ?? []), signale])
@@ -433,11 +438,31 @@ function doutesDe(ecrit: string, signales: readonly Signale[]): Doute[] {
  * celles tranchées « C'est un nom » et lues dans ce corps sont remplacées (second passage), puis le corps qui partirait
  * est contrôlé de nouveau. Refus : un nom complet lisible, ou une graphie déjà tranchée encore signalée (« C'est un nom »
  * impossible à récrire à sa place, C5 ; deux mots d'un même nom tranchés « mot ordinaire », C3).
+ * Contrôle adverse du 23/12/2026 :
+ * - une graphie tranchée « mot ordinaire » faite des mots d'une suite signalée (deux mots d'un même nom) que la personne
+ *   a tranchée « C'est un nom » n'est plus admise pour cet envoi : elle est remplacée avec la suite, partout où elle est
+ *   écrite telle quelle (sinon elle partirait à côté du pseudonyme) ; la mémoire garde le choix de la personne ;
+ * - une graphie à remplacer (« C'est un nom », ou suite, qui n'admet que cette réponse) qui ne figure pas telle quelle
+ *   dans le corps (lue après décodage, balises ou points retirés) ne peut pas être récrite à sa place : refus (C5), avant
+ *   la fenêtre pour une suite.
  */
 function preparer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms, nomsEcran: readonly string[], choix: ChoixNoms): Preparation {
-  const admis = new Set([...choix].filter(([, choisi]) => choisi === 'ordinaire').map(([ecrit]) => ecrit))
+  let admis = new Set([...choix].filter(([, choisi]) => choisi === 'ordinaire').map(([ecrit]) => ecrit))
   let essai = passer(corps, repertoireBase, nomsEcran, [], admis)
-  const formesChoisies = essai.signales.filter(({ ecrit }) => choix.get(ecrit) === 'nom').map(({ ecrit, mot }) => ({ ecrit, mot }))
+  const suites = essai.signales.filter(({ regle }) => regle === 'suite')
+  const motsDesSuites = new Set(suites.filter(({ ecrit }) => choix.get(ecrit) === 'nom').flatMap(({ ecrit }) => motsDe(ecrit)))
+  const forcees = [...admis].filter((ecrit) => {
+    const mots = motsDe(ecrit)
+    return mots.length > 0 && mots.every((mot) => motsDesSuites.has(mot)) && !suites.some((suite) => suite.ecrit === ecrit)
+  })
+  if (forcees.length > 0) {
+    admis = new Set([...admis].filter((ecrit) => !forcees.includes(ecrit)))
+    essai = passer(corps, repertoireBase, nomsEcran, [], admis)
+  }
+  const aRecrire = essai.signales.filter(({ regle, ecrit }) => regle === 'suite' || choix.get(ecrit) === 'nom' || forcees.includes(ecrit))
+  const textes = aRecrire.length > 0 ? textesDuCorps(essai.corps) : []
+  if (aRecrire.some(({ ecrit }) => !textes.some((texte) => endroits(texte, ecrit).length > 0))) throw refusDe(essai.signales)
+  const formesChoisies = aRecrire.filter(({ ecrit }) => choix.get(ecrit) === 'nom' || forcees.includes(ecrit)).map(({ ecrit, mot }) => ({ ecrit, mot }))
   if (formesChoisies.length > 0) essai = passer(corps, repertoireBase, nomsEcran, formesChoisies, admis)
   const { signales } = essai
   if (essai.resteUnNom || signales.some(({ ecrit }) => choix.has(ecrit))) throw refusDe(signales)

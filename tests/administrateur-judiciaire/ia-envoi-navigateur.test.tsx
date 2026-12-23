@@ -1098,4 +1098,88 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
     expect([erreur.etape, erreur.origine, erreur.motsEnCause]).toEqual(['controle', 'base', ['Petit']])
     expect(espion).not.toHaveBeenCalled()
   })
+
+  /** Ce qui est parti en clair parmi `secrets` (mots repliés), dans le dernier corps posté après `avant` appels. */
+  const partisEnClair = (appels: ReadonlyArray<{ corps: Record<string, unknown> }>, avant: number, secrets: readonly string[]) =>
+    appels.length > avant ? secrets.filter((secret) => replier(JSON.stringify(appels.at(-1)?.corps)).includes(secret)) : []
+
+  it('contrôle adverse : une suite tranchée « C’est un nom » ne laisse partir aucun mot de ce nom tranché « Mot ordinaire », dans la fenêtre ou plus tôt dans la discussion', async () => {
+    await coproprietaire('cp5', 'J.P.Thomas')
+    oublierNomsConnus()
+    const { appels } = espionnerFetch()
+    const partis: string[] = []
+    for (const [message, mot] of [
+      ['Thomas J.P. doit 300 €', 'Thomas'],
+      ['Ondine&nbsp;Kervaliec doit 300 €', 'Kervaliec'],
+      ['Ondine <b>Kervaliec</b> doit 300 €', 'Kervaliec'],
+      ['Ondine&amp;Kervaliec doit 300 €', 'Kervaliec'],
+      ['Ondine%0AKervaliec doit 300 €', 'Kervaliec'],
+    ] as const) {
+      const fenetres = [
+        // Gardé « Mot ordinaire » plus tôt dans la discussion ; tout le reste tranché « C'est un nom ».
+        { confirmer: trancher('nom'), memoire: new Map<string, ChoixNom>([[mot, 'ordinaire']]) },
+        // Dans la même fenêtre : « Mot ordinaire » pour le mot, « C'est un nom » pour la suite.
+        { confirmer: vi.fn<Confirmer>(async (doutes) => new Map(doutes.map(({ ecrit }): [string, ChoixNom] => [ecrit, ecrit === mot ? 'ordinaire' : 'nom']))) },
+      ]
+      for (const options of fenetres) {
+        const avant = appels.length
+        await echec(posterIA('agent', { agent: 'lea', message }, options))
+        for (const secret of partisEnClair(appels, avant, [replier(mot)])) partis.push(`${message} (${options.memoire ? 'mémoire' : 'fenêtre'}) : « ${secret} » → ${String(appels.at(-1)?.corps.message)}`)
+      }
+    }
+    expect(partis).toEqual([])
+  })
+
+  it('contrôle adverse : un mot d’un nom signalé en suite n’est plus admis pour cet envoi, même tranché « Mot ordinaire » ; la mémoire garde le choix', async () => {
+    const { appels } = espionnerFetch()
+    const message = 'Relance KERVALIEC, Ondine, puis Ondine a rappelé.'
+    const memoire = new Map<string, ChoixNom>([['Ondine', 'ordinaire']])
+    await posterIA('agent', { agent: 'lea', message }, { confirmer: trancher('nom'), memoire })
+    const dansLaFenetre = vi.fn<Confirmer>(async (doutes) => new Map(doutes.map(({ ecrit, nomSeulement }): [string, ChoixNom] => [ecrit, nomSeulement ? 'nom' : 'ordinaire'])))
+    await posterIA('agent', { agent: 'lea', message }, { confirmer: dansLaFenetre })
+    expect(appels.map(({ corps }) => corps.message)).toEqual(['Relance Copropriétaire 1, puis Copropriétaire 1 a rappelé.', 'Relance Copropriétaire 1, puis Copropriétaire 1 a rappelé.'])
+    expect(memoire.get('Ondine')).toBe('ordinaire')
+    // Sans suite dans le texte, le choix gardé vaut de nouveau.
+    await posterIA('agent', { agent: 'lea', message: 'Ondine a rappelé.' }, { confirmer: trancher('nom'), memoire })
+    expect(appels.at(-1)?.corps.message).toBe('Ondine a rappelé.')
+  })
+
+  it('contrôle adverse : une suite tranchée « C’est un nom » part récrite en entier à sa place, ou l’envoi est refusé — jamais un autre mot du nom à côté du pseudonyme', async () => {
+    await coproprietaire('cp6', 'Jean Duffour')
+    await coproprietaire('cp7', 'Claire Moreau')
+    await poser('ecritures', { id: 'e2', journalId: 'j1', libelle: 'VIR', releve: { releveId: 'r1', payeur: 'MME LE GALLOUDEC ANNE SOPHIE', beneficiaire: null } })
+    oublierNomsConnus()
+    const { appels } = espionnerFetch()
+    const partis: string[] = []
+    for (const [message, secrets] of [
+      ['Jean&nbsp;Duffour a appelé.', ['jean', 'duffour']],
+      ['Bien cordialement,<br>Claire<br>Moreau', ['claire', 'moreau']],
+      ['Virement reçu de Anne Sophie\nLe Galloudec ce matin.', ['anne', 'sophie', 'galloudec']],
+      ['Virement reçu de Anne, Sophie, Le, Galloudec ce matin.', ['anne', 'sophie', 'galloudec']],
+      ['Virement reçu de Anne/Sophie/Le/Galloudec ce matin.', ['anne', 'sophie', 'galloudec']],
+      ['Virement reçu de Anne%20Sophie%20Le%20Galloudec ce matin.', ['anne', 'sophie', 'galloudec']],
+    ] as const) {
+      const avant = appels.length
+      await echec(posterIA('agent', { agent: 'lea', message }, { confirmer: trancher('nom') }))
+      for (const secret of partisEnClair(appels, avant, secrets)) partis.push(`${message} : « ${secret} » → ${String(appels.at(-1)?.corps.message)}`)
+    }
+    expect(partis).toEqual([])
+    // Les mots voisins du même nom suivent la suite : un seul pseudonyme, que la réponse rétablit tel qu'il était écrit.
+    const confirmer = trancher('nom')
+    const { retablir } = await posterIA('agent', { agent: 'lea', message: 'Virement reçu de Anne, Sophie, Le, Galloudec ce matin.' }, { confirmer })
+    expect(confirmer.mock.calls[0][0].filter(({ nomSeulement }) => nomSeulement).map(({ ecrit }) => ecrit)).toEqual(['Anne, Sophie, Le, Galloudec'])
+    expect(appels.at(-1)?.corps.message).toBe('Virement reçu de Personne 1 ce matin.')
+    expect(retablir('Personne 1')).toBe('Anne, Sophie, Le, Galloudec')
+  })
+
+  it('contrôle adverse : une suite qui ne peut pas être récrite à sa place (texte encodé, balise) est refusée sans ouvrir la fenêtre', async () => {
+    const { espion } = espionnerFetch()
+    for (const message of ['Ondine%20Kervaliec doit 300 €', 'Ondine&#32;Kervaliec doit 300 €', 'Ondine&nbsp;Kervaliec doit 300 €', 'Ondine<br>Kervaliec doit 300 €']) {
+      const confirmer = trancher('nom')
+      const erreur = await echec(posterIA('agent', { agent: 'lea', message }, { confirmer }))
+      expect(erreur, message).toBeInstanceOf(ErreurPreparationLocale)
+      expect(confirmer, message).not.toHaveBeenCalled()
+    }
+    expect(espion).not.toHaveBeenCalled()
+  })
 })
