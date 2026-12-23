@@ -470,7 +470,12 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
 
       // Save assistant response in conversation history
       if (response) {
-        conversationHistoryRef.current.push({ role: 'assistant', content: response })
+        // La phrase d'échec ne dit pas ce qui a abouti : sans ce bilan, « réessaie » referait tout.
+        const faites: Array<{ tool: string; result: string }> = actions_executed ?? []
+        const bilan = faites.some(a => a.result === 'error')
+          ? ` (${faites.map(a => `${a.result === 'success' ? '✓' : '✗'} ${a.tool}`).join(', ')})`
+          : ''
+        conversationHistoryRef.current.push({ role: 'assistant', content: `${response}${bilan}` })
         saveConversationHistory()
       }
 
@@ -485,6 +490,8 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
         }
         setMessages(prev => [...prev, msg])
         setPendingAction(msg)
+        // Les actions faites avec la question sont déjà en base, quelle que soit la réponse.
+        if (Array.isArray(client_actions) && client_actions.some(ca => ca.type === 'refresh_data')) onDataRefresh?.()
         return true
       }
 

@@ -1,0 +1,103 @@
+// Fixy (components/chat/AiChatBot.tsx), réponse qui mêle des actions faites et une action à confirmer. Relevé du
+// 23/12/2026 : « ferme le samedi et supprime le débouchage » fermait bien le samedi, mais la question empêchait la page de
+// relire ses données : l'agenda montrait encore l'ancien horaire, même après « Annuler ».
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+
+const etat = vi.hoisted(() => ({ reponse: {} as Record<string, unknown> }))
+vi.mock('@/lib/i18n/context', () => ({
+  useTranslation: () => ({ t: (cle: string) => cle, locale: 'fr' }),
+  useLocale: () => 'fr',
+}))
+vi.mock('sonner', async () => (await import('../helpers/mocks-formulaires-devis')).notifications())
+vi.mock('@/lib/fetch-authentifie', () => ({
+  fetchAuthentifie: vi.fn(async (url: string) => Response.json(url.startsWith('/api/fixy-ai') ? etat.reponse : { clients: [] })),
+}))
+
+import AiChatBot from '@/components/chat/AiChatBot'
+import { fetchAuthentifie } from '@/lib/fetch-authentifie'
+import type { Artisan } from '@/lib/types'
+
+const SAMEDI_FERME = { tool: 'set_day_availability', result: 'success', detail: '' }
+const PRIX_REFUSE = { tool: 'update_service', result: 'error', detail: '' }
+const A_CONFIRMER = { tool: 'delete_service', params: {}, description: 'Supprimer le motif « Débouchage »', confirm_token: 'jeton' }
+
+const onDataRefresh = vi.fn()
+
+async function ouvrirFixy() {
+  render(
+    <AiChatBot
+      artisan={{ id: 'art-fixy-confirmation', company_name: 'Jardins Exemple' } as unknown as Artisan}
+      bookings={[]} services={[]} availability={[]} dayServices={{}} absences={[]}
+      onCreateRdv={vi.fn()} onCreateDevis={vi.fn()} onNavigate={vi.fn()} onDataRefresh={onDataRefresh}
+    />,
+  )
+  fireEvent.keyDown(await screen.findByTitle('Fixy — votre assistant'), { key: 'Enter' })
+}
+
+async function dire(message: string, reponse: Record<string, unknown>) {
+  etat.reponse = { success: true, ...reponse }
+  const champ = screen.getByLabelText("Message pour l'assistant IA")
+  fireEvent.change(champ, { target: { value: message } })
+  fireEvent.submit(champ.closest('form')!)
+  await screen.findByText(String(reponse.response))
+}
+
+/** Historique envoyé au modèle avec le dernier message. */
+function historiqueEnvoye(): Array<{ role: string; content: string }> {
+  const [, options] = vi.mocked(fetchAuthentifie).mock.calls.filter(([url]) => url === '/api/fixy-ai').at(-1)!
+  return JSON.parse(String((options as RequestInit).body)).conversation_history
+}
+
+beforeEach(() => {
+  localStorage.clear()
+  onDataRefresh.mockClear()
+  vi.mocked(fetchAuthentifie).mockClear()
+  Element.prototype.scrollIntoView = vi.fn() // absent de jsdom (défilement du fil de messages)
+})
+afterEach(cleanup)
+
+describe('Fixy : une action faite et une autre à confirmer', () => {
+  it('la page relit ses données tout de suite, sans attendre la réponse à la question', async () => {
+    await ouvrirFixy()
+    await dire('ferme le samedi et supprime le débouchage', {
+      response: 'Samedi fermé. Je supprime le débouchage ?', actions_executed: [SAMEDI_FERME],
+      client_actions: [{ type: 'refresh_data' }], pending_confirmation: A_CONFIRMER,
+    })
+    expect(screen.getByRole('button', { name: '✓ Confirmer' })).toBeInTheDocument()
+    expect(onDataRefresh).toHaveBeenCalledTimes(1)
+  })
+
+  it('rien de fait encore : rien à relire', async () => {
+    await ouvrirFixy()
+    await dire('supprime le débouchage', {
+      response: 'Je supprime le débouchage ?', actions_executed: [], client_actions: [], pending_confirmation: A_CONFIRMER,
+    })
+    expect(onDataRefresh).not.toHaveBeenCalled()
+  })
+})
+
+// « Réessaie » refaisait aussi ce qui avait abouti : la phrase d'échec, seule gardée, ne dit pas quoi.
+describe('Fixy : ce que le modèle sait de sa réponse précédente', () => {
+  const ECHEC = '❌ Ce qui est marqué ✗ n’a pas abouti.'
+
+  it('après un échec : ce qui a abouti et ce qui a échoué, sans rien ajouter à l’écran', async () => {
+    await ouvrirFixy()
+    await dire('ferme le samedi et mets la plomberie à 80 €', { response: ECHEC, actions_executed: [SAMEDI_FERME, PRIX_REFUSE] })
+    await dire('réessaie', { response: 'Prix changé ✅', actions_executed: [] })
+
+    expect(historiqueEnvoye().map(m => m.content)).toEqual([
+      'ferme le samedi et mets la plomberie à 80 €',
+      `${ECHEC} (✓ set_day_availability, ✗ update_service)`,
+      'réessaie',
+    ])
+    expect(screen.queryByText(/set_day_availability/)).toBeNull()
+  })
+
+  it('tout a abouti : la phrase telle quelle', async () => {
+    await ouvrirFixy()
+    await dire('ferme le samedi', { response: 'Samedi fermé ✅', actions_executed: [SAMEDI_FERME] })
+    await dire('merci', { response: 'Avec plaisir', actions_executed: [] })
+    expect(historiqueEnvoye()[1].content).toBe('Samedi fermé ✅')
+  })
+})

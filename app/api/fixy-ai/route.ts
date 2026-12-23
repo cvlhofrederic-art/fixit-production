@@ -36,6 +36,36 @@ async function consumePendingAction(rawToken: unknown, artisanId: string): Promi
   return { tool: pending.tool, params: pending.params }
 }
 
+// ── Question avant une action irréversible ──────────────────────────────────
+/**
+ * Question posée quand le modèle ne l'a pas rédigée : elle nomme ce qui sera supprimé ou annulé, lu dans ce que l'écran
+ * vient d'envoyer (elle citait l'outil, « Exécuter delete_service »).
+ */
+function questionDeConfirmation(outil: string, params: Record<string, unknown>, context: Record<string, unknown>, pt: boolean): string {
+  const trouver = (liste: string, id: unknown) =>
+    (Array.isArray(context[liste]) ? context[liste] as Array<Record<string, unknown>> : []).find(l => l.id === id)
+  const jour = (date: unknown) => new Date(`${date}T12:00:00`).toLocaleDateString(pt ? 'pt-PT' : 'fr-FR', { day: 'numeric', month: 'long' })
+
+  if (outil === 'cancel_booking') {
+    const rdv = trouver('bookings', params.booking_id)
+    if (!rdv) return pt ? 'Cancelar uma marcação que não encontro na sua agenda' : 'Annuler un RDV que je ne retrouve pas dans ton agenda'
+    const heure = String(rdv.booking_time ?? '').slice(0, 5)
+    return pt
+      ? `Cancelar a marcação de ${jour(rdv.booking_date)} às ${heure} (${rdv.service_name}, ${rdv.client_name})`
+      : `Annuler le RDV du ${jour(rdv.booking_date)} à ${heure} (${rdv.service_name}, ${rdv.client_name})`
+  }
+  if (outil === 'delete_absence') {
+    const absence = trouver('absences', params.absence_id)
+    if (!absence) return pt ? 'Eliminar uma ausência que não encontro na sua agenda' : 'Supprimer une absence que je ne retrouve pas dans ton agenda'
+    return pt
+      ? `Eliminar a ausência de ${jour(absence.start_date)} a ${jour(absence.end_date)}`
+      : `Supprimer l’absence du ${jour(absence.start_date)} au ${jour(absence.end_date)}`
+  }
+  const motif = trouver('services', params.service_id)
+  if (!motif) return pt ? 'Eliminar um serviço que não encontro na sua lista' : 'Supprimer un motif que je ne retrouve pas dans ta liste'
+  return pt ? `Eliminar o serviço «${motif.name}»` : `Supprimer le motif « ${motif.name} »`
+}
+
 // ── Day names for prompt ────────────────────────────────────────────────────
 const DAY_NAMES = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi']
 const JOUR_NOMS_LC = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi']
@@ -443,6 +473,8 @@ export async function POST(request: NextRequest) {
     // ── EXECUTION PHASE ──────────────────────────────────────────────────
     const actionsExecuted: Array<{ tool: string; result: string; detail: string }> = []
     let pendingConf = null
+    // Le modèle a rangé l'action à confirmer parmi les actions faites : sa phrase la dit faite.
+    let crueFaite = false
 
     // Handle pending_confirmation from AI
     if (parsed.pending_confirmation && parsed.pending_confirmation.tool) {
@@ -458,7 +490,7 @@ export async function POST(request: NextRequest) {
         pendingConf = {
           tool: pc.tool,
           params: pc.params || {},
-          description: pc.description || `Exécuter ${pc.tool}`,
+          description: pc.description || questionDeConfirmation(pc.tool, pc.params || {}, context || {}, locale === 'pt'),
           confirm_token: token,
         }
       }
@@ -487,9 +519,10 @@ export async function POST(request: NextRequest) {
           pendingConf = {
             tool: toolName,
             params: action.params || {},
-            description: `Exécuter ${toolName}`,
+            description: questionDeConfirmation(toolName, action.params || {}, context || {}, locale === 'pt'),
             confirm_token: token,
           }
+          crueFaite = true
         }
         continue
       }
@@ -548,12 +581,13 @@ export async function POST(request: NextRequest) {
 
     // Le modèle rédige sa phrase avant l'exécution : après un échec, son « C'est fait » serait faux. L'écran marque ✗ ce
     // qui a échoué ; le motif (parfois le texte de la base) reste dans actions_executed.
-    let response: string = parsed.response || 'Action effectuée.'
+    const question = pendingConf && `⚠️ ${pendingConf.description}`
+    let response: string = (!crueFaite && parsed.response) || question || 'Action effectuée.'
     if (actionsExecuted.some(a => a.result === 'error')) {
       response = locale === 'pt'
         ? '❌ O que está marcado com ✗ não foi concluído. Tente novamente ou reformule o pedido.'
         : '❌ Ce qui est marqué ✗ n’a pas abouti. Réessaie, ou reformule ta demande.'
-      if (pendingConf) response += `\n\n⚠️ ${pendingConf.description}`
+      if (question) response += `\n\n${question}`
     }
 
     return NextResponse.json({

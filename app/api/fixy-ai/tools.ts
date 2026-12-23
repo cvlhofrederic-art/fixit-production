@@ -203,14 +203,16 @@ export const TOOLS: Record<string, ToolDef> = {
     execute: async (p, artisanId) => {
       const active = Boolean(p.active)
       if (p.service_id === 'all') {
-        const { data } = await supabaseAdmin
+        const { data, error } = await supabaseAdmin
           .from('services').update({ active }).eq('artisan_id', artisanId).select('id')
+        if (error) return { success: false, detail: `Erreur : ${error.message}` }
         const count = data?.length || 0
         return { success: true, detail: `${count} service(s) ${active ? 'activé(s)' : 'désactivé(s)'}` }
       }
-      const { error } = await supabaseAdmin
-        .from('services').update({ active }).eq('id', String(p.service_id)).eq('artisan_id', artisanId)
+      const { data, error } = await supabaseAdmin
+        .from('services').update({ active }).eq('id', String(p.service_id)).eq('artisan_id', artisanId).select('id')
       if (error) return { success: false, detail: `Erreur : ${error.message}` }
+      if (!data?.length) return { success: false, detail: 'Service introuvable.' }
       return { success: true, detail: `Service ${active ? 'activé' : 'désactivé'}` }
     },
   },
@@ -270,9 +272,10 @@ export const TOOLS: Record<string, ToolDef> = {
     params: '{ service_id: string }',
     requiresConfirmation: true,
     execute: async (p, artisanId) => {
-      const { error } = await supabaseAdmin
-        .from('services').delete().eq('id', String(p.service_id)).eq('artisan_id', artisanId)
+      const { data, error } = await supabaseAdmin
+        .from('services').delete().eq('id', String(p.service_id)).eq('artisan_id', artisanId).select('id')
       if (error) return { success: false, detail: `Erreur suppression : ${error.message}` }
+      if (!data?.length) return { success: false, detail: 'Service introuvable.' }
       return { success: true, detail: 'Service supprimé' }
     },
   },
@@ -397,11 +400,12 @@ export const TOOLS: Record<string, ToolDef> = {
     params: '{ booking_id: string }',
     requiresConfirmation: false,
     execute: async (p, artisanId) => {
-      const { error } = await supabaseAdmin
+      const { data, error } = await supabaseAdmin
         .from('bookings')
         .update({ status: 'confirmed', confirmed_at: new Date().toISOString() })
-        .eq('id', String(p.booking_id)).eq('artisan_id', artisanId)
+        .eq('id', String(p.booking_id)).eq('artisan_id', artisanId).select('id')
       if (error) return { success: false, detail: `Erreur : ${error.message}` }
+      if (!data?.length) return { success: false, detail: 'RDV introuvable.' }
       return { success: true, detail: 'RDV confirmé' }
     },
   },
@@ -411,11 +415,12 @@ export const TOOLS: Record<string, ToolDef> = {
     params: '{ booking_id: string }',
     requiresConfirmation: true,
     execute: async (p, artisanId) => {
-      const { error } = await supabaseAdmin
+      const { data, error } = await supabaseAdmin
         .from('bookings')
         .update({ status: 'cancelled', cancelled_at: new Date().toISOString() })
-        .eq('id', String(p.booking_id)).eq('artisan_id', artisanId)
+        .eq('id', String(p.booking_id)).eq('artisan_id', artisanId).select('id')
       if (error) return { success: false, detail: `Erreur : ${error.message}` }
+      if (!data?.length) return { success: false, detail: 'RDV introuvable.' }
       return { success: true, detail: 'RDV annulé' }
     },
   },
@@ -439,9 +444,10 @@ export const TOOLS: Record<string, ToolDef> = {
       }
       if (Object.keys(updates).length === 0) return { success: false, detail: 'Aucune nouvelle date/heure fournie.' }
 
-      const { error } = await supabaseAdmin
-        .from('bookings').update(updates).eq('id', String(p.booking_id)).eq('artisan_id', artisanId)
+      const { data, error } = await supabaseAdmin
+        .from('bookings').update(updates).eq('id', String(p.booking_id)).eq('artisan_id', artisanId).select('id')
       if (error) return { success: false, detail: `Erreur : ${error.message}` }
+      if (!data?.length) return { success: false, detail: 'RDV introuvable.' }
       const desc = [updates.booking_date && `le ${updates.booking_date}`, updates.booking_time && `à ${updates.booking_time}`].filter(Boolean).join(' ')
       return { success: true, detail: `RDV déplacé ${desc}` }
     },
@@ -969,13 +975,15 @@ export const TOOLS: Record<string, ToolDef> = {
       const absenceId = String(params.absence_id || '')
       if (!absenceId) return { success: false, detail: 'absence_id requis' }
 
-      const { error } = await supabaseAdmin
+      const { data, error } = await supabaseAdmin
         .from('artisan_absences')
         .delete()
         .eq('id', absenceId)
         .eq('artisan_id', artisanId)
+        .select('id')
 
       if (error) return { success: false, detail: `Erreur : ${error.message}` }
+      if (!data?.length) return { success: false, detail: 'Absence introuvable.' }
       return { success: true, detail: 'Absence supprimée' }
     },
   },
