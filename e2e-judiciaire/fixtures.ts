@@ -16,8 +16,9 @@
  *   requête hors de 127.0.0.1:3100 est interrompue et notée. /api/user-storage et /api/devis/sync, appelés par l'amorçage
  *   de la synchronisation monté sur tout le site, reçoivent 401 ; tout autre appel /api/** est interrompu et noté (les
  *   écrans parcourus n'en font aucun). Websockets, que page.route ne voit pas et que la CSP levée ne borne plus :
- *   page.routeWebSocket les prend tous, chacun est noté « WS <adresse> » (sans sa requête) parmi les requêtes tierces et
- *   fermé sans joindre de serveur (aucun n'est attendu). Seules erreurs de console admises : ces 401.
+ *   page.routeWebSocket prend ceux de la page et de ses cadres, chacun est noté « WS <adresse> » (sans sa requête) parmi
+ *   les requêtes tierces et fermé sans joindre de serveur (aucun n'est attendu) ; un websocket ouvert depuis un worker
+ *   lui échappe. Seules erreurs de console admises : ces 401.
  * - Après chaque test : aucune requête tierce, aucun appel d'API imprévu, aucune erreur de page ni de console non admise,
  *   et le relevé du faux serveur vide (une requête qu'il n'attendait pas fait échouer le test).
  * - Aucune donnée semée par script : tout se saisit à l'écran, comme le ferait le gestionnaire.
