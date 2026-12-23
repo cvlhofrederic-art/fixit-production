@@ -79,6 +79,18 @@ export function prixUniqueDuCatalogue(prestation: PrestationCatalogue | null | u
   return bas && haut && bas !== haut ? 0 : bas || haut
 }
 
+/** Unités du catalogue (artisan et société BTP) écrites comme dans les formulaires de devis ; les autres le sont déjà. */
+const UNITES_DE_DEVIS: Record<string, string> = {
+  'm²': 'm2', 'm³': 'm3', 'heure': 'h', 'jour': 'j', 'semaine': 'sem',
+  'forfait': 'f', 'unite': 'u', 'arbre': 'u', 'tonne': 't',
+}
+
+/** Unité d'une prestation du catalogue reprise sur une ligne préremplie (rendez-vous, ordre de mission). */
+export function uniteDuCatalogue(prestation: PrestationCatalogue): string {
+  const { unit } = parseServiceRange(prestation)
+  return UNITES_DE_DEVIS[unit] ?? unit
+}
+
 /** Unités d'un temps passé, chez l'artisan et la société BTP : la fiche publique n'en demande pas la durée. */
 const AU_TEMPS = new Set(['heure', 'h', 'jour', 'semaine'])
 

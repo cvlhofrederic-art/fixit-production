@@ -3,8 +3,7 @@
 import { useState, useCallback, useMemo } from 'react'
 import { supabase } from '@/lib/supabase'
 import { coordonneesDeLaNote } from '@/lib/coordonnees-client'
-import { montantEstUnTotal, prixUniqueDuCatalogue } from '@/lib/devis-prerempli'
-import { parseServiceRange } from '@/lib/service-utils'
+import { montantEstUnTotal, prixUniqueDuCatalogue, uniteDuCatalogue } from '@/lib/devis-prerempli'
 import { devisLinkFields } from '@/lib/devis-utils'
 import { formaterDateCourte } from '@/lib/dates/date-courte'
 import type { Booking, Service } from '@/lib/types'
@@ -175,15 +174,7 @@ export function useBookings(
     const montant = booking.price_ht || booking.price_ttc
     const priceHT = montant || prixUniqueDuCatalogue(linkedService)
     let lineUnit = 'u'
-    if (linkedService) {
-      const { unit: svcUnit } = parseServiceRange(linkedService)
-      // Unités du catalogue (artisan et société BTP) écrites comme dans les formulaires de devis ; les autres le sont déjà.
-      const unitMap: Record<string, string> = {
-        'm²': 'm2', 'm³': 'm3', 'heure': 'h', 'jour': 'j', 'semaine': 'sem',
-        'forfait': 'f', 'unite': 'u', 'arbre': 'u', 'tonne': 't',
-      }
-      lineUnit = montantEstUnTotal(booking, linkedService) ? 'f' : unitMap[svcUnit] ?? svcUnit
-    }
+    if (linkedService) lineUnit = montantEstUnTotal(booking, linkedService) ? 'f' : uniteDuCatalogue(linkedService)
 
     const defaultTvaRate = langue === 'pt' ? 23 : 10
     const lines = priceHT > 0
