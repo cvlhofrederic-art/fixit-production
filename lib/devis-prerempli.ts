@@ -79,6 +79,25 @@ export function prixUniqueDuCatalogue(prestation: PrestationCatalogue | null | u
   return bas && haut && bas !== haut ? 0 : bas || haut
 }
 
+/** Unités d'un temps passé, chez l'artisan et la société BTP : la fiche publique n'en demande pas la durée. */
+const AU_TEMPS = new Set(['heure', 'h', 'jour', 'semaine'])
+
+/**
+ * Demande d'un client à un autre montant que le prix de la prestation : un total (surface, panier), pas le prix d'une
+ * unité. Au temps passé, seul un panier de plusieurs prestations fait un total ; sinon, le tarif a changé depuis. Un
+ * rendez-vous du pro, sans compte client, garde l'unité pour la même raison.
+ */
+export function montantEstUnTotal(
+  demande: { client_id?: string | null; price_ttc?: number | null; notes?: string | null },
+  prestation: PrestationCatalogue,
+): boolean {
+  const { unit, max } = parseServiceRange(prestation)
+  if (!demande.client_id || !demande.price_ttc || demande.price_ttc === max) return false
+  // La fiche écrit le panier en tête de la note : « Services: Dépannage, Tonte (50 m²). Estimation: … »
+  const [panier] = (demande.notes ?? '').split('. ')
+  return !AU_TEMPS.has(unit) || /^(?:Services|Serviços): .*, /.test(panier)
+}
+
 /**
  * Prix du catalogue montré à côté d'une prestation (menus des formulaires de devis, Fixy), même règle : le prix que la
  * ligne reprend (prixUniqueDuCatalogue), sinon la fourchette à chiffrer, « bas – haut » ; null pour « sur devis ». Le

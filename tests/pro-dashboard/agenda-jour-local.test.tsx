@@ -6,6 +6,7 @@
  * 2. Rendez-vous à la demi-heure invisibles en vues Jour et Semaine : la ligne de 9 h ne prenait que « 09:00 ».
  * 3. Fixy recevait les 15 réservations les plus LOINTAINES (liste triée du plus loin au plus ancien) : celles du jour
  *    manquaient dès qu'il y en avait plus de 10 à venir.
+ * Puis, le 22/12/2026 : une demande sans montant (« Sur devis », 0 en base) écrivait un « 0 » isolé en vue Jour.
  * Fuseau Europe/Paris. Données fictives.
  */
 import { afterAll, describe, expect, it, vi } from 'vitest'
@@ -24,7 +25,7 @@ import { useAbsences } from '@/hooks/dashboard/useAbsences'
 import CalendarSection from '@/components/dashboard/CalendarSection'
 import { reservationsPourFixy } from '@/lib/agenda/reservations-fixy'
 
-const RESA = { id: 'b1', booking_date: '2026-12-16', booking_time: '09:30:00', status: 'confirmed', notes: 'Client: Mme Exemple', services: { name: 'Diagnostic' } }
+const RESA = { id: 'b1', booking_date: '2026-12-16', booking_time: '09:30:00', status: 'confirmed', price_ttc: 0, notes: 'Client: Mme Exemple', services: { name: 'Diagnostic' } }
 
 describe('jour local des cases de l’agenda', () => {
   it('la case du 16 (date locale à 0 h, comme la grille du mois) montre les rendez-vous du 16', () => {
@@ -63,6 +64,7 @@ describe('rendez-vous à la demi-heure en vue Jour', () => {
       />,
     )
     expect(screen.getByText('Mme Exemple')).toBeTruthy()
+    expect(screen.queryByText('0')).toBeNull()
   })
 })
 

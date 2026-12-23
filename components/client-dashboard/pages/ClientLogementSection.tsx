@@ -171,7 +171,7 @@ export default function ClientLogementSection({
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center justify-between gap-2">
                             <h4 className="font-bold text-dark truncate">{entry.serviceName}</h4>
-                            <span className="text-sm font-semibold text-[#FFC107] flex-shrink-0">{formatPrice(entry.priceTTC, locale)}</span>
+                            <span className="text-sm font-semibold text-[#FFC107] flex-shrink-0">{entry.priceTTC > 0 ? formatPrice(entry.priceTTC, locale) : t('proDash.onQuote')}</span>
                           </div>
                           <div className="flex items-center gap-3 mt-1 text-sm text-text-muted">
                             <span className="flex items-center gap-1">

@@ -100,6 +100,16 @@ describe('formulaire artisan sur /pt — marque « rendu complet »', () => {
   })
 })
 
+// L'étiquette technique « [scope:mo] » de la prestation, masquée à l'écran, partait sur le PDF remis au client (22/12/2026).
+it('« Importer une intervention » sur /pt : total sans IVA, à 23 %, sans les étiquettes du catalogue', async () => {
+  const pintura = { id: 's1', name: 'Pintura', description: 'Duas demãos [unit:m2|min:25|max:25] [scope:mo]', price_ht: 25, price_ttc: 25 }
+  const pedido = { id: 'b1', status: 'confirmed', service_id: 's1', client_id: 'client-1', services: { name: 'Pintura' }, price_ht: 1230, price_ttc: 1230 }
+  render(<DevisFactureForm artisan={ARTISAN} services={[pintura as never]} bookings={[pedido]} onBack={vi.fn()} initialData={{ ...NOVO, lines: [] } as never} />)
+  fireEvent.change(screen.getByDisplayValue('devis.quickImportPlaceholder'), { target: { value: 'b1' } })
+  await screen.findAllByDisplayValue('Pintura')
+  expect((await enregistre()).lines).toMatchObject([{ description: 'Pintura\nDuas demãos', unit: 'f', priceHT: 1000, tvaRate: 23, totalHT: 1000 }])
+})
+
 describe('formulaire artisan sur /pt — PDF et envoi par e-mail', () => {
   it('« Télécharger » : PDF portugais, matériaux imprimés, acomptes sur le total c/ IVA ; e-mail en portugais', async () => {
     monter(NOVO)
