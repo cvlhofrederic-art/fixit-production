@@ -17,7 +17,9 @@ import {
   prestationNommee,
   prestationPourMotif,
   prixUniqueDuCatalogue,
+  uniteDuCatalogue,
 } from '@/lib/devis-prerempli'
+import { UNITE_VALUES } from '@/lib/devis-types'
 
 // Prestations telles que les écrans du catalogue les enregistrent (hooks/dashboard/useServices.ts) : prix minimum dans
 // price_ht, maximum dans price_ttc, et l'étiquette [unit|min|max] de la description.
@@ -46,6 +48,28 @@ describe('prixUniqueDuCatalogue (le catalogue enregistre une fourchette, pas un 
     ['aucune prestation', null, 0],
   ])('%s', (_cas, prestation, attendu) => {
     expect(prixUniqueDuCatalogue(prestation)).toBe(attendu)
+  })
+})
+
+describe('uniteDuCatalogue (rendez-vous et ordre de mission : unité telle que les formulaires l’écrivent)', () => {
+  const prestation = (unite: string) => ({ description: `Façade [unit:${unite}|min:25|max:40]`, price_ht: 25, price_ttc: 40 })
+
+  it.each([
+    ['m²', 'm2'], ['m³', 'm3'], ['heure', 'h'], ['jour', 'j'], ['semaine', 'sem'], ['tonne', 't'], ['forfait', 'f'], ['unite', 'u'],
+    ['arbre', 'u'],
+  ])('« %s » → « %s »', (unite, attendue) => {
+    expect(uniteDuCatalogue(prestation(unite))).toBe(attendue)
+  })
+
+  // Hors de la liste, le formulaire de la société BTP montre sa première unité, « m² » (23/12/2026).
+  it.each(['m2', 'ml', 'm', 'm3', 'u', 'pce', 'ens', 'lot', 'pt', 'kg', 't', 'L', 'sac', 'rl', 'palette', 'benne', 'camion', 'h'])('« %s » : déjà celle de la liste', (unite) => {
+    expect(uniteDuCatalogue(prestation(unite))).toBe(unite)
+    expect(UNITE_VALUES).toContain(unite)
+  })
+
+  it('sans fourchette : ancienne étiquette de la description, sinon le forfait', () => {
+    expect(['Façade [m²]', 'Dépannage [heure]', 'Pose [unité]', 'Pose', null].map((description) => uniteDuCatalogue({ description })))
+      .toEqual(['m2', 'h', 'u', 'f', 'f'])
   })
 })
 

@@ -3,9 +3,8 @@
 import { useState, useCallback, useMemo } from 'react'
 import { supabase } from '@/lib/supabase'
 import { coordonneesDeLaNote } from '@/lib/coordonnees-client'
-import { lignePreremplie, montantEstUnTotal, preremplissageSociete } from '@/lib/devis-prerempli'
+import { lignePreremplie, montantEstUnTotal, preremplissageSociete, uniteDuCatalogue } from '@/lib/devis-prerempli'
 import { montantAnnonce, prestationAuPrixClient } from '@/lib/prix-client'
-import { parseServiceRange } from '@/lib/service-utils'
 import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
 import { devisLinkFields } from '@/lib/devis-utils'
 import { formaterDateCourte } from '@/lib/dates/date-courte'
@@ -176,13 +175,7 @@ export function useBookings(
     const linkedService = services.find(s => s.id === booking.service_id)
     let lineUnit = 'u'
     if (linkedService) {
-      const { unit: svcUnit } = parseServiceRange(linkedService)
-      // Unités du catalogue (artisan et société BTP) écrites comme dans les formulaires de devis ; les autres le sont déjà.
-      const unitMap: Record<string, string> = {
-        'm²': 'm2', 'm³': 'm3', 'heure': 'h', 'jour': 'j', 'semaine': 'sem',
-        'forfait': 'f', 'unite': 'u', 'arbre': 'u', 'tonne': 't',
-      }
-      lineUnit = montantEstUnTotal(booking, prestationAuPrixClient(linkedService, artisan)) ? 'f' : unitMap[svcUnit] ?? svcUnit
+      lineUnit = montantEstUnTotal(booking, prestationAuPrixClient(linkedService, artisan)) ? 'f' : uniteDuCatalogue(linkedService)
     }
 
     // Part hors taxe du montant annoncé au client : le devis retombe dessus. Sans montant (quantité non donnée) : prix

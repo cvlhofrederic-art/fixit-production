@@ -53,7 +53,7 @@ import { FiletSocieteBtp } from '@/components/dashboard/btp/FiletSocieteBtp'
 import { annulerAlertesProgrammees } from '@/lib/btp/alerte-meteo-telephone'
 import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
 import { notesOrdreDeMission } from '@/lib/btp/notes-ordre-de-mission'
-import { lignePreremplie, prerempliDepuisClient, preremplissageSociete, prestationPourMotif, type ClientPourDevis } from '@/lib/devis-prerempli'
+import { lignePreremplie, prerempliDepuisClient, preremplissageSociete, prestationPourMotif, uniteDuCatalogue, type ClientPourDevis } from '@/lib/devis-prerempli'
 import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
 import { annulerNotification } from '@/lib/notifications'
 import { annulerRappelsTelephone } from '@/lib/btp/rappels-agenda'
@@ -1310,16 +1310,6 @@ function DashboardPage() {
                 // aucune (la première du catalogue était prise) ; un mot doit être identique, pas seulement contenu.
                 const matchedService = prestationPourMotif(missionData.description || missionData.titre || '', services)
 
-                // Unité de la prestation trouvée dans le catalogue
-                let lineUnit = 'forfait'
-                if (matchedService) {
-                  const unitMatch = (matchedService.description || '').match(/\[unit:([^|]+)\|/)
-                  if (unitMatch) {
-                    const unitMap: Record<string, string> = { 'm2': 'm²', 'ml': 'ml', 'm3': 'm³', 'heure': 'h', 'forfait': 'forfait', 'unite': 'u', 'arbre': 'u', 'tonne': 'kg', 'kg': 'kg', 'lot': 'lot' }
-                    lineUnit = unitMap[unitMatch[1]] || 'u'
-                  }
-                }
-
                 // ── Matching client : chercher email/téléphone dans bookings existants ──
                 const contactLower = (missionData.contactName || '').toLowerCase()
                 const matchedBooking = contactLower.length > 2 ? bookings.find((b: Booking) => (b.notes || '').toLowerCase().includes(contactLower)) : null
@@ -1350,7 +1340,7 @@ function DashboardPage() {
                   lines: [lignePreremplie({
                     id: 1,
                     description: matchedService?.name || missionData.description || missionData.titre || '',
-                    unite: lineUnit,
+                    unite: matchedService ? uniteDuCatalogue(matchedService) : 'f',
                     tauxTva: orgRole === 'pro_societe' ? tauxTvaSociete : tauxTvaParDefaut(localeTva(locale)),
                     prestation: matchedService,
                   })],
