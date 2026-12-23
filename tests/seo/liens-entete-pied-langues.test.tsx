@@ -133,8 +133,8 @@ const UTILISATEURS: Record<string, Utilisateur> = {
   client: { email: 'eva@exemple.pt', app_metadata: { role: 'client' }, user_metadata: { full_name: 'Eva Lopes' } },
 }
 
-/** href de tous les liens internes de l'en-tête (menus ouverts) et du pied, pour une langue et un compte. */
-async function liensRendus(locale: Locale, role?: keyof typeof UTILISATEURS): Promise<string[]> {
+/** Liens internes de l'en-tête (menus ouverts) et du pied, avec leur libellé, pour une langue et un compte. */
+async function ancresRendues(locale: Locale, role?: keyof typeof UTILISATEURS): Promise<Array<{ href: string; libelle: string }>> {
   etat.utilisateur = role ? UTILISATEURS[role] : null
   const { container, unmount } = render(
     <LanguageProvider initialLocale={locale}>
@@ -149,9 +149,14 @@ async function liensRendus(locale: Locale, role?: keyof typeof UTILISATEURS): Pr
     await act(async () => { await Promise.resolve() })
   }
   fireEvent.click(screen.getByRole('button', { name: 'Menu' }))
-  const hrefs = Array.from(container.querySelectorAll('a[href]'), (lien) => lien.getAttribute('href') ?? '')
+  const ancres = Array.from(container.querySelectorAll('a[href]'), (lien) => ({ href: lien.getAttribute('href') ?? '', libelle: lien.textContent ?? '' }))
   unmount()
-  return [...new Set(hrefs.filter((href) => href.startsWith('/')))].sort()
+  return ancres.filter(({ href }) => href.startsWith('/'))
+}
+
+/** href de ces liens, sans doublon. */
+async function liensRendus(locale: Locale, role?: keyof typeof UTILISATEURS): Promise<string[]> {
+  return [...new Set((await ancresRendues(locale, role)).map(({ href }) => href))].sort()
 }
 
 beforeEach(() => {
@@ -170,6 +175,27 @@ describe('en-tête et pied de page : chaque lien mène à une page, sans redirec
       expect(defauts).toEqual([])
     },
   )
+
+  // Simulateur, connexion, espaces, tarifs et offres pro n’existent qu’en français et en portugais, et les pages légales en
+  // néerlandais et en espagnol non plus : le visiteur EN, NL ou ES doit savoir que le lien change de langue.
+  it.each(SUPPORTED_LOCALES.flatMap((locale) => [undefined, ...Object.keys(UTILISATEURS)].map((role) => [locale, role ?? 'non connecté'] as const)))(
+    '%s, %s : tout lien vers une page en portugais l’annonce par « (PT) », et lui seul',
+    async (locale, compte) => {
+      const ancres = await ancresRendues(locale, compte === 'non connecté' ? undefined : compte)
+      const versPt = locale === 'pt' ? [] : ancres.filter(({ href }) => href.startsWith('/pt/'))
+      expect(versPt.length > 0).toBe(['en', 'nl', 'es'].includes(locale))
+      expect(ancres.filter(({ libelle }) => libelle.includes('(PT)'))).toEqual(versPt)
+    },
+  )
+
+  // La mention ferait passer les boutons de la barre d’ordinateur sur deux lignes sous 1024 px : elle y quitte l’écran, pas
+  // le nom des liens lu par les lecteurs d’écran.
+  it.each(['en', 'nl', 'es'] as const)('%s : barre d’ordinateur, « (PT) » masqué à l’écran seulement, sous 1024 px', async (locale) => {
+    const { container } = render(<LanguageProvider initialLocale={locale}><Header /></LanguageProvider>)
+    await act(async () => { await Promise.resolve() })
+    const mentions = Array.from(container.querySelectorAll('a > span'), (e) => [e.textContent, e.className]).filter(([texte]) => texte === ' (PT)')
+    expect(mentions).toEqual([[' (PT)', 'max-lg:sr-only'], [' (PT)', 'max-lg:sr-only']])
+  })
 
   it('rejoue bien les 404 constatées en production', async () => {
     // Garde du rejeu lui-même : les anciennes cibles doivent être signalées.
@@ -249,8 +275,8 @@ describe('destinations retenues', () => {
       espaceArtisan: '/pt/artisan/dashboard',
       espacePro: '/pt/pro/dashboard',
       espaceClient: '/pt/client/dashboard',
-      // Pages légales : celles de la section EN (préfixées par LocaleLink), les pages PT en NL et ES (les pages légales
-      // EN affichent des clés brutes, absentes de locales/en.json).
+      // Pages légales : celles de la section EN (préfixées par LocaleLink), les pages PT en NL et ES (choix du
+      // 31/10/2026, quand les pages légales EN affichaient des clés brutes à la place de leur texte).
       mentionsLegales: locale === 'en' ? '/legal-notices' : '/pt/avisos-legais',
       cgu: locale === 'en' ? '/terms' : '/pt/termos',
       confidentialite: locale === 'en' ? '/privacy' : '/pt/privacidade',

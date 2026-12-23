@@ -418,6 +418,13 @@ function useLocalStats(artisanId: string, documentsFournis?: readonly LocalDoc[]
   return { docs, expenses }
 }
 
+/**
+ * Hauteur de la plus haute barre du graphique « CA mensuel », en px : ses 160 px, moins le mois écrit dessous et la
+ * valeur écrite au-dessus. Jusqu'au 18/12/2026 la hauteur était en % d'une colonne sans hauteur définie, donc ignorée :
+ * toutes les barres faisaient 4 px (minHeight), dans les deux designs.
+ */
+const HAUTEUR_MAX_BARRE = 120
+
 function StatsV5({ bookings, totalRevenue, services, artisan, locale, orgRole, savedDocuments }: {
   bookings: import('@/lib/types').Booking[]
   totalRevenue: number
@@ -539,7 +546,7 @@ function StatsV5({ bookings, totalRevenue, services, artisan, locale, orgRole, s
     cumPct += pct
     gradientCss += `${pieColors[i % pieColors.length]} ${start}% ${cumPct}%${i < pieData.length - 1 ? ',' : ''}`
   })
-  if (!gradientCss) gradientCss = '#e0e0e0 0% 100%'
+  if (!gradientCss) gradientCss = 'var(--tv-border, #e0e0e0) 0% 100%'
 
   return (
     <div className="v5-fade">
@@ -580,7 +587,7 @@ function StatsV5({ bookings, totalRevenue, services, artisan, locale, orgRole, s
               return (
                 <div key={i} className="ch-bar-i" style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                   <div className="ch-bar" style={{
-                    height: `${Math.max(pct, 5)}%`,
+                    height: Math.max(pct, 5) * HAUTEUR_MAX_BARRE / 100,
                     width: '100%',
                     maxWidth: 40,
                     background: 'var(--v5-primary-yellow)',
@@ -613,11 +620,11 @@ function StatsV5({ bookings, totalRevenue, services, artisan, locale, orgRole, s
                 {formatPrice(pieTotal, locale).replace(/\s/g, '')}
               </div>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11 }}>
+            <div className="stats-legende" style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11 }}>
               {pieData.map((p, i) => (
                 <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <div style={{ width: 10, height: 10, borderRadius: 2, background: pieColors[i % pieColors.length], flexShrink: 0 }} />
-                  <span style={{ color: '#666' }}>{p.label} — {formatPrice(p.value, locale)}</span>
+                  <span style={{ color: 'var(--tv-text-mid, #666)' }}>{p.label} — {formatPrice(p.value, locale)}</span>
                 </div>
               ))}
             </div>

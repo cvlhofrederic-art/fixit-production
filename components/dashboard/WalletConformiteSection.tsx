@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useRef } from 'react'
+import { toast } from 'sonner'
 import { supabase } from '@/lib/supabase'
 import { safeOpen, originesSupabase } from '@/lib/security/safe-url'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
@@ -481,9 +482,14 @@ export default function WalletConformiteSection({ artisan, orgRole = 'artisan' }
             setScanning(prev => ({ ...prev, [docKey]: false }))
           }
         }
+      } else {
+        // Réponse en erreur (session, droits, limite d'envois, format, taille, serveur) : rien n'est enregistré, on le
+        // dit. Jamais data.error tel quel : français (anglais pour la limite d'envois), parfois un détail interne.
+        toast.error(t('proDash.messagerie.docErreurEnvoi'))
       }
     } catch (e) {
       console.error('Upload wallet doc error:', e)
+      toast.error(t('proDash.messagerie.docErreurEnvoi'))
     } finally {
       setUploading(prev => ({ ...prev, [docKey]: false }))
       setShowUploadModal(null)
@@ -627,7 +633,7 @@ export default function WalletConformiteSection({ artisan, orgRole = 'artisan' }
                     </div>
                   )}
                   {scanResults[docDef.id] && !scanning[docDef.id] && (
-                    <div style={{ fontSize: 10, marginTop: 4, color: scanResults[docDef.id]?.antiFraud?.suspicious ? 'var(--tv-red, #C62828)' : 'var(--tv-green, #2E7D32)' }}>
+                    <div className="conformite-verif" style={{ fontSize: 10, marginTop: 4, color: scanResults[docDef.id]?.antiFraud?.suspicious ? 'var(--tv-red, #C62828)' : 'var(--tv-green, #2E7D32)' }}>
                       {scanResults[docDef.id]?.antiFraud?.suspicious ? (isPt ? '⚠️ Documento suspeito' : '⚠️ Document suspect') : (isPt ? '✅ Documento verificado' : '✅ Document vérifié')}
                     </div>
                   )}
@@ -679,8 +685,8 @@ export default function WalletConformiteSection({ artisan, orgRole = 'artisan' }
 
         {/* Send dossier */}
         <div className="v5-card" style={{ marginTop: '1.25rem' }}>
-          <div className="v5-st">📤 {t('proDash.wallet.envoyerDossier')}</div>
-          <div style={{ fontSize: 12, color: '#999', marginBottom: 10 }}>{t('proDash.wallet.envoyerDossierDesc')}</div>
+          <div className="v5-st"><span className="emoji-retro emoji-titre">📤</span> {t('proDash.wallet.envoyerDossier')}</div>
+          <div style={{ fontSize: 12, color: 'var(--tv-text-mid, #999)', marginBottom: 10 }}>{t('proDash.wallet.envoyerDossierDesc')}</div>
           <div style={{ display: 'flex', gap: 8 }}>
             <input
               type="email" placeholder={t('proDash.wallet.emailDestinataire')}

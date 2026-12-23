@@ -9,8 +9,7 @@
 // masque les autres données personnelles (téléphones, IBAN, adresses, e-mails) et les rétablit dans la réponse.
 import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
-import { createServerSupabaseClient } from '@/lib/supabase-server-component'
-import { isSyndicRole } from '@/lib/auth-helpers'
+import { controlerAccesRouteAJ } from '@/lib/administrateur-judiciaire/acces-cabinet-serveur'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
 import { getSecret } from '@/lib/env'
@@ -63,13 +62,10 @@ export async function POST(req: NextRequest) {
   const ip = getClientIP(req)
   if (!(await checkRateLimit(`aj-agent:${ip}`, 30, 60_000))) return rateLimitResponse()
 
-  const supabase = await createServerSupabaseClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user || !isSyndicRole(user)) {
-    return NextResponse.json({ error: 'non_autorise' }, { status: 401 })
-  }
+  // Accès réservé au cabinet : 401 sans session ou hors syndic, 403 pour un compte refusé.
+  const acces = await controlerAccesRouteAJ('agent')
+  if (!acces.ok) return acces.reponse
+  const { user } = acces
 
   const corps: unknown = await req.json().catch(() => null)
   // Page restée ouverte depuis une version qui laissait les pseudonymes au serveur : ses noms seraient en clair.

@@ -73,6 +73,23 @@
     "ctaButton": "Nu beginnen",
     "findArtisanBtn": "Vind een vakman"
   },
+  "cookie": {
+    "accept": "Alles accepteren",
+    "decline": "Alles weigeren",
+    "customize": "Aanpassen",
+    "hideDetails": "Details verbergen",
+    "savePrefs": "Mijn keuzes opslaan",
+    "fullMessage": "Wij gebruiken cookies om de site goed te laten werken en, met uw toestemming, om uw ervaring te verbeteren. U kunt uw keuzes aanpassen.",
+    "consentLabel": "Toestemming voor cookies",
+    "necessary": "Noodzakelijk",
+    "necessaryDesc": "Nodig voor de werking van de site (sessie, inloggen)",
+    "performanceLabel": "Prestaties",
+    "performanceDesc": "Helpen ons te begrijpen hoe u de site gebruikt (analytics)",
+    "personalizationLabel": "Personalisatie",
+    "personalizationDesc": "Onthouden uw voorkeuren voor een betere ervaring",
+    "advertisingLabel": "Advertenties",
+    "advertisingDesc": "Maken het mogelijk om relevante advertenties te tonen"
+  },
   "meta": {
     "defaultTitle": "VITFIX — Vind een geverifieerde vakman bij u in de buurt",
     "defaultDescription": "Boek een geverifieerde vakman in een paar klikken. Loodgieter, elektricien, schilder en meer.",

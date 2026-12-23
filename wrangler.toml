@@ -138,6 +138,13 @@ NEXT_PUBLIC_APP_URL = "https://vitfix.io"
 # si secret absent. Bascule progressive : 10 → 25 → 50 → 100.
 # Cf docs/simulateur-v2-runbook.md
 
+# ── Administrateur judiciaire : cabinets autorisés ──────────────────────────
+# AJ_CABINETS_AUTORISES est géré via `wrangler secret put`, jamais en [vars] : la liste
+# (identifiants de comptes réels) ne va pas dans ce dépôt public, et un secret et une var de
+# même nom se heurtent au déploiement. Identifiants (UUID) des comptes titulaires (rôle
+# « syndic ») séparés par des virgules. Absent ou vide = module fermé à tous les cabinets
+# (seul le super admin vérifié entre). Cf docs/administrateur-judiciaire/README.md.
+
 # ── Secret Environment Variables ────────────────────────────────────────────
 # Set via Cloudflare Dashboard > Workers > Settings > Variables
 # or via: wrangler secret put <NAME>

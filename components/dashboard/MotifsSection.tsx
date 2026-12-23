@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import { toast } from 'sonner'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
 import ServiceEtapesEditor from '@/components/dashboard/ServiceEtapesEditor'
 import { useThemeVars } from './useThemeVars'
@@ -370,9 +371,9 @@ export default function MotifsSection({
                     borderRadius: 6,
                   }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                      <span style={{ fontSize: 11, fontWeight: 600, color: '#888', letterSpacing: 0.3 }}>{isPt ? 'ETAPAS' : 'ÉTAPES'}</span>
+                      <span className="libelle-champ" style={{ fontSize: 11, fontWeight: 600, color: 'var(--tv-text-mid, #888)', letterSpacing: 0.3 }}>{isPt ? 'ETAPAS' : 'ÉTAPES'}</span>
                       {editingMotif?.id ? null : (
-                        <button onClick={() => setLocalEtapes(prev => [...prev, ''])}
+                        <button onClick={() => setLocalEtapes(prev => [...prev, ''])} className="motifs-etape-txt"
                           style={{ fontSize: 10, color: 'var(--tv-info, #3B82F6)', background: 'none', border: 'none', cursor: 'pointer' }}>{isPt ? '+ Adicionar' : '+ Ajouter'}</button>
                       )}
                     </div>
@@ -381,17 +382,17 @@ export default function MotifsSection({
                     ) : (
                       <>
                         {localEtapes.length === 0 && (
-                          <div style={{ fontSize: 11, color: '#aaa', fontStyle: 'italic' }}>{isPt ? 'Nenhuma etapa. Clique em + Adicionar.' : 'Aucune étape. Cliquez + Ajouter.'}</div>
+                          <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #aaa)', fontStyle: 'italic' }}>{isPt ? 'Nenhuma etapa. Clique em + Adicionar.' : 'Aucune étape. Cliquez + Ajouter.'}</div>
                         )}
                         {localEtapes.map((et, i) => (
                           <div key={i} style={{ display: 'flex', gap: 4, alignItems: 'center', lineHeight: 1.6 }}>
-                            <span style={{ color: '#999', fontSize: 11, minWidth: 16 }}>{i + 1}.</span>
+                            <span className="motifs-etape-txt" style={{ color: 'var(--tv-text-mid, #999)', fontSize: 11, minWidth: 16 }}>{i + 1}.</span>
                             <input className="dn-champ-souligne" type="text" value={et} placeholder={isPt ? 'Ex.: Diagnóstico visual' : 'Ex: Diagnostic visuel'}
                               onChange={(e) => setLocalEtapes(prev => prev.map((x, j) => j === i ? e.target.value : x))}
                               style={{ flex: 1, fontSize: 12, color: '#555', background: 'transparent', border: 'none', borderBottom: '1px solid #e5e7eb', outline: 'none', padding: '2px 0' }}
                             />
-                            <button onClick={() => setLocalEtapes(prev => prev.filter((_, j) => j !== i))}
-                              style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 10, color: '#ccc' }}>✕</button>
+                            <button onClick={() => setLocalEtapes(prev => prev.filter((_, j) => j !== i))} className="motifs-etape-txt"
+                              style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 10, color: 'var(--tv-text-mid, #ccc)' }}>✕</button>
                           </div>
                         ))}
                       </>
@@ -653,10 +654,16 @@ export default function MotifsSection({
                   if (etapesToSave.length > 0 && saved && 'id' in saved && saved.id) {
                     try {
                       for (let i = 0; i < etapesToSave.length; i++) {
-                        await fetch('/api/service-etapes', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                        const res = await fetch('/api/service-etapes', { method: 'POST', headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({ service_id: saved.id, designation: etapesToSave[i], ordre: i + 1 }) })
+                        if (!res.ok) throw new Error(`service-etapes ${res.status}`)
                       }
-                    } catch { /* non-bloquant */ }
+                    } catch {
+                      // Non bloquant (le motif est enregistré), mais dit : ses étapes se rajoutent en le modifiant.
+                      toast.error(isPt
+                        ? 'Serviço guardado, mas as etapas não: adicione-as ao editá-lo.'
+                        : 'Motif enregistré, mais pas ses étapes : ajoutez-les en le modifiant.')
+                    }
                     setLocalEtapes([])
                   }
                 } finally {

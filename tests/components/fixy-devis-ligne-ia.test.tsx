@@ -23,6 +23,7 @@ vi.mock('@/lib/fetch-authentifie', () => ({
 }))
 
 import AiChatBot from '@/components/chat/AiChatBot'
+import { fetchAuthentifie } from '@/lib/fetch-authentifie'
 import type { Artisan } from '@/lib/types'
 
 const TEXTES = {
@@ -38,16 +39,18 @@ const CATALOGUE = [
 
 /**
  * Demande un document à Fixy, confirme (carte de la réponse de l'IA ; « ✓ Confirmer » de la lecture locale), et rend les
- * données transmises au formulaire.
+ * données transmises au formulaire (onCreateDevis) ou, pour un rendez-vous, à l'agenda (onCreateRdv).
  */
-async function demander(message: string, confirmer = '✅ Confirmer'): Promise<Record<string, unknown>> {
-  const onCreateDevis = vi.fn()
+async function demander(
+  message: string, confirmer = '✅ Confirmer', services = CATALOGUE, rappel: 'onCreateDevis' | 'onCreateRdv' = 'onCreateDevis',
+): Promise<Record<string, unknown>> {
+  const rappels = { onCreateDevis: vi.fn(), onCreateRdv: vi.fn() }
   const textes = TEXTES[etat.locale]
   render(
     <AiChatBot
       artisan={{ id: 'art-fixy-ligne', company_name: 'Jardins Exemple' } as unknown as Artisan}
-      bookings={[]} services={CATALOGUE} availability={[]} dayServices={{}} absences={[]}
-      onCreateRdv={vi.fn()} onCreateDevis={onCreateDevis} onNavigate={vi.fn()}
+      bookings={[]} services={services} availability={[]} dayServices={{}} absences={[]}
+      onCreateRdv={rappels.onCreateRdv} onCreateDevis={rappels.onCreateDevis} onNavigate={vi.fn()}
     />,
   )
   fireEvent.keyDown(await screen.findByTitle(textes.bouton), { key: 'Enter' })
@@ -55,8 +58,8 @@ async function demander(message: string, confirmer = '✅ Confirmer'): Promise<R
   fireEvent.change(champ, { target: { value: message } })
   fireEvent.submit(champ.closest('form')!)
   fireEvent.click(await screen.findByRole('button', { name: confirmer }))
-  await waitFor(() => expect(onCreateDevis).toHaveBeenCalledTimes(1))
-  return onCreateDevis.mock.calls[0][0]
+  await waitFor(() => expect(rappels[rappel]).toHaveBeenCalledTimes(1))
+  return rappels[rappel].mock.calls[0][0]
 }
 
 beforeEach(() => {
@@ -131,6 +134,14 @@ describe('Fixy, réponse de l’IA : ligne du devis préparé', () => {
     const devis = await demander('devis pour dupont')
     expect(devis).not.toHaveProperty('lines')
   })
+
+  it('l’IA reçoit chaque prestation avec son étiquette : sa consigne annonce le prix lu dedans (18/12/2026)', async () => {
+    etat.donnees = { clientName: 'Lefevre', service: 'Taille de haies' }
+    await demander('devis lefevre taille de haies')
+    const [, envoi] = vi.mocked(fetchAuthentifie).mock.calls.filter(([url]) => String(url).startsWith('/api/fixy-ai')).at(-1)!
+    const { context } = JSON.parse(String((envoi as RequestInit).body))
+    expect(context.services).toEqual(CATALOGUE.map(s => expect.objectContaining({ id: s.id, description: s.description })))
+  })
 })
 
 describe('Fixy, IA en panne : lecture locale du message', () => {
@@ -148,5 +159,45 @@ describe('Fixy, IA en panne : lecture locale du message', () => {
     const devis = await demander('fais un devis pour Lefevre élagage d’arbres', '✓ Confirmer')
     expect(screen.queryByText(/Prix du catalogue|Montant TTC/)).toBeNull()
     expect(devis.lines).toEqual([expect.objectContaining({ description: 'Élagage d’arbres', priceHT: 0 })])
+  })
+
+  // 18/12/2026 : le séparateur de milliers coupait le montant dicté, la ligne partait à 250 €.
+  it('montant « 1 250 € » : la ligne part à 1 250 € TTC', async () => {
+    etat.iaEnPanne = true
+    const devis = await demander('fais un devis pour Lefevre taille de haies 1 250 €', '✓ Confirmer')
+    expect(screen.getByText(/Montant TTC/).parentElement?.textContent).toContain('Montant TTC : 1250.00€')
+    expect(devis.lines).toEqual([expect.objectContaining({ description: 'Taille de haies', priceHT: 1041.67, tvaRate: 20, prixTtc: 1250 })])
+  })
+
+  it('sur /pt, « 1.250 € » : la ligne part à 1 250 € c/ IVA', async () => {
+    etat.iaEnPanne = true
+    etat.locale = 'pt'
+    const devis = await demander('orçamento para o Sr. Silva 1.250 €', '✓ Confirmar')
+    expect(devis.lines).toEqual([expect.objectContaining({ description: 'Serviço', priceHT: 1016.26, tvaRate: 23, prixTtc: 1250 })])
+  })
+
+  // 18/12/2026 : la première prestation dont un mot figurait dans le message était réservée (« Taille de haies » pour
+  // « taille de rosiers »), et l'agenda en reprenait la durée et le prix.
+  it('rendez-vous : la prestation nommée en entier est réservée', async () => {
+    etat.iaEnPanne = true
+    const rosiers = {
+      id: 's3', name: 'Taille de rosiers', description: '[unit:forfait|min:80|max:80] [scope:mo]', price_ht: 80, price_ttc: 80,
+    }
+    const rdv = await demander('RDV mardi 15h taille de rosiers Mme Dupont', '✓ Confirmer', [...CATALOGUE, rosiers], 'onCreateRdv')
+    expect(rdv).toMatchObject({ time: '15:00', service_id: 's3' })
+  })
+
+  // 19/12/2026 : l'adresse lue gardait le montant qui la suit, le devis s'ouvrait à l'adresse « 12 rue des Lilas 250 € ».
+  it('adresse suivie du montant : le devis part à l’adresse seule, avec le montant dicté', async () => {
+    etat.iaEnPanne = true
+    const devis = await demander('fais un devis pour Lefevre au 12 rue des Lilas 250 €', '✓ Confirmer')
+    expect(devis).toMatchObject({ clientAddress: '12 rue des Lilas', address: '12 rue des Lilas' })
+    expect(devis.lines).toEqual([expect.objectContaining({ prixTtc: 250 })])
+  })
+
+  it('rendez-vous : l’adresse s’arrête avant le montant', async () => {
+    etat.iaEnPanne = true
+    const rdv = await demander('RDV mardi 15h au 12 rue des Lilas 80 € Mme Dupont', '✓ Confirmer', CATALOGUE, 'onCreateRdv')
+    expect(rdv).toMatchObject({ time: '15:00', address: '12 rue des Lilas' })
   })
 })

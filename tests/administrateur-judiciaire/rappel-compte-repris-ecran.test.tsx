@@ -22,8 +22,8 @@ import { monterTresorerie } from './ecran-rapprochement-commun'
 const REPRIS = 'Ancien compte : compte repris de l’ancien syndic ou administrateur'
 const RAPPEL = `${REPRIS} non soldé (1\u00a0500,00\u00a0€). Virer le solde sur le compte du mandat puis le clôturer.`
 const A_CLOTURER = `${REPRIS} soldé. Le clôturer.`
-const SOLDE_INCONNU = "Compte repris de l'ancien syndic ou administrateur : solde inconnu ici."
-const NON_LANCE = "Compte repris de l'ancien syndic ou administrateur : rappel « solder puis clôturer » non lancé."
+const SOLDE_INCONNU = 'Compte repris de l’ancien syndic ou administrateur : solde inconnu ici.'
+const NON_LANCE = 'Compte repris de l’ancien syndic ou administrateur : rappel « solder puis clôturer » non lancé.'
 const TEXTE_NON_LANCE =
   'Les contrôles des comptes ne sont pas lancés tant que le mode appliqué n’est pas établi : un compte repris encore ouvert n’est pas signalé ici.'
 const CONFORMES = 'Comptes conformes au mode appliqué.'

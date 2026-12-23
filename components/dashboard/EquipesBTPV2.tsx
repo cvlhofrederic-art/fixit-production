@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLocale } from '@/lib/i18n/context'
 import { useBTPData, useBTPSettings } from '@/lib/hooks/use-btp-data'
+import { useFermetureParEchap } from '@/hooks/useFermetureParEchap'
 import { calculateEmployeeCost, grossFromNet, netFromGross, hourlyFromMonthly, monthlyFromHourly, validatePayroll, type PayrollBreakdown } from '@/lib/payroll/engine'
 import { resolveCompanyType, getCompanyTypesByCountry } from '@/lib/config/companyTypes'
 import { Pencil, Trash2, Users, HardHat, Clock, FileText, BarChart3, Wrench, DollarSign, Phone, Mail, Check, Minus, AlertTriangle } from 'lucide-react'
@@ -329,6 +330,10 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
   const [calcMode, setCalcMode] = useState<'auto' | 'manuel'>('auto') // auto = smart calc, manuel = free edit
   const [saving, setSaving] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState<{type: string, id: string} | null>(null)
+  // Échap ferme chaque fenêtre comme sa croix.
+  useFermetureParEchap(showMembreModal, () => { setShowMembreModal(false); setEditingMembre(null); setShowFinance(false) })
+  useFermetureParEchap(showEquipeModal, () => { setShowEquipeModal(false); setEditingEquipe(null) })
+  useFermetureParEchap(confirmDelete !== null, () => setConfirmDelete(null))
   // Société BTP : fiches de paie, contrat et attestations d'un salarié, qu'il retrouve dans « Mon espace salarié » (04/12/2026).
   const [documentsDe, setDocumentsDe] = useState<MembreDocuments | null>(null)
   // Documents de l'entreprise (règlement intérieur, sécurité…), lus par tous les salariés dans leur espace.
@@ -574,7 +579,7 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
               <>
                 {/* Active members table */}
                 <div className={isV5 ? 'v5-card carte-tableau' : 'v22-card'} style={{ marginBottom: inactiveMembres.length > 0 ? 20 : 0, padding: 0 }}>
-                  <div style={{ padding: '.75rem 1.25rem', borderBottom: '1px solid var(--tv-border, #E8E8E8)' }}>
+                  <div className="carte-entete" style={{ padding: '.75rem 1.25rem', borderBottom: '1px solid var(--tv-border, #E8E8E8)' }}>
                     <div className={isV5 ? 'v5-st' : 'v22-card-title'} style={{ marginBottom: 0 }}>{isPt ? 'Colaboradores ativos' : 'Collaborateurs actifs'} ({activeMembres.length})</div>
                   </div>
                   <div style={{ overflowX: 'auto' }}>
@@ -598,8 +603,8 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
                             <tr key={m.id}>
                               <td>
                                 <div style={{ fontWeight: 600 }}>{m.prenom} {m.nom}</div>
-                                {m.rolePerso && <div style={{ fontSize: 10, color: '#999' }}>{m.rolePerso}</div>}
-                                {equipe && <div style={{ fontSize: 10, color: 'var(--v5-primary-yellow-dark)', display: 'flex', alignItems: 'center', gap: 3 }}><HardHat size={10} /> {equipe.nom}</div>}
+                                {m.rolePerso && <div className="eq-sous-info" style={{ fontSize: 10, color: 'var(--tv-text-mid, #999)' }}>{m.rolePerso}</div>}
+                                {equipe && <div className="eq-sous-info" style={{ fontSize: 10, color: 'var(--v5-primary-yellow-dark)', display: 'flex', alignItems: 'center', gap: 3 }}><HardHat size={10} /> {equipe.nom}</div>}
                               </td>
                               <td>
                                 <span className={TYPE_COLORS[m.typeCompte]}>{TYPE_LABELS[m.typeCompte]}</span>
@@ -611,7 +616,7 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
                                     return CONTRAT_LABELS[contrat]
                                   })()
                                 }</span>
-                                <div style={{ fontSize: 10, color: '#999' }}>{m.heures_hebdo || 35}{isPt ? ' h/sem.' : 'h/sem'}</div>
+                                <div className="eq-sous-info" style={{ fontSize: 10, color: 'var(--tv-text-mid, #999)' }}>{m.heures_hebdo || 35}{isPt ? ' h/sem.' : 'h/sem'}</div>
                               </td>
                               <td style={{ textAlign: 'right', fontWeight: 600 }}>{m.coutHoraire || 25}{isPt ? ' €' : '€'}</td>
                               <td style={{ textAlign: 'right', fontWeight: 700, color: 'var(--v5-primary-yellow-dark)' }}>{m.coutReelH}{isPt ? ' €' : '€'}</td>
@@ -619,7 +624,7 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
                               <td style={{ textAlign: 'right', fontSize: 11 }}>
                                 {(m.panier_repas_jour || 0) > 0 && <div>{m.panier_repas_jour}{isPt ? ' € refeição' : '€ repas'}</div>}
                                 {(m.indemnite_trajet_jour || 0) > 0 && <div>{m.indemnite_trajet_jour}{isPt ? ' € deslocação' : '€ trajet'}</div>}
-                                {(m.panier_repas_jour || 0) === 0 && (m.indemnite_trajet_jour || 0) === 0 && <span style={{ color: '#BBB' }}>—</span>}
+                                {(m.panier_repas_jour || 0) === 0 && (m.indemnite_trajet_jour || 0) === 0 && <span style={{ color: 'var(--tv-text-mid, #BBB)' }}>—</span>}
                               </td>
                               <td style={{ whiteSpace: 'nowrap' }}>
                                 <div style={{ display: 'flex', gap: 4 }}>
@@ -645,12 +650,12 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
                 {/* Inactive members */}
                 {inactiveMembres.length > 0 && (
                   <div className={isV5 ? 'v5-card' : 'v22-card'} style={{ opacity: 0.7 }}>
-                    <div style={{ marginBottom: '.5rem' }}>
-                      <div className={isV5 ? 'v5-st' : 'v22-card-title'} style={{ color: '#999' }}>{isPt ? 'Inativos' : 'Inactifs'} ({inactiveMembres.length})</div>
+                    <div style={isV5 ? undefined : { marginBottom: '.5rem' }}>
+                      <div className={isV5 ? 'v5-st' : 'v22-card-title'} style={{ color: 'var(--tv-text-secondary, #999)' }}>{isPt ? 'Inativos' : 'Inactifs'} ({inactiveMembres.length})</div>
                     </div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                       {inactiveMembres.map(m => (
-                        <div key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 10px', background: '#F5F5F5', borderRadius: 10, fontSize: 12 }}>
+                        <div key={m.id} className="pastille-ronde eq-inactif" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 10px', background: 'var(--tv-avatar-bg, #F5F5F5)', borderRadius: 10, fontSize: 12 }}>
                           <span>{m.prenom} {m.nom}</span>
                           <button className={isV5 ? 'v5-btn v5-btn-sm' : 'v22-btn v22-btn-sm'} onClick={() => toggleActif(m)}
                             title={isPt ? 'Reativar' : 'Réactiver'}><Check size={12} /></button>
@@ -690,13 +695,13 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
                       <div className={isV5 ? 'v5-hdr-avatar' : ''} style={{ background: `var(--tv-avatar-bg, ${avatarColors[idx % avatarColors.length]})`, width: 36, height: 36, fontSize: 12, flexShrink: 0, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--tv-avatar-text, #fff)', fontWeight: 700 }}>{initials}</div>
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontWeight: 600, fontSize: 13 }}>{eq.nom}</div>
-                        <div style={{ fontSize: 10, color: '#999' }}>
+                        <div className="eq-sous-info" style={{ fontSize: 10, color: 'var(--tv-text-mid, #999)' }}>
                           {chef ? `${chef.prenom} ${chef.nom}, ${isPt ? 'encarregado' : 'chef'}` : ''}{eqMembres.length > 0 ? `${isPt ? ' · ' : ' — '}${eqMembres.length} ${isPt ? 'membros' : 'personnes'}` : ''}
                         </div>
                       </div>
                     </div>
-                    {eq.metier && <div style={{ fontSize: 11, color: '#666', marginBottom: '.4rem' }}>{libelleMetier(eq.metier, isPt)}</div>}
-                    {eqCost > 0 && <div style={{ fontSize: 11, color: '#666', marginBottom: '.4rem' }}>{isPt ? 'Custo/h:' : 'Coût/h :'} <strong style={{ color: 'var(--v5-primary-yellow-dark)' }}>{Math.round(eqCost * 100) / 100}{isPt ? ' €' : '€'}</strong></div>}
+                    {eq.metier && <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #666)', marginBottom: '.4rem' }}>{libelleMetier(eq.metier, isPt)}</div>}
+                    {eqCost > 0 && <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-secondary, #666)', marginBottom: '.4rem' }}>{isPt ? 'Custo/h:' : 'Coût/h :'} <strong style={{ color: 'var(--v5-primary-yellow-dark)' }}>{Math.round(eqCost * 100) / 100}{isPt ? ' €' : '€'}</strong></div>}
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <span className={isV5 ? `v5-badge ${eqMembres.length > 0 ? 'v5-badge-green' : 'v5-badge-orange'}` : `v22-tag ${eqMembres.length > 0 ? 'v22-tag-green' : 'v22-tag-orange'}`}>{eqMembres.length > 0 ? (isPt ? 'Operacional' : 'Déployée') : (isPt ? 'Em repouso' : 'En repos')}</span>
                       <button className={isV5 ? 'v5-btn v5-btn-sm v5-btn-d' : 'v22-btn v22-btn-sm v22-btn-danger'} onClick={(e) => { e.stopPropagation(); deleteEquipe(eq.id) }} aria-label={isPt ? 'Remover' : 'Supprimer'}><Trash2 size={12} /></button>
@@ -711,7 +716,8 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
 
       {/* ── MODAL MEMBRE ── */}
       {showMembreModal && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
+          role="dialog" aria-modal="true" aria-label={editingMembre ? (isPt ? 'Editar membro' : 'Modifier le membre') : (isPt ? 'Novo colaborador' : 'Nouveau collaborateur')}>
           <div className={isV5 ? 'v5-card fen-carte' : 'v22-card'} style={{ width: '100%', maxWidth: 560, maxHeight: '90vh', overflowY: 'auto', padding: 0 }}>
             <div style={{ padding: '.75rem 1.25rem', borderBottom: '1px solid var(--tv-border, #E8E8E8)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span className="fen-rapide-titre" style={{ fontWeight: 600, fontSize: 14 }}>{editingMembre ? (isPt ? 'Editar membro' : 'Modifier le membre') : (isPt ? 'Novo colaborador' : 'Nouveau collaborateur')}</span>
@@ -799,8 +805,8 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
                             value={mForm.detention_capital_percent ?? 100}
                             onChange={e => setMForm({ ...mForm, detention_capital_percent: Math.min(100, Math.max(0, parseInt(e.target.value) || 0)) })}
                           />
-                          <span style={{ fontSize: 13, color: '#999' }}>%</span>
-                          <span style={{ fontSize: 11, color: '#999' }}>
+                          <span style={{ fontSize: 13, color: 'var(--tv-text-mid, #999)' }}>%</span>
+                          <span className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)' }}>
                             {isPt ? '(> 50% = maioritário = independente)' : '(> 50% = majoritaire = TNS)'}
                           </span>
                         </div>
@@ -868,11 +874,11 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
 
               {/* Financial fields — smart auto-calculation */}
               {showFinance && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: 14, background: '#FAFAFA', borderRadius: 10 }}>
+                <div className="eq-finances" style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: 14, background: 'var(--tv-card-bg, #FAFAFA)', borderRadius: 10 }}>
 
                   {/* Mode toggle: Auto / Manuel */}
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: '#999' }}>
+                    <div className="eq-rubrique" style={{ fontSize: 13, fontWeight: 700, color: 'var(--tv-text, #999)' }}>
                       <DollarSign size={14} style={{ display: 'inline', verticalAlign: 'middle' }} /> {isPt ? 'Salário e custos' : 'Salaire et coûts'}
                     </div>
                     <div className={isV5 ? 'v5-tabs' : 'v22-tabs'} style={{ marginBottom: 0, border: 'none' }}>
@@ -890,14 +896,14 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
                   </div>
 
                   {calcMode === 'auto' && (
-                    <div className="encadre-doux" style={{ fontSize: 11, color: '#999', marginTop: -8, padding: '6px 10px', background: '#FFFDE7', borderRadius: 6, border: '1px solid #FFF9C4' }}>
+                    <div className="encadre-doux aide-champ eq-mode-calcul" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)', marginTop: -8, padding: '6px 10px', background: '#FFFDE7', borderRadius: 6, border: '1px solid #FFF9C4' }}>
                       {isPt
                         ? 'Modo automático: preencha o LÍQUIDO ou o BRUTO; tudo o resto é calculado automaticamente.'
                         : 'Mode auto : remplissez le NET ou le BRUT, tout le reste se calcule tout seul.'}
                     </div>
                   )}
                   {calcMode === 'manuel' && (
-                    <div className="encadre-doux" style={{ fontSize: 11, color: '#999', marginTop: -8, padding: '6px 10px', background: '#fff', borderRadius: 6, border: '1px solid #E8E8E8' }}>
+                    <div className="encadre-doux aide-champ eq-mode-calcul" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)', marginTop: -8, padding: '6px 10px', background: '#fff', borderRadius: 6, border: '1px solid #E8E8E8' }}>
                       {isPt
                         ? 'Modo manual: preencha cada campo livremente, sem cálculo automático.'
                         : 'Mode manuel : remplissez chaque champ librement, aucun calcul automatique.'}
@@ -952,7 +958,7 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
                     <div>
                       <label className={isV5 ? 'v5-fl' : 'v22-form-label'} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                         {isPt ? 'Salário líquido (€)' : 'Salaire NET (€)'}
-                        {calcMode === 'auto' && mForm._lastEdited === 'net' && <span style={{ fontSize: 9, background: 'var(--v5-primary-yellow)', color: '#0D1B2E', padding: '1px 5px', borderRadius: 4, fontWeight: 700 }}>{isPt ? 'fonte' : 'source'}</span>}
+                        {calcMode === 'auto' && mForm._lastEdited === 'net' && <span className="eq-source" style={{ fontSize: 9, background: 'var(--v5-primary-yellow)', color: '#0D1B2E', padding: '1px 5px', borderRadius: 4, fontWeight: 700 }}>{isPt ? 'fonte' : 'source'}</span>}
                       </label>
                       <input className={isV5 ? 'v5-fi' : 'v22-form-input'} type="number" min="0" step="50"
                         value={mForm.salaire_net_mensuel}
@@ -980,7 +986,7 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
                     <div>
                       <label className={isV5 ? 'v5-fl' : 'v22-form-label'} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                         {isPt ? 'Salário bruto (€)' : 'Salaire BRUT (€)'}
-                        {calcMode === 'auto' && mForm._lastEdited === 'brut' && <span style={{ fontSize: 9, background: 'var(--v5-primary-yellow)', color: '#0D1B2E', padding: '1px 5px', borderRadius: 4, fontWeight: 700 }}>{isPt ? 'fonte' : 'source'}</span>}
+                        {calcMode === 'auto' && mForm._lastEdited === 'brut' && <span className="eq-source" style={{ fontSize: 9, background: 'var(--v5-primary-yellow)', color: '#0D1B2E', padding: '1px 5px', borderRadius: 4, fontWeight: 700 }}>{isPt ? 'fonte' : 'source'}</span>}
                       </label>
                       <input className={isV5 ? 'v5-fi' : 'v22-form-input'} type="number" min="0" step="50"
                         value={mForm.salaire_brut_mensuel}
@@ -1008,7 +1014,7 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
                     <div>
                       <label className={isV5 ? 'v5-fl' : 'v22-form-label'} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                         {isPt ? 'Custo horário (€)' : 'Coût horaire (€)'}
-                        {calcMode === 'auto' && mForm._lastEdited === 'horaire' && <span style={{ fontSize: 9, background: 'var(--v5-primary-yellow)', color: '#0D1B2E', padding: '1px 5px', borderRadius: 4, fontWeight: 700 }}>{isPt ? 'fonte' : 'source'}</span>}
+                        {calcMode === 'auto' && mForm._lastEdited === 'horaire' && <span className="eq-source" style={{ fontSize: 9, background: 'var(--v5-primary-yellow)', color: '#0D1B2E', padding: '1px 5px', borderRadius: 4, fontWeight: 700 }}>{isPt ? 'fonte' : 'source'}</span>}
                       </label>
                       <input className={isV5 ? 'v5-fi' : 'v22-form-input'} type="number" min="0" step="0.5"
                         value={mForm.coutHoraire}
@@ -1073,7 +1079,7 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
 
                   {/* Arrow flow visualization — uses payroll engine */}
                   {(parseFloat(mForm.salaire_net_mensuel) || parseFloat(mForm.salaire_brut_mensuel) || 0) > 0 && (
-                    <div className="encadre-doux" style={{ padding: 10, background: '#fff', borderRadius: 8, border: '1px solid #E8E8E8', fontSize: 12 }}>
+                    <div className="encadre-doux eq-decomposition" style={{ padding: 10, background: 'var(--tv-bg, #fff)', borderRadius: 8, border: '1px solid #E8E8E8', fontSize: 12 }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                         <span style={{ fontWeight: 700 }}>{isPt ? 'Decomposição salarial' : 'Décomposition salariale'}</span>
                         <span className={isV5 ? 'v5-badge v5-badge-gray' : 'v22-tag v22-tag-gray'}>{isPt ? companyConfig.label_pt : companyConfig.label_fr}</span>
@@ -1098,11 +1104,11 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
                         return (
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
                             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                              <span style={{ color: '#999' }}>{isPt ? 'Líquido (o que recebe)' : 'Net (ce qu\'il reçoit)'}</span>
+                              <span style={{ color: 'var(--tv-text-secondary, #999)' }}>{isPt ? 'Líquido (o que recebe)' : 'Net (ce qu\'il reçoit)'}</span>
                               <span style={{ fontWeight: 700, color: 'var(--tv-green, #2E7D32)' }}>{preview.net_salary}{isPt ? ' €' : '€'}</span>
                             </div>
                             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                              <span style={{ color: '#999' }}>+ {isPt ? 'Encargos salariais' : 'Charges salariales'} ({Math.round(preview.employee_charge_rate * 100)}%)</span>
+                              <span style={{ color: 'var(--tv-text-secondary, #999)' }}>+ {isPt ? 'Encargos salariais' : 'Charges salariales'} ({Math.round(preview.employee_charge_rate * 100)}%)</span>
                               <span style={{ color: 'var(--tv-red, #C0392B)' }}>+{preview.employee_charges}{isPt ? ' €' : '€'}</span>
                             </div>
                             <div style={{ borderTop: '1px dashed #E8E8E8', paddingTop: 4, display: 'flex', justifyContent: 'space-between' }}>
@@ -1110,19 +1116,19 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
                               <span style={{ fontWeight: 700 }}>{preview.gross_salary}{isPt ? ' €' : '€'}</span>
                             </div>
                             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                              <span style={{ color: '#999' }}>+ {isPt ? 'Encargos patronais' : 'Charges patronales'} ({Math.round(preview.employer_charge_rate * 100)}%)</span>
+                              <span style={{ color: 'var(--tv-text-secondary, #999)' }}>+ {isPt ? 'Encargos patronais' : 'Charges patronales'} ({Math.round(preview.employer_charge_rate * 100)}%)</span>
                               <span style={{ color: 'var(--tv-red, #C0392B)' }}>+{preview.employer_charges}{isPt ? ' €' : '€'}</span>
                             </div>
                             {/* BTP-specific cost lines */}
                             {preview.btp_lines.map(line => (
                               <div key={line.key} style={{ display: 'flex', justifyContent: 'space-between' }}>
-                                <span style={{ color: '#8B6914' }}>+ {isPt ? line.label_pt : line.label_fr} ({(line.rate * 100).toFixed(2)}%)</span>
+                                <span style={{ color: 'var(--tv-warn-ink, #8B6914)' }}>+ {isPt ? line.label_pt : line.label_fr} ({(line.rate * 100).toFixed(2)}%)</span>
                                 <span style={{ color: 'var(--tv-red, #C0392B)' }}>+{line.amount}{isPt ? ' €' : '€'}</span>
                               </div>
                             ))}
                             {preview.prime_mensuelle > 0 && (
                               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                                <span style={{ color: '#999' }}>+ {isPt ? 'Prémio mensal' : 'Prime mensuelle'}</span>
+                                <span style={{ color: 'var(--tv-text-secondary, #999)' }}>+ {isPt ? 'Prémio mensal' : 'Prime mensuelle'}</span>
                                 <span style={{ color: 'var(--tv-red, #C0392B)' }}>+{preview.prime_mensuelle}{isPt ? ' €' : '€'}</span>
                               </div>
                             )}
@@ -1146,7 +1152,7 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
                     </div>
                   )}
 
-                  <div style={{ fontSize: 13, fontWeight: 700, color: '#999', marginTop: 4, marginBottom: 2, display: 'flex', alignItems: 'center', gap: 4 }}><FileText size={14} /> {isPt ? 'Subsídios diários' : 'Indemnités journalières'}</div>
+                  <div className="eq-rubrique" style={{ fontSize: 13, fontWeight: 700, color: 'var(--tv-text, #999)', marginTop: 4, marginBottom: 2, display: 'flex', alignItems: 'center', gap: 4 }}><FileText size={14} /> {isPt ? 'Subsídios diários' : 'Indemnités journalières'}</div>
 
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
                     <div>
@@ -1172,7 +1178,7 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
                     {(() => {
                       const netVal = parseFloat(mForm.salaire_net_mensuel) || 0
                       if (netVal <= 0 && mForm.coutHoraire <= 0) {
-                        return <div style={{ fontSize: 12, color: '#999', fontStyle: 'italic' }}>{isPt ? 'Preencha o salário para ver os custos' : 'Renseignez un salaire pour voir les coûts'}</div>
+                        return <div className="aide-champ" style={{ fontSize: 12, color: 'var(--tv-text-mid, #999)', fontStyle: 'italic' }}>{isPt ? 'Preencha o salário para ver os custos' : 'Renseignez un salaire pour voir les coûts'}</div>
                       }
                       const p = calculateEmployeeCost({
                         country,
@@ -1194,12 +1200,12 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
                           <div>{isPt ? 'Custo/dia:' : 'Coût/jour :'}</div>
                           <div style={{ fontWeight: 700, textAlign: 'right' }}>{p.cost_per_day}{isPt ? ' €' : '€'}</div>
                           {p.indemnites_jour > 0 && <>
-                            <div style={{ fontSize: 11, color: '#999' }}>  {isPt ? 'dos quais subsídios:' : 'dont indemnités :'}</div>
-                            <div style={{ fontSize: 11, color: '#999', textAlign: 'right' }}>{p.indemnites_jour}{isPt ? ' €/dia' : '€/jour'}</div>
+                            <div className="eq-sous-info" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)' }}>  {isPt ? 'dos quais subsídios:' : 'dont indemnités :'}</div>
+                            <div className="eq-sous-info" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)', textAlign: 'right' }}>{p.indemnites_jour}{isPt ? ' €/dia' : '€/jour'}</div>
                           </>}
                           {p.btp_total > 0 && <>
-                            <div style={{ fontSize: 11, color: '#8B6914' }}>  {isPt ? 'dos quais encargos específicos da construção:' : 'dont BTP spécifique :'}</div>
-                            <div style={{ fontSize: 11, color: '#8B6914', textAlign: 'right' }}>{p.btp_total}{isPt ? ' €/mês' : '€/mois'}</div>
+                            <div className="eq-sous-info" style={{ fontSize: 11, color: 'var(--tv-warn-ink, #8B6914)' }}>  {isPt ? 'dos quais encargos específicos da construção:' : 'dont BTP spécifique :'}</div>
+                            <div className="eq-sous-info" style={{ fontSize: 11, color: 'var(--tv-warn-ink, #8B6914)', textAlign: 'right' }}>{p.btp_total}{isPt ? ' €/mês' : '€/mois'}</div>
                           </>}
                           <div style={{ borderTop: '1px solid #E8E8E8', paddingTop: 4, fontWeight: 600 }}>{isPt ? 'Custo mensal:' : 'Coût mensuel :'}</div>
                           <div style={{ borderTop: '1px solid #E8E8E8', paddingTop: 4, fontWeight: 700, textAlign: 'right', fontSize: 14, color: 'var(--tv-text, var(--v5-primary-yellow))' }}>{p.cost_per_month}{isPt ? ' €' : '€'}</div>
@@ -1234,7 +1240,8 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
 
       {/* ── MODAL ÉQUIPE ── */}
       {showEquipeModal && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
+          role="dialog" aria-modal="true" aria-label={editingEquipe ? (isPt ? 'Editar equipa' : "Modifier l'équipe") : (isPt ? 'Nova equipa' : 'Nouvelle équipe')}>
           <div className={isV5 ? 'v5-card fen-carte' : 'v22-card'} style={{ width: '100%', maxWidth: 500, maxHeight: '90vh', overflowY: 'auto', padding: 0 }}>
             <div style={{ padding: '.75rem 1.25rem', borderBottom: '1px solid var(--tv-border, #E8E8E8)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span className="fen-rapide-titre" style={{ fontWeight: 600, fontSize: 14 }}>{editingEquipe ? (isPt ? 'Editar equipa' : "Modifier l'équipe") : (isPt ? 'Nova equipa' : 'Nouvelle équipe')}</span>
@@ -1255,9 +1262,9 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
               <div>
                 <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'Membros da equipa' : "Membres de l'équipe"}</label>
                 {membres.length === 0 ? (
-                  <p style={{ fontSize: 11, color: '#999' }}>{isPt ? 'Adicione colaboradores primeiro' : "Ajoutez des collaborateurs d'abord"}</p>
+                  <p className="vide-court" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)' }}>{isPt ? 'Adicione colaboradores primeiro' : "Ajoutez des collaborateurs d'abord"}</p>
                 ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 200, overflowY: 'auto', padding: '4px 0' }}>
+                  <div className="eq-choix-membres" style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 200, overflowY: 'auto', padding: '4px 0' }}>
                     {membres.filter(m => m.actif !== false).map(m => (
                       <label key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 13 }}>
                         <input type="checkbox"
@@ -1275,7 +1282,7 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
 
               {/* Cost preview */}
               {eForm.membreIds.length > 0 && (
-                <div className="encadre-doux" style={{ padding: 10, background: '#FAFAFA', borderRadius: 8, fontSize: 12 }}>
+                <div className="encadre-doux" style={{ padding: 10, background: 'var(--tv-primary-bg, #FAFAFA)', borderRadius: 8, fontSize: 12 }}>
                   <div style={{ fontWeight: 700, marginBottom: 4, display: 'flex', alignItems: 'center', gap: 4 }}><BarChart3 size={14} /> {isPt ? 'Custo da equipa' : "Coût de l'équipe"}</div>
                   {(() => {
                     const sel = membres.filter(m => eForm.membreIds.includes(m.id))

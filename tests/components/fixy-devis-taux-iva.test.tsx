@@ -1,6 +1,7 @@
 // Fixy (components/chat/AiChatBot.tsx) — devis dicté quand l'IA ne répond pas (lecture locale du message), constat du
 // 20/11/2026 : sur /pt, la ligne préparée partait à 20 % et le montant dicté (TTC) était divisé par 1,2. Elle part
 // désormais au taux normal portugais (23 %, montant ÷ 1,23) ; en France, 20 % et ÷ 1,2 comme avant.
+// Le 18/12/2026 : la croix qui ferme Fixy n'avait pas de nom pour les lecteurs d'écran (une icône seule).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
 
@@ -25,10 +26,8 @@ const TEXTES = {
   fr: { bouton: 'Fixy — votre assistant', champ: "Message pour l'assistant IA", oui: 'oui' },
 }
 
-/** Dicte un devis à Fixy, confirme, et rend les données transmises au formulaire. */
-async function dicterDevis(message: string): Promise<{ lines?: Array<Record<string, unknown>> }> {
-  const onCreateDevis = vi.fn()
-  const textes = TEXTES[langue.locale]
+/** Ouvre la fenêtre de Fixy dans la langue de l'écran. */
+async function ouvrirFixy(onCreateDevis = vi.fn()) {
   render(
     <AiChatBot
       artisan={{ id: 'art-fixy-iva', company_name: 'Canalizações Exemplo' } as unknown as Artisan}
@@ -36,7 +35,14 @@ async function dicterDevis(message: string): Promise<{ lines?: Array<Record<stri
       onCreateRdv={vi.fn()} onCreateDevis={onCreateDevis} onNavigate={vi.fn()}
     />,
   )
-  fireEvent.keyDown(await screen.findByTitle(textes.bouton), { key: 'Enter' })
+  fireEvent.keyDown(await screen.findByTitle(TEXTES[langue.locale].bouton), { key: 'Enter' })
+}
+
+/** Dicte un devis à Fixy, confirme, et rend les données transmises au formulaire. */
+async function dicterDevis(message: string): Promise<{ lines?: Array<Record<string, unknown>> }> {
+  const onCreateDevis = vi.fn()
+  const textes = TEXTES[langue.locale]
+  await ouvrirFixy(onCreateDevis)
   const envoyer = (texte: string) => {
     const champ = screen.getByLabelText(textes.champ)
     fireEvent.change(champ, { target: { value: texte } })
@@ -75,5 +81,15 @@ describe('Fixy : devis dicté, taux de la ligne préparée', () => {
     const devis = await dicterDevis('Fais un devis pour Dupont de 120 euros')
     expect(devis.lines).toHaveLength(1)
     expect(devis.lines![0]).toMatchObject({ tvaRate: 20, priceHT: 100, totalHT: 100 })
+  })
+})
+
+describe('Fixy : la croix de fermeture a un nom', () => {
+  it.each([['pt', 'Fechar o Fixy'], ['fr', 'Fermer Fixy']] as const)('%s : « %s », et elle ferme la fenêtre', async (locale, nom) => {
+    langue.locale = locale
+    await ouvrirFixy()
+    expect(screen.getByLabelText(TEXTES[locale].champ)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: nom }))
+    expect(screen.queryByLabelText(TEXTES[locale].champ)).toBeNull()
   })
 })

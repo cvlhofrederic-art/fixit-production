@@ -54,7 +54,7 @@ import { escompteImprimeAuDepart } from '@/lib/escompte-pdf'
 import { champVersionRendu, versionRenduAuDepart, VERSION_RENDU_COMPLET } from '@/lib/version-rendu'
 import { lignesRemisablesArtisan, ventilationTvaArtisan } from '@/lib/totaux-artisan'
 import { localeTva, tauxTvaSelecteur } from '@/lib/tva-calculator'
-import { lignesInitialesArtisan, ligneSansTva } from '@/lib/devis-prerempli'
+import { libellePrixCatalogue, lignesInitialesArtisan, ligneSansTva, prixUniqueDuCatalogue } from '@/lib/devis-prerempli'
 import {
   appliquerRemiseGlobale, libelleRemiseGlobale, lignesApresRemiseGlobale, lireRemise, montantNetLigne, aUneRemiseDeLigne,
   type LigneRemisable, type Remise,
@@ -1013,9 +1013,10 @@ export default function DevisFactureForm({
     const service = services.find(s => s.id === serviceId)
     if (!service) return
 
-    // Pour un AE/EI sans TVA → price_ttc = prix réel (pas de TVA)
-    // Pour une entreprise avec TVA → price_ttc inclut la TVA, price_ht = HT
-    const price = tvaEnabled ? (service.price_ht || 0) : (service.price_ttc || service.price_ht || 0)
+    // Le catalogue enregistre une fourchette (minimum dans price_ht, maximum dans price_ttc), pas un prix HT et un prix
+    // TTC : un prix unique est repris tel quel, avec ou sans TVA ; une fourchette ou « sur devis » reste à chiffrer,
+    // comme sur les lignes préremplies (lib/devis-prerempli.ts).
+    const price = prixUniqueDuCatalogue(service)
     // Unité automatique depuis le paramétrage du motif
     const serviceUnit = parseServiceUnit(service)
 
@@ -1467,7 +1468,7 @@ export default function DevisFactureForm({
     if (existingIdx >= 0) drafts[existingIdx] = draftEntry
     else drafts.push(draftEntry)
     localStorage.setItem(`fixit_drafts_${artisan?.id}`, JSON.stringify(drafts))
-    // Brouillon à identifiant horodaté et sans numéro (duplicata, ancienne conversion devis → facture) :
+    // Brouillon à identifiant horodaté et sans numéro (duplicata ou conversion devis → facture, jusqu'au 19/12/2026) :
     // la synchronisation exige un UUID ou un numéro et répond 400, avec une erreur Sentry à chaque
     // sauvegarde (désormais automatique à chaque saisie). Il reste local jusqu'à sa validation, qui lui
     // attribue un numéro — comme dans le formulaire BTP.
@@ -2172,10 +2173,10 @@ export default function DevisFactureForm({
       <div className="devis-top-bar">
         <div style={{ display: 'flex', alignItems: 'center', gap: '.85rem' }}>
           <button className="devis-back" onClick={onBack}>← {t('devis.back')}</button>
-          <div style={{ width: 1, height: 18, background: '#E0E0E0' }} />
+          <div style={{ width: 1, height: 18, background: 'var(--tv-border, #E0E0E0)' }} />
           <span className="devis-top-title">
             {docType === 'devis' ? t('devis.newDevis') : t('devis.newFacture')}
-            {docTitle && <span style={{ fontWeight: 400, marginLeft: 8, color: '#999' }}>— {docTitle}</span>}
+            {docTitle && <span style={{ fontWeight: 400, marginLeft: 8, color: 'var(--tv-text-mid, #999)' }}>— {docTitle}</span>}
           </span>
         </div>
         <div className="devis-top-right" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -2245,7 +2246,7 @@ export default function DevisFactureForm({
                 </div>
 
                 {/* Legal warning */}
-                <div className="v22-alert v22-alert-red" style={{ marginBottom: 12, cursor: 'default' }}>
+                <div className="v22-alert v22-alert-red devart-conformite" style={{ marginBottom: 12, cursor: 'default' }}>
                   <div>
                     <strong style={{ color: 'var(--v22-red)' }}>{t('devis.legalComplianceTitle')}</strong>
                     <div style={{ fontSize: 11, color: 'var(--v22-red)', marginTop: 2 }}>{t('devis.legalComplianceDesc')}</div>
@@ -2254,7 +2255,7 @@ export default function DevisFactureForm({
 
                 {/* Quick import — yellow gradient pill (legacy design) */}
                 {recentBookings.length > 0 ? (
-                  <div style={{
+                  <div className="encadre-doux devart-import" style={{
                     background: 'linear-gradient(90deg, #FFF9E6 0%, var(--tv-primary-light, #FFE082) 100%)',
                     border: '2px solid var(--tv-primary-border, #FFC107)',
                     borderRadius: 12,
@@ -2297,7 +2298,7 @@ export default function DevisFactureForm({
                       <span className="v22-card-title" style={{ textTransform: 'none', fontSize: 12 }}>{t('devis.quickImportTitle')}</span>
                     </div>
                     <div style={{ fontSize: 11, color: 'var(--v22-amber)', marginBottom: 8 }}>{t('devis.quickImportDesc')}</div>
-                    <div style={{ background: 'var(--v22-surface)', borderRadius: 3, padding: 10, textAlign: 'center' }}>
+                    <div className="encadre-doux" style={{ background: 'var(--v22-surface)', borderRadius: 3, padding: 10, textAlign: 'center' }}>
                       <div style={{ fontSize: 12, color: 'var(--v22-amber)' }}>{t('devis.quickImportNone')}</div>
                       <div style={{ fontSize: 11, color: 'var(--v22-text-muted)', marginTop: 4 }}>{t('devis.quickImportNoneHint')}</div>
                     </div>
@@ -2352,7 +2353,7 @@ export default function DevisFactureForm({
                     <div>
                       <div className={lockedFieldClass} style={{ ...lockedFieldStyle, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                         <span style={{ fontWeight: 500 }}>{officialLegalForm || getStatusLabel(companyStatus, t)}</span>
-                        <span className="v22-tag v22-tag-gray">{t('devis.notEditable')}</span>
+                        <span className="v22-tag v22-tag-gray devart-pastille">{t('devis.notEditable')}</span>
                       </div>
                       <input type="hidden" value={companyStatus} />
                     </div>
@@ -2521,7 +2522,7 @@ export default function DevisFactureForm({
                 <span className="v22-card-title">{t('devis.taxConfigSection')}</span>
               </div>
               <div className="v22-card-body">
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', background: 'var(--v22-bg)', borderRadius: 3, marginBottom: 12 }}>
+                <div className="encadre-doux" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', background: 'var(--v22-bg)', borderRadius: 3, marginBottom: 12 }}>
                   <button
                     onClick={() => {
                       const next = !tvaEnabled
@@ -2541,7 +2542,7 @@ export default function DevisFactureForm({
                   </div>
                 </div>
                 {isSmallBusinessStatus(companyStatus, locale) && (
-                  <div className={tvaEnabled ? 'v22-tag v22-tag-amber' : 'v22-tag v22-tag-green'} style={{ display: 'block', padding: '6px 10px', fontSize: 11, marginBottom: 12 }}>
+                  <div className={tvaEnabled ? 'v22-tag v22-tag-amber devart-tva-mention' : 'v22-tag v22-tag-green devart-tva-mention'} style={{ display: 'block', padding: '6px 10px', fontSize: 11, marginBottom: 12 }}>
                     {tvaEnabled ? t('devis.taxThresholdWarning') : t('devis.taxExemptInfo')}
                   </div>
                 )}
@@ -2560,7 +2561,7 @@ export default function DevisFactureForm({
             <div className="v22-card">
               <div className="v22-card-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span className="v22-card-title">{t('devis.clientSection')}</span>
-                <button type="button" onClick={openClientPicker}
+                <button type="button" className="pastille-ronde" onClick={openClientPicker}
                   style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 8, border: '1px solid var(--v22-border)', background: 'var(--v22-bg)', fontSize: 12, fontWeight: 500, cursor: 'pointer', color: 'var(--v22-primary)' }}>
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
                   Ajouter client depuis base client
@@ -2592,7 +2593,7 @@ export default function DevisFactureForm({
                     <label className="v22-form-label" style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
                       Lieu d&apos;intervention
-                      {isProClient && <span className="v22-tag v22-tag-amber">Client pro</span>}
+                      {isProClient && <span className="v22-tag v22-tag-amber devart-pastille">Client pro</span>}
                     </label>
                     {/* Dropdown natif + bouton Éditer pour saisie libre */}
                     {selectedClientInterventionAddresses.length > 0 && !editingInterventionManually ? (
@@ -2677,7 +2678,7 @@ export default function DevisFactureForm({
                           className={normalFieldClass} />
                       </div>
                     </div>
-                    <div style={{ fontSize: 10, color: 'var(--v22-text-muted)', marginTop: 6 }}>
+                    <div className="aide-champ" style={{ fontSize: 10, color: 'var(--v22-text-muted)', marginTop: 6 }}>
                       Adresse du chantier si différente du siège social du client
                     </div>
                     {isProClient && docType === 'facture' && (
@@ -2735,13 +2736,13 @@ export default function DevisFactureForm({
                       return filteredClients.map(c => {
                         const isPro = Boolean(c.siret?.trim()) || ['syndic', 'professionnel', 'societe', 'conciergerie', 'agence_immobiliere', 'promoteur', 'architecte', 'collectivite', 'association', 'artisan_sous_traitant'].includes(c.type || '')
                         return (
-                          <button key={c.id} type="button" onClick={() => selectClientFromDb(c)}
+                          <button key={c.id} type="button" className="fen-rapide-bloc" onClick={() => selectClientFromDb(c)}
                             style={{ display: 'block', width: '100%', textAlign: 'left', padding: '10px 12px', borderRadius: 8, border: '1px solid var(--v22-border)', background: 'var(--v22-bg)', marginBottom: 6, cursor: 'pointer', transition: 'background 0.15s' }}
                             onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--v22-bg-hover, #f3f4f6)')}
                             onMouseLeave={(e) => (e.currentTarget.style.background = 'var(--v22-bg)')}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                               <span style={{ fontWeight: 600, fontSize: 14 }}>{c.name}</span>
-                              {isPro && <span className="v22-tag v22-tag-amber" style={{ fontSize: 10 }}>{c.type === 'syndic' ? 'Syndic' : 'Pro'}</span>}
+                              {isPro && <span className="v22-tag v22-tag-amber devart-pastille" style={{ fontSize: 10 }}>{c.type === 'syndic' ? 'Syndic' : 'Pro'}</span>}
                             </div>
                             <div style={{ fontSize: 12, color: 'var(--v22-text-muted)', marginTop: 2 }}>
                               {[c.email, c.phone, c.siret ? `SIRET: ${c.siret}` : null].filter(Boolean).join(' · ')}
@@ -2784,6 +2785,7 @@ export default function DevisFactureForm({
                           <button
                             key={st}
                             type="button"
+                            className="fen-rapide-bloc"
                             onClick={() => setFactureSubType(st)}
                             style={{
                               padding: '10px 12px',
@@ -2798,7 +2800,7 @@ export default function DevisFactureForm({
                             }}
                           >
                             <div style={{ marginBottom: 3 }}>{t(`devis.${labelKey}`)}</div>
-                            <div style={{ fontSize: 10, fontWeight: 400, color: 'var(--v22-text-muted, #999)', lineHeight: 1.35 }}>{t(`devis.${hintKey}`)}</div>
+                            <div className="aide-champ" style={{ fontSize: 10, fontWeight: 400, color: 'var(--v22-text-muted, #999)', lineHeight: 1.35 }}>{t(`devis.${hintKey}`)}</div>
                           </button>
                         )
                       })}
@@ -2837,7 +2839,7 @@ export default function DevisFactureForm({
                     <label className="v22-form-label">{t('devis.issueDate')} <span style={{ color: 'var(--v22-red)' }}>*</span></label>
                     <input type="date" value={docDate} onChange={(e) => setDocDate(e.target.value)}
                       className={normalFieldClass} />
-                    {docType === 'facture' && <div style={{ fontSize: 10, color: 'var(--v22-text-muted)', marginTop: 3 }}>{t('devis.issueDateFactureHint')}</div>}
+                    {docType === 'facture' && <div className="aide-champ" style={{ fontSize: 10, color: 'var(--v22-text-muted)', marginTop: 3 }}>{t('devis.issueDateFactureHint')}</div>}
                   </div>
                   {docType === 'devis' && (
                     <div className="v22-form-group" style={{ marginBottom: 0 }}>
@@ -2851,7 +2853,7 @@ export default function DevisFactureForm({
                       <label className="v22-form-label">{t('devis.prestationDate')} <span style={{ color: 'var(--v22-red)' }}>*</span></label>
                       <input type="date" value={prestationDate} onChange={(e) => setPrestationDate(e.target.value)}
                         className={normalFieldClass} />
-                      <div style={{ fontSize: 10, color: 'var(--v22-text-muted)', marginTop: 3 }}>{t('devis.prestationDateHint')}</div>
+                      <div className="aide-champ" style={{ fontSize: 10, color: 'var(--v22-text-muted)', marginTop: 3 }}>{t('devis.prestationDateHint')}</div>
                     </div>
                   )}
                 </div>
@@ -2861,7 +2863,7 @@ export default function DevisFactureForm({
                     <label className="v22-form-label" htmlFor="devis-date-debut">{t('devis.startDate')}</label>
                     <input id="devis-date-debut" type="date" value={prestationDate} onChange={(e) => setPrestationDate(e.target.value)}
                       className={normalFieldClass} />
-                    <div style={{ fontSize: 11, color: 'var(--v22-text-muted)', marginTop: 4 }}>{t('devis.startDateHint')}</div>
+                    <div className="aide-champ" style={{ fontSize: 11, color: 'var(--v22-text-muted)', marginTop: 4 }}>{t('devis.startDateHint')}</div>
                   </div>
                 )}
                 {docType === 'devis' && (
@@ -2972,6 +2974,7 @@ export default function DevisFactureForm({
                                         {/* Rectangle gris description — pleine largeur du td */}
                                         {editingDescLineId === line.id ? (
                                           <textarea
+                                            className="devart-desc"
                                             autoFocus
                                             defaultValue={detail}
                                             rows={2}
@@ -2983,32 +2986,32 @@ export default function DevisFactureForm({
                                             style={{
                                               width: '100%', boxSizing: 'border-box',
                                               padding: '4px 8px', paddingRight: 56,
-                                              background: '#f9fafb', border: '1px solid #93c5fd',
-                                              borderRadius: 4, fontSize: 11, color: '#374151',
+                                              background: 'var(--tv-card-bg, #f9fafb)', border: '1px solid var(--tv-border, #93c5fd)',
+                                              borderRadius: 4, fontSize: 11, color: 'var(--tv-text-secondary, #374151)',
                                               lineHeight: 1.4, resize: 'vertical', outline: 'none',
                                             }}
                                           />
                                         ) : (
-                                          <div style={{
+                                          <div className="devart-desc" style={{
                                             width: '100%', boxSizing: 'border-box',
                                             padding: '4px 8px', paddingRight: 56,
-                                            background: '#f9fafb', border: '1px solid #e5e7eb',
-                                            borderRadius: 4, fontSize: 11, color: '#6b7280',
+                                            background: 'var(--tv-card-bg, #f9fafb)', border: '1px solid #e5e7eb',
+                                            borderRadius: 4, fontSize: 11, color: 'var(--tv-text-secondary, #6b7280)',
                                             lineHeight: 1.4,
                                           }}>
                                             {detail}
                                           </div>
                                         )}
                                         {/* Boutons positionnés en absolu à droite — ne poussent pas la largeur */}
-                                        <div style={{ position: 'absolute', top: 2, right: 2, display: 'flex', gap: 2 }}>
+                                        <div className="devart-desc-btns" style={{ position: 'absolute', top: 2, right: 2, display: 'flex', gap: 2 }}>
                                           <button
                                             title="Modifier la description"
                                             onClick={() => setEditingDescLineId(editingDescLineId === line.id ? null : line.id)}
                                             style={{
-                                              background: editingDescLineId === line.id ? '#dbeafe' : '#fff',
+                                              background: editingDescLineId === line.id ? 'var(--tv-primary-bg, #dbeafe)' : '#fff',
                                               border: '1px solid #e5e7eb', borderRadius: 4,
                                               padding: '2px 6px', cursor: 'pointer',
-                                              fontSize: 11, color: '#6b7280', lineHeight: 1,
+                                              fontSize: 11, color: 'var(--tv-text-secondary, #6b7280)', lineHeight: 1,
                                             }}
                                           >✏️</button>
                                           <button
@@ -3017,7 +3020,7 @@ export default function DevisFactureForm({
                                             style={{
                                               background: '#fff', border: '1px solid #e5e7eb',
                                               borderRadius: 4, padding: '2px 6px', cursor: 'pointer',
-                                              fontSize: 11, color: '#9ca3af', lineHeight: 1,
+                                              fontSize: 11, color: 'var(--tv-text-secondary, #9ca3af)', lineHeight: 1,
                                             }}
                                           >✕</button>
                                         </div>
@@ -3026,14 +3029,15 @@ export default function DevisFactureForm({
                                     {/* lineDetail — description complémentaire multi-ligne (parité BTP V3) */}
                                     {line.description.trim() && (
                                       <textarea
+                                        className="devart-desc"
                                         value={line.lineDetail || ''}
                                         onChange={(e) => updateLine(line.id, 'lineDetail', e.target.value)}
                                         placeholder="Détail complémentaire (optionnel — apparaît sous le titre dans le PDF)"
                                         rows={2}
                                         style={{
                                           width: '100%', marginTop: 4, padding: '4px 8px',
-                                          fontSize: 11, fontStyle: 'italic', color: '#6b7280',
-                                          background: '#fafafa', border: '1px solid #e5e7eb',
+                                          fontSize: 11, fontStyle: 'italic', color: 'var(--tv-text-secondary, #6b7280)',
+                                          background: 'var(--tv-card-bg, #fafafa)', border: '1px solid #e5e7eb',
                                           borderRadius: 4, fontFamily: 'inherit', resize: 'vertical',
                                           minHeight: 28,
                                         }}
@@ -3045,21 +3049,21 @@ export default function DevisFactureForm({
                                         passer par un motif catalogue avec template. Maintenant il s'affiche
                                         dès qu'une description est saisie pour donner accès au bouton "+ étape". */}
                                     {line.description.trim() && (
-                                      <div style={{
+                                      <div className="devart-desc devart-etapes" style={{
                                         marginTop: 4, padding: '4px 8px',
-                                        background: '#f3f4f6', border: '1px solid #e5e7eb',
-                                        borderRadius: 4, fontSize: 11, color: '#6b7280', lineHeight: 1.6,
+                                        background: 'var(--tv-bg, #f3f4f6)', border: '1px solid #e5e7eb',
+                                        borderRadius: 4, fontSize: 11, color: 'var(--tv-text-secondary, #6b7280)', lineHeight: 1.6,
                                       }}>
                                         {(line.etapes || []).length > 0 && [...(line.etapes || [])].sort((a, b) => a.ordre - b.ordre).map((et, i) => (
                                           <div key={et.id} style={{ display: 'flex', gap: 3, alignItems: 'baseline' }}>
-                                            <span style={{ color: '#9ca3af', minWidth: 14 }}>{i+1}.</span>
+                                            <span style={{ color: 'var(--tv-text-mid, #9ca3af)', minWidth: 14 }}>{i+1}.</span>
                                             <input
                                               type="text" value={et.designation}
                                               onChange={(e) => setLines(prev => prev.map(ln => ln.id !== line.id ? ln : { ...ln, etapes: (ln.etapes || []).map(x => x.id === et.id ? {...x, designation: e.target.value} : x) }))}
-                                              style={{ flex: 1, fontSize: 11, color: '#6b7280', background: 'transparent', border: 'none', outline: 'none', padding: 0 }}
+                                              style={{ flex: 1, fontSize: 11, color: 'var(--tv-text-secondary, #6b7280)', background: 'transparent', border: 'none', outline: 'none', padding: 0 }}
                                             />
                                             <button onClick={() => setLines(prev => prev.map(ln => ln.id !== line.id ? ln : { ...ln, etapes: (ln.etapes || []).filter(x => x.id !== et.id) }))}
-                                              style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 9, color: '#d1d5db', padding: 0 }}>✕</button>
+                                              style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 9, color: 'var(--tv-text-secondary, #d1d5db)', padding: 0 }}>✕</button>
                                           </div>
                                         ))}
                                         <button
@@ -3069,7 +3073,7 @@ export default function DevisFactureForm({
                                             const newId = `etape_manual_${Date.now()}`
                                             setLines(prev => prev.map(ln => ln.id !== line.id ? ln : { ...ln, etapes: [...(ln.etapes || []), { id: newId, ordre: (ln.etapes || []).length + 1, designation: '' }] }))
                                           }}
-                                          style={{ fontSize: 10, color: (line.etapes || []).length >= 15 ? '#9ca3af' : '#3B82F6', background: 'none', border: 'none', cursor: (line.etapes || []).length >= 15 ? 'not-allowed' : 'pointer', padding: '2px 0 0' }}
+                                          style={{ fontSize: 10, color: (line.etapes || []).length >= 15 ? 'var(--tv-text-muted, #9ca3af)' : 'var(--tv-primary, #3B82F6)', background: 'none', border: 'none', cursor: (line.etapes || []).length >= 15 ? 'not-allowed' : 'pointer', padding: '2px 0 0' }}
                                           title={(line.etapes || []).length >= 15 ? 'Maximum 15 étapes par ligne' : 'Ajouter une étape'}
                                         >+ étape{(line.etapes || []).length > 0 ? ` (${(line.etapes || []).length}/15)` : ''}</button>
                                       </div>
@@ -3087,7 +3091,7 @@ export default function DevisFactureForm({
                                   <option value="">{t('devis.selectMotif')}</option>
                                   {services.map((s) => (
                                     <option key={s.id} value={s.id}>
-                                      {s.name} - {formatPrice(s.price_ht ?? 0)}
+                                      {s.name} - {libellePrixCatalogue(s, formatPrice) ?? t('proDash.onQuote')}
                                     </option>
                                   ))}
                                   <option value="custom">{t('devis.freeEntry')}</option>
@@ -3234,7 +3238,7 @@ export default function DevisFactureForm({
                   </button>
                   <button
                     onClick={() => setShowReceiptScanner(true)}
-                    className="v22-btn"
+                    className="v22-btn devart-scanner"
                     style={{ flex: 1, border: '1px solid var(--tv-primary-border, #FFC107)', background: 'linear-gradient(135deg, var(--tv-primary-bg, #FFF8E1), #FFFDE7)', color: 'var(--tv-primary, #F57F17)', fontWeight: 600 }}
                   >
                     📷 Scanner ticket
@@ -3447,6 +3451,7 @@ export default function DevisFactureForm({
                         value={tbl.name}
                         onChange={(e) => updateCustomTableName(tbl.id, e.target.value)}
                         title="Cliquez pour renommer cette table"
+                        className="devart-nom-table"
                         style={{
                           flex: 1, fontSize: 14, fontWeight: 700,
                           background: 'transparent', border: '1px dashed transparent',
@@ -3469,16 +3474,16 @@ export default function DevisFactureForm({
                     >🗑️ Supprimer</button>
                   </div>
                   <div className="v22-card-body">
-                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                    <table className="devart-table-perso" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
                       <thead>
                         <tr>
-                          <th style={{ textAlign: 'left', padding: '6px 8px', fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#999', borderBottom: '2px solid #E8E8E8' }}>Désignation</th>
-                          <th style={{ textAlign: 'center', padding: '6px 8px', fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#999', borderBottom: '2px solid #E8E8E8', width: 60 }}>Qté</th>
-                          <th style={{ textAlign: 'center', padding: '6px 8px', fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#999', borderBottom: '2px solid #E8E8E8', width: 80 }}>Unité</th>
-                          <th style={{ textAlign: 'center', padding: '6px 8px', fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#999', borderBottom: '2px solid #E8E8E8', width: 90 }}>Prix HT</th>
-                          {remiseDisponible && <th title="Remise sur la ligne, en % ou en €" style={{ textAlign: 'center', padding: '6px 8px', fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#999', borderBottom: '2px solid #E8E8E8', width: 100 }}>Remise</th>}
-                          {tvaEnabled && <th style={{ textAlign: 'center', padding: '6px 8px', fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#999', borderBottom: '2px solid #E8E8E8', width: 60 }}>TVA %</th>}
-                          <th style={{ textAlign: 'right', padding: '6px 8px', fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#999', borderBottom: '2px solid #E8E8E8', width: 100 }}>Total HT</th>
+                          <th style={{ textAlign: 'left', padding: '6px 8px', fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: 'var(--tv-text-secondary, #999)', borderBottom: '2px solid #E8E8E8' }}>Désignation</th>
+                          <th style={{ textAlign: 'center', padding: '6px 8px', fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: 'var(--tv-text-secondary, #999)', borderBottom: '2px solid #E8E8E8', width: 60 }}>Qté</th>
+                          <th style={{ textAlign: 'center', padding: '6px 8px', fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: 'var(--tv-text-secondary, #999)', borderBottom: '2px solid #E8E8E8', width: 80 }}>Unité</th>
+                          <th style={{ textAlign: 'center', padding: '6px 8px', fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: 'var(--tv-text-secondary, #999)', borderBottom: '2px solid #E8E8E8', width: 90 }}>Prix HT</th>
+                          {remiseDisponible && <th title="Remise sur la ligne, en % ou en €" style={{ textAlign: 'center', padding: '6px 8px', fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: 'var(--tv-text-secondary, #999)', borderBottom: '2px solid #E8E8E8', width: 100 }}>Remise</th>}
+                          {tvaEnabled && <th style={{ textAlign: 'center', padding: '6px 8px', fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: 'var(--tv-text-secondary, #999)', borderBottom: '2px solid #E8E8E8', width: 60 }}>TVA %</th>}
+                          <th style={{ textAlign: 'right', padding: '6px 8px', fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: 'var(--tv-text-secondary, #999)', borderBottom: '2px solid #E8E8E8', width: 100 }}>Total HT</th>
                           <th style={{ width: 40, borderBottom: '2px solid #E8E8E8' }}></th>
                         </tr>
                       </thead>
@@ -3615,7 +3620,7 @@ export default function DevisFactureForm({
                     boxShadow: '0 8px 24px rgba(0,0,0,0.15)',
                   }}
                 >
-                  <h3 style={{ margin: 0, marginBottom: 16, fontSize: 16, fontWeight: 700 }}>Nouvelle table de prestations</h3>
+                  <h3 className="fen-rapide-titre" style={{ margin: 0, marginBottom: 16, fontSize: 16, fontWeight: 700 }}>Nouvelle table de prestations</h3>
                   <div style={{ marginBottom: 12 }}>
                     <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4, color: 'var(--v22-text-mid)' }}>Nom de la table</label>
                     <input
@@ -3791,7 +3796,7 @@ export default function DevisFactureForm({
                         <option value={t('devis.paymentCondValues.60date')}>{t('devis.paymentCondOptions.60date')}</option>
                         <option value={t('devis.paymentCondValues.5050')}>{t('devis.paymentCondOptions.5050')}</option>
                       </select>
-                      <div style={{ fontSize: 10, color: 'var(--v22-text-muted)', marginTop: 3 }}>Délai légal par défaut : 30 jours (art. L441-10 C. com.)</div>
+                      <div className="aide-champ" style={{ fontSize: 10, color: 'var(--v22-text-muted)', marginTop: 3 }}>Délai légal par défaut : 30 jours (art. L441-10 C. com.)</div>
                     </div>
                     <div className="v22-form-group" style={{ marginBottom: 0 }}>
                       <label className="v22-form-label">Mode de règlement <span style={{ color: 'var(--v22-red)' }}>*</span></label>
@@ -3863,7 +3868,7 @@ export default function DevisFactureForm({
                       <input type="text" value={bic} onChange={(e) => setBic(e.target.value)}
                         placeholder={t('devis.bicPlaceholder')}
                         className={normalFieldClass} />
-                      <div style={{ fontSize: 10, color: 'var(--v22-text-muted)', marginTop: 3 }}>{t('devis.bicHint')}</div>
+                      <div className="aide-champ" style={{ fontSize: 10, color: 'var(--v22-text-muted)', marginTop: 3 }}>{t('devis.bicHint')}</div>
                     </div>
                   </div>
                   <div className="v22-form-group" style={{ marginBottom: 0 }}>
@@ -3914,15 +3919,15 @@ export default function DevisFactureForm({
                       ))}
                     </select>
                     {attachedRapport && (
-                      <div style={{ background: 'var(--v22-amber-light)', border: '1px solid var(--v22-border)', borderRadius: 3, padding: 12 }}>
+                      <div className="encadre-doux" style={{ background: 'var(--v22-amber-light)', border: '1px solid var(--v22-border)', borderRadius: 3, padding: 12 }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
                           <span style={{ fontWeight: 600, fontSize: 12, color: 'var(--v22-text)' }}>{attachedRapport.rapportNumber}</span>
-                          <span className={
+                          <span className={`devart-pastille ${
                             attachedRapport.status === 'termine' ? 'v22-tag v22-tag-green' :
                             attachedRapport.status === 'en_cours' ? 'v22-tag v22-tag-yellow' :
                             attachedRapport.status === 'a_reprendre' ? 'v22-tag v22-tag-amber' :
                             'v22-tag v22-tag-gray'
-                          }>
+                          }`}>
                             {attachedRapport.status === 'termine' ? t('devis.reportStatus.termine') :
                              attachedRapport.status === 'en_cours' ? t('devis.reportStatus.en_cours') :
                              attachedRapport.status === 'a_reprendre' ? t('devis.reportStatus.a_reprendre') : t('devis.reportStatus.sous_garantie')}
@@ -4002,7 +4007,7 @@ export default function DevisFactureForm({
                         {t('devis.selectAll')}
                       </button>
                     </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 6, maxHeight: 240, overflowY: 'auto' }}>
+                    <div className="devart-photos" style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 6, maxHeight: 240, overflowY: 'auto' }}>
                       {availablePhotos.map((photo) => (
                         <div
                           key={photo.id}
@@ -4028,7 +4033,7 @@ export default function DevisFactureForm({
                       ))}
                     </div>
                     {selectedPhotoIds.size > 0 && (
-                      <div className="v22-tag v22-tag-amber" style={{ alignSelf: 'flex-start' }}>
+                      <div className="v22-tag v22-tag-amber devart-pastille" style={{ alignSelf: 'flex-start' }}>
                         {selectedPhotoIds.size} {t('devis.photosSelected')}
                       </div>
                     )}
@@ -4142,7 +4147,7 @@ export default function DevisFactureForm({
                 <span className="v22-card-title">{t('devis.legalCompliance')}</span>
               </div>
               <div className="v22-card-body">
-                <div className="v22-ref" style={{ marginBottom: 8, background: 'var(--v22-bg)', padding: '4px 8px', borderRadius: 2 }}>
+                <div className="v22-ref encadre-doux" style={{ marginBottom: 8, background: 'var(--v22-bg)', padding: '4px 8px', borderRadius: 2 }}>
                   {t('devis.statusLabel')} : <span style={{ fontWeight: 600, color: 'var(--v22-text)' }}>{getStatusLabel(companyStatus, t)}</span>
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -4239,7 +4244,7 @@ export default function DevisFactureForm({
               </div>
               <div className="v22-card-body" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {savedMsg && (
-                  <div style={{ padding: '8px 12px', borderRadius: 8, background: savedMsg.startsWith('✅') ? '#d1fae5' : savedMsg.startsWith('❌') ? '#fee2e2' : '#fef3c7', fontSize: 13, fontWeight: 500, color: '#1f2937' }}>
+                  <div className="devart-resultat" style={{ padding: '8px 12px', borderRadius: 8, background: savedMsg.startsWith('✅') ? 'var(--tv-green-light, #d1fae5)' : savedMsg.startsWith('❌') ? 'var(--tv-red-bg, #fee2e2)' : 'var(--tv-warn-bg, #fef3c7)', fontSize: 13, fontWeight: 500, color: 'var(--tv-text, #1f2937)' }}>
                     {savedMsg}
                   </div>
                 )}

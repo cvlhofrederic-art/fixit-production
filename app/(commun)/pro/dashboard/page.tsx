@@ -32,7 +32,7 @@ import { avoirsEmisHorsBase, fetchDocumentsFromSupabase, fusionnerDocumentsDeLaB
 import { lireDocumentsSociete, lireTitulaireSociete } from '@/lib/documents/societe-client'
 import { messageRefusDocuments } from '@/lib/documents/messages-refus'
 import { estFicheEnTeteSeulement, estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
-import { dedupeDocsByIdentity, optionsFusionPourRole } from '@/lib/devis-utils'
+import { dedupeDocsByIdentity, optionsFusionPourRole, stableDocId } from '@/lib/devis-utils'
 import { seedDemoLocalStorage } from '@/lib/seed-demo-localStorage'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useNotifications } from '@/hooks/useNotifications'
@@ -56,6 +56,7 @@ import { lignePreremplie, prerempliDepuisClient, preremplissageSociete, prestati
 import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
 import { annulerNotification } from '@/lib/notifications'
 import { annulerRappelsTelephone } from '@/lib/btp/rappels-agenda'
+import { SELECT_PROPRE_FICHE } from '@/lib/fiche-publique'
 // Menu de la conciergerie et du gestionnaire (coquille V22), chargé avec la page comme le menu qu'il remplace.
 import V22Sidebar from '@/components/dashboard/V22Sidebar'
 import { estRoleV22 } from '@/components/dashboard/menu-pro/menu-v22'
@@ -453,7 +454,8 @@ function DashboardPage() {
       } catch { /* private browsing */ }
     }
 
-    const { data: artisanData, error: erreurFiche } = await supabase.from('profiles_artisan').select('*').eq('user_id', user.id).single()
+    // Colonnes nommées : les comptes connectés ne lisent plus les colonnes privées de la fiche (lib/fiche-publique.ts).
+    const { data: artisanData, error: erreurFiche } = await supabase.from('profiles_artisan').select(SELECT_PROPRE_FICHE).eq('user_id', user.id).single()
     // Société BTP : une lecture en échec (réseau, serveur) n'ouvre plus le tableau de bord sur une société de secours.
     // « Aucune ligne » (PGRST116) reste le cas de la fiche absente, traité plus bas ; la démonstration du super_admin
     // (vue BTP) garde son repli.
@@ -817,7 +819,9 @@ function DashboardPage() {
     const devis = pendingConvDevisRef.current
     setShowFactureConvModal(false)
     if (!devis) return
-    const newId = Date.now().toString()
+    // Identifiant UUID, comme tout document neuf : la synchronisation reconnaît la facture à son identifiant. Horodaté,
+    // il la faisait chercher par numéro, et l'émission pouvait réécrire une autre facture au même numéro.
+    const newId = stableDocId()
     // docNumber brouillon AU MÊME FORMAT que les autres séries : BR-AAAA-NNN
     // (compteur local par an), au lieu de l'ancien BR-<timestamp> illisible.
     // C'est une série DISTINCTE : un brouillon ne consomme aucun numéro
@@ -943,8 +947,8 @@ function DashboardPage() {
   let classeVoileMenu = 'lg:hidden'
   if (isV5) classeVoileMenu = nouveauDesign ? 'dn-voile-menu' : 'md:hidden'
 
-  if (ficheSocieteIllisible) return <FicheSocieteIndisponible isPt={isPt} onReessayer={() => window.location.reload()} />
-  if (societeIndisponible) return <FicheSocieteIndisponible isPt={isPt} message={societeIndisponible} onReessayer={() => window.location.reload()} />
+  if (ficheSocieteIllisible) return <FicheSocieteIndisponible isPt={isPt} nouveauDesign={nouveauDesign} onReessayer={() => window.location.reload()} />
+  if (societeIndisponible) return <FicheSocieteIndisponible isPt={isPt} nouveauDesign={nouveauDesign} message={societeIndisponible} onReessayer={() => window.location.reload()} />
 
   if (loading) {
     // Neutral loading screen — no V22 or V5 styling to prevent flash

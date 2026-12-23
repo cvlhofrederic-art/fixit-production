@@ -133,9 +133,9 @@ export default function EnvoiDocumentPro({ isV5, orgRole, documentsEnregistres, 
         aria-label={t('proDash.messagerie.envoyerDocument')}
         style={{ display: 'flex', gap: 4, padding: '4px 12px 0', flexWrap: 'wrap', alignItems: 'center' }}
       >
-        <span style={{ fontSize: 10, fontWeight: 600, opacity: 0.7 }}>{'📎'} {t('proDash.messagerie.envoyerDocument')} :</span>
+        <span className="msg-doc-libelle" style={{ fontSize: 10, fontWeight: 600, opacity: 0.7 }}>{'📎'} {t('proDash.messagerie.envoyerDocument')} :</span>
         {TYPES_DOCUMENT_PRO.map(choix => (
-          <button key={choix} type="button" onClick={() => ouvrir(choix)} className="btn btn-sm" style={{ fontSize: 9 }}>
+          <button key={choix} type="button" onClick={() => ouvrir(choix)} className="btn btn-sm msg-puce" style={{ fontSize: 9 }}>
             {ICONES_DOCUMENT_PRO[choix]} {libelleDocumentPro(choix, locale)}
           </button>
         ))}

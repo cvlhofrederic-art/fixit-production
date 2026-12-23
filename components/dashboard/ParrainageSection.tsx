@@ -46,16 +46,14 @@ export default function ParrainageSection({ artisan, orgRole }: ParrainageSectio
   const [history, setHistory] = useState<HistoryItem[]>([])
   const [loading, setLoading] = useState(true)
   const [copied, setCopied] = useState(false)
-  // Les routes du parrainage exigent le jeton de la session : la société BTP l'envoie. Côté artisan, l'appel d'origine
-  // est conservé (règle artisan / BTP) ; le même défaut y reste, signalé.
-  const envoyerSession = orgRole === 'pro_societe'
+  // Les routes du parrainage exigent le jeton de la session (getAuthUser ne lit que l'en-tête Authorization) : tous les
+  // rôles l'envoient, l'artisan aussi depuis le 18/12/2026 (sans jeton, ses appels répondaient 401, aucun lien affiché).
 
   const fetchData = useCallback(async () => {
-    const appel = (url: string, options?: RequestInit) => (envoyerSession ? fetchAuthentifie(url, options) : fetch(url, options))
     try {
       const [statsRes, historyRes] = await Promise.all([
-        appel('/api/referral/stats'),
-        appel('/api/referral/history'),
+        fetchAuthentifie('/api/referral/stats'),
+        fetchAuthentifie('/api/referral/history'),
       ])
       let statsData: ReferralStats | null = null
       if (statsRes.ok) {
@@ -70,10 +68,10 @@ export default function ParrainageSection({ artisan, orgRole }: ParrainageSectio
       // Auto-generate referral code if none exists
       if (statsData && !statsData.referral_code) {
         try {
-          const genRes = await appel('/api/referral/generate-code', { method: 'POST' })
+          const genRes = await fetchAuthentifie('/api/referral/generate-code', { method: 'POST' })
           if (genRes.ok) {
             // Re-fetch stats to get the new code & link
-            const refreshRes = await appel('/api/referral/stats')
+            const refreshRes = await fetchAuthentifie('/api/referral/stats')
             if (refreshRes.ok) setStats(await refreshRes.json())
           }
         } catch {
@@ -85,7 +83,7 @@ export default function ParrainageSection({ artisan, orgRole }: ParrainageSectio
     } finally {
       setLoading(false)
     }
-  }, [envoyerSession])
+  }, [])
 
   useEffect(() => {
     fetchData()
@@ -185,7 +183,7 @@ export default function ParrainageSection({ artisan, orgRole }: ParrainageSectio
             </>
           ) : (
             <div style={{ padding: 12 }}>
-              <p style={{ color: '#666', fontSize: 12 }}>{isPt ? 'A gerar o seu link...' : 'Génération de votre lien...'}</p>
+              <p className="aide-champ" style={{ color: 'var(--tv-text-mid, #666)', fontSize: 12 }}>{isPt ? 'A gerar o seu link...' : 'Génération de votre lien...'}</p>
             </div>
           )}
         </div>

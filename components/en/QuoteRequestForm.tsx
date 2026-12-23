@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef, type FormEvent } from 'react'
+import { useState, useRef, useEffect, type FormEvent } from 'react'
 import { PHONE_PT } from '@/lib/constants'
 
 interface QuoteRequestFormProps {
@@ -12,6 +12,9 @@ interface QuoteRequestFormProps {
 function safeBlobUrl(url: string): string {
   return url.startsWith('blob:') || url.startsWith('https:') ? url : ''
 }
+
+/** encodeURIComponent lève une erreur sur une moitié d'emoji (texte collé, coupé par une autre application) : on la retire. */
+const encode = (text: string) => encodeURIComponent(text.replace(/\p{Cs}/gu, ''))
 
 export default function QuoteRequestForm({ serviceType, serviceName, isEmergency = false }: QuoteRequestFormProps) {
   const [step, setStep] = useState(1)
@@ -25,8 +28,37 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
   const [photos, setPhotos] = useState<File[]>([])
   const [photoPreviewUrls, setPhotoPreviewUrls] = useState<string[]>([])
   const [submitted, setSubmitted] = useState(false)
-  const [submitting, setSubmitting] = useState(false)
+  const stepChangedAt = useRef(0)
+  const descriptionRef = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const finalTitleRef = useRef<HTMLHeadingElement>(null)
+
+  // Texte déjà dans le champ quand la page devient active (remis par « Précédent », ou saisi pendant le chargement) : sans
+  // cette lecture, le visiteur le voit mais le bouton « Next » reste grisé.
+  useEffect(() => {
+    const description = descriptionRef.current?.value
+    if (description) setForm(f => ({ ...f, description }))
+  }, [])
+
+  // L'écran final demande encore une action : le titre prend le focus, pour qu'un lecteur d'écran l'annonce, et défile à
+  // l'écran (scroll-mt-24 : sous l'en-tête fixe des pages de service).
+  useEffect(() => {
+    if (submitted) finalTitleRef.current?.focus()
+  }, [submitted])
+
+  // Deuxième clic d'un double clic sur « Next » ou « Back » : il tombe sur ce qui vient de s'afficher au même endroit (autre
+  // étape, choix des photos, envoi), on l'ignore. Jugé à la durée : en tactile, WebKit peut compter deux clics simples
+  // (e.detail à 1). Au clavier, e.detail vaut 0.
+  const goTo = (e: React.MouseEvent, next: number) => {
+    stepChangedAt.current = e.timeStamp
+    setStep(next)
+  }
+  const ignoreSecondClick = (e: React.MouseEvent) => {
+    if (e.detail > 0 && e.timeStamp - stepChangedAt.current < 500) {
+      e.preventDefault()
+      e.stopPropagation()
+    }
+  }
 
   const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || [])
@@ -35,6 +67,7 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
     // Create preview URLs
     const urls = newPhotos.map(f => URL.createObjectURL(f))
     setPhotoPreviewUrls(urls)
+    e.target.value = '' // sinon le navigateur ne signale pas une photo retirée puis choisie à nouveau
   }
 
   const removePhoto = (index: number) => {
@@ -43,65 +76,44 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
     setPhotoPreviewUrls(newPhotos.map(f => URL.createObjectURL(f)))
   }
 
-  const handleSubmit = async (e: FormEvent) => {
+  // Le site n'envoie pas la demande : il la prépare, et le visiteur l'envoie de sa messagerie ou de WhatsApp. Les photos
+  // ne peuvent pas y être jointes : la demande le rappelle, car la messagerie s'ouvre avant que l'écran final soit lu.
+  const request =
+    `Service: ${serviceName}\n` +
+    `Name: ${form.name}\n` +
+    `Email: ${form.email}\n` +
+    `Phone: ${form.phone}\n` +
+    `Address: ${form.address}\n\n` +
+    `Description:\n${form.description}` +
+    (photos.length > 0 ? '\n\nPhotos: please attach your photos to this message before sending.' : '')
+  const subject = encode(`${isEmergency ? 'URGENT: ' : ''}Quote Request - ${serviceName} in Porto`)
+  const body = encode(`${request}\n\n---\nSent from VITFIX EN landing page`)
+  const emailUrl = `mailto:contact@vitfix.io?subject=${subject}&body=${body}`
+  const message = encode(`Hi VITFIX, I need help in Porto. ${request}`)
+  const whatsappUrl = `https://wa.me/${PHONE_PT.replace('+', '')}?text=${message}`
+
+  const handleSubmit = (e: FormEvent) => {
     e.preventDefault()
-    setSubmitting(true)
-
-    try {
-      // Upload photos first if any
-      const photoUrls: string[] = []
-      for (const photo of photos) {
-        const formData = new FormData()
-        formData.append('file', photo)
-        formData.append('bucket', 'quote-photos')
-        formData.append('folder', 'en-quotes')
-        try {
-          const res = await fetch('/api/upload', { method: 'POST', body: formData })
-          if (res.ok) {
-            const data = await res.json()
-            if (data.url) photoUrls.push(data.url)
-          }
-        } catch {
-          // Continue even if photo upload fails
-        }
-      }
-
-      // Build mailto with all form data
-      const subject = encodeURIComponent(`${isEmergency ? 'URGENT: ' : ''}Quote Request - ${serviceName} in Porto`)
-      const body = encodeURIComponent(
-        `Service: ${serviceName}\n` +
-        `Name: ${form.name}\n` +
-        `Email: ${form.email}\n` +
-        `Phone: ${form.phone}\n` +
-        `Address: ${form.address}\n\n` +
-        `Description:\n${form.description}\n\n` +
-        (photoUrls.length > 0 ? `Photos:\n${photoUrls.join('\n')}\n\n` : '') +
-        `---\nSent from VITFIX EN landing page`
-      )
-      window.location.href = `mailto:contact@vitfix.io?subject=${subject}&body=${body}`
-      setSubmitted(true)
-    } catch {
-      // Fallback: just open mailto without photos
-      const subject = encodeURIComponent(`Quote Request - ${serviceName}`)
-      const body = encodeURIComponent(`Name: ${form.name}\nPhone: ${form.phone}\n\n${form.description}`)
-      window.location.href = `mailto:contact@vitfix.io?subject=${subject}&body=${body}`
-      setSubmitted(true)
-    } finally {
-      setSubmitting(false)
-    }
+    window.location.href = emailUrl
+    setSubmitted(true)
   }
 
   if (submitted) {
     return (
       <div className="bg-white rounded-2xl shadow-sm p-8 text-center border border-border/50">
-        <div className="text-5xl mb-4">{'\u2705'}</div>
-        <h3 className="text-xl font-display font-bold text-dark mb-2">Quote Request Sent!</h3>
-        <p className="text-text-muted">Your email client has opened with your request. We will get back to you within 24 hours.</p>
+        <div className="text-5xl mb-4">{'\u2709\ufe0f'}</div>
+        <h3 ref={finalTitleRef} tabIndex={-1} className="text-xl font-display font-bold text-dark mb-2 outline-none scroll-mt-24">One last step: send your request</h3>
+        <p className="text-text-muted">Your email app should have opened with your request. Press Send there, and we will get back to you {isEmergency ? 'as soon as we can' : 'within 24 hours'}.</p>
+        {photos.length > 0 && (
+          <p className="text-text-muted mt-2">Your photos are not attached: please add them to your email or WhatsApp message.</p>
+        )}
         <p className="text-sm text-text-muted mt-4">
-          Prefer WhatsApp?{' '}
-          <a href={`https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(`Hi, I need ${serviceName} in Porto`)}`} target="_blank" rel="noopener noreferrer" className="text-[#25D366] font-semibold hover:underline">
-            Message us directly
+          No email app opened?{' '}
+          <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="text-[#25D366] font-semibold hover:underline">
+            Send your request on WhatsApp
           </a>
+          {' '}or write to{' '}
+          <a href={emailUrl} className="font-semibold hover:underline">contact@vitfix.io</a>.
         </p>
       </div>
     )
@@ -129,7 +141,7 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
         ))}
       </div>
 
-      <form onSubmit={handleSubmit} className="p-6 md:p-8">
+      <form onSubmit={handleSubmit} onClickCapture={ignoreSecondClick} className="p-6 md:p-8">
         {/* Step 1: Describe the issue */}
         {step === 1 && (
           <div className="space-y-4">
@@ -140,8 +152,10 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
               </div>
             </div>
             <div>
-              <label className="block text-sm font-medium text-dark/70 mb-1">Describe the issue or work needed</label>
+              <label htmlFor="quote-description" className="block text-sm font-medium text-dark/70 mb-1">Describe the issue or work needed</label>
               <textarea
+                id="quote-description"
+                ref={descriptionRef}
                 required
                 rows={4}
                 value={form.description}
@@ -152,7 +166,7 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
             </div>
             <button
               type="button"
-              onClick={() => setStep(2)}
+              onClick={e => goTo(e, 2)}
               disabled={!form.description.trim()}
               className="w-full bg-yellow hover:bg-yellow-light text-dark font-display font-bold rounded-full px-6 py-3.5 transition-all hover:-translate-y-0.5 shadow-[0_6px_20px_rgba(255,214,0,0.3)] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0"
             >
@@ -166,7 +180,7 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
           <div className="space-y-4">
             <div>
               <label className="block text-sm font-medium text-dark/70 mb-1">Add photos of the issue (optional, max 5)</label>
-              <p className="text-xs text-text-muted mb-3">Photos help our professionals give you a more accurate quote.</p>
+              <p className="text-xs text-text-muted mb-3">Photos help our professionals give you a more accurate quote. You will attach them yourself when you send your request.</p>
 
               {/* Photo previews */}
               {photoPreviewUrls.length > 0 && (
@@ -212,14 +226,14 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
             <div className="flex gap-3">
               <button
                 type="button"
-                onClick={() => setStep(1)}
+                onClick={e => goTo(e, 1)}
                 className="flex-1 border-2 border-border text-dark font-semibold rounded-full px-6 py-3 transition-all hover:bg-border/10"
               >
                 Back
               </button>
               <button
                 type="button"
-                onClick={() => setStep(3)}
+                onClick={e => goTo(e, 3)}
                 className="flex-1 bg-yellow hover:bg-yellow-light text-dark font-display font-bold rounded-full px-6 py-3 transition-all hover:-translate-y-0.5 shadow-[0_6px_20px_rgba(255,214,0,0.3)]"
               >
                 Next: Your Details
@@ -232,8 +246,9 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
         {step === 3 && (
           <div className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-dark/70 mb-1">Full name *</label>
+              <label htmlFor="quote-name" className="block text-sm font-medium text-dark/70 mb-1">Full name *</label>
               <input
+                id="quote-name"
                 type="text"
                 required
                 value={form.name}
@@ -243,8 +258,9 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-dark/70 mb-1">Phone number *</label>
+              <label htmlFor="quote-phone" className="block text-sm font-medium text-dark/70 mb-1">Phone number *</label>
               <input
+                id="quote-phone"
                 type="tel"
                 required
                 value={form.phone}
@@ -254,8 +270,9 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-dark/70 mb-1">Email</label>
+              <label htmlFor="quote-email" className="block text-sm font-medium text-dark/70 mb-1">Email</label>
               <input
+                id="quote-email"
                 type="email"
                 value={form.email}
                 onChange={e => setForm({ ...form, email: e.target.value })}
@@ -264,8 +281,9 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-dark/70 mb-1">Address / Area in Porto</label>
+              <label htmlFor="quote-address" className="block text-sm font-medium text-dark/70 mb-1">Address / Area in Porto</label>
               <input
+                id="quote-address"
                 type="text"
                 value={form.address}
                 onChange={e => setForm({ ...form, address: e.target.value })}
@@ -277,17 +295,17 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
             <div className="flex gap-3">
               <button
                 type="button"
-                onClick={() => setStep(2)}
+                onClick={e => goTo(e, 2)}
                 className="flex-1 border-2 border-border text-dark font-semibold rounded-full px-6 py-3 transition-all hover:bg-border/10"
               >
                 Back
               </button>
               <button
                 type="submit"
-                disabled={submitting || !form.name.trim() || !form.phone.trim()}
+                disabled={!form.name.trim() || !form.phone.trim()}
                 className="flex-1 bg-yellow hover:bg-yellow-light text-dark font-display font-bold rounded-full px-6 py-3 transition-all hover:-translate-y-0.5 shadow-[0_6px_20px_rgba(255,214,0,0.3)] disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {submitting ? 'Sending...' : isEmergency ? 'Send Urgent Request' : 'Get Free Quote'}
+                {isEmergency ? 'Send Urgent Request' : 'Get Free Quote'}
               </button>
             </div>
 

@@ -294,7 +294,7 @@ function PaymentInfoCard({ artisanId, isV5, lectureSeule = false }: { artisanId:
 
         {/* Aperçu */}
         {activeModes.length > 0 && (
-          <div style={{ background: tv.surface, border: `1px solid ${tv.border}`, borderRadius: 8, padding: 12 }}>
+          <div className="encadre-doux" style={{ background: tv.surface, border: `1px solid ${tv.border}`, borderRadius: 8, padding: 12 }}>
             <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: 1, marginBottom: 6, color: tv.textMuted }}>{isPt ? 'PRÉ-VISUALIZAÇÃO NO DOCUMENTO' : 'APERÇU SUR LE DOCUMENT'}</div>
             <div style={{ fontSize: 11, fontWeight: 700, marginBottom: 4 }}>{isPt ? 'MODO DE PAGAMENTO' : 'MODE DE RÈGLEMENT'}</div>
             {activeModes.map(m => (
@@ -749,9 +749,9 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete, lectureSeule
               </div>
             )}
             {deptOpen && deptSuggestions.length > 0 && (
-              <div role="listbox" style={{
+              <div role="listbox" className="liste-suggestions profil-suggestions" style={{
                 position: 'absolute', top: 'calc(100% - 4px)', left: 0, right: 0, zIndex: 20,
-                background: '#fff', border: '1px solid #e0e0e0', borderRadius: 8,
+                background: '#fff', border: '1px solid var(--tv-border, #e0e0e0)', borderRadius: 8,
                 boxShadow: '0 4px 18px rgba(0,0,0,.08)', marginTop: 4, maxHeight: 280, overflowY: 'auto',
               }}>
                 {deptSuggestions.map((d, i) => {
@@ -774,8 +774,8 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete, lectureSeule
                     >
                       <span style={{ fontWeight: 700, color: '#222', minWidth: 26 }}>{d.code}</span>
                       <span style={{ color: '#222', fontSize: 13 }}>{d.nom}</span>
-                      <span style={{ color: '#888', fontSize: 11, marginLeft: 'auto' }}>{region}</span>
-                      {already && <span style={{ fontSize: 10, color: '#888' }}>✓</span>}
+                      <span style={{ color: 'var(--tv-text-mid, #888)', fontSize: 11, marginLeft: 'auto' }}>{region}</span>
+                      {already && <span style={{ fontSize: 10, color: 'var(--tv-text-mid, #888)' }}>✓</span>}
                     </div>
                   )
                 })}
@@ -837,9 +837,9 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete, lectureSeule
               </div>
             )}
             {cityOpen && citySuggestions.length > 0 && (
-              <div role="listbox" style={{
+              <div role="listbox" className="liste-suggestions profil-suggestions" style={{
                 position: 'absolute', top: 'calc(100% - 4px)', left: 0, right: 0, zIndex: 20,
-                background: '#fff', border: '1px solid #e0e0e0', borderRadius: 8,
+                background: '#fff', border: '1px solid var(--tv-border, #e0e0e0)', borderRadius: 8,
                 boxShadow: '0 4px 18px rgba(0,0,0,.08)', marginTop: 4, maxHeight: 280, overflowY: 'auto',
               }}>
                 {citySuggestions.map((c, i) => {
@@ -865,12 +865,12 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete, lectureSeule
                       }}
                     >
                       <span style={{ color: '#222', fontSize: 13, fontWeight: 500 }}>{c.nom}</span>
-                      {c.cp && <span style={{ color: '#888', fontSize: 11 }}>{c.cp}</span>}
+                      {c.cp && <span style={{ color: 'var(--tv-text-mid, #888)', fontSize: 11 }}>{c.cp}</span>}
                       {(c as PTCommune).parent && (
-                        <span style={{ color: '#aaa', fontSize: 10, fontStyle: 'italic' }}>· {(c as PTCommune).parent}</span>
+                        <span style={{ color: 'var(--tv-text-mid, #aaa)', fontSize: 10, fontStyle: 'italic' }}>· {(c as PTCommune).parent}</span>
                       )}
-                      {kind && <span style={{ color: '#aaa', fontSize: 10, marginLeft: 'auto' }}>{kind}</span>}
-                      {already && <span style={{ fontSize: 10, color: '#888', marginLeft: 'auto' }}>✓</span>}
+                      {kind && <span style={{ color: 'var(--tv-text-mid, #aaa)', fontSize: 10, marginLeft: 'auto' }}>{kind}</span>}
+                      {already && <span style={{ fontSize: 10, color: 'var(--tv-text-mid, #888)', marginLeft: 'auto' }}>✓</span>}
                     </div>
                   )
                 })}
@@ -1165,10 +1165,12 @@ export default function SettingsSection({
                   </div>
                 )}
 
-                {/* Identité visuelle : avatar + logo côte à côte avec labels clairs */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16, paddingBottom: 16, borderBottom: '1px solid #F0F0F0' }}>
+                {/* Identité visuelle : avatar + logo côte à côte avec labels clairs, l'un sous l'autre quand les deux ne tiennent pas
+                    (à 1024 px de large, 333 px de contenu débordaient d'une grille de 223 px) : chaque bloc garde sa largeur
+                    minimale, qui change d'un design à l'autre, et c'est elle qui décide du passage à la ligne. */}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, marginBottom: 16, paddingBottom: 16, borderBottom: '1px solid #F0F0F0' }}>
                   {/* Photo de profil */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1 }}>
                     <div style={{ width: 64, height: 64, borderRadius: '50%', overflow: 'hidden', border: '3px solid var(--tv-primary-border, #FFE082)', flexShrink: 0, background: 'var(--tv-primary, #F57C00)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', cursor: 'pointer' }}>
                       {profilePhotoPreview ? (
                         <Image src={profilePhotoPreview} alt={t('proDash.settings.photoProfil')} fill className="object-cover" unoptimized />
@@ -1183,7 +1185,7 @@ export default function SettingsSection({
                       {!lectureSeule && (<>
                       <label className="bouton-fichier" style={{ cursor: profilePhotoUploading ? 'wait' : 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4, padding: '5px 10px', borderRadius: 4, border: '1px solid #E0E0E0', background: '#fff', fontSize: 11, fontWeight: 500, color: '#555', fontFamily: 'inherit', transition: 'all .15s', opacity: profilePhotoUploading ? 0.5 : 1 }}>
                         {profilePhotoUploading ? '⏳ …' : isPt ? '🖼️ Alterar' : '🖼️ Changer'}
-                        <input type="file" accept="image/png,image/jpeg,image/webp" disabled={profilePhotoUploading} style={{ display: 'none' }} onChange={async (e) => {
+                        <input type="file" accept="image/png,image/jpeg,image/webp" disabled={profilePhotoUploading} className="sr-only" onChange={async (e) => {
                           const f = e.target.files?.[0]
                           if (!f) return
                           if (f.size > 10 * 1024 * 1024) { setUploadMsg({ text: isPt ? 'Foto demasiado pesada (máx. 10 MB)' : 'Photo trop lourde (max 10 Mo)', type: 'error' }); return }
@@ -1214,14 +1216,14 @@ export default function SettingsSection({
                   </div>
 
                   {/* Logo entreprise */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <div style={{ width: 64, height: 64, borderRadius: 6, overflow: 'hidden', border: '2px dashed #E0E0E0', flexShrink: 0, background: '#F5F5F5', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', cursor: 'pointer' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1 }}>
+                    <div className="profil-logo" style={{ width: 64, height: 64, borderRadius: 6, overflow: 'hidden', border: '2px dashed #E0E0E0', flexShrink: 0, background: '#F5F5F5', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', cursor: 'pointer' }}>
                       {logoPreview ? (
                         <Image src={logoPreview} alt={isPt ? 'Logótipo' : 'Logo'} fill className="object-contain" unoptimized style={{ padding: 4 }} />
                       ) : (artisan as any)?.logo_url ? (
                         <Image src={(artisan as any).logo_url} alt={isPt ? 'Logótipo' : 'Logo'} fill className="object-contain" sizes="64px" style={{ padding: 4 }} />
                       ) : (
-                        <span style={{ fontSize: 10, color: '#BBB', textAlign: 'center', lineHeight: 1.2 }}>L</span>
+                        <span style={{ fontSize: 10, color: 'var(--tv-text-mid, #BBB)', textAlign: 'center', lineHeight: 1.2 }}>L</span>
                       )}
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
@@ -1229,7 +1231,7 @@ export default function SettingsSection({
                       {!lectureSeule && (<>
                       <label className="bouton-fichier" style={{ cursor: logoUploading ? 'wait' : 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4, padding: '5px 10px', borderRadius: 4, border: '1px solid #E0E0E0', background: '#fff', fontSize: 11, fontWeight: 500, color: '#555', fontFamily: 'inherit', transition: 'all .15s', opacity: logoUploading ? 0.5 : 1 }}>
                         {logoUploading ? '⏳ …' : isPt ? '📁 Importar' : '📁 Importer'}
-                        <input type="file" accept="image/png,image/jpeg,image/webp" disabled={logoUploading} style={{ display: 'none' }} onChange={async (e) => {
+                        <input type="file" accept="image/png,image/jpeg,image/webp" disabled={logoUploading} className="sr-only" onChange={async (e) => {
                           const f = e.target.files?.[0]
                           if (!f) return
                           if (f.size > 2 * 1024 * 1024) { setUploadMsg({ text: isPt ? 'Logótipo demasiado pesado (máx. 2 MB)' : 'Logo trop lourd (max 2 Mo)', type: 'error' }); return }
@@ -1396,7 +1398,8 @@ export default function SettingsSection({
                   </button>
                   <button onClick={() => {
                     const url = lienReservation
-                    if (navigator.share) { navigator.share({ url }).catch(() => {}) }
+                    // Partage annulé (AbortError) : rien à dire ; partage refusé par le navigateur : le lien est copié.
+                    if (navigator.share) { navigator.share({ url }).catch((err: unknown) => { if ((err as Error)?.name !== 'AbortError') copierLien(url) }) }
                     else { copierLien(url) }
                   }}
                     className="set-btn-secondary" style={{ whiteSpace: 'nowrap' }}>
@@ -1454,7 +1457,7 @@ export default function SettingsSection({
                 )}
 
                 {!lectureSeule && autoAccept && (
-                  <div style={{ padding: 12, background: tv.greenLight, borderRadius: 6, border: `1px solid ${tv.green}`, marginBottom: 12 }}>
+                  <div className="encadre-doux profil-options-auto" style={{ padding: 12, background: tv.greenLight, borderRadius: 6, border: `1px solid ${tv.green}`, marginBottom: 12 }}>
                     <div style={{ fontWeight: 600, fontSize: 13, color: tv.text, marginBottom: 8 }}>{'⚙️'} {t('proDash.settings.optionsAutoAccept')}</div>
                     <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{t('proDash.settings.dureeBlocage')}</label>
                     <select
@@ -1469,7 +1472,7 @@ export default function SettingsSection({
                       <option value={360}>{t('proDash.settings.heures6')}</option>
                       <option value={480}>{t('proDash.settings.heures8')}</option>
                     </select>
-                    <span style={{ fontSize: 11, color: tv.textMuted, marginTop: 4, display: 'block' }}>{t('proDash.settings.blocageInfo')}</span>
+                    <span className="aide-champ" style={{ fontSize: 11, color: tv.textMuted, marginTop: 4, display: 'block' }}>{t('proDash.settings.blocageInfo')}</span>
                   </div>
                 )}
 

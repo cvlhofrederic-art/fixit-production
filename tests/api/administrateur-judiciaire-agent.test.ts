@@ -1,17 +1,21 @@
 // tests/api/administrateur-judiciaire-agent.test.ts
 //
-// Route des agents IA de la succursale Administrateur judiciaire : authentification (rôle syndic ou
-// super admin), validation du corps, prompt construit avec les données envoyées par l'écran, données
-// personnelles masquées avant le modèle puis rétablies dans la réponse. Claude, Supabase et l'auth sont
-// simulés ; aucun appel réseau. Les corps portent le marqueur « pseudonymes: 1 » et des champs de nom déjà
-// pseudonymisés, comme le navigateur les envoie (décision du 18/12/2026).
+// Route des agents IA de la succursale Administrateur judiciaire : accès réservé au cabinet (super admin vérifié,
+// titulaire d'un cabinet de la liste AJ_CABINETS_AUTORISES, collaborateur actif ; contrôle de
+// lib/administrateur-judiciaire/acces-cabinet-serveur.ts), validation du corps, prompt construit avec les données
+// envoyées par l'écran, données personnelles masquées avant le modèle puis rétablies dans la réponse. Claude, Supabase
+// et l'auth sont simulés ; aucun appel réseau. Les corps portent le marqueur « pseudonymes: 1 » et des champs de nom
+// déjà pseudonymisés, comme le navigateur les envoie (décision du 18/12/2026).
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
+import { clientMemoire, nouvelleBase, type BaseMemoire } from './syndic-supabase-memoire'
+import { CAB, MEMBRE, casRefusAccesAJ, comptesAutorises, secretsParDefaut } from './acces-aj-cas'
 
 const h = vi.hoisted(() => ({
+  base: null as unknown as BaseMemoire,
   utilisateur: { id: 'u-aj', email: 'admin@exemple.fr', app_metadata: { role: 'super_admin' } } as Record<string, unknown> | null,
-  getSecret: vi.fn(async (cle: string) => (cle === 'ANTHROPIC_API_KEY' ? 'cle-factice' : '')),
+  getSecret: vi.fn(async (cle: string): Promise<string> => (cle === 'ANTHROPIC_API_KEY' ? 'cle-factice' : '')),
   claude: vi.fn(async (_opts: { messages: Array<{ role: string; content: string }> }, _config?: unknown) => ({
     choices: [{ message: { content: 'Réponse de Fixy' } }],
     model: 'claude-sonnet-5-5',
@@ -34,6 +38,11 @@ vi.mock('@/lib/claude', () => ({
   hasAnthropicKey: vi.fn(async () => !!(await h.getSecret('ANTHROPIC_API_KEY'))),
 }))
 vi.mock('@/lib/langfuse', () => ({ traceAgent: h.traceAgent }))
+vi.mock('@/lib/supabase-server', () => ({ supabaseAdmin: { from: (t: string) => clientMemoire(h.base).from(t) } }))
+
+// isSuperAdmin lit la liste ADMIN_EMAIL au chargement de lib/auth-helpers : posée avant l'import de la route.
+vi.stubEnv('ADMIN_EMAIL', 'admin@exemple.fr')
+vi.stubEnv('ADMIN_EMAIL_2', '')
 
 const { POST } = await import('@/app/api/administrateur-judiciaire/agent/route')
 
@@ -54,6 +63,9 @@ const CONTEXTE = {
 describe('/api/administrateur-judiciaire/agent', () => {
   beforeEach(() => {
     h.utilisateur = { id: 'u-aj', email: 'admin@exemple.fr', app_metadata: { role: 'super_admin' } }
+    h.base = nouvelleBase()
+    h.base.lignes.syndic_team_members = [{ cabinet_id: CAB, user_id: MEMBRE, is_active: true }]
+    h.getSecret.mockImplementation(secretsParDefaut)
     h.claude.mockClear()
     h.traceAgent.mockClear()
   })
@@ -63,6 +75,22 @@ describe('/api/administrateur-judiciaire/agent', () => {
     expect((await POST(requete({ agent: 'fixy', message: 'Bonjour' }))).status).toBe(401)
     h.utilisateur = { id: 'u-x', email: 'client@exemple.fr', app_metadata: { role: 'client' } }
     expect((await POST(requete({ agent: 'fixy', message: 'Bonjour' }))).status).toBe(401)
+    expect(h.claude).not.toHaveBeenCalled()
+  })
+
+  it('accès réservé au cabinet : titulaire d’un cabinet de la liste et collaborateur actif répondus', async () => {
+    for (const utilisateur of comptesAutorises) {
+      h.utilisateur = utilisateur
+      expect((await POST(requete({ agent: 'fixy', message: 'Bonjour' }))).status).toBe(200)
+    }
+    expect(h.claude).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(casRefusAccesAJ(h))('403 sans appel à l’IA : %s', async (_cas, poser) => {
+    poser()
+    const res = await POST(requete({ agent: 'fixy', message: 'Bonjour' }))
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({ error: 'acces_refuse' })
     expect(h.claude).not.toHaveBeenCalled()
   })
 

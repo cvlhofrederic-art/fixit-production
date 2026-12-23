@@ -18,6 +18,14 @@ interface ProductResult { name: string; description: string; price: number; stor
 // `prixTtc` : repère d'une ligne exportée sur /pt (lib/devis-prerempli.ts, LignePreremplie), retiré par les formulaires.
 interface ExportLine { id: number; description: string; qty: number; unit: string; priceHT: number; tvaRate: number; totalHT: number; prixTtc?: number }
 
+// Les prix d'un matériau (bestPrice, avgPrice) sont ceux d'une unité. Sa quantité, au panneau comme sur les lignes
+// exportées : celle de l'IA, 1 si elle n'en donne pas de positive (règle de lignePreremplie, lib/devis-prerempli.ts).
+const quantiteDe = (m: MatItem) => (m.qty > 0 ? m.qty : 1)
+// Matériaux de l'IA tels que l'écran les montre et les compte (cartes, comparatif par enseigne) : quantité de quantiteDe,
+// dès la réponse de l'API ou la recherche relue de l'historique (gardé tel quel dans le localStorage). La quantité
+// brute s'affichait 0 et comptait 0, ou manquait devant l'unité et donnait « NaN € » quand l'IA l'omettait.
+const avecQuantites = (materials: MatItem[]) => materials.map(m => ({ ...m, qty: quantiteDe(m) }))
+
 const JOB_PRESETS_FR = [
   { label: '🚿 Chauffe-eau', q: 'Remplacement chauffe-eau thermodynamique 200L' },
   { label: '🪟 Carrelage 20m²', q: 'Pose carrelage sol 20m² format 60x60' },
@@ -314,7 +322,7 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
       setIsFallback(data.fallback || false)
 
       if (data.materials?.length > 0) {
-        setCurrentResults(data.materials)
+        setCurrentResults(avecQuantites(data.materials))
         setCurrentEstimate(data.totalEstimate || null)
         // Save to history
         const search: MatSearch = {
@@ -369,6 +377,10 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
     return prixBase * (1 + markup / 100)
   }
 
+  // Prix de revente d'une unité, au centime comme sur la ligne exportée (prix HT en français ; en portugais, le prix c/ IVA
+  // que lignePreremplie arrondit de même) : le total du panneau en part pour annoncer celui du devis.
+  const prixReventeUnitaire = (m: MatItem) => Math.round(getPrixRevente(m.bestPrice?.price || m.avgPrice || 0, globalMarkup) * 100) / 100
+
   const margeMinRecommandee = isAutoEntrepreneur ? 30 : 25
   const margeIsRentable = globalMarkup >= margeMinRecommandee
 
@@ -382,6 +394,7 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
     if (!currentResults) return
     const exportLines = currentResults.map((m, i) => {
       const prixTTC = m.bestPrice?.price || m.avgPrice || 0
+      const qty = quantiteDe(m)
       const description = `${m.name} — ${m.category}${m.norms?.length ? ` (${m.norms[0]})` : ''}`
       // Écran portugais : prix de revente donné TVA comprise (prix d'achat c/ IVA plus la marge, ce que paie le client),
       // au taux normal de l'écran. Le formulaire en tire le prix s/ IVA si le document a l'IVA (regime normal), ou le
@@ -389,19 +402,19 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
       // regime normal (09/12/2026).
       if (locale === 'pt') {
         return lignePreremplie({
-          id: i + 1, description, unite: m.unit || 'u', quantite: m.qty, tauxTva: tauxTvaParDefaut(localeTva(locale)),
+          id: i + 1, description, unite: m.unit || 'u', quantite: qty, tauxTva: tauxTvaParDefaut(localeTva(locale)),
           montantTtc: prixTTC * (1 + globalMarkup / 100),
         })
       }
-      const priceHT = Math.round(getPrixRevente(prixTTC, globalMarkup) * 100) / 100
+      const priceHT = prixReventeUnitaire(m)
       return {
         id: i + 1,
         description,
-        qty: m.qty,
+        qty,
         unit: m.unit || 'u',
         priceHT,
         tvaRate: isAssujetti ? TVA_REVENTE : 0,
-        totalHT: Math.round(priceHT * m.qty * 100) / 100,
+        totalHT: Math.round(priceHT * qty * 100) / 100,
       }
     })
     onExportDevis(exportLines)
@@ -409,10 +422,10 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
 
   const formatMsg = (text: string) => assainirHtml(safeMarkdownToHTML(text))
 
-  // Totaux avec logique fiscale correcte
-  const totalBestPrice = currentResults?.reduce((sum, m) => sum + (m.bestPrice?.price || m.avgPrice || 0), 0) || 0
-  const totalCoutAchatHT = currentResults?.reduce((sum, m) => sum + getPrixAchatHT(m.bestPrice?.price || m.avgPrice || 0), 0) || 0
-  const totalRevente = currentResults?.reduce((sum, m) => sum + getPrixRevente(m.bestPrice?.price || m.avgPrice || 0, globalMarkup), 0) || 0
+  // Totaux avec logique fiscale correcte, quantités comprises : prix d'une unité × quantité, comme les lignes exportées
+  const totalBestPrice = currentResults?.reduce((sum, m) => sum + (m.bestPrice?.price || m.avgPrice || 0) * quantiteDe(m), 0) || 0
+  const totalCoutAchatHT = currentResults?.reduce((sum, m) => sum + getPrixAchatHT(m.bestPrice?.price || m.avgPrice || 0) * quantiteDe(m), 0) || 0
+  const totalRevente = currentResults?.reduce((sum, m) => sum + prixReventeUnitaire(m) * quantiteDe(m), 0) || 0
   const totalReventeTTC = isAssujetti ? totalRevente * (1 + TVA_REVENTE / 100) : totalRevente
   const margeBrute = totalRevente - totalCoutAchatHT
   const markupAmount = Math.round(margeBrute)
@@ -582,7 +595,7 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
                   </p>
                   {!userCity && (
                     <div className={alertCls('amber')} style={{ marginTop: '12px', cursor: 'default' }}>
-                      <span>{locale === 'pt' ? '💡 Ative a localização GPS para resultados adaptados à sua região' : '💡 Activez la localisation GPS pour des résultats adaptés à votre região'}</span>
+                      <span>{locale === 'pt' ? '💡 Ative a localização GPS para resultados adaptados à sua região' : '💡 Activez la localisation GPS pour des résultats adaptés à votre région'}</span>
                     </div>
                   )}
                 </div>
@@ -1173,7 +1186,7 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
                         <div className="petit-titre" style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#1a1a1a', marginBottom: 8, letterSpacing: '.3px' }}><TitreEmojiAPart>
                           {locale === 'pt'
                             ? `${productTab === 'new' ? '🛒' : '♻️'} Ofertas ${productTab === 'new' ? 'novas' : 'recondicionadas / outlet'}`
-                            : `${productTab === 'new' ? '🛒' : '♻️'} Offres ${productTab === 'new' ? 'neuves' : 'reconstitionnées / déstockage'}`}
+                            : `${productTab === 'new' ? '🛒' : '♻️'} Offres ${productTab === 'new' ? 'neuves' : 'reconditionnées / déstockage'}`}
                         </TitreEmojiAPart></div>
                       )}
                       <table>
@@ -1209,7 +1222,7 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
                                   {p.price > 0 ? (
                                     <>
                                       {p.price.toFixed(2)} €
-                                      {isBest && <div className="v22-ref" style={{ color: tv.green, textTransform: 'uppercase', fontSize: '9px' }}>{locale === 'pt' ? 'Melhor preço' : 'Meilleur prix'}</div>}
+                                      {isBest && <div className="v22-ref appro-meilleur" style={{ color: tv.green, textTransform: 'uppercase', fontSize: '9px' }}>{locale === 'pt' ? 'Melhor preço' : 'Meilleur prix'}</div>}
                                       {!isBest && saving > 0 && (
                                         <div className="v22-ref" style={{ color: tv.red }}>+{saving.toFixed(2)} €</div>
                                       )}
@@ -1345,7 +1358,7 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
                     <div style={{ display: 'flex', gap: '6px' }}>
                       <button
                         onClick={() => {
-                          setCurrentResults(s.materials)
+                          setCurrentResults(avecQuantites(s.materials))
                           setCurrentEstimate(s.totalEstimate)
                           setMessages([
                             { role: 'user', content: s.query },
