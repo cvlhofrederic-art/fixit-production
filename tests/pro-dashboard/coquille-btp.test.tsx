@@ -174,6 +174,17 @@ async function ouvrir(compte: ReturnType<typeof utilisateur>, options: { adresse
   return { container, rerender, panneRemontee }
 }
 
+/** Fixy vient d'agir : la page relit ses données ; rend les lectures qu'elle a demandées au serveur. */
+async function relireApresFixy(lectures = vi.fn(async (_adresse: string) => Response.json({ data: [] }))) {
+  vi.stubGlobal('fetch', lectures)
+  try {
+    await act(async () => { await (proprietesRecues(mocks.etat, 'AiChatBot')?.onDataRefresh as () => Promise<void>)() })
+  } finally {
+    vi.unstubAllGlobals()
+  }
+  return lectures
+}
+
 /** Composants dynamiques rendus dans la zone centrale (repères `data-dynamique` du module next/dynamic simulé). */
 function sectionsAffichees(container: HTMLElement): string[] {
   const zone = container.querySelector('main')
@@ -620,19 +631,6 @@ describe('tableau de bord BTP — ce qu’un salarié ouvre par l’adresse', ()
     expect(proprietesRecues(mocks.etat, 'AiChatBot')?.avatarFixy).toBeUndefined()
   })
 
-  // Le navigateur gardait la réponse 40 s : l'écran et Fixy restaient sur les horaires d'avant (22/12/2026).
-  it('Fixy vient de changer les horaires : la page les relit sans le cache du navigateur', async () => {
-    await ouvrir(utilisateur('artisan'), { adresse: 'p=facture' })
-    await waitFor(() => expect(proprietesRecues(mocks.etat, 'AiChatBot')).toBeDefined())
-    const lectures = vi.fn(async () => Response.json({ data: [] }))
-    vi.stubGlobal('fetch', lectures)
-    try {
-      await act(async () => { await (proprietesRecues(mocks.etat, 'AiChatBot')?.onDataRefresh as () => Promise<void>)() })
-    } finally {
-      vi.unstubAllGlobals()
-    }
-    expect(lectures).toHaveBeenCalledWith(expect.stringMatching(/^\/api\/availability\?artisan_id=/), { cache: 'no-store' })
-  })
 
   it('Fixy vient de changer la fiche : « Mon profil » repart d’elle ; fiche illisible, il reste tel quel', async () => {
     const { useSettings } = await import('@/hooks/dashboard')
@@ -640,35 +638,53 @@ describe('tableau de bord BTP — ce qu’un salarié ouvre par l’adresse', ()
     await ouvrir(utilisateur('artisan'), { adresse: 'p=facture' })
     await waitFor(() => expect(proprietesRecues(mocks.etat, 'AiChatBot')).toBeDefined())
     reglages.initSettingsForm.mockClear()
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ data: [] })))
-    try {
-      for (const data of [{ id: 'fiche-relue', bio: 'Présentation écrite par Fixy' }, null]) {
-        mocks.etat.fiche = { data, error: data ? null : { message: 'panne' } }
-        await act(async () => { await (proprietesRecues(mocks.etat, 'AiChatBot')?.onDataRefresh as () => Promise<void>)() })
-      }
-    } finally {
-      vi.unstubAllGlobals()
+    for (const data of [{ id: 'fiche-relue', bio: 'Présentation écrite par Fixy' }, null]) {
+      mocks.etat.fiche = { data, error: data ? null : { message: 'panne' } }
+      await relireApresFixy()
     }
     expect(reglages.initSettingsForm).toHaveBeenCalledExactlyOnceWith({ id: 'fiche-relue', bio: 'Présentation écrite par Fixy' }, '')
   })
 
-  // Relevé du 23/12/2026 : une relecture en échec vidait la semaine affichée, et la prestation cochée ensuite effaçait
-  // en base ce que Fixy venait d'enregistrer.
-  it('Fixy vient de changer les horaires, relecture en échec : la semaine reste, le prochain clic relira la base', async () => {
-    const { useAvailability } = await import('@/hooks/dashboard')
-    const agenda = (useAvailability as unknown as () => Record<string, Mock>)()
-    await ouvrir(utilisateur('artisan'), { adresse: 'p=facture' })
+  // Relevé du 23/12/2026 : « Mon profil » montrait le nouveau nom, les devis et les factures partaient avec l'ancien.
+  it.each(['artisan', 'pro_societe'])('%s, nom changé par Fixy : l’en-tête et les devis le prennent, le reste de la fiche de la page ne bouge pas', async (role) => {
+    await ouvrir(utilisateur(role), { adresse: 'p=devis' })
+    await waitFor(() => expect(proprietesRecues(mocks.etat, 'DevisSection')?.artisan).toEqual(FICHE))
+    // Autre champ changé : même objet, que des écrans surveillent pour recharger leurs données.
+    const avant = proprietesRecues(mocks.etat, 'DevisSection')?.artisan
+    mocks.etat.fiche = { data: { ...FICHE, bio: 'Présentation dictée à Fixy' }, error: null }
+    await relireApresFixy()
+    expect(proprietesRecues(mocks.etat, 'DevisSection')?.artisan).toBe(avant)
+
+    mocks.etat.fiche = { data: { ...FICHE, company_name: 'Nom dicté à Fixy', legal_form: null }, error: null }
+    await relireApresFixy()
+    for (const ecran of ['EnTeteNouveau', 'DevisSection']) {
+      expect(proprietesRecues(mocks.etat, ecran)?.artisan).toEqual({ ...FICHE, company_name: 'Nom dicté à Fixy' })
+    }
+  })
+
+  // Une action, puis une confirmation dans la foulée : la page se relit deux fois.
+  it('deux relectures de suite : la première, finie en dernier, ne remplace pas la seconde', async () => {
+    await ouvrir(utilisateur('artisan'), { adresse: 'p=devis' })
     await waitFor(() => expect(proprietesRecues(mocks.etat, 'AiChatBot')).toBeDefined())
-    agenda.setAvailability.mockClear()
-    agenda.horairesARelire.mockClear()
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'panne' }, { status: 500 })))
+    const relire = proprietesRecues(mocks.etat, 'AiChatBot')?.onDataRefresh as () => Promise<void>
+    const fiche = (company_name: string) => ({ data: { ...FICHE, company_name }, error: null })
+    let finirLaPremiere = (_reponse: Response) => {}
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ data: [] }))
+      .mockImplementationOnce(() => new Promise((suite) => { finirLaPremiere = suite })))
     try {
-      await act(async () => { await (proprietesRecues(mocks.etat, 'AiChatBot')?.onDataRefresh as () => Promise<void>)() })
+      await act(async () => {
+        mocks.etat.fiche = fiche('Lu en premier')
+        const premiere = relire()
+        await attendre(5)
+        mocks.etat.fiche = fiche('Lu en second')
+        await relire()
+        finirLaPremiere(Response.json({ data: [] }))
+        await premiere
+      })
     } finally {
       vi.unstubAllGlobals()
     }
-    expect(agenda.setAvailability).not.toHaveBeenCalled()
-    expect(agenda.horairesARelire).toHaveBeenCalled()
+    expect(proprietesRecues(mocks.etat, 'DevisSection')?.artisan).toMatchObject({ company_name: 'Lu en second' })
   })
 
   it.each(DESIGNS)('design %s, compte de la société : chantiers modifiables, météo complète', async (design) => {
@@ -781,8 +797,8 @@ describe('tableau de bord — fiche de l’agenda et des horaires', () => {
   type HookEspion = Mock<(...args: unknown[]) => unknown>
   const hooksAgenda = async () => {
     const hooks = await import('@/hooks/dashboard') as unknown as { useAbsences: HookEspion; useAvailability: HookEspion }
-    const { loadCalendarData } = hooks.useAvailability() as { loadCalendarData: HookEspion }
-    return { useAbsences: hooks.useAbsences, loadCalendarData }
+    const { loadCalendarData, rafraichirHoraires } = hooks.useAvailability() as Record<'loadCalendarData' | 'rafraichirHoraires', HookEspion>
+    return { useAbsences: hooks.useAbsences, loadCalendarData, rafraichirHoraires }
   }
 
   it('compte invité, ?p=calendar : agenda de la fiche de la société, sans créneaux par défaut ; cache sous son compte', async () => {
@@ -801,6 +817,22 @@ describe('tableau de bord — fiche de l’agenda et des horaires', () => {
 
     await waitFor(() => expect(loadCalendarData).toHaveBeenCalledWith('fiche-1', true))
     expect(useAbsences).toHaveBeenLastCalledWith('fiche-1', false, 'fiche-1')
+  })
+
+  // La page les lisait à part et les posait une fois tout le reste arrivé : l'heure changée entre-temps par le pro
+  // revenait à celle d'avant (23/12/2026).
+  it.each([
+    ['artisan : sa fiche', 'artisan', {}, 'fiche-1'],
+    ['compte invité : celle de la société', 'pro_societe', CO_GERANT_INVITE, 'fiche-gerant'],
+  ])('Fixy vient d’agir, %s, relue par useAvailability et par lui seul', async (_cas, role, metadonnees, fiche) => {
+    if (role === 'pro_societe') mocks.etat.fiche = { data: null, error: AUCUNE_LIGNE }
+    const { rafraichirHoraires } = await hooksAgenda()
+    await ouvrir(utilisateur(role, metadonnees), { adresse: 'p=horaires' })
+    await waitFor(() => expect(proprietesRecues(mocks.etat, 'AiChatBot')).toBeDefined())
+    rafraichirHoraires.mockClear()
+    const lectures = await relireApresFixy()
+    expect(rafraichirHoraires).toHaveBeenCalledExactlyOnceWith(fiche)
+    expect(lectures.mock.calls.filter(([adresse]) => String(adresse).startsWith('/api/availability'))).toEqual([])
   })
 })
 

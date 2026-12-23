@@ -79,8 +79,9 @@ async function lireHoraires<T>(chemin: string): Promise<T | null> {
   }
 }
 
-function signalerLectureEnEchec(): void {
-  toast.error(ecranEnPortugais() ? ECHEC_LECTURE.pt : ECHEC_LECTURE.fr)
+/** Dit une lecture en échec : les horaires manquent à l'écran, ou, juste avant un enregistrement, il n'a pas eu lieu. */
+function signaler(texte: TexteDeRepli): void {
+  toast.error(ecranEnPortugais() ? texte.pt : texte.fr)
 }
 
 /** Jeton de la session ; sans session lisible, l'échec est dit et null est rendu. */
@@ -153,6 +154,7 @@ export function useAvailability(
   // Semaine lue, et complétée à la première ouverture, ou en train de l'être ; null : à lire. Un changement d'horaire
   // l'attend : parti avant elle, il se faisait écraser, ou la laissait à l'écran sans qu'elle soit créée.
   const semaineRef = useRef<Promise<boolean> | null>(null)
+  const lecturesRef = useRef<Promise<unknown>>(Promise.resolve())
 
   const ecrituresRef = useRef(new Map<string, Promise<boolean>>())
   /**
@@ -213,7 +215,6 @@ export function useAvailability(
     const lus = await lireHoraires<typeof availability>(`/api/availability?artisan_id=${aid}`)
     if (!lus) {
       semaineRef.current = null
-      signalerLectureEnEchec()
       return false
     }
     let availData = lus
@@ -229,8 +230,10 @@ export function useAvailability(
         const relus = await lireHoraires<typeof availability>(`/api/availability?artisan_id=${aid}`)
         // À refaire à la prochaine ouverture : la relecture, ou un créneau que le serveur n'a pas pu créer cette fois (un
         // refus, 403, reviendrait à l'identique).
-        if (!relus || crees.some(({ statut }) => statut === null || statut === 429 || statut >= 500)) horairesARelire()
+        if (!relus || crees.some(({ ok, statut }) => !ok && statut !== 403)) horairesARelire()
         availData = relus ?? availData
+      } else {
+        horairesARelire() // session illisible cette fois
       }
     }
 
@@ -241,11 +244,25 @@ export function useAvailability(
     return true
   }, [setAvailability, creneauxRef, horairesARelire])
 
-  /** Vrai une fois la semaine lue, un seul chargement à la fois ; faux si la lecture échoue (dit). */
-  const semaineLue = useCallback((fiche: string, amorcer: boolean) => {
-    semaineRef.current ??= chargerSemaine(fiche, amorcer)
-    return semaineRef.current
+  /** Une lecture de la semaine à la fois : la dernière demandée finit la dernière, et reste à l'écran. */
+  const lireSemaine = useCallback((fiche: string, amorcer: boolean) => {
+    const lecture = lecturesRef.current.then(() => chargerSemaine(fiche, amorcer))
+    lecturesRef.current = lecture
+    return lecture
   }, [chargerSemaine])
+
+  /** Vrai une fois la semaine lue ; faux si la lecture échoue. */
+  const semaineLue = useCallback((fiche: string, amorcer: boolean) => {
+    semaineRef.current ??= lireSemaine(fiche, amorcer)
+    return semaineRef.current
+  }, [lireSemaine])
+
+  /** Avant d'enregistrer : vrai une fois la semaine lue ; faux si la lecture échoue (dit). */
+  const semainePrete = useCallback(async (fiche: string) => {
+    const lue = await semaineLue(fiche, !estSousCompteSociete(artisan))
+    if (!lue) signaler(ECHEC_HORAIRES)
+    return lue
+  }, [artisan, semaineLue])
 
   const toggleDayAvailability = useCallback(async (dayOfWeek: number, slotType: SlotType = 'rdv') => {
     const fiche = idFicheDocuments(artisan)
@@ -257,7 +274,7 @@ export function useAvailability(
     const currentlyActive = existing ? existing.is_available : creneauParDefaut(dayOfWeek, slotType).is_available
     await aLaSuite(`${dayOfWeek}-${slotType}`, async () => {
       const token = await jetonHoraires()
-      if (!token || !(await semaineLue(fiche, !estSousCompteSociete(artisan)))) return false
+      if (!token || !(await semainePrete(fiche))) return false
       const ecrit = await ecrireHoraires('/api/availability', token, 'POST', {
         artisan_id: fiche, day_of_week: dayOfWeek, slot_type: slotType, is_available: !currentlyActive,
       })
@@ -278,19 +295,19 @@ export function useAvailability(
       return true
     })
     setSavingAvail(false)
-  }, [artisan, availability, semaineLue, aLaSuite, poserJour, horairesARelire])
+  }, [artisan, availability, semainePrete, aLaSuite, poserJour, horairesARelire])
 
   /** Écrit l'heure sur le créneau de ce jour, créé s'il n'existe pas ; faux si rien n'est enregistré (dit). */
   const enregistrerHeure = useCallback(async (fiche: string, { jour, type, champ, heure }: Saisie) => {
     const token = await jetonHoraires()
-    if (!token || !(await semaineLue(fiche, !estSousCompteSociete(artisan)))) return false
+    if (!token || !(await semainePrete(fiche))) return false
     const duJour = plageDu(jour, type)
     if (!creneauxRef.current.some(duJour)) {
       // Pas de créneau connu ce jour-là : relu avant d'en créer un. S'il existe depuis, l'heure partirait avec l'autre
       // borne et l'ouverture par défaut, par-dessus celles du pro.
       const lus = await lireHoraires<typeof availability>(`/api/availability?artisan_id=${fiche}`)
       if (!lus) {
-        signalerLectureEnEchec()
+        signaler(ECHEC_HORAIRES)
         return false
       }
       poserJour(duJour, lus.filter(duJour))
@@ -309,7 +326,7 @@ export function useAvailability(
     if (existing) setAvailability(creneauxRef.current.map(a => a.id === existing.id ? { ...a, [champ]: heure } : a))
     else poserJour(duJour, [ecrit.corps.data])
     return true
-  }, [artisan, semaineLue, poserJour, setAvailability, creneauxRef, horairesARelire])
+  }, [semainePrete, poserJour, setAvailability, creneauxRef, horairesARelire])
 
   const updateAvailabilityTime = useCallback(async (jour: number, champ: 'start_time' | 'end_time', heure: string, type: SlotType = 'rdv') => {
     const fiche = idFicheDocuments(artisan)
@@ -331,10 +348,10 @@ export function useAvailability(
    * Relit les prestations par jour avant chaque écriture : elles s'écrivent d'un bloc, et Fixy, un autre appareil ou un
    * autre compte de la société a pu les changer depuis. Faux si la lecture échoue (dit).
    */
-  const relirePrestations = useCallback(async (fiche: string) => {
+  const relirePrestations = useCallback(async (fiche: string, siEchec: TexteDeRepli) => {
     const lues = await lireHoraires<Record<string, string[]>>(`/api/availability-services?artisan_id=${fiche}`)
     if (lues) setDayServices(lues)
-    else signalerLectureEnEchec()
+    else signaler(siEchec)
     return lues !== null
   }, [setDayServices])
 
@@ -342,7 +359,7 @@ export function useAvailability(
   const ecrirePrestations = useCallback((fiche: string, coche?: Coche) => aLaSuite('prestations', async () => {
     const enRoute = cochesRef.current
     if (coche && !enRoute.includes(coche)) return true // partie avec la précédente
-    const token = (await relirePrestations(fiche)) ? await jetonHoraires() : null
+    const token = (await relirePrestations(fiche, ECHEC_HORAIRES)) ? await jetonHoraires() : null
     const nouveau = avecCoches(reglageRef.current, enRoute)
     const ecrit = token
       ? await ecrireHoraires('/api/availability-services', token, 'POST', { artisan_id: fiche, dayServices: nouveau })
@@ -375,12 +392,13 @@ export function useAvailability(
     const fiche = idFicheDocuments(artisan)
     if (!artisan || !fiche) return false
     setSavingAvail(true)
-    // Ce qui est encore en route d'abord : « Sauvegardé » ne s'affiche qu'une fois tout enregistré. Un échec est déjà dit.
+    // Ce qui est encore en route d'abord, et la semaine par défaut si elle reste à créer : « Sauvegardé » ne s'affiche
+    // qu'une fois tout enregistré. Un échec est déjà dit.
     const enRoute = await Promise.all(ecrituresRef.current.values())
-    const sauvegarde = !enRoute.includes(false) && await ecrirePrestations(fiche)
+    const sauvegarde = !enRoute.includes(false) && await semainePrete(fiche) && await ecrirePrestations(fiche)
     setSavingAvail(false)
     return sauvegarde
-  }, [artisan, ecrirePrestations])
+  }, [artisan, semainePrete, ecrirePrestations])
 
   const loadCalendarData = useCallback(async (aid: string, amorcer = true) => {
     if (calendarDataLoadedRef.current) return
@@ -394,9 +412,11 @@ export function useAvailability(
       semaineLue(aid, amorcer),
       lireHoraires<typeof dayServices>(`/api/availability-services?artisan_id=${aid}`),
     ])
-    // Une lecture en échec se refait à la prochaine ouverture ; celle de la semaine est déjà dite.
-    if (lue && !prestations) signalerLectureEnEchec()
-    if (!lue || !prestations) calendarDataLoadedRef.current = false
+    // Une lecture en échec se dit, et se refait à la prochaine ouverture.
+    if (!lue || !prestations) {
+      signaler(ECHEC_LECTURE)
+      calendarDataLoadedRef.current = false
+    }
     // Relues entre-temps par un clic plus rapide que ce chargement, celles de l'écran sont plus récentes.
     if (prestations && reglageRef.current === reglageAvant) setDayServices(prestations)
     // Une réponse « dates seules » (session illisible ou non reconnue) n'est pas reportée : l'agenda garde les
@@ -405,6 +425,14 @@ export function useAvailability(
     const apiAbsences = absencesDetaillees(absRes?.data) || []
     return apiAbsences // Return absences so caller can update absences hook
   }, [semaineLue, setDayServices, reglageRef])
+
+  /** Fixy vient de changer la base : ce qui est affiché en est relu ; la prochaine ouverture et le prochain clic la relisent. */
+  const rafraichirHoraires = useCallback(async (fiche: string) => {
+    horairesARelire()
+    // Lues à leur tour dans la file des écritures ; en échec, « Sauvegarder », qui les relit, n'a rien perdu.
+    if (await lireSemaine(fiche, false)) await aLaSuite('prestations', () => relirePrestations(fiche, ECHEC_LECTURE).then(() => true))
+    else signaler(ECHEC_LECTURE)
+  }, [lireSemaine, aLaSuite, relirePrestations, horairesARelire])
 
   const getCalendarHours = useCallback((): string[] => {
     const activeSlots = availability.filter((a) => a.is_available)
@@ -431,12 +459,12 @@ export function useAvailability(
   }, [availability])
 
   return {
-    availability, setAvailability,
+    availability,
     dayServices, setDayServices,
     autoAccept, setAutoAccept,
     savingAvail,
     toggleAutoAccept, toggleDayAvailability,
     updateAvailabilityTime, toggleDayService, saveAllDayServices,
-    loadCalendarData, horairesARelire, getCalendarHours,
+    loadCalendarData, rafraichirHoraires, getCalendarHours,
   }
 }
