@@ -34,10 +34,15 @@ vi.mock('@/lib/administrateur-judiciaire/recharger', () => ({ rechargerPage: () 
 /**
  * Application factice : relève le nom de la base active au moment où son module est chargé. Simulée par vi.doMock dans
  * beforeEach, pour que ce relevé soit refait à chaque test (après vi.resetModules).
+ * Un seul vi.doMock de ce chemin par test : Vitest résout en parallèle les vi.doMock en file au prochain import, et le
+ * dernier revenu l'emporte (un second vi.doMock posé dans un test perdait parfois contre celui de beforeEach). Un test
+ * qui veut un chargement en échec renseigne `erreurAuChargement`.
  */
 let nomAuChargement: string | null = null
+let erreurAuChargement: Error | null = null
 const simulerApplication = () =>
   vi.doMock('@/components/administrateur-judiciaire/AdministrateurJudiciaireApp', async () => {
+    if (erreurAuChargement) throw erreurAuChargement
     const { nomBaseActive } = await import('@/lib/administrateur-judiciaire/db/base-active')
     nomAuChargement = nomBaseActive()
     return { default: () => <div data-testid="application" /> }
@@ -63,6 +68,7 @@ beforeEach(() => {
   rechargerPage.mockReset()
   desabonner.mockReset()
   nomAuChargement = null
+  erreurAuChargement = null
   simulerApplication()
   localStorage.clear()
 })
@@ -156,9 +162,7 @@ describe('échec qui ne vient pas de la vérification du compte', () => {
   it('application impossible à charger (morceau de code absent après une mise en ligne) : même message, rien d’autre qu’un nom dans le journal', async () => {
     getUser.mockResolvedValue(compte(COMPTE_A))
     const journal = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    vi.doMock('@/components/administrateur-judiciaire/AdministrateurJudiciaireApp', () => {
-      throw Object.assign(new Error('Loading chunk 12 failed'), { name: 'ChunkLoadError' })
-    })
+    erreurAuChargement = Object.assign(new Error('Loading chunk 12 failed'), { name: 'ChunkLoadError' })
     await monter()
     await attendre(() => expect(screen.getByRole('alert')).toHaveTextContent('L’application n’a pas pu être chargée'))
     expect(screen.getByRole('alert')).not.toHaveTextContent(/compte|réseau/i)
