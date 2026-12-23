@@ -15,7 +15,9 @@
  *   ChargeurApplication (GET /auth/v1/user, getUser) passe ; son pré-vol CORS est rendu par Playwright. Toute autre
  *   requête hors de 127.0.0.1:3100 est interrompue et notée. /api/user-storage et /api/devis/sync, appelés par l'amorçage
  *   de la synchronisation monté sur tout le site, reçoivent 401 ; tout autre appel /api/** est interrompu et noté (les
- *   écrans parcourus n'en font aucun). Seules erreurs de console admises : ces 401.
+ *   écrans parcourus n'en font aucun). Websockets, que page.route ne voit pas et que la CSP levée ne borne plus :
+ *   page.routeWebSocket les prend tous, chacun est noté « WS <adresse> » (sans sa requête) parmi les requêtes tierces et
+ *   fermé sans joindre de serveur (aucun n'est attendu). Seules erreurs de console admises : ces 401.
  * - Après chaque test : aucune requête tierce, aucun appel d'API imprévu, aucune erreur de page ni de console non admise,
  *   et le relevé du faux serveur vide (une requête qu'il n'attendait pas fait échouer le test).
  * - Aucune donnée semée par script : tout se saisit à l'écran, comme le ferait le gestionnaire.
@@ -92,6 +94,12 @@ export const test = base.extend<Options & { releveFauxServeur: void }>({
       }
       notes.apiImprevues.push(`${requete.method()} ${url.origin}${chemin}`)
       return route.abort()
+    })
+    // Websockets, que page.route ne voit pas : aucun n'est attendu, chacun est noté puis fermé sans joindre de serveur.
+    await page.routeWebSocket(/.*/, (ws) => {
+      const url = new URL(ws.url())
+      notes.tierces.push(`WS ${url.origin}${url.pathname}`)
+      return ws.close()
     })
 
     // La clé est passée en argument : le script tourne dans la page, où les imports des fixtures n'existent pas.

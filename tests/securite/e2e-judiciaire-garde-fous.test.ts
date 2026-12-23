@@ -29,7 +29,8 @@
  *   du module, CSP de production inchangée ; vers le faux serveur, seul l'appel getUser du navigateur passe le filet, avec
  *   CORS pour l'origine des parcours seulement. Contrepartie, écrite dans la config et dans testing.md : Chromium n'applique
  *   plus la CSP et n'en signale aucune violation, ces parcours ne les détectent donc plus. Plus aucun motif de CSP n'est
- *   admis en console (sans effet tant que l'option reste posée).
+ *   admis en console (sans effet tant que l'option reste posée). Websockets, que page.route ne voit pas et que la CSP
+ *   levée ne borne plus : page.routeWebSocket les note tous parmi les requêtes tierces et les ferme.
  */
 import { createServerClient } from '@supabase/ssr'
 import { spawnSync } from 'child_process'
@@ -530,6 +531,21 @@ describe('fixtures communes (e2e-judiciaire/fixtures.ts)', () => {
     expect(source).toMatch(
       /url\.origin === ORIGINE_FAUX_SERVEUR && REQUETES_NAVIGATEUR_FAUX_SERVEUR\.has\(`\$\{requete\.method\(\)\} \$\{url\.pathname\}`\)\) return route\.continue\(\)/,
     )
+  })
+
+  it('websockets dans le filet (page.route ne les voit pas, bypassCSP lève connect-src) : chacun noté « WS <adresse> » et fermé', () => {
+    // Tous les websockets, sans en joindre aucun serveur (jamais connectToServer) : l'adresse est notée sans sa requête.
+    expect(source).toMatch(
+      /await page\.routeWebSocket\(\/\.\*\/, \(ws\) => \{\n\s+const url = new URL\(ws\.url\(\)\)\n\s+notes\.tierces\.push\(`WS \$\{url\.origin\}\$\{url\.pathname\}`\)\n\s+return ws\.close\(\)\n\s+\}\)/,
+    )
+    expect(source).not.toContain('connectToServer')
+    // Enregistré avant la page, comme le filet des requêtes.
+    expect(source.indexOf('page.routeWebSocket(')).toBeLessThan(source.indexOf('await utiliser(page)'))
+    // L'en-tête des fixtures le dit ; l'ancien constat (« Playwright n'intercepte pas les websockets ») n'est plus écrit.
+    expect(source.slice(0, source.indexOf('\nimport '))).toContain('page.routeWebSocket')
+    for (const texte of [...fichiersE2e.map(texteE2e), lire('.claude/rules/testing.md'), lire('playwright.judiciaire.config.ts')])
+      expect(texte).not.toMatch(/n.intercepte pas les websockets/i)
+    expect(lire('.claude/rules/testing.md')).toContain('websockets compris')
   })
 
   it('plus aucun motif de CSP admis en console (sans effet tant que bypassCSP est posé : Chromium ne signale alors aucune violation)', () => {
