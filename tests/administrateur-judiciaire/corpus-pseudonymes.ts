@@ -1125,6 +1125,10 @@ export const FICHES_SANS_INDICE: ReadonlyArray<{ fiche: string; mot: string; quo
   { fiche: 'Martin RUE', mot: 'Martin', quoi: 'local côté rue' },
   { fiche: 'Martin Jardin', mot: 'Martin', quoi: 'mot de métier (un local) après un prénom courant' },
   { fiche: 'Martin XKZ', mot: 'Martin', quoi: 'sigle inconnu de trois lettres en capitales' },
+  // Mentions d'occupation écrites en L7 comme partant encore (mesure du 23/12/2026), reprises après M-B.
+  { fiche: 'Martin RESIDENT', mot: 'Martin', quoi: 'occupant résident' },
+  { fiche: 'Martin EXPLOITANT', mot: 'Martin', quoi: 'exploitant d’un local commercial' },
+  { fiche: 'Martin preneur', mot: 'Martin', quoi: 'preneur d’un bail' },
 ]
 
 /**

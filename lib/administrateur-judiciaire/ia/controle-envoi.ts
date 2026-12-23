@@ -584,7 +584,8 @@ const MOTS_DE_LOT: ReadonlySet<string> = new Set('lot lots bat bt batiment appt 
  * succession, d'une indivision ou d'une famille, locaux (contrôle adverse du 23/12/2026 : la liste close laissait partir
  * « Martin » de « Martin CURATELLE », « Martin HERITIER », « Martin PARKING ») ; reprise du contrôle adverse (M-B) : plis
  * revenus, décès, ventes, impayés, situation et rang dans la famille, côté d'un local (« Martin NPAI », « Martin DCD »,
- * « Martin indivis », « Martin aîné », « Martin RUE »).
+ * « Martin indivis », « Martin aîné », « Martin RUE ») ; mentions d'occupation écrites en L7 comme partant encore
+ * (« Martin RESIDENT », « Martin EXPLOITANT », « Martin PRENEUR »).
  */
 const AUTRES_MENTIONS = `usufruitier usufruitiere usufruit decede decedee defunt defunte veuf tutelle curatelle sauvegarde tuteur tutrice curateur
   curatrice protege protegee mineur mineure majeur majeure heritier heritiere legataire donataire ayant droit indivisaire coindivisaire beneficiaire
@@ -592,7 +593,7 @@ const AUTRES_MENTIONS = `usufruitier usufruitiere usufruit decede decedee defunt
   terrasse studio duplex bureau entrepot remise emplacement place logement maison pavillon chambre niveau porte aile bloc entree cage rdc
   npai pnd dcd indivis hoirie feu vendu vendue ancien ancienne nouveau nouvelle impaye contentieux divorce divorcee separe separee associe associee
   aine ainee cadet cadette junior senior bis ter absent absente parti partie represente representee copro acheteur acheteuse membre villa procedure
-  reserve gauche droite face fond cour rue`.split(/\s+/)
+  reserve gauche droite face fond cour rue resident residente exploitant exploitante preneur preneuse`.split(/\s+/)
 
 /** Un mot et son pluriel (« usufruitiers », « bureaux ») : une fiche écrit aussi la mention d'un couple ou d'une indivision. */
 const auPluriel = (mot: string): string[] => [mot, /[sxz]$/.test(mot) ? mot : `${mot}${/eau$/.test(mot) ? 'x' : 's'}`]
