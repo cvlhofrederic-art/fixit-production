@@ -7,20 +7,25 @@
  * - l'avis commencé pour une intervention, puis annulé, se retrouvait dans celui de la suivante ;
  * - un « 0 » isolé suivait le nom d'un pro sans avis et, sur téléphone, l'onglet Messages ;
  * - sous /pt, « Historique » et « Voir tout » restaient en français.
+ * Relevé du 23/12/2026 : un avis refusé par le serveur passait pour envoyé, et son texte était perdu.
  * Données fictives.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { RappelAuth } from '../helpers/simulations-dashboard'
 
-const mocks = vi.hoisted(() => ({ rappels: [] as RappelAuth[], order: vi.fn() }))
+const mocks = vi.hoisted(() => ({ rappels: [] as RappelAuth[], order: vi.fn(), toastError: vi.fn() }))
 
 vi.mock('@/lib/supabase', async () => (await import('../helpers/simulations-dashboard')).moduleSupabaseSimule({
-  auth: { getUser: async () => ({ data: { user: { id: 'client-1', email: 'client@example.com', app_metadata: { role: 'client' }, user_metadata: {} } }, error: null }) },
+  auth: {
+    getUser: async () => ({ data: { user: { id: 'client-1', email: 'client@example.com', app_metadata: { role: 'client' }, user_metadata: {} } }, error: null }),
+    getSession: async () => ({ data: { session: { access_token: 'jeton' } } }),
+  },
   rappels: mocks.rappels,
   from: () => ({ select: () => ({ eq: () => ({ order: mocks.order }) }) }),
 }))
 vi.mock('@/lib/auth/jeton-acces', () => ({ jetonAcces: vi.fn(async () => 'jeton') }))
+vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }))
 vi.mock('next/navigation', async () => (await import('../helpers/simulations-dashboard')).moduleNavigationSimule('/fr/client/dashboard/'))
 vi.mock('@/components/chat/FixyChatGeneric', () => ({ default: () => null }))
 
@@ -52,6 +57,8 @@ async function ouvrirHistorique(...interventions: ReturnType<typeof intervention
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${AUJOURDHUI}T12:00:00Z`) })
   mocks.rappels.length = 0
+  mocks.toastError.mockClear()
+  localStorage.clear()
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({ data: [] })))
   vi.stubGlobal('scrollTo', vi.fn())
 })
@@ -100,6 +107,62 @@ it('avis annulé : la fenêtre de l’intervention suivante s’ouvre vide', asy
   fireEvent.click(within(seconde).getByRole('button', { name: 'Laisser un avis' }))
   expect(screen.getByPlaceholderText('Décrivez votre expérience...')).toHaveValue('')
   expect(screen.getByText('Très satisfait')).toBeInTheDocument()
+})
+
+describe('envoi d’un avis', () => {
+  /** Donne son avis sur la première intervention ; le serveur répond `reponse`. */
+  async function donnerSonAvis(reponse: () => Promise<Response>) {
+    const [carte] = await ouvrirHistorique(intervention('r1', 'Peinture murs', 100))
+    fireEvent.click(within(carte).getByRole('button', { name: 'Laisser un avis' }))
+    fireEvent.change(screen.getByPlaceholderText('Décrivez votre expérience...'), { target: { value: 'Travail soigné' } })
+    vi.stubGlobal('fetch', vi.fn(reponse))
+    fireEvent.click(screen.getByRole('button', { name: 'Envoyer' }))
+    return carte
+  }
+
+  it.each([
+    ['panne du serveur', async () => Response.json({}, { status: 500 }), 'Impossible d\'envoyer la notation. Veuillez réessayer.'],
+    ['session expirée', async () => Response.json({}, { status: 401 }), 'Session expirée. Reconnectez-vous.'],
+    ['trop d’envois', async () => Response.json({}, { status: 429 }), 'Trop de demandes en peu de temps. Patientez une minute, puis réessayez.'],
+    ['réseau coupé', async () => { throw new TypeError('Failed to fetch') }, 'Connexion au serveur impossible. Vérifiez votre réseau et réessayez.'],
+    ['avis déjà donné depuis un autre appareil', async () => Response.json({}, { status: 409 }), 'Vous avez déjà donné votre avis sur cette intervention.'],
+  ])('%s : l’échec est dit, la fenêtre et le texte restent', async (_cas, reponse, message) => {
+    await donnerSonAvis(reponse)
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith(message))
+    expect(screen.getByPlaceholderText('Décrivez votre expérience...')).toHaveValue('Travail soigné')
+    expect(screen.getByRole('button', { name: 'Envoyer' })).toBeEnabled()
+  })
+
+  it('accepté : la fenêtre se ferme et la note remplace le bouton', async () => {
+    const carte = await donnerSonAvis(async () => Response.json({ success: true }, { status: 201 }))
+    await waitFor(() => expect(screen.queryByPlaceholderText('Décrivez votre expérience...')).toBeNull())
+    expect(within(carte).getByText(/⭐⭐⭐⭐⭐/)).toBeInTheDocument()
+    expect(within(carte).queryByRole('button', { name: 'Laisser un avis' })).toBeNull()
+    expect(mocks.toastError).not.toHaveBeenCalled()
+  })
+
+  it('accepté après l’ouverture d’un autre avis : la fenêtre ouverte et son texte restent', async () => {
+    const [premiere, seconde] = await ouvrirHistorique(intervention('r1', 'Peinture murs', 100), intervention('r2', 'Pose de parquet', 250))
+    let accepter: (reponse: Response) => void = () => {}
+    fireEvent.click(within(premiere).getByRole('button', { name: 'Laisser un avis' }))
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resoudre) => { accepter = resoudre })))
+    fireEvent.click(screen.getByRole('button', { name: 'Envoyer' }))
+    await waitFor(() => expect(fetch).toHaveBeenCalled())
+    fireEvent.click(screen.getByRole('button', { name: 'Annuler' }))
+    fireEvent.click(within(seconde).getByRole('button', { name: 'Laisser un avis' }))
+    fireEvent.change(screen.getByPlaceholderText('Décrivez votre expérience...'), { target: { value: 'Pose soignée' } })
+
+    accepter(Response.json({ success: true }, { status: 201 }))
+    expect(await within(premiere).findByText(/⭐⭐⭐⭐⭐/)).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('Décrivez votre expérience...')).toHaveValue('Pose soignée')
+  })
+
+  // Au-delà, le serveur le refuse.
+  it('le commentaire s’arrête à 2 000 caractères', async () => {
+    const [carte] = await ouvrirHistorique(intervention('r1', 'Peinture murs', 100))
+    fireEvent.click(within(carte).getByRole('button', { name: 'Laisser un avis' }))
+    expect(screen.getByPlaceholderText('Décrivez votre expérience...')).toHaveAttribute('maxlength', '2000')
+  })
 })
 
 it('sous /pt, l’accueil nomme l’historique et son lien en portugais', async () => {
