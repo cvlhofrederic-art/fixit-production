@@ -4928,7 +4928,7 @@
     },
     "info": {
       "reminder": "Vous recevrez un rappel avant votre rendez-vous.",
-      "contact30min": "L'artisan vous contactera dans les 30 minutes.",
+      "reponse48h": "L'artisan a 48 h pour vous répondre, à compter de votre demande.",
       "cancelWarning": "En cas d'annulation tardive, des frais peuvent s'appliquer."
     },
     "print": "Imprimer"
