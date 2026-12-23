@@ -111,7 +111,7 @@ export default function HomeSection({
   const monthYear = now.toLocaleDateString(dateLocale, { month: 'long', year: 'numeric' })
 
   // Today's bookings for agenda
-  const todayStr = now.toISOString().split('T')[0]
+  const todayStr = jourLocal(now)
   const todayBookings = bookings.filter(b => b.booking_date === todayStr)
 
   // Conversion rate
