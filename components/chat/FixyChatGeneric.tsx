@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from 'react'
 import { Send, X } from 'lucide-react'
 import { FixyAvatar } from '@/components/common/RobotAvatars'
 import { useLocale } from '@/lib/i18n/context'
+import { cleDate } from '@/lib/agenda/dates'
 
 type Message = {
   id: string
@@ -297,7 +298,7 @@ export default function FixyChatGeneric({ role, userName, context, getAuthToken 
         body: JSON.stringify({
           message: text.trim(),
           role,
-          context: { userName: userName || '', ...context },
+          context: { aujourdhui: cleDate(new Date()), userName: userName || '', ...context },
           conversation_history: conversationRef.current.slice(-10),
           locale,
           stream: true,
