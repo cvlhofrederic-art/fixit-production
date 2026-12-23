@@ -236,6 +236,9 @@ function ConfirmationContent() {
   // Refusée par le professionnel ou annulée par le client : ni confirmée, ni rappel à venir.
   const annulee = booking.status === 'cancelled'
   const titres: Record<string, string> = { pending: 'confirmation.pending.title', cancelled: 'confirmation.cancelled.title' }
+  // Délai donné au professionnel dans sa notification : annoncé s'il finit avant le rendez-vous.
+  const finDuDelai = new Date(booking.created_at).getTime() + 48 * 3_600_000
+  const delaiAnnonce = enAttente && finDuDelai < new Date(`${booking.booking_date}T${booking.booking_time}`).getTime()
   const initials = artisan ? getArtisanInitials(artisan.company_name || '') : '?'
   const duration = booking.duration_minutes || 60
   const startTime = formatTime(booking.booking_time)
@@ -448,9 +451,11 @@ function ConfirmationContent() {
                 <p className="text-blue-800">
                   {'🔔'} <strong>{t('confirmation.info.reminder')}</strong>
                 </p>
-                <p className="text-blue-700">
-                  {'📱'} {t('confirmation.info.contact30min')}
-                </p>
+                {delaiAnnonce && (
+                  <p className="text-blue-700">
+                    {'📱'} {t('confirmation.info.reponse48h')}
+                  </p>
+                )}
                 <p className="text-amber-700">
                   {'⚠️'} {t('confirmation.info.cancelWarning')}
                 </p>

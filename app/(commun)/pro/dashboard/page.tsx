@@ -252,7 +252,7 @@ function DashboardPage() {
   const { absences, setAbsences, showAbsenceModal, setShowAbsenceModal, newAbsence, setNewAbsence, createAbsence, deleteAbsence, isDateAbsent } = absHook
 
   const availHook = useAvailability(artisan, setArtisan)
-  const { availability, setAvailability, dayServices, setDayServices, autoAccept, setAutoAccept, savingAvail, toggleAutoAccept, toggleDayAvailability, updateAvailabilityTime, toggleDayService, loadCalendarData, getCalendarHours } = availHook
+  const { availability, dayServices, setDayServices, autoAccept, setAutoAccept, savingAvail, toggleAutoAccept, toggleDayAvailability, updateAvailabilityTime, toggleDayService, loadCalendarData, rafraichirHoraires, getCalendarHours } = availHook
 
   const bkHook = useBookings(artisan, services, isPt)
   const {
@@ -314,7 +314,7 @@ function DashboardPage() {
   const calHook = useCalendar(bookings, availability, dateFmtLocale, t)
   const { calendarView, setCalendarView, selectedDay, setSelectedDay, getBookingsForDate, getWorkingWeekDates, getCalendarTitle, navigateCalendar, getMonthDays } = calHook
 
-  const setHook = useSettings(artisan, setArtisan, dayServices, isPt, t)
+  const setHook = useSettings(artisan, setArtisan, isPt, t)
   const { settingsForm, setSettingsForm, savingSettings, profilePhotoFile, setProfilePhotoFile, profilePhotoPreview, setProfilePhotoPreview, profilePhotoUploading, setProfilePhotoUploading, uploadMsg, setUploadMsg, saveSettings, uploadDocument, initSettingsForm } = setHook
 
   // ── Modules config ──
@@ -382,6 +382,8 @@ function DashboardPage() {
 
   // ══════════ AUTH INIT + DATA LOAD ══════════
   const isMountedRef = useRef(true)
+  /** Relectures demandées par Fixy : numéro de la dernière lancée, et de la dernière affichée. */
+  const relecturesRef = useRef({ lancee: 0, affichee: 0 })
   useEffect(() => {
     isMountedRef.current = true
     let didLoad = false
@@ -509,7 +511,7 @@ function DashboardPage() {
       // « Mon profil » part de la fiche de la société, comme pour le gérant. Sans cela le formulaire restait vide, sans
       // valeurs de référence, et son premier enregistrement aurait effacé nom, coordonnées et mentions légales de la
       // fiche. Aucune adresse de connexion en repli : celle du salarié n'est pas celle de l'entreprise.
-      initSettingsForm(ficheSociete, '', role)
+      initSettingsForm(ficheSociete, '')
       // État de l'interrupteur « Validation automatique » : celui de la société (absent de la fiche d'en-tête d'un
       // salarié de terrain, qui ne peut de toute façon pas le changer).
       setAutoAccept(!!(ficheSociete as { auto_accept?: unknown }).auto_accept)
@@ -575,7 +577,7 @@ function DashboardPage() {
     }
     setArtisan(artisanData)
     supabase.from('profiles_artisan').update({ last_seen_at: new Date().toISOString() }).eq('id', artisanData.id).then()
-    initSettingsForm(artisanData, user.email || '', role)
+    initSettingsForm(artisanData, user.email || '')
     if (artisanData.auto_accept !== undefined) setAutoAccept(!!artisanData.auto_accept)
 
     const aid = artisanData.id
@@ -1945,27 +1947,30 @@ function DashboardPage() {
           avatarFixy={orgRole === 'pro_societe' ? AVATARS_AGENTS_BTP.fixy : undefined}
           onDataRefresh={async () => {
             // Refresh all data after Fixy executes server-side actions
-            const [availRes, svcRes, bkRes, dsRes, absRes] = await Promise.all([
-              // Créneaux, prestations par jour et absences : ceux de la fiche affichée (la société pour un compte invité).
-              // Sans cache : le navigateur rendait les horaires d'avant le changement que Fixy vient de faire.
-              fetch(`/api/availability?artisan_id=${ficheAgenda ?? artisan.id}`, { cache: 'no-store' }),
+            const numero = ++relecturesRef.current.lancee
+            // Créneaux, prestations par jour et absences : ceux de la fiche affichée (la société pour un compte invité).
+            void rafraichirHoraires(ficheAgenda ?? artisan.id)
+            const [svcRes, bkRes, absRes, ficheRes] = await Promise.all([
               supabase.from('services').select('*').eq('artisan_id', artisan.id).order('created_at'),
               // Historique complet (paginé, borné) — parité avec le chargement
               // initial, sinon le refresh Fixy re-tronquerait CA/compteurs.
               fetchAllBookings(supabase, artisan.id),
-              fetch(`/api/availability-services?artisan_id=${ficheAgenda ?? artisan.id}`),
               // Avec la session : le motif et le libellé des absences ne sont rendus qu'au propriétaire de la fiche.
               lireAbsencesArtisan(ficheAgenda ?? artisan.id),
+              supabase.from('profiles_artisan').select(SELECT_PROPRE_FICHE).eq('id', artisan.id).single(),
             ])
-            const availJson = await availRes.json()
-            setAvailability(availJson.data || [])
+            // Finie après une plus récente, celle-ci remettrait ce que Fixy vient de supprimer.
+            if (numero < relecturesRef.current.affichee) return
+            relecturesRef.current.affichee = numero
             if (svcRes.data) setServices(svcRes.data)
             if (bkRes.data) setBookings(bkRes.data)
-            try {
-              const dsJson = await dsRes.json()
-              // La route rend { data } : `dayServices` n'y a jamais figuré, les prestations par jour n'étaient pas relues.
-              if (dsJson.data) setDayServices(dsJson.data)
-            } catch { toast.error('Erreur lors du chargement des disponibilités') }
+            // Présentation, nom ou rayon changés par Fixy : « Mon profil » les montre, au lieu de ceux de l'ouverture. Le nom
+            // vaut aussi pour l'en-tête, les devis et les factures.
+            const fiche = ficheRes.data
+            if (fiche) {
+              initSettingsForm(fiche, '')
+              setArtisan(prev => prev && prev.company_name !== fiche.company_name ? { ...prev, company_name: fiche.company_name } : prev)
+            }
             try {
               const absJson = await absRes.json()
               // Une réponse « dates seules » (session illisible ou non reconnue) ne remplace pas les absences affichées.

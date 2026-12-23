@@ -4934,7 +4934,7 @@
     },
     "info": {
       "reminder": "Receberá um lembrete antes da sua marcação.",
-      "contact30min": "O profissional irá contactá-lo nos próximos 30 minutos.",
+      "reponse48h": "O profissional tem 48 h para lhe responder, a contar do seu pedido.",
       "cancelWarning": "Em caso de cancelamento tardio, podem aplicar-se custos."
     },
     "print": "Imprimir"

@@ -8,8 +8,11 @@ const EMAIL = /Email:\s*((?:[^|.\s]|\.[^|\s])*)\.?/i
 
 export function coordonneesDeLaNote(note: string | null | undefined) {
   const texte = note || ''
-  // Le nom va jusqu'au « | » (« M. Exemple ») ; dans une note sans « | », au premier point.
-  const nom = texte.includes('|') ? /Client:\s*([^|\n]+)/i : /Client:\s*([^.\n]+)\.?/i
+  // Le nom va jusqu'au « | » ; dans une note sans « | », au premier point, sauf après une civilité ou une initiale en tête.
+  // « Client: » a toujours sa majuscule : « digicode du client: 12A4 » est une phrase.
+  const nom = texte.includes('|')
+    ? /Client:\s*([^|\n]+)/
+    : /Client:\s*((?:-?(?:Mr|Mme|Mlle|Sr|Sra|Dr|Dra|[A-Z])\. ?)*[^.\n]+)\.?/
   const lire = (motif: RegExp) => {
     const valeur = motif.exec(texte)?.[1].trim() ?? ''
     return valeur === '-' || valeur === 'N/C' ? '' : valeur // écrit quand le client n'en donne pas

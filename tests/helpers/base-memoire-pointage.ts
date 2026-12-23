@@ -52,6 +52,7 @@ export function requete(table: string) {
   let valeur: Ligne = {}
   let limite = Number.POSITIVE_INFINITY
   let avecLiaison = false
+  let lignesDemandees = false
   const lignes = () => (etat.tables[table] ??= [])
   const correspondantes = () => lignes().filter(l => filtres.every(f => f.test(l)))
 
@@ -138,7 +139,7 @@ export function requete(table: string) {
   }
 
   const b: Record<string, unknown> = {}
-  b.select = (colonnes?: string) => { if (colonnes?.includes('equipe_membres_btp')) avecLiaison = true; return b }
+  b.select = (colonnes?: string) => { lignesDemandees = true; if (colonnes?.includes('equipe_membres_btp')) avecLiaison = true; return b }
   b.eq = (c: string, v: unknown) => { filtres.push({ texte: `${c}=${String(v)}`, test: l => l[c] === v, colonne: c }); return b }
   b.in = (c: string, v: unknown[]) => { filtres.push({ texte: `${c} in (${v.map(String).join(',')})`, test: l => v.includes(l[c]), colonne: c }); return b }
   b.is = (c: string, v: unknown) => { filtres.push({ texte: `${c} is ${String(v)}`, test: l => (l[c] ?? null) === v, colonne: c }); return b }
@@ -172,7 +173,9 @@ export function requete(table: string) {
     const r = uneAuPlus()
     return { data: Array.isArray(r.data) ? (r.data[0] ?? null) : r.data, error: r.error }
   }
-  b.then = (ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) => Promise.resolve(executer()).then(ok, ko)
+  // Comme la vraie base : une écriture ne rend ses lignes que si select() les demande.
+  b.then = (ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) =>
+    Promise.resolve(executer()).then(r => (lignesDemandees ? r : { ...r, data: null })).then(ok, ko)
   return b
 }
 
