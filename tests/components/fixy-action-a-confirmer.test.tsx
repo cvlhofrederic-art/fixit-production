@@ -13,8 +13,10 @@ vi.mock('sonner', async () => (await import('../helpers/mocks-formulaires-devis'
 vi.mock('@/lib/fetch-authentifie', () => ({
   fetchAuthentifie: vi.fn(async (url: string) => Response.json(url.startsWith('/api/fixy-ai') ? etat.reponse : { clients: [] })),
 }))
+vi.mock('@/lib/supabase-server', () => ({ supabaseAdmin: {} }))
 
 import type { ComponentProps } from 'react'
+import { TOOLS } from '@/app/api/fixy-ai/tools'
 import AiChatBot from '@/components/chat/AiChatBot'
 import { fetchAuthentifie } from '@/lib/fetch-authentifie'
 import type { Artisan } from '@/lib/types'
@@ -130,6 +132,47 @@ describe('Fixy : ce que le modèle sait de sa réponse précédente', () => {
     await dire('ferme le samedi', { response: 'Samedi fermé ✅', actions_executed: [SAMEDI_FERME] })
     await dire('merci', { response: 'Avec plaisir', actions_executed: [] })
     expect(demandeEnvoyee().conversation_history[1].content).toBe('Samedi fermé ✅')
+  })
+})
+
+// Elles citaient l'outil : « ✓ create rdv », « ✗ update service », en anglais pour les deux marchés.
+describe('Fixy : pastilles de résultat, dans la langue de l’écran', () => {
+  /** Pastilles affichées sous une réponse qui rend ces actions : leur texte, puis leur infobulle entre parenthèses. */
+  async function pastilles(locale: string, actions_executed: Array<{ tool?: string; result: string; detail?: string }>) {
+    etat.locale = locale
+    await ouvrirFixy()
+    await dire('fais-le', { response: 'Voici', actions_executed })
+    const textes = Array.from(document.querySelectorAll<HTMLElement>('.bot-action'), p => p.textContent + (p.title && ` (${p.title})`))
+    cleanup()
+    return textes
+  }
+
+  it.each([
+    ['fr', ['✓ Rendez-vous créé', '✓ Profil modifié', '✗ Rendez-vous non créé', '✗ Prestation non modifiée (80 €)']],
+    ['pt', ['✓ Marcação criada', '✓ Perfil alterado', '✗ Marcação não criada', '✗ Serviço não alterado (80 €)']],
+  ])('%s : ce qui est fait, et ce qui ne l’est pas', async (locale, attendues) => {
+    expect(await pastilles(locale, [
+      { tool: 'create_rdv', result: 'success' }, { tool: 'update_profile', result: 'success' },
+      { tool: 'create_rdv', result: 'error' }, { tool: 'update_service', result: 'error', detail: '80 €' },
+    ])).toEqual(attendues)
+  })
+
+  // Le modèle invente parfois une action, ou en oublie le nom (l'écran plantait) : la route les rend en échec, et son
+  // détail cite le nom.
+  it.each([
+    ['fr', '✗ Action non effectuée'],
+    ['pt', '✗ Ação não efetuada'],
+  ])('%s : action inconnue ou sans nom, jamais son nom technique', async (locale, attendue) => {
+    expect(await pastilles(locale, [{ tool: 'create_client', result: 'error', detail: 'Outil "create_client" inconnu' }])).toEqual([attendue])
+    expect(await pastilles(locale, [{ result: 'error', detail: 'Outil "undefined" inconnu' }])).toEqual([attendue])
+  })
+
+  it('chaque action de tools.ts a son libellé, en français et en portugais', async () => {
+    const outils = Object.keys(TOOLS)
+    const actions = [...outils, 'sans_libelle'].map(tool => ({ tool, result: 'success' }))
+    const fr = await pastilles('fr', actions)
+    const pt = await pastilles('pt', actions)
+    expect(outils.filter((_, i) => fr[i] === fr.at(-1) || pt[i] === pt.at(-1) || fr[i] === pt[i])).toEqual([])
   })
 })
 

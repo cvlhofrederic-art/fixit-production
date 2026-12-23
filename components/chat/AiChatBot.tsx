@@ -31,6 +31,51 @@ const REPONSES_NON: Record<LangueMessage, readonly string[]> = {
   pt: ['não', 'nao', 'n', 'no', 'cancela', 'cancelar', 'cancelo'],
 }
 
+// Pastille d'une action exécutée : [sujet, ce qui est fait], pour chaque action de app/api/fixy-ai/tools.ts. En échec,
+// « non » ou « não » se place entre les deux : « ✗ Prestation non modifiée ».
+type LibelleAction = Record<LangueMessage, readonly [sujet: string, fait: string]>
+const LIBELLES_ACTIONS: Record<string, LibelleAction> = {
+  list_availability: { fr: ['Disponibilités', 'consultées'], pt: ['Disponibilidades', 'consultadas'] },
+  set_day_availability: { fr: ['Jours d’ouverture', 'modifiés'], pt: ['Dias de abertura', 'alterados'] },
+  update_availability_hours: { fr: ['Horaires', 'modifiés'], pt: ['Horários', 'alterados'] },
+  list_services: { fr: ['Prestations', 'consultées'], pt: ['Serviços', 'consultados'] },
+  toggle_service_active: { fr: ['Statut des prestations', 'modifié'], pt: ['Estado dos serviços', 'alterado'] },
+  create_service: { fr: ['Prestation', 'créée'], pt: ['Serviço', 'criado'] },
+  update_service: { fr: ['Prestation', 'modifiée'], pt: ['Serviço', 'alterado'] },
+  delete_service: { fr: ['Prestation', 'supprimée'], pt: ['Serviço', 'eliminado'] },
+  link_services_to_days: { fr: ['Jours des prestations', 'modifiés'], pt: ['Dias dos serviços', 'alterados'] },
+  list_bookings: { fr: ['Rendez-vous', 'consultés'], pt: ['Marcações', 'consultadas'] },
+  confirm_booking: { fr: ['Rendez-vous', 'confirmé'], pt: ['Marcação', 'confirmada'] },
+  cancel_booking: { fr: ['Rendez-vous', 'annulé'], pt: ['Marcação', 'cancelada'] },
+  reschedule_booking: { fr: ['Rendez-vous', 'déplacé'], pt: ['Marcação', 'reagendada'] },
+  create_rdv: { fr: ['Rendez-vous', 'créé'], pt: ['Marcação', 'criada'] },
+  update_profile: { fr: ['Profil', 'modifié'], pt: ['Perfil', 'alterado'] },
+  list_clients: { fr: ['Liste des clients', 'consultée'], pt: ['Lista de clientes', 'consultada'] },
+  get_client_details: { fr: ['Recherche client', 'effectuée'], pt: ['Pesquisa de cliente', 'efetuada'] },
+  list_booking_messages: { fr: ['Messages', 'consultés'], pt: ['Mensagens', 'consultadas'] },
+  send_booking_message: { fr: ['Message', 'envoyé'], pt: ['Mensagem', 'enviada'] },
+  get_booking_detail: { fr: ['Rendez-vous', 'consulté'], pt: ['Marcação', 'consultada'] },
+  get_revenue_summary: { fr: ['Revenus', 'consultés'], pt: ['Receitas', 'consultadas'] },
+  get_quarterly_data: { fr: ['Revenus trimestriels', 'consultés'], pt: ['Receitas trimestrais', 'consultadas'] },
+  get_company_info: { fr: ['Infos entreprise', 'consultées'], pt: ['Dados da empresa', 'consultados'] },
+  update_settings: { fr: ['Paramètres', 'modifiés'], pt: ['Definições', 'alteradas'] },
+  navigate_to: { fr: ['Page', 'ouverte'], pt: ['Página', 'aberta'] },
+  create_absence: { fr: ['Absence', 'ajoutée'], pt: ['Ausência', 'adicionada'] },
+  list_absences: { fr: ['Absences', 'consultées'], pt: ['Ausências', 'consultadas'] },
+  delete_absence: { fr: ['Absence', 'supprimée'], pt: ['Ausência', 'eliminada'] },
+  create_devis: { fr: ['Devis', 'préparé'], pt: ['Orçamento', 'preparado'] },
+  create_facture: { fr: ['Facture', 'préparée'], pt: ['Fatura', 'preparada'] },
+  create_rapport: { fr: ['Rapport', 'préparé'], pt: ['Relatório', 'preparado'] },
+}
+// Action inconnue (le modèle en invente) : jamais son nom technique. Son détail le cite : pas d'infobulle.
+const ACTION_SANS_LIBELLE: LibelleAction = { fr: ['Action', 'effectuée'], pt: ['Ação', 'efetuada'] }
+
+function libelleAction(outil: string, reussie: boolean, langue: LangueMessage): string {
+  const [sujet, fait] = (LIBELLES_ACTIONS[outil] ?? ACTION_SANS_LIBELLE)[langue]
+  if (reussie) return `${sujet} ${fait}`
+  return `${sujet} ${langue === 'pt' ? 'não' : 'non'} ${fait}`
+}
+
 type DocumentPreview = {
   type: 'devis' | 'facture' | 'rapport'
   clientName: string
@@ -988,9 +1033,9 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
                               ? 'bg-green-100 text-green-700'
                               : 'bg-red-100 text-red-700'
                           }`}
-                          title={a.detail}
+                          title={LIBELLES_ACTIONS[a.tool] && a.detail}
                         >
-                          {a.result === 'success' ? '✓' : '✗'} {a.tool.replace(/_/g, ' ')}
+                          {a.result === 'success' ? '✓' : '✗'} {libelleAction(a.tool, a.result === 'success', locale === 'pt' ? 'pt' : 'fr')}
                         </span>
                       ))}
                     </div>
