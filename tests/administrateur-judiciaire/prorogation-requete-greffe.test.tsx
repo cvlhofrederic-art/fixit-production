@@ -1,7 +1,7 @@
 import './fuseau-paris'
 import 'fake-indexeddb/auto'
 import { etat, mandatDe, monterEcranMissions, utiliserBaseDemoNeuve } from './aide-prorogation'
-import { screen } from '@testing-library/react'
+import { cleanup, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { OrdonnancesMissionsModule } from '@/components/administrateur-judiciaire/modules/mandat/OrdonnancesMissions'
 import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-store'
@@ -30,6 +30,9 @@ import { DATE_DEMO_ISO } from '@/lib/administrateur-judiciaire/mode'
  * ordonnance attendue ; déposée après le terme, prorogation contestable), et, sans requête datée, ne conseille plus de
  * la déposer soi-même (Cass. 3e civ., 21 janv. 2021, n° 19-20.801) : suite selon le régime. Le dossier du juge ne
  * propose plus de nouvelle requête quand une requête est datée.
+ * Réponses du référent métier du 14/12/2026 (#986 · d1 A) : sans requête datée, la tuile dit « aucune requête datée »
+ * (les mots du début de l'alerte) au lieu de « prorogation à demander », et le bouton « Demander la prorogation » est
+ * retiré de l'écran.
  * Démonstration : jour du 04/06/2026 ; Les Tilleuls (C3, art. 29-1) : échéance du 05/05/2026, requête du 20/04/2026.
  */
 
@@ -101,9 +104,10 @@ describe('situation de la requête en prorogation (domaine)', () => {
     expect(etiquetteTuileMissionsExpirees([])).toBeNull()
     expect(etiquetteTuileMissionsExpirees([avant])).toBe('prorogation demandée le 20/04/2026, ordonnance attendue')
     expect(etiquetteTuileMissionsExpirees([apres])).toBe('requête déposée après le terme : prorogation contestable')
-    expect(etiquetteTuileMissionsExpirees([sans])).toBe('prorogation à demander')
+    // Sans requête datée : « aucune requête datée » (#986 · d1 A, réponses du référent métier du 14/12/2026).
+    expect(etiquetteTuileMissionsExpirees([sans])).toBe('aucune requête datée')
     expect(etiquetteTuileMissionsExpirees([sans, avant, { cas: 'sans_requete', regime: 'sj' }])).toBe(
-      'prorogation à demander · prorogation demandée le 20/04/2026, ordonnance attendue',
+      'aucune requête datée · prorogation demandée le 20/04/2026, ordonnance attendue',
     )
     expect(ventilationMissionsExpirees([sans, apres])).toBeNull()
     expect(ventilationMissionsExpirees([avant, sans])).toBe('dont 1 avec requête déposée avant le terme')
@@ -216,6 +220,20 @@ describe('écran Ordonnances & missions (démonstration du 04/06/2026)', () => {
     expect(document.body.textContent).not.toMatch(/déposer sans délai/)
   })
 
+  it('sans requête datée, quel que soit le régime : « aucune requête datée » dans la tuile, plus de « Demander la prorogation » (#986 · d1 A)', async () => {
+    for (const fondement of ['art. 29-1 — difficulté', 'Administrateur provisoire (art. 47)', 'art. 46 — carence']) {
+      await repoMandats.update((await mandatDe('C3')).id, { fondement, prorogationDemandeeLe: null })
+      await rendreMissions()
+      expect(tuileExpirees().querySelector('.trend')?.textContent, fondement).toBe('aucune requête datée')
+      expect(document.body.textContent, fondement).not.toMatch(/prorogation à demander/)
+      expect(screen.queryByRole('button', { name: 'Demander la prorogation' }), fondement).toBeNull()
+      // La ligne de la mission garde « Ouvrir le dossier ».
+      const ligne = screen.getByText('RG 24/04521').parentElement as HTMLElement
+      expect(Array.from(ligne.querySelectorAll('button'), (bouton) => bouton.textContent), fondement).toEqual(['Ouvrir le dossier'])
+      cleanup()
+    }
+  })
+
   it('deux missions expirées : compte ventilé, une suite par mission, une étiquette par situation', async () => {
     await repoMandats.update((await mandatDe('C1')).id, { echeance: new Date(2026, 4, 1) })
     await rendreMissions()
@@ -224,8 +242,10 @@ describe('écran Ordonnances & missions (démonstration du 04/06/2026)', () => {
     expect(tuile.querySelector('.lbl')?.textContent).toBe('Missions expirées')
     expect(tuile.querySelector('.sub')?.textContent).toBe('Résidence Le Méridien, Les Tilleuls · dont 1 avec requête déposée avant le terme')
     expect(tuile.querySelector('.trend')?.textContent).toBe(
-      'prorogation à demander · prorogation demandée le 20/04/2026, ordonnance attendue',
+      'aucune requête datée · prorogation demandée le 20/04/2026, ordonnance attendue',
     )
+    // Aucune des deux lignes n'a « Demander la prorogation » (#986 · d1 A), avec ou sans requête datée.
+    expect(screen.queryByRole('button', { name: 'Demander la prorogation' })).toBeNull()
     expect(alerteExpirees().querySelector('p')?.textContent).toBe(
       `${FIN_SANS_PROROGATION} Résidence Le Méridien : aucune requête datée ; suite à faire confirmer. Copropriété Les Tilleuls : requête en prorogation déposée au greffe le 20/04/2026, ordonnance attendue.`,
     )
