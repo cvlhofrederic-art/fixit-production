@@ -13,7 +13,7 @@
 //   - l'artisan et le gérant titulaire gardent leur chemin d'origine.
 // Aucune donnée réelle : identifiants et libellés d'exemple.
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 import { appelsDe, clientMemoire, nouvelleBase, type BaseMemoire } from './syndic-supabase-memoire'
 
@@ -27,6 +27,7 @@ const CRENEAU = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
 const h = vi.hoisted(() => ({
   base: null as unknown as BaseMemoire,
   user: null as null | { id: string; app_metadata?: Record<string, unknown> },
+  requete: (q: Record<string, unknown>) => q,
 }))
 
 vi.mock('@/lib/auth-helpers', async (original) => ({
@@ -35,7 +36,7 @@ vi.mock('@/lib/auth-helpers', async (original) => ({
 }))
 vi.mock('@/lib/rate-limit', async () => (await import('../helpers/mocks-routes-api')).rateLimitPermissif())
 vi.mock('@/lib/logger', async () => (await import('../helpers/mocks-routes-api')).loggerSilencieux())
-vi.mock('@/lib/supabase-server', () => ({ supabaseAdmin: { from: (t: string) => clientMemoire(h.base).from(t) } }))
+vi.mock('@/lib/supabase-server', () => ({ supabaseAdmin: { from: (t: string) => h.requete(clientMemoire(h.base).from(t)) } }))
 
 const absences = await import('@/app/api/artisan-absences/route')
 const creneaux = await import('@/app/api/availability/route')
@@ -290,6 +291,54 @@ describe('créneaux et prestations par jour — compte invité dans une sociét�
     }
     expect(appelsDe(h.base, 'availability', 'insert')).toHaveLength(0)
     expect(appelsDe(h.base, 'profiles_artisan', 'update')).toHaveLength(0)
+  })
+})
+
+// Relevé du 23/12/2026 : lu comme une ligne unique, un jour à deux plages passait pour absent, et une lecture en échec
+// aussi. Chaque clic ajoutait alors une plage : le jour ne se fermait plus.
+describe('créneaux — jour déjà enregistré', () => {
+  const SECONDE = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
+  const basculerMardi = async (etat?: boolean) => lireReponse(await creneaux.POST(avecJeton('https://vitfix.io/api/availability', {
+    method: 'POST', body: { artisan_id: FICHE, day_of_week: 2, slot_type: 'rdv', is_available: etat },
+  })))
+
+  beforeEach(() => { h.base.lignes.availability.unshift({ ...h.base.lignes.availability[0], id: SECONDE, is_available: false }) })
+
+  it.each([
+    ['fermeture demandée', false, false],
+    ['ouverture demandée', true, true],
+    ['sans état demandé, une plage encore ouverte', undefined, false],
+  ])('deux plages, %s : les deux changent, aucune n’est ajoutée', async (_cas, etat, attendu) => {
+    expect((await basculerMardi(etat)).status).toBe(200)
+    const [ecriture] = appelsDe(h.base, 'availability', 'update')
+    expect(ecriture.donnees).toEqual({ is_available: attendu })
+    expect(ecriture.in).toEqual([['id', [SECONDE, CRENEAU]]])
+    expect(appelsDe(h.base, 'availability', 'insert')).toHaveLength(0)
+  })
+
+  it('lecture en échec : 500, rien n’est écrit', async () => {
+    h.base.erreurs['availability.select'] = { message: 'délai dépassé' }
+    expect((await basculerMardi(false)).status).toBe(500)
+    expect(appelsDe(h.base, 'availability').filter((a) => a.op !== 'select')).toHaveLength(0)
+  })
+})
+
+describe('prestations par jour — lecture', () => {
+  const lire = async () => lireReponse(await prestationsParJour.GET(avecJeton(`https://vitfix.io/api/availability-services?artisan_id=${FICHE}`)))
+  afterEach(() => { h.requete = (q) => q })
+
+  // Démonstration, gestionnaire : ces comptes ouvrent le tableau de bord sans fiche. Une erreur leur annonçait des
+  // horaires non chargés à chaque ouverture de l'agenda.
+  it('compte sans fiche : aucun réglage, pas une panne', async () => {
+    h.base.lignes.profiles_artisan = []
+    // Comme PostgREST, contrairement à la base simulée : `.single()` sans ligne est une erreur.
+    h.requete = (q) => Object.assign(q, { single: async () => ({ data: null, error: { code: 'PGRST116', message: 'no rows' } }) })
+    expect(await lire()).toEqual({ status: 200, json: { data: {} } })
+  })
+
+  it('panne de la base : 500, l’écran ne la prend pas pour un réglage vide', async () => {
+    h.base.erreurs['profiles_artisan.select'] = { message: 'délai dépassé' }
+    expect((await lire()).status).toBe(500)
   })
 })
 

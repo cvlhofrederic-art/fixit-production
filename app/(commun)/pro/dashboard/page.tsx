@@ -251,7 +251,7 @@ function DashboardPage() {
   const { absences, setAbsences, showAbsenceModal, setShowAbsenceModal, newAbsence, setNewAbsence, createAbsence, deleteAbsence, isDateAbsent } = absHook
 
   const availHook = useAvailability(artisan, setArtisan)
-  const { availability, setAvailability, dayServices, setDayServices, autoAccept, setAutoAccept, savingAvail, toggleAutoAccept, toggleDayAvailability, updateAvailabilityTime, toggleDayService, loadCalendarData, getCalendarHours } = availHook
+  const { availability, setAvailability, dayServices, setDayServices, autoAccept, setAutoAccept, savingAvail, toggleAutoAccept, toggleDayAvailability, updateAvailabilityTime, toggleDayService, loadCalendarData, horairesARelire, getCalendarHours } = availHook
 
   const bkHook = useBookings(artisan, services, isPt)
   const {
@@ -1943,6 +1943,7 @@ function DashboardPage() {
           avatarFixy={orgRole === 'pro_societe' ? AVATARS_AGENTS_BTP.fixy : undefined}
           onDataRefresh={async () => {
             // Refresh all data after Fixy executes server-side actions
+            horairesARelire()
             const [availRes, svcRes, bkRes, dsRes, absRes] = await Promise.all([
               // Créneaux, prestations par jour et absences : ceux de la fiche affichée (la société pour un compte invité).
               // Sans cache : le navigateur rendait les horaires d'avant le changement que Fixy vient de faire.
@@ -1956,7 +1957,7 @@ function DashboardPage() {
               lireAbsencesArtisan(ficheAgenda ?? artisan.id),
             ])
             const availJson = await availRes.json()
-            setAvailability(availJson.data || [])
+            if (availJson.data) setAvailability(availJson.data)
             if (svcRes.data) setServices(svcRes.data)
             if (bkRes.data) setBookings(bkRes.data)
             try {

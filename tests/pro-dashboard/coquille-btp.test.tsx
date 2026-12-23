@@ -634,6 +634,25 @@ describe('tableau de bord BTP — ce qu’un salarié ouvre par l’adresse', ()
     expect(lectures).toHaveBeenCalledWith(expect.stringMatching(/^\/api\/availability\?artisan_id=/), { cache: 'no-store' })
   })
 
+  // Relevé du 23/12/2026 : une relecture en échec vidait la semaine affichée, et la prestation cochée ensuite effaçait
+  // en base ce que Fixy venait d'enregistrer.
+  it('Fixy vient de changer les horaires, relecture en échec : la semaine reste, le prochain clic relira la base', async () => {
+    const { useAvailability } = await import('@/hooks/dashboard')
+    const agenda = (useAvailability as unknown as () => Record<string, Mock>)()
+    await ouvrir(utilisateur('artisan'), { adresse: 'p=facture' })
+    await waitFor(() => expect(proprietesRecues(mocks.etat, 'AiChatBot')).toBeDefined())
+    agenda.setAvailability.mockClear()
+    agenda.horairesARelire.mockClear()
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'panne' }, { status: 500 })))
+    try {
+      await act(async () => { await (proprietesRecues(mocks.etat, 'AiChatBot')?.onDataRefresh as () => Promise<void>)() })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    expect(agenda.setAvailability).not.toHaveBeenCalled()
+    expect(agenda.horairesARelire).toHaveBeenCalled()
+  })
+
   it.each(DESIGNS)('design %s, compte de la société : chantiers modifiables, météo complète', async (design) => {
     choisirDesign(design)
     await ouvrir(utilisateur('pro_societe'), { adresse: 'p=chantiers' })
