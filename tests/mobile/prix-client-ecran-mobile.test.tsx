@@ -17,9 +17,10 @@ const SOCIETE = { legal_form: 'SARL', language: 'fr' }
 const SOCIETE_PT = { legal_form: 'Lda', language: 'pt' }
 const SANS_TVA = { legal_form: 'EI', language: 'fr' }
 
-function SectionReduite(props: { setMotifModal?: (ouvert: boolean) => void; setShowNewRdv?: (ouvert: boolean) => void }) {
+function SectionReduite(props: { setMotifModal?: (ouvert: boolean) => void; setShowNewRdv?: (ouvert: boolean) => void; totalRevenue?: number }) {
   return props.setShowNewRdv ? (
     <>
+      <output>{props.totalRevenue}</output>
       <button type="button" onClick={() => props.setMotifModal?.(true)}>Nouveau motif</button>
       <button type="button" onClick={() => props.setShowNewRdv?.(true)}>Nouveau rendez-vous</button>
     </>
@@ -29,6 +30,8 @@ function SectionReduite(props: { setMotifModal?: (ouvert: boolean) => void; setS
 const banc = creerBancEcranMobile()
 const FICHE = banc.fiche
 for (const [chemin, fabrique] of Object.entries(simulationsEcranMobile(banc, SectionReduite))) vi.doMock(chemin, fabrique)
+let reservations: object[] = []
+vi.doMock('@/lib/bookings-fetch', () => ({ fetchAllBookings: async () => ({ data: reservations }) }))
 
 async function ouvrir(langue: string, forme: object, bouton: string): Promise<void> {
   banc.locale = langue
@@ -41,6 +44,7 @@ async function ouvrir(langue: string, forme: object, bouton: string): Promise<vo
 beforeEach(() => {
   banc.ecritures = []
   banc.prestations = [PRESTATION]
+  reservations = []
   localStorage.clear()
   vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: [] }) })))
 })
@@ -72,6 +76,15 @@ describe('nouveau rendez-vous : le prix que paie le client', () => {
     expect(await screen.findByRole('option', { name: choix })).toBeInTheDocument()
   })
 })
+
+// Suite : tests/pro-dashboard/chiffre-affaires-hors-taxe.test.tsx.
+it.each([['société en France', SOCIETE, 180], ['société au Portugal', SOCIETE_PT, 184.5], ['sans TVA', SANS_TVA, 150]])(
+  'chiffre d’affaires de l’accueil, %s : hors taxe', async (_cas, forme, price_ttc) => {
+    reservations = [{ id: 'b1', status: 'completed', price_ttc }, { id: 'b2', status: 'pending', price_ttc }]
+    await ouvrir('fr', forme, 'Nouveau motif')
+    expect(document.querySelector('output')).toHaveTextContent(/^150$/)
+  },
+)
 
 describe('prix du professionnel : hors taxe s’il facture la TVA', () => {
   it.each([

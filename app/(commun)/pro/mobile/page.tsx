@@ -14,7 +14,7 @@ import { cleDate, dateDeCle } from '@/lib/agenda/dates'
 import { enregistrerValidationAuto } from '@/lib/agenda/validation-automatique'
 import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
 import { SELECT_PROPRE_FICHE } from '@/lib/fiche-publique'
-import { mentionTaxe, notePrixSaisi, prestationAuPrixClient } from '@/lib/prix-client'
+import { mentionTaxe, notePrixSaisi, prestationAuPrixClient, recetteHorsTaxe } from '@/lib/prix-client'
 import { genererJetonSuivi } from '@/lib/security/tracking-token'
 import dynamic from 'next/dynamic'
 import type { User } from '@supabase/supabase-js'
@@ -1003,7 +1003,7 @@ export default function MobileDashboard() {
   const pendingBookings = bookings.filter(b => b.status === 'pending')
   const confirmedBookings = bookings.filter(b => b.status === 'confirmed')
   const completedBookings = bookings.filter(b => b.status === 'completed')
-  const totalRevenue = completedBookings.reduce((s, b) => s + (b.price_ttc || 0), 0)
+  const totalRevenue = completedBookings.reduce((s, b) => s + recetteHorsTaxe(b, artisan), 0)
 
   const todayBookings = bookings.filter(b => b.booking_date === cleDate(new Date()))
   const tomorrowStr = (() => { const d = new Date(); d.setDate(d.getDate() + 1); return cleDate(d) })()
