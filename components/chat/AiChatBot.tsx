@@ -17,6 +17,7 @@ import DocumentPreviewCard from './DocumentPreviewCard'
 import type { Artisan } from '@/lib/types'
 import { reservationsPourFixy } from '@/lib/agenda/reservations-fixy'
 import { cleDate } from '@/lib/agenda/dates'
+import { coordonneesDeLaNote } from '@/lib/coordonnees-client'
 import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
 import { lignesDemandeesAFixy, prestationDeMemeNom, prixUniqueDuCatalogue, type PrestationCatalogue } from '@/lib/devis-prerempli'
 
@@ -431,8 +432,8 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
         dayServices: dayServices || {},
         bookings: reservationsPourFixy(bookings, aujourdhui).map((b: BookingItem) => ({
           id: b.id, booking_date: b.booking_date, booking_time: b.booking_time,
-          status: b.status, service_name: b.services?.name || 'Intervention',
-          client_name: (b.notes || '').match(/Client:\s*([^|.]+)/)?.[1]?.trim() || 'Client',
+          status: b.status, service_name: b.services?.name || (locale === 'pt' ? 'Intervenção' : 'Intervention'),
+          client_name: coordonneesDeLaNote(b.notes).nom || (locale === 'pt' ? 'Cliente' : 'Client'),
         })),
         clients: clients.map(c => ({ name: c.name, email: c.email, phone: c.phone, address: c.address })),
         absences: (absences || []).map((a: AbsenceItem) => ({

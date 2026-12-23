@@ -1,5 +1,6 @@
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { logger } from '@/lib/logger'
+import { coordonneesDeLaNote } from '@/lib/coordonnees-client'
 import { libellePrixCatalogue, prixUniqueDuCatalogue, type PrestationCatalogue } from '@/lib/devis-prerempli'
 import { descriptionAvecFourchette, descriptionAvecTexte, parseServiceRange } from '@/lib/service-utils'
 
@@ -387,8 +388,7 @@ export const TOOLS: Record<string, ToolDef> = {
       if (!data || data.length === 0) return { success: true, detail: 'Aucun RDV trouvé.', data: [] }
 
       const lines = data.map(b => {
-        const clientMatch = (b.notes || '').match(/Client:\s*([^|.]+)/)
-        const client = clientMatch ? clientMatch[1].trim() : 'Client inconnu'
+        const client = coordonneesDeLaNote(b.notes).nom || 'Client inconnu'
         const svcName = (b.services as unknown as { name: string } | null)?.name || 'Intervention'
         return `${b.booking_date} à ${(b.booking_time || '').substring(0, 5)} — ${svcName} — ${client} (${b.status})`
       })
@@ -724,8 +724,7 @@ export const TOOLS: Record<string, ToolDef> = {
         .from('booking_messages').select('id', { count: 'exact', head: true })
         .eq('booking_id', String(p.booking_id))
 
-      const clientMatch = (booking.notes || '').match(/Client:\s*([^|.]+)/)
-      const clientName = clientMatch ? clientMatch[1].trim() : 'Client inconnu'
+      const clientName = coordonneesDeLaNote(booking.notes).nom || 'Client inconnu'
 
       const detail = [
         `Date : ${booking.booking_date} a ${(booking.booking_time || '').substring(0, 5)}`,

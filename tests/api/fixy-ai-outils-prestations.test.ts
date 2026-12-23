@@ -407,6 +407,17 @@ describe('prestation, rendez-vous ou absence : écrit sur sa fiche, refusé si l
   })
 })
 
+// « M. Exemple » était rendu « M » : le nom s'arrêtait au premier point.
+it.each([
+  ['fiche publique', 'Client: M. Exemple | Tel: 0600000000 | Email: - | Portail vert', 'M. Exemple'],
+  ['créé par Fixy', 'Client: M. Exemple', 'M. Exemple'],
+  ['sans note', null, 'Client inconnu'],
+])('rendez-vous lu par Fixy, %s : le nom entier du client', async (_cas, notes, nom) => {
+  etat.tables.bookings = [{ id: 'rdv', artisan_id: FICHE, status: 'confirmed', booking_date: '2099-01-05', booking_time: '10:00:00', notes }]
+  expect((await TOOLS.list_bookings.execute({}, FICHE)).detail).toBe(`2099-01-05 à 10:00 — Intervention — ${nom} (confirmed)`)
+  expect((await TOOLS.get_booking_detail.execute({ booking_id: 'rdv' }, FICHE)).detail).toContain(`\nClient : ${nom}\n`)
+})
+
 // Relevé du 23/12/2026 : sans phrase du modèle, la question citait l'outil (« Exécuter delete_service »), sans dire quoi.
 describe('action à confirmer : la question nomme ce qui sera supprimé ou annulé', () => {
   const CONTEXTE = {

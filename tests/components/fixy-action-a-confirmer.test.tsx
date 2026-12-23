@@ -132,3 +132,21 @@ describe('Fixy : ce que le modèle sait de sa réponse précédente', () => {
     expect(demandeEnvoyee().conversation_history[1].content).toBe('Samedi fermé ✅')
   })
 })
+
+// La question avant une annulation reprend ces mots : « (Débouchage, M) » pour M. Exemple, « Intervention » en portugais.
+describe('Fixy : les rendez-vous envoyés au modèle', () => {
+  const rdv = (id: string, notes: string, prestation?: string) =>
+    ({ id, booking_date: `2099-01-0${id}`, booking_time: '10:00:00', status: 'confirmed', notes, services: prestation ? { name: prestation } : null }) as unknown as Reservation
+
+  it.each([
+    ['fr', 'Intervention', 'Client'],
+    ['pt', 'Intervenção', 'Cliente'],
+  ])('%s : nom entier du client ; sans prestation ni nom, les mots de l’écran', async (locale, intervention, client) => {
+    etat.locale = locale
+    await ouvrirFixy([rdv('1', 'Client: M. Exemple | Tel: 0600000000', 'Débouchage'), rdv('2', '')])
+    await dire('mes rendez-vous', { response: 'Voici', actions_executed: [] })
+    expect(demandeEnvoyee().context.bookings.map(b => [b.service_name, b.client_name])).toEqual([
+      ['Débouchage', 'M. Exemple'], [intervention, client],
+    ])
+  })
+})
