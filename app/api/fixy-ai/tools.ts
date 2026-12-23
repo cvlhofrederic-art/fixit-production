@@ -483,7 +483,8 @@ export const TOOLS: Record<string, ToolDef> = {
         }
       }
 
-      const notes = `Client: ${p.client_name}${p.notes ? ` | ${p.notes}` : ''}`
+      // « | » même sans note : il finit le nom, qu'un point (« Mme A. Exemple ») couperait à la lecture.
+      const notes = `Client: ${p.client_name} | ${p.notes || ''}`
       const { data, error } = await supabaseAdmin.from('bookings').insert({
         artisan_id: artisanId,
         service_id: serviceId,

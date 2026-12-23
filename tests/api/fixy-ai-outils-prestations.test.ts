@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 
 import { etat, type Ligne } from '../helpers/base-memoire-pointage'
+import { coordonneesDeLaNote } from '@/lib/coordonnees-client'
 import { libellePrixCatalogue, prixUniqueDuCatalogue } from '@/lib/devis-prerempli'
 
 const ia = vi.hoisted(() => ({
@@ -416,6 +417,16 @@ it.each([
   etat.tables.bookings = [{ id: 'rdv', artisan_id: FICHE, status: 'confirmed', booking_date: '2099-01-05', booking_time: '10:00:00', notes }]
   expect((await TOOLS.list_bookings.execute({}, FICHE)).detail).toBe(`2099-01-05 à 10:00 — Intervention — ${nom} (confirmed)`)
   expect((await TOOLS.get_booking_detail.execute({ booking_id: 'rdv' }, FICHE)).detail).toContain(`\nClient : ${nom}\n`)
+})
+
+it.each([
+  ['Mme A. Exemple', ''],
+  ['Exemple S.A.', 'Portail vert'],
+])('rendez-vous créé par Fixy pour « %s », note « %s » : le nom relu en entier', async (client_name, notes) => {
+  etat.tables.bookings = []
+  await TOOLS.create_rdv.execute({ client_name, notes, date: '2099-01-05', time: '10:00' }, FICHE)
+  expect((await TOOLS.list_bookings.execute({}, FICHE)).detail).toBe(`2099-01-05 à 10:00 — Intervention — ${client_name} (confirmed)`)
+  expect(coordonneesDeLaNote(etat.tables.bookings[0].notes as string).reste).toBe(notes)
 })
 
 // Relevé du 23/12/2026 : sans phrase du modèle, la question citait l'outil (« Exécuter delete_service »), sans dire quoi.
