@@ -14,6 +14,7 @@ import { getTvaStatus, type TvaCountry, type TvaStatusResult } from '@/lib/tva-t
 import { cleDate } from '@/lib/agenda/dates'
 import { calendrierFiscalPt, estimerIrc, libelleTauxIrc, prochaineDeclarationIvaPt, tauxIrc } from '@/lib/fiscalite-pt'
 import { DepensesParObra } from '@/components/dashboard/btp/DepensesParObra'
+import { montantHorsTaxe } from '@/lib/prix-client'
 
 /* ══════════ AGENT COMPTABLE LÉA ══════════ */
 
@@ -57,12 +58,13 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
     return acc
   }, {})
 
-  // ── Enrichir chaque booking avec clientName et serviceName déjà résolus
+  // ── Enrichir chaque booking avec clientName et serviceName déjà résolus, et sa part hors taxe
   const allBookingsEnriched = useMemo(() => bookings.map((b: import('@/lib/types').Booking) => ({
     ...b,
+    price_ht: montantHorsTaxe(b, artisan),
     clientName: b.notes?.match(/Client:\s*([^|.\n]+)/)?.[1]?.trim() || 'Client',
     serviceName: b.services?.name || services.find((s: import('@/lib/types').Service) => s.id === b.service_id)?.name || 'Intervention',
-  })), [bookings, services])
+  })), [bookings, services, artisan])
 
   // ── Données équipe / paie (source : localStorage pointage + profile artisan) ──
   interface StoredTeamMember { id: string; nom: string; prenom?: string; typeContrat?: string; salaireBrutMensuel?: number; coutHoraireTTC?: number; heuresMois?: number }
@@ -417,7 +419,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
   const currentMonth = new Date().getMonth()
   // Pays fiscal : celui de la fiche, sinon celui de la langue (même règle que tvaCountry plus bas).
   const fiscalitePt = ((artisan as unknown as { country?: string })?.country || (isPt ? 'PT' : 'FR')) === 'PT'
-  // Prix TTC sans montant HT : on retire le taux normal du pays (20 % en France, 23 % au Portugal continental).
+  // Dépenses saisies TTC : on retire le taux normal du pays (20 % en France, 23 % au Portugal continental).
   const diviseurTtc = fiscalitePt ? 1.23 : 1.2
   const [selectedYear, setSelectedYear] = useState(currentYear)
   const [selectedPeriod, setSelectedPeriod] = useState<'mois' | 'trimestre' | 'annee'>('mois')
@@ -489,7 +491,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
 
   const completedFiltered = filteredBookings.filter(b => b.status === 'completed')
   const chiffreAffaires = completedFiltered.reduce((s, b) => s + (b.price_ttc || 0), 0)
-  const chiffreAffairesHT = completedFiltered.reduce((s, b) => s + (b.price_ht || (b.price_ttc || 0) / diviseurTtc), 0)
+  const chiffreAffairesHT = completedFiltered.reduce((s, b) => s + montantHorsTaxe(b, artisan), 0)
   const tvaCollectee = chiffreAffaires - chiffreAffairesHT
 
   const filteredExpenses = expenses.filter(e => {
@@ -548,7 +550,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
       const d = new Date(b.booking_date)
       return d.getFullYear() === selectedYear && Math.floor(d.getMonth() / 3) === q
     })
-    return qb.reduce((s, b) => s + (b.price_ht || (b.price_ttc || 0) / diviseurTtc), 0)
+    return qb.reduce((s, b) => s + montantHorsTaxe(b, artisan), 0)
   })
 
   const annualHT = quarterData.reduce((s, v) => s + v, 0)
@@ -1013,7 +1015,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                     {filteredRevenus.sort((a, b) => (b.booking_date ?? '').localeCompare(a.booking_date ?? '')).map((b, idx) => {
                       const clientName = b.notes?.match(/Client:\s*([^|.]+)/)?.[1]?.trim() || (isPt ? 'Cliente' : 'Client')
                       const serviceName = b.services?.name || (isPt ? 'Interven\u00e7ão' : 'Intervention')
-                      const ht = b.price_ht || (b.price_ttc || 0) / diviseurTtc
+                      const ht = montantHorsTaxe(b, artisan)
                       return (
                         <tr key={b.id || idx}>
                           <td>{b.booking_date ? new Date(b.booking_date).toLocaleDateString(dateFmtLocale, { day: 'numeric', month: 'short' }) : '—'}</td>

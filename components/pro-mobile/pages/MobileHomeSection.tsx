@@ -2,6 +2,7 @@
 
 import React from 'react'
 import { formatPrice } from '@/lib/utils'
+import { mentionTaxe } from '@/lib/prix-client'
 import { Artisan, Service, Booking, Notification } from '@/lib/types'
 import { dateDeCle } from '@/lib/agenda/dates'
 
@@ -226,7 +227,7 @@ export default function MobileHomeSection({
                             <div className="flex-1 min-w-0">
                               <div className="text-xs font-semibold text-gray-800 truncate">{s.name}</div>
                             </div>
-                            <span className="text-xs text-gray-500 flex-shrink-0">{s.count} fois · {serviceRanges[s.id] ? `${serviceRanges[s.id].priceMin}€ - ${serviceRanges[s.id].priceMax}€` : formatPrice(s.price_ttc ?? 0)}</span>
+                            <span className="text-xs text-gray-500 flex-shrink-0">{s.count} fois · {serviceRanges[s.id] ? `${serviceRanges[s.id].priceMin}€ - ${serviceRanges[s.id].priceMax}€` : formatPrice(s.price_ttc ?? 0)}{mentionTaxe(artisan, 'ht', locale)}</span>
                           </div>
                         ))}
                       </div>

@@ -58,6 +58,7 @@ import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
 import { annulerNotification } from '@/lib/notifications'
 import { annulerRappelsTelephone } from '@/lib/btp/rappels-agenda'
 import { SELECT_PROPRE_FICHE } from '@/lib/fiche-publique'
+import { prestationAuPrixClient } from '@/lib/prix-client'
 // Menu de la conciergerie et du gestionnaire (coquille V22), chargé avec la page comme le menu qu'il remplace.
 import V22Sidebar from '@/components/dashboard/V22Sidebar'
 import { estRoleV22 } from '@/components/dashboard/menu-pro/menu-v22'
@@ -1281,7 +1282,7 @@ function DashboardPage() {
                 savingMotif={savingMotif} openNewMotif={openNewMotif} openEditMotif={openEditMotif}
                 saveMotif={saveMotif} toggleMotifActive={toggleMotifActive} deleteMotif={deleteMotif}
                 getPriceRangeLabel={(s: Service) => getPriceRangeLabel(s, t('proDash.onQuote'))} getPricingUnit={getPricingUnit} getCleanDescription={getCleanDescription}
-                orgRole={orgRole}
+                orgRole={orgRole} artisan={artisan}
               />
             )}
             </SectionErrorBoundary>
@@ -1920,6 +1921,7 @@ function DashboardPage() {
           absences={absences as any}
           onCreateRdv={async (data) => {
             const service = data.service_id ? services.find((s: Service) => s.id === data.service_id) : services[0]
+            const prixClient = service && prestationAuPrixClient(service, artisan)
             const status = autoAccept ? 'confirmed' : 'pending'
             const { data: newBooking, error } = await supabase.from('bookings').insert({
               artisan_id: artisan.id,
@@ -1930,8 +1932,8 @@ function DashboardPage() {
               duration_minutes: service?.duration_minutes || 60,
               address: data.address || 'A definir',
               notes: data.client_name ? `Client: ${data.client_name}. ${data.notes || ''}` : data.notes || '',
-              price_ht: service?.price_ht || 0,
-              price_ttc: service?.price_ttc || 0,
+              price_ht: prixClient?.price_ht || 0,
+              price_ttc: prixClient?.price_ttc || 0,
             }).select('*, services(name)').single()
             if (!error && newBooking) {
               setBookings(prev => [newBooking, ...prev])

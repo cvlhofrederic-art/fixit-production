@@ -2,6 +2,7 @@ import { supabaseAdmin } from '@/lib/supabase-server'
 import { logger } from '@/lib/logger'
 import { coordonneesDeLaNote } from '@/lib/coordonnees-client'
 import { libellePrixCatalogue, prixUniqueDuCatalogue, type PrestationCatalogue } from '@/lib/devis-prerempli'
+import { montantHorsTaxe, prestationAuPrixClient } from '@/lib/prix-client'
 import { descriptionAvecFourchette, descriptionAvecTexte, parseServiceRange } from '@/lib/service-utils'
 import { cleDate, dateDeCle } from '@/lib/agenda/dates'
 
@@ -80,6 +81,10 @@ function prestationModifiee(description: string | null, texte: unknown, fourchet
   const { unit } = parseServiceRange({ description })
   return { description: descriptionAvecFourchette(nouvelle, { unit, ...fourchette }), price_ht: fourchette.min, price_ttc: fourchette.max }
 }
+
+/** Fiche du professionnel, pour sa TVA (lib/prix-client.ts). Illisible, l'outil s'arrête : ses montants seraient faux. */
+const ficheTva = (artisanId: string) => supabaseAdmin
+  .from('profiles_artisan').select('legal_form, language').eq('id', artisanId).single()
 
 // ── Horaires ────────────────────────────────────────────────────────────────
 
@@ -477,9 +482,12 @@ export const TOOLS: Record<string, ToolDef> = {
           .from('services').select('id, price_ht, price_ttc, duration_minutes')
           .eq('id', String(p.service_id)).eq('artisan_id', artisanId).single()
         if (svc) {
+          const { data: fiche, error: fetchErr } = await ficheTva(artisanId)
+          if (fetchErr) return { success: false, detail: `Profil introuvable : ${fetchErr.message}` }
+          const prixClient = prestationAuPrixClient(svc, fiche)
           serviceId = svc.id
-          priceTTC = svc.price_ttc || 0
-          priceHT = svc.price_ht || 0
+          priceTTC = prixClient.price_ttc || 0
+          priceHT = prixClient.price_ht || 0
           duration = svc.duration_minutes || duration
         }
       }
@@ -782,8 +790,10 @@ export const TOOLS: Record<string, ToolDef> = {
       if (!data || data.length === 0)
         return { success: true, detail: 'Aucun RDV termine pour cette periode.', data: { ca_ttc: 0, ca_ht: 0, tva: 0, count: 0 } }
 
+      const { data: fiche, error: fetchErr } = await ficheTva(artisanId)
+      if (fetchErr) return { success: false, detail: `Profil introuvable : ${fetchErr.message}` }
       const caTTC = data.reduce((s, b) => s + (b.price_ttc || 0), 0)
-      const caHT = data.reduce((s, b) => s + (b.price_ht || (b.price_ttc || 0) / 1.2), 0)
+      const caHT = data.reduce((s, b) => s + montantHorsTaxe(b, fiche), 0)
       const tva = caTTC - caHT
       const summary = {
         ca_ttc: Math.round(caTTC * 100) / 100,
@@ -820,12 +830,14 @@ export const TOOLS: Record<string, ToolDef> = {
         .gte('booking_date', `${year}-01-01`)
         .lt('booking_date', `${year + 1}-01-01`)
 
+      const { data: fiche, error: fetchErr } = await ficheTva(artisanId)
+      if (fetchErr) return { success: false, detail: `Profil introuvable : ${fetchErr.message}` }
       const quarterData = [0, 1, 2, 3].map(q => {
         const qBookings = (data || []).filter(b => {
           const d = new Date(b.booking_date)
           return Math.floor(d.getMonth() / 3) === q
         })
-        return qBookings.reduce((s, b) => s + (b.price_ht || (b.price_ttc || 0) / 1.2), 0)
+        return qBookings.reduce((s, b) => s + montantHorsTaxe(b, fiche), 0)
       })
 
       const annualHT = quarterData.reduce((s, v) => s + v, 0)

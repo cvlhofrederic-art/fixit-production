@@ -9,6 +9,7 @@ import { cleDate } from '@/lib/agenda/dates'
 import { COMPLIANCE_TYPES, getComplianceStatus, type ComplianceDoc, type InterventionProof } from '@/components/pro-mobile/conformite'
 import RapportIABandeau from '@/components/pro-mobile/RapportIABandeau'
 import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
+import { mentionTaxe } from '@/lib/prix-client'
 
 // API base : '' en web (Workers SSR) comme dans l'appli Vitfix Pro, qui affiche le site
 // (capacitor.config.ts) : fetch relatif. NEXT_PUBLIC_API_URL ne servait qu'à l'ancien
@@ -288,7 +289,7 @@ export default function MobileDocumentsSection({
                   </div>
                   <div className="text-right">
                     <div className="font-bold text-sm text-green-600">
-                      {serviceRanges[s.id] ? `${serviceRanges[s.id].priceMin}€ - ${serviceRanges[s.id].priceMax}€` : formatPrice(s.price_ttc)}
+                      {serviceRanges[s.id] ? `${serviceRanges[s.id].priceMin}€ - ${serviceRanges[s.id].priceMax}€` : formatPrice(s.price_ttc)}{mentionTaxe(artisan, 'ht', locale)}
                     </div>
                     <div className={`text-[10px] font-medium ${s.active ? 'text-green-500' : 'text-gray-500'}`}>
                       {s.active ? 'Actif' : 'Inactif'}

@@ -8,8 +8,9 @@ import { safeOpen, originesSupabase } from '@/lib/security/safe-url'
 import { surActivationClavier } from '@/lib/a11y/activation-clavier'
 import { useLocale } from '@/lib/i18n/context'
 import { titleCaseAddress } from '@/lib/devis-utils'
-import { getProfilePath } from '@/lib/utils'
+import { getProfilePath, montantLisible } from '@/lib/utils'
 import { SELECT_FICHE_PUBLIQUE } from '@/lib/fiche-publique'
+import { prestationAuPrixClient } from '@/lib/prix-client'
 import { cleDate } from '@/lib/agenda/dates'
 import { lireConditionsIntervention } from '@/lib/conditions-intervention-lecture'
 import type { ConditionsIntervention } from '@/lib/conditions-intervention'
@@ -328,7 +329,8 @@ export default function ArtisanProfilePage() {
 
     setArtisan(artisanData)
     setConditions(conditionsParFiche.get(artisanId) ?? null)
-    setServices(servicesData || [])
+    // Prix que paiera le client : ceux d'un professionnel qui facture la TVA sont saisis hors taxe.
+    setServices((servicesData || []).map((prestation) => prestationAuPrixClient(prestation, artisanData)))
     setAvailability(availData)
     setExistingBookings(bookingsData)
     setDayServicesConfig(parsedDayServices)
@@ -620,7 +622,7 @@ export default function ArtisanProfilePage() {
     ]
     if (totalMax > 0) {
       const titre = partielle ? t('Estimation partielle', 'Estimativa parcial') : t('Estimation', 'Estimativa')
-      demande.push(`${titre}: ${totalMin.toLocaleString(dateFmtLocale)}–${totalMax.toLocaleString(dateFmtLocale)}€`)
+      demande.push(`${titre}: ${montantLisible(totalMin, dateFmtLocale)}–${montantLisible(totalMax, dateFmtLocale)}€`)
     }
     const note = demande.filter(Boolean).map((partie) => `${partie}. `).join('')
 
@@ -1652,9 +1654,9 @@ export default function ArtisanProfilePage() {
                                       {maxVal === 0 ? (
                                         <span className="text-blue-600 text-xs font-semibold">{isPt ? 'Sob orçamento' : 'Sur devis'}</span>
                                       ) : minVal === maxVal ? (
-                                        <span className="text-yellow font-bold text-xs">{minVal.toLocaleString(dateFmtLocale)} &euro;</span>
+                                        <span className="text-yellow font-bold text-xs">{montantLisible(minVal, dateFmtLocale)} &euro;</span>
                                       ) : (
-                                        <span className="text-yellow font-bold text-xs">{minVal.toLocaleString(dateFmtLocale)} – {maxVal.toLocaleString(dateFmtLocale)} &euro;</span>
+                                        <span className="text-yellow font-bold text-xs">{montantLisible(minVal, dateFmtLocale)} – {montantLisible(maxVal, dateFmtLocale)} &euro;</span>
                                       )}
                                     </div>
                                   </div>
@@ -1714,10 +1716,10 @@ export default function ArtisanProfilePage() {
                               {hasTotal ? (
                                 <>
                                   {totalMin === totalMax ? (
-                                    <p className="text-xl font-bold text-yellow">{totalMin.toLocaleString(dateFmtLocale)} &euro;</p>
+                                    <p className="text-xl font-bold text-yellow">{montantLisible(totalMin, dateFmtLocale)} &euro;</p>
                                   ) : (
                                     <p className="text-lg font-bold text-yellow leading-tight">
-                                      {totalMin.toLocaleString(dateFmtLocale)} – {totalMax.toLocaleString(dateFmtLocale)} &euro;
+                                      {montantLisible(totalMin, dateFmtLocale)} – {montantLisible(totalMax, dateFmtLocale)} &euro;
                                     </p>
                                   )}
                                   <p className="text-[10px] text-gray-400 mt-0.5">
