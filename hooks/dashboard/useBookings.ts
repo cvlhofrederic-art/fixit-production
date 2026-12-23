@@ -7,6 +7,7 @@ import { montantEstUnTotal, prixUniqueDuCatalogue } from '@/lib/devis-prerempli'
 import { parseServiceRange } from '@/lib/service-utils'
 import { devisLinkFields } from '@/lib/devis-utils'
 import { formaterDateCourte } from '@/lib/dates/date-courte'
+import { cleDate } from '@/lib/agenda/dates'
 import type { Booking, Service } from '@/lib/types'
 
 /**
@@ -144,7 +145,7 @@ export function useBookings(
   }, [autoAddClientFromBooking])
 
   const handleEmptyCellClick = useCallback((date: Date, hour: string) => {
-    const dateStr = date.toISOString().split('T')[0]
+    const dateStr = cleDate(date)
     setNewRdv({ client_name: '', service_id: '', date: dateStr, time: hour, address: '', notes: '', phone: '', duration: '' })
     setShowNewRdv(true)
   }, [])
