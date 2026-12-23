@@ -545,10 +545,12 @@ function prenomsNomsDeFamille(nom: string, prenoms: readonly MotEcrit[], propres
   if (tous.size === 0) return tous
   const corps = sansTeteDeFiche(nom)
   if (HORS_NOM.test(corps.join(' '))) return tous
-  const estPlein = (mot: string) => !MENTIONS_DE_FICHE.has(mot) && (poids(mot) === 'prénom' || poids(mot) === 'propre')
   // Unités du nom : ce que des espaces séparent (« Jean-Pierre », « L'Hostis » et « P. » en sont une chacun). Des
   // initiales pointées (« J.-P. ») comptent pour leur première lettre : elles ne disent rien de l'ordre du nom.
   const unites = corps.map((unite) => (INITIALES.test(unite) ? [unite[0].toLowerCase()] : motsDe(unite)))
+  // Une unité qui porte une mention en est une tout entière (« Nu-propriétaire », « Co-indivisaire »).
+  const enMention = new Set(unites.filter((unite) => unite.some((mot) => MENTIONS_DE_FICHE.has(mot))).flat())
+  const estPlein = (mot: string) => !enMention.has(mot) && (poids(mot) === 'prénom' || poids(mot) === 'propre')
   const ecrits = new Set(unites.flat().filter(estPlein))
   const pleins = [...prenoms, ...propres].filter(({ mot }) => ecrits.has(mot))
   const capitales = pleins.filter(({ affiche }) => enCapitales(affiche))
@@ -573,12 +575,26 @@ function prenomsNomsDeFamille(nom: string, prenoms: readonly MotEcrit[], propres
 const MOTS_DE_LOT: ReadonlySet<string> = new Set('lot lots bat bt batiment appt apt appart appartement esc escalier etage'.split(' '))
 
 /**
- * Mentions et fonctions qu'une fiche de personne écrit à côté du nom (« Mme Martin BAT A », « M. Martin SYNDIC »,
- * « Martin USUFRUITIER »), repliées : jamais le nom de famille (tour 6, décision du 23/12/2026). Elles restent des mots
- * de la fiche : un mot propre bloque seul (l'exception du mot d'un lot de la reprise n° 5 est retirée : elle laissait
- * partir « Lot » porté comme nom, « Jean Paul Lot 3 »).
+ * Mentions d'une fiche hors des mots d'un lot et des fonctions, repliées : mesures de protection, qualités d'une
+ * succession, d'une indivision ou d'une famille, locaux (contrôle adverse du 23/12/2026 : la liste close laissait partir
+ * « Martin » de « Martin CURATELLE », « Martin HERITIER », « Martin PARKING »).
  */
-const MENTIONS_DE_FICHE: ReadonlySet<string> = new Set([...MOTS_DE_LOT, ...MOTS_DE_FONCTION.flatMap(motsDe), 'usufruitier', 'usufruitiere', 'decede', 'decedee', 'tutelle'])
+const AUTRES_MENTIONS = `usufruitier usufruitiere usufruit decede decedee defunt defunte veuf tutelle curatelle sauvegarde tuteur tutrice curateur
+  curatrice protege protegee mineur mineure majeur majeure heritier heritiere legataire donataire ayant droit indivisaire coindivisaire beneficiaire
+  colocataire conjoint conjointe enfant fille pere mere frere soeur parking cave garage box commerce local locaux boutique magasin cellier grenier comble
+  terrasse studio duplex bureau entrepot remise emplacement place logement maison pavillon chambre niveau porte aile bloc entree cage rdc`.split(/\s+/)
+
+/** Un mot et son pluriel (« usufruitiers », « bureaux ») : une fiche écrit aussi la mention d'un couple ou d'une indivision. */
+const auPluriel = (mot: string): string[] => [mot, /[sxz]$/.test(mot) ? mot : `${mot}${/eau$/.test(mot) ? 'x' : 's'}`]
+
+/**
+ * Mentions et fonctions qu'une fiche de personne écrit à côté du nom (« Mme Martin BAT A », « M. Martin SYNDIC »,
+ * « Martin USUFRUITIER »), repliées, au singulier et au pluriel : jamais le nom de famille (tour 6, décision du
+ * 23/12/2026). Elles restent des mots de la fiche : un mot propre bloque seul (l'exception du mot d'un lot de la reprise
+ * n° 5 est retirée : elle laissait partir « Lot » porté comme nom, « Jean Paul Lot 3 »). Seule une mention de cette liste
+ * protège : un autre mot écrit après le prénom courant est lu comme le nom de famille (limite L7).
+ */
+const MENTIONS_DE_FICHE: ReadonlySet<string> = new Set([...MOTS_DE_LOT, ...MOTS_DE_FONCTION.flatMap(motsDe), ...AUTRES_MENTIONS].flatMap(auPluriel))
 
 /** Mentions et conjonctions d'une fiche (« et son épouse », « née », « & Fils ») : jamais un mot d'un nom de famille. */
 const MENTIONS_LUES: ReadonlySet<string> = new Set('et ou epouse epoux ep nee cts heritiers famille cie fils freres associes'.split(' '))

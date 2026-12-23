@@ -1085,6 +1085,24 @@ export const FICHES_SANS_INDICE: ReadonlyArray<{ fiche: string; mot: string; quo
   { fiche: 'MARTIN Paul P.', mot: 'Paul', quoi: 'initiale en fin de fiche, jugée avant la règle des capitales' },
   { fiche: 'Jean Paul Lot 3', mot: 'Lot', quoi: 'mot d’un lot porté comme nom de famille' },
   { fiche: 'Yann Kervaliec et Marie Lot A.', mot: 'Lot', quoi: 'mot d’un lot porté comme nom de famille, deux personnes' },
+  // Contrôle adverse du 23/12/2026 : la liste des mentions était close. Une mesure de protection, une qualité d'une
+  // succession ou d'une indivision, un local, le pluriel d'une mention de la liste ou une mention composée était lu comme
+  // le nom de famille, et le prénom courant qui tient sa place partait (« Martin doit 300 € »).
+  { fiche: 'Martin CURATELLE', mot: 'Martin', quoi: 'mesure de protection après le nom' },
+  { fiche: 'Martin TUTEUR', mot: 'Martin', quoi: 'qualité de protection après le nom' },
+  { fiche: 'Martin MINEUR', mot: 'Martin', quoi: 'statut après le nom' },
+  { fiche: 'Martin HERITIER', mot: 'Martin', quoi: 'qualité d’une succession après le nom' },
+  { fiche: 'Thomas héritière', mot: 'Thomas', quoi: 'qualité d’une succession en minuscules' },
+  { fiche: 'Thomas Ayant droit', mot: 'Thomas', quoi: 'qualité de deux mots' },
+  { fiche: 'Martin INDIVISAIRE', mot: 'Martin', quoi: 'qualité d’une indivision après le nom' },
+  { fiche: 'Martin USUFRUITIERS', mot: 'Martin', quoi: 'pluriel d’une qualité de la liste' },
+  { fiche: 'Martin LOCATAIRES', mot: 'Martin', quoi: 'pluriel d’une fonction de la liste' },
+  { fiche: 'Martin DECEDES', mot: 'Martin', quoi: 'pluriel d’une mention de la liste' },
+  { fiche: 'Martin Nu-propriétaire', mot: 'Martin', quoi: 'mention composée, casse mêlée' },
+  { fiche: 'Martin Co-indivisaire', mot: 'Martin', quoi: 'mention composée dont le premier mot n’est pas une mention' },
+  { fiche: 'Martin PARKING', mot: 'Martin', quoi: 'local après le nom' },
+  { fiche: 'Martin CAVE', mot: 'Martin', quoi: 'local après le nom' },
+  { fiche: 'Martin Garage', mot: 'Martin', quoi: 'local après le nom, avec sa majuscule' },
 ]
 
 /**
