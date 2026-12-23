@@ -2,6 +2,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
 import { render, screen, fireEvent, cleanup, act } from '@testing-library/react'
 import ModExtranet from '@/components/syndic-dashboard/v54/modules/ModExtranet'
 import { ToastProvider } from '@/components/syndic-dashboard/v54/primitives/toast'
+import { SyndicDataContext, type SyndicData } from '@/lib/syndic/v54/data-context'
 import { V54LocaleProvider, type V54Locale } from '@/lib/syndic/v54/i18n'
 import { collectTexts } from '../syndic-v54-i18n/crawl'
 import { residusPortugais } from '../syndic-v54-i18n/residus-pt'
@@ -10,10 +11,14 @@ import { residusPortugais } from '../syndic-v54-i18n/residus-pt'
  * Correctif ModExtranet (panneau « Portal Condóminos » / « Espace copropriétaire ») :
  * le bouton « Copiar » / « Copier » copiait https://vitfix.io/copropriétaire/portail (avec accent,
  * route inexistante) alors que le champ affiche https://vitfix.io/coproprietaire/portail.
- * Le presse-papiers reçoit désormais exactement l'URL affichée, dans les deux langues.
+ * Le presse-papiers reçoit désormais exactement l'URL affichée, dans les deux langues, avec la langue de l'écran :
+ * sans elle, un navigateur anglais, espagnol ou néerlandais serait renvoyé vers une page inexistante.
  */
 
-const URL_AFFICHEE = 'https://vitfix.io/coproprietaire/portail'
+const URL_AFFICHEE = {
+  'pt-PT': 'https://vitfix.io/pt/coproprietaire/portail/',
+  'fr-FR': 'https://vitfix.io/fr/coproprietaire/portail/',
+}
 
 // jsdom n'implémente pas navigator.clipboard : on l'installe le temps du test, puis on le retire
 // (le faux presse-papiers ne doit pas fuir vers les autres tests du fichier).
@@ -44,11 +49,44 @@ describe('ModExtranet — URL du portail copiée', () => {
     const writeText = installerPressePapiers()
     rendre(locale)
     const champ = screen.getByLabelText(libelleChamp) as HTMLInputElement
-    expect(champ.value).toBe(URL_AFFICHEE)
+    expect(champ.value).toBe(URL_AFFICHEE[locale])
     fireEvent.click(screen.getByRole('button', { name: libelleBouton }))
     expect(writeText).toHaveBeenCalledTimes(1)
     expect(writeText).toHaveBeenCalledWith(champ.value)
     expect(writeText.mock.calls[0][0]).not.toMatch(/é/)
+  })
+
+  // Page où les résidents signalent un problème sans compte : elle n'écrit qu'au cabinet de l'adresse (23/12/2026).
+  const connecte = (locale: V54Locale, immeubles: Array<{ cabinetId: string; statut: string }>, loading = false) => render(
+    <V54LocaleProvider locale={locale}>
+      <SyndicDataContext.Provider value={{ authenticated: true, loading, missions: [], immeubles, artisans: [], team: [], coproprios: [] } as unknown as SyndicData}>
+        <ModExtranet />
+      </SyndicDataContext.Provider>
+    </V54LocaleProvider>,
+  )
+
+  it.each([
+    ['pt-PT', 'URL do portal', 'Copiar'],
+    ['fr-FR', "URL de l'extranet", 'Copier'],
+  ] as const)('%s, syndic connecté : son cabinet dans l’adresse', (locale, libelleChamp, libelleBouton) => {
+    const writeText = installerPressePapiers()
+    connecte(locale, [{ cabinetId: 'cab-1', statut: 'suspenso' }, { cabinetId: 'cab-1', statut: 'ativo' }])
+    expect((screen.getByLabelText(libelleChamp) as HTMLInputElement).value).toBe(`${URL_AFFICHEE[locale]}?cabinet=cab-1`)
+    fireEvent.click(screen.getByRole('button', { name: libelleBouton }))
+    expect(writeText).toHaveBeenCalledWith(`${URL_AFFICHEE[locale]}?cabinet=cab-1`)
+  })
+
+  it.each([
+    ['pt-PT', [], 'URL do portal', 'Copiar', /assim que tiver um edifício ativo/],
+    ['fr-FR', [{ cabinetId: 'cab-1', statut: 'suspenso' }], "URL de l'extranet", 'Copier', /dès que vous aurez un immeuble actif/],
+  ] as const)('%s, syndic connecté sans immeuble actif (%j) : aucune adresse à donner, l’écran le dit une fois les données lues', (locale, immeubles, libelleChamp, libelleBouton, consigne) => {
+    connecte(locale, [...immeubles], true)
+    expect(screen.queryByText(consigne)).toBeNull()
+    cleanup()
+    connecte(locale, [...immeubles])
+    expect(screen.getByText(consigne)).toBeInTheDocument()
+    expect(screen.queryByLabelText(libelleChamp)).toBeNull()
+    expect(screen.queryByRole('button', { name: libelleBouton })).toBeNull()
   })
 })
 
