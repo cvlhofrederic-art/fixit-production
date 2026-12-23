@@ -1,7 +1,9 @@
 'use client'
 
 import { useState, useRef, useEffect, type FormEvent } from 'react'
-import { PHONE_PT } from '@/lib/constants'
+import * as Sentry from '@sentry/nextjs'
+import { PHONE_PT, WHATSAPP_PT } from '@/lib/constants'
+import { redimensionnerImage } from '@/lib/images/redimensionner-image'
 
 interface QuoteRequestFormProps {
   serviceType: string
@@ -16,6 +18,47 @@ function safeBlobUrl(url: string): string {
 /** encodeURIComponent lève une erreur sur une moitié d'emoji (texte collé, coupé par une autre application) : on la retire. */
 const encode = (text: string) => encodeURIComponent(text.replace(/\p{Cs}/gu, ''))
 
+/** Photo réduite avant l'envoi (moins de 1 Mo, sans sa position GPS) ; telle quelle si le navigateur ne sait pas la lire. */
+const shrink = async (photo: File) =>
+  (await redimensionnerImage(photo, 1600, undefined, { type: 'image/jpeg', qualite: 0.8 })).blob ?? photo
+
+/** Au-delà, la demande est annoncée comme non envoyée : le visiteur peut réessayer ou passer par WhatsApp. */
+const SEND_TIMEOUT_MS = 60_000
+
+/** Un peu moins que la limite de /api/quote-request (10 Mo, texte compris) : au-delà, inutile de tout envoyer. */
+const MAX_PHOTOS_BYTES = 10_000_000
+
+/** Envoie la demande et rend le statut de la réponse : 0 si le site n'a pas répondu, 413 ou 415 sans rien envoyer. */
+async function sendRequest(fields: Record<string, string>, photos: File[]): Promise<number> {
+  const data = new FormData()
+  for (const [key, value] of Object.entries(fields)) data.append(key, value)
+  let weight = 0
+  for (const photo of photos) {
+    const image = await shrink(photo).catch(() => null) // fichier effacé ou modifié depuis qu'il a été choisi
+    if (!image) return 415
+    weight += image.size
+    data.append('photos', image)
+  }
+  if (weight > MAX_PHOTOS_BYTES) return 413
+  const abort = new AbortController()
+  const timer = setTimeout(() => abort.abort(), SEND_TIMEOUT_MS)
+  try {
+    return (await fetch('/api/quote-request', { method: 'POST', body: data, signal: abort.signal })).status
+  } catch {
+    return 0
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** Échecs que le visiteur peut régler, selon le statut rendu par sendRequest. Tout autre statut est une panne de notre côté. */
+const VISITOR_FAILURES: Record<number, string> = {
+  0: 'Your request could not be sent. Check your connection, then try again.',
+  413: 'Your photos are too large to be sent from here. Remove one or two, then try again.',
+  415: 'One of your files is not a photo we can open. Remove it, then try again.',
+  429: 'Too many attempts in a row. Your request was not sent.',
+}
+
 export default function QuoteRequestForm({ serviceType, serviceName, isEmergency = false }: QuoteRequestFormProps) {
   const [step, setStep] = useState(1)
   const [form, setForm] = useState({
@@ -28,6 +71,8 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
   const [photos, setPhotos] = useState<File[]>([])
   const [photoPreviewUrls, setPhotoPreviewUrls] = useState<string[]>([])
   const [submitted, setSubmitted] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [failure, setFailure] = useState('')
   const stepChangedAt = useRef(0)
   const descriptionRef = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -40,7 +85,7 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
     if (description) setForm(f => ({ ...f, description }))
   }, [])
 
-  // L'écran final demande encore une action : le titre prend le focus, pour qu'un lecteur d'écran l'annonce, et défile à
+  // Le formulaire disparaît : le titre de l'écran final prend le focus, pour qu'un lecteur d'écran l'annonce, et défile à
   // l'écran (scroll-mt-24 : sous l'en-tête fixe des pages de service).
   useEffect(() => {
     if (submitted) finalTitleRef.current?.focus()
@@ -74,10 +119,11 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
     const newPhotos = photos.filter((_, i) => i !== index)
     setPhotos(newPhotos)
     setPhotoPreviewUrls(newPhotos.map(f => URL.createObjectURL(f)))
+    setFailure('')
   }
 
-  // Le site n'envoie pas la demande : il la prépare, et le visiteur l'envoie de sa messagerie ou de WhatsApp. Les photos
-  // ne peuvent pas y être jointes : la demande le rappelle, car la messagerie s'ouvre avant que l'écran final soit lu.
+  // Secours si l'envoi par le site échoue : la même demande, que le visiteur envoie de WhatsApp ou de sa messagerie. Les
+  // photos ne peuvent pas y être jointes : la demande le rappelle.
   const request =
     `Service: ${serviceName}\n` +
     `Name: ${form.name}\n` +
@@ -92,28 +138,34 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
   const message = encode(`Hi VITFIX, I need help in Porto. ${request}`)
   const whatsappUrl = `https://wa.me/${PHONE_PT.replace('+', '')}?text=${message}`
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    window.location.href = emailUrl
-    setSubmitted(true)
+    setSending(true)
+    setFailure('')
+    const status = await sendRequest({ service: serviceName, ...form, ...(isEmergency && { urgent: '1' }) }, photos)
+    if (status === 200) setSubmitted(true)
+    else if (status in VISITOR_FAILURES) setFailure(VISITOR_FAILURES[status])
+    else {
+      setFailure('Your request could not be sent. The problem is on our side: please try again later.')
+      // Signalée depuis le navigateur : les alertes du serveur se perdent souvent sur Cloudflare.
+      Sentry.captureMessage(`Devis EN non envoyé (${status})`, 'error')
+    }
+    setSending(false)
   }
 
   if (submitted) {
     return (
       <div className="bg-white rounded-2xl shadow-sm p-8 text-center border border-border/50">
-        <div className="text-5xl mb-4">{'\u2709\ufe0f'}</div>
-        <h3 ref={finalTitleRef} tabIndex={-1} className="text-xl font-display font-bold text-dark mb-2 outline-none scroll-mt-24">One last step: send your request</h3>
-        <p className="text-text-muted">Your email app should have opened with your request. Press Send there, and we will get back to you {isEmergency ? 'as soon as we can' : 'within 24 hours'}.</p>
-        {photos.length > 0 && (
-          <p className="text-text-muted mt-2">Your photos are not attached: please add them to your email or WhatsApp message.</p>
-        )}
+        <div className="text-5xl mb-4">{'\u2705'}</div>
+        <h3 ref={finalTitleRef} tabIndex={-1} className="text-xl font-display font-bold text-dark mb-2 outline-none scroll-mt-24">Request sent</h3>
+        <p className="text-text-muted">
+          Thank you. We have received your request{photos.length > 0 && (photos.length === 1 ? ' and your photo' : ` and your ${photos.length} photos`)}, and we will get back to you {isEmergency ? 'as soon as we can' : 'within 24 hours'}.
+        </p>
         <p className="text-sm text-text-muted mt-4">
-          No email app opened?{' '}
-          <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="text-[#25D366] font-semibold hover:underline">
-            Send your request on WhatsApp
-          </a>
-          {' '}or write to{' '}
-          <a href={emailUrl} className="font-semibold hover:underline">contact@vitfix.io</a>.
+          {isEmergency ? 'Need help right away?' : 'Something to add?'} Call{' '}
+          <a href={`tel:${PHONE_PT}`} className="font-semibold hover:underline">+351 912 014 971</a>
+          {' '}or{' '}
+          <a href={WHATSAPP_PT} target="_blank" rel="noopener noreferrer" className="text-[#25D366] font-semibold hover:underline">write to us on WhatsApp</a>.
         </p>
       </div>
     )
@@ -126,7 +178,7 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
         {[1, 2, 3].map(s => (
           <button
             key={s}
-            onClick={() => s < step && setStep(s)}
+            onClick={() => s < step && !sending && setStep(s)}
             className={`flex-1 py-3 text-sm font-semibold text-center transition-colors ${
               s === step ? 'bg-yellow/10 text-dark border-b-2 border-yellow' :
               s < step ? 'text-yellow cursor-pointer hover:bg-yellow/5' :
@@ -157,6 +209,7 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
                 id="quote-description"
                 ref={descriptionRef}
                 required
+                maxLength={20000}
                 rows={4}
                 value={form.description}
                 onChange={e => setForm({ ...form, description: e.target.value })}
@@ -180,7 +233,7 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
           <div className="space-y-4">
             <div>
               <label className="block text-sm font-medium text-dark/70 mb-1">Add photos of the issue (optional, max 5)</label>
-              <p className="text-xs text-text-muted mb-3">Photos help our professionals give you a more accurate quote. You will attach them yourself when you send your request.</p>
+              <p className="text-xs text-text-muted mb-3">Photos help our professionals give you a more accurate quote.</p>
 
               {/* Photo previews */}
               {photoPreviewUrls.length > 0 && (
@@ -242,13 +295,14 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
           </div>
         )}
 
-        {/* Step 3: Contact details */}
+        {/* Step 3: Contact details, locked while the request is being sent */}
         {step === 3 && (
-          <div className="space-y-4">
+          <fieldset disabled={sending} className="space-y-4 min-w-0">
             <div>
               <label htmlFor="quote-name" className="block text-sm font-medium text-dark/70 mb-1">Full name *</label>
               <input
                 id="quote-name"
+                maxLength={200}
                 type="text"
                 required
                 value={form.name}
@@ -261,6 +315,7 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
               <label htmlFor="quote-phone" className="block text-sm font-medium text-dark/70 mb-1">Phone number *</label>
               <input
                 id="quote-phone"
+                maxLength={50}
                 type="tel"
                 required
                 value={form.phone}
@@ -273,6 +328,7 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
               <label htmlFor="quote-email" className="block text-sm font-medium text-dark/70 mb-1">Email</label>
               <input
                 id="quote-email"
+                maxLength={200}
                 type="email"
                 value={form.email}
                 onChange={e => setForm({ ...form, email: e.target.value })}
@@ -284,6 +340,7 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
               <label htmlFor="quote-address" className="block text-sm font-medium text-dark/70 mb-1">Address / Area in Porto</label>
               <input
                 id="quote-address"
+                maxLength={300}
                 type="text"
                 value={form.address}
                 onChange={e => setForm({ ...form, address: e.target.value })}
@@ -292,11 +349,26 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
               />
             </div>
 
+            {failure && (
+              <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                <p className="font-semibold">{failure}</p>
+                <p className="mt-1">
+                  You can also call{' '}
+                  <a href={`tel:${PHONE_PT}`} className="font-semibold underline">+351 912 014 971</a>
+                  , or send your request yourself on{' '}
+                  <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline">WhatsApp</a>
+                  {' '}or by email to{' '}
+                  <a href={emailUrl} className="font-semibold underline">contact@vitfix.io</a>
+                  {photos.length > 0 ? ', with your photos attached.' : '.'}
+                </p>
+              </div>
+            )}
+
             <div className="flex gap-3">
               <button
                 type="button"
                 onClick={e => goTo(e, 2)}
-                className="flex-1 border-2 border-border text-dark font-semibold rounded-full px-6 py-3 transition-all hover:bg-border/10"
+                className="flex-1 border-2 border-border text-dark font-semibold rounded-full px-6 py-3 transition-all hover:bg-border/10 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Back
               </button>
@@ -305,14 +377,15 @@ export default function QuoteRequestForm({ serviceType, serviceName, isEmergency
                 disabled={!form.name.trim() || !form.phone.trim()}
                 className="flex-1 bg-yellow hover:bg-yellow-light text-dark font-display font-bold rounded-full px-6 py-3 transition-all hover:-translate-y-0.5 shadow-[0_6px_20px_rgba(255,214,0,0.3)] disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {isEmergency ? 'Send Urgent Request' : 'Get Free Quote'}
+                {sending ? 'Sending…' : isEmergency ? 'Send Urgent Request' : 'Get Free Quote'}
               </button>
             </div>
 
             <p className="text-xs text-text-muted text-center mt-2">
-              {'\ud83d\udd12'} Your information is private and only shared with the assigned professional.
+              {'\ud83d\udd12'} Your information is private and only shared with the assigned professional.{' '}
+              <a href="/en/privacy/" target="_blank" className="underline">Privacy policy</a>
             </p>
-          </div>
+          </fieldset>
         )}
       </form>
     </div>
