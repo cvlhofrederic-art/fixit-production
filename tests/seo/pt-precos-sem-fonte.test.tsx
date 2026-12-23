@@ -26,7 +26,7 @@ import HubMetierPage from '@/app/pt/perto-de-mim/[slug]/page'
 import { BLOG_ARTICLES, CITIES, SERVICES, getAllPageCombos, type BlogArticle } from '@/lib/data/seo-pages-data'
 import { emConcelho } from '@/lib/seo/pt-artigos'
 import { comAuditoriaSeo, comPrecosSemFonte, sitemapsPt } from '@/lib/sitemap-pt-pages'
-import { DATA_AUDITORIA_SEO, DATA_FONTES_BLOG, DATA_PRECOS_SEM_FONTE } from '@/lib/seo/pt-datas'
+import { DATA_AUDITORIA_SEO, DATA_FONTES_BLOG, DATA_PRECOS_SEM_FONTE, DATA_REGRAS_DIREITO } from '@/lib/seo/pt-datas'
 
 const BASE = 'https://vitfix.io'
 const params = (slug: string) => ({ params: Promise.resolve({ slug }) })
@@ -63,13 +63,12 @@ const MONTANTES_AUTORIZADOS: Readonly<Record<string, RegExp>> = {
   // Calculs d'IVA (23 % contre 6 %) sur un montant d'exemple : de l'arithmétique, pas un prix de marché.
   'quanto-custa-remodelar-casa-portugal': /de IVA/,
   'iva-6-obras-remodelacao-portugal': /IVA|poupança|faturad|pagam/,
-  'trocar-caixilharia-preco-portugal': /de IVA/,
   // Coimas du RJUE (DL 555/99, art. 98.º).
   'obras-sem-licenca-portugal': /coima/,
   // Seuil au-dessus duquel un contrat écrit est conseillé.
   'como-escolher-empreiteiro-confianca': /contrato escrito/,
-  // Montants légaux (alvará, seguro RC), à vérifier à part.
-  'empreiteiro-certificado-portugal-alvara-verificar': /Multas de não cumprimento|Seguro de Responsabilidade Civil/,
+  // Plafonds légaux du certificado et des classes d'alvará, coimas (textes : pt-regras-direito.test.ts).
+  'empreiteiro-certificado-portugal-alvara-verificar': /^Classe [1-9]: |40 000€ sem IVA|classe 1 vai até 200 000€|coima/,
 }
 
 /** Textes d'un article tels que la page et le JSON-LD les reprennent. */
@@ -171,7 +170,7 @@ describe('simulador de /pt/simulador-orcamento/ (TDD)', () => {
     expect(texte).toContain('Quanto custa remodelar uma casa de banho?')
     expect(texte).not.toMatch(/suplemento|€\/m²/)
     expect(texte).toContain('Compare perfis e tarifas antes de reservar.')
-    expect(texte).toContain('IVA reduzido a 6% para reabilitação urbana')
+    expect(texte).toContain('IVA a 6% em certas obras de remodelação e de reabilitação urbana')
   })
 })
 
@@ -217,7 +216,7 @@ describe('grille métier x ville et hubs : réponses « Quanto custa… »', () 
 })
 
 describe('blog PT', () => {
-  it('montants seulement dans les phrases gardées à dessein (capoto, IVA, coimas, contrat écrit, alvará et seguro RC)', () => {
+  it('montants seulement dans les phrases gardées à dessein (capoto, IVA, coimas, contrat écrit, alvará)', () => {
     const restantes = BLOG_ARTICLES.flatMap((a) => textosDoArtigo(a).flatMap(comMontante)
       .filter((f) => !MONTANTES_AUTORIZADOS[a.slug]?.test(f))
       .map((f) => `${a.slug} : ${f}`))
@@ -308,7 +307,7 @@ describe('guides /pt/precos/ et bloc des pages ville', () => {
 })
 
 describe('lastmod', () => {
-  it('DATA_PRECOS_SEM_FONTE sur les 480 pages de la grille et les 19 hubs qui affichent une réponse de prix changée, les 24 pages ville, /pt/precos/ et ses guides, le simulateur, le plan du site et 13 des 23 articles changés, et seulement elles ; l’index du blog et les dix autres, changés depuis, portent DATA_FONTES_BLOG', () => {
+  it('DATA_PRECOS_SEM_FONTE sur les 480 pages de la grille et les 19 hubs qui affichent une réponse de prix changée, les 24 pages ville, /pt/precos/ et ses guides, le simulateur, le plan du site et 12 des 23 articles changés, et seulement elles ; l’index du blog, le simulateur et les onze autres articles, changés depuis, portent une date plus récente', () => {
     const g = sitemapsPt(BASE)
     const chemin = (u: { url: string }) => u.url.replace(BASE, '')
     const alteradas = (liste: Array<{ url: string }>) => liste.map(chemin).filter((c) => comPrecosSemFonte(c, '') === DATA_PRECOS_SEM_FONTE).sort((a, b) => a.localeCompare(b))
@@ -323,14 +322,20 @@ describe('lastmod', () => {
     expect(alteradas(g.cidades)).toEqual(CITIES.map((c) => `/pt/cidade/${c.slug}/`).sort((a, b) => a.localeCompare(b)))
     expect(alteradas(g.paginas)).toEqual(['/pt/mapa-do-site/', '/pt/precos/', '/pt/precos/canalizador/', '/pt/precos/eletricista/', '/pt/precos/pintor/', '/pt/simulador-orcamento/'])
     expect(alteradas(g.blog)).toEqual(['/pt/blog/'])
-    // Le sitemap donne à chacune cette date, sauf à l’index du blog, dont les introductions ont changé depuis (DATA_FONTES_BLOG).
+    // Le sitemap donne à chacune cette date, sauf à deux pages changées depuis : l’index du blog (introductions) et le
+    // simulateur (avantages fiscaux de sa FAQ).
+    const alteradasDepois: Readonly<Record<string, string>> = { '/pt/blog/': DATA_FONTES_BLOG, '/pt/simulador-orcamento/': DATA_REGRAS_DIREITO }
     const todas = Object.values(g).flat()
-    for (const u of todas.filter((x) => comPrecosSemFonte(chemin(x), '') === DATA_PRECOS_SEM_FONTE)) expect(u.lastModified, chemin(u)).toBe(chemin(u) === '/pt/blog/' ? DATA_FONTES_BLOG : DATA_PRECOS_SEM_FONTE)
-    // Articles : par leur dateModified. Dix des 23 ont ensuite changé d’introduction (DATA_FONTES_BLOG, pt-blog-fontes.test.ts).
-    const redatados = ARTIGOS_ALTERADOS.filter((slug) => BLOG_ARTICLES.find((a) => a.slug === slug)?.dateModified === DATA_FONTES_BLOG)
-    expect(redatados).toHaveLength(10)
+    for (const u of todas.filter((x) => comPrecosSemFonte(chemin(x), '') === DATA_PRECOS_SEM_FONTE)) expect(u.lastModified, chemin(u)).toBe(alteradasDepois[chemin(u)] ?? DATA_PRECOS_SEM_FONTE)
+    // Articles : par leur dateModified. Onze des 23 ont changé depuis : huit d’introduction (DATA_FONTES_BLOG,
+    // pt-blog-fontes.test.ts), trois de règle de droit (DATA_REGRAS_DIREITO, pt-regras-direito.test.ts).
+    const dataDe = (slug: string) => BLOG_ARTICLES.find((a) => a.slug === slug)?.dateModified
+    const redatados = ARTIGOS_ALTERADOS.filter((slug) => dataDe(slug) !== DATA_PRECOS_SEM_FONTE)
+    expect(redatados.filter((s) => dataDe(s) === DATA_FONTES_BLOG)).toHaveLength(8)
+    expect(redatados.filter((s) => dataDe(s) === DATA_REGRAS_DIREITO)).toHaveLength(3)
+    expect(redatados).toHaveLength(11)
     expect(BLOG_ARTICLES.filter((a) => a.dateModified === DATA_PRECOS_SEM_FONTE).map((a) => a.slug).sort((a, b) => a.localeCompare(b))).toEqual(ARTIGOS_ALTERADOS.filter((s) => !redatados.includes(s)).sort((a, b) => a.localeCompare(b)))
-    for (const slug of ARTIGOS_ALTERADOS) expect(g.blog.find((u) => u.url === `${BASE}/pt/blog/${slug}/`)?.lastModified, slug).toBe(redatados.includes(slug) ? DATA_FONTES_BLOG : DATA_PRECOS_SEM_FONTE)
+    for (const slug of ARTIGOS_ALTERADOS) expect(g.blog.find((u) => u.url === `${BASE}/pt/blog/${slug}/`)?.lastModified, slug).toBe(dataDe(slug))
     // Ailleurs, aucune URL ne prend cette date, sauf une page de l'audit SEO de décembre 2026 mise en production le même jour.
     const memeJourAuditoria = (c: string) => (DATA_PRECOS_SEM_FONTE as string) === DATA_AUDITORIA_SEO && comAuditoriaSeo(c, '') === DATA_AUDITORIA_SEO
     const autres = todas.map(chemin).filter((c, i) => todas[i].lastModified === DATA_PRECOS_SEM_FONTE
