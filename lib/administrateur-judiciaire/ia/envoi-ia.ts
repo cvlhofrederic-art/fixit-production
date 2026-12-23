@@ -27,8 +27,10 @@
  *    personne tranche chaque graphie au lieu d'un refus : « C'est un nom » la remplace (étape 4 de ia/pseudonymes.ts),
  *    « Mot ordinaire » la laisse partir telle quelle ; les étapes 3 à 6 sont refaites avec ces choix et le contrôle relit
  *    le corps qui partira. Rien ne part avant la réponse, ni après « Revenir au message » ou une annulation. Une graphie
- *    tranchée encore lisible (clé d'objet, texte encodé) ou deux mots d'un même nom tranchés « ordinaire » : refus. Les
- *    choix ne vivent qu'en mémoire (`memoire`, le temps d'une discussion) : jamais dans le corps, ni ailleurs ;
+ *    tranchée encore lisible (clé d'objet, texte encodé), deux mots d'un même nom tranchés « ordinaire », ou un mot plein
+ *    d'une suite tranchée « C'est un nom » encore lisible dans la chaîne postée (reprise du contrôle adverse du
+ *    23/12/2026, M-A) : refus ; jamais une fenêtre dont toute réponse ferait refuser l'envoi. Les choix ne vivent qu'en
+ *    mémoire (`memoire`, le temps d'une discussion) : jamais dans le corps, ni ailleurs ;
  * 7. marqueur de protocole `pseudonymes: 1`, puis envoi.
  * Un échec à l'une de ces étapes : RIEN ne part (ErreurPreparationLocale, sans aucun nom dans son message ; les mots
  * qui ont fait refuser l'envoi sont rendus à part, pour l'écran seulement).
