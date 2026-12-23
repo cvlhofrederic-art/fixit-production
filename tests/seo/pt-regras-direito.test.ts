@@ -53,7 +53,6 @@ const REGRAS_FALSAS: ReadonlyArray<[string, RegExp]> = [
   ['coimas inventées', /€1\.000 a €10\.000/],
   ['classe décrite comme un type de travaux', /Classe [1-9]: (?!até \d|acima de \d)|classe contra tipo de trabalho|\(Classe \d\), o trabalho é ilegal/i],
   ['alvará confirmé par la câmara municipal en quelques minutes', /alvará válido em \d+ minutos/i],
-  ['vérification de l’alvará promise par Vitfix, que rien ne prouve', /já faz isto por ti/i],
   ['minimum légal d’assurance inventé', /mínimo legal[^.;\n]*(?:€ ?\d|\d ?(?:€|euros))/i],
   ['sans alvará, pas d’assurance', /não tem cobertura de seguro/],
   ['mauvaise verba du Código do IVA', /verba 2\.24/],
@@ -117,7 +116,8 @@ describe('alvará et certificado (Lei n.º 41/2015)', () => {
     expect(verificar).toContain('www.impic.pt')
     expect(verificar).toContain('"Consultar Empresas Licenciadas"')
     expect(verificar).toMatch(/cabe-te a ti, dono da obra, .* guardar o comprovativo dessa consulta \(artigo 29\.º\)/)
-    expect(artigo(ARTIGO_ALVARA).ctaText).toContain('no site do IMPIC')
+    // Vitfix vérifie l’alvará pour le client (confirmé par le propriétaire le 23/12/2026) : la promesse ne porte que sur le titre.
+    expect(artigo(ARTIGO_ALVARA).ctaText).toMatch(/confirma o alvará ou o certificado no site do IMPIC\. A Vitfix\.io já faz isto por ti\.$/)
     expect(texto).toMatch(/Seguro de acidentes de trabalho: é obrigatório para ter alvará ou certificado \(Lei n\.º 41\/2015, artigos 24\.º e 25\.º\)/)
     expect(texto).toMatch(/Seguro de Responsabilidade Civil: não faz parte dessas condições/)
   })

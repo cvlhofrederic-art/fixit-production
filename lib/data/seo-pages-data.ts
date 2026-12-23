@@ -3721,7 +3721,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
         content: 'Recusa mostrar alvará ou certificado. Alvará ou certificado suspenso ou cancelado. Sem seguro RC. Preço 30%+ abaixo mercado. Trabalha só com dinheiro vivo (sem recibos). Sem contacto permanente. Trabalha como "amigo", sem atividade aberta nem título do IMPIC. Promete acabar muito mais depressa do que é realista.'
       },
     ],
-    ctaText: 'Vais contratar um empreiteiro? Confirma sempre o alvará ou o certificado no site do IMPIC e pede a documentação antes de assinar.',
+    ctaText: 'Vais contratar um empreiteiro? Antes de assinar, confirma o alvará ou o certificado no site do IMPIC. A Vitfix.io já faz isto por ti.',
     relatedServices: ['obras-remodelacao'],
     searchVolume: '50-100/mois, crescimento médio',
   },
