@@ -14,7 +14,7 @@ import { CAB, MEMBRE, casRefusAccesAJ, comptesAutorises, secretsParDefaut } from
 
 const h = vi.hoisted(() => ({
   base: null as unknown as BaseMemoire,
-  utilisateur: { id: 'u-aj', email: 'admin@exemple.fr', app_metadata: { role: 'super_admin' } } as Record<string, unknown> | null,
+  utilisateur: null as Record<string, unknown> | null,
   getSecret: vi.fn(async (cle: string): Promise<string> => (cle === 'ANTHROPIC_API_KEY' ? 'cle-factice' : '')),
   claude: vi.fn(async (_opts: { messages: Array<{ role: string; content: string }> }, _config?: unknown) => ({
     choices: [{ message: { content: 'Réponse de Fixy' } }],
@@ -46,6 +46,15 @@ vi.stubEnv('ADMIN_EMAIL_2', '')
 
 const { POST } = await import('@/app/api/administrateur-judiciaire/agent/route')
 
+/** Compte servi par défaut : titulaire du cabinet fictif CAB, inscrit dans la liste AJ_CABINETS_AUTORISES simulée. */
+const TITULAIRE = { id: CAB, email: 'titulaire@exemple.fr', app_metadata: { role: 'syndic' } }
+/** Super administrateur vérifié (e-mail de la liste ADMIN_EMAIL), hors de la liste des cabinets. Identifiant fictif. */
+const SUPER_ADMIN = { id: '00000000-0000-4000-8000-0000000000d1', email: 'admin@exemple.fr', app_metadata: { role: 'super_admin' } }
+
+/** Secrets simulés : la liste fermée (cabinet CAB) et les clés données, rien d'autre. */
+const secretsAvec = (cles: Record<string, string> = {}) => async (cle: string): Promise<string> =>
+  cle === 'AJ_CABINETS_AUTORISES' ? CAB : (cles[cle] ?? '')
+
 const requete = (corps: unknown) =>
   new NextRequest('http://localhost/api/administrateur-judiciaire/agent', {
     method: 'POST',
@@ -62,7 +71,7 @@ const CONTEXTE = {
 
 describe('/api/administrateur-judiciaire/agent', () => {
   beforeEach(() => {
-    h.utilisateur = { id: 'u-aj', email: 'admin@exemple.fr', app_metadata: { role: 'super_admin' } }
+    h.utilisateur = TITULAIRE
     h.base = nouvelleBase()
     h.base.lignes.syndic_team_members = [{ cabinet_id: CAB, user_id: MEMBRE, is_active: true }]
     h.getSecret.mockImplementation(secretsParDefaut)
@@ -84,6 +93,12 @@ describe('/api/administrateur-judiciaire/agent', () => {
       expect((await POST(requete({ agent: 'fixy', message: 'Bonjour' }))).status).toBe(200)
     }
     expect(h.claude).toHaveBeenCalledTimes(2)
+  })
+
+  it('super administrateur vérifié (liste ADMIN_EMAIL) : répondu sans figurer dans la liste des cabinets', async () => {
+    h.utilisateur = SUPER_ADMIN
+    expect((await POST(requete({ agent: 'fixy', message: 'Bonjour' }))).status).toBe(200)
+    expect(h.claude).toHaveBeenCalledTimes(1)
   })
 
   it.each(casRefusAccesAJ(h))('403 sans appel à l’IA : %s', async (_cas, poser) => {
@@ -163,7 +178,7 @@ describe('/api/administrateur-judiciaire/agent', () => {
     const [params] = h.traceAgent.mock.calls[0]
     expect(params).toEqual({
       agent_id: 'aj-lea',
-      user_id: 'u-aj',
+      user_id: CAB,
       metadonneesSeules: true,
       metadata: {
         succursale: 'administrateur-judiciaire',
@@ -178,7 +193,7 @@ describe('/api/administrateur-judiciaire/agent', () => {
   })
 
   it('503 si aucune clé IA n’est configurée', async () => {
-    h.getSecret.mockImplementation(async () => '')
+    h.getSecret.mockImplementation(secretsAvec())
     const res = await POST(requete({ agent: 'tempo', message: 'Échéances ?' }))
     expect(res.status).toBe(503)
     h.getSecret.mockImplementation(async (cle: string) => (cle === 'ANTHROPIC_API_KEY' ? 'cle-factice' : ''))

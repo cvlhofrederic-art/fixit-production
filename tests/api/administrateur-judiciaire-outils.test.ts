@@ -16,7 +16,7 @@ type ReponseIA = { choices: Array<{ message: { content: string }; finish_reason?
 
 const h = vi.hoisted(() => ({
   base: null as unknown as BaseMemoire,
-  utilisateur: { id: 'u-aj', email: 'admin@exemple.fr', app_metadata: { role: 'super_admin' } } as Record<string, unknown> | null,
+  utilisateur: null as Record<string, unknown> | null,
   getSecret: vi.fn(async (cle: string): Promise<string> => (cle === 'ANTHROPIC_API_KEY' ? 'cle-factice' : '')),
   claude: vi.fn(
     async (_opts: { messages: Message[]; max_tokens?: number; response_format?: { type: string } }, _config?: unknown): Promise<ReponseIA> => ({
@@ -51,6 +51,15 @@ vi.stubEnv('ADMIN_EMAIL', 'admin@exemple.fr')
 vi.stubEnv('ADMIN_EMAIL_2', '')
 
 const { POST } = await import('@/app/api/administrateur-judiciaire/outils/route')
+
+/** Compte servi par défaut : titulaire du cabinet fictif CAB, inscrit dans la liste AJ_CABINETS_AUTORISES simulée. */
+const TITULAIRE = { id: CAB, email: 'titulaire@exemple.fr', app_metadata: { role: 'syndic' } }
+/** Super administrateur vérifié (e-mail de la liste ADMIN_EMAIL), hors de la liste des cabinets. Identifiant fictif. */
+const SUPER_ADMIN = { id: '00000000-0000-4000-8000-0000000000d1', email: 'admin@exemple.fr', app_metadata: { role: 'super_admin' } }
+
+/** Secrets simulés : la liste fermée (cabinet CAB) et les clés données, rien d'autre. */
+const secretsAvec = (cles: Record<string, string> = {}) => async (cle: string): Promise<string> =>
+  cle === 'AJ_CABINETS_AUTORISES' ? CAB : (cles[cle] ?? '')
 
 /** Chaque corps porte le marqueur que le navigateur pose après les pseudonymes (décision du 18/12/2026). */
 const requete = (corps: Record<string, unknown>) =>
@@ -93,7 +102,7 @@ const CONTEXTE_PV = {
 
 describe('/api/administrateur-judiciaire/outils', () => {
   beforeEach(() => {
-    h.utilisateur = { id: 'u-aj', email: 'admin@exemple.fr', app_metadata: { role: 'super_admin' } }
+    h.utilisateur = TITULAIRE
     h.claude.mockClear()
     h.limite.mockClear()
     h.traceAgent.mockClear()
@@ -113,7 +122,7 @@ describe('/api/administrateur-judiciaire/outils', () => {
       const params = tracee()
       expect(params).toEqual({
         agent_id: 'aj-analyse-devis',
-        user_id: 'u-aj',
+        user_id: CAB,
         metadonneesSeules: true,
         metadata: { succursale: 'administrateur-judiciaire', tache: 'analyse-devis', longueurTexte: DEVIS.length },
       })
@@ -126,7 +135,7 @@ describe('/api/administrateur-judiciaire/outils', () => {
       const params = tracee()
       expect(params).toEqual({
         agent_id: 'aj-redaction-pv',
-        user_id: 'u-aj',
+        user_id: CAB,
         metadonneesSeules: true,
         metadata: {
           succursale: 'administrateur-judiciaire',
@@ -149,7 +158,7 @@ describe('/api/administrateur-judiciaire/outils', () => {
       const params = tracee()
       expect(params).toEqual({
         agent_id: 'aj-saisie-facture',
-        user_id: 'u-aj',
+        user_id: CAB,
         metadonneesSeules: true,
         metadata: { succursale: 'administrateur-judiciaire', tache: 'saisie-facture', typeFichier: 'image/png', octets: 15, coproprietes: 1 },
       })
@@ -172,6 +181,12 @@ describe('/api/administrateur-judiciaire/outils', () => {
         expect((await POST(requete({ tache: 'analyse-devis', texte: DEVIS }))).status).toBe(200)
       }
       expect(h.claude).toHaveBeenCalledTimes(2)
+    })
+
+    it('super administrateur vérifié (liste ADMIN_EMAIL) : servi sans figurer dans la liste des cabinets', async () => {
+      h.utilisateur = SUPER_ADMIN
+      expect((await POST(requete({ tache: 'analyse-devis', texte: DEVIS }))).status).toBe(200)
+      expect(h.claude).toHaveBeenCalledTimes(1)
     })
 
     it.each(casRefusAccesAJ(h))('403 sans appel à l’IA : %s', async (_cas, poser) => {
@@ -199,9 +214,9 @@ describe('/api/administrateur-judiciaire/outils', () => {
     })
 
     it('503 si aucune clé IA n’est configurée ; la lecture de facture exige Claude (pas de secours Groq)', async () => {
-      h.getSecret.mockImplementation(async () => '')
+      h.getSecret.mockImplementation(secretsAvec())
       expect((await POST(requete({ tache: 'analyse-devis', texte: DEVIS }))).status).toBe(503)
-      h.getSecret.mockImplementation(async (cle: string) => (cle === 'GROQ_API_KEY' ? 'cle-groq' : ''))
+      h.getSecret.mockImplementation(secretsAvec({ GROQ_API_KEY: 'cle-groq' }))
       expect((await POST(requete({ tache: 'saisie-facture', fichier: PNG }))).status).toBe(503)
       expect((await POST(requete({ tache: 'analyse-devis', texte: DEVIS }))).status).toBe(200)
     })

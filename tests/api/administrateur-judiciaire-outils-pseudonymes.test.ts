@@ -12,6 +12,7 @@ import { NextRequest } from 'next/server'
 
 import { installerFetchIA, poserCles, reponseClaude, versClaude, type AppelIA } from '../helpers/faux-fournisseurs-ia'
 import { ANTHROPIC_API_URL } from '@/lib/constants'
+import { CAB } from './acces-aj-cas'
 
 const h = vi.hoisted(() => ({
   traces: [] as Array<Record<string, unknown>>,
@@ -22,9 +23,11 @@ vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn(), captureMessage: vi
 vi.mock('@/lib/env', async () => (await import('../helpers/faux-fournisseurs-ia')).envAvecWorkersAI())
 vi.mock('@/lib/rate-limit', async () => (await import('../helpers/mocks-routes-api')).rateLimitPermissif())
 vi.mock('@/lib/logger', async () => (await import('../helpers/mocks-routes-api')).loggerSilencieux())
+// Titulaire du cabinet fictif CAB, inscrit dans la liste AJ_CABINETS_AUTORISES posée avant chaque essai (accès réservé
+// au cabinet, lib/administrateur-judiciaire/acces-cabinet-serveur.ts).
 vi.mock('@/lib/supabase-server-component', () => ({
   createServerSupabaseClient: vi.fn(async () => ({
-    auth: { getUser: async () => ({ data: { user: { id: 'u-aj', email: 'cabinet@exemple.fr', app_metadata: { role: 'syndic' } } } }) },
+    auth: { getUser: async () => ({ data: { user: { id: CAB, email: 'titulaire@exemple.fr', app_metadata: { role: 'syndic' } } } }) },
   })),
 }))
 vi.mock('@/lib/langfuse', () => ({
@@ -64,6 +67,8 @@ beforeEach(() => {
   vi.mocked(logger.warn).mockClear()
   vi.mocked(logger.info).mockClear()
   remettreCles = poserCles()
+  // Liste fermée simulée (lue par getSecret, réel ici : process.env d'abord).
+  vi.stubEnv('AJ_CABINETS_AUTORISES', CAB)
   appels = installerFetchIA((url) => {
     if (url === ANTHROPIC_API_URL) return reponseClaude(h.reponse)
     throw new Error(`fetch inattendu : ${url}`)
@@ -73,6 +78,7 @@ beforeEach(() => {
 afterEach(() => {
   remettreCles()
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
 })
 
 const PNG = `data:image/png;base64,${Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('facture')]).toString('base64')}`
