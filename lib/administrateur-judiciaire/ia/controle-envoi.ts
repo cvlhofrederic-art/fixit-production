@@ -450,6 +450,13 @@ interface Index {
   nomsEnregistres: string[]
   /** Mots distincts de chaque nom tels qu'il les écrit, sans le sigle ni le « et » que `motsDuNom` ajoute (`exactement`). */
   ecritsDuNom: string[][]
+  /** Mentions de chaque nom qui n'y tiennent pas la place du nom de famille (`mentionsHorsDuNom`). */
+  mentionsHorsNom: Array<ReadonlySet<string>>
+  /**
+   * Mots de métier d'un nom qui n'est pas celui d'une société (source « nom complet seulement » : « MME NOTAIRE ANNE
+   * SOPHIE ») : pas des mots pleins, mais des mots du nom à ne plus lire après « C'est un nom » (`motsDesSuites`).
+   */
+  metiersDuNom: string[][]
   /** Premier mot d'un nom → ce nom en entier, mot à mot (deux mots au moins). */
   entiers: Map<string, Array<{ mots: string[]; affiche: string }>>
   /** Premier mot d'un nom protégé → suites de mots protégées qui commencent par lui, les plus longues d'abord. */
@@ -657,13 +664,15 @@ const auPluriel = (mot: string): string[] => [mot, /[sxz]$/.test(mot) ? mot : `$
 const MENTIONS_DE_FICHE: ReadonlySet<string> = new Set([...MOTS_DE_LOT, ...MOTS_DE_FONCTION.flatMap(motsDe), ...AUTRES_MENTIONS].flatMap(auPluriel))
 
 /**
- * Mentions d'une fiche qui ne sont jamais un nom de famille, repliées, au singulier et au pluriel : mots d'un lot,
- * fonctions et qualités, liens de famille, locaux, états d'un dossier (reprise n° 3 du contrôle adverse, R4). Elles ne
- * comptent pas parmi les mots d'un nom tranché « C'est un nom » (`motsDesSuites`) : depuis M1 a, « Mot ordinaire » sur
- * « lot » de « MARTIN, Paul a appelé pour le lot 12 » (fiche « Paul Martin - LOT 12 ») faisait refuser l'envoi, et seul
- * « C'est un nom » le laissait partir, la mention récrite (« le Copropriétaire 1 12 »). Les mentions qui sont aussi des
- * noms de famille (« Grenier », « Bureau », « Maison », « Place », « Cadet », « Juge », « Maire », « Gardien », « Frère »,
- * « Héritier », « Villa »…) y comptent toujours (M1 a).
+ * Mentions d'une fiche, repliées, au singulier et au pluriel : mots d'un lot, fonctions et qualités, liens de famille,
+ * locaux, états d'un dossier (reprise n° 3 du contrôle adverse, R4). Écrites à la place d'une mention dans une fiche de
+ * personne (`mentionsHorsDuNom`), elles ne comptent pas parmi les mots d'un nom tranché « C'est un nom »
+ * (`motsDesSuites`) : depuis M1 a, « Mot ordinaire » sur « lot » de « MARTIN, Paul a appelé pour le lot 12 » (fiche
+ * « Paul Martin - LOT 12 ») faisait refuser l'envoi, et seul « C'est un nom » le laissait partir, la mention récrite
+ * (« le Copropriétaire 1 12 »). Reprise n° 4 du contrôle adverse : beaucoup sont aussi des noms de famille (« Lot »,
+ * « Mineur », « Majeur », « Fond », « Junior », « Bailleur », « Gauche »…) ; la liste seule ne décide donc rien. Les
+ * mentions qui sont des noms de famille répandus (« Grenier », « Bureau », « Maison », « Place », « Cadet », « Juge »,
+ * « Maire », « Gardien », « Frère », « Héritier », « Villa »…) n'y sont pas : elles comptent toujours (M1 a).
  */
 const MENTIONS_SANS_NOM: ReadonlySet<string> = new Set(
   [
@@ -727,6 +736,30 @@ function nomsDeFamilleNeutres(ecrits: readonly MotEcrit[], poids: (mot: string) 
   return candidats
 }
 
+/**
+ * Reprise n° 4 du contrôle adverse : mentions de `MENTIONS_SANS_NOM` qui ne tiennent pas la place du nom de famille
+ * dans la fiche d'une personne. Chacune de leurs occurrences suit deux mots pleins au moins qui ne sont pas de la liste,
+ * dont un qui peut être le nom de famille : un mot propre, ou un prénom qui est aussi un nom de famille répandu
+ * (`PRENOMS_NOMS_DE_FAMILLE`). « LOT » de « Paul Martin - LOT 12 », « usufruitier » de « Erwan Legoff usufruitier »,
+ * « FILLE » de « LANVAUX GWENDAL ET SA FILLE » ; pas « Mineur » de « Paul Mineur », ni « Lot » de « Anne Sophie Lot »
+ * (deux prénoms), ni « JUNIOR » de « SILVA JUNIOR JOSE ». Jamais pour une source « nom complet seulement » (payeur d'un
+ * relevé : « MME LOT ANNE SOPHIE ») ni pour une société : l'appelant ne la demande pas.
+ */
+function mentionsHorsDuNom(nom: string, poids: (mot: string) => Poids): Set<string> {
+  const ecrits = (nom.normalize('NFKC').match(/\p{L}+/gu) ?? []).flatMap((ecrit) => motsDe(ecrit).slice(0, 1))
+  const pleins = ecrits.filter((mot) => poids(mot) === 'propre' || poids(mot) === 'prénom')
+  const horsNom = new Set<string>()
+  const dansLeNom = new Set<string>()
+  const avant = new Set<string>()
+  for (const mot of pleins) {
+    if (!MENTIONS_SANS_NOM.has(mot)) avant.add(mot)
+    else if (avant.size >= 2 && [...avant].some((autre) => poids(autre) === 'propre' || PRENOMS_NOMS_DE_FAMILLE.has(autre))) horsNom.add(mot)
+    else dansLeNom.add(mot)
+  }
+  for (const mot of dansLeNom) horsNom.delete(mot)
+  return horsNom
+}
+
 function construire(repertoire: RepertoireNoms): Index {
   const { source, imposes } = repertoire
   // Fiches (copropriétaires, prestataires, identités) et noms de l'écran d'abord ; puis les sources « nom complet
@@ -734,7 +767,7 @@ function construire(repertoire: RepertoireNoms): Index {
   const fiches = [...source.coproprietaires, ...source.prestataires, ...source.personnes, ...imposes.map(({ nom }) => nom)]
   const noms = [...fiches, ...source.complets.map(({ nom }) => nom)]
   const prestataires = new Set([...source.prestataires, ...imposes.filter(({ role }) => role === 'Prestataire').map(({ nom }) => nom)])
-  const index: Index = { mots: new Map(), suites: new Map(), suitesNeutres: new Map(), motsDuNom: [], neutresDuNom: [], nomsEnregistres: [], ecritsDuNom: [], entiers: new Map(), proteges: new Map() }
+  const index: Index = { mots: new Map(), suites: new Map(), suitesNeutres: new Map(), motsDuNom: [], neutresDuNom: [], nomsEnregistres: [], ecritsDuNom: [], mentionsHorsNom: [], metiersDuNom: [], entiers: new Map(), proteges: new Map() }
   for (const [rang, nom] of noms.entries()) {
     const ecrits = motsDuNom(nom)
     const mots = ecrits.filter(({ mot }, i) => ecrits.findIndex((autre) => autre.mot === mot) === i)
@@ -753,6 +786,8 @@ function construire(repertoire: RepertoireNoms): Index {
     index.neutresDuNom[numero] = faitDeNeutres.length > 0 ? [faitDeNeutres.map(({ mot }) => mot)] : candidatsNeutres.map(({ mot }) => [mot])
     index.nomsEnregistres[numero] = nom.trim()
     index.ecritsDuNom[numero] = [...new Set((nom.normalize('NFKC').match(/\p{L}+/gu) ?? []).flatMap((ecrit) => motsDe(ecrit).slice(0, 1)))]
+    index.mentionsHorsNom[numero] = personne ? mentionsHorsDuNom(nom, poids) : new Set()
+    index.metiersDuNom[numero] = societe ? [] : mots.filter(({ mot }) => poids(mot) === 'métier').map(({ mot }) => mot)
     const entier = lectures(nom)[0].mots
     if (entier.length >= 2 && pleins.length > 0) index.entiers.set(entier[0], [...(index.entiers.get(entier[0]) ?? []), { mots: entier, affiche: nom.trim() }])
     // Mots qui bloquent seuls pour ce nom (cf. en-tête).
@@ -1208,7 +1243,10 @@ export interface MotsDUnNom {
  * noms de famille ; « lot », « syndic » alors cités ailleurs font refuser l'envoi) ; le nom de famille neutre aussi
  * (« Lê » de « Minh Lê », « Le Du »). Reprise n° 3 du contrôle adverse : de même pour les noms d'un mot seul ou collé
  * signalé sous l'une des graphies `ecrits` (« Minh », « MINHLÊ », « SOPHIELE ») : « Copropriétaire 1, épouse Lê » (R2),
- * « ANNE Personne 1 GALLOUDEC » (R3) partaient.
+ * « ANNE Personne 1 GALLOUDEC » (R3) partaient. R4 : une mention écrite à la place d'une mention dans une fiche de
+ * personne n'en est pas (`mentionsHorsDuNom`). Reprise n° 4 du contrôle adverse : une mention qui tient la place du nom
+ * de famille en est toujours (« Lot » de « MME LOT ANNE SOPHIE », « Mineur » de « Paul Mineur ») ; les mots de métier
+ * d'un nom qui n'est pas celui d'une société aussi (« Notaire » de « MME NOTAIRE ANNE SOPHIE »).
  */
 export function motsDesSuites(repertoire: RepertoireNoms, valeur: unknown, ecrits: ReadonlySet<string>, options: OptionsControle = {}): MotsDUnNom {
   const index = indexDe(repertoire)
@@ -1220,7 +1258,8 @@ export function motsDesSuites(repertoire: RepertoireNoms, valeur: unknown, ecrit
   for (const [ecrit, noms] of nomsLus) {
     if (!ecrits.has(ecrit)) continue
     for (const numero of noms) {
-      for (const { mot, plein } of index.motsDuNom[numero]) if (plein && !MENTIONS_SANS_NOM.has(mot)) pleins.add(mot)
+      for (const { mot, plein } of index.motsDuNom[numero]) if (plein && !index.mentionsHorsNom[numero].has(mot)) pleins.add(mot)
+      for (const mot of index.metiersDuNom[numero]) pleins.add(mot)
       for (const suite of index.neutresDuNom[numero]) {
         neutres.set(suite.join(' '), suite)
         for (const mot of suite.slice(1)) restesNeutres.add(mot)

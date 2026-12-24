@@ -1636,4 +1636,47 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       'MARIEANNEKERVELLA → Relance vers Marie-Anne Kervella ou Anne-Marie Kervella envoyée hier.',
     ])
   })
+
+  // Reprise n° 4 du contrôle adverse : la liste MENTIONS_SANS_NOM (R4) écartait ses mots des mots du nom quelle que soit
+  // leur place dans la fiche. Portés comme nom de famille (« MME LOT ANNE SOPHIE », « Paul Mineur »), ils partaient à
+  // côté du pseudonyme : « Virement reçu de Personne 1, épouse Lot. », « Copropriétaire 1 a appelé ; Mineur rappellera. ».
+  it('reprise n° 4 du contrôle adverse : mention de fiche ou mot de métier porté comme nom de famille (« Lot », « Fond », « Junior », « Mineur », « Notaire ») — il ne part pas', async () => {
+    const { appels } = espionnerFetch()
+    const payeur = (nom: string) => () => poser('ecritures', { id: 'e9', journalId: 'j1', libelle: 'VIR', releve: { releveId: 'r1', payeur: nom, beneficiaire: null } })
+    // Mentions de la liste, et mots de métier (« Notaire », « Architecte ») qu'une source « nom complet seulement » ne
+    // comptait pas parmi les mots du nom.
+    const MENTIONS = ['Lot', 'Bat', 'Escalier', 'Fond', 'Mineur', 'Majeur', 'Junior', 'Senior', 'Bailleur', 'Gauche', 'Notaire', 'Architecte', 'Garage']
+    // Fiche, sa création, texte, nom de famille qui ne doit pas partir, réponses aux lignes d'un seul mot.
+    const envois: ReadonlyArray<readonly [string, () => Promise<unknown>, string, string, readonly ChoixNom[]]> = [
+      ...MENTIONS.flatMap((x) =>
+        [`Virement reçu de Anne Sophie, épouse ${x}.`, `Virement reçu de Anne Sophie ce matin. ${x} a confirmé.`].map(
+          (message) => [`MME ${x.toUpperCase()} ANNE SOPHIE`, payeur(`MME ${x.toUpperCase()} ANNE SOPHIE`), message, x, ['nom']] as const,
+        ),
+      ),
+      ['M OU MME FOND JEAN PIERRE', payeur('M OU MME FOND JEAN PIERRE'), 'Jean Pierre a payé. Fond doit encore 300 €.', 'Fond', ['nom']],
+      ['SILVA JUNIOR JOSE', payeur('SILVA JUNIOR JOSE'), 'Silva, Jose a payé. Voir avec Junior.', 'Junior', ['nom']],
+      ['MME JARDIN ANNE SOPHIE', payeur('MME JARDIN ANNE SOPHIE'), 'Virement reçu de Anne Sophie, épouse Jardin.', 'Jardin', ['nom']],
+      // Fiche de copropriétaire : la suite tranchée « C'est un nom », le nom de famille seul tranché « Mot ordinaire ».
+      ...MENTIONS.map((x) => [`Paul ${x}`, () => coproprietaire('cp12', `Paul ${x}`), `${x.toUpperCase()}, Paul a appelé ; ${x} rappellera.`, x, ['nom', 'ordinaire']] as const),
+    ]
+    const partis: string[] = []
+    const fenetres: string[] = []
+    for (const [fiche, creer, message, nom, reponses] of envois) {
+      await viderBaseLocale()
+      await creer()
+      oublierNomsConnus()
+      const lisible = new RegExp(`(?<!\\p{L})${replier(nom)}(?!\\p{L})`, 'u')
+      for (const reponse of reponses) {
+        const confirmer = vi.fn<Confirmer>(async (doutes) => new Map(doutes.map(({ ecrit, nomSeulement }): [string, ChoixNom] => [ecrit, nomSeulement ? 'nom' : reponse])))
+        const avant = appels.length
+        await echec(posterIA('agent', { agent: 'lea', message }, { confirmer }))
+        const parti = appels.length > avant ? String(appels.at(-1)?.corps.message) : ''
+        if (lisible.test(replier(parti))) partis.push(`${fiche} (${reponse}) : ${message} → ${parti}`)
+        // Source « nom complet seulement » : le nom de famille n'est pas une ligne de la fenêtre, le refus vient avant elle.
+        if (!fiche.startsWith('Paul') && confirmer.mock.calls.length > 0) fenetres.push(`${fiche} : ${message}`)
+      }
+    }
+    expect(partis).toEqual([])
+    expect(fenetres).toEqual([])
+  })
 })
