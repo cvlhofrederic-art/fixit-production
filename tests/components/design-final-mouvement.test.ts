@@ -9,6 +9,9 @@ import { render } from '@testing-library/react'
 import {
   animer, compter, declarerEntree, entrerBlocs, entrerEnTete, lireNombre, mesurerAvecTexteFinal,
 } from '@/components/dashboard/final/commun/mouvement'
+import { CarteAnneau } from '@/components/dashboard/final/commun/CarteAnneau'
+import { CarteBarres } from '@/components/dashboard/final/commun/CarteBarres'
+import { metierDe } from '@/components/dashboard/final/commun/metiers'
 import { glisserPastille, mouvementReduit } from '@/components/dashboard/final/commun/pastille'
 
 const jouees: Array<{ element: Element; etapes: Keyframe[]; options: KeyframeAnimationOptions }> = []
@@ -273,6 +276,19 @@ describe('entrée d’un écran', () => {
     entrerBlocs(vue)
     expect(jouees.find((j) => j.element.matches('.mb-bar'))?.etapes).toEqual([{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0% 0 0)' }])
     expect(jouees.map((j) => j.element.id).filter(Boolean)).toEqual(['montré'])
+  })
+
+  it('cartes à barres et à anneau : les barres et les segments se remplissent, le total compte', () => {
+    const { container } = render(createElement('div', null,
+      createElement(CarteBarres, { titre: 'Montante', barres: [{ ...metierDe('Muro'), cle: 'a', libelle: 'Muros', precision: '', texte: '80 €', valeur: 80 }] }),
+      createElement(CarteAnneau, { titre: 'Estados', parts: [{ cle: 'a', libelle: 'Pedida', texte: '80 €', couleur: '#111', valeur: 80 }], total: '80 €', legende: 'retidos' }),
+    ))
+    entrerBlocs(container.firstElementChild as HTMLElement)
+    const trait = container.querySelector('.sg')?.getAttribute('stroke-dasharray')
+    expect(jouees.find((j) => j.element.matches('.bh-b i'))?.etapes).toEqual([{ transform: 'scaleX(0)' }, { transform: 'none' }])
+    expect(jouees.find((j) => j.element.matches('.sg'))?.etapes).toEqual([{ strokeDasharray: `0 ${(2 * Math.PI * 46).toFixed(2)}` }, { strokeDasharray: trait }])
+    expect(jouees.filter((j) => j.element.matches('.bh-t, .anel li'))).toHaveLength(2)
+    expect(container.querySelector('.anel-c b')).toHaveTextContent('0 €')
   })
 
   it('le masque du titre part à la fin de son entrée', async () => {

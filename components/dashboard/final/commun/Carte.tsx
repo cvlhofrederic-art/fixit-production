@@ -5,7 +5,7 @@ interface CarteProps extends Omit<ComponentProps<'article'>, 'title'> {
   titre: string
   /** Grand titre, comme celui des graphiques. */
   fort?: boolean
-  /** Phrase sous le titre. */
+  /** Phrase sous le titre. Vide : le titre garde la place qu'il a dans une carte qui en a une. */
   sousTitre?: ReactNode
   /** À droite du titre : lien, onglets, étiquette ou boutons. */
   droite?: ReactNode
@@ -17,7 +17,7 @@ export function Carte({ titre, fort = false, sousTitre, droite, className, child
   return (
     <article {...article} className={classes('card', className)}>
       <div className="card-h">
-        {sousTitre ? <div>{enTete}<p className="cap">{sousTitre}</p></div> : enTete}
+        {sousTitre === undefined ? enTete : <div>{enTete}{sousTitre && <p className="cap">{sousTitre}</p>}</div>}
         {droite}
       </div>
       {children}
