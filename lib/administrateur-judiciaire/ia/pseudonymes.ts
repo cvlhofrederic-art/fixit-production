@@ -1283,8 +1283,10 @@ const remplacerListesCitees = (texte: string, etat: Etat): string =>
 function remplacerFormesChoisies(texte: string, reco: Reconnaissance, etat: Etat): string {
   let resultat = texte
   for (const { ecrit, partie, noms, expression } of reco.choisies ?? []) {
-    // Mot collé de plusieurs noms (R1) : les fiches de ces noms seulement.
+    // Mot collé de plusieurs noms (R1), suite étendue (reprise n° 4 du contrôle adverse) : les fiches de ces noms
+    // seulement. Aucune (« Duffour, Jean, Paul » : rien ne choisit) : la graphie reste, le contrôle final refuse l'envoi.
     const desNoms = [...new Set((noms ?? []).flatMap((nom) => reco.valeurs.get(cle(nom)) ?? []))]
+    if (noms !== undefined && desNoms.length === 0) continue
     const fiche = desNoms.length > 0 ? undefined : reco.ficheDuNom.get(partie)
     const porteurs = desNoms.length > 0 ? desNoms : [...new Set([...(reco.porteurs.get(partie) ?? []), ...porteursDesMots(reco, partie)])]
     resultat = resultat.replaceAll(expression, () =>

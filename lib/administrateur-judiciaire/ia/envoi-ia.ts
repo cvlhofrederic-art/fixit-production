@@ -519,7 +519,14 @@ interface Refus {
 function essayer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms, nomsEcran: readonly string[], choix: ChoixNoms): Preparation | Refus {
   const admis = new Set([...choix].filter(([, choisi]) => choisi === 'ordinaire').map(([ecrit]) => ecrit))
   const essai = passer(corps, repertoireBase, nomsEcran, [], admis)
-  const formesChoisies = essai.signales.filter(({ ecrit }) => choix.get(ecrit) === 'nom').map(({ ecrit, mot, noms }) => ({ ecrit, mot, ...(noms ? { noms } : {}) }))
+  // Reprise n° 4 du contrôle adverse : une graphie portée par plusieurs signalements est récrite selon celui qui désigne
+  // ses noms (`noms`), « aucun nom » d'abord (le premier, « Martin Anne » de « Martin, Anne-Sophie », posait le
+  // pseudonyme d'« Anne Martin »).
+  const rang = ({ noms }: { noms?: readonly string[] }) => (noms === undefined ? 2 : Number(noms.length > 0))
+  const formesChoisies = essai.signales
+    .filter(({ ecrit }) => choix.get(ecrit) === 'nom')
+    .map(({ ecrit, mot, noms }) => ({ ecrit, mot, ...(noms ? { noms } : {}) }))
+    .sort((a, b) => rang(a) - rang(b))
   const final = formesChoisies.length > 0 ? passer(corps, repertoireBase, nomsEcran, formesChoisies, admis) : essai
   // Un mot resté lisible que le contrôle final signale déjà à cet endroit n'est pas rendu deux fois : il fait déjà poser la
   // question ou refuser l'envoi.

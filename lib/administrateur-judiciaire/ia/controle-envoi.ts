@@ -82,6 +82,11 @@ export interface MotEnCause {
    * Règle « collé » seulement, mots de plusieurs noms collés (reprise n° 3 du contrôle adverse, R1) : les noms, tels
    * qu'ils sont enregistrés, entre lesquels rien ne choisit (« MARIEKERVELLA » : « Marie-Anne Kervella », « Anne-Marie
    * Kervella ») ; `mot` les cite alors reliés par « ou ». Absent si un seul nom est retenu (`mot`).
+   * Règle « suite » (reprise n° 4 du contrôle adverse) : présent quand la suite, étendue aux mots voisins, ne porte plus
+   * que certains des noms de ses deux premiers mots (« Martin, Anne-Sophie » : « Anne-Sophie Martin », pas « Anne
+   * Martin ») : ces noms, que `mot` ne désigne pas. Vide si l'extension a passé autre chose qu'une espace ou un trait
+   * d'union (« Duffour, Jean, Paul » : « Jean Duffour » et un autre « Paul », ou « Jean-Paul Duffour ») : aucun nom ne
+   * peut être choisi, « C'est un nom » fait refuser l'envoi.
    */
   noms?: readonly string[]
   /**
@@ -1053,11 +1058,27 @@ const FIN_DE_LIGNE_OU_DE_PHRASE = /[\n\r\u2028\u2029!?;:…]/
  * Reprise du contrôle adverse (m-1) : l'extension ne passe ni un retour à la ligne, ni une fin de phrase (« . » après
  * un mot de plus d'une lettre, « ! », « ? », « ; », « : », « … »), ni un mot que la suite porte déjà (« DUFFOUR,
  * Jean⏎Jean Moulin », « Anne Sophie. Sophie a confirmé ») : elle aurait récrit un autre texte que le nom.
+ * `ecartes` : l'extension a écarté un nom des deux premiers mots (reprise n° 4 du contrôle adverse) ; `douteux` : en
+ * passant autre chose qu'une espace ou un trait d'union.
  */
-function etendue({ mots, source, debuts, fins }: Suite, abri: readonly number[], premier: number, dernier: number, index: Index): { bornes: [number, number]; retenus: number[] } {
+function etendue(
+  { mots, source, debuts, fins }: Suite,
+  abri: readonly number[],
+  premier: number,
+  dernier: number,
+  index: Index,
+): { bornes: [number, number]; retenus: number[]; ecartes: boolean; douteux: boolean } {
   const nomsDe = (j: number) => index.mots.get(mots[j])?.noms
   let retenus: number[] = [...(nomsDe(premier) ?? [])]
   for (let j = premier + 1; j <= dernier; j++) retenus = retenus.filter((nom) => nomsDe(j)?.has(nom))
+  const candidats = retenus.length
+  // Reprise n° 4 du contrôle adverse : l'extension qui écarte un nom ne passe, pour choisir, qu'une espace ou un trait
+  // d'union (« Martin, Anne-Sophie », « Petit, Rose Marie ») ; au-delà (« Duffour, Jean, Paul »), rien ne choisit.
+  let douteux = false
+  const lie = (de: number, a: number) => {
+    for (let k = Math.min(de, a); k < Math.max(de, a); k++) if (!/^[\s\-\u2010\u2011]*$/u.test(source.slice(fins[k], debuts[k + 1]))) return false
+    return true
+  }
   const plein = (nom: number, mot: string) => index.motsDuNom[nom].some((connu) => connu.mot === mot && connu.plein)
   /** Fin de ligne ou de phrase entre le mot `a` et le mot `a + 1`. */
   const coupure = (a: number) => {
@@ -1074,12 +1095,13 @@ function etendue({ mots, source, debuts, fins }: Suite, abri: readonly number[],
       essais = essais.filter((nom) => nomsDe(j)?.has(nom))
       if (essais.length === 0) break
       if (essais.some((nom) => plein(nom, mots[j]))) {
+        if (essais.length < retenus.length && !lie(bornes[cote], j)) douteux = true
         bornes[cote] = j
         retenus = essais
       }
     }
   }
-  return { bornes, retenus }
+  return { bornes, retenus, ecartes: retenus.length < candidats, douteux }
 }
 
 /**
@@ -1105,7 +1127,11 @@ function lire(suite: Suite, index: Index, trouves: Map<string, MotEnCause>, noms
     derniers: number,
     { secondaire = false, lu, noms, numeros = [] }: { secondaire?: boolean; lu?: string; noms?: readonly string[]; numeros?: Iterable<number> } = {},
   ) => {
-    const { bornes, retenus } = regle === 'suite' ? etendue(suite, abri, premiers, derniers, index) : { bornes: [premiers, derniers], retenus: [] }
+    const { bornes, retenus, ecartes, douteux } = regle === 'suite' ? etendue(suite, abri, premiers, derniers, index) : { bornes: [premiers, derniers], retenus: [], ecartes: false, douteux: false }
+    // Reprise n° 4 du contrôle adverse : la suite étendue désigne les noms qui portent tous ses mots, pas ceux de `mot`.
+    let designes = noms
+    if (douteux) designes = []
+    else if (ecartes) designes = [...new Set(retenus.map((numero) => index.nomsEnregistres[numero]))]
     const [premier, dernier] = bornes
     const debut = suite.debuts[premier]
     const fin = suite.fins[dernier]
@@ -1114,7 +1140,7 @@ function lire(suite: Suite, index: Index, trouves: Map<string, MotEnCause>, noms
     const cle = `${regle}\u0000${mot}\u0000${ecrit}`
     const connu = trouves.get(cle)
     if (connu && (secondaire || !connu.secondaire)) return
-    trouves.set(cle, { mot, regle, ...(secondaire ? { secondaire } : {}), ...(lu === undefined ? {} : { lu }), ...(noms ? { noms } : {}), ecrit, extrait: extraitAutour(suite.source, debut, fin) })
+    trouves.set(cle, { mot, regle, ...(secondaire ? { secondaire } : {}), ...(lu === undefined ? {} : { lu }), ...(designes ? { noms: designes } : {}), ecrit, extrait: extraitAutour(suite.source, debut, fin) })
   }
   const passage = (premier: number, dernier: number) => suite.source.slice(suite.debuts[premier], suite.fins[dernier]).replaceAll(/\s+/g, ' ').slice(0, PASSAGE_MAX)
   for (const [i, mot] of mots.entries()) {

@@ -1679,4 +1679,40 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
     expect(partis).toEqual([])
     expect(fenetres).toEqual([])
   })
+
+  // Reprise n° 4 du contrôle adverse : une suite étendue au prénom composé d'une autre fiche (« Martin, Anne » puis
+  // « -Sophie ») était récrite selon le premier signalement de sa graphie (« Martin Anne ») : « C'est un nom » posait le
+  // pseudonyme d'« Anne Martin », et la réponse rétablissait son nom au lieu de celui d'« Anne-Sophie Martin ». Étendue
+  // au-delà d'une virgule (« Duffour, Jean, Paul »), elle avalait « Paul » sous le pseudonyme de « Jean Duffour ».
+  it('reprise n° 4 du contrôle adverse : suite étendue au prénom composé d’une autre fiche — rétablie sous le nom écrit ; étendue au-delà d’une virgule — refus sans fenêtre', async () => {
+    const { appels } = espionnerFetch()
+    const rendus: string[] = []
+    for (const [noms, textes] of [
+      [['Anne Martin', 'Anne-Sophie Martin'], ['Martin, Anne-Sophie a appelé.', 'Martin, Anne Sophie a appelé.', 'MARTIN, Anne Sophie a appelé.', 'Martin (Anne Sophie) a appelé.']],
+      [['Jean Duffour', 'Jean-Paul Duffour'], ['Duffour, Jean-Paul a appelé.', 'Duffour : Jean Paul a appelé.', 'Duffour, Jean, Paul ont appelé.']],
+      [['Rose Petit', 'Rose-Marie Petit'], ['Petit, Rose Marie a appelé.']],
+    ] as const) {
+      await viderBaseLocale()
+      for (const [i, nom] of noms.entries()) await coproprietaire(`cq${i}`, nom)
+      oublierNomsConnus()
+      for (const texte of textes) {
+        const confirmer = trancher('nom')
+        const issue = await posterIA('agent', { agent: 'lea', message: texte }, { confirmer }).then(
+          ({ retablir }) => retablir(String(appels.at(-1)?.corps.message)),
+          (err: unknown) => `${err instanceof ErreurPreparationLocale ? 'refusé' : String(err)}${confirmer.mock.calls.length > 0 ? ' après la fenêtre' : ''}`,
+        )
+        rendus.push(`${texte} → ${issue}`)
+      }
+    }
+    expect(rendus).toEqual([
+      'Martin, Anne-Sophie a appelé. → Anne-Sophie Martin a appelé.',
+      'Martin, Anne Sophie a appelé. → Anne-Sophie Martin a appelé.',
+      'MARTIN, Anne Sophie a appelé. → Anne-Sophie Martin a appelé.',
+      'Martin (Anne Sophie) a appelé. → Anne-Sophie Martin) a appelé.',
+      'Duffour, Jean-Paul a appelé. → Jean-Paul Duffour a appelé.',
+      'Duffour : Jean Paul a appelé. → Jean-Paul Duffour a appelé.',
+      'Duffour, Jean, Paul ont appelé. → refusé',
+      'Petit, Rose Marie a appelé. → Rose-Marie Petit a appelé.',
+    ])
+  })
 })
