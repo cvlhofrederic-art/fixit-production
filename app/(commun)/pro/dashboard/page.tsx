@@ -4,10 +4,6 @@ import './dashboard-v5.css'
 import './dashboard-v5-overrides.css'
 // Nouveau design (maquette « Vitfix Pro Painel », 06/12/2026) : n'agit que sous la classe dn-app de la racine.
 import './design-nouveau.css'
-// Design final (maquette du 23/12/2026) : n'agit que dans .vfx, un conteneur que seuls ses écrans posent. Feuille reprise
-// telle quelle de la maquette, puis les réglages du logiciel ; l'ordre compte.
-import './vitfix-pro.css'
-import './vitfix-pro-reglages.css'
 import { useState, useEffect, useMemo, useCallback, useRef, Suspense } from 'react'
 import { flushSync } from 'react-dom'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -49,12 +45,16 @@ import type { User } from '@supabase/supabase-js'
 import { toast } from 'sonner'
 import { notificationOuvreMessagerie } from '@/lib/messagerie-pro'
 import { FicheSocieteIndisponible, messageFicheSocieteAbsente, prevenirFicheSocieteAbsente } from '@/components/dashboard/btp/FicheSocieteIndisponible'
-import { MODULE_DE_LA_SECTION, SECTIONS_DES_SOUS_COMPTES, SECTIONS_SOCIETE_BTP } from '@/lib/btp/sections-tableau-de-bord'
+import { sectionOuverteAuCompte, SECTIONS_DES_SOUS_COMPTES, SECTIONS_SOCIETE_BTP } from '@/lib/btp/sections-tableau-de-bord'
 import { compterNouveauxDocuments } from '@/components/dashboard/btp/espace-salarie/api-documents'
 import { agentDeLaSection } from '@/lib/btp/agents/agents'
 import { AVATARS_AGENTS_BTP } from '@/lib/btp/agents/avatars'
-import { ALL_PRO_MODULES, estRoleDeTerrain, peutModifierFicheDeMonProfil } from '@/lib/permissions'
+import { estRoleDeTerrain, peutModifierFicheDeMonProfil } from '@/lib/permissions'
 import { FiletSocieteBtp } from '@/components/dashboard/btp/FiletSocieteBtp'
+import { useArriveeSurEcran, ZONE_FOCALISABLE } from '@/components/dashboard/final/commun/arrivee'
+import { useLectureDocuments } from '@/hooks/dashboard/useLectureDocuments'
+import { useLectureReservations } from '@/hooks/dashboard/useLectureReservations'
+import { documentsDuNavigateur } from '@/lib/documents/relecture-documents'
 import { annulerAlertesProgrammees } from '@/lib/btp/alerte-meteo-telephone'
 import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
 import { notesOrdreDeMission } from '@/lib/btp/notes-ordre-de-mission'
@@ -139,6 +139,8 @@ const MeteoChantierSection = dynamic(() => import('@/components/dashboard/btp/Me
 const AlertesMeteoTelephone = dynamic(() => import('@/components/dashboard/btp/AlertesMeteoTelephone'), { ssr: false })
 // Agenda de la société BTP (29/11/2026) : plusieurs agendas, réunions et rendez-vous typés, chantiers, chronogramme.
 const AgendaBtpSection = dynamic(() => import('@/components/dashboard/btp/agenda/AgendaBtpSection'), { loading: SectionLoader })
+// Design final de la société BTP (23/12/2026), écran par écran : un écran pas encore refait garde celui d'avant.
+const TableauDeBordFinal = dynamic(() => import('@/components/dashboard/final/tableau-de-bord/TableauDeBordFinal'), { loading: SectionLoader })
 // Rappels de cet agenda (téléphone : notifications programmées ; navigateur : message à l'heure) : n'affiche rien.
 const RappelsAgendaBtp = dynamic(() => import('@/components/dashboard/btp/agenda/RappelsAgendaBtp'), { ssr: false })
 
@@ -190,16 +192,6 @@ function SuspenseFallback() {
 // Écran d'ouverture d'un salarié dont le rôle n'a pas accès à la section demandée : son poste de travail d'abord,
 // puis ce qui lui reste. 'home' en dernier recours, même s'il ne l'a pas : mieux vaut un accueil vide qu'une boucle.
 const ORDRE_ACCUEIL_SALARIE = ['pointage', 'chantiers', 'meteo', 'outillage', 'contas', 'dictionnaire_materiaux', 'calendar', 'photos_chantier'] as const
-
-// Sections réellement gouvernées par la matrice des droits (« Mon profil » en fait partie : c'est le module settings).
-// Les autres (Aide, Modules, Portail client, Communication, Canal) n'ont aucun module : personne ne peut les accorder,
-// elles restent donc ouvertes…
-const SECTIONS_GARDEES = new Set<string>(ALL_PRO_MODULES)
-
-// … sauf au salarié de terrain, qui n'ouvre que ce que la matrice lui accorde (décision du 25/11/2026 : la météo, son
-// chantier, le pointage, et « Mon profil » pour son mot de passe), plus l'aide et, depuis le 04/12/2026, « Mon espace
-// salarié » (ses fiches de paie, son contrat, ses heures et ses droits).
-const SECTIONS_LIBRES_DU_SALARIE_DE_TERRAIN: ReadonlySet<string> = new Set(['help', 'espace_salarie'])
 
 export default function DashboardPageWrapper() {
   return (
@@ -272,6 +264,8 @@ function DashboardPage() {
     autoAddClientFromBooking, createRdvManual, updateBookingStatus,
     handleEmptyCellClick, handleBookingClick, transformBookingToDevis, convertDevisToFacture,
   } = bkHook
+  const { lectureDocuments, lireDocuments, relireDocuments } = useLectureDocuments(savedDocuments)
+  const { lectureReservations, noterReservations, relireReservations } = useLectureReservations(setBookings)
 
   // Écran affiché, lu par le retour du navigateur ci-dessous sans le réabonner à chaque changement d'écran, et par
   // navigateTo (écran déjà affiché : adresse remplacée).
@@ -381,7 +375,7 @@ function DashboardPage() {
     notifications, setNotifications,
     showNotifDropdown, setShowNotifDropdown,
     unreadNotifCount, setUnreadNotifCount,
-    unreadMsgCount, refreshUnreadMsgCount,
+    unreadMsgCount, unreadMsgSenders, refreshUnreadMsgCount,
   } = useNotifications(artisan?.user_id, artisan?.id, notifCallbacks)
 
   // ── Day names for calendar/horaires (memoized to avoid re-renders) ──
@@ -532,19 +526,22 @@ function DashboardPage() {
         setSavedDocuments([...docs, ...drafts])
       } catch { /* private browsing */ }
 
-      // Un ouvrier ou un chef de chantier n'a aucun droit sur les documents : il ouvre l'application pour
-      // pointer ses heures, et on ne va rien chercher pour lui (la route lui répondrait 403).
-      if (titulaire.valeur.lisibles.length > 0) {
-        lireDocumentsSociete().then(lecture => {
-          if (!lecture.ok) { toast.error(messageRefusDocuments(lecture, isPt)); return }
-          if (lecture.valeur.length === 0) return
-          // Fusion SANS écriture du cache, à la différence du chemin d'un titulaire : y recopier les documents de
-          // la société mettrait toute leur liste dans le navigateur du salarié et dans son espace `user_storage`.
-          // Le cache ne lui sert à rien — le repli local de numérotation est déjà interdit côté BTP
-          // (`repliLocal: false`) — et il n'a pas à emporter une copie de la comptabilité de l'entreprise.
-          setSavedDocuments(prev => dedupeDocsByIdentity(prev, lecture.valeur as typeof prev, optionsFusionPourRole(role)))
-        }).catch(() => toast.error(messageRefusDocuments({ message: '', code: 'lecture_impossible' }, isPt)))
-      }
+      lireDocuments(user.id, async echec => {
+        // Un ouvrier ou un chef de chantier n'a aucun droit sur les documents : il ouvre l'application pour
+        // pointer ses heures, et on ne va rien chercher pour lui (la route lui répondrait 403).
+        if (titulaire.valeur.lisibles.length === 0) return []
+        const lecture = await lireDocumentsSociete().catch(() => ({ ok: false as const, message: '', code: 'lecture_impossible' }))
+        if (lecture.ok) return lecture.valeur
+        echec()
+        toast.error(messageRefusDocuments(lecture, isPt))
+        return []
+      }, lus => {
+        // Fusion SANS écriture du cache, à la différence du chemin d'un titulaire : y recopier les documents de
+        // la société mettrait toute leur liste dans le navigateur du salarié et dans son espace `user_storage`.
+        // Le cache ne lui sert à rien — le repli local de numérotation est déjà interdit côté BTP
+        // (`repliLocal: false`) — et il n'a pas à emporter une copie de la comptabilité de l'entreprise.
+        setSavedDocuments(prev => dedupeDocsByIdentity(prev, lus, optionsFusionPourRole(role)))
+      })
 
       void prefetchBTPTables(['chantiers', 'membres', 'equipes', 'pointages', 'situations', 'retenues', 'dc4', 'dpgf'], titulaire.valeur.societeId)
       setLoading(false)
@@ -558,23 +555,20 @@ function DashboardPage() {
       setArtisan({ id: user.id, company_name: user.user_metadata?.company_name || user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split('@')[0] || 'Mon entreprise', email: user.email, phone: user.user_metadata?.phone || '', bio: '', user_id: user.id, legal_form: 'SARL' } as Artisan)
       seedDemoLocalStorage(user.id, isSuperAdmin)
       // Charger les devis/factures du seed démo dans le state (bugfix : sans ça, UI affiche "Aucun devis")
+      setSavedDocuments(documentsDuNavigateur(user.id))
       try {
-        const docs = JSON.parse(localStorage.getItem(`fixit_documents_${user.id}`) || '[]')
-        const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${user.id}`) || '[]')
-        setSavedDocuments([...docs, ...drafts])
-        // Merge Supabase docs non-blocking (additive, Supabase wins on docNumber conflict)
-        fetchDocumentsFromSupabase().then(sbDocs => {
-          if (sbDocs.length === 0) return
-          // Cloud prime sur le local à identité stable égale (cf. dedupeDocsByIdentity), puis le cache
-          // localStorage des docs émis est hydraté (même clé que la lecture ci-dessus : user.id sur ce chemin
-          // admin/sans-profil) → le fallback de numérotation voit les docs DB-only. Brouillons exclus. Société
-          // BTP : deux documents distincts au même numéro restent tous les deux (optionsFusionPourRole).
-          setSavedDocuments(prev => fusionnerDocumentsDeLaBase(user.id, prev, sbDocs as typeof prev, optionsFusionPourRole(role)))
-        }).catch(() => {})
         setAbsences(JSON.parse(localStorage.getItem(`fixit_absences_${user.id}`) || '[]'))
         const svc = localStorage.getItem(`fixit_availability_services_${user.id}`); if (svc) setDayServices(JSON.parse(svc))
         const bks = localStorage.getItem(`fixit_bookings_${user.id}`); if (bks) setBookings(JSON.parse(bks))
       } catch { /* private browsing */ }
+      // Merge Supabase docs non-blocking (additive, Supabase wins on docNumber conflict)
+      lireDocuments(user.id, echec => fetchDocumentsFromSupabase(undefined, echec), sbDocs => {
+        // Cloud prime sur le local à identité stable égale (cf. dedupeDocsByIdentity), puis le cache
+        // localStorage des docs émis est hydraté (même clé que la lecture ci-dessus : user.id sur ce chemin
+        // admin/sans-profil) → le fallback de numérotation voit les docs DB-only. Brouillons exclus. Société
+        // BTP : deux documents distincts au même numéro restent tous les deux (optionsFusionPourRole).
+        setSavedDocuments(prev => fusionnerDocumentsDeLaBase(user.id, prev, sbDocs as typeof prev, optionsFusionPourRole(role)))
+      })
       prefetchBTPTables(['chantiers', 'membres', 'equipes', 'pointages', 'situations', 'retenues', 'dc4', 'dpgf'], user.id)
       setLoading(false); return
     }
@@ -603,8 +597,7 @@ function DashboardPage() {
       setSavedDocuments([...docs, ...drafts])
     } catch { console.warn('fixit_documents/drafts: JSON.parse failed (private browsing?)') }
     // Merge Supabase docs non-blocking (additive, Supabase wins on docNumber conflict)
-    fetchDocumentsFromSupabase().then(sbDocs => {
-      if (sbDocs.length === 0) return
+    lireDocuments(aid, echec => fetchDocumentsFromSupabase(undefined, echec), sbDocs => {
       // Fusion puis hydratation du cache localStorage des docs émis (même clé que la lecture ci-dessus :
       // aid = artisanData.id) → le fallback de numérotation voit les docs DB-only (anti-collision cross-device).
       // Brouillons exclus (drafts_*). Société BTP : deux documents distincts au même numéro restent tous les
@@ -615,8 +608,9 @@ function DashboardPage() {
       const avoirsARenvoyer = role === 'pro_societe' ? avoirsEmisHorsBase(aid, sbDocs) : []
       setSavedDocuments(prev => fusionnerDocumentsDeLaBase(aid, prev, sbDocs as typeof prev, optionsFusionPourRole(role)))
       if (avoirsARenvoyer.length > 0) void renvoyerAvoirsHorsBase(avoirsARenvoyer, idFicheDocuments(artisanData) || aid)
-    }).catch(() => {})
+    })
 
+    noterReservations(aid)
     setLoading(false)
 
     // Prefetch BTP data in parallel (fills cache for Chantiers, Équipes, Membres, Pointages)
@@ -640,6 +634,7 @@ function DashboardPage() {
       }
     } catch { /* ignore */ }
     setBookings(mergedBookings)
+    noterReservations(aid, bookingsRes)
     setServices(servicesRes.data || [])
 
     // Auto-add clients from bookings (deferred, non-blocking).
@@ -747,9 +742,7 @@ function DashboardPage() {
     // Droits par défaut posés, dérogations du gérant pas encore lues : un module qu'il a rouvert à cet employé serait
     // refusé à tort (rechargement de ?p=dictionnaire_materiaux, par exemple). On attend la réponse, ou son échec.
     if (droitsEnChargement) return
-    const moduleGardien = MODULE_DE_LA_SECTION[activePage] ?? activePage
-    const horsMatrice = !SECTIONS_GARDEES.has(moduleGardien)
-    if (horsMatrice ? !salarieDeTerrain || SECTIONS_LIBRES_DU_SALARIE_DE_TERRAIN.has(activePage) : proCanAccess(moduleGardien)) return
+    if (sectionOuverteAuCompte(activePage, { proCanAccess, salarieDeTerrain })) return
     const repli = ORDRE_ACCUEIL_SALARIE.find((section) => proCanAccess(section)) ?? 'home'
     if (repli !== activePage) navigateTo(repli, { remplacer: true })
   }, [orgRole, activePage, navigateTo, isProGerant, proTeamRole, proCanAccess, salarieDeTerrain, droitsEnChargement])
@@ -919,6 +912,8 @@ function DashboardPage() {
   // Design final (23/12/2026) : la coquille du nouveau design, avec les écrans déjà refaits d'après la maquette. Les
   // autres écrans gardent le nouveau design.
   const designFinal = designPro === 'final'
+  const zoneEcran = useRef<HTMLElement>(null)
+  useArriveeSurEcran(zoneEcran, activePage, designFinal)
   const roleMenu = orgRole === 'pro_societe' ? 'pro_societe' : 'artisan'
   // Mêmes entrées, mêmes droits que le menu Rétro (menu-pro/menu-btp et menu-pro/menu-artisan).
   const menuNouveau = useMenuNouveau({
@@ -927,6 +922,11 @@ function DashboardPage() {
     nouveauxDocuments: nouveauxDocumentsSalarie, definitionsModules: ALL_MODULES, designFinal,
   })
   const sectionDuModuleNouveau = useCallback((id: string) => sectionDuModuleSelonLeRole(roleMenu, id), [roleMenu])
+  // Écrans du design final : une donnée fermée à ce compte se dit, elle ne devient pas un zéro.
+  const droitsDuCompte = useMemo(() => ({
+    ouvre: (ecran: string) => isProGerant || sectionOuverteAuCompte(ecran, { proCanAccess, salarieDeTerrain }),
+    modifie: (module: string) => isProGerant || proCanWrite(module),
+  }), [isProGerant, proCanAccess, proCanWrite, salarieDeTerrain])
   const lancerActionRapide = useCallback((id: IdActionRapide) => {
     executerActionRapide(id, {
       navigateTo, openDevisForm, openFactureForm, setShowNewRdv, demanderCreation: setCreationDemandee, ecranAffiche: activePage,
@@ -1199,7 +1199,8 @@ function DashboardPage() {
       )}
 
       {/* ══════════ CONTENT ══════════ */}
-      <main className={isV5 ? 'v5-ct' : 'flex-1 overflow-y-auto p-6'} style={isV5 ? undefined : { background: 'var(--v22-bg)' }}>
+      <main className={isV5 ? 'v5-ct' : 'flex-1 overflow-y-auto p-6'} style={isV5 ? undefined : { background: 'var(--v22-bg)' }}
+        ref={zoneEcran} {...(designFinal && ZONE_FOCALISABLE)}>
 
           {/* Fil « Tableau de bord › rubrique » au-dessus du titre de l'écran (nouveau design). */}
           {nouveauDesign && (
@@ -1209,7 +1210,13 @@ function DashboardPage() {
           {/* ────── HOME ────── */}
           {activePage === 'home' && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro no painel' : 'Erreur dans le tableau de bord'}>
-            <HomeSection
+            {designFinal && artisan ? <TableauDeBordFinal
+              artisan={artisan} reservations={bookings} demandes={pendingBookings}
+              lectureReservations={lectureReservations} relireReservations={relireReservations}
+              documents={savedDocuments} lectureDocuments={lectureDocuments} relireDocuments={relireDocuments}
+              messagesNonLus={unreadMsgCount} expediteurs={unreadMsgSenders} droits={droitsDuCompte}
+              actions={menuNouveau.actions} lancerAction={lancerActionRapide} aller={navigateTo}
+            /> : <HomeSection
               artisan={artisan!} orgRole={orgRole} bookings={bookings} services={services}
               pendingBookings={pendingBookings} completedBookings={completedBookings}
               totalRevenue={totalRevenue} firstName={firstName}
@@ -1219,7 +1226,7 @@ function DashboardPage() {
               setActivePage={navigateTo} setSidebarOpen={setSidebarOpen}
               openNewMotif={openNewMotif}
               documentsEnregistres={savedDocuments}
-            />
+            />}
             </SectionErrorBoundary>
           )}
 
@@ -1969,6 +1976,7 @@ function DashboardPage() {
             relecturesRef.current.affichee = numero
             if (svcRes.data) setServices(svcRes.data)
             if (bkRes.data) setBookings(bkRes.data)
+            noterReservations(artisan.id, bkRes)
             // Présentation, nom ou rayon changés par Fixy : « Mon profil » les montre, au lieu de ceux de l'ouverture. Le nom
             // vaut aussi pour l'en-tête, les devis et les factures.
             const fiche = ficheRes.data

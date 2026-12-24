@@ -54,6 +54,8 @@ export function useNotifications(
   const [showNotifDropdown, setShowNotifDropdown] = useState(false)
   const [unreadNotifCount, setUnreadNotifCount] = useState(0)
   const [unreadMsgCount, setUnreadMsgCount] = useState(0)
+  /** Noms des conversations non lues, lus avec le compteur (Tableau de bord final). */
+  const [unreadMsgSenders, setUnreadMsgSenders] = useState<string[]>([])
   // Browser notifications helper
   const sendBrowserNotif = useCallback((title: string, body: string, onClick?: () => void) => {
     if (typeof window === 'undefined' || !('Notification' in window)) return
@@ -122,9 +124,12 @@ export function useNotifications(
       // Réponse en erreur (429, 500…) : le compteur affiché est conservé (avant : remis à 0, clignotement).
       if (!clientsRes.ok || !proRes.ok) return
       const [cd, pd] = await Promise.all([clientsRes.json(), proRes.json()])
-      const total = (cd.conversations || []).reduce((s: number, c: any) => s + (c.unread_count || 0), 0) +
-                    (pd.conversations || []).reduce((s: number, c: any) => s + (c.unread_count || 0), 0)
-      setUnreadMsgCount(total)
+      const nonLues: Array<{ contact_name?: string | null; unread_count?: number }> =
+        [...(cd.conversations || []), ...(pd.conversations || [])].filter((c) => (c.unread_count || 0) > 0)
+      setUnreadMsgCount(nonLues.reduce((s, c) => s + (c.unread_count || 0), 0))
+      const noms = nonLues.map((c) => c.contact_name || '').filter(Boolean)
+      // Mêmes noms qu'au sondage précédent : la liste garde son identité, aucun écran ne se redessine.
+      setUnreadMsgSenders((avant) => (avant.join('\n') === noms.join('\n') ? avant : noms))
     } catch (e) {
       // Requête annulée au démontage ou à la fermeture de la page : rien à signaler.
       if (signal?.aborted || (e instanceof DOMException && e.name === 'AbortError')) return
@@ -257,6 +262,7 @@ export function useNotifications(
     setUnreadNotifCount,
     unreadMsgCount,
     setUnreadMsgCount,
+    unreadMsgSenders,
     refreshUnreadMsgCount,
     sendBrowserNotif,
   }

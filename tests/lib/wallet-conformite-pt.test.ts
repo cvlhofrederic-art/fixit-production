@@ -4,7 +4,7 @@
 // (rapport i18n PT-PT du 17/11/2026). Les faits datés (validités de 4 mois, etc.) sont vérifiés dans l'en-tête du module.
 
 import { describe, expect, it } from 'vitest'
-import { caseDocumentDejaDepose, formeJuridiquePt, getWalletDocumentsPt } from '@/lib/wallet-conformite-pt'
+import { caseDocumentDejaDepose, formeJuridiquePt, getWalletDocumentsPt, nomDocumentPt, nomDocumentPtEnFrancais } from '@/lib/wallet-conformite-pt'
 import type { WalletDocConfig } from '@/lib/walletConformite'
 
 const ids = (docs: WalletDocConfig[]) => docs.map(d => d.id)
@@ -113,5 +113,19 @@ describe('caseDocumentDejaDepose — document déposé sous une case absente de 
       id: 'decennale', nom: 'Outro documento carregado: apolice.pdf', obligatoire: false, validite: '',
     })
     expect(caseDocumentDejaDepose('qualibat', undefined).nom).toBe('Outro documento carregado: qualibat')
+  })
+})
+
+describe('nomDocumentPtEnFrancais', () => {
+  it('nomme en français chaque document portugais, et rien d’autre', () => {
+    const societe = getWalletDocumentsPt({ categories: [], legalForm: 'Lda', societeBtp: true }).docs
+    const independant = getWalletDocumentsPt({ categories: [], legalForm: 'ENI', societeBtp: false }).docs
+    for (const { id, nom } of [...societe, ...independant]) {
+      expect(nomDocumentPt(id)).toBe(nom)
+      expect(nomDocumentPtEnFrancais(id), id).toMatch(/\S/)
+      expect(nomDocumentPtEnFrancais(id)).not.toBe(nom)
+    }
+    expect(nomDocumentPtEnFrancais('decennale')).toBeNull()
+    expect(nomDocumentPtEnFrancais('constructor')).toBeNull()
   })
 })

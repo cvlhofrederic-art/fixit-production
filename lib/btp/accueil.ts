@@ -200,10 +200,12 @@ export function clientDeLaDemande(demande: DemandeAccueil): string {
 }
 
 /** Demandes dont le client, s'il est connu, n'a encore aucun devis : un devis à faire. */
-export function demandesSansDevis<T extends DemandeAccueil>(demandes: readonly T[], documents: DocumentsAccueil): T[] {
+export function demandesSansDevis<T extends DemandeAccueil>(
+  demandes: readonly T[], documents: DocumentsAccueil, clientDe: (demande: T) => string = clientDeLaDemande,
+): T[] {
   const clients = clientsAvecDevis(documents)
   return demandes.filter(demande => {
-    const client = clientDeLaDemande(demande).toLowerCase().trim()
+    const client = clientDe(demande).toLowerCase().trim()
     return client !== '' && client !== 'client' && !clients.has(client)
   })
 }

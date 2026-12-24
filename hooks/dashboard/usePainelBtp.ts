@@ -80,12 +80,17 @@ export interface EntreePainelBtp {
   pays: PaysObra
 }
 
+/** Listes que le tableau de bord demande au serveur. */
+export type ListePainel = 'chantiers' | 'membres' | 'depenses' | 'situations'
+
 export interface PainelBtp {
   obras: ObraPainel[]
   depenses: DepensePainel[]
   situations: SituationPainel[]
-  /** Une des listes n'est pas encore lue : rien à afficher, plutôt que des zéros. */
+  /** Le serveur n'a pas encore répondu pour une des listes. */
   enLecture: boolean
+  /** Listes rendues par le serveur, à l'instant ou à une visite précédente. Une liste non lue n'est pas une liste vide. */
+  lues: Readonly<Record<ListePainel, boolean>>
   contexteSeguros: ContexteSeguros | null
   alertes: AlertesPainel
   obrasEnCours: ObraPainel[]
@@ -119,6 +124,10 @@ function calculer(quoi: string, calcul: () => void): void {
   }
 }
 
+/** Liste rendue par useBTPData : lue, ou en échec avec les lignes d'une visite précédente. */
+export const estLue = ({ items, loading, error }: { items: readonly unknown[]; loading: boolean; error?: string | null }): boolean =>
+  !loading && (!error || items.length > 0)
+
 /**
  * Données et calculs du tableau de bord d'une société BTP, partagés par l'écran actuel (HomeSection) et par celui du
  * design final. Appelé pour tous les rôles par HomeSection : hors société, les listes sont lues comme avant et rien
@@ -129,10 +138,14 @@ export function usePainelBtp({ artisan, orgRole, demandes, documents, pays }: En
   const idFiche = artisan?.id
   const userId = artisan?.user_id || artisan?.id || ''
   // orgRole : un chargement en échec n'est annoncé qu'au BTP pro ; l'accueil de l'artisan reste celui d'avant.
-  const { items: obras, loading: obrasEnLecture } = useBTPData<ObraPainel>({ table: 'chantiers', artisanId: userId, userId, orgRole })
-  const { items: membres, loading: membresEnLecture } = useBTPData<MembrePainel>({ table: 'membres', artisanId: userId, userId, orgRole })
-  const { items: depenses, loading: depensesEnLecture } = useBTPData<DepensePainel>({ table: 'depenses', artisanId: userId, userId, orgRole })
-  const { items: situations, loading: situationsEnLecture } = useBTPData<SituationPainel>({ table: 'situations', artisanId: userId, userId, orgRole })
+  const lectureObras = useBTPData<ObraPainel>({ table: 'chantiers', artisanId: userId, userId, orgRole })
+  const lectureMembres = useBTPData<MembrePainel>({ table: 'membres', artisanId: userId, userId, orgRole })
+  const lectureDepenses = useBTPData<DepensePainel>({ table: 'depenses', artisanId: userId, userId, orgRole })
+  const lectureSituations = useBTPData<SituationPainel>({ table: 'situations', artisanId: userId, userId, orgRole })
+  const { items: obras } = lectureObras
+  const { items: membres } = lectureMembres
+  const { items: depenses } = lectureDepenses
+  const { items: situations } = lectureSituations
   // Assurances (module Seguros) : BTP pro seulement, l'accueil de l'artisan ne lit rien de plus.
   const contexteSeguros = useSegurosAccueil(societe)
 
@@ -173,6 +186,9 @@ export function usePainelBtp({ artisan, orgRole, demandes, documents, pays }: En
 
   return {
     obras, depenses, situations, contexteSeguros, alertes, avancement, enRetard, ...chiffres,
-    enLecture: Boolean(obrasEnLecture || membresEnLecture || depensesEnLecture || situationsEnLecture),
+    enLecture: Boolean(lectureObras.loading || lectureMembres.loading || lectureDepenses.loading || lectureSituations.loading),
+    lues: {
+      chantiers: estLue(lectureObras), membres: estLue(lectureMembres), depenses: estLue(lectureDepenses), situations: estLue(lectureSituations),
+    },
   }
 }
