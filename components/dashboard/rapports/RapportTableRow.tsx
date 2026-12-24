@@ -7,41 +7,7 @@ import { useLocale } from '@/lib/i18n/context'
 import { useThemeVars } from '../useThemeVars'
 import { useMemo } from 'react'
 import { carteDocumentsLies, libelleDocumentLie, type DocumentLie } from '@/components/dashboard/rapports/document-lie'
-
-interface RapportIntervention {
-  id: string
-  rapportNumber: string
-  createdAt: string
-  linkedBookingId: string | null
-  linkedPhotoIds?: string[]
-  refDevisFact: string
-  artisanName: string
-  artisanAddress: string
-  artisanPhone: string
-  artisanEmail: string
-  artisanSiret: string
-  artisanInsurance: string
-  clientName: string
-  clientPhone: string
-  clientEmail: string
-  clientAddress: string
-  interventionDate: string
-  startTime: string
-  endTime: string
-  siteAddress: string
-  motif: string
-  travaux: string[]
-  materiaux: string[]
-  observations: string
-  recommendations: string
-  status: 'termine' | 'en_cours' | 'a_reprendre' | 'sous_garantie'
-  sentStatus?: 'envoye' | 'non_envoye'
-  sentAt?: string
-  linkedDevisRef?: string
-  linkedFactureRef?: string
-  linkedDevisId?: string | null
-  linkedFactureId?: string | null
-}
+import { dureeIntervention, lienCourrielRapport, type RapportIntervention } from '@/lib/rapports-intervention'
 
 // labelPt : libellé affiché en portugais ; la clé (statut enregistré) ne change pas.
 const RAPPORT_STATUS_MAP: Record<string, { label: string; labelPt: string; tagClass: string }> = {
@@ -100,13 +66,7 @@ export default function RapportTableRow({
   // #F57C00 de tv.primary n'y faisait que 2,7:1 (décision de Frédéric du 18/12/2026 : viser 4,5:1).
   const couleurLien = isV5 ? 'var(--tv-primary, #8A6000)' : tv.primary
   const st = RAPPORT_STATUS_MAP[r.status] || RAPPORT_STATUS_MAP.termine
-  const duration = r.startTime && r.endTime ? (() => {
-    const [sh, sm] = r.startTime.split(':').map(Number)
-    const [eh, em] = r.endTime.split(':').map(Number)
-    const mins = (eh * 60 + em) - (sh * 60 + sm)
-    if (mins <= 0) return null
-    return `${Math.floor(mins / 60)}h${mins % 60 > 0 ? String(mins % 60).padStart(2, '0') : '00'}`
-  })() : null
+  const duration = dureeIntervention(r.startTime, r.endTime)
 
   return (
     <tr>
@@ -189,17 +149,7 @@ export default function RapportTableRow({
           )}
           {r.clientEmail && (
             <button onClick={() => {
-              // Courriel préparé pour le client du professionnel : rédigé dans la langue de l'interface
-              // (« relatório de obra » côté société BTP, « relatório técnico » pour une société au gabarit Vitfix,
-              // « relatório de intervenção » côté artisan).
-              let designacao = 'relatório de intervenção'
-              if (isBtp) designacao = relatorioTecnico ? 'relatório técnico' : 'relatório de obra'
-              const dateIntervention = r.interventionDate ? new Date(r.interventionDate + 'T12:00:00').toLocaleDateString(dateFmtLocale) : ''
-              const subject = isPt ? encodeURIComponent(`Relatório ${r.rapportNumber} · ${r.artisanName || 'Fixit'}`) : encodeURIComponent(`Rapport ${r.rapportNumber} \u2014 ${r.artisanName || 'Fixit'}`)
-              const body = isPt
-                ? encodeURIComponent(`Caro(a) ${r.clientName || ''},\n\nSegue em anexo o ${designacao} ${r.rapportNumber} de ${dateIntervention}.\n\nCom os melhores cumprimentos,\n${r.artisanName || ''}${r.artisanPhone ? '\n' + r.artisanPhone : ''}`)
-                : encodeURIComponent(`Bonjour ${r.clientName || ''},\n\nVeuillez trouver ci-joint le rapport d'intervention ${r.rapportNumber} du ${r.interventionDate ? new Date(r.interventionDate + 'T12:00:00').toLocaleDateString(dateFmtLocale) : ''}.\n\nCordialement,\n${r.artisanName || ''}${r.artisanPhone ? '\n' + r.artisanPhone : ''}`)
-              window.open(`mailto:${encodeURIComponent(r.clientEmail)}?subject=${subject}&body=${body}`)
+              window.open(lienCourrielRapport(r, { isPt, isBtp, relatorioTecnico, dateFmtLocale }))
               onMarkSent(r.id)
             }}
               className="v22-btn v22-btn-sm">
