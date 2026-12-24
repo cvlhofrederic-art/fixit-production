@@ -9,16 +9,7 @@ import {
   type FacturePainel,
 } from '@/lib/btp/painel'
 import { cleDate } from '@/lib/agenda/dates'
-
-/** Facture émise de `montant` € HT ; les autres champs selon le cas. */
-const facture = (docNumber: string, montant: number, plus: Record<string, unknown> = {}): FacturePainel => ({
-  docNumber, docType: 'facture', status: 'envoye', docDate: '2026-12-01', clientName: 'Cliente A',
-  lines: [{ description: 'Trabalhos', qty: 1, priceHT: montant, totalHT: montant }], ...plus,
-} as FacturePainel)
-const acompte = (docNumber: string, montant: number, parent: string, plus: Record<string, unknown> = {}) =>
-  facture(docNumber, montant, { factureSubType: 'acompte', parentInvoiceNumber: parent, ...plus })
-const avoir = (docNumber: string, montant: number, parent: string, plus: Record<string, unknown> = {}) =>
-  facture(docNumber, -montant, { factureSubType: 'avoir', parentInvoiceNumber: parent, ...plus })
+import { acompte, avoir, facture } from '../helpers/documents-btp'
 
 const totalHT = (mouvements: ReadonlyArray<{ montantHT: number }>) => Math.round(mouvements.reduce((s, m) => s + m.montantHT, 0) * 100) / 100
 const chiffres = (documents: Array<FacturePainel | null>) => {

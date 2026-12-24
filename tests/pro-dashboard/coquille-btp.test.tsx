@@ -1026,6 +1026,39 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
     expect(sectionsAffichees(container)).toEqual([expect.stringContaining(final ? 'TableauDeBordFinal' : 'HomeSection')])
   })
 
+  /** Écrans déjà refaits d'après la maquette : leur composant, et celui du design actuel. */
+  const ECRANS_REFAITS = [
+    ['home', 'TableauDeBordFinal', 'HomeSection'],
+    ['revenus', 'RecettesFinal', 'StatsRevenusSection'],
+    ['stats', 'StatistiquesFinal', 'StatsRevenusSection'],
+  ] as const
+
+  it.each(ECRANS_REFAITS)('écran %s : %s et son propre fil dans le design final ; sinon %s, sous le fil de la page', async (ecran, final, actuel) => {
+    const menu = [{ ...rubrique('cat-pilotage', ['home', 'chantiers', 'revenus', 'stats']), name: 'Pilotage' }]
+    mocks.useModuleCategories.mockReturnValue({ categories: menu, setCategories: () => {} })
+    const options = ecran === 'home' ? {} : { adresse: `p=${ecran}` }
+    choisirDesign('final')
+    const vueFinale = (await ouvrir(utilisateur('pro_societe', DEMONSTRATION), options)).container
+    expect(sectionsAffichees(vueFinale)).toEqual([expect.stringContaining(final)])
+    expect(vueFinale.querySelector('.dn-crumb')).toBeNull()
+    // L'écran reçoit la rubrique où le menu le range, sous le nom de la maquette.
+    expect(proprietesRecues(mocks.etat, final)).toMatchObject({ rubrique: 'Gestion', artisan: expect.objectContaining({ id: 'fiche-1' }) })
+    cleanup()
+
+    choisirDesign('nouveau')
+    const vueActuelle = (await ouvrir(utilisateur('pro_societe', DEMONSTRATION), options)).container
+    expect(sectionsAffichees(vueActuelle)).toEqual([expect.stringContaining(actuel)])
+    expect(vueActuelle.querySelectorAll('.dn-crumb')).toHaveLength(ecran === 'home' ? 0 : 1)
+  })
+
+  it('design final : un écran pas encore refait garde celui d’avant et le fil de la page', async () => {
+    mocks.useModuleCategories.mockReturnValue({ categories: [{ ...rubrique('cat-pilotage', ['home', 'chantiers']), name: 'Pilotage' }], setCategories: () => {} })
+    choisirDesign('final')
+    const { container } = await ouvrir(utilisateur('pro_societe', DEMONSTRATION), { adresse: 'p=chantiers' })
+    expect(sectionsAffichees(container)).toEqual([expect.stringContaining('ChantiersBTPV2')])
+    expect(container.querySelector('.dn-crumb')).toHaveTextContent('Tableau de bordGestion')
+  })
+
   it.each([true, false])('le menu sait si l’organisation du compte est lue : %s', async (ready) => {
     mocks.useModuleCategories.mockReturnValue({ categories: [], setCategories: () => {}, ready })
     await ouvrir(utilisateur('pro_societe'))

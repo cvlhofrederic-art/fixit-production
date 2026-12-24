@@ -267,6 +267,14 @@ describe('entrée d’un écran', () => {
     expect(jouer).toHaveBeenCalledTimes(1)
   })
 
+  it('la barre du mois se découvre de gauche à droite ; le tableau caché d’un graphique ne joue pas', () => {
+    const vue = poser(`<div><section class="card"><div class="mb-bar"></div>
+      <table class="ax-sr"><tbody><tr id="caché"></tr></tbody></table><table><tbody><tr id="montré"></tr></tbody></table></section></div>`)
+    entrerBlocs(vue)
+    expect(jouees.find((j) => j.element.matches('.mb-bar'))?.etapes).toEqual([{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0% 0 0)' }])
+    expect(jouees.map((j) => j.element.id).filter(Boolean)).toEqual(['montré'])
+  })
+
   it('le masque du titre part à la fin de son entrée', async () => {
     const vue = poser(ECRAN)
     entrerEnTete(vue)

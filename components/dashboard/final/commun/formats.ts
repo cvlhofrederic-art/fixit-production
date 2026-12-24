@@ -96,3 +96,6 @@ export const moisCourt = (date: Date, isPt: boolean): string => (isPt ? MOIS_COU
 export const moisSousColonne = (date: Date, isPt: boolean): string => (isPt ? MOIS_COURTS_PT : MOIS_SOUS_COLONNE_FR)[date.getMonth()] ?? ''
 /** Jour abrégé des pastilles : « Lun », « Seg ». */
 export const jourCourt = (date: Date, isPt: boolean): string => NOMS_JOURS_COURTS[isPt ? 'pt' : 'fr'][(rangDansLaSemaine(date) + 1) as JourSemaine]
+
+/** Nom d'un chantier dans une liste : « Travaux · lieu » se réduit aux travaux, le lieu étant écrit à côté. */
+export const nomCourt = (nom: string): string => nom.split(' · ', 1)[0]

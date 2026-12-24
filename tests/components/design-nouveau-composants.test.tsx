@@ -717,6 +717,11 @@ describe('menu latéral du nouveau design', () => {
     monter({ orgRole: 'artisan' })
     fireEvent.focus(screen.getByRole('button', { name: 'Tableau de bord' }))
     expect(mocks.precharger).toHaveBeenLastCalledWith({ carte: 'artisan' }, 'home')
+    cleanup()
+    // Design final : ses écrans refaits, et ceux d'avant pour les autres.
+    monter({ designFinal: true })
+    fireEvent.mouseEnter(screen.getByRole('button', { name: 'Tableau de bord' }))
+    expect(mocks.precharger).toHaveBeenLastCalledWith(expect.objectContaining({ carte: 'societe', home: expect.any(Function), revenus: expect.any(Function) }), 'home')
   })
 
   it('« Panneau admin » seulement pour un super_admin, dans le bloc Compte', () => {

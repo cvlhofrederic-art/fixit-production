@@ -12,6 +12,9 @@ import { mesurerAvecTexteFinal } from './mouvement'
 /** Couleur de la pastille ronde : jaune, bon, à surveiller, mauvais, information, neutre. */
 export type TonIndicateur = 'y' | 'ok' | 'warn' | 'bad' | 'info' | 'n'
 
+/** Barre de 0 à 100 % : verte, orange ou rouge selon le ton de l'indicateur. */
+const COULEURS_DES_JAUGES: Readonly<Partial<Record<TonIndicateur, string>>> = { ok: 'av-g', warn: 'av-o', bad: 'av-r' }
+
 /** Le mini graphique prend la couleur de la pastille de sa carte. */
 const TEINTES: Readonly<Record<TonIndicateur, Teinte>> = { y: 'y', ok: 'g', warn: 'a', bad: 'r', info: 'b', n: 'y' }
 
@@ -22,8 +25,12 @@ type IndicateurProps = {
   valeur: ReactNode
   /** Donnée absente : valeur grisée, pastille neutre. */
   absent?: boolean
+  /** À droite de la valeur : écart avec le mois d'avant, étiquette, « /12 ». */
+  complement?: ReactNode
   legende?: ReactNode
   graphique?: DonneesMiniGraphique | null
+  /** Barre remplie de ce pourcentage, à la place d'un mini graphique. */
+  jauge?: number
 } & (
   /** La carte entière ouvre un écran : elle ne contient pas d'autre bouton. */
   | { lien: { vers: string; aller: Aller }; fiches?: undefined; contenuDe?: undefined }
@@ -38,7 +45,7 @@ type IndicateurProps = {
 
 /** Un indicateur : pastille, libellé, valeur, légende et mini graphique. */
 export function Indicateur({
-  icone: Icone, ton = 'y', libelle, valeur, absent = false, legende, graphique, lien, fiches, contenuDe,
+  icone: Icone, ton = 'y', libelle, valeur, absent = false, complement, legende, graphique, jauge, lien, fiches, contenuDe,
 }: Readonly<IndicateurProps>) {
   const { ouverte, ouvrir, bulle } = useBulle<number | 'pastille' | 'valeur'>((partie) => {
     if (typeof partie === 'number') return contenuDe?.(partie)
@@ -64,8 +71,11 @@ export function Indicateur({
     <>
       <span {...attributsDe('pastille', `kpi-ic k-${couleur}`)}><Icone className="i" aria-hidden="true" /></span>
       <span className="kpi-l">{libelle}</span>
-      <span className="kpi-v"><b {...attributsDe('valeur', absent ? 'muted' : undefined)}>{valeur}</b></span>
+      <span className="kpi-v"><b {...attributsDe('valeur', absent ? 'muted' : undefined)}>{valeur}</b>{complement}</span>
       {legende && <span className="cap">{legende}</span>}
+      {jauge !== undefined && (
+        <div className={classes('kpi-bar', COULEURS_DES_JAUGES[couleur])}><div className="meter-w"><div className="meter"><i style={{ width: `${Math.min(100, Math.max(0, jauge))}%` }} /></div></div></div>
+      )}
       {graphique && (
         <MiniGraphique
           donnees={graphique} teinte={TEINTES[couleur]} ouverte={typeof ouverte === 'number' ? ouverte : undefined}
@@ -116,8 +126,15 @@ function mettreEnPage(rangee: HTMLElement): void {
   ajusterValeurs(rangee)
 }
 
+interface RangeeIndicateursProps {
+  libelle: string
+  /** Présentation des écrans de liste, plus basse. */
+  classe?: 'rg'
+  children: ReactNode
+}
+
 /** Rangée d'indicateurs : quatre par ligne, deux sur un écran étroit et au téléphone. */
-export function RangeeIndicateurs({ libelle, children }: Readonly<{ libelle: string; children: ReactNode }>) {
+export function RangeeIndicateurs({ libelle, classe, children }: Readonly<RangeeIndicateursProps>) {
   const rangee = useRef<HTMLElement>(null)
   useLayoutEffect(() => { if (rangee.current) mettreEnPage(rangee.current) })
   // La police arrive après le premier affichage, ou la largeur change (fenêtre, menu replié) : on reprend les mesures.
@@ -147,5 +164,5 @@ export function RangeeIndicateurs({ libelle, children }: Readonly<{ libelle: str
       observateur?.disconnect()
     }
   }, [])
-  return <section className="kpis" aria-label={libelle} ref={rangee}>{children}</section>
+  return <section className={classes('kpis', classe)} aria-label={libelle} ref={rangee}>{children}</section>
 }

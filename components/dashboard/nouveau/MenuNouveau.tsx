@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FocusEvent, type MouseEvent } from 'react'
 import { ChevronDown, LogOut, PanelLeftClose, PanelLeftOpen, ShieldHalf } from 'lucide-react'
 import LienPanneauAdmin from '@/components/common/LienPanneauAdmin'
+import { PRECHARGEMENT_FINAL } from '@/components/dashboard/final/ecrans'
 import { useRepereQuiGlisse } from '@/components/dashboard/final/repere-menu'
 import { useRubriquesDuMenu } from '@/components/dashboard/final/rubriques-menu'
 import { PRECHARGEMENT_ARTISAN, PRECHARGEMENT_SOCIETE, prechargerSection } from '@/components/dashboard/menu-pro/prechargement'
@@ -66,7 +67,8 @@ export default function MenuNouveau({
   const [bulle, setBulle] = useState<Bulle | null>(null)
   const asideRef = useRef<HTMLElement>(null)
   const navRef = useRef<HTMLElement>(null)
-  const carte = orgRole === 'pro_societe' ? PRECHARGEMENT_SOCIETE : PRECHARGEMENT_ARTISAN
+  const carteSociete = designFinal ? PRECHARGEMENT_FINAL : PRECHARGEMENT_SOCIETE
+  const carte = orgRole === 'pro_societe' ? carteSociete : PRECHARGEMENT_ARTISAN
   const ouverture = `${activePage} ${reouvertures}`
   const { estRepliee, basculerRubrique } = useRubriquesDuMenu({
     ouverture, rubriqueOuverte: groupeDeLaSection(groupes, orgRole, activePage), designFinal, reduit: mini, rubriquesLues,

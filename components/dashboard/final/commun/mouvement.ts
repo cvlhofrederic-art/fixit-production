@@ -171,6 +171,9 @@ export const glisser = (element: Element | null, retard: number, x: number, dure
 /** Une barre monte de sa base, dépasse un peu sa hauteur, puis s'y pose. */
 export const monter = (barre: Element | null, retard: number) =>
   animer(barre, [{ transform: 'scaleY(0)' }, { transform: 'scaleY(1.04)', offset: 0.72 }, { transform: 'scaleY(1)' }], { delay: retard, duration: 760 })
+/** L'élément se découvre de gauche à droite. */
+const devoiler = (element: Element, retard: number, duree: number, easing = SORTIE) =>
+  animer(element, [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0% 0 0)' }], { delay: retard, duration: duree, easing })
 const remplir = (element: HTMLElement, retard: number) => {
   if (element.style.width) animer(element, [{ width: '0%' }, { width: element.style.width }], { delay: retard, duration: 1050 })
 }
@@ -213,7 +216,8 @@ export function entrerLigne(ligne: HTMLElement, retard: number): void {
 /** Contenu d'une carte, dans l'ordre de lecture. */
 function entrerContenu(bloc: HTMLElement, retard: number, estVisible: (element: Element, marge?: number) => boolean): void {
   const lignes = bloc.matches(LIGNES) ? [] : tous(bloc, LIGNES).filter((ligne) => {
-    const parente = ligne.parentElement?.closest(LIGNES)
+    // Le tableau caché d'un graphique, pour les lecteurs d'écran, n'a rien à montrer.
+    const parente = ligne.parentElement?.closest(`${LIGNES},.ax-sr`)
     return estAffiche(ligne) && !(parente && bloc.contains(parente))
   })
   const horsLignes = (selecteur: string) => tous(bloc, selecteur).filter((e) => !lignes.some((ligne) => ligne.contains(e)))
@@ -221,10 +225,7 @@ function entrerContenu(bloc: HTMLElement, retard: number, estVisible: (element: 
 
   const titres = [...tous(bloc, '.card-h'), ...(carte ? tous(bloc, ':scope>.card-t:first-child') : [])]
   titres.forEach((titre, i) => animer(titre, [{ backgroundSize: '0% 1px' }, { backgroundSize: '100% 1px' }], { delay: retard + i * 90, duration: 760, easing: SYMETRIQUE }))
-  if (carte) {
-    tous(bloc, ':scope>.oc-h:first-child').forEach((etiquette) =>
-      animer(etiquette, [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0% 0 0)' }], { delay: retard, duration: 560 }))
-  }
+  if (carte) tous(bloc, ':scope>.oc-h:first-child').forEach((etiquette) => devoiler(etiquette, retard, 560))
 
   const filtres = lignes.filter((ligne) => ligne.matches('.chip'))
   filtres.slice(0, 30).forEach((filtre, i) => entrerLigne(filtre, retard + i * 22))
@@ -232,6 +233,7 @@ function entrerContenu(bloc: HTMLElement, retard: number, estVisible: (element: 
     .forEach((ligne, i) => entrerLigne(ligne, retard + 40 + i * 38))
 
   horsLignes(REMPLISSAGES).forEach((barre, i) => remplir(barre, retard + 200 + i * 40))
+  horsLignes('.mb-bar,.rn-bar').forEach((bande) => devoiler(bande, retard + 200, 900, SYMETRIQUE))
   horsLignes(NOMBRES).slice(0, 12).forEach((valeur, i) => compter(valeur, retard + 120 + i * 70, 1000))
   horsLignes(ICONES).filter((e) => estVisible(e)).slice(0, 12).forEach((icone, i) => tournerIcone(icone, retard + 100 + i * 45))
   horsLignes('.st,.papel,.bdg').filter((e) => estVisible(e)).slice(0, 8).forEach((etiquette, i) => surgir(etiquette, retard + 260 + i * 60, 0.6))

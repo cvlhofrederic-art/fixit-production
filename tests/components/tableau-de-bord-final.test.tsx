@@ -52,6 +52,7 @@ vi.mock('@/lib/btp/agenda-client', () => ({ EVENEMENT_AGENDA_MODIFIE: 'agenda-mo
 vi.mock('@/lib/fetch-authentifie', () => ({ fetchAuthentifie: etat.fetchAuthentifie }))
 
 import TableauDeBordFinal from '@/components/dashboard/final/tableau-de-bord/TableauDeBordFinal'
+import { paroles, texteDe } from '../helpers/ecran-final'
 
 type Props = Parameters<typeof TableauDeBordFinal>[0]
 
@@ -160,21 +161,14 @@ describe('ce que l’écran montre', () => {
     localStorage.setItem(`vitfix_btp_agendas_masques_fiche-${numero + 1}`, JSON.stringify(['a2']))
     const attendu = LANGUES[locale]
     const { container } = await ouvrir()
-    /** Texte d'un bloc, une espace entre deux morceaux, sans le texte des infobulles. */
-    const texte = (element: Element) => {
-      const copie = element.cloneNode(true) as Element
-      copie.querySelectorAll('.kx, .ax-tip').forEach((e) => e.remove())
-      return [...copie.querySelectorAll(':scope > *')].map((e) => (e.textContent ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' ')
-    }
-
     expect(screen.getByRole('heading', { level: 1, name: attendu.titre })).toBeInTheDocument()
     expect(container.querySelector('.page-head .sub')).toHaveTextContent(attendu.sousTitre)
-    expect([...container.querySelectorAll('.kpi')].map(texte)).toEqual(attendu.indicateurs)
+    expect([...container.querySelectorAll('.kpi')].map(texteDe)).toEqual(attendu.indicateurs)
     for (const morceau of attendu.jauge) expect(carte(attendu.jauge[0])).toHaveTextContent(morceau)
     // Obra annulée, agenda masqué et semaine suivante : absents.
     const [titrePlanning, ...lignes] = attendu.planning
     expect([...carte(titrePlanning).querySelectorAll('.pl')].map((l) => l.textContent?.replace(/\s+/g, ' '))).toEqual(lignes)
-    expect([...container.querySelectorAll('.mini3 > *')].map(texte)).toEqual(attendu.totaux)
+    expect([...container.querySelectorAll('.mini3 > *')].map(texteDe)).toEqual(attendu.totaux)
     expect([...container.querySelectorAll('.qa-grid b')].map((b) => b.textContent)).toEqual(attendu.actions)
     expect([...container.querySelectorAll('.qa-grid > a')].map((a) => a.className)).toEqual(['qa y', 'qa', 'qa', 'qa'])
     expect(screen.getByRole('button', { name: attendu.devis })).toBeInTheDocument()
@@ -376,14 +370,6 @@ describe('les deux langues', () => {
   const SAISI = new Set([
     'Telhado', 'Muro', 'Terraço', 'Rui Alves', 'Ana Costa', 'Ivo Dias', 'Ana Dias', 'Cliente B', 'Cliente C', 'Cliente D', 'Visita técnica', 'Oculto',
   ])
-  /** Tout ce que l'écran dit : textes, infobulles et noms lus par un lecteur d'écran. */
-  const paroles = (racine: Element): string[] => {
-    const textes: string[] = []
-    const parcours = document.createTreeWalker(racine, NodeFilter.SHOW_TEXT)
-    while (parcours.nextNode()) textes.push(parcours.currentNode.textContent ?? '')
-    racine.querySelectorAll('[title], [aria-label]').forEach((e) => textes.push(e.getAttribute('title') ?? '', e.getAttribute('aria-label') ?? ''))
-    return textes.map((texte) => texte.trim()).filter((texte) => /\p{L}{2}/u.test(texte))
-  }
   const RIEN = { droits: { ouvre: () => false, modifie: () => false }, actions: [] }
   const AFFECTE = { ouvre: () => true, modifie: (module: string) => module === 'home' }
 

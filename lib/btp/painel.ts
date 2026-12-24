@@ -25,6 +25,9 @@ export interface FacturePainel extends DocumentDeChantier {
   client_name?: string
   client?: string
   docTitle?: string
+  /** Devis dont vient la facture. */
+  sourceDevisNumber?: string
+  sourceDevisId?: string
   /** Jour du document (AAAA-MM-JJ). */
   docDate?: string
   /** Délai (« 30 jours fin de mois ») ou jour de paiement, comme sur le PDF. */

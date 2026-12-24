@@ -90,6 +90,21 @@ describe('Indicateur', () => {
   })
 })
 
+describe('Indicateur : complément et jauge', () => {
+  it('le complément est à côté de la valeur ; la jauge prend la couleur du ton et reste dans ses bornes', () => {
+    const { container, rerender } = render(<Indicateur icone={HardHat} ton="ok" libelle="Actifs" valeur="2" complement={<small>/12</small>} jauge={130} />)
+    expect(container.querySelector('.kpi-v')?.innerHTML).toBe('<b>2</b><small>/12</small>')
+    const jauge = () => [container.querySelector('.kpi-bar')?.className, container.querySelector<HTMLElement>('.meter i')?.style.width]
+    expect(jauge()).toEqual(['kpi-bar av-g', '100%'])
+    rerender(<Indicateur icone={HardHat} ton="bad" libelle="Actifs" valeur="2" jauge={-4} />)
+    expect(jauge()).toEqual(['kpi-bar av-r', '0%'])
+    rerender(<Indicateur icone={HardHat} ton="warn" libelle="Actifs" valeur="2" jauge={42.5} />)
+    expect(jauge()).toEqual(['kpi-bar av-o', '42.5%'])
+    rerender(<Indicateur icone={HardHat} libelle="Actifs" valeur="2" />)
+    expect(jauge()).toEqual([undefined, undefined])
+  })
+})
+
 describe('Indicateur qui ouvre une bulle', () => {
   const fiche = (titre: string) => ({ cle: titre, icone: HardHat, couleur: '#123456', titre })
   const pastilles = { type: 'pastilles', elements: [{ bulle: 'libre' }, { bulle: 'Chantier B', ouvre: 'Chantier B' }] } as const
@@ -130,6 +145,13 @@ describe('Indicateur qui ouvre une bulle', () => {
 })
 
 describe('RangeeIndicateurs', () => {
+  it('nommée pour un lecteur d’écran ; plus basse sur un écran de liste', () => {
+    const { rerender } = render(<RangeeIndicateurs libelle="Indicateurs"><i /></RangeeIndicateurs>)
+    expect(screen.getByRole('region', { name: 'Indicateurs' }).className).toBe('kpis')
+    rerender(<RangeeIndicateurs libelle="Indicateurs" classe="rg"><i /></RangeeIndicateurs>)
+    expect(screen.getByRole('region', { name: 'Indicateurs' }).className).toBe('kpis rg')
+  })
+
   it('libellés d’une rangée alignés, valeurs réduites ensemble quand la plus longue déborde', () => {
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
       return this.textContent === 'Libellé sur deux lignes' ? 40 : 20

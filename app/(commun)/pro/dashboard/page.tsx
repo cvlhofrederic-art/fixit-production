@@ -24,7 +24,8 @@ import { useDesignPro } from '@/hooks/useDesignPro'
 import { definirCompteDesignPro, designAffiche, designFinalPermis } from '@/lib/design-pro/preference'
 import { lienPanneauAdmin } from '@/lib/auth/panneau-admin'
 import { executerActionRapide, libelleDuRole, sectionDuModuleSelonLeRole, useMenuNouveau } from '@/components/dashboard/nouveau/useMenuNouveau'
-import type { CreationDemandee, IdActionRapide } from '@/components/dashboard/nouveau/menu-nouveau'
+import { groupeDeLaSection, type CreationDemandee, type IdActionRapide } from '@/components/dashboard/nouveau/menu-nouveau'
+import { estUnEcranFinal } from '@/components/dashboard/final/ecrans'
 import { nomDeLaPersonne, personneEtRole } from '@/components/dashboard/final/noms-menu'
 // Chargée avec la page, pas au premier clic : après un déploiement, un onglet ancien ne trouverait plus son code et
 // rechargerait la page au lieu de demander confirmation.
@@ -144,6 +145,8 @@ const AlertesMeteoTelephone = dynamic(() => import('@/components/dashboard/btp/A
 const AgendaBtpSection = dynamic(() => import('@/components/dashboard/btp/agenda/AgendaBtpSection'), { loading: SectionLoader })
 // Design final de la société BTP (23/12/2026), écran par écran : un écran pas encore refait garde celui d'avant.
 const TableauDeBordFinal = dynamic(() => import('@/components/dashboard/final/tableau-de-bord/TableauDeBordFinal'), { loading: SectionLoader })
+const RecettesFinal = dynamic(() => import('@/components/dashboard/final/recettes/RecettesFinal'), { loading: SectionLoader })
+const StatistiquesFinal = dynamic(() => import('@/components/dashboard/final/statistiques/StatistiquesFinal'), { loading: SectionLoader })
 // Rappels de cet agenda (téléphone : notifications programmées ; navigateur : message à l'heure) : n'affiche rien.
 const RappelsAgendaBtp = dynamic(() => import('@/components/dashboard/btp/agenda/RappelsAgendaBtp'), { ssr: false })
 
@@ -935,6 +938,11 @@ function DashboardPage() {
     ouvre: (ecran: string) => isProGerant || sectionOuverteAuCompte(ecran, { proCanAccess, salarieDeTerrain }),
     modifie: (module: string) => isProGerant || proCanWrite(module),
   }), [isProGerant, proCanAccess, proCanWrite, salarieDeTerrain])
+  const idRubrique = groupeDeLaSection(menuNouveau.groupes, roleMenu, activePage)
+  const entreeEcranFinal = {
+    documents: savedDocuments, lectureDocuments, relireDocuments, droits: droitsDuCompte, aller: navigateTo,
+    rubrique: menuNouveau.groupes.find(groupe => groupe.id === idRubrique)?.nom,
+  }
   const lancerActionRapide = useCallback((id: IdActionRapide) => {
     executerActionRapide(id, {
       navigateTo, openDevisForm, openFactureForm, setShowNewRdv, demanderCreation: setCreationDemandee, ecranAffiche: activePage,
@@ -1218,8 +1226,8 @@ function DashboardPage() {
       <main className={isV5 ? 'v5-ct' : 'flex-1 overflow-y-auto p-6'} style={isV5 ? undefined : { background: 'var(--v22-bg)' }}
         ref={zoneEcran} {...(designFinal && ZONE_FOCALISABLE)}>
 
-          {/* Fil « Tableau de bord › rubrique » au-dessus du titre de l'écran (nouveau design). */}
-          {nouveauDesign && (
+          {/* Fil « Tableau de bord › rubrique » au-dessus du titre de l'écran (nouveau design) ; un écran final a le sien. */}
+          {nouveauDesign && !(designFinal && estUnEcranFinal(activePage)) && (
             <FilAriane groupes={menuNouveau.groupes} orgRole={roleMenu} activePage={activePage} isPt={isPt} navigateTo={navigateTo} />
           )}
 
@@ -1229,9 +1237,8 @@ function DashboardPage() {
             {designFinal && artisan ? <TableauDeBordFinal
               artisan={artisan} reservations={bookings} demandes={pendingBookings}
               lectureReservations={lectureReservations} relireReservations={relireReservations}
-              documents={savedDocuments} lectureDocuments={lectureDocuments} relireDocuments={relireDocuments}
-              messagesNonLus={unreadMsgCount} expediteurs={unreadMsgSenders} droits={droitsDuCompte}
-              actions={menuNouveau.actions} lancerAction={lancerActionRapide} aller={navigateTo}
+              messagesNonLus={unreadMsgCount} expediteurs={unreadMsgSenders}
+              actions={menuNouveau.actions} lancerAction={lancerActionRapide} {...entreeEcranFinal}
             /> : <HomeSection
               artisan={artisan!} orgRole={orgRole} bookings={bookings} services={services}
               pendingBookings={pendingBookings} completedBookings={completedBookings}
@@ -1423,14 +1430,16 @@ function DashboardPage() {
           {/* ────── STATISTIQUES ────── */}
           {activePage === 'stats' && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro nas estatísticas' : 'Erreur dans les statistiques'}>
-            <StatsRevenusSection artisan={artisan!} bookings={bookings} services={services} pendingBookings={pendingBookings} completedBookings={completedBookings} totalRevenue={totalRevenue} activePage="stats" orgRole={orgRole} savedDocuments={savedDocuments} />
+            {designFinal && artisan ? <StatistiquesFinal artisan={artisan} {...entreeEcranFinal} />
+              : <StatsRevenusSection artisan={artisan!} bookings={bookings} services={services} pendingBookings={pendingBookings} completedBookings={completedBookings} totalRevenue={totalRevenue} activePage="stats" orgRole={orgRole} savedDocuments={savedDocuments} />}
             </SectionErrorBoundary>
           )}
 
           {/* ────── REVENUS ────── */}
           {activePage === 'revenus' && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro nas receitas' : 'Erreur dans les revenus'}>
-            <StatsRevenusSection artisan={artisan!} bookings={bookings} services={services} pendingBookings={pendingBookings} completedBookings={completedBookings} totalRevenue={totalRevenue} activePage="revenus" orgRole={orgRole} savedDocuments={savedDocuments} />
+            {designFinal && artisan ? <RecettesFinal artisan={artisan} {...entreeEcranFinal} />
+              : <StatsRevenusSection artisan={artisan!} bookings={bookings} services={services} pendingBookings={pendingBookings} completedBookings={completedBookings} totalRevenue={totalRevenue} activePage="revenus" orgRole={orgRole} savedDocuments={savedDocuments} />}
             </SectionErrorBoundary>
           )}
 

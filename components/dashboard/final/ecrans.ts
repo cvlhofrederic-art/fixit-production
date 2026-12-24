@@ -1,0 +1,14 @@
+import { PRECHARGEMENT_SOCIETE, type CartePrechargement } from '@/components/dashboard/menu-pro/prechargement'
+
+/** Écrans du design final déjà refaits d'après la maquette, et leur code. Les autres gardent leur écran actuel. */
+const ECRANS_FINAUX: CartePrechargement = {
+  home: () => import('./tableau-de-bord/TableauDeBordFinal'),
+  revenus: () => import('./recettes/RecettesFinal'),
+  stats: () => import('./statistiques/StatistiquesFinal'),
+}
+
+/** Un écran refait a son propre en-tête, avec son fil « Tableau de bord › rubrique ». */
+export const estUnEcranFinal = (ecran: string): boolean => Object.hasOwn(ECRANS_FINAUX, ecran)
+
+/** Code chargé dès le survol d'une entrée du menu. */
+export const PRECHARGEMENT_FINAL: CartePrechargement = { ...PRECHARGEMENT_SOCIETE, ...ECRANS_FINAUX }

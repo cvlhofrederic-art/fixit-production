@@ -4,7 +4,8 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  compte, euros, jourCourt, jourMois, jourMoisAnnee, joursEntre, moisCourt, moisDansUnePhrase, nombre, nomDuMois, pourcent, rangDansLaSemaine,
+  compte, ecartSigne, euros, eurosSignes, evolution, jourCourt, jourMois, jourMoisAnnee, joursEntre, moisCourt, moisDansUnePhrase, moisEtAnnee,
+  moisSousColonne, nombre, nomCourt, nomDuMois, pourcent, rangDansLaSemaine,
 } from '@/components/dashboard/final/commun/formats'
 import { nomDuRole } from '@/components/dashboard/final/commun/roles'
 import { courbeMonotone, echelle, graduationEnEuros, graduations, type PointDeCourbe } from '@/components/dashboard/final/commun/traces'
@@ -24,6 +25,16 @@ describe('nombres et montants', () => {
     expect([pourcent(41.26), pourcent(30), pourcent(99.96), pourcent(-3.21)]).toEqual(['41,3%', '30%', '100%', '-3,2%'])
   })
 
+  it('écart : son signe et toujours une décimale ; nul, sans signe', () => {
+    expect([ecartSigne(12.46), ecartSigne(-3), ecartSigne(0), ecartSigne(-0.04), ecartSigne(1250)]).toEqual(['+12,5', '\u22123,0', '0,0', '0,0', '+1\u202f250,0'])
+    expect([eurosSignes(1234.5), eurosSignes(-50)]).toEqual(['+1\u202f234,50\u00a0€', '\u221250\u00a0€'])
+  })
+
+  it('évolution en % ; rien avant, ou un mois négatif : rien à comparer', () => {
+    expect([evolution(150, 100), evolution(0, 80), evolution(-20, 80)]).toEqual([50, -100, -125])
+    expect([evolution(150, 0), evolution(150, -10)]).toEqual([null, null])
+  })
+
   it('zéro prend le singulier en français, le pluriel en portugais', () => {
     expect([0, 1, 2].map(n => compte(n, 'jour', 'jours', false))).toEqual(['0 jour', '1 jour', '2 jours'])
     expect([0, 1, 2].map(n => compte(n, 'dia', 'dias', true))).toEqual(['0 dias', '1 dia', '2 dias'])
@@ -39,6 +50,11 @@ describe('dates', () => {
       .toEqual([['Dezembro', 'dezembro', 'Dez', 'Qua'], ['Décembre', 'décembre', 'Déc.', 'Mer']])
   })
 
+  it('mois d’un titre et sous une colonne', () => {
+    expect([moisEtAnnee(mercredi, true), moisEtAnnee(mercredi, false)]).toEqual(['Dezembro de 2026', 'Décembre 2026'])
+    expect([1, 6, 11].map(m => new Date(2026, m, 1)).map(d => [moisSousColonne(d, true), moisSousColonne(d, false)])).toEqual([['Fev', 'Fév'], ['Jul', 'Juil'], ['Dez', 'Déc']])
+  })
+
   it('jours du calendrier, sans les heures ni le changement d’heure', () => {
     expect(joursEntre(mercredi, new Date(2026, 11, 24, 0, 5))).toBe(1)
     expect(joursEntre(mercredi, new Date(2026, 11, 23, 1, 0))).toBe(0)
@@ -48,6 +64,12 @@ describe('dates', () => {
 
   it('la semaine commence le lundi', () => {
     expect([21, 23, 27].map(j => rangDansLaSemaine(new Date(2026, 11, j)))).toEqual([0, 2, 6])
+  })
+})
+
+describe('nomCourt', () => {
+  it('garde les travaux, écrit le lieu à part ; un nom sans lieu ne change pas', () => {
+    expect([nomCourt('Telhado · Rua de Cima · Braga'), nomCourt('Muro - norte'), nomCourt('')]).toEqual(['Telhado', 'Muro - norte', ''])
   })
 })
 
