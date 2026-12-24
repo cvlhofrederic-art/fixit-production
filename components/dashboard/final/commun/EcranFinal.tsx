@@ -1,0 +1,94 @@
+'use client'
+
+// Feuille du design final (maquette du 23/12/2026), reprise telle quelle : elle n'agit que dans .vfx. Puis les réglages du
+// logiciel ; l'ordre compte. Importées ici et non dans la page : seul un compte qui ouvre un écran final les charge.
+import '@/app/(commun)/pro/dashboard/vitfix-pro.css'
+import '@/app/(commun)/pro/dashboard/vitfix-pro-reglages.css'
+import { useLayoutEffect, useRef, type ComponentProps, type MouseEvent, type ReactNode } from 'react'
+import { ChevronRight } from 'lucide-react'
+import { useLocale } from '@/lib/i18n/context'
+import { entrerBlocs, entrerEnTete } from './mouvement'
+
+/** Ouvre un écran de l'espace pro par sa clé d'adresse (`?p=chantiers`) ; `home` pour le tableau de bord. */
+export type Aller = (ecran: string) => void
+
+interface LienEcranProps extends Omit<ComponentProps<'a'>, 'href' | 'onClick'> {
+  vers: string
+  aller: Aller
+}
+
+/**
+ * Lien vers un écran de l'espace pro. Le clic change d'écran sans recharger la page ; un clic du milieu ou avec Ctrl
+ * garde son effet habituel, l'écran s'ouvre dans un autre onglet.
+ */
+export function LienEcran({ vers, aller, children, ...attributs }: Readonly<LienEcranProps>) {
+  const locale = useLocale()
+  const ouvrir = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
+    e.preventDefault()
+    aller(vers)
+  }
+  const adresse = `/${locale}/pro/dashboard/${vers === 'home' ? '' : `?p=${vers}`}`
+  return <a {...attributs} href={adresse} onClick={ouvrir}>{children}</a>
+}
+
+interface EnTeteEcranProps {
+  titre: string
+  sousTitre?: ReactNode
+  /** Rubrique du menu qui contient l'écran, pour le fil « Tableau de bord › Chantiers ». Absente : pas de fil. */
+  rubrique?: string
+  aller: Aller
+  /** Le compte voit cet écran sans pouvoir le modifier. */
+  lectureSeule?: boolean
+  /** Boutons à droite du titre, un seul jaune au plus. */
+  actions?: ReactNode
+}
+
+/** En-tête d'un écran du design final : fil, titre, sous-titre et boutons. */
+export function EnTeteEcran({ titre, sousTitre, rubrique, aller, lectureSeule = false, actions }: Readonly<EnTeteEcranProps>) {
+  const isPt = useLocale() === 'pt'
+  return (
+    <div className={rubrique ? 'page-head mod' : 'page-head'}>
+      <div>
+        {rubrique && (
+          <div className="crumb">
+            <LienEcran vers="home" aller={aller}>{isPt ? 'Painel' : 'Tableau de bord'}</LienEcran>
+            <ChevronRight className="i" aria-hidden="true" />
+            <span>{rubrique}</span>
+          </div>
+        )}
+        <div className="h1row">
+          <h1>{titre}</h1>
+          {lectureSeule && <span className="tag">{isPt ? 'Só leitura' : 'Lecture seule'}</span>}
+        </div>
+        {sousTitre && <p className="sub">{sousTitre}</p>}
+      </div>
+      {actions && <div className="actions">{actions}</div>}
+    </div>
+  )
+}
+
+interface EcranFinalProps {
+  /** Les blocs de l'écran sont affichés avec leurs vraies données : leur entrée peut jouer. */
+  pret?: boolean
+  children: ReactNode
+}
+
+/**
+ * Cadre d'un écran du design final, à placer directement dans la zone qui défile (`.v5-ct`). Toute la feuille
+ * vitfix-pro.css part de ces trois niveaux. L'en-tête entre à l'ouverture, les blocs dès que l'écran est prêt.
+ */
+export function EcranFinal({ pret = true, children }: Readonly<EcranFinalProps>) {
+  const vue = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (vue.current) entrerEnTete(vue.current)
+  }, [])
+  useLayoutEffect(() => (pret && vue.current ? entrerBlocs(vue.current) : undefined), [pret])
+  return (
+    <div className="vfx">
+      <div className="vfx-main">
+        <div className="wrap view" ref={vue}>{children}</div>
+      </div>
+    </div>
+  )
+}

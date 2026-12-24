@@ -17,7 +17,7 @@ const ATTEIGNABLES = [
  * Commande affichée : ni rubrique repliée, ni pied du menu caché sur petit écran (display: none, visibility: hidden).
  * Navigateur sans checkVisibility : toutes comptent.
  */
-const estAffichee = (element: HTMLElement): boolean =>
+export const estAffichee = (element: HTMLElement): boolean =>
   typeof element.checkVisibility !== 'function' || element.checkVisibility({ checkVisibilityCSS: true, visibilityProperty: true })
 
 /**
