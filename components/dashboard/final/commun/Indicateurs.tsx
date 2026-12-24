@@ -43,6 +43,9 @@ type IndicateurProps = {
   }
 )
 
+/** Ce que montre un indicateur, sans son nom ni son icône : chaque écran le calcule. */
+export type Chiffres = Pick<IndicateurProps, 'ton' | 'valeur' | 'absent' | 'complement' | 'legende' | 'graphique' | 'jauge'>
+
 /** Un indicateur : pastille, libellé, valeur, légende et mini graphique. */
 export function Indicateur({
   icone: Icone, ton = 'y', libelle, valeur, absent = false, complement, legende, graphique, jauge, lien, fiches, contenuDe,

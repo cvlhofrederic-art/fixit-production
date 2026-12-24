@@ -33,6 +33,12 @@ export interface TotalRetenues {
 }
 export type TotauxRetenues = Readonly<Record<StatutRetenue, TotalRetenues>>
 
+/** Taux d'une retenue, en pourcentage. */
+const TAUX = { minimum: 1, maximum: 10, habituel: 5 }
+
+/** Taux saisi, ramené entre 1 et 10 ; vide ou nul, il vaut 5. */
+export const tauxAdmis = (taux: number): number => Math.min(TAUX.maximum, Math.max(TAUX.minimum, taux || TAUX.habituel))
+
 /** Sans arrondi, comme l'écran l'envoie : la base garde deux décimales. */
 export function montantDeLaRetenue(montantMarche: number, tauxRetenue: number): number {
   return montantMarche * tauxRetenue / 100
@@ -49,6 +55,22 @@ export function dateLiberationPrevue(finTravaux: string): string {
 export function joursAvantLiberation(finTravaux: string, aujourdhui: string): number | null {
   const liberation = dateLiberationPrevue(finTravaux)
   return liberation ? joursEntre(aujourdhui, liberation) : null
+}
+
+/** Une retenue, et le jour prévu de sa libération. */
+export interface RetenueDatee extends Retenue {
+  /** '' sans fin des travaux lisible. */
+  liberation: string
+  /** Jours avant ce jour ; null sans lui. */
+  joursRestants: number | null
+}
+
+/** De la prochaine à libérer à la plus lointaine, puis celles sans date, puis celles déjà libérées. */
+export function retenuesParLiberation(retenues: readonly Retenue[], aujourdhui: string): RetenueDatee[] {
+  const rang = ({ statut, liberation }: RetenueDatee) => `${statut === 'libérée' ? 1 : 0}${liberation || 'sans date'}`
+  return retenues
+    .map(r => ({ ...r, liberation: dateLiberationPrevue(r.dateFinTravaux), joursRestants: joursAvantLiberation(r.dateFinTravaux, aujourdhui) }))
+    .sort((a, b) => rang(a).localeCompare(rang(b)))
 }
 
 function totalDuStatut(retenues: readonly Retenue[], statut: StatutRetenue): TotalRetenues {

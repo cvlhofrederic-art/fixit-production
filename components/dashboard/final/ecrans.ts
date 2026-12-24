@@ -5,6 +5,7 @@ const ECRANS_FINAUX: CartePrechargement = {
   home: () => import('./tableau-de-bord/TableauDeBordFinal'),
   revenus: () => import('./recettes/RecettesFinal'),
   stats: () => import('./statistiques/StatistiquesFinal'),
+  garanties: () => import('./retenues/RetenuesFinal'),
 }
 
 /** Un écran refait a son propre en-tête, avec son fil « Tableau de bord › rubrique ». */

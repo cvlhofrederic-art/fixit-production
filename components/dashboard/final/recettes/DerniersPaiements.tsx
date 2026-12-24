@@ -2,7 +2,6 @@
 
 import { useMemo } from 'react'
 import { dateDeCle } from '@/lib/agenda/dates'
-import { numerosDesObras } from '@/lib/btp/numero-obra'
 import { clientDe, travauxDe, type FacturePainel, type Paiement } from '@/lib/btp/painel'
 import { derniersPaiements, natureDuPaiement, type NatureDuPaiement } from '@/lib/btp/recettes'
 import { numeroDe } from '@/lib/documents/liste-effective'
@@ -14,6 +13,7 @@ import { ABSENT, eurosSignes, jourMoisAnnee } from '../commun/formats'
 import { estManque, phraseDuManque } from '../commun/manque'
 import { TableauAdaptatif, type Colonne } from '../commun/TableauAdaptatif'
 import type { Finances } from '../commun/useFinances'
+import type { ObrasLues } from '../commun/useObras'
 
 const COMBIEN = 10
 
@@ -31,13 +31,9 @@ function natureEnMots(nature: NatureDuPaiement, isPt: boolean): string {
   return NATURES[nature.genre][isPt ? 0 : 1]
 }
 
-type ObrasLues = Pick<Finances, 'obras' | 'toutesLesObras'>
-
 /** De quoi retrouver et nommer le chantier d'un document. */
-const chantiersConnus = ({ obras, toutesLesObras }: ObrasLues) => ({
-  tous: toutesLesObras === true, rattacher: rattachementAuxChantiers(obras), parId: new Map(obras.map((obra) => [obra.id, obra])),
-  // Sur une liste partielle, le rang d'un chantier serait faux.
-  numeros: toutesLesObras === true ? numerosDesObras(obras) : new Map<string, string>(),
+const chantiersConnus = ({ obras, toutesLesObras, numeros }: ObrasLues) => ({
+  tous: toutesLesObras === true, rattacher: rattachementAuxChantiers(obras), parId: new Map(obras.map((obra) => [obra.id, obra])), numeros,
 })
 
 /** Chantier d'un document, tel que ce compte peut le voir ; à défaut, les travaux que nomme le document. */
@@ -54,9 +50,9 @@ function ChantierDuDocument({ document, chantiers }: Readonly<{ document: Factur
 }
 
 /** Carte « Encaissements récents » : les derniers paiements reçus, acomptes compris. */
-export default function DerniersPaiements({ facturation, documents, obras, toutesLesObras }: Readonly<ObrasLues & Pick<Finances, 'facturation' | 'documents'>>) {
+export default function DerniersPaiements({ facturation, documents, obras, toutesLesObras, numeros }: Readonly<Pick<Finances, 'facturation' | 'documents' | keyof ObrasLues>>) {
   const isPt = useLocale() === 'pt'
-  const chantiers = useMemo(() => chantiersConnus({ obras, toutesLesObras }), [obras, toutesLesObras])
+  const chantiers = useMemo(() => chantiersConnus({ obras, toutesLesObras, numeros }), [obras, toutesLesObras, numeros])
   const titre = isPt ? 'Recebimentos recentes' : 'Encaissements récents'
   const paiements = estManque(facturation) ? [] : derniersPaiements(facturation.paiements, COMBIEN)
   const aucun = isPt ? 'Sem atividade recente' : 'Aucune activité récente'

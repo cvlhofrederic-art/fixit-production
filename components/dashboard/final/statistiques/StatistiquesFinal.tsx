@@ -1,6 +1,5 @@
 'use client'
 
-import type { ComponentProps } from 'react'
 import { Calculator, HardHat, Percent, Receipt, ShoppingCart, Wallet, type LucideIcon } from 'lucide-react'
 import { cleDate } from '@/lib/agenda/dates'
 import { douzeDerniersMois, seriesDesFactures, somme, type Facturation } from '@/lib/btp/painel'
@@ -11,7 +10,7 @@ import { BulleDeFinDeMois, BulleDuMois } from '../commun/BullesDesMois'
 import { Carte } from '../commun/Carte'
 import { EcranDesFinances, type EntreeEcranDesFinances } from '../commun/EcranDesFinances'
 import { ABSENT, compte, euros, evolution, nombre, POINT, pourcent } from '../commun/formats'
-import { Indicateur, RangeeIndicateurs, type TonIndicateur } from '../commun/Indicateurs'
+import { Indicateur, RangeeIndicateurs, type Chiffres, type TonIndicateur } from '../commun/Indicateurs'
 import { estManque, indicateurAbsent, phraseDuManque, type Manque } from '../commun/manque'
 import type { Finances } from '../commun/useFinances'
 import { Variation } from '../commun/Variation'
@@ -41,9 +40,6 @@ export default function StatistiquesFinal(entree: Readonly<EntreeEcranDesFinance
 }
 
 // ── Indicateurs ──────────────────────────────────────────────────────────────
-
-/** Ce que montre un indicateur, sans son nom ni son icône. */
-type Chiffres = Pick<ComponentProps<typeof Indicateur>, 'valeur' | 'absent' | 'complement' | 'legende' | 'graphique'>
 
 function Indicateurs({ finances, isPt }: Readonly<{ finances: Finances; isPt: boolean }>) {
   const { aujourdhui, documents, facturation, devis, obras, toutesLesObras } = finances

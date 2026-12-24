@@ -2,17 +2,13 @@
 
 import type { ReactNode } from 'react'
 import { BandeDuMois } from './BandeDuMois'
-import { EcranFinal, EnLecture, EnTeteEcran, type Aller } from './EcranFinal'
+import { EcranFinal, EnLecture, EnTeteEcran, type EntreeEcran } from './EcranFinal'
 import { useFinances, type EntreeFinances, type Finances } from './useFinances'
 
 /** Ce que la page donne à Recettes et à Statistiques. */
-export interface EntreeEcranDesFinances extends EntreeFinances {
-  /** Rubrique du menu où se trouve l'écran. */
-  rubrique?: string
-  aller: Aller
-}
+export type EntreeEcranDesFinances = EntreeEcran & EntreeFinances
 
-interface EcranDesFinancesProps extends EntreeEcranDesFinances {
+type EcranDesFinancesProps = EntreeEcranDesFinances & {
   /** Module dont ce compte a, ou non, le droit de modification. */
   module: string
   titre: string

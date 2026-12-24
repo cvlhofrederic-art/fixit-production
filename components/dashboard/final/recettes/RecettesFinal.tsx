@@ -1,6 +1,5 @@
 'use client'
 
-import type { ComponentProps } from 'react'
 import { Hourglass, Percent, Receipt, Wallet } from 'lucide-react'
 import { dateDeCle } from '@/lib/agenda/dates'
 import { somme, totauxParMois, type Facturation, type FactureOuverte } from '@/lib/btp/painel'
@@ -13,7 +12,7 @@ import { EcranDesFinances, type EntreeEcranDesFinances } from '../commun/EcranDe
 import { niveauDEncaissement } from '../commun/encaissement'
 import { Statut } from '../commun/Etiquettes'
 import { ABSENT, compte, euros, evolution, INSECABLE, jourMois, joursEntre, moisDansUnePhrase, moisSousColonne, POINT, pourcent } from '../commun/formats'
-import { Indicateur, RangeeIndicateurs } from '../commun/Indicateurs'
+import { Indicateur, RangeeIndicateurs, type Chiffres } from '../commun/Indicateurs'
 import { estManque, indicateurAbsent, phraseDuManque } from '../commun/manque'
 import { COULEURS } from '../commun/traces'
 import type { Finances } from '../commun/useFinances'
@@ -44,9 +43,6 @@ export default function RecettesFinal(entree: Readonly<EntreeEcranDesFinances>) 
 interface BlocProps extends Pick<Finances, 'facturation' | 'aujourdhui'> {
   isPt: boolean
 }
-
-/** Ce que montre un indicateur, sans son nom ni son icône. */
-type Chiffres = Pick<ComponentProps<typeof Indicateur>, 'ton' | 'valeur' | 'absent' | 'complement' | 'legende' | 'graphique' | 'jauge'>
 
 function Indicateurs({ facturation, aujourdhui, isPt }: Readonly<BlocProps>) {
   const chiffres = (calculer: (facturation: Facturation, aujourdhui: Date, isPt: boolean) => Chiffres): Chiffres =>

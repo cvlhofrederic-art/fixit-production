@@ -7,10 +7,21 @@ import '@/app/(commun)/pro/dashboard/vitfix-pro-reglages.css'
 import { useLayoutEffect, useRef, type ComponentProps, type MouseEvent, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useLocale } from '@/lib/i18n/context'
+import type { Artisan } from '@/lib/types'
+import type { DroitsDuCompte } from './droits'
 import { entrerBlocs, entrerEnTete } from './mouvement'
 
 /** Ouvre un écran de l'espace pro par sa clé d'adresse (`?p=chantiers`) ; `home` pour le tableau de bord. */
 export type Aller = (ecran: string) => void
+
+/** Ce que la page donne à un écran. */
+export interface EntreeEcran {
+  artisan: Artisan
+  droits: DroitsDuCompte
+  /** Rubrique du menu où se trouve l'écran. */
+  rubrique?: string
+  aller: Aller
+}
 
 interface LienEcranProps extends Omit<ComponentProps<'a'>, 'href' | 'onClick'> {
   vers: string

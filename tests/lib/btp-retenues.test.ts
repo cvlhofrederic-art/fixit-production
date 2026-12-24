@@ -1,8 +1,10 @@
 // tests/lib/btp-retenues.test.ts — calculs des retenues de garantie (lib/btp/retenues.ts), que le design final utilisera :
-// jour de la libération, jours restants, totaux par statut.
+// jour de la libération, jours restants, ordre de la liste, taux admis, totaux par statut.
 
 import { describe, expect, it } from 'vitest'
-import { dateLiberationPrevue, joursAvantLiberation, montantDeLaRetenue, totauxParStatut, type Retenue } from '@/lib/btp/retenues'
+import {
+  dateLiberationPrevue, joursAvantLiberation, montantDeLaRetenue, retenuesParLiberation, tauxAdmis, totauxParStatut, type Retenue,
+} from '@/lib/btp/retenues'
 import { dansLeFuseau } from '../helpers/fuseau'
 
 // Une date enregistrée est un jour, pas un instant : le résultat ne dépend pas du fuseau de l'appareil.
@@ -27,6 +29,23 @@ describe('retenue sans fin des travaux', () => {
   it.each(['', '2026-02-31', '30/06/2026'])('« %s » : ni date ni jours restants', (fin) => {
     expect([dateLiberationPrevue(fin), joursAvantLiberation(fin, '2026-12-24')]).toEqual(['', null])
   })
+})
+
+it('de la prochaine à libérer à la plus lointaine, puis celles sans date, puis celles déjà libérées', () => {
+  const retenue = (id: string, dateFinTravaux: string, statut = 'active') => ({ id, dateFinTravaux, statut }) as Retenue
+  const recues = [
+    retenue('libérée', '2025-01-10', 'libérée'), retenue('sans date', ''), retenue('lointaine', '2026-11-30'),
+    retenue('demandée', '2026-02-01', 'mainlevée_demandée'), retenue('échue', '2025-12-20'),
+  ]
+  expect(retenuesParLiberation(recues, '2026-12-24').map(({ id, liberation, joursRestants }) => [id, liberation, joursRestants])).toEqual([
+    ['échue', '2026-12-20', -4], ['demandée', '2027-02-01', 39], ['lointaine', '2027-11-30', 341], ['sans date', '', null], ['libérée', '2026-01-10', -348],
+  ])
+  // La liste reçue garde son ordre.
+  expect(recues[0].id).toBe('libérée')
+})
+
+it('taux admis : entre 1 et 10, et 5 quand rien n’est saisi', () => {
+  expect([0, Number.NaN, 0.5, 1, 7.5, 10, 25, -3].map(tauxAdmis)).toEqual([5, 5, 1, 1, 7.5, 10, 10, 1])
 })
 
 describe('montants', () => {
