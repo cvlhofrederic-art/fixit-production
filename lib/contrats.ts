@@ -39,6 +39,12 @@ const LIBELLES_TYPE: Readonly<Record<CleTypeContrat, readonly string[]>> = {
   assurance: ['assurance', 'seguro'],
   autre: ['autre', 'outro'],
 }
+const LIBELLES_PERIODICITE: Readonly<Record<ClePeriodiciteContrat, readonly [francais: string, portugais: string]>> = {
+  mensuel: ['mensuel', 'mensal'],
+  trimestriel: ['trimestriel', 'trimestral'],
+  annuel: ['annuel', 'anual'],
+  unique: ['unique', 'único'],
+}
 const LIBELLES_STATUT: Readonly<Record<CleStatutContrat, readonly string[]>> = {
   actif: ['actif', 'ativo'],
   expireStat: ['expiré', 'expirado'],
@@ -64,6 +70,12 @@ export function cleDuTypeContrat(type: string | undefined): CleTypeContrat | und
  */
 export function cleDuStatutContrat(statut: string | undefined): CleStatutContrat | undefined {
   return cleDuLibelle(statut, CLES_STATUTS_CONTRAT, LIBELLES_STATUT)
+}
+
+/** Périodicité enregistrée, dans la langue demandée et en minuscules ; telle quelle si elle n'est pas reconnue. */
+export function periodiciteDuContrat(periodicite: string | undefined, isPt: boolean): string {
+  const cle = cleDuLibelle(periodicite, CLES_PERIODICITES_CONTRAT, LIBELLES_PERIODICITE)
+  return cle ? LIBELLES_PERIODICITE[cle][isPt ? 1 : 0] : (periodicite ?? '')
 }
 
 /**

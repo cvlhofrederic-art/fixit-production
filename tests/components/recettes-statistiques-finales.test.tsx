@@ -29,7 +29,7 @@ vi.mock('@/lib/hooks/use-btp-data', () => ({
 import RecettesFinal from '@/components/dashboard/final/recettes/RecettesFinal'
 import StatistiquesFinal from '@/components/dashboard/final/statistiques/StatistiquesFinal'
 import { acompte, avoir, devis, facture } from '../helpers/documents-btp'
-import { paroles, texteDe } from '../helpers/ecran-final'
+import { indicateurs, paroles, texteDe, toutOuvrir } from '../helpers/ecran-final'
 
 type Props = Parameters<typeof RecettesFinal>[0]
 const ECRANS = { Recettes: RecettesFinal, Statistiques: StatistiquesFinal }
@@ -47,7 +47,6 @@ const DOCUMENTS = [
   devis('ORC-3', 12000, { docDate: '2026-12-10', status: 'accepte', clientName: 'Cliente C', docTitle: 'Fachada' }),
   devis('', 700, { status: 'brouillon' }),
 ]
-const toutOuvrir = { ouvre: () => true, modifie: () => true }
 
 let numero = 0
 const proprietes = (plus: Partial<Props> = {}): Props => {
@@ -67,7 +66,6 @@ const ouvrir = (ecran: keyof typeof ECRANS, plus: Partial<Props> = {}) => {
   return { ...rendu, props }
 }
 const carte = (titre: string | RegExp) => screen.getByRole('heading', { level: 2, name: titre }).closest<HTMLElement>('.card')!
-const indicateurs = (container: HTMLElement) => [...container.querySelectorAll('.kpi')].map(texteDe)
 /** La bande du mois : nom et valeur de chacun de ses quatre chiffres. */
 const bande = (container: HTMLElement) => [...container.querySelectorAll('.mb-v')].map((e) => [e.querySelector('.l')?.textContent, e.querySelector('b')?.textContent?.replace(/\s/g, ' ')])
 /** Lignes d'un tableau, une cellule après l'autre. */

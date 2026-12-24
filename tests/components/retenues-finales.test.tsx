@@ -26,7 +26,7 @@ vi.mock('@/lib/hooks/use-btp-data', () => ({
 }))
 
 import RetenuesFinal from '@/components/dashboard/final/retenues/RetenuesFinal'
-import { texteDe } from '../helpers/ecran-final'
+import { bulles, ferme, indicateurs, lignesDuTableau, poserLesMiniGraphiques, propre, toutOuvrir } from '../helpers/ecran-final'
 
 type Props = Parameters<typeof RetenuesFinal>[0]
 
@@ -36,32 +36,14 @@ const retenue = (id: string, obraId: string, montantRetenu: number, dateFinTrava
   id, chantier_id: obraId, chantier: 'Nome antigo', client: 'Cliente A', montantMarche: montantRetenu * 20, tauxRetenue: 5, montantRetenu,
   dateFinTravaux, dateLiberation: '', statut: 'active', caution: false, ...plus,
 })
-const toutOuvrir = { ouvre: () => true, modifie: () => true }
-const ferme = ({ ecrans = [], modules = [] }: { ecrans?: string[]; modules?: string[] }) => (
-  { ouvre: (ecran: string) => !ecrans.includes(ecran), modifie: (module: string) => !modules.includes(module) })
 
 const ouvrir = (plus: Partial<Props> = {}) => render(<RetenuesFinal {...{
   artisan: { id: 'fiche-1', user_id: 'compte-1', company_name: 'Sociedade Exemplo', language: 'pt' } as unknown as Props['artisan'],
   droits: toutOuvrir, rubrique: 'Rubrica', aller: vi.fn(), ...plus,
 }} />)
-const propre = (texte: string | null | undefined) => texte?.replace(/\s+/g, ' ').trim()
-const indicateurs = (container: HTMLElement) => [...container.querySelectorAll('.kpi')].map(texteDe)
-const lignes = () => within(screen.getByRole('table')).getAllByRole('row').slice(1).map((ligne) => within(ligne).queryAllByRole('cell').map((c) => propre(c.textContent)))
 const ligneDe = (nom: string) => within(screen.getByRole('table')).getByText(nom).closest('tr')!
 const barres = (container: HTMLElement) => [...container.querySelectorAll<HTMLElement>('.bh li')]
   .map((li) => [propre(li.querySelector('b')?.textContent), propre(li.querySelector('small')?.textContent), li.querySelector('strong')?.textContent, li.querySelector<HTMLElement>('.bh-b i')?.style.width])
-const bulles = (indicateur: Element) => {
-  const zone = indicateur.querySelector('.kx')!
-  return [...zone.querySelectorAll(':scope > *:not(.kx-tip)')].map((element, i) => {
-    fireEvent.pointerMove(zone, { clientX: i * 10 + 5, clientY: 5 })
-    return [element.className.split(' ').find((c) => /^c-/.test(c)), propre(zone.querySelector('.kx-tip')?.textContent)]
-  })
-}
-/** Chaque élément d'un mini graphique occupe dix pixels, dans l'ordre. */
-const poserLesMiniGraphiques = () => vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-  const rang = this.parentElement ? [...this.parentElement.children].indexOf(this) : 0
-  return this.classList.contains('kx') ? new DOMRect(0, 0, 60, 40) : new DOMRect(rang * 10, 0, 10, 40)
-})
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -96,7 +78,7 @@ describe('ce que montre l’écran', () => {
     expect(indicateurs(container)).toEqual([
       'Retido 1 750,50 € em 3 obras', 'Libertado 749,50 € 1 retenção libertada', 'Libertação pedida 1 250,50 €', 'Próxima libertação 68 dias CH-003 · 01/03/2027',
     ])
-    expect(lignes()).toEqual([
+    expect(lignesDuTableau()).toEqual([
       ['TelhadoCH-003', 'Cliente A', '5 010 €', '250,50 €2,5 % · caução bancária', '01/03/2026libertação a 01/03/2027', 'Libertação pedida', 'Libertar'],
       ['Pintura exteriorCH-002', 'Cliente A', '20 000 €', '1 000 €5 %', '30/06/2026libertação a 30/06/2027', 'Em curso', 'Pedir libertação'],
       ['Nome antigo', 'Cliente A', '10 000 €', '500 €5 %', '—', 'Em curso', 'Pedir libertação'],
@@ -119,8 +101,8 @@ describe('ce que montre l’écran', () => {
       'Retenu 1 750,50 € sur 3 chantiers', 'Libéré 749,50 € 1 retenue libérée', 'Libération demandée 1 250,50 €', 'Prochaine libération 68 jours CH-003 · 01/03/2027',
     ])
     expect(within(screen.getByRole('table')).getAllByRole('columnheader').map((th) => th.textContent)).toEqual(['Chantier', 'Client', 'Contrat HT', 'Retenu', 'Fin des travaux', 'Statut', 'Actions'])
-    expect(lignes()[0]).toEqual(['TelhadoCH-003', 'Cliente A', '5 010 €', '250,50 €2,5 % · caution bancaire', '01/03/2026libération le 01/03/2027', 'Libération demandée', 'Libérer'])
-    expect(lignes()[3].slice(5)).toEqual(['Libéréele 02/05/2026', ''])
+    expect(lignesDuTableau()[0]).toEqual(['TelhadoCH-003', 'Cliente A', '5 010 €', '250,50 €2,5 % · caution bancaire', '01/03/2026libération le 01/03/2027', 'Libération demandée', 'Libérer'])
+    expect(lignesDuTableau()[3].slice(5)).toEqual(['Libéréele 02/05/2026', ''])
     expect(barres(container)[0][1]).toBe('CH-003 · dans 68 jours · 250,50 €')
     expect(screen.getByRole('heading', { name: 'Calendrier des libérations' }).parentElement).toHaveTextContent('Un an après la fin des travaux · 250,50 € à libérer dans les 90 prochains jours')
     expect(propre(container.querySelector('.anel-c')?.textContent)).toBe('2 500 €retenus au total')

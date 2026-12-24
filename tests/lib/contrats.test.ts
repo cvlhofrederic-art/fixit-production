@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   CLES_PERIODICITES_CONTRAT, CLES_STATUTS_CONTRAT, CLES_TYPES_CONTRAT,
-  cleDuStatutContrat, cleDuTypeContrat, estContratDeSousTraitance, referenceContrat,
+  cleDuStatutContrat, cleDuTypeContrat, estContratDeSousTraitance, periodiciteDuContrat, referenceContrat,
 } from '@/lib/contrats'
 import fr from '@/locales/fr.json'
 import pt from '@/locales/pt.json'
@@ -19,7 +19,15 @@ describe('clé d’un libellé enregistré', () => {
   ])('%s : chaque type et chaque statut du formulaire redonne sa clé', (_langue, libelles) => {
     expect(CLES_TYPES_CONTRAT.map(cle => cleDuTypeContrat(libelles[cle]))).toEqual([...CLES_TYPES_CONTRAT])
     expect(CLES_STATUTS_CONTRAT.map(cle => cleDuStatutContrat(libelles[cle]))).toEqual([...CLES_STATUTS_CONTRAT])
-    expect(CLES_PERIODICITES_CONTRAT.filter(cle => !libelles[cle])).toEqual([])
+  })
+
+  it('périodicité : dans la langue demandée, quelle que soit celle de la création ; telle quelle si elle est inconnue', () => {
+    const [enFrancais, enPortugais] = [fr, pt].map(({ proDash }) => CLES_PERIODICITES_CONTRAT.map(cle => proDash.gestionnaire.contrats[cle]))
+    for (const enregistrees of [enFrancais, enPortugais]) {
+      expect(enregistrees.map(p => periodiciteDuContrat(p, false))).toEqual(enFrancais.map(p => p.toLowerCase()))
+      expect(enregistrees.map(p => periodiciteDuContrat(p, true))).toEqual(enPortugais.map(p => p.toLowerCase()))
+    }
+    expect([periodiciteDuContrat('Semestriel', true), periodiciteDuContrat('', true), periodiciteDuContrat(undefined, false)]).toEqual(['Semestriel', '', ''])
   })
 
   it('majuscules et espaces ne comptent pas ; un libellé inconnu, vide ou absent n’a pas de clé', () => {

@@ -145,6 +145,7 @@ const AlertesMeteoTelephone = dynamic(() => import('@/components/dashboard/btp/A
 const AgendaBtpSection = dynamic(() => import('@/components/dashboard/btp/agenda/AgendaBtpSection'), { loading: SectionLoader })
 // Design final de la société BTP (23/12/2026), écran par écran : un écran pas encore refait garde celui d'avant.
 const TableauDeBordFinal = dynamic(() => import('@/components/dashboard/final/tableau-de-bord/TableauDeBordFinal'), { loading: SectionLoader })
+const ContratsFinal = dynamic(() => import('@/components/dashboard/final/contrats/ContratsFinal'), { loading: SectionLoader })
 const RecettesFinal = dynamic(() => import('@/components/dashboard/final/recettes/RecettesFinal'), { loading: SectionLoader })
 const RetenuesFinal = dynamic(() => import('@/components/dashboard/final/retenues/RetenuesFinal'), { loading: SectionLoader })
 const StatistiquesFinal = dynamic(() => import('@/components/dashboard/final/statistiques/StatistiquesFinal'), { loading: SectionLoader })
@@ -1826,7 +1827,7 @@ function DashboardPage() {
           {/* ────── CONTRATS ────── */}
           {activePage === 'contrats' && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro nos contratos' : 'Erreur dans les contrats'}>
-            <ContratsSection artisan={artisan!} />
+            {designFinal && artisan ? <ContratsFinal artisan={artisan} {...entreeEcranFinal} /> : <ContratsSection artisan={artisan!} />}
             </SectionErrorBoundary>
           )}
 

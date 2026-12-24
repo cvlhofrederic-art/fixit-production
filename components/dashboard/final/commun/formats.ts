@@ -66,6 +66,8 @@ export const accorder = (n: number, un: string, plusieurs: string, isPt: boolean
 
 /** « 1 chantier », « 3 chantiers ». */
 export const compte = (n: number, un: string, plusieurs: string, isPt: boolean): string => `${nombre(n)} ${accorder(n, un, plusieurs, isPt)}`
+/** Le même, sans coupure possible entre le nombre et le mot : celui des infobulles. */
+export const compteInsecable = (n: number, un: string, plusieurs: string, isPt: boolean): string => `${nombre(n)}${INSECABLE}${accorder(n, un, plusieurs, isPt)}`
 
 /** « 01/02 » */
 export const jourMois = (date: Date): string => `${deuxChiffres(date.getDate())}/${deuxChiffres(date.getMonth() + 1)}`
