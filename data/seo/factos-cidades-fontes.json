@@ -2478,7 +2478,7 @@
       "fontes": [
         "https://json.geoapi.pt/gps/41.3500,-8.5500/base",
         "https://json.geoapi.pt/gps/41.3363,-8.5585/base",
-        "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=41.3363&lon=-8.5585&zoom=14"
+        "https://nominatim.openstreetmap.org/search?q=Trofa,+Portugal&format=jsonv2&limit=1"
       ]
     }
   ]

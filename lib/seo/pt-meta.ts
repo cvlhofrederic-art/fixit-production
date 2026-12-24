@@ -252,7 +252,8 @@ const contacto = (metier: string) => (METIERS_URGENCIA.has(metier) ? CONTACTO_UR
 /**
  * « Bonfim; Campanhã; Paranhos; Ramalde; Aldoar, Foz do Douro e Nevogilde, entre outras » : les cinq premières freguesias, sous
  * leur nom officiel ou celui de la junta (Vila das Aves). Point-virgule entre elles dès qu'un de ces noms contient une virgule,
- * sinon « Foz do Douro e Nevogilde » passerait pour une freguesia de plus. Cinq ou moins : toutes (« …, Campo e Sobrado »).
+ * sinon « Foz do Douro e Nevogilde » passerait pour une freguesia de plus. Valongo n'en a que cinq, sans
+ * virgule : toutes sont citées, « …, Campo e Sobrado ».
  */
 export function exemplosFreguesias(city: Pick<CityData, 'freguesias'>): string {
   const nomes = city.freguesias.slice(0, 5)

@@ -59,7 +59,7 @@ describe('chiffres officiels', () => {
     for (const c of CITIES) {
       expect(new Set(c.freguesias).size, c.slug).toBe(c.freguesias.length)
       expect(c.freguesias.filter((n) => /uni[ãa]o d/i.test(n)), c.slug).toEqual([])
-      // Une freguesia citée seule ne se retrouve pas aussi dans une union (« Lama » et « Areias, Sequeirô, Lama e Palmeira »).
+      // Une freguesia citée seule ne se retrouve pas aussi dans une union (« Lama » et « Areias, Sequeiró, Lama e Palmeira »).
       expect(c.freguesias.filter((n) => c.freguesias.some((m) => m !== n && m.split(/, | e /).includes(n))), c.slug).toEqual([])
     }
   })
