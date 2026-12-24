@@ -16,6 +16,7 @@ import {
   UNIT_LABELS,
   UNIT_LABELS_PT,
 } from '@/lib/artisan-profile-utils'
+import { montantLisible } from '@/lib/utils'
 
 interface ServicesGridProps {
   services: any[]
@@ -247,7 +248,7 @@ export function ServicesGrid({
                             : t('Votre intervention est estimée entre :', 'A sua intervenção está estimada entre:')}
                         </p>
                         <p className="text-2xl font-bold text-gray-900">
-                          {totalMin.toLocaleString(dateFmtLocale)} € – {totalMax.toLocaleString(dateFmtLocale)} €
+                          {montantLisible(totalMin, dateFmtLocale)} € – {montantLisible(totalMax, dateFmtLocale)} €
                           <span className="text-sm font-normal text-gray-500 ml-2">{t('TTC', 'c/ IVA')}</span>
                         </p>
                         {partielle && <p className="text-xs text-gray-500 mt-1">{t('+ montants non estimés', '+ valores não estimados')}</p>}

@@ -7,6 +7,7 @@ import { useTranslation, useLocale } from '@/lib/i18n/context'
 import { useThemeVars } from './useThemeVars'
 import ResumeActivite from '@/components/stats/ResumeActivite'
 import { docRevenueHT } from '@/lib/stats-doc-total'
+import { recetteHorsTaxe } from '@/lib/prix-client'
 import {
   documentsPourSynthese, estAnnule, estDevisSigne, estDuType,
 } from '@/lib/documents/liste-effective'
@@ -113,7 +114,7 @@ export default function StatsRevenusSection({
     )
   }
 
-  // activePage === 'revenus'
+  // activePage === 'revenus' : l'argent encaissé, TVA comprise, comme la colonne « Montant TTC » et le résumé d'activité.
   return (
     <div>
       <ExportHeader t={t} />
@@ -122,7 +123,7 @@ export default function StatsRevenusSection({
         <div className="v22-stats" style={{ marginBottom: '20px' }}>
           <div className="v22-stat">
             <div className="v22-stat-label">{t('proDash.stats.totalEncaisse')}</div>
-            <div className="v22-stat-val" style={{ color: tv.green }}>{formatPrice(totalRevenue, locale)}</div>
+            <div className="v22-stat-val" style={{ color: tv.green }}>{formatPrice(completedBookings.reduce((s, b) => s + (b.price_ttc || 0), 0), locale)}</div>
             <div className="v22-stat-delta v22-up">{completedBookings.length} {t('proDash.stats.interventionsTerminees')}</div>
           </div>
           <div className="v22-stat v22-stat-yellow">
@@ -507,7 +508,7 @@ function StatsV5({ bookings, totalRevenue, services, artisan, locale, orgRole, s
         if (!b.booking_date) return false
         const bd = new Date(b.booking_date)
         return bd.getMonth() === d.getMonth() && bd.getFullYear() === d.getFullYear()
-      }).reduce((s, b) => s + (b.price_ttc || 0), 0)
+      }).reduce((s, b) => s + recetteHorsTaxe(b, artisan), 0)
     } else {
       rev = factures.filter(f => {
         if (!f.docDate) return false
@@ -524,7 +525,7 @@ function StatsV5({ bookings, totalRevenue, services, artisan, locale, orgRole, s
   const pieData: { label: string; value: number }[] = []
   if (hasBookings && services.length > 0) {
     services.filter(s => s.active).slice(0, 6).forEach(s => {
-      const sRev = bookings.filter(b => b.services?.name === s.name).reduce((sum, b) => sum + (b.price_ttc || 0), 0)
+      const sRev = bookings.filter(b => b.services?.name === s.name).reduce((sum, b) => sum + recetteHorsTaxe(b, artisan), 0)
       pieData.push({ label: s.name, value: sRev })
     })
   } else {
@@ -683,7 +684,7 @@ function RevenusV5({ bookings, completedBookings, pendingBookings, totalRevenue,
 
   const caYear = hasBookings ? totalRevenue : totalHT(encaissements)
   const pendingAmount = hasBookings
-    ? pendingBookings.reduce((s, b) => s + (b.price_ttc || 0), 0)
+    ? pendingBookings.reduce((s, b) => s + recetteHorsTaxe(b, artisan), 0)
     : totalHT(enAttente)
 
   const now = new Date()
@@ -698,7 +699,7 @@ function RevenusV5({ bookings, completedBookings, pendingBookings, totalRevenue,
       const bd = new Date(b.booking_date)
       return bd.getMonth() === currentMonth && bd.getFullYear() === currentYear
     })
-    monthlyEncaissements = monthlyBk.reduce((s, b) => s + (b.price_ttc || 0), 0)
+    monthlyEncaissements = monthlyBk.reduce((s, b) => s + recetteHorsTaxe(b, artisan), 0)
     monthlyCount = monthlyBk.length
   } else {
     const monthlyFac = encaissements.filter(({ document: f }) => {
@@ -711,7 +712,7 @@ function RevenusV5({ bookings, completedBookings, pendingBookings, totalRevenue,
   }
 
   const totalBilled = hasBookings
-    ? bookings.reduce((s, b) => s + (b.price_ttc || 0), 0)
+    ? bookings.reduce((s, b) => s + recetteHorsTaxe(b, artisan), 0)
     : factures.reduce((s, f) => s + docRevenueHT(f), 0)
   const totalPaid = hasBookings ? totalRevenue : totalHT(encaissements)
   const recouvrementPct = totalBilled > 0 ? Math.round((totalPaid / totalBilled) * 100) : 100
@@ -723,7 +724,7 @@ function RevenusV5({ bookings, completedBookings, pendingBookings, totalRevenue,
     completedBookings.filter(b => b.price_ttc && b.price_ttc > 0)
       .sort((a, b) => new Date(b.booking_date || '').getTime() - new Date(a.booking_date || '').getTime())
       .slice(0, 10)
-      .forEach(b => recentRows.push({ date: b.booking_date || '', client: b.client_name || b.client_email || (locale === 'pt' ? 'Cliente' : 'Client'), chantier: b.services?.name || (locale === 'pt' ? 'Serviço' : 'Service'), amount: b.price_ttc || 0 }))
+      .forEach(b => recentRows.push({ date: b.booking_date || '', client: b.client_name || b.client_email || (locale === 'pt' ? 'Cliente' : 'Client'), chantier: b.services?.name || (locale === 'pt' ? 'Serviço' : 'Service'), amount: recetteHorsTaxe(b, artisan) }))
   } else {
     // Une facture n'est un encaissement qu'une fois PAYÉE, comme une réservation terminée ci-dessus : émise non
     // payée ou annulée, elle n'y figure pas.

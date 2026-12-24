@@ -230,7 +230,7 @@ describe.each(ROLES)('tableau de bord pro (%s) — devis et facture préremplis'
     })
     // Aucune prestation du catalogue : ligne à 0 au taux normal ; l'artisan la reçoit avec son repère (à 0 % dans son
     // formulaire s'il est sans TVA), la société au taux de ses documents.
-    const ligne = { id: 1, description: 'Fuite en toiture au 3e étage', qty: 1, unit: 'forfait', priceHT: 0, tvaRate: 20, totalHT: 0 }
+    const ligne = { id: 1, description: 'Fuite en toiture au 3e étage', qty: 1, unit: 'f', priceHT: 0, tvaRate: 20, totalHT: 0 }
     expect((document as { lines: unknown }).lines).toEqual([role === 'pro_societe' ? ligne : { ...ligne, memePrixSansTva: true }])
     // L'adresse du donneur d'ordre est inconnue : le nom du contact n'y est plus recopié.
     expect(document).not.toHaveProperty('clientAddress')
@@ -250,7 +250,7 @@ describe.each(ROLES)('tableau de bord pro (%s) — devis et facture préremplis'
     await jouer(COMPOSANT.messagerie, 'onProposerDevis', MISSION)
 
     // « Fuite en toiture au 3e étage » : « Fuite », nom entier, passe avant « toiture », mot seul.
-    const ligne = { id: 1, description: 'Fuite', qty: 1, unit: 'forfait', priceHT: 90, tvaRate: 20, totalHT: 90 }
+    const ligne = { id: 1, description: 'Fuite', qty: 1, unit: 'f', priceHT: 90, tvaRate: 20, totalHT: 90 }
     expect((formulaireDe(container, 'devis').document as { lines: unknown }).lines)
       .toEqual([role === 'pro_societe' ? ligne : { ...ligne, memePrixSansTva: true }])
   })
@@ -261,9 +261,22 @@ describe.each(ROLES)('tableau de bord pro (%s) — devis et facture préremplis'
 
     await jouer(COMPOSANT.messagerie, 'onProposerDevis', { ...MISSION, titre: 'Toiture', description: 'Réparation de toiture côté rue' })
 
-    const ligne = { id: 1, description: 'Réparation de toiture', qty: 1, unit: 'forfait', priceHT: 0, tvaRate: 20, totalHT: 0 }
+    const ligne = { id: 1, description: 'Réparation de toiture', qty: 1, unit: 'f', priceHT: 0, tvaRate: 20, totalHT: 0 }
     expect((formulaireDe(container, 'devis').document as { lines: unknown }).lines)
       .toEqual([role === 'pro_societe' ? ligne : { ...ligne, memePrixSansTva: true }])
+  })
+
+  // Une table propre à cette entrée passait la tonne en « kg », et en « u » les unités qu’elle ignorait (« m² », « jour »,
+  // « sac » du catalogue de la société BTP, dont le formulaire montrait un forfait en « m² », 23/12/2026).
+  it.each([
+    ['tonne', 't'], ['m3', 'm3'], ['m²', 'm2'], ['jour', 'j'], ['sac', 'sac'],
+  ])('Messagerie, ordre de mission → devis : prestation au « %s », « %s » sur la ligne', async (unite, attendue) => {
+    ;(await catalogue()).push({ id: 'prestation-1', name: 'Fuite', price_ht: 90, price_ttc: 90, description: `[unit:${unite}|min:90|max:90]` })
+    const container = await ouvrir(role, 'messages', COMPOSANT.messagerie)
+
+    await jouer(COMPOSANT.messagerie, 'onProposerDevis', MISSION)
+
+    expect((formulaireDe(container, 'devis').document as { lines: unknown[] }).lines[0]).toMatchObject({ unit: attendue, priceHT: 90 })
   })
 
   it('Agenda, « → devis » d’un rendez-vous : le formulaire s’ouvre sur le rendez-vous', async () => {

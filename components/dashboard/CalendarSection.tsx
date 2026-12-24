@@ -4,8 +4,9 @@ import { formatPrice } from '@/lib/utils'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
 import { useThemeVars } from './useThemeVars'
 import ModaleAbsence, { type AbsenceForm } from './agenda/ModaleAbsence'
-import { cleDate } from '@/lib/agenda/dates'
+import { cleDate, dateDeCle } from '@/lib/agenda/dates'
 import { coordonneesDeLaNote } from '@/lib/coordonnees-client'
+import { mentionTaxe, prestationAuPrixClient } from '@/lib/prix-client'
 import type { Artisan, Service, Booking } from '@/lib/types'
 
 interface NewRdvForm {
@@ -186,7 +187,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
 
           {/* DAY VIEW */}
           {calendarView === 'day' && (() => {
-            const dayDate = new Date(selectedDay)
+            const dayDate = dateDeCle(selectedDay)
             const dayBookings = getBookingsForDate(dayDate)
             const absenceInfo = isDateAbsent(dayDate)
             const isToday = dayDate.toDateString() === new Date().toDateString()
@@ -467,13 +468,13 @@ export default function CalendarSection(props: CalendarSectionProps) {
                   <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'Serviço *' : 'Prestation *'}</label>
                   <select value={newRdv.service_id} onChange={(e) => setNewRdv({...newRdv, service_id: e.target.value})} className={isV5 ? 'v5-fi' : 'v22-form-input'}>
                     <option value="">{isPt ? 'Escolher um serviço...' : 'Choisir une prestation...'}</option>
-                    {services.filter(s => s.active).map((s) => <option key={s.id} value={s.id}>{s.name} \u2014 {formatPrice(s.price_ttc ?? 0)}</option>)}
+                    {services.filter(s => s.active).map((s) => <option key={s.id} value={s.id}>{s.name} \u2014 {formatPrice(prestationAuPrixClient(s, artisan).price_ttc ?? 0)}{mentionTaxe(artisan, 'ttc', locale)}</option>)}
                   </select>
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
                   <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
                     <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'Data *' : 'Date *'}</label>
-                    <input type="date" value={newRdv.date} onChange={(e) => setNewRdv({...newRdv, date: e.target.value})} min={new Date().toISOString().split('T')[0]} className={isV5 ? 'v5-fi' : 'v22-form-input'} />
+                    <input type="date" value={newRdv.date} onChange={(e) => setNewRdv({...newRdv, date: e.target.value})} min={cleDate(new Date())} className={isV5 ? 'v5-fi' : 'v22-form-input'} />
                   </div>
                   <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
                     <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'Hora *' : 'Heure *'}</label>

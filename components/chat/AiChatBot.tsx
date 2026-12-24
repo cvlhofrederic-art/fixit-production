@@ -675,7 +675,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
 
       case 'list_rdv': {
         const upcoming = bookings
-          .filter(b => b.booking_date >= new Date().toISOString().split('T')[0] && b.status !== 'cancelled')
+          .filter(b => b.booking_date >= cleDate(new Date()) && b.status !== 'cancelled')
           .sort((a, b) => a.booking_date.localeCompare(b.booking_date) || (a.booking_time || '').localeCompare(b.booking_time || ''))
           .slice(0, 5)
 
