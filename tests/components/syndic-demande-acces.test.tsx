@@ -7,7 +7,7 @@
 import React from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup } from '@testing-library/react'
+import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
 
 const { inscription, router } = vi.hoisted(() => ({ inscription: vi.fn(), router: { push: vi.fn(), replace: vi.fn() } }))
 vi.mock('@/lib/supabase', () => ({ supabase: { auth: { signUp: inscription, getUser: async () => ({ data: { user: null } }) } } }))
@@ -51,7 +51,8 @@ describe('demande d’accès syndic', () => {
 
     const annonce = (await screen.findByText('Demande envoyée')).parentElement
     expect(annonce?.textContent).toBe('Demande envoyéeNotre équipe vous répondra à cette adresse : jeanne@example.test')
-    expect(document.activeElement).toBe(annonce)
+    // Le focus passe sur l’annonce dans un effet, qui peut s’exécuter juste après l’affichage du texte.
+    await waitFor(() => expect(document.activeElement).toBe(annonce))
     expect(envoi).toHaveBeenCalledTimes(1)
     expect(envoi.mock.calls[0][0]).toBe('/api/contact')
     expect(JSON.parse(String(envoi.mock.calls[0][1].body))).toEqual({
