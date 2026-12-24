@@ -3,8 +3,7 @@
 import { toast } from 'sonner'
 import { useDesignPro } from '@/hooks/useDesignPro'
 import { useLibelleRaccourciRecherche } from '@/components/dashboard/menu-pro/raccourci-recherche'
-import { useLienPanneauAdmin } from '@/lib/auth/panneau-admin'
-import { designAffiche, designFinalPermis, type DesignPro } from '@/lib/design-pro/preference'
+import { designAffiche, type DesignPro } from '@/lib/design-pro/preference'
 
 interface ChoixDesign {
   valeur: DesignPro
@@ -23,7 +22,7 @@ const CHOIX: ReadonlyArray<ChoixDesign> = [
     fr: { nom: 'Rétro', description: 'Le design d’avant : menu clair, en-tête simple.' },
     pt: { nom: 'Retro', description: 'O design anterior: menu claro, cabeçalho simples.' },
   },
-  // Proposé au super admin seul, dans l'espace société (designFinalPermis).
+  // Proposé au super admin seul, dans l'espace société (designFinalPermis, décidé par la page).
   {
     valeur: 'final',
     fr: { nom: 'Final', description: 'Visible de vous seul. Les écrans pas encore refaits gardent le design Nouveau.' },
@@ -46,9 +45,8 @@ function Apercu({ valeur }: Readonly<{ valeur: DesignPro }>) {
  * Painel ») ou le design Rétro (V5). Le choix vaut pour le compte connecté, sur tous ses appareils, et s'applique tout
  * de suite. Le super admin y a en plus le design final, dans l'espace société (23/12/2026).
  */
-export default function CarteDesign({ isPt, orgRole }: Readonly<{ isPt: boolean; orgRole?: string }>) {
+export default function CarteDesign({ isPt, finalPermis = false }: Readonly<{ isPt: boolean; finalPermis?: boolean }>) {
   const [choixDuCompte, choisirDesign] = useDesignPro()
-  const finalPermis = designFinalPermis(orgRole, useLienPanneauAdmin() !== null)
   const design = designAffiche(choixDuCompte, finalPermis)
   // ⌘K sur Mac, Ctrl K ailleurs : le raccourci que la barre du haut du nouveau design accepte.
   const raccourci = useLibelleRaccourciRecherche()

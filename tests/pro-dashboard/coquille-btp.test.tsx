@@ -1012,6 +1012,15 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
     expect(nomsDuMenu().includes('Recettes')).toBe(final)
   })
 
+  it.each([
+    ['super admin en vue BTP', 'pro_societe', DEMONSTRATION, true],
+    ['compte ordinaire de la société', 'pro_societe', {}, false],
+    ['super admin en vue artisan', 'artisan', DEMONSTRATION, false],
+  ] as const)('design final, %s : Mon profil sait s’il peut le proposer', async (_cas, role, metadonnees, permis) => {
+    await ouvrir(utilisateur(role, metadonnees), { adresse: 'p=settings' })
+    expect(proprietesRecues(mocks.etat, 'SettingsSection')).toMatchObject({ orgRole: role, designFinalPermis: permis })
+  })
+
   it('le choix fait dans Mon profil s’applique tout de suite, sans recharger la page', async () => {
     const { container } = await ouvrir(utilisateur('pro_societe'))
     act(() => { enregistrerDesignPro('retro') })

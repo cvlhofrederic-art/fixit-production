@@ -914,7 +914,8 @@ function DashboardPage() {
 
   // ── Design du tableau de bord : « nouveau » par défaut, « retro » = coquille V5 (choix dans Mon profil, 06/12/2026) ──
   const [choixDesign] = useDesignPro()
-  const designPro = designAffiche(choixDesign, designFinalPermis(orgRole, superAdmin))
+  const finalPermis = designFinalPermis(orgRole, superAdmin)
+  const designPro = designAffiche(choixDesign, finalPermis)
   // Design final (23/12/2026) : la coquille du nouveau design, avec les écrans déjà refaits d'après la maquette. Les
   // autres écrans gardent le nouveau design.
   const designFinal = designPro === 'final'
@@ -1425,6 +1426,7 @@ function DashboardPage() {
               toggleAutoAccept={toggleAutoAccept}
               ficheModifiable={peutModifierFicheDeMonProfil(estSousCompteSociete(artisan), proPermissions)}
               ficheEnTeteSeulement={ficheEnTeteSeulement}
+              designFinalPermis={finalPermis}
               profilePhotoPreview={profilePhotoPreview}
               setProfilePhotoPreview={setProfilePhotoPreview}
               profilePhotoFile={profilePhotoFile}

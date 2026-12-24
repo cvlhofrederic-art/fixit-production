@@ -263,13 +263,9 @@ describe('carte « Design » de Mon profil', () => {
     expect(mocks.toastInfo).toHaveBeenCalledWith(expect.stringContaining('cette page seulement'))
   })
 
-  it.each([
-    ['compte ordinaire de la société', 'pro_societe', null],
-    ['super admin dans l’espace artisan', 'artisan', '/admin/dashboard'],
-  ])('%s : le design final n’est pas proposé ; s’il est enregistré, c’est Nouveau qui est en vigueur et coché', (_cas, orgRole, lien) => {
-    mocks.lienAdmin = lien
+  it('design final non permis : il n’est pas proposé ; s’il est enregistré, c’est Nouveau qui est en vigueur et coché', () => {
     localStorage.setItem(cleDesignPro(COMPTE_A), 'final')
-    render(<CarteDesign isPt={false} orgRole={orgRole} />)
+    render(<CarteDesign isPt={false} />)
     expect(screen.getAllByRole('radio')).toHaveLength(2)
     expect(screen.queryByRole('radio', { name: /Final/ })).toBeNull()
     expect(screen.getByRole('radio', { name: /Nouveau/ })).toBeChecked()
@@ -278,9 +274,8 @@ describe('carte « Design » de Mon profil', () => {
   it.each([
     ['français', false, 'Visible de vous seul. Les écrans pas encore refaits gardent le design Nouveau.', /^Nouveau/],
     ['portugais', true, 'Visível só para si. Os ecrãs ainda por refazer mantêm o design Novo.', /^Novo/],
-  ])('super admin dans l’espace société, %s : le design final se choisit et se quitte', (_langue, isPt, description, nouveau) => {
-    mocks.lienAdmin = '/admin/exit'
-    render(<CarteDesign isPt={isPt} orgRole="pro_societe" />)
+  ])('design final permis, en %s : il se choisit et se quitte', (_langue, isPt, description, nouveau) => {
+    render(<CarteDesign isPt={isPt} finalPermis />)
     const final = screen.getByRole('radio', { name: /^Final/ })
     expect(screen.getByText(description)).toBeInTheDocument()
     expect(final).not.toBeChecked()
