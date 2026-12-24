@@ -1,7 +1,7 @@
 /** Cartes chiffrées des écrans de liste (barres, anneau), métier d'un intitulé et pastille aux initiales. */
 import { describe, expect, it } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
-import { BrickWall, HardHat, Zap } from 'lucide-react'
+import { BrickWall, Construction, Fan, HardHat, House, ShieldCheck, Truck, Umbrella, Warehouse, Wrench, Zap } from 'lucide-react'
 import { Avatar, initiales } from '@/components/dashboard/final/commun/Avatar'
 import { CarteAnneau } from '@/components/dashboard/final/commun/CarteAnneau'
 import { CarteBarres } from '@/components/dashboard/final/commun/CarteBarres'
@@ -78,17 +78,25 @@ describe('metierDe', () => {
   const famille = (intitule: string) => metierDe(intitule).famille
 
   it.each([
-    ['g', ['Impermeabilização do terraço', 'Étanchéité du toit-terrasse', 'Traitement de l’humidité']],
-    ['v', ['Isolamento pelo exterior', 'ITE maison', 'Faux plafond et cloisons', 'Remplacement de deux portes', 'Pavimento em carvalho', 'Teto falso']],
-    ['p', ['Casa de banho da suite', 'Salle d’eau du RDC', 'Peinture de façade', 'Pintura do muro']],
-    ['t', ['Telhado e caleiras', 'Réfection de toiture', 'Pose de gouttières']],
-    ['a', ['Reabilitação de fachada', 'Ravalement', 'Muro de suporte', 'Gros œuvre et maçonnerie', 'Mur de clôture']],
-    ['y', ['Quadro elétrico', 'Mise aux normes électriques', 'Éclairage de la cour']],
-    ['b', ['Canalização do prédio', 'Plomberie', 'Rede de água']],
-    ['m', ['Remodelação de loja', 'Rénovation complète', 'Aménagement de combles']],
-    ['autres', ['', 'Moradia em banda', 'Gabinete do arquiteto', 'Maison individuelle', 'Émurienne', 'Reportée']],
+    ['g', ['Impermeabilização com tela asfáltica', 'Étanchéité du toit-terrasse', 'Traitement de l’humidité', 'Primário acrílico', 'Primaire fixateur']],
+    ['v', ['Isolamento pelo exterior', 'ITE maison', 'Faux plafond et cloisons', 'Remplacement de deux portes', 'Pavimento em carvalho', 'Teto falso', 'Placas de gesso', 'Plaques de plâtre', 'Rénovation d’intérieurs']],
+    ['p', ['Casa de banho da suite', 'Salle d’eau du RDC', 'Peinture de façade', 'Pintura do muro', 'Pintura de interiores', 'Contrat de location']],
+    ['t', ['Telhado e caleiras', 'Réfection de toiture', 'Pose de gouttières', 'Caleiras: fornecimento e montagem', 'Toiture de l’école primaire', 'Tela asfáltica', 'Membrane bitumineuse']],
+    ['a', ['Reabilitação de fachada', 'Ravalement', 'Muro de suporte', 'Gros œuvre et maçonnerie', 'Mur de clôture', 'Escavação e fundações', 'Terrassement', 'Cimento-cola', 'Montage de l’échafaudage']],
+    ['y', ['Quadro elétrico', 'Mise aux normes électriques', 'Éclairage de la cour', 'Goulottes et prises']],
+    ['b', ['Canalização do prédio', 'Plomberie', 'Rede de água', 'Recherche de fuite d’eau', 'Renting da carrinha', 'AVAC do escritório', 'Climatisation']],
+    ['m', ['Remodelação de loja', 'Rénovation complète', 'Aménagement de combles', 'Demolição do anexo', 'Remoção da cobertura', 'Garde-corps métalliques']],
+    ['autres', ['', 'Moradia em banda', 'Gabinete do arquiteto', 'Maison individuelle', 'Émurienne', 'Reportée', 'Fornecimento e montagem', 'Data de vencimento', 'Aucune rubrique', 'Carrelage']],
   ] as const)('famille %s', (attendue, intitules) => {
     expect(intitules.map((intitule) => [intitule, famille(intitule)])).toEqual(intitules.map((intitule) => [intitule, attendue]))
+  })
+
+  it.each([
+    [ShieldCheck, ['Seguro de responsabilidade civil', 'Assurance décennale']], [Truck, ['Viatura de serviço', 'Location longue durée du fourgon']],
+    [Warehouse, ['Arrendamento do armazém', 'Location de l’entrepôt']], [Fan, ['Ventilação', 'VMC double flux']], [Construction, ['Andaime de fachada', 'Échafaudage de façade']],
+    [Wrench, ['Linha de vida na cobertura', 'Serrurerie']], [House, ['Tela asfáltica APP', 'Membrane bitumineuse APP']], [Umbrella, ['Membrana de EPDM', 'Membrane EPDM']],
+  ])('l’icône de ce qui a la sienne, la même dans les deux langues (%#)', (icone, intitules) => {
+    expect(intitules.map((intitule) => metierDe(intitule).icone)).toEqual([icone, icone])
   })
 
   it('le premier métier reconnu donne l’icône ; aucun : le casque', () => {

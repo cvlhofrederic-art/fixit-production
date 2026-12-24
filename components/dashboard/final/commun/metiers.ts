@@ -1,4 +1,7 @@
-import { Bath, BrickWall, Building, DoorOpen, Droplets, Hammer, HardHat, House, Layers, PaintRoller, Umbrella, Zap, type LucideIcon } from 'lucide-react'
+import {
+  Bath, BrickWall, Building, Construction, DoorOpen, Droplets, Fan, Hammer, HardHat, House, Layers, PaintRoller, ShieldCheck, Truck,
+  Umbrella, Warehouse, Wrench, Zap, type LucideIcon,
+} from 'lucide-react'
 import type { TeinteTuile } from './Etiquettes'
 
 /** Famille d'un métier, par sa teinte ; `autres` quand l'intitulé ne dit pas le métier. */
@@ -12,21 +15,33 @@ export interface Metier {
 
 /**
  * Un métier se reconnaît aux mots de l'intitulé, en portugais puis en français, sans accents. Le premier trouvé
- * l'emporte : « peinture de façade » est de la peinture. Une espace marque le bord d'un mot.
+ * l'emporte : « peinture de façade » est de la peinture. Une espace marque le bord d'un mot : « fornecimento » n'est pas
+ * du ciment. En tête, ce qui n'est pas un métier (assurance, véhicule, local loué) et les matériaux.
  */
 const METIERS: readonly { icone: LucideIcon; teinte: Exclude<TeinteTuile, 'r'>; mots: readonly string[] }[] = [
+  { icone: ShieldCheck, teinte: 't', mots: ['seguro', 'assurance'] },
+  { icone: Truck, teinte: 'b', mots: ['renting', 'carrinha', 'viatura', 'location longue duree', 'fourgon', 'camionnette', 'vehicule'] },
+  { icone: Warehouse, teinte: 'p', mots: ['arrendamento', ' bail ', 'contrat de location', 'location de l entrepot', 'location d entrepot', 'location du local', 'location de bureau'] },
+  { icone: Fan, teinte: 'b', mots: ['ar condicionado', 'ventila', ' avac ', 'climatis', ' cvc ', ' vmc '] },
   { icone: Umbrella, teinte: 'g', mots: ['impermeab', 'infiltra', 'humidade', 'bolor', 'etanche', 'humidite', 'moisi'] },
-  { icone: Layers, teinte: 'v', mots: ['capoto', 'etics', 'isolamento', ' eps ', 'malha', 'isolation', ' ite '] },
+  { icone: House, teinte: 't', mots: ['tela asf', 'membrane bitum'] },
+  { icone: Umbrella, teinte: 'g', mots: ['membrana', 'poliuret', 'primario', 'membrane', 'polyurethane', 'primaire acryl', 'primaire aqueux', 'primaire bitum', 'primaire epoxy', 'primaire fixat', 'primaire d accrochage'] },
+  { icone: Layers, teinte: 'v', mots: ['gesso', 'perfil metal', 'placa', 'malha de fibra', 'platre', 'profile metal', ' plaque', 'plaquiste'] },
+  { icone: BrickWall, teinte: 'a', mots: ['argamassa', ' cimento', 'fibrocimento', 'microcimento', 'betuminoso', ' brita', 'tout venant', 'mortier', ' ciment', 'fibrociment', 'colle flexible', 'colle a carrelage', ' colle c2', ' enrobe', 'gravier'] },
+  { icone: Hammer, teinte: 'm', mots: ['demoli', 'desmont', 'remocao', 'demontage', 'desamiant'] },
+  { icone: Construction, teinte: 'a', mots: ['andaime', 'echafaud'] },
+  { icone: Wrench, teinte: 'm', mots: ['guarda corpos', 'serralh', 'linha de vida', 'garde corps', 'serrurerie', 'metallerie', 'ligne de vie'] },
+  { icone: Layers, teinte: 'v', mots: ['capoto', 'etics', 'isolamento', ' eps ', 'malha', 'isolation', ' ite ', ' pse ', 'treillis'] },
   { icone: Bath, teinte: 'p', mots: ['casa de banho', 'casas de banho', 'duche', 'balnear', 'loica', 'sanitari', 'salle de bain', 'salles de bain', 'salle d eau', 'douche', 'sanitaire'] },
-  { icone: PaintRoller, teinte: 'p', mots: ['pintura', 'tinta', 'esmalte', 'peinture'] },
-  { icone: House, teinte: 't', mots: ['caleira', 'cobertura', 'telha', 'beirad', 'tela asf', 'sandwich', 'gouttiere', 'couverture', 'toiture', 'tuile', 'zinguerie', 'bac acier'] },
+  { icone: PaintRoller, teinte: 'p', mots: ['pintura', 'tinta', 'esmalte', 'peinture', 'peindre'] },
+  { icone: House, teinte: 't', mots: ['caleira', 'cobertura', 'telha', 'beirad', 'sandwich', 'gouttiere', 'couverture', 'couvreur', 'toiture', 'tuile', 'zinguerie', 'bac acier'] },
   { icone: Building, teinte: 'a', mots: ['fachada', 'facade', 'varanda', 'ravalement', 'balcon'] },
-  { icone: Layers, teinte: 'v', mots: ['pladur', ' teto', 'divisori', 'placo', 'plafond', 'cloison'] },
-  { icone: DoorOpen, teinte: 'v', mots: ['pavimento ', 'soalho', 'caixilh', 'carpint', 'cozinha', ' porta', 'janela', ' estore', 'persiana', 'fechadura', 'parquet', 'plancher', 'menuiserie', 'cuisine', ' porte ', ' portes ', 'fenetre', ' volet', 'serrure'] },
-  { icone: Zap, teinte: 'y', mots: ['eletric', 'tomada', 'quadro', 'ilumina', 'electri', 'eclairage'] },
-  { icone: Droplets, teinte: 'b', mots: ['canaliz', ' agua', 'esgoto', 'torneira', 'plomberie', 'canalisation', 'assainissement', 'robinet'] },
-  { icone: BrickWall, teinte: 'a', mots: ['muro', 'alvenaria', 'estrutura', 'betao', 'tijolo', 'calceta', ' laje', ' patio', 'pavimentacao', 'logradouro', ' mur ', ' murs ', 'muret', 'maconnerie', 'structure', 'beton', 'brique', 'parpaing', ' dalle', 'terrasse', 'pavage', 'fondation'] },
-  { icone: Hammer, teinte: 'm', mots: ['remodela', 'reabilita', 'apartamento', ' loja', 'requalifica', 'renovation', 'rehabilitation', 'amenagement', 'appartement', 'boutique', 'magasin'] },
+  { icone: Layers, teinte: 'v', mots: ['pladur', ' teto', 'divisori', 'interiores', 'placo', 'plafond', 'cloison', ' interieurs '] },
+  { icone: DoorOpen, teinte: 'v', mots: ['pavimento ', 'soalho', 'caixilh', 'carpint', 'cozinha', ' porta', 'janela', ' estore', 'persiana', 'fechadura', 'parquet', 'plancher', ' sol ', 'menuiserie', 'cuisine', ' porte ', ' portes ', 'fenetre', ' volet', 'serrure'] },
+  { icone: Zap, teinte: 'y', mots: ['eletric', 'tomada', 'quadro', 'ilumina', 'electri', ' prises ', ' prise simple', ' prise encastree', ' tableau ', 'eclairage'] },
+  { icone: Droplets, teinte: 'b', mots: ['canaliz', ' agua', 'esgoto', 'torneira', 'plombi', 'plomberie', 'canalisation', 'assainissement', 'robinet', 'mitigeur', 'debouchage d evac', 'reseau d eau', 'reseaux d eau', 'fuite d eau', 'raccordement de l eau', 'eaux pluviales', 'eaux usees'] },
+  { icone: BrickWall, teinte: 'a', mots: ['muro', 'alvenaria', 'estrutura', 'betao', 'tijolo', 'calceta', ' laje', ' patio', 'pavimentacao', 'logradouro', 'escavac', 'fundac', ' mur de ', ' mur d ', ' mur en ', ' mur porteur', ' d un mur ', 'muret', 'soutenement', 'maconnerie', 'structure', 'charpente', 'ossature', ' beton ', ' brique', 'parpaing', ' dalle', ' terrasse ', 'terrassement', 'pavage', 'fondation'] },
+  { icone: Hammer, teinte: 'm', mots: ['remodela', 'reabilita', 'apartamento', ' loja', 'requalifica', 'renovation', 'rehabilitation', 'amenagement', 'appartement', 'boutique', 'magasin', 'evacuation des gravats'] },
 ]
 
 /** Minuscules sans accents, un mot séparé des autres par une seule espace. */
