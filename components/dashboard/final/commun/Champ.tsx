@@ -108,7 +108,7 @@ export function Saisie({ genre = 'ligne', icone: Icone, couleur, enErreur = fals
         className={classes(!etroite && 'fi', enErreur && 'err', className)}
         style={{ ...style, backgroundImage: tuile }}
       >
-        {propositions ? undefined : children}
+        {genre === 'ligne' ? undefined : children}
       </Balise>
       {propositions && <datalist id={propositions}>{children}</datalist>}
       {/* Première rencontre de l'icône : affichée cachée, lue, puis retirée avant que le navigateur ne dessine. */}

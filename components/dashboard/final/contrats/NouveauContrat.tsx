@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { CalendarClock, CalendarDays, Euro, FilePenLine, FileText, Layers, Pencil, RefreshCw, User } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Contrats, SaisieContrat } from '@/hooks/dashboard/useContrats'
@@ -10,13 +10,15 @@ import { Champ } from '../commun/Champ'
 import { Fenetre } from '../commun/Fenetre'
 
 interface NouveauContratProps extends Pick<Contrats, 'types' | 'periodicites' | 'saisie' | 'setSaisie' | 'creer'> {
+  /** `<option>` proposées pour l'autre partie, qui se tape aussi librement. */
+  clients?: ReactNode
   /** Le contrat est enregistré ; la fenêtre se ferme ensuite. */
   cree: () => void
   fermer: () => void
 }
 
 /** Fenêtre « Nouveau contrat ». Fermée sans créer, elle garde la saisie pour la fois suivante. */
-export default function NouveauContrat({ types, periodicites, saisie, setSaisie, creer, cree, fermer }: Readonly<NouveauContratProps>) {
+export default function NouveauContrat({ types, periodicites, saisie, setSaisie, creer, clients, cree, fermer }: Readonly<NouveauContratProps>) {
   const isPt = useLocale() === 'pt'
   const [datesInversees, setDatesInversees] = useState(false)
   const { titre, client, type, montant, periodicite, dateDebut, dateFin, description } = saisie
@@ -48,7 +50,9 @@ export default function NouveauContrat({ types, periodicites, saisie, setSaisie,
       <Champ
         libelle={isPt ? 'Cliente / Prestador' : 'Client / Prestataire'} icone={User} couleur="v" required autoComplete="off"
         value={client} onChange={(e) => saisir({ client: e.target.value })}
-      />
+      >
+        {clients}
+      </Champ>
       <div className="oc-g2">
         <Champ genre="liste" libelle={isPt ? 'Tipo' : 'Type'} icone={Layers} couleur="v" value={type} onChange={(e) => saisir({ type: e.target.value })}>{choix(types)}</Champ>
         <Champ

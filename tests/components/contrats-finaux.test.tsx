@@ -8,6 +8,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 
 const etat = vi.hoisted(() => ({ sousTraitances: [] as unknown[], enLecture: false, enEchec: false, enregistrer: vi.fn(), succes: vi.fn(), erreur: vi.fn() }))
 vi.mock('sonner', () => ({ toast: { success: etat.succes, error: etat.erreur } }))
+vi.mock('@/lib/supabase', () => ({ supabase: { auth: { getSession: async () => ({ data: { session: null } }) } } }))
 vi.mock('@/lib/hooks/use-btp-data', () => ({
   useBTPData: ({ table }: { table: string }) => (
     { items: table === 'dc4' ? etat.sousTraitances : [], loading: etat.enLecture, error: etat.enEchec ? 'Erreur de chargement' : null }),
@@ -48,9 +49,14 @@ const ligne = (fin: string) => lignesDuTableau().find(([reference]) => reference
 const bouton = (nom: string) => screen.getByRole('button', { name: nom })
 const cliquer = (nom: string) => act(async () => { fireEvent.click(bouton(nom)) })
 
+/** Réponse du serveur : les clients de la société qui ont un compte. */
+const comptes = vi.fn()
+
 beforeEach(() => {
   vi.clearAllMocks()
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 23, 10, 0) })
+  comptes.mockResolvedValue({ ok: true, json: async () => ({ clients: [] }) })
+  vi.stubGlobal('fetch', comptes)
   etat.enLecture = false
   etat.enEchec = false
   etat.sousTraitances = [
@@ -67,6 +73,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   localStorage.clear()
 })
 
@@ -233,6 +240,26 @@ describe('nouveau contrat', () => {
     expect(fenetre.getByRole('button', { name: 'Créer le contrat' })).toBeDisabled()
     saisir(/^Client/, 'Cliente B')
     expect(fenetre.getByRole('button', { name: 'Créer le contrat' })).toBeEnabled()
+  })
+
+  it('le champ de l’autre partie propose les clients de la base, une fois chacun, et reste libre', async () => {
+    localStorage.setItem('fixit_manual_clients_fiche-1', JSON.stringify([{ id: 'f1', name: 'Zulmira Exemplo' }, { id: 'f2', name: ' Ângela Exemplo' }, { id: 'f3' }]))
+    comptes.mockResolvedValue({ ok: true, json: async () => ({ clients: [{ id: 'c1', name: 'Zulmira Exemplo' }, { id: 'c2', name: 'Bruno Exemplo' }] }) })
+    ouvrir()
+    expect(comptes).not.toHaveBeenCalled()
+    await cliquer('Novo contrato')
+    const champ = screen.getByLabelText(/^Cliente/)
+    const propositions = [...document.getElementById(champ.getAttribute('list') ?? '')!.children]
+    expect(propositions.map((option) => option.getAttribute('value'))).toEqual(['Ângela Exemplo', 'Bruno Exemplo', 'Zulmira Exemplo'])
+    saisir(/^Cliente/, 'Outro Exemplo')
+    expect(bouton('Criar o contrato')).toBeEnabled()
+  })
+
+  it('sans accès à la base clients, elle n’est pas lue', async () => {
+    ouvrir('pt', { droits: ferme({ ecrans: ['clients'] }) })
+    await cliquer('Novo contrato')
+    expect(screen.getByLabelText(/^Cliente/)).not.toHaveAttribute('list')
+    expect(comptes).not.toHaveBeenCalled()
   })
 
   it('créé, il passe en tête de la liste entière, un message donne sa référence', async () => {

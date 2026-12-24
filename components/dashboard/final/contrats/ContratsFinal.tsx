@@ -9,6 +9,7 @@ import { somme } from '@/lib/btp/painel'
 import { useBTPData } from '@/lib/hooks/use-btp-data'
 import { useLocale } from '@/lib/i18n/context'
 import { BarreOutils, Filtres } from '../commun/BarreOutils'
+import { ClientsProposes } from '../commun/ClientsProposes'
 import { EcranFinal, EnLecture, EnTeteEcran, type EntreeEcran } from '../commun/EcranFinal'
 import { ABSENT, compte, compteInsecable, euros, INSECABLE, jourMois, jourMoisAnnee, nomDuMois, POINT } from '../commun/formats'
 import { Indicateur, RangeeIndicateurs, type Chiffres } from '../commun/Indicateurs'
@@ -67,7 +68,12 @@ export default function ContratsFinal({ artisan, droits, rubrique, aller }: Read
           />
         </>
       ) : <EnLecture />}
-      {fenetre && <NouveauContrat {...creation} cree={() => setFiltre('tous')} fermer={() => setFenetre(false)} />}
+      {fenetre && (
+        <NouveauContrat
+          {...creation} clients={droits.ouvre('clients') && <ClientsProposes artisan={artisan} />}
+          cree={() => setFiltre('tous')} fermer={() => setFenetre(false)}
+        />
+      )}
     </EcranFinal>
   )
 }

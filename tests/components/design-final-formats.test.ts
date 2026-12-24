@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  compte, ecartSigne, euros, eurosSignes, evolution, jourCourt, jourMois, jourMoisAnnee, joursEntre, moisCourt, moisDansUnePhrase, moisEtAnnee,
+  compte, compteInsecable, ecartSigne, euros, eurosSignes, evolution, jourCourt, jourMois, jourMoisAnnee, joursEntre, moisCourt, moisDansUnePhrase, moisEtAnnee,
   moisSousColonne, nombre, nomCourt, nomDuMois, pourcent, rangDansLaSemaine,
 } from '@/components/dashboard/final/commun/formats'
 import { nomDuRole } from '@/components/dashboard/final/commun/roles'
@@ -38,6 +38,7 @@ describe('nombres et montants', () => {
   it('zéro prend le singulier en français, le pluriel en portugais', () => {
     expect([0, 1, 2].map(n => compte(n, 'jour', 'jours', false))).toEqual(['0 jour', '1 jour', '2 jours'])
     expect([0, 1, 2].map(n => compte(n, 'dia', 'dias', true))).toEqual(['0 dias', '1 dia', '2 dias'])
+    expect([0, 1, 1200].map(n => compteInsecable(n, 'dia', 'dias', true))).toEqual(['0\u00a0dias', '1\u00a0dia', '1\u202f200\u00a0dias'])
   })
 })
 
