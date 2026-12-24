@@ -204,7 +204,7 @@ describe('accueil BTP (pro_societe) — tuiles', () => {
 })
 
 describe('numéro de semaine', () => {
-  // Le 1er janvier 2027 est un vendredi : la semaine 1 commence le lundi 4. L'ancien calcul donnait une semaine de trop.
+  // Le 1er janvier 2027 est un vendredi : la semaine 1 commence le lundi 4.
   it('société : semaine du calendrier ; artisan : calcul d’origine, inchangé (règle n° 1)', async () => {
     vi.setSystemTime(new Date(2027, 0, 4, 12, 0, 0))
     expect(texte((await afficher(proprietes('pro_societe'))).container)).toContain('Semaine 1, janvier 2027')

@@ -162,7 +162,7 @@ describe('caParChantier — ce qui entre dans le CA, et ce qui n\'y entre pas', 
   })
 })
 
-// Règle de rattachement seule, partagée depuis le 23/12/2026 avec les acomptes du Tableau de bord final.
+// Règle de rattachement seule, partagée avec les acomptes du Tableau de bord final.
 describe('rattachementAuxChantiers', () => {
   const rattacher = rattachementAuxChantiers([CH_A, CH_B, CH_AUTRE])
 

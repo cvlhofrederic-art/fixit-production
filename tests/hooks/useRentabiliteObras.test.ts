@@ -1,8 +1,8 @@
 // tests/hooks/useRentabiliteObras.test.ts
 //
-// Rentabilité par chantier (hooks/dashboard/useRentabiliteObras.ts), sortie de l'écran Chantiers le 23/12/2026. Le calcul
-// lui-même est couvert par tests/lib/btp-rentabilite-obra.test.ts et par les tests de l'écran : ici, ce que le hook lui
-// donne (coût de chaque employé, dépenses et pointages du chantier, fériés du pays).
+// Rentabilité par chantier (hooks/dashboard/useRentabiliteObras.ts), commune à l'écran Chantiers et au Tableau de bord
+// final. Le calcul lui-même est couvert par tests/lib/btp-rentabilite-obra.test.ts et par les tests de l'écran : ici, ce
+// que le hook lui donne (coût de chaque employé, dépenses et pointages du chantier, fériés du pays).
 
 import { describe, expect, it } from 'vitest'
 import { renderHook } from '@testing-library/react'

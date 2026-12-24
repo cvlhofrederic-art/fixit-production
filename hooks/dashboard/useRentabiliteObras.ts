@@ -51,9 +51,8 @@ export interface RentabiliteDesObras {
 }
 
 /**
- * Rentabilité par chantier (hors IVA, équipe jour par jour, matériaux saisis : lib/btp/rentabilite-obra.ts). Sortie de
- * l'écran Chantiers le 23/12/2026 : la « Marge moyenne » du Tableau de bord final est la moyenne des marges que cet
- * écran affiche, calculées par ce même hook.
+ * Rentabilité par chantier (hors IVA, équipe jour par jour, matériaux saisis : lib/btp/rentabilite-obra.ts), pour l'écran
+ * Chantiers et pour la « Marge moyenne » du Tableau de bord final (sans les chantiers annulés).
  */
 export function useRentabiliteObras({ employes, reglages, depenses, pointages, paysSociete }: EntreeRentabiliteObras): RentabiliteDesObras {
   const coutJourParMembre = useMemo(() => new Map(employes.map(m => [m.id.toLowerCase(), m.daily_cost])), [employes])
@@ -71,8 +70,9 @@ export function useRentabiliteObras({ employes, reglages, depenses, pointages, p
     [employes],
   )
   /**
-   * Pays de l'obra : son code postal le dit (4050-262, 13008), sinon celui donné par l'écran — le même signal que la
-   * route qui fige le passé pour l'onglet Affectations (cookie « locale »), pour que les deux appliquent les mêmes fériés.
+   * Pays de l'obra : son code postal le dit (4050-262, 13008), sinon celui donné par l'écran. Chantiers donne celui de la
+   * langue affichée, comme la route qui fige le passé pour l'onglet Affectations (cookie « locale »), pour que les deux
+   * appliquent les mêmes fériés ; le Tableau de bord final, celui de la fiche de la société.
    */
   const paysObra = useCallback((codePostal: unknown): PaysObra => paysDuCodePostal(codePostal) ?? paysSociete, [paysSociete])
   /**

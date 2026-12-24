@@ -77,6 +77,19 @@ export interface Rattachement {
   clientAmbigu: string | null
 }
 
+/** Chantiers de chaque client : c'est ce décompte qui interdit d'imputer deux fois le même document. */
+function chantiersParClient(chantiers: readonly ChantierCible[]): Map<string, string[]> {
+  const parClient = new Map<string, string[]>()
+  for (const ch of chantiers) {
+    const client = nomNormalise(ch.client)
+    if (client === '') continue
+    const deja = parClient.get(client)
+    if (deja) deja.push(ch.id)
+    else parClient.set(client, [ch.id])
+  }
+  return parClient
+}
+
 /**
  * Règle de rattachement d'un document à UN chantier (choix 2 en tête de ce module), pour une liste de chantiers donnée :
  * son `chantierId` s'il en porte un, sinon le chantier de son client quand ce client n'en a qu'un.
@@ -85,22 +98,14 @@ export function rattachementAuxChantiers(
   chantiers: readonly ChantierCible[],
 ): (doc: Pick<DocumentDeChantier, 'chantierId' | 'clientName'>) => Rattachement {
   const identifiants = new Set(chantiers.map((ch) => ch.id))
-  // Chantiers par client : c'est ce décompte qui interdit d'imputer deux fois le même document.
-  const chantiersDuClient = new Map<string, string[]>()
-  for (const ch of chantiers) {
-    const client = nomNormalise(ch.client)
-    if (client === '') continue
-    const deja = chantiersDuClient.get(client)
-    if (deja) deja.push(ch.id)
-    else chantiersDuClient.set(client, [ch.id])
-  }
+  const chantiersDuClient = chantiersParClient(chantiers)
   return (doc) => {
     const rattachement = typeof doc.chantierId === 'string' ? doc.chantierId.trim() : ''
     // Rattaché explicitement : à ce chantier et à aucun autre, même si le client en a d'autres. Un rattachement
     // vers un chantier absent de la liste (chargée depuis une autre source) n'est imputé nulle part.
     if (rattachement !== '') return { chantierId: identifiants.has(rattachement) ? rattachement : null, clientAmbigu: null }
     const client = nomNormalise(doc.clientName)
-    const candidats = (client === '' ? undefined : chantiersDuClient.get(client)) ?? []
+    const candidats = chantiersDuClient.get(client) ?? []
     return {
       chantierId: candidats.length === 1 ? candidats[0] : null,
       clientAmbigu: candidats.length > 1 ? client : null,

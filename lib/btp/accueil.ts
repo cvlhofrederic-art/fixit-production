@@ -114,8 +114,8 @@ export function jourLocal(date: Date): string {
 }
 
 /**
- * Numéro de semaine (ISO 8601) : elle commence le lundi, et la première de l'année est celle du premier jeudi. L'ancien
- * calcul de l'accueil comptait depuis le 1er janvier : il annonçait une semaine de trop toute l'année 2027.
+ * Numéro de semaine (ISO 8601) : elle commence le lundi, et la première de l'année est celle du premier jeudi. Compter
+ * depuis le 1er janvier donnerait une semaine de trop les années qui commencent un vendredi, un samedi ou un dimanche.
  */
 export function semaineIso(date: Date): number {
   const jeudi = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 3 - ((date.getDay() + 6) % 7))

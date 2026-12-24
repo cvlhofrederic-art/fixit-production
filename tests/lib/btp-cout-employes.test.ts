@@ -1,7 +1,7 @@
 // tests/lib/btp-cout-employes.test.ts
 //
-// Coût des employés d'une société BTP (lib/btp/cout-employes.ts), sorti de l'écran Chantiers le 23/12/2026. Les montants
-// du moteur de paie ont leurs propres tests : ici, ce que chaque fiche lui donne et ce qui en ressort.
+// Coût des employés d'une société BTP (lib/btp/cout-employes.ts). Les montants du moteur de paie ont leurs propres tests :
+// ici, ce que chaque fiche lui donne et ce qui en ressort.
 
 import { describe, expect, it } from 'vitest'
 import { calculateEmployeeCost } from '@/lib/payroll/engine'

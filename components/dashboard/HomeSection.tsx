@@ -70,71 +70,58 @@ function lignesAssurances(contexte: ContexteSeguros | null, isPt: boolean): Lign
   }
 }
 
+/** Nouveaux messages et demandes des clients (conversations en cache). */
+function ligneMessages({ nombre, de }: NonNullable<AlertesPainel['messages']>, isPt: boolean): LigneAlerteBtp {
+  const nom = de || 'client'
+  const un = isPt ? `1 nova mensagem de ${nom}` : `1 nouveau message — ${nom}`
+  const plusieurs = isPt ? `${nombre} novas mensagens (incl. ${nom})` : `${nombre} nouveaux messages (dont ${nom})`
+  return { level: 'info', icon: '💬', text: nombre === 1 ? un : plusieurs, page: 'messages' }
+}
+
+/** Demande d'un client en attente, sans aucun devis à son nom. */
+function ligneDevisAFaire(demande: AlertesPainel['demandesSansDevis'][number], isPt: boolean): LigneAlerteBtp {
+  const clientName = clientDeLaDemande(demande)
+  const service = demande.services?.name || (isPt ? 'Intervenção' : 'Intervention')
+  return {
+    level: 'info', icon: '📋', page: 'devis',
+    text: isPt ? `Orçamento a fazer: ${service} (${clientName})` : `Devis à faire — ${service} (${clientName})`,
+  }
+}
+
+/** Document de la Conformité expiré, ou qui expire dans moins de 60 jours. */
+function ligneConformite({ cle, jours, expire }: AlertesPainel['conformite'][number], isPt: boolean): LigneAlerteBtp {
+  // En portugais, le nom du document de la Conformidade ; sinon (et en français) l'identifiant.
+  const label = (isPt ? nomDocumentPt(cle) : null) ?? cle.replace(/_/g, ' ')
+  const n = Math.abs(jours)
+  const dias = `${n} ${n === 1 ? 'dia' : 'dias'}`
+  const passe = isPt ? `${label}: expirou há ${dias}` : `${label} — expiré depuis ${n}j`
+  const aVenir = isPt ? `${label}: expira em ${dias}` : `${label} — expire dans ${n}j`
+  return { level: expire ? 'err' : 'warn', icon: '📁', text: expire ? passe : aVenir, page: 'wallet' }
+}
+
 /**
  * Alertes de la société BTP, dans l'ordre de cet écran : messages, puis assurances (avant les chantiers, pour ne pas
  * tomber au-delà des six lignes affichées), chantiers et documents, deux au plus de chaque sorte.
  */
 function lignesAlertesBtp(alertes: AlertesPainel, assurances: LigneAlerteBtp[], isPt: boolean): LigneAlerteBtp[] {
-  const lignes: LigneAlerteBtp[] = []
-  // 1. Nouveaux messages / demandes client (conversations en cache)
-  if (alertes.messages) {
-    const { nombre, de } = alertes.messages
-    const nom = de || 'client'
-    lignes.push({
-      level: 'info',
-      icon: '💬',
-      text: isPt
-        ? (nombre === 1 ? `1 nova mensagem de ${nom}` : `${nombre} novas mensagens (incl. ${nom})`)
-        : (nombre === 1 ? `1 nouveau message — ${nom}` : `${nombre} nouveaux messages (dont ${nom})`),
-      page: 'messages',
-    })
-  }
-  lignes.push(...assurances)
-  // 2. Chantiers finis (deadline dépassée) mais pas validés "Terminé" — ni annulés, et pas le dernier jour.
-  alertes.enRetard.slice(0, 2).forEach(c => lignes.push({
-    level: 'warn',
-    icon: '🏁',
-    text: isPt
-      ? `${c.titre}: prazo excedido, validar como "Terminado"`
-      : `${c.titre} — deadline dépassée, à valider "Terminé"`,
-    page: 'chantiers',
-  }))
-  // 2b. Chantiers terminés mais aucune facture émise pour ce client
-  alertes.terminesSansFacture.slice(0, 2).forEach(c => lignes.push({
-    level: 'err',
-    icon: '🧾',
-    text: isPt
-      ? `${c.titre}: obra terminada, fatura não enviada (${c.client})`
-      : `${c.titre} — chantier terminé, facture non envoyée (${c.client})`,
-    page: 'factures',
-  }))
-  // 2c. Devis en statut brouillon (faits mais pas encore envoyés) ; sans numéro, aucune référence affichée
-  alertes.devisBrouillon.slice(0, 2).forEach(d => lignes.push({ level: 'warn', icon: '📝', text: libelleDevisBrouillon(d, isPt), page: 'devis' }))
-  // 2d. Demandes client en attente sans aucun devis associé (par nom client)
-  alertes.demandesSansDevis.slice(0, 2).forEach(b => {
-    const clientName = clientDeLaDemande(b)
-    const service = b.services?.name || (isPt ? 'Intervenção' : 'Intervention')
-    lignes.push({
-      level: 'info',
-      icon: '📋',
-      text: isPt ? `Orçamento a fazer: ${service} (${clientName})` : `Devis à faire — ${service} (${clientName})`,
-      page: 'devis',
-    })
-  })
-  // 3. Documents conformité qui expirent (< 60 jours) ou déjà expirés
-  alertes.conformite.slice(0, 2).forEach(d => {
-    // En portugais, le nom du document de la Conformidade ; sinon (et en français) l'identifiant, comme avant.
-    const label = (isPt ? nomDocumentPt(d.cle) : null) ?? d.cle.replace(/_/g, ' ')
-    lignes.push({
-      level: d.expire ? 'err' : 'warn',
-      icon: '📁',
-      text: d.expire
-        ? (isPt ? `${label}: expirou há ${Math.abs(d.jours)} ${Math.abs(d.jours) === 1 ? 'dia' : 'dias'}` : `${label} — expiré depuis ${Math.abs(d.jours)}j`)
-        : (isPt ? `${label}: expira em ${d.jours} ${d.jours === 1 ? 'dia' : 'dias'}` : `${label} — expire dans ${d.jours}j`),
-      page: 'wallet',
-    })
-  })
-  return lignes
+  return [
+    ...(alertes.messages ? [ligneMessages(alertes.messages, isPt)] : []),
+    ...assurances,
+    // Chantiers finis (deadline dépassée) mais pas validés "Terminé" — ni annulés, et pas le dernier jour.
+    ...alertes.enRetard.slice(0, 2).map((c): LigneAlerteBtp => ({
+      level: 'warn', icon: '🏁', page: 'chantiers',
+      text: isPt ? `${c.titre}: prazo excedido, validar como "Terminado"` : `${c.titre} — deadline dépassée, à valider "Terminé"`,
+    })),
+    // Chantiers terminés mais aucune facture émise pour ce client
+    ...alertes.terminesSansFacture.slice(0, 2).map((c): LigneAlerteBtp => ({
+      level: 'err', icon: '🧾', page: 'factures',
+      text: isPt ? `${c.titre}: obra terminada, fatura não enviada (${c.client})` : `${c.titre} — chantier terminé, facture non envoyée (${c.client})`,
+    })),
+    // Devis en statut brouillon (faits mais pas encore envoyés) ; sans numéro, aucune référence affichée
+    ...alertes.devisBrouillon.slice(0, 2).map((d): LigneAlerteBtp => ({ level: 'warn', icon: '📝', text: libelleDevisBrouillon(d, isPt), page: 'devis' })),
+    ...alertes.demandesSansDevis.slice(0, 2).map((b) => ligneDevisAFaire(b, isPt)),
+    ...alertes.conformite.slice(0, 2).map((d) => ligneConformite(d, isPt)),
+  ]
 }
 
 function formatRelativeTime(dateStr: string, locale: string): string {
