@@ -1786,4 +1786,17 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
     }
     expect(sansIssue).toEqual([])
   })
+
+  // Reprise n° 4 du contrôle adverse (m6) : les mots d'un nom collé (« Ondine », « Kervaliec » de « OndineKervaliec ») ne
+  // se lisent nulle part ailleurs, mais avaient chacun leur ligne, en plus de celle du nom collé.
+  it('reprise n° 4 du contrôle adverse : nom collé (« OndineKervaliec ») — une seule ligne, celle du nom collé', async () => {
+    espionnerFetch()
+    const lignes: Record<string, string[]> = {}
+    for (const message of ['OndineKervaliec a appelé.', 'Relance vers OndineKervaliec envoyée hier.']) {
+      const confirmer = trancher('nom')
+      await posterIA('agent', { agent: 'lea', message }, { confirmer })
+      lignes[message] = confirmer.mock.calls[0][0].map(({ ecrit }) => ecrit)
+    }
+    expect(lignes).toEqual({ 'OndineKervaliec a appelé.': ['OndineKervaliec'], 'Relance vers OndineKervaliec envoyée hier.': ['OndineKervaliec'] })
+  })
 })
