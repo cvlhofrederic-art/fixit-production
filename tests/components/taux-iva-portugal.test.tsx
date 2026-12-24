@@ -24,7 +24,7 @@ import DevisFactureFormBTP from '@/components/DevisFactureFormBTP'
 import DevisFactureForm from '@/components/DevisFactureForm'
 
 const SOCIETE_PT = {
-  id: 'art-btp-iva-pt', company_name: 'CONSTRUCOES EXEMPLO LDA', email: 'geral@exemplo.pt',
+  id: 'art-btp-iva-pt', company_name: 'CONSTRUCOES EXEMPLO LDA', email: 'geral@example.com',
   legal_form: 'Sociedade por Quotas (Lda.)', company_address: 'Rua Direita 10, 4990-000 Ponte de Lima',
 } as ArtisanBasic
 const SOCIETE_FR = { id: 'art-btp-iva-fr', company_name: 'BATI EXEMPLE SARL', email: 'contact@bati.test', legal_form: 'SARL' } as ArtisanBasic

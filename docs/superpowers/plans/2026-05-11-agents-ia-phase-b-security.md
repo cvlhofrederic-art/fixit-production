@@ -64,13 +64,13 @@ import { sanitizeContextForLLM, resolveSanitizedToken } from '@/lib/ai/sanitize-
 describe('sanitizeContextForLLM', () => {
   it('remplace les emails par des tokens', () => {
     const { sanitized, tokenMap } = sanitizeContextForLLM({
-      contact: { email: 'marie.dupont@gmail.com' }
+      contact: { email: 'marie.dupont@example.com' }
     })
     expect(sanitized.contact.email).toMatch(/^<email:[a-f0-9]{8}>$/)
     expect(tokenMap.size).toBe(1)
     const [token, value] = Array.from(tokenMap.entries())[0]
     expect(sanitized.contact.email).toContain(token.slice(7, -1))
-    expect(value).toBe('marie.dupont@gmail.com')
+    expect(value).toBe('marie.dupont@example.com')
   })
 
   it('remplace les téléphones FR avec ou sans +33', () => {
@@ -124,8 +124,8 @@ describe('sanitizeContextForLLM', () => {
   it('traverse les objets imbriqués et tableaux', () => {
     const { sanitized, tokenMap } = sanitizeContextForLLM({
       coproprios: [
-        { nom: 'Dupont', email: 'a@b.fr' },
-        { nom: 'Costa', email: 'c@d.pt' },
+        { nom: 'Dupont', email: 'a@b.example' },
+        { nom: 'Costa', email: 'c@d.example' },
       ]
     })
     expect(sanitized.coproprios[0].email).toMatch(/^<email:/)
@@ -134,7 +134,7 @@ describe('sanitizeContextForLLM', () => {
   })
 
   it('tokens déterministes : même valeur → même token dans une session', () => {
-    const { sanitized: s1 } = sanitizeContextForLLM({ a: 'x@y.fr', b: 'x@y.fr' })
+    const { sanitized: s1 } = sanitizeContextForLLM({ a: 'x@example.com', b: 'x@example.com' })
     expect(s1.a).toBe(s1.b)
   })
 
@@ -158,9 +158,9 @@ describe('sanitizeContextForLLM', () => {
   })
 
   it('ne mute pas l\'objet d\'entrée', () => {
-    const input = { email: 'a@b.fr' }
+    const input = { email: 'a@b.example' }
     sanitizeContextForLLM(input)
-    expect(input.email).toBe('a@b.fr')
+    expect(input.email).toBe('a@b.example')
   })
 
   it('limite la profondeur de récursion (anti boucle infinie)', () => {
@@ -185,10 +185,10 @@ describe('sanitizeContextForLLM', () => {
 
 describe('resolveSanitizedToken', () => {
   it('réinjecte la valeur originale à partir du token', () => {
-    const { sanitized, tokenMap } = sanitizeContextForLLM({ email: 'a@b.fr' })
+    const { sanitized, tokenMap } = sanitizeContextForLLM({ email: 'a@b.example' })
     const token = sanitized.email as string
     const real = resolveSanitizedToken(token, tokenMap)
-    expect(real).toBe('a@b.fr')
+    expect(real).toBe('a@b.example')
   })
 
   it('retourne null si le token est inconnu', () => {
@@ -197,11 +197,11 @@ describe('resolveSanitizedToken', () => {
   })
 
   it('traverse une string et remplace tous les tokens', () => {
-    const { sanitized, tokenMap } = sanitizeContextForLLM({ email: 'a@b.fr' })
+    const { sanitized, tokenMap } = sanitizeContextForLLM({ email: 'a@b.example' })
     const token = sanitized.email as string
     const llmOutput = `Contacter ${token} pour confirmer.`
     const real = resolveSanitizedToken(llmOutput, tokenMap)
-    expect(real).toBe('Contacter a@b.fr pour confirmer.')
+    expect(real).toBe('Contacter a@b.example pour confirmer.')
   })
 })
 ```
@@ -508,10 +508,10 @@ import { sanitizeContextForLLM } from '@/lib/ai/sanitize-context'
 describe('Agents PII sanitization integration', () => {
   it('un contexte typique syndic est correctement sanitizé', () => {
     const realContext = {
-      cabinet: { nom: 'Cabinet Dupont', email: 'contact@cabinet-dupont.fr' },
+      cabinet: { nom: 'Cabinet Dupont', email: 'contact@cabinet-dupont.example' },
       artisans: [
-        { id: 'a1', nom: 'Jean Plombier', email: 'jean@plombier.fr', phone: '+33612345678' },
-        { id: 'a2', nom: 'Maria Eletricista', email: 'maria@eletro.pt', phone: '+351912345678' },
+        { id: 'a1', nom: 'Jean Plombier', email: 'jean@plombier.example', phone: '+33612345678' },
+        { id: 'a2', nom: 'Maria Eletricista', email: 'maria@eletro.example', phone: '+351912345678' },
       ],
       coproprios: [
         { nom: 'M. Costa', address: '12 rua das Flores, 4000 Porto', iban: 'PT50000201231234567890154' },
@@ -522,8 +522,8 @@ describe('Agents PII sanitization integration', () => {
     const serialized = JSON.stringify(sanitized)
 
     // Aucune PII en clair dans le payload sérialisé
-    expect(serialized).not.toContain('jean@plombier.fr')
-    expect(serialized).not.toContain('maria@eletro.pt')
+    expect(serialized).not.toContain('jean@plombier.example')
+    expect(serialized).not.toContain('maria@eletro.example')
     expect(serialized).not.toContain('+33612345678')
     expect(serialized).not.toContain('+351912345678')
     expect(serialized).not.toContain('PT50000201231234567890154')
@@ -536,7 +536,7 @@ describe('Agents PII sanitization integration', () => {
     expect(serialized).toMatch(/<address:[a-f0-9]{8}>/)
 
     // tokenMap contient bien toutes les valeurs originales
-    expect(Array.from(tokenMap.values())).toContain('jean@plombier.fr')
+    expect(Array.from(tokenMap.values())).toContain('jean@plombier.example')
     expect(Array.from(tokenMap.values())).toContain('+33612345678')
     expect(Array.from(tokenMap.values())).toContain('PT50000201231234567890154')
   })

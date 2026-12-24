@@ -102,7 +102,7 @@ async function sInscrireCommeArtisan() {
 
   fireEvent.change(screen.getByPlaceholderText('Jean'), { target: { value: 'Paul' } })
   fireEvent.change(screen.getByPlaceholderText('Dupont'), { target: { value: 'Durand' } })
-  fireEvent.change(screen.getByPlaceholderText('pro@email.com'), { target: { value: 'paul@exemple.fr' } })
+  fireEvent.change(screen.getByPlaceholderText('pro@example.com'), { target: { value: 'paul@example.com' } })
   fireEvent.change(screen.getByPlaceholderText('register.taxIdPlaceholder'), { target: { value: '12345678900012' } })
   fireEvent.click(screen.getByText('register.verify'))
   // Métier pré-coché depuis le code NAF 4322A (plomberie)
@@ -137,7 +137,7 @@ async function sInscrireCommeSocieteBtp(changerForme?: string, { numero = '12345
   // Étape 2 : identité du dirigeant et pièces
   fireEvent.change(screen.getByPlaceholderText('Jean'), { target: { value: 'Paul' } })
   fireEvent.change(screen.getByPlaceholderText('Dupont'), { target: { value: 'Durand' } })
-  fireEvent.change(screen.getByPlaceholderText('jean@masociete.fr'), { target: { value: 'paul@batisud.fr' } })
+  fireEvent.change(screen.getByPlaceholderText('jean@masociete.example'), { target: { value: 'paul@batisud.example' } })
   deposerPieces(container)
   fireEvent.click(screen.getByText('register.continue'))
 

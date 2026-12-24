@@ -9,8 +9,8 @@ import { useScrollAnimation } from '@/hooks/useScrollAnimation'
 /** Ce que le visiteur peut faire selon le refus : une adresse invalide ou trop d'essais ne se règlent pas en réessayant. */
 const messageEchec = (statut: number, isPt: boolean) => {
   if (statut === 400) return isPt
-    ? 'Verifique o seu endereço de e-mail (exemplo: nome@dominio.pt) e o tamanho da mensagem (5\u00a0000 caracteres, no máximo).'
-    : 'Vérifiez votre adresse e-mail (exemple : nom@domaine.fr) et la longueur de votre message (5\u00a0000 caractères au plus).'
+    ? 'Verifique o seu endereço de e-mail (exemplo: nome@example.com) e o tamanho da mensagem (5\u00a0000 caracteres, no máximo).'
+    : 'Vérifiez votre adresse e-mail (exemple : nom@example.com) et la longueur de votre message (5\u00a0000 caractères au plus).'
   if (statut === 429) return isPt
     ? 'Demasiadas tentativas seguidas. Aguarde um minuto e envie novamente a mensagem.'
     : 'Trop d\'essais à la suite. Attendez une minute, puis renvoyez votre message.'

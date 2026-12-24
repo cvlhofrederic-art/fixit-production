@@ -129,7 +129,7 @@ describe('POST /api/marches/sous-traitance — publier une offre', () => {
   const FICHE_D_UNE_AUTRE = '77777777-7777-4777-8777-777777777777'
   const OFFRE_PUBLIEE = {
     btp_company_id: FICHE_SOCIETE, btp_company_name: 'Nom choisi par le navigateur', publisher_user_id: SOCIETE,
-    publisher_name: 'Nom choisi par le navigateur', publisher_email: 'contact@exemple.fr',
+    publisher_name: 'Nom choisi par le navigateur', publisher_email: 'contact@example.com',
     title: 'Lot plâtrerie, immeuble de 12 logements', description: 'Cloisons et doublages, trois semaines de travaux.',
     category: 'pintura', mission_type: 'sous_traitance_complete', location_city: 'Marseille', location_postal: '13001',
     deadline: '2099-12-31', urgency: 'normal',
@@ -140,7 +140,7 @@ describe('POST /api/marches/sous-traitance — publier une offre', () => {
    */
   const OFFRE_DU_SOUS_COMPTE = {
     ...OFFRE_PUBLIEE, btp_company_id: SOUS_COMPTE, btp_company_name: 'Conducteur de travaux', publisher_user_id: SOUS_COMPTE,
-    publisher_name: 'Conducteur de travaux', publisher_email: 'conducteur@exemple.fr',
+    publisher_name: 'Conducteur de travaux', publisher_email: 'conducteur@example.com',
     require_rc_pro: false, require_decennale: false, require_qualibat: false, photos: [],
   }
   const publier = (corps: Record<string, unknown> = OFFRE_PUBLIEE) => POST(new NextRequest('https://vitfix.io/api/marches/sous-traitance', {

@@ -31,7 +31,7 @@ const ARTISAN = {
   id: 'art-1', user_id: 'usr-1', company_name: 'Construções Ribeiro, Lda', slug: 'construcoes-ribeiro', categories: [],
 } as unknown as Artisan
 const REALISATIONS = [
-  { id: '1', url: 'https://exemplo.pt/moradia.jpg', title: 'Moradia em Gaia', category: 'Neuf', uploadedAt: '2025-06-01T10:00:00Z' },
+  { id: '1', url: 'https://example.com/moradia.jpg', title: 'Moradia em Gaia', category: 'Neuf', uploadedAt: '2025-06-01T10:00:00Z' },
 ]
 
 // Promesses refusées partout dans l'écran : visibilité ou publication, effet sur les candidatures aux appels d'offres.

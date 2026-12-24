@@ -117,7 +117,7 @@ describe('utilitaires', () => {
 
   it('reconnaît le super admin direct et en vue copropriétaire', () => {
     expect(estSuperAdmin(utilisateur('super_admin'))).toBe(true)
-    expect(estSuperAdmin(utilisateur('coproprio', 'x@y.fr', { _original_role: 'super_admin' }))).toBe(true)
+    expect(estSuperAdmin(utilisateur('coproprio', 'x@example.com', { _original_role: 'super_admin' }))).toBe(true)
     expect(estSuperAdmin(utilisateur('coproprio'))).toBe(false)
   })
 
@@ -164,7 +164,7 @@ describe('refus', () => {
   })
 
   it('aucune fiche à cet e-mail → fiche_introuvable ; seule la colonne du rôle est cherchée', async () => {
-    etat.fiches = [fiche({ email_proprietaire: 'autre@exemple.fr', email_locataire: 'geraldine.xavier@email.com' })]
+    etat.fiches = [fiche({ email_proprietaire: 'autre@example.com', email_locataire: 'geraldine.xavier@email.com' })]
     expect(await resoudreCoproprietaire(utilisateur('coproprio'), clientSimule())).toEqual({ ok: false, code: 'fiche_introuvable' })
     expect(requetesSur('syndic_coproprios').map(r => r.filtres[0].colonne)).toEqual(['email_proprietaire'])
   })
@@ -197,15 +197,15 @@ describe('copropriétaire', () => {
   })
 
   it('les jokers de l’e-mail sont échappés dans le motif ilike', async () => {
-    etat.fiches = [fiche({ email_proprietaire: 'jean_pierre@exemple.fr' }), fiche({ id: ID_FICHE_2, email_proprietaire: 'jeanXpierre@exemple.fr' })]
-    const r = await resoudreCoproprietaire(utilisateur('coproprio', 'jean_pierre@exemple.fr'), clientSimule())
+    etat.fiches = [fiche({ email_proprietaire: 'jean_pierre@example.com' }), fiche({ id: ID_FICHE_2, email_proprietaire: 'jeanXpierre@example.com' })]
+    const r = await resoudreCoproprietaire(utilisateur('coproprio', 'jean_pierre@example.com'), clientSimule())
     expect(r.ok && r.acces.fiche.id).toBe(ID_FICHE_1)
-    expect(requetesSur('syndic_coproprios')[0].filtres[0].valeur).toBe('jean\\_pierre@exemple.fr')
+    expect(requetesSur('syndic_coproprios')[0].filtres[0].valeur).toBe('jean\\_pierre@example.com')
   })
 
   it('une fiche renvoyée par le joker « * » de PostgREST mais d’un autre e-mail est ignorée', async () => {
-    etat.fiches = [fiche({ email_proprietaire: 'ab@exemple.fr' })]
-    expect(await resoudreCoproprietaire(utilisateur('coproprio', 'a*@exemple.fr'), clientSimule())).toEqual({ ok: false, code: 'fiche_introuvable' })
+    etat.fiches = [fiche({ email_proprietaire: 'ab@example.com' })]
+    expect(await resoudreCoproprietaire(utilisateur('coproprio', 'a*@example.com'), clientSimule())).toEqual({ ok: false, code: 'fiche_introuvable' })
   })
 
   it('plusieurs lots : premier lot ACTIVÉ par immeuble / bâtiment / étage ; seuls les lots activés sont listés ; lot choisi par coproprioId', async () => {
@@ -235,12 +235,12 @@ describe('copropriétaire', () => {
   })
 
   it('locataire : fiche trouvée par email_locataire seulement, rôle locataire', async () => {
-    etat.fiches = [fiche({ email_proprietaire: 'proprio@exemple.fr', email_locataire: 'Loc@Exemple.fr', est_occupe: true })]
-    const r = await resoudreCoproprietaire(utilisateur('locataire', 'loc@exemple.fr'), clientSimule())
+    etat.fiches = [fiche({ email_proprietaire: 'proprio@example.com', email_locataire: 'Loc@example.com', est_occupe: true })]
+    const r = await resoudreCoproprietaire(utilisateur('locataire', 'loc@example.com'), clientSimule())
     expect(r.ok).toBe(true)
     if (!r.ok) return
     expect(r.acces.role).toBe('locataire')
-    expect(r.acces.email).toBe('loc@exemple.fr')
+    expect(r.acces.email).toBe('loc@example.com')
     expect(requetesSur('syndic_coproprios').map(q => q.filtres[0].colonne)).toEqual(['email_locataire'])
   })
 
@@ -250,19 +250,19 @@ describe('copropriétaire', () => {
   })
 
   it('un rôle coproprio dont l’e-mail n’est que locataire n’obtient rien', async () => {
-    etat.fiches = [fiche({ email_proprietaire: 'proprio@exemple.fr', email_locataire: 'loc@exemple.fr' })]
-    expect(await resoudreCoproprietaire(utilisateur('coproprio', 'loc@exemple.fr'), clientSimule())).toEqual({ ok: false, code: 'fiche_introuvable' })
+    etat.fiches = [fiche({ email_proprietaire: 'proprio@example.com', email_locataire: 'loc@example.com' })]
+    expect(await resoudreCoproprietaire(utilisateur('coproprio', 'loc@example.com'), clientSimule())).toEqual({ ok: false, code: 'fiche_introuvable' })
   })
 
   it('locataire : accès refusé si acces_portail_locataire est faux, même avec acces_portail vrai', async () => {
-    etat.fiches = [fiche({ email_locataire: 'loc@exemple.fr', acces_portail: true, acces_portail_locataire: false })]
-    expect(await resoudreCoproprietaire(utilisateur('locataire', 'loc@exemple.fr'), clientSimule())).toEqual({ ok: false, code: 'acces_non_active' })
+    etat.fiches = [fiche({ email_locataire: 'loc@example.com', acces_portail: true, acces_portail_locataire: false })]
+    expect(await resoudreCoproprietaire(utilisateur('locataire', 'loc@example.com'), clientSimule())).toEqual({ ok: false, code: 'acces_non_active' })
   })
 })
 
 describe('super admin (démo)', () => {
-  const superAdmin = utilisateur('super_admin', 'admin@exemple.fr')
-  const vueCopro = utilisateur('coproprio', 'admin@exemple.fr', { _original_role: 'super_admin' })
+  const superAdmin = utilisateur('super_admin', 'admin@example.com')
+  const vueCopro = utilisateur('coproprio', 'admin@example.com', { _original_role: 'super_admin' })
   vueCopro.id = CABINET
 
   it('fiche désignée par e-mail dans SON cabinet, accès non soumis à acces_portail ni à la confirmation d’e-mail', async () => {
@@ -282,25 +282,25 @@ describe('super admin (démo)', () => {
   })
 
   it('e-mail désigné connu seulement comme locataire → fiche locataire', async () => {
-    etat.fiches = [fiche({ email_proprietaire: 'proprio@exemple.fr', email_locataire: 'loc@exemple.fr' })]
-    const r = await resoudreCoproprietaire(superAdmin, clientSimule(), { email: 'loc@exemple.fr' })
+    etat.fiches = [fiche({ email_proprietaire: 'proprio@example.com', email_locataire: 'loc@example.com' })]
+    const r = await resoudreCoproprietaire(superAdmin, clientSimule(), { email: 'loc@example.com' })
     expect(r.ok && r.acces.role).toBe('locataire')
   })
 
   it('sans option : première fiche du cabinet dont l’accès est activé', async () => {
     etat.fiches = [
       fiche({ id: ID_FICHE_1, batiment: 'A', acces_portail: false }),
-      fiche({ id: ID_FICHE_2, batiment: 'B', acces_portail: true, email_proprietaire: 'b@exemple.fr' }),
+      fiche({ id: ID_FICHE_2, batiment: 'B', acces_portail: true, email_proprietaire: 'b@example.com' }),
       fiche({ id: ID_FICHE_3, batiment: 'C', cabinet_id: AUTRE_CABINET }),
     ]
     const r = await resoudreCoproprietaire(superAdmin, clientSimule())
     expect(r.ok && r.acces.fiche.id).toBe(ID_FICHE_2)
-    expect(r.ok && r.acces.email).toBe('b@exemple.fr')
+    expect(r.ok && r.acces.email).toBe('b@example.com')
   })
 
   it('e-mail inconnu du cabinet → fiche_introuvable (jamais une autre personne)', async () => {
-    etat.fiches = [fiche({ email_proprietaire: 'autre@exemple.fr' })]
-    expect(await resoudreCoproprietaire(superAdmin, clientSimule(), { email: 'inconnu@exemple.fr' })).toEqual({ ok: false, code: 'fiche_introuvable' })
+    etat.fiches = [fiche({ email_proprietaire: 'autre@example.com' })]
+    expect(await resoudreCoproprietaire(superAdmin, clientSimule(), { email: 'inconnu@example.com' })).toEqual({ ok: false, code: 'fiche_introuvable' })
   })
 
   it('fiche désignée par id : seulement dans son cabinet', async () => {

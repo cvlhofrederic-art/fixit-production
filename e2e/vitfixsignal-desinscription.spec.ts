@@ -53,7 +53,7 @@ const FR = {
   champEmail: 'Adresse e-mail',
   // Motif ancré (libellé exact) : l'exemple d'adresse du libellé n'est pas une donnée du test (garde-fous : seules les
   // adresses de données sont en @exemple.test).
-  emailInvalide: /^Indiquez une adresse e-mail complète \(exemple : nom@domaine\.fr\)\.$/,
+  emailInvalide: /^Indiquez une adresse e-mail complète \(exemple : nom@example\.com\)\.$/,
   expireFait: 'C’est noté. Si cette adresse est celle à laquelle ce message a été envoyé, elle ne recevra plus les informations sur cet immeuble.',
   ancien: `Ce lien est trop ancien. Pour ne plus recevoir les informations sur cet immeuble, utilisez le bouton d’un message plus récent, ou écrivez à Cabinet Exemple : ${CONTACT}.`,
   inconnu: `Ce lien n’est pas valable. Utilisez le bouton d’un message plus récent, ou écrivez au cabinet : ${CONTACT}.`,

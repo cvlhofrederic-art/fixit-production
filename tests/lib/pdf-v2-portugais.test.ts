@@ -16,7 +16,7 @@ const LIGNE: ProductLine = { id: 1, description: 'Reparação de canalização',
 function parametres(surcharges: Partial<BuildV2InputParams> = {}): BuildV2InputParams {
   return {
     logoUrl: null, companyName: 'Canalizações Exemplo', companySiret: '123456789', companyAddress: 'Rua Exemplo 1, 4000-000 Porto',
-    companyPhone: '+351 900 000 000', companyEmail: 'geral@exemplo.pt', insuranceName: 'Seguradora Exemplo', insuranceNumber: 'AP-1',
+    companyPhone: '+351 900 000 000', companyEmail: 'geral@example.com', insuranceName: 'Seguradora Exemplo', insuranceNumber: 'AP-1',
     insuranceCoverage: 'Portugal continental', insuranceType: 'rc_pro', tvaEnabled: true, paymentMode: 'Virement bancaire', paymentCondition: '',
     clientName: 'Cliente Exemplo', clientSiret: null, clientAddress: 'Rua Cliente 2, 4000-000 Porto', clientPhone: null, clientEmail: null,
     interventionAddress: 'Rua Obra 3, 4000-000 Porto', interventionBatiment: null, interventionEtage: null, interventionEspacesCommuns: null,

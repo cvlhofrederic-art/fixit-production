@@ -439,7 +439,7 @@
     "connectionDash": "Iniciar sessão",
     "emailOrPasswordIncorrect": "Email ou palavra-passe incorretos.",
     "genericError": "Ocorreu um erro.",
-    "emailPlaceholder": "o-seu@email.com",
+    "emailPlaceholder": "o-seu@example.com",
     "connecting": "A iniciar sessão...",
     "createAccountFor": "Criar conta",
     "selectSpaceAbove": "Selecione o seu espaço acima",
@@ -1608,7 +1608,7 @@
       "insurerPlaceholder": "Fidelidade, Allianz...",
       "dossierNum": "N.º processo existente",
       "insurerEmail": "Email do segurador",
-      "insurerEmailPlaceholder": "contacto@segurador.pt",
+      "insurerEmailPlaceholder": "contacto@segurador.example",
       "estimatedAmountLabel": "Montante estimado (€)",
       "declarationDate": "Data da declaração",
       "notesLabel": "Notas / Descrição",
@@ -5346,7 +5346,7 @@
     "form": {
       "fullName": "Nome completo",
       "namePlaceholder": "João Silva",
-      "emailPlaceholder": "joao@exemplo.pt",
+      "emailPlaceholder": "joao@example.com",
       "subject": "Assunto",
       "chooseSubject": "Escolher um assunto...",
       "subjects": {

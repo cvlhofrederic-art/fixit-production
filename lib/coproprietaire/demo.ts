@@ -257,7 +257,7 @@ export function espaceDemo(chargeLe = '2026-10-17T09:00:00+02:00'): EspaceCopro 
       ville: 'Marseille',
       codePostal: '13008',
       telephone: '04 91 00 00 00',
-      email: 'contact@cabinet-dupont.fr',
+      email: 'contact@cabinet-dupont.example',
     },
     interventions: { mesDemandes: MES_DEMANDES, immeuble: INTERVENTIONS_IMMEUBLE },
     finances: {

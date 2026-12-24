@@ -520,7 +520,7 @@ function FormulaireArtisan() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-medium text-mid mb-1">{t('register.proEmail')} <span className="text-red-500">*</span></label>
-              <input type="email" value={formData.email} onChange={e => setFormData({...formData, email: e.target.value})} required className="w-full px-4 py-3 border-[1.5px] border-[#E0E0E0] rounded-xl bg-warm-gray focus:border-[#BDBDBD] focus:bg-white focus:outline-none" placeholder="pro@email.com" />
+              <input type="email" value={formData.email} onChange={e => setFormData({...formData, email: e.target.value})} required className="w-full px-4 py-3 border-[1.5px] border-[#E0E0E0] rounded-xl bg-warm-gray focus:border-[#BDBDBD] focus:bg-white focus:outline-none" placeholder="pro@example.com" />
             </div>
             <div>
               <label className="block text-sm font-medium text-mid mb-1">{t('register.phone')}</label>
@@ -1207,7 +1207,7 @@ function FormulaireProGenerique({ orgType }: { orgType: OrgType }) {
           </div>
           <div>
             <label className="block text-sm font-medium text-mid mb-1">{t('register.proEmail')} <span className="text-red-500">*</span></label>
-            <input type="email" value={form.email} onChange={e => setForm(f => ({...f, email: e.target.value}))} className="w-full px-4 py-3 border-[1.5px] border-[#E0E0E0] rounded-xl bg-warm-gray focus:border-[#BDBDBD] focus:bg-white focus:outline-none" placeholder="jean@masociete.fr" />
+            <input type="email" value={form.email} onChange={e => setForm(f => ({...f, email: e.target.value}))} className="w-full px-4 py-3 border-[1.5px] border-[#E0E0E0] rounded-xl bg-warm-gray focus:border-[#BDBDBD] focus:bg-white focus:outline-none" placeholder="jean@masociete.example" />
           </div>
           <div>
             <label className="block text-sm font-medium text-mid mb-1">{t('register.phone')}</label>

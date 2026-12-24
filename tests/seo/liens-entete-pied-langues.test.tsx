@@ -131,9 +131,9 @@ async function redirectionDuMiddleware(chemin: string): Promise<string | null> {
 // ── Rendu de l'en-tête et du pied ───────────────────────────────────────────
 
 const UTILISATEURS: Record<string, Utilisateur> = {
-  artisan: { email: 'ana@exemple.pt', app_metadata: { role: 'artisan' }, user_metadata: { full_name: 'Ana Silva' } },
-  pro_societe: { email: 'rui@exemple.pt', app_metadata: { role: 'pro_societe' }, user_metadata: { full_name: 'Rui Costa' } },
-  client: { email: 'eva@exemple.pt', app_metadata: { role: 'client' }, user_metadata: { full_name: 'Eva Lopes' } },
+  artisan: { email: 'ana@example.com', app_metadata: { role: 'artisan' }, user_metadata: { full_name: 'Ana Silva' } },
+  pro_societe: { email: 'rui@example.com', app_metadata: { role: 'pro_societe' }, user_metadata: { full_name: 'Rui Costa' } },
+  client: { email: 'eva@example.com', app_metadata: { role: 'client' }, user_metadata: { full_name: 'Eva Lopes' } },
 }
 
 /** Liens internes de l'en-tête (menus ouverts) et du pied, avec leur libellé, pour une langue et un compte. */

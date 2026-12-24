@@ -71,7 +71,7 @@ Nome da Empresa: [TUA EMPRESA OU NOME]
 NIF: [123 456 789]
 Morada: [Rua, Nº, Código Postal, Cidade]
 Telemóvel: [91X XXX XXX]
-Email: [teu@email.com]
+Email: [teu@example.com]
 Website/Vitfix.io: [https://vitfix.io/pt/...]
 
 Alvará de Construção (nº InCI): [XXXXX-YY]
@@ -84,7 +84,7 @@ CLIENTE
 
 Nome: [Nome Completo do Cliente]
 Telemóvel: [91X XXX XXX]
-Email: [email@cliente.com]
+Email: [email@cliente.example]
 NIF: [123 456 789] (opcional, mas recomendado para faturação)
 
 Morada da Obra: [Endereço Completo da Propriedade]

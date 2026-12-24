@@ -37,7 +37,7 @@ class ErreurFournisseur extends Error {
   }
 }
 
-const QUESTION = 'Le RIB de M. Durand : FR76 3000 6000 0112 3456 7890 189, il doit 9 200 €. Écrire à durand@exemple.fr'
+const QUESTION = 'Le RIB de M. Durand : FR76 3000 6000 0112 3456 7890 189, il doit 9 200 €. Écrire à durand@example.com'
 const REPONSE = {
   choices: [{ message: { content: 'M. Durand doit 9 200 € (RIB FR76 3000 6000 0112 3456 7890 189).' } }],
   usage: { prompt_tokens: 1200, completion_tokens: 80, total_tokens: 1280 },
@@ -60,7 +60,7 @@ describe('traceAgent — option metadonneesSeules', () => {
   })
 
   it('sans l’option, la question et le texte de l’erreur partent comme avant (autres agents inchangés)', async () => {
-    await traceAgent({ agent_id: 'fixy', user_id: 'u1', prompt: 'Bonjour, écrire à a@b.fr' }, async () => 'ok')
+    await traceAgent({ agent_id: 'fixy', user_id: 'u1', prompt: 'Bonjour, écrire à a@b.example' }, async () => 'ok')
     expect(derniereTrace().input).toBe('Bonjour, écrire à [email]')
 
     await expect(traceAgent({ agent_id: 'fixy', user_id: 'u1' }, async () => { throw new Error('Groq 500: panne') })).rejects.toThrow()
@@ -73,7 +73,7 @@ describe('traceAgent — option metadonneesSeules', () => {
         agent_id: 'max',
         user_id: 'u1',
         conversation_id: 'conv-1',
-        prompt: 'Écrire à a@b.fr',
+        prompt: 'Écrire à a@b.example',
         response: 'Appeler le 06 12 34 56 78',
         tools_called: ['recherche_reglement'],
         metadata: { succursale: 'syndic' },

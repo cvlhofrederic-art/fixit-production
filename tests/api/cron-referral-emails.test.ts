@@ -67,9 +67,9 @@ beforeEach(() => {
     referral_risk_log: COLONNES_REFERRAL_RISK_LOG,
   })
   base().tables.profiles_artisan.push(
-    { id: 'parrain-1', email: 'parrain@exemple.fr', company_name: 'Plomberie Parrain', total_parrainages_reussis: 2, referral_code: 'PARRAIN1' },
-    { id: 'filleul-1', email: 'filleul@exemple.fr', company_name: 'Électricité Filleul', total_parrainages_reussis: 0, referral_code: 'FILLEUL1' },
-    { id: 'filleul-2', email: 'filleul2@exemple.fr', company_name: 'Peinture Filleul', total_parrainages_reussis: 0, referral_code: 'FILLEUL2' },
+    { id: 'parrain-1', email: 'parrain@example.com', company_name: 'Plomberie Parrain', total_parrainages_reussis: 2, referral_code: 'PARRAIN1' },
+    { id: 'filleul-1', email: 'filleul@example.com', company_name: 'Électricité Filleul', total_parrainages_reussis: 0, referral_code: 'FILLEUL1' },
+    { id: 'filleul-2', email: 'filleul2@example.com', company_name: 'Peinture Filleul', total_parrainages_reussis: 0, referral_code: 'FILLEUL2' },
     { id: 'parrain-sans-adresse', email: null, company_name: 'Maçonnerie Sans Adresse', total_parrainages_reussis: 0, referral_code: 'SANSADR' },
   )
   for (const f of [h.distribuer, h.recompense, h.rappel, ...Object.values(h.journal)]) f.mockReset()
@@ -102,7 +102,7 @@ describe('Cron du parrainage : e-mails lus avec les colonnes réelles des fiches
     expect(json).toMatchObject({ success: true, distributed: 1 })
     expect(h.recompense).toHaveBeenCalledTimes(1)
     expect(h.recompense).toHaveBeenCalledWith({
-      parrainEmail: 'parrain@exemple.fr',
+      parrainEmail: 'parrain@example.com',
       parrainName: 'Plomberie Parrain',
       filleulName: 'Électricité Filleul',
       totalParrainages: 2,
@@ -119,7 +119,7 @@ describe('Cron du parrainage : e-mails lus avec les colonnes réelles des fiches
     expect(status).toBe(200)
     expect(json).toMatchObject({ success: true, reminders_sent: 1, reminders_failed: 0 })
     expect(h.rappel).toHaveBeenCalledWith({
-      parrainEmail: 'parrain@exemple.fr',
+      parrainEmail: 'parrain@example.com',
       parrainName: 'Plomberie Parrain',
       filleulName: 'Peinture Filleul',
       referralCode: 'PARRAIN1',

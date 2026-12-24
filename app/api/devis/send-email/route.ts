@@ -45,7 +45,7 @@ const ROLES_PRO_AVEC_FICHE = new Set(['artisan', 'pro_societe', ''])
 
 /** Message rendu pour le premier champ refusé par le schéma. */
 const MESSAGES_CHAMP: Record<string, string> = {
-  to: 'Adresse e-mail du client invalide : saisissez une seule adresse, de la forme nom@domaine.fr.',
+  to: 'Adresse e-mail du client invalide : saisissez une seule adresse, de la forme nom@example.com.',
   docType: 'Type de document inconnu.',
   docNumber: 'Numéro du document manquant ou trop long (100 caractères au plus).',
   docTitle: "Titre du document trop long pour l'e-mail (500 caractères au plus).",

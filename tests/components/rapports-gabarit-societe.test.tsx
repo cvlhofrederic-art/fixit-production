@@ -123,7 +123,7 @@ describe('Rapports : gabarit de relatório de la société', () => {
   it('courriel au client : « relatório técnico » pour la société Vitfix, « relatório de obra » pour une autre société', async () => {
     const ouvrir = vi.spyOn(window, 'open').mockImplementation(() => null)
     const corpsDuCourriel = async (artisan: Artisan) => {
-      localStorage.setItem(`fixit_rapports_${artisan.id}`, JSON.stringify([{ ...RAPPORT, clientEmail: 'cliente@example.pt' }]))
+      localStorage.setItem(`fixit_rapports_${artisan.id}`, JSON.stringify([{ ...RAPPORT, clientEmail: 'cliente@example.com' }]))
       const { unmount } = render(<RapportsSection artisan={artisan} bookings={[]} services={[]} orgRole="pro_societe" />)
       fireEvent.click(await screen.findByRole('button', { name: 'Email' }))
       unmount()

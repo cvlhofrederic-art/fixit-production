@@ -118,7 +118,7 @@ function entree(docType: 'devis' | 'facture', surcharge: Partial<PdfV3Input> = {
     companyRCS: 'Alvará IMPIC n.º 000000-PAR',
     companyCapital: '',
     companyPhone: '+351 900 000 000',
-    companyEmail: 'geral@example.pt',
+    companyEmail: 'geral@example.com',
     tvaEnabled: true,
     tvaNumber: '',
     insuranceName: 'Seguradora Exemplo',

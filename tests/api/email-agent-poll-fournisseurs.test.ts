@@ -88,7 +88,7 @@ interface Reponses {
 
 const MESSAGE_GRAPH = {
   id: 'AAMkAGI2-1', conversationId: 'AAQkAGI2-c1', subject: 'Fuite colonne', receivedDateTime: '2026-10-11T08:15:00Z',
-  from: { emailAddress: { name: 'Julien Rousseau', address: 'j.rousseau@example.fr' } },
+  from: { emailAddress: { name: 'Julien Rousseau', address: 'j.rousseau@example.com' } },
   body: { contentType: 'text', content: 'Bonjour, fuite au 3e.' }, bodyPreview: 'Bonjour, fuite au 3e.',
 }
 
@@ -164,7 +164,7 @@ describe('POST /api/email-agent/poll — boîte Outlook / Microsoft 365', () => 
 
     expect(mockProcessIncomingEmail).toHaveBeenCalledTimes(1)
     expect(mockProcessIncomingEmail.mock.calls[0][0].email).toEqual({
-      from: 'Julien Rousseau <j.rousseau@example.fr>',
+      from: 'Julien Rousseau <j.rousseau@example.com>',
       subject: 'Fuite colonne',
       body_text: 'Bonjour, fuite au 3e.',
       gmail_message_id: 'AAMkAGI2-1',

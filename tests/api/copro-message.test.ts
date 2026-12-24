@@ -107,7 +107,7 @@ function fiche(surcharge: Ligne = {}): Ligne {
   return {
     id: ID_FICHE_1, cabinet_id: CABINET, immeuble: 'Résidence Le Prado', batiment: 'D', etage: 4, numero_porte: '12',
     nom_proprietaire: 'Xavier', prenom_proprietaire: 'Géraldine', email_proprietaire: 'Geraldine.Xavier@Email.com',
-    tel_proprietaire: null, nom_locataire: 'Durand', prenom_locataire: 'Paul', email_locataire: 'paul.durand@exemple.fr',
+    tel_proprietaire: null, nom_locataire: 'Durand', prenom_locataire: 'Paul', email_locataire: 'paul.durand@example.com',
     tel_locataire: null, est_occupe: true, tantieme: 450, solde: 0, acces_portail: true, acces_portail_locataire: true,
     ...surcharge,
   }
@@ -153,7 +153,7 @@ describe('POST /api/coproprietaire/signalement/message — refus', () => {
   })
 
   it('rôle syndic → 403', async () => {
-    h.etat.user = utilisateur('syndic', 'syndic@exemple.fr')
+    h.etat.user = utilisateur('syndic', 'syndic@example.com')
     expect((await poster({ signalementId: SIG_ID, texte: 'Bonjour' })).status).toBe(403)
   })
 
@@ -172,7 +172,7 @@ describe('POST /api/coproprietaire/signalement/message — refus', () => {
   })
 
   it('signalement d’un autre e-mail → 404 sans détail ; la lecture est filtrée sur MON e-mail en minuscules', async () => {
-    h.etat.tables.syndic_signalements = [signalement({ demandeur_email: 'voisin@exemple.fr' })]
+    h.etat.tables.syndic_signalements = [signalement({ demandeur_email: 'voisin@example.com' })]
     const res = await poster({ signalementId: SIG_ID, texte: 'Bonjour' })
     expect(res.status).toBe(404)
     expect(await res.json()).toEqual({ error: 'not_found' })
@@ -239,13 +239,13 @@ describe('POST /api/coproprietaire/signalement/message — envoi', () => {
   })
 
   it('locataire : signé du nom du locataire, signalement cherché sur l’e-mail du locataire', async () => {
-    h.etat.user = utilisateur('locataire', 'Paul.Durand@Exemple.fr')
-    h.etat.tables.syndic_signalements = [signalement({ demandeur_email: 'paul.durand@exemple.fr' })]
+    h.etat.user = utilisateur('locataire', 'Paul.Durand@example.com')
+    h.etat.tables.syndic_signalements = [signalement({ demandeur_email: 'paul.durand@example.com' })]
     const res = await poster({ signalementId: SIG_ID, texte: 'Bonjour' })
     expect(res.status).toBe(200)
     expect(insertions()[0].ligne).toMatchObject({ auteur: 'Paul Durand', role: 'coproprio' })
     const filtres = requetesSur('syndic_signalements')[0].filtres.map(f => [f.op, f.colonne, f.valeur])
-    expect(filtres).toContainEqual(['eq', 'demandeur_email', 'paul.durand@exemple.fr'])
+    expect(filtres).toContainEqual(['eq', 'demandeur_email', 'paul.durand@example.com'])
   })
 
   it('fiche sans nom ni prénom : signé de l’e-mail', async () => {

@@ -16,7 +16,7 @@ type ReponseIA = { choices: Array<{ message: { content: string }; finish_reason?
 
 const h = vi.hoisted(() => ({
   base: null as unknown as BaseMemoire,
-  utilisateur: { id: 'u-aj', email: 'admin@exemple.fr', app_metadata: { role: 'super_admin' } } as Record<string, unknown> | null,
+  utilisateur: { id: 'u-aj', email: 'admin@example.com', app_metadata: { role: 'super_admin' } } as Record<string, unknown> | null,
   getSecret: vi.fn(async (cle: string): Promise<string> => (cle === 'ANTHROPIC_API_KEY' ? 'cle-factice' : '')),
   claude: vi.fn(
     async (_opts: { messages: Message[]; max_tokens?: number; response_format?: { type: string } }, _config?: unknown): Promise<ReponseIA> => ({
@@ -47,7 +47,7 @@ vi.mock('@/lib/langfuse', () => ({ traceAgent: h.traceAgent }))
 vi.mock('@/lib/supabase-server', () => ({ supabaseAdmin: { from: (t: string) => clientMemoire(h.base).from(t) } }))
 
 // isSuperAdmin lit la liste ADMIN_EMAIL au chargement de lib/auth-helpers : posée avant l'import de la route.
-vi.stubEnv('ADMIN_EMAIL', 'admin@exemple.fr')
+vi.stubEnv('ADMIN_EMAIL', 'admin@example.com')
 vi.stubEnv('ADMIN_EMAIL_2', '')
 
 const { POST } = await import('@/app/api/administrateur-judiciaire/outils/route')
@@ -63,7 +63,7 @@ const texteDe = (contenu: Message['content']) => (typeof contenu === 'string' ? 
 
 const DEVIS = [
   'DEVIS n° D-2026-118 — Toitures Nord SARL, SIRET 123 456 789 00012',
-  'Contact : 06 12 34 56 78 · devis@toitures-nord.fr',
+  'Contact : 06 12 34 56 78 · devis@toitures-nord.example',
   'Réfection de la couverture : 120 m² × 95,00 € HT = 11 400,00 € HT',
   'TVA 20 % : 2 280,00 € — Total TTC : 13 680,00 €',
 ].join('\n')
@@ -92,7 +92,7 @@ const CONTEXTE_PV = {
 
 describe('/api/administrateur-judiciaire/outils', () => {
   beforeEach(() => {
-    h.utilisateur = { id: 'u-aj', email: 'admin@exemple.fr', app_metadata: { role: 'super_admin' } }
+    h.utilisateur = { id: 'u-aj', email: 'admin@example.com', app_metadata: { role: 'super_admin' } }
     h.claude.mockClear()
     h.limite.mockClear()
     h.traceAgent.mockClear()
@@ -160,7 +160,7 @@ describe('/api/administrateur-judiciaire/outils', () => {
     it('refuse un visiteur non connecté ou sans rôle syndic', async () => {
       h.utilisateur = null
       expect((await POST(requete({ tache: 'analyse-devis', texte: DEVIS }))).status).toBe(401)
-      h.utilisateur = { id: 'u-x', email: 'client@exemple.fr', app_metadata: { role: 'client' } }
+      h.utilisateur = { id: 'u-x', email: 'client@example.com', app_metadata: { role: 'client' } }
       expect((await POST(requete({ tache: 'analyse-devis', texte: DEVIS }))).status).toBe(401)
       expect(h.claude).not.toHaveBeenCalled()
     })
@@ -229,7 +229,7 @@ describe('/api/administrateur-judiciaire/outils', () => {
       expect(utilisateur).toContain('<document>')
       expect(utilisateur).toContain('120 m² × 95,00 € HT')
       expect(utilisateur).not.toContain('06 12 34 56 78')
-      expect(utilisateur).not.toContain('devis@toitures-nord.fr')
+      expect(utilisateur).not.toContain('devis@toitures-nord.example')
       expect(opts.max_tokens).toBe(2500)
       expect(opts.response_format).toBeUndefined()
       expect(config).toEqual({ effort: 'medium' })
@@ -249,7 +249,7 @@ describe('/api/administrateur-judiciaire/outils', () => {
         return { choices: [{ message: { content: `Écrire à ${jeton}` }, finish_reason: 'length' }], model: 'claude-sonnet-5-5' }
       })
       const { text } = await (await POST(requete({ tache: 'analyse-devis', texte: DEVIS }))).json()
-      expect(text).toMatch(/^Écrire à devis@toitures-nord\.fr/)
+      expect(text).toMatch(/^Écrire à devis@toitures-nord\.example/)
       expect(text).toContain('longueur maximale atteinte')
     })
   })
@@ -382,7 +382,7 @@ describe('/api/administrateur-judiciaire/outils', () => {
 
     it('400 pour un format non pris en charge ou une data URL mal formée', async () => {
       const gif = `data:image/gif;base64,${Buffer.from('GIF89a').toString('base64')}`
-      for (const fichier of [gif, 'https://exemple.fr/facture.png', 'data:image/png;base64,@@@', 'data:application/pdf;base64,']) {
+      for (const fichier of [gif, 'https://example.com/facture.png', 'data:image/png;base64,@@@', 'data:application/pdf;base64,']) {
         const res = await POST(requete({ tache: 'saisie-facture', fichier }))
         expect(res.status).toBe(400)
         expect(await res.json()).toEqual({ error: 'format_non_pris_en_charge' })

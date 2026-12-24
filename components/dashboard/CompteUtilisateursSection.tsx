@@ -624,7 +624,7 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
                 </div>
                 <div className="v22-form-group">
                   <label className="v22-form-label">{isPt ? 'E-mail *' : 'Email *'}</label>
-                  <input type="email" value={inviteForm.email} onChange={e => setInviteForm(f => ({ ...f, email: e.target.value }))} className="v22-form-input" placeholder={isPt ? 'joao@empresa.pt' : 'jean@entreprise.fr'} />
+                  <input type="email" value={inviteForm.email} onChange={e => setInviteForm(f => ({ ...f, email: e.target.value }))} className="v22-form-input" placeholder={isPt ? 'joao@example.com' : 'jean@example.com'} />
                 </div>
                 <div className="v22-form-group">
                   <label className="v22-form-label">{isPt ? 'Telemóvel' : 'Téléphone'}</label>

@@ -44,7 +44,7 @@ import { computeDocumentTotalHT } from '@/lib/devis-totals'
 
 const ARTISAN = {
   id: 'art-1', user_id: 'u-1', company_name: 'SUD TRAVAUX',
-  email: 's@test.fr', phone: '', bio: '',
+  email: 's@example.com', phone: '', bio: '',
 } as Parameters<typeof FacturesSection>[0]['artisan']
 
 // Facture issue d'un devis avec échéancier 50/30/20. Total 45 687 € HT.

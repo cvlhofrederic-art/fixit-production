@@ -15,7 +15,7 @@ import { appelsDe, clientMemoire, nouvelleBase, type BaseMemoire } from './syndi
 const h = vi.hoisted(() => ({ base: null as unknown as BaseMemoire, userId: '' }))
 
 vi.mock('@/lib/auth-helpers', () => ({
-  getAuthUser: vi.fn(async () => (h.userId ? { id: h.userId, email: 'compte@exemple.fr', user_metadata: { full_name: 'Compte' } } : null)),
+  getAuthUser: vi.fn(async () => (h.userId ? { id: h.userId, email: 'compte@example.com', user_metadata: { full_name: 'Compte' } } : null)),
 }))
 vi.mock('@/lib/supabase-server', () => ({ supabaseAdmin: { from: (t: string) => clientMemoire(h.base).from(t) } }))
 vi.mock('@/lib/rate-limit', async () => (await import('../helpers/mocks-routes-api')).rateLimitPermissif())

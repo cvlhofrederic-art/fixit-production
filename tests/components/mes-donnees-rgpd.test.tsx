@@ -25,7 +25,7 @@ vi.mock('@/lib/supabase', () => ({
             access_token: 'jeton',
             user: {
               id: 'u1',
-              email: 'ana@exemple.pt',
+              email: 'ana@example.com',
               created_at: '2026-01-15T10:00:00Z',
               app_metadata: { role: 'particulier' },
               user_metadata: { full_name: 'Ana' },

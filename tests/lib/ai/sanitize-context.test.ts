@@ -4,12 +4,12 @@ import { sanitizeContextForLLM, resolveSanitizedToken } from '@/lib/ai/sanitize-
 describe('sanitizeContextForLLM', () => {
   it('remplace les emails par des tokens', () => {
     const { sanitized, tokenMap } = sanitizeContextForLLM({
-      contact: { email: 'marie.dupont@gmail.com' }
+      contact: { email: 'marie.dupont@example.com' }
     })
     expect(sanitized.contact.email).toMatch(/^<email:[a-f0-9]{8}>$/)
     expect(tokenMap.size).toBe(1)
     const [, value] = Array.from(tokenMap.entries())[0]
-    expect(value).toBe('marie.dupont@gmail.com')
+    expect(value).toBe('marie.dupont@example.com')
   })
 
   it('remplace les téléphones FR avec ou sans +33', () => {
@@ -63,8 +63,8 @@ describe('sanitizeContextForLLM', () => {
   it('traverse les objets imbriqués et tableaux', () => {
     const { sanitized, tokenMap } = sanitizeContextForLLM({
       coproprios: [
-        { nom: 'Dupont', email: 'a@b.fr' },
-        { nom: 'Costa', email: 'c@d.pt' },
+        { nom: 'Dupont', email: 'a@b.example' },
+        { nom: 'Costa', email: 'c@d.example' },
       ]
     })
     expect(sanitized.coproprios[0].email).toMatch(/^<email:/)
@@ -73,7 +73,7 @@ describe('sanitizeContextForLLM', () => {
   })
 
   it('tokens déterministes : même valeur → même token dans une session', () => {
-    const { sanitized: s1 } = sanitizeContextForLLM({ a: 'x@y.fr', b: 'x@y.fr' })
+    const { sanitized: s1 } = sanitizeContextForLLM({ a: 'x@example.com', b: 'x@example.com' })
     expect(s1.a).toBe(s1.b)
   })
 
@@ -89,9 +89,9 @@ describe('sanitizeContextForLLM', () => {
   })
 
   it('ne mute pas l\'objet d\'entrée', () => {
-    const input = { email: 'a@b.fr' }
+    const input = { email: 'a@b.example' }
     sanitizeContextForLLM(input)
-    expect(input.email).toBe('a@b.fr')
+    expect(input.email).toBe('a@b.example')
   })
 
   it('résiste aux objets cycliques (anti boucle infinie)', () => {
@@ -115,10 +115,10 @@ describe('sanitizeContextForLLM', () => {
 
 describe('resolveSanitizedToken', () => {
   it('réinjecte la valeur originale à partir du token', () => {
-    const { sanitized, tokenMap } = sanitizeContextForLLM({ email: 'a@b.fr' })
+    const { sanitized, tokenMap } = sanitizeContextForLLM({ email: 'a@b.example' })
     const token = sanitized.email as string
     const real = resolveSanitizedToken(token, tokenMap)
-    expect(real).toBe('a@b.fr')
+    expect(real).toBe('a@b.example')
   })
 
   it('retourne null si le token exact est inconnu', () => {
@@ -127,17 +127,17 @@ describe('resolveSanitizedToken', () => {
   })
 
   it('remplace tous les tokens présents dans une string LLM-générée', () => {
-    const { sanitized, tokenMap } = sanitizeContextForLLM({ email: 'a@b.fr' })
+    const { sanitized, tokenMap } = sanitizeContextForLLM({ email: 'a@b.example' })
     const token = sanitized.email as string
     const llmOutput = `Contacter ${token} pour confirmer.`
     const real = resolveSanitizedToken(llmOutput, tokenMap)
-    expect(real).toBe('Contacter a@b.fr pour confirmer.')
+    expect(real).toBe('Contacter a@b.example pour confirmer.')
   })
 
   it('laisse intact les tokens inconnus dans une string (pas null)', () => {
-    const tokenMap = new Map<string, string>([['<email:aaaaaaaa>', 'real@x.fr']])
+    const tokenMap = new Map<string, string>([['<email:aaaaaaaa>', 'real@example.com']])
     const out = resolveSanitizedToken('A <email:aaaaaaaa> B <email:bbbbbbbb> C', tokenMap)
-    expect(out).toBe('A real@x.fr B <email:bbbbbbbb> C')
+    expect(out).toBe('A real@example.com B <email:bbbbbbbb> C')
   })
 })
 
@@ -148,10 +148,10 @@ describe('sanitizeContextForLLM — bornes et types masqués', () => {
   })
 
   it('option types : seuls les types demandés sont masqués (analyse de devis)', () => {
-    const texte = 'Fourniture et pose 25 chemin de câble : 25 ml x 18,00 € HT — contact@exemple.fr'
+    const texte = 'Fourniture et pose 25 chemin de câble : 25 ml x 18,00 € HT — contact@example.com'
     const { sanitized } = sanitizeContextForLLM({ texte }, { types: ['email', 'phone', 'iban'] })
     expect(sanitized.texte).toContain('25 chemin de câble : 25 ml x 18,00 € HT')
-    expect(sanitized.texte).not.toContain('contact@exemple.fr')
+    expect(sanitized.texte).not.toContain('contact@example.com')
     // Sans option : l’indice d’adresse reste actif (comportement par défaut inchangé).
     expect(sanitizeContextForLLM({ texte }).sanitized.texte).toMatch(/<address:/)
   })

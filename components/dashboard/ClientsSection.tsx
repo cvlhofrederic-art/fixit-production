@@ -423,7 +423,7 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
                   </div>
                   <div className="v5-fg">
                     <label className="v5-fl">{t('proDash.clients.email')}</label>
-                    <input type="email" value={clientForm.email} onChange={e => setClientForm(prev => ({ ...prev, email: e.target.value }))} placeholder="contact@exemple.fr" className="v5-fi" />
+                    <input type="email" value={clientForm.email} onChange={e => setClientForm(prev => ({ ...prev, email: e.target.value }))} placeholder="contact@example.com" className="v5-fi" />
                   </div>
                 </div>
                 {/* SIRET pour tous les clients B2B (syndic, société, conciergerie, etc.) */}
@@ -786,7 +786,7 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
                     type="email"
                     value={clientForm.email}
                     onChange={e => setClientForm(prev => ({ ...prev, email: e.target.value }))}
-                    placeholder="contact@exemple.fr"
+                    placeholder="contact@example.com"
                     className="v22-form-input"
                     style={{ width: '100%' }}
                   />

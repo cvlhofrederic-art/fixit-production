@@ -11,7 +11,7 @@ async function seed() {
   // ── 1. Compte client test ─────────────────────────────────────────
   console.log('1️⃣  Criação da conta cliente Ana Ferreira...')
   const { data: clientAuth, error: clientError } = await supabase.auth.admin.createUser({
-    email: 'ana.ferreira.teste@gmail.com',
+    email: 'ana.ferreira.teste@example.com',
     password: 'ChangeMe123!',
     email_confirm: true,
     user_metadata: {
@@ -47,7 +47,7 @@ async function seed() {
   // ── 3. Compte artisan test ────────────────────────────────────────
   console.log('\n3️⃣  Criação da conta artisan Carlos Mendes Jardins...')
   const { data: artisanAuth, error: artisanAuthError } = await supabase.auth.admin.createUser({
-    email: 'carlos.mendes.jardins@gmail.com',
+    email: 'carlos.mendes.jardins@example.com',
     password: 'ChangeMe123!',
     email_confirm: true,
     user_metadata: {
@@ -61,7 +61,7 @@ async function seed() {
     console.error('❌ Erro artisan auth:', artisanAuthError.message)
     // Récupérer si déjà existant
     const { data: users } = await supabase.auth.admin.listUsers()
-    const existing = users?.users?.find(u => u.email === 'carlos.mendes.jardins@gmail.com')
+    const existing = users?.users?.find(u => u.email === 'carlos.mendes.jardins@example.com')
     if (existing) {
       console.log('ℹ️  Utilizador já existe, ID:', existing.id)
       await createArtisanProfile(existing.id, catId)
@@ -295,12 +295,12 @@ async function createArtisanProfile(userId, catId) {
   console.log('='.repeat(60))
   console.log('\n👤 CLIENTE')
   console.log(`   Nome     : Ana Ferreira`)
-  console.log(`   Email    : ana.ferreira.teste@gmail.com`)
+  console.log(`   Email    : ana.ferreira.teste@example.com`)
   console.log(`   Password : ChangeMe123!`)
   console.log(`   Login    : https://fixit-production.vercel.app/pt/auth/login`)
   console.log('\n👷 ARTISAN (PAISAGISTA)')
   console.log(`   Nome     : Carlos Mendes Jardins`)
-  console.log(`   Email    : carlos.mendes.jardins@gmail.com`)
+  console.log(`   Email    : carlos.mendes.jardins@example.com`)
   console.log(`   Password : ChangeMe123!`)
   console.log(`   Cidade   : Porto`)
   console.log(`   Serviços : ${created.length} (poda, abate, relva, sebes, manutenção...)`)

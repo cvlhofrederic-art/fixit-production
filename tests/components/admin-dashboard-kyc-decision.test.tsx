@@ -21,7 +21,7 @@ vi.mock('@/lib/supabase', () => ({
   supabase: {
     auth: {
       refreshSession: vi.fn(async () => ({ data: {}, error: null })),
-      getUser: vi.fn(async () => ({ data: { user: { id: 'id-super-admin', email: 'admin@exemple.fr', app_metadata: { role: 'super_admin' } } } })),
+      getUser: vi.fn(async () => ({ data: { user: { id: 'id-super-admin', email: 'admin@example.com', app_metadata: { role: 'super_admin' } } } })),
       getSession: vi.fn(async () => ({ data: { session: { access_token: 'jeton-admin' } } })),
       signOut: vi.fn(async () => ({ error: null })),
     },
@@ -31,7 +31,7 @@ vi.mock('@/lib/supabase', () => ({
 import AdminDashboardPage from '@/app/(commun)/admin/dashboard/page'
 
 const DOSSIER = {
-  id: '3f2b8c1e-5d4a-4b6f-9e7d-1a2b3c4d5e6f', company_name: 'BÂTIMENT EXEMPLE', email: 'contact@exemple.fr',
+  id: '3f2b8c1e-5d4a-4b6f-9e7d-1a2b3c4d5e6f', company_name: 'BÂTIMENT EXEMPLE', email: 'contact@example.com',
   kyc_status: 'pending', kyc_market: 'fr_btp', kyc_score: null, kyc_checks: null, kbis_url: null, id_document_url: null,
 }
 
