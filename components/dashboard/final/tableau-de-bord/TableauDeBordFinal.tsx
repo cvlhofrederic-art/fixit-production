@@ -7,20 +7,20 @@ import type { ActionRapide, IdActionRapide } from '@/components/dashboard/nouvea
 import { semaineIso } from '@/lib/btp/accueil'
 import type { Facturation } from '@/lib/btp/painel'
 import { useLocale } from '@/lib/i18n/context'
+import { BulleDeFinDeMois, BulleDuMois } from '../commun/BullesDesMois'
 import { Carte } from '../commun/Carte'
-import { EcranFinal, EnTeteEcran, LienEcran, type Aller } from '../commun/EcranFinal'
-import { ABSENT, accorder, compte, euros, INSECABLE, moisDansUnePhrase, nombre, nomDuMois, POINT, pourcent } from '../commun/formats'
+import type { DroitsDuCompte } from '../commun/droits'
+import { EcranFinal, EnLecture, EnTeteEcran, LienEcran, type Aller } from '../commun/EcranFinal'
+import { ABSENT, accorder, compte, euros, INSECABLE, moisEtAnnee, nombre, POINT, pourcent } from '../commun/formats'
 import { Indicateur, RangeeIndicateurs } from '../commun/Indicateurs'
-import { estManque, phraseDuManque, type Manque } from '../commun/manque'
+import { estManque, indicateurAbsent, phraseDuManque, type Manque } from '../commun/manque'
 import type { DonneesMiniGraphique } from '../commun/MiniGraphique'
 import { nomDuRole } from '../commun/roles'
 import ChantiersEnCours from './ChantiersEnCours'
 import GraphiqueFacturation, { titreDuGraphique } from './GraphiqueFacturation'
 import JaugeEncaissement, { titreDeLaJauge } from './JaugeEncaissement'
 import { AlertesChantier, PlanningDeLaSemaine } from './SemaineEtAlertes'
-import {
-  useTableauDeBord, type Collaborateur, type DonneesTableauDeBord, type DroitsDuCompte, type EntreeTableauDeBord,
-} from './useTableauDeBord'
+import { useTableauDeBord, type Collaborateur, type DonneesTableauDeBord, type EntreeTableauDeBord } from './useTableauDeBord'
 
 interface TableauDeBordFinalProps extends Omit<EntreeTableauDeBord, 'isPt'> {
   /** Créations permises à ce compte, celles de la barre du haut ; `lancerAction` en ouvre le formulaire. */
@@ -51,7 +51,7 @@ export default function TableauDeBordFinal({ actions, lancerAction, aller, ...en
   const permises = lectureSeule ? [] : ACTIONS.filter(({ id }) => actions.some((action) => action.id === id))
 
   const societe = artisan.company_name || (isPt ? 'Empresa' : 'Entreprise')
-  const mois = `${moisDansUnePhrase(aujourdhui, isPt)}${isPt ? ' de ' : ' '}${aujourdhui.getFullYear()}`
+  const mois = moisEtAnnee(aujourdhui, isPt).toLowerCase()
   const creerUnDevis = permises.some(({ id }) => id === 'nouveau_devis') && (
     <button type="button" className="btn btn-y" onClick={() => lancerAction('nouveau_devis')}>
       <Plus className="i" aria-hidden="true" />{isPt ? 'Novo orçamento' : 'Nouveau devis'}
@@ -81,7 +81,7 @@ export default function TableauDeBordFinal({ actions, lancerAction, aller, ...en
           )}
         </>
       ) : (
-        <div className="card"><p className="vazio" role="status">{isPt ? 'A carregar…' : 'Chargement…'}</p></div>
+        <EnLecture />
       )}
     </EcranFinal>
   )
@@ -142,29 +142,28 @@ interface BlocProps {
 
 function Indicateurs({ donnees, lien, isPt }: Readonly<BlocProps>) {
   const { series, chantiers, chantiersAffectes, valeur, marge, collaborateurs } = donnees
-  const sans = (manque: Manque) => ({ valeur: ABSENT, absent: true, legende: phraseDuManque(manque, isPt) })
   const dernier = series.mois.length - 1
 
   return (
     <RangeeIndicateurs libelle={isPt ? 'Indicadores' : 'Indicateurs'}>
       <Indicateur
         icone={HardHat} libelle={isPt ? 'Obras ativas' : 'Chantiers actifs'} lien={lien('chantiers')}
-        {...(estManque(chantiers) ? sans(chantiers) : {
+        {...(estManque(chantiers) ? indicateurAbsent(chantiers, isPt) : {
           valeur: nombre(chantiers.actifs), legende: resteDesChantiers(chantiers, chantiersAffectes, isPt),
           graphique: { type: 'barres', valeurs: series.actifs, enCours: dernier, bulle: (i) => <BulleDesActifs mois={series.mois[i]} actifs={series.actifs[i]} isPt={isPt} /> },
         })}
       />
       <Indicateur
         icone={Receipt} libelle={isPt ? 'Faturação total das obras' : 'CA total des chantiers'} lien={lien('compta_btp')}
-        {...(estManque(valeur) ? sans(valeur) : totalDesChantiers(valeur, series, isPt))}
+        {...(estManque(valeur) ? indicateurAbsent(valeur, isPt) : totalDesChantiers(valeur, series, isPt))}
       />
       <Indicateur
         icone={Percent} libelle={isPt ? 'Margem média' : 'Marge moyenne'} lien={lien('rentabilite')}
-        {...(estManque(marge) ? sans(marge) : margeMoyenne(marge, isPt))}
+        {...(estManque(marge) ? indicateurAbsent(marge, isPt) : margeMoyenne(marge, isPt))}
       />
       <Indicateur
         icone={Users} libelle={isPt ? 'Colaboradores' : 'Collaborateurs'} lien={lien('equipes')}
-        {...(estManque(collaborateurs) ? sans(collaborateurs) : {
+        {...(estManque(collaborateurs) ? indicateurAbsent(collaborateurs, isPt) : {
           valeur: nombre(collaborateurs.length), legende: chefsEtOuvriers(collaborateurs, isPt),
           graphique: {
             type: 'pastilles',
@@ -186,12 +185,9 @@ function resteDesChantiers({ actifs, enAttente, total }: Exclude<DonneesTableauD
 
 /** Montant de tous les chantiers, part des acomptes, et montant à la fin de chaque mois. */
 function totalDesChantiers({ total, acomptes }: Exclude<DonneesTableauDeBord['valeur'], Manque>, { mois, valeur }: DonneesTableauDeBord['series'], isPt: boolean) {
-  const [avant, fin] = isPt ? ['Adiantamentos:', `Fim${INSECABLE}de`] : [`Acomptes${INSECABLE}:`, 'Fin']
   return {
-    valeur: euros(total), legende: `${avant} ${acomptes > 0 ? euros(acomptes) : ABSENT}`,
-    graphique: {
-      type: 'courbe', valeurs: valeur, bulle: (i: number) => <>{fin}{INSECABLE}{moisDansUnePhrase(mois[i], isPt)}{POINT}<b>{euros(valeur[i])}</b></>,
-    },
+    valeur: euros(total), legende: `${isPt ? 'Adiantamentos:' : `Acomptes${INSECABLE}:`} ${acomptes > 0 ? euros(acomptes) : ABSENT}`,
+    graphique: { type: 'courbe', valeurs: valeur, bulle: (i: number) => <BulleDeFinDeMois mois={mois[i]} valeur={euros(valeur[i])} /> },
   } as const
 }
 
@@ -204,7 +200,7 @@ function chefsEtOuvriers(collaborateurs: readonly Collaborateur[], isPt: boolean
 
 function BulleDesActifs({ mois, actifs, isPt }: Readonly<{ mois: Date; actifs: number; isPt: boolean }>) {
   const [un, plusieurs] = isPt ? ['ativa', 'ativas'] : ['actif', 'actifs']
-  return <>{nomDuMois(mois, isPt)}{POINT}<b>{actifs}</b>{INSECABLE}{accorder(actifs, un, plusieurs, isPt)}</>
+  return <BulleDuMois mois={mois} valeur={nombre(actifs)}>{INSECABLE}{accorder(actifs, un, plusieurs, isPt)}</BulleDuMois>
 }
 
 function margeMoyenne({ moyenne, objectif }: Exclude<DonneesTableauDeBord['marge'], Manque>, isPt: boolean) {

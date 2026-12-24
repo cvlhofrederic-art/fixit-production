@@ -68,6 +68,12 @@ export function EnTeteEcran({ titre, sousTitre, rubrique, aller, lectureSeule = 
   )
 }
 
+/** À la place des blocs d'un écran, le temps de lire leurs données. */
+export function EnLecture() {
+  const isPt = useLocale() === 'pt'
+  return <div className="card"><p className="vazio" role="status">{isPt ? 'A carregar…' : 'Chargement…'}</p></div>
+}
+
 interface EcranFinalProps {
   /** Les blocs de l'écran sont affichés avec leurs vraies données : leur entrée peut jouer. */
   pret?: boolean

@@ -168,6 +168,9 @@ const tournerIcone = (element: Element | null, retard: number) =>
   animer(element, [{ transform: 'scale(0) rotate(-40deg)' }, { transform: 'none' }], { delay: retard, duration: 560, easing: RESSORT })
 export const glisser = (element: Element | null, retard: number, x: number, duree = 520) =>
   animer(element, [{ opacity: 0, transform: `translate(${x}px,0)` }, { opacity: 1, transform: 'none' }], { delay: retard, duration: duree })
+/** Une barre monte de sa base, dépasse un peu sa hauteur, puis s'y pose. */
+export const monter = (barre: Element | null, retard: number) =>
+  animer(barre, [{ transform: 'scaleY(0)' }, { transform: 'scaleY(1.04)', offset: 0.72 }, { transform: 'scaleY(1)' }], { delay: retard, duration: 760 })
 const remplir = (element: HTMLElement, retard: number) => {
   if (element.style.width) animer(element, [{ width: '0%' }, { width: element.style.width }], { delay: retard, duration: 1050 })
 }

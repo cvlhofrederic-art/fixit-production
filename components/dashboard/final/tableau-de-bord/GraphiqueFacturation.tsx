@@ -1,13 +1,14 @@
 'use client'
 
-import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { TrendingDown, TrendingUp } from 'lucide-react'
 import type { SeriesDuPainel } from '@/lib/btp/painel'
 import { useLocale } from '@/lib/i18n/context'
 import { Carte } from '../commun/Carte'
 import { classes } from '../commun/classes'
 import { euros, moisCourt, moisDansUnePhrase, nombre, nomDuMois } from '../commun/formats'
-import { adoucir, animer, derouler, RESSORT, SYMETRIQUE } from '../commun/mouvement'
+import { useInfobulleACote } from '../commun/infobulle'
+import { adoucir, animer, derouler, monter, RESSORT, SYMETRIQUE } from '../commun/mouvement'
 import { mouvementReduit } from '../commun/pastille'
 import { Onglets } from '../commun/Onglets'
 import { useSurvol } from '../commun/survol'
@@ -74,8 +75,7 @@ function useTaille(element: RefObject<HTMLElement | null>): { largeur: number; h
 
 /** Barres, courbe, point du mois en cours et évolution : dans cet ordre, avec la carte. */
 function entrer(carte: HTMLElement, retard: number): void {
-  carte.querySelectorAll('.ax-bar').forEach((barre, i) =>
-    animer(barre, [{ transform: 'scaleY(0)' }, { transform: 'scaleY(1.04)', offset: 0.72 }, { transform: 'scaleY(1)' }], { delay: retard + i * 65, duration: 760 }))
+  carte.querySelectorAll('.ax-bar').forEach((barre, i) => monter(barre, retard + i * 65))
   // La courbe compte pour une longueur de 1 (`pathLength`) : son tracé, qui attend la largeur de la carte, arrive juste après.
   animer(carte.querySelector('.ax-svg .ln'), [{ strokeDasharray: '1 1', strokeDashoffset: 1 }, { strokeDasharray: '1 1', strokeDashoffset: 0 }], {
     delay: retard + 420, duration: 1100, easing: SYMETRIQUE,
@@ -87,17 +87,6 @@ function entrer(carte: HTMLElement, retard: number): void {
 const DEBORD = { gauche: 50, droite: 16 }
 /** Largeur d'un mois, en pixels, sous laquelle les noms se touchent : un sur deux s'écrit alors. */
 const MOIS_ETROIT = 32
-
-/** Mois où mène une touche : le voisin de celui qui est montré, sinon le premier venu de ce côté, ou l'un des deux bouts. */
-function moisVise(touche: string, montre: number | null, dernier: number): number | null {
-  switch (touche) {
-    case 'ArrowRight': return montre === null ? 0 : Math.min(dernier, montre + 1)
-    case 'ArrowLeft': return montre === null ? dernier : Math.max(0, montre - 1)
-    case 'Home': return 0
-    case 'End': return dernier
-    default: return null
-  }
-}
 
 /** Facturé du mois en cours, comparé au mois d'avant ; rien si le mois d'avant est vide. */
 function Evolution({ series: { mois, facture }, isPt }: Readonly<{ series: SeriesDuPainel; isPt: boolean }>) {
@@ -140,8 +129,6 @@ export default function GraphiqueFacturation({ series }: Readonly<{ series: Seri
   const [passage, setPassage] = useState<Trace | null>(null)
   const carte = useRef<HTMLElement>(null)
   const zone = useRef<HTMLDivElement>(null)
-  const infobulle = useRef<HTMLDivElement>(null)
-  const infobulleVisible = useRef(false)
   const dernierPassage = useRef(0)
   const { largeur, hauteur } = useTaille(zone)
 
@@ -169,35 +156,14 @@ export default function GraphiqueFacturation({ series }: Readonly<{ series: Seri
 
   // Mois en cours : le dernier.
   const dernier = mois.length - 1
-  const { rang, visible, montrer, cacher, gestes } = useSurvol(mois.length, (e) => {
+  const { rang, visible, cacher, auClavier, gestes } = useSurvol(mois.length, (e) => {
     const bords = e.currentTarget.getBoundingClientRect()
     return Math.min(dernier, Math.max(0, Math.floor(((e.clientX - bords.left) / bords.width) * mois.length)))
   })
-  const auClavier = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'Escape') cacher()
-    const vise = moisVise(e.key, visible ? rang : null, dernier)
-    if (vise === null || e.altKey || e.ctrlKey || e.metaKey) return
-    e.preventDefault()
-    montrer(vise)
-  }
-
   const colonne = largeur / mois.length
-  // L'infobulle se place à droite du mois montré, à gauche s'il n'y a plus la place ; elle glisse d'un mois à l'autre.
-  useLayoutEffect(() => {
-    const bulle = infobulle.current
-    const apparait = !infobulleVisible.current
-    infobulleVisible.current = visible
-    if (!bulle || !visible || !largeur) return
-    const [aDroite, aGauche] = [(rang + 1) * colonne + 2, rang * colonne - bulle.offsetWidth - 2]
-    const tientADroite = aDroite + bulle.offsetWidth <= largeur + DEBORD.droite
-    const voulue = tientADroite || aGauche < -DEBORD.gauche ? aDroite : aGauche
-    const place = Math.min(largeur + DEBORD.droite - bulle.offsetWidth, Math.max(-DEBORD.gauche, voulue))
-    if (apparait) bulle.style.transition = 'opacity .14s'
-    bulle.style.transform = `translate(${place.toFixed(1)}px, 8px)`
-    if (!apparait) return
-    bulle.getBoundingClientRect()
-    bulle.style.transition = ''
-  }, [rang, visible, largeur, colonne, vue])
+  const infobulle = useInfobulleACote({
+    visible, debord: DEBORD, haut: 8, mesurer: () => ({ gauche: rang * colonne, droite: (rang + 1) * colonne, largeur }),
+  })
 
   const hauteurDe = (valeur: number): number => (Math.max(0, valeur) / trace.maximum) * hauteur
   const points = trace.encaisse.map((valeur, i) => [(i + 0.5) * colonne, hauteur - hauteurDe(valeur)] as const)

@@ -12,41 +12,26 @@ import { chiffrerEmployes, type EmployeChiffre, type FicheEmploye } from '@/lib/
 import type { PaysObra } from '@/lib/btp/jours-feries'
 import { numerosDesObras } from '@/lib/btp/numero-obra'
 import {
-  acomptesFactures, facturationDuPainel, semaineEnCours, seriesDuPainel, valeurDesObras,
+  acomptesFactures, semaineEnCours, seriesDuPainel, valeurDesObras,
   type EvenementSemaine, type Facturation, type FacturePainel, type SeriesDuPainel,
 } from '@/lib/btp/painel'
 import { paysFicheBtp } from '@/lib/btp/pays-societe'
 import { lireAgendasMasques, rappelsDuJour } from '@/lib/btp/rappels-agenda'
-import { estSousCompteSociete } from '@/lib/documents/identite-documents'
 import { fetchAuthentifie } from '@/lib/fetch-authentifie'
 import { signalerChargementImpossible, useBTPData, useBTPSettings, type BTPSettings } from '@/lib/hooks/use-btp-data'
-import type { Artisan, Booking, SavedDocument } from '@/lib/types'
+import type { Artisan, Booking } from '@/lib/types'
+import type { DroitsDuCompte } from '../commun/droits'
 import { donneeOuManque, type Manque } from '../commun/manque'
+import { useFacturation, usePatienceEpuisee, type EntreeFacturation } from '../commun/useFacturation'
 import { alertesDuTableauDeBord, clientOuPrestation, type LigneAlerte } from './alertes'
 
-/** Ce que le compte connecté peut faire (matrice des droits de la société). */
-export interface DroitsDuCompte {
-  /** Cet écran s'ouvre pour ce compte. */
-  ouvre: (ecran: string) => boolean
-  /**
-   * Ce compte modifie ce module. Le serveur ne rend la liste entière d'un module qu'à lui : avec un droit en lecture
-   * seule, il n'en rend qu'une partie, sans montant ni client, ou rien (lib/btp/perimetre-compte.ts). Un total serait faux.
-   */
-  modifie: (module: string) => boolean
-}
-
-export interface EntreeTableauDeBord {
-  artisan: Artisan
+export interface EntreeTableauDeBord extends EntreeFacturation {
   isPt: boolean
   /** Réservations des clients : toutes, puis celles qui attendent une réponse. */
   reservations: Booking[]
   demandes: Booking[]
   lectureReservations: EtatLecture
   relireReservations: () => void
-  /** Devis et factures chargés par la page, brouillons compris. */
-  documents: SavedDocument[]
-  lectureDocuments: EtatLecture
-  relireDocuments: () => void
   messagesNonLus: number
   /** Noms de ceux qui ont écrit ces messages. */
   expediteurs: readonly string[]
@@ -98,8 +83,6 @@ export interface DonneesTableauDeBord {
 
 const LIGNES_AFFICHEES = { chantiers: 5, semaine: 6 }
 const AUCUNE_RESERVATION: Booking[] = []
-/** Passé ce délai, l'écran s'ouvre avec ce qui est lu ; le reste se dit « non chargé », puis arrive. */
-const PATIENCE = 8000
 
 // ── Lectures propres à cet écran ─────────────────────────────────────────────
 
@@ -186,16 +169,6 @@ function useEmployesChiffres(cle: string | null, reglages: BTPSettings, reglages
   return { valeur: chiffres?.employes ?? null, repondu: fiches.repondu && reglagesLus && (lues === null || chiffres !== null) }
 }
 
-/** Vrai une fois `PATIENCE` écoulée. */
-function usePatienceEpuisee(): boolean {
-  const [epuisee, setEpuisee] = useState(false)
-  useEffect(() => {
-    const minuteur = setTimeout(() => setEpuisee(true), PATIENCE)
-    return () => clearTimeout(minuteur)
-  }, [])
-  return epuisee
-}
-
 /** Agenda de la société sur deux semaines : celle affichée, et de quoi couvrir un rappel posé une semaine avant. */
 function useAgenda(cle: string | null, lundi: string): Lecture<ContexteAgenda> {
   const lire = useCallback(async () => {
@@ -235,23 +208,6 @@ function useMarge(artisan: Artisan, permise: boolean, { obras, depenses, lues }:
     return marges.length === 0 ? null : marges.reduce((somme, m) => somme + m, 0) / marges.length
   }, [calculable, chantiers, getRenta])
   return { marge: donneeOuManque(permise, lue, { moyenne, objectif: reglages.objectif_marge_pct || OBJECTIF_PAR_DEFAUT }), repondu: !pointages.loading && employes.repondu }
-}
-
-/**
- * Facturation, d'après les devis et factures lus par la page. La copie gardée par ce navigateur peut être incomplète : elle
- * ne sert que si la base ne répond pas, et un message le dit. Un compte invité n'y garde que ses propres documents, et la
- * page lui donne elle-même la raison d'un refus.
- */
-function useFacturation({ artisan, documents, lectureDocuments, relireDocuments }: EntreeTableauDeBord, patienceEpuisee: boolean) {
-  const facturation = useMemo(() => facturationDuPainel(documents as FacturePainel[]), [documents])
-  const lecture = useLectureDeLEcran(lectureDocuments, relireDocuments)
-  const sansReponse = lecture === 'en échec' || (lecture === 'en cours' && patienceEpuisee)
-  const surLaCopie = sansReponse && !estSousCompteSociete(artisan)
-  useEffect(() => { if (surLaCopie) signalerChargementImpossible() }, [surLaCopie])
-  return {
-    facturation, repondu: lecture !== 'en cours',
-    lues: lecture === 'faite' || (surLaCopie && facturation.factures.length > 0),
-  }
 }
 
 // ── Calculs de l'écran ───────────────────────────────────────────────────────

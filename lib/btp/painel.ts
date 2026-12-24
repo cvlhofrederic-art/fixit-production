@@ -24,6 +24,7 @@ export interface FacturePainel extends DocumentDeChantier {
   id?: string
   client_name?: string
   client?: string
+  docTitle?: string
   /** Jour du document (AAAA-MM-JJ). */
   docDate?: string
   /** Délai (« 30 jours fin de mois ») ou jour de paiement, comme sur le PDF. */
@@ -48,6 +49,11 @@ export interface Mouvement {
   montantHT: number
 }
 
+/** Argent reçu, ou rendu (montant négatif), et le document qui le porte : facture, acompte ou avoir. */
+export interface Paiement extends Mouvement {
+  document: FacturePainel
+}
+
 export interface FactureOuverte {
   facture: FacturePainel
   client: string
@@ -67,16 +73,25 @@ export interface Facturation {
   /** Factures à encaisser, la plus grosse d'abord. */
   ouvertes: FactureOuverte[]
   factures: Mouvement[]
-  paiements: Mouvement[]
+  paiements: Paiement[]
 }
 
-const somme = (montants: readonly number[]): number => montants.reduce((s, m) => s + Math.round(m * 100), 0) / 100
+/** Total de montants, au centime près. */
+export const somme = (montants: readonly number[]): number => montants.reduce((s, m) => s + Math.round(m * 100), 0) / 100
 
-/** Jour lisible d'un champ de document ; un horodatage est ramené à son jour. */
-function jourDe(valeur: unknown): string | null {
+/** Jour lisible d'un champ ; un horodatage est ramené à son jour. */
+export function jourDe(valeur: unknown): string | null {
   const jour = typeof valeur === 'string' ? valeur.slice(0, 10) : ''
   return dateValide(jour) ? jour : null
 }
+
+/** Nom du client d'un document, vide s'il n'en porte pas. */
+export const clientDe = (doc: FacturePainel): string => doc.clientName || doc.client_name || doc.client || ''
+
+/** Écrit devant le titre par la création d'un acompte ou d'une facture de solde : « Acompte n° 1 sur 2 (30 %) — ». */
+const DEVANT_LE_TITRE = /^(?:Acompte|Adiantamento|Facture de solde|Fatura de saldo)[^—]*—\s*/
+/** Les travaux que nomme le titre d'un document, vide s'il n'en a pas. */
+export const travauxDe = ({ docTitle }: FacturePainel): string => (docTitle ?? '').replace(DEVANT_LE_TITRE, '').trim()
 
 /** Échéance d'un document : la règle du PDF (délai de paiement, 30 jours par défaut), en jours locaux. */
 function echeanceDe(doc: FacturePainel): Date | null {
@@ -125,7 +140,7 @@ function facturesOuvertes(emis: readonly FacturePainel[], { enAttente, encaissem
     const echeances = attendus.map(echeanceDe).filter(d => d !== null)
     ouvertes.push({
       facture: document,
-      client: document.clientName || document.client_name || document.client || '',
+      client: clientDe(document),
       reste,
       echeance: echeances.length === 0 ? null : new Date(Math.min(...echeances.map(d => d.getTime()))),
     })
@@ -134,23 +149,23 @@ function facturesOuvertes(emis: readonly FacturePainel[], { enAttente, encaissem
 }
 
 /** Argent reçu que des avoirs obligent à rendre : un encaissement en moins au jour de chaque avoir, jamais avant le paiement (`recuLe`). */
-function argentARendre(avoirs: readonly FacturePainel[], montant: number, recuLe = ''): Mouvement[] {
-  const retraits: Mouvement[] = []
+function argentARendre(avoirs: readonly FacturePainel[], montant: number, recuLe = ''): Paiement[] {
+  const retraits: Paiement[] = []
   let restant = round2(montant)
   for (const avoir of avoirs) {
     const part = Math.min(restant, -round2(docRevenueHT(avoir)))
     if (part <= 0) continue
     const jour = jourDuPaiement(avoir) ?? ''
-    retraits.push({ jour: (jour > recuLe ? jour : recuLe) || null, montantHT: -part })
+    retraits.push({ jour: (jour > recuLe ? jour : recuLe) || null, montantHT: -part, document: avoir })
     restant = round2(restant - part)
   }
   return retraits
 }
 
 /** Encaissements, moins l'argent que les avoirs d'une même facture obligent à rendre : son reste ne pouvait pas tout absorber. */
-function paiementsNets(emis: readonly FacturePainel[], chiffres: ChiffresDesFactures<FacturePainel>, ouvertes: readonly FactureOuverte[]): Mouvement[] {
+function paiementsNets(emis: readonly FacturePainel[], chiffres: ChiffresDesFactures<FacturePainel>, ouvertes: readonly FactureOuverte[]): Paiement[] {
   const recus = chiffres.encaissements.filter(e => !estAvoir(e.document))
-  const paiements: Mouvement[] = recus.map(e => ({ jour: jourDuPaiement(e.document), montantHT: e.montantHT }))
+  const paiements: Paiement[] = recus.map(e => ({ jour: jourDuPaiement(e.document), montantHT: e.montantHT, document: e.document }))
   // Un acompte émis sur une facture compte avec elle, comme un avoir.
   const surFacture = new Set([...acomptesSurFacture(emis).values()].flat())
   const dossierDe = (doc: FacturePainel): string => (estAvoir(doc) || surFacture.has(doc) ? parentDe(doc) : numeroDe(doc))
@@ -198,7 +213,8 @@ export function facturationDuPainel(documents: ReadonlyArray<FacturePainel | nul
 export const douzeDerniersMois = (maintenant: Date): Date[] =>
   Array.from({ length: 12 }, (_, i) => new Date(maintenant.getFullYear(), maintenant.getMonth() - 11 + i, 1))
 
-const moisSuivant = (mois: Date): Date => new Date(mois.getFullYear(), mois.getMonth() + 1, 1)
+/** Premier jour du mois suivant : ce qui le précède est arrivé avant la fin du mois. */
+export const moisSuivant = (mois: Date): Date => new Date(mois.getFullYear(), mois.getMonth() + 1, 1)
 
 /** Total des mouvements de chaque mois. */
 export function totauxParMois(mouvements: readonly Mouvement[], mois: readonly Date[]): number[] {
@@ -208,32 +224,37 @@ export function totauxParMois(mouvements: readonly Mouvement[], mois: readonly D
   })
 }
 
-export interface SeriesDuPainel {
+export interface SeriesDesFactures {
   mois: Date[]
   facture: number[]
   encaisse: number[]
+}
+
+/** Facturé et encaissé par mois, depuis le premier mois facturé ou encaissé des douze derniers, et sur six mois au moins. */
+export function seriesDesFactures(facturation: Pick<Facturation, 'factures' | 'paiements'>, maintenant: Date): SeriesDesFactures {
+  const mois = douzeDerniersMois(maintenant)
+  const facture = totauxParMois(facturation.factures, mois)
+  const encaisse = totauxParMois(facturation.paiements, mois)
+  const premier = Math.min(6, Math.max(0, facture.findIndex((v, i) => v !== 0 || encaisse[i] !== 0)))
+  return { mois: mois.slice(premier), facture: facture.slice(premier), encaisse: encaisse.slice(premier) }
+}
+
+export interface SeriesDuPainel extends SeriesDesFactures {
   /** Chantiers actifs de chaque mois ; le dernier est le compte d'aujourd'hui. */
   actifs: number[]
   /** Valeur des chantiers commencés à la fin de chaque mois ; le dernier est le total d'aujourd'hui. */
   valeur: number[]
 }
 
-/**
- * Séries mensuelles des graphiques, depuis le premier mois facturé ou encaissé des douze derniers, et sur six mois au
- * moins. `valeurs` : ce que vaut chaque chantier (valeurDesObras).
- */
+/** Séries mensuelles des graphiques du tableau de bord. `valeurs` : ce que vaut chaque chantier (valeurDesObras). */
 export function seriesDuPainel(
   facturation: Pick<Facturation, 'factures' | 'paiements'>,
   obras: readonly ObraDuPainel[],
   valeurs: ReadonlyMap<string, number>,
   maintenant: Date,
 ): SeriesDuPainel {
-  const annee = douzeDerniersMois(maintenant)
-  const factureAnnee = totauxParMois(facturation.factures, annee)
-  const encaisseAnnee = totauxParMois(facturation.paiements, annee)
-  const premier = Math.min(6, Math.max(0, factureAnnee.findIndex((v, i) => v !== 0 || encaisseAnnee[i] !== 0)))
-  const mois = annee.slice(premier)
-
+  const series = seriesDesFactures(facturation, maintenant)
+  const { mois } = series
   const comptees = obras.filter(o => o.statut !== 'Annulé')
   const commencee = (o: ObraDuPainel, m: Date) => Boolean(o.dateDebut) && String(o.dateDebut) < cleDate(moisSuivant(m))
   // Un chantier en cours l'est depuis son début, même au-delà de sa date de fin ; un chantier en attente n'a pas commencé.
@@ -241,9 +262,7 @@ export function seriesDuPainel(
     && (o.statut === 'En cours' || (o.statut !== 'En attente' && String(o.dateFin || '') >= cleDate(m)))
   const enCeMoment = (i: number) => i === mois.length - 1
   return {
-    mois,
-    facture: factureAnnee.slice(premier),
-    encaisse: encaisseAnnee.slice(premier),
+    ...series,
     actifs: mois.map((m, i) => comptees.filter(o => (enCeMoment(i) ? o.statut === 'En cours' : active(o, m))).length),
     valeur: mois.map((m, i) => somme(comptees.filter(o => enCeMoment(i) || commencee(o, m)).map(o => valeurs.get(o.id) ?? 0))),
   }

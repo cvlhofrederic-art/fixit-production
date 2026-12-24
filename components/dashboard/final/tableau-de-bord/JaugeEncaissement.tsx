@@ -6,6 +6,7 @@ import { useLocale } from '@/lib/i18n/context'
 import { Carte } from '../commun/Carte'
 import { classes } from '../commun/classes'
 import { LienEcran, type Aller } from '../commun/EcranFinal'
+import { niveauDEncaissement } from '../commun/encaissement'
 import { Echeance, urgenceDe } from '../commun/Etiquettes'
 import { compte, euros, jourMois, joursEntre, pourcent } from '../commun/formats'
 import { animer, compter, RESSORT } from '../commun/mouvement'
@@ -27,18 +28,7 @@ const FACTURES_AFFICHEES = 4
 
 const COULEURS_DES_URGENCES = { late: COULEURS.r, soon: COULEURS.a, mid: COULEURS.y, ok: COULEURS.g }
 
-/** Ce que vaut un taux d'encaissement : la couleur de l'arc, le mot de la pastille et son fond, vert (`ax-pill`) ou rouge (`down`). */
-interface Niveau {
-  couleur: string
-  mot: [pt: string, fr: string]
-  bon: boolean
-}
-
-function niveauDe(taux: number): Niveau {
-  if (taux >= 80) return { couleur: COULEURS.g, mot: ['Bom', 'Bon'], bon: true }
-  if (taux >= 60) return { couleur: COULEURS.a, mot: ['Médio', 'Moyen'], bon: false }
-  return { couleur: COULEURS.r, mot: ['Baixo', 'Faible'], bon: false }
-}
+const COULEURS_DES_NIVEAUX = { ok: COULEURS.g, warn: COULEURS.a, bad: COULEURS.r }
 
 /** Les traits s'allument l'un après l'autre, les montants comptent, puis les factures arrivent. */
 function entrer(carte: HTMLElement, retard: number): void {
@@ -80,9 +70,9 @@ export default function JaugeEncaissement({ facturation, aujourdhui, vers, aller
   useEntree(carte, entrer)
 
   const taux = facturation.taux ?? 0
-  const { couleur, mot, bon } = niveauDe(taux)
+  const { ton, pt, fr } = niveauDEncaissement(taux)
   const allumes = Math.round((taux / 100) * TRAITS.length)
-  const style: CSSProperties & { '--gz': string } = { '--gz': couleur }
+  const style: CSSProperties & { '--gz': string } = { '--gz': COULEURS_DES_NIVEAUX[ton] }
 
   const ligne = ({ facture, client, reste, echeance }: FactureOuverte, i: number) => {
     const jours = echeance ? joursEntre(aujourdhui, echeance) : null
@@ -101,7 +91,7 @@ export default function JaugeEncaissement({ facturation, aujourdhui, vers, aller
   return (
     <Carte
       titre={titreDeLaJauge(isPt)} fort sousTitre={isPt ? 'Todas as faturas emitidas' : 'Toutes les factures émises'}
-      droite={<span className={classes('ax-pill', !bon && 'down')}>{isPt ? mot[0] : mot[1]}</span>}
+      droite={<span className={classes('ax-pill', ton !== 'ok' && 'down')}>{isPt ? pt : fr}</span>}
       className="ax-gauge" style={style} ref={carte}
     >
       <div className="ax-gz">
