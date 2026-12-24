@@ -96,7 +96,7 @@
     {
       "cidade": "marco-de-canaveses",
       "pagina": "/pt/cidade/marco-de-canaveses/",
-      "antes": "Indústria do mobiliário e da madeira (Marco integra o eixo Paredes–Penafiel–Marco)",
+      "antes": "Indústria do mobiliário e madeira (Marco integra o eixo Paredes–Penafiel–Marco)",
       "agora": "Setor da pedra, metalomecânica, construção civil, indústria têxtil",
       "porque": "Le meuble et le bois sont marginaux à Marco : en 2022, l'INE compte 64 personnes dans la fabrication de meubles et 93 dans le bois, sur 3 770 dans l'industrie manufacturière (6 457 dans le meuble à Paredes).",
       "fontes": [
@@ -454,7 +454,7 @@
     {
       "cidade": "amarante",
       "pagina": "/pt/cidade/amarante/",
-      "antes": "Vila Chã do Marão | Zona alta junto à Serra do Marão (acima dos 800 m), com invernos rigorosos",
+      "antes": "Vila Chã do Marão | Zona alta junto à Serra do Marão (acima dos 800m), com invernos rigorosos",
       "agora": "Ansiães | Zona alta da Serra do Marão, com invernos rigorosos",
       "porque": "Vila Chã do Marão est basse (318 m au village) ; la freguesia haute du Marão est Ansiães (797 m au village).",
       "fontes": [
@@ -550,7 +550,7 @@
     {
       "cidade": "baiao",
       "pagina": "/pt/cidade/baiao/",
-      "antes": "da Sub-Região do Sousa",
+      "antes": "do Sub-Região do Sousa",
       "agora": "da sub-região de Baião",
       "porque": "Baião a sa propre sous-région, avec Cinfães et Resende. Celle du Sousa réunit Felgueiras, Lousada, Paços de Ferreira, Paredes, Penafiel et une partie de Vizela.",
       "fontes": [
@@ -629,7 +629,7 @@
     {
       "cidade": "baiao",
       "pagina": "/pt/cidade/baiao/",
-      "antes": "junto à Serra da Aboboreira",
+      "antes": "junto à Serra de Aboboreira",
       "agora": "junto à Serra do Marão",
       "porque": "Teixeira est du côté du Marão : le plan municipal place dans cette freguesia le sommet du Marão (Senhora da Serra, 1 416 m). L'Aboboreira est à l'autre bout du concelho, à l'ouest.",
       "fontes": [
@@ -1296,8 +1296,7 @@
       "porque": "Aucun parc industriel trouvé à Campanhã ; la Zona Industrial do Porto est à Ramalde.",
       "fontes": [
         "https://terminais.porto.pt/en/web/terminal-intermodal-de-campanh%C3%A3",
-        "https://eco.sapo.pt/2025/07/23/terminal-de-campanha-no-porto-vai-separar-entradas-e-saidas-e-tera-novo-parque-de-apoio/",
-        "https://porto.pt/en/news/terminal-intermodal-de-campanha-celebrates-one-year-of-activity-with-more-than-five-million-users"
+        "https://eco.sapo.pt/2025/07/23/terminal-de-campanha-no-porto-vai-separar-entradas-e-saidas-e-tera-novo-parque-de-apoio/"
       ]
     },
     {
@@ -1341,8 +1340,7 @@
       "porque": "Le lieu s'appelle Ribeira do Porto (ou Praça da Ribeira) ; aucune source ne le nomme « Ribeira do Douro ». Le classement UNESCO est juste.",
       "fontes": [
         "https://en.wikipedia.org/wiki/Ribeira_Square",
-        "https://www.infopedia.pt/artigos/$ribeira-do-porto",
-        "https://porto.pt/en/news/ribeira-do-porto-elected-as-one-of-the-treasures-of-european-film-culture"
+        "https://www.infopedia.pt/artigos/$ribeira-do-porto"
       ]
     },
     {
@@ -1574,7 +1572,7 @@
       "cidade": "braga",
       "pagina": "/pt/cidade/braga/",
       "antes": "Humidade do Vale do Cávado (média 80 % anual)",
-      "agora": "Humidade elevada (média 80 % anual)",
+      "agora": "Humidade elevada (média anual de 80 %)",
       "porque": "Ces quartiers sont dans la vallée du rio Este, affluent de l'Ave, qui traverse la ville ; le Cávado ne passe qu'au nord du concelho.",
       "fontes": [
         "https://siaia.apambiente.pt/AIADOC/AIA1993/resumo%20n%C3%A3o%20t%C3%A9cnico20181123134430.pdf",
@@ -1609,9 +1607,9 @@
     {
       "cidade": "braga",
       "pagina": "/pt/cidade/braga/",
-      "antes": "Maresia indireta (a 30 km da costa) que afeta",
+      "antes": "Maresia indirecta (a 30 km da costa) que afeta",
       "agora": "Humidade elevada que afeta",
-      "porque": "L'effet du sel marin se limite à quelques centaines de mètres du rivage et décroît très vite vers l'intérieur : à 30 km de la mer, il n'explique pas la corrosion des portails. Ce qui est sourcé à Braga, c'est une humidité élevée.",
+      "porque": "L'effet du sel marin est surtout sensible à quelques centaines de mètres du rivage et décroît vite vers l'intérieur : à 30 km de la mer, rien ne montre qu'il explique la corrosion des portails. Ce qui est sourcé à Braga, c'est une humidité élevée.",
       "fontes": [
         "https://www.osti.gov/biblio/684446",
         "https://www.ipma.pt/bin/file.data/climate-normal/cn_71-00_BRAGA_POSTO_AGRARIO.pdf"
@@ -1620,7 +1618,7 @@
     {
       "cidade": "braga",
       "pagina": "/pt/cidade/braga/",
-      "antes": "Braga (Sé, São João do Souto e São Lázaro)",
+      "antes": "Braga (sé, São João do Souto e São Lázaro)",
       "agora": "Braga (Maximinos, Sé e Cividade)",
       "porque": "Cette freguesia n'existe pas. D'après la DGAL, la Sé appartient à « Braga (Maximinos, Sé e Cividade) » ; São José de São Lázaro et São João do Souto forment une autre freguesia.",
       "fontes": [
@@ -1703,7 +1701,7 @@
     {
       "cidade": "braga",
       "pagina": "/pt/cidade/braga/",
-      "antes": "(BragaParque, NorteShopping vizinho na Senhora da Hora)",
+      "antes": "(BragaParque, NorteShopping vizinho em Senhora da Hora)",
       "agora": "(Braga Parque)",
       "porque": "NorteShopping est à Senhora da Hora, dans le concelho de Matosinhos, à une cinquantaine de kilomètres : il n'est pas voisin et n'appartient pas à l'économie locale de Braga.",
       "fontes": [
@@ -1790,7 +1788,7 @@
     {
       "cidade": "maia",
       "pagina": "/pt/cidade/maia/",
-      "antes": "Maresia atlântica indireta (a 8 km do oceano) que ainda afeta",
+      "antes": "Maresia atlântica indirecta (a 8 km do oceano) que ainda afeta",
       "agora": "Maresia atlântica indireta que ainda afeta",
       "porque": "Aucune source pour ce chiffre. Mesuré sur les limites CAOP : environ 4 km pour Vila Nova da Telha, 6 km pour Moreira, 7 km pour la mairie.",
       "fontes": [
@@ -1899,7 +1897,7 @@
     {
       "cidade": "maia",
       "pagina": "/pt/cidade/maia/",
-      "antes": "comércio a retalho (NorteShopping)",
+      "antes": "comércio retalho (NorteShopping)",
       "agora": "comércio a retalho (MaiaShopping)",
       "porque": "NorteShopping est à Senhora da Hora, concelho de Matosinhos. Le centre commercial de la Maia est MaiaShopping, à Ardegães (Águas Santas).",
       "fontes": [
@@ -1938,7 +1936,6 @@
       "agora": "Tecmaia (Parque de Ciência e Tecnologia da Maia)",
       "porque": "Aucun parc du nom de « Maia BusinessPark » dans les documents municipaux : les zones d’activité citées sont la Zona Industrial da Maia et Tecmaia.",
       "fontes": [
-        "https://www.iasp.ws/our-members/directory/@6007/tecmaia---parque-de-ciência-e-tecnologia-da-maia",
         "https://www.cm-maia.pt/cmmaia/uploads/writer_file/document/14683/20260807_nota_ginasio_tecmaia.pdf",
         "https://www.cm-maia.pt/cmmaia/uploads/writer_file/document/14266/revpmusmaia_fase_i.pdf"
       ]
@@ -2015,6 +2012,19 @@
       "fontes": [
         "https://www.cm-aveiro.pt/visitantes/visitar/praia-de-sao-jacinto",
         "https://turismodocentro.pt/artigo/melhores-praias-em-aveiro/"
+      ]
+    },
+    {
+      "cidade": "aveiro",
+      "pagina": "/pt/cidade/aveiro/",
+      "antes": "com edifícios pombalinos e Arte Nova que exigem",
+      "agora": "com edifícios antigos e de Arte Nova que exigem",
+      "porque": "À Aveiro, « pombalino » n'est employé que pour la mairie, et une étude d'architecture le conteste ; les études sur le centre historique n'en citent aucun autre.",
+      "fontes": [
+        "https://www.cm-aveiro.pt/visitantes/arte-publica/patrimonio-edificado/poi/camara-municipal-de-aveiro-edificio-pacos-do-concelho",
+        "https://revistas.rcaap.pt/analisesocial/article/download/37357/25819/167428",
+        "https://repositorio-aberto.up.pt/bitstream/10216/148585/2/616764.pdf",
+        "https://hdl.handle.net/10216/116484"
       ]
     },
     {
@@ -2299,7 +2309,7 @@
     {
       "cidade": "santo-tirso",
       "pagina": "/pt/cidade/santo-tirso/",
-      "antes": "Indústria têxtil e do vestuário (53,6 % do valor industrial), plásticos (25,4 %)",
+      "antes": "Indústria têxtil e vestuário (53.6% do valor industrial), plásticos (25.4%)",
       "agora": "Indústria têxtil e do vestuário, plásticos e borracha",
       "porque": "Ces pourcentages ne se trouvent que sur Wikipédia, sans source officielle ni année. La spécialisation elle-même est confirmée : textile et vêtement, plastique et caoutchouc.",
       "fontes": [
@@ -2457,6 +2467,18 @@
       "fontes": [
         "https://mun-trofa.pt/upload_files/1/1/Servi%C3%A7os/Urbanismo/PDM_24/av_amb/Avalia%C3%A7%C3%A3o%20Ambiental%20Estrat%C3%A9gica%20-%20Relat%C3%B3rio%20Ambiental.pdf",
         "https://repositorio-aberto.up.pt/bitstream/10216/28247/2/FLM02401P000078438.pdf"
+      ]
+    },
+    {
+      "cidade": "trofa",
+      "pagina": "/llms-full.txt",
+      "antes": "41.35, -8.55",
+      "agora": "41.3363, -8.5585",
+      "porque": "Le point 41,35 / −8,55 tombe à Ribeirão, dans le concelho de Vila Nova de Famalicão. Le nouveau est le centre de la ville de Trofa.",
+      "fontes": [
+        "https://json.geoapi.pt/gps/41.3500,-8.5500/base",
+        "https://json.geoapi.pt/gps/41.3363,-8.5585/base",
+        "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=41.3363&lon=-8.5585&zoom=14"
       ]
     }
   ]

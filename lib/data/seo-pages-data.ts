@@ -538,7 +538,7 @@ export const CITIES: CityData[] = [
       { name: 'Canidelo', context: 'Junto à foz do Douro, mistura zona ribeirinha (Douro Marina) e bairros residenciais modernos — duplicidade de necessidades técnicas conforme a tipologia.' },
       { name: 'Oliveira do Douro', context: 'Zona residencial com novos condomínios e moradias — procura de eletricistas para instalações de carregamento de viaturas elétricas e domótica.' },
     ],
-    localEconomy: 'Caves do vinho do Porto (Santa Marinha) — Croft, Sandeman, Taylor, Fonseca, Graham\'s, Cálem. Turismo ribeirinho com teleférico entre o Cais de Gaia e o Jardim do Morro. Estação de metro Santo Ovídio (Linha D). Comércio a retalho (Gaia Shopping, Arrábida Shopping). Zonas industriais em Avintes e Grijó.',
+    localEconomy: 'Caves do vinho do Porto (Santa Marinha) — Croft, Sandeman, Taylor, Fonseca, Graham\'s, Cálem. Turismo ribeirinho com teleférico entre o Cais de Gaia e o Jardim do Morro. Estação de metro Santo Ovídio (Linha D). Comércio a retalho (GaiaShopping, ArrábidaShopping). Zonas industriais em Avintes e Grijó.',
     landmarks: [
       'Caves do Vinho do Porto (Santa Marinha)',
       'Mosteiro da Serra do Pilar (Património UNESCO conjunto com Porto)',
@@ -571,7 +571,7 @@ export const CITIES: CityData[] = [
     nearby: ['santo-tirso', 'trofa', 'felgueiras'],
     specialty: 'Capital de distrito e arquidiocese, com cerca de 193 mil habitantes no concelho. Cidade romana fundada em 16 a.C. (Bracara Augusta), reconhecida como capital religiosa do país (a Sé de Braga é a catedral mais antiga de Portugal). Centro universitário (Universidade do Minho, cerca de 20 000 estudantes entre Braga e Guimarães) que dinamiza fortemente o mercado de arrendamento. Acolhe fábricas de multinacionais tecnológicas (Bosch Car Multimedia, APTIV). Conhecida pelas suas festas de São João (junho), pelas suas igrejas barrocas e pelo Santuário do Bom Jesus do Monte.',
     climateChallenges: [
-      'Humidade elevada (média 80 % anual) que provoca condensação severa em apartamentos de habitação coletiva mal ventilados — sobretudo em São Vítor, São Lázaro e Maximinos',
+      'Humidade elevada (média anual de 80 %) que provoca condensação severa em apartamentos de habitação coletiva mal ventilados — sobretudo em São Vítor, São Lázaro e Maximinos',
       'Edifícios históricos barrocos do centro (Sé, São Vicente, Maximinos) que exigem técnicas de restauro tradicionais e, quando classificados, autorização do Património Cultural, I. P.',
       'Apartamentos de alojamento estudantil com alta rotatividade (Gualtar, polo universitário) que necessitam de manutenção frequente de canalizações, instalações elétricas e pintura entre arrendamentos',
       'Inverno chuvoso (média 1 400 mm/ano) com sobrecarga de telhados antigos que exigem impermeabilização periódica',
@@ -674,7 +674,7 @@ export const CITIES: CityData[] = [
       'Edifícios históricos com azulejaria de fachada que exigem restauro especializado, e não apenas pintura corrente',
     ],
     notableFreguesias: [
-      { name: 'Glória e Vera Cruz', context: 'Centro histórico e zona dos canais, com edifícios pombalinos e Arte Nova que exigem restauro especializado.' },
+      { name: 'Glória e Vera Cruz', context: 'Centro histórico e zona dos canais, com edifícios antigos e de Arte Nova que exigem restauro especializado.' },
       { name: 'Esgueira', context: 'Segunda maior freguesia em população, mistura moradia e habitação coletiva, com forte procura de canalizadores e eletricistas residenciais.' },
       { name: 'São Jacinto', context: 'Península arenosa entre a ria e o oceano, com acesso por ferry ou, por estrada, pela Torreira, o que cria desafios logísticos para obras e materiais.' },
     ],
@@ -874,7 +874,7 @@ export const CITIES: CityData[] = [
     lng: -8.7000,
     freguesias: ['Matosinhos', 'Leça da Palmeira', 'Custóias', 'Leça do Balio', 'Guifões', 'Perafita', 'Lavra', 'Santa Cruz do Bispo', 'São Mamede de Infesta', 'Senhora da Hora'],
     nearby: ['porto', 'maia', 'vila-nova-de-gaia'],
-    specialty: 'Concelho costeiro do norte da Área Metropolitana do Porto, lar do Porto de Leixões, segundo maior porto artificial do país. Reconhecido pela tradição piscatória, pela sardinhada à beira-mar e pela arquitetura moderna de Siza Vieira na Casa de Chá da Boa Nova.',
+    specialty: 'Concelho costeiro do norte da Área Metropolitana do Porto, onde fica o Porto de Leixões, segundo maior porto artificial do país. Reconhecido pela tradição piscatória, pela sardinhada à beira-mar e pela arquitetura moderna de Siza Vieira na Casa de Chá da Boa Nova.',
     climateChallenges: [
       'Salinidade atlântica intensa que ataca metais expostos, gradeamentos, portões e fixações em janelas',
       'Ventos marítimos fortes que aceleram a degradação de tintas exteriores e fachadas',
@@ -918,7 +918,7 @@ export const CITIES: CityData[] = [
     nearby: ['valongo', 'vila-nova-de-gaia', 'porto'],
     specialty: 'Capital portuguesa da ourivesaria e da filigrana tradicional, atravessada pelos rios Douro, Tinto, Torto, Sousa e Ferreira. Concelho da Área Metropolitana do Porto com forte identidade artesanal.',
     climateChallenges: [
-      'Margens fluviais que sobem em invernos chuvosos, exigindo impermeabilização cuidada de caves nas zonas ribeirinhas',
+      'Rios que sobem em invernos chuvosos, exigindo impermeabilização cuidada de caves nas zonas ribeirinhas',
       'Edifícios industriais antigos das oficinas de ourives que requerem reabilitação técnica',
       'Habitação coletiva densa em Rio Tinto e Baguim do Monte com necessidades constantes de manutenção elétrica',
       'Pavimentos em granito gasto nas zonas históricas que dificultam o acesso para grandes obras',
@@ -1000,7 +1000,7 @@ export const CITIES: CityData[] = [
     lng: -8.7444,
     freguesias: ['Vila do Conde', 'Árvore', 'Azurara', 'Bagunte, Ferreiró, Outeiro Maior e Parada', 'Canidelo', 'Fajozes', 'Fornelo', 'Vairão', 'Gião', 'Guilhabreu', 'Junqueira', 'Labruge', 'Macieira da Maia', 'Malta', 'Mindelo', 'Modivas', 'Retorta', 'Tougues', 'Rio Mau', 'Arcos', 'Touguinha e Touguinhó', 'Vila Chã', 'Vilar e Mosteiró', 'Aveleda', 'Vilar de Pinheiro'],
     nearby: ['povoa-de-varzim', 'trofa', 'maia'],
-    specialty: 'Cidade costeira histórica do norte do Porto, com porto pesqueiro ativo e foral concedido em 1516 por D. Manuel I. Conhecida pela tradição da renda de bilros e pela festa de São João em junho.',
+    specialty: 'Cidade costeira histórica a norte do Porto, com porto pesqueiro ativo e foral concedido em 1516 por D. Manuel I. Conhecida pela tradição da renda de bilros e pela festa de São João em junho.',
     climateChallenges: [
       'Salinidade atlântica que ataca portões metálicos, varandas e tubagens exteriores em zonas da frente marítima',
       'Ventos costeiros fortes que aceleram a degradação de tintas e revestimentos exteriores',
@@ -1122,8 +1122,8 @@ export const CITIES: CityData[] = [
     name: 'Trofa',
     distrito: 'Porto',
     population: 38548,
-    lat: 41.3500,
-    lng: -8.5500,
+    lat: 41.3363,
+    lng: -8.5585,
     freguesias: ['Bougado (São Martinho e Santiago)', 'Coronado (São Romão e São Mamede)', 'Alvarelhos', 'Covelas', 'Guidões', 'Muro'],
     nearby: ['santo-tirso', 'maia', 'pacos-de-ferreira'],
     specialty: 'Concelho jovem (criado em 1998) com posição estratégica entre Porto, Braga, Santo Tirso e Vila do Conde. Forte ligação ferroviária histórica e tradição industrial transformadora, com Castro de Alvarelhos como sítio arqueológico pré-romano de referência.',

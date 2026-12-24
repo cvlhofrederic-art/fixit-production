@@ -58,7 +58,7 @@ export function tituloBlog(metaTitle: string, tituloVisivel: string): string | {
   return { absolute: cortar(candidatos[0], TITULO_MAX) }
 }
 
-/** Rubrique d'un article en toutes lettres (« canalizacao » → « Canalização ») : index du blog et cartes des pages métier x ville. */
+/** Rubrique d'un article en toutes lettres (« canalizacao » → « Canalização ») : index du blog et cartes des pages ville et métier x ville. */
 export const categoryLabelPT = (cat: string) => {
   switch (cat) {
     case 'eletricidade': return 'Eletricidade'
@@ -251,13 +251,13 @@ const contacto = (metier: string) => (METIERS_URGENCIA.has(metier) ? CONTACTO_UR
 
 /**
  * « Bonfim; Campanhã; Paranhos; Ramalde; Aldoar, Foz do Douro e Nevogilde, entre outras » : les cinq premières freguesias, sous
- * leur nom officiel. Point-virgule entre elles dès qu'un de ces noms contient une virgule, sinon « Foz do Douro e Nevogilde »
- * passerait pour une freguesia de plus.
+ * leur nom officiel ou celui de la junta (Vila das Aves). Point-virgule entre elles dès qu'un de ces noms contient une virgule,
+ * sinon « Foz do Douro e Nevogilde » passerait pour une freguesia de plus. Cinq ou moins : toutes (« …, Campo e Sobrado »).
  */
 export function exemplosFreguesias(city: Pick<CityData, 'freguesias'>): string {
   const nomes = city.freguesias.slice(0, 5)
-  const lista = nomes.join(nomes.some((nome) => nome.includes(',')) ? '; ' : ', ')
-  return city.freguesias.length > nomes.length ? `${lista}, entre outras` : lista
+  if (nomes.length === city.freguesias.length) return enumerar(nomes)
+  return `${nomes.join(nomes.some((nome) => nome.includes(',')) ? '; ' : ', ')}, entre outras`
 }
 
 function freguesiasTexto(city: CityData): string {

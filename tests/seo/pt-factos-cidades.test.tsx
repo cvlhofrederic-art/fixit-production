@@ -12,7 +12,7 @@
 import { describe, it, expect } from 'vitest'
 import { CITIES, type CityData } from '@/lib/data/seo-pages-data'
 import { exemplosFreguesias } from '@/lib/seo/pt-meta'
-import { DATA_FACTOS_CIDADES } from '@/lib/seo/pt-datas'
+import { DATA_FACTOS_CIDADES, DATA_PRECOS_SEM_FONTE } from '@/lib/seo/pt-datas'
 import { comFactosCidades, sitemapsPt } from '@/lib/sitemap-pt-pages'
 import { factos } from '@/data/seo/factos-cidades-fontes.json'
 
@@ -59,6 +59,8 @@ describe('chiffres officiels', () => {
     for (const c of CITIES) {
       expect(new Set(c.freguesias).size, c.slug).toBe(c.freguesias.length)
       expect(c.freguesias.filter((n) => /uni[ãa]o d/i.test(n)), c.slug).toEqual([])
+      // Une freguesia citée seule ne se retrouve pas aussi dans une union (« Lama » et « Areias, Sequeirô, Lama e Palmeira »).
+      expect(c.freguesias.filter((n) => c.freguesias.some((m) => m !== n && m.split(/, | e /).includes(n))), c.slug).toEqual([])
     }
   })
 
@@ -69,14 +71,16 @@ describe('chiffres officiels', () => {
   })
 })
 
-/** Tout le texte d'une fiche ; une carte s'écrit « nom | texte », comme dans le fichier des sources. */
+/** Tout le texte d'une fiche et ses coordonnées ; une carte s'écrit « nom | texte », comme dans le fichier des sources. */
 const textos = (slug: string): string => {
   const c = cidade(slug)
   return [
     c.specialty, ...(c.climateChallenges ?? []), ...(c.notableFreguesias ?? []).map((f) => `${f.name} | ${f.context}`),
-    c.localEconomy, ...(c.landmarks ?? []), ...Object.values(c.serviceCityOverrides ?? {}).map((o) => o.intro),
+    c.localEconomy, `${c.lat}, ${c.lng}`, ...(c.landmarks ?? []), ...Object.values(c.serviceCityOverrides ?? {}).map((o) => o.intro),
   ].join('\n')
 }
+
+const alfabetica = (a: string, b: string) => a.localeCompare(b)
 
 describe('faits corrigés', () => {
   it('chacun a sa raison et au moins une source', () => {
@@ -89,12 +93,14 @@ describe('faits corrigés', () => {
   })
 
   it('dates : les pages dont un fait a changé, et elles seules', () => {
-    const corrigidas = [...new Set(factos.map((f) => f.pagina))].sort()
+    expect(DATA_FACTOS_CIDADES >= DATA_PRECOS_SEM_FONTE).toBe(true)
+    // Un fait lu seulement dans /llms-full.txt (coordonnées) ne date aucune page.
+    const corrigidas = [...new Set(factos.map((f) => f.pagina))].filter((p) => p.startsWith('/pt/')).sort(alfabetica)
     const { servicos, cidades } = sitemapsPt('https://vitfix.io')
     const entradas = [...servicos, ...cidades].map((u) => ({ pagina: new URL(u.url).pathname, data: u.lastModified }))
-    expect(entradas.filter((e) => comFactosCidades(e.pagina, '2026-01-01') === DATA_FACTOS_CIDADES).map((e) => e.pagina).sort()).toEqual(corrigidas)
+    expect(entradas.filter((e) => comFactosCidades(e.pagina, '2026-01-01') === DATA_FACTOS_CIDADES).map((e) => e.pagina).sort(alfabetica)).toEqual(corrigidas)
     expect(entradas.filter((e) => corrigidas.includes(e.pagina) && String(e.data) < DATA_FACTOS_CIDADES)).toEqual([])
-    expect(CITIES.filter((c) => c.contentUpdatedAt === DATA_FACTOS_CIDADES).map((c) => `/pt/cidade/${c.slug}/`).sort()).toEqual(corrigidas.filter((p) => p.startsWith('/pt/cidade/')))
+    expect(CITIES.filter((c) => c.contentUpdatedAt === DATA_FACTOS_CIDADES).map((c) => `/pt/cidade/${c.slug}/`).sort(alfabetica)).toEqual(corrigidas.filter((p) => p.startsWith('/pt/cidade/')))
   })
 })
 
@@ -105,6 +111,6 @@ describe('phrase qui cite des freguesias', () => {
   })
 
   it('cinq freguesias ou moins : toutes, sans « entre outras »', () => {
-    expect(exemplosFreguesias(cidade('valongo'))).toBe('Valongo, Ermesinde, Alfena, Campo, Sobrado')
+    expect(exemplosFreguesias(cidade('valongo'))).toBe('Valongo, Ermesinde, Alfena, Campo e Sobrado')
   })
 })
