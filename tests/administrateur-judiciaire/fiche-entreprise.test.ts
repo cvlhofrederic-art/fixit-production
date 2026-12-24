@@ -50,13 +50,13 @@ describe('fiche entreprise — attestation de vigilance', () => {
 
 describe('fiche entreprise — courriel et téléphone préférés', () => {
   const telecoms: TelecomEntreprise[] = [
-    { type: 'Courriel', nature: 'Général', prefere: true, valeur: 'a@exemple.fr' },
-    { type: 'Courriel', nature: 'Compta', prefere: false, valeur: 'b@exemple.fr' },
+    { type: 'Courriel', nature: 'Général', prefere: true, valeur: 'a@example.com' },
+    { type: 'Courriel', nature: 'Compta', prefere: false, valeur: 'b@example.com' },
     { type: 'Téléphone', nature: 'Bureau', prefere: true, valeur: '01 00 00 00 00' },
   ]
 
   it('lit le télécom préféré de chaque genre', () => {
-    expect(telecomPrefere(telecoms, 'Courriel')).toBe('a@exemple.fr')
+    expect(telecomPrefere(telecoms, 'Courriel')).toBe('a@example.com')
     expect(telecomPrefere(telecoms, 'Téléphone')).toBe('01 00 00 00 00')
     expect(telecomPrefere([], 'Courriel')).toBe('')
   })

@@ -116,7 +116,7 @@ export function EquipeCabinetModule() {
           init: initiales,
           name: saisie.name,
           // Adresse déduite du nom : les lettres accentuées deviennent des points (comme dans la maquette).
-          email: saisie.email || saisie.name.toLowerCase().replace(/[^a-z]+/g, '.') + '@cabinet-delaunay.fr',
+          email: saisie.email || saisie.name.toLowerCase().replace(/[^a-z]+/g, '.') + '@cabinet-delaunay.example',
           role: saisie.role,
           accent: teinteDuRole(saisie.role) || 'sage',
           access: saisie.access,

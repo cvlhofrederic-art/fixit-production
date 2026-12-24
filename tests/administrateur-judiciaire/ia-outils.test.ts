@@ -101,8 +101,8 @@ describe('Outils IA — facture extraite', () => {
 describe('Outils IA — projet de PV', () => {
   it('Markdown → texte brut à coller : marques retirées, puces et numéros conservés', () => {
     expect(
-      markdownVersTexteBrut('## Résolution 1\r\n**Majorité :** article 24\n- Pour : [À COMPLÉTER]\n* Contre : *aucun*\n1. `RG` [lien](https://exemple.fr)\n*Projet à relire.*\n_(Réponse interrompue.)_'),
-    ).toBe('Résolution 1\nMajorité : article 24\n- Pour : [À COMPLÉTER]\n* Contre : aucun\n1. RG lien (https://exemple.fr)\nProjet à relire.\n(Réponse interrompue.)')
+      markdownVersTexteBrut('## Résolution 1\r\n**Majorité :** article 24\n- Pour : [À COMPLÉTER]\n* Contre : *aucun*\n1. `RG` [lien](https://example.com)\n*Projet à relire.*\n_(Réponse interrompue.)_'),
+    ).toBe('Résolution 1\nMajorité : article 24\n- Pour : [À COMPLÉTER]\n* Contre : aucun\n1. RG lien (https://example.com)\nProjet à relire.\n(Réponse interrompue.)')
   })
 
   it('contexte : la copropriété choisie et son mandat (dates locales AAAA-MM-JJ), null si elle n’est pas dans la base', () => {

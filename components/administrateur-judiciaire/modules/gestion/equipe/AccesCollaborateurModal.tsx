@@ -95,7 +95,7 @@ export function AccesCollaborateurModal({ mode, member, total, onClose, onSave }
             <input
               value={email}
               onChange={(evenement) => setEmail(evenement.target.value)}
-              placeholder="prenom@cabinet-delaunay.fr"
+              placeholder="prenom@cabinet-delaunay.example"
               disabled={mode === 'edit'}
             />
           </Field>
