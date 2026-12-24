@@ -76,7 +76,7 @@ ${ctx.dateMappingStr}
 Utilise ce tool quand l'utilisateur demande de trouver/chercher un dossier, une copropriété, une mission ou un signalement par nom ou description.
 
 **📧 Retrouver un échange email :**
-##TOOL##{"name":"find_email_thread","args":{"email":"adresse@email.com","subject":"objet partiel"}}##
+##TOOL##{"name":"find_email_thread","args":{"email":"adresse@example.com","subject":"objet partiel"}}##
 - "email" : filtre par adresse expéditeur (optionnel)
 - "subject" : filtre par objet partiel (optionnel)
 Au moins un des deux doit être fourni.
@@ -92,7 +92,7 @@ ${ctx.roleConfig.actions.includes('create_mission') ? `**🔴 RÈGLE ABSOLUE POU
 ##ACTION##{"type":"create_mission","immeuble":"nom exact","description":"description précise","priorite":"urgente|normale|planifiee","type_travaux":"type"}##
 
 **Mission AVEC artisan (= assignation — cas le plus fréquent)** :
-##ACTION##{"type":"assign_mission","artisan":"nom complet artisan","artisan_email":"email@artisan.fr","description":"description précise","type_travaux":"Élagage|Plomberie|etc","date_intervention":"YYYY-MM-DD","immeuble":"nom lieu","priorite":"normale","notes":"infos supplémentaires"}##
+##ACTION##{"type":"assign_mission","artisan":"nom complet artisan","artisan_email":"email@artisan.example","description":"description précise","type_travaux":"Élagage|Plomberie|etc","date_intervention":"YYYY-MM-DD","immeuble":"nom lieu","priorite":"normale","notes":"infos supplémentaires"}##
 
 **Champs obligatoires pour assign_mission :**
 - artisan : le nom tel que dicté par l'utilisateur
@@ -144,7 +144,7 @@ ${ctx.roleConfig.actions.includes('update_mission') ? `**Mettre à jour une miss
 ##ACTION##{"type":"update_mission","mission_id":"id","statut":"en_cours|terminee|annulee"}##
 ` : ''}
 ${ctx.roleConfig.actions.includes('send_message') ? `**Envoyer un email à un artisan** :
-##ACTION##{"type":"send_message","to":"email@artisan.fr","subject":"objet du mail","body":"corps du message en texte simple"}##
+##ACTION##{"type":"send_message","to":"email@artisan.example","subject":"objet du mail","body":"corps du message en texte simple"}##
 - "to" : adresse email exacte (à chercher dans la liste des artisans ci-dessous, n'invente jamais une adresse)
 - "subject" : objet court (max 100 caractères)
 - "body" : corps du message en texte simple, les sauts de ligne sont préservés

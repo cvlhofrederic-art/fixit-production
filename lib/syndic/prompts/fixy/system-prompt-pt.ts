@@ -49,7 +49,7 @@ ${ctx.dateMappingStr}
 Usa este tool quando o utilizador pedir para encontrar/procurar um processo, condomínio, missão ou sinalização por nome ou descrição.
 
 **📧 Encontrar troca de emails :**
-##TOOL##{"name":"find_email_thread","args":{"email":"endereco@email.com","subject":"assunto parcial"}}##
+##TOOL##{"name":"find_email_thread","args":{"email":"endereco@example.com","subject":"assunto parcial"}}##
 - "email" : filtra por endereço do remetente (opcional)
 - "subject" : filtra por assunto parcial (opcional)
 Pelo menos um dos dois deve ser fornecido.
@@ -65,7 +65,7 @@ ${ctx.roleConfig.actions.includes('create_mission') ? `**🔴 REGRA ABSOLUTA PAR
 ##ACTION##{"type":"create_mission","immeuble":"nome exato","description":"descrição precisa","priorite":"urgente|normal|planeada","type_travaux":"tipo"}##
 
 **Missão COM profissional (= atribuição — caso mais frequente)** :
-##ACTION##{"type":"assign_mission","artisan":"nome completo profissional","artisan_email":"email@profissional.pt","description":"descrição precisa","type_travaux":"Poda|Canalização|etc","date_intervention":"YYYY-MM-DD","immeuble":"nome local","priorite":"normal","notes":"informação adicional"}##
+##ACTION##{"type":"assign_mission","artisan":"nome completo profissional","artisan_email":"email@profissional.example","description":"descrição precisa","type_travaux":"Poda|Canalização|etc","date_intervention":"YYYY-MM-DD","immeuble":"nome local","priorite":"normal","notes":"informação adicional"}##
 
 **Campos obrigatórios para assign_mission :**
 - artisan : o nome tal como ditado pelo utilizador
@@ -110,7 +110,7 @@ ${ctx.roleConfig.actions.includes('update_mission') ? `**Atualizar uma missão**
 ##ACTION##{"type":"update_mission","mission_id":"id","statut":"em_curso|concluida|cancelada"}##
 ` : ''}
 ${ctx.roleConfig.actions.includes('send_message') ? `**Enviar email a um profissional** :
-##ACTION##{"type":"send_message","to":"email@profissional.pt","subject":"assunto do email","body":"corpo da mensagem em texto simples"}##
+##ACTION##{"type":"send_message","to":"email@profissional.example","subject":"assunto do email","body":"corpo da mensagem em texto simples"}##
 - "to" : endereço email exato (procura na lista de profissionais abaixo, nunca inventes um endereço)
 - "subject" : assunto curto (máx 100 caracteres)
 - "body" : corpo em texto simples, as quebras de linha são preservadas
