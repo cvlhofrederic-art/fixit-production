@@ -98,7 +98,7 @@ export function BookingForm({
             type="email"
             value={bookingForm.email}
             onChange={(e) => setBookingForm({ ...bookingForm, email: e.target.value })}
-            placeholder={t('marie@exemple.com', 'maria@exemplo.pt')}
+            placeholder={t('marie@example.com', 'maria@example.com')}
             className={`w-full p-2.5 border-[1.5px] rounded-xl focus:border-yellow focus:outline-none transition text-sm ${
               connectedUser && bookingForm.email ? 'border-green-200 bg-green-50/30' : 'border-[#E0E0E0] bg-warm-gray focus:bg-white'
             }`}

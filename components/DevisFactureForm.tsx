@@ -2580,7 +2580,7 @@ export default function DevisFactureForm({
                   <div className="v22-form-group" style={{ marginBottom: 0 }}>
                     <label className="v22-form-label">{t('devis.clientEmail')}</label>
                     <input type="email" value={clientEmail} onChange={(e) => setClientEmail(e.target.value)}
-                      placeholder={locale === 'pt' ? 'maria.silva@email.pt' : 'marie.dubois@email.fr'}
+                      placeholder={locale === 'pt' ? 'maria.silva@example.com' : 'marie.dubois@example.com'}
                       className={normalFieldClass} />
                   </div>
                 </div>
