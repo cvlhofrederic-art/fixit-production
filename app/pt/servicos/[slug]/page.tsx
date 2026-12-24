@@ -9,7 +9,7 @@ import PaginaConcelhoServicoDistrito from '@/components/seo/PaginaConcelhoServic
 import { BotoesContacto } from '@/components/seo/servico-distrito-partilhado'
 import { servicosConcelhoLigados } from '@/lib/data/pt-servicos-concelho'
 import { PHONE_PT } from '@/lib/constants'
-import { categoryLabelPT, tituloServico, descricaoServico, fraseUrgenciasEncabecado, tituloConcelhoDistrito, descricaoConcelhoDistrito, emConcelho, deConcelho, nomeServicoNaCidade, substituirCidade } from '@/lib/seo/pt-meta'
+import { categoryLabelPT, tituloServico, descricaoServico, fraseUrgenciasEncabecado, tituloConcelhoDistrito, descricaoConcelhoDistrito, emConcelho, deConcelho, exemplosFreguesias, nomeServicoNaCidade, substituirCidade } from '@/lib/seo/pt-meta'
 import { grafo, noFilAriane, noServicoLocal } from '@/lib/seo/pt-schemas'
 import { serialiserJsonLd } from '@/lib/seo/json-ld'
 import { avisPara, chantiersPara, cleChantier, mesPorExtenso, metodoPara, prazoPara, precoPara } from '@/lib/seo/pt-provas-locais'
@@ -404,7 +404,7 @@ export default async function ServiceCityPage({ params }: { params: Promise<{ sl
           {/* Phase 3 SEO PT : freguesias en prose (plus de liste en bloc, interdit 3.2 du plan) ; phase 4 : liens vers la page
               ville et le hub métier (gabarit 3.2 « Liens »). */}
           <p className="text-text-muted mb-6">
-            {equipa ? 'A equipa VITFIX trabalha' : `Os nossos ${pluralizar(service.name)} atuam`} {emConcelho(city.name)} ({city.population.toLocaleString('pt-PT')} habitantes), nas freguesias de {city.freguesias.slice(0, 5).join(', ')}{city.freguesias.length > 5 ? ', entre outras' : ''}.
+            {equipa ? 'A equipa VITFIX trabalha' : `Os nossos ${pluralizar(service.name)} atuam`} {emConcelho(city.name)} ({city.population.toLocaleString('pt-PT')} habitantes), nas freguesias de {exemplosFreguesias(city)}.
           </p>
           <div className="flex flex-wrap gap-3 mb-12">
             <Link

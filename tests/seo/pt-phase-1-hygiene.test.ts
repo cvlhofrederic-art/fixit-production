@@ -25,7 +25,7 @@ import {
 } from '@/lib/seo/pt-meta'
 import { grafo, noFilAriane, noServicoLocal, noServicoRegional, noWebPage, areaServidaPt } from '@/lib/seo/pt-schemas'
 import { ENTITE_PT, ADRESSE_PT_TEXTE, TELEFONE_PT_TEXTE } from '@/lib/seo/entite-pt'
-import { FICHIERS_SITEMAP_PT, comAuditoriaSeo, comPrecosSemFonte, sitemapsPt, urlsFichiersSitemapPt, dataLote1, dataLigacoesConcelho, dataLigacoesGrelhaConcelho, comChantiersGrelha, comFotosEquipa, type GroupeSitemapPt } from '@/lib/sitemap-pt-pages'
+import { FICHIERS_SITEMAP_PT, comAuditoriaSeo, comFactosCidades, comPrecosSemFonte, sitemapsPt, urlsFichiersSitemapPt, dataLote1, dataLigacoesConcelho, dataLigacoesGrelhaConcelho, comChantiersGrelha, comFotosEquipa, type GroupeSitemapPt } from '@/lib/sitemap-pt-pages'
 import { DATA_AUDITORIA_SEO, DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_CORRECOES_FAQ, DATA_FASE_1, DATA_FASE_2, DATA_FASE_3, DATA_FASE_3_LOT_1, DATA_FONTES_BLOG, DATA_LIGACOES_DISTRITO, DATA_PAGINAS_AGUEDA, DATA_PONTE_DE_LIMA, DATA_PRECO_CAPOTO, DATA_PRECOS_PINTOR, DATA_PRECOS_SEM_FONTE, DATA_REGRAS_DIREITO, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS, DATAS_PT } from '@/lib/seo/pt-datas'
 import { SERVICOS_DISTRITO, cobreDistrito, dataLigacoesServicos, servicosDistritoLigados, servicosDistritoRelacionados } from '@/lib/data/pt-servicos-distrito'
 import { SERVICOS_CONCELHO } from '@/lib/data/pt-servicos-concelho'
@@ -182,7 +182,7 @@ describe('1.4 titres et descriptions de la grille (549 pages depuis Viana do Cas
     expect(tituloComCidade('Estores e Portões Automáticos', 'perto de mim em', 'Vila Nova de Gaia')).toBe('Estores e Portões perto de mim em Vila Nova de Gaia')
   })
 
-  it('aucune description ne compte les freguesias (la liste du dépôt n’est pas le décompte officiel) ni ne dit « distrito de Porto »', () => {
+  it('aucune description ne compte les freguesias ni ne dit « distrito de Porto »', () => {
     expect(descriptions.filter(([, d]) => /\d+ freguesias/.test(d) || /distrito de Porto/.test(d))).toEqual([])
     expect(descriptions.filter(([, d]) => /distrito do Porto/.test(d)).length).toBeGreaterThan(300)
   })
@@ -393,9 +393,10 @@ describe('1.4 titres et descriptions de la grille (549 pages depuis Viana do Cas
       const attendue = maxi(antes ?? '', abertura)
       // Chantiers réels publiés sur la page (data/seo/local-proof.json) : la date du plus récent l'emporte.
       // Titre, H1 ou JSON-LD changés par l'audit SEO de décembre 2026 : sa date l'emporte (comAuditoriaSeo) ; puis réponse
-      // « Quanto custa… » sans prix sans source (comPrecosSemFonte, tous les métiers sauf isolamento-termico).
+      // « Quanto custa… » sans prix sans source (comPrecosSemFonte, tous les métiers sauf isolamento-termico) ; puis
+      // introduction dont un fait sur la ville a été corrigé (comFactosCidades).
       const caminho = `/pt/servicos/${c.slug}/`
-      expect(entree?.lastModified, c.slug).toBe(comPrecosSemFonte(caminho, comAuditoriaSeo(caminho, comChantiersGrelha(c.service.slug, c.city.slug, attendue ?? ''))))
+      expect(entree?.lastModified, c.slug).toBe(comFactosCidades(caminho, comPrecosSemFonte(caminho, comAuditoriaSeo(caminho, comChantiersGrelha(c.service.slug, c.city.slug, attendue ?? '')))))
       // Grille du distrito do Porto : lien et ancre inchangés par l’extension de la zone, date gardée.
       if (ligacoes && c.city.distrito === 'Porto') expect(ligacoes, c.slug).not.toBe(DATA_ZONA_DISTRITOS)
     }
@@ -430,9 +431,9 @@ describe('1.4 titres et descriptions de la grille (549 pages depuis Viana do Cas
       // Ponte de Lima et Viana do Castelo : pages ville créées le jour de leur ajout, puis Viana do Castelo ajoutée aux villes
       // voisines de Ponte de Lima (DATA_VIANA_DO_CASTELO) ; résumé des cartes de district à quatre distritos le même jour.
       // Porto, Maia, Trofa, Póvoa de Varzim : titre et H1 changés par l'audit SEO de décembre 2026 (comAuditoriaSeo). Toutes :
-      // bloc des guides de prix sans fourchette (comPrecosSemFonte).
+      // bloc des guides de prix sans fourchette (comPrecosSemFonte) ; puis faits corrigés de la fiche (comFactosCidades).
       const caminho = `/pt/cidade/${city.slug}/`
-      expect(entree?.lastModified, city.slug).toBe(comPrecosSemFonte(caminho, comAuditoriaSeo(caminho, ['ponte-de-lima', 'viana-do-castelo'].includes(city.slug) ? DATA_VIANA_DO_CASTELO : attendue ?? '')))
+      expect(entree?.lastModified, city.slug).toBe(comFactosCidades(caminho, comPrecosSemFonte(caminho, comAuditoriaSeo(caminho, ['ponte-de-lima', 'viana-do-castelo'].includes(city.slug) ? DATA_VIANA_DO_CASTELO : attendue ?? ''))))
     }
     // /pt/cidade/ liste toutes les villes : un lien de plus le jour de l'ajout de Ponte de Lima, puis de Viana do Castelo.
     expect(cidades.find((u) => u.url === `${BASE}/pt/cidade/`)?.lastModified).toBe([DATA_FASE_3, DATA_PONTE_DE_LIMA, DATA_VIANA_DO_CASTELO].sort((a, b) => a.localeCompare(b)).at(-1))
@@ -668,9 +669,10 @@ describe('1.1 sitemaps PT', () => {
     // Prix sans source retirés ensuite (DATA_PRECOS_SEM_FONTE, plus récente ou égale) : une page de l'audit qui a aussi
     // perdu des prix porte cette date-là. Les pages de l'audit se lisent donc dans comAuditoriaSeo (date vide : la date de
     // l'audit si la page a changé ce jour-là), et leur date dans le sitemap se vérifie à part, page par page. Le simulateur a
-    // changé encore après (avantages fiscaux de sa FAQ, DATA_REGRAS_DIREITO).
+    // changé encore après (avantages fiscaux de sa FAQ, DATA_REGRAS_DIREITO), comme les pages ville et les introductions dont un
+    // fait a été corrigé (comFactosCidades).
     const g = sitemapsPt(BASE)
-    const dateFinale = (c: string) => c === '/pt/simulador-orcamento/' ? DATA_REGRAS_DIREITO : comPrecosSemFonte(c, DATA_AUDITORIA_SEO)
+    const dateFinale = (c: string) => c === '/pt/simulador-orcamento/' ? DATA_REGRAS_DIREITO : comFactosCidades(c, comPrecosSemFonte(c, DATA_AUDITORIA_SEO))
     const datees = (liste: ReturnType<typeof sitemapsPt>['servicos']) => {
       const chemins = liste.map((u) => u.url.replace(BASE, '')).filter((c) => comAuditoriaSeo(c, '') === DATA_AUDITORIA_SEO)
       for (const c of chemins) expect(liste.find((u) => u.url === `${BASE}${c}`)?.lastModified, c).toBe(dateFinale(c))

@@ -263,6 +263,17 @@ export const DATA_FONTES_BLOG = '2026-12-22'
  */
 export const DATA_REGRAS_DIREITO = '2026-12-23'
 
+/**
+ * Faits des fiches de ville contrôlés un par un, avec une source (demande du propriétaire du 23/12/2026, « Corrige les trucs
+ * faux » ; règle 0.2 : aucune donnée inventée) : jour de la mise en production des pages de `PAGINAS_FACTOS_CIDADES`
+ * (lib/sitemap-pt-pages.ts) : les pages ville dont la fiche a changé, et les pages métier x ville dont l'introduction propre à la
+ * ville disait un de ces faits. Les autres pages métier x ville, dont seuls changent le nombre d'habitants et les freguesias
+ * citées dans une phrase, gardent leur date, comme les pages qui listent les villes avec leur population. Anciens textes et
+ * sources : data/seo/factos-cidades-fontes.json, gardé par tests/seo/pt-factos-cidades.test.tsx. Jamais antérieure à
+ * DATA_PRECOS_SEM_FONTE (test) ; à reporter au jour réel de la fusion, avec la ligne correspondante de docs/seo/journal-pt.md.
+ */
+export const DATA_FACTOS_CIDADES = '2026-12-24'
+
 // Les articles de blog portent leur propre date (dateModified, sinon datePublished,
 // lib/data/seo-pages-data.ts) ; `blog` ne vaut que pour l'index /pt/blog/. `paginas` est la date
 // par défaut des pages statiques, surchargée par page dans lib/sitemap-pt-pages.ts.

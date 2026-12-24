@@ -1,0 +1,2463 @@
+{
+  "_": "Faits des fiches de ville (CITIES, lib/data/seo-pages-data.ts) vérifiés les 23 et 24/12/2026 puis corrigés, avec leurs sources. Non lu à l'exécution : référence pour toute retouche de ces fiches, et garde de tests/seo/pt-factos-cidades.test.tsx (aucun « antes » ne doit revenir). « agora » vide : texte retiré. Carte d'une freguesia : « nom | texte ».",
+  "data_verificacao": "2026-12-24",
+  "factos": [
+    {
+      "cidade": "marco-de-canaveses",
+      "pagina": "/pt/cidade/marco-de-canaveses/",
+      "antes": "com cerca de 53 mil habitantes",
+      "agora": "com cerca de 50 mil habitantes",
+      "porque": "53 450 habitants est le chiffre du recensement de 2011. L'INE compte 49 541 habitants au recensement de 2021 et 49 501 dans son estimation pour 2024, soit environ 50 mille.",
+      "fontes": [
+        "https://www.ine.pt/ine/json_indicador/pindica.jsp?op=2&varcd=0011609&Dim1=S7A2021&Dim2=1307,1311,1301,1302&Dim3=T&Dim4=T&lang=PT",
+        "https://ine.pt/documentos/municipios/1307_2025.pdf",
+        "https://www.ine.pt/ine/json_indicador/pindica.jsp?op=2&varcd=0005889&Dim1=S7A2011&Dim2=1307,1311,1301,1302&Dim3=T&lang=PT",
+        "https://www.pordata.pt/en/municipalities/summary+table/marco+de+canaveses-828076"
+      ]
+    },
+    {
+      "cidade": "marco-de-canaveses",
+      "pagina": "/pt/cidade/marco-de-canaveses/",
+      "antes": "Inverno frio e prolongado (temperaturas médias 4–9 °C em janeiro) com riscos",
+      "agora": "Inverno chuvoso, com geadas e riscos",
+      "porque": "Aucune source ne donne ces températures.",
+      "fontes": [
+        "https://www.cm-marco-canaveses.pt/download/79/pecas-escritas/1477/estudos-de-caracterizacao-territorio-vol-ii.pdf",
+        "https://www.cm-marco-canaveses.pt/download/743/plano-municipal-de-acao-climatica-pmac/19084/pmac_mcanaveses.pdf",
+        "https://www.ipma.pt/bin/file.data/climate-normal/cn_91-20_LUZIM.pdf"
+      ]
+    },
+    {
+      "cidade": "marco-de-canaveses",
+      "pagina": "/pt/cidade/marco-de-canaveses/",
+      "antes": "(Soalhães, Tabuado)",
+      "agora": "(Soalhães, Folhada)",
+      "porque": "Tabuado n'est pas une zone haute : environ 210 m d'altitude, et le plan climat municipal range la freguesia hors de l'unité de montagne. Il place les zones hautes à l'est de Várzea, Aliviada e Folhada et au nord de Soalhães.",
+      "fontes": [
+        "https://www.cm-marco-canaveses.pt/download/743/plano-municipal-de-acao-climatica-pmac/19084/pmac_mcanaveses.pdf",
+        "https://aldeiasportuguesas.pt/porto/marco-de-canaveses/"
+      ]
+    },
+    {
+      "cidade": "marco-de-canaveses",
+      "pagina": "/pt/cidade/marco-de-canaveses/",
+      "antes": "Casas centenárias em granito da Rota do Românico que exigem",
+      "agora": "Casas centenárias em granito que exigem",
+      "porque": "La Rota do Românico réunit 58 monuments (monastères, églises, ponts, tours, memoriais), pas des maisons d'habitation.",
+      "fontes": [
+        "https://www.rotadoromanico.com/pt/rota/rota-do-romanico/"
+      ]
+    },
+    {
+      "cidade": "marco-de-canaveses",
+      "pagina": "/pt/cidade/marco-de-canaveses/",
+      "antes": "União de freguesias ribeirinhas",
+      "agora": "Freguesia ribeirinha",
+      "porque": "Une seule freguesia, créée par agrégation en 2013, que ni la loi ni la DGAL ne nomment « União das freguesias ».",
+      "fontes": [
+        "https://files.diariodarepublica.pt/1s/2013/01/01901/0000200147.pdf",
+        "https://portalautarquico.dgal.gov.pt/pt-PT/entidades-locais/concelhos/marco-de-canaveses/"
+      ]
+    },
+    {
+      "cidade": "marco-de-canaveses",
+      "pagina": "/pt/cidade/marco-de-canaveses/",
+      "antes": "Antiga sede de freguesia com Mosteiro",
+      "agora": "Freguesia com Mosteiro",
+      "porque": "Vila Boa do Bispo est toujours une freguesia : la DGAL la compte parmi les 17 freguesias du concelho, sous ce nom.",
+      "fontes": [
+        "https://portalautarquico.dgal.gov.pt/pt-PT/entidades-locais/concelhos/marco-de-canaveses/",
+        "https://www.rotadoromanico.com/pt/monumentos/mosteiro-de-santa-maria-de-vila-boa-do-bispo/"
+      ]
+    },
+    {
+      "cidade": "marco-de-canaveses",
+      "pagina": "/pt/cidade/marco-de-canaveses/",
+      "antes": "novos lotes residenciais",
+      "agora": "novas construções",
+      "porque": "Aucune opération de lotissement à Vila Boa do Bispo de septembre 2015 à décembre 2019, mais 22 dossiers de construction.",
+      "fontes": [
+        "https://www.cm-marco-canaveses.pt/download/493/relatorio-de-acompanhamento/8757/relatorio-de-acompanhamento-do-pdm-de-01-09-2015-a-31-12-2019.pdf"
+      ]
+    },
+    {
+      "cidade": "marco-de-canaveses",
+      "pagina": "/pt/cidade/marco-de-canaveses/",
+      "antes": "Constance e Tuías",
+      "agora": "Marco (zona industrial)",
+      "porque": "Constance est une freguesia à part et aucune zone industrielle n'y est connue : le plan d'urgence municipal de 2021 en cite deux dans le concelho (Moirinte et Tapado), pas à Constance.",
+      "fontes": [
+        "https://portalautarquico.dgal.gov.pt/pt-PT/entidades-locais/concelhos/marco-de-canaveses/",
+        "https://files.diariodarepublica.pt/2s/2015/08/169000000/2516925188.pdf",
+        "https://www.cm-marco-canaveses.pt/download/79/pecas-escritas/1477/estudos-de-caracterizacao-territorio-vol-ii.pdf",
+        "https://cm-marco-canaveses.pt/download/222/plano-municipal-de-emergencia/16997/02_pme_mc_parte_ii_v04.pdf"
+      ]
+    },
+    {
+      "cidade": "marco-de-canaveses",
+      "pagina": "/pt/cidade/marco-de-canaveses/",
+      "antes": "Indústria do mobiliário e da madeira (Marco integra o eixo Paredes–Penafiel–Marco)",
+      "agora": "Setor da pedra, metalomecânica, construção civil, indústria têxtil",
+      "porque": "Le meuble et le bois sont marginaux à Marco : en 2022, l'INE compte 64 personnes dans la fabrication de meubles et 93 dans le bois, sur 3 770 dans l'industrie manufacturière (6 457 dans le meuble à Paredes).",
+      "fontes": [
+        "https://www.ine.pt/ine/json_indicador/pindica.jsp?op=2&varcd=0008512&Dim1=S7A2022&Dim2=11C1307&lang=PT",
+        "https://www.cm-marco-canaveses.pt/download/330/revista-municipal/20869/o-meu-marco-revista-municipal-do-marco-de-canaveses-n-o19-mai-2025.pdf",
+        "https://cm-amarante.pt/wp-content/uploads/2025/02/plano_estrategico_de_desenvolvimento_intermunicipal.pdf"
+      ]
+    },
+    {
+      "cidade": "marco-de-canaveses",
+      "pagina": "/pt/cidade/marco-de-canaveses/",
+      "antes": "Sede regional de várias empresas técnicas e comerciais da sub-região.",
+      "agora": "",
+      "porque": "Rien trouvé qui l'appuie. Le siège de la Comunidade Intermunicipal est à Penafiel.",
+      "fontes": [
+        "https://cm-amarante.pt/wp-content/uploads/2025/02/plano_estrategico_de_desenvolvimento_intermunicipal.pdf",
+        "https://www.cm-marco-canaveses.pt/download/330/revista-municipal/20869/o-meu-marco-revista-municipal-do-marco-de-canaveses-n-o19-mai-2025.pdf"
+      ]
+    },
+    {
+      "cidade": "marco-de-canaveses",
+      "pagina": "/pt/cidade/marco-de-canaveses/",
+      "antes": "Tabuado (Monumento Nacional)",
+      "agora": "Tabuado (Imóvel de Interesse Público)",
+      "porque": "Elle est classée Imóvel de Interesse Público (décret n.º 33 587, 1944), pas Monumento Nacional.",
+      "fontes": [
+        "https://files.diariodarepublica.pt/2s/2015/08/169000000/2516925188.pdf",
+        "https://www.rotadoromanico.com/pt/monumentos/igreja-do-salvador-de-tabuado/"
+      ]
+    },
+    {
+      "cidade": "marco-de-canaveses",
+      "pagina": "/pt/cidade/marco-de-canaveses/",
+      "antes": "Casa-Museu de Camilo Castelo Branco em Seide (Famalicão, fronteira)",
+      "agora": "Memorial de Alpendorada (Monumento Nacional, Rota do Românico)",
+      "porque": "Ce musée est à Seide, dans le concelho de Vila Nova de Famalicão, qui ne touche pas Marco : Marco n'a de limite qu'avec Amarante, Penafiel, Baião, Castelo de Paiva et Cinfães.",
+      "fontes": [
+        "https://cm-amarante.pt/wp-content/uploads/2025/02/plano_estrategico_de_desenvolvimento_intermunicipal.pdf",
+        "https://www.rotadoromanico.com/pt/monumentos/memorial-de-alpendorada/",
+        "https://files.diariodarepublica.pt/2s/2015/08/169000000/2516925188.pdf"
+      ]
+    },
+    {
+      "cidade": "marco-de-canaveses",
+      "pagina": "/pt/cidade/marco-de-canaveses/",
+      "antes": "Serra do Marão (paisagens protegidas)",
+      "agora": "Serra da Aboboreira (Paisagem Protegida Regional)",
+      "porque": "Ni la vallée du Tâmega ni le Marão ne sont des « paisagens protegidas » (le Marão relève du site Natura 2000 Alvão-Marão).",
+      "fontes": [
+        "https://diariodarepublica.pt/dr/detalhe/aviso/16156-2023-220949211",
+        "https://files.diariodarepublica.pt/2s/2017/08/162000000/1836018394.pdf",
+        "https://www.cm-marco-canaveses.pt/download/582/paisagem-protegida-regional-da-serra-da-aboboreira/12487/03_anexo-ii-descricao-de-limites_pprsa.pdf"
+      ]
+    },
+    {
+      "cidade": "marco-de-canaveses",
+      "pagina": "/pt/servicos/eletricista-marco-de-canaveses/",
+      "antes": "fábricas de mobiliário da zona de Constance",
+      "agora": "fábricas do concelho",
+      "porque": "Rien trouvé sur des fabriques de meubles à Constance : le plan d'urgence municipal n'y place aucune zone industrielle et l'INE ne compte que 64 personnes dans la fabrication de meubles pour tout le concelho (2022).",
+      "fontes": [
+        "https://cm-marco-canaveses.pt/download/222/plano-municipal-de-emergencia/16997/02_pme_mc_parte_ii_v04.pdf",
+        "https://www.ine.pt/ine/json_indicador/pindica.jsp?op=2&varcd=0008512&Dim1=S7A2022&Dim2=11C1307&lang=PT",
+        "https://www.cm-marco-canaveses.pt/download/79/pecas-escritas/1477/estudos-de-caracterizacao-territorio-vol-ii.pdf",
+        "https://cm-amarante.pt/wp-content/uploads/2025/02/plano_estrategico_de_desenvolvimento_intermunicipal.pdf"
+      ]
+    },
+    {
+      "cidade": "penafiel",
+      "pagina": "/pt/cidade/penafiel/",
+      "antes": "com 72 mil habitantes",
+      "agora": "com cerca de 70 mil habitantes",
+      "porque": "72 265 habitants est le chiffre du recensement de 2011. L'INE compte 69 629 habitants en 2021 et 70 421 dans son estimation pour 2024.",
+      "fontes": [
+        "https://www.ine.pt/ine/json_indicador/pindica.jsp?op=2&varcd=0011609&Dim1=S7A2021&Dim2=1307,1311,1301,1302&Dim3=T&Dim4=T&lang=PT",
+        "https://ine.pt/documentos/municipios/1311_2025.pdf",
+        "https://www.ine.pt/ine/json_indicador/pindica.jsp?op=2&varcd=0005889&Dim1=S7A2011&Dim2=1307,1311,1301,1302&Dim3=T&lang=PT",
+        "https://www.pordata.pt/municipios/quadro+resumo/penafiel-829075"
+      ]
+    },
+    {
+      "cidade": "penafiel",
+      "pagina": "/pt/cidade/penafiel/",
+      "antes": "capital histórica da sub-região do Tâmega e Sousa",
+      "agora": "na sub-região do Tâmega e Sousa",
+      "porque": "Aucune source ne donne à Penafiel le titre de capitale historique de la sous-région ; le siège de la CIM du Tâmega e Sousa y est, sans que ce soit une capitale.",
+      "fontes": [
+        "https://cm-amarante.pt/wp-content/uploads/2025/02/plano_estrategico_de_desenvolvimento_intermunicipal.pdf",
+        "https://www.cimtamegaesousa.pt/contactos/"
+      ]
+    },
+    {
+      "cidade": "penafiel",
+      "pagina": "/pt/cidade/penafiel/",
+      "antes": "(Panteão dos Sousões, Monumento Nacional)",
+      "agora": "(túmulo de Egas Moniz, Monumento Nacional)",
+      "porque": "Le monastère est lié aux Ribadouro, pas aux Sousões ; il abrite le tombeau d’Egas Moniz.",
+      "fontes": [
+        "https://www.cm-penafiel.pt/visitar/monumentos-e-patrimonio/monumentos-nacionais/poi-37/mosteiro-do-salvador-de-paco-de-sousa",
+        "https://www.rotadoromanico.com/media/documents/18-PacoSousa-GuiaPT.pdf",
+        "https://www.rotadoromanico.com/pt/monumentos/mosteiro-de-santa-maria-de-pombeiro/",
+        "https://www.rotadoromanico.com/pt/monumentos/mosteiro-do-salvador-de-paco-de-sousa/"
+      ]
+    },
+    {
+      "cidade": "penafiel",
+      "pagina": "/pt/cidade/penafiel/",
+      "antes": "Humidade dos vales do rio Sousa que retém",
+      "agora": "Humidade dos vales dos rios Sousa, Tâmega e Douro que retém",
+      "porque": "Eja et Rio de Moinhos sont sur les versants du Tâmega et du Douro ; des trois freguesias citées, seule Paço de Sousa est dans la vallée du Sousa. On nomme les trois rivières, qui marquent toutes le concelho.",
+      "fontes": [
+        "https://fogos.icnf.pt/pmdfci/13_Porto/1311/2G/Caderno_I/Texto/PMDFCI_Penafiel_Caderno_I.pdf",
+        "https://www.cm-penafiel.pt/cmpenafiel/uploads/writer_file/document/1822/pmac_penafiel.pdf"
+      ]
+    },
+    {
+      "cidade": "penafiel",
+      "pagina": "/pt/cidade/penafiel/",
+      "antes": "Inverno frio com temperaturas médias 5–9 °C em janeiro e nevoeiros densos",
+      "agora": "Inverno chuvoso e nevoeiros frequentes",
+      "porque": "Fourchette sans source et « densos » non établi ; le plan climat de Penafiel parle d'hivers pluvieux et de brouillards fréquents.",
+      "fontes": [
+        "https://www.cm-penafiel.pt/cmpenafiel/uploads/writer_file/document/1822/pmac_penafiel.pdf",
+        "https://fogos.icnf.pt/pmdfci/13_Porto/1311/2G/Caderno_I/Texto/PMDFCI_Penafiel_Caderno_I.pdf",
+        "https://www.ipma.pt/bin/file.data/climate-normal/cn_91-20_LUZIM.pdf"
+      ]
+    },
+    {
+      "cidade": "penafiel",
+      "pagina": "/pt/cidade/penafiel/",
+      "antes": "Casas antigas em granito da Rota do Românico em Paço de Sousa",
+      "agora": "Casas antigas de granito em Paço de Sousa",
+      "porque": "La Rota do Românico réunit 58 monuments, pas des maisons d'habitation ; à Paço de Sousa, c'est le monastère qui en fait partie.",
+      "fontes": [
+        "https://www.rotadoromanico.com/pt/rota/rota-do-romanico/"
+      ]
+    },
+    {
+      "cidade": "penafiel",
+      "pagina": "/pt/cidade/penafiel/",
+      "antes": "(Monumento Nacional, Panteão dos Sousões)",
+      "agora": "(Monumento Nacional, com o túmulo de Egas Moniz)",
+      "porque": "Le monastère est lié aux Ribadouro, pas aux Sousões ; il abrite le tombeau d’Egas Moniz.",
+      "fontes": [
+        "https://www.cm-penafiel.pt/visitar/monumentos-e-patrimonio/monumentos-nacionais/poi-37/mosteiro-do-salvador-de-paco-de-sousa",
+        "https://www.rotadoromanico.com/media/documents/18-PacoSousa-GuiaPT.pdf",
+        "https://www.rotadoromanico.com/pt/monumentos/mosteiro-do-salvador-de-paco-de-sousa/"
+      ]
+    },
+    {
+      "cidade": "penafiel",
+      "pagina": "/pt/cidade/penafiel/",
+      "antes": "Zona termal com hotéis e alojamentos turísticos",
+      "agora": "Zona termal com hotel e alojamentos turísticos",
+      "porque": "Le registre du tourisme ne compte qu’un hôtel dans la freguesia ; les quatre autres établissements sont ruraux ou de turismo de habitação.",
+      "fontes": [
+        "https://geo.turismodeportugal.pt/server/rest/services/TDP/OpenData_ETExistentes/MapServer/0"
+      ]
+    },
+    {
+      "cidade": "penafiel",
+      "pagina": "/pt/cidade/penafiel/",
+      "antes": "Bustelo e Lagares",
+      "agora": "Bustelo, Lagares e Figueira",
+      "porque": "Lagares n'est plus une freguesia seule : la DGAL donne « Lagares e Figueira ». Bustelo reste une freguesia.",
+      "fontes": [
+        "https://portalautarquico.dgal.gov.pt/pt-PT/entidades-locais/concelhos/penafiel/"
+      ]
+    },
+    {
+      "cidade": "penafiel",
+      "pagina": "/pt/cidade/penafiel/",
+      "antes": "Zonas rurais e vinhateiras (Aveleda)",
+      "agora": "Zonas rurais e vinhateiras",
+      "porque": "La Quinta da Aveleda a son adresse Rua da Aveleda, dans la freguesia de Penafiel, pas à Bustelo ni à Lagares.",
+      "fontes": [
+        "https://www.winesofportugal.com/en/discover-portugal/wine-tourism/aveleda/",
+        "https://www.ine.pt/ine/json_indicador/pindica.jsp?op=2&varcd=0010504&Dim1=S7A2019&Dim2=11C131103,11C131142&Dim3=7,6&Dim4=T&lang=PT"
+      ]
+    },
+    {
+      "cidade": "penafiel",
+      "pagina": "/pt/cidade/penafiel/",
+      "antes": "Freguesia industrial e residencial em crescimento, com",
+      "agora": "Freguesia industrial e residencial, com",
+      "porque": "La freguesia perd des habitants : 2 977 en 2001, 2 886 en 2011, 2 536 en 2021 (INE). « Industrial » reste : le PDM de Penafiel y prévoit une zone industrielle.",
+      "fontes": [
+        "https://www.ine.pt/ine/json_indicador/pindica.jsp?op=2&varcd=0011609&Dim1=S7A2021&Dim2=131129&Dim3=T&Dim4=T&lang=PT",
+        "https://www.ine.pt/ine/json_indicador/pindica.jsp?op=2&varcd=0005889&Dim1=S7A2001,S7A2011&Dim2=131129&Dim3=T&lang=PT",
+        "https://www.cm-penafiel.pt/cmpenafiel/uploads/writer_file/document/673/revisao_pdm_deliberacao_relatorio_estado_ordenamento_territorio_reot.pdf",
+        "https://fogos.icnf.pt/pmdfci/13_Porto/1311/2G/Caderno_I/Texto/PMDFCI_Penafiel_Caderno_I.pdf"
+      ]
+    },
+    {
+      "cidade": "penafiel",
+      "pagina": "/pt/cidade/penafiel/",
+      "antes": "novos lotes e moradias unifamiliares",
+      "agora": "moradias unifamiliares",
+      "porque": "Rio de Moinhos figure parmi les freguesias sans aucun lotissement de 2002 à 2016.",
+      "fontes": [
+        "https://www.cm-penafiel.pt/cmpenafiel/uploads/writer_file/document/673/revisao_pdm_deliberacao_relatorio_estado_ordenamento_territorio_reot.pdf"
+      ]
+    },
+    {
+      "cidade": "penafiel",
+      "pagina": "/pt/cidade/penafiel/",
+      "antes": "(Quinta da Aveleda, líder mundial)",
+      "agora": "(Quinta da Aveleda)",
+      "porque": "Aucune source ne classe l'Aveleda première au monde.",
+      "fontes": [
+        "https://cm-amarante.pt/wp-content/uploads/2025/02/plano_estrategico_de_desenvolvimento_intermunicipal.pdf",
+        "https://www.agroportal.pt/?p=1205233",
+        "https://www.winesofportugal.com/en/discover-portugal/wine-tourism/aveleda/"
+      ]
+    },
+    {
+      "cidade": "penafiel",
+      "pagina": "/pt/cidade/penafiel/",
+      "antes": "mobiliário (eixo Paredes–Penafiel)",
+      "agora": "vestuário, exploração de granito",
+      "porque": "Le meuble est marginal à Penafiel : 126 personnes en 2022 sur 6 042 dans l'industrie manufacturière, contre 3 128 dans le vêtement (INE) ; Paredes en compte 6 457 dans le meuble.",
+      "fontes": [
+        "https://www.ine.pt/ine/json_indicador/pindica.jsp?op=2&varcd=0008512&Dim1=S7A2022&Dim2=11C1311&lang=PT",
+        "https://www.ine.pt/ine/json_indicador/pindica.jsp?op=2&varcd=0008512&Dim1=S7A2022&Dim2=11A1310&lang=PT",
+        "https://cm-amarante.pt/wp-content/uploads/2025/02/plano_estrategico_de_desenvolvimento_intermunicipal.pdf",
+        "https://valsousa.pt/valsousa/o-vale-do-sousa"
+      ]
+    },
+    {
+      "cidade": "penafiel",
+      "pagina": "/pt/cidade/penafiel/",
+      "antes": "A41 (Concordância Norte)",
+      "agora": "A41 (CREP)",
+      "porque": "L'A41 est la CREP (Circular Regional Exterior do Porto) ; aucune source ne l'appelle « Concordância Norte ». La Rota do Românico emploie « A41 CREP » dans son itinéraire vers Paço de Sousa.",
+      "fontes": [
+        "https://www.rotadoromanico.com/pt/monumentos/mosteiro-do-salvador-de-paco-de-sousa/",
+        "https://www.rotadoromanico.com/pt/monumentos/mosteiro-de-sao-pedro-de-cete/"
+      ]
+    },
+    {
+      "cidade": "penafiel",
+      "pagina": "/pt/cidade/penafiel/",
+      "antes": "(Panteão dos Sousões, Monumento Nacional)",
+      "agora": "(túmulo de Egas Moniz, Monumento Nacional)",
+      "porque": "Le monastère est lié aux Ribadouro, pas aux Sousões ; il abrite le tombeau d’Egas Moniz.",
+      "fontes": [
+        "https://www.cm-penafiel.pt/visitar/monumentos-e-patrimonio/monumentos-nacionais/poi-37/mosteiro-do-salvador-de-paco-de-sousa",
+        "https://www.rotadoromanico.com/media/documents/18-PacoSousa-GuiaPT.pdf",
+        "https://www.rotadoromanico.com/pt/monumentos/mosteiro-do-salvador-de-paco-de-sousa/"
+      ]
+    },
+    {
+      "cidade": "penafiel",
+      "pagina": "/pt/cidade/penafiel/",
+      "antes": "Igreja de São Pedro de Cête (Rota do Românico)",
+      "agora": "Igreja de São Gens de Boelhe (Rota do Românico)",
+      "porque": "Le monastère de São Pedro de Cête est à Cête, dans le concelho de Paredes.",
+      "fontes": [
+        "https://www.rotadoromanico.com/pt/monumentos/mosteiro-de-sao-pedro-de-cete/",
+        "https://www.rotadoromanico.com/pt/monumentos/igreja-de-sao-gens-de-boelhe/"
+      ]
+    },
+    {
+      "cidade": "penafiel",
+      "pagina": "/pt/servicos/eletricista-penafiel/",
+      "antes": "hotéis/alojamentos",
+      "agora": "alojamentos turísticos",
+      "porque": "Un seul hôtel dans la freguesia, sur cinq établissements touristiques.",
+      "fontes": [
+        "https://geo.turismodeportugal.pt/server/rest/services/TDP/OpenData_ETExistentes/MapServer/0"
+      ]
+    },
+    {
+      "cidade": "amarante",
+      "pagina": "/pt/cidade/amarante/",
+      "antes": "no Parque Natural do Alvão (limítrofe)",
+      "agora": "na Serra da Aboboreira (Paisagem Protegida Regional)",
+      "porque": "Le parc naturel de l'Alvão ne touche pas Amarante : l'ICNF le place sur les seuls concelhos de Vila Real et de Mondim de Basto, et sa limite passe à environ 2 km de celle d'Amarante au plus près.",
+      "fontes": [
+        "https://www.icnf.pt/api/file/doc/1df947599305a8ae",
+        "https://diariodarepublica.pt/dr/detalhe/aviso/16156-2023-220949211",
+        "https://www.cm-marco-canaveses.pt/download/582/paisagem-protegida-regional-da-serra-da-aboboreira/12487/03_anexo-ii-descricao-de-limites_pprsa.pdf"
+      ]
+    },
+    {
+      "cidade": "amarante",
+      "pagina": "/pt/cidade/amarante/",
+      "antes": "Clima continental temperado de transição com invernos frios (temperaturas médias 3–8 °C em janeiro)",
+      "agora": "Clima temperado de influência atlântica com invernos frescos",
+      "porque": "Le plan municipal dit autre chose : hivers frais, étés modérés à chauds, climat modéré dont la proximité de l'Atlantique est le premier facteur, type tempéré Csb.",
+      "fontes": [
+        "https://fogos.icnf.pt/pmdfci/13_Porto/1301/3G/Caderno_I/PMDFI_1301_AMARANTE_CADERNO_I.pdf"
+      ]
+    },
+    {
+      "cidade": "amarante",
+      "pagina": "/pt/cidade/amarante/",
+      "antes": "(Vila Chã do Marão)",
+      "agora": "(Ansiães)",
+      "porque": "Vila Chã do Marão est basse (318 m au village) ; la freguesia haute du Marão est Ansiães (797 m au village).",
+      "fontes": [
+        "https://aldeiasportuguesas.pt/porto/amarante/",
+        "https://portalautarquico.dgal.gov.pt/pt-PT/entidades-locais/concelhos/amarante/",
+        "https://geo.turismodeportugal.pt/server/rest/services/TDP/OpenData_ETExistentes/MapServer/0"
+      ]
+    },
+    {
+      "cidade": "amarante",
+      "pagina": "/pt/cidade/amarante/",
+      "antes": "Maior freguesia em população",
+      "agora": "Segunda freguesia mais populosa do concelho",
+      "porque": "La plus peuplée est celle de la ville, Amarante (São Gonçalo), Madalena, Cepelos e Gatão : 11 564 habitants en 2021. Vila Meã est deuxième avec 4 557, devant Telões (3 939).",
+      "fontes": [
+        "https://www.ine.pt/ine/json_indicador/pindica.jsp?op=2&varcd=0011609&Dim1=S7A2021&Dim2=130142,130147,130135&Dim3=T&Dim4=T&lang=PT",
+        "https://fogos.icnf.pt/pmdfci/13_Porto/1301/3G/Caderno_I/PMDFI_1301_AMARANTE_CADERNO_I.pdf",
+        "https://aldeiasportuguesas.pt/porto/amarante/"
+      ]
+    },
+    {
+      "cidade": "amarante",
+      "pagina": "/pt/cidade/amarante/",
+      "antes": "com forte presença industrial (mobiliário, têxtil) e habitação coletiva",
+      "agora": "com atividade industrial e habitação coletiva",
+      "porque": "Ni « forte » ni les deux branches n'ont de source. L'INE ne compte que 65 personnes dans le meuble et 95 dans le textile pour tout le concelho (2022).",
+      "fontes": [
+        "https://cm-amarante.pt/wp-content/uploads/2025/01/Aviso-Reclassificacao-de-solos-do-Plano-Diretor-Municipal-de-Amarante.pdf",
+        "https://www.ine.pt/ine/json_indicador/pindica.jsp?op=2&varcd=0008512&Dim1=S7A2022&Dim2=11C1301&lang=PT",
+        "https://pcgt.dgterritorio.gov.pt/sites/default/files/2023-04-03_delib_cm_novo_proc.pdf"
+      ]
+    },
+    {
+      "cidade": "amarante",
+      "pagina": "/pt/cidade/amarante/",
+      "antes": "junto à barragem do Tâmega",
+      "agora": "junto ao rio Tâmega",
+      "porque": "Il n'y a pas de barrage à Fridão : l'État a annoncé en avril 2019 que celui qui était prévu ne serait pas construit. La freguesia est bien au bord du Tâmega.",
+      "fontes": [
+        "https://rr.pt/noticia/148227/barragem-do-fridao-nao-vai-ser-construida",
+        "https://www.rtp.pt/noticias/economia/autarca-de-amarante-congratula-se-com-a-nao-construcao-da-barragem_n1141677",
+        "https://fogos.icnf.pt/pmdfci/13_Porto/1301/3G/Caderno_I/PMDFI_1301_AMARANTE_CADERNO_I.pdf",
+        "https://www.rtp.pt/noticias/economia/governo-decide-nao-construir-barragem-do-fridao_n1141677"
+      ]
+    },
+    {
+      "cidade": "amarante",
+      "pagina": "/pt/cidade/amarante/",
+      "antes": "(Monumento Nacional, Rota do Românico)",
+      "agora": "(Imóvel de Interesse Público, Rota do Românico)",
+      "porque": "L'église est classée Imóvel de Interesse Público (décret n.º 24 347, 1934), pas Monumento Nacional. Elle est bien dans la Rota do Românico.",
+      "fontes": [
+        "https://files.diariodarepublica.pt/2s/2017/08/162000000/1836018394.pdf",
+        "https://www.rotadoromanico.com/pt/monumentos/mosteiro-de-sao-martinho-de-mancelos/"
+      ]
+    },
+    {
+      "cidade": "amarante",
+      "pagina": "/pt/cidade/amarante/",
+      "antes": "Vila Chã do Marão | Zona alta junto à Serra do Marão (acima dos 800 m), com invernos rigorosos",
+      "agora": "Ansiães | Zona alta da Serra do Marão, com invernos rigorosos",
+      "porque": "Vila Chã do Marão est basse (318 m au village) ; la freguesia haute du Marão est Ansiães (797 m au village).",
+      "fontes": [
+        "https://aldeiasportuguesas.pt/porto/amarante/",
+        "https://fogos.icnf.pt/pmdfci/13_Porto/1301/3G/Caderno_I/PMDFI_1301_AMARANTE_CADERNO_I.pdf",
+        "https://geo.turismodeportugal.pt/server/rest/services/TDP/OpenData_ETExistentes/MapServer/0",
+        "https://portalautarquico.dgal.gov.pt/pt-PT/entidades-locais/concelhos/amarante/"
+      ]
+    },
+    {
+      "cidade": "amarante",
+      "pagina": "/pt/cidade/amarante/",
+      "antes": "vinho verde DOC do Tâmega",
+      "agora": "vinho verde DOC da sub-região de Amarante",
+      "porque": "Le vinho verde n'a pas de sous-région Tâmega. Le règlement de l'appellation place Amarante et Marco de Canaveses dans la sous-région d'Amarante.",
+      "fontes": [
+        "https://viticultura.vinhoverde.pt/fotos/documentacao/reg._do_vv_vconsoliddj_set2026_10092026_11346372416abeb6532dfe4.pdf",
+        "https://viticultura.vinhoverde.pt/pt/regiao/historia-da-regiao/"
+      ]
+    },
+    {
+      "cidade": "amarante",
+      "pagina": "/pt/cidade/amarante/",
+      "antes": "indústria do mobiliário em Vila Meã",
+      "agora": "indústria metalomecânica",
+      "porque": "Pour tout le concelho, l'INE ne compte que 65 personnes dans la fabrication de meubles en 2022, sur 2 825 dans l'industrie manufacturière ; la première branche est le travail du métal (567).",
+      "fontes": [
+        "https://www.ine.pt/ine/json_indicador/pindica.jsp?op=2&varcd=0008512&Dim1=S7A2022&Dim2=11C1301&lang=PT",
+        "https://cm-amarante.pt/wp-content/uploads/2025/02/plano_estrategico_de_desenvolvimento_intermunicipal.pdf",
+        "https://www.cm-amarante.pt/wp-content/uploads/2024/09/MADE-2.pdf"
+      ]
+    },
+    {
+      "cidade": "amarante",
+      "pagina": "/pt/cidade/amarante/",
+      "antes": "(Parque Natural do Alvão limítrofe)",
+      "agora": "(serras do Marão e da Aboboreira)",
+      "porque": "Le parc naturel de l’Alvão est sur Vila Real et Mondim de Basto et ne touche pas Amarante, dont les montagnes sont le Marão et l’Aboboreira.",
+      "fontes": [
+        "https://www.icnf.pt/api/file/doc/1df947599305a8ae",
+        "https://cm-amarante.pt/wp-content/uploads/2025/02/plano_estrategico_de_desenvolvimento_intermunicipal.pdf"
+      ]
+    },
+    {
+      "cidade": "amarante",
+      "pagina": "/pt/cidade/amarante/",
+      "antes": "Casa-Museu Teixeira de Pascoaes em Gatão",
+      "agora": "Casa de Pascoaes, em Gatão (casa do poeta Teixeira de Pascoaes)",
+      "porque": "Aucun organisme ne lui donne ce nom. La maison s'appelle Casa de Pascoaes ; le PDM la classe Imóvel de Interesse Público et l'office de tourisme d'Amarante la range parmi les hébergements.",
+      "fontes": [
+        "https://amarantetourism.com/poi/casa-de-pascoaes/",
+        "https://www.cm-amarante.pt/espolio-de-pascoaes-habita-lugar-saudade/",
+        "https://files.diariodarepublica.pt/2s/2017/08/162000000/1836018394.pdf",
+        "https://www.rotadoromanico.com/documents/751/54-Gatao-GuiaPT.pdf"
+      ]
+    },
+    {
+      "cidade": "amarante",
+      "pagina": "/pt/servicos/eletricista-amarante/",
+      "antes": "zonas altas (Vila Chã do Marão)",
+      "agora": "zonas altas (Ansiães)",
+      "porque": "Vila Chã do Marão est basse (318 m au village) ; la freguesia haute du Marão est Ansiães (797 m au village).",
+      "fontes": [
+        "https://aldeiasportuguesas.pt/porto/amarante/",
+        "https://geo.turismodeportugal.pt/server/rest/services/TDP/OpenData_ETExistentes/MapServer/0"
+      ]
+    },
+    {
+      "cidade": "baiao",
+      "pagina": "/pt/cidade/baiao/",
+      "antes": "na margem norte do Douro vinhateiro",
+      "agora": "na margem norte do Douro",
+      "porque": "Baião est dans la région des vinhos verdes. Le site officiel de tourisme dit que le concelho touche la Região Demarcada do Douro : il n'en fait pas partie. « Na margem norte do Douro » est juste et reste.",
+      "fontes": [
+        "https://www.visitbaiao.pt/pt/vinhos-e-espumantes/",
+        "https://www.cm-pesoregua.pt/cmpesodaregua/uploads/document/file/2167/piotadv_marco2013.pdf",
+        "https://viticultura.vinhoverde.pt/fotos/documentacao/reg._do_vv_vconsoliddj_set2026_10092026_11346372416abeb6532dfe4.pdf"
+      ]
+    },
+    {
+      "cidade": "baiao",
+      "pagina": "/pt/cidade/baiao/",
+      "antes": "com cerca de 20 mil habitantes",
+      "agora": "com cerca de 17,5 mil habitantes",
+      "porque": "20 522 habitants est le chiffre du recensement de 2011. L'INE compte 17 534 habitants en 2021 et 17 088 dans son estimation pour 2024. On retient le recensement, comme pour le champ population.",
+      "fontes": [
+        "https://www.ine.pt/ine/json_indicador/pindica.jsp?op=2&varcd=0011609&Dim1=S7A2021&Dim2=1307,1311,1301,1302&Dim3=T&Dim4=T&lang=PT",
+        "https://ine.pt/documentos/municipios/1302_2025.pdf",
+        "https://www.ine.pt/ine/json_indicador/pindica.jsp?op=2&varcd=0005889&Dim1=S7A2011&Dim2=1307,1311,1301,1302&Dim3=T&lang=PT",
+        "https://www.pordata.pt/municipios/quadro+resumo/baiao-829067"
+      ]
+    },
+    {
+      "cidade": "baiao",
+      "pagina": "/pt/cidade/baiao/",
+      "antes": "da Sub-Região do Sousa",
+      "agora": "da sub-região de Baião",
+      "porque": "Baião a sa propre sous-région, avec Cinfães et Resende. Celle du Sousa réunit Felgueiras, Lousada, Paços de Ferreira, Paredes, Penafiel et une partie de Vizela.",
+      "fontes": [
+        "https://viticultura.vinhoverde.pt/fotos/documentacao/reg._do_vv_vconsoliddj_set2026_10092026_11346372416abeb6532dfe4.pdf",
+        "https://www.visitbaiao.pt/pt/vinhos-e-espumantes/"
+      ]
+    },
+    {
+      "cidade": "baiao",
+      "pagina": "/pt/cidade/baiao/",
+      "antes": "o Alto Douro Vinhateiro (Património Mundial UNESCO em parte das freguesias ribeirinhas)",
+      "agora": "a Paisagem Protegida Regional da Serra da Aboboreira",
+      "porque": "Le bien UNESCO Alto Douro Vinhateiro couvre treize concelhos et Baião n'en fait pas partie. La protection dont le concelho relève est la Paisagem Protegida Regional da Serra da Aboboreira (2023).",
+      "fontes": [
+        "https://www.cm-pesoregua.pt/cmpesodaregua/uploads/document/file/2167/piotadv_marco2013.pdf",
+        "https://diariodarepublica.pt/dr/detalhe/aviso/16156-2023-220949211",
+        "https://www.cm-marco-canaveses.pt/download/582/paisagem-protegida-regional-da-serra-da-aboboreira/12487/03_anexo-ii-descricao-de-limites_pprsa.pdf"
+      ]
+    },
+    {
+      "cidade": "baiao",
+      "pagina": "/pt/cidade/baiao/",
+      "antes": "Paisagem dominada por vinhedos em socalcos",
+      "agora": "Vinhedos em socalcos junto ao Douro",
+      "porque": "Les vignes couvrent 942 ha (2019), environ 5 % du concelho, quand forêts et landes en couvrent 67,9 %. Les cultures en terrasses se trouvent du côté du Douro.",
+      "fontes": [
+        "https://fogos.icnf.pt/pmdfci/13_Porto/1302/3G/Caderno_I/PMDFCI_1302_Baiao_Caderno_I.pdf",
+        "https://www.ine.pt/ine/json_indicador/pindica.jsp?op=2&varcd=0010504&Dim1=S7A2019&Dim2=11C1301,11C1302,11C1307,11C1311&lang=PT",
+        "https://visitbaiao.pt/storage/2017/05/Baiao_Douro.pdf"
+      ]
+    },
+    {
+      "cidade": "baiao",
+      "pagina": "/pt/cidade/baiao/",
+      "antes": "Baião (sede)",
+      "agora": "Campelo e Ovil (sede)",
+      "porque": "Le siège du concelho est à Campelo, dans la freguesia de Campelo e Ovil. La freguesia officielle qui porte le nom de Baião est une autre, au bord du Douro : Baião (Santa Leocádia) e Mesquinhata.",
+      "fontes": [
+        "https://portalautarquico.dgal.gov.pt/pt-PT/entidades-locais/concelhos/baiao/",
+        "https://pcgt.dgterritorio.gov.pt/sites/default/files/reg_pu_baiao_alteracoes.pdf"
+      ]
+    },
+    {
+      "cidade": "baiao",
+      "pagina": "/pt/cidade/baiao/",
+      "antes": "antigo Convento Beneditino",
+      "agora": "antigo convento dominicano",
+      "porque": "Ancede n'a pas été bénédictin : chanoines réguliers de saint Augustin à l'origine, puis dominicains à partir du XVIe siècle.",
+      "fontes": [
+        "https://www.rotadoromanico.com/pt/monumentos/mosteiro-de-santo-andre-de-ancede/",
+        "http://www.monumentos.gov.pt/Site/APP_PagesUser/SIPA.aspx?id=4837"
+      ]
+    },
+    {
+      "cidade": "baiao",
+      "pagina": "/pt/cidade/baiao/",
+      "antes": ", parte do Alto Douro Vinhateiro UNESCO",
+      "agora": ", na sub-região de Baião do vinho verde",
+      "porque": "Aucune freguesia de Baião n'est dans le bien UNESCO, qui couvre treize autres concelhos. Santa Marinha do Zêzere est au bord du Douro et produit du vinho verde (174 ha de vigne en 2019), dans la sous-région de Baião.",
+      "fontes": [
+        "https://www.cm-pesoregua.pt/cmpesodaregua/uploads/document/file/2167/piotadv_marco2013.pdf",
+        "https://viticultura.vinhoverde.pt/fotos/documentacao/reg._do_vv_vconsoliddj_set2026_10092026_11346372416abeb6532dfe4.pdf",
+        "https://www.ine.pt/ine/json_indicador/pindica.jsp?op=2&varcd=0010504&Dim1=S7A2019&Dim2=11C130215&Dim3=7,6&Dim4=T&lang=PT"
+      ]
+    },
+    {
+      "cidade": "baiao",
+      "pagina": "/pt/cidade/baiao/",
+      "antes": "Teixeira |",
+      "agora": "Teixeira e Teixeiró |",
+      "porque": "Teixeira n'est plus une freguesia seule : la DGAL donne « Teixeira e Teixeiró ».",
+      "fontes": [
+        "https://portalautarquico.dgal.gov.pt/pt-PT/entidades-locais/concelhos/baiao/"
+      ]
+    },
+    {
+      "cidade": "baiao",
+      "pagina": "/pt/cidade/baiao/",
+      "antes": "junto à Serra da Aboboreira",
+      "agora": "junto à Serra do Marão",
+      "porque": "Teixeira est du côté du Marão : le plan municipal place dans cette freguesia le sommet du Marão (Senhora da Serra, 1 416 m). L'Aboboreira est à l'autre bout du concelho, à l'ouest.",
+      "fontes": [
+        "https://fogos.icnf.pt/pmdfci/13_Porto/1302/3G/Caderno_I/PMDFCI_1302_Baiao_Caderno_I.pdf",
+        "https://files.diariodarepublica.pt/2s/2015/10/193000000/2841828443.pdf"
+      ]
+    },
+    {
+      "cidade": "baiao",
+      "pagina": "/pt/cidade/baiao/",
+      "antes": "Vinho verde DOC do Sousa e Vinho do Douro (em zonas UNESCO)",
+      "agora": "Vinho verde DOC da sub-região de Baião",
+      "porque": "Deux erreurs dans la même expression : Baião a sa propre sous-région de vinho verde, et il n'est ni dans la région délimitée du Douro ni dans le bien UNESCO.",
+      "fontes": [
+        "https://viticultura.vinhoverde.pt/fotos/documentacao/reg._do_vv_vconsoliddj_set2026_10092026_11346372416abeb6532dfe4.pdf",
+        "https://www.visitbaiao.pt/pt/vinhos-e-espumantes/",
+        "https://www.cm-pesoregua.pt/cmpesodaregua/uploads/document/file/2167/piotadv_marco2013.pdf"
+      ]
+    },
+    {
+      "cidade": "baiao",
+      "pagina": "/pt/cidade/baiao/",
+      "antes": "(Anho à Padeiro)",
+      "agora": "(anho assado com arroz do forno)",
+      "porque": "Aucune source ne donne ce nom à Baião. Le plat du concelho, sur le site officiel de tourisme et dans son festival annuel, est l'anho assado com arroz do forno.",
+      "fontes": [
+        "https://www.visitbaiao.pt/pt/anho-assado-com-arroz-do-forno/"
+      ]
+    },
+    {
+      "cidade": "baiao",
+      "pagina": "/pt/cidade/baiao/",
+      "antes": "Igreja Românica de Santo André de Ancede",
+      "agora": "Igreja de São Tiago de Valadares (Rota do Românico)",
+      "porque": "L’église actuelle d’Ancede date de la fin du XVIIe siècle ; de la romane, il ne reste que la rosace et les murs du chevet. Le monastère est déjà cité.",
+      "fontes": [
+        "https://www.rotadoromanico.com/pt/monumentos/mosteiro-de-santo-andre-de-ancede/",
+        "https://www.rotadoromanico.com/pt/monumentos/igreja-de-sao-tiago-de-valadares/"
+      ]
+    },
+    {
+      "cidade": "baiao",
+      "pagina": "/pt/cidade/baiao/",
+      "antes": "Pelourinho de Baião (Monumento Nacional)",
+      "agora": "Pelourinho da Teixeira (Imóvel de Interesse Público)",
+      "porque": "Le seul pilori classé du concelho est celui de Teixeira (« Pelourinho de Rua » dans les textes officiels), Imóvel de Interesse Público depuis 1933.",
+      "fontes": [
+        "https://files.diariodarepublica.pt/2s/2015/10/193000000/2841828443.pdf",
+        "https://imovel.patrimoniocultural.gov.pt/detalhes.php?code=71818",
+        "https://www.visitbaiao.pt/pt/pelourinho-da-teixeira/"
+      ]
+    },
+    {
+      "cidade": "baiao",
+      "pagina": "/pt/cidade/baiao/",
+      "antes": "Alto Douro Vinhateiro (Património UNESCO, em parte do concelho)",
+      "agora": "Fundação Eça de Queiroz (Casa de Tormes), em Santa Cruz do Douro",
+      "porque": "Baião n'est pas dans le bien UNESCO (treize concelhos, Baião absent).",
+      "fontes": [
+        "https://www.cm-pesoregua.pt/cmpesodaregua/uploads/document/file/2167/piotadv_marco2013.pdf",
+        "https://visitbaiao.pt/wp-content/uploads/2023/07/Bai%C3%A3o-Terra-de-Cultura-PT.pdf",
+        "https://feq.pt/",
+        "https://visitbaiao.pt/storage/2023/07/Bai%C3%A3o-Terra-de-Cultura-PT.pdf"
+      ]
+    },
+    {
+      "cidade": "baiao",
+      "pagina": "/pt/servicos/eletricista-baiao/",
+      "antes": "(Teixeira, Mesquinhata)",
+      "agora": "(Teixeira, Viariz)",
+      "porque": "Mesquinhata est du côté bas du concelho : 225 m pour Baião (Santa Leocádia) e Mesquinhata, la plus basse des freguesias. Viariz est à 842 m, comme Teixeira e Teixeiró (853 m).",
+      "fontes": [
+        "https://aldeiasportuguesas.pt/porto/baiao/",
+        "https://fogos.icnf.pt/pmdfci/13_Porto/1302/3G/Caderno_I/PMDFCI_1302_Baiao_Caderno_I.pdf"
+      ]
+    },
+    {
+      "cidade": "felgueiras",
+      "pagina": "/pt/cidade/felgueiras/",
+      "antes": "com cerca de 58 mil habitantes",
+      "agora": "com cerca de 56 mil habitantes no concelho",
+      "porque": "C'est le chiffre du recensement de 2011 (58 065). Le Censos 2021 compte 55 848 habitants, et pour tout le concelho : l'union de freguesias du siège n'en a que 17 695.",
+      "fontes": [
+        "https://www.ine.pt/xurl/indx/0011609"
+      ]
+    },
+    {
+      "cidade": "felgueiras",
+      "pagina": "/pt/cidade/felgueiras/",
+      "antes": "Reconhecida internacionalmente como capital portuguesa do calçado de qualidade (mais de 250 fábricas concentradas no concelho) e pelo seu património românico",
+      "agora": "Conhecida como Capital do Calçado e pelo seu património românico",
+      "porque": "Aucune source ne donne 250 fabriques pour le concelho. L'étude de la CIM compte 1 206 entreprises du cuir et de la chaussure, mais pour tout le Tâmega e Sousa (2018) ; le CTCP parle de centaines de fabriques, sans nombre.",
+      "fontes": [
+        "https://www.cimtamegaesousa.pt/storage/files/revisitacao-da-estrategia-integrada-de-desenvolvimento-territorial-para-o-ts.pdf",
+        "https://www.ctcp.pt/noticias/felgueiras-a-capital-da-bota/3069.html",
+        "https://cm-felgueiras.pt/municipio/imprensa/glossario/",
+        "https://www.rtp.pt/noticias/economia/empresarios-de-felgueiras-acusam-governo-de-ser-injusto-com-o-concelho_n621592",
+        "https://www.annp.pt/noticia/28-02-2026_world-aquatics-define-meeting-de-felgueiras-como-qualificacao-para-mundiais",
+        "https://valsousatv.sapo.pt/2025/04/11/felgueiras-recebe-edicao-recorde-do-v-meeting-internacional-capital-do-calcado-2025/"
+      ]
+    },
+    {
+      "cidade": "felgueiras",
+      "pagina": "/pt/cidade/felgueiras/",
+      "antes": "Inverno frio (médias 5–9 °C em janeiro) com nevoeiros",
+      "agora": "Inverno frio com nevoeiros",
+      "porque": "Fourchette sans source ; la normale la plus proche (Luzim, Penafiel) donne 7,3 °C de moyenne en janvier. Chiffre retiré plutôt que remplacé par celui d’un autre concelho.",
+      "fontes": [
+        "https://www.ipma.pt/bin/file.data/climate-normal/cn_91-20_LUZIM.pdf"
+      ]
+    },
+    {
+      "cidade": "felgueiras",
+      "pagina": "/pt/cidade/felgueiras/",
+      "antes": "do centro histórico e Rota do Românico",
+      "agora": "do centro histórico",
+      "porque": "La Rota do Românico réunit 58 monuments, pas des maisons (même correction qu’à Paço de Sousa).",
+      "fontes": [
+        "https://www.rotadoromanico.com/pt/rota/rota-do-romanico/"
+      ]
+    },
+    {
+      "cidade": "felgueiras",
+      "pagina": "/pt/cidade/felgueiras/",
+      "antes": "Felgueiras (sede) e Margaride",
+      "agora": "Margaride, Várzea, Lagares, Varziela e Moure (sede)",
+      "porque": "Il n'existe pas de freguesia « Felgueiras ». Le siège du concelho est dans l'union de Margaride, Várzea, Lagares, Varziela e Moure, toujours en place dans la liste de la DGAL.",
+      "fontes": [
+        "https://portalautarquico.dgal.gov.pt/pt-PT/entidades-locais/concelhos/felgueiras/",
+        "https://cm-felgueiras.pt/municipio/freguesias/uniao-das-freguesias-de-margaride-varzea-lagares-varziela-e-moure/"
+      ]
+    },
+    {
+      "cidade": "felgueiras",
+      "pagina": "/pt/cidade/felgueiras/",
+      "antes": "Lixa, Vila Cova da Lixa e Borba de Godim",
+      "agora": "Vila Cova da Lixa e Borba de Godim",
+      "porque": "Lixa est la ville, pas une freguesia. La DGAL ne connaît que l'union de Vila Cova da Lixa e Borba de Godim (et, à côté, Macieira da Lixa e Caramos).",
+      "fontes": [
+        "https://portalautarquico.dgal.gov.pt/pt-PT/entidades-locais/concelhos/felgueiras/",
+        "https://knoow.net/terraselocais/localidadespt/lixa-felgueiras-portugal/"
+      ]
+    },
+    {
+      "cidade": "felgueiras",
+      "pagina": "/pt/cidade/felgueiras/",
+      "antes": "Zona industrial do calçado com fábricas concentradas — necessidades técnicas trifásicas, ventilação industrial e canalizações de alta pressão.",
+      "agora": "União de freguesias da cidade da Lixa, com comércio e serviços — instalações elétricas e canalizações de lojas, escritórios e habitação.",
+      "porque": "C'est l'inverse : au recensement de 2011, c'est la seule freguesia du concelho où le tertiaire domine (58,8 % des actifs employés) et celle où le secondaire pèse le moins (39,3 %).",
+      "fontes": [
+        "https://fogos.icnf.pt/pmdfci/13_PORTO/1303/3G/Caderno_I/PMDFCI_1303_Felgueiras_Caderno_I.pdf",
+        "https://www.cimtamegaesousa.pt/storage/files/relatorio-aaes.pdf",
+        "https://www.infoempresas.com.pt/C152_INDUSTRIA-CALCADO/Freguesia_UNIAO-FREGUESIAS-VILA-COVA-LIXA-BORBA-GODIM-FELGUEIRAS.html",
+        "https://www.felgueirasdiario.pt/lixa-de-povoacao-a-cidade-em-162-anos/"
+      ]
+    },
+    {
+      "cidade": "felgueiras",
+      "pagina": "/pt/cidade/felgueiras/",
+      "antes": "Zonas rurais com vinhas",
+      "agora": "Freguesias com vinhas",
+      "porque": "La typologie INE 2014 classe Refontoura en zone à prédominance urbaine et Idães en zone moyennement urbaine ; aucune freguesia du concelho n'y est rurale.",
+      "fontes": [
+        "https://dados.gov.pt/s/resources/tipologia-das-areas-urbanas-2014/20200911-142753/tipau-2014-mrc-xls.xlsx",
+        "https://fogos.icnf.pt/pmdfci/13_PORTO/1303/3G/Caderno_I/PMDFCI_1303_Felgueiras_Caderno_I.pdf",
+        "https://www.infoempresas.com.pt/C152_INDUSTRIA-CALCADO/Freguesia_IDAES-FELGUEIRAS.html"
+      ]
+    },
+    {
+      "cidade": "felgueiras",
+      "pagina": "/pt/cidade/felgueiras/",
+      "antes": "Lemon Jelly, Felmini, etc.",
+      "agora": "Felmini, Nobrand, etc.",
+      "porque": "Lemon Jelly appartient au groupe Procalçado/ForEver, dont le siège est à Vila Nova de Gaia. Nobrand (Máximo Internacional) a bien son siège à Felgueiras et une présence internationale ; Felmini est juste et reste.",
+      "fontes": [
+        "https://transparencia.gov.pt/en/fundos-europeus/prr/beneficiarios-projetos/beneficiario/501200720/",
+        "https://www.worldfootwear.com/news/portuguese-forever-celebrates-its-fiftieth-anniversary/9130.html",
+        "https://www.portugueseshoes.pt/en/marcas/detalhe.php?id=474"
+      ]
+    },
+    {
+      "cidade": "felgueiras",
+      "pagina": "/pt/cidade/felgueiras/",
+      "antes": "Solar dos Magalhães (centro histórico)",
+      "agora": "Igreja de Santa Maria de Airães (Rota do Românico)",
+      "porque": "Le Solar dos Magalhães est à Amarante (Largo de Santa Luzia). Aucune maison de ce nom trouvée à Felgueiras.",
+      "fontes": [
+        "https://www.rotadoromanico.com/en/Experiences/what-to-see-and-do/solar-dos-magalhaes/",
+        "https://diariodarepublica.pt/dr/detalhe/decreto/516-1971-631673",
+        "https://www.rotadoromanico.com/pt/monumentos/igreja-de-santa-maria-de-airaes/"
+      ]
+    },
+    {
+      "cidade": "felgueiras",
+      "pagina": "/pt/cidade/felgueiras/",
+      "antes": "Santuário de Nossa Senhora da Lapa",
+      "agora": "Santuário de Santa Quitéria",
+      "porque": "Deux recherches approfondies ne trouvent aucun sanctuaire de ce nom à Felgueiras : ceux qui sont connus sont à Quintela (Sernancelhe) et à Soutelo (Vieira do Minho). Le grand sanctuaire de Felgueiras est celui de Santa Quitéria.",
+      "fontes": [
+        "https://cm-vminho.pt/pt/locais/santuario-de-nossa-senhora-da-lapa/",
+        "https://www.visitportugal.com/pt-pt/node/133125",
+        "https://www.rotadoromanico.com/pt/experiencias/o-que-ver-e-fazer/santuario-de-santa-quiteria/"
+      ]
+    },
+    {
+      "cidade": "felgueiras",
+      "pagina": "/pt/cidade/felgueiras/",
+      "antes": "Polo Industrial do Calçado (Lixa/Vila Cova)",
+      "agora": "Zona Industrial de Cabeça de Porca (Sendim)",
+      "porque": "Aucune zone de ce nom dans le relevé des zones d'activité de la CIM, et aucune à Vila Cova da Lixa. La plus grande du concelho est Cabeça de Porca, à Sendim (984 680 m²).",
+      "fontes": [
+        "https://www.cimtamegaesousa.pt/storage/files/relatorio-aaes.pdf",
+        "https://www.infraestruturasdeportugal.pt/pt-pt/principais-investimentos/ligacao-da-zona-industrial-de-cabeca-de-porca-a11"
+      ]
+    },
+    {
+      "cidade": "felgueiras",
+      "pagina": "/pt/servicos/eletricista-felgueiras/",
+      "antes": "(Lixa, Vila Cova da Lixa, Borba de Godim)",
+      "agora": "(Varziela, Torrados, Sousa)",
+      "porque": "Vila Cova da Lixa e Borba de Godim est la freguesia la moins industrielle ; la câmara situe la chaussure à Varziela et à Torrados e Sousa.",
+      "fontes": [
+        "https://fogos.icnf.pt/pmdfci/13_PORTO/1303/3G/Caderno_I/PMDFCI_1303_Felgueiras_Caderno_I.pdf",
+        "https://cm-felgueiras.pt/municipio/imprensa/glossario/",
+        "https://cm-felgueiras.pt/municipio/freguesias/uniao-das-freguesias-de-torrados-e-sousa/",
+        "https://www.infoempresas.com.pt/C152_INDUSTRIA-CALCADO/Freguesia_UNIAO-FREGUESIAS-MARGARIDE-SANTA-EULALIA-VARZEA-LAGARES-VARZIELA-MOURE-FELGUEIRAS.html",
+        "https://www.infoempresas.com.pt/C152_INDUSTRIA-CALCADO/Freguesia_UNIAO-FREGUESIAS-TORRADOS-SOUSA-FELGUEIRAS.html",
+        "https://www.infoempresas.com.pt/C152_INDUSTRIA-CALCADO/Freguesia_UNIAO-FREGUESIAS-VILA-COVA-LIXA-BORBA-GODIM-FELGUEIRAS.html"
+      ]
+    },
+    {
+      "cidade": "lousada",
+      "pagina": "/pt/cidade/lousada/",
+      "antes": "destacando-se a Igreja de Cristelos, o Mosteiro de Pombeiro e o Solar dos Meneses em Aveleda",
+      "agora": "destacando-se a Igreja de Meinedo, a Igreja de Aveleda e a Torre de Vilar",
+      "porque": "Lousada a six monuments sur la Rota do Românico : Ponte da Veiga, Torre de Vilar, église d'Aveleda, Ponte de Vilela, église de Meinedo, Ponte de Espindo.",
+      "fontes": [
+        "https://www.cm-lousada.pt/p/rota-do-romanico",
+        "http://www.monumentos.gov.pt/site/app_pagesuser/SIPA.aspx?id=23116",
+        "https://www.rotadoromanico.com/pt/monumentos/mosteiro-de-santa-maria-de-pombeiro/"
+      ]
+    },
+    {
+      "cidade": "lousada",
+      "pagina": "/pt/cidade/lousada/",
+      "antes": "Clima continental temperado",
+      "agora": "Clima temperado marítimo",
+      "porque": "La câmara décrit un climat tempéré maritime, humide à très humide, sous influence atlantique : le contraire d'un climat continental.",
+      "fontes": [
+        "https://www.cm-lousada.pt/descobrir/o-que-visitar/historia"
+      ]
+    },
+    {
+      "cidade": "lousada",
+      "pagina": "/pt/cidade/lousada/",
+      "antes": "húmidos (temperaturas médias 5–10 °C em janeiro) que",
+      "agora": "húmidos que",
+      "porque": "Fourchette sans source ; la normale la plus proche (Luzim, Penafiel) donne 7,3 °C de moyenne en janvier. Chiffre retiré plutôt que remplacé par celui d’un autre concelho.",
+      "fontes": [
+        "https://www.ipma.pt/bin/file.data/climate-normal/cn_91-20_LUZIM.pdf"
+      ]
+    },
+    {
+      "cidade": "lousada",
+      "pagina": "/pt/cidade/lousada/",
+      "antes": "Lousada (sede)",
+      "agora": "Silvares, Pias, Nogueira e Alvarenga (sede)",
+      "porque": "Aucune freguesia ne porte le seul nom « Lousada ».",
+      "fontes": [
+        "https://portalautarquico.dgal.gov.pt/pt-PT/entidades-locais/concelhos/lousada/",
+        "https://diariodarepublica.pt/dr/detalhe/resolucao-conselho-ministros/144-2005-142712",
+        "https://fogos.icnf.pt/pmdfci/13_Porto/1305/3G/Caderno_I/PMDFCI_1305_LOUSADA_CADERNO_I_VF.pdf",
+        "https://www.spna.pt/freguesia/caracterizacao"
+      ]
+    },
+    {
+      "cidade": "lousada",
+      "pagina": "/pt/cidade/lousada/",
+      "antes": "Freguesia rural com Solar dos Meneses e património românico",
+      "agora": "Freguesia com a Igreja do Salvador de Aveleda (Rota do Românico)",
+      "porque": "Aucun Solar dos Meneses à Aveleda, et la typologie INE 2014 classe Aveleda en zone à prédominance urbaine. Son monument roman est l'église du Salvador.",
+      "fontes": [
+        "https://www.rotadoromanico.com/pt/monumentos/igreja-do-salvador-de-aveleda/",
+        "https://dados.gov.pt/s/resources/tipologia-das-areas-urbanas-2014/20200911-142753/tipau-2014-mrc-xls.xlsx"
+      ]
+    },
+    {
+      "cidade": "lousada",
+      "pagina": "/pt/cidade/lousada/",
+      "antes": "Lustosa e Lodares | Zona rural de vinhas",
+      "agora": "Sousela | Freguesia com vinhas",
+      "porque": "Les deux sont classées à prédominance urbaine par l'INE, et Lustosa est la plus industrielle du concelho (secondaire 72,90 %, primaire 0,67 % en 2011), avec une zone d'accueil d'entreprises.",
+      "fontes": [
+        "https://fogos.icnf.pt/pmdfci/13_Porto/1305/3G/Caderno_I/PMDFCI_1305_LOUSADA_CADERNO_I_VF.pdf",
+        "https://www.cm-lousada.pt/p/zae",
+        "https://viticultura.vinhoverde.pt/pt/aderentes/quinta-de-lourosa/"
+      ]
+    },
+    {
+      "cidade": "lousada",
+      "pagina": "/pt/cidade/lousada/",
+      "antes": "Indústria do mobiliário (Lousada faz parte do triângulo Paredes–Paços de Ferreira–Lousada, capital portuguesa do móvel), calçado, têxtil",
+      "agora": "Indústria têxtil e do vestuário, calçado, mobiliário",
+      "porque": "« Capital do Móvel » est le surnom de Paços de Ferreira seul, et aucune source n'emploie « triângulo » pour le meuble. À Lousada, la première industrie est le textile et vêtement, puis la chaussure, puis le meuble.",
+      "fontes": [
+        "https://www.cimtamegaesousa.pt/storage/files/1706093615/guia-do-investidor-do-tamega-e-sousa-pt.pdf",
+        "https://www.cimtamegaesousa.pt/storage/files/revisitacao-da-estrategia-integrada-de-desenvolvimento-territorial-para-o-ts.pdf",
+        "https://cm-pacosdeferreira.pt/445/concelho",
+        "https://valsousa.pt/valsousa/o-vale-do-sousa"
+      ]
+    },
+    {
+      "cidade": "lousada",
+      "pagina": "/pt/cidade/lousada/",
+      "antes": "A1 Porto–Lisboa e A11 Braga–Penafiel atravessam",
+      "agora": "A11 Braga–Penafiel e A42 atravessam",
+      "porque": "L'A1 relie Lisbonne à Porto et ne va pas à Lousada. Les autoroutes du concelho sont l'A11 et l'A42, qui se rejoignent au nœud de Lousada.",
+      "fontes": [
+        "https://www.imt-ip.pt/wp-content/uploads/2025/03/2025-03-28-Rede-Nacional-de-Autoestradas-Concessionada-por-Estrada.pdf"
+      ]
+    },
+    {
+      "cidade": "lousada",
+      "pagina": "/pt/cidade/lousada/",
+      "antes": "Igreja Românica de Cristelos (Rota do Românico)",
+      "agora": "Igreja do Salvador de Aveleda (Rota do Românico)",
+      "porque": "L'église de Cristelos est de style baroque tardif et ne figure pas parmi les six monuments de Lousada sur la Rota. Celle d'Aveleda y figure.",
+      "fontes": [
+        "http://www.monumentos.gov.pt/site/app_pagesuser/SIPA.aspx?id=23116",
+        "https://www.cm-lousada.pt/p/rota-do-romanico",
+        "https://www.rotadoromanico.com/pt/monumentos/igreja-do-salvador-de-aveleda/"
+      ]
+    },
+    {
+      "cidade": "lousada",
+      "pagina": "/pt/cidade/lousada/",
+      "antes": "Solar dos Meneses (Aveleda) — Monumento Nacional",
+      "agora": "Pelourinho de Lousada — Monumento Nacional",
+      "porque": "Aucun Solar dos Meneses à Aveleda, encore moins classé. Le monument national de Lousada trouvé dans les sources est le pelourinho, classé en 1910.",
+      "fontes": [
+        "https://www.cm-lousada.pt/descobrir/o-que-visitar/locais-a-visitar/pelourinho-de-lousada",
+        "https://www.cm-lousada.pt/descobrir/o-que-visitar/locais-a-visitar/monumentos-e-sitios",
+        "https://imovel.patrimoniocultural.gov.pt/detalhes.php?code=70657",
+        "https://www.spna.pt/freguesia/caracterizacao"
+      ]
+    },
+    {
+      "cidade": "lousada",
+      "pagina": "/pt/cidade/lousada/",
+      "antes": "Mosteiro de Pombeiro (Felgueiras, fronteira) — Rota do Românico",
+      "agora": "Torre de Vilar (Vilar do Torno e Alentém) — Rota do Românico",
+      "porque": "Pombeiro est à Pombeiro de Ribavizela, dans le concelho de Felgueiras. La Torre de Vilar est, elle, à Lousada et sur la même route.",
+      "fontes": [
+        "https://www.rotadoromanico.com/pt/monumentos/mosteiro-de-santa-maria-de-pombeiro/",
+        "https://www.rotadoromanico.com/pt/monumentos/torre-de-vilar/"
+      ]
+    },
+    {
+      "cidade": "lousada",
+      "pagina": "/pt/servicos/pintor-lousada/",
+      "antes": "(Aveleda, Cristelos)",
+      "agora": "(Aveleda, Meinedo)",
+      "porque": "Cristelos n’a pas de monument de la Rota do Românico ; Aveleda et Meinedo en ont un.",
+      "fontes": [
+        "https://www.rotadoromanico.com/pt/monumentos/igreja-de-santa-maria-de-meinedo/",
+        "https://www.cm-lousada.pt/p/rota-do-romanico"
+      ]
+    },
+    {
+      "cidade": "lousada",
+      "pagina": "/pt/servicos/pintor-lousada/",
+      "antes": "típica do clima continental húmido da região",
+      "agora": "típica do clima húmido da região",
+      "porque": "La câmara décrit un climat maritime, sous influence atlantique. « Húmido » est juste ; seul « continental » est à retirer.",
+      "fontes": [
+        "https://www.cm-lousada.pt/descobrir/o-que-visitar/historia"
+      ]
+    },
+    {
+      "cidade": "pacos-de-ferreira",
+      "pagina": "/pt/cidade/pacos-de-ferreira/",
+      "antes": "mobiliário (mais de 400 unidades industriais), com",
+      "agora": "mobiliário, com",
+      "porque": "Nombre sans source : les décomptes publiés vont de 317 sociétés (activité principale) à 743 entreprises (2018). Chiffre retiré.",
+      "fontes": [
+        "https://www.cimtamegaesousa.pt/storage/files/revisitacao-da-estrategia-integrada-de-desenvolvimento-territorial-para-o-ts.pdf",
+        "https://moveltex.com/pdf/plano-estrategico-LIGHT.pdf"
+      ]
+    },
+    {
+      "cidade": "pacos-de-ferreira",
+      "pagina": "/pt/cidade/pacos-de-ferreira/",
+      "antes": "Maior densidade demográfica.",
+      "agora": "Maior densidade demográfica na sede.",
+      "porque": "C'est vrai pour la seule freguesia du siège (1 590,3 hab./km²). Carvalhosa (753,6) est sous la moyenne du concelho (783,1) et derrière Freamunde (1 467,4).",
+      "fontes": [
+        "https://www.ine.pt/xurl/indx/0011613",
+        "https://fogos.icnf.pt/pmdfci/13_Porto/1309/3G/Caderno_I/PMDFCI_1309_PacosFerreira_Caderno%20I.pdf"
+      ]
+    },
+    {
+      "cidade": "pacos-de-ferreira",
+      "pagina": "/pt/cidade/pacos-de-ferreira/",
+      "antes": "Zonas rurais e residenciais em crescimento, com novos lotes e moradias unifamiliares",
+      "agora": "Zonas residenciais com moradias unifamiliares",
+      "porque": "La typologie INE 2014 classe toutes les freguesias du concelho à prédominance urbaine, et la population y a baissé entre 2011 et 2021 : Figueiró 2 496 puis 2 477, ancienne union Sanfins-Lamoso-Codessos 5 763 puis 5 544.",
+      "fontes": [
+        "https://www.ine.pt/xurl/indx/0011609",
+        "https://fogos.icnf.pt/pmdfci/13_Porto/1309/3G/Caderno_I/PMDFCI_1309_PacosFerreira_Caderno%20I.pdf",
+        "https://dados.gov.pt/s/resources/tipologia-das-areas-urbanas-2014/20200911-142753/tipau-2014-mrc-xls.xlsx"
+      ]
+    },
+    {
+      "cidade": "pacos-de-ferreira",
+      "pagina": "/pt/cidade/pacos-de-ferreira/",
+      "antes": "A41 Concordância Norte e A42 (Porto–Lordelo) facilitam",
+      "agora": "A41 (CREP) e A42 facilitam",
+      "porque": "Aucune source n'appelle l'A41 « Concordância Norte » : c'est la CREP, de Matosinhos à Espinho. L'A42 relie le nœud d'Ermida à Lousada (nom officiel Paços de Ferreira-Felgueiras), pas Porto à Lordelo.",
+      "fontes": [
+        "https://www.imt-ip.pt/wp-content/uploads/2025/03/2025-03-28-Rede-Nacional-de-Autoestradas-Concessionada-por-Estrada.pdf",
+        "https://www.amp.pt/en/noticia/camioes-deixam-de-pagar-portagem-na-crep-a-partir-hoje/"
+      ]
+    },
+    {
+      "cidade": "pacos-de-ferreira",
+      "pagina": "/pt/cidade/pacos-de-ferreira/",
+      "antes": "Câmara Municipal de Paços de Ferreira (edifício histórico)",
+      "agora": "Museu Municipal do Móvel (antigos Paços do Concelho)",
+      "porque": "L'hôtel de ville actuel date de 1997 (architecte Paulo Bettencourt). L'édifice historique, siège du pouvoir municipal pendant 85 ans et jusqu'en mai 1997, abrite depuis 2001 le musée du meuble.",
+      "fontes": [
+        "https://estudogeral.uc.pt/bitstream/10316/26016/1/Os%20Novos%20Pa%C3%A7os%20do%20Concelho%20-%20Jo%C3%A3o%20Carlos%20Dias%20Abeg%C3%A3o.pdf",
+        "https://www.publico.pt/2001/11/13/jornal/pacos-de-ferreira-ja-tem-museu-do-movel-164177",
+        "http://www.portoenorte.pt/pt/o-que-fazer/museu-municipal-museu-do-movel/",
+        "https://www.rotadoromanico.com/pt/experiencias/o-que-ver-e-fazer/museu-municipal-do-movel/"
+      ]
+    },
+    {
+      "cidade": "pacos-de-ferreira",
+      "pagina": "/pt/cidade/pacos-de-ferreira/",
+      "antes": "Polo industrial do Móvel (showrooms internacionais)",
+      "agora": "Cidade Empresarial de Paços de Ferreira (polos industriais)",
+      "porque": "Aucun lieu de ce nom trouvé. Les pôles industriels du concelho portent le nom de « Cidade Empresarial de Paços de Ferreira » (Frazão, Seroa, Carvalhosa, Freamunde).",
+      "fontes": [
+        "https://www.cimtamegaesousa.pt/storage/files/relatorio-aaes.pdf"
+      ]
+    },
+    {
+      "cidade": "paredes",
+      "pagina": "/pt/cidade/paredes/",
+      "antes": "integrada na sub-região do Tâmega e Sousa",
+      "agora": "integrada na Área Metropolitana do Porto",
+      "porque": "Paredes appartient à l'Área Metropolitana do Porto (loi 75/2013) ; la CIM do Tâmega e Sousa compte onze concelhos, sans Paredes.",
+      "fontes": [
+        "https://www.amp.pt/en/amp-instituicao/area-metropolitana-do-porto-or-lei-no-752013/",
+        "https://moveltex.com/pdf/plano-estrategico-LIGHT.pdf",
+        "https://www.cimtamegaesousa.pt/storage/files/1706093615/guia-do-investidor-do-tamega-e-sousa-pt.pdf"
+      ]
+    },
+    {
+      "cidade": "paredes",
+      "pagina": "/pt/cidade/paredes/",
+      "antes": "com cerca de 87 mil habitantes",
+      "agora": "com cerca de 84 mil habitantes no concelho",
+      "porque": "Chiffre de 2011 (86 854). Le Censos 2021 compte 84 354 habitants dans le concelho ; la freguesia de Paredes seule en a 20 586.",
+      "fontes": [
+        "https://www.ine.pt/xurl/indx/0011609"
+      ]
+    },
+    {
+      "cidade": "paredes",
+      "pagina": "/pt/cidade/paredes/",
+      "antes": "Junto com Paços de Ferreira e Lousada, forma o triângulo do mobiliário do norte de Portugal.",
+      "agora": "Junto com Paços de Ferreira, forma o polo do mobiliário do Vale do Sousa.",
+      "porque": "Expression introuvable malgré deux recherches approfondies. Les sources associent le meuble à Paços de Ferreira et Paredes, le textile à Lousada.",
+      "fontes": [
+        "https://valsousa.pt/valsousa/o-vale-do-sousa",
+        "https://moveltex.com/pdf/plano-estrategico-LIGHT.pdf",
+        "https://cityloops.metabolismofcities.org/library/981960/"
+      ]
+    },
+    {
+      "cidade": "paredes",
+      "pagina": "/pt/cidade/paredes/",
+      "antes": "Mosteiro de Salvador de Cete",
+      "agora": "Mosteiro de São Pedro de Cete",
+      "porque": "Le monastère de Cete est dédié à saint Pierre : Mosteiro de São Pedro de Cete.",
+      "fontes": [
+        "https://www.rotadoromanico.com/pt/monumentos/mosteiro-de-sao-pedro-de-cete/"
+      ]
+    },
+    {
+      "cidade": "paredes",
+      "pagina": "/pt/cidade/paredes/",
+      "antes": "Paredes (sede) e Castelões de Cepeda",
+      "agora": "Paredes (sede)",
+      "porque": "Castelões de Cepeda a été regroupée dans la freguesia de Paredes en 2013 et n'a pas été rétablie en 2025 : elle est absente de la liste actuelle de la DGAL.",
+      "fontes": [
+        "https://portalautarquico.dgal.gov.pt/pt-PT/entidades-locais/concelhos/paredes/",
+        "https://fogos.icnf.pt/pmdfci/13_Porto/1310/3G/Caderno_I/PMDFCI_1310_PAREDES_CADERNO_I_%202019%20-%202028.pdf"
+      ]
+    },
+    {
+      "cidade": "paredes",
+      "pagina": "/pt/cidade/paredes/",
+      "antes": "Mosteiro de Salvador de Cete",
+      "agora": "Mosteiro de São Pedro de Cete",
+      "porque": "Le monastère de Cete est dédié à saint Pierre : Mosteiro de São Pedro de Cete.",
+      "fontes": [
+        "https://www.rotadoromanico.com/pt/monumentos/mosteiro-de-sao-pedro-de-cete/"
+      ]
+    },
+    {
+      "cidade": "paredes",
+      "pagina": "/pt/cidade/paredes/",
+      "antes": "Zonas residenciais em crescimento com novos condomínios e moradias unifamiliares",
+      "agora": "Zonas residenciais e industriais com condomínios e moradias unifamiliares",
+      "porque": "La population y a baissé entre 2011 et 2021 : Lordelo 10 025 puis 9 106, Vilela 5 160 puis 4 739.",
+      "fontes": [
+        "https://www.ine.pt/xurl/indx/0011609",
+        "https://www.citypopulation.de/en/portugal/porto/admin/1151310__paredes/",
+        "https://www.cm-paredes.pt/cmparedes/uploads/writer_file/document/5602/atividade_economica.pdf",
+        "https://www.citypopulation.de/en/portugal/porto/admin/paredes/131013__lordelo/"
+      ]
+    },
+    {
+      "cidade": "paredes",
+      "pagina": "/pt/cidade/paredes/",
+      "antes": "Indústria do mobiliário (triângulo Paredes–Paços de Ferreira–Lousada)",
+      "agora": "Indústria do mobiliário",
+      "porque": "L’expression « triângulo » Paredes–Paços de Ferreira–Lousada n’a été trouvée dans aucune source ; l’industrie du meuble, elle, est confirmée.",
+      "fontes": [
+        "https://valsousa.pt/valsousa/o-vale-do-sousa"
+      ]
+    },
+    {
+      "cidade": "paredes",
+      "pagina": "/pt/cidade/paredes/",
+      "antes": "A41 Concordância Norte",
+      "agora": "A41 (CREP)",
+      "porque": "L’A41 est la CREP (Circular Regional Exterior do Porto) ; aucune source ne l’appelle « Concordância Norte ».",
+      "fontes": [
+        "https://www.imt-ip.pt/wp-content/uploads/2025/03/2025-03-28-Rede-Nacional-de-Autoestradas-Concessionada-por-Estrada.pdf",
+        "https://www.amp.pt/en/noticia/camioes-deixam-de-pagar-portagem-na-crep-a-partir-hoje/"
+      ]
+    },
+    {
+      "cidade": "paredes",
+      "pagina": "/pt/cidade/paredes/",
+      "antes": "atravessam o concelho. Maior parque empresarial do Tâmega e Sousa.",
+      "agora": "atravessam o concelho.",
+      "porque": "Paredes n'est pas dans le Tâmega e Sousa. Et la fiche N-Invest donne au parc de Paredes 32 940 m², contre 984 680 m² à Sendim (Felgueiras) et 830 000 m² à Seroa (Paços de Ferreira) dans cette sous-région.",
+      "fontes": [
+        "https://www.n-investportugal.pt/pt/parque-empresarial-de-parede/?view=pdf",
+        "https://www.cimtamegaesousa.pt/storage/files/relatorio-aaes.pdf"
+      ]
+    },
+    {
+      "cidade": "paredes",
+      "pagina": "/pt/cidade/paredes/",
+      "antes": "Mosteiro de Salvador de Cete",
+      "agora": "Mosteiro de São Pedro de Cete",
+      "porque": "Le monastère de Cete est dédié à saint Pierre : Mosteiro de São Pedro de Cete.",
+      "fontes": [
+        "https://www.rotadoromanico.com/pt/monumentos/mosteiro-de-sao-pedro-de-cete/"
+      ]
+    },
+    {
+      "cidade": "paredes",
+      "pagina": "/pt/cidade/paredes/",
+      "antes": "Igreja Românica de Vilela (Rota do Românico)",
+      "agora": "Igreja e antigo Mosteiro de Vilela (Monumento de Interesse Público)",
+      "porque": "L'église de Vilela n'est pas sur la Rota do Românico et l'édifice actuel n'est pas roman : façade maniériste et baroque, reconstruction de 1783. L'ensemble est classé monument d'intérêt public depuis 2013.",
+      "fontes": [
+        "https://files.dre.pt/2s/2013/06/122000000/2036020361.pdf",
+        "http://www.monumentos.gov.pt/Site/APP_PagesUser/SIPA.aspx?id=8793"
+      ]
+    },
+    {
+      "cidade": "paredes",
+      "pagina": "/pt/cidade/paredes/",
+      "antes": "Solar de Lordelo (centro histórico)",
+      "agora": "Torre dos Alcoforados (Lordelo, Rota do Românico)",
+      "porque": "Aucun solar de ce nom trouvé. Les textes sur Lordelo citent d'autres maisons (Palacete dos Silvas, Casa de Vila Chã) et surtout la Torre dos Alcoforados, classée et présente sur la Rota do Românico.",
+      "fontes": [
+        "https://www.rotadoromanico.com/pt/monumentos/torre-dos-alcoforados/"
+      ]
+    },
+    {
+      "cidade": "paredes",
+      "pagina": "/pt/servicos/pintor-paredes/",
+      "antes": "(Cete, Vilela)",
+      "agora": "(Cete, Lordelo)",
+      "porque": "Vilela n'a pas de monument sur la Rota. À Paredes, elle comprend Cete, la Torre do Castelo de Aguiar de Sousa, la Torre dos Alcoforados (Lordelo) et l'Ermida da Nossa Senhora do Vale.",
+      "fontes": [
+        "https://www.rotadoromanico.com/pt/monumentos/torre-dos-alcoforados/",
+        "https://www.rotadoromanico.com/pt/monumentos/mosteiro-de-sao-pedro-de-cete/"
+      ]
+    },
+    {
+      "cidade": "porto",
+      "pagina": "/pt/cidade/porto/",
+      "antes": "com edificado pombalino e arte nova",
+      "agora": "com edificado antigo e de arte nova,",
+      "porque": "Le pombalin est le style de la Baixa de Lisbonne ; les documents sur le centre historique de Porto ne l’emploient pas pour ses immeubles.",
+      "fontes": [
+        "https://smarttourism.cm-porto.pt/wp-content/uploads/2024/05/Historic-Centre-management-and-sustainability-plan.pdf",
+        "https://lifecooler.com/artigo/comer/edifcio-na-rua-da-galeria-de-paris-n-28/296440",
+        "https://visitporto.travel/en-GB/poi/5cd04b55f979e000013060b7",
+        "https://visitporto.travel/en-GB/poi/5cd04b56f979e000012c5dfa"
+      ]
+    },
+    {
+      "cidade": "porto",
+      "pagina": "/pt/cidade/porto/",
+      "antes": "apartamentos pombalinos de Cedofeita, Vitória e Sé",
+      "agora": "apartamentos antigos de Cedofeita, Vitória e Sé",
+      "porque": "Le pombalin est le style de la Baixa de Lisbonne ; les documents sur le centre historique de Porto ne l’emploient pas pour ses immeubles.",
+      "fontes": [
+        "https://smarttourism.cm-porto.pt/wp-content/uploads/2024/05/Historic-Centre-management-and-sustainability-plan.pdf"
+      ]
+    },
+    {
+      "cidade": "porto",
+      "pagina": "/pt/cidade/porto/",
+      "antes": "nas freguesias costeiras (Foz do Douro, Nevogilde, Aldoar)",
+      "agora": "nas zonas costeiras (Foz do Douro e Nevogilde)",
+      "porque": "Aldoar n’est pas sur le front de mer : les voies du littoral sont à Foz do Douro et à Nevogilde.",
+      "fontes": [
+        "https://pt.wikipedia.org/wiki/Nevogilde_(Porto)",
+        "https://pt.wikipedia.org/wiki/Aldoar",
+        "https://www.openstreetmap.org/relation/5936088",
+        "https://www.openstreetmap.org/relation/5936094"
+      ]
+    },
+    {
+      "cidade": "porto",
+      "pagina": "/pt/cidade/porto/",
+      "antes": "com edifícios pombalinos protegidos",
+      "agora": "com edifícios antigos protegidos",
+      "porque": "Le pombalin est le style de la Baixa de Lisbonne ; les documents sur le centre historique de Porto ne l’emploient pas pour ses immeubles.",
+      "fontes": [
+        "https://smarttourism.cm-porto.pt/wp-content/uploads/2024/05/Historic-Centre-management-and-sustainability-plan.pdf",
+        "https://economia.cm-porto.pt/files/uploads/cms/Boletim%20Econ%C3%B3mico%20do%20Porto%20Q4%202025.pdf",
+        "https://portalautarquico.dgal.gov.pt/pt-PT/entidades-locais/concelhos/porto/"
+      ]
+    },
+    {
+      "cidade": "porto",
+      "pagina": "/pt/cidade/porto/",
+      "antes": "Foz do Douro |",
+      "agora": "Aldoar, Foz do Douro e Nevogilde |",
+      "porque": "Foz do Douro n'est plus une freguesia depuis 2013 : la DGAL connaît « Aldoar, Foz do Douro e Nevogilde », et la Lei n.º 25-A/2025 n'a pas dissous cette union. L'union dans son ensemble est bien côtière.",
+      "fontes": [
+        "https://en.wikipedia.org/wiki/Aldoar,_Foz_do_Douro_e_Nevogilde",
+        "https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/legislacao/diplomas_legislativos/Documents/lei-25-a-2025.pdf",
+        "https://portalautarquico.dgal.gov.pt/pt-PT/entidades-locais/concelhos/porto/"
+      ]
+    },
+    {
+      "cidade": "porto",
+      "pagina": "/pt/cidade/porto/",
+      "antes": "com estações ferroviárias e parque industrial, mistura",
+      "agora": "com estações ferroviárias e o Terminal Intermodal, mistura",
+      "porque": "Aucun parc industriel trouvé à Campanhã ; la Zona Industrial do Porto est à Ramalde.",
+      "fontes": [
+        "https://terminais.porto.pt/en/web/terminal-intermodal-de-campanh%C3%A3",
+        "https://eco.sapo.pt/2025/07/23/terminal-de-campanha-no-porto-vai-separar-entradas-e-saidas-e-tera-novo-parque-de-apoio/",
+        "https://porto.pt/en/news/terminal-intermodal-de-campanha-celebrates-one-year-of-activity-with-more-than-five-million-users"
+      ]
+    },
+    {
+      "cidade": "porto",
+      "pagina": "/pt/cidade/porto/",
+      "antes": "indústria vinícola (vinho do Porto exportado pelo cais da Ribeira)",
+      "agora": "vinho do Porto (caves em Vila Nova de Gaia)",
+      "porque": "Les caves et l'ancien quai d'embarquement sont de l'autre côté du fleuve, à Vila Nova de Gaia.",
+      "fontes": [
+        "https://www.ivdp.pt/pt/vinhos/vinhos-do-porto/historia/",
+        "https://www.cm-gaia.pt/fotos/editor2/turismo/brochuras_2026/_gaia_livro_15_cm_pt_11marco2026_vfinal.pdf"
+      ]
+    },
+    {
+      "cidade": "porto",
+      "pagina": "/pt/cidade/porto/",
+      "antes": "têxteis, calçado e tecnologia",
+      "agora": "comércio, serviços e tecnologia",
+      "porque": "La stratégie économique municipale ne cite ni textile ni chaussure : commerce et services font 88 % de l'emploi (2019), et la technologie figure parmi les huit domaines retenus.",
+      "fontes": [
+        "https://smarttourism.cm-porto.pt/wp-content/uploads/2024/05/Porto-Economic-Development-Strategy.pdf"
+      ]
+    },
+    {
+      "cidade": "porto",
+      "pagina": "/pt/cidade/porto/",
+      "antes": "Livraria Lello (Cedofeita)",
+      "agora": "Livraria Lello (Vitória)",
+      "porque": "Le SIPA la situe à Vitória, rua das Carmelitas n.º 144. Cedofeita était une autre freguesia, même si les deux appartiennent aujourd'hui à la même union.",
+      "fontes": [
+        "https://web.archive.org/web/2024/http://www.monumentos.gov.pt/Site/APP_PagesUser/SIPA.aspx?id=3972",
+        "https://portugal.gov.pt/gc25/comunicacao/noticias/governo-consagra-a-livraria-lello-como-monumento-nacional",
+        "https://web.archive.org/web/2023/http://www.monumentos.gov.pt/Site/APP_PagesUser/SIPA.aspx?id=3972"
+      ]
+    },
+    {
+      "cidade": "porto",
+      "pagina": "/pt/cidade/porto/",
+      "antes": "Ribeira do Douro",
+      "agora": "Ribeira do Porto",
+      "porque": "Le lieu s'appelle Ribeira do Porto (ou Praça da Ribeira) ; aucune source ne le nomme « Ribeira do Douro ». Le classement UNESCO est juste.",
+      "fontes": [
+        "https://en.wikipedia.org/wiki/Ribeira_Square",
+        "https://www.infopedia.pt/artigos/$ribeira-do-porto",
+        "https://porto.pt/en/news/ribeira-do-porto-elected-as-one-of-the-treasures-of-european-film-culture"
+      ]
+    },
+    {
+      "cidade": "porto",
+      "pagina": "/pt/servicos/eletricista-porto/",
+      "antes": "edifícios pombalinos do centro histórico UNESCO",
+      "agora": "edifícios antigos do centro histórico UNESCO",
+      "porque": "Le pombalin est le style de la Baixa de Lisbonne ; les documents sur le centre historique de Porto ne l’emploient pas pour ses immeubles.",
+      "fontes": [
+        "https://smarttourism.cm-porto.pt/wp-content/uploads/2024/05/Historic-Centre-management-and-sustainability-plan.pdf"
+      ]
+    },
+    {
+      "cidade": "porto",
+      "pagina": "/pt/servicos/canalizador-porto/",
+      "antes": "ferro fundido de edifícios pombalinos",
+      "agora": "ferro fundido de edifícios antigos",
+      "porque": "Le pombalin est le style de la Baixa de Lisbonne ; les documents sur le centre historique de Porto ne l’emploient pas pour ses immeubles.",
+      "fontes": [
+        "https://smarttourism.cm-porto.pt/wp-content/uploads/2024/05/Historic-Centre-management-and-sustainability-plan.pdf"
+      ]
+    },
+    {
+      "cidade": "porto",
+      "pagina": "/pt/servicos/pintor-porto/",
+      "antes": "restauro de fachadas pombalinas e Arte Nova",
+      "agora": "restauro de fachadas antigas e Arte Nova",
+      "porque": "Le pombalin est le style de la Baixa de Lisbonne ; les documents sur le centre historique de Porto ne l’emploient pas pour ses immeubles.",
+      "fontes": [
+        "https://smarttourism.cm-porto.pt/wp-content/uploads/2024/05/Historic-Centre-management-and-sustainability-plan.pdf",
+        "https://visitporto.travel/en-GB/poi/5cd04b55f979e000013060b7"
+      ]
+    },
+    {
+      "cidade": "porto",
+      "pagina": "/pt/servicos/pintor-porto/",
+      "antes": "(Foz, Nevogilde, Aldoar)",
+      "agora": "(Foz e Nevogilde)",
+      "porque": "Aldoar n’est pas sur le front de mer : les voies du littoral sont à Foz do Douro et à Nevogilde.",
+      "fontes": [
+        "https://pt.wikipedia.org/wiki/Nevogilde_(Porto)",
+        "https://pt.wikipedia.org/wiki/Aldoar",
+        "https://www.openstreetmap.org/relation/5936088",
+        "https://www.openstreetmap.org/relation/5936094"
+      ]
+    },
+    {
+      "cidade": "porto",
+      "pagina": "/pt/servicos/pintor-porto/",
+      "antes": "técnicas de pintura tradicionais autorizadas pela Câmara Municipal",
+      "agora": "técnicas de pintura tradicionais",
+      "porque": "Aucune liste de techniques de peinture agréées par la mairie n’a été trouvée ; un groupe de travail regrette même l’absence de critères d’intervention.",
+      "fontes": [
+        "https://www.rtp.pt/noticias/pais/grupo-de-trabalho-propoe-mudancas-legais-para-proteger-centro-historico-do-porto_n1770040",
+        "https://smarttourism.cm-porto.pt/wp-content/uploads/2024/05/Historic-Centre-management-and-sustainability-plan.pdf"
+      ]
+    },
+    {
+      "cidade": "vila-nova-de-gaia",
+      "pagina": "/pt/cidade/vila-nova-de-gaia/",
+      "antes": "(302 mil habitantes)",
+      "agora": "(304 mil habitantes)",
+      "porque": "C'est le chiffre de 2011 (302 295). Le recensement de 2021 donne 303 824.",
+      "fontes": [
+        "https://www.ine.pt/bddXplorer/htdocs/minfo.jsp?var_cd=0011609&lingua=PT"
+      ]
+    },
+    {
+      "cidade": "vila-nova-de-gaia",
+      "pagina": "/pt/cidade/vila-nova-de-gaia/",
+      "antes": ") que armazenam e envelhecem todo o vinho do Porto antes da exportação",
+      "agora": "), onde o vinho amadurece em grandes armazéns",
+      "porque": "Vrai seulement jusqu’en 1986 : depuis, les producteurs peuvent vieillir et expédier leur vin depuis la région du Douro.",
+      "fontes": [
+        "https://www.ivdp.pt/pt/vinhos/vinhos-do-porto/historia/",
+        "https://www.cm-gaia.pt/fotos/editor2/turismo/brochuras_2026/_gaia_livro_15_cm_pt_11marco2026_vfinal.pdf"
+      ]
+    },
+    {
+      "cidade": "vila-nova-de-gaia",
+      "pagina": "/pt/cidade/vila-nova-de-gaia/",
+      "antes": "que obriga a sistemas de ventilação dedicados e impermeabilização rigorosa de paredes em granito",
+      "agora": "que pede cuidados próprios em obras nas paredes de granito",
+      "porque": "Aucune obligation de ce genre trouvée : le climat humide de la côte est au contraire recherché pour le vieillissement du vin.",
+      "fontes": [
+        "https://www.taylor.pt/en/what-is-port-wine/glossary?l=L",
+        "https://taylor.pt/en/port-wine-vineyards/lodges-cellars"
+      ]
+    },
+    {
+      "cidade": "vila-nova-de-gaia",
+      "pagina": "/pt/cidade/vila-nova-de-gaia/",
+      "antes": "(Santa Marinha) com tipologia única — casas geminadas",
+      "agora": "(Santa Marinha) — casas geminadas",
+      "porque": "Superlatif sans source. Un mémoire d'architecture de l'université de Porto sur une maison du Cais de Gaia dit au contraire que ses caractéristiques sont semblables à celles des maisons de Porto.",
+      "fontes": [
+        "https://repositorio-aberto.up.pt/bitstream/10216/76978/2/33062.pdf"
+      ]
+    },
+    {
+      "cidade": "vila-nova-de-gaia",
+      "pagina": "/pt/cidade/vila-nova-de-gaia/",
+      "antes": "Mafamude e Vilar do Paraíso",
+      "agora": "Mafamude",
+      "porque": "Union dissoute par la Lei n.º 25-A/2025. Le centre administratif décrit est à Mafamude, où se trouve la mairie (rua Álvares Cabral, 4400-017).",
+      "fontes": [
+        "https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/legislacao/diplomas_legislativos/Documents/lei-25-a-2025.pdf",
+        "https://json.geoapi.pt/codigo_postal/4400-017"
+      ]
+    },
+    {
+      "cidade": "vila-nova-de-gaia",
+      "pagina": "/pt/cidade/vila-nova-de-gaia/",
+      "antes": "mistura zona piscatória antiga (Afurada) e bairros residenciais modernos",
+      "agora": "mistura zona ribeirinha (Douro Marina) e bairros residenciais modernos",
+      "porque": "São Pedro da Afurada est une freguesia à part entière, distincte de Canidelo.",
+      "fontes": [
+        "https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/legislacao/diplomas_legislativos/Documents/lei-25-a-2025.pdf",
+        "https://www.cm-gaia.pt/fotos/editor2/turismo/brochuras_2026/_gaia_livro_15_cm_pt_11marco2026_vfinal.pdf",
+        "https://json.geoapi.pt/gps/41.1432,-8.6512/base"
+      ]
+    },
+    {
+      "cidade": "vila-nova-de-gaia",
+      "pagina": "/pt/cidade/vila-nova-de-gaia/",
+      "antes": "Zona residencial em forte crescimento com novos condomínios",
+      "agora": "Zona residencial com novos condomínios",
+      "porque": "Aucune source, et la population n'a augmenté que d'environ 1 % en dix ans (22 383 en 2011, 22 615 en 2021).",
+      "fontes": [
+        "https://isociologia.up.pt/sites/default/files/2022-07/Newsletter%20do%20Observatorio%20Social%20Gaia_Nr9.pdf",
+        "https://citypopulation.de/en/portugal/porto/admin/vila_nova_de_gaia/131712__oliveira_do_douro/"
+      ]
+    },
+    {
+      "cidade": "vila-nova-de-gaia",
+      "pagina": "/pt/cidade/vila-nova-de-gaia/",
+      "antes": "teleférico Gaia–Serra do Pilar",
+      "agora": "teleférico entre o Cais de Gaia e o Jardim do Morro",
+      "porque": "La ligne relie le Cais de Gaia au Jardim do Morro ; il n'y a pas de station Serra do Pilar.",
+      "fontes": [
+        "https://www.cm-gaia.pt/fotos/editor2/turismo/brochuras_2026/_gaia_livro_15_cm_pt_11marco2026_vfinal.pdf",
+        "https://www.visitportugal.com/pt-pt/node/424785",
+        "https://gaiacablecar.com/?p=8583"
+      ]
+    },
+    {
+      "cidade": "vila-nova-de-gaia",
+      "pagina": "/pt/cidade/vila-nova-de-gaia/",
+      "antes": "Santo Ovídio (hub norte–sul)",
+      "agora": "Santo Ovídio (Linha D)",
+      "porque": "Rien ne soutient ce titre : terminus de la ligne D de 2011 à 2024, la station est devenue une station de passage avec le prolongement à Vila d'Este, le 28/06/2024. La correspondance avec la future ligne Rubi n'est pas ouverte.",
+      "fontes": [
+        "https://eco.sapo.pt/reportagem/metro-chega-a-vila-deste-com-ministros-a-bordo-e-viagens-de-borla/",
+        "https://en.wikipedia.org/wiki/Santo_Ov%C3%ADdio_station",
+        "https://observador.pt/2026/04/28/linha-rubi-do-metro-do-porto-nao-vai-usar-todo-o-prr-por-atrasos-nas-obras-conclusao-empurrada-para-julho-de-2028/"
+      ]
+    },
+    {
+      "cidade": "vila-nova-de-gaia",
+      "pagina": "/pt/cidade/vila-nova-de-gaia/",
+      "antes": "Polo industrial em Olival e Avintes",
+      "agora": "Zonas industriais em Avintes e Grijó",
+      "porque": "Trois recherches sans résultat pour Olival.",
+      "fontes": [
+        "https://repositorio-aberto.up.pt/bitstream/10216/59303/1/000146091.pdf",
+        "https://siaia.apambiente.pt/AIADOC/AIA3888/aiaba-glassproposta%20diafinal202616153016.pdf",
+        "https://search.savills.com/property-detail/pt1168l197308",
+        "https://www.cm-gaia.pt/fotos/editor2/noticias/2022/contingencia_incendios/02_parte_ii_execucao.pdf"
+      ]
+    },
+    {
+      "cidade": "vila-nova-de-gaia",
+      "pagina": "/pt/servicos/pintor-vila-nova-de-gaia/",
+      "antes": "em granito e tijoleira",
+      "agora": "em granito",
+      "porque": "La tijoleira est un carreau de terre cuite, surtout de sol ; aucune source ne la donne comme matériau des façades de la Ribeira de Gaia.",
+      "fontes": [
+        "https://repositorio-aberto.up.pt/bitstream/10216/76978/2/33062.pdf",
+        "https://dicionario.priberam.org/tijoleira"
+      ]
+    },
+    {
+      "cidade": "braga",
+      "pagina": "/pt/cidade/braga/",
+      "antes": "terceira maior cidade de Portugal continental com cerca de 193 mil habitantes",
+      "agora": "com cerca de 193 mil habitantes no concelho",
+      "porque": "Au recensement de 2021, le concelho de Braga compte 193 324 habitants et arrive en 7e position : Lisboa 545 796, Sintra 385 606, Vila Nova de Gaia 303 824, Porto 231 800, Cascais 214 124, Loures 201 590, puis Braga.",
+      "fontes": [
+        "https://www.ine.pt/xurl/indx/0011609",
+        "https://www.ine.pt/ine/json_indicador/pindica.jsp?op=2&varcd=0011609&Dim1=S7A2021&Dim2=0303&Dim3=T&Dim4=T&lang=PT"
+      ]
+    },
+    {
+      "cidade": "braga",
+      "pagina": "/pt/cidade/braga/",
+      "antes": "(Universidade do Minho, 20 000 estudantes)",
+      "agora": "(Universidade do Minho, cerca de 20 000 estudantes entre Braga e Guimarães)",
+      "porque": "L'université compte 20 544 étudiants en cours conférant un grade en décembre 2024, mais sur l'ensemble de ses campus : Gualtar à Braga et Azurém à Guimarães. Les attribuer tous à Braga est inexact.",
+      "fontes": [
+        "https://www.uminho.pt/PT/uminho/Informacao-Institucional/Planos-e-Relatorios/RelatoriosAtividadesContas/Relatorio_Atividades_Contas_Separadas_2024.pdf",
+        "https://www.uminho.pt/PT/uminho/Informacao-Institucional/Planos-e-Relatorios/RelatoriosAtividadesContas/Relatorio_Atividades_Contas_Separadas_2025.pdf",
+        "https://www.uminho.pt/PT/viver/os-campi"
+      ]
+    },
+    {
+      "cidade": "braga",
+      "pagina": "/pt/cidade/braga/",
+      "antes": "Sede de várias multinacionais tecnológicas (Bosch Car Multimedia, APTIV)",
+      "agora": "Acolhe fábricas de multinacionais tecnológicas (Bosch Car Multimedia, APTIV)",
+      "porque": "Bosch est un groupe allemand et Aptiv a son siège à Schaffhausen, en Suisse. À Braga, elles ont des usines et des centres techniques, pas leur siège.",
+      "fontes": [
+        "https://www.aptiv.com/en/jobs/working-here/global-locations/portugal",
+        "https://eco.sapo.pt/2026/02/19/bosch-pedala-bicicleta-do-futuro-em-braga-com-nova-equipa-de-50-colaboradores-ate-2027/"
+      ]
+    },
+    {
+      "cidade": "braga",
+      "pagina": "/pt/cidade/braga/",
+      "antes": "(junho) e pelas suas igrejas barrocas (Bom Jesus do Monte)",
+      "agora": "(junho), pelas suas igrejas barrocas e pelo Santuário do Bom Jesus do Monte",
+      "porque": "L'église du Bom Jesus do Monte (1784-1811, Carlos Amarante) est néoclassique ; c'est l'escalier monumental du sanctuaire qui est baroque. Le sanctuaire ne peut pas servir d'exemple d'église baroque : on le cite à part.",
+      "fontes": [
+        "https://imovel.patrimoniocultural.gov.pt/detalhes.php?code=73927",
+        "https://whc.unesco.org/en/list/1590/",
+        "https://www.infopedia.pt/artigos/$santuario-do-bom-jesus-do-monte"
+      ]
+    },
+    {
+      "cidade": "braga",
+      "pagina": "/pt/cidade/braga/",
+      "antes": "Humidade do Vale do Cávado (média 80 % anual)",
+      "agora": "Humidade elevada (média 80 % anual)",
+      "porque": "Ces quartiers sont dans la vallée du rio Este, affluent de l'Ave, qui traverse la ville ; le Cávado ne passe qu'au nord du concelho.",
+      "fontes": [
+        "https://siaia.apambiente.pt/AIADOC/AIA1993/resumo%20n%C3%A3o%20t%C3%A9cnico20181123134430.pdf",
+        "https://www.ipma.pt/bin/file.data/climate-normal/cn_71-00_BRAGA_POSTO_AGRARIO.pdf"
+      ]
+    },
+    {
+      "cidade": "braga",
+      "pagina": "/pt/cidade/braga/",
+      "antes": "técnicas de restauro tradicionais autorizadas pela Direção-Geral do Património Cultural",
+      "agora": "técnicas de restauro tradicionais e, quando classificados, autorização do Património Cultural, I. P.",
+      "porque": "La DGPC n'existe plus : le décret-loi 78/2023 a créé Património Cultural, I. P., qui lui succède depuis le 01/01/2024 et autorise les travaux sur les immeubles classés (annexe, art. 4.º, al. g).",
+      "fontes": [
+        "https://files.diariodarepublica.pt/1s/2023/09/17100/0013000142.pdf",
+        "https://diariodarepublica.pt/dr/detalhe/despacho/5224-2025-916945254",
+        "https://portugal.gov.pt/gc25/comunicacao/comunicados/governo-reconduz-conselho-diretivo-do-patrimonio-cultural-ip",
+        "https://www.cuatrecasas.com/resources/guia-simplex-urbanistico-2-6a9ec6ff61469139224034.pdf"
+      ]
+    },
+    {
+      "cidade": "braga",
+      "pagina": "/pt/cidade/braga/",
+      "antes": "telhados em granito antigos",
+      "agora": "telhados antigos",
+      "porque": "Le granit est le matériau des façades, pas des toitures : le règlement municipal 164/2012 (art. 12.º) n'admet que la tuile céramique « de canudo » ou « aba-e-canudo ». La pluie de 1 400 mm par an est juste et ne bouge pas.",
+      "fontes": [
+        "https://files.diariodarepublica.pt/2s/2012/05/089000000/1604316049.pdf",
+        "https://www.ipma.pt/bin/file.data/climate-normal/cn_81-10_BRAGA_POSTO_AGRARIO.pdf",
+        "https://www.ipma.pt/bin/file.data/climate-normal/cn_91-20_BRAGA_MERELIM.pdf"
+      ]
+    },
+    {
+      "cidade": "braga",
+      "pagina": "/pt/cidade/braga/",
+      "antes": "Maresia indireta (a 30 km da costa) que afeta",
+      "agora": "Humidade elevada que afeta",
+      "porque": "L'effet du sel marin se limite à quelques centaines de mètres du rivage et décroît très vite vers l'intérieur : à 30 km de la mer, il n'explique pas la corrosion des portails. Ce qui est sourcé à Braga, c'est une humidité élevée.",
+      "fontes": [
+        "https://www.osti.gov/biblio/684446",
+        "https://www.ipma.pt/bin/file.data/climate-normal/cn_71-00_BRAGA_POSTO_AGRARIO.pdf"
+      ]
+    },
+    {
+      "cidade": "braga",
+      "pagina": "/pt/cidade/braga/",
+      "antes": "Braga (Sé, São João do Souto e São Lázaro)",
+      "agora": "Braga (Maximinos, Sé e Cividade)",
+      "porque": "Cette freguesia n'existe pas. D'après la DGAL, la Sé appartient à « Braga (Maximinos, Sé e Cividade) » ; São José de São Lázaro et São João do Souto forment une autre freguesia.",
+      "fontes": [
+        "https://portalautarquico.dgal.gov.pt/pt-PT/entidades-locais/concelhos/braga/",
+        "https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/legislacao/diplomas_legislativos/Documents/lei-25-a-2025.pdf"
+      ]
+    },
+    {
+      "cidade": "braga",
+      "pagina": "/pt/cidade/braga/",
+      "antes": "Centro histórico UNESCO com Sé Catedral",
+      "agora": "Centro histórico com Sé Catedral",
+      "porque": "À Braga, seul le sanctuaire du Bom Jesus do Monte est inscrit au patrimoine mondial (2019). Le centre historique ne l'est pas.",
+      "fontes": [
+        "https://whc.unesco.org/en/statesparties/pt",
+        "https://whc.unesco.org/en/list/1590/"
+      ]
+    },
+    {
+      "cidade": "braga",
+      "pagina": "/pt/cidade/braga/",
+      "antes": "Maximinos |",
+      "agora": "Braga (São Vicente) |",
+      "porque": "L'église de São Vicente est dans la freguesia de Braga (São Vicente), pas à Maximinos.",
+      "fontes": [
+        "https://imovel.patrimoniocultural.gov.pt/detalhes.php?code=73975",
+        "http://www.monumentos.gov.pt/Site/APP_PagesUser/SIPA.aspx?id=5239",
+        "https://portalautarquico.dgal.gov.pt/pt-PT/entidades-locais/concelhos/braga/",
+        "https://lifecooler.com/artigo/dormir/igreja-de-so-vicente/350737"
+      ]
+    },
+    {
+      "cidade": "braga",
+      "pagina": "/pt/cidade/braga/",
+      "antes": "Freguesia histórica com Igreja de São Vicente",
+      "agora": "Freguesia da cidade com a Igreja de São Vicente",
+      "porque": "Suite de la correction précédente : la phrase décrit désormais la freguesia de São Vicente.",
+      "fontes": [
+        "https://imovel.patrimoniocultural.gov.pt/detalhes.php?code=73975",
+        "https://portalautarquico.dgal.gov.pt/pt-PT/entidades-locais/concelhos/braga/",
+        "https://lifecooler.com/artigo/dormir/igreja-de-so-vicente/350737"
+      ]
+    },
+    {
+      "cidade": "braga",
+      "pagina": "/pt/cidade/braga/",
+      "antes": "Freguesias rurais do norte do concelho",
+      "agora": "Freguesias do norte do concelho",
+      "porque": "Aucune source trouvée pour « rurais », et les documents municipaux montrent l'inverse d'un territoire seulement rural : la zone industrielle d'Adaúfe est occupée à 60,2 % et le parc de Pitancinhos (Palmeira) à 84 %.",
+      "fontes": [
+        "https://www.cm-braga.pt/archive/doc/4.1.0-relatorio_fundamentacao_1.pdf",
+        "https://investbraga.com/InvestinBraga/Industry-Programme",
+        "https://www.km0alentejo.uevora.pt/wp-content/uploads/2019/06/Portaria_143_2019_regula_estatuto_jovem_empresario_rural.pdf"
+      ]
+    },
+    {
+      "cidade": "braga",
+      "pagina": "/pt/cidade/braga/",
+      "antes": "Zona universitária e residencial moderna com novos lotes",
+      "agora": "Zona residencial moderna com novos lotes",
+      "porque": "Le campus de l'Universidade do Minho à Braga est à Gualtar, comme le dit déjà la carte voisine. L'Université catholique est praça da Faculdade et rua de Camões, le pôle de l'IPCA avenida Dr. Francisco Pires Gonçalves.",
+      "fontes": [
+        "https://www.uminho.pt/PT/uminho/Informacao-Institucional/Planos-e-Relatorios/RelatoriosAtividadesContas/Relatorio_Atividades_Contas_Separadas_2024.pdf",
+        "https://www.ucp.pt/braga",
+        "https://ipca.pt/contactos/",
+        "https://www.uminho.pt/PT/viver/os-campi"
+      ]
+    },
+    {
+      "cidade": "braga",
+      "pagina": "/pt/cidade/braga/",
+      "antes": "APTIV, BSE — uma das maiores fábricas tecnológicas de Portugal em Braga)",
+      "agora": "APTIV)",
+      "porque": "Aucune entreprise technologique nommée « BSE » trouvée à Braga ; le superlatif n'a pas non plus de source.",
+      "fontes": [
+        "https://eco.sapo.pt/2026/02/19/bosch-pedala-bicicleta-do-futuro-em-braga-com-nova-equipa-de-50-colaboradores-ate-2027/",
+        "https://www.aptiv.com/en/jobs/working-here/global-locations/portugal"
+      ]
+    },
+    {
+      "cidade": "braga",
+      "pagina": "/pt/cidade/braga/",
+      "antes": "(BragaParque, NorteShopping vizinho na Senhora da Hora)",
+      "agora": "(Braga Parque)",
+      "porque": "NorteShopping est à Senhora da Hora, dans le concelho de Matosinhos, à une cinquantaine de kilomètres : il n'est pas voisin et n'appartient pas à l'économie locale de Braga.",
+      "fontes": [
+        "https://www.sonaesierra.com/es/assets/norteshopping/",
+        "https://bragaparque.pt/"
+      ]
+    },
+    {
+      "cidade": "braga",
+      "pagina": "/pt/servicos/eletricista-braga/",
+      "antes": "(Gualtar, Real)",
+      "agora": "(Gualtar)",
+      "porque": "Le campus de l’Universidade do Minho à Braga est à Gualtar ; aucun campus trouvé à Real.",
+      "fontes": [
+        "https://www.uminho.pt/PT/uminho/Informacao-Institucional/Planos-e-Relatorios/RelatoriosAtividadesContas/Relatorio_Atividades_Contas_Separadas_2024.pdf",
+        "https://www.uminho.pt/PT/viver/os-campi"
+      ]
+    },
+    {
+      "cidade": "braga",
+      "pagina": "/pt/servicos/eletricista-braga/",
+      "antes": "centro histórico UNESCO",
+      "agora": "centro histórico",
+      "porque": "À Braga, seul le sanctuaire du Bom Jesus do Monte est inscrit au patrimoine mondial (2019), pas le centre historique.",
+      "fontes": [
+        "https://whc.unesco.org/en/statesparties/pt"
+      ]
+    },
+    {
+      "cidade": "braga",
+      "pagina": "/pt/servicos/pintor-braga/",
+      "antes": "centro histórico UNESCO",
+      "agora": "centro histórico",
+      "porque": "À Braga, seul le sanctuaire du Bom Jesus do Monte est inscrit au patrimoine mondial (2019), pas le centre historique.",
+      "fontes": [
+        "https://whc.unesco.org/en/statesparties/pt"
+      ]
+    },
+    {
+      "cidade": "braga",
+      "pagina": "/pt/servicos/pintor-braga/",
+      "antes": "apartamentos do Vale do Cávado",
+      "agora": "apartamentos da cidade",
+      "porque": "La ville est dans la vallée du rio Este, affluent de l’Ave, pas dans celle du Cávado.",
+      "fontes": [
+        "https://siaia.apambiente.pt/AIADOC/AIA1993/resumo%20n%C3%A3o%20t%C3%A9cnico20181123134430.pdf"
+      ]
+    },
+    {
+      "cidade": "maia",
+      "pagina": "/pt/cidade/maia/",
+      "antes": "Cidade do Grande Porto com cerca de 135 mil habitantes,",
+      "agora": "Cidade do Grande Porto com cerca de 135 mil habitantes no concelho,",
+      "porque": "Le chiffre est celui du concelho ; même tournure que pour les autres villes (« Atravessada » reste accordé à « Cidade »).",
+      "fontes": [
+        "https://www.ine.pt/bddXplorer/htdocs/minfo.jsp?var_cd=0011609&lingua=PT",
+        "https://www.cm-maia.pt/cmmaia/uploads/writer_file/document/14266/revpmusmaia_fase_i.pdf"
+      ]
+    },
+    {
+      "cidade": "maia",
+      "pagina": "/pt/cidade/maia/",
+      "antes": "(Maia BusinessPark, polo aeronáutico)",
+      "agora": "(Zona Industrial da Maia, Tecmaia)",
+      "porque": "Aucun parc du nom de « Maia BusinessPark » dans les documents municipaux : les zones d’activité citées sont la Zona Industrial da Maia et Tecmaia.",
+      "fontes": [
+        "https://www.cm-maia.pt/cmmaia/uploads/writer_file/document/14266/revpmusmaia_fase_i.pdf",
+        "https://www.cm-maia.pt/cmmaia/uploads/writer_file/document/14683/20260807_nota_ginasio_tecmaia.pdf",
+        "https://iberian.property/news/archive/sonae-invests-in-its-headquarters-complex-in-porto/"
+      ]
+    },
+    {
+      "cidade": "maia",
+      "pagina": "/pt/cidade/maia/",
+      "antes": "e VRI/A41",
+      "agora": ", VRI e A41",
+      "porque": "Ce sont deux voies distinctes : la VRI relie l'A41 (aéroport) à l'A4 (Custóias).",
+      "fontes": [
+        "https://www.cm-maia.pt/cmmaia/uploads/writer_file/document/14266/revpmusmaia_fase_i.pdf",
+        "https://apambiente.pt/sites/default/files/_Ar_Ruido/Ruido/SituacaoNacional/PlanosReducaoRuido_PlanosAccao/PAcomCodigos/PT_a_rd00059_00062_rd00504_00505_rd00317_00326_rd00331_00335_rd00553_00555.pdf",
+        "https://www.imt-ip.pt/wp-content/uploads/2025/03/2025-03-28-Rede-Nacional-de-Autoestradas-Concessionada-por-Estrada.pdf"
+      ]
+    },
+    {
+      "cidade": "maia",
+      "pagina": "/pt/cidade/maia/",
+      "antes": "Maresia atlântica indireta (a 8 km do oceano) que ainda afeta",
+      "agora": "Maresia atlântica indireta que ainda afeta",
+      "porque": "Aucune source pour ce chiffre. Mesuré sur les limites CAOP : environ 4 km pour Vila Nova da Telha, 6 km pour Moreira, 7 km pour la mairie.",
+      "fontes": [
+        "https://json.geoapi.pt/municipio/maia/freguesias"
+      ]
+    },
+    {
+      "cidade": "maia",
+      "pagina": "/pt/cidade/maia/",
+      "antes": "das freguesias oeste (Vermoim, Vila Nova da Telha)",
+      "agora": "das freguesias a oeste (Moreira, Vila Nova da Telha)",
+      "porque": "Vermoim n'est plus une freguesia depuis 2013 et se trouve au centre, dans Cidade da Maia. Les freguesias de l'ouest, vers la mer, sont Moreira et Vila Nova da Telha.",
+      "fontes": [
+        "https://pt.wikipedia.org/wiki/Vermoim_(Maia)",
+        "https://www.cm-maia.pt/cmmaia/uploads/writer_file/document/14266/revpmusmaia_fase_i.pdf",
+        "https://json.geoapi.pt/municipio/maia/freguesias"
+      ]
+    },
+    {
+      "cidade": "maia",
+      "pagina": "/pt/cidade/maia/",
+      "antes": "(Maia BusinessPark, polos logísticos junto ao aeroporto)",
+      "agora": "(Tecmaia, polos logísticos junto ao aeroporto)",
+      "porque": "Aucun parc du nom de « Maia BusinessPark » dans les documents municipaux : les zones d’activité citées sont la Zona Industrial da Maia et Tecmaia.",
+      "fontes": [
+        "https://www.cm-maia.pt/cmmaia/uploads/writer_file/document/14266/revpmusmaia_fase_i.pdf"
+      ]
+    },
+    {
+      "cidade": "maia",
+      "pagina": "/pt/cidade/maia/",
+      "antes": "Maia (sede) e Castêlo da Maia",
+      "agora": "Cidade da Maia",
+      "porque": "La DGAL connaît deux freguesias : Cidade da Maia et Castêlo da Maia. Le centre administratif décrit est Cidade da Maia ; Castêlo da Maia a sa propre carte.",
+      "fontes": [
+        "https://www.cm-maia.pt/cmmaia/uploads/writer_file/document/14266/revpmusmaia_fase_i.pdf",
+        "https://json.geoapi.pt/municipio/maia/freguesias"
+      ]
+    },
+    {
+      "cidade": "maia",
+      "pagina": "/pt/cidade/maia/",
+      "antes": "com hotéis, residências de pessoal de cabine e instalações logísticas",
+      "agora": "com hotéis e instalações logísticas",
+      "porque": "Aucune source pour ces résidences.",
+      "fontes": [
+        "https://www.cm-maia.pt/cmmaia/uploads/writer_file/document/14266/revpmusmaia_fase_i.pdf"
+      ]
+    },
+    {
+      "cidade": "maia",
+      "pagina": "/pt/cidade/maia/",
+      "antes": "Vermoim",
+      "agora": "Castêlo da Maia",
+      "porque": "Vermoim a été éteinte en 2013 (Cidade da Maia). La carte décrit un pôle industriel : la zone Maia I / TECMAIA est à Castêlo da Maia et Moreira, d'où le nouveau nom.",
+      "fontes": [
+        "https://pt.wikipedia.org/wiki/Vermoim_(Maia)",
+        "https://www.cm-maia.pt/cmmaia/uploads/writer_file/document/14266/revpmusmaia_fase_i.pdf"
+      ]
+    },
+    {
+      "cidade": "maia",
+      "pagina": "/pt/cidade/maia/",
+      "antes": "Polo industrial Maia BusinessPark com fábricas e armazéns logísticos",
+      "agora": "Zona Industrial da Maia, partilhada com Moreira, com fábricas e armazéns logísticos",
+      "porque": "Aucun parc du nom de « Maia BusinessPark » dans les documents municipaux : les zones d’activité citées sont la Zona Industrial da Maia et Tecmaia.",
+      "fontes": [
+        "https://www.cm-maia.pt/cmmaia/uploads/writer_file/document/14266/revpmusmaia_fase_i.pdf"
+      ]
+    },
+    {
+      "cidade": "maia",
+      "pagina": "/pt/cidade/maia/",
+      "antes": "Folgosa e Silva Escura",
+      "agora": "Folgosa, Nogueira e Silva Escura",
+      "porque": "Silva Escura n'est plus une freguesia seule : la DGAL connaît Folgosa et « Nogueira e Silva Escura ». Le caractère rural est confirmé par le plan de mobilité municipal.",
+      "fontes": [
+        "https://www.cm-maia.pt/cmmaia/uploads/writer_file/document/14266/revpmusmaia_fase_i.pdf",
+        "https://json.geoapi.pt/municipio/maia/freguesias"
+      ]
+    },
+    {
+      "cidade": "maia",
+      "pagina": "/pt/cidade/maia/",
+      "antes": "Maia BusinessPark (polo logístico)",
+      "agora": "Zona Industrial da Maia e Tecmaia",
+      "porque": "Aucun parc du nom de « Maia BusinessPark » dans les documents municipaux : les zones d’activité citées sont la Zona Industrial da Maia et Tecmaia.",
+      "fontes": [
+        "https://www.cm-maia.pt/cmmaia/uploads/writer_file/document/14266/revpmusmaia_fase_i.pdf"
+      ]
+    },
+    {
+      "cidade": "maia",
+      "pagina": "/pt/cidade/maia/",
+      "antes": "polo aeronáutico (TAP Air Portugal MRO)",
+      "agora": "centro logístico de carga aérea",
+      "porque": "Il n'existe pas encore : la TAP a annoncé en janvier 2026 un centre de maintenance à l'aéroport, dont les travaux ne commencent qu'en 2027, pour 2028.",
+      "fontes": [
+        "https://portugalglobal.pt/en/news/2026/janeiro/tap-to-invest-20m-in-new-maintenance-hub-at-porto-airport",
+        "https://eco.sapo.pt/entrevista/tap-estuda-nova-unidade-de-manutencao-a-volta-de-lisboa/",
+        "https://corporate.ryanair.com/news/ryanair-opens-e40m-maintenance-facility-at-porto-airport/",
+        "https://www.cm-maia.pt/cmmaia/uploads/writer_file/document/14266/revpmusmaia_fase_i.pdf",
+        "https://www.publico.pt/2026/01/13/economia/noticia/tap-vai-investir-20-milhoes-novo-centro-manutencao-porto-2161097"
+      ]
+    },
+    {
+      "cidade": "maia",
+      "pagina": "/pt/cidade/maia/",
+      "antes": "comércio a retalho (NorteShopping)",
+      "agora": "comércio a retalho (MaiaShopping)",
+      "porque": "NorteShopping est à Senhora da Hora, concelho de Matosinhos. Le centre commercial de la Maia est MaiaShopping, à Ardegães (Águas Santas).",
+      "fontes": [
+        "https://en.wikipedia.org/wiki/NorteShopping",
+        "https://www.c-and-a.com/stores/pt-pt/porto/aguas-santas-maia/lugar-de-ardegaes-s-n.html",
+        "https://www.maiashopping.pt/"
+      ]
+    },
+    {
+      "cidade": "maia",
+      "pagina": "/pt/cidade/maia/",
+      "antes": "Mosteiro de Vairão (limítrofe Vila do Conde)",
+      "agora": "Igreja do Mosteiro de São Salvador de Moreira",
+      "porque": "Vairão est dans le concelho de Vila do Conde, et pas à la limite.",
+      "fontes": [
+        "https://json.geoapi.pt/gps/41.3322,-8.6695/base",
+        "https://en.wikipedia.org/wiki/Fornelo_e_Vair%C3%A3o",
+        "https://diariodarepublica.pt/dr/detalhe/portaria/740-c-2012-2213931"
+      ]
+    },
+    {
+      "cidade": "maia",
+      "pagina": "/pt/cidade/maia/",
+      "antes": "(Rota do Românico)",
+      "agora": "(Monumento Nacional)",
+      "porque": "La Rota do Românico compte 58 monuments dans 12 concelhos des vallées du Sousa, du Douro et du Tâmega ; la Maia n'en fait pas partie. L'église est bien romane, et classée Monument national depuis 1910.",
+      "fontes": [
+        "https://www.rotadoromanico.com/pt/rota/rota-do-romanico/",
+        "https://web.archive.org/web/2024/http://www.monumentos.gov.pt/Site/APP_PagesUser/SIPA.aspx?id=4912"
+      ]
+    },
+    {
+      "cidade": "maia",
+      "pagina": "/pt/cidade/maia/",
+      "antes": "Maia BusinessPark (polo industrial)",
+      "agora": "Tecmaia (Parque de Ciência e Tecnologia da Maia)",
+      "porque": "Aucun parc du nom de « Maia BusinessPark » dans les documents municipaux : les zones d’activité citées sont la Zona Industrial da Maia et Tecmaia.",
+      "fontes": [
+        "https://www.iasp.ws/our-members/directory/@6007/tecmaia---parque-de-ciência-e-tecnologia-da-maia",
+        "https://www.cm-maia.pt/cmmaia/uploads/writer_file/document/14683/20260807_nota_ginasio_tecmaia.pdf",
+        "https://www.cm-maia.pt/cmmaia/uploads/writer_file/document/14266/revpmusmaia_fase_i.pdf"
+      ]
+    },
+    {
+      "cidade": "maia",
+      "pagina": "/pt/cidade/maia/",
+      "antes": "Forum Maia",
+      "agora": "Fórum da Maia",
+      "porque": "Le nom est Fórum da Maia. La qualification de centre culturel est juste.",
+      "fontes": [
+        "https://www.timeout.pt/porto/pt/coisas-para-fazer/forum-da-maia",
+        "https://iporto.amp.pt/en/equipamentos/maia-forum/",
+        "https://www.cm-maia.pt/cmmaia/uploads/writer_file/document/12931/doc_se_set25_ago26.pdf"
+      ]
+    },
+    {
+      "cidade": "maia",
+      "pagina": "/pt/servicos/eletricista-maia/",
+      "antes": "(Maia BusinessPark, polo aeronáutico)",
+      "agora": "(Zona Industrial da Maia, Tecmaia)",
+      "porque": "Aucun parc du nom de « Maia BusinessPark » dans les documents municipaux : les zones d’activité citées sont la Zona Industrial da Maia et Tecmaia.",
+      "fontes": [
+        "https://www.cm-maia.pt/cmmaia/uploads/writer_file/document/14266/revpmusmaia_fase_i.pdf"
+      ]
+    },
+    {
+      "cidade": "maia",
+      "pagina": "/pt/servicos/canalizador-maia/",
+      "antes": "instalações industriais do BusinessPark",
+      "agora": "instalações da Zona Industrial da Maia",
+      "porque": "Aucun parc du nom de « Maia BusinessPark » dans les documents municipaux : les zones d’activité citées sont la Zona Industrial da Maia et Tecmaia.",
+      "fontes": [
+        "https://www.cm-maia.pt/cmmaia/uploads/writer_file/document/14266/revpmusmaia_fase_i.pdf"
+      ]
+    },
+    {
+      "cidade": "maia",
+      "pagina": "/pt/servicos/pintor-maia/",
+      "antes": "armazéns logísticos do BusinessPark",
+      "agora": "armazéns logísticos da Zona Industrial da Maia",
+      "porque": "Aucun parc du nom de « Maia BusinessPark » dans les documents municipaux : les zones d’activité citées sont la Zona Industrial da Maia et Tecmaia.",
+      "fontes": [
+        "https://www.cm-maia.pt/cmmaia/uploads/writer_file/document/14266/revpmusmaia_fase_i.pdf"
+      ]
+    },
+    {
+      "cidade": "aveiro",
+      "pagina": "/pt/cidade/aveiro/",
+      "antes": "cidade lagunar única em Portugal, atravessada",
+      "agora": "cidade lagunar atravessada",
+      "porque": "Aveiro n'est pas la seule ville au bord d'une lagune : le front de Faro donne sur le système lagunaire de la Ria Formosa, qui s'étend aussi devant Olhão et Tavira.",
+      "fontes": [
+        "https://www.icnf.pt/api/file/doc/d7561b940578b5b8",
+        "https://www.icnf.pt/api/file/doc/f61c223d0d89e467"
+      ]
+    },
+    {
+      "cidade": "aveiro",
+      "pagina": "/pt/cidade/aveiro/",
+      "antes": "Maior freguesia em população, mistura",
+      "agora": "Segunda maior freguesia em população, mistura",
+      "porque": "Au recensement de 2021, Glória e Vera Cruz compte 21 227 habitants et Esgueira 13 505.",
+      "fontes": [
+        "https://www.ine.pt/ine/json_indicador/pindica.jsp?op=2&varcd=0011609&Dim1=S7A2021&Dim2=010517,010505,010501&Dim3=T&Dim4=T&lang=PT"
+      ]
+    },
+    {
+      "cidade": "aveiro",
+      "pagina": "/pt/cidade/aveiro/",
+      "antes": "com acesso por barco que cria desafios logísticos",
+      "agora": "com acesso por ferry ou, por estrada, pela Torreira, o que cria desafios logísticos",
+      "porque": "São Jacinto est au bout d'une péninsule : on y va en lancha ou en ferry depuis le Forte da Barra, mais aussi par la route, par la Torreira puis vers le sud.",
+      "fontes": [
+        "https://www.cm-aveiro.pt/visitantes/visitar/praia-de-sao-jacinto",
+        "https://turismodocentro.pt/artigo/melhores-praias-em-aveiro/"
+      ]
+    },
+    {
+      "cidade": "ovar",
+      "pagina": "/pt/cidade/ovar/",
+      "antes": "do final do século XIX",
+      "agora": "dos séculos XIX e XX",
+      "porque": "Les façades d'Ovar ont été carrelées du XIXe siècle jusqu'à la seconde moitié du XXe, pas seulement à la fin du XIXe.",
+      "fontes": [
+        "https://turismodocentro.pt/artigo/ovar-a-cidade-museu-vivo-do-azulejo/",
+        "https://accessibleportugal.com/wp-content/uploads/2021/02/brochura-ovar-web.pdf",
+        "https://www.cm-ovar.pt/pt/menu/2880/azulejo.aspx"
+      ]
+    },
+    {
+      "cidade": "ovar",
+      "pagina": "/pt/cidade/ovar/",
+      "antes": "pelo Carnaval anual desde 1952 e pelo pão de ló tradicional",
+      "agora": "pelo Carnaval, organizado desde 1952, e pelo pão de ló tradicional",
+      "porque": "Nuance mineure : le Carnaval d'Ovar est plus ancien (la mairie le signale dès la fin du XIXe siècle, 1887). 1952 est l'année du premier cortège organisé, le 24 février. « Organizado desde 1952 » dit ce que dit la mairie.",
+      "fontes": [
+        "https://carnaval.cm-ovar.pt/pt/94/1952---de-espontaneo-a-organizado.aspx",
+        "https://carnaval.cm-ovar.pt/pt/menu/51/historia.aspx",
+        "https://observador.pt/2023/02/19/carnaval-de-ovar-com-espirito-em-alta-e-a-equacionar-economia-circular/"
+      ]
+    },
+    {
+      "cidade": "ovar",
+      "pagina": "/pt/cidade/ovar/",
+      "antes": "com 15 km de costa atlântica entre Esmoriz e a Praia do Furadouro",
+      "agora": "com cerca de 17 km de costa atlântica, de Esmoriz ao Torrão do Lameiro",
+      "porque": "La mairie donne environ 17 000 mètres de côte. Et la côte du concelho ne s'arrête pas au Furadouro : la plage du Torrão do Lameiro est plus au sud.",
+      "fontes": [
+        "https://www.cm-ovar.pt/pt/menu/2808/orla-costeira.aspx",
+        "https://incca.web.ua.pt/index.php/frentes-costeiras/",
+        "https://www.cm-ovar.pt/pt/menu/2914/praias.aspx"
+      ]
+    },
+    {
+      "cidade": "ovar",
+      "pagina": "/pt/cidade/ovar/",
+      "antes": "ao longo dos 15 km de costa",
+      "agora": "ao longo dos cerca de 17 km de costa",
+      "porque": "La mairie donne environ 17 000 mètres de côte.",
+      "fontes": [
+        "https://www.cm-ovar.pt/pt/menu/2808/orla-costeira.aspx"
+      ]
+    },
+    {
+      "cidade": "ovar",
+      "pagina": "/pt/cidade/ovar/",
+      "antes": "Ovar, São João, Arada e São Vicente de Pereira Jusã",
+      "agora": "Ovar",
+      "porque": "L'union a été défaite par la loi 25-A/2025. La DGAL liste aujourd'hui huit freguesias : Arada, Cortegaça, Esmoriz, Maceda, Ovar, São João, São Vicente de Pereira Jusã et Válega.",
+      "fontes": [
+        "https://diariodarepublica.pt/dr/detalhe/lei/25-a-2025-910933580",
+        "https://portalautarquico.dgal.gov.pt/pt-PT/entidades-locais/concelhos/ovar/",
+        "https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/legislacao/diplomas_legislativos/Documents/lei-25-a-2025.pdf"
+      ]
+    },
+    {
+      "cidade": "ovar",
+      "pagina": "/pt/cidade/ovar/",
+      "antes": "União das freguesias da sede com o centro histórico",
+      "agora": "Sede do concelho, com o centro histórico",
+      "porque": "L’union a été défaite par la loi 25-A/2025 ; Ovar est une freguesia, siège du concelho.",
+      "fontes": [
+        "https://portalautarquico.dgal.gov.pt/pt-PT/entidades-locais/concelhos/ovar/"
+      ]
+    },
+    {
+      "cidade": "ovar",
+      "pagina": "/pt/cidade/ovar/",
+      "antes": "Conhecida pela Igreja Nova com fachada revestida a azulejos, exemplo de restauro patrimonial.",
+      "agora": "Conhecida pela Igreja Matriz, com fachada revestida a azulejos policromados da Fábrica Aleluia.",
+      "porque": "La mairie l'appelle Igreja Matriz de Válega, commencée en 1746 ; aucune source trouvée pour le nom « Igreja Nova ». Ses azulejos ne sont pas une restauration : c'est un revêtement neuf de la Fábrica Aleluia, posé en 1959-1960.",
+      "fontes": [
+        "https://www.cm-ovar.pt/pt/menu/2905/igreja-matriz-de-valega.aspx",
+        "https://aleluia.pt/en/project/igreja-de-valega",
+        "https://turismodocentro.pt/artigo/ovar-a-cidade-museu-vivo-do-azulejo/"
+      ]
+    },
+    {
+      "cidade": "ovar",
+      "pagina": "/pt/cidade/ovar/",
+      "antes": "(Monumento de Interesse Nacional)",
+      "agora": "(Imóvel de Interesse Público)",
+      "porque": "Les chapelles sont classées Imóvel de Interesse Público par le décret 37 450 du 16/06/1949, pas monument national. Aucun reclassement trouvé en 2025-2026.",
+      "fontes": [
+        "https://www.cm-ovar.pt/pt/menu/2903/capelas-dos-passos.aspx",
+        "https://imovel.patrimoniocultural.gov.pt/detalhes.php?code=74015",
+        "https://www.infopedia.pt/$ovar"
+      ]
+    },
+    {
+      "cidade": "ovar",
+      "pagina": "/pt/cidade/ovar/",
+      "antes": "Igreja Nova de Válega",
+      "agora": "Igreja Matriz de Válega",
+      "porque": "Le nom officiel est Igreja Matriz de Válega.",
+      "fontes": [
+        "https://www.cm-ovar.pt/pt/menu/2905/igreja-matriz-de-valega.aspx",
+        "https://turismodocentro.pt/artigo/ovar-a-cidade-museu-vivo-do-azulejo/"
+      ]
+    },
+    {
+      "cidade": "matosinhos",
+      "pagina": "/pt/cidade/matosinhos/",
+      "antes": "com pavilhões petroquímicos e moradias unifamiliares",
+      "agora": "com armazéns, pavilhões industriais e moradias unifamiliares",
+      "porque": "La raffinerie était à Leça da Palmeira, est arrêtée depuis 2021 et en démolition depuis octobre 2023. À Perafita, il s'agit d'entrepôts et de logistique (Freixieiro).",
+      "fontes": [
+        "https://eco.sapo.pt/2025/12/15/explosao-na-fabrica-de-lubrificantes-causou-incendio-na-refinaria-da-galp-em-matosinhos/",
+        "https://rr.pt/noticia/pais/2023/10/23/fim-de-uma-era-demolicao-da-refinaria-de-matosinhos-comeca-esta-segunda-feira/351947/",
+        "https://www.cm-matosinhos.pt/cmmatosinhos2020/uploads/document/file/7057/programacao_solo.pdf",
+        "https://siaia.apambiente.pt/AIADOC/AIA1044/cap%20iv%20-1%20sit%20referencia2019129152649.pdf",
+        "https://codigopostal.ciberforma.pt/dir/lista/por-codigo-postal/4455-534/todas-as-categorias"
+      ]
+    },
+    {
+      "cidade": "matosinhos",
+      "pagina": "/pt/cidade/matosinhos/",
+      "antes": "indústria petroquímica e alimentar",
+      "agora": "indústria alimentar",
+      "porque": "Vrai jusqu'en 2021 : la raffinerie et ses unités d'aromatiques et d'huiles de base ont été arrêtées. Il ne reste qu'une usine de lubrifiants et un parc logistique. L'industrie alimentaire (conserves) est juste et reste.",
+      "fontes": [
+        "https://www.noticiasaominuto.com/economia/1670545/galp-mantem-70-empregos-no-parque-logistico-em-matosinhos",
+        "https://eco.sapo.pt/2025/12/15/explosao-na-fabrica-de-lubrificantes-causou-incendio-na-refinaria-da-galp-em-matosinhos/",
+        "https://rr.pt/noticia/pais/2023/10/23/fim-de-uma-era-demolicao-da-refinaria-de-matosinhos-comeca-esta-segunda-feira/351947/"
+      ]
+    },
+    {
+      "cidade": "matosinhos",
+      "pagina": "/pt/cidade/matosinhos/",
+      "antes": "pesca tradicional e turismo costeiro com a Exponor",
+      "agora": "pesca tradicional, turismo costeiro e feiras na Exponor",
+      "porque": "Exponor est un parc des expositions à Leça da Palmeira (salons, congrès), sans lien avec le tourisme balnéaire. Il est toujours en activité malgré sa vente en 2026.",
+      "fontes": [
+        "https://exponor.pt/en/about-us/",
+        "https://eco.sapo.pt/2026/07/01/aep-garante-continuidade-das-feiras-e-modernizacao-da-exponor-com-novo-dono/"
+      ]
+    },
+    {
+      "cidade": "gondomar",
+      "pagina": "/pt/cidade/gondomar/",
+      "antes": "atravessada pelo rio Douro e por mais quatro afluentes (Tinto, Torto, Sousa, Ferreira)",
+      "agora": "atravessada pelos rios Douro, Tinto, Torto, Sousa e Ferreira",
+      "porque": "Le Ferreira se jette dans le Sousa, pas dans le Douro.",
+      "fontes": [
+        "https://www.cm-gondomar.pt/wp-content/uploads/2021/03/Relatorio-Diagnostico-PELAG-final_1.02.2021.pdf"
+      ]
+    },
+    {
+      "cidade": "gondomar",
+      "pagina": "/pt/cidade/gondomar/",
+      "antes": "com moradias e quintas vinícolas",
+      "agora": "com moradias e quintas",
+      "porque": "Aucun domaine viticole trouvé dans ces deux localités. La mairie parle seulement de vinho verde produit dans le concelho, sans lieu.",
+      "fontes": [
+        "https://visitgondomar.cm-gondomar.pt/wp-content/uploads/sites/6/2021/10/Turismo-de-Gondomar-PT_EN_2021.pdf",
+        "https://www.cm-gondomar.pt/wp-content/uploads/2018/12/2018.12.17-Doc_REOT_DelC_dez2018.pdf",
+        "https://rota.vinhoverde.pt/"
+      ]
+    },
+    {
+      "cidade": "gondomar",
+      "pagina": "/pt/cidade/gondomar/",
+      "antes": "miradouro sobre o vale do Douro",
+      "agora": "miradouro sobre Gondomar e o Porto",
+      "porque": "La mairie décrit une vue sur Gondomar, Porto et les concelhos voisins depuis ses 194 m, sans parler de la vallée du Douro.",
+      "fontes": [
+        "https://visitgondomar.cm-gondomar.pt/wp-content/uploads/sites/6/2021/10/Turismo-de-Gondomar-PT_EN_2021.pdf",
+        "https://vive.eixoatlantico.com/en/?p=40318",
+        "http://www.portoenorte.pt/pt/o-que-fazer/monte-crasto/"
+      ]
+    },
+    {
+      "cidade": "valongo",
+      "pagina": "/pt/cidade/valongo/",
+      "antes": "parte do Geopark Porto reconhecido pelo European Green Leaf 2022.",
+      "agora": "parte do Parque das Serras do Porto. Distinguido com o prémio European Green Leaf 2022.",
+      "porque": "Aucun « Geopark Porto » n'existe : il n'est pas dans la liste des géoparcs portugais et aucune candidature n'a été trouvée. La Serra de Santa Justa fait partie du Parque das Serras do Porto.",
+      "fontes": [
+        "https://www.cm-valongo.pt/pages/583",
+        "https://environment.ec.europa.eu/topics/urban-environment/european-green-leaf-award/winning-cities/valongo-2022_en",
+        "https://www.visitportugal.com/en/content/geoparks"
+      ]
+    },
+    {
+      "cidade": "valongo",
+      "pagina": "/pt/cidade/valongo/",
+      "antes": "indústria têxtil e cerâmica",
+      "agora": "indústria têxtil e metalomecânica",
+      "porque": "La mairie cite la métallomécanique, la métallurgie, le textile, la construction, l'alimentaire, le bois et le mobilier, sans la céramique. La fabrique de céramique d'Ermesinde (1910) est devenue le Fórum Cultural.",
+      "fontes": [
+        "https://www.cm-valongo.pt/descobrir/historia/historia",
+        "https://www.cm-valongo.pt/cmvalongo/uploads/document/file/9994/02_a__relcarat_04_edificado.pdf"
+      ]
+    },
+    {
+      "cidade": "valongo",
+      "pagina": "/pt/cidade/valongo/",
+      "antes": "Serra de Santa Justa (Geopark Porto)",
+      "agora": "Serra de Santa Justa",
+      "porque": "Aucun « Geopark Porto » n’existe ; la Serra de Santa Justa fait partie du Parque das Serras do Porto.",
+      "fontes": [
+        "https://www.cm-valongo.pt/pages/583",
+        "https://www.visitportugal.com/en/content/geoparks"
+      ]
+    },
+    {
+      "cidade": "valongo",
+      "pagina": "/pt/cidade/valongo/",
+      "antes": "Forno de cal de Couce",
+      "agora": "Aldeia de Couce",
+      "porque": "Aucun four à chaux trouvé à Couce, ni dans l'inventaire du patrimoine bâti du PDM, ni dans les études archéologiques de la mairie, ni en recherche libre.",
+      "fontes": [
+        "https://www.cm-valongo.pt/cmvalongo/uploads/document/file/9994/02_a__relcarat_04_edificado.pdf",
+        "https://serrasdoporto.pt/visitar/aldeias/"
+      ]
+    },
+    {
+      "cidade": "vila-do-conde",
+      "pagina": "/pt/cidade/vila-do-conde/",
+      "antes": "Reconhecida internacionalmente pela tradição",
+      "agora": "Conhecida pela tradição",
+      "porque": "La phrase étend la renommée internationale à la fête de São João, ce qu’aucune source ne dit ; le record mondial de 2015 ne concerne que la dentelle.",
+      "fontes": [
+        "https://rr.pt/noticia/pais/2015/08/02/renda-de-bilros-entra-para-o-guinness/17684/",
+        "https://www.cm-viladoconde.pt/gabinete-de-comunicacao/noticias/noticia/festas-de-sao-joao-2026"
+      ]
+    },
+    {
+      "cidade": "vila-do-conde",
+      "pagina": "/pt/cidade/vila-do-conde/",
+      "antes": "Renda de Bilros (património imaterial)",
+      "agora": "Renda de Bilros (artesanato tradicional)",
+      "porque": "En octobre 2025, l'inscription à l'Inventário Nacional do Património Cultural Imaterial n'était encore qu'un objectif de l'association locale ; rien trouvé en 2026.",
+      "fontes": [
+        "https://observador.pt/2025/10/22/rendas-de-bilros-de-vila-do-conde-recebem-financiamento-europeu-para-promocao/",
+        "https://www.cearte.pt/public/media.501711554/files/gpao/190_CE_Rendas_Bilros_VConde_20191127.pdf",
+        "https://agenda.cm-viladoconde.pt/en/evento/48a-feira-nacional-de-artesanato/"
+      ]
+    },
+    {
+      "cidade": "vila-do-conde",
+      "pagina": "/pt/servicos/eletricista-vila-do-conde/",
+      "antes": "proteção IP65 obrigatória em zonas",
+      "agora": "proteção IP65 em zonas",
+      "porque": "Les règles techniques des installations basse tension (Portaria 949-A/2006) fixent l'indice selon l'exposition à l'eau et aux agents corrosifs : la pluie demande IPX3, les projections IPX4, et l'atmosphère corrosive un matériel choisi selon les agents présents.",
+      "fontes": [
+        "https://data.dre.pt/application/conteudo/303262",
+        "https://diariodarepublica.pt/dr/detalhe/portaria/949-a-2006-303262"
+      ]
+    },
+    {
+      "cidade": "santo-tirso",
+      "pagina": "/pt/cidade/santo-tirso/",
+      "antes": "Berço da industrialização têxtil portuguesa com a primeira unidade do país (Fábrica de Rio Vizela, 1845).",
+      "agora": "Berço da industrialização têxtil do Vale do Ave, com a primeira fábrica da região (Fábrica do Rio Vizela, 1845).",
+      "porque": "La câmara présente la Fábrica do Rio Vizela comme la première entreprise textile du Vale do Ave, pas du pays.",
+      "fontes": [
+        "https://www.cm-stirso.pt/noticia/santo-tirso-integra-rede-portuguesa-de-turismo-industrial",
+        "https://www.museu.ubi.pt/?cix=3045&lang=1",
+        "http://www.monumentos.gov.pt/Site/APP_PagesUser/SIPA.aspx?id=1993",
+        "https://www.cm-stirso.pt/noticia/fabrica-do-rio-vizela-ganha-nova-vida-a-partir-de-janeiro",
+        "https://www.jn.pt/arquivo/artigo/falencias-deixam-patrimonio-industrial-a-cair/556084",
+        "https://isociologia.up.pt/ao-cair-do-pano"
+      ]
+    },
+    {
+      "cidade": "santo-tirso",
+      "pagina": "/pt/cidade/santo-tirso/",
+      "antes": "Antiga capital têxtil do concelho com fábricas centenárias reconvertidas em habitação e serviços, alvo de obras de reabilitação.",
+      "agora": "Vila de tradição têxtil, com antigas fábricas (Rio Vizela, Fiatece) recuperadas para novas empresas.",
+      "porque": "Aucune source pour « capital têxtil do concelho » ni pour une reconversion en logements. Les deux reconversions documentées sont industrielles ou commerciales : Rio Vizela pour Hotelar, Fiatece pour Casa dos Reclamos.",
+      "fontes": [
+        "https://www.jn.pt/nacional/artigo/antigas-fabricas-regeneradas-dao-nova-vida-as-cidades/12803552",
+        "https://www.cm-stirso.pt/noticia/fabrica-do-rio-vizela-ganha-nova-vida-a-partir-de-janeiro"
+      ]
+    },
+    {
+      "cidade": "santo-tirso",
+      "pagina": "/pt/cidade/santo-tirso/",
+      "antes": "Indústria têxtil e do vestuário (53,6 % do valor industrial), plásticos (25,4 %)",
+      "agora": "Indústria têxtil e do vestuário, plásticos e borracha",
+      "porque": "Ces pourcentages ne se trouvent que sur Wikipédia, sans source officielle ni année. La spécialisation elle-même est confirmée : textile et vêtement, plastique et caoutchouc.",
+      "fontes": [
+        "https://cityloops.metabolismofcities.org/library/981960/",
+        "https://www.cm-stirso.pt/investir/invest-santo-tirso/invest-santo-tirso-o-seu-ponto-de-apoio-para-investir/porque-investir-em-santo-tirso"
+      ]
+    },
+    {
+      "cidade": "santo-tirso",
+      "pagina": "/pt/cidade/santo-tirso/",
+      "antes": "berço da industrialização portuguesa",
+      "agora": "berço da industrialização do Vale do Ave",
+      "porque": "La câmara parle du berceau de l’industrie textile du Vale do Ave ; des manufactures plus anciennes existaient ailleurs au Portugal.",
+      "fontes": [
+        "https://www.cm-stirso.pt/noticia/santo-tirso-integra-rede-portuguesa-de-turismo-industrial",
+        "https://www.museu.ubi.pt/?cix=3045&lang=1",
+        "https://isociologia.up.pt/ao-cair-do-pano",
+        "https://www.jn.pt/arquivo/artigo/fabrica-textil-mais-antiga-do-pais-vai-ser-leiloada/548447"
+      ]
+    },
+    {
+      "cidade": "santo-tirso",
+      "pagina": "/pt/cidade/santo-tirso/",
+      "antes": "Fábrica de Rio Vizela (primeira têxtil do país, 1845)",
+      "agora": "Fábrica do Rio Vizela (primeira têxtil do Vale do Ave, 1845)",
+      "porque": "Première filature du Vale do Ave, pas du pays.",
+      "fontes": [
+        "https://www.cm-stirso.pt/noticia/santo-tirso-integra-rede-portuguesa-de-turismo-industrial",
+        "https://www.jn.pt/arquivo/artigo/falencias-deixam-patrimonio-industrial-a-cair/556084"
+      ]
+    },
+    {
+      "cidade": "santo-tirso",
+      "pagina": "/pt/cidade/santo-tirso/",
+      "antes": "Pastelaria Moura (Jesuíta desde 1892)",
+      "agora": "Confeitaria Moura (fundada em 1892, famosa pelos jesuítas)",
+      "porque": "La maison s'appelle Confeitaria Moura. 1892 est l'année de sa fondation ; le jesuíta est arrivé plus tard, avec un pâtissier espagnol engagé par le fils du fondateur.",
+      "fontes": [
+        "https://www.comerciocomhistoria.gov.pt/en/listings/confeitaria-moura-6040/",
+        "https://observador.pt/especiais/confeitaria-moura-130-anos-de-uma-historia-de-amor-que-tornou-o-jesuita-famoso/",
+        "https://www.rtp.pt/noticias/pais/santo-tirso-cria-confraria-para-defender-o-apreciado-pastel-jesuita_n44955"
+      ]
+    },
+    {
+      "cidade": "povoa-de-varzim",
+      "pagina": "/pt/cidade/povoa-de-varzim/",
+      "antes": "Estância balnear do norte de Portugal há três séculos",
+      "agora": "Estância balnear do norte de Portugal desde o século XIX",
+      "porque": "La mairie fait de Póvoa la grande station balnéaire de la seconde moitié du XIXe siècle.",
+      "fontes": [
+        "https://www.cm-pvarzim.pt/territorio/visite-povoa-de-varzim/ponto-de-interesse/historia-do-concelho/",
+        "https://repositorio-aberto.up.pt/bitstream/10216/149413/2/624245.pdf",
+        "https://ler.letras.up.pt/uploads/ficheiros/16647.pdf"
+      ]
+    },
+    {
+      "cidade": "povoa-de-varzim",
+      "pagina": "/pt/cidade/povoa-de-varzim/",
+      "antes": "e o principal porto de pesca do norte do país no século XVII",
+      "agora": "e uma das maiores praças de pescado do país nos séculos XVIII e XIX",
+      "porque": "Au XVIIe siècle, la mairie ne décrit qu'une petite communauté de pêcheurs. L'essor vient au siècle suivant : elle parle d'une des plus grandes places de poisson du pays aux XVIIIe et XIXe siècles.",
+      "fontes": [
+        "https://www.cm-pvarzim.pt/territorio/visite-povoa-de-varzim/ponto-de-interesse/historia-do-concelho/",
+        "https://www.cm-pvarzim.pt/municipio/juntas-de-freguesia/povoa-de-varzim/"
+      ]
+    },
+    {
+      "cidade": "povoa-de-varzim",
+      "pagina": "/pt/cidade/povoa-de-varzim/",
+      "antes": "Póvoa de Varzim, Beiriz e Argivai",
+      "agora": "Póvoa de Varzim",
+      "porque": "L'union a été défaite par la loi 25-A/2025 : la DGAL liste séparément Póvoa de Varzim, Beiriz et Argivai. La carte parle du centre urbain, du casino et de la Praça do Almada : elle devient « Póvoa de Varzim ».",
+      "fontes": [
+        "https://diariodarepublica.pt/dr/detalhe/lei/25-a-2025-910933580",
+        "https://portalautarquico.dgal.gov.pt/pt-PT/entidades-locais/concelhos/povoa-de-varzim/",
+        "https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/legislacao/diplomas_legislativos/Documents/lei-25-a-2025.pdf"
+      ]
+    },
+    {
+      "cidade": "povoa-de-varzim",
+      "pagina": "/pt/cidade/povoa-de-varzim/",
+      "antes": "Aver-o-Mar, Amorim e Terroso",
+      "agora": "Aver-o-Mar",
+      "porque": "Même loi : les trois freguesias sont de nouveau séparées. Seule Aver-o-Mar est côtière et de tradition de pêche, ce que décrit la carte ; Amorim et Terroso sont à l'intérieur.",
+      "fontes": [
+        "https://portalautarquico.dgal.gov.pt/pt-PT/entidades-locais/concelhos/povoa-de-varzim/",
+        "https://www.cm-pvarzim.pt/territorio/visite-povoa-de-varzim/ponto-de-interesse/caracterizacao-do-concelho/",
+        "https://www.cm-pvarzim.pt/municipio/juntas-de-freguesia/aver-o-mar/",
+        "https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/legislacao/diplomas_legislativos/Documents/lei-25-a-2025.pdf"
+      ]
+    },
+    {
+      "cidade": "povoa-de-varzim",
+      "pagina": "/pt/cidade/povoa-de-varzim/",
+      "antes": "Praça do Almada (centro cívico, edifício de 1791)",
+      "agora": "Praça do Almada (centro cívico, com os Paços do Concelho inaugurados em 1807)",
+      "porque": "L'édifice de la place est l'hôtel de ville. Sa façade a été dessinée en 1790-1791 par Reinaldo Oudinot, et 1791 est l'année de la provision royale, mais il n'a été inauguré que le 28/12/1807.",
+      "fontes": [
+        "https://www.cm-pvarzim.pt/territorio/visite-povoa-de-varzim/ponto-de-interesse/pacos-do-concelho-da-povoa-de-varzim/",
+        "https://www.cm-pvarzim.pt/territorio/visite-povoa-de-varzim/ponto-de-interesse/praca-do-almada/",
+        "http://www.monumentos.gov.pt/Site/APP_PagesUser/SIPA.aspx?id=5129"
+      ]
+    },
+    {
+      "cidade": "povoa-de-varzim",
+      "pagina": "/pt/cidade/povoa-de-varzim/",
+      "antes": "Pelourinho manuelino de 1514",
+      "agora": "Pelourinho (Monumento Nacional)",
+      "porque": "1514 est la date du foral de D. Manuel I, pas celle du monument visible. Le pilori d'origine a été détruit en 1854 ; l'actuel est une réplique néomanuéline du XIXe siècle qui ne garde que la sphère armillaire.",
+      "fontes": [
+        "https://imovel.patrimoniocultural.gov.pt/detalhes.php?code=70621",
+        "http://www.monumentos.gov.pt/Site/APP_PagesUser/SIPA.aspx?id=5237"
+      ]
+    },
+    {
+      "cidade": "trofa",
+      "pagina": "/pt/cidade/trofa/",
+      "antes": "Edifícios da estação ferroviária e armazéns ferroviários antigos que exigem reabilitação especializada",
+      "agora": "Edifícios antigos do centro urbano que exigem reabilitação especializada",
+      "porque": "Les bâtiments de l'ancienne gare ont été réhabilités par la commune en deux phases, inaugurées en juin 2017 et en août 2018 (Cais Coberto, bâtiment des voyageurs, maison du chef de gare, ancien entrepôt).",
+      "fontes": [
+        "https://www.infraestruturasdeportugal.pt/pt-pt/requalificacao-da-antiga-estacao-da-trofa"
+      ]
+    },
+    {
+      "cidade": "trofa",
+      "pagina": "/pt/cidade/trofa/",
+      "antes": "Solos argilosos em zonas baixas",
+      "agora": "Solos de aluvião nas zonas baixas junto ao rio Ave",
+      "porque": "Aucune source ne parle de sols argileux. Les documents décrivent la plaine alluviale de l'Ave, faite de sables et de graviers avec une part d'argile seulement ; l'étude d'impact de 2002 cite des arénosols et des leptosols.",
+      "fontes": [
+        "https://mun-trofa.pt/upload_files/1/1/Servi%C3%A7os/Urbanismo/PDM_24/av_amb/Avalia%C3%A7%C3%A3o%20Ambiental%20Estrat%C3%A9gica%20-%20Relat%C3%B3rio%20Ambiental.pdf",
+        "https://repositorio-aberto.up.pt/bitstream/10216/28247/2/FLM02401P000078438.pdf",
+        "https://siaia.apambiente.pt/AIADOC/AIA853/RNT853.pdf"
+      ]
+    },
+    {
+      "cidade": "trofa",
+      "pagina": "/pt/cidade/trofa/",
+      "antes": "Gravuras do Monte de São Gens",
+      "agora": "Monte e Capela de São Gens (Cidai)",
+      "porque": "Aucune source ne signale de gravures sur ce mont : la page municipale et la fiche patrimoine du PDM y décrivent l'escalier avec chemin de croix, la chapelle et des roches à fossiles de graptolites.",
+      "fontes": [
+        "https://mun-trofa.pt/3717/monte-de-sao-gens",
+        "https://mun-trofa.pt/upload_files/1/1/Servi%C3%A7os/Urbanismo/PDM_25/ELEMENTOS%20QUE%20ACOMPANHAM%20O%20PLANO/Fichaspatrimonio.pdf",
+        "https://mun-trofa.pt/menu/70/historia"
+      ]
+    },
+    {
+      "cidade": "trofa",
+      "pagina": "/pt/servicos/canalizador-trofa/",
+      "antes": "tubagens em solos argilosos das zonas baixas",
+      "agora": "tubagens nos solos de aluvião das zonas baixas",
+      "porque": "Le rapport environnemental du PDM décrit une plaine alluviale, pas des sols argileux.",
+      "fontes": [
+        "https://mun-trofa.pt/upload_files/1/1/Servi%C3%A7os/Urbanismo/PDM_24/av_amb/Avalia%C3%A7%C3%A3o%20Ambiental%20Estrat%C3%A9gica%20-%20Relat%C3%B3rio%20Ambiental.pdf",
+        "https://repositorio-aberto.up.pt/bitstream/10216/28247/2/FLM02401P000078438.pdf"
+      ]
+    }
+  ]
+}
