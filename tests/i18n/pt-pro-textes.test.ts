@@ -29,6 +29,8 @@ const CIBLES = [
   'lib/tva-thresholds.ts',
   'lib/rapport-pdf.ts',
   'lib/chat-parsers.ts',
+  // Types de client de la base clients (24/12/2026), sortis de components/dashboard/ClientsSection.tsx.
+  'lib/base-clients.ts',
   'lib/btp/accueil.ts',
   'lib/btp/fiche-chantier.ts',
   'lib/btp/pointage-regles.ts',

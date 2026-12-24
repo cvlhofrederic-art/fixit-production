@@ -388,7 +388,7 @@ export interface AdresseDecoupee {
 /**
  * Pays du sélecteur du formulaire BTP (valeurs de ses options, components/DevisFactureFormBTP.tsx) et les noms sous
  * lesquels une adresse peut les écrire. « Autre » se lit seulement écrit (adresse d'une fiche client composée avec lui,
- * components/dashboard/ClientsSection.tsx) : un pays absent ou inconnu n'est jamais lu « Autre ».
+ * lib/base-clients.ts) : un pays absent ou inconnu n'est jamais lu « Autre ».
  */
 const PAYS_DU_FORMULAIRE_BTP: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['France', ['france', 'franca']],
