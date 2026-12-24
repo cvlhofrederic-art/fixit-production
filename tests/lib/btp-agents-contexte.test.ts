@@ -20,7 +20,7 @@ const chantiers = [
   { id: 'c2', titre: 'Rénovation école', statut: 'Terminé', budget: '9000' },
 ]
 const membres = [
-  { id: 'm1', prenom: 'Paulo', nom: 'Silva', role_perso: 'Chef de chantier', telephone: '0612345678', email: 'paulo@exemple.fr', cout_horaire: 32, salaire_brut_mensuel: 2900, actif: true },
+  { id: 'm1', prenom: 'Paulo', nom: 'Silva', role_perso: 'Chef de chantier', telephone: '0612345678', email: 'paulo@example.com', cout_horaire: 32, salaire_brut_mensuel: 2900, actif: true },
   { id: 'm2', prenom: 'Ana', nom: 'Costa', type_compte: 'ouvrier', actif: false },
 ]
 
@@ -43,7 +43,7 @@ describe('résumés des listes', () => {
       { nom: 'Ana Costa', poste: 'ouvrier', actif: false },
     ])
     const texte = JSON.stringify(resume)
-    for (const interdit of ['0612345678', 'paulo@exemple.fr', '32', '2900']) expect(texte).not.toContain(interdit)
+    for (const interdit of ['0612345678', 'paulo@example.com', '32', '2900']) expect(texte).not.toContain(interdit)
   })
 
   it('un chantier garde ses dates, montants et employés affectés (par leur nom)', () => {

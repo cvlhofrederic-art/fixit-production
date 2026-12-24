@@ -31,13 +31,13 @@ import { LanguageProvider } from '@/lib/i18n/context'
 import CompteUtilisateursSection from '@/components/dashboard/CompteUtilisateursSection'
 
 const membre = (id: string, nom: string, role: string, extra: Record<string, unknown> = {}) => ({
-  id, email: `${id}@exemplo.pt`, full_name: nom, phone: '', role, contract_type: 'cdi', assigned_chantiers: [],
+  id, email: `${id}@example.com`, full_name: nom, phone: '', role, contract_type: 'cdi', assigned_chantiers: [],
   invite_sent_at: null, accepted_at: '2026-02-01T00:00:00Z', last_login_at: '2026-11-16T10:00:00', is_active: true,
   created_at: '2026-02-01T00:00:00Z', permission_overrides: [], ...extra,
 })
 const MEMBROS = [
   membre('m1', 'Carlos Gerente', 'GERANT', { contract_type: null }),
-  membre('m2', 'João Silva', 'CHEF_CHANTIER', { email: 'joao.silva@exemplo.pt', phone: '+351 912 345 678' }),
+  membre('m2', 'João Silva', 'CHEF_CHANTIER', { email: 'joao.silva@example.com', phone: '+351 912 345 678' }),
   membre('m3', 'Rita Sousa', 'OUVRIER', { job_title: 'Encarregado geral' }),
   membre('m4', 'Ana Costa', 'COMPTABLE'),
 ]
@@ -79,7 +79,7 @@ describe('Contas de utilizadores — recherche', () => {
 
     chercher(c, 'joao', champ)
     expect(lignes(c)).toEqual(['JSJoão Silva'])
-    chercher(c, 'SILVA@exemplo', champ)
+    chercher(c, 'SILVA@exampl', champ)
     expect(lignes(c)).toEqual(['JSJoão Silva'])
     chercher(c, '912345', champ)
     expect(lignes(c)).toEqual(['JSJoão Silva'])

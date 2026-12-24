@@ -64,7 +64,7 @@ async function seed() {
       charges_salariales_pct: 22, charges_patronales_pct: 45,
       heures_hebdo: 35, panier_repas_jour: 12, indemnite_trajet_jour: 8,
       prime_mensuelle: 200, actif: true,
-      telephone: '06 12 34 56 78', email: 'lucas.f@demo.fr',
+      telephone: '06 12 34 56 78', email: 'lucas.f@example.com',
     },
     {
       owner_id: ownerId,
@@ -76,7 +76,7 @@ async function seed() {
       charges_salariales_pct: 22, charges_patronales_pct: 45,
       heures_hebdo: 35, panier_repas_jour: 12, indemnite_trajet_jour: 8,
       prime_mensuelle: 0, actif: true,
-      telephone: '06 22 33 44 55', email: 'romain.d@demo.fr',
+      telephone: '06 22 33 44 55', email: 'romain.d@example.com',
     },
     {
       owner_id: ownerId,
@@ -88,7 +88,7 @@ async function seed() {
       charges_salariales_pct: 22, charges_patronales_pct: 45,
       heures_hebdo: 35, panier_repas_jour: 12, indemnite_trajet_jour: 6,
       prime_mensuelle: 0, actif: true,
-      telephone: '06 55 66 77 88', email: 'karim.b@demo.fr',
+      telephone: '06 55 66 77 88', email: 'karim.b@example.com',
     },
     {
       owner_id: ownerId,
@@ -100,7 +100,7 @@ async function seed() {
       charges_salariales_pct: 15, charges_patronales_pct: 30,
       heures_hebdo: 35, panier_repas_jour: 10, indemnite_trajet_jour: 5,
       prime_mensuelle: 0, actif: true,
-      telephone: '06 99 00 11 22', email: 'yassine.t@demo.fr',
+      telephone: '06 99 00 11 22', email: 'yassine.t@example.com',
     },
   ]
 
@@ -253,7 +253,7 @@ async function seed() {
     {
       artisan_id: artisanId, artisan_user_id: ownerId,
       numero: 'DEV-DEMO-001',
-      client_name: 'Mme Dupont Catherine', client_email: 'c.dupont@demo.fr',
+      client_name: 'Mme Dupont Catherine', client_email: 'c.dupont@example.com',
       client_phone: '06 11 22 33 44', client_address: '42 Rue de la République, 13001 Marseille',
       status: 'signed', currency: 'EUR', country: 'FR',
       tax_rate: 10, tax_label: 'TVA 10%',
@@ -275,7 +275,7 @@ async function seed() {
     {
       artisan_id: artisanId, artisan_user_id: ownerId,
       numero: 'DEV-DEMO-002',
-      client_name: 'Syndic Foncia — Résidence Les Pins', client_email: 'foncia.pins@demo.fr',
+      client_name: 'Syndic Foncia — Résidence Les Pins', client_email: 'foncia.pins@example.com',
       client_phone: '04 91 00 00 00', client_address: '18 Boulevard Longchamp, 13001 Marseille',
       status: 'sent', currency: 'EUR', country: 'FR',
       tax_rate: 10, tax_label: 'TVA 10%',
@@ -294,7 +294,7 @@ async function seed() {
     {
       artisan_id: artisanId, artisan_user_id: ownerId,
       numero: 'DEV-DEMO-003',
-      client_name: 'M. et Mme Garcia', client_email: 'garcia.fam@demo.fr',
+      client_name: 'M. et Mme Garcia', client_email: 'garcia.fam@example.com',
       client_phone: '06 77 88 99 00', client_address: '8 Chemin des Oliviers, 13012 Marseille',
       status: 'signed', currency: 'EUR', country: 'FR',
       tax_rate: 10, tax_label: 'TVA 10%',
@@ -314,7 +314,7 @@ async function seed() {
     {
       artisan_id: artisanId, artisan_user_id: ownerId,
       numero: 'DEV-DEMO-004',
-      client_name: 'M. Rossi Antoine', client_email: 'a.rossi@demo.fr',
+      client_name: 'M. Rossi Antoine', client_email: 'a.rossi@example.com',
       client_phone: '06 44 55 66 77', client_address: '15 Chemin de Paradis, 13008 Marseille',
       status: 'signed', currency: 'EUR', country: 'FR',
       tax_rate: 20, tax_label: 'TVA 20%',
@@ -333,7 +333,7 @@ async function seed() {
     {
       artisan_id: artisanId, artisan_user_id: ownerId,
       numero: 'DEV-DEMO-005',
-      client_name: 'SCI Les Terrasses du Sud', client_email: 'contact@terrasses-sud.fr',
+      client_name: 'SCI Les Terrasses du Sud', client_email: 'contact@terrasses-sud.example',
       client_phone: '04 91 55 66 77', client_address: '24 Cours Julien, 13006 Marseille',
       status: 'signed', currency: 'EUR', country: 'FR',
       tax_rate: 20, tax_label: 'TVA 20%',
@@ -545,7 +545,7 @@ async function seed() {
       entreprise: `${DEMO_TAG} SARL Élec Sud`,
       siret: '44455566677788',
       responsable: 'M. Martinez Paul',
-      email: 'contact@elec-sud.demo.fr',
+      email: 'contact@elec-sud.demo.example',
       telephone: '04 91 22 33 44',
       adresse: '12 Rue Paradis, 13001 Marseille',
       chantier: insertedChantiers![0].titre,
@@ -561,7 +561,7 @@ async function seed() {
       entreprise: `${DEMO_TAG} ETS Plomberie Martin`,
       siret: '55566677788899',
       responsable: 'M. Martin Gérard',
-      email: 'martin.plomberie@demo.fr',
+      email: 'martin.plomberie@example.com',
       telephone: '06 33 44 55 66',
       adresse: '5 Avenue du Prado, 13008 Marseille',
       chantier: insertedChantiers![2].titre,
@@ -577,7 +577,7 @@ async function seed() {
       entreprise: `${DEMO_TAG} Menuiseries Alu Provence`,
       siret: '66677788899900',
       responsable: 'Mme Leroy Sophie',
-      email: 'contact@alu-provence.demo.fr',
+      email: 'contact@alu-provence.demo.example',
       telephone: '04 91 77 88 99',
       adresse: '28 Bd Michelet, 13009 Marseille',
       chantier: insertedChantiers![3].titre,
@@ -646,7 +646,7 @@ async function seed() {
     {
       company_id: ownerId,
       user_id: null,
-      email: 'lucas.ferreira@demo-paca-bti.fr',
+      email: 'lucas.ferreira@demo-paca-bti.example',
       full_name: `${DEMO_TAG} Lucas Ferreira`,
       phone: '06 12 34 56 78',
       role: 'CHEF_CHANTIER',
@@ -659,7 +659,7 @@ async function seed() {
     {
       company_id: ownerId,
       user_id: null,
-      email: 'romain.duval@demo-paca-bti.fr',
+      email: 'romain.duval@demo-paca-bti.example',
       full_name: `${DEMO_TAG} Romain Duval`,
       phone: '06 22 33 44 55',
       role: 'OUVRIER',
@@ -672,7 +672,7 @@ async function seed() {
     {
       company_id: ownerId,
       user_id: null,
-      email: 'nadia.sekrane@demo-paca-bti.fr',
+      email: 'nadia.sekrane@demo-paca-bti.example',
       full_name: `${DEMO_TAG} Nadia Sekrane`,
       phone: '06 88 77 66 55',
       role: 'SECRETAIRE',
@@ -685,7 +685,7 @@ async function seed() {
     {
       company_id: ownerId,
       user_id: null,
-      email: 'pierre.blanchard@demo-paca-bti.fr',
+      email: 'pierre.blanchard@demo-paca-bti.example',
       full_name: `${DEMO_TAG} Pierre Blanchard`,
       phone: '06 11 00 99 88',
       role: 'CONDUCTEUR_TRAVAUX',
@@ -698,7 +698,7 @@ async function seed() {
     {
       company_id: ownerId,
       user_id: null,
-      email: 'marie.comptable@demo-paca-bti.fr',
+      email: 'marie.comptable@demo-paca-bti.example',
       full_name: `${DEMO_TAG} Marie Lefèvre`,
       phone: '04 91 33 22 11',
       role: 'COMPTABLE',
@@ -724,7 +724,7 @@ async function seed() {
     {
       artisan_id: artisanId,
       name: `${DEMO_TAG} Mme Dupont Catherine`,
-      email: 'c.dupont@email.fr', phone: '06 11 22 33 44',
+      email: 'c.dupont@example.com', phone: '06 11 22 33 44',
       type: 'particulier',
       address: '42 Rue de la République, 13001 Marseille',
       notes: 'Cliente fidèle — 2ème chantier avec nous',
@@ -733,7 +733,7 @@ async function seed() {
     {
       artisan_id: artisanId,
       name: `${DEMO_TAG} Syndic Foncia — Résidence Les Pins`,
-      email: 'foncia.pins@foncia.fr', phone: '04 91 00 00 00',
+      email: 'foncia.pins@foncia.example', phone: '04 91 00 00 00',
       type: 'syndic',
       address: '18 Boulevard Longchamp, 13001 Marseille',
       notes: 'Contact: M. Bernard (gestionnaire)',
@@ -742,7 +742,7 @@ async function seed() {
     {
       artisan_id: artisanId,
       name: `${DEMO_TAG} M. et Mme Garcia`,
-      email: 'garcia.fam@email.fr', phone: '06 77 88 99 00',
+      email: 'garcia.fam@example.com', phone: '06 77 88 99 00',
       type: 'particulier',
       address: '8 Chemin des Oliviers, 13012 Marseille',
       notes: 'Projet SDB — recommandés par Mme Dupont',
@@ -751,7 +751,7 @@ async function seed() {
     {
       artisan_id: artisanId,
       name: `${DEMO_TAG} M. Rossi Antoine`,
-      email: 'a.rossi@email.fr', phone: '06 44 55 66 77',
+      email: 'a.rossi@example.com', phone: '06 44 55 66 77',
       type: 'particulier',
       address: '15 Chemin de Paradis, 13008 Marseille',
       notes: 'Extension maison — permis déposé en janvier',
@@ -760,7 +760,7 @@ async function seed() {
     {
       artisan_id: artisanId,
       name: `${DEMO_TAG} SCI Les Terrasses du Sud`,
-      email: 'contact@terrasses-sud.fr', phone: '04 91 55 66 77',
+      email: 'contact@terrasses-sud.example', phone: '04 91 55 66 77',
       type: 'societe',
       siret: '88899900011122',
       address: '24 Cours Julien, 13006 Marseille',

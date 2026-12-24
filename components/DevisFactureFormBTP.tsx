@@ -2738,7 +2738,7 @@ export default function DevisFactureFormBTP({
               </div>
             )}
             <div className="dv-row">
-              <div className="dv-fg"><label>{tx('Email')}</label><input type="email" placeholder={tx('contact@email.fr')} value={clientEmail} onChange={(e) => setClientEmail(e.target.value)} /></div>
+              <div className="dv-fg"><label>{tx('Email')}</label><input type="email" placeholder={tx('contact@example.com')} value={clientEmail} onChange={(e) => setClientEmail(e.target.value)} /></div>
               <div className="dv-fg"><label>{tx('Téléphone')}</label><input type="text" placeholder={tx('06 …')} value={clientPhone} onChange={(e) => setClientPhone(e.target.value)} /></div>
             </div>
             {clientType === 'professionnel' && (

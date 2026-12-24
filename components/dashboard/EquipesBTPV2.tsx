@@ -859,7 +859,7 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
                 </div>
                 <div>
                   <label className={isV5 ? 'v5-fl' : 'v22-form-label'} style={{ display: 'flex', alignItems: 'center', gap: 4 }}><Mail size={14} /> {isPt ? 'E-mail' : 'Email'}</label>
-                  <input className={isV5 ? 'v5-fi' : 'v22-form-input'} value={mForm.email} onChange={e => setMForm({ ...mForm, email: e.target.value })} placeholder={isPt ? 'joao@exemplo.com' : 'jean@example.com'} />
+                  <input className={isV5 ? 'v5-fi' : 'v22-form-input'} value={mForm.email} onChange={e => setMForm({ ...mForm, email: e.target.value })} placeholder={isPt ? 'joao@example.com' : 'jean@example.com'} />
                 </div>
               </div>
 

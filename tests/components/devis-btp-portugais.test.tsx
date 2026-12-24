@@ -32,7 +32,7 @@ import DevisFactureFormBTP from '@/components/DevisFactureFormBTP'
 
 const LDA = 'Sociedade por Quotas (Lda.)'
 const SOCIETE_PT = {
-  id: 'art-btp-pt', company_name: 'CONSTRUCOES EXEMPLO LDA', email: 'geral@exemplo.pt', legal_form: LDA,
+  id: 'art-btp-pt', company_name: 'CONSTRUCOES EXEMPLO LDA', email: 'geral@example.com', legal_form: LDA,
   company_address: 'Rua Direita 10, 4990-000 Ponte de Lima',
 } as ArtisanBasic
 
@@ -213,7 +213,7 @@ describe('création de devis en portugais', () => {
       id: '6f1c2a34-0000-4000-8000-00000000f0f1', savedAt: '2026-11-08T10:00:00.000Z', docNumber: 'DEV-2026-010', status: 'sent',
       docType: 'devis', companyStatus: forme, insuranceCoverage: couvertureDocument, clientName: 'M. Client',
       lines: [{ id: 1, description: 'Ravalement', qty: 1, unit: 'f', priceHT: 900, tvaRate: 10, totalHT: 900 }], materialLines: [], fraisLines: [],
-    }, { id: 'art-btp-fr', company_name: 'BATI SUD', email: 'contact@exemple.fr', legal_form: 'SAS',
+    }, { id: 'art-btp-fr', company_name: 'BATI SUD', email: 'contact@example.com', legal_form: 'SAS',
       insurance_name: 'SMABTP', insurance_number: 'RC-1', insurance_coverage: 'France metropolitaine' } as ArtisanBasic)
     expect(screen.getByDisplayValue(forme)).toBeDisabled()
     expect(couvertureAffichee('France métropolitaine')).toBe(couvertureAttendue)
@@ -301,7 +301,7 @@ describe('anciens documents d\'une société portugaise : état réel du stockag
 // (lib/btp/langue-documents.ts) — pays de TVA, valeurs par défaut, mentions, PDF — et l'ÉCRAN garde la sienne.
 describe('langue de la société, pas de l\'écran', () => {
   const SUD_TRAVAUX = {
-    id: 'art-sud', company_name: 'SUD TRAVAUX', email: 'contact@exemple.fr', legal_form: 'SAS', language: 'fr',
+    id: 'art-sud', company_name: 'SUD TRAVAUX', email: 'contact@example.com', legal_form: 'SAS', language: 'fr',
     company_address: '12 rue de l\'Exemple, 13001 Marseille',
   } as ArtisanBasic
   const SOCIETE_PT_FICHE = { ...SOCIETE_PT, language: 'pt' } as ArtisanBasic

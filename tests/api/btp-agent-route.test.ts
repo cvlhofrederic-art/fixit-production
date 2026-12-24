@@ -79,7 +79,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { POST } from '@/app/api/btp/agent/route'
 
-const titulaire: PerimetreBtp = { societeId: 'societe-1', titulaire: true, roleEquipe: null, permissions: {}, email: 'gerant@exemple.fr' }
+const titulaire: PerimetreBtp = { societeId: 'societe-1', titulaire: true, roleEquipe: null, permissions: {}, email: 'gerant@example.com' }
 
 function requete(corps: unknown): NextRequest {
   return new NextRequest('https://vitfix.io/api/btp/agent', {
@@ -94,7 +94,7 @@ const appeler = async (corps: unknown) => {
 }
 
 beforeEach(() => {
-  h.user = { id: 'societe-1', email: 'gerant@exemple.fr', app_metadata: { role: 'pro_societe' }, user_metadata: { full_name: 'Jean Gérant' } }
+  h.user = { id: 'societe-1', email: 'gerant@example.com', app_metadata: { role: 'pro_societe' }, user_metadata: { full_name: 'Jean Gérant' } }
   h.perimetre = titulaire
   h.peutCreer = true
   h.reponseIA = 'Bonjour.'

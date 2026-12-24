@@ -50,7 +50,7 @@ function fauxSupabase(donnees: Record<string, unknown[]>, erreurs: Record<string
   return { admin: client as unknown as SupabaseClient, requetes }
 }
 
-const titulaire: PerimetreBtp = { societeId: 'societe-1', titulaire: true, roleEquipe: null, permissions: {}, email: 'g@exemple.fr' }
+const titulaire: PerimetreBtp = { societeId: 'societe-1', titulaire: true, roleEquipe: null, permissions: {}, email: 'g@example.com' }
 const AUJOURDHUI = '2026-11-28'
 
 beforeEach(() => vi.mocked(logger.warn).mockClear())
@@ -80,7 +80,7 @@ describe('lecture du contexte d’un agent BTP', () => {
 
   it('comptable (droits par défaut) : chantiers et équipes non lus en base, dépenses lues ; pas de création', async () => {
     const comptable: PerimetreBtp = {
-      societeId: 'societe-1', titulaire: false, roleEquipe: 'COMPTABLE', email: 'c@exemple.fr',
+      societeId: 'societe-1', titulaire: false, roleEquipe: 'COMPTABLE', email: 'c@example.com',
       permissions: getEffectivePermissions('COMPTABLE', []),
     }
     const { admin, requetes } = fauxSupabase({})
@@ -96,7 +96,7 @@ describe('lecture du contexte d’un agent BTP', () => {
 
   it('co-gérant invité (rôle GERANT) : tout est lu, et il n’est pas présenté comme un compte limité', async () => {
     const coGerant: PerimetreBtp = {
-      societeId: 'societe-1', titulaire: false, roleEquipe: 'GERANT', email: 'h@exemple.fr',
+      societeId: 'societe-1', titulaire: false, roleEquipe: 'GERANT', email: 'h@example.com',
       permissions: getEffectivePermissions('GERANT', []),
     }
     const { admin, requetes } = fauxSupabase({})

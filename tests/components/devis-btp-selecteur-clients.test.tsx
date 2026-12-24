@@ -36,8 +36,8 @@ import DevisFactureFormBTP from '@/components/DevisFactureFormBTP'
 
 const ARTISAN: ArtisanBasic = { id: 'art-btp-1', company_name: 'SUD TRAVAUX', email: 'contact@sud-travaux.test' }
 const CLE_CLIENTS_MANUELS = `fixit_manual_clients_${ARTISAN.id}`
-const CLIENT_MANUEL = { id: 'manuel-1', name: 'Client Manuel SARL', email: 'manuel@test.fr' }
-const CLIENT_SERVEUR = { id: 'serveur-1', name: 'Client Serveur SAS', email: 'serveur@test.fr' }
+const CLIENT_MANUEL = { id: 'manuel-1', name: 'Client Manuel SARL', email: 'manuel@example.com' }
+const CLIENT_SERVEUR = { id: 'serveur-1', name: 'Client Serveur SAS', email: 'serveur@example.com' }
 const MESSAGE_ERREUR = 'Impossible de charger vos clients enregistrés'
 
 const reponse = (status: number, corps: unknown) =>
