@@ -105,7 +105,7 @@ function gerarFracoesDemo(): Fracao[] {
     estado: estados[i],
     diasAtraso: diasAtraso[i],
     valorDivida: valorDivida[i],
-    email: `${nome.toLowerCase().replace(/ /g, '.')}@email.pt`,
+    email: `${nome.toLowerCase().replace(/ /g, '.')}@example.com`,
   }))
 }
 

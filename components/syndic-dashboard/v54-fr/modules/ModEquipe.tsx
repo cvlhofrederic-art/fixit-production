@@ -18,12 +18,12 @@ type EqMember = readonly [string, string, string, string, string]
 type EqAccess = readonly [string, string, string]
 
 const EQ_TEAM: EqMember[] = [
-  ['CD', 'Cabinet Delaunay', 'Direction / syndic judiciaire', 'direction@cabinet-delaunay.fr', 'gold'],
-  ['AD', 'Awa Diallo', 'Gestionnaire de mandats', 'a.diallo@cabinet-delaunay.fr', 'sage'],
-  ['ML', 'Marc Léautaud', 'Gestionnaire technique', 'm.leautaud@cabinet-delaunay.fr', 'sage'],
-  ['CN', 'Camille Noël', 'Juriste', 'c.noel@cabinet-delaunay.fr', 'amber'],
-  ['JM', 'Julien Marchand', 'Comptable', 'j.marchand@cabinet-delaunay.fr', 'sage'],
-  ['SV', 'Sophie Vidal', 'Assistante', 's.vidal@cabinet-delaunay.fr', 'sage'],
+  ['CD', 'Cabinet Delaunay', 'Direction / syndic judiciaire', 'direction@cabinet-delaunay.example', 'gold'],
+  ['AD', 'Awa Diallo', 'Gestionnaire de mandats', 'a.diallo@cabinet-delaunay.example', 'sage'],
+  ['ML', 'Marc Léautaud', 'Gestionnaire technique', 'm.leautaud@cabinet-delaunay.example', 'sage'],
+  ['CN', 'Camille Noël', 'Juriste', 'c.noel@cabinet-delaunay.example', 'amber'],
+  ['JM', 'Julien Marchand', 'Comptable', 'j.marchand@cabinet-delaunay.example', 'sage'],
+  ['SV', 'Sophie Vidal', 'Assistante', 's.vidal@cabinet-delaunay.example', 'sage'],
 ]
 const EQ_ACCESS: EqAccess[] = [
   ['Direction', 'Tous les mandats', 'Validation & signature'],

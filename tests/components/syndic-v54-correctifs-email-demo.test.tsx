@@ -24,17 +24,17 @@ function rendre(locale: V54Locale) {
 const champEmail = (): HTMLInputElement => document.getElementById('def-email') as HTMLInputElement
 
 describe('ModDefinicoes — adresse e-mail de démonstration', () => {
-  it('PT : adresse fictive contacto@exemplo.pt', () => {
+  it('PT : adresse fictive contacto@example.com', () => {
     const { container } = rendre('pt-PT')
     expect(screen.getByLabelText('Email')).toBe(champEmail())
-    expect(champEmail().value).toBe('contacto@exemplo.pt')
+    expect(champEmail().value).toBe('contacto@example.com')
     expect(container.innerHTML).not.toMatch(/admincvlho|@gmail\.com/i)
   })
 
-  it('FR : adresse fictive contact@exemple.fr', () => {
+  it('FR : adresse fictive contact@example.com', () => {
     const { container } = rendre('fr-FR')
     expect(screen.getByLabelText('E-mail')).toBe(champEmail())
-    expect(champEmail().value).toBe('contact@exemple.fr')
+    expect(champEmail().value).toBe('contact@example.com')
     expect(container.innerHTML).not.toMatch(/admincvlho|@gmail\.com/i)
   })
 

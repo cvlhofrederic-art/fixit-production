@@ -78,12 +78,12 @@ const { POST } = await import('@/app/api/syndic/coproprios/[id]/acces/route')
 
 const ID_CABINET = '389c1c99-49f3-41d9-8bb3-e19ecbfb3dd4'
 const ID_FICHE = '0b6d2c1e-5f1a-4b7e-9c3d-2a1b3c4d5e6f'
-const SYNDIC = { id: ID_CABINET, email: 'syndic@exemple.fr', app_metadata: { role: 'syndic' } }
+const SYNDIC = { id: ID_CABINET, email: 'syndic@example.com', app_metadata: { role: 'syndic' } }
 
 const FICHE = {
   id: ID_FICHE, cabinet_id: ID_CABINET, immeuble: 'Résidence Le Prado',
-  nom_proprietaire: 'Martin', prenom_proprietaire: 'Sophie', email_proprietaire: 'Sophie.Martin@Example.fr ',
-  nom_locataire: 'Dubois', prenom_locataire: 'Claire', email_locataire: 'claire.dubois@example.fr',
+  nom_proprietaire: 'Martin', prenom_proprietaire: 'Sophie', email_proprietaire: 'Sophie.Martin@example.com ',
+  nom_locataire: 'Dubois', prenom_locataire: 'Claire', email_locataire: 'claire.dubois@example.com',
   acces_portail: false,
 }
 
@@ -101,7 +101,7 @@ const compteInvite = (id: string, email: string, role?: string) => ({ id, email,
 beforeEach(() => {
   Object.assign(h.etat, {
     user: SYNDIC, fiche: FICHE, erreurFiche: null, erreurUpdate: null, lectures: [], updates: [],
-    invitation: { data: { user: compteInvite('u-nouveau', 'sophie.martin@example.fr') }, error: null },
+    invitation: { data: { user: compteInvite('u-nouveau', 'sophie.martin@example.com') }, error: null },
     invites: [], comptes: [], rolesPoses: [], erreurRole: null,
   })
   h.loggerError.mockClear()
@@ -119,7 +119,7 @@ describe('POST /api/syndic/coproprios/[id]/acces — garde', () => {
   })
 
   it('rôle non syndic (artisan) : 403', async () => {
-    h.etat.user = { id: 'id-artisan', email: 'a@b.fr', app_metadata: { role: 'artisan' } }
+    h.etat.user = { id: 'id-artisan', email: 'a@b.example', app_metadata: { role: 'artisan' } }
     expect((await poster({ occupant: 'proprietaire' })).status).toBe(403)
   })
 
@@ -156,8 +156,8 @@ describe('POST /api/syndic/coproprios/[id]/acces — propriétaire', () => {
   it('nouveau compte : invitation (e-mail normalisé, nom complet, lien vers le tableau de bord), rôle coproprio, acces_portail', async () => {
     const res = await poster({ occupant: 'proprietaire' })
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ ok: true, invite: true, email: 'sophie.martin@example.fr' })
-    expect(h.etat.invites).toEqual([['sophie.martin@example.fr', { data: { full_name: 'Sophie Martin' }, redirectTo: 'https://vitfix.io/coproprietaire/dashboard' }]])
+    expect(await res.json()).toEqual({ ok: true, invite: true, email: 'sophie.martin@example.com' })
+    expect(h.etat.invites).toEqual([['sophie.martin@example.com', { data: { full_name: 'Sophie Martin' }, redirectTo: 'https://vitfix.io/coproprietaire/dashboard' }]])
     expect(h.etat.rolesPoses).toEqual([['u-nouveau', { app_metadata: { role: 'coproprio' } }]])
     expect(h.etat.updates).toEqual([{ valeurs: { acces_portail: true }, filtres: [['id', ID_FICHE], ['cabinet_id', ID_CABINET]] }])
     expect(h.auth.admin.listUsers).not.toHaveBeenCalled()
@@ -173,19 +173,19 @@ describe('POST /api/syndic/coproprios/[id]/acces — propriétaire', () => {
   it('compte existant (« already ») : retrouvé par listUsers, rôle posé sans écraser le reste de app_metadata, invite:false', async () => {
     h.etat.invitation = { data: { user: null }, error: { message: 'A user with this email address has already been registered', status: 422 } }
     h.etat.comptes = [
-      compteInvite('u-autre', 'autre@example.fr', 'client'),
-      { id: 'u-existant', email: 'Sophie.Martin@example.fr', app_metadata: { provider: 'email' }, user_metadata: {} },
+      compteInvite('u-autre', 'autre@example.com', 'client'),
+      { id: 'u-existant', email: 'Sophie.Martin@example.com', app_metadata: { provider: 'email' }, user_metadata: {} },
     ]
     const res = await poster({ occupant: 'proprietaire' })
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ ok: true, invite: false, email: 'sophie.martin@example.fr' })
+    expect(await res.json()).toEqual({ ok: true, invite: false, email: 'sophie.martin@example.com' })
     expect(h.etat.rolesPoses).toEqual([['u-existant', { app_metadata: { provider: 'email', role: 'coproprio' } }]])
     expect(h.etat.updates[0].valeurs).toEqual({ acces_portail: true })
   })
 
   it('compte existant déjà coproprio : rôle inchangé (aucun updateUserById), fiche mise à jour', async () => {
     h.etat.invitation = { data: { user: null }, error: { message: 'User already registered' } }
-    h.etat.comptes = [compteInvite('u-copro', 'sophie.martin@example.fr', 'coproprio')]
+    h.etat.comptes = [compteInvite('u-copro', 'sophie.martin@example.com', 'coproprio')]
     const res = await poster({ occupant: 'proprietaire' })
     expect(res.status).toBe(200)
     expect(h.etat.rolesPoses).toHaveLength(0)
@@ -194,7 +194,7 @@ describe('POST /api/syndic/coproprios/[id]/acces — propriétaire', () => {
 
   it('compte existant d’un autre espace (syndic) : 409 compte_autre_role, rôle et fiche intacts', async () => {
     h.etat.invitation = { data: { user: null }, error: { message: 'User already registered' } }
-    h.etat.comptes = [compteInvite('u-syndic', 'sophie.martin@example.fr', 'syndic')]
+    h.etat.comptes = [compteInvite('u-syndic', 'sophie.martin@example.com', 'syndic')]
     const res = await poster({ occupant: 'proprietaire' })
     expect(res.status).toBe(409)
     expect(await res.json()).toEqual({ error: 'compte_autre_role', role: 'syndic' })
@@ -239,18 +239,18 @@ describe('POST /api/syndic/coproprios/[id]/acces — propriétaire', () => {
 
 describe('POST /api/syndic/coproprios/[id]/acces — locataire', () => {
   it('e-mail du locataire, rôle locataire, acces_portail_locataire', async () => {
-    h.etat.invitation = { data: { user: compteInvite('u-loc', 'claire.dubois@example.fr') }, error: null }
+    h.etat.invitation = { data: { user: compteInvite('u-loc', 'claire.dubois@example.com') }, error: null }
     const res = await poster({ occupant: 'locataire' })
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ ok: true, invite: true, email: 'claire.dubois@example.fr' })
-    expect(h.etat.invites[0]).toEqual(['claire.dubois@example.fr', { data: { full_name: 'Claire Dubois' }, redirectTo: 'https://vitfix.io/coproprietaire/dashboard' }])
+    expect(await res.json()).toEqual({ ok: true, invite: true, email: 'claire.dubois@example.com' })
+    expect(h.etat.invites[0]).toEqual(['claire.dubois@example.com', { data: { full_name: 'Claire Dubois' }, redirectTo: 'https://vitfix.io/coproprietaire/dashboard' }])
     expect(h.etat.rolesPoses).toEqual([['u-loc', { app_metadata: { role: 'locataire' } }]])
     expect(h.etat.updates[0].valeurs).toEqual({ acces_portail_locataire: true })
   })
 
   it('compte déjà propriétaire (coproprio) activé comme locataire : jamais rétrogradé', async () => {
     h.etat.invitation = { data: { user: null }, error: { message: 'User already registered' } }
-    h.etat.comptes = [compteInvite('u-copro', 'claire.dubois@example.fr', 'coproprio')]
+    h.etat.comptes = [compteInvite('u-copro', 'claire.dubois@example.com', 'coproprio')]
     const res = await poster({ occupant: 'locataire' })
     expect(res.status).toBe(200)
     expect(h.etat.rolesPoses).toHaveLength(0)
@@ -258,7 +258,7 @@ describe('POST /api/syndic/coproprios/[id]/acces — locataire', () => {
   })
 
   it('colonne acces_portail_locataire absente (42703) : 409 migration_requise', async () => {
-    h.etat.invitation = { data: { user: compteInvite('u-loc', 'claire.dubois@example.fr') }, error: null }
+    h.etat.invitation = { data: { user: compteInvite('u-loc', 'claire.dubois@example.com') }, error: null }
     h.etat.erreurUpdate = { code: '42703', message: 'column "acces_portail_locataire" does not exist' }
     const res = await poster({ occupant: 'locataire' })
     expect(res.status).toBe(409)

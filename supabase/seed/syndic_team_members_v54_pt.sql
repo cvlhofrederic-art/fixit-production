@@ -19,11 +19,11 @@
 INSERT INTO syndic_team_members
   (cabinet_id, initials, full_name, role, color, display_order, is_active, email)
 VALUES
-  ('<DEV_CABINET_ID>'::uuid, 'HC', 'Helena Carvalho',   'syndic_admin',        'gold',  1, TRUE, 'helena.carvalho@vitfix.dev'),
-  ('<DEV_CABINET_ID>'::uuid, 'BT', 'Bruno Tavares',     'syndic_tech',         'sage',  2, TRUE, 'bruno.tavares@vitfix.dev'),
-  ('<DEV_CABINET_ID>'::uuid, 'DP', 'Diogo Pereira',     'syndic_tech',         'sage',  3, TRUE, 'diogo.pereira@vitfix.dev'),
-  ('<DEV_CABINET_ID>'::uuid, 'TM', 'Tiago Mendes',      'syndic_tech',         'sage',  4, TRUE, 'tiago.mendes@vitfix.dev'),
-  ('<DEV_CABINET_ID>'::uuid, 'MS', 'Margarida Sousa',   'syndic_secretaire',   'sage',  5, TRUE, 'margarida.sousa@vitfix.dev'),
-  ('<DEV_CABINET_ID>'::uuid, 'RA', 'Ricardo Almeida',   'syndic_comptable',    'sage',  6, TRUE, 'ricardo.almeida@vitfix.dev'),
-  ('<DEV_CABINET_ID>'::uuid, 'IM', 'Inês Monteiro',     'syndic_juriste',      'amber', 7, TRUE, 'ines.monteiro@vitfix.dev')
+  ('<DEV_CABINET_ID>'::uuid, 'HC', 'Helena Carvalho',   'syndic_admin',        'gold',  1, TRUE, 'helena.carvalho@vitfix.example'),
+  ('<DEV_CABINET_ID>'::uuid, 'BT', 'Bruno Tavares',     'syndic_tech',         'sage',  2, TRUE, 'bruno.tavares@vitfix.example'),
+  ('<DEV_CABINET_ID>'::uuid, 'DP', 'Diogo Pereira',     'syndic_tech',         'sage',  3, TRUE, 'diogo.pereira@vitfix.example'),
+  ('<DEV_CABINET_ID>'::uuid, 'TM', 'Tiago Mendes',      'syndic_tech',         'sage',  4, TRUE, 'tiago.mendes@vitfix.example'),
+  ('<DEV_CABINET_ID>'::uuid, 'MS', 'Margarida Sousa',   'syndic_secretaire',   'sage',  5, TRUE, 'margarida.sousa@vitfix.example'),
+  ('<DEV_CABINET_ID>'::uuid, 'RA', 'Ricardo Almeida',   'syndic_comptable',    'sage',  6, TRUE, 'ricardo.almeida@vitfix.example'),
+  ('<DEV_CABINET_ID>'::uuid, 'IM', 'Inês Monteiro',     'syndic_juriste',      'amber', 7, TRUE, 'ines.monteiro@vitfix.example')
 ON CONFLICT (email) WHERE email IS NOT NULL DO NOTHING;

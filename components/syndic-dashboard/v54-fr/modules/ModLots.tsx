@@ -70,7 +70,7 @@ export default function ModLots() {
           { label: 'Copropriété', type: 'select', options: COPRO_NAMES },
           { label: 'Lot', placeholder: 'ex. Lot 12 — Apt B3' },
           { label: 'Tantièmes', placeholder: 'ex. 350/10000' },
-          { label: 'Courriel', type: 'email', placeholder: 'nom@email.fr' },
+          { label: 'Courriel', type: 'email', placeholder: 'nom@example.com' },
         ]}
         submitLabel="Ajouter" onDone={() => push({ kind: 'success', title: 'Copropriétaire ajouté' })} />
       <DetailModal open={!!detail} onClose={() => setDetail(null)} title={detail?.title} icon={detail?.icon} fields={detail?.fields || []} footnote={detail?.footnote} />

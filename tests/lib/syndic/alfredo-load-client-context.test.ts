@@ -49,10 +49,10 @@ describe('loadClientContext', () => {
   it('client_token est déterministe', async () => {
     const client = chainableMock({}) as unknown as Parameters<typeof loadClientContext>[0]
     const ctx1 = await loadClientContext(client, {
-      syndicId: 's1', syndicRole: 'syndic_admin', emailAddress: 'a@b.fr', locale: 'fr',
+      syndicId: 's1', syndicRole: 'syndic_admin', emailAddress: 'a@b.example', locale: 'fr',
     })
     const ctx2 = await loadClientContext(client, {
-      syndicId: 's1', syndicRole: 'syndic_admin', emailAddress: 'a@b.fr', locale: 'fr',
+      syndicId: 's1', syndicRole: 'syndic_admin', emailAddress: 'a@b.example', locale: 'fr',
     })
     expect(ctx1.client_token).toBe(ctx2.client_token)
   })

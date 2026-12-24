@@ -119,14 +119,14 @@ describe('GED — publication sur le portail copropriétaire', () => {
 describe('Extranet — activation de l’accès au portail', () => {
   const copro = (over: Partial<Coprop>): Coprop => ({
     id: 'c1', immeuble: 'Résidence Le Prado', batiment: 'A', etage: 2, numeroPorte: '2B', proprietario: 'Sophie Martin',
-    email: 'sophie.martin@example.fr', telefone: '06', ocupado: true, acessoPortal: false, solde: 0, ...over,
+    email: 'sophie.martin@example.com', telefone: '06', ocupado: true, acessoPortal: false, solde: 0, ...over,
   })
 
   it('« Activer l’accès » → POST /api/syndic/coproprios/[id]/acces (id Supabase, propriétaire), toast, refresh', async () => {
     const refresh = vi.fn()
-    const fetchMock = vi.fn(() => Promise.resolve(new Response(JSON.stringify({ ok: true, invite: true, email: 'sophie.martin@example.fr' }), { status: 200 })))
+    const fetchMock = vi.fn(() => Promise.resolve(new Response(JSON.stringify({ ok: true, invite: true, email: 'sophie.martin@example.com' }), { status: 200 })))
     vi.stubGlobal('fetch', fetchMock)
-    const data: SyndicData = { ...base, refresh, coproprios: [copro({ id: 'fiche-uuid-1' }), copro({ id: 'fiche-uuid-2', proprietario: 'Paul Durand', email: 'paul@example.fr', acessoPortal: true })] }
+    const data: SyndicData = { ...base, refresh, coproprios: [copro({ id: 'fiche-uuid-1' }), copro({ id: 'fiche-uuid-2', proprietario: 'Paul Durand', email: 'paul@example.com', acessoPortal: true })] }
     render(cadre(<ModExtranet />, data))
 
     const deja = screen.getByRole('button', { name: 'Accès activé' })
@@ -139,13 +139,13 @@ describe('Extranet — activation de l’accès au portail', () => {
       headers: { 'Content-Type': 'application/json', ...BEARER },
       body: JSON.stringify({ occupant: 'proprietaire' }),
     })))
-    expect(await screen.findByText('Invitation envoyée à sophie.martin@example.fr')).toBeInTheDocument()
+    expect(await screen.findByText('Invitation envoyée à sophie.martin@example.com')).toBeInTheDocument()
     await waitFor(() => expect(refresh).toHaveBeenCalled())
   })
 
   it('sans e-mail : bouton désactivé avec l’explication ; refus de l’API : toast d’erreur', async () => {
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify({ error: 'compte_autre_role', role: 'syndic' }), { status: 409 }))))
-    const data: SyndicData = { ...base, coproprios: [copro({ id: 'f-sans', proprietario: 'Sans Email', email: '' }), copro({ id: 'f-syndic', proprietario: 'Déjà Syndic', email: 's@example.fr' })] }
+    const data: SyndicData = { ...base, coproprios: [copro({ id: 'f-sans', proprietario: 'Sans Email', email: '' }), copro({ id: 'f-syndic', proprietario: 'Déjà Syndic', email: 's@example.com' })] }
     render(cadre(<ModExtranet />, data))
     const boutons = screen.getAllByRole('button', { name: "Activer l'accès" })
     expect(boutons).toHaveLength(2)

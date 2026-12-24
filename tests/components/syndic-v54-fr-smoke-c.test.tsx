@@ -32,7 +32,7 @@ const CASES: Case[] = [
   ['ModCharge', ModCharge, 'Charge des collaborateurs', 'Julien Marchand'],
   ['ModValidation', ModValidation, 'Circuit de validation', 'Requête en prorogation — Les Tilleuls'],
   ['ModPlanning', ModPlanning, 'Planning', 'Convocation AG — Le Clos des Vignes'],
-  ['ModEquipe', ModEquipe, 'Équipe du cabinet', 'a.diallo@cabinet-delaunay.fr'],
+  ['ModEquipe', ModEquipe, 'Équipe du cabinet', 'a.diallo@cabinet-delaunay.example'],
   ['ModImpayes', ModImpayes, 'Impayés & recouvrement', 'SCI Belvédère'],
 ]
 

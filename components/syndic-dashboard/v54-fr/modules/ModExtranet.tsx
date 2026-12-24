@@ -19,11 +19,11 @@ import DetailModal from '../shared/DetailModal'
 type ExtRow = [string, string, string, string, string]
 
 const EXT_ROWS: ExtRow[] = [
-  ['M. Bernard', 'j.bernard@email.fr', 'Le Méridien · lot 12', '+340 €', 'actif'],
-  ['Mme Olivier', 'm.olivier@email.fr', 'Le Méridien · lot 23', '0 €', 'actif'],
-  ['SCI Belvédère', 'contact@sci-belvedere.fr', 'Le Clos des Vignes · lot 5', '-1 240 €', 'inactif'],
-  ['M. Lefèvre', 'p.lefevre@email.fr', 'Villa Montaigne · lot 4', '+85 €', 'actif'],
-  ['Mme Garnier', 'c.garnier@email.fr', 'Les Tilleuls · lot 9', '-420 €', 'actif'],
+  ['M. Bernard', 'j.bernard@example.com', 'Le Méridien · lot 12', '+340 €', 'actif'],
+  ['Mme Olivier', 'm.olivier@example.com', 'Le Méridien · lot 23', '0 €', 'actif'],
+  ['SCI Belvédère', 'contact@sci-belvedere.example', 'Le Clos des Vignes · lot 5', '-1 240 €', 'inactif'],
+  ['M. Lefèvre', 'p.lefevre@example.com', 'Villa Montaigne · lot 4', '+85 €', 'actif'],
+  ['Mme Garnier', 'c.garnier@example.com', 'Les Tilleuls · lot 9', '-420 €', 'actif'],
 ]
 
 export default function ModExtranet() {

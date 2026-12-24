@@ -29,7 +29,7 @@ afterEach(() => {
 
 /** Ligne renvoyée par GET /api/syndic/artisans (colonnes Supabase brutes), normalisée comme dans fetchArtisans. */
 const ligneApi = (over: Record<string, unknown>): Artisan => normaliserArtisan({
-  id: 'a1', cabinet_id: 'c1', artisan_user_id: null, email: 'a1@teste.pt', nom: 'Pro Um', prenom: '', nom_famille: 'Um',
+  id: 'a1', cabinet_id: 'c1', artisan_user_id: null, email: 'a1@example.com', nom: 'Pro Um', prenom: '', nom_famille: 'Um',
   telephone: '910000001', metier: 'Canalizador', siret: '', statut: 'actif', vitfix_certifie: false, note: 4.5,
   nb_interventions: 3, rc_pro_valide: false, rc_pro_expiration: null, assurance_decennale_valide: false,
   assurance_decennale_expiration: null, compte_existant: false,
@@ -49,8 +49,8 @@ const carte = (nom: string): HTMLElement => screen.getByText(nom, { selector: 'd
 describe('ModProfissionais — pastille RC Pro', () => {
   it('PT : pastille seulement pour la RC valide (données API snake_case)', () => {
     rendre('pt-PT', donnees([
-      ligneApi({ id: 'ok', email: 'ok@teste.pt', nom: 'Com RC', rc_pro_valide: true }),
-      ligneApi({ id: 'ko', email: 'ko@teste.pt', nom: 'Sem RC', rc_pro_valide: false }),
+      ligneApi({ id: 'ok', email: 'ok@example.com', nom: 'Com RC', rc_pro_valide: true }),
+      ligneApi({ id: 'ko', email: 'ko@example.com', nom: 'Sem RC', rc_pro_valide: false }),
     ]))
     expect(within(carte('Com RC')).getByText('Seguro RC válido')).toBeInTheDocument()
     expect(within(carte('Sem RC')).queryByText('Seguro RC válido')).toBeNull()
@@ -58,13 +58,13 @@ describe('ModProfissionais — pastille RC Pro', () => {
 
   it('FR : pastille seulement pour la RC valide (données camelCase)', () => {
     const camel = (over: Partial<Artisan>): Artisan => ({
-      id: 'x', nom: 'X', metier: 'Plombier', telephone: '', email: 'x@exemple.fr', siret: '',
+      id: 'x', nom: 'X', metier: 'Plombier', telephone: '', email: 'x@example.com', siret: '',
       rcProValide: false, rcProExpiration: '', decennaleValide: false, decennaleExpiration: '',
       note: 4, nbInterventions: 0, statut: 'actif', vitfixCertifie: false, ...over,
     })
     rendre('fr-FR', donnees([
-      camel({ id: 'ok', email: 'ok@exemple.fr', nom: 'Avec RC', rcProValide: true }),
-      camel({ id: 'ko', email: 'ko@exemple.fr', nom: 'Sans RC', rcProValide: false }),
+      camel({ id: 'ok', email: 'ok@example.com', nom: 'Avec RC', rcProValide: true }),
+      camel({ id: 'ko', email: 'ko@example.com', nom: 'Sans RC', rcProValide: false }),
     ]))
     expect(within(carte('Avec RC')).getByText('RC Pro valide')).toBeInTheDocument()
     expect(within(carte('Sans RC')).queryByText('RC Pro valide')).toBeNull()
@@ -72,8 +72,8 @@ describe('ModProfissionais — pastille RC Pro', () => {
 
   it('RC échue (date de fin ISO passée) : ni pastille ni « valide jusqu’au »', () => {
     rendre('fr-FR', donnees([
-      ligneApi({ id: 'exp', email: 'exp@teste.pt', nom: 'RC Echue', rc_pro_valide: true, rc_pro_expiration: '2020-01-31' }),
-      ligneApi({ id: 'fut', email: 'fut@teste.pt', nom: 'RC Future', rc_pro_valide: true, rc_pro_expiration: '2999-12-31' }),
+      ligneApi({ id: 'exp', email: 'exp@example.com', nom: 'RC Echue', rc_pro_valide: true, rc_pro_expiration: '2020-01-31' }),
+      ligneApi({ id: 'fut', email: 'fut@example.com', nom: 'RC Future', rc_pro_valide: true, rc_pro_expiration: '2999-12-31' }),
     ]))
     expect(within(carte('RC Echue')).queryByText('RC Pro valide')).toBeNull()
     expect(within(carte('RC Echue')).queryByText(/valide jusqu'au/)).toBeNull()
@@ -87,8 +87,8 @@ describe('ModProfissionais — pastille RC Pro', () => {
     // 23 h 30 UTC le 10/05 = 0 h 30 le 11/05 à Lisbonne (heure d'été).
     vi.setSystemTime(new Date('2026-05-10T23:30:00Z'))
     rendre('pt-PT', donnees([
-      ligneApi({ id: 'jour', email: 'jour@teste.pt', nom: 'RC Hoje', rc_pro_valide: true, rc_pro_expiration: '2026-05-11' }),
-      ligneApi({ id: 'veille', email: 'veille@teste.pt', nom: 'RC Ontem', rc_pro_valide: true, rc_pro_expiration: '2026-05-10' }),
+      ligneApi({ id: 'jour', email: 'jour@example.com', nom: 'RC Hoje', rc_pro_valide: true, rc_pro_expiration: '2026-05-11' }),
+      ligneApi({ id: 'veille', email: 'veille@example.com', nom: 'RC Ontem', rc_pro_valide: true, rc_pro_expiration: '2026-05-10' }),
     ]))
     expect(within(carte('RC Hoje')).getByText('Seguro RC válido')).toBeInTheDocument()
     expect(within(carte('RC Ontem')).queryByText('Seguro RC válido')).toBeNull()
@@ -96,9 +96,9 @@ describe('ModProfissionais — pastille RC Pro', () => {
 
   it('chapeau : compteurs calculés depuis les colonnes renvoyées par l’API', () => {
     rendre('pt-PT', donnees([
-      ligneApi({ id: '1', email: '1@teste.pt', nom: 'Um', vitfix_certifie: true, rc_pro_valide: true, assurance_decennale_valide: true }),
-      ligneApi({ id: '2', email: '2@teste.pt', nom: 'Dois', rc_pro_valide: true }),
-      ligneApi({ id: '3', email: '3@teste.pt', nom: 'Tres' }),
+      ligneApi({ id: '1', email: '1@example.com', nom: 'Um', vitfix_certifie: true, rc_pro_valide: true, assurance_decennale_valide: true }),
+      ligneApi({ id: '2', email: '2@example.com', nom: 'Dois', rc_pro_valide: true }),
+      ligneApi({ id: '3', email: '3@example.com', nom: 'Tres' }),
     ]))
     expect(screen.getByText('3 prestadores registados · 1 certificados Vitfix · 2 com Seguro RC válido · 1 com garantia decenal')).toBeInTheDocument()
     expect(within(carte('Um')).getByText(/intervenções/).textContent).toBe('3 intervenções')
@@ -116,8 +116,8 @@ describe('ModProfissionais — pastille RC Pro', () => {
 describe('ModProfissionais — certification VitFix', () => {
   it('vraies données : « Certificado » sur le prestataire certifié uniquement', () => {
     rendre('pt-PT', donnees([
-      ligneApi({ id: 'c', email: 'c@teste.pt', nom: 'Certif Sim', vitfix_certifie: true }),
-      ligneApi({ id: 'n', email: 'n@teste.pt', nom: 'Certif Nao', vitfix_certifie: false }),
+      ligneApi({ id: 'c', email: 'c@example.com', nom: 'Certif Sim', vitfix_certifie: true }),
+      ligneApi({ id: 'n', email: 'n@example.com', nom: 'Certif Nao', vitfix_certifie: false }),
     ]))
     expect(within(carte('Certif Sim')).getByText('Certificado')).toBeInTheDocument()
     expect(within(carte('Certif Nao')).queryByText('Certificado')).toBeNull()
@@ -144,9 +144,9 @@ describe('ModProfissionais — nom affiché (colonne nom = « Prénom Nom »)', 
   afterEach(() => vi.restoreAllMocks())
 
   /** Ligne telle que l'écrit POST /api/syndic/artisans : nom complet + ses composantes. */
-  const joao = () => ligneApi({ id: 'js', email: 'joao@teste.pt', nom: 'João Silva', prenom: 'João', nom_famille: 'Silva' })
+  const joao = () => ligneApi({ id: 'js', email: 'joao@example.com', nom: 'João Silva', prenom: 'João', nom_famille: 'Silva' })
   const jean = () => ligneApi({
-    id: 'jd', email: 'jean@exemple.fr', telephone: '0600000001', metier: 'Plombier',
+    id: 'jd', email: 'jean@example.com', telephone: '0600000001', metier: 'Plombier',
     nom: 'Jean Dupont', prenom: 'Jean', nom_famille: 'Dupont',
   })
 
@@ -230,7 +230,7 @@ describe('ModProfissionais — nom affiché (colonne nom = « Prénom Nom »)', 
   })
 
   it('sans prénom (raison sociale) : le nom reste inchangé', () => {
-    rendreConnecte('pt-PT', [ligneApi({ id: 'lda', email: 'lda@teste.pt', nom: 'Canalizações Lda', prenom: '', nom_famille: 'Canalizações Lda' })])
+    rendreConnecte('pt-PT', [ligneApi({ id: 'lda', email: 'lda@example.com', nom: 'Canalizações Lda', prenom: '', nom_famille: 'Canalizações Lda' })])
     expect(screen.getByText('Canalizações Lda', { selector: 'div' })).toBeInTheDocument()
   })
 })

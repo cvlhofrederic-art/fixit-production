@@ -30,7 +30,7 @@ const h = vi.hoisted(() => {
     return requete
   }
   return {
-    utilisateur: { id: 'u-test', email: 'gestor@exemplo.pt', user_metadata: { role: 'syndic', full_name: 'Gestor Teste' } },
+    utilisateur: { id: 'u-test', email: 'gestor@example.com', user_metadata: { role: 'syndic', full_name: 'Gestor Teste' } },
     chaine,
     from: vi.fn((_table: string) => chaine()),
     groq: vi.fn(async (_params: { messages: Array<{ role: string; content: string }> }, _opts?: unknown) => ({

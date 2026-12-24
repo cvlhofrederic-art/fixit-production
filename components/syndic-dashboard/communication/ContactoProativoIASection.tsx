@@ -309,9 +309,9 @@ export default function ContactoProativoIASection({ user }: Props) {
     // Si pas de condóminos, simuler quelques-uns pour la démo
     if (dest.length === 0) {
       dest = [
-        { id: 'demo1', nome: 'João Silva', fracao: 'A - R/C', email: 'joao@demo.pt', telefone: '912345678', immeuble: newImm, quotaEmAtraso: true, diasAtraso: 45, valorDivida: 150 },
-        { id: 'demo2', nome: 'Maria Santos', fracao: 'B - 1.º', email: 'maria@demo.pt', telefone: '923456789', immeuble: newImm, quotaEmAtraso: false, diasAtraso: 0, valorDivida: 0 },
-        { id: 'demo3', nome: 'Pedro Costa', fracao: 'C - 2.º', email: 'pedro@demo.pt', telefone: '934567890', immeuble: newImm, quotaEmAtraso: true, diasAtraso: 90, valorDivida: 450 },
+        { id: 'demo1', nome: 'João Silva', fracao: 'A - R/C', email: 'joao@example.com', telefone: '912345678', immeuble: newImm, quotaEmAtraso: true, diasAtraso: 45, valorDivida: 150 },
+        { id: 'demo2', nome: 'Maria Santos', fracao: 'B - 1.º', email: 'maria@example.com', telefone: '923456789', immeuble: newImm, quotaEmAtraso: false, diasAtraso: 0, valorDivida: 0 },
+        { id: 'demo3', nome: 'Pedro Costa', fracao: 'C - 2.º', email: 'pedro@example.com', telefone: '934567890', immeuble: newImm, quotaEmAtraso: true, diasAtraso: 90, valorDivida: 450 },
       ]
       if (newFiltro === 'devedores') dest = dest.filter(c => c.quotaEmAtraso)
     }

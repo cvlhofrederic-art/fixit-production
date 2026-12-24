@@ -29,7 +29,7 @@ describe('processIncomingEmail', () => {
       syndicId: 's1',
       syndicRole: 'syndic_admin',
       locale: 'fr',
-      email: { from: 'a@b.fr', subject: 'Fuite', body_text: 'fuite eau...', gmail_message_id: 'gm', received_at: '2026-05-13T10:00:00Z' },
+      email: { from: 'a@b.example', subject: 'Fuite', body_text: 'fuite eau...', gmail_message_id: 'gm', received_at: '2026-05-13T10:00:00Z' },
       classifyFn: classifyMock,
       loadContextFn: loadContextMock,
       draftFn: draftMock,
@@ -39,7 +39,7 @@ describe('processIncomingEmail', () => {
     expect(result.status).toBe('drafted')
     expect(result.email_id).toBe('email-id')
     expect(classifyMock).toHaveBeenCalled()
-    expect(loadContextMock).toHaveBeenCalledWith(expect.objectContaining({ emailAddress: 'a@b.fr' }))
+    expect(loadContextMock).toHaveBeenCalledWith(expect.objectContaining({ emailAddress: 'a@b.example' }))
     expect(insertMock).toHaveBeenCalledWith(expect.objectContaining({
       draft_status: 'pending_review',
       draft_subject: 'Re: Fuite',
@@ -62,19 +62,19 @@ describe('processIncomingEmail', () => {
       syndicId: 's1',
       syndicRole: 'syndic_admin',
       locale: 'fr',
-      email: { from: 'Julien Rousseau <Julien.Rousseau@Example.fr>', subject: 'Fuite', body_text: 'fuite', gmail_message_id: 'gm', received_at: '2026-10-12T06:42:00Z' },
+      email: { from: 'Julien Rousseau <Julien.Rousseau@example.com>', subject: 'Fuite', body_text: 'fuite', gmail_message_id: 'gm', received_at: '2026-10-12T06:42:00Z' },
       classifyFn: vi.fn().mockResolvedValue({ urgence: 'urgente', type_demande: 'sinistre', resume_court: 'Fuite' }),
       loadContextFn: loadContextMock,
       draftFn: vi.fn().mockResolvedValue({ subject_suggested: 'Re', body_text: 'x', body_html: '<p>x</p>', confidence: 0.9, missing_info: [], suggested_next_actions: [] }),
       insertFn: insertMock,
     })
-    expect(loadContextMock).toHaveBeenCalledWith(expect.objectContaining({ emailAddress: 'julien.rousseau@example.fr' }))
-    expect(insertMock).toHaveBeenCalledWith(expect.objectContaining({ from_email: 'julien.rousseau@example.fr' }))
+    expect(loadContextMock).toHaveBeenCalledWith(expect.objectContaining({ emailAddress: 'julien.rousseau@example.com' }))
+    expect(insertMock).toHaveBeenCalledWith(expect.objectContaining({ from_email: 'julien.rousseau@example.com' }))
   })
 
   it('separerExpediteur : adresse seule, guillemets', () => {
-    expect(separerExpediteur('a@b.fr')).toEqual({ email: 'a@b.fr', nom: '' })
-    expect(separerExpediteur('"Garcia, Hélène" <office@notaires.fr>')).toEqual({ email: 'office@notaires.fr', nom: 'Garcia, Hélène' })
+    expect(separerExpediteur('a@b.example')).toEqual({ email: 'a@b.example', nom: '' })
+    expect(separerExpediteur('"Garcia, Hélène" <office@notaires.example>')).toEqual({ email: 'office@notaires.example', nom: 'Garcia, Hélène' })
   })
 
   it('skip draft si classifier retourne spam', async () => {
@@ -83,7 +83,7 @@ describe('processIncomingEmail', () => {
       syndicId: 's1',
       syndicRole: 'syndic_admin',
       locale: 'fr',
-      email: { from: 'spam@x.com', subject: 'Win', body_text: '...', gmail_message_id: 'gm', received_at: '2026-05-13T10:00:00Z' },
+      email: { from: 'spam@x.example', subject: 'Win', body_text: '...', gmail_message_id: 'gm', received_at: '2026-05-13T10:00:00Z' },
       classifyFn: vi.fn().mockResolvedValue({ urgence: 'normale', type_demande: 'spam', resume_court: '' }),
       loadContextFn: vi.fn(),
       draftFn: vi.fn(),
@@ -98,7 +98,7 @@ describe('processIncomingEmail', () => {
       syndicId: 's1',
       syndicRole: 'syndic_admin',
       locale: 'fr',
-      email: { from: 'a@b.fr', subject: 'X', body_text: '...', gmail_message_id: 'gm', received_at: '2026-05-13T10:00:00Z' },
+      email: { from: 'a@b.example', subject: 'X', body_text: '...', gmail_message_id: 'gm', received_at: '2026-05-13T10:00:00Z' },
       classifyFn: vi.fn().mockResolvedValue({ urgence: 'normale', type_demande: 'sinistre', resume_court: '' }),
       loadContextFn: vi.fn().mockResolvedValue({
         client_token: 'ct', copro_status: 'unknown',

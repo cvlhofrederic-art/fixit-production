@@ -153,7 +153,7 @@ const DEMO_PEDIDOS: PedidoInstalacao[] = [
   {
     id: 'ped-001',
     condominoNom: 'Carlos Ferreira',
-    condominoEmail: 'carlos.ferreira@email.pt',
+    condominoEmail: 'carlos.ferreira@example.com',
     fracao: 'Fração B - 1.º Esq.',
     dataComunicacao: '2026-02-15',
     prazoAnalise: '2026-04-16',
@@ -168,7 +168,7 @@ const DEMO_PEDIDOS: PedidoInstalacao[] = [
   {
     id: 'ped-002',
     condominoNom: 'Ana Rodrigues',
-    condominoEmail: 'ana.rodrigues@email.pt',
+    condominoEmail: 'ana.rodrigues@example.com',
     fracao: 'Fração D - 3.º Dto.',
     dataComunicacao: '2026-01-10',
     prazoAnalise: '2026-03-11',

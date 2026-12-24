@@ -30,7 +30,7 @@ vi.mock('@/lib/rate-limit', () => ({
   rateLimitResponse: vi.fn(() => Response.json({ error: 'rate' }, { status: 429 })),
 }))
 vi.mock('@/lib/auth-helpers', () => ({
-  getAuthUser: vi.fn(async () => ({ id: CAB, email: 'frederic@example.fr', app_metadata: { role: 'super_admin' }, user_metadata: { full_name: 'Frédéric' } })),
+  getAuthUser: vi.fn(async () => ({ id: CAB, email: 'frederic@example.com', app_metadata: { role: 'super_admin' }, user_metadata: { full_name: 'Frédéric' } })),
   isSyndicRole: vi.fn(() => h.syndic),
   resolveCabinetId: vi.fn(async () => CAB),
 }))
@@ -51,7 +51,7 @@ const appeler = (body: unknown) =>
 
 function poserDonnees(statut = 'en_attente', priorite = 'planifiee') {
   h.base.lignes.syndic_signalements = [
-    { id: SIG, cabinet_id: CAB, immeuble_nom: 'Résidence Le Prado', demandeur_nom: 'Marie Coste', demandeur_role: 'coproprio', demandeur_email: 'marie@example.fr', type_intervention: 'Plomberie', description: "Fuite d'eau sous l'évier", priorite, statut, batiment: 'A', etage: '3', num_lot: '12', est_partie_commune: false, zone_signalee: null },
+    { id: SIG, cabinet_id: CAB, immeuble_nom: 'Résidence Le Prado', demandeur_nom: 'Marie Coste', demandeur_role: 'coproprio', demandeur_email: 'marie@example.com', type_intervention: 'Plomberie', description: "Fuite d'eau sous l'évier", priorite, statut, batiment: 'A', etage: '3', num_lot: '12', est_partie_commune: false, zone_signalee: null },
     { id: SIG_AUTRE, cabinet_id: AUTRE_CAB, immeuble_nom: 'Autre', demandeur_nom: 'X', type_intervention: 'Autre', description: 'x', priorite: 'normale', statut: 'en_attente' },
   ]
   h.base.lignes.syndic_artisans = [

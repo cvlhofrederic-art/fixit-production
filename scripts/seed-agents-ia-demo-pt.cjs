@@ -95,7 +95,7 @@ const LEA_CONVERSATIONS = [
 // ════════════════════════════════════════════════════════════════════════════
 const ALFREDO_EMAILS = [
   {
-    from_email: 'ana.silva@mail.pt',
+    from_email: 'ana.silva@example.com',
     subject: 'Fuga de água no apartamento — URGENTE',
     body_preview: 'Bom dia,\n\nSou a Ana Silva, condómina da fração A do Edifício Atlântico (R/C Esq). Esta manhã, ao acordar, tinha o chão da cozinha completamente alagado. Parece haver uma fuga de água por trás dos armários, possivelmente vinda do apartamento de cima.\n\nJá fechei a torneira de segurança mas a situação é urgente — a água começa a infiltrar-se no parquet. Podem enviar alguém o mais rápido possível ? Estou em casa todo o dia.\n\nObrigada,\nAna Silva\n912 300 40 50',
     received_at: isoHoursAgo(3),
@@ -110,7 +110,7 @@ const ALFREDO_EMAILS = [
     draft_meta: { confidence: 0.92, suggested_next_actions: ['criar_missao_urgente', 'contactar_seguro', 'agendar_peritagem'] },
   },
   {
-    from_email: 'pedro.ferreira@gmail.com',
+    from_email: 'pedro.ferreira@example.com',
     subject: 'Pedido cópia ata Assembleia Geral 2025',
     body_preview: 'Bom dia,\n\nSou o Pedro Ferreira, proprietário da fração D (1.º Direito) do Edifício Foz Douro. Não consegui estar presente na última AG (15 abril 2025) e gostaria de receber uma cópia da ata para consulta.\n\nPreciso especialmente da deliberação sobre a renovação da cobertura, pois quero perceber em que termos foi aprovada (montante, prazos, contributo extraordinário, etc.).\n\nObrigado pela atenção,\nPedro Ferreira',
     received_at: isoHoursAgo(8),
@@ -125,7 +125,7 @@ const ALFREDO_EMAILS = [
     draft_meta: { confidence: 0.88, suggested_next_actions: ['enviar_ata_pdf', 'enviar_extrato_conta'] },
   },
   {
-    from_email: 'carlos.mendes@hotmail.com',
+    from_email: 'carlos.mendes@example.com',
     subject: 'Quotas em atraso — pedido parcelamento',
     body_preview: 'Olá,\n\nSou o Carlos Mendes, fração B (1.º Direito) do Edifício Atlântico. Sei que tenho 3 prestações de quotas em atraso (cerca de 540 €) e peço desculpa pela situação. Atravesso uma fase financeira difícil temporariamente.\n\nGostaria de saber se é possível negociar um plano de pagamento em 6 prestações mensais. Quero regularizar isto sem entrar em contencioso. Posso comprometer-me a pagar 90 € por mês a partir de junho.\n\nObrigado pela compreensão,\nCarlos Mendes\n914 526 871',
     received_at: isoHoursAgo(18),
@@ -140,7 +140,7 @@ const ALFREDO_EMAILS = [
     draft_meta: { confidence: 0.85, suggested_next_actions: ['gerar_acordo_pagamento_pdf', 'suspender_cobranca_judicial', 'agendar_lembrete_primeira_prestacao'] },
   },
   {
-    from_email: 'bruno.tavares@silva-canalizacoes.pt',
+    from_email: 'bruno.tavares@silva-canalizacoes.example',
     subject: 'Relatório intervenção 22/05 — Foz Douro + fatura',
     body_preview: 'Bom dia,\n\nEm anexo o relatório técnico da intervenção realizada no dia 22/05/2026 no Edifício Foz Douro (R/C — coluna principal de canalização).\n\nDetalhes :\n- Substituição de troço PEX 25mm (1,80m)\n- Vedação junta T parede WC partes comuns\n- Teste pressão : OK (10 bar, 30 min)\n- Tempo intervenção : 3h30\n- Material : 78,50 € (NIF fatura nº 2026/0418)\n- Mão de obra : 175 €\n- **Total fatura : 311,30 € (IVA incluído 23%)**\n\nFica disponível para qualquer dúvida.\n\nBruno Tavares\nSilva Canalizações Lda\nNIF 509 234 567',
     received_at: isoDaysAgo(1),
@@ -155,7 +155,7 @@ const ALFREDO_EMAILS = [
     draft_meta: { confidence: 0.94, suggested_next_actions: ['validar_fatura_efatura', 'agendar_pagamento_sepa', 'arquivar_relatorio_ged'] },
   },
   {
-    from_email: 'agendamento@otis-portugal.pt',
+    from_email: 'agendamento@otis-portugal.example',
     subject: 'Inspeção elevador obrigatória — Edifício Atlântico (DL 320/2002)',
     body_preview: 'Bom dia,\n\nConforme registo no nosso sistema, o elevador OTIS instalado no Edifício Atlântico (contrato 2018-PT-4421) tem inspeção periódica obrigatória prevista para 15/09/2026 (DL 320/2002 art.º 5.º — periodicidade 2 anos).\n\nPropomos as seguintes datas para agendamento :\n- 14/09/2026 (sexta-feira) — 9h00-12h00\n- 16/09/2026 (segunda-feira) — 14h00-17h00\n- 23/09/2026 (segunda-feira) — 9h00-12h00\n\nDuração estimada : 3 horas. Custo : 285 € + IVA (conforme contrato 2018-PT-4421).\n\nConfirme por favor a data preferida. O técnico responsável será o Eng.º João Almeida.\n\nCumprimentos,\nDepartamento Agendamentos\nOTIS Portugal',
     received_at: isoDaysAgo(2),
@@ -170,7 +170,7 @@ const ALFREDO_EMAILS = [
     draft_meta: { confidence: 0.96, suggested_next_actions: ['agendar_no_planeamento', 'criar_aviso_condominos', 'imputar_orcamento_2026'] },
   },
   {
-    from_email: 'maria.costa.cedofeita@gmail.com',
+    from_email: 'maria.costa.cedofeita@example.com',
     subject: 'Pintura corredor com humidade — quando reparam ?',
     body_preview: 'Boa tarde,\n\nSou a Maria Costa, fração C do Residencial Cedofeita (2.º Esq). Há semanas que noto manchas de humidade no corredor partes comuns do 2.º andar, especialmente perto da minha porta. A tinta começou a empolar.\n\nReportei isto já em 2 ocasiões à administração anterior mas nada foi feito. Posso esperar uma data para resolução ?\n\nObrigada,\nMaria Costa\n911 200 388',
     received_at: isoDaysAgo(3),
@@ -185,7 +185,7 @@ const ALFREDO_EMAILS = [
     draft_meta: { confidence: 0.91, suggested_next_actions: ['criar_missao_vistoria_humidade', 'solicitar_3_orcamentos', 'notificar_seguro', 'agendar_visita_tecnica'] },
   },
   {
-    from_email: 'crypto.deals2026@suspeito-domain.xyz',
+    from_email: 'crypto.deals2026@suspeito-domain.example',
     subject: 'GANHE 50 000 € em 7 dias com criptos!!!',
     body_preview: 'OPORTUNIDADE ÚNICA !!! Investidores procurados para projeto bitcoin com retorno 800 % garantido. Clique aqui para receber código exclusivo de acesso à plataforma...',
     received_at: isoDaysAgo(4),
