@@ -1298,39 +1298,26 @@ export function motsDesSuites(repertoire: RepertoireNoms, valeur: unknown, ecrit
 /** Rôle d'un pseudonyme posé par le remplacement (« Copropriétaire 1 »), tel que le contrôle le lit, suivi de son numéro. */
 const ROLES_DE_PSEUDONYME: ReadonlySet<string> = new Set(['coproprietaire', 'prestataire', 'personne'])
 const NUMERO_DE_PSEUDONYME = /^ \d+/
-/** Mots au plus entre un pseudonyme et le nom de famille neutre cherché près de lui (« Personne 1, époux Le Du »). */
-const MOTS_ENTRE_MAX = 2
+/** Mot écrit avec une majuscule ou un accent (« Lê », « Le Du », « Fils ») : il peut être un nom de famille neutre. */
+const marqueDUnNom = (ecrit: string): boolean => ecrit !== ecrit.toLowerCase() || /\p{M}/u.test(ecrit.normalize('NFD'))
 
 /**
- * Vrai si le nom de famille neutre écrit aux mots `debut` à `fin` de la suite se lit près d'un pseudonyme (`roles`) :
- * collé à lui par autre chose qu'une simple espace (« Copropriétaire 1／Lê », « Lê／Copropriétaire 1 »,
- * « Copropriétaire 1&nbsp;le ») ; ou, écrit avec une majuscule ou un accent, juste à côté ou à deux mots au plus, dans
- * la même phrase et sur la même ligne (« Copropriétaire 1 Lê », « Personne 1, époux Le Du »). L'article en minuscules
- * (« Copropriétaire 1 le 12 juin », « Personne 1, vu le relevé ») n'est pas lu comme un nom. `marqueExigee` : la
- * majuscule ou l'accent est exigé même collé au pseudonyme (« Copropriétaire 1, du lot 3 » n'est pas « Le Dû »).
+ * Vrai si le nom de famille neutre écrit sans majuscule ni accent aux mots `debut` à `fin` de la suite est collé à un
+ * pseudonyme (`roles`) par autre chose qu'une simple espace (« Copropriétaire 1&nbsp;le », « le／Copropriétaire 1 »).
+ * L'article en minuscules (« Copropriétaire 1 le 12 juin », « Personne 1, vu le relevé ») n'est pas lu comme un nom.
+ * Avec une majuscule ou un accent, il est lu où qu'il soit (reprise n° 4 du contrôle adverse, `motsLisibles`) : avant,
+ * à deux mots au plus d'un pseudonyme, dans la même phrase et sur la même ligne.
  */
-function neutreProche({ mots, source, debuts, fins }: Suite, debut: number, fin: number, roles: readonly number[], marqueExigee = false): boolean {
-  const ecrit = source.slice(debuts[debut], fins[fin])
-  const marque = ecrit !== ecrit.toLowerCase() || /\p{M}/u.test(ecrit.normalize('NFD'))
-  /** Fin de ligne ou de phrase entre le mot `a` et le mot `a + 1`. */
-  const coupure = (a: number) => {
-    const entre = source.slice(fins[a], debuts[a + 1])
-    return FIN_DE_LIGNE_OU_DE_PHRASE.test(entre) || (entre.includes('.') && mots[a].length > 2)
-  }
+function neutreColle({ source, debuts, fins }: Suite, debut: number, fin: number, roles: readonly number[]): boolean {
   /** Nom d'une entité écrite en clair (« nbsp » de « &nbsp; ») : un séparateur, pas un mot. */
   const entite = (j: number) => source[debuts[j] - 1] === '&' && source[fins[j]] === ';'
   return roles.some((role) => {
     if (role >= debut && role <= fin) return false
     const [gauche, droite] = role < debut ? [role, debut] : [fin, role]
-    let entre = 0
-    for (let j = gauche + 1; j < droite; j++) if (!entite(j)) entre++
-    if (entre > MOTS_ENTRE_MAX) return false
+    for (let j = gauche + 1; j < droite; j++) if (!entite(j)) return false
     // Entre le pseudonyme et le mot suivant, son numéro.
     const separateur = source.slice(fins[gauche], debuts[droite])
-    if (entre === 0) return marque || (!marqueExigee && !/^[ \t]+$/.test(role < debut ? separateur.replace(NUMERO_DE_PSEUDONYME, '') : separateur))
-    if (!marque) return false
-    for (let a = gauche; a < droite; a++) if (coupure(a)) return false
-    return true
+    return !/^[ \t]+$/.test(role < debut ? separateur.replace(NUMERO_DE_PSEUDONYME, '') : separateur)
   })
 }
 
@@ -1340,7 +1327,9 @@ function neutreProche({ mots, source, debuts, fins }: Suite, debut: number, fin:
  * adresse web, mots collés coupés à leur majuscule), hors d'un nom protégé ; rendus tels qu'ils sont écrits. Un mot
  * plein, au singulier ou au pluriel, où qu'il soit, écrit en un mot ou en morceaux que le contrôle final recolle
  * (`enMorceaux`, mêmes indices : « G a l l o u d e c », « Gal-loudec », « Gal loudec » ; reprise n° 3 du contrôle
- * adverse, R3) ; le nom de famille neutre, près d'un pseudonyme (`neutreProche`).
+ * adverse, R3) ; le nom de famille neutre collé à un pseudonyme (`neutreColle`), et, écrit avec une majuscule ou
+ * un accent, où qu'il soit (reprise n° 4 du contrôle adverse : « Copropriétaire 1 a appelé hier. Lê rappellera demain. »,
+ * « Prénom : Copropriétaire 1⏎Nom : Lê », « Personne 1 a payé pour la famille Le Du. » partaient).
  */
 export function motsLisibles(repertoire: RepertoireNoms, valeur: unknown, { pleins, neutres, restesNeutres }: MotsDUnNom, { clesDuCode = AUCUNE_CLE }: OptionsControle = {}): string[] {
   if (pleins.size === 0 && neutres.length === 0) return []
@@ -1359,14 +1348,15 @@ export function motsLisibles(repertoire: RepertoireNoms, valeur: unknown, { plei
       }
       if (neutres.length === 0) continue
       const roles = lesMots.flatMap((mot, i) => (ROLES_DE_PSEUDONYME.has(mot) && NUMERO_DE_PSEUDONYME.test(source.slice(fins[i], fins[i] + 6)) ? [i] : []))
-      if (roles.length === 0) continue
       for (const neutre of neutres) {
         for (let i = 0; i + neutre.length <= lesMots.length; i++) {
           const fin = i + neutre.length - 1
-          if (neutre.every((mot, j) => lesMots[i + j] === mot && !abri[i + j]) && neutreProche(suite, i, fin, roles)) lus.add(source.slice(debuts[i], fins[fin]))
+          const ecrit = source.slice(debuts[i], fins[fin])
+          if (neutre.every((mot, j) => lesMots[i + j] === mot && !abri[i + j]) && (marqueDUnNom(ecrit) || neutreColle(suite, i, fin, roles))) lus.add(ecrit)
         }
       }
-      for (const [i, mot] of lesMots.entries()) if (restesNeutres.has(mot) && !abri[i] && neutreProche(suite, i, i, roles, true)) lus.add(source.slice(debuts[i], fins[i]))
+      // Reste d'un nom neutre (« Du » de « Le Du ») : avec une majuscule ou un accent seulement (« Personne 1, du lot 3 »).
+      for (const [i, mot] of lesMots.entries()) if (restesNeutres.has(mot) && !abri[i] && marqueDUnNom(source.slice(debuts[i], fins[i]))) lus.add(source.slice(debuts[i], fins[i]))
     }
   }
   return [...lus]

@@ -1715,4 +1715,37 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       'Petit, Rose Marie a appelé. → Rose-Marie Petit a appelé.',
     ])
   })
+
+  // Reprise n° 4 du contrôle adverse : après « C'est un nom », le nom de famille neutre (« Lê », « Do », « Le Du »,
+  // « Fils ») n'était cherché qu'à deux mots au plus du pseudonyme, dans la même phrase et sur la même ligne : écrit
+  // plus loin, il partait en clair à côté du pseudonyme de la personne (« Copropriétaire 1 a appelé hier. Lê rappellera
+  // demain. »). 3325928e2 refusait ces textes.
+  it('reprise n° 4 du contrôle adverse : nom de famille neutre loin du pseudonyme, dans une autre phrase ou sur une autre ligne — il ne part pas', async () => {
+    const { appels } = espionnerFetch()
+    const payeur = (nom: string) => async () => {
+      await poser('ecritures', { id: 'e9', journalId: 'j1', libelle: 'VIR', releve: { releveId: 'r1', payeur: nom, beneficiaire: null } })
+    }
+    const partis: string[] = []
+    for (const [creer, secret, textes] of [
+      [() => coproprietaire('cn1', 'Minh Lê'), /(?<!\p{L})L[êÊ](?!\p{L})/u, ['Minh a appelé hier. Lê rappellera demain.', 'Minh doit 300 € ; relancer Lê lundi.', 'Relancer Minh.\nLê a déjà payé le lot 3.', 'Prénom : Minh\nNom : Lê', 'Minh a signé pour la famille Lê.', 'Lê a appelé, c’est Minh qui paiera.']],
+      [() => coproprietaire('cn2', 'Thi Do'), /(?<!\p{L})D[oO](?!\p{L})/u, ['Thi a appelé hier. Do rappellera demain.', 'Prénom : Thi\nNom : Do', 'Thi a signé pour la famille Do.']],
+      [payeur('M LE DU YVES MARIE'), /(?<!\p{L})D[uU](?!\p{L})/u, ['Virement de Yves Marie et son épouse Le Du.', 'Yves Marie a payé pour la famille Le Du.', 'Payeur : Yves Marie\nNom : Le Du']],
+      [() => coproprietaire('cn3', 'Ondine Fils'), /(?<!\p{L})F(?:ils|ILS)(?!\p{L})/u, ['FILS, Ondine a appelé. Fils doit 300 €.', 'Ondine a appelé hier. Mme Fils est d’accord.']],
+      [() => coproprietaire('cn4', 'Rémi-Loïc Le'), /(?<!\p{L})L[eE](?!\p{L})/u, ['Rémi-Loïc a appelé hier. Le rappellera demain.', 'Prénom : Rémi-Loïc\nNom : Le']],
+    ] as const) {
+      await viderBaseLocale()
+      await creer()
+      oublierNomsConnus()
+      for (const texte of textes) {
+        const avant = appels.length
+        await posterIA('agent', { agent: 'lea', message: texte }, { confirmer: trancher('nom') }).catch((err: unknown) => {
+          if (!(err instanceof ErreurPreparationLocale)) throw err
+        })
+        const envoye = appels.length > avant ? String(appels.at(-1)?.corps.message) : ''
+        // Le nom de famille tel qu'il est écrit (majuscule, accent) : l'article « le » du texte n'en est pas un.
+        if (/(Personne|Copropriétaire) \d/.test(envoye) && secret.test(envoye)) partis.push(`${texte} → ${envoye}`)
+      }
+    }
+    expect(partis).toEqual([])
+  })
 })
