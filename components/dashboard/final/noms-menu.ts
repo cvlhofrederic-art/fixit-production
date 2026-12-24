@@ -1,13 +1,16 @@
 /**
- * Noms français du menu dans le design final (maquette du 23/12/2026), là où ils diffèrent du menu actuel. Le portugais
- * est déjà celui de la maquette.
+ * Mots français du menu, de la recherche rapide et de la déconnexion dans le design final (maquette du 23/12/2026), là
+ * où ils diffèrent du design actuel. Le portugais est déjà celui de la maquette.
  *
- * Ces noms ne remplacent que ceux du menu et de la recherche rapide du design final : ceux de useModulesConfig servent
+ * Les noms ne remplacent que ceux du menu et de la recherche rapide du design final : ceux de useModulesConfig servent
  * aussi aux autres designs, à l'écran Modules et aux agents IA, et ne bougent pas. L'ancien nom reste un mot de
  * recherche : qui l'a appris retrouve son module.
  */
 
-import type { MenuNouveau } from '@/components/dashboard/nouveau/menu-nouveau'
+import { nomRubriqueCompte } from '@/components/dashboard/menu-pro/menu-btp'
+import type { ActionRapide, MenuNouveau } from '@/components/dashboard/nouveau/menu-nouveau'
+import type { ModuleCherchable } from '@/lib/btp/recherche-modules'
+import { POINT } from './commun/formats'
 
 const NOMS_FR: Readonly<Record<string, string>> = {
   revenus: 'Recettes',
@@ -61,4 +64,41 @@ export function nomsDuDesignFinal(menu: MenuNouveau, isPt: boolean): MenuNouveau
     return { ...entree, libelle, rubrique, description: [entree.description, ...anciensNoms].filter(Boolean).join(' ') }
   })
   return { groupes, cherchables }
+}
+
+/** Actions de la recherche rapide : « Pointer des heures », que l'ancien nom retrouve aussi. */
+export function actionsDuDesignFinal(actions: ActionRapide[], isPt: boolean): ActionRapide[] {
+  if (isPt) return actions
+  return actions.map(action => (action.id === 'saisir_heures' ? { ...action, libelle: 'Pointer des heures', motsCles: action.libelle } : action))
+}
+
+/** Dernière ligne de la recherche rapide, comme dans la maquette : la fenêtre de déconnexion, pas un écran. */
+export const ID_DECONNEXION = 'deconnexion'
+
+export const ligneDeconnexion = (isPt: boolean): ModuleCherchable => ({
+  id: ID_DECONNEXION, libelle: isPt ? 'Sair' : 'Déconnexion', rubrique: nomRubriqueCompte(isPt),
+  description: isPt ? 'Terminar sessão' : 'Se déconnecter, quitter',
+})
+
+interface TextesCoquille { rechercher: string; echap: string; entree: string; sortir: string }
+
+const TEXTES_PT: TextesCoquille = { rechercher: 'Pesquisar módulos e ações', echap: 'Esc', entree: 'Enter', sortir: 'Sair' }
+const TEXTES_FR: TextesCoquille = { rechercher: 'Rechercher un module ou une action', echap: 'Échap', entree: 'Entrée', sortir: 'Se déconnecter' }
+const TEXTES_FR_FINAL: TextesCoquille = { rechercher: 'Rechercher modules et actions', echap: 'Esc', entree: 'Enter', sortir: 'Déconnexion' }
+
+/** Textes de la recherche rapide et de la fenêtre de déconnexion, dans chaque design. */
+export function textesDeLaCoquille(isPt: boolean, designFinal: boolean): TextesCoquille {
+  if (isPt) return TEXTES_PT
+  return designFinal ? TEXTES_FR_FINAL : TEXTES_FR
+}
+
+/** Prénom et nom donnés à l'ouverture du compte (inscription ou invitation) ; '' s'ils manquent. */
+export function nomDeLaPersonne(metadonnees: Readonly<Record<string, unknown>> | undefined): string {
+  const nom = metadonnees?.full_name
+  return typeof nom === 'string' ? nom.trim() : ''
+}
+
+/** Sous le nom de la société, dans la fenêtre du compte : la personne connectée et son rôle, ou le rôle seul. */
+export function personneEtRole(personne: string, societe: string | undefined, role: string): string {
+  return personne && personne !== societe?.trim() ? `${personne}${POINT}${role}` : role
 }

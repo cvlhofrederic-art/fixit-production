@@ -28,7 +28,7 @@ import {
   actionsRapides, entreeActive, groupeDeLaSection, menuDuNouveauDesign, type GroupeMenuNouveau, type MenuNouveau,
 } from '@/components/dashboard/nouveau/menu-nouveau'
 import { executerActionRapide, libelleDuRole, sectionDuModuleSelonLeRole } from '@/components/dashboard/nouveau/useMenuNouveau'
-import { nomsDuDesignFinal } from '@/components/dashboard/final/noms-menu'
+import { actionsDuDesignFinal, nomDeLaPersonne, nomsDuDesignFinal, personneEtRole } from '@/components/dashboard/final/noms-menu'
 import { rechercherModules } from '@/lib/btp/recherche-modules'
 
 const t = (cle: string, repli?: string) => repli ?? cle
@@ -476,5 +476,23 @@ describe('menu du design final — société BTP (23/12/2026)', () => {
     // Un module qui ne change pas de nom garde sa description telle quelle.
     const devis = (menu: MenuNouveau) => menu.cherchables.find((c) => c.id === 'devis')
     expect(devis({ groupes: [], cherchables: [...cherchables] })).toEqual(devis(menuDeLaSociete(false)))
+  })
+
+  it('actions rapides : « Pointer des heures », que « saisir » retrouve encore ; les autres ne changent pas', () => {
+    const toutes = (isPt: boolean) => actionsRapides('pro_societe', isPt, menuDeLaSociete(isPt).groupes, () => true)
+    const finales = actionsDuDesignFinal(toutes(false), false)
+    expect(finales.map((a) => a.libelle)).toEqual(['Nouveau devis', 'Nouveau chantier', 'Nouvelle facture', 'Nouvelle équipe', 'Pointer des heures', 'Nouveau rendez-vous'])
+    expect(finales.map((a) => [a.id, a.module])).toEqual(toutes(false).map((a) => [a.id, a.module]))
+    expect(finales.find((a) => a.id === 'saisir_heures')?.motsCles).toBe('Saisir des heures')
+    const actuelles = toutes(true)
+    expect(actionsDuDesignFinal(actuelles, true)).toBe(actuelles)
+  })
+
+  it('fenêtre du compte : la personne puis son rôle ; le rôle seul si son nom manque ou est celui de la société', () => {
+    const lire = (texte: string) => texte.replaceAll('\u00a0', ' ')
+    expect(lire(personneEtRole(nomDeLaPersonne({ full_name: ' Ana Dias ' }), 'Société Exemple', 'Gérant'))).toBe('Ana Dias · Gérant')
+    expect(personneEtRole(nomDeLaPersonne({ full_name: 'Société Exemple' }), 'Société Exemple ', 'Gérant')).toBe('Gérant')
+    expect(personneEtRole(nomDeLaPersonne({ full_name: 12 }), undefined, 'Gerente')).toBe('Gerente')
+    expect(personneEtRole(nomDeLaPersonne(undefined), undefined, 'Gerente')).toBe('Gerente')
   })
 })

@@ -1009,15 +1009,91 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
     // Règle n° 1 : l'espace artisan garde son menu, même pour le super admin.
     ['super admin en vue artisan', 'artisan', DEMONSTRATION, false],
   ] as const)('design final enregistré, %s : coquille du nouveau design, noms de la maquette au seul super admin de l’espace société', async (_cas, role, metadonnees, final) => {
-    mocks.useModuleCategories.mockReturnValue({ categories: [{ ...rubrique('cat-pilotage', ['home', 'revenus']), name: 'Pilotage' }], setCategories: () => {} })
+    mocks.useModuleCategories.mockReturnValue({ categories: [{ ...rubrique('cat-pilotage', ['home', 'revenus', 'pointage']), name: 'Pilotage' }], setCategories: () => {} })
     choisirDesign('final')
     const { container } = await ouvrir(utilisateur(role, metadonnees))
-    expect(container.querySelector('#artisan-dashboard-v5')?.className).toBe('v5-app dn-app')
+    // La classe dn-final ouvre coquille-finale.css : sans elle, la coquille reste celle du design actuel.
+    expect(container.querySelector('#artisan-dashboard-v5')?.className).toBe(final ? 'v5-app dn-app dn-final' : 'v5-app dn-app')
+    expect([proprietesRecues(mocks.etat, 'MenuNouveau')?.designFinal, proprietesRecues(mocks.etat, 'EnTeteNouveau')?.designFinal]).toEqual([final, final])
     expect(container.querySelector('[data-dynamique*="V5Sidebar"]')).toBeNull()
     expect(nomsDuMenu().includes('Gestion')).toBe(final)
     expect(nomsDuMenu().includes('Recettes')).toBe(final)
+    // La barre du haut suit : nom d'une action rapide, et « Déconnexion » dans la recherche.
+    const { actions, cherchables } = proprietesRecues(mocks.etat, 'EnTeteNouveau') as Record<'actions' | 'cherchables', Array<{ id: string; libelle: string }>>
+    expect(actions.some((action) => action.libelle === 'Pointer des heures')).toBe(final)
+    expect(cherchables.at(-1)?.id === 'deconnexion').toBe(final)
     // L'accueil suit : un seul Tableau de bord monté, le nouveau pour ce seul compte.
     expect(sectionsAffichees(container)).toEqual([expect.stringContaining(final ? 'TableauDeBordFinal' : 'HomeSection')])
+  })
+
+  it.each([true, false])('le menu sait si l’organisation du compte est lue : %s', async (ready) => {
+    mocks.useModuleCategories.mockReturnValue({ categories: [], setCategories: () => {}, ready })
+    await ouvrir(utilisateur('pro_societe'))
+    expect(proprietesRecues(mocks.etat, 'MenuNouveau')).toMatchObject({ rubriquesLues: ready })
+  })
+
+  it('recherche rapide : y choisir l’écran déjà affiché le rouvre dans le design final ; le design actuel ne bouge pas', async () => {
+    choisirDesign('final')
+    const { container } = await ouvrir(utilisateur('pro_societe', DEMONSTRATION))
+    const choisir = (ecran: string) => act(() => {
+      (proprietesRecues(mocks.etat, 'EnTeteNouveau')?.ouvrirParLaRecherche as (page: string) => void)(ecran)
+    })
+    const menu = () => proprietesRecues(mocks.etat, 'MenuNouveau')
+    const zone = container.querySelector('main') as HTMLElement
+    zone.scrollTop = 300
+    choisir('home')
+    expect([menu()?.activePage, menu()?.reouvertures, zone.scrollTop]).toEqual(['home', 1, 0])
+    choisir('devis')
+    expect([menu()?.activePage, menu()?.reouvertures]).toEqual(['devis', 1])
+    act(() => { enregistrerDesignPro('nouveau') })
+    zone.scrollTop = 300
+    choisir('devis')
+    expect([menu()?.reouvertures, zone.scrollTop]).toEqual([1, 300])
+  })
+
+  it('design final : la fenêtre du compte nomme la personne connectée ; le design actuel garde le rôle seul', async () => {
+    const compte = utilisateur('pro_societe', DEMONSTRATION)
+    const personne = { ...compte, user_metadata: { ...compte.user_metadata, full_name: 'Ana Dias' } }
+    const ligne = () => String(proprietesRecues(mocks.etat, 'EnTeteNouveau')?.libelleRole).replaceAll('\u00a0', ' ')
+    choisirDesign('final')
+    await ouvrir(personne)
+    expect(ligne()).toBe('Ana Dias · Gérant')
+    act(() => { enregistrerDesignPro('nouveau') })
+    expect(ligne()).toBe('Gérant')
+  })
+
+  it('design final : le voile du menu reste dans la page pour ses fondus, et ne couvre que le menu ouvert', async () => {
+    choisirDesign('final')
+    const { container } = await ouvrir(utilisateur('pro_societe', DEMONSTRATION))
+    const voile = () => container.querySelector('.fixed.inset-0.z-30')
+    expect([voile()?.classList.contains('dn-voile-menu'), voile()?.classList.contains('ouvert')]).toEqual([true, false])
+    act(() => { (proprietesRecues(mocks.etat, 'EnTeteNouveau')?.ouvrirMenu as () => void)() })
+    expect(voile()?.classList.contains('ouvert')).toBe(true)
+    fireEvent.click(voile() as Element)
+    expect(proprietesRecues(mocks.etat, 'MenuNouveau')).toMatchObject({ ouvert: false })
+    expect(voile()?.classList.contains('ouvert')).toBe(false)
+    // jsdom n'applique pas la feuille : fermé, le voile n'arrête aucun clic.
+    const lire = (fichier: string) => readFileSync(join(process.cwd(), 'app/(commun)/pro/dashboard', fichier), 'utf8')
+    expect(lire('page.tsx')).toContain("import './coquille-finale.css'")
+    const feuille = lire('coquille-finale.css')
+    expect(feuille).toMatch(/\.dn-app\.dn-final \.dn-voile-menu \{[^}]*pointer-events: none/)
+    expect(feuille).toMatch(/\.dn-app\.dn-final \.dn-voile-menu\.ouvert \{[^}]*pointer-events: auto/)
+  })
+
+  it('« Déconnexion » depuis le tiroir du menu : le design final le ferme, comme sa maquette ; le design actuel le laisse', async () => {
+    choisirDesign('final')
+    await ouvrir(utilisateur('pro_societe', DEMONSTRATION))
+    const recu = (composant: string) => proprietesRecues(mocks.etat, composant)
+    const quitter = () => act(() => {
+      ;(recu('EnTeteNouveau')?.ouvrirMenu as () => void)()
+      ;(recu('MenuNouveau')?.demanderDeconnexion as () => void)()
+    })
+    quitter()
+    expect([recu('MenuNouveau')?.ouvert, recu('FenetreDeconnexion')?.designFinal]).toEqual([false, true])
+    act(() => { (recu('FenetreDeconnexion')?.annuler as () => void)() })
+    act(() => { enregistrerDesignPro('nouveau') })
+    quitter()
+    expect([recu('MenuNouveau')?.ouvert, recu('FenetreDeconnexion')?.designFinal]).toEqual([true, false])
   })
 
   it.each([
@@ -1039,6 +1115,7 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
     const { ouvre, modifie } = accueil().droits
     expect(['chantiers', 'factures', 'portail_client'].filter(ouvre)).toEqual(['factures', 'portail_client'])
     expect(['home', 'factures'].filter(modifie)).toEqual(['factures'])
+    expect(accueil()).toMatchObject({ messagesNonLus: 1, expediteurs: ['Ana Dias'] })
     expect(accueil().lectureDocuments).toBe('en cours')
     await act(async () => { repondre([]); await attendre(0) })
     expect(accueil().lectureDocuments).toBe('faite')

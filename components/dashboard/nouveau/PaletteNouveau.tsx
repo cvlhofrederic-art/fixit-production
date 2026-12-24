@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { Search } from 'lucide-react'
 import { cleDeRecherche, rechercherModules, type ModuleCherchable } from '@/lib/btp/recherche-modules'
+import { textesDeLaCoquille } from '@/components/dashboard/final/noms-menu'
 import { garderLeFocusDans } from './garder-le-focus'
 import { IconeModule } from './IconeModule'
 import type { ActionRapide, IdActionRapide } from './menu-nouveau'
@@ -21,6 +22,8 @@ interface PaletteNouveauProps {
    * pour laisser place à la recherche). À défaut : l'élément qui avait le focus à l'ouverture.
    */
   retourDuFocus?: HTMLElement | null
+  /** Design final de la société BTP : textes et mouvements de sa maquette (coquille-finale.css). */
+  designFinal?: boolean
 }
 
 interface LignePalette {
@@ -36,7 +39,9 @@ interface LignePalette {
  * modules, avec la même recherche que le menu Rétro (nom, rubrique, description et mots-clés, sans accents). Ne propose
  * que ce que le menu de ce compte montre.
  */
-export default function PaletteNouveau({ fermer, isPt, cherchables, actions, ouvrirModule, lancerAction, voirTousLesModules, retourDuFocus }: Readonly<PaletteNouveauProps>) {
+export default function PaletteNouveau({
+  fermer, isPt, cherchables, actions, ouvrirModule, lancerAction, voirTousLesModules, retourDuFocus, designFinal = false,
+}: Readonly<PaletteNouveauProps>) {
   const [requete, setRequete] = useState('')
   /** Ligne choisie au clavier ou à la souris ; null = la ligne de départ de la recherche en cours. */
   const [indexChoisi, setIndexChoisi] = useState<number | null>(null)
@@ -56,7 +61,9 @@ export default function PaletteNouveau({ fermer, isPt, cherchables, actions, ouv
 
   const { elements, nbActions, indexDeDepart } = useMemo(() => {
     const libelleAction = isPt ? 'Ação' : 'Action'
-    const resultatActions = rechercherModules(requete, actions.map(a => ({ id: a.id, libelle: a.libelle, rubrique: isPt ? 'Ações' : 'Actions' })))
+    const resultatActions = rechercherModules(requete, actions.map(a => ({
+      id: a.id, libelle: a.libelle, rubrique: isPt ? 'Ações' : 'Actions', description: a.motsCles,
+    })))
     const resultatModules = rechercherModules(requete, cherchables)
     const actionsRetenues = resultatActions.active ? actions.filter(a => resultatActions.ids.includes(a.id)) : [...actions]
     let modulesRetenus = resultatModules.active ? cherchables.filter(m => resultatModules.ids.includes(m.id)) : [...cherchables]
@@ -145,10 +152,10 @@ export default function PaletteNouveau({ fermer, isPt, cherchables, actions, ouv
     </div>
   )
 
-  const titre = isPt ? 'Pesquisar módulos e ações' : 'Rechercher un module ou une action'
+  const { rechercher: titre, echap, entree } = textesDeLaCoquille(isPt, designFinal)
   const resultats = elements.length > 0
   return (
-    <div className="dn-pal" onMouseDown={e => { if (e.target === e.currentTarget) fermer() }}>
+    <div className={designFinal ? 'dn-pal dn-final' : 'dn-pal'} onMouseDown={e => { if (e.target === e.currentTarget) fermer() }}>
       <div className="dn-pal-box" role="dialog" aria-modal="true" aria-label={titre} onKeyDown={surToucheFenetre} onMouseDown={garderLeChamp}>
         <div className="dn-pal-in">
           <Search className="dn-i" aria-hidden="true" />
@@ -167,7 +174,7 @@ export default function PaletteNouveau({ fermer, isPt, cherchables, actions, ouv
             aria-activedescendant={resultats ? `dn-pal-o-${indexActif}` : undefined}
             aria-label={isPt ? 'Pesquisar' : 'Rechercher'}
           />
-          <kbd>{isPt ? 'Esc' : 'Échap'}</kbd>
+          <kbd>{echap}</kbd>
         </div>
         <div className="dn-pal-list" ref={listeRef}>
           {resultats ? (
@@ -190,8 +197,8 @@ export default function PaletteNouveau({ fermer, isPt, cherchables, actions, ouv
         </div>
         <div className="dn-pal-foot" aria-hidden="true">
           <span><kbd>↑</kbd><kbd>↓</kbd> {isPt ? 'navegar' : 'naviguer'}</span>
-          <span><kbd>{isPt ? 'Enter' : 'Entrée'}</kbd> {isPt ? 'abrir' : 'ouvrir'}</span>
-          <span><kbd>{isPt ? 'Esc' : 'Échap'}</kbd> {isPt ? 'fechar' : 'fermer'}</span>
+          <span><kbd>{entree}</kbd> {isPt ? 'abrir' : 'ouvrir'}</span>
+          <span><kbd>{echap}</kbd> {isPt ? 'fechar' : 'fermer'}</span>
         </div>
       </div>
     </div>

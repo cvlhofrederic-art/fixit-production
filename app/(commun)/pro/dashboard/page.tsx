@@ -4,6 +4,8 @@ import './dashboard-v5.css'
 import './dashboard-v5-overrides.css'
 // Nouveau design (maquette « Vitfix Pro Painel », 06/12/2026) : n'agit que sous la classe dn-app de la racine.
 import './design-nouveau.css'
+// Menu et barre du haut du design final (23/12/2026) : n'agit que sous la classe dn-final.
+import './coquille-finale.css'
 import { useState, useEffect, useMemo, useCallback, useRef, Suspense } from 'react'
 import { flushSync } from 'react-dom'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -23,6 +25,7 @@ import { definirCompteDesignPro, designAffiche, designFinalPermis } from '@/lib/
 import { lienPanneauAdmin } from '@/lib/auth/panneau-admin'
 import { executerActionRapide, libelleDuRole, sectionDuModuleSelonLeRole, useMenuNouveau } from '@/components/dashboard/nouveau/useMenuNouveau'
 import type { CreationDemandee, IdActionRapide } from '@/components/dashboard/nouveau/menu-nouveau'
+import { nomDeLaPersonne, personneEtRole } from '@/components/dashboard/final/noms-menu'
 // Chargée avec la page, pas au premier clic : après un déploiement, un onglet ancien ne trouverait plus son code et
 // rechargerait la page au lieu de demander confirmation.
 import FenetreDeconnexion from '@/components/dashboard/nouveau/FenetreDeconnexion'
@@ -224,6 +227,8 @@ function DashboardPage() {
   const [showAdminBtn, setShowAdminBtn] = useState(false)
   // Super admin, sur son compte ou en « vue en tant que » (lib/auth/panneau-admin) : lui seul voit le design final.
   const [superAdmin, setSuperAdmin] = useState(false)
+  /** Prénom et nom de la personne connectée (fenêtre du compte du design final). */
+  const [personne, setPersonne] = useState('')
   const [adminLoading, setAdminLoading] = useState(false)
   const [notifLoading, setNotifLoading] = useState(false)
   const [activePage, setActivePage] = useState(() => searchParams?.get('p') || 'home')
@@ -323,7 +328,7 @@ function DashboardPage() {
   const { ALL_MODULES, modulesConfig, setModulesConfig: saveModulesConfig, isModuleEnabled, moveModule, categoriesOrder, saveCategoriesOrder, moveCategory, reorderModuleTo, reorderCategoryTo, CATEGORIES_DEFAULT } = useModulesConfig(artisan?.id, t, isPt)
   // Shared sidebar/modules categories (single source of truth for V5Sidebar + ModulesSection)
   // Société BTP : organisation du menu propre au compte (clé commune inchangée pour les autres rôles)
-  const { categories: moduleCategories, setCategories: setModuleCategories } = useModuleCategories(ALL_MODULES, orgRole === 'pro_societe' ? artisan?.id : undefined)
+  const { categories: moduleCategories, setCategories: setModuleCategories, ready: rubriquesLues } = useModuleCategories(ALL_MODULES, orgRole === 'pro_societe' ? artisan?.id : undefined)
 
   // ── Pro team permissions (RBAC for pro_societe sub-accounts) ──
   const { permissions: proPermissions, isGerant: isProGerant, canAccess: proCanAccess, canWrite: proCanWrite, proTeamRole, loading: droitsEnChargement } = usePermissions(orgRole, artisan)
@@ -438,6 +443,7 @@ function DashboardPage() {
     // Design choisi par ce compte (Mon profil) : connu avant que la coquille s'affiche (écran de chargement neutre).
     definirCompteDesignPro(user.id)
     setSuperAdmin(lienPanneauAdmin(user.app_metadata) !== null)
+    setPersonne(nomDeLaPersonne(user.user_metadata))
 
     const role = user.app_metadata?.role || 'artisan'
     if (['pro_societe', 'pro_conciergerie', 'pro_gestionnaire'].includes(role)) {
@@ -913,8 +919,10 @@ function DashboardPage() {
   // autres écrans gardent le nouveau design.
   const designFinal = designPro === 'final'
   const zoneEcran = useRef<HTMLElement>(null)
-  useArriveeSurEcran(zoneEcran, activePage, designFinal)
+  const { reouvertures, rouvrir } = useArriveeSurEcran(zoneEcran, activePage, designFinal)
+  const ouvrirParLaRecherche = useCallback((page: string) => { navigateTo(page); rouvrir(page) }, [navigateTo, rouvrir])
   const roleMenu = orgRole === 'pro_societe' ? 'pro_societe' : 'artisan'
+  const roleDuCompte = libelleDuRole(roleMenu, isPt, isProGerant, proTeamRole)
   // Mêmes entrées, mêmes droits que le menu Rétro (menu-pro/menu-btp et menu-pro/menu-artisan).
   const menuNouveau = useMenuNouveau({
     orgRole: roleMenu, isPt, isModuleEnabled, enAttente: pendingBookings.length, nonLus: unreadMsgCount,
@@ -934,7 +942,11 @@ function DashboardPage() {
     })
   }, [navigateTo, openDevisForm, openFactureForm, setShowNewRdv, activePage, showDevisForm, showFactureForm])
   const [confirmerSortie, setConfirmerSortie] = useState(false)
-  const demanderDeconnexion = useCallback(() => setConfirmerSortie(true), [])
+  const demanderDeconnexion = useCallback(() => {
+    // Design final, comme sa maquette : le tiroir du menu (petit écran) se ferme avant la fenêtre de confirmation.
+    if (designFinal) setSidebarOpen(false)
+    setConfirmerSortie(true)
+  }, [designFinal])
   const annulerDeconnexion = useCallback(() => setConfirmerSortie(false), [])
   const ouvrirMenuMobile = useCallback(() => setSidebarOpen(true), [])
   const fermerMenuMobile = useCallback(() => setSidebarOpen(false), [])
@@ -959,10 +971,12 @@ function DashboardPage() {
   const nouveauDesign = isV5 && designPro !== 'retro'
   let classeRacine = 'h-screen flex flex-col overflow-hidden'
   if (isV5) classeRacine = nouveauDesign ? 'v5-app dn-app' : 'v5-app'
+  if (designFinal) classeRacine += ' dn-final'
   // Voile du menu ouvert, seulement là où le menu s'ouvre par un ☰ : tiroir du nouveau design jusqu'à 900 px
   // (dn-voile-menu, design-nouveau.css), ☰ du Rétro sous 768 px (« md:hidden », comme lui), V22 sous 1024 px.
   let classeVoileMenu = 'lg:hidden'
   if (isV5) classeVoileMenu = nouveauDesign ? 'dn-voile-menu' : 'md:hidden'
+  if (designFinal && sidebarOpen) classeVoileMenu += ' ouvert'
 
   if (ficheSocieteIllisible) return <FicheSocieteIndisponible isPt={isPt} nouveauDesign={nouveauDesign} onReessayer={() => window.location.reload()} />
   if (societeIndisponible) return <FicheSocieteIndisponible isPt={isPt} nouveauDesign={nouveauDesign} message={societeIndisponible} onReessayer={() => window.location.reload()} />
@@ -990,6 +1004,7 @@ function DashboardPage() {
         <MenuNouveau
           orgRole={roleMenu} groupes={menuNouveau.groupes} activePage={activePage} navigateTo={navigateTo}
           demanderDeconnexion={demanderDeconnexion} isPt={isPt} ouvert={sidebarOpen} fermer={fermerMenuMobile}
+          designFinal={designFinal} rubriquesLues={rubriquesLues} reouvertures={reouvertures}
         />
       )}
       {isV5 && !nouveauDesign && orgRole === 'pro_societe' && (
@@ -1157,17 +1172,17 @@ function DashboardPage() {
       {/* ── V5 header (inside v5-main column) ── */}
       {nouveauDesign && (
         <EnTeteNouveau
-          isPt={isPt} artisan={artisan} libelleRole={libelleDuRole(roleMenu, isPt, isProGerant, proTeamRole)}
+          isPt={isPt} artisan={artisan} libelleRole={designFinal ? personneEtRole(personne, artisan?.company_name, roleDuCompte) : roleDuCompte}
           salarieDeTerrain={salarieDeTerrain}
           notifications={notifications} showNotifDropdown={showNotifDropdown} setShowNotifDropdown={setShowNotifDropdown}
           unreadNotifCount={unreadNotifCount} setUnreadNotifCount={setUnreadNotifCount}
           setNotifications={setNotifications} notifLoading={notifLoading} setNotifLoading={setNotifLoading}
           getDashAuthToken={getDashAuthToken} bookings={bookings}
           setSelectedBooking={setSelectedBooking} setShowBookingDetail={setShowBookingDetail}
-          navigateTo={navigateTo} ouvrirMenu={ouvrirMenuMobile} menuOuvert={sidebarOpen}
+          navigateTo={navigateTo} ouvrirParLaRecherche={ouvrirParLaRecherche} ouvrirMenu={ouvrirMenuMobile} menuOuvert={sidebarOpen}
           cherchables={menuNouveau.cherchables} actions={menuNouveau.actions}
           sectionDuModule={sectionDuModuleNouveau} lancerAction={lancerActionRapide}
-          demanderDeconnexion={demanderDeconnexion}
+          demanderDeconnexion={demanderDeconnexion} designFinal={designFinal}
         />
       )}
       {isV5 && !nouveauDesign && (
@@ -1193,8 +1208,9 @@ function DashboardPage() {
 
       {/* Voile du menu ouvert : seulement là où le ☰ existe (classeVoileMenu), sans quoi un téléphone que l'on fait
           pivoter au-delà de ce seuil, menu ouvert, garderait la page sous le voile. Décoratif (aria-hidden) : au clavier,
-          le ☰ ou le choix d'une entrée referme le menu. */}
-      {sidebarOpen && (
+          le ☰ ou le choix d'une entrée referme le menu. Design final : toujours dans la page, pour ses fondus ; sans la
+          classe « ouvert », il est transparent et ne reçoit aucun clic (coquille-finale.css). */}
+      {(sidebarOpen || designFinal) && (
         <div className={`fixed inset-0 z-30 ${classeVoileMenu} bg-black/50`} aria-hidden="true" onClick={() => setSidebarOpen(false)} />
       )}
 
@@ -1914,7 +1930,9 @@ function DashboardPage() {
 
       {/* Nouveau design : la déconnexion demande confirmation (menu latéral et menu du compte). */}
       {nouveauDesign && confirmerSortie && (
-        <FenetreDeconnexion isPt={isPt} nomCompte={artisan?.company_name || 'Pro'} annuler={annulerDeconnexion} confirmer={handleLogout} />
+        <FenetreDeconnexion
+          isPt={isPt} nomCompte={artisan?.company_name || 'Pro'} annuler={annulerDeconnexion} confirmer={handleLogout} designFinal={designFinal}
+        />
       )}
 
       {/* AI ChatBot — pas pour le salarié de terrain : il crée des rendez-vous et mène aux devis et factures, hors de
