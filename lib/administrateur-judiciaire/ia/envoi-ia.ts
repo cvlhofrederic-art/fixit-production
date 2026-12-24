@@ -565,17 +565,22 @@ function preparer(essai: Essai, choix: ChoixNoms): Preparation {
  * Reprise du contrôle adverse du 23/12/2026 : vrai si une réponse au moins à la fenêtre laisse partir l'envoi. Une
  * suite (deux mots d'un même nom) n'admet que « C'est un nom » : quand ce choix fait refuser l'envoi quoi qu'on
  * réponde ailleurs (« Copropriétaire 1， Jean »), la fenêtre ne s'ouvre pas, le refus est décidé avant. Essais : tout
- * « C'est un nom » ; puis « Mot ordinaire » pour les mots seuls restés lisibles (clé d'objet, texte encodé).
+ * « C'est un nom » ; puis « Mot ordinaire » pour les mots seuls restés lisibles (clé d'objet, texte encodé) ; puis
+ * « Mot ordinaire » pour tous les mots seuls. Reprise n° 4 du contrôle adverse : de même sans suite quand un choix
+ * « C'est un nom » est déjà fait (mémoire de la discussion) : les mots de ce nom sont cherchés partout (`motsRestes`),
+ * et « Petit » gardé d'un tour précédent, relu dans l'historique, faisait refuser les deux réponses sur « pe&shy;tit ».
  */
 function issuePossible(essai: Essai, choix: ChoixNoms, { doutes, rattachees }: Extract<Preparation, { doutes: unknown }>): boolean {
-  if (!doutes.some(({ nomSeulement }) => nomSeulement)) return true
+  if (!doutes.some(({ nomSeulement }) => nomSeulement) && ![...choix.values()].includes('nom')) return true
   const graphies = (ecrit: string) => [ecrit, ...(rattachees.get(ecrit) ?? [])]
   const avec = (ordinaires: ReadonlySet<string>) =>
     new Map<string, ChoixNom>([...choix, ...doutes.flatMap(({ ecrit }) => graphies(ecrit).map((graphie): [string, ChoixNom] => [graphie, ordinaires.has(ecrit) ? 'ordinaire' : 'nom']))])
   const premier = essai(avec(new Set()))
   if (!('signalees' in premier)) return 'corps' in premier
   const restees = new Set(doutes.filter(({ ecrit, nomSeulement }) => !nomSeulement && graphies(ecrit).some((graphie) => premier.signalees.has(graphie))).map(({ ecrit }) => ecrit))
-  return restees.size > 0 && 'corps' in essai(avec(restees))
+  if (restees.size > 0 && 'corps' in essai(avec(restees))) return true
+  const seuls = new Set(doutes.filter(({ nomSeulement }) => !nomSeulement).map(({ ecrit }) => ecrit))
+  return seuls.size > restees.size && 'corps' in essai(avec(seuls))
 }
 
 /** Passage complet : corps écrit, rétablissement, contrôle final, et ce qui a servi à le contrôler. */

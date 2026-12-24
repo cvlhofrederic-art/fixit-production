@@ -1748,4 +1748,42 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
     }
     expect(partis).toEqual([])
   })
+
+  // Reprise n° 4 du contrôle adverse : un nom gardé en mémoire au premier tour (« Petit » tranché « C'est un nom ») est
+  // relu dans l'historique du second ; ses mots y sont cherchés partout (R3). Une autre graphie du même mot dans la
+  // question (« pe&shy;tit », « peti&#116; », une clé d'objet, « On&shy;dine ») ouvrait une fenêtre dont les deux
+  // réponses faisaient refuser l'envoi : « C'est un nom » ne peut la récrire à sa place, « Mot ordinaire » la laisse
+  // lisible. La fenêtre ne s'ouvre plus : le refus est décidé avant, sans rien poster.
+  it('reprise n° 4 du contrôle adverse : deux tours, nom gardé en mémoire — jamais une fenêtre dont toute réponse fait refuser l’envoi', async () => {
+    const { appels } = espionnerFetch()
+    const sansIssue: string[] = []
+    for (const [nom, premier, second] of [
+      ['Paul Petit', 'Petit a appelé.', { message: 'Le pe&shy;tit mur est à reprendre.' }],
+      ['Paul Petit', 'Petit a appelé.', { message: 'Le peti&#116; mur est à reprendre.' }],
+      ['Paul Petit', 'Petit a appelé.', { message: 'Voir les notes.', contexte: { notes: { 'le petit mur': 'à reprendre' } } }],
+      ['Paul Charpentier', 'Charpentier a appelé.', { message: 'Le char&shy;pentier passe lundi.' }],
+      ['Ondine Kervaliec', 'KERVALIEC, Ondine a appelé.', { message: 'On&shy;dine rappellera demain.' }],
+    ] as const) {
+      await viderBaseLocale()
+      await coproprietaire('cm1', nom)
+      oublierNomsConnus()
+      const memoire = new Map<string, ChoixNom>()
+      await posterIA('agent', { agent: 'lea', message: premier }, { confirmer: trancher('nom'), memoire })
+      expect(memoire.size).toBe(1)
+      const historique = [
+        { role: 'user', content: premier },
+        { role: 'assistant', content: 'Bien noté.' },
+      ]
+      const issues = []
+      for (const choix of ['nom', 'ordinaire'] as const) {
+        const confirmer = trancher(choix)
+        const avant = appels.length
+        const erreur = await echec(posterIA('agent', { agent: 'lea', ...second, historique }, { confirmer, memoire: new Map(memoire) }))
+        if (erreur !== null && !(erreur instanceof ErreurPreparationLocale)) throw erreur
+        issues.push({ fenetre: confirmer.mock.calls.length > 0, parti: appels.length > avant })
+      }
+      if (issues.some(({ fenetre }) => fenetre) && !issues.some(({ parti }) => parti)) sansIssue.push(`${premier} puis ${JSON.stringify(second)}`)
+    }
+    expect(sansIssue).toEqual([])
+  })
 })
