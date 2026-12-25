@@ -191,9 +191,10 @@ async function compteDeLaSessionQr(supabase: ReturnType<typeof clientSupabaseMid
 }
 
 /**
- * Redirection temporaire (307) vers une adresse SANS préfixe de langue (espace d'un cabinet, aiguillage d'un
- * gestionnaire) : requête d'origine vidée, cookies de session rafraîchis recopiés avec leurs options, en-têtes d'un
- * espace privé (OpenNext n'ajoute pas les headers() de next.config.ts aux 3xx du middleware).
+ * Redirection temporaire (307) vers une adresse prise telle quelle, SANS ajout de langue (espace d'un cabinet, aiguillage
+ * d'un gestionnaire, connexion du module judiciaire toujours en français) : requête d'origine vidée, cookies de session
+ * rafraîchis recopiés avec leurs options, en-têtes d'un espace privé (OpenNext n'ajoute pas les headers() de
+ * next.config.ts aux 3xx du middleware).
  */
 /** Tableaux de bord des comptes (chemins sans langue) : un compte « secretariat » y est renvoyé vers le CRM. */
 const TABLEAUX_DE_BORD = ['/client/dashboard', '/pro/dashboard', '/pro/mobile', '/artisan/dashboard', '/syndic/dashboard', '/coproprietaire/dashboard']
