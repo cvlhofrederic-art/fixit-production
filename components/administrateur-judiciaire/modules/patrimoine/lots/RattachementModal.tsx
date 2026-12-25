@@ -16,14 +16,16 @@ import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
  * données réelles, décision du 18/12/2026) : choix de la personne (recherche par nom), date d'entrée obligatoire. Avant
  * l'enregistrement, la fenêtre dit si le compte que la personne tient déjà dans le syndicat est repris ou si un compte
  * sera créé, avec sa série. Indivision, démembrement et mutation : hors de cette fenêtre. Une date d'entrée postérieure au
- * jour est refusée, et la fenêtre dit qu'un rattachement ne se corrige ni ne s'annule encore à l'écran (relecture du
- * 19/12/2026). Un refus que la fenêtre affiche déjà désactive « Rattacher » : date postérieure au jour, dite dès la saisie
- * sans annonce de compte, ou refus de la lecture du compte. Après un refus à l'enregistrement, la fenêtre relit la base,
- * comme l'écran : elle a pu changer depuis un autre onglet (décisions du 22/12/2026).
+ * jour est refusée (relecture du 19/12/2026) ; la fenêtre dit qu'un rattachement ne se corrige pas, et quand il s'annule
+ * (décision du 22/12/2026, point 1043 · Q26). Un refus que la fenêtre affiche déjà désactive « Rattacher » : date
+ * postérieure au jour, dite dès la saisie sans annonce de compte, ou refus de la lecture du compte. Après un refus à
+ * l'enregistrement, la fenêtre relit la base, comme l'écran : elle a pu changer depuis un autre onglet (décisions du
+ * 22/12/2026).
  */
 
 const messageErreur = (erreur: unknown): string => (erreur instanceof Error ? erreur.message : String(erreur))
-const nomDe = (identite: Pick<IdentiteEnregistree, 'nom' | 'prenom'>): string => [identite.nom, identite.prenom].filter(Boolean).join(' ')
+/** Nom affiché d'une personne enregistrée. */
+export const nomDe = (identite: Pick<IdentiteEnregistree, 'nom' | 'prenom'>): string => [identite.nom, identite.prenom].filter(Boolean).join(' ')
 const sansAccent = (texte: string): string => texte.normalize('NFD').replaceAll(/[\u0300-\u036f]/g, '').toLowerCase()
 
 export interface RattachementModalProps {
@@ -153,7 +155,7 @@ export function RattachementModal({ coproprieteId, lot, onClose, onErreur, onRat
               La personne devient seule copropriétaire du lot (part 1/1). Indivision, démembrement et vente ne se saisissent pas ici.
             </p>
             <p className="muted" style={{ fontSize: 13, margin: '8px 0 0' }}>
-              {'Un rattachement ne se corrige ni ne s’annule encore à l’écran\u00A0: vérifier la personne et la date avant d’enregistrer.'}
+              {'Un rattachement ne se corrige pas\u00A0: vérifier la personne et la date avant d’enregistrer. Fait par erreur, il s’annule sur la ligne du lot, tant que rien ne s’appuie sur lui ni sur son compte (appel écrit, encaissement, relance, courrier).'}
             </p>
             {annonceCourante?.refus && <Alert kind="rust" icon="alert" title={annonceCourante.refus} />}
             {compteAnnonce?.existant && (

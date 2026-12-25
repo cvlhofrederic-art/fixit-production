@@ -1,7 +1,7 @@
 // Fuseau figé avant tout import de date ; base locale simulée (fake-indexeddb).
 import './fuseau-paris'
 import 'fake-indexeddb/auto'
-import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { retirerLeFocusDesBoutonsGrises } from './focus-bouton-grise'
 import {
@@ -44,6 +44,8 @@ const MESSAGE_VERROU =
   'Clé utilisée par un appel écrit : ses lots et leurs tantièmes ne se corrigent plus ici. Pour une nouvelle répartition (décision d’assemblée ou de justice), créer une nouvelle clé et l’utiliser aux appels suivants. Ce n’est pas un avis juridique.'
 const REFUS_LOT_TENU = 'Ce lot a déjà un copropriétaire en place à cette date : indivision, démembrement et vente ne se saisissent pas encore ici.'
 const REFUS_DATE = 'Date d’entrée postérieure à ce jour (18/12/2026) : un copropriétaire à venir ne se rattache pas encore ici. Vérifier la date saisie.'
+const PHRASE_CORRECTION =
+  'Un rattachement ne se corrige pas : vérifier la personne et la date avant d’enregistrer. Fait par erreur, il s’annule sur la ligne du lot, tant que rien ne s’appuie sur lui ni sur son compte (appel écrit, encaissement, relance, courrier).'
 const PHRASE_GRILLE = 'Tantièmes de chaque lot dans la clé. Un lot laissé vide n’est pas dans la clé.'
 
 /** Classes d'un indicateur : sa couleur (accent-gold, accent-amber, accent-rust, accent-sage). */
@@ -428,14 +430,14 @@ describe('rattacher un copropriétaire', () => {
     expect(liste().map(texteDe)).toEqual(['Choisir…', 'Personne 2'])
   })
 
-  it('date d’entrée postérieure au jour : refus dit dès la saisie, sans annonce de compte ni clic possible ; la fenêtre dit que le rattachement ne se corrige pas à l’écran', async () => {
+  it('date d’entrée postérieure au jour : refus dit dès la saisie, sans annonce de compte ni clic possible ; la fenêtre dit qu’un rattachement ne se corrige pas, et quand il s’annule', async () => {
     await installerBase({ titulaires: ['1', '2'] })
     await personne('3')
     await rendreEcran()
     const avant = await compter()
     await cliquerEtAttendre('Rattacher un copropriétaire au lot 3', document.body)
     await patienter()
-    expect(await dialogue().findByText('Un rattachement ne se corrige ni ne s’annule encore à l’écran : vérifier la personne et la date avant d’enregistrer.')).toBeTruthy()
+    expect(await dialogue().findByText(PHRASE_CORRECTION)).toBeTruthy()
     expect((dialogue().getByLabelText(/^Date d’entrée/) as HTMLInputElement).max).toBe('2026-12-18')
     const ANNONCE = 'Un compte copropriétaire sera créé dans ce syndicat, série 00003.'
     const rattacher = () => dialogue().getByRole('button', { name: 'Rattacher' }) as HTMLButtonElement
@@ -540,6 +542,148 @@ describe('rattacher un copropriétaire', () => {
     await patienter()
     expect(await dialogue().findByText(/Aucune personne enregistrée/)).toBeTruthy()
     expect(dialogue().queryByRole('button', { name: 'Rattacher' })).toBeNull()
+  })
+})
+
+/**
+ * Décision du 22/12/2026 (point 1043 · Q26, choix A) : un rattachement fait par erreur s'annule sur la ligne du lot, tant
+ * que rien ne s'appuie dessus. Règles : rattachement-annulation.test.ts ; base : lots-annulation-db.test.ts.
+ */
+describe('annuler un rattachement', () => {
+  const ANNULER_LOT_3 = 'Annuler le rattachement du lot 3'
+  const textes = () => texteDe(screen.getByRole('dialog')).replaceAll('\u00A0', ' ')
+  /** Rattachement fait à cet écran, posé en base avant l'affichage. */
+  const rattacher = (n: string, lotId: string) => m().lotsDb.rattacherCoproprietaire(copro().id, { lotId, identiteId: `i${n}`, dateEntree: '2026-12-01' }, { aujourdhui: '2026-12-18' })
+  const ouvrir = async (nom = ANNULER_LOT_3) => {
+    await screen.findByRole('button', { name: nom })
+    await cliquerEtAttendre(nom)
+  }
+
+  it('proposé pour le lot rattaché à cet écran, pas pour les positions venues d’ailleurs ; le focus reste sur la ligne', async () => {
+    await installerBase({ titulaires: ['1', '2'] })
+    await personne('3')
+    await rendreEcran()
+    expect(screen.queryByRole('button', { name: /^Annuler le rattachement/ })).toBeNull()
+    await cliquerEtAttendre('Rattacher un copropriétaire au lot 3', document.body)
+    await patienter()
+    fireEvent.change(dialogue().getByLabelText(/^Personne enregistrée/), { target: { value: 'i3' } })
+    await patienter()
+    saisir(/^Date d’entrée/, '2026-12-01')
+    await cliquerEtAttendre('Rattacher')
+    const annuler = await screen.findByRole('button', { name: ANNULER_LOT_3 })
+    expect(annuler.textContent).toBe('Annuler le rattachement')
+    expect(screen.getAllByRole('button', { name: /^Annuler le rattachement/ })).toHaveLength(1)
+    // Le bouton « Rattacher… » a disparu avec le focus : il passe au bouton voisin, pas sur la page.
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Corriger le lot 3' }))
+  })
+
+  it('compte créé : la fenêtre dit ce qui sera retiré ; « Retour » et Échap n’écrivent rien ; la confirmation retire tout', async () => {
+    await installerBase({ titulaires: ['1', '2'] })
+    await personne('3')
+    await rattacher('3', 'L3')
+    await rendreEcran()
+    const avant = await compter()
+    await ouvrir()
+    expect(dialogue().getByRole('heading', { name: ANNULER_LOT_3 })).toBeTruthy()
+    expect(textes()).toContain('Personne 3, lot 3, à compter du 01/12/2026.')
+    expect(textes()).toContain('Sa position sur le lot 3 et le compte 00003, créé par ce rattachement, seront retirés. Le numéro 00003 ne sera pas redonné.')
+    expect(textes()).toContain('La personne reste enregistrée ; le lot 3 n’aura plus de copropriétaire.')
+
+    // Sans confirmer : rien n'est écrit, le focus revient au bouton cliqué.
+    await cliquerEtAttendre('Retour')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: ANNULER_LOT_3 }))
+    await ouvrir()
+    await act(async () => {
+      fireEvent.keyDown(document, { key: 'Escape' })
+    })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: ANNULER_LOT_3 }))
+    expect(await compter()).toEqual(avant)
+    expect(toasts()).toEqual([])
+
+    await ouvrir()
+    await cliquerEtAttendre('Annuler le rattachement')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(toasts()).toHaveLength(1)
+    expect(dernierToast()).toMatchObject({ kind: 'success', title: 'Rattachement annulé', desc: 'Personne 3, lot 3\u00A0; compte 00003 retiré.' })
+    // Le bouton est devenu « Rattacher un copropriétaire » sans perdre le focus.
+    const rattacherDeNouveau = await screen.findByRole('button', { name: 'Rattacher un copropriétaire au lot 3' })
+    expect(document.activeElement).toBe(rattacherDeNouveau)
+    expect(screen.queryByRole('button', { name: ANNULER_LOT_3 })).toBeNull()
+    expect(texteDe(lignesDuTableau('Lots')[2])).toContain('Sans copropriétaire')
+    expect(kpi('Lots sans copropriétaire')).toBe('1')
+    expect(await compter()).toEqual({ ...avant, positions: avant.positions - 1, comptes: avant.comptes - 1, journal: avant.journal + 2 })
+    expect(await m().ajDb.identites.count()).toBe(3)
+  })
+
+  it('compte repris : la fenêtre et le message disent qu’il reste', async () => {
+    await installerBase({ titulaires: ['1', '2'] })
+    await rattacher('1', 'L3')
+    await rendreEcran()
+    await ouvrir()
+    expect(textes()).toContain('Sa position sur le lot 3 sera retirée. Le compte 00001 reste : il existait avant ce rattachement.')
+    await cliquerEtAttendre('Annuler le rattachement')
+    expect(dernierToast()).toMatchObject({ kind: 'success', desc: 'Personne 1, lot 3\u00A0; compte 00001 conservé.' })
+    expect(await m().ajDb.comptesCoproprietaires.count()).toBe(2)
+  })
+
+  it('compte créé par ce rattachement mais utilisé pour un autre lot : la fenêtre dit qu’il reste', async () => {
+    await installerBase({ titulaires: ['1'] })
+    await personne('2')
+    await rattacher('2', 'L2')
+    await rattacher('2', 'L3')
+    await rendreEcran()
+    await ouvrir('Annuler le rattachement du lot 2')
+    expect(textes()).toContain('Sa position sur le lot 2 sera retirée. Le compte 00002 reste : il sert aussi à un autre lot.')
+  })
+
+  it('annulé depuis un autre onglet pendant que la fenêtre est ouverte : refus dit, fenêtre fermée, écran relu', async () => {
+    await installerBase({ titulaires: ['1', '2'] })
+    await personne('3')
+    const { position } = await rattacher('3', 'L3')
+    await rendreEcran()
+    await ouvrir()
+    await act(async () => {
+      await m().lotsDb.annulerRattachement(copro().id, position.id)
+    })
+    const avant = await compter()
+    await cliquerEtAttendre('Annuler le rattachement')
+    expect(toasts()).toHaveLength(1)
+    expect(dernierToast()).toMatchObject({ kind: 'warn', title: 'Annulation impossible', desc: 'Ce rattachement n’existe plus\u00A0: il a déjà été annulé.' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(await screen.findByRole('button', { name: 'Rattacher un copropriétaire au lot 3' }))
+    expect(await compter()).toEqual(avant)
+  })
+
+  it('un encaissement arrivé entre-temps : refus dit, rien n’est retiré, l’action n’est plus proposée, le focus reste sur la ligne', async () => {
+    await installerBase({ titulaires: ['1', '2'] })
+    await personne('3')
+    const { compte } = await rattacher('3', 'L3')
+    await rendreEcran()
+    await ouvrir()
+    await act(async () => {
+      await m().ajDb.encaissements.add({ id: 'E1', coproprieteId: copro().id, compteId: compte.id } as never)
+    })
+    const avant = await compter()
+    await cliquerEtAttendre('Annuler le rattachement')
+    expect(dernierToast()).toMatchObject({ kind: 'warn', title: 'Annulation impossible', desc: 'Un encaissement porte déjà sur le compte 00003.' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await waitFor(() => expect(screen.queryByRole('button', { name: ANNULER_LOT_3 })).toBeNull())
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Corriger le lot 3' }))
+    expect(await compter()).toEqual(avant)
+  })
+
+  it('après un appel écrit sur le lot : l’action n’est pas proposée', async () => {
+    await installerBase({ titulaires: ['1', '2'] })
+    await personne('3')
+    await rattacher('3', 'L3')
+    await ecrireUnAppel()
+    await rendreEcran()
+    await patienter()
+    await patienter()
+    expect(texteDe(lignesDuTableau('Lots')[2])).toContain('Personne 3 — Copropriétaire 1/1')
+    expect(screen.queryByRole('button', { name: ANNULER_LOT_3 })).toBeNull()
   })
 })
 

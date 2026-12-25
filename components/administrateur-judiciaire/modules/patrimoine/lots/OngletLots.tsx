@@ -1,5 +1,6 @@
 'use client'
 
+import { useLayoutEffect, useRef } from 'react'
 import {
   ABSENT_DE_LA_CLE,
   QUOTE_PART_A_SAISIR,
@@ -17,7 +18,8 @@ import { libelleLot, lotDansUnePhrase } from '@/lib/administrateur-judiciaire/do
  * Onglet « Lots » de l'écran « Lots & copropriétaires » en données réelles (décision du 18/12/2026) : un lot par ligne,
  * sa quote-part des parties communes (état descriptif de division) à côté de ses tantièmes dans la clé 001 (état de
  * répartition des charges), ses copropriétaires en place et leur compte. « Rattacher un copropriétaire » n'est proposé
- * que pour un lot sans copropriétaire en place.
+ * que pour un lot sans copropriétaire en place ; « Annuler le rattachement », que si l'annulation est possible (décision
+ * du 22/12/2026, point 1043 · Q26).
  */
 
 /** Pastilles d'état d'une ligne, l'une sous l'autre. */
@@ -51,14 +53,45 @@ const STYLE_BOUTON = { margin: 3 } as const
  */
 const STYLE_ENTETE_LONG = { paddingRight: 8 } as const
 
+/**
+ * Second bouton d'une ligne : rattacher, ou annuler le rattachement. Un seul élément pour les deux : une annulation le
+ * change en « Rattacher un copropriétaire » sans lui retirer le focus. S'il disparaît en ayant le focus (lot rattaché, ou
+ * annulation devenue impossible), le focus passe au bouton voisin, « Corriger », et ne tombe pas sur la page.
+ */
+function BoutonRattachement({ texte, libelle, onClic }: Readonly<{ texte: string; libelle: string; onClic: () => void }>) {
+  const refBouton = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    const bouton = refBouton.current
+    return () => {
+      const voisin = bouton?.previousElementSibling
+      if (bouton && document.activeElement === bouton && voisin instanceof HTMLElement) voisin.focus()
+    }
+  }, [])
+  return (
+    <button ref={refBouton} type="button" className="btn ghost sm" style={STYLE_BOUTON} aria-label={libelle} onClick={onClic}>
+      {texte}
+    </button>
+  )
+}
+
 export interface OngletLotsProps {
   lignes: readonly LigneLot[]
+  /** Lots dont le rattachement, fait à cet écran, peut s'annuler. */
+  annulables: ReadonlySet<string>
   onSaisir: () => void
   onCorriger: (lotId: string) => void
   onRattacher: (lotId: string) => void
+  onAnnuler: (lotId: string) => void
 }
 
-export function OngletLots({ lignes, onSaisir, onCorriger, onRattacher }: Readonly<OngletLotsProps>) {
+export function OngletLots({ lignes, annulables, onSaisir, onCorriger, onRattacher, onAnnuler }: Readonly<OngletLotsProps>) {
+  /** Second bouton de la ligne ; null : aucun des deux n'est possible. */
+  const rattachementDe = (l: LigneLot) => {
+    const lot = lotDansUnePhrase(l.numero.trim())
+    if (l.sansCoproprietaire) return { texte: 'Rattacher un copropriétaire', libelle: `Rattacher un copropriétaire au ${lot}`, onClic: () => onRattacher(l.lotId) }
+    if (annulables.has(l.lotId)) return { texte: 'Annuler le rattachement', libelle: `Annuler le rattachement du ${lot}`, onClic: () => onAnnuler(l.lotId) }
+    return null
+  }
   return (
     <Panel
       title="Lots"
@@ -114,30 +147,23 @@ export function OngletLots({ lignes, onSaisir, onCorriger, onRattacher }: Readon
           },
           {
             h: 'Actions',
-            render: (l) => (
-              <span style={STYLE_BOUTONS}>
-                <button
-                  type="button"
-                  className="btn ghost sm"
-                  style={STYLE_BOUTON}
-                  aria-label={`Corriger le ${lotDansUnePhrase(l.numero.trim())}`}
-                  onClick={() => onCorriger(l.lotId)}
-                >
-                  Corriger
-                </button>
-                {l.sansCoproprietaire && (
+            render: (l) => {
+              const rattachement = rattachementDe(l)
+              return (
+                <span style={STYLE_BOUTONS}>
                   <button
                     type="button"
                     className="btn ghost sm"
                     style={STYLE_BOUTON}
-                    aria-label={`Rattacher un copropriétaire au ${lotDansUnePhrase(l.numero.trim())}`}
-                    onClick={() => onRattacher(l.lotId)}
+                    aria-label={`Corriger le ${lotDansUnePhrase(l.numero.trim())}`}
+                    onClick={() => onCorriger(l.lotId)}
                   >
-                    Rattacher un copropriétaire
+                    Corriger
                   </button>
-                )}
-              </span>
-            ),
+                  {rattachement && <BoutonRattachement {...rattachement} />}
+                </span>
+              )
+            },
           },
         ]}
       />

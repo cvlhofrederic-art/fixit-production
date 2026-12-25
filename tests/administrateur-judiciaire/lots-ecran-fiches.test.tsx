@@ -69,8 +69,8 @@ function racine(): HTMLElement {
   return noeud
 }
 
-function rendreOnglet(): HTMLElement[] {
-  render(<OngletLots lignes={LIGNES} onSaisir={vi.fn()} onCorriger={vi.fn()} onRattacher={vi.fn()} />, { container: racine() })
+function rendreOnglet(annulables: ReadonlySet<string> = new Set()): HTMLElement[] {
+  render(<OngletLots lignes={LIGNES} annulables={annulables} onSaisir={vi.fn()} onCorriger={vi.fn()} onRattacher={vi.fn()} onAnnuler={vi.fn()} />, { container: racine() })
   return within(screen.getByRole('table', { name: 'Lots' })).getAllByRole('row').slice(1)
 }
 
@@ -130,6 +130,17 @@ describe('fiche d’un lot sans copropriétaire : boutons de la cellule « Actio
     const seul = within(cellule(tenu, 'Actions')).getAllByRole('button')
     expect(seul.map((b) => b.textContent)).toEqual(['Corriger'])
     expect(getComputedStyle(seul[0].parentElement as HTMLElement).display).toBe('inline-block')
+  })
+
+  it('« Annuler le rattachement » prend la même place, pour un lot tenu dont le rattachement s’annule', () => {
+    // Un lot sans copropriétaire garde « Rattacher… », même si l'ancienne liste le donne encore pour annulable.
+    const [tenu, sansCoproprietaire] = rendreOnglet(new Set(['L1', 'L3']))
+    const boutons = within(cellule(tenu, 'Actions')).getAllByRole('button')
+    expect(boutons.map((b) => b.textContent)).toEqual(['Corriger', 'Annuler le rattachement'])
+    expect(boutons[1].getAttribute('aria-label')).toBe('Annuler le rattachement du lot 1')
+    expect(boutons[1].className).toBe(boutons[0].className)
+    expect(boutons[1].parentElement).toBe(boutons[0].parentElement)
+    expect(within(cellule(sansCoproprietaire, 'Actions')).getAllByRole('button').map((b) => b.textContent)).toEqual(['Corriger', 'Rattacher un copropriétaire'])
   })
 })
 
