@@ -125,6 +125,32 @@ describe('« Déconnexion » : la session est fermée, puis la page de connexion
     expect(navigations).toEqual([`replace ${CONNEXION}`])
   })
 
+  it('un second clic pendant la fermeture ne la demande pas deux fois', async () => {
+    let fermer!: (reponse: { error: null }) => void
+    simul.signOut.mockReturnValue(new Promise((resolution) => (fermer = resolution)))
+    await monterShell()
+    await act(async () => {
+      fireEvent.click(entreeDuMenu())
+      fireEvent.click(entreeDuMenu())
+    })
+    expect(simul.signOut).toHaveBeenCalledTimes(1)
+    await act(async () => fermer({ error: null }))
+    expect(navigations).toEqual([`replace ${CONNEXION}`])
+  })
+
+  it.each(['dé', 'déc', 'ex', 'conn', 'éco'])('palette, « %s » puis Entrée : la session n’est pas fermée', async (debut) => {
+    await monterShell()
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
+    fireEvent.change(rechercheDeLaPalette(), { target: { value: debut } })
+    const premier = screen.getAllByRole('option')[0]
+    expect(premier).not.toHaveTextContent('Déconnexion')
+    await act(async () => {
+      fireEvent.keyDown(rechercheDeLaPalette(), { key: 'Enter' })
+    })
+    expect(simul.signOut).not.toHaveBeenCalled()
+    expect(navigations).toEqual([])
+  })
+
   it('aucune base locale ni préférence du module n’est effacée', async () => {
     localStorage.setItem('vitfix.aj.mode.v2', 'demo')
     localStorage.setItem('vitfix.aj.role', 'Comptable')
