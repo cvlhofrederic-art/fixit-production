@@ -471,12 +471,18 @@ describe('tableau des honoraires — émoluments taxés, perçus et restant à p
     expect(etat.signalements).toEqual([expect.stringMatching(/^Rétribution ret-2 .*sans ordonnance enregistrée.*règle professionnelle 900\.2/)])
   })
 
-  it('perçu au-delà du montant fixé par ordonnance : restant négatif, signalé à vérifier', () => {
-    const etat = etatDeFinDeMission('mandat-2026', { regime: 'ap291', nbLots: 600 }, [], facturesDuMandat, [])
-    expect(etat.emoluments.Rémunération.resteAPercevoirHtCentimes).toBe(-250_000)
+  it.each([
+    ['600 lots, ni droit fixe ni ordonnance', 600, 0, /2\s500,00/],
+    // droit fixe dû sans ordonnance (D. 1967 art. 61-1-5, I) : il compte dans le montant fixé
+    ['120 lots, droit fixe sans ordonnance', 120, 150_000, /1\s000,00/],
+  ])('perçu au-delà du montant fixé (%s) : restant négatif, signalé à vérifier', (_cas, nbLots, droitFixe, exces) => {
+    const etat = etatDeFinDeMission('mandat-2026', { regime: 'ap291', nbLots }, [], facturesDuMandat, [])
+    expect(etat.emoluments.Rémunération).toMatchObject({ droitFixeHtCentimes: droitFixe, resteAPercevoirHtCentimes: droitFixe - 250_000 })
     expect(etat.signalements).toEqual([
-      expect.stringMatching(/^Rémunération : perçu au-delà du montant fixé par ordonnance \(2\s500,00\s€ HT\), à vérifier/),
-      expect.stringMatching(/^Frais : perçu au-delà du montant fixé par ordonnance \(100,00\s€ HT\), à vérifier/),
+      expect.stringMatching(
+        new RegExp(`^Rémunération : perçu au-delà du montant fixé, droit fixe et ordonnances compris \\(${exces.source}\\s€ HT\\), à vérifier\\.$`),
+      ),
+      expect.stringMatching(/^Frais : perçu au-delà du montant fixé, droit fixe et ordonnances compris \(100,00\s€ HT\), à vérifier\.$/),
     ])
   })
 
