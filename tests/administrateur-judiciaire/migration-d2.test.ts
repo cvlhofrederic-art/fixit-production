@@ -459,7 +459,7 @@ describe('lot déjà rattaché à l’écran Lots : la fiche est écartée', () 
     )
     expect(plan.ecartees).toEqual([{ coproprietaireId: 'P1', motif: MOTIF_LOT_DEJA_RATTACHE }])
     expect(MOTIF_LOT_DEJA_RATTACHE).toBe(
-      'Lot déjà rattaché à un copropriétaire à l’écran « Lots & copropriétaires » : fiche non reprise (elle ouvrirait un second compte pour ce lot), à rapprocher de ce copropriétaire.',
+      'Lot déjà rattaché à un copropriétaire à l’écran «\u00A0Lots & copropriétaires\u00A0»\u00A0: fiche non reprise (elle ouvrirait un second compte pour ce lot), à rapprocher de ce copropriétaire.',
     )
     expect(plan.aCreer.map((l) => [l.coproprietaireId, l.compte.serie])).toEqual([['P2', '00004']])
     expect(plan.lotsARegulariser).toEqual([])

@@ -135,7 +135,7 @@ describe('validerNouvelleCle', () => {
   })
 
   it('refuse un code déjà pris', () => {
-    expect(() => validerNouvelleCle({ ...SAISIE, code: '001' }, CTX)).toThrow('La clé « 001 » existe déjà dans ce syndicat.')
+    expect(() => validerNouvelleCle({ ...SAISIE, code: '001' }, CTX)).toThrow('La clé «\u00A0001\u00A0» existe déjà dans ce syndicat.')
   })
 
   it.each(['12', '0012', 'A01', ''])('refuse un code mal formé (« %s »)', (code) => {
@@ -330,15 +330,15 @@ describe('anomaliesClesDeLAppel : ce qui bloque l’écriture d’un appel', () 
 
   it('clé 001 libre sans tous les lots du syndicat : refus, lots nommés', () => {
     const sansLot3 = { ...CLE, lots: CLE.lots.slice(0, 2), totalTantiemes: 800 }
-    expect(appel([sansLot3])).toEqual(['Clé 001 : lot 3 absent de la clé ; sa part serait appelée aux autres lots. L’ajouter à la clé dans « Lots & copropriétaires ».'])
+    expect(appel([sansLot3])).toEqual(['Clé 001\u00A0: lot 3 absent de la clé\u00A0; sa part serait appelée aux autres lots. L’ajouter à la clé dans «\u00A0Lots & copropriétaires\u00A0».'])
     const seulLot2 = { ...CLE, lots: [CLE.lots[1]], totalTantiemes: 350 }
-    expect(appel([seulLot2])).toEqual(['Clé 001 : lot 1, lot 3 absents de la clé ; leur part serait appelée aux autres lots. Les ajouter à la clé dans « Lots & copropriétaires ».'])
+    expect(appel([seulLot2])).toEqual(['Clé 001\u00A0: lot 1, lot 3 absents de la clé\u00A0; leur part serait appelée aux autres lots. Les ajouter à la clé dans «\u00A0Lots & copropriétaires\u00A0».'])
   })
 
   it('total différent de la base déclarée : refus, pour toute clé', () => {
     const speciale = { ...CLE, id: 'K2', code: '002', lots: CLE.lots.slice(0, 2), totalTantiemes: 800, baseDeclaree: 1000 }
     expect(appel([speciale], [prevue({ cleId: 'K2' })])).toEqual([
-      'Clé 002 : ses lots totalisent 800 tantièmes pour une base déclarée de 1\u00A0000 ; l’appel serait réparti sur 800. Corriger la clé ou sa base déclarée dans « Lots & copropriétaires ».',
+      'Clé 002\u00A0: ses lots totalisent 800 tantièmes pour une base déclarée de 1\u00A0000\u00A0; l’appel serait réparti sur 800. Corriger la clé ou sa base déclarée dans «\u00A0Lots & copropriétaires\u00A0».',
     ])
   })
 
@@ -362,27 +362,27 @@ describe('anomaliesClesDeLAppel : ce qui bloque l’écriture d’un appel', () 
 })
 
 describe('phraseEcartsApresImport : les trois cas sont nommés à part', () => {
-  const FIN = ' À voir dans « Lots & copropriétaires ».'
+  const FIN = ' À voir dans «\u00A0Lots & copropriétaires\u00A0».'
   const different = { lotId: 'L1', numero: '1', quotePart: 440, dansLaCle: 450 }
   const absentDeLaCle = { lotId: 'L4', numero: '4', quotePart: 10, dansLaCle: null }
   const horsListe = { lotId: 'L3', numero: null, quotePart: null, dansLaCle: 200 }
 
   it('quote-part différente seule, au singulier et au pluriel', () => {
-    expect(phraseEcartsApresImport([different])).toBe(`Clé 001, non modifiée par l’import : 1 lot dont la quote-part diffère de la clé.${FIN}`)
-    expect(phraseEcartsApresImport([different, { ...different, lotId: 'L2' }])).toBe(`Clé 001, non modifiée par l’import : 2 lots dont la quote-part diffère de la clé.${FIN}`)
+    expect(phraseEcartsApresImport([different])).toBe(`Clé 001, non modifiée par l’import\u00A0: 1 lot dont la quote-part diffère de la clé.${FIN}`)
+    expect(phraseEcartsApresImport([different, { ...different, lotId: 'L2' }])).toBe(`Clé 001, non modifiée par l’import\u00A0: 2 lots dont la quote-part diffère de la clé.${FIN}`)
   })
 
   it('un lot absent de la clé n’est pas annoncé comme une différence de quote-part', () => {
     expect(phraseEcartsApresImport([different, absentDeLaCle])).toBe(
-      `Clé 001, non modifiée par l’import : 1 lot dont la quote-part diffère de la clé ; 1 lot absent de la clé (il n’est pas appelé sur cette clé).${FIN}`,
+      `Clé 001, non modifiée par l’import\u00A0: 1 lot dont la quote-part diffère de la clé\u00A0; 1 lot absent de la clé (il n’est pas appelé sur cette clé).${FIN}`,
     )
     expect(phraseEcartsApresImport([absentDeLaCle, { ...absentDeLaCle, lotId: 'L5' }])).toBe(
-      `Clé 001, non modifiée par l’import : 2 lots absents de la clé (ils ne sont pas appelés sur cette clé).${FIN}`,
+      `Clé 001, non modifiée par l’import\u00A0: 2 lots absents de la clé (ils ne sont pas appelés sur cette clé).${FIN}`,
     )
   })
 
   it('lot de la clé absent de la liste des lots', () => {
-    expect(phraseEcartsApresImport([horsListe])).toBe(`Clé 001, non modifiée par l’import : 1 lot de la clé absent de la liste des lots.${FIN}`)
+    expect(phraseEcartsApresImport([horsListe])).toBe(`Clé 001, non modifiée par l’import\u00A0: 1 lot de la clé absent de la liste des lots.${FIN}`)
   })
 })
 

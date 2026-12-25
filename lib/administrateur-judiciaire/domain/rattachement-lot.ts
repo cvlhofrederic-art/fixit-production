@@ -25,12 +25,14 @@ import type { LotLu } from '@/lib/administrateur-judiciaire/domain/saisie-lots'
  * garde, jamais redonnées).
  *
  * Refus, rien n'est planifié : date d'entrée invalide, ou postérieure au jour de la saisie (relecture du 19/12/2026 : la
- * position serait « En place » sans l'être ce jour, le lot resterait « sans copropriétaire » et aucun écran ne corrige
- * ni n'annule un rattachement) ; lot qui a déjà une position de copropriété non sortie à cette
- * date (indivision, démembrement et vente ne se saisissent pas ici) ; ancienne fiche du lot pas encore reprise (la reprise
- * créerait un second compte) ; date d'entrée antérieure ou égale à l'exigibilité d'un appel déjà écrit sur une clé qui
+ * position serait « En place » sans l'être ce jour et le lot resterait « sans copropriétaire ») ; lot qui a déjà une
+ * position de copropriété non sortie à cette date (indivision, démembrement et vente ne se saisissent pas ici) ;
+ * ancienne fiche du lot pas encore reprise (la reprise créerait un second compte) ; date d'entrée antérieure ou égale à l'exigibilité d'un appel déjà écrit sur une clé qui
  * contient le lot (la répartition relue de cet appel changerait : compte en écart, postes-comptes.ts) ; série illisible
  * dans le syndicat ou plus de série libre, quand un compte est à créer.
+ *
+ * Un rattachement ne se corrige pas ; fait par erreur, il s'annule à l'écran tant que rien ne s'appuie dessus
+ * (annulation-rattachement.ts, décision du 22/12/2026).
  */
 
 export interface EntreeRattachement {
@@ -62,9 +64,23 @@ export interface PlanRattachement {
 
 /** Refus tant qu'une ancienne fiche du lot n'est pas reprise (la reprise créerait un second compte pour ce lot). */
 export const MESSAGE_FICHE_NON_REPRISE =
-  'Une ancienne fiche de ce lot n’est pas encore reprise : reprendre les fiches d’abord (la reprise créerait un second compte pour ce lot).'
+  'Une ancienne fiche de ce lot n’est pas encore reprise\u00A0: reprendre les fiches d’abord (la reprise créerait un second compte pour ce lot).'
 
-const SERIE_ILLISIBLE = 'Série illisible sur un compte copropriétaire du syndicat : à corriger avant de rattacher un copropriétaire.'
+/** Refus d'un lot qui a déjà un copropriétaire, dit par la fenêtre avant toute date. */
+export const MESSAGE_LOT_DEJA_PRIS =
+  'Ce lot a déjà un copropriétaire\u00A0: indivision, démembrement et vente ne se saisissent pas encore ici.'
+
+/** Refus d'un lot qui a déjà un copropriétaire à la date d'entrée. */
+export const MESSAGE_LOT_DEJA_TENU =
+  'Ce lot a déjà un copropriétaire en place à cette date\u00A0: indivision, démembrement et vente ne se saisissent pas encore ici.'
+
+/** Refus d'une date d'entrée postérieure au jour, que la fenêtre dit dès la saisie ; null : pas de refus à ce titre. */
+export const refusDateAVenir = (dateEntree: string, aujourdhui: string): string | null =>
+  dateEntree > aujourdhui
+    ? `Date d’entrée postérieure à ce jour (${dateIsoVersFr(aujourdhui)})\u00A0: un copropriétaire à venir ne se rattache pas encore ici. Vérifier la date saisie.`
+    : null
+
+const SERIE_ILLISIBLE = 'Série illisible sur un compte copropriétaire du syndicat\u00A0: à corriger avant de rattacher un copropriétaire.'
 const SERIE_EPUISEE = 'Plus de numéro de série libre pour un compte de ce syndicat.'
 
 /** Position de copropriété pas encore sortie à la date (en place, ou à venir). */
@@ -104,12 +120,9 @@ export function serieDuCompteACreer(seriesPrises: ReadonlySet<string> | 'illisib
 export function planifierRattachement(entree: EntreeRattachement): PlanRattachement {
   const { lot, identite, dateEntree } = entree
   if (!estDateIsoValide(dateEntree)) throw new Error('Date d’entrée attendue.')
-  if (dateEntree > entree.aujourdhui)
-    throw new Error(
-      `Date d’entrée postérieure à ce jour (${dateIsoVersFr(entree.aujourdhui)}) : un copropriétaire à venir ne se rattache pas encore ici. Vérifier la date saisie.`,
-    )
-  if (entree.positions.some((p) => tientLeLot(p, lot.id, dateEntree)))
-    throw new Error('Ce lot a déjà un copropriétaire en place à cette date : indivision, démembrement et vente ne se saisissent pas encore ici.')
+  const refusDate = refusDateAVenir(dateEntree, entree.aujourdhui)
+  if (refusDate) throw new Error(refusDate)
+  if (entree.positions.some((p) => tientLeLot(p, lot.id, dateEntree))) throw new Error(MESSAGE_LOT_DEJA_TENU)
   if (entree.fichesNonReprises > 0) throw new Error(MESSAGE_FICHE_NON_REPRISE)
   const clesDuLot = new Set(entree.cles.filter((c) => c.lots.some((l) => l.lotId === lot.id)).map((c) => c.id))
   const ecrites = entree.echeances
@@ -117,7 +130,7 @@ export function planifierRattachement(entree: EntreeRattachement): PlanRattachem
     .sort((a, b) => b.exigibilite.localeCompare(a.exigibilite))
   if (ecrites.length > 0)
     throw new Error(
-      `Un appel déjà écrit, exigible le ${dateIsoVersFr(ecrites[0].exigibilite)}, porte sur ce lot : une entrée à cette date ou avant changerait sa répartition. Choisir une date d’entrée postérieure.`,
+      `Un appel déjà écrit, exigible le ${dateIsoVersFr(ecrites[0].exigibilite)}, porte sur ce lot\u00A0: une entrée à cette date ou avant changerait sa répartition. Choisir une date d’entrée postérieure.`,
     )
   const existant = compteDejaTenu(identite.id, lot.id, entree.positions, entree.comptes)
   const compte = existant

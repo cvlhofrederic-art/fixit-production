@@ -262,6 +262,41 @@ Tests : `tests/lib/syndic-ordres-module-judiciaire.test.ts`, `tests/api/syndic-m
 `tests/api/pro-messagerie-ordre-module.test.ts`, `tests/lib/scheduler-sauvegarde-hors-module.test.ts`, ajouts dans
 `tests/api/copro-espace.test.ts`, `tests/lib/syndic-livraison-mission.test.ts`, `tests/api/syndic-demandes-valider.test.ts`.
 
+## Lots & copropriétaires : annuler un rattachement (décision du 22/12/2026)
+
+En données réelles, l'écran « Lots & copropriétaires » rattache un lot sans copropriétaire à une personne enregistrée : une
+position, sur le compte que la personne tient déjà seule dans le syndicat ou sur un compte créé
+(`domain/rattachement-lot.ts`, `db/lots.ts`). Fait par erreur, ce rattachement s'annule sur la ligne du lot
+(`domain/annulation-rattachement.ts`, `annulerRattachement`) :
+
+- **Retiré** : la position ; le compte, seulement si ce rattachement l'a créé et qu'aucune autre position ne le porte. La
+  personne reste toujours, un compte repris aussi.
+- **Annulable** : seulement une position marquée `rattachement: { compteCree }` à sa création. Champ facultatif et non
+  indexé, comme `baseDeclaree` : pas de nouvelle version de la base, et l'export le garde. Une position de la reprise des
+  fiches, ou rattachée avant cette marque, ne s'annule pas.
+- **Trace** : le journal d'activité garde la création et le retrait des deux lignes ; la série du compte retiré n'est
+  jamais redonnée.
+- **Une transaction** relit toutes les tables, puis refuse ou retire. Le rattachement est désigné par sa position : un
+  second onglet est refusé. L'écran ne propose l'action que si la même lecture l'accepte (`lireAnnulationsPossibles`).
+
+Refus dès qu'une donnée a pu s'appuyer sur la position ou sur son compte. Ce qui les référence dans la base locale :
+
+| Donnée | Lien | Refus |
+|---|---|---|
+| `echeancesAppel` | aucun identifiant : appel écrit (`traitementId`), clé qui contient le lot, exigible le jour de l'entrée ou après | oui, même annulé depuis |
+| `traitements` | série du compte, 3e segment du numéro (`segment.450xx.série.0`) | oui |
+| `encaissements` | `compteId` | oui |
+| `comptesCoproprietaires.reprise` | solde de l'ancienne fiche, s'il n'est pas nul | oui |
+| `impayes`, `ecritures` | ancienne fiche du compte (`coproprietaireId`, compte `450-<fiche>`) | oui |
+| `courriers` | `personneId`, dans le syndicat ou sans syndicat | oui |
+| `documents`, `sinistres`, `procurations`, `presences`, toute autre table | identifiant de la position, du compte, de l'ancienne fiche ou de la personne, à toute profondeur | oui |
+| `positions` | autre position sur le même compte | non : le compte reste |
+| `identites`, `coproprietaires`, `activityLog` | personne, ancienne fiche, historique | non : gardés |
+
+Une table ajoutée à la base est couverte sans rien écrire (`citationsDesTables` les parcourt toutes), sauf si elle nomme
+un compte par sa série, comme `traitements` : ajouter alors son contrôle. Tests : `rattachement-annulation.test.ts`,
+`lots-annulation-db.test.ts`, `lots-ecran-reel.test.tsx`, `sauvegarde-base.test.ts`.
+
 ## Isolement (« ne pas mélanger »)
 
 Tout le code vit sous quatre racines et n'importe rien du logiciel Syndic :

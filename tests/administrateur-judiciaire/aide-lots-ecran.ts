@@ -27,6 +27,7 @@ interface Modules {
   ajDb: typeof import('@/lib/administrateur-judiciaire/db/schema').ajDb
   viderBaseLocale: () => Promise<void>
   appelsDb: typeof import('@/lib/administrateur-judiciaire/db/appels-de-fonds')
+  lotsDb: typeof import('@/lib/administrateur-judiciaire/db/lots')
   repos: typeof import('@/lib/administrateur-judiciaire/db/repositories')
   d2: typeof import('@/lib/administrateur-judiciaire/domain/identites-positions')
   mode: typeof import('@/lib/administrateur-judiciaire/mode')
@@ -46,7 +47,7 @@ export async function chargerModules(modeVoulu: 'reel' | 'demo' = 'reel'): Promi
   if (modeVoulu === 'reel') localStorage.setItem(CLE_STOCKAGE_MODE, 'reel')
   else localStorage.removeItem(CLE_STOCKAGE_MODE)
   vi.resetModules()
-  const [ecran, toast, store, selection, schema, reset, appelsDb, repos, d2, mode] = await Promise.all([
+  const [ecran, toast, store, selection, schema, reset, appelsDb, lotsDb, repos, d2, mode] = await Promise.all([
     import('@/components/administrateur-judiciaire/modules/patrimoine/LotsCoproprietairesModule'),
     import('@/components/administrateur-judiciaire/ui/toast'),
     import('@/lib/administrateur-judiciaire/db/donnees-store'),
@@ -54,6 +55,7 @@ export async function chargerModules(modeVoulu: 'reel' | 'demo' = 'reel'): Promi
     import('@/lib/administrateur-judiciaire/db/schema'),
     import('@/lib/administrateur-judiciaire/db/reset'),
     import('@/lib/administrateur-judiciaire/db/appels-de-fonds'),
+    import('@/lib/administrateur-judiciaire/db/lots'),
     import('@/lib/administrateur-judiciaire/db/repositories'),
     import('@/lib/administrateur-judiciaire/domain/identites-positions'),
     import('@/lib/administrateur-judiciaire/mode'),
@@ -68,6 +70,7 @@ export async function chargerModules(modeVoulu: 'reel' | 'demo' = 'reel'): Promi
     ajDb: schema.ajDb,
     viderBaseLocale: reset.viderBaseLocale,
     appelsDb,
+    lotsDb,
     repos,
     d2,
     mode,
@@ -176,9 +179,13 @@ export async function compter(): Promise<Record<string, number>> {
   }
 }
 
-/** Laisse s'écouler un délai réel (fake-indexeddb planifie ses requêtes hors des microtâches). */
+/**
+ * Laisse la base simulée répondre. fake-indexeddb avance d'un cran par setImmediate : on compte des tours (20 suffisent),
+ * car un délai seul devient trop court quand la machine est chargée. Le délai réel reste, pour les minuteries de l'écran.
+ */
 export const patienter = () =>
   act(async () => {
+    for (let tour = 0; tour < 200; tour++) await new Promise((resoudre) => setImmediate(resoudre))
     await new Promise((resoudre) => setTimeout(resoudre, 30))
   })
 

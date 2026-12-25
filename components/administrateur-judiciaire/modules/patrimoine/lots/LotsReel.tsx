@@ -1,8 +1,9 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { RepriseFiches } from '@/components/administrateur-judiciaire/modules/finances/appels/RepriseFiches'
 import { reprendreFiches } from '@/components/administrateur-judiciaire/modules/finances/appels/reprise-fiches'
+import { AnnulationRattachementModal } from '@/components/administrateur-judiciaire/modules/patrimoine/lots/AnnulationRattachementModal'
 import { CleFormModal } from '@/components/administrateur-judiciaire/modules/patrimoine/lots/CleFormModal'
 import { LotFormModal } from '@/components/administrateur-judiciaire/modules/patrimoine/lots/LotFormModal'
 import {
@@ -16,7 +17,7 @@ import {
 } from '@/components/administrateur-judiciaire/modules/patrimoine/lots/lots-vue'
 import { OngletCles } from '@/components/administrateur-judiciaire/modules/patrimoine/lots/OngletCles'
 import { OngletLots } from '@/components/administrateur-judiciaire/modules/patrimoine/lots/OngletLots'
-import { RattachementModal } from '@/components/administrateur-judiciaire/modules/patrimoine/lots/RattachementModal'
+import { RattachementModal, nomDe } from '@/components/administrateur-judiciaire/modules/patrimoine/lots/RattachementModal'
 import { naviguerVers } from '@/components/administrateur-judiciaire/shell/navigation'
 import { Alert } from '@/components/administrateur-judiciaire/ui/Alert'
 import { EmptyState } from '@/components/administrateur-judiciaire/ui/EmptyState'
@@ -26,7 +27,15 @@ import { PageHead } from '@/components/administrateur-judiciaire/ui/PageHead'
 import { Panel } from '@/components/administrateur-judiciaire/ui/Panel'
 import { Tabs } from '@/components/administrateur-judiciaire/ui/Tabs'
 import { useToast } from '@/components/administrateur-judiciaire/ui/toast'
-import { enregistrerCle, enregistrerLot, rattacherCoproprietaire, type SaisieRattachement } from '@/lib/administrateur-judiciaire/db/lots'
+import {
+  annulerRattachement,
+  enregistrerCle,
+  enregistrerLot,
+  lireAnnulationsPossibles,
+  rattacherCoproprietaire,
+  type RattachementAnnulable,
+  type SaisieRattachement,
+} from '@/lib/administrateur-judiciaire/db/lots'
 import { useAppelsDeFonds } from '@/lib/administrateur-judiciaire/db/use-appels-de-fonds'
 import { useDonneesLocales } from '@/lib/administrateur-judiciaire/db/hooks'
 import type { CoproprieteVue } from '@/lib/administrateur-judiciaire/domain/coproprietes'
@@ -40,16 +49,25 @@ import { useCodeCoproCourant } from '@/lib/administrateur-judiciaire/selection'
 /**
  * Écran « Lots & copropriétaires » en données réelles (décision du 18/12/2026) : lots du syndicat choisi en haut de page,
  * contrôles signalés (jamais corrigés d'office), clés de répartition et leur verrou, rattachement minimal d'un lot à un
- * copropriétaire, bandeau de reprise des fiches commun avec l'écran « Appels de fonds ». Tables lues comme pour cet écran
- * (db/appels-de-fonds.lireDonneesAppels) ; écritures dans db/lots.ts, chacune confirmée ou refusée par un message, puis
- * la base est relue. Le registre de démonstration (fiche du compte, locataire, soldes, export) n'a pas de données
- * réelles : il n'est pas affiché ici (écart). Mutation, indivision, démembrement, fiche de la personne : à brancher.
+ * copropriétaire et son annulation, bandeau de reprise des fiches commun avec l'écran « Appels de fonds ». Tables lues
+ * comme pour cet écran (db/appels-de-fonds.lireDonneesAppels) ; écritures dans db/lots.ts, chacune confirmée ou refusée
+ * par un message, puis la base est relue. Le registre de démonstration (fiche du compte, locataire, soldes, export) n'a
+ * pas de données réelles : il n'est pas affiché ici (écart). Mutation, indivision, démembrement, fiche de la personne : à
+ * brancher.
  */
 
 const messageErreur = (erreur: unknown): string => (erreur instanceof Error ? erreur.message : String(erreur))
 const pluriel = (n: number, mot: string): string => `${n} ${mot}${n > 1 ? 's' : ''}`
 
-const INDICATEURS_VIDES: IndicateursLots = { lots: 0, lotsSaisisSurLaFiche: 0, quotesParts: '—', sansCoproprietaire: 0, cles: 0, clesVerrouillees: 0 }
+const INDICATEURS_VIDES: IndicateursLots = {
+  lots: 0,
+  lotsSaisisSurLaFiche: 0,
+  quotesParts: '—',
+  quotesPartsEnEcart: false,
+  sansCoproprietaire: 0,
+  cles: 0,
+  clesVerrouillees: 0,
+}
 
 function EnTeteLots({ indicateurs }: Readonly<{ indicateurs: IndicateursLots }>) {
   const { clesVerrouillees } = indicateurs
@@ -68,7 +86,8 @@ function EnTeteLots({ indicateurs }: Readonly<{ indicateurs: IndicateursLots }>)
             lbl: 'Lots enregistrés',
             sub: `${pluriel(indicateurs.lotsSaisisSurLaFiche, 'saisi')} sur la fiche de la copropriété`,
           },
-          { icon: 'chart', num: indicateurs.quotesParts, lbl: 'Quotes-parts des parties communes', accent: 'gold' },
+          // Ambre, comme l'alerte qui l'explique ; la rouille reste à ce qui bloque l'appel (décision du 22/12/2026).
+          { icon: 'chart', num: indicateurs.quotesParts, lbl: 'Quotes-parts des parties communes', accent: indicateurs.quotesPartsEnEcart ? 'amber' : 'gold' },
           { icon: 'users', num: formatNombre(indicateurs.sansCoproprietaire), lbl: 'Lots sans copropriétaire', accent: indicateurs.sansCoproprietaire > 0 ? 'rust' : 'sage' },
           {
             icon: 'key',
@@ -82,8 +101,13 @@ function EnTeteLots({ indicateurs }: Readonly<{ indicateurs: IndicateursLots }>)
   )
 }
 
-/** Fenêtre ouverte : saisie ou correction d'un lot, d'une clé, ou rattachement d'un lot. */
-type Fenetre = { type: 'lot'; id: string | null } | { type: 'cle'; id: string | null } | { type: 'rattachement'; lotId: string } | null
+/** Fenêtre ouverte : saisie ou correction d'un lot, d'une clé, rattachement d'un lot ou son annulation. */
+type Fenetre =
+  | { type: 'lot'; id: string | null }
+  | { type: 'cle'; id: string | null }
+  | { type: 'rattachement'; lotId: string }
+  | { type: 'annulation'; rattachement: RattachementAnnulable }
+  | null
 
 interface Succes {
   title: string
@@ -97,8 +121,26 @@ function LotsDuSyndicat({ copro }: Readonly<{ copro: CoproprieteVue }>) {
   const lus = useAppelsDeFonds(copro.id, copro.mandatId, (message) => push({ kind: 'warn', title: 'Lots illisibles', desc: message }))
   const [onglet, setOnglet] = useState('lots')
   const [fenetre, setFenetre] = useState<Fenetre>(null)
+  const [annulables, setAnnulables] = useState<readonly RattachementAnnulable[]>([])
   const lues = lus.donnees
   const donnees: DonneesLots | null = lues
+
+  // Relu après chaque lecture de l'écran. La liste précédente reste affichée entre-temps : l'écriture refait le contrôle.
+  useEffect(() => {
+    if (!lues) return
+    let abandonnee = false
+    lireAnnulationsPossibles(copro.id).then(
+      (possibles) => {
+        if (!abandonnee) setAnnulables(possibles)
+      },
+      (erreur: unknown) => {
+        if (!abandonnee) push({ kind: 'warn', title: 'Lots illisibles', desc: messageErreur(erreur) })
+      },
+    )
+    return () => {
+      abandonnee = true
+    }
+  }, [lues, copro.id, push])
 
   /** Chaque écriture est confirmée ou refusée par un message ; après un succès, la base est relue. */
   const lancer = async (refus: string, ecrire: () => Promise<Succes>): Promise<boolean> => {
@@ -121,31 +163,63 @@ function LotsDuSyndicat({ copro }: Readonly<{ copro: CoproprieteVue }>) {
     fermerSiReussi(
       lancer('Lot non enregistré', async () => {
         const lot = await enregistrerLot(copro.id, saisie, { id })
-        return { title: 'Lot enregistré', desc: `${libelleLot(lot.numero)} : ${formatTantiemes(lot.tantiemes)}.` }
+        return { title: 'Lot enregistré', desc: `${libelleLot(lot.numero)}\u00A0: ${formatTantiemes(lot.tantiemes)}.` }
       }),
     )
   const enregistrerLaCle = (id: string | null, saisie: SaisieCle) =>
     fermerSiReussi(
       lancer('Clé non enregistrée', async () => {
         const cle = await enregistrerCle(copro.id, saisie, { id })
-        return { title: 'Clé enregistrée', desc: `Clé ${cle.code} « ${cle.libelle} » : ${pluriel(cle.lots.length, 'lot')}, ${formatNombre(cle.totalTantiemes)} tantièmes.` }
+        return { title: 'Clé enregistrée', desc: `Clé ${cle.code} «\u00A0${cle.libelle}\u00A0»\u00A0: ${pluriel(cle.lots.length, 'lot')}, ${formatNombre(cle.totalTantiemes)} tantièmes.` }
       }),
     )
-  const rattacher = (numero: string, saisie: SaisieRattachement, nom: string) =>
-    fermerSiReussi(
+  const rattacher = async (numero: string, saisie: SaisieRattachement, nom: string) => {
+    const reussi = await fermerSiReussi(
       lancer('Rattachement impossible', async () => {
         const { compte, compteCree } = await rattacherCoproprietaire(copro.id, saisie, { aujourdhui: AUJOURDHUI_ISO })
         return {
           title: 'Copropriétaire rattaché',
-          desc: `${nom}, ${lotDansUnePhrase(numero.trim())}, à compter du ${dateIsoVersFr(saisie.dateEntree)} ; compte ${compte.serie} ${compteCree ? 'créé' : 'repris'}.`,
+          desc: `${nom}, ${lotDansUnePhrase(numero.trim())}, à compter du ${dateIsoVersFr(saisie.dateEntree)}\u00A0; compte ${compte.serie} ${compteCree ? 'créé' : 'repris'}.`,
         }
       }),
     )
+    // Refus possible pour ce qu'un autre onglet a écrit depuis la lecture : l'écran relit et le montre (décision du 22/12/2026).
+    if (!reussi) lus.relire()
+    return reussi
+  }
+
+  const annulerLeRattachement = async (rattachement: RattachementAnnulable, numero: string, nom: string) => {
+    const reussi = await lancer('Annulation impossible', async () => {
+      const { compte, compteRetire } = await annulerRattachement(copro.id, rattachement.positionId)
+      return { title: 'Rattachement annulé', desc: `${nom}, ${lotDansUnePhrase(numero.trim())}\u00A0; compte ${compte.serie} ${compteRetire ? 'retiré' : 'conservé'}.` }
+    })
+    // Refus : la base a changé depuis la lecture ; la fenêtre se ferme, l'écran relit et ne propose plus l'annulation.
+    setFenetre(null)
+    if (!reussi) lus.relire()
+  }
 
   const lotDe = (id: string | null) => donnees?.lots.find((l) => l.id === id) ?? null
   const cleDe = (id: string | null) => donnees?.cles.find((c) => c.id === id) ?? null
   const lotARattacher = fenetre?.type === 'rattachement' ? lotDe(fenetre.lotId) : null
   const cleOuverte = fenetre?.type === 'cle' ? cleDe(fenetre.id) : null
+  const demanderAnnulation = (lotId: string) => {
+    const rattachement = annulables.find((a) => a.lotId === lotId)
+    if (rattachement) setFenetre({ type: 'annulation', rattachement })
+  }
+  const fenetreAnnulation = (rattachement: RattachementAnnulable) => {
+    const numero = lotDe(rattachement.lotId)?.numero ?? ''
+    const personne = donnees?.identites.find((i) => i.id === rattachement.identiteId)
+    const nom = personne ? nomDe(personne) : ''
+    return (
+      <AnnulationRattachementModal
+        rattachement={rattachement}
+        numero={numero}
+        nom={nom}
+        onClose={() => setFenetre(null)}
+        onAnnuler={() => annulerLeRattachement(rattachement, numero, nom)}
+      />
+    )
+  }
 
   return (
     <>
@@ -157,7 +231,7 @@ function LotsDuSyndicat({ copro }: Readonly<{ copro: CoproprieteVue }>) {
       )}
       {lus.erreur && (
         <Panel title="Lots" icon="building">
-          <p className="muted" style={{ margin: 0, fontSize: 13 }}>{`Données illisibles : ${lus.erreur}`}</p>
+          <p className="muted" style={{ margin: 0, fontSize: 13 }}>{`Données illisibles\u00A0: ${lus.erreur}`}</p>
         </Panel>
       )}
       {donnees && lues && (
@@ -186,7 +260,7 @@ function LotsDuSyndicat({ copro }: Readonly<{ copro: CoproprieteVue }>) {
               <EmptyState
                 icon="building"
                 title="Aucun lot enregistré"
-                desc="L’import de la liste des copropriétaires, à l’écran « Reprise judiciaire », crée les lots ; un lot se saisit aussi ici."
+                desc={'L’import de la liste des copropriétaires, à l’écran «\u00A0Reprise judiciaire\u00A0», crée les lots\u00A0; un lot se saisit aussi ici.'}
                 action={
                   <span style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
                     <button type="button" className="btn ghost" onClick={() => naviguerVers('reprise')}>
@@ -205,9 +279,11 @@ function LotsDuSyndicat({ copro }: Readonly<{ copro: CoproprieteVue }>) {
           {onglet === 'lots' && donnees.lots.length > 0 && (
             <OngletLots
               lignes={lignesLots(donnees, AUJOURDHUI_ISO)}
+              annulables={new Set(annulables.map((a) => a.lotId))}
               onSaisir={() => setFenetre({ type: 'lot', id: null })}
               onCorriger={(id) => setFenetre({ type: 'lot', id })}
               onRattacher={(lotId) => setFenetre({ type: 'rattachement', lotId })}
+              onAnnuler={demanderAnnulation}
             />
           )}
           {onglet === 'cles' && (
@@ -241,6 +317,7 @@ function LotsDuSyndicat({ copro }: Readonly<{ copro: CoproprieteVue }>) {
               onRattacher={(saisie, nom) => rattacher(lotARattacher.numero, saisie, nom)}
             />
           )}
+          {fenetre?.type === 'annulation' && fenetreAnnulation(fenetre.rattachement)}
         </>
       )}
     </>

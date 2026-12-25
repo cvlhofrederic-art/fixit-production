@@ -12,8 +12,8 @@ export interface PanelProps {
   flush?: boolean
   /**
    * Sur téléphone, contenu de droite renvoyé sous le titre quand celui-ci manquerait de place (classe
-   * vfx-entete-a-la-ligne, aj-correctifs.css). Réservé aux en-têtes que visent les décisions du 22/11/2026, du 26/11/2026
-   * et du 28/11/2026 (« Échéances prioritaires » et « Rapprochement »), liste gardée par
+   * vfx-entete-a-la-ligne, aj-correctifs.css). Réservé aux en-têtes que visent les décisions du 22/11/2026, du 26/11/2026,
+   * du 28/11/2026 (« Échéances prioritaires » et « Rapprochement ») et du 22/12/2026 (onglets de « Lots & copropriétaires »), liste gardée par
    * tests/administrateur-judiciaire/correctifs-entetes-affichage.test.tsx.
    */
   controlesALaLigne?: boolean

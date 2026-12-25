@@ -232,8 +232,8 @@ describe('anomalies : écriture bloquée', () => {
     const partielle = { ...cleGenerale, lots: cleGenerale.lots.slice(0, 2), totalTantiemes: cleGenerale.lots.slice(0, 2).reduce((s, l) => s + l.tantiemes, 0), baseDeclaree: cleGenerale.totalTantiemes }
     const vue = vueAvisAppel(donnees({ cles: [partielle] }), contexte())
     expect(vue.anomalies).toHaveLength(2)
-    expect(vue.anomalies[0]).toMatch(/^Clé 001 : ses lots totalisent .* pour une base déclarée de /)
-    expect(vue.anomalies[1]).toMatch(/^Clé 001 : .* absent de la clé ; sa part serait appelée aux autres lots\./)
+    expect(vue.anomalies[0]).toMatch(/^Clé 001\u00A0: ses lots totalisent .* pour une base déclarée de /)
+    expect(vue.anomalies[1]).toMatch(/^Clé 001\u00A0: .* absent de la clé\u00A0; sa part serait appelée aux autres lots\./)
     expect(vue.ecriture).toBeNull()
     expect(vue.blocage).toBe("Appel non écrit : 2 anomalies de répartition à lever d'abord.")
   })

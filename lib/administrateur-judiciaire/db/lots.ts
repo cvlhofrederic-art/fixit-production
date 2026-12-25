@@ -14,9 +14,19 @@ import {
   type Lot,
   type PositionEnregistree,
 } from '@/lib/administrateur-judiciaire/db/schema'
+import {
+  MESSAGE_RATTACHEMENT_ABSENT,
+  citationsDesTables,
+  identifiantsSuivis,
+  planifierAnnulation,
+  refusAnnulation,
+  type EntreeAnnulation,
+} from '@/lib/administrateur-judiciaire/domain/annulation-rattachement'
+import { estQualiteCopropriete } from '@/lib/administrateur-judiciaire/domain/identites-positions'
 import { idsMigration, seriesDesComptes, seriesDuJournal } from '@/lib/administrateur-judiciaire/domain/migration-d2'
 import {
   MESSAGE_FICHE_NON_REPRISE,
+  MESSAGE_LOT_DEJA_PRIS,
   compteDejaTenu,
   planifierRattachement,
   serieDuCompteACreer,
@@ -34,10 +44,11 @@ import { validerLot, type SaisieLot } from '@/lib/administrateur-judiciaire/doma
 
 /**
  * Écran « Lots & copropriétaires » en données réelles (décision du 18/12/2026) : écritures d'un lot, d'une clé de
- * répartition et du rattachement minimal d'un lot à un copropriétaire, et deux lectures. Hors du store (aucune action
- * ajoutée : sa forme est figée par l'oracle de la base locale), comme db/sinistres.ts ; chaque écriture dans une
- * transaction qui relit et contrôle tout (une erreur n'écrit rien), comme db/appels-de-fonds.ts. Les écritures passent par
- * les repositories : champs de suivi et journal d'activité posés par eux (le journal est dans chaque transaction).
+ * répartition, du rattachement minimal d'un lot à un copropriétaire et de son annulation, et leurs lectures. Hors du
+ * store (aucune action ajoutée : sa forme est figée par l'oracle de la base locale), comme db/sinistres.ts ; chaque
+ * écriture dans une transaction qui relit et contrôle tout (une erreur n'écrit rien), comme db/appels-de-fonds.ts. Les
+ * écritures passent par les repositories : champs de suivi et journal d'activité posés par eux (le journal est dans chaque
+ * transaction).
  *
  * L'écran décide du mode : ce fichier ne lit pas le mode actif ; en démonstration, l'écran d'origine n'appelle rien ici.
  * Les refus sont des phrases complètes, affichées mot pour mot par un toast.
@@ -203,9 +214,108 @@ export function rattacherCoproprietaire(
       compte = await repoComptesCoproprietaires.create(donnees, { id, actor })
     }
     if (!compte) throw new Error('Compte copropriétaire introuvable.')
+    const compteCree = plan.compte !== null
     const { id, ...donnees } = plan.position
-    const position = await repoPositions.create(donnees, { id, actor })
-    return { compte, position, compteCree: plan.compte !== null }
+    // Marque sans laquelle ce rattachement ne s'annulerait pas (annulation-rattachement.ts).
+    const position = await repoPositions.create({ ...donnees, rattachement: { compteCree } }, { id, actor })
+    return { compte, position, compteCree }
+  })
+}
+
+/**
+ * Tables où l'annulation ne cherche pas de citation : positions et comptes, que le plan consulte lui-même ; personnes et
+ * anciennes fiches, qui restent ; journal d'activité, historique gardé. Toute autre table est parcourue.
+ */
+const HORS_DES_CITATIONS = new Set(['positions', 'comptesCoproprietaires', 'identites', 'coproprietaires', 'activityLog'])
+
+interface LectureAnnulation extends EntreeAnnulation {
+  position: PositionEnregistree
+  compte: CompteCoproprietaireEnregistre | null
+}
+
+/** Tout ce que le plan de l'annulation consulte, pour des positions du syndicat, relu dans la transaction de l'appelant. */
+async function lireAnnulations(coproprieteId: string, aAnnuler: readonly PositionEnregistree[]): Promise<LectureAnnulation[]> {
+  const [positions, comptes, cles, echeances, pieces, tables] = await Promise.all([
+    ajDb.positions.toArray(),
+    ajDb.comptesCoproprietaires.where('coproprieteId').equals(coproprieteId).toArray(),
+    ajDb.clesRepartition.where('coproprieteId').equals(coproprieteId).toArray(),
+    echeancesAppelDuSyndicat(coproprieteId),
+    ajDb.traitements.where('coproprieteId').equals(coproprieteId).toArray(),
+    Promise.all(ajDb.tables.filter((t) => !HORS_DES_CITATIONS.has(t.name)).map(async (t) => [t.name, (await t.toArray()) as unknown[]] as const)),
+  ])
+  const lues = aAnnuler.map((position) => ({ position, compte: comptes.find((c) => c.id === position.compteId) ?? null }))
+  const citations = citationsDesTables(
+    tables,
+    coproprieteId,
+    lues.map(({ position, compte }) => identifiantsSuivis(position, compte)),
+  )
+  return lues.map((lue) => ({ ...lue, positions, cles, echeances, pieces, citations }))
+}
+
+export interface ResultatAnnulation {
+  /** Position retirée. */
+  position: PositionEnregistree
+  compte: CompteCoproprietaireEnregistre
+  /** Vrai : le compte est retiré avec la position ; faux : il reste. */
+  compteRetire: boolean
+}
+
+/**
+ * Annule un rattachement fait par erreur à l'écran (décision du 22/12/2026, point 1043 · Q26) : retire la position, et le
+ * compte s'il a été créé par ce rattachement et que plus rien ne l'utilise ; la personne reste. Refus du plan
+ * (annulation-rattachement.ts) : rien n'est écrit. Désigné par sa position, et non par son lot : un onglet resté sur
+ * l'ancienne liste n'annule pas le rattachement qui a suivi. Le journal d'activité garde les deux lignes retirées.
+ */
+export function annulerRattachement(coproprieteId: string, positionId: string, { actor = null }: OptionsEcriture = {}): Promise<ResultatAnnulation> {
+  return ajDb.transaction('rw', ajDb.tables, async () => {
+    const position = await ajDb.positions.get(positionId)
+    if (!position) throw new Error(MESSAGE_RATTACHEMENT_ABSENT)
+    if ((await ajDb.lots.get(position.lotId))?.coproprieteId !== coproprieteId) throw new Error(LOT_INTROUVABLE)
+    const [lue] = await lireAnnulations(coproprieteId, [position])
+    const plan = planifierAnnulation(lue)
+    if (!lue.compte) throw new Error('Compte copropriétaire introuvable.')
+    await repoPositions.remove(plan.positionId, { actor })
+    if (plan.compteId) await repoComptesCoproprietaires.remove(plan.compteId, { actor })
+    return { position, compte: lue.compte, compteRetire: plan.compteId !== null }
+  })
+}
+
+/** Rattachement que l'écran propose d'annuler, et ce que l'annulation ferait de son compte. */
+export interface RattachementAnnulable {
+  positionId: string
+  lotId: string
+  identiteId: string
+  dateEntree: string
+  /** Série du compte de la position. */
+  serie: string
+  /** Vrai : compte créé par ce rattachement ; faux : compte repris, que la personne tenait déjà. */
+  compteCree: boolean
+  /** Vrai : le compte serait retiré avec la position. */
+  compteRetire: boolean
+}
+
+/** Rattachements du syndicat qui s'annulent aujourd'hui : même lecture et mêmes refus que l'écriture, sans rien écrire. */
+export function lireAnnulationsPossibles(coproprieteId: string): Promise<RattachementAnnulable[]> {
+  return ajDb.transaction('r', ajDb.tables, async () => {
+    const lotIds = (await ajDb.lots.where('coproprieteId').equals(coproprieteId).toArray()).map((l) => l.id)
+    const marquees = (await ajDb.positions.where('lotId').anyOf(lotIds).toArray()).filter((p) => p.rattachement)
+    // Aucun rattachement de l'écran : les autres tables ne sont pas lues.
+    if (marquees.length === 0) return []
+    return (await lireAnnulations(coproprieteId, marquees)).flatMap((lue) => {
+      const { position, compte } = lue
+      if (!compte || refusAnnulation(lue) !== null) return []
+      return [
+        {
+          positionId: position.id,
+          lotId: position.lotId,
+          identiteId: position.identiteId,
+          dateEntree: position.dateEntree,
+          serie: compte.serie,
+          compteCree: position.rattachement?.compteCree === true,
+          compteRetire: planifierAnnulation(lue).compteId !== null,
+        },
+      ]
+    })
   })
 }
 
@@ -217,11 +327,13 @@ export interface CompteDuRattachement {
 
 /**
  * Ce que le rattachement ferait du compte, sans rien écrire (la fenêtre l'annonce avant l'enregistrement). Refus, comme
- * à l'écriture : ancienne fiche du lot non reprise ; série illisible ou épuisée quand un compte est à créer.
+ * à l'écriture : lot qui a un copropriétaire sans date de sortie (entré depuis un autre onglet, décision du 22/12/2026) ;
+ * ancienne fiche du lot non reprise ; série illisible ou épuisée quand un compte est à créer.
  */
 export function lireCompteDuRattachement(coproprieteId: string, lotId: string, identiteId: string): Promise<CompteDuRattachement> {
   return ajDb.transaction('r', tablesDuRattachement(), async () => {
     const lu = await lireRattachement(coproprieteId, lotId, identiteId)
+    if (lu.positions.some((p) => p.lotId === lotId && estQualiteCopropriete(p.qualite) && p.dateSortie === null)) throw new Error(MESSAGE_LOT_DEJA_PRIS)
     if (lu.fichesNonReprises > 0) throw new Error(MESSAGE_FICHE_NON_REPRISE)
     const tenu = compteDejaTenu(identiteId, lotId, lu.positions, lu.comptes)
     const existant = tenu ? (lu.comptes.find((c) => c.id === tenu.id) ?? null) : null
