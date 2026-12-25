@@ -145,6 +145,7 @@ const AlertesMeteoTelephone = dynamic(() => import('@/components/dashboard/btp/A
 const AgendaBtpSection = dynamic(() => import('@/components/dashboard/btp/agenda/AgendaBtpSection'), { loading: SectionLoader })
 // Design final de la société BTP (23/12/2026), écran par écran : un écran pas encore refait garde celui d'avant.
 const TableauDeBordFinal = dynamic(() => import('@/components/dashboard/final/tableau-de-bord/TableauDeBordFinal'), { loading: SectionLoader })
+const ClientsFinal = dynamic(() => import('@/components/dashboard/final/clients/ClientsFinal'), { loading: SectionLoader })
 const ContratsFinal = dynamic(() => import('@/components/dashboard/final/contrats/ContratsFinal'), { loading: SectionLoader })
 const PrestationsFinal = dynamic(() => import('@/components/dashboard/final/prestations/PrestationsFinal'), { loading: SectionLoader })
 const RapportsFinal = dynamic(() => import('@/components/dashboard/final/rapports/RapportsFinal'), { loading: SectionLoader })
@@ -950,6 +951,17 @@ function DashboardPage() {
   // Prestations et bibliothèque : le même écran pour une société BTP.
   const catalogueBtp = designFinal && artisan ? <PrestationsFinal artisan={artisan} {...entreeEcranFinal} />
     : <PrestationsBTPSection artisan={artisan!} orgRole={orgRole} navigateTo={navigateTo} />
+  // Base clients, dans tous les designs : ce qu'ouvrent les boutons d'un client.
+  const gestesDesClients = {
+    onNewRdv: (clientName: string) => {
+      setNewRdv({ client_name: clientName, service_id: '', date: '', time: '', address: '', notes: '', phone: '', duration: '' })
+      setShowNewRdv(true)
+      navigateTo('calendar')
+    },
+    // La fiche entière, comme le choix du même client dans le formulaire : coordonnées, SIRET, type, adresse
+    // (détaillée côté société BTP), et non plus le seul nom (lib/devis-prerempli.ts, 09/12/2026).
+    onNewDevis: (client: ClientPourDevis) => ouvrirDevisPrerempli({ ...prerempliDepuisClient(client, orgRole), docType: 'devis' }),
+  }
   const lancerActionRapide = useCallback((id: IdActionRapide) => {
     executerActionRapide(id, {
       navigateTo, openDevisForm, openFactureForm, setShowNewRdv, demanderCreation: setCreationDemandee, ecranAffiche: activePage,
@@ -1583,20 +1595,8 @@ function DashboardPage() {
           {/* ────── BASE CLIENTS ────── */}
           {activePage === 'clients' && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro na secção de clientes' : 'Erreur dans la section clients'}>
-              <ClientsSection
-                artisan={artisan!}
-                bookings={bookings}
-                services={services}
-                orgRole={orgRole}
-                onNewRdv={(clientName: string) => {
-                  setNewRdv({ client_name: clientName, service_id: '', date: '', time: '', address: '', notes: '', phone: '', duration: '' })
-                  setShowNewRdv(true)
-                  navigateTo('calendar')
-                }}
-                // La fiche entière, comme le choix du même client dans le formulaire : coordonnées, SIRET, type, adresse
-                // (détaillée côté société BTP), et non plus le seul nom (lib/devis-prerempli.ts, 09/12/2026).
-                onNewDevis={(client: ClientPourDevis) => ouvrirDevisPrerempli({ ...prerempliDepuisClient(client, orgRole), docType: 'devis' })}
-              />
+            {designFinal && artisan ? <ClientsFinal artisan={artisan} {...entreeEcranFinal} {...gestesDesClients} />
+              : <ClientsSection artisan={artisan!} bookings={bookings} services={services} orgRole={orgRole} {...gestesDesClients} />}
             </SectionErrorBoundary>
           )}
 

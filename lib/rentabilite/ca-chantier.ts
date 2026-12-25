@@ -69,7 +69,8 @@ export interface CaParChantier {
   clientsAmbigus: ReadonlySet<string>
 }
 
-const nomNormalise = (valeur: string | null | undefined): string => (valeur || '').toLowerCase().trim()
+/** Nom de client sous sa forme comparable : c'est par lui qu'un document sans `chantierId` se rattache. */
+export const nomNormalise = (valeur: string | null | undefined): string => (valeur || '').toLowerCase().trim()
 
 /** Où va un document : l'identifiant de son chantier, ou null ; et le client qui en a plusieurs, quand c'est la raison. */
 export interface Rattachement {
