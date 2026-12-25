@@ -217,7 +217,7 @@ export function AgentChatPage({
       const refuse = envoiRefuse(erreur)
       if (MODE_ACTIF === 'reel') {
         // Italique en astérisques : seule forme rendue par MarkdownIA.
-        const text = nonActivee ? `*${nonActivee}*` : `_${prenom} (IA) est momentanément indisponible.${precision || ' Réessayez dans un instant.'}_`
+        const text = nonActivee ? `*${nonActivee}*` : `*${prenom} (IA) est momentanément indisponible.${precision || ' Réessayez dans un instant.'}*`
         return { text, refuse }
       }
       push({

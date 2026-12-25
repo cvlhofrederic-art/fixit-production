@@ -413,6 +413,16 @@ describe('agent en données réelles — IA non activée', () => {
     expect(appel).not.toHaveBeenCalled()
   })
 
+  it('panne du serveur : le message s’affiche en italique, sans tiret bas autour (décision du 25/12/2026)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'ia_indisponible' }, { status: 502 })))
+    poserNiveauxIA({ texte: true, pieces: true })
+    await act(async () => {
+      render(<Toasts><Max /></Toasts>)
+    })
+    envoyer('Durée de la mission ?')
+    expect((await screen.findByText(/momentanément indisponible/)).outerHTML).toBe('<em>Max (IA) est momentanément indisponible. Réessayez dans un instant.</em>')
+  })
+
   it('drapeau périmé : le 403 ia_non_activee du serveur affiche la même phrase', async () => {
     const appel = vi.fn(async () => Response.json({ error: 'ia_non_activee' }, { status: 403 }))
     vi.stubGlobal('fetch', appel)
