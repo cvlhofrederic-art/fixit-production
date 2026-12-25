@@ -18,7 +18,7 @@ vi.mock('next/dynamic', () => ({
     },
 }))
 
-const CLE_STOCKAGE_MODE = 'vitfix.aj.mode'
+const CLE_STOCKAGE_MODE = 'vitfix.aj.mode.v2'
 const NUMERO = 'TL.00009'
 
 afterEach(() => cleanup())

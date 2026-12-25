@@ -6,7 +6,7 @@ import { chargerPoliceOg } from '@/lib/seo/og-polices'
 // badge + titre + chips de confiance + carte de réservation). Chaque page passe son
 // propre titre/sous-titre/langue → image unique par page (méthode pro, cf. audit SEO-08).
 //
-// Params : ?title=...&subtitle=...&eyebrow=...&locale=pt|fr|en
+// Params : ?title=...&subtitle=...&eyebrow=...&locale=pt|fr|en|nl|es
 // Polices Montserrat servies depuis /public/fonts via lib/seo/og-polices.ts (origine constante,
 // liste fermée de fichiers, fallback police par défaut).
 
@@ -29,7 +29,7 @@ const LOCALES: Record<string, Loc> = {
     chips: ['Verificados', 'Orçamento grátis', 'Resposta 2h'],
     region: 'Marco de Canaveses · Porto · Tâmega e Sousa',
     defTitle: 'Encontre e reserve o seu profissional online',
-    defSub: 'Profissionais certificados e segurados, perto de si.',
+    defSub: 'Profissionais verificados e segurados, perto de si.',
     card: { title: 'Reservar em 2 cliques', in1: 'O que precisa?', in2: 'Onde? (cidade)', btn: 'Procurar profissional' },
   },
   fr: {
@@ -45,8 +45,25 @@ const LOCALES: Record<string, Loc> = {
     chips: ['Verified', 'Free quote', '2h reply'],
     region: 'Porto · Tâmega e Sousa · Portugal',
     defTitle: 'Find and book your professional online',
-    defSub: 'Certified, insured professionals near you.',
+    defSub: 'Verified, insured professionals near you.',
     card: { title: 'Book in 2 clicks', in1: 'What do you need?', in2: 'Where? (city)', btn: 'Find a professional' },
+  },
+  // Pages investisseurs /nl/ et /es/ : mêmes mentions que la version anglaise, dans la langue de la page.
+  nl: {
+    badge: 'Geverifieerde vakmensen · Reactie in 2 uur',
+    chips: ['Geverifieerd', 'Gratis offerte', 'Reactie 2 uur'],
+    region: 'Porto · Tâmega e Sousa · Portugal',
+    defTitle: 'Vind en boek uw vakman online',
+    defSub: 'Geverifieerde en verzekerde vakmensen in uw buurt.',
+    card: { title: 'Boeken in 2 klikken', in1: 'Wat heeft u nodig?', in2: 'Waar? (stad)', btn: 'Vind een vakman' },
+  },
+  es: {
+    badge: 'Profesionales verificados · Respuesta en 2h',
+    chips: ['Verificados', 'Presupuesto gratis', 'Respuesta 2h'],
+    region: 'Oporto · Tâmega e Sousa · Portugal',
+    defTitle: 'Encuentre y reserve su profesional en línea',
+    defSub: 'Profesionales verificados y asegurados, cerca de usted.',
+    card: { title: 'Reserve en 2 clics', in1: '¿Qué necesita?', in2: '¿Dónde? (ciudad)', btn: 'Buscar profesional' },
   },
 }
 

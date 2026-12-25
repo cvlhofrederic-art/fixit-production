@@ -15,7 +15,12 @@ import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-li
 
 const role = vi.hoisted(() => ({ valeur: 'pro_societe' as 'pro_societe' | 'artisan' }))
 
-vi.mock('@/lib/i18n/context', async () => (await import('../helpers/mocks-formulaires-devis')).traductions())
+// Langue de l'écran : français, sauf dans les tests /pt (refus traduits, décision n° 5 du 18/12/2026).
+const langue = vi.hoisted(() => ({ valeur: 'fr' as 'fr' | 'pt' }))
+vi.mock('@/lib/i18n/context', async () => ({
+  ...(await import('../helpers/mocks-formulaires-devis')).traductions(),
+  useLocale: () => langue.valeur,
+}))
 vi.mock('@/lib/supabase', async () => (await import('../helpers/simulations-listes-documents')).supabaseListes())
 vi.mock('@/components/dashboard/useThemeVars', async () => (await import('../helpers/simulations-listes-documents')).themeVarsNeutres())
 vi.mock('@/lib/hooks/useOrgRoleContext', async () => (await import('../helpers/simulations-listes-documents')).contexteRole(role))
@@ -87,6 +92,7 @@ beforeEach(() => {
   localStorage.clear()
   vi.clearAllMocks()
   misesAJourBase.length = 0
+  langue.valeur = 'fr'
   role.valeur = 'pro_societe'
   envoi = vi.fn(async () => new Response('{}', { status: 200 }))
   vi.stubGlobal('fetch', envoi)
@@ -208,6 +214,74 @@ describe('liste Factures BTP — actions sur une facture dont le numéro est por
   })
 })
 
+describe('fenêtre d\'annulation : l\'identifiant du document part avec son numéro (18/12/2026)', () => {
+  // Le serveur vérifie que la ligne trouvée par numéro est bien ce document (app/api/document-cancel/route.ts).
+  async function corpsDeLAnnulation(): Promise<Record<string, unknown>> {
+    const fenetre = screen.getByRole('dialog')
+    fireEvent.change(within(fenetre).getByRole('textbox'), { target: { value: 'Erreur de client' } })
+    fireEvent.click(within(fenetre).getByRole('button', { name: 'Confirmer l\'annulation' }))
+    await waitFor(() => expect(envoi).toHaveBeenCalledWith('/api/document-cancel', expect.objectContaining({ method: 'POST' })))
+    const [, init] = envoi.mock.calls.find(([url]) => url === '/api/document-cancel') as [string, RequestInit]
+    return JSON.parse(init.body as string)
+  }
+
+  it.each(['pro_societe', 'artisan'] as const)('%s : facture', async (r) => {
+    role.valeur = r
+    listeFactures([FACT_B], vi.fn())
+    fireEvent.click(within(ligneDe('Client B')).getByText('Annuler'))
+    expect(await corpsDeLAnnulation()).toMatchObject({ docType: 'facture', numero: 'FACT-2026-012', id: FACT_B.id })
+  })
+
+  it.each(['pro_societe', 'artisan'] as const)('%s : devis', async (r) => {
+    role.valeur = r
+    listeDevis([DEV_B], vi.fn())
+    fireEvent.click(within(ligneDe('Client B')).getByRole('button', { name: 'Annuler' }))
+    expect(await corpsDeLAnnulation()).toMatchObject({ docType: 'devis', numero: 'DEV-2026-007', id: DEV_B.id })
+  })
+
+  // Facture tirée d'un devis (conversion de l'artisan) ou duplicata jusqu'au 19/12/2026, document d'avant les UUID :
+  // identifiant horodaté.
+  // Jusqu'au 18/12/2026, il n'était pas envoyé : le serveur annulait la ligne de ce numéro, quel que soit le document.
+  it('identifiant historique (horodaté) : envoyé avec le numéro, le serveur le compare à la copie enregistrée', async () => {
+    role.valeur = 'artisan'
+    listeFactures([{ ...FACT_B, id: '1779539827817' }], vi.fn())
+    fireEvent.click(within(ligneDe('Client B')).getByText('Annuler'))
+    expect(await corpsDeLAnnulation()).toMatchObject({ docType: 'facture', numero: 'FACT-2026-012', id: '1779539827817' })
+  })
+
+  it('identifiant d’un autre format : pas envoyé, le serveur garde le numéro seul', async () => {
+    role.valeur = 'artisan'
+    listeFactures([{ ...FACT_B, id: 'facture-42' }], vi.fn())
+    fireEvent.click(within(ligneDe('Client B')).getByText('Annuler'))
+    const corps = await corpsDeLAnnulation()
+    expect(corps).toMatchObject({ docType: 'facture', numero: 'FACT-2026-012' })
+    expect(corps).not.toHaveProperty('id')
+  })
+})
+
+// Devis passé « envoyé » par le bouton Email sans numéro définitif (décision de Frédéric du 18/12/2026) : la corbeille
+// des brouillons le supprime de bout en bout, la liste et le module d'annulation ensemble (relecture adverse : un test
+// qui simulait la fenêtre de confirmation ne voyait pas l'option estBrouillon du module).
+describe('liste Devis — devis « envoyé » sans numéro définitif', () => {
+  const ENVOYE_SANS_NUMERO = { ...DEV_A, id: '6f1c2a34-0000-4000-8000-0000000000c1', docNumber: '', status: 'envoye', clientName: 'Client C' }
+
+  it.each(['pro_societe', 'artisan'] as const)('%s : supprimé après confirmation (liste, navigateur), et en base seulement s’il y est encore brouillon', (r) => {
+    role.valeur = r
+    localStorage.setItem(CLE_DOCS, JSON.stringify([ENVOYE_SANS_NUMERO]))
+    const setSavedDocuments = vi.fn()
+    listeDevis([ENVOYE_SANS_NUMERO], setSavedDocuments)
+    fireEvent.click(within(ligneDe('Client C')).getByRole('button', { name: 'proDash.devis.supprimer' }))
+    fireEvent.click(screen.getByText('Confirmer la suppression'))
+
+    expect(statutsApres(setSavedDocuments, [ENVOYE_SANS_NUMERO])).toEqual([])
+    expect(JSON.parse(localStorage.getItem(CLE_DOCS) || '[]')).toEqual([])
+    expect(misesAJourBase).toEqual([
+      { table: 'devis', valeurs: { deleted_at: expect.any(String) }, colonne: 'id', valeur: ENVOYE_SANS_NUMERO.id },
+      { table: 'devis', valeurs: { deleted_at: expect.any(String) }, colonne: 'status', valeur: 'draft' },
+    ])
+  })
+})
+
 describe('liste Devis BTP — actions sur un devis dont le numéro est porté par un autre', () => {
   it('« Annuler » : refusé avec un message, aucune annulation envoyée au serveur', () => {
     const setSavedDocuments = vi.fn()
@@ -223,6 +297,16 @@ describe('liste Devis BTP — actions sur un devis dont le numéro est porté pa
     listeDevis([DEV_A, DEV_B], vi.fn())
     fireEvent.click(within(ligneDe('Client B')).getByText('✓ Accepté'))
     expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/Deux devis portent le numéro DEV-2026-007/))
+    expect(envoi).not.toHaveBeenCalled()
+  })
+
+  it('société portugaise (/pt) : les deux refus sont dits en portugais', () => {
+    langue.valeur = 'pt'
+    listeDevis([DEV_A, DEV_B], vi.fn())
+    fireEvent.click(within(ligneDe('Client A')).getByRole('button', { name: 'Anular' }))
+    expect(toast.error).toHaveBeenLastCalledWith('Dois orçamentos têm o número DEV-2026-007: a anulação fica bloqueada enquanto este número estiver em duplicado, para não anular o orçamento errado.')
+    fireEvent.click(within(ligneDe('Client B')).getByText('✓ Aceite'))
+    expect(toast.error).toHaveBeenLastCalledWith('Dois orçamentos têm o número DEV-2026-007: o estado não pode mudar enquanto este número estiver em duplicado, para não alterar o orçamento errado.')
     expect(envoi).not.toHaveBeenCalled()
   })
 

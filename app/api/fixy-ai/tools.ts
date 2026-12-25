@@ -1,5 +1,10 @@
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { logger } from '@/lib/logger'
+import { coordonneesDeLaNote } from '@/lib/coordonnees-client'
+import { libellePrixCatalogue, prixUniqueDuCatalogue, type PrestationCatalogue } from '@/lib/devis-prerempli'
+import { montantHorsTaxe, prestationAuPrixClient } from '@/lib/prix-client'
+import { descriptionAvecFourchette, descriptionAvecTexte, parseServiceRange } from '@/lib/service-utils'
+import { cleDate, dateDeCle } from '@/lib/agenda/dates'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 export type ToolResult = {
@@ -8,7 +13,8 @@ export type ToolResult = {
   data?: unknown
 }
 
-type ToolExecutor = (params: Record<string, unknown>, artisanId: string) => Promise<ToolResult>
+/** `aujourdhui` : jour de l'utilisateur, « AAAA-MM-JJ » ; sans lui, celui du serveur. */
+type ToolExecutor = (params: Record<string, unknown>, artisanId: string, aujourdhui?: string) => Promise<ToolResult>
 
 type ToolDef = {
   description: string
@@ -30,6 +36,78 @@ function validateDate(v: unknown): string | null {
 function validateTime(v: unknown): string | null {
   const s = String(v || '')
   return TIME_RE.test(s) ? s : null
+}
+
+// ── Prix du catalogue ────────────────────────────────────────────────────────
+// Le catalogue enregistre une fourchette, pas un prix HT et un prix TTC : étiquette [unit:…|min:…|max:…] de la
+// description (elle fait foi), minimum dans price_ht, maximum dans price_ttc (hooks/dashboard/useServices.ts).
+
+/**
+ * Prix d'une prestation tel que Fixy l'annonce, règle des lignes préremplies (lib/devis-prerempli.ts) : le prix que
+ * reprend la ligne d'un devis, sinon la fourchette à chiffrer, sinon « sur devis ».
+ */
+export function prixAnnonceParFixy(prestation: PrestationCatalogue): string {
+  const libelle = libellePrixCatalogue(prestation, montant => `${montant} €`)
+  if (!libelle) return 'sur devis'
+  return prixUniqueDuCatalogue(prestation) ? libelle : `fourchette ${libelle}, prix à chiffrer`
+}
+
+type Fourchette = { min: number; max: number }
+
+/**
+ * Fourchette demandée à Fixy (price_min, price_max), bornes remises dans l'ordre ; aucune borne : null. Une seule borne
+ * donne un prix unique, sauf avec `deuxBornes` (modification : elle ramènerait une fourchette à un prix unique). Sinon,
+ * le motif du refus, affiché dans le chat sur l'action en échec (le modèle ne le reçoit pas) : prix illisible, borne
+ * manquante, ou prix sous un autre nom (price_ht, price_ttc, price), qui serait ignoré sans le dire.
+ */
+function fourchetteDemandee(p: Record<string, unknown>, deuxBornes = false): Fourchette | null | string {
+  if (['price', 'price_ht', 'price_ttc'].some(cle => p[cle] !== undefined)) {
+    return 'Prix non enregistré : attendu en price_min et price_max (le même montant pour un prix unique).'
+  }
+  const bornes = [p.price_min, p.price_max].filter(v => v !== undefined && v !== null && v !== '').map(Number)
+  if (bornes.length === 0) return null
+  if (deuxBornes && bornes.length < 2) return 'Prix non enregistré : donne le minimum et le maximum (le même montant pour un prix unique).'
+  if (bornes.some(n => !Number.isFinite(n) || n < 0)) return 'Prix invalide.'
+  return { min: Math.min(...bornes), max: Math.max(...bornes) }
+}
+
+/**
+ * Description et prix modifiés d'une prestation : nouveau texte (étiquettes gardées), nouvelle fourchette (étiquette,
+ * qui fait foi, et colonnes), l'unité de l'étiquette gardée.
+ */
+function prestationModifiee(description: string | null, texte: unknown, fourchette: Fourchette | null): Record<string, unknown> {
+  const nouvelle = typeof texte === 'string' ? descriptionAvecTexte(description, texte) : description || ''
+  if (!fourchette) return { description: nouvelle }
+  const { unit } = parseServiceRange({ description })
+  return { description: descriptionAvecFourchette(nouvelle, { unit, ...fourchette }), price_ht: fourchette.min, price_ttc: fourchette.max }
+}
+
+/** Fiche du professionnel, pour sa TVA (lib/prix-client.ts). Illisible, l'outil s'arrête : ses montants seraient faux. */
+const ficheTva = (artisanId: string) => supabaseAdmin
+  .from('profiles_artisan').select('legal_form, language').eq('id', artisanId).single()
+
+// ── Horaires ────────────────────────────────────────────────────────────────
+
+/**
+ * Écrit la plage RDV directe d'un jour (la plage « visite » n'est pas pilotée par Fixy) et rend l'erreur de la base, ou
+ * null. Un jour peut en avoir plusieurs : la base ne l'empêche pas, et Fixy en ajoutait jusqu'au 22/12/2026. Toutes sont
+ * écrites. S'il n'en a pas, elle est créée, fermée le week-end comme par l'agenda, sauf si `valeurs` l'ouvre.
+ */
+async function ecrirePlageRdv(artisanId: string, jour: number, valeurs: { is_available?: boolean; start_time?: string; end_time?: string }) {
+  const { data, error } = await supabaseAdmin.from('availability').update(valeurs)
+    .eq('artisan_id', artisanId).eq('day_of_week', jour).or('slot_type.eq.rdv,slot_type.is.null').select('id')
+  if (error || data.length > 0) return error
+  const creation = await supabaseAdmin.from('availability').insert({
+    artisan_id: artisanId, day_of_week: jour, slot_type: 'rdv', is_available: jour >= 1 && jour <= 5,
+    start_time: '08:00', end_time: '17:00', ...valeurs,
+  })
+  return creation.error
+}
+
+/** Jours demandés à Fixy : 0 à 6, ou « all » ; aucun si le modèle envoie autre chose (« samedi », une liste). */
+function joursDemandes(jour: unknown): number[] {
+  if (jour === 'all') return [0, 1, 2, 3, 4, 5, 6]
+  return /^[0-6]$/.test(String(jour)) ? [Number(jour)] : []
 }
 
 // ── Tool Registry ────────────────────────────────────────────────────────────
@@ -60,35 +138,16 @@ export const TOOLS: Record<string, ToolDef> = {
     params: '{ day_of_week: number|"all", is_available: boolean }',
     requiresConfirmation: false,
     execute: async (p, artisanId) => {
-      const days: number[] = p.day_of_week === 'all' ? [0, 1, 2, 3, 4, 5, 6] : [Number(p.day_of_week)]
+      const days = joursDemandes(p.day_of_week)
+      if (days.length === 0) return { success: false, detail: 'Jour non reconnu.' }
       const isAvail = Boolean(p.is_available)
-      const validDays = days.filter(d => d >= 0 && d <= 6)
 
-      // Pas d'unique constraint sur (artisan, day, slot) → faire find+update/insert pour chaque jour
-      // sur la plage 'rdv' uniquement (la plage 'visite' n'est pas pilotée par l'AI).
-      for (const day of validDays) {
-        const { data: existing } = await supabaseAdmin
-          .from('availability')
-          .select('id')
-          .eq('artisan_id', artisanId)
-          .eq('day_of_week', day)
-          .or('slot_type.eq.rdv,slot_type.is.null')
-          .maybeSingle()
-        if (existing) {
-          await supabaseAdmin.from('availability').update({ is_available: isAvail }).eq('id', existing.id)
-        } else {
-          await supabaseAdmin.from('availability').insert({
-            artisan_id: artisanId,
-            day_of_week: day,
-            slot_type: 'rdv',
-            is_available: isAvail,
-            start_time: '08:00',
-            end_time: '17:00',
-          })
-        }
+      for (const day of days) {
+        const erreur = await ecrirePlageRdv(artisanId, day, { is_available: isAvail })
+        if (erreur) return { success: false, detail: `Erreur : ${erreur.message}` }
       }
 
-      const names = validDays.map(d => DAY_NAMES[d])
+      const names = days.map(d => DAY_NAMES[d])
       return {
         success: true,
         detail: `${names.length} jour(s) ${isAvail ? 'activé(s)' : 'désactivé(s)'} : ${names.join(', ')}`,
@@ -97,11 +156,12 @@ export const TOOLS: Record<string, ToolDef> = {
   },
 
   update_availability_hours: {
-    description: 'Modifier les horaires d\'un jour. day_of_week: 0-6 ou "all"',
+    description: 'Modifier les horaires d\'un jour, qui s\'ouvre s\'il était fermé. day_of_week: 0-6 ou "all" (les jours fermés le restent)',
     params: '{ day_of_week: number|"all", start_time?: "HH:MM", end_time?: "HH:MM" }',
     requiresConfirmation: false,
     execute: async (p, artisanId) => {
-      const days: number[] = p.day_of_week === 'all' ? [0, 1, 2, 3, 4, 5, 6] : [Number(p.day_of_week)]
+      const days = joursDemandes(p.day_of_week)
+      if (days.length === 0) return { success: false, detail: 'Jour non reconnu.' }
       const updates: Record<string, string> = {}
       if (p.start_time) {
         const t = validateTime(p.start_time)
@@ -117,21 +177,10 @@ export const TOOLS: Record<string, ToolDef> = {
 
       const results: string[] = []
       for (const day of days) {
-        if (day < 0 || day > 6) continue
-        const { data: existing } = await supabaseAdmin
-          .from('availability').select('id, is_available').eq('artisan_id', artisanId).eq('day_of_week', day).single()
-
-        if (existing) {
-          await supabaseAdmin.from('availability').update(updates).eq('id', existing.id)
-          results.push(DAY_NAMES[day])
-        } else {
-          // Create the day with given hours
-          await supabaseAdmin.from('availability').insert({
-            artisan_id: artisanId, day_of_week: day, is_available: true,
-            start_time: String(p.start_time || '08:00'), end_time: String(p.end_time || '17:00'),
-          })
-          results.push(DAY_NAMES[day])
-        }
+        // « Samedi de 9 h à 12 h » ouvre le samedi ; « tous les jours à 9 h » n'ouvre pas le week-end.
+        const erreur = await ecrirePlageRdv(artisanId, day, p.day_of_week === 'all' ? updates : { ...updates, is_available: true })
+        if (erreur) return { success: false, detail: `Erreur : ${erreur.message}` }
+        results.push(DAY_NAMES[day])
       }
       const timeDesc = [p.start_time && `début ${p.start_time}`, p.end_time && `fin ${p.end_time}`].filter(Boolean).join(', ')
       return { success: true, detail: `Horaires mis à jour (${timeDesc}) pour : ${results.join(', ')}` }
@@ -149,7 +198,7 @@ export const TOOLS: Record<string, ToolDef> = {
         .from('services').select('id, artisan_id, name, description, price_ht, price_ttc, duration_minutes, active').eq('artisan_id', artisanId).order('name')
       if (!data || data.length === 0) return { success: true, detail: 'Aucun service configuré.', data: [] }
       const lines = data.map(s =>
-        `${s.active ? '✅' : '❌'} ${s.name} — ${s.price_ttc ? s.price_ttc + '€' : 'prix libre'} — ${s.duration_minutes || 60}min`
+        `${s.active ? '✅' : '❌'} ${s.name} — ${prixAnnonceParFixy(s)} — ${s.duration_minutes || 60}min`
       )
       return { success: true, detail: lines.join('\n'), data }
     },
@@ -162,30 +211,35 @@ export const TOOLS: Record<string, ToolDef> = {
     execute: async (p, artisanId) => {
       const active = Boolean(p.active)
       if (p.service_id === 'all') {
-        const { data } = await supabaseAdmin
+        const { data, error } = await supabaseAdmin
           .from('services').update({ active }).eq('artisan_id', artisanId).select('id')
+        if (error) return { success: false, detail: `Erreur : ${error.message}` }
         const count = data?.length || 0
         return { success: true, detail: `${count} service(s) ${active ? 'activé(s)' : 'désactivé(s)'}` }
       }
-      const { error } = await supabaseAdmin
-        .from('services').update({ active }).eq('id', String(p.service_id)).eq('artisan_id', artisanId)
+      const { data, error } = await supabaseAdmin
+        .from('services').update({ active }).eq('id', String(p.service_id)).eq('artisan_id', artisanId).select('id')
       if (error) return { success: false, detail: `Erreur : ${error.message}` }
+      if (!data?.length) return { success: false, detail: 'Service introuvable.' }
       return { success: true, detail: `Service ${active ? 'activé' : 'désactivé'}` }
     },
   },
 
   create_service: {
-    description: 'Créer un nouveau service/motif',
-    params: '{ name: string, duration_minutes?: number, price_ht?: number, price_ttc?: number, description?: string }',
+    description: 'Créer un nouveau service/motif. Prix : price_min et price_max égaux pour un prix unique, les deux bornes pour une fourchette, aucun pour « sur devis »',
+    params: '{ name: string, duration_minutes?: number, price_min?: number, price_max?: number, description?: string }',
     requiresConfirmation: false,
     execute: async (p, artisanId) => {
+      const fourchette = fourchetteDemandee(p)
+      if (typeof fourchette === 'string') return { success: false, detail: fourchette }
+      const { min, max } = fourchette ?? { min: 0, max: 0 }
       const { data, error } = await supabaseAdmin.from('services').insert({
         artisan_id: artisanId,
         name: String(p.name),
         duration_minutes: Number(p.duration_minutes) || 60,
-        price_ht: Number(p.price_ht) || 0,
-        price_ttc: Number(p.price_ttc) || 0,
-        description: p.description ? String(p.description) : '',
+        price_ht: min,
+        price_ttc: max,
+        description: descriptionAvecFourchette(typeof p.description === 'string' ? p.description : '', { unit: 'forfait', min, max }),
         active: true,
       }).select().single()
       if (error) return { success: false, detail: `Erreur création : ${error.message}` }
@@ -194,23 +248,31 @@ export const TOOLS: Record<string, ToolDef> = {
   },
 
   update_service: {
-    description: 'Modifier un service existant (nom, prix, durée)',
-    params: '{ service_id: string, name?: string, price_ht?: number, price_ttc?: number, duration_minutes?: number, description?: string }',
+    description: 'Modifier un service existant (nom, prix, durée). Pour changer le prix : price_min et price_max ensemble, égaux pour un prix unique, 0 et 0 pour « sur devis » ; sans changement de prix, ne les envoie pas',
+    params: '{ service_id: string, name?: string, price_min?: number, price_max?: number, duration_minutes?: number, description?: string }',
     requiresConfirmation: false,
     execute: async (p, artisanId) => {
       if (!p.service_id) return { success: false, detail: 'service_id requis.' }
+      const fourchette = fourchetteDemandee(p, true)
+      if (typeof fourchette === 'string') return { success: false, detail: fourchette }
       const updates: Record<string, unknown> = {}
       if (p.name !== undefined) updates.name = String(p.name)
-      if (p.price_ht !== undefined) updates.price_ht = Number(p.price_ht)
-      if (p.price_ttc !== undefined) updates.price_ttc = Number(p.price_ttc)
       if (p.duration_minutes !== undefined) updates.duration_minutes = Number(p.duration_minutes)
-      if (p.description !== undefined) updates.description = String(p.description)
+      if (fourchette || typeof p.description === 'string') {
+        // L'étiquette de la description fait foi : lue sur la prestation avant d'en changer le texte ou le prix.
+        const { data: actuelle, error: erreurLecture } = await supabaseAdmin
+          .from('services').select('description').eq('id', String(p.service_id)).eq('artisan_id', artisanId).maybeSingle()
+        if (erreurLecture) return { success: false, detail: `Erreur : ${erreurLecture.message}` }
+        if (!actuelle) return { success: false, detail: 'Service introuvable.' }
+        Object.assign(updates, prestationModifiee(actuelle.description, p.description, fourchette))
+      }
       if (Object.keys(updates).length === 0) return { success: false, detail: 'Aucun champ à modifier.' }
 
       const { data, error } = await supabaseAdmin
-        .from('services').update(updates).eq('id', String(p.service_id)).eq('artisan_id', artisanId).select('name').single()
+        .from('services').update(updates).eq('id', String(p.service_id)).eq('artisan_id', artisanId).select('name')
       if (error) return { success: false, detail: `Erreur : ${error.message}` }
-      return { success: true, detail: `Service "${data?.name}" mis à jour (${Object.keys(updates).join(', ')})` }
+      if (!data?.length) return { success: false, detail: 'Service introuvable.' }
+      return { success: true, detail: `Service "${data[0].name}" mis à jour (${Object.keys(updates).join(', ')})` }
     },
   },
 
@@ -219,9 +281,10 @@ export const TOOLS: Record<string, ToolDef> = {
     params: '{ service_id: string }',
     requiresConfirmation: true,
     execute: async (p, artisanId) => {
-      const { error } = await supabaseAdmin
-        .from('services').delete().eq('id', String(p.service_id)).eq('artisan_id', artisanId)
+      const { data, error } = await supabaseAdmin
+        .from('services').delete().eq('id', String(p.service_id)).eq('artisan_id', artisanId).select('id')
       if (error) return { success: false, detail: `Erreur suppression : ${error.message}` }
+      if (!data?.length) return { success: false, detail: 'Service introuvable.' }
       return { success: true, detail: 'Service supprimé' }
     },
   },
@@ -234,8 +297,10 @@ export const TOOLS: Record<string, ToolDef> = {
     requiresConfirmation: false,
     execute: async (p, artisanId) => {
       // 1. Read current dayServices from bio marker
-      const { data: artisan } = await supabaseAdmin
+      const { data: artisan, error: ficheIllisible } = await supabaseAdmin
         .from('profiles_artisan').select('bio').eq('id', artisanId).single()
+      // Sans elle, l'écriture (5) effacerait la présentation et les prestations des autres jours.
+      if (ficheIllisible) return { success: false, detail: `Erreur : ${ficheIllisible.message}` }
 
       let dayServices: Record<string, string[]> = {}
       if (artisan?.bio) {
@@ -254,8 +319,9 @@ export const TOOLS: Record<string, ToolDef> = {
       // 2. Resolve "all" for service_ids
       let serviceIds: string[]
       if (p.service_ids === 'all') {
-        const { data: allSvc } = await supabaseAdmin
+        const { data: allSvc, error } = await supabaseAdmin
           .from('services').select('id').eq('artisan_id', artisanId).eq('active', true)
+        if (error) return { success: false, detail: `Erreur : ${error.message}` }
         serviceIds = (allSvc || []).map(s => s.id)
       } else {
         serviceIds = Array.isArray(p.service_ids) ? p.service_ids.map(String) : [String(p.service_ids)]
@@ -264,12 +330,14 @@ export const TOOLS: Record<string, ToolDef> = {
       // 3. Resolve "all" for days
       let days: number[]
       if (p.day_of_week === 'all') {
-        const { data: avail } = await supabaseAdmin
+        const { data: avail, error } = await supabaseAdmin
           .from('availability').select('day_of_week').eq('artisan_id', artisanId).eq('is_available', true)
+        if (error) return { success: false, detail: `Erreur : ${error.message}` }
         days = (avail || []).map(a => a.day_of_week)
       } else {
-        days = [Number(p.day_of_week)]
+        days = joursDemandes(p.day_of_week)
       }
+      if (days.length === 0) return { success: false, detail: p.day_of_week === 'all' ? 'Aucun jour ouvert.' : 'Jour non reconnu.' }
 
       // 4. Apply mode
       const mode = String(p.mode || 'set')
@@ -289,7 +357,8 @@ export const TOOLS: Record<string, ToolDef> = {
       const cleanBio = (artisan?.bio || '').replace(/\s*<!--DS:[\s\S]*?-->/, '').trim()
       const hasConfig = Object.values(dayServices).some(arr => arr.length > 0)
       const marker = hasConfig ? ` <!--DS:${JSON.stringify(dayServices)}-->` : ''
-      await supabaseAdmin.from('profiles_artisan').update({ bio: `${cleanBio}${marker}` }).eq('id', artisanId)
+      const { error } = await supabaseAdmin.from('profiles_artisan').update({ bio: `${cleanBio}${marker}` }).eq('id', artisanId)
+      if (error) return { success: false, detail: `Erreur : ${error.message}` }
 
       return {
         success: true,
@@ -305,8 +374,7 @@ export const TOOLS: Record<string, ToolDef> = {
     description: 'Lister les RDV. status: "pending"|"confirmed"|"cancelled"|"completed"|"all". period: "upcoming"|"past"|"today"|"this_week"',
     params: '{ status?: string, period?: string, limit?: number }',
     requiresConfirmation: false,
-    execute: async (p, artisanId) => {
-      const today = new Date().toISOString().split('T')[0]
+    execute: async (p, artisanId, today = cleDate(new Date())) => {
       let query = supabaseAdmin
         .from('bookings').select('id, artisan_id, client_id, service_id, booking_date, booking_time, duration_minutes, status, notes, address, price_ht, price_ttc, confirmed_at, created_at, services(name)').eq('artisan_id', artisanId)
 
@@ -326,8 +394,7 @@ export const TOOLS: Record<string, ToolDef> = {
       if (!data || data.length === 0) return { success: true, detail: 'Aucun RDV trouvé.', data: [] }
 
       const lines = data.map(b => {
-        const clientMatch = (b.notes || '').match(/Client:\s*([^|.]+)/)
-        const client = clientMatch ? clientMatch[1].trim() : 'Client inconnu'
+        const client = coordonneesDeLaNote(b.notes).nom || 'Client inconnu'
         const svcName = (b.services as unknown as { name: string } | null)?.name || 'Intervention'
         return `${b.booking_date} à ${(b.booking_time || '').substring(0, 5)} — ${svcName} — ${client} (${b.status})`
       })
@@ -340,11 +407,12 @@ export const TOOLS: Record<string, ToolDef> = {
     params: '{ booking_id: string }',
     requiresConfirmation: false,
     execute: async (p, artisanId) => {
-      const { error } = await supabaseAdmin
+      const { data, error } = await supabaseAdmin
         .from('bookings')
         .update({ status: 'confirmed', confirmed_at: new Date().toISOString() })
-        .eq('id', String(p.booking_id)).eq('artisan_id', artisanId)
+        .eq('id', String(p.booking_id)).eq('artisan_id', artisanId).select('id')
       if (error) return { success: false, detail: `Erreur : ${error.message}` }
+      if (!data?.length) return { success: false, detail: 'RDV introuvable.' }
       return { success: true, detail: 'RDV confirmé' }
     },
   },
@@ -354,11 +422,12 @@ export const TOOLS: Record<string, ToolDef> = {
     params: '{ booking_id: string }',
     requiresConfirmation: true,
     execute: async (p, artisanId) => {
-      const { error } = await supabaseAdmin
+      const { data, error } = await supabaseAdmin
         .from('bookings')
         .update({ status: 'cancelled', cancelled_at: new Date().toISOString() })
-        .eq('id', String(p.booking_id)).eq('artisan_id', artisanId)
+        .eq('id', String(p.booking_id)).eq('artisan_id', artisanId).select('id')
       if (error) return { success: false, detail: `Erreur : ${error.message}` }
+      if (!data?.length) return { success: false, detail: 'RDV introuvable.' }
       return { success: true, detail: 'RDV annulé' }
     },
   },
@@ -382,9 +451,10 @@ export const TOOLS: Record<string, ToolDef> = {
       }
       if (Object.keys(updates).length === 0) return { success: false, detail: 'Aucune nouvelle date/heure fournie.' }
 
-      const { error } = await supabaseAdmin
-        .from('bookings').update(updates).eq('id', String(p.booking_id)).eq('artisan_id', artisanId)
+      const { data, error } = await supabaseAdmin
+        .from('bookings').update(updates).eq('id', String(p.booking_id)).eq('artisan_id', artisanId).select('id')
       if (error) return { success: false, detail: `Erreur : ${error.message}` }
+      if (!data?.length) return { success: false, detail: 'RDV introuvable.' }
       const desc = [updates.booking_date && `le ${updates.booking_date}`, updates.booking_time && `à ${updates.booking_time}`].filter(Boolean).join(' ')
       return { success: true, detail: `RDV déplacé ${desc}` }
     },
@@ -412,14 +482,18 @@ export const TOOLS: Record<string, ToolDef> = {
           .from('services').select('id, price_ht, price_ttc, duration_minutes')
           .eq('id', String(p.service_id)).eq('artisan_id', artisanId).single()
         if (svc) {
+          const { data: fiche, error: fetchErr } = await ficheTva(artisanId)
+          if (fetchErr) return { success: false, detail: `Profil introuvable : ${fetchErr.message}` }
+          const prixClient = prestationAuPrixClient(svc, fiche)
           serviceId = svc.id
-          priceTTC = svc.price_ttc || 0
-          priceHT = svc.price_ht || 0
+          priceTTC = prixClient.price_ttc || 0
+          priceHT = prixClient.price_ht || 0
           duration = svc.duration_minutes || duration
         }
       }
 
-      const notes = `Client: ${p.client_name}${p.notes ? ` | ${p.notes}` : ''}`
+      // « | » même sans note : il finit le nom, qu'un point (« Mme A. Exemple ») couperait à la lecture.
+      const notes = `Client: ${p.client_name} | ${p.notes || ''}`
       const { data, error } = await supabaseAdmin.from('bookings').insert({
         artisan_id: artisanId,
         service_id: serviceId,
@@ -660,8 +734,7 @@ export const TOOLS: Record<string, ToolDef> = {
         .from('booking_messages').select('id', { count: 'exact', head: true })
         .eq('booking_id', String(p.booking_id))
 
-      const clientMatch = (booking.notes || '').match(/Client:\s*([^|.]+)/)
-      const clientName = clientMatch ? clientMatch[1].trim() : 'Client inconnu'
+      const clientName = coordonneesDeLaNote(booking.notes).nom || 'Client inconnu'
 
       const detail = [
         `Date : ${booking.booking_date} a ${(booking.booking_time || '').substring(0, 5)}`,
@@ -684,8 +757,9 @@ export const TOOLS: Record<string, ToolDef> = {
     description: 'Obtenir le resume du chiffre d\'affaires (CA HT, TTC, TVA, nombre de RDV termines) pour une periode donnee',
     params: '{ period?: "month"|"quarter"|"year", year?: number, month?: number, quarter?: number }',
     requiresConfirmation: false,
-    execute: async (p, artisanId) => {
-      const year = Number(p.year) || new Date().getFullYear()
+    execute: async (p, artisanId, aujourdhui = cleDate(new Date())) => {
+      const jour = dateDeCle(aujourdhui)
+      const year = Number(p.year) || jour.getFullYear()
       const period = String(p.period || 'month')
 
       let query = supabaseAdmin
@@ -695,14 +769,14 @@ export const TOOLS: Record<string, ToolDef> = {
         .eq('status', 'completed')
 
       if (period === 'month') {
-        const month = p.month !== undefined ? Number(p.month) : new Date().getMonth()
+        const month = p.month !== undefined ? Number(p.month) : jour.getMonth()
         const startDate = `${year}-${String(month + 1).padStart(2, '0')}-01`
         const endMonth = month === 11 ? 0 : month + 1
         const endYear = month === 11 ? year + 1 : year
         const endDate = `${endYear}-${String(endMonth + 1).padStart(2, '0')}-01`
         query = query.gte('booking_date', startDate).lt('booking_date', endDate)
       } else if (period === 'quarter') {
-        const quarter = p.quarter !== undefined ? Number(p.quarter) : Math.floor(new Date().getMonth() / 3)
+        const quarter = p.quarter !== undefined ? Number(p.quarter) : Math.floor(jour.getMonth() / 3)
         const startMonth = quarter * 3
         const endMonth = startMonth + 3
         const startDate = `${year}-${String(startMonth + 1).padStart(2, '0')}-01`
@@ -716,8 +790,10 @@ export const TOOLS: Record<string, ToolDef> = {
       if (!data || data.length === 0)
         return { success: true, detail: 'Aucun RDV termine pour cette periode.', data: { ca_ttc: 0, ca_ht: 0, tva: 0, count: 0 } }
 
+      const { data: fiche, error: fetchErr } = await ficheTva(artisanId)
+      if (fetchErr) return { success: false, detail: `Profil introuvable : ${fetchErr.message}` }
       const caTTC = data.reduce((s, b) => s + (b.price_ttc || 0), 0)
-      const caHT = data.reduce((s, b) => s + (b.price_ht || (b.price_ttc || 0) / 1.2), 0)
+      const caHT = data.reduce((s, b) => s + montantHorsTaxe(b, fiche), 0)
       const tva = caTTC - caHT
       const summary = {
         ca_ttc: Math.round(caTTC * 100) / 100,
@@ -743,8 +819,8 @@ export const TOOLS: Record<string, ToolDef> = {
     description: 'Obtenir les donnees trimestrielles pour la declaration URSSAF (CA HT par trimestre, cotisations sociales)',
     params: '{ year?: number }',
     requiresConfirmation: false,
-    execute: async (p, artisanId) => {
-      const year = Number(p.year) || new Date().getFullYear()
+    execute: async (p, artisanId, aujourdhui = cleDate(new Date())) => {
+      const year = Number(p.year) || dateDeCle(aujourdhui).getFullYear()
 
       const { data } = await supabaseAdmin
         .from('bookings')
@@ -754,12 +830,14 @@ export const TOOLS: Record<string, ToolDef> = {
         .gte('booking_date', `${year}-01-01`)
         .lt('booking_date', `${year + 1}-01-01`)
 
+      const { data: fiche, error: fetchErr } = await ficheTva(artisanId)
+      if (fetchErr) return { success: false, detail: `Profil introuvable : ${fetchErr.message}` }
       const quarterData = [0, 1, 2, 3].map(q => {
         const qBookings = (data || []).filter(b => {
           const d = new Date(b.booking_date)
           return Math.floor(d.getMonth() / 3) === q
         })
-        return qBookings.reduce((s, b) => s + (b.price_ht || (b.price_ttc || 0) / 1.2), 0)
+        return qBookings.reduce((s, b) => s + montantHorsTaxe(b, fiche), 0)
       })
 
       const annualHT = quarterData.reduce((s, v) => s + v, 0)
@@ -912,13 +990,15 @@ export const TOOLS: Record<string, ToolDef> = {
       const absenceId = String(params.absence_id || '')
       if (!absenceId) return { success: false, detail: 'absence_id requis' }
 
-      const { error } = await supabaseAdmin
+      const { data, error } = await supabaseAdmin
         .from('artisan_absences')
         .delete()
         .eq('id', absenceId)
         .eq('artisan_id', artisanId)
+        .select('id')
 
       if (error) return { success: false, detail: `Erreur : ${error.message}` }
+      if (!data?.length) return { success: false, detail: 'Absence introuvable.' }
       return { success: true, detail: 'Absence supprimée' }
     },
   },

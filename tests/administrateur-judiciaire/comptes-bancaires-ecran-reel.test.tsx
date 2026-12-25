@@ -11,7 +11,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
  * modules : il est posé dans le stockage, puis les modules sont rechargés (comme sinistres-ecran-reel).
  */
 
-const CLE_STOCKAGE_MODE = 'vitfix.aj.mode'
+const CLE_STOCKAGE_MODE = 'vitfix.aj.mode.v2'
 // IBAN de test publiés (exemples déjà utilisés par les tests D-BANQUE) : clés valides, aucun compte réel.
 const IBAN_A = 'FR76 3000 6000 0112 3456 7890 189'
 const IBAN_B = 'FR14 2004 1010 0505 0001 3M02 606'
@@ -297,7 +297,7 @@ describe('Comptes bancaires en mode réel — affichage et contrôles', () => {
     await ajDb.banques.add({ ...champs, id: 'banque-fonds-meme-iban', nature: 'fonds_travaux' })
     await rendre()
     const alerte = Array.from(panneau().querySelectorAll('.alert.rust')).find((element) =>
-      element.textContent?.includes("Fonds de travaux : même IBAN qu'un autre compte du mandat."),
+      element.textContent?.includes('Fonds de travaux : même IBAN qu’un autre compte du mandat.'),
     )
     expect(alerte).toBeDefined()
     expect(alerte?.textContent).toContain('Fondement : L. 1965 art. 18, II, al. 4')
@@ -309,7 +309,7 @@ describe('Comptes bancaires en mode réel — affichage et contrôles', () => {
     await ajouter({ nature: 'caisse_depots', iban: '' })
     await rendre()
     expect(panneau().textContent).toContain(
-      "Compte à la Caisse des dépôts : compte au nom de l'administrateur (C. com. R. 814-41) ; compte séparé au nom du syndicat (L. 1965 art. 18, II, al. 3) : articulation non établie.",
+      'Compte à la Caisse des dépôts : compte au nom de l’administrateur (C. com. R. 814-41) ; compte séparé au nom du syndicat (L. 1965 art. 18, II, al. 3) : articulation non établie.',
     )
     expect(titresAlertes()).toContain('Comptes conformes au mode appliqué.')
     // Sans IBAN propre : « — » dans la colonne IBAN.
@@ -321,7 +321,7 @@ describe('Comptes bancaires en mode réel — affichage et contrôles', () => {
     await ajouter({ nature: 'courant', iban: IBAN_A })
     await rendre()
     expect(titresAlertes()).toContain('Obligation du fonds de travaux non établie')
-    expect(panneau().textContent).toContain("Destination de l'immeuble à renseigner")
+    expect(panneau().textContent).toContain('Destination de l’immeuble à renseigner')
     expect(panneau().textContent).not.toContain('Fonds de travaux : ouvrir un compte séparé')
   })
 
@@ -332,7 +332,7 @@ describe('Comptes bancaires en mode réel — affichage et contrôles', () => {
     )
     // Décision du 19/11 (#758, point 6) : dit dans le bandeau, sans créer la saisie ici (aucun champ dans le panneau).
     expect(bandeau?.textContent).toContain(
-      "Destination de l'immeuble à renseigner : le fonds n'est obligatoire que si l'immeuble est, même en partie, à usage d'habitation. La saisie de la destination de l'immeuble n'existe pas encore. Le contrôle « fonds de travaux à ouvrir » n'est donc pas lancé.",
+      'Destination de l’immeuble à renseigner : le fonds n’est obligatoire que si l’immeuble est, même en partie, à usage d’habitation. La saisie de la destination de l’immeuble n’existe pas encore. Le contrôle « fonds de travaux à ouvrir » n’est donc pas lancé.',
     )
     expect(dansPanneau().queryByLabelText(/Destination/)).toBeNull()
   })
@@ -347,7 +347,7 @@ describe('Comptes bancaires en mode réel — affichage et contrôles', () => {
     const ligne = lignesComptes()[0]
     expect(within(ligne).getByText('Tient le fonds de travaux')).toBeInTheDocument()
     // Même libellé que la nature du compte, dans le tableau et dans le bandeau.
-    expect(titresAlertes()).toContain("Compte repris de l'ancien syndic ou administrateur : solde inconnu ici.")
+    expect(titresAlertes()).toContain('Compte repris de l’ancien syndic ou administrateur : solde inconnu ici.')
     expect(panneau().textContent).not.toContain('ancien gestionnaire')
     expect(panneau().textContent).not.toContain('non soldé')
   })
@@ -816,6 +816,85 @@ describe('Comptes bancaires en mode réel — données relues', () => {
     await patienter()
     expect(lignesComptes()).toHaveLength(0)
     expect(dansPanneau().getByText('Aucun compte enregistré pour cette copropriété.')).toBeInTheDocument()
+  })
+})
+
+/**
+ * Réponses du référent métier du 14/12/2026, #997 · c1, choix B : apostrophes courbes dans tous les textes du panneau
+ * (tableau, bandeaux, fenêtres, toasts), nom de la nature compris. Un nom saisi s'affiche tel quel : les comptes de ces
+ * essais n'en ont pas, ou un nom sans apostrophe.
+ */
+describe('Comptes bancaires en mode réel — apostrophes courbes (#997 · c1 B)', () => {
+  const NATURE_REPRIS = 'Compte repris de l’ancien syndic ou administrateur'
+  /** Textes affichés d'un élément : son texte, et les noms donnés aux lecteurs d'écran ou au survol. */
+  const textesAffiches = (element: HTMLElement): string =>
+    [
+      element.textContent ?? '',
+      ...Array.from(element.querySelectorAll('[aria-label], [title], [placeholder]')).flatMap((cible) =>
+        ['aria-label', 'title', 'placeholder'].map((attribut) => cible.getAttribute(attribut) ?? ''),
+      ),
+    ].join('\n')
+
+  it('panneau : tableau et bandeaux sans apostrophe droite', async () => {
+    const courant = await ajouter({ nature: 'courant', iban: IBAN_A })
+    // Fonds sur l'IBAN du compte courant : fiche écrite hors de l'écran, comme dans « fonds de travaux sur le même IBAN ».
+    const { id: _id, ...champs } = courant
+    await ajDb.banques.add({ ...champs, id: 'banque-fonds-meme-iban', nature: 'fonds_travaux' })
+    await ajouter({ nature: 'caisse_depots', iban: '' })
+    await ajouter({ nature: 'repris_ancien_gestionnaire', iban: IBAN_B })
+    await rendre()
+    expect(lignesComptes().map((ligne) => ligne.querySelector('[data-label="Nature"]')?.textContent)).toContain(NATURE_REPRIS)
+    expect(titresAlertes()).toEqual(
+      expect.arrayContaining([
+        'Fonds de travaux : même IBAN qu’un autre compte du mandat. Le fonds doit être déposé sur un compte séparé.',
+        'Information, sans blocage',
+        'Obligation du fonds de travaux non établie',
+        `${NATURE_REPRIS} : solde inconnu ici.`,
+      ]),
+    )
+    expect(textesAffiches(panneau())).not.toContain("'")
+  })
+
+  it('fenêtres « Nouveau compte », « Modifier » et « Clôturer » sans apostrophe droite', async () => {
+    await ajouter({ nature: 'repris_ancien_gestionnaire', iban: IBAN_B })
+    await rendre()
+    fireEvent.click(dansPanneau().getByRole('button', { name: /Nouveau compte/ }))
+    expect(dialogue().getByRole('option', { name: NATURE_REPRIS })).toBeInTheDocument()
+    expect(dialogue().getByText('Tel que la banque le porte (nom du bénéficiaire d’un virement). Vide : non renseigné.')).toBeInTheDocument()
+    expect(textesAffiches(screen.getByRole('dialog'))).not.toContain("'")
+    fireEvent.click(dialogue().getByRole('button', { name: 'Annuler' }))
+
+    fireEvent.click(dansPanneau().getByRole('button', { name: `Modifier ${NATURE_REPRIS}` }))
+    expect(dialogue().getByRole('heading', { name: `Modifier le compte — ${NATURE_REPRIS}` })).toBeInTheDocument()
+    expect(textesAffiches(screen.getByRole('dialog'))).not.toContain("'")
+    fireEvent.click(dialogue().getByRole('button', { name: 'Annuler' }))
+
+    await demanderCloture(dansPanneau().getByRole('button', { name: `Clôturer ${NATURE_REPRIS}` }))
+    expect(dialogue().getByText(NATURE_REPRIS)).toBeInTheDocument()
+    expect(textesAffiches(screen.getByRole('dialog'))).not.toContain("'")
+  })
+
+  it('toasts du panneau sans apostrophe droite : réglage du cabinet, compte sans nom enregistré puis clôturé', async () => {
+    const { push } = await rendre()
+    await act(async () => {
+      fireEvent.change(dansPanneau().getByLabelText('Réglage du cabinet (mode par défaut)'), { target: { value: 'caisse_depots' } })
+    })
+    await patienter()
+    expect(dernierToast(push)).toMatchObject({
+      title: 'Réglage du cabinet enregistré',
+      desc: 'Compte à la Caisse des dépôts : s’applique aux mandats sans choix propre.',
+    })
+    await saisirCompte({ nature: 'repris_ancien_gestionnaire', iban: IBAN_B })
+    await enregistrer()
+    expect(dernierToast(push)).toMatchObject({ title: 'Compte enregistré', desc: `${NATURE_REPRIS} : enregistré dans la base locale.` })
+    await demanderCloture(dansPanneau().getByRole('button', { name: `Clôturer ${NATURE_REPRIS}` }))
+    await act(async () => {
+      fireEvent.click(dialogue().getByRole('button', { name: 'Clôturer le compte' }))
+    })
+    await patienter()
+    expect(dernierToast(push)).toMatchObject({ title: 'Compte clôturé', desc: `${NATURE_REPRIS} : retiré des contrôles du mandat.` })
+    const textes = push.mock.calls.map(([toast]) => `${String(toast.title)} ${String(toast.desc)}`)
+    expect(textes.filter((texte) => texte.includes("'"))).toEqual([])
   })
 })
 

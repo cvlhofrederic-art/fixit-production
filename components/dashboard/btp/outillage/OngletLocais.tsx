@@ -179,7 +179,7 @@ export function OngletLocais({ contexte, isPt, envoyer, recharger }: Readonly<Pr
       {obrasOccupees.length > 0 && (
         <>
           <div className="v5-st" style={{ margin: 0 }}>{isPt ? 'Obras com material' : 'Chantiers avec du matériel'}</div>
-          <div className="v5-card" style={{ padding: 0 }}>
+          <div className="v5-card carte-tableau" style={{ padding: 0 }}>
             <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
               {obrasOccupees.map(l => (
                 <li key={l.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: 8, borderBottom: '1px solid #f3f3f3', fontSize: 13 }}>

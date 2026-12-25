@@ -16,13 +16,13 @@
 // Les sélections sont écrites en toutes lettres : supabase-js ne type le résultat que d'une chaîne littérale.
 
 /** Fiche publique (app/fr/artisan/[id]/page.tsx, partagée par les quatre adresses de fiche). */
-export const SELECT_FICHE_PUBLIQUE = 'id, slug, company_name, bio, categories, legal_form, siret, naf_code, naf_label, company_address, company_city, company_postal_code, phone, email, profile_photo_url, rating_avg, rating_count, verified, zone_radius_km, intervention_zones'
+export const SELECT_FICHE_PUBLIQUE = 'id, slug, company_name, bio, categories, legal_form, language, siret, naf_code, naf_label, company_address, company_city, company_postal_code, phone, email, profile_photo_url, rating_avg, rating_count, verified, zone_radius_km, intervention_zones'
 
 /** Recherche (app/fr/recherche/page.tsx) : carte d'un pro, distance, zones, fiche d'annuaire sans compte. */
 export const SELECT_RECHERCHE_PUBLIQUE = 'id, user_id, slug, company_name, bio, categories, hourly_rate, rating_avg, rating_count, verified, active, zone_radius_km, profile_photo_url, latitude, longitude, legal_form, intervention_zones, company_city, company_postal_code, phone, language, services(*)'
 
-/** Réservation (app/fr/reserver/page.tsx) : nom du pro. */
-export const SELECT_RESERVATION_PUBLIQUE = 'id, company_name'
+/** Réservation (app/fr/reserver/page.tsx) : nom du pro, et de quoi lire ses prix TVA comprise (lib/prix-client.ts). */
+export const SELECT_RESERVATION_PUBLIQUE = 'id, company_name, legal_form, language'
 
 /** Confirmation de réservation (app/(commun)/confirmation/page.tsx) : nom, métiers, note. */
 export const SELECT_CONFIRMATION_PUBLIQUE = 'id, company_name, categories, rating_avg, rating_count'
@@ -44,6 +44,21 @@ export const COLONNES_RECHERCHE_PUBLIQUE = colonnesSelection(SELECT_RECHERCHE_PU
 export const COLONNES_RESERVATION_PUBLIQUE = colonnesSelection(SELECT_RESERVATION_PUBLIQUE)
 export const COLONNES_CONFIRMATION_PUBLIQUE = colonnesSelection(SELECT_CONFIRMATION_PUBLIQUE)
 export const COLONNES_CONDITIONS_PUBLIQUES = colonnesSelection(SELECT_CONDITIONS_PUBLIQUES)
+
+/**
+ * Propre fiche du compte connecté, lue avec la session du navigateur (rôle authenticated) par le tableau de bord pro
+ * (app/(commun)/pro/dashboard) et l'espace mobile (app/(commun)/pro/mobile) : toutes les colonnes de production sauf
+ * les 34 que la migration 20261219_profiles_artisan_lecture_comptes.sql retire aux comptes connectés (pièces
+ * justificatives, données extraites ou chiffrées, paiement, contrôles d'identité, parrainage, réglages fiscaux,
+ * abonnement, dernière connexion). Ces colonnes se lisent par les routes serveur qui contrôlent le compte
+ * (/api/artisan-payment-info, /api/tva/settings, /api/referral/stats, /api/declaration-sociale) ; `select('*')` est
+ * refusé en entier (42501) une fois la migration lancée.
+ * Une colonne ajoutée plus tard à profiles_artisan n'est lisible par les comptes connectés qu'après un
+ * `grant select (colonne)` en production : l'ajouter ici et dans une migration lancée avant le déploiement du code.
+ */
+export const SELECT_PROPRE_FICHE = 'active, ape_code, auto_accept, auto_block_duration_minutes, auto_reply_message, bio, categories, company_address, company_city, company_name, company_postal_code, conditions_intervention, created_at, decennale_valid, email, hourly_rate, id, insurance_coverage, insurance_expiry, insurance_name, insurance_number, insurance_type, insurance_verified, intervention_zones, language, latitude, legal_form, logo_url, longitude, marches_categories, marches_description, marches_opt_in, marches_tarif_horaire, marches_tarif_journalier, marches_work_mode, mediator_name, mediator_url, naf_code, naf_label, phone, profile_photo_url, qualibat_valid, rating_avg, rating_count, rc_pro_valid, rcs_number, rge_valid, share_capital, siren, siret, slug, tva_intra, type_activite, updated_at, user_id, verified, zone_radius_km'
+
+export const COLONNES_PROPRE_FICHE = colonnesSelection(SELECT_PROPRE_FICHE)
 
 /** Lectures serveur avec la clé publique : métadonnées, JSON-LD et existence des fiches (lib/seo/fiche-artisan.ts),
  * sitemap des fiches (lib/sitemap-fiches-artisans.ts, colonnes lues et filtrées). */

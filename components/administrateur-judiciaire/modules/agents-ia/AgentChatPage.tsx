@@ -4,6 +4,7 @@
 
 import { useRef, useState, type FormEvent } from 'react'
 import MarkdownIA from '@/components/common/MarkdownIA'
+import { ErreurIANonActivee, MESSAGE_IA_NON_ACTIVEE } from '@/components/administrateur-judiciaire/ia/niveau-ia-ouvert'
 import { Alert } from '@/components/administrateur-judiciaire/ui/Alert'
 import { AVATARS_AGENTS, type IdAgentAvatar } from '@/components/administrateur-judiciaire/ui/avatars'
 import { optionsAvecNom, useNomCoproSuivi } from '@/components/administrateur-judiciaire/ui/copro-choisie'
@@ -159,6 +160,8 @@ export function AgentChatPage({
   /**
    * Question envoyée à l'agent IA. En cas d'échec : réponse simulée de la maquette en démonstration (toast
    * d'information), simple message d'indisponibilité en mode réel (pas de chiffres fictifs). Annulation : null.
+   * IA non activée pour le cabinet (décision du 18/12/2026, rien n'est envoyé) : même comportement, avec un texte qui
+   * n'invite pas à réessayer (proposition à valider sur captures).
    */
   const demanderAgent = async (texte: string, historique: MessageAgent[], signal: AbortSignal): Promise<string | null> => {
     try {
@@ -168,13 +171,19 @@ export function AgentChatPage({
         donneesEcran,
         signal,
       })
-    } catch {
+    } catch (erreur) {
       if (signal.aborted) return null
-      if (MODE_ACTIF === 'reel') return `_${prenom} (IA) est momentanément indisponible. Réessayez dans un instant._`
+      const nonActivee = erreur instanceof ErreurIANonActivee ? MESSAGE_IA_NON_ACTIVEE[erreur.niveau] : null
+      if (MODE_ACTIF === 'reel') {
+        // Italique en astérisques : seule forme rendue par MarkdownIA.
+        return nonActivee ? `*${nonActivee}*` : `_${prenom} (IA) est momentanément indisponible. Réessayez dans un instant._`
+      }
       push({
         kind: 'info',
         title: 'Réponse de démonstration',
-        desc: `${prenom} (IA) est momentanément indisponible : réponse type affichée.`,
+        desc: nonActivee
+          ? `${nonActivee.slice(0, -1)} : réponse type affichée.`
+          : `${prenom} (IA) est momentanément indisponible : réponse type affichée.`,
       })
       return repondreAgentSimule(domain, texte, prenom)
     }

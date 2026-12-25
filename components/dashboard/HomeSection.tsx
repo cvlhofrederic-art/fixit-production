@@ -6,6 +6,7 @@ import { useTranslation, useLocale } from '@/lib/i18n/context'
 import type { Artisan, Booking, Service, SavedDocument } from '@/lib/types'
 import { useThemeVars } from './useThemeVars'
 import { useBTPData } from '@/lib/hooks/use-btp-data'
+import { cleDate, joursEntre, lireDateLocale } from '@/lib/agenda/dates'
 import { avancementSelonStatut, calendrierDeLaFiche } from '@/lib/btp/calendrier-obra'
 import { surActivationClavier } from '@/lib/a11y/activation-clavier'
 import {
@@ -67,13 +68,12 @@ function getWeekNumber(d: Date): number {
 
 function formatRelativeTime(dateStr: string, locale: string): string {
   if (!dateStr) return ''
-  const now = new Date()
-  const date = new Date(dateStr)
-  const diffMs = now.getTime() - date.getTime()
-  const diffDays = Math.floor(diffMs / 86400000)
-  // Un écart NÉGATIF arrive pour de bon : la date d'un document est saisie à la main (elle peut être à venir),
-  // et `new Date('2026-11-26')` vaut minuit UTC, donc un document du jour consulté avant 1 h du matin en France
-  // donne un écart négatif. Sans cette garde, l'alerte affichait « il y a -1j ».
+  const date = lireDateLocale(dateStr)
+  // Jours du calendrier local, pas tranches de 24 h : en France avant 1 h (2 h l'été), un document de la veille se disait
+  // d'« Aujourd'hui ».
+  const diffDays = joursEntre(cleDate(date), cleDate(new Date()))
+  // Un écart NÉGATIF arrive pour de bon : la date d'un document est saisie à la main (elle peut être à venir).
+  // Sans cette garde, l'alerte affichait « il y a -1j ».
   if (diffDays < 0) return date.toLocaleDateString(locale === 'pt' ? 'pt-PT' : 'fr-FR', { day: '2-digit', month: '2-digit' })
   if (diffDays === 0) return locale === 'pt' ? 'Hoje' : "Aujourd'hui"
   if (diffDays === 1) return locale === 'pt' ? 'Ontem' : 'Hier'
@@ -111,7 +111,7 @@ export default function HomeSection({
   const monthYear = now.toLocaleDateString(dateLocale, { month: 'long', year: 'numeric' })
 
   // Today's bookings for agenda
-  const todayStr = now.toISOString().split('T')[0]
+  const todayStr = jourLocal(now)
   const todayBookings = bookings.filter(b => b.booking_date === todayStr)
 
   // Conversion rate
@@ -499,7 +499,7 @@ export default function HomeSection({
             </div>
             {isSociete ? (
               chantiersActifs.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Sem obras em curso' : 'Aucun chantier en cours'}</div>
+                <div className="vide-court" style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Sem obras em curso' : 'Aucun chantier en cours'}</div>
               ) : (
                 <table className="v5-dt">
                   <thead><tr><th>{locale === 'pt' ? 'Obra' : 'Chantier'}</th><th>{locale === 'pt' ? 'Encarregado' : 'Chef'}</th><th>{locale === 'pt' ? 'Progresso' : 'Avancement'}</th><th>{locale === 'pt' ? 'Prazo' : 'Deadline'}</th></tr></thead>
@@ -510,19 +510,19 @@ export default function HomeSection({
                       // Même règle que l'alerte de retard : un jour de travail perdu après la fin (ni le dernier jour, ni un
                       // week-end chômé).
                       const isRetard = chantierEnRetard(c, now, paysEcran)
-                      const deadlineLabel = c.dateFin ? new Date(c.dateFin).toLocaleDateString(dateLocale, { day: '2-digit', month: 'short' }) : '—'
+                      const deadlineLabel = c.dateFin ? lireDateLocale(c.dateFin).toLocaleDateString(dateLocale, { day: '2-digit', month: 'short' }) : '—'
                       return (
                         <tr key={c.id} style={{ cursor: 'pointer' }} onClick={() => navigateTo('chantiers')}>
-                          <td style={{ fontWeight: 600, maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: isRetard ? '#C62828' : undefined }}>
+                          <td style={{ fontWeight: 600, maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: isRetard ? 'var(--tv-red, #C62828)' : undefined }}>
                             {c.titre}{isRetard ? ' ⚠️' : ''}
                           </td>
                           <td style={{ fontSize: 11 }}>{c.equipe || '—'}</td>
                           <td>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                              <div style={{ flex: 1, height: 6, borderRadius: 3, background: '#EEE', minWidth: 60 }}>
+                              <div className="tdb-piste" style={{ flex: 1, height: 6, borderRadius: 3, background: '#EEE', minWidth: 60 }}>
                                 <div style={{ width: `${avc}%`, height: '100%', borderRadius: 3, background: color }} />
                               </div>
-                              <span style={{ fontSize: 10, fontWeight: 600, minWidth: 28 }}>{avc}%</span>
+                              <span className="tdb-pct" style={{ fontSize: 10, fontWeight: 600, minWidth: 28 }}>{avc}%</span>
                             </div>
                           </td>
                           <td style={{ fontSize: 11 }}>{deadlineLabel}</td>
@@ -534,7 +534,7 @@ export default function HomeSection({
               )
             ) : (
               pendingBookings.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Nenhum pedido pendente' : 'Aucune demande en attente'}</div>
+                <div className="vide-court" style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Nenhum pedido pendente' : 'Aucune demande en attente'}</div>
               ) : (
                 <table className="v5-dt">
                   <thead><tr><th>{locale === 'pt' ? 'Cliente' : 'Client'}</th><th>{locale === 'pt' ? 'Serviço' : 'Service'}</th><th>{locale === 'pt' ? 'Estado' : 'Statut'}</th></tr></thead>
@@ -577,30 +577,30 @@ export default function HomeSection({
               const items: Milestone[] = []
               btpChantiers.forEach(c => {
                 if (c.dateDebut) {
-                  const d = new Date(c.dateDebut); d.setHours(0, 0, 0, 0)
+                  const d = lireDateLocale(c.dateDebut); d.setHours(0, 0, 0, 0)
                   if (d >= today && d < weekEnd) items.push({ date: d, day: d.getDay(), label: DAY_LABELS[d.getDay()], text: locale === 'pt' ? `Arranque: ${c.titre}` : `Démarrage — ${c.titre}` })
                 }
                 if (c.dateFin) {
-                  const d = new Date(c.dateFin); d.setHours(0, 0, 0, 0)
+                  const d = lireDateLocale(c.dateFin); d.setHours(0, 0, 0, 0)
                   if (d >= today && d < weekEnd) items.push({ date: d, day: d.getDay(), label: DAY_LABELS[d.getDay()], text: locale === 'pt' ? `Entrega: ${c.titre}` : `Livraison — ${c.titre}` })
                 }
               })
               bookings.forEach(b => {
                 if (!b.booking_date) return
-                const d = new Date(b.booking_date); d.setHours(0, 0, 0, 0)
+                const d = lireDateLocale(b.booking_date); d.setHours(0, 0, 0, 0)
                 if (d >= today && d < weekEnd) {
                   items.push({ date: d, day: d.getDay(), label: DAY_LABELS[d.getDay()], text: locale === 'pt' ? `${b.services?.name || 'Marcação'} · ${extractClientName(b)}` : `${b.services?.name || 'RDV'} — ${extractClientName(b)}` })
                 }
               })
               items.sort((a, b) => a.date.getTime() - b.date.getTime())
-              if (items.length === 0) return <div style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Nada previsto esta semana' : 'Rien de prévu cette semaine'}</div>
+              if (items.length === 0) return <div className="vide-court" style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Nada previsto esta semana' : 'Rien de prévu cette semaine'}</div>
               return (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
                   {items.slice(0, 6).map((it, i) => {
                     const c = DAY_COLORS[it.day]
                     return (
                       <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }} onClick={() => navigateTo('gantt')}>
-                        <div style={{ background: c.bg, color: c.fg, padding: '3px 7px', borderRadius: 4, fontSize: 10, fontWeight: 600 }}>{it.label}</div>
+                        <div className="accueil-jour" style={{ background: c.bg, color: c.fg, padding: '3px 7px', borderRadius: 4, fontSize: 10, fontWeight: 600 }}>{it.label}</div>
                         <div style={{ fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.text}</div>
                       </div>
                     )
@@ -609,15 +609,15 @@ export default function HomeSection({
               )
             })() : (
               todayBookings.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Nada agendado para hoje' : "Rien de prévu aujourd'hui"}</div>
+                <div className="vide-court" style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Nada agendado para hoje' : "Rien de prévu aujourd'hui"}</div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {todayBookings.slice(0, 5).map(b => {
                     const clientName = extractClientName(b)
-                    const dayName = new Date(b.booking_date || '').toLocaleDateString(dateLocale, { weekday: 'short' })
+                    const dayName = lireDateLocale(b.booking_date || '').toLocaleDateString(dateLocale, { weekday: 'short' })
                     return (
                       <div key={b.id} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }} onClick={() => navigateTo('calendar')}>
-                        <div style={{ background: '#E3F2FD', color: '#1565C0', padding: '3px 7px', borderRadius: 4, fontSize: 10, fontWeight: 600, textTransform: 'capitalize' as const }}>{dayName}</div>
+                        <div className="accueil-jour" style={{ background: '#E3F2FD', color: '#1565C0', padding: '3px 7px', borderRadius: 4, fontSize: 10, fontWeight: 600, textTransform: 'capitalize' as const }}>{dayName}</div>
                         <div style={{ fontSize: 11 }}>{locale === 'pt' ? `${b.services?.name || 'Marcação'} · ${clientName}` : <>{b.services?.name || 'RDV'} — {clientName}</>}</div>
                       </div>
                     )
@@ -632,7 +632,7 @@ export default function HomeSection({
             <div className="v5-st">{isSociete ? (locale === 'pt' ? 'Alertas de obra' : 'Alertes BTP') : (locale === 'pt' ? 'Alertas' : 'Alertes')}</div>
             {isSociete ? (
               btpAlerts.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Nenhum alerta' : 'Aucune alerte'}</div>
+                <div className="vide-court" style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Nenhum alerta' : 'Aucune alerte'}</div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
                   {btpAlerts.slice(0, 6).map((a, i) => (
@@ -649,7 +649,7 @@ export default function HomeSection({
               )
             ) : (
               alerts.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Nenhum alerta' : 'Aucune alerte'}</div>
+                <div className="vide-court" style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Nenhum alerta' : 'Aucune alerte'}</div>
               ) : (
                 alerts.map((a, i) => (
                   <div key={i} className={`v5-al ${a.type === 'red' ? 'err' : 'warn'}`}>{a.title}</div>
@@ -660,7 +660,7 @@ export default function HomeSection({
         </div>
 
         {/* Bottom: 3 summary cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5 accueil-synthese">
           {isSociete ? (<>
             <div className="v5-card" style={{ textAlign: 'center', padding: '.85rem', cursor: 'pointer' }} onClick={() => navigateTo('situations')}>
               <div className="v5-st">{locale === 'pt' ? 'Autos de medição' : 'Situations de travaux'}</div>

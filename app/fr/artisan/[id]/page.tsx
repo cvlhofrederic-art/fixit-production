@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useMemo, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import Image from 'next/image'
 import { useParams, useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
@@ -8,8 +8,10 @@ import { safeOpen, originesSupabase } from '@/lib/security/safe-url'
 import { surActivationClavier } from '@/lib/a11y/activation-clavier'
 import { useLocale } from '@/lib/i18n/context'
 import { titleCaseAddress } from '@/lib/devis-utils'
-import { getProfilePath } from '@/lib/utils'
+import { getProfilePath, montantLisible } from '@/lib/utils'
 import { SELECT_FICHE_PUBLIQUE } from '@/lib/fiche-publique'
+import { prestationAuPrixClient } from '@/lib/prix-client'
+import { cleDate } from '@/lib/agenda/dates'
 import { lireConditionsIntervention } from '@/lib/conditions-intervention-lecture'
 import type { ConditionsIntervention } from '@/lib/conditions-intervention'
 import { ConditionsInterventionAffichage } from '@/components/common/ConditionsInterventionAffichage'
@@ -36,15 +38,21 @@ import {
   type PriceInfo,
   getDayName,
   getMonthName,
-  getSmartPrice,
-  calculateEstimatedPrice,
-  parseServiceTag,
+  prixDuMotif,
+  hauteursProposees,
+  estElagage,
+  prestationDeHauteur,
+  uniteDemandee,
+  quantiteAvecUnite,
+  fourchette,
   cleanServiceDesc,
-  getServiceEstimate,
+  estimationDemande,
+  prestationPorteuse,
   getServiceEmoji,
   getArtisanInitials,
   groupServicesByCategory,
   UNIT_LABELS,
+  UNIT_LABELS_PT,
 } from '@/lib/artisan-profile-utils'
 import { AvisSection } from '@/components/artisan-profile/AvisSection'
 import { ServicesGrid } from '@/components/artisan-profile/ServicesGrid'
@@ -127,6 +135,7 @@ export default function ArtisanProfilePage() {
   const [services, setServices] = useState<any[]>([])
   const [availability, setAvailability] = useState<any[]>([])
   const [existingBookings, setExistingBookings] = useState<any[]>([])
+  const [conges, setConges] = useState<{ start_date: string; end_date: string }[]>([])
   const [loading, setLoading] = useState(true)
   const [dayServicesConfig, setDayServicesConfig] = useState<Record<string, string[]>>({})
   const [conditions, setConditions] = useState<ConditionsIntervention | null>(null)
@@ -144,7 +153,6 @@ export default function ArtisanProfilePage() {
   const [selectedTreeWidth, setSelectedTreeWidth] = useState<{ label: string; price: string } | null>(null)
   // Pour les services au m² / ml : question superficie
   const [quantityKnown, setQuantityKnown] = useState<boolean | null>(null)
-  const [quantityValue, setQuantityValue] = useState<string>('')
 
   // ── Multi-service cart ────────────────────────────────────────────
   const [selectedServices, setSelectedServices] = useState<any[]>([])
@@ -291,6 +299,12 @@ export default function ArtisanProfilePage() {
     // Délai de visite, début des travaux… : lus à part, une lecture en échec laisse la fiche telle quelle.
     const conditionsPromise = lireConditionsIntervention(supabase, [artisanId], { page: 'fiche' })
 
+    // Congés du pro (dates seules), lus à part eux aussi : ces jours ne se réservent pas.
+    fetch(`/api/artisan-absences?artisan_id=${artisanId}`, { cache: 'no-store' })
+      .then((reponse) => (reponse.ok ? reponse.json() : Promise.reject(new Error(`réponse ${reponse.status}`))))
+      .then((corps) => setConges(corps.data || []))
+      .catch((erreur) => console.warn('[fiche] congés illisibles :', erreur))
+
     const { data: servicesData } = await supabase
       .from('services')
       .select('*')
@@ -300,7 +314,7 @@ export default function ArtisanProfilePage() {
     // Use API routes (server-side service_role key) to bypass RLS
     const [availRes, bookingsRes, dsRes] = await Promise.all([
       fetch(`/api/availability?artisan_id=${artisanId}`),
-      fetch(`/api/bookings?artisan_id=${artisanId}`),
+      fetch(`/api/bookings?artisan_id=${artisanId}`, { cache: 'no-store' }),
       fetch(`/api/availability-services?artisan_id=${artisanId}`),
     ])
 
@@ -315,7 +329,8 @@ export default function ArtisanProfilePage() {
 
     setArtisan(artisanData)
     setConditions(conditionsParFiche.get(artisanId) ?? null)
-    setServices(servicesData || [])
+    // Prix que paiera le client : ceux d'un professionnel qui facture la TVA sont saisis hors taxe.
+    setServices((servicesData || []).map((prestation) => prestationAuPrixClient(prestation, artisanData)))
     setAvailability(availData)
     setExistingBookings(bookingsData)
     setDayServicesConfig(parsedDayServices)
@@ -349,18 +364,52 @@ export default function ArtisanProfilePage() {
   // Détermine la plage à utiliser pour un service :
   //   • validation_auto !== false → 'rdv' (réservation directe)
   //   • validation_auto === false → 'visite' (inspection sur place avant devis)
+  // Les plages 'visite' sont créées fermées : tant que le pro n'en a ouvert aucune, ses plages 'rdv' servent aussi
+  // aux visites, sinon aucun jour ne serait réservable. La demande reste à valider par lui.
   // Sans service sélectionné, default 'rdv' (créneaux directs sont la norme).
-  const slotTypeForService = (service: any): 'rdv' | 'visite' => {
-    if (!service) return 'rdv'
-    return service.validation_auto === false ? 'visite' : 'rdv'
-  }
+  const slotTypeForService = useCallback((service: any): 'rdv' | 'visite' => {
+    if (service?.validation_auto !== false) return 'rdv'
+    return availability.some((a) => a.is_available && a.slot_type === 'visite') ? 'visite' : 'rdv'
+  }, [availability])
 
   const matchesSlot = (a: any, slotType: 'rdv' | 'visite') => (a.slot_type || 'rdv') === slotType
 
+  // Au retour à l'étape du motif, tant que le client n'en choisit pas un autre, sa demande reste le panier.
+  const porteuse = prestationPorteuse(selectedServices)
+  const panierGarde = !!porteuse && selectedService?.id === porteuse.id
+  // Une hauteur d'arbre désigne la prestation, parmi celles de la carte choisie. S'il n'y en a pas, la demande part à
+  // valider, sans prestation ni montant, la hauteur et le nombre dans la note.
+  const motifDemande = selectedPriceTier && !panierGarde
+    ? prestationDeHauteur(services, selectedService?.id, selectedPriceTier)
+      ?? { name: t('Élagage arbre', 'Poda de árvores'), description: '[unit:arbre|min:0|max:0]', validation_auto: false }
+    : selectedService
+  // Unité dont l'étape du motif demande la quantité ; d'un arbre, elle demande la hauteur.
+  const uniteDuMotif = selectedService && !hauteursProposees(selectedService) ? uniteDemandee(selectedService) : null
+  const aMesurer = !!uniteDuMotif && quantityKnown === false
+  // Comparée, pas reprise telle quelle : le lint de React tient la valeur rendue par une fonction pour modifiable.
+  const plage = slotTypeForService(motifDemande) === 'visite' ? 'visite' : 'rdv'
+  // La demande : le panier de la fiche, sinon le motif choisi. Sa durée (8 h au plus) sert aux heures proposées et à l'envoi.
+  const prestationsDemandees = selectedServices.length > 0 ? selectedServices : [motifDemande].filter(Boolean)
+  const dureeDemandee = Math.min(prestationsDemandees.reduce((somme, p) => somme + (p.duration_minutes || 60), 0) || 60, 480)
+  // Le nombre d'arbres donné pour la carte choisie suit la prestation que désigne la hauteur, sauf si elle a déjà le
+  // sien ; les mètres d'une haie, non.
+  const carteChoisie = services.find((s) => s.id === selectedService?.id)
+  const compteDesArbres = !!carteChoisie && ['arbre', 'unite', 'pce'].includes(uniteDemandee(carteChoisie) ?? '')
+  const quantiteDe = (p: { id?: string }): string => {
+    const quantite = serviceQuantities[p.id ?? ''] || ''
+    if (p !== motifDemande) return quantite
+    // « Non / à estimer » : la quantité donnée au panier ne part pas, mais y reste si le client le garde.
+    if (aMesurer) return ''
+    return quantite || (compteDesArbres && serviceQuantities[carteChoisie.id]) || ''
+  }
+  const estimation = estimationDemande(prestationsDemandees, quantiteDe)
+
   const isDateAvailableForService = (date: Date, serviceId: string | null): boolean => {
     if (!isDateAvailable(date, serviceId)) return false
-    if (!serviceId) return true
-    return isServiceAvailableOnDay(serviceId, date.getDay())
+    // Un jour où toutes les prestations demandées se font ; sans jour commun, un jour de celle qui porte la demande.
+    const seFont = (jour: number) => prestationsDemandees.every((p) => isServiceAvailableOnDay(p.id, jour))
+    const jourCommun = availability.some((a) => a.is_available && matchesSlot(a, plage) && seFont(a.day_of_week))
+    return jourCommun ? seFont(date.getDay()) : !serviceId || isServiceAvailableOnDay(serviceId, date.getDay())
   }
 
   const formatDuration = (minutes: number) => {
@@ -373,8 +422,7 @@ export default function ArtisanProfilePage() {
 
   const getTimeSlotsForDate = (date: Date) => {
     const dayOfWeek = date.getDay()
-    const slotType = slotTypeForService(selectedService)
-    const avail = availability.find((a) => a.day_of_week === dayOfWeek && a.is_available && matchesSlot(a, slotType))
+    const avail = availability.find((a) => a.day_of_week === dayOfWeek && a.is_available && matchesSlot(a, plage))
     if (!avail) return []
 
     const startParts = avail.start_time.substring(0, 5).split(':')
@@ -382,12 +430,17 @@ export default function ArtisanProfilePage() {
     const startMinutes = parseInt(startParts[0]) * 60 + parseInt(startParts[1])
     const endMinutes = parseInt(endParts[0]) * 60 + parseInt(endParts[1])
 
-    const slotDuration = selectedService?.duration_minutes || 60
+    // Un panier plus long que la journée ouverte commence à l'ouverture.
+    const ouverture = endMinutes - startMinutes
+    const slotDuration = selectedServices.length > 1 && ouverture > 0 ? Math.min(dureeDemandee, ouverture) : dureeDemandee
+    // Un départ possible à chaque durée de la prestation la plus courte ; toute la durée doit être libre.
+    const pas = Math.min(slotDuration, ...prestationsDemandees.map((p) => p.duration_minutes || 60))
     const slots: { time: string; available: boolean }[] = []
-    const dateStr = date.toISOString().split('T')[0]
+    const dateStr = cleDate(date)
     const dayBookings = existingBookings.filter((b) => b.booking_date === dateStr)
+    const maintenant = new Date()
 
-    for (let m = startMinutes; m + slotDuration <= endMinutes; m += slotDuration) {
+    for (let m = startMinutes; m + slotDuration <= endMinutes; m += pas) {
       const hours = Math.floor(m / 60)
       const mins = m % 60
       const timeStr = `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}`
@@ -401,7 +454,8 @@ export default function ArtisanProfilePage() {
         return m < bEnd && slotEnd > bStart
       })
 
-      slots.push({ time: timeStr, available: !hasConflict })
+      const debut = new Date(date.getFullYear(), date.getMonth(), date.getDate(), hours, mins)
+      slots.push({ time: timeStr, available: !hasConflict && debut > maintenant })
     }
 
     return slots
@@ -411,11 +465,16 @@ export default function ArtisanProfilePage() {
     const today = new Date()
     today.setHours(0, 0, 0, 0)
     if (date < today) return false
+    const jour = cleDate(date)
+    if (conges.some((conge) => conge.start_date <= jour && jour <= conge.end_date)) return false
     const dayOfWeek = date.getDay()
-    const service = serviceId ? services.find(s => s.id === serviceId) : selectedService
+    const service = serviceId ? services.find(s => s.id === serviceId) : motifDemande
     const slotType = slotTypeForService(service)
     return availability.some((a) => a.day_of_week === dayOfWeek && a.is_available && matchesSlot(a, slotType))
   }
+
+  // Un jour qui ne se réserve plus (congé reçu après son choix) n'a plus d'heure.
+  const creneauxDu = (date: Date) => (isDateAvailableForService(date, motifDemande?.id || null) ? getTimeSlotsForDate(date) : [])
 
   const isToday = (date: Date) => {
     const today = new Date()
@@ -427,17 +486,18 @@ export default function ArtisanProfilePage() {
   const activeDayIndices = useMemo(() => {
     const displayOrder = [1, 2, 3, 4, 5, 6, 0] // Mon=1 ... Sun=0
     if (!availability || availability.length === 0) return displayOrder // fallback: all 7 days
-    const slotType = slotTypeForService(selectedService)
     const active = displayOrder.filter(dow =>
-      availability.some(a => a.day_of_week === dow && a.is_available && (a.slot_type || 'rdv') === slotType)
+      availability.some(a => a.day_of_week === dow && a.is_available && (a.slot_type || 'rdv') === plage)
     )
     return active.length > 0 ? active : displayOrder // fallback if none active
-  }, [availability, selectedService])
+  }, [availability, plage])
 
   const dayHeaders = useMemo(() => {
-    const labels: Record<number, string> = { 1: 'Lun', 2: 'Mar', 3: 'Mer', 4: 'Jeu', 5: 'Ven', 6: 'Sam', 0: 'Dim' }
+    const labels: Record<number, string> = isPt
+      ? { 1: 'Seg', 2: 'Ter', 3: 'Qua', 4: 'Qui', 5: 'Sex', 6: 'Sáb', 0: 'Dom' }
+      : { 1: 'Lun', 2: 'Mar', 3: 'Mer', 4: 'Jeu', 5: 'Ven', 6: 'Sam', 0: 'Dim' }
     return activeDayIndices.map(dow => labels[dow])
-  }, [activeDayIndices])
+  }, [activeDayIndices, isPt])
 
   const calendarDays = useMemo(() => {
     const year = currentMonth.getFullYear()
@@ -480,8 +540,8 @@ export default function ArtisanProfilePage() {
     setSelectedService(service)
     setSelectedPriceTier(null)
     setSelectedTreeWidth(null)
-    setQuantityKnown(null)
-    setQuantityValue('')
+    // Une quantité déjà donnée, au panier ou ici, est reprise ; le client peut la changer.
+    setQuantityKnown(parseFloat(serviceQuantities[service?.id]) > 0 ? true : null)
   }
 
   const toggleCustomMotif = () => {
@@ -489,20 +549,21 @@ export default function ArtisanProfilePage() {
       setUseCustomMotif(false)
       setCustomMotif('')
     } else {
+      selectMotif(null)
       setUseCustomMotif(true)
-      setSelectedService(null)
     }
   }
 
   const goToCalendar = () => {
     if (!selectedService && !useCustomMotif) return
     // Si service avec paliers, un palier doit être sélectionné
-    if (selectedService) {
-      const priceInfo = getSmartPrice(selectedService.name, selectedService.price_ttc)
-      if (priceInfo.type === 'tiered' && !selectedPriceTier) return
+    if (selectedService && !panierGarde) {
+      if (hauteursProposees(selectedService) && !selectedPriceTier) return
       if (selectedPriceTier?.widths && !selectedTreeWidth) return
-      if ((priceInfo.type === 'per_sqm' || priceInfo.type === 'per_ml') && quantityKnown === null) return
+      if (uniteDuMotif && quantityKnown === null) return
     }
+    // Un autre motif remplace le panier, sinon la demande partait pour la prestation du panier.
+    if (!panierGarde) setSelectedServices([])
     setStep('calendar')
     setSelectedDate(null)
     setSelectedSlot(null)
@@ -533,46 +594,48 @@ export default function ArtisanProfilePage() {
 
   const submitBooking = async () => {
     if (!selectedDate || !selectedSlot || !bookingForm.name || !bookingForm.phone || !bookingForm.cgu) return
+    // L'heure choisie a pu passer depuis le dernier affichage.
+    if (!creneauxDu(selectedDate).some((slot) => slot.time === selectedSlot && slot.available)) {
+      setSelectedSlot(null)
+      setBookingError(t('Ce créneau n\'est plus disponible. Choisissez une autre heure.', 'Este horário já não está disponível. Escolha outra hora.'))
+      return
+    }
     setSubmitting(true)
     setBookingError(null)
 
-    const dateStr = selectedDate.toISOString().split('T')[0]
+    // Jour choisi en heure locale : toISOString donnait la veille en France, et au Portugal l'été.
+    const dateStr = cleDate(selectedDate)
 
-    // Determine service list (multi or single)
-    const multiMode = selectedServices.length > 0
-    const serviceList = multiMode ? selectedServices : (selectedService ? [selectedService] : [])
-    const mainService = serviceList[0] || selectedService
+    const { min: totalMin, max: totalMax, partielle } = estimation
 
-    // Compute combined price estimate
-    let totalMin = 0, totalMax = 0
-    for (const svc of serviceList) {
-      const { minVal, maxVal } = getServiceEstimate(svc, serviceQuantities[svc.id] || '')
-      totalMin += minVal
-      totalMax += maxVal
+    // Note pour le pro, dans la langue de la page ; son tableau de bord y relit « Client: », « Tel: » et « Email: ».
+    const quantites = prestationsDemandees.map((p) => quantiteAvecUnite(p, quantiteDe(p), locale))
+    const noms = prestationsDemandees.map((p, i) => (quantites[i] ? `${p.name} (${quantites[i]})` : p.name))
+    const panier = selectedServices.length > 0
+    const demande = [
+      panier && `${t('Services', 'Serviços')}: ${noms.join(', ')}`,
+      // Sans prestation du catalogue, rien d'autre que la note ne dit le motif.
+      !motifDemande?.id && `${t('Motif', 'Motivo')}: ${useCustomMotif ? customMotif : motifDemande?.name}`,
+      selectedPriceTier && `${t('Arbre hauteur', 'Altura da árvore')} ${selectedPriceTier.label}`,
+      !panier && quantites[0] && `${t('Quantité', 'Quantidade')}: ${quantites[0]}`,
+      aMesurer && t('Quantité à mesurer sur place', 'Quantidade a medir no local'),
+    ]
+    if (totalMax > 0) {
+      const titre = partielle ? t('Estimation partielle', 'Estimativa parcial') : t('Estimation', 'Estimativa')
+      demande.push(`${titre}: ${montantLisible(totalMin, dateFmtLocale)}–${montantLisible(totalMax, dateFmtLocale)}€`)
     }
-
-    // Combined notes
-    const multiNote = multiMode
-      ? `Services: ${serviceList.map(s => {
-          const qty = serviceQuantities[s.id]
-          const t = parseServiceTag(s)
-          const unitLbl = t ? (UNIT_LABELS[t.unit] || '') : ''
-          return qty ? `${s.name} (${qty} ${unitLbl})` : s.name
-        }).join(', ')}. ` : ''
-    const singleNotes = `${useCustomMotif ? `Motif: ${customMotif}. ` : ''}${selectedPriceTier ? `Arbre hauteur ${selectedPriceTier.label}. ` : ''}${selectedService && (() => { const pi = getSmartPrice(selectedService.name, selectedService.price_ttc); if (pi.type !== 'per_sqm' && pi.type !== 'per_ml') return ''; const unit = pi.type === 'per_ml' ? 'ml' : 'm²'; return quantityKnown === false ? `Superficie à mesurer sur place. ` : quantityValue ? `${pi.type === 'per_ml' ? 'Linéaire' : 'Superficie'}: ${quantityValue}${unit}. ` : '' })() || ''}`
-
-    const estimNote = totalMax > 0 ? `Estimation: ${totalMin.toLocaleString(dateFmtLocale)}–${totalMax.toLocaleString(dateFmtLocale)}€. ` : ''
+    const note = demande.filter(Boolean).map((partie) => `${partie}. `).join('')
 
     const insertData: any = {
       artisan_id: artisan.id,
       status: 'pending',
       booking_date: dateStr,
       booking_time: selectedSlot,
-      duration_minutes: Math.min(serviceList.reduce((sum, s) => sum + (s.duration_minutes || 60), 0) || 60, 480),
+      duration_minutes: dureeDemandee,
       address: bookingForm.address || t('À définir', 'A definir'),
-      notes: `${multiNote}${singleNotes}${estimNote}Client: ${bookingForm.name} | Tel: ${bookingForm.phone} | Email: ${bookingForm.email || '-'} | ${bookingForm.notes || ''}`.substring(0, 2000),
-      price_ht: totalMin || mainService?.price_ht || 0,
-      price_ttc: totalMax || mainService?.price_ttc || 0,
+      notes: `${note}Client: ${bookingForm.name} | Tel: ${bookingForm.phone} | Email: ${bookingForm.email || '-'} | ${bookingForm.notes || ''}`.substring(0, 2000),
+      price_ht: totalMin,
+      price_ttc: totalMax,
     }
 
     // Link booking to connected client account
@@ -580,14 +643,14 @@ export default function ArtisanProfilePage() {
       insertData.client_id = connectedUser.id
     }
 
-    if (mainService) {
-      insertData.service_id = mainService.id
+    if (motifDemande?.id) {
+      insertData.service_id = motifDemande.id
     }
 
     // Get auth token for API call
     const { data: { session } } = await supabase.auth.getSession()
     if (!session?.access_token) {
-      setBookingError('Vous devez être connecté pour réserver. Veuillez vous connecter.')
+      setBookingError(t('Vous devez être connecté pour réserver. Veuillez vous connecter.', 'Tem de iniciar sessão para reservar. Por favor, inicie sessão.'))
       setSubmitting(false)
       return
     }
@@ -610,17 +673,26 @@ export default function ArtisanProfilePage() {
       router.push(`/confirmation?id=${bookingJson.data.id}`)
       return
     }
-    const errMsg = typeof bookingJson.error === 'string' ? bookingJson.error : 'Erreur lors de la réservation. Veuillez réessayer.'
+    const messageServeur = typeof bookingJson.error === 'string' ? bookingJson.error : null
+    let errMsg = messageServeur ?? 'Erreur lors de la réservation. Veuillez réessayer.'
+    if (isPt) {
+      // La route répond en français (ou en anglais) : message portugais à la place. Le délai minimum de la prestation
+      // garde son nombre d'heures ; une session expirée (401) demande de se reconnecter plutôt que de réessayer.
+      const delaiMinimum = /délai minimum de (\d+)h/.exec(messageServeur ?? '')
+      if (bookingRes.status === 401) errMsg = 'Sessão expirada, por favor inicie sessão novamente.'
+      else if (delaiMinimum) errMsg = `Este horário não respeita a antecedência mínima de ${delaiMinimum[1]}h exigida para esta intervenção.`
+      else errMsg = 'Erro ao efetuar a reserva. Tente novamente.'
+    }
     setBookingError(errMsg)
     setSubmitting(false)
   }
 
   // ---- Derived ----
 
-  const availableSlots = selectedDate ? getTimeSlotsForDate(selectedDate) : []
+  const availableSlots = selectedDate ? creneauxDu(selectedDate) : []
   const canSubmitBooking =
     selectedDate &&
-    selectedSlot &&
+    availableSlots.some((slot) => slot.time === selectedSlot && slot.available) &&
     bookingForm.name.trim() !== '' &&
     bookingForm.phone.trim() !== '' &&
     bookingForm.cgu
@@ -632,7 +704,7 @@ export default function ArtisanProfilePage() {
       <div className="min-h-screen flex items-center justify-center">
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-4 border-yellow border-t-transparent mx-auto"></div>
-          <p className="mt-4 text-gray-500">Chargement du profil...</p>
+          <p className="mt-4 text-gray-500">{isPt ? 'A carregar o perfil...' : 'Chargement du profil...'}</p>
         </div>
       </div>
     )
@@ -666,7 +738,7 @@ export default function ArtisanProfilePage() {
             className="flex items-center gap-2 text-text-muted hover:text-yellow transition mb-6"
           >
             <ArrowLeft className="w-5 h-5" />
-            Retour
+            {t('Retour', 'Voltar')}
           </button>
 
           {/* Header Card with gradient banner */}
@@ -881,7 +953,7 @@ export default function ArtisanProfilePage() {
                       <div className="mt-6 pt-5 border-t border-gray-200/60">
                         <h3 className="font-bold text-gray-900 mb-3 flex items-center gap-2">
                           📸 {t('Réalisations', 'Realizações')}
-                          <span className="text-xs text-gray-500 font-normal">({artisan.portfolio_photos.length} photo{artisan.portfolio_photos.length > 1 ? 's' : ''})</span>
+                          <span className="text-xs text-gray-500 font-normal">({artisan.portfolio_photos.length} {t('photo', 'foto')}{artisan.portfolio_photos.length > 1 ? 's' : ''})</span>
                         </h3>
                         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                           {artisan.portfolio_photos.slice(0, 6).map((photo: any, idx: number) => (
@@ -932,7 +1004,7 @@ export default function ArtisanProfilePage() {
                 isPt={isPt}
                 dateFmtLocale={dateFmtLocale}
                 connectedUser={connectedUser}
-                setSelectedService={setSelectedService}
+                setSelectedService={selectMotif}
                 setSelectedDate={setSelectedDate}
                 setSelectedSlot={setSelectedSlot}
                 setBookingForm={setBookingForm}
@@ -954,6 +1026,12 @@ export default function ArtisanProfilePage() {
   // =============================================
   if (step === 'motif') {
     const hasSelection = selectedService !== null || (useCustomMotif && customMotif.trim() !== '')
+    // Quantité donnée à cette étape et son montant ; vides si elle manque, ou pour une prestation « Sur devis ».
+    const quantiteDuMotif = motifDemande ? quantiteAvecUnite(motifDemande, quantiteDe(motifDemande), locale) : ''
+    const { min, max } = estimationDemande([motifDemande].filter(Boolean), quantiteDe)
+    const montantDuMotif = max > 0 ? fourchette(min, max) : ''
+    const surface = uniteDuMotif === 'm2' || uniteDuMotif === 'ml'
+    const libellesUnites = isPt ? UNIT_LABELS_PT : UNIT_LABELS
 
     return (
       <div className="min-h-screen bg-warm-gray pb-32">
@@ -980,10 +1058,10 @@ export default function ArtisanProfilePage() {
           {/* Page header */}
           <div className="text-center mb-8">
             <h1 className="font-display text-3xl md:text-4xl font-black text-dark mb-2 tracking-[-0.03em]">
-              {'\uD83D\uDD27'} Choisissez votre motif d&apos;intervention
+              {'\uD83D\uDD27'} {t('Choisissez votre motif d\'intervention', 'Escolha o motivo da interven\u00E7\u00E3o')}
             </h1>
             <p className="text-text-muted text-lg">
-              S&eacute;lectionnez le service souhait&eacute; pour continuer votre r&eacute;servation
+              {t('S\u00E9lectionnez le service souhait\u00E9 pour continuer votre r\u00E9servation', 'Selecione o servi\u00E7o pretendido para continuar a sua reserva')}
             </p>
           </div>
 
@@ -1006,15 +1084,15 @@ export default function ArtisanProfilePage() {
 
           {/* Motifs grid - élagage dédupliqué en 1 seule carte */}
           {(() => {
-            const ELAGAGE_KW = ['élagage', 'elagage', 'elaguage']
-            const isElag = (name: string) => ELAGAGE_KW.some(k => name.toLowerCase().includes(k))
             let elagSeen = false
             const displayedServices = services.reduce<any[]>((acc, svc) => {
-              if (isElag(svc.name)) {
+              if (estElagage(svc.name)) {
                 if (!elagSeen) {
                   elagSeen = true
                   acc.push({
-                    ...svc,
+                    // La taille d'arbre déjà choisie, sinon la première du catalogue
+                    ...([selectedService, porteuse, ...selectedServices]
+                      .find((choix) => services.some((s) => s.id === choix?.id && estElagage(s.name))) ?? svc),
                     name: t('Élagage arbre', 'Poda de árvores'),
                     description: t(
                       'Taille et soin de vos arbres selon leur hauteur et envergure de feuillage.',
@@ -1032,9 +1110,9 @@ export default function ArtisanProfilePage() {
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
             {displayedServices.map((service) => {
               const isSelected = selectedService?.id === service.id && !useCustomMotif
-              const priceInfo = getSmartPrice(service.name, service.price_ttc)
-              const needsQty = priceInfo.type === 'per_sqm' || priceInfo.type === 'per_ml'
-              const qtyUnit = priceInfo.type === 'per_ml' ? 'mètres linéaires' : 'm²'
+              const priceInfo = prixDuMotif(service, locale)
+              // Le panier gardé, la hauteur ne se demande plus, sauf d'un arbre sans taille : elle est alors facultative.
+              const tiers = panierGarde && !hauteursProposees(porteuse) ? undefined : hauteursProposees(service)
               return (
                 <div key={service.id} className="flex flex-col gap-2">
                   <div
@@ -1072,7 +1150,7 @@ export default function ArtisanProfilePage() {
                         <span className="text-sm font-semibold text-yellow">⏱ {priceInfo.label}</span>
                       )}
                       {priceInfo.type === 'tiered' && (
-                        <span className="text-sm font-semibold text-yellow">🌳 Tarif selon hauteur & envergure</span>
+                        <span className="text-sm font-semibold text-yellow">🌳 {t('Tarif selon hauteur & envergure', 'Preço conforme altura e envergadura')}</span>
                       )}
                       {priceInfo.type === 'fixed' && (
                         <span className="text-lg font-bold text-yellow">{priceInfo.label}</span>
@@ -1083,11 +1161,10 @@ export default function ArtisanProfilePage() {
                     {Object.keys(dayServicesConfig).some(k => dayServicesConfig[k]?.length > 0) && (
                       <div className="mt-2 pt-2 border-t border-gray-50">
                         <div className="flex flex-wrap gap-1">
-                          {['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'].map((dayName, i) => {
+                          {(isPt ? ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'] : ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']).map((dayName, i) => {
                             const dayNum = i === 6 ? 0 : i + 1
                             // Filtrer la dispo par la plage qui correspond au mode du service
-                            const slotTypeForCard = service.validation_auto === false ? 'visite' : 'rdv'
-                            const avail = availability.find(a => a.day_of_week === dayNum && a.is_available && (a.slot_type || 'rdv') === slotTypeForCard)
+                            const avail = availability.find(a => a.day_of_week === dayNum && a.is_available && matchesSlot(a, slotTypeForService(service)))
                             const serviceOk = isServiceAvailableOnDay(service.id, dayNum)
                             return (
                               <span key={dayNum} className={`text-[10px] px-1.5 py-0.5 rounded ${avail && serviceOk ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
@@ -1101,14 +1178,14 @@ export default function ArtisanProfilePage() {
                   </div>
 
                   {/* Sélecteur hauteur × largeur (élagage) */}
-                  {isSelected && priceInfo.type === 'tiered' && priceInfo.tiers && (
+                  {isSelected && tiers && (
                     <div className="bg-amber-50 border-2 border-yellow rounded-xl p-4 flex flex-col gap-4">
 
                       {/* ── Étape 1 : Hauteur ── */}
                       <div>
-                        <p className="text-sm font-bold text-gray-900 mb-3">📏 Hauteur de l'arbre</p>
+                        <p className="text-sm font-bold text-gray-900 mb-3">📏 {t('Hauteur de l\'arbre', 'Altura da árvore')}</p>
                         <div className="flex flex-col gap-2">
-                          {priceInfo.tiers.map((tier) => (
+                          {tiers.map((tier) => (
                             <button
                               key={tier.label}
                               onClick={(e) => { e.stopPropagation(); setSelectedPriceTier(tier); setSelectedTreeWidth(null) }}
@@ -1125,15 +1202,15 @@ export default function ArtisanProfilePage() {
                             </button>
                           ))}
                         </div>
-                        {!selectedPriceTier && (
-                          <p className="text-xs text-amber-700 mt-2">⚠️ Sélectionnez une hauteur pour continuer</p>
+                        {!selectedPriceTier && !panierGarde && (
+                          <p className="text-xs text-amber-700 mt-2">⚠️ {t('Sélectionnez une hauteur pour continuer', 'Selecione uma altura para continuar')}</p>
                         )}
                       </div>
 
                       {/* ── Étape 2 : Largeur/Envergure (affiché après hauteur) ── */}
                       {selectedPriceTier?.widths && (
                         <div>
-                          <p className="text-sm font-bold text-gray-900 mb-3">📐 Envergure du feuillage (largeur)</p>
+                          <p className="text-sm font-bold text-gray-900 mb-3">📐 {t('Envergure du feuillage (largeur)', 'Envergadura da folhagem (largura)')}</p>
                           <div className="flex flex-col gap-2">
                             {selectedPriceTier.widths.map((w) => (
                               <button
@@ -1153,7 +1230,7 @@ export default function ArtisanProfilePage() {
                             ))}
                           </div>
                           {!selectedTreeWidth && (
-                            <p className="text-xs text-amber-700 mt-2">⚠️ Sélectionnez l'envergure pour obtenir le tarif</p>
+                            <p className="text-xs text-amber-700 mt-2">⚠️ {t('Sélectionnez l\'envergure pour obtenir le tarif', 'Selecione a envergadura para obter o preço')}</p>
                           )}
                         </div>
                       )}
@@ -1161,11 +1238,13 @@ export default function ArtisanProfilePage() {
                     </div>
                   )}
 
-                  {/* ── Widget superficie / mètres linéaires ── */}
-                  {isSelected && needsQty && (
+                  {/* ── Widget superficie / mètres linéaires / quantité ── */}
+                  {isSelected && !panierGarde && uniteDuMotif && (
                     <div className="bg-amber-50 border-2 border-yellow rounded-xl p-4 flex flex-col gap-3">
                       <p className="text-sm font-bold text-gray-900">
-                        📐 Connaissez-vous la superficie à traiter ?
+                        📐 {surface
+                          ? t('Connaissez-vous la superficie à traiter ?', 'Sabe qual é a área a tratar?')
+                          : t('Connaissez-vous la quantité ?', 'Sabe qual é a quantidade?')}
                       </p>
                       <div className="flex gap-2">
                         <button
@@ -1176,17 +1255,17 @@ export default function ArtisanProfilePage() {
                               : 'border-gray-200 bg-white hover:border-yellow text-gray-700'
                           }`}
                         >
-                          ✅ Oui, je connais
+                          ✅ {t('Oui, je connais', 'Sim, sei')}
                         </button>
                         <button
-                          onClick={(e) => { e.stopPropagation(); setQuantityKnown(false); setQuantityValue('') }}
+                          onClick={(e) => { e.stopPropagation(); setQuantityKnown(false) }}
                           className={`flex-1 py-2.5 rounded-lg border-2 text-sm font-semibold transition ${
                             quantityKnown === false
                               ? 'border-gray-600 bg-gray-600 text-white'
                               : 'border-gray-200 bg-white hover:border-gray-400 text-gray-700'
                           }`}
                         >
-                          ❌ Non / à estimer
+                          ❌ {t('Non / à estimer', 'Não / a estimar')}
                         </button>
                       </div>
 
@@ -1195,34 +1274,36 @@ export default function ArtisanProfilePage() {
                           <input
                             type="number"
                             min="1"
-                            value={quantityValue}
-                            onChange={(e) => setQuantityValue(e.target.value)}
+                            value={serviceQuantities[service.id] || ''}
+                            onChange={(e) => setServiceQuantities((q) => ({ ...q, [service.id]: e.target.value }))}
                             onClick={(e) => e.stopPropagation()}
-                            placeholder="ex: 150"
+                            placeholder={surface ? 'ex: 150' : 'ex: 3'}
                             className="flex-1 px-4 py-2.5 border-2 border-gray-200 rounded-lg focus:border-yellow focus:outline-none text-sm"
                           />
-                          <span className="text-sm font-semibold text-gray-700 whitespace-nowrap">{qtyUnit}</span>
+                          <span className="text-sm font-semibold text-gray-700 whitespace-nowrap">
+                            {uniteDuMotif === 'ml' ? t('mètres linéaires', 'metros lineares') : libellesUnites[uniteDuMotif] ?? uniteDuMotif}
+                          </span>
                         </div>
                       )}
 
-                      {quantityKnown === true && quantityValue && Number(quantityValue) > 0 && (
+                      {quantityKnown === true && montantDuMotif && (
                         <div className="bg-white border-2 border-yellow rounded-lg px-4 py-3">
-                          <p className="text-xs text-gray-500 mb-1">💰 Estimation du prix</p>
+                          <p className="text-xs text-gray-500 mb-1">💰 {t('Estimation du prix', 'Estimativa do preço')}</p>
                           <p className="text-lg font-bold text-gray-900">
-                            {calculateEstimatedPrice(priceInfo, Number(quantityValue))}
+                            {montantDuMotif} {t('pour', 'para')} {quantiteDuMotif}
                           </p>
-                          <p className="text-xs text-gray-500 mt-1">* Estimation indicative. Le montant final dépendra des conditions d&apos;accès et de la complexité des travaux.</p>
+                          <p className="text-xs text-gray-500 mt-1">{t('* Estimation indicative. Le montant final dépendra des conditions d\'accès et de la complexité des travaux.', '* Estimativa indicativa. O valor final dependerá das condições de acesso e da complexidade dos trabalhos.')}</p>
                         </div>
                       )}
 
                       {quantityKnown === false && (
                         <p className="text-sm text-gray-600 bg-white rounded-lg px-3 py-2 border border-gray-200">
-                          Pas de problème, l'artisan mesurera et vous confirmera le prix sur place. ✓
+                          {t('Pas de problème, l\'artisan mesurera et vous confirmera le prix sur place. ✓', 'Não há problema, o profissional fará a medição e confirmará o preço no local. ✓')}
                         </p>
                       )}
 
                       {quantityKnown === null && (
-                        <p className="text-xs text-amber-700">⚠️ Répondez pour continuer vers le calendrier</p>
+                        <p className="text-xs text-amber-700">⚠️ {t('Répondez pour continuer vers le calendrier', 'Responda para continuar para o calendário')}</p>
                       )}
                     </div>
                   )}
@@ -1251,8 +1332,9 @@ export default function ArtisanProfilePage() {
                 <textarea
                   value={customMotif}
                   onChange={(e) => setCustomMotif(e.target.value)}
+                  maxLength={1500}
                   onClick={(e) => e.stopPropagation()}
-                  placeholder="D&eacute;crivez votre probl&egrave;me ou le service souhait&eacute;..."
+                  placeholder={t('Décrivez votre problème ou le service souhaité...', 'Descreva o seu problema ou o serviço pretendido...')}
                   rows={3}
                   className="w-full p-3 border-2 border-gray-200 rounded-lg focus:border-yellow focus:outline-none transition resize-none text-sm mt-auto"
                 />
@@ -1269,30 +1351,29 @@ export default function ArtisanProfilePage() {
             <div className="flex-1 min-w-0">
               {hasSelection ? (
                 <div>
-                  <p className="text-sm text-gray-500">Motif s&eacute;lectionn&eacute;</p>
+                  <p className="text-sm text-gray-500">{t('Motif sélectionné', 'Motivo selecionado')}</p>
                   <p className="font-semibold text-gray-900 truncate">
                     {useCustomMotif
-                      ? `Autre : ${customMotif || '...'}`
+                      ? `${t('Autre :', 'Outro:')} ${customMotif || '...'}`
                       : selectedService?.name}
                   </p>
                   {selectedService && (() => {
-                    const pi = getSmartPrice(selectedService.name, selectedService.price_ttc)
-                    const isQty = pi.type === 'per_sqm' || pi.type === 'per_ml'
-                    const unit = pi.type === 'per_ml' ? 'ml' : 'm²'
-                    let label = pi.label
+                    const pi = prixDuMotif(selectedService, locale)
+                    // Le barème et « Sur devis » viennent en français : sous /pt, « Sob orçamento » comme sur les cartes du motif.
+                    let label = isPt && pi.label === 'Sur devis' ? 'Sob orçamento' : pi.label
                     if (selectedPriceTier) {
-                      label = `🌳 ${selectedPriceTier.label}${selectedTreeWidth ? ` · ${selectedTreeWidth.label}, ${selectedTreeWidth.price}` : ', ?'}`
-                    } else if (isQty && quantityKnown === true && quantityValue && Number(quantityValue) > 0) {
-                      const est = calculateEstimatedPrice(pi, Number(quantityValue))
-                      label = `📐 ${quantityValue} ${unit} → ${est}`
-                    } else if (isQty && quantityKnown === false) {
-                      label = `📐 ${pi.label} · superficie à mesurer sur place`
+                      const envergure = selectedTreeWidth ? ` · ${selectedTreeWidth.label}, ${selectedTreeWidth.price}` : ', ?'
+                      label = `🌳 ${selectedPriceTier.label}${selectedPriceTier.widths ? envergure : ''}`
+                    } else if (quantiteDuMotif) {
+                      label = `📐 ${quantiteDuMotif} → ${montantDuMotif || label}`
+                    } else if (aMesurer) {
+                      label = `📐 ${label} · ${surface ? t('superficie à mesurer sur place', 'área a medir no local') : t('quantité à évaluer sur place', 'quantidade a avaliar no local')}`
                     }
                     return <p className="text-sm text-yellow font-semibold">{label}</p>
                   })()}
                 </div>
               ) : (
-                <p className="text-gray-500 text-sm">Aucun motif s&eacute;lectionn&eacute;</p>
+                <p className="text-gray-500 text-sm">{t('Aucun motif sélectionné', 'Nenhum motivo selecionado')}</p>
               )}
             </div>
             <div className="flex items-center gap-3 flex-shrink-0">
@@ -1303,14 +1384,14 @@ export default function ArtisanProfilePage() {
                 }}
                 className="px-5 py-2.5 bg-white text-gray-600 border-2 border-gray-200 rounded-lg font-semibold hover:bg-gray-50 transition text-sm"
               >
-                Annuler
+                {t('Annuler', 'Cancelar')}
               </button>
               <button
                 onClick={goToCalendar}
                 disabled={!hasSelection}
                 className="px-6 py-2.5 bg-yellow hover:bg-yellow-light text-gray-900 rounded-lg font-semibold transition text-sm disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2"
               >
-                Continuer vers le calendrier
+                {t('Continuer vers le calendrier', 'Continuar para o calendário')}
                 <ChevronRight className="w-4 h-4" />
               </button>
             </div>
@@ -1354,19 +1435,19 @@ export default function ArtisanProfilePage() {
           {/* Page header */}
           <div className="text-center mb-8">
             <h1 className="font-display text-3xl md:text-4xl font-black text-dark mb-2 tracking-[-0.03em]">
-              Choisissez votre cr&eacute;neau
+              {t('Choisissez votre créneau', 'Escolha o seu horário')}
             </h1>
             <p className="text-text-muted text-lg">
-              S&eacute;lectionnez une date et un horaire disponible
+              {t('Sélectionnez une date et un horaire disponible', 'Selecione uma data e um horário disponível')}
             </p>
           </div>
 
           {/* Bandeau visite & devis si motif en validation manuelle */}
-          {selectedService?.validation_auto === false && (
+          {motifDemande?.validation_auto === false && (
             <div className="max-w-3xl mx-auto mb-6 flex items-start gap-3 px-4 py-3 bg-amber-50 border border-amber-200 rounded-xl">
               <span className="text-xl flex-shrink-0">🔍</span>
               <div className="text-sm text-amber-900">
-                <strong>Visite &amp; devis</strong>, Ce motif n&eacute;cessite une inspection sur place. L&rsquo;artisan vous confirmera le RDV apr&egrave;s avoir valid&eacute; votre demande, puis vous remettra un devis avant l&rsquo;intervention.
+                <strong>{t('Visite & devis', 'Visita e orçamento')}</strong>, {t('Ce motif nécessite une inspection sur place. L’artisan vous confirmera le RDV après avoir validé votre demande, puis vous remettra un devis avant l’intervention.', 'este motivo requer uma inspeção no local. O profissional confirma a marcação depois de validar o seu pedido e envia-lhe um orçamento antes da intervenção.')}
               </div>
             </div>
           )}
@@ -1407,7 +1488,7 @@ export default function ArtisanProfilePage() {
                 <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${activeDayIndices.length}, 1fr)` }}>
                   {calendarDays.map((date, i) => {
                     if (!date) return <div key={`empty-${i}`} />
-                    const available = isDateAvailableForService(date, selectedService?.id || null)
+                    const available = isDateAvailableForService(date, motifDemande?.id || null)
                     const isSelected = selectedDate?.toDateString() === date.toDateString()
                     const isTodayDate = isToday(date)
 
@@ -1436,15 +1517,15 @@ export default function ArtisanProfilePage() {
                 <div className="mt-5 pt-4 border-t border-gray-100 flex flex-wrap items-center gap-4 text-xs text-gray-500">
                   <span className="flex items-center gap-1.5">
                     <span className="w-3 h-3 rounded bg-blue-100 border border-blue-300"></span>
-                    Aujourd&apos;hui
+                    {t('Aujourd\'hui', 'Hoje')}
                   </span>
                   <span className="flex items-center gap-1.5">
                     <span className="w-3 h-3 rounded bg-yellow"></span>
-                    S&eacute;lectionn&eacute;
+                    {t('Sélectionné', 'Selecionado')}
                   </span>
                   <span className="flex items-center gap-1.5">
                     <span className="w-3 h-3 rounded bg-gray-200"></span>
-                    Indisponible
+                    {t('Indisponible', 'Indisponível')}
                   </span>
                 </div>
               </div>
@@ -1454,16 +1535,16 @@ export default function ArtisanProfilePage() {
                 {selectedDate ? (
                   <>
                     <h3 className="font-bold text-lg mb-1">
-                      Cr&eacute;neaux du {getDayName(selectedDate.getDay(), dateFmtLocale)} {selectedDate.getDate()}{' '}
-                      {getMonthName(selectedDate.getMonth(), dateFmtLocale)}
+                      {t('Créneaux du', 'Horários de')} {getDayName(selectedDate.getDay(), dateFmtLocale)} {selectedDate.getDate()}{' '}
+                      {isPt && 'de '}{getMonthName(selectedDate.getMonth(), dateFmtLocale)}
                     </h3>
                     {selectedPriceTier && (
                       <p className="text-sm text-amber-700 font-semibold mb-3">
-                        🌳 Élagage {selectedPriceTier.label}{selectedTreeWidth ? ` · ${selectedTreeWidth.label}, ${selectedTreeWidth.price}` : ''}
+                        🌳 {t('Élagage', 'Poda')} {selectedPriceTier.label}{selectedTreeWidth ? ` · ${selectedTreeWidth.label}, ${selectedTreeWidth.price}` : ''}
                       </p>
                     )}
                     <p className="text-sm text-gray-500 mb-5">
-                      S&eacute;lectionnez l&apos;heure de d&eacute;but d&apos;intervention
+                      {t('Sélectionnez l\'heure de début d\'intervention', 'Selecione a hora de início da intervenção')}
                     </p>
 
                     {availableSlots.length > 0 ? (
@@ -1471,7 +1552,7 @@ export default function ArtisanProfilePage() {
                         {availableSlots.map((slot) => (
                           <button
                             key={slot.time}
-                            onClick={() => slot.available && setSelectedSlot(slot.time)}
+                            onClick={() => { if (slot.available) { setSelectedSlot(slot.time); setBookingError(null) } }}
                             disabled={!slot.available}
                             className={`p-3 rounded-xl text-center font-semibold text-sm transition-all ${
                               !slot.available
@@ -1488,16 +1569,16 @@ export default function ArtisanProfilePage() {
                     ) : (
                       <div className="text-center py-12 text-gray-500">
                         <Calendar className="w-12 h-12 mx-auto mb-3 opacity-50" />
-                        <p className="font-medium">Aucun cr&eacute;neau disponible</p>
-                        <p className="text-sm">Tous les cr&eacute;neaux sont pris ce jour</p>
+                        <p className="font-medium">{t('Aucun créneau disponible', 'Nenhum horário disponível')}</p>
+                        <p className="text-sm">{t('Tous les créneaux sont pris ce jour', 'Todos os horários estão ocupados neste dia')}</p>
                       </div>
                     )}
                   </>
                 ) : (
                   <div className="text-center py-16 text-gray-500">
                     <Calendar className="w-16 h-16 mx-auto mb-4 opacity-40" />
-                    <p className="font-medium text-lg">S&eacute;lectionnez une date</p>
-                    <p className="text-sm">Choisissez un jour disponible dans le calendrier ci-dessus</p>
+                    <p className="font-medium text-lg">{t('Sélectionnez une date', 'Selecione uma data')}</p>
+                    <p className="text-sm">{t('Choisissez un jour disponible dans le calendrier ci-dessus', 'Escolha um dia disponível no calendário acima')}</p>
                   </div>
                 )}
               </div>
@@ -1525,17 +1606,16 @@ export default function ArtisanProfilePage() {
 
                 {/* Summary card */}
                 <div className="bg-white rounded-2xl p-5 border-[1.5px] border-[#EFEFEF]">
-                  <h4 className="font-display font-bold text-dark mb-4">R&eacute;capitulatif</h4>
+                  <h4 className="font-display font-bold text-dark mb-4">{t('Récapitulatif', 'Resumo')}</h4>
                   <div className="space-y-3 text-sm">
 
                     {/* ── Services détaillés ── */}
                     {(() => {
-                      const isMulti = selectedServices.length > 0
-                      const serviceList = isMulti ? selectedServices : (selectedService ? [selectedService] : [])
+                      const serviceList = prestationsDemandees
                       if (serviceList.length === 0 && !useCustomMotif) {
                         return (
                           <div className="flex justify-between">
-                            <span className="text-text-muted">Service</span>
+                            <span className="text-text-muted">{t('Service', 'Serviço')}</span>
                             <span className="font-medium">-</span>
                           </div>
                         )
@@ -1543,34 +1623,25 @@ export default function ArtisanProfilePage() {
                       if (useCustomMotif) {
                         return (
                           <div className="flex justify-between">
-                            <span className="text-text-muted">Service</span>
-                            <span className="font-medium text-right max-w-[65%]">Autre intervention{customMotif ? ` : ${customMotif}` : ''}</span>
+                            <span className="text-text-muted">{t('Service', 'Serviço')}</span>
+                            <span className="font-medium text-right max-w-[65%]">{t('Autre intervention', 'Outra intervenção')}{customMotif ? t(` : ${customMotif}`, `: ${customMotif}`) : ''}</span>
                           </div>
                         )
                       }
                       return (
                         <div>
-                          <span className="text-text-muted text-xs uppercase tracking-wider font-semibold">Service{serviceList.length > 1 ? 's' : ''}</span>
+                          <span className="text-text-muted text-xs uppercase tracking-wider font-semibold">{t('Service', 'Serviço')}{serviceList.length > 1 ? 's' : ''}</span>
                           <div className="mt-2 space-y-2">
                             {serviceList.map(svc => {
-                              const tag = parseServiceTag(svc)
-                              const needsQty = tag ? ['m2', 'ml', 'arbre', 'tonne', 'unite', 'm3', 'kg', 'lot'].includes(tag.unit) : false
-                              const qty = isMulti ? (serviceQuantities[svc.id] || '') : quantityValue
-                              const unitLbl = tag ? (UNIT_LABELS[tag.unit] || tag.unit) : ''
-                              const { minVal, maxVal } = getServiceEstimate(svc, qty)
-                              const isDevis = tag ? (tag.min === 0 && tag.max === 0) : false
+                              // Sa part du total : rien si elle est « Sur devis » ou si sa quantité manque.
+                              const { min: minVal, max: maxVal } = estimationDemande([svc], quantiteDe)
 
-                              // Build detail text
-                              let detail = ''
-                              if (!isMulti && selectedPriceTier) {
-                                detail = `Hauteur ${selectedPriceTier.label}`
-                              } else if (!isMulti && selectedTreeWidth) {
-                                detail = selectedTreeWidth.label
-                              } else if (needsQty && qty) {
-                                detail = `${qty} ${unitLbl}`
-                              } else if (!isMulti && quantityKnown === false) {
-                                detail = t('À mesurer sur place', 'A medir no local')
-                              }
+                              const detail = [
+                                selectedPriceTier && svc.id === motifDemande?.id && `${t('Hauteur', 'Altura')} ${selectedPriceTier.label}`,
+                                selectedTreeWidth?.label,
+                                quantiteAvecUnite(svc, quantiteDe(svc), locale),
+                                aMesurer && t('À mesurer sur place', 'A medir no local'),
+                              ].filter(Boolean).join(' · ')
 
                               return (
                                 <div key={svc.id} className="bg-[#FAFAFA] rounded-lg px-3 py-2">
@@ -1580,12 +1651,12 @@ export default function ArtisanProfilePage() {
                                       {detail && <p className="text-[11px] text-gray-500 mt-0.5">{detail}</p>}
                                     </div>
                                     <div className="text-right flex-shrink-0">
-                                      {isDevis ? (
+                                      {maxVal === 0 ? (
                                         <span className="text-blue-600 text-xs font-semibold">{isPt ? 'Sob orçamento' : 'Sur devis'}</span>
                                       ) : minVal === maxVal ? (
-                                        <span className="text-yellow font-bold text-xs">{minVal.toLocaleString(dateFmtLocale)} &euro;</span>
+                                        <span className="text-yellow font-bold text-xs">{montantLisible(minVal, dateFmtLocale)} &euro;</span>
                                       ) : (
-                                        <span className="text-yellow font-bold text-xs">{minVal.toLocaleString(dateFmtLocale)} – {maxVal.toLocaleString(dateFmtLocale)} &euro;</span>
+                                        <span className="text-yellow font-bold text-xs">{montantLisible(minVal, dateFmtLocale)} – {montantLisible(maxVal, dateFmtLocale)} &euro;</span>
                                       )}
                                     </div>
                                   </div>
@@ -1598,10 +1669,11 @@ export default function ArtisanProfilePage() {
                     })()}
 
                     <div className="flex justify-between">
-                      <span className="text-gray-500">Date</span>
+                      <span className="text-gray-500">{t('Date', 'Data')}</span>
                       <span className="font-medium">
                         {selectedDate
-                          ? `${selectedDate.getDate()} ${getMonthName(selectedDate.getMonth(), dateFmtLocale)} ${selectedDate.getFullYear()}`
+                          ? t(`${selectedDate.getDate()} ${getMonthName(selectedDate.getMonth(), dateFmtLocale)} ${selectedDate.getFullYear()}`,
+                            `${selectedDate.getDate()} de ${getMonthName(selectedDate.getMonth(), dateFmtLocale)} de ${selectedDate.getFullYear()}`)
                           : '-'}
                       </span>
                     </div>
@@ -1612,20 +1684,13 @@ export default function ArtisanProfilePage() {
                     <div className="flex justify-between">
                       <span className="text-gray-500">{isPt ? 'Duração' : 'Durée'}</span>
                       <span className="font-medium">
-                        {(() => {
-                          const isMulti = selectedServices.length > 0
-                          const serviceList = isMulti ? selectedServices : (selectedService ? [selectedService] : [])
-                          const totalMin = serviceList.reduce((sum, s) => sum + (s.duration_minutes || 60), 0)
-                          return totalMin ? formatDuration(Math.min(totalMin, 480)) : '~1h'
-                        })()}
+                        {prestationsDemandees.length > 0 ? formatDuration(dureeDemandee) : '~1h'}
                       </span>
                     </div>
 
                     {/* ── Total avec fourchette de prix ── */}
                     {(() => {
-                      const isMulti = selectedServices.length > 0
-                      const serviceList = isMulti ? selectedServices : (selectedService ? [selectedService] : [])
-                      if (serviceList.length === 0 && !useCustomMotif) {
+                      if (prestationsDemandees.length === 0 && !useCustomMotif) {
                         return (
                           <div className="border-t border-border pt-3 flex justify-between items-center">
                             <span className="text-text-muted font-medium">Total</span>
@@ -1641,34 +1706,24 @@ export default function ArtisanProfilePage() {
                           </div>
                         )
                       }
-                      let totalMin = 0, totalMax = 0, hasDevis = false, hasUnknown = false
-                      for (const svc of serviceList) {
-                        const tag = parseServiceTag(svc)
-                        if (tag && tag.min === 0 && tag.max === 0) { hasDevis = true; continue }
-                        const needsQty = tag ? ['m2', 'ml', 'arbre', 'tonne', 'unite', 'm3', 'kg', 'lot'].includes(tag.unit) : false
-                        const qty = isMulti ? (serviceQuantities[svc.id] || '') : quantityValue
-                        if (needsQty && !qty) { hasUnknown = true; continue }
-                        const { minVal, maxVal } = getServiceEstimate(svc, qty)
-                        totalMin += minVal
-                        totalMax += maxVal
-                      }
+                      const { min: totalMin, max: totalMax, partielle } = estimation
                       const hasTotal = totalMin > 0 || totalMax > 0
                       return (
                         <div className="border-t border-border pt-3">
                           <div className="flex justify-between items-start">
-                            <span className="text-text-muted font-medium text-xs">Total TTC</span>
+                            <span className="text-text-muted font-medium text-xs">{t('Total TTC', 'Total c/ IVA')}</span>
                             <div className="text-right">
                               {hasTotal ? (
                                 <>
                                   {totalMin === totalMax ? (
-                                    <p className="text-xl font-bold text-yellow">{totalMin.toLocaleString(dateFmtLocale)} &euro;</p>
+                                    <p className="text-xl font-bold text-yellow">{montantLisible(totalMin, dateFmtLocale)} &euro;</p>
                                   ) : (
                                     <p className="text-lg font-bold text-yellow leading-tight">
-                                      {totalMin.toLocaleString(dateFmtLocale)} – {totalMax.toLocaleString(dateFmtLocale)} &euro;
+                                      {montantLisible(totalMin, dateFmtLocale)} – {montantLisible(totalMax, dateFmtLocale)} &euro;
                                     </p>
                                   )}
                                   <p className="text-[10px] text-gray-400 mt-0.5">
-                                    {hasUnknown || hasDevis ? t('Estimation partielle', 'Estimativa parcial') : t('Estimation indicative', 'Estimativa indicativa')}
+                                    {partielle ? t('Estimation partielle', 'Estimativa parcial') : t('Estimation indicative', 'Estimativa indicativa')}
                                   </p>
                                 </>
                               ) : (

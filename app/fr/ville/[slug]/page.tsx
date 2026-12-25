@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { FR_CITIES, FR_SERVICES, getFrCityBySlug } from '@/lib/data/fr-seo-pages-data'
 import { PHONE_FR } from '@/lib/constants'
 import { buildBreadcrumbSchema } from '@/lib/schemas'
+import { avecDe } from '@/lib/seo/fr-nom-du-metier'
 
 export function generateStaticParams() {
   return FR_CITIES.map(city => ({ slug: city.slug }))
@@ -82,7 +83,7 @@ export default async function FrVillePage({ params }: { params: Promise<{ slug: 
       {/* HERO */}
       <section className="relative overflow-hidden pt-16 pb-14" style={{ background: 'linear-gradient(135deg, rgba(255,214,0,0.08) 0%, #fff 40%, #F5F3EF 100%)' }}>
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          <nav aria-label="Breadcrumb" className="mb-6 text-sm text-text-muted">
+          <nav aria-label="Fil d'Ariane" className="mb-6 text-sm text-text-muted">
             <Link href="/fr/" className="hover:text-yellow transition">VITFIX</Link>
             <span className="mx-2">/</span>
             <Link href="/fr/services/" className="hover:text-yellow transition">Services</Link>
@@ -145,7 +146,7 @@ export default async function FrVillePage({ params }: { params: Promise<{ slug: 
             Quartiers couverts à {city.name}
           </h2>
           <p className="text-text-muted mb-6">
-            Nos artisans interviennent dans tous les quartiers de {city.name} et ses environs.
+            Nos artisans interviennent dans tous les quartiers {avecDe(city.name)} et ses environs.
           </p>
           <div className="flex flex-wrap gap-2">
             {city.quartiers.map(q => (

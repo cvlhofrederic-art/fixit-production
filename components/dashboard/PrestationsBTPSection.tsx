@@ -26,6 +26,8 @@ import { useLocale } from '@/lib/i18n/context'
 import { surActivationClavier } from '@/lib/a11y/activation-clavier'
 import { supabase } from '@/lib/supabase'
 import type { Artisan } from '@/lib/types'
+import { auCentime } from '@/lib/money'
+import { avecTva, tauxTvaCatalogue } from '@/lib/prix-client'
 import {
   lireCatalogueAuServeur, lireCatalogueLocal, prendreServicePublie, rangerServicesParNom, reporterLiensServices,
   appliquerLiensServices, cleCatalogueBTPAncienne, type LienService, type LigneServicePublie, type ServicesParNom,
@@ -179,9 +181,10 @@ async function deletePrestationFromSupabase(supabaseId: string): Promise<boolean
 }
 
 /* ─────────────────────────── HELPERS ─────────────────────────── */
+// Centimes gardés : un prix de 12,50 € se lisait « 13 € », et le client en lit la valeur exacte.
 function formatPrice(v: number): string {
-  const fixed = v < 10 && v % 1 !== 0 ? v.toFixed(2) : Math.round(v).toString()
-  return fixed.replace('.', ',') + ' €'
+  const montant = auCentime(v)
+  return (montant % 1 === 0 ? String(montant) : montant.toFixed(2).replace('.', ',')) + ' €'
 }
 
 /** Séparateur d'une fourchette : demi-cadratin en français, « a » en portugais (« 55 € a 75 € »). */
@@ -198,11 +201,11 @@ function unitSuffix(unit: string, isPt = false): string {
   return ` / ${uniteAffichee(unit, isPt)}`
 }
 
-// Prix TTC affiché : taux normal du pays de la langue (20 % en France, 23 % d'IVA au Portugal continental).
-function rangeTTC(range: PriceRange | null | undefined, isPt = false, tva = isPt ? 23 : 20): string {
+// Prix que lit le client sur la fiche publique (lib/prix-client.ts) : `tva`, taux normal du pays de la société.
+function rangeTTC(range: PriceRange | null | undefined, isPt: boolean, tva: number): string {
   if (!range) return '—'
-  const minTTC = range.min * (1 + tva / 100)
-  const maxTTC = range.max * (1 + tva / 100)
+  const minTTC = avecTva(range.min, tva)
+  const maxTTC = avecTva(range.max, tva)
   if (range.min === range.max) return formatPrice(minTTC)
   return `${formatPrice(minTTC)}${separateurFourchette(isPt)}${formatPrice(maxTTC)}`
 }
@@ -229,6 +232,7 @@ function detectLotsFromArtisan(artisan: Artisan): LotDef[] {
 export default function PrestationsBTPSection({ artisan }: PrestationsBTPSectionProps) {
   const locale = useLocale()
   const isPt = locale === 'pt'
+  const tauxTva = tauxTvaCatalogue(artisan)
   // Clé v5 : celle sous laquelle les sociétés ont déjà leur catalogue ; ne pas la changer.
   const storageKey = `fixit_prestations_btp_v5_${artisan?.id || 'guest'}`
 
@@ -724,14 +728,14 @@ export default function PrestationsBTPSection({ artisan }: PrestationsBTPSection
               </thead>
               <tbody>
                 {visible.length === 0 && (
-                  <tr><td colSpan={5} style={{ textAlign: 'center', padding: '1.25rem', color: '#BBB' }}>{isPt ? 'Nenhum serviço neste lote.' : 'Aucune prestation dans ce lot.'}</td></tr>
+                  <tr><td className="etat-vide etat-vide-t" colSpan={5} style={{ textAlign: 'center', padding: '1.25rem', color: '#BBB' }}>{isPt ? 'Nenhum serviço neste lote.' : 'Aucune prestation dans ce lot.'}</td></tr>
                 )}
                 {visible.map((p) => (
                   <tr key={p.id}>
                     <td>{p.name}</td>
                     <td><span className="prest-unit">{uniteAffichee(p.unit, isPt)}</span></td>
                     <td className="prix">{renderRange(p.price, isPt)}{unitSuffix(p.unit, isPt)}</td>
-                    <td style={{ color: '#888', fontSize: 11 }}>{rangeTTC(p.price, isPt)}{unitSuffix(p.unit, isPt)}</td>
+                    <td style={{ color: 'var(--tv-text-mid, #888)', fontSize: 11 }}>{rangeTTC(p.price, isPt, tauxTva)}{unitSuffix(p.unit, isPt)}</td>
                     <td style={{ textAlign: 'right' }}>
                       <button className="v5-btn v5-btn-sm" onClick={() => openEdit(p)}>{isPt ? 'Editar' : 'Modifier'}</button>
                       <button className="v5-btn v5-btn-sm v5-btn-d" style={{ marginLeft: 4 }} onClick={() => handleDelete(p.id)}>✕</button>
@@ -763,12 +767,12 @@ export default function PrestationsBTPSection({ artisan }: PrestationsBTPSection
               </thead>
               <tbody>
                 {visible.length === 0 && (
-                  <tr><td colSpan={7} style={{ textAlign: 'center', padding: '1.25rem', color: '#BBB' }}>{isPt ? 'Nenhum material referenciado.' : 'Aucun matériau référencé.'}</td></tr>
+                  <tr><td className="etat-vide etat-vide-t" colSpan={7} style={{ textAlign: 'center', padding: '1.25rem', color: '#BBB' }}>{isPt ? 'Nenhum material referenciado.' : 'Aucun matériau référencé.'}</td></tr>
                 )}
                 {visible.map((p) => (
                   <tr key={p.id}>
                     <td>{p.name}</td>
-                    <td style={{ color: '#888', fontSize: 11 }}>{p.ref || '—'}</td>
+                    <td style={{ color: 'var(--tv-text-mid, #888)', fontSize: 11 }}>{p.ref || '—'}</td>
                     <td><span className="prest-unit">{uniteAffichee(p.unit, isPt)}</span></td>
                     <td className="prix-achat">{renderRange(p.priceAchat, isPt)}</td>
                     <td className="prix">{renderRange(p.price, isPt)}</td>
@@ -809,14 +813,14 @@ export default function PrestationsBTPSection({ artisan }: PrestationsBTPSection
               </thead>
               <tbody>
                 {visible.length === 0 && (
-                  <tr><td colSpan={5} style={{ textAlign: 'center', padding: '1.25rem', color: '#BBB' }}>{isPt ? 'Nenhuma despesa registada.' : 'Aucun frais divers enregistré.'}</td></tr>
+                  <tr><td className="etat-vide etat-vide-t" colSpan={5} style={{ textAlign: 'center', padding: '1.25rem', color: '#BBB' }}>{isPt ? 'Nenhuma despesa registada.' : 'Aucun frais divers enregistré.'}</td></tr>
                 )}
                 {visible.map((p) => (
                   <tr key={p.id}>
                     <td>{p.name}</td>
                     <td><span className="prest-unit">{uniteAffichee(p.unit, isPt)}</span></td>
                     <td className="prix">{renderRange(p.price, isPt)}{unitSuffix(p.unit, isPt)}</td>
-                    <td style={{ color: '#888', fontSize: 11 }}>{rangeTTC(p.price, isPt)}{unitSuffix(p.unit, isPt)}</td>
+                    <td style={{ color: 'var(--tv-text-mid, #888)', fontSize: 11 }}>{rangeTTC(p.price, isPt, tauxTva)}{unitSuffix(p.unit, isPt)}</td>
                     <td style={{ textAlign: 'right' }}>
                       <button className="v5-btn v5-btn-sm" onClick={() => openEdit(p)}>{isPt ? 'Editar' : 'Modifier'}</button>
                       <button className="v5-btn v5-btn-sm v5-btn-d" style={{ marginLeft: 4 }} onClick={() => handleDelete(p.id)}>✕</button>
@@ -942,6 +946,7 @@ export default function PrestationsBTPSection({ artisan }: PrestationsBTPSection
                   <label style={{ margin: 0 }}>{isPt ? 'Etapas' : 'Étapes'}</label>
                   <button
                     type="button"
+                    className="prestbtp-ajout"
                     onClick={() => setLocalEtapes((prev) => [...prev, { label: '', unit: form.unit }])}
                     style={{ fontSize: 10, color: 'var(--tv-primary, #F57C00)', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}
                   >
@@ -949,15 +954,15 @@ export default function PrestationsBTPSection({ artisan }: PrestationsBTPSection
                   </button>
                 </div>
                 {localEtapes.length === 0 && (
-                  <div style={{ fontSize: 11, color: '#aaa', fontStyle: 'italic', padding: '4px 0' }}>
+                  <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #aaa)', fontStyle: 'italic', padding: '4px 0' }}>
                     {isPt ? 'Nenhuma etapa. Clique em + Adicionar.' : 'Aucune étape. Cliquez + Ajouter.'}
                   </div>
                 )}
                 {localEtapes.map((et, i) => (
                   <div key={i} style={{ display: 'flex', alignItems: 'stretch', gap: 7, marginBottom: 7 }}>
                     {/* Rectangle blanc : numéro + désignation (hauteur alignée sur le motif) */}
-                    <div style={{ flex: 1, display: 'flex', alignItems: 'center', background: '#fff', border: '1px solid #E0E0E0', borderRadius: 4, padding: '0 11px', minHeight: 36 }}>
-                      <span style={{ color: '#999', fontSize: 12, fontWeight: 600, marginRight: 9, minWidth: 16 }}>{i + 1}.</span>
+                    <div className="prestbtp-etape" style={{ flex: 1, display: 'flex', alignItems: 'center', background: '#fff', border: '1px solid var(--tv-border, #E0E0E0)', borderRadius: 4, padding: '0 11px', minHeight: 36 }}>
+                      <span style={{ color: 'var(--tv-text-mid, #999)', fontSize: 12, fontWeight: 600, marginRight: 9, minWidth: 16 }}>{i + 1}.</span>
                       <input
                         type="text"
                         value={et.label}
@@ -976,7 +981,7 @@ export default function PrestationsBTPSection({ artisan }: PrestationsBTPSection
                     </button>
                   </div>
                 ))}
-                <div style={{ fontSize: 10, color: '#888', marginTop: 4, fontStyle: 'italic', lineHeight: 1.45 }}>
+                <div className="aide-champ" style={{ fontSize: 10, color: 'var(--tv-text-mid, #888)', marginTop: 4, fontStyle: 'italic', lineHeight: 1.45 }}>
                   {isPt
                     ? 'Etapas adicionadas automaticamente aos orçamentos.'
                     : 'Étapes ajoutées automatiquement aux devis.'}
@@ -1005,7 +1010,7 @@ export default function PrestationsBTPSection({ artisan }: PrestationsBTPSection
                     onChange={(e) => setForm({ ...form, price: { min: form.price.min, max: parseFloat(e.target.value) || 0 } })} />
                 </div>
               </div>
-              <div style={{ fontSize: 11, color: '#888', marginTop: 6 }}>
+              <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #888)', marginTop: 6 }}>
                 {isPt ? 'Dica: os preços das obras variam; ative «Intervalo» para mostrar uma amplitude (ex.: 350 € a 450 € / m²).' : 'Astuce : les prix BTP varient selon chantier — activez « Fourchette » pour afficher une plage (ex : 350 € – 450 € /m²).'}
               </div>
             </div>

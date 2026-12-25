@@ -108,6 +108,9 @@ body {
   /* 17 px : la maquette descend à 14, mais elle est faite pour un écran d'ordinateur tenu à 60 cm. */
   font-size: 17px;
   line-height: 1.45;
+  /* Un document sans titre porte le nom de son fichier, souvent d'un seul tenant : plus large que sa carte, il passe à
+     la ligne au lieu d'en sortir. Hérité partout. `break-word` et pas `anywhere`, arrivé avec Safari 15.4. */
+  overflow-wrap: break-word;
   -webkit-font-smoothing: antialiased;
   /* Pas de sélection ni de loupe sur un écran que l'on touche avec des gants. */
   -webkit-user-select: none;
@@ -433,6 +436,112 @@ input {
 
 .bloc {
   margin-top: 26px;
+}
+
+/* ── Fiche d'une obra (version 1.1) ──────────────────────────────────────── */
+
+/* Carte d'obra ou document qui s'ouvre d'un toucher : un vrai bouton, à l'apparence de la carte (fond, bord et
+   arrondi de .carte). Les feuilles des navigateurs posent police, couleur et alignement sur les boutons. */
+.carte-bouton,
+.document {
+  width: 100%;
+  margin: 0;
+  font: inherit;
+  line-height: inherit;
+  color: inherit;
+  text-align: left;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+}
+
+.carte-bouton {
+  position: relative;
+  padding-right: 48px;
+}
+
+.carte-chevron {
+  position: absolute;
+  top: 50%;
+  right: 20px;
+  transform: translateY(-50%);
+  font-size: 28px;
+  line-height: 1;
+  color: var(--encre-tres-douce);
+}
+
+.carte-bouton:disabled,
+.document:disabled {
+  opacity: 0.6;
+}
+
+.lien-retour {
+  margin-bottom: 6px;
+}
+
+.obra-infos {
+  margin-top: 18px;
+}
+
+/* Lien vers Plans, à l'apparence du bouton principal. */
+.bouton-carte {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.planning,
+.etapes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.etapes {
+  gap: 10px;
+}
+
+.planning-date {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.etape {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.etape-nom {
+  font-weight: 700;
+}
+
+.etape-detail {
+  color: var(--encre-douce);
+  font-size: 14.5px;
+}
+
+.documents {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+/* Échec d'ouverture, juste sous le document touché : l'écart de la liste suffit. */
+.documents > .message {
+  margin: 0;
+}
+
+.documents-categorie {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
 }
 
 .bloc-titre {

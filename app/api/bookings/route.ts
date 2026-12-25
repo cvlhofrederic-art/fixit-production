@@ -5,6 +5,7 @@ import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit
 import { createBookingSchema, validateBody } from '@/lib/validation'
 import { logger } from '@/lib/logger'
 import { sendEmail, templateBookingCreated } from '@/lib/email'
+import { instantMural } from '@/lib/btp/pointage-rejeu'
 
 // GET: Fetch future bookings for an artisan (public — only slot data, no personal info)
 export async function GET(request: NextRequest) {
@@ -59,7 +60,7 @@ export async function POST(request: NextRequest) {
 
     // ── Fetch artisan profile + ensure client profile (parallel) ──────
     const [{ data: artisanProfile }, { data: existingProfile }] = await Promise.all([
-      supabaseAdmin.from('profiles_artisan').select('user_id, company_name, language').eq('id', artisan_id).single(),
+      supabaseAdmin.from('profiles_artisan').select('user_id, company_name, language, kyc_market').eq('id', artisan_id).single(),
       supabaseAdmin.from('profiles_client').select('id').eq('id', user.id).single(),
     ])
 
@@ -103,9 +104,13 @@ export async function POST(request: NextRequest) {
       // Enforce minimum delay
       const delai = Number(prestation.delai_minimum_heures) || 0
       if (delai > 0) {
-        const slotTs = new Date(`${booking_date}T${booking_time}:00`).getTime()
+        // Le créneau est à l'heure du professionnel, l'horloge du serveur en UTC. La fiche n'a pas de colonne « pays » en
+        // base : au Portugal si elle est en portugais ou inscrite sur un marché KYC portugais, en France sinon.
+        const auPortugal = artisanProfile?.language === 'pt' || artisanProfile?.kyc_market?.startsWith('pt_')
+        const slotTs = instantMural(booking_date, booking_time, auPortugal ? 'Europe/Lisbon' : 'Europe/Paris')
         const minTs = Date.now() + delai * 60 * 60 * 1000
-        if (slotTs < minTs) {
+        // Date ou heure impossible (« 25:00 ») : refusée, au lieu de passer sans être comparée.
+        if (Number.isNaN(slotTs) || slotTs < minTs) {
           return NextResponse.json(
             { error: `Ce créneau ne respecte pas le délai minimum de ${delai}h avant intervention.` },
             { status: 400 }
@@ -122,7 +127,8 @@ export async function POST(request: NextRequest) {
       booking_time,
       duration_minutes: dur,
       address: address ? String(address).substring(0, 500) : 'A definir',
-      notes: notes ? String(notes).substring(0, 1000) : '',
+      // Longueur admise par le schéma : une coupe perdait la fin du message du client, ou ses coordonnées après un long motif.
+      notes: notes ? String(notes).substring(0, 2000) : '',
       // Avec une prestation : estimation calculée par l'écran de réservation (quantités saisies par le client).
       // Sans prestation (motif libre), l'écran n'envoie aucun prix : aucun n'est enregistré.
       price_ht: service_id ? (price_ht || 0) : 0,

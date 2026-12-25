@@ -8,6 +8,7 @@ import LocalPricingSection from '@/components/seo/LocalPricingSection'
 import ProblemsGrid from '@/components/seo/ProblemsGrid'
 import { getLocalPricesForService, buildPriceSpecificationsSchema } from '@/lib/seo/service-prices'
 import { PHONE_FR } from '@/lib/constants'
+import { avecDe, avecVille, nomDuMetier, nomDuMetierAuPluriel } from '@/lib/seo/fr-nom-du-metier'
 
 // ── Generate all 32 static pages (4 services × 8 cities) ──
 export function generateStaticParams() {
@@ -54,11 +55,13 @@ export default async function FrServiceCityPage({ params }: { params: Promise<{ 
   if (!combo) notFound()
 
   const { service, city, nearbyCities } = combo
+  const metier = nomDuMetier(service)
+  const metiers = nomDuMetierAuPluriel(service)
   const heroTitle = service.heroTitle.replace('{city}', city.name)
   const urgencyText = service.urgencyText.replace('{city}', city.name)
   const otherServices = FR_SERVICES.filter(s => s.slug !== service.slug)
-  const waText = encodeURIComponent(`Bonjour VITFIX, j'ai besoin d'un ${service.name.toLowerCase()} à ${city.name}. Pouvez-vous m'aider ?`)
-  const waUrgText = encodeURIComponent(`URGENCE ! J'ai besoin d'un ${service.name.toLowerCase()} immédiatement à ${city.name}. Pouvez-vous intervenir ?`)
+  const waText = encodeURIComponent(`Bonjour VITFIX, j'ai besoin d'un ${metier} à ${city.name}. Pouvez-vous m'aider ?`)
+  const waUrgText = encodeURIComponent(`URGENCE ! J'ai besoin d'un ${metier} immédiatement à ${city.name}. Pouvez-vous intervenir ?`)
 
   // Données prix propriétaires 2026 (CAPEB/INSEE/FFB) ajustées zone PACA.
   // Vide pour les services sans données dans prix-travaux-2026 (serrurier,
@@ -117,8 +120,8 @@ export default async function FrServiceCityPage({ params }: { params: Promise<{ 
         '@type': 'FAQPage',
         mainEntity: service.faqs.map(faq => ({
           '@type': 'Question',
-          name: faq.question.replace(/{city}/g, city.name),
-          acceptedAnswer: { '@type': 'Answer', text: faq.answer.replace(/{city}/g, city.name) },
+          name: avecVille(faq.question, city.name),
+          acceptedAnswer: { '@type': 'Answer', text: avecVille(faq.answer, city.name) },
         })),
       },
       // OfferCatalog : expose les fourchettes de prix propriétaires aux
@@ -142,7 +145,7 @@ export default async function FrServiceCityPage({ params }: { params: Promise<{ 
       <section className="relative overflow-hidden pt-16 pb-14 md:pt-20 md:pb-18" style={{ background: 'linear-gradient(135deg, rgba(255,214,0,0.08) 0%, #fff 40%, #F5F3EF 100%)' }}>
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
           {/* Breadcrumb */}
-          <nav aria-label="Breadcrumb" className="mb-6 text-sm text-text-muted">
+          <nav aria-label="Fil d'Ariane" className="mb-6 text-sm text-text-muted">
             <Link href="/fr/" className="hover:text-yellow transition">VITFIX</Link>
             <span className="mx-2">/</span>
             <Link href="/fr/services/" className="hover:text-yellow transition">Services</Link>
@@ -204,13 +207,13 @@ export default async function FrServiceCityPage({ params }: { params: Promise<{ 
       <section className="py-14 md:py-18">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
           <h2 className="font-display text-[clamp(1.5rem,3vw,2rem)] font-bold tracking-tight mb-8">
-            Nos prestations de {service.name.toLowerCase()} à {city.name}
+            Nos prestations {avecDe(service.name.toLowerCase())} à {city.name}
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {service.features.map((feature, i) => (
               <div key={i} className="flex items-start gap-3 p-4 bg-white rounded-xl border border-border/50">
                 <span className="flex-shrink-0 w-6 h-6 rounded-full bg-yellow/15 flex items-center justify-center text-yellow text-sm font-bold mt-0.5">✓</span>
-                <span className="text-[0.93rem] text-dark leading-relaxed">{feature}</span>
+                <span className="text-[0.93rem] text-dark leading-relaxed">{avecVille(feature, city.name)}</span>
               </div>
             ))}
           </div>
@@ -220,7 +223,7 @@ export default async function FrServiceCityPage({ params }: { params: Promise<{ 
       {/* ── PROBLEMS WE SOLVE ── */}
       <ProblemsGrid
         title={`Problèmes résolus à ${city.name}`}
-        intro={`Nos artisans règlent les problèmes les plus courants de ${service.name.toLowerCase()} dans la région.`}
+        intro={`Nos artisans règlent les problèmes les plus courants ${avecDe(service.name.toLowerCase())} dans la région.`}
         problems={service.problemsWeSolve}
         serviceIcon={service.icon}
       />
@@ -238,7 +241,7 @@ export default async function FrServiceCityPage({ params }: { params: Promise<{ 
                   <span className="text-yellow font-bold text-sm uppercase tracking-wider">Urgence 24h, {city.name}</span>
                 </div>
                 <h3 className="font-display text-xl md:text-2xl font-bold text-white mb-2">
-                  Besoin d&apos;un {service.name.toLowerCase()} maintenant ?
+                  Besoin d&apos;un {metier} maintenant ?
                 </h3>
                 <p className="text-white/70 max-w-lg leading-relaxed text-[0.93rem]">{urgencyText}</p>
               </div>
@@ -272,7 +275,7 @@ export default async function FrServiceCityPage({ params }: { params: Promise<{ 
             Zone d&apos;intervention, {city.name}
           </h2>
           <p className="text-text-muted mb-6">
-            Nos {service.name.toLowerCase()}s interviennent à {city.name} ({city.population.toLocaleString('fr-FR')} habitants) et dans tous les quartiers :
+            Nos {metiers} interviennent à {city.name} ({city.population.toLocaleString('fr-FR')} habitants) et dans tous les quartiers :
           </p>
           <div className="flex flex-wrap gap-2 mb-12">
             {city.quartiers.map(q => (
@@ -330,6 +333,7 @@ export default async function FrServiceCityPage({ params }: { params: Promise<{ 
       <ArtisansCatalogueSection
         city={city.name}
         service={service.slug}
+        metier={metier}
         waPhone={PHONE_FR.replace('+', '')}
       />
 
@@ -339,7 +343,7 @@ export default async function FrServiceCityPage({ params }: { params: Promise<{ 
           <div className="relative overflow-hidden rounded-2xl border border-yellow/40 bg-gradient-to-r from-yellow/10 to-yellow/5 p-7 md:p-9 flex flex-col sm:flex-row items-center gap-6">
             <div className="text-4xl flex-shrink-0">🧮</div>
             <div className="flex-1 text-center sm:text-left">
-              <p className="font-display font-extrabold text-dark text-lg mb-1">Combien va coûter votre {service.name.toLowerCase()} à {city.name} ?</p>
+              <p className="font-display font-extrabold text-dark text-lg mb-1">Combien va coûter l&apos;intervention d&apos;un {metier} à {city.name} ?</p>
               <p className="text-sm text-text-muted">Estimez le tarif en 2 minutes avec notre simulateur de devis 2025, tarifs PACA actualisés.</p>
             </div>
             <Link
@@ -362,17 +366,17 @@ export default async function FrServiceCityPage({ params }: { params: Promise<{ 
             Questions fréquentes, {service.name} à {city.name}
           </h2>
           <p className="text-text-muted mb-8">
-            Réponses aux questions les plus posées sur nos services de {service.name.toLowerCase()}.
+            Réponses aux questions les plus posées sur nos services {avecDe(service.name.toLowerCase())}.
           </p>
           <div className="space-y-4">
             {service.faqs.map((faq, i) => (
               <details key={i} className="group rounded-2xl border border-border/50 bg-warm-gray overflow-hidden">
                 <summary className="flex items-center justify-between gap-4 p-5 cursor-pointer list-none font-display font-bold text-dark hover:text-yellow transition select-none">
-                  <span className="text-[0.95rem]">{faq.question.replace(/{city}/g, city.name)}</span>
+                  <span className="text-[0.95rem]">{avecVille(faq.question, city.name)}</span>
                   <span className="flex-shrink-0 w-6 h-6 rounded-full bg-yellow/15 flex items-center justify-center text-yellow text-sm font-bold group-open:rotate-45 transition-transform">+</span>
                 </summary>
                 <div className="px-5 pb-5 text-[0.93rem] text-dark/80 leading-relaxed">
-                  {faq.answer.replace(/{city}/g, city.name)}
+                  {avecVille(faq.answer, city.name)}
                 </div>
               </details>
             ))}
@@ -384,7 +388,7 @@ export default async function FrServiceCityPage({ params }: { params: Promise<{ 
       <section className="py-16 md:py-20">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <h2 className="font-display text-[clamp(1.5rem,3vw,2.2rem)] font-extrabold tracking-tight mb-4">
-            Besoin d&apos;un {service.name.toLowerCase()} à {city.name} ?
+            Besoin d&apos;un {metier} à {city.name} ?
           </h2>
           <p className="text-text-muted mb-8 max-w-md mx-auto">
             Contactez-nous par WhatsApp pour un devis gratuit. Réponse sous 30 minutes, artisans vérifiés.

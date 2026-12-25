@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useRef } from 'react'
+import { toast } from 'sonner'
 import { supabase } from '@/lib/supabase'
 import { safeOpen, originesSupabase } from '@/lib/security/safe-url'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
@@ -106,7 +107,7 @@ function ObtainButton({ doc, legalForm, isPt }: { doc: WalletDocConfig; legalFor
       target="_blank"
       rel="noreferrer noopener"
       className="v22-btn v22-btn-sm"
-      style={{ fontSize: 11, color: 'var(--v22-blue, #3B82F6)', border: '1px solid var(--v22-blue, #3B82F6)', background: 'transparent', textDecoration: 'none', whiteSpace: 'nowrap' }}
+      style={{ fontSize: 11, color: 'var(--tv-text, var(--v22-blue, #3B82F6))', border: '1px solid var(--tv-border, var(--v22-blue, #3B82F6))', background: 'transparent', textDecoration: 'none', whiteSpace: 'nowrap' }}
       title={o.note}
     >
       {isPt ? 'Obter ↗' : 'Obtenir ↗'}
@@ -175,12 +176,12 @@ function DocumentRow({
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             <span style={{ fontWeight: 600, color: tv.text, fontSize: 13 }}>{docDef.nom}</span>
             {docDef.obligatoire && (
-              <span style={{ fontSize: 10, fontWeight: 700, padding: '1px 5px', borderRadius: 3, background: '#FEE2E2', color: '#DC2626', letterSpacing: 0.3 }}>
+              <span className="wallet-etiquette oblig" style={{ fontSize: 10, fontWeight: 700, padding: '1px 5px', borderRadius: 3, background: '#FEE2E2', color: '#DC2626', letterSpacing: 0.3 }}>
                 {isPt ? 'OBRIGATÓRIO' : 'OBLIGATOIRE'}
               </span>
             )}
             {!docDef.obligatoire && docDef.recommande && (
-              <span style={{ fontSize: 10, fontWeight: 700, padding: '1px 5px', borderRadius: 3, background: '#FEF3C7', color: '#D97706', letterSpacing: 0.3 }}>
+              <span className="wallet-etiquette reco" style={{ fontSize: 10, fontWeight: 700, padding: '1px 5px', borderRadius: 3, background: '#FEF3C7', color: '#D97706', letterSpacing: 0.3 }}>
                 {isPt ? 'RECOMENDADO' : 'RECOMMANDÉ'}
               </span>
             )}
@@ -481,9 +482,14 @@ export default function WalletConformiteSection({ artisan, orgRole = 'artisan' }
             setScanning(prev => ({ ...prev, [docKey]: false }))
           }
         }
+      } else {
+        // Réponse en erreur (session, droits, limite d'envois, format, taille, serveur) : rien n'est enregistré, on le
+        // dit. Jamais data.error tel quel : français (anglais pour la limite d'envois), parfois un détail interne.
+        toast.error(t('proDash.messagerie.docErreurEnvoi'))
       }
     } catch (e) {
       console.error('Upload wallet doc error:', e)
+      toast.error(t('proDash.messagerie.docErreurEnvoi'))
     } finally {
       setUploading(prev => ({ ...prev, [docKey]: false }))
       setShowUploadModal(null)
@@ -563,7 +569,7 @@ export default function WalletConformiteSection({ artisan, orgRole = 'artisan' }
           </div>
           <div className="v5-w-prog">
             <div className="v5-w-bar-bg">
-              <div className="v5-w-bar-f" style={{ width: `${pct}%`, background: validCount === WALLET_DOCS.length ? '#4CAF50' : undefined }} />
+              <div className="v5-w-bar-f" style={{ width: `${pct}%`, background: validCount === WALLET_DOCS.length ? 'var(--tv-green, #4CAF50)' : undefined }} />
             </div>
           </div>
           <div style={{ display: 'flex', gap: 12, fontSize: 11 }}>
@@ -573,7 +579,7 @@ export default function WalletConformiteSection({ artisan, orgRole = 'artisan' }
             <span><span className="v5-badge v5-badge-gray">{missingCount}</span> {t('proDash.wallet.manquant')}</span>
           </div>
           {obligatoryMissing > 0 && (
-            <div style={{ marginTop: 8, fontSize: 11, color: '#C62828' }}>
+            <div style={{ marginTop: 8, fontSize: 11, color: 'var(--tv-red, #C62828)' }}>
               {isPt
                 ? `${obligatoryMissing} obrigatório${obligatoryMissing > 1 ? 's' : ''} em falta`
                 : `${obligatoryMissing} obligatoire${obligatoryMissing > 1 ? 's' : ''} manquant${obligatoryMissing > 1 ? 's' : ''}`}
@@ -612,7 +618,7 @@ export default function WalletConformiteSection({ artisan, orgRole = 'artisan' }
                 <div className="v5-w-doc-inf">
                   <div className="v5-w-doc-nm">
                     {docDef.nom}
-                    {docDef.obligatoire && <span style={{ marginLeft: 6, fontSize: 9, fontWeight: 700, color: '#C62828' }}>{isPt ? 'OBRIGATÓRIO' : 'OBLIGATOIRE'}</span>}
+                    {docDef.obligatoire && <span className="wallet-etiquette oblig" style={{ marginLeft: 6, fontSize: 9, fontWeight: 700, color: '#C62828' }}>{isPt ? 'OBRIGATÓRIO' : 'OBLIGATOIRE'}</span>}
                   </div>
                   <div className="v5-w-doc-exp">
                     {doc?.expiryDate
@@ -622,12 +628,12 @@ export default function WalletConformiteSection({ artisan, orgRole = 'artisan' }
                   </div>
                   {/* Scan result inline */}
                   {scanning[docDef.id] && (
-                    <div style={{ fontSize: 11, color: '#1565C0', marginTop: 4 }}>
+                    <div style={{ fontSize: 11, color: 'var(--tv-text-secondary, #1565C0)', marginTop: 4 }}>
                       🔍 {isPt ? 'Verificação em curso...' : 'Vérification en cours...'}
                     </div>
                   )}
                   {scanResults[docDef.id] && !scanning[docDef.id] && (
-                    <div style={{ fontSize: 10, marginTop: 4, color: scanResults[docDef.id]?.antiFraud?.suspicious ? '#C62828' : '#2E7D32' }}>
+                    <div className="conformite-verif" style={{ fontSize: 10, marginTop: 4, color: scanResults[docDef.id]?.antiFraud?.suspicious ? 'var(--tv-red, #C62828)' : 'var(--tv-green, #2E7D32)' }}>
                       {scanResults[docDef.id]?.antiFraud?.suspicious ? (isPt ? '⚠️ Documento suspeito' : '⚠️ Document suspect') : (isPt ? '✅ Documento verificado' : '✅ Document vérifié')}
                     </div>
                   )}
@@ -679,8 +685,8 @@ export default function WalletConformiteSection({ artisan, orgRole = 'artisan' }
 
         {/* Send dossier */}
         <div className="v5-card" style={{ marginTop: '1.25rem' }}>
-          <div className="v5-st">📤 {t('proDash.wallet.envoyerDossier')}</div>
-          <div style={{ fontSize: 12, color: '#999', marginBottom: 10 }}>{t('proDash.wallet.envoyerDossierDesc')}</div>
+          <div className="v5-st"><span className="emoji-retro emoji-titre">📤</span> {t('proDash.wallet.envoyerDossier')}</div>
+          <div style={{ fontSize: 12, color: 'var(--tv-text-mid, #999)', marginBottom: 10 }}>{t('proDash.wallet.envoyerDossierDesc')}</div>
           <div style={{ display: 'flex', gap: 8 }}>
             <input
               type="email" placeholder={t('proDash.wallet.emailDestinataire')}
@@ -720,7 +726,7 @@ export default function WalletConformiteSection({ artisan, orgRole = 'artisan' }
                       <span style={{ fontSize: 18 }}>{docDef.icon || '📄'}</span>
                       <span style={{ flex: 1, minWidth: 0 }}>
                         <span style={{ fontWeight: 500, color: '#1a1a1a' }}>{docDef.nom}</span>
-                        {docDef.obligatoire && <span style={{ marginLeft: 6, fontSize: 10, color: '#C62828', fontWeight: 700 }}>{isPt ? 'OBRIGATÓRIO' : 'OBLIGATOIRE'}</span>}
+                        {docDef.obligatoire && <span className="wallet-etiquette oblig" style={{ marginLeft: 6, fontSize: 10, color: '#C62828', fontWeight: 700 }}>{isPt ? 'OBRIGATÓRIO' : 'OBLIGATOIRE'}</span>}
                       </span>
                       <span className={badgeClass}>{badgeLabel}</span>
                     </button>
@@ -745,7 +751,7 @@ export default function WalletConformiteSection({ artisan, orgRole = 'artisan' }
       <div className="v22-page-header">
         <div>
           <div className="v22-page-title">
-            {isSociete ? (isPt ? '🏢 Conformidade Empresa' : '🏢 Conformité Entreprise') : `🗂️ ${t('proDash.wallet.title')}`}
+            <span className="emoji-retro emoji-titre">{isSociete ? '🏢' : '🗂️'}</span> {isSociete ? (isPt ? 'Conformidade Empresa' : 'Conformité Entreprise') : t('proDash.wallet.title')}
           </div>
           <div className="v22-page-sub">
             {metierLabel
@@ -780,7 +786,7 @@ export default function WalletConformiteSection({ artisan, orgRole = 'artisan' }
             <span className="v22-mono" style={{ fontSize: 11, color: tv.textMuted }}>
               {validCount}/{WALLET_DOCS.length} {isPt ? 'documentos' : 'documents'}
               {obligatoryMissing > 0 && (
-                <span style={{ color: '#DC2626', marginLeft: 8 }}>· {isPt
+                <span style={{ color: 'var(--tv-red, #DC2626)', marginLeft: 8 }}>· {isPt
                   ? `${obligatoryMissing} obrigatório${obligatoryMissing > 1 ? 's' : ''} em falta`
                   : `${obligatoryMissing} obligatoire${obligatoryMissing > 1 ? 's' : ''} manquant${obligatoryMissing > 1 ? 's' : ''}`}</span>
               )}

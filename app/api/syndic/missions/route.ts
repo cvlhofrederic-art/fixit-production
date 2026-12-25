@@ -1,9 +1,11 @@
+// décision du 18/12/2026 : ordres du module judiciaire écartés
 import { NextResponse, type NextRequest } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { getAuthUser, isSyndicRole, resolveCabinetId } from '@/lib/auth-helpers'
 import { syndicMissionSchema, validateBody } from '@/lib/validation'
 import { parsePagination, logger } from '@/lib/logger'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
+import { FILTRE_MISSIONS_HORS_MODULE } from '@/lib/syndic/ordres-module-judiciaire'
 
 // GET /api/syndic/missions — récupérer les missions du cabinet
 export async function GET(request: NextRequest) {
@@ -20,6 +22,7 @@ export async function GET(request: NextRequest) {
       .from('syndic_missions')
       .select('id, cabinet_id, immeuble, artisan, type, description, priorite, statut, date_creation, date_intervention, montant_devis, montant_facture, batiment, etage, num_lot, locataire, telephone_locataire, acces_logement, demandeur_nom, demandeur_role, demandeur_email, est_partie_commune, zone_signalee, canal_messages, demandeur_messages, rapport_artisan, travail_effectue, materiaux_utilises, problemes_constates, recommandations, date_rapport, duree_intervention, created_at')
       .eq('cabinet_id', cabinetId)
+      .or(FILTRE_MISSIONS_HORS_MODULE)
       .order('created_at', { ascending: false })
       .range(from, to)
 
@@ -167,10 +170,12 @@ export async function PATCH(request: NextRequest) {
       .update(dbUpdates)
       .eq('id', id)
       .eq('cabinet_id', cabinetId)
+      .or(FILTRE_MISSIONS_HORS_MODULE)
       .select()
-      .single()
+      .maybeSingle()
 
     if (error) return NextResponse.json({ error: 'Une erreur interne est survenue' }, { status: 500 })
+    if (!data) return NextResponse.json({ error: 'Mission introuvable' }, { status: 404 })
     return NextResponse.json({ mission: data })
   } catch (err) {
     logger.error('[syndic/missions/PATCH] Unexpected error:', err)
@@ -192,13 +197,16 @@ export async function DELETE(request: NextRequest) {
 
     if (!id) return NextResponse.json({ error: 'id requis' }, { status: 400 })
 
-    const { error } = await supabaseAdmin
+    const { data, error } = await supabaseAdmin
       .from('syndic_missions')
       .delete()
       .eq('id', id)
       .eq('cabinet_id', cabinetId)
+      .or(FILTRE_MISSIONS_HORS_MODULE)
+      .select('id')
 
     if (error) return NextResponse.json({ error: 'Une erreur interne est survenue' }, { status: 500 })
+    if (!data || data.length === 0) return NextResponse.json({ error: 'Mission introuvable' }, { status: 404 })
     return NextResponse.json({ success: true })
   } catch (err) {
     logger.error('[syndic/missions/DELETE] Unexpected error:', err)

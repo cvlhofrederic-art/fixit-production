@@ -12,7 +12,11 @@ import type { CoteMessage, DocumentPrestataire, StatutOrdreMission, TypeDocument
 
 export type { StatutOrdreMission } from '@/lib/syndic/messagerie-pro'
 
-/** syndic_missions.demandeur_role et metadata.origine des ordres de l'Administrateur judiciaire. */
+/**
+ * syndic_missions.demandeur_role et metadata.origine des ordres de l'Administrateur judiciaire. Même valeur que
+ * MARQUE_ORDRE_JUDICIAIRE (lib/syndic/ordres-module-judiciaire.ts), écrite ici en clair pour que ce fichier, chargé
+ * par l'écran du module, n'importe que des types de lib/syndic ; un test tient les deux valeurs égales.
+ */
 export const ORIGINE_ADMINISTRATEUR_JUDICIAIRE = 'administrateur_judiciaire' as const
 
 /** Urgence d'un ordre de service (écran : « Normale », « Prioritaire », « Urgence »). */

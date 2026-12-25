@@ -301,7 +301,7 @@ describe('coquille commune (components/common/CoquilleRacine.tsx)', () => {
     expect(rendre('pt')).toContain('Ir para o conteúdo principal')
     expect(rendre('fr')).toContain('Aller au contenu principal')
     expect(rendre('en')).toContain('Skip to main content')
-    expect(rendre('nl')).toContain('Skip to main content')
+    expect(rendre('nl')).toContain('Ga naar de hoofdinhoud')
     expect(rendre('es')).toContain('Ir al contenido principal')
     expect(rendre('pt')).toContain('<main id="main-content"><p>contenu</p></main>')
   })

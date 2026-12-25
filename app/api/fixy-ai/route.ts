@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-server'
-import { TOOLS, buildToolDescriptions, type ToolResult } from './tools'
+import { TOOLS, buildToolDescriptions, prixAnnonceParFixy, type ToolResult } from './tools'
+import type { PrestationCatalogue } from '@/lib/devis-prerempli'
 import { type GroqResponse } from '@/lib/groq'
 import { appelerIA, iaTexteDisponible } from '@/lib/ai/relais'
 // crypto.randomUUID() is available globally (Web Crypto API)
@@ -11,6 +12,7 @@ import { fixyAiSchema, validateBody } from '@/lib/validation'
 import { logger } from '@/lib/logger'
 import { agendaPourFixy } from '@/lib/btp/agenda-serveur'
 import { cleDate, dateValide } from '@/lib/btp/agenda-regles'
+import { IVA_OBRAS_PT, TITULO_EMPREITEIRO_PT } from '@/lib/droit-travaux-pt'
 
 export const maxDuration = 30
 
@@ -35,15 +37,45 @@ async function consumePendingAction(rawToken: unknown, artisanId: string): Promi
   return { tool: pending.tool, params: pending.params }
 }
 
+// ── Question avant une action irréversible ──────────────────────────────────
+/**
+ * Question posée quand le modèle ne l'a pas rédigée : elle nomme ce qui sera supprimé ou annulé, lu dans ce que l'écran
+ * vient d'envoyer (elle citait l'outil, « Exécuter delete_service »).
+ */
+function questionDeConfirmation(outil: string, params: Record<string, unknown>, context: Record<string, unknown>, pt: boolean): string {
+  const trouver = (liste: string, id: unknown) =>
+    (Array.isArray(context[liste]) ? context[liste] as Array<Record<string, unknown>> : []).find(l => l.id === id)
+  const jour = (date: unknown) => new Date(`${date}T12:00:00`).toLocaleDateString(pt ? 'pt-PT' : 'fr-FR', { day: 'numeric', month: 'long' })
+
+  if (outil === 'cancel_booking') {
+    const rdv = trouver('bookings', params.booking_id)
+    if (!rdv) return pt ? 'Cancelar uma marcação que não encontro na sua agenda' : 'Annuler un RDV que je ne retrouve pas dans ton agenda'
+    const heure = String(rdv.booking_time ?? '').slice(0, 5)
+    return pt
+      ? `Cancelar a marcação de ${jour(rdv.booking_date)} às ${heure} (${rdv.service_name}, ${rdv.client_name})`
+      : `Annuler le RDV du ${jour(rdv.booking_date)} à ${heure} (${rdv.service_name}, ${rdv.client_name})`
+  }
+  if (outil === 'delete_absence') {
+    const absence = trouver('absences', params.absence_id)
+    if (!absence) return pt ? 'Eliminar uma ausência que não encontro na sua agenda' : 'Supprimer une absence que je ne retrouve pas dans ton agenda'
+    return pt
+      ? `Eliminar a ausência de ${jour(absence.start_date)} a ${jour(absence.end_date)}`
+      : `Supprimer l’absence du ${jour(absence.start_date)} au ${jour(absence.end_date)}`
+  }
+  const motif = trouver('services', params.service_id)
+  if (!motif) return pt ? 'Eliminar um serviço que não encontro na sua lista' : 'Supprimer un motif que je ne retrouve pas dans ta liste'
+  return pt ? `Eliminar o serviço «${motif.name}»` : `Supprimer le motif « ${motif.name} »`
+}
+
 // ── Day names for prompt ────────────────────────────────────────────────────
 const DAY_NAMES = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi']
 const JOUR_NOMS_LC = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi']
 
 // ── Build system prompt ─────────────────────────────────────────────────────
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Artisan context from frontend with dynamic shape
-function buildSystemPrompt(context: Record<string, any>, locale?: string, agendaSociete?: string | null, aujourdhuiLocal?: string): string {
-  // Société BTP : la date du jour de l'utilisateur (la même que la section AGENDA) ; sinon, l'heure du serveur, comme avant.
-  const today = aujourdhuiLocal ? new Date(`${aujourdhuiLocal}T12:00:00Z`) : new Date()
+function buildSystemPrompt(context: Record<string, any>, locale: string | undefined, agendaSociete: string | null, aujourdhuiLocal: string): string {
+  // Date du jour de l'utilisateur, la même que la section AGENDA d'une société BTP.
+  const today = new Date(`${aujourdhuiLocal}T12:00:00Z`)
   const todayStr = today.toISOString().split('T')[0]
   const dayName = DAY_NAMES[today.getDay()]
 
@@ -60,9 +92,9 @@ function buildSystemPrompt(context: Record<string, any>, locale?: string, agenda
   }
   const dateMappingStr = dateMapping.join('\n')
 
-  // Services
+  // Services : prix lu dans l'étiquette de la description (navigateur d'avant : dans les colonnes minimum et maximum)
   const serviceLines = (context.services || []).map((s: Record<string, unknown>) =>
-    `- ID:${s.id} | ${s.name} | ${s.active ? 'ACTIF' : 'INACTIF'} | ${s.price_ttc ? s.price_ttc + '€' : 'prix libre'} | ${s.duration_minutes || 60}min`
+    `- ID:${s.id} | ${s.name} | ${s.active ? 'ACTIF' : 'INACTIF'} | ${prixAnnonceParFixy(s as PrestationCatalogue)} | ${Number(s.duration_minutes) || 60}min`
   ).join('\n') || '(Aucun)'
 
   // Availability
@@ -131,13 +163,13 @@ Si pas trouvé → crée un nouveau client.
 Compare avec SERVICES/MOTIFS (ci-dessous). Correspondance sémantique :
 "élagage" → "Élagage d'arbres" ✅ | "taille" → "Taille de haies" ✅
 "nettoy" → "Nettoyage de bâtiments" ✅ | "gazon" → "Tonte de pelouse" ✅
-Si trouvé → utilise le motif avec son prix configuré.
+Si trouvé → utilise le motif sous son nom exact (champ service). Son prix (liste ci-dessous) n'est pas un montant dicté : ne le mets jamais dans amount (ni dans price), réservé au montant que l'artisan dicte. Le formulaire reprend lui-même un prix unique ; une fourchette ou « sur devis » reste à chiffrer.
 Si pas trouvé → crée une ligne personnalisée.
 
 ━━━ TÂCHES DISPONIBLES ━━━
 
 📋 **DEVIS** : "devis", "faire un devis", "créer un devis"
-→ Ordre d'extraction : 1.Nom client 2.Adresse 3.Heure(optionnel) 4.Motif/service 5.Prix€
+→ Ordre d'extraction : 1.Nom client 2.Adresse 3.Heure(optionnel) 4.Motif/service 5.Prix€ (motif à prix unique : ne le demande pas, le formulaire le reprend)
 → Si un champ manque, pose la question correspondante (UNE à la fois, dans l'ordre)
 → Utiliser create_devis avec les données extraites
 → Le formulaire s'ouvrira côté client avec aperçu
@@ -291,7 +323,8 @@ EXEMPLES :
 - "active tous mes motifs sur mes plages" → actions multiples toggle_service_active + link_services_to_days
 - "fait un devis pour dupont 500€ élagage" → client_actions: [{ "type": "open_devis_form", "data": { "clientName": "Dupont", ... } }]
 - "confirme le rdv de demain" → cherche le booking_id dans le contexte, puis actions: [{ "tool": "confirm_booking", ... }]
-- "met le prix de plomberie à 80€" → actions: [{ "tool": "update_service", "params": { "service_id": "...", "price_ttc": 80, "price_ht": 66.67 } }]
+- "met le prix de plomberie à 80€" → actions: [{ "tool": "update_service", "params": { "service_id": "...", "price_min": 80, "price_max": 80 } }]
+- "la plomberie entre 60 et 90 €" → actions: [{ "tool": "update_service", "params": { "service_id": "...", "price_min": 60, "price_max": 90 } }]
 - "déplace le rdv de demain à vendredi 10h" → actions: [{ "tool": "reschedule_booking", "params": { "booking_id": "...", "new_date": "...", "new_time": "10:00" } }]
 - "combien j'ai gagné ce mois" → actions: [{ "tool": "get_revenue_summary", "params": { "period": "month" } }]
 - "ma liste de clients" → actions: [{ "tool": "list_clients" }]
@@ -341,9 +374,9 @@ REGRAS PROFISSIONAIS PORTUGAL:
 - Horários obras com ruído: dias úteis, 8h00-20h00 (DL 9/2007)
 - Fins de semana: trabalhos ruidosos proibidos em condomínios
 - Eletricistas: certificação DGEG obrigatória
-- Empreiteiros: alvará IMPIC obrigatório
+- Empreiteiros: ${TITULO_EMPREITEIRO_PT}
 - Seguro RC obrigatório para profissionais
-- IVA: 23% standard, 6% reabilitação urbana
+- IVA nas obras: ${IVA_OBRAS_PT}
 
 EMAILS em PT:
 - Abertura: "Exmo(a) Sr(a) [Nome]," ou "Caro(a) [Nome],"
@@ -383,16 +416,17 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, response: 'Service IA indisponible. Réessaie plus tard.', actions_executed: [], client_actions: [] })
     }
 
+    // Date du jour de l'utilisateur, envoyée par son navigateur : le serveur, à l'heure UTC, est encore à la veille en
+    // France entre minuit et 1 h (2 h l'été). Absente ou mal formée, celle du serveur.
+    const dateRecue = typeof context?.aujourdhui === 'string' ? context.aujourdhui : ''
+    const aujourdhui = dateValide(dateRecue) ? dateRecue : cleDate(new Date())
+
     // Société BTP : l'agenda de la société (réunions, rendez-vous sur place ou téléphoniques, réservations, débuts et fins
-    // de chantier), lu en base pour aujourd'hui et les six jours suivants (29/11/2026). La date du jour est celle du
-    // navigateur (fuseau de l'utilisateur) ; une lecture en échec laisse Fixy répondre sans cette section.
+    // de chantier), lu en base pour aujourd'hui et les six jours suivants (29/11/2026). Une lecture en échec laisse Fixy
+    // répondre sans cette section.
     let agendaSociete: string | null = null
-    let aujourdhuiSociete: string | undefined
     const role = getUserRole(user)
     if (role === 'pro_societe' || role === 'super_admin') {
-      const dateRecue = typeof context?.aujourdhui === 'string' ? context.aujourdhui : ''
-      const aujourdhui = dateValide(dateRecue) ? dateRecue : cleDate(new Date())
-      aujourdhuiSociete = aujourdhui
       try {
         // Réservations de la fiche vérifiée ci-dessus (artisan_id), pas d'une autre fiche du même compte.
         agendaSociete = await agendaPourFixy(user, aujourdhui, locale === 'pt', undefined, artisan_id)
@@ -402,7 +436,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Build system prompt with full context
-    const systemPrompt = buildSystemPrompt(context || {}, locale, agendaSociete, aujourdhuiSociete)
+    const systemPrompt = buildSystemPrompt(context || {}, locale, agendaSociete, aujourdhui)
 
     // Build conversation messages
     const messages: Array<{ role: string; content: string }> = [
@@ -441,6 +475,8 @@ export async function POST(request: NextRequest) {
     // ── EXECUTION PHASE ──────────────────────────────────────────────────
     const actionsExecuted: Array<{ tool: string; result: string; detail: string }> = []
     let pendingConf = null
+    // Le modèle a rangé l'action à confirmer parmi les actions faites : sa phrase la dit faite.
+    let crueFaite = false
 
     // Handle pending_confirmation from AI
     if (parsed.pending_confirmation && parsed.pending_confirmation.tool) {
@@ -456,7 +492,7 @@ export async function POST(request: NextRequest) {
         pendingConf = {
           tool: pc.tool,
           params: pc.params || {},
-          description: pc.description || `Exécuter ${pc.tool}`,
+          description: pc.description || questionDeConfirmation(pc.tool, pc.params || {}, context || {}, locale === 'pt'),
           confirm_token: token,
         }
       }
@@ -485,16 +521,20 @@ export async function POST(request: NextRequest) {
           pendingConf = {
             tool: toolName,
             params: action.params || {},
-            description: `Exécuter ${toolName}`,
+            description: questionDeConfirmation(toolName, action.params || {}, context || {}, locale === 'pt'),
             confirm_token: token,
           }
+          crueFaite = true
+        } else if (pendingConf.tool !== toolName || JSON.stringify(pendingConf.params) !== JSON.stringify(action.params || {})) {
+          // Une autre question attend déjà sa réponse : celle-ci n'est ni posée, ni faite.
+          crueFaite = true
         }
         continue
       }
 
       // Execute the tool
       try {
-        const result: ToolResult = await toolDef.execute(action.params || {}, artisan_id)
+        const result: ToolResult = await toolDef.execute(action.params || {}, artisan_id, aujourdhui)
         actionsExecuted.push({
           tool: toolName,
           result: result.success ? 'success' : 'error',
@@ -540,13 +580,25 @@ export async function POST(request: NextRequest) {
     }
 
     // If any actions were executed, ask client to refresh data
-    if (actionsExecuted.some(a => a.result === 'success')) {
+    // (« introuvable » aussi : supprimé ailleurs, l'écran le montre encore)
+    if (actionsExecuted.some(a => a.result === 'success' || a.detail.endsWith('introuvable.'))) {
       clientActions.push({ type: 'refresh_data' })
+    }
+
+    // Le modèle rédige sa phrase avant l'exécution : après un échec, son « C'est fait » serait faux. L'écran marque ✗ ce
+    // qui a échoué ; le motif (parfois le texte de la base) reste dans actions_executed.
+    const question = pendingConf && `⚠️ ${pendingConf.description}`
+    let response: string = (!crueFaite && parsed.response) || question || 'Action effectuée.'
+    if (actionsExecuted.some(a => a.result === 'error')) {
+      response = locale === 'pt'
+        ? '❌ O que está marcado com ✗ não foi concluído. Tente novamente ou reformule o pedido.'
+        : '❌ Ce qui est marqué ✗ n’a pas abouti. Réessaie, ou reformule ta demande.'
+      if (question) response += `\n\n${question}`
     }
 
     return NextResponse.json({
       success: true,
-      response: parsed.response || 'Action effectuée.',
+      response,
       actions_executed: actionsExecuted,
       pending_confirmation: pendingConf,
       client_actions: clientActions,
