@@ -272,7 +272,7 @@ export const DATA_REGRAS_DIREITO = '2026-12-23'
  * sources : data/seo/factos-cidades-fontes.json, gardé par tests/seo/pt-factos-cidades.test.tsx. Jamais antérieure à
  * DATA_PRECOS_SEM_FONTE (test) ; à reporter au jour réel de la fusion, avec la ligne correspondante de docs/seo/journal-pt.md.
  */
-export const DATA_FACTOS_CIDADES = '2026-12-24'
+export const DATA_FACTOS_CIDADES = '2026-12-25'
 
 // Les articles de blog portent leur propre date (dateModified, sinon datePublished,
 // lib/data/seo-pages-data.ts) ; `blog` ne vaut que pour l'index /pt/blog/. `paginas` est la date
