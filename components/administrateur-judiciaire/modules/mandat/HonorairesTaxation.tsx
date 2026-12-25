@@ -194,7 +194,7 @@ export function HonorairesTaxationModule() {
           {
             icon: 'fact',
             num: formatEuros(totalTtc),
-            lbl: 'Total à taxer (TTC)',
+            lbl: 'Total demandé (TTC)',
             sub: 'TVA 20% incluse',
             accent: 'gold',
           },

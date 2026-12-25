@@ -471,12 +471,12 @@ describe('tableau des honoraires — émoluments taxés, perçus et restant à p
     expect(etat.signalements).toEqual([expect.stringMatching(/^Rétribution ret-2 .*sans ordonnance enregistrée.*règle professionnelle 900\.2/)])
   })
 
-  it('perçu au-delà du taxé : restant négatif, signalé à vérifier', () => {
+  it('perçu au-delà du montant fixé par ordonnance : restant négatif, signalé à vérifier', () => {
     const etat = etatDeFinDeMission('mandat-2026', { regime: 'ap291', nbLots: 600 }, [], facturesDuMandat, [])
     expect(etat.emoluments.Rémunération.resteAPercevoirHtCentimes).toBe(-250_000)
     expect(etat.signalements).toEqual([
-      expect.stringMatching(/^Rémunération : perçu au-delà du taxé \(2\s500,00\s€ HT\), à vérifier/),
-      expect.stringMatching(/^Frais : perçu au-delà du taxé \(100,00\s€ HT\), à vérifier/),
+      expect.stringMatching(/^Rémunération : perçu au-delà du montant fixé par ordonnance \(2\s500,00\s€ HT\), à vérifier/),
+      expect.stringMatching(/^Frais : perçu au-delà du montant fixé par ordonnance \(100,00\s€ HT\), à vérifier/),
     ])
   })
 

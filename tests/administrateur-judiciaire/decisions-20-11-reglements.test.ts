@@ -496,12 +496,24 @@ describe('Décisions du 20/11/2026 (partie C) — relecture indépendante : F87 
     expect(refus).toMatchObject({ code: 'remuneration_au_dela_du_montant_fixe', fondement: 'D. 1967 art. 61-1-5' })
     expect(refus.message).toContain('2280000 centimes (dont 780000 déjà payés ou préparés)')
     expect(refus.message).toContain('droit fixe et acomptes compris')
+    // mots du D. 1967 art. 61-1-5, III (« ordonnance arrêtant la rémunération »), et non « ordonnance de taxe »
+    expect(refus.message).toContain(
+      "la rémunération du cabinet sur l'ordonnance arrêtant la rémunération n° RG 27/00007 du 01/03/2027 (Tribunal judiciaire (fictif)), qui arrête",
+    )
+    expect(refus.message).not.toMatch(/de taxe/)
     expect(controlerPaiementRemuneration(taxe, { montantFixeCentimes: 2_280_000, reglements: [droitFixe, acompte] })).toEqual([])
     // un acompte annulé, ou payé sur un autre mandat, ne compte pas
     expect(controlerPaiementRemuneration(taxe, { montantFixeCentimes: 2_000_000, reglements: [droitFixe, { ...acompte, statut: 'Annulé' }] })).toEqual([])
     expect(controlerPaiementRemuneration(taxe, { montantFixeCentimes: 2_000_000, reglements: [droitFixe, { ...acompte, mandatId: 'm-2' }] })).toEqual([])
     // l'acompte, lui, reste plafonné par sa seule ordonnance
     expect(controlerPaiementRemuneration(acompte, { montantFixeCentimes: 600_000, reglements: [droitFixe] })).toEqual([])
+  })
+
+  it('F87 — ordonnance incomplète : le message nomme les trois ordonnances attendues, sans « de taxe »', () => {
+    const sansNumero = AP({ nature: 'ordonnance', objet: 'taxe', juridiction: JURIDICTION, date: '2027-03-01', numero: ' ' })
+    expect(() => creer({ id: 'h-sn', beneficiaire: sansNumero, factureId: 'fh-sn' })).toThrow(
+      "Base de la rémunération : ordonnance d'acompte, arrêtant la rémunération ou de désignation à citer (juridiction, date, n°)",
+    )
   })
 
   it('F92 — la vérification vaut pour le rejet qu’elle suit : un nouveau rejet pour coordonnées, même le jour de la vérification, bloque de nouveau', () => {

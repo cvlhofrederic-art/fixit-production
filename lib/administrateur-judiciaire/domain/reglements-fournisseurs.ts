@@ -557,7 +557,7 @@ function verifierBaseRemuneration(base: BaseRemuneration): void {
         estDateIsoValide(base.date) &&
         optionnel(base.numero) !== null
       if (!complete)
-        throw new Error(`Base de la rémunération : ordonnance d'acompte, de taxe ou de désignation à citer (juridiction, date, n°) — ${DECISION_F87}.`)
+        throw new Error(`Base de la rémunération : ordonnance d'acompte, arrêtant la rémunération ou de désignation à citer (juridiction, date, n°) — ${DECISION_F87}.`)
       return
     }
     case 'contrat':
@@ -1797,9 +1797,10 @@ export function controlerCreanceAnterieure(
 
 // ─── Rémunération du cabinet (Décision du 20/11/2026, partie C, F87) ────────────────────────
 
+/** Mots du D. 1967 art. 61-1-5 : acomptes « fixés » (II), « ordonnance arrêtant la rémunération » (III). */
 const LIBELLE_OBJET_ORDONNANCE: Readonly<Record<ObjetOrdonnanceRemuneration, string>> = {
   acompte: "d'acompte",
-  taxe: 'de taxe',
+  taxe: 'arrêtant la rémunération',
   designation: 'de désignation',
 }
 
