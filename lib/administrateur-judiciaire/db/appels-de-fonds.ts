@@ -57,7 +57,10 @@ import { DATE_DU_JOUR_ISO } from '@/lib/administrateur-judiciaire/mode'
  *   comptable contrôlée sur les exercices du syndicat, J67, R96), ensemble ;
  * - « Ouvrir l'exercice » (ouvrirExercice) : un exercice du syndicat « Préparation », sans chevauchement, qui comprend
  *   l'exigibilité à couvrir, pour que la date comptable de l'appel se contrôle (aucun autre écran n'écrit encore
- *   d'exercice, ni n'en supprime).
+ *   d'exercice, ni n'en supprime). Aussi pour l'écran des encaissements, à brancher : l'exercice comprend alors la date
+ *   de l'encaissement ou le jour de la saisie à couvrir (décision du 24/11/2026, #825, question 6 bis). Le raccourci de
+ *   l'écran Appels se déplacera quand l'écran Budget sera branché (réponse du 22/11/2026, point ap-09) ; sa place sur
+ *   l'écran des encaissements est à décider avec cet écran.
  * Identifiant d'une échéance saisie : « A-<exigibilité AAAAMMJJ>-<code de la clé>-<n° d'ordre> » (sur le modèle des
  * échéances du budget, « B-<exercice>-<clé>-<n°> », appels-budget.ts), unique au sein du syndicat.
  * À brancher (hors de ce fichier) : annulation d'un appel (annulerAppelees), mandats SEPA et règlement des comptes,
@@ -262,6 +265,22 @@ export async function enregistrerNouvelAppel(
 
 const annee = (date: string): string => date.slice(0, 4)
 
+/**
+ * Date qu'un encaissement fait contrôler sur les exercices ouverts (db/encaissements.ts ; décision du 24/11/2026, #825,
+ * question 6 bis) : celle de l'encaissement, ou le jour de la saisie qui date une pièce d'annulation ou de correction
+ * (annulation pour erreur de saisie, rejet de la banque avec correction ou réimputation, pièce de reclassement).
+ */
+export interface DateEncaissementACouvrir {
+  date: string
+  jour: 'encaissement' | 'saisie'
+}
+
+/** Ce qu'un exercice qui ne comprend pas la date laisserait refusé. */
+const RESTERAIT_REFUSE: Record<DateEncaissementACouvrir['jour'], (date: string) => string> = {
+  encaissement: (date) => `l'encaissement daté du ${dateIsoVersFr(date)} : l'encaissement resterait refusé.`,
+  saisie: (date) => `le jour de la saisie, le ${dateIsoVersFr(date)} : la pièce d'annulation ou de correction datée de ce jour resterait refusée.`,
+}
+
 export interface BornesNouvelExercice {
   ouverture: string
   cloture: string
@@ -271,15 +290,22 @@ export interface BornesNouvelExercice {
    * en base sans débloquer l'appel, et pourrait chevaucher le bon.
    */
   exigibilite?: string | null
+  /**
+   * Date qu'un encaissement fait contrôler et que l'exercice doit comprendre (écran des encaissements : « Ouvrir
+   * l'exercice » avant tout refus, en-tête de db/encaissements.ts) ; absente : non contrôlée. Même raison que pour
+   * l'exigibilité : un exercice qui ne la comprend pas resterait en base sans rien débloquer.
+   */
+  encaissement?: DateEncaissementACouvrir | null
 }
 
 /**
  * Exercice « Préparation » du syndicat ; nom : l'année, ou « AAAA-AAAA » à cheval sur deux années. Refuse un chevauchement
- * et, si elle est donnée, une exigibilité hors de ses bornes.
+ * et, si elles sont données, une exigibilité (écran « Appels de fonds ») ou une date d'encaissement (écran des
+ * encaissements) hors de ses bornes, chacune avec son message.
  */
 export function ouvrirExercice(
   coproprieteId: string,
-  { ouverture, cloture, exigibilite = null }: BornesNouvelExercice,
+  { ouverture, cloture, exigibilite = null, encaissement = null }: BornesNouvelExercice,
   { actor = null }: OptionsEcriture = {},
 ): Promise<ExerciceEnregistre> {
   return ajDb.transaction('rw', ajDb.exercices, ajDb.activityLog, async () => {
@@ -297,6 +323,8 @@ export function ouvrirExercice(
       throw new Error(
         `L'exercice du ${dateIsoVersFr(ouverture)} au ${dateIsoVersFr(cloture)} ne comprend pas l'exigibilité du ${dateIsoVersFr(exigibilite)} : l'appel resterait bloqué.`,
       )
+    if (encaissement !== null && !(ouverture <= encaissement.date && encaissement.date <= cloture))
+      throw new Error(`L'exercice du ${dateIsoVersFr(ouverture)} au ${dateIsoVersFr(cloture)} ne comprend pas ${RESTERAIT_REFUSE[encaissement.jour](encaissement.date)}`)
     const existants = bornesDe(await ajDb.exercices.where('coproprieteId').equals(coproprieteId).toArray())
     const chevauche = existants.find((x) => ouverture <= x.cloture && x.ouverture <= cloture)
     if (chevauche)
