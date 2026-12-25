@@ -528,6 +528,7 @@
       "noHistory": "Sem histórico",
       "noUpcomingDesc": "Encontre um profissional e faça a sua primeira marcação!",
       "noHistoryDesc": "As suas reservas anteriores aparecerão aqui",
+      "seeAll": "Ver tudo",
       "findArtisan": "Encontrar um profissional",
       "service": "Serviço",
       "artisan": "Profissional",
@@ -543,7 +544,6 @@
       "cancel": "Cancelar",
       "leaveReview": "Deixar uma avaliação",
       "yourReview": "A sua avaliação",
-      "reviewLockedAfterBilling": "Avaliação disponível após faturação",
       "rebook": "Reservar novamente"
     },
     "cancelModal": {
@@ -4915,8 +4915,12 @@
       "estimateNote": "O valor final será confirmado após o diagnóstico no local pelo profissional."
     },
     "pending": {
+      "title": "Reserva enviada!",
       "deadline": "A aguardar confirmação.",
       "expiresOn": "O profissional deve responder até"
+    },
+    "cancelled": {
+      "title": "Reserva cancelada"
     },
     "confirmed": {
       "message": "O profissional confirmou a sua marcação!"
@@ -4930,7 +4934,7 @@
     },
     "info": {
       "reminder": "Receberá um lembrete antes da sua marcação.",
-      "contact30min": "O profissional irá contactá-lo nos próximos 30 minutos.",
+      "reponse48h": "O profissional tem 48 h para lhe responder, a contar do seu pedido.",
       "cancelWarning": "Em caso de cancelamento tardio, podem aplicar-se custos."
     },
     "print": "Imprimir"

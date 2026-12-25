@@ -13,9 +13,16 @@
 // Le fichier de la facture n'est ni masqué ni pseudonymisé (le base64 serait altéré, et le fournisseur est justement ce
 // qu'il faut y lire) : le serveur et le modèle voient la pièce entière. Elle ne part ni dans les journaux ni dans
 // Langfuse, qui ne reçoit, pour chaque outil, que des métadonnées (tâche, longueurs, nombres, jetons, statut, latence).
+// IA par cabinet, en deux niveaux (décision du 18/12/2026, lib/administrateur-judiciaire/autorisation-ia-serveur.ts) :
+// le projet de PV demande la liste AJ_CABINETS_IA_TEXTE ; la lecture de facture et l'analyse de devis (pièce entière)
+// demandent AJ_CABINETS_IA_PIECES ; compte super administrateur compris. Sinon 403 ia_non_activee : avant toute
+// lecture du corps quand les deux niveaux sont fermés, sinon juste après la lecture du seul champ « tache » (elle est
+// dans le corps), et toujours avant le masquage, le test de clé, la trace et l'appel au modèle.
 import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import { controlerAccesRouteAJ } from '@/lib/administrateur-judiciaire/acces-cabinet-serveur'
+import { NIVEAU_IA_PAR_FONCTION } from '@/lib/administrateur-judiciaire/autorisation-ia'
+import { niveauxIAOuverts, refusIANonActivee } from '@/lib/administrateur-judiciaire/autorisation-ia-serveur'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
 import { getSecret } from '@/lib/env'
@@ -100,6 +107,9 @@ const BodySchema = z.discriminatedUnion('tache', [
 
 type Corps = z.infer<typeof BodySchema>
 
+/** Le seul champ lu avant le contrôle du niveau d'IA : la tâche demandée. */
+const TacheSchema = z.object({ tache: z.enum(['analyse-devis', 'redaction-pv', 'saisie-facture']) })
+
 /**
  * Requête prête pour Claude : messages, configuration, rétablissement de la réponse et métadonnées de trace (des
  * nombres et des types, aucun texte de la demande).
@@ -132,6 +142,10 @@ export async function POST(req: NextRequest) {
   if (!acces.ok) return acces.reponse
   const { user } = acces
 
+  // IA par cabinet : les deux niveaux fermés → refus avant toute lecture du corps.
+  const ia = await niveauxIAOuverts(acces.cabinetId)
+  if (!ia.texte && !ia.pieces) return refusIANonActivee('outils', 'tous')
+
   if (Number(req.headers.get('content-length') ?? 0) > TAILLE_MAX_CORPS) return erreur('fichier_trop_volumineux', 413)
   const brut = await req.text().catch(() => '')
   if (brut.length > TAILLE_MAX_CORPS) return erreur('fichier_trop_volumineux', 413)
@@ -139,11 +153,18 @@ export async function POST(req: NextRequest) {
   try {
     json = JSON.parse(brut)
   } catch (err) {
-    logger.warn('[administrateur-judiciaire/outils] corps JSON illisible', { erreur: err instanceof Error ? err.message.slice(0, 120) : '' })
+    // Ni le message de l'erreur ni le corps : le message de JSON.parse cite les premiers caractères du corps.
+    logger.warn('[administrateur-judiciaire/outils] corps JSON illisible', { type: err instanceof Error ? err.name : 'inconnu', longueur: brut.length })
   }
 
+  // Niveau de la tâche fermé → refus avant le schéma complet, le masquage, le test de clé, la trace et le modèle.
+  const tache = TacheSchema.safeParse(json)
+  if (!tache.success) return erreur('requete_invalide', 400)
+  const niveau = NIVEAU_IA_PAR_FONCTION[tache.data.tache]
+  if (!ia[niveau]) return refusIANonActivee('outils', niveau)
   // Page restée ouverte depuis une version qui laissait les pseudonymes au serveur : ses noms seraient en clair.
   if (!porteLeMarqueur(json)) return erreur('pseudonymes_absents', 400)
+
   const parsed = BodySchema.safeParse(json)
   if (!parsed.success) return erreur('requete_invalide', 400)
   const corps = parsed.data

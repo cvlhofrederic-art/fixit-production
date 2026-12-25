@@ -15,6 +15,7 @@ import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { ajDb } from '@/lib/administrateur-judiciaire/db/schema'
 import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
 import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
+import { ouvrirLesDeuxNiveauxIA } from './aide-niveaux-ia'
 
 /** Conversations des agents IA de la succursale : annulation, données d'écran transmises, copropriété choisie. */
 
@@ -34,6 +35,7 @@ const corpsDe = (appel: unknown[]) => JSON.parse(String((appel[1] as RequestInit
 
 describe('Agents IA — conversation', () => {
   beforeEach(async () => {
+    ouvrirLesDeuxNiveauxIA()
     localStorage.removeItem(CLE_STOCKAGE_MODE)
     await viderBaseLocale()
     await initialiserBaseDemo()

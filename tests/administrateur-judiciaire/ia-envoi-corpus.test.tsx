@@ -414,10 +414,10 @@ describe('corpus des pseudonymes — envoi réel, fetch espionné', () => {
     const duree = performance.now() - debut
     console.info(`[corpus des pseudonymes, envoi réel] ${cas} cas en ${Math.round(duree)} ms`)
     expect(cas).toBeGreaterThan(90_000)
-    // Mesuré seul les 24 et 25/12/2026 : 33 à 64 s pour 105 000 cas, selon la charge du poste. Borne large (décision du
-    // 25/12/2026) : elle arrête un corpus qui s'emballe, pas un poste chargé.
-    expect(duree).toBeLessThan(180_000)
-  }, 200_000)
+    // Mesuré les 24 et 25/12/2026 pour 105 000 cas : 33 à 84 s seul, 217 s dans la série complète, où chaque calcul est
+    // ralenti. Borne large, relevée de 180 à 400 s : elle arrête un corpus qui s'emballe, pas un poste chargé.
+    expect(duree).toBeLessThan(400_000)
+  })
 })
 
 describe('corpus des pseudonymes — reprise n° 5, chaque fiche seule dans sa base, envoi réel', () => {

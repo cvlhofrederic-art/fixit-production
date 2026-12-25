@@ -228,6 +228,16 @@ describe('anomalies : écriture bloquée', () => {
     ])
   })
 
+  it('clé 001 saisie à la main sans tous les lots, ou total différent de la base déclarée : anomalies affichées, écriture bloquée (relecture du 19/12/2026)', () => {
+    const partielle = { ...cleGenerale, lots: cleGenerale.lots.slice(0, 2), totalTantiemes: cleGenerale.lots.slice(0, 2).reduce((s, l) => s + l.tantiemes, 0), baseDeclaree: cleGenerale.totalTantiemes }
+    const vue = vueAvisAppel(donnees({ cles: [partielle] }), contexte())
+    expect(vue.anomalies).toHaveLength(2)
+    expect(vue.anomalies[0]).toMatch(/^Clé 001 : ses lots totalisent .* pour une base déclarée de /)
+    expect(vue.anomalies[1]).toMatch(/^Clé 001 : .* absent de la clé ; sa part serait appelée aux autres lots\./)
+    expect(vue.ecriture).toBeNull()
+    expect(vue.blocage).toBe("Appel non écrit : 2 anomalies de répartition à lever d'abord.")
+  })
+
   it('exercice absent : la date comptable est refusée, écriture bloquée', () => {
     const vue = vueAvisAppel(donnees({ exercices: [] }), contexte())
     expect(vue.ecriture).not.toBeNull()

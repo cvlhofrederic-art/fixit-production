@@ -7,9 +7,13 @@
 // (lib/administrateur-judiciaire/ia/envoi-ia.ts) ; le serveur ne les voit plus, ne pseudonymise rien et ne rétablit
 // aucun nom. Il contrôle le format (ia/format-pseudonymes.ts : marqueur de protocole, champs de nom du contexte), puis
 // masque les autres données personnelles (téléphones, IBAN, adresses, e-mails) et les rétablit dans la réponse.
+// IA par cabinet (décision du 18/12/2026) : après l'accès réservé au cabinet, les agents ne répondent qu'à un cabinet
+// de la liste AJ_CABINETS_IA_TEXTE (lib/administrateur-judiciaire/autorisation-ia-serveur.ts), compte super
+// administrateur compris. Sinon 403 ia_non_activee AVANT la lecture du corps : rien n'est lu, masqué, tracé ni envoyé.
 import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import { controlerAccesRouteAJ } from '@/lib/administrateur-judiciaire/acces-cabinet-serveur'
+import { niveauxIAOuverts, refusIANonActivee } from '@/lib/administrateur-judiciaire/autorisation-ia-serveur'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
 import { getSecret } from '@/lib/env'
@@ -66,6 +70,9 @@ export async function POST(req: NextRequest) {
   const acces = await controlerAccesRouteAJ('agent')
   if (!acces.ok) return acces.reponse
   const { user } = acces
+
+  // IA par cabinet : niveau « texte » fermé → refus avant toute lecture du corps.
+  if (!(await niveauxIAOuverts(acces.cabinetId)).texte) return refusIANonActivee('agent', 'texte')
 
   const corps: unknown = await req.json().catch(() => null)
   // Page restée ouverte depuis une version qui laissait les pseudonymes au serveur : ses noms seraient en clair.

@@ -3,6 +3,7 @@ import 'fake-indexeddb/auto'
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { attendreMarqueur, espionnerFetch, nomsDeLaBaseDans, replier } from './aide-envoi-ia'
+import { ouvrirLesDeuxNiveauxIA } from './aide-niveaux-ia'
 import { DEMO_COURRIELS_ALFREDO } from '@/components/administrateur-judiciaire/data/courriels-alfredo'
 import { AlfredoCourriersModule } from '@/components/administrateur-judiciaire/modules/agents-ia/AlfredoCourriersModule'
 import { FixyModule } from '@/components/administrateur-judiciaire/modules/agents-ia/FixyModule'
@@ -47,6 +48,9 @@ vi.mock('@/lib/administrateur-judiciaire/ia/pseudonymes', async (importerOrigina
   const reel = await importerOriginal<typeof import('@/lib/administrateur-judiciaire/ia/pseudonymes')>()
   return { ...reel, pseudonymiserAvecRepertoire: vi.fn(reel.pseudonymiserAvecRepertoire) }
 })
+
+// Cabinet qui a les deux niveaux d'IA (décision du 18/12/2026) ; niveau fermé : ia-non-activee-ecran.test.tsx.
+beforeEach(ouvrirLesDeuxNiveauxIA)
 
 const SUIVI = { createdAt: '2026-06-01T08:00:00.000Z', updatedAt: '2026-06-01T08:00:00.000Z', createdBy: null, updatedBy: null }
 

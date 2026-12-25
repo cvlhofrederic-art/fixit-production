@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import MarkdownIA from '@/components/common/MarkdownIA'
 import { useConfirmerNoms } from '@/components/administrateur-judiciaire/ia/ConfirmationNoms'
+import { ErreurIANonActivee, MESSAGE_IA_NON_ACTIVEE } from '@/components/administrateur-judiciaire/ia/niveau-ia-ouvert'
 import { Alert } from '@/components/administrateur-judiciaire/ui/Alert'
 import { AVATARS_AGENTS, type IdAgentAvatar } from '@/components/administrateur-judiciaire/ui/avatars'
 import { optionsAvecNom, useNomCoproSuivi } from '@/components/administrateur-judiciaire/ui/copro-choisie'
@@ -178,6 +179,8 @@ export function AgentChatPage({
    * `refuse` : la question n'est pas partie (contrôle final des noms), le tour ne sera pas renvoyé.
    * « Revenir au message » dans la fenêtre des mots douteux : null, rien n'est parti ; la question quitte la
    * conversation et revient dans le champ.
+   * IA non activée pour le cabinet (décision du 18/12/2026, rien n'est envoyé) : même comportement, avec un texte qui
+   * n'invite pas à réessayer (proposition à valider sur captures).
    */
   const demanderAgent = async (texte: string, historique: MessageAgent[], signal: AbortSignal): Promise<{ text: string; refuse: boolean } | null> => {
     // Tant que la fenêtre est ouverte, la question est de nouveau dans le champ ; elle n'en part que si l'envoi est
@@ -208,14 +211,21 @@ export function AgentChatPage({
         champRef.current?.focus()
         return null
       }
+      const nonActivee = erreur instanceof ErreurIANonActivee ? MESSAGE_IA_NON_ACTIVEE[erreur.niveau] : null
       // Envoi refusé par le contrôle final : le message existant, suivi des mots en cause (texte à valider).
       const precision = precisionEnvoiRefuse(erreur)
       const refuse = envoiRefuse(erreur)
-      if (MODE_ACTIF === 'reel') return { text: `_${prenom} (IA) est momentanément indisponible.${precision || ' Réessayez dans un instant.'}_`, refuse }
+      if (MODE_ACTIF === 'reel') {
+        // Italique en astérisques : seule forme rendue par MarkdownIA.
+        const text = nonActivee ? `*${nonActivee}*` : `_${prenom} (IA) est momentanément indisponible.${precision || ' Réessayez dans un instant.'}_`
+        return { text, refuse }
+      }
       push({
         kind: 'info',
         title: 'Réponse de démonstration',
-        desc: `${prenom} (IA) est momentanément indisponible : réponse type affichée.${precision}`,
+        desc: nonActivee
+          ? `${nonActivee.slice(0, -1)} : réponse type affichée.`
+          : `${prenom} (IA) est momentanément indisponible : réponse type affichée.${precision}`,
       })
       return { text: repondreAgentSimule(domain, texte, prenom), refuse }
     }

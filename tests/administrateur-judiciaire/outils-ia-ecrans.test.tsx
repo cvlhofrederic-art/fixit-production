@@ -16,6 +16,7 @@ import { ajDb } from '@/lib/administrateur-judiciaire/db/schema'
 import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
 import { EnvoiAnnule, posterIA } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
 import { AUJOURDHUI_ISO, CLE_STOCKAGE_MODE, dateLocaleIso } from '@/lib/administrateur-judiciaire/mode'
+import { ouvrirLesDeuxNiveauxIA } from './aide-niveaux-ia'
 
 // posterIA réel, observé : options passées par l'écran (fenêtre, mémoire). Sans effet sur les autres essais du fichier.
 vi.mock('@/lib/administrateur-judiciaire/ia/envoi-ia', async (importerOriginal) => {
@@ -54,6 +55,7 @@ function routeEnAttente() {
 
 describe('Écrans IA — Claude', () => {
   beforeEach(async () => {
+    ouvrirLesDeuxNiveauxIA()
     localStorage.removeItem(CLE_STOCKAGE_MODE)
     await viderBaseLocale()
     await initialiserBaseDemo()

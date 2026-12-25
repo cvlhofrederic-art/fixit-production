@@ -90,6 +90,7 @@ beforeEach(() => {
   remettreCles = poserCles()
   // Liste fermée simulée (lue par getSecret, réel ici : process.env d'abord).
   vi.stubEnv('AJ_CABINETS_AUTORISES', CAB)
+  vi.stubEnv('AJ_CABINETS_IA_TEXTE', CAB)
   appels = installerFetchIA((url, corps) => {
     if (url !== ANTHROPIC_API_URL) throw new Error(`fetch inattendu : ${url}`)
     return reponseClaude(reponseModele(/<phone:[0-9a-f]{8}>/.exec(JSON.stringify(corps))?.[0] ?? 'jeton absent'))

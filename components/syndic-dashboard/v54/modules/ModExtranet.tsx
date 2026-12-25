@@ -26,8 +26,8 @@ type ExtForm = { nome: string; email: string; telefone: string; fracao: string; 
 /** `coproId` : id Supabase de la fiche syndic_coproprios (null pour l'état local de la preview). */
 type Cond = ExtForm & { id: string; coproId: string | null; acessoAtivo: boolean; saldo: number }
 
-/** URL du portail : la même valeur est affichée dans le champ et copiée dans le presse-papiers (route réelle, sans accent). */
-const URL_PORTAIL = 'https://vitfix.io/coproprietaire/portail'
+/** URL du portail (route réelle, sans accent), page où les résidents signalent un problème sans compte. */
+const URL_PORTAIL = { 'fr-FR': 'https://vitfix.io/fr/coproprietaire/portail/', 'pt-PT': 'https://vitfix.io/pt/coproprietaire/portail/' }
 
 const fmtEUR = (n: number, locale: V54Locale) => new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' }).format(n)
 
@@ -110,13 +110,17 @@ export default function ModExtranet() {
   const acessosAtivos = displayItems.filter(i => i.acessoAtivo).length
   const saldoGlobal = displayItems.reduce((s, i) => s + (i.saldo || 0), 0)
   const emAtraso = displayItems.filter(i => (i.saldo || 0) < 0).length
+  // La même valeur est affichée et copiée. La page n'écrit qu'au cabinet désigné, pour un immeuble actif : sans lui, pas d'adresse.
+  const cabinetId = data.immeubles.find(i => i.statut !== 'suspenso')?.cabinetId
+  const urlConnecte = cabinetId ? `${URL_PORTAIL[locale]}?cabinet=${cabinetId}` : ''
+  const urlPortail = real ? urlConnecte : URL_PORTAIL[locale]
   /** Copie l'URL du portail : « copié » seulement une fois la copie confirmée par le navigateur. */
   const copyPortalUrl = async () => {
     const echec = () => push({ kind: 'error', title: t.toasts.copieImpossible, desc: t.toasts.copierManuellement })
     // Presse-papiers absent hors contexte sécurisé (http) et sur certains navigateurs : rien n'est copié.
     if (!navigator.clipboard?.writeText) { echec(); return }
     try {
-      await navigator.clipboard.writeText(URL_PORTAIL)
+      await navigator.clipboard.writeText(urlPortail)
     } catch {
       // Copie refusée (permission, document sans focus : NotAllowedError) : l'utilisateur copie à la main.
       echec()
@@ -181,10 +185,11 @@ export default function ModExtranet() {
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <p style={{ flex: 1, fontSize: 13, color: 'var(--v54-navy-500)', margin: 0 }}>{t.portail.texte}</p>
         </div>
-        <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-          <input type="text" readOnly aria-label={t.portail.urlAria} value={URL_PORTAIL} style={{ flex: 1, padding: '10px 12px', border: '1px solid var(--v54-line-strong)', borderRadius: 8, background: '#fff', fontFamily: 'ui-monospace,monospace', fontSize: 12 }} />
+        {real && !cabinetId && !data.loading && <p style={{ fontSize: 13, fontWeight: 600, margin: '12px 0 0' }}>{t.portail.sansImmeuble}</p>}
+        {urlPortail && <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+          <input type="text" readOnly aria-label={t.portail.urlAria} value={urlPortail} style={{ flex: 1, padding: '10px 12px', border: '1px solid var(--v54-line-strong)', borderRadius: 8, background: '#fff', fontFamily: 'ui-monospace,monospace', fontSize: 12 }} />
           <Button onClick={copyPortalUrl}><Icon name="doc" />{t.portail.copier}</Button>
-        </div>
+        </div>}
       </Panel>
 
       <Modal open={open} onClose={() => setOpen(false)} labelledBy="ex-modal-title" size="md">

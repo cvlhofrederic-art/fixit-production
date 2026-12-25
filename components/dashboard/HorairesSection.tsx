@@ -87,8 +87,8 @@ function HorairesArtisan({
       : 'Définissez les plages d’intervention de votre entreprise — affichées sur votre profil et dans les appels d’offres.',
     tipLabel: isPt ? 'Dica' : 'Conseil',
     tipBody: isPt
-      ? 'Dois períodos por dia: marcação direta (serviços com aceitação automática) e visita & orçamento (serviços com validação manual, com inspeção no local). O modo de cada serviço é configurado em Serviços.'
-      : 'Deux plages par jour : RDV directe (motifs auto) et Visite & devis (motifs manuels, avec inspection sur place). Le mode de chaque motif se configure dans Prestations.',
+      ? 'Dois períodos por dia: marcação direta (serviços com aceitação automática) e visita & orçamento (serviços com validação manual, com inspeção no local). Enquanto nenhum período de visita & orçamento estiver aberto, os serviços com validação manual são reservados nos períodos de marcação direta. O modo de cada serviço é configurado em Serviços.'
+      : 'Deux plages par jour : RDV directe (motifs auto) et Visite & devis (motifs manuels, avec inspection sur place). Tant qu’aucune plage Visite & devis n’est ouverte, vos motifs manuels se réservent sur vos plages RDV directe. Le mode de chaque motif se configure dans Prestations.',
     sectionTitle: isPt ? 'Horários de intervenção' : 'Plages d’intervention',
     daysActive: isPt ? 'períodos ativos' : 'plages actives',
     slotRdv: isPt ? 'Marcação direta' : 'RDV directe',

@@ -4,9 +4,12 @@ import { controlerDroitsLot, creerIdentite, migrerCoproprietaire, positionsEnPla
 import {
   detaillerEcartees,
   idsMigration,
+  MOTIF_LOT_DEJA_RATTACHE,
   libelleFicheEcartee,
   motifLisible,
   planifierMigrationD2,
+  serieSuivante,
+  seriesDesComptes,
   seriesDuJournal,
   type EntreesMigrationD2,
 } from '@/lib/administrateur-judiciaire/domain/migration-d2'
@@ -405,5 +408,72 @@ describe("motifLisible : motif de la reprise tel qu'on l'affiche (décision du 2
     expect(motifLisible("Nom de l'identité manquant.", 'ERA')).toBe("Nom de l'identité manquant.")
     expect(motifLisible('Fiche sans identifiant.')).toBe('Fiche sans identifiant.')
     expect(motifLisible('Champ « inconnu » : texte attendu (reçu 5).')).toBe('Champ « inconnu » : texte attendu (reçu 5).')
+  })
+})
+
+/**
+ * Décision du 18/12/2026 : l'allocation des séries est partagée avec le rattachement d'un lot à un copropriétaire
+ * (rattachement-lot.ts), pour qu'une série prise ne soit jamais redonnée, quel que soit le chemin.
+ */
+describe('serieSuivante et seriesDesComptes (allocation partagée)', () => {
+  it('première série d’un syndicat sans compte', () => {
+    expect(serieSuivante(new Set())).toBe('00001')
+  })
+
+  it('à la suite de la plus grande série numérique, sans reprendre un trou', () => {
+    expect(serieSuivante(new Set(['00001', '00005']))).toBe('00006')
+  })
+
+  it('une série non numérique ne compte pas pour le maximum', () => {
+    expect(serieSuivante(new Set(['A0001', '00002']))).toBe('00003')
+  })
+
+  it('maximum 99 999 atteint : plus de série libre', () => {
+    expect(serieSuivante(new Set(['99999']))).toBeNull()
+  })
+
+  it('séries prises par syndicat, normalisées ; syndicat à la série illisible signalé', () => {
+    const { seriesPrises, seriesIllisibles } = seriesDesComptes([
+      { coproprieteId: 'C1', serie: '7' },
+      { coproprieteId: 'C1', serie: 3 as unknown as string },
+      { coproprieteId: 'C2', serie: { n: 1 } as unknown as string },
+    ])
+    expect([...(seriesPrises.get('C1') ?? [])].sort()).toEqual(['00003', '00007'])
+    expect([...seriesIllisibles]).toEqual(['C2'])
+  })
+})
+
+/**
+ * Relecture du 19/12/2026 : l'écran « Lots & copropriétaires » rattache un lot à un copropriétaire sans passer par une
+ * fiche. Une fiche importée ensuite pour ce lot n'est pas reprise : elle donnerait au lot une seconde identité, un second
+ * compte et une seconde position (droits en anomalie, appel bloqué, série consommée).
+ */
+describe('lot déjà rattaché à l’écran Lots : la fiche est écartée', () => {
+  it('fiche du lot rattaché écartée avec son motif ; les autres fiches sont reprises, série à la suite', () => {
+    const plan = planifierMigrationD2(
+      entrees({
+        fiches: [fiche('P1', 'L12'), fiche('P2', 'L7')],
+        comptes: [{ coproprieteId: 'C1', serie: '00003' }],
+        lotsDejaRattaches: new Set(['L12']),
+      }),
+    )
+    expect(plan.ecartees).toEqual([{ coproprietaireId: 'P1', motif: MOTIF_LOT_DEJA_RATTACHE }])
+    expect(MOTIF_LOT_DEJA_RATTACHE).toBe(
+      'Lot déjà rattaché à un copropriétaire à l’écran « Lots & copropriétaires » : fiche non reprise (elle ouvrirait un second compte pour ce lot), à rapprocher de ce copropriétaire.',
+    )
+    expect(plan.aCreer.map((l) => [l.coproprietaireId, l.compte.serie])).toEqual([['P2', '00004']])
+    expect(plan.lotsARegulariser).toEqual([])
+  })
+
+  it('sans lot rattaché (champ absent ou vide) : rien ne change', () => {
+    expect(planifierMigrationD2(entrees({ fiches: [fiche('P1', 'L12')] })).aCreer).toHaveLength(1)
+    expect(planifierMigrationD2(entrees({ fiches: [fiche('P1', 'L12')], lotsDejaRattaches: new Set() })).aCreer).toHaveLength(1)
+  })
+
+  it('une fiche déjà migrée reste « déjà migrée », même si son lot est rattaché ; le motif s’affiche tel quel', () => {
+    const plan = planifierMigrationD2(entrees({ fiches: [fiche('P1', 'L12')], idsConnus: new Set(['pos-P1']), lotsDejaRattaches: new Set(['L12']) }))
+    expect(plan.dejaMigrees).toEqual(['P1'])
+    expect(plan.ecartees).toEqual([])
+    expect(motifLisible(MOTIF_LOT_DEJA_RATTACHE, 'ACAC')).toBe(MOTIF_LOT_DEJA_RATTACHE)
   })
 })

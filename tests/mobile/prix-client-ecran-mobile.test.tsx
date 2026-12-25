@@ -1,0 +1,131 @@
+/**
+ * Écran mobile du pro (app/(commun)/pro/mobile/page.tsx) : prix d'une prestation chez un professionnel qui facture la TVA
+ * (décision de Frédéric du 23/12/2026, lib/prix-client.ts). Il saisit et relit ses prix hors taxe ; un rendez-vous qu'il
+ * crée porte le prix que paie le client. L'écran ne disait ni HT ni TTC, et le rendez-vous prenait le prix hors taxe.
+ */
+import type { ComponentProps } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import MobileDocumentsSection from '@/components/pro-mobile/pages/MobileDocumentsSection'
+import MobileHomeSection from '@/components/pro-mobile/pages/MobileHomeSection'
+import { creerBancEcranMobile, simulationsEcranMobile } from '../helpers/ecran-mobile-simule'
+
+const PRESTATION = { id: 's1', artisan_id: 'fiche-artisan', name: 'Pose de prise', description: '[unit:forfait|min:100|max:150] [scope:mo]', price_ht: 100, price_ttc: 150, duration_minutes: 60, active: true }
+// Fourchette gardée sur l'appareil à la création d'une prestation : l'écran la préfère au catalogue.
+const FOURCHETTE = { priceMin: 100, priceMax: 150 }
+const SOCIETE = { legal_form: 'SARL', language: 'fr' }
+const SOCIETE_PT = { legal_form: 'Lda', language: 'pt' }
+const SANS_TVA = { legal_form: 'EI', language: 'fr' }
+
+function SectionReduite(props: { setMotifModal?: (ouvert: boolean) => void; setShowNewRdv?: (ouvert: boolean) => void; totalRevenue?: number }) {
+  return props.setShowNewRdv ? (
+    <>
+      <output>{props.totalRevenue}</output>
+      <button type="button" onClick={() => props.setMotifModal?.(true)}>Nouveau motif</button>
+      <button type="button" onClick={() => props.setShowNewRdv?.(true)}>Nouveau rendez-vous</button>
+    </>
+  ) : null
+}
+
+const banc = creerBancEcranMobile()
+const FICHE = banc.fiche
+for (const [chemin, fabrique] of Object.entries(simulationsEcranMobile(banc, SectionReduite))) vi.doMock(chemin, fabrique)
+let reservations: object[] = []
+vi.doMock('@/lib/bookings-fetch', () => ({ fetchAllBookings: async () => ({ data: reservations }) }))
+
+async function ouvrir(langue: string, forme: object, bouton: string): Promise<void> {
+  banc.locale = langue
+  banc.fiche = { ...FICHE, ...forme }
+  const { default: MobileDashboard } = await import('@/app/(commun)/pro/mobile/page')
+  render(<MobileDashboard />)
+  fireEvent.click(await screen.findByRole('button', { name: bouton }, { timeout: 5000 }))
+}
+
+beforeEach(() => {
+  banc.ecritures = []
+  banc.prestations = [PRESTATION]
+  reservations = []
+  localStorage.clear()
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: [] }) })))
+})
+afterEach(() => vi.unstubAllGlobals())
+
+describe('nouveau rendez-vous : le prix que paie le client', () => {
+  it.each([
+    ['société en France', 'fr', SOCIETE, 'Pose de prise — 180 € TTC', 120, 180],
+    ['société au Portugal', 'pt', SOCIETE_PT, 'Pose de prise — 184,50 € c/ IVA', 123, 184.5],
+    ['sans TVA', 'fr', SANS_TVA, 'Pose de prise — 150 €', 100, 150],
+  ])('%s', async (_cas, langue, forme, choix, price_ht, price_ttc) => {
+    await ouvrir(langue, forme, 'Nouveau rendez-vous')
+    const menu = (await screen.findByRole('option', { name: /^Pose de prise/ })).closest('select')!
+    expect(menu.options[1].textContent?.replaceAll('\u00a0', ' ')).toBe(choix)
+    fireEvent.change(menu, { target: { value: 's1' } })
+    fireEvent.change(document.querySelector('input[type="date"]')!, { target: { value: '2026-12-28' } })
+    fireEvent.change(document.querySelector('input[type="time"]')!, { target: { value: '10:00' } })
+    fireEvent.click(screen.getByRole('button', { name: '+ mob.createRdv' }))
+    await waitFor(() => expect(banc.ecritures).toHaveLength(1))
+    expect(banc.ecritures[0]).toMatchObject({ table: 'bookings', valeur: { service_id: 's1', price_ht, price_ttc } })
+  })
+
+  it.each([
+    ['société en France', 'fr', SOCIETE, FOURCHETTE, 'Pose de prise — 120€ - 180€ TTC'],
+    ['société au Portugal, TVA qui tombe sur un demi-centime', 'pt', SOCIETE_PT, { priceMin: 29.5, priceMax: 57.5 }, 'Pose de prise — 36,29€ - 70,73€ c/ IVA'],
+  ])('fourchette gardée sur l’appareil, %s : au prix du client aussi', async (_cas, langue, forme, fourchette, choix) => {
+    localStorage.setItem('fixit_service_ranges_fiche-artisan', JSON.stringify({ s1: fourchette }))
+    await ouvrir(langue, forme, 'Nouveau rendez-vous')
+    expect(await screen.findByRole('option', { name: choix })).toBeInTheDocument()
+  })
+})
+
+// Suite : tests/pro-dashboard/chiffre-affaires-hors-taxe.test.tsx.
+it.each([['société en France', SOCIETE, 180], ['société au Portugal', SOCIETE_PT, 184.5], ['sans TVA', SANS_TVA, 150]])(
+  'chiffre d’affaires de l’accueil, %s : hors taxe', async (_cas, forme, price_ttc) => {
+    reservations = [{ id: 'b1', status: 'completed', price_ttc }, { id: 'b2', status: 'pending', price_ttc }]
+    await ouvrir('fr', forme, 'Nouveau motif')
+    expect(document.querySelector('output')).toHaveTextContent(/^150$/)
+  },
+)
+
+describe('prix du professionnel : hors taxe s’il facture la TVA', () => {
+  it.each([
+    ['société', SOCIETE, 'Fourchette de prix HT (€)', 'Prix hors taxe : vos clients lisent le prix TTC (TVA de 20 % comprise).'],
+    ['sans TVA', SANS_TVA, 'Fourchette de prix (€)', 'Prix final : c\'est ce que votre client paie, sans TVA ajoutée.'],
+  ])('nouvelle prestation, %s', async (_cas, forme, libelle, note) => {
+    await ouvrir('fr', forme, 'Nouveau motif')
+    expect(await screen.findByText(libelle)).toBeInTheDocument()
+    expect(document.body.textContent).toContain(note)
+  })
+
+  // L'enregistrement fait un prix unique d'une seule borne et remet les bornes dans l'ordre : la note disait « 0 – 120€ ».
+  it.each([
+    ['maximum seul', '', '100', '120€'],
+    ['minimum seul', '100', '', '120€'],
+    ['bornes inversées', '150', '100', '120 – 180€'],
+  ])('nouvelle prestation, %s : la note dit le prix que liront ses clients', async (_cas, min, max, lu) => {
+    await ouvrir('fr', SOCIETE, 'Nouveau motif')
+    fireEvent.change(await screen.findByPlaceholderText('Min'), { target: { value: min } })
+    fireEvent.change(screen.getByPlaceholderText('Max'), { target: { value: max } })
+    expect(document.body.textContent).toContain(`vos clients lisent ${lu} TTC`)
+  })
+
+  it.each([
+    ['société en France', 'fr', SOCIETE, '150 € HT', '100€ - 150€ HT'],
+    ['société au Portugal', 'pt', SOCIETE_PT, '150 € s/ IVA', '100€ - 150€ s/ IVA'],
+    ['sans TVA', 'fr', SANS_TVA, '150 €', '100€ - 150€'],
+  ])('listes de ses prestations, %s', (_cas, locale, forme, prix, fourchette) => {
+    const communs = {
+      artisan: { ...FICHE, ...forme }, services: [PRESTATION, { ...PRESTATION, id: 's2' }], serviceRanges: { s2: FOURCHETTE }, locale, t: (cle: string) => cle,
+      complianceDocs: [], todayBookings: [], tomorrowBookings: [], pendingBookings: [], confirmedBookings: [], artisanNotifs: [],
+      activeTrackings: {}, isModuleEnabled: (module: string) => ['documents', 'revenus'].includes(module), BookingCard: () => null, QuickBtn: () => null,
+    }
+    // « Prestations les plus demandées » : une réservation terminée ce mois-ci pour chacune.
+    const bookings = ['s1', 's2'].map((service_id) => ({ id: `b-${service_id}`, service_id, status: 'completed', booking_date: new Date().toISOString().slice(0, 10), price_ttc: 150 }))
+    const props = { ...communs, bookings, completedBookings: bookings }
+    const documents = render(<MobileDocumentsSection {...(props as unknown as ComponentProps<typeof MobileDocumentsSection>)} />)
+    expect([...documents.container.querySelectorAll('.text-green-600')].map((prixLu) => prixLu.textContent?.replaceAll('\u00a0', ' ')))
+      .toEqual(expect.arrayContaining([prix, fourchette]))
+    documents.unmount()
+    render(<MobileHomeSection {...(props as unknown as ComponentProps<typeof MobileHomeSection>)} />)
+    for (const lu of [prix, fourchette]) expect(screen.getByText(`1 fois · ${lu}`)).toBeInTheDocument()
+  })
+})
