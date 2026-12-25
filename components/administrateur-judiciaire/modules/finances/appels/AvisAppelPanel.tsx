@@ -115,6 +115,10 @@ const COULEUR_GRAVITE = { bloquant: 'var(--rust-700)', avertissement: 'var(--amb
  */
 const DEBUT_BLOQUANT = 'Bloque la diffusion de l’avis'
 
+/** Marque de chaque avis d'un appel refusé pour anomalie : ses montants, encore affichés, peuvent être faux (décision du 22/12/2026). */
+const nonAppelable = (anomalies: number): string =>
+  `Non appelable tant que ${anomalies > 1 ? 'les anomalies ne sont pas levées' : 'l’anomalie n’est pas levée'}.`
+
 function ListeAvis({ vue, donnees, segment }: Readonly<{ vue: VueAvisAppel; donnees: DonneesAppelsLues; segment: string }>) {
   if (!vue.avis || vue.avis.parCompte.length === 0) return null
   const libelleEcheance = (id: string) => vue.echeances.find((e) => e.id === id)?.libelle ?? id
@@ -138,6 +142,7 @@ function ListeAvis({ vue, donnees, segment }: Readonly<{ vue: VueAvisAppel; donn
                 <b>{`à payer ${eur(a.totalAPayerCentimes)}`}</b>
               </span>
             </div>
+            {vue.anomalies.length > 0 && <div style={{ fontSize: 12, color: COULEUR_GRAVITE.bloquant }}>{nonAppelable(vue.anomalies.length)}</div>}
             <div style={STYLE_DETAIL}>
               {a.lignes.map((l) => `${libelleEcheance(l.echeanceId)} · ${libelleLot(numeroLot(l.lotId))} (clé ${l.cle}) ${eur(l.centimes)}`).join(' — ')}
             </div>
