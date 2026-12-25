@@ -81,8 +81,9 @@ const MODES_ENVOI_CONVOCATION = [
 
 /**
  * Assemblée générale élective : indicateurs et étapes figés (Le Clos des Vignes), calculateur de majorité alimenté par
- * la base locale (tantièmes du premier lot et nombre de copropriétaires de la copropriété sélectionnée, « CV » à défaut),
- * projet d'ordre du jour et formulaire de convocation simulé.
+ * la base locale (tantièmes du premier lot et nombre de fiches de copropriétaires de la copropriété sélectionnée, « CV » à
+ * défaut ; dit « N fiches enregistrées » dans le sous-titre, une fiche ne valant pas un membre : réponses du référent
+ * métier du 14/12/2026, #987 · d2 A), projet d'ordre du jour et formulaire de convocation simulé.
  */
 export function AgElectiveModule() {
   const donnees = useDonneesLocales(),
@@ -94,7 +95,7 @@ export function AgElectiveModule() {
       voix: (premierLot && premierLot.tantiemes && premierLot.tantiemes.denominateur) || 10000,
       membres: personnes.length,
       source: copro
-        ? `${copro.nom} · ${personnes.length} copropriétaire${personnes.length > 1 ? 's' : ''} enregistré${personnes.length > 1 ? 's' : ''}`
+        ? `${copro.nom} · ${personnes.length} fiche${personnes.length > 1 ? 's' : ''} enregistrée${personnes.length > 1 ? 's' : ''}`
         : 'valeurs par défaut',
     },
     { push } = useToast(),
