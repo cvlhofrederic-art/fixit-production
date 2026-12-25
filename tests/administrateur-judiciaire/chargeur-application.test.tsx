@@ -227,6 +227,31 @@ describe('compte ou mode changé sans rechargement complet', () => {
     expect(rechargerPage).toHaveBeenCalledTimes(2)
   })
 
+  it('déconnexion (ici ou dans un autre onglet) : le contenu du module est retiré de la page avant le rechargement', async () => {
+    getUser.mockResolvedValue(compte(COMPTE_A))
+    await monter()
+    await attendre(() => expect(screen.getByTestId('application')).toBeInTheDocument())
+    await act(async () => surChangementAuth('SIGNED_OUT', null))
+    expect(screen.queryByTestId('application')).toBeNull()
+    expect(rechargerPage).toHaveBeenCalledTimes(1)
+  })
+
+  it('bouton retour vers une page gardée entière par le navigateur : contenu retiré et page rechargée ; affichage ordinaire → rien', async () => {
+    getUser.mockResolvedValue(compte(COMPTE_A))
+    const { unmount } = await monter()
+    await attendre(() => expect(screen.getByTestId('application')).toBeInTheDocument())
+    const afficher = (persisted: boolean) => act(async () => void window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted })))
+    await afficher(false)
+    expect(screen.getByTestId('application')).toBeInTheDocument()
+    expect(rechargerPage).not.toHaveBeenCalled()
+    await afficher(true)
+    expect(screen.queryByTestId('application')).toBeNull()
+    expect(rechargerPage).toHaveBeenCalledTimes(1)
+    unmount()
+    await afficher(true)
+    expect(rechargerPage).toHaveBeenCalledTimes(1)
+  })
+
   it('autre onglet : mode changé (événement storage) → rechargement ; autre clé → rien', async () => {
     getUser.mockResolvedValue(compte(COMPTE_A))
     await monter()

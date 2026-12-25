@@ -21,6 +21,8 @@ import { supabase } from '@/lib/supabase'
  * Compte changé depuis le chargement de la page (navigation interne), déconnexion ou autre compte dans un autre onglet,
  * mode changé dans un autre onglet (y compris pendant la vérification du compte, avant que la base ne soit fixée) : la
  * page est rechargée, seule façon de changer de base.
+ * Déconnexion, autre compte, ou page gardée entière par le navigateur et rouverte par « retour » : le contenu est retiré
+ * de la page avant le rechargement, pour que les données du module ne reparaissent pas après la déconnexion.
  *
  * Ce fichier n'importe rien, de façon statique, qui charge db/schema.ts.
  */
@@ -121,14 +123,24 @@ export default function ChargeurApplication() {
     }
     window.addEventListener('storage', surStockage)
 
+    const viderEtRecharger = (): void => {
+      setEtat({ phase: 'verification' })
+      rechargerPage()
+    }
+    const surAffichage = (evenement: PageTransitionEvent): void => {
+      if (evenement.persisted) viderEtRecharger()
+    }
+    window.addEventListener('pageshow', surAffichage)
+
     const { data } = supabase.auth.onAuthStateChange((evenement, session) => {
       if (!compteVerifie) return
-      if (evenement === 'SIGNED_OUT' || (session && session.user.id !== compteVerifie)) rechargerPage()
+      if (evenement === 'SIGNED_OUT' || (session && session.user.id !== compteVerifie)) viderEtRecharger()
     })
 
     return () => {
       monte = false
       window.removeEventListener('storage', surStockage)
+      window.removeEventListener('pageshow', surAffichage)
       data.subscription.unsubscribe()
     }
   }, [])
