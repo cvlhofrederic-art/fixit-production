@@ -16,7 +16,7 @@
 // Focus (règle « Tab piégé » des fenêtres, comme LogoCabinetQr) : après chaque action, le message (annoncé) ; « Renommer »
 // → le champ du nouveau nom ; « Annuler » ou nom inchangé → « Renommer ». Jamais sur le fond de la page.
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { remplir } from '@/lib/coproprietaire/textes'
 import { Badge, Bouton, Champ, Encadre } from '@/components/coproprietaire-dashboard/ui'
 import { CLASSES_SAISIE_QR } from '@/components/vitfixsignal/apparence'
@@ -64,7 +64,8 @@ export default function BureauxCabinetQr({ cabinet, onFermer, onModifie }: Reado
   const idRenommer = (id: string) => `${idBase}-renommer-${id}`
   const idNouveauNom = `${idBase}-nouveau-nom`
 
-  useEffect(() => {
+  // Avant l'affichage : différé, l'effet du rendu précédent pouvait passer après le clic et consommer la cible trop tôt.
+  useLayoutEffect(() => {
     const cible = focusApres.current
     if (!cible) return
     focusApres.current = null
