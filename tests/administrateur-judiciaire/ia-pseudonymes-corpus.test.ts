@@ -447,7 +447,8 @@ describe('corpus des pseudonymes — module pur', () => {
     const duree = performance.now() - debut
     console.info(`[corpus des pseudonymes, module pur] ${cas} cas en ${Math.round(duree)} ms`)
     expect(cas).toBeGreaterThan(50_000)
-    // Mesuré seul : 15 s pour 53 000 cas (chaque texte est lu sous plusieurs lectures). Borne large pour la suite entière.
-    expect(duree).toBeLessThan(40_000)
-  })
+    // Mesuré seul les 24 et 25/12/2026 : 23 à 43 s pour 58 000 cas, selon la charge du poste (chaque texte est lu sous
+    // plusieurs lectures). Borne large (décision du 25/12/2026) : elle arrête un corpus qui s'emballe, pas un poste chargé.
+    expect(duree).toBeLessThan(120_000)
+  }, 140_000)
 })
