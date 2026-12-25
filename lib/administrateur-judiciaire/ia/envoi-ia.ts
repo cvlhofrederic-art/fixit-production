@@ -510,10 +510,20 @@ function auBord(texte: string, place: number): boolean {
   return /\p{Lu}/u.test(texte[place]) && /\p{Ll}/u.test(texte[place - 1] + (texte[place + 1] ?? ''))
 }
 
-/** Endroits d'une graphie dans une lecture, ses lettres seules comptant (« La Marche », « La-Marche », « LaMarche »). */
-function lieuxDe(lecture: string, graphie: string): Lieu[] {
-  const lettres = new RegExp((graphie.match(/[\p{L}\p{M}]/gu) ?? []).join(String.raw`[^\p{L}\p{M}]*`), 'gu')
-  return [...lecture.matchAll(lettres)].map(({ index, 0: lu }) => ({ graphie, debut: index, fin: index + lu.length })).filter(({ debut, fin }) => auBord(lecture, debut) && auBord(lecture, fin))
+/** Endroits de ces graphies dans une lecture, les lettres seules comptant (« La Marche », « La-Marche », « LaMarche »). */
+function lieuxDe(lecture: string, graphies: readonly string[]): Lieu[] {
+  const places = [...lecture.matchAll(/[\p{L}\p{M}]/gu)].flatMap(({ index, 0: lettre }) => (lettre.length === 2 ? [index, index + 1] : [index]))
+  const lettres = places.map((place) => lecture[place]).join('')
+  const lieux: Lieu[] = []
+  for (const graphie of graphies) {
+    const cherchee = graphie.replaceAll(/[^\p{L}\p{M}]/gu, '')
+    if (cherchee === '') continue
+    for (let i = lettres.indexOf(cherchee); i >= 0; i = lettres.indexOf(cherchee, i + 1)) {
+      const [debut, fin] = [places[i], places[i + cherchee.length - 1] + 1]
+      if (auBord(lecture, debut) && auBord(lecture, fin)) lieux.push({ graphie, debut, fin })
+    }
+  }
+  return lieux
 }
 
 /** Endroits d'une lecture, groupés quand ils se chevauchent de proche en proche. */
@@ -552,7 +562,7 @@ function reponsesContraires({ corps, signales }: Passage, admis: ReadonlySet<str
   // Un choix de la discussion ne compte que si sa graphie est écrite dans cet envoi.
   const graphies = [...new Set([...admis, ...signales.map(({ ecrit }) => ecrit)])].filter((graphie) => lectures.some((lecture) => lecture.includes(graphie)))
   const enDouble = new Set(graphies.filter((graphie) => admis.has(graphie) && endroits(textes, graphie).length === 0))
-  for (const groupe of lectures.flatMap((lecture) => groupes(graphies.flatMap((graphie) => lieuxDe(lecture, graphie))))) {
+  for (const groupe of lectures.flatMap((lecture) => groupes(lieuxDe(lecture, graphies)))) {
     const nommes = groupe.filter(({ graphie }) => noms.has(graphie))
     const dansUneSuite = (...lieux: Lieu[]) => nommes.some((nom) => suites.has(nom.graphie) && lieux.every((lieu) => couvre(nom, lieu)))
     const compatibles = (nom: Lieu, autre: Lieu) => {
