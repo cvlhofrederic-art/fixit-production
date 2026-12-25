@@ -480,9 +480,9 @@ describe('tableau des honoraires — émoluments taxés, perçus et restant à p
     expect(etat.emoluments.Rémunération).toMatchObject({ droitFixeHtCentimes: droitFixe, resteAPercevoirHtCentimes: droitFixe - 250_000 })
     expect(etat.signalements).toEqual([
       expect.stringMatching(
-        new RegExp(`^Rémunération : perçu au-delà du montant fixé, droit fixe et ordonnances compris \\(${exces.source}\\s€ HT\\), à vérifier\\.$`),
+        new RegExp(`^Rémunération : perçu au-delà du montant fixé \\(${exces.source}\\s€ HT\\), à vérifier\\.$`),
       ),
-      expect.stringMatching(/^Frais : perçu au-delà du montant fixé, droit fixe et ordonnances compris \(100,00\s€ HT\), à vérifier\.$/),
+      expect.stringMatching(/^Frais : perçu au-delà du montant fixé \(100,00\s€ HT\), à vérifier\.$/),
     ])
   })
 

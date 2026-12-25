@@ -32,8 +32,8 @@ export const DEMO_NOTIFICATIONS: NotificationDemo[] = [
     kind: 'payment',
     icon: 'coin',
     time: 'il y a 40 min',
-    // Art. 29-1, en cours de mission : le président fixe des acomptes annuels et n'arrête la rémunération qu'à la fin
-    // (D. 1967 art. 61-1-5, II et III). Deux lignes dans le panneau, dès 320 px de large : le montant reste lisible.
+    // Art. 29-1 : acompte de l'année 2025. Le président fixe des acomptes annuels et n'arrête la rémunération qu'à la
+    // fin de la mission (D. 1967 art. 61-1-5, II et III). Deux lignes dans le panneau, dès 320 px de large : le montant reste lisible.
     title: 'Acompte 2025 fixé',
     desc: 'Les Tilleuls · 14\u00A0400\u00A0€ fixés par le président du tribunal',
   },

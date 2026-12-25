@@ -112,7 +112,7 @@ describe('Données de démonstration', () => {
 
   it('planning, vendredi à 15:00', () => {
     expect(DEMO_EVENEMENTS_PLANNING.find((evenement) => evenement.id === 11)?.label).toBe(
-      'État de frais & demande au président — Le Méridien',
+      'État de frais au président — Le Méridien',
     )
   })
 
@@ -211,7 +211,7 @@ describe('Écrans', () => {
 
   it('Planning : grille et liste de la semaine', async () => {
     await rendre(<PlanningModule />)
-    expect(screen.getAllByText('État de frais & demande au président — Le Méridien').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('État de frais au président — Le Méridien').length).toBeGreaterThan(0)
     expect(texteEcran()).not.toMatch(MOT_TAXATION)
   })
 
