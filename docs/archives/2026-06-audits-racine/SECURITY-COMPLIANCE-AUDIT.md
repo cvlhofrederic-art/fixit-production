@@ -113,7 +113,7 @@ Google OAuth seul (pas d'Apple/SAML)   | Basse   | Basse   | 2/10  | Ajouter App
 | Service | Redaction PII | Detail |
 |---------|--------------|--------|
 | Sentry | Partiel | Emails/phones rediges via regex, mais stack traces peuvent fuiter |
-| Logger server | Email masking | `jo***@domain.fr` dans audit_logs |
+| Logger server | Email masking | `jo***@domain.example` dans audit_logs |
 | Console.log | **NON** | 40+ routes avec `console.error` contenant potentiellement du PII |
 
 ### Data retention

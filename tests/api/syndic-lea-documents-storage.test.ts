@@ -36,7 +36,7 @@ vi.mock('@/lib/rate-limit', () => ({
   rateLimitResponse: vi.fn(() => Response.json({ error: 'rate' }, { status: 429 })),
 }))
 vi.mock('@/lib/auth-helpers', () => ({
-  getAuthUser: vi.fn(async () => ({ id: h.CABINET, email: 'syndic@exemple.fr', app_metadata: { role: 'syndic' } })),
+  getAuthUser: vi.fn(async () => ({ id: h.CABINET, email: 'syndic@example.com', app_metadata: { role: 'syndic' } })),
   isSyndicRole: vi.fn(() => true),
   isSuperAdmin: vi.fn(() => false),
   resolveCabinetId: vi.fn(async () => h.CABINET),

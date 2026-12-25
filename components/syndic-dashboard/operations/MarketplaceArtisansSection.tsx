@@ -108,7 +108,7 @@ const DEMO_ARTISANS: ArtisanMarket[] = [
     alvara: 'AL-2024/8834', seguro: true, seguroValidade: '2025-12-31', disponivel: true,
     fotos: [], descricao: 'Especialista em canalização predial com 15 anos de experiência.',
     anosExperiencia: 15, trabalhosConcluidos: 342, taxaAceitacao: 94, ultimaAtividade: '2026-03-13',
-    contatoEmail: 'antonio@canalfix.pt', contatoTelefone: '+351 912 345 678', destaque: true,
+    contatoEmail: 'antonio@canalfix.example', contatoTelefone: '+351 912 345 678', destaque: true,
   },
   {
     id: 'art_2', nome: 'Maria Santos', empresa: 'ElectroMaria', especialidade: 'eletricidade',
@@ -118,7 +118,7 @@ const DEMO_ARTISANS: ArtisanMarket[] = [
     alvara: 'AL-2023/5521', seguro: true, seguroValidade: '2026-06-30', disponivel: true,
     fotos: [], descricao: 'Eletricista certificada DGEG. Especialista em instalações prediais e domótica.',
     anosExperiencia: 12, trabalhosConcluidos: 198, taxaAceitacao: 97, ultimaAtividade: '2026-03-14',
-    contatoEmail: 'maria@electromaria.pt', contatoTelefone: '+351 918 765 432', destaque: true,
+    contatoEmail: 'maria@electromaria.example', contatoTelefone: '+351 918 765 432', destaque: true,
   },
   {
     id: 'art_3', nome: 'João Costa', empresa: 'PintaCerta', especialidade: 'pintura',
@@ -128,7 +128,7 @@ const DEMO_ARTISANS: ArtisanMarket[] = [
     alvara: 'AL-2024/1192', seguro: true, seguroValidade: '2025-08-15', disponivel: true,
     fotos: [], descricao: 'Pintura de edifícios e condomínios. Trabalho garantido por 3 anos.',
     anosExperiencia: 8, trabalhosConcluidos: 156, taxaAceitacao: 88, ultimaAtividade: '2026-03-10',
-    contatoEmail: 'joao@pintacerta.pt', contatoTelefone: '+351 926 543 210', destaque: false,
+    contatoEmail: 'joao@pintacerta.example', contatoTelefone: '+351 926 543 210', destaque: false,
   },
   {
     id: 'art_4', nome: 'Pedro Mendes', empresa: 'ElevaPT', especialidade: 'elevadores',
@@ -138,7 +138,7 @@ const DEMO_ARTISANS: ArtisanMarket[] = [
     alvara: 'AL-2022/3367', seguro: true, seguroValidade: '2026-03-31', disponivel: true,
     fotos: [], descricao: 'Empresa certificada para manutenção e modernização de elevadores.',
     anosExperiencia: 20, trabalhosConcluidos: 89, taxaAceitacao: 100, ultimaAtividade: '2026-03-14',
-    contatoEmail: 'pedro@elevapt.pt', contatoTelefone: '+351 932 111 222', destaque: true,
+    contatoEmail: 'pedro@elevapt.example', contatoTelefone: '+351 932 111 222', destaque: true,
   },
 ]
 

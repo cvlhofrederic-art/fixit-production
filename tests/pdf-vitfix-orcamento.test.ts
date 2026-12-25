@@ -81,7 +81,7 @@ function entree(surcharge: Partial<PdfV3Input> = {}): PdfV3Input {
     docNumber: 'DEV-2026-001', docTitle: 'Reparação e pintura de fachada · Rua do Exemplo 10', docDate: '2026-11-22',
     executionDelay: '5 jours ouvrés', companyStatus: 'lda', companyName: 'Empresa Exemplo, Lda', companySiret: '500000000',
     companyAddress: 'Rua dos Exemplos 1, 4000-000 Porto', companyRCS: 'CRC do Porto, matrícula n.º 500000000',
-    companyCapital: '5.000,00', companyPhone: '+351 900 000 000', companyEmail: 'geral@example.pt', insuranceCoverage: 'Portugal',
+    companyCapital: '5.000,00', companyPhone: '+351 900 000 000', companyEmail: 'geral@example.com', insuranceCoverage: 'Portugal',
     clientName: 'Cliente Exemplo', clientAddress: 'Rua do Cliente 20, 4400-000 Vila Nova de Gaia', clientPhone: '+351 910 000 000',
     clientSiret: '200000000', interventionAddress: 'Rua do Exemplo 10, Canidelo, Vila Nova de Gaia', companyAPE: '41000-R4',
     paymentCondition: 'Aucun escompte accordé pour paiement anticipé', recoveryFee: '',
@@ -244,7 +244,7 @@ describe('Orçamento au gabarit Vitfix', () => {
     expect(p2).toContain('Sem desconto por pagamento antecipado.')
     expect(p2).toContain('A execução está coberta pela garantia legal aplicável')
     expect(pdf.compact[1]).toContain('PROTEÇÃODEDADOS')
-    expect(p2).toContain('através de geral@example.pt.')
+    expect(p2).toContain('através de geral@example.com.')
     expect(p2).toContain('CRC do Porto, matrícula n.º 500000000 · Capital social 5.000,00 €')
     expect(p2).toContain('Documento emitido por processamento informático (Vitfix Pro) · DEV-2026-001 · 22/11/2026')
     // Règle 4 : aucun tiret long ; règle 11 : aucune ligne deslocações.

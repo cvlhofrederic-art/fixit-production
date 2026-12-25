@@ -1062,7 +1062,7 @@ export default function RapportsSection({ artisan, bookings, services, onNavigat
                     <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
                       <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>Email</label>
                       <input type="email" value={fv(form.clientEmail)} onChange={e => setForm(p => ({ ...p, clientEmail: e.target.value }))}
-                        placeholder={isPt ? 'cliente@exemplo.pt' : 'client@exemple.fr'} className={isV5 ? 'v5-fi' : 'v22-form-input'} />
+                        placeholder={isPt ? 'cliente@example.com' : 'client@example.com'} className={isV5 ? 'v5-fi' : 'v22-form-input'} />
                     </div>
                     <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
                       <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'Morada do cliente' : 'Adresse client'}</label>

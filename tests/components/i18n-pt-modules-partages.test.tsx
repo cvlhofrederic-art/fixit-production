@@ -175,8 +175,8 @@ const DOCUMENTS = [
 const RAPPORT_ENVOYE = {
   id: 'rap_1', rapportNumber: 'RAP-2026-001', createdAt: '2026-11-10T10:00:00Z', linkedBookingId: null, linkedPhotoIds: ['ph1', 'ph2'],
   refDevisFact: 'DEV-2026-004', artisanName: 'Construções Ribeiro, Lda', artisanAddress: 'Rua do Almada, 10, Porto',
-  artisanPhone: '912 000 000', artisanEmail: 'geral@ribeiro.pt', artisanSiret: '509999999', artisanInsurance: '',
-  clientName: 'Ana Costa', clientPhone: '913 000 000', clientEmail: 'ana@exemplo.pt', clientAddress: 'Rua de Cedofeita, 20, Porto',
+  artisanPhone: '912 000 000', artisanEmail: 'geral@ribeiro.example', artisanSiret: '509999999', artisanInsurance: '',
+  clientName: 'Ana Costa', clientPhone: '913 000 000', clientEmail: 'ana@example.com', clientAddress: 'Rua de Cedofeita, 20, Porto',
   interventionDate: '2026-11-10', startTime: '09:00', endTime: '11:30', siteAddress: 'Rua de Cedofeita, 20, Porto',
   motif: 'Fuga na cozinha', travaux: ['Substituição da torneira', 'Vedação', 'Ensaio'], materiaux: ['Torneira misturadora'],
   observations: 'Tubagem antiga', recommendations: 'Revisão dentro de um ano', status: 'a_reprendre',
@@ -186,7 +186,7 @@ const RAPPORT_NON_ENVOYE = {
   ...RAPPORT_ENVOYE, id: 'rap_2', rapportNumber: 'RAP-2026-002', clientName: '', clientEmail: '', linkedPhotoIds: [],
   linkedDevisId: null, linkedFactureId: null, refDevisFact: '', status: 'sous_garantie', sentStatus: 'non_envoye', sentAt: undefined,
 }
-const PHOTO = { id: 'ph1', url: 'https://exemplo.pt/obra.jpg', taken_at: '2026-11-10T10:00:00Z', lat: 41.15, lng: -8.61 }
+const PHOTO = { id: 'ph1', url: 'https://example.com/obra.jpg', taken_at: '2026-11-10T10:00:00Z', lat: 41.15, lng: -8.61 }
 const MISSION = { id: 'm1', titre: 'Infiltração no 3.º esquerdo', immeuble: 'Edifício Boavista', lot: '12', dateIntervention: '2026-11-20', priorite: 'urgente' }
 const RESERVATION = {
   id: 'b1', status: 'confirmed', booking_date: '2026-11-10', booking_time: '09:00:00', services: { name: 'Canalização' },
@@ -305,8 +305,8 @@ describe('Relatórios (RapportsSection, RapportTableRow, RapportPDFPreview)', ()
 // ─── Referências de obra ─────────────────────────────────────────────────────────────────────────────────────────────
 
 const REALISATIONS = [
-  { id: '1', url: 'https://exemplo.pt/moradia.jpg', title: 'Moradia em Gaia', category: 'Gros œuvre / Maçonnerie', uploadedAt: '2025-06-01T10:00:00Z', maitreOuvrage: 'Câmara Municipal de Gaia', montantHT: '850000' },
-  { id: '2', url: 'https://exemplo.pt/fachada.jpg', title: 'Reboco da fachada', category: 'Façade / ITE', uploadedAt: '2025-03-01T10:00:00Z' },
+  { id: '1', url: 'https://example.com/moradia.jpg', title: 'Moradia em Gaia', category: 'Gros œuvre / Maçonnerie', uploadedAt: '2025-06-01T10:00:00Z', maitreOuvrage: 'Câmara Municipal de Gaia', montantHT: '850000' },
+  { id: '2', url: 'https://example.com/fachada.jpg', title: 'Reboco da fachada', category: 'Façade / ITE', uploadedAt: '2025-03-01T10:00:00Z' },
 ]
 
 describe('Referências de obra (CarnetDeVisiteSection)', () => {

@@ -446,7 +446,7 @@ export default function ArtisansPageSection({
                         type="email"
                         value={artisanForm.email}
                         onChange={e => { setArtisanForm(f => ({ ...f, email: e.target.value })); setArtisanSearchResult(null) }}
-                        placeholder="artisan@exemple.fr"
+                        placeholder="artisan@example.com"
                         className="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-[#C9A84C]"
                       />
                       <button

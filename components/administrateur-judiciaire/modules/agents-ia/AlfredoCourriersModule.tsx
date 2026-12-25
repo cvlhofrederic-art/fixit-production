@@ -146,7 +146,7 @@ export function AlfredoCourriersModule() {
         />
         <span>
           {'Boîte connectée : '}
-          <b>direction@cabinet-delaunay.fr</b>
+          <b>direction@cabinet-delaunay.example</b>
         </span>
         <Pill kind="amber" noDot>
           {nbNonLus}

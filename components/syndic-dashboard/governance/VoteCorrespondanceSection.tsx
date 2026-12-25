@@ -106,19 +106,19 @@ function createDemoData(): SessionVote[] {
   const ag2Date = new Date(now.getTime() - 45 * 86400000)
 
   const copros1: Coproprietaire[] = [
-    { id: 'c1', nom: 'Dupont', prenom: 'Jean', email: 'jean.dupont@email.fr', lots: ['A-101'], tantiemes: 450, aVote: true, dateVote: new Date(now.getTime() - 2 * 86400000).toISOString(), modeVote: 'correspondance' },
-    { id: 'c2', nom: 'Martin', prenom: 'Sophie', email: 'sophie.martin@email.fr', lots: ['A-205', 'B-001'], tantiemes: 820, aVote: true, dateVote: new Date(now.getTime() - 1 * 86400000).toISOString(), modeVote: 'electronique' },
-    { id: 'c3', nom: 'Bernard', prenom: 'Pierre', email: 'p.bernard@email.fr', lots: ['A-302'], tantiemes: 380, aVote: false },
-    { id: 'c4', nom: 'Petit', prenom: 'Marie', email: 'marie.petit@email.fr', lots: ['B-104'], tantiemes: 290, aVote: false },
-    { id: 'c5', nom: 'Moreau', prenom: 'Luc', email: 'luc.moreau@email.fr', lots: ['A-401'], tantiemes: 560, aVote: true, dateVote: new Date(now.getTime() - 5 * 86400000).toISOString(), modeVote: 'correspondance' },
-    { id: 'c6', nom: 'Garcia', prenom: 'Ana', email: 'a.garcia@email.fr', lots: ['B-203'], tantiemes: 500, aVote: false },
+    { id: 'c1', nom: 'Dupont', prenom: 'Jean', email: 'jean.dupont@example.com', lots: ['A-101'], tantiemes: 450, aVote: true, dateVote: new Date(now.getTime() - 2 * 86400000).toISOString(), modeVote: 'correspondance' },
+    { id: 'c2', nom: 'Martin', prenom: 'Sophie', email: 'sophie.martin@example.com', lots: ['A-205', 'B-001'], tantiemes: 820, aVote: true, dateVote: new Date(now.getTime() - 1 * 86400000).toISOString(), modeVote: 'electronique' },
+    { id: 'c3', nom: 'Bernard', prenom: 'Pierre', email: 'p.bernard@example.com', lots: ['A-302'], tantiemes: 380, aVote: false },
+    { id: 'c4', nom: 'Petit', prenom: 'Marie', email: 'marie.petit@example.com', lots: ['B-104'], tantiemes: 290, aVote: false },
+    { id: 'c5', nom: 'Moreau', prenom: 'Luc', email: 'luc.moreau@example.com', lots: ['A-401'], tantiemes: 560, aVote: true, dateVote: new Date(now.getTime() - 5 * 86400000).toISOString(), modeVote: 'correspondance' },
+    { id: 'c6', nom: 'Garcia', prenom: 'Ana', email: 'a.garcia@example.com', lots: ['B-203'], tantiemes: 500, aVote: false },
   ]
 
   const copros2: Coproprietaire[] = [
-    { id: 'c7', nom: 'Leroy', prenom: 'Paul', email: 'paul.leroy@email.fr', lots: ['1-A'], tantiemes: 600, aVote: true, dateVote: ag2Date.toISOString(), modeVote: 'presentiel' },
-    { id: 'c8', nom: 'Roux', prenom: 'Claire', email: 'claire.roux@email.fr', lots: ['2-B', '3-C'], tantiemes: 1100, aVote: true, dateVote: ag2Date.toISOString(), modeVote: 'presentiel' },
-    { id: 'c9', nom: 'David', prenom: 'Marc', email: 'marc.david@email.fr', lots: ['4-A'], tantiemes: 450, aVote: true, dateVote: new Date(ag2Date.getTime() - 4 * 86400000).toISOString(), modeVote: 'correspondance' },
-    { id: 'c10', nom: 'Simon', prenom: 'Nathalie', email: 'n.simon@email.fr', lots: ['5-B'], tantiemes: 350, aVote: true, dateVote: ag2Date.toISOString(), modeVote: 'presentiel' },
+    { id: 'c7', nom: 'Leroy', prenom: 'Paul', email: 'paul.leroy@example.com', lots: ['1-A'], tantiemes: 600, aVote: true, dateVote: ag2Date.toISOString(), modeVote: 'presentiel' },
+    { id: 'c8', nom: 'Roux', prenom: 'Claire', email: 'claire.roux@example.com', lots: ['2-B', '3-C'], tantiemes: 1100, aVote: true, dateVote: ag2Date.toISOString(), modeVote: 'presentiel' },
+    { id: 'c9', nom: 'David', prenom: 'Marc', email: 'marc.david@example.com', lots: ['4-A'], tantiemes: 450, aVote: true, dateVote: new Date(ag2Date.getTime() - 4 * 86400000).toISOString(), modeVote: 'correspondance' },
+    { id: 'c10', nom: 'Simon', prenom: 'Nathalie', email: 'n.simon@example.com', lots: ['5-B'], tantiemes: 350, aVote: true, dateVote: ag2Date.toISOString(), modeVote: 'presentiel' },
   ]
 
   return [

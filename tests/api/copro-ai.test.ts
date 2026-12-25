@@ -17,7 +17,7 @@ import type { AccesCopro, ResultatAcces } from '@/lib/coproprietaire/acces'
 import type { EspaceCopro } from '@/lib/coproprietaire/types'
 
 const h = vi.hoisted(() => {
-  const utilisateur = { id: 'u-copro', email: 'copro@exemple.fr' }
+  const utilisateur = { id: 'u-copro', email: 'copro@example.com' }
   const fluxSse = () => new ReadableStream<Uint8Array>({
     start(controller) {
       const enc = new TextEncoder()
@@ -72,10 +72,10 @@ import { espaceDemo } from '@/lib/coproprietaire/demo'
 
 const ACCES: AccesCopro = {
   cabinetId: 'cab-1',
-  fiche: { id: 'f1', cabinet_id: 'cab-1', immeuble: 'Résidence Castellane', batiment: 'A', etage: 2, numero_porte: '7', nom_proprietaire: 'Durand', prenom_proprietaire: 'Marc', email_proprietaire: 'copro@exemple.fr', tel_proprietaire: '07 00 00 00 07', nom_locataire: null, prenom_locataire: null, email_locataire: null, tel_locataire: null, est_occupe: false, tantieme: 312, solde: -312, acces_portail: true },
+  fiche: { id: 'f1', cabinet_id: 'cab-1', immeuble: 'Résidence Castellane', batiment: 'A', etage: 2, numero_porte: '7', nom_proprietaire: 'Durand', prenom_proprietaire: 'Marc', email_proprietaire: 'copro@example.com', tel_proprietaire: '07 00 00 00 07', nom_locataire: null, prenom_locataire: null, email_locataire: null, tel_locataire: null, est_occupe: false, tantieme: 312, solde: -312, acces_portail: true },
   fiches: [],
   role: 'proprietaire',
-  email: 'copro@exemple.fr',
+  email: 'copro@example.com',
   superAdmin: false,
 }
 ACCES.fiches = [ACCES.fiche]
@@ -86,7 +86,7 @@ function espaceReel(): EspaceCopro {
   return {
     ...d,
     source: 'reel',
-    profil: { ...d.profil, id: 'f1', prenom: 'Marc', nom: 'Durand', email: 'copro@exemple.fr', telephone: '07 00 00 00 07', immeuble: 'Résidence Castellane', batiment: 'A', etage: '2', numLot: '7', solde: -312 },
+    profil: { ...d.profil, id: 'f1', prenom: 'Marc', nom: 'Durand', email: 'copro@example.com', telephone: '07 00 00 00 07', immeuble: 'Résidence Castellane', batiment: 'A', etage: '2', numLot: '7', solde: -312 },
     immeuble: { ...d.immeuble, nom: 'Résidence Castellane' },
     syndic: { ...d.syndic, nom: 'Cabinet Marseille Gestion' },
     finances: { ...d.finances, solde: -312 },
@@ -161,14 +161,14 @@ describe('POST /api/copro-ai — contexte de Fixy construit côté serveur sur l
     }
     expect(systeme).not.toContain('Géraldine Xavier')
     expect(systeme).not.toContain('Ces données sont une démonstration')
-    expect(systeme).not.toContain('copro@exemple.fr')
+    expect(systeme).not.toContain('copro@example.com')
     expect(systeme).not.toContain('07 00 00 00 07')
     expect(systeme).not.toMatch(/FR76/)
     expect(messages.slice(1)).toEqual(QUESTION)
   })
 
   it('le champ email du corps est ignoré pour un copropriétaire (fiche de son compte seulement)', async () => {
-    await POST(requete({ messages: QUESTION, stream: true, email: 'autre@exemple.fr' }))
+    await POST(requete({ messages: QUESTION, stream: true, email: 'autre@example.com' }))
     expect(h.resoudreCoproprietaire).toHaveBeenCalledWith(h.utilisateur, h.supabaseAdmin, { email: undefined })
     expect(h.lireEspaceCopro).toHaveBeenCalledTimes(1)
   })
@@ -248,7 +248,7 @@ describe('POST /api/copro-ai — super admin', () => {
 
   it('avec une fiche de son cabinet : ses vraies données', async () => {
     h.resoudreCoproprietaire.mockImplementation(async () => ok({ ...ACCES, superAdmin: true }))
-    await POST(requete({ messages: QUESTION, stream: true, email: 'copro@exemple.fr' }))
+    await POST(requete({ messages: QUESTION, stream: true, email: 'copro@example.com' }))
     expect(h.lireEspaceCopro).toHaveBeenCalledWith({ ...ACCES, superAdmin: true }, h.supabaseAdmin)
     const systeme = messagesEnvoyes(h.callClaudeStreaming)[0].content
     expect(systeme).toContain('Marc Durand')

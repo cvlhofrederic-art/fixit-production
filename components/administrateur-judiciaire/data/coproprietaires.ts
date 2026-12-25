@@ -109,12 +109,12 @@ export const DEMO_COPROPRIETAIRES: CoproprietaireDemo[] = [
     statut: 'À jour',
     pill: 'sage',
     tel: '06 12 34 56 78',
-    mail: 'l.mercier@email.fr',
+    mail: 'l.mercier@example.com',
     locataire: {
       nom: 'Morel',
       prenom: 'Julien',
       tel: '06 45 18 27 93',
-      mail: 'j.morel@email.fr',
+      mail: 'j.morel@example.com',
     },
     fiche: {
       civilite: 'Monsieur',
@@ -154,7 +154,7 @@ export const DEMO_COPROPRIETAIRES: CoproprietaireDemo[] = [
     statut: 'Impayé',
     pill: 'rust',
     tel: '06 22 11 90 04',
-    mail: 'sophie.garnier@email.fr',
+    mail: 'sophie.garnier@example.com',
     locataire: null,
     fiche: {
       civilite: 'Madame',
@@ -191,12 +191,12 @@ export const DEMO_COPROPRIETAIRES: CoproprietaireDemo[] = [
     statut: 'Retard',
     pill: 'amber',
     tel: '07 60 18 22 41',
-    mail: 'k.benali@email.fr',
+    mail: 'k.benali@example.com',
     locataire: {
       nom: 'Petit',
       prenom: 'Camille',
       tel: '07 52 09 36 14',
-      mail: 'camille.petit@email.fr',
+      mail: 'camille.petit@example.com',
     },
     fiche: {
       civilite: 'Monsieur',
@@ -212,7 +212,7 @@ export const DEMO_COPROPRIETAIRES: CoproprietaireDemo[] = [
       situation: '1er étage',
       formePropriete: 'Pleine propriété',
       personnes: [{ identite: 'Karim Benali', relation: 'Copropriétaire', part: '1/1' }],
-      autresTelecoms: [{ type: 'Courriel', nature: 'Professionnel', prefere: false, valeur: 'karim.benali@entreprise.fr' }],
+      autresTelecoms: [{ type: 'Courriel', nature: 'Professionnel', prefere: false, valeur: 'karim.benali@example.com' }],
       lots: [{ lot: 'Lot 5 — Apt 1B', occupation: 'Loué', nature: 'Appartement' }],
       cles: [{ cle: 'Charges générales', tantiemes: '276/10000' }],
       voiePostaleDemandee: false,
@@ -233,7 +233,7 @@ export const DEMO_COPROPRIETAIRES: CoproprietaireDemo[] = [
     statut: 'À jour',
     pill: 'sage',
     tel: '06 84 55 12 33',
-    mail: 'ines.lefevre@email.fr',
+    mail: 'ines.lefevre@example.com',
     locataire: null,
     fiche: {
       civilite: 'Madame',
@@ -276,12 +276,12 @@ export const DEMO_COPROPRIETAIRES: CoproprietaireDemo[] = [
     statut: 'Contentieux',
     pill: 'rust',
     tel: '01 47 02 88 10',
-    mail: 'gestion@sci-belvedere.fr',
+    mail: 'gestion@sci-belvedere.example',
     locataire: {
       nom: 'Lambert',
       prenom: 'Nadia',
       tel: '04 91 56 21 70',
-      mail: 'n.lambert@email.fr',
+      mail: 'n.lambert@example.com',
     },
     fiche: {
       civilite: 'S.C.I.',
@@ -321,7 +321,7 @@ export const DEMO_COPROPRIETAIRES: CoproprietaireDemo[] = [
     statut: 'À jour',
     pill: 'sage',
     tel: '06 33 77 41 09',
-    mail: 'h.dubois@email.fr',
+    mail: 'h.dubois@example.com',
     locataire: null,
     fiche: {
       civilite: 'Madame',
@@ -361,12 +361,12 @@ export const DEMO_COPROPRIETAIRES: CoproprietaireDemo[] = [
     statut: 'Impayé',
     pill: 'rust',
     tel: '07 81 24 60 55',
-    mail: 'a.rousseau@email.fr',
+    mail: 'a.rousseau@example.com',
     locataire: {
       nom: 'Girard',
       prenom: 'Thomas',
       tel: '06 71 30 84 52',
-      mail: 't.girard@email.fr',
+      mail: 't.girard@example.com',
     },
     fiche: {
       civilite: 'Monsieur',
@@ -403,7 +403,7 @@ export const DEMO_COPROPRIETAIRES: CoproprietaireDemo[] = [
     statut: 'À jour',
     pill: 'sage',
     tel: '06 19 44 72 88',
-    mail: 'm.faure@email.fr',
+    mail: 'm.faure@example.com',
     locataire: null,
     fiche: {
       civilite: 'Indivision',

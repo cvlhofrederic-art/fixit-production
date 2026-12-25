@@ -16,7 +16,7 @@ vi.mock('@/components/dashboard/btp/RentabiliteDevisModal', () => ({ default: ()
 import DevisFactureFormBTP from '@/components/DevisFactureFormBTP'
 
 // Société portugaise (documents portugais : fiche en langue « pt ») et société française.
-const SOCIETE_PT = { id: 'btp-adresse-pt', company_name: 'CONSTRUCOES EXEMPLO LDA', email: 'geral@exemplo.pt', language: 'pt' } as unknown as ArtisanBasic
+const SOCIETE_PT = { id: 'btp-adresse-pt', company_name: 'CONSTRUCOES EXEMPLO LDA', email: 'geral@example.com', language: 'pt' } as unknown as ArtisanBasic
 const SOCIETE_FR = { id: 'btp-adresse-fr', company_name: 'BATIR EXEMPLE SAS', email: 'contact@batir.test' } as unknown as ArtisanBasic
 
 const monter = (artisan: ArtisanBasic, initialData: unknown) => render(

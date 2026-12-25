@@ -232,7 +232,7 @@ export default function DemandesTab({
               </div>
               <div>
                 <label style={labelStyle}>Email</label>
-                <input style={inputStyle} type="email" value={fdEmail} onChange={e => setFdEmail(e.target.value)} placeholder={isPt ? 'email@exemplo.pt' : 'email@exemple.fr'} />
+                <input style={inputStyle} type="email" value={fdEmail} onChange={e => setFdEmail(e.target.value)} placeholder="email@example.com" />
               </div>
               <div>
                 <label style={labelStyle}>{isPt ? 'Fração *' : 'Lot *'}</label>

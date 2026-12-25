@@ -14,7 +14,7 @@ const PARRAIN = {
   id: PARRAIN_ID,
   user_id: 'user-parrain',
   company_name: 'Martin Électricité',
-  email: 'parrain@exemple.fr',
+  email: 'parrain@example.com',
   referral_flagged: false,
 }
 
@@ -70,7 +70,7 @@ vi.mock('@/lib/supabase-server', () => ({
 function utilisateur(surcharge: Record<string, unknown> = {}) {
   return {
     id: USER_ID,
-    email: 'filleul@exemple.fr',
+    email: 'filleul@example.com',
     created_at: new Date().toISOString(),
     app_metadata: { role: 'artisan' },
     user_metadata: { role: 'artisan', full_name: 'Paul Durand' },
@@ -94,8 +94,8 @@ const majProfil = () => appelsDe(h.base, 'profiles_artisan', 'update')
 beforeEach(() => {
   h.base = nouvelleBase()
   h.base.lignes.profiles_artisan = [
-    { id: PROFIL_ID, user_id: USER_ID, email: 'filleul@exemple.fr', company_name: 'Durand Plomberie', referral_parrain_id: null, referral_code: null },
-    { id: PARRAIN_ID, user_id: 'user-parrain', email: 'parrain@exemple.fr', company_name: 'Martin Électricité', referral_code: 'PARRAIN1' },
+    { id: PROFIL_ID, user_id: USER_ID, email: 'filleul@example.com', company_name: 'Durand Plomberie', referral_parrain_id: null, referral_code: null },
+    { id: PARRAIN_ID, user_id: 'user-parrain', email: 'parrain@example.com', company_name: 'Martin Électricité', referral_code: 'PARRAIN1' },
   ]
   h.base.lignes.referrals = []
   h.authUser = utilisateur()
@@ -134,8 +134,8 @@ describe('POST /api/pro/register/parrainage-artisan — parrainage sans session'
       [{ referral_parrain_id: PARRAIN_ID }, [['id', PROFIL_ID]]],
       [{ referral_code: 'FILLEUL9' }, [['id', PROFIL_ID]]],
     ])
-    expect(h.emailFilleul).toHaveBeenCalledWith(expect.objectContaining({ filleulEmail: 'filleul@exemple.fr', parrainName: 'Martin Électricité' }))
-    expect(h.emailParrain).toHaveBeenCalledWith(expect.objectContaining({ parrainEmail: 'parrain@exemple.fr', referralCode: 'PARRAIN1' }))
+    expect(h.emailFilleul).toHaveBeenCalledWith(expect.objectContaining({ filleulEmail: 'filleul@example.com', parrainName: 'Martin Électricité' }))
+    expect(h.emailParrain).toHaveBeenCalledWith(expect.objectContaining({ parrainEmail: 'parrain@example.com', referralCode: 'PARRAIN1' }))
   })
 
   it("crée le referral quand aucun clic n'est en attente", async () => {
@@ -157,10 +157,10 @@ describe('POST /api/pro/register/parrainage-artisan — parrainage sans session'
 
     expect(await res.json()).toEqual({ success: true, referral: true, parrain_name: 'Martin Électricité' })
     expect(h.emailFilleul).toHaveBeenCalledWith({
-      filleulEmail: 'filleul@exemple.fr', filleulName: 'Durand Plomberie', parrainName: 'Martin Électricité',
+      filleulEmail: 'filleul@example.com', filleulName: 'Durand Plomberie', parrainName: 'Martin Électricité',
     })
     expect(h.emailParrain).toHaveBeenCalledWith({
-      parrainEmail: 'parrain@exemple.fr', parrainName: 'Martin Électricité', filleulName: 'Durand Plomberie', referralCode: 'PARRAIN1',
+      parrainEmail: 'parrain@example.com', parrainName: 'Martin Électricité', filleulName: 'Durand Plomberie', referralCode: 'PARRAIN1',
     })
   })
 

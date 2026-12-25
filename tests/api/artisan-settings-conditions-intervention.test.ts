@@ -78,7 +78,7 @@ async function enregistrer(corps: Record<string, unknown>) {
 }
 
 function preparer(role: 'artisan' | 'pro_societe') {
-  h.etat.user = { id: COMPTE, email: 'compte@exemple.fr', app_metadata: { role } }
+  h.etat.user = { id: COMPTE, email: 'compte@example.com', app_metadata: { role } }
   h.etat.fiche = {
     id: FICHE, user_id: COMPTE, company_name: 'Exemple Rénovation', company_city: 'Exempleville',
     slug: 'exemple-renovation-exempleville', phone: '0600000000', conditions_intervention: null,

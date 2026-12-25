@@ -94,7 +94,7 @@ describe('Gmail / Google Workspace', () => {
     const appels = stubFetch((url) => {
       if (url.includes('/users/me/messages?')) return { body: { messages: [{ id: 'm1', threadId: 't1' }, { id: 'm2', threadId: 't2' }] } }
       if (url.includes('/users/me/messages/m1?')) {
-        return { body: { id: 'm1', threadId: 't1', internalDate: '1760176800000', payload: { headers: [{ name: 'From', value: '"Julien Rousseau" <j.rousseau@example.fr>' }, { name: 'Subject', value: 'Fuite' }], body: { data: Buffer.from('Fuite au 3e').toString('base64url') } } } }
+        return { body: { id: 'm1', threadId: 't1', internalDate: '1760176800000', payload: { headers: [{ name: 'From', value: '"Julien Rousseau" <j.rousseau@example.com>' }, { name: 'Subject', value: 'Fuite' }], body: { data: Buffer.from('Fuite au 3e').toString('base64url') } } } }
       }
       return { body: { id: 'm2', threadId: 't2', internalDate: '1760176800000', payload: { headers: [], parts: [{ mimeType: 'text/html', body: { data: html } }] } } }
     })
@@ -104,7 +104,7 @@ describe('Gmail / Google Workspace', () => {
     expect(liste.searchParams.get('q')).toBe(`in:inbox after:${(MAINTENANT - 30 * JOUR) / 1000}`)
     expect(entete(appels[0].init, 'Authorization')).toBe('Bearer ya29')
     expect(messages).toEqual([
-      { id: 'm1', threadId: 't1', from: '"Julien Rousseau" <j.rousseau@example.fr>', subject: 'Fuite', bodyText: 'Fuite au 3e', receivedAt: new Date(1760176800000).toISOString() },
+      { id: 'm1', threadId: 't1', from: '"Julien Rousseau" <j.rousseau@example.com>', subject: 'Fuite', bodyText: 'Fuite au 3e', receivedAt: new Date(1760176800000).toISOString() },
       { id: 'm2', threadId: 't2', from: '', subject: '', bodyText: 'Bonjour, fuite au 3e', receivedAt: new Date(1760176800000).toISOString() },
     ])
   })
@@ -127,14 +127,14 @@ describe('Gmail / Google Workspace', () => {
   it('échange du code : jetons + adresse du profil Google', async () => {
     const appels = stubFetch((url) => {
       if (url === 'https://oauth2.googleapis.com/token') return { body: { access_token: 'ya29', refresh_token: '1//r', expires_in: 3599, scope: 'gmail.readonly' } }
-      return { body: { email: 'frederic@gmail.com' } }
+      return { body: { email: 'frederic@example.com' } }
     })
     const jetons = await fournisseurGmail.echangerCode('code-g')
     const corps = corpsFormulaire(appels[0].init)
     expect(corps.get('grant_type')).toBe('authorization_code')
     expect(corps.get('code')).toBe('code-g')
     expect(corps.get('redirect_uri')).toBe('https://vitfix.io/api/email-agent/callback')
-    expect(jetons).toMatchObject({ accessToken: 'ya29', refreshToken: '1//r', email: 'frederic@gmail.com', scope: 'gmail.readonly' })
+    expect(jetons).toMatchObject({ accessToken: 'ya29', refreshToken: '1//r', email: 'frederic@example.com', scope: 'gmail.readonly' })
   })
 
   it('échange refusé : ErreurFournisseur token_exchange', async () => {
@@ -173,7 +173,7 @@ describe('Outlook / Microsoft 365 (Microsoft Graph)', () => {
       if (url === 'https://login.microsoftonline.com/common/oauth2/v2.0/token') {
         return { body: { access_token: 'eyJ-acces', refresh_token: 'M.R3-refresh', expires_in: 4205, scope: 'Mail.Read User.Read' } }
       }
-      return { body: { mail: 'gestion@exemple.fr', userPrincipalName: 'gestion@exemple.onmicrosoft.com' } }
+      return { body: { mail: 'gestion@example.com', userPrincipalName: 'gestion@exemple.onmicrosoft.example' } }
     })
     const jetons = await fournisseurMicrosoft.echangerCode('code-ms')
     expect(appels[0].init?.method).toBe('POST')
@@ -191,7 +191,7 @@ describe('Outlook / Microsoft 365 (Microsoft Graph)', () => {
       accessToken: 'eyJ-acces',
       refreshToken: 'M.R3-refresh',
       expiresAt: new Date(MAINTENANT + 4205 * 1000).toISOString(),
-      email: 'gestion@exemple.fr',
+      email: 'gestion@example.com',
       scope: 'Mail.Read User.Read',
     })
   })
@@ -199,8 +199,8 @@ describe('Outlook / Microsoft 365 (Microsoft Graph)', () => {
   it('compte sans mail (compte personnel) : userPrincipalName', async () => {
     stubFetch((url) => (url.includes('/token')
       ? { body: { access_token: 'a', refresh_token: 'r', expires_in: 3600 } }
-      : { body: { mail: null, userPrincipalName: 'frederic@outlook.fr' } }))
-    expect((await fournisseurMicrosoft.echangerCode('c')).email).toBe('frederic@outlook.fr')
+      : { body: { mail: null, userPrincipalName: 'frederic@example.com' } }))
+    expect((await fournisseurMicrosoft.echangerCode('c')).email).toBe('frederic@example.com')
   })
 
   it('rafraîchissement : grant refresh_token et NOUVEAU refresh_token renvoyé (rotation)', async () => {
@@ -256,7 +256,7 @@ describe('Outlook / Microsoft 365 (Microsoft Graph)', () => {
       body: {
         value: [{
           id: 'AAMkAGI2-1', conversationId: 'AAQkAGI2-c1', subject: 'Fuite colonne', receivedDateTime: '2026-10-11T08:15:00Z',
-          from: { emailAddress: { name: 'Julien Rousseau', address: 'j.rousseau@example.fr' } },
+          from: { emailAddress: { name: 'Julien Rousseau', address: 'j.rousseau@example.com' } },
           body: { contentType: 'text', content: '  Bonjour, fuite au 3e.  ' }, bodyPreview: 'Bonjour, fuite au 3e.',
         }],
       },
@@ -266,14 +266,14 @@ describe('Outlook / Microsoft 365 (Microsoft Graph)', () => {
     expect(entete(appels[0].init, 'Authorization')).toBe('Bearer eyJ')
     expect(entete(appels[0].init, 'Prefer')).toBe('outlook.body-content-type="text"')
     expect(messages).toEqual([{
-      id: 'AAMkAGI2-1', threadId: 'AAQkAGI2-c1', from: 'Julien Rousseau <j.rousseau@example.fr>', subject: 'Fuite colonne',
+      id: 'AAMkAGI2-1', threadId: 'AAQkAGI2-c1', from: 'Julien Rousseau <j.rousseau@example.com>', subject: 'Fuite colonne',
       bodyText: 'Bonjour, fuite au 3e.', receivedAt: '2026-10-11T08:15:00.000Z',
     }])
   })
 
   it('normalisation Graph : nom nettoyé, HTML repli, aperçu si corps vide, troncature à 1000', () => {
-    expect(normaliserMessageGraph({ id: '1', from: { emailAddress: { name: 'A "B" <C>', address: 'x@y.fr' } } }).from).toBe('A B C <x@y.fr>')
-    expect(normaliserMessageGraph({ id: '2', from: { emailAddress: { name: 'x@y.fr', address: 'x@y.fr' } } }).from).toBe('x@y.fr')
+    expect(normaliserMessageGraph({ id: '1', from: { emailAddress: { name: 'A "B" <C>', address: 'x@example.com' } } }).from).toBe('A B C <x@example.com>')
+    expect(normaliserMessageGraph({ id: '2', from: { emailAddress: { name: 'x@example.com', address: 'x@example.com' } } }).from).toBe('x@example.com')
     expect(normaliserMessageGraph({ id: '3', from: null }).from).toBe('')
     expect(normaliserMessageGraph({ id: '4', body: { contentType: 'html', content: '<p>Bonjour</p>\n<p>Madame</p>' } }).bodyText).toBe('Bonjour Madame')
     expect(normaliserMessageGraph({ id: '5', body: { contentType: 'text', content: '' }, bodyPreview: 'Aperçu' }).bodyText).toBe('Aperçu')

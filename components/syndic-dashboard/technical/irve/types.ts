@@ -174,7 +174,7 @@ export const DEMO_DEMANDES: DemandeIRVE[] = [
   {
     id: 'dem-001',
     coproprietaire: 'Jean-Pierre Martin',
-    email: 'jp.martin@email.fr',
+    email: 'jp.martin@example.com',
     lot: 'Lot 12 — 3ème étage',
     dateDemande: '2026-02-01',
     dateEcheance: '2026-05-01',
@@ -188,7 +188,7 @@ export const DEMO_DEMANDES: DemandeIRVE[] = [
   {
     id: 'dem-002',
     coproprietaire: 'Marie Dupont',
-    email: 'marie.dupont@email.fr',
+    email: 'marie.dupont@example.com',
     lot: 'Lot 5 — 1er étage',
     dateDemande: '2026-01-15',
     dateEcheance: '2026-04-15',

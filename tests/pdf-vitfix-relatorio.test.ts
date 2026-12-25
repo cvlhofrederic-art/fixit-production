@@ -78,7 +78,7 @@ function rapport(surcharge: Partial<RapportPDFData> = {}): RapportPDFData {
     artisanName: 'EMPRESA EXEMPLO CONSTRUÇÕES, LDA',
     artisanAddress: 'Rua dos Exemplos, 1, 2.º Esq., 4630-000 Marco de Canaveses',
     artisanPhone: '900 000 000',
-    artisanEmail: 'geral@example.pt',
+    artisanEmail: 'geral@example.com',
     artisanSiret: '500000000',
     artisanInsurance: 'Seguradora Exemplo n°123456',
     clientName: 'Cliente Exemplo, Lda',
@@ -316,7 +316,7 @@ describe('Relatório au gabarit Vitfix', () => {
       'LOCAL E DATA', 'PELA EMPRESA EXEMPLO CONSTRUÇÕES', 'Marco de Canaveses, 26/11/2026',
       // Pied légal du gabarit, mot pour mot.
       'Este relatório baseia-se na inspeção realizada na data da visita, nas condições de acesso e visibilidade então existentes, e destina-se exclusivamente ao destinatário identificado.',
-      'tratados por EMPRESA EXEMPLO CONSTRUÇÕES, LDA', 'contacte geral@example.pt.',
+      'tratados por EMPRESA EXEMPLO CONSTRUÇÕES, LDA', 'contacte geral@example.com.',
     ]
     let avant = -1
     for (const attendu of ordre) {
@@ -326,7 +326,7 @@ describe('Relatório au gabarit Vitfix', () => {
     }
     // Emitente : contacto et assurance du rapport. NIF du destinataire et tipologia : absents du module, libellé et
     // pointillés à remplir à la main (aucun texte à leur place).
-    expect(t).toContain('Contacto 900 000 000 · geral@example.pt')
+    expect(t).toContain('Contacto 900 000 000 · geral@example.com')
     expect(t).toContain('Seguro Seguradora Exemplo, apólice n.º 123456')
     expect(t).toContain('NIPC 500 000 000 NIF Morada')
     expect(t).toMatch(/Tipologia Horário 09:00 - 17:30 · 8h30 DATA DA VISITA/)

@@ -40,7 +40,7 @@ vi.mock('@/lib/email', () => ({
   templateTeamInvite: vi.fn(() => ({ subject: 'Invitation', html: '<p>Invitation</p>' })),
 }))
 vi.mock('@/lib/auth-helpers', () => ({
-  getAuthUser: vi.fn(async () => ({ id: 'id-super-admin', email: 'admin@exemple.fr', app_metadata: { role: h.etat.role }, user_metadata: {} })),
+  getAuthUser: vi.fn(async () => ({ id: 'id-super-admin', email: 'admin@example.com', app_metadata: { role: h.etat.role }, user_metadata: {} })),
   getUserRole: vi.fn(() => h.etat.role),
   isSyndicRole: vi.fn(() => true),
   resolveCabinetId: vi.fn(async () => 'id-super-admin'),
@@ -69,7 +69,7 @@ beforeEach(() => {
 
 describe('GET /api/syndic/team — colonne custom_modules absente', () => {
   it('relit sans la colonne et renvoie quand même les membres', async () => {
-    const membre = { id: 'm1', email: 'claire@cabinet.fr', full_name: 'Claire Martin', role: 'syndic_gestionnaire' }
+    const membre = { id: 'm1', email: 'claire@cabinet.example', full_name: 'Claire Martin', role: 'syndic_gestionnaire' }
     h.etat.resultats = [
       { data: null, error: { code: '42703', message: 'column syndic_team_members.custom_modules does not exist' } },
       { data: [membre], error: null },
@@ -102,7 +102,7 @@ describe('/api/syndic/team — écritures du super_admin sur son cabinet', () =>
   it('POST : invitation acceptée (plus de 403) dans le cabinet du super_admin', async () => {
     h.etat.resultats = [{ data: null, error: null }, { data: { id: 'm2' }, error: null }]
     const res = await equipe.POST(requete('https://vitfix.io/api/syndic/team', {
-      method: 'POST', body: { email: 'claire@cabinet.fr', full_name: 'Claire Martin', memberRole: 'syndic_gestionnaire' },
+      method: 'POST', body: { email: 'claire@cabinet.example', full_name: 'Claire Martin', memberRole: 'syndic_gestionnaire' },
     }))
     expect(res.status).toBe(200)
     expect(h.etat.inserts[0]).toMatchObject({ cabinet_id: 'id-super-admin', role: 'syndic_gestionnaire' })

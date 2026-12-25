@@ -2,21 +2,21 @@ import { vi } from 'vitest'
 
 export const mockArtisanUser = {
   id: '550e8400-e29b-41d4-a716-446655440000',
-  email: 'artisan@test.com',
+  email: 'artisan@example.com',
   app_metadata: { role: 'artisan' },
   user_metadata: { full_name: 'Jean Artisan' },
 }
 
 export const mockClientUser = {
   id: '550e8400-e29b-41d4-a716-446655440002',
-  email: 'client@test.com',
+  email: 'client@example.com',
   app_metadata: { role: 'client' },
   user_metadata: { full_name: 'Marie Client' },
 }
 
 export const mockSyndicUser = {
   id: '550e8400-e29b-41d4-a716-446655440001',
-  email: 'syndic@test.com',
+  email: 'syndic@example.com',
   app_metadata: { role: 'syndic' },
   user_metadata: { full_name: 'Pierre Syndic' },
 }

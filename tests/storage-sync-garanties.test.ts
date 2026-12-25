@@ -239,13 +239,13 @@ describe('interception des écritures sur un Storage conforme à la norme (Firef
     const sync = await ouvrirLaPage()
     await sync.hydrateStorageFromServer()
 
-    window.localStorage.setItem('fixit_client.dupre@exemple.fr', '1')
+    window.localStorage.setItem('fixit_client.dupre@example.com', '1')
     window.localStorage.setItem('fixit_clients_a', '[1]')
     await ecoulerDebounce()
 
     expect(serveur.de('POST').map(a => a.cles)).toEqual([['fixit_clients_a']])
-    expect(lire('fixit_client.dupre@exemple.fr')).toBe('1')
-    expect(vi.mocked(console.warn).mock.calls.flat().join(' ')).toContain('fixit_client.dupre@exemple.fr')
+    expect(lire('fixit_client.dupre@example.com')).toBe('1')
+    expect(vi.mocked(console.warn).mock.calls.flat().join(' ')).toContain('fixit_client.dupre@example.com')
   })
 
   it('un module rechargé à chaud ne s’empile pas : une écriture, un seul envoi', async () => {

@@ -91,13 +91,13 @@ beforeEach(() => {
   h.user = superAdminAutorise()
   h.base = creerFauxPostgrest({ profiles_artisan: COLONNES_PROFILES_ARTISAN })
   base().tables.profiles_artisan.push(
-    { id: ID_ARTISAN_FR, user_id: 'compte-artisan-fr', email: 'artisan@exemple.fr', company_name: 'Plomberie Exemple', language: 'fr', kyc_market: 'fr_artisan', kyc_status: 'pending' },
+    { id: ID_ARTISAN_FR, user_id: 'compte-artisan-fr', email: 'artisan@example.com', company_name: 'Plomberie Exemple', language: 'fr', kyc_market: 'fr_artisan', kyc_status: 'pending' },
     // Inscription antérieure au marché KYC : marché non renseigné, fiche en portugais
-    { id: ID_ARTISAN_PT, user_id: 'compte-artisan-pt', email: 'canalizador@exemplo.pt', company_name: 'Canalizações Exemplo', language: 'pt', kyc_market: null, kyc_status: 'pending' },
+    { id: ID_ARTISAN_PT, user_id: 'compte-artisan-pt', email: 'canalizador@example.com', company_name: 'Canalizações Exemplo', language: 'pt', kyc_market: null, kyc_status: 'pending' },
     // Fiche importée, sans compte ni adresse (755 fiches de ce type en production le 17/11/2026)
     { id: ID_FICHE_SANS_COMPTE, user_id: null, email: null, company_name: 'Telhados Exemplo', language: 'pt', kyc_market: null, kyc_status: 'pending' },
-    { id: ID_SOCIETE_BTP_FR, user_id: 'compte-societe-fr', email: 'contact@batiment-exemple.fr', company_name: 'BÂTIMENT EXEMPLE', language: 'fr', kyc_market: 'fr_btp', kyc_status: 'pending' },
-    { id: ID_SOCIETE_BTP_PT, user_id: 'compte-societe-pt', email: 'geral@construcoes-exemplo.pt', company_name: 'CONSTRUÇÕES EXEMPLO', language: 'pt', kyc_market: 'fr_btp', kyc_status: 'pending' },
+    { id: ID_SOCIETE_BTP_FR, user_id: 'compte-societe-fr', email: 'contact@batiment-exemple.example', company_name: 'BÂTIMENT EXEMPLE', language: 'fr', kyc_market: 'fr_btp', kyc_status: 'pending' },
+    { id: ID_SOCIETE_BTP_PT, user_id: 'compte-societe-pt', email: 'geral@construcoes-exemplo.example', company_name: 'CONSTRUÇÕES EXEMPLO', language: 'pt', kyc_market: 'fr_btp', kyc_status: 'pending' },
   )
   h.comptes.clear()
   h.comptes.set('compte-artisan-fr', { id: 'compte-artisan-fr', user_metadata: { full_name: 'Jean Exemple' } })
@@ -126,7 +126,7 @@ describe('Décision KYC sur le dossier d’un artisan', () => {
     expect(fetchEmail).toHaveBeenCalledTimes(1)
     expect(fetchEmail.mock.calls[0][0]).toBe('https://vitfix.test/api/send-kyc-email')
     expect(corpsEmail()).toEqual({
-      to: 'artisan@exemple.fr', name: 'Jean Exemple', company: 'Plomberie Exemple', action: 'approve', market: 'fr_artisan',
+      to: 'artisan@example.com', name: 'Jean Exemple', company: 'Plomberie Exemple', action: 'approve', market: 'fr_artisan',
     })
     // Aucune requête refusée : les colonnes lues et écrites sont toutes celles de la production
     expect(base().requetes.filter((r) => r.erreur)).toEqual([])
@@ -165,7 +165,7 @@ describe('Décision KYC sur le dossier d’un artisan', () => {
     expect(json.email_envoye).toBe(true)
     expect(fiche(ID_ARTISAN_PT).kyc_status).toBe('approved')
     expect(corpsEmail()).toEqual({
-      to: 'canalizador@exemplo.pt', name: 'Maria Exemplo', company: 'Canalizações Exemplo', action: 'approve', market: 'pt_artisan',
+      to: 'canalizador@example.com', name: 'Maria Exemplo', company: 'Canalizações Exemplo', action: 'approve', market: 'pt_artisan',
     })
   })
 

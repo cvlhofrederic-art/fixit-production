@@ -478,7 +478,7 @@ describe('mot de passe oublié : demande du lien dans la page, sans passer par l
   })
 
   it('adresse refusée par le serveur (400) : « Adresse e-mail invalide. » sous le champ, focus sur lui, message du serveur jamais montré', async () => {
-    simulerRoute(() => reponseJson(400, { error: 'Email invalide : un domaine avec TLD est requis (ex: nom@domaine.fr)' }))
+    simulerRoute(() => reponseJson(400, { error: 'Email invalide : un domaine avec TLD est requis (ex: nom@example.com)' }))
     await ouvrirOubli()
     envoyer()
     await waitFor(() => expect(champEmail()).toHaveAttribute('aria-invalid', 'true'))

@@ -63,7 +63,7 @@ export function ExtranetCoproprietairesModule() {
                   fields: [
                     {
                       label: 'Adresse e-mail',
-                      placeholder: 'nom@exemple.fr',
+                      placeholder: 'nom@example.com',
                       full: true,
                     },
                     {

@@ -1356,7 +1356,7 @@ export default function SettingsSection({
                       <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
                         <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'Sítio web da entidade RAL' : 'Site web du médiateur'}</label>
                         <input type="text" value={settingsForm.mediator_url} readOnly={lectureSeule} onChange={(e) => setSettingsForm({...settingsForm, mediator_url: e.target.value})}
-                          placeholder={isPt ? 'https://www.exemplo.pt' : 'https://www.cnpm-mediation.fr'} className={isV5 ? 'v5-fi' : 'v22-form-input'} />
+                          placeholder={isPt ? 'https://www.example.com' : 'https://www.cnpm-mediation.fr'} className={isV5 ? 'v5-fi' : 'v22-form-input'} />
                       </div>
                     </>
                   )}

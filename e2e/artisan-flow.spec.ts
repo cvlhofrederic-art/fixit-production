@@ -36,7 +36,7 @@ test.describe('Artisan registration flow', () => {
   test('clicking Artisan navigates to step 1 form', async ({ page }) => {
     await selectArtisan(page)
     await expect(page.locator('input[placeholder="Dupont"]')).toBeVisible()
-    await expect(page.locator('input[placeholder="pro@email.com"]')).toBeVisible()
+    await expect(page.locator('input[placeholder="pro@example.com"]')).toBeVisible()
   })
 
   test('step 1 form shows SIRET field after selecting artisan', async ({ page }) => {

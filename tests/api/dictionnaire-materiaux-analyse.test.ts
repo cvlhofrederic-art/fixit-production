@@ -107,7 +107,7 @@ const erreurDe = async (reponse: Response) => ((await reponse.json()) as { error
 
 describe('/api/dictionnaire-materiaux/analyse', () => {
   beforeEach(() => {
-    h.utilisateur = { id: 'u-pro', email: 'obra@exemplo.pt', app_metadata: { role: 'pro_societe' } }
+    h.utilisateur = { id: 'u-pro', email: 'obra@example.com', app_metadata: { role: 'pro_societe' } }
     h.getSecret.mockImplementation(async (cle: string) => (cle === 'ANTHROPIC_API_KEY' ? 'cle-factice' : ''))
     h.claude.mockReset()
     h.claude.mockResolvedValue(reponseModele(REPONSE))
@@ -181,7 +181,7 @@ describe('/api/dictionnaire-materiaux/analyse', () => {
       const heic = await POST(requete({ ...DEMANDE, photos: [JPEG.replace('image/jpeg', 'image/heic')] }))
       expect(heic.status).toBe(400)
       expect(await erreurDe(heic)).toBe('photo_format_non_pris_en_charge')
-      const adresse = await POST(requete({ ...DEMANDE, photos: ['https://exemplo.pt/foto.jpg'] }))
+      const adresse = await POST(requete({ ...DEMANDE, photos: ['https://example.com/foto.jpg'] }))
       expect(await erreurDe(adresse)).toBe('photo_format_non_pris_en_charge')
       // En-tête en capitales : lib/claude ne le reconnaîtrait pas et l'image partirait sans bruit.
       const capitales = await POST(requete({ ...DEMANDE, photos: [JPEG.replace('data:image/jpeg;base64', 'DATA:IMAGE/JPEG;BASE64')] }))
@@ -380,12 +380,12 @@ describe('/api/dictionnaire-materiaux/analyse', () => {
         const jeton = /<phone:[a-f0-9]{8}>/.exec(texte)?.[0] ?? 'jeton-absent'
         return reponseModele({ ...REPONSE, resume: `Ligar ao cliente (${jeton}) antes de abrir a parede.` })
       })
-      const reponse = await POST(requete({ pays: 'PT', description: 'Cliente 912 345 678? Não: +351 912 345 678, ana@exemplo.pt. Parede húmida.' }))
+      const reponse = await POST(requete({ pays: 'PT', description: 'Cliente 912 345 678? Não: +351 912 345 678, ana@example.com. Parede húmida.' }))
       const [opts] = dernierAppel()
       const envoye = String(opts.messages[1].content)
       // Ni l'écriture portugaise courante, ni la forme internationale.
       expect(envoye).not.toContain('912 345 678')
-      expect(envoye).not.toContain('ana@exemplo.pt')
+      expect(envoye).not.toContain('ana@example.com')
       expect(envoye.match(/<phone:[a-f0-9]{8}>/g)).toHaveLength(2)
       const { analyse } = (await reponse.json()) as { analyse: { resume: string } }
       expect(analyse.resume).toBe('Ligar ao cliente (912 345 678) antes de abrir a parede.')
@@ -611,10 +611,10 @@ describe('/api/dictionnaire-materiaux/analyse', () => {
         const jeton = /<phone:[a-f0-9]{8}>/.exec(texte)?.[0] ?? 'jeton-absent'
         return sortieWorkersAI({ ...REPONSE, resume: `Ligar ao cliente (${jeton}).` })
       })
-      const reponse = await POST(requete({ pays: 'PT', description: 'Cliente 912 345 678, ana@exemplo.pt. Parede húmida.' }))
+      const reponse = await POST(requete({ pays: 'PT', description: 'Cliente 912 345 678, ana@example.com. Parede húmida.' }))
       const envoye = JSON.stringify((h.workersAI.mock.calls[0][1] as { messages: Message[] }).messages.slice(1))
       expect(envoye).not.toContain('912 345 678')
-      expect(envoye).not.toContain('ana@exemplo.pt')
+      expect(envoye).not.toContain('ana@example.com')
       const { analyse } = (await reponse.json()) as { analyse: { resume: string } }
       expect(analyse.resume).toBe('Ligar ao cliente (912 345 678).')
     })

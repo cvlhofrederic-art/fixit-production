@@ -14,7 +14,7 @@ export const MEMBRE = '00000000-0000-4000-8000-0000000000c1'
 
 /** Compte super administrateur vérifié (e-mail de ADMIN_EMAIL). Les listes d'IA n'acceptent que des UUID : il en porte un. */
 export const SUPER_ADMIN = '00000000-0000-4000-8000-0000000000ad'
-export const superAdmin = { id: SUPER_ADMIN, email: 'admin@exemple.fr', app_metadata: { role: 'super_admin' } }
+export const superAdmin = { id: SUPER_ADMIN, email: 'admin@example.com', app_metadata: { role: 'super_admin' } }
 
 /** Listes d'IA d'un test : identifiants séparés par des virgules, par niveau (absent : niveau fermé pour tous). */
 export interface ListesIATest {
@@ -37,11 +37,11 @@ export const secretsAvecIA =
 const TOUS = `${CAB},${SUPER_ADMIN}`
 export const secretsParDefaut = secretsAvecIA({ texte: TOUS, pieces: TOUS })
 
-const collaborateur = { id: MEMBRE, email: 'collaborateur@exemple.fr', app_metadata: { role: 'syndic_gestionnaire', cabinet_id: CAB } }
+const collaborateur = { id: MEMBRE, email: 'collaborateur@example.com', app_metadata: { role: 'syndic_gestionnaire', cabinet_id: CAB } }
 
 /** Comptes servis : titulaire d'un cabinet de la liste, collaborateur actif de ce cabinet. */
 export const comptesAutorises = [
-  { id: CAB, email: 'titulaire@exemple.fr', app_metadata: { role: 'syndic' } },
+  { id: CAB, email: 'titulaire@example.com', app_metadata: { role: 'syndic' } },
   collaborateur,
 ]
 
@@ -53,7 +53,7 @@ export interface EtatAccesAJ {
 
 /** Cas refusés en 403 : [nom du cas, mise en place sur l'état simulé]. */
 export const casRefusAccesAJ = (h: EtatAccesAJ): Array<[string, () => void]> => [
-  ['titulaire d’un cabinet hors liste', () => { h.utilisateur = { id: AUTRE_CAB, email: 'titulaire@exemple.fr', app_metadata: { role: 'syndic' } } }],
+  ['titulaire d’un cabinet hors liste', () => { h.utilisateur = { id: AUTRE_CAB, email: 'titulaire@example.com', app_metadata: { role: 'syndic' } } }],
   ['collaborateur retiré de l’équipe', () => {
     h.base.lignes.syndic_team_members = []
     h.utilisateur = collaborateur
@@ -62,8 +62,8 @@ export const casRefusAccesAJ = (h: EtatAccesAJ): Array<[string, () => void]> => 
     h.base.lignes.syndic_team_members[0].is_active = false
     h.utilisateur = collaborateur
   }],
-  ['super admin hors de la liste ADMIN_EMAIL', () => { h.utilisateur = { id: 'u-aj', email: 'autre@exemple.fr', app_metadata: { role: 'super_admin' } } }],
+  ['super admin hors de la liste ADMIN_EMAIL', () => { h.utilisateur = { id: 'u-aj', email: 'autre@example.com', app_metadata: { role: 'super_admin' } } }],
   ['super admin en « vue en tant que syndic »', () => {
-    h.utilisateur = { id: 'u-aj', email: 'admin@exemple.fr', app_metadata: { role: 'syndic', _original_role: 'super_admin' } }
+    h.utilisateur = { id: 'u-aj', email: 'admin@example.com', app_metadata: { role: 'syndic', _original_role: 'super_admin' } }
   }],
 ]

@@ -18,7 +18,7 @@ const h = vi.hoisted(() => {
   const appels: Array<{ table: string; methode: string; args: unknown[] }> = []
   const reponses: string[] = []
   // Un e-mail du cabinet, rendu à la recherche d'Alfredo (seule requête triée de syndic_emails_analysed).
-  const email = { id: 'email-1', from_email: 'copro@exemple.fr', subject: 'Fuite', body_preview: 'Bonjour', received_at: '2026-12-18T10:00:00Z' }
+  const email = { id: 'email-1', from_email: 'copro@example.com', subject: 'Fuite', body_preview: 'Bonjour', received_at: '2026-12-18T10:00:00Z' }
   // Requête Supabase factice : chaque méthode est notée (table, méthode, arguments) ; la chaîne se résout à cet e-mail
   // pour la recherche d'Alfredo, à une liste vide sinon.
   const chaine = (table: string): unknown => {
@@ -81,7 +81,7 @@ const CABINET = 'cab-test'
 
 const titulaire = () => ({
   id: 'u-titulaire',
-  email: 'cabinet@exemple.fr',
+  email: 'cabinet@example.com',
   app_metadata: { role: 'syndic' },
   user_metadata: { full_name: 'Cabinet Test' },
 })
@@ -89,7 +89,7 @@ const titulaire = () => ({
 /** Membre d'équipe : rôle et cabinet posés par le serveur dans app_metadata ; user_metadata est à la main du compte. */
 const membre = (role: string, userMetadata: Record<string, unknown> = {}) => ({
   id: `u-${role}`,
-  email: `${role}@exemple.fr`,
+  email: `${role}@example.com`,
   app_metadata: { role, cabinet_id: CABINET },
   user_metadata: userMetadata,
 })

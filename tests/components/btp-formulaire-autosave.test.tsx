@@ -51,7 +51,7 @@ vi.mock('@/components/DevisFactureFormBTP', () => {
 import DevisSection from '@/components/dashboard/DevisSection'
 import FacturesSection from '@/components/dashboard/FacturesSection'
 
-const ARTISAN = { id: 'art-1', user_id: 'u-1', company_name: 'SUD TRAVAUX', email: 's@test.fr', phone: '', bio: '' }
+const ARTISAN = { id: 'art-1', user_id: 'u-1', company_name: 'SUD TRAVAUX', email: 's@example.com', phone: '', bio: '' }
 
 const BROUILLON_FACTURE = {
   id: '6f1c2a34-0000-4000-8000-0000000000f1', docType: 'facture', docNumber: '', status: 'brouillon',

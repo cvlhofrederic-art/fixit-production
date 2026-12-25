@@ -48,17 +48,17 @@ BEGIN
 
   -- ── 3. Copropriétaires ────────────────────────────────────────────────────
   INSERT INTO syndic_coproprios (cabinet_id, immeuble, batiment, etage, numero_porte, nom_proprietaire, prenom_proprietaire, email_proprietaire, tel_proprietaire, est_occupe, tantieme, solde, acces_portail)
-  VALUES (v_cab, 'Edifício Aurora', 'A', 2, '2D', 'Sousa', 'Ana', 'ana.sousa@example.pt', '+351 912 345 678', true, 85.5, -420.00, true)
+  VALUES (v_cab, 'Edifício Aurora', 'A', 2, '2D', 'Sousa', 'Ana', 'ana.sousa@example.com', '+351 912 345 678', true, 85.5, -420.00, true)
   RETURNING id INTO v_c1;
   INSERT INTO syndic_coproprios (cabinet_id, immeuble, batiment, etage, numero_porte, nom_proprietaire, prenom_proprietaire, email_proprietaire, tel_proprietaire, est_occupe, tantieme, solde, acces_portail)
-  VALUES (v_cab, 'Edifício Aurora', 'A', 3, '3E', 'Ferreira', 'João', 'joao.ferreira@example.pt', '+351 913 222 111', true, 78.0, 0.00, true)
+  VALUES (v_cab, 'Edifício Aurora', 'A', 3, '3E', 'Ferreira', 'João', 'joao.ferreira@example.com', '+351 913 222 111', true, 78.0, 0.00, true)
   RETURNING id INTO v_c2;
   INSERT INTO syndic_coproprios (cabinet_id, immeuble, batiment, etage, numero_porte, nom_proprietaire, prenom_proprietaire, email_proprietaire, tel_proprietaire, est_occupe, tantieme, solde, acces_portail)
-  VALUES (v_cab, 'Condomínio Boavista Center', 'B', 5, '5A', 'Martins', 'Beatriz', 'b.martins@example.pt', '+351 914 555 333', false, 92.3, -1180.00, false)
+  VALUES (v_cab, 'Condomínio Boavista Center', 'B', 5, '5A', 'Martins', 'Beatriz', 'b.martins@example.com', '+351 914 555 333', false, 92.3, -1180.00, false)
   RETURNING id INTO v_c3;
   INSERT INTO syndic_coproprios (cabinet_id, immeuble, batiment, etage, numero_porte, nom_proprietaire, prenom_proprietaire, email_proprietaire, tel_proprietaire, est_occupe, tantieme, solde, acces_portail) VALUES
-    (v_cab, 'Condomínio Boavista Center', 'B', 1, '1C', 'Costa', 'Rui', 'rui.costa@example.pt', '+351 915 888 222', true, 70.0, 0.00, true),
-    (v_cab, 'Residencial Cedofeita', '', 4, '4B', 'Pereira', 'Marta', 'm.pereira@example.pt', '+351 916 444 777', true, 110.0, -250.00, true);
+    (v_cab, 'Condomínio Boavista Center', 'B', 1, '1C', 'Costa', 'Rui', 'rui.costa@example.com', '+351 915 888 222', true, 70.0, 0.00, true),
+    (v_cab, 'Residencial Cedofeita', '', 4, '4B', 'Pereira', 'Marta', 'm.pereira@example.com', '+351 916 444 777', true, 110.0, -250.00, true);
 
   -- ── 4. Missions / Ordens (statuts variés : urgente+en_cours → Urgencias) ───
   INSERT INTO syndic_missions (cabinet_id, immeuble, artisan, type, description, priorite, statut, date_creation, date_intervention, montant_devis, montant_facture) VALUES

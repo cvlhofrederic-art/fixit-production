@@ -12,7 +12,7 @@
 --   - 8 e-mails reçus le lundi 12 octobre 2026 entre 6 h 42 et 8 h 31 (heure de Paris) :
 --     Alfredo répond à « résume ma boîte du jour » (période « today » = 24 dernières heures).
 --   - 7 brouillons de réponse « pending_review » (à valider : rien n'est envoyé), 1 publicité sans brouillon.
---   - Identifiants gmail_message_id préfixés « demo-mrs- » ; adresses en @example.fr (fictives).
+--   - Identifiants gmail_message_id préfixés « demo-mrs- » ; adresses en @example.com (fictives).
 --   - urgence / type_demande : valeurs du classificateur d'Alfredo (lib/syndic/alfredo-classify.ts, FR).
 --   Relancer le script ne crée pas de doublon (garde sur le préfixe).
 -- ════════════════════════════════════════════════════════════════════════════
@@ -46,7 +46,7 @@ BEGIN
          CASE WHEN e.brouillon IS NULL THEN NULL ELSE '{"modele": "claude-sonnet-5-5", "demo": true}'::jsonb END,
          CASE WHEN e.brouillon IS NULL THEN NULL ELSE e.recu + interval '2 minutes' END
   FROM (VALUES
-    ('demo-mrs-001', 'julien.rousseau@example.fr', 'Julien Rousseau',
+    ('demo-mrs-001', 'julien.rousseau@example.com', 'Julien Rousseau',
      'Fuite colonne : l''eau coule toujours chez ma voisine du 3e',
      'Bonjour, malgré le passage du plombier samedi, l''eau continue de couler au plafond de l''appartement du 3e, sous mon lot 4B. Ma voisine a dû poser des bassines toute la nuit. Quand l''entreprise revient-elle ? Faut-il déclarer le sinistre à l''assurance ?',
      timestamptz '2026-10-12 06:42:00+02', 'urgente', 'sinistre',
@@ -65,7 +65,7 @@ Nous vous tenons informé de la fin de l''intervention.
 Bien cordialement,
 Le service gestion — Cabinet VitFix'),
 
-    ('demo-mrs-002', 'elodie.faure@example.fr', 'Élodie Faure',
+    ('demo-mrs-002', 'elodie.faure@example.com', 'Élodie Faure',
      'Cage d''escalier du bâtiment B toujours dans le noir',
      'Bonjour, depuis vendredi soir il n''y a plus aucune lumière dans la cage d''escalier du bâtiment B. Hier soir une personne âgée a failli tomber. C''est dangereux, pouvez-vous faire intervenir quelqu''un en urgence ?',
      timestamptz '2026-10-12 07:05:00+02', 'haute', 'sinistre',
@@ -82,7 +82,7 @@ En attendant la réparation, un éclairage provisoire sera installé dans la cag
 Bien cordialement,
 Le service gestion — Cabinet VitFix'),
 
-    ('demo-mrs-003', 'isabelle.fontaine@example.fr', 'Isabelle Fontaine',
+    ('demo-mrs-003', 'isabelle.fontaine@example.com', 'Isabelle Fontaine',
      'Ascenseur à l''arrêt depuis jeudi : situation intenable',
      'Bonjour, l''ascenseur est toujours à l''arrêt. Mes livraisons pour la réserve à l''étage ne peuvent plus se faire et plusieurs clients âgés ne peuvent pas accéder au cabinet de kinésithérapie du 2e. Quand sera-t-il réparé ? Je souhaite que ce point soit abordé à la prochaine assemblée.',
      timestamptz '2026-10-12 07:20:00+02', 'haute', 'reclamation',
@@ -99,7 +99,7 @@ Nous informerons l''ensemble des occupants par affichage. Votre demande sera ins
 Bien cordialement,
 Le service gestion — Cabinet VitFix'),
 
-    ('demo-mrs-004', 'thomas.lefevre@example.fr', 'Thomas Lefèvre',
+    ('demo-mrs-004', 'thomas.lefevre@example.com', 'Thomas Lefèvre',
      'Demande d''échéancier pour mes charges en retard',
      'Bonjour, j''ai bien reçu votre mise en demeure. Je traverse une période difficile et je ne peux pas régler la totalité d''un coup. Serait-il possible d''étaler le paiement de mes charges sur plusieurs mois ?',
      timestamptz '2026-10-12 07:48:00+02', 'normale', 'question_administrative',
@@ -116,7 +116,7 @@ Si cette proposition vous convient, nous vous adresserons un accord écrit à si
 Bien cordialement,
 Le service gestion — Cabinet VitFix'),
 
-    ('demo-mrs-005', 'marc.chevalier@example.fr', 'Marc Chevalier',
+    ('demo-mrs-005', 'marc.chevalier@example.com', 'Marc Chevalier',
      'Installation d''une borne de recharge sur ma place de parking',
      'Bonjour, je viens d''acheter une voiture électrique et je souhaite installer une borne de recharge sur ma place au parking du niveau -1. Quelles sont les démarches ? Faut-il un vote de l''assemblée générale ?',
      timestamptz '2026-10-12 08:02:00+02', 'normale', 'question_administrative',
@@ -133,7 +133,7 @@ L''assemblée générale ne serait saisie que si le syndicat souhaitait s''y opp
 Bien cordialement,
 Le service gestion — Cabinet VitFix'),
 
-    ('demo-mrs-006', 'office.garcia@example.fr', 'Maître Hélène Garcia, notaire',
+    ('demo-mrs-006', 'office.garcia@example.com', 'Maître Hélène Garcia, notaire',
      'Vente du lot 4A — Résidence Le Prado : demande d''état daté',
      'Maître, je suis chargée de la vente du lot 4A appartenant à M. Laurent Moreau, Résidence Le Prado, 182 avenue du Prado. Pouvez-vous m''adresser l''état daté ainsi que les trois derniers procès-verbaux d''assemblée générale ? La signature est prévue le 20 novembre.',
      timestamptz '2026-10-12 08:15:00+02', 'normale', 'question_administrative',
@@ -152,7 +152,7 @@ Nous restons à votre disposition.
 Bien cordialement,
 Le service gestion — Cabinet VitFix'),
 
-    ('demo-mrs-007', 'sinistres@example.fr', 'Assurances de la Joliette — Service sinistres',
+    ('demo-mrs-007', 'sinistres@example.com', 'Assurances de la Joliette — Service sinistres',
      'Sinistre dégât des eaux — Résidence Euroméditerranée : passage de l''expert',
      'Madame, Monsieur, suite à votre déclaration, notre expert se rendra à la Résidence Euroméditerranée, 78 boulevard de Dunkerque, le jeudi 15 octobre à 10 h. Merci de permettre l''accès aux appartements concernés (lots 4B et 3B) et aux gaines techniques.',
      timestamptz '2026-10-12 08:31:00+02', 'normale', 'sinistre',
@@ -167,7 +167,7 @@ Nous vous confirmons le rendez-vous d''expertise du jeudi 15 octobre à 10 h à 
 Bien cordialement,
 Le service gestion — Cabinet VitFix'),
 
-    ('demo-mrs-008', 'promo@example.fr', 'Sécuri-Pro Équipements',
+    ('demo-mrs-008', 'promo@example.com', 'Sécuri-Pro Équipements',
      'Offre spéciale : -30 % sur les détecteurs de fumée connectés',
      'Profitez de notre offre exceptionnelle réservée aux syndics : -30 % sur toute la gamme de détecteurs connectés jusqu''au 31 octobre.',
      timestamptz '2026-10-12 06:55:00+02', 'basse', 'spam',

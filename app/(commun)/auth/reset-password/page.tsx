@@ -67,7 +67,7 @@ export default function ResetPasswordPage() {
               required
               autoComplete="email"
               className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-yellow focus:ring-2 focus:ring-yellow/20 focus:outline-none"
-              placeholder="votre@email.com"
+              placeholder="votre@example.com"
             />
           </div>
 

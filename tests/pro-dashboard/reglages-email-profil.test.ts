@@ -25,8 +25,8 @@ import { useSettings } from '@/hooks/dashboard/useSettings'
 
 type Profil = Record<string, unknown>
 
-const ADRESSE_CONNEXION = 'connexion@exemple.fr'
-const EMAIL_PROFESSIONNEL = 'contact@entreprise-exemple.fr'
+const ADRESSE_CONNEXION = 'connexion@example.com'
+const EMAIL_PROFESSIONNEL = 'contact@entreprise-exemple.example'
 const t = (cle: string) => cle
 
 /** Monte le hook, initialise le formulaire avec `profil`, change la présentation, enregistre, puis rend le corps envoyé. */

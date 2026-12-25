@@ -21,7 +21,7 @@ import { signatureV1 } from '../helpers/lien-invitation-v1'
 const CLE_TEST = 'cle-de-service-de-test'
 const invitation: InvitationSignee = {
   id: '6f1c2b8e-3a4d-4e5f-8a9b-0c1d2e3f4a5b',
-  email: 'claire@exemple.fr',
+  email: 'claire@example.com',
   invite_token: 'a'.repeat(48),
   equipe_id: '0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d',
 }
@@ -86,7 +86,7 @@ describe('signatureValide', () => {
   })
 
   it.each([
-    ['e-mail modifié après envoi', { email: 'autre@exemple.fr' }],
+    ['e-mail modifié après envoi', { email: 'autre@example.com' }],
     ['jeton de la ligne modifié', { invite_token: 'b'.repeat(48) }],
     ['autre ligne', { id: '11111111-2222-4333-8444-555555555555' }],
     ['autre équipe', { equipe_id: '99999999-8888-4777-8666-555555555555' }],
@@ -151,7 +151,7 @@ describe('liens au format v1 (envoyés avant le rôle signé)', () => {
   it('acceptés avant FIN_FORMAT_V1, pour la seule ligne et le seul espace qu’ils désignent', async () => {
     const v1 = await signatureV1('syndic', ligne)
     expect(await signatureValide('syndic', v1, ligne, avant)).toBe(true)
-    expect(await signatureValide('syndic', v1, { ...ligne, email: 'autre@exemple.fr' }, avant)).toBe(false)
+    expect(await signatureValide('syndic', v1, { ...ligne, email: 'autre@example.com' }, avant)).toBe(false)
     expect(await signatureValide('syndic', v1, { ...ligne, equipe_id: '99999999-8888-4777-8666-555555555555' }, avant)).toBe(false)
     expect(await signatureValide('pro', v1, ligne, avant)).toBe(false)
   })
@@ -247,15 +247,15 @@ describe('espace vitfixsignal', () => {
   })
 
   it('nouvelleInvitation signe l’identifiant de fiche reçu', async () => {
-    const inv = await nouvelleInvitation('vitfixsignal', 'claire@exemple.fr', invitation.equipe_id)
+    const inv = await nouvelleInvitation('vitfixsignal', 'claire@example.com', invitation.equipe_id)
     const lu = lireJetonDuLien(inv.jetonLien)
     expect(lu?.jeton).toBe(inv.invite_token)
-    expect(await signatureValide('vitfixsignal', lu?.signature ?? '', { id: inv.id, email: 'claire@exemple.fr', invite_token: inv.invite_token, equipe_id: invitation.equipe_id })).toBe(true)
+    expect(await signatureValide('vitfixsignal', lu?.signature ?? '', { id: inv.id, email: 'claire@example.com', invite_token: inv.invite_token, equipe_id: invitation.equipe_id })).toBe(true)
   })
 })
 
 describe('sansJetonInvitation', () => {
   it('retire invite_token et garde le reste', () => {
-    expect(sansJetonInvitation({ id: 'm1', email: 'a@b.fr', invite_token: 'x' })).toEqual({ id: 'm1', email: 'a@b.fr' })
+    expect(sansJetonInvitation({ id: 'm1', email: 'a@b.example', invite_token: 'x' })).toEqual({ id: 'm1', email: 'a@b.example' })
   })
 })

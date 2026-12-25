@@ -33,7 +33,7 @@ const parOrdre = (a: string, b: string) => a.localeCompare(b)
 
 // Ligne complète de la table : des colonnes qui ne doivent pas sortir de la réponse publique.
 const profil = (id: string, extra: Record<string, unknown> = {}) => ({
-  id: `art-${id}`, user_id: `user-${id}`, company_name: `Entreprise ${id}`, email: `${id}@exemple.fr`,
+  id: `art-${id}`, user_id: `user-${id}`, company_name: `Entreprise ${id}`, email: `${id}@example.com`,
   phone: '0600000000', company_city: 'Marseille', naf_code: '4322A', naf_label: 'Travaux de plomberie',
   verified: true, kyc_status: 'approved', active: true, categories: ['plomberie'], siret: '12345678900011',
   bio: 'Bio interne', kyc_market: 'fr_artisan', company_address: '1 rue du Port', ...extra,
@@ -125,7 +125,7 @@ describe('GET /api/companies/search', () => {
       expect(r).not.toHaveProperty('email')
       expect(r).not.toHaveProperty('phone')
     }
-    expect(corps).not.toContain('@exemple.fr')
+    expect(corps).not.toContain('@example.com')
     expect(corps).not.toContain('0600000000')
   })
 

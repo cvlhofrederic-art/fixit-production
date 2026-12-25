@@ -87,7 +87,7 @@ import { LanguageProvider } from '@/lib/i18n/context'
 import { formatPrice } from '@/lib/utils'
 import RentabiliteChantierSection from '@/components/dashboard/RentabiliteChantierSection'
 
-const ARTISAN = { id: 'art-1', user_id: 'u1', company_name: 'Construções Exemplo, Lda', category: '', bio: '', specialties: [], email: 'geral@exemplo.pt', phone: '' } as never
+const ARTISAN = { id: 'art-1', user_id: 'u1', company_name: 'Construções Exemplo, Lda', category: '', bio: '', specialties: [], email: 'geral@example.com', phone: '' } as never
 
 const json = (corps: unknown, status = 200) => new Response(JSON.stringify(corps), { status })
 

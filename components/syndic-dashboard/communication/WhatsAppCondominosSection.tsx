@@ -112,12 +112,12 @@ const formatDate = (s: string) => {
 
 const gerarDadosDemo = (userId: string) => {
   const condominos: Condomino[] = [
-    { id: 'cd1', nome: 'Ana Silva', fracao: 'Fração A - 1.o Esq', imovel: 'Edifício Aurora', telefone: '+351912345001', email: 'ana.silva@email.pt', canalPreferido: 'whatsapp', estadoPagamento: 'em_dia' },
-    { id: 'cd2', nome: 'Carlos Santos', fracao: 'Fração B - 1.o Dto', imovel: 'Edifício Aurora', telefone: '+351912345002', email: 'carlos.s@email.pt', canalPreferido: 'whatsapp', estadoPagamento: 'atrasado' },
-    { id: 'cd3', nome: 'Maria Costa', fracao: 'Fração C - 2.o Esq', imovel: 'Edifício Aurora', telefone: '+351912345003', email: 'maria.costa@email.pt', canalPreferido: 'sms', estadoPagamento: 'em_dia' },
-    { id: 'cd4', nome: 'Pedro Ferreira', fracao: 'Fração D - 2.o Dto', imovel: 'Edifício Aurora', telefone: '+351912345004', email: 'pedro.f@email.pt', canalPreferido: 'email', estadoPagamento: 'divida' },
-    { id: 'cd5', nome: 'Sofia Oliveira', fracao: 'Fração A - R/C', imovel: 'Edifício Sol', telefone: '+351912345005', email: 'sofia.o@email.pt', canalPreferido: 'whatsapp', estadoPagamento: 'em_dia' },
-    { id: 'cd6', nome: 'João Martins', fracao: 'Fração B - 1.o', imovel: 'Edifício Sol', telefone: '+351912345006', email: 'joao.m@email.pt', canalPreferido: 'whatsapp', estadoPagamento: 'atrasado' },
+    { id: 'cd1', nome: 'Ana Silva', fracao: 'Fração A - 1.o Esq', imovel: 'Edifício Aurora', telefone: '+351912345001', email: 'ana.silva@example.com', canalPreferido: 'whatsapp', estadoPagamento: 'em_dia' },
+    { id: 'cd2', nome: 'Carlos Santos', fracao: 'Fração B - 1.o Dto', imovel: 'Edifício Aurora', telefone: '+351912345002', email: 'carlos.s@example.com', canalPreferido: 'whatsapp', estadoPagamento: 'atrasado' },
+    { id: 'cd3', nome: 'Maria Costa', fracao: 'Fração C - 2.o Esq', imovel: 'Edifício Aurora', telefone: '+351912345003', email: 'maria.costa@example.com', canalPreferido: 'sms', estadoPagamento: 'em_dia' },
+    { id: 'cd4', nome: 'Pedro Ferreira', fracao: 'Fração D - 2.o Dto', imovel: 'Edifício Aurora', telefone: '+351912345004', email: 'pedro.f@example.com', canalPreferido: 'email', estadoPagamento: 'divida' },
+    { id: 'cd5', nome: 'Sofia Oliveira', fracao: 'Fração A - R/C', imovel: 'Edifício Sol', telefone: '+351912345005', email: 'sofia.o@example.com', canalPreferido: 'whatsapp', estadoPagamento: 'em_dia' },
+    { id: 'cd6', nome: 'João Martins', fracao: 'Fração B - 1.o', imovel: 'Edifício Sol', telefone: '+351912345006', email: 'joao.m@example.com', canalPreferido: 'whatsapp', estadoPagamento: 'atrasado' },
   ]
 
   const hoje = new Date()

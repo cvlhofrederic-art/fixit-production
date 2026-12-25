@@ -23,7 +23,7 @@ const SIG: Signalement = {
   immeuble: 'Résidence Le Prado',
   demandeurNom: 'Marie Coste',
   demandeurRole: 'coproprio',
-  demandeurEmail: 'marie@example.fr',
+  demandeurEmail: 'marie@example.com',
   typeIntervention: 'Plomberie',
   description: "Fuite d'eau sous l'évier de la cuisine",
   priorite: 'urgente',
@@ -36,7 +36,7 @@ const SIG: Signalement = {
 }
 
 const artisan = (id: string, nom: string, metier: string, compte: string | null): Artisan => ({
-  id, nom, metier, telephone: '', email: `${id}@example.fr`, siret: '', rcProValide: true, rcProExpiration: '', decennaleValide: true,
+  id, nom, metier, telephone: '', email: `${id}@example.com`, siret: '', rcProValide: true, rcProExpiration: '', decennaleValide: true,
   decennaleExpiration: '', note: 5, nbInterventions: 0, statut: 'actif', vitfixCertifie: true, artisan_user_id: compte,
 })
 const ARTISANS = [

@@ -135,7 +135,7 @@ const AG_1 = 'dddddddd-dddd-4ddd-8ddd-ddddddddddd1'
 const RES_1 = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee1'
 
 const EMAIL_MOI = 'geraldine.xavier@email.com'
-const EMAIL_VOISIN = 'voisin@exemple.fr'
+const EMAIL_VOISIN = 'voisin@example.com'
 const NOTE_INTERNE = 'Note interne du cabinet : procédure en cours'
 const LOCATAIRE_MISSION = 'M. Voisin Locataire'
 const TELEPHONE_LOCATAIRE = '06 99 99 99 99'
@@ -145,7 +145,7 @@ function fiche(surcharge: Ligne = {}): Ligne {
   return {
     id: ID_FICHE_1, cabinet_id: CABINET, immeuble: 'Résidence Le Prado', batiment: 'D', etage: 4, numero_porte: '12',
     nom_proprietaire: 'Xavier', prenom_proprietaire: 'Géraldine', email_proprietaire: 'Geraldine.Xavier@Email.com',
-    tel_proprietaire: '06 12 34 56 78', nom_locataire: 'Durand', prenom_locataire: 'Paul', email_locataire: 'Paul.Durand@Exemple.fr',
+    tel_proprietaire: '06 12 34 56 78', nom_locataire: 'Durand', prenom_locataire: 'Paul', email_locataire: 'Paul.Durand@example.com',
     tel_locataire: '06 00 00 00 00', est_occupe: true, tantieme: 450, solde: -855, acces_portail: true,
     acces_portail_locataire: true, notes: NOTE_INTERNE,
     ...surcharge,
@@ -163,14 +163,14 @@ function baseComplete(): Record<string, Ligne[]> {
       fiche(),
       fiche({ id: ID_FICHE_VOISIN, email_proprietaire: EMAIL_VOISIN, nom_proprietaire: 'Voisin', prenom_proprietaire: 'Victor', numero_porte: '7', tantieme: 550, solde: -2000 }),
       // Même nom d'immeuble dans un autre cabinet : jamais lu (filtre cabinet_id).
-      fiche({ id: ID_FICHE_AUTRE_CABINET, cabinet_id: AUTRE_CABINET, immeuble: 'Résidence Le Prado', email_proprietaire: 'autre.personne@exemple.fr' }),
+      fiche({ id: ID_FICHE_AUTRE_CABINET, cabinet_id: AUTRE_CABINET, immeuble: 'Résidence Le Prado', email_proprietaire: 'autre.personne@example.com' }),
     ],
     syndic_immeubles: [
       { id: IMMEUBLE_ID, cabinet_id: CABINET, nom: 'Résidence Le Prado', adresse: '12 avenue du Prado', ville: 'Marseille', code_postal: '13008', nb_lots: 2, annee_construction: 1972, type_immeuble: 'copropriete', gestionnaire: 'A. Martin', budget_annuel: 48000, depenses_annee: 12000, reglement_texte: 'Règlement', reglement_pdf_nom: null, reglement_date_maj: '2025-01-01', reglement_charges_repartition: 'tantièmes', reglement_majorite_ag: 'art24', reglement_fonds_travaux: true, reglement_fonds_roulement_pct: 5 },
       { id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2', cabinet_id: AUTRE_CABINET, nom: 'Résidence Le Prado', nb_lots: 9 },
     ],
     syndic_cabinets: [
-      { id: CABINET, user_id: CABINET, nom: 'Cabinet Prado Gestion', adresse: '1 rue Paradis', ville: 'Marseille', code_postal: '13001', telephone: '04 91 00 00 00', email: 'Contact@Prado.fr' },
+      { id: CABINET, user_id: CABINET, nom: 'Cabinet Prado Gestion', adresse: '1 rue Paradis', ville: 'Marseille', code_postal: '13001', telephone: '04 91 00 00 00', email: 'Contact@prado.example' },
       { id: AUTRE_CABINET, user_id: AUTRE_CABINET, nom: 'Autre Cabinet' },
     ],
     syndic_signalements: [
@@ -265,7 +265,7 @@ describe('GET /api/coproprietaire/espace — refus', () => {
   })
 
   it('rôle artisan → 403 role_interdit, aucune lecture', async () => {
-    h.etat.user = utilisateur('artisan', 'artisan@exemple.fr')
+    h.etat.user = utilisateur('artisan', 'artisan@example.com')
     const res = await lire()
     expect(res.status).toBe(403)
     expect(await res.json()).toEqual({ error: 'role_interdit' })
@@ -283,7 +283,7 @@ describe('GET /api/coproprietaire/espace — refus', () => {
   })
 
   it('aucune fiche à cet e-mail → 404 fiche_introuvable', async () => {
-    h.etat.user = utilisateur('coproprio', 'inconnue@exemple.fr')
+    h.etat.user = utilisateur('coproprio', 'inconnue@example.com')
     const res = await lire()
     expect(res.status).toBe(404)
     expect(await res.json()).toEqual({ error: 'fiche_introuvable' })
@@ -365,7 +365,7 @@ describe('GET /api/coproprietaire/espace — copropriétaire', () => {
     })
     expect(espace.autresLots).toEqual([])
     expect(espace.immeuble).toMatchObject({ id: IMMEUBLE_ID, nom: 'Résidence Le Prado', ville: 'Marseille', nbLots: 2 })
-    expect(espace.syndic).toMatchObject({ nom: 'Cabinet Prado Gestion', email: 'contact@prado.fr' })
+    expect(espace.syndic).toMatchObject({ nom: 'Cabinet Prado Gestion', email: 'contact@prado.example' })
 
     // Mes demandes : la mienne seulement, avec le fil et la mission liée.
     expect(espace.interventions.mesDemandes.map((d: { id: string }) => d.id)).toEqual([SIG_MOI])
@@ -433,7 +433,7 @@ describe('GET /api/coproprietaire/espace — copropriétaire', () => {
 })
 
 describe('GET /api/coproprietaire/espace — locataire', () => {
-  beforeEach(() => { h.etat.user = utilisateur('locataire', 'paul.durand@exemple.fr') })
+  beforeEach(() => { h.etat.user = utilisateur('locataire', 'paul.durand@example.com') })
 
   it('finances vides, assemblées vides, documents vides, montants null ; tables du propriétaire jamais lues', async () => {
     const res = await lire()
@@ -450,12 +450,12 @@ describe('GET /api/coproprietaire/espace — locataire', () => {
     }
     for (const table of TABLES_PROPRIETAIRE) expect(requetesSur(table), table).toHaveLength(0)
     // Les signalements sont ceux de l'e-mail du locataire.
-    expect(filtres('syndic_signalements')).toContainEqual(['eq', 'demandeur_email', 'paul.durand@exemple.fr'])
+    expect(filtres('syndic_signalements')).toContainEqual(['eq', 'demandeur_email', 'paul.durand@example.com'])
   })
 })
 
 describe('GET /api/coproprietaire/espace — super admin (démo)', () => {
-  const superAdmin = () => ({ id: CABINET, email: 'admin@exemple.fr', email_confirmed_at: '2026-01-01T00:00:00Z', app_metadata: { role: 'super_admin' } })
+  const superAdmin = () => ({ id: CABINET, email: 'admin@example.com', email_confirmed_at: '2026-01-01T00:00:00Z', app_metadata: { role: 'super_admin' } })
 
   it('?email= : fiche de SON cabinet (jamais celle du même e-mail dans un autre cabinet), vueSuperAdmin', async () => {
     h.etat.user = superAdmin()
@@ -473,7 +473,7 @@ describe('GET /api/coproprietaire/espace — super admin (démo)', () => {
 
   it('?email= inconnu du cabinet → 404, jamais une autre fiche', async () => {
     h.etat.user = superAdmin()
-    const res = await lire('https://vitfix.io/api/coproprietaire/espace?email=inconnue%40exemple.fr')
+    const res = await lire('https://vitfix.io/api/coproprietaire/espace?email=inconnue%40example.com')
     expect(res.status).toBe(404)
     expect(await res.json()).toEqual({ error: 'fiche_introuvable' })
   })

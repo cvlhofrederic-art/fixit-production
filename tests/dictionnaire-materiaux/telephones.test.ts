@@ -49,12 +49,12 @@ describe('masquage des téléphones portugais', () => {
 
   it('se rétablit avec le masquage commun, après lui', () => {
     const { sanitized, tokenMap } = sanitizeContextForLLM(
-      { texte: 'Cliente 912 345 678 ou +351 913 222 111, ana@exemplo.pt.' },
+      { texte: 'Cliente 912 345 678 ou +351 913 222 111, ana@example.com.' },
       { types: ['email', 'phone', 'iban'] },
     )
     const masque = masquerTelephonesPortugais(sanitized.texte, tokenMap)
     expect(masque).not.toMatch(/\d{3} \d{3} \d{3}/)
-    expect(masque).not.toContain('ana@exemplo.pt')
-    expect(resolveSanitizedToken(`Resposta: ${masque}`, tokenMap)).toBe('Resposta: Cliente 912 345 678 ou +351 913 222 111, ana@exemplo.pt.')
+    expect(masque).not.toContain('ana@example.com')
+    expect(resolveSanitizedToken(`Resposta: ${masque}`, tokenMap)).toBe('Resposta: Cliente 912 345 678 ou +351 913 222 111, ana@example.com.')
   })
 })

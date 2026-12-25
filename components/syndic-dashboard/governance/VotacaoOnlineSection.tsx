@@ -96,14 +96,14 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 // ─── Dados demo ──────────────────────────────────────────────────────────────
 
 const DEMO_FRACOES: Fracao[] = [
-  { id: 'f1', designacao: 'Fracao A - R/C Esq', condominoNom: 'Ana Santos', condominoEmail: 'ana.santos@email.pt', permilagem: 120 },
-  { id: 'f2', designacao: 'Fracao B - R/C Dto', condominoNom: 'Bruno Costa', condominoEmail: 'bruno.costa@email.pt', permilagem: 120 },
-  { id: 'f3', designacao: 'Fracao C - 1.o Esq', condominoNom: 'Carla Oliveira', condominoEmail: 'carla.oliveira@email.pt', permilagem: 130 },
-  { id: 'f4', designacao: 'Fracao D - 1.o Dto', condominoNom: 'David Ferreira', condominoEmail: 'david.ferreira@email.pt', permilagem: 130 },
-  { id: 'f5', designacao: 'Fracao E - 2.o Esq', condominoNom: 'Eva Rodrigues', condominoEmail: 'eva.rodrigues@email.pt', permilagem: 140 },
-  { id: 'f6', designacao: 'Fracao F - 2.o Dto', condominoNom: 'Fabio Almeida', condominoEmail: 'fabio.almeida@email.pt', permilagem: 140 },
-  { id: 'f7', designacao: 'Fracao G - 3.o Esq', condominoNom: 'Gabriela Pereira', condominoEmail: 'gabriela.pereira@email.pt', permilagem: 110 },
-  { id: 'f8', designacao: 'Fracao H - 3.o Dto', condominoNom: 'Hugo Mendes', condominoEmail: 'hugo.mendes@email.pt', permilagem: 110 },
+  { id: 'f1', designacao: 'Fracao A - R/C Esq', condominoNom: 'Ana Santos', condominoEmail: 'ana.santos@example.com', permilagem: 120 },
+  { id: 'f2', designacao: 'Fracao B - R/C Dto', condominoNom: 'Bruno Costa', condominoEmail: 'bruno.costa@example.com', permilagem: 120 },
+  { id: 'f3', designacao: 'Fracao C - 1.o Esq', condominoNom: 'Carla Oliveira', condominoEmail: 'carla.oliveira@example.com', permilagem: 130 },
+  { id: 'f4', designacao: 'Fracao D - 1.o Dto', condominoNom: 'David Ferreira', condominoEmail: 'david.ferreira@example.com', permilagem: 130 },
+  { id: 'f5', designacao: 'Fracao E - 2.o Esq', condominoNom: 'Eva Rodrigues', condominoEmail: 'eva.rodrigues@example.com', permilagem: 140 },
+  { id: 'f6', designacao: 'Fracao F - 2.o Dto', condominoNom: 'Fabio Almeida', condominoEmail: 'fabio.almeida@example.com', permilagem: 140 },
+  { id: 'f7', designacao: 'Fracao G - 3.o Esq', condominoNom: 'Gabriela Pereira', condominoEmail: 'gabriela.pereira@example.com', permilagem: 110 },
+  { id: 'f8', designacao: 'Fracao H - 3.o Dto', condominoNom: 'Hugo Mendes', condominoEmail: 'hugo.mendes@example.com', permilagem: 110 },
 ]
 
 function buildDemoVotacoes(): Votacao[] {

@@ -353,7 +353,7 @@ describe('prestationPourMotif (ordre de mission → devis)', () => {
 
 describe('prerempliDepuisClient (fiche client → devis)', () => {
   const CLIENT = {
-    name: 'SCI Les Pins', email: 'contact@exemple.fr', phone: '04 00 00 00 00', siret: '12345678900011', type: 'societe',
+    name: 'SCI Les Pins', email: 'contact@example.com', phone: '04 00 00 00 00', siret: '12345678900011', type: 'societe',
     mainAddress: '3 rue des Pins, 13008 Marseille', address: 'ancienne adresse',
     firstName: '', lastName: '', street: '3 rue des Pins', floor: '', apartmentNumber: '', postalCode: '13008',
     city: 'Marseille', country: '',
@@ -361,14 +361,14 @@ describe('prerempliDepuisClient (fiche client → devis)', () => {
 
   it('artisan : coordonnées, SIRET, type et adresse principale, comme le choix du client dans le formulaire', () => {
     expect(prerempliDepuisClient(CLIENT, 'artisan')).toEqual({
-      clientName: 'SCI Les Pins', clientEmail: 'contact@exemple.fr', clientPhone: '04 00 00 00 00',
+      clientName: 'SCI Les Pins', clientEmail: 'contact@example.com', clientPhone: '04 00 00 00 00',
       clientSiret: '12345678900011', clientAddress: '3 rue des Pins, 13008 Marseille', clientType: 'societe',
     })
   })
 
   it('société BTP : type professionnel ou particulier, adresse détaillée ; champs vides omis', () => {
     expect(prerempliDepuisClient(CLIENT, 'pro_societe')).toEqual({
-      clientName: 'SCI Les Pins', clientEmail: 'contact@exemple.fr', clientPhone: '04 00 00 00 00',
+      clientName: 'SCI Les Pins', clientEmail: 'contact@example.com', clientPhone: '04 00 00 00 00',
       clientSiret: '12345678900011', clientAddress: '3 rue des Pins, 13008 Marseille', clientType: 'professionnel',
       clientStreet: '3 rue des Pins', clientPostalCode: '13008', clientCity: 'Marseille',
     })

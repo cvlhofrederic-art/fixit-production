@@ -8,7 +8,7 @@ describe('useAlfredoDrafts', () => {
   beforeEach(() => {
     fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValue({
       ok: true,
-      json: async () => ({ drafts: [{ id: 'd1', from_email: 'a@b.fr', subject: 'X', body_preview: '', received_at: new Date().toISOString(), draft_subject: 'Re: X', draft_body_text: 'body', draft_body_html: '<p>body</p>', draft_status: 'pending_review', draft_meta: null, draft_generated_at: new Date().toISOString() }] }),
+      json: async () => ({ drafts: [{ id: 'd1', from_email: 'a@b.example', subject: 'X', body_preview: '', received_at: new Date().toISOString(), draft_subject: 'Re: X', draft_body_text: 'body', draft_body_html: '<p>body</p>', draft_status: 'pending_review', draft_meta: null, draft_generated_at: new Date().toISOString() }] }),
     } as Response)
   })
 

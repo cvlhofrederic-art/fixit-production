@@ -107,7 +107,7 @@ const enregistrer = async (corps: Record<string, unknown>) => {
 const ficheDuCompte = () => h.etat.fiches.find((f) => f.id === FICHE) as Ligne
 
 function preparer(role: string, fiche: Ligne, autres: Ligne[] = []) {
-  h.etat.user = { id: COMPTE, email: 'compte@exemple.fr', app_metadata: { role } }
+  h.etat.user = { id: COMPTE, email: 'compte@example.com', app_metadata: { role } }
   h.etat.fiches = [{ id: FICHE, user_id: COMPTE, ...fiche }, ...autres]
 }
 

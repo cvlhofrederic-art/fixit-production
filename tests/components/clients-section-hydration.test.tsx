@@ -62,7 +62,7 @@ const SUDTRAVAUX_ARTISAN: Artisan = {
   id: 'art-sudtravaux-001',
   user_id: 'user-sudtravaux',
   company_name: 'SUD TRAVAUX',
-  email: 'sudtravaux@test.fr',
+  email: 'sudtravaux@example.com',
   phone: '',
   bio: '',
 } as unknown as Artisan

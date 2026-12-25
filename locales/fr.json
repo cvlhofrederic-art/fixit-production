@@ -442,7 +442,7 @@
     "connectionDash": "Connexion",
     "emailOrPasswordIncorrect": "Email ou mot de passe incorrect.",
     "genericError": "Une erreur est survenue.",
-    "emailPlaceholder": "votre@email.com",
+    "emailPlaceholder": "votre@example.com",
     "connecting": "Connexion...",
     "createAccountFor": "Créer un compte",
     "selectSpaceAbove": "Sélectionnez votre espace ci-dessus",
@@ -1602,7 +1602,7 @@
       "insurerPlaceholder": "AXA, Allianz...",
       "dossierNum": "N° dossier existant",
       "insurerEmail": "Email assureur",
-      "insurerEmailPlaceholder": "contact@assureur.fr",
+      "insurerEmailPlaceholder": "contact@assureur.example",
       "estimatedAmountLabel": "Montant estimé (€)",
       "declarationDate": "Date déclaration",
       "notesLabel": "Notes / Description",
@@ -5340,7 +5340,7 @@
     "form": {
       "fullName": "Nom complet",
       "namePlaceholder": "Jean Dupont",
-      "emailPlaceholder": "jean@exemple.fr",
+      "emailPlaceholder": "jean@example.com",
       "subject": "Sujet",
       "chooseSubject": "Choisir un sujet...",
       "subjects": {

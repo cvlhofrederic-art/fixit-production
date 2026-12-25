@@ -55,9 +55,9 @@ vi.mock('@/lib/supabase-server', () => ({
 
 const { GET } = await import('@/app/api/artisan-company/route')
 
-const ADRESSE_CONNEXION = 'connexion@exemple.fr'
-const EMAIL_INSCRIPTION = 'inscription@exemple.fr'
-const EMAIL_PROFESSIONNEL = 'contact@entreprise-exemple.fr'
+const ADRESSE_CONNEXION = 'connexion@example.com'
+const EMAIL_INSCRIPTION = 'inscription@example.com'
+const EMAIL_PROFESSIONNEL = 'contact@entreprise-exemple.example'
 const TELEPHONE_INSCRIPTION = '01 00 00 00 02'
 const TELEPHONE_PROFIL = '01 00 00 00 01'
 const SIRET = '12345678900011'

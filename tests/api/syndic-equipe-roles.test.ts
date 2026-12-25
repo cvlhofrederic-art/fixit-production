@@ -95,11 +95,11 @@ const requete = (url: string, method: string, body?: unknown) =>
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   })
 const inviter = (memberRole: string) => equipe.POST(requete('https://vitfix.io/api/syndic/team', 'POST', {
-  email: 'Claire@Exemple.fr', full_name: 'Claire Martin', memberRole,
+  email: 'Claire@example.com', full_name: 'Claire Martin', memberRole,
 }))
 const changerRole = (role: unknown) => equipe.PATCH(requete('https://vitfix.io/api/syndic/team', 'PATCH', { member_id: MEMBRE_ID, role }))
 const initialiser = (corps: Record<string, unknown>) => initEquipe.POST(requete('https://vitfix.io/api/admin/init-team-table', 'POST', {
-  cabinet_id: CABINET_ID, email: 'Paul.Durand@Exemple.fr', full_name: 'Paul Durand', ...corps,
+  cabinet_id: CABINET_ID, email: 'Paul.Durand@example.com', full_name: 'Paul Durand', ...corps,
 }))
 
 const ROLES_REFUSES = ['syndic', 'super_admin', 'admin', 'syndic_gestor_condominio', 'SYNDIC_TECH', 'syndic_tech ']
@@ -132,7 +132,7 @@ describe('POST /api/syndic/team : rôles de la liste unique', () => {
     expect(res.status).toBe(200)
     const insere = appelsDe(h.base, 'syndic_team_members', 'insert')[0].donnees as Record<string, unknown>
     expect(insere.role).toBe(role)
-    expect(insere.email).toBe('claire@exemple.fr')
+    expect(insere.email).toBe('claire@example.com')
     expect(h.emails).toBe(1)
   })
 
@@ -156,7 +156,7 @@ describe('POST /api/syndic/team : unicité (cabinet_id, email)', () => {
   })
 
   it('adresse déjà présente avant l’insertion : 409 comme avant, sans tenter d’écrire', async () => {
-    h.base.lignes.syndic_team_members = [{ id: MEMBRE_ID, cabinet_id: CABINET_ID, email: 'claire@exemple.fr' }]
+    h.base.lignes.syndic_team_members = [{ id: MEMBRE_ID, cabinet_id: CABINET_ID, email: 'claire@example.com' }]
     const res = await inviter('syndic_tech')
     expect(res.status).toBe(409)
     expect(appelsDe(h.base, 'syndic_team_members', 'insert')).toHaveLength(0)
@@ -180,7 +180,7 @@ describe('PATCH /api/syndic/team : changement de rôle', () => {
     // Membre accepté, compte rattaché au cabinet : le cas légitime, avant comme après R36 (une invitation en attente y
     // répond 409, un compte d'un autre cabinet 403).
     h.base.lignes.syndic_team_members = [{
-      id: MEMBRE_ID, cabinet_id: CABINET_ID, user_id: COMPTE_MEMBRE_ID, email: 'membre@exemple.fr',
+      id: MEMBRE_ID, cabinet_id: CABINET_ID, user_id: COMPTE_MEMBRE_ID, email: 'membre@example.com',
       role: 'syndic_tech', accepted_at: '2026-11-01T10:00:00.000Z', is_active: true,
     }]
   })
@@ -206,7 +206,7 @@ describe('POST /api/admin/init-team-table', () => {
     expect(h.upserts).toHaveLength(1)
     expect(h.upserts[0].options).toEqual({ onConflict: 'cabinet_id,email', ignoreDuplicates: true })
     expect(h.upserts[0].donnees).toMatchObject({
-      cabinet_id: CABINET_ID, email: 'paul.durand@exemple.fr', role: 'syndic_tech', is_active: true,
+      cabinet_id: CABINET_ID, email: 'paul.durand@example.com', role: 'syndic_tech', is_active: true,
     })
   })
 

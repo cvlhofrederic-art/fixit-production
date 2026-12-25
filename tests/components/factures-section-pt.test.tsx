@@ -46,7 +46,7 @@ import { misesAJourBase } from '../helpers/simulations-listes-documents'
 type Props = Parameters<typeof FacturesSection>[0]
 
 const SOCIETE_PT = {
-  id: 'soc-pt', user_id: 'u-pt', company_name: 'CONSTRUÇÕES EXEMPLO, LDA', email: 'geral@exemplo.pt', phone: '', bio: '',
+  id: 'soc-pt', user_id: 'u-pt', company_name: 'CONSTRUÇÕES EXEMPLO, LDA', email: 'geral@example.com', phone: '', bio: '',
   language: 'pt',
 } as unknown as Props['artisan']
 const SOCIETE_FR = { ...SOCIETE_PT, company_name: 'BÂTIMENT EXEMPLE', language: 'fr' } as unknown as Props['artisan']

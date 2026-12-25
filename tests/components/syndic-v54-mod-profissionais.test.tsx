@@ -9,7 +9,7 @@ import type { Artisan } from '@/components/syndic-dashboard/types'
 afterEach(cleanup)
 
 const artisan = (over: Partial<Artisan>): Artisan => ({
-  id: 'a1', nom: 'Real Canalizador', metier: 'Canalizador', telephone: '910000000', email: 'real@teste.pt',
+  id: 'a1', nom: 'Real Canalizador', metier: 'Canalizador', telephone: '910000000', email: 'real@example.com',
   rcProValide: true, rcProExpiration: '31/12/2027', decennaleValide: false, decennaleExpiration: '',
   note: 4.9, nbInterventions: 5, statut: 'actif', vitfixCertifie: true,
   ...over,
@@ -80,11 +80,11 @@ describe('ModProfissionais (Phase 2)', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: /Adicionar um profissional/ }))
     fireEvent.change(screen.getByPlaceholderText('Apelido / empresa'), { target: { value: 'Novo Canalizador' } })
-    fireEvent.change(screen.getByPlaceholderText('nome@exemplo.pt'), { target: { value: 'novo@teste.pt' } })
+    fireEvent.change(screen.getByPlaceholderText('nome@example.com'), { target: { value: 'novo@example.com' } })
     fireEvent.click(screen.getByRole('button', { name: 'Adicionar' }))
     await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/api/syndic/artisans', expect.objectContaining({ method: 'POST' })))
     const body = JSON.parse((fetchSpy.mock.calls.find(c => c[0] !== '/api/user-storage' && (c[1] as RequestInit)?.body)![1] as RequestInit).body as string)
-    expect(body).toMatchObject({ nom: 'Novo Canalizador', email: 'novo@teste.pt', action: 'create' })
+    expect(body).toMatchObject({ nom: 'Novo Canalizador', email: 'novo@example.com', action: 'create' })
     await waitFor(() => expect(refresh).toHaveBeenCalled())
     vi.restoreAllMocks()
     cleanup()

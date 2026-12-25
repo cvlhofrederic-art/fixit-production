@@ -48,7 +48,7 @@ const SOCIETE = 'Bâtiment <i>Exemple</i>'
 
 describe('E-mail de décision KYC : valeurs échappées dans le HTML', () => {
   it('approbation : nom et raison sociale échappés dans le corps, gardés tels quels dans l’objet', async () => {
-    const message = await envoyer({ to: 'contact@exemple.fr', name: NOM, company: SOCIETE, action: 'approve', market: 'fr_btp' })
+    const message = await envoyer({ to: 'contact@example.com', name: NOM, company: SOCIETE, action: 'approve', market: 'fr_btp' })
 
     expect(message.html).toContain('Paul &lt;b&gt;Exemple&lt;/b&gt; &amp; Fils')
     expect(message.html).toContain('Bâtiment &lt;i&gt;Exemple&lt;/i&gt;')
@@ -59,17 +59,17 @@ describe('E-mail de décision KYC : valeurs échappées dans le HTML', () => {
 
   it('rejet : le motif est échappé', async () => {
     const message = await envoyer({
-      to: 'contact@exemple.fr', name: 'Paul Exemple', company: 'Bâtiment Exemple', action: 'reject',
-      rejection_reason: 'Kbis <a href="https://exemple.fr">illisible</a>', market: 'fr_btp',
+      to: 'contact@example.com', name: 'Paul Exemple', company: 'Bâtiment Exemple', action: 'reject',
+      rejection_reason: 'Kbis <a href="https://example.com">illisible</a>', market: 'fr_btp',
     })
 
-    expect(message.html).toContain('Kbis &lt;a href=&quot;https://exemple.fr&quot;&gt;illisible&lt;/a&gt;')
-    expect(message.html).not.toContain('<a href="https://exemple.fr">')
+    expect(message.html).toContain('Kbis &lt;a href=&quot;https://example.com&quot;&gt;illisible&lt;/a&gt;')
+    expect(message.html).not.toContain('<a href="https://example.com">')
   })
 
   it('dossier portugais : même échappement', async () => {
     const message = await envoyer({
-      to: 'contacto@exemplo.pt', name: NOM, company: SOCIETE, action: 'reject',
+      to: 'contacto@example.com', name: NOM, company: SOCIETE, action: 'reject',
       rejection_reason: 'Documento <u>ilegível</u>', market: 'pt_artisan',
     })
 
@@ -79,7 +79,7 @@ describe('E-mail de décision KYC : valeurs échappées dans le HTML', () => {
   })
 
   it('valeurs sans balise : texte inchangé dans l’e-mail', async () => {
-    const message = await envoyer({ to: 'contact@exemple.fr', name: 'Paul Exemple', company: 'Bâtiment Exemple', action: 'approve' })
+    const message = await envoyer({ to: 'contact@example.com', name: 'Paul Exemple', company: 'Bâtiment Exemple', action: 'approve' })
 
     expect(message.html).toContain('<h2>Félicitations Paul Exemple !</h2>')
     expect(message.html).toContain('<strong>Bâtiment Exemple</strong>')
@@ -99,7 +99,7 @@ describe('E-mail de décision KYC : langue selon le marché', () => {
     ['fr_artisan', 'reject', `Inscription non validée — ${SOCIETE_PT}`],
   ])('marché %s, décision %s : objet « %s »', async (market, action, objet) => {
     const message = await envoyer({
-      to: 'geral@exemplo.pt', name: SOCIETE_PT, company: SOCIETE_PT, action, rejection_reason: 'Certidão caducada', market,
+      to: 'geral@example.com', name: SOCIETE_PT, company: SOCIETE_PT, action, rejection_reason: 'Certidão caducada', market,
     })
 
     expect(message.subject).toBe(objet)
@@ -107,7 +107,7 @@ describe('E-mail de décision KYC : langue selon le marché', () => {
 
   it('société BTP portugaise : corps de l’e-mail en portugais, motif compris', async () => {
     const message = await envoyer({
-      to: 'geral@exemplo.pt', name: SOCIETE_PT, company: SOCIETE_PT, action: 'reject', rejection_reason: 'Certidão caducada', market: 'pt_btp',
+      to: 'geral@example.com', name: SOCIETE_PT, company: SOCIETE_PT, action: 'reject', rejection_reason: 'Certidão caducada', market: 'pt_btp',
     })
 
     expect(message.html).toContain('<h2>Olá Construções Exemplo, Lda,</h2>')
@@ -121,7 +121,7 @@ describe('E-mail de décision KYC : langue selon le marché', () => {
 describe('E-mail de rejet KYC : adresse de contact du site', () => {
   it.each(['fr_btp', 'fr_artisan', 'pt_btp', 'pt_artisan'])('marché %s', async (market) => {
     const message = await envoyer({
-      to: 'contact@exemple.fr', name: 'Paul Exemple', company: 'Bâtiment Exemple', action: 'reject', rejection_reason: 'Kbis illisible', market,
+      to: 'contact@example.com', name: 'Paul Exemple', company: 'Bâtiment Exemple', action: 'reject', rejection_reason: 'Kbis illisible', market,
     })
 
     expect(message.html).toContain(`<a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>`)

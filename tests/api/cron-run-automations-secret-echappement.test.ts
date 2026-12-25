@@ -36,7 +36,7 @@ vi.mock('@/lib/supabase-server', () => ({
         Promise.resolve(ecriture ? { data: null, error: null } : { data: h.automations, error: null }).then(ok)
       return requete
     },
-    auth: { admin: { getUserById: async () => ({ data: { user: { email: 'cabinet@exemple.fr' } } }) } },
+    auth: { admin: { getUserById: async () => ({ data: { user: { email: 'cabinet@example.com' } } }) } },
   },
 }))
 

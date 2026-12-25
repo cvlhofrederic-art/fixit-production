@@ -91,8 +91,8 @@ const TABLE: TableBilingue<TextesDesinscriptionQr> = {
   },
   champEmail: { fr: 'Adresse e-mail', pt: 'Endereço de e-mail' },
   emailInvalide: {
-    fr: 'Indiquez une adresse e-mail complète (exemple : nom@domaine.fr).',
-    pt: 'Indique um endereço de e-mail completo (exemplo: nome@dominio.pt).',
+    fr: 'Indiquez une adresse e-mail complète (exemple : nom@example.com).',
+    pt: 'Indique um endereço de e-mail completo (exemplo: nome@example.com).',
   },
   expireFait: {
     fr: 'C’est noté. Si cette adresse est celle à laquelle ce message a été envoyé, elle ne recevra plus les informations sur cet immeuble.',

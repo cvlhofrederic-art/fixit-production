@@ -87,7 +87,7 @@ describe('POST /api/send-kyc-email — x-internal-secret', () => {
   const appeler = (entetes: Record<string, string>) => kyc.POST(new NextRequest('https://vitfix.test/api/send-kyc-email', {
     method: 'POST',
     headers: { 'content-type': 'application/json', ...entetes },
-    body: JSON.stringify({ to: 'contact@exemple.fr', name: 'Paul Exemple', company: 'Exemple', action: 'approve', market: 'fr_btp' }),
+    body: JSON.stringify({ to: 'contact@example.com', name: 'Paul Exemple', company: 'Exemple', action: 'approve', market: 'fr_btp' }),
   }))
 
   it('accepte l’en-tête envoyé par app/api/admin/kyc (le secret tel quel) : e-mail envoyé', async () => {

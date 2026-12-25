@@ -137,7 +137,7 @@ describe('POST /api/auth/create-profile — spécialités BTP', () => {
 describe('POST /api/auth/create-profile — gérant de la société BTP', () => {
   it('ajoute le gérant à son équipe, sans session', async () => {
     mocks.authUser = {
-      email: 'Secretariat.Exemple@exemple.fr',
+      email: 'Secretariat.Exemple@example.com',
       app_metadata: { role: 'pro_societe' },
       user_metadata: { full_name: ' Camille MARTIN ', phone: '06 12 34 56 78' },
     }
@@ -149,7 +149,7 @@ describe('POST /api/auth/create-profile — gérant de la société BTP', () => 
       {
         company_id: USER_ID,
         user_id: USER_ID,
-        email: 'secretariat.exemple@exemple.fr',
+        email: 'secretariat.exemple@example.com',
         full_name: 'Camille MARTIN',
         phone: '06 12 34 56 78',
         role: 'GERANT',
@@ -164,16 +164,16 @@ describe('POST /api/auth/create-profile — gérant de la société BTP', () => 
   })
 
   it("reprend l'e-mail comme nom quand full_name manque", async () => {
-    mocks.authUser = { email: 'gerant@exemple.fr', app_metadata: { role: 'pro_societe' }, user_metadata: {} }
+    mocks.authUser = { email: 'gerant@example.com', app_metadata: { role: 'pro_societe' }, user_metadata: {} }
     const { POST } = await import('@/app/api/auth/create-profile/route')
     await POST(requete({ user_id: USER_ID }) as never)
 
-    expect(mocks.teamUpsert.mock.calls[0][0]).toMatchObject({ full_name: 'gerant@exemple.fr', phone: '' })
+    expect(mocks.teamUpsert.mock.calls[0][0]).toMatchObject({ full_name: 'gerant@example.com', phone: '' })
   })
 
   it('ajoute aussi le gérant quand la fiche existe déjà', async () => {
     mocks.existingProfile = { id: 'profil-existant' }
-    mocks.authUser = { email: 'gerant@exemple.fr', app_metadata: { role: 'pro_societe' }, user_metadata: {} }
+    mocks.authUser = { email: 'gerant@example.com', app_metadata: { role: 'pro_societe' }, user_metadata: {} }
     const { POST } = await import('@/app/api/auth/create-profile/route')
     await POST(requete({ user_id: USER_ID }) as never)
 
@@ -181,7 +181,7 @@ describe('POST /api/auth/create-profile — gérant de la société BTP', () => 
   })
 
   it("n'ajoute pas de gérant pour un artisan", async () => {
-    mocks.authUser = { email: 'artisan@exemple.fr', app_metadata: { role: 'artisan' }, user_metadata: {} }
+    mocks.authUser = { email: 'artisan@example.com', app_metadata: { role: 'artisan' }, user_metadata: {} }
     const { POST } = await import('@/app/api/auth/create-profile/route')
     await POST(requete({ user_id: USER_ID }) as never)
 
@@ -189,7 +189,7 @@ describe('POST /api/auth/create-profile — gérant de la société BTP', () => 
   })
 
   it("ne se fie pas au rôle déclaré dans user_metadata", async () => {
-    mocks.authUser = { email: 'x@exemple.fr', app_metadata: {}, user_metadata: { role: 'pro_societe' } }
+    mocks.authUser = { email: 'x@example.com', app_metadata: {}, user_metadata: { role: 'pro_societe' } }
     const { POST } = await import('@/app/api/auth/create-profile/route')
     await POST(requete({ user_id: USER_ID }) as never)
 
@@ -197,7 +197,7 @@ describe('POST /api/auth/create-profile — gérant de la société BTP', () => 
   })
 
   it("répond quand même avec l'id si l'ajout du gérant échoue", async () => {
-    mocks.authUser = { email: 'gerant@exemple.fr', app_metadata: { role: 'pro_societe' }, user_metadata: {} }
+    mocks.authUser = { email: 'gerant@example.com', app_metadata: { role: 'pro_societe' }, user_metadata: {} }
     mocks.teamUpsert.mockResolvedValue({ error: { message: 'boom' } })
     const { POST } = await import('@/app/api/auth/create-profile/route')
     const res = await POST(requete({ user_id: USER_ID }) as never)
@@ -209,7 +209,7 @@ describe('POST /api/auth/create-profile — gérant de la société BTP', () => 
 
 describe('POST /api/auth/create-profile — inscription artisan sans session', () => {
   it('enregistre le marché KYC et les spécialités, sans gérant', async () => {
-    mocks.authUser = { email: 'artisan@exemple.pt', app_metadata: { role: 'artisan' }, user_metadata: { role: 'artisan' } }
+    mocks.authUser = { email: 'artisan@example.com', app_metadata: { role: 'artisan' }, user_metadata: { role: 'artisan' } }
     mocks.specialtiesIn.mockResolvedValue({ data: [{ id: 'spec-3', slug: 'electricite' }], error: null })
     const { POST } = await import('@/app/api/auth/create-profile/route')
     const res = await POST(requete({
@@ -270,7 +270,7 @@ describe('POST /api/auth/create-profile — champs fixés par le serveur', () =>
   // pt_btp : société BTP inscrite en portugais (22/11/2026). Sans lui, la fiche partait sans marché et le KYC la
   // contrôlait en fr_artisan (NIPC lu comme un SIRET). Réservé à un compte société : rôle lu dans app_metadata.
   it('garde le marché pt_btp d’un compte société (rôle pro_societe d’app_metadata)', async () => {
-    mocks.authUser = { email: 'geral@exemplo.pt', app_metadata: { role: 'pro_societe' }, user_metadata: {} }
+    mocks.authUser = { email: 'geral@example.com', app_metadata: { role: 'pro_societe' }, user_metadata: {} }
     const { POST } = await import('@/app/api/auth/create-profile/route')
     await POST(requete({ user_id: USER_ID, company_name: 'X', kyc_market: 'pt_btp' }) as never)
 
@@ -283,7 +283,7 @@ describe('POST /api/auth/create-profile — champs fixés par le serveur', () =>
     ['un compte artisan', { app_metadata: { role: 'artisan' }, user_metadata: {} }],
     ['un compte sans rôle, société seulement déclarée dans user_metadata', { app_metadata: {}, user_metadata: { role: 'pro_societe' } }],
   ])('retire le marché pt_btp envoyé pour %s', async (_cas, compte) => {
-    mocks.authUser = { email: 'x@exemplo.pt', ...compte }
+    mocks.authUser = { email: 'x@example.com', ...compte }
     const { POST } = await import('@/app/api/auth/create-profile/route')
     await POST(requete({ user_id: USER_ID, company_name: 'X', kyc_market: 'pt_btp' }) as never)
 

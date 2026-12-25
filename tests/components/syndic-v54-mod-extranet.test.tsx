@@ -28,7 +28,7 @@ describe('ModExtranet', () => {
     const realData: SyndicData = {
       authenticated: true, loading: false, missions: [], immeubles: [], artisans: [], team: [],
       coproprios: [
-        { id: 'c1', immeuble: 'Edifício Aurora', batiment: 'A', etage: 2, numeroPorte: '2B', proprietario: 'Condómino Real', email: 'cr@x.pt', telefone: '910', ocupado: true, acessoPortal: true, solde: -50 } as Coprop,
+        { id: 'c1', immeuble: 'Edifício Aurora', batiment: 'A', etage: 2, numeroPorte: '2B', proprietario: 'Condómino Real', email: 'cr@x.example', telefone: '910', ocupado: true, acessoPortal: true, solde: -50 } as Coprop,
       ],
     }
     render(

@@ -439,7 +439,7 @@ export default function LoginPage() {
                   onChange={e => setEmail(e.target.value)}
                   required
                   autoComplete="email"
-                  placeholder="vous@exemple.com"
+                  placeholder="vous@example.com"
                   style={{
                     width: '100%',
                     padding: '12px 16px',

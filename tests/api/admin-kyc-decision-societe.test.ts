@@ -110,8 +110,8 @@ function messagesRemisAuServiceDEnvoi(): Array<{ to: string; subject: string; ht
 beforeEach(() => {
   h.etat.user = superAdminAutorise()
   h.etat.fiches = [
-    { id: ID_SOCIETE, user_id: 'compte-societe', email: 'contact@exemple.fr', company_name: 'BÂTIMENT EXEMPLE', language: 'fr', kyc_market: 'fr_btp', kyc_status: 'pending' },
-    { id: ID_ARTISAN, user_id: 'compte-artisan', email: 'artisan@exemple.fr', company_name: 'Plomberie Exemple', language: 'fr', kyc_market: 'fr_artisan', kyc_status: 'pending' },
+    { id: ID_SOCIETE, user_id: 'compte-societe', email: 'contact@example.com', company_name: 'BÂTIMENT EXEMPLE', language: 'fr', kyc_market: 'fr_btp', kyc_status: 'pending' },
+    { id: ID_ARTISAN, user_id: 'compte-artisan', email: 'artisan@example.com', company_name: 'Plomberie Exemple', language: 'fr', kyc_market: 'fr_artisan', kyc_status: 'pending' },
   ]
   fetchEmail.mockReset().mockResolvedValue(new Response(JSON.stringify({ success: true }), { status: 200 }))
   vi.stubGlobal('fetch', fetchEmail)
@@ -130,7 +130,7 @@ describe('Décision KYC sur le dossier d’une société BTP française', () => 
     expect(fetchEmail).toHaveBeenCalledTimes(1)
     expect(fetchEmail.mock.calls[0][0]).toBe('https://vitfix.test/api/send-kyc-email')
     expect(corpsEmail()).toEqual({
-      to: 'contact@exemple.fr', name: 'BÂTIMENT EXEMPLE', company: 'BÂTIMENT EXEMPLE', action: 'approve', market: 'fr_btp',
+      to: 'contact@example.com', name: 'BÂTIMENT EXEMPLE', company: 'BÂTIMENT EXEMPLE', action: 'approve', market: 'fr_btp',
     })
   })
 
@@ -149,7 +149,7 @@ describe('Décision KYC sur le dossier d’une société BTP française', () => 
 
     expect(json.email_envoye).toBe(true)
     expect(remis).toHaveLength(1)
-    expect(remis[0]).toMatchObject({ to: 'contact@exemple.fr', subject: 'Votre compte BÂTIMENT EXEMPLE est activé sur Vitfix' })
+    expect(remis[0]).toMatchObject({ to: 'contact@example.com', subject: 'Votre compte BÂTIMENT EXEMPLE est activé sur Vitfix' })
     expect(remis[0].html).toContain('Félicitations BÂTIMENT EXEMPLE')
   })
 
@@ -185,7 +185,7 @@ describe('Décision KYC sur le dossier d’une société BTP française', () => 
     expect(status).toBe(200)
     expect(json).toEqual({ success: true, status: 'approved', email_envoye: true })
     expect(fiche(ID_SOCIETE).kyc_status).toBe('approved')
-    expect(corpsEmail()).toMatchObject({ to: 'contact@exemple.fr', name: 'BÂTIMENT EXEMPLE' })
+    expect(corpsEmail()).toMatchObject({ to: 'contact@example.com', name: 'BÂTIMENT EXEMPLE' })
   })
 })
 
@@ -194,7 +194,7 @@ describe('Décision KYC sur le dossier d’une société BTP portugaise', () => 
 
   beforeEach(() => {
     h.etat.fiches.push({
-      id: ID_SOCIETE_PT, user_id: 'compte-societe-pt', email: 'geral@exemplo.pt', company_name: 'CONSTRUÇÕES EXEMPLO, LDA',
+      id: ID_SOCIETE_PT, user_id: 'compte-societe-pt', email: 'geral@example.com', company_name: 'CONSTRUÇÕES EXEMPLO, LDA',
       language: 'pt', kyc_market: 'pt_btp', kyc_status: 'pending',
     })
   })
@@ -206,7 +206,7 @@ describe('Décision KYC sur le dossier d’une société BTP portugaise', () => 
     expect(json).toEqual({ success: true, status: 'approved', email_envoye: true })
     expect(fiche(ID_SOCIETE_PT)).toMatchObject({ kyc_status: 'approved', kyc_reviewed_by: superAdminAutorise().id })
     expect(corpsEmail()).toEqual({
-      to: 'geral@exemplo.pt',
+      to: 'geral@example.com',
       name: 'CONSTRUÇÕES EXEMPLO, LDA',
       company: 'CONSTRUÇÕES EXEMPLO, LDA',
       action: 'approve',
@@ -229,7 +229,7 @@ describe('Décision KYC sur le dossier d’une société BTP portugaise', () => 
 
     expect(json.email_envoye).toBe(true)
     expect(remis).toHaveLength(1)
-    expect(remis[0]).toMatchObject({ to: 'geral@exemplo.pt', subject: 'Registo não validado — CONSTRUÇÕES EXEMPLO, LDA' })
+    expect(remis[0]).toMatchObject({ to: 'geral@example.com', subject: 'Registo não validado — CONSTRUÇÕES EXEMPLO, LDA' })
     expect(remis[0].html).toContain('<strong>Motivo:</strong> Certidão caducada')
     expect(remis[0].html).not.toMatch(/Bonjour|Motif/)
   })
