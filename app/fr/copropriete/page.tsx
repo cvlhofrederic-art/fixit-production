@@ -210,7 +210,7 @@ export default function FrCoproprieteHubPage() {
       <section className="py-16">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
           <h2 className="font-display text-[clamp(1.5rem,3vw,2rem)] font-bold tracking-tight mb-6 text-center">
-            Copropriétés desservies dans le 13
+            Copropriétés desservies dans le 13 et le 83
           </h2>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {FR_CITIES.map(city => (

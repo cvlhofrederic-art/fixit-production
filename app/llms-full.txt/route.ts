@@ -187,8 +187,8 @@ function buildContent(): string {
   lines.push('- IMPIC pour les titres des entreprises de construction au Portugal (alvara, certificado)')
   lines.push('- Codes officiels : NIPC, NIF, NUTS, INSEE pour les entites legales')
   lines.push('')
-  lines.push('Tous les schema.org JSON-LD utilisent HomeAndConstructionBusiness + LocalBusiness')
-  lines.push('+ FAQPage + BreadcrumbList. Coordonnees geo verifiees, AggregateRating reel.')
+  lines.push('JSON-LD schema.org : BreadcrumbList sur les pages de ville et de service par ville ; FAQPage sur les pages de')
+  lines.push('service sous /fr/services/ et /fr/pres-de-chez-moi/, pas sur les portugaises. Aucun AggregateRating sur ces pages.')
   lines.push('')
 
   // ────────────────────────────────────────────────────────────────────────
