@@ -2498,6 +2498,8 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       expect(await extraits('Pascal Durand', fichier)).toEqual([['Durand', [fichier]]])
       const prenom = 'Durand a payé : dossierPascal.pdf'
       expect(await extraits('Pascal Durand', prenom)).toEqual([['Durand', [prenom]], ['Pascal', [prenom]]])
+      // Pas l'endroit d'un autre mot qui commence pareil.
+      expect(await extraits('Paul Blanc', 'Paulette trouve le mur blanc trop sale. Voir aussi dossierPaul.pdf en pièce jointe.')).toContainEqual(['Paul', ['trop sale. Voir aussi dossierPaul.pdf en pièce jointe.']])
     })
 
     it('sans fenêtre, le refus cite le mot qui bloque, à son endroit, pas celui qui n’aurait eu qu’une ligne', async () => {
@@ -2507,6 +2509,39 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       espionnerFetch()
       const erreur = (await echec(posterIA('agent', { agent: 'lea', message: 'Pascal a rappelé ?', historique: [{ role: 'user', content: 'Durand doit 300 €.' }] }))) as ErreurPreparationLocale
       expect([erreur.origine, erreur.motsEnCause]).toEqual(['conversation', ['Durand']])
+    })
+
+    // Dernière relecture (26/12/2026) : la ligne d'un mot écrit en morceaux était montrée, puis sa réponse ignorée.
+    it.each(['Ro-se', 'R-o-s-e', 'RO-SE', 'Ro/se', 'Ro_se', 'Ro%20se'])('prénom courant écrit en morceaux, « %s », tranché « C’est un nom » : il ne part plus tel quel, ni au tour suivant', async (ecrit) => {
+      const memoire = new Map<string, ChoixNom>()
+      const message = `${ecrit} a rappelé pour le petit mur.`
+      expect(await demander(['Rose Petit'], message, { petit: 'ordinaire', [ecrit]: 'nom' }, { memoire })).toMatchObject({ parti: 'Copropriétaire 1 a rappelé pour le petit mur.', retabli: 'Rose Petit a rappelé pour le petit mur.' })
+      const historique = [{ role: 'user', content: message }]
+      expect(await demander(['Rose Petit'], `${ecrit} doit 300 €.`, 'nom', { memoire, autres: { historique } })).toMatchObject({ lignes: null, parti: 'Copropriétaire 1 doit 300 €.' })
+    })
+
+    it.each([
+      [['Rose Petit'], 'Ro&shy;se a rappelé pour le petit mur.', ['petit']],
+      [['Paul Fils - LOT 12'], 'Le dossier de Paul. dossierFils.pdf a rappelé.', ['Paul']],
+      [['Paul Fils - LOT 12'], 'Le dossier de Paul. F&shy;ils a rappelé.', ['Paul']],
+      [['Paul Fils - LOT 12'], 'Le dossier de Paul. F&#105;ls a rappelé.', ['Paul']],
+    ] as ReadonlyArray<readonly [readonly string[], string, readonly string[]]>)('%j, « %s » : mot encodé ou collé tranché « C’est un nom », l’envoi est refusé', async (noms, message, ordinaires) => {
+      const { lignes, parti } = await demander(noms, message, (ecrit) => (ordinaires.includes(ecrit) ? 'ordinaire' : 'nom'))
+      expect(lignes?.length).toBeGreaterThan(1)
+      expect(parti).toBe('refusé')
+    })
+
+    it.each([
+      ['M. et Mme Pascal Durand', 'Prévenir Durand et le conseil.', { Durand: 'nom' }, 'Prévenir Copropriétaire 1 et le conseil.'],
+      ['M. et Mme Pascal Durand', 'Pascal a rappelé. Prévenir Durand et le conseil.', { Durand: 'nom', Pascal: 'nom' }, 'Copropriétaire 1 a rappelé. Prévenir Copropriétaire 1 et le conseil.'],
+      ['M. ou Mme Pascal Durand', 'Prévenir Durand ou le conseil.', { Durand: 'nom' }, 'Prévenir Copropriétaire 1 ou le conseil.'],
+      ['Mme et M. Jean Petit', 'Le petit et le grand hall sont sales.', { petit: 'ordinaire' }, 'Le petit et le grand hall sont sales.'],
+      ['M. et Mme Paul Blanc', 'Peindre le mur en blanc et gris, Paul est d’accord.', { blanc: 'ordinaire', Paul: 'nom' }, 'Peindre le mur en blanc et gris, Copropriétaire 1 est d’accord.'],
+      // « Ou » reste un nom de famille derrière une seule civilité.
+      ['M. Ou Pascal', 'Ou Pascal a rappelé.', { 'Ou Pascal': 'nom' }, 'Copropriétaire 1 a rappelé.'],
+    ] as ReadonlyArray<readonly [string, string, Record<string, ChoixNom>, string]>)('« et », « ou » de la civilité d’un couple ne sont pas un nom : « %s », « %s »', async (nom, message, reponses, attendu) => {
+      const { lignes, parti } = await demander([nom], message, reponses)
+      expect({ lignes: lignes?.toSorted(), parti }).toEqual({ lignes: Object.keys(reponses).toSorted(), parti: attendu })
     })
 
     it('reprise des contrôles : un mot du nom lui-même déjà tranché « Mot ordinaire » — refus sans fenêtre, jamais une fenêtre sans issue', async () => {

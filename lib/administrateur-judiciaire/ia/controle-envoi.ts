@@ -1031,9 +1031,14 @@ function construire(repertoire: RepertoireNoms): Index {
     // Suites : deux mots pleins du nom ; si le nom n'en a qu'un, ce mot et chacun de ses autres mots (« Anne Le »).
     // S'il en a plusieurs : pour une personne, chacun avec le mot neutre qui peut être son nom de famille (« Pierre Le »
     // de « Jean-Pierre Le ») ; pour une société ou un libellé, chacun avec ses mots de métier (« Hall Propreté »).
+    // « et », « ou » entre deux civilités (« M. et Mme Durand ») ne sont pas du nom : « Prévenir Durand et le conseil »
+    // n'en cite pas deux mots. « Ou » de « M. Ou Pascal », ou écrit une seconde fois, en est un.
+    const tous = motsDe(nom)
+    const conjonctions = tous.filter((mot, i) => (mot === 'et' || mot === 'ou') && TITRES_LUS.has(tous[i - 1]) && TITRES_LUS.has(tous[i + 1]))
+    const duNom = ({ mot }: MotEcrit) => !conjonctions.includes(mot) || tous.filter((autre) => autre === mot).length > 1
     let voisins: MotEcrit[]
-    if (pleins.length === 1) voisins = mots.filter(({ mot }) => mot.length >= 2)
-    else if (personne) voisins = [...pleins, ...nomsDeFamilleNeutres(ecrits, poids)]
+    if (pleins.length === 1) voisins = mots.filter((ecrit) => ecrit.mot.length >= 2 && duNom(ecrit))
+    else if (personne) voisins = [...pleins, ...nomsDeFamilleNeutres(ecrits.filter(duNom), poids)]
     else voisins = [...pleins, ...mots.filter(({ mot }) => poids(mot) === 'métier')]
     for (const a of pleins) {
       for (const b of voisins) {
@@ -1043,7 +1048,7 @@ function construire(repertoire: RepertoireNoms): Index {
       }
     }
     if (!personne) continue
-    const neutres = nomDeFamilleFaitDeNeutres(ecrits, poids)
+    const neutres = nomDeFamilleFaitDeNeutres(ecrits.filter(duNom), poids)
     for (let i = 1; i < neutres.length; i++) index.suitesNeutres.set(`${neutres[i - 1].mot} ${neutres[i].mot}`, `${neutres[i - 1].affiche} ${neutres[i].affiche}`)
   }
   for (const protege of source.proteges) {
@@ -1575,6 +1580,13 @@ export function fichesDuNeutre(repertoire: RepertoireNoms, ecrit: string): strin
   const index = indexDe(repertoire)
   const formes = [motsDe(ecrit).join(''), ecrit.toLowerCase()]
   return [...new Set(index.nomsEnregistres.filter((_nom, numero) => formes.some((forme) => index.neutres[numero].has(forme))))]
+}
+
+/** Mot d'un nom de la base écrit en morceaux dans `ecrit` (« Ro-se », « R-o-s-e » → « rose ») ; aucun pour deux mots (« Durand, Pascal »). */
+export function motEnMorceaux(repertoire: RepertoireNoms, ecrit: string): string | undefined {
+  const { mots } = indexDe(repertoire)
+  const recolle = motsDe(ecrit).join('')
+  return mots.has(recolle) || (recolle.endsWith('s') && mots.has(recolle.slice(0, -1))) ? recolle : undefined
 }
 
 /** Rôle d'un pseudonyme posé par le remplacement (« Copropriétaire 1 »), tel que le contrôle le lit, suivi de son numéro. */
