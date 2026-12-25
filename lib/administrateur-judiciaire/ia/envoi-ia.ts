@@ -46,7 +46,7 @@
  * de famille (fiche « Prénom Nom » ; sinon il bloque), un nom collé en minuscules à un mot étranger, un nom absent de la
  * base et cité sans civilité.
  */
-import { bloque, extraitAutour, fichesDuNeutre, motsDesSuites, motsEnCause, motsLisibles, neutresDesFiches, neutresLisibles, textesLus as lecturesDe, type MotEnCause, type OptionsControle } from '@/lib/administrateur-judiciaire/ia/controle-envoi'
+import { bloque, extraitAutour, fichesDuNeutre, motsDe, motsDesSuites, motsEnCause, motsLisibles, neutresDesFiches, neutresLisibles, textesLus as lecturesDe, type MotEnCause, type OptionsControle } from '@/lib/administrateur-judiciaire/ia/controle-envoi'
 import { lireNomsConnus } from '@/lib/administrateur-judiciaire/db/noms-connus'
 import {
   completerRepertoire,
@@ -466,6 +466,11 @@ function textesDuCorps(ecrit: string): string[] {
  */
 function doutesDe(ecrit: string, signales: readonly Signale[]): { doutes: Doute[]; rattachees: Map<string, string[]> } {
   const textes = textesDuCorps(ecrit)
+  /** Extrait du contrôle ; réduit au mot (`lisiblesDans`), la phrase autour de ce mot collé (« dossierPascal.pdf »). */
+  const extraitDe = ({ ecrit: graphie, extrait }: Signale): string => {
+    const texte = extrait === graphie ? textes.find((candidat) => candidat.includes(graphie)) : undefined
+    return texte === undefined ? extrait : extraitAutour(texte, texte.indexOf(graphie), texte.indexOf(graphie) + graphie.length)
+  }
   const parGraphie = new Map<string, Signale[]>()
   for (const origine of ORDRE_DES_ORIGINES) {
     for (const signale of signales) if (signale.origine === origine) parGraphie.set(signale.ecrit, [...(parGraphie.get(signale.ecrit) ?? []), signale])
@@ -484,7 +489,7 @@ function doutesDe(ecrit: string, signales: readonly Signale[]): { doutes: Doute[
       // « Le » de « Le Goff a payé. Le lot 12… » se montre à ses autres endroits : « Le Goff » a sa propre ligne.
       const ailleurs = partout.filter((endroit) => !gardees.some((autre) => autre.graphie !== graphie && autre.ici.some((large) => contient(large, endroit))))
       const ici = ailleurs.length > 0 ? ailleurs : partout
-      const vus = ici.length > 0 ? ici.map(([rang, debut, fin]) => extraitAutour(textes[rang], debut, fin)) : lus.map(({ extrait }) => extrait)
+      const vus = ici.length > 0 ? ici.map(([rang, debut, fin]) => extraitAutour(textes[rang], debut, fin)) : lus.map(extraitDe)
       const extraits = [...new Set(vus)].slice(0, EXTRAITS_MAX)
       const [rang, debut, fin] = ici[0] ?? [0, 0, 0]
       const affiche = ici.length > 0 && textes[rang].slice(debut, fin) !== graphie ? textes[rang].slice(debut, fin) : undefined
@@ -602,7 +607,8 @@ interface Refus {
  * - un nom complet lisible, ou une ligne déjà tranchée encore signalée (« C'est un nom » impossible à récrire à sa place,
  *   C5 ; deux mots d'un même nom tranchés « mot ordinaire », C3) ;
  * - un mot plein d'un nom tranché « C'est un nom », dans la fenêtre ou plus tôt, encore lisible dans une chaîne postée
- *   (`motsRestes` : « Copropriétaire 1， Jean », « Personne 1, épouse Le Galloudec ») ;
+ *   (`motsRestes` : « Copropriétaire 1， Jean », « Personne 1, épouse Le Galloudec »), quand une suite est signalée ou que
+ *   ce mot est déjà tranché ; sinon il a sa ligne ;
  * - des réponses contraires au même endroit (`reponsesContraires`) ;
  * - un passage signalé qui coupe une parenthèse, un crochet, des chevrons ou des guillemets (« Martin (Anne Sophie » de
  *   « Martin (Anne Sophie) ») : récrit, il laissait un signe seul dans le texte envoyé et dans la réponse.
@@ -623,22 +629,38 @@ function essayer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms,
     return formes.length > 0 ? passer(corps, repertoireBase, nomsEcran, formes, admis) : essai
   }
   const final = selon(choix)
-  const restes = motsRestes(essai, final, tranchees)
-  // « Le » récrit à son tour peut désigner une autre fiche : jusqu'à ce qu'il ne reste aucun mot neutre de plus.
+  // Relecture de la page de validation (25/12/2026) : « Pascal », prénom courant qui ne bloque pas, resté lisible à côté de
+  // « Durand » tranché « C'est un nom », a sa ligne au lieu de faire refuser l'envoi. Pas un mot du nom d'une suite
+  // tranchée (« DUFFOUR, Jean », puis « Jean Moulin ») : les deux pseudonymes se fondraient. Le refus reste, sauf « Jean »
+  // déjà gardé « C'est un nom ».
+  const suites = essai.signales.filter(({ regle }) => regle === 'suite').map(({ ecrit }) => ecrit)
+  const desSuites = (passage: Passage, reponses: ChoixNoms) =>
+    new Set(motsRestes(essai, passage, new Set(suites.filter((ecrit) => reponses.get(ecrit) === 'nom')), admis, new Map()).map(({ ecrit }) => ecrit))
+  const retenus = desSuites(final, choix)
+  const restes = motsRestes(essai, final, tranchees, admis, choix).filter(({ ecrit }) => retenus.has(ecrit) || choix.has(ecrit))
+  // « Le » récrit à son tour peut désigner une autre fiche : jusqu'à ce qu'il ne reste aucun mot de plus.
   const partout = new Map(choix)
-  const neutres: Signale[] = []
+  const ajoutes: Signale[] = []
   let nouveaux: readonly Signale[] = final.signales
   do {
     for (const { ecrit } of nouveaux) partout.set(ecrit, 'nom')
-    nouveaux = neutresRestes(nouveaux.length > 0 ? selon(partout) : final, partout, admis).filter(({ ecrit }) => !neutres.some((neutre) => neutre.ecrit === ecrit))
-    neutres.push(...nouveaux)
+    const passage = nouveaux.length > 0 ? selon(partout) : final
+    const nommees = new Set(essai.signales.filter(({ ecrit }) => partout.get(ecrit) === 'nom').map(({ ecrit }) => ecrit))
+    // Un mot déjà tranché n'a pas de nouvelle ligne : « Petit » ordinaire ne fait pas refuser « petits », pas encore
+    // demandé. Ni celui qui en a une (« Durand » de « dossierDurand.pdf »).
+    const connus = new Set([...choix.keys(), ...final.signales.map(({ ecrit }) => ecrit), ...desSuites(passage, partout)])
+    const autres = motsRestes(essai, passage, nommees, admis, partout).filter(({ ecrit }) => !connus.has(ecrit))
+    nouveaux = [...autres, ...neutresRestes(passage, partout, admis)].filter(({ ecrit }) => !ajoutes.some((ajoute) => ajoute.ecrit === ecrit))
+    ajoutes.push(...nouveaux)
   } while (nouveaux.length > 0)
-  const signales = [...restes, ...final.signales, ...neutres]
+  const signales = [...restes, ...final.signales, ...ajoutes]
   if (!final.resteUnNom && signales.length === 0) return { corps: final.corps, retablir: final.retablir }
+  // Le refus cite les mots qui bloquent ; ceux qui n'auraient eu qu'une ligne, seulement s'il n'y en a pas d'autre.
+  const enCause = restes.length + final.signales.length > 0 ? [...restes, ...final.signales] : ajoutes
   // « Martin » déjà tranché ne refuse pas « Paul Martin (locataire) », qui le couvre et a sa ligne.
   const lignes = doutesDe(final.corps, signales)
-  if (final.resteUnNom || restes.length > 0 || lignes.doutes.some(({ ecrit }) => choix.has(ecrit))) return { refus: refusDe(signales), signalees: new Set(signales.map(({ ecrit }) => ecrit)) }
-  return { ...lignes, refus: refusDe(signales) }
+  if (final.resteUnNom || restes.length > 0 || lignes.doutes.some(({ ecrit }) => choix.has(ecrit))) return { refus: refusDe(enCause), signalees: new Set(signales.map(({ ecrit }) => ecrit)) }
+  return { ...lignes, refus: refusDe(enCause) }
 }
 
 /**
@@ -661,24 +683,50 @@ function avecSuitesTranchees({ corps, signales }: Passage, choix: ChoixNoms): Ch
   return new Map([...choix, ...couverts.map((ecrit): [string, ChoixNom] => [ecrit, 'nom'])])
 }
 
+/** Graphie d'un seul mot, sans signe ni espace. */
+const UN_SEUL_MOT = /^[\p{L}\p{M}]+$/u
+
+/**
+ * Mots seuls tranchés « C'est un nom » que le contrôle ne signale pas d'eux-mêmes (« Pascal » à côté de « Durand »), hors
+ * mots de R1, avec leurs formes repliées. Seulement ceux qui se lisent dans ce corps hors d'un nom protégé : « Moulin »,
+ * gardé dans la discussion, ne récrit pas « la copropriété Jean Moulin ».
+ */
+function motsSeuls(essai: Passage, choix: ChoixNoms): Map<string, string[]> {
+  const { repertoire, signales } = essai
+  const signalees = new Set(signales.map(({ ecrit }) => ecrit))
+  const candidats = [...choix].filter(([ecrit, choisi]) => choisi === 'nom' && UN_SEUL_MOT.test(ecrit) && !signalees.has(ecrit) && fichesDuNeutre(repertoire, ecrit).length === 0)
+  if (candidats.length === 0) return new Map()
+  const formes = candidats.map(([ecrit]): [string, string[]] => [ecrit, motsDe(ecrit)])
+  const mots = { pleins: new Set(formes.flatMap(([, siennes]) => siennes)), neutres: new Set<string>() }
+  const lus = new Set(lisiblesDans(essai, (partie) => motsLisibles(repertoire, partie, mots, { clesDuCode: CLES_DU_CODE })).flatMap(({ ecrit }) => motsDe(ecrit)))
+  return new Map(formes.filter(([, siennes]) => siennes.some((mot) => lus.has(mot))))
+}
+
 /**
  * Graphies à récrire (second passage) : les passages signalés et les mots de R1 tranchés « C'est un nom ». Les autres,
  * tranchés « Mot ordinaire » ou pas encore tranchés, sont rendus sans aucun nom : ils restent tels quels, même autour
- * d'un mot de R1 récrit ailleurs (S4). Aucune si rien n'est à récrire. Une suite tranchée « C'est un nom » qui n'est plus
- * signalée (« Garnier, lot », « lot » ordinaire) n'est pas gardée telle quelle : « Garnier » s'y récrit.
+ * d'un mot de R1 récrit ailleurs (S4). Un mot seul tranché « C'est un nom » que le contrôle ne signale pas de lui-même
+ * (« Pascal » à côté de « Durand ») est récrit comme le mot après une civilité. Aucune si rien n'est à récrire. Une
+ * suite tranchée « C'est un nom » qui n'est plus signalée (« Garnier, lot », « lot » ordinaire) n'est pas gardée telle
+ * quelle : « Garnier » s'y récrit.
  */
-function formesChoisies({ repertoire, signales }: Passage, choix: ChoixNoms): NonNullable<OptionsPseudonymes['formesChoisies']> {
+function formesChoisies(essai: Passage, choix: ChoixNoms): NonNullable<OptionsPseudonymes['formesChoisies']> {
   // Reprise n° 4 du contrôle adverse : une graphie portée par plusieurs signalements est récrite selon celui qui désigne
   // ses noms (`noms`), « aucun nom » d'abord (le premier, « Martin Anne » de « Martin, Anne-Sophie », posait le
   // pseudonyme d'« Anne Martin »).
-  const rang = ({ noms }: { noms?: readonly string[] }) => (noms === undefined ? 2 : Number(noms.length > 0))
+  const rang = ({ noms }: { ecrit: string; noms?: readonly string[] }) => (noms === undefined ? 2 : Number(noms.length > 0))
+  const { repertoire, signales } = essai
   const lues = new Set(signales.map(({ ecrit }) => ecrit))
+  const seuls = motsSeuls(essai, choix)
   const formes = [
     ...signales.map(({ ecrit, mot, noms }) => (choix.get(ecrit) === 'nom' ? { ecrit, mot, ...(noms ? { noms } : {}) } : { ecrit, mot, noms: [] })),
     ...[...choix]
       .filter(([ecrit]) => !lues.has(ecrit))
-      .map(([ecrit, choisi]) => ({ ecrit, mot: ecrit, noms: choisi === 'nom' ? fichesDuNeutre(repertoire, ecrit) : [] }))
-      .filter(({ ecrit, noms }) => noms.length > 0 || choix.get(ecrit) === 'ordinaire'),
+      .flatMap(([ecrit, choisi]) => {
+        const noms = choisi === 'nom' ? fichesDuNeutre(repertoire, ecrit) : []
+        if (choisi === 'ordinaire' || noms.length > 0) return [{ ecrit, mot: ecrit, noms }]
+        return seuls.has(ecrit) ? [{ ecrit, mot: ecrit }] : []
+      }),
   ].sort((a, b) => rang(a) - rang(b))
   return formes.some((forme) => rang(forme) > 0) ? formes : []
 }
@@ -743,13 +791,19 @@ interface Passage {
  * (`tranchees`), restés lisibles après le remplacement. Reprise n° 3 du contrôle adverse : la graphie d'un mot seul ou
  * collé compte comme celle d'une suite (R2, R3) ; ces mots sont cherchés dans toutes les chaînes du corps posté, pas
  * seulement dans celle où la graphie était écrite (R3 : « Présente : Personne 1 », puis « Le Galloudec vote contre »).
- * Rendus comme des mots qui bloquent.
+ * Rendus comme des mots qui bloquent. Relecture de la page de validation (25/12/2026) : sauf une graphie tout en
+ * minuscules que la personne a tranchée « Mot ordinaire » (`ordinaires`), « blanc » de « Blanc a rappelé : peut-on
+ * repeindre le mur en blanc ? » ; avec une majuscule (« KERVALIEC, Ondine, puis Ondine »), l'envoi reste refusé. Un mot de
+ * `motsSeuls` (`choix`) est cherché aussi, lui seul et pas le reste du nom : « Paul » à côté de
+ * « blanc » ordinaire partait en clair dans « dossierPaul.pdf » (C5).
  */
-function motsRestes(avant: Passage, apres: Passage, tranchees: ReadonlySet<string>): Signale[] {
-  if (tranchees.size === 0) return []
-  const mots = motsDesSuites(avant.repertoire, champsLus(avant.corps).map(([, partie]) => partie), tranchees, { clesDuCode: CLES_DU_CODE, citees: avant.citees })
+function motsRestes(avant: Passage, apres: Passage, tranchees: ReadonlySet<string>, ordinaires: ReadonlySet<string>, choix: ChoixNoms): Signale[] {
+  const seuls = [...motsSeuls(avant, choix).values()].flat()
+  if (tranchees.size === 0 && seuls.length === 0) return []
+  const { pleins, neutres } = motsDesSuites(avant.repertoire, champsLus(avant.corps).map(([, partie]) => partie), tranchees, { clesDuCode: CLES_DU_CODE, citees: avant.citees })
+  const mots = { pleins: new Set([...pleins, ...seuls]), neutres }
   // Un mot dans un passage que le contrôle final signale n'est pas rendu deux fois : ce passage a sa ligne, ou fait refuser l'envoi.
-  const admis = new Set(apres.signales.map(({ ecrit }) => ecrit))
+  const admis = new Set([...apres.signales.map(({ ecrit }) => ecrit), ...[...ordinaires].filter((ecrit) => ecrit === ecrit.toLowerCase())])
   return lisiblesDans(apres, (partie) => motsLisibles(apres.repertoire, partie, mots, { clesDuCode: CLES_DU_CODE, admis }))
 }
 

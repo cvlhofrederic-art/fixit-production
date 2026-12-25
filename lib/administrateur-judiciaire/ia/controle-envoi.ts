@@ -773,7 +773,8 @@ function nomsDeFamilleNeutres(ecrits: readonly MotEcrit[], poids: (mot: string) 
  * « LOT » de « Paul Martin - LOT 12 », « usufruitier » de « Erwan Legoff usufruitier », « FILLE » de « LANVAUX GWENDAL
  * ET SA FILLE » ; pas « Majeur » de « Jean-Louis Majeur », ni « Mineur » de « Jean-Martin Mineur », ni « Lot » de
  * « Gwendal Yann Lot ». Dans tous les autres cas, elle compte comme un mot du nom : écrite aussi dans le texte, « Mot
- * ordinaire » fait refuser l'envoi (« Jean-Louis Martin - LOT 12 », « Paul Legoff LOT 12 »). Jamais pour une source
+ * ordinaire » fait refuser l'envoi (« Jean-Louis Martin - LOT 12 », « Paul Legoff LOT 12 »), sauf tout en minuscules
+ * (relecture du 25/12/2026). Jamais pour une source
  * « nom complet seulement » (payeur d'un relevé : « MME LOT ANNE SOPHIE ») ni pour une société : l'appelant ne la
  * demande pas.
  */
@@ -1511,7 +1512,8 @@ export interface MotsDUnNom {
  * l'une des graphies `ecrits` (« Duffour, Jean » → « jean », « duffour » ; « Anne Sophie » d'un payeur → « anne »,
  * « sophie », « galloudec »). L'envoi les cherche ensuite dans le texte remplacé (`motsLisibles`). Reprise n° 2 du
  * contrôle adverse (M1) : les mentions et fonctions d'une fiche en sont (« Grenier », « Bureau », « Juge » sont aussi des
- * noms de famille ; « lot », « syndic » alors cités ailleurs font refuser l'envoi) ; le nom de famille neutre aussi
+ * noms de famille ; « Lot », « Syndic » alors cités ailleurs font refuser l'envoi, sauf écrits tout en minuscules et
+ * tranchés « Mot ordinaire », relecture du 25/12/2026) ; le nom de famille neutre aussi
  * (« Lê » de « Minh Lê », « Le Du »). Reprise n° 3 du contrôle adverse : de même pour les noms d'un mot seul ou collé
  * signalé sous l'une des graphies `ecrits` (« Minh », « MINHLÊ », « SOPHIELE ») : « Copropriétaire 1, épouse Lê » (R2),
  * « ANNE Personne 1 GALLOUDEC » (R3) partaient. R4 : une mention écrite à la place d'une mention dans une fiche de

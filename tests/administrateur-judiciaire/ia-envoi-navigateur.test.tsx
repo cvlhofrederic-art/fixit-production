@@ -1907,9 +1907,9 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
     expect(fenetres).toBe(40)
   })
 
-  // Le coût de la même décision, écrit : après un prénom composé, ou sans tiret devant « LOT », la mention de lot compte
-  // aussi comme un mot du nom ; « Mot ordinaire » sur « lot » fait refuser l'envoi. « Paul Martin - LOT 12 » part (R4).
-  it('décision du 25/12/2026 : coût accepté — « Jean-Louis Martin - LOT 12 » et « Paul Legoff LOT 12 » : le mot « lot » tranché « Mot ordinaire » fait refuser l’envoi', async () => {
+  // Après un prénom composé, ou sans tiret devant « LOT », la mention de lot compte aussi comme un mot du nom ; « Mot
+  // ordinaire » sur « lot » faisait refuser l'envoi, jusqu'à la relecture de la page de validation (25/12/2026).
+  it('décision du 25/12/2026 : « Jean-Louis Martin - LOT 12 » et « Paul Legoff LOT 12 » : le mot « lot » tranché « Mot ordinaire » laisse partir l’envoi', async () => {
     await coproprietaire('cp14', 'Jean-Louis Martin - LOT 12')
     await coproprietaire('cp15', 'Paul Legoff LOT 12')
     await coproprietaire('cp16', 'Yann Kerbrat - LOT 12')
@@ -1922,7 +1922,7 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       const erreur = await echec(posterIA('agent', { agent: 'lea', message: `${qui} a appelé pour le lot 12.` }, { confirmer }))
       issues.push(`${qui} : ${appels.length > avant ? String(appels.at(-1)?.corps.message) : erreur instanceof ErreurPreparationLocale ? 'refusé' : String(erreur)}`)
     }
-    expect(issues).toEqual(['MARTIN, Jean-Louis : refusé', 'LEGOFF, Paul : refusé', 'KERBRAT, Yann : Copropriétaire 1 a appelé pour le lot 12.'])
+    expect(issues).toEqual(['MARTIN, Jean-Louis', 'LEGOFF, Paul', 'KERBRAT, Yann'].map((qui) => `${qui} : Copropriétaire 1 a appelé pour le lot 12.`))
   })
 
   // Décision du 25/12/2026 : un passage signalé qui coupe une paire de signes (« Martin (Anne Sophie » de « Martin (Anne
@@ -2369,6 +2369,144 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
         // Le nom cité seul, hors de la suite, garde sa question : la réponse donnée pour la suite ne vaut que pour elle.
         expect(await tour(`${court} a-t-il payé ?`)).toMatchObject({ lignes: [court], parti: 'Copropriétaire 1 a-t-il payé ?' })
       }
+    })
+
+    // Relecture de la page de validation : le même mot est un nom, puis un adjectif. Les deux réponses justes faisaient
+    // refuser l'envoi. En minuscules, « Mot ordinaire » est suivi ; avec une majuscule, le refus reste (M-A).
+    it.each([
+      ['Paul Blanc', 'Blanc a rappelé : peut-on repeindre le mur en blanc ?', { Blanc: 'nom', blanc: 'ordinaire' }, 'Copropriétaire 1 a rappelé : peut-on repeindre le mur en blanc ?'],
+      ['Yann Kerbrat', 'Kerbrat a payé. KERBRAT est à jour.', { Kerbrat: 'nom', KERBRAT: 'ordinaire' }, 'refusé'],
+      // Forme encodée : la ligne montrée s'y lit « petit », la réponse vaut pour elle.
+      ['Rose Petit', 'Petit a payé. Le pe&shy;tit mur est abîmé.', { Petit: 'nom', petit: 'ordinaire' }, 'Copropriétaire 1 a payé. Le pe&shy;tit mur est abîmé.'],
+    ] as ReadonlyArray<readonly [string, string, Record<string, ChoixNom>, string]>)('même mot, nom puis mot ordinaire en minuscules : « %s », « %s », réponses %j → « %s »', async (nom, message, reponses, attendu) => {
+      for (const ctx of [true, false]) expect(await demander([nom], message, reponses, { ctx })).toMatchObject({ lignes: Object.keys(reponses), parti: attendu })
+    })
+
+    it('même mot, nom à un tour et mot ordinaire en minuscules à l’autre : la discussion continue dans les deux ordres', async () => {
+      const [dette, mur] = ['Petit doit combien ?', 'Le petit mur est abîmé.']
+      for (const [premier, second] of [[dette, mur], [mur, dette]]) {
+        const memoire = new Map<string, ChoixNom>()
+        const historique = [{ role: 'user', content: premier }, { role: 'assistant', content: 'Bien noté.' }]
+        const tour = (message: string, autres = {}) => demander(['Rose Petit'], message, { Petit: 'nom', petit: 'ordinaire' }, { memoire, autres })
+        const parti = (message: string) => (message === dette ? 'Copropriétaire 1 doit combien ?' : mur)
+        expect(await tour(premier)).toMatchObject({ parti: parti(premier) })
+        expect(await tour(second, { historique })).toMatchObject({ parti: parti(second) })
+        expect(await tour('Et le petit local ?', { historique })).toMatchObject({ lignes: null, parti: 'Et le petit local ?' })
+      }
+    })
+
+    // Le même mot sous une autre graphie, demandée pour la première fois : ce qui est déjà tranché « Mot ordinaire » avec
+    // une majuscule ne fait pas refuser l'envoi avant la question.
+    it.each([
+      ['Rose Petit', ['Petit local à nettoyer.', 'Les petits murs aussi.'], [['Petit'], ['petits']]],
+      ['Paul Blanc', ['Le mur blanc.', 'Blanc cassé pour le hall.', 'Les volets blancs aussi.'], [['blanc'], ['Blanc'], ['blancs']]],
+    ] as ReadonlyArray<readonly [string, readonly string[], readonly string[][]]>)('« %s », le même mot ordinaire sous plusieurs graphies, un tour chacune : %j — une question par graphie, jamais un refus', async (nom, tours, lignes) => {
+      const memoire = new Map<string, ChoixNom>()
+      const historique: Array<{ role: string; content: string }> = []
+      for (const [rang, message] of tours.entries()) {
+        expect(await demander([nom], message, 'ordinaire', { memoire, autres: { historique: [...historique] } })).toMatchObject({ lignes: lignes[rang], parti: message })
+        historique.push({ role: 'user', content: message }, { role: 'assistant', content: 'Bien noté.' })
+      }
+    })
+
+    // Même relecture : un prénom courant ne fait pas ouvrir la fenêtre ; cité à côté du nom de famille tranché « C'est un
+    // nom », il faisait refuser l'envoi après la seule réponse juste. Il a sa ligne, dans la même fenêtre.
+    it.each([
+      [['Pascal Durand'], 'Pascal a rappelé. Durand doit 300 €.', { Durand: 'nom', Pascal: 'nom' }, 'Copropriétaire 1 a rappelé. Copropriétaire 1 doit 300 €.'],
+      [['Pascal Durand', 'Pascal Kerbrat'], 'Pascal a rappelé. Durand doit 300 €.', { Durand: 'nom', Pascal: 'nom' }, 'Copropriétaire 1 ou Copropriétaire 2 a rappelé. Copropriétaire 1 doit 300 €.'],
+      [['Jean Durand'], 'Durand a trouvé un jean à la cave.', { Durand: 'nom', jean: 'ordinaire' }, 'Copropriétaire 1 a trouvé un jean à la cave.'],
+      [['Pascal Durand'], 'Pascal a rappelé. Durand doit 300 €.', { Durand: 'ordinaire', Pascal: 'ordinaire' }, 'Pascal a rappelé. Durand doit 300 €.'],
+      // M-A : avec une majuscule, « Mot ordinaire » à côté du nom remplacé reste refusé.
+      [['Pascal Durand'], 'Pascal a rappelé. Durand doit 300 €.', { Durand: 'nom', Pascal: 'ordinaire' }, 'refusé'],
+    ] as ReadonlyArray<readonly [readonly string[], string, Record<string, ChoixNom>, string]>)('prénom courant et nom de famille cités séparément : %j, « %s », réponses %j → « %s »', async (noms, message, reponses, attendu) => {
+      for (const ctx of [true, false]) expect(await demander(noms, message, reponses, { ctx })).toMatchObject({ lignes: Object.keys(reponses), parti: attendu })
+    })
+
+    it('prénom courant cité seul à un tour, nom de famille au suivant : la discussion continue, sans seconde question', async () => {
+      const memoire = new Map<string, ChoixNom>()
+      const historique: Array<{ role: string; content: string }> = []
+      const tour = async (message: string) => {
+        const issue = await demander(['Pascal Durand'], message, 'nom', { memoire, autres: { historique: [...historique] } })
+        historique.push({ role: 'user', content: message }, { role: 'assistant', content: 'Bien noté.' })
+        return issue
+      }
+      expect(await tour('Pascal a rappelé.')).toMatchObject({ lignes: null, parti: 'Pascal a rappelé.' })
+      expect(await tour('Durand doit combien ?')).toMatchObject({ lignes: ['Durand', 'Pascal'], parti: 'Copropriétaire 1 doit combien ?' })
+      expect(await tour('Et Pascal ?')).toMatchObject({ lignes: null, parti: 'Et Copropriétaire 1 ?' })
+      // Nom de famille gardé d'un tour précédent, prénom jamais demandé : une ligne, pas un refus.
+      expect(await demander(['Pascal Durand'], 'Durand a payé, Pascal aussi.', 'nom', { memoire: new Map([['Durand', 'nom']]) })).toMatchObject({ lignes: ['Pascal'], parti: 'Copropriétaire 1 a payé, Copropriétaire 1 aussi.' })
+    })
+
+    // Contrôle du 25/12/2026 : « Paul », qui n'ouvre pas la fenêtre seul, tranché « C'est un nom » à côté de « blanc » ordinaire,
+    // partait en clair sous une forme qui ne se récrit pas (C5).
+    it.each([
+      ['Repeindre le mur en blanc. Voir dossierPaul.pdf.', { blanc: 'ordinaire', Paul: 'nom' }, 'refusé'],
+      ['Le mur blanc est sale. Pa&shy;ul confirme.', { blanc: 'ordinaire', Paul: 'nom' }, 'refusé'],
+      ['Repeindre le mur en blanc. Voir dossierPaul.pdf.', { blanc: 'ordinaire', Paul: 'ordinaire' }, 'Repeindre le mur en blanc. Voir dossierPaul.pdf.'],
+      ['Blanc cassé pour le hall. Paul confirme.', { Blanc: 'ordinaire', Paul: 'nom' }, 'Blanc cassé pour le hall. Copropriétaire 1 confirme.'],
+    ] as ReadonlyArray<readonly [string, Record<string, ChoixNom>, string]>)('prénom courant tranché « C’est un nom », nom de famille ordinaire : « %s », réponses %j → « %s »', async (message, reponses, attendu) => {
+      for (const ctx of [true, false]) expect(await demander(['Paul Blanc'], message, reponses, { ctx })).toMatchObject({ lignes: Object.keys(reponses), parti: attendu })
+    })
+
+    it('prénom courant gardé « C’est un nom » : une autre graphie a sa ligne au tour suivant, une forme collée fait refuser l’envoi', async () => {
+      const memoire = new Map<string, ChoixNom>([['blanc', 'ordinaire'], ['Paul', 'nom']])
+      const historique = [{ role: 'user', content: 'Le mur blanc est sale. Demander l’avis de Paul.' }, { role: 'assistant', content: 'Bien noté.' }]
+      expect(await demander(['Paul Blanc'], 'Paul a répondu. PAUL est d’accord.', 'nom', { memoire: new Map(memoire), autres: { historique } }))
+        .toMatchObject({ lignes: ['PAUL'], parti: 'Copropriétaire 1 a répondu. Copropriétaire 1 est d’accord.' })
+      expect(await demander(['Paul Blanc'], 'Voir dossierPaul.pdf.', 'nom', { memoire: new Map(memoire), autres: { historique } })).toMatchObject({ lignes: null, parti: 'refusé' })
+    })
+
+    // Une suite (« KERBRAT, Yann ») ne retient que les mots de son propre nom : « Pascal », d'une autre fiche, a sa ligne.
+    it('prénom courant et nom de famille, une autre personne citée « NOM, Prénom » dans l’envoi ou plus tôt : la question est posée', async () => {
+      const noms = ['Pascal Durand', 'Yann Kerbrat']
+      const message = 'Pascal a rappelé. Durand doit 300 €. Relancer KERBRAT, Yann.'
+      expect(await demander(noms, message, 'nom')).toMatchObject({ lignes: ['Durand', 'KERBRAT, Yann', 'Pascal'], parti: 'Copropriétaire 1 a rappelé. Copropriétaire 1 doit 300 €. Relancer Copropriétaire 2.' })
+      const memoire = new Map<string, ChoixNom>([['KERBRAT, Yann', 'nom'], ['Durand', 'nom']])
+      const historique = [{ role: 'user', content: 'Relancer KERBRAT, Yann.' }, { role: 'user', content: 'Durand doit combien ?' }]
+      expect(await demander(noms, 'Pascal a rappelé.', 'nom', { memoire, autres: { historique } })).toMatchObject({ lignes: ['Pascal'], parti: expect.stringMatching(/^Copropriétaire \d a rappelé\.$/) })
+    })
+
+    it('la même personne citée « NOM, Prénom » plus tôt : son prénom devant un autre nom fait refuser l’envoi, sans fenêtre', async () => {
+      const historique = [{ role: 'user', content: 'Relance DUFFOUR, Jean.' }, { role: 'assistant', content: 'Bien noté.' }]
+      expect(await demander(['Jean Duffour'], 'Jean Moulin a appelé', 'nom', { memoire: new Map([['DUFFOUR, Jean', 'nom']]), autres: { historique } })).toMatchObject({ lignes: null, parti: 'refusé' })
+    })
+
+    it('mot gardé « C’est un nom » qui n’est écrit que dans un nom de copropriété : ce nom ne change pas', async () => {
+      await viderBaseLocale()
+      await coproprietaire('cd0', 'Yves Moulin')
+      await poser('coproprietes', { id: 'co-moulin', code: 'JM', nom: 'Résidence Jean Moulin', adresse: '', nbLots: 40 })
+      oublierNomsConnus()
+      const { appels } = espionnerFetch()
+      const memoire = new Map<string, ChoixNom>([['Moulin', 'nom']])
+      const message = 'La copropriété Jean Moulin est en travaux.'
+      await posterIA('agent', { agent: 'lea', message }, { confirmer: trancher('nom'), memoire })
+      await posterIA('agent', { agent: 'lea', message: 'Moulin a rappelé.' }, { confirmer: trancher('nom'), memoire })
+      expect(appels.map(({ corps }) => corps.message)).toEqual([message, 'Copropriétaire 1 a rappelé.'])
+    })
+
+    it('mot collé dans un nom de fichier : une seule fois dans les extraits, avec la phrase autour', async () => {
+      const extraits = async (nom: string, message: string) => {
+        await viderBaseLocale()
+        await coproprietaire('cd0', nom)
+        oublierNomsConnus()
+        espionnerFetch()
+        const confirmer = trancher('ordinaire')
+        await posterIA('agent', { agent: 'lea', message }, { confirmer }).catch(() => null)
+        return confirmer.mock.calls[0][0].map((doute) => [doute.ecrit, doute.extraits])
+      }
+      const fichier = 'Pièce dossierDurand.pdf jointe au courrier.'
+      expect(await extraits('Pascal Durand', fichier)).toEqual([['Durand', [fichier]]])
+      const prenom = 'Durand a payé : dossierPascal.pdf'
+      expect(await extraits('Pascal Durand', prenom)).toEqual([['Durand', [prenom]], ['Pascal', [prenom]]])
+    })
+
+    it('sans fenêtre, le refus cite le mot qui bloque, à son endroit, pas celui qui n’aurait eu qu’une ligne', async () => {
+      await viderBaseLocale()
+      await coproprietaire('cd0', 'Pascal Durand')
+      oublierNomsConnus()
+      espionnerFetch()
+      const erreur = (await echec(posterIA('agent', { agent: 'lea', message: 'Pascal a rappelé ?', historique: [{ role: 'user', content: 'Durand doit 300 €.' }] }))) as ErreurPreparationLocale
+      expect([erreur.origine, erreur.motsEnCause]).toEqual(['conversation', ['Durand']])
     })
 
     it('reprise des contrôles : un mot du nom lui-même déjà tranché « Mot ordinaire » — refus sans fenêtre, jamais une fenêtre sans issue', async () => {
