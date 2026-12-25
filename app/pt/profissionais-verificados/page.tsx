@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   title: 'Como verificamos cada profissional: identidade e seguro',
   description: 'Como a VITFIX verifica cada profissional: identidade, seguro de responsabilidade civil, qualificações e experiência, antes de publicar o perfil.',
   openGraph: {
-    title: 'Profissionais Verificados em Portugal : Garantia VITFIX',
+    title: 'Profissionais Verificados em Portugal: Garantia VITFIX',
     description: 'Seguro RC Pro, identidade e qualificações verificadas. Confie nos profissionais do VITFIX para os seus trabalhos em casa.',
     siteName: 'VITFIX',
     locale: 'pt_PT',
@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Profissionais Verificados : Garantia VITFIX',
+    title: 'Profissionais Verificados: Garantia VITFIX',
     description: 'RC Pro, identidade e qualificações verificadas. Profissionais de confiança em Portugal.',
   },
   alternates: {
@@ -83,7 +83,7 @@ const jsonLd = {
   '@graph': [
     {
       '@type': 'WebPage',
-      name: 'Profissionais Verificados em Portugal : Garantia VITFIX',
+      name: 'Profissionais Verificados em Portugal: Garantia VITFIX',
       description: 'Informação sobre o processo de verificação dos profissionais VITFIX em Portugal.',
       url: 'https://vitfix.io/pt/profissionais-verificados/',
       inLanguage: 'pt-PT',

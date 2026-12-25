@@ -1,20 +1,33 @@
 // tests/seo/pt-portugues-servicos.test.tsx
 //
-// Portugais européen des pages de services (23/12/2026). Les textes affichés par les 21 métiers (hubs /pt/perto-de-mim/ et
-// grille /pt/servicos/{metier}-{cidade}/) et par /pt/urgencia/ ont été relus, chaque correction contrôlée dans Priberam,
-// Ciberdúvidas ou l'Accord orthographique de 1990. Ces tests gardent les règles générales et les mots corrigés, y compris dans
-// les champs de données qu'aucune page n'affiche. Le blog et les autres pages PT n'ont pas été relus : ils ne sont pas couverts.
+// Portugais européen des pages de services (23/12/2026), puis du blog et des pages fixes (25/12/2026). Les textes affichés
+// ont été relus, chaque correction contrôlée dans Priberam, Ciberdúvidas ou l'Accord orthographique de 1990. Ces tests gardent
+// les règles générales et les mots corrigés, y compris dans les champs de données qu'aucune page n'affiche.
 
 import { describe, it, expect, vi } from 'vitest'
 import type { ReactElement } from 'react'
 import { render } from '@testing-library/react'
 
 vi.stubEnv('__NEXT_TRAILING_SLASH', 'true')
+vi.mock('@/lib/i18n/server', () => ({ getServerTranslation: async () => ({ locale: 'pt' }) }))
 
 import HubMetierPage from '@/app/pt/perto-de-mim/[slug]/page'
 import ServiceCityPage from '@/app/pt/servicos/[slug]/page'
 import UrgenciaPage from '@/app/pt/urgencia/page'
-import { CITIES, SERVICES } from '@/lib/data/seo-pages-data'
+import * as avaliacoes from '@/app/pt/avaliacoes/page'
+import * as blog from '@/app/pt/blog/page'
+import * as cidade from '@/app/pt/cidade/page'
+import * as comoFunciona from '@/app/pt/como-funciona/page'
+import * as condominio from '@/app/pt/condominio/page'
+import * as especialidades from '@/app/pt/especialidades/page'
+import * as pertoDeMim from '@/app/pt/perto-de-mim/page'
+import * as precos from '@/app/pt/precos/page'
+import PrecosServicePage, { generateStaticParams as guiasDePrecos } from '@/app/pt/precos/[slug]/page'
+import * as profissionaisVerificados from '@/app/pt/profissionais-verificados/page'
+import * as servicos from '@/app/pt/servicos/page'
+import * as simuladorOrcamento from '@/app/pt/simulador-orcamento/page'
+import * as torneSeParceiro from '@/app/pt/torne-se-parceiro/page'
+import { BLOG_ARTICLES, CITIES, SERVICES } from '@/lib/data/seo-pages-data'
 import { METODOS_METIER } from '@/lib/data/pt-metodos'
 import provas from '@/data/seo/local-proof.json'
 
@@ -25,19 +38,31 @@ const limpo = (texto: string | null | undefined) => (texto ?? '').replace(/\s+/g
 const textos = (valor: unknown): string[] =>
   typeof valor === 'string' ? [valor] : Object.values(valor ?? {}).flatMap(textos)
 
-const TEXTOS = textos([SERVICES, CITIES, METODOS_METIER, provas])
+// Titres et descriptions Google des articles : non couverts, les changer demande l'accord du propriétaire.
+const ARTIGOS = BLOG_ARTICLES.map(({ intro, sections, ctaText }) => ({ intro, sections, ctaText }))
+const TEXTOS = textos([SERVICES, CITIES, METODOS_METIER, provas, ARTIGOS])
 
 const FORMAS: ReadonlyArray<[regra: string, proibido: RegExp]> = [
   ['« antibolor », « subtelha » : pas de trait d’union, sauf « anti- » devant h ou i et « sub- » devant b, h ou r (Accord de 1990, base XVI)', /\banti-(?![hi])\S+|\bsub-(?![bhr])\S+/gi],
+  ['« multirriscos », « multisserviços » : r et s doublés, sans trait d’union (base XVI)', /multi-?(?:ris|ser)\S+/gi],
   ['« curtos-circuitos » : les deux mots s’accordent', /curto-circuitos/gi],
-  ['mots du Brésil', /assoalho|rejunt|decodific|\bgrês\b|sob medida|massa corrida|fechamento|ladrilhamento|forração/gi],
-  ['mots et notations d’une autre langue', /astilla|7\/7|24h\/7j|F-Gás|duplo vidro|\bargon\b|zig-zag/gi],
+  ['mots du Brésil', /assoalho|rejunt|decodific|\bgrês\b|sob medida|massa corrida|fechamento|ladrilhamento|forração|dar descarga/gi],
+  ['mots et notations d’une autre langue', /astilla|7\/7|24h\/7j|F-Gás|duplo vidro|\bargon\b|zig-zag|epoxy|multiconnector|itemizad|overkill|real-time|por vários postos/gi],
+  ['une obra « tem direito » au taux réduit : « qualificar para », sans complément, est un calque de l’anglais', /\bobras? qualificam?\b|\bqualificam? para\b/gi],
+  ['« faturas », « 3,45 kVA » : orthographe de 1990 et virgule décimale', /factur\S+|\d\.\d+ ?kVA/gi],
   ['« a ameaçar », « a ranger » : pas de gérondif pour une action en cours', /ameaçando|rangendo/gi],
-  ['« precisar de » et « necessitar de » devant un nom', /\b(?:precis|necessit)am?\s+(?!(?:sempre\s+)?d[aeo]s?\b)[a-zà-ú]+/gi],
-  ['« entre 2 e 4 semanas »', /\bentre \d+ a \d+/gi],
+  ['« precisar de » et « necessitar de » devant un nom', /(?<!\b(?:ser|de que) )\b(?:precis|necessit)am?\s+(?!(?:(?:sempre|realmente|também|ainda|mesmo)\s+)?d[aeo]s?\b)[a-zà-ú]+/gi],
+  ['« entre 2 e 4 semanas », « entre reparar e substituir »', /\bentre (?:\d+ a \d+|[a-zà-ú]+r ou )/gi],
+  ['« antes de o trabalho estar concluído » : pas de contraction devant le sujet d’un infinitif', /\bantes d[oa]s? [a-zà-ú]+ (?:estar|ser|ter)\b/gi],
   ['« danos causados pela água »', /danos de água/gi],
+  ['« Perguntas frequentes: preços » : deux-points, pas la virgule de l’ancien tiret', /Perguntas frequentes, \S+/g],
   ['« aparelhos de ar condicionado »', /ar condicionados/gi],
+  ['« Preços de canalizador »', /\bPreços (?:Canalizador|Eletricista|Pintor)\b/g],
+  ['« são verificados e têm seguro » : « são » ne régit pas « com seguro »', /\bsão verificad[oa]s e com\b/gi],
 ]
+
+/** « Blog VITFIX : Dicas » : pas d'espace avant les deux-points. Hors métiers, dont lib/seo/pt-meta.ts réécrit les titres. */
+const ESPACO_ANTES_DE_DOIS_PONTOS = /\S* : \S*/g
 
 /** Texte visible d'une page (sans le JSON-LD), titres h2 et rubriques des cartes d'articles. */
 async function rendre(page: Promise<ReactElement> | ReactElement) {
@@ -52,14 +77,62 @@ async function rendre(page: Promise<ReactElement> | ReactElement) {
   return resultado
 }
 
-describe('textes des métiers, des villes, des méthodes et des photos', () => {
+/** Textes d'une page fixe : ce qui s'affiche, l'aide des champs, les messages WhatsApp préparés, les métadonnées et le JSON-LD. */
+async function textosDaPagina(pagina: ReactElement | Promise<ReactElement>, metadata?: unknown) {
+  const { container, unmount } = render(await pagina)
+  const jsonLd = Array.from(container.querySelectorAll('script')).map((s) => JSON.parse(s.textContent ?? '{}'))
+  container.normalize() // React sépare « Preços de » et {nome} en deux nœuds de texte : les réunir
+  const nos = document.createTreeWalker(container, NodeFilter.SHOW_TEXT)
+  const vistos: string[] = []
+  while (nos.nextNode()) if (nos.currentNode.parentElement?.tagName !== 'SCRIPT') vistos.push(nos.currentNode.textContent ?? '')
+  container.querySelectorAll('[placeholder]').forEach((c) => vistos.push(c.getAttribute('placeholder') ?? ''))
+  container.querySelectorAll('a[href^="https://wa.me/"]').forEach((a) => vistos.push(new URL(a.getAttribute('href') ?? '').searchParams.get('text') ?? ''))
+  unmount()
+  return [...vistos, ...textos([jsonLd, metadata])]
+}
+
+const PAGINAS = {
+  'blog': blog,
+  'cidade': cidade,
+  'como-funciona': comoFunciona,
+  'condominio': condominio,
+  'especialidades': especialidades,
+  'perto-de-mim': pertoDeMim,
+  'precos': precos,
+  'profissionais-verificados': profissionaisVerificados,
+  'servicos': servicos,
+  'simulador-orcamento': simuladorOrcamento,
+  'torne-se-parceiro': torneSeParceiro,
+}
+const PAGINAS_FIXAS: ReadonlyArray<[url: string, textos: () => Promise<string[]>]> = [
+  ...Object.entries(PAGINAS).map(([nome, { default: pagina, metadata }]): [string, () => Promise<string[]>] =>
+    [`/pt/${nome}/`, () => textosDaPagina(pagina(), metadata)]),
+  ...guiasDePrecos().map(({ slug }): [string, () => Promise<string[]>] =>
+    [`/pt/precos/${slug}/`, () => textosDaPagina(PrecosServicePage(params(slug)))]),
+  ['/pt/avaliacoes/', async () => textosDaPagina(avaliacoes.default(), await avaliacoes.generateMetadata())],
+]
+
+describe('textes des métiers, des villes, des méthodes, des photos et du blog', () => {
   it.each(FORMAS)('%s', (_, proibido) => {
     expect(TEXTOS.length).toBeGreaterThan(1000)
     expect(TEXTOS.flatMap((t) => t.match(proibido) ?? [])).toEqual([])
   })
 
+  it('blog : pas d’espace avant les deux-points', () => {
+    expect(textos(ARTIGOS).flatMap((t) => t.match(ESPACO_ANTES_DE_DOIS_PONTOS) ?? [])).toEqual([])
+  })
+
   it.each(['eletricista', 'canalizador'])('%s : « todos os dias », pour que la description tienne entière dans /llms-full.txt, coupé à 150 caractères', (slug) => {
     expect(SERVICES.find((s) => s.slug === slug)?.metaDesc.replace(' em {city}', '').length).toBeLessThanOrEqual(150)
+  })
+})
+
+describe('pages fixes : mêmes règles, titres de partage et JSON-LD compris', () => {
+  it.each(PAGINAS_FIXAS)('%s', async (_, textosDela) => {
+    const lidos = await textosDela()
+    expect(lidos.length).toBeGreaterThan(20)
+    const proibidos = [...FORMAS.map(([, proibido]) => proibido), ESPACO_ANTES_DE_DOIS_PONTOS]
+    expect(proibidos.flatMap((proibido) => lidos.flatMap((t) => t.match(proibido) ?? []))).toEqual([])
   })
 })
 
