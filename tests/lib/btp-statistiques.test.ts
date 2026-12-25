@@ -1,10 +1,10 @@
 // tests/lib/btp-statistiques.test.ts
 //
 // Calculs de l'écran Statistiques final d'une société BTP (lib/btp/statistiques.ts) : devis signés, chantiers actifs mois
-// par mois, derniers chantiers signés.
+// par mois, derniers chantiers signés ; et montant signé par métier de l'écran Prestations.
 
 import { describe, expect, it } from 'vitest'
-import { chiffresDesDevis, derniersChantiersSignes, obrasActivesParMois, type ObraDesStatistiques } from '@/lib/btp/statistiques'
+import { chiffresDesDevis, derniersChantiersSignes, montantsSignesParFamille, obrasActivesParMois, type ObraDesStatistiques } from '@/lib/btp/statistiques'
 import { devis, facture } from '../helpers/documents-btp'
 
 /** Octobre, novembre et décembre 2026 ; décembre est le mois en cours. */
@@ -90,5 +90,22 @@ describe('derniersChantiersSignes', () => {
 
   it('au plus le nombre demandé', () => {
     expect(lus([1, 2, 3].map((n) => signe(`ORC-${n}`, n)), 2)).toEqual([['Cliente A', 3], ['Cliente A', 2]])
+  })
+})
+
+describe('montantsSignesParFamille', () => {
+  const premierMot = (travaux: string) => travaux.split(' ')[0]
+
+  it('devis signés regroupés d’après leur titre, du plus gros montant au plus petit, au centime', () => {
+    expect(montantsSignesParFamille([
+      signe('ORC-1', 100.1, { docTitle: 'Muro norte' }), signe('ORC-2', 900, { docTitle: 'Telhado' }), signe('ORC-3', 200.2, { docTitle: 'Muro sul' }),
+    ], premierMot)).toEqual([{ famille: 'Telhado', nombre: 1, montantHT: 900 }, { famille: 'Muro', nombre: 2, montantHT: 300.3 }])
+  })
+
+  it('ni brouillon, ni devis envoyé, refusé ou annulé, ni facture', () => {
+    expect(montantsSignesParFamille([
+      null, devis('', 1, { status: 'brouillon' }), devis('ORC-1', 2), devis('ORC-2', 3, { status: 'refuse' }), signe('ORC-3', 4, { status: 'annule' }),
+      facture('FT-1', 5, { status: 'paid' }),
+    ], premierMot)).toEqual([])
   })
 })

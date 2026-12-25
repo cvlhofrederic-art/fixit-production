@@ -29,8 +29,8 @@ const poserCatalogue = (catalogue: readonly object[]) => localStorage.setItem(CL
 const noms = (p: PrestationsBtp) => p.items.map((i) => i.name)
 
 /** Monte le hook ; `faire` lance une action sur son dernier état et rend ce qu'elle rend. */
-function monter() {
-  const { result } = renderHook(() => usePrestationsBtp({ artisan: FICHE, isPt: false }))
+function monter(options: { avecLotsRemplis?: boolean; relireAvantEcriture?: boolean } = {}) {
+  const { result } = renderHook(() => usePrestationsBtp({ artisan: FICHE, isPt: false, ...options }))
   function faire<T>(action: (p: PrestationsBtp) => T): T {
     let rendu!: T
     act(() => { rendu = action(result.current) })
@@ -121,5 +121,78 @@ describe('usePrestationsBtp', () => {
     expect(result.current.exemple).toMatchObject({ nombre: 0, aConfirmer: false })
     expect(await act(async () => result.current.exemple.retirer(suite))).toEqual({ ok: false, raison: 'refus' })
     expect(suite).toHaveBeenCalledOnce()
+  })
+})
+
+describe('réglages de l’écran final', () => {
+  const final = { avecLotsRemplis: true, relireAvantEcriture: true }
+
+  it('avecLotsRemplis : le lot d’une prestation hors des métiers de la société est proposé', () => {
+    poserCatalogue([PRISE, TUILES])
+    const { result, faire } = monter(final)
+    expect(result.current.lots.map((l) => l.key)).toEqual(['couverture', 'electricite'])
+    faire((p) => p.changerLot('couverture'))
+    expect(result.current.visibles.map((i) => i.name)).toEqual(['Tuiles'])
+    // Son dernier élément parti, le lot n'est plus proposé : la liste revient au premier.
+    faire((p) => p.supprimer(TUILES.id))
+    expect(result.current.lotActif).toBe('electricite')
+  })
+
+  it('relireAvantEcriture : ce qu’un autre onglet a rangé reste, et la liste le montre', () => {
+    poserCatalogue([PRISE])
+    const { result, faire } = monter(final)
+    poserCatalogue([PRISE, CABLE])
+    faire((p) => p.ouvrirModification(p.items[0]))
+    faire((p) => p.saisie.modifierChamps({ name: 'Prise double' }))
+    expect(faire((p) => p.enregistrer())).toEqual({ ok: true })
+    expect(noms(result.current)).toEqual(['Prise double', 'Câble'])
+    expect(JSON.parse(localStorage.getItem(CLE)!)).toHaveLength(2)
+  })
+
+  it('relireAvantEcriture : un élément remplacé ailleurs n’est ni modifié ni supprimé, la liste relue le montre', () => {
+    poserCatalogue([PRISE])
+    const { result, faire } = monter(final)
+    faire((p) => p.ouvrirModification(p.items[0]))
+    const autre = [{ ...CABLE, id: PRISE.id }]
+    poserCatalogue(autre)
+    expect(faire((p) => p.supprimer(PRISE.id))).toEqual({ ok: false, raison: 'refus' })
+    expect(noms(result.current)).toEqual(['Câble'])
+    expect(toast.error).toHaveBeenLastCalledWith('Cet élément n\'est plus dans le catalogue : rien n\'a été supprimé.')
+    expect(faire((p) => p.enregistrer())).toEqual({ ok: false, raison: 'refus' })
+    expect(toast.error).toHaveBeenLastCalledWith(expect.stringContaining('Annulez, puis rouvrez-le'))
+    expect(JSON.parse(localStorage.getItem(CLE)!)).toEqual(autre)
+    expect(ecrituresServices()).toEqual([])
+  })
+
+  it('relireAvantEcriture : ce que le navigateur refuse ne change ni la liste, ni la fenêtre, ni la fiche publique', () => {
+    poserCatalogue([PRISE])
+    const { result, faire } = monter(final)
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('refusé', 'SecurityError') })
+    const nonGarde = { ok: false, raison: 'stockage' }
+    faire((p) => p.ouvrirModification(p.items[0]))
+    faire((p) => p.saisie.modifierChamps({ name: 'Prise double' }))
+    expect(faire((p) => p.enregistrer())).toEqual(nonGarde)
+    expect(faire((p) => p.supprimer(PRISE.id))).toEqual(nonGarde)
+    expect(result.current.saisie.ouverte).toBe(true)
+    expect(noms(result.current)).toEqual(['Prise'])
+    expect(ecrituresServices()).toEqual([])
+  })
+
+  it('relire : relance la lecture après un échec', async () => {
+    const { result, faire } = monter(final)
+    await waitFor(() => expect(result.current.etat).toBe('echec'))
+    poserCatalogue([PRISE])
+    faire((p) => p.relire())
+    expect(result.current.etat).toBe('charge')
+    expect(noms(result.current)).toEqual(['Prise'])
+  })
+
+  it('remplir : remet une saisie laissée en cours, l’origine reste celle de l’ouverture', () => {
+    poserCatalogue([PRISE])
+    const { result, faire } = monter(final)
+    faire((p) => p.ouvrirModification(p.items[0]))
+    const { origine } = result.current.saisie
+    faire((p) => p.saisie.remplir({ ...origine, champs: { ...origine.champs, name: 'Prise double' }, fourchetteVente: true }))
+    expect(result.current.saisie).toMatchObject({ ouverte: true, champs: { name: 'Prise double' }, fourchetteVente: true, origine: { champs: { name: 'Prise' }, fourchetteVente: false } })
   })
 })

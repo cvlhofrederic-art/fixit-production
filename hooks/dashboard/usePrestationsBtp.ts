@@ -17,7 +17,8 @@ import {
   type LienService,
 } from '@/lib/btp/catalogue-prestations'
 import {
-  appliquerSaisie, filtrerPrestations, lotsDeLaSociete, memeElement, premierLot, saisieDe, saisieVierge, texteBandeauExemple,
+  appliquerSaisie, filtrerPrestations, lotsAvecPrestations, lotsDeLaSociete, memeElement, premierLot, saisieDe, saisieVierge,
+  texteBandeauExemple,
   type ChampsPrestation, type ContenuSaisie, type FourchettePrix, type LotPrestation, type PrestationItem, type TypePrestation,
 } from '@/lib/btp/prestations'
 import { publierPrestation, rattraperPublication, retirerServicePublie } from '@/lib/btp/publication-prestations'
@@ -28,6 +29,17 @@ export interface EntreePrestationsBtp {
   artisan: Artisan
   /** Écran en portugais : langue des messages et du bandeau de l'ancien exemple. */
   isPt: boolean
+  /**
+   * Vrai : un lot qui contient une prestation est proposé, même hors des métiers de la société.
+   * Faux, comme dans l'écran actuel : ses prestations ne s'affichent pas.
+   */
+  avecLotsRemplis?: boolean
+  /**
+   * Vrai : le catalogue du navigateur est relu juste avant d'écrire, pour ne pas écraser un élément arrivé entre-temps
+   * (autre onglet, copie du serveur) ; la liste, la fenêtre et la fiche publique ne changent qu'une fois l'écriture faite.
+   * Faux, comme dans l'écran actuel : la liste affichée est réécrite, et ce que le stockage plein refuse reste affiché.
+   */
+  relireAvantEcriture?: boolean
 }
 
 /**
@@ -38,8 +50,8 @@ export type EtatCatalogue = 'chargement' | 'charge' | 'echec'
 
 /**
  * Ce qu'a donné une action qui enregistre. « nom » : nom vide, rien n'est fait ; « refus » : rien n'est enregistré, un message
- * vient de le dire ; « stockage » : la liste affichée est à jour, mais ce navigateur a refusé de la garder (stockage plein ou
- * bloqué) et aucun message ne l'a dit.
+ * vient de le dire ; « stockage » : ce navigateur a refusé d'enregistrer (stockage plein ou bloqué) et aucun message ne l'a
+ * dit ; la liste affichée est à jour, sauf avec `relireAvantEcriture`, où rien n'a changé.
  */
 export type ResultatEnregistrement = { ok: true } | { ok: false; raison: 'nom' | 'refus' | 'stockage' }
 
@@ -50,6 +62,10 @@ export interface SaisiePrestation extends ContenuSaisie {
   element: PrestationItem | null
   /** Ferme sans enregistrer. */
   fermer: () => void
+  /** Contenu à l'ouverture : l'élément tel qu'il est enregistré, ou une fenêtre vide. */
+  origine: ContenuSaisie
+  /** Remplace tout le contenu : par celui d'une saisie laissée en cours, ou par celui de l'ouverture. */
+  remplir: (contenu: ContenuSaisie) => void
   /** Nom, description, lot, unité, référence, fournisseur ; la catégorie et les prix ont leurs propres actions. */
   modifierChamps: (changement: Partial<Pick<ChampsPrestation, 'name' | 'description' | 'lot' | 'unit' | 'ref' | 'supplier'>>) => void
   /** Change la catégorie ; seul un matériau garde un prix d'achat. */
@@ -87,11 +103,13 @@ export interface PrestationsBtp {
   /** Catalogue entier : prestations de tous les lots, même ceux qui ne sont pas proposés, matériaux et frais divers. */
   items: PrestationItem[]
   etat: EtatCatalogue
+  /** Relit le catalogue, après un échec. */
+  relire: () => void
   /** TVA que lit le client sur la fiche publique, en % ; 0 sans TVA. */
   tauxTva: number
   vue: TypePrestation
   changerVue: (vue: TypePrestation) => void
-  /** Lots des métiers de la société. */
+  /** Lots des métiers de la société ; avec `avecLotsRemplis`, tous ceux qui contiennent une prestation en plus. */
   lots: LotPrestation[]
   /** Clé du lot ouvert dans la vue des prestations ; un lot absent de `lots` est aussitôt ramené au premier. */
   lotActif: string
@@ -132,6 +150,10 @@ const MESSAGES = {
     fr: 'Cet élément ne correspond plus au catalogue affiché : rien n\'a été modifié. Annulez, puis rouvrez-le depuis la liste pour le modifier.',
     pt: 'Este elemento já não corresponde ao catálogo apresentado: nada foi alterado. Cancele e volte a abri-lo a partir da lista para o editar.',
   },
+  disparu: {
+    fr: 'Cet élément n\'est plus dans le catalogue : rien n\'a été supprimé.',
+    pt: 'Este elemento já não está no catálogo: nada foi eliminado.',
+  },
   illisible: {
     fr: 'Le catalogue enregistré dans ce navigateur est illisible : rien n\'a été retiré.',
     pt: 'O catálogo guardado neste navegador está ilegível: nada foi removido.',
@@ -154,9 +176,10 @@ function annoncerRetrait(nombre: number, echecs: number, isPt: boolean): void {
   if (echecs > 0) toast.error(message('servicesRestants', isPt))
 }
 
-/** Lots proposés et lot ouvert, ramené au premier quand la fiche ne propose plus celui qui l'était. */
-function useLots(artisan: Artisan) {
-  const lots = useMemo(() => lotsDeLaSociete(artisan), [artisan])
+/** Lots proposés et lot ouvert, ramené au premier quand celui qui l'était n'est plus proposé. */
+function useLots(artisan: Artisan, items: readonly PrestationItem[], avecLotsRemplis: boolean) {
+  const deLaSociete = useMemo(() => lotsDeLaSociete(artisan), [artisan])
+  const lots = useMemo(() => (avecLotsRemplis ? lotsAvecPrestations(deLaSociete, items) : deLaSociete), [deLaSociete, items, avecLotsRemplis])
   const [lotActif, setLotActif] = useState<string>(() => premierLot(lots))
   useEffect(() => {
     if (!lots.some((l) => l.key === lotActif)) setLotActif(premierLot(lots))
@@ -165,13 +188,14 @@ function useLots(artisan: Artisan) {
 }
 
 /** Catalogue d'une fiche : lu au montage, enregistré dans ce navigateur, ses prestations reliées à la fiche publique. */
-function useCatalogue(ficheId: string | undefined, isPt: boolean) {
+function useCatalogue(ficheId: string | undefined, isPt: boolean, relireAvantEcriture: boolean) {
   const cle = cleCatalogueBTP(ficheId || 'guest')
   const [items, setItems] = useState<PrestationItem[]>([])
   const [etat, setEtat] = useState<EtatCatalogue>('chargement')
   const charge = etat === 'charge'
   // Nombre de relectures demandées après un échec : chacune relance le chargement ci-dessous.
   const [relectures, setRelectures] = useState(0)
+  const relire = () => setRelectures((n) => n + 1)
   // Vrai quand la liste affichée vient de la clé du module (navigateur ou serveur, lisible ou non) ; faux quand le module
   // n'a de catalogue nulle part : le formulaire de devis propose alors l'ancienne copie (lireCatalogueBTPNavigateur).
   const [duModule, setDuModule] = useState(true)
@@ -248,7 +272,7 @@ function useCatalogue(ficheId: string | undefined, isPt: boolean) {
   function modifiable(): boolean {
     if (charge) return true
     if (etat === 'echec') {
-      setRelectures((n) => n + 1)
+      relire()
       toast.error(message('relecture', isPt))
     } else {
       toast.error(message('enCours', isPt))
@@ -256,16 +280,23 @@ function useCatalogue(ficheId: string | undefined, isPt: boolean) {
     return false
   }
 
-  /** Affiche cette liste et l'enregistre dans ce navigateur. */
+  /** Catalogue à changer : celui de ce navigateur au moment d'écrire (`relireAvantEcriture`), à défaut celui affiché. */
+  function aChanger(): PrestationItem[] {
+    const enregistre = relireAvantEcriture ? lireCatalogueLocal<PrestationItem>(cle) : null
+    return enregistre?.etat === 'present' ? enregistre.catalogue : items
+  }
+
+  /** Affiche cette liste et l'enregistre dans ce navigateur ; avec `relireAvantEcriture`, ne l'affiche qu'enregistrée. */
   function garder(suivant: PrestationItem[]): ResultatEnregistrement {
     // Le rattrapage ci-dessus ne vaut que pour le catalogue trouvé au chargement : passé la première saisie, chaque
     // enregistrement publie lui-même ce qu'il change. Sans cela, la première prestation d'un catalogue parti vide
     // serait publiée deux fois (par l'enregistrement et par le rattrapage, déclenché par la liste qui change).
     rattrapageFait.current = true
-    setItems(suivant)
+    if (!relireAvantEcriture) setItems(suivant)
     if (ficheId) {
       try {
         localStorage.setItem(cle, JSON.stringify(suivant))
+        setItems(suivant)
         // La clé du module existe dès sa première écriture réussie : le formulaire de devis la lit désormais, plus
         // l'ancienne copie.
         setDuModule(true)
@@ -291,14 +322,18 @@ function useCatalogue(ficheId: string | undefined, isPt: boolean) {
     reporterLiensServices(cle, liens, () => affiche)
   }
 
-  return { ficheId, cle, items, etat, charge, duModule, modifiable, garder, reprendre, publier }
+  /** Rien n'a changé : l'écriture a été refusée, et la liste n'est pas affichée sans elle. */
+  const rienChange = (resultat: ResultatEnregistrement): boolean => relireAvantEcriture && !resultat.ok
+
+  return { ficheId, cle, items, etat, relire, charge, duModule, modifiable, aChanger, garder, rienChange, reprendre, publier }
 }
 
 /** Contenu de la fenêtre d'ajout ou de modification. */
 function useSaisie(lots: LotPrestation[]) {
-  const [saisie, setSaisie] = useState<ContenuSaisie & Pick<SaisiePrestation, 'ouverte' | 'element'>>(
-    () => ({ ouverte: false, element: null, ...saisieVierge('prest', premierLot(lots)) }),
-  )
+  const [saisie, setSaisie] = useState<ContenuSaisie & Pick<SaisiePrestation, 'ouverte' | 'element' | 'origine'>>(() => {
+    const vierge = saisieVierge('prest', premierLot(lots))
+    return { ouverte: false, element: null, origine: vierge, ...vierge }
+  })
   const modifier = (changement: (contenu: ContenuSaisie) => Partial<ContenuSaisie>) => setSaisie((s) => ({ ...s, ...changement(s) }))
   const changerChamps = (changement: (champs: ChampsPrestation) => Partial<ChampsPrestation>) =>
     modifier(({ champs }) => ({ champs: { ...champs, ...changement(champs) } }))
@@ -307,6 +342,7 @@ function useSaisie(lots: LotPrestation[]) {
   const fenetre: SaisiePrestation = {
     ...saisie,
     fermer: () => setSaisie((s) => ({ ...s, ouverte: false })),
+    remplir: (contenu) => modifier(() => contenu),
     modifierChamps: (changement) => changerChamps(() => changement),
     changerType: (type) => changerChamps(({ priceAchat }) => ({
       type, priceAchat: type === 'mat' ? (priceAchat || { min: 0, max: 0 }) : null,
@@ -321,7 +357,7 @@ function useSaisie(lots: LotPrestation[]) {
     renommerEtape: (rang, texte) => modifier(({ etapes }) => ({ etapes: etapes.map((e, i) => (i === rang ? { ...e, label: texte } : e)) })),
     retirerEtape: (rang) => modifier(({ etapes }) => ({ etapes: etapes.filter((_, i) => i !== rang) })),
   }
-  const ouvrir = (element: PrestationItem | null, contenu: ContenuSaisie) => setSaisie({ ouverte: true, element, ...contenu })
+  const ouvrir = (element: PrestationItem | null, contenu: ContenuSaisie) => setSaisie({ ouverte: true, element, origine: contenu, ...contenu })
   return { fenetre, ouvrir }
 }
 
@@ -378,6 +414,7 @@ function useExemple(catalogue: ReturnType<typeof useCatalogue>, isPt: boolean): 
       return REFUS
     }
     const resultat = catalogue.garder(gardes)
+    if (catalogue.rienChange(resultat)) return resultat
     apresRetrait?.()
     // Un élément d'exemple publié sur la fiche publique (table services) en est retiré, comme une suppression à l'unité.
     let echecs = 0
@@ -399,12 +436,12 @@ function useExemple(catalogue: ReturnType<typeof useCatalogue>, isPt: boolean): 
 }
 
 /** Le module Prestations d'une société BTP, sans son affichage. */
-export function usePrestationsBtp({ artisan, isPt }: EntreePrestationsBtp): PrestationsBtp {
+export function usePrestationsBtp({ artisan, isPt, avecLotsRemplis = false, relireAvantEcriture = false }: EntreePrestationsBtp): PrestationsBtp {
   const [vue, changerVue] = useState<TypePrestation>('prest')
   const [recherche, rechercher] = useState('')
-  const { lots, lotActif, changerLot } = useLots(artisan)
-  const catalogue = useCatalogue(artisan?.id, isPt)
-  const { items, etat, modifiable, garder, publier } = catalogue
+  const catalogue = useCatalogue(artisan?.id, isPt, relireAvantEcriture)
+  const { items, etat, relire, modifiable, aChanger, garder, rienChange, publier } = catalogue
+  const { lots, lotActif, changerLot } = useLots(artisan, items, avecLotsRemplis)
   const visibles = useMemo(
     () => filtrerPrestations(items, { type: vue, lot: lotActif, recherche }),
     [items, vue, lotActif, recherche],
@@ -412,36 +449,47 @@ export function usePrestationsBtp({ artisan, isPt }: EntreePrestationsBtp): Pres
   const { fenetre: saisie, ouvrir } = useSaisie(lots)
   const exemple = useExemple(catalogue, isPt)
 
+  /** L'élément n'est plus dans le catalogue à changer : rien n'est fait, et la liste relue le montre. */
+  function perime(liste: PrestationItem[], raison: 'perime' | 'disparu'): ResultatEnregistrement {
+    if (relireAvantEcriture) catalogue.reprendre(liste)
+    toast.error(message(raison, isPt))
+    return REFUS
+  }
+
   function enregistrer(): ResultatEnregistrement {
     if (!saisie.champs.name.trim()) return { ok: false, raison: 'nom' }
     if (!modifiable()) return REFUS
-    // Une modification ne s'applique qu'au même élément de la liste affichée maintenant (même identifiant, même nom,
-    // même type, comme appliquerLiensServices), repris avec ses données à jour, identifiant de service compris : jamais
-    // à un autre élément, ni au service publié d'un élément qui n'est plus affiché (liste d'une fiche précédente).
+    // Une modification ne s'applique qu'au même élément du catalogue à changer (même identifiant, même nom, même type,
+    // comme appliquerLiensServices), repris avec ses données à jour, identifiant de service compris : jamais à un autre
+    // élément, ni au service publié d'un élément qui n'y est plus (liste d'une fiche précédente).
+    const liste = aChanger()
     const ouvert = saisie.element
-    const actuel = ouvert ? items.find((i) => memeElement(i, ouvert)) : undefined
-    if (ouvert && !actuel) {
-      toast.error(message('perime', isPt))
-      return REFUS
-    }
-    const suite = appliquerSaisie(items, actuel, saisie)
+    const actuel = ouvert ? liste.find((i) => memeElement(i, ouvert)) : undefined
+    if (ouvert && !actuel) return perime(liste, 'perime')
+    const suite = appliquerSaisie(liste, actuel, saisie)
+    const resultat = garder(suite.catalogue)
+    if (rienChange(resultat)) return resultat
     // Ferme la fenêtre tout de suite : la publication sur la fiche publique n'est pas attendue.
     saisie.fermer()
-    const resultat = garder(suite.catalogue)
     void publier(suite.element, suite.catalogue)
     return resultat
   }
 
   function supprimer(id: number): ResultatEnregistrement {
     if (!modifiable()) return REFUS
+    const liste = aChanger()
     const cible = items.find((i) => i.id === id)
-    const resultat = garder(items.filter((i) => i.id !== id))
-    if (cible?.supabase_id) void retirerServicePublie(cible.supabase_id)
+    const actuel = cible && liste.find((i) => memeElement(i, cible))
+    // Dans un catalogue relu, cet identifiant peut désigner un autre élément.
+    if (relireAvantEcriture && !actuel) return perime(liste, 'disparu')
+    const resultat = garder(liste.filter((i) => i.id !== id))
+    if (rienChange(resultat)) return resultat
+    if (actuel?.supabase_id) void retirerServicePublie(actuel.supabase_id)
     return resultat
   }
 
   return {
-    items, etat, tauxTva: tauxTvaCatalogue(artisan),
+    items, etat, relire, tauxTva: tauxTvaCatalogue(artisan),
     vue, changerVue, lots, lotActif, changerLot, recherche, rechercher, visibles,
     saisie,
     ouvrirAjout: () => ouvrir(null, saisieVierge(vue, vue === 'prest' ? lotActif : premierLot(lots))),

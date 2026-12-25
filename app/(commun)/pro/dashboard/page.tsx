@@ -146,6 +146,7 @@ const AgendaBtpSection = dynamic(() => import('@/components/dashboard/btp/agenda
 // Design final de la société BTP (23/12/2026), écran par écran : un écran pas encore refait garde celui d'avant.
 const TableauDeBordFinal = dynamic(() => import('@/components/dashboard/final/tableau-de-bord/TableauDeBordFinal'), { loading: SectionLoader })
 const ContratsFinal = dynamic(() => import('@/components/dashboard/final/contrats/ContratsFinal'), { loading: SectionLoader })
+const PrestationsFinal = dynamic(() => import('@/components/dashboard/final/prestations/PrestationsFinal'), { loading: SectionLoader })
 const RecettesFinal = dynamic(() => import('@/components/dashboard/final/recettes/RecettesFinal'), { loading: SectionLoader })
 const RetenuesFinal = dynamic(() => import('@/components/dashboard/final/retenues/RetenuesFinal'), { loading: SectionLoader })
 const StatistiquesFinal = dynamic(() => import('@/components/dashboard/final/statistiques/StatistiquesFinal'), { loading: SectionLoader })
@@ -945,6 +946,9 @@ function DashboardPage() {
     documents: savedDocuments, lectureDocuments, relireDocuments, droits: droitsDuCompte, aller: navigateTo,
     rubrique: menuNouveau.groupes.find(groupe => groupe.id === idRubrique)?.nom,
   }
+  // Prestations et bibliothèque : le même écran pour une société BTP.
+  const catalogueBtp = designFinal && artisan ? <PrestationsFinal artisan={artisan} {...entreeEcranFinal} />
+    : <PrestationsBTPSection artisan={artisan!} orgRole={orgRole} navigateTo={navigateTo} />
   const lancerActionRapide = useCallback((id: IdActionRapide) => {
     executerActionRapide(id, {
       navigateTo, openDevisForm, openFactureForm, setShowNewRdv, demanderCreation: setCreationDemandee, ecranAffiche: activePage,
@@ -1317,9 +1321,7 @@ function DashboardPage() {
           {/* ────── MOTIFS / PRESTATIONS - FULL CRUD ────── */}
           {(activePage === 'motifs' || activePage === 'prestations') && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro nos serviços' : 'Erreur dans les services'}>
-            {orgRole === 'pro_societe' ? (
-              <PrestationsBTPSection artisan={artisan!} orgRole={orgRole} navigateTo={navigateTo} />
-            ) : (
+            {orgRole === 'pro_societe' ? catalogueBtp : (
               <MotifsSection
                 services={services}
                 showMotifModal={showMotifModal} setShowMotifModal={setShowMotifModal}
@@ -1863,11 +1865,7 @@ function DashboardPage() {
           {/* pro_societe : la bibliothèque est fusionnée dans Prestations (PrestationsBTPSection) */}
           {activePage === 'bibliotheque' && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro na biblioteca' : 'Erreur dans la bibliothèque'}>
-              {orgRole === 'pro_societe' ? (
-                <PrestationsBTPSection artisan={artisan!} orgRole={orgRole} navigateTo={navigateTo} />
-              ) : (
-                <BibliothequeSection artisan={artisan!} orgRole={orgRole} navigateTo={navigateTo} />
-              )}
+              {orgRole === 'pro_societe' ? catalogueBtp : <BibliothequeSection artisan={artisan!} orgRole={orgRole} navigateTo={navigateTo} />}
             </SectionErrorBoundary>
           )}
 

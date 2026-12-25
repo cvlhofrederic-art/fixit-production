@@ -45,7 +45,7 @@ const METIERS: readonly { icone: LucideIcon; teinte: Exclude<TeinteTuile, 'r'>; 
 ]
 
 /** Minuscules sans accents, un mot séparé des autres par une seule espace. */
-const enMots = (texte: string): string =>
+export const enMots = (texte: string): string =>
   ` ${texte.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('œ', 'oe').replace(/[^a-z0-9]+/g, ' ')} `
 
 /** Métier d'un chantier, d'un devis ou d'un lot, d'après son intitulé : une icône et une teinte. */

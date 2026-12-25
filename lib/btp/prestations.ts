@@ -60,6 +60,10 @@ export const LOTS_PRESTATIONS: LotPrestation[] = [
 
 export const libelleLot = (lot: LotPrestation, isPt: boolean): string => (isPt ? lot.labelPt : lot.label)
 
+/** Lot d'une clé enregistrée ; une clé inconnue lui sert de nom. */
+export const lotDeCle = (cle: string): LotPrestation =>
+  LOTS_PRESTATIONS.find(({ key }) => key === cle) ?? { key: cle, label: cle, labelPt: cle, keywords: [] }
+
 /** Sans majuscules ni accents, pour comparer des mots. */
 function normaliser(texte: string): string {
   return texte.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -76,6 +80,17 @@ export function lotsDeLaSociete(artisan: Artisan): LotPrestation[] {
   if (!fiche.trim()) return LOTS_PRESTATIONS
   const reconnus = LOTS_PRESTATIONS.filter((lot) => lot.keywords.some((mot) => fiche.includes(normaliser(mot))))
   return reconnus.length > 0 ? reconnus : LOTS_PRESTATIONS
+}
+
+/**
+ * Les lots donnés, et tous ceux qui contiennent une prestation, dans l'ordre des corps d'état : une prestation rangée dans
+ * un lot que la fiche ne propose plus ne se verrait nulle part. Un lot inconnu vient en dernier, nommé par sa clé.
+ */
+export function lotsAvecPrestations(lots: readonly LotPrestation[], items: readonly PrestationItem[]): LotPrestation[] {
+  const remplis = new Set(items.filter(({ type }) => type === 'prest').map(({ lot }) => lot))
+  const connus = LOTS_PRESTATIONS.filter((lot) => lots.includes(lot) || remplis.has(lot.key))
+  const inconnus = [...remplis].map(lotDeCle).filter((lot) => !LOTS_PRESTATIONS.includes(lot))
+  return [...connus, ...inconnus]
 }
 
 /** Lot ouvert, et lot d'un matériau ou d'un frais neuf, tant que rien n'est choisi. */
@@ -133,6 +148,17 @@ export function prixAffiche(prix: FourchettePrix | null | undefined, isPt: boole
 export function prixClientAffiche(prix: FourchettePrix | null | undefined, isPt: boolean, tva: number): string {
   if (!prix) return '—'
   return prixOuFourchette(montantAffiche(avecTva(prix.min, tva)), montantAffiche(avecTva(prix.max, tva)), prix.min === prix.max, isPt)
+}
+
+/* ─────────────────────────── MARGE ─────────────────────────── */
+
+/**
+ * Marge d'un matériau, en % de son prix d'achat, au plus bas de ses fourchettes ; null s'il lui manque un prix. Un prix à 0
+ * est un prix laissé vide ; un ancien catalogue peut n'en avoir aucun.
+ */
+export function margeDuMateriau({ price, priceAchat }: Pick<PrestationItem, 'price' | 'priceAchat'>): number | null {
+  if (!priceAchat || !(priceAchat.min > 0) || !(price?.min > 0)) return null
+  return (price.min / priceAchat.min - 1) * 100
 }
 
 /* ─────────────────────────── RECHERCHE ─────────────────────────── */

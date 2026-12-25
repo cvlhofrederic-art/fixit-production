@@ -1033,10 +1033,13 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
     ['stats', 'StatistiquesFinal', 'StatsRevenusSection'],
     ['garanties', 'RetenuesFinal', 'RetenuesGarantieSection'],
     ['contrats', 'ContratsFinal', 'ContratsSection'],
+    ['motifs', 'PrestationsFinal', 'PrestationsBTPSection'],
+    ['prestations', 'PrestationsFinal', 'PrestationsBTPSection'],
+    ['bibliotheque', 'PrestationsFinal', 'PrestationsBTPSection'],
   ] as const
 
   it.each(ECRANS_REFAITS)('écran %s : %s et son propre fil dans le design final ; sinon %s, sous le fil de la page', async (ecran, final, actuel) => {
-    const menu = [{ ...rubrique('cat-pilotage', ['home', 'chantiers', 'revenus', 'stats', 'garanties', 'contrats']), name: 'Pilotage' }]
+    const menu = [{ ...rubrique('cat-pilotage', ['home', 'chantiers', 'revenus', 'stats', 'garanties', 'contrats', 'motifs']), name: 'Pilotage' }]
     mocks.useModuleCategories.mockReturnValue({ categories: menu, setCategories: () => {} })
     const options = ecran === 'home' ? {} : { adresse: `p=${ecran}` }
     choisirDesign('final')

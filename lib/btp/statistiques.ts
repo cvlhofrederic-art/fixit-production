@@ -1,6 +1,7 @@
 /**
- * Calculs de l'écran Statistiques du design final d'une société BTP : devis signés et chantiers actifs, mois par mois.
- * Logique pure : ni React, ni lecture, ni texte affiché. Montants hors taxes.
+ * Calculs de l'écran Statistiques du design final d'une société BTP : devis signés et chantiers actifs, mois par mois ;
+ * et de l'écran Prestations : montant signé par métier. Logique pure : ni React, ni lecture, ni texte affiché. Montants
+ * hors taxes.
  */
 
 import { cleDate } from '@/lib/agenda/dates'
@@ -108,4 +109,25 @@ export function derniersChantiersSignes(
     chantiers.set(cle, { cle, nom, montantHT: somme([connu?.montantHT ?? 0, docRevenueHT(devis)]) })
   })
   return [...chantiers.values()].slice(0, combien)
+}
+
+export interface MontantSigne<Famille> {
+  famille: Famille
+  /** Devis signés de cette famille. */
+  nombre: number
+  montantHT: number
+}
+
+/** Devis signés par famille de travaux, du plus gros montant au plus petit. `familleDe` la lit dans le titre du devis. */
+export function montantsSignesParFamille<Famille>(
+  documents: ReadonlyArray<FacturePainel | null | undefined>,
+  familleDe: (travaux: string) => Famille,
+): MontantSigne<Famille>[] {
+  const parFamille = new Map<Famille, number[]>()
+  for (const devis of devisDe(documents).filter(estSigne)) {
+    const famille = familleDe(travauxDe(devis))
+    parFamille.set(famille, [...(parFamille.get(famille) ?? []), docRevenueHT(devis)])
+  }
+  return [...parFamille].map(([famille, montants]) => ({ famille, nombre: montants.length, montantHT: somme(montants) }))
+    .sort((a, b) => b.montantHT - a.montantHT)
 }
