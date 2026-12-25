@@ -458,8 +458,6 @@ function textesDuCorps(ecrit: string): string[] {
  * n'a pas sa ligne, celle de la plus longue la couvre (`rattachees`) : un nom collé d'une page web, « Anne-Sophie<br>Le
  * Galloudec », faisait cinq lignes (« Anne-Sophie Le Galloudec », « Anne-SophieLe Galloudec », « SophieLe »,
  * « Anne-Sophie », « Galloudec ») ; il en fait une, écrite telle qu'elle partirait. Une graphie citée aussi ailleurs garde la sienne.
- * Reprise n° 4 du contrôle adverse (m6) : une graphie lue nulle part comme un mot entier, mais écrite dans une graphie
- * plus longue qui l'est (« Ondine », « Kervaliec » de « OndineKervaliec »), est couverte par elle aussi.
  */
 function doutesDe(ecrit: string, signales: readonly Signale[]): { doutes: Doute[]; rattachees: Map<string, string[]> } {
   const textes = textesDuCorps(ecrit)
@@ -471,10 +469,7 @@ function doutesDe(ecrit: string, signales: readonly Signale[]): { doutes: Doute[
   const gardees: typeof lignes = []
   const rattachees = new Map<string, string[]>()
   for (const ligne of [...lignes].sort((a, b) => etendueDe(b.ici) - etendueDe(a.ici) || Number(b.suite) - Number(a.suite))) {
-    const hote =
-      ligne.ici.length > 0
-        ? gardees.find(({ ici }) => ligne.ici.every((endroit) => ici.some((autre) => chevauche(endroit, autre))))
-        : gardees.find(({ graphie, ici }) => ici.length > 0 && graphie.includes(ligne.graphie))
+    const hote = ligne.ici.length > 0 ? gardees.find(({ ici }) => ligne.ici.every((endroit) => ici.some((autre) => chevauche(endroit, autre)))) : undefined
     if (!hote) gardees.push(ligne)
     else {
       rattachees.set(hote.graphie, [...(rattachees.get(hote.graphie) ?? []), ligne.graphie])

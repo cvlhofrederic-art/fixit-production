@@ -1787,16 +1787,35 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
     expect(sansIssue).toEqual([])
   })
 
-  // Reprise n° 4 du contrôle adverse (m6) : les mots d'un nom collé (« Ondine », « Kervaliec » de « OndineKervaliec ») ne
-  // se lisent nulle part ailleurs, mais avaient chacun leur ligne, en plus de celle du nom collé.
-  it('reprise n° 4 du contrôle adverse : nom collé (« OndineKervaliec ») — une seule ligne, celle du nom collé', async () => {
-    espionnerFetch()
-    const lignes: Record<string, string[]> = {}
-    for (const message of ['OndineKervaliec a appelé.', 'Relance vers OndineKervaliec envoyée hier.']) {
-      const confirmer = trancher('nom')
-      await posterIA('agent', { agent: 'lea', message }, { confirmer })
-      lignes[message] = confirmer.mock.calls[0][0].map(({ ecrit }) => ecrit)
+  // Décision du 25/12/2026 : une ligne ne couvre jamais le mot d'une autre fiche écrit ailleurs. « Martin » de
+  // « dossierMartin », « ReleveMartin.pdf » ou « &#77;artin » ne se lit nulle part comme un mot entier ; rattaché à la
+  // ligne « Martineau », il partait en clair sans avoir été montré dès que cette ligne était tranchée « Mot ordinaire ».
+  it('décision du 25/12/2026 : mot collé ou encodé d’une autre fiche (« Martineau », « dossierMartin ») — chaque mot signalé a sa ligne, et la réponse donnée à l’autre ligne ne le fait pas partir', async () => {
+    const { appels } = espionnerFetch()
+    const issues: Record<string, unknown> = {}
+    const attendu: Record<string, unknown> = {}
+    for (const [noms, message, montre, autre] of [
+      [['Paul Martin', 'Luc Martineau'], 'Martineau a appelé pour le dossierMartin.', 'Martineau', 'Martin'],
+      [['Paul Martin', 'Luc Martineau'], 'Martineau a appelé. Pièce jointe : ReleveMartin.pdf', 'Martineau', 'Martin'],
+      [['Paul Martin', 'Luc Martineau'], 'Martineau a appelé au sujet de &#77;artin.', 'Martineau', 'Martin'],
+      [['Yann Roux', 'Luc Rouxel'], 'Rouxel conteste. Pièce : courrierRoux.', 'Rouxel', 'Roux'],
+      [['Paul Simon', 'Luc Simonet'], 'Simonet a écrit. Voir aussi le fichier impayesSimon.', 'Simonet', 'Simon'],
+    ] as const) {
+      await viderBaseLocale()
+      for (const [i, nom] of noms.entries()) await coproprietaire(`cq${i}`, nom)
+      oublierNomsConnus()
+      let lignes: string[] = []
+      const partis: string[] = []
+      for (const reponses of [[[montre, 'ordinaire']], [[montre, 'ordinaire'], [autre, 'nom']], [[montre, 'ordinaire'], [autre, 'ordinaire']]] as const) {
+        const confirmer = vi.fn<Confirmer>(async () => new Map<string, ChoixNom>(reponses))
+        const avant = appels.length
+        await echec(posterIA('agent', { agent: 'lea', message }, { confirmer }))
+        lignes = confirmer.mock.calls[0]?.[0].map(({ ecrit }) => ecrit) ?? []
+        partis.push(appels.length > avant ? String(appels.at(-1)?.corps.message) : 'refusé')
+      }
+      issues[message] = { lignes: lignes.sort(), partis }
+      attendu[message] = { lignes: [autre, montre], partis: ['refusé', 'refusé', message] }
     }
-    expect(lignes).toEqual({ 'OndineKervaliec a appelé.': ['OndineKervaliec'], 'Relance vers OndineKervaliec envoyée hier.': ['OndineKervaliec'] })
+    expect(issues).toEqual(attendu)
   })
 })
