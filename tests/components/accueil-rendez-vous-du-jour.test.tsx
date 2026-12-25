@@ -32,7 +32,7 @@ const RENDEZ_VOUS = [
 const afficher = (orgRole: Proprietes['orgRole'], donneesEcran: Partial<Proprietes> = {}) => render(
   <HomeSection {...({
     artisan: { id: 'art-1', user_id: 'usr-1', company_name: 'Entreprise Exemple' }, orgRole, bookings: RENDEZ_VOUS, services: [],
-    pendingBookings: [], completedBookings: [], totalRevenue: 0, firstName: 'Essai', navigateTo: vi.fn(), setActivePage: vi.fn(),
+    pendingBookings: [], completedBookings: [], firstName: 'Essai', navigateTo: vi.fn(), setActivePage: vi.fn(),
     setShowNewRdv: vi.fn(), setShowDevisForm: vi.fn(), setShowFactureForm: vi.fn(), openDevisForm: vi.fn(), openFactureForm: vi.fn(),
     setSidebarOpen: vi.fn(), openNewMotif: vi.fn(), ...donneesEcran,
   } as unknown as Proprietes)} />,

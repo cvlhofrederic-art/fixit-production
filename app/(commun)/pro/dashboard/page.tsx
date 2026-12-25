@@ -1199,7 +1199,7 @@ function DashboardPage() {
             <HomeSection
               artisan={artisan!} orgRole={orgRole} bookings={bookings} services={services}
               pendingBookings={pendingBookings} completedBookings={completedBookings}
-              totalRevenue={totalRevenue} firstName={firstName}
+              firstName={firstName}
               navigateTo={navigateTo} setShowNewRdv={setShowNewRdv}
               setShowDevisForm={setShowDevisForm} setShowFactureForm={setShowFactureForm}
               openDevisForm={openDevisForm} openFactureForm={openFactureForm}

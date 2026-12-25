@@ -98,7 +98,7 @@ function proprietes(orgRole: Proprietes['orgRole'], documentsEnregistres?: unkno
     artisan, orgRole,
     bookings: [demandeEnAttente, interventionFaite], services: [],
     pendingBookings: [demandeEnAttente], completedBookings: [interventionFaite],
-    totalRevenue: 300, firstName: 'Essai',
+    firstName: 'Essai',
     navigateTo, setActivePage,
     setShowNewRdv: vi.fn(), setShowDevisForm: vi.fn(), setShowFactureForm: vi.fn(),
     openDevisForm: vi.fn(), openFactureForm: vi.fn(), setSidebarOpen: vi.fn(), openNewMotif: vi.fn(),
