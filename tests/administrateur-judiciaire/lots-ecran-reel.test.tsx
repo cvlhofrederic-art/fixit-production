@@ -181,6 +181,8 @@ describe('saisir et corriger un lot', () => {
     await rendreEcran()
     expect(texteDe(lignesDuTableau('Lots')[0])).toContain('Droits complets')
     await cliquerEtAttendre('Corriger le lot 1', document.body)
+    // Le titre porte le numéro, comme « Rattacher un copropriétaire au lot 3 » (décision du 22/12/2026).
+    expect(screen.getByRole('dialog', { name: 'Corriger le lot 1' })).toBeTruthy()
     expect((dialogue().getByLabelText(/^Numéro du lot/) as HTMLInputElement).value).toBe('1')
     expect(dialogue().getByText(/La clé 001 n’est pas modifiée/)).toBeTruthy()
     saisir(/^Quote-part des parties communes/, '440')

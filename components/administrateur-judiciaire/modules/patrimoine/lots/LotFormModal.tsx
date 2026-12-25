@@ -7,6 +7,7 @@ import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/administrateur-judiciaire/ui/Modal'
 import { LIBELLES_USAGE } from '@/components/administrateur-judiciaire/modules/patrimoine/lots/lots-vue'
 import { CODE_CLE_GENERALE } from '@/lib/administrateur-judiciaire/db/appels-de-fonds'
+import { lotDansUnePhrase } from '@/lib/administrateur-judiciaire/domain/format'
 import type { LotLu, SaisieLot } from '@/lib/administrateur-judiciaire/domain/saisie-lots'
 import { USAGES_LOT_FISCAL, type UsageLotFiscal } from '@/lib/administrateur-judiciaire/domain/travaux-retenue-garantie'
 import { TYPE_LOT, type TypeLot } from '@/lib/data/referentiels-gesteam-judiciaire'
@@ -65,7 +66,7 @@ export function LotFormModal({ lot, lotsDuSyndicat, cleGeneraleExiste, onClose, 
 
   return (
     <Modal open onClose={onClose} labelledBy="lot-saisie-titre">
-      <ModalHeader id="lot-saisie-titre" icon="building" title={lot ? 'Corriger le lot' : 'Saisir un lot'} onClose={onClose} />
+      <ModalHeader id="lot-saisie-titre" icon="building" title={lot ? `Corriger le ${lotDansUnePhrase(lot.numero.trim())}` : 'Saisir un lot'} onClose={onClose} />
       <ModalBody>
         <FieldRow>
           <Field label="Numéro du lot" name="lot-numero" required full>
