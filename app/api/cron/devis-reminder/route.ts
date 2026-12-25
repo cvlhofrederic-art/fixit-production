@@ -54,6 +54,9 @@ export async function GET(request: NextRequest) {
         // Skip if already signed
         if (meta.signed === true) { results.skipped++; continue }
 
+        // Déjà relancé : une seule relance par devis (noté plus bas, après l'envoi)
+        if (meta.relance_le) { results.skipped++; continue }
+
         // Check if a devis_signed message exists for this booking
         const { data: signedMsg } = await supabaseAdmin
           .from('booking_messages')
@@ -64,8 +67,7 @@ export async function GET(request: NextRequest) {
 
         if (signedMsg) { results.skipped++; continue }
 
-        // Check if we already sent a reminder for this devis (avoid spam)
-        // Use a simple check: if created_at is older than 6 days, skip (only remind once at J+3)
+        // Devis envoyé il y a plus de 6 jours : plus de relance
         const sixDaysAgo = new Date()
         sixDaysAgo.setDate(sixDaysAgo.getDate() - 6)
         if (new Date(msg.created_at) < sixDaysAgo) { results.skipped++; continue }
@@ -99,8 +101,24 @@ export async function GET(request: NextRequest) {
         })
 
         const result = await sendEmail({ to: clientAuth.user.email, ...emailData })
-        if (result.success) results.sent++
-        else { results.errors++; logger.warn('[cron/devis-reminder] Email failed:', { msgId: msg.id, error: result.error }) }
+        if (!result.success) {
+          results.errors++
+          logger.warn('[cron/devis-reminder] Email failed:', { msgId: msg.id, error: result.error })
+          continue
+        }
+        results.sent++
+
+        // Relance notée sur le message : les passages suivants le sautent. Même garde que app/api/devis-sign : une
+        // signature arrivée depuis la lecture n'est pas effacée.
+        const { error: noteError } = await supabaseAdmin
+          .from('booking_messages')
+          .update({ metadata: { ...meta, relance_le: new Date().toISOString() } })
+          .eq('id', msg.id)
+          .is('metadata->signed', null)
+        if (noteError) {
+          results.errors++
+          logger.error('[cron/devis-reminder] Relance envoyée mais non notée:', { msgId: msg.id, error: noteError.message })
+        }
       } catch (e) {
         results.errors++
         logger.error('[cron/devis-reminder] Error:', { msgId: msg.id, error: String(e) })
