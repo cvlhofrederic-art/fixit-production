@@ -16,7 +16,8 @@
  * repliés (minuscules, sans accents, ligatures et lettres barrées dépliées, caractères invisibles retirés), une fois coupée à la majuscule
  * d'un mot collé (« FactureKervaliec ») et une fois sans coupe (« KErvaliec », « McDonald »). Tout ce qui n'est pas une
  * lettre sépare deux mots. Sur chaque suite :
- * - « mot » : un mot d'un nom connu qui bloque seul (cf. ci-dessous) ; aussi au pluriel (« les Kervaliecs ») ;
+ * - « mot » : un mot d'un nom connu qui bloque seul (cf. ci-dessous) ; aussi au pluriel (« les Kervaliecs ») ; avec la
+ *   particule que le nom écrit devant lui, en un passage, avec les indices de « collé » (« Le Goff » de « Yann Le Goff ») ;
  * - « suite » : deux mots voisins d'un même nom, dans n'importe quel ordre, même si aucun ne bloque seul : deux mots
  *   pleins ; un mot plein et, pour une personne, le mot neutre qui peut être son nom de famille (« Pierre Le » de
  *   « Jean-Pierre Le ») ; un mot plein et, pour une société, un de ses mots de métier (« Hall Propreté ») ; le nom
@@ -86,7 +87,7 @@ export interface MotEnCause {
    * que certains des noms de ses deux premiers mots (« Martin, Anne-Sophie » : « Anne-Sophie Martin », pas « Anne
    * Martin ») : ces noms, que `mot` ne désigne pas. Vide si l'extension a passé autre chose qu'une espace ou un trait
    * d'union (« Duffour, Jean, Paul » : « Jean Duffour » et un autre « Paul », ou « Jean-Paul Duffour ») : aucun nom ne
-   * peut être choisi, « C'est un nom » fait refuser l'envoi.
+   * peut être choisi, « C'est un nom » fait refuser l'envoi. Règle « mot », nom à particule (« Le Goff ») : ses fiches.
    */
   noms?: readonly string[]
   /**
@@ -447,17 +448,15 @@ interface Index {
   /** Mots distincts de chaque nom, initiales comprises, pour lire un mot collé ; `plein` : ni neutre ni lettre seule. */
   motsDuNom: Array<Array<{ mot: string; plein: boolean }>>
   /**
-   * Nom de famille neutre de chaque nom d'une personne ou d'un libellé (« Lê » de « Minh Lê », « Le Du » de « M LE DU
-   * YVES MARIE »), mots repliés à la suite ; plusieurs candidats possibles, aucun pour une société.
+   * Nom écrit « particule(s) et mot propre » (« LE GOFF », « Van den Berg »), en un mot replié (« legoff ») : sa graphie
+   * enregistrée et les noms qui le portent. Écrit en morceaux dans un texte, il est signalé en un passage (R3).
    */
-  neutresDuNom: string[][][]
+  composes: Map<string, { affiche: string; noms: Set<number> }>
   /**
-   * Pour le REFUS seulement (`neutresDesFiches`) : mots neutres de chaque nom qui peuvent y tenir la place du nom de
-   * famille, repliés ; vrai si c'est sûr, faux si ce mot peut n'être qu'une particule (`neutresDeFamille`).
+   * Mots neutres de chaque nom qui peuvent y tenir la place du nom de famille, repliés, écrits d'un seul mot (« lê »,
+   * « ledu », « sas ») ; vrai si c'est sûr, faux s'ils peuvent y être une particule ou un titre (`neutresDeFamille`).
    */
-  neutresDeFamille: Array<ReadonlyMap<string, boolean>>
-  /** Pour le REFUS seulement : titres, formes juridiques et mentions de chaque nom qui peuvent y être le nom de famille (`titresDeFamille`), toujours douteux. */
-  titresDeFamille: Array<readonly string[]>
+  neutres: Array<ReadonlyMap<string, boolean>>
   /** Chaque nom tel qu'il est enregistré : graphie à citer d'un mot collé fait de ses mots (`colle`). */
   nomsEnregistres: string[]
   /** Mots distincts de chaque nom tels qu'il les écrit, sans le sigle ni le « et » que `motsDuNom` ajoute (`exactement`). */
@@ -467,7 +466,6 @@ interface Index {
   /**
    * Mots de métier d'un nom qui n'est pas celui d'une société (source « nom complet seulement » : « MME NOTAIRE ANNE
    * SOPHIE ») : pas des mots pleins, mais des mots du nom à ne plus lire après « C'est un nom » (`motsDesSuites`).
-   * Décision du 25/12/2026 : de même une civilité qui n'est pas en tête du nom (`CIVILITES_NOMS_DE_FAMILLE`).
    */
   metiersDuNom: string[][]
   /** Premier mot d'un nom → ce nom en entier, mot à mot (deux mots au moins). */
@@ -528,9 +526,6 @@ const enCapitales = (ecrit: string) => ecrit.length >= 2 && ecrit === ecrit.toUp
 
 /** Civilités en tête d'une fiche de personne (repliées, sans point) : elles ne disent rien de l'ordre du nom. */
 const CIVILITES_LUES: ReadonlySet<string> = new Set('m mm mr monsieur mme mmes madame mlle melle mle mademoiselle me maitre dr docteur vve veuve'.split(' '))
-
-/** Civilités qui sont aussi des noms de famille (« Anne-Sophie Maître », « Paul Docteur »), repliées. */
-const CIVILITES_NOMS_DE_FAMILLE: ReadonlySet<string> = new Set(['maitre', 'docteur', 'veuve'])
 
 /** Particules et articles d'un nom de famille (« de Kerlan », « Le Goffic », « Da Silva ») : ni une mention, ni une conjonction. */
 const PARTICULES_LUES: ReadonlySet<string> = new Set('de du des d la le les l van von der den da di do dos das del'.split(' '))
@@ -789,20 +784,6 @@ function mentionsHorsDuNom(nom: string, poids: (mot: string) => Poids): Set<stri
   return horsNom
 }
 
-/**
- * Décision du 25/12/2026 : nom de famille neutre qu'une mention suit dans la fiche d'une personne (« Lê » de « Minh Lê -
- * LOT 12 », « Le Dû » d'« Awen Le Dû (locataire) », « Fils » de « Jean-Louis Fils - LOT 12 »). Lu comme si la fiche
- * s'arrêtait à la mention ; pas « et sa » de « LANVAUX GWENDAL ET SA FILLE ».
- */
-function neutresDevantMention(ecrits: readonly MotEcrit[], poids: (mot: string) => Poids): string[][] {
-  return ecrits.flatMap(({ mot: mention }, i) => {
-    if (i < 2 || !MENTIONS_SANS_NOM.has(mention) || ['et', 'ou', 'son', 'sa', 'ses'].includes(ecrits[i - 1].mot)) return []
-    const devant = ecrits.slice(0, i)
-    const faitDeNeutres = nomDeFamilleFaitDeNeutres(devant, poids)
-    return faitDeNeutres.length > 0 ? [faitDeNeutres.map(({ mot }) => mot)] : nomsDeFamilleNeutres(devant, poids).map(({ mot }) => [mot])
-  })
-}
-
 /** Mot replié d'une fiche, et sa place dans la fiche. */
 interface MotDeFiche {
   mot: string
@@ -814,159 +795,109 @@ interface MotDeFiche {
 const motsDeFiche = (ecrit: string): MotDeFiche[] =>
   [...ecrit.matchAll(/\p{L}+/gu)].flatMap(({ 0: affiche, index: debut }) => motsDe(affiche).slice(0, 1).map((mot) => ({ mot, debut, fin: debut + affiche.length })))
 
-/**
- * Mot d'une fiche et ce qu'il y fait. `apres` : ce qui suit le mot, jusqu'au suivant ; `lie` : du même nom que le mot
- * suivant ; `trait` : relié à lui par un trait d'union.
- */
+/** Mot d'une fiche, ce qui le suit, et ce qu'il y fait. `lie` : du même nom que le mot suivant. */
 interface MotJuge {
   mot: string
   affiche: string
   apres: string
   lie: boolean
-  trait: boolean
   role: 'propre' | 'prénom' | 'neutre' | 'conjonction' | 'titre' | 'mention' | 'autre'
 }
 
 /** Ce qui sépare deux mots d'un même nom : une espace, un trait d'union, une apostrophe, le point d'une initiale. */
 const MOTS_LIES = /^(?:\.?\s+|\.?[-\u2010\u2011'’]|\.)$/u
+const TRAIT = /^[-\u2010\u2011]$/u
 const accentue = (ecrit: string): boolean => /\p{M}/u.test(ecrit.normalize('NFD'))
+/** Mot écrit tout en minuscules. */
+const enCorps = (ecrit: string): boolean => ecrit === ecrit.toLowerCase()
+const POSSESSIFS: ReadonlySet<string> = new Set(['son', 'sa', 'ses', 'leur', 'leurs'])
 const motPlein = (lu: MotJuge | undefined): boolean => lu?.role === 'propre' || lu?.role === 'prénom'
 /** Mots pleins d'une fiche ; un prénom composé (« Jean-Pierre ») compte pour un. */
-const nombreDePleins = (lus: readonly MotJuge[]): number => lus.filter((lu, i) => motPlein(lu) && !(motPlein(lus[i - 1]) && lus[i - 1].trait)).length
+const nombreDePleins = (lus: readonly MotJuge[]): number => lus.filter((lu, i) => motPlein(lu) && !(motPlein(lus[i - 1]) && TRAIT.test(lus[i - 1].apres))).length
 
 /** Rôle de chaque mot d'une fiche, sans sa civilité de tête (`neutresDeFamille`). */
 function motsJuges(ecrit: string, poids: (mot: string) => Poids): MotJuge[] {
-  const mots = motsDeFiche(ecrit)
   const lus: MotJuge[] = []
-  const roleDe = (mot: string, affiche: string, avant: string, conjonctionPossible: boolean): MotJuge['role'] => {
+  const mots = motsDeFiche(ecrit)
+  const roleDe = (mot: string, affiche: string, lie: boolean): MotJuge['role'] => {
     const precedent = lus.at(-1)
-    // « Fils » est une mention après « et », « & », « son » ; sinon un nom de famille comme un autre.
-    if (mot === 'fils') return /[&+]/.test(avant) || ['et', 'ou', 'son', 'ses', 'leur', 'leurs'].includes(precedent?.mot ?? '') ? 'mention' : 'neutre'
-    // « Ou » écrit ainsi, en tête, après « née » ou « Mme », en fin de nom : un nom de famille.
-    if (mot === 'et' || mot === 'ou') return conjonctionPossible && precedent !== undefined && !(precedent.lie && precedent.role === 'titre') && /^(?:et|ou|ET|OU)$/.test(affiche) ? 'conjonction' : 'neutre'
+    // « Fils » est une mention après « et », « & », « son » ; « ou » écrit entre deux mots, la conjonction : sinon, des noms de famille.
+    if (mot === 'fils') return precedent && (precedent.role === 'conjonction' || /[&+]/.test(precedent.apres) || POSSESSIFS.has(precedent.mot)) ? 'mention' : 'neutre'
+    if (mot === 'et' || mot === 'ou') return mot === 'et' || (precedent && lie && /^(?:ou|OU)$/.test(affiche)) ? 'conjonction' : 'neutre'
     if (TITRES_LUS.has(mot) && !(FORMES_JURIDIQUES.has(mot) && mot.length === 2)) return 'titre'
-    if (MENTIONS_SANS_NOM.has(mot) || MENTIONS_LUES.has(mot) || (mot === 'ne' && accentue(affiche))) return 'mention'
+    // « chez », « dit » : ils suivent un nom entier (« Minh Le chez sa fille »).
+    if (MENTIONS_SANS_NOM.has(mot) || MENTIONS_LUES.has(mot) || ['chez', 'dit', 'dite'].includes(mot)) return 'mention'
     const pese = poids(mot)
-    if (pese === 'propre' || pese === 'prénom') return pese
-    return pese === 'neutre' && (mot.length >= 2 || PARTICULES_LUES.has(mot)) ? 'neutre' : 'autre'
+    return pese === 'métier' ? 'autre' : pese
   }
   for (const [i, { mot, debut, fin }] of mots.entries()) {
-    const suivant = mots.at(i + 1)
-    const apres = ecrit.slice(fin, suivant?.debut)
-    const lie = suivant !== undefined && MOTS_LIES.test(apres)
     const affiche = ecrit.slice(debut, fin)
-    const etOu = mot === 'et' && suivant?.mot === 'ou' && /^\s*\/\s*$/.test(apres)
-    const role = roleDe(mot, affiche, ecrit.slice(mots[i - 1]?.fin ?? 0, debut), etOu || (lie && !['et', 'ou'].includes(suivant.mot)))
-    lus.push({ mot, affiche, apres, lie, trait: lie && /^[-\u2010\u2011]$/u.test(apres), role })
+    const apres = ecrit.slice(fin, mots.at(i + 1)?.debut)
+    const lie = i + 1 < mots.length && MOTS_LIES.test(apres)
+    lus.push({ mot, affiche, apres, lie, role: roleDe(mot, affiche, lie) })
   }
   return lus
 }
 
-/** Mentions qu'un nom de famille suit (« née Le Dû », « épouse Lê »). */
-const MENTIONS_D_ALLIANCE: ReadonlySet<string> = new Set(['nee', 'ne', 'epouse', 'epoux', 'ep'])
-const POSSESSIFS: ReadonlySet<string> = new Set(['son', 'sa', 'ses', 'leur', 'leurs'])
-/** Mots qui suivent un nom entier (« Minh Le chez sa fille », « Paul Le dit Kerbrat »). */
-const SUITES_DU_NOM: ReadonlySet<string> = new Set(['chez', 'dit', 'dite'])
-/** Mot écrit tout en minuscules. */
-const enCorps = (ecrit: string): boolean => ecrit === ecrit.toLowerCase()
-/** Mot de métier d'une raison sociale (« Kerbrat Plomberie ») ; pas celui d'une mention (« par son avocat »). */
-const deMetier = ({ mot }: { mot: string }, i: number, mots: ReadonlyArray<{ mot: string }>): boolean => MOTS_DE_METIER.has(mot) && !(i > 0 && POSSESSIFS.has(mots[i - 1].mot))
-
-/** Suite de mots neutres liés d'une fiche : vrai, nom de famille ; faux, douteux ; undefined, particule ou mot d'une mention. */
-function suiteDeFamille(lus: readonly MotJuge[], debut: number, fin: number, toutEnCapitales: boolean): boolean | undefined {
+/** Suite de mots neutres liés d'une fiche : vrai, nom de famille ; faux, douteux ; undefined, particule ou mot d'une mention (`neutresDeFamille`). */
+function suiteDeFamille(lus: readonly MotJuge[], debut: number, fin: number, civilite: boolean): boolean | undefined {
   const suite = lus.slice(debut, fin + 1)
   if (suite.some(({ affiche }) => accentue(affiche))) return true
   const precedent = debut > 0 ? lus[debut - 1] : undefined
   const suivant = lus[fin].lie ? lus[fin + 1] : undefined
   const pleinsAvant = nombreDePleins(lus.slice(0, debut))
-  const apresUnPlein = precedent?.lie === true && motPlein(precedent)
+  const nomComplet = pleinsAvant > 1 || (pleinsAvant === 1 && civilite)
   const apresEt = precedent !== undefined && (precedent.role === 'conjonction' || /[&+]/.test(precedent.apres))
-  const apresAlliance = precedent?.lie === true && (precedent.role === 'titre' || MENTIONS_D_ALLIANCE.has(precedent.mot))
-  const apresSigne = precedent !== undefined && !precedent.lie && !apresEt
-  // Mention libre écrite après le nom : « MARTIN PAUL - EN VENTE », « Paul Martin (Par son avocat) », « VENDU LE 12/03 ».
-  const horsDuNom = (apresSigne && pleinsAvant > 1) || (precedent?.lie === true && precedent.role === 'mention' && !apresAlliance && pleinsAvant > 0)
-  if (suivant?.role === 'mention' || suivant?.role === 'titre') {
-    if (apresUnPlein && pleinsAvant === 1) return !toutEnCapitales
-    return horsDuNom || apresEt ? undefined : false
-  }
-  if (horsDuNom) return false
-  if (!suivant || !motPlein(suivant)) return !(/^\s*\d/.test(lus[fin].apres) && (apresSigne || pleinsAvant > 1))
-  if (!suite.every(({ mot }) => PARTICULES_LUES.has(mot))) {
-    if (apresEt) return !(POSSESSIFS.has(suite[0].mot) && suivant.role === 'propre')
-    return pleinsAvant === 0 || apresAlliance || (pleinsAvant === 1 && (lus[fin].trait || suivant.role === 'prénom'))
-  }
-  const capitalesSeules = suite.every(({ affiche }) => enCapitales(affiche)) && !enCapitales(suivant.affiche)
-  // « Le » de « Minh Le chez sa fille » ou de « Minh Le-Kerbrat » : ce qui suit n'est pas le nom dont il serait la particule.
-  const pasUneParticule = lus[fin].trait || SUITES_DU_NOM.has(suivant.mot) || (enCorps(suivant.affiche) && !suite.every(({ affiche }) => enCorps(affiche)))
-  if (apresUnPlein) return capitalesSeules || pasUneParticule ? false : undefined
-  if (apresAlliance && pleinsAvant > 0) return false
-  return !lus.some(({ role }) => role === 'propre') || (capitalesSeules && nombreDePleins(lus) === 1)
+  if (nomComplet && ((precedent && !precedent.lie && !apresEt && suivant) || /^\s*\d/.test(lus[fin].apres))) return undefined
+  if (suivant?.role === 'mention' || suivant?.role === 'titre') return apresEt ? undefined : pleinsAvant === 1 && suite.some(({ affiche }) => enCorps(affiche.slice(1)))
+  if (!motPlein(suivant)) return true
+  if (!suite.every(({ mot }) => PARTICULES_LUES.has(mot))) return pleinsAvant === 0
+  // « Le » de « Yann Le Goff », pas de « Minh Le-Kerbrat ».
+  return precedent?.lie && motPlein(precedent) && !TRAIT.test(lus[fin].apres) ? undefined : false
 }
 
 /**
- * Décision du 25/12/2026, pour le REFUS seulement (la lecture des noms ne change pas) : mots neutres d'une fiche qui
- * peuvent tenir la place du nom de famille, quelle que soit leur place (« LÊ Minh », « LÊ, Minh », « Paul Lê et sa
- * fille », « Marie Le Dû et son épouse », « Paul Son - LOT 12 »). Chaque suite de mots neutres liés est jugée :
- * - elle porte un accent (« Lê ») : nom de famille ;
- * - elle ouvre une mention libre écrite après le nom (`horsDuNom` : après un signe et deux mots pleins, ou après une autre
- *   mention) : jamais sûre (« MARTIN PAUL - EN VENTE », « VEUF DE MARIE » ; contrôle du 25/12/2026 : « En réponse… »
- *   faisait refuser l'envoi dès que la fiche était remplacée d'office) ;
- * - elle finit un nom (rien après, un signe, « et ») : nom de famille ; pas devant un chiffre (« MARTIN PAUL AU 3E ») ;
- * - elle précède une mention : nom de famille après un seul mot plein (« Gwendal Son locataire » ; douteux dans une
- *   fiche tout en capitales) ; après « et » ou dans une mention libre, des mots qui mènent à la mention (« ET SA
- *   FILLE ») ; sinon douteux (« Paul Marie Son locataire ») ;
- * - elle précède un mot plein et porte autre chose que des particules (« Son Gwendal », « LE BIEN Paul ») : nom de
- *   famille ; douteux après deux mots pleins (« Gwendal Yann Son avocat ») ou quand il peut mener à une mention (« M.
- *   MARTIN EN VENTE », « ET SON COMPAGNON ») ;
- * - faite de particules, elle précède un mot plein : nom de famille devant des prénoms courants seulement (« Le Paul »)
- *   ou seule en capitales devant un seul mot (« LE Minh ») ; particule si un mot plein est écrit avant elle (« Yann Le
- *   Goff ») ; sinon rien ne tranche (« LE GOFF YANN » ou « LE THI ANNE », « Le Goff » ou « Le Minh ») : douteux.
- * Un mot écrit en minuscules dans une fiche qui porte des majuscules n'est pas un nom ; l'article d'un nom de plusieurs
- * mots neutres (« Le » de « Le Dû », pas de « LE VAN MINH ») ne l'est pas à lui seul, sauf si la suite de la fiche est
- * écrite en minuscules (« Minh Le sous tutelle ») ; en capitales, douteux (« MINH LE SOUS TUTELLE »). Le nom compte aussi
- * écrit d'un seul mot (« LEDU », « Ledû »), que la lecture des noms ne reconnaît pas. Nom lu comme celui d'une société
- * pour un « Sa », « EI » ou « Fils » seulement (« Paul Sa », « Paul Fils », « KONE SA ») : ce mot-là ; aucun pour les
- * autres. « SA » en capitales est autant une forme juridique qu'un nom : douteux. Un prestataire (`prestataire`) sans
- * civilité qui n'a pas la forme « prénom courant et mots neutres » (« Paul Fils ») porte une raison sociale (« Un Toit
- * Pour Tous ») : sans accent, douteux.
+ * Décision du 25/12/2026 : mots neutres d'une fiche qui peuvent tenir la place du nom de famille, quelle que soit leur
+ * place (« LÊ Minh », « Paul Lê et sa fille », « Marie Le Dû », « Paul Son - LOT 12 », « Paul Sas »), et ces mots
+ * écrits d'un seul (« LEDU »). Chacun est lu dans un envoi dont la fiche est désignée (`neutresDesFiches`). Vrai, sûr ;
+ * faux, douteux : il peut aussi être une particule (« LE GOFF YANN », comme « LE THI ANNE »), l'article d'un nom de
+ * plusieurs mots (« Le Dû »), un titre ou une forme juridique (« KONE SA »), ou un mot d'une raison sociale
+ * (`prestataire` sans civilité : « Un Toit Pour Tous »). Absent : une particule après un prénom (« Yann Le Goff »), et les
+ * mots d'une mention libre détachée d'un nom complet (R5 : « MARTIN PAUL - EN VENTE », « M. MARTIN (EN VENTE) »,
+ * « MARTIN PAUL AU 3E ») ou écrite après « et » (« ET SA FILLE »). Un mot écrit en minuscules dans une fiche qui porte
+ * des majuscules n'est pas un nom. D'une société : ses titres, et « Sa », « EI » ou « Fils » si rien d'autre ne la dit
+ * société (« Paul Sa »).
  */
 function neutresDeFamille(nom: string, poids: (mot: string) => Poids, societeLue: boolean, prestataire: boolean): Map<string, boolean> {
-  const trouves = new Map<string, boolean>()
+  const trouves = new Map(titresDeFamille(nom, poids).map((mot) => [mot, false]))
   const unites = sansTeteDeFiche(nom.normalize('NFKC'))
   const ecrit = unites.join(' ')
   const lus = motsJuges(ecrit, poids)
   // « LE Paul CHEZ SA FILLE » n'est pas une SA.
   const societe = societeLue && !lus.some(({ mot, lie }, i) => mot === 'sa' && i > 0 && lie && lus[i + 1].role === 'mention')
-  const duneSociete = (lu: MotJuge, i: number) => (FORMES_JURIDIQUES.has(lu.mot) && lu.mot.length > 2) || deMetier(lu, i, lus) || (MARQUES_DE_SOCIETE.has(lu.mot) && lu.mot !== 'fils')
+  // Un mot de métier (« Kerbrat Plomberie ») dit la société, pas celui d'une mention (« par son avocat »).
+  const deMetier = (mot: string, i: number) => poidsDe(mot) === 'métier' && !(i > 0 && POSSESSIFS.has(lus[i - 1].mot))
+  const duneSociete = ({ mot }: MotJuge, i: number) => (FORMES_JURIDIQUES.has(mot) && mot.length > 2) || deMetier(mot, i) || (MARQUES_DE_SOCIETE.has(mot) && mot !== 'fils')
   if (societe && lus.some(duneSociete)) return trouves
-  // « M. OU Minh » : la tête de fiche a pris « OU » (ou « ET ») pour celui de « M. ou Mme ».
-  const avant = nom.normalize('NFKC').split(unites[0])[0]
-  const liaison = /\s(et|ou)\s+$/i.exec(avant)
-  if (liaison) trouves.set(liaison[1].toLowerCase(), false)
-  const raisonSociale = prestataire && avant.trim() === '' && (lus.some(({ role }) => role === 'propre') || !lus.some(({ role }) => role === 'prénom'))
-  const enMinuscules = ecrit === ecrit.toLowerCase()
-  const candidat = ({ mot, affiche }: MotJuge) => mot.length >= 2 && (enMinuscules || /^\p{Lu}/u.test(affiche)) && (!societe || FORMES_JURIDIQUES.has(mot) || mot === 'fils')
-  /** Mot de la suite `debut`-`fin` qui n'y est que l'article du mot neutre suivant : vrai, écarté ; faux, compté ; undefined, douteux. */
-  const article = (i: number, debut: number, fin: number): boolean | undefined => {
-    if (i === fin || !ARTICLES.has(lus[i].mot) || lus[i + 1].mot === 'van') return false
-    if (!enMinuscules && lus.slice(i + 1, fin + 1).every(({ affiche }) => enCorps(affiche))) return false
-    return motPlein(lus[debut - 1]) && lus[debut - 1].lie && lus[fin].lie ? undefined : true
-  }
+  // « M. OU Minh » : la tête de fiche a pris « OU » pour celui de « M. ou Mme ».
+  const tete = motsDe(nom.normalize('NFKC').split(unites[0])[0])
+  if (tete.at(-1) === 'ou') trouves.set('ou', false)
+  const raisonSociale = prestataire && tete.length === 0
+  const candidat = ({ mot, affiche }: MotJuge) => mot.length >= 2 && (enCorps(ecrit) || !enCorps(affiche)) && (!societe || FORMES_JURIDIQUES.has(mot) || mot === 'fils')
   for (let debut = 0; debut < lus.length; debut++) {
     if (lus[debut].role !== 'neutre') continue
     let fin = debut
     while (lus[fin].lie && lus[fin + 1].role === 'neutre') fin++
-    const sur = suiteDeFamille(lus, debut, fin, ecrit === ecrit.toUpperCase())
-    const accent = lus.slice(debut, fin + 1).some(({ affiche }) => accentue(affiche))
-    for (let i = debut; sur !== undefined && i <= fin; i++) {
-      const { mot, affiche } = lus[i]
-      const ecarte = article(i, debut, fin)
-      if (!candidat(lus[i]) || ecarte) continue
-      const certain = sur && ecarte === false && (accent || !raisonSociale) && !(FORMES_JURIDIQUES.has(mot) && enCapitales(affiche) && !accentue(affiche))
+    const suite = lus.slice(debut, fin + 1)
+    const sur = suiteDeFamille(lus, debut, fin, tete.length > 0)
+    const accent = suite.some(({ affiche }) => accentue(affiche))
+    for (const [i, lu] of suite.entries()) {
+      if (sur === undefined || !candidat(lu)) continue
+      const certain = sur && (accent || !raisonSociale) && !(i + 1 < suite.length && ARTICLES.has(lu.mot)) && !(FORMES_JURIDIQUES.has(lu.mot) && enCapitales(lu.affiche) && !accentue(lu.affiche))
       // Le mot, et avec ceux qui le précèdent, écrits d'un seul mot (« Dû », « LEDU » pour « Le Dû »).
-      for (let tete = i; tete >= debut; tete--) {
-        const colle = lus.slice(tete, i + 1).map((lu) => lu.mot).join('')
-        trouves.set(colle, trouves.get(colle) === true || certain)
+      for (let de = i; de >= 0; de--) {
+        const forme = suite.slice(de, i + 1).map(({ mot }) => mot).join('')
+        trouves.set(forme, trouves.get(forme) === true || certain)
       }
     }
     debut = fin
@@ -978,30 +909,26 @@ function neutresDeFamille(nom: string, poids: (mot: string) => Poids, societeLue
 
 /** Titres, formes juridiques et mentions du poids « neutre », repliés, sauf les sigles et les abréviations (« SCI », « Mme », « Cts »). */
 const TITRES_OU_NOMS: ReadonlySet<string> = new Set(
-  'me maitre docteur veuve indivision succession consorts societe sas sel epouse epoux nee heritiers famille cie freres associes'.split(' '),
+  'me monsieur madame mademoiselle maitre docteur veuve indivision succession consorts societe sas sel epouse epoux ne nee heritiers famille cie freres associes'.split(' '),
 )
+/** Mots qui ne sont lus comme un nom qu'avec une majuscule : « la société », « où » et « né » portent un accent sans être un nom. */
+const MAJUSCULE_EXIGEE: ReadonlySet<string> = new Set([...TITRES_OU_NOMS, 'ou'])
 
 /**
- * Contrôle du 25/12/2026, pour le REFUS seulement : titres, formes juridiques et mentions d'une fiche qui peuvent aussi
- * être son nom de famille, civilité de tête comprise (« Paul Sas », « MAÎTRE Paul », « Sas, Paul », « Paul Frères et son
- * épouse »). Rien ne les distingue de « SAS Kerbrat » : douteux, ils ne comptent que si la fiche est tranchée « C'est un
- * nom », et ne sont lus qu'avec une majuscule (« la société » part). Pas après un possessif, ni après « et » ou « & » sans
- * mot plein à leur suite (« et son épouse », « & Associés »), ni dans une raison sociale qui porte un mot de métier. De
- * même « OU » dans une fiche tout en capitales (« MINH OU SOUS TUTELLE ») : la conjonction, ou le nom de famille « Ou ».
+ * Titres, formes juridiques et mentions d'une fiche qui peuvent aussi être son nom de famille (« Paul Sas », « MAÎTRE
+ * Paul », « Paul Frères et son épouse », « Paul Monsieur ») : rien ne les distingue de « SAS Kerbrat », ils ne comptent
+ * que si la fiche est tranchée « C'est un nom », et ne sont lus qu'avec une majuscule (« la société » part). Pas « M. »,
+ * « Monsieur » ou « Madame » en tête. De même « OU » dans une fiche tout en capitales (« MINH OU SOUS TUTELLE ») : la
+ * conjonction, ou le nom de famille « Ou ».
  */
-function titresDeFamille(nom: string, poids: (mot: string) => Poids, societe: boolean): string[] {
+function titresDeFamille(nom: string, poids: (mot: string) => Poids): string[] {
   const ecrit = nom.normalize('NFKC')
   const mots = motsDeFiche(ecrit)
-  if (societe && mots.some(deMetier)) return []
+  const sansTete = new Set(sansTeteDeFiche(nom).flatMap(motsDe))
   const retenus = mots.filter(({ mot, debut, fin }, i) => {
-    const precedent = mots[i - 1]
-    if (mot === 'ou') return ecrit === ecrit.toUpperCase() && ['propre', 'prénom'].includes(poids(precedent?.mot ?? ''))
-    if (!TITRES_OU_NOMS.has(mot)) return false
-    if (!precedent) return true
-    const suivant = mots.at(i + 1)
-    const nomme = suivant !== undefined && MOTS_LIES.test(ecrit.slice(fin, suivant.debut)) && ['propre', 'prénom'].includes(poids(suivant.mot))
-    const apresEt = precedent.mot === 'et' || precedent.mot === 'ou' || /[&+]/.test(ecrit.slice(precedent.fin, debut))
-    return !POSSESSIFS.has(precedent.mot) && (!apresEt || nomme)
+    if (mot === 'ou') return ecrit === ecrit.toUpperCase() && i > 0 && ['propre', 'prénom'].includes(poids(mots[i - 1].mot))
+    if (['monsieur', 'madame', 'mademoiselle'].includes(mot)) return sansTete.has(mot)
+    return TITRES_OU_NOMS.has(mot) && (mot !== 'ne' || accentue(ecrit.slice(debut, fin)))
   })
   return [...new Set(retenus.map(({ mot }) => mot))]
 }
@@ -1011,11 +938,12 @@ function titresDeFamille(nom: string, poids: (mot: string) => Poids, societe: bo
  * - Mot d'un lot : suivi de son numéro ou de sa lettre (« BAT A », « lot 12 ») ; « LOT », qui est aussi un nom de
  *   famille, écrit en capitales, seulement s'il est détaché du nom par un signe (« Paul Martin - LOT 12 »).
  * - Autre mention : après « son », « sa » ou « ses » (« ET SA FILLE ») ; ou en minuscules après deux mots qui portent une
- *   majuscule, dont un mot propre (« Erwan Legoff usufruitier », « Yann Kerbrat, gérant » ; pas « Jean Louis majeur »).
+ *   majuscule, dont un mot propre (« Erwan Legoff usufruitier », « Yann Kerbrat, gérant » ; pas « Jean Louis majeur »), ou
+ *   entre parenthèses (« Paul Martin (locataire) »).
  */
 function ecriteCommeMention(nom: string, { mot, debut, fin }: MotDeFiche, precedent: string | undefined, avant: readonly MotDeFiche[], propre: boolean): boolean {
   const minuscule = /^\p{Ll}/u.test(nom.slice(debut)) && avant.every((plein) => /^\p{Lu}/u.test(nom.slice(plein.debut)))
-  if (!MOTS_DE_LOT.has(mot)) return ['son', 'sa', 'ses'].includes(precedent ?? '') || (minuscule && propre)
+  if (!MOTS_DE_LOT.has(mot)) return ['son', 'sa', 'ses'].includes(precedent ?? '') || (minuscule && (propre || /\(\s*$/.test(nom.slice(0, debut))))
   const numerote = /^\.?\s*(?:n[°o]\s*)?(?:\d+\p{L}?|\p{L})(?![\p{L}\p{N}])/iu.test(nom.slice(fin))
   return numerote && (minuscule || !/^lots?$/.test(mot) || /(?:\s[-–—:/]|[,;(])\s*$/u.test(nom.slice(0, debut)))
 }
@@ -1028,12 +956,13 @@ function construire(repertoire: RepertoireNoms): Index {
   const noms = [...fiches, ...source.complets.map(({ nom }) => nom)]
   const prestataires = new Set([...source.prestataires, ...imposes.filter(({ role }) => role === 'Prestataire').map(({ nom }) => nom)])
   const personnes = new Set([...source.coproprietaires, ...source.personnes, ...imposes.filter(({ role }) => role !== 'Prestataire').map(({ nom }) => nom)])
-  const index: Index = { mots: new Map(), suites: new Map(), suitesNeutres: new Map(), motsDuNom: [], neutresDuNom: [], neutresDeFamille: [], titresDeFamille: [], nomsEnregistres: [], ecritsDuNom: [], mentionsHorsNom: [], metiersDuNom: [], entiers: new Map(), proteges: new Map() }
+  const index: Index = { mots: new Map(), suites: new Map(), suitesNeutres: new Map(), composes: new Map(), motsDuNom: [], neutres: [], nomsEnregistres: [], ecritsDuNom: [], mentionsHorsNom: [], metiersDuNom: [], entiers: new Map(), proteges: new Map() }
   for (const [rang, nom] of noms.entries()) {
     const ecrits = motsDuNom(nom)
     const mots = ecrits.filter(({ mot }, i) => ecrits.findIndex((autre) => autre.mot === mot) === i)
     const fiche = rang < fiches.length
-    const societe = mots.some(formeJuridiqueDans(nom)) || (prestataires.has(nom) && mots.some(({ mot }) => MOTS_DE_METIER.has(mot) || MARQUES_DE_SOCIETE.has(mot)))
+    const societeSelon = (metier: (mot: string) => boolean) => mots.some(formeJuridiqueDans(nom)) || (prestataires.has(nom) && mots.some(({ mot }) => metier(mot) || MARQUES_DE_SOCIETE.has(mot)))
+    const societe = societeSelon((mot) => MOTS_DE_METIER.has(mot))
     const personne = fiche && !societe
     // Pour une personne, un mot de métier est un nom de famille comme un autre (« Charpentier », « Jardin », « France »).
     const poids = (mot: string): Poids => (personne && poidsDe(mot) === 'métier' ? 'propre' : poidsDe(mot))
@@ -1041,22 +970,14 @@ function construire(repertoire: RepertoireNoms): Index {
     const prenoms = mots.filter(({ mot }) => poids(mot) === 'prénom')
     const pleins = [...propres, ...prenoms]
     const numero = index.motsDuNom.push(mots.map(({ mot }) => ({ mot, plein: pleins.some((plein) => plein.mot === mot) }))) - 1
-    // Nom de famille neutre : la suite de mots neutres qui le fait (« Le Du »), sinon chaque candidat seul (« Lê »).
-    const faitDeNeutres = societe ? [] : nomDeFamilleFaitDeNeutres(ecrits, poids)
-    const candidatsNeutres = societe ? [] : nomsDeFamilleNeutres(ecrits, poids)
-    index.neutresDuNom[numero] = faitDeNeutres.length > 0 ? [faitDeNeutres.map(({ mot }) => mot)] : candidatsNeutres.map(({ mot }) => [mot])
-    // Décision du 25/12/2026 : le nom de famille neutre écrit devant une mention aussi (« Minh Lê - LOT 12 »).
-    if (personne) index.neutresDuNom[numero].push(...neutresDevantMention(ecrits, poids))
     index.nomsEnregistres[numero] = nom.trim()
     const ecritsDuNom = [...new Set((nom.normalize('NFKC').match(/\p{L}+/gu) ?? []).flatMap((ecrit) => motsDe(ecrit).slice(0, 1)))]
     index.ecritsDuNom[numero] = ecritsDuNom
-    // Sans mot neutre (« Prénom Nom », la plupart des fiches), rien à chercher.
+    // Sans mot neutre (« Prénom Nom », la plupart des fiches), rien à chercher. « Est » et « Plus » seuls ne font pas une société (R6).
     const porteUnNeutre = ecritsDuNom.some((mot) => poids(mot) === 'neutre')
-    index.neutresDeFamille[numero] = porteUnNeutre ? neutresDeFamille(nom, poids, societe, prestataires.has(nom) && !personnes.has(nom)) : new Map()
-    index.titresDeFamille[numero] = porteUnNeutre ? titresDeFamille(nom, poids, societe) : []
+    index.neutres[numero] = porteUnNeutre ? neutresDeFamille(nom, poids, societeSelon((mot) => poidsDe(mot) === 'métier'), prestataires.has(nom) && !personnes.has(nom)) : new Map()
     index.mentionsHorsNom[numero] = personne ? mentionsHorsDuNom(nom, poids) : new Set()
-    const civilitesDuNom = sansTeteDeFiche(nom).flatMap(motsDe).filter((mot) => CIVILITES_NOMS_DE_FAMILLE.has(mot))
-    index.metiersDuNom[numero] = societe ? [] : [...mots.filter(({ mot }) => poids(mot) === 'métier').map(({ mot }) => mot), ...civilitesDuNom]
+    index.metiersDuNom[numero] = societe ? [] : mots.filter(({ mot }) => poids(mot) === 'métier').map(({ mot }) => mot)
     const entier = lectures(nom)[0].mots
     if (entier.length >= 2 && pleins.length > 0) index.entiers.set(entier[0], [...(index.entiers.get(entier[0]) ?? []), { mots: entier, affiche: nom.trim() }])
     // Mots qui bloquent seuls pour ce nom (cf. en-tête).
@@ -1078,6 +999,18 @@ function construire(repertoire: RepertoireNoms): Index {
       connu.propre ||= poids(mot) === 'propre'
       connu.prenom ||= poids(mot) === 'prénom'
       index.mots.set(mot, connu)
+    }
+    // « Le Goff », « Da Silva », « Van den Berg » : le mot propre qui bloque seul, avec la ou les particules qui le précèdent.
+    const ecrit = nom.normalize('NFKC')
+    const places = motsDeFiche(ecrit)
+    for (const [fin, { mot }] of places.entries()) {
+      if (poids(mot) !== 'propre' || !seuls.has(mot)) continue
+      for (let debut = fin - 1; debut >= 0 && PARTICULES_LUES.has(places[debut].mot) && MOTS_LIES.test(ecrit.slice(places[debut].fin, places[debut + 1].debut)); debut--) {
+        const forme = places.slice(debut, fin + 1).map((place) => place.mot).join('')
+        const compose = index.composes.get(forme) ?? { affiche: ecrit.slice(places[debut].debut, places[fin].fin), noms: new Set<number>() }
+        compose.noms.add(numero)
+        index.composes.set(forme, compose)
+      }
     }
     // Suites : deux mots pleins du nom ; si le nom n'en a qu'un, ce mot et chacun de ses autres mots (« Anne Le »).
     // S'il en a plusieurs : pour une personne, chacun avec le mot neutre qui peut être son nom de famille (« Pierre Le »
@@ -1120,14 +1053,17 @@ const TITRES_LUS: ReadonlySet<string> = new Set([
   ...FORMES_JURIDIQUES,
 ])
 
-/** Index par répertoire : construit à la première lecture, oublié avec le répertoire. Jamais sérialisé. */
-const INDEX = new WeakMap<RepertoireNoms, Index>()
+/**
+ * Index par noms du répertoire (`source`, neuve dès qu'un appel ajoute un nom) : gardé d'une préparation à l'autre d'un
+ * même envoi, quelles que soient les graphies tranchées ; oublié avec elle. Jamais sérialisé.
+ */
+const INDEX = new WeakMap<RepertoireNoms['source'], Index>()
 
 function indexDe(repertoire: RepertoireNoms): Index {
-  const connu = INDEX.get(repertoire)
+  const connu = INDEX.get(repertoire.source)
   if (connu) return connu
   const neuf = construire(repertoire)
-  INDEX.set(repertoire, neuf)
+  INDEX.set(repertoire.source, neuf)
   return neuf
 }
 
@@ -1280,6 +1216,12 @@ function enMorceaux<T>({ mots, traits }: Suite, debut: number, abri: readonly nu
   return sansIndice
 }
 
+/** Nom à particule écrit à partir du mot `i`, avec un indice (« Le Goff », « LE GOFF », « Le-Goff » ; pas « le goff »). */
+function composeA(suite: Suite, i: number, abri: readonly number[], { composes }: Index) {
+  const lu = composes.size > 0 ? enMorceaux(suite, i, abri, (recolle) => composes.get(recolle)) : null
+  return lu?.admis ? lu : null
+}
+
 /** Passage cité à l'écran : assez pour un nom épelé, jamais un paragraphe. */
 const PASSAGE_MAX = 80
 
@@ -1325,13 +1267,8 @@ const FIN_DE_LIGNE_OU_DE_PHRASE = /[\n\r\u2028\u2029!?;:…]/
  * `ecartes` : l'extension a écarté un nom des deux premiers mots (reprise n° 4 du contrôle adverse) ; `douteux` : en
  * passant autre chose qu'une espace ou un trait d'union.
  */
-function etendue(
-  { mots, source, debuts, fins }: Suite,
-  abri: readonly number[],
-  premier: number,
-  dernier: number,
-  index: Index,
-): { bornes: [number, number]; retenus: number[]; ecartes: boolean; douteux: boolean } {
+function etendue(suite: Suite, abri: readonly number[], premier: number, dernier: number, index: Index): { bornes: [number, number]; retenus: number[]; ecartes: boolean; douteux: boolean } {
+  const { mots, source, debuts, fins } = suite
   const nomsDe = (j: number) => index.mots.get(mots[j])?.noms
   let retenus: number[] = [...(nomsDe(premier) ?? [])]
   for (let j = premier + 1; j <= dernier; j++) retenus = retenus.filter((nom) => nomsDe(j)?.has(nom))
@@ -1364,6 +1301,11 @@ function etendue(
         retenus = essais
       }
     }
+  }
+  // La particule du nom en est (R3) : « LE GOFF, Yann », pas « GOFF, Yann ».
+  for (let debut = Math.max(0, bornes[0] - MORCEAUX_ECRITS_MAX + 1); debut < bornes[0]; debut++) {
+    const compose = composeA(suite, debut, abri, index)
+    if (compose?.dernier === bornes[0] && retenus.some((nom) => compose.connu.noms.has(nom))) bornes[0] = debut
   }
   return { bornes, retenus, ecartes: retenus.length < candidats, douteux }
 }
@@ -1398,7 +1340,9 @@ function lire(suite: Suite, index: Index, trouves: Map<string, MotEnCause>, noms
     else if (ecartes) designes = [...new Set(retenus.map((numero) => index.nomsEnregistres[numero]))]
     const [premier, dernier] = bornes
     const debut = suite.debuts[premier]
-    const fin = suite.fins[dernier]
+    let fin = suite.fins[dernier]
+    // « KERBRAT YANN (usufruitier) », enregistré ainsi : la parenthèse qui le ferme en est.
+    if (suite.source[fin] === ')' && suite.source.slice(debut, fin).includes('(') && retenus.some((numero) => index.nomsEnregistres[numero].endsWith(')'))) fin += 1
     const ecrit = suite.source.slice(debut, fin)
     if (nomsLus && regle !== 'prénom') nomsLus.set(ecrit, new Set([...(nomsLus.get(ecrit) ?? []), ...(regle === 'suite' ? retenus : numeros)]))
     const cle = `${regle}\u0000${mot}\u0000${ecrit}`
@@ -1407,6 +1351,8 @@ function lire(suite: Suite, index: Index, trouves: Map<string, MotEnCause>, noms
     trouves.set(cle, { mot, regle, ...(secondaire ? { secondaire } : {}), ...(lu === undefined ? {} : { lu }), ...(designes ? { noms: designes } : {}), ecrit, extrait: extraitAutour(suite.source, debut, fin) })
   }
   const passage = (premier: number, dernier: number) => suite.source.slice(suite.debuts[premier], suite.fins[dernier]).replaceAll(/\s+/g, ' ').slice(0, PASSAGE_MAX)
+  // Dernier mot couvert par un nom à particule (« Goff » de « Le Goff ») : il n'a pas sa propre ligne à cet endroit (R3).
+  let couvert = -1
   for (const [i, mot] of mots.entries()) {
     // Nom entier d'une fiche : lu même dans une forme dérivée d'un nom protégé (« jean, moulin »), pas dans le nom protégé
     // cité tel qu'il est enregistré (« Résidence Jean Moulin »).
@@ -1419,6 +1365,14 @@ function lire(suite: Suite, index: Index, trouves: Map<string, MotEnCause>, noms
     // Nom de famille fait de mots neutres : sa suite ne bloque que si le second mot porte une majuscule (« Le Dû »).
     const neutres = i > 0 && index.suitesNeutres.size > 0 && (traits[i] & MAJUSCULE) !== 0 ? index.suitesNeutres.get(`${mots[i - 1]} ${mot}`) : undefined
     if (neutres) signaler(neutres, 'suite', i - 1, i)
+    const compose = composeA(suite, i, abri, index)
+    if (compose && compose.dernier > couvert) {
+      couvert = compose.dernier
+      const { affiche, noms } = compose.connu
+      const numeros = new Set([...noms, ...(seul(mots.slice(i, couvert + 1).join(''))?.noms ?? [])])
+      signaler(affiche, 'mot', i, couvert, { noms: [...new Set([...numeros].map((numero) => index.nomsEnregistres[numero]))], numeros })
+    }
+    if (i <= couvert) continue
     const morcele = enMorceaux(suite, i, abri, seul)
     if (morcele) signaler(morcele.connu.affiche, 'collé', i, morcele.dernier, { secondaire: !morcele.admis, lu: passage(i, morcele.dernier), numeros: morcele.connu.noms })
     if (connu?.seul) signaler(connu.affiche, 'mot', i, i, { numeros: connu.noms })
@@ -1516,15 +1470,8 @@ function parcourir(repertoire: RepertoireNoms, valeur: unknown, { clesDuCode = A
 export interface MotsDUnNom {
   /** Mots pleins repliés, mentions et fonctions comprises (« grenier », « bureau ») : lus partout. */
   pleins: ReadonlySet<string>
-  /** Nom de famille neutre, mots repliés à la suite (« le », « le du ») : lu seulement près d'un pseudonyme. */
-  neutres: ReadonlyArray<readonly string[]>
-  /**
-   * Mots d'un nom de famille de plusieurs mots neutres, après le premier (« du » de « Le Dû ») : le reste qu'un mot collé
-   * ne couvre pas (« AWEN​LE DÛ » → « Copropriétaire 1 DÛ »). Lus près d'un pseudonyme, avec une majuscule ou un accent.
-   */
-  restesNeutres: ReadonlySet<string>
-  /** Titres et mentions qui peuvent être le nom de famille (`titresDeFamille`) : lus partout, avec une majuscule. */
-  titres: ReadonlySet<string>
+  /** Noms de famille neutres sûrs (`Index.neutres`), à ne plus lire en minuscules, collés à un pseudonyme (`neutreColle`). */
+  neutres: ReadonlySet<string>
 }
 
 /**
@@ -1538,82 +1485,92 @@ export interface MotsDUnNom {
  * « ANNE Personne 1 GALLOUDEC » (R3) partaient. R4 : une mention écrite à la place d'une mention dans une fiche de
  * personne n'en est pas (`mentionsHorsDuNom`). Reprise n° 4 du contrôle adverse : une mention qui tient la place du nom
  * de famille en est toujours (« Lot » de « MME LOT ANNE SOPHIE », « Mineur » de « Paul Mineur ») ; les mots de métier
- * d'un nom qui n'est pas celui d'une société aussi (« Notaire » de « MME NOTAIRE ANNE SOPHIE »). Décision du 25/12/2026 :
- * une civilité qui n'est pas en tête du nom aussi (« Maître » d'« Anne-Sophie Maître »).
+ * d'un nom qui n'est pas celui d'une société aussi (« Notaire » de « MME NOTAIRE ANNE SOPHIE »).
  */
 export function motsDesSuites(repertoire: RepertoireNoms, valeur: unknown, ecrits: ReadonlySet<string>, options: OptionsControle = {}): MotsDUnNom {
   const index = indexDe(repertoire)
   const nomsLus: NomsLus = new Map()
   parcourir(repertoire, valeur, options, nomsLus)
   const pleins = new Set<string>()
-  const neutres = new Map<string, readonly string[]>()
-  const restesNeutres = new Set<string>()
+  const neutres = new Set<string>()
   for (const [ecrit, noms] of nomsLus) {
     if (!ecrits.has(ecrit)) continue
     for (const numero of noms) {
       for (const { mot, plein } of index.motsDuNom[numero]) if (plein && !index.mentionsHorsNom[numero].has(mot)) pleins.add(mot)
       for (const mot of index.metiersDuNom[numero]) pleins.add(mot)
-      for (const suite of index.neutresDuNom[numero]) {
-        neutres.set(suite.join(' '), suite)
-        for (const mot of suite.slice(1)) restesNeutres.add(mot)
-      }
+      for (const [mot, sur] of index.neutres[numero]) if (sur) neutres.add(mot)
     }
   }
-  return { pleins, neutres: [...neutres.values()], restesNeutres, titres: AUCUNE_CLE }
+  return { pleins, neutres }
 }
 
 /** Mots d'un nom sans sa civilité de tête, dans l'ordre alphabétique : une même fiche s'écrit « Minh Lê » ou « M LE MINH ». */
 const motsRanges = (nom: string): string => sansTeteDeFiche(nom).flatMap(motsDe).sort((a, b) => (a < b ? -1 : Number(a > b))).join(' ')
 
 /**
- * Décision du 25/12/2026 : noms de famille neutres (`neutresDeFamille`) des fiches désignées dans l'envoi, à ne plus lire
- * avec une majuscule ou un accent dans le corps posté (`motsLisibles`). Une fiche est désignée :
+ * Décision du 25/12/2026 (R1) : noms de famille neutres (`neutresDeFamille`) des fiches désignées dans l'envoi, à montrer
+ * s'ils se lisent encore dans le corps posté (`neutresLisibles`). Vrai : avec une majuscule ou un accent, où qu'ils soient ;
+ * faux : avec une majuscule au milieu d'une phrase seulement. Une fiche est désignée :
  * - par une graphie tranchée « C'est un nom » (`noms`), dans la fenêtre ou plus tôt dans la discussion, citée ou non dans
- *   ce corps : tous ses mots neutres comptent, les douteux aussi (« Le » de « Le Minh », « Sas » de « Paul Sas ») ;
- * - par un pseudonyme posé (`poses` : le nom que chacun remplace) : les mots sûrs seulement, sinon une fiche « M. et Mme
- *   Le Goff » du contexte arrêterait tout texte qui porte « Le » ; les douteux aussi si un mot de cette fiche a été
- *   tranché « Mot ordinaire » (`ordinaires`). « Mme Lê », qui ne désigne aucune fiche à lui seul, compte pour « Lê ».
+ *   ce corps : tous ses mots neutres, vrai (« Le » de « Le Minh », « Sas » de « Paul Sas ») ;
+ * - par un pseudonyme posé (`poses` : le nom que chacun remplace) : les mots sûrs, vrai ; les douteux, faux, sans les titres
+ *   (avec « LE GOFF YANN » dans le contexte, « Le lot 12 est vendu » ne pose pas de question ; « Relancer Le », si).
+ *   « Mme Lê », qui ne désigne aucune fiche à lui seul, compte pour « Lê ».
  */
-export function neutresDesFiches(
-  repertoire: RepertoireNoms,
-  { noms, ordinaires, poses }: { noms: readonly string[]; ordinaires: readonly string[]; poses: readonly string[] },
-): MotsDUnNom {
+export function neutresDesFiches(repertoire: RepertoireNoms, { noms, poses }: { noms: readonly string[]; poses: readonly string[] }): Map<string, boolean> {
   const index = indexDe(repertoire)
-  const restesNeutres = new Set<string>()
-  const titres = new Set<string>()
-  const lisibles = { pleins: AUCUNE_CLE, neutres: [], restesNeutres, titres }
-  if (!index.neutresDeFamille.some(({ size }) => size > 0) && !index.titresDeFamille.some(({ length }) => length > 0)) return lisibles
-  const fichesLues = (ecrits: readonly string[]): Set<number> => {
-    const nomsLus: NomsLus = new Map()
-    parcourir(repertoire, ecrits, {}, nomsLus)
-    return new Set([...nomsLus.values()].flatMap((numeros) => [...numeros]))
-  }
-  const [designees, vues] = [fichesLues(noms), fichesLues(ordinaires)]
+  const neutres = new Map<string, boolean>()
+  const nomsLus: NomsLus = new Map()
+  parcourir(repertoire, noms, {}, nomsLus)
+  const tranchees = new Set([...nomsLus.values()].flatMap((numeros) => [...numeros]))
   const parMots = new Set(poses.map(motsRanges))
   const cites = new Set(poses.map((pose) => motsDe(pose).filter((mot) => !TITRES_LUS.has(mot))).filter((mots) => mots.every((mot) => poidsDe(mot) === 'neutre')).flat())
-  for (const [numero, neutres] of index.neutresDeFamille.entries()) {
-    const titresDuNom = index.titresDeFamille[numero]
-    if (neutres.size === 0 && titresDuNom.length === 0) continue
+  for (const [numero, siens] of index.neutres.entries()) {
+    if (siens.size === 0) continue
     const posee = parMots.has(motsRanges(index.nomsEnregistres[numero]))
-    const douteux = designees.has(numero) || (posee && vues.has(numero))
-    for (const [mot, sur] of neutres) if (douteux || (posee && sur) || cites.has(mot)) restesNeutres.add(mot)
-    if (douteux) for (const mot of titresDuNom) titres.add(mot)
+    for (const [mot, sur] of siens) {
+      if (tranchees.has(numero) || (posee && sur) || cites.has(mot)) neutres.set(mot, true)
+      else if (posee && !TITRES_OU_NOMS.has(mot) && !neutres.has(mot)) neutres.set(mot, false)
+    }
   }
-  return lisibles
+  return neutres
+}
+
+/** Noms des fiches qui portent ce mot neutre comme nom de famille possible (C2), tels qu'ils sont enregistrés ; aucun pour un autre mot. */
+export function fichesDuNeutre(repertoire: RepertoireNoms, ecrit: string): string[] {
+  const index = indexDe(repertoire)
+  const formes = [motsDe(ecrit).join(''), ecrit.toLowerCase()]
+  return [...new Set(index.nomsEnregistres.filter((_nom, numero) => formes.some((forme) => index.neutres[numero].has(forme))))]
 }
 
 /** Rôle d'un pseudonyme posé par le remplacement (« Copropriétaire 1 »), tel que le contrôle le lit, suivi de son numéro. */
 const ROLES_DE_PSEUDONYME: ReadonlySet<string> = new Set(['coproprietaire', 'prestataire', 'personne'])
 const NUMERO_DE_PSEUDONYME = /^ \d+/
-/** Mot écrit avec une majuscule ou un accent (« Lê », « Le Du », « Fils ») : il peut être un nom de famille neutre. */
-const marqueDUnNom = (ecrit: string): boolean => ecrit !== ecrit.toLowerCase() || /\p{M}/u.test(ecrit.normalize('NFD'))
+
+/**
+ * Mots neutres (`neutres`) écrits dans une suite, chacun avec les mots voisins qui font le même nom (« Le Dû », « LEDU »),
+ * hors d'un nom protégé : rang du premier et du dernier mot, et graphie.
+ */
+function* neutresEcrits({ mots, source, debuts, fins }: Suite, abri: readonly number[], neutres: { has: (mot: string) => boolean }): Generator<{ debut: number; fin: number; forme: string; ecrit: string }> {
+  for (let debut = 0; debut < mots.length; debut++) {
+    let trouve: { debut: number; fin: number; forme: string; ecrit: string } | undefined
+    let forme = ''
+    for (let fin = debut; fin < mots.length && fin < debut + MORCEAUX_ECRITS_MAX && !abri[fin]; fin++) {
+      if (fin > debut && !/^[\s\-\u2010\u2011]*$/u.test(source.slice(fins[fin - 1], debuts[fin]))) break
+      forme += mots[fin]
+      const ecrit = source.slice(debuts[debut], fins[fin])
+      if (neutres.has(forme) || neutres.has(ecrit.toLowerCase())) trouve = { debut, fin, forme, ecrit }
+    }
+    if (!trouve) continue
+    yield trouve
+    debut = trouve.fin
+  }
+}
 
 /**
  * Vrai si le nom de famille neutre écrit sans majuscule ni accent aux mots `debut` à `fin` de la suite est collé à un
  * pseudonyme (`roles`) par autre chose qu'une simple espace (« Copropriétaire 1&nbsp;le », « le／Copropriétaire 1 »).
  * L'article en minuscules (« Copropriétaire 1 le 12 juin », « Personne 1, vu le relevé ») n'est pas lu comme un nom.
- * Avec une majuscule ou un accent, il est lu où qu'il soit (reprise n° 4 du contrôle adverse, `motsLisibles`) : avant,
- * à deux mots au plus d'un pseudonyme, dans la même phrase et sur la même ligne.
  */
 function neutreColle({ source, debuts, fins }: Suite, debut: number, fin: number, roles: readonly number[]): boolean {
   /** Nom d'une entité écrite en clair (« nbsp » de « &nbsp; ») : un séparateur, pas un mot. */
@@ -1634,12 +1591,10 @@ function neutreColle({ source, debuts, fins }: Suite, debut: number, fin: number
  * adresse web, mots collés coupés à leur majuscule), hors d'un nom protégé ; rendus tels qu'ils sont écrits. Un mot
  * plein, au singulier ou au pluriel, où qu'il soit, écrit en un mot ou en morceaux que le contrôle final recolle
  * (`enMorceaux`, mêmes indices : « G a l l o u d e c », « Gal-loudec », « Gal loudec » ; reprise n° 3 du contrôle
- * adverse, R3) ; le nom de famille neutre collé à un pseudonyme (`neutreColle`), et, écrit avec une majuscule ou
- * un accent, où qu'il soit (reprise n° 4 du contrôle adverse : « Copropriétaire 1 a appelé hier. Lê rappellera demain. »,
- * « Prénom : Copropriétaire 1⏎Nom : Lê », « Personne 1 a payé pour la famille Le Du. » partaient).
+ * adverse, R3) ; le nom de famille neutre collé en minuscules à un pseudonyme (`neutreColle`). Pas ceux d'un passage `admis`.
  */
-export function motsLisibles(repertoire: RepertoireNoms, valeur: unknown, { pleins, neutres, restesNeutres, titres }: MotsDUnNom, { clesDuCode = AUCUNE_CLE }: OptionsControle = {}): string[] {
-  if (pleins.size === 0 && neutres.length === 0 && restesNeutres.size === 0 && titres.size === 0) return []
+export function motsLisibles(repertoire: RepertoireNoms, valeur: unknown, { pleins, neutres }: MotsDUnNom, { clesDuCode = AUCUNE_CLE, admis = AUCUNE_CLE }: OptionsControle = {}): string[] {
+  if (pleins.size === 0 && neutres.size === 0) return []
   const index = indexDe(repertoire)
   const plein = (mot: string) => pleins.has(mot) || (mot.endsWith('s') && pleins.has(mot.slice(0, -1)))
   const lus = new Set<string>()
@@ -1647,29 +1602,50 @@ export function motsLisibles(repertoire: RepertoireNoms, valeur: unknown, { plei
     for (const suite of lectures(texte)) {
       const { mots: lesMots, source, debuts, fins } = suite
       const abri = abrites(lesMots, index)
+      const lire = (premier: number, dernier: number) => {
+        if (!dansUnPassage(source, debuts[premier], fins[dernier], admis)) lus.add(source.slice(debuts[premier], fins[dernier]))
+      }
       for (const [i, mot] of lesMots.entries()) {
         if (abri[i]) continue
-        if (plein(mot)) lus.add(source.slice(debuts[i], fins[i]))
+        if (plein(mot)) lire(i, i)
         const morcele = enMorceaux(suite, i, abri, (recolle) => (plein(recolle) ? recolle : undefined))
-        if (morcele?.admis) lus.add(source.slice(debuts[i], fins[morcele.dernier]))
+        if (morcele?.admis) lire(i, morcele.dernier)
       }
-      if (neutres.length === 0 && restesNeutres.size === 0 && titres.size === 0) continue
       const roles = lesMots.flatMap((mot, i) => (ROLES_DE_PSEUDONYME.has(mot) && NUMERO_DE_PSEUDONYME.test(source.slice(fins[i], fins[i] + 6)) ? [i] : []))
-      for (const neutre of neutres) {
-        for (let i = 0; i + neutre.length <= lesMots.length; i++) {
-          const fin = i + neutre.length - 1
-          const ecrit = source.slice(debuts[i], fins[fin])
-          if (neutre.every((mot, j) => lesMots[i + j] === mot && !abri[i + j]) && (marqueDUnNom(ecrit) || neutreColle(suite, i, fin, roles))) lus.add(ecrit)
-        }
-      }
-      // Reste d'un nom neutre (« Du » de « Le Du ») : avec une majuscule ou un accent seulement (« Personne 1, du lot 3 »).
-      for (const [i, mot] of lesMots.entries()) {
-        const ecrit = source.slice(debuts[i], fins[i])
-        if (abri[i]) continue
-        if ((restesNeutres.has(mot) || restesNeutres.has(ecrit.toLowerCase())) && marqueDUnNom(ecrit)) lus.add(ecrit)
-        if (titres.has(mot) && ecrit !== ecrit.toLowerCase()) lus.add(ecrit)
+      if (roles.length === 0) continue
+      for (const { debut, fin, ecrit } of neutresEcrits(suite, abri, neutres)) if (enCorps(ecrit) && neutreColle(suite, debut, fin, roles)) lire(debut, fin)
+    }
+  }
+  return [...lus]
+}
+
+/**
+ * R1 : mots neutres (`neutresDesFiches`) qui se lisent encore dans `valeur`, sous chacune des lectures du contrôle final,
+ * hors d'un nom protégé et d'un passage tranché « Mot ordinaire » (`admis`) ; tels qu'ils sont écrits.
+ */
+export function neutresLisibles(repertoire: RepertoireNoms, valeur: unknown, neutres: ReadonlyMap<string, boolean>, { clesDuCode = AUCUNE_CLE, admis = AUCUNE_CLE }: OptionsControle = {}): string[] {
+  if (neutres.size === 0) return []
+  const index = indexDe(repertoire)
+  const lus = new Set<string>()
+  for (const texte of textes(valeur, clesDuCode)) {
+    for (const suite of lectures(texte)) {
+      for (const { debut, fin, forme, ecrit } of neutresEcrits(suite, abrites(suite.mots, index), neutres)) {
+        const auMilieu = !enCapitales(ecrit) && (suite.traits[debut] & (MAJUSCULE | APRES_ESPACE)) === (MAJUSCULE | APRES_ESPACE)
+        const marque = neutres.get(forme) === false && neutres.get(ecrit.toLowerCase()) !== true ? auMilieu : !enCorps(ecrit) || (accentue(ecrit) && !MAJUSCULE_EXIGEE.has(forme))
+        if (marque && !dansUnPassage(suite.source, suite.debuts[debut], suite.fins[fin], admis)) lus.add(ecrit)
       }
     }
   }
   return [...lus]
+}
+
+/** Vrai si `debut`-`fin` tient dans l'un de ces passages, écrit là tel quel et collé à aucune lettre. */
+function dansUnPassage(source: string, debut: number, fin: number, passages: ReadonlySet<string>): boolean {
+  const lettre = /[\p{L}\p{M}]/u
+  for (const passage of passages) {
+    for (let i = source.indexOf(passage, Math.max(0, fin - passage.length)); i >= 0 && i <= debut; i = source.indexOf(passage, i + 1)) {
+      if (!lettre.test(source[i - 1] ?? '') && !lettre.test(source[i + passage.length] ?? '')) return true
+    }
+  }
+  return false
 }

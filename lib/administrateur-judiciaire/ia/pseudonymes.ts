@@ -436,7 +436,7 @@ export interface OptionsPseudonymes {
   /**
    * Graphies que la personne a tranchées « C'est un nom » (décision du 23/12/2026) : `ecrit`, la graphie exacte lue par
    * le contrôle final (`MotEnCause.ecrit`) ; `mot`, le mot du nom qu'il y a lu (`MotEnCause.mot`) ; `noms`, les noms
-   * entre lesquels il n'a pas choisi (`MotEnCause.noms`). Étape 4.
+   * entre lesquels il n'a pas choisi (`MotEnCause.noms`), aucun pour une graphie à laisser telle quelle. Étape 4.
    */
   formesChoisies?: ReadonlyArray<{ ecrit: string; mot: string; noms?: readonly string[] }>
 }
@@ -1280,13 +1280,17 @@ const remplacerListesCitees = (texte: string, etat: Etat): string =>
  * « Pierre Morlaix » et « Pierre Stervinou » ; « Kone » : le prestataire et le payeur « KONE SA ») ; avant, une partie
  * de nom écartait les autres porteurs et le pseudonyme d'une autre personne était posé.
  */
-function remplacerFormesChoisies(texte: string, reco: Reconnaissance, etat: Etat): string {
+function remplacerFormesChoisies(texte: string, reco: Reconnaissance, etat: Etat, mettreALAbri: (passage: string) => string): string {
   let resultat = texte
   for (const { ecrit, partie, noms, expression } of reco.choisies ?? []) {
     // Mot collé de plusieurs noms (R1), suite étendue (reprise n° 4 du contrôle adverse) : les fiches de ces noms
-    // seulement. Aucune (« Duffour, Jean, Paul » : rien ne choisit) : la graphie reste, le contrôle final refuse l'envoi.
+    // seulement. Aucune (« Duffour, Jean, Paul » : rien ne choisit ; passage que la personne n'a pas tranché « C'est un
+    // nom ») : la graphie reste, à l'abri du remplacement d'un mot plus court (« Le Goff » ordinaire, « Le » un nom : S4).
     const desNoms = [...new Set((noms ?? []).flatMap((nom) => reco.valeurs.get(cle(nom)) ?? []))]
-    if (noms !== undefined && desNoms.length === 0) continue
+    if (noms !== undefined && desNoms.length === 0) {
+      resultat = resultat.replaceAll(expression, mettreALAbri)
+      continue
+    }
     const fiche = desNoms.length > 0 ? undefined : reco.ficheDuNom.get(partie)
     const porteurs = desNoms.length > 0 ? desNoms : [...new Set([...(reco.porteurs.get(partie) ?? []), ...porteursDesMots(reco, partie)])]
     resultat = resultat.replaceAll(expression, () =>
@@ -1297,11 +1301,12 @@ function remplacerFormesChoisies(texte: string, reco: Reconnaissance, etat: Etat
 }
 
 /** Étapes 1 à 4. */
-const remplacerEtapes = (texte: string, reco: Reconnaissance, etat: Etat): string =>
+const remplacerEtapes = (texte: string, reco: Reconnaissance, etat: Etat, mettreALAbri: (passage: string) => string): string =>
   remplacerFormesChoisies(
     remplacerPersonnesCitees(remplacerListesCitees(remplacerParties(remplacerMotsExacts(remplacerNomsComplets(texte, reco, etat), reco, etat), reco, etat), etat), etat),
     reco,
     etat,
+    mettreALAbri,
   )
 
 /** Texte normalisé, caractères réservés retirés, jetons d'une donnée déjà masquée mis à l'abri de la lecture. */
@@ -1322,7 +1327,7 @@ function remplaceur(reco: Reconnaissance, etat: Etat): (texte: string) => string
     const mettreALAbri = (passage: string) => `${DEBUT_ABRI}${abris.push(passage) - 1}${FIN_ABRI}`
     const sansReserves = abriter(texte, mettreALAbri)
     const fiche = reco.valeurs.get(cle(sansReserves))
-    const avecJetons = fiche === undefined ? remplacerEtapes(abriterProteges(sansReserves, reco, mettreALAbri), reco, etat) : jetonDe(reco, etat, fiche)
+    const avecJetons = fiche === undefined ? remplacerEtapes(abriterProteges(sansReserves, reco, mettreALAbri), reco, etat, mettreALAbri) : jetonDe(reco, etat, fiche)
     return avecJetons
       .replaceAll(JETONS_REPETES, '$1')
       .replaceAll(CHIFFRE_AVANT_JETON, ` ${DEBUT_JETON}`)

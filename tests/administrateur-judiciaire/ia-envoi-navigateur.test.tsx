@@ -1290,8 +1290,8 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       ],
     ])
     expect(appels.map(({ corps }) => corps.message)).toEqual([
-      // Limite écrite : la particule « Le », mot qui n'est pas plein, reste entre les deux pseudonymes.
-      'Signé : Copropriétaire 1<br>Le Copropriétaire 1',
+      // R3 de la décision du 25/12/2026 : « Le Galloudec » est un seul passage, la particule ne reste plus à côté du pseudonyme.
+      'Signé : Copropriétaire 1<br>Copropriétaire 1',
       'Copropriétaire 1<br>Copropriétaire 1 doit 300 €',
       'Copropriétaire 1<br>Copropriétaire 1, puis Copropriétaire 1 a appelé',
     ])
@@ -1960,10 +1960,9 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
   })
 
   // Même classe : « Maître », « Docteur » et « Veuve » sont des civilités, que le contrôle lit comme des mots neutres. Portés
-  // comme nom de famille, ils partaient à côté du pseudonyme (« Copropriétaire 1 a appelé hier. Maître doit 300 €. »).
-  // En tête d'une fiche qui porte un nom (« Maître Lesneven »), la civilité ne compte pas. De même un nom de famille fait
-  // d'un mot neutre, suivi d'une mention (« Minh Lê - LOT 12 » ; « Minh Lê » seul : R2). 3325928e2 refusait ces textes.
-  it('décision du 25/12/2026 : civilité portée comme nom de famille (« Anne-Sophie Maître »), nom de famille neutre devant une mention (« Minh Lê - LOT 12 ») — il ne part pas à côté du pseudonyme', async () => {
+  // comme nom de famille, ils partaient à côté du pseudonyme (« Copropriétaire 1 a appelé hier. Maître doit 300 €. »). De
+  // même un nom de famille fait d'un mot neutre, suivi d'une mention (« Minh Lê - LOT 12 »). Ils ont maintenant leur ligne.
+  it('décision du 25/12/2026 : civilité portée comme nom de famille (« Anne-Sophie Maître »), nom de famille neutre devant une mention (« Minh Lê - LOT 12 ») — tranché « C’est un nom », il part sous pseudonyme', async () => {
     const { appels } = espionnerFetch()
     const envoi = async (nom: string, message: string) => {
       await viderBaseLocale()
@@ -1974,30 +1973,28 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       if (erreur !== null && !(erreur instanceof ErreurPreparationLocale)) throw erreur
       return appels.length > avant ? String(appels.at(-1)?.corps.message) : 'refusé'
     }
-    const issues: string[] = []
-    for (const [nom, message] of [
-      ['Anne-Sophie Maître', 'Anne-Sophie a appelé hier. Maître doit 300 €.'],
-      ['Anne-Sophie Maître', 'MAÎTRE, Anne-Sophie a appelé ; Maître rappellera.'],
-      ['Paul Maitre', 'MAITRE, Paul a appelé ; Maitre rappellera.'],
-      ['Gwendal Maitre', 'Gwendal a appelé hier. Maitre doit 300 €.'],
-      ['Paul Docteur', 'DOCTEUR, Paul a appelé ; Docteur rappellera.'],
-      ['M. et Mme Marie-Claire Veuve', 'Marie-Claire a appelé hier. Veuve doit 300 €.'],
-      ['Minh Lê - LOT 12', 'Minh a appelé hier. Lê rappellera demain.'],
-      ['Awen Le Dû (locataire)', 'Awen a appelé hier. Le Dû rappellera demain.'],
-      ['Paul Fils - LOT 12', 'Paul a appelé hier. Fils doit 300 €.'],
-      ['Jean-Louis Fils - LOT 12', 'Jean-Louis a appelé hier. Fils doit 300 €.'],
+    for (const [nom, message, attendu] of [
+      ['Anne-Sophie Maître', 'Anne-Sophie a appelé hier. Maître doit 300 €.', 'Copropriétaire 1 a appelé hier. Copropriétaire 1 doit 300 €.'],
+      ['Anne-Sophie Maître', 'MAÎTRE, Anne-Sophie a appelé ; Maître rappellera.', 'Copropriétaire 1, Copropriétaire 1 a appelé ; Copropriétaire 1 rappellera.'],
+      ['Paul Maitre', 'MAITRE, Paul a appelé ; Maitre rappellera.', 'Copropriétaire 1 a appelé ; Copropriétaire 1 rappellera.'],
+      ['Gwendal Maitre', 'Gwendal a appelé hier. Maitre doit 300 €.', 'Copropriétaire 1 a appelé hier. Copropriétaire 1 doit 300 €.'],
+      ['Paul Docteur', 'DOCTEUR, Paul a appelé ; Docteur rappellera.', 'Copropriétaire 1 a appelé ; Copropriétaire 1 rappellera.'],
+      ['M. et Mme Marie-Claire Veuve', 'Marie-Claire a appelé hier. Veuve doit 300 €.', 'Copropriétaire 1 a appelé hier. Copropriétaire 1 doit 300 €.'],
+      ['Minh Lê - LOT 12', 'Minh a appelé hier. Lê rappellera demain.', 'Copropriétaire 1 a appelé hier. Copropriétaire 1 rappellera demain.'],
+      ['Awen Le Dû (locataire)', 'Awen a appelé hier. Le Dû rappellera demain.', 'Copropriétaire 1 a appelé hier. Copropriétaire 1 rappellera demain.'],
+      ['Paul Fils - LOT 12', 'Paul a appelé hier. Fils doit 300 €.', 'Copropriétaire 1 a appelé hier. Copropriétaire 1 doit 300 €.'],
+      ['Jean-Louis Fils - LOT 12', 'Jean-Louis a appelé hier. Fils doit 300 €.', 'Copropriétaire 1 a appelé hier. Copropriétaire 1 doit 300 €.'],
     ] as const) {
-      issues.push(await envoi(nom, message))
+      expect(await envoi(nom, message)).toBe(attendu)
     }
-    expect(issues).toEqual(issues.map(() => 'refusé'))
     expect(await envoi('Maître Lesneven', 'Lesneven a écrit. Maître Kerbrat répondra.')).toBe('Copropriétaire 1 a écrit. Personne 1 répondra.')
     expect(await envoi('Minh Lê - LOT 12', 'Minh a appelé hier pour le devis.')).toBe('Copropriétaire 1 a appelé hier pour le devis.')
   })
 
-  // Dernière reprise du 25/12/2026, cas 1 : un nom de famille fait de mots neutres (« Lê », « Le Dû », « Fils », « Son »)
-  // restait lisible à côté du pseudonyme dès que la fiche l'écrivait devant le prénom, avant une virgule, « et sa fille »
-  // ou une mention. Règle : une fiche désignée (choix de la fenêtre ou de la discussion, remplacement d'office) et son nom
-  // de famille neutre lisible avec une majuscule ou un accent, où qu'il soit, font refuser l'envoi.
+  // Un nom de famille fait de mots neutres (« Lê », « Le Dû », « Fils », « Son ») restait lisible à côté du pseudonyme dès
+  // que la fiche l'écrivait devant le prénom, avant une virgule, « et sa fille » ou une mention. Décision du 25/12/2026,
+  // « demander au lieu de refuser » : lisible avec une majuscule ou un accent alors que sa fiche est désignée (choix de la
+  // fenêtre ou de la discussion, remplacement d'office), il a sa ligne dans la fenêtre ; il ne fait plus refuser l'envoi.
   describe('nom de famille neutre lisible alors que sa fiche est désignée (décision du 25/12/2026)', () => {
     /** Envoi sur une base d'une seule fiche : « fenêtre, » si la question a été posée, puis le texte parti ou « refusé ». */
     const envoi = async (
@@ -2067,44 +2064,45 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       // « LE » devant un mot propre et un prénom courant : nom de famille ou article, rien ne tranche.
       ['LE THI ANNE', 'Thi', 'Le'],
       ['Do Thi Marie', 'Thi', 'Do'],
-    ])('« %s », « %s » tranché « C’est un nom » : « %s » ne part pas ; « Mot ordinaire » laisse partir le texte tel quel', async (nom, prenom, famille) => {
+    ])('« %s », « %s » et « %s » tranchés « C’est un nom » : les deux partent sous pseudonyme ; « Mot ordinaire » laisse partir le texte tel quel', async (nom, prenom, famille) => {
       for (const message of [`${prenom} a appelé hier. ${famille} doit 300 €.`, `${famille} a appelé, c’est ${prenom} qui paiera.`, `Prénom : ${prenom}\nNom : ${famille}`]) {
-        expect(await envoi(fiche(nom), message, 'nom')).toBe('fenêtre, refusé')
+        expect(await envoi(fiche(nom), message, 'nom')).toBe(`fenêtre, ${message.replace(prenom, 'Copropriétaire 1').replace(famille, 'Copropriétaire 1')}`)
         expect(await envoi(fiche(nom), message, 'ordinaire')).toBe(`fenêtre, ${message}`)
       }
       // Le prénom seul, sans le nom de famille : la question se pose et le texte part, pseudonyme posé.
       expect(await envoi(fiche(nom), `${prenom} a appelé hier pour le devis.`, 'nom')).toBe('fenêtre, Copropriétaire 1 a appelé hier pour le devis.')
     })
 
-    it('fiche remplacée d’office, prestataire, identité, nom de l’écran, civilité : refus, sans fenêtre quand aucune réponse ne laisserait partir', async () => {
+    it('fiche remplacée d’office, prestataire, identité, nom de l’écran, civilité : la question est posée ; sans fenêtre, le refus (S7)', async () => {
       const identite = () => poser('identites', { id: 'in1', nature: 'physique', civilite: 'Madame', nom: 'Lê', prenom: 'Gwendal', telecoms: [], adresses: [], groupes: [], representants: [] })
       const prestataire = () => poser('prestataires', { id: 'pn1', nom: 'Paul Fils', metier: 'Plombier', ville: 'Rocheville', siret: '' })
-      expect(await envoi(fiche('LÊ Minh'), 'Lê Minh a appelé hier. Lê doit 300 €.', 'nom')).toBe('refusé')
-      expect(await envoi(fiche('Paul Lê et sa fille'), 'Relance.', 'nom', { autres: { contexte: { debiteurs: [{ coproprietaire: 'Paul Lê et sa fille' }], taches: [{ libelle: 'Rappeler Lê' }] } } })).toBe('refusé')
-      expect(await envoi(fiche('Minh Lê'), 'Mme Lê a appelé hier. Lê doit 300 €.', 'nom')).toBe('refusé')
-      expect(await envoi(fiche('LE Paul Marie CHEZ SA FILLE'), 'Paul Marie a appelé hier. Le doit 300 €.', 'nom')).toBe('refusé')
-      expect(await envoi(identite, 'Gwendal a appelé hier. Lê doit 300 €.', 'nom')).toBe('fenêtre, refusé')
-      expect(await envoi(prestataire, 'Paul a appelé hier. Fils doit 300 €.', 'nom')).toBe('fenêtre, refusé')
-      const options = { nomsEcran: ['LÊ Minh'], confirmer: trancher('nom') }
-      expect(await envoi(async () => undefined, 'Courriel de Lê Minh : Lê doit 300 €.', 'nom', { options })).toBe('refusé')
-      expect(options.confirmer).not.toHaveBeenCalled()
-      // Un autre doute dans le même texte : aucune réponse ne laisse partir, la question n'est pas posée.
+      expect(await envoi(fiche('LÊ Minh'), 'Lê Minh a appelé hier. Lê doit 300 €.', 'nom')).toBe('fenêtre, Copropriétaire 1 a appelé hier. Copropriétaire 1 doit 300 €.')
+      expect(await envoi(fiche('LÊ Minh'), 'Lê Minh a appelé hier. Lê doit 300 €.', 'nom', { options: { confirmer: undefined } })).toBe('refusé')
+      const contexte = { debiteurs: [{ coproprietaire: 'Paul Lê et sa fille' }], taches: [{ libelle: 'Rappeler Lê' }] }
+      expect(await envoi(fiche('Paul Lê et sa fille'), 'Relance.', 'nom', { autres: { contexte } })).toBe('fenêtre, Relance.')
+      expect(await envoi(fiche('Minh Lê'), 'Mme Lê a appelé hier. Lê doit 300 €.', 'nom')).toBe('fenêtre, Personne 1 a appelé hier. Copropriétaire 1 doit 300 €.')
+      expect(await envoi(fiche('LE Paul Marie CHEZ SA FILLE'), 'Paul Marie a appelé hier. Le doit 300 €.', 'nom')).toBe('fenêtre, Copropriétaire 1 a appelé hier. Copropriétaire 1 doit 300 €.')
+      expect(await envoi(identite, 'Gwendal a appelé hier. Lê doit 300 €.', 'nom')).toBe('fenêtre, Personne 1 a appelé hier. Personne 1 doit 300 €.')
+      expect(await envoi(prestataire, 'Paul a appelé hier. Fils doit 300 €.', 'nom')).toBe('fenêtre, Prestataire 1 a appelé hier. Prestataire 1 doit 300 €.')
+      const options = { nomsEcran: ['LÊ Minh'] }
+      expect(await envoi(async () => undefined, 'Courriel de Lê Minh : Lê doit 300 €.', 'nom', { options })).toBe('fenêtre, Courriel de Personne 1 : Personne 1 doit 300 €.')
+      // Un autre doute dans le même texte : la même fenêtre porte les deux.
       const deux = async () => {
         await coproprietaire('cn1', 'LÊ Minh')
         await coproprietaire('cn2', 'Rose Petit')
       }
-      expect(await envoi(deux, 'Lê Minh a vu le petit mur. Lê doit 300 €.', 'ordinaire')).toBe('refusé')
+      expect(await envoi(deux, 'Lê Minh a vu le petit mur. Lê doit 300 €.', 'ordinaire')).toBe('fenêtre, Copropriétaire 1 a vu le petit mur. Lê doit 300 €.')
       expect(await envoi(deux, 'Lê Minh a vu le petit mur.', 'ordinaire')).toBe('fenêtre, Copropriétaire 1 a vu le petit mur.')
     })
 
-    it('« Minh » tranché « C’est un nom » plus tôt dans la discussion : « Lê doit 300 €. » ne part pas, conversation jointe ou non', async () => {
+    it('« Minh » tranché « C’est un nom » plus tôt dans la discussion : « Lê doit 300 €. » pose la question, conversation jointe ou non', async () => {
       const memoire = new Map<string, ChoixNom>()
       expect(await envoi(fiche('LÊ Minh'), 'Minh a appelé hier.', 'nom', { options: { memoire } })).toBe('fenêtre, Copropriétaire 1 a appelé hier.')
       expect([...memoire]).toEqual([['Minh', 'nom']])
       const historique = [{ role: 'user', content: 'Minh a appelé hier.' }, { role: 'assistant', content: 'Bien noté.' }]
       for (const autres of [{ historique }, {}]) {
-        expect(await envoi(fiche('LÊ Minh'), 'Lê doit 300 €.', 'nom', { autres, options: { memoire } })).toBe('refusé')
-        expect(await envoi(fiche('LÊ Minh'), 'Combien doit-il ?', 'nom', { autres, options: { memoire } })).toBe('Combien doit-il ?')
+        expect(await envoi(fiche('LÊ Minh'), 'Lê doit 300 €.', 'nom', { autres, options: { memoire: new Map(memoire) } })).toBe('fenêtre, Copropriétaire 1 doit 300 €.')
+        expect(await envoi(fiche('LÊ Minh'), 'Combien doit-il ?', 'nom', { autres, options: { memoire: new Map(memoire) } })).toBe('Combien doit-il ?')
       }
     })
 
@@ -2124,14 +2122,13 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       for (const nom of ['M. et Mme Le Goff', 'LE GOFF Gwendal', 'LE Goff Yann', 'LE GOFF YANN', 'Kerbrat Yann sous tutelle']) {
         expect(await envoi(fiche(nom), `Dossier ${nom}. Le lot 12 est vendu. Sous réserve du vote.`, 'nom')).toBe('Dossier Copropriétaire 1. Le lot 12 est vendu. Sous réserve du vote.')
       }
-      // « LE GOFF YANN » a la forme de « LE THI ANNE » : « Goff » tranché « C'est un nom », « Le » fait refuser l'envoi
-      // (coût accepté) ; sans « Le », il part.
+      // « LE GOFF YANN » a la forme de « LE THI ANNE » : « Goff » tranché « C'est un nom », « Le » a sa ligne (coût accepté).
       for (const nom of ['LE GOFF YANN', 'LE GOFF Yann']) {
-        expect(await envoi(fiche(nom), 'Goff a payé. Le lot 12 est vendu.', 'nom')).toBe('fenêtre, refusé')
+        expect(await envoi(fiche(nom), 'Goff a payé. Le lot 12 est vendu.', 'nom')).toBe('fenêtre, Copropriétaire 1 a payé. Copropriétaire 1 lot 12 est vendu.')
         expect(await envoi(fiche(nom), 'Goff a payé pour le lot 12. La cave est louée.', 'nom')).toBe('fenêtre, Copropriétaire 1 a payé pour le lot 12. La cave est louée.')
       }
-      // Nom de famille fait de mots neutres seulement : même « Le lot 12 » fait refuser l'envoi (coût accepté).
-      expect(await envoi(fiche('Minh Le'), 'Minh Le a payé. Le lot 12 est vendu.', 'nom')).toBe('refusé')
+      // Nom de famille fait de mots neutres seulement : même « Le lot 12 » pose la question (coût accepté).
+      expect(await envoi(fiche('Minh Le'), 'Minh Le a payé. Le lot 12 est vendu.', 'ordinaire')).toBe('fenêtre, Copropriétaire 1 a payé. Le lot 12 est vendu.')
       expect(await envoi(fiche('Minh Le'), 'Minh Le a payé pour le lot 12.', 'nom')).toBe('Copropriétaire 1 a payé pour le lot 12.')
     })
 
@@ -2153,6 +2150,8 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
         ['MARTIN PAUL VEUF DE MARIE', 'De plus, la cave est louée.'],
         ['MARTIN PAUL ET SON COMPAGNON', 'Son avocat a écrit.'],
         ['Paul Martin & Sa compagne', 'Sa facture est payée.'],
+        ['MARTIN PAUL ET SON FILS', 'Son avocat a écrit.'],
+        ['MARTIN EN INDIVISION', 'En réponse à son courrier, le lot 12 est bien vendu.'],
         ['M. MARTIN - EN VENTE', 'En réponse à son courrier, le lot 12 est bien vendu.'],
         ['M. MARTIN EN VENTE', 'En réponse à son courrier, le lot 12 est bien vendu.'],
       ]) {
@@ -2170,6 +2169,7 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
         if (parti !== `Prestataire 1 a envoyé son devis. ${message}`) refuses.push(`${nom} : ${parti}`)
       }
       expect(refuses).toEqual([])
+      expect(await envoi(fiche('KONE SA'), 'KONE SA a appelé. Sa facture est payée.', 'nom')).toBe('Copropriétaire 1 a appelé. Sa facture est payée.')
     })
 
     it('contexte de l’agent : le débiteur « MARTIN PAUL - EN VENTE » et le statut « En gestion » d’un mandat laissent partir une question ordinaire', async () => {
@@ -2182,6 +2182,148 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
         expect(JSON.stringify(contexte)).toContain('En gestion')
         expect(await envoi(fiche(nom), 'Combien de lots compte la résidence ?', 'nom', { autres: { contexte } })).toBe('Combien de lots compte la résidence ?')
       }
+    })
+  })
+
+  // Décision du 25/12/2026, « demande dans la fenêtre au lieu de refuser » : le mot neutre resté lisible d'une fiche
+  // désignée a sa ligne, dans la même fenêtre que les autres doutes ; « Le Goff » ne fait qu'une ligne.
+  describe('demander au lieu de refuser (décision du 25/12/2026)', () => {
+    /** Contexte de l'agent : ces fiches débitrices, mandat au statut « En gestion ». */
+    const contexteDe = (noms: readonly string[]) =>
+      construireContexteAgent({
+        aujourdhui: '2026-06-04', mode: 'reel', coproprieteSelectionnee: 'Le Clos des Vignes',
+        copros: [{ id: 'c1', nom: 'Le Clos des Vignes', code: 'CV', statut: 'En gestion', lots: 40, budget: 1, depense: 1, impayes: 1, fondsTravaux: 1, ordonnance: new Date(2026, 2, 12), echeance: new Date(2027, 2, 12), dureeMois: 12 }] as never,
+        lots: noms.map((_nom, i) => ({ id: `l-cd${i}`, coproprieteId: 'c1', numero: String(12 + i) })) as never,
+        coproprietaires: noms.map((nom, i) => ({ id: `cd${i}`, nom, lotId: `l-cd${i}`, solde: -300, statut: 'Relance' })) as never,
+        prestataires: [], echeances: [], taches: [], notifications: [], contrats: [], impayes: [],
+      })
+    type Repondre = (ecrit: string) => ChoixNom | undefined
+    /** Envoi sur une base de ces seules fiches : lignes de la fenêtre (null : pas ouverte), texte parti ou « refusé », texte rétabli. */
+    const demander = async (noms: readonly string[], message: string, repondre: ChoixNom | Record<string, ChoixNom> | Repondre, { ctx = false, memoire, autres = {} }: { ctx?: boolean; memoire?: Map<string, ChoixNom>; autres?: Record<string, unknown> } = {}) => {
+      await viderBaseLocale()
+      for (const [i, nom] of noms.entries()) await coproprietaire(`cd${i}`, nom)
+      oublierNomsConnus()
+      const { appels, espion } = espionnerFetch()
+      const choisir = (ecrit: string) => (typeof repondre === 'string' ? repondre : typeof repondre === 'function' ? repondre(ecrit) : repondre[ecrit])
+      const confirmer = vi.fn<Confirmer>(async (doutes) => {
+        expect(espion).not.toHaveBeenCalled()
+        return new Map(doutes.flatMap(({ ecrit }): Array<[string, ChoixNom]> => [[ecrit, choisir(ecrit) ?? 'ordinaire']]))
+      })
+      const corps = { agent: 'lea', message, ...(ctx ? { contexte: contexteDe(noms) } : {}), ...autres }
+      const issue = await posterIA('agent', corps, { confirmer, memoire }).catch((err: unknown) => err)
+      if (issue instanceof Error && !(issue instanceof ErreurPreparationLocale)) throw issue
+      const parti = issue instanceof Error ? 'refusé' : String(appels[0].corps.message)
+      expect(espion).toHaveBeenCalledTimes(issue instanceof Error ? 0 : 1)
+      // R2 : jamais deux fenêtres pour un envoi.
+      expect(confirmer.mock.calls.length).toBeLessThanOrEqual(1)
+      return { lignes: confirmer.mock.calls[0]?.[0].map(({ ecrit }) => ecrit) ?? null, parti, retabli: issue instanceof Error ? null : (issue as { retablir: (texte: string) => string }).retablir(parti) }
+    }
+    const DISCUSSION = [{ role: 'user', content: 'Quel est son solde ?' }, { role: 'assistant', content: 'Le solde est de 300 €.' }]
+
+    it.each([
+      ['LE GOFF YANN', true, 'Relancer Le Goff pour le solde.', { 'Le Goff': 'nom' }, 'Relancer Copropriétaire 1 pour le solde.'],
+      ['LE GOFF YANN', true, 'Relancer Le Goff pour le solde.', { 'Le Goff': 'ordinaire' }, 'Relancer Le Goff pour le solde.'],
+      ['DA SILVA CAROLINE', true, 'Relancer Da Silva pour le solde.', { 'Da Silva': 'nom' }, 'Relancer Copropriétaire 1 pour le solde.'],
+      ['VAN DEN BERG JAN', true, 'Relancer Van den Berg pour le solde.', { 'Van den Berg': 'nom' }, 'Relancer Copropriétaire 1 pour le solde.'],
+      ['Yann Le Goff', false, 'Relancer Le-Goff pour le solde.', { 'Le-Goff': 'nom' }, 'Relancer Copropriétaire 1 pour le solde.'],
+      ['MARTIN PAUL - EN VENTE', true, 'Relancer Martin pour le solde.', { Martin: 'nom' }, 'Relancer Copropriétaire 1 pour le solde.'],
+      ['LE GOFF YANN', false, 'Le Goff a payé. Le lot 12 est vendu.', { 'Le Goff': 'nom', Le: 'ordinaire' }, 'Copropriétaire 1 a payé. Le lot 12 est vendu.'],
+      ['LÊ Minh', false, 'Minh a appelé hier. Lê doit 300 €.', { Minh: 'nom', Lê: 'nom' }, 'Copropriétaire 1 a appelé hier. Copropriétaire 1 doit 300 €.'],
+      ['Paul Monsieur', false, 'Paul a appelé hier. Monsieur doit 300 €.', { Paul: 'nom', Monsieur: 'nom' }, 'Copropriétaire 1 a appelé hier. Copropriétaire 1 doit 300 €.'],
+      // R3 : « Goff » seul ailleurs garde sa ligne ; en minuscules, sans indice, « goff » a la sienne comme avant.
+      ['Yann Le Goff', false, 'Le Goff a payé. Goff rappellera.', { 'Le Goff': 'nom', Goff: 'nom' }, 'Copropriétaire 1 a payé. Copropriétaire 1 rappellera.'],
+      ['Yann Le Goff', false, 'relancer le goff demain', { goff: 'nom' }, 'relancer le Copropriétaire 1 demain'],
+      ['LE GOFF YANN', false, 'LE GOFF, Yann a appelé.', { 'LE GOFF, Yann': 'nom' }, 'Copropriétaire 1 a appelé.'],
+      // R1 : le nom de famille d'une seconde personne ; « Lê » avec son accent, quand la fiche écrit « LE ».
+      ['MARTIN PAUL & LE MINH', false, 'Martin a appelé. Le doit 300 €.', { Martin: 'nom', Le: 'nom' }, 'Copropriétaire 1 a appelé. Copropriétaire 1 doit 300 €.'],
+      ['LE THI ANNE', true, 'Lê doit 300 €.', { Lê: 'nom' }, 'Copropriétaire 1 doit 300 €.'],
+      // R4 : une graphie de R1 tranchée « C'est un nom » ne récrit pas le passage plus long tranché « Mot ordinaire » (S4).
+      ['LE GOFF YANN', false, 'Yves a vu Le Goff. Le doit 300 €. Yann rappellera.', { 'Le Goff': 'ordinaire', Le: 'nom', Yann: 'ordinaire' }, 'Yves a vu Le Goff. Copropriétaire 1 doit 300 €. Yann rappellera.'],
+    ] as ReadonlyArray<readonly [string, boolean, string, Record<string, ChoixNom>, string]>)('« %s » (contexte : %s), « %s », réponses %j', async (nom, ctx, message, reponses, attendu) => {
+      const { lignes, parti, retabli } = await demander([nom], message, reponses, { ctx })
+      expect({ lignes: lignes?.toSorted(), parti }).toEqual({ lignes: Object.keys(reponses).toSorted(), parti: attendu })
+      if (Object.values(reponses).includes('nom')) expect(retabli).toContain(nom)
+      else expect(retabli).toBe(message)
+    })
+
+    it('R1, R2 : « LÊ Minh » remplacée d’office, « Le solde… » dans la discussion — une fenêtre pour « Le » seul ; « Mot ordinaire » n’est plus redemandé', async () => {
+      const memoire = new Map<string, ChoixNom>()
+      const autres = { historique: DISCUSSION }
+      expect(await demander(['LÊ Minh'], 'Et depuis ?', 'ordinaire', { ctx: true, memoire, autres })).toMatchObject({ lignes: ['Le'], parti: 'Et depuis ?' })
+      expect([...memoire]).toEqual([['Le', 'ordinaire']])
+      expect(await demander(['LÊ Minh'], 'Le lot 12 est vendu ?', 'nom', { ctx: true, memoire, autres })).toMatchObject({ lignes: null, parti: 'Le lot 12 est vendu ?' })
+      // C1 : la réponse sur « Le » ne vaut pas pour « Lê ».
+      expect(await demander(['LÊ Minh'], 'Lê a payé ?', 'nom', { ctx: true, memoire, autres })).toMatchObject({ lignes: ['Lê'], parti: 'Copropriétaire 1 a payé ?', retabli: 'LÊ Minh a payé ?' })
+      expect(await demander(['LÊ Minh'], 'Relancer Lê.', 'ordinaire', { ctx: true, memoire, autres })).toMatchObject({ lignes: null, parti: 'Relancer Copropriétaire 1.' })
+    })
+
+    it('R1 : un mot neutre porté par plusieurs fiches part « A ou B » (C2), même si sa fiche est tranchée « Mot ordinaire » ; ses extraits sont ses autres endroits', async () => {
+      const noms = ['LÊ Minh', 'Gwendal Lê']
+      expect((await demander(noms, 'Minh a appelé hier. Lê doit 300 €.', 'nom')).parti).toBe('Copropriétaire 1 a appelé hier. Copropriétaire 1 ou Copropriétaire 2 doit 300 €.')
+      expect((await demander(['LÊ Minh'], 'Minh a appelé hier. Lê doit 300 €.', { Lê: 'nom' })).parti).toBe('Minh a appelé hier. Copropriétaire 1 doit 300 €.')
+      expect((await demander(['Yann Le Goff', 'Yves Legoff'], 'Le Goff a appelé.', 'nom')).parti).toBe('Copropriétaire 1 ou Copropriétaire 2 a appelé.')
+      // La seconde fiche porte « Le » comme article de « Le Dû » : elle est rendue aussi.
+      expect((await demander(['Mme Gwendal Le Dû née Kerbrat', 'Awen Le Dû'], 'Gwendal Le Dû a appelé. Le doit 300 €.', 'nom')).retabli).toBe('Mme Gwendal Le Dû née Kerbrat a appelé. Mme Gwendal Le Dû née Kerbrat ou Awen Le Dû doit 300 €.')
+      await viderBaseLocale()
+      await coproprietaire('cd0', 'LE GOFF YANN')
+      oublierNomsConnus()
+      const confirmer = trancher('nom')
+      await posterIA('agent', { agent: 'lea', message: 'Le Goff a payé. Le lot 12 est vendu.' }, { confirmer })
+      expect(confirmer.mock.calls[0][0]).toEqual([
+        { ecrit: 'Le Goff', extraits: ['Le Goff a payé. Le lot'], autres: 0, origine: 'saisie', nomSeulement: false },
+        { ecrit: 'Le', extraits: ['Le Goff a payé. Le lot 12 est vendu.'], autres: 0, origine: 'saisie', nomSeulement: false },
+      ])
+    })
+
+    it('R4 : « Le » gardé « Mot ordinaire » ou « C’est un nom » d’un tour précédent ne contredit pas « Le Goff »', async () => {
+      const message = 'Le Goff a payé. Le lot 12 est vendu.'
+      const garde = (choix: ChoixNom) => new Map<string, ChoixNom>([['Le', choix]])
+      expect(await demander(['LE GOFF YANN'], message, 'nom', { memoire: garde('ordinaire') })).toMatchObject({ lignes: ['Le Goff'], parti: 'Copropriétaire 1 a payé. Le lot 12 est vendu.' })
+      expect(await demander(['LE GOFF YANN'], message, 'ordinaire', { memoire: garde('ordinaire') })).toMatchObject({ lignes: ['Le Goff'], parti: message })
+      expect(await demander(['LE GOFF YANN'], message, 'ordinaire', { memoire: garde('nom') })).toMatchObject({ lignes: ['Le Goff'], parti: 'Le Goff a payé. Copropriétaire 1 lot 12 est vendu.' })
+      // Un passage ordinaire d'une autre fiche couvre aussi le mot neutre : pas de ligne pour « La » de « La Marche ».
+      expect(await demander(['LA Minh', 'Yves Lamarche'], 'Minh a vu La Marche.', { Minh: 'nom', 'La Marche': 'ordinaire' })).toMatchObject({ lignes: ['Minh', 'La Marche'], parti: 'Copropriétaire 1 a vu La Marche.' })
+    })
+
+    it('R5 : les mots-outils d’une mention détachée d’un nom complet ne donnent pas de ligne', async () => {
+      const suite = 'En réponse à son courrier, le lot 12 est vendu. Par ailleurs, la cave est louée. Au cours de la visite, une fuite a été vue.'
+      for (const nom of ['MARTIN PAUL - EN VENTE', 'M. MARTIN (EN VENTE)', 'Mme Martin - En vente', 'Paul Martin (Par son avocat)', 'MARTIN PAUL AU 3E']) {
+        expect(await demander([nom], `Martin a appelé. ${suite}`, 'nom')).toMatchObject({ lignes: ['Martin'], parti: `Copropriétaire 1 a appelé. ${suite}` })
+      }
+    })
+
+    it('R6 : « Monsieur », « Madame », « Née », « Est », « Plus », « Où » portés comme nom ont leur ligne ; la civilité de tête et les minuscules, non', async () => {
+      for (const [nom, prenom, famille] of [['Minh Madame', 'Minh', 'Madame'], ['Gwendal Mademoiselle', 'Gwendal', 'Mademoiselle'], ['Paul Né', 'Paul', 'Né'], ['Minh Née', 'Minh', 'Née'], ['Mme Minh Monsieur', 'Minh', 'Monsieur']]) {
+        expect(await demander([nom], `${prenom} a appelé hier. ${famille} doit 300 €.`, 'nom')).toMatchObject({ lignes: [prenom, famille], parti: 'Copropriétaire 1 a appelé hier. Copropriétaire 1 doit 300 €.' })
+      }
+      for (const nom of ['Monsieur Yann Kerbrat', 'MONSIEUR ET MADAME KERBRAT', 'M. Kerbrat']) {
+        expect(await demander([nom], 'Kerbrat a écrit. Madame, Monsieur, voici le relevé.', 'nom')).toMatchObject({ lignes: ['Kerbrat'], parti: 'Copropriétaire 1 a écrit. Madame, Monsieur, voici le relevé.' })
+      }
+      expect(await demander(['Paul Monsieur'], 'Paul a appelé hier, ce monsieur est pressé.', 'nom')).toMatchObject({ lignes: ['Paul'] })
+      for (const [nom, famille] of [['Minh Est', 'Est'], ['Minh Plus', 'Plus'], ['Minh Où', 'Où'], ['Mme OÙ Minh', 'Où']]) {
+        await viderBaseLocale()
+        await poser('prestataires', { id: 'pd1', nom, metier: 'Plombier', ville: 'Rocheville', siret: '' })
+        oublierNomsConnus()
+        const { appels } = espionnerFetch()
+        const confirmer = trancher('nom')
+        await posterIA('agent', { agent: 'lea', message: `Minh a appelé hier. ${famille} doit 300 €.` }, { confirmer })
+        expect(confirmer.mock.calls[0][0].map(({ ecrit }) => ecrit)).toEqual(['Minh', famille])
+        expect(appels[0].corps.message).toBe('Prestataire 1 a appelé hier. Prestataire 1 doit 300 €.')
+      }
+    })
+
+    it('fiche dont le nom finit par une mention entre parenthèses : citée en entier, une ligne et un pseudonyme, à ce tour comme au suivant', async () => {
+      for (const [nom, court] of [['KERBRAT YANN (usufruitier)', 'Kerbrat'], ['Paul Martin (locataire)', 'Martin']]) {
+        const message = `Le solde de ${nom} est de 300 €.`
+        expect(await demander([nom], message, 'nom')).toMatchObject({ lignes: [nom], parti: 'Le solde de Copropriétaire 1 est de 300 €.', retabli: message })
+        const historique = [{ role: 'user', content: `Quel est le solde de ${court} ?` }, { role: 'assistant', content: message }]
+        expect(await demander([nom], 'Et depuis ?', 'nom', { memoire: new Map([[court, 'nom']]), autres: { historique } })).toMatchObject({ lignes: [nom], parti: 'Et depuis ?' })
+      }
+    })
+
+    it('fiche seulement remplacée d’office : la particule d’un nom propre n’a une ligne qu’avec une majuscule au milieu d’une phrase', async () => {
+      expect(await demander(['LE GOFF YANN'], 'Le lot 12 est vendu. La cave est louée.', 'nom', { ctx: true })).toMatchObject({ lignes: null })
+      expect(await demander(['LE Minh'], 'Relancer Le pour le solde. Le lot 12 est vendu.', { Le: 'ordinaire' }, { ctx: true })).toMatchObject({ lignes: ['Le'] })
     })
   })
 
