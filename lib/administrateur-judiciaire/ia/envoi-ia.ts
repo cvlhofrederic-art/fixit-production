@@ -45,7 +45,7 @@
  * de famille (fiche « Prénom Nom » ; sinon il bloque), un nom collé en minuscules à un mot étranger, un nom absent de la
  * base et cité sans civilité.
  */
-import { bloque, extraitAutour, motsDesSuites, motsEnCause, motsLisibles, neutresDesFiches, type MotEnCause, type MotsDUnNom, type OptionsControle } from '@/lib/administrateur-judiciaire/ia/controle-envoi'
+import { bloque, extraitAutour, motsDesSuites, motsEnCause, motsLisibles, neutresDesFiches, textesLus as lecturesDe, type MotEnCause, type MotsDUnNom, type OptionsControle } from '@/lib/administrateur-judiciaire/ia/controle-envoi'
 import { lireNomsConnus } from '@/lib/administrateur-judiciaire/db/noms-connus'
 import {
   completerRepertoire,
@@ -497,18 +497,74 @@ function doutesDe(ecrit: string, signales: readonly Signale[]): { doutes: Doute[
   return { doutes, rattachees }
 }
 
+/** Endroit d'une graphie dans une lecture du contrôle. */
+interface Lieu {
+  graphie: string
+  debut: number
+  fin: number
+}
+
+/** Vrai si un mot commence ou finit à cette place, ou un morceau d'un mot collé (« dossier|Marche »). */
+function auBord(texte: string, place: number): boolean {
+  if (!LETTRE.test(texte[place - 1] ?? '') || !LETTRE.test(texte[place] ?? '')) return true
+  return /\p{Lu}/u.test(texte[place]) && /\p{Ll}/u.test(texte[place - 1] + (texte[place + 1] ?? ''))
+}
+
+/** Endroits d'une graphie dans une lecture, ses lettres seules comptant (« La Marche », « La-Marche », « LaMarche »). */
+function lieuxDe(lecture: string, graphie: string): Lieu[] {
+  const lettres = new RegExp((graphie.match(/[\p{L}\p{M}]/gu) ?? []).join(String.raw`[^\p{L}\p{M}]*`), 'gu')
+  return [...lecture.matchAll(lettres)].map(({ index, 0: lu }) => ({ graphie, debut: index, fin: index + lu.length })).filter(({ debut, fin }) => auBord(lecture, debut) && auBord(lecture, fin))
+}
+
+/** Endroits d'une lecture, groupés quand ils se chevauchent de proche en proche. */
+function groupes(lieux: readonly Lieu[]): Lieu[][] {
+  const faits: Lieu[][] = []
+  let fin = 0
+  for (const lieu of [...lieux].sort((a, b) => a.debut - b.debut)) {
+    if (lieu.debut < fin) faits.at(-1)?.push(lieu)
+    else faits.push([lieu])
+    fin = Math.max(fin, lieu.fin)
+  }
+  return faits
+}
+
+const couvre = (a: Lieu, b: Lieu) => a.debut <= b.debut && b.fin <= a.fin
+
 /**
- * Décision du 25/12/2026 : réponses qui se contredisent. Vrai si le corps porte un passage tranché « Mot ordinaire »
- * (`admis`), ou signalé et pas encore tranché, qui contient en toutes lettres une graphie tranchée « C'est un nom »
- * (`noms`) : « La Marche » ordinaire et « Marche » nom partaient « La Copropriétaire 1 », un passage ordinaire récrit
- * (S4). L'envoi est refusé. Pas une suite : ses mots restés lisibles sont déjà signalés (`motsRestes`).
+ * Décision du 25/12/2026 : graphies dont les réponses se contredisent au même endroit du corps, comparé dans chaque
+ * lecture du contrôle (texte encodé, balises, césure) ; l'envoi est refusé. Un passage tranché « C'est un nom »
+ * (`noms`) et :
+ * - un passage tranché « Mot ordinaire » (`admis`) qui le chevauche, même en partie : « La Marche » ordinaire et « Marche
+ *   pied » nom partaient « La Copropriétaire 1 », un passage ordinaire récrit (S4) ;
+ * - un passage pas encore tranché qui le chevauche sans y tenir en entier ;
+ * - un autre nom qu'il coupe, sans qu'une suite les couvre tous les deux : « Le Goff » et « Goff ic » laissaient « ic » à
+ *   côté du pseudonyme.
+ * Une suite n'admet que « C'est un nom » : elle l'emporte sur la ligne en double d'un nom collé, dont la graphie n'est
+ * écrite nulle part telle quelle (« Kervaliec » de « OndineKervaliec ») ; ses mots restés lisibles, et ceux de deux
+ * suites qui se coupent, sont signalés par `motsRestes`.
  */
-function reponsesContraires({ corps, signales }: Passage, admis: ReadonlySet<string>, noms: ReadonlySet<string>): boolean {
-  const autres = [...admis, ...signales.filter(({ ecrit, regle }) => regle !== 'suite' && !noms.has(ecrit)).map(({ ecrit }) => ecrit)]
-  const contraires = autres.filter((autre) => [...noms].some((nom) => endroits([autre], nom).length > 0))
-  if (contraires.length === 0) return false
+function reponsesContraires({ corps, signales }: Passage, admis: ReadonlySet<string>, noms: ReadonlySet<string>): Set<string> {
+  const contraires = new Set<string>()
+  if (noms.size === 0) return contraires
   const textes = textesDuCorps(corps)
-  return contraires.some((autre) => endroits(textes, autre).length > 0)
+  const lectures = [...new Set(textes.flatMap((texte) => [...lecturesDe(texte)].map(commeLu)))]
+  const suites = new Set(signales.filter(({ regle }) => regle === 'suite').map(({ ecrit }) => ecrit))
+  // Un choix de la discussion ne compte que si sa graphie est écrite dans cet envoi.
+  const graphies = [...new Set([...admis, ...signales.map(({ ecrit }) => ecrit)])].filter((graphie) => lectures.some((lecture) => lecture.includes(graphie)))
+  const enDouble = new Set(graphies.filter((graphie) => admis.has(graphie) && endroits(textes, graphie).length === 0))
+  for (const groupe of lectures.flatMap((lecture) => groupes(graphies.flatMap((graphie) => lieuxDe(lecture, graphie))))) {
+    const nommes = groupe.filter(({ graphie }) => noms.has(graphie))
+    const dansUneSuite = (...lieux: Lieu[]) => nommes.some((nom) => suites.has(nom.graphie) && lieux.every((lieu) => couvre(nom, lieu)))
+    const compatibles = (nom: Lieu, autre: Lieu) => {
+      if (admis.has(autre.graphie)) return enDouble.has(autre.graphie) && dansUneSuite(autre)
+      const deuxSuites = suites.has(autre.graphie) && (suites.has(nom.graphie) || !noms.has(autre.graphie))
+      return couvre(nom, autre) || deuxSuites || (noms.has(autre.graphie) && (couvre(autre, nom) || dansUneSuite(nom, autre)))
+    }
+    for (const nom of nommes) {
+      for (const autre of groupe) if (autre.debut < nom.fin && nom.debut < autre.fin && !compatibles(nom, autre)) contraires.add(nom.graphie).add(autre.graphie)
+    }
+  }
+  return contraires
 }
 
 /** Signes qui vont par deux, ouvrant puis fermant. */
@@ -554,7 +610,9 @@ function essayer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms,
     .map(({ ecrit, mot, noms }) => ({ ecrit, mot, ...(noms ? { noms } : {}) }))
     .sort((a, b) => rang(a) - rang(b))
   const tranchees = new Set(formesChoisies.map(({ ecrit }) => ecrit))
-  if (essai.signales.some(({ ecrit }) => signeSeul(ecrit)) || reponsesContraires(essai, admis, tranchees)) return { refus: refusDe(essai.signales), signalees: new Set(essai.signales.map(({ ecrit }) => ecrit)) }
+  if (essai.signales.some(({ ecrit }) => signeSeul(ecrit))) return { refus: refusDe(essai.signales), signalees: new Set(essai.signales.map(({ ecrit }) => ecrit)) }
+  const contraires = reponsesContraires(essai, admis, tranchees)
+  if (contraires.size > 0) return { refus: refusDe(essai.signales), signalees: contraires }
   const final = formesChoisies.length > 0 ? passer(corps, repertoireBase, nomsEcran, formesChoisies, admis) : essai
   // Un mot resté lisible que le contrôle final signale déjà à cet endroit n'est pas rendu deux fois : il fait déjà poser la
   // question ou refuser l'envoi.

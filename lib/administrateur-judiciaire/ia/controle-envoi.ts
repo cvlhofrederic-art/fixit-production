@@ -381,7 +381,7 @@ const CESURE = /(\p{L})[-\u2010\u2011]\r?\n\s*(?=\p{L})/gu
  * Textes à lire pour un texte donné, sans doublon : brut et décodé à fond ; pour chacun, balises remplacées par une
  * espace, retirées sans espace, et gardées ; pour chacun de ceux-là, avec et sans points collés, avec et sans césure.
  */
-function textesLus(texte: string): Set<string> {
+export function textesLus(texte: string): Set<string> {
   const brut = texte.replaceAll(JETON_MASQUE, ' ').replaceAll(JETON_EN_ENTITES, ' ')
   const lus = new Set<string>()
   // Un jeton écrit en entités (« &lt;email:…&gt; ») reparaît au décodage : il n'est pas lu non plus.

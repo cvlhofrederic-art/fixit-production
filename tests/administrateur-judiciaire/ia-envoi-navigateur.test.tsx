@@ -1851,7 +1851,8 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
     expect(await envoi(seule, [['La Marche', 'ordinaire'], ['Marche', 'ordinaire']])).toEqual({ lignes: ['La Marche', 'Marche'], parti: seule.message })
     expect((await envoi(seule, [['La Marche', 'nom'], ['Marche', 'nom']])).parti).toBe('Rappeler Copropriétaire 1 demain.')
     const deux = { message: 'Rappeler La Marche demain. Marche a appelé.' }
-    expect((await envoi(deux, [['La Marche', 'nom'], ['Marche', 'ordinaire']])).parti).toBe('Rappeler Copropriétaire 1 demain. Marche a appelé.')
+    // Dernière reprise du 25/12/2026, cas 2 : l'ordre inverse se contredit aussi au même endroit ; il partait, il est refusé.
+    expect((await envoi(deux, [['La Marche', 'nom'], ['Marche', 'ordinaire']])).parti).toBe('refusé')
     expect((await envoi(deux, [['La Marche', 'ordinaire'], ['Marche', 'nom']])).parti).toBe('refusé')
     // « Marche » gardé « C'est un nom » plus tôt : « La Marche », jamais tranché, n'est pas récrit à sa place.
     expect(await envoi({ message: 'Rappeler La Marche demain.' }, [], new Map([['Marche', 'nom']]))).toEqual({ lignes: [], parti: 'refusé' })
@@ -2094,6 +2095,80 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       // Nom de famille fait de mots neutres seulement : même « Le lot 12 » fait refuser l'envoi (coût accepté).
       expect(await envoi(fiche('Minh Le'), 'Minh Le a payé. Le lot 12 est vendu.', 'nom')).toBe('refusé')
       expect(await envoi(fiche('Minh Le'), 'Minh Le a payé pour le lot 12.', 'nom')).toBe('Copropriétaire 1 a payé pour le lot 12.')
+    })
+  })
+
+  // Dernière reprise du 25/12/2026, cas 2 : deux passages qui se chevauchent au même endroit, même en partie, recevaient
+  // des réponses contraires et l'envoi partait, un passage tranché « Mot ordinaire » récrit (« La Marche pied » → « La
+  // Copropriétaire 1 »). Règle : réponses contraires, ou deux noms qui se coupent, l'envoi est refusé.
+  describe('réponses contraires sur des passages qui se chevauchent (décision du 25/12/2026)', () => {
+    /** Envoi sur une base de ces seules fiches : lignes de la fenêtre (ou null) et texte parti, ou « refusé ». */
+    const envoi = async (noms: readonly string[], message: string, repondre: (ecrit: string, rang: number) => ChoixNom, memoire?: Map<string, ChoixNom>, autres: Record<string, unknown> = {}) => {
+      await viderBaseLocale()
+      for (const [i, nom] of noms.entries()) await coproprietaire(`cc${i}`, nom)
+      oublierNomsConnus()
+      const { appels, espion } = espionnerFetch()
+      const confirmer = vi.fn<Confirmer>(async (doutes) => new Map(doutes.map(({ ecrit }, rang) => [ecrit, repondre(ecrit, rang)])))
+      const erreur = await echec(posterIA('agent', { agent: 'lea', message, ...autres }, { confirmer, memoire }))
+      if (erreur !== null && !(erreur instanceof ErreurPreparationLocale)) throw erreur
+      expect(espion).toHaveBeenCalledTimes(erreur === null ? 1 : 0)
+      return { lignes: confirmer.mock.calls[0]?.[0].map(({ ecrit }) => ecrit) ?? null, parti: erreur === null ? String(appels[0].corps.message) : 'refusé' }
+    }
+    const tout = (choix: ChoixNom) => () => choix
+
+    it.each([
+      [['Yves Lamarche', 'Paul Marchepied'], 'Rappeler La Marche pied demain.', 2],
+      [['Paul Marchepied', 'Yves Lamarche'], 'Rappeler La-Marche-pied demain.', 2],
+      [['Yves Legoff', 'Paul Goffic'], 'Rappeler Le Goff ic demain.', 2],
+      [['Yves Lamarche', 'Paul Marchepied', 'Anne Piednoir'], 'Rappeler La Marche Pied Noir demain.', 3],
+      [['Yves Lamarche', 'Paul Marchepied'], 'Rappeler La&nbsp;Marche&nbsp;pied demain.', 2],
+      [['Yves Lamarche', 'Paul Marchepied'], 'Rappeler La<br>Marche<br>pied demain.', 3],
+      [['Yves Lamarche', 'Paul Marchepied'], 'Rappeler La Mar-\nche pied demain.', 4],
+    ])('%s, « %s » : tout « Mot ordinaire » laisse partir le texte tel quel, toute autre réponse fait refuser l’envoi', async (noms, message, nombre) => {
+      const { lignes, parti } = await envoi(noms, message, tout('ordinaire'))
+      expect({ nombre: lignes?.length, parti }).toEqual({ nombre, parti: message })
+      const partis: string[] = []
+      for (let reponses = 1; reponses < 2 ** nombre; reponses++) {
+        const issue = await envoi(noms, message, (_ecrit, rang) => ((reponses >> rang) & 1 ? 'nom' : 'ordinaire'))
+        if (issue.parti !== 'refusé') partis.push(`${reponses.toString(2)} → ${issue.parti}`)
+      }
+      expect(partis).toEqual([])
+    })
+
+    it('le chevauchement compte où qu’il soit dans l’envoi, conversation comprise', async () => {
+      const noms = ['Yves Lamarche', 'Paul Marchepied']
+      const historique = [{ role: 'user', content: 'Rappeler La Marche pied demain.' }]
+      const marche = (choix: ChoixNom) => (ecrit: string): ChoixNom => (ecrit === 'La Marche' ? choix : 'ordinaire')
+      expect(await envoi(noms, 'La Marche a appelé.', marche('nom'), undefined, { historique })).toEqual({ lignes: ['La Marche', 'Marche pied'], parti: 'refusé' })
+      expect((await envoi(noms, 'La Marche a appelé.', marche('ordinaire'), undefined, { historique })).parti).toBe('La Marche a appelé.')
+      // Les mêmes graphies à deux endroits séparés ne se contredisent pas.
+      expect((await envoi(noms, 'La Marche a appelé. Marche pied à réparer.', marche('nom'))).parti).toBe('Copropriétaire 1 a appelé. Marche pied à réparer.')
+    })
+
+    it('réponse gardée plus tôt dans la discussion : la question ne s’ouvre que si une réponse laisse partir l’envoi', async () => {
+      const noms = ['Yves Lamarche', 'Paul Marchepied']
+      const message = 'Rappeler La Marche pied demain.'
+      const garde = (choix: ChoixNom) => new Map<string, ChoixNom>([['La Marche', choix]])
+      expect(await envoi(noms, message, tout('ordinaire'), garde('ordinaire'))).toEqual({ lignes: ['Marche pied'], parti: message })
+      expect(await envoi(noms, message, tout('nom'), garde('ordinaire'))).toEqual({ lignes: ['Marche pied'], parti: 'refusé' })
+      expect(await envoi(noms, message, tout('ordinaire'), garde('nom'))).toEqual({ lignes: null, parti: 'refusé' })
+      const contraires = new Map<string, ChoixNom>([['La Marche', 'ordinaire'], ['Marche pied', 'nom']])
+      expect(await envoi(noms, message, tout('nom'), contraires)).toEqual({ lignes: null, parti: 'refusé' })
+    })
+
+    it('un passage contenu dans un autre : deux « C’est un nom » récrivent le plus long ; réponses contraires, refus', async () => {
+      const noms = ['Yves Lamarche', 'Paul Marche']
+      const deux = (long: ChoixNom, court: ChoixNom) => (ecrit: string) => (ecrit === 'Marche' ? court : long)
+      for (const ecrit of ['La Marche', 'LaMarche']) {
+        const message = `Rappeler ${ecrit} demain.`
+        expect((await envoi(noms, message, deux('nom', 'nom'))).parti).toBe('Rappeler Copropriétaire 1 demain.')
+        expect((await envoi(noms, message, deux('ordinaire', 'ordinaire'))).parti).toBe(message)
+        expect((await envoi(noms, message, deux('nom', 'ordinaire'))).parti).toBe('refusé')
+        expect((await envoi(noms, message, deux('ordinaire', 'nom'))).parti).toBe('refusé')
+      }
+      // Ligne en double d'un nom collé : la suite n'admet que « C'est un nom », sa réponse l'emporte.
+      expect(await envoi(['Ondine Kervaliec'], 'OndineKervaliec a appelé.', deux('nom', 'nom'))).toEqual({ lignes: ['OndineKervaliec', 'Ondine', 'Kervaliec'], parti: 'Copropriétaire 1 a appelé.' })
+      expect((await envoi(['Ondine Kervaliec'], 'OndineKervaliec a appelé.', (ecrit) => (ecrit === 'Kervaliec' ? 'ordinaire' : 'nom'))).parti).toBe('Copropriétaire 1 a appelé.')
     })
   })
 })
