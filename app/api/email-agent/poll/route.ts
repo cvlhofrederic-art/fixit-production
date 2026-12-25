@@ -17,6 +17,7 @@ import {
   type MessageNormalise,
 } from '@/lib/email-agent/fournisseurs'
 import { chargerSecretsBoites } from '@/lib/email-agent/secrets'
+import { secretBrutValide } from '@/lib/cron/secret-brut'
 
 export const maxDuration = 60
 
@@ -225,10 +226,8 @@ export async function POST(request: NextRequest) {
         syndicIds = [syndic_id]
       }
     } else {
-      // Appel cron → vérifier clé cron (guard contre CRON_SECRET undefined)
-      const cronKey = request.headers.get('x-cron-key')
-      const cronSecret = process.env.CRON_SECRET
-      if (!cronSecret || cronKey !== cronSecret) {
+      // Appel cron → vérifier clé cron à temps constant (CRON_SECRET absent ou vide : refus)
+      if (!secretBrutValide(request.headers.get('x-cron-key'), process.env.CRON_SECRET)) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
       }
 

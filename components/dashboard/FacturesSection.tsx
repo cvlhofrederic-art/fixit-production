@@ -7,6 +7,7 @@ import DevisFactureForm from '@/components/DevisFactureForm'
 import DevisFactureFormBTP from '@/components/DevisFactureFormBTP'
 import DocumentCancelModal from '@/components/DocumentCancelModal'
 import ConfirmDraftDeleteDialog from '@/components/ConfirmDraftDeleteDialog'
+import { useFermetureParEchap } from '@/hooks/useFermetureParEchap'
 import { Artisan, Service, Booking } from '@/lib/types'
 import { DevisFactureData, DevisAcompte } from '@/lib/devis-types'
 import { downloadSavedDevis } from '@/lib/pdf/download-saved-devis'
@@ -89,13 +90,13 @@ interface PersistedDocument extends Omit<Partial<DevisFactureData>, 'docType' | 
 }
 
 /**
- * Brouillon supprimable ? Côté BTP, une facture émise en un clic garde le statut local 'envoye'
- * jusqu'au rechargement du tableau de bord : elle porte un numéro définitif, elle s'annule
+ * Brouillon supprimable ? Une facture émise (BTP : en un clic ; artisan : par le formulaire ou en acompte) garde
+ * le statut local 'envoye' jusqu'au rechargement du tableau de bord : elle porte un numéro définitif, elle s'annule
  * (fenêtre d'annulation) et ne se supprime pas. Un brouillon passé à « envoyé » sans numéro
- * définitif (aucun, ou provisoire « BR- ») reste supprimable. Côté artisan : règle historique.
+ * définitif (aucun, ou provisoire « BR- ») reste supprimable. Autres rôles : règle historique.
  */
 function estFactureBrouillon(doc: { status?: string; docNumber?: string }, orgRole: OrgRole | undefined): boolean {
-  if (orgRole === 'pro_societe' && doc.status === 'envoye' && aNumeroDefinitif(doc)) return false
+  if ((orgRole === 'pro_societe' || orgRole === 'artisan') && doc.status === 'envoye' && aNumeroDefinitif(doc)) return false
   return isDocDraftStatus(doc.status, 'facture')
 }
 
@@ -206,7 +207,7 @@ export default function FacturesSection({
       toast.error(messageAnnulationNumeroEnDouble(doc.docNumber, traducteurListe(locale)))
       return
     }
-    // BTP : facture émise au statut local 'envoye' — le hook la supprimerait comme un brouillon.
+    // Facture émise au statut local 'envoye' (BTP, artisan) — le hook la supprimerait comme un brouillon.
     if (isDocDraftStatus(doc.status, 'facture')) {
       setCancellingDoc(doc)
       return
@@ -273,7 +274,8 @@ export default function FacturesSection({
 
   const getStatusTag = (doc: PersistedDocument, isOverdue: boolean) => {
     if (isOverdue && doc.status !== 'envoye') return { cls: 'v22-tag v22-tag-red', label: t('proDash.factures.echue') }
-    if (doc.status === 'envoye') return { cls: 'v22-tag v22-tag-green', label: t('proDash.factures.envoyee') }
+    // « pending » : facture émise relue de la base (la base prime au chargement), même état que « envoye ».
+    if (doc.status === 'envoye' || doc.status === 'pending') return { cls: 'v22-tag v22-tag-green', label: t('proDash.factures.envoyee') }
     return { cls: 'v22-tag v22-tag-amber', label: t('proDash.factures.nonEnvoyee') }
   }
 
@@ -302,6 +304,7 @@ export default function FacturesSection({
             open={!!cancellingDoc}
             docType="facture"
             docNumber={cancellingDoc.docNumber}
+            docId={cancellingDoc.id}
             onCancelled={handleCancelled}
             onClose={() => setCancellingDoc(null)}
           />
@@ -352,7 +355,7 @@ export default function FacturesSection({
           </div>
           <div className="v22-stat">
             <div className="v22-stat-label">{t('proDash.factures.envoyees')}</div>
-            <div className="v22-stat-val">{factureDocs.filter(d => d.status === 'envoye').length}</div>
+            <div className="v22-stat-val">{factureDocs.filter(d => d.status === 'envoye' || d.status === 'pending').length}</div>
           </div>
         </div>
       )}
@@ -392,7 +395,7 @@ export default function FacturesSection({
                       <td><span className={status.cls}>{status.label}</span></td>
                       <td style={{ textAlign: 'right' }}>
                         <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
-                          {doc.status !== 'envoye' && (
+                          {doc.status !== 'envoye' && doc.status !== 'pending' && !STATUTS_APRES_ENVOI.has(doc.status ?? '') && (
                             <button className="v22-btn v22-btn-sm" onClick={(e) => {
                               e.stopPropagation()
                               const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
@@ -437,6 +440,8 @@ export default function FacturesSection({
                               const subject = encodeURIComponent(`${t('proDash.factures.title')} ${doc.docNumber} — ${artisan?.company_name || 'Fixit'}`)
                               const body = encodeURIComponent(`${t('proDash.factures.emailSalutation')} ${doc.clientName || ''},\n\n${t('proDash.factures.emailCorps').replace('{docNumber}', doc.docNumber).replace('{montant}', totalHT.toFixed(2))}\n\n${t('proDash.factures.emailFormule')},\n${artisan?.company_name || ''}${artisan?.phone ? '\n' + artisan.phone : ''}`)
                               window.open(`mailto:${encodeURIComponent(doc.clientEmail ?? '')}?subject=${subject}&body=${body}`)
+                              // Payée, remboursée, en retard : l'e-mail part, le statut ne recule pas (comme la liste V5).
+                              if (STATUTS_APRES_ENVOI.has(doc.status ?? '')) return
                               const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
                               const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
                               const now = new Date().toISOString()
@@ -482,6 +487,7 @@ export default function FacturesSection({
           open={!!cancellingDoc}
           docType="facture"
           docNumber={cancellingDoc.docNumber}
+          docId={cancellingDoc.id}
           onCancelled={handleCancelled}
           onClose={() => setCancellingDoc(null)}
         />
@@ -829,7 +835,7 @@ function FacturesSectionV5({
       status: 'brouillon',
       savedAt: undefined,
       sentAt: undefined,
-      docDate: new Date().toISOString().slice(0, 10),
+      docDate: dateDuJourLocale(),
       docTitle: redaction.docTitle,
       factureSubType: 'avoir',
       parentInvoiceNumber: parent.docNumber,
@@ -873,7 +879,7 @@ function FacturesSectionV5({
       </div>
 
       {/* Filtre par type (méthode pro 2026) : afficher Tous / Factures / Acomptes / Avoirs. */}
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+      <div className="puces-choix" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
         {FILTRES_TYPE_FACTURES.map(([key, nom]) => {
           const label = t(`proDash.documentsListe.filtresTypeFactures.${nom}`)
           const active = typeFilter === key
@@ -1078,7 +1084,7 @@ function FacturesSectionV5({
                             title={hasAvoirFor(doc.docNumber) ? t('proDash.factures.toAvoirAlreadyTitle') : t('proDash.factures.toAvoirTitle')}
                             onClick={e => { e.stopPropagation(); setAvoirParent(doc) }}
                             disabled={hasAvoirFor(doc.docNumber)}
-                            style={{ borderColor: '#D32F2F', color: '#7A1F1F', opacity: hasAvoirFor(doc.docNumber) ? 0.5 : 1 }}
+                            style={{ borderColor: 'var(--tv-red, #D32F2F)', color: 'var(--tv-red, #7A1F1F)', opacity: hasAvoirFor(doc.docNumber) ? 0.5 : 1 }}
                           >
                             {t('proDash.factures.toAvoir')}
                           </button>
@@ -1222,6 +1228,7 @@ export function AcompteQuickModal({
   onClose: () => void
   onConfirm: (p: { percentage: number; ordre: number; total: number; declencheur: string }) => void
 }) {
+  useFermetureParEchap(true, onClose)
   const { orgRole } = useOrgRoleContext()
   const locale = useLocale()
   const langue = langueEcran ?? (orgRole === 'pro_societe' && locale === 'pt' ? 'pt' : 'fr')
@@ -1266,6 +1273,7 @@ export function AcompteQuickModal({
       aria-modal="true"
       aria-labelledby="acompte-modal-title"
       onClick={onClose}
+      className="fen-rapide-voile"
       style={{
         position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)',
         display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000,
@@ -1278,16 +1286,16 @@ export function AcompteQuickModal({
           boxShadow: '0 20px 40px rgba(0,0,0,0.25)',
         }}
       >
-        <h3 id="acompte-modal-title" style={{ margin: '0 0 4px', fontSize: 18 }}>
+        <h3 id="acompte-modal-title" className="fen-rapide-titre" style={{ margin: '0 0 4px', fontSize: 18 }}>
           {tx('→ Acompte sur facture {numero}', { numero: parent.docNumber })}
         </h3>
-        <p style={{ margin: '0 0 16px', fontSize: 13, color: '#666' }}>
+        <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--tv-text-secondary, #666)' }}>
           {tx("Méthode pro 2026 — facturation d'un versement avant prestation (art. 289 CGI).")}{' '}
           {isFranchise
             ? tx('TVA non applicable (art. 293 B du CGI).')
             : tx("TVA exigible à l'encaissement (BOFIP-TVA-DECLA-30-10-20).")}
         </p>
-        <div style={{ background: 'var(--tv-primary-bg, rgba(255, 193, 7, 0.06))', border: '1px solid var(--tv-primary-border, rgba(255, 193, 7, 0.4))', borderRadius: 6, padding: 12, marginBottom: 16, fontSize: 12 }}>
+        <div className="fen-rapide-bloc" style={{ background: 'var(--tv-primary-bg, rgba(255, 193, 7, 0.06))', border: '1px solid var(--tv-primary-border, rgba(255, 193, 7, 0.4))', borderRadius: 6, padding: 12, marginBottom: 16, fontSize: 12 }}>
           {/* Séparateur : tiret long en français (inchangé), point médian en portugais. */}
           <div><strong>{tx('Base facturée :')}</strong> {parent.docNumber} {isPt ? '·' : '—'} {formatMontant(parentTotal)} €</div>
           <div><strong>{tx('Acomptes déjà émis :')}</strong> {existingCount}</div>
@@ -1307,6 +1315,7 @@ export function AcompteQuickModal({
                   <button
                     key={ac.id || ac.ordre}
                     type="button"
+                    className="fen-rapide-bloc"
                     // Toujours cliquable : la ré-émission reste possible (avoir +
                     // nouvel acompte, correction…). Un acompte déjà émis est juste
                     // marqué visuellement « déjà émis » (vert), pas désactivé.
@@ -1320,8 +1329,8 @@ export function AcompteQuickModal({
                     style={{
                       display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8,
                       padding: '10px 12px', borderRadius: 6, fontSize: 13, textAlign: 'left',
-                      border: `1px solid ${done ? '#16a34a' : 'var(--tv-primary-border, var(--primary-yellow, #FFC107))'}`,
-                      background: done ? 'rgba(22, 163, 74, 0.06)' : 'var(--tv-primary-bg, rgba(255, 193, 7, 0.08))',
+                      border: `1px solid ${done ? 'var(--tv-green, #16a34a)' : 'var(--tv-primary-border, var(--primary-yellow, #FFC107))'}`,
+                      background: done ? 'var(--tv-green-light, rgba(22, 163, 74, 0.06))' : 'var(--tv-primary-bg, rgba(255, 193, 7, 0.08))',
                       color: '#111', fontWeight: 600, cursor: 'pointer', opacity: 1,
                     }}
                   >
@@ -1330,14 +1339,14 @@ export function AcompteQuickModal({
                       {ac.declencheur ? ` · ${tx(ac.declencheur)}` : ''}
                       {done ? ` · ${tx('✓ déjà émis')}` : ''}
                     </span>
-                    <span style={{ fontWeight: 700, whiteSpace: 'nowrap', color: done ? '#16a34a' : '#111' }}>
+                    <span style={{ fontWeight: 700, whiteSpace: 'nowrap', color: done ? 'var(--tv-green, #16a34a)' : '#111' }}>
                       {formatMontant(montant)} €
                     </span>
                   </button>
                 )
               })}
             </div>
-            <div style={{ fontSize: 11, color: '#888', marginTop: 12 }}>{tx('ou montant personnalisé :')}</div>
+            <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #888)', marginTop: 12 }}>{tx('ou montant personnalisé :')}</div>
           </div>
         )}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12, marginBottom: 12 }}>
@@ -1346,7 +1355,7 @@ export function AcompteQuickModal({
             <input
               type="number" min={1} max={100} step="0.01" value={percentage}
               onChange={(e) => setPercentage(parseFloat(e.target.value) || 0)}
-              style={{ width: '100%', padding: 6, border: '1px solid #ddd', borderRadius: 4 }}
+              style={{ width: '100%', padding: 6, border: '1px solid var(--tv-border, #ddd)', borderRadius: 4 }}
             />
           </label>
           <label style={{ display: 'block', fontSize: 12 }}>
@@ -1354,7 +1363,7 @@ export function AcompteQuickModal({
             <input
               type="number" min={1} value={ordre}
               onChange={(e) => setOrdre(parseInt(e.target.value, 10) || 1)}
-              style={{ width: '100%', padding: 6, border: '1px solid #ddd', borderRadius: 4 }}
+              style={{ width: '100%', padding: 6, border: '1px solid var(--tv-border, #ddd)', borderRadius: 4 }}
             />
           </label>
           <label style={{ display: 'block', fontSize: 12 }}>
@@ -1362,7 +1371,7 @@ export function AcompteQuickModal({
             <input
               type="number" min={1} value={total}
               onChange={(e) => setTotal(parseInt(e.target.value, 10) || 1)}
-              style={{ width: '100%', padding: 6, border: '1px solid #ddd', borderRadius: 4 }}
+              style={{ width: '100%', padding: 6, border: '1px solid var(--tv-border, #ddd)', borderRadius: 4 }}
             />
           </label>
         </div>
@@ -1372,10 +1381,11 @@ export function AcompteQuickModal({
               <button
                 key={preset}
                 type="button"
+                className="pastille-ronde"
                 onClick={() => setPercentage(preset)}
                 style={{
                   padding: '4px 10px', fontSize: 11, borderRadius: 4,
-                  border: `1px solid ${percentage === preset ? 'var(--tv-primary, var(--primary-yellow, #FFC107))' : '#ddd'}`,
+                  border: `1px solid ${percentage === preset ? 'var(--tv-primary, var(--primary-yellow, #FFC107))' : 'var(--tv-border, #ddd)'}`,
                   background: percentage === preset ? 'var(--tv-primary-bg, rgba(255, 193, 7, 0.15))' : '#fff',
                   cursor: 'pointer', fontWeight: percentage === preset ? 700 : 500,
                 }}
@@ -1395,18 +1405,19 @@ export function AcompteQuickModal({
             placeholder={echeanceEnPortugais
               ? tx('À la signature / Mi-chantier / Livraison / …')
               : 'À la signature / Mi-chantier / Livraison / …'}
-            style={{ width: '100%', padding: 6, border: '1px solid #ddd', borderRadius: 4 }}
+            style={{ width: '100%', padding: 6, border: '1px solid var(--tv-border, #ddd)', borderRadius: 4 }}
           />
         </label>
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-          <button type="button" onClick={onClose} style={{ padding: '8px 16px', borderRadius: 4, border: '1px solid #ddd', background: '#fff', cursor: 'pointer' }}>{tx('Annuler')}</button>
+        <div className="fen-rapide-pied" style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+          <button type="button" onClick={onClose} style={{ padding: '8px 16px', borderRadius: 4, border: '1px solid var(--tv-border, #ddd)', background: '#fff', cursor: 'pointer' }}>{tx('Annuler')}</button>
           <button
             type="button"
             disabled={!valid}
             onClick={() => onConfirm({ percentage, ordre, total, declencheur: declencheur.trim() })}
+            className="factures-valider"
             style={{
               padding: '8px 16px', borderRadius: 4, border: 'none',
-              background: valid ? 'var(--tv-primary-fill, var(--primary-yellow, #FFC107))' : '#ddd',
+              background: valid ? 'var(--tv-primary-fill, var(--primary-yellow, #FFC107))' : 'var(--tv-primary-fill, #ddd)',
               color: '#111', fontWeight: 700, cursor: valid ? 'pointer' : 'not-allowed',
             }}
           >
@@ -1427,6 +1438,7 @@ function AvoirQuickModal({
   onClose: () => void
   onConfirm: (p: { motif: string; type: 'totale' | 'partielle' }) => void
 }) {
+  useFermetureParEchap(true, onClose)
   // Textes : portugais pour une société BTP sur /pt (seule à avoir « → Avoir »), français tel quel sinon.
   const locale = useLocale()
   const isPt = locale === 'pt'
@@ -1449,6 +1461,7 @@ function AvoirQuickModal({
       aria-modal="true"
       aria-labelledby="avoir-modal-title"
       onClick={onClose}
+      className="fen-rapide-voile"
       style={{
         position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)',
         display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000,
@@ -1461,19 +1474,19 @@ function AvoirQuickModal({
           boxShadow: '0 20px 40px rgba(0,0,0,0.25)',
         }}
       >
-        <h3 id="avoir-modal-title" style={{ margin: '0 0 4px', fontSize: 18, color: '#7A1F1F' }}>
+        <h3 id="avoir-modal-title" className="fen-rapide-titre" style={{ margin: '0 0 4px', fontSize: 18, color: 'var(--tv-red, #7A1F1F)' }}>
           {tx('→ Avoir (note de crédit) sur {numero}', { numero: parent.docNumber })}
         </h3>
-        <p style={{ margin: '0 0 16px', fontSize: 13, color: '#666' }}>
+        <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--tv-text-secondary, #666)' }}>
           {tx("Méthode pro BTP 2026 — annulation totale ou partielle d'une facture émise. Rectification TVA collectée par l'émetteur / déductible par le preneur (art. 272 CGI + BOI-TVA-DECLA-30-20-20-30 §70).")}
         </p>
-        <div style={{ background: 'rgba(211, 47, 47, 0.05)', border: '1px solid rgba(211, 47, 47, 0.3)', borderRadius: 6, padding: 12, marginBottom: 16, fontSize: 12 }}>
+        <div className="fen-rapide-bloc" style={{ background: 'var(--tv-red-bg, rgba(211, 47, 47, 0.05))', border: '1px solid var(--tv-red-bg, rgba(211, 47, 47, 0.3))', borderRadius: 6, padding: 12, marginBottom: 16, fontSize: 12 }}>
           <div><strong>{tx('Facture annulée :')}</strong> {parent.docNumber} {isPt ? '·' : '—'} {formatMontant(parentTotal)} €</div>
-          <div style={{ marginTop: 4, color: '#7A1F1F' }}><strong>{tx('Total avoir :')}</strong> {formatMontant(-parentTotal)} € {tx('(montants négatifs)')}</div>
+          <div style={{ marginTop: 4, color: 'var(--tv-red, #7A1F1F)' }}><strong>{tx('Total avoir :')}</strong> {formatMontant(-parentTotal)} € {tx('(montants négatifs)')}</div>
         </div>
         <div style={{ display: 'flex', gap: 12, marginBottom: 16 }}>
           {(['totale', 'partielle'] as const).map(opt => (
-            <label key={opt} style={{ flex: 1, padding: 10, border: `1.5px solid ${type === opt ? '#D32F2F' : '#ddd'}`, borderRadius: 6, cursor: 'pointer', background: type === opt ? 'rgba(211, 47, 47, 0.05)' : '#fff' }}>
+            <label key={opt} className="fen-rapide-bloc" style={{ flex: 1, padding: 10, border: `1.5px solid ${type === opt ? 'var(--tv-red, #D32F2F)' : 'var(--tv-border, #ddd)'}`, borderRadius: 6, cursor: 'pointer', background: type === opt ? 'var(--tv-red-bg, rgba(211, 47, 47, 0.05))' : '#fff' }}>
               <input
                 type="radio"
                 name="avoir-type"
@@ -1483,7 +1496,7 @@ function AvoirQuickModal({
                 style={{ marginRight: 8 }}
               />
               <strong style={{ fontSize: 13 }}>{opt === 'totale' ? tx('Annulation totale') : tx('Annulation partielle')}</strong>
-              <div style={{ fontSize: 11, color: '#666', marginTop: 3 }}>
+              <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #666)', marginTop: 3 }}>
                 {opt === 'totale' ? tx('Reprend toutes les lignes en négatif') : tx('Sélectionne les lignes à annuler dans le formulaire')}
               </div>
             </label>
@@ -1492,25 +1505,26 @@ function AvoirQuickModal({
         <label style={{ display: 'block', fontSize: 12, marginBottom: 16 }}>
           <span style={{ display: 'block', marginBottom: 4, color: '#444' }}>
             {tx("Motif d'annulation *")}{' '}
-            <span style={{ color: '#999', fontWeight: 400 }}>{tx('(5–500 caractères, preuve fiscale L123-22) — {nombre}/500', { nombre: motifLen })}</span>
+            <span style={{ color: 'var(--tv-text-mid, #999)', fontWeight: 400 }}>{tx('(5–500 caractères, preuve fiscale L123-22) — {nombre}/500', { nombre: motifLen })}</span>
           </span>
           <textarea
             rows={3}
             value={motif}
             onChange={(e) => setMotif(e.target.value)}
             placeholder={tx('Ex : erreur de facturation client, retour matériel défectueux, sortie comptable annulée…')}
-            style={{ width: '100%', padding: 8, border: `1px solid ${valid || motifLen === 0 ? '#ddd' : '#D32F2F'}`, borderRadius: 4, resize: 'vertical', fontFamily: 'inherit', fontSize: 13 }}
+            style={{ width: '100%', padding: 8, border: `1px solid ${valid || motifLen === 0 ? 'var(--tv-border, #ddd)' : 'var(--tv-red, #D32F2F)'}`, borderRadius: 4, resize: 'vertical', fontFamily: 'inherit', fontSize: 13 }}
           />
         </label>
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-          <button type="button" onClick={onClose} style={{ padding: '8px 16px', borderRadius: 4, border: '1px solid #ddd', background: '#fff', cursor: 'pointer' }}>{tx('Annuler')}</button>
+        <div className="fen-rapide-pied" style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+          <button type="button" onClick={onClose} style={{ padding: '8px 16px', borderRadius: 4, border: '1px solid var(--tv-border, #ddd)', background: '#fff', cursor: 'pointer' }}>{tx('Annuler')}</button>
           <button
             type="button"
             disabled={!valid}
             onClick={() => onConfirm({ motif: motif.trim(), type })}
+            className="factures-valider"
             style={{
               padding: '8px 16px', borderRadius: 4, border: 'none',
-              background: valid ? '#D32F2F' : '#ddd',
+              background: valid ? 'var(--tv-red, #D32F2F)' : 'var(--tv-red, #ddd)',
               color: '#fff', fontWeight: 700, cursor: valid ? 'pointer' : 'not-allowed',
             }}
           >

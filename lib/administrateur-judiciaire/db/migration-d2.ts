@@ -1,6 +1,7 @@
 import type { OptionsEcriture } from '@/lib/administrateur-judiciaire/db/repository'
 import { repoComptesCoproprietaires, repoIdentites, repoPositions } from '@/lib/administrateur-judiciaire/db/repositories'
 import { ajDb, type Coproprietaire } from '@/lib/administrateur-judiciaire/db/schema'
+import { estQualiteCopropriete } from '@/lib/administrateur-judiciaire/domain/identites-positions'
 import {
   detaillerEcartees,
   idsMigration,
@@ -57,6 +58,11 @@ const tablesDuPlan = () => [ajDb.lots, ajDb.mandats, ajDb.identites, ajDb.compte
  * calcule syndicat par syndicat : le classement est celui d'une lecture de toute la base, mais la donnée d'un autre
  * syndicat (compte illisible) ne fait plus échouer l'écran « Appels de fonds » d'un syndicat. Aucun lot trouvé : le
  * journal des comptes n'est pas lu.
+ *
+ * Positions des lots des fiches lues aussi (relecture du 19/12/2026) : un lot qui a déjà une position de copropriété non
+ * sortie ne venant d'aucune fiche (rattachement à l'écran « Lots & copropriétaires » : pas de trace de reprise) est
+ * « déjà rattaché », sa fiche est écartée par le plan. Une position venue d'une fiche garde la règle d'origine (une
+ * position par fiche, lot « à régulariser »).
  */
 async function planDesFiches(fichesLues: readonly Coproprietaire[], aujourdhui: string): Promise<PlanDeReprise> {
   const fiches = fichesLues as unknown as Record<string, unknown>[]
@@ -64,7 +70,7 @@ async function planDesFiches(fichesLues: readonly Coproprietaire[], aujourdhui: 
   const lotIds = [...new Set(fiches.flatMap((f) => (typeof f.lotId === 'string' ? [f.lotId] : [])))]
   const lots = (await ajDb.lots.bulkGet(lotIds)).filter((lot) => lot !== undefined)
   const syndicats = [...new Set(lots.flatMap((lot) => (typeof lot.coproprieteId === 'string' ? [lot.coproprieteId] : [])))]
-  const [mandats, comptes, journalComptes, identites, positions, comptesD2, journal] = await Promise.all([
+  const [mandats, comptes, journalComptes, identites, positions, comptesD2, journal, positionsDesLots] = await Promise.all([
     ajDb.mandats.where('coproprieteId').anyOf(syndicats).toArray(),
     ajDb.comptesCoproprietaires.where('coproprieteId').anyOf(syndicats).toArray(),
     // entité du journal des comptes copropriétaires (repositories.ts, repoComptesCoproprietaires) : séries sorties
@@ -73,7 +79,11 @@ async function planDesFiches(fichesLues: readonly Coproprietaire[], aujourdhui: 
     ajDb.positions.bulkGet(candidats),
     ajDb.comptesCoproprietaires.bulkGet(candidats),
     ajDb.activityLog.where('entiteId').anyOf(candidats).toArray(),
+    ajDb.positions.where('lotId').anyOf(lotIds).toArray(),
   ])
+  const lotsDejaRattaches = new Set(
+    positionsDesLots.filter((p) => estQualiteCopropriete(p.qualite) && p.dateSortie === null && p.statut !== 'Sorti' && !p.reprise).map((p) => p.lotId),
+  )
   const idsConnus = new Set<string>([
     ...[...identites, ...positions, ...comptesD2].flatMap((ligne) => (ligne ? [ligne.id] : [])),
     ...journal.map((entree) => entree.entiteId),
@@ -86,6 +96,7 @@ async function planDesFiches(fichesLues: readonly Coproprietaire[], aujourdhui: 
     comptes: [...comptes, ...seriesDuJournal(journalComptes).filter((s) => desSyndicats.has(s.coproprieteId))],
     idsConnus,
     aujourdhui,
+    lotsDejaRattaches,
   })
   return { ...plan, ecartees: detaillerEcartees(plan.ecartees, fiches, lots) }
 }

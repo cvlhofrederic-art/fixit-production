@@ -53,7 +53,8 @@ const texteDe = (element: Element | null): string => (element?.textContent ?? ''
 describe('Données : obligation O4 et tâche t04', () => {
   it('O4 cite R. 814-27 et le recours des art. 714 à 718, fixé par le président du TJ', () => {
     const o4 = DEMO_OBLIGATIONS.find((obligation) => obligation.id === 'O4')
-    expect(o4?.objet).toBe('État de frais et honoraires (taxation)')
+    // Objet revu par les réponses du référent métier du 14/12/2026 (#1001 · c1 B).
+    expect(o4?.objet).toBe('État de frais et honoraires (fixation par le juge)')
     expect(o4?.base).toBe('C. com. R. 814-27 · recours : CPC art. 714 à 718')
     expect(o4?.note).toBe('Fixée par le président du TJ qui a désigné le cabinet')
   })
@@ -95,10 +96,11 @@ describe('Écran Honoraires', () => {
     expect(screen.queryByText("Base de l'état de frais soumis au juge taxateur")).toBeNull()
   })
 
-  it('la tuile du recours ne change pas', () => {
+  // Libellé revu par les réponses du référent métier du 14/12/2026 (#1001 · c3 B) ; délai et point de départ inchangés.
+  it('la tuile du recours nomme le premier président', () => {
     rendreHonoraires()
     expect(screen.getByText('1 mois')).toBeTruthy()
-    expect(screen.getByText('Recours en taxe')).toBeTruthy()
+    expect(screen.getByText('Recours (premier président)')).toBeTruthy()
     expect(screen.getByText('à compter de la notification')).toBeTruthy()
   })
 })

@@ -273,6 +273,7 @@ export interface DevisFactureData {
 export interface ArtisanBasic {
   id: string
   company_name?: string
+  legal_form?: string | null
   company_address?: string
   address?: string
   siret?: string

@@ -176,7 +176,7 @@ export function CompteBancaireModal({ compte, avertirCompteRecree, proposerSolde
           <Field
             label="Intitulé exact du compte"
             name="compte-intitule"
-            hint="Tel que la banque le porte (nom du bénéficiaire d'un virement). Vide : non renseigné."
+            hint="Tel que la banque le porte (nom du bénéficiaire d’un virement). Vide : non renseigné."
             full
           >
             <input

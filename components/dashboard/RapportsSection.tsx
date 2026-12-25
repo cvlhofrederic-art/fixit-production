@@ -15,6 +15,7 @@ import { carteDocumentsLies } from '@/components/dashboard/rapports/document-lie
 import { useThemeVars } from './useThemeVars'
 import type { Artisan, Service, Booking } from '@/lib/types'
 import { idFicheDocuments } from '@/lib/documents/identite-documents'
+import { cleDate } from '@/lib/agenda/dates'
 
 interface CompanyData {
   name?: string
@@ -634,7 +635,7 @@ export default function RapportsSection({ artisan, bookings, services, onNavigat
       clientPhone: '',
       clientEmail: '',
       clientAddress: '',
-      interventionDate: new Date().toISOString().split('T')[0],
+      interventionDate: cleDate(new Date()),
       startTime: '09:00',
       endTime: '',
       siteAddress: '',
@@ -1007,10 +1008,10 @@ export default function RapportsSection({ artisan, bookings, services, onNavigat
                 <div className={isV5 ? '' : 'v22-card-body'} style={{ padding: '14px' }}>
                   {/* Import depuis base client */}
                   {showClientImport && (
-                    <div style={{ marginBottom: 12, padding: '10px 12px', background: isV5 ? '#FFFBEB' : '#F9FAFB', borderRadius: 6, border: `1px solid ${isV5 ? '#FDE68A' : '#E5E7EB'}` }}>
+                    <div className="astuce" style={{ marginBottom: 12, padding: '10px 12px', background: isV5 ? '#FFFBEB' : '#F9FAFB', borderRadius: 6, border: `1px solid ${isV5 ? '#FDE68A' : '#E5E7EB'}` }}>
                       <div style={{ fontSize: 11, fontWeight: 600, marginBottom: 6 }}>{isPt ? 'Selecione um cliente:' : 'Selectionner un client :'}</div>
                       {knownClients.length === 0 ? (
-                        <p style={{ fontSize: 11, color: '#999', fontStyle: 'italic' }}>{isPt
+                        <p style={{ fontSize: 11, color: 'var(--tv-text-secondary, #999)', fontStyle: 'italic' }}>{isPt
                           ? 'Nenhum cliente na base. Adicione clientes na secção Clientes ou no Portal cliente.'
                           : 'Aucun client dans la base. Ajoutez des clients via la section Base clients ou le Portail client.'}</p>
                       ) : (
@@ -1026,7 +1027,7 @@ export default function RapportsSection({ artisan, bookings, services, onNavigat
                               style={{ textAlign: 'left', justifyContent: 'flex-start', padding: '8px 10px', fontSize: 11 }}
                             >
                               <div><strong>{c.name}</strong></div>
-                              <div style={{ color: '#888', fontSize: 10 }}>
+                              <div style={{ color: 'var(--tv-text-mid, #888)', fontSize: 10 }}>
                                 {[c.phone, c.email, c.address].filter(Boolean).join(' · ') || (isPt ? 'Sem contactos' : 'Pas de coordonnees')}
                               </div>
                             </button>
@@ -1042,12 +1043,12 @@ export default function RapportsSection({ artisan, bookings, services, onNavigat
                         onBlur={() => setTimeout(() => setShowClientSuggestions(false), 200)}
                         placeholder={isPt ? 'João Silva' : 'Jean Dupont'} className={isV5 ? 'v5-fi' : 'v22-form-input'} autoComplete="off" />
                       {showClientSuggestions && clientSuggestions.length > 0 && (
-                        <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 9999, background: tv.surface, border: `1px solid ${tv.border}`, borderRadius: 6, boxShadow: '0 4px 12px rgba(0,0,0,0.15)', maxHeight: 180, overflowY: 'auto' }}>
+                        <div className="liste-suggestions" style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 9999, background: tv.surface, border: `1px solid ${tv.border}`, borderRadius: 6, boxShadow: '0 4px 12px rgba(0,0,0,0.15)', maxHeight: 180, overflowY: 'auto' }}>
                           {clientSuggestions.map((c, i) => (
                             <button key={i} onMouseDown={() => selectClientSuggestion(c)}
                               className="w-full text-left px-3 py-2 text-xs hover:bg-[var(--v22-bg)] transition" style={{ borderBottom: `1px solid ${tv.border}` }}>
                               <div style={{ fontWeight: 600 }}>{c.name}</div>
-                              {c.phone && <div style={{ color: tv.textMuted, fontSize: 10 }}>{c.phone}</div>}
+                              {c.phone && <div className="rap-sugg-tel" style={{ color: tv.textMuted, fontSize: 10 }}>{c.phone}</div>}
                             </button>
                           ))}
                         </div>
@@ -1107,7 +1108,7 @@ export default function RapportsSection({ artisan, bookings, services, onNavigat
                       rows={2} placeholder={isPt ? 'Fuga debaixo do lava-loiça da cozinha, substituição de torneira avariada...' : 'Fuite sous evier cuisine, remplacement robinet defectueux...'}
                       className={isV5 ? 'v5-fi' : 'v22-form-input'} style={{ resize: 'none' }} />
                     {showMotifSuggestions && motifSuggestions.length > 0 && (
-                      <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 9999, background: tv.surface, border: `1px solid ${tv.border}`, borderRadius: 6, boxShadow: '0 4px 12px rgba(0,0,0,0.15)', maxHeight: 160, overflowY: 'auto' }}>
+                      <div className="liste-suggestions" style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 9999, background: tv.surface, border: `1px solid ${tv.border}`, borderRadius: 6, boxShadow: '0 4px 12px rgba(0,0,0,0.15)', maxHeight: 160, overflowY: 'auto' }}>
                         {motifSuggestions.map((m, i) => (
                           <button key={i} onMouseDown={() => selectMotifSuggestion(m)}
                             className="w-full text-left px-3 py-2 text-xs hover:bg-[var(--v22-bg)] transition" style={{ borderBottom: `1px solid ${tv.border}` }}>
@@ -1208,9 +1209,9 @@ export default function RapportsSection({ artisan, bookings, services, onNavigat
                         return (
                           <div key={photoId} style={{ position: 'relative' }}>
                             {photo ? (
-                              <Image src={photo.url || ''} alt={isPt ? 'Foto da obra' : 'Photo chantier'} width={80} height={80} style={{ width: '80px', height: '80px', objectFit: 'cover', borderRadius: '6px', border: `2px solid ${tv.green}` }} unoptimized />
+                              <Image className="encadre-doux" src={photo.url || ''} alt={isPt ? 'Foto da obra' : 'Photo chantier'} width={80} height={80} style={{ width: '80px', height: '80px', objectFit: 'cover', borderRadius: '6px', border: `2px solid ${tv.green}` }} unoptimized />
                             ) : (
-                              <div style={{ width: '80px', height: '80px', background: tv.bg, borderRadius: '6px', border: `2px solid ${tv.green}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', color: tv.textMuted }}>📸</div>
+                              <div className="encadre-doux" style={{ width: '80px', height: '80px', background: tv.bg, borderRadius: '6px', border: `2px solid ${tv.green}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', color: tv.textMuted }}>📸</div>
                             )}
                             <button
                               type="button"
@@ -1220,7 +1221,7 @@ export default function RapportsSection({ artisan, bookings, services, onNavigat
                               ✕
                             </button>
                             {photo?.lat && photo?.lng && (
-                              <div style={{ position: 'absolute', bottom: '2px', left: '2px', background: 'rgba(0,0,0,0.6)', color: '#fff', fontSize: '8px', padding: '1px 4px', borderRadius: '3px' }}>GPS</div>
+                              <div className="pastille-ronde pastille-bloc" style={{ position: 'absolute', bottom: '2px', left: '2px', background: 'rgba(0,0,0,0.6)', color: '#fff', fontSize: '8px', padding: '1px 4px', borderRadius: '3px' }}>GPS</div>
                             )}
                           </div>
                         )
@@ -1236,7 +1237,7 @@ export default function RapportsSection({ artisan, bookings, services, onNavigat
 
                   {/* Picker — grille de photos disponibles */}
                   {showPhotoPicker && (
-                    <div style={{ background: tv.bg, borderRadius: '6px', padding: '10px', marginTop: '8px' }}>
+                    <div className="encadre-doux" style={{ background: tv.bg, borderRadius: '6px', padding: '10px', marginTop: '8px' }}>
                       {photosLoading ? (
                         <div className={isV5 ? '' : 'v22-card-meta'} style={{ textAlign: 'center', padding: '16px' }}>{isPt ? 'A carregar as fotos...' : 'Chargement des photos...'}</div>
                       ) : availablePhotos.length === 0 ? (
@@ -1255,6 +1256,7 @@ export default function RapportsSection({ artisan, bookings, services, onNavigat
                                 <button
                                   type="button"
                                   key={photo.id}
+                                  className="encadre-doux"
                                   onClick={() => togglePhotoLink(photo.id)}
                                   style={{ position: 'relative', borderRadius: '6px', overflow: 'hidden', border: isLinked ? `2px solid ${tv.green}` : `2px solid ${tv.border}`, cursor: 'pointer', padding: 0, background: 'none' }}
                                 >
@@ -1264,7 +1266,7 @@ export default function RapportsSection({ artisan, bookings, services, onNavigat
                                       <span style={{ background: tv.green, color: '#fff', borderRadius: '50%', width: '22px', height: '22px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', fontWeight: 'bold' }}>✓</span>
                                     </div>
                                   )}
-                                  <div style={{ fontSize: '8px', color: tv.textMuted, padding: '2px 4px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                  <div className="rap-photo-date" style={{ fontSize: '8px', color: tv.textMuted, padding: '2px 4px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                     {new Date(photo.taken_at).toLocaleDateString(dateFmtLocale)}
                                   </div>
                                 </button>
@@ -1305,11 +1307,11 @@ export default function RapportsSection({ artisan, bookings, services, onNavigat
           </div>
           <div className={isV5 ? 'v5-kpi' : 'v22-stat'} style={isV5 ? { borderLeft: '3px solid #4CAF50' } : undefined}>
             <div className={isV5 ? 'v5-kpi-l' : 'v22-stat-label'}>{isPt ? 'Enviados' : 'Envoyés'}</div>
-            <div className={isV5 ? 'v5-kpi-v' : 'v22-stat-val'} style={{ color: '#4CAF50' }}>{rapports.filter(r => r.sentStatus === 'envoye').length}</div>
+            <div className={isV5 ? 'v5-kpi-v' : 'v22-stat-val'} style={{ color: 'var(--tv-text, #4CAF50)' }}>{rapports.filter(r => r.sentStatus === 'envoye').length}</div>
           </div>
           <div className={isV5 ? 'v5-kpi' : 'v22-stat'} style={isV5 ? { borderLeft: '3px solid #FF9800' } : undefined}>
             <div className={isV5 ? 'v5-kpi-l' : 'v22-stat-label'}>{isPt ? 'Não enviados' : 'Non envoyés'}</div>
-            <div className={isV5 ? 'v5-kpi-v' : 'v22-stat-val'} style={{ color: '#FF9800' }}>{rapports.filter(r => r.sentStatus !== 'envoye').length}</div>
+            <div className={isV5 ? 'v5-kpi-v' : 'v22-stat-val'} style={{ color: 'var(--tv-text, #FF9800)' }}>{rapports.filter(r => r.sentStatus !== 'envoye').length}</div>
           </div>
         </div>
       )}
@@ -1317,9 +1319,9 @@ export default function RapportsSection({ artisan, bookings, services, onNavigat
       {/* ── Rapport list ── */}
       <div style={{ padding: '14px' }}>
         {rapports.length === 0 ? (
-          <div className={isV5 ? 'v5-card' : 'v22-card'} style={{ textAlign: 'center', padding: '48px 16px' }}>
-            <div style={{ fontSize: '48px', marginBottom: '12px' }}>📋</div>
-            <div className={isV5 ? 'v5-st' : 'v22-card-title'} style={{ marginBottom: '6px' }}>{isPt ? 'Sem relatórios' : 'Aucun rapport'}</div>
+          <div className={isV5 ? 'v5-card etat-vide' : 'v22-card'} style={{ textAlign: 'center', padding: '48px 16px' }}>
+            <div className="etat-vide-ic" style={{ fontSize: '48px', marginBottom: '12px' }}>📋</div>
+            <div className={isV5 ? 'v5-st etat-vide-t' : 'v22-card-title'} style={{ marginBottom: '6px' }}>{isPt ? 'Sem relatórios' : 'Aucun rapport'}</div>
             <p className={isV5 ? '' : 'v22-card-meta'} style={{ marginBottom: '16px' }}>{isPt
               ? (isBtp ? 'Crie o seu primeiro relatório de obra' : 'Crie o seu primeiro relatório de intervenção')
               : <>Creez votre premier rapport d&apos;intervention BTP</>}</p>

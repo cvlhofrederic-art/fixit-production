@@ -67,7 +67,6 @@
     "heroTitle": "Trouvez l'artisan près de chez vous, en 2 clics",
     "heroTitleLine1": "Trouvez l'artisan",
     "heroTitleLine2": "près de chez vous,",
-    "heroSubtitle": "Plus de 500 artisans vérifiés dans toute la France. Réservez en ligne, payez en toute sécurité.",
     "searchSpecialty": "Spécialité ou motif",
     "searchLocation": "Où ?",
     "searchPlaceholder": "Ex: plombier, fuite, taille haie...",
@@ -127,17 +126,10 @@
     "reviewsEyebrow": "Avis clients",
     "reviewsTitle": "Ce que disent",
     "reviewsTitle2": "nos clients",
-    "reviewsCount": "Basé sur 2 347 avis vérifiés",
     "reviewsLink": "Voir tous les avis",
-    "review1Date": "Il y a 3 jours",
     "review1Text": "Intervention rapide pour une fuite sous évier. Le plombier était ponctuel, professionnel et le prix annoncé a bien été respecté. Je recommande vivement !",
-    "review1Service": "Plomberie",
-    "review2Date": "Il y a 1 semaine",
     "review2Text": "Porte claquée à 23h, j'ai trouvé un serrurier en moins de 10 minutes. Arrivée en 30 minutes, tarif affiché respecté. Excellent service d'urgence.",
-    "review2Service": "Serrurerie",
-    "review3Date": "Il y a 2 semaines",
     "review3Text": "Depuis que j'utilise Vitfix, je rédige mes devis en quelques minutes au lieu d'une heure. J'ai gagné 15 nouveaux clients ce trimestre sans prospecter.",
-    "review3Service": "Chauffage",
     "proEyebrow": "Espace Artisan",
     "proTitle": "Votre business, simplifié.",
     "proTitle2": "Zéro paperasse.",
@@ -165,8 +157,7 @@
     "availAsap": "Dès que possible",
     "availWeek": "Cette semaine",
     "availWeekend": "Ce week-end",
-    "availDate": "Date précise",
-    "searchTrust": "+2 300 avis · Gratuit, sans engagement"
+    "availDate": "Date précise"
   },
   "services": {
     "plumbing": {
@@ -540,6 +531,7 @@
       "noHistory": "Aucun historique",
       "noUpcomingDesc": "Trouvez un artisan et réservez votre premier rendez-vous !",
       "noHistoryDesc": "Vos réservations passées apparaîtront ici",
+      "seeAll": "Voir tout",
       "findArtisan": "Trouver un artisan",
       "service": "Service",
       "artisan": "Artisan",
@@ -555,7 +547,6 @@
       "cancel": "Annuler",
       "leaveReview": "Laisser un avis",
       "yourReview": "Votre avis",
-      "reviewLockedAfterBilling": "Avis disponible après facturation",
       "rebook": "Re-réserver"
     },
     "cancelModal": {
@@ -3076,7 +3067,7 @@
     },
     "carnet": {
       "title": "Carnet de Visite",
-      "subtitle": "Vos réalisations visibles sur votre profil public — montrez votre savoir-faire",
+      "subtitle": "Vos réalisations — montrez votre savoir-faire",
       "realisations": "réalisations",
       "ajouterPhoto": "Ajouter une photo",
       "nouvelleRealisation": "Nouvelle réalisation",
@@ -3085,12 +3076,12 @@
       "categorie": "Catégorie",
       "annuler": "Annuler",
       "uploadEnCours": "Upload en cours...",
-      "publierRealisation": "Publier la réalisation",
+      "publierRealisation": "Ajouter la réalisation",
       "aucuneRealisation": "Aucune réalisation",
       "ajouterPhotosConvaincre": "Ajoutez vos photos de chantier pour convaincre vos futurs clients",
       "ajouterPremiereRealisation": "Ajouter ma première réalisation",
       "toutes": "Toutes",
-      "photosVisibles": "Ces photos sont visibles par les clients sur votre",
+      "photosVisibles": "Ces photos restent dans votre espace pro : elles n'apparaissent pas sur votre",
       "profilPublic": "profil public",
       "plomberie": "Plomberie",
       "electricite": "Électricité",
@@ -4918,8 +4909,12 @@
       "estimateNote": "Le montant final sera confirmé après le diagnostic sur place par l'artisan."
     },
     "pending": {
+      "title": "Réservation envoyée !",
       "deadline": "En attente de confirmation.",
       "expiresOn": "L'artisan doit répondre avant le"
+    },
+    "cancelled": {
+      "title": "Réservation annulée"
     },
     "confirmed": {
       "message": "L'artisan a confirmé votre rendez-vous !"
@@ -4933,7 +4928,7 @@
     },
     "info": {
       "reminder": "Vous recevrez un rappel avant votre rendez-vous.",
-      "contact30min": "L'artisan vous contactera dans les 30 minutes.",
+      "reponse48h": "L'artisan a 48 h pour vous répondre, à compter de votre demande.",
       "cancelWarning": "En cas d'annulation tardive, des frais peuvent s'appliquer."
     },
     "print": "Imprimer"

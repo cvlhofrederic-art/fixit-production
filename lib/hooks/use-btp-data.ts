@@ -12,6 +12,8 @@ import { RAYON_PAR_DEFAUT_M } from '@/lib/btp/pointage-geo'
 import { lireEquipeParJour } from '@/lib/btp/equipe-par-jour'
 import { formeEnregistree } from '@/lib/btp/calendrier-obra'
 import { estDepenseDeConta, type DepenseObra } from '@/lib/btp/rentabilite-obra'
+import { langueDeLEcran, type Traductions } from '@/lib/btp/erreurs-base-btp'
+import { cleDate } from '@/lib/agenda/dates'
 
 function safeJsonParse(val: unknown, fallback: any = []) {
   if (typeof val !== 'string') return val || fallback
@@ -193,7 +195,7 @@ export function mapToSupabase(table: ShortName, item: any): any {
         membre_id: item.membreId || null,
         chantier_id: item.chantierId || null,
         chantier_nom: item.chantier || null,
-        date: item.date || new Date().toISOString().split('T')[0],
+        date: item.date || cleDate(new Date()),
         heure_arrivee: item.heureArrivee || '08:00',
         heure_depart: item.heureDepart || '17:00',
         pause_minutes: item.pauseMinutes ?? 60,
@@ -207,7 +209,7 @@ export function mapToSupabase(table: ShortName, item: any): any {
         label: item.label || '',
         amount: typeof item.amount === 'string' ? parseFloat(item.amount) || 0 : item.amount || 0,
         category: item.category || 'autre',
-        date: item.date || new Date().toISOString().split('T')[0],
+        date: item.date || cleDate(new Date()),
         notes: item.notes || null,
       }
     case 'situations':
@@ -216,7 +218,7 @@ export function mapToSupabase(table: ShortName, item: any): any {
         chantier: item.chantier || '',
         client: item.client || '',
         numero: item.numero || 1,
-        date: item.date || new Date().toISOString().split('T')[0],
+        date: item.date || cleDate(new Date()),
         montant_marche: item.montantMarche ?? item.montant_marche ?? 0,
         travaux: JSON.stringify(item.travaux || []),
         statut: item.statut || 'brouillon',
@@ -271,7 +273,7 @@ export function mapToSupabase(table: ShortName, item: any): any {
     case 'rapports':
       return {
         titre: item.rapportNumber || item.titre || '',
-        date: item.interventionDate || item.date || new Date().toISOString().split('T')[0],
+        date: item.interventionDate || item.date || cleDate(new Date()),
         chantier_id: item.chantier_id || null,
         contenu: (() => {
           // Store the full RapportIntervention payload as JSONB (minus fields promoted to columns)
@@ -640,18 +642,45 @@ export function signalerPlafondsAtteints(reponse: unknown): void {
 // ── Écriture refusée par le serveur (relecture adverse du 15/11/2026) : la raison donnée par POST /api/btp s'affiche
 // (valeur hors bornes, champ refusé, suppression retenue par une fiche rattachée, fiche disparue…) au lieu d'un échec
 // silencieux. Les fonctions d'écriture renvoient toujours null ou false : les écrans gardent leur comportement.
+// Messages en français et en portugais (19/12/2026) : ils suivent la langue de l'écran, comme ceux de /api/btp.
+
+/**
+ * Valeur du cookie `locale`, posé par le middleware à l'ouverture d'une page : la dernière langue ouverte dans ce
+ * navigateur ; undefined hors du navigateur.
+ */
+function localeDuCookie(): string | undefined {
+  if (typeof document === 'undefined') return undefined
+  return /(?:^|;\s*)locale=([^;]*)/.exec(document.cookie)?.[1]
+}
+
+/** Le message dans la langue de l'écran : chemin de la page, puis cookie, même règle que /api/btp (langueDeLEcran). */
+const dansLaLangue = (message: Traductions): string =>
+  message[langueDeLEcran(typeof window === 'undefined' ? null : window.location.pathname, localeDuCookie())]
+
 const ECHEC_ECRITURE = {
-  creation: 'L\'enregistrement n\'a pas abouti. Réessayez dans un instant.',
-  modification: 'La modification n\'a pas été enregistrée. Réessayez dans un instant.',
-  suppression: 'La suppression n\'a pas abouti. Réessayez dans un instant.',
+  creation: {
+    fr: 'L\'enregistrement n\'a pas abouti. Réessayez dans un instant.',
+    pt: 'Não foi possível guardar. Tente novamente dentro de instantes.',
+  },
+  modification: {
+    fr: 'La modification n\'a pas été enregistrée. Réessayez dans un instant.',
+    pt: 'A alteração não foi guardada. Tente novamente dentro de instantes.',
+  },
+  suppression: {
+    fr: 'La suppression n\'a pas abouti. Réessayez dans un instant.',
+    pt: 'Não foi possível eliminar. Tente novamente dentro de instantes.',
+  },
 } as const
 
 // La limite de débit répond en anglais (lib/rate-limit.ts) : l'écran affiche ce message à la place.
-const MESSAGE_TROP_D_ECRITURES = 'Trop d\'enregistrements en peu de temps : patientez une minute, puis réessayez.'
+const MESSAGE_TROP_D_ECRITURES: Traductions = {
+  fr: 'Trop d\'enregistrements en peu de temps : patientez une minute, puis réessayez.',
+  pt: 'Demasiadas alterações em pouco tempo: aguarde um minuto e tente novamente.',
+}
 
 /** Raison d'une écriture refusée : le message du serveur s'il en donne un, sinon `parDefaut`. */
 async function raisonDuRefus(res: Response, parDefaut: string): Promise<string> {
-  if (res.status === 429) return MESSAGE_TROP_D_ECRITURES
+  if (res.status === 429) return dansLaLangue(MESSAGE_TROP_D_ECRITURES)
   try {
     const corps: unknown = await res.json()
     const message = typeof corps === 'object' && corps !== null ? (corps as { error?: unknown }).error : undefined
@@ -677,16 +706,25 @@ class EcritureRefusee extends Error {}
 // ── Échecs annoncés (constat donnees-btp-2) : une coupure réseau pendant un enregistrement, un chargement en échec ou un
 // réglage refusé ne restaient que dans la console ; un chargement raté laissait une liste vide (« Aucun chantier,
 // créez votre premier chantier »), comme si les données avaient disparu.
-const MESSAGE_CHARGEMENT_IMPOSSIBLE = 'Les données n\'ont pas pu être chargées : la liste affichée peut être vide ou incomplète. Réessayez dans un instant.'
-const MESSAGE_REGLAGES_NON_CHARGES = 'Vos réglages n\'ont pas pu être chargés : les valeurs affichées sont celles par défaut. Réessayez dans un instant.'
-const MESSAGE_REGLAGES_NON_ENREGISTRES = 'Vos réglages n\'ont pas été enregistrés. Réessayez dans un instant.'
+const MESSAGE_CHARGEMENT_IMPOSSIBLE: Traductions = {
+  fr: 'Les données n\'ont pas pu être chargées : la liste affichée peut être vide ou incomplète. Réessayez dans un instant.',
+  pt: 'Não foi possível carregar os dados: a lista apresentada pode estar vazia ou incompleta. Tente novamente dentro de instantes.',
+}
+const MESSAGE_REGLAGES_NON_CHARGES: Traductions = {
+  fr: 'Vos réglages n\'ont pas pu être chargés : les valeurs affichées sont celles par défaut. Réessayez dans un instant.',
+  pt: 'Não foi possível carregar as suas definições: são apresentados os valores por defeito. Tente novamente dentro de instantes.',
+}
+const MESSAGE_REGLAGES_NON_ENREGISTRES: Traductions = {
+  fr: 'Vos réglages n\'ont pas été enregistrés. Réessayez dans un instant.',
+  pt: 'As suas definições não foram guardadas. Tente novamente dentro de instantes.',
+}
 
 /**
  * Prévient qu'une liste n'a pas pu être chargée (un seul message à la fois, quelle que soit la liste). Sert aussi aux
  * écrans BTP qui lisent /api/btp sans ce hook.
  */
 export function signalerChargementImpossible(): void {
-  toast.error(MESSAGE_CHARGEMENT_IMPOSSIBLE, { id: 'btp-chargement' })
+  toast.error(dansLaLangue(MESSAGE_CHARGEMENT_IMPOSSIBLE), { id: 'btp-chargement' })
 }
 
 /** GET d'une table : lignes brutes et plafond atteint (null : liste complète) ; null si la réponse n'est pas ok. */
@@ -902,7 +940,7 @@ export function useBTPData<T = any>({ table, artisanId, userId, autoImport = tru
         body: JSON.stringify({ table: tableName, action: 'insert', data: mapped }),
       })
       if (!res.ok) {
-        await signalerEcritureRefusee(res, ECHEC_ECRITURE.creation, `btp-ecriture-${tableName}`)
+        await signalerEcritureRefusee(res, dansLaLangue(ECHEC_ECRITURE.creation), `btp-ecriture-${tableName}`)
         throw new EcritureRefusee(`Insert ${tableName} failed: ${res.status}`)
       }
       // Écriture confirmée : refresh ne réutilise pas un GET parti avant elle.
@@ -915,7 +953,7 @@ export function useBTPData<T = any>({ table, artisanId, userId, autoImport = tru
       console.error(`[btp] add ${tableName}:`, err)
       setError('Erreur lors de la création')
       // Coupure réseau, réponse illisible : annoncée aussi (un refus du serveur l'est déjà, avec sa raison).
-      if (!(err instanceof EcritureRefusee)) toast.error(ECHEC_ECRITURE.creation, { id: `btp-ecriture-${tableName}` })
+      if (!(err instanceof EcritureRefusee)) toast.error(dansLaLangue(ECHEC_ECRITURE.creation), { id: `btp-ecriture-${tableName}` })
       return null
     }
   }, [table, tableName, cacheKey, refresh])
@@ -937,7 +975,7 @@ export function useBTPData<T = any>({ table, artisanId, userId, autoImport = tru
         body: JSON.stringify({ table: tableName, action: 'update', id, data: mapped }),
       })
       if (!res.ok) {
-        await signalerEcritureRefusee(res, ECHEC_ECRITURE.modification, `btp-ecriture-${tableName}`)
+        await signalerEcritureRefusee(res, dansLaLangue(ECHEC_ECRITURE.modification), `btp-ecriture-${tableName}`)
         throw new EcritureRefusee(`Update ${tableName} failed: ${res.status}`)
       }
       marquerEcriture(cacheKey)
@@ -947,7 +985,7 @@ export function useBTPData<T = any>({ table, artisanId, userId, autoImport = tru
     } catch (err) {
       console.error(`[btp] update ${tableName}:`, err)
       setError('Erreur lors de la mise à jour')
-      if (!(err instanceof EcritureRefusee)) toast.error(ECHEC_ECRITURE.modification, { id: `btp-ecriture-${tableName}` })
+      if (!(err instanceof EcritureRefusee)) toast.error(dansLaLangue(ECHEC_ECRITURE.modification), { id: `btp-ecriture-${tableName}` })
       return false
     }
   }, [table, tableName, cacheKey, refresh])
@@ -960,7 +998,7 @@ export function useBTPData<T = any>({ table, artisanId, userId, autoImport = tru
         body: JSON.stringify({ table: tableName, action: 'delete', id }),
       })
       if (!res.ok) {
-        await signalerEcritureRefusee(res, ECHEC_ECRITURE.suppression, `btp-ecriture-${tableName}`)
+        await signalerEcritureRefusee(res, dansLaLangue(ECHEC_ECRITURE.suppression), `btp-ecriture-${tableName}`)
         throw new EcritureRefusee(`Delete ${tableName} failed: ${res.status}`)
       }
       marquerEcriture(cacheKey)
@@ -970,7 +1008,7 @@ export function useBTPData<T = any>({ table, artisanId, userId, autoImport = tru
     } catch (err) {
       console.error(`[btp] remove ${tableName}:`, err)
       setError('Erreur lors de la suppression')
-      if (!(err instanceof EcritureRefusee)) toast.error(ECHEC_ECRITURE.suppression, { id: `btp-ecriture-${tableName}` })
+      if (!(err instanceof EcritureRefusee)) toast.error(dansLaLangue(ECHEC_ECRITURE.suppression), { id: `btp-ecriture-${tableName}` })
       return false
     }
   }, [table, tableName, cacheKey, refresh])
@@ -1059,11 +1097,7 @@ const DEFAULT_SETTINGS_PT: BTPSettings = {
 
 /** Pays d'après le cookie de langue de l'écran : repli quand la fiche de la société n'est pas connue. */
 function paysDuCookie(): 'FR' | 'PT' {
-  if (typeof document !== 'undefined') {
-    const locale = document.cookie.match(/(?:^|;\s*)locale=([^;]*)/)?.[1]
-    if (locale === 'pt') return 'PT'
-  }
-  return 'FR'
+  return localeDuCookie() === 'pt' ? 'PT' : 'FR'
 }
 
 function getDefaultSettings(pays: 'FR' | 'PT'): BTPSettings {
@@ -1139,7 +1173,7 @@ export function useBTPSettings(fiche?: unknown) {
     } catch (err) {
       // Les valeurs par défaut restent affichées : l'utilisateur doit savoir que ce ne sont pas les siennes.
       console.warn('[btp] réglages non chargés :', err)
-      toast.error(MESSAGE_REGLAGES_NON_CHARGES, { id: 'btp-reglages-chargement' })
+      toast.error(dansLaLangue(MESSAGE_REGLAGES_NON_CHARGES), { id: 'btp-reglages-chargement' })
     }
     finally { setLoading(false) }
   }, [paysReglages])
@@ -1172,13 +1206,13 @@ export function useBTPSettings(fiche?: unknown) {
       })
       if (!res.ok) {
         // Réglage refusé (taux hors bornes…) : la raison du serveur s'affiche, puis la valeur d'avant revient.
-        await signalerEcritureRefusee(res, MESSAGE_REGLAGES_NON_ENREGISTRES, 'btp-reglages')
+        await signalerEcritureRefusee(res, dansLaLangue(MESSAGE_REGLAGES_NON_ENREGISTRES), 'btp-reglages')
         throw new EcritureRefusee(`Settings save failed: ${res.status}`)
       }
       ligneEnBase.current = true
     } catch (err) {
       console.error('[btp] settings save failed, rolling back:', err)
-      if (!(err instanceof EcritureRefusee)) toast.error(MESSAGE_REGLAGES_NON_ENREGISTRES, { id: 'btp-reglages' })
+      if (!(err instanceof EcritureRefusee)) toast.error(dansLaLangue(MESSAGE_REGLAGES_NON_ENREGISTRES), { id: 'btp-reglages' })
       setSettings(prev)
       _settingsCache = { data: prev, at: Date.now(), pays: paysReglages, ligne: ligneAvant }
     }

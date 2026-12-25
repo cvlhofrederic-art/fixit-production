@@ -17,6 +17,7 @@ import {
   optionsEtatNotificationOrdonnance,
 } from '@/lib/administrateur-judiciaire/domain/saisie-mandat'
 import { DATE_DEMO_ISO } from '@/lib/administrateur-judiciaire/mode'
+import { enTeteDuModule } from './en-tete-module'
 
 /**
  * Décision du 02/12/2026 (#927 · 5, réponse A du référent métier), partie « saisie » : là où le mandat se modifie déjà
@@ -24,6 +25,7 @@ import { DATE_DEMO_ISO } from '@/lib/administrateur-judiciaire/mode'
  * de l'ordonnance se choisit parmi les valeurs de l'application. L'enregistrement les garde, avec une trace au journal
  * d'activité. Garde-fous : une date illisible est refusée, une date postérieure au jour de l'application aussi. Quand une
  * demande est datée, « Demander la prorogation » ne s'affiche plus (Ordonnances & missions), pour tous les mandats.
+ * Réponses du référent métier du 14/12/2026 (#986 · d1 A) : le bouton est retiré de l'écran, sans demande datée aussi.
  * Démonstration : jour du 04/06/2026 ; Les Tilleuls (C3) : échéance du 05/05/2026 dépassée, demande du 20/04/2026.
  */
 
@@ -260,23 +262,39 @@ describe('Ordonnances & missions : « Demander la prorogation » (tous les manda
     expect(boutonsMission('24/04521')).toEqual(['Ouvrir le dossier'])
   })
 
-  it('mission expirée sans demande datée : le bouton s’affiche, comme avant', async () => {
+  // Réponses du référent métier du 14/12/2026 (#986 · d1 A) : avant, le bouton s'affichait sans demande datée.
+  it('mission expirée sans demande datée : le bouton ne s’affiche plus non plus', async () => {
     await repoMandats.update((await mandatDe('C3')).id, { prorogationDemandeeLe: null })
     await recharger()
     await monterEcranMissions(<OrdonnancesMissionsModule />)
-    expect(boutonsMission('24/04521')).toEqual(['Demander la prorogation', 'Ouvrir le dossier'])
+    expect(boutonsMission('24/04521')).toEqual(['Ouvrir le dossier'])
   })
 
-  it('un autre mandat expiré : bouton sans demande, plus de bouton dès qu’une demande est datée', async () => {
+  it('un autre mandat expiré : aucun bouton, sans demande comme avec une demande datée', async () => {
     const meridien = await mandatDe('C1')
     await repoMandats.update(meridien.id, { echeance: new Date(2026, 4, 1) })
     await recharger()
     await monterEcranMissions(<OrdonnancesMissionsModule />)
-    expect(boutonsMission('26/00892')).toEqual(['Demander la prorogation', 'Ouvrir le dossier'])
+    expect(boutonsMission('26/00892')).toEqual(['Ouvrir le dossier'])
     cleanup()
     await repoMandats.update(meridien.id, { prorogationDemandeeLe: new Date(2026, 3, 28) })
     await recharger()
     await monterEcranMissions(<OrdonnancesMissionsModule />)
     expect(boutonsMission('26/00892')).toEqual(['Ouvrir le dossier'])
+  })
+})
+
+// Relecture indépendante : l'en-tête de saisie-mandat disait encore qu'une demande datée masque le bouton, retiré de
+// l'écran par les réponses du référent métier du 14/12/2026 (#986 · d1 A).
+describe('En-tête de saisie-mandat : « Demander la prorogation » retiré de l’écran (#986 · d1 A)', () => {
+  it('la règle du 02/12/2026 est au passé, et le retrait du bouton, avec ou sans demande datée, est dit', () => {
+    const { texte } = enTeteDuModule('saisie-mandat')
+    expect(texte).not.toMatch(/masque le bouton « Demander la prorogation »/)
+    expect(texte).toMatch(
+      /masquait le bouton « Demander la prorogation » de l'écran Ordonnances & missions, pour tous les mandats/,
+    )
+    expect(texte).toMatch(
+      /Réponses du référent métier du 14\/12\/2026 \(#986 · d1 A\) : le bouton est retiré de l'écran, avec ou sans demande datée\./,
+    )
   })
 })

@@ -6,35 +6,53 @@ import { PHONE_PT, PHONE_FR_SECONDARY, WHATSAPP_PT } from '@/lib/constants'
 import Button from '@/components/ui/Button'
 import { useScrollAnimation } from '@/hooks/useScrollAnimation'
 
+/** Ce que le visiteur peut faire selon le refus : une adresse invalide ou trop d'essais ne se règlent pas en réessayant. */
+const messageEchec = (statut: number, isPt: boolean) => {
+  if (statut === 400) return isPt
+    ? 'Verifique o seu endereço de e-mail (exemplo: nome@dominio.pt) e o tamanho da mensagem (5\u00a0000 caracteres, no máximo).'
+    : 'Vérifiez votre adresse e-mail (exemple : nom@domaine.fr) et la longueur de votre message (5\u00a0000 caractères au plus).'
+  if (statut === 429) return isPt
+    ? 'Demasiadas tentativas seguidas. Aguarde um minuto e envie novamente a mensagem.'
+    : 'Trop d\'essais à la suite. Attendez une minute, puis renvoyez votre message.'
+  return isPt
+    ? 'Erro ao enviar a mensagem. Tente novamente ou contacte-nos em contact@vitfix.io'
+    : 'Erreur lors de l\'envoi. Réessayez ou contactez-nous à contact@vitfix.io'
+}
+
 export default function ContactPage() {
   const { t } = useTranslation()
   const locale = useLocale()
   const isPt = locale === 'pt'
-  const [form, setForm] = useState({ nom: '', email: '', sujet: '', message: '' })
   const [sent, setSent] = useState(false)
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState('')
   useScrollAnimation()
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
+    // Lu dans les champs, sans copie dans l'état : un texte remis par le navigateur (« Précédent ») n'y entrait pas, et la
+    // première lettre tapée ailleurs l'effaçait. Pas d'attribut « name » sur les champs : si le visiteur envoie avant que
+    // la page soit prête, le navigateur mettrait sa saisie dans l'adresse.
+    const champs = e.currentTarget.elements
+    const valeur = (id: string) => (champs.namedItem(id) as HTMLInputElement).value
+    const saisie = {
+      nom: valeur('contact-name'),
+      email: valeur('contact-email'),
+      sujet: valeur('contact-subject'),
+      message: valeur('contact-message'),
+    }
     setSending(true)
     setSendError('')
     try {
       const res = await fetch('/api/contact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
+        body: JSON.stringify(saisie),
       })
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}))
-        throw new Error(data.error || 'Erreur d\'envoi')
-      }
-      setSent(true)
-    } catch (err) {
-      setSendError(isPt
-        ? 'Erro ao enviar a mensagem. Tente novamente ou contacte-nos em contact@vitfix.io'
-        : 'Erreur lors de l\'envoi. Réessayez ou contactez-nous à contact@vitfix.io')
+      if (res.ok) setSent(true)
+      else setSendError(messageEchec(res.status, isPt))
+    } catch {
+      setSendError(messageEchec(0, isPt))
     } finally {
       setSending(false)
     }
@@ -166,7 +184,7 @@ export default function ContactPage() {
                     : 'Nous avons bien reçu votre message et vous répondrons rapidement.'}
                 </p>
                 <div className="mt-4">
-                  <button onClick={() => { setSent(false); setForm({ nom: '', email: '', sujet: '', message: '' }) }} className="text-sm text-text-muted hover:text-dark transition underline">
+                  <button onClick={() => setSent(false)} className="text-sm text-text-muted hover:text-dark transition underline">
                     {isPt ? 'Enviar outra mensagem' : 'Envoyer un autre message'}
                   </button>
                 </div>
@@ -179,8 +197,7 @@ export default function ContactPage() {
                     id="contact-name"
                     type="text"
                     required
-                    value={form.nom}
-                    onChange={e => setForm({ ...form, nom: e.target.value })}
+                    maxLength={200}
                     className="w-full px-4 py-3 border-2 border-border rounded-lg focus:border-yellow focus:outline-none"
                     placeholder={t('contact.form.namePlaceholder')}
                   />
@@ -191,8 +208,6 @@ export default function ContactPage() {
                     id="contact-email"
                     type="email"
                     required
-                    value={form.email}
-                    onChange={e => setForm({ ...form, email: e.target.value })}
                     className="w-full px-4 py-3 border-2 border-border rounded-lg focus:border-yellow focus:outline-none"
                     placeholder={t('contact.form.emailPlaceholder')}
                   />
@@ -202,8 +217,6 @@ export default function ContactPage() {
                   <select
                     id="contact-subject"
                     required
-                    value={form.sujet}
-                    onChange={e => setForm({ ...form, sujet: e.target.value })}
                     className="w-full px-4 py-3 border-2 border-border rounded-lg focus:border-yellow focus:outline-none bg-white"
                   >
                     <option value="">{t('contact.form.chooseSubject')}</option>
@@ -220,8 +233,6 @@ export default function ContactPage() {
                     id="contact-message"
                     required
                     rows={5}
-                    value={form.message}
-                    onChange={e => setForm({ ...form, message: e.target.value })}
                     className="w-full px-4 py-3 border-2 border-border rounded-lg focus:border-yellow focus:outline-none resize-none"
                     placeholder={t('contact.form.messagePlaceholder')}
                   />

@@ -14,6 +14,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { NextRequest } from 'next/server'
 import { appelsDe, clientMemoire, nouvelleBase, type BaseMemoire } from './syndic-supabase-memoire'
+import { dansLeFuseau } from '../helpers/fuseau'
+import { COLONNES_PROFILES_ARTISAN_PRODUCTION } from '../helpers/colonnes-profiles-artisan'
 
 const CLIENT = '11111111-1111-4111-8111-111111111111'
 const COMPTE_A = '22222222-2222-4222-8222-222222222222'
@@ -135,6 +137,12 @@ describe('POST /api/bookings — ce que le serveur décide seul', () => {
 })
 
 describe('POST /api/bookings — parcours de réservation inchangé', () => {
+  it('longue note : les coordonnées du client, écrites à la fin, sont gardées', async () => {
+    const notes = `Motif: ${'fuite '.repeat(250)}. Client: Marie Exemple | Tel: 0600000000 | Email: - | `
+    await poster(demandeDeLaFiche({ notes }))
+    expect(reservationCreee()).toMatchObject({ notes })
+  })
+
   it('fiche du professionnel : prestation de la fiche, estimation basse et haute, « pending » — enregistrée telle quelle', async () => {
     const res = await poster(demandeDeLaFiche())
     expect(res.status).toBe(200)
@@ -225,5 +233,57 @@ describe('POST /api/bookings — parcours de réservation inchangé', () => {
     h.user = null
     expect((await poster(demandeDeLaFiche())).status).toBe(401)
     expect(h.base.appels).toHaveLength(0)
+  })
+})
+
+// Le créneau est à l'heure du professionnel, l'horloge des Workers en UTC : lu tel quel, il passait avec une heure (hiver)
+// à deux heures (été) de moins que le délai en France, une heure l'été au Portugal (relevé du 19/12/2026).
+describe('POST /api/bookings — délai minimum compté à l’heure du professionnel', () => {
+  dansLeFuseau('UTC')
+
+  /** Demande du créneau à l'instant donné, délai de 24 h, à un professionnel dont la fiche a la langue et le marché donnés. */
+  const demander = (fiche: { language: string | null; kyc_market?: string }, maintenant: string, booking_date: string, booking_time: string) => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(maintenant))
+    Object.assign(h.base.lignes.profiles_artisan[0], fiche)
+    h.base.lignes.services[0].delai_minimum_heures = 24
+    return poster(demandeDeLaFiche({ booking_date, booking_time }))
+  }
+
+  it.each([
+    ['France, hiver', { language: 'fr' }, '2026-12-21T09:30:00Z', '2026-12-22'],
+    ['France, été', { language: 'fr' }, '2026-07-06T08:30:00Z', '2026-07-07'],
+    ['fiche sans langue, lue comme en France', { language: null }, '2026-12-21T09:30:00Z', '2026-12-22'],
+    ['Portugal, hiver', { language: 'pt' }, '2026-12-21T10:30:00Z', '2026-12-22'],
+    ['Portugal, été', { language: 'pt' }, '2026-07-06T09:30:00Z', '2026-07-07'],
+    ['inscrit au Portugal, fiche en français, été', { language: 'fr', kyc_market: 'pt_artisan' }, '2026-07-06T09:30:00Z', '2026-07-07'],
+  ])('%s : il est 10 h 30, le lendemain est refusé à 10 h et accepté à 10 h 30', async (_cas, fiche, maintenant, lendemain) => {
+    const tropTot = await demander(fiche, maintenant, lendemain, '10:00')
+    expect(tropTot.status).toBe(400)
+    expect(tropTot.json.error).toContain('délai minimum de 24h')
+    expect(appelsDe(h.base, 'bookings', 'insert')).toHaveLength(0)
+
+    expect((await demander(fiche, maintenant, lendemain, '10:30')).status).toBe(200)
+  })
+
+  it('langue et marché KYC demandés à la base, avec des colonnes qui existent en production', async () => {
+    await demander({ language: 'fr' }, '2026-12-21T09:30:00Z', '2026-12-23', '10:00')
+    const lues = appelsDe(h.base, 'profiles_artisan', 'select')[0].colonnes?.split(', ')
+    expect(lues).toEqual(expect.arrayContaining(['language', 'kyc_market']))
+    expect(COLONNES_PROFILES_ARTISAN_PRODUCTION).toEqual(expect.arrayContaining(lues ?? []))
+  })
+
+  it('heure reçue avec ses secondes : le délai s’applique aussi', async () => {
+    expect((await demander({ language: 'fr' }, '2026-12-21T09:30:00Z', '2026-12-22', '10:00:00')).status).toBe(400)
+    expect((await demander({ language: 'fr' }, '2026-12-21T09:30:00Z', '2026-12-22', '10:30:00')).status).toBe(200)
+  })
+
+  it.each([
+    ['heure impossible', '2026-12-22', '25:00'],
+    ['mois impossible', '2026-13-01', '10:00'],
+    ['année 26 au lieu de 2026', '0026-12-22', '10:00'],
+  ])('%s : demande refusée, rien n’est enregistré', async (_cas, date, heure) => {
+    expect((await demander({ language: 'fr' }, '2026-12-21T09:30:00Z', date, heure)).status).toBe(400)
+    expect(appelsDe(h.base, 'bookings', 'insert')).toHaveLength(0)
   })
 })

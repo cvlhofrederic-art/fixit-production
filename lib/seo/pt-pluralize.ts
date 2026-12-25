@@ -20,7 +20,7 @@ const PLURAIS: Record<string, string> = {
   'Pedreiro e Alvenaria': 'pedreiros',
   'Carpinteiro': 'carpinteiros',
   'Telhador': 'telhadores',
-  'Jardineiro': 'jardineiros',
+  'Jardineiro e Paisagismo': 'jardineiros',
   // Spécialités / activités / matériaux - "profissionais de X" OK
   'Pladur e Tetos Falsos': 'profissionais de pladur',
   'Obras e Remodelação': 'profissionais de obras',
@@ -44,6 +44,24 @@ const PLURAIS: Record<string, string> = {
  */
 export function pluralizarServico(nome: string): string {
   return PLURAIS[nome] || 'profissionais de ' + nome.toLowerCase()
+}
+
+/** pluralizarServico au singulier, avec son article : « um eletricista » pour un métier, « um profissional de pladur » pour une activité. */
+export function umProfissional(nome: string): string {
+  if (nome === 'Faz Tudo') return 'um faz-tudo'
+  const plural = pluralizarServico(nome)
+  return plural.startsWith('profissionais') ? `um ${plural.replace('profissionais', 'profissional')}` : `um ${nome.split(' ')[0].toLowerCase()}`
+}
+
+/** « Pladur e Tetos Falsos », « Estores e Portões Automáticos ». « os » et non « s » : dans « Poda e Abate de Árvores », « urgente » s'accorde avec « abate ». */
+export function terminaNoPlural(texto: string): boolean {
+  return texto.endsWith('os')
+}
+
+/** « eletricista urgente », « um profissional de pladur urgente ». Si le tour finit encore au pluriel : « um profissional de estores e portões automáticos com urgência ». */
+export function servicoUrgente(nome: string): string {
+  const servico = terminaNoPlural(nome) ? umProfissional(nome) : nome.toLowerCase()
+  return `${servico} ${terminaNoPlural(servico) ? 'com urgência' : 'urgente'}`
 }
 
 /**

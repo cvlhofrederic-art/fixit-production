@@ -63,11 +63,16 @@ vi.mock('@/data/seo/local-proof.json', () => ({
   },
 }))
 
+// Retrait des prix sans source (DATA_PRECOS_SEM_FONTE, tests/seo/pt-precos-sem-fonte.test.tsx) : plus récent que les dates
+// fictives de ce jeu de test, il daterait toutes les pages ville et métier x ville hors isolamento-termico et masquerait le
+// mécanisme vérifié ici ; il est neutralisé (date vide, ignorée par le calcul des lastmod).
+vi.mock('@/lib/seo/pt-datas', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/seo/pt-datas')>()), DATA_PRECOS_SEM_FONTE: '' }))
+
 import ServiceCityPage, { generateStaticParams, generateMetadata } from '@/app/pt/servicos/[slug]/page'
 import CidadePage from '@/app/pt/cidade/[slug]/page'
 import LimpezaDeTelhadosPage from '@/app/pt/servicos/limpeza-de-telhados/page'
 import { LIMPEZA_DE_TELHADOS, SERVICOS_DISTRITO, dataLigacoesServicos, dataModificacaoDistrito, paginasConcelhoDistrito, urlServicoDistrito } from '@/lib/data/pt-servicos-distrito'
-import { sitemapsPt } from '@/lib/sitemap-pt-pages'
+import { comAuditoriaSeo, sitemapsPt } from '@/lib/sitemap-pt-pages'
 import { DESCRICAO_MAX, SUFIXO_MARCA, TITULO_MAX, descricaoConcelhoDistrito, tituloConcelhoDistrito } from '@/lib/seo/pt-meta'
 import { ENTITE_PT } from '@/lib/seo/entite-pt'
 import { CITIES } from '@/lib/data/seo-pages-data'
@@ -262,7 +267,8 @@ describe('liens et sitemap quand une page concelho est ouverte', () => {
     expect(date('/pt/servicos/canalizador-santo-tirso/')).not.toBe('2026-11-06')
     expect(date('/pt/servicos/limpeza-de-telhados-lousada/')).toBeUndefined()
     expect(date('/pt/servicos/limpeza-de-telhados-ovar/')).toBe('2026-11-04')
-    expect(date('/pt/servicos/telhador-ovar/')).toBe('2026-11-04')
+    // telhador-ovar : puis l'audit SEO de décembre 2026, qui a changé son titre (comAuditoriaSeo).
+    expect(date('/pt/servicos/telhador-ovar/')).toBe(comAuditoriaSeo('/pt/servicos/telhador-ovar/', '2026-11-04'))
     expect(date('/pt/cidade/ovar/')).toBe(comResumo('2026-11-04'))
     expect(g.servicos.filter((u) => /\/limpeza-de-telhados-[a-z-]+\/$/.test(u.url))).toHaveLength(4)
   })

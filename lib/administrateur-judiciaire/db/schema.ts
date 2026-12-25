@@ -1,4 +1,5 @@
 import Dexie, { type Table, type Transaction } from 'dexie'
+import { nomBaseActive } from '@/lib/administrateur-judiciaire/db/base-active'
 import type { Tantiemes } from '@/lib/administrateur-judiciaire/domain/format'
 import type { ModeTenueComptes, NatureCompteBancaire } from '@/lib/administrateur-judiciaire/domain/comptes-bancaires'
 import type { ModeNotification } from '@/lib/administrateur-judiciaire/domain/courriers'
@@ -16,13 +17,12 @@ import type {
 
 /**
  * Base locale IndexedDB de la succursale (Dexie) : schéma, types des entités et instance unique.
- * La base s'appelle « vitfix-administrateur-judiciaire » (la maquette utilisait « vitfix »).
+ * Une base par compte et par mode (décision du 16/12/2026) : son nom est fixé par db/base-active.ts avant le chargement
+ * de ce fichier. L'ancienne base commune « vitfix-administrateur-judiciaire » n'est plus ouverte, ni copiée, ni supprimée.
  *
  * Dates : les dates métier (ordonnance, échéance, date, due, dateCreation) sont des objets Date locaux ;
  * les horodatages posés par le repository (createdAt, updatedAt) sont des chaînes ISO.
  */
-
-export const NOM_BASE_LOCALE = 'vitfix-administrateur-judiciaire'
 
 /** Champs posés par le repository à la création, puis à chaque modification (updatedAt, updatedBy). */
 export interface ChampsSuivi {
@@ -570,8 +570,14 @@ export interface CompteCoproprietaireEnregistre
 /** Règlement enregistré sur le compte copropriétaire : ReglementCompte du domaine, sans l'identifiant du compte. */
 export type ReglementCompteEnregistre = Omit<import('@/lib/administrateur-judiciaire/domain/avis-appel').ReglementCompte, 'compteId'>
 
-/** Clé de répartition du syndicat (un code par syndicat). */
-export type CleRepartitionEnregistree = EntiteEnregistree & import('@/lib/administrateur-judiciaire/domain/repartition-appels').CleRepartition
+/**
+ * Clé de répartition du syndicat (un code par syndicat). Décision du 18/12/2026 : `baseDeclaree`, la base de la clé telle
+ * que l'état de répartition des charges la donne, saisie à l'écran « Lots & copropriétaires » et comparée au total des
+ * lots (écart signalé, non bloquant). Facultative et non indexée : aucun changement de version de la base ; absente ou
+ * null : non saisie.
+ */
+export type CleRepartitionEnregistree = EntiteEnregistree &
+  import('@/lib/administrateur-judiciaire/domain/repartition-appels').CleRepartition & { baseDeclaree?: number | null }
 
 /**
  * Échéance d'appel suivie (echeancier-appels.ts). Son identifiant n'est unique qu'au sein du syndicat (D1 ; ex.
@@ -705,8 +711,8 @@ export class AdministrateurJudiciaireDb extends Dexie {
   declare relevesImportes: Table<ImportGardeEnregistre, string>
   declare demandes: Table<DemandeEnregistree, string>
 
-  constructor() {
-    super(NOM_BASE_LOCALE)
+  constructor(nom: string) {
+    super(nom)
     this.version(1).stores({
       cabinets: 'id',
       societes: 'id, cabinetId',
@@ -835,4 +841,4 @@ async function tracerLignesRetirees(transaction: Transaction, tables: readonly s
  * Instance unique, créée au chargement du module comme dans la maquette : Dexie n'ouvre IndexedDB qu'au premier
  * accès à une table, la construction ne touche donc pas au navigateur (import serveur ou test sans IndexedDB possible).
  */
-export const ajDb = new AdministrateurJudiciaireDb()
+export const ajDb = new AdministrateurJudiciaireDb(nomBaseActive())

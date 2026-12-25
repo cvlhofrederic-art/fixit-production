@@ -48,6 +48,7 @@ import type { LigneListeCoproprietaires } from '@/lib/administrateur-judiciaire/
 import type { LigneReleve } from '@/lib/administrateur-judiciaire/domain/import/releve-bancaire'
 import { ecrireStatutRecouvrement } from '@/lib/administrateur-judiciaire/domain/recouvrement'
 import { piecesRepriseRecues } from '@/lib/administrateur-judiciaire/domain/reprise'
+import { normaliserNumeroLot } from '@/lib/administrateur-judiciaire/domain/saisie-lots'
 import { STATUT_MANDAT_A_LA_CREATION } from '@/lib/administrateur-judiciaire/domain/statut-mandat'
 import { AUJOURDHUI } from '@/lib/administrateur-judiciaire/mode'
 import { creerStore } from '@/lib/administrateur-judiciaire/store'
@@ -494,7 +495,7 @@ export const useDonneesStore = creerStore<EtatDonneesStore>()((set, get) => ({
       const lotsDeLaCopro = () => get().lots.filter((lot) => lot.coproprieteId === coproprieteId)
       for (const ligne of lignes) {
         let lot = lotsDeLaCopro().find(
-          (existant) => existant.numero.trim().toLowerCase() === ligne.lot.trim().toLowerCase(),
+          (existant) => normaliserNumeroLot(existant.numero) === normaliserNumeroLot(ligne.lot),
         )
         if (!lot) {
           const cree = await repoLots.create({

@@ -94,6 +94,7 @@ export const ECRANS_PAR_ROUTE: Record<string, ComponentType> = {
   saisieFactures: dynamic(() => import('@/components/administrateur-judiciaire/modules/outils-ia/SaisieFacturesModule').then((mod) => mod.SaisieFacturesModule)),
   remboursements: dynamic(() => import('@/components/administrateur-judiciaire/modules/extranet/RemboursementsModule').then((mod) => mod.RemboursementsModule)),
   modules: dynamic(() => import('@/components/administrateur-judiciaire/modules/compte/MesModulesModule').then((mod) => mod.MesModulesModule)),
+  sauvegarde: dynamic(() => import('@/components/administrateur-judiciaire/modules/compte/SauvegardeModule').then((mod) => mod.SauvegardeModule)),
   parametres: dynamic(() => import('@/components/administrateur-judiciaire/modules/compte/ParametresModule').then((mod) => mod.ParametresModule)),
   compta: dynamic(() => import('@/components/administrateur-judiciaire/modules/finances/ComptabiliteModule').then((mod) => mod.ComptabiliteModule)),
 }
@@ -131,6 +132,14 @@ export const STATUTS_ECRANS = {
     // l'écran d'origine, simulé (simulesEnDemonstration). Rien n'y reste en démonstration en données réelles : onglets et
     // tableau de démonstration ne sont pas affichés ; ce qui n'est pas branché (mandats SEPA, diffusion) est dit à l'écran.
     'appels',
+    // Sauvegarde chiffrée de la base locale et état du stockage persistant (décision du 16/12/2026) ; en démonstration,
+    // l'écran n'exporte ni n'importe rien (simulesEnDemonstration) : il ne porte que la remise à zéro de la démonstration.
+    'sauvegarde',
+    // Lots du syndicat, contrôles des quotes-parts, clés de répartition et rattachement minimal d'un lot à un
+    // copropriétaire, sur la base locale (18/12/2026) ; en démonstration, l'écran d'origine, simulé
+    // (simulesEnDemonstration). Fiche du compte, locataire, soldes et export de la démonstration : pas de données
+    // réelles, non affichés en données réelles.
+    'lots',
   ],
   partiel: [
     'cockpit',
@@ -153,7 +162,7 @@ export const STATUTS_ECRANS = {
    * les écrans marqués « Données réelles » enregistrent »). Les autres écrans « reel » écrivent aussi dans la base
    * locale de démonstration.
    */
-  simulesEnDemonstration: ['sinistres', 'appels'],
+  simulesEnDemonstration: ['sinistres', 'appels', 'sauvegarde', 'lots'],
 } as const
 
 export type StatutEcran = 'reel' | 'partiel' | 'demo'

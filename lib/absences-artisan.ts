@@ -9,21 +9,23 @@ import type { Absence } from '@/lib/types'
 
 /**
  * Lit les absences d'une fiche avec la session courante. Le jeton vient du cache partagé des tableaux de bord
- * (lecture bornée dans le temps). Sans jeton lisible, la lecture part quand même : la route répond avec les dates
- * seules, que l'appelant écarte par absencesDetaillees.
+ * (lecture bornée dans le temps). Sans jeton lisible, rien n'est demandé : la lecture publique ne rend que les absences
+ * à venir, et une liste vide effacerait de l'agenda celles qu'il affiche. La réponse sans liste est écartée par
+ * absencesDetaillees.
  */
 export async function lireAbsencesArtisan(artisanId: string): Promise<Response> {
   const jeton = await jetonAcces()
+  if (!jeton) return new Response('{"data":null}')
   return fetch(
     `/api/artisan-absences?artisan_id=${encodeURIComponent(artisanId)}`,
-    jeton ? { headers: { Authorization: `Bearer ${jeton}` } } : undefined,
+    { headers: { Authorization: `Bearer ${jeton}` } },
   )
 }
 
 /**
  * Absences que l'agenda peut afficher à la place de celles qu'il montre déjà, d'après le champ `data` de la réponse :
  * la liste reçue quand chaque ligne porte le détail du propriétaire (motif présent, même vide) ou qu'elle est vide ;
- * null sinon. Une réponse « dates seules » (session illisible ou non reconnue) ne remplace donc jamais des absences
+ * null sinon. Une réponse « dates seules » (session non reconnue) ne remplace donc jamais des absences
  * détaillées : l'appelant garde ce qu'il affiche, et le détail revient à la prochaine lecture reconnue.
  */
 export function absencesDetaillees(donnees: unknown): Absence[] | null {

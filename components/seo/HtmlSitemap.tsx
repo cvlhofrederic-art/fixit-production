@@ -62,7 +62,8 @@ export function buildSitemapBreadcrumbSchema(currentUrl: string, currentLabel: s
 
 export interface SitemapServiceCombo {
   service: { slug: string; name: string }
-  combos: { slug: string; city: { name: string } }[]
+  /** `rotulo` : libellé du lien quand « métier préposition ville » ne convient pas (PT : « no Porto », « na Maia »). */
+  combos: { slug: string; city: { name: string }; rotulo?: string }[]
 }
 
 export interface SitemapBlogArticle {
@@ -111,7 +112,7 @@ export default function HtmlSitemap(props: HtmlSitemapProps) {
   return (
     <div className="min-h-screen bg-warm-gray py-12">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-        <nav aria-label="Breadcrumb" className="mb-6 text-sm text-text-muted">
+        <nav aria-label={props.locale === 'pt' ? 'Trilho de navegação' : "Fil d'Ariane"} className="mb-6 text-sm text-text-muted">
           <Link href={props.homeHref} className="hover:text-yellow transition">{props.breadcrumbHomeLabel}</Link>
           <span className="mx-2">/</span>
           <span className="text-dark font-medium">{props.breadcrumbCurrentLabel}</span>
@@ -160,7 +161,7 @@ export default function HtmlSitemap(props: HtmlSitemapProps) {
                   {combos.map(c => (
                     <li key={c.slug}>
                       <Link href={`${props.servicesByCityRoot}/${c.slug}/`} className="text-dark/80 hover:text-yellow hover:underline">
-                        {service.name} {props.servicesByCityComboPrefix} {c.city.name}
+                        {c.rotulo ?? `${service.name} ${props.servicesByCityComboPrefix} ${c.city.name}`}
                       </Link>
                     </li>
                   ))}

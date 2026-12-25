@@ -32,5 +32,8 @@ describe('simulador de orçamento PT : CTA de pesquisa', () => {
     const { container } = render(<SimuladorOrcamentoClient />)
     procurar(container, 'Tenho uma fuga de água na casa de banho', 'Porto')
     expect(hrefDoCta()).toBe('/pt/pesquisar/?loc=Porto&cat=canalizador')
+    // Audit SEO de décembre 2026 : « Profissionais verificados » (vérification réelle) au lieu de « certificados ».
+    expect(container.textContent).toContain('Profissionais verificados, preços transparentes')
+    expect(container.textContent).not.toMatch(/certificad/i)
   })
 })

@@ -14,6 +14,7 @@ import {
   grilleDuMois,
   heuresDeLaGrille,
   instantRappel,
+  interlocuteurElement,
   jalonPourEcran,
   joursDeLaSemaine,
   libelleEcheance,
@@ -118,6 +119,13 @@ describe('ce qui figure dans une journée', () => {
       '- 14:00 · Rendez-vous téléphonique : Devis cuisine · avec M. Exemple · appeler le 0600000000 · agenda « Agenda du gérant »',
     ])
     expect(lignesDuJour(elementsDuJour('2026-12-16', sources), true)[5]).toContain('Chamada telefónica')
+  })
+
+  // Relevé du 23/12/2026 : l'agenda et la ligne que Fixy reprend disaient « M » pour « M. Exemple ».
+  it('réservation : le nom entier du client', () => {
+    const [reservation] = elementsDuJour('2026-12-16', { agendas: [], evenements: [], reservations: [{ ...sources.reservations[0], notes: 'Client: M. Exemple | Tél: 0611111111' }] })
+    expect(interlocuteurElement(reservation, false)).toBe('M. Exemple')
+    expect(lignesDuJour([reservation], false)).toEqual(['- 10:30 · Réservation client : Diagnostic · M. Exemple · à confirmer'])
   })
 })
 

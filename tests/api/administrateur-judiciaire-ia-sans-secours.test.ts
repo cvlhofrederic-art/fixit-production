@@ -6,6 +6,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
+import { secretsParDefaut, superAdmin } from './acces-aj-cas'
 
 const h = vi.hoisted(() => ({
   cles: { ANTHROPIC_API_KEY: 'cle-factice' } as Record<string, string>,
@@ -14,7 +15,8 @@ const h = vi.hoisted(() => ({
 }))
 
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn(), captureMessage: vi.fn(), addBreadcrumb: vi.fn(), withScope: vi.fn() }))
-vi.mock('@/lib/env', () => ({ getSecret: vi.fn(async (cle: string) => h.cles[cle] ?? ''), getCfEnv: vi.fn(async () => ({})), validateEnv: vi.fn() }))
+// Clés des modèles : celles du test. Listes des cabinets (accès et IA) : celles de l'aide commune.
+vi.mock('@/lib/env', () => ({ getSecret: vi.fn(async (cle: string) => (cle.startsWith('AJ_CABINETS_') ? secretsParDefaut(cle) : (h.cles[cle] ?? ''))), getCfEnv: vi.fn(async () => ({})), validateEnv: vi.fn() }))
 vi.mock('@/lib/rate-limit', () => ({
   checkRateLimit: vi.fn(async () => true),
   getClientIP: vi.fn(() => '127.0.0.1'),
@@ -22,15 +24,14 @@ vi.mock('@/lib/rate-limit', () => ({
 }))
 vi.mock('@/lib/supabase-server-component', () => ({
   createServerSupabaseClient: vi.fn(async () => ({
-    auth: { getUser: async () => ({ data: { user: { id: 'u-aj', email: 'admin@exemple.fr', app_metadata: { role: 'super_admin' } } } }) },
+    auth: { getUser: async () => ({ data: { user: superAdmin } }) },
   })),
 }))
 vi.mock('@/lib/groq', async (orig) => ({ ...(await orig<typeof import('@/lib/groq')>()), callGroqWithRetry: h.groq }))
 vi.mock('@/lib/langfuse', () => ({ traceAgent: vi.fn((_p: Record<string, unknown>, fn: () => Promise<unknown>) => fn()) }))
 
 vi.stubGlobal('fetch', h.fetch)
-// Le compte simulé est reconnu comme super administrateur par son adresse dans l'accès réservé (PR 1026) :
-// sans effet sur main, nécessaire une fois les deux PR fusionnées.
+// Le compte simulé est reconnu comme super administrateur par son adresse dans l'accès réservé.
 vi.stubEnv('ADMIN_EMAIL', 'admin@exemple.fr')
 vi.stubEnv('ADMIN_EMAIL_2', '')
 

@@ -7,6 +7,7 @@ import { useTranslation, useLocale } from '@/lib/i18n/context'
 import { useThemeVars } from './useThemeVars'
 import ResumeActivite from '@/components/stats/ResumeActivite'
 import { docRevenueHT } from '@/lib/stats-doc-total'
+import { recetteHorsTaxe } from '@/lib/prix-client'
 import {
   documentsPourSynthese, estAnnule, estDevisSigne, estDuType,
 } from '@/lib/documents/liste-effective'
@@ -113,7 +114,7 @@ export default function StatsRevenusSection({
     )
   }
 
-  // activePage === 'revenus'
+  // activePage === 'revenus' : l'argent encaissé, TVA comprise, comme la colonne « Montant TTC » et le résumé d'activité.
   return (
     <div>
       <ExportHeader t={t} />
@@ -122,7 +123,7 @@ export default function StatsRevenusSection({
         <div className="v22-stats" style={{ marginBottom: '20px' }}>
           <div className="v22-stat">
             <div className="v22-stat-label">{t('proDash.stats.totalEncaisse')}</div>
-            <div className="v22-stat-val" style={{ color: tv.green }}>{formatPrice(totalRevenue, locale)}</div>
+            <div className="v22-stat-val" style={{ color: tv.green }}>{formatPrice(completedBookings.reduce((s, b) => s + (b.price_ttc || 0), 0), locale)}</div>
             <div className="v22-stat-delta v22-up">{completedBookings.length} {t('proDash.stats.interventionsTerminees')}</div>
           </div>
           <div className="v22-stat v22-stat-yellow">
@@ -418,6 +419,13 @@ function useLocalStats(artisanId: string, documentsFournis?: readonly LocalDoc[]
   return { docs, expenses }
 }
 
+/**
+ * Hauteur de la plus haute barre du graphique « CA mensuel », en px : ses 160 px, moins le mois écrit dessous et la
+ * valeur écrite au-dessus. Jusqu'au 18/12/2026 la hauteur était en % d'une colonne sans hauteur définie, donc ignorée :
+ * toutes les barres faisaient 4 px (minHeight), dans les deux designs.
+ */
+const HAUTEUR_MAX_BARRE = 120
+
 function StatsV5({ bookings, totalRevenue, services, artisan, locale, orgRole, savedDocuments }: {
   bookings: import('@/lib/types').Booking[]
   totalRevenue: number
@@ -500,7 +508,7 @@ function StatsV5({ bookings, totalRevenue, services, artisan, locale, orgRole, s
         if (!b.booking_date) return false
         const bd = new Date(b.booking_date)
         return bd.getMonth() === d.getMonth() && bd.getFullYear() === d.getFullYear()
-      }).reduce((s, b) => s + (b.price_ttc || 0), 0)
+      }).reduce((s, b) => s + recetteHorsTaxe(b, artisan), 0)
     } else {
       rev = factures.filter(f => {
         if (!f.docDate) return false
@@ -517,7 +525,7 @@ function StatsV5({ bookings, totalRevenue, services, artisan, locale, orgRole, s
   const pieData: { label: string; value: number }[] = []
   if (hasBookings && services.length > 0) {
     services.filter(s => s.active).slice(0, 6).forEach(s => {
-      const sRev = bookings.filter(b => b.services?.name === s.name).reduce((sum, b) => sum + (b.price_ttc || 0), 0)
+      const sRev = bookings.filter(b => b.services?.name === s.name).reduce((sum, b) => sum + recetteHorsTaxe(b, artisan), 0)
       pieData.push({ label: s.name, value: sRev })
     })
   } else {
@@ -539,7 +547,7 @@ function StatsV5({ bookings, totalRevenue, services, artisan, locale, orgRole, s
     cumPct += pct
     gradientCss += `${pieColors[i % pieColors.length]} ${start}% ${cumPct}%${i < pieData.length - 1 ? ',' : ''}`
   })
-  if (!gradientCss) gradientCss = '#e0e0e0 0% 100%'
+  if (!gradientCss) gradientCss = 'var(--tv-border, #e0e0e0) 0% 100%'
 
   return (
     <div className="v5-fade">
@@ -580,7 +588,7 @@ function StatsV5({ bookings, totalRevenue, services, artisan, locale, orgRole, s
               return (
                 <div key={i} className="ch-bar-i" style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                   <div className="ch-bar" style={{
-                    height: `${Math.max(pct, 5)}%`,
+                    height: Math.max(pct, 5) * HAUTEUR_MAX_BARRE / 100,
                     width: '100%',
                     maxWidth: 40,
                     background: 'var(--v5-primary-yellow)',
@@ -613,11 +621,11 @@ function StatsV5({ bookings, totalRevenue, services, artisan, locale, orgRole, s
                 {formatPrice(pieTotal, locale).replace(/\s/g, '')}
               </div>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11 }}>
+            <div className="stats-legende" style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11 }}>
               {pieData.map((p, i) => (
                 <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <div style={{ width: 10, height: 10, borderRadius: 2, background: pieColors[i % pieColors.length], flexShrink: 0 }} />
-                  <span style={{ color: '#666' }}>{p.label} — {formatPrice(p.value, locale)}</span>
+                  <span style={{ color: 'var(--tv-text-mid, #666)' }}>{p.label} — {formatPrice(p.value, locale)}</span>
                 </div>
               ))}
             </div>
@@ -630,17 +638,17 @@ function StatsV5({ bookings, totalRevenue, services, artisan, locale, orgRole, s
         <div className="v5-card" style={{ marginTop: 16 }}>
           <div className="v5-st">{isPt ? 'Síntese financeira' : 'Synthèse financière'}</div>
           <div style={{ display: 'flex', gap: 16, padding: '12px 0', flexWrap: 'wrap' }}>
-            <div style={{ flex: 1, minWidth: 140, padding: '12px 16px', background: '#f0fdf4', borderRadius: 8 }}>
+            <div className="tuile-chiffre" style={{ flex: 1, minWidth: 140, padding: '12px 16px', background: 'var(--tv-green-light, #f0fdf4)', borderRadius: 8 }}>
               <div style={{ fontSize: 11, color: '#666' }}>{isPt ? 'Faturação total' : 'CA facturé'}</div>
-              <div style={{ fontSize: 18, fontWeight: 700, color: '#2E7D32' }}>{formatPrice(caTotal, locale)}</div>
+              <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--tv-green, #2E7D32)' }}>{formatPrice(caTotal, locale)}</div>
             </div>
-            <div style={{ flex: 1, minWidth: 140, padding: '12px 16px', background: '#fff7ed', borderRadius: 8 }}>
+            <div className="tuile-chiffre" style={{ flex: 1, minWidth: 140, padding: '12px 16px', background: 'var(--tv-warn-bg, #fff7ed)', borderRadius: 8 }}>
               <div style={{ fontSize: 11, color: '#666' }}>{isPt ? 'Despesas' : 'Dépenses'}</div>
-              <div style={{ fontSize: 18, fontWeight: 700, color: '#E65100' }}>{formatPrice(totalExpenses, locale)}</div>
+              <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--tv-warn-ink, #E65100)' }}>{formatPrice(totalExpenses, locale)}</div>
             </div>
-            <div style={{ flex: 1, minWidth: 140, padding: '12px 16px', background: caTotal - totalExpenses > 0 ? '#f0fdf4' : '#fef2f2', borderRadius: 8 }}>
+            <div className="tuile-chiffre" style={{ flex: 1, minWidth: 140, padding: '12px 16px', background: caTotal - totalExpenses > 0 ? 'var(--tv-green-light, #f0fdf4)' : 'var(--tv-red-bg, #fef2f2)', borderRadius: 8 }}>
               <div style={{ fontSize: 11, color: '#666' }}>{isPt ? 'Margem bruta' : 'Marge brute'}</div>
-              <div style={{ fontSize: 18, fontWeight: 700, color: caTotal - totalExpenses > 0 ? '#2E7D32' : '#C62828' }}>
+              <div style={{ fontSize: 18, fontWeight: 700, color: caTotal - totalExpenses > 0 ? 'var(--tv-green, #2E7D32)' : 'var(--tv-red, #C62828)' }}>
                 {formatPrice(caTotal - totalExpenses, locale)} ({caTotal > 0 ? Math.round(((caTotal - totalExpenses) / caTotal) * 100) : 0}%)
               </div>
             </div>
@@ -676,7 +684,7 @@ function RevenusV5({ bookings, completedBookings, pendingBookings, totalRevenue,
 
   const caYear = hasBookings ? totalRevenue : totalHT(encaissements)
   const pendingAmount = hasBookings
-    ? pendingBookings.reduce((s, b) => s + (b.price_ttc || 0), 0)
+    ? pendingBookings.reduce((s, b) => s + recetteHorsTaxe(b, artisan), 0)
     : totalHT(enAttente)
 
   const now = new Date()
@@ -691,7 +699,7 @@ function RevenusV5({ bookings, completedBookings, pendingBookings, totalRevenue,
       const bd = new Date(b.booking_date)
       return bd.getMonth() === currentMonth && bd.getFullYear() === currentYear
     })
-    monthlyEncaissements = monthlyBk.reduce((s, b) => s + (b.price_ttc || 0), 0)
+    monthlyEncaissements = monthlyBk.reduce((s, b) => s + recetteHorsTaxe(b, artisan), 0)
     monthlyCount = monthlyBk.length
   } else {
     const monthlyFac = encaissements.filter(({ document: f }) => {
@@ -704,7 +712,7 @@ function RevenusV5({ bookings, completedBookings, pendingBookings, totalRevenue,
   }
 
   const totalBilled = hasBookings
-    ? bookings.reduce((s, b) => s + (b.price_ttc || 0), 0)
+    ? bookings.reduce((s, b) => s + recetteHorsTaxe(b, artisan), 0)
     : factures.reduce((s, f) => s + docRevenueHT(f), 0)
   const totalPaid = hasBookings ? totalRevenue : totalHT(encaissements)
   const recouvrementPct = totalBilled > 0 ? Math.round((totalPaid / totalBilled) * 100) : 100
@@ -716,7 +724,7 @@ function RevenusV5({ bookings, completedBookings, pendingBookings, totalRevenue,
     completedBookings.filter(b => b.price_ttc && b.price_ttc > 0)
       .sort((a, b) => new Date(b.booking_date || '').getTime() - new Date(a.booking_date || '').getTime())
       .slice(0, 10)
-      .forEach(b => recentRows.push({ date: b.booking_date || '', client: b.client_name || b.client_email || (locale === 'pt' ? 'Cliente' : 'Client'), chantier: b.services?.name || (locale === 'pt' ? 'Serviço' : 'Service'), amount: b.price_ttc || 0 }))
+      .forEach(b => recentRows.push({ date: b.booking_date || '', client: b.client_name || b.client_email || (locale === 'pt' ? 'Cliente' : 'Client'), chantier: b.services?.name || (locale === 'pt' ? 'Serviço' : 'Service'), amount: recetteHorsTaxe(b, artisan) }))
   } else {
     // Une facture n'est un encaissement qu'une fois PAYÉE, comme une réservation terminée ci-dessus : émise non
     // payée ou annulée, elle n'y figure pas.
@@ -782,11 +790,11 @@ function RevenusV5({ bookings, completedBookings, pendingBookings, totalRevenue,
                 <td>{r.date ? new Date(r.date).toLocaleDateString(dateLocale, { day: 'numeric', month: 'long' }) : '-'}</td>
                 <td>{r.client}</td>
                 <td>{r.chantier}</td>
-                <td style={{ fontWeight: 600, color: '#2E7D32' }}>+{formatPrice(r.amount, locale)}</td>
+                <td style={{ fontWeight: 600, color: 'var(--tv-green, #2E7D32)' }}>+{formatPrice(r.amount, locale)}</td>
               </tr>
             )) : (
               <tr>
-                <td colSpan={4} style={{ textAlign: 'center', padding: '2rem', color: '#999' }}>
+                <td className="etat-vide etat-vide-t" colSpan={4} style={{ textAlign: 'center', padding: '2rem', color: '#999' }}>
                   {t('proDash.home.aucuneActivite')}
                 </td>
               </tr>

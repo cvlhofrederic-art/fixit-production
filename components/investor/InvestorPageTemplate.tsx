@@ -6,6 +6,8 @@ import type { InvestorPage } from '@/lib/data/investor-pages-data'
 import { PORTO_COVERAGE_AREAS } from '@/lib/data/investor-pages-data'
 import EmergencyBlock from '@/components/en/EmergencyBlock'
 import { PHONE_PT } from '@/lib/constants'
+import { ENTITE_PT } from '@/lib/seo/entite-pt'
+import { serialiserJsonLd } from '@/lib/seo/json-ld'
 
 // Labels per locale
 const LABELS: Record<string, {
@@ -20,6 +22,10 @@ const LABELS: Record<string, {
   phone: string
   orWhatsApp: string
   learnMore: string
+  emergencyService: string
+  // Message WhatsApp prérempli, dans une langue que l'équipe lit : en anglais pour les pages nl.
+  whatsappMessage: string
+  breadcrumbLabel: string
 }> = {
   fr: {
     services: 'Nos Services',
@@ -33,6 +39,9 @@ const LABELS: Record<string, {
     phone: 'Appeler',
     orWhatsApp: 'Ou contactez-nous par WhatsApp',
     learnMore: 'En savoir plus',
+    emergencyService: 'r\u00e9paration',
+    whatsappMessage: 'Bonjour VITFIX, j\'ai besoin d\'aide pour mon bien \u00e0 Porto',
+    breadcrumbLabel: 'Fil d\'Ariane',
   },
   nl: {
     services: 'Onze Diensten',
@@ -46,6 +55,9 @@ const LABELS: Record<string, {
     phone: 'Bellen',
     orWhatsApp: 'Of neem contact op via WhatsApp',
     learnMore: 'Meer informatie',
+    emergencyService: 'reparatie',
+    whatsappMessage: 'Hello VITFIX, I need help with my property in Porto',
+    breadcrumbLabel: 'Kruimelpad',
   },
   es: {
     services: 'Nuestros Servicios',
@@ -59,6 +71,9 @@ const LABELS: Record<string, {
     phone: 'Llamar',
     orWhatsApp: 'O cont\u00e1ctenos por WhatsApp',
     learnMore: 'M\u00e1s informaci\u00f3n',
+    emergencyService: 'reparaci\u00f3n',
+    whatsappMessage: 'Hola VITFIX, necesito ayuda con mi propiedad en Oporto',
+    breadcrumbLabel: 'Ruta de navegaci\u00f3n',
   },
 }
 
@@ -89,36 +104,25 @@ export default function InvestorPageTemplate({ page }: { page: InvestorPage }) {
   const serviceNames = SERVICE_NAMES[page.locale] || {}
   const baseUrl = 'https://vitfix.io'
 
-  // Build Schema.org
+  // Schema.org : le service de la page, fourni par l'entité unique #business (components/common/CoquilleRacine.tsx ; hors
+  // locale pt, ce nœud ne porte pas l'adresse du siège, à Marco de Canaveses), comme les pages PT (lib/seo/pt-schemas.ts).
+  // Audit SEO de décembre 2026, règle 0.2 : plus de nœud d'entreprise à une adresse et des coordonnées inventées au centre
+  // de Porto, ni priceRange ; plus de FAQPage (la FAQ reste visible dans la page).
   const jsonLd = {
     '@context': 'https://schema.org',
     '@graph': [
       {
-        '@type': page.schemaType,
-        name: 'VITFIX',
+        '@type': 'Service',
+        '@id': `${baseUrl}${page.canonicalPath}#service`,
+        name: page.heroTitle,
+        serviceType: page.schemaServiceTypes,
         description: page.metaDescription,
         url: `${baseUrl}${page.canonicalPath}`,
-        logo: `${baseUrl}/og-home-en.png`,
-        image: `${baseUrl}/og-home-en.png`,
-        address: {
-          '@type': 'PostalAddress',
-          addressLocality: 'Porto',
-          addressRegion: 'Porto',
-          addressCountry: 'PT',
-        },
-        geo: {
-          '@type': 'GeoCoordinates',
-          latitude: 41.1579,
-          longitude: -8.6291,
-        },
+        provider: { '@id': ENTITE_PT.id },
         areaServed: PORTO_COVERAGE_AREAS.map(city => ({
           '@type': 'City',
           name: city,
         })),
-        serviceType: page.schemaServiceTypes,
-        availableLanguage: ['English', 'Portuguese', 'French', 'Spanish', 'Dutch'],
-        telephone: PHONE_PT,
-        priceRange: '\u20ac\u20ac',
       },
       {
         '@type': 'BreadcrumbList',
@@ -126,17 +130,6 @@ export default function InvestorPageTemplate({ page }: { page: InvestorPage }) {
           { '@type': 'ListItem', position: 1, name: 'VITFIX', item: `${baseUrl}/${page.locale}/` },
           { '@type': 'ListItem', position: 2, name: page.heroTitle, item: `${baseUrl}${page.canonicalPath}` },
         ],
-      },
-      {
-        '@type': 'FAQPage',
-        mainEntity: page.faqs.map(faq => ({
-          '@type': 'Question',
-          name: faq.question,
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text: faq.answer,
-          },
-        })),
       },
     ],
   }
@@ -146,10 +139,10 @@ export default function InvestorPageTemplate({ page }: { page: InvestorPage }) {
 
   return (
     <div className="min-h-screen bg-warm-gray">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serialiserJsonLd(jsonLd) }} />
 
       {/* Breadcrumb */}
-      <nav className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6" aria-label="Breadcrumb">
+      <nav className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6" aria-label={labels.breadcrumbLabel}>
         <ol className="flex items-center gap-2 text-sm text-text-muted">
           <li><Link href={`${localePrefix}/`} className="hover:text-yellow transition-colors">VITFIX</Link></li>
           <li><span className="mx-1">/</span></li>
@@ -167,13 +160,8 @@ export default function InvestorPageTemplate({ page }: { page: InvestorPage }) {
             {page.heroSubtitle}
           </p>
 
-          {/* Trust signals inline */}
+          {/* Trust signals inline (audit SEO de décembre 2026, règle 0.2 : plus de note « 4.9/5 (127 avis) », inventée ; le délai, confirmé par le propriétaire le 13/10/2026, reste) */}
           <div className="flex flex-wrap gap-4 text-sm">
-            <div className="flex items-center gap-1.5">
-              <span className="text-yellow">&#9733;</span>
-              <span className="font-semibold text-dark">4.9/5</span>
-              <span className="text-text-muted">(127 avis)</span>
-            </div>
             <div className="flex items-center gap-1.5">
               <span>&#9989;</span>
               <span className="text-text-muted">{page.locale === 'fr' ? 'Professionnels v\u00e9rifi\u00e9s' : page.locale === 'nl' ? 'Geverifieerde vakmensen' : page.locale === 'es' ? 'Profesionales verificados' : 'Verified Professionals'}</span>
@@ -251,7 +239,7 @@ export default function InvestorPageTemplate({ page }: { page: InvestorPage }) {
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
               <a
-                href={`https://wa.me/${PHONE_PT.replace('+', '')}?text=Hello%20VITFIX%2C%20I%20need%20help%20with%20my%20property%20in%20Porto`}
+                href={`https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(labels.whatsappMessage)}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center justify-center gap-2 bg-[#25D366] text-white font-display font-bold rounded-full px-8 py-4 text-base hover:bg-[#20BD5A] hover:-translate-y-0.5 transition-all shadow-lg"
@@ -317,7 +305,7 @@ export default function InvestorPageTemplate({ page }: { page: InvestorPage }) {
       {/* Emergency Block */}
       <section className="py-12 md:py-16">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          <EmergencyBlock serviceType="home repair" locale={page.locale as 'en' | 'es' | 'nl'} />
+          <EmergencyBlock serviceType={labels.emergencyService} locale={page.locale} />
         </div>
       </section>
 

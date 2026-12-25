@@ -420,6 +420,7 @@ relancer en `draft`.
     `Authorization: Bearer` aux appels `/api/tracking/*` (aujourd'hui sans jeton, ils reçoivent 401 et rien n'est écrit)
     ne doit pas précéder cette branche : sans l'index `tracking/proprietaires/{compte}/{jeton}` qu'elle écrit avant
     chaque session, les sessions enregistrées ne seraient rattachées à aucun compte et ne partiraient jamais avec lui.
+    Le jeton du lien porte 128 bits d'aléa depuis le 19/12/2026 (`lib/security/tracking-token.ts`).
 - App Store : classification d'âge, statut de commerçant par appli, et — pour une publication publique — un compte
   artisan de démonstration pour la revue Apple.
 - Inviter les testeurs : **Test interne** côté Play, **TestFlight → testeurs internes** côté Apple.
@@ -433,8 +434,8 @@ en « Conformité manquante » et TestFlight refuse de la distribuer, même en i
 **Pourquoi une seconde appli.** Vitfix Pro affiche le site (`server.url`) : Apple refuse ce type d'appli à la
 revue publique (règle 4.2, « not sufficiently different from a web browsing experience »). Sur décision de
 Frédéric (24 puis 26/11/2026, « tout en mode officiel, fini les TestFlight »), l'iPhone reçoit donc **Vitfix
-Equipa** (`apps/equipe`, `io.vitfix.equipe`) : ses écrans (connexion, pointage, chantiers) sont **dans le
-binaire**, vitfix.io ne sert plus que d'API. Android garde Vitfix Pro sur Google Play.
+Equipa** (`apps/equipe`, `io.vitfix.equipe`) : ses écrans (connexion, pointage, chantiers et, depuis la 1.1, la
+fiche d'une obra) sont **dans le binaire**, vitfix.io ne sert plus que d'API. Android garde Vitfix Pro sur Google Play.
 
 **Ce qui la rend soumissible** (gardé par `tests/mobile/app-equipe-*.test.ts`) :
 - aucun `server.url`, `CapacitorHttp` activé (le dépôt n'expose aucun en-tête CORS) ;
@@ -487,9 +488,23 @@ le premier envoi suit donc la fusion de la PR.
   de « Dynamic Island, grand écran », « Face ID, grand écran » (1284 × 2778 ou 1242 × 2688). Pas d'iPad (iPhone seul),
   mais l'appli s'installe sur iPad en mode compatibilité : la vérifier aussi pendant l'essai.
 
-**Soumission et distribution non répertoriée** (clics de Frédéric) : régler la version sur **« Publier manuellement
-cette version »** AVANT de soumettre (sinon une approbation arrivée avant l'accord d'Apple publierait Equipa en
-public), écrire « unlisted distribution » dans les notes de revue, soumettre, puis envoyer le formulaire
+**Mise à jour 1.1 : la fiche d'une obra** (planning et documents envoyés par la direction). La 1.0 est en ligne depuis
+le 19/12/2026, en public : la recherche « vitfix » la trouve. Une mise à jour garde ce mode, sans le formulaire du
+paragraphe suivant. En plus de la liste ci-dessus :
+- App Store Connect : créer la version 1.1, avec le texte « Nouveautés de cette version » en pt-PT et en fr ;
+- les notes de revue de la 1.0 disent « no remote web content », ce qui n'est plus exact. Décrire la fiche (onglet
+  Obras, puis une obra) et dire que les PDF et les photos envoyés par la société s'ouvrent dans la feuille Safari, et
+  « Abrir no mapa » dans Plans ;
+- « Informations de l'app » : revoir « Droits de contenu » (l'appli affiche maintenant des documents déposés par la
+  société, dont des fiches de fabricants) et relire le questionnaire d'âge ; les réponses reviennent à Frédéric ;
+- dans la démonstration, une obra affectée au salarié avec au moins un document et une étape du Gantt non terminée, sur
+  un jour travaillé des 31 prochains : sans eux, le relecteur d'Apple verrait une fiche vide ;
+- pendant l'essai sur iPhone : ouvrir un PDF, une photo et Plans, puis revenir à l'appli.
+
+**Soumission et distribution non répertoriée** (prévu pour la 1.0, publiée finalement en public ; clics de Frédéric) :
+régler la version sur **« Publier manuellement cette version »** AVANT de soumettre (sinon une approbation arrivée
+avant l'accord d'Apple publierait Equipa en public), écrire « unlisted distribution » dans les notes de revue,
+soumettre, puis envoyer le formulaire
 https://developer.apple.com/contact/request/unlisted-app/ juste après la soumission (Apple le refuse avant). Après
 l'accord, la méthode de distribution passe à « App non répertoriée » pour toutes les versions ; publier alors la
 version, et donner le lien direct aux salariés.

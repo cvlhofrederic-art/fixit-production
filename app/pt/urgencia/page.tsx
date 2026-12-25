@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { SERVICES, CITIES } from '@/lib/data/seo-pages-data'
 import { PHONE_PT } from '@/lib/constants'
+import { terminaNoPlural } from '@/lib/seo/pt-pluralize'
 import { grafo, noFilAriane, noWebPage } from '@/lib/seo/pt-schemas'
 import { concelhosDaGrelha, zonaGrelhaCurta } from '@/lib/seo/pt-meta'
 
@@ -87,7 +88,7 @@ export default function UrgenciaHubPage() {
 
         <div className="relative max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
           {/* Breadcrumb */}
-          <nav aria-label="Breadcrumb" className="mb-6 text-sm text-dark/60">
+          <nav aria-label="Trilho de navegação" className="mb-6 text-sm text-dark/60">
             <Link href="/pt/" className="hover:text-yellow transition">VITFIX</Link>
             <span className="mx-2">/</span>
             <span className="text-dark font-medium">Urgência</span>
@@ -168,7 +169,7 @@ export default function UrgenciaHubPage() {
               >
                 <span className="text-3xl">{service.icon}</span>
                 <div>
-                  <span className="font-display font-bold text-dark text-lg group-hover:text-yellow transition-colors">{service.name} urgente</span>
+                  <span className="font-display font-bold text-dark text-lg group-hover:text-yellow transition-colors">{service.name} {terminaNoPlural(service.name) ? 'urgentes' : 'urgente'}</span>
                   <span className="block text-sm text-text-muted">{CITIES.length} concelhos</span>
                 </div>
               </Link>
