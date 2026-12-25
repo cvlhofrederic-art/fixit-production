@@ -1856,4 +1856,67 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
     // « Marche » gardé « C'est un nom » plus tôt : « La Marche », jamais tranché, n'est pas récrit à sa place.
     expect(await envoi({ message: 'Rappeler La Marche demain.' }, [], new Map([['Marche', 'nom']]))).toEqual({ lignes: [], parti: 'refusé' })
   })
+
+  // Décision du 25/12/2026 : « Majeur », « Mineur », « Fond » ou « Lot » portés comme nom de famille après un prénom
+  // composé, ou après deux prénoms dont un inconnu de la liste, étaient pris pour une mention de la fiche : « C'est un
+  // nom » sur « Jean-Louis » et « Mot ordinaire » sur « Majeur » laissaient partir le nom de famille à côté du
+  // pseudonyme de la même personne. 3325928e2 refusait ces textes.
+  it('décision du 25/12/2026 : mention de fiche portée comme nom de famille après un prénom composé ou deux prénoms (« Jean-Louis Majeur », « Gwendal Yann Lot ») — il ne part pas, quelle que soit la réponse', async () => {
+    const { appels } = espionnerFetch()
+    const fiche = (nom: string) => () => coproprietaire('cp13', nom)
+    const identite = (prenom: string, nom: string) => async () => {
+      await poser('identites', { id: 'i9', nature: 'physique', civilite: 'Madame', nom, prenom, telecoms: [], adresses: [], groupes: [], representants: [] })
+      await poser('positions', { id: 'p9', identiteId: 'i9', lotId: 'l9' })
+    }
+    const partis: string[] = []
+    let fenetres = 0
+    for (const [creer, prenoms, nom] of [
+      [fiche('Jean-Louis Majeur'), 'Jean-Louis', 'Majeur'],
+      [fiche('Marie-Claire Mineur'), 'Marie-Claire', 'Mineur'],
+      [fiche('Pierre-Antoine Fond'), 'Pierre-Antoine', 'Fond'],
+      [fiche('Jean-Martin Mineur'), 'Jean-Martin', 'Mineur'],
+      [fiche('Gwendal Yann Lot'), 'Gwendal Yann', 'Lot'],
+      [fiche('Gwendal Soizic Lot 3'), 'Gwendal Soizic', 'Lot'],
+      [fiche('PAUL THOMAS LOT'), 'Paul Thomas', 'Lot'],
+      [fiche('Jean Louis majeur'), 'Jean Louis', 'Majeur'],
+      [fiche('M. et Mme Jean-Louis Majeur'), 'Jean-Louis', 'Majeur'],
+      [identite('Marie-Claire', 'Lot'), 'Marie-Claire', 'Lot'],
+    ] as const) {
+      await viderBaseLocale()
+      await creer()
+      oublierNomsConnus()
+      const lisible = new RegExp(`(?<!\\p{L})${replier(nom)}(?!\\p{L})`, 'u')
+      for (const message of [`${prenoms} a appelé hier. ${nom} doit 300 €.`, `${nom.toUpperCase()}, ${prenoms} a appelé ; ${nom} rappellera.`]) {
+        for (const reponse of ['nom', 'ordinaire'] as const) {
+          const confirmer = vi.fn<Confirmer>(async (doutes) => new Map(doutes.map(({ ecrit, nomSeulement }): [string, ChoixNom] => [ecrit, nomSeulement ? 'nom' : reponse])))
+          const avant = appels.length
+          await echec(posterIA('agent', { agent: 'lea', message }, { confirmer }))
+          fenetres += confirmer.mock.calls.length
+          const parti = appels.length > avant ? String(appels.at(-1)?.corps.message) : ''
+          if (lisible.test(replier(parti))) partis.push(`${message} (${reponse}) → ${parti}`)
+        }
+      }
+    }
+    expect(partis).toEqual([])
+    // Chaque texte pose bien la question : l'essai ne passe pas parce que rien n'est reconnu.
+    expect(fenetres).toBe(40)
+  })
+
+  // Le coût de la même décision, écrit : après un prénom composé, ou sans tiret devant « LOT », la mention de lot compte
+  // aussi comme un mot du nom ; « Mot ordinaire » sur « lot » fait refuser l'envoi. « Paul Martin - LOT 12 » part (R4).
+  it('décision du 25/12/2026 : coût accepté — « Jean-Louis Martin - LOT 12 » et « Paul Legoff LOT 12 » : le mot « lot » tranché « Mot ordinaire » fait refuser l’envoi', async () => {
+    await coproprietaire('cp14', 'Jean-Louis Martin - LOT 12')
+    await coproprietaire('cp15', 'Paul Legoff LOT 12')
+    await coproprietaire('cp16', 'Yann Kerbrat - LOT 12')
+    oublierNomsConnus()
+    const { appels } = espionnerFetch()
+    const issues: string[] = []
+    for (const qui of ['MARTIN, Jean-Louis', 'LEGOFF, Paul', 'KERBRAT, Yann']) {
+      const confirmer = vi.fn<Confirmer>(async (doutes) => new Map(doutes.map(({ ecrit, nomSeulement }) => [ecrit, nomSeulement ? 'nom' : 'ordinaire'])))
+      const avant = appels.length
+      const erreur = await echec(posterIA('agent', { agent: 'lea', message: `${qui} a appelé pour le lot 12.` }, { confirmer }))
+      issues.push(`${qui} : ${appels.length > avant ? String(appels.at(-1)?.corps.message) : erreur instanceof ErreurPreparationLocale ? 'refusé' : String(erreur)}`)
+    }
+    expect(issues).toEqual(['MARTIN, Jean-Louis : refusé', 'LEGOFF, Paul : refusé', 'KERBRAT, Yann : Copropriétaire 1 a appelé pour le lot 12.'])
+  })
 })

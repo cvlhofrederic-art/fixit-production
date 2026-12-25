@@ -743,26 +743,60 @@ function nomsDeFamilleNeutres(ecrits: readonly MotEcrit[], poids: (mot: string) 
 
 /**
  * Reprise n° 4 du contrôle adverse : mentions de `MENTIONS_SANS_NOM` qui ne tiennent pas la place du nom de famille
- * dans la fiche d'une personne. Chacune de leurs occurrences suit deux mots pleins au moins qui ne sont pas de la liste,
- * dont un qui peut être le nom de famille : un mot propre, ou un prénom qui est aussi un nom de famille répandu
- * (`PRENOMS_NOMS_DE_FAMILLE`). « LOT » de « Paul Martin - LOT 12 », « usufruitier » de « Erwan Legoff usufruitier »,
- * « FILLE » de « LANVAUX GWENDAL ET SA FILLE » ; pas « Mineur » de « Paul Mineur », ni « Lot » de « Anne Sophie Lot »
- * (deux prénoms), ni « JUNIOR » de « SILVA JUNIOR JOSE ». Jamais pour une source « nom complet seulement » (payeur d'un
- * relevé : « MME LOT ANNE SOPHIE ») ni pour une société : l'appelant ne la demande pas.
+ * dans la fiche d'une personne. Décision du 25/12/2026, « dans le doute, refuser » : une mention n'est écartée que dans
+ * le cas simple et sûr, à chacune de ses occurrences ; il faut les deux :
+ * - devant elle, deux mots pleins et pas un de plus, sans trait d'union entre eux (un prénom simple, un nom de famille) ;
+ *   l'un peut être le nom de famille : un mot propre, ou un prénom qui est aussi un nom de famille répandu
+ *   (`PRENOMS_NOMS_DE_FAMILLE`) ;
+ * - la fiche l'écrit comme une mention, et pas comme un nom (`ecriteCommeMention`) : aucune liste de prénoms n'est
+ *   complète, « Gwendal Yann Lot » (deux prénoms) se lit sinon comme « Erwan Legoff Lot ».
+ * « LOT » de « Paul Martin - LOT 12 », « usufruitier » de « Erwan Legoff usufruitier », « FILLE » de « LANVAUX GWENDAL
+ * ET SA FILLE » ; pas « Majeur » de « Jean-Louis Majeur », ni « Mineur » de « Jean-Martin Mineur », ni « Lot » de
+ * « Gwendal Yann Lot ». Dans tous les autres cas, elle compte comme un mot du nom : écrite aussi dans le texte, « Mot
+ * ordinaire » fait refuser l'envoi (« Jean-Louis Martin - LOT 12 », « Paul Legoff LOT 12 »). Jamais pour une source
+ * « nom complet seulement » (payeur d'un relevé : « MME LOT ANNE SOPHIE ») ni pour une société : l'appelant ne la
+ * demande pas.
  */
 function mentionsHorsDuNom(nom: string, poids: (mot: string) => Poids): Set<string> {
-  const ecrits = (nom.normalize('NFKC').match(/\p{L}+/gu) ?? []).flatMap((ecrit) => motsDe(ecrit).slice(0, 1))
-  const pleins = ecrits.filter((mot) => poids(mot) === 'propre' || poids(mot) === 'prénom')
+  const ecrit = nom.normalize('NFKC')
+  const mots = [...ecrit.matchAll(/\p{L}+/gu)].flatMap(({ 0: affiche, index: debut }) => motsDe(affiche).slice(0, 1).map((mot): MotDeFiche => ({ mot, debut, fin: debut + affiche.length })))
   const horsNom = new Set<string>()
   const dansLeNom = new Set<string>()
-  const avant = new Set<string>()
-  for (const mot of pleins) {
-    if (!MENTIONS_SANS_NOM.has(mot)) avant.add(mot)
-    else if (avant.size >= 2 && [...avant].some((autre) => poids(autre) === 'propre' || PRENOMS_NOMS_DE_FAMILLE.has(autre))) horsNom.add(mot)
-    else dansLeNom.add(mot)
+  const avant: MotDeFiche[] = []
+  for (const [rang, lu] of mots.entries()) {
+    if (poids(lu.mot) !== 'propre' && poids(lu.mot) !== 'prénom') continue
+    if (!MENTIONS_SANS_NOM.has(lu.mot)) {
+      avant.push(lu)
+      continue
+    }
+    const propre = avant.some(({ mot }) => poids(mot) === 'propre')
+    const prenomEtNom = avant.length === 2 && avant[0].mot !== avant[1].mot && !/[-\u2010\u2011]/u.test(ecrit.slice(avant[0].fin, avant[1].debut))
+    if (prenomEtNom && (propre || avant.some(({ mot }) => PRENOMS_NOMS_DE_FAMILLE.has(mot))) && ecriteCommeMention(ecrit, lu, mots[rang - 1]?.mot, avant, propre)) horsNom.add(lu.mot)
+    else dansLeNom.add(lu.mot)
   }
   for (const mot of dansLeNom) horsNom.delete(mot)
   return horsNom
+}
+
+/** Mot replié d'une fiche, et sa place dans la fiche. */
+interface MotDeFiche {
+  mot: string
+  debut: number
+  fin: number
+}
+
+/**
+ * Vrai si la fiche écrit ce mot comme une mention, et pas comme un nom de famille.
+ * - Mot d'un lot : suivi de son numéro ou de sa lettre (« BAT A », « lot 12 ») ; « LOT », qui est aussi un nom de
+ *   famille, écrit en capitales, seulement s'il est détaché du nom par un signe (« Paul Martin - LOT 12 »).
+ * - Autre mention : après « son », « sa » ou « ses » (« ET SA FILLE ») ; ou en minuscules après deux mots qui portent une
+ *   majuscule, dont un mot propre (« Erwan Legoff usufruitier », « Yann Kerbrat, gérant » ; pas « Jean Louis majeur »).
+ */
+function ecriteCommeMention(nom: string, { mot, debut, fin }: MotDeFiche, precedent: string | undefined, avant: readonly MotDeFiche[], propre: boolean): boolean {
+  const minuscule = /^\p{Ll}/u.test(nom.slice(debut)) && avant.every((plein) => /^\p{Lu}/u.test(nom.slice(plein.debut)))
+  if (!MOTS_DE_LOT.has(mot)) return ['son', 'sa', 'ses'].includes(precedent ?? '') || (minuscule && propre)
+  const numerote = /^\.?\s*(?:n[°o]\s*)?(?:\d+\p{L}?|\p{L})(?![\p{L}\p{N}])/iu.test(nom.slice(fin))
+  return numerote && (minuscule || !/^lots?$/.test(mot) || /(?:\s[-–—:/]|[,;(])\s*$/u.test(nom.slice(0, debut)))
 }
 
 function construire(repertoire: RepertoireNoms): Index {
