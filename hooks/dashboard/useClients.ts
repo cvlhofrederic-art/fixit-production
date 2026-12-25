@@ -16,6 +16,13 @@ export interface EntreeClients {
   artisan: Artisan | null
   /** « pro_societe » : nom et adresse saisis en plusieurs champs, composés à l'enregistrement. */
   orgRole: string
+  /**
+   * Vrai : les fiches du navigateur sont relues juste avant d'écrire, pour ne pas écraser celle qui serait arrivée
+   * entre-temps (autre onglet, réservation confirmée, copie du compte), et `clients` ne change qu'une fois l'écriture faite.
+   * Faux, comme dans l'écran actuel : la liste lue à l'ouverture est réécrite, et un changement que le stockage plein
+   * refuse reste affiché.
+   */
+  relireAvantEcriture?: boolean
 }
 
 export interface BaseClients {
@@ -58,8 +65,8 @@ export interface BaseClients {
   retirerLieu: (id: string) => void
   /**
    * Enregistre le formulaire et ferme la fenêtre. Rend la fiche enregistrée, ou null si rien ne l'est (formulaire
-   * incomplet, fiche à modifier absente). Lève l'erreur du navigateur s'il refuse l'écriture (stockage plein) ; la liste
-   * affichée porte alors déjà le changement, et la fenêtre reste ouverte.
+   * incomplet, fiche à modifier absente). Lève l'erreur du navigateur s'il refuse l'écriture (stockage plein) : la fenêtre
+   * reste ouverte, et la liste affichée porte déjà le changement, sauf avec `relireAvantEcriture`.
    */
   enregistrer: () => FicheClient | null
   /** Retire une fiche saisie à la main, sans demander confirmation ; faux si elle n'y est pas. Lève comme `enregistrer`. */
@@ -90,7 +97,7 @@ const estDeLaFamille = (client: FicheClient, famille: FiltreFamille): boolean =>
  * Base clients (?p=clients) : lecture, recherche et fenêtre d'une fiche, partagées par l'écran actuel (artisan, société
  * BTP, autres rôles) et par le design final de la société BTP. Règles et calculs sur une fiche : lib/base-clients.ts.
  */
-export function useClients({ artisan, orgRole }: EntreeClients): BaseClients {
+export function useClients({ artisan, orgRole, relireAvantEcriture = false }: EntreeClients): BaseClients {
   const { t } = useTranslation()
   const societe = orgRole === 'pro_societe'
   const cleDesFiches = `fixit_manual_clients_${artisan?.id}`
@@ -149,9 +156,22 @@ export function useClients({ artisan, orgRole }: EntreeClients): BaseClients {
   )
   const nombreDEntreprises = useMemo(() => clients.filter(estEntreprise).length, [clients])
 
+  /** Fiches à réécrire : celles du navigateur à cet instant, ou celles de l'écran si elles ne se lisent pas ou plus (données effacées). */
+  const fichesActuelles = (): FicheClient[] => {
+    if (!relireAvantEcriture) return fiches
+    try {
+      const lues: unknown = JSON.parse(localStorage.getItem(cleDesFiches) ?? 'null')
+      return Array.isArray(lues) ? lues : fiches
+    } catch {
+      return fiches
+    }
+  }
+
   const enregistrerLesFiches = (liste: FicheClient[]) => {
-    setFiches(liste)
+    // L'écran actuel montre le changement même si le navigateur refuse ensuite de l'écrire.
+    if (!relireAvantEcriture) setFiches(liste)
     localStorage.setItem(cleDesFiches, JSON.stringify(liste))
+    setFiches(liste)
   }
 
   const ouvrirNouveau = () => {
@@ -194,15 +214,16 @@ export function useClients({ artisan, orgRole }: EntreeClients): BaseClients {
   const enregistrer = (): FicheClient | null => {
     if (!formulaireComplet) return null
     setEnregistrementEnCours(true)
-    const saisie = societe ? composerFicheSociete(formulaire, fiches.find(c => c.id === idEnModification)) : formulaire
+    const actuelles = fichesActuelles()
+    const saisie = societe ? composerFicheSociete(formulaire, actuelles.find(c => c.id === idEnModification)) : formulaire
     let liste: FicheClient[]
     let enregistree: FicheClient | undefined
     if (idEnModification) {
-      liste = fiches.map(c => c.id === idEnModification ? { ...c, ...saisie } : c)
+      liste = actuelles.map(c => c.id === idEnModification ? { ...c, ...saisie } : c)
       enregistree = liste.find(c => c.id === idEnModification)
     } else {
       enregistree = { ...saisie, id: `manual_${Date.now()}`, bookings: [] }
-      liste = [enregistree, ...fiches]
+      liste = [enregistree, ...actuelles]
     }
     enregistrerLesFiches(liste)
     setFenetreOuverte(false)
@@ -211,9 +232,10 @@ export function useClients({ artisan, orgRole }: EntreeClients): BaseClients {
   }
 
   const supprimer = (id: string): boolean => {
-    const restantes = fiches.filter(c => c.id !== id)
+    const actuelles = fichesActuelles()
+    const restantes = actuelles.filter(c => c.id !== id)
     enregistrerLesFiches(restantes)
-    return restantes.length < fiches.length
+    return restantes.length < actuelles.length
   }
 
   return {

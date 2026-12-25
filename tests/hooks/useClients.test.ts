@@ -11,6 +11,7 @@ const lireSession = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/supabase', () => ({ supabase: { auth: { getSession: lireSession } } }))
 
 import { useClients, type EntreeClients } from '@/hooks/dashboard/useClients'
+import { remplirLeStockage } from '../helpers/stockage-navigateur-plein'
 
 const CLE = 'fixit_manual_clients_fiche-1'
 const ALPHA = { id: 'f1', name: 'Cabinet Alpha', type: 'syndic', origine: 'import' }
@@ -22,8 +23,8 @@ const entree = (id: string): EntreeClients => ({ artisan: { id } as EntreeClient
 const enregistrees = () => JSON.parse(localStorage.getItem(CLE) ?? 'null')
 
 /** Ouvre la base clients d'une société BTP, lecture finie. */
-async function ouvrir() {
-  const rendu = renderHook(useClients, { initialProps: entree('fiche-1') })
+async function ouvrir(options: Partial<EntreeClients> = {}) {
+  const rendu = renderHook(useClients, { initialProps: { ...entree('fiche-1'), ...options } })
   await waitFor(() => expect(rendu.result.current.chargement).toBe(false))
   return rendu
 }
@@ -104,5 +105,51 @@ describe('useClients', () => {
     expect(result.current.clientsFiltres).toEqual([{ ...ALPHA, source: 'manual' }])
     expect(result.current.clients).toBe(complete)
     expect(result.current).toMatchObject({ nombreDeParticuliers: 1, nombreDEntreprises: 1 })
+  })
+
+  describe('fiche ajoutée au navigateur depuis l’ouverture (autre onglet, réservation confirmée)', () => {
+    const CARLA = { id: 'f3', name: 'Carla Exemple', type: 'particulier' }
+    /** Modifie Alpha, puis supprime Bruno, alors que Carla vient d'arriver. */
+    async function modifierPuisSupprimer(options?: Partial<EntreeClients>) {
+      const { result } = await ouvrir(options)
+      localStorage.setItem(CLE, JSON.stringify([ALPHA, BRUNO, CARLA]))
+      act(() => result.current.ouvrirModification(result.current.clients[0]))
+      act(() => result.current.setFormulaire((avant) => ({ ...avant, phone: '01 00 00 00 01' })))
+      act(() => { result.current.enregistrer() })
+      act(() => { result.current.supprimer('f2') })
+      expect(result.current.clients.map((c) => c.id)).toEqual(enregistrees().map((c: { id: string }) => c.id))
+      return enregistrees()
+    }
+
+    it('relue avant d’écrire : elle est gardée, et s’affiche', async () => {
+      expect(await modifierPuisSupprimer({ relireAvantEcriture: true })).toMatchObject([{ id: 'f1', phone: '01 00 00 00 01' }, CARLA])
+    })
+
+    it('par défaut, comme dans l’écran actuel, la liste lue à l’ouverture est réécrite', async () => {
+      expect(await modifierPuisSupprimer()).toMatchObject([{ id: 'f1', phone: '01 00 00 00 01' }])
+    })
+  })
+
+  it('données du navigateur effacées pendant que l’écran est ouvert : les fiches affichées sont réécrites avec la nouvelle', async () => {
+    const { result } = await ouvrir({ relireAvantEcriture: true })
+    localStorage.clear()
+    act(() => result.current.ouvrirNouveau())
+    act(() => result.current.setFormulaire((avant) => ({ ...avant, firstName: 'Carla', lastName: 'Exemple' })))
+    act(() => { result.current.enregistrer() })
+    expect(enregistrees()).toMatchObject([{ name: 'Carla Exemple' }, ALPHA, BRUNO])
+  })
+
+  it.each([
+    ['relue avant d’écrire : la liste affichée ne change pas', true, ['Cabinet Alpha', 'Bruno Exemple']],
+    ['par défaut, comme dans l’écran actuel : la liste affichée porte déjà la fiche refusée', false, ['Carla Exemple', 'Cabinet Alpha', 'Bruno Exemple']],
+  ])('stockage plein, %s', async (_cas, relireAvantEcriture, affiches) => {
+    const { result } = await ouvrir({ relireAvantEcriture })
+    act(() => result.current.ouvrirNouveau())
+    act(() => result.current.setFormulaire((avant) => ({ ...avant, firstName: 'Carla', lastName: 'Exemple' })))
+    remplirLeStockage()
+    act(() => { expect(() => result.current.enregistrer()).toThrow('quota') })
+    expect(result.current.fenetreOuverte).toBe(true)
+    expect(result.current.clients.map((c) => c.name)).toEqual(affiches)
+    expect(enregistrees()).toEqual([ALPHA, BRUNO])
   })
 })
