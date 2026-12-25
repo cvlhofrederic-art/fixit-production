@@ -3,7 +3,7 @@
 //
 // Côté serveur, le pays d'une société BTP est lu sur sa fiche, jamais reçu du navigateur ; la langue de l'écran ne le
 // remplace que si la fiche est illisible (24/12/2026). L'artisan garde sa règle : la langue, sans lecture de plus.
-// La fiche Obra de l'appli d'équipe : tests/api/btp-documents-obra.test.ts. Les agents : tests/api/btp-agent-route.test.ts.
+// La fiche Obra de l'appli d'équipe : tests/api/btp-documents-obra.test.ts. Les agents : tests/api/pays-de-la-fiche-agents.test.ts.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'

@@ -1732,7 +1732,7 @@ function DashboardPage() {
               Ni pour le salarié de terrain (comme la bulle Fixy), ni pour un autre métier. ────── */}
           {(activePage === 'agent_fixy' || activePage === 'agent_max' || activePage === 'agent_lea' || activePage === 'agent_alfredo' || activePage === 'agent_tempo') && orgRole === 'pro_societe' && artisan && !salarieDeTerrain && (
             <FiletSocieteBtp actif titre={isPt ? 'Erro nos agentes IA' : 'Erreur dans les agents IA'} locale={isPt ? 'pt' : 'fr'}>
-              <AgentsIaBtp agent={agentDeLaSection(activePage) ?? 'fixy'} isPt={isPt} artisanId={artisan.id} userId={artisan.user_id || ''} />
+              <AgentsIaBtp agent={agentDeLaSection(activePage) ?? 'fixy'} isPt={isPt} artisanId={artisan.id} userId={artisan.user_id || ''} pays={paysSociete} />
             </FiletSocieteBtp>
           )}
 
