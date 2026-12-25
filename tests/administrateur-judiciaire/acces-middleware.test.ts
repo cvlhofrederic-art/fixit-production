@@ -40,9 +40,30 @@ describe('accès à /administrateur-judiciaire', () => {
     expect(await visiter('/fr/administrateur-judiciaire/')).toMatchObject({ vers: '/fr/syndic/login' })
   })
 
-  it('garde la langue de l’URL dans la redirection', async () => {
-    expect(await visiter('/pt/administrateur-judiciaire/')).toMatchObject({ vers: '/pt/syndic/login' })
+  // Module en France seulement (décision du 28/11/2026) : même adresse que le layout du module, /fr/syndic/login/.
+  it.each(['fr', 'pt', 'en', 'es', 'nl'])('sans session, /%s/ : connexion syndic en français, requête non reprise', async (langue) => {
+    for (const page of ['', 'dossiers/', '?vue=1']) {
+      const reponse = await middleware(new NextRequest(`https://vitfix.io/${langue}/administrateur-judiciaire/${page}`))
+      expect(reponse.status).toBe(307)
+      expect(reponse.headers.get('location')).toBe('https://vitfix.io/fr/syndic/login/')
+    }
   })
+
+  it.each(['fr', 'pt', 'en', 'es', 'nl'])('sans session ni langue dans l’URL (navigateur en « %s ») : langue ajoutée, puis connexion syndic en français', async (langue) => {
+    const reponse = await middleware(new NextRequest('https://vitfix.io/administrateur-judiciaire/', { headers: { 'accept-language': langue } }))
+    const etape = new URL(reponse.headers.get('location') ?? '').pathname
+    expect(etape).toBe(`/${langue}/administrateur-judiciaire/`)
+    expect(await visiter(etape)).toMatchObject({ statut: 307, vers: '/fr/syndic/login' })
+  })
+
+  it.each([['fr', 'fr'], ['pt', 'pt'], ['en', 'pt'], ['es', 'pt'], ['nl', 'pt']])(
+    'inchangé depuis /%s/ : autre rôle → /%s/auth/login, tableau de bord Syndic sans session → connexion syndic de la même langue',
+    async (langue, cible) => {
+      expect(await visiter(`/${langue}/syndic/dashboard/`)).toMatchObject({ statut: 307, vers: `/${cible}/syndic/login` })
+      connecte('artisan')
+      expect(await visiter(`/${langue}/administrateur-judiciaire/`)).toMatchObject({ statut: 307, vers: `/${cible}/auth/login` })
+    },
+  )
 
   it.each(['syndic', 'syndic_gestionnaire', 'syndic_admin'])('laisse passer un compte %s', async (role) => {
     connecte(role)
@@ -84,7 +105,7 @@ describe('X-Robots-Tag sur les redirections de la succursale', () => {
     expect(await visiter('/administrateur-judiciaire/')).toMatchObject({ statut: 302, robots: NOINDEX })
   })
 
-  it.each(['/fr/administrateur-judiciaire/', '/pt/administrateur-judiciaire/', '/fr/administrateur-judiciaire/dossiers/'])(
+  it.each(['/fr/administrateur-judiciaire/', '/pt/administrateur-judiciaire/', '/en/administrateur-judiciaire/', '/fr/administrateur-judiciaire/dossiers/'])(
     'redirection vers la connexion syndic (307) d’un visiteur non connecté : %s',
     async (chemin) => {
       expect(await visiter(chemin)).toMatchObject({ statut: 307, robots: NOINDEX })

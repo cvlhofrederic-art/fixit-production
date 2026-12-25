@@ -191,9 +191,10 @@ async function compteDeLaSessionQr(supabase: ReturnType<typeof clientSupabaseMid
 }
 
 /**
- * Redirection temporaire (307) vers une adresse SANS préfixe de langue (espace d'un cabinet, aiguillage d'un
- * gestionnaire) : requête d'origine vidée, cookies de session rafraîchis recopiés avec leurs options, en-têtes d'un
- * espace privé (OpenNext n'ajoute pas les headers() de next.config.ts aux 3xx du middleware).
+ * Redirection temporaire (307) vers une adresse prise telle quelle, SANS ajout de langue (espace d'un cabinet, aiguillage
+ * d'un gestionnaire, connexion du module judiciaire toujours en français) : requête d'origine vidée, cookies de session
+ * rafraîchis recopiés avec leurs options, en-têtes d'un espace privé (OpenNext n'ajoute pas les headers() de
+ * next.config.ts aux 3xx du middleware).
  */
 /** Tableaux de bord des comptes (chemins sans langue) : un compte « secretariat » y est renvoyé vers le CRM. */
 const TABLEAUX_DE_BORD = ['/client/dashboard', '/pro/dashboard', '/pro/mobile', '/artisan/dashboard', '/syndic/dashboard', '/coproprietaire/dashboard']
@@ -514,9 +515,10 @@ export async function middleware(request: NextRequest) {
   }
 
   // Succursale Administrateur Judiciaire : réservée aux comptes syndic (super_admin déjà servi plus haut).
-  // Non connecté → connexion syndic ; autre rôle → /auth/login, qui renvoie vers son propre espace.
+  // Non connecté → connexion syndic, en français depuis toute langue et sans requête, comme le layout du module (module en
+  // France seulement, décision du 28/11/2026) ; autre rôle → /auth/login, qui renvoie vers son propre espace.
   if (strippedPathname.startsWith('/administrateur-judiciaire')) {
-    if (!user) return localeRedirect('/syndic/login')
+    if (!user) return redirectionSansLangue(request, '/fr/syndic/login/', supabaseResponse)
     if (!isSyndicRole(role)) return localeRedirect('/auth/login')
   }
 
