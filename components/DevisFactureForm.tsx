@@ -1587,8 +1587,8 @@ export default function DevisFactureForm({
     try {
       const { generateDevisPdfV2 } = await import('@/lib/pdf/devis-generator-v2')
       const fresh = await freshArtisanData()
-      // Alerte si assurance expirée
-      if (fresh.freshInsuranceExpiry && new Date(fresh.freshInsuranceExpiry) < new Date()) {
+      // Alerte si assurance expirée ; elle vaut encore le jour même de sa fin (AAAA-MM-JJ, comme today)
+      if (fresh.freshInsuranceExpiry && fresh.freshInsuranceExpiry < today) {
         alert(`⚠️ Votre assurance ${fresh.freshInsuranceName || 'RC Pro'} a expiré le ${new Date(fresh.freshInsuranceExpiry).toLocaleDateString('fr-FR')}.\n\nVous ne pouvez pas générer de document avec une assurance expirée. Renouvelez votre assurance avant de continuer.`)
         setPdfLoading(false)
         return
