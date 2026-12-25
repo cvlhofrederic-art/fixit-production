@@ -6,7 +6,7 @@ import { useThemeVars } from './useThemeVars'
 import ModaleAbsence, { type AbsenceForm } from './agenda/ModaleAbsence'
 import { cleDate, dateDeCle } from '@/lib/agenda/dates'
 import { coordonneesDeLaNote } from '@/lib/coordonnees-client'
-import { mentionTaxe, prestationAuPrixClient } from '@/lib/prix-client'
+import { mentionTaxe, prestationAuPrixClient, recetteHorsTaxe } from '@/lib/prix-client'
 import type { Artisan, Service, Booking } from '@/lib/types'
 
 interface NewRdvForm {
@@ -41,7 +41,6 @@ interface CalendarSectionProps {
   services: Service[]
   pendingBookings: Booking[]
   completedBookings: Booking[]
-  totalRevenue: number
   calendarView: 'day' | 'week' | 'month'
   setCalendarView: (v: 'day' | 'week' | 'month') => void
   selectedDay: string
@@ -80,7 +79,7 @@ interface CalendarSectionProps {
 
 export default function CalendarSection(props: CalendarSectionProps) {
   const {
-    artisan, bookings, services, pendingBookings, completedBookings, totalRevenue,
+    artisan, bookings, services, pendingBookings, completedBookings,
     calendarView, setCalendarView, selectedDay, setSelectedDay,
     showNewRdv, setShowNewRdv, newRdv, setNewRdv,
     showAbsenceModal, setShowAbsenceModal, newAbsence, setNewAbsence,
@@ -110,6 +109,9 @@ export default function CalendarSection(props: CalendarSectionProps) {
   }
 
   const todayBookings = getBookingsForDate(new Date())
+  // « Revenus du mois » : les interventions terminées du mois en cours, pas celles de toutes les années.
+  const moisEnCours = cleDate(new Date()).slice(0, 7)
+  const termineesDuMois = completedBookings.filter(b => b.booking_date?.startsWith(moisEnCours))
   const fillRate = bookings.length > 0
     ? Math.round((bookings.filter(b => b.status === 'confirmed' || b.status === 'completed').length / bookings.length) * 100)
     : 0
@@ -161,9 +163,9 @@ export default function CalendarSection(props: CalendarSectionProps) {
           </div>
           <div className={isV5 ? 'v5-kpi' : 'v22-stat'}>
             <div className={isV5 ? 'v5-kpi-l' : 'v22-stat-label'}>{t('proDash.calendar.revenusMois')}</div>
-            <div className={isV5 ? 'v5-kpi-v' : 'v22-stat-val'}>{formatPrice(totalRevenue)}</div>
+            <div className={isV5 ? 'v5-kpi-v' : 'v22-stat-val'}>{formatPrice(termineesDuMois.reduce((s, b) => s + recetteHorsTaxe(b, artisan), 0))}</div>
             <div className={isV5 ? 'v5-kpi-s' : 'v22-stat-delta'} style={{ color: isV5 ? 'var(--tv-green, #2E7D32)' : tv.green }}>
-              {completedBookings.length} {t('proDash.home.terminees')}
+              {termineesDuMois.length} {t('proDash.home.terminees')}
             </div>
           </div>
           <div className={isV5 ? 'v5-kpi' : 'v22-stat'}>

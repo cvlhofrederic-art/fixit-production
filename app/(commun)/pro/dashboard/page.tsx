@@ -1232,7 +1232,7 @@ function DashboardPage() {
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro na agenda' : "Erreur dans l'agenda"}>
             <CalendarSection
               artisan={artisan!} bookings={bookings} services={services}
-              pendingBookings={pendingBookings} completedBookings={completedBookings} totalRevenue={totalRevenue}
+              pendingBookings={pendingBookings} completedBookings={completedBookings}
               calendarView={calendarView} setCalendarView={setCalendarView}
               selectedDay={selectedDay} setSelectedDay={setSelectedDay}
               showNewRdv={showNewRdv} setShowNewRdv={setShowNewRdv}
