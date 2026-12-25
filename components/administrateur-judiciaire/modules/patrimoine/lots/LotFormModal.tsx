@@ -98,10 +98,13 @@ export function LotFormModal({ lot, lotsDuSyndicat, cleGeneraleExiste, onClose, 
           ))}
         </datalist>
         {cleGeneraleExiste && (
-          <Alert kind="info" icon="info" title={`La clé ${CODE_CLE_GENERALE} n’est pas modifiée`}>
-            La quote-part des parties communes d’un lot et ses tantièmes dans la clé {CODE_CLE_GENERALE} se corrigent séparément ; un écart entre les deux est
-            signalé à l’écran.
-          </Alert>
+          // Même écart qu'entre les champs : l'encadré touchait l'aide « Facultatif. » (décision du 22/12/2026).
+          <div style={{ marginTop: 14 }}>
+            <Alert kind="info" icon="info" title={`La clé ${CODE_CLE_GENERALE} n’est pas modifiée`}>
+              La quote-part des parties communes d’un lot et ses tantièmes dans la clé {CODE_CLE_GENERALE} se corrigent séparément ; un écart entre les deux
+              est signalé à l’écran.
+            </Alert>
+          </div>
         )}
       </ModalBody>
       <ModalFooter>

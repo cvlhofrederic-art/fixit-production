@@ -44,6 +44,13 @@ export function Etats({ etats }: Readonly<{ etats: readonly EtatAffiche[] }>) {
 const STYLE_BOUTONS = { display: 'inline-block', verticalAlign: 'top', margin: -3 } as const
 const STYLE_BOUTON = { margin: 3 } as const
 
+/**
+ * En-têtes dont le plus long mot (« Copropriétaire », « répartition », « descriptif) ») élargit la colonne au-delà de ses
+ * valeurs : marge droite réduite de 22 à 8 px, sur l'en-tête seul. Sans cela, le tableau d'un lot sans copropriétaire
+ * défilait de 11 px dans son cadre à 1 024 px (décision du 22/12/2026).
+ */
+const STYLE_ENTETE_LONG = { paddingRight: 8 } as const
+
 export interface OngletLotsProps {
   lignes: readonly LigneLot[]
   onSaisir: () => void
@@ -58,6 +65,7 @@ export function OngletLots({ lignes, onSaisir, onCorriger, onRattacher }: Readon
       sub="Lots du syndicat, quote-part des parties communes et copropriétaires en place"
       icon="building"
       flush
+      controlesALaLigne
       right={
         <button type="button" className="btn gold sm" onClick={onSaisir}>
           <Icon name="plus" />
@@ -80,6 +88,7 @@ export function OngletLots({ lignes, onSaisir, onCorriger, onRattacher }: Readon
           {
             h: 'Quote-part des parties communes (état descriptif)',
             etiquette: 'Quote-part des parties communes',
+            style: STYLE_ENTETE_LONG,
             // Fiche du téléphone : l'étiquette, longue, écrasait la valeur à côté d'elle (« 320/1 00 ») ; la valeur passe dessous.
             pleineLargeur: true,
             render: (l) => (l.quotePart === QUOTE_PART_A_SAISIR ? l.quotePart : <span className="mono">{l.quotePart}</span>),
@@ -87,10 +96,12 @@ export function OngletLots({ lignes, onSaisir, onCorriger, onRattacher }: Readon
           {
             h: `Clé ${CODE_CLE_GENERALE} (état de répartition des charges)`,
             etiquette: `Clé ${CODE_CLE_GENERALE}`,
+            style: STYLE_ENTETE_LONG,
             render: (l) => (l.cle001 === ABSENT_DE_LA_CLE ? l.cle001 : <span className="mono">{l.cle001 ?? '—'}</span>),
           },
           {
             h: 'Copropriétaire en place et compte',
+            style: STYLE_ENTETE_LONG,
             pleineLargeur: true,
             render: (l) =>
               l.titulaires.length > 0

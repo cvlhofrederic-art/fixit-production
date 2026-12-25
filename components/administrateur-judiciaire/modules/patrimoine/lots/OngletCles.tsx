@@ -27,6 +27,7 @@ export function OngletCles({ lignes, onSaisir, onCorriger }: Readonly<OngletCles
       sub="Tantièmes de charges des lots, par clé (état de répartition des charges)"
       icon="key"
       flush
+      controlesALaLigne
       right={
         <button type="button" className="btn gold sm" onClick={onSaisir}>
           <Icon name="plus" />
