@@ -3,6 +3,7 @@ import './fuseau-paris'
 import 'fake-indexeddb/auto'
 import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { retirerLeFocusDesBoutonsGrises } from './focus-bouton-grise'
 import {
   chargerModules,
   cliquerEtAttendre,
@@ -41,10 +42,28 @@ afterEach(() => cleanup())
 
 const MESSAGE_VERROU =
   'Clé utilisée par un appel écrit : ses lots et leurs tantièmes ne se corrigent plus ici. Pour une nouvelle répartition (décision d’assemblée ou de justice), créer une nouvelle clé et l’utiliser aux appels suivants. Ce n’est pas un avis juridique.'
+const REFUS_LOT_TENU = 'Ce lot a déjà un copropriétaire en place à cette date : indivision, démembrement et vente ne se saisissent pas encore ici.'
+const REFUS_DATE = 'Date d’entrée postérieure à ce jour (18/12/2026) : un copropriétaire à venir ne se rattache pas encore ici. Vérifier la date saisie.'
 const PHRASE_GRILLE = 'Tantièmes de chaque lot dans la clé. Un lot laissé vide n’est pas dans la clé.'
 
 /** Classes d'un indicateur : sa couleur (accent-gold, accent-amber, accent-rust, accent-sage). */
 const classesDuKpi = (libelle: string): string[] => [...(screen.getByText(libelle, { selector: '.kpi .lbl' }).closest('.kpi')?.classList ?? [])]
+
+/** Ancienne fiche copropriétaire du lot 3, pas encore reprise. */
+const fiche = () =>
+  m().ajDb.coproprietaires.add({
+    id: 'F3',
+    lotId: 'L3',
+    nom: 'Personne 3',
+    tantiemes: '200/1000',
+    tel: '',
+    mail: '',
+    solde: 0,
+    createdAt: '2026-12-02T09:00:00.000Z',
+    updatedAt: '2026-12-02T09:00:00.000Z',
+    createdBy: null,
+    updatedBy: null,
+  } as never)
 
 /** Valeur écrite en lecture (texte, pas de champ) sous un libellé de la fenêtre du dessus. */
 const valeurLue = (libelle: string): string | null | undefined => dialogue().getByText(libelle, { selector: 'div' }).nextElementSibling?.textContent
@@ -409,25 +428,50 @@ describe('rattacher un copropriétaire', () => {
     expect(liste().map(texteDe)).toEqual(['Choisir…', 'Personne 2'])
   })
 
-  it('date d’entrée postérieure au jour : refus affiché, rien d’écrit ; la fenêtre dit que le rattachement ne se corrige pas à l’écran', async () => {
+  it('date d’entrée postérieure au jour : refus dit dès la saisie, sans annonce de compte ni clic possible ; la fenêtre dit que le rattachement ne se corrige pas à l’écran', async () => {
     await installerBase({ titulaires: ['1', '2'] })
+    await personne('3')
     await rendreEcran()
     const avant = await compter()
     await cliquerEtAttendre('Rattacher un copropriétaire au lot 3', document.body)
     await patienter()
     expect(await dialogue().findByText('Un rattachement ne se corrige ni ne s’annule encore à l’écran : vérifier la personne et la date avant d’enregistrer.')).toBeTruthy()
     expect((dialogue().getByLabelText(/^Date d’entrée/) as HTMLInputElement).max).toBe('2026-12-18')
+    const ANNONCE = 'Un compte copropriétaire sera créé dans ce syndicat, série 00003.'
+    const rattacher = () => dialogue().getByRole('button', { name: 'Rattacher' }) as HTMLButtonElement
+    fireEvent.change(dialogue().getByLabelText(/^Personne enregistrée/), { target: { value: 'i3' } })
+    await patienter()
+    expect(dialogue().getByText(ANNONCE)).toBeTruthy()
+    expect(rattacher().disabled).toBe(false)
+    // Dite sous le champ, sans clic : ni annonce contredite, ni bouton qui redirait le même refus (décision du 22/12/2026).
+    saisir(/^Date d’entrée/, '2062-12-18')
+    expect(dialogue().getByRole('alert').textContent?.replaceAll('\u00A0', ' ')).toBe(REFUS_DATE)
+    expect(dialogue().getByLabelText(/^Date d’entrée/).getAttribute('aria-invalid')).toBe('true')
+    expect(dialogue().queryByText(ANNONCE)).toBeNull()
+    expect(rattacher().disabled).toBe(true)
     fireEvent.change(dialogue().getByLabelText(/^Personne enregistrée/), { target: { value: 'i1' } })
     await patienter()
-    saisir(/^Date d’entrée/, '2062-12-18')
-    await cliquerEtAttendre('Rattacher')
-    expect(dernierToast()).toMatchObject({
-      kind: 'warn',
-      title: 'Rattachement impossible',
-      desc: 'Date d’entrée postérieure à ce jour (18/12/2026) : un copropriétaire à venir ne se rattache pas encore ici. Vérifier la date saisie.',
-    })
-    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(dialogue().queryByText(/Cette personne tient déjà le compte/)).toBeNull()
+    // Le jour même : plus de refus, l'annonce revient, le bouton aussi.
+    saisir(/^Date d’entrée/, '2026-12-18')
+    expect(dialogue().queryByRole('alert')).toBeNull()
+    expect(dialogue().getByText(/Cette personne tient déjà le compte 00001/)).toBeTruthy()
+    expect(rattacher().disabled).toBe(false)
+    expect(toasts()).toEqual([])
     expect(await compter()).toEqual(avant)
+  })
+
+  it('refus déjà affiché (ancienne fiche non reprise) : « Rattacher » désactivé', async () => {
+    await installerBase({ titulaires: ['1', '2'] })
+    await fiche()
+    await rendreEcran()
+    await cliquerEtAttendre('Rattacher un copropriétaire au lot 3', document.body)
+    await patienter()
+    saisir(/^Date d’entrée/, '2026-12-01')
+    fireEvent.change(dialogue().getByLabelText(/^Personne enregistrée/), { target: { value: 'i1' } })
+    await patienter()
+    expect(dialogue().getByText(/^Une ancienne fiche de ce lot n’est pas encore reprise/)).toBeTruthy()
+    expect((dialogue().getByRole('button', { name: 'Rattacher' }) as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('sans date d’entrée : refus affiché, rien d’écrit', async () => {
@@ -441,14 +485,22 @@ describe('rattacher un copropriétaire', () => {
     await cliquerEtAttendre('Rattacher')
     expect(dernierToast()).toMatchObject({ kind: 'warn', title: 'Rattachement impossible', desc: 'Date d’entrée attendue.' })
     expect(screen.getByRole('dialog')).toBeTruthy()
+    // Ce refus-là n'est pas affiché dans la fenêtre : le bouton reste actif, la date se saisit.
+    expect((dialogue().getByRole('button', { name: 'Rattacher' }) as HTMLButtonElement).disabled).toBe(false)
     expect(await compter()).toEqual(avant)
   })
 
-  it('lot qui a pris un copropriétaire entre-temps : refus affiché, rien d’écrit', async () => {
+  it('lot qui a pris un copropriétaire entre-temps : refus affiché, rien d’écrit ; l’écran et la fenêtre relisent la base', async () => {
     await installerBase({ titulaires: ['1', '2'] })
+    await personne('3')
     await rendreEcran()
     await cliquerEtAttendre('Rattacher un copropriétaire au lot 3', document.body)
     await patienter()
+    fireEvent.change(dialogue().getByLabelText(/^Personne enregistrée/), { target: { value: 'i3' } })
+    await patienter()
+    saisir(/^Date d’entrée/, '2026-12-01')
+    expect(dialogue().getByText(/^Un compte copropriétaire sera créé/)).toBeTruthy()
+    expect(kpi('Lots sans copropriétaire')).toBe('1')
     // Un autre onglet rattache le lot pendant que la fenêtre est ouverte.
     await act(async () => {
       await m().repos.repoPositions.create(
@@ -457,13 +509,28 @@ describe('rattacher un copropriétaire', () => {
       )
     })
     const avant = await compter()
-    fireEvent.change(dialogue().getByLabelText(/^Personne enregistrée/), { target: { value: 'i1' } })
-    await patienter()
-    saisir(/^Date d’entrée/, '2026-12-01')
-    await cliquerEtAttendre('Rattacher')
+    const grise = retirerLeFocusDesBoutonsGrises()
+    try {
+      await cliquerEtAttendre('Rattacher')
+    } finally {
+      grise.arreter()
+    }
+    // Un seul message : celui du refus, que la relecture ne remplace pas.
+    expect(toasts()).toHaveLength(1)
     expect(dernierToast()).toMatchObject({ kind: 'warn', title: 'Rattachement impossible' })
-    expect(String(dernierToast()?.desc)).toContain('Ce lot a déjà un copropriétaire en place à cette date')
+    expect(String(dernierToast()?.desc).replaceAll('\u00A0', ' ')).toBe(REFUS_LOT_TENU)
     expect(await compter()).toEqual(avant)
+    // La fenêtre reste ouverte, dit le refus et n'annonce plus de compte ; derrière, le lot montre son copropriétaire
+    // (décision du 22/12/2026).
+    expect(dialogue().queryByText(/^Un compte copropriétaire sera créé/)).toBeNull()
+    expect(dialogue().getByText(REFUS_LOT_TENU)).toBeTruthy()
+    const rattacher = dialogue().getByRole('button', { name: 'Rattacher' }) as HTMLButtonElement
+    expect(rattacher.disabled).toBe(true)
+    expect(texteDe(lignesDuTableau('Lots')[2])).toContain('Personne 2 — Copropriétaire 1/1')
+    expect(kpi('Lots sans copropriétaire')).toBe('0')
+    // Le bouton se grise en ayant le focus : Chrome le laisserait tomber sur la page derrière.
+    expect(grise.retraits()).toBeGreaterThan(0)
+    expect(document.activeElement).toBe(dialogue().getByRole('button', { name: 'Annuler' }))
   })
 
   it('aucune personne enregistrée : la fenêtre renvoie à la reprise', async () => {
@@ -477,21 +544,6 @@ describe('rattacher un copropriétaire', () => {
 })
 
 describe('bandeau de reprise des fiches', () => {
-  const fiche = () =>
-    m().ajDb.coproprietaires.add({
-      id: 'F3',
-      lotId: 'L3',
-      nom: 'Personne 3',
-      tantiemes: '200/1000',
-      tel: '',
-      mail: '',
-      solde: 0,
-      createdAt: '2026-12-02T09:00:00.000Z',
-      updatedAt: '2026-12-02T09:00:00.000Z',
-      createdBy: null,
-      updatedBy: null,
-    } as never)
-
   it('même texte que sur l’écran « Appels de fonds » ; le clic reprend les fiches et l’écran est relu', async () => {
     await installerBase({ titulaires: ['1', '2'] })
     await fiche()

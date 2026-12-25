@@ -10,7 +10,7 @@ import {
   type Identite,
   type Position,
 } from '@/lib/administrateur-judiciaire/domain/identites-positions'
-import { planifierRattachement, type EntreeRattachement } from '@/lib/administrateur-judiciaire/domain/rattachement-lot'
+import { planifierRattachement, refusDateAVenir, type EntreeRattachement } from '@/lib/administrateur-judiciaire/domain/rattachement-lot'
 import { avisDAppel, type CleRepartition } from '@/lib/administrateur-judiciaire/domain/repartition-appels'
 import type { LotLu } from '@/lib/administrateur-judiciaire/domain/saisie-lots'
 
@@ -133,6 +133,9 @@ describe('planifierRattachement', () => {
       const message = 'Date d’entrée postérieure à ce jour (19/12/2026) : un copropriétaire à venir ne se rattache pas encore ici. Vérifier la date saisie.'
       expect(() => planifierRattachement(entree({ aujourdhui: '2026-12-19', dateEntree: '2062-12-19' }))).toThrow(message)
       expect(() => planifierRattachement(entree({ aujourdhui: '2026-12-19', dateEntree: '2026-12-20' }))).toThrow(message)
+      // Même texte pour la fenêtre, qui le dit dès la saisie (décision du 22/12/2026) ; rien pour ce jour, avant, ou sans date.
+      expect(refusDateAVenir('2026-12-20', '2026-12-19')).toBe(message)
+      expect(['2026-12-19', '2026-12-18', ''].map((date) => refusDateAVenir(date, '2026-12-19'))).toEqual([null, null, null])
       // Le jour même est accepté : la position est en place ce jour.
       const plan = planifierRattachement(entree({ aujourdhui: '2026-12-19', dateEntree: '2026-12-19' }))
       expect(positionsEnPlace([plan.position], 'L3', '2026-12-19')).toHaveLength(1)

@@ -140,8 +140,8 @@ function LotsDuSyndicat({ copro }: Readonly<{ copro: CoproprieteVue }>) {
         return { title: 'Clé enregistrée', desc: `Clé ${cle.code} « ${cle.libelle} » : ${pluriel(cle.lots.length, 'lot')}, ${formatNombre(cle.totalTantiemes)} tantièmes.` }
       }),
     )
-  const rattacher = (numero: string, saisie: SaisieRattachement, nom: string) =>
-    fermerSiReussi(
+  const rattacher = async (numero: string, saisie: SaisieRattachement, nom: string) => {
+    const reussi = await fermerSiReussi(
       lancer('Rattachement impossible', async () => {
         const { compte, compteCree } = await rattacherCoproprietaire(copro.id, saisie, { aujourdhui: AUJOURDHUI_ISO })
         return {
@@ -150,6 +150,10 @@ function LotsDuSyndicat({ copro }: Readonly<{ copro: CoproprieteVue }>) {
         }
       }),
     )
+    // Refus possible pour ce qu'un autre onglet a écrit depuis la lecture : l'écran relit et le montre (décision du 22/12/2026).
+    if (!reussi) lus.relire()
+    return reussi
+  }
 
   const lotDe = (id: string | null) => donnees?.lots.find((l) => l.id === id) ?? null
   const cleDe = (id: string | null) => donnees?.cles.find((c) => c.id === id) ?? null

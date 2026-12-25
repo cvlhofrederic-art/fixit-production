@@ -64,6 +64,16 @@ export interface PlanRattachement {
 export const MESSAGE_FICHE_NON_REPRISE =
   'Une ancienne fiche de ce lot n’est pas encore reprise : reprendre les fiches d’abord (la reprise créerait un second compte pour ce lot).'
 
+/** Refus d'un lot qui a déjà un copropriétaire à la date d'entrée. */
+export const MESSAGE_LOT_DEJA_TENU =
+  'Ce lot a déjà un copropriétaire en place à cette date : indivision, démembrement et vente ne se saisissent pas encore ici.'
+
+/** Refus d'une date d'entrée postérieure au jour, que la fenêtre dit dès la saisie ; null : pas de refus à ce titre. */
+export const refusDateAVenir = (dateEntree: string, aujourdhui: string): string | null =>
+  dateEntree > aujourdhui
+    ? `Date d’entrée postérieure à ce jour (${dateIsoVersFr(aujourdhui)}) : un copropriétaire à venir ne se rattache pas encore ici. Vérifier la date saisie.`
+    : null
+
 const SERIE_ILLISIBLE = 'Série illisible sur un compte copropriétaire du syndicat : à corriger avant de rattacher un copropriétaire.'
 const SERIE_EPUISEE = 'Plus de numéro de série libre pour un compte de ce syndicat.'
 
@@ -104,12 +114,9 @@ export function serieDuCompteACreer(seriesPrises: ReadonlySet<string> | 'illisib
 export function planifierRattachement(entree: EntreeRattachement): PlanRattachement {
   const { lot, identite, dateEntree } = entree
   if (!estDateIsoValide(dateEntree)) throw new Error('Date d’entrée attendue.')
-  if (dateEntree > entree.aujourdhui)
-    throw new Error(
-      `Date d’entrée postérieure à ce jour (${dateIsoVersFr(entree.aujourdhui)}) : un copropriétaire à venir ne se rattache pas encore ici. Vérifier la date saisie.`,
-    )
-  if (entree.positions.some((p) => tientLeLot(p, lot.id, dateEntree)))
-    throw new Error('Ce lot a déjà un copropriétaire en place à cette date : indivision, démembrement et vente ne se saisissent pas encore ici.')
+  const refusDate = refusDateAVenir(dateEntree, entree.aujourdhui)
+  if (refusDate) throw new Error(refusDate)
+  if (entree.positions.some((p) => tientLeLot(p, lot.id, dateEntree))) throw new Error(MESSAGE_LOT_DEJA_TENU)
   if (entree.fichesNonReprises > 0) throw new Error(MESSAGE_FICHE_NON_REPRISE)
   const clesDuLot = new Set(entree.cles.filter((c) => c.lots.some((l) => l.lotId === lot.id)).map((c) => c.id))
   const ecrites = entree.echeances

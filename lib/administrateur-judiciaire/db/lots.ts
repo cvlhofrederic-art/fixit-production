@@ -14,9 +14,11 @@ import {
   type Lot,
   type PositionEnregistree,
 } from '@/lib/administrateur-judiciaire/db/schema'
+import { estQualiteCopropriete } from '@/lib/administrateur-judiciaire/domain/identites-positions'
 import { idsMigration, seriesDesComptes, seriesDuJournal } from '@/lib/administrateur-judiciaire/domain/migration-d2'
 import {
   MESSAGE_FICHE_NON_REPRISE,
+  MESSAGE_LOT_DEJA_TENU,
   compteDejaTenu,
   planifierRattachement,
   serieDuCompteACreer,
@@ -217,11 +219,13 @@ export interface CompteDuRattachement {
 
 /**
  * Ce que le rattachement ferait du compte, sans rien écrire (la fenêtre l'annonce avant l'enregistrement). Refus, comme
- * à l'écriture : ancienne fiche du lot non reprise ; série illisible ou épuisée quand un compte est à créer.
+ * à l'écriture : lot qui a un copropriétaire sans date de sortie (entré depuis un autre onglet, décision du 22/12/2026) ;
+ * ancienne fiche du lot non reprise ; série illisible ou épuisée quand un compte est à créer.
  */
 export function lireCompteDuRattachement(coproprieteId: string, lotId: string, identiteId: string): Promise<CompteDuRattachement> {
   return ajDb.transaction('r', tablesDuRattachement(), async () => {
     const lu = await lireRattachement(coproprieteId, lotId, identiteId)
+    if (lu.positions.some((p) => p.lotId === lotId && estQualiteCopropriete(p.qualite) && p.dateSortie === null)) throw new Error(MESSAGE_LOT_DEJA_TENU)
     if (lu.fichesNonReprises > 0) throw new Error(MESSAGE_FICHE_NON_REPRISE)
     const tenu = compteDejaTenu(identiteId, lotId, lu.positions, lu.comptes)
     const existant = tenu ? (lu.comptes.find((c) => c.id === tenu.id) ?? null) : null
