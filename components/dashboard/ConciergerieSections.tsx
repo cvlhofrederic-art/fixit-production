@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
 import type { Artisan } from '@/lib/types'
+import { cleDate } from '@/lib/agenda/dates'
 
 interface ProprieteRecord {
   id: string
@@ -533,8 +534,8 @@ export function CheckinOutSection({ userId }: { userId: string }) {
     try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]') } catch { return [] }
   })
   const [showForm, setShowForm] = useState(false)
-  const [filterDate, setFilterDate] = useState(new Date().toISOString().split('T')[0])
-  const [form, setForm] = useState<Omit<Passage, 'id'>>({ type: 'checkin', logement: '', client: '', date: new Date().toISOString().split('T')[0], heure: '15:00', statut: 'planifié', codeAcces: '', notes: '', etat: [] })
+  const [filterDate, setFilterDate] = useState(cleDate(new Date()))
+  const [form, setForm] = useState<Omit<Passage, 'id'>>({ type: 'checkin', logement: '', client: '', date: cleDate(new Date()), heure: '15:00', statut: 'planifié', codeAcces: '', notes: '', etat: [] })
 
   const save = (data: Passage[]) => { setPassages(data); localStorage.setItem(STORAGE_KEY, JSON.stringify(data)) }
   const addPassage = () => { save([...passages, { ...form, id: Date.now().toString() }]); setShowForm(false) }
@@ -542,7 +543,7 @@ export function CheckinOutSection({ userId }: { userId: string }) {
   const toggleCheck = (pid: string, item: string) => save(passages.map(p => p.id === pid ? { ...p, etat: p.etat.includes(item) ? p.etat.filter(e => e !== item) : [...p.etat, item] } : p))
 
   const filtered = passages.filter(p => !filterDate || p.date === filterDate)
-  const today = new Date().toISOString().split('T')[0]
+  const today = cleDate(new Date())
   const etatItems = ['Ménage OK', 'Clés remises', 'Inventaire fait', 'Caution encaissée', 'Livret remis', 'Photos état']
   const etatLabels: Record<string, string> = { 'Ménage OK': t('proDash.conciergerie.checkinOut.menageOK'), 'Clés remises': t('proDash.conciergerie.checkinOut.clesRemises'), 'Inventaire fait': t('proDash.conciergerie.checkinOut.inventaireFait'), 'Caution encaissée': t('proDash.conciergerie.checkinOut.cautionEncaissee'), 'Livret remis': t('proDash.conciergerie.checkinOut.livretRemis'), 'Photos état': t('proDash.conciergerie.checkinOut.photosEtat') }
   const statutLabels: Record<string, string> = { 'planifié': t('proDash.conciergerie.checkinOut.planifie'), 'effectué': t('proDash.conciergerie.checkinOut.effectue'), 'annulé': t('proDash.conciergerie.checkinOut.annule') }
@@ -711,8 +712,8 @@ export function PlanningMenageSection({ userId }: { userId: string }) {
     try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]') } catch { return [] }
   })
   const [showForm, setShowForm] = useState(false)
-  const [filterDate, setFilterDate] = useState(new Date().toISOString().split('T')[0])
-  const [form, setForm] = useState<Omit<TacheMenage, 'id' | 'checklist'>>({ logement: '', date: new Date().toISOString().split('T')[0], heure: '11:00', prestataire: '', statut: 'à_faire', type: 'départ', notes: '' })
+  const [filterDate, setFilterDate] = useState(cleDate(new Date()))
+  const [form, setForm] = useState<Omit<TacheMenage, 'id' | 'checklist'>>({ logement: '', date: cleDate(new Date()), heure: '11:00', prestataire: '', statut: 'à_faire', type: 'départ', notes: '' })
 
   const save = (data: TacheMenage[]) => { setTaches(data); localStorage.setItem(STORAGE_KEY, JSON.stringify(data)) }
   const addTache = () => { save([...taches, { ...form, id: Date.now().toString(), checklist: [] }]); setShowForm(false) }
@@ -804,7 +805,7 @@ export function RevPARSection({ userId }: { userId: string }) {
     try { return JSON.parse(localStorage.getItem(STORAGE_KEY_CHANNEL) || '[]') } catch { return [] }
   })
   const [filterLogement, setFilterLogement] = useState('')
-  const [filterMois, setFilterMois] = useState(new Date().toISOString().slice(0, 7))
+  const [filterMois, setFilterMois] = useState(cleDate(new Date()).slice(0, 7))
 
   const logements = [...new Set(reservations.map((r: ConciergerieReservation) => r.logement).filter(Boolean))]
   const resaFiltered = reservations.filter((r: ConciergerieReservation) => {

@@ -99,7 +99,9 @@ export function CanalDemandes({
     try {
       await envoyerMessageSignalement(token, selected.id, texte)
       setBrouillon('')
-      push({ kind: 'success', title: d.envoye, desc: d.envoyeDesc })
+      push(selected.origine === 'public'
+        ? { kind: 'success', title: d.sansCompte.enregistree, desc: d.sansCompte.prevenir }
+        : { kind: 'success', title: d.envoye, desc: d.envoyeDesc })
       onRafraichir()
     } catch {
       push({ kind: 'error', title: d.erreurEnvoi, desc: t.validation.toasts.reessayer })
@@ -194,7 +196,7 @@ export function CanalDemandes({
             </div>
 
             <footer className="canal-chat-footer">
-              <p style={{ margin: '0 0 8px', fontSize: 11.5, color: 'var(--v54-navy-300)' }}>{d.visibleDemandeur}</p>
+              <p style={{ margin: '0 0 8px', fontSize: 11.5, color: 'var(--v54-navy-300)' }}>{selected.origine === 'public' ? d.sansCompte.mention : d.visibleDemandeur}</p>
               <form className="canal-chat-input-row" onSubmit={(e) => { e.preventDefault(); void repondre() }}>
                 <input type="text" className="canal-chat-input" placeholder={d.repondreA(selected.demandeurNom)} value={brouillon} onChange={(e) => setBrouillon(e.target.value)} aria-label={t.messageAria} />
                 <button type="submit" className={clsx('canal-chat-send', btnCss.btn, btnCss.primary)} disabled={!brouillon.trim() || envoi} aria-label={t.envoyerAria}><Icon name="arrow" /></button>

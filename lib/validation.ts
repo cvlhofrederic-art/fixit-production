@@ -34,8 +34,9 @@ export const createBookingSchema = z.object({
   duration_minutes: z.number().int().min(15).max(480).default(60),
   address: z.string().max(500).optional(),
   notes: z.string().max(2000).optional(),
-  price_ht: z.number().min(0).max(100000).optional(),
-  price_ttc: z.number().min(0).max(100000).optional(),
+  // Estimation calculée par la fiche : une grande surface dépasse vite 100 000 €.
+  price_ht: z.number().min(0).max(10_000_000).optional(),
+  price_ttc: z.number().min(0).max(10_000_000).optional(),
   status: z.enum(['pending', 'confirmed', 'cancelled', 'completed']).default('pending'),
 })
 
@@ -76,6 +77,8 @@ export const availabilityToggleSchema = z.object({
   is_available: z.boolean().optional(),
   start_time: z.string().regex(/^\d{2}:\d{2}$/, 'Heure de début invalide (HH:MM)').optional(),
   end_time: z.string().regex(/^\d{2}:\d{2}$/, 'Heure de fin invalide (HH:MM)').optional(),
+  // Créneau par défaut : à créer seulement si le pro n'en a pas pour ce jour, jamais par-dessus le sien
+  si_absent: z.boolean().optional(),
 })
 
 export const availabilityUpdateSchema = z.object({
@@ -380,8 +383,8 @@ export const coproSignalementSchema = z.object({
   role: z.enum(['coproprio', 'locataire', 'technicien']).optional(),
   demandeurEmail: strictEmail.optional(),
   email: strictEmail.optional(),
-  demandeurTelephone: z.string().max(20).optional(),
-  telephone: z.string().max(20).optional(),
+  demandeurTelephone: z.string().max(30).optional(),
+  telephone: z.string().max(30).optional(),
   typeIntervention: z.string().max(100).optional(),
   type: z.string().max(100).optional(),
   priorite: z.enum(['urgente', 'normale', 'planifiee']).optional(),

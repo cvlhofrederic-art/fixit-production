@@ -78,19 +78,27 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Check if row exists pour ce (artisan, day_of_week, slot_type)
-    const { data: existing } = await supabaseAdmin
+    // Plages déjà en base pour ce (artisan, day_of_week, slot_type). Un jour peut en porter deux : lu comme une ligne
+    // unique, il passait pour absent, et chaque clic ajoutait une plage au lieu de changer les siennes.
+    const { data: existantes, error: erreurLecture } = await supabaseAdmin
       .from('availability')
-      .select('id, artisan_id, day_of_week, is_available, start_time, end_time, slot_type')
+      .select('id, is_available')
       .eq('artisan_id', artisan_id)
       .eq('day_of_week', day_of_week)
       .eq('slot_type', slot_type)
-      .maybeSingle()
 
-    if (existing) {
+    if (erreurLecture) {
+      logger.error('Error reading availability:', erreurLecture)
+      return NextResponse.json({ error: 'Failed to read availability' }, { status: 500 })
+    }
+
+    // Créneau par défaut demandé par l'écran : le pro en a déjà un ce jour-là, il reste tel quel.
+    if (existantes.length > 0 && v.data.si_absent) return NextResponse.json({ data: existantes[0], action: 'kept' })
+
+    if (existantes.length > 0) {
       // Si is_available fourni → idempotent (état explicite). Sinon → toggle (rétrocompat).
       const updates: Record<string, unknown> = {
-        is_available: typeof is_available === 'boolean' ? is_available : !existing.is_available,
+        is_available: typeof is_available === 'boolean' ? is_available : !existantes.some((plage) => plage.is_available),
       }
       if (start_time) updates.start_time = start_time
       if (end_time) updates.end_time = end_time
@@ -98,15 +106,14 @@ export async function POST(request: NextRequest) {
       const { data, error } = await supabaseAdmin
         .from('availability')
         .update(updates)
-        .eq('id', existing.id)
+        .in('id', existantes.map((plage) => plage.id))
         .select()
-        .single()
 
       if (error) {
         logger.error('Error updating availability:', error)
         return NextResponse.json({ error: 'Failed to update availability' }, { status: 500 })
       }
-      return NextResponse.json({ data, action: typeof is_available === 'boolean' ? 'set' : 'toggled' })
+      return NextResponse.json({ data: data?.[0], action: typeof is_available === 'boolean' ? 'set' : 'toggled' })
     } else {
       // Insert new row — utiliser is_available fourni si présent, sinon true par défaut
       const { data, error } = await supabaseAdmin

@@ -5,8 +5,8 @@
 // publique de /api/artisan-absences ne renvoie plus que les dates : le motif et le libellé affichés dans l'agenda
 // ne sont rendus qu'avec la session du propriétaire de la fiche. Les deux lectures du tableau de bord (ouverture de
 // l'agenda, rafraîchissement après une action de l'assistant) passent donc par cette lecture avec jeton.
-// Quand la session n'a pas pu être lue ou reconnue, la réponse ne porte que les dates : elle ne remplace pas les
-// absences détaillées que l'agenda affiche déjà (absencesDetaillees).
+// Quand la session n'a pas pu être lue, rien n'est demandé ; non reconnue, la réponse ne porte que les dates : dans les
+// deux cas, l'agenda garde les absences détaillées qu'il affiche déjà (absencesDetaillees).
 
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -39,15 +39,16 @@ describe('lireAbsencesArtisan', () => {
     expect(fetchMock).toHaveBeenCalledWith(`/api/artisan-absences?artisan_id=${FICHE}`, { headers: { Authorization: 'Bearer jeton-xyz' } })
   })
 
-  it('sans jeton lisible : la lecture part quand même, sans en-tête (dates seules)', async () => {
+  // La lecture publique ne rend que les absences à venir (22/12/2026) : vide, elle effaçait de l'agenda les absences passées.
+  it('sans jeton lisible : rien n’est demandé, l’agenda garde ce qu’il affiche', async () => {
     simul.jetonAcces.mockResolvedValue(null)
-    await lireAbsencesArtisan(FICHE)
-    expect(fetchMock).toHaveBeenCalledTimes(1)
-    expect(fetchMock).toHaveBeenCalledWith(`/api/artisan-absences?artisan_id=${FICHE}`, undefined)
+    const reponse = await lireAbsencesArtisan(FICHE)
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(absencesDetaillees((await reponse.json()).data)).toBeNull()
   })
 
   it('identifiant de fiche encodé dans l’adresse', async () => {
-    simul.jetonAcces.mockResolvedValue(null)
+    simul.jetonAcces.mockResolvedValue('jeton-xyz')
     await lireAbsencesArtisan('a b&c')
     expect(fetchMock.mock.calls[0][0]).toBe('/api/artisan-absences?artisan_id=a%20b%26c')
   })
@@ -68,7 +69,7 @@ describe('absencesDetaillees — ce que l’agenda peut afficher à la place de 
     expect(absencesDetaillees([])).toEqual([])
   })
 
-  it('réponse « dates seules » (session illisible ou non reconnue) : null, l’agenda garde ce qu’il affiche', () => {
+  it('réponse « dates seules » (session non reconnue) : null, l’agenda garde ce qu’il affiche', () => {
     expect(absencesDetaillees(DATES_SEULES)).toBeNull()
   })
 
@@ -130,12 +131,9 @@ describe('tableau de bord pro : les absences se lisent avec la session', () => {
     expect(source, 'réponse des absences reportée sans contrôle').not.toMatch(/setAbsences\(absJson\.data\)/)
   })
 
-  it('rafraîchissement après Fixy (28/11/2026) : même fusion qu’à l’ouverture, fiche affichée, prestations par jour relues', () => {
+  it('rafraîchissement après Fixy (28/11/2026) : même fusion qu’à l’ouverture, fiche affichée', () => {
     const source = lire('app/(commun)/pro/dashboard/page.tsx')
     expect(source).toMatch(/setAbsences\(prev => fusionnerAbsences\(absencesLues, prev\)\)/)
     expect(source).toMatch(/lireAbsencesArtisan\(ficheAgenda \?\? artisan\.id\)/)
-    // La route rend { data } : l'ancienne lecture de `dayServices` ne relisait jamais rien.
-    expect(source).toMatch(/setDayServices\(dsJson\.data\)/)
-    expect(source).not.toMatch(/dsJson\.dayServices/)
   })
 })

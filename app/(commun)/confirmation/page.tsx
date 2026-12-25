@@ -7,8 +7,9 @@ import Link from 'next/link'
 import { toast } from 'sonner'
 import { supabase } from '@/lib/supabase'
 import { SELECT_CONFIRMATION_PUBLIQUE } from '@/lib/fiche-publique'
+import { montantLisible } from '@/lib/utils'
 import { subscribeWithReconnect } from '@/lib/realtime-reconnect'
-import { Star, Check, Home, Send, MessageSquare } from 'lucide-react'
+import { Star, Check, X, Home, Send, MessageSquare } from 'lucide-react'
 import { useTranslation } from '@/lib/i18n/context'
 
 function getArtisanInitials(name: string): string {
@@ -84,8 +85,10 @@ function ConfirmationContent() {
 
     // Fetch booking via API route (auth requise)
     try {
+      // no-store : la route laisse resservir une ancienne réponse, l'attente restait affichée après l'accord du pro.
       const res = await fetch(`/api/booking-detail?id=${bookingId}`, {
         headers: authHeaders,
+        cache: 'no-store',
       })
       const json = await res.json()
 
@@ -229,6 +232,13 @@ function ConfirmationContent() {
     )
   }
 
+  const enAttente = booking.status === 'pending'
+  // Refusée par le professionnel ou annulée par le client : ni confirmée, ni rappel à venir.
+  const annulee = booking.status === 'cancelled'
+  const titres: Record<string, string> = { pending: 'confirmation.pending.title', cancelled: 'confirmation.cancelled.title' }
+  // Délai donné au professionnel dans sa notification : annoncé s'il finit avant le rendez-vous.
+  const finDuDelai = new Date(booking.created_at).getTime() + 48 * 3_600_000
+  const delaiAnnonce = enAttente && finDuDelai < new Date(`${booking.booking_date}T${booking.booking_time}`).getTime()
   const initials = artisan ? getArtisanInitials(artisan.company_name || '') : '?'
   const duration = booking.duration_minutes || 60
   const startTime = formatTime(booking.booking_time)
@@ -241,15 +251,17 @@ function ConfirmationContent() {
         <div className="bg-white rounded-2xl shadow-[0_4px_30px_rgba(0,0,0,0.08)] border-[1.5px] border-[#EFEFEF] overflow-hidden">
           {/* Success header */}
           <div className="pt-10 pb-6 text-center">
-            <div className="w-20 h-20 bg-green-500 rounded-full flex items-center justify-center mx-auto mb-5">
-              <Check className="w-10 h-10 text-white" strokeWidth={3} />
+            <div className={`w-20 h-20 ${annulee ? 'bg-gray-400' : 'bg-green-500'} rounded-full flex items-center justify-center mx-auto mb-5`}>
+              {annulee ? <X className="w-10 h-10 text-white" strokeWidth={3} /> : <Check className="w-10 h-10 text-white" strokeWidth={3} />}
             </div>
             <h1 className="font-display text-2xl md:text-3xl font-black text-dark mb-1 tracking-[-0.03em]">
-              {t('confirmation.success.title')}
+              {t(titres[booking.status] ?? 'confirmation.success.title')}
             </h1>
-            <p className="text-text-muted text-sm">
-              {t('confirmation.success.subtitle')}
-            </p>
+            {!annulee && (
+              <p className="text-text-muted text-sm">
+                {t('confirmation.success.subtitle')}
+              </p>
+            )}
           </div>
 
           {/* Artisan card */}
@@ -333,10 +345,10 @@ function ConfirmationContent() {
                     </span>
                     <span className="font-bold text-yellow text-sm">
                       {booking.price_ht === booking.price_ttc
-                        ? `${Number(booking.price_ttc).toLocaleString(dateFmtLocale)} \u20AC`
-                        : `${Number(booking.price_ht).toLocaleString(dateFmtLocale)} \u20AC \u2013 ${Number(booking.price_ttc).toLocaleString(dateFmtLocale)} \u20AC`
+                        ? `${montantLisible(Number(booking.price_ttc), dateFmtLocale)} \u20AC`
+                        : `${montantLisible(Number(booking.price_ht), dateFmtLocale)} \u20AC \u2013 ${montantLisible(Number(booking.price_ttc), dateFmtLocale)} \u20AC`
                       }
-                      <span className="text-xs font-normal text-gray-500 ml-1">TTC</span>
+                      <span className="text-xs font-normal text-gray-500 ml-1">{locale === 'pt' ? 'c/ IVA' : 'TTC'}</span>
                     </span>
                   </div>
                   <p className="text-xs text-gray-500 mt-2 leading-relaxed">
@@ -348,12 +360,12 @@ function ConfirmationContent() {
           </div>
 
           {/* 48h deadline info */}
-          {booking.status === 'pending' && booking.expires_at && (
+          {enAttente && (
             <div className="mx-6 mb-4">
               <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-sm">
                 <p className="text-amber-800">
                   {'⏳'} <strong>{t('confirmation.pending.deadline')}</strong>
-                  {' '}{t('confirmation.pending.expiresOn')}{' '}{new Date(booking.expires_at).toLocaleDateString(dateFmtLocale, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}
+                  {booking.expires_at && ` ${t('confirmation.pending.expiresOn')} ${new Date(booking.expires_at).toLocaleDateString(dateFmtLocale, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}`}
                 </p>
               </div>
             </div>
@@ -433,19 +445,23 @@ function ConfirmationContent() {
           </div>
 
           {/* Info box */}
-          <div className="mx-6 mb-8">
-            <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 text-sm space-y-1.5">
-              <p className="text-blue-800">
-                {'🔔'} <strong>{t('confirmation.info.reminder')}</strong>
-              </p>
-              <p className="text-blue-700">
-                {'📱'} {t('confirmation.info.contact30min')}
-              </p>
-              <p className="text-amber-700">
-                {'⚠️'} {t('confirmation.info.cancelWarning')}
-              </p>
+          {!annulee && (
+            <div className="mx-6 mb-8">
+              <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 text-sm space-y-1.5">
+                <p className="text-blue-800">
+                  {'🔔'} <strong>{t('confirmation.info.reminder')}</strong>
+                </p>
+                {delaiAnnonce && (
+                  <p className="text-blue-700">
+                    {'📱'} {t('confirmation.info.reponse48h')}
+                  </p>
+                )}
+                <p className="text-amber-700">
+                  {'⚠️'} {t('confirmation.info.cancelWarning')}
+                </p>
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Action buttons */}
           <div className="px-6 pb-8 flex gap-3">
