@@ -94,6 +94,8 @@ export interface PainelBtp {
   enLecture: boolean
   /** Listes rendues par le serveur, à l'instant ou à une visite précédente. Une liste non lue n'est pas une liste vide. */
   lues: Readonly<Record<ListePainel, boolean>>
+  /** Listes dont le serveur n'a rendu que les lignes les plus récentes : un total ou un nombre tiré d'elles serait faux. */
+  coupees: Readonly<Record<ListePainel, boolean>>
   contexteSeguros: ContexteSeguros | null
   alertes: AlertesPainel
   obrasEnCours: ObraPainel[]
@@ -192,6 +194,9 @@ export function usePainelBtp({ artisan, orgRole, demandes, documents, pays }: En
     enLecture: Boolean(lectureObras.loading || lectureMembres.loading || lectureDepenses.loading || lectureSituations.loading),
     lues: {
       chantiers: estLue(lectureObras), membres: estLue(lectureMembres), depenses: estLue(lectureDepenses), situations: estLue(lectureSituations),
+    },
+    coupees: {
+      chantiers: lectureObras.coupee, membres: lectureMembres.coupee, depenses: lectureDepenses.coupee, situations: lectureSituations.coupee,
     },
   }
 }

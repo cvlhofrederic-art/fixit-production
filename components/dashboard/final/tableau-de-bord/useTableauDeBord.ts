@@ -188,7 +188,7 @@ const MODULES_DE_LA_MARGE = ['chantiers', 'equipes', 'pointage', 'compta_btp', '
 const OBJECTIF_PAR_DEFAUT = 20
 
 /** Marge moyenne des chantiers et objectif de la société. */
-function useMarge(artisan: Artisan, permise: boolean, { obras, depenses, lues }: PainelBtp, pays: PaysObra) {
+function useMarge(artisan: Artisan, permise: boolean, { obras, depenses, lues, coupees }: PainelBtp, pays: PaysObra) {
   const idSociete = artisan.user_id || artisan.id
   const pointages = useBTPData<Record<string, unknown>>({ table: 'pointages', artisanId: idSociete, userId: idSociete, autoImport: false })
   const { settings, loading, error } = useBTPSettings(artisan)
@@ -200,14 +200,16 @@ function useMarge(artisan: Artisan, permise: boolean, { obras, depenses, lues }:
   })
   const chantiers = useContenuStable(obras)
   const lue = lues.chantiers && lues.depenses && estLue(pointages) && !loading && !error && employes.valeur !== null
+  // Une liste de pointages coupée ne compte pas ici : useRentabiliteObras ne se fie qu'aux jours qu'elle couvre.
+  const coupee = coupees.chantiers || coupees.depenses
   // Le calcul parcourt chaque jour de chaque chantier : une seule fois, quand tout est lu.
-  const calculable = permise && lue
+  const calculable = permise && lue && !coupee
   const moyenne = useMemo(() => {
     if (!calculable) return null
     const marges = chantiers.filter((o) => o.statut !== 'Annulé').map((o) => getRenta(o)?.margePrevuePct).filter((m) => m !== undefined)
     return marges.length === 0 ? null : marges.reduce((somme, m) => somme + m, 0) / marges.length
   }, [calculable, chantiers, getRenta])
-  return { marge: donneeOuManque(permise, lue, { moyenne, objectif: reglages.objectif_marge_pct || OBJECTIF_PAR_DEFAUT }), repondu: !pointages.loading && employes.repondu }
+  return { marge: donneeOuManque(permise, lue, { moyenne, objectif: reglages.objectif_marge_pct || OBJECTIF_PAR_DEFAUT }, coupee), repondu: !pointages.loading && employes.repondu }
 }
 
 // ── Calculs de l'écran ───────────────────────────────────────────────────────
@@ -252,7 +254,7 @@ export function useTableauDeBord(entree: EntreeTableauDeBord): DonneesTableauDeB
 
   const patienceEpuisee = usePatienceEpuisee()
   const painel = usePainelBtp({ artisan, orgRole: 'pro_societe', demandes, documents, pays })
-  const { obras, membresActifs, enRetard, avancement, lues } = painel
+  const { obras, membresActifs, enRetard, avancement, lues, coupees } = painel
   const { marge, repondu: margeRepondue } = useMarge(artisan, MODULES_DE_LA_MARGE.every(modifie), painel, pays)
   const { facturation, lues: facturesLues, repondu: facturesRepondues } = useFacturation(entree, patienceEpuisee)
   const { valeur: agenda, repondu: agendaRepondu } = useAgenda(voitLAgenda ? `agenda:${artisan.user_id || artisan.id}:${lundi}` : null, lundi)
@@ -286,6 +288,9 @@ export function useTableauDeBord(entree: EntreeTableauDeBord): DonneesTableauDeB
     }
   }, [artisan.id, obras, visites, agenda, isPt, aujourdhui])
 
+  // Le numéro d'un chantier est son rang : sur une liste partielle, il serait faux.
+  const listeEntiere = voitTousLesChantiers && lues.chantiers && !coupees.chantiers
+  const numeros = useMemo(() => (listeEntiere ? numerosDesObras(obras) : new Map<string, string>()), [listeEntiere, obras])
   const { alertes: relevees, contexteSeguros: seguros } = painel
   const alertes = useMemo(() => {
     // Sans les documents, « facture non envoyée » et « devis à faire » ne seraient que des suppositions.
@@ -293,9 +298,9 @@ export function useTableauDeBord(entree: EntreeTableauDeBord): DonneesTableauDeB
       ? { ...relevees, demandesSansDevis: demandesSansDevis(relevees.demandesSansDevis, documents, clientOuPrestation) }
       : { ...relevees, terminesSansFacture: [], demandesSansDevis: [] }
     return alertesDuTableauDeBord({
-      aujourdhui, pays, messages: { nombre: messagesNonLus, de: expediteurs }, rappels, numeros: numerosDesObras(obras), releve, seguros, ouvre,
+      aujourdhui, pays, messages: { nombre: messagesNonLus, de: expediteurs }, rappels, numeros, releve, seguros, ouvre,
     }, isPt)
-  }, [aujourdhui, pays, messagesNonLus, expediteurs, rappels, obras, documents, facturesLues, relevees, seguros, ouvre, isPt])
+  }, [aujourdhui, pays, messagesNonLus, expediteurs, rappels, numeros, documents, facturesLues, relevees, seguros, ouvre, isPt])
 
   // « Semaine libre » et « Aucune alerte » demandent d'avoir tout lu ; une ligne connue, elle, s'affiche toujours.
   const chantiersEtAgendaConnus = rienNeManque(voitLesChantiers, lues.chantiers) && rienNeManque(voitLAgenda, agenda !== null, reservationsLues)
@@ -304,14 +309,14 @@ export function useTableauDeBord(entree: EntreeTableauDeBord): DonneesTableauDeB
     aujourdhui, series, marge, chantiersAffectes: !voitTousLesChantiers,
     chantiers: donneeOuManque(voitLesChantiers, lues.chantiers, {
       actifs: painel.obrasEnCours.length, enAttente: painel.obrasEnAttente.length, total: obras.length,
-    }),
+    }, coupees.chantiers),
     enCours: donneeOuManque(voitLesChantiers, lues.chantiers, enCours),
-    valeur: donneeOuManque(voitTousLesChantiers && ouvre('factures'), lues.chantiers && facturesLues, { total: valeurTotale, acomptes }),
-    clients: donneeOuManque(voitTousLesChantiers, lues.chantiers, { nombre: clients.size, chantiers: obras.length }),
-    collaborateurs: donneeOuManque(modifie('equipes'), lues.membres, collaborateurs),
+    valeur: donneeOuManque(voitTousLesChantiers && ouvre('factures'), lues.chantiers && facturesLues, { total: valeurTotale, acomptes }, coupees.chantiers),
+    clients: donneeOuManque(voitTousLesChantiers, lues.chantiers, { nombre: clients.size, chantiers: obras.length }, coupees.chantiers),
+    collaborateurs: donneeOuManque(modifie('equipes'), lues.membres, collaborateurs, coupees.membres),
     facturation: donneeOuManque(ouvre('factures'), facturesLues, facturation),
-    situations: donneeOuManque(modifie('situations'), lues.situations, { nombre: painel.situations.length, validees: painel.situationsValidees }),
-    depenses: donneeOuManque(modifie('compta_btp'), lues.depenses, { nombre: painel.depenses.length, total: painel.totalDepenses }),
+    situations: donneeOuManque(modifie('situations'), lues.situations, { nombre: painel.situations.length, validees: painel.situationsValidees }, coupees.situations),
+    depenses: donneeOuManque(modifie('compta_btp'), lues.depenses, { nombre: painel.depenses.length, total: painel.totalDepenses }, coupees.depenses),
     semaine: donneeOuManque(voitLesChantiers || voitLAgenda, semaine.length > 0 || chantiersEtAgendaConnus, semaine),
     alertes: donneeOuManque(true, alertes.length > 0 || (chantiersEtAgendaConnus && facturesLues && reservationsLues), alertes),
   }

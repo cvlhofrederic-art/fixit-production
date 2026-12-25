@@ -13,6 +13,7 @@ const etat = vi.hoisted(() => ({
   vide: [] as unknown[],
   enLecture: new Set<string>(),
   enEchec: new Set<string>(),
+  coupees: new Set<string>(),
   reglages: { objectif_marge_pct: 25 },
   marges: {} as Record<string, number>,
   calculsDeMarge: 0,
@@ -26,6 +27,7 @@ vi.mock('@/lib/i18n/context', () => ({ useLocale: () => etat.locale }))
 vi.mock('@/lib/hooks/use-btp-data', () => ({
   useBTPData: ({ table }: { table: string }) => ({
     items: etat.tables[table] ?? etat.vide, loading: etat.enLecture.has(table), error: etat.enEchec.has(table) ? 'Erreur de chargement' : null,
+    coupee: etat.coupees.has(table),
   }),
   useBTPSettings: () => ({
     settings: etat.reglages, loading: etat.enLecture.has('settings'), error: etat.enEchec.has('settings') ? 'Erreur de chargement' : null,
@@ -52,7 +54,7 @@ vi.mock('@/lib/btp/agenda-client', () => ({ EVENEMENT_AGENDA_MODIFIE: 'agenda-mo
 vi.mock('@/lib/fetch-authentifie', () => ({ fetchAuthentifie: etat.fetchAuthentifie }))
 
 import TableauDeBordFinal from '@/components/dashboard/final/tableau-de-bord/TableauDeBordFinal'
-import { paroles, texteDe } from '../helpers/ecran-final'
+import { paroles, propre, texteDe } from '../helpers/ecran-final'
 
 type Props = Parameters<typeof TableauDeBordFinal>[0]
 
@@ -106,6 +108,7 @@ beforeEach(() => {
   etat.locale = 'pt'
   etat.enLecture.clear()
   etat.enEchec.clear()
+  etat.coupees.clear()
   etat.pays = []
   etat.calculsDeMarge = 0
   etat.seguros = null
@@ -704,10 +707,9 @@ describe('pendant la lecture', () => {
     expect(carte('Planeamento da semana')).not.toHaveTextContent('Reunião antiga')
   })
 
-  /** Ce que chaque bloc montre : indicateurs, cartes, totaux. */
-  const blocs = (container: HTMLElement) => Object.fromEntries([...container.querySelectorAll('.kpi, .card, .mini3 > *')].map((bloc) => [
-    bloc.querySelector('.kpi-l, .card-t, .tot-l')?.textContent, bloc.textContent?.includes('Não carregado'),
-  ]))
+  /** Titre des indicateurs, cartes et totaux qui affichent cette phrase. */
+  const blocsOu = (container: HTMLElement, phrase = 'Não carregado') => [...container.querySelectorAll('.kpi, .card, .mini3 > *')]
+    .filter((bloc) => bloc.textContent?.includes(phrase)).map((bloc) => bloc.querySelector('.kpi-l, .card-t, .tot-l')?.textContent)
   const NON_LUS = {
     chantiers: ['Obras ativas', 'Faturação total das obras', 'Margem média', 'Obras em curso', 'Clientes'],
     membres: ['Colaboradores'],
@@ -719,7 +721,31 @@ describe('pendant la lecture', () => {
     etat.enEchec.add(table)
     etat.tables[table] = []
     const { container } = await ouvrir()
-    expect(Object.entries(blocs(container)).filter(([, nonCharge]) => nonCharge).map(([titre]) => titre)).toEqual(attendus)
+    expect(blocsOu(container)).toEqual(attendus)
+  })
+
+  // Le serveur ne rend que les lignes les plus récentes d'une longue liste, et le dit.
+  it.each(Object.entries(NON_LUS))('%s : liste coupée, un tiret au lieu d’un total faux ; les chantiers connus restent affichés', async (table, attendus) => {
+    etat.coupees.add(table)
+    const { container } = await ouvrir()
+    expect(blocsOu(container, 'Lista incompleta')).toEqual(attendus.filter((titre) => titre !== 'Obras em curso'))
+    expect(carte('Obras em curso')).toHaveTextContent('Telhado')
+  })
+
+  it('numéro du chantier d’un rappel : seulement si toute la liste est connue, un rang serait faux sinon', async () => {
+    const fin = { chantierId: 'o2', titre: 'Muro', client: 'Cliente B', dateFin: '2026-12-30', statut: 'En cours' }
+    etat.lireAgenda.mockResolvedValue({ ok: true, valeur: { disponible: true, ecriture: true, agendas: [], evenements: [], chantiers: [fin] } })
+    const rappel = async (props: Partial<Props> = {}) => {
+      const { unmount } = await ouvrir(props)
+      await waitFor(() => { expect(carte('Alertas de obra')).toHaveTextContent('Fim da obra daqui a 7 dias') })
+      const texte = propre(carte('Alertas de obra').textContent)
+      unmount()
+      return texte
+    }
+    expect(await rappel()).toContain('7 dias: CH-002 · Cliente B')
+    expect(await rappel({ droits: { ouvre: () => true, modifie: (module) => module !== 'chantiers' } })).toContain('7 dias: Cliente B')
+    etat.coupees.add('chantiers')
+    expect(await rappel()).toContain('7 dias: Cliente B')
   })
 
   it.each(Object.entries(NON_LUS))('%s sans réponse : l’écran s’ouvre après huit secondes, puis la liste arrive', async (table, attendus) => {
@@ -732,11 +758,11 @@ describe('pendant la lecture', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(7900) })
     expect(container.querySelector('.kpi')).toBeNull()
     await act(async () => { await vi.advanceTimersByTimeAsync(200) })
-    expect(Object.entries(blocs(container)).filter(([, nonCharge]) => nonCharge).map(([titre]) => titre)).toEqual(attendus)
+    expect(blocsOu(container)).toEqual(attendus)
     etat.enLecture.clear()
     etat.tables[table] = lignes
     rerender(<TableauDeBordFinal {...p} />)
-    expect(Object.values(blocs(container)).filter(Boolean)).toEqual([])
+    expect(blocsOu(container)).toEqual([])
   })
 
   it('liste relue en échec après une première visite : les lignes connues restent', async () => {
