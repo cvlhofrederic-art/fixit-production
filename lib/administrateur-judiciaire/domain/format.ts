@@ -17,12 +17,17 @@ export const SEPARATEUR_MILLIERS = '\u00a0'
 const EUROS = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })
 const EUROS_CENTIMES = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' })
 
-/** Texte d'Intl, séparateur des milliers remplacé par SEPARATEUR_MILLIERS. */
-const avecSeparateurMilliers = (format: Intl.NumberFormat, valeur: number): string =>
-  format
+/**
+ * Texte d'Intl, séparateur des milliers remplacé par SEPARATEUR_MILLIERS. Un montant nul une fois arrondi s'écrit sans
+ * signe : Intl écrit « -0 € » pour un zéro changé de signe et pour -0,30 €.
+ */
+const avecSeparateurMilliers = (format: Intl.NumberFormat, valeur: number): string => {
+  const texte = format
     .formatToParts(valeur)
     .map((partie) => (partie.type === 'group' ? SEPARATEUR_MILLIERS : partie.value))
     .join('')
+  return /[1-9∞]/.test(texte) ? texte : texte.replace(/^[-−]/, '')
+}
 
 /** Montant en euros sans décimales (totaux, budgets). */
 export const formatEuros = (montant: number): string => avecSeparateurMilliers(EUROS, montant)
