@@ -511,6 +511,13 @@ function reponsesContraires({ corps, signales }: Passage, admis: ReadonlySet<str
   return contraires.some((autre) => endroits(textes, autre).length > 0)
 }
 
+/** Signes qui vont par deux, ouvrant puis fermant. */
+const PAIRES = ['()', '[]', '{}', '<>', '«»', '“”']
+
+/** Vrai si le passage porte un signe d'une paire sans l'autre (« Martin (Anne Sophie » de « Martin (Anne Sophie) »). */
+const signeSeul = (ecrit: string): boolean =>
+  PAIRES.some(([ouvrant, fermant]) => ecrit.split(ouvrant).length !== ecrit.split(fermant).length) || ecrit.split('"').length % 2 === 0
+
 /** Refus d'une préparation, avec les graphies encore signalées dans le corps qui partirait. */
 interface Refus {
   refus: ErreurPreparationLocale
@@ -529,6 +536,9 @@ interface Refus {
  * pseudonyme ou ailleurs dans la chaîne (« Copropriétaire 1， Jean », « Personne 1, épouse Le Galloudec ») : sinon refus
  * (C5), sans fenêtre de plus. Ce contrôle remplace celui de la graphie écrite « telle quelle » avant le remplacement,
  * qui refusait aussi un nom que le remplacement récrit en entier (« OndineKervaliec », « Kervaliec™ »).
+ * Décision du 25/12/2026, « dans le doute, refuser » : un passage signalé qui coupe une parenthèse, un crochet, des
+ * chevrons ou des guillemets (« Martin (Anne Sophie » de « Martin (Anne Sophie) ») fait refuser l'envoi avant la fenêtre ;
+ * récrit, il laissait un signe seul dans le texte envoyé et dans la réponse (« Anne-Sophie Martin) a appelé »).
  */
 function essayer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms, nomsEcran: readonly string[], choix: ChoixNoms): Preparation | Refus {
   const admis = new Set([...choix].filter(([, choisi]) => choisi === 'ordinaire').map(([ecrit]) => ecrit))
@@ -542,7 +552,7 @@ function essayer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms,
     .map(({ ecrit, mot, noms }) => ({ ecrit, mot, ...(noms ? { noms } : {}) }))
     .sort((a, b) => rang(a) - rang(b))
   const tranchees = new Set(formesChoisies.map(({ ecrit }) => ecrit))
-  if (reponsesContraires(essai, admis, tranchees)) return { refus: refusDe(essai.signales), signalees: new Set(essai.signales.map(({ ecrit }) => ecrit)) }
+  if (essai.signales.some(({ ecrit }) => signeSeul(ecrit)) || reponsesContraires(essai, admis, tranchees)) return { refus: refusDe(essai.signales), signalees: new Set(essai.signales.map(({ ecrit }) => ecrit)) }
   const final = formesChoisies.length > 0 ? passer(corps, repertoireBase, nomsEcran, formesChoisies, admis) : essai
   // Un mot resté lisible que le contrôle final signale déjà à cet endroit n'est pas rendu deux fois : il fait déjà poser la
   // question ou refuser l'envoi.

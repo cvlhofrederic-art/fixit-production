@@ -1706,7 +1706,7 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       'Martin, Anne-Sophie a appelé. → Anne-Sophie Martin a appelé.',
       'Martin, Anne Sophie a appelé. → Anne-Sophie Martin a appelé.',
       'MARTIN, Anne Sophie a appelé. → Anne-Sophie Martin a appelé.',
-      'Martin (Anne Sophie) a appelé. → Anne-Sophie Martin) a appelé.',
+      'Martin (Anne Sophie) a appelé. → refusé',
       'Duffour, Jean-Paul a appelé. → Jean-Paul Duffour a appelé.',
       'Duffour : Jean Paul a appelé. → Jean-Paul Duffour a appelé.',
       'Duffour, Jean, Paul ont appelé. → refusé',
@@ -1918,6 +1918,44 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       issues.push(`${qui} : ${appels.length > avant ? String(appels.at(-1)?.corps.message) : erreur instanceof ErreurPreparationLocale ? 'refusé' : String(erreur)}`)
     }
     expect(issues).toEqual(['MARTIN, Jean-Louis : refusé', 'LEGOFF, Paul : refusé', 'KERBRAT, Yann : Copropriétaire 1 a appelé pour le lot 12.'])
+  })
+
+  // Décision du 25/12/2026 : un passage signalé qui coupe une paire de signes (« Martin (Anne Sophie » de « Martin (Anne
+  // Sophie) ») était récrit avec le signe ouvrant : « Copropriétaire 1) a appelé », rétabli
+  // « Anne-Sophie Martin) a appelé ». Le refus vient avant la fenêtre ; un passage entre parenthèses part comme avant.
+  it('décision du 25/12/2026 : passage qui coupe une parenthèse, un crochet, des chevrons ou des guillemets — refus avant la fenêtre ; entre parenthèses, il part', async () => {
+    await coproprietaire('cp17', 'Anne-Sophie Martin')
+    oublierNomsConnus()
+    const { appels } = espionnerFetch()
+    const issues: Record<string, string> = {}
+    for (const message of [
+      'Martin (Anne Sophie) a appelé.',
+      'Anne (Martin) a appelé.',
+      'Martin [Anne Sophie] a appelé.',
+      'Martin « Anne Sophie » a appelé.',
+      'Martin "Anne Sophie" a appelé.',
+      'Martin <Anne Sophie> a appelé.',
+      'Le dossier (Martin) Anne est clos.',
+      'Voir Ker(valiec) demain.',
+      'Appel reçu (Martin, Anne Sophie) hier.',
+    ]) {
+      const confirmer = trancher('nom')
+      const avant = appels.length
+      const erreur = await echec(posterIA('agent', { agent: 'lea', message }, { confirmer }))
+      const issue = appels.length > avant ? String(appels.at(-1)?.corps.message) : erreur instanceof ErreurPreparationLocale ? 'refusé' : String(erreur)
+      issues[message] = `${confirmer.mock.calls.length > 0 ? 'fenêtre, ' : ''}${issue}`
+    }
+    expect(issues).toEqual({
+      'Martin (Anne Sophie) a appelé.': 'refusé',
+      'Anne (Martin) a appelé.': 'refusé',
+      'Martin [Anne Sophie] a appelé.': 'refusé',
+      'Martin « Anne Sophie » a appelé.': 'refusé',
+      'Martin "Anne Sophie" a appelé.': 'refusé',
+      'Martin <Anne Sophie> a appelé.': 'refusé',
+      'Le dossier (Martin) Anne est clos.': 'refusé',
+      'Voir Ker(valiec) demain.': 'refusé',
+      'Appel reçu (Martin, Anne Sophie) hier.': 'fenêtre, Appel reçu (Copropriétaire 1) hier.',
+    })
   })
 
   // Même classe : « Maître », « Docteur » et « Veuve » sont des civilités, que le contrôle lit comme des mots neutres. Portés
