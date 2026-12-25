@@ -10,7 +10,7 @@ import { avecLesContasDeLObra, type CoutsVueRentabilite } from '@/lib/btp/contas
 import { depensesDesContas, lectureDesContas, type LectureDesContas } from '@/lib/btp/contas-obra-serveur'
 import { refusDuPerimetre, reponseRefusPerimetre } from '@/lib/btp/titulaire-documents'
 import { messageRefusFr } from '@/lib/documents/messages-refus'
-import { AUTOLIQUIDACAO_IVA_PT, IVA_OBRAS_PT, REGRAS_IVA_OBRAS_PT } from '@/lib/droit-travaux-pt'
+import { AUTOLIQUIDACAO_IVA_PT, IVA_OBRAS_PT, REGRAS_IVA_OBRAS_PT, TITULO_EMPREITEIRO_PT } from '@/lib/droit-travaux-pt'
 import {
   RETENCAO_CAT_B_PT, eurPt, faixasIrsPt, iasPt, isencaoIvaPt, limiteDispensaRetencaoPt, limiteIrsJovemPt,
   limiteIsencaoSsAcumulacaoPt, minimoExistenciaPt, percentPt, tauxIrc,
@@ -62,6 +62,9 @@ function segSocialPt(legalForm: unknown): { taxa: number; estatuto: string; rotu
 
 /** Règle des deux taux, en portugais, pour les référentiels du prompt. */
 const REGRA_SS_PT = `${percentPt(TAXA_SS_INDEPENDENTE_PT)} para o trabalhador independente (art.º 168.º n.º 1 CRCSPSS); ${percentPt(TAXA_SS_ENI_EIRL_PT)} para o empresário em nome individual (ENI) e o titular de EIRL (art.º 168.º n.º 4)`
+
+/** Titre de l'IMPIC : sans cette règle, Léa inventait un seuil et supposait l'entreprise sans titre (essai réel du 23/12/2026). */
+const REGRA_TITULO_PT = `${TITULO_EMPREITEIRO_PT}. Se a resposta depender deste título e não souberes se o profissional o tem, não suponhas: responde para os dois casos, com e sem título.`
 
 
 /**
@@ -531,7 +534,7 @@ ${isLabel} estimado                : ${fmt(isTotal)}
 Resultado líquido         : ${fmt(resultatNet)}
 Gerente                   : ${labelDirigeant}
 ${chargesPatronales > 0 ? `Massa salarial bruta      : ${fmt(ctx.masseSalariale)}\nContribuições patronais (${Math.round(tauxChargesSalaries * 100)}%) : ${fmt(chargesPatronales)}` : ''}
-IVA : liquidado em todas as faturas` : `
+IVA : liquidado em todas as faturas, salvo autoliquidação ou isenção` : `
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 📊 DONNÉES FINANCIÈRES — ${formeLabel.toUpperCase()} (${currentYear})
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -561,6 +564,7 @@ TVA : collectée sur toutes les factures`
   - Autoliquidação IVA (art.º 2.º n.º 1 al. j) CIVA): ${AUTOLIQUIDACAO_IVA_PT}
   - IVA Açores: 16% / Madeira: 22%
   - IVA recuperável em compras e encargos
+**Título de empreiteiro:** ${REGRA_TITULO_PT}
 **Contribuições sociais gerente :**
   - ENI e titular de EIRL: ${percentPt(TAXA_SS_ENI_EIRL_PT)} do rendimento relevante (Seg. Social, art.º 168.º n.º 4 CRCSPSS)
   - Gerente Lda/SA: 23.75% TSU (entidade empregadora)
@@ -659,6 +663,7 @@ ${quarterLines}`
 **Isenção IVA art.53.º CIVA:** ≤ 15 000 € de faturação no ano anterior; entre 15 000 € e 18 750 € no ano, mantém-se até 31 de dezembro; acima de 18 750 €, cessa de imediato
 **IVA nas obras:** ${IVA_OBRAS_PT}
 **Autoliquidação IVA (art.º 2.º n.º 1 al. j) CIVA):** ${AUTOLIQUIDACAO_IVA_PT}
+**Título de empreiteiro:** ${REGRA_TITULO_PT}
 **Declaração Mod. 3 IRS:** 1 abril – 30 junho do ano seguinte
 **ATCUD:** obrigatório em todas as faturas desde 2023
 **Prazo fatura legal:** 5 dias úteis após prestação de serviço (art.36.º CIVA)
@@ -1155,6 +1160,7 @@ ${expenseLinesPt || '  (Nenhuma despesa registada)'}
 
 ### 5️⃣ Documentação e conformidade legal
 - Menções obrigatórias em orçamentos/faturas: NIF, ATCUD, data, descrição serviço, IVA.
+- **Título de empreiteiro:** ${REGRA_TITULO_PT}
 - Comunicação faturas à AT: via **Portal e-Fatura** (obrigatório para todos) ou SAF-T (apenas para quem usa software de faturação certificado externo).
 - Checklists mensais, trimestrais e anuais.
 - Conservação de documentos: **10 anos** (art.123.º CIRC / art.52.º CIVA).
