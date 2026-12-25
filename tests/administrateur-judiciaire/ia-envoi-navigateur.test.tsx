@@ -2347,6 +2347,26 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       expect(await tour(`Relancer ${court}, lot 7. Et le lot 7 ?`, { [`${court}, lot`]: 'nom', lot: 'ordinaire' }, new Map())).toMatchObject({ parti: 'Relancer Copropriétaire 1, lot 7. Et le lot 7 ?' })
     })
 
+    // Dernier contrôle : « Garnier, lot » cité en premier, puis « lot » tranché « Mot ordinaire » : « Garnier », relu dans
+    // l'historique et jamais tranché seul, faisait refuser chaque message suivant.
+    it.each([
+      ['GARNIER THIERRY - LOT 7', 'Garnier'],
+      ['LE GOFF YANN - LOT 7', 'Le Goff'],
+      ['Paul Martin (lot 7)', 'Martin'],
+    ])('dernier contrôle : « %s » cité d’abord avec son lot, puis « lot » mot ordinaire — la discussion continue', async (nom, court) => {
+      const relance = `Relancer ${court}, lot 7, pour le solde.`
+      const historique = [{ role: 'user', content: relance }, { role: 'assistant', content: 'Bien noté.' }]
+      for (const ctx of [true, false]) {
+        const memoire = new Map<string, ChoixNom>()
+        const tour = (message: string, autres: Record<string, unknown> = { historique }) => demander([nom], message, { [`${court}, lot`]: 'nom', lot: 'ordinaire', [court]: 'nom' }, { ctx, memoire, autres })
+        expect(await tour(relance, {})).toMatchObject({ lignes: [`${court}, lot`], parti: 'Relancer Copropriétaire 1 7, pour le solde.' })
+        expect(await tour('Qui a visité le lot 12 ?')).toMatchObject({ lignes: ['lot'], parti: 'Qui a visité le lot 12 ?' })
+        expect(await tour('Et le lot 3 ?')).toMatchObject({ lignes: null, parti: 'Et le lot 3 ?' })
+        // Le nom cité seul, hors de la suite, garde sa question : la réponse donnée pour la suite ne vaut que pour elle.
+        expect(await tour(`${court} a-t-il payé ?`)).toMatchObject({ lignes: [court], parti: 'Copropriétaire 1 a-t-il payé ?' })
+      }
+    })
+
     it('reprise des contrôles : un mot du nom lui-même déjà tranché « Mot ordinaire » — refus sans fenêtre, jamais une fenêtre sans issue', async () => {
       expect(await demander(['Rose Petit'], 'Petit, Rose a payé.', 'nom', { memoire: new Map([['Petit', 'ordinaire']]) })).toMatchObject({ lignes: null, parti: 'refusé' })
     })

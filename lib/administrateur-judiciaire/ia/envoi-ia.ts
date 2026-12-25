@@ -609,16 +609,17 @@ interface Refus {
  * Décision du 25/12/2026 (R1, R2) : les mots neutres d'une fiche désignée qui resteraient lisibles si la personne
  * répondait « C'est un nom » partout (« Lê » de « LÊ Minh », `neutresRestes`) ont leur ligne dans la même fenêtre.
  */
-function essayer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms, nomsEcran: readonly string[], choix: ChoixNoms): Preparation | Refus {
-  const admis = new Set([...choix].filter(([, choisi]) => choisi === 'ordinaire').map(([ecrit]) => ecrit))
+function essayer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms, nomsEcran: readonly string[], choisis: ChoixNoms): Preparation | Refus {
+  const admis = new Set([...choisis].filter(([, choisi]) => choisi === 'ordinaire').map(([ecrit]) => ecrit))
   const essai = passer(corps, repertoireBase, nomsEcran, [], admis)
+  const choix = avecSuitesTranchees(essai, choisis)
   if (essai.signales.some(({ ecrit }) => signeSeul(ecrit))) return { refus: refusDe(essai.signales), signalees: new Set(essai.signales.map(({ ecrit }) => ecrit)) }
   const tranchees = new Set(essai.signales.filter(({ ecrit }) => choix.get(ecrit) === 'nom').map(({ ecrit }) => ecrit))
   // R4 : un mot de R1 (« Le ») ne contredit pas le passage plus long qui le contient (« Le Goff »).
   const contraires = reponsesContraires(essai, new Set([...admis].filter((ecrit) => fichesDuNeutre(essai.repertoire, ecrit).length === 0)), tranchees)
   if (contraires.size > 0) return { refus: refusDe(essai.signales), signalees: contraires }
-  const selon = (choisis: ChoixNoms): Passage => {
-    const formes = formesChoisies(essai, choisis)
+  const selon = (reponses: ChoixNoms): Passage => {
+    const formes = formesChoisies(essai, reponses)
     return formes.length > 0 ? passer(corps, repertoireBase, nomsEcran, formes, admis) : essai
   }
   const final = selon(choix)
@@ -638,6 +639,26 @@ function essayer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms,
   const lignes = doutesDe(final.corps, signales)
   if (final.resteUnNom || restes.length > 0 || lignes.doutes.some(({ ecrit }) => choix.has(ecrit))) return { refus: refusDe(signales), signalees: new Set(signales.map(({ ecrit }) => ecrit)) }
   return { ...lignes, refus: refusDe(signales) }
+}
+
+/**
+ * Dernier contrôle du 25/12/2026 : « Garnier, lot » tranché « C'est un nom », puis « lot » tranché « Mot ordinaire ». La
+ * suite n'est plus signalée (`enPartieOrdinaire`), et « Garnier », relu dans l'historique sans réponse à lui, faisait
+ * refuser chaque message suivant. Il garde la réponse de la suite s'il n'est écrit qu'à l'intérieur d'elle ; cité aussi
+ * ailleurs, il a sa ligne.
+ */
+function avecSuitesTranchees({ corps, signales }: Passage, choix: ChoixNoms): ChoixNoms {
+  const lues = new Set(signales.map(({ ecrit }) => ecrit))
+  const suites = [...choix].filter(([ecrit, choisi]) => choisi === 'nom' && !lues.has(ecrit)).map(([ecrit]) => ecrit)
+  const orphelins = [...lues].filter((ecrit) => !choix.has(ecrit) && suites.some((suite) => suite.includes(ecrit)))
+  if (orphelins.length === 0) return choix
+  const textes = textesDuCorps(corps)
+  const larges = suites.flatMap((suite) => endroits(textes, suite))
+  const couverts = orphelins.filter((ecrit) => {
+    const ici = endroits(textes, ecrit)
+    return ici.length > 0 && ici.every((endroit) => larges.some((large) => contient(large, endroit)))
+  })
+  return new Map([...choix, ...couverts.map((ecrit): [string, ChoixNom] => [ecrit, 'nom'])])
 }
 
 /**
