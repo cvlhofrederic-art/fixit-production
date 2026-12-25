@@ -132,7 +132,7 @@ export function DPGFSection({ userId, authUserId, orgRole, country }: { userId: 
 
       {/* Top table: Appels d'offres */}
       {!loading && (
-      <div className={isV5 ? 'v5-card' : 'v22-card'} style={{ overflowX: 'auto', padding: 0, marginBottom: '1.25rem' }}>
+      <div className={isV5 ? 'v5-card carte-tableau' : 'v22-card'} style={{ overflowX: 'auto', padding: 0, marginBottom: '1.25rem' }}>
         <table className={isV5 ? 'v5-dt' : undefined} style={isV5 ? undefined : { width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
           <thead>
             <tr style={isV5 ? undefined : { borderBottom: `1px solid ${tv.border}` }}>
@@ -146,13 +146,13 @@ export function DPGFSection({ userId, authUserId, orgRole, country }: { userId: 
           </thead>
           <tbody>
             {appels.length === 0 ? (
-              <tr><td colSpan={6} style={{ textAlign: 'center', padding: '40px 16px', color: '#999', fontSize: 13 }}><div style={{ marginBottom: 6, opacity: 0.4, fontSize: 28 }}>{'📂'}</div>{t('proDash.btp.dpgf.aucunAppel')}</td></tr>
+              <tr><td colSpan={6} className="etat-vide etat-vide-t" style={{ textAlign: 'center', padding: '40px 16px', color: '#999', fontSize: 13 }}><div className="etat-vide-ic" style={{ marginBottom: 6, opacity: 0.4, fontSize: 28 }}>{'📂'}</div>{t('proDash.btp.dpgf.aucunAppel')}</td></tr>
             ) : appels.map(a => (
               <tr key={a.id} onClick={() => setSelected(a)} style={{ cursor: 'pointer', ...(isV5 ? {} : { borderBottom: `1px solid ${tv.border}` }) }}>
                 <td style={{ fontWeight: 600, ...(isV5 ? {} : { padding: '8px 12px' }) }}>AO-{a.id.slice(-6)}</td>
                 <td style={isV5 ? undefined : { padding: '8px 12px' }}>{a.titre}</td>
                 <td style={isV5 ? undefined : { padding: '8px 12px' }}>{a.client}</td>
-                <td style={isDeadlineWarning(a.dateRemise) ? { color: '#C62828', fontWeight: 600, ...(isV5 ? {} : { padding: '8px 12px' }) } : (isV5 ? undefined : { padding: '8px 12px' })}>
+                <td style={isDeadlineWarning(a.dateRemise) ? { color: 'var(--tv-red, #C62828)', fontWeight: 600, ...(isV5 ? {} : { padding: '8px 12px' }) } : (isV5 ? undefined : { padding: '8px 12px' })}>
                   {a.dateRemise ? new Date(a.dateRemise).toLocaleDateString(dateLocale) : '—'}
                   {isDeadlineWarning(a.dateRemise) && ' ⚠️'}
                 </td>
@@ -167,8 +167,8 @@ export function DPGFSection({ userId, authUserId, orgRole, country }: { userId: 
 
       {/* DPGF detail */}
       {selected ? (
-        <div className={isV5 ? 'v5-card' : 'v22-card'} style={{ padding: 0 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem 1.25rem', borderBottom: '1px solid #E8E8E8' }}>
+        <div className={isV5 ? 'v5-card carte-tableau' : 'v22-card'} style={{ padding: 0 }}>
+          <div className="carte-entete" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem 1.25rem', borderBottom: '1px solid var(--tv-border, #E8E8E8)' }}>
             <div className={isV5 ? 'v5-st' : 'v22-card-title'} style={{ margin: 0 }}>{isPt ? 'Mapa de quantidades: ' : 'DPGF — '}{selected.titre}</div>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
               <button className={isV5 ? 'v5-btn v5-btn-sm' : 'v22-btn'} style={isV5 ? undefined : { fontSize: 11, padding: '4px 8px' }} onClick={() => exportDPGF(selected)}><Download size={10} /> {t('proDash.btp.dpgf.export')}</button>
@@ -216,7 +216,7 @@ export function DPGFSection({ userId, authUserId, orgRole, country }: { userId: 
             </table>
           </div>
           {/* Add lot form */}
-          <div style={{ padding: '1rem 1.25rem', background: isV5 ? 'var(--v5-content-bg)' : tv.bg, borderTop: '1px solid #E8E8E8' }}>
+          <div style={{ padding: '1rem 1.25rem', background: isV5 ? 'var(--v5-content-bg)' : tv.bg, borderTop: '1px solid var(--tv-border, #E8E8E8)' }}>
             <div style={{ display: 'flex', gap: 6 }}>
               <input className={isV5 ? 'v5-fi' : 'v22-form-input'} style={{ width: 64 }} placeholder={t('proDash.btp.dpgf.numLotPlaceholder')} value={newLot.numero} onChange={e => setNewLot({...newLot, numero: e.target.value})} />
               <input className={isV5 ? 'v5-fi' : 'v22-form-input'} style={{ flex: 1 }} placeholder={t('proDash.btp.dpgf.designationPlaceholder')} value={newLot.designation} onChange={e => setNewLot({...newLot, designation: e.target.value})} />
@@ -226,9 +226,9 @@ export function DPGFSection({ userId, authUserId, orgRole, country }: { userId: 
           </div>
         </div>
       ) : (
-        <div className={isV5 ? 'v5-card' : 'v22-card'} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 200, flexDirection: 'column', gap: 8 }}>
-          <FolderOpen size={32} style={{ color: isV5 ? 'var(--v5-text-muted)' : tv.textMid }} />
-          <p style={{ fontSize: 12, color: isV5 ? 'var(--v5-text-light)' : tv.textMid }}>{t('proDash.btp.dpgf.selectionnerAppel')}</p>
+        <div className={isV5 ? 'v5-card etat-vide' : 'v22-card'} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 200, flexDirection: 'column', gap: 8 }}>
+          <FolderOpen className="etat-vide-ic" size={32} style={{ color: isV5 ? 'var(--v5-text-muted)' : tv.textMid }} />
+          <p className="etat-vide-t" style={{ fontSize: 12, color: isV5 ? 'var(--v5-text-light)' : tv.textMid }}>{t('proDash.btp.dpgf.selectionnerAppel')}</p>
         </div>
       )}
     </div>

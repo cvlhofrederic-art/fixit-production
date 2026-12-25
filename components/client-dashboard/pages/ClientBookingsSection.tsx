@@ -72,7 +72,7 @@ export default function ClientBookingsSection(props: ClientBookingsSectionProps)
           const myRating = ratings[booking.id]
           const isUpcoming = activeTab === 'upcoming'
           const canCancel = isUpcoming && !['cancelled'].includes(booking.status)
-          const canRate = !isUpcoming && booking.status === 'completed' && !myRating && booking.price_ttc > 0
+          const canRate = !isUpcoming && booking.status === 'completed' && !myRating
           const artisanId = booking.artisan_id || ''
           const isFavori = favoris.includes(artisanId)
           return (
@@ -99,14 +99,14 @@ export default function ClientBookingsSection(props: ClientBookingsSectionProps)
                   <div className="flex items-center gap-2">
                     <User className="w-4 h-4 flex-shrink-0" />
                     <span className="truncate">{booking.profiles_artisan?.company_name || 'Artisan'}</span>
-                    {booking.profiles_artisan?.rating_avg && (
+                    {(booking.profiles_artisan?.rating_avg ?? 0) > 0 && (
                       <span className="flex items-center gap-0.5 text-amber-500">
                         <Star className="w-3.5 h-3.5 fill-current" />
-                        {booking.profiles_artisan.rating_avg}
+                        {booking.profiles_artisan?.rating_avg}
                       </span>
                     )}
                     {/* Badge assurance live */}
-                    {booking.profiles_artisan?.rating_count && booking.profiles_artisan.rating_count > 0 && (
+                    {(booking.profiles_artisan?.rating_count ?? 0) > 0 && (
                       <span className="text-[10px] bg-green-100 text-green-700 px-1.5 py-0.5 rounded-full font-medium whitespace-nowrap">{t('clientDash.bookings.insured')}</span>
                     )}
                     {/* Score ponctualité */}
@@ -173,8 +173,8 @@ export default function ClientBookingsSection(props: ClientBookingsSectionProps)
                 </div>
               </div>
               <div className="text-right flex-shrink-0">
-                <div className="text-xl font-bold text-[#FFC107]">{formatPrice(booking.price_ttc || 0, locale)}</div>
-                <div className="text-xs text-text-muted mt-1">{t('clientDash.bookings.ttc')}</div>
+                <div className="text-xl font-bold text-[#FFC107]">{booking.price_ttc > 0 ? formatPrice(booking.price_ttc, locale) : t('proDash.onQuote')}</div>
+                {booking.price_ttc > 0 && <div className="text-xs text-text-muted mt-1">{t('clientDash.bookings.ttc')}</div>}
               </div>
             </div>
 
@@ -223,12 +223,6 @@ export default function ClientBookingsSection(props: ClientBookingsSectionProps)
               {myRating && (
                 <div className="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-xl bg-green-50 text-green-700 border border-green-200">
                   {'⭐'.repeat(myRating.stars)} {t('clientDash.bookings.yourReview')}
-                </div>
-              )}
-              {/* Notation verrouillée (post-facture) */}
-              {!isUpcoming && booking.status === 'completed' && !myRating && !(booking.price_ttc > 0) && (
-                <div className="flex items-center gap-1.5 text-[11px] text-text-muted px-3 py-2">
-                  {t('clientDash.bookings.reviewLockedAfterBilling')}
                 </div>
               )}
               {/* Re-réserver : URL finale de la locale (/recherche part en 308 vers /fr/, client PT compris) */}

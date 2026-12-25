@@ -56,6 +56,9 @@ vi.mock('@supabase/ssr', () => ({
 
 import Header from '@/components/common/Header'
 import Footer from '@/components/common/Footer'
+import AccueilEn from '@/app/en/page'
+import AccueilNl from '@/app/nl/page'
+import AccueilEs from '@/app/es/page'
 import { LanguageProvider } from '@/lib/i18n/context'
 import { LIENS_ENTETE_PIED } from '@/lib/i18n/liens-entete-pied'
 import { middleware } from '@/middleware'
@@ -133,8 +136,8 @@ const UTILISATEURS: Record<string, Utilisateur> = {
   client: { email: 'eva@exemple.pt', app_metadata: { role: 'client' }, user_metadata: { full_name: 'Eva Lopes' } },
 }
 
-/** href de tous les liens internes de l'en-tête (menus ouverts) et du pied, pour une langue et un compte. */
-async function liensRendus(locale: Locale, role?: keyof typeof UTILISATEURS): Promise<string[]> {
+/** Liens internes de l'en-tête (menus ouverts) et du pied, avec leur libellé, pour une langue et un compte. */
+async function ancresRendues(locale: Locale, role?: keyof typeof UTILISATEURS): Promise<Array<{ href: string; libelle: string }>> {
   etat.utilisateur = role ? UTILISATEURS[role] : null
   const { container, unmount } = render(
     <LanguageProvider initialLocale={locale}>
@@ -149,9 +152,14 @@ async function liensRendus(locale: Locale, role?: keyof typeof UTILISATEURS): Pr
     await act(async () => { await Promise.resolve() })
   }
   fireEvent.click(screen.getByRole('button', { name: 'Menu' }))
-  const hrefs = Array.from(container.querySelectorAll('a[href]'), (lien) => lien.getAttribute('href') ?? '')
+  const ancres = Array.from(container.querySelectorAll('a[href]'), (lien) => ({ href: lien.getAttribute('href') ?? '', libelle: lien.textContent ?? '' }))
   unmount()
-  return [...new Set(hrefs.filter((href) => href.startsWith('/')))].sort()
+  return ancres.filter(({ href }) => href.startsWith('/'))
+}
+
+/** href de ces liens, sans doublon. */
+async function liensRendus(locale: Locale, role?: keyof typeof UTILISATEURS): Promise<string[]> {
+  return [...new Set((await ancresRendues(locale, role)).map(({ href }) => href))].sort()
 }
 
 beforeEach(() => {
@@ -170,6 +178,29 @@ describe('en-tête et pied de page : chaque lien mène à une page, sans redirec
       expect(defauts).toEqual([])
     },
   )
+
+  // Simulateur, connexion, espaces, tarifs et offres pro n’existent qu’en français et en portugais, et les pages légales en
+  // néerlandais et en espagnol non plus : le visiteur EN, NL ou ES doit savoir que le lien change de langue.
+  it.each(SUPPORTED_LOCALES.flatMap((locale) => [undefined, ...Object.keys(UTILISATEURS)].map((role) => [locale, role ?? 'non connecté'] as const)))(
+    '%s, %s : tout lien vers une page dans une autre langue l’annonce par « (PT) » ou « (EN) », et lui seul',
+    async (locale, compte) => {
+      const ancres = await ancresRendues(locale, compte === 'non connecté' ? undefined : compte)
+      const avecLangue = ancres.map((ancre) => ({ ...ancre, langue: ancre.href.split('/')[1] }))
+      const autreLangue = avecLangue.filter(({ langue }) => langue !== locale)
+      expect(autreLangue.length > 0).toBe(['en', 'nl', 'es'].includes(locale))
+      expect(avecLangue.filter(({ libelle }) => /\([A-Z]{2}\)/.test(libelle))).toEqual(autreLangue)
+      expect(autreLangue.filter(({ libelle, langue }) => !libelle.includes(` (${langue.toUpperCase()})`))).toEqual([])
+    },
+  )
+
+  // La mention ferait passer les boutons de la barre d’ordinateur sur deux lignes sous 1024 px : elle y quitte l’écran, pas
+  // le nom des liens lu par les lecteurs d’écran.
+  it.each(['en', 'nl', 'es'] as const)('%s : barre d’ordinateur, « (PT) » masqué à l’écran seulement, sous 1024 px', async (locale) => {
+    const { container } = render(<LanguageProvider initialLocale={locale}><Header /></LanguageProvider>)
+    await act(async () => { await Promise.resolve() })
+    const mentions = Array.from(container.querySelectorAll('a > span'), (e) => [e.textContent, e.className]).filter(([texte]) => texte === ' (PT)')
+    expect(mentions).toEqual([[' (PT)', 'max-lg:sr-only'], [' (PT)', 'max-lg:sr-only']])
+  })
 
   it('rejoue bien les 404 constatées en production', async () => {
     // Garde du rejeu lui-même : les anciennes cibles doivent être signalées.
@@ -233,7 +264,7 @@ describe('destinations retenues', () => {
     ])
   })
 
-  it.each(['en', 'nl', 'es'] as const)('%s : accueil de la section ou page PT', (locale) => {
+  it.each(['en', 'nl', 'es'] as const)('%s : accueil de la section, page PT ou page légale', (locale) => {
     expect(Object.fromEntries(Object.entries(LIENS_ENTETE_PIED).map(([cle, chemins]) => [cle, chemins[locale]]))).toEqual({
       // Où mènent déjà /en/search/, /en/reviews/ et /en/contact/ (redirections de next.config.ts).
       recherche: `/${locale}/`,
@@ -249,12 +280,11 @@ describe('destinations retenues', () => {
       espaceArtisan: '/pt/artisan/dashboard',
       espacePro: '/pt/pro/dashboard',
       espaceClient: '/pt/client/dashboard',
-      // Pages légales : celles de la section EN (préfixées par LocaleLink), les pages PT en NL et ES (les pages légales
-      // EN affichent des clés brutes, absentes de locales/en.json).
-      mentionsLegales: locale === 'en' ? '/legal-notices' : '/pt/avisos-legais',
-      cgu: locale === 'en' ? '/terms' : '/pt/termos',
-      confidentialite: locale === 'en' ? '/privacy' : '/pt/privacidade',
-      cookies: locale === 'en' ? '/cookie-policy' : '/pt/politica-cookies',
+      // Pages légales : celles de la section EN en EN (préfixées par LocaleLink) et en NL, les pages PT en ES.
+      mentionsLegales: { en: '/legal-notices', nl: '/en/legal-notices', es: '/pt/avisos-legais' }[locale],
+      cgu: { en: '/terms', nl: '/en/terms', es: '/pt/termos' }[locale],
+      confidentialite: { en: '/privacy', nl: '/en/privacy', es: '/pt/privacidade' }[locale],
+      cookies: { en: '/cookie-policy', nl: '/en/cookie-policy', es: '/pt/politica-cookies' }[locale],
     })
   })
 
@@ -266,5 +296,28 @@ describe('destinations retenues', () => {
     const hrefs = await liensRendus('en', role)
     expect(hrefs).not.toContain(avant)
     expect(hrefs).toContain(apres)
+  })
+})
+
+// ConditionalLayout ne met ni en-tête ni pied de page sur un accueil : rien n’y menait aux pages légales en EN, NL et ES.
+describe('accueils EN, NL et ES : liens légaux en bas de page', () => {
+  it.each([
+    ['en', AccueilEn, [
+      ['Legal notices', '/en/legal-notices/'], ['Terms & conditions', '/en/terms/'],
+      ['Privacy policy', '/en/privacy/'], ['Cookie settings', '/en/cookie-policy/'],
+    ]],
+    ['nl', AccueilNl, [
+      ['Juridische kennisgeving (EN)', '/en/legal-notices/'], ['Algemene voorwaarden (EN)', '/en/terms/'],
+      ['Privacybeleid (EN)', '/en/privacy/'], ['Cookiebeheer (EN)', '/en/cookie-policy/'],
+    ]],
+    ['es', AccueilEs, [
+      ['Aviso legal (PT)', '/pt/avisos-legais/'], ['Términos y condiciones (PT)', '/pt/termos/'],
+      ['Política de privacidad (PT)', '/pt/privacidade/'], ['Gestión de cookies (PT)', '/pt/politica-cookies/'],
+    ]],
+  ] as const)('%s', async (locale, Accueil, attendus) => {
+    const { container } = render(<LanguageProvider initialLocale={locale}><Accueil /></LanguageProvider>)
+    const liens = Array.from(container.querySelectorAll('footer a'), (lien) => [lien.textContent, lien.getAttribute('href')])
+    expect(liens).toEqual(attendus)
+    for (const [, href] of attendus) expect(await defautDuLien(href), href).toBeNull()
   })
 })

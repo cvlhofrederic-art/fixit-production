@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { Resend } from 'resend'
 import { z } from 'zod'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
+import { NOREPLY_EMAIL } from '@/lib/constants'
 
 export const dynamic = 'force-dynamic'
 
@@ -23,13 +24,17 @@ export async function POST(req: Request) {
     const body = await req.json()
     const data = contactSchema.parse(body)
 
-    await getResend().emails.send({
-      from: 'VITFIX Contact <onboarding@resend.dev>',
+    const { error } = await getResend().emails.send({
+      // Expéditeur du domaine vitfix.io vérifié chez Resend, comme lib/email.ts (RESEND_FROM_EMAIL, sinon
+      // noreply@vitfix.io) ; onboarding@resend.dev, adresse de test de Resend, n'est pas alignée SPF/DKIM/DMARC.
+      from: process.env.RESEND_FROM_EMAIL || `VITFIX <${NOREPLY_EMAIL}>`,
       to: 'contact@vitfix.io',
       replyTo: data.email,
       subject: `[Contact] ${data.sujet}`,
       text: `Nom : ${data.nom}\nEmail : ${data.email}\nSujet : ${data.sujet}\n\n${data.message}`,
     })
+    // Le SDK ne lève pas d'exception : un refus de Resend (clé, quota, domaine) revient dans « error ».
+    if (error) throw new Error(`Resend ${error.name} : ${error.message}`)
 
     return NextResponse.json({ ok: true })
   } catch (err) {

@@ -200,6 +200,69 @@ export const DATA_PONTE_DE_LIMA = '2026-12-07'
  */
 export const DATA_VIANA_DO_CASTELO = '2026-12-15'
 
+/**
+ * Audit SEO de décembre 2026 (marché PT, règle 0.2 : aucune donnée inventée) : jour de la mise en production de
+ * - les pages de la grille dont le titre, le H1 ou le nom du JSON-LD changent (`grelhaAlterada` de lib/sitemap-pt-pages.ts) :
+ *   « no Porto », « na Maia », « na Trofa », « na Póvoa de Varzim », « Canalizador e picheleiro » dans les distritos du
+ *   Nord, « , 24h » aux titres sans qualificatif (lib/seo/pt-meta.ts) ; la description des autres change aussi (le service
+ *   rendu au lieu de la population), sans compter comme une modification significative, pas plus qu'une correction
+ *   d'article seule ou le nom du métier dans une ancre ;
+ * - les pages ville de ces quatre concelhos (titre, H1, texte) ;
+ * - /pt/ (titre, avis fabriqués retirés), /pt/como-funciona/, /pt/condominio/, /pt/mapa-do-site/, /pt/mercados/publicar/,
+ *   /pt/simulador-orcamento/ (FAQ) : PAGINAS_AUDITORIA_SEO de lib/sitemap-pt-pages.ts ;
+ * - l'article de blog manutencao-alojamento-local-airbnb-portugal (« avaliações reais », chiffres de marché sans source et
+ *   « Mensalidade previsível » retirés), par son dateModified (lib/data/seo-pages-data.ts) ;
+ * - avec les décisions de l'audit (`grelhaAlteradaDecisoes`, HUBS_AUDITORIA_SEO de lib/sitemap-pt-pages.ts) : les pages
+ *   ar-condicionado et poda-arvores (certifications non prouvées retirées sous le H1 et de la FAQ), eletricista des dix
+ *   concelhos dont l'introduction disait « Certificação RECE » ou « Eletricistas certificados », les pages pedreiro,
+ *   telhador et isolamento-termico au titre changé par le nouveau qualificatif, et le hub estores-portoes (« , 24h »).
+ * À reporter au jour réel de la fusion s'il glisse, avec la ligne du 19/12/2026 de docs/seo/journal-pt.md.
+ */
+export const DATA_AUDITORIA_SEO = '2026-12-19'
+
+/**
+ * Prix sans source du marché PT retirés (décision du propriétaire du 19/12/2026 sur le relevé, règle 0.2 : aucune donnée
+ * inventée ; dans ces pages, seul reste le prix du capoto, 53 à 58 €/m² sans IVA, donné par le propriétaire) : jour de la
+ * mise en production de
+ * - la réponse « Quanto custa… » de la FAQ des 20 métiers autres que isolamento-termico (`SERVICES[].faqs` de
+ *   lib/data/seo-pages-data.ts), donc leurs pages de la grille et les 19 hubs /pt/perto-de-mim/{metier}/ qui l'affichent
+ *   (pas celui du canalizador, qui montre la FAQ du picheleiro) ;
+ * - les pages ville (bloc des guides de prix : fourchettes retirées) ;
+ * - /pt/precos/ et ses trois guides (tableaux de prix retirés), /pt/simulador-orcamento/ (fourchettes et FAQ),
+ *   /pt/mapa-do-site/ (titres d'articles) et /pt/blog/ (titres et introductions) : `comPrecosSemFonte` de
+ *   lib/sitemap-pt-pages.ts ;
+ * - les articles de blog réécrits, par leur `dateModified`.
+ * Une page qui n'affiche qu'un titre ou une introduction d'article changés dans une carte (« Artigos úteis » des pages
+ * isolamento-termico, « Artigos relacionados » de quatre articles non réécrits) ou un libellé de lien (« Guias de preços »
+ * de /pt/servicos/) ne change pas de date. Jamais antérieure à DATA_AUDITORIA_SEO
+ * (test) ; à reporter au jour réel de la fusion, avec la ligne correspondante de docs/seo/journal-pt.md.
+ */
+export const DATA_PRECOS_SEM_FONTE = '2026-12-20'
+
+/**
+ * Introductions du blog sans chiffre ni classement sans source (règle 0.2 : aucune donnée inventée ; réponse du propriétaire
+ * du 22/12/2026, « Source ou retire-les ») : jour de la mise en production de
+ * - onze articles dont une affirmation est sourcée (APA, ADENE, INE) ou retirée, par leur `dateModified`
+ *   (lib/data/seo-pages-data.ts), sauf trois, changés depuis (DATA_REGRAS_DIREITO) ; sources et textes exacts :
+ *   tests/seo/pt-blog-fontes.test.ts ;
+ * - l'index /pt/blog/, qui affiche ces introductions (lib/sitemap-pt-pages.ts).
+ * Jamais antérieure à DATA_PRECOS_SEM_FONTE (test) ; à reporter au jour réel de la fusion, avec la ligne correspondante de
+ * docs/seo/journal-pt.md.
+ */
+export const DATA_FONTES_BLOG = '2026-12-22'
+
+/**
+ * Règles de droit corrigées sur les textes officiels en vigueur (alvará et certificado de l'IMPIC, Lei n.º 41/2015 et
+ * Portaria n.º 212/2022 ; TVA à 6 %, verba 2.27 de la Lista I du Código do IVA) : jour de la mise en production de
+ * - six articles de blog, par leur `dateModified` (lib/data/seo-pages-data.ts) ; titres et introductions ne changent pas :
+ *   l'index /pt/blog/ garde DATA_FONTES_BLOG ;
+ * - /pt/especialidades/ et /pt/simulador-orcamento/ (FAQ), qui annonçaient la TVA à 6 % et l'exonération d'IMI sans leurs
+ *   conditions (lib/sitemap-pt-pages.ts).
+ * Règles, sources et liste des pages : tests/seo/pt-regras-direito.test.ts. Jamais antérieure à DATA_FONTES_BLOG (test) ; à
+ * reporter au jour réel de la fusion, avec la ligne correspondante de docs/seo/journal-pt.md.
+ */
+export const DATA_REGRAS_DIREITO = '2026-12-23'
+
 // Les articles de blog portent leur propre date (dateModified, sinon datePublished,
 // lib/data/seo-pages-data.ts) ; `blog` ne vaut que pour l'index /pt/blog/. `paginas` est la date
 // par défaut des pages statiques, surchargée par page dans lib/sitemap-pt-pages.ts.

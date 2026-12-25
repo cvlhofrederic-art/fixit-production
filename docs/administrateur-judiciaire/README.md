@@ -5,27 +5,153 @@ Logiciel du syndic judiciaire / administrateur provisoire de copropriété (loi 
 **« VitFix Syndic Judiciaire » v0.13.1** (application React autonome de 76 écrans).
 
 - Route : `/administrateur-judiciaire` (et `/fr/…`, `/pt/…` par réécriture). Navigation interne par ancre (`#cockpit`, `#mandats`…).
-- Accès : réservé aux comptes **syndic** (`role` = `syndic` ou `syndic_*` dans `app_metadata`) et au `super_admin`
-  (`middleware.ts`). Non connecté → connexion syndic (`/syndic/login`, qui ramène ensuite au tableau de bord syndic :
-  rouvrir l'adresse de la succursale) ; autre rôle → `/auth/login`, qui renvoie vers son propre espace.
-  Tests : `tests/administrateur-judiciaire/acces-middleware.test.ts`.
+- Accès : **réservé aux cabinets autorisés** (voir « Accès réservé au cabinet » ci-dessous). Premier barrage par le rôle
+  dans `middleware.ts` (comptes `syndic`, `syndic_*` et `super_admin`) : non connecté → connexion syndic
+  (`/syndic/login`, qui ramène ensuite au tableau de bord syndic : rouvrir l'adresse de la succursale) ; autre rôle →
+  `/auth/login`, qui renvoie vers son propre espace. Tests : `tests/administrateur-judiciaire/acces-middleware.test.ts`.
 - Activation : `lib/administrateur-judiciaire/flag.ts` — `ADMINISTRATEUR_JUDICIAIRE_LIVE = true` : la route est
   servie en production (derrière la connexion ci-dessus). Le repasser à `false` la retire (404 en production,
   accessible en développement) sans supprimer de code.
 - Jamais indexée (`robots` noindex + en-tête `X-Robots-Tag`).
-- Données : base locale du navigateur (IndexedDB via Dexie, base `vitfix-administrateur-judiciaire`), mode
-  **démonstration** (date figée au 04/06/2026, jeu de données de démo) ou **données réelles** (date du jour, base vide).
+- Données : base locale du navigateur (IndexedDB via Dexie), mode **démonstration** (date figée au 04/06/2026, jeu de
+  données de démo) ou **données réelles** (date du jour, base vide).
+  - Une base **par compte et par mode** (décision du 16/12/2026) : `vitfix-aj-reel-<empreinte>` et
+    `vitfix-aj-demo-<empreinte>`, l'empreinte étant un SHA-256 tronqué de l'identifiant du compte, vérifié par le serveur
+    (`supabase.auth.getUser()`) à chaque montage de `ChargeurApplication`. Sans compte vérifié, aucune base n'est ouverte.
+    `lib/administrateur-judiciaire/db/base-active.ts` fixe le nom avant le chargement de `db/schema.ts`.
+  - L'ancienne base commune `vitfix-administrateur-judiciaire` n'est ni ouverte, ni copiée, ni supprimée : elle reste sur
+    le poste (retour arrière : l'ancien code la rouvre). Le mode est enregistré sous la clé `vitfix.aj.mode.v2` ; la clé
+    `vitfix.aj.mode` de l'ancien code n'est ni lue ni écrite, pour qu'il retrouve son mode avec sa base.
+  - Changer de mode n'efface rien. Aucune fonction ne vide une base de données réelles (`db/reset.ts`). « Restaurer la
+    démonstration » (écran Compte › Sauvegarde, en démonstration) ne vide que la base de démonstration du compte.
+  - Sauvegarde (écran Compte › Sauvegarde, mode réel) : export de toutes les tables dans un fichier chiffré (AES-GCM 256,
+    clé PBKDF2-SHA-256 à 600 000 itérations, phrase de passe de 12 caractères au minimum, sans récupération), import
+    seulement dans une base vide, de même version, du même compte et du même mode, en une transaction
+    (`db/sauvegarde.ts`, `domain/sauvegarde/`). Le test `sauvegarde-base.test.ts` porte la liste FIGÉE des tables : la
+    mettre à jour à chaque nouvelle version de la base, et refaire un export après chaque montée de version.
+  - Stockage persistant (`navigator.storage.persist()`) demandé en mode réel, sans attendre la réponse du navigateur
+    pour afficher le module ; état affiché dans l'écran Sauvegarde.
   Aucune donnée n'est envoyée au serveur à ce stade, sauf la boucle prestataire ci-dessous.
 - Boucle prestataire (écran « Ordres de service ») : « Envoyer au prestataire » transmet une intervention à un
   prestataire Vitfix du cabinet (fiche `syndic_artisans` avec compte), **réellement, même en mode démonstration** :
   mission `syndic_missions` sans signalement (`demandeur_role = 'administrateur_judiciaire'`), ordre de mission dans
   Messagerie > Pro du prestataire (`metadata.origine`, numéro `reference_aj`), comme une mission du Syndic v54. Le
   statut, les échanges et les documents du prestataire reviennent dans « Suivi prestataire » (rafraîchi toutes les
-  15 s). Route `app/api/administrateur-judiciaire/ordres-prestataire` (cookie, rôle syndic ou super admin), règles
+  15 s). Route `app/api/administrateur-judiciaire/ordres-prestataire` (cookie, accès réservé au cabinet), règles
   dans `lib/administrateur-judiciaire/ordres-prestataire.ts` ; côté client, seuls des types sont importés de
   `lib/syndic/` (la marque des ordres y est écrite en clair, un test la tient égale à celle de
   `lib/syndic/ordres-module-judiciaire.ts`). Tests : `tests/api/administrateur-judiciaire-ordres-prestataire.test.ts`,
   `tests/administrateur-judiciaire/ordres-service-vitfix.test.tsx`.
+
+## Accès réservé au cabinet
+
+Contrôle serveur unique (`lib/administrateur-judiciaire/acces-cabinet-serveur.ts`, règle pure dans
+`acces-cabinet.ts`), appliqué dans le layout de la page et dans les trois routes d'API (`agent`, `outils`,
+`ordres-prestataire`). Relu à chaque appel, sans cache. Entrent :
+
+- le super administrateur de la plateforme **vérifié** par `isSuperAdmin` (rôle `super_admin` ET e-mail de la liste
+  `ADMIN_EMAIL` / `ADMIN_EMAIL_2`), jamais en « vue en tant que » : même règle que Vitfix Signal (décision du
+  11/11/2026, `lib/vitfixsignal/acces-espace.ts`) ;
+- le titulaire d'un cabinet (rôle `syndic`) : son identifiant est le cabinet, qui doit figurer dans la liste ;
+- un collaborateur (rôle `syndic_*`) : ligne **active** de `syndic_team_members` ET `app_metadata.cabinet_id` égal au
+  cabinet de cette ligne (aucun repli sur la ligne seule ni sur l'identifiant du compte), cabinet dans la liste.
+
+Refus : la page renvoie vers `/fr/auth/login/` (qui renvoie un compte connecté vers son espace, aucune page neuve) ;
+une route répond 401 sans session ou pour un rôle hors syndic (comme avant), 403 `acces_refuse` pour un compte refusé.
+Chaque refus est journalisé avec son motif (`logger`, sans donnée personnelle), dont `membre_sans_cabinet` pour un
+compte `syndic_*` sans `cabinet_id`. Le garde de la page n'est pas une frontière de sécurité (application cliente,
+données dans le navigateur) : seules les routes protègent des données.
+
+**Liste fermée** : variable `AJ_CABINETS_AUTORISES`, identifiants (UUID) des comptes titulaires séparés par des
+virgules. Aucune valeur dans le dépôt (ni `wrangler.toml`, ni constante). Absente ou vide : le module n'est ouvert à
+aucun cabinet, seul le super administrateur vérifié entre. Pour la poser ou la modifier (personne ayant l'accès
+Cloudflare, valeur saisie à l'invite, jamais dans un fichier suivi) :
+
+```bash
+npx wrangler secret put AJ_CABINETS_AUTORISES
+```
+
+Ne jamais déclarer ce nom aussi dans `[vars]` (un secret et une variable de même nom se heurtent au déploiement,
+cf. `wrangler.toml`). Vérifier avant que le nom n'apparaît ni dans `[vars]` de `wrangler.toml` ni dans les `vars:` de
+`.github/workflows/deploy-cloudflare.yml` ; `npx wrangler secret list` montre seulement s'il existe déjà comme secret.
+
+En local, un compte syndic de développement n'ouvre plus le module par son seul rôle : poser l'UUID du compte titulaire
+de test dans `AJ_CABINETS_AUTORISES` de `.env.local` (`next dev`) ou de `.dev.vars` (`wrangler dev` / OpenNext), ou se
+connecter en super administrateur dont l'e-mail figure dans `ADMIN_EMAIL`. Sinon, le compte est renvoyé vers son
+espace.
+
+Tests : `tests/administrateur-judiciaire/acces-cabinet.test.ts`, `acces-cabinet-serveur.test.ts`, `acces-page.test.tsx`,
+`tests/api/administrateur-judiciaire-{agent,outils,ordres-prestataire}.test.ts`.
+
+## IA par cabinet : deux niveaux
+
+Décision du 18/12/2026. Entrer dans le module ne suffit pas pour utiliser l'IA : après l'accès réservé ci-dessus, chaque
+fonction d'IA demande que le cabinet figure dans la liste de son niveau. Deux listes fermées, **indépendantes** (l'une
+n'ouvre pas l'autre) :
+
+| Secret | Ouvre | Ce qui part vers le modèle |
+|---|---|---|
+| `AJ_CABINETS_IA_TEXTE` | les cinq assistants (Fixy, Max, Léa, Tempo, Alfredo) et le projet de PV | la question, l'historique et le contexte de la base locale |
+| `AJ_CABINETS_IA_PIECES` | la lecture de factures et l'analyse de devis | la pièce entière (fichier de la facture, texte collé du devis) |
+
+- Règle pure : `lib/administrateur-judiciaire/autorisation-ia.ts` (table exhaustive fonction → niveau) ; lecture serveur :
+  `autorisation-ia-serveur.ts`. Même format et même lecteur que `AJ_CABINETS_AUTORISES` (UUID des comptes titulaires,
+  séparés par des virgules). Relu à chaque appel, sans cache.
+- **Aucune exemption.** La règle ne connaît ni rôle ni mode (démonstration ou données réelles), seulement l'identifiant
+  du cabinet rendu par le contrôle d'accès. Le compte super administrateur vérifié entre dans le module, mais y trouve
+  l'IA fermée tant que son propre identifiant n'est pas posé dans la liste, comme celui d'un cabinet.
+- Secret absent, vide, illisible ou sans identifiant valable : niveau fermé pour tous.
+- Un identifiant présent dans une liste d'IA mais absent de `AJ_CABINETS_AUTORISES` n'ouvre rien : l'accès réservé
+  passe avant.
+- Refus serveur : 403 `ia_non_activee`, avant tout masquage, tout test de clé, toute trace Langfuse et tout appel au
+  modèle. Route `agent` : avant la lecture du corps. Route `outils` : avant la lecture du corps quand les deux niveaux
+  sont fermés ; sinon juste après la lecture du seul champ `tache` (la tâche est dans le corps). Journal sans
+  identifiant (contexte, niveau).
+- Écran : le layout écrit les deux niveaux sur `#aj-root` (`data-ia-texte`, `data-ia-pieces`, « oui » ou « non »).
+  `useAgentIA` et `appelOutilIA` les lisent (`components/administrateur-judiciaire/ia/niveau-ia-ouvert.ts`) et **ne
+  postent rien** quand le niveau est fermé : le contrôle est leur première instruction, avant toute lecture de la base
+  (tout traitement ajouté plus tard dans ces deux fichiers, pseudonymes compris, vient après lui). Ces attributs ne
+  sont pas une frontière de sécurité : c'est la route qui refuse. Ils valent pour la durée de la page : après une
+  pose, recharger. Après un retrait, le premier `403 ia_non_activee` ferme le niveau dans la page ouverte : cet essai
+  a encore posté le contexte ou la pièce au serveur (refusé, rien vers le modèle), les suivants ne postent plus.
+- Limite connue : un cabinet qui n'a qu'un des deux niveaux et qui contourne l'écran peut faire lire par le Worker le
+  corps d'une tâche fermée. Rien ne part alors vers le modèle ni vers Langfuse, et rien du contenu n'est journalisé
+  (un corps illisible ne laisse au journal que le type de l'erreur et la longueur du corps, jamais le message de
+  l'analyseur, qui cite le début du corps).
+- Textes affichés quand le niveau est fermé (propositions, à valider sur captures) : « Les assistants IA ne sont pas
+  activés pour votre cabinet. » et « La lecture de pièces par l'IA n'est pas activée pour votre cabinet. ». En
+  démonstration, les assistants gardent leur réponse type locale ; les outils n'affichent aucun résultat fictif.
+
+### Mise en service
+
+1. À la fusion, **l'IA est fermée pour tous** : cabinets, comptes de démonstration, comptes qui servent aux captures de
+   validation, super administrateur. Les assistants n'affichent plus que leurs réponses types en démonstration.
+2. Les deux secrets sont posés par le responsable du projet, valeur saisie à l'invite, jamais dans un fichier suivi :
+
+   ```bash
+   npx wrangler secret put AJ_CABINETS_IA_TEXTE
+   npx wrangler secret put AJ_CABINETS_IA_PIECES
+   ```
+
+3. **Aucun identifiant n'est posé sans instruction écrite du cabinet, signée, datée, qui nomme le niveau, et
+   archivée.** Le secret n'est que l'interrupteur : il ne garde ni date ni auteur. La preuve est l'instruction
+   archivée ; tenir à côté un relevé « identifiant, niveau, date de l'instruction, date de pose ».
+4. Même règle pour le compte super administrateur : son identifiant n'est posé que sur décision écrite du responsable
+   du projet, pour des essais sur données fictives.
+5. Retrait : reposer le secret sans l'identifiant. Effet dès l'appel suivant côté serveur, au rechargement de la page
+   côté écran.
+6. Avant la fusion, le responsable du projet décide quels identifiants seront posés et quand, pour que les validations
+   sur captures en cours ne perdent pas leurs réponses par surprise.
+7. Mêmes précautions que pour `AJ_CABINETS_AUTORISES` : vérifier que les deux noms n'apparaissent ni dans `[vars]` de
+   `wrangler.toml` ni dans les `vars:` de `.github/workflows/deploy-cloudflare.yml`.
+8. En local : poser l'UUID du compte de test sous les deux noms dans `.env.local` (`next dev`) ou `.dev.vars`
+   (`wrangler dev` / OpenNext), puis recharger la page.
+
+Le sous-traitant ne traite les données personnelles que sur instruction documentée du responsable du traitement
+(RGPD, art. 28.3 a)). Ces deux listes sont l'interrupteur, pas l'instruction. Ce n'est pas un avis juridique.
+
+Tests : `tests/administrateur-judiciaire/autorisation-ia.test.ts`, `autorisation-ia-serveur.test.ts`,
+`ia-non-activee-ecran.test.tsx`, `acces-page.test.tsx`, `tests/api/administrateur-judiciaire-{agent,outils}.test.ts`.
 
 ## Ordres de service et espace Syndic : cloisonnement (décision du 18/12/2026)
 
@@ -111,8 +237,8 @@ La règle devine à qui s'adresse un message libre du prestataire ; elle se trom
   n'est filtrée par aucun cabinet. Les copies « Mission assignée » déjà écrites pour d'anciens ordres du module sont
   donc lisibles au-delà du cabinet tant que cette route reste ainsi. Faille antérieure à ce chantier, signalée à part.
 - Recherche de l'assistant : 50 lignes lues pour 10 rendues ; au-delà de 40 ordres du module qui répondent à la
-  recherche, la réponse peut compter moins de 10 missions. Le texte du modèle entre toujours sans échappement dans le
-  filtre de recherche existant (le filtre du module n'y entre pas).
+  recherche, la réponse peut compter moins de 10 missions. Le texte du modèle entre échappé dans le filtre de
+  recherche existant (`echapperLike`, motif entre guillemets) ; le filtre du module n'y entre pas.
 - `metadata.origine` des messages (`conversation_messages`) n'est réservé par aucune route, antérieurement à ce
   chantier : `POST /api/booking-messages` accepte un `metadata` libre, recopié dans la conversation partagée. Un
   participant du rendez-vous peut y écrire `origine = 'administrateur_judiciaire'` : le message est alors masqué au

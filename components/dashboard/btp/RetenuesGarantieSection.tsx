@@ -5,6 +5,7 @@ import { useTranslation, useLocale } from '@/lib/i18n/context'
 import { Lightbulb } from 'lucide-react'
 import { useThemeVars } from '../useThemeVars'
 import { useBTPData } from '@/lib/hooks/use-btp-data'
+import { cleDate } from '@/lib/agenda/dates'
 import { ChantierSelect } from './ChantierSelect'
 
 interface Retenue {
@@ -33,7 +34,7 @@ export function RetenuesGarantieSection({ userId, authUserId, orgRole }: { userI
     setShowForm(false); setForm({ chantier_id: '', chantier: '', client: '', montantMarche: 0, tauxRetenue: 5, dateFinTravaux: '', caution: false })
   }
   const changeStatut = async (id: string, statut: Retenue['statut']) => {
-    await update(id, { statut, dateLiberation: statut === 'libérée' ? new Date().toISOString().split('T')[0] : undefined })
+    await update(id, { statut, dateLiberation: statut === 'libérée' ? cleDate(new Date()) : undefined })
   }
 
   const totalRetenu = retenues.filter(r => r.statut === 'active').reduce((s, r) => s + r.montantRetenu, 0)
@@ -137,7 +138,7 @@ export function RetenuesGarantieSection({ userId, authUserId, orgRole }: { userI
               <input type="date" className={isV5 ? 'v5-fi' : 'v22-form-input'} value={form.dateFinTravaux} onChange={e => setForm({...form, dateFinTravaux: e.target.value})} />
             </div>
             <div className={isV5 ? 'v5-fg' : undefined} style={{ display: 'flex', alignItems: 'center', gap: 8, paddingTop: 18 }}>
-              <input type="checkbox" id="caution_ret" checked={form.caution} onChange={e => setForm({...form, caution: e.target.checked})} style={{ width: 16, height: 16, accentColor: isV5 ? 'var(--v5-primary-yellow)' : tv.primary }} />
+              <input type="checkbox" id="caution_ret" checked={form.caution} onChange={e => setForm({...form, caution: e.target.checked})} style={{ width: 16, height: 16, accentColor: isV5 ? 'var(--tv-text, var(--v5-primary-yellow))' : tv.primary }} />
               <label htmlFor="caution_ret" style={{ fontSize: 12, color: isV5 ? 'var(--v5-text-secondary)' : tv.textMid }}>{t('proDash.btp.retenues.cautionBancaire')}</label>
             </div>
           </div>
@@ -154,7 +155,7 @@ export function RetenuesGarantieSection({ userId, authUserId, orgRole }: { userI
       )}
 
       {/* Table */}
-      <div className={isV5 ? 'v5-card' : 'v22-card'} style={{ overflowX: 'auto', padding: 0 }}>
+      <div className={isV5 ? 'v5-card carte-tableau' : 'v22-card'} style={{ overflowX: 'auto', padding: 0 }}>
         <table className={isV5 ? 'v5-dt' : undefined} style={isV5 ? undefined : { width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
           <thead>
             <tr style={isV5 ? undefined : { borderBottom: `1px solid ${tv.border}` }}>
@@ -169,7 +170,7 @@ export function RetenuesGarantieSection({ userId, authUserId, orgRole }: { userI
           </thead>
           <tbody>
             {retenues.length === 0 ? (
-              <tr><td colSpan={7} style={{ textAlign: 'center', padding: '40px 16px', color: '#999', fontSize: 13 }}><div style={{ marginBottom: 6, opacity: 0.4, fontSize: 28 }}>{'🔒'}</div>{t('proDash.btp.retenues.aucuneRetenue')}</td></tr>
+              <tr><td colSpan={7} className="etat-vide etat-vide-t" style={{ textAlign: 'center', padding: '40px 16px', color: '#999', fontSize: 13 }}><div className="etat-vide-ic" style={{ marginBottom: 6, opacity: 0.4, fontSize: 28 }}>{'🔒'}</div>{t('proDash.btp.retenues.aucuneRetenue')}</td></tr>
             ) : retenues.map(r => (
               <tr key={r.id} style={isV5 ? undefined : { borderBottom: `1px solid ${tv.border}` }}>
                 <td style={{ fontWeight: 600, ...(isV5 ? {} : { padding: '8px 12px' }) }}>{r.chantier}</td>

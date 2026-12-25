@@ -5,7 +5,7 @@ import { supabase } from '@/lib/supabase'
 import { lireSessionSure } from '@/lib/auth/session-navigateur'
 import { useRouter } from 'next/navigation'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
-import { cheminEntetePied } from '@/lib/i18n/liens-entete-pied'
+import { cheminEntetePied, mentionLangue } from '@/lib/i18n/liens-entete-pied'
 import LocaleLink from '@/components/common/LocaleLink'
 import LanguageSwitcher from '@/components/common/LanguageSwitcher'
 import type { User } from '@supabase/supabase-js'
@@ -14,6 +14,8 @@ const SIMULATEUR_LABEL: Record<string, string> = {
   fr: '🧮 Simulateur de devis',
   pt: '🧮 Simulador de orçamento',
   en: '🧮 Quote calculator',
+  nl: '🧮 Offertecalculator',
+  es: '🧮 Calculadora de presupuestos',
 }
 
 export default function Header() {
@@ -60,6 +62,12 @@ export default function Header() {
       : 'espaceClient'
   // Tableaux de bord réécrits sous /fr/ et /pt/ seulement : chemin /pt/ en EN, NL et ES (lib/i18n/liens-entete-pied.ts).
   const dashboardUrl = cheminEntetePied(espace, locale)
+  // Barre d'ordinateur : sous 1024 px, « (PT) » ferait passer les boutons sur deux lignes (EN à 768 px, ES à 834 px) ;
+  // il n'y est plus que dans le nom du lien, pour les lecteurs d'écran.
+  const mentionBarre = (lien: 'simulateur' | 'connexion') => {
+    const mention = mentionLangue(lien, locale)
+    return mention && <span className="max-lg:sr-only">{mention}</span>
+  }
 
   return (
     <header className="fixed top-0 left-0 right-0 z-50 h-[68px] flex items-center justify-between px-[clamp(1.5rem,5%,5rem)] bg-white/97 backdrop-blur-[16px] border-b border-[#EFEFEF]">
@@ -77,13 +85,13 @@ export default function Header() {
               href={cheminEntetePied('simulateur', locale)}
               className="px-[18px] py-2 text-dark text-[0.88rem] font-medium no-underline hover:text-yellow transition-all"
             >
-              {SIMULATEUR_LABEL[locale] || SIMULATEUR_LABEL.pt}
+              {SIMULATEUR_LABEL[locale] || SIMULATEUR_LABEL.pt}{mentionBarre('simulateur')}
             </LocaleLink>
             <LocaleLink
               href={cheminEntetePied('connexion', locale)}
               className="px-[18px] py-2 border-[1.5px] border-dark rounded-full bg-transparent text-dark text-[0.88rem] font-medium no-underline hover:bg-dark hover:text-white transition-all"
             >
-              {t('nav.login') || (locale === 'pt' ? 'Iniciar sessão' : 'Se connecter')}
+              {t('nav.login') || (locale === 'pt' ? 'Iniciar sessão' : 'Se connecter')}{mentionBarre('connexion')}
             </LocaleLink>
             <LocaleLink
               href={cheminEntetePied('recherche', locale)}
@@ -125,7 +133,7 @@ export default function Header() {
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
                     </svg>
-                    {t('nav.mySpace') || (locale === 'pt' ? 'O meu espaço' : 'Mon espace')}
+                    {t('nav.mySpace') || (locale === 'pt' ? 'O meu espaço' : 'Mon espace')}{mentionLangue(espace, locale)}
                   </LocaleLink>
                   <div className="border-t border-border mt-1 pt-1">
                     <button
@@ -173,10 +181,10 @@ export default function Header() {
             {!user ? (
               <>
                 <LocaleLink href={cheminEntetePied('connexion', locale)} className="block text-center py-2.5 text-mid font-medium no-underline" onClick={() => setMenuOpen(false)}>
-                  {t('nav.login') || (locale === 'pt' ? 'Iniciar sessão' : 'Se connecter')}
+                  {t('nav.login') || (locale === 'pt' ? 'Iniciar sessão' : 'Se connecter')}{mentionLangue('connexion', locale)}
                 </LocaleLink>
                 <LocaleLink href={cheminEntetePied('simulateur', locale)} className="block text-center py-2.5 text-mid font-medium no-underline" onClick={() => setMenuOpen(false)}>
-                  {SIMULATEUR_LABEL[locale] || SIMULATEUR_LABEL.pt}
+                  {SIMULATEUR_LABEL[locale] || SIMULATEUR_LABEL.pt}{mentionLangue('simulateur', locale)}
                 </LocaleLink>
                 <LocaleLink href={cheminEntetePied('recherche', locale)} className="block text-center bg-yellow text-dark rounded-full py-3 font-semibold no-underline mt-2" onClick={() => setMenuOpen(false)}>
                   {t('nav.findArtisan') || (locale === 'pt' ? 'Encontrar um profissional' : 'Trouver un artisan')} →
@@ -185,7 +193,7 @@ export default function Header() {
             ) : (
               <>
                 <LocaleLink href={dashboardUrl} className="block text-mid hover:text-yellow transition font-medium py-2.5 no-underline" onClick={() => setMenuOpen(false)}>
-                  {t('nav.mySpace') || (locale === 'pt' ? 'O meu espaço' : 'Mon espace')}
+                  {t('nav.mySpace') || (locale === 'pt' ? 'O meu espaço' : 'Mon espace')}{mentionLangue(espace, locale)}
                 </LocaleLink>
                 <button
                   onClick={() => { handleLogout(); setMenuOpen(false) }}

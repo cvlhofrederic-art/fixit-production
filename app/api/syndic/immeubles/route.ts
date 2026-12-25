@@ -26,6 +26,7 @@ export async function GET(request: NextRequest) {
 
     const immeubles = (data || []).map(i => ({
       id: i.id,
+      cabinetId,
       nom: i.nom || '',
       adresse: i.adresse || '',
       ville: i.ville || '',

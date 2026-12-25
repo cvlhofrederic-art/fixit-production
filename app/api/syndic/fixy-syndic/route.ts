@@ -12,6 +12,7 @@ import { supabaseAdmin } from '@/lib/supabase-server'
 import { sanitizeContextForLLM, resolveSanitizedToken } from '@/lib/ai/sanitize-context'
 import { ROLE_PAGES, SYNDIC_MODULES } from '@/components/syndic-dashboard/config'
 import { getSecret } from '@/lib/env'
+import { echapperLike } from '@/lib/crm/serveur'
 import { estMissionDuModule } from '@/lib/syndic/ordres-module-judiciaire'
 
 export const maxDuration = 30
@@ -106,7 +107,10 @@ export async function execSearchDossier(client: any, cabinetId: string | null, q
     return { coproprios: [], missions: [], signalements: [] }
   }
 
-  const term = `%${trimmed}%`
+  // Terme cherché tel quel : % et _ échappés, * retirée (echapperLike), puis motif entre guillemets doubles, \ et "
+  // échappés, que PostgREST lit d'un seul tenant : une virgule ou une parenthèse du terme ne change plus le filtre .or().
+  const motif = `%${echapperLike(trimmed)}%`
+  const term = `"${motif.replace(/[\\"]/g, '\\$&')}"`
 
   const [coproRes, missionRes, signalRes] = await Promise.all([
     client
@@ -130,7 +134,7 @@ export async function execSearchDossier(client: any, cabinetId: string | null, q
   ])
 
   // Les ordres du module judiciaire sont écartés après lecture, jamais dans la chaîne or() ci-dessus : elle contient
-  // le texte du modèle, sans échappement. La marque n'est pas rendue au modèle.
+  // le texte du modèle. La marque n'est pas rendue au modèle.
   const missions = ((missionRes.data ?? []) as Array<SearchDossierResult['missions'][number] & { demandeur_role?: string | null }>)
     .filter((m) => !estMissionDuModule(m))
     .slice(0, 10)
@@ -336,9 +340,11 @@ export async function POST(request: NextRequest) {
       roleConfig,
     }
 
+    // Rôle ramené à user ou assistant (test d'intrusion du 18/12/2026, F15) : un message « system » de l'historique,
+    // placé avant le premier tour, rejoindrait sinon le prompt système (versMessagesClaude, lib/claude).
     const historiqueBrut = limitedHistory
       .filter((m: { role?: string; content?: string }) => m.role && m.content)
-      .map((m: { role: string; content: string }) => ({ role: m.role, content: String(m.content).substring(0, 3000) }))
+      .map((m: { role: string; content: string }) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content).substring(0, 3000) }))
 
     // Masquer les PII avant envoi au LLM (emails, téléphones, IBAN, adresses) : contexte ET historique,
     // avec la même table de jetons — la réponse précédente, démasquée pour l'utilisateur, revient dans l'historique.

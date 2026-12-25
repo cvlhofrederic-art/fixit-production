@@ -177,6 +177,8 @@ describe('coquille du portail', () => {
     const r2 = render(<Page />)
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Votre espace n’est pas encore activé')
     expect(screen.getByText(/geraldine.xavier@email.com/)).toBeInTheDocument()
+    // Le syndic de ce compte est inconnu : aucun bouton vers la page publique, qui ne saurait pas à qui écrire.
+    expect(screen.queryByRole('link')).toBeNull()
     expect(screen.queryByText(/855/)).toBeNull()
     r2.unmount()
 

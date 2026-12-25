@@ -73,6 +73,15 @@ function fichiersDuSite(dossier: string): string[] {
     .map(nom => join(dossier, nom).replace(/\\/g, '/'))
 }
 
+/**
+ * API arrivées après iOS 15.0 : Safari 15.4 (Array et String .at, Object.hasOwn, structuredClone, findLast,
+ * crypto.randomUUID), 16 (toSorted, toReversed, toSpliced), 16.4 (regex à rebours « (?<= » et « (?<! »), 17.4
+ * (Object.groupBy, Map.groupBy). Le tsc de l'appli ne suffit pas : les types du DOM déclarent structuredClone et
+ * randomUUID, et une regex à rebours est valable en ES2020.
+ */
+const API_APRES_IOS_15 =
+  /\.at\(|Object\.hasOwn\(|structuredClone\(|\.findLast(?:Index)?\(|randomUUID\(|\.to(?:Sorted|Reversed|Spliced)\(|(?:Object|Map)\.groupBy\(|\(\?<[=!]/
+
 /** Le site ne doit pas tirer le sous-projet mobile : ni par l'alias « @/apps », ni par un chemin relatif. */
 const IMPORTE_APPS = /(?:from|import|require)\s*\(?\s*['"](?:@\/apps\/|(?:\.\.\/)+apps\/)/
 
@@ -197,8 +206,9 @@ describe('apps/equipe — le GPS sert le pointage sans jamais le bloquer (règle
   })
 
   it('le bouton de pointage ne dépend pas de l’état de la position', () => {
-    // Le bouton n'est désactivé que pendant l'envoi : aucune condition sur `position`.
-    expect(pointage).toContain('disabled={envoi}')
+    // Le bouton n'est désactivé que pendant un envoi ou la déconnexion : aucune condition sur `position`.
+    expect(pointage).toMatch(/const occupe = envoi \|\| deconnexion\r?\n/)
+    expect(pointage).toContain('disabled={occupe}')
     expect(pointage).not.toContain("disabled={position.etat !== 'connue'}")
   })
 })
@@ -206,7 +216,8 @@ describe('apps/equipe — le GPS sert le pointage sans jamais le bloquer (règle
 describe('apps/equipe — défauts relevés avant la première soumission (26/11/2026)', () => {
   const pointage = lireCode('apps/equipe/src/ecrans/Pointage.tsx')
 
-  it('« Sair » déconnecte ce téléphone seulement, et marche hors réseau (scope local)', () => {
+  // Sans réseau : app-equipe-reseau.test.tsx.
+  it('« Sair » déconnecte ce téléphone seulement (scope local)', () => {
     expect(pointage).toContain("signOut({ scope: 'local' })")
     expect(pointage).not.toContain('signOut()')
   })
@@ -269,7 +280,7 @@ describe('apps/equipe — défauts relevés avant la première soumission (26/11
       if (vus.has(fichier)) continue
       vus.add(fichier)
       const code = lireCode(fichier)
-      if (/\.at\(/.test(code)) fautifs.push(fichier)
+      if (API_APRES_IOS_15.test(code)) fautifs.push(fichier)
       // Découpé sur le mot-clé : chaque morceau s'arrête à l'import suivant, donc un import écrit sur
       // plusieurs lignes (textes.ts le fait) est lu comme les autres. « import type » est sauté : il ne
       // laisse rien dans le binaire. « import('x') » est pris, lui : un module chargé à la demande y entre.
@@ -285,6 +296,17 @@ describe('apps/equipe — défauts relevés avant la première soumission (26/11
     expect([...vus]).toContain('components/dashboard/btp/pointage/textes.ts')
     expect([...vus]).toContain('components/dashboard/btp/pointage/positionSurPlace.ts')
     expect([...vus]).toContain('lib/geo.ts')
+    // Fiche Obra (version 1.1) : le module partagé avec le site, tiré par valeur.
+    expect([...vus]).toContain('lib/btp/documents-obra.ts')
+  })
+
+  it('le motif des API récentes reconnaît chacune d’elles, et pas leurs voisines anciennes', () => {
+    for (const recent of ['l.at(-1)', 'Object.hasOwn(o, k)', 'structuredClone(o)', 'l.findLast(f)', 'l.findLastIndex(f)', 'crypto.randomUUID()', 'l.toSorted()', 'l.toReversed()', 'l.toSpliced(0, 1)', 'Object.groupBy(l, f)', 'Map.groupBy(l, f)', '/(?<=a)b/', '/(?<!a)b/']) {
+      expect(API_APRES_IOS_15.test(recent), recent).toBe(true)
+    }
+    for (const ancien of ['o.hasOwnProperty(k)', 'l.find(f)', 's.replaceAll(a, b)', 'l.sort()', '/(?<nom>a)/', 'l.attach(x)']) {
+      expect(API_APRES_IOS_15.test(ancien), ancien).toBe(false)
+    }
   })
 
   it('les boutons et les liens héritent de la police du design', () => {
@@ -297,6 +319,16 @@ describe('apps/equipe — défauts relevés avant la première soumission (26/11
         /(^|,)\s*button\s*(,|$)/.test(selecteur) && /font-family:\s*inherit/.test(corps),
     )
     expect(herite.length).toBeGreaterThan(0)
+  })
+
+  it('un mot plus large que la carte passe à la ligne, sans valeur arrivée après iOS 15.0', () => {
+    // Sans titre saisi, un document porte le nom de son fichier : « FichaTecnicaCimentoColaWeberFlex » sortait de sa
+    // carte sur un iPhone de 393 points de large ou moins (mesuré le 22/12/2026). La propriété s'hérite ; `anywhere`
+    // n'existe que depuis Safari 15.4.
+    const styles = cssSansCommentaires('apps/equipe/src/styles.css')
+    const page = blocsCss(styles).filter(([selecteur]) => /(^|,)\s*body\s*(,|$)/.test(selecteur))
+    expect(page.some(([, corps]) => /overflow-wrap:\s*break-word/.test(corps))).toBe(true)
+    expect(styles).not.toMatch(/overflow-wrap:\s*anywhere/)
   })
 
   it('les licences des polices partent dans le binaire', () => {
@@ -314,5 +346,27 @@ describe('apps/equipe — défauts relevés avant la première soumission (26/11
     expect(styles).toContain('--encre-sur-jaune: #0d0d0d')
     expect(styles).not.toMatch(/\.bouton-principal \{[^}]*color: var\(--encre\);/)
     expect(styles).not.toMatch(/\.onglet-actif \{[^}]*color: var\(--encre\);/)
+  })
+})
+
+describe('apps/equipe — fiche Obra (version 1.1, 18/12/2026)', () => {
+  const obra = lireCode('apps/equipe/src/ecrans/Obra.tsx')
+
+  it('aucun message du serveur affiché brut, et « Entrar de novo » ne ferme que ce téléphone', () => {
+    expect(obra).toContain('echecApi(')
+    expect(obra).not.toContain('cause.message')
+    // La déconnexion vient de Pointage.tsx (scope local) : la fiche ne déconnecte jamais d’elle-même.
+    expect(obra).not.toContain('signOut(')
+  })
+
+  it('relit la fiche au retour au premier plan et au retour du réseau', () => {
+    expect(obra).toContain("'visibilitychange'")
+    expect(obra).toContain("'online'")
+  })
+
+  it('la feuille Safari n’ouvre que les documents du stockage ; la carte part vers Plans par un lien', () => {
+    expect(obra.match(/Browser\.open\(/g)).toHaveLength(1)
+    expect(obra).toContain('new URL(__SUPABASE_URL__).origin')
+    expect(obra).toMatch(/<a\b[^>]*target="_blank"/)
   })
 })

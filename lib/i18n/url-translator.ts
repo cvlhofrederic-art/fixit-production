@@ -32,9 +32,9 @@ const ROUTE_EQUIVALENTS: RouteEquivalent[] = [
   { fr: '/fr/a-propos', pt: '/pt/sobre' },
   { fr: '/fr/cgu', pt: '/pt/termos', en: '/en/terms' },
   { fr: '/fr/mentions-legales', pt: '/pt/avisos-legais', en: '/en/legal-notices' },
-  { pt: '/pt/privacidade', en: '/en/privacy' },
-  { pt: '/pt/privacidade/meus-dados', en: '/en/privacy/my-data' },
-  { pt: '/pt/politica-cookies', en: '/en/cookie-policy' },
+  { fr: '/fr/confidentialite', pt: '/pt/privacidade', en: '/en/privacy' },
+  { fr: '/fr/confidentialite/mes-donnees', pt: '/pt/privacidade/meus-dados', en: '/en/privacy/my-data' },
+  { fr: '/fr/cookies', pt: '/pt/politica-cookies', en: '/en/cookie-policy' },
   { fr: '/fr/comment-ca-marche', pt: '/pt/como-funciona' },
   { fr: '/fr/tarifs', pt: '/pt/precos' },
   { fr: '/fr/plan-du-site', pt: '/pt/mapa-do-site' },
@@ -74,8 +74,10 @@ const ROUTE_EQUIVALENTS: RouteEquivalent[] = [
   { en: '/en/handyman-porto' },
   { en: '/en/home-repair-porto' },
   { en: '/en/emergency-plumber-porto' },
-  { en: '/en/english-speaking-plumber-porto' },
-  { en: '/en/english-speaking-electrician-porto' },
+  // Pages pour anglophones : le drapeau PT mène où mène leur lien « português » (ptEquivalentSlug de
+  // lib/data/en-services-data.ts). Depuis la page PT, le drapeau EN reste celui du groupe plus haut (premier trouvé).
+  { en: '/en/english-speaking-plumber-porto', pt: '/pt/servicos/canalizador-porto' },
+  { en: '/en/english-speaking-electrician-porto', pt: '/pt/servicos/eletricista-porto' },
 ]
 
 function normalize(path: string): string {

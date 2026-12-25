@@ -1,0 +1,78 @@
+/**
+ * Écran mobile du pro (app/(commun)/pro/mobile/page.tsx, que l'appli Vitfix Pro affiche aussi) monté sous jsdom, pour
+ * les bancs qui l'éprouvent par la page entière (tests/mobile/*-ecran-mobile.test.tsx) : le test pose ces modules par
+ * vi.doMock, puis importe la page.
+ * - Client Supabase. Lectures du chargement : la fiche du compte (`select(SELECT_PROPRE_FICHE).eq('user_id', …).single()`) et ses
+ *   prestations (`select('*').eq(…)` attendu tel quel : `banc.prestations`, vide au départ). Écritures notées dans
+ *   `banc.ecritures` :
+ *   `update(valeur).eq(colonne, id).select(colonnes)`, dont la réponse (`{ data, error, status }`, comme postgrest-js)
+ *   vient de `banc.reponseEcriture` ; `insert(valeur).select().single()`, qui rend la ligne écrite avec l'identifiant
+ *   `ligne-creee`, comme la base.
+ * - Sections chargées par next/dynamic : toutes remplacées par `section`, que le test réduit à ce qu'il éprouve.
+ */
+import type { ComponentType } from 'react'
+import { vi, type Mock } from 'vitest'
+
+export interface BancEcranMobile {
+  fiche: { id: string; user_id: string; company_name: string; auto_accept: boolean; legal_form?: string; language?: string }
+  prestations: Record<string, unknown>[]
+  ecritures: Record<string, unknown>[]
+  reponseEcriture: Mock
+  toastError: Mock
+  locale: string
+}
+
+export function creerBancEcranMobile(): BancEcranMobile {
+  return {
+    fiche: { id: 'fiche-artisan', user_id: 'compte-artisan', company_name: 'Atelier Test', auto_accept: false },
+    prestations: [],
+    ecritures: [],
+    reponseEcriture: vi.fn(),
+    toastError: vi.fn(),
+    locale: 'fr',
+  }
+}
+
+/** Modules que la page importe, simulés et rangés par chemin d'import, pour vi.doMock. */
+export function simulationsEcranMobile(banc: BancEcranMobile, section: ComponentType<never>): Record<string, () => object> {
+  const canal = { on: () => canal }
+  const lecture = (table: string) => Object.assign(Promise.resolve({ data: table === 'services' ? banc.prestations : [], error: null }), {
+    single: async () => ({ data: table === 'profiles_artisan' ? { ...banc.fiche } : null, error: null }),
+  })
+  const miseAJour = (table: string, valeur: unknown) => ({
+    eq: (colonne: string, id: unknown) => ({
+      select: (colonnes: string) => {
+        banc.ecritures.push({ table, valeur, filtre: { [colonne]: id }, colonnes })
+        return banc.reponseEcriture()
+      },
+    }),
+  })
+  const insertion = (table: string, valeur: Record<string, unknown>) => ({
+    select: () => ({
+      single: async () => {
+        banc.ecritures.push({ table, valeur })
+        return { data: { id: 'ligne-creee', ...valeur }, error: null }
+      },
+    }),
+  })
+  const supabase = {
+    auth: { getSession: async () => ({ data: { session: { user: { id: banc.fiche.user_id }, access_token: 'jeton-de-test' } } }) },
+    channel: () => canal,
+    removeChannel: () => undefined,
+    from: (table: string) => ({
+      select: () => ({ eq: () => lecture(table) }),
+      update: (valeur: unknown) => miseAJour(table, valeur),
+      insert: (valeur: Record<string, unknown>) => insertion(table, valeur),
+    }),
+  }
+  return {
+    '@/lib/supabase': () => ({ supabase }),
+    sonner: () => ({ toast: { error: banc.toastError, success: vi.fn(), warning: vi.fn() } }),
+    'next/navigation': () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }),
+    'next/image': () => ({ default: () => null }),
+    '@/lib/i18n/context': () => ({ useTranslation: () => ({ t: (cle: string) => cle, locale: banc.locale }) }),
+    '@/lib/bookings-fetch': () => ({ fetchAllBookings: async () => ({ data: [] }) }),
+    '@/lib/realtime-reconnect': () => ({ subscribeWithReconnect: () => undefined }),
+    'next/dynamic': () => ({ default: () => section }),
+  }
+}

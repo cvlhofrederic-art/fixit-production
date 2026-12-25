@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { scanMarches } from '@/lib/marches-scanner'
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { logger } from '@/lib/logger'
+import { secretCronValide } from '@/lib/cron/autorisation'
 
 export const maxDuration = 300
 
@@ -38,10 +39,8 @@ export async function GET(request: NextRequest) {
   try {
     // Verify cron secret (Cloudflare cron forwards CRON_SECRET via Authorization)
     // Garde explicite, comme les autres tâches planifiées (booking-reminder, devis-reminder, referral) :
-    // sans CRON_SECRET défini côté Worker, tout appel est refusé.
-    const authHeader = request.headers.get('authorization')
-    const cronSecret = process.env.CRON_SECRET
-    if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
+    // comparaison à temps constant, et sans CRON_SECRET défini côté Worker, tout appel est refusé.
+    if (!secretCronValide(request.headers.get('authorization'), process.env.CRON_SECRET)) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
@@ -99,7 +98,9 @@ export async function GET(request: NextRequest) {
           status: 'open',
           urgency: 'normal',
           source_type: `scan_${marche.source}`,
-          access_token: `scan-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+          // Jeton de gestion du marché (comparé tel quel par /api/marches/[id]/…) : tiré au hasard
+          // cryptographique, comme celui des marchés publiés par /api/marches (jamais Math.random).
+          access_token: crypto.randomUUID(),
         })
 
       if (insertErr) {

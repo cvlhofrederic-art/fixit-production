@@ -7,13 +7,14 @@ import { supabaseAdmin } from '@/lib/supabase-server'
 import { evaluateCron } from '@/lib/scheduler/cron-evaluator'
 import { executeTaskHandler } from '@/lib/scheduler/task-handlers'
 import { logger } from '@/lib/logger'
+import { secretBrutValide } from '@/lib/cron/secret-brut'
+import { echapperHtmlEmail } from '@/lib/sanitize'
 
 export const maxDuration = 60
 
 export async function POST(req: NextRequest) {
-  // Auth : header secret partagé
-  const secret = req.headers.get('x-cron-secret')
-  if (!secret || secret !== process.env.INTERNAL_API_SECRET) {
+  // Auth : header secret partagé, comparé à temps constant ; INTERNAL_API_SECRET absent ou vide : refus
+  if (!secretBrutValide(req.headers.get('x-cron-secret'), process.env.INTERNAL_API_SECRET)) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
   }
 
@@ -108,16 +109,17 @@ export async function POST(req: NextRequest) {
         const email = adminUser?.user?.email
         if (email) {
           const { sendEmail } = await import('@/lib/email')
+          // Valeurs saisies par le cabinet ou message d'erreur : échappées avant d'entrer dans le HTML
           await sendEmail({
             to: email,
             subject: '⚠️ Tempo — Automatisation en échec (3 fois consécutives)',
             html: `
               <p>Une de vos automatisations Vitfix a échoué <strong>3 fois consécutives</strong>.</p>
               <ul>
-                <li><strong>Nom</strong> : ${String(automation.name ?? '')}</li>
-                <li><strong>Type</strong> : ${String(automation.task_type ?? '')}</li>
-                <li><strong>Cron</strong> : <code>${String(automation.cron_expr ?? '')}</code></li>
-                <li><strong>Dernière erreur</strong> : ${result.error_message ?? 'inconnue'}</li>
+                <li><strong>Nom</strong> : ${echapperHtmlEmail(automation.name)}</li>
+                <li><strong>Type</strong> : ${echapperHtmlEmail(automation.task_type)}</li>
+                <li><strong>Cron</strong> : <code>${echapperHtmlEmail(automation.cron_expr)}</code></li>
+                <li><strong>Dernière erreur</strong> : ${echapperHtmlEmail(result.error_message ?? 'inconnue')}</li>
               </ul>
               <p>Connectez-vous à votre dashboard pour diagnostiquer ou mettre en pause.</p>
               <p><a href="https://vitfix.io/syndic/dashboard?page=automation_agent">Ouvrir Tempo</a></p>

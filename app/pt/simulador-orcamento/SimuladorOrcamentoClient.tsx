@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { PHONE_PT } from '@/lib/constants'
+import { emConcelho } from '@/lib/seo/pt-artigos'
 
 const SERVICE_KEYWORDS_PT: Record<string, { name: string; icon: string; slug: string; keywords: string[] }> = {
   canalizador: {
@@ -47,17 +48,19 @@ const SERVICE_KEYWORDS_PT: Record<string, { name: string; icon: string; slug: st
   },
 }
 
-const SERVICE_PRICES_PT: Record<string, { label: string; detail: string; color: string }> = {
-  canalizador:     { label: '40 € – 200 €', detail: 'por intervenção simples', color: 'bg-blue-50 text-blue-700 border-blue-200' },
-  eletricista:     { label: '50 € – 300 €', detail: 'segundo tipo de trabalho', color: 'bg-yellow-50 text-yellow-700 border-yellow-200' },
-  serralheiro:     { label: '80 € – 500 €', detail: 'fabricação + montagem', color: 'bg-orange-50 text-orange-700 border-orange-200' },
-  pintor:          { label: '8 € – 25 €/m²', detail: 'mão de obra', color: 'bg-pink-50 text-pink-700 border-pink-200' },
-  telhador:        { label: '150 € – 600 €', detail: 'reparação / limpeza', color: 'bg-stone-50 text-stone-700 border-stone-200' },
-  pedreiro:        { label: '40 € – 2.000 €', detail: 'segundo dimensão', color: 'bg-amber-50 text-amber-700 border-amber-200' },
-  carpinteiro:     { label: '60 € – 400 €', detail: 'por intervenção', color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  'ar-condicionado': { label: '600 € – 3.000 €', detail: 'fornecimento + instalação', color: 'bg-cyan-50 text-cyan-700 border-cyan-200' },
-  'obras-remodelacao': { label: '200 € – 15.000 €', detail: 'segundo dimensão da obra', color: 'bg-violet-50 text-violet-700 border-violet-200' },
-  desentupimento:  { label: '60 € – 250 €', detail: 'urgência incluída', color: 'bg-red-50 text-red-700 border-red-200' },
+// Couleur de la carte du service détecté. Plus de fourchette de prix (décision du propriétaire du 19/12/2026 : aucun prix
+// sans source) : le devis est gratuit et le professionnel confirme le prix après la visite.
+const SERVICE_COLORS_PT: Record<string, string> = {
+  canalizador: 'bg-blue-50 text-blue-700 border-blue-200',
+  eletricista: 'bg-yellow-50 text-yellow-700 border-yellow-200',
+  serralheiro: 'bg-orange-50 text-orange-700 border-orange-200',
+  pintor: 'bg-pink-50 text-pink-700 border-pink-200',
+  telhador: 'bg-stone-50 text-stone-700 border-stone-200',
+  pedreiro: 'bg-amber-50 text-amber-700 border-amber-200',
+  carpinteiro: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  'ar-condicionado': 'bg-cyan-50 text-cyan-700 border-cyan-200',
+  'obras-remodelacao': 'bg-violet-50 text-violet-700 border-violet-200',
+  desentupimento: 'bg-red-50 text-red-700 border-red-200',
 }
 
 const PT_CITIES = [
@@ -138,7 +141,7 @@ export default function SimuladorOrcamentoClient() {
   }
 
   const svcConfig = detectedService ? SERVICE_KEYWORDS_PT[detectedService] : null
-  const priceInfo = svcConfig ? (SERVICE_PRICES_PT[svcConfig.slug] ?? SERVICE_PRICES_PT[detectedService!] ?? null) : null
+  const corServico = svcConfig ? SERVICE_COLORS_PT[svcConfig.slug] : null
 
   // « Ver profissionais disponíveis » : URL PT final (la racine /pesquisar enchaîne deux 308) et « ? » présent même
   // sans cidade détectée (sinon /pesquisar&cat=…, en 404).
@@ -160,7 +163,7 @@ export default function SimuladorOrcamentoClient() {
             Descreva as suas obras, encontre o profissional
           </h1>
           <p className="text-white/60 text-base max-w-lg mx-auto">
-            Escreva o que precisa em linguagem natural. Detetamos o serviço, a cidade e os preços em tempo real.
+            Escreva o que precisa em linguagem natural. Detetamos o serviço e a cidade.
           </p>
         </div>
       </div>
@@ -209,11 +212,6 @@ export default function SimuladorOrcamentoClient() {
                   📍 {detectedCity}
                 </span>
               )}
-              {priceInfo && (
-                <span className={`inline-flex items-center gap-1 border rounded-full px-3 py-1 text-xs font-semibold ${priceInfo.color}`}>
-                  💰 {priceInfo.label}
-                </span>
-              )}
             </div>
           )}
         </div>
@@ -240,20 +238,20 @@ export default function SimuladorOrcamentoClient() {
       {/* Results */}
       {searched && (
         <div className="max-w-3xl mx-auto px-4 mt-8 pb-16 space-y-6">
-          {priceInfo && svcConfig && (
-            <div className={`rounded-2xl border p-5 flex items-start gap-4 ${priceInfo.color}`}>
+          {corServico && svcConfig && (
+            <div className={`rounded-2xl border p-5 flex items-start gap-4 ${corServico}`}>
               <span className="text-3xl">{svcConfig.icon}</span>
               <div>
-                <p className="font-bold text-base">{svcConfig.name} · preço indicativo Portugal 2026</p>
-                <p className="text-2xl font-extrabold mt-0.5">{priceInfo.label}</p>
-                <p className="text-xs opacity-70 mt-1">{priceInfo.detail} · Orçamento gratuito confirmado pelo profissional</p>
+                <p className="font-bold text-base">{svcConfig.name}</p>
+                <p className="text-2xl font-extrabold mt-0.5">Orçamento grátis</p>
+                <p className="text-xs opacity-70 mt-1">O profissional confirma o preço após a visita</p>
               </div>
             </div>
           )}
 
           <div className="bg-dark rounded-2xl p-6 text-center text-white">
             <p className="font-bold text-lg mb-1">Encontrar um profissional verificado VITFIX</p>
-            <p className="text-white/60 text-sm mb-4">Profissionais certificados, preços transparentes, reserva direta.</p>
+            <p className="text-white/60 text-sm mb-4">Profissionais verificados, preços transparentes, reserva direta.</p>
             <div className="flex flex-col sm:flex-row gap-3 justify-center">
               <Link
                 href={pesquisaUrl}
@@ -268,7 +266,7 @@ export default function SimuladorOrcamentoClient() {
                 📞 Ligar +351 912 014 971
               </a>
               <a
-                href={`https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(`Olá VITFIX! Preciso de um profissional${query ? ` para: ${query}` : ''}${detectedCity ? ` em ${detectedCity}` : ''}. Podem ajudar?`)}`}
+                href={`https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(`Olá VITFIX! Preciso de um profissional${query ? ` para: ${query}` : ''}${detectedCity ? ` ${emConcelho(detectedCity)}` : ''}. Podem ajudar?`)}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center justify-center gap-2 bg-[#25D366] text-white font-bold rounded-full px-7 py-3 text-sm hover:bg-[#20ba59] transition-colors"
@@ -282,7 +280,7 @@ export default function SimuladorOrcamentoClient() {
           </div>
 
           <p className="text-xs text-text-muted text-center max-w-md mx-auto">
-            Os preços apresentados são indicativos, baseados nas médias Portugal 2026. O orçamento definitivo é confirmado gratuitamente pelo profissional após visita.
+            O orçamento é gratuito e confirmado pelo profissional após a visita.
           </p>
         </div>
       )}

@@ -17,7 +17,9 @@ import DocumentPreviewCard from './DocumentPreviewCard'
 import type { Artisan } from '@/lib/types'
 import { reservationsPourFixy } from '@/lib/agenda/reservations-fixy'
 import { cleDate } from '@/lib/agenda/dates'
-import { htDepuisTtcTauxNormal, localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
+import { coordonneesDeLaNote } from '@/lib/coordonnees-client'
+import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
+import { lignesDemandeesAFixy, prestationDeMemeNom, prixUniqueDuCatalogue, type PrestationCatalogue } from '@/lib/devis-prerempli'
 
 // Réponses tapées à une demande de confirmation, selon la langue de l'interface (le français reste celui d'origine).
 const REPONSES_OUI: Record<LangueMessage, readonly string[]> = {
@@ -109,6 +111,15 @@ const ARTISAN_BTN_KEY = 'fixy_artisan_btn_pos'
 export default function AiChatBot({ artisan, bookings, services, availability, dayServices, absences, onCreateRdv, onCreateDevis, onNavigate, onDataRefresh, avatarFixy }: AiChatBotProps) {
   const locale = useLocale()
   const dateFmtLocale = locale === 'pt' ? 'pt-PT' : 'fr-FR'
+  // Ligne du devis ou de la facture que prépare Fixy (lib/devis-prerempli.ts), réponse de l'IA comme lecture locale du
+  // message : taux normal du pays de l'écran (23 % sur /pt, 20 % en France), montant dicté = ce que paie le client (TTC).
+  // Le formulaire de l'artisan la passe à 0 % au prix TTC en franchise ; la société BTP, au taux de ses documents.
+  const lignesDeFixy = (demande: { montant?: unknown; prestation?: PrestationCatalogue | null; intitule?: string }) => lignesDemandeesAFixy({
+    id: Date.now(),
+    tauxTva: tauxTvaParDefaut(localeTva(locale)),
+    intituleParDefaut: locale === 'pt' ? 'Serviço' : 'Prestation',
+    ...demande,
+  })
   const [isOpen, setIsOpen] = useState(false)
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
@@ -408,19 +419,21 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
       const context = {
         aujourdhui,
         artisan_name: artisan?.company_name || 'Artisan',
+        // Description : son étiquette [unit|min|max] donne le prix que Fixy annonce (app/api/fixy-ai/route.ts).
         services: services.map((s: ServiceItem) => ({
           id: s.id, name: s.name, active: s.active !== false,
-          price_ht: s.price_ht, price_ttc: s.price_ttc, duration_minutes: s.duration_minutes,
+          price_ht: s.price_ht, price_ttc: s.price_ttc, duration_minutes: s.duration_minutes, description: s.description,
         })),
-        availability: (availability || []).map((a: AvailabilitySlot) => ({
+        // Plage RDV directe seulement : c'est celle que Fixy lit et modifie (app/api/fixy-ai/tools.ts).
+        availability: (availability || []).filter((a) => (a.slot_type || 'rdv') === 'rdv').map((a: AvailabilitySlot) => ({
           id: a.id, day_of_week: a.day_of_week, is_available: a.is_available,
           start_time: a.start_time, end_time: a.end_time,
         })),
         dayServices: dayServices || {},
         bookings: reservationsPourFixy(bookings, aujourdhui).map((b: BookingItem) => ({
           id: b.id, booking_date: b.booking_date, booking_time: b.booking_time,
-          status: b.status, service_name: b.services?.name || 'Intervention',
-          client_name: (b.notes || '').match(/Client:\s*([^|.]+)/)?.[1]?.trim() || 'Client',
+          status: b.status, service_name: b.services?.name || (locale === 'pt' ? 'Intervenção' : 'Intervention'),
+          client_name: coordonneesDeLaNote(b.notes).nom || (locale === 'pt' ? 'Cliente' : 'Client'),
         })),
         clients: clients.map(c => ({ name: c.name, email: c.email, phone: c.phone, address: c.address })),
         absences: (absences || []).map((a: AbsenceItem) => ({
@@ -458,7 +471,12 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
 
       // Save assistant response in conversation history
       if (response) {
-        conversationHistoryRef.current.push({ role: 'assistant', content: response })
+        // Une phrase d'échec ou une question ne dit pas ce qui a abouti : sans ce bilan, « réessaie » referait tout.
+        const faites: Array<{ tool: string; result: string }> = actions_executed ?? []
+        const bilan = faites.length > 0 && (pending_confirmation || faites.some(a => a.result === 'error'))
+          ? ` (${faites.map(a => `${a.result === 'success' ? '✓' : '✗'} ${a.tool}`).join(', ')})`
+          : ''
+        conversationHistoryRef.current.push({ role: 'assistant', content: `${response}${bilan}` })
         saveConversationHistory()
       }
 
@@ -473,6 +491,8 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
         }
         setMessages(prev => [...prev, msg])
         setPendingAction(msg)
+        // Les actions faites avec la question sont déjà en base, quelle que soit la réponse.
+        if (Array.isArray(client_actions) && client_actions.some(ca => ca.type === 'refresh_data')) onDataRefresh?.()
         return true
       }
 
@@ -482,7 +502,22 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
         for (const ca of client_actions) {
           if (ca.type === 'open_devis_form' || ca.type === 'open_facture_form' || ca.type === 'open_rapport_form') {
             const docType = ca.type === 'open_facture_form' ? 'facture' : ca.type === 'open_rapport_form' ? 'rapport' : 'devis'
-            const caData = ca.data || {}
+            const caData: Record<string, unknown> = { ...(ca.data || {}) }
+            // Devis ou facture : la prestation, le montant et la description donnés par l'IA deviennent la ligne du
+            // formulaire, qui ne lit que `lines` (ils n'y arrivaient jamais). Même règle que la lecture locale du message.
+            // Seule la prestation nommée est cherchée au catalogue, sous son nom exact (son prix sans montant dicté ; un
+            // mot commun prenait une autre prestation, un nom seulement contenu donnait son prix à toute la ligne) : une
+            // description libre reste l'intitulé de la ligne.
+            if (docType !== 'rapport' && !Array.isArray(caData.lines)) {
+              const prestationDictee = typeof caData.service === 'string' ? caData.service.trim() : ''
+              const description = typeof caData.description === 'string' ? caData.description.trim() : ''
+              const lignes = lignesDeFixy({
+                montant: caData.amount ?? caData.price,
+                prestation: prestationDictee ? prestationDeMemeNom(prestationDictee, services) : null,
+                intitule: prestationDictee || description,
+              })
+              if (lignes) caData.lines = lignes
+            }
             // Build preview card instead of opening form immediately
             docPreview = {
               type: docType as 'devis' | 'facture' | 'rapport',
@@ -578,7 +613,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
       case 'create_facture': {
         const clientName = parseClientName(text, langue)
         const service = parseServiceMatch(text, services, langue)
-        const amount = parseAmount(text)
+        const amount = parseAmount(text, langue)
         const address = parseAddress(text, langue)
         const isFacture = intent === 'create_facture'
         const docType = isFacture ? 'facture' : 'devis'
@@ -598,22 +633,8 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
           clientFound: !!matchedClient,
         }
 
-        if (amount || service) {
-          const desc = service?.name || 'Prestation'
-          // Taux du pays (lib/tva-calculator.ts) : 23 % sur /pt, 20 % en France ; le montant dicté est TTC
-          const pays = localeTva(locale)
-          const tauxTva = tauxTvaParDefaut(pays)
-          const priceHT = amount ? htDepuisTtcTauxNormal(amount, pays) : (service?.price_ht || 0)
-          devisData.lines = [{
-            id: Date.now(),
-            description: desc,
-            qty: 1,
-            unit: 'u',
-            priceHT: Math.round(priceHT * 100) / 100,
-            tvaRate: tauxTva,
-            totalHT: Math.round(priceHT * 100) / 100,
-          }]
-        }
+        // Montant dicté (TTC) ou prix de la prestation reconnue ; ni l'un ni l'autre : le formulaire ouvre une ligne vide.
+        if (amount || service) devisData.lines = lignesDeFixy({ montant: amount, prestation: service })
 
         const pt = locale === 'pt'
         const libelleDoc = pt ? (isFacture ? 'fatura' : 'orçamento') : docType
@@ -632,8 +653,11 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
         }
 
         if (service) summary += ligne('🔧', pt ? 'Serviço' : 'Service', service.name)
+        // Sans montant dicté : le prix unique de la prestation, celui de la ligne (une fourchette reste à chiffrer). Ce
+        // n'est pas un montant TTC : l'artisan qui facture la TVA l'ajoute à ce prix, comme au choix de la prestation.
+        const prixCatalogue = prixUniqueDuCatalogue(service)
         if (amount) summary += ligne('💰', pt ? 'Valor c/ IVA' : 'Montant TTC', `${amount.toFixed(2)}€`)
-        else if (service?.price_ttc) summary += ligne('💰', pt ? 'Valor c/ IVA' : 'Montant TTC', `${service.price_ttc?.toFixed(2)}€`)
+        else if (prixCatalogue) summary += ligne('💰', pt ? 'Preço do catálogo' : 'Prix du catalogue', `${prixCatalogue.toFixed(2)}€`)
         if (address && !matchedClient?.address) summary += ligne('📍', pt ? 'Morada' : 'Adresse', address)
 
         if (!clientName && !service && !amount) {
@@ -651,7 +675,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
 
       case 'list_rdv': {
         const upcoming = bookings
-          .filter(b => b.booking_date >= new Date().toISOString().split('T')[0] && b.status !== 'cancelled')
+          .filter(b => b.booking_date >= cleDate(new Date()) && b.status !== 'cancelled')
           .sort((a, b) => a.booking_date.localeCompare(b.booking_date) || (a.booking_time || '').localeCompare(b.booking_time || ''))
           .slice(0, 5)
 
@@ -737,6 +761,8 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
           onDataRefresh?.()
         } else {
           addMessage('assistant', `❌ ${result.detail || (locale === 'pt' ? 'Erro na execução.' : 'Erreur lors de l\'exécution.')}`)
+          // Supprimé ailleurs entre-temps : la page le montre encore.
+          if (result.detail?.endsWith('introuvable.')) onDataRefresh?.()
         }
       } catch (error) {
         console.error('[AiChatBot] Confirmation request failed:', error instanceof Error ? error.message : error)
@@ -901,10 +927,11 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
         <div
           role="dialog"
           aria-label={locale === 'pt' ? 'Fixy, assistente IA' : 'Fixy — Assistant IA'}
-          onKeyDown={(e) => { if (e.key === 'Escape') setIsOpen(false) }}
-          className="bg-white rounded-2xl shadow-2xl flex flex-col border border-gray-200 overflow-hidden max-w-[calc(100vw-2rem)]" style={getArtisanChatStyle()}>
+          // Échap ferme Fixy seul : preventDefault, que respecte l'écouteur des fenêtres de l'écran (useFermetureParEchap).
+          onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setIsOpen(false) } }}
+          className="bg-white rounded-2xl shadow-2xl flex flex-col border border-gray-200 overflow-hidden max-w-[calc(100vw-2rem)] fixy-fenetre" style={getArtisanChatStyle()}>
           {/* Header */}
-          <div className="bg-gradient-to-r from-[color:var(--tv-primary-fill,#FFC107)] to-[color:var(--tv-primary-fill,#FFD54F)] px-4 py-3 flex items-center justify-between flex-shrink-0">
+          <div className="bg-gradient-to-r from-[color:var(--tv-primary-fill,#FFC107)] to-[color:var(--tv-primary-fill,#FFD54F)] px-4 py-3 flex items-center justify-between flex-shrink-0 fixy-entete">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 bg-white rounded-full flex items-center justify-center shadow-sm">
                 <FixyAvatar size={32} src={avatarFixy} />
@@ -916,6 +943,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
             </div>
             <button
               onClick={() => setIsOpen(false)}
+              aria-label={locale === 'pt' ? 'Fechar o Fixy' : 'Fermer Fixy'}
               className="p-1.5 hover:bg-white/20 rounded-lg transition"
             >
               <X className="w-5 h-5 text-gray-900" />
@@ -955,7 +983,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
                       {msg.actionsExecuted.map((a, i) => (
                         <span
                           key={i}
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium ${
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bot-action ${
                             a.result === 'success'
                               ? 'bg-green-100 text-green-700'
                               : 'bg-red-100 text-red-700'
@@ -1127,7 +1155,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
               </button>
             </div>
             {voiceSupported && !isRecording && (
-              <p className="text-[10px] text-gray-500 mt-1 text-center">
+              <p className="text-[10px] text-gray-500 mt-1 text-center bot-aide">
                 {'🎤'} {locale === 'pt' ? 'Clique no microfone para ditar a sua mensagem' : 'Cliquez sur le micro pour dicter votre message'}
               </p>
             )}

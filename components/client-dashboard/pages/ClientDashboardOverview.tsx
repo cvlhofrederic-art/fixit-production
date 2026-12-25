@@ -126,7 +126,7 @@ export default function ClientDashboardOverview(props: ClientDashboardOverviewPr
                 cursor: 'pointer',
               }}
             >
-              Historique ({pastBookings.length})
+              {t('clientDash.tabs.past')} ({pastBookings.length})
             </button>
           </div>
 
@@ -176,7 +176,7 @@ export default function ClientDashboardOverview(props: ClientDashboardOverviewPr
                     className="w-full text-center transition-colors"
                     style={{ padding: '10px 0', fontSize: 13, fontWeight: 600, color: '#FFC107', background: 'transparent', border: 'none', cursor: 'pointer' }}
                   >
-                    Voir tout ({(dashSubTab === 'upcoming' ? upcomingBookings : pastBookings).length})
+                    {t('clientDash.bookings.seeAll')} ({(dashSubTab === 'upcoming' ? upcomingBookings : pastBookings).length})
                   </button>
                 )}
               </div>

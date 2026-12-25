@@ -5,6 +5,7 @@ import { useTranslation, useLocale } from '@/lib/i18n/context'
 import { BarChart3 } from 'lucide-react'
 import { useThemeVars } from '../useThemeVars'
 import { useBTPData } from '@/lib/hooks/use-btp-data'
+import { cleDate } from '@/lib/agenda/dates'
 import { ChantierSelect } from './ChantierSelect'
 
 interface Poste { poste: string; quantite: number; unite: string; prixUnit: number; avancement: number }
@@ -46,7 +47,7 @@ export function SituationsTravaux({ userId, authUserId, orgRole }: { userId: str
   const createSit = async () => {
     const existing = situations.filter(s => s.chantier === form.chantier)
     const numero = existing.length > 0 ? Math.max(...existing.map(s => s.numero)) + 1 : 1
-    const created = await add({ ...form, chantier_id: form.chantier_id || undefined, numero, date: new Date().toISOString().split('T')[0], travaux: [], statut: 'brouillon' })
+    const created = await add({ ...form, chantier_id: form.chantier_id || undefined, numero, date: cleDate(new Date()), travaux: [], statut: 'brouillon' })
     if (created) { setSelected(created); setShowForm(false) }
   }
   const addPoste = async () => {
@@ -125,9 +126,9 @@ export function SituationsTravaux({ userId, authUserId, orgRole }: { userId: str
         {/* Left column: list of situations */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {situations.length === 0 ? (
-            <div className={isV5 ? 'v5-card' : 'v22-card'} style={{ textAlign: 'center', padding: '48px 24px' }}>
-              <div style={{ fontSize: 36, marginBottom: 10, opacity: 0.4 }}>{'📋'}</div>
-              <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 6 }}>{t('proDash.btp.situations.aucuneSituation')}</div>
+            <div className={isV5 ? 'v5-card etat-vide' : 'v22-card'} style={{ textAlign: 'center', padding: '48px 24px' }}>
+              <div className="etat-vide-ic" style={{ fontSize: 36, marginBottom: 10, opacity: 0.4 }}>{'📋'}</div>
+              <div className="etat-vide-t" style={{ fontWeight: 600, fontSize: 14, marginBottom: 6 }}>{t('proDash.btp.situations.aucuneSituation')}</div>
               <p style={{ color: '#999', fontSize: 12 }}>{isPt ? 'Crie o seu primeiro auto de medição' : 'Créez votre première situation de travaux'}</p>
             </div>
           ) : situations.map(s => {
@@ -150,8 +151,8 @@ export function SituationsTravaux({ userId, authUserId, orgRole }: { userId: str
         {/* Right column: detail */}
         <div>
           {selected ? (
-            <div className={isV5 ? 'v5-card' : 'v22-card'} style={{ padding: 0 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem 1.25rem', borderBottom: '1px solid #E8E8E8' }}>
+            <div className={isV5 ? 'v5-card carte-tableau' : 'v22-card'} style={{ padding: 0 }}>
+              <div className="carte-entete" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem 1.25rem', borderBottom: '1px solid var(--tv-border, #E8E8E8)' }}>
                 <div className={isV5 ? 'v5-st' : 'v22-card-title'} style={{ margin: 0 }}>{t('proDash.btp.situations.situation')} {isPt ? 'n.º ' : 'n°'}{selected.numero}{isPt ? ' · ' : ' — '}{selected.chantier}</div>
                 <div className={isV5 ? 'v5-tabs' : undefined} style={{ marginBottom: 0, borderBottom: 'none', ...(isV5 ? {} : { display: 'flex', gap: 4 }) }}>
                   {(['brouillon', 'envoyée', 'validée', 'payée'] as const).map(s => (
@@ -198,7 +199,7 @@ export function SituationsTravaux({ userId, authUserId, orgRole }: { userId: str
                 </table>
               </div>
               {/* Add poste form */}
-              <div style={{ padding: '1rem 1.25rem', background: isV5 ? 'var(--v5-content-bg)' : tv.bg, borderTop: '1px solid #E8E8E8' }}>
+              <div style={{ padding: '1rem 1.25rem', background: isV5 ? 'var(--v5-content-bg)' : tv.bg, borderTop: '1px solid var(--tv-border, #E8E8E8)' }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr auto', gap: 6, marginBottom: 8 }}>
                   <input className={isV5 ? 'v5-fi' : 'v22-form-input'} placeholder={t('proDash.btp.situations.postePlaceholder')} value={newPoste.poste} onChange={e => setNewPoste({...newPoste, poste: e.target.value})} />
                   <input type="number" className={isV5 ? 'v5-fi' : 'v22-form-input'} placeholder={t('proDash.btp.situations.qtePlaceholder')} value={newPoste.quantite || ''} onChange={e => setNewPoste({...newPoste, quantite: Number(e.target.value)})} />
@@ -216,9 +217,9 @@ export function SituationsTravaux({ userId, authUserId, orgRole }: { userId: str
               </div>
             </div>
           ) : (
-            <div className={isV5 ? 'v5-card' : 'v22-card'} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 200, flexDirection: 'column', gap: 8 }}>
-              <BarChart3 size={32} style={{ color: isV5 ? 'var(--v5-text-muted)' : tv.textMid }} />
-              <p style={{ fontSize: 12, color: isV5 ? 'var(--v5-text-light)' : tv.textMid }}>{t('proDash.btp.situations.selectionnerSituation')}</p>
+            <div className={isV5 ? 'v5-card etat-vide' : 'v22-card'} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 200, flexDirection: 'column', gap: 8 }}>
+              <BarChart3 className="etat-vide-ic" size={32} style={{ color: isV5 ? 'var(--v5-text-muted)' : tv.textMid }} />
+              <p className="etat-vide-t" style={{ fontSize: 12, color: isV5 ? 'var(--v5-text-light)' : tv.textMid }}>{t('proDash.btp.situations.selectionnerSituation')}</p>
             </div>
           )}
         </div>
