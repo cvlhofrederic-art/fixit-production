@@ -35,6 +35,7 @@ import {
   useNomsPrestatairesSelonMode,
 } from '@/lib/administrateur-judiciaire/db/hooks'
 import { useIndexRecherche } from '@/lib/administrateur-judiciaire/db/use-index-recherche'
+import { fermerSession } from '@/lib/administrateur-judiciaire/deconnexion'
 import { NOTIFICATIONS_LUES_INITIALES_DEMO } from '@/lib/administrateur-judiciaire/donnees-selon-mode'
 import {
   rechercherDansIndex,
@@ -695,17 +696,23 @@ export function Shell() {
     if (id !== 'logout') setRecents((actuels) => [id, ...actuels.filter((recent) => recent !== id)].slice(0, NB_RECENTS_MAX))
   }
 
+  /** Ferme la session et quitte le module ; si elle n'a pas pu être fermée, le dit et reste sur l'écran. */
+  const deconnecter = async () => {
+    if (await fermerSession()) return
+    push({
+      kind: 'error',
+      title: 'Déconnexion impossible',
+      desc: 'Votre session est toujours ouverte dans ce navigateur. Vérifiez la connexion au réseau, puis réessayez.',
+    })
+  }
+
   /**
-   * Ouvre un écran ; « logout » n'affiche qu'un toast (aucune session dans cette version). Une route retirée du menu
-   * (« cockpit », cible des actes pré-rédigés de l'index) ouvre sa remplaçante, mémorisée comme récente à sa place.
+   * Ouvre un écran ; « logout » (menu et palette) ferme la session. Une route retirée du menu (« cockpit », cible des
+   * actes pré-rédigés de l'index) ouvre sa remplaçante, mémorisée comme récente à sa place.
    */
   const naviguer = (cible: string) => {
     if (cible === 'logout') {
-      push({
-        kind: 'info',
-        title: 'Déconnexion',
-        desc: 'Fin de session (démonstration)',
-      })
+      void deconnecter()
       return
     }
     const routeCible = routeRedirigee(cible)
