@@ -22,8 +22,10 @@ import { SaisieFacturesModule } from '@/components/administrateur-judiciaire/mod
 import { ToastProvider } from '@/components/administrateur-judiciaire/ui/toast'
 import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-store'
 import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
+import { lireNomsConnus } from '@/lib/administrateur-judiciaire/db/noms-connus'
 import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
 import { construireContexteAgent } from '@/lib/administrateur-judiciaire/ia/contexte-agent'
+import { EnvoiAnnule, type Confirmer } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
 import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
 import { poserNiveauxIA } from './aide-niveaux-ia'
 
@@ -40,6 +42,11 @@ import { poserNiveauxIA } from './aide-niveaux-ia'
 vi.mock('@/lib/administrateur-judiciaire/ia/contexte-agent', async (original) => {
   const reel = await original<typeof import('@/lib/administrateur-judiciaire/ia/contexte-agent')>()
   return { ...reel, construireContexteAgent: vi.fn(reel.construireContexteAgent) }
+})
+
+vi.mock('@/lib/administrateur-judiciaire/db/noms-connus', async (original) => {
+  const reel = await original<typeof import('@/lib/administrateur-judiciaire/db/noms-connus')>()
+  return { ...reel, lireNomsConnus: vi.fn(reel.lireNomsConnus) }
 })
 
 const PHRASE_TEXTE = 'Les assistants IA ne sont pas activés pour votre cabinet.'
@@ -214,6 +221,29 @@ describe('écrans en démonstration — IA non activée', () => {
     expect((erreur as ErreurIANonActivee).niveau).toBe('texte')
     expect(appel).not.toHaveBeenCalled()
     expect(construireContexteAgent).not.toHaveBeenCalled()
+  })
+
+  it('niveau fermé et mot douteux : aucun nom lu, aucune fenêtre, aucun envoi ; niveau ouvert : la fenêtre s’ouvre', async () => {
+    const appel = appelRoute()
+    // « Mercier » : nom de famille seul d'un copropriétaire de la démonstration, donc un mot douteux.
+    const douteux = 'Mercier a-t-il payé ?'
+    const confirmer = vi.fn<Confirmer>(async () => null)
+    const { result } = renderHook(() => useAgentIA())
+    const essais = [
+      () => result.current('fixy', douteux, { confirmer }),
+      () => demanderTexteOutilIA({ ...DEMANDE_PV, resolutions: [douteux] }, undefined, confirmer),
+      () => demanderTexteOutilIA({ ...DEMANDE_DEVIS, texte: douteux }, undefined, confirmer),
+    ]
+    poserNiveauxIA({ texte: false, pieces: false })
+    vi.mocked(lireNomsConnus).mockClear()
+    for (const essai of essais) await expect(essai()).rejects.not.toBeInstanceOf(EnvoiAnnule)
+    expect(lireNomsConnus).not.toHaveBeenCalled()
+    expect(confirmer).not.toHaveBeenCalled()
+    poserNiveauxIA({ texte: true, pieces: true })
+    for (const essai of essais) await expect(essai()).rejects.toBeInstanceOf(EnvoiAnnule)
+    expect(lireNomsConnus).toHaveBeenCalled()
+    expect(confirmer).toHaveBeenCalledTimes(essais.length)
+    expect(appel).not.toHaveBeenCalled()
   })
 
   it('useAgentIA, « texte » ouvert : la question part, avec le contexte', async () => {

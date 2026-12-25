@@ -299,7 +299,8 @@ function lireFacture(brut: string, retablir: (texte: string) => string): Facture
   try {
     objet = JSON.parse(brut)
   } catch (err) {
-    logger.warn('[administrateur-judiciaire/outils] JSON de saisie invalide', { erreur: err instanceof Error ? err.message.slice(0, 120) : '' })
+    // Même règle que pour le corps : le message de JSON.parse cite la réponse du modèle, donc parfois un nom lu dans la pièce.
+    logger.warn('[administrateur-judiciaire/outils] JSON de saisie invalide', { type: err instanceof Error ? err.name : 'inconnu', longueur: brut.length })
     return null
   }
   const facture = normaliserFactureExtraite(objet)
