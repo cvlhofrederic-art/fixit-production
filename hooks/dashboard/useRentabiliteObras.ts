@@ -70,9 +70,8 @@ export function useRentabiliteObras({ employes, reglages, depenses, pointages, p
     [employes],
   )
   /**
-   * Pays de l'obra : son code postal le dit (4050-262, 13008), sinon celui donné par l'écran. Chantiers donne celui de la
-   * langue affichée, comme la route qui fige le passé pour l'onglet Affectations (cookie « locale »), pour que les deux
-   * appliquent les mêmes fériés ; le Tableau de bord final, celui de la fiche de la société.
+   * Pays de l'obra : son code postal le dit (4050-262, 13008), sinon celui donné par l'écran, le pays de la fiche de la
+   * société. La route qui fige le passé pour l'onglet Affectations (app/api/btp) prend le même : mêmes fériés partout.
    */
   const paysObra = useCallback((codePostal: unknown): PaysObra => paysDuCodePostal(codePostal) ?? paysSociete, [paysSociete])
   /**

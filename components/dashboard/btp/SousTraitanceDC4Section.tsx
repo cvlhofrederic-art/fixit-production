@@ -6,6 +6,8 @@ import { HardHat, FileText, BarChart3, Check, Minus, Search, FileEdit, Handshake
 import { useThemeVars } from '../useThemeVars'
 import { useBTPData } from '@/lib/hooks/use-btp-data'
 import { cleDate } from '@/lib/agenda/dates'
+import type { PaysObra } from '@/lib/btp/jours-feries'
+import { paysOuLangue } from '@/lib/btp/pays-societe'
 import { ChantierSelect } from './ChantierSelect'
 
 interface DCEResult {
@@ -54,6 +56,39 @@ const CHECKLIST_FRANCE_PT = [
   { cat: 'Antes do envio', items: ['Assinatura do candidato em todos os documentos', 'Declaração de compromisso rubricada e assinada', 'Cumprimento da data limite de entrega', 'Cópia digital conforme', 'Verificação da coerência entre preços e memória descritiva', 'Candidatura e proposta em invólucros separados'] },
 ]
 
+// Liste « Portugal » pour une société portugaise qui lit ses écrans en français. Catégories distinctes de celles de la
+// liste « France », pour la même raison.
+const CHECKLIST_PORTUGAL_FR = [
+  { cat: 'Habilitation', items: ['Alvará de construction en cours de validité', 'Attestation de non-dette fiscale (AT)', 'Attestation de non-dette à la Sécurité sociale', 'Certificat permanent du registre du commerce', 'Assurance responsabilité civile', 'Assurance accidents du travail'] },
+  { cat: 'Dossier technique', items: ['Mémoire descriptif technique', 'Plan de travaux', 'Plan de sécurité et de santé', 'Références de chantiers similaires', 'CV de l\'équipe technique', 'Fiches techniques des matériaux'] },
+  { cat: 'Dossier financier', items: ['Bordereau des quantités complété', 'Liste des prix unitaires', 'Échéancier financier', 'Caution provisoire (si exigée)'] },
+  { cat: 'Avant la remise', items: ['Signatures sur tous les documents', 'Respect du délai de remise', 'Copie numérique conforme', 'Vérification de la cohérence entre prix et mémoire descriptif'] },
+]
+
+// Le DC4 est un formulaire français : une société portugaise a une fiche de sous-traitance (lignesFicheSubempreitada).
+const LIBELLES_FICHE: Record<PaysObra, Record<'pt' | 'fr', { generees: string; nouvelle: string; courte: string }>> = {
+  FR: {
+    fr: { generees: 'DC4 générés', nouvelle: 'Nouveau DC4', courte: 'DC4' },
+    pt: { generees: 'DC4 gerados', nouvelle: 'Novo subempreiteiro', courte: 'DC4' },
+  },
+  PT: {
+    fr: { generees: 'Fiches générées', nouvelle: 'Nouveau sous-traitant', courte: 'Fiche' },
+    pt: { generees: 'Fichas geradas', nouvelle: 'Novo subempreiteiro', courte: 'Ficha' },
+  },
+}
+
+// Documents cités par la structure type du mémoire technique : ceux du pays, dans la langue de l'écran.
+const PIECES_MEMOIRE: Record<PaysObra, Record<'pt' | 'fr', { certifications: string; securite: string; cahier: string }>> = {
+  FR: {
+    fr: { certifications: 'Qualibat, RGE…', securite: 'PPSPS', cahier: 'du CCTP' },
+    pt: { certifications: 'Qualibat, RGE…', securite: 'plano de segurança (PPSPS)', cahier: 'do caderno de encargos (CCTP)' },
+  },
+  PT: {
+    fr: { certifications: 'alvará', securite: 'plan de sécurité et de santé', cahier: 'du cahier des charges' },
+    pt: { certifications: 'alvará', securite: 'plano de segurança e saúde', cahier: 'do caderno de encargos' },
+  },
+}
+
 // Fiche exportée en portugais. Le modèle français (DC4, article 114 du Code de la commande publique, paiement direct
 // de droit) n'existe pas au Portugal : mêmes données, sans référence juridique, paiement direct et fiança à cocher.
 function lignesFicheSubempreitada(st: SousTraitant, ttc: number): string[] {
@@ -85,16 +120,20 @@ function lignesFicheSubempreitada(st: SousTraitant, ttc: number): string[] {
 }
 
 // userId : fiche société (clés du navigateur) ; authUserId : compte, clé de cache commune aux écrans BTP (donnees-btp-15).
-export function SousTraitanceDC4Section({ userId, authUserId, orgRole }: { userId: string; authUserId?: string; orgRole?: string }) {
+// pays : celui de la fiche de la société (TVA, dossier et formulaires proposés) ; les mots suivent la langue de l'écran.
+export function SousTraitanceDC4Section({ userId, authUserId, orgRole, pays }: { userId: string; authUserId?: string; orgRole?: string; pays?: PaysObra }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const isFR = locale !== 'pt'
   const isV5 = orgRole === 'pro_societe' || orgRole === 'artisan'
   const tv = useThemeVars(isV5)
   const dateLocale = locale === 'pt' ? 'pt-PT' : 'fr-FR'
+  const paysSociete = paysOuLangue(pays, !isFR)
   // Taux de TVA proposés : France (20, 10, 5,5, 0) ; Portugal continental, IVA (23, 13, 6, 0 pour l'autoliquidação).
-  const tauxTvaPossibles = isFR ? [20, 10, 5.5, 0] : [23, 13, 6, 0]
+  const tauxTvaPossibles = paysSociete === 'FR' ? [20, 10, 5.5, 0] : [23, 13, 6, 0]
   const tauxTvaDefaut = tauxTvaPossibles[0]
+  const libellesFiche = LIBELLES_FICHE[paysSociete][isFR ? 'fr' : 'pt']
+  const piecesMemoire = PIECES_MEMOIRE[paysSociete][isFR ? 'fr' : 'pt']
 
   const { items: soustraitants, add: addDC4, update: updateDC4 } = useBTPData<SousTraitant>({ table: 'dc4', artisanId: userId, userId: authUserId || userId })
   const { items: analyses, add: addDCE, update: updateDCE } = useBTPData<DCEAnalysis>({ table: 'dce_analyses', artisanId: userId, userId: authUserId || userId })
@@ -103,8 +142,8 @@ export function SousTraitanceDC4Section({ userId, authUserId, orgRole }: { userI
   const [tab, setTab] = useState<'sous_traitants' | 'analyse_dce' | 'memoire' | 'checklist'>('sous_traitants')
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState({ chantier_id: '', entreprise: '', siret: '', responsable: '', email: '', telephone: '', adresse: '', chantier: '', lot: '', montantMarche: 0, tauxTVA: tauxTvaDefaut })
-  // Pays de l'analyse et de la liste de vérification : celui de la langue par défaut (modifiable dans le formulaire).
-  const [dceForm, setDceForm] = useState({ titre: '', country: (isFR ? 'FR' : 'PT') as 'FR' | 'PT', projectType: '', description: '', budget: '', deadline: '', lots: '' })
+  // Pays de l'analyse et de la liste de vérification : celui de la société par défaut (modifiable dans le formulaire).
+  const [dceForm, setDceForm] = useState({ titre: '', country: paysSociete, projectType: '', description: '', budget: '', deadline: '', lots: '' })
   const [dceLoading, setDceLoading] = useState(false)
   const [selectedAnalysis, setSelectedAnalysis] = useState<DCEAnalysis | null>(null)
 
@@ -116,9 +155,10 @@ export function SousTraitanceDC4Section({ userId, authUserId, orgRole }: { userI
     setShowForm(false); setForm({ chantier_id: '', entreprise: '', siret: '', responsable: '', email: '', telephone: '', adresse: '', chantier: '', lot: '', montantMarche: 0, tauxTVA: tauxTvaDefaut })
   }
   const agreer = async (id: string) => { await updateDC4(id, { statut: 'agréé', dateAgrement: cleDate(new Date()) }) }
+  // Fiche signée avec le sous-traitant : le formulaire du pays de la société, dans sa langue, comme ses autres documents.
   const genererDC4 = (st: SousTraitant) => {
     const ttc = st.montantMarche * (1 + st.tauxTVA / 100)
-    const content = (isFR ? [
+    const content = (paysSociete === 'FR' ? [
       '═══════════════════════════════════════════════════════',
       '         DC4 — ACTE SPÉCIAL DE SOUS-TRAITANCE',
       '        (Art. 114 du Code de la commande publique)',
@@ -146,7 +186,7 @@ export function SousTraitanceDC4Section({ userId, authUserId, orgRole }: { userI
     ] : lignesFicheSubempreitada(st, ttc)).join('\n')
     const blob = new Blob([content], { type: 'text/plain;charset=utf-8' })
     const url = URL.createObjectURL(blob)
-    const a = document.createElement('a'); a.href = url; a.download = `${isFR ? 'DC4' : 'Ficha_subempreitada'}_${st.entreprise.replace(/\s+/g, '_')}.txt`; a.click()
+    const a = document.createElement('a'); a.href = url; a.download = `${paysSociete === 'FR' ? 'DC4' : 'Ficha_subempreitada'}_${st.entreprise.replace(/\s+/g, '_')}.txt`; a.click()
     URL.revokeObjectURL(url)
     updateDC4(st.id, { dc4Genere: true })
   }
@@ -193,6 +233,8 @@ export function SousTraitanceDC4Section({ userId, authUserId, orgRole }: { userI
   // ── Checklist generator ──
   const getChecklist = (country: 'FR' | 'PT') => {
     if (country === 'FR' && !isFR) return CHECKLIST_FRANCE_PT
+    // Une société française garde la liste portugaise dans sa langue d'origine, comme avant.
+    if (country === 'PT' && isFR && paysSociete === 'PT') return CHECKLIST_PORTUGAL_FR
     if (country === 'FR') return [
       { cat: 'Administratif', items: ['DC1 — Lettre de candidature', 'DC2 — Déclaration du candidat', 'DC4 — Acte spécial de sous-traitance', 'Attestation assurance RC Pro', 'Attestation assurance Décennale', 'Extrait Kbis < 3 mois', 'Attestation URSSAF à jour', 'Attestations fiscales', 'Certificat Qualibat / Qualifelec'] },
       { cat: 'Technique', items: ['Mémoire technique complet', 'Planning prévisionnel (Gantt)', 'PPSPS ou Plan de prévention', 'Note méthodologique', 'Références chantiers similaires (3 min)', 'CV des intervenants clés', 'Fiches techniques matériaux'] },
@@ -256,7 +298,7 @@ export function SousTraitanceDC4Section({ userId, authUserId, orgRole }: { userI
               {[
                 { label: isFR ? 'En attente' : 'Pendentes', val: soustraitants.filter(s => s.statut === 'en_attente').length, hl: false },
                 { label: isFR ? 'Agréés' : 'Aprovados', val: soustraitants.filter(s => s.statut === 'agréé').length, hl: false },
-                { label: isFR ? 'DC4 générés' : 'Fichas geradas', val: soustraitants.filter(s => s.dc4Genere).length, hl: false },
+                { label: libellesFiche.generees, val: soustraitants.filter(s => s.dc4Genere).length, hl: false },
                 { label: isFR ? 'Montant total' : 'Montante total', val: `${soustraitants.filter(s => s.statut !== 'refusé').reduce((s, st) => s + st.montantMarche, 0).toLocaleString(dateLocale)} €`, hl: true },
               ].map((k, i) => (
                 <div key={i} className={`v5-kpi${k.hl ? ' hl' : ''}`}>
@@ -270,7 +312,7 @@ export function SousTraitanceDC4Section({ userId, authUserId, orgRole }: { userI
               {[
                 { label: isFR ? 'En attente' : 'Pendentes', val: soustraitants.filter(s => s.statut === 'en_attente').length },
                 { label: isFR ? 'Agréés' : 'Aprovados', val: soustraitants.filter(s => s.statut === 'agréé').length },
-                { label: isFR ? 'DC4 générés' : 'Fichas geradas', val: soustraitants.filter(s => s.dc4Genere).length },
+                { label: libellesFiche.generees, val: soustraitants.filter(s => s.dc4Genere).length },
                 { label: isFR ? 'Montant total' : 'Montante total', val: `${soustraitants.filter(s => s.statut !== 'refusé').reduce((s, st) => s + st.montantMarche, 0).toLocaleString(dateLocale)} €` },
               ].map((k, i) => (
                 <div key={i} className="v22-card" style={{ padding: 12, textAlign: 'center' }}>
@@ -284,7 +326,7 @@ export function SousTraitanceDC4Section({ userId, authUserId, orgRole }: { userI
           {/* Add button */}
           <div style={{ marginBottom: '.75rem' }}>
             <button className={isV5 ? 'v5-btn v5-btn-p' : 'v22-btn v22-btn-action'} onClick={() => setShowForm(!showForm)}>
-              {showForm ? (isFR ? '✕ Fermer' : '✕ Fechar') : `+ ${isFR ? 'Nouveau DC4' : 'Novo subempreiteiro'}`}
+              {showForm ? (isFR ? '✕ Fermer' : '✕ Fechar') : `+ ${libellesFiche.nouvelle}`}
             </button>
           </div>
 
@@ -294,7 +336,7 @@ export function SousTraitanceDC4Section({ userId, authUserId, orgRole }: { userI
               <div className={isV5 ? 'v5-fr' : undefined} style={isV5 ? undefined : { display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
                 {[
                   [isFR ? 'Entreprise' : 'Empresa', 'entreprise', 'text'],
-                  [isFR ? 'SIRET / NIF' : 'NIF / NIPC', 'siret', 'text'],
+                  [isFR || paysSociete === 'FR' ? 'SIRET / NIF' : 'NIF / NIPC', 'siret', 'text'],
                   [isFR ? 'Responsable' : 'Responsável', 'responsable', 'text'],
                   [isFR ? 'Email' : 'E-mail', 'email', 'email'],
                   [isFR ? 'Téléphone' : 'Telefone', 'telephone', 'tel'],
@@ -344,7 +386,7 @@ export function SousTraitanceDC4Section({ userId, authUserId, orgRole }: { userI
                   <th style={isV5 ? undefined : { textAlign: 'left', padding: '8px 12px', color: tv.textMid, fontWeight: 600, fontSize: 11 }}>{isFR ? 'Montant' : 'Montante'}</th>
                   <th style={isV5 ? undefined : { textAlign: 'left', padding: '8px 12px', color: tv.textMid, fontWeight: 600, fontSize: 11 }}>% {isFR ? 'Marché' : 'Contrato'}</th>
                   <th style={isV5 ? undefined : { textAlign: 'left', padding: '8px 12px', color: tv.textMid, fontWeight: 600, fontSize: 11 }}>{isFR ? 'Statut' : 'Estado'}</th>
-                  <th style={isV5 ? undefined : { textAlign: 'left', padding: '8px 12px', color: tv.textMid, fontWeight: 600, fontSize: 11 }}>{isFR ? 'DC4' : 'Ficha'}</th>
+                  <th style={isV5 ? undefined : { textAlign: 'left', padding: '8px 12px', color: tv.textMid, fontWeight: 600, fontSize: 11 }}>{libellesFiche.courte}</th>
                   <th style={isV5 ? undefined : { textAlign: 'left', padding: '8px 12px', color: tv.textMid, fontWeight: 600, fontSize: 11 }}>{isFR ? 'Actions' : 'Ações'}</th>
                 </tr>
               </thead>
@@ -374,7 +416,7 @@ export function SousTraitanceDC4Section({ userId, authUserId, orgRole }: { userI
                     <td style={isV5 ? undefined : { padding: '8px 12px' }}>
                       <div style={{ display: 'flex', gap: 4 }}>
                         {s.statut === 'en_attente' && <button className={isV5 ? 'v5-btn v5-btn-s v5-btn-sm' : 'v22-btn v22-btn-sm'} onClick={() => agreer(s.id)}>{isFR ? 'Agréer' : 'Aprovar'}</button>}
-                        {s.statut === 'agréé' && <button className={isV5 ? 'v5-btn v5-btn-p v5-btn-sm' : 'v22-btn v22-btn-sm'} onClick={() => genererDC4(s)}><FileText size={10} /> {isFR ? 'DC4' : 'Ficha'}</button>}
+                        {s.statut === 'agréé' && <button className={isV5 ? 'v5-btn v5-btn-p v5-btn-sm' : 'v22-btn v22-btn-sm'} onClick={() => genererDC4(s)}><FileText size={10} /> {libellesFiche.courte}</button>}
                       </div>
                     </td>
                   </tr>
@@ -533,13 +575,13 @@ export function SousTraitanceDC4Section({ userId, authUserId, orgRole }: { userI
               {isFR ? 'Structure recommandée pour maximiser votre note technique.' : 'Estrutura recomendada para maximizar a pontuação técnica.'}
             </p>
             {[
-              { n: '1', title: isFR ? 'Présentation de l\'entreprise' : 'Apresentação da empresa', desc: isFR ? 'Historique, chiffres clés, organigramme, certifications (Qualibat, RGE…), assurances.' : 'Histórico, números-chave, organograma, certificações (alvará), seguros.' },
+              { n: '1', title: isFR ? 'Présentation de l\'entreprise' : 'Apresentação da empresa', desc: isFR ? `Historique, chiffres clés, organigramme, certifications (${piecesMemoire.certifications}), assurances.` : `Histórico, números-chave, organograma, certificações (${piecesMemoire.certifications}), seguros.` },
               { n: '2', title: isFR ? 'Compréhension du projet' : 'Compreensão do projeto', desc: isFR ? 'Reformulation des enjeux, analyse du site, contraintes identifiées, points de vigilance.' : 'Reformulação dos desafios, análise do local, restrições, pontos de atenção.' },
               { n: '3', title: isFR ? 'Méthodologie d\'exécution' : 'Metodologia de execução', desc: isFR ? 'Phasage des travaux, méthodes constructives, gestion des interfaces inter-lots, accès chantier.' : 'Faseamento das obras, métodos construtivos, gestão de interfaces, acessos.' },
               { n: '4', title: isFR ? 'Moyens humains et matériels' : 'Meios humanos e materiais', desc: isFR ? 'Équipe dédiée (CV), matériel spécifique, sous-traitants prévus, planning des effectifs.' : 'Equipa dedicada (CV), equipamento específico, subempreiteiros previstos, planeamento da mão de obra.' },
               { n: '5', title: isFR ? 'Planning détaillé' : 'Planeamento detalhado', desc: isFR ? 'Gantt prévisionnel, jalons clés, chemin critique, marge de sécurité.' : 'Cronograma Gantt previsto, marcos-chave, caminho crítico, margem de segurança.' },
               { n: '6', title: isFR ? 'Gestion des risques' : 'Gestão de riscos', desc: isFR ? 'Identification des risques, mesures préventives, plan de contingence, aléas climatiques.' : 'Identificação de riscos, medidas preventivas, plano de contingência, imprevistos climáticos.' },
-              { n: '7', title: isFR ? 'Qualité / Sécurité / Environnement' : 'Qualidade / Segurança / Ambiente', desc: isFR ? 'Plan QSE, gestion des déchets, nuisances sonores, PPSPS, bilan carbone.' : 'Plano QSA, gestão de resíduos, ruído, plano de segurança e saúde, pegada de carbono.' },
+              { n: '7', title: isFR ? 'Qualité / Sécurité / Environnement' : 'Qualidade / Segurança / Ambiente', desc: isFR ? `Plan QSE, gestion des déchets, nuisances sonores, ${piecesMemoire.securite}, bilan carbone.` : `Plano QSA, gestão de resíduos, ruído, ${piecesMemoire.securite}, pegada de carbono.` },
               { n: '8', title: isFR ? 'Références similaires' : 'Referências semelhantes', desc: isFR ? '3 à 5 chantiers comparables avec montants, maîtres d\'ouvrage, photos, attestations de bonne exécution.' : '3 a 5 obras comparáveis com montantes, donos de obra, fotos, certificados de boa execução.' },
             ].map(s => (
               <div key={s.n} style={{ display: 'flex', gap: 12, padding: '.65rem 0', borderBottom: '1px solid var(--tv-border, #F0F0F0)' }}>
@@ -554,8 +596,8 @@ export function SousTraitanceDC4Section({ userId, authUserId, orgRole }: { userI
           <div className={isV5 ? 'v5-al warn' : undefined} style={isV5 ? undefined : { background: '#FFF8E1', borderRadius: 8, padding: '10px 14px', fontSize: 13, color: '#F57F17' }}>
             <Lightbulb size={12} /> <span style={{ fontWeight: 600 }}>{isFR ? 'Conseil expert' : 'Conselho de especialista'}:</span>&nbsp;
             {isFR
-              ? 'Personnalisez chaque section au projet spécifique. Un mémoire générique se repère immédiatement. Mentionnez des détails du CCTP et quantifiez vos engagements.'
-              : 'Adapte cada secção ao projeto concreto. Uma memória genérica é identificada de imediato. Mencione pormenores do caderno de encargos e quantifique os seus compromissos.'}
+              ? `Personnalisez chaque section au projet spécifique. Un mémoire générique se repère immédiatement. Mentionnez des détails ${piecesMemoire.cahier} et quantifiez vos engagements.`
+              : `Adapte cada secção ao projeto concreto. Uma memória genérica é identificada de imediato. Mencione pormenores ${piecesMemoire.cahier} e quantifique os seus compromissos.`}
           </div>
         </div>
       )}

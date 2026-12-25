@@ -19,7 +19,7 @@
 // « recommandée » ici, à la différence du jeu français.
 // ============================================================
 
-import { categoryToWalletKey, type WalletDocConfig } from './walletConformite'
+import { categoryToWalletKey, nomDocumentFr, type WalletDocConfig } from './walletConformite'
 
 /** Forme juridique lue dans le texte libre `legal_form` (formes portugaises et françaises). */
 export type FormeJuridiquePt = 'sociedade' | 'individual' | 'inconnue'
@@ -225,33 +225,91 @@ export function nomDocumentPt(id: string): string | null {
  * Les mêmes documents, nommés en français pour une société portugaise qui lit ses écrans en français : sa déclaration de
  * la Segurança Social n'est pas une attestation de l'URSSAF, bien que les deux aient le même identifiant.
  */
-const DOCUMENTS_PT_EN_FRANCAIS: Readonly<Record<string, string>> = {
-  kbis: 'Certificat permanent du registre du commerce',
-  inicio_atividade: "Déclaration de début d'activité",
-  urssaf: 'Attestation de régularité Sécurité sociale',
-  attestation_fiscale: 'Attestation de régularité fiscale',
-  seguro_acidentes_trabalho: 'Assurance accidents du travail',
-  alvara_impic: 'Licence IMPIC (alvará)',
-  rc_pro: 'Assurance responsabilité civile',
-  aptidao_medica: "Fiches d'aptitude médicale",
-  plano_seguranca_saude: 'Plan de sécurité et de santé (PSS)',
-  statuts_societe: 'Statuts (pacto social)',
+const DOCUMENTS_PT_EN_FRANCAIS: Readonly<Record<string, { nom: string; description: string; validite: string; note: string }>> = {
+  kbis: {
+    nom: 'Certificat permanent du registre du commerce',
+    description: "Preuve de l'existence légale de l'entreprise (sociétés et EIRL)",
+    validite: "1 à 4 ans (code d'accès)", note: 'Demande en ligne sur gov.pt (registre du commerce)',
+  },
+  inicio_atividade: {
+    nom: "Déclaration de début d'activité",
+    description: 'Entrepreneur individuel ou travailleur indépendant : justificatif du fisc portugais (Finanças)',
+    validite: 'Permanent', note: "Portal das Finanças, rubrique de l'activité",
+  },
+  urssaf: {
+    nom: 'Attestation de régularité Sécurité sociale',
+    description: 'Prouve que la situation auprès de la Sécurité sociale portugaise est à jour',
+    validite: '4 mois', note: 'Segurança Social Direta, gratuite',
+  },
+  attestation_fiscale: {
+    nom: 'Attestation de régularité fiscale',
+    description: "Certificat de non-dette délivré par l'administration fiscale portugaise",
+    validite: '4 mois', note: 'Portal das Finanças, demande de certificat, gratuite',
+  },
+  seguro_acidentes_trabalho: {
+    nom: 'Assurance accidents du travail',
+    description: 'Obligatoire pour qui a des salariés et pour le travailleur indépendant',
+    validite: '1 an', note: 'Police délivrée par votre assureur',
+  },
+  alvara_impic: {
+    nom: 'Licence IMPIC (alvará)',
+    description: "Habilitation pour l'activité de construction, avec les classes et sous-catégories",
+    validite: 'Sans durée fixe', note: "Demande et consultation sur le portail de l'IMPIC",
+  },
+  rc_pro: {
+    nom: 'Assurance responsabilité civile',
+    description: "Professionnelle ou d'exploitation : couvre les dommages causés à des tiers pendant les travaux",
+    validite: '1 an', note: 'Police délivrée par votre assureur',
+  },
+  aptidao_medica: {
+    nom: "Fiches d'aptitude médicale",
+    description: 'Entreprises avec des salariés : une fiche par salarié',
+    validite: '1 à 2 ans (visite périodique)', note: 'Délivrées par le service de médecine du travail',
+  },
+  plano_seguranca_saude: {
+    nom: 'Plan de sécurité et de santé (PSS)',
+    description: 'Établi pour chaque chantier, quand il est exigé',
+    validite: 'Par chantier', note: "Développé par l'entreprise exécutante à partir du plan du maître d'ouvrage",
+  },
+  statuts_societe: {
+    nom: 'Statuts (pacto social)',
+    description: 'Document constitutif de la société',
+    validite: 'Permanent', note: 'Inclus dans le certificat permanent avec documents',
+  },
 }
 
 /** Nom français d'un document portugais ; null si l'identifiant est inconnu. */
 export function nomDocumentPtEnFrancais(id: string): string | null {
-  return Object.hasOwn(DOCUMENTS_PT_EN_FRANCAIS, id) ? DOCUMENTS_PT_EN_FRANCAIS[id] : null
+  return Object.hasOwn(DOCUMENTS_PT_EN_FRANCAIS, id) ? DOCUMENTS_PT_EN_FRANCAIS[id].nom : null
+}
+
+/** Case du jeu portugais avec ses textes en français (lien officiel inchangé) ; telle quelle si elle n'en a pas. */
+export function documentPtEnFrancais(document: WalletDocConfig): WalletDocConfig {
+  if (!Object.hasOwn(DOCUMENTS_PT_EN_FRANCAIS, document.id)) return document
+  const { note, ...textes } = DOCUMENTS_PT_EN_FRANCAIS[document.id]
+  return { ...document, ...textes, obtenir: { ...document.obtenir, label: 'Obtenir ce document', note } }
 }
 
 /**
- * Case d'un document déjà déposé dont l'identifiant n'existe pas dans la liste portugaise (un document déposé sous une
- * case française, par exemple) : il reste visible, consultable et supprimable, sous son nom de fichier.
+ * Nom d'une pièce pour une société dont l'écran n'est pas dans la langue de son pays : celui du jeu de documents de son
+ * pays, dans la langue de l'écran s'il en a un ; à défaut, celui de l'autre jeu. Même règle que les alertes du tableau de
+ * bord final. null si l'identifiant est inconnu des deux.
  */
-export function caseDocumentDejaDepose(id: string, nomFichier: string | undefined): WalletDocConfig {
+export function nomDocumentDuPays(id: string, pays: 'PT' | 'FR', isPt: boolean): string | null {
+  const portugais = isPt ? nomDocumentPt(id) : nomDocumentPtEnFrancais(id)
+  const francais = nomDocumentFr(id)
+  return pays === 'PT' ? portugais ?? francais : francais ?? portugais
+}
+
+/**
+ * Case d'un document déjà déposé dont l'identifiant n'existe pas dans la liste affichée (un document déposé sous une case
+ * de l'autre pays, par exemple) : il reste visible, consultable et supprimable, sous son nom de fichier.
+ */
+export function caseDocumentDejaDepose(id: string, nomFichier: string | undefined, isPt = true): WalletDocConfig {
   return {
     id,
-    nom: `Outro documento carregado: ${nomFichier || id}`,
-    description: 'Documento carregado anteriormente',
+    nom: isPt ? `Outro documento carregado: ${nomFichier || id}` : `Autre document déposé : ${nomFichier || id}`,
+    description: isPt ? 'Documento carregado anteriormente' : 'Document déposé précédemment',
     obligatoire: false,
     validite: '',
     icon: '📄',

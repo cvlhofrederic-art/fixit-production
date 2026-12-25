@@ -3,7 +3,8 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
 import { useBTPData } from '@/lib/hooks/use-btp-data'
-import { adresseComplete, geocoderAdresse, type Pays } from '@/lib/btp/geocodage'
+import { adresseComplete, geocoderAdresse, paysDeLAdresse, type Pays } from '@/lib/btp/geocodage'
+import { paysOuLangue } from '@/lib/btp/pays-societe'
 import { supabase } from '@/lib/supabase'
 import { lireDocumentsDesChantiers } from '@/lib/documents/societe-client'
 import { urlPrevisionsMeteo } from '@/lib/btp/meteo-url'
@@ -226,14 +227,18 @@ async function positionMeteo(chantier: ChantierItem, pays: Pays): Promise<Positi
   return parOpenMeteo(chantier.ville?.trim() || chantier.adresse || '', pays)
 }
 
-/** Positions des chantiers sans coordonnées : gardées d'une visite à l'autre, une par une sinon, appels espacés. */
-async function positionsPourMeteo(chantiers: ChantierItem[], pays: Pays): Promise<Map<string, PositionMeteo>> {
+/**
+ * Positions des chantiers sans coordonnées : gardées d'une visite à l'autre, une par une sinon, appels espacés. Pays : celui
+ * du code postal du chantier, sinon celui de la société (`paysDuChantier`).
+ */
+async function positionsPourMeteo(chantiers: ChantierItem[], paysDuChantier: (chantier: ChantierItem) => Pays): Promise<Map<string, PositionMeteo>> {
   const positions = new Map<string, PositionMeteo>()
   const gardees = lirePositionsGardees()
   let finDernierAppel = 0
   let modifiees = false
   for (const chantier of chantiers) {
     if (chantier.latitude && chantier.longitude) continue
+    const pays = paysDuChantier(chantier)
     const cle = `${pays}|${adresseComplete(chantier)}`
     const gardee = gardees[cle]
     const trouveeAvant = typeof gardee?.lat === 'number' && typeof gardee.lng === 'number'
@@ -306,13 +311,13 @@ function garderLieuxMeteo(ficheId: string, lieux: LieuMeteoDevis[]): void {
 }
 
 /** Carte météo d'un lieu de devis, traitée comme un chantier (position, prévisions) sous un identifiant à part. */
-function carteDuLieu(l: LieuMeteoDevis, isPt?: boolean): ChantierItem {
+function carteDuLieu(l: LieuMeteoDevis, pays: Pays, isPt?: boolean): ChantierItem {
   const ref = l.numero || (isPt ? 'rascunho' : 'brouillon')
   const devis = `${isPt ? 'Orçamento' : 'Devis'} ${ref}`
   return {
     id: `${PREFIXE_CARTE_DEVIS}${l.devisId}`,
     titre: [devis, l.client].filter(Boolean).join(' · '),
-    ...champsAdresseDuLieu(l.lieu, isPt ? 'PT' : 'FR'),
+    ...champsAdresseDuLieu(l.lieu, pays),
     statut: 'En attente',
   }
 }
@@ -324,14 +329,41 @@ function formatDayShort(dateStr: string, isPt?: boolean): string {
   return `${weekday.charAt(0).toUpperCase() + weekday.slice(1)} ${day}`
 }
 
-// Seuils et consignes issus de la pratique française (le français cite le Code du travail et la réglementation) : en
-// portugais, les consignes de vent et de chaleur restent des conseils, sans interdiction ni texte de loi portugais qui
-// n'ont pas été vérifiés (limites du fabricant de la grue, plan de segurança e saúde de l'obra).
-function getBTPImpactMessage(day: DayForecast, isPt?: boolean): string | null {
+// Seuils et consignes issus de la pratique française (elle cite le Code du travail et la réglementation) : au Portugal,
+// les consignes de vent et de chaleur restent des conseils, sans interdiction ni texte de loi portugais qui n'ont pas été
+// vérifiés (limites du fabricant de la grue, plan de segurança e saúde de l'obra). Le pays décide de la consigne, la
+// langue de ses mots.
+const CONSIGNES_VENT: Record<Pays, Record<'pt' | 'fr', string>> = {
+  PT: {
+    pt: 'Trabalhos em andaimes e com grua desaconselhados: respeite os limites do fabricante e o plano de segurança e saúde. Prever trabalhos interiores.',
+    fr: 'travaux sur échafaudage et à la grue déconseillés : respectez les limites du fabricant et le plan de sécurité et de santé. Prévoir des travaux intérieurs.',
+  },
+  FR: {
+    pt: 'PROIBIDO trabalhar em andaimes e com grua (regulamentação francesa). Só são autorizados trabalhos interiores.',
+    fr: 'INTERDICTION échafaudage et grue (réglementation). Seuls les lots intérieurs autorisés.',
+  },
+}
+
+const CONSIGNES_CHALEUR: Record<Pays, Record<'pt' | 'fr', string>> = {
+  PT: { pt: 'Prever horários de trabalho adaptados.', fr: 'prévoir des horaires de travail adaptés.' },
+  FR: { pt: 'Horários de trabalho adaptados obrigatórios (Code du travail francês).', fr: 'horaires aménagés obligatoires (Code du travail).' },
+}
+
+const SEUILS_BTP: Record<Pays, Record<'pt' | 'fr', string>> = {
+  PT: {
+    pt: 'Limiares de obra: 🌧️ Chuva > 5 mm = sem rebocos/betonagem • 💨 Vento > 60 km/h = grua/andaimes desaconselhados • ❄️ Gelo = sem alvenaria • 🌡️ > 33 °C = horários adaptados',
+    fr: 'Seuils BTP : 🌧️ Pluie > 5mm = pas de ravalement/béton • 💨 Vent > 60 km/h = grue/échafaudage déconseillés • ❄️ Gel = pas de maçonnerie • 🌡️ > 33°C = horaires adaptés',
+  },
+  FR: {
+    pt: 'Limiares de obra: 🌧️ Chuva > 5 mm = sem rebocos/betonagem • 💨 Vento > 60 km/h = paragem da grua e dos andaimes • ❄️ Gelo = sem alvenaria • 🌡️ > 33 °C = horários adaptados obrigatórios',
+    fr: 'Seuils BTP : 🌧️ Pluie > 5mm = pas de ravalement/béton • 💨 Vent > 60 km/h = arrêt grue/échafaudage • ❄️ Gel = pas de maçonnerie • 🌡️ > 33°C = horaires aménagés obligatoires',
+  },
+}
+
+function getBTPImpactMessage(day: DayForecast, pays: Pays, isPt?: boolean): string | null {
   if (day.windMax > 60) {
-    return isPt
-      ? `Vento ${Math.round(day.windMax)} km/h. Trabalhos em andaimes e com grua desaconselhados: respeite os limites do fabricante e o plano de segurança e saúde. Prever trabalhos interiores.`
-      : `Vent ${Math.round(day.windMax)} km/h — INTERDICTION échafaudage et grue (réglementation). Seuls les lots intérieurs autorisés.`
+    const vent = Math.round(day.windMax)
+    return isPt ? `Vento ${vent} km/h. ${CONSIGNES_VENT[pays].pt}` : `Vent ${vent} km/h — ${CONSIGNES_VENT[pays].fr}`
   }
   if (day.rain > 5) {
     return isPt
@@ -344,9 +376,8 @@ function getBTPImpactMessage(day: DayForecast, isPt?: boolean): string | null {
       : `Gel ${Math.round(day.tempMin)}°C — pas de maçonnerie ni béton. Risque de fissuration.`
   }
   if (day.tempMax > 33) {
-    return isPt
-      ? `Calor ${Math.round(day.tempMax)} °C. Prever horários de trabalho adaptados.`
-      : `Chaleur ${Math.round(day.tempMax)}°C — horaires aménagés obligatoires (Code du travail).`
+    const chaleur = Math.round(day.tempMax)
+    return isPt ? `Calor ${chaleur} °C. ${CONSIGNES_CHALEUR[pays].pt}` : `Chaleur ${chaleur}°C — ${CONSIGNES_CHALEUR[pays].fr}`
   }
   return null
 }
@@ -389,12 +420,15 @@ const TEXTES_CHANTIERS = {
  * ses chantiers), ni bouton « Importer une adresse depuis un devis », ni lieux de devis suivis : sa liste de devis
  * serait vide, et des lieux gardés sur un appareil partagé ne le concernent pas.
  * `gestionChantiers` : peut-il créer et modifier les chantiers ? Sinon, les messages ne l'invitent pas à le faire.
+ * `pays` : celui de la fiche d'une société BTP (recherche des adresses, consignes) ; absent pour l'artisan, qui suit la langue.
  */
-export function MeteoChantierSection({ userId, authUserId: authUserIdProp, isPt, importDevis = true, gestionChantiers = true, devisParLeServeur = false }: {
+export function MeteoChantierSection({ userId, authUserId: authUserIdProp, isPt, importDevis = true, gestionChantiers = true, devisParLeServeur = false, pays }: {
   userId: string; authUserId?: string; isPt?: boolean; importDevis?: boolean; gestionChantiers?: boolean
   /** Compte invité dans une société : ses devis sont ceux de l'entreprise, lus par le serveur. */
   devisParLeServeur?: boolean
+  pays?: Pays
 }) {
+  const paysSociete = paysOuLangue(pays, isPt === true)
   const textesChantiers = TEXTES_CHANTIERS[gestionChantiers ? 'gestion' : 'consultation']
   // Use auth user ID from prop (matches ChantiersBTPV2 cache key), fallback to resolving
   const [authUserId, setAuthUserId] = useState(authUserIdProp || userId)
@@ -432,7 +466,7 @@ export function MeteoChantierSection({ userId, authUserId: authUserIdProp, isPt,
     setLieuxEtat({ fiche: userId, lieux })
     garderLieuxMeteo(userId, lieux)
   }
-  const cartesLieux = useMemo(() => lieuxDevis.map(l => carteDuLieu(l, isPt)), [lieuxDevis, isPt])
+  const cartesLieux = useMemo(() => lieuxDevis.map(l => carteDuLieu(l, paysSociete, isPt)), [lieuxDevis, paysSociete, isPt])
   /** Tout ce dont la météo se charge : chantiers actifs localisés, puis lieux de devis. */
   const elementsMeteo = [...chantiersAvecLocalisation, ...cartesLieux]
   /** Cartes dont le dernier chargement a échoué (pas encore chargée : « Chargement », pas « indisponible »). */
@@ -462,7 +496,9 @@ export function MeteoChantierSection({ userId, authUserId: authUserIdProp, isPt,
       if (echoues.length > 0) setCartesEnEchec(prev => new Set([...prev, ...echoues.map(c => c.id)]))
     }
     try {
-      const positions = await positionsPourMeteo(chantiersToFetch, isPt ? 'PT' : 'FR')
+      const positions = await positionsPourMeteo(chantiersToFetch, chantier =>
+        // Société : pays du code postal d'abord. L'artisan (sans `pays`) garde celui de sa langue.
+        pays ? paysDeLAdresse(chantier, pays) : paysSociete)
       const results: ChantierMeteo[] = (await Promise.all(
         chantiersToFetch.map(async (chantier) => {
           try {
@@ -531,7 +567,7 @@ export function MeteoChantierSection({ userId, authUserId: authUserIdProp, isPt,
     } finally {
       setMeteoLoading(false)
     }
-  }, [isPt])
+  }, [isPt, pays, paysSociete])
 
   // Reset fetchedRef when authUserId changes (ensures re-fetch with correct cache)
   useEffect(() => {
@@ -573,7 +609,7 @@ export function MeteoChantierSection({ userId, authUserId: authUserIdProp, isPt,
     setChoixDevisOuvert(false)
     // Rien de chargé encore (page sans chantier localisé) : le chargement automatique part avec ce lieu ; sinon, seules
     // ses prévisions s'ajoutent (la liste est désactivée pendant un chargement : pas de course avec « Actualiser »).
-    if (fetchedRef.current) void fetchMeteo([carteDuLieu(nouveau, isPt)], true)
+    if (fetchedRef.current) void fetchMeteo([carteDuLieu(nouveau, paysSociete, isPt)], true)
     const ref = nouveau.numero || (isPt ? 'rascunho' : 'brouillon')
     toast.success(isPt
       ? `Meteorologia adicionada para o local do orçamento ${ref}.${nouveau.source === 'client' ? ' Sem local de intervenção no orçamento: é a morada do cliente.' : ''}`
@@ -757,11 +793,9 @@ export function MeteoChantierSection({ userId, authUserId: authUserIdProp, isPt,
         </div>
       )}
 
-      {/* Seuils BTP (pratique française, voir getBTPImpactMessage) */}
+      {/* Seuils BTP (pratique du pays de la société, voir getBTPImpactMessage) */}
       <div className="aide-champ" style={{ fontSize: 10, color: 'var(--tv-text-mid, #999)', marginTop: '.75rem' }}>
-        {isPt
-          ? 'Limiares de obra: 🌧️ Chuva > 5 mm = sem rebocos/betonagem • 💨 Vento > 60 km/h = grua/andaimes desaconselhados • ❄️ Gelo = sem alvenaria • 🌡️ > 33 °C = horários adaptados'
-          : <>Seuils BTP : 🌧️ Pluie {'>'} 5mm = pas de ravalement/béton • 💨 Vent {'>'} 60 km/h = arrêt grue/échafaudage • ❄️ Gel = pas de maçonnerie • 🌡️ {'>'} 33°C = horaires aménagés obligatoires</>}
+        {SEUILS_BTP[paysSociete][isPt ? 'pt' : 'fr']}
       </div>
     </div>
   )
@@ -821,7 +855,7 @@ export function MeteoChantierSection({ userId, authUserId: authUserIdProp, isPt,
         // Find the worst alert day for the impact message
         const worstDay = m.mainAlertDay ? m.forecast[m.mainAlertDay.dayIndex] : null
         const worstDayLabel = worstDay ? formatDayShort(worstDay.date, isPt) : null
-        const impactMsg = worstDay ? getBTPImpactMessage(worstDay, isPt) : null
+        const impactMsg = worstDay ? getBTPImpactMessage(worstDay, paysSociete, isPt) : null
 
         // Set of day indices with alerts for highlighting
         const alertDayIndices = new Set(m.dayAlerts.map(a => a.dayIndex))

@@ -22,6 +22,7 @@ import {
 } from '@/lib/btp/agenda-regles'
 import { cleDate, dateLisible } from '@/lib/agenda/dates'
 import { semaineParDefaut } from '@/lib/btp/calendrier-obra'
+import type { PaysObra } from '@/lib/btp/jours-feries'
 
 export interface ActionsBulle {
   ecriture: boolean
@@ -40,6 +41,8 @@ interface BulleAgendaProps {
   x: number
   y: number
   isPt: boolean
+  /** Pays de la société : fériés d'une obra dont le code postal ne dit pas le pays. */
+  pays: PaysObra
   dateLocale: string
   chantiers: readonly JalonChantier[]
   actions: ActionsBulle
@@ -65,7 +68,7 @@ function Ligne({ libelle, children }: { libelle: string; children: React.ReactNo
 const lienCarte = (adresse: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(adresse)}`
 const lienTelephone = (numero: string) => `tel:${numero.replace(/[^\d+]/g, '')}`
 
-export default function BulleAgenda({ element, x, y, isPt, dateLocale, chantiers, actions, onFermer }: BulleAgendaProps) {
+export default function BulleAgenda({ element, x, y, isPt, pays, dateLocale, chantiers, actions, onFermer }: BulleAgendaProps) {
   const boite = useRef<HTMLDivElement>(null)
   // Placée à droite du clic, ou à gauche si elle déborde ; remontée si elle dépasse le bas de la fenêtre. La position
   // est posée sur l'élément avant l'affichage (mesure de sa hauteur réelle), sans second rendu.
@@ -194,7 +197,7 @@ export default function BulleAgenda({ element, x, y, isPt, dateLocale, chantiers
     const aujourdhui = cleDate(new Date())
     // Même échéance que le chronogramme : retard en jours de travail de l'obra (30/11/2026).
     const echeanceDuChantier = (jalon: JalonChantier): string => {
-      const ligne = chronogrammeFins([jalon], aujourdhui, isPt ? 'PT' : 'FR')[0]
+      const ligne = chronogrammeFins([jalon], aujourdhui, pays)[0]
       return ligne ? libelleEcheance(ligne.joursRestants, isPt, { jours: ligne.joursRetard, parDefaut: semaineParDefaut(jalon.joursTravail) }) : '—'
     }
     corps = (

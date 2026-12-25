@@ -1,4 +1,8 @@
-// Textes de l'écran Contas (société BTP), en portugais (Portugal) et en français.
+// Textes de l'écran Contas (société BTP), en portugais (Portugal) et en français. Ce qui dépend du pays de la société (NIF
+// sur la fatura au Portugal, facture au nom de la société et URSSAF en France) : AUTRE_PAYS, plus bas.
+
+import { paysOuLangue } from '@/lib/btp/pays-societe'
+import type { Country } from '@/lib/config/companyTypes'
 
 // Chaque texte avec ses deux langues, côte à côte : une traduction oubliée se voit, et deux blocs pt / fr aux mêmes
 // clés ne forment pas une longue duplication (Sonar compare les jetons, chaînes comprises).
@@ -120,11 +124,42 @@ const DEFINITIONS = {
 type Definitions = typeof DEFINITIONS
 export type TextesContas = { readonly [K in keyof Definitions]: Definitions[K]['pt'] }
 
-function textesEn(langue: 'pt' | 'fr'): TextesContas {
-  return Object.fromEntries(Object.entries(DEFINITIONS).map(([cle, texte]) => [cle, texte[langue]])) as unknown as TextesContas
+/** Textes d'une société dont l'écran n'est pas dans la langue de son pays : les règles du pays, les mots de l'écran. */
+const AUTRE_PAYS: Readonly<Record<'pt' | 'fr', Partial<TextesContas>>> = {
+  // Société portugaise, écran en français.
+  fr: {
+    sansNif: 'Sans NIF de la société',
+    filtreSansNif: 'Seulement sans NIF de la société',
+    nifEmpresa: 'Facture avec le NIF de la société',
+    fournisseurExemple: 'ex. : Brisa A1, Leroy Merlin, Galp…',
+    aideSansNif: 'Sans le NIF de la société, la TVA ne se récupère pas et le comptable peut refuser la dépense. Demandez toujours la facture avec le NIF. Carte carburant ou Via Verde : la facture mensuelle porte le NIF, laissez la case cochée.',
+    confirmerRemboursementSansJustificatif: 'Cette dépense n’a pas de justificatif : le comptable peut la refuser et le remboursement peut être considéré comme un revenu de l’employé. Rembourser quand même ?',
+  },
+  // Société française, écran en portugais.
+  pt: {
+    sansNif: 'Sem fatura em nome da empresa',
+    filtreSansNif: 'Só sem fatura em nome da empresa',
+    nifEmpresa: 'Fatura em nome da empresa',
+    fournisseurExemple: 'ex.: autoestrada A7, Point P, Total…',
+    aideSansNif: 'Sem fatura em nome da empresa, a TVA não se recupera: peça-a sempre. Deixe a opção assinalada para um cartão de combustível ou um identificador de portagens (fatura mensal em nome da empresa), e para um talão de portagem ou de estacionamento em que escreveu o nome e a morada da empresa no espaço previsto.',
+    confirmerRemboursementSansJustificatif: 'Esta conta não tem comprovativo: a sua dedução pode ser recusada e a URSSAF pode sujeitar o reembolso a contribuições sociais. Reembolsar mesmo assim?',
+  },
 }
 
-export const TEXTES_CONTAS: Readonly<Record<'pt' | 'fr', TextesContas>> = { pt: textesEn('pt'), fr: textesEn('fr') }
+function textesEn(langue: 'pt' | 'fr', pays: Country): TextesContas {
+  const textes = Object.fromEntries(Object.entries(DEFINITIONS).map(([cle, texte]) => [cle, texte[langue]])) as unknown as TextesContas
+  return pays === paysOuLangue(undefined, langue === 'pt') ? textes : { ...textes, ...AUTRE_PAYS[langue] }
+}
+
+const TEXTES_CONTAS: Readonly<Record<Country, Readonly<Record<'pt' | 'fr', TextesContas>>>> = {
+  FR: { pt: textesEn('pt', 'FR'), fr: textesEn('fr', 'FR') },
+  PT: { pt: textesEn('pt', 'PT'), fr: textesEn('fr', 'PT') },
+}
+
+/** Textes de l'écran : la langue affichée, avec les règles du pays de la société (sans pays : celui de la langue). */
+export function textesContas(isPt: boolean, pays?: Country): TextesContas {
+  return TEXTES_CONTAS[paysOuLangue(pays, isPt)][isPt ? 'pt' : 'fr']
+}
 
 const MESSAGES: Record<string, { pt: string; fr: string }> = {
   reseau: { pt: 'Sem ligação. Verifique a rede e tente novamente.', fr: 'Pas de connexion. Vérifiez le réseau et réessayez.' },

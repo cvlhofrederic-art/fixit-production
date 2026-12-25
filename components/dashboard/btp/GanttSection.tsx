@@ -14,6 +14,8 @@ import {
 import { avancementSelonStatut, calendrierDeLaFiche, obraEnRetard } from '@/lib/btp/calendrier-obra'
 import type { JourOuvre } from '@/lib/btp/equipe-par-jour'
 import { jourLocal } from '@/lib/btp/accueil'
+import type { PaysObra } from '@/lib/btp/jours-feries'
+import { paysOuLangue } from '@/lib/btp/pays-societe'
 
 interface ChantierItem {
   id: string; titre: string; client: string; dateDebut: string
@@ -116,9 +118,10 @@ function getSegment(rowStart: number, rowEnd: number, mStart: number, mEnd: numb
 
 // userId : fiche société (clés du navigateur, dont gantt_subtasks_) ; authUserId : compte, clé de cache commune aux
 // écrans BTP (constat donnees-btp-15). devisParLeServeur : compte invité dans la société, dont la RLS ne rend aucun
-// devis de l'entreprise (lus par /api/pro/documents/chantiers, comme la Météo et l'écran Obras).
-export function GanttSection({ userId, authUserId, orgRole, devisParLeServeur = false }: {
-  userId: string; authUserId?: string; orgRole?: string; devisParLeServeur?: boolean
+// devis de l'entreprise (lus par /api/pro/documents/chantiers, comme la Météo et l'écran Obras). pays : celui de la fiche
+// de la société, pour les fériés d'une obra dont le code postal ne dit pas le pays.
+export function GanttSection({ userId, authUserId, orgRole, devisParLeServeur = false, pays }: {
+  userId: string; authUserId?: string; orgRole?: string; devisParLeServeur?: boolean; pays?: PaysObra
 }) {
   const { t } = useTranslation()
   const locale = useLocale()
@@ -329,7 +332,7 @@ export function GanttSection({ userId, authUserId, orgRole, devisParLeServeur = 
   // Avancement et retard en jours de travail de chaque obra, comme dans Obras (30/11/2026).
   const aujourdhui = jourLocal(new Date())
   active.forEach((c, idx) => {
-    const ouvre = calendrierDeLaFiche(c, isPt ? 'PT' : 'FR')
+    const ouvre = calendrierDeLaFiche(c, paysOuLangue(pays, isPt))
     rows.push({
       id: c.id, nom: c.client || c.titre, responsable: c.equipe || c.client || '',
       debut: c.dateDebut, fin: c.dateFin, avancement: avancementSelonStatut(c.statut, c.dateDebut, c.dateFin, aujourdhui, ouvre),

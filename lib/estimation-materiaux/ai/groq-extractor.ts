@@ -764,12 +764,29 @@ FORMAT DE RÉPONSE — JSON VALIDE UNIQUEMENT (aucun texte autour) :
 }`
 }
 
+/** Périmètre d'une extraction. `langue` : celle de l'écran ; absente, celle du pays. */
+type PerimetreExtraction = { trades?: Recipe['trade'][]; country?: 'FR' | 'PT'; langue?: 'fr' | 'pt' }
+
+/**
+ * Consigne de langue, quand l'écran n'est pas dans celle du pays : le catalogue, les normes et les valeurs restent ceux
+ * du pays, seuls les textes lus par la société changent de langue. Vide sinon : le prompt ne change pas.
+ */
+function consigneDeLangue(scope?: PerimetreExtraction): string {
+  if (scope?.country === 'PT' && scope.langue === 'fr') {
+    return '\n\nIDIOMA: escreve "assumptions", "questions" e "label" em FRANCÊS. O catálogo, as normas e os valores continuam a ser os de Portugal.'
+  }
+  if (scope?.country === 'FR' && scope.langue === 'pt') {
+    return '\n\nLANGUE : écris "assumptions", "questions" et "label" en PORTUGAIS EUROPÉEN (pt-PT). Le catalogue, les normes et les valeurs restent ceux de la France.'
+  }
+  return ''
+}
+
 export async function extractEstimationWithGroq(
   userDescription: string,
   apiKey?: string,
-  scope?: { trades?: Recipe['trade'][]; country?: 'FR' | 'PT' }
+  scope?: PerimetreExtraction
 ): Promise<ExtractionResult> {
-  const systemPrompt = buildSystemPrompt(scope)
+  const systemPrompt = buildSystemPrompt(scope) + consigneDeLangue(scope)
 
   const response = await appelerModele(
     {
@@ -785,7 +802,7 @@ export async function extractEstimationWithGroq(
     apiKey,
   )
 
-  const isPt = scope?.country === 'PT'
+  const isPt = scope?.langue ? scope.langue === 'pt' : scope?.country === 'PT'
 
   const content = response.choices?.[0]?.message?.content
   if (!content) throw new Error(isPt ? 'Groq não devolveu conteúdo' : "Groq n'a pas renvoyé de contenu")

@@ -4,7 +4,7 @@ import { useState, useCallback, useEffect, useEffectEvent, useMemo, useRef } fro
 import { useLocale } from '@/lib/i18n/context'
 import { useBTPData, useBTPSettings } from '@/lib/hooks/use-btp-data'
 import { useFermetureParEchap } from '@/hooks/useFermetureParEchap'
-import { adresseComplete, geocoderAdresse, type AdresseChantier } from '@/lib/btp/geocodage'
+import { adresseComplete, geocoderAdresse, paysDeLAdresse, type AdresseChantier } from '@/lib/btp/geocodage'
 import {
   aideAlerteMeteo, avertissementPositionGardee, champsModifies, noteAlerteSansPosition, porteLaPositionEnregistree,
   questionGarderPosition, questionPositionNecessaire, questionRetirerPosition,
@@ -29,6 +29,7 @@ import {
 import { chiffrerEmployes, type EmployeChiffre } from '@/lib/btp/cout-employes'
 import { useRentabiliteObras } from '@/hooks/dashboard/useRentabiliteObras'
 import { nomFerie, type PaysObra } from '@/lib/btp/jours-feries'
+import { paysOuLangue } from '@/lib/btp/pays-societe'
 import {
   COLONNES_DELAI_DEVIS, JOURS_SEMAINE, NOMS_JOURS, NOMS_JOURS_COURTS, avancementSelonStatut, basculerJourMembre, basculerJourObra, obraEnRetard,
   finApresJoursOuvres, finApresNouvelleSemaine, finSelonDelai, formeEnregistree,
@@ -314,9 +315,11 @@ function sousTitreChantiers(actifs: number, isPt: boolean, lectureSeule: boolean
  */
 export function ChantiersBTPV2({
   artisan, orgRole, lectureSeule = false, gestionMateriaux = !lectureSeule, depensesVisibles = true, creationDemandee = false,
-  creationServie,
+  creationServie, pays,
 }: {
   artisan: Artisan; orgRole?: string; lectureSeule?: boolean
+  /** Pays de la fiche de la société : recherche d'adresse, et fériés d'une obra dont le code postal ne dit pas le pays. */
+  pays?: PaysObra
   /**
    * « Nova obra » de la recherche rapide (nouveau design, 06/12/2026) : ouvrir la fiche vierge, comme le bouton
    * « + Nova obra » (une fenêtre de l'écran déjà ouverte reste telle quelle). creationServie prévient le tableau de bord
@@ -339,6 +342,7 @@ export function ChantiersBTPV2({
   const locale = useLocale()
   const isPt = locale === 'pt'
   const dl = isPt ? 'pt-PT' : 'fr-FR'
+  const paysSociete: PaysObra = paysOuLangue(pays, isPt)
   // Compte invité dans la société : ses devis sont ceux de l'entreprise, que la RLS ne lui rend pas. Lus et liés par le
   // serveur (app/api/pro/documents/chantiers), qui vérifie son rôle ; le titulaire garde ses lectures directes.
   const sousCompte = estSousCompteSociete(artisan)
@@ -479,7 +483,7 @@ export function ChantiersBTPV2({
     const demande = demandeGeoRef.current
     setGeocoding(true)
     try {
-      const position = await geocoderAdresse(adresse, isPt ? 'PT' : 'FR')
+      const position = await geocoderAdresse(adresse, paysDeLAdresse(adresse, paysSociete))
       if (demande !== demandeGeoRef.current) return
       if (position?.precise) {
         setForm(f => ({ ...f, latitude: position.latitude, longitude: position.longitude }))
@@ -495,7 +499,7 @@ export function ChantiersBTPV2({
     } finally {
       if (demande === demandeGeoRef.current) setGeocoding(false)
     }
-  }, [isPt])
+  }, [isPt, paysSociete])
 
   /** Géocodage en cours devenu sans objet (adresse retouchée, fiche ouverte ou rouverte) : sa réponse sera ignorée. */
   const oublierGeocodage = () => {
@@ -536,7 +540,7 @@ export function ChantiersBTPV2({
     // tapée ou retouchée à la main, mais retire celle d'un devis importé avant, inchangée (et sa position) : elle n'est
     // pas celle de ce devis.
     const lieu = lieuDuDevis(devis)
-    const champs = lieu ? champsAdresseDuLieu(lieu.texte, isPt ? 'PT' : 'FR') : null
+    const champs = lieu ? champsAdresseDuLieu(lieu.texte, paysSociete) : null
     const importee = adresseImporteeRef.current
     const adresseDuDevisPrecedent = !!form.devis_id && !!importee
       && form.adresse === importee.adresse && form.codePostal === importee.codePostal && form.ville === importee.ville
@@ -604,7 +608,7 @@ export function ChantiersBTPV2({
   const importerAdresseDevis = (devis: DevisSummary) => {
     const lieu = lieuDuDevis(devis)
     if (!lieu) return
-    const champs = champsAdresseDuLieu(lieu.texte, isPt ? 'PT' : 'FR')
+    const champs = champsAdresseDuLieu(lieu.texte, paysSociete)
     const garde = portePositionEnregistree(form)
     oublierGeocodage()
     adresseImporteeRef.current = champs
@@ -826,8 +830,6 @@ export function ChantiersBTPV2({
   }
 
   // ── Rentabilité par chantier (hors IVA, équipe jour par jour, matériaux saisis : lib/btp/rentabilite-obra.ts) ──
-  // Sans code postal lisible, le pays de l'obra est celui de la langue de l'écran.
-  const paysSociete: PaysObra = isPt ? 'PT' : 'FR'
   const { paysObra, ouvreDeLaFiche, pointagesLus, pointesSociete, pointesDeLObra, getRenta } = useRentabiliteObras({
     employes: membresTous, reglages: settings, depenses, pointages, paysSociete,
   })

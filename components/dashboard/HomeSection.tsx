@@ -12,7 +12,9 @@ import {
 } from '@/lib/btp/accueil'
 import { usePainelBtp, type AlertesPainel } from '@/hooks/dashboard/usePainelBtp'
 import type { ContexteSeguros } from '@/lib/btp/seguros-regles'
-import { nomDocumentPt } from '@/lib/wallet-conformite-pt'
+import type { PaysObra } from '@/lib/btp/jours-feries'
+import { paysOuLangue } from '@/lib/btp/pays-societe'
+import { nomDocumentDuPays, nomDocumentPt } from '@/lib/wallet-conformite-pt'
 import { alertesAccueilSeguros } from '@/lib/btp/seguros-textes'
 import { docRevenueHT } from '@/lib/stats-doc-total'
 import {
@@ -41,6 +43,8 @@ interface HomeSectionProps {
   openNewMotif: () => void
   /** Devis et factures chargés par la page (navigateur + base) : source des alertes de l'accueil BTP. */
   documentsEnregistres?: ReadonlyArray<DocumentAccueil>
+  /** Pays de la fiche d'une société BTP ; absent pour l'artisan, qui suit la langue. */
+  pays?: PaysObra
 }
 
 function getInitials(name: string): string {
@@ -88,10 +92,19 @@ function ligneDevisAFaire(demande: AlertesPainel['demandesSansDevis'][number], i
   }
 }
 
+/**
+ * Nom d'une pièce de la Conformité. Écran dans la langue du pays : comme avant, le nom portugais, et l'identifiant en
+ * français. Sinon, le nom du document du pays de la société : une société portugaise n'a pas d'attestation de l'URSSAF.
+ */
+function nomDeLaPiece(cle: string, pays: PaysObra, isPt: boolean): string {
+  const nomHabituel = isPt ? nomDocumentPt(cle) : null
+  const nom = pays === paysOuLangue(null, isPt) ? nomHabituel : nomDocumentDuPays(cle, pays, isPt)
+  return nom ?? cle.replaceAll('_', ' ')
+}
+
 /** Document de la Conformité expiré, ou qui expire dans moins de 60 jours. */
-function ligneConformite({ cle, jours, expire }: AlertesPainel['conformite'][number], isPt: boolean): LigneAlerteBtp {
-  // En portugais, le nom du document de la Conformidade ; sinon (et en français) l'identifiant.
-  const label = (isPt ? nomDocumentPt(cle) : null) ?? cle.replaceAll('_', ' ')
+function ligneConformite({ cle, jours, expire }: AlertesPainel['conformite'][number], pays: PaysObra, isPt: boolean): LigneAlerteBtp {
+  const label = nomDeLaPiece(cle, pays, isPt)
   const n = Math.abs(jours)
   const dias = `${n} ${n === 1 ? 'dia' : 'dias'}`
   const passe = isPt ? `${label}: expirou há ${dias}` : `${label} — expiré depuis ${n}j`
@@ -103,7 +116,7 @@ function ligneConformite({ cle, jours, expire }: AlertesPainel['conformite'][num
  * Alertes de la société BTP, dans l'ordre de cet écran : messages, puis assurances (avant les chantiers, pour ne pas
  * tomber au-delà des six lignes affichées), chantiers et documents, deux au plus de chaque sorte.
  */
-function lignesAlertesBtp(alertes: AlertesPainel, assurances: LigneAlerteBtp[], isPt: boolean): LigneAlerteBtp[] {
+function lignesAlertesBtp(alertes: AlertesPainel, assurances: LigneAlerteBtp[], pays: PaysObra, isPt: boolean): LigneAlerteBtp[] {
   return [
     ...(alertes.messages ? [ligneMessages(alertes.messages, isPt)] : []),
     ...assurances,
@@ -120,7 +133,7 @@ function lignesAlertesBtp(alertes: AlertesPainel, assurances: LigneAlerteBtp[], 
     // Devis en statut brouillon (faits mais pas encore envoyés) ; sans numéro, aucune référence affichée
     ...alertes.devisBrouillon.slice(0, 2).map((d): LigneAlerteBtp => ({ level: 'warn', icon: '📝', text: libelleDevisBrouillon(d, isPt), page: 'devis' })),
     ...alertes.demandesSansDevis.slice(0, 2).map((b) => ligneDevisAFaire(b, isPt)),
-    ...alertes.conformite.slice(0, 2).map((d) => ligneConformite(d, isPt)),
+    ...alertes.conformite.slice(0, 2).map((d) => ligneConformite(d, pays, isPt)),
   ]
 }
 
@@ -158,6 +171,7 @@ export default function HomeSection({
   setSidebarOpen,
   openNewMotif,
   documentsEnregistres,
+  pays: paysDeLaFiche,
 }: HomeSectionProps) {
   const { t } = useTranslation()
   const locale = useLocale()
@@ -224,13 +238,14 @@ export default function HomeSection({
 
   // Société BTP : listes, chiffres et alertes partagés avec le design final (hooks/dashboard/usePainelBtp.ts).
   const isPt = locale === 'pt'
+  const pays = paysOuLangue(paysDeLaFiche, isPt)
   const {
     obras: btpChantiers, depenses: btpDepenses, situations: btpSituations, contexteSeguros, alertes: alertesBtp,
     obrasEnCours, obrasEnAttente, membresActifs, totalDepenses, situationsValidees, nombreDeClients, avancement, enRetard,
-  } = usePainelBtp({ artisan, orgRole, demandes: pendingBookings, documents: documentsEnregistres, pays: isPt ? 'PT' : 'FR' })
+  } = usePainelBtp({ artisan, orgRole, demandes: pendingBookings, documents: documentsEnregistres, pays })
   const btpAlerts = useMemo(
-    () => lignesAlertesBtp(alertesBtp, lignesAssurances(contexteSeguros, isPt), isPt),
-    [alertesBtp, contexteSeguros, isPt],
+    () => lignesAlertesBtp(alertesBtp, lignesAssurances(contexteSeguros, isPt), pays, isPt),
+    [alertesBtp, contexteSeguros, pays, isPt],
   )
 
   useEffect(() => {

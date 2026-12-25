@@ -61,6 +61,7 @@ import { useLectureReservations } from '@/hooks/dashboard/useLectureReservations
 import { documentsDuNavigateur } from '@/lib/documents/relecture-documents'
 import { annulerAlertesProgrammees } from '@/lib/btp/alerte-meteo-telephone'
 import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
+import { paysDeLaSociete } from '@/lib/btp/pays-societe'
 import { notesOrdreDeMission } from '@/lib/btp/notes-ordre-de-mission'
 import { lignePreremplie, prerempliDepuisClient, preremplissageSociete, prestationPourMotif, uniteDuCatalogue, type ClientPourDevis } from '@/lib/devis-prerempli'
 import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
@@ -332,8 +333,12 @@ function DashboardPage() {
   const setHook = useSettings(artisan, setArtisan, isPt, t)
   const { settingsForm, setSettingsForm, savingSettings, profilePhotoFile, setProfilePhotoFile, profilePhotoPreview, setProfilePhotoPreview, profilePhotoUploading, setProfilePhotoUploading, uploadMsg, setUploadMsg, saveSettings, uploadDocument, initSettingsForm } = setHook
 
+  // Société BTP : le pays de sa fiche décide des règles (taxes, jours fériés, adresses, documents, catégories…), la langue
+  // de l'écran des mots seulement. Les autres métiers n'en reçoivent pas : leurs écrans suivent la langue, comme avant.
+  const paysSociete = orgRole === 'pro_societe' ? paysDeLaSociete(artisan, isPt) : undefined
+
   // ── Modules config ──
-  const { ALL_MODULES, modulesConfig, setModulesConfig: saveModulesConfig, isModuleEnabled, moveModule, categoriesOrder, saveCategoriesOrder, moveCategory, reorderModuleTo, reorderCategoryTo, CATEGORIES_DEFAULT } = useModulesConfig(artisan?.id, t, isPt)
+  const { ALL_MODULES, modulesConfig, setModulesConfig: saveModulesConfig, isModuleEnabled, moveModule, categoriesOrder, saveCategoriesOrder, moveCategory, reorderModuleTo, reorderCategoryTo, CATEGORIES_DEFAULT } = useModulesConfig(artisan?.id, t, isPt, paysSociete)
   // Shared sidebar/modules categories (single source of truth for V5Sidebar + ModulesSection)
   // Société BTP : organisation du menu propre au compte (clé commune inchangée pour les autres rôles)
   const { categories: moduleCategories, setCategories: setModuleCategories, ready: rubriquesLues } = useModuleCategories(ALL_MODULES, orgRole === 'pro_societe' ? artisan?.id : undefined)
@@ -1267,7 +1272,7 @@ function DashboardPage() {
               openDevisForm={openDevisForm} openFactureForm={openFactureForm}
               setActivePage={navigateTo} setSidebarOpen={setSidebarOpen}
               openNewMotif={openNewMotif}
-              documentsEnregistres={savedDocuments}
+              documentsEnregistres={savedDocuments} pays={paysSociete}
             />}
             </SectionErrorBoundary>
           )}
@@ -1286,7 +1291,7 @@ function DashboardPage() {
               onNavigate={navigateTo}
               showNewRdv={showNewRdv} setShowNewRdv={setShowNewRdv} newRdv={newRdv}
               showBookingDetail={showBookingDetail} setShowBookingDetail={setShowBookingDetail}
-              selectedBooking={selectedBooking} setSelectedBooking={setSelectedBooking}
+              selectedBooking={selectedBooking} setSelectedBooking={setSelectedBooking} pays={paysSociete}
             />
             </SectionErrorBoundary>
           )}
@@ -1466,6 +1471,7 @@ function DashboardPage() {
             <SettingsSection
               artisan={artisan!}
               orgRole={orgRole}
+              pays={paysSociete}
               initials={initials}
               settingsForm={settingsForm}
               setSettingsForm={setSettingsForm}
@@ -1518,6 +1524,7 @@ function DashboardPage() {
                 artisan={artisan!}
                 services={services}
                 orgRole={orgRole}
+                pays={paysSociete}
                 navigateTo={navigateTo}
               />
             </SectionErrorBoundary>
@@ -1529,6 +1536,7 @@ function DashboardPage() {
               <MateriauxSection
                 artisan={artisan!}
                 orgRole={orgRole}
+                pays={paysSociete}
                 onExportDevis={(lines: DevisLine[]) => ouvrirDevisPrerempli({ docType: 'devis', lines })}
               />
             </SectionErrorBoundary>
@@ -1540,6 +1548,7 @@ function DashboardPage() {
               <EstimationMateriauxSection
                 artisan={artisan}
                 isAdminOverride={showAdminBtn}
+                pays={paysSociete}
               />
             </SectionErrorBoundary>
           )}
@@ -1547,7 +1556,7 @@ function DashboardPage() {
           {/* ────── DICTIONNAIRE MATÉRIAUX (matériaux à utiliser selon la situation) ────── */}
           {activePage === 'dictionnaire_materiaux' && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro no dicionário de materiais' : 'Erreur dans le dictionnaire matériaux'}>
-              <DictionnaireMateriauxSection />
+              <DictionnaireMateriauxSection pays={paysSociete} />
             </SectionErrorBoundary>
           )}
 
@@ -1556,21 +1565,21 @@ function DashboardPage() {
           {/* ────── BOURSE AUX MARCHÉS ────── */}
           {activePage === 'marches' && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro na bolsa de oportunidades' : 'Erreur dans la bourse aux marchés'}>
-              <BourseAuxMarchesSection artisan={artisan!} orgRole={orgRole} navigateTo={navigateTo} />
+              <BourseAuxMarchesSection artisan={artisan!} orgRole={orgRole} navigateTo={navigateTo} pays={paysSociete} />
             </SectionErrorBoundary>
           )}
 
           {/* ────── MARKETPLACE PRO BTP ────── */}
           {activePage === 'marketplace_btp' && artisan && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro no Marketplace da construção' : 'Erreur dans le Marketplace BTP'}>
-              <MarketplaceProBTPSection artisan={artisan!} orgRole={orgRole} />
+              <MarketplaceProBTPSection artisan={artisan!} orgRole={orgRole} pays={paysSociete} />
             </SectionErrorBoundary>
           )}
 
           {/* ────── DEVIS PRO BTP ────── */}
           {activePage === 'rfq_btp' && orgRole === 'pro_societe' && artisan && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro nos orçamentos de fornecedores' : 'Erreur dans les devis pro'}>
-              <RFQSection artisan={artisan!} orgRole={orgRole} />
+              <RFQSection artisan={artisan!} orgRole={orgRole} pays={paysSociete} />
             </SectionErrorBoundary>
           )}
 
@@ -1578,7 +1587,7 @@ function DashboardPage() {
           {activePage === 'wallet' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro na conformidade' : 'Erreur dans la conformité'} locale={isPt ? 'pt' : 'fr'}>
             <div className="animate-fadeIn">
-              <WalletConformiteSection artisan={artisan!} orgRole={orgRole} />
+              <WalletConformiteSection artisan={artisan!} orgRole={orgRole} pays={paysSociete} />
             </div>
             </FiletSocieteBtp>
           )}
@@ -1611,7 +1620,7 @@ function DashboardPage() {
           {/* ────── CHANTIERS V2 (Société BTP) — Supabase + GPS ────── */}
           {activePage === 'chantiers' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro nas obras' : 'Erreur dans les chantiers'} locale={isPt ? 'pt' : 'fr'}>
-            <ChantiersBTPV2 artisan={artisan!} orgRole={orgRole} lectureSeule={!isProGerant && !proCanWrite('chantiers')}
+            <ChantiersBTPV2 artisan={artisan!} orgRole={orgRole} pays={paysSociete} lectureSeule={!isProGerant && !proCanWrite('chantiers')}
               gestionMateriaux={isProGerant || (proCanWrite('chantiers') && proCanWrite('compta_btp'))}
               depensesVisibles={isProGerant || proCanWrite('compta_btp')}
               creationDemandee={creationDemandee === 'chantier'} creationServie={creationServie} />
@@ -1622,7 +1631,7 @@ function DashboardPage() {
           {activePage === 'gantt' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro no planeamento Gantt' : 'Erreur dans le planning Gantt'} locale={isPt ? 'pt' : 'fr'}>
             <div className="p-4 lg:p-5 animate-fadeIn">
-              <GanttSection userId={artisan?.id || ''} authUserId={artisan?.user_id || ''} orgRole={orgRole} devisParLeServeur={estSousCompteSociete(artisan)} />
+              <GanttSection userId={artisan?.id || ''} authUserId={artisan?.user_id || ''} orgRole={orgRole} pays={paysSociete} devisParLeServeur={estSousCompteSociete(artisan)} />
             </div>
             </FiletSocieteBtp>
           )}
@@ -1650,7 +1659,7 @@ function DashboardPage() {
           {activePage === 'pointage' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro no registo de horas' : 'Erreur dans le pointage'} locale={isPt ? 'pt' : 'fr'}>
             <div className="p-4 lg:p-5 animate-fadeIn">
-              <PointageGeoSection artisan={artisan!} orgRole={orgRole}
+              <PointageGeoSection artisan={artisan!} orgRole={orgRole} pays={paysSociete}
                 saisieDemandee={creationDemandee === 'heures'} saisieServie={creationServie} />
             </div>
             </FiletSocieteBtp>
@@ -1687,7 +1696,7 @@ function DashboardPage() {
           {activePage === 'sous_traitance' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro na subempreitada' : 'Erreur dans la sous-traitance'} locale={isPt ? 'pt' : 'fr'}>
             <div className="p-4 lg:p-5 animate-fadeIn">
-              <SousTraitanceDC4Section userId={artisan?.id || ''} authUserId={artisan?.user_id || ''} orgRole={orgRole} />
+              <SousTraitanceDC4Section userId={artisan?.id || ''} authUserId={artisan?.user_id || ''} orgRole={orgRole} pays={paysSociete} />
             </div>
             </FiletSocieteBtp>
           )}
@@ -1696,7 +1705,7 @@ function DashboardPage() {
           {activePage === 'rentabilite' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro na rentabilidade' : 'Erreur dans la rentabilité'} locale={isPt ? 'pt' : 'fr'}>
             <div className="p-4 lg:p-5 animate-fadeIn">
-              <RentabiliteChantierSection artisan={artisan!} orgRole={orgRole} savedDocuments={savedDocuments} />
+              <RentabiliteChantierSection artisan={artisan!} orgRole={orgRole} savedDocuments={savedDocuments} pays={paysSociete} />
             </div>
             </FiletSocieteBtp>
           )}
@@ -1714,7 +1723,7 @@ function DashboardPage() {
           {activePage === 'contas' && orgRole === 'pro_societe' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro nas contas' : 'Erreur dans les notes de frais'} locale={isPt ? 'pt' : 'fr'}>
             <div className="p-4 lg:p-5 animate-fadeIn">
-              <ContasSection userId={artisan?.id || ''} authUserId={artisan?.user_id || ''} />
+              <ContasSection userId={artisan?.id || ''} authUserId={artisan?.user_id || ''} pays={paysSociete} />
             </div>
             </FiletSocieteBtp>
           )}
@@ -1740,7 +1749,7 @@ function DashboardPage() {
           {activePage === 'dpgf' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro nos concursos' : 'Erreur dans les appels d’offres'} locale={isPt ? 'pt' : 'fr'}>
             <div className="p-4 lg:p-5 animate-fadeIn">
-              <DPGFSection userId={artisan?.id || ''} authUserId={artisan?.user_id || ''} orgRole={orgRole} />
+              <DPGFSection userId={artisan?.id || ''} authUserId={artisan?.user_id || ''} orgRole={orgRole} country={paysSociete} />
             </div>
             </FiletSocieteBtp>
           )}
@@ -1897,7 +1906,7 @@ function DashboardPage() {
           {activePage === 'meteo' && isV5 && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro na meteorologia' : 'Erreur météo'}>
               <MeteoChantierSection
-                userId={artisan?.id || ''} authUserId={artisan?.user_id || ''} isPt={isPt}
+                userId={artisan?.id || ''} authUserId={artisan?.user_id || ''} isPt={isPt} pays={paysSociete}
                 importDevis={isProGerant || proCanAccess('devis')} gestionChantiers={isProGerant || proCanWrite('chantiers')}
                 devisParLeServeur={estSousCompteSociete(artisan)}
               />
@@ -1914,7 +1923,7 @@ function DashboardPage() {
           {/* ────── AIDE ────── */}
           {activePage === 'help' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro na ajuda' : 'Erreur dans l’aide'} locale={isPt ? 'pt' : 'fr'}>
-            <AideSection navigateTo={navigateTo} orgRole={orgRole} />
+            <AideSection navigateTo={navigateTo} orgRole={orgRole} pays={paysSociete} />
             </FiletSocieteBtp>
           )}
 
