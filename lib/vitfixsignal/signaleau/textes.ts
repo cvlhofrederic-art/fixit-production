@@ -130,6 +130,14 @@ export const TEXTES_SIGNALEAU = {
       cabinet: 'Cette partie concerne {cabinet}, qui gère l’immeuble. Vous pouvez écrire ce que vous savez, l’inviter à la remplir par un lien, ou la passer. Dans tous les cas, c’est {cabinet} qui signe.',
       cabinetSansLien: 'Cette partie concerne {cabinet}, qui gère l’immeuble. Vous pouvez écrire ce que vous savez, ou la passer. Dans tous les cas, c’est {cabinet} qui signe.',
     },
+    /**
+     * Dernière étape de la partie du résident, quand un lien peut encore être créé (demande du 11/12/2026) : le lien de
+     * l'autre partie se crée au récapitulatif, la dernière étape. {bouton} : le libellé du bouton (lien.ouvrir).
+     */
+    lienEnFin: {
+      personne: 'Pour faire remplir sa partie à l’autre personne, sur son téléphone, allez jusqu’à la fin du constat : le lien se crée à la dernière étape, avec le bouton « {bouton} ».',
+      cabinet: 'Pour inviter {cabinet} à remplir sa partie, allez jusqu’à la fin du constat : l’invitation se crée à la dernière étape, avec le bouton « {bouton} ».',
+    },
     passer: 'Passer à l’étape {n}',
   },
   champ: {
