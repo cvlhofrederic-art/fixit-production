@@ -2325,6 +2325,68 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       expect(await demander(['LE GOFF YANN'], 'Le lot 12 est vendu. La cave est louée.', 'nom', { ctx: true })).toMatchObject({ lignes: null })
       expect(await demander(['LE Minh'], 'Relancer Le pour le solde. Le lot 12 est vendu.', { Le: 'ordinaire' }, { ctx: true })).toMatchObject({ lignes: ['Le'] })
     })
+
+    // Reprise des contrôles : la clé « lot » du contexte se lisait comme le nom de famille d'une fiche « - LOT 7 » dès que
+    // « Garnier, lot » avait sa ligne ; et cette ligne, qui n'admet que « C'est un nom », contredisait « lot » déjà tranché.
+    it.each([
+      ['GARNIER THIERRY - LOT 7', 'Garnier'],
+      ['LE GOFF YANN - LOT 7', 'Le Goff'],
+      ['Paul Martin (lot 7)', 'Martin'],
+    ])('reprise des contrôles : discussion sur « %s », avec le contexte et la mémoire — le numéro de lot cité avec le nom ne fait pas refuser l’envoi', async (nom, court) => {
+      const memoire = new Map<string, ChoixNom>()
+      const tour = (message: string, reponses: Record<string, ChoixNom>, garde = memoire) => demander([nom], message, reponses, { ctx: true, memoire: garde })
+      const relance = `Relancer ${court}, lot 7, pour le solde.`
+      expect(await tour(`${court} a-t-il payé ?`, { [court]: 'nom' })).toMatchObject({ lignes: [court], parti: 'Copropriétaire 1 a-t-il payé ?' })
+      expect(await tour(relance, { [`${court}, lot`]: 'nom' })).toMatchObject({ lignes: [`${court}, lot`], parti: 'Relancer Copropriétaire 1 7, pour le solde.' })
+      expect(await tour('Qui a visité le lot 7 ?', { lot: 'ordinaire' })).toMatchObject({ lignes: ['lot'], parti: 'Qui a visité le lot 7 ?' })
+      expect(await tour(relance, {})).toMatchObject({ lignes: null, parti: 'Relancer Copropriétaire 1, lot 7, pour le solde.', retabli: `Relancer ${nom}, lot 7, pour le solde.` })
+      // « lot » seul déjà tranché : le nom a sa ligne, le mot ordinaire ne change pas (S4) ; tout « Mot ordinaire » est refusé (C3).
+      const lot = () => new Map<string, ChoixNom>([['lot', 'ordinaire']])
+      expect(await tour(relance, { [court]: 'nom' }, lot())).toMatchObject({ lignes: [court], parti: 'Relancer Copropriétaire 1, lot 7, pour le solde.' })
+      expect(await tour(relance, { [court]: 'ordinaire' }, lot())).toMatchObject({ lignes: [court], parti: 'refusé' })
+      expect(await tour(`Relancer ${court}, lot 7. Et le lot 7 ?`, { [`${court}, lot`]: 'nom', lot: 'ordinaire' }, new Map())).toMatchObject({ parti: 'Relancer Copropriétaire 1, lot 7. Et le lot 7 ?' })
+    })
+
+    it('reprise des contrôles : un mot du nom lui-même déjà tranché « Mot ordinaire » — refus sans fenêtre, jamais une fenêtre sans issue', async () => {
+      expect(await demander(['Rose Petit'], 'Petit, Rose a payé.', 'nom', { memoire: new Map([['Petit', 'ordinaire']]) })).toMatchObject({ lignes: null, parti: 'refusé' })
+    })
+
+    // Reprise des contrôles : « de Sousa » (préposition et nom, ou nom à particule) désignait la seule fiche à particule ; le
+    // nom d'une société à deux mots propres n'était pas compté. C2 : toutes les fiches possibles, « A ou B ».
+    it.each([
+      [['DE SOUSA MARIA', 'SOUSA JOSÉ'], 'Quel est le solde de Sousa ?', 'Sousa', 'Quel est le solde de Copropriétaire 1 ou Copropriétaire 2 ?'],
+      [['Pierre de Kerlan', 'Yann Kerlan'], 'Le dossier de Kerlan est clos.', 'Kerlan', 'Le dossier de Copropriétaire 1 ou Copropriétaire 2 est clos.'],
+      [['Alain du Bois', 'Lise Bois'], 'Le courrier du Bois est parti.', 'Bois', 'Le courrier du Copropriétaire 1 ou Copropriétaire 2 est parti.'],
+      [['Jean d’Ormesson', 'Lise Ormesson'], 'Le dossier d’Ormesson est clos.', 'Ormesson', 'Le dossier de Copropriétaire 1 ou Copropriétaire 2 est clos.'],
+      [['LE GOFF YANN', 'LE GOFF KERBRAT SARL'], 'Relancer Le Goff.', 'Le Goff', 'Relancer Copropriétaire 1 ou Copropriétaire 2.'],
+      [['Anne Goff', 'LE GOFF KERBRAT SARL'], 'Relancer Le Goff.', 'Goff', 'Relancer Le Copropriétaire 1 ou Copropriétaire 2.'],
+      // Écrit avec sa majuscule, ou sans homonyme, le nom à particule reste un passage de sa seule fiche (R3).
+      [['DE SOUSA MARIA', 'SOUSA JOSÉ'], 'Relancer De Sousa.', 'De Sousa', 'Relancer Copropriétaire 1.'],
+      [['LE GOFF YANN', 'Anne Goff'], 'Relancer Le Goff.', 'Le Goff', 'Relancer Copropriétaire 1.'],
+      [['Pierre de Kerlan'], 'Le dossier de Kerlan est clos.', 'de Kerlan', 'Le dossier Copropriétaire 1 est clos.'],
+    ])('reprise des contrôles, nom à particule et homonymes : %j, « %s » → une ligne « %s »', async (noms, message, ligne, parti) => {
+      for (const ctx of [true, false]) expect(await demander(noms, message, 'nom', { ctx })).toMatchObject({ lignes: [ligne], parti })
+    })
+
+    // Reprise des contrôles : règles du 25/12/2026 qu'aucun essai ne protégeait (chacune pouvait être retirée sans échec).
+    it.each([
+      // R2 : « Le » récrit désigne aussi « LE DU », dont « Du » a sa ligne dans la même fenêtre.
+      [['LÊ Minh', 'LE DU'], false, 'Minh a payé. Relancer Le et Du.', { Minh: 'nom', Le: 'nom', Du: 'nom' }, 'Copropriétaire 1 a payé. Relancer Copropriétaire 1 ou Copropriétaire 2 et Copropriétaire 2.'],
+      // Titre d'une fiche seulement remplacée d'office ; article d'un nom de famille de deux mots.
+      [['Paul Maître'], true, 'Le dossier de Maître est clos.', {}, 'Le dossier de Maître est clos.'],
+      [['Awen Le Dû'], true, 'Le lot 12 est vendu.', {}, 'Le lot 12 est vendu.'],
+      // R6 : « née », « où » et « société » en minuscules sont du texte ; « ne » sans accent n'est pas « Né ».
+      [['Minh Née'], false, 'Minh est née à Brest.', { Minh: 'nom' }, 'Copropriétaire 1 est née à Brest.'],
+      [['Yann Kerbrat (ne paie pas)'], false, 'Kerbrat a appelé. Ne pas relancer.', { Kerbrat: 'nom' }, 'Copropriétaire 1 a appelé. Ne pas relancer.'],
+      // R3 : la particule est dans la suite du nom écrit à l'envers.
+      [['Yann Le Goff'], false, 'LE GOFF, Yann a appelé.', { 'LE GOFF, Yann': 'nom' }, 'Copropriétaire 1 a appelé.'],
+      // Mention entre parenthèses d'une fiche dont le nom de famille est aussi un prénom ; métier d'une mention (« son avocat »).
+      [['Paul Martin (locataire)'], false, 'Martin a payé. Le locataire a écrit.', { Martin: 'nom', locataire: 'ordinaire' }, 'Copropriétaire 1 a payé. Le locataire a écrit.'],
+      [['Minh SA (par son avocat)'], false, 'Minh a appelé hier. Sa doit 300 €.', { Minh: 'nom', Sa: 'nom' }, 'Copropriétaire 1 a appelé hier. Copropriétaire 1 doit 300 €.'],
+    ] as ReadonlyArray<readonly [string[], boolean, string, Record<string, ChoixNom>, string]>)('règles sans essai jusque-là : %j (contexte : %s), « %s », réponses %j', async (noms, ctx, message, reponses, parti) => {
+      const issue = await demander(noms, message, reponses, { ctx })
+      expect({ lignes: issue.lignes ?? [], parti: issue.parti }).toEqual({ lignes: Object.keys(reponses), parti })
+    })
   })
 
   // Dernière reprise du 25/12/2026, cas 2 : deux passages qui se chevauchent au même endroit, même en partie, recevaient

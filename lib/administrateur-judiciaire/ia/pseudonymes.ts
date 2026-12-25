@@ -1529,12 +1529,14 @@ const seraitRemplace = (repertoire: RepertoireNoms, texte: string): boolean =>
  * phrase), même bordé d'un trait d'union ou collé à un chiffre. Une clé d'objet n'est jamais remplacée : le contrôle y
  * voit aussi tout ce que le remplacement aurait remplacé dans une valeur (partie de nom, personne citée avec sa
  * civilité). Il ne voit pas un nom collé à une lettre, ni un nom d'un seul mot relié par un trait d'union, ni
- * l'intérieur du jeton d'une donnée déjà masquée. Ne rend jamais le nom trouvé ; une erreur du moteur est remplacée par
+ * l'intérieur du jeton d'une donnée déjà masquée ; ni un nom de champ écrit par le code (`clesDuCode` : « lot » du contexte
+ * n'est pas le mot « LOT » d'une fiche). Ne rend jamais le nom trouvé ; une erreur du moteur est remplacée par
  * une erreur sans détail.
  */
-export function contientNomComplet(repertoire: RepertoireNoms, valeur: unknown): boolean {
+export function contientNomComplet(repertoire: RepertoireNoms, valeur: unknown, clesDuCode: ReadonlySet<string> = new Set()): boolean {
   try {
     for (const { texte, estCle } of chainesEtCles(valeur)) {
+      if (estCle && clesDuCode.has(texte)) continue
       let trouve = false
       const lisible = abriterProteges(abriter(texte, () => DEBUT_ABRI + FIN_ABRI), repertoire, () => DEBUT_ABRI + FIN_ABRI)
       remplacerFamille(repertoire.complets, lisible, (passage) => {

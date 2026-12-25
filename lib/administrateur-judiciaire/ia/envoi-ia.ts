@@ -359,7 +359,7 @@ function controler(repertoire: RepertoireNoms, ecrit: string, citees: OptionsCon
     if (CHAMPS_NON_LUS.has(champ)) continue
     const partie = partieLue(champ, valeur)
     const origine = ORIGINE_DU_CHAMP[champ] ?? 'saisie'
-    resteUnNom ||= contientNomComplet(repertoire, partie)
+    resteUnNom ||= contientNomComplet(repertoire, partie, CLES_DU_CODE)
     signales.push(...motsEnCause(repertoire, partie, { clesDuCode: CLES_DU_CODE, citees, admis }).filter(bloque).map((signale) => ({ ...signale, origine })))
   }
   return { resteUnNom, signales }
@@ -643,7 +643,8 @@ function essayer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms,
 /**
  * Graphies à récrire (second passage) : les passages signalés et les mots de R1 tranchés « C'est un nom ». Les autres,
  * tranchés « Mot ordinaire » ou pas encore tranchés, sont rendus sans aucun nom : ils restent tels quels, même autour
- * d'un mot de R1 récrit ailleurs (S4). Aucune si rien n'est à récrire.
+ * d'un mot de R1 récrit ailleurs (S4). Aucune si rien n'est à récrire. Une suite tranchée « C'est un nom » qui n'est plus
+ * signalée (« Garnier, lot », « lot » ordinaire) n'est pas gardée telle quelle : « Garnier » s'y récrit.
  */
 function formesChoisies({ repertoire, signales }: Passage, choix: ChoixNoms): NonNullable<OptionsPseudonymes['formesChoisies']> {
   // Reprise n° 4 du contrôle adverse : une graphie portée par plusieurs signalements est récrite selon celui qui désigne
@@ -653,7 +654,10 @@ function formesChoisies({ repertoire, signales }: Passage, choix: ChoixNoms): No
   const lues = new Set(signales.map(({ ecrit }) => ecrit))
   const formes = [
     ...signales.map(({ ecrit, mot, noms }) => (choix.get(ecrit) === 'nom' ? { ecrit, mot, ...(noms ? { noms } : {}) } : { ecrit, mot, noms: [] })),
-    ...[...choix].filter(([ecrit]) => !lues.has(ecrit)).map(([ecrit, choisi]) => ({ ecrit, mot: ecrit, noms: choisi === 'nom' ? fichesDuNeutre(repertoire, ecrit) : [] })),
+    ...[...choix]
+      .filter(([ecrit]) => !lues.has(ecrit))
+      .map(([ecrit, choisi]) => ({ ecrit, mot: ecrit, noms: choisi === 'nom' ? fichesDuNeutre(repertoire, ecrit) : [] }))
+      .filter(({ ecrit, noms }) => noms.length > 0 || choix.get(ecrit) === 'ordinaire'),
   ].sort((a, b) => rang(a) - rang(b))
   return formes.some((forme) => rang(forme) > 0) ? formes : []
 }
@@ -688,13 +692,14 @@ function preparer(essai: Essai, choix: ChoixNoms): Preparation {
  * « Mot ordinaire » pour tous les mots seuls. Reprise n° 4 du contrôle adverse : de même sans suite quand un choix
  * « C'est un nom » est déjà fait (mémoire de la discussion) : les mots de ce nom sont cherchés partout (`motsRestes`),
  * et « Petit » gardé d'un tour précédent, relu dans l'historique, faisait refuser les deux réponses sur « pe&shy;tit ».
+ * De même quand « Mot ordinaire » est déjà choisi : « Petit » gardé ainsi, « Petit, Rose » n'a pas d'issue.
  */
 function issuePossible(essai: Essai, choix: ChoixNoms, { doutes, rattachees }: Extract<Preparation, { doutes: unknown }>): boolean {
   const graphies = (ecrit: string) => [ecrit, ...(rattachees.get(ecrit) ?? [])]
   const avec = (ordinaires: ReadonlySet<string>) =>
     new Map<string, ChoixNom>([...choix, ...doutes.flatMap(({ ecrit }) => graphies(ecrit).map((graphie): [string, ChoixNom] => [graphie, ordinaires.has(ecrit) ? 'ordinaire' : 'nom']))])
   const seuls = new Set(doutes.filter(({ nomSeulement }) => !nomSeulement).map(({ ecrit }) => ecrit))
-  if (seuls.size === doutes.length && ![...choix.values()].includes('nom')) return true
+  if (seuls.size === doutes.length && choix.size === 0) return true
   const premier = essai(avec(new Set()))
   if (!('signalees' in premier)) return 'corps' in premier
   const restees = new Set(doutes.filter(({ ecrit, nomSeulement }) => !nomSeulement && graphies(ecrit).some((graphie) => premier.signalees.has(graphie))).map(({ ecrit }) => ecrit))

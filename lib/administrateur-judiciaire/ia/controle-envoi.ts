@@ -449,9 +449,10 @@ interface Index {
   motsDuNom: Array<Array<{ mot: string; plein: boolean }>>
   /**
    * Nom écrit « particule(s) et mot propre » (« LE GOFF », « Van den Berg »), en un mot replié (« legoff ») : sa graphie
-   * enregistrée et les noms qui le portent. Écrit en morceaux dans un texte, il est signalé en un passage (R3).
+   * enregistrée, les noms qui le portent, et `seul` si son mot propre bloque seul dans l'un d'eux. Écrit en morceaux dans
+   * un texte, il est alors signalé en un passage (R3).
    */
-  composes: Map<string, { affiche: string; noms: Set<number> }>
+  composes: Map<string, { affiche: string; noms: Set<number>; seul: boolean }>
   /**
    * Mots neutres de chaque nom qui peuvent y tenir la place du nom de famille, repliés, écrits d'un seul mot (« lê »,
    * « ledu », « sas ») ; vrai si c'est sûr, faux s'ils peuvent y être une particule ou un titre (`neutresDeFamille`).
@@ -1000,15 +1001,16 @@ function construire(repertoire: RepertoireNoms): Index {
       connu.prenom ||= poids(mot) === 'prénom'
       index.mots.set(mot, connu)
     }
-    // « Le Goff », « Da Silva », « Van den Berg » : le mot propre qui bloque seul, avec la ou les particules qui le précèdent.
+    // « Le Goff », « Da Silva », « Van den Berg » : le mot propre d'une fiche, avec la ou les particules qui le précèdent.
     const ecrit = nom.normalize('NFKC')
     const places = motsDeFiche(ecrit)
     for (const [fin, { mot }] of places.entries()) {
-      if (poids(mot) !== 'propre' || !seuls.has(mot)) continue
+      if (poids(mot) !== 'propre' || !(fiche || seuls.has(mot))) continue
       for (let debut = fin - 1; debut >= 0 && PARTICULES_LUES.has(places[debut].mot) && MOTS_LIES.test(ecrit.slice(places[debut].fin, places[debut + 1].debut)); debut--) {
         const forme = places.slice(debut, fin + 1).map((place) => place.mot).join('')
-        const compose = index.composes.get(forme) ?? { affiche: ecrit.slice(places[debut].debut, places[fin].fin), noms: new Set<number>() }
+        const compose = index.composes.get(forme) ?? { affiche: ecrit.slice(places[debut].debut, places[fin].fin), noms: new Set<number>(), seul: false }
         compose.noms.add(numero)
+        compose.seul ||= seuls.has(mot)
         index.composes.set(forme, compose)
       }
     }
@@ -1216,10 +1218,16 @@ function enMorceaux<T>({ mots, traits }: Suite, debut: number, abri: readonly nu
   return sansIndice
 }
 
-/** Nom à particule écrit à partir du mot `i`, avec un indice (« Le Goff », « LE GOFF », « Le-Goff » ; pas « le goff »). */
-function composeA(suite: Suite, i: number, abri: readonly number[], { composes }: Index) {
-  const lu = composes.size > 0 ? enMorceaux(suite, i, abri, (recolle) => composes.get(recolle)) : null
-  return lu?.admis ? lu : null
+/**
+ * Nom à particule écrit à partir du mot `i`, avec un indice (« Le Goff », « LE GOFF », « Le-Goff » ; pas « le goff »).
+ * Pas « de Sousa », particule en minuscules, quand une autre fiche s'appelle « Sousa » : « de » peut être la préposition,
+ * et « Sousa » désigne les deux (C2).
+ */
+function composeA(suite: Suite, i: number, abri: readonly number[], { composes, mots }: Index) {
+  const lu = composes.size > 0 ? enMorceaux(suite, i, abri, (recolle) => (composes.get(recolle)?.seul ? composes.get(recolle) : undefined)) : null
+  if (!lu?.admis) return null
+  const porteurs = [...(mots.get(suite.mots[lu.dernier])?.noms ?? [])]
+  return (suite.traits[i] & MAJUSCULE) !== 0 || porteurs.every((numero) => lu.connu.noms.has(numero)) ? lu : null
 }
 
 /** Passage cité à l'écran : assez pour un nom épelé, jamais un paragraphe. */
@@ -1421,8 +1429,10 @@ export interface OptionsControle {
   citees?: (texte: string, admis: (ecrit: string) => boolean) => string
   /**
    * Graphies exactes (`MotEnCause.ecrit`) que la personne a tranchées « mot ordinaire » (décision du 23/12/2026) : un
-   * signalement dont la graphie y figure n'est pas rendu. Jamais une suite de deux mots d'un même nom (règle « suite ») :
-   * un nom complet lisible n'est pas un doute, elle reste rendue.
+   * signalement dont la graphie y figure n'est pas rendu. Une suite de deux mots d'un même nom (règle « suite ») reste
+   * rendue : un nom complet lisible n'est pas un doute. Sauf si une partie seulement de ses mots y figure et que les
+   * autres ont leur propre signalement (« Garnier, lot » quand « lot » est ordinaire) : « Garnier » se tranche seul, la
+   * suite n'admettrait que « C'est un nom » et récrirait « lot » (reprise des contrôles du 25/12/2026).
    */
   admis?: ReadonlySet<string>
 }
@@ -1436,8 +1446,17 @@ const AUCUNE_CLE: ReadonlySet<string> = new Set()
  * Lève une erreur (sans aucun nom) si `valeur` est plus profonde que ce que le contrôle lit : l'appelant refuse l'envoi.
  */
 export function motsEnCause(repertoire: RepertoireNoms, valeur: unknown, options: OptionsControle = {}): MotEnCause[] {
-  const graphiesAdmises = options.admis ?? AUCUNE_CLE
-  return [...parcourir(repertoire, valeur, options).values()].filter(({ regle, ecrit }) => regle === 'suite' || !graphiesAdmises.has(ecrit))
+  const admises = options.admis ?? AUCUNE_CLE
+  const lus = [...parcourir(repertoire, valeur, options).values()]
+  if (admises.size === 0) return lus
+  const seuls = lus.filter((lu) => lu.regle !== 'suite' && bloque(lu)).map(({ ecrit }) => ecrit)
+  const motsEcrits = (passage: string): string[] => passage.match(/[\p{L}\p{M}]+/gu) ?? []
+  const enPartieOrdinaire = (suite: string): boolean => {
+    const siens = seuls.filter((ecrit) => ecrit !== suite && suite.includes(ecrit))
+    const ordinaires = siens.filter((ecrit) => admises.has(ecrit)).length
+    return ordinaires > 0 && ordinaires < siens.length && motsEcrits(suite).every((mot) => siens.some((ecrit) => motsEcrits(ecrit).includes(mot)))
+  }
+  return lus.filter(({ regle, ecrit }) => (regle === 'suite' ? !enPartieOrdinaire(ecrit) : !admises.has(ecrit)))
 }
 
 /** Lecture de `motsEnCause` : signalements par clé ; `nomsLus` rempli comme par `lire`. */
