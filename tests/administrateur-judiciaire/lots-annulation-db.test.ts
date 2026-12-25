@@ -1,10 +1,10 @@
 import './fuseau-paris'
 import 'fake-indexeddb/auto'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ecrireAppelDeFonds, enregistrerNouvelAppel, ouvrirExercice } from '@/lib/administrateur-judiciaire/db/appels-de-fonds'
 import { annulerRattachement, lireAnnulationsPossibles, rattacherCoproprietaire } from '@/lib/administrateur-judiciaire/db/lots'
 import { migrerFichesCoproprietaires } from '@/lib/administrateur-judiciaire/db/migration-d2'
-import { repoComptesCoproprietaires, repoIdentites } from '@/lib/administrateur-judiciaire/db/repositories'
+import { repoComptesCoproprietaires, repoIdentites, repoPositions } from '@/lib/administrateur-judiciaire/db/repositories'
 import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { ajDb, type ChampsSuivi, type Copropriete, type Lot, type Mandat } from '@/lib/administrateur-judiciaire/db/schema'
 import { MESSAGE_RATTACHEMENT_ABSENT } from '@/lib/administrateur-judiciaire/domain/annulation-rattachement'
@@ -240,13 +240,19 @@ describe('refus : rien n’est écrit, l’action n’est pas proposée', () => 
     await refuseSansRienEcrire(position.id, 'Un courrier vise déjà cette personne.')
   })
 
-  it('position ou compte modifié depuis', async () => {
-    const { position, compte } = await rattacher('L3', 'i3')
-    await repoComptesCoproprietaires.update(compte.id, { reglement: null })
-    await ajDb.comptesCoproprietaires.update(compte.id, { updatedAt: '2099-01-01T00:00:00.000Z' })
-    await refuseSansRienEcrire(position.id, 'Le compte 00001 a été modifié depuis ce rattachement.')
-    await ajDb.positions.update(position.id, { updatedAt: '2099-01-01T00:00:00.000Z' })
-    await refuseSansRienEcrire(position.id, 'Ce rattachement a été modifié depuis son enregistrement.')
+  it('position ou compte modifié depuis, par l’écriture ordinaire de la base', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-19T10:00:00.000Z') })
+    try {
+      const { position, compte } = await rattacher('L3', 'i3')
+      expect(await annulables()).toEqual([position.id])
+      vi.setSystemTime(new Date('2026-12-19T10:00:01.000Z'))
+      await repoComptesCoproprietaires.update(compte.id, { reglement: null })
+      await refuseSansRienEcrire(position.id, 'Le compte 00001 a été modifié depuis ce rattachement.')
+      await repoPositions.update(position.id, { dateEntree: '2026-12-02' })
+      await refuseSansRienEcrire(position.id, 'Ce rattachement a été modifié depuis son enregistrement.')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   // Tables lues autrement : positions et comptes (relus par le plan), identités et fiches (elles restent), journal
