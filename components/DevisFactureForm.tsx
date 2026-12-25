@@ -68,6 +68,7 @@ import type { PdfV3PtFiscalData } from '@/lib/pdf/devis-pdf-v3'
 import { getDecennaleEligibility } from '@/lib/decennale-eligibility'
 import { fichePortugaise, prefixeSerie } from '@/lib/numerotation-prefixes'
 import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
+import { estDocumentEmis } from '@/lib/documents/liste-effective'
 
 // ═══════════════════════════════════════════════
 // HELPERS — saisie décimale FR + input buffered (parité BTP)
@@ -521,8 +522,6 @@ export default function DevisFactureForm({
   }, [sigPoints])
 
   // Generate document number — séquence atomique serveur (art. L441-9 C. com.)
-  const isConversion = docType === 'facture' && initialData?.docType === 'devis' && initialData?.docNumber
-
   const initialDocNumber = (initialData?.docNumber && initialData?.docType === initialDocType) ? initialData.docNumber : ''
   const [docNumber, setDocNumber] = useState(initialDocNumber)
   const docNumberRef = useRef(initialDocNumber)
@@ -534,13 +533,18 @@ export default function DevisFactureForm({
   // d'origine, marques, statut) se lit ici, sinon l'enregistrement suivant le perdrait — et la sauvegarde
   // automatique, déclenchée par le contenu, le referait d'elle-même.
   const documentOuvert = useRef(initialData).current
-  // Document déjà émis, rouvert (numéro et statut autre que brouillon, comme la sauvegarde automatique ; ni
-  // duplicata ni devis converti en facture) : ses coordonnées d'émetteur ne changent pas quand le profil change.
+  // Document déjà émis, rouvert (numéro et statut autre que brouillon, comme la sauvegarde automatique ; pas un
+  // duplicata) : ses coordonnées d'émetteur ne changent pas quand le profil change.
   const statutOuvert = (documentOuvert as { status?: string } | undefined)?.status
   const documentEmisRouvert = !!(documentOuvert as { docNumber?: string } | undefined)?.docNumber
     && !!statutOuvert && statutOuvert !== 'brouillon' && statutOuvert !== 'draft'
-    && !(documentOuvert as { isDuplicate?: boolean } | undefined)?.isDuplicate && !isConversion
+    && !(documentOuvert as { isDuplicate?: boolean } | undefined)?.isDuplicate
+  // Le numéro appartient à la série du type (DEV ou FACT) : un document numéroté (ou dont un PDF attend le numéro) ou
+  // émis ne change plus de type (25/12/2026). Un devis se facture par « Passer en facture », qui crée la facture à côté.
+  const [ouvertEmis] = useState(() => estDocumentEmis(initialData))
+  const typeFige = !!docNumber || pdfLoading || ouvertEmis
   const docIdRef = useRef<string>((initialData as { id?: string })?.id || stableDocId())
+  const autreTypeIdRef = useRef<string>(stableDocId())
   // Autosave : timestamp du dernier enregistrement automatique du brouillon.
   const [lastAutosaveAt, setLastAutosaveAt] = useState<number | null>(null)
 
@@ -650,9 +654,6 @@ export default function DevisFactureForm({
 
   // svgToImageDataUrl : extrait dans lib/signature-canvas.ts (partagé avec le
   // formulaire BTP, audit 2026-06-10).
-
-  // Référence du devis d'origine (si conversion devis → facture)
-  const sourceDevisRef = isConversion ? initialData.docNumber : null
 
   // ─── Auth helper for API calls ───
   const getAuthHeaders = async (): Promise<Record<string, string>> => {
@@ -1343,7 +1344,6 @@ export default function DevisFactureForm({
     const isClientPro = clientSiret.trim().length > 0
     const rcsDefault = t('devis.legal.rcsDefault')
     const capDefault = t('devis.legal.capitalDefault')
-    const dateLocaleStr = locale === 'pt' ? 'pt-PT' : 'fr-FR'
 
     // ══════════════════════════════════════════════
     // 1. IDENTIFICATION — obligatoire sur tout document commercial
@@ -1405,10 +1405,7 @@ export default function DevisFactureForm({
       mentions.push(t('devis.legal.recoveryFee'))
       if (!discount) mentions.push(t('devis.legal.noDiscount'))
       mentions.push(t('devis.legal.retentionOfTitle'))
-      if (sourceDevisRef) {
-        const datePart = prestationDate ? t('devis.legal.invoiceFromDevisDate').replace('{date}', new Date(prestationDate).toLocaleDateString(dateLocaleStr)) : ''
-        mentions.push(t('devis.legal.invoiceFromDevis').replace('{ref}', sourceDevisRef) + datePart + '.')
-      } else if (notes && (notes.includes('Réf. devis') || notes.includes('Ref. orçamento'))) {
+      if (notes && (notes.includes('Réf. devis') || notes.includes('Ref. orçamento'))) {
         const devisRef = notes.match(/(?:Réf\. devis|Ref\. orçamento)\s*:\s*([^\n]+)/)?.[1]?.trim()
         if (devisRef) mentions.push(t('devis.legal.invoiceFromDevis').replace('{ref}', devisRef) + '.')
       }
@@ -1834,7 +1831,7 @@ export default function DevisFactureForm({
         })),
         subtotalHT, totalTTC,
         acomptesEnabled, acomptes,
-        notes: notes ?? null, sourceDevisRef: sourceDevisRef ?? null,
+        notes: notes ?? null, sourceDevisRef: null,
         signatureData, attachedRapport, selectedPhotos,
         artisan: artisan ? { id: artisan.id, logo_url: artisan.logo_url as string | null, company_name: artisan.company_name, rm: artisan.rm as string | null, rc_pro: artisan.rc_pro as string | null } : null,
         ptFiscalData,
@@ -2166,6 +2163,27 @@ export default function DevisFactureForm({
   const lockedFieldStyle: React.CSSProperties = { background: 'var(--v22-bg)', color: 'var(--v22-text-mid)', cursor: 'not-allowed' }
   const normalFieldClass = 'v22-form-input'
 
+  /**
+   * Onglets : l'autre type a son propre identifiant, et le brouillon laissé reste le sien. Avec un seul, le brouillon de
+   * devis enregistré masquait la facture émise au rechargement (la liste réunit devis et factures par identifiant).
+   */
+  const changerDeType = (type: 'devis' | 'facture') => {
+    if (type === docType) return
+    const id = docIdRef.current
+    docIdRef.current = autreTypeIdRef.current
+    autreTypeIdRef.current = id
+    // Brouillon de devis d'un autre jour : la facture se date du jour (antidatage interdit, initialDocDate).
+    if (type === 'facture') setDocDate(today)
+    setDocType(type)
+  }
+
+  /** Onglet de l'autre type quand celui du document est figé : grisé, la raison au survol. */
+  const ongletFige = (type: 'devis' | 'facture') => {
+    if (!typeFige || docType === type) return {}
+    const title = locale === 'pt' ? 'Documento já numerado ou enviado: o tipo já não pode mudar' : 'Document déjà numéroté ou envoyé : son type ne change plus'
+    return { disabled: true, title, style: { opacity: 0.5, cursor: 'not-allowed' } }
+  }
+
   // Are legal fields locked? (verified = data comes from official source)
   const isLegalLocked = companyVerified || !!verifiedCompany?.legalForm
 
@@ -2184,30 +2202,37 @@ export default function DevisFactureForm({
         <div className="devis-top-right" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <div className="devis-doc-tabs">
             <button
-              onClick={() => setDocType('devis')}
+              onClick={() => changerDeType('devis')}
               className={`devis-doc-tab ${docType === 'devis' ? 'active' : ''}`}
+              {...ongletFige('devis')}
             >
               {t('devis.devisTab')}
             </button>
             <button
-              onClick={() => setDocType('facture')}
+              onClick={() => changerDeType('facture')}
               className={`devis-doc-tab ${docType === 'facture' ? 'active' : ''}`}
+              {...ongletFige('facture')}
             >
               {t('devis.factureTab')}
             </button>
           </div>
-          {docType === 'devis' && (
+          {docType === 'devis' && onConvertToFacture && (
             <button
               onClick={() => {
-                if (confirm(t('devis.convertConfirm'))) {
-                  setDocType('facture')
-                  if (!prestationDate) setPrestationDate(today)
-                  const devisRefLabel = locale === 'pt' ? 'Ref. orçamento' : 'Réf. devis'
-                  if (!notes.includes('Réf. devis') && !notes.includes('Ref. orçamento')) {
-                    setNotes((prev: string) => `${devisRefLabel}: ${docNumber}${prev ? '\n' + prev : ''}`)
-                  }
-                }
+                if (!confirm(t('devis.convertConfirm'))) return
+                // Devis pas encore émis dont un PDF porte déjà le numéro : enregistré avec lui (la sauvegarde automatique l'ignore).
+                if (docNumber && !ouvertEmis) void handleSaveDraft({ silent: true })
+                // Même conversion que « Facturer » dans la liste : la facture naît à côté du devis, datée du jour, et prend
+                // son numéro FACT à la validation. Elle cite le devis et, sans date de prestation, prend celle du jour.
+                const dejaCite = notes.includes('Réf. devis') || notes.includes('Ref. orçamento')
+                const reference = docNumber && !dejaCite ? `${locale === 'pt' ? 'Ref. orçamento' : 'Réf. devis'}: ${docNumber}` : ''
+                onConvertToFacture({
+                  ...buildData(),
+                  prestationDate: prestationDate || today,
+                  notes: [reference, notes].filter(Boolean).join('\n'),
+                })
               }}
+              disabled={pdfLoading}
               className="devis-cta-btn green"
             >
               {t('devis.convertToFacture')}
