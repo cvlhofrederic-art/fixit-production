@@ -145,6 +145,15 @@ NEXT_PUBLIC_APP_URL = "https://vitfix.io"
 # « syndic ») séparés par des virgules. Absent ou vide = module fermé à tous les cabinets
 # (seul le super admin vérifié entre). Cf docs/administrateur-judiciaire/README.md.
 
+# ── Administrateur judiciaire : IA par cabinet, en deux niveaux ─────────────
+# AJ_CABINETS_IA_TEXTE (assistants et projet de PV) et AJ_CABINETS_IA_PIECES (lecture de
+# factures et analyse de devis : la pièce entière part vers le modèle) sont gérés via
+# `wrangler secret put`, jamais en [vars], pour les mêmes raisons. Même format : identifiants
+# (UUID) des comptes titulaires séparés par des virgules. Les deux listes sont indépendantes.
+# Absent ou vide = IA fermée pour tous, super administrateur compris. Un identifiant n'est posé
+# que sur instruction écrite et archivée du cabinet, qui nomme le niveau.
+# Cf docs/administrateur-judiciaire/README.md (« IA par cabinet : deux niveaux »).
+
 # ── Secret Environment Variables ────────────────────────────────────────────
 # Set via Cloudflare Dashboard > Workers > Settings > Variables
 # or via: wrangler secret put <NAME>

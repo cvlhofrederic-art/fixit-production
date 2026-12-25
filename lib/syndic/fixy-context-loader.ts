@@ -1,3 +1,4 @@
+// décision du 18/12/2026 : ordres du module judiciaire écartés
 // lib/syndic/fixy-context-loader.ts
 // Hydrate le contexte cabinet du user depuis la DB pour injection dans les prompts Fixy.
 // Résilient : chaque query wrap dans un .catch() — jamais de crash si table absente.
@@ -5,6 +6,7 @@
 import { resolveCabinetId } from '@/lib/auth-helpers'
 import type { User } from '@supabase/supabase-js'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { FILTRE_MISSIONS_HORS_MODULE } from '@/lib/syndic/ordres-module-judiciaire'
 
 export interface FixyContext {
   cabinet?: { id: string; nom?: string }
@@ -73,6 +75,7 @@ export async function loadFixyContext(client: AnyClient, user: User): Promise<Fi
         .from('syndic_missions')
         .select('id, immeuble, type, description, priorite, statut, date_intervention, montant_devis')
         .eq('cabinet_id', cabinetId)
+        .or(FILTRE_MISSIONS_HORS_MODULE)
         .order('created_at', { ascending: false })
         .limit(30)
     ),

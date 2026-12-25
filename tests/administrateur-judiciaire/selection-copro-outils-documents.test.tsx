@@ -16,6 +16,7 @@ import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
 import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
 import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
+import { ouvrirLesDeuxNiveauxIA } from './aide-niveaux-ia'
 
 /**
  * Saisie de factures et GED affichées selon la copropriété choisie dans le sélecteur du haut de page : listes filtrées,
@@ -24,6 +25,7 @@ import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
 
 /** Base vidée, mode démo, jeu de démonstration inséré et chargé, aucune copropriété choisie. */
 beforeEach(async () => {
+  ouvrirLesDeuxNiveauxIA()
   localStorage.removeItem(CLE_STOCKAGE_MODE)
   await viderBaseLocale()
   await initialiserBaseDemo()

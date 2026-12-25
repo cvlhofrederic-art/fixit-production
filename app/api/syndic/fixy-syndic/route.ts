@@ -1,3 +1,4 @@
+// décision du 18/12/2026 : ordres du module judiciaire écartés
 import { NextResponse, type NextRequest } from 'next/server'
 import { getAuthUser, getUserRole, isSyndicRole, resolveCabinetId } from '@/lib/auth-helpers'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
@@ -12,6 +13,7 @@ import { sanitizeContextForLLM, resolveSanitizedToken } from '@/lib/ai/sanitize-
 import { ROLE_PAGES, SYNDIC_MODULES } from '@/components/syndic-dashboard/config'
 import { getSecret } from '@/lib/env'
 import { echapperLike } from '@/lib/crm/serveur'
+import { estMissionDuModule } from '@/lib/syndic/ordres-module-judiciaire'
 
 export const maxDuration = 30
 
@@ -119,10 +121,10 @@ export async function execSearchDossier(client: any, cabinetId: string | null, q
       .limit(10),
     client
       .from('syndic_missions')
-      .select('id, immeuble, type, description, statut')
+      .select('id, immeuble, type, description, statut, demandeur_role')
       .eq('cabinet_id', cabinetId)
       .or(`immeuble.ilike.${term},description.ilike.${term},type.ilike.${term}`)
-      .limit(10),
+      .limit(50),
     client
       .from('syndic_signalements')
       .select('id, immeuble_nom, type_intervention, statut')
@@ -131,9 +133,16 @@ export async function execSearchDossier(client: any, cabinetId: string | null, q
       .limit(10),
   ])
 
+  // Les ordres du module judiciaire sont écartés après lecture, jamais dans la chaîne or() ci-dessus : elle contient
+  // le texte du modèle. La marque n'est pas rendue au modèle.
+  const missions = ((missionRes.data ?? []) as Array<SearchDossierResult['missions'][number] & { demandeur_role?: string | null }>)
+    .filter((m) => !estMissionDuModule(m))
+    .slice(0, 10)
+    .map(({ id, immeuble, type, description, statut }) => ({ id, immeuble, type, description, statut }))
+
   return {
     coproprios: coproRes.data ?? [],
-    missions: missionRes.data ?? [],
+    missions,
     signalements: signalRes.data ?? [],
   }
 }
