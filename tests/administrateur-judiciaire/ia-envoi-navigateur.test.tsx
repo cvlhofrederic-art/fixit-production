@@ -2042,6 +2042,31 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       ['Awen Le Bien', 'Awen', 'LEBIEN'],
       // « LE » se lit ici comme l'article d'un nom propre (« LE GOFF YANN ») ; « Lê » avec son accent n'est jamais l'article.
       ['LE THI ANNE', 'Thi', 'Lê'],
+      // Nom de famille qui est aussi un titre, une forme juridique ou une mention.
+      ['Paul Sas', 'Paul', 'Sas'],
+      ['SAS Minh', 'Minh', 'Sas'],
+      ['Sas, Paul', 'Paul', 'Sas'],
+      ['MAÎTRE Paul', 'Paul', 'Maître'],
+      ['Maître, Paul', 'Paul', 'Maître'],
+      ['SUCCESSION PAUL - LOT 12', 'Paul', 'Succession'],
+      ['Paul Frères et son épouse', 'Paul', 'Frères'],
+      ['Paul Famille sous tutelle', 'Paul', 'Famille'],
+      // « Le » suivi d'un mot-outil qui mène à une mention.
+      ['Minh Le sous tutelle', 'Minh', 'Le'],
+      ['Paul La en indivision', 'Paul', 'La'],
+      ['Minh Le sans domicile', 'Minh', 'Le'],
+      ['MINH LE SOUS TUTELLE', 'Minh', 'Le'],
+      ['Minh Le chez sa fille', 'Minh', 'Le'],
+      ['MINH OU SOUS TUTELLE', 'Minh', 'Ou'],
+      ['Paul Sas par son avocat', 'Paul', 'Sas'],
+      ['Minh Le-Kerbrat', 'Minh', 'Le'],
+      // Deux prénoms que rien ne relie, puis une mention.
+      ['Paul Marie Son locataire', 'Paul', 'Son'],
+      ['Jean Pierre Sa usufruitier', 'Jean', 'Sa'],
+      ['Gwendal Yann Son avocat', 'Gwendal', 'Son'],
+      // « LE » devant un mot propre et un prénom courant : nom de famille ou article, rien ne tranche.
+      ['LE THI ANNE', 'Thi', 'Le'],
+      ['Do Thi Marie', 'Thi', 'Do'],
     ])('« %s », « %s » tranché « C’est un nom » : « %s » ne part pas ; « Mot ordinaire » laisse partir le texte tel quel', async (nom, prenom, famille) => {
       for (const message of [`${prenom} a appelé hier. ${famille} doit 300 €.`, `${famille} a appelé, c’est ${prenom} qui paiera.`, `Prénom : ${prenom}\nNom : ${famille}`]) {
         expect(await envoi(fiche(nom), message, 'nom')).toBe('fenêtre, refusé')
@@ -2057,6 +2082,7 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       expect(await envoi(fiche('LÊ Minh'), 'Lê Minh a appelé hier. Lê doit 300 €.', 'nom')).toBe('refusé')
       expect(await envoi(fiche('Paul Lê et sa fille'), 'Relance.', 'nom', { autres: { contexte: { debiteurs: [{ coproprietaire: 'Paul Lê et sa fille' }], taches: [{ libelle: 'Rappeler Lê' }] } } })).toBe('refusé')
       expect(await envoi(fiche('Minh Lê'), 'Mme Lê a appelé hier. Lê doit 300 €.', 'nom')).toBe('refusé')
+      expect(await envoi(fiche('LE Paul Marie CHEZ SA FILLE'), 'Paul Marie a appelé hier. Le doit 300 €.', 'nom')).toBe('refusé')
       expect(await envoi(identite, 'Gwendal a appelé hier. Lê doit 300 €.', 'nom')).toBe('fenêtre, refusé')
       expect(await envoi(prestataire, 'Paul a appelé hier. Fils doit 300 €.', 'nom')).toBe('fenêtre, refusé')
       const options = { nomsEcran: ['LÊ Minh'], confirmer: trancher('nom') }
@@ -2086,21 +2112,76 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       for (const [nom, cite, message] of [
         ['Pierre de Kerlan', 'Kerlan', 'Le lot 12 est vendu. De plus, la cave est louée.'],
         ['Yann Le Goff', 'Goff', 'Le lot 12 est vendu. La cave est louée.'],
-        ['LE GOFF Yann', 'Goff', 'Le lot 12 est vendu. La cave est louée.'],
         ['Gwendal Le Goff', 'Gwendal', 'Le lot 12 est vendu. La cave est louée.'],
         ['LANVAUX GWENDAL ET SA FILLE', 'Gwendal', 'Sa facture est payée. Et le lot 12 est vendu.'],
         ['Paul Martin et son épouse', 'Martin', 'Son avocat a écrit. Et le lot 12 est vendu.'],
+        ['Succession Kerbrat', 'Kerbrat', 'La succession est ouverte. La société a répondu.'],
       ] as const) {
         expect(await envoi(fiche(nom), `${cite} a payé. ${message}`, 'nom')).toBe(`fenêtre, Copropriétaire 1 a payé. ${message}`)
         expect(await envoi(fiche(nom), `${nom} a payé. ${message}`, 'nom')).toBe(`Copropriétaire 1 a payé. ${message}`)
       }
       // Remplacées d'office : « Le Goff » sans prénom se lit comme un nom à particule, « sous tutelle » comme une mention.
-      for (const nom of ['M. et Mme Le Goff', 'LE GOFF Gwendal', 'LE Goff Yann', 'Kerbrat Yann sous tutelle']) {
+      for (const nom of ['M. et Mme Le Goff', 'LE GOFF Gwendal', 'LE Goff Yann', 'LE GOFF YANN', 'Kerbrat Yann sous tutelle']) {
         expect(await envoi(fiche(nom), `Dossier ${nom}. Le lot 12 est vendu. Sous réserve du vote.`, 'nom')).toBe('Dossier Copropriétaire 1. Le lot 12 est vendu. Sous réserve du vote.')
+      }
+      // « LE GOFF YANN » a la forme de « LE THI ANNE » : « Goff » tranché « C'est un nom », « Le » fait refuser l'envoi
+      // (coût accepté) ; sans « Le », il part.
+      for (const nom of ['LE GOFF YANN', 'LE GOFF Yann']) {
+        expect(await envoi(fiche(nom), 'Goff a payé. Le lot 12 est vendu.', 'nom')).toBe('fenêtre, refusé')
+        expect(await envoi(fiche(nom), 'Goff a payé pour le lot 12. La cave est louée.', 'nom')).toBe('fenêtre, Copropriétaire 1 a payé pour le lot 12. La cave est louée.')
       }
       // Nom de famille fait de mots neutres seulement : même « Le lot 12 » fait refuser l'envoi (coût accepté).
       expect(await envoi(fiche('Minh Le'), 'Minh Le a payé. Le lot 12 est vendu.', 'nom')).toBe('refusé')
       expect(await envoi(fiche('Minh Le'), 'Minh Le a payé pour le lot 12.', 'nom')).toBe('Copropriétaire 1 a payé pour le lot 12.')
+    })
+
+    // Contrôle du 25/12/2026 : le mot-outil d'une mention libre (« - EN VENTE ») ou d'une raison sociale (« Un Toit Pour
+    // Tous ») passait pour un nom de famille : la fiche remplacée d'office, « En réponse… » faisait refuser l'envoi, sans
+    // fenêtre ; ces textes partaient sur la version « bloquer si doute ».
+    it('mot-outil d’une mention libre ou d’une raison sociale : fiche remplacée d’office, la phrase ordinaire part', async () => {
+      const refuses: string[] = []
+      for (const [nom, message] of [
+        ['MARTIN PAUL - EN VENTE', 'En réponse à son courrier, le lot 12 est bien vendu.'],
+        ['Martin Paul - Ne pas relancer', 'Ne pas envoyer la mise en demeure.'],
+        ['Paul Martin - Sur cour', 'Sur le devis, la TVA manque.'],
+        ['Paul Martin - Au 3e étage', 'Au cours de la visite, une fuite a été vue.'],
+        ['MARTIN PAUL AU 3E', 'Au cours de la visite, une fuite a été vue.'],
+        ['MARTIN PAUL - VENDU LE 12/03', 'Le lot 12 est à jour.'],
+        ['Paul Martin (Par son avocat)', 'Par ailleurs, la cave est louée.'],
+        ['MARTIN PAUL (POUR LE COMPTE DE MARIE PETIT)', 'Le lot 12 est vendu. Pour mémoire, la cave est louée.'],
+        ['MARTIN PAUL ET/OU MARIE', 'Et le lot 12 ?'],
+        ['MARTIN PAUL VEUF DE MARIE', 'De plus, la cave est louée.'],
+        ['MARTIN PAUL ET SON COMPAGNON', 'Son avocat a écrit.'],
+        ['Paul Martin & Sa compagne', 'Sa facture est payée.'],
+        ['M. MARTIN - EN VENTE', 'En réponse à son courrier, le lot 12 est bien vendu.'],
+        ['M. MARTIN EN VENTE', 'En réponse à son courrier, le lot 12 est bien vendu.'],
+      ]) {
+        const parti = await envoi(fiche(nom), `M. Martin a appelé. ${message}`, 'nom')
+        if (parti !== `Copropriétaire 1 a appelé. ${message}`) refuses.push(`${nom} : ${parti}`)
+      }
+      for (const [nom, message] of [
+        ['Kerbrat Tous Corps d’État', 'Tous les copropriétaires sont convoqués.'],
+        ['Un Toit Pour Tous', 'Un acompte est demandé. Tous les lots sont concernés.'],
+        ['Tout Faire Matériaux', 'Tout est payé.'],
+        ['Au Bon Pain', 'Au cours de la visite, une fuite a été vue.'],
+        ['Nos Artisans', 'Nos équipes passent mardi.'],
+      ]) {
+        const parti = await envoi(() => poser('prestataires', { id: 'pn1', nom, metier: 'Artisan', ville: 'Rocheville', siret: '' }), `${nom} a envoyé son devis. ${message}`, 'nom')
+        if (parti !== `Prestataire 1 a envoyé son devis. ${message}`) refuses.push(`${nom} : ${parti}`)
+      }
+      expect(refuses).toEqual([])
+    })
+
+    it('contexte de l’agent : le débiteur « MARTIN PAUL - EN VENTE » et le statut « En gestion » d’un mandat laissent partir une question ordinaire', async () => {
+      const mandat = { id: 'c1', nom: 'Le Clos des Vignes', code: 'CV', statut: 'En gestion', lots: 40, budget: 1, depense: 1, impayes: 1, fondsTravaux: 1, ordonnance: new Date(2026, 2, 12), echeance: new Date(2027, 2, 12), dureeMois: 12 }
+      for (const nom of ['MARTIN PAUL - EN VENTE', 'Paul Martin (En vente)', 'MARTIN PAUL - EN LIQUIDATION', 'M. MARTIN - EN EHPAD']) {
+        const contexte = construireContexteAgent({
+          aujourdhui: '2026-06-04', mode: 'reel', coproprieteSelectionnee: 'Le Clos des Vignes', copros: [mandat] as never, lots: [{ id: 'l-cn1', coproprieteId: 'c1', numero: '12' }] as never,
+          coproprietaires: [{ id: 'cn1', nom, lotId: 'l-cn1', solde: -300, statut: 'Relance' }] as never, prestataires: [], echeances: [], taches: [], notifications: [], contrats: [], impayes: [],
+        })
+        expect(JSON.stringify(contexte)).toContain('En gestion')
+        expect(await envoi(fiche(nom), 'Combien de lots compte la résidence ?', 'nom', { autres: { contexte } })).toBe('Combien de lots compte la résidence ?')
+      }
     })
   })
 
