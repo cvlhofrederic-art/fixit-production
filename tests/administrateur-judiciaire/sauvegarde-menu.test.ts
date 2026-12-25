@@ -17,7 +17,7 @@ describe('écran « Sauvegarde » dans le menu', () => {
       ['logout', 'Déconnexion', 'logout'],
     ])
     expect(LIBELLES_ROUTES.sauvegarde).toBe('Sauvegarde')
-    expect(Object.keys(LIBELLES_ROUTES)).toHaveLength(77)
+    expect(Object.keys(LIBELLES_ROUTES)).toHaveLength(78)
   })
 
   it('écran enregistré ; statut « reel » en données réelles, « demo » en démonstration', () => {

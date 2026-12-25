@@ -133,6 +133,7 @@ export const SECTIONS_NAVIGATION: SectionNavigation[] = [
     title: 'Comptabilité & finances',
     items: [
       ['tresorerie', 'Banque & recouvrement', 'bank'],
+      ['encaissements', 'Encaissements', 'download'],
       ['compta', 'Comptabilité copropriété', 'chart'],
       ['appels', 'Appels de fonds', 'coin'],
       ['impayes', 'Impayés & recouvrement', 'alert', 3],
@@ -208,7 +209,7 @@ export const SECTIONS_NAVIGATION: SectionNavigation[] = [
 ]
 
 /**
- * Route → libellé de navigation (fil d'Ariane), sous-titres exclus : 77 routes, « logout » compris.
+ * Route → libellé de navigation (fil d'Ariane), sous-titres exclus : 78 routes, « logout » compris.
  * En cas de doublon, la dernière occurrence l'emporterait (il n'y en a aucun).
  */
 export const LIBELLES_ROUTES: Record<string, string> = Object.fromEntries(
