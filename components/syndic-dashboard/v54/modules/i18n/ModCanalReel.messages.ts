@@ -47,6 +47,8 @@ interface CanalReelTextes {
     erreurEnvoi: string
     /** Mention au-dessus du champ de réponse : le demandeur lit les réponses dans son espace. */
     visibleDemandeur: string
+    /** Demande déposée sans compte : le demandeur ne lit les réponses que s'il a un espace ouvert avec le même e-mail. */
+    sansCompte: { mention: string; enregistree: string; prevenir: string }
     /**
      * Provenance de la demande, badge à côté du nom du demandeur : `portail` = compte rattaché à sa fiche
      * (identité vérifiée), `public` = formulaire sans compte (e-mail non vérifié). `*Titre` = infobulle.
@@ -184,6 +186,11 @@ export const CANAL_REEL_MESSAGES = defineMessages<CanalReelTextes>({
       envoyeDesc: 'Visível pelo condómino no acompanhamento do pedido.',
       erreurEnvoi: 'Falha no envio',
       visibleDemandeur: 'As suas respostas são visíveis pelo requerente na sua área.',
+      sansCompte: {
+        mention: 'Pedido enviado sem conta: o requerente só lê aqui as suas respostas se tiver uma área pessoal com o mesmo e-mail. Contacte-o também por telefone ou por e-mail.',
+        enregistree: 'Resposta registada',
+        prevenir: 'Contacte também o requerente por telefone ou por e-mail: o pedido foi enviado sem conta.',
+      },
       origine: {
         portail: 'Portal',
         public: 'Formulário público',
@@ -320,6 +327,11 @@ export const CANAL_REEL_MESSAGES = defineMessages<CanalReelTextes>({
       envoyeDesc: 'Visible par le copropriétaire dans le suivi de sa demande.',
       erreurEnvoi: "Échec de l'envoi",
       visibleDemandeur: 'Vos réponses sont visibles par le demandeur dans son espace',
+      sansCompte: {
+        mention: 'Demande déposée sans compte : le demandeur ne lit vos réponses ici que s’il a un espace personnel avec le même e-mail. Contactez-le aussi par téléphone ou par e-mail.',
+        enregistree: 'Réponse enregistrée',
+        prevenir: 'Contactez aussi le demandeur par téléphone ou par e-mail : sa demande a été déposée sans compte.',
+      },
       origine: {
         portail: 'Portail',
         public: 'Formulaire public',

@@ -4,14 +4,19 @@
 // service comme s'il désignait toujours une personne : « Vous cherchez un rénovation près de chez vous ? », « Besoin d'un climatisation
 // à Marseille ? », « Nos petits travauxs interviennent ». Le texte affiché, les métadonnées, le JSON-LD et les messages WhatsApp disent
 // « un plombier » pour un métier et « un professionnel de la rénovation » pour une activité (lib/seo/fr-nom-du-metier.ts).
+//
+// Les textes des données sont écrits pour une ville : « {city} » s'affichait tel quel sur 77 pages, la FAQPage des hubs le publiait dans
+// des questions sans type, et « de » ne s'élidait pas (« Nos prestations de électricien », « l'ensemble de Aubagne »).
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import type { ReactElement } from 'react'
 import { render, screen } from '@testing-library/react'
 import HubPage, { generateMetadata as metadonneesHub } from '@/app/fr/pres-de-chez-moi/[slug]/page'
-import ServicePage from '@/app/fr/services/[slug]/page'
-import UrgencePage from '@/app/fr/urgence/[slug]/page'
+import ServicePage, { generateMetadata as metadonneesService } from '@/app/fr/services/[slug]/page'
+import UrgencePage, { generateMetadata as metadonneesUrgence } from '@/app/fr/urgence/[slug]/page'
+import VillePage, { generateMetadata as metadonneesVille } from '@/app/fr/ville/[slug]/page'
 import { FR_CITIES, FR_SERVICES } from '@/lib/data/fr-seo-pages-data'
+import { avecDe, avecVille } from '@/lib/seo/fr-nom-du-metier'
 
 /** Par service : le nom qui suit « un », « d'un », « votre » ou « notre ». Un service renommé ou ajouté doit passer par ici. */
 const METIERS: ReadonlyArray<[slug: string, metier: string]> = [
@@ -143,5 +148,83 @@ describe('/fr/urgence/{service}-urgence-{ville}/', () => {
     expect(noeud('HowTo')?.description).toBe(`Étapes immédiates à suivre en attendant l'intervention d'un ${metier} VITFIX à Cassis.`)
     expect(messages).toEqual([`URGENCE ! J'ai besoin d'un ${metier} immédiatement à Cassis. Pouvez-vous intervenir ?`])
     expect(nomMalPlace(slug, metier, tout)).toBeNull()
+  })
+})
+
+/** Les villes et les services qui demandent « d' » et non « de ». Un nom ajouté aux données avec une voyelle ou un h passe par ici. */
+const AVEC_ELISION = ['Aix-en-Provence', 'Aubagne', 'Allauch', 'Hyères', 'Électricien', 'Espaces Verts & Élagage', 'Élagueur']
+const deOuD = (nom: string) => (AVEC_ELISION.includes(nom) ? `d'${nom}` : `de ${nom}`)
+
+/** Ce que laisse un remplissage maladroit : « {city} » brut, « de Hyères », « à Marseille et alentours et alentours ». */
+const TEXTE_CASSE = new RegExp(`\\{\\w+\\}|\\bde (${AVEC_ELISION.join('|')})|et alentours(,| et)`, 'gi')
+
+/** Une entrée de FAQPage complète. */
+const QUESTION = { '@type': 'Question', name: expect.any(String), acceptedAnswer: { '@type': 'Answer', text: expect.any(String) } }
+
+describe('avecDe et avecVille', () => {
+  it('« de » s’élide devant quatre villes et trois services, et devant eux seuls', () => {
+    const noms = [...FR_CITIES, ...FR_SERVICES].map((x) => x.name)
+    expect(noms.filter((nom) => avecDe(nom).startsWith("d'"))).toEqual(AVEC_ELISION)
+    expect(noms.map(avecDe)).toEqual(noms.map(deOuD))
+  })
+
+  it.each([
+    ['devis gratuit à {city}', 'Aubagne', 'devis gratuit à Aubagne'],
+    ['À {city}, les communes autour de {city}', 'Aubagne', "À Aubagne, les communes autour d'Aubagne"],
+    ['les communes autour de {city}', 'La Ciotat', 'les communes autour de La Ciotat'],
+  ])('« %s », ville « %s » : « %s »', (texte, ville, attendu) => {
+    expect(avecVille(texte, ville)).toBe(attendu)
+  })
+})
+
+describe('ville et élision dans les textes des pages', () => {
+  // Hyères demande « d' » malgré son h. Un hub sans ville remplit les textes des données avec « Marseille ».
+  it.each(METIERS)('%s : aucun texte cassé, métadonnées, JSON-LD et messages WhatsApp compris', async (slug) => {
+    const deService = deOuD(FR_SERVICES.find((s) => s.slug === slug)?.name ?? '').toLowerCase()
+    for (const [page, metadonnees, adresse, phrases] of [
+      [HubPage, metadonneesHub, slug, []],
+      [HubPage, metadonneesHub, `${slug}-hyeres`, ["Nos artisans couvrent l'ensemble d'Hyères (57 000 habitants)"]],
+      [ServicePage, metadonneesService, `${slug}-hyeres`, [
+        `Nos prestations ${deService} à Hyères`,
+        `Nos artisans règlent les problèmes les plus courants ${deService} dans la région.`,
+        `Réponses aux questions les plus posées sur nos services ${deService}.`,
+      ]],
+      [UrgencePage, metadonneesUrgence, `${slug}-urgence-hyeres`, ["dans tous les quartiers d'Hyères (57 000 habitants)."]],
+    ] as const) {
+      const { texte, tout } = await rendre(page(params(adresse)))
+      for (const phrase of phrases) expect(texte).toContain(phrase)
+      expect(`${tout} ${JSON.stringify(await metadonnees(params(adresse)))}`.match(TEXTE_CASSE), `${page.name} ${adresse}`).toBeNull()
+    }
+  })
+
+  it.each(FR_CITIES)('/fr/ville/$slug/ : aucun texte cassé', async ({ slug, name }) => {
+    const { texte, tout } = await rendre(VillePage(params(slug)))
+    expect(texte).toContain(`Nos artisans interviennent dans tous les quartiers ${deOuD(name)} et ses environs.`)
+    expect(`${tout} ${JSON.stringify(await metadonneesVille(params(slug)))}`.match(TEXTE_CASSE)).toBeNull()
+  })
+
+  it.each(METIERS)('%s : la FAQPage des hubs est bien formée et reprend les questions affichées', async (slug) => {
+    for (const adresse of [slug, `${slug}-hyeres`]) {
+      const { texte, noeud } = await rendre(HubPage(params(adresse)))
+      const questions = noeud('FAQPage')?.mainEntity ?? []
+      expect(questions).toEqual(Array(4).fill(QUESTION))
+      // La deuxième (« Quel est le délai d'intervention… ») n'est pas affichée : la montrer ou la retirer reste à décider.
+      const [trouver, , ...duService] = questions
+      expect(texte).toContain(trouver.name)
+      for (const { name, acceptedAnswer } of duService) {
+        expect(texte).toContain(name)
+        expect(texte).toContain(acceptedAnswer.text)
+      }
+    }
+  })
+
+  it.each(METIERS)('%s : la FAQPage des pages services reprend toutes les questions et les réponses affichées', async (slug) => {
+    const { texte, noeud } = await rendre(ServicePage(params(`${slug}-hyeres`)))
+    const questions = noeud('FAQPage')?.mainEntity ?? []
+    expect(questions).toEqual(Array(FR_SERVICES.find((s) => s.slug === slug)?.faqs.length).fill(QUESTION))
+    for (const { name, acceptedAnswer } of questions) {
+      expect(texte).toContain(name)
+      expect(texte).toContain(acceptedAnswer.text)
+    }
   })
 })

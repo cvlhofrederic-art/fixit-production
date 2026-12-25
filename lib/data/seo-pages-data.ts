@@ -3,7 +3,7 @@
 // Cities × Services = Landing Pages
 // ============================================================
 
-import { DATA_FONTES_BLOG, DATA_LIGACOES_AGUEDA_TELHADOS, DATA_PONTE_DE_LIMA, DATA_PRECOS_SEM_FONTE, DATA_VIANA_DO_CASTELO } from '@/lib/seo/pt-datas'
+import { DATA_FONTES_BLOG, DATA_LIGACOES_AGUEDA_TELHADOS, DATA_PONTE_DE_LIMA, DATA_PRECOS_SEM_FONTE, DATA_REGRAS_DIREITO, DATA_VIANA_DO_CASTELO } from '@/lib/seo/pt-datas'
 
 export interface NotableFreguesia {
   name: string
@@ -1600,7 +1600,7 @@ export const SERVICES: ServiceData[] = [
     name: 'Isolamento Térmico e Capoto',
     icon: '🧱',
     metaTitle: 'Isolamento Térmico e Capoto em {city} : ETICS e Eficiência Energética | VITFIX',
-    metaDesc: 'Isolamento térmico e capoto (ETICS) em {city}. Reduza a conta de energia, elimine pontes térmicas e melhore o conforto da sua casa. IVA 6%. Orçamento grátis.',
+    metaDesc: 'Isolamento térmico e capoto (ETICS) em {city}. Reduza a conta de energia, elimine pontes térmicas e melhore o conforto da sua casa. IVA a 6% em certas obras. Orçamento grátis.',
     heroTitle: 'Isolamento Térmico e Capoto em {city}',
     heroSubtitle: 'Melhore a eficiência energética da sua casa com isolamento térmico pelo exterior (capoto/ETICS). Reduza a fatura de energia. Orçamento gratuito.',
     features: [
@@ -1640,7 +1640,7 @@ export const SERVICES: ServiceData[] = [
     ],
     urgency: {
       metaTitle: 'Isolamento Térmico Urgente em {city} : Capoto e ETICS Rápido | VITFIX',
-      metaDesc: 'Precisa de isolamento térmico urgente em {city}? Problemas de condensação, bolor, fachada danificada? Intervenção rápida. IVA 6% em habitações.',
+      metaDesc: 'Precisa de isolamento térmico urgente em {city}? Problemas de condensação, bolor, fachada danificada? Intervenção rápida. IVA a 6% em certas obras.',
       heroTitle: 'Isolamento Térmico Urgente em {city}',
       heroSubtitle: 'Problemas graves de condensação ou bolor? Fachada degradada que precisa de intervenção imediata? Os nossos especialistas em isolamento térmico intervêm rapidamente em {city} para proteger a sua casa.',
       immediateSteps: [
@@ -2899,7 +2899,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     category: 'canalizacao',
     icon: '🆘',
     datePublished: '2026-03-18',
-    dateModified: DATA_PRECOS_SEM_FONTE,
+    dateModified: DATA_REGRAS_DIREITO,
     intro: 'Nem todos os problemas de canalização são urgências que justifiquem chamar um canalizador a meio da noite. Mas algumas situações exigem ação imediata para evitar danos graves e dispendiosos. Este guia completo ajuda-o a distinguir uma verdadeira urgência de uma situação que pode esperar, e explica como escolher o profissional certo.',
     sections: [
       {
@@ -2916,7 +2916,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Como escolher um canalizador de confiança',
-        content: 'Escolher o canalizador certo, especialmente numa urgência quando não há tempo para pesquisar, pode ser difícil. Eis os critérios a considerar. Verifique se o profissional tem alvará ou está inscrito na atividade, em Portugal, os canalizadores devem ter formação e certificação adequada. Peça sempre um orçamento antes da intervenção, mesmo que seja uma estimativa verbal. Desconfie de preços demasiado baixos, podem significar trabalho de má qualidade ou materiais baratos. Pergunte se dá garantia sobre o trabalho realizado, um profissional de confiança garante o seu trabalho. Verifique se tem seguro de responsabilidade civil, que o protege em caso de danos adicionais durante a reparação. Peça referências ou consulte avaliações online. Na VITFIX, todos os canalizadores são verificados, dão garantia sobre o trabalho e apresentam orçamento antes de iniciar.',
+        content: 'Escolher o canalizador certo, especialmente numa urgência quando não há tempo para pesquisar, pode ser difícil. Eis os critérios a considerar. Verifique se o profissional tem alvará ou certificado do IMPIC e confirme o número em www.impic.pt. Peça sempre um orçamento antes da intervenção, mesmo que seja uma estimativa verbal. Desconfie de preços demasiado baixos, podem significar trabalho de má qualidade ou materiais baratos. Pergunte se dá garantia sobre o trabalho realizado, um profissional de confiança garante o seu trabalho. Verifique se tem seguro de responsabilidade civil, que o protege em caso de danos adicionais durante a reparação. Peça referências ou consulte avaliações online. Na VITFIX, todos os canalizadores são verificados, dão garantia sobre o trabalho e apresentam orçamento antes de iniciar.',
       },
       {
         heading: 'Urgência ou horário normal: o que muda no preço',
@@ -2947,7 +2947,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     category: 'obras',
     icon: '💰',
     datePublished: '2026-03-18',
-    dateModified: DATA_FONTES_BLOG,
+    dateModified: DATA_REGRAS_DIREITO,
     intro: 'Está a pensar remodelar a sua casa mas não sabe quanto vai custar? Os custos de remodelação variam muito conforme o tipo de obra, a qualidade dos materiais e a região. Este guia explica o que faz variar o custo de uma remodelação, com foco na região do Porto e do Tâmega e Sousa, e como pedir um orçamento gratuito e detalhado.',
     sections: [
       {
@@ -2968,7 +2968,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'IVA de 6% em remodelações, como beneficiar',
-        content: 'Em Portugal, as obras de remodelação e conservação em habitações com mais de 2 anos podem beneficiar de uma taxa de IVA reduzida de 6%, em vez dos habituais 23%. Esta redução aplica-se à mão de obra e pode representar uma poupança significativa, em obras de 20 000€, a diferença entre 23% e 6% de IVA representa cerca de 3 400€. Para beneficiar desta taxa, o imóvel deve ser para habitação própria e ter mais de 2 anos. O empreiteiro deve aplicar a taxa correta na fatura. Os materiais fornecidos pelo empreiteiro que não ultrapassem 20% do valor total da fatura também podem beneficiar da taxa reduzida. Materiais comprados separadamente pelo proprietário pagam IVA a 23%.',
+        content: 'Em Portugal, as obras de remodelação e conservação em imóveis usados como habitação podem beneficiar de uma taxa de IVA reduzida de 6%, em vez dos habituais 23% (verba 2.27 da Lista I anexa ao Código do IVA). Esta redução aplica-se à mão de obra e pode representar uma poupança significativa: em 20 000€ de mão de obra, a diferença entre 23% e 6% de IVA representa 3 400€. Para beneficiar desta taxa, o imóvel deve ser usado como habitação antes e depois das obras; a lei não exige uma idade mínima nem que seja habitação própria. Os trabalhos de limpeza, a manutenção dos espaços verdes e as obras em piscinas, saunas, campos de ténis ou golfe não têm a taxa reduzida. O empreiteiro deve aplicar a taxa correta na fatura. Os materiais fornecidos pelo empreiteiro também pagam 6% se não ultrapassarem 20% do valor total da obra; acima desse limite, todos os materiais pagam 23%, e a fatura tem de os separar da mão de obra para que esta pague 6%. Materiais comprados separadamente pelo proprietário pagam IVA a 23%.',
       },
       {
         heading: 'Prazos típicos de remodelação',
@@ -2976,7 +2976,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Como pedir orçamentos corretamente',
-        content: 'Para obter orçamentos realistas e comparáveis, siga estas recomendações. Peça pelo menos 3 orçamentos a empresas diferentes. Defina claramente o que pretende antes de pedir orçamento, quanto mais detalhado for o seu pedido, mais preciso será o orçamento. Peça orçamentos itemizados (com detalhe de cada trabalho e material) em vez de um valor global. Verifique se o orçamento inclui tudo: demolições, remoção de entulho, materiais, mão de obra, IVA, e se há custos extra previsíveis. Pergunte sobre o prazo de execução e as condições de pagamento. Verifique se a empresa tem seguro e alvará adequado. Desconfie de orçamentos demasiado baixos, podem significar materiais de qualidade inferior ou trabalho apressado. Na VITFIX, todos os orçamentos são detalhados, gratuitos e sem compromisso.',
+        content: 'Para obter orçamentos realistas e comparáveis, siga estas recomendações. Peça pelo menos 3 orçamentos a empresas diferentes. Defina claramente o que pretende antes de pedir orçamento, quanto mais detalhado for o seu pedido, mais preciso será o orçamento. Peça orçamentos itemizados (com detalhe de cada trabalho e material) em vez de um valor global. Verifique se o orçamento inclui tudo: demolições, remoção de entulho, materiais, mão de obra, IVA, e se há custos extra previsíveis. Pergunte sobre o prazo de execução e as condições de pagamento. Verifique se a empresa tem seguro e alvará ou certificado do IMPIC para o valor da obra. Desconfie de orçamentos demasiado baixos, podem significar materiais de qualidade inferior ou trabalho apressado. Na VITFIX, todos os orçamentos são detalhados, gratuitos e sem compromisso.',
       },
       {
         heading: 'Remodelar no Tâmega e Sousa e no Porto',
@@ -3055,31 +3055,32 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     category: 'obras',
     icon: '🧾',
     datePublished: '2026-03-18',
+    dateModified: DATA_REGRAS_DIREITO,
     intro: 'Em Portugal, as obras de remodelação e conservação em habitações podem beneficiar de uma taxa de IVA reduzida de 6%, em vez dos habituais 23%. Esta diferença pode representar milhares de euros de poupança. Mas nem todas as obras qualificam e há condições específicas a cumprir. Este guia explica tudo o que precisa de saber para beneficiar desta vantagem fiscal.',
     sections: [
       {
         heading: 'O que diz a lei sobre o IVA reduzido',
-        content: 'A aplicação da taxa reduzida de IVA de 6% a obras de remodelação está prevista na verba 2.24 da Lista I anexa ao Código do IVA. Aplica-se a empreitadas de reabilitação, remodelação, renovação, restauro, reparação e conservação de imóveis para habitação. A condição principal é que o imóvel seja destinado a habitação e tenha sido construído há mais de 2 anos. Esta medida visa incentivar a reabilitação do parque habitacional português, que inclui muitos edifícios antigos necessitando de obras.',
+        content: 'A aplicação da taxa reduzida de IVA, de 6% no continente, a obras de remodelação está prevista na verba 2.27 da Lista I anexa ao Código do IVA. Aplica-se a empreitadas de beneficiação, remodelação, renovação, restauro, reparação ou conservação de imóveis, ou de partes autónomas destes, afetos à habitação, com exceção dos trabalhos de limpeza, da manutenção dos espaços verdes e das obras que abranjam piscinas, saunas, campos de ténis, golfe ou minigolfe e instalações similares. A condição principal é que o imóvel seja usado como habitação: a lei não exige uma idade mínima nem que seja habitação própria. Esta medida visa incentivar a reabilitação do parque habitacional português, que inclui muitos edifícios antigos necessitando de obras.',
       },
       {
         heading: 'Condições para beneficiar do IVA de 6%',
-        content: 'Para que a taxa reduzida se aplique, devem verificar-se cumulativamente as seguintes condições: o imóvel deve destinar-se a habitação (não se aplica a espaços comerciais ou escritórios), o imóvel deve ter mais de 2 anos de construção, os trabalhos devem ser de conservação, remodelação ou reparação (não construção nova), os materiais incorporados não devem exceder 20% do valor total da fatura (acima disso, os materiais pagam 23%), e a prestação de serviço deve ser faturada ao proprietário ou inquilino do imóvel. A taxa aplica-se à mão de obra e aos materiais fornecidos pelo empreiteiro desde que estes não ultrapassem o limite de 20%.',
+        content: 'Para ter a taxa reduzida, a obra tem de cumprir todas estas condições. O imóvel não pode estar licenciado para outros fins, tem de ser usado como habitação quando as obras começam e tem de continuar a sê-lo depois: ficam de fora os espaços comerciais, os escritórios e as casas devolutas (vazias) antes ou depois das obras, incluindo as compradas vazias para remodelar. Sair de casa só durante as obras não retira a taxa reduzida. Os trabalhos têm de ser de conservação, remodelação ou reparação, e não de construção nova. Tem de ser uma empreitada, ou seja, uma obra com um preço total combinado à partida, e não trabalho pago ao dia. A fatura é passada ao dono da obra, que pode ser o proprietário, o inquilino ou o condomínio. São as regras da Autoridade Tributária: Ofício-Circulado n.º 30135, de 26 de setembro de 2012, e informações vinculativas n.º 27048, de 28 de novembro de 2024, e n.º 28005, de 30 de maio de 2025. A taxa aplica-se à mão de obra e aos materiais fornecidos pelo empreiteiro, desde que estes não ultrapassem 20% do valor total da obra; acima disso, todos os materiais pagam 23%.',
       },
       {
         heading: 'Quanto pode poupar com o IVA de 6%',
-        content: 'A diferença entre pagar 23% e 6% de IVA pode ser muito significativa. Numa obra de 10 000€ (sem IVA), pagaria 2 300€ de IVA a 23% mas apenas 600€ a 6%, uma poupança de 1 700€. Numa obra de 20 000€, a poupança sobe para 3 400€. Numa remodelação completa de 40 000€, a poupança atinge 6 800€. Para uma moradia completa de 80 000€, pode poupar até 13 600€ em IVA. Estes valores demonstram a importância de garantir que a taxa correta é aplicada. Se o empreiteiro aplicar 23% numa obra que qualifica para 6%, está a pagar a mais.',
+        content: 'A diferença entre pagar 23% e 6% de IVA pode ser muito significativa. Numa obra de 10 000€ (sem IVA), pagaria 2 300€ de IVA a 23% mas apenas 600€ a 6%, uma poupança de 1 700€. Numa obra de 20 000€, a poupança sobe para 3 400€. Numa remodelação completa de 40 000€, a poupança atinge 6 800€. Para uma moradia completa de 80 000€, pode poupar até 13 600€ em IVA. São as poupanças máximas, quando os materiais não passam de 20% do valor total e toda a fatura paga 6%; acima desse limite, só se poupa na mão de obra. Estes valores demonstram a importância de garantir que a taxa correta é aplicada. Se o empreiteiro aplicar 23% numa obra que qualifica para 6%, está a pagar a mais.',
       },
       {
         heading: 'Que obras qualificam para IVA de 6%',
-        content: 'Qualificam para a taxa reduzida as seguintes obras em imóveis habitacionais com mais de 2 anos: remodelação de cozinhas e casas de banho, pintura interior e exterior, substituição de pavimentos e revestimentos, reparação e substituição de canalização e eletricidade, aplicação de isolamento térmico (capoto/ETICS), impermeabilização de telhados e terraços, reparação de telhados e coberturas, instalação de sistemas de aquecimento e ar condicionado, substituição de caixilharia e janelas, e construção de divisórias interiores em pladur. Não qualificam: construção de ampliações (aumento da área), construção nova (mesmo em terreno com edifício demolido), e obras em imóveis comerciais.',
+        content: 'Qualificam para a taxa reduzida as seguintes obras em imóveis usados como habitação: remodelação de cozinhas e casas de banho, pintura interior e exterior, substituição de pavimentos e revestimentos, reparação e substituição de canalização e eletricidade, aplicação de isolamento térmico (capoto/ETICS), impermeabilização de telhados e terraços, reparação de telhados e coberturas, substituição de caixilharia e janelas, e construção de divisórias interiores em pladur. O fornecimento de aparelhos de aquecimento ou de ar condicionado, de cozinhas, de eletrodomésticos e de móveis fica fora da verba 2.27, mesmo numa habitação (Ofício-Circulado n.º 30135). Ficam também fora da verba 2.27 as ampliações (aumento da área), a reconstrução, a construção nova (mesmo em terreno com edifício demolido), as obras em imóveis comerciais, a limpeza, a manutenção de espaços verdes e as obras em piscinas, saunas, campos de ténis ou golfe. Outras verbas da mesma lista dão a taxa reduzida a certas obras, com condições próprias. A 2.23 abrange a reabilitação de edifícios em área de reabilitação urbana (ARU): pergunte à câmara municipal se a morada fica numa ARU. A 2.42, criada pelo Decreto-Lei n.º 97/2026, de 20 de maio, abrange a construção ou a reabilitação de habitação para venda ou arrendamento, com limites de preço e de renda.',
       },
       {
         heading: 'Materiais: a regra dos 20%',
-        content: 'Um ponto que gera muita confusão é a regra dos materiais. Os materiais fornecidos e incorporados pelo empreiteiro beneficiam da taxa de 6% desde que não ultrapassem 20% do valor total da fatura. Se os materiais ultrapassarem este limite, a parte excedente deve ser faturada a 23%. Por exemplo, numa fatura de 10 000€ em que os materiais representam 1 500€ (15%), tudo é faturado a 6%. Mas se os materiais representam 3 000€ (30%), os primeiros 2 000€ (20%) pagam 6% e os restantes 1 000€ pagam 23%. Os materiais comprados diretamente pelo proprietário numa loja pagam sempre 23% de IVA, independentemente de serem para uma remodelação. Por isso, pode ser vantajoso que o empreiteiro forneça os materiais, desde que o total fique dentro dos 20%.',
+        content: 'Um ponto que gera muita confusão é a regra dos materiais. Os materiais fornecidos e incorporados pelo empreiteiro beneficiam da taxa de 6% desde que não ultrapassem 20% do valor total da obra. Se ultrapassarem este limite, todos os materiais pagam 23%, e não apenas a parte acima dos 20%. Por exemplo, numa obra de 10 000€ em que os materiais representam 1 500€ (15%), tudo é faturado a 6%. Mas se os materiais representam 3 000€ (30%), os 3 000€ de materiais pagam 23% e só os 7 000€ de mão de obra pagam 6%, desde que a fatura separe os dois valores: se só indicar o preço global, toda a obra paga 23%. Os materiais comprados diretamente pelo proprietário numa loja pagam sempre 23% de IVA, independentemente de serem para uma remodelação. Por isso, pode ser vantajoso que o empreiteiro forneça os materiais, desde que o total fique dentro dos 20%.',
       },
       {
         heading: 'Erros comuns e como evitá-los',
-        content: 'Os erros mais comuns na aplicação do IVA reduzido incluem o empreiteiro aplicar 23% por desconhecimento ou para simplificar, peça sempre que aplique 6% se a obra qualifica. Outro erro frequente é não verificar se o imóvel tem mais de 2 anos, a data de construção pode ser confirmada na caderneta predial. Alguns empreiteiros facturam materiais e mão de obra em separado para evitar a regra dos 20%, esta prática é aceitável desde que reflita a realidade. Misturar obras em partes habitacionais e comerciais do mesmo edifício sem separar corretamente a faturação também é problemático. Em caso de dúvida, consulte um contabilista ou peça informação vinculativa às Finanças.',
+        content: 'Os erros mais comuns na aplicação do IVA reduzido incluem o empreiteiro aplicar 23% por desconhecimento ou para simplificar, peça sempre que aplique 6% se a obra qualifica. Outro erro é aceitar uma fatura só com o preço global quando os materiais passam de 20%: sem os materiais separados da mão de obra, toda a obra paga 23%. A fatura deve ainda indicar "Taxa reduzida ao abrigo da verba 2.27 da Lista I anexa ao CIVA" e identificar o dono da obra e o imóvel. Misturar obras em partes habitacionais e comerciais do mesmo edifício sem separar corretamente a faturação também é problemático. Em caso de dúvida, consulte um contabilista ou peça informação vinculativa às Finanças.',
       },
     ],
     ctaText: 'Vai fazer obras de remodelação? Na VITFIX, aplicamos sempre a taxa de IVA correta, sem surpresas na fatura.',
@@ -3213,11 +3214,12 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     category: 'obras',
     icon: '🤝',
     datePublished: '2026-03-18',
+    dateModified: DATA_REGRAS_DIREITO,
     intro: 'Escolher o empreiteiro certo é provavelmente a decisão mais importante de qualquer obra. Um bom empreiteiro transforma a experiência de remodelar numa operação tranquila. Um mau empreiteiro pode transformá-la num pesadelo de atrasos, custos adicionais e trabalho mal feito. Este guia ajuda-o a tomar a decisão certa.',
     sections: [
       {
         heading: 'Critérios essenciais de seleção',
-        content: 'Antes de contratar um empreiteiro, verifique estes critérios fundamentais. O alvará ou título de registo no IMPIC (Instituto dos Mercados Públicos, do Imobiliário e da Construção) é obrigatório para empresas de construção em Portugal. Peça o número e verifique no site do IMPIC. O seguro de responsabilidade civil protege-o em caso de danos causados durante a obra. O seguro de acidentes de trabalho é obrigatório e protege os trabalhadores na sua obra. Referências de trabalhos anteriores, peça contactos de clientes anteriores e, se possível, visite obras já concluídas. Experiência documentada no tipo de obra que pretende, uma empresa especializada em construção nova pode não ser a melhor para uma remodelação, e vice-versa.',
+        content: 'Antes de contratar um empreiteiro, verifique estes critérios fundamentais. O alvará ou certificado do IMPIC (Instituto dos Mercados Públicos, do Imobiliário e da Construção) é obrigatório para quem está estabelecido em Portugal e executa obras para clientes, seja empresa ou profissional por conta própria. Peça o número e verifique no site do IMPIC. O seguro de responsabilidade civil protege-o em caso de danos causados durante a obra. O seguro de acidentes de trabalho é obrigatório e protege os trabalhadores na sua obra. Referências de trabalhos anteriores, peça contactos de clientes anteriores e, se possível, visite obras já concluídas. Experiência documentada no tipo de obra que pretende, uma empresa especializada em construção nova pode não ser a melhor para uma remodelação, e vice-versa.',
       },
       {
         heading: 'Sinais de alerta, quando não contratar',
@@ -3292,7 +3294,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     category: 'obras',
     icon: '🪟',
     datePublished: '2026-03-18',
-    dateModified: DATA_FONTES_BLOG,
+    dateModified: DATA_REGRAS_DIREITO,
     intro: 'As janelas são um dos pontos mais críticos para o conforto térmico e acústico de uma casa. Segundo a ADENE (Agência para a Energia), as perdas de calor pelas janelas explicam cerca de 25% a 30% das necessidades de aquecimento (Guia da Eficiência Energética, 2013). Trocar a caixilharia é um investimento que se paga em conforto e poupança energética. Mas quanto custa e qual o material certo para si?',
     sections: [
       {
@@ -3317,7 +3319,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Incentivos e IVA reduzido',
-        content: 'A substituição de caixilharia em habitações com mais de 2 anos beneficia de IVA reduzido a 6% (em vez de 23%), o que representa uma poupança significativa. Numa obra de 5 000€, a diferença entre 23% e 6% de IVA é de 850€. Além disso, o Fundo Ambiental disponibiliza periodicamente apoios para eficiência energética que podem incluir a substituição de janelas. As novas janelas melhoram a classe energética do imóvel na certificação, o que é cada vez mais importante para venda e arrendamento. Na região de Marco de Canaveses e Penafiel, existem bons fabricantes e instaladores locais, o que permite preços competitivos e prazos de entrega mais curtos do que na cidade do Porto.',
+        content: 'A substituição de caixilharia num imóvel usado como habitação pode beneficiar de IVA reduzido a 6% (em vez de 23%), ao abrigo da verba 2.27 da Lista I anexa ao Código do IVA. As janelas novas contam como materiais: só pagam 6% se os materiais não ultrapassarem 20% do valor total da obra. Acima desse limite, todos os materiais pagam 23% e a taxa reduzida fica só para a mão de obra, que a fatura tem de separar. Além disso, o Fundo Ambiental disponibiliza periodicamente apoios para eficiência energética que podem incluir a substituição de janelas. As novas janelas melhoram a classe energética do imóvel na certificação, o que é cada vez mais importante para venda e arrendamento. Na região de Marco de Canaveses e Penafiel, existem bons fabricantes e instaladores locais, o que permite preços competitivos e prazos de entrega mais curtos do que na cidade do Porto.',
       },
     ],
     ctaText: 'Quer trocar a caixilharia? Peça orçamento gratuito na VITFIX, medição ao domicílio sem compromisso.',
@@ -3691,35 +3693,35 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     slug: 'empreiteiro-certificado-portugal-alvara-verificar',
     title: 'Empreiteiro Certificado em Portugal, Como Verificar o Alvará e a Documentação',
     metaTitle: 'Empreiteiro Certificado Portugal | Verificar Alvará e Documentação | VITFIX',
-    metaDesc: 'Como verificar se um empreiteiro é certificado em Portugal. Alvará InCI, seguro RC, registos obrigatórios. Guia completo de segurança. Vitfix.io',
+    metaDesc: 'Como verificar se um empreiteiro é certificado em Portugal. Alvará ou certificado do IMPIC, seguros e referências. Guia completo de segurança. Vitfix.io',
     category: 'obras',
     icon: '✅',
     datePublished: '2026-03-18',
-    dateModified: DATA_FONTES_BLOG,
+    dateModified: DATA_REGRAS_DIREITO,
     intro: 'Contrataste um empreiteiro para fazer obras no apartamento. Trabalha bem, o preço é bom. Mas uma semana depois, há um problema na eletricidade instalada. O responsável desaparece. Descobres que não tem alvará de construção civil registado. Este guia foi criado para particulares que querem contratar empreiteiro de forma segura.',
     sections: [
       {
         heading: 'O Que é um Alvará de Construção Civil em Portugal?',
-        content: 'Um alvará é um documento oficial do Instituto da Qualidade na Construção (IQC) que certifica que um profissional pode executar trabalhos de construção civil. Qualquer pessoa que execute trabalhos de construção deve ter alvará, sem exceções (Decretos-Lei 80/2006 e 258/92). Multas de não cumprimento: €1.000 a €10.000. Se algo corre mal, empresa sem alvará não tem cobertura de seguro. Em 2025, o novo sistema IQC continua emitir alvarás com plataforma online para verificação em tempo real.'
+        content: 'O alvará é a autorização que o IMPIC (Instituto dos Mercados Públicos, do Imobiliário e da Construção) dá a uma empresa, ou a um profissional por conta própria, para executar obras até ao valor máximo da sua classe (Lei n.º 41/2015, de 3 de junho). Quem está estabelecido em Portugal e faz obras para particulares precisa de um de dois títulos: o certificado de empreiteiro de obras particulares, que chega para obras até 40 000€ sem IVA, ou o alvará, para obras de valor superior (artigos 23.º a 25.º). Os dois valem por tempo indeterminado, enquanto a empresa cumprir os requisitos e pagar as taxas devidas. Trabalhar sem título é uma contraordenação muito grave, com coima de 2 000€ a 8 350,40€ para uma pessoa singular e de 7 500€ a 100 000€ para uma pessoa coletiva (artigo 37.º). As empresas de outro Estado do Espaço Económico Europeu têm regras próprias: as que se estabelecem em Portugal com a autorização do seu país têm um registo no IMPIC (artigo 27.º); as que só fazem obras cá de forma ocasional trabalham em livre prestação de serviços (artigo 28.º).'
       },
       {
         heading: 'As 9 Classes de Alvará em Portugal',
-        content: 'Classe 1: trabalhos muito simples (pintura, limpeza). Classe 2: trabalhos simples (azulejaria). Classe 3: trabalhos correntes (renovação cozinhas, casas de banho). Classe 4: especializados (estruturas). Classe 5: complexos (edifícios inteiros). Classe 6: instalações especiais (AVAC, energia solar). Classe 7: conservação (estruturas históricas). Classe 8: escavação. Classe 9: subaquáticos. Se contrata empreiteiro Classe 1 para renovação de casa de banho (Classe 3), o trabalho é ilegal. Verifica sempre classe contra tipo de trabalho.'
+        content: 'As classes não são tipos de trabalho: cada uma fixa o valor máximo, sem IVA, das obras que a empresa pode executar (Portaria n.º 212/2022, de 23 de agosto). Classe 1: até 200 000€. Classe 2: até 400 000€. Classe 3: até 800 000€. Classe 4: até 1 600 000€. Classe 5: até 3 200 000€. Classe 6: até 6 400 000€. Classe 7: até 12 500 000€. Classe 8: até 19 000 000€. Classe 9: acima de 19 000 000€. Numa obra particular, a classe tem de cobrir o valor global da obra. Por exemplo, para renovar uma casa de banho basta o certificado, se a obra não passar de 40 000€ sem IVA; acima disso é preciso alvará, e a classe 1 vai até 200 000€. Compara sempre a classe com o valor da tua obra.'
       },
       {
         heading: 'Como Verificar se um Empreiteiro Tem Alvará Válido',
-        content: 'Forma 1 (Mais rápida): vai para https://www.construcao.iqc.pt/, clica "Pesquisar Alvarás", introduz nome, número alvará ou NIF. Resultado mostra: status (VÁLIDO/CADUCADO), classes, datas, histórico disciplina. Forma 2: pede documentação diretamente, cópia alvará, screenshot portal IQC, certificado seguro RC, NIF. Recusa = bandeira vermelha. Forma 3: contacta câmara municipal, confirma alvará válido em 10 minutos.'
+        content: 'Forma 1 (Mais rápida): vai ao site do IMPIC (www.impic.pt), abre "Consultar Empresas Licenciadas" e escolhe os alvarás ou os certificados de empreiteiro de obras particulares. A consulta é pública e a pesquisa faz-se por denominação, NIF/NIPC ou número do título. Se a empresa não aparecer, procura também nas listas de obras públicas, porque esses títulos valem igualmente para obras particulares (Lei n.º 41/2015, artigos 6.º e 7.º). O IMPIC publica ainda a lista dos alvarás e certificados cancelados há menos de um ano. Forma 2: pede diretamente à empresa o número do alvará ou do certificado, que ela tem de indicar nos contratos, na publicidade e na placa da obra (artigo 17.º), cópia das apólices de seguro e NIF. Recusa = bandeira vermelha. Se a obra estiver isenta de licença e de comunicação prévia, cabe-te a ti, dono da obra, confirmar no site do IMPIC que a empresa está habilitada e guardar o comprovativo dessa consulta (artigo 29.º).'
       },
       {
         heading: 'O Alvará Não É o Único Documento',
-        content: 'Seguro de Responsabilidade Civil (obrigatório): mínimo legal €250.000, recomendado €500.000-€1.000.000. Pede cópia apólice, confirma validade, montante, tipo (responsabilidade civil profissional). Declaração de Imposto: certidão negativa de débito (sem dívidas). Registo Acidentes/Multas: pede referências de clientes anteriores. Contacta-os diretamente.'
+        content: 'Seguro de acidentes de trabalho: é obrigatório para ter alvará ou certificado (Lei n.º 41/2015, artigos 24.º e 25.º). Seguro de Responsabilidade Civil: não faz parte dessas condições, por isso pede cópia da apólice e confirma validade, montante e tipo (responsabilidade civil profissional). Impostos e contribuições: pede a certidão de não dívida das Finanças e a declaração de situação contributiva da Segurança Social. Registo Acidentes/Multas: pede referências de clientes anteriores. Contacta-os diretamente.'
       },
       {
         heading: 'Sinais de Alerta, Quando NÃO Contratar',
-        content: 'Recusa mostrar alvará. Alvará caducado (>1 ano). Sem seguro RC. Preço 30%+ abaixo mercado. Trabalha só com dinheiro vivo (sem recibos). Sem contacto permanente. Trabalha como "amigo" sem empresa constituída. Promete acabar muito mais depressa que realista.'
+        content: 'Recusa mostrar alvará ou certificado. Alvará ou certificado suspenso ou cancelado. Sem seguro RC. Preço 30%+ abaixo mercado. Trabalha só com dinheiro vivo (sem recibos). Sem contacto permanente. Trabalha como "amigo", sem atividade aberta nem título do IMPIC. Promete acabar muito mais depressa do que é realista.'
       },
     ],
-    ctaText: 'Vai contratar um empreiteiro? Verifica sempre o alvará e documentação antes. A Vitfix.io já faz isto por ti.',
+    ctaText: 'Vais contratar um empreiteiro? Antes de assinar, confirma o alvará ou o certificado no site do IMPIC. A Vitfix.io já faz isto por ti.',
     relatedServices: ['obras-remodelacao'],
     searchVolume: '50-100/mois, crescimento médio',
   },

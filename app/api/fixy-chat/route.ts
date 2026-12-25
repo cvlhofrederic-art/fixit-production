@@ -4,6 +4,7 @@ import { getAuthUser } from '@/lib/auth-helpers'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
 import { validateBody, fixyChatSchema } from '@/lib/validation'
+import { dateValide } from '@/lib/agenda/dates'
 
 export const maxDuration = 30
 
@@ -14,7 +15,9 @@ const DAY_NAMES_FR = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendre
 const DAY_NAMES_PT = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado']
 
 function buildSystemPrompt(role: string, context: Record<string, unknown>, locale?: string): string {
-  const today = new Date()
+  // Date du jour de l'utilisateur, envoyée par son navigateur : le serveur est à l'heure UTC. Sans elle, celle du serveur.
+  const dateRecue = typeof context.aujourdhui === 'string' ? context.aujourdhui : ''
+  const today = dateValide(dateRecue) ? new Date(`${dateRecue}T12:00:00Z`) : new Date()
   const todayStr = today.toISOString().split('T')[0]
   const isPt = locale === 'pt'
   const dayNames = isPt ? DAY_NAMES_PT : DAY_NAMES_FR

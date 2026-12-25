@@ -1,3 +1,4 @@
+// décision du 18/12/2026 : ordres du module judiciaire écartés
 // app/api/syndic/fixy-syndic/execute-action/route.ts
 // Exécute les actions Fixy confirmées par l'utilisateur (create_mission, create_alert,
 // send_message, assign_mission, update_mission, create_document).
@@ -10,6 +11,7 @@ import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit
 import { sendEmail } from '@/lib/email'
 import { logger } from '@/lib/logger'
 import { supabaseAdmin } from '@/lib/supabase-server'
+import { FILTRE_MISSIONS_HORS_MODULE } from '@/lib/syndic/ordres-module-judiciaire'
 
 const ExecuteActionSchema = z.object({
   action: z.object({
@@ -109,9 +111,11 @@ export async function POST(req: NextRequest) {
             .update(updates)
             .eq('id', a.mission_id)
             .eq('cabinet_id', cabinetId)
+            .or(FILTRE_MISSIONS_HORS_MODULE)
             .select()
-            .single()
+            .maybeSingle()
           if (error) throw error
+          if (!data) return NextResponse.json({ error: 'mission_not_found' }, { status: 404 })
           return NextResponse.json({ ok: true, mission: data })
         }
 
@@ -178,9 +182,11 @@ export async function POST(req: NextRequest) {
           .update(updates)
           .eq('id', a.mission_id)
           .eq('cabinet_id', cabinetId)
+          .or(FILTRE_MISSIONS_HORS_MODULE)
           .select()
-          .single()
+          .maybeSingle()
         if (error) throw error
+        if (!data) return NextResponse.json({ error: 'mission_not_found' }, { status: 404 })
         return NextResponse.json({ ok: true, mission: data })
       }
 

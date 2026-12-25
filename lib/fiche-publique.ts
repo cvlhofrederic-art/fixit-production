@@ -16,13 +16,13 @@
 // Les sélections sont écrites en toutes lettres : supabase-js ne type le résultat que d'une chaîne littérale.
 
 /** Fiche publique (app/fr/artisan/[id]/page.tsx, partagée par les quatre adresses de fiche). */
-export const SELECT_FICHE_PUBLIQUE = 'id, slug, company_name, bio, categories, legal_form, siret, naf_code, naf_label, company_address, company_city, company_postal_code, phone, email, profile_photo_url, rating_avg, rating_count, verified, zone_radius_km, intervention_zones'
+export const SELECT_FICHE_PUBLIQUE = 'id, slug, company_name, bio, categories, legal_form, language, siret, naf_code, naf_label, company_address, company_city, company_postal_code, phone, email, profile_photo_url, rating_avg, rating_count, verified, zone_radius_km, intervention_zones'
 
 /** Recherche (app/fr/recherche/page.tsx) : carte d'un pro, distance, zones, fiche d'annuaire sans compte. */
 export const SELECT_RECHERCHE_PUBLIQUE = 'id, user_id, slug, company_name, bio, categories, hourly_rate, rating_avg, rating_count, verified, active, zone_radius_km, profile_photo_url, latitude, longitude, legal_form, intervention_zones, company_city, company_postal_code, phone, language, services(*)'
 
-/** Réservation (app/fr/reserver/page.tsx) : nom du pro. */
-export const SELECT_RESERVATION_PUBLIQUE = 'id, company_name'
+/** Réservation (app/fr/reserver/page.tsx) : nom du pro, et de quoi lire ses prix TVA comprise (lib/prix-client.ts). */
+export const SELECT_RESERVATION_PUBLIQUE = 'id, company_name, legal_form, language'
 
 /** Confirmation de réservation (app/(commun)/confirmation/page.tsx) : nom, métiers, note. */
 export const SELECT_CONFIRMATION_PUBLIQUE = 'id, company_name, categories, rating_avg, rating_count'

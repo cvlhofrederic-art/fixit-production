@@ -1,6 +1,8 @@
 'use client'
 
 import type { CSSProperties } from 'react'
+import { MESSAGE_IA_NON_ACTIVEE, fermerNiveauIA, niveauIAOuvert } from '@/components/administrateur-judiciaire/ia/niveau-ia-ouvert'
+import { CODE_IA_NON_ACTIVEE, NIVEAU_IA_PAR_FONCTION, type NiveauIA } from '@/lib/administrateur-judiciaire/autorisation-ia'
 import {
   TAILLE_MAX_FICHIER_FACTURE,
   normaliserFactureExtraite,
@@ -12,6 +14,10 @@ import {
  * Appels des outils IA de la succursale (Claude, via /api/administrateur-judiciaire/outils) depuis les écrans :
  * Analyse de devis & factures, Rédaction de PV, Saisie de factures. Les fonctions rejettent en cas d'échec
  * (ErreurOutilIA) : l'écran affiche un toast et aucun résultat fictif.
+ *
+ * IA par cabinet, en deux niveaux (décision du 18/12/2026) : le projet de PV demande le niveau « texte », la lecture
+ * de factures et l'analyse de devis le niveau « pièces ». Niveau fermé : RIEN ne part (rejet avant l'envoi, premier
+ * contrôle de `appeler` ; tout traitement ajouté, pseudonymes compris, vient après lui).
  */
 
 /** Bouton désactivé pendant l'appel (la feuille de style n'a pas de règle .btn:disabled). */
@@ -40,11 +46,15 @@ export interface DemandeSaisieFacture {
   coproprietes: Array<{ nom: string; adresse?: string }>
 }
 
-/** Échec d'un outil IA : statut HTTP (0 : réseau injoignable) et code d'erreur renvoyé par la route. */
+/**
+ * Échec d'un outil IA : statut HTTP (0 : réseau injoignable) et code d'erreur renvoyé par la route. Pour le code
+ * ia_non_activee, le niveau d'IA fermé (il choisit la phrase affichée).
+ */
 export class ErreurOutilIA extends Error {
   constructor(
     readonly statut: number,
     readonly code: string | null,
+    readonly niveau?: NiveauIA,
   ) {
     super(`Outil IA indisponible (HTTP ${statut}${code ? `, ${code}` : ''})`)
     this.name = 'ErreurOutilIA'
@@ -55,6 +65,8 @@ async function appeler(
   demande: DemandeAnalyseDevis | DemandeRedactionPv | DemandeSaisieFacture,
   signal?: AbortSignal,
 ): Promise<Record<string, unknown>> {
+  const niveau = NIVEAU_IA_PAR_FONCTION[demande.tache]
+  if (!niveauIAOuvert(niveau)) throw new ErreurOutilIA(403, CODE_IA_NON_ACTIVEE, niveau)
   let reponse: Response
   try {
     reponse = await fetch('/api/administrateur-judiciaire/outils', {
@@ -69,7 +81,11 @@ async function appeler(
   }
   const donnees = (await reponse.json().catch(() => null)) as Record<string, unknown> | null
   if (!reponse.ok || !donnees) {
-    throw new ErreurOutilIA(reponse.status, typeof donnees?.error === 'string' ? donnees.error : null)
+    const code = typeof donnees?.error === 'string' ? donnees.error : null
+    if (reponse.status !== 403 || code !== CODE_IA_NON_ACTIVEE) throw new ErreurOutilIA(reponse.status, code)
+    // Drapeau de la page périmé : niveau fermé dans la page, pour que l'essai suivant ne reposte pas la demande.
+    fermerNiveauIA(niveau)
+    throw new ErreurOutilIA(403, code, niveau)
   }
   return donnees
 }
@@ -96,6 +112,7 @@ export async function lireFactureIA(demande: DemandeSaisieFacture, signal?: Abor
 export function messageErreurOutilIA(erreur: unknown): string {
   if (erreur instanceof ErreurOutilIA) {
     if (erreur.code === 'lecture_fichier') return 'Le fichier n’a pas pu être lu sur cet appareil.'
+    if (erreur.code === CODE_IA_NON_ACTIVEE) return MESSAGE_IA_NON_ACTIVEE[erreur.niveau ?? 'texte']
     if (erreur.statut === 0) return 'Connexion impossible : vérifiez le réseau, puis réessayez.'
     if (erreur.statut === 401) return 'Session expirée : reconnectez-vous pour utiliser l’assistant IA.'
     if (erreur.statut === 429) return 'Trop de demandes en peu de temps : réessayez dans une minute.'

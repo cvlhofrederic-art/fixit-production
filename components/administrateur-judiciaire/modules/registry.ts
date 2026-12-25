@@ -140,6 +140,11 @@ export const STATUTS_ECRANS = {
     // Sauvegarde chiffrée de la base locale et état du stockage persistant (décision du 16/12/2026) ; en démonstration,
     // l'écran n'exporte ni n'importe rien (simulesEnDemonstration) : il ne porte que la remise à zéro de la démonstration.
     'sauvegarde',
+    // Lots du syndicat, contrôles des quotes-parts, clés de répartition et rattachement minimal d'un lot à un
+    // copropriétaire, sur la base locale (18/12/2026) ; en démonstration, l'écran d'origine, simulé
+    // (simulesEnDemonstration). Fiche du compte, locataire, soldes et export de la démonstration : pas de données
+    // réelles, non affichés en données réelles.
+    'lots',
   ],
   partiel: [
     'cockpit',
@@ -162,7 +167,7 @@ export const STATUTS_ECRANS = {
    * les écrans marqués « Données réelles » enregistrent »). Les autres écrans « reel » écrivent aussi dans la base
    * locale de démonstration.
    */
-  simulesEnDemonstration: ['sinistres', 'appels', 'encaissements', 'sauvegarde'],
+  simulesEnDemonstration: ['sinistres', 'appels', 'encaissements', 'sauvegarde', 'lots'],
 } as const
 
 export type StatutEcran = 'reel' | 'partiel' | 'demo'

@@ -5,6 +5,7 @@
 // Lancement sans réseau avec un jeton expiré (plus d'une heure) : getSession rend une session nulle ET une erreur
 // réseau (AuthRetryableFetchError), alors que la session reste gardée sur le téléphone. Ce n'est pas une
 // déconnexion : l'écran le dit et propose de réessayer, au lieu de renvoyer à la connexion un salarié connecté.
+// Supabase continue d'essayer : au retour du réseau, l'appli s'ouvre toute seule.
 import { useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { Marque } from './Marque'
@@ -12,6 +13,7 @@ import { supabase } from './supabase'
 import { Connexion } from './ecrans/Connexion'
 import { Pointage } from './ecrans/Pointage'
 import { erreurDeReseau, messageSansReseau } from './erreurs'
+import { limiter } from './reseau'
 import { etiquetteLangue, langueDuTelephone, texte } from './textes'
 
 type EtatSession = 'lecture' | 'prete' | 'hors-reseau'
@@ -31,17 +33,24 @@ export function App() {
   useEffect(() => {
     let vivant = true
     setEtat('lecture')
-    void supabase.auth.getSession().then(({ data, error }) => {
-      if (!vivant) return
-      if (error !== null && erreurDeReseau(error)) {
-        setEtat('hors-reseau')
-        return
-      }
-      setSession(data.session)
-      setEtat('prete')
-    })
-    const { data } = supabase.auth.onAuthStateChange((_evenement, nouvelle) => {
-      if (!vivant) return
+    limiter(supabase.auth.getSession()).then(
+      ({ data, error }) => {
+        if (!vivant) return
+        if (error !== null && erreurDeReseau(error)) {
+          setEtat('hors-reseau')
+          return
+        }
+        setSession(data.session)
+        setEtat('prete')
+      },
+      () => {
+        // La session a pu arriver juste avant la limite (onAuthStateChange) : l'appli est alors déjà ouverte.
+        if (vivant) setEtat(actuel => (actuel === 'lecture' ? 'hors-reseau' : actuel))
+      },
+    )
+    const { data } = supabase.auth.onAuthStateChange((evenement, nouvelle) => {
+      // Première annonce : nulle aussi quand le réseau manque. getSession, ci-dessus, fait la différence.
+      if (!vivant || evenement === 'INITIAL_SESSION') return
       setSession(nouvelle)
       setEtat('prete')
     })

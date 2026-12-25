@@ -17,6 +17,7 @@ import { normaliserCouleurQr } from './vitfixsignal/constat-dde/couleurs'
 import { ACTIONS_JOURNAL_QR, ATTRIBUTIONS_MAX_PAR_GESTIONNAIRE_QR } from './vitfixsignal/types'
 import { DELAI_VISITE_MAX, UNITES_DELAI_VISITE, estDateIsoValide as estDateCalendaire, estPrixVisiteValide } from './conditions-intervention'
 import { motDePasseConforme } from './auth/lien-email'
+import { estMarqueReservee } from './syndic/ordres-module-judiciaire'
 
 // ── Email strict : exige un TLD valide (rejette test@localhost, user@192.168.1.1) ──
 // Zod .email() accepte des formats comme test@localhost → on ajoute un .refine()
@@ -34,8 +35,9 @@ export const createBookingSchema = z.object({
   duration_minutes: z.number().int().min(15).max(480).default(60),
   address: z.string().max(500).optional(),
   notes: z.string().max(2000).optional(),
-  price_ht: z.number().min(0).max(100000).optional(),
-  price_ttc: z.number().min(0).max(100000).optional(),
+  // Estimation calculée par la fiche : une grande surface dépasse vite 100 000 €.
+  price_ht: z.number().min(0).max(10_000_000).optional(),
+  price_ttc: z.number().min(0).max(10_000_000).optional(),
   status: z.enum(['pending', 'confirmed', 'cancelled', 'completed']).default('pending'),
 })
 
@@ -76,6 +78,8 @@ export const availabilityToggleSchema = z.object({
   is_available: z.boolean().optional(),
   start_time: z.string().regex(/^\d{2}:\d{2}$/, 'Heure de début invalide (HH:MM)').optional(),
   end_time: z.string().regex(/^\d{2}:\d{2}$/, 'Heure de fin invalide (HH:MM)').optional(),
+  // Créneau par défaut : à créer seulement si le pro n'en a pas pour ce jour, jamais par-dessus le sien
+  si_absent: z.boolean().optional(),
 })
 
 export const availabilityUpdateSchema = z.object({
@@ -380,8 +384,8 @@ export const coproSignalementSchema = z.object({
   role: z.enum(['coproprio', 'locataire', 'technicien']).optional(),
   demandeurEmail: strictEmail.optional(),
   email: strictEmail.optional(),
-  demandeurTelephone: z.string().max(20).optional(),
-  telephone: z.string().max(20).optional(),
+  demandeurTelephone: z.string().max(30).optional(),
+  telephone: z.string().max(30).optional(),
   typeIntervention: z.string().max(100).optional(),
   type: z.string().max(100).optional(),
   priorite: z.enum(['urgente', 'normale', 'planifiee']).optional(),
@@ -1038,7 +1042,8 @@ export const syndicMissionSchema = z.object({
   telephoneLocataire: z.string().max(20).optional().nullable(),
   accesLogement: z.string().max(500).optional().nullable(),
   demandeurNom: z.string().max(200).optional().nullable(),
-  demandeurRole: z.string().max(100).optional().nullable(),
+  // Décision du 18/12/2026 : la marque des ordres du module judiciaire ne s'écrit pas depuis l'espace Syndic.
+  demandeurRole: z.string().max(100).refine((v) => !estMarqueReservee(v), { message: 'Valeur réservée' }).optional().nullable(),
   demandeurEmail: strictEmail.optional().nullable(),
   estPartieCommune: z.boolean().optional().default(false),
   zoneSignalee: z.string().max(200).optional().nullable(),

@@ -10,6 +10,7 @@ import type { ComponentProps } from 'react'
 
 import MobileHomeSection from '@/components/pro-mobile/pages/MobileHomeSection'
 import type { Booking } from '@/lib/types'
+import { dansLeFuseau } from '../helpers/fuseau'
 
 // Réservations telles que l'écran les charge : prix recopiés de la prestation à la réservation (minimum en `price_ht`,
 // maximum en `price_ttc` pour une fourchette), prestation jointe réduite à son nom.
@@ -25,7 +26,7 @@ const reservations: Booking[] = [
   { id: 'decembre-2025', status: 'completed', booking_date: '2025-12-15', price_ht: 700, price_ttc: 700 },
 ].map(r => ({ ...r, artisan_id: 'artisan-revenus', service_id: 'prestation-1', services: { name: 'Débouchage' } }))
 
-function afficherAccueil() {
+function afficherAccueil(surcharge: Partial<ComponentProps<typeof MobileHomeSection>> = {}) {
   const sansEffet = vi.fn()
   const props: ComponentProps<typeof MobileHomeSection> = {
     artisan: { id: 'artisan-revenus', user_id: 'compte-revenus', company_name: 'Atelier Test' },
@@ -39,7 +40,7 @@ function afficherAccueil() {
     startTracking: sansEffet, stopTracking: sansEffet, copyTrackingLink: sansEffet, markNotifRead: sansEffet,
     BookingCard: () => null, QuickBtn: () => null,
   }
-  render(<MobileHomeSection {...props} />)
+  render(<MobileHomeSection {...props} {...surcharge} />)
 }
 
 describe('écran mobile pro, carte « Revenus du mois »', () => {
@@ -63,5 +64,15 @@ describe('écran mobile pro, carte « Revenus du mois »', () => {
     expect(within(moisPrecedent).getByText('150 €')).toBeInTheDocument()
     expect(within(moisPrecedent).getByText('1 interv.')).toBeInTheDocument()
     expect(screen.getByText('↑ 20% vs mob.prevMonth')).toBeInTheDocument()
+  })
+})
+
+// Même onglet : la date d'une demande à valider, relue en UTC, était celle de la veille à l'ouest de Greenwich.
+describe('écran mobile pro, demande à valider, aux Açores (UTC-1)', () => {
+  dansLeFuseau('Atlantic/Azores')
+
+  it('la carte dit la date du rendez-vous', () => {
+    afficherAccueil({ pendingBookings: [{ ...reservations[0], status: 'pending', booking_date: '2026-12-22' }] })
+    expect(screen.getByText('Débouchage · mar. 22 déc.')).toBeInTheDocument()
   })
 })

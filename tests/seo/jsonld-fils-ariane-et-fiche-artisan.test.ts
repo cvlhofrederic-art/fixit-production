@@ -193,6 +193,23 @@ describe('fiche artisan /fr/artisan/<id>/', () => {
     expect(metadata.alternates?.canonical).toBe('https://vitfix.io/fr/artisan/plomberie-durand/')
   })
 
+  // Les prestations par jour sont rangées à la fin de la présentation : elles partaient dans la description publique
+  // (résultats de recherche, partages), relevé en ligne le 23/12/2026.
+  it.each([
+    ['fr', 'Plomberie Durand, artisan Plombier à Marseille.'],
+    ['pt', 'Plomberie Durand, Plombier em Marseille.'],
+  ])('fiche %s : la présentation est publiée sans le réglage des prestations par jour', async (language, parDefaut) => {
+    const { generateMetadata } = await charger()
+    const descriptions = async (bio: string) => {
+      lecture.reponse = { ok: true, lignes: [{ ...ARTISAN, language, bio }] }
+      const { description, openGraph } = await generateMetadata({ params: params('plomberie-durand') })
+      return [description, openGraph?.description]
+    }
+    const reglage = '<!--DS:{"1":["id-exemple"]}-->'
+    expect(await descriptions(`Dépannage. ${reglage}`)).toEqual(['Dépannage.', 'Dépannage.'])
+    expect((await descriptions(reglage))[0]).toContain(parDefaut)
+  })
+
   it('fil d’Ariane FR : /fr/ → /fr/recherche/ → fiche', async () => {
     const { default: ArtisanLayout } = await charger()
     lecture.reponse = { ok: true, lignes: [ARTISAN] }

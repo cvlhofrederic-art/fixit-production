@@ -1,0 +1,137 @@
+// @vitest-environment node
+// tests/lib/droit-travaux-pt.test.ts
+//
+// Règles portugaises des travaux (lib/droit-travaux-pt.ts) : IVA à 6 %, autoliquidação, titre de l'entrepreneur. L'assistant
+// comptable, Fixy, l'analyse des orçamentos et les agents du syndic en répétaient de fausses : 6 % réservé aux logements de
+// « mais de 2 anos » (ou « >30 anos ») en résidence principale, alvará exigé à partir de 16 750 €, organisme disparu (InCI).
+// Garde : aucune ne revient dans le code des outils. Les pages publiques ont leur propre garde (lib/data, lib/seo, app/pt).
+
+import { readdirSync, readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+
+import { AUTOLIQUIDACAO_IVA_PT, IVA_OBRAS_PT, LIMITE_CERTIFICADO_PT, REGRAS_IVA_OBRAS_PT, TITULO_EMPREITEIRO_PT } from '@/lib/droit-travaux-pt'
+import { buildLeaSystemPromptFR } from '@/lib/syndic/prompts/lea/system-prompt-fr'
+import { buildLeaSystemPromptPT } from '@/lib/syndic/prompts/lea/system-prompt-pt'
+import { buildMaxSystemPromptFR, type MaxPromptContext } from '@/lib/syndic/prompts/max/system-prompt-fr'
+import { buildMaxSystemPromptPT } from '@/lib/syndic/prompts/max/system-prompt-pt'
+import { REGRAS_FALSAS_OBRAS_PT, regrasFalsasEm } from '../helpers/regras-falsas-obras-pt'
+
+/** Code des outils : routes, bibliothèques et écrans, sans les données ni le référencement des pages publiques. */
+const DOSSIERS = ['app/api', 'components', 'lib']
+const PAGES_PUBLIQUES = /^lib\/(?:data|seo)\//
+
+const fichiers = DOSSIERS.flatMap(dossier =>
+  readdirSync(dossier, { recursive: true, encoding: 'utf8' })
+    .map(f => `${dossier}/${f.replaceAll('\\', '/')}`)
+    .filter(f => /\.(?:tsx?|json)$/.test(f) && !PAGES_PUBLIQUES.test(f)))
+
+describe('règles fausses retirées', () => {
+  it('aucune dans le code des outils', () => {
+    expect(fichiers.length).toBeGreaterThan(500)
+    expect(fichiers.flatMap(f => regrasFalsasEm(readFileSync(f, 'utf8')).map(nom => `${f} : ${nom}`))).toEqual([])
+  })
+
+  it('aucune dans les textes communs', () => {
+    expect(regrasFalsasEm([IVA_OBRAS_PT, AUTOLIQUIDACAO_IVA_PT, TITULO_EMPREITEIRO_PT].join('\n'))).toEqual([])
+  })
+
+  it.each(REGRAS_FALSAS_OBRAS_PT.flatMap(([nom, , frases]) => frases.map(frase => [nom, frase])))('garde, %s : reconnaît « %s »', (nom, frase) => {
+    expect(regrasFalsasEm(frase)).toContain(nom)
+  })
+
+  it.each([
+    'const LARGEUR_MAX = 16750', 'Chiffre d’affaires : 16 750 €', 'lng: 41.16750', 'verba 2.26: cooperativas de habitação e construção',
+    'CAE 55: restauração, alojamento e similares', 'verba 2.42: IVA a 6% na venda para habitação própria e permanente', 'Garantia de mais de 2 anos',
+    'Faturas com IVA emitidas há 12 anos ou mais', 'IVA 6% reabilitação urbana em ARU (verba 2.23)', 'Redução de 13% nos custos de manutenção',
+    'Cobranças do mês: 16 750 €', 'A limpeza das partes comuns não precisa de alvará',
+  ])('garde : laisse passer « %s »', frase => {
+    expect(regrasFalsasEm(frase)).toEqual([])
+  })
+})
+
+describe('IVA des travaux (Lista I du Código do IVA)', () => {
+  const [habitacao, materiais, outrasVerbas, taxaNormal] = REGRAS_IVA_OBRAS_PT
+
+  it('verba 2.27 : prix convenu, logement habité avant et après, sans âge minimal, résidence secondaire, location et condomínio compris', () => {
+    expect(habitacao).toMatch(/^6% nas empreitadas \(preço combinado antes da obra\) de remodelação, reparação ou conservação .*usado como habitação antes e depois da obra, sem idade mínima/)
+    expect(habitacao).toContain('mesmo em segunda habitação, casa arrendada ou partes comuns de um condomínio')
+    expect(habitacao).toContain('verba 2.27 da Lista I do Código do IVA')
+  })
+
+  // Liste ouverte : occupant à titre gratuit, association… (informations vinculativas 28005, § 8, et 27048, § 11 et 13).
+  it('verba 2.27 : seulement sur la facture adressée au maître d’ouvrage ; une sous-traitance reste à 23 %', () => {
+    expect(habitacao).toContain('Só na fatura do empreiteiro ao dono da obra (proprietário, inquilino, condomínio, etc.); entre empreiteiros (subempreitada), 23%, em regra em autoliquidação')
+  })
+
+  it('matériaux : 6 % jusqu’à 20 % du total ; au-delà, tous à 23 % et séparés de la main-d’œuvre sur la facture', () => {
+    expect(materiais).toContain('Materiais incluídos numa obra da verba 2.27: 6% se não passarem de 20% do valor total')
+    expect(materiais).toContain('acima disso, todos a 23% e separados da mão de obra na fatura')
+    expect(materiais).toContain('com um preço global na fatura, tudo paga 23%')
+  })
+
+  it('autres verbas : ARU (2.23) et logements sous plafonds (2.42)', () => {
+    expect(outrasVerbas).toContain('área de reabilitação urbana (verba 2.23)')
+    expect(outrasVerbas).toContain('dentro dos limites do Decreto-Lei n.º 97/2026 (verba 2.42)')
+  })
+
+  // La réserve se ferme avant la liste : « salvo outra verba: construção nova… » se lisait à l'envers.
+  it.each([
+    'construção nova, reconstrução e ampliações',
+    'lojas, escritórios e outros imóveis usados numa atividade profissional, comercial, industrial ou de serviços',
+    'casas à venda ou vazias antes ou depois da obra (exceto se estavam habitadas e são arrendadas de novo logo a seguir)',
+    'serviços à hora sem preço combinado',
+    'limpeza, espaços verdes e piscinas',
+    'fornecimento de elevadores, aquecimento, ar condicionado ou cozinhas',
+    'reparação ou manutenção de elevadores e de outros equipamentos',
+  ])('taux normal : %s', cas => {
+    expect(taxaNormal).toMatch(/^23% nos outros casos \(se nenhuma outra verba da Lista I se aplicar\), por exemplo: construção nova/)
+    expect(taxaNormal.split(': ')[1].split('; ')).toContain(cas)
+  })
+})
+
+describe('autoliquidação et titre de l’entrepreneur', () => {
+  it('autoliquidação : tout service de construction, prestataire titré, mention légale, règle élargie au 1er janvier 2027', () => {
+    expect(AUTOLIQUIDACAO_IVA_PT).toMatch(/^nos serviços de construção civil em imóveis .*, mesmo fora de uma empreitada ou subempreitada, /)
+    expect(AUTOLIQUIDACAO_IVA_PT).toContain('o prestador com alvará ou certificado do IMPIC fatura sem IVA, com a menção «IVA - autoliquidação»')
+    expect(AUTOLIQUIDACAO_IVA_PT).toContain('O cliente tem de ser sujeito passivo de IVA em Portugal com direito à dedução, total ou parcial (nas empreitadas da verba 2.42, qualquer sujeito passivo)')
+    expect(AUTOLIQUIDACAO_IVA_PT).toContain('exigível a partir de 1 de janeiro de 2027, basta ser sujeito passivo, mesmo sem direito à dedução (Lei n.º 65/2026)')
+  })
+
+  it('autoliquidação : ni particulier, ni travaux hors de l’activité d’un indépendant ou d’une commune ; prestataire sans titre ou en franchise', () => {
+    // Ofício-Circulado n.º 25117, points 24 et 25 (personnes physiques), 27 et 28 (État, communes, organismes publics).
+    expect(AUTOLIQUIDACAO_IVA_PT).toContain('Nunca com clientes particulares; um empresário em nome individual, uma autarquia ou outro organismo público tem de informar o prestador de que a obra se destina, pelo menos em parte, a uma atividade sujeita a IVA.')
+    // Établi à l'étranger : le client liquide l'impôt, avec ou sans titre (Ofício-Circulado n.º 25117, point 14).
+    expect(AUTOLIQUIDACAO_IVA_PT).toContain('Sem alvará nem certificado do IMPIC, o prestador estabelecido em Portugal liquida o IVA na fatura.')
+    expect(AUTOLIQUIDACAO_IVA_PT).toContain('Um prestador isento pelo artigo 53.º usa sempre a menção «IVA - regime de isenção»')
+  })
+
+  it('titre : exigé quel que soit le prix, certificado jusqu’à 40 000 € sans IVA, alvará au-delà, sans durée limitée', () => {
+    expect(TITULO_EMPREITEIRO_PT).toContain('título do IMPIC obrigatório em qualquer obra num imóvel, seja qual for o valor, para quem está estabelecido em Portugal')
+    expect(TITULO_EMPREITEIRO_PT).toContain('certificado de empreiteiro até 40 000 € sem IVA, alvará acima desse valor')
+    expect(TITULO_EMPREITEIRO_PT).toContain('Não tem prazo de validade, e o número consta obrigatoriamente dos contratos, documentos contabilísticos, publicidade e correspondência')
+    expect(LIMITE_CERTIFICADO_PT).toBe(40_000)
+  })
+})
+
+describe('agents du syndic', () => {
+  const CONTEXTE_MAX = {} as MaxPromptContext
+
+  it('Léa : IVA des travaux de l’immeuble selon la règle commune', () => {
+    const prompt = buildLeaSystemPromptPT({})
+    expect(prompt).toContain(`Obras no prédio: ${IVA_OBRAS_PT}.`)
+    expect(regrasFalsasEm(prompt)).toEqual([])
+  })
+
+  it('Max : même règle, et titre de l’IMPIC à vérifier (alvará ou certificado)', () => {
+    const prompt = buildMaxSystemPromptPT(CONTEXTE_MAX, 'syndic')
+    expect(prompt).toContain('alvará ou certificado do IMPIC')
+    expect(prompt).toContain(`IVA das obras no prédio : ${IVA_OBRAS_PT}`)
+    expect(regrasFalsasEm(prompt)).toEqual([])
+  })
+
+  it('en français : aucune règle portugaise', () => {
+    for (const prompt of [buildLeaSystemPromptFR({}), buildMaxSystemPromptFR(CONTEXTE_MAX, 'syndic')]) {
+      expect(prompt).not.toMatch(/IMPIC|verba 2\.|Lista I/)
+    }
+  })
+})

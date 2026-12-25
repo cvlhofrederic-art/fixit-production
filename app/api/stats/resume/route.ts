@@ -5,6 +5,7 @@ import { supabaseAdmin } from '@/lib/supabase-server'
 import { getResumeActivite } from '@/lib/stats-resume'
 import { genererPhrases } from '@/lib/stats-phrases'
 import { logger } from '@/lib/logger'
+import { cleDate, dateValide } from '@/lib/agenda/dates'
 
 export const maxDuration = 15
 
@@ -36,7 +37,11 @@ export async function GET(request: NextRequest) {
     const periode = (searchParams.get('periode') || 'mois_en_cours') as
       'mois_en_cours' | 'mois_precedent' | 'annee_en_cours'
 
-    const resume = await getResumeActivite(artisan.id, periode)
+    // Date du jour de l'utilisateur, envoyée par son navigateur ; absente ou mal formée, celle du serveur (heure UTC).
+    const dateRecue = searchParams.get('aujourdhui') ?? ''
+    const aujourdhui = dateValide(dateRecue) ? dateRecue : cleDate(new Date())
+
+    const resume = await getResumeActivite(artisan.id, periode, aujourdhui)
     const phrases = genererPhrases(resume)
 
     return NextResponse.json(
