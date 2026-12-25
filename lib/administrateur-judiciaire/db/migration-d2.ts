@@ -11,6 +11,7 @@ import {
   type LotARegulariser,
   type PlanMigrationD2,
 } from '@/lib/administrateur-judiciaire/domain/migration-d2'
+import { detteAEcrire } from '@/lib/administrateur-judiciaire/domain/reprise-soldes'
 
 /**
  * Migration des anciennes fiches copropriétaire en identité, compte et position (D2), sur les tables de la version 3.
@@ -24,6 +25,11 @@ import {
  * écritures en création (repositories : champs de suivi, une entrée de journal par ligne). Deux appels concurrents
  * (deux onglets) se suivent : le second voit les lignes du premier et ne crée rien. Une erreur d'écriture annule tout.
  * L'ancienne table `coproprietaires` n'est ni vidée, ni modifiée, ni marquée.
+ * Décision du 24/11/2026 (#825, question 1 ; domain/reprise-soldes.ts) : le compte d'une fiche au solde dû est créé avec
+ * la dette de ce solde, écrite le jour de la migration (même entrée de journal que le compte). À valider (choix faits en
+ * codant, domain/reprise-soldes.ts, questions 4, 8 et 9) : aucune écriture comptable ; écriture le jour de la migration,
+ * alors que l'ancienne trésorerie impute encore les paiements sur la fiche seulement (la dette ne suit pas) ; le message
+ * et l'aperçu du bouton ne le disent pas.
  *
  * Appelée par le bouton « Reprendre les fiches de toutes les copropriétés » de l'écran « Appels de fonds » (décision du
  * 22/11/2026 : garder le bouton). planDeReprise donne, sans rien écrire, ce que la reprise ferait des fiches d'un
@@ -108,7 +114,8 @@ export function migrerFichesCoproprietaires({ aujourdhui, actor = null }: Option
       const identite = sansId(ligne.identite)
       await repoIdentites.create(identite.donnees, { id: identite.id, actor })
       const compte = sansId(ligne.compte)
-      await repoComptesCoproprietaires.create(compte.donnees, { id: compte.id, actor })
+      const dette = detteAEcrire(compte.donnees.reprise, aujourdhui)
+      await repoComptesCoproprietaires.create(dette ? { ...compte.donnees, reprise: { ...compte.donnees.reprise, dette } } : compte.donnees, { id: compte.id, actor })
       const position = sansId(ligne.position)
       await repoPositions.create(position.donnees, { id: position.id, actor })
     }
