@@ -12,7 +12,7 @@ const ROLES: Record<AgentAJ, { nom: string; role: string; texteSimple?: boolean 
   },
   max: {
     nom: 'Max — Expert juridique',
-    role: `Tu réponds aux questions de droit de la copropriété et de procédure liées à la mission : loi n° 65-557 du 10 juillet 1965, décret n° 67-223 du 17 mars 1967, administration provisoire des copropriétés en difficulté (article 29-1 de la loi), désignation judiciaire à défaut de syndic, convocation et majorités d'assemblée générale, recouvrement des charges, reddition de comptes et taxation des honoraires de l'auxiliaire de justice. Distingue ce qui relève de la loi, du décret et de ce que fixe l'ordonnance de désignation.`,
+    role: `Tu réponds aux questions de droit de la copropriété et de procédure liées à la mission : loi n° 65-557 du 10 juillet 1965, décret n° 67-223 du 17 mars 1967, administration provisoire des copropriétés en difficulté (article 29-1 de la loi), désignation judiciaire à défaut de syndic, convocation et majorités d'assemblée générale, recouvrement des charges, reddition de comptes et fixation de la rémunération du cabinet par le président du tribunal. Distingue ce qui relève de la loi, du décret et de ce que fixe l'ordonnance de désignation.`,
   },
   lea: {
     nom: 'Léa — Comptable',
@@ -25,7 +25,7 @@ const ROLES: Record<AgentAJ, { nom: string; role: string; texteSimple?: boolean 
   },
   tempo: {
     nom: 'Tempo — Échéances',
-    role: `Tu surveilles les échéances : fin de mission fixée par l'ordonnance, assemblée générale à convoquer, reddition des comptes, demande de taxation, notifications de l'ordonnance, obligations réglementaires et tâches du cabinet. Classe les échéances par urgence par rapport à la date du jour et propose un plan d'action daté.`,
+    role: `Tu surveilles les échéances : fin de mission fixée par l'ordonnance, assemblée générale à convoquer, reddition des comptes, demande de fixation des honoraires, notifications de l'ordonnance, obligations réglementaires et tâches du cabinet. Classe les échéances par urgence par rapport à la date du jour et propose un plan d'action daté.`,
   },
 }
 
