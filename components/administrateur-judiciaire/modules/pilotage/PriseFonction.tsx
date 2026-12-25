@@ -94,8 +94,16 @@ export function PriseFonctionModule() {
   // Régime non reconnu (fondement vide, mandat ad hoc, dont celui des art. 29-1 A à 29-1 C, administrateur ad hoc de
   // l'art. 49) : ni l'art. 59 (cas des art. 46 à 48) ni un autre texte n'est affirmé ; indicateur de la notification
   // neutre, comme la ligne 1 de la check-list, et rapport sur le fondement saisi (réponses du référent métier du
-  // 14/12/2026, #918 · d4 A)
-  const regimeNonReconnu = regimeDepuisFondement(copro.fondement) === null
+  // 14/12/2026, #918 · d4 A). Même lecture pour le sur-titre du rapport (« Mandataire de justice », comme sa première
+  // phrase ; sur-titre des régimes reconnus inchangé), sa mesure du compte séparé (réserve de la ligne 3 de la check-list)
+  // et le repli de l'indicateur de l'art. 29-1, D. 1967 art. 62-5 et non l'art. 59 (réponses du référent métier du
+  // 18/12/2026, #1021 · c3 A)
+  const regime = regimeDepuisFondement(copro.fondement)
+  const regimeNonReconnu = regime === null
+  /** Texte cité par l'indicateur de la notification quand le moteur ne rend aucune échéance (chargement, base indisponible). */
+  const fondementNotificationSansEcheance = regime === 'ap291' ? 'D. 1967 art. 62-5' : 'D. 1967 art. 59'
+  /** Ligne du dessous de l'indicateur de la notification d'un régime reconnu : texte cité, puis statut de l'échéance. */
+  const sousTitreNotification = `${notification ? notification.fondements[0] : fondementNotificationSansEcheance} · ${statutNotification ? statutNotification.label : '1 mois après le prononcé'}`
   const referenceCourte = regimeNonReconnu
     ? (copro.fondement || '').trim() || 'fondement à compléter'
     : (copro.fondement || '').includes('29-1')
@@ -120,7 +128,7 @@ export function PriseFonctionModule() {
                   kind: 'doc',
                   icon: 'shield',
                   title: 'Rapport de prise de fonction',
-                  eyebrow: 'Syndic judiciaire · Cabinet Delaunay',
+                  eyebrow: `${regimeNonReconnu ? 'Mandataire de justice' : 'Syndic judiciaire'} · Cabinet Delaunay`,
                   docTitle: 'Rapport de prise de fonction',
                   meta: `Ordonnance du ${copro.ordonnance} · ${referenceCourte}`,
                   lines: [
@@ -147,7 +155,9 @@ export function PriseFonctionModule() {
                       ? []
                       : [
                           {
-                            li: 'Ouverture du compte séparé (art. 18 II L. 1965)',
+                            li: regimeNonReconnu
+                              ? 'Ouverture du compte séparé, si la mission comprend la gestion des fonds (art. 18 II L. 1965, à confirmer)'
+                              : 'Ouverture du compte séparé (art. 18 II L. 1965)',
                           },
                         ]),
                     {
@@ -195,7 +205,7 @@ export function PriseFonctionModule() {
             lbl: "Notification de l'ordonnance",
             sub: regimeNonReconnu
               ? 'à compléter selon le fondement du mandat'
-              : `${notification ? notification.fondements[0] : 'D. 1967 art. 59'} · ${statutNotification ? statutNotification.label : '1 mois après le prononcé'}`,
+              : sousTitreNotification,
             accent: statutNotification ? ACCENT_KPI_PAR_TON[statutNotification.kind] : 'gold',
           },
         ]}
