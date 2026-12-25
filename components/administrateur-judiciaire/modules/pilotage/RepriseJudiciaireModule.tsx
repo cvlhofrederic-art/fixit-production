@@ -12,6 +12,7 @@ import { Pill } from '@/components/administrateur-judiciaire/ui/Pill'
 import { SelecteurCopropriete } from '@/components/administrateur-judiciaire/ui/SelecteurCopropriete'
 import { useToast } from '@/components/administrateur-judiciaire/ui/toast'
 import { useDonneesLocales } from '@/lib/administrateur-judiciaire/db/hooks'
+import { lireEcartsCleGenerale } from '@/lib/administrateur-judiciaire/db/lots'
 import { dateIsoVersFr } from '@/lib/administrateur-judiciaire/domain/dates'
 import {
   calculerEcheancesCopropriete,
@@ -33,6 +34,7 @@ import {
   REGLE_MOTEUR_PAR_DELAI_PIECE,
   type PieceReprise,
 } from '@/lib/administrateur-judiciaire/domain/reprise'
+import { phraseEcartsApresImport } from '@/lib/administrateur-judiciaire/domain/saisie-cles'
 import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
 import { useCodeCoproCourant, useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
 
@@ -125,6 +127,19 @@ export function RepriseJudiciaireModule() {
 
   // Pas d'indicateur « import en cours » : le bouton reste actif pendant l'import (comme la maquette), mais un clic
   // pendant l'import en cours est ignoré (verrou importEnCoursRef).
+  /**
+   * L'import corrige la quote-part des lots, jamais une clé de répartition : un écart avec la clé 001 est signalé
+   * (décision du 18/12/2026). Une lecture impossible est dite, jamais avalée.
+   */
+  const signalerEcartsCleGenerale = async (coproprieteId: string) => {
+    try {
+      const { ecarts } = await lireEcartsCleGenerale(coproprieteId)
+      if (ecarts.length > 0) push({ kind: 'warn', title: 'Écart avec la clé 001', desc: phraseEcartsApresImport(ecarts) })
+    } catch (erreur) {
+      push({ kind: 'warn', title: 'Écarts avec la clé 001 non vérifiés', desc: erreur instanceof Error ? erreur.message : String(erreur) })
+    }
+  }
+
   const importer = async () => {
     if (!copro || !analyse) return
     if (importEnCoursRef.current) return
@@ -138,6 +153,8 @@ export function RepriseJudiciaireModule() {
       })
       setTexteListe('')
       setAnalyse(null)
+      // Hors du verrou de l'import, déjà confirmé : la lecture des écarts ne retarde pas un nouvel import.
+      void signalerEcartsCleGenerale(copro.id)
     } catch (erreur) {
       push({
         kind: 'warn',

@@ -14,6 +14,7 @@ import { PageHead } from '@/components/administrateur-judiciaire/ui/PageHead'
 import { Pill } from '@/components/administrateur-judiciaire/ui/Pill'
 import { useToast } from '@/components/administrateur-judiciaire/ui/toast'
 import { useAgentIA } from '@/components/administrateur-judiciaire/modules/agents-ia/useAgentIA'
+import { ErreurIANonActivee, MESSAGE_IA_NON_ACTIVEE, niveauIAOuvert } from '@/components/administrateur-judiciaire/ia/niveau-ia-ouvert'
 import { useCoproprietesAffichees } from '@/lib/administrateur-judiciaire/db/hooks'
 import { codeDeNomCopro, filtrerParCopro } from '@/lib/administrateur-judiciaire/domain/selection-copropriete'
 import { useCodeCoproCourant } from '@/lib/administrateur-judiciaire/selection'
@@ -42,7 +43,8 @@ export function AlfredoCourriersModule() {
     if (regeneration || !courriel) return
     const cible = courriel
     setRegeneration(true)
-    push({ kind: 'info', title: 'Nouveau brouillon', desc: 'Alfredo rédige une nouvelle proposition…' })
+    // Niveau « texte » fermé : aucune rédaction n'aura lieu, seul le toast « Brouillon inchangé » s'affiche (via le rejet).
+    if (niveauIAOuvert('texte')) push({ kind: 'info', title: 'Nouveau brouillon', desc: 'Alfredo rédige une nouvelle proposition…' })
     const fil = cible.thread
       .map((message) => `${message.who === 'me' ? 'Cabinet' : cible.from} (${message.when}) : ${message.text}`)
       .join('\n')
@@ -54,8 +56,10 @@ export function AlfredoCourriersModule() {
       )
       setCourriels((liste) => liste.map((element) => (element.id === cible.id ? { ...element, draft: brouillon } : element)))
       push({ kind: 'success', title: 'Brouillon régénéré', desc: 'Proposition d’Alfredo à relire avant envoi' })
-    } catch {
-      push({ kind: 'info', title: 'Brouillon inchangé', desc: 'Alfredo (IA) est momentanément indisponible.' })
+    } catch (erreur) {
+      // IA non activée pour le cabinet (décision du 18/12/2026) : rien n'a été envoyé ; texte proposé, à valider.
+      const desc = erreur instanceof ErreurIANonActivee ? MESSAGE_IA_NON_ACTIVEE[erreur.niveau] : 'Alfredo (IA) est momentanément indisponible.'
+      push({ kind: 'info', title: 'Brouillon inchangé', desc })
     } finally {
       setRegeneration(false)
     }

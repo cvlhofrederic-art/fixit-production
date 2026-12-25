@@ -2,7 +2,9 @@ import { supabaseAdmin } from '@/lib/supabase-server'
 import { logger } from '@/lib/logger'
 import { coordonneesDeLaNote } from '@/lib/coordonnees-client'
 import { libellePrixCatalogue, prixUniqueDuCatalogue, type PrestationCatalogue } from '@/lib/devis-prerempli'
+import { montantHorsTaxe, prestationAuPrixClient } from '@/lib/prix-client'
 import { descriptionAvecFourchette, descriptionAvecTexte, parseServiceRange } from '@/lib/service-utils'
+import { cleDate, dateDeCle } from '@/lib/agenda/dates'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 export type ToolResult = {
@@ -11,7 +13,8 @@ export type ToolResult = {
   data?: unknown
 }
 
-type ToolExecutor = (params: Record<string, unknown>, artisanId: string) => Promise<ToolResult>
+/** `aujourdhui` : jour de l'utilisateur, « AAAA-MM-JJ » ; sans lui, celui du serveur. */
+type ToolExecutor = (params: Record<string, unknown>, artisanId: string, aujourdhui?: string) => Promise<ToolResult>
 
 type ToolDef = {
   description: string
@@ -78,6 +81,10 @@ function prestationModifiee(description: string | null, texte: unknown, fourchet
   const { unit } = parseServiceRange({ description })
   return { description: descriptionAvecFourchette(nouvelle, { unit, ...fourchette }), price_ht: fourchette.min, price_ttc: fourchette.max }
 }
+
+/** Fiche du professionnel, pour sa TVA (lib/prix-client.ts). Illisible, l'outil s'arrête : ses montants seraient faux. */
+const ficheTva = (artisanId: string) => supabaseAdmin
+  .from('profiles_artisan').select('legal_form, language').eq('id', artisanId).single()
 
 // ── Horaires ────────────────────────────────────────────────────────────────
 
@@ -367,8 +374,7 @@ export const TOOLS: Record<string, ToolDef> = {
     description: 'Lister les RDV. status: "pending"|"confirmed"|"cancelled"|"completed"|"all". period: "upcoming"|"past"|"today"|"this_week"',
     params: '{ status?: string, period?: string, limit?: number }',
     requiresConfirmation: false,
-    execute: async (p, artisanId) => {
-      const today = new Date().toISOString().split('T')[0]
+    execute: async (p, artisanId, today = cleDate(new Date())) => {
       let query = supabaseAdmin
         .from('bookings').select('id, artisan_id, client_id, service_id, booking_date, booking_time, duration_minutes, status, notes, address, price_ht, price_ttc, confirmed_at, created_at, services(name)').eq('artisan_id', artisanId)
 
@@ -476,9 +482,12 @@ export const TOOLS: Record<string, ToolDef> = {
           .from('services').select('id, price_ht, price_ttc, duration_minutes')
           .eq('id', String(p.service_id)).eq('artisan_id', artisanId).single()
         if (svc) {
+          const { data: fiche, error: fetchErr } = await ficheTva(artisanId)
+          if (fetchErr) return { success: false, detail: `Profil introuvable : ${fetchErr.message}` }
+          const prixClient = prestationAuPrixClient(svc, fiche)
           serviceId = svc.id
-          priceTTC = svc.price_ttc || 0
-          priceHT = svc.price_ht || 0
+          priceTTC = prixClient.price_ttc || 0
+          priceHT = prixClient.price_ht || 0
           duration = svc.duration_minutes || duration
         }
       }
@@ -748,8 +757,9 @@ export const TOOLS: Record<string, ToolDef> = {
     description: 'Obtenir le resume du chiffre d\'affaires (CA HT, TTC, TVA, nombre de RDV termines) pour une periode donnee',
     params: '{ period?: "month"|"quarter"|"year", year?: number, month?: number, quarter?: number }',
     requiresConfirmation: false,
-    execute: async (p, artisanId) => {
-      const year = Number(p.year) || new Date().getFullYear()
+    execute: async (p, artisanId, aujourdhui = cleDate(new Date())) => {
+      const jour = dateDeCle(aujourdhui)
+      const year = Number(p.year) || jour.getFullYear()
       const period = String(p.period || 'month')
 
       let query = supabaseAdmin
@@ -759,14 +769,14 @@ export const TOOLS: Record<string, ToolDef> = {
         .eq('status', 'completed')
 
       if (period === 'month') {
-        const month = p.month !== undefined ? Number(p.month) : new Date().getMonth()
+        const month = p.month !== undefined ? Number(p.month) : jour.getMonth()
         const startDate = `${year}-${String(month + 1).padStart(2, '0')}-01`
         const endMonth = month === 11 ? 0 : month + 1
         const endYear = month === 11 ? year + 1 : year
         const endDate = `${endYear}-${String(endMonth + 1).padStart(2, '0')}-01`
         query = query.gte('booking_date', startDate).lt('booking_date', endDate)
       } else if (period === 'quarter') {
-        const quarter = p.quarter !== undefined ? Number(p.quarter) : Math.floor(new Date().getMonth() / 3)
+        const quarter = p.quarter !== undefined ? Number(p.quarter) : Math.floor(jour.getMonth() / 3)
         const startMonth = quarter * 3
         const endMonth = startMonth + 3
         const startDate = `${year}-${String(startMonth + 1).padStart(2, '0')}-01`
@@ -780,8 +790,10 @@ export const TOOLS: Record<string, ToolDef> = {
       if (!data || data.length === 0)
         return { success: true, detail: 'Aucun RDV termine pour cette periode.', data: { ca_ttc: 0, ca_ht: 0, tva: 0, count: 0 } }
 
+      const { data: fiche, error: fetchErr } = await ficheTva(artisanId)
+      if (fetchErr) return { success: false, detail: `Profil introuvable : ${fetchErr.message}` }
       const caTTC = data.reduce((s, b) => s + (b.price_ttc || 0), 0)
-      const caHT = data.reduce((s, b) => s + (b.price_ht || (b.price_ttc || 0) / 1.2), 0)
+      const caHT = data.reduce((s, b) => s + montantHorsTaxe(b, fiche), 0)
       const tva = caTTC - caHT
       const summary = {
         ca_ttc: Math.round(caTTC * 100) / 100,
@@ -807,8 +819,8 @@ export const TOOLS: Record<string, ToolDef> = {
     description: 'Obtenir les donnees trimestrielles pour la declaration URSSAF (CA HT par trimestre, cotisations sociales)',
     params: '{ year?: number }',
     requiresConfirmation: false,
-    execute: async (p, artisanId) => {
-      const year = Number(p.year) || new Date().getFullYear()
+    execute: async (p, artisanId, aujourdhui = cleDate(new Date())) => {
+      const year = Number(p.year) || dateDeCle(aujourdhui).getFullYear()
 
       const { data } = await supabaseAdmin
         .from('bookings')
@@ -818,12 +830,14 @@ export const TOOLS: Record<string, ToolDef> = {
         .gte('booking_date', `${year}-01-01`)
         .lt('booking_date', `${year + 1}-01-01`)
 
+      const { data: fiche, error: fetchErr } = await ficheTva(artisanId)
+      if (fetchErr) return { success: false, detail: `Profil introuvable : ${fetchErr.message}` }
       const quarterData = [0, 1, 2, 3].map(q => {
         const qBookings = (data || []).filter(b => {
           const d = new Date(b.booking_date)
           return Math.floor(d.getMonth() / 3) === q
         })
-        return qBookings.reduce((s, b) => s + (b.price_ht || (b.price_ttc || 0) / 1.2), 0)
+        return qBookings.reduce((s, b) => s + montantHorsTaxe(b, fiche), 0)
       })
 
       const annualHT = quarterData.reduce((s, v) => s + v, 0)
