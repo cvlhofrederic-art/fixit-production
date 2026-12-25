@@ -514,9 +514,10 @@ export async function middleware(request: NextRequest) {
   }
 
   // Succursale Administrateur Judiciaire : réservée aux comptes syndic (super_admin déjà servi plus haut).
-  // Non connecté → connexion syndic ; autre rôle → /auth/login, qui renvoie vers son propre espace.
+  // Non connecté → connexion syndic, en français depuis toute langue et sans requête, comme le layout du module (module en
+  // France seulement, décision du 28/11/2026) ; autre rôle → /auth/login, qui renvoie vers son propre espace.
   if (strippedPathname.startsWith('/administrateur-judiciaire')) {
-    if (!user) return localeRedirect('/syndic/login')
+    if (!user) return redirectionSansLangue(request, '/fr/syndic/login/', supabaseResponse)
     if (!isSyndicRole(role)) return localeRedirect('/auth/login')
   }
 
