@@ -147,6 +147,7 @@ const AgendaBtpSection = dynamic(() => import('@/components/dashboard/btp/agenda
 const TableauDeBordFinal = dynamic(() => import('@/components/dashboard/final/tableau-de-bord/TableauDeBordFinal'), { loading: SectionLoader })
 const ContratsFinal = dynamic(() => import('@/components/dashboard/final/contrats/ContratsFinal'), { loading: SectionLoader })
 const PrestationsFinal = dynamic(() => import('@/components/dashboard/final/prestations/PrestationsFinal'), { loading: SectionLoader })
+const RapportsFinal = dynamic(() => import('@/components/dashboard/final/rapports/RapportsFinal'), { loading: SectionLoader })
 const RecettesFinal = dynamic(() => import('@/components/dashboard/final/recettes/RecettesFinal'), { loading: SectionLoader })
 const RetenuesFinal = dynamic(() => import('@/components/dashboard/final/retenues/RetenuesFinal'), { loading: SectionLoader })
 const StatistiquesFinal = dynamic(() => import('@/components/dashboard/final/statistiques/StatistiquesFinal'), { loading: SectionLoader })
@@ -1836,7 +1837,9 @@ function DashboardPage() {
           {/* ────── RAPPORTS D'INTERVENTION ────── */}
           {activePage === 'rapports' && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro nos relatórios' : 'Erreur dans les rapports'}>
-              <RapportsSection artisan={artisan!} bookings={bookings} services={services} onNavigate={navigateTo} orgRole={orgRole} savedDocuments={savedDocuments} />
+              {designFinal && artisan
+                ? <RapportsFinal artisan={artisan} bookings={bookings} services={services} {...entreeEcranFinal} />
+                : <RapportsSection artisan={artisan!} bookings={bookings} services={services} onNavigate={navigateTo} orgRole={orgRole} savedDocuments={savedDocuments} />}
             </SectionErrorBoundary>
           )}
 

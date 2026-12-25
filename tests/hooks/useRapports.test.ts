@@ -51,8 +51,9 @@ afterEach(terminerRapports)
 
 it.each([
   ['rendus', 'faite', { rapports: { rapports: [] } }],
+  ['trop nombreux', 'incomplète', { rapports: { rapports: [], plafondsAtteints: { rapports: 500 } } }],
   ['refusés', 'en échec', { rapports: 'refus' }],
-  ['coupés', 'en échec', { rapports: 'coupure' }],
+  ['demandés réseau coupé', 'en échec', { rapports: 'coupure' }],
   ['demandés sans être connecté', 'en échec', {}],
 ] as const)('rapports %s : lecture %s', async (cas, attendue, routes) => {
   session.connecte = !cas.includes('connecté')
@@ -111,6 +112,53 @@ describe('enregistrer', () => {
     act(() => hook.current.saisir({ observations: 'Trop long pour ce qui reste' }))
     expect(await faire(hook, (r) => r.enregistrer())).toMatchObject({ reussi: false })
   })
+})
+
+it('enregistrer avec des corrections : elles sont gardées, la fenêtre n’en montre rien', async () => {
+  const { hook, ecritures } = await ouvrir(SOCIETE, { ecriture: { row: { id: UUID_A } } })
+  saisirNouveau(hook)
+  act(() => hook.current.saisir({ travaux: ['- Dépose'] }))
+  await faire(hook, (r) => r.enregistrer({ travaux: ['Dépose'] }))
+  expect(ranges()[0]).toMatchObject({ travaux: ['Dépose'], motif: 'Fuite' })
+  expect(ecritures()[0]).toMatchObject({ data: { contenu: { travaux: ['Dépose'] } } })
+  expect(hook.current.formulaire.travaux).toEqual(['- Dépose'])
+})
+
+it('stockage plein : l’écran qui le demande est prévenu, une fois par écriture', async () => {
+  const surStockagePlein = vi.fn()
+  simulerRoutes({ rapports: { rapports: [] }, ecriture: {} })
+  const { result: hook } = renderHook(() => useRapports({ artisan: FICHE, bookings, services, orgRole: SOCIETE, surStockagePlein }))
+  await laisserRepondre()
+  saisirNouveau(hook)
+  remplirLeStockage()
+  await faire(hook, (r) => r.enregistrer())
+  expect(surStockagePlein).toHaveBeenCalledTimes(1)
+})
+
+it.each([
+  ['actuel', {}, /^Rapport gardé sur cet appareil/, [ID_NOUVEAU, 'rap_1']],
+  ['du design final', { echecsTraduits: true, relireAvantEcriture: true }, /^Relatório guardado neste dispositivo/, [ID_NOUVEAU, 'rap_1', 'rapport_9']],
+] as const)('écran %s : la langue d’un échec, et le sort d’un rapport que l’assistant a rangé entre-temps', async (_ecran, options, message, gardes) => {
+  ranger(rapportRange({ id: 'rap_1' }))
+  simulerRoutes({ rapports: { rapports: [] }, ecriture: 'refus' })
+  const { result: hook } = renderHook(() => useRapports({ artisan: FICHE, bookings, services, orgRole: SOCIETE, ...options }))
+  await laisserRepondre()
+  ranger(...ranges(), rapportRange({ id: 'rapport_9' }))
+  saisirNouveau(hook)
+  await faire(hook, (r) => r.enregistrer())
+  expect(vi.mocked(toast.error).mock.lastCall?.[0]).toMatch(message)
+  expect(ranges().map((r) => r.id)).toEqual(gardes)
+})
+
+it.each([
+  ['rendues, même vides', { photos: { data: [] } }, true],
+  ['coupées', { photos: 'coupure' }, false],
+] as const)('photos %s : lues %s', async (_cas, routes, lues) => {
+  const { hook } = await ouvrir(SOCIETE, routes)
+  expect(hook.current.photosLues).toBe(false)
+  act(() => hook.current.ouvrirNouveau())
+  await laisserRepondre()
+  expect(hook.current).toMatchObject({ photosLues: lues, photosEnLecture: false })
 })
 
 describe('un rapport de la liste', () => {

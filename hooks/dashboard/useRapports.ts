@@ -67,6 +67,12 @@ export interface EntreeRapports {
    * société : son propre navigateur ne contient que ses brouillons.
    */
   documents?: readonly DocumentALier[]
+  /** Appelé quand ce navigateur refuse de garder la liste (stockage plein). Sans lui, rien ne le dit, comme dans l'écran actuel. */
+  surStockagePlein?: () => void
+  /** Annonce les échecs dans la langue de l'écran. L'écran actuel, qui ne le demande pas, les garde en français. */
+  echecsTraduits?: boolean
+  /** Relit les rapports de ce navigateur avant de les réécrire : l'assistant a pu en ranger un depuis l'ouverture. */
+  relireAvantEcriture?: boolean
 }
 
 export interface RapportEnregistre {
@@ -74,10 +80,13 @@ export interface RapportEnregistre {
   rapport: RapportIntervention
   /**
    * Gardé sur l'appareil et, pour une société BTP, dans sa copie en ligne s'il en a une. Un échec en ligne est déjà annoncé
-   * par un message ; un stockage plein ne l'est pas.
+   * par un message ; un stockage plein ne l'est que par `surStockagePlein`.
    */
   reussi: boolean
 }
+
+/** « incomplète » : la liste est rendue, mais le serveur l'a coupée à son nombre maximal de lignes. */
+export type LectureRapports = EtatLecture | 'incomplète'
 
 export interface RapportsDuCompte {
   /** Tous les rapports, dans leur ordre d'affichage : un rapport neuf se place en tête. */
@@ -86,7 +95,7 @@ export interface RapportsDuCompte {
    * Lecture des rapports en ligne : ceux de l'appareil s'affichent sans l'attendre, et restent si elle échoue. Suivie pour
    * une société BTP seulement ; pour les autres comptes, elle reste « en cours ».
    */
-  lecture: EtatLecture
+  lecture: LectureRapports
   /** Devis et factures par identifiant, pour nommer le document lié à un rapport (libelleDocumentLie). */
   documentsParId: Map<string, DocumentLie>
   /** Société au gabarit Vitfix : son PDF et son courriel disent « relatório técnico ». */
@@ -152,6 +161,8 @@ export interface RapportsDuCompte {
   /** Photos de chantier du compte, lues à l'ouverture de la fenêtre. */
   photos: PhotoRapport[]
   photosEnLecture: boolean
+  /** Le serveur a rendu les photos : une liste vide dit alors qu'il n'y en a pas. */
+  photosLues: boolean
   /** Relit les photos et les rend. */
   chargerPhotos: () => Promise<PhotoRapport[]>
   /** Identifiants des photos liées au rapport de la fenêtre. */
@@ -161,9 +172,10 @@ export interface RapportsDuCompte {
 
   /**
    * Enregistre la saisie, en tête de liste si le rapport est neuf. La fenêtre reste à fermer (fermerFormulaire) : laissée
-   * ouverte, elle porte sur le rapport enregistré.
+   * ouverte, elle porte sur le rapport enregistré. `corrections` : champs remis en forme au dernier moment, sans toucher à
+   * ce que la fenêtre affiche.
    */
-  enregistrer: () => Promise<RapportEnregistre>
+  enregistrer: (corrections?: SaisieRapport) => Promise<RapportEnregistre>
   /** Supprime un rapport, sans demander confirmation ; faux si la base l'a gardé (message affiché) ou si le stockage est plein. */
   supprimer: (id: string) => Promise<boolean>
   /** Marque un rapport envoyé, à l'instant ; même résultat que `reussi` d'un enregistrement. */
@@ -197,14 +209,14 @@ async function entetesAuth(): Promise<Record<string, string>> {
   return {}
 }
 
-/** Rapports enregistrés en ligne ; null si personne n'est connecté ou si le serveur refuse. */
-async function lireRapportsEnLigne(): Promise<RapportIntervention[] | null> {
+/** Rapports enregistrés en ligne, et si leur liste est coupée ; null si personne n'est connecté ou si le serveur refuse. */
+async function lireRapportsEnLigne(): Promise<{ enLigne: RapportIntervention[]; coupee: boolean } | null> {
   const { data: { session } } = await supabase.auth.getSession()
   if (!session?.access_token) return null
   const res = await fetch('/api/btp?table=rapports', { headers: { Authorization: `Bearer ${session.access_token}` } })
   if (!res.ok) return null
-  const json = await res.json() as { rapports?: LigneRapportEnBase[] }
-  return (json.rapports || []).map(rapportDeLaBase)
+  const json = await res.json() as { rapports?: LigneRapportEnBase[]; plafondsAtteints?: { rapports?: number } }
+  return { enLigne: (json.rapports || []).map(rapportDeLaBase), coupee: json.plafondsAtteints?.rapports !== undefined }
 }
 
 /**
@@ -236,12 +248,23 @@ async function envoyerRapportsArtisan(rapports: RapportIntervention[]): Promise<
 // suppression suivent. Les rapports déjà présents dans le navigateur (identifiant local) n'y sont ni envoyés ni
 // modifiés. Le navigateur et son miroir restent la référence : au chargement, la copie en base ne remplace jamais un
 // rapport présent sur l'appareil, elle n'ajoute que ceux qui y manquent.
-const MESSAGE_NON_ENREGISTRE = 'Rapport gardé sur cet appareil : sa copie en ligne n\'a pas pu être enregistrée.'
-const MESSAGE_NON_MIS_A_JOUR = 'Modification gardée sur cet appareil : la copie en ligne du rapport n\'a pas pu être mise à jour.'
-const MESSAGE_NON_SUPPRIME = 'Le rapport n\'a pas été supprimé. Réessayez dans un instant.'
+const ECHECS = {
+  fr: {
+    creation: 'Rapport gardé sur cet appareil : sa copie en ligne n\'a pas pu être enregistrée.',
+    miseAJour: 'Modification gardée sur cet appareil : la copie en ligne du rapport n\'a pas pu être mise à jour.',
+    suppression: 'Le rapport n\'a pas été supprimé. Réessayez dans un instant.',
+  },
+  pt: {
+    creation: 'Relatório guardado neste dispositivo: não foi possível guardar a cópia online.',
+    miseAJour: 'Alteração guardada neste dispositivo: não foi possível atualizar a cópia online do relatório.',
+    suppression: 'O relatório não foi eliminado. Tente novamente dentro de momentos.',
+  },
+} as const
+
+type AnnoncerEchec = (echec: keyof typeof ECHECS.fr) => void
 
 /** Un seul message affiché à la fois pour ces écritures. */
-const annoncerEchec = (message: string) => { toast.error(message, { id: 'btp-ecriture-rapports' }) }
+const annoncerEn = (langue: keyof typeof ECHECS): AnnoncerEchec => (echec) => { toast.error(ECHECS[langue][echec], { id: 'btp-ecriture-rapports' }) }
 
 /**
  * Issue de la création en ligne d'un rapport : son identifiant en base, ou null. `peutEtreEnBase` : la réponse s'est
@@ -293,7 +316,9 @@ async function retrouverEnBase(idLocal: string): Promise<string | null | undefin
 }
 
 /** Écritures en ligne des rapports rangés sous `cle` : chacune annonce son échec et tient à jour la liste et le navigateur. */
-function ecrituresEnLigne(cle: string, setRapports: Ecrire<RapportIntervention[]>, setIdModifie: Ecrire<string | null>) {
+function ecrituresEnLigne(
+  cle: string, setRapports: Ecrire<RapportIntervention[]>, setIdModifie: Ecrire<string | null>, annoncerEchec: AnnoncerEchec,
+) {
   const cleCreation = (idLocal: string) => `${cle}/${idLocal}`
 
   const retirerDeLAppareil = (ids: ReadonlyArray<string | undefined>) => {
@@ -308,7 +333,7 @@ function ecrituresEnLigne(cle: string, setRapports: Ecrire<RapportIntervention[]
     const res = await ecrireEnLigne({ action: 'insert', data: ligneAvecIdLocal(r) })
     if (!res?.ok) {
       if (res) console.error(`[btp] rapport refusé (${res.status})`)
-      annoncerEchec(MESSAGE_NON_ENREGISTRE)
+      annoncerEchec('creation')
       // Sans réponse du serveur, la base a pu l'enregistrer ; un refus ne crée rien.
       return { idBase: null, peutEtreEnBase: res === null, confirmee: false }
     }
@@ -351,7 +376,7 @@ function ecrituresEnLigne(cle: string, setRapports: Ecrire<RapportIntervention[]
     const res = await ecrireEnLigne({ action: 'update', id, data: ligne })
     if (res?.ok) return { id, reussi: true }
     if (res) console.error(`[btp] rapport refusé (${res.status})`)
-    annoncerEchec(MESSAGE_NON_MIS_A_JOUR)
+    annoncerEchec('miseAJour')
     return { id, reussi: false }
   }
 
@@ -362,7 +387,7 @@ function ecrituresEnLigne(cle: string, setRapports: Ecrire<RapportIntervention[]
     const res = await ecrireEnLigne({ action: 'delete', id })
     if (!res?.ok) {
       if (res) console.error(`[btp] suppression du rapport refusée (${res.status})`)
-      annoncerEchec(MESSAGE_NON_SUPPRIME)
+      annoncerEchec('suppression')
       return false
     }
     if (idLocal) creationsDeLaSession.delete(cleCreation(idLocal))
@@ -381,7 +406,7 @@ function ecrituresEnLigne(cle: string, setRapports: Ecrire<RapportIntervention[]
     if (!idBase && issue.peutEtreEnBase) {
       const retrouve = await retrouverEnBase(idLocal)
       if (retrouve === undefined) {
-        annoncerEchec(MESSAGE_NON_SUPPRIME)
+        annoncerEchec('suppression')
         return false
       }
       idBase = retrouve
@@ -421,7 +446,7 @@ function completerSociete(cle: string, enLigne: RapportIntervention[], setRappor
 /** Rapports du compte : ceux de l'appareil tout de suite, puis ceux de la base. */
 function useListeRapports(idCompte: string | undefined, estSociete: boolean) {
   const [rapports, setRapports] = useState<RapportIntervention[]>([])
-  const [lecture, setLecture] = useState<EtatLecture>('en cours')
+  const [lecture, setLecture] = useState<LectureRapports>('en cours')
 
   useEffect(() => {
     if (!idCompte) return
@@ -431,16 +456,17 @@ function useListeRapports(idCompte: string | undefined, estSociete: boolean) {
       if (gardes) setRapports(JSON.parse(gardes))
     } catch { /* stockage illisible : la base prend le relais */ }
 
-    const lire = async (): Promise<EtatLecture> => {
-      const enLigne = await lireRapportsEnLigne()
-      if (!enLigne) return 'en échec'
+    const lire = async (): Promise<LectureRapports> => {
+      const lus = await lireRapportsEnLigne()
+      if (!lus) return 'en échec'
+      const { enLigne, coupee } = lus
       if (enLigne.length > 0 && estSociete) completerSociete(cle, enLigne, setRapports)
       else if (enLigne.length > 0) setRapports(prev => fusionnerArtisan(cle, prev, enLigne))
-      return 'faite'
+      return coupee ? 'incomplète' : 'faite'
     }
     // Lecture coupée ou illisible : les rapports de l'appareil sont déjà affichés. `lecture` n'est suivie que pour la
     // société : côté artisan, un affichage de plus changerait ce que React range dans le navigateur, écran quitté.
-    void lire().catch((): EtatLecture => 'en échec').then(etat => { if (estSociete) setLecture(etat) })
+    void lire().catch((): LectureRapports => 'en échec').then(etat => { if (estSociete) setLecture(etat) })
   }, [idCompte, estSociete])
 
   return { rapports, setRapports, lecture }
@@ -616,6 +642,7 @@ function rapportNeuf(numero: string, artisan: Artisan | null, fiche: FicheSociet
 function usePhotos(artisan: Artisan | null) {
   const [photos, setPhotos] = useState<PhotoRapport[]>([])
   const [photosEnLecture, setPhotosEnLecture] = useState(false)
+  const [photosLues, setPhotosLues] = useState(false)
   // Rend la liste lue : le PDF lancé juste après ne voit pas encore l'état.
   const chargerPhotos = async (): Promise<PhotoRapport[]> => {
     if (!artisan?.id) return []
@@ -628,6 +655,7 @@ function usePhotos(artisan: Artisan | null) {
       if (json.data) {
         lues = json.data
         setPhotos(json.data)
+        setPhotosLues(true)
       }
     } catch (e) {
       console.error('Error loading photos for rapport:', e)
@@ -636,7 +664,7 @@ function usePhotos(artisan: Artisan | null) {
     }
     return lues
   }
-  return { photos, photosEnLecture, chargerPhotos }
+  return { photos, photosEnLecture, photosLues, chargerPhotos }
 }
 
 // ── Le hook ──
@@ -649,6 +677,16 @@ function rangerDansLeNavigateur(cle: string, liste: RapportIntervention[]): bool
   } catch (e) {
     console.warn('[storage] saveRapports', e)
     return false
+  }
+}
+
+/** Ces rapports, suivis de ceux que l'assistant ou un autre onglet a rangés depuis dans ce navigateur. */
+function avecCeuxDuNavigateur(cle: string, rapports: RapportIntervention[]): RapportIntervention[] {
+  try {
+    const ranges: unknown = JSON.parse(localStorage.getItem(cle) || '[]')
+    return (Array.isArray(ranges) && completerParLaBase(rapports, ranges)) || rapports
+  } catch {
+    return rapports
   }
 }
 
@@ -680,7 +718,7 @@ export function useRapports(entree: EntreeRapports): RapportsDuCompte {
   const { rapports, setRapports, lecture } = useListeRapports(idCompte, estSociete)
   const missions = useMissions(artisan)
   const societe = useFicheSociete(idFicheDocuments(artisan))
-  const { photos, photosEnLecture, chargerPhotos } = usePhotos(artisan)
+  const { photos, photosEnLecture, photosLues, chargerPhotos } = usePhotos(artisan)
 
   const [formulaireOuvert, setFormulaireOuvert] = useState(false)
   const [idModifie, setIdModifie] = useState<string | null>(null)
@@ -792,11 +830,14 @@ export function useRapports(entree: EntreeRapports): RapportsDuCompte {
   }
 
   // ── Écritures ──
-  const enLigne = ecrituresEnLigne(cle, setRapports, setIdModifie)
+  const enLigne = ecrituresEnLigne(cle, setRapports, setIdModifie, annoncerEn(entree.echecsTraduits && locale === 'pt' ? 'pt' : 'fr'))
+  /** Rapports à réécrire : ceux de l'écran, et ceux que ce navigateur a reçus depuis pour l'écran qui le demande. */
+  const actuels = () => (entree.relireAvantEcriture ? avecCeuxDuNavigateur(cle, rapports) : rapports)
   /** Affiche et range la liste ; faux si le navigateur ne l'a pas gardée. */
   const garder = (liste: RapportIntervention[]): boolean => {
     setRapports(liste)
     const garde = rangerDansLeNavigateur(cle, liste)
+    if (!garde) entree.surStockagePlein?.()
     // Société BTP : seul le rapport créé, modifié ou supprimé part en ligne (ecrituresEnLigne).
     if (!estSociete) void envoyerRapportsArtisan(liste)
     return garde
@@ -809,33 +850,34 @@ export function useRapports(entree: EntreeRapports): RapportsDuCompte {
     return { rapport: { ...change, id }, reussi: garde && reussi }
   }
   const garderNouveau = async (nouveau: RapportIntervention): Promise<RapportEnregistre> => {
-    const garde = garder([nouveau, ...rapports])
+    const garde = garder([nouveau, ...actuels()])
     setIdModifie(nouveau.id)
     if (!estSociete) return { rapport: nouveau, reussi: garde }
     const { idBase, confirmee } = await enLigne.creer(nouveau)
     return { rapport: { ...nouveau, id: idBase ?? nouveau.id }, reussi: garde && confirmee }
   }
-  const enregistrer = (): Promise<RapportEnregistre> => {
+  const enregistrer = (corrections?: SaisieRapport): Promise<RapportEnregistre> => {
+    const saisie = { ...formulaire, ...corrections }
     const rapport = {
-      ...formulaire as RapportIntervention,
-      travaux: (formulaire.travaux || ['']).filter(t => t.trim()),
-      materiaux: (formulaire.materiaux || ['']).filter(m => m.trim()),
+      ...saisie as RapportIntervention,
+      travaux: (saisie.travaux || ['']).filter(t => t.trim()),
+      materiaux: (saisie.materiaux || ['']).filter(m => m.trim()),
       linkedPhotoIds: photosLiees,
     }
     if (!idModifie) return garderNouveau({ ...rapport, id: `rap_${Date.now()}` })
     const modifie = { ...rapport, id: idModifie }
-    return garderChange(rapports.map(r => (r.id === idModifie ? modifie : r)), modifie)
+    return garderChange(actuels().map(r => (r.id === idModifie ? modifie : r)), modifie)
   }
   const marquerEnvoye = async (id: string): Promise<boolean> => {
     const sentAt = new Date().toISOString()
-    const suivants = rapports.map(r => (r.id === id ? { ...r, sentStatus: 'envoye' as const, sentAt } : r))
+    const suivants = actuels().map(r => (r.id === id ? { ...r, sentStatus: 'envoye' as const, sentAt } : r))
     const envoye = suivants.find(r => r.id === id)
     return envoye ? (await garderChange(suivants, envoye)).reussi : false
   }
   const supprimer = async (id: string): Promise<boolean> => {
     const suppression = estSociete ? enLigne.supprimer(id) : null
     if (suppression) return suppression
-    const garde = garder(rapports.filter(r => r.id !== id))
+    const garde = garder(actuels().filter(r => r.id !== id))
     // Artisan : ligne effacée de la base sans en attendre l'issue. Pour une société BTP, un rapport sans UUID n'y est pas.
     if (!estSociete && id && !id.startsWith('rap_')) void supabase.from('rapports_btp').delete().eq('id', id).then(() => {})
     return garde
@@ -865,7 +907,7 @@ export function useRapports(entree: EntreeRapports): RapportsDuCompte {
     fermerSuggestionsClient: () => setSuggestionsClient(AUCUNE_SUGGESTION),
     fermerSuggestionsMotif: () => setSuggestionsMotif(AUCUNE_SUGGESTION),
     documentsProposes, interventions, importerIntervention, importEnCours, missions, importerMission,
-    photos, photosEnLecture, chargerPhotos, photosLiees, basculerPhoto,
+    photos, photosEnLecture, photosLues, chargerPhotos, photosLiees, basculerPhoto,
     enregistrer, supprimer, marquerEnvoye, telechargerPdf, pdfEnCours,
   }
 }
