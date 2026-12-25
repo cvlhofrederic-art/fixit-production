@@ -49,7 +49,15 @@ import { useCodeCoproCourant } from '@/lib/administrateur-judiciaire/selection'
 const messageErreur = (erreur: unknown): string => (erreur instanceof Error ? erreur.message : String(erreur))
 const pluriel = (n: number, mot: string): string => `${n} ${mot}${n > 1 ? 's' : ''}`
 
-const INDICATEURS_VIDES: IndicateursLots = { lots: 0, lotsSaisisSurLaFiche: 0, quotesParts: '—', sansCoproprietaire: 0, cles: 0, clesVerrouillees: 0 }
+const INDICATEURS_VIDES: IndicateursLots = {
+  lots: 0,
+  lotsSaisisSurLaFiche: 0,
+  quotesParts: '—',
+  quotesPartsEnEcart: false,
+  sansCoproprietaire: 0,
+  cles: 0,
+  clesVerrouillees: 0,
+}
 
 function EnTeteLots({ indicateurs }: Readonly<{ indicateurs: IndicateursLots }>) {
   const { clesVerrouillees } = indicateurs
@@ -68,7 +76,8 @@ function EnTeteLots({ indicateurs }: Readonly<{ indicateurs: IndicateursLots }>)
             lbl: 'Lots enregistrés',
             sub: `${pluriel(indicateurs.lotsSaisisSurLaFiche, 'saisi')} sur la fiche de la copropriété`,
           },
-          { icon: 'chart', num: indicateurs.quotesParts, lbl: 'Quotes-parts des parties communes', accent: 'gold' },
+          // Ambre, comme l'alerte qui l'explique ; la rouille reste à ce qui bloque l'appel (décision du 22/12/2026).
+          { icon: 'chart', num: indicateurs.quotesParts, lbl: 'Quotes-parts des parties communes', accent: indicateurs.quotesPartsEnEcart ? 'amber' : 'gold' },
           { icon: 'users', num: formatNombre(indicateurs.sansCoproprietaire), lbl: 'Lots sans copropriétaire', accent: indicateurs.sansCoproprietaire > 0 ? 'rust' : 'sage' },
           {
             icon: 'key',

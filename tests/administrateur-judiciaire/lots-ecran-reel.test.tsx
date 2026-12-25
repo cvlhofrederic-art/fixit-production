@@ -43,6 +43,9 @@ const MESSAGE_VERROU =
   'Clé utilisée par un appel écrit : ses lots et leurs tantièmes ne se corrigent plus ici. Pour une nouvelle répartition (décision d’assemblée ou de justice), créer une nouvelle clé et l’utiliser aux appels suivants. Ce n’est pas un avis juridique.'
 const PHRASE_GRILLE = 'Tantièmes de chaque lot dans la clé. Un lot laissé vide n’est pas dans la clé.'
 
+/** Classes d'un indicateur : sa couleur (accent-gold, accent-amber, accent-rust, accent-sage). */
+const classesDuKpi = (libelle: string): string[] => [...(screen.getByText(libelle, { selector: '.kpi .lbl' }).closest('.kpi')?.classList ?? [])]
+
 /** Valeur écrite en lecture (texte, pas de champ) sous un libellé de la fenêtre du dessus. */
 const valeurLue = (libelle: string): string | null | undefined => dialogue().getByText(libelle, { selector: 'div' }).nextElementSibling?.textContent
 
@@ -77,6 +80,7 @@ describe('états de l’écran', () => {
     expect(kpi('Lots enregistrés')).toBe('3')
     expect(kpi('Lots enregistrés', '.sub')).toBe('3 saisis sur la fiche de la copropriété')
     expect(kpi('Quotes-parts des parties communes')).toBe('1\u00A0000/1\u00A0000')
+    expect(classesDuKpi('Quotes-parts des parties communes')).toContain('accent-gold')
     expect(kpi('Lots sans copropriétaire')).toBe('0')
     expect(kpi('Clés de répartition')).toBe('0')
     expect(document.querySelector('.alert')).toBeNull()
@@ -106,6 +110,10 @@ describe('alertes des contrôles', () => {
     )
     await rendreEcran()
     expect(screen.getByText('Les quotes-parts des parties communes totalisent 1 100/1 000 : lot manquant ou quote-part à corriger.')).toBeTruthy()
+    // Ambre, comme l'alerte qui l'explique ; la rouille reste à ce qui bloque l'appel (décision du 22/12/2026).
+    expect(kpi('Quotes-parts des parties communes')).toBe('1\u00A0100/1\u00A0000')
+    expect(classesDuKpi('Quotes-parts des parties communes')).toContain('accent-amber')
+    expect(classesDuKpi('Lots sans copropriétaire')).toContain('accent-sage')
     expect(screen.getByText('Nombre de lots à vérifier')).toBeTruthy()
     expect(
       screen.getByText(
@@ -117,8 +125,17 @@ describe('alertes des contrôles', () => {
   it('bases différentes', async () => {
     await m().ajDb.lots.update('L3', { tantiemes: { numerateur: 2000, denominateur: 10_000 } })
     await rendreEcran()
-    expect(screen.getByText('Quotes-parts des parties communes sur des bases différentes (1 000, 10 000).')).toBeTruthy()
+    expect(screen.getByText('Quotes-parts des parties communes sur des bases différentes (1 000, 10 000) : lot 3 sur 10 000.')).toBeTruthy()
     expect(kpi('Quotes-parts des parties communes')).toBe('Bases différentes')
+    expect(classesDuKpi('Quotes-parts des parties communes')).toContain('accent-amber')
+  })
+
+  it('numéro de lot en double (import ou base ancienne) : alerte avec le nombre de lignes, pastille sur les deux lignes', async () => {
+    await poserLot('L2bis', '2', 100)
+    await rendreEcran()
+    expect(screen.getByText('Numéros de lot en double : lot 2 (2 lignes).')).toBeTruthy()
+    const marquees = lignesDuTableau('Lots').map((ligne) => texteDe(ligne).includes('Numéro en double'))
+    expect(marquees).toEqual([false, true, true, false])
   })
 
   it('lot sans copropriétaire : pastille, indicateur et alerte', async () => {

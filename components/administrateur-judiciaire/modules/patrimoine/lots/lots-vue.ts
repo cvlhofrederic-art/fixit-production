@@ -16,7 +16,13 @@ import {
   ecartsQuotePartEtCleGenerale,
   type CleAvecBase,
 } from '@/lib/administrateur-judiciaire/domain/saisie-cles'
-import { controlerQuotesPartsLots, trierLotsParNumero, type LotLu } from '@/lib/administrateur-judiciaire/domain/saisie-lots'
+import {
+  controlerQuotesPartsLots,
+  normaliserNumeroLot,
+  trierLotsParNumero,
+  type AnomalieLots,
+  type LotLu,
+} from '@/lib/administrateur-judiciaire/domain/saisie-lots'
 import type { UsageLotFiscal } from '@/lib/administrateur-judiciaire/domain/travaux-retenue-garantie'
 
 /**
@@ -89,6 +95,7 @@ export function lignesLots(d: DonneesLots, date: string): LigneLot[] {
   const generale = cleGenerale(d.cles)
   const dansLaCle = new Map(generale?.lots.map((l) => [l.lotId, l.tantiemes]))
   const enEcart = new Set(ecartsQuotePartEtCleGenerale(d.lots, generale).map((e) => e.lotId))
+  const enDouble = new Set(controlerQuotesPartsLots(d.lots).find((a) => a.code === 'numero_en_double')?.lots)
   const droits = new Map(vueDroitsLots({ lots: d.lots, positions: d.positions, identites: d.identites, comptes: d.comptes }, date).map((x) => [x.lotId, x]))
   return trierLotsParNumero(d.lots).map((lot): LigneLot => {
     const droitsDuLot = droits.get(lot.id)
@@ -99,6 +106,7 @@ export function lignesLots(d: DonneesLots, date: string): LigneLot[] {
     const etats: EtatAffiche[] = []
     if (sansCoproprietaire) etats.push({ kind: 'rust', texte: 'Sans copropriétaire' })
     else if (droitsDuLot?.anomalie) etats.push({ kind: 'rust', texte: droitsDuLot.anomalie })
+    if (enDouble.has(lot.id)) etats.push({ kind: 'amber', texte: 'Numéro en double' })
     if (!quotePartValide) etats.push({ kind: 'amber', texte: 'Quote-part à saisir' })
     else if (enEcart.has(lot.id)) etats.push({ kind: 'amber', texte: `Écart avec la clé ${CODE_CLE_GENERALE}` })
     if (etats.length === 0) etats.push({ kind: 'sage', texte: 'Droits complets' })
@@ -123,6 +131,8 @@ export interface IndicateursLots {
   lotsSaisisSurLaFiche: number
   /** « total/base » des quotes-parts des parties communes ; « Bases différentes » ; « — » sans lot. */
   quotesParts: string
+  /** Total différent de la base, ou bases différentes : une alerte le dit. Un lot sans quote-part n'y suffit pas. */
+  quotesPartsEnEcart: boolean
   sansCoproprietaire: number
   cles: number
   clesVerrouillees: number
@@ -138,6 +148,7 @@ export function indicateursLots(d: DonneesLots, lotsSaisisSurLaFiche: number, da
     lots: d.lots.length,
     lotsSaisisSurLaFiche,
     quotesParts,
+    quotesPartsEnEcart: controlerQuotesPartsLots(d.lots).some((a) => a.code === 'bases_differentes' || a.code === 'somme_differente'),
     sansCoproprietaire: lignesLots(d, date).filter((l) => l.sansCoproprietaire).length,
     cles: d.cles.length,
     clesVerrouillees: d.cles.filter((c) => cleVerrouillee(c, d.echeances)).length,
@@ -157,6 +168,29 @@ const nommer = (lots: readonly LotLu[], ids: readonly string[]): string =>
   trierLotsParNumero(lots.filter((l) => ids.includes(l.id)))
     .map((l) => lotDansUnePhrase(l.numero.trim()))
     .join(', ')
+
+/** Numéros en double, chacun une fois avec son nombre de lignes ; écritures différentes (« a1 », « A1 ») : celle de la première ligne. */
+function nommerDoubles(lots: readonly LotLu[], ids: readonly string[]): string {
+  const parNumero = new Map<string, LotLu[]>()
+  for (const lot of trierLotsParNumero(lots.filter((l) => ids.includes(l.id)))) {
+    const cle = normaliserNumeroLot(lot.numero)
+    parNumero.set(cle, [...(parNumero.get(cle) ?? []), lot])
+  }
+  return [...parNumero.values()].map((lignes) => `${lotDansUnePhrase(lignes[0].numero.trim())} (${lignes.length} lignes)`).join(', ')
+}
+
+/**
+ * Lots de la base la moins représentée : « lot 5 sur 10 000 » (décision du 22/12/2026). Bases à égalité : les lots de
+ * chacune, le logiciel ne dit pas laquelle est fausse.
+ */
+function nommerBasesMinoritaires(lots: readonly LotLu[], { lots: ids, bases = [] }: AnomalieLots): string {
+  const parBase = bases.map((base) => ({ base, ids: ids.filter((id) => lots.find((l) => l.id === id)?.tantiemes.denominateur === base) }))
+  const minimum = Math.min(...parBase.map((b) => b.ids.length))
+  return parBase
+    .filter((b) => b.ids.length === minimum)
+    .map((b) => `${nommer(lots, b.ids)} sur ${formatNombre(b.base)}`)
+    .join('\u00A0; ')
+}
 
 function alerteEcartsCleGenerale(d: DonneesLots): AlerteLots | null {
   const ecarts = ecartsQuotePartEtCleGenerale(d.lots, cleGenerale(d.cles))
@@ -210,14 +244,18 @@ export function alertesLots(d: DonneesLots, lotsSaisisSurLaFiche: number, date: 
     if (a.code === 'sans_quote_part')
       alertes.push({ cle: a.code, kind: 'warn', titre: `${a.lots.length > 1 ? 'Lots' : 'Lot'} sans quote-part des parties communes : ${nommer(d.lots, a.lots)}.` })
     if (a.code === 'bases_differentes')
-      alertes.push({ cle: a.code, kind: 'warn', titre: `Quotes-parts des parties communes sur des bases différentes (${(a.bases ?? []).map((b) => formatNombre(b)).join(', ')}).` })
+      alertes.push({
+        cle: a.code,
+        kind: 'warn',
+        titre: `Quotes-parts des parties communes sur des bases différentes (${(a.bases ?? []).map((b) => formatNombre(b)).join(', ')})\u00A0: ${nommerBasesMinoritaires(d.lots, a)}.`,
+      })
     if (a.code === 'somme_differente')
       alertes.push({
         cle: a.code,
         kind: 'warn',
         titre: `Les quotes-parts des parties communes totalisent ${formatNombre(a.total ?? 0)}/${formatNombre(a.bases?.[0] ?? 0)} : lot manquant ou quote-part à corriger.`,
       })
-    if (a.code === 'numero_en_double') alertes.push({ cle: a.code, kind: 'warn', titre: `Numéros de lot en double : ${nommer(d.lots, a.lots)}.` })
+    if (a.code === 'numero_en_double') alertes.push({ cle: a.code, kind: 'warn', titre: `Numéros de lot en double\u00A0: ${nommerDoubles(d.lots, a.lots)}.` })
   }
   const ecarts = alerteEcartsCleGenerale(d)
   if (ecarts) alertes.push(ecarts)
