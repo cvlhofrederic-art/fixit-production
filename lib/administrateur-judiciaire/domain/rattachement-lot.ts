@@ -64,6 +64,10 @@ export interface PlanRattachement {
 export const MESSAGE_FICHE_NON_REPRISE =
   'Une ancienne fiche de ce lot n’est pas encore reprise\u00A0: reprendre les fiches d’abord (la reprise créerait un second compte pour ce lot).'
 
+/** Refus d'un lot qui a déjà un copropriétaire, dit par la fenêtre avant toute date. */
+export const MESSAGE_LOT_DEJA_PRIS =
+  'Ce lot a déjà un copropriétaire\u00A0: indivision, démembrement et vente ne se saisissent pas encore ici.'
+
 /** Refus d'un lot qui a déjà un copropriétaire à la date d'entrée. */
 export const MESSAGE_LOT_DEJA_TENU =
   'Ce lot a déjà un copropriétaire en place à cette date\u00A0: indivision, démembrement et vente ne se saisissent pas encore ici.'

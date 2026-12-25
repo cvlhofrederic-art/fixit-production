@@ -20,10 +20,11 @@ import { libelleLot, lotDansUnePhrase } from '@/lib/administrateur-judiciaire/do
  * que pour un lot sans copropriétaire en place.
  */
 
-/** Pastilles d'état d'une ligne, l'une sous l'autre. */
+/** Pastilles d'état d'une ligne, l'une sous l'autre, dans un seul bloc (la cellule de la fiche du téléphone est en flex). */
 export function Etats({ etats }: Readonly<{ etats: readonly EtatAffiche[] }>) {
+  if (etats.length === 0) return null
   return (
-    <>
+    <span style={{ display: 'block' }}>
       {etats.map((etat) => (
         <span key={etat.texte} style={{ display: 'block' }}>
           <Pill kind={etat.kind} noDot>
@@ -31,7 +32,7 @@ export function Etats({ etats }: Readonly<{ etats: readonly EtatAffiche[] }>) {
           </Pill>
         </span>
       ))}
-    </>
+    </span>
   )
 }
 

@@ -42,6 +42,8 @@ afterEach(() => cleanup())
 
 const MESSAGE_VERROU =
   'Clé utilisée par un appel écrit : ses lots et leurs tantièmes ne se corrigent plus ici. Pour une nouvelle répartition (décision d’assemblée ou de justice), créer une nouvelle clé et l’utiliser aux appels suivants. Ce n’est pas un avis juridique.'
+/** À la lecture, aucune date n'est encore en jeu : la fenêtre ne dit pas « à cette date ». */
+const REFUS_LOT_PRIS = 'Ce lot a déjà un copropriétaire : indivision, démembrement et vente ne se saisissent pas encore ici.'
 const REFUS_LOT_TENU = 'Ce lot a déjà un copropriétaire en place à cette date : indivision, démembrement et vente ne se saisissent pas encore ici.'
 const REFUS_DATE = 'Date d’entrée postérieure à ce jour (18/12/2026) : un copropriétaire à venir ne se rattache pas encore ici. Vérifier la date saisie.'
 const PHRASE_GRILLE = 'Tantièmes de chaque lot dans la clé. Un lot laissé vide n’est pas dans la clé.'
@@ -523,7 +525,7 @@ describe('rattacher un copropriétaire', () => {
     // La fenêtre reste ouverte, dit le refus et n'annonce plus de compte ; derrière, le lot montre son copropriétaire
     // (décision du 22/12/2026).
     expect(dialogue().queryByText(/^Un compte copropriétaire sera créé/)).toBeNull()
-    expect(dialogue().getByText(REFUS_LOT_TENU)).toBeTruthy()
+    expect(dialogue().getByText(REFUS_LOT_PRIS)).toBeTruthy()
     const rattacher = dialogue().getByRole('button', { name: 'Rattacher' }) as HTMLButtonElement
     expect(rattacher.disabled).toBe(true)
     expect(texteDe(lignesDuTableau('Lots')[2])).toContain('Personne 2 — Copropriétaire 1/1')
@@ -531,6 +533,26 @@ describe('rattacher un copropriétaire', () => {
     // Le bouton se grise en ayant le focus : Chrome le laisserait tomber sur la page derrière.
     expect(grise.retraits()).toBeGreaterThan(0)
     expect(document.activeElement).toBe(dialogue().getByRole('button', { name: 'Annuler' }))
+  })
+
+  it('relecture des personnes en échec après un refus : la liste déjà lue reste, le formulaire aussi', async () => {
+    await installerBase({ titulaires: ['1', '2'] })
+    await rendreEcran()
+    await cliquerEtAttendre('Rattacher un copropriétaire au lot 3', document.body)
+    await patienter()
+    fireEvent.change(dialogue().getByLabelText(/^Personne enregistrée/), { target: { value: 'i1' } })
+    await patienter()
+    const lecture = vi.spyOn(m().ajDb.identites, 'toArray').mockRejectedValue(new Error('Base fermée'))
+    try {
+      await cliquerEtAttendre('Rattacher')
+      await patienter()
+    } finally {
+      lecture.mockRestore()
+    }
+    expect(toasts().map((t) => t.title)).toEqual(['Rattachement impossible', 'Personnes illisibles'])
+    expect(dialogue().queryByText(/Aucune personne enregistrée/)).toBeNull()
+    expect((dialogue().getByLabelText(/^Personne enregistrée/) as HTMLSelectElement).value).toBe('i1')
+    expect(dialogue().getByRole('button', { name: 'Rattacher' })).toBeTruthy()
   })
 
   it('aucune personne enregistrée : la fenêtre renvoie à la reprise', async () => {
