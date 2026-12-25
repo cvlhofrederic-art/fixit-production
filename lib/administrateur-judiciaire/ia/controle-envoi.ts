@@ -922,6 +922,8 @@ function neutresDeFamille(nom: string, poids: (mot: string) => Poids, societe: b
     }
     debut = fin
   }
+  // « Lê » avec son accent n'est jamais l'article, même quand la fiche l'écrit « LE » devant un mot propre (« LE THI ANNE »).
+  if (lus.some(({ mot }) => mot === 'le')) trouves.set('lê', true)
   return trouves
 }
 
@@ -1570,7 +1572,10 @@ export function motsLisibles(repertoire: RepertoireNoms, valeur: unknown, { plei
         }
       }
       // Reste d'un nom neutre (« Du » de « Le Du ») : avec une majuscule ou un accent seulement (« Personne 1, du lot 3 »).
-      for (const [i, mot] of lesMots.entries()) if (restesNeutres.has(mot) && !abri[i] && marqueDUnNom(source.slice(debuts[i], fins[i]))) lus.add(source.slice(debuts[i], fins[i]))
+      for (const [i, mot] of lesMots.entries()) {
+        const ecrit = source.slice(debuts[i], fins[i])
+        if ((restesNeutres.has(mot) || restesNeutres.has(ecrit.toLowerCase())) && !abri[i] && marqueDUnNom(ecrit)) lus.add(ecrit)
+      }
     }
   }
   return [...lus]
