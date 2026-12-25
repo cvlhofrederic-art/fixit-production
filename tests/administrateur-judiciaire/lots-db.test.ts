@@ -316,7 +316,7 @@ describe('rattacherCoproprietaire', () => {
 
   it('l’annonce du compte refuse un lot qui a déjà un copropriétaire, sorti excepté (décision du 22/12/2026)', async () => {
     await d2()
-    expect(await refus(lireCompteDuRattachement('C1', 'L3', 'i1'))).toContain('Ce lot a déjà un copropriétaire en place à cette date')
+    expect(await refus(lireCompteDuRattachement('C1', 'L3', 'i1'))).toBe('Ce lot a déjà un copropriétaire\u00A0: indivision, démembrement et vente ne se saisissent pas encore ici.')
     await ajDb.positions.update('p3', { dateSortie: '2026-12-15', statut: 'Sorti' })
     expect(await lireCompteDuRattachement('C1', 'L3', 'i1')).toMatchObject({ existant: { id: 'c1' } })
   })

@@ -60,7 +60,8 @@ export function RattachementModal({ coproprieteId, lot, onClose, onErreur, onRat
       },
       (erreur: unknown) => {
         if (abandonnee) return
-        setIdentites([])
+        // Relecture en échec : la liste déjà lue reste, les personnes existent toujours.
+        setIdentites((lues) => lues ?? [])
         onErreur(messageErreur(erreur))
       },
     )
