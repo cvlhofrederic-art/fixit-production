@@ -454,10 +454,13 @@ function textesDuCorps(ecrit: string): string[] {
 /**
  * Doutes regroupés par graphie, dans l'ordre : saisie, conversation, base. Extraits lus dans le corps qui partirait ; une
  * graphie qui n'y figure pas, même écrite autrement (texte encodé), est montrée par l'extrait du contrôle. Reprise du
- * contrôle adverse du 23/12/2026 (m-3) : une graphie dont chaque endroit chevauche un endroit d'une graphie plus longue
- * n'a pas sa ligne, celle de la plus longue la couvre (`rattachees`) : un nom collé d'une page web, « Anne-Sophie<br>Le
+ * contrôle adverse du 23/12/2026 (m-3) : une graphie dont chaque endroit chevauche un endroit d'une suite plus longue
+ * n'a pas sa ligne, celle de la suite la couvre (`rattachees`) : un nom collé d'une page web, « Anne-Sophie<br>Le
  * Galloudec », faisait cinq lignes (« Anne-Sophie Le Galloudec », « Anne-SophieLe Galloudec », « SophieLe »,
  * « Anne-Sophie », « Galloudec ») ; il en fait une, écrite telle qu'elle partirait. Une graphie citée aussi ailleurs garde la sienne.
+ * Décision du 25/12/2026 : seule une suite couvre une autre graphie, parce qu'elle n'accepte que « C'est un nom ». Une ligne
+ * qui accepte « Mot ordinaire » n'en couvre aucune : « La Marche » (lu « Lamarche ») couvrait « Marche », et le « Marche »
+ * de « dossierMarche » partait sans avoir été montré (S2, C1). Les deux ont leur ligne.
  */
 function doutesDe(ecrit: string, signales: readonly Signale[]): { doutes: Doute[]; rattachees: Map<string, string[]> } {
   const textes = textesDuCorps(ecrit)
@@ -469,12 +472,9 @@ function doutesDe(ecrit: string, signales: readonly Signale[]): { doutes: Doute[
   const gardees: typeof lignes = []
   const rattachees = new Map<string, string[]>()
   for (const ligne of [...lignes].sort((a, b) => etendueDe(b.ici) - etendueDe(a.ici) || Number(b.suite) - Number(a.suite))) {
-    const hote = ligne.ici.length > 0 ? gardees.find(({ ici }) => ligne.ici.every((endroit) => ici.some((autre) => chevauche(endroit, autre)))) : undefined
+    const hote = ligne.ici.length > 0 ? gardees.find(({ suite, ici }) => suite && ligne.ici.every((endroit) => ici.some((autre) => chevauche(endroit, autre)))) : undefined
     if (!hote) gardees.push(ligne)
-    else {
-      rattachees.set(hote.graphie, [...(rattachees.get(hote.graphie) ?? []), ligne.graphie])
-      hote.suite ||= ligne.suite
-    }
+    else rattachees.set(hote.graphie, [...(rattachees.get(hote.graphie) ?? []), ligne.graphie])
   }
   const doutes = gardees
     .sort((a, b) => a.rang - b.rang)
@@ -495,6 +495,20 @@ function doutesDe(ecrit: string, signales: readonly Signale[]): { doutes: Doute[
       }
     })
   return { doutes, rattachees }
+}
+
+/**
+ * Décision du 25/12/2026 : réponses qui se contredisent. Vrai si le corps porte un passage tranché « Mot ordinaire »
+ * (`admis`), ou signalé et pas encore tranché, qui contient en toutes lettres une graphie tranchée « C'est un nom »
+ * (`noms`) : « La Marche » ordinaire et « Marche » nom partaient « La Copropriétaire 1 », un passage ordinaire récrit
+ * (S4). L'envoi est refusé. Pas une suite : ses mots restés lisibles sont déjà signalés (`motsRestes`).
+ */
+function reponsesContraires({ corps, signales }: Passage, admis: ReadonlySet<string>, noms: ReadonlySet<string>): boolean {
+  const autres = [...admis, ...signales.filter(({ ecrit, regle }) => regle !== 'suite' && !noms.has(ecrit)).map(({ ecrit }) => ecrit)]
+  const contraires = autres.filter((autre) => [...noms].some((nom) => endroits([autre], nom).length > 0))
+  if (contraires.length === 0) return false
+  const textes = textesDuCorps(corps)
+  return contraires.some((autre) => endroits(textes, autre).length > 0)
 }
 
 /** Refus d'une préparation, avec les graphies encore signalées dans le corps qui partirait. */
@@ -527,11 +541,13 @@ function essayer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms,
     .filter(({ ecrit }) => choix.get(ecrit) === 'nom')
     .map(({ ecrit, mot, noms }) => ({ ecrit, mot, ...(noms ? { noms } : {}) }))
     .sort((a, b) => rang(a) - rang(b))
+  const tranchees = new Set(formesChoisies.map(({ ecrit }) => ecrit))
+  if (reponsesContraires(essai, admis, tranchees)) return { refus: refusDe(essai.signales), signalees: new Set(essai.signales.map(({ ecrit }) => ecrit)) }
   const final = formesChoisies.length > 0 ? passer(corps, repertoireBase, nomsEcran, formesChoisies, admis) : essai
   // Un mot resté lisible que le contrôle final signale déjà à cet endroit n'est pas rendu deux fois : il fait déjà poser la
   // question ou refuser l'envoi.
   const dejaSignales = new Set(final.signales.map(({ ecrit }) => ecrit))
-  const restes = motsRestes(essai, final, new Set(formesChoisies.map(({ ecrit }) => ecrit))).filter(({ ecrit }) => !dejaSignales.has(ecrit))
+  const restes = motsRestes(essai, final, tranchees).filter(({ ecrit }) => !dejaSignales.has(ecrit))
   const signales = [...restes, ...final.signales]
   const refuser = (): Refus => ({ refus: refusDe(signales), signalees: new Set(final.signales.map(({ ecrit }) => ecrit)) })
   if (final.resteUnNom || signales.length > final.signales.length || final.signales.some(({ ecrit }) => choix.has(ecrit))) return refuser()

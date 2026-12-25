@@ -1569,21 +1569,19 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
   })
 
   // Reprise n° 2 du contrôle adverse (m-1) : le choix d'une ligne vaut, dans l'envoi, pour les graphies qu'elle couvre ;
-  // la mémoire de la discussion les gardait aussi (« Marche » d'un autre nom, sous la ligne « La Marche »), et une graphie
-  // lue sous une forme encodée (« Pe&shy;tit » montré « Petit ») valait ensuite pour « Petit » écrit en clair.
+  // la mémoire de la discussion les gardait aussi (« Ondine » sous la ligne « KERVALIEC, Ondine »), et une graphie lue
+  // sous une forme encodée (« Pe&shy;tit » montré « Petit ») valait ensuite pour « Petit » écrit en clair. Décision du
+  // 25/12/2026 : l'essai prenait « Marche » sous « La Marche » ; seule une suite couvre encore une autre graphie.
   it('reprise n° 2 du contrôle adverse (m-1) : la mémoire ne garde que la graphie montrée, écrite telle quelle — ni les graphies couvertes, ni une forme décodée', async () => {
-    await coproprietaire('cp11', 'Ondine Lamarche')
-    await coproprietaire('cp12', 'Yves Marche')
-    oublierNomsConnus()
     espionnerFetch()
     const memoire = new Map<string, ChoixNom>()
-    const confirmer = trancher('ordinaire')
-    await posterIA('agent', { agent: 'lea', message: 'Rappeler La Marche demain.' }, { confirmer, memoire })
+    const confirmer = vi.fn<Confirmer>(async (doutes) => new Map(doutes.map(({ ecrit, nomSeulement }) => [ecrit, nomSeulement ? 'nom' : 'ordinaire'])))
+    await posterIA('agent', { agent: 'lea', message: 'KERVALIEC, Ondine a appelé.' }, { confirmer, memoire })
     await posterIA('agent', { agent: 'lea', message: 'Pe&shy;tit a appelé.' }, { confirmer, memoire })
-    expect([...memoire]).toEqual([['La Marche', 'ordinaire']])
-    await posterIA('agent', { agent: 'lea', message: 'Marche a appelé.' }, { confirmer, memoire })
+    expect([...memoire]).toEqual([['KERVALIEC, Ondine', 'nom']])
+    await posterIA('agent', { agent: 'lea', message: 'Ondine a appelé.' }, { confirmer, memoire })
     await posterIA('agent', { agent: 'lea', message: 'Petit a appelé.' }, { confirmer, memoire })
-    expect(confirmer.mock.calls.map(([doutes]) => doutes.map(({ ecrit }) => ecrit))).toEqual([['La Marche'], ['Petit'], ['Marche'], ['Petit']])
+    expect(confirmer.mock.calls.map(([doutes]) => doutes.map(({ ecrit }) => ecrit))).toEqual([['KERVALIEC, Ondine'], ['Petit'], ['Ondine'], ['Petit']])
   })
 
   // Reprise n° 2 du contrôle adverse (m-5) : l'octet « %20 » d'une adresse web après le pseudonyme était lu comme « 1 % »
@@ -1817,5 +1815,45 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       attendu[message] = { lignes: [autre, montre], partis: ['refusé', 'refusé', message] }
     }
     expect(issues).toEqual(attendu)
+  })
+
+  // Même règle pour la ligne d'un passage plus long (m-3) : « La Marche » (lu « Lamarche ») couvrait « Marche », y compris
+  // celui de « dossierMarche », jamais montré, que « Mot ordinaire » laissait partir. Une ligne qui accepte « Mot
+  // ordinaire » n'en couvre aucune autre ; et deux réponses qui se contredisent sur un même passage font refuser l'envoi
+  // (« La Copropriétaire 1 » partait pour « La Marche » tranché ordinaire). 3325928e2 refusait ces textes.
+  it('décision du 25/12/2026 : « La Marche » ne couvre pas « Marche » ; « La Marche » ordinaire et « Marche » nom — refus, jamais un passage tranché ordinaire récrit', async () => {
+    await coproprietaire('cq1', 'Ondine Lamarche')
+    await coproprietaire('cq2', 'Yves Marche')
+    oublierNomsConnus()
+    const { appels } = espionnerFetch()
+    const envoi = async (corps: Record<string, unknown>, reponses: ReadonlyArray<readonly [string, ChoixNom]>, memoire?: Map<string, ChoixNom>) => {
+      const confirmer = vi.fn<Confirmer>(async () => new Map(reponses))
+      const avant = appels.length
+      await echec(posterIA('agent', { agent: 'lea', ...corps }, { confirmer, memoire }))
+      return { lignes: confirmer.mock.calls[0]?.[0].map(({ ecrit }) => ecrit) ?? [], parti: appels.length > avant ? String(appels.at(-1)?.corps.message) : 'refusé' }
+    }
+    const partis: string[] = []
+    for (const corps of [
+      { message: 'Rappeler La Marche pour le dossierMarche demain.' },
+      { message: 'Rappeler La Marche au sujet de &#77;arche demain.' },
+      { message: 'Rappeler La Marche au sujet de Mar&shy;che demain.' },
+      { message: 'Rappeler La Marche demain.', contexte: { notes: ['voir courrierMarche'] } },
+    ]) {
+      expect(await envoi(corps, [['La Marche', 'ordinaire'], ['Marche', 'ordinaire']])).toEqual({ lignes: ['La Marche', 'Marche'], parti: corps.message })
+      for (const reponses of [[['La Marche', 'ordinaire']], [['La Marche', 'ordinaire'], ['Marche', 'nom']]] as const) {
+        const { parti } = await envoi(corps, reponses)
+        if (parti !== 'refusé') partis.push(`${JSON.stringify(corps)} ${JSON.stringify(reponses)} → ${parti}`)
+      }
+    }
+    expect(partis).toEqual([])
+    // Rien d'écrit ailleurs : deux lignes aussi (affichage en double, accepté) ; « C'est un nom » sur la première suffit.
+    const seule = { message: 'Rappeler La Marche demain.' }
+    expect(await envoi(seule, [['La Marche', 'ordinaire'], ['Marche', 'ordinaire']])).toEqual({ lignes: ['La Marche', 'Marche'], parti: seule.message })
+    expect((await envoi(seule, [['La Marche', 'nom'], ['Marche', 'nom']])).parti).toBe('Rappeler Copropriétaire 1 demain.')
+    const deux = { message: 'Rappeler La Marche demain. Marche a appelé.' }
+    expect((await envoi(deux, [['La Marche', 'nom'], ['Marche', 'ordinaire']])).parti).toBe('Rappeler Copropriétaire 1 demain. Marche a appelé.')
+    expect((await envoi(deux, [['La Marche', 'ordinaire'], ['Marche', 'nom']])).parti).toBe('refusé')
+    // « Marche » gardé « C'est un nom » plus tôt : « La Marche », jamais tranché, n'est pas récrit à sa place.
+    expect(await envoi({ message: 'Rappeler La Marche demain.' }, [], new Map([['Marche', 'nom']]))).toEqual({ lignes: [], parti: 'refusé' })
   })
 })
