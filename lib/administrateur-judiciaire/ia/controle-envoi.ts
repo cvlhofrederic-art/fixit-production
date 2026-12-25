@@ -119,6 +119,8 @@ const JETON_EN_ENTITES = /&lt;(?:email|phone|iban|address):[a-f0-9]{8}&gt;/g
  * « <![CDATA[…]]> » (son texte reste lu) et une balise fermante écrite avec des espaces (« < /b> »).
  */
 const BALISE = /<!--[^>]{0,500}>|<\/?[a-zA-Z][^<>]{0,200}>|<\?[^<>]{0,200}\?>|<!\[CDATA\[|\]\]>|<\s+\/\s*[a-zA-Z][^<>]{0,200}>/g
+/** Balises cachées l'une dans l'autre au plus, pour que la lecture d'un texte fabriqué reste courte. */
+const BALISES_IMBRIQUEES_MAX = 5
 
 const pointDeCode = (code: number): string => (code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : ' ')
 
@@ -378,6 +380,17 @@ const POINT_ENTRE_LETTRES = /(?<=\p{L})\.(?=\p{L})(?!(?:pdf|png|jpe?g|webp)(?!\p
 /** Mot coupé en fin de ligne (« Ker-⏎valiec », « KER-⏎VALIEC ») : recollé dans une lecture de plus. */
 const CESURE = /(\p{L})[-\u2010\u2011]\r?\n\s*(?=\p{L})/gu
 
+/** Balises retirées jusqu'à ce qu'il n'en reste plus : un retrait en laisse parfois paraître une autre (« Ker<<b>b>valiec »). */
+function sansBalises(texte: string, remplacement: string): string {
+  let lu = texte
+  for (let passage = 0; passage < BALISES_IMBRIQUEES_MAX; passage++) {
+    const avant = lu
+    lu = lu.replaceAll(BALISE, remplacement)
+    if (lu === avant) break
+  }
+  return lu
+}
+
 /**
  * Textes à lire pour un texte donné, sans doublon : brut et décodé à fond ; pour chacun, balises remplacées par une
  * espace, retirées sans espace, et gardées ; pour chacun de ceux-là, avec et sans points collés, avec et sans césure.
@@ -387,7 +400,7 @@ export function textesLus(texte: string): Set<string> {
   const lus = new Set<string>()
   // Un jeton écrit en entités (« &lt;email:…&gt; ») reparaît au décodage : il n'est pas lu non plus.
   for (const base of new Set([brut, decoderAFond(brut).replaceAll(JETON_MASQUE, ' ')])) {
-    const formes = base.includes('<') ? [base.replaceAll(BALISE, ' '), base.replaceAll(BALISE, ''), base] : [base]
+    const formes = base.includes('<') ? [sansBalises(base, ' '), sansBalises(base, ''), base] : [base]
     for (const forme of formes) lus.add(forme).add(forme.replaceAll(POINT_ENTRE_LETTRES, ''))
   }
   for (const lu of [...lus]) lus.add(lu.replaceAll(CESURE, '$1'))
@@ -879,7 +892,7 @@ function neutresDeFamille(nom: string, poids: (mot: string) => Poids, societeLue
   // Un mot de métier (« Kerbrat Plomberie ») dit la société, pas celui d'une mention (« par son avocat »).
   const deMetier = (mot: string, i: number) => poidsDe(mot) === 'métier' && !(i > 0 && POSSESSIFS.has(lus[i - 1].mot))
   const duneSociete = ({ mot }: MotJuge, i: number) => (FORMES_JURIDIQUES.has(mot) && mot.length > 2) || deMetier(mot, i) || (MARQUES_DE_SOCIETE.has(mot) && mot !== 'fils')
-  if (societe && lus.some(duneSociete)) return trouves
+  if (societe && lus.some((juge, i) => duneSociete(juge, i))) return trouves
   // « M. OU Minh » : la tête de fiche a pris « OU » pour celui de « M. ou Mme ».
   const tete = motsDe(nom.normalize('NFKC').split(unites[0])[0])
   if (tete.at(-1) === 'ou') trouves.set('ou', false)

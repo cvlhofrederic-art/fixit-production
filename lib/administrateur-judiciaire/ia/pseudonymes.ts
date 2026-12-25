@@ -1153,7 +1153,7 @@ function avecFormesChoisies(repertoire: RepertoireNoms, formes: NonNullable<Opti
   const actuelles = repertoire.choisies ?? []
   const memesNoms = (a: readonly string[] = [], b: readonly string[] = []) => a.join('\u0000') === b.join('\u0000')
   const meme = ({ ecrit, partie, noms }: FormeChoisie, i: number) => ecrit === graphies[i] && partie === parGraphie.get(ecrit)?.partie && memesNoms(noms, parGraphie.get(ecrit)?.noms)
-  if (actuelles.length === graphies.length && actuelles.every(meme)) return repertoire
+  if (actuelles.length === graphies.length && actuelles.every((forme, i) => meme(forme, i))) return repertoire
   const choisies = graphies.map((ecrit) => ({
     ecrit,
     ...(parGraphie.get(ecrit) ?? { partie: '' }),

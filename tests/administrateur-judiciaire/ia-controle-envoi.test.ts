@@ -398,7 +398,7 @@ describe('contrôle final — reprise n° 4 : fiche « Nom + initiale », couple
     const formes = [
       'Tr&amp;amp;#233;guidel doit', 'Tr&amp;amp;amp;eacute;guidel doit', 'Wa&lstrok;&eogon;sa a payé', 'Sigur&eth;sson a payé', 'Sigurdsson a payé', 'SIGURÐSSON',
       String.raw`\U0000004Bervaliec doit`, String.raw`M\303\251dard doit`, String.raw`\113ervaliec doit`, String.raw`M\351dard doit`,
-      'Ker<?x y?>valiec doit', 'Ker<![CDATA[valiec]]> doit', 'Ker<b>va< /b>liec doit',
+      'Ker<?x y?>valiec doit', 'Ker<![CDATA[valiec]]> doit', 'Ker<b>va< /b>liec doit', 'Ker<<b>b>valiec doit', 'Ker<!<!-- -->-- -->valiec doit',
     ]
     for (const texte of formes) expect(refuseAvec(noms, texte), texte).toBe(true)
     for (const texte of [String.raw`chemin C:\100\200 du dossier`, 'R&D et S&P', 'si a < b alors c > d']) expect(refuseAvec(noms, texte), texte).toBe(false)
