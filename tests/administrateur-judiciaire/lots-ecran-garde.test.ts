@@ -22,6 +22,7 @@ const FICHIERS_DOMAINE = [
   'lib/administrateur-judiciaire/domain/saisie-lots.ts',
   'lib/administrateur-judiciaire/domain/saisie-cles.ts',
   'lib/administrateur-judiciaire/domain/rattachement-lot.ts',
+  'lib/administrateur-judiciaire/domain/annulation-rattachement.ts',
   'lib/administrateur-judiciaire/db/lots.ts',
 ]
 
