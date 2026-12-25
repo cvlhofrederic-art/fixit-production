@@ -283,8 +283,10 @@ export function composerRapportJuge(fiche: Fiche360Copropriete, referenceIso: st
       li: `${dateIsoVersFr(evenement.date)} · ${evenement.libelle}`,
     }),
   )
+  // Phrase commune à tous les régimes, donc sans « au barème » : l'arrêté du 8 octobre 2015 ne vaut que pour l'art. 29-1 et
+  // le mandataire ad hoc (texte-remuneration-mandat.ts).
   lignes.push(
-    'Non couvert par ce rapport, faute de données enregistrées : comptes bancaires et rapprochements, procédures en cours, sinistres, honoraires et frais (rémunération au barème à établir séparément).',
+    'Non couvert par ce rapport, faute de données enregistrées : comptes bancaires et rapprochements, procédures en cours, sinistres, honoraires et frais (rémunération à établir séparément).',
   )
   return lignes
 }

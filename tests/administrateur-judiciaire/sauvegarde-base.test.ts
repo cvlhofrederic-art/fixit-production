@@ -273,6 +273,7 @@ describe('types présents dans les tables', () => {
     await seed.ajouterCompteBancaireDemo()
     await seed.mettreAJourMandatsDemo()
     await seed.mettreAJourProrogationDemo()
+    await seed.mettreAJourHonorairesDemo()
     const tables = await contenu(page.ajDb)
     expect(await total(page.ajDb)).toBeGreaterThan(100)
     const texte = page.serialiserTables(tables)

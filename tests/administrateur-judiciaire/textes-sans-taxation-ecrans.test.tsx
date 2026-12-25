@@ -24,7 +24,9 @@ import {
 } from '@/components/administrateur-judiciaire/modules/pilotage/JournalActiviteModule'
 import { ToastContext } from '@/components/administrateur-judiciaire/ui/toast'
 import { ajDb } from '@/lib/administrateur-judiciaire/db/schema'
+import { ACTEUR_MISE_A_JOUR_HONORAIRES_DEMO, mettreAJourHonorairesDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
 import { comprendreDemandeFixy } from '@/lib/administrateur-judiciaire/domain/fixy/intentions'
+import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
 import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
 import { monterShellJudiciaire, preparerShellJudiciaire } from '../helpers/shell-judiciaire'
 
@@ -45,8 +47,14 @@ vi.mock('next/dynamic', () => ({
 
 preparerShellJudiciaire()
 
-/** « taxation », « taxer », « taxé(e)(s) » ; ni « taxe » (impôt, « ordonnance de taxe »), ni « hors taxes ». */
-const MOT_TAXATION = /tax(?:ation|er\b|[ée]e?s?\s(?:par|au|à))|honoraires taxés/i
+/** « taxation », « taxer », « taxé(e)(s) », quel que soit le mot suivant ; ni « taxe(s) » (impôt, « ordonnance de taxe »), ni « taxable ». */
+const MOT_TAXATION = /taxation|tax(?:er|ée?s?)(?!\p{L})/iu
+
+/** Notification n03 des Tilleuls (art. 29-1) : en cours de mission, le président fixe un acompte (D. 1967 art. 61-1-5, II). */
+const NOTIFICATION_ACOMPTE = {
+  titre: 'Acompte 2025 fixé',
+  description: 'Les Tilleuls · 14\u00A0400\u00A0€ fixés par le président du tribunal',
+}
 
 const texteEcran = (): string => (document.body.textContent ?? '').replace(/\s+/g, ' ')
 
@@ -56,6 +64,19 @@ async function rendre(element: ReactElement, code: string | null = null): Promis
     render(<ToastContext.Provider value={{ push: vi.fn(), dismiss: vi.fn() }}>{element}</ToastContext.Provider>)
   })
 }
+
+describe('Motif des essais', () => {
+  it.each(['Taxation', 'Total à taxer (TTC)', 'perçu au-delà du taxé (2 500,00 € HT)', 'Montant taxé : 14 400 €', 'frais taxés', 'Rémunération taxée.', 'Taxés le 05/03', 'sommes taxées', 'ÉTAT TAXÉ'])(
+    'reconnaît « %s »',
+    (texte) => {
+      expect(texte).toMatch(MOT_TAXATION)
+    },
+  )
+
+  it.each(['Ordonnance de taxe', 'Déclaration de taxe', 'hors taxes', 'taxe sur les salaires', 'prix taxable'])('laisse « %s »', (texte) => {
+    expect(texte).not.toMatch(MOT_TAXATION)
+  })
+})
 
 describe('Données de démonstration', () => {
   it('automatisation a7 : nom et type', () => {
@@ -82,14 +103,11 @@ describe('Données de démonstration', () => {
   })
 
   it('notification n03 : titre et description, aussi dans une démonstration neuve', async () => {
-    const titre = 'Honoraires fixés'
-    const description =
-      'Les Tilleuls · état de frais 2025 : rémunération fixée par le président du tribunal (14\u00A0400\u00A0€)'
     expect(DEMO_NOTIFICATIONS.find((notification) => notification.id === 'n03')).toMatchObject({
-      title: titre,
-      desc: description,
+      title: NOTIFICATION_ACOMPTE.titre,
+      desc: NOTIFICATION_ACOMPTE.description,
     })
-    expect(await ajDb.notifications.get('n03')).toMatchObject({ titre, description })
+    expect(await ajDb.notifications.get('n03')).toMatchObject(NOTIFICATION_ACOMPTE)
   })
 
   it('planning, vendredi à 15:00', () => {
@@ -197,11 +215,15 @@ describe('Écrans', () => {
     expect(texteEcran()).not.toMatch(MOT_TAXATION)
   })
 
-  it('Dossier du juge : pastille du point ouvert', async () => {
-    await rendre(<DossierJugeModule />, 'TL')
-    expect(await screen.findByText('Rémunération au barème : point ouvert')).toBeTruthy()
-    expect(texteEcran()).not.toMatch(MOT_TAXATION)
-  })
+  it.each(DEMO_COPROPRIETES.map((copro) => [copro.code, copro.fondement]))(
+    'Dossier du juge (%s, %s) : pastille du point ouvert, sans barème affirmé',
+    async (code) => {
+      await rendre(<DossierJugeModule />, code)
+      expect(await screen.findByText('Rémunération : point ouvert')).toBeTruthy()
+      expect(texteEcran()).not.toMatch(/barème/i)
+      expect(texteEcran()).not.toMatch(MOT_TAXATION)
+    },
+  )
 
   it.each(DEMO_COPROPRIETES.map((copro) => [copro.code]))('Dossier juridictionnel (%s)', async (code) => {
     await rendre(<DossierJuridictionnelModule />, code)
@@ -227,8 +249,51 @@ describe('Écrans', () => {
       fireEvent.click(document.querySelector('button[aria-label^="Voir les notifications"]') as HTMLButtonElement)
     })
     const panneau = document.querySelector('.notifs-panel')
-    expect(panneau?.textContent).toContain('Honoraires fixés')
-    expect(panneau?.textContent).toContain('rémunération fixée par le président du tribunal')
+    expect(panneau?.textContent).toContain(NOTIFICATION_ACOMPTE.titre)
+    expect(panneau?.textContent).toContain(NOTIFICATION_ACOMPTE.description)
     expect(panneau?.textContent).not.toMatch(MOT_TAXATION)
+  })
+})
+
+// La cloche lit le jeu de démonstration, mais l'assistant reçoit la notification enregistrée (contexte-agent.ts).
+describe('Démonstration déjà ouverte : notification n03', () => {
+  const ANCIENNE = {
+    titre: 'Honoraires taxés',
+    description: 'Les Tilleuls · état de frais 2025 taxé par le juge (14\u00A0400\u00A0€)',
+  }
+  const journal = async () => (await ajDb.activityLog.toArray()).filter((ligne) => ligne.entiteId === 'n03')
+
+  it('reçoit les nouveaux textes une seule fois, le reste ne bouge pas, une trace', async () => {
+    await ajDb.notifications.update('n03', ANCIENNE)
+    const avant = await ajDb.notifications.get('n03')
+    const deja = (await journal()).length
+    await mettreAJourHonorairesDemo()
+    await mettreAJourHonorairesDemo()
+    const apres = await ajDb.notifications.get('n03')
+    expect(apres).toEqual({
+      ...avant,
+      ...NOTIFICATION_ACOMPTE,
+      updatedAt: apres?.updatedAt,
+      updatedBy: ACTEUR_MISE_A_JOUR_HONORAIRES_DEMO,
+    })
+    const traces = await journal()
+    expect(traces).toHaveLength(deja + 1)
+    expect(traces.filter((ligne) => ligne.qui === ACTEUR_MISE_A_JOUR_HONORAIRES_DEMO && ligne.action === 'update')).toHaveLength(1)
+  })
+
+  it.each([
+    ['titre', { ...ANCIENNE, titre: 'Honoraires à relire' }],
+    ['description', { ...ANCIENNE, description: 'Les Tilleuls · relu par la comptable' }],
+  ])('%s changé par l’utilisateur : laissée telle quelle', async (_champ, modifiee) => {
+    await ajDb.notifications.update('n03', modifiee)
+    await mettreAJourHonorairesDemo()
+    expect(await ajDb.notifications.get('n03')).toMatchObject(modifiee)
+  })
+
+  it('en mode données réelles : rien n’est touché', async () => {
+    await ajDb.notifications.update('n03', ANCIENNE)
+    localStorage.setItem(CLE_STOCKAGE_MODE, 'reel')
+    await mettreAJourHonorairesDemo()
+    expect(await ajDb.notifications.get('n03')).toMatchObject(ANCIENNE)
   })
 })
