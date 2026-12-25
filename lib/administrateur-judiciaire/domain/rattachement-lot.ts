@@ -62,19 +62,19 @@ export interface PlanRattachement {
 
 /** Refus tant qu'une ancienne fiche du lot n'est pas reprise (la reprise créerait un second compte pour ce lot). */
 export const MESSAGE_FICHE_NON_REPRISE =
-  'Une ancienne fiche de ce lot n’est pas encore reprise : reprendre les fiches d’abord (la reprise créerait un second compte pour ce lot).'
+  'Une ancienne fiche de ce lot n’est pas encore reprise\u00A0: reprendre les fiches d’abord (la reprise créerait un second compte pour ce lot).'
 
 /** Refus d'un lot qui a déjà un copropriétaire à la date d'entrée. */
 export const MESSAGE_LOT_DEJA_TENU =
-  'Ce lot a déjà un copropriétaire en place à cette date : indivision, démembrement et vente ne se saisissent pas encore ici.'
+  'Ce lot a déjà un copropriétaire en place à cette date\u00A0: indivision, démembrement et vente ne se saisissent pas encore ici.'
 
 /** Refus d'une date d'entrée postérieure au jour, que la fenêtre dit dès la saisie ; null : pas de refus à ce titre. */
 export const refusDateAVenir = (dateEntree: string, aujourdhui: string): string | null =>
   dateEntree > aujourdhui
-    ? `Date d’entrée postérieure à ce jour (${dateIsoVersFr(aujourdhui)}) : un copropriétaire à venir ne se rattache pas encore ici. Vérifier la date saisie.`
+    ? `Date d’entrée postérieure à ce jour (${dateIsoVersFr(aujourdhui)})\u00A0: un copropriétaire à venir ne se rattache pas encore ici. Vérifier la date saisie.`
     : null
 
-const SERIE_ILLISIBLE = 'Série illisible sur un compte copropriétaire du syndicat : à corriger avant de rattacher un copropriétaire.'
+const SERIE_ILLISIBLE = 'Série illisible sur un compte copropriétaire du syndicat\u00A0: à corriger avant de rattacher un copropriétaire.'
 const SERIE_EPUISEE = 'Plus de numéro de série libre pour un compte de ce syndicat.'
 
 /** Position de copropriété pas encore sortie à la date (en place, ou à venir). */
@@ -124,7 +124,7 @@ export function planifierRattachement(entree: EntreeRattachement): PlanRattachem
     .sort((a, b) => b.exigibilite.localeCompare(a.exigibilite))
   if (ecrites.length > 0)
     throw new Error(
-      `Un appel déjà écrit, exigible le ${dateIsoVersFr(ecrites[0].exigibilite)}, porte sur ce lot : une entrée à cette date ou avant changerait sa répartition. Choisir une date d’entrée postérieure.`,
+      `Un appel déjà écrit, exigible le ${dateIsoVersFr(ecrites[0].exigibilite)}, porte sur ce lot\u00A0: une entrée à cette date ou avant changerait sa répartition. Choisir une date d’entrée postérieure.`,
     )
   const existant = compteDejaTenu(identite.id, lot.id, entree.positions, entree.comptes)
   const compte = existant

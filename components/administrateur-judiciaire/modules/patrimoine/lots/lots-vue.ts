@@ -198,14 +198,14 @@ function alerteEcartsCleGenerale(d: DonneesLots): AlerteLots | null {
   const phrases = ecarts.map((e) => {
     if (e.numero === null) return `Un lot de la clé (${formatNombre(e.dansLaCle ?? 0)} tantièmes) n’est plus dans la liste.`
     const lot = libelleLot(e.numero.trim())
-    if (e.dansLaCle === null) return `${lot} : absent de la clé.`
-    return `${lot} : ${e.quotePart === null ? 'sans quote-part' : formatNombre(e.quotePart)} sur le lot, ${formatNombre(e.dansLaCle)} dans la clé.`
+    if (e.dansLaCle === null) return `${lot}\u00A0: absent de la clé.`
+    return `${lot}\u00A0: ${e.quotePart === null ? 'sans quote-part' : formatNombre(e.quotePart)} sur le lot, ${formatNombre(e.dansLaCle)} dans la clé.`
   })
   return {
     cle: 'ecart_cle_generale',
     kind: 'warn',
     titre: `${pluriel(ecarts.length, 'écart')} entre la quote-part des parties communes et la clé ${CODE_CLE_GENERALE}`,
-    detail: `${phrases.join(' ')} La clé ${CODE_CLE_GENERALE} n’est pas modifiée : les deux valeurs ont chacune leur source.`,
+    detail: `${phrases.join(' ')} La clé ${CODE_CLE_GENERALE} n’est pas modifiée\u00A0: les deux valeurs ont chacune leur source.`,
   }
 }
 
@@ -214,11 +214,11 @@ function alerteSansCoproprietaire(d: DonneesLots, date: string): AlerteLots | nu
   if (sans.length === 0) return null
   const un = sans.length === 1
   const blocage = un ? 'Il bloquera l’appel des clés qui le contiennent.' : 'Ils bloqueront l’appel des clés qui les contiennent.'
-  const reprise = d.fichesAReprendre > 0 ? ' Des fiches restent à reprendre : la reprise peut leur donner un copropriétaire.' : ''
+  const reprise = d.fichesAReprendre > 0 ? ' Des fiches restent à reprendre\u00A0: la reprise peut leur donner un copropriétaire.' : ''
   return {
     cle: 'sans_coproprietaire',
     kind: 'rust',
-    titre: `${pluriel(sans.length, 'lot')} sans copropriétaire en place : ${sans.map((l) => lotDansUnePhrase(l.numero.trim())).join(', ')}.`,
+    titre: `${pluriel(sans.length, 'lot')} sans copropriétaire en place\u00A0: ${sans.map((l) => lotDansUnePhrase(l.numero.trim())).join(', ')}.`,
     detail: `${blocage}${reprise}`,
   }
 }
@@ -242,7 +242,7 @@ export function alertesLots(d: DonneesLots, lotsSaisisSurLaFiche: number, date: 
     })
   for (const a of controlerQuotesPartsLots(d.lots)) {
     if (a.code === 'sans_quote_part')
-      alertes.push({ cle: a.code, kind: 'warn', titre: `${a.lots.length > 1 ? 'Lots' : 'Lot'} sans quote-part des parties communes : ${nommer(d.lots, a.lots)}.` })
+      alertes.push({ cle: a.code, kind: 'warn', titre: `${a.lots.length > 1 ? 'Lots' : 'Lot'} sans quote-part des parties communes\u00A0: ${nommer(d.lots, a.lots)}.` })
     if (a.code === 'bases_differentes')
       alertes.push({
         cle: a.code,
@@ -253,7 +253,7 @@ export function alertesLots(d: DonneesLots, lotsSaisisSurLaFiche: number, date: 
       alertes.push({
         cle: a.code,
         kind: 'warn',
-        titre: `Les quotes-parts des parties communes totalisent ${formatNombre(a.total ?? 0)}/${formatNombre(a.bases?.[0] ?? 0)} : lot manquant ou quote-part à corriger.`,
+        titre: `Les quotes-parts des parties communes totalisent ${formatNombre(a.total ?? 0)}/${formatNombre(a.bases?.[0] ?? 0)}\u00A0: lot manquant ou quote-part à corriger.`,
       })
     if (a.code === 'numero_en_double') alertes.push({ cle: a.code, kind: 'warn', titre: `Numéros de lot en double\u00A0: ${nommerDoubles(d.lots, a.lots)}.` })
   }
@@ -265,8 +265,8 @@ export function alertesLots(d: DonneesLots, lotsSaisisSurLaFiche: number, date: 
       alertes.push({
         cle: `base_declaree_${cle.code}`,
         kind: 'warn',
-        titre: `Clé ${cle.code} : ses lots totalisent ${formatNombre(ecart.total)} tantièmes, pour une base déclarée de ${formatNombre(ecart.base)}.`,
-        detail: 'Un appel sur cette clé est refusé tant que l’écart n’est pas levé : corriger la clé ou sa base déclarée.',
+        titre: `Clé ${cle.code}\u00A0: ses lots totalisent ${formatNombre(ecart.total)} tantièmes, pour une base déclarée de ${formatNombre(ecart.base)}.`,
+        detail: 'Un appel sur cette clé est refusé tant que l’écart n’est pas levé\u00A0: corriger la clé ou sa base déclarée.',
       })
   }
   const sans = alerteSansCoproprietaire(d, date)

@@ -39,7 +39,7 @@ export function OngletCles({ lignes, onSaisir, onCorriger }: Readonly<OngletCles
         <EmptyState
           icon="key"
           title="Aucune clé de répartition"
-          desc="« Saisir une clé » crée la clé générale 001 ou une clé de charges spéciales ; le premier appel de fonds crée aussi la clé 001 depuis les quotes-parts des lots."
+          desc={'«\u00A0Saisir une clé\u00A0» crée la clé générale 001 ou une clé de charges spéciales\u00A0; le premier appel de fonds crée aussi la clé 001 depuis les quotes-parts des lots.'}
         />
       ) : (
         <DataTable<LigneCle>

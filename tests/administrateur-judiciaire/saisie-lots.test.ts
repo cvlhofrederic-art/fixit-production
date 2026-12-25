@@ -64,7 +64,7 @@ describe('validerLot', () => {
   })
 
   it('refuse un numéro déjà pris, après normalisation', () => {
-    expect(() => validerLot({ ...SAISIE, numero: 'a1' }, ['A1'])).toThrow('Le lot « a1 » existe déjà dans ce syndicat')
+    expect(() => validerLot({ ...SAISIE, numero: 'a1' }, ['A1'])).toThrow('Le lot «\u00A0a1\u00A0» existe déjà dans ce syndicat')
     expect(() => validerLot({ ...SAISIE, numero: 'Lot 12' }, ['LOT 12'])).toThrow('existe déjà dans ce syndicat')
   })
 
@@ -80,11 +80,11 @@ describe('validerLot', () => {
   })
 
   it('refuse une nature hors du référentiel', () => {
-    expect(() => validerLot({ ...SAISIE, type: 'Donjon' as never }, [])).toThrow('Nature de lot inconnue : « Donjon ».')
+    expect(() => validerLot({ ...SAISIE, type: 'Donjon' as never }, [])).toThrow('Nature de lot inconnue\u00A0: «\u00A0Donjon\u00A0».')
   })
 
   it('refuse un usage hors de la liste', () => {
-    expect(() => validerLot({ ...SAISIE, usageEtatDescriptif: 'agricole' as never }, [])).toThrow('Usage inconnu : « agricole ».')
+    expect(() => validerLot({ ...SAISIE, usageEtatDescriptif: 'agricole' as never }, [])).toThrow('Usage inconnu\u00A0: «\u00A0agricole\u00A0».')
   })
 })
 

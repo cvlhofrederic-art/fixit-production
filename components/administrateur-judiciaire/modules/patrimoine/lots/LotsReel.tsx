@@ -130,14 +130,14 @@ function LotsDuSyndicat({ copro }: Readonly<{ copro: CoproprieteVue }>) {
     fermerSiReussi(
       lancer('Lot non enregistré', async () => {
         const lot = await enregistrerLot(copro.id, saisie, { id })
-        return { title: 'Lot enregistré', desc: `${libelleLot(lot.numero)} : ${formatTantiemes(lot.tantiemes)}.` }
+        return { title: 'Lot enregistré', desc: `${libelleLot(lot.numero)}\u00A0: ${formatTantiemes(lot.tantiemes)}.` }
       }),
     )
   const enregistrerLaCle = (id: string | null, saisie: SaisieCle) =>
     fermerSiReussi(
       lancer('Clé non enregistrée', async () => {
         const cle = await enregistrerCle(copro.id, saisie, { id })
-        return { title: 'Clé enregistrée', desc: `Clé ${cle.code} « ${cle.libelle} » : ${pluriel(cle.lots.length, 'lot')}, ${formatNombre(cle.totalTantiemes)} tantièmes.` }
+        return { title: 'Clé enregistrée', desc: `Clé ${cle.code} «\u00A0${cle.libelle}\u00A0»\u00A0: ${pluriel(cle.lots.length, 'lot')}, ${formatNombre(cle.totalTantiemes)} tantièmes.` }
       }),
     )
   const rattacher = async (numero: string, saisie: SaisieRattachement, nom: string) => {
@@ -146,7 +146,7 @@ function LotsDuSyndicat({ copro }: Readonly<{ copro: CoproprieteVue }>) {
         const { compte, compteCree } = await rattacherCoproprietaire(copro.id, saisie, { aujourdhui: AUJOURDHUI_ISO })
         return {
           title: 'Copropriétaire rattaché',
-          desc: `${nom}, ${lotDansUnePhrase(numero.trim())}, à compter du ${dateIsoVersFr(saisie.dateEntree)} ; compte ${compte.serie} ${compteCree ? 'créé' : 'repris'}.`,
+          desc: `${nom}, ${lotDansUnePhrase(numero.trim())}, à compter du ${dateIsoVersFr(saisie.dateEntree)}\u00A0; compte ${compte.serie} ${compteCree ? 'créé' : 'repris'}.`,
         }
       }),
     )
@@ -170,7 +170,7 @@ function LotsDuSyndicat({ copro }: Readonly<{ copro: CoproprieteVue }>) {
       )}
       {lus.erreur && (
         <Panel title="Lots" icon="building">
-          <p className="muted" style={{ margin: 0, fontSize: 13 }}>{`Données illisibles : ${lus.erreur}`}</p>
+          <p className="muted" style={{ margin: 0, fontSize: 13 }}>{`Données illisibles\u00A0: ${lus.erreur}`}</p>
         </Panel>
       )}
       {donnees && lues && (
@@ -199,7 +199,7 @@ function LotsDuSyndicat({ copro }: Readonly<{ copro: CoproprieteVue }>) {
               <EmptyState
                 icon="building"
                 title="Aucun lot enregistré"
-                desc="L’import de la liste des copropriétaires, à l’écran « Reprise judiciaire », crée les lots ; un lot se saisit aussi ici."
+                desc={'L’import de la liste des copropriétaires, à l’écran «\u00A0Reprise judiciaire\u00A0», crée les lots\u00A0; un lot se saisit aussi ici.'}
                 action={
                   <span style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
                     <button type="button" className="btn ghost" onClick={() => naviguerVers('reprise')}>

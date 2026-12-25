@@ -374,7 +374,7 @@ export function ecrireAppelDeFonds(
     })
     // Après les anomalies de l'avis (traitementAppelDeFonds les refuse d'abord, message inchangé).
     const anomaliesDesCles = anomaliesClesDeLAppel({ aAppeler, cles, lots, echeances })
-    if (anomaliesDesCles.length > 0) throw new Error(`Appel non écrit : ${anomaliesDesCles.join(' ')}`)
+    if (anomaliesDesCles.length > 0) throw new Error(`Appel non écrit\u00A0: ${anomaliesDesCles.join(' ')}`)
     const apres = marquerAppelees(echeances, traitement, avis, { exercices })
     const piece = await enregistrerPieceTraitement({ traitement, coproprieteId, mandatId }, { actor })
     const appelees = await ecrireEcheancesModifiees(echeances, apres, actor)

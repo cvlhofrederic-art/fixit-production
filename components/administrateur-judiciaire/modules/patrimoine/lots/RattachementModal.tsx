@@ -119,7 +119,7 @@ export function RattachementModal({ coproprieteId, lot, onClose, onErreur, onRat
         )}
         {identites?.length === 0 && (
           <Alert kind="info" icon="info" title="Aucune personne enregistrée">
-            Importer la liste des copropriétaires à l’écran « Reprise judiciaire », puis « Reprendre les fiches » : les personnes sont alors enregistrées.
+            {'Importer la liste des copropriétaires à l’écran «\u00A0Reprise judiciaire\u00A0», puis «\u00A0Reprendre les fiches\u00A0»\u00A0: les personnes sont alors enregistrées.'}
           </Alert>
         )}
         {identites !== null && identites.length > 0 && (
@@ -153,11 +153,11 @@ export function RattachementModal({ coproprieteId, lot, onClose, onErreur, onRat
               La personne devient seule copropriétaire du lot (part 1/1). Indivision, démembrement et vente ne se saisissent pas ici.
             </p>
             <p className="muted" style={{ fontSize: 13, margin: '8px 0 0' }}>
-              Un rattachement ne se corrige ni ne s’annule encore à l’écran : vérifier la personne et la date avant d’enregistrer.
+              {'Un rattachement ne se corrige ni ne s’annule encore à l’écran\u00A0: vérifier la personne et la date avant d’enregistrer.'}
             </p>
             {annonceCourante?.refus && <Alert kind="rust" icon="alert" title={annonceCourante.refus} />}
             {compteAnnonce?.existant && (
-              <Alert kind="info" icon="info" title={`Cette personne tient déjà le compte ${compteAnnonce.existant.serie} dans ce syndicat : la position prend ce compte.`} />
+              <Alert kind="info" icon="info" title={`Cette personne tient déjà le compte ${compteAnnonce.existant.serie} dans ce syndicat\u00A0: la position prend ce compte.`} />
             )}
             {compteAnnonce && !compteAnnonce.existant && (
               <Alert kind="info" icon="info" title={`Un compte copropriétaire sera créé dans ce syndicat, série ${compteAnnonce.serie ?? ''}.`} />

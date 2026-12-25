@@ -130,7 +130,7 @@ describe('planifierRattachement', () => {
     })
 
     it('date d’entrée postérieure au jour de la saisie : refusée (le lot resterait « sans copropriétaire » sans pouvoir être rattaché)', () => {
-      const message = 'Date d’entrée postérieure à ce jour (19/12/2026) : un copropriétaire à venir ne se rattache pas encore ici. Vérifier la date saisie.'
+      const message = 'Date d’entrée postérieure à ce jour (19/12/2026)\u00A0: un copropriétaire à venir ne se rattache pas encore ici. Vérifier la date saisie.'
       expect(() => planifierRattachement(entree({ aujourdhui: '2026-12-19', dateEntree: '2062-12-19' }))).toThrow(message)
       expect(() => planifierRattachement(entree({ aujourdhui: '2026-12-19', dateEntree: '2026-12-20' }))).toThrow(message)
       // Même texte pour la fenêtre, qui le dit dès la saisie (décision du 22/12/2026) ; rien pour ce jour, avant, ou sans date.
