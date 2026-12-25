@@ -18,8 +18,8 @@ import { metierDe } from '../commun/metiers'
 import { usePatienceEpuisee } from '../commun/useFacturation'
 import { useObras } from '../commun/useObras'
 import ListeDesRetenues from './ListeDesRetenues'
-import { STATUTS, type LigneRetenue } from './lignes'
-import NouvelleRetenue from './NouvelleRetenue'
+import { repereDe, STATUTS, type LigneRetenue } from './lignes'
+import NouvelleRetenue, { SAISIE_VIDE } from './NouvelleRetenue'
 
 /** Écran Retenues de garantie du design final : l'argent retenu sur chaque chantier, et quand il se libère. */
 export default function RetenuesFinal({ artisan, droits, rubrique, aller }: Readonly<EntreeEcran>) {
@@ -28,6 +28,7 @@ export default function RetenuesFinal({ artisan, droits, rubrique, aller }: Read
   const { retenues, enLecture, lue, creer, demanderLiberation, liberer } = useRetenues({ userId: artisan.id, authUserId: artisan.user_id })
   const patienceEpuisee = usePatienceEpuisee()
   const [creation, setCreation] = useState(false)
+  const [saisie, setSaisie] = useState(SAISIE_VIDE)
 
   const jour = jourLocal(new Date())
   const { obras, numeros } = chantiers
@@ -60,7 +61,7 @@ export default function RetenuesFinal({ artisan, droits, rubrique, aller }: Read
           {!estManque(lignes) && <Graphiques lignes={lignes} isPt={isPt} />}
         </>
       ) : <EnLecture />}
-      {creation && <NouvelleRetenue chantiers={chantiers} creer={creer} fermer={() => setCreation(false)} />}
+      {creation && <NouvelleRetenue chantiers={chantiers} saisie={saisie} setSaisie={setSaisie} creer={creer} fermer={() => setCreation(false)} />}
     </EcranFinal>
   )
 }
@@ -172,12 +173,14 @@ function Graphiques({ lignes, isPt }: Readonly<{ lignes: readonly LigneRetenue[]
       <CarteBarres
         titre={isPt ? 'Calendário das libertações' : 'Calendrier des libérations'} surCent
         sousTitre={`${isPt ? 'Um ano após o fim dos trabalhos' : 'Un an après la fin des travaux'}${alerte || ''}`}
-        barres={attendues.map(({ id, chantier, numero, joursRestants, montantRetenu, liberation }) => {
+        barres={attendues.map((ligne) => {
+          const { id, chantier, joursRestants, montantRetenu, liberation } = ligne
           const { icone, teinte } = metierDe(chantier)
+          const repere = repereDe(ligne)
           const dans = isPt ? 'daqui a' : 'dans'
           return {
             cle: id, icone, teinte, libelle: nomCourt(chantier), valeur: Math.max(0, Math.min(100, ((365 - joursRestants) / 365) * 100)),
-            precision: <>{numero}{numero && POINT}{joursRestants > 0 && `${dans} `}{delai(joursRestants, isPt)}{POINT}{euros(montantRetenu)}</>,
+            precision: <>{repere}{repere && POINT}{joursRestants > 0 && `${dans} `}{delai(joursRestants, isPt)}{POINT}{euros(montantRetenu)}</>,
             texte: jourMoisAnnee(dateDeCle(liberation)),
           }
         })}

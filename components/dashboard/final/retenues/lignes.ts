@@ -8,6 +8,9 @@ export interface LigneRetenue extends RetenueDatee {
   numero?: string
 }
 
+/** Ce qui distingue deux chantiers aux mêmes travaux : leur numéro ou, sans lui, le lieu qui suit les travaux dans leur nom. */
+export const repereDe = ({ chantier, numero }: LigneRetenue): string => numero ?? chantier.split(' · ').slice(1).join(' · ')
+
 interface NomDuStatut {
   pt: string
   fr: string

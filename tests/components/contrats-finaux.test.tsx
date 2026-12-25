@@ -18,7 +18,7 @@ vi.mock('@/lib/pdf/contrat-generator', () => ({ generateContratPdf: vi.fn() }))
 import ContratsFinal from '@/components/dashboard/final/contrats/ContratsFinal'
 import { LanguageProvider } from '@/lib/i18n/context'
 import { generateContratPdf } from '@/lib/pdf/contrat-generator'
-import { bulles, ferme, indicateurs, lignesDuTableau, poserLesMiniGraphiques, toutOuvrir } from '../helpers/ecran-final'
+import { bulles, ferme, indicateurs, lignesDuTableau, poserLesMiniGraphiques, propre, toutOuvrir } from '../helpers/ecran-final'
 import { remplirLeStockage } from '../helpers/stockage-navigateur-plein'
 
 type Props = Parameters<typeof ContratsFinal>[0]
@@ -152,12 +152,12 @@ describe('ce que montre l’écran', () => {
     etat.sousTraitances = []
     ranger(
       contrat('000003', '', { client: '', type: 'Subempreitada', dateDebut: '', statut: 'Suspenso' }),
-      contrat('000002', '', { type: 'Entretien', statut: 'Résilié', periodicite: 'Semestral' }), contrat('000001', '', { statut: 'Em renovação' }),
+      contrat('000002', '', { type: 'Entretien', statut: 'Résilié', periodicite: 'Semestral' }), contrat('000001', '', { statut: 'Em renovação', montant: 'a definir' }),
     )
     const { container } = ouvrir()
     expect(ligne('000003')).toEqual(['CTR-000003Contrato de subempreitada', 'Subempreitada', '—Sociedade Exemplo', '1 200 €anual', '—sem data de fim', 'Suspenso', 'PDF'])
     expect(ligne('000002')).toEqual(['CTR-000002Contrato', 'Entretien', 'Cliente ASociedade Exemplo', '1 200 €Semestral', '01/04/2026sem data de fim', 'Résilié', 'PDF'])
-    expect(ligne('000001')[5]).toBe('Em renovação')
+    expect(ligne('000001').slice(3)).toEqual(['—', '01/04/2026sem data de fim', 'Em renovação', 'PDF'])
     expect([...container.querySelectorAll('.tcard .st')].map((statut) => statut.className.split(' ').find((c) => c !== 'st'))).toEqual(['warn', 'mute', 'warn'])
     poserLesMiniGraphiques()
     expect(bulles(container.querySelector('.kpi')!)).toEqual([['c-a', 'Cliente A · Em renovação'], ['c-a', 'Contrato de subempreitada · Suspenso'], ['c-n', 'Cliente A · Résilié']])
@@ -345,6 +345,7 @@ describe('selon les droits du compte et pendant la lecture', () => {
       'Contrats actifs — Non chargé', 'Par type — Non chargé', 'En révision — Non chargé', 'Prochaine échéance 10/02 Manutenção dos telhados',
     ])
     expect(container.querySelector('.tcard')).toHaveTextContent('Sous-traitances non chargées')
+    expect([...container.querySelectorAll('.chip')].map((filtre) => propre(filtre.textContent))).toEqual(['Tous', 'Sous-traitance'])
   })
 
   it('sans aucun contrat non plus, le tableau ne dit pas qu’il est vide', () => {

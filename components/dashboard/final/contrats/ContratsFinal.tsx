@@ -24,7 +24,7 @@ const AUCUNE: readonly SousTraitance[] = []
 /** Écran Contrats du design final : les contrats enregistrés ici, avec ceux du module Sous-traitance, qui ne se modifient que là-bas. */
 export default function ContratsFinal({ artisan, droits, rubrique, aller }: Readonly<EntreeEcran>) {
   const isPt = useLocale() === 'pt'
-  const { contrats, pdfEnCours, telechargerPdf, ...creation } = useContrats({ artisan, relireAvantEcriture: true })
+  const { contrats, pdfEnCours, telechargerPdf, ...creation } = useContrats({ artisan, relire: true })
   const lecture = useBTPData<SousTraitance>({ table: 'dc4', artisanId: artisan.id, userId: artisan.user_id || artisan.id, orgRole: 'pro_societe', autoImport: false })
   const patienceEpuisee = usePatienceEpuisee()
   const [filtre, setFiltre] = useState<'tous' | 'sousTraitance'>('tous')
@@ -37,6 +37,9 @@ export default function ContratsFinal({ artisan, droits, rubrique, aller }: Read
     [contrats, sousTraitances, aujourdhui, isPt],
   )
   const enSousTraitance = lignes.filter(({ cleType }) => cleType === 'sousTraitanceFilter')
+  // Tant que les sous-traitances ne sont pas lues, un nombre à côté d'un filtre serait faux, zéro compris.
+  const incomplete = sousTraitances === 'non lue'
+  const combien = (filtrees: readonly LigneContrat[]) => (incomplete ? undefined : filtrees.length)
 
   const modifiable = droits.modifie('contrats')
   const pret = patienceEpuisee || sousTraitances === 'ferme' || !lecture.loading
@@ -57,13 +60,13 @@ export default function ContratsFinal({ artisan, droits, rubrique, aller }: Read
             <Filtres
               libelle={isPt ? 'Filtrar contratos' : 'Filtrer les contrats'} actif={filtre} onChoisir={setFiltre}
               choix={[
-                { id: 'tous', libelle: isPt ? 'Todos' : 'Tous', nombre: lignes.length },
-                { id: 'sousTraitance', libelle: TYPES.sousTraitanceFilter[isPt ? 'pt' : 'fr'], nombre: enSousTraitance.length },
+                { id: 'tous', libelle: isPt ? 'Todos' : 'Tous', nombre: combien(lignes) },
+                { id: 'sousTraitance', libelle: TYPES.sousTraitanceFilter[isPt ? 'pt' : 'fr'], nombre: combien(enSousTraitance) },
               ]}
             />
           </BarreOutils>
           <ListeDesContrats
-            lignes={filtre === 'tous' ? lignes : enSousTraitance} filtre={filtre} incomplete={sousTraitances === 'non lue'} aller={aller}
+            lignes={filtre === 'tous' ? lignes : enSousTraitance} filtre={filtre} incomplete={incomplete} aller={aller}
             societe={artisan.company_name || (isPt ? 'Empresa' : 'Entreprise')} pdfEnCours={pdfEnCours} telechargerPdf={telechargerPdf}
           />
         </>

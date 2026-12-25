@@ -11,7 +11,7 @@ import { ABSENT, euros, INSECABLE, jourMoisAnnee, nomCourt } from '../commun/for
 import { estManque, phraseDuManque, type Manque } from '../commun/manque'
 import { metierDe } from '../commun/metiers'
 import { TableauAdaptatif, type Colonne } from '../commun/TableauAdaptatif'
-import { STATUTS, type LigneRetenue } from './lignes'
+import { repereDe, STATUTS, type LigneRetenue } from './lignes'
 
 const jour = (cle: string | undefined): string => (cle ? jourMoisAnnee(dateDeCle(cle)) : ABSENT)
 
@@ -48,14 +48,15 @@ export default function ListeDesRetenues({ retenues, demanderLiberation, liberer
     if (retenue.statut === 'libérée') return null
     const { pt, fr, classe } = GESTES[retenue.statut]
     const texte = isPt ? pt : fr
-    return <button type="button" className={classe} aria-label={`${texte} · ${nomCourt(retenue.chantier)}`} onClick={() => void avancer(retenue)}>{texte}</button>
+    const nom = retenue.numero ? nomCourt(retenue.chantier) : retenue.chantier
+    return <button type="button" className={classe} aria-label={`${texte} · ${nom}`} onClick={() => void avancer(retenue)}>{texte}</button>
   }
 
   const colonnes: readonly Colonne<LigneRetenue>[] = [
     {
       id: 'chantier', titre: isPt ? 'Obra' : 'Chantier', telephone: ['titre'],
-      cellule: ({ chantier, numero }, rangees) => (
-        <span className="c-ic"><Tuile {...metierDe(chantier)} /><CelluleChantier nom={chantier} precisions={[numero]} rangees={rangees} /></span>
+      cellule: (retenue, rangees) => (
+        <span className="c-ic"><Tuile {...metierDe(retenue.chantier)} /><CelluleChantier nom={retenue.chantier} precisions={[repereDe(retenue)]} rangees={rangees} /></span>
       ),
     },
     { id: 'client', titre: isPt ? 'Cliente' : 'Client', cellule: ({ client }) => client || ABSENT, etroit: { etape: 1, sous: 'chantier' }, telephone: ['moitie', 5] },

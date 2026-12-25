@@ -1,6 +1,5 @@
 'use client'
 
-import { useState } from 'react'
 import { CalendarClock, Euro, Percent, ReceiptText, User } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Retenues } from '@/hooks/dashboard/useRetenues'
@@ -12,27 +11,33 @@ import { Fenetre } from '../commun/Fenetre'
 import { euros, INSECABLE } from '../commun/formats'
 import type { Obra, ObrasLues } from '../commun/useObras'
 
-const SAISIE_VIDE = { client: '', montant: '', taux: '5', fin: '', caution: false }
+/** Ce qui se tape dans la fenêtre ; `obra` est l'identifiant du chantier choisi. */
+export const SAISIE_VIDE = { obra: '', client: '', montant: '', taux: '5', fin: '', caution: false }
+type Saisie = typeof SAISIE_VIDE
 
 interface NouvelleRetenueProps {
   chantiers: ObrasLues
+  saisie: Saisie
+  setSaisie: (saisie: Saisie) => void
   creer: Retenues['creer']
   fermer: () => void
 }
 
-/** Fenêtre « Nouvelle retenue de garantie ». Le chantier choisi apporte son client, son montant et sa date de fin. */
-export default function NouvelleRetenue({ chantiers, creer, fermer }: Readonly<NouvelleRetenueProps>) {
+/**
+ * Fenêtre « Nouvelle retenue de garantie ». Le chantier choisi apporte son client, son montant et sa date de fin. Fermée
+ * sans enregistrer, elle garde la saisie pour la fois suivante.
+ */
+export default function NouvelleRetenue({ chantiers, saisie, setSaisie, creer, fermer }: Readonly<NouvelleRetenueProps>) {
   const isPt = useLocale() === 'pt'
-  const [obra, setObra] = useState<Obra>()
-  const [saisie, setSaisie] = useState(SAISIE_VIDE)
+  const obra = chantiers.obras.find(({ id }) => id === saisie.obra)
   const { client, montant, taux, fin, caution } = saisie
-  const saisir = (champs: Partial<typeof SAISIE_VIDE>) => setSaisie({ ...saisie, ...champs })
+  const saisir = (champs: Partial<Saisie>) => setSaisie({ ...saisie, ...champs })
   const montantMarche = Number(montant)
   const tauxRetenue = tauxAdmis(Number(taux))
 
   const choisir = (choisie: Obra | undefined) => {
-    setObra(choisie)
-    if (choisie) saisir({ client: choisie.client, montant: choisie.budget ? String(choisie.budget) : '', fin: choisie.dateFin })
+    const repris = choisie && { client: choisie.client, montant: choisie.budget ? String(choisie.budget) : '', fin: choisie.dateFin }
+    saisir({ obra: choisie?.id ?? '', ...repris })
   }
   const enregistrer = async () => {
     if (!obra) return
@@ -40,6 +45,7 @@ export default function NouvelleRetenue({ chantiers, creer, fermer }: Readonly<N
     // Un refus est déjà expliqué par un message : la saisie reste pour un nouvel essai.
     if (!creee) return
     toast.success(isPt ? 'Retenção para garantia registada' : 'Retenue de garantie enregistrée')
+    setSaisie(SAISIE_VIDE)
     fermer()
   }
 

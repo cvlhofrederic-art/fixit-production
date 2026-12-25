@@ -121,11 +121,29 @@ describe('ce que montre l’écran', () => {
     expect(bulles(prochaine).map(([, texte]) => texte)).toEqual(['Telhado · 68 dias', 'Pintura exterior · 189 dias'])
   })
 
+  it('« Retido » compte les chantiers : deux retenues du même n’en font qu’un, deux chantiers du même nom en font deux', () => {
+    etat.tables = {
+      chantiers: [obra('o1', 'Pintura · Rua de Cima'), obra('o2', 'Pintura · Rua de Baixo')],
+      retenues: [retenue('r1', 'o1', 100, '2026-06-30'), retenue('r2', 'o1', 50, '2026-06-30'), retenue('r3', 'o2', 10, '2026-06-30')],
+    }
+    expect(indicateurs(ouvrir().container)[0]).toBe('Retido 160 € em 2 obras')
+  })
+
+  it('l’alerte va jusqu’au 90e jour compris', () => {
+    etat.tables.retenues = [retenue('r1', 'o2', 100, '2026-03-23'), retenue('r2', 'o3', 1000, '2026-03-24')]
+    const { container } = ouvrir()
+    expect(barres(container).map(([, precision]) => precision)).toEqual(['CH-002 · daqui a 90 dias · 100 €', 'CH-003 · daqui a 91 dias · 1 000 €'])
+    expect(screen.getByRole('heading', { name: 'Calendário das libertações' }).parentElement).toHaveTextContent('· 100 € a libertar nos próximos 90 dias')
+  })
+
   it('date atteinte : la retenue est à libérer maintenant, l’indicateur et le calendrier le disent', () => {
     etat.tables.retenues = [retenue('r1', 'o2', 1000, '2025-12-23'), retenue('r2', 'o3', 300, '2025-01-15'), retenue('r3', 'o4', 80, '2026-12-23')]
     const { container } = ouvrir()
     expect(indicateurs(container)[3]).toBe('Próxima libertação Agora 2 retenções por libertar · 1 300 €')
-    expect(container.querySelectorAll('.kpi')[3].querySelector('.kpi-ic')).toHaveClass('k-warn')
+    const prochaine = container.querySelectorAll('.kpi')[3]
+    expect(prochaine.querySelector('.kpi-ic')).toHaveClass('k-warn')
+    // Une date passée garde une petite barre, posée sur la même ligne que les autres.
+    expect([...prochaine.querySelectorAll<HTMLElement>('.kx i')].map(({ style }) => [style.bottom, style.height])).toEqual([['0%', '8%'], ['0%', '8%'], ['0%', '100%']])
     expect(barres(container).map(([nom, precision, , largeur]) => [nom, precision, largeur])).toEqual([
       ['Telhado', 'CH-003 · por libertar · 300 €', '100%'], ['Pintura exterior', 'CH-002 · por libertar · 1 000 €', '100%'], ['Canalização', 'CH-004 · daqui a 365 dias · 80 €', '1.5%'],
     ])
@@ -231,6 +249,27 @@ describe('nouvelle retenue', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('fermée sans enregistrer, elle garde le chantier et la saisie ; une fois enregistrée, elle rouvre vide', async () => {
+    const rouvrir = () => fireEvent.click(screen.getByRole('button', { name: 'Nova retenção' }))
+    ouvrirLaFenetre()
+    choisir('o3')
+    saisir(/^Cliente/, 'Cliente D')
+    saisir(/^Taxa/, '7.5')
+    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    rouvrir()
+    expect(screen.getByRole('combobox')).toHaveValue('o3')
+    expect(valeurs()).toEqual(['Cliente D', '18000', '7.5', '2027-03-31'])
+    expect(screen.getByRole('checkbox')).toBeChecked()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Guardar' })) })
+    expect(etat.add).toHaveBeenCalledWith(expect.objectContaining({ chantier_id: 'o3', client: 'Cliente D', montantRetenu: 1350, caution: true }))
+    rouvrir()
+    expect(screen.getByRole('combobox')).toHaveValue('')
+    expect(valeurs()).toEqual(['', '', '5', ''])
+    expect(screen.getByRole('checkbox')).not.toBeChecked()
+  })
+
   it('refusée : la fenêtre reste ouverte avec la saisie, sans message de succès', async () => {
     etat.locale = 'fr'
     etat.add.mockResolvedValue(null)
@@ -269,6 +308,21 @@ describe('selon les droits du compte et pendant la lecture', () => {
     expect(indicateurs(container).map((texte) => texte.slice(-12))).toEqual(Array.from({ length: 4 }, () => '— Sem acesso'))
     expect(container.querySelector('.tcard')).toHaveTextContent('Sem acesso')
     expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('sans accès aux chantiers : ni numéro ni nom actuel, deux mêmes travaux se distinguent par leur lieu', () => {
+    etat.tables = {
+      chantiers: [],
+      retenues: [
+        retenue('r1', 'o1', 100, '2026-03-01', { chantier: 'Pintura · Rua de Cima' }), retenue('r2', 'o2', 200, '2026-04-01', { chantier: 'Pintura · Rua de Baixo' }),
+      ],
+    }
+    const { container } = ouvrir({ droits: ferme({ ecrans: ['chantiers'], modules: ['chantiers'] }) })
+    expect(lignesDuTableau().map(([nom]) => nom)).toEqual(['PinturaRua de Cima', 'PinturaRua de Baixo'])
+    expect(barres(container).map(([nom, precision]) => [nom, precision])).toEqual([
+      ['Pintura', 'Rua de Cima · daqui a 68 dias · 100 €'], ['Pintura', 'Rua de Baixo · daqui a 99 dias · 200 €'],
+    ])
+    expect(screen.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Pedir libertação · Pintura · Rua de Cima', 'Pedir libertação · Pintura · Rua de Baixo'])
   })
 
   it('sans accès aux chantiers : pas de création, mais les retenues se libèrent', () => {

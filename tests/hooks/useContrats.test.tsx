@@ -12,6 +12,7 @@ vi.mock('@/lib/pdf/contrat-generator', () => ({ generateContratPdf: vi.fn(async 
 import { useContrats } from '@/hooks/dashboard/useContrats'
 import { LanguageProvider } from '@/lib/i18n/context'
 import { generateContratPdf } from '@/lib/pdf/contrat-generator'
+import { EVENEMENT_STOCKAGE_RESTAURE } from '@/lib/storage-sync-evenement'
 import { remplirLeStockage } from '../helpers/stockage-navigateur-plein'
 
 const CLE = 'fixit_contrats_fiche-essai'
@@ -24,7 +25,7 @@ const PREMIER = contrat('c-000001', 'Maintenance', 'Actif')
 
 const ranger = (...contrats: unknown[]) => localStorage.setItem(CLE, JSON.stringify(contrats))
 const ranges = (): Array<Record<string, unknown>> => JSON.parse(localStorage.getItem(CLE) ?? '[]')
-const ouvrir = (relireAvantEcriture = true) => renderHook(() => useContrats({ artisan: FICHE, relireAvantEcriture }), {
+const ouvrir = (relire = true) => renderHook(() => useContrats({ artisan: FICHE, relire }), {
   wrapper: ({ children }) => <LanguageProvider initialLocale="pt">{children}</LanguageProvider>,
 }).result
 type Contrats = ReturnType<typeof ouvrir>
@@ -49,6 +50,23 @@ describe('liste', () => {
       ['1', 'sousTraitanceFilter', 'actif', 'Subempreitada'], ['2', 'sousTraitanceFilter', 'expireStat', 'Sous-traitance'],
       ['3', undefined, undefined, 'Entretien'],
     ])
+  })
+
+  it.each([['remise par le serveur', EVENEMENT_STOCKAGE_RESTAURE], ['écrite par un autre onglet', 'storage']])('liste %s après l’ouverture : relue, la saisie en cours gardée', (_, arrivee) => {
+    localStorage.clear()
+    const contrats = ouvrir()
+    saisir(contrats, 'Lote piscina')
+    ranger(contrat('c-000002', 'Seguro', 'Ativo'), PREMIER)
+    act(() => { globalThis.dispatchEvent(new Event(arrivee)) })
+    expect(titres(contrats.current.contrats)).toEqual(['Contrat c-000002', 'Contrat c-000001'])
+    expect(contrats.current.saisie.titre).toBe('Lote piscina')
+  })
+
+  it('devenue illisible : celle de l’écran reste', () => {
+    const contrats = ouvrir()
+    localStorage.setItem(CLE, '{')
+    act(() => { globalThis.dispatchEvent(new Event('storage')) })
+    expect(titres(contrats.current.contrats)).toEqual(['Contrat c-000001'])
   })
 })
 
