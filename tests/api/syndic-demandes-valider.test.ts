@@ -215,3 +215,35 @@ describe('POST /api/syndic/demandes/valider — mission confiée', () => {
     expect((await res.json()).notification).toBe(false)
   })
 })
+
+// Décision du 18/12/2026 : la marque des ordres du module judiciaire est réservée. Une demande qui la porterait (écriture
+// directe en base, les routes de création ne l'acceptent pas) donne une mission sans rôle de demandeur, visible dans
+// l'espace Syndic, et non un ordre qui passerait dans le suivi du module.
+describe('POST /api/syndic/demandes/valider — marque du module judiciaire', () => {
+  it('signalement marqué : mission créée avec demandeur_role null, et un avertissement au journal', async () => {
+    const { logger } = await import('@/lib/logger')
+    const avertir = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+    for (const marque of ['administrateur_judiciaire', ' Administrateur_Judiciaire ']) {
+      h.base = nouvelleBase()
+      poserDonnees()
+      h.base.lignes.syndic_signalements[0].demandeur_role = marque
+      const res = await appeler({ signalement_id: SIG, syndic_artisan_id: ART })
+      expect(res.status, marque).toBe(200)
+      const [mission] = appelsDe(h.base, 'syndic_missions', 'insert')
+      expect((mission.donnees as Record<string, unknown>).demandeur_role, marque).toBeNull()
+    }
+    expect(avertir).toHaveBeenCalledWith('[demandes/valider] rôle de demandeur réservé, ignoré', { signalement_id: SIG })
+    avertir.mockRestore()
+  })
+
+  it('autre rôle : repris tel quel', async () => {
+    await appeler({ signalement_id: SIG, syndic_artisan_id: ART })
+    const [mission] = appelsDe(h.base, 'syndic_missions', 'insert')
+    expect((mission.donnees as Record<string, unknown>).demandeur_role).toBe('coproprio')
+  })
+
+  it('la livraison ne porte pas de marque d’origine : la copie dans l’ancien canal reste écrite', async () => {
+    await appeler({ signalement_id: SIG, syndic_artisan_id: ART })
+    expect(h.livrer.mock.calls[0][1]).not.toHaveProperty('marque')
+  })
+})

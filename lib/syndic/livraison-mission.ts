@@ -11,7 +11,8 @@ import { logger } from '@/lib/logger'
  *      (metadata.cote = 'donneur_ordre', références signalement / mission syndic, origine éventuelle —
  *      ex. 'administrateur_judiciaire' et numéro de l'ordre de service) ;
  *   3. notification in-app artisan_notifications 'new_mission' (cloche, avec conversation_id) ;
- *   4. trace dans le canal legacy syndic_messages.
+ *   4. trace dans le canal legacy syndic_messages — sauf pour un ordre qui porte une origine (ordre du module
+ *      judiciaire) : décision du 18/12/2026, cette copie était lue par l'ancien tableau de bord de l'espace Syndic.
  *
  * Aucune résolution du prestataire ici (ni par nom, ni par e-mail, ni dans d'autres cabinets) :
  * l'appelant fournit artisanUserId, lu dans une ligne syndic_artisans de SON cabinet (ou résolu
@@ -306,7 +307,8 @@ export async function livrerMission(sb: SupabaseClient, m: LivraisonMission): Pr
     logger.error('[livraison-mission] exception notification', undefined, e)
   }
 
-  // ── 4. Canal legacy ──
+  // ── 4. Canal legacy (jamais pour un ordre du module judiciaire, reconnu à sa marque d'origine) ──
+  if (m.marque?.origine) return res
   try {
     const dateFormatee = dateLongue(m.dateIntervention, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
     const { error: legacyErr } = await sb.from('syndic_messages').insert({
