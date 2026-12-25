@@ -69,6 +69,17 @@ describe('demarrerApplication', () => {
     })
   })
 
+  it('une démonstration ouverte avant le retrait de « taxation » (suite de #1001 · c1) reçoit la notification des Tilleuls', async () => {
+    await demarrerApplication()
+    await ajDb.notifications.update('n03', {
+      titre: 'Honoraires taxés',
+      description: 'Les Tilleuls · état de frais 2025 taxé par le juge (14\u00A0400\u00A0€)',
+    })
+    reinitialiserDemarrageEnTest()
+    await demarrerApplication()
+    expect((await ajDb.notifications.get('n03'))?.titre).toBe('Acompte 2025 fixé')
+  })
+
   it('en mode réel : aucun compte n’est ajouté', async () => {
     localStorage.setItem(CLE_STOCKAGE_MODE, 'reel')
     await demarrerApplication()

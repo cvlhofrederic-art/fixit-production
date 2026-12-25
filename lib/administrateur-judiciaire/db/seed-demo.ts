@@ -344,6 +344,37 @@ export async function mettreAJourProrogationDemo(): Promise<void> {
   })
 }
 
+/** Auteur porté par le journal d'activité et par `updatedBy` pour la mise à jour de la notification des honoraires des Tilleuls. */
+export const ACTEUR_MISE_A_JOUR_HONORAIRES_DEMO = 'VitFix · mise à jour de la démonstration (suite de #1001 · c1)'
+
+/** Notification de démonstration des Tilleuls, telle que le jeu l'écrivait avant le retrait de « taxation » (suite de #1001 · c1). */
+const ANCIENNE_NOTIFICATION_HONORAIRES_DEMO = {
+  id: 'n03',
+  titre: 'Honoraires taxés',
+  description: 'Les Tilleuls · état de frais 2025 taxé par le juge (14\u00A0400\u00A0€)',
+}
+
+/**
+ * Base de démonstration remplie avant le retrait de « taxation » (suite de #1001 · c1) : la cloche lit le jeu actuel, mais
+ * l'assistant reçoit la notification enregistrée (ia/contexte-agent.ts). Comme mettreAJourProrogationDemo : titre et
+ * description du jeu actuel, en mode démonstration seulement et si l'ancien texte est intact ; une entrée au journal
+ * d'activité.
+ */
+export async function mettreAJourHonorairesDemo(): Promise<void> {
+  if (demonstrationInterdite()) return
+  const ancienne = ANCIENNE_NOTIFICATION_HONORAIRES_DEMO
+  const notification = DEMO_NOTIFICATIONS.find((candidate) => candidate.id === ancienne.id)
+  await ajDb.transaction('rw', [ajDb.notifications, ajDb.activityLog], async () => {
+    const enregistree = await ajDb.notifications.get(ancienne.id)
+    if (!notification || enregistree?.titre !== ancienne.titre || enregistree.description !== ancienne.description) return
+    await repoNotifications.update(
+      ancienne.id,
+      { titre: notification.title, description: notification.desc },
+      { actor: ACTEUR_MISE_A_JOUR_HONORAIRES_DEMO },
+    )
+  })
+}
+
 /** Initialisation en cours (partagée par les appels concurrents). */
 let initialisationEnCours: Promise<void> | null = null
 

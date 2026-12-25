@@ -22,7 +22,7 @@ const TYPES_AUTOMATISATION = [
   'Rapport',
   'Convocation',
   'Notification',
-  'Taxation',
+  'Honoraires',
 ]
 
 const FREQUENCES_AUTOMATISATION = ['Quotidien', 'Hebdomadaire', 'Mensuel', 'Date relative (J- avant échéance)']

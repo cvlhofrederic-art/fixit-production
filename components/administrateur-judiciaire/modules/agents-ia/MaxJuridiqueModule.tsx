@@ -27,7 +27,7 @@ export function MaxJuridiqueModule() {
         },
         {
           id: 'x3',
-          title: 'Taxation des honoraires',
+          title: 'Fixation des honoraires',
           bucket: 'plus-anciennes',
         },
       ]}

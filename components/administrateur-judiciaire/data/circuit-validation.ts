@@ -26,7 +26,7 @@ export const DEMO_ACTES_CIRCUIT_VALIDATION: ActeCircuit[] = [
     id: 2,
     objet: 'État de frais & honoraires — Le Méridien',
     copro: 'Résidence Le Méridien',
-    type: 'Taxation',
+    type: 'Honoraires',
     stage: 'verifie',
     by: 'J. Marchand',
   },
