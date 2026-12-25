@@ -284,7 +284,7 @@ export function composerRapportJuge(fiche: Fiche360Copropriete, referenceIso: st
     }),
   )
   lignes.push(
-    'Non couvert par ce rapport, faute de données enregistrées : comptes bancaires et rapprochements, procédures en cours, sinistres, honoraires et frais (taxation au barème à établir séparément).',
+    'Non couvert par ce rapport, faute de données enregistrées : comptes bancaires et rapprochements, procédures en cours, sinistres, honoraires et frais (rémunération au barème à établir séparément).',
   )
   return lignes
 }
