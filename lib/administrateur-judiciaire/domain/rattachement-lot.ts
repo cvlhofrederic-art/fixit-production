@@ -25,12 +25,14 @@ import type { LotLu } from '@/lib/administrateur-judiciaire/domain/saisie-lots'
  * garde, jamais redonnées).
  *
  * Refus, rien n'est planifié : date d'entrée invalide, ou postérieure au jour de la saisie (relecture du 19/12/2026 : la
- * position serait « En place » sans l'être ce jour, le lot resterait « sans copropriétaire » et aucun écran ne corrige
- * ni n'annule un rattachement) ; lot qui a déjà une position de copropriété non sortie à cette
- * date (indivision, démembrement et vente ne se saisissent pas ici) ; ancienne fiche du lot pas encore reprise (la reprise
- * créerait un second compte) ; date d'entrée antérieure ou égale à l'exigibilité d'un appel déjà écrit sur une clé qui
+ * position serait « En place » sans l'être ce jour et le lot resterait « sans copropriétaire ») ; lot qui a déjà une
+ * position de copropriété non sortie à cette date (indivision, démembrement et vente ne se saisissent pas ici) ;
+ * ancienne fiche du lot pas encore reprise (la reprise créerait un second compte) ; date d'entrée antérieure ou égale à l'exigibilité d'un appel déjà écrit sur une clé qui
  * contient le lot (la répartition relue de cet appel changerait : compte en écart, postes-comptes.ts) ; série illisible
  * dans le syndicat ou plus de série libre, quand un compte est à créer.
+ *
+ * Un rattachement ne se corrige pas ; fait par erreur, il s'annule à l'écran tant que rien ne s'appuie dessus
+ * (annulation-rattachement.ts, décision du 22/12/2026).
  */
 
 export interface EntreeRattachement {

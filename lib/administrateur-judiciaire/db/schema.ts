@@ -551,6 +551,12 @@ export interface PositionEnregistree
     Omit<import('@/lib/administrateur-judiciaire/domain/identites-positions').Position, 'id'> {
   /** Position née de la migration d'une ancienne fiche : origine de sa date d'entrée, à vérifier. Absente sinon. */
   reprise?: import('@/lib/administrateur-judiciaire/domain/migration-d2').ReprisePosition | null
+  /**
+   * Position née d'un rattachement à l'écran « Lots & copropriétaires » (décision du 22/12/2026, point 1043 · Q26) :
+   * seule une position marquée s'annule à l'écran (annulation-rattachement.ts). Facultative et non indexée : aucun
+   * changement de version de la base ; absente ou null : non annulable.
+   */
+  rattachement?: import('@/lib/administrateur-judiciaire/domain/annulation-rattachement').MarqueRattachement | null
 }
 
 /** Compte copropriétaire (D2) : le débiteur du syndicat, compte 450 à numéro de série (une série par syndicat). */
