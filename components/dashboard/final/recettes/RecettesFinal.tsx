@@ -7,7 +7,7 @@ import { bilanDeLAnnee, cumul, moisDeLAnnee, paiementsDuMois } from '@/lib/btp/r
 import { useLocale } from '@/lib/i18n/context'
 import { BulleDeFinDeMois } from '../commun/BullesDesMois'
 import { classes } from '../commun/classes'
-import { Colonnes, detailDuMois, TableauDesMois } from '../commun/Colonnes'
+import { Colonnes, detailDuMois, TableauDesMois, type DetailDeColonne } from '../commun/Colonnes'
 import { EcranDesFinances, type EntreeEcranDesFinances } from '../commun/EcranDesFinances'
 import { niveauDEncaissement } from '../commun/encaissement'
 import { Statut } from '../commun/Etiquettes'
@@ -129,11 +129,16 @@ function EncaissementsParMois({ facturation, aujourdhui, isPt }: Readonly<BlocPr
   const mois = moisDeLAnnee(annee)
   const serie = { mois, valeurs: totauxParMois(facturation.paiements, mois), libelle: isPt ? 'Recebido' : 'Encaissé' }
   const maximum = Math.max(1, ...serie.valeurs)
+  const detail = (i: number): DetailDeColonne => {
+    const duMois = detailDuMois({ ...serie, couleur: COULEURS.g }, i, isPt)
+    // Un mois à venir n'a encore rien à comparer au précédent.
+    return i > aujourdhui.getMonth() ? { ...duMois, bilan: null } : duMois
+  }
   return (
     <article className="card cb-chart rcb mt">
       {entete}
       <Colonnes
-        nombre={mois.length} detail={(i) => detailDuMois({ ...serie, couleur: COULEURS.g }, i, isPt)}
+        nombre={mois.length} detail={detail}
         className="cb-hist" tabIndex={0} role="group" aria-label={titre}
       >
         {(classeDe) => serie.valeurs.map((valeur, i) => (

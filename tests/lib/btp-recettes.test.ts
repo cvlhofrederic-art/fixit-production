@@ -32,6 +32,24 @@ describe('bilanDeLAnnee', () => {
     expect(bilan(2026, ...documents, facture('FT-2', 800, { status: 'paid' }))).toEqual({ facture: 550, encaisse: 550 })
   })
 
+  it('avoir sur une facture d’une autre année : rien n’est reçu ni rendu, l’encaissé de chaque année reste le sien', () => {
+    const documents = [
+      facture('FT-1', 1000, { docDate: '2025-12-10' }), avoir('NC-1', 250, 'FT-1', { docDate: '2026-01-15' }), facture('FT-2', 800, { docDate: '2026-02-01', status: 'paid' }),
+    ]
+    expect(bilan(2026, ...documents)).toEqual({ facture: 550, encaisse: 800 })
+    expect(bilan(2025, ...documents)).toEqual({ facture: 1000, encaisse: 0 })
+  })
+
+  it('avoir sans lien vers sa facture : il baisse le facturé, pas ce qui est encaissé', () => {
+    expect(bilan(2026, facture('FT-1', 500, { status: 'paid' }), facture('FT-2', 1000), avoir('NC-1', 400, ''))).toEqual({ facture: 1100, encaisse: 500 })
+  })
+
+  it('acompte sur une facture, payé l’année d’après : encaissé dans l’année de cette facture', () => {
+    const documents = [facture('FT-1', 1000, { docDate: '2025-12-10' }), acompte('AD-1', 300, 'FT-1', { docDate: '2026-01-05', status: 'paid', paidAt: '2026-01-20' })]
+    expect(bilan(2025, ...documents)).toEqual({ facture: 1000, encaisse: 300 })
+    expect(bilan(2026, ...documents)).toEqual({ facture: 0, encaisse: 0 })
+  })
+
   it('facture sans date : dans aucune année', () => {
     expect(bilan(2026, facture('FT-1', 1000, { docDate: '' }), facture('FT-2', 50, { docDate: 'demain' }))).toEqual({ facture: 0, encaisse: 0 })
   })
@@ -62,7 +80,7 @@ describe('mouvementsDesDepenses', () => {
 })
 
 describe('paiements', () => {
-  const paiement = (docNumber: string, jour: string | null): Paiement => ({ jour, montantHT: 10, document: facture(docNumber, 10) })
+  const paiement = (docNumber: string, jour: string | null): Paiement => ({ jour, montantHT: 10, document: facture(docNumber, 10), factureLe: jour })
   const numeros = (paiements: Paiement[]) => paiements.map((p) => p.document.docNumber)
   const PAIEMENTS = [paiement('FT-10', '2026-12-04'), paiement('FT-7', null), paiement('FT-2', '2026-12-04'), paiement('FT-1', '2026-11-30'), paiement('FT-3', '2026-12-20')]
 

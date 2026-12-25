@@ -6,9 +6,7 @@ import { classes } from './classes'
 import { ABSENT, euros, moisEtAnnee, pourcent } from './formats'
 import type { TonIndicateur } from './Indicateurs'
 import { estManque, phraseDuManque, type Manque } from './manque'
-
-/** Marge à partir de laquelle un pourcentage passe au vert. */
-export const BONNE_MARGE = 25
+import { margeSur } from './marge'
 
 interface BandeDuMoisProps {
   mois: Date
@@ -17,49 +15,60 @@ interface BandeDuMoisProps {
   depenses: number | Manque
 }
 
+/** Barre de la bande, en % : ce que les dépenses ont pris du facturé, et ce qu'il en reste. */
+function partsDeLaBarre(facture: number | Manque, depenses: number | Manque): readonly [depensee: number, gardee: number] {
+  if (estManque(facture) || estManque(depenses)) return [0, 0]
+  if (facture <= 0) return [depenses > 0 ? 100 : 0, 0]
+  const depensee = Math.min(100, Math.max(0, (depenses / facture) * 100))
+  return [depensee, 100 - depensee]
+}
+
+interface ChiffreProps {
+  icone: LucideIcon
+  ton: TonIndicateur
+  libelle: string
+  valeur: number | Manque | null
+  ecrire?: (valeur: number) => string
+  aide?: string
+}
+
+function Chiffre({ icone: Icone, ton, libelle, valeur, ecrire = euros, aide }: Readonly<ChiffreProps>) {
+  const isPt = useLocale() === 'pt'
+  const absent = valeur === null || estManque(valeur)
+  return (
+    <div className="mb-v" title={estManque(valeur) ? phraseDuManque(valeur, isPt) : aide}>
+      <span className={`kpi-ic k-${absent ? 'n' : ton}`}><Icone className="i" aria-hidden="true" /></span>
+      <span className="l">{libelle}</span>
+      <b>{absent ? ABSENT : ecrire(valeur)}</b>
+    </div>
+  )
+}
+
 /** « Mois en cours » : facturé, dépensé, ce qu'il en reste et la marge, avec leur part l'un de l'autre. */
 export function BandeDuMois({ mois, facture, depenses }: Readonly<BandeDuMoisProps>) {
   const isPt = useLocale() === 'pt'
-  const manque = [facture, depenses].find(estManque)
-  const [recu, depense] = [facture, depenses].map((montant) => (estManque(montant) ? 0 : montant))
-  const net = manque ?? recu - depense
-  const marge = manque ?? (recu > 0 ? ((recu - depense) / recu) * 100 : null)
-  const partDepensee = recu > 0 ? Math.min(100, Math.max(0, (depense / recu) * 100)) : Number(depense > 0) * 100
-  const partGardee = recu > 0 ? 100 - partDepensee : 0
-  const perte = !manque && recu < depense
   const titre = moisEtAnnee(mois, isPt)
-
-  const tonDuNet: TonIndicateur = perte ? 'bad' : 'ok'
-  const tonDeLaMarge: TonIndicateur = typeof marge === 'number' && marge >= BONNE_MARGE ? 'ok' : 'warn'
-  const lignes: readonly [icone: LucideIcon, ton: TonIndicateur, libelle: string, valeur: string | Manque | null, aide?: string][] = [
-    [Receipt, 'y', isPt ? 'VN faturado' : 'CA facturé', estManque(facture) ? facture : euros(facture)],
-    [ShoppingCart, 'y', isPt ? 'Despesas totais' : 'Dépenses totales', estManque(depenses) ? depenses : euros(depenses)],
-    [
-      TrendingUp, tonDuNet, isPt ? 'Líquido no bolso' : 'Net en poche', estManque(net) ? net : euros(net),
-      isPt ? 'Faturado s/ IVA menos as despesas das obras, antes de salários, encargos fixos e impostos.'
-        : 'Facturé HT moins les dépenses des chantiers, avant salaires, charges fixes et impôts.',
-    ],
-    [Percent, tonDeLaMarge, isPt ? 'Margem' : 'Marge', typeof marge === 'number' ? pourcent(marge) : marge],
-  ]
+  const { montant: net, part: marge, ton: tonDeLaMarge } = margeSur(facture, depenses)
+  const perte = !estManque(net) && net < 0
+  const [depensee, gardee] = partsDeLaBarre(facture, depenses)
+  const enPoche = isPt ? 'Líquido no bolso' : 'Net en poche'
   return (
     <section className="card mes-band mb2" aria-label={titre}>
       <h2 className="oc-h">{titre}</h2><span className="cap oc-act">{isPt ? 'Mês em curso' : 'Mois en cours'}</span>
       <div className="mb-g">
-        {lignes.map(([Icone, ton, libelle, valeur, aide]) => {
-          const absente = valeur === null || estManque(valeur)
-          return (
-            <div key={libelle} className="mb-v" title={estManque(valeur) ? phraseDuManque(valeur, isPt) : aide}>
-              <span className={`kpi-ic k-${absente ? 'n' : ton}`}><Icone className="i" aria-hidden="true" /></span>
-              <span className="l">{libelle}</span>
-              <b>{absente ? ABSENT : valeur}</b>
-            </div>
-          )
-        })}
+        <Chiffre icone={Receipt} ton="y" libelle={isPt ? 'VN faturado' : 'CA facturé'} valeur={facture} />
+        <Chiffre icone={ShoppingCart} ton="y" libelle={isPt ? 'Despesas totais' : 'Dépenses totales'} valeur={depenses} />
+        <Chiffre
+          icone={TrendingUp} ton={perte ? 'bad' : 'ok'} libelle={enPoche} valeur={net}
+          aide={isPt ? 'Faturado s/ IVA menos as despesas das obras, antes de salários, encargos fixos e impostos.'
+            : 'Facturé HT moins les dépenses des chantiers, avant salaires, charges fixes et impôts.'}
+        />
+        <Chiffre icone={Percent} ton={tonDeLaMarge} libelle={isPt ? 'Margem' : 'Marge'} valeur={marge} ecrire={pourcent} />
       </div>
       <div className={classes('mb-bar', perte && 'neg')} aria-hidden="true">
-        <i className="d" style={{ width: `${manque ? 0 : partDepensee}%` }} /><i className="n" style={{ width: `${manque ? 0 : partGardee}%` }} />
+        <i className="d" style={{ width: `${depensee}%` }} /><i className="n" style={{ width: `${gardee}%` }} />
       </div>
-      <div className="mb-leg"><span className="d">{isPt ? 'Despesas' : 'Dépenses'}</span><span className="n">{isPt ? 'Líquido no bolso' : 'Net en poche'}</span></div>
+      <div className="mb-leg"><span className="d">{isPt ? 'Despesas' : 'Dépenses'}</span><span className="n">{enPoche}</span></div>
     </section>
   )
 }

@@ -25,7 +25,7 @@ export function useObras({ artisan, droits }: Pick<EntreeEcran, 'artisan' | 'dro
   const compte = artisan.user_id || artisan.id
   const lecture = useBTPData<Obra>({ table: 'chantiers', artisanId: compte, userId: compte, orgRole: 'pro_societe', autoImport: false })
   const { items: obras, loading: enLecture } = lecture
-  const toutesLesObras = donneeOuManque(droits.modifie('chantiers'), estLue(lecture), true as const)
+  const toutesLesObras = donneeOuManque(droits.modifie('chantiers'), estLue(lecture), true as const, lecture.coupee)
   const numeros = useMemo(() => (toutesLesObras === true ? numerosDesObras(obras) : new Map<string, string>()), [obras, toutesLesObras])
   return { obras, toutesLesObras, numeros, enLecture }
 }

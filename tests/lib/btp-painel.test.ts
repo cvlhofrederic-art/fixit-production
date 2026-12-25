@@ -86,6 +86,10 @@ describe('facturationDuPainel', () => {
       .toEqual({ facturé: 600, encaisse: 600, reste: 0, taux: 100, ouvertes: [] })
   })
 
+  it('facture à 0 € marquée payée : aucun encaissement', () => {
+    expect(facturationDuPainel([facture('FT-1', 0, { status: 'paid' }), facture('FT-2', 100, { status: 'paid' })]).paiements.map(p => p.document.docNumber)).toEqual(['FT-2'])
+  })
+
   it('100 % seulement quand tout est encaissé', () => {
     expect(chiffres([facture('FT-1', 99999, { status: 'paid' }), facture('FT-2', 1)]).taux).toBe(99.9)
   })

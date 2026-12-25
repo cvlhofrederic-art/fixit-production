@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react'
 import { estLue, type DepensePainel } from '@/hooks/dashboard/usePainelBtp'
-import { dateDeCle } from '@/lib/agenda/dates'
+import { cleDate, dateDeCle } from '@/lib/agenda/dates'
 import { jourLocal } from '@/lib/btp/accueil'
 import { totauxParMois, type Facturation, type FacturePainel, type Mouvement } from '@/lib/btp/painel'
 import { mouvementsDesDepenses } from '@/lib/btp/recettes'
@@ -32,11 +32,21 @@ export interface Finances extends ObrasLues {
   duMois: { facture: number | Manque; depenses: number | Manque }
 }
 
+const totalDuMois = (montants: readonly Mouvement[], mois: Date): number => totauxParMois(montants, [mois])[0]
+
+/** Dépenses du mois. Une liste coupée garde les plus récentes : ce mois y est entier dès qu'elle remonte avant lui. */
+function depensesDuMois(depenses: Mouvement[] | Manque, lues: readonly Mouvement[], aujourdhui: Date): number | Manque {
+  const premierJour = cleDate(new Date(aujourdhui.getFullYear(), aujourdhui.getMonth(), 1))
+  const moisEntier = depenses === 'incomplète' && lues.some(({ jour }) => jour !== null && jour < premierJour)
+  return estManque(depenses) && !moisEntier ? depenses : totalDuMois(lues, aujourdhui)
+}
+
 /** Factures, dépenses et chantiers de la société. Rien ne s'écrit : l'import des anciennes données reste aux écrans qui les gèrent. */
 export function useFinances(entree: EntreeFinances): Finances {
   const { artisan, droits: { ouvre, modifie } } = entree
   const { enLecture: obrasEnLecture, ...obrasLues } = useObras(entree)
-  const documents = entree.documents as FacturePainel[]
+  // La copie du navigateur peut porter une ligne vide.
+  const documents = useMemo(() => (entree.documents as Array<FacturePainel | null>).filter((document) => document !== null), [entree.documents])
   const jour = jourLocal(new Date())
   const aujourdhui = useMemo(() => dateDeCle(jour), [jour])
   const patienceEpuisee = usePatienceEpuisee()
@@ -48,16 +58,15 @@ export function useFinances(entree: EntreeFinances): Finances {
   const lectureDepenses = useBTPData<DepensePainel>({ table: 'depenses', artisanId: idSociete, userId: idSociete, orgRole: 'pro_societe', autoImport: false })
   const { items } = lectureDepenses
   const mouvements = useMemo(() => mouvementsDesDepenses(items), [items])
-  const depenses = donneeOuManque(modifie('compta_btp'), estLue(lectureDepenses), mouvements)
+  const depenses = donneeOuManque(modifie('compta_btp'), estLue(lectureDepenses), mouvements, lectureDepenses.coupee)
 
-  const totalDuMois = (montants: readonly Mouvement[]): number => totauxParMois(montants, [aujourdhui])[0]
   return {
     pret: patienceEpuisee || (lecture.repondu && !obrasEnLecture && !lectureDepenses.loading),
     aujourdhui, documents, facturation, devis: donneeOuManque(ouvre('devis'), lecture.lues, documents), depenses,
     ...obrasLues,
     duMois: {
-      facture: estManque(facturation) ? facturation : totalDuMois(facturation.factures),
-      depenses: estManque(depenses) ? depenses : totalDuMois(depenses),
+      facture: estManque(facturation) ? facturation : totalDuMois(facturation.factures, aujourdhui),
+      depenses: depensesDuMois(depenses, mouvements, aujourdhui),
     },
   }
 }

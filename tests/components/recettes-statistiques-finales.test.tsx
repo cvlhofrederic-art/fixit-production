@@ -13,6 +13,7 @@ const etat = vi.hoisted(() => ({
   vide: [] as unknown[],
   enLecture: new Set<string>(),
   enEchec: new Set<string>(),
+  coupees: new Set<string>(),
   demandees: [] as unknown[],
   signalerChargementImpossible: vi.fn(),
 }))
@@ -21,7 +22,10 @@ vi.mock('@/lib/hooks/use-btp-data', () => ({
   useBTPData: (options: { table: string }) => {
     etat.demandees.push(options)
     const { table } = options
-    return { items: etat.tables[table] ?? etat.vide, loading: etat.enLecture.has(table), error: etat.enEchec.has(table) ? 'Erreur de chargement' : null }
+    return {
+      items: etat.tables[table] ?? etat.vide, loading: etat.enLecture.has(table), error: etat.enEchec.has(table) ? 'Erreur de chargement' : null,
+      coupee: etat.coupees.has(table),
+    }
   },
   signalerChargementImpossible: etat.signalerChargementImpossible,
 }))
@@ -29,7 +33,7 @@ vi.mock('@/lib/hooks/use-btp-data', () => ({
 import RecettesFinal from '@/components/dashboard/final/recettes/RecettesFinal'
 import StatistiquesFinal from '@/components/dashboard/final/statistiques/StatistiquesFinal'
 import { acompte, avoir, devis, facture } from '../helpers/documents-btp'
-import { indicateurs, paroles, texteDe, toutOuvrir } from '../helpers/ecran-final'
+import { indicateurs, paroles, propre, texteDe, toutOuvrir } from '../helpers/ecran-final'
 
 type Props = Parameters<typeof RecettesFinal>[0]
 const ECRANS = { Recettes: RecettesFinal, Statistiques: StatistiquesFinal }
@@ -79,6 +83,7 @@ beforeEach(() => {
   etat.demandees = []
   etat.enLecture.clear()
   etat.enEchec.clear()
+  etat.coupees.clear()
   etat.tables = {
     chantiers: [
       { id: 'o2', titre: 'Pintura', client: 'Cliente D', statut: 'Terminé', created_at: '2026-02-01T09:00:00Z', dateDebut: '2026-10-01', dateFin: '2026-11-20' },
@@ -145,6 +150,20 @@ describe('Recettes', () => {
     const { container } = ouvrir('Recettes', { documents: [...DOCUMENTS, facture('FT-5', 3500, { docDate: '2027-01-04', status: 'paid', paidAt: '2027-01-08' })] as unknown as Props['documents'] })
     expect(indicateurs(container).slice(0, 2)).toEqual(['Faturado 2027 3 500 € recebido 3 500 €', 'Recebimentos janeiro 3 500 €−50,0 %vsdezembro 1 operação'])
     expect(screen.getByRole('heading', { level: 2, name: 'Recebimentos por mês · 2027' })).toBeInTheDocument()
+  })
+
+  it('un mois à venir : aucun écart avec le mois d’avant', () => {
+    vi.setSystemTime(new Date(2027, 0, 12, 10, 0))
+    ouvrir('Recettes', { documents: [facture('FT-5', 3500, { docDate: '2027-01-04', status: 'paid', paidAt: '2027-01-08' })] as unknown as Props['documents'] })
+    const zone = screen.getByRole('group', { name: 'Recebimentos por mês · 2027' })
+    fireEvent.keyDown(zone, { key: 'ArrowRight' })
+    fireEvent.keyDown(zone, { key: 'ArrowRight' })
+    expect(propre(within(zone).getByRole('status').textContent)).toBe('Fevereiro de 2027Recebido0 €')
+  })
+
+  it('document sans numéro, liste gardée par le navigateur avec une ligne vide : un tiret, et l’écran s’ouvre', () => {
+    ouvrir('Recettes', { documents: [null, facture('', 100, { status: 'paid' })] as unknown as Props['documents'] })
+    expect(lignesDe(carte('Recebimentos recentes')).map((ligne) => ligne[1])).toEqual(['— Única'])
   })
 
   it('le reste à encaisser se range par délai, avec le nombre de factures', () => {
@@ -325,6 +344,29 @@ describe('pendant la lecture', () => {
     expect(bande(container).map(([, valeur]) => valeur)).toEqual(['—', '—', '—', '—'])
     expect(indicateurs(container)).toEqual(['Faturado — Não carregado', 'Obras ativas — Não carregado', 'Taxa de conversão — Não carregado', 'Valor médio — Não carregado'])
     expect([...carte('Síntese financeira').querySelectorAll('.sint > div')].map(texteDe).map((t) => t.replace(/^.* — /, ''))).toEqual(Array.from({ length: 4 }, () => 'Não carregado'))
+  })
+
+  // Le serveur ne rend que les lignes les plus récentes d'une longue liste, et le dit.
+  it('dépenses coupées : ni total ni marge depuis le début ; le mois reste juste si la liste remonte avant lui', () => {
+    etat.coupees.add('depenses')
+    const { container, unmount } = ouvrir('Statistiques')
+    expect([...carte('Síntese financeira').querySelectorAll('.sint > div')].map(texteDe).slice(2)).toEqual(['Despesas — Lista incompleta', 'Margem bruta — Lista incompleta'])
+    expect(bande(container)[1]).toEqual(['Despesas totais', '1 200,50 €'])
+    unmount()
+    etat.locale = 'fr'
+    etat.tables.depenses = [{ id: 'd1', amount: 1200.5, date: '2026-12-04' }, { id: 'd2', amount: 50, date: '2026-12-01' }]
+    const { container: recettes } = ouvrir('Recettes')
+    expect(bande(recettes).map(([, valeur]) => valeur)).toEqual(['6 000 €', '—', '—', '—'])
+    expect(recettes.querySelectorAll('.mb-v')[1]).toHaveAttribute('title', 'Liste incomplète')
+  })
+
+  it('chantiers coupés : ni nombre, ni numéro faux, ni « sem obra »', () => {
+    etat.coupees.add('chantiers')
+    const { container, unmount } = ouvrir('Statistiques')
+    expect(indicateurs(container)[1]).toBe('Obras ativas — Lista incompleta')
+    unmount()
+    ouvrir('Recettes')
+    expect(lignesDe(carte('Recebimentos recentes')).map((ligne) => ligne[3])).toEqual(['—', '—', 'Muro de suporte', 'Telhado Braga'])
   })
 
   it('rien ne s’écrit : ces écrans lisent les listes sans lancer l’import des anciennes données', () => {

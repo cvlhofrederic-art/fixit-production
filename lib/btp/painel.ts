@@ -1,6 +1,7 @@
 /**
  * Calculs du Tableau de bord final d'une société BTP (design final, 23/12/2026) : facturation et encaissements, factures
- * à encaisser, valeur des chantiers, semaine en cours. Logique pure : ni React, ni lecture, ni texte affiché.
+ * à encaisser, valeur des chantiers, semaine en cours. La facturation sert aussi à Recettes et à Statistiques. Logique
+ * pure : ni React, ni lecture, ni texte affiché.
  *
  * Montants hors taxes, tirés des vraies factures (décision de Frédéric du 23/12/2026), avec les règles déjà en place :
  * lib/documents/encaissements.ts (facture, acomptes et avoirs comptés une seule fois) et lib/rentabilite/ca-chantier.ts
@@ -55,6 +56,8 @@ export interface Mouvement {
 /** Argent reçu, ou rendu (montant négatif), et le document qui le porte : facture, acompte ou avoir. */
 export interface Paiement extends Mouvement {
   document: FacturePainel
+  /** Jour de la facture réglée ; un acompte émis sur une facture règle celle-ci. */
+  factureLe: string | null
 }
 
 export interface FactureOuverte {
@@ -159,7 +162,7 @@ function argentARendre(avoirs: readonly FacturePainel[], montant: number, recuLe
     const part = Math.min(restant, -round2(docRevenueHT(avoir)))
     if (part <= 0) continue
     const jour = jourDuPaiement(avoir) ?? ''
-    retraits.push({ jour: (jour > recuLe ? jour : recuLe) || null, montantHT: -part, document: avoir })
+    retraits.push({ jour: (jour > recuLe ? jour : recuLe) || null, montantHT: -part, document: avoir, factureLe: jourDe(avoir.docDate) })
     restant = round2(restant - part)
   }
   return retraits
@@ -167,11 +170,14 @@ function argentARendre(avoirs: readonly FacturePainel[], montant: number, recuLe
 
 /** Encaissements, moins l'argent que les avoirs d'une même facture obligent à rendre : son reste ne pouvait pas tout absorber. */
 function paiementsNets(emis: readonly FacturePainel[], chiffres: ChiffresDesFactures<FacturePainel>, ouvertes: readonly FactureOuverte[]): Paiement[] {
-  const recus = chiffres.encaissements.filter(e => !estAvoir(e.document))
-  const paiements: Paiement[] = recus.map(e => ({ jour: jourDuPaiement(e.document), montantHT: e.montantHT, document: e.document }))
+  // Une facture à 0 € marquée payée n'apporte rien : ce n'est pas un encaissement.
+  const recus = chiffres.encaissements.filter(e => !estAvoir(e.document) && e.montantHT !== 0)
   // Un acompte émis sur une facture compte avec elle, comme un avoir.
   const surFacture = new Set([...acomptesSurFacture(emis).values()].flat())
   const dossierDe = (doc: FacturePainel): string => (estAvoir(doc) || surFacture.has(doc) ? parentDe(doc) : numeroDe(doc))
+  const factureDe = (doc: FacturePainel): FacturePainel => (surFacture.has(doc) && chiffres.factures.find(f => numeroDe(f) === parentDe(doc))) || doc
+  const paiements = recus.map(({ document, montantHT }): Paiement =>
+    ({ jour: jourDuPaiement(document), montantHT, document, factureLe: jourDe(factureDe(document).docDate) }))
   const corrigees = new Set(chiffres.factures.filter(estAvoir).map(parentDe))
   for (const numero of new Set(chiffres.factures.filter(doc => !estAvoir(doc)).map(numeroDe))) {
     if (numero === '' || !corrigees.has(numero)) continue

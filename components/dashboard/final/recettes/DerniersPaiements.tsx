@@ -61,7 +61,7 @@ export default function DerniersPaiements({ facturation, documents, obras, toute
     { id: 'date', titre: isPt ? 'Data' : 'Date', cellule: ({ jour }) => (jour ? jourMoisAnnee(dateDeCle(jour)) : ABSENT), telephone: ['reference'] },
     {
       id: 'document', titre: isPt ? 'Documento' : 'Document', telephone: ['titre'],
-      cellule: ({ document }) => <span className="c2"><b className="ref">{numeroDe(document)}</b><small>{natureEnMots(natureDuPaiement(document, documents), isPt)}</small></span>,
+      cellule: ({ document }) => <span className="c2"><b className="ref">{numeroDe(document) || ABSENT}</b><small>{natureEnMots(natureDuPaiement(document, documents), isPt)}</small></span>,
     },
     { id: 'client', titre: isPt ? 'Cliente' : 'Client', cellule: ({ document }) => clientDe(document) || ABSENT, telephone: ['moitie', 4] },
     { id: 'chantier', titre: isPt ? 'Obra' : 'Chantier', cellule: ({ document }) => <ChantierDuDocument document={document} chantiers={chantiers} />, telephone: ['moitie', 5] },

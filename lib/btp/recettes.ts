@@ -7,7 +7,6 @@ import { cleDate } from '@/lib/agenda/dates'
 import { acomptesSurFacture, numeroDe, parentDe, sousTypeDe } from '@/lib/documents/liste-effective'
 import { acomptesDeLaFacture } from '@/lib/documents/paiement-facture'
 import { facturesEmisesPourDevis } from '@/lib/facture-depuis-devis'
-import { round2 } from '@/lib/money'
 import { jourDe, somme, type Facturation, type FacturePainel, type Mouvement, type Paiement } from './painel'
 
 /** Les douze mois d'une année (premier jour de chacun). */
@@ -16,12 +15,14 @@ export const moisDeLAnnee = (annee: number): Date[] => Array.from({ length: 12 }
 /** Total atteint à la fin de chaque mois. */
 export const cumul = (montants: readonly number[]): number[] => montants.map((_, i) => somme(montants.slice(0, i + 1)))
 
-/** Facturé d'une année, avoirs déduits, et ce qui en est encaissé : tout, moins ce qu'il reste à payer de ses factures. */
-export function bilanDeLAnnee({ factures, ouvertes }: Pick<Facturation, 'factures' | 'ouvertes'>, annee: number): { facture: number; encaisse: number } {
+/** Facturé d'une année, avoirs déduits, et ce qui est encaissé sur ses factures, quel que soit le jour du paiement. */
+export function bilanDeLAnnee({ factures, paiements }: Pick<Facturation, 'factures' | 'paiements'>, annee: number): { facture: number; encaisse: number } {
   const deLAnnee = (jour: string | null): boolean => jour?.startsWith(`${annee}-`) ?? false
-  const facture = somme(factures.filter(({ jour }) => deLAnnee(jour)).map(({ montantHT }) => montantHT))
-  const reste = somme(ouvertes.filter((ouverte) => deLAnnee(jourDe(ouverte.facture.docDate))).map((ouverte) => ouverte.reste))
-  return { facture, encaisse: Math.max(0, round2(facture - reste)) }
+  const total = (mouvements: readonly Mouvement[]): number => somme(mouvements.map(({ montantHT }) => montantHT))
+  return {
+    facture: total(factures.filter(({ jour }) => deLAnnee(jour))),
+    encaisse: Math.max(0, total(paiements.filter(({ factureLe }) => deLAnnee(factureLe)))),
+  }
 }
 
 /** Dépenses des chantiers et leur jour. */

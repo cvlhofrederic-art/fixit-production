@@ -1013,7 +1013,8 @@ export function useBTPData<T = any>({ table, artisanId, userId, autoImport = tru
     }
   }, [table, tableName, cacheKey, refresh])
 
-  return { items, loading, error, refresh, add, update, remove }
+  /** `coupee` : la route n'a rendu que les lignes les plus récentes ; un total ou un nombre calculé dessus serait faux. */
+  return { items, loading, error, coupee: _plafonds[cacheKey] !== undefined, refresh, add, update, remove }
 }
 
 // ── Settings hook ─────────────────────────────────────────────────────────────
