@@ -11,7 +11,7 @@ import { supabase } from '@/lib/supabase'
 // DeclarationSocialeSection removed — IS estimation is now inline in Declaration tab
 import { motifDeLaReponse } from '@/lib/documents/messages-refus'
 import { getTvaStatus, type TvaCountry, type TvaStatusResult } from '@/lib/tva-thresholds'
-import { cleDate } from '@/lib/agenda/dates'
+import { cleDate, lireDateLocale } from '@/lib/agenda/dates'
 import { calendrierFiscalPt, estimerIrc, libelleTauxIrc, prochaineDeclarationIvaPt, tauxIrc } from '@/lib/fiscalite-pt'
 import { DepensesParObra } from '@/components/dashboard/btp/DepensesParObra'
 import { montantHorsTaxe } from '@/lib/prix-client'
@@ -87,7 +87,7 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
     // Agrégats (référence rapide)
     annualCA,
     annualCAHT: annualHT,
-    completedCount: bookings.filter(b => b.status === 'completed' && b.booking_date && new Date(b.booking_date).getFullYear() === currentYear).length,
+    completedCount: bookings.filter(b => b.status === 'completed' && b.booking_date && lireDateLocale(b.booking_date).getFullYear() === currentYear).length,
     tvaCollectee: annualCA - annualHT,
     avgMonthlyCA: annualCA / (currentMonth + 1),
     totalExpenses,
@@ -473,7 +473,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
   const getBookingsForPeriod = (year: number, month?: number, quarter?: number) => {
     return bookings.filter(b => {
       if (!b.booking_date) return false
-      const d = new Date(b.booking_date)
+      const d = lireDateLocale(b.booking_date)
       if (d.getFullYear() !== year) return false
       if (selectedPeriod === 'mois' && month !== undefined) return d.getMonth() === month
       if (selectedPeriod === 'trimestre' && quarter !== undefined) return Math.floor(d.getMonth() / 3) === quarter
@@ -502,7 +502,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
   const tvaCollectee = chiffreAffaires - chiffreAffairesHT
 
   const filteredExpenses = expenses.filter(e => {
-    const d = new Date(e.date ?? '')
+    const d = lireDateLocale(e.date ?? '')
     if (d.getFullYear() !== selectedYear) return false
     if (selectedPeriod === 'mois') return d.getMonth() === selectedMonth
     if (selectedPeriod === 'trimestre') return Math.floor(d.getMonth() / 3) === getQuarter()
@@ -516,7 +516,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
   const monthlyRevenue = Array.from({ length: 12 }, (_, m) => {
     const mb = bookings.filter(b => {
       if (!b.booking_date || b.status !== 'completed') return false
-      const d = new Date(b.booking_date)
+      const d = lireDateLocale(b.booking_date)
       return d.getFullYear() === selectedYear && d.getMonth() === m
     })
     return { month: MONTH_NAMES[m], ca: mb.reduce((s, b) => s + (b.price_ttc || 0), 0) }
@@ -527,7 +527,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
   // Expense breakdown by category
   const expenseByCategory = EXPENSE_CATEGORIES.map(cat => ({
     ...cat,
-    total: expenses.filter(e => e.category === cat.key && e.date && new Date(e.date).getFullYear() === selectedYear)
+    total: expenses.filter(e => e.category === cat.key && e.date && lireDateLocale(e.date).getFullYear() === selectedYear)
       .reduce((s, e) => s + parseFloat(String(e.amount || 0)), 0)
   })).filter(c => c.total > 0).sort((a, b) => b.total - a.total)
 
@@ -554,7 +554,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
   const horsTaxeParTrimestre = (annee: number) => [0, 1, 2, 3].map(q => {
     const qb = bookings.filter(b => {
       if (!b.booking_date || b.status !== 'completed') return false
-      const d = new Date(b.booking_date)
+      const d = lireDateLocale(b.booking_date)
       return d.getFullYear() === annee && Math.floor(d.getMonth() / 3) === q
     })
     return qb.reduce((s, b) => s + montantHorsTaxe(b, artisan), 0)
@@ -955,7 +955,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                       const serviceName = b.services?.name || (isPt ? 'Interven\u00e7ão' : 'Intervention')
                       return (
                         <tr key={b.id || idx}>
-                          <td>{b.booking_date ? new Date(b.booking_date).toLocaleDateString(dateFmtLocale, { day: 'numeric', month: 'short' }) : '—'}</td>
+                          <td>{b.booking_date ? lireDateLocale(b.booking_date).toLocaleDateString(dateFmtLocale, { day: 'numeric', month: 'short' }) : '—'}</td>
                           <td style={{ fontWeight: 600 }}>FAC-{String(idx + 1).padStart(3, '0')}</td>
                           <td>{clientName} — {serviceName}</td>
                           <td>—</td>
@@ -1029,7 +1029,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                       const ht = montantHorsTaxe(b, artisan)
                       return (
                         <tr key={b.id || idx}>
-                          <td>{b.booking_date ? new Date(b.booking_date).toLocaleDateString(dateFmtLocale, { day: 'numeric', month: 'short' }) : '—'}</td>
+                          <td>{b.booking_date ? lireDateLocale(b.booking_date).toLocaleDateString(dateFmtLocale, { day: 'numeric', month: 'short' }) : '—'}</td>
                           <td style={{ fontWeight: 600 }}>{serviceName}</td>
                           <td>{clientName}</td>
                           <td>{formatEur(ht)}</td>
@@ -1139,7 +1139,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                   logiciel: '#1565C0', telephone: '#00695C', comptable: '#5D4037',
                   publicite: '#AD1457', bureau: '#37474F', autre: '#555',
                 }
-                const count = expenses.filter(e => e.category === c.key && e.date && new Date(e.date).getFullYear() === selectedYear).length
+                const count = expenses.filter(e => e.category === c.key && e.date && lireDateLocale(e.date).getFullYear() === selectedYear).length
                 return (
                   <div key={c.key} className="cpta-kpi">
                     <div className="cpta-kpi-lbl">{c.label}</div>
@@ -1185,7 +1185,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                       }
                       return (
                         <tr key={e.id}>
-                          <td>{e.date ? new Date(e.date).toLocaleDateString(dateFmtLocale, { day: 'numeric', month: 'short' }) : '—'}</td>
+                          <td>{e.date ? lireDateLocale(e.date).toLocaleDateString(dateFmtLocale, { day: 'numeric', month: 'short' }) : '—'}</td>
                           <td style={{ fontWeight: 600 }}>{e.label}</td>
                           <td><span className={`badge ${badgeColor[e.category || 'autre'] || 'badge-gray'}`}>{cat?.label || e.category}</span></td>
                           <td style={{ fontWeight: 600 }}>{formatEur(parseFloat(String(e.amount ?? 0)))}</td>
@@ -1451,8 +1451,8 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
               services={services}
               expenses={expenses}
               annualHT={quarterDataAssistant.reduce((s, v) => s + v, 0)}
-              annualCA={bookings.filter(b => b.status === 'completed' && b.booking_date && new Date(b.booking_date).getFullYear() === currentYear).reduce((s, b) => s + (b.price_ttc || 0), 0)}
-              totalExpenses={expenses.filter(e => e.date && new Date(e.date).getFullYear() === currentYear).reduce((s, e) => s + parseFloat(String(e.amount || 0)), 0)}
+              annualCA={bookings.filter(b => b.status === 'completed' && b.booking_date && lireDateLocale(b.booking_date).getFullYear() === currentYear).reduce((s, b) => s + (b.price_ttc || 0), 0)}
+              totalExpenses={expenses.filter(e => e.date && lireDateLocale(e.date).getFullYear() === currentYear).reduce((s, e) => s + parseFloat(String(e.amount || 0)), 0)}
               quarterData={quarterDataAssistant}
               currentMonth={currentMonth}
               currentYear={currentYear}

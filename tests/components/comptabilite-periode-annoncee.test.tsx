@@ -10,6 +10,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ComponentProps } from 'react'
+import { dansLeFuseau } from '../helpers/fuseau'
 
 const h = vi.hoisted(() => ({ langue: 'fr' as 'fr' | 'pt' }))
 vi.mock('@/lib/i18n/context', () => ({ useLocale: () => h.langue }))
@@ -45,6 +46,12 @@ async function ouvrir(orgRole: string, langue: Langue, legal_form: string, deman
 const choisirAnnee = (page: Element, annee: number) => fireEvent.change(page.querySelector('.cpta-yr select')!, { target: { value: String(annee) } })
 const onglet = (nom: RegExp) => fireEvent.click(screen.getByRole('button', { name: nom }))
 const tuile = (page: Element, titre: RegExp) => lu([...page.querySelectorAll('.cpta-stat-card')].find((carte) => titre.test(lu(carte)))?.querySelector('.cpta-stat-val'))
+const ASSISTANT = /^Assistant IA$|^Assistente IA$/
+/** Les chiffres que l'écran envoie à la route de l'assistant avec une question. */
+async function contexteEnvoye() {
+  await act(async () => { window.dispatchEvent(new CustomEvent('lea-ask', { detail: 'Mon chiffre d’affaires ?' })) })
+  return JSON.parse(String(appels.mock.calls.find(([url]) => url === '/api/comptable-ai')?.[1]?.body)).financialContext
+}
 
 beforeEach(() => {
   localStorage.clear()
@@ -112,12 +119,7 @@ describe.each(COMPTES)('titres et CSV de TVA, %s : la période choisie, celle de
 })
 
 describe('assistant : tout sur l’année en cours, comme la route l’écrit à l’IA', () => {
-  const ASSISTANT = /^Assistant IA$|^Assistente IA$/
   const cartes = (page: Element) => [...page.querySelectorAll('.v22-stat-val')].map(lu)
-  async function contexteEnvoye() {
-    await act(async () => { window.dispatchEvent(new CustomEvent('lea-ask', { detail: 'Mon chiffre d’affaires ?' })) })
-    return JSON.parse(String(appels.mock.calls.find(([url]) => url === '/api/comptable-ai')?.[1]?.body)).financialContext
-  }
 
   it.each(COMPTES)('%s : 2026 choisie le 1er janvier 2027', async (_cas, orgRole, langue, forme, montant) => {
     const page = await ouvrir(orgRole, langue, forme, [terminee('2026-12-15', 40 * montant)], [depense('2026-11-10', 9000)])
@@ -148,5 +150,28 @@ describe('assistant : tout sur l’année en cours, comme la route l’écrit à
     expect(tuile(page, /Cotisations estimées/)).toBe('0,00 €')
     choisirAnnee(page, 2026)
     expect(tuile(page, /Cotisations estimées/)).toBe('8 480,00 €')
+  })
+})
+
+// « 2027-01-01 » relu en heure UTC y vaut le 31 décembre au soir : travaux et dépense du 1er janvier partaient en 2026.
+describe.each([
+  ['aux Açores', 'Atlantic/Azores', 'pt', 'ENI', '1000,00 €', '1/01'],
+  ['en Guadeloupe', 'America/Guadeloupe', 'fr', 'EI', '1 000,00 €', '1 janv.'],
+] as const)('1er janvier 2027 %s', (_lieu, fuseau, langue, forme, mille, premierJanvier) => {
+  dansLeFuseau(fuseau)
+  it('compté en janvier 2027 par tous les chiffres, et daté du 1er janvier', async () => {
+    vi.setSystemTime(new Date(2027, 0, 15, 12))
+    const page = await ouvrir('artisan', langue, forme, [terminee('2027-01-01', 1000)], [depense('2027-01-01', 200)])
+    const dateDeLaLigne = () => lu(page.querySelector('.v5-dt tbody td'))
+    expect([...page.querySelectorAll('.cpta-kpi-val')].map(lu)).toEqual([mille, mille, '200,00 €', '800,00 €'])
+    expect(page.querySelectorAll('.cpta-bar.filled')).toHaveLength(1)
+    expect(dateDeLaLigne()).toBe(premierJanvier)
+    onglet(/^Revenus$|^Receitas$/)
+    expect(dateDeLaLigne()).toBe(premierJanvier)
+    onglet(/^Dépenses$|^Despesas$/)
+    expect(dateDeLaLigne()).toBe(premierJanvier)
+    expect(lu(page.querySelector('.compta-charge-val')?.parentElement)).toMatch(/200,00 €1 (achat|compra)\(s\)$/)
+    onglet(ASSISTANT)
+    expect(await contexteEnvoye()).toMatchObject({ annualCA: 1000, completedCount: 1, totalExpenses: 200, quarterData: [1000, 0, 0, 0] })
   })
 })
