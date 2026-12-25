@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { getAllFrUrgencyCombos, getFrUrgencyCombo, FR_SERVICES } from '@/lib/data/fr-seo-pages-data'
 import { PHONE_FR } from '@/lib/constants'
-import { nomDuMetier, nomDuMetierAuPluriel } from '@/lib/seo/fr-nom-du-metier'
+import { avecDe, avecVille, nomDuMetier, nomDuMetierAuPluriel } from '@/lib/seo/fr-nom-du-metier'
 
 export function generateStaticParams() {
   return getAllFrUrgencyCombos().map(c => ({ slug: c.slug }))
@@ -173,7 +173,7 @@ export default async function FrUrgenceCityPage({ params }: { params: Promise<{ 
                 {service.urgencyData.immediateSteps.map((step, i) => (
                   <li key={i} className="flex items-start gap-3">
                     <span className="flex-shrink-0 w-6 h-6 rounded-full bg-yellow flex items-center justify-center text-dark font-bold text-xs">{i + 1}</span>
-                    <span className="text-[0.87rem] text-dark/80 leading-relaxed">{step}</span>
+                    <span className="text-[0.87rem] text-dark/80 leading-relaxed">{avecVille(step, city.name)}</span>
                   </li>
                 ))}
               </ol>
@@ -205,7 +205,7 @@ export default async function FrUrgenceCityPage({ params }: { params: Promise<{ 
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
           <h2 className="font-display text-xl font-bold mb-4">Zone d&apos;intervention urgence, {city.name}</h2>
           <p className="text-text-muted mb-6">
-            Nos {metiers} interviennent en urgence dans tous les quartiers de {city.name} ({city.population.toLocaleString('fr-FR')} habitants).
+            Nos {metiers} interviennent en urgence dans tous les quartiers {avecDe(city.name)} ({city.population.toLocaleString('fr-FR')} habitants).
           </p>
           <div className="flex flex-wrap gap-2 mb-8">
             {city.quartiers.map(q => (

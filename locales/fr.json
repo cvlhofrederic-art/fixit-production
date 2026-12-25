@@ -531,6 +531,7 @@
       "noHistory": "Aucun historique",
       "noUpcomingDesc": "Trouvez un artisan et réservez votre premier rendez-vous !",
       "noHistoryDesc": "Vos réservations passées apparaîtront ici",
+      "seeAll": "Voir tout",
       "findArtisan": "Trouver un artisan",
       "service": "Service",
       "artisan": "Artisan",
@@ -546,7 +547,6 @@
       "cancel": "Annuler",
       "leaveReview": "Laisser un avis",
       "yourReview": "Votre avis",
-      "reviewLockedAfterBilling": "Avis disponible après facturation",
       "rebook": "Re-réserver"
     },
     "cancelModal": {
@@ -4909,8 +4909,12 @@
       "estimateNote": "Le montant final sera confirmé après le diagnostic sur place par l'artisan."
     },
     "pending": {
+      "title": "Réservation envoyée !",
       "deadline": "En attente de confirmation.",
       "expiresOn": "L'artisan doit répondre avant le"
+    },
+    "cancelled": {
+      "title": "Réservation annulée"
     },
     "confirmed": {
       "message": "L'artisan a confirmé votre rendez-vous !"
@@ -4924,7 +4928,7 @@
     },
     "info": {
       "reminder": "Vous recevrez un rappel avant votre rendez-vous.",
-      "contact30min": "L'artisan vous contactera dans les 30 minutes.",
+      "reponse48h": "L'artisan a 48 h pour vous répondre, à compter de votre demande.",
       "cancelWarning": "En cas d'annulation tardive, des frais peuvent s'appliquer."
     },
     "print": "Imprimer"

@@ -9,6 +9,7 @@ import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-stor
 import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
 import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
+import { ouvrirLesDeuxNiveauxIA } from './aide-niveaux-ia'
 
 /** Alfredo — Courriers : « Régénérer » demande un nouveau brouillon à l'agent IA (Claude) à partir du fil. */
 
@@ -22,6 +23,7 @@ const premierCourriel = DEMO_COURRIELS_ALFREDO[0]
 
 describe('Alfredo — régénération du brouillon par l’IA', () => {
   beforeEach(async () => {
+    ouvrirLesDeuxNiveauxIA()
     localStorage.removeItem(CLE_STOCKAGE_MODE)
     await viderBaseLocale()
     await initialiserBaseDemo()

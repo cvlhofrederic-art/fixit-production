@@ -1,13 +1,13 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
 import ServiceEtapesEditor from '@/components/dashboard/ServiceEtapesEditor'
 import { useThemeVars } from './useThemeVars'
-import type { Service } from '@/lib/types'
+import type { Artisan, Service } from '@/lib/types'
 import { parseServiceScope, type ServiceScope } from '@/lib/service-utils'
-import { isSmallBusinessStatus } from '@/lib/devis-utils'
+import { mentionTaxe, notePrixSaisi, tauxTvaCatalogue } from '@/lib/prix-client'
 
 type OrgRole = 'artisan' | 'pro_societe' | 'pro_conciergerie' | 'pro_gestionnaire'
 
@@ -32,6 +32,8 @@ interface MotifsSectionProps {
   getPricingUnit: (service: Service) => string
   getCleanDescription: (service: Service) => string
   orgRole?: OrgRole
+  /** Fiche du professionnel : son régime de TVA (artisan). */
+  artisan?: Artisan | null
 }
 
 /** Titre à émoji de tête (« ✏️ Modifier la prestation ») : l'émoji à part, masqué par le nouveau design (emoji-retro) et
@@ -44,7 +46,7 @@ function titreEmojiAPart(titre: string) {
 export default function MotifsSection({
   services, showMotifModal, setShowMotifModal, editingMotif, motifForm, setMotifForm,
   savingMotif, openNewMotif, openEditMotif, saveMotif, toggleMotifActive, deleteMotif,
-  getPriceRangeLabel, getPricingUnit, getCleanDescription, orgRole,
+  getPriceRangeLabel, getPricingUnit, getCleanDescription, orgRole, artisan,
 }: MotifsSectionProps) {
   const { t } = useTranslation()
   const locale = useLocale()
@@ -58,28 +60,12 @@ export default function MotifsSection({
   const isV5 = isBtpSociete || isArtisan
   const tv = useThemeVars(isV5)
 
-  // ─── Statut TVA artisan : détection franchise en base (art. 293 B du CGI / Art. 53.º CIVA) ───
-  // Par défaut on assume franchise (statut artisan le plus courant : AE/EI),
-  // donc pas de TVA tant que le fetch settings n'a pas répondu.
-  const [tvaApplicable, setTvaApplicable] = useState<boolean>(false)
-  useEffect(() => {
-    if (!isArtisan) { setTvaApplicable(true); return }
-    let cancelled = false
-    ;(async () => {
-      try {
-        const res = await fetch('/api/btp?table=settings', { credentials: 'include' })
-        if (!res.ok) return
-        const data = await res.json()
-        const statut: string | undefined = data?.settings?.statut_juridique || data?.settings?.company_type
-        if (cancelled) return
-        if (statut) {
-          // AE/EI (FR) ou ENI (PT) → franchise par défaut
-          setTvaApplicable(!isSmallBusinessStatus(statut, locale))
-        }
-      } catch { /* on garde le défaut false (franchise) */ }
-    })()
-    return () => { cancelled = true }
-  }, [isArtisan, locale])
+  // ─── TVA de l'artisan : celle de sa fiche, comme sur sa fiche publique (lib/prix-client.ts) ───
+  // Société : prix saisis hors taxe. Sans TVA (franchise, art. 293 B du CGI / art. 53.º CIVA) : prix final. Le bouton
+  // des matériaux peut la changer (cas AE qui dépasse le seuil).
+  const [tvaForcee, setTvaForcee] = useState<boolean | null>(null)
+  const tvaApplicable = tvaForcee ?? (!isArtisan || tauxTvaCatalogue(artisan) > 0)
+  const mentionHt = isArtisan ? mentionTaxe(artisan, 'ht', locale) : ''
 
   // Libellés côté artisan : "Prestations" (FR) / "Serviços" (PT, nom du menu fixé le 17/11/2026)
   const L = {
@@ -165,7 +151,8 @@ export default function MotifsSection({
   // en portugais, seul l'affichage est adapté (« 50 a 100 €/m² », « valor global »), rien n'est enregistré.
   const prixAffiche = (service: Service) => {
     const libelle = getPriceRangeLabel(service)
-    return isPt ? libelle.replace(' – ', ' a ').replace(/(\d)€/g, '$1 €').replace(/€\/lot$/, '€/lote') : libelle
+    if (!libelle.includes('€')) return libelle
+    return (isPt ? libelle.replace(' – ', ' a ').replace(/(\d)€/g, '$1 €').replace(/€\/lot$/, '€/lote') : libelle) + mentionHt
   }
   const uniteAffichee = (service: Service) => {
     const unite = getPricingUnit(service)
@@ -441,7 +428,7 @@ export default function MotifsSection({
                 {motifForm.scope !== 'mat' && (
                   <div className={isV5 ? 'v5-fg' : ''}>
                     <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>
-                      {t('proDash.motifs.fourchettePrix')}{motifForm.pricing_unit !== 'forfait' ? ` (€${({ m2: '/m²', ml: '/ml', m3: '/m³', heure: '/h', unite: '/u', arbre: '/u', kg: '/kg', tonne: '/t', lot: isPt ? '/lote' : '/lot' } as Record<string, string>)[motifForm.pricing_unit] || ''})` : ' (€)'}
+                      {t('proDash.motifs.fourchettePrix')}{mentionHt}{motifForm.pricing_unit !== 'forfait' ? ` (€${({ m2: '/m²', ml: '/ml', m3: '/m³', heure: '/h', unite: '/u', arbre: '/u', kg: '/kg', tonne: '/t', lot: isPt ? '/lote' : '/lot' } as Record<string, string>)[motifForm.pricing_unit] || ''})` : ' (€)'}
                     </label>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                       <div className={isV5 ? 'v5-fg' : ''}>
@@ -466,6 +453,11 @@ export default function MotifsSection({
                       </div>
                     </div>
                     <div className="v22-ref" style={{ marginTop: 4 }}>{t('proDash.motifs.surDevisNote')}</div>
+                    {isArtisan && motifForm.scope === 'mo' && (
+                      <div className="v22-ref" style={{ marginTop: 4 }}>
+                        {notePrixSaisi(artisan, { unit: motifForm.pricing_unit, min: Number(motifForm.price_min), max: Number(motifForm.price_max) }, locale)}
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -512,7 +504,7 @@ export default function MotifsSection({
                           <input
                             type="checkbox"
                             checked={tvaApplicable}
-                            onChange={() => setTvaApplicable(v => !v)}
+                            onChange={() => setTvaForcee(!tvaApplicable)}
                           />
                           <span className="sl" />
                         </label>

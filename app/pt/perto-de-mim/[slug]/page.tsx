@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { SERVICES, CITIES } from '@/lib/data/seo-pages-data'
 import { PHONE_PT } from '@/lib/constants'
-import { pluralizarServico as pluralizar, umProfissional } from '@/lib/seo/pt-pluralize'
+import { pluralizarServico as pluralizar, servicoUrgente, umProfissional } from '@/lib/seo/pt-pluralize'
 import { ogImageMeta } from '@/lib/og'
 import { tituloPertoDeMim, descricaoPertoDeMim, nomeDistrito, concelhosDaGrelha, METIERS_URGENCIA, URGENCIAS_FRASE, emConcelho, nomeServicoNaCidade } from '@/lib/seo/pt-meta'
 import { grafo, noFilAriane, noServicoRegional } from '@/lib/seo/pt-schemas'
@@ -95,7 +95,7 @@ export default async function HubMetierPage({ params }: { params: Promise<{ slug
 
   const waText = `Olá! Preciso de ${displayName.toLowerCase()} perto de mim. Podem ajudar?`
   const waHref = `https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(waText)}`
-  const waUrgText = `URGÊNCIA! Preciso de ${displayName.toLowerCase()} urgente perto de mim. Podem vir rapidamente?`
+  const waUrgText = `URGÊNCIA! Preciso de ${servicoUrgente(displayName)} perto de mim. Podem vir rapidamente?`
   const waUrgHref = `https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(waUrgText)}`
 
   // JSON-LD : un `Service` fourni par l'entité unique (#business) dans les 22 concelhos, plus le fil
@@ -279,7 +279,7 @@ export default async function HubMetierPage({ params }: { params: Promise<{ slug
                   <span className="text-yellow font-bold text-sm uppercase tracking-wider">Urgência</span>
                 </div>
                 <h3 className="font-display text-xl md:text-2xl font-bold text-white mb-2">
-                  Precisa de {displayName.toLowerCase()} urgente?
+                  Precisa de {servicoUrgente(displayName)}?
                 </h3>
                 <p className="text-white/70 max-w-lg leading-relaxed text-[0.93rem]">{urgencyTexto}</p>
                 {service.urgency.whenToCall.length > 0 && (

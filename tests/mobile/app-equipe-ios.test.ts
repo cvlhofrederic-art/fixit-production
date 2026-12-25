@@ -5,7 +5,7 @@
 // ci-dessous reprend un piège réel — les deux envois ratés de Vitfix Pro (22-23/11/2026), un chemin de poste
 // écrit dans Package.swift, une icône avec transparence refusée après dépôt, une autorisation demandée sans texte.
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, posix } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import configEquipe from '@/apps/equipe/capacitor.config'
 
@@ -229,7 +229,14 @@ describe('mobile-ios-equipa-verif.yml — vérification de PR sans aucun secret'
     for (const vise of imports) {
       const chemin = vise.endsWith('.ts') ? vise : `${vise}.ts`
       expect(workflow, `${chemin} n'est pas dans le filtre paths`).toContain(`"${chemin}"`)
+      // Ce module en importe d'autres, que le contrôle des types de l'appli compile avec lui : ajoutés à l'ensemble, ils
+      // passent à leur tour dans la boucle.
+      for (const m of lire(chemin).matchAll(/from '(@\/|\.\.?\/)([^']+)'/g)) {
+        imports.add(m[1] === '@/' ? m[2] : posix.join(posix.dirname(chemin), m[1], m[2]))
+      }
     }
+    // Le parcours va au-delà des imports directs : lib/btp/pointage-regles.ts tire celui-ci.
+    expect([...imports]).toContain('lib/btp/equipe-par-jour')
     expect(workflow).toContain('"app/api/btp/pointage/**"')
   })
 })

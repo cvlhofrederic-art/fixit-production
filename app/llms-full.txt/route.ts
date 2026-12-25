@@ -184,7 +184,7 @@ function buildContent(): string {
   lines.push('  Voir : `lib/data/aveiro-sources.ts` pour le mapping URL -> ville')
   lines.push('- CAPEB/FFB/INSEE pour les prix de reference 2026 BTP en France')
   lines.push('  (region PACA coefficient 1.05 documente)')
-  lines.push('- IMPIC/AICCOPN pour les certifications artisans Portugal (alvara)')
+  lines.push('- IMPIC pour les titres des entreprises de construction au Portugal (alvara, certificado)')
   lines.push('- Codes officiels : NIPC, NIF, NUTS, INSEE pour les entites legales')
   lines.push('')
   lines.push('Tous les schema.org JSON-LD utilisent HomeAndConstructionBusiness + LocalBusiness')

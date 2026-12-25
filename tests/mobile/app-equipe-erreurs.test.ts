@@ -8,7 +8,7 @@
 //   • avec une position approximative (iOS, plusieurs kilomètres), l'appli disait « Está na obra » à tort.
 import { describe, expect, it } from 'vitest'
 import { AuthApiError, AuthRetryableFetchError } from '@supabase/supabase-js'
-import { echecApi, echecConnexion, ErreurApi, ErreurReseau } from '@/apps/equipe/src/erreurs'
+import { documentRetire, echecApi, echecConnexion, ErreurApi, ErreurReseau } from '@/apps/equipe/src/erreurs'
 import { dateLisible, dureeLisible, heureCourte } from '@/apps/equipe/src/format'
 import { situerChantiers } from '@/apps/equipe/src/position'
 import type { ChantierDuTelephone } from '@/lib/btp/pointage-regles'
@@ -80,6 +80,26 @@ describe('echecApi — refus du serveur traduits, jamais affichés bruts', () =>
     expect(chargement).toBe('Não foi possível carregar. Tente de novo.')
     expect(pointage).toBe('O registo não foi guardado. Tente novamente.')
     expect(echecApi(new Error('inattendue'), 'chargement', 'fr').message).toBe('Chargement impossible. Réessayez.')
+  })
+
+  it('fiche Obra (1.1) : un document retiré se dit en le nommant, son titre tel quel ; les refus de la fiche', () => {
+    // GET /api/btp/documents-obra/{id} rend 404 « introuvable » ; la fiche relue n'a plus ce document. Le message prend
+    // sa place dans la liste, sous le document d'avant : il le nomme, et ne demande pas d'actualiser (c'est fait).
+    // Espaces insécables : sans elles, un guillemet restait seul en bout de ligne sur un iPhone de 414 points.
+    expect(documentRetire('Ficha 9', 'pt')).toEqual({
+      message: 'O documento «\u00a0Ficha 9\u00a0» já não está disponível.',
+      reconnexion: false,
+    })
+    expect(documentRetire('Ficha 9', 'fr').message).toBe('Le document «\u00a0Ficha 9\u00a0» n’est plus disponible.')
+    expect(documentRetire('Corte $& $$ $`', 'pt').message).toBe('O documento «\u00a0Corte $& $$ $`\u00a0» já não está disponível.')
+    portugaisPropre(documentRetire('Ficha 9', 'pt').message)
+    // GET /api/btp/equipa/obra : obra plus affectée, la traduction du pointage.
+    expect(echecApi(new ErreurApi(404, 'chantier_non_affecte'), 'obra', 'pt').message).toBe(
+      'Esta obra não lhe está atribuída (ou já não está em curso).',
+    )
+    expect(echecApi(new ErreurApi(401, 'non_authentifie'), 'obra', 'pt').reconnexion).toBe(true)
+    portugaisPropre(echecApi(new ErreurApi(503, 'migration_requise'), 'obra', 'pt').message)
+    expect(echecApi(new ErreurApi(400, 'chemin_invalide'), 'obra', 'pt').message).toBe('Não foi possível carregar. Tente de novo.')
   })
 })
 

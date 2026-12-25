@@ -8,7 +8,8 @@ import {
   lignesDemandeesAFixy,
   libellePrixCatalogue,
   lignesInitialesArtisan,
-  ligneSansTva,
+  ligneAuTaux,
+  montantEstUnTotal,
   montantPositif,
   prerempliDepuisClient,
   preremplissageSociete,
@@ -16,7 +17,9 @@ import {
   prestationNommee,
   prestationPourMotif,
   prixUniqueDuCatalogue,
+  uniteDuCatalogue,
 } from '@/lib/devis-prerempli'
+import { UNITE_VALUES } from '@/lib/devis-types'
 
 // Prestations telles que les écrans du catalogue les enregistrent (hooks/dashboard/useServices.ts) : prix minimum dans
 // price_ht, maximum dans price_ttc, et l'étiquette [unit|min|max] de la description.
@@ -48,8 +51,55 @@ describe('prixUniqueDuCatalogue (le catalogue enregistre une fourchette, pas un 
   })
 })
 
+describe('uniteDuCatalogue (rendez-vous et ordre de mission : unité telle que les formulaires l’écrivent)', () => {
+  const prestation = (unite: string) => ({ description: `Façade [unit:${unite}|min:25|max:40]`, price_ht: 25, price_ttc: 40 })
+
+  it.each([
+    ['m²', 'm2'], ['m³', 'm3'], ['heure', 'h'], ['jour', 'j'], ['semaine', 'sem'], ['tonne', 't'], ['forfait', 'f'], ['unite', 'u'],
+    ['arbre', 'u'],
+  ])('« %s » → « %s »', (unite, attendue) => {
+    expect(uniteDuCatalogue(prestation(unite))).toBe(attendue)
+  })
+
+  // Hors de la liste, le formulaire de la société BTP montre sa première unité, « m² » (23/12/2026).
+  it.each(['m2', 'ml', 'm', 'm3', 'u', 'pce', 'ens', 'lot', 'pt', 'kg', 't', 'L', 'sac', 'rl', 'palette', 'benne', 'camion', 'h'])('« %s » : déjà celle de la liste', (unite) => {
+    expect(uniteDuCatalogue(prestation(unite))).toBe(unite)
+    expect(UNITE_VALUES).toContain(unite)
+  })
+
+  it('sans fourchette : ancienne étiquette de la description, sinon le forfait', () => {
+    expect(['Façade [m²]', 'Dépannage [heure]', 'Pose [unité]', 'Pose', null].map((description) => uniteDuCatalogue({ description })))
+      .toEqual(['m2', 'h', 'u', 'f', 'f'])
+  })
+})
+
 // Règle étendue le 18/12/2026 (« fait au mieux » de Frédéric) aux menus des deux formulaires et à Fixy : ils montrent
 // le prix que la ligne reprend, sinon la fourchette à chiffrer (le minimum était montré comme le prix).
+describe('montantEstUnTotal (demande d’un client reprise en devis : forfait, ou unité de la prestation)', () => {
+  const prestation = (unite: string, colonnes = { price_ht: 25, price_ttc: 40 }) => ({ description: `[unit:${unite}|min:25|max:40]`, ...colonnes })
+  const demande = (price_ttc: number, notes = '') => ({ client_id: 'client-1', price_ttc, notes })
+
+  it.each([
+    ['surface : dix fois le prix', 'm2', demande(400), true],
+    ['prix d’une unité', 'm2', demande(40), false],
+    ['sans montant', 'm2', demande(0), false],
+    ['rendez-vous du pro, sans compte client', 'm2', { price_ttc: 400 }, false],
+    ['temps passé, tarif changé depuis', 'heure', demande(60, 'Services: Dépannage. Client: Marie Exemple | Fuite, urgent'), false],
+    ['temps passé d’une société BTP (« h »), tarif changé depuis', 'h', demande(60, 'Serviços: Demolição. Client: Marie Exemple |'), false],
+    ['temps passé d’une société BTP (« jour »), tarif changé depuis', 'jour', demande(60, 'Serviços: Demolição. Client: Marie Exemple |'), false],
+    ['temps passé d’une société BTP (« semaine »), tarif changé depuis', 'semaine', demande(60, 'Serviços: Demolição. Client: Marie Exemple |'), false],
+    ['temps passé, panier de plusieurs prestations', 'heure', demande(160, 'Services: Dépannage, Tonte. Client: Marie Exemple |'), true],
+    ['temps passé, panier de plusieurs prestations sous /pt', 'h', demande(160, 'Serviços: Relva (12.5 m²), Canalização. Client: Marie Exemple |'), true],
+  ])('%s', (_cas, unite, rendezVous, total) => {
+    expect(montantEstUnTotal(rendezVous, prestation(unite))).toBe(total)
+  })
+
+  // Fixy changeait les colonnes de prix sans l'étiquette, que la fiche publique affiche (avant le 18/12/2026).
+  it('le prix montré au client est celui de l’étiquette, pas des colonnes', () => {
+    expect(montantEstUnTotal(demande(40), prestation('unite', { price_ht: 20, price_ttc: 30 }))).toBe(false)
+  })
+})
+
 describe('libellePrixCatalogue (prix montré par les menus des formulaires et par Fixy)', () => {
   const euros = (montant: number) => `${montant} €`
   it.each<[string, Record<string, unknown> | null, string | null]>([
@@ -162,7 +212,7 @@ describe('preremplissageSociete (société BTP : TVA toujours appliquée, au tau
   })
 })
 
-describe('lignesInitialesArtisan et ligneSansTva (formulaire de l’artisan)', () => {
+describe('lignesInitialesArtisan et ligneAuTaux (formulaire de l’artisan)', () => {
   const LIGNE_FIXY = lignePreremplie({ id: 3, description: 'Élagage', tauxTva: 20, montantTtc: 850 })
   const LIGNE_CATALOGUE = lignePreremplie({ id: 5, description: 'Débouchage', tauxTva: 20, prestation: PRIX_UNIQUE })
   const LIGNE_SAISIE = { id: 4, description: 'Déplacement', qty: 1, unit: 'u', priceHT: 50, tvaRate: 20, totalHT: 50 }
@@ -184,7 +234,8 @@ describe('lignesInitialesArtisan et ligneSansTva (formulaire de l’artisan)', (
       { id: 5, description: 'Débouchage', qty: 1, unit: 'u', priceHT: 120, tvaRate: 0, totalHT: 120 },
       LIGNE_SAISIE,
     ])
-    expect(prixTtc.size).toBe(0)
+    // Prix gardés aussi, pour la TVA activée ensuite.
+    expect([...prixTtc]).toEqual([[3, { ttc: 850, ht: 708.33 }]])
   })
 
   it('export de Matériaux sur /pt, document sans IVA : ce que paie le client, pour chaque unité', () => {
@@ -200,7 +251,7 @@ describe('lignesInitialesArtisan et ligneSansTva (formulaire de l’artisan)', (
 
   it('passage en franchise après la lecture de la fiche : prix TTC repris sur la ligne intacte, 0 % partout', () => {
     const { lignes, prixTtc } = lignesInitialesArtisan([LIGNE_FIXY, LIGNE_CATALOGUE, LIGNE_SAISIE], true)
-    expect(lignes!.map((ligne) => ligneSansTva(ligne, prixTtc))).toEqual([
+    expect(lignes!.map((ligne) => ligneAuTaux(ligne, 0, prixTtc))).toEqual([
       { id: 3, description: 'Élagage', qty: 1, unit: 'u', priceHT: 850, tvaRate: 0, totalHT: 850 },
       { id: 5, description: 'Débouchage', qty: 1, unit: 'u', priceHT: 120, tvaRate: 0, totalHT: 120 },
       { ...LIGNE_SAISIE, tvaRate: 0 },
@@ -210,7 +261,20 @@ describe('lignesInitialesArtisan et ligneSansTva (formulaire de l’artisan)', (
   it('ligne déjà retouchée par l’artisan : son prix reste le sien', () => {
     const { lignes, prixTtc } = lignesInitialesArtisan([LIGNE_FIXY], true)
     const retouchee = { ...lignes![0], priceHT: 600, totalHT: 600 }
-    expect(ligneSansTva(retouchee, prixTtc)).toEqual({ ...retouchee, tvaRate: 0 })
+    expect(ligneAuTaux(retouchee, 0, prixTtc)).toEqual({ ...retouchee, tvaRate: 0 })
+  })
+
+  // TVA activée sur une demande à 850 € TTC : 850 € devenaient le prix hors taxe, 1 020 € pour le client (23/12/2026).
+  it('TVA activée ensuite : le prix HT qui laisse au client le montant annoncé ; une ligne retouchée garde le sien', () => {
+    const { lignes, prixTtc } = lignesInitialesArtisan([LIGNE_FIXY, LIGNE_CATALOGUE], false)
+    expect(lignes!.map((ligne) => ligneAuTaux(ligne, 20, prixTtc))).toEqual([
+      { id: 3, description: 'Élagage', qty: 1, unit: 'u', priceHT: 708.33, tvaRate: 20, totalHT: 708.33 },
+      { id: 5, description: 'Débouchage', qty: 1, unit: 'u', priceHT: 120, tvaRate: 20, totalHT: 120 },
+    ])
+    const retouchee = { ...lignes![0], priceHT: 900, totalHT: 900 }
+    expect(ligneAuTaux(retouchee, 20, prixTtc)).toEqual({ ...retouchee, tvaRate: 20 })
+    // Et retour : le client paie toujours 850 €.
+    expect(ligneAuTaux(ligneAuTaux(lignes![0], 20, prixTtc), 0, prixTtc)).toEqual(lignes![0])
   })
 })
 

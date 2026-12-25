@@ -6,16 +6,17 @@
  */
 import type { ProductLine } from '@/lib/devis-types'
 import { estClientProfessionnel } from '@/lib/devis-btp-affichage'
+import { auCentime } from '@/lib/money'
 import { montantNetLigne } from '@/lib/remise-commerciale'
 import { parseServiceRange } from '@/lib/service-utils'
 
 /**
  * Ligne préremplie, avec l'un de ses deux repères de passage (aucun formulaire ne les enregistre : preremplissageSociete
  * et lignesInitialesArtisan les retirent) :
- * - `prixTtc` : montant donné TVA comprise, ce que paie le client pour une unité (montant dicté à Fixy, prix de revente
- *   de Matériaux sur /pt) ; `priceHT` en est la part hors taxe au taux de la ligne. Document sans TVA (franchise de
- *   l'artisan) : la ligne prend ce montant à 0 %. Autre taux (société BTP dont les documents ne sont pas dans la langue
- *   de l'écran) : elle est recalculée depuis lui.
+ * - `prixTtc` : montant donné TVA comprise, ce que paie le client pour une unité (montant annoncé par sa demande, dicté à
+ *   Fixy, prix de revente de Matériaux sur /pt) ; `priceHT` en est la part hors taxe au taux de la ligne. Document sans
+ *   TVA (franchise de l'artisan) : la ligne prend ce montant à 0 %. Autre taux (société BTP dont les documents ne sont
+ *   pas dans la langue de l'écran) : elle est recalculée depuis lui.
  * - `memePrixSansTva` : prix unique d'une prestation du catalogue, ou aucun prix (0). `priceHT` est le prix de la ligne
  *   avec ou sans TVA, comme quand la prestation est choisie dans le formulaire : seul le taux change.
  */
@@ -77,6 +78,37 @@ export function prixUniqueDuCatalogue(prestation: PrestationCatalogue | null | u
   const bas = montantPositif(min)
   const haut = montantPositif(max)
   return bas && haut && bas !== haut ? 0 : bas || haut
+}
+
+/** Unités du catalogue (artisan et société BTP) écrites comme dans les formulaires de devis ; les autres le sont déjà. */
+const UNITES_DE_DEVIS: Record<string, string> = {
+  'm²': 'm2', 'm³': 'm3', 'heure': 'h', 'jour': 'j', 'semaine': 'sem',
+  'forfait': 'f', 'unite': 'u', 'arbre': 'u', 'tonne': 't',
+}
+
+/** Unité d'une prestation du catalogue reprise sur une ligne préremplie (rendez-vous, ordre de mission). */
+export function uniteDuCatalogue(prestation: PrestationCatalogue): string {
+  const { unit } = parseServiceRange(prestation)
+  return UNITES_DE_DEVIS[unit] ?? unit
+}
+
+/** Unités d'un temps passé, chez l'artisan et la société BTP : la fiche publique n'en demande pas la durée. */
+const AU_TEMPS = new Set(['heure', 'h', 'jour', 'semaine'])
+
+/**
+ * Demande d'un client à un autre montant que le prix de la prestation : un total (surface, panier), pas le prix d'une
+ * unité. Au temps passé, seul un panier de plusieurs prestations fait un total ; sinon, le tarif a changé depuis. Un
+ * rendez-vous du pro, sans compte client, garde l'unité pour la même raison.
+ */
+export function montantEstUnTotal(
+  demande: { client_id?: string | null; price_ttc?: number | null; notes?: string | null },
+  prestation: PrestationCatalogue,
+): boolean {
+  const { unit, max } = parseServiceRange(prestation)
+  if (!demande.client_id || !demande.price_ttc || demande.price_ttc === auCentime(max)) return false
+  // La fiche écrit le panier en tête de la note : « Services: Dépannage, Tonte (50 m²). Estimation: … »
+  const [panier] = (demande.notes ?? '').split('. ')
+  return !AU_TEMPS.has(unit) || /^(?:Services|Serviços): .*, /.test(panier)
 }
 
 /**
@@ -183,14 +215,14 @@ export function preremplissageSociete<T extends Record<string, unknown>>(donnees
   return { ...donnees, lines: lignesDeLaSociete }
 }
 
-/** Prix d'une ligne préremplie de l'artisan, gardé à l'ouverture : TTC payé par le client, HT affiché (ligne intacte). */
+/** Prix d'une ligne préremplie de l'artisan, gardés à l'ouverture : TTC payé par le client, et sa part HT. */
 export type PrixTtcPreremplis = Map<number, { ttc: number; ht: number }>
 
 /**
  * Formulaire de l'artisan, à l'ouverture : lignes préremplies sans leur repère. Document sans TVA (franchise) : une
  * ligne à prix TTC prend ce prix à 0 %, une ligne au prix du catalogue garde le sien à 0 % (comme une prestation
- * choisie, ou un rendez-vous importé). Avec TVA : elle garde son prix HT, et le prix TTC d'une ligne qui en a un est
- * rendu à part, pour le cas où la fiche de l'entreprise passe ensuite le document en franchise (ligneSansTva).
+ * choisie). Avec TVA : elle garde son prix HT. Les deux prix d'une ligne à prix TTC sont rendus à part, pour le cas où la
+ * TVA du document change ensuite (ligneAuTaux).
  */
 export function lignesInitialesArtisan(lignes: unknown, tvaActive: boolean): { lignes: ProductLine[] | undefined; prixTtc: PrixTtcPreremplis } {
   const prixTtc: PrixTtcPreremplis = new Map()
@@ -200,21 +232,22 @@ export function lignesInitialesArtisan(lignes: unknown, tvaActive: boolean): { l
     const reste = sansRepere(ligne)
     const ttc = ligne.prixTtc
     if (typeof ttc !== 'number') return tvaActive ? reste : { ...reste, tvaRate: 0 }
-    if (!tvaActive) return { ...reste, priceHT: ttc, tvaRate: 0, totalHT: montantNetLigne(reste.qty || 0, ttc, reste.remise) }
     prixTtc.set(reste.id, { ttc, ht: reste.priceHT })
-    return reste
+    return tvaActive ? reste : { ...reste, priceHT: ttc, tvaRate: 0, totalHT: montantNetLigne(reste.qty || 0, ttc, reste.remise) }
   })
   return { lignes: resultat, prixTtc }
 }
 
 /**
- * Passage du document de l'artisan en franchise à la lecture de sa fiche (EI, auto-entrepreneur) : taux à 0 %, et la
- * ligne préremplie restée telle qu'ouverte (prix HT inchangé) reprend son prix TTC, ce que paie le client.
+ * Ligne du document de l'artisan quand sa TVA est retirée (`tauxTva` 0 : lecture d'une fiche en franchise, bouton TVA) ou
+ * remise. Une ligne préremplie restée telle qu'ouverte laisse au client le montant annoncé : son prix TTC sans TVA, la
+ * part HT avec. Toute autre ligne garde son prix ; seul le taux change.
  */
-export function ligneSansTva(ligne: ProductLine, prixTtc: PrixTtcPreremplis): ProductLine {
+export function ligneAuTaux(ligne: ProductLine, tauxTva: number, prixTtc: PrixTtcPreremplis): ProductLine {
   const prix = prixTtc.get(ligne.id)
-  if (!prix || ligne.priceHT !== prix.ht) return { ...ligne, tvaRate: 0 }
-  return { ...ligne, priceHT: prix.ttc, tvaRate: 0, totalHT: montantNetLigne(ligne.qty || 0, prix.ttc, ligne.remise) }
+  if (!prix || ligne.priceHT !== (ligne.tvaRate ? prix.ht : prix.ttc)) return { ...ligne, tvaRate: tauxTva }
+  const priceHT = tauxTva ? prix.ht : prix.ttc
+  return { ...ligne, priceHT, tvaRate: tauxTva, totalHT: montantNetLigne(ligne.qty || 0, priceHT, ligne.remise) }
 }
 
 // Mots trop courants pour désigner une prestation (4 lettres et plus ; les plus courts sont déjà écartés).
