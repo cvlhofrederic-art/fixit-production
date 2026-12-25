@@ -2036,6 +2036,10 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       ['Paul Sa', 'Paul', 'Sa'],
       ['Mme Ou Gwendal', 'Gwendal', 'Ou'],
       ['SON Gwendal Anne', 'Gwendal', 'Son'],
+      // Nom de famille de deux mots neutres écrit d'un seul mot.
+      ['Awen Le Dû', 'Awen', 'LEDU'],
+      ['Marie Le Dû et son épouse', 'Marie', 'Ledû'],
+      ['Awen Le Bien', 'Awen', 'LEBIEN'],
     ])('« %s », « %s » tranché « C’est un nom » : « %s » ne part pas ; « Mot ordinaire » laisse partir le texte tel quel', async (nom, prenom, famille) => {
       for (const message of [`${prenom} a appelé hier. ${famille} doit 300 €.`, `${famille} a appelé, c’est ${prenom} qui paiera.`, `Prénom : ${prenom}\nNom : ${famille}`]) {
         expect(await envoi(fiche(nom), message, 'nom')).toBe('fenêtre, refusé')

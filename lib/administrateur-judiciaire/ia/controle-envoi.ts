@@ -885,7 +885,8 @@ function suiteDeFamille(lus: readonly MotJuge[], debut: number, fin: number, tou
  *   Goff ») ou si la fiche montre un prénom courant et un mot propre (« LE GOFF Yann » ; limite L14 : « LE THI ANNE ») ;
  *   sinon rien ne tranche (« Le Goff » ou « Le Minh », « LE GOFF Gwendal » ou « LE THI MINH ») : douteux.
  * Un mot écrit en minuscules dans une fiche qui porte des majuscules n'est pas un nom ; l'article d'un nom de plusieurs
- * mots neutres (« Le » de « Le Dû », pas de « LE VAN MINH ») ne l'est pas à lui seul. Nom lu comme celui d'une société
+ * mots neutres (« Le » de « Le Dû », pas de « LE VAN MINH ») ne l'est pas à lui seul ; le nom compte aussi écrit d'un
+ * seul mot (« LEDU », « Ledû »), que la lecture des noms ne reconnaît pas. Nom lu comme celui d'une société
  * pour un « Sa », « EI » ou « Fils » seulement (« Paul Sa », « Paul Fils », « KONE SA ») : ce mot-là ; aucun pour les
  * autres. « SA » en capitales est autant une forme juridique qu'un nom : douteux.
  */
@@ -911,7 +912,13 @@ function neutresDeFamille(nom: string, poids: (mot: string) => Poids, societe: b
     const sur = suiteDeFamille(lus, debut, fin, ecrit === ecrit.toUpperCase())
     for (let i = debut; sur !== undefined && i <= fin; i++) {
       const { mot, affiche } = lus[i]
-      if (candidat(i, fin)) trouves.set(mot, trouves.get(mot) === true || (sur && !(FORMES_JURIDIQUES.has(mot) && enCapitales(affiche) && !accentue(affiche))))
+      if (!candidat(i, fin)) continue
+      const certain = sur && !(FORMES_JURIDIQUES.has(mot) && enCapitales(affiche) && !accentue(affiche))
+      // Le mot, et avec ceux qui le précèdent, écrits d'un seul mot (« Dû », « LEDU » pour « Le Dû »).
+      for (let tete = i; tete >= debut; tete--) {
+        const colle = lus.slice(tete, i + 1).map((lu) => lu.mot).join('')
+        trouves.set(colle, trouves.get(colle) === true || certain)
+      }
     }
     debut = fin
   }
