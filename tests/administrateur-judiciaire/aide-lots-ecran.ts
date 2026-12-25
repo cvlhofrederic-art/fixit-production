@@ -176,9 +176,13 @@ export async function compter(): Promise<Record<string, number>> {
   }
 }
 
-/** Laisse s'écouler un délai réel (fake-indexeddb planifie ses requêtes hors des microtâches). */
+/**
+ * Laisse la base simulée répondre. fake-indexeddb avance d'un cran par setImmediate : on compte des tours (20 suffisent),
+ * car un délai seul devient trop court quand la machine est chargée. Le délai réel reste, pour les minuteries de l'écran.
+ */
 export const patienter = () =>
   act(async () => {
+    for (let tour = 0; tour < 200; tour++) await new Promise((resoudre) => setImmediate(resoudre))
     await new Promise((resoudre) => setTimeout(resoudre, 30))
   })
 
