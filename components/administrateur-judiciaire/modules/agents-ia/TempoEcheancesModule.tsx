@@ -58,8 +58,8 @@ const PROCHAINES_EXECUTIONS: ProchaineExecution[] = [
 
 /**
  * Tempo — Échéances : onglet « Assistant » (conversation simulée) et onglet « Tableau » des automatisations
- * (activation / pause, création simulée). Chiffres en dur : 90 exécutions ce mois, 1 échec, et « 7 automatisations
- * actives » dans l'introduction, quelle que soit la liste. L'Assistant suit la copropriété choisie en haut de page ; le
+ * (activation / pause, création simulée). Chiffres en dur : 90 exécutions ce mois et 1 échec ; l'introduction
+ * compte les automatisations actives de la liste. L'Assistant suit la copropriété choisie en haut de page ; le
  * Tableau reste celui du cabinet (les automatisations ne sont rattachées à aucune copropriété).
  */
 export function TempoEcheancesModule() {
@@ -89,6 +89,7 @@ export function TempoEcheancesModule() {
     )
 
   const nbActives = automatisations.filter((automatisation) => automatisation.statut !== 'En pause').length
+  const pluriel = nbActives > 1 ? 's' : ''
   const nbEnPause = automatisations.filter((automatisation) => automatisation.statut === 'En pause').length
 
   const creer = (saisie: NouvelleAutomatisation) => {
@@ -134,7 +135,7 @@ export function TempoEcheancesModule() {
           name="Tempo — Échéances"
           title="Pilotage des délais légaux, échéances de mission et obligations"
           intro="Bonjour, je suis Tempo."
-          introDetail="Je surveille vos échéances : fin de mission, convocation de l'AG, reddition, fixation des honoraires, obligations réglementaires. 7 automatisations actives, 90 exécutions ce mois."
+          introDetail={`Je surveille vos échéances : fin de mission, convocation de l'AG, reddition, fixation des honoraires, obligations réglementaires. ${nbActives} automatisation${pluriel} active${pluriel}, 90 exécutions ce mois.`}
           contextSelector={{
             label: 'Copropriété',
             options: nomsCoproprietes,

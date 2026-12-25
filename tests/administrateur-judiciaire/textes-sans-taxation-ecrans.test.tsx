@@ -170,6 +170,15 @@ describe('« Taxation » reste reconnu dans la saisie', () => {
 })
 
 describe('Écrans', () => {
+  it('Tempo : l’introduction compte les automatisations actives du Tableau', async () => {
+    await rendre(<TempoEcheancesModule />)
+    expect(screen.getByText(/ 6 automatisations actives, 90 exécutions ce mois\.$/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Tableau' }))
+    fireEvent.click(screen.getAllByRole('button', { name: 'Mettre en pause' })[0])
+    fireEvent.click(screen.getByRole('button', { name: 'Assistant' }))
+    expect(screen.getByText(/ 5 automatisations actives, 90 exécutions ce mois\.$/)).toBeTruthy()
+  })
+
   it('Max juridique : conversation « Fixation des honoraires »', async () => {
     await rendre(<MaxJuridiqueModule />)
     expect(screen.getByText('Fixation des honoraires')).toBeTruthy()
@@ -180,7 +189,7 @@ describe('Écrans', () => {
     await rendre(<TempoEcheancesModule />)
     expect(
       screen.getByText(
-        "Je surveille vos échéances : fin de mission, convocation de l'AG, reddition, fixation des honoraires, obligations réglementaires. 7 automatisations actives, 90 exécutions ce mois.",
+        "Je surveille vos échéances : fin de mission, convocation de l'AG, reddition, fixation des honoraires, obligations réglementaires. 6 automatisations actives, 90 exécutions ce mois.",
       ),
     ).toBeTruthy()
     expect(texteEcran()).not.toMatch(MOT_TAXATION)
