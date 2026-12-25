@@ -118,8 +118,8 @@ async function enrichCtxFromSupabase(
         .gte('date', thirtyDaysAgo).lte('date', todayStr).order('date', { ascending: false }).limit(200),
       supabaseAdmin.from('chantiers_btp').select('*').eq('owner_id', userId).order('created_at', { ascending: false }).limit(100),
       supabaseAdmin.from('v_rentabilite_chantier').select('*').eq('owner_id', userId).limit(100),
-      supabaseAdmin.from('devis').select('id,numero,client_name,status,total_ht_cents,items,frais_annexes,created_at,chantier_id').eq('artisan_user_id', userId).order('created_at', { ascending: false }).limit(50),
-      supabaseAdmin.from('factures').select('id,numero,client_name,status,total_ht_cents,items,frais_annexes,created_at,chantier_id').eq('artisan_user_id', userId).is('deleted_at', null).order('created_at', { ascending: false }).limit(50),
+      supabaseAdmin.from('devis').select('id,numero,client_name,status,total_ht_cents,items,frais_annexes,created_at,doc_date:raw_data->>docDate,chantier_id').eq('artisan_user_id', userId).order('created_at', { ascending: false }).limit(50),
+      supabaseAdmin.from('factures').select('id,numero,client_name,status,total_ht_cents,items,frais_annexes,created_at,doc_date:raw_data->>docDate,chantier_id').eq('artisan_user_id', userId).is('deleted_at', null).order('created_at', { ascending: false }).limit(50),
     ])
 
     enriched._chargesFixes = chargesFixesRes.data || []
@@ -361,27 +361,29 @@ Bénéfice brut chantiers : ${fmt(totBenefice)}`)
   // ── 7. Documents sauvegardés (devis + factures) ───────────────────────────
   const devis = (ctx._devis || []) as Array<{
     numero?: string; client_name?: string; status?: string; total_ht_cents?: number
-    created_at?: string; items?: unknown[]
+    created_at?: string; doc_date?: string | null; items?: unknown[]
   }>
   const factures = (ctx._factures || []) as Array<{
     numero?: string; client_name?: string; status?: string; total_ht_cents?: number
-    created_at?: string; items?: unknown[]
+    created_at?: string; doc_date?: string | null; items?: unknown[]
   }>
   if (devis.length > 0 || factures.length > 0) {
     const docLines: string[] = []
+    // Date d'émission ; created_at, celle du brouillon, tombe parfois le mois ou l'année d'avant.
+    const dateDuDocument = (doc: { doc_date?: string | null; created_at?: string }) => (doc.doc_date || doc.created_at || '').slice(0, 10)
     for (const d of devis.slice(0, 15)) {
       const ht = (d.total_ht_cents ?? 0) / 100
       const itemCount = Array.isArray(d.items) ? d.items.length : 0
       docLines.push(ctxCountry === 'PT'
-        ? `  ORÇAMENTO ${d.numero || '-'} | ${d.client_name || '-'} | ${fmt(ht)} s/IVA | ${d.status || '-'} | ${(d.created_at || '').slice(0, 10)} | ${itemCount} linhas`
-        : `  DEVIS ${d.numero || '-'} | ${d.client_name || '-'} | ${fmt(ht)} HT | ${d.status || '-'} | ${(d.created_at || '').slice(0, 10)} | ${itemCount} lignes`)
+        ? `  ORÇAMENTO ${d.numero || '-'} | ${d.client_name || '-'} | ${fmt(ht)} s/IVA | ${d.status || '-'} | ${dateDuDocument(d)} | ${itemCount} linhas`
+        : `  DEVIS ${d.numero || '-'} | ${d.client_name || '-'} | ${fmt(ht)} HT | ${d.status || '-'} | ${dateDuDocument(d)} | ${itemCount} lignes`)
     }
     for (const f of factures.slice(0, 15)) {
       const ht = (f.total_ht_cents ?? 0) / 100
       const itemCount = Array.isArray(f.items) ? f.items.length : 0
       docLines.push(ctxCountry === 'PT'
-        ? `  FATURA ${f.numero || '-'} | ${f.client_name || '-'} | ${fmt(ht)} s/IVA | ${f.status || '-'} | ${(f.created_at || '').slice(0, 10)} | ${itemCount} linhas`
-        : `  FACTURE ${f.numero || '-'} | ${f.client_name || '-'} | ${fmt(ht)} HT | ${f.status || '-'} | ${(f.created_at || '').slice(0, 10)} | ${itemCount} lignes`)
+        ? `  FATURA ${f.numero || '-'} | ${f.client_name || '-'} | ${fmt(ht)} s/IVA | ${f.status || '-'} | ${dateDuDocument(f)} | ${itemCount} linhas`
+        : `  FACTURE ${f.numero || '-'} | ${f.client_name || '-'} | ${fmt(ht)} HT | ${f.status || '-'} | ${dateDuDocument(f)} | ${itemCount} lignes`)
     }
 
     const totalDevisHT = devis.reduce((s, d) => s + (d.total_ht_cents ?? 0), 0) / 100
@@ -1345,7 +1347,7 @@ function generateFallbackResponse(message: string, ctx: Record<string, any>, loc
       return `💳 **Charges sociales — Entreprise BTP 2026**\n\nEn tant qu'entreprise (SARL/SAS), les cotisations ne se calculent PAS sur le CA mais sur la rémunération du dirigeant et les salaires.\n\n**Gérant majoritaire SARL (TNS) :** ~45% du revenu net\n**Président SAS (assimilé salarié) :** ~65-80% du salaire brut\n**Salariés :** ~45% charges patronales sur salaire brut\n\n💡 Pas de plafond micro-entrepreneur. L'entreprise paie l'IS sur le bénéfice (15% ≤ 42 500€, 25% au-delà).`
     }
     const quarters = (ctx.quarterData as number[] || [0, 0, 0, 0])
-    return `💳 **Cotisations URSSAF 2026**\n\nCA HT annuel : **${fmt(ht)}**\nTaux artisan BTP : **21,2%**\n\n**Total URSSAF : ${fmt(urssaf)}**\n\nDétail par trimestre :\n${quarters.map((ca: number, q: number) => `  T${q + 1} : CA ${fmt(ca)} → URSSAF **${fmt(ca * 0.212)}** + IR **${fmt(ca * 0.017)}**`).join('\n')}\n\n💡 **Rappel :** Déclaration et paiement sur autoentrepreneur.urssaf.fr. ACRE = -50% l'année de création.`
+    return `💳 **Cotisations URSSAF ${new Date().getFullYear()}**\n\nCA HT annuel : **${fmt(ht)}**\nTaux artisan BTP : **21,2%**\n\n**Total URSSAF : ${fmt(urssaf)}**\n\nDétail par trimestre :\n${quarters.map((ca: number, q: number) => `  T${q + 1} : CA ${fmt(ca)} → URSSAF **${fmt(ca * 0.212)}** + IR **${fmt(ca * 0.017)}**`).join('\n')}\n\n💡 **Rappel :** Déclaration et paiement sur autoentrepreneur.urssaf.fr. ACRE = -50% l'année de création.`
   }
 
   if (msgLower.includes('bénéfice') || msgLower.includes('net') || msgLower.includes('résultat')) {
