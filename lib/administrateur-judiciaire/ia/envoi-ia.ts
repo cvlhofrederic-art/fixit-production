@@ -45,7 +45,7 @@
  * de famille (fiche « Prénom Nom » ; sinon il bloque), un nom collé en minuscules à un mot étranger, un nom absent de la
  * base et cité sans civilité.
  */
-import { bloque, extraitAutour, motsDesSuites, motsEnCause, motsLisibles, type MotEnCause, type OptionsControle } from '@/lib/administrateur-judiciaire/ia/controle-envoi'
+import { bloque, extraitAutour, motsDesSuites, motsEnCause, motsLisibles, neutresDesFiches, type MotEnCause, type MotsDUnNom, type OptionsControle } from '@/lib/administrateur-judiciaire/ia/controle-envoi'
 import { lireNomsConnus } from '@/lib/administrateur-judiciaire/db/noms-connus'
 import {
   completerRepertoire,
@@ -539,6 +539,8 @@ interface Refus {
  * Décision du 25/12/2026, « dans le doute, refuser » : un passage signalé qui coupe une parenthèse, un crochet, des
  * chevrons ou des guillemets (« Martin (Anne Sophie » de « Martin (Anne Sophie) ») fait refuser l'envoi avant la fenêtre ;
  * récrit, il laissait un signe seul dans le texte envoyé et dans la réponse (« Anne-Sophie Martin) a appelé »).
+ * Même décision : quand plus rien n'est à trancher, le nom de famille neutre d'une fiche désignée (« Lê » de « LÊ Minh »)
+ * encore lisible avec une majuscule ou un accent fait refuser l'envoi (`neutresRestes`).
  */
 function essayer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms, nomsEcran: readonly string[], choix: ChoixNoms): Preparation | Refus {
   const admis = new Set([...choix].filter(([, choisi]) => choisi === 'ordinaire').map(([ecrit]) => ecrit))
@@ -561,7 +563,10 @@ function essayer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms,
   const signales = [...restes, ...final.signales]
   const refuser = (): Refus => ({ refus: refusDe(signales), signalees: new Set(final.signales.map(({ ecrit }) => ecrit)) })
   if (final.resteUnNom || signales.length > final.signales.length || final.signales.some(({ ecrit }) => choix.has(ecrit))) return refuser()
-  if (signales.length === 0) return { corps: final.corps, retablir: final.retablir }
+  if (signales.length === 0) {
+    const neutres = neutresRestes(final, choix)
+    return neutres.length > 0 ? { refus: refusDe(neutres), signalees: new Set() } : { corps: final.corps, retablir: final.retablir }
+  }
   return { ...doutesDe(final.corps, signales), refus: refusDe(signales) }
 }
 
@@ -595,17 +600,19 @@ function preparer(essai: Essai, choix: ChoixNoms): Preparation {
  * « Mot ordinaire » pour tous les mots seuls. Reprise n° 4 du contrôle adverse : de même sans suite quand un choix
  * « C'est un nom » est déjà fait (mémoire de la discussion) : les mots de ce nom sont cherchés partout (`motsRestes`),
  * et « Petit » gardé d'un tour précédent, relu dans l'historique, faisait refuser les deux réponses sur « pe&shy;tit ».
+ * Décision du 25/12/2026 : sans suite ni choix fait, « Mot ordinaire » partout, puis « C'est un nom » partout ; une fiche
+ * remplacée d'office peut y faire refuser les deux (`neutresRestes`).
  */
 function issuePossible(essai: Essai, choix: ChoixNoms, { doutes, rattachees }: Extract<Preparation, { doutes: unknown }>): boolean {
-  if (!doutes.some(({ nomSeulement }) => nomSeulement) && ![...choix.values()].includes('nom')) return true
   const graphies = (ecrit: string) => [ecrit, ...(rattachees.get(ecrit) ?? [])]
   const avec = (ordinaires: ReadonlySet<string>) =>
     new Map<string, ChoixNom>([...choix, ...doutes.flatMap(({ ecrit }) => graphies(ecrit).map((graphie): [string, ChoixNom] => [graphie, ordinaires.has(ecrit) ? 'ordinaire' : 'nom']))])
+  const seuls = new Set(doutes.filter(({ nomSeulement }) => !nomSeulement).map(({ ecrit }) => ecrit))
+  if (seuls.size === doutes.length && ![...choix.values()].includes('nom')) return 'corps' in essai(avec(seuls)) || 'corps' in essai(avec(new Set()))
   const premier = essai(avec(new Set()))
   if (!('signalees' in premier)) return 'corps' in premier
   const restees = new Set(doutes.filter(({ ecrit, nomSeulement }) => !nomSeulement && graphies(ecrit).some((graphie) => premier.signalees.has(graphie))).map(({ ecrit }) => ecrit))
   if (restees.size > 0 && 'corps' in essai(avec(restees))) return true
-  const seuls = new Set(doutes.filter(({ nomSeulement }) => !nomSeulement).map(({ ecrit }) => ecrit))
   return seuls.size > restees.size && 'corps' in essai(avec(seuls))
 }
 
@@ -628,15 +635,33 @@ interface Passage {
  */
 function motsRestes(avant: Passage, apres: Passage, tranchees: ReadonlySet<string>): Signale[] {
   if (tranchees.size === 0) return []
-  /** Champs lus du corps posté, réduits à la partie que le contrôle final lit. */
-  const champsLus = (corps: string) =>
-    Object.entries(JSON.parse(corps) as Record<string, unknown>)
-      .filter(([champ]) => !CHAMPS_NON_LUS.has(champ))
-      .map(([champ, valeur]) => [champ, partieLue(champ, valeur)] as const)
-  const mots = motsDesSuites(avant.repertoire, champsLus(avant.corps).map(([, partie]) => partie), tranchees, { clesDuCode: CLES_DU_CODE, citees: avant.citees })
-  return champsLus(apres.corps).flatMap(([champ, partie]) =>
-    motsLisibles(apres.repertoire, partie, mots, { clesDuCode: CLES_DU_CODE }).map((lu): Signale => ({ mot: lu, regle: 'mot', ecrit: lu, extrait: lu, origine: ORIGINE_DU_CHAMP[champ] ?? 'saisie' })),
+  return lisiblesDans(apres, motsDesSuites(avant.repertoire, champsLus(avant.corps).map(([, partie]) => partie), tranchees, { clesDuCode: CLES_DU_CODE, citees: avant.citees }))
+}
+
+/** Champs lus du corps posté, réduits à la partie que le contrôle final lit. */
+const champsLus = (corps: string) =>
+  Object.entries(JSON.parse(corps) as Record<string, unknown>)
+    .filter(([champ]) => !CHAMPS_NON_LUS.has(champ))
+    .map(([champ, valeur]) => [champ, partieLue(champ, valeur)] as const)
+
+/** Ceux de ces mots qui se lisent encore dans le corps posté, rendus comme des mots qui bloquent. */
+const lisiblesDans = ({ corps, repertoire }: Passage, mots: MotsDUnNom): Signale[] =>
+  champsLus(corps).flatMap(([champ, partie]) =>
+    motsLisibles(repertoire, partie, mots, { clesDuCode: CLES_DU_CODE }).map((lu): Signale => ({ mot: lu, regle: 'mot', ecrit: lu, extrait: lu, origine: ORIGINE_DU_CHAMP[champ] ?? 'saisie' })),
   )
+
+/** Pseudonymes du corps posté ; un numéro que l'utilisateur a écrit lui-même ne se rétablit pas, il ne désigne personne. */
+const PSEUDONYMES_POSES = /(?:Copropriétaire|Prestataire|Personne) \d+/g
+
+/**
+ * Décision du 25/12/2026 : noms de famille neutres (« Lê », « Le Dû », « Fils ») des fiches désignées dans l'envoi, par un
+ * choix « C'est un nom » de la fenêtre ou de la discussion ou par un pseudonyme posé, encore lisibles avec une majuscule
+ * ou un accent dans le corps posté (`neutresDesFiches`). Ils font refuser l'envoi, même « Le lot 12 » pour « Minh Le ».
+ */
+function neutresRestes(apres: Passage, choix: ChoixNoms): Signale[] {
+  const tranches = (voulu: ChoixNom) => [...choix].filter(([, choisi]) => choisi === voulu).map(([ecrit]) => ecrit)
+  const poses = [...new Set(apres.corps.match(PSEUDONYMES_POSES) ?? [])].map(apres.retablir)
+  return lisiblesDans(apres, neutresDesFiches(apres.repertoire, { noms: tranches('nom'), ordinaires: tranches('ordinaire'), poses }))
 }
 
 /** Étapes 2 à 6 : corps écrit, rétablissement et contrôle final, avec les graphies tranchées. */
