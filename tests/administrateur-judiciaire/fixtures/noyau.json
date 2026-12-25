@@ -2240,7 +2240,7 @@
    -0.4
   ],
   "sortie": "valeur",
-  "attendu": "-0 €"
+  "attendu": "0 €"
  },
  {
   "id": "formatEurosCentimes#7",
@@ -2258,7 +2258,7 @@
    -0.4
   ],
   "sortie": "valeur",
-  "attendu": "-0 €"
+  "attendu": "0 €"
  },
  {
   "id": "formatEurosReponseFixy#7",
@@ -2267,7 +2267,7 @@
    -0.4
   ],
   "sortie": "valeur",
-  "attendu": "-0 €"
+  "attendu": "0 €"
  },
  {
   "id": "formatEurosCourrielFixy#7",
@@ -2276,7 +2276,7 @@
    -0.4
   ],
   "sortie": "valeur",
-  "attendu": "-0 €"
+  "attendu": "0 €"
  },
  {
   "id": "formatEuros#8",
