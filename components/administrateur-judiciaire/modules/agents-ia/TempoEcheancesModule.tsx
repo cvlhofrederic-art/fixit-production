@@ -134,7 +134,7 @@ export function TempoEcheancesModule() {
           name="Tempo — Échéances"
           title="Pilotage des délais légaux, échéances de mission et obligations"
           intro="Bonjour, je suis Tempo."
-          introDetail="Je surveille vos échéances : fin de mission, convocation de l'AG, reddition, taxation, obligations réglementaires. 7 automatisations actives, 90 exécutions ce mois."
+          introDetail="Je surveille vos échéances : fin de mission, convocation de l'AG, reddition, fixation des honoraires, obligations réglementaires. 7 automatisations actives, 90 exécutions ce mois."
           contextSelector={{
             label: 'Copropriété',
             options: nomsCoproprietes,

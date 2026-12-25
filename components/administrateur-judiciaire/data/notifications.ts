@@ -32,8 +32,8 @@ export const DEMO_NOTIFICATIONS: NotificationDemo[] = [
     kind: 'payment',
     icon: 'coin',
     time: 'il y a 40 min',
-    title: 'Honoraires taxés',
-    desc: 'Les Tilleuls · état de frais 2025 taxé par le juge (14\u00A0400\u00A0€)',
+    title: 'Honoraires fixés',
+    desc: 'Les Tilleuls · état de frais 2025 : rémunération fixée par le président du tribunal (14\u00A0400\u00A0€)',
   },
   {
     id: 'n04',

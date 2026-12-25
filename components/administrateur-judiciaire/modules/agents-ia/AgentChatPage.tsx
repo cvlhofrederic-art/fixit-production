@@ -104,14 +104,14 @@ export function repondreAgentSimule(domaine: DomaineAgent, question: string, pre
   }
   if (domaine === 'echeances') {
     if (q.includes('automatis') || q.includes('active') || q.includes('cours'))
-      return '7 automatisations configurées, 6 actives : sauvegarde hebdomadaire, relance des impayés (lundi 10 h), alerte échéance J-90, rapport mensuel au tribunal, notification des ordonnances, relance de taxation. La convocation AG est en pause.'
+      return '7 automatisations configurées, 6 actives : sauvegarde hebdomadaire, relance des impayés (lundi 10 h), alerte échéance J-90, rapport mensuel au tribunal, notification des ordonnances, relance de la demande de fixation des honoraires. La convocation AG est en pause.'
     if (q.includes('échou') || q.includes('echou') || q.includes('échec') || q.includes('echec'))
       return 'Une exécution a échoué cette semaine : relance des quotas du 21 mai (e-mail invalide). Je peux la rejouer après correction du contact.'
     if (q.includes('rappel') || q.includes('programme') || q.includes('mensuel'))
-      return "Je programme un rappel mensuel des échéances légales (le 1er à 8 h) : reddition, convocation AG, taxation, obligations. Confirmez-vous l'activation ?"
+      return "Je programme un rappel mensuel des échéances légales (le 1er à 8 h) : reddition, convocation AG, fixation des honoraires, obligations. Confirmez-vous l'activation ?"
     if (q.includes('pause') || q.includes('impay'))
       return "J'ai mis en pause les relances automatiques d'impayés. Les relances manuelles restent possibles depuis le module Impayés & recouvrement."
-    return 'Je surveille vos échéances : fin de mission, convocation AG, reddition, taxation, obligations. 6 automatisations actives, 90 exécutions ce mois.'
+    return 'Je surveille vos échéances : fin de mission, convocation AG, reddition, fixation des honoraires, obligations. 6 automatisations actives, 90 exécutions ce mois.'
   }
   if (q.includes('majorit'))
     return "Le syndic est désigné à la majorité des voix de tous les copropriétaires (art. 25 de la loi du 10 juillet 1965) ; si elle n'est pas atteinte mais que le projet recueille au moins le tiers de ces voix, la même assemblée revote aussitôt à la majorité de l'article 24 (art. 25-1). Si l'assemblée convoquée à cet effet ne nomme pas de syndic, le président du tribunal judiciaire peut en désigner un sur requête (art. 17 de la loi, art. 46 du décret du 17 mars 1967)."

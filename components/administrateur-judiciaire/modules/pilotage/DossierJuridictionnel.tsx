@@ -171,7 +171,7 @@ export function DossierJuridictionnelModule() {
         ]
       : []),
     {
-      objet: 'Requête en taxation des honoraires',
+      objet: 'Demande de fixation des honoraires',
       date: dossierDemoTL ? '05/03/2026' : '—',
       statut: dossierDemoTL ? 'En délibéré' : 'Non déposée',
       pill: dossierDemoTL ? 'amber' : 'gold',
